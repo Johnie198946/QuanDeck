@@ -4,7 +4,7 @@ import {newTripDay,newTripItem,type TripItem,type TripPlan} from '../src/data/tr
 import {createStudio,editStudio,acceptItinerary,linkedGuide,publishGuide,scheduleItem,
   undoScheduleEdit,writeStudioText,writeStudioAppendix,writePaperField,reconnectGuide,setStudioPlan} from '../src/data/studioStore';
 import {blankNote} from '../src/components/knowledge/noteDraft';
-import {studioPlaces,travelStage} from '../src/data/travelStudio';
+import {studioContext,studioPlaces,travelStage} from '../src/data/travelStudio';
 import {sceneHint} from '../src/data/placeContinuity';
 import {placePreview} from '../src/data/placePreview';
 import {detachedTime} from '../src/data/guideRecovery';
@@ -114,6 +114,20 @@ temporary.shape.places=[['p','京都','京都','地标','','s1','京都',null,nu
 temporary.shape.profiles=[{id:'p',photos:[{url:'unsafe'}]} as unknown as StudioResult['shape']['profiles'][0]];
 const early=(stage:StudioProgress['stage'])=>({preview:temporary,stage} as StudioProgress);
 assert.equal(placePreview(early('checking'),draft,'n',1),undefined);
+const ideaTurn:StudioTurn={id:draft.id,mode:'ideas',question:'想去京都',at};
+const ideaReceipt:StudioResult={...temporary,mode:'ideas',raw:'原始回复'};
+const arrival:StudioProgress={stage:'checking',preview:ideaReceipt};
+const safeIdeas=placePreview(arrival,ideaTurn,'n',1)!;
+assert.equal(safeIdeas.shape.places.length,1);
+assert.equal(safeIdeas.raw,'');
+assert.deepEqual(safeIdeas.shape.profiles[0].photos,[]);
+assert.deepEqual(safeIdeas.shape.days,[]);
+assert.equal(placePreview({...arrival,stage:'searching'},ideaTurn,'n',1),undefined);
+assert.equal(placePreview(arrival,{...ideaTurn,id:'another'},'n',1),undefined);
+assert.equal(placePreview(arrival,ideaTurn,'n',2),undefined);
+assert.equal(placePreview(arrival,ideaTurn,'n',1)?.shape.places[0][1],'京都');
+assert.equal(placePreview(arrival,{...ideaTurn,mode:'consult'},'n',1),undefined);
+assert.equal(placePreview({...arrival,stage:'photos'},ideaTurn,'n',1),undefined);
 assert.equal(placePreview(early('photos'),draft,'n',2),undefined);
 assert.equal(placePreview(early('photos'),draft,'other',1),undefined);
 const candidates=placePreview(early('photos'),draft,'n',1)!;
@@ -167,6 +181,15 @@ assert.equal(studioPlaces(merged).length,2);
 
 async function lifecycle(){
   const note=await createStudio(blankNote(),'想去京都',true,false,undefined,[],undefined,undefined,brief);
+  const first={...note,body:'无关的正文',studio:{...note.studio!,turns:[ideaTurn],
+    clips:[{id:'clip',title:'素材',url:'https://example.org/park',body:'看星星'}]}};
+  const context=studioContext(first,'ideas');
+  assert.ok(context.includes(brief.destination)&&context.includes(brief.companions)&&context.includes(brief.when));
+  assert.match(context,/看星星/);
+  assert.doesNotMatch(context,/无关的正文|转乘余量|已选日期|最初想法|当前日程/);
+  assert.match(studioContext(first,'plan'),/转乘余量/);
+  assert.match(studioContext({...first,studio:{...first.studio,turns:[{...ideaTurn,result:safeIdeas},
+    {...ideaTurn,id:'again',question:'再找一批'}]}},'ideas'),/已看过的地点.*京都/);
   const pending=await editStudio(note.id,(n,s)=>{
     s.turns.push({...draft,candidates:proposal(n.id,n.revision)});
   });

@@ -45,7 +45,7 @@ export function Ideas(){
     <div className="qds-intent">
       <p>{studio.seed}</p>
       <div className="qds-actions">
-        <button type="button" className="qr-primary-action" disabled={busy} onClick={()=>ask('explore',prompt)}><Icon name="map-pin" size={14}/>{places.length?'再找一批':'找好玩的地方'}</button>
+        <button type="button" className="qr-primary-action" disabled={busy} onClick={()=>ask('ideas',prompt)}><Icon name="map-pin" size={14}/>{places.length?'再找一批':'找好玩的地方'}</button>
         <button type="button" className="qds-action" onClick={()=>go('inspire')}><Icon name="picture" size={14}/>找灵感</button>
         <button type="button" className="qds-action" onClick={addMaterial}><Icon name="attachment" size={14}/>加素材</button>
       </div>

@@ -48,7 +48,7 @@ export function Author({name,turn}:{name?:string;turn?:StudioTurn}){
   </div>;
 }
 
-const travelMode=(turn:StudioTurn)=>['explore','consult','plan'].includes(turn.mode);
+const travelMode=(turn:StudioTurn)=>['ideas','explore','consult','plan'].includes(turn.mode);
 function studioActivity(job:NonNullable<Job>,travel:boolean) {
   const p=job.progress;
   const looking=travel&&['searching','photos','costs','supplement'].includes(p.stage);
@@ -173,7 +173,9 @@ function Reply({turn,live}:{turn:StudioTurn;live?:Job}){
   const doc=!!s&&(!!s.document||!!s.days.length);
   const active=turn.applied&&(turn.mode==='plan'?studio.activePlanId===turn.id:
     [...studio.turns].reverse().find(t=>t.applied)?.id===turn.id);
-  const retry=()=>ask(turn.mode,turn.question);
+  // Before ideas had a dedicated mode, setup saved the seed as a consultation.
+  const originalSetup=turn.mode==='consult'&&studio.trip&&studio.turns[0]?.id===turn.id&&turn.question===studio.seed;
+  const retry=()=>ask(originalSetup?'ideas':turn.mode,turn.question);
   const vote=(v:'up'|'down')=>void editStudio(note.id,(_,s)=>{
     const t=s.turns.find(t=>t.id===turn.id);
     if(t)t.feedback=t.feedback===v?undefined:v;
@@ -182,9 +184,10 @@ function Reply({turn,live}:{turn:StudioTurn;live?:Job}){
     <div className="qds-me">{!!turn.imageCount&&<small>时刻表 · {turn.imageCount} 张</small>}{turn.question}</div>
     {live&&p&&!receipt?<div className="qds-progress" aria-busy="true">
       <Author name={p.provider}/>
-      <WebSearch rows={p.preview?.shape.sources} searching={activity?.looking} defaultOpen={activity?.looking}
+      <WebSearch rows={p.preview?.shape.sources??p.sources} searching={activity?.looking} defaultOpen={activity?.looking}
         label={activity?.looking?[activity.label,activity.detail].filter(Boolean).join(' · '):undefined}/>
       {p.text&&<StreamingResponse text={p.text} className="qds-stream" active={!live.cancelled}><ResultMarkdown text={streamingMarkdownPreview(p.text)}/></StreamingResponse>}
+      {turn.mode==='ideas'&&turn.candidates&&<Responses result={turn.candidates}/>}
       {!activity?.looking&&<div className="qds-status"><StudioStatus job={live} turn={turn}/></div>}
       {turn.mode==='plan'&&turn.candidates&&!turn.applied&&!turn.dismissed&&!live.cancelled&&<button type="button" className="qds-proposal"
         onClick={()=>preview({...turn,result:turn.candidates})}>查看 {turn.candidates.shape.days.length} 天建议 · 实景图补充中<Icon name="chevron-right" size={14}/></button>}

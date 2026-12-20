@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {EventEmitter} from 'node:events';
 import {randomUUID} from 'node:crypto';
 import {composeStudio} from './app/travel-studio.mjs';
-import {readTravelReceipt,publicLink} from './app/travel-receipt.mjs';
+import {readTravelReceipt,publicLink,previewSources} from './app/travel-receipt.mjs';
 import {publicStops,selectPublicPoint} from './app/travel-locations.mjs';
 import {pagePhotos,pictureCandidates,gatherGalleries,checkCandidates,displayCheck,probePictures} from './app/travel-gallery.mjs';
 import {planAudit,requestedDays,mergeReview,assess} from './app/travel-review.mjs';
@@ -63,6 +63,78 @@ test('unstructured replies remain readable, never invent an itinerary',async()=>
   assert.match(out.shape.answer,/没有查到/);
   assert.equal(unpack('```json\n{"answer":"ok"}\n```').answer,'ok');
   assert.match(outputGuide('explore','2030-04-01'),/至少六处/);
+});
+test('ideas stream public sources, verify the receipt before showing places and load albums alongside map pins',async()=>{
+  const q={...input('ideas','想去海边看星星，玩十二天'),context:'本次旅行 · 海边 · 夏季 · 两个人 · 12 天'};
+  const events=[],requests=[],checks=[];
+  const data={...base,places:[place],profiles:[{id:'v1',photos:[pic()]}],
+    flights:[['A','B']],legs:[event('11:00','11:20')],document:'不应成文'};
+  const options=deps((req,progress)=>{
+    requests.push(req);
+    progress({text:JSON.stringify(data).slice(0,-1)});
+    progress({text:JSON.stringify(data)});
+    assert.deepEqual(events.at(-1).sources,base.sources);
+    assert.equal(events.filter(e=>e.sources?.length).length,1);
+    assert.ok(!events.some(e=>e.preview||e.outline||e.expectedDays));
+    return success(req,data);
+  },{
+    progress:e=>events.push(structuredClone(e)),
+    evidence:async (shape,signal,progress,winter,previous,{placesOnly,onMedia})=>{
+      checks.push([events.at(-1).stage,placesOnly,shape.days.length,shape.legs.length,shape.flights.length]);
+      onMedia([{id:'v1'}]);
+      checks.push(['map',events.at(-1).photoCount]);
+      return evidence();
+    },
+    photos:async (shape,media,signal,progress)=>{
+      checks.push(['photos',media]);
+      progress(1);
+      return [{id:'v1',photos:[pic(1)]}];
+    },
+    probe:async links=>links.map(()=>false),
+    shuttles:async()=>{checks.push('unexpected shuttle check');return []},
+  });
+  const out=await composeStudio(q,options);
+  assert.deepEqual(checks,[['checking',true,0,0,0],['photos',[{id:'v1'}]],['map',1]]);
+  assert.deepEqual(events.find(e=>e.stage==='checking').preview.shape.places.map(p=>p[0]),['v1']);
+  assert.equal(requests.length,1);
+  assert.match(requests[0].prompt,/想去海边看星星，玩十二天/);
+  assert.match(requests[0].prompt,/两个人/);
+  assert.match(requests[0].prompt,/实景/);
+  assert.doesNotMatch(requests[0].prompt,/班次|航站楼|逐日|换乘|接驳|通票|"days"|"events"|5 至 8/);
+  assert.ok(outputGuide('ideas','2030-01-01').length<outputGuide('consult','2030-01-01').length/3);
+  assert.equal(out.shape.document,'');
+  assert.equal(out.shape.days.length+out.shape.legs.length+out.shape.flights.length,0);
+  assert.deepEqual(out.shape.profiles[0].photos,[pic(1)]);
+  assert.equal(out.stats.length,1);
+  assert.equal(out.review,undefined);
+  assert.equal(out.budget,undefined);
+  assert.ok(!events.some(e=>['rechecking','reconciling','costs','supplement'].includes(e.stage)));
+  assert.match(out.raw,/不应成文/);
+});
+test('partial or private source rows stay hidden and a rejected response cannot provide usable places',async()=>{
+  const row=['s1','含 ] 和 " 的标题',link];
+  const text=JSON.stringify({sources:[row,['s1','重复',link],['s2','私有','https://127.0.0.1/a'],
+    ['s3','令牌',link+'?token=private'],['s4','图集',link+'/album']]});
+  assert.deepEqual(previewSources(text.slice(0,text.indexOf(link)+5)),[]);
+  assert.deepEqual(previewSources(text.slice(0,-4)),[row]);
+  assert.deepEqual(previewSources(text),[row,['s4','图集',link+'/album']]);
+  assert.deepEqual(previewSources(undefined),[]);
+  const events=[];
+  await assert.rejects(composeStudio(input('ideas'),deps((req,progress)=>{
+    const reply=JSON.stringify({...base,places:[place]});
+    progress({text:reply});
+    return {...success(req,reply),requestId:randomUUID()};
+  },{progress:e=>events.push(e)})));
+  assert.ok(!events.some(e=>e.preview));
+});
+test('ideas do not retry missing photos, schedule transport or make a second call for a plain response',async()=>{
+  for(const value of ['还需要知道你喜欢什么。',{answer:'未找到来源'},{...base,places:[place]}]){
+    const calls=[];
+    const out=await composeStudio(input('ideas'),deps(req=>{calls.push(req);return success(req,value)}));
+    assert.equal(calls.length,1);
+    assert.equal(out.shape.days.length,0);
+    assert.equal(out.shape.profiles.flatMap(p=>p.photos).length,0);
+  }
 });
 test('an alternate gallery pass runs only for undersupplied places and carries the chosen connection',async()=>{
   const q=input('explore'),requests=[];

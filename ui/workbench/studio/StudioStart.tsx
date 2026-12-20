@@ -86,7 +86,7 @@ export function StudioStart({open,dispatch,onNotes}:{open:(id:string)=>void;onNo
     finally{busy(false);lock.current=false}
   }
   const together=()=>draft.tool?void start('note'):asksForCard(value)?
-    makeCard(true):void start(travel?'consult':'note');
+    makeCard(true):void start(travel?'ideas':'note');
   const payload=[value,...clips.map(c=>[c.url,c.body].filter(Boolean).join('\n'))].filter(Boolean).join('\n');
   return <section className={'qds-start'+(compact?' compact':'')} aria-label="帮你记">
     {!compact&&<h1><span className="qds-quill"><InkArt/></span>今天想记点什么？</h1>}
@@ -107,7 +107,7 @@ export function StudioStart({open,dispatch,onNotes}:{open:(id:string)=>void;onNo
           <Icon name="grid" size={15}/>
           {options[intent]?.kind||'生成'}<Icon name="chevron-down" size={13}/></button>
           <div className="qds-output-picker" id={menuId} ref={menu} popover="auto">
-            {options.map(({kind},i)=><button type="button" key={kind} onClick={()=>value?void start(i===2?'consult':'write',i):choose(i)}>
+            {options.map(({kind},i)=><button type="button" key={kind} onClick={()=>value?void start(i===2?'ideas':'write',i):choose(i)}>
               <InkArt index={i+1}/>{i===2?'规划旅行':(value?'生成':'')+kind}</button>)}
           </div></>}
         {!saved&&<span role="status">暂存本页</span>}
@@ -132,7 +132,7 @@ export function StudioStart({open,dispatch,onNotes}:{open:(id:string)=>void;onNo
         onClick={()=>choose(i)}><InkArt index={i+1}/><span><b>{label}</b><small>{hint}</small></span><Icon name="diagonal-arrow" size={15}/></button>)}
     </nav>
     <div className="qds-inspire-prompt">试试看{prompts.map(s=><button type="button" key={s} onClick={()=>{edit({text:s,intent:-1});field.current?.focus()}}>{s}<Icon name="diagonal-arrow" size={13}/></button>)}</div></>}
-    {setup&&<TripSetup initial={setup} close={()=>configure(undefined)} save={trip=>start('consult',2,trip)}/>}
+    {setup&&<TripSetup initial={setup} close={()=>configure(undefined)} save={trip=>start('ideas',2,trip)}/>}
     {card&&<SentenceMaker initial={value} autoStart={!!value} example={travel?'day':'measure'}
       context={[...work.refs.map(r=>r.text),...clips.map(c=>[c.title,c.url,c.body].filter(Boolean).join('\n'))].join('\n\n').slice(0,4000)}
       close={()=>makeCard(false)} insert={async fields=>{

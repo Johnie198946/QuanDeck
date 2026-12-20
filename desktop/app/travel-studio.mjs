@@ -1,7 +1,7 @@
 import {randomUUID} from 'node:crypto';
 import {relayNoteQuestion,readPublicKnowledgeSource,readPublicStoryImage} from './knowledge-source.mjs';
 import {outputGuide,unpack,galleryGuide} from './travel-contract.mjs';
-import {readTravelReceipt,publicLink} from './travel-receipt.mjs';
+import {readTravelReceipt,publicLink,previewSources} from './travel-receipt.mjs';
 import {photoGuide,shapePictures} from './travel-sight.mjs';
 import {budgetTasks,priceGuide,readBudget,applyPlaceFees,incompleteExpenses,lodgingGuide} from './travel-budget.mjs';
 import {checkRoomPlans} from './travel-room-rates.mjs';
@@ -30,7 +30,8 @@ function preview(text) {
 export async function composeStudio(input,{connection,assist,signal,askAgentPermission,progress=()=>{},current,
   railCache,nativeImage,parseWorkAnswer,readCardMedia,evidence=enrich,photos=gatherGalleries,probe,shuttles=enrichShuttles,reader=readPublicKnowledgeSource}) {
   const {mode,noteId,requestId,revision,question,context=''}=input || {};
-  if(!['note','write','consult','explore','plan','pictures'].includes(mode) ||
+  const ideas=mode==='ideas';
+  if(!['note','write','ideas','consult','explore','plan','pictures'].includes(mode) ||
      !Number.isSafeInteger(revision)||revision<0||typeof context!=='string'||context.length>12000) throw Error('本轮笔记参数无效。');
   if(!connection?.connectionId)throw Error('请在设置中选择已连接的默认 Agent。');
   const guard=(starting=false)=>{
@@ -60,8 +61,18 @@ export async function composeStudio(input,{connection,assist,signal,askAgentPerm
       findConnection:key=>key===agentConnectionId?connection:undefined, readLibrary:()=>({notes:[]}),
       noteTravelCardInstructions:()=>guide,
       assist:async request=>{
+        let lastPreview;
         const receipt=await assist(images?.length?{...request,noteImages:images}:request,
-          e=>report(stage,stage==='searching'?preview(e?.text):{}),{signal,askAgentPermission});
+          e=>{
+            if(!ideas)return report(stage,stage==='searching'?preview(e?.text):{});
+            if(!e?.text)return;
+            // Place/profile tokens don't change the source strip. Avoid sending
+            // the same links across IPC and re-rendering the workspace for each.
+            const partial={sources:previewSources(e.text),text:preview(e.text).text};
+            const key=JSON.stringify(partial);
+            if(key!==lastPreview)report(stage,partial);
+            lastPreview=key;
+          },{signal,askAgentPermission});
         stats.push({provider:receipt.tool,model:receipt.effectiveModel||connection.model||'',conversation:receipt.noteConversation||'new',
           requestId:id,policy:receipt.toolPolicy});
         return receipt;
@@ -83,7 +94,10 @@ export async function composeStudio(input,{connection,assist,signal,askAgentPerm
   const duration=days?'\n本次全程共 '+days+' 天。先把日期一一映射到 days，再核对数组长度必须等于 '+days+'。返程是最后一天，不额外增加一日。':'';
   const output=await ask(pictures?photoGuide(pictures.length):outputGuide(mode,dayStr())+duration,pictures);
   const parsed=unpack(output.answer);
-  let shape=readTravelReceipt(parsed);
+  // A provider may volunteer an itinerary. Preserve the original reply, but
+  // only accept place material for this step, even on a resumed conversation.
+  let shape=readTravelReceipt(ideas&&parsed?{answer:parsed.answer,title:parsed.title,area:parsed.area,
+    sources:parsed.sources,places:parsed.places,profiles:parsed.profiles,check:parsed.check}:parsed);
   const result={mode,requestId,noteId,revision,at:new Date().toISOString(),stats,
     sourceIds:output.sourceIds,raw:output.answer,shape};
   if(!shape){
@@ -93,7 +107,13 @@ export async function composeStudio(input,{connection,assist,signal,askAgentPerm
     return result;
   }
   if(mode==='write'||mode==='note'||pictures)return result;
+  if(ideas&&!shape.places.length)return result;
   const winter=snowPattern.test(intent);
+  let albums;
+  const startAlbums=async media=>{
+    const stop=AbortSignal.any([signal,AbortSignal.timeout(27000)]);
+    try{return await photos(shape,media,stop,n=>report('photos',{photoCount:n}))}catch{return []}
+  };
   const check=async (value,previousPoints,recheck=false)=>{
     const stop=AbortSignal.any([signal,AbortSignal.timeout(24500)]);
     const counts={};
@@ -101,10 +121,13 @@ export async function composeStudio(input,{connection,assist,signal,askAgentPerm
     // its evidence. A new lookup starts at one and must not overwrite it.
     const progress=(k,n)=>{
       if(recheck||stop.aborted)return;
-      counts[k]=n;report('checking',{counts:{...counts}});
+      counts[k]=n;report(albums?'photos':'checking',{counts:{...counts}});
     };
     const [ground,rides]=await Promise.all([
-      evidence(value,stop,progress,winter,previousPoints).catch(()=>({media:[],rail:[],windows:[],holidays:[],unavailable:true})),
+      evidence(value,stop,progress,winter,previousPoints,ideas?{placesOnly:true,onMedia:media=>{
+        report('photos');
+        albums??=startAlbums(media);
+      }}:undefined).catch(()=>({media:[],rail:[],windows:[],holidays:[],unavailable:true})),
       mode==='plan'?shuttles(value,reader,stop).catch(()=>[]):[]
     ]);
     guard();
@@ -180,8 +203,8 @@ export async function composeStudio(input,{connection,assist,signal,askAgentPerm
   }
   if(shape.places.length){
     report('photos',{text:shape.answer,outline:shape.days.map(d=>d.name),preview:{...result,shape,ground}});
-    const stop=AbortSignal.any([signal,AbortSignal.timeout(27000)]);
-    const galleries=await photos(shape,ground.media,stop,n=>report('photos',{photoCount:n})).catch(()=>[]);
+    const galleries=await (albums??startAlbums(ground.media));
+    guard();
     const unavailable=new Map();
     for(const p of shape.profiles){
       const album=galleries.find(v=>v.id===p.id);
@@ -204,7 +227,9 @@ export async function composeStudio(input,{connection,assist,signal,askAgentPerm
     await inspect();
     const needsMore=p=>p.photos.length+(probe?0:(p.candidates?.length||0))<5;
     const missing=shape.profiles.filter(needsMore).map(p=>p.id);
-    if(missing.length && ['codex','claude'].includes(connection.tool)){
+    // Ideas use one Agent call. Keep deeper album searches available via
+    // the existing explicit detail, exploration and itinerary actions.
+    if(!ideas&&missing.length && ['codex','claude'].includes(connection.tool)){
       // Use the same provider & permissions. Only send the public names and
       // cited pages when requesting pictures for the missing points.
       const update=(keys,again)=>report('supplement',{missing:keys.length,

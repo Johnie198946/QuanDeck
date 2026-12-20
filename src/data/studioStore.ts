@@ -512,14 +512,14 @@ export async function submitStudio(note:KnowledgeNote,mode:StudioMode,question:s
     const saved=await editStudio(id,(current,s)=>{
       if(current.revision!==note.revision)throw Error('正文已更新，请从最新版本继续。');
       if(work&&(!s.work||JSON.stringify(s.work.owner)!==JSON.stringify(work.scope)||JSON.stringify(s.work.refs.map(r=>r.key))!==JSON.stringify(work.selection.refs)))throw Error('项目或参考资料已经改变，请核对后重新发送。');
-      if(!work&&['consult','explore','plan','pictures'].includes(mode))s.kind='travel';
+      if(!work&&['ideas','consult','explore','plan','pictures'].includes(mode))s.kind='travel';
       s.turns.push({...initial});
     });
     active=true;
     if(!host?.composeStudio)throw Error('请在新版 QuanDeck 桌面端连接 Agent 后重试。');
     if(stopped())throw Error('已停止');
     const result:StudioResult=await host.composeStudio({mode,question:user,noteId:id,revision:saved.revision,
-      requestId,context:work?.context??studioContext(saved),pictures,work:work&&{action:work.selection.action}},links=>probeStudioLinks(links,stopped));
+      requestId,context:work?.context??studioContext(saved,mode),pictures,work:work&&{action:work.selection.action}},links=>probeStudioLinks(links,stopped));
     if(stopped())throw Error('已停止');
     if(result.noteId!==id||result.revision!==saved.revision||result.requestId!==requestId||result.mode!==mode||
       !result.sourceIds.includes(id+'@'+saved.revision))throw Error('回复没有匹配到这篇笔记，请重试。');

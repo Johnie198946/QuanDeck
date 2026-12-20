@@ -15,6 +15,23 @@ function distinct(values) {
   const used = new Set();
   return values.filter(v => v[0] && !used.has(v[0]) && used.add(v[0]));
 }
+function readSources(value) {
+  return distinct(rows(value,140).map(([key,title,url])=>[id(key),text(title,180),publicLink(url)]).filter(r=>r[2]));
+}
+// Only display complete source rows from the public response. Never persist
+// partial JSON or start a network request on the strength of a streamed URL.
+export function previewSources(snapshot) {
+  if(typeof snapshot!=='string')return [];
+  const start=snapshot.slice(0,16000).match(/"sources"\s*:\s*\[/);
+  if(!start)return [];
+  const rest=start.input.slice(start.index+start[0].length);
+  const source=/\s*\[\s*"(?:\\.|[^"\\])*"\s*,\s*"(?:\\.|[^"\\])*"\s*,\s*"(?:\\.|[^"\\])*"\s*\]\s*,?/y;
+  const values=[];
+  for(let row;values.length<36&&(row=source.exec(rest));){
+    try{values.push(JSON.parse(row[0].replace(/,$/,'')))}catch{break}
+  }
+  return readSources(values);
+}
 const modes = new Set(['visit','train','bus','flight','walk','car','bike','boat']);
 function date(value){
   const d = text(value);
@@ -25,7 +42,7 @@ function date(value){
 // up a source, location, confirmation, run date or price when a field is absent.
 export function readTravelReceipt(v) {
   if(!v || typeof v !== 'object') return;
-  const sources = distinct(rows(v.sources,140).map(([key,title,url])=>[id(key),text(title,180),publicLink(url)]).filter(r=>r[2]));
+  const sources = readSources(v.sources);
   const sourceIds = new Set(sources.map(s=>s[0]));
   const refs = raw => [...new Set((Array.isArray(raw)?raw.join(','):text(raw,500)).split(/[,，、;；\s]+/).filter(x=>sourceIds.has(x)))].join(',');
   const places = distinct(rows(v.places,36).map(([key,name,region,kind,play,ids,local,lon,lat,photo,page])=>

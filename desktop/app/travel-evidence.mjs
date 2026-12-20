@@ -268,18 +268,22 @@ async function railCheck(leg,date,places,evidence,hols,signal){
  }
  return nearby
 }
-export async function enrich(shape,signal,progress=()=>{},winter=false,previousPoints=[]){
+export async function enrich(shape,signal,progress=()=>{},winter=false,previousPoints=[],{placesOnly=false,onMedia}={}){
  const list=a=>Array.isArray(a)?a.filter(Boolean):[];
  const places=list(shape?.places).filter(Array.isArray),evidence=list(shape?.sources).filter(Array.isArray),days=list(shape?.days).slice(0,60);
  const date=(i)=>new Date(Date.parse(shape.start+'T12:00Z')+86400000*i).toISOString().slice(0,10);
  const out={at:new Date().toISOString(),media:[],rail:[],windows:[],holidays:[],feed:''};
- const busTask=operatorLookups(evidence.map(v=>v?.[2]),signal).then(v=>{out.bus=v.tables;out.ships=v.ships;if(v.tables.length||v.ships.length)progress('bus',v.tables.length+v.ships.length)}).catch(()=>{});
+ const busTask=placesOnly?undefined:operatorLookups(evidence.map(v=>v?.[2]),signal).then(v=>{out.bus=v.tables;out.ships=v.ships;if(v.tables.length||v.ships.length)progress('bus',v.tables.length+v.ships.length)}).catch(()=>{});
  winter=!!winter||snowPattern.test([shape.title,shape.answer,...days.map(d=>d.name)].join(" "));
  const photoTask=gallery(places,signal,winter).then(v=>{out.media=v;progress('media',v.filter(p=>p.image).length)}).catch(()=>{});
  const isJP=evidence.some(r=>/\.jreast\.co\.jp|\.go\.jp|\.or\.jp|\.lg\.jp/.test(r[2]))||/日本/.test(shape.area||'');
- const pointsTask=photoTask.then(()=>publicStops(shape,out.media,isJP,japanStation,signal,undefined,obj,previousPoints,publicText))
+ // Both use the same disambiguated media. Album reads needn't wait for map pins.
+ const pointsTask=photoTask.then(()=>{
+   if(!signal.aborted)onMedia?.(out.media);
+   return publicStops(shape,out.media,isJP,japanStation,signal,undefined,obj,previousPoints,publicText)
+ })
    .then(points=>{out.points=points;progress('points',points.length)}).catch(()=>{});
- if(isJP&&days.length&&Number.isFinite(Date.parse(shape.start+'T12:00Z'))){
+ if(!placesOnly&&isJP&&days.length&&Number.isFinite(Date.parse(shape.start+'T12:00Z'))){
    const fares=datedRailSearch(days,shape.start,places,japanStation,publicText,signal,progress).catch(()=>()=>[]);
    const hols=await holidays(signal).catch(()=>new Map());
    if(hols.size)out.feed='https://www8.cao.go.jp/chosei/shukujitsu/gaiyou.html';
