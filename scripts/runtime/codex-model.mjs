@@ -1,3 +1,5 @@
+import {setTimeout as delay} from 'node:timers/promises';
+
 // Open sessions without a model or effort override. The only exception is a
 // native ChatGPT model missing from Codex's complete (including hidden) list.
 // Only Codex may designate its replacement. Never retry a submitted prompt.
@@ -46,13 +48,31 @@ export async function codexSessionModel(rpc, cwd, session, knownConfig) {
     if (!accountDefault) return native;
     // A cold App Server can return no account while initializing. Recheck
     // once on this exact client. No identity is shared between sessions.
+    let serverRejected = false;
     for (let attempt = 0; attempt < 2; attempt++) {
+      if (attempt) {
+        // Let a cold account service recover. Never delay an ordinary first read.
+        if (rpc.closed || deadline - Date.now() <= 750) return native;
+        await delay(750);
+      }
       const config = attempt === 0 && knownConfig ? knownConfig
         : (await read('config/read',{includeLayers:false,cwd},3000))?.config;
       if (!stock(config)) return native;
       let identity;
       try { identity = await read('account/read',{refreshToken:false},8000); }
-      catch { if (attempt || rpc.closed || Date.now() >= deadline) return native; }
+      catch (failure) {
+        // Protocol mismatches (including older clients without account/read),
+        // timeouts and incomplete metadata do not establish unavailability.
+        const code = failure?.rpcCode;
+        const rejected = failure?.sourceRejected === true &&
+          (code === -32603 || (code >= -32099 && code <= -32000));
+        if (attempt && serverRejected && rejected && await missingModelDefault(read, model) === accountDefault) {
+          throw Object.assign(Error('Codex 暂时无法核验账户，无法确认可用的默认模型。本次请求尚未发送，请稍后重试。'),
+            {code:'CODEX_ACCOUNT_UNVERIFIED'});
+        }
+        serverRejected = rejected;
+        continue;
+      }
       const type = identity?.account?.type;
       if (!type) continue;
       if (!['chatgpt','chatgptAuthTokens'].includes(type)) return native;
@@ -60,7 +80,8 @@ export async function codexSessionModel(rpc, cwd, session, knownConfig) {
       if (attempt && await missingModelDefault(read, model) !== accountDefault) return native;
       return {effectiveModel:accountDefault, modelSource:'codex-account-default'};
     }
-  } catch {
+  } catch (failure) {
+    if (failure?.code === 'CODEX_ACCOUNT_UNVERIFIED') throw failure;
     // An unavailable catalog isn't evidence that a model is unavailable.
   }
   return native;

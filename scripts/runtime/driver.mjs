@@ -81,7 +81,10 @@ export function createRpcProcess(invocation, { cwd, spawnProcess = spawn, onNoti
       } else {
         const waiter = pending.get(message.id); if (!waiter) continue;
         pending.delete(message.id); clearTimeout(waiter.timer);
-        if (message.error) waiter.reject(Object.assign(new Error(safeError(message.error)), {sourceRejected: true}, incidentMetadata(message.error))); else waiter.resolve(message.result);
+        if (message.error) waiter.reject(Object.assign(new Error(safeError(message.error)), {
+          sourceRejected: true, rpcCode: Number.isInteger(message.error.code) ? message.error.code : undefined,
+        }, incidentMetadata(message.error)));
+        else waiter.resolve(message.result);
       }
     }
   });

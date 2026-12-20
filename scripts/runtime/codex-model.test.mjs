@@ -90,6 +90,23 @@ test('a transient account read gets at most one metadata recheck before sending,
   }
 });
 
+test('an unsupported account API or a changed catalog never blocks the native model',async t=>{
+  const previous=process.env.OPENAI_BASE_URL;
+  delete process.env.OPENAI_BASE_URL;
+  t.after(()=>{if(previous!==undefined)process.env.OPENAI_BASE_URL=previous});
+  for(const rpcCode of [-32601,-32603]){
+    const base=fixture();
+    let catalogs=0;
+    const rpc={async call(method,params){
+      if(method==='account/read')throw Object.assign(Error('rpc failure'),{sourceRejected:true,rpcCode});
+      if(method==='model/list'&&++catalogs===2)return {data:[standard,{model:'native'}]};
+      return base.call(method,params);
+    }};
+    assert.deepEqual(await codexSessionModel(rpc,'/work',original),native);
+    assert.equal(catalogs,rpcCode===-32601?1:2);
+  }
+});
+
 test('old servers, custom endpoints and non-ChatGPT accounts keep their own routing',async t=>{
   const previous=process.env.OPENAI_BASE_URL;
   t.after(()=>{if(previous===undefined)delete process.env.OPENAI_BASE_URL;else process.env.OPENAI_BASE_URL=previous});

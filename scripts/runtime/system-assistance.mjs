@@ -632,7 +632,7 @@ export function createSystemAssistant({ markdownContext, getConnection, initiali
       } : () => prepareCodexSystemSession(rpc, cwd, (isChat || thread) ? { resume: resumeId } : undefined, systemPrompt, files?.tools, codexWeb);
       try { ({threadId,effectiveModel,modelSource} = warm || await open()); }
       catch (failure) {
-        if (!resumeId || abort.signal.aborted) throw failure;
+        if (!resumeId || abort.signal.aborted || failure.code === 'CODEX_ACCOUNT_UNVERIFIED') throw failure;
         if (chatKey) {
           if (!/(?:thread|session|rollout).*not found|no rollout found|unknown (?:thread|session)|找不到.*会话/i.test(failure.message)) throw failure;
           restoredProject = true;

@@ -112,6 +112,25 @@ test('an unavailable openai model uses only the account default, records its sou
   } finally {await h.close();}
 });
 
+test('two spaced account server rejections and stable missing model stop before submitting the task', async t => {
+  const previous=process.env.OPENAI_BASE_URL;
+  delete process.env.OPENAI_BASE_URL;
+  t.after(()=>{if(previous!==undefined)process.env.OPENAI_BASE_URL=previous});
+  const reads=[];
+  const {run,writes}=await harness({relay:true,modelProvider:'openai',expectFailure:true,failure:method=>{
+    if (method!=='account/read') return;
+    reads.push(performance.now());
+    return {code:-32000,message:'temporary account failure'};
+  }});
+  assert.equal(reads.length,2);
+  assert.ok(reads[1]-reads[0]>=700);
+  assert.equal(writes.filter(m=>m.method==='model/list').length,2);
+  assert.equal(writes.filter(m=>m.method==='thread/start').length,1);
+  assert.equal(run.acceptance,'rejected');
+  assert.equal(run.stoppedConfirmed,true);
+  assert.ok(!writes.some(m=>m.method==='turn/start'));
+});
+
 test('task startup without a known provider skips discovery and never replays legacy model fields', async () => {
   const h=await harness({relay:true,failure:method=>['account/read','config/read','model/list'].includes(method)&&timeout});
   try {
