@@ -466,10 +466,17 @@ function priceSummary(cards){
 async function pricedSearch(query,load,notify){
   const returns=new Map();
   const url=googleFarePage(query);
-  const initial=await load(url,false);
-  const eligible=(doc,outbound)=>googleRows(query,doc,outbound).filter(r=>
-    inDepartureWindow(r.departure,outbound?query.returnHours:query.departureHours));
-  const rows=eligible(initial);
+  async function readList(target,outbound,details=false){
+    const hours=outbound?query.returnHours:query.departureHours;
+    const page=await load(target,details,details?hours:undefined);
+    const all=googleRows(query,page,outbound);
+    const rows=all.filter(row=>inDepartureWindow(row.departure,hours));
+    // A valid first list may contain only early flights. Recheck that same
+    // page once when interactive, before falling back to another source.
+    if(!details&&hours&&all.length&&!rows.length)return readList(target,outbound,true);
+    return rows;
+  }
+  const rows=await readList(url);
   if(!rows.length)return;
   const order=(a,b)=>query.rank==='early'?a.departure.localeCompare(b.departure):
     query.rank==='late'?b.departure.localeCompare(a.departure):a.total-b.total;
@@ -484,10 +491,7 @@ async function pricedSearch(query,load,notify){
   // Hydration may add departures, change a price or reorder rows. Replace
   // only a unique matching itinerary and take its entire new quote at once.
   async function identify(options,target,outbound){
-    // The first eight rows of the site can all be outside the requested
-    // window. Target the eligible clocks, then verify the complete identity.
-    const times=(outbound?query.returnHours:query.departureHours)&&options.map(r=>r.departure.slice(11));
-    const details=eligible(await load(target,true,times),outbound);
+    const details=await readList(target,outbound,true);
     const same=(a,b)=>a.from===b.from&&a.to===b.to&&a.via===b.via&&a.airline===b.airline&&
       a.departure===b.departure&&a.arrival===b.arrival&&a.minutes===b.minutes&&
       (!a.number||!b.number||a.number===b.number);
@@ -511,7 +515,7 @@ async function pricedSearch(query,load,notify){
     const selected=[...varied,...candidates.filter(r=>!varied.includes(r))].slice(0,3);
     for(const outbound of selected){
       const target=googleFarePage(query,outbound);
-      const matches=eligible(await load(target,false),outbound);
+      const matches=await readList(target,outbound);
       if(!matches.length)continue;
       const byTime=query.rank==='return-early'||query.rank==='return-late';
       matches.sort((a,b)=>byTime?(query.rank==='return-early'?1:-1)*a.departure.localeCompare(b.departure):a.total-b.total);
@@ -560,9 +564,9 @@ export async function egoFlights(query,{binary,signal,progress,run=exec}){
   const refresh=cards=>{signal?.throwIfAborted();preview=cards;progress?.(cards)};
   try{
     let started=false;
-    fast=await pricedSearch(query,async(target,details,times)=>{
+    fast=await pricedSearch(query,async(target,details,hours)=>{
       const script=(started?resume:create)+'const result=await ('+readGooglePage.toString()+
-        ')(task.page("p1"),'+js(target)+','+details+','+js(times)+').catch(error=>{'+
+        ')(task.page("p1"),'+js(target)+','+details+','+js(hours)+').catch(error=>{'+
         'if(/user now controls|user took (control|over)|EGO_TASK_SPACE_(USER_CONTROL|NOT_OWNED)/i.test(error.message))throw error;return null;})??null;';
       started=true;
       const result=await round(script,'QUANDECK_PRICES',details?3450:6750);
