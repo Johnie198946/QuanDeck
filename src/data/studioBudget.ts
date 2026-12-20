@@ -124,6 +124,34 @@ export function manualVisitCost(item:TripItem):VisitCost {
   return kind;
 }
 
+// A time change intentionally drops the original quote index. Match only a
+// unique direct ride in the same dated plan, with independent line evidence.
+// The index is used solely for the pass comparison, never to recover a fare.
+function passSlot(item:TripItem,i:number,day:string,plan:TripPlan,result:StudioResult){
+  const j=item.journey!,offer=j.replacement!.offer;
+  const fare=offer.fare;
+  if(j.turn!==result.requestId||offer.change||offer.operator||!offer.line||!fare)return;
+  const events=result.shape.days[i]?.events||[];
+  const matches=events.flatMap((e,k)=>e[2]==='train'&&e[4]===j.from&&e[5]===j.to?[k]:[]);
+  if(matches.length!==1||plan.days[i].items.filter(t=>t.journey?.mode==='train'&&
+     t.journey.from===j.from&&t.journey.to===j.to).length!==1)return;
+  const k=matches[0];
+  const before=result.ground?.connections?.find(c=>c.i===i&&c.k===k&&c.day===day)?.selected;
+  if(before)return !before.change&&before.line===offer.line?k:undefined;
+  const quote=result.budget?.prices.find(p=>p.i===i&&p.k===k&&p.day===day&&p.category==='ride'&&p.source&&
+    p.unit==='person'&&p.currency==='JPY'&&fare>=p.low&&fare<=p.high);
+  if(!quote||/换乘|转乘|经由|联票|往返|套票|不另/.test(quote.note))return;
+  const line=(s:string)=>s.normalize('NFKC').replace(/东京/gu,'東京').replace(/metro/gi,'メトロ')
+    .replace(/线/g,'線').replace(/银/g,'銀').replace(/丸之内/g,'丸ノ内').replace(/成田特快/g,'成田エクスプレス');
+  const named=line(offer.line).replace(/^JR(?:特急)?/,'').replace(/\d+号$/,'');
+  if(named.length>=3&&line(quote.note).includes(named))return k;
+}
+
+export function railCoverage({railCount,allRails,datedRails,manualRails}:ReturnType<typeof budgetFor>){
+  if(!allRails)return '';
+  const parts=[datedRails&&datedRails+' 段按日期查得',manualRails&&manualRails+' 段自填'].filter(Boolean);
+  return '铁路 '+railCount+' / '+allRails+' 段有金额'+(parts.length?'，其中 '+parts.join('，'):'')+'。';
+}
 export function budgetFor(plan?:TripPlan,result?:StudioResult){
   const start=plan?.schedule?.startDate,days=plan?.days||[],estimate=result?.budget;
   const stale=!!result&&(start||'')!==(result.shape.start||'');
@@ -132,7 +160,9 @@ export function budgetFor(plan?:TripPlan,result?:StudioResult){
   const remarks=new Map<string,string>();
   const availableRails=new Map<string,QuotedExpense>();
   const manualDays=new Set<string>();
-  let allRails=0;
+  // Coverage of prices is independent of eligibility for a specific pass.
+  const railPrices=new Map<string,QuotedExpense>();
+  let allRails=0,manualRails=0;
   const id=(i:number,k:number)=>i+'.'+k;
   for(const [i,day] of days.entries())for(const item of day.items){
     const j=item.journey,ref=j?.original;
@@ -142,6 +172,7 @@ export function budgetFor(plan?:TripPlan,result?:StudioResult){
     const label=j.mode==='visit'?item.title:[j.from,j.to].filter(Boolean).join(' → ')||item.title;
     const day=travelDay(start,i);
     if(j.personalFare){
+      if(j.mode==='train')manualRails++;
       const {unit,amount,currency}=j.personalFare;
       if(category==='meal'||category==='stay')manualDays.add(i+'.'+category);
       prices.push({key:'manual-'+item.id,i,k:ref?.[1]??-1,category,day,label,
@@ -156,7 +187,9 @@ export function budgetFor(plan?:TripPlan,result?:StudioResult){
           low:offer.icFare||offer.fare,high:offer.fare,source:offer.tariff,
           note:[offer.train||offer.line,offer.timetable,offer.dep+'–'+offer.arr,offer.icFare?'IC 卡或纸票，含特急费':offer.seat].filter(Boolean).join(' · ')};
         prices.push(quoted);
-        if(k>=0&&!stale&&ref?.[0]===i&&j.turn===result?.requestId&&!offer.operator&&!offer.change)availableRails.set(id(i,k),quoted);
+        railPrices.set(item.id,quoted);
+        const slot=!stale&&plan&&result?passSlot(item,i,day,plan,result):undefined;
+        if(slot!=null)availableRails.set(id(i,slot),quoted);
       }else missing.push({key:'unknown-'+item.id,i,k,category:'ride',day,label});
       continue;
     }
@@ -199,7 +232,7 @@ export function budgetFor(plan?:TripPlan,result?:StudioResult){
     const quote:QuotedExpense={key:'ride'+id(i,k),i,k,category:'ride',day:match.day,label:j.from+' → '+j.to,
       low:offer.fare,high:offer.fare,unit:'person',currency:'JPY',source:offer.tariff,
       note:[offer.train||offer.line,offer.seat,offer.extra?'票价 '+offer.base+' + 附加费 '+offer.extra:'单程',offer.dep+'–'+offer.arr].filter(Boolean).join(' · ')};
-    if(!covered){prices.push(quote);availableRails.set(id(i,k),quote)}
+    if(!covered){prices.push(quote);availableRails.set(id(i,k),quote);railPrices.set(item.id,quote)}
     else if(!estimate?.prices.some(p=>p.i===i&&p.k===k)&&!estimate?.missing.some(p=>p.i===i&&p.k===k)){
       missing.push({key:'through-'+item.id,i,k,category,day,label:label+' · 核对联票范围'});
     }
@@ -208,7 +241,7 @@ export function budgetFor(plan?:TripPlan,result?:StudioResult){
     (r.category==='stay'?r.i<days.length-1&&days[r.i].advice?.base===result?.shape.days[r.i]?.base:
       r.category==='meal'&&days[r.i].advice?.food===result?.shape.days[r.i]?.food):
     items.has(id(r.i,r.k))&&!availableRails.has(id(r.i,r.k)));
-  const datedRails=availableRails.size;
+  const datedRails=railPrices.size;
   const dayPart=(p:Expense)=>p.k<0&&manualDays.has(p.i+'.'+p.category);
   const balance=(p:Expense):Expense=>({key:p.key,i:p.i,k:p.k,category:p.category,day:p.day,
     label:'其他餐费（不含已填金额）',lead:'已按活动列入自填餐费，原整日估算不再计入。请核对其余用餐。',leadUrl:p.leadUrl});
@@ -222,9 +255,9 @@ export function budgetFor(plan?:TripPlan,result?:StudioResult){
     }
     stay?.remarks?.forEach((text,key)=>remarks.set(key,text));
     prices.push(stay?.price||p);
-    if(ride?.mode==='train'&&p.category==='ride'&&p.unit==='person'&&p.low>0&&p.source&&
+    if(item&&ride?.mode==='train'&&p.category==='ride'&&p.unit==='person'&&p.low>0&&p.source&&
         !/通票|联票|通し|套票|一票|已付|已含|不另|合并|往返|不重复|含在|周游|PASS/i.test(ride.fare)){
-      availableRails.set(key,p);
+      availableRails.set(key,p);railPrices.set(item.id,p);
     }
   }
   for(const p of estimate?.missing||[])if(relevant(p)){
@@ -284,7 +317,7 @@ export function budgetFor(plan?:TripPlan,result?:StudioResult){
     const used=new Set(pass.rides.map(([i,k])=>id(i,k)));
     const candidates=Array.from(availableRails).filter(([key,row])=>used.has(key)&&row.currency===pass.currency).map(([,v])=>v);
     if(!candidates.length||pass.length<1||!Number.isInteger(pass.length))return [];
-    const sameCurrency=[...availableRails.values()].filter(v=>v.currency===pass.currency);
+    const sameCurrency=[...railPrices.values()].filter(v=>v.currency===pass.currency);
     const total=sameCurrency.reduce((sum,r)=>sum+r.low,0);
     // The last ride may fall before a pass expires. Compare those starts as
     // well, without adding any travel outside the requested days.
@@ -298,12 +331,12 @@ export function budgetFor(plan?:TripPlan,result?:StudioResult){
     if(!windows.length)return [];
     const highest=windows.reduce((best,w)=>w.covered>best.covered?w:best);
     const details=sameCurrency.map(r=>{
-      const eligible=used.has(id(r.i,r.k));
+      const eligible=candidates.includes(r);
       return {label:r.label,day:r.day,key:r.key,low:r.low,eligible,included:eligible&&r.day>=highest.start&&r.day<=highest.end};
     });
     return [{...pass,...highest,windows,details,single:total}];
   });
-  return {stale,prices,missing,daily,remarks,totals:sumExpenses(prices),passes,railCount:availableRails.size,datedRails,allRails};
+  return {stale,prices,missing,daily,remarks,totals:sumExpenses(prices),passes,railCount:railPrices.size+manualRails,manualRails,datedRails,allRails};
 }
 
 

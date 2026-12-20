@@ -3,7 +3,7 @@ import {useState} from 'react';
 import type {TripTable} from '../../../src/data/studioTable';
 import {Icon} from '../../../src/components/ui/Icon';
 import {ModalDialog,DialogCloseButton} from '../../../src/components/ui/ModalDialog';
-import {optionalCosts,stayCaution,stayReferences,expenseType,money,priceBasis,sumExpenses,categoryTotals} from '../../../src/data/studioBudget';
+import {railCoverage,optionalCosts,stayCaution,stayReferences,expenseType,money,priceBasis,sumExpenses,categoryTotals} from '../../../src/data/studioBudget';
 import {daySubject,travelDay,type Expense} from '../../../src/data/travelStudio';
 import {useStudio} from './context';
 
@@ -78,7 +78,7 @@ function PendingCosts({items}:{items:Expense[]}){
 }
 export function Budget({close}:{close:()=>void}){
   const {plan,ledger,ask,busy}=useStudio();
-  const {prices,missing,totals,passes,railCount,datedRails,allRails,stale}=ledger;
+  const {prices,missing,totals,passes,stale}=ledger;
   const references=stayReferences(missing);
   return <ModalDialog className="qds-modal qds-budget" onDismiss={close} aria-label="行程费用" dismissOnBackdrop>
     <header><strong>行程费用</strong><DialogCloseButton onClick={close} label="关闭"/></header>
@@ -96,7 +96,7 @@ export function Budget({close}:{close:()=>void}){
         </div>})}
       </div>
       <p className="qds-meta">{stale?'日期已改，原报价不再计入。':prices.length?
-        (allRails?'铁路 '+railCount+' / '+allRails+' 段有票价，其中 '+datedRails+' 段按日期查得。':'')+'待询价不计入。每人、每间和每车分开小计。':
+        railCoverage(ledger)+'待询价不计入。每人、每间和每车分开小计。':
         '还没有与本次日期和路线匹配的报价。'}</p>
       {!!references.length&&<section className="qds-room-estimates">
         <h3>住宿试算</h3>
@@ -109,7 +109,7 @@ export function Budget({close}:{close:()=>void}){
       <DailyBudget/>
       {!!missing.length&&<PendingCosts items={missing}/>}
       {passes.length>0&&<><h3>单买与连续通票</h3>
-        <p className="qds-meta">按已查单程低价比较所有连续日期。未确认覆盖的车段另付，未报价、席别升级及联票优惠不计。</p>
+        <p className="qds-meta">按已查单程低价试算，未确认覆盖的车段按单买计。自填费用、未报价、席别升级及联票优惠不参与比较。</p>
         {passes.map(p=><RailPass key={p.name+p.length} pass={p}/>)}</>}
       {(prices.length>0||missing.length>0)&&<h3>按天查看</h3>}
       {plan?.days.map((d,i)=>{

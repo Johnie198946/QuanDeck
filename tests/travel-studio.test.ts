@@ -558,6 +558,35 @@ async function run(){
   assert.equal(report.totals.length,2);
   assert.equal(report.railCount,2);assert.equal(report.passes[0].difference,-240);
   assert.equal(report.passes[0].end,'2030-05-01');
+  // A fresh train lookup loses the estimate's index. Count its fare once
+  // even if it cannot be mapped back to any of the original pass rides.
+  {
+    const replacement=structuredClone(ticketPlan);
+    const j=replacement.days[0].items[0].journey!;
+    delete j.original;
+    j.chosenService=true;
+    j.replacement={from:j.from,to:j.to,day:start,offer:{...offer,fare:810}};
+    const same=budgetFor(replacement,sample);
+    assert.deepEqual([same.railCount,same.datedRails,same.manualRails,same.allRails],[2,2,0,3]);
+    assert.equal(same.passes[0].single,1530);
+    assert.equal(same.passes[0].covered,1530);
+    j.replacement.offer.line='另一家公司';
+    const different=budgetFor(replacement,sample);
+    assert.equal(different.passes[0].single,1530);
+    assert.equal(different.passes[0].extra,810);
+    assert.equal(different.passes[0].covered,720);
+    assert.equal(different.passes[0].details.filter(x=>x.included).length,1);
+    j.replacement.offer.line=offer.line;
+    const prior=structuredClone(sample);
+    prior.shape.days[0].events.push(structuredClone(prior.shape.days[0].events[0]));
+    assert.equal(budgetFor(replacement,prior).passes[0].covered,720);
+    j.personalFare={unit:'person',currency:'JPY',amount:640};
+    const personal=budgetFor(replacement,sample);
+    assert.deepEqual([personal.railCount,personal.datedRails,personal.manualRails,personal.passes[0].single],[2,1,1,720]);
+    delete j.personalFare;
+    j.replacement.day='1999-01-01';
+    assert.equal(budgetFor(replacement,sample).railCount,1);
+  }
   const mix=structuredClone(sample);
   mix.ground!.connections![0].selected={...offer,fare:undefined,tariff:undefined};
   mix.budget!.prices.push({...sample.budget!.prices[0],key:'d1_1',category:'ride',unit:'person',k:0,low:1100,high:1200});
@@ -576,6 +605,7 @@ async function run(){
   for(const content of [excel,markdown,itinerary])assert.match(content,/菜品参考 1200 日元起/);
   assert.match(markdown,/出发站台 3/);assert.match(markdown,/JPY 8,200 – 9,200/);
   assert.match(markdown,/单买 JPY 1440/);
+  for(const doc of [markdown,itinerary])assert.match(doc,/铁路 2 \/ 3 段有金额，其中 2 段按日期查得/);
   assert.match(manualBody(ticketPlan,sample),/JPY 720 \/ 每人/);
   assert.match(manualBody(ticketPlan,sample),/已查费用/);
   for(const line of excel.trim().split('\r\n'))assert.equal(line.split('","').length,39);

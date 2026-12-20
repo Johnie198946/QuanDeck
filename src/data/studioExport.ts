@@ -14,7 +14,7 @@ import {publicImageLink} from './outcomePictures';
 import {travelMapsUrl} from './travelRoute';
 import {tripChecks} from './studioConnections';
 import {tripRows,csvTravel,byItem,type TripTable} from './studioTable';
-import {optionalCosts,stayCaution,stayReferences,money,priceBasis,expenseType,sumExpenses,categoryTotals} from './studioBudget';
+import {railCoverage,optionalCosts,stayCaution,stayReferences,money,priceBasis,expenseType,sumExpenses,categoryTotals} from './studioBudget';
 
 const esc=(s?:string)=>String(s||'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;').replace(/'/g,'&#39;');
 const link=(name:string,href:string)=>publicImageLink(href)?'<a rel="noreferrer" href="'+esc(href)+'">'+esc(name)+'</a>':esc(name);
@@ -36,18 +36,19 @@ function renderDocument(text:string){
     }).join('');
   }).join('');
 }
-function costIndex({ledger:{prices,missing,totals,passes}}:TripTable){
+function costIndex({ledger}:TripTable){
+  const {prices,missing,totals,passes}=ledger;
   if(!prices.length&&!missing.length)return '';
   const stays=stayReferences(missing);
   const comparison=passes.map(p=>'<details><summary>'+esc(p.name)+' · '+esc(p.start)+' 至 '+esc(p.end)+'</summary>'+
-    para('按已查到的单程低价比较，未确认覆盖的车段另付。铁路单买 '+p.currency+' '+p.single.toLocaleString()+'，通票 '+p.cost.toLocaleString()+' + 另付 '+(p.single-p.covered).toLocaleString()+'，共 '+p.withPass.toLocaleString())+
+    para('按已查到的单程低价试算，自填和未报价不参与比较。未确认覆盖的车段按单买计。铁路单买 '+p.currency+' '+p.single.toLocaleString()+'，通票 '+p.cost.toLocaleString()+' + 另付 '+(p.single-p.covered).toLocaleString()+'，共 '+p.withPass.toLocaleString())+
     para(p.detail)+link('适用范围与限制 ↗',p.source)+
     '<details><summary>逐段核对</summary>'+p.details.map(r=>'<small>'+esc(r.day)+' · '+esc(r.label)+'　'+r.low.toLocaleString()+'　'+(r.included?'覆盖':'另付')+'</small>').join('')+'</details>'+
     p.windows.map(w=>'<small>'+esc(w.start)+' 至 '+esc(w.end)+' · '+w.count+' 段 · 覆盖 '+esc(p.currency)+' '+w.covered.toLocaleString()+' · 另付 '+w.extra.toLocaleString()+' · 共 '+w.withPass.toLocaleString()+' · 比单买 '+(w.ratio>0?'+':'')+(w.ratio*100).toFixed(1)+'%</small>').join('')+'</details>').join('');
-  return '<aside class="ledger"><b>费用参考</b>'+(prices.some(p=>!p.source)?'<small>小计含自填费用，明细见对应日期。</small>':'')+
+  return '<aside class="ledger"><b>费用参考</b>'+(ledger.allRails?'<small>'+esc(railCoverage(ledger))+'</small>':'')+
     totals.map(x=>'<p>'+esc(money(x))+' / '+priceBasis[x.unit]+'　'+x.count+' 笔'+(optionalCosts(prices,x)?'（含备用）':'')+'</p>'+para(optionalCosts(prices,x))+
       categoryTotals(prices,x).map(t=>'<small>'+expenseType[t.category]+' · '+t.count+' 笔　'+esc(money(t))+'</small>').join('')).join('')+
-    '<small>分币种、按计费单位小计。待询价、通票备选和自选消费未计入。</small>'+
+    '<small>分币种、按计费单位小计。已填的个人预算计入小计，待询价和备选通票不计入。</small>'+
     (stays.length?'<p><b>住宿试算</b></p>'+stays.map(r=>'<small>'+esc(r.title)+'　'+link('来源 ↗',r.url)+'</small>'+
       '<p>'+esc(r.calculation)+'　<b>'+esc(r.amount)+'</b></p>').join('')+'<small>'+stayCaution+'</small>':'')+comparison+
     (missing.length?'<details><summary>待询价 · '+missing.length+' 项</summary>'+
@@ -107,7 +108,7 @@ export function exportStudio(note:KnowledgeNote,format:'md'|'csv'|'html',images?
     });
     const section=(name:string,lines:string[])=>lines.length?'## '+name+'\n'+lines.join('\n'):'';
     return ['# '+title,readableDocument(itineraryText(note)),section('衔接与备选',handoffs),section('还需确认',alerts.map(x=>'- 第 '+x.day+' 天 · '+x.why)),
-      section('费用依据',[...scenarios,...prices]),section('住宿试算',references),section('通票比较',comparison),section('待询价',waiting)].filter(Boolean).join('\n\n');
+      section('费用依据',[railCoverage(ledger),...scenarios,...prices].filter(Boolean)),section('住宿试算',references),section('通票比较',comparison),section('待询价',waiting)].filter(Boolean).join('\n\n');
   }
   // An alternative cover can only use a photo still credited in the gallery.
   // Repeated placements count against the same byte limit as the first pass.

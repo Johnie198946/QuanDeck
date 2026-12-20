@@ -1056,6 +1056,7 @@ lifecycle().catch(e=>{console.error(e);process.exitCode=1});
   const report=tripRows({...blankNote(),projectTripPlan:draft});
   assert.equal(report.ledger.prices.length,1);
   assert.equal(report.ledger.totals[0].high,4940);
+  assert.deepEqual([report.ledger.railCount,report.ledger.datedRails,report.ledger.allRails],[1,1,2]);
   const r=report.rows[1];
   assert.match(r.body,/中央站换乘 16 分钟，18:41 到（4 站台），18:57 发（11 站台）/);
   assert.equal(r.changes?.length,2);
