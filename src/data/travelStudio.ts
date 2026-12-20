@@ -120,6 +120,7 @@ export interface StudioResult {
   };
 }
 export interface StudioTurn {
+  reference?:import('./noteDiscussion').NoteReference;
   work?:import('./workNote').WorkSelection;
   id:string;question:string;mode:StudioMode;at:string;result?:StudioResult;error?:string;
   candidates?:StudioResult;

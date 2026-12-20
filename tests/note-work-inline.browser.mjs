@@ -15,20 +15,21 @@ const key='quandeck.personal-knowledge.v1';
 const title='开放日分工';
 const line='给第一次来的同学安排体验活动。';
 const body='周末工作室\n\n'+line+'\n\n下周确定预算。';
-const work=page.getByRole('tabpanel',{name:'工作',exact:true});
+const work=page.getByRole('tabpanel',{name:'批注与任务',exact:true});
 const input=work.getByRole('textbox',{name:'批注内容'});
 const pins=page.locator('.qn-comment-pin');
 const choices=page.getByRole('menu',{name:'这段原文的记录'});
 const result=work.getByRole('region',{name:'任务结果'});
 const writer=page.getByRole('textbox',{name:'笔记正文'});
-const tabList=page.getByRole('tablist',{name:'笔记辅助内容'});
+const tabList=page.getByRole('tablist',{name:'笔记侧栏'});
 const note=()=>page.evaluate(key=>JSON.parse(localStorage.getItem(key)).notes[0],key);
 const open=async()=>{
   await page.reload();
   await button('帮你记').click();
   await button(title).click();
   await work.waitFor();
-  assert.deepEqual(await tabList.getByRole('tab').allTextContents(),['工作','叙事地图','地图']);
+  assert.deepEqual(await tabList.getByRole('tab').allTextContents(),['批注与任务','对话']);
+  assert.equal(await work.locator('.qr-context-switch,.qn-work-tools,.qr-context-map').count(),0);
   assert.equal(await work.getByRole('region',{name:'任务结果'}).count(),0);
 };
 const select=async text=>writer.evaluate((node,text)=>{
@@ -77,8 +78,9 @@ try{
   await open();
   // Close and open before the next paint, as in the desktop install check.
   // A stale request to return focus must not steal the new input's caret.
-  await button('提问',work).click();
-  await work.locator('[aria-label="提出问题"] textarea:focus').waitFor();
+  await select(line);
+  await button('就这段提问').click();
+  await work.locator('[aria-label="就这段提问"] textarea:focus').waitFor();
   const switched=await page.evaluate(async()=>{
     document.querySelector('.qn-work [aria-label="收起提问"]').click();
     await Promise.resolve();

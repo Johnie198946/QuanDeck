@@ -5,7 +5,7 @@ import type { GoogleNoteRoute, RuntimeAttachmentPreview } from '../../src/integr
 import type { DocumentMapRoute } from '../../src/data/maps/documentMapRoutes';
 import type { ReadingLocation } from '../../src/data/maps/readingPlace';
 
-export type WorkTarget={id:string; label?:string; exact?:boolean; selection?:import('../../src/data/knowledgeNotes').NoteSelection};
+export type WorkTarget={id:string; turnId?:string; label?:string; exact?:boolean; selection?:import('../../src/data/knowledgeNotes').NoteSelection};
 export type ReadingView = ({kind:'work'} & WorkTarget) | {kind:'updates';line?:number;updateIds?:string[];pin?:string} | {kind:'messages';receiptIds?:string[]} | ({kind:'place'; stayList?:ReceiptPlace[];staySection?:'map'|'rooms'; presentation?:'guide'|'map'; readOnly?:boolean; routeOnly?:boolean; mapRoute?:GoogleNoteRoute} & ReadingLocation) |
   {kind:'calendar'} | {kind:'image';id?:string} | {kind:'files';id?:string;preview?:RuntimeAttachmentPreview};
 interface ReadingContext {
@@ -22,7 +22,7 @@ interface ReadingContext {
     index:import('../../src/data/projections/noteWorkThreads').WorkThreads;
     target?:WorkTarget; thread?:import('../../src/data/projections/noteWorkThreads').WorkThread;
     turn?:import('../../src/data/projections/noteWorkThreads').WorkTurn;
-    panelId:string;
+    panelId:string; embedded:boolean;
     projects:import('../../src/data/types').Snapshot[];
     groups:import('../../src/data/projections/noteWork').NoteWorkGroup[];
     note:import('../../src/data/knowledgeNotes').KnowledgeNote;body:string;active:boolean;collapse:(restore?:boolean)=>void;

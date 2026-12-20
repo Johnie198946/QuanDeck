@@ -412,8 +412,9 @@ export function NoteReceiptMarks({projects,sheet,body,indexed,noteId,anchors=noA
   const latest=replies[0];
   const latestAnswer=inlineTrays.flatMap(t=>t.answers.map(a=>a.answer)).sort((a,b)=>b.at.localeCompare(a.at))[0];
   const showAnswer=expandedAnswer??(latestAnswer&&(latestAnswer.answer.length>72||latestAnswer.travelCards?.length)&&(!latest||latestAnswer.at>=latest.at)?latestAnswer.id:undefined);
-  // The work list owns the open result. Only maps need inline reading trays.
-  const inWork=reading?.work.active;
+  // The shared sidebar still owns the results when showing Chat or collapsed.
+  // Inserting the inline trays here would move the paragraphs under the cursor.
+  const inWork=reading?.work.embedded||reading?.work.active;
   const latestTray=inWork?undefined:latest && inlineTrays.find(tray=>tray.anchors.some(anchor=>anchor.receipts.some(row=>row.id===latest.id)));
   return <>
     {latestTray && isUnread(latest) && <LatestReplyJump host={latestTray.host} row={latest}/>}

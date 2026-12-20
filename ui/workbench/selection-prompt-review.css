@@ -61,7 +61,7 @@
   border-color:var(--qr-line);background:var(--qr-surface);
 }
 .qd-notes-shell [data-note-tools] .qd-passage-actions .qd-passage-trigger {border-radius:7px}
-.qd-notes-shell [data-note-tools] .qd-passage-actions :is(.qr-selection-annotation,.qr-selection-task) {width:auto;padding-inline:7px}
+.qd-notes-shell [data-note-tools] .qd-passage-actions :is(.qr-selection-annotation,.qr-selection-discuss,.qr-selection-task:has(span)) {width:auto;padding-inline:7px}
 .qd-notes-shell [data-note-tools] .qd-passage-actions .qr-selection-favorite {width:30px;padding-inline:0}
 .qd-notes-shell [data-note-tools] .qr-selection-favorite span {display:none}
 .qd-notes-shell [data-note-tools] .qd-passage-trigger + .qd-passage-trigger {margin-inline-start:1px}

@@ -22,7 +22,7 @@ export type WorkPlace={after:string;label:string;replace?:WorkQuote;existing?:Wo
 export type WorkUpdate={text:string;task:string;selected:boolean;state?:string;version?:number;reason?:string;key:string};
 export type WorkOffer={id:string;data:WorkBlock;additional?:WorkBlock[];to:WorkPlace;alternative?:WorkPlace;
  fromBody?:WorkQuote;parts?:WorkUpdate[];owner?:string;matched?:string;alsoBody?:boolean;sync?:boolean;retryOnly?:boolean};
-export type WorkSelection={action:WorkAction;cursor?:string;quote?:WorkQuote;owner?:string;refs:string[];base?:WorkBlock;offer?:WorkOffer};
+export type WorkSelection={action:WorkAction;cursor?:string;quote?:WorkQuote;anchor?:import('./knowledgeNotes').NoteSelection;owner?:string;refs:string[];base?:WorkBlock;offer?:WorkOffer};
 export type WorkInfo={
  owner?:WorkScope;refs:WorkReference[];pin?:string;
  ids?:string[];bodyRevision?:number;adopted?:Record<string,string[]>;pending?:string;

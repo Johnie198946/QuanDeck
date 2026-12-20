@@ -20,6 +20,8 @@ import {Schedule,Calendar} from './Schedule';
 import {Budget} from './Budget';
 import {MapPage} from './MapPage';
 import {StudioChat,Draft} from './StudioChat';
+import {NoteSidebar,useNoteSidebar} from './StudioInspector';
+import type {StudioSubmission} from '../../../src/data/studioStore';
 import {Attach,Choices,ComposeAs,History,Mark} from './StudioTools';
 import {FormatPane,type FormatSource} from './FormatPane';
 import {TripSetup} from './TripSetup';
@@ -48,7 +50,7 @@ function StudioContent({note,back,formatting}:Tools){
   const travel=studio.kind==='travel',result=planResult(studio);
   const {toast}=useWorkdeck();
   const job=useSyncExternalStore(watchStudio,()=>studioJob(note.id));
-  const [format,formattingOpen]=useState(formatting.preferred&&!travel);
+  const [format,formattingOpen]=useState(!travel&&(formatting.preferred||!!studio.fromExisting||formatting.hasWork));
   const [tab,show]=useState<Tab>(()=>travel&&!linkedGuide(note)&&(!studio.generated||studio.planning)?plan?.days.some(d=>d.items.length)?'schedule':'ideas':'body');
   const [trip,configure]=useState(false),[finishing,prepare]=useState(false);
   const [inSession,restore]=useState<KnowledgeNote>();
@@ -117,14 +119,17 @@ function StudioContent({note,back,formatting}:Tools){
     show(next);
     hide(compact||manualCollapse.current);
   },[tab,compact]);
-  const ask=useCallback((mode:StudioMode,q:string,pics?:string[])=>{
-    manualCollapse.current=false;hide(false);expand(false);
+  const openChat=()=>{manualCollapse.current=false;expand(false);hide(false)};
+  const side=useNoteSidebar({note,editing:format&&tab==='body',folded,reveal:openChat,edit:openEdit,
+    empty:!formatting.hasWork&&tab==='body',startInChat:!!job||travel});
+  const ask=(mode:StudioMode,q:string,pics?:string[],submission?:StudioSubmission)=>{
+    side.chat();
     void (async()=>{
       const target=format?await formatting.flush():note;
       if(!target)throw Error('请先写下一句话。');
-      await submitStudio(target,mode,q,pics);
+      await submitStudio(target,mode,q,pics,undefined,submission);
     })().catch(e=>notice(message(e),true));
-  },[note,notice,format,formatting]);
+  };
   const places=useMemo(()=>studioPlaces(studio),[studio]);
   // Restore the reader's own scroll position, including when following a pin
   // from a location sheet. A background lookup never changes an unrelated tab.
@@ -152,7 +157,6 @@ function StudioContent({note,back,formatting}:Tools){
   const items=travel?[...travelTabs,...(completed||studio.generated||studio.fromExisting||tab==='body'?['body' as const]:[]),
     ...secondary.includes(tab)?[tab]:[]]:plain;
   const reversible=!!latest?.previous&&canSync(note)&&(latest.mode!=='plan'||latest.planRevision===plan?.revision);
-  const openChat=()=>{manualCollapse.current=false;expand(false);hide(false)};
   const toggleChat=()=>{if(folded)openChat();else{if(!compact)manualCollapse.current=true;hide(true)}};
   const undo=reversible?()=>void undoDraft(note).then(()=>{go('body');notice('已撤销成稿，回复仍在对话中')},e=>notice(message(e),true)):undefined;
   const adjust=(value:number)=>resize(Math.min(60,Math.max(25,value)));
@@ -168,7 +172,7 @@ function StudioContent({note,back,formatting}:Tools){
   const tools={note,studio,closedDays,foldDay,plan,result,places,entries,ledger:table.ledger,go,tab,day,selectDay,legId,chooseLeg,busy:!!job,ask,
     brief:()=>configure(true),finish,preview:viewDraft,budget:()=>estimate(true),addMaterial:()=>adding(true),mapDay:(i:number)=>{selectDay(i);mapScope(true);go('map')},open:enter,locate:(p:StudioPlace)=>{locate(p);go('map')},
     arrange:(item:TripItem,day?:number)=>arrange({item,day}),dates:()=>arrange({}),notify:notice};
-  return <ReceiptNote.Provider value={note}><StudioContext.Provider value={tools}>
+  return <ReceiptNote.Provider value={note}><StudioContext.Provider value={tools}><NoteSidebar.Provider value={travel?null:side}>
     <section ref={panel} className="qds-work" aria-label="一起梳理与笔记" data-focus={focus||undefined} data-folded={folded||undefined} data-compact={compact||undefined}
       onKeyDown={e=>{
         if(e.key==='Escape'&&!document.querySelector('dialog[open],.qd-popover')){
@@ -190,11 +194,11 @@ function StudioContent({note,back,formatting}:Tools){
           ...travel?[{icon:'map-pin' as const,name:'调整旅行条件',run:()=>configure(true)}]:[],
           ...(travel&&!completed&&!studio.generated?[]:[{icon:'pencil' as const,name:'编辑正文',run:openEdit}]),
           {icon:'link',name:'来源与素材',run:()=>go('sources')},
-          {icon:'message',name:folded?'一起梳理':'收起对话',run:toggleChat}
+          {icon:'message',name:travel?folded?'一起梳理':'收起对话':folded?'展开批注与对话':'收起侧栏',run:toggleChat}
         ]}/>
       </header>
       {compact&&!focus&&<div className="qds-mobile" role="group" aria-label="切换工作区">
-        <button type="button" aria-pressed={!folded} onClick={openChat}><Icon name="message" size={14}/>对话</button>
+        <button type="button" aria-pressed={!folded} onClick={openChat}><Icon name="message" size={14}/>{travel?'对话':'批注与对话'}</button>
         <button type="button" aria-pressed={folded} onClick={()=>hide(true)}><Mark name="body" size={14}/>{tabs[tab]}</button>
       </div>}
       <div className="qds-desk" style={{'--qds-part':width+'%'} as React.CSSProperties}>
@@ -212,7 +216,8 @@ function StudioContent({note,back,formatting}:Tools){
           }}/>}
         <div className="qds-paper" hidden={compact&&!folded}>
           <div className="qds-toolbar">
-            {folded&&!compact&&<button className="qds-icon" type="button" aria-label="展开一起梳理" title="展开一起梳理" onClick={toggleChat}><Icon name="message" size={16}/></button>}
+            {folded&&!compact&&<button className={travel?'qds-icon':'qds-action'} type="button" aria-label={travel?'展开一起梳理':'展开批注与对话'}
+              onClick={toggleChat}><Icon name="message" size={16}/>{!travel&&'批注与对话'}</button>}
             <nav className="qds-tabs" aria-label="笔记视图" role="tablist" ref={nav} onKeyDown={e=>{
               if(!['ArrowLeft','ArrowRight','Home','End'].includes(e.key))return;
               const i=e.key==='Home'?0:e.key==='End'?items.length-1:(items.indexOf(tab)+(e.key==='ArrowLeft'?-1:1)+items.length)%items.length;
@@ -242,7 +247,7 @@ function StudioContent({note,back,formatting}:Tools){
             </div>}
             {travel&&tab==='schedule'&&<div className="qds-schedule-proposal"><Proposal/></div>}
             {tab==='body'&&format&&!travel?<FormatPane source={formatting} done={()=>formattingOpen(false)}/>:tab==='ideas'?<Ideas/>:tab==='media'?<TripMedia/>:tab==='bookings'?<Bookings/>:tab==='body'||tab==='guide'?<Document key={tab} job={job} undo={undo} edit={part=>part?editing(part):openEdit()}
-              quote={v=>{setQuote(v);openChat()}}/>:tab==='explore'||tab==='saved'?<Explore key={tab} memory={filters.current[tab]} saved={tab==='saved'}/>:
+              quote={v=>{setQuote(v);side.chat()}}/>:tab==='explore'||tab==='saved'?<Explore key={tab} memory={filters.current[tab]} saved={tab==='saved'}/>:
               tab==='inspire'?<Inspiration memory={ideaFilter.current}/>:tab==='calendar'?<Calendar/>:tab==='traffic'?<Transit/>:
               tab==='schedule'?<Schedule/>:tab==='map'?<MapPage key={located?.key||String(single)} located={located} origin={mapOrigin} single={single} keys={mapOrigin==='explore'||mapOrigin==='saved'?filters.current[mapOrigin].keys:undefined}/>:<Sources append={value=>editing('\n\n'+value)}/>}
           </div>
@@ -260,5 +265,5 @@ function StudioContent({note,back,formatting}:Tools){
       {sheet&&<PlaceSheet initial={sheet.p} photo={sheet.photo} close={()=>view(undefined)}/>}
       {picker&&<PlanEditor item={picker.item} initialDay={picker.day} close={()=>arrange(undefined)} applied={previous=>{restore(previous);arrange(undefined);view(undefined);if(!picker.item||tab==='ideas')go('schedule')}}/>}
     </section>
-  </StudioContext.Provider></ReceiptNote.Provider>;
+  </NoteSidebar.Provider></StudioContext.Provider></ReceiptNote.Provider>;
 }

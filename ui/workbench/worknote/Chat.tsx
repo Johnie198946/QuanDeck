@@ -12,6 +12,8 @@ import {InlineAiStatus} from '../../../src/components/ui/ai/InlineAiStatus';
 import {WebSearch} from '../../../src/components/ui/ai/WebSearch';
 import {ResultMarkdown} from '../../../src/components/results/ResultDocument';
 import {Author} from '../studio/StudioChat';
+import {NoteSidebarHead,ReferencePreview,SaveReply,useSidebar} from '../studio/StudioInspector';
+import type {NoteReference} from '../../../src/data/noteDiscussion';
 import {BrandDots,Btn,I,type DialogType} from './common';
 import {type Note,type Offer,type Quote,type WorkLink,blockName} from './model';
 import {Radial} from './Radial';
@@ -21,7 +23,7 @@ export type ChatDraft={text:string;action?:WorkAction;quote?:Quote};
 type Inputs={
  n:Note;draft:ChatDraft;update:(d:ChatDraft)=>void;hide:()=>void;pin:(id?:string)=>void;
  link:(l:WorkLink[])=>void;open:(m:DialogType)=>void;omit:(key:string)=>void;
- preview:(o:Offer)=>void;locate:(o:Offer)=>void;send:(draft:ChatDraft)=>void;
+ hidden:boolean;preview:(o:Offer)=>void;locate:(o:Offer)=>void;send:(draft:ChatDraft,reference?:NoteReference)=>void;
  job:ReturnType<typeof studioJob>;pick:(a:WorkAction)=>void;
 };
 const brief:Record<WorkAction,string>={
@@ -37,6 +39,7 @@ const hints:Partial<Record<WorkAction,string>>={
  flow:'描述流程，或让助手根据上文绘制…',progress:'今天推进了什么？直接写下进展…',table:'希望比较哪些维度？'
 };
 function Turn({p,m,last}:{p:Inputs;m:StudioTurn;last:boolean}){
+ const side=useSidebar()!;
  const {n,job}=p,reply=m.result,live=job?.id===m.id&&!reply?job:undefined;
  const action=m.work?.action||'talk',info=reply?.work;
  const offer=turnOffer(m,n.paper),b=offer?.data,done=n.paper.adopted[m.id];
@@ -52,8 +55,8 @@ function Turn({p,m,last}:{p:Inputs;m:StudioTurn;last:boolean}){
  const chosen=shown?.gallery?.length||0;
  const delivery=n.info.deliveries?.[m.id];
  return <>
-  <div className="userLine"><div className="bubble">{m.work?.quote&&<small>「{m.work.quote.range}」</small>}{m.question}</div></div>
-  <article className="answer">
+  <div className="userLine"><div className="bubble">{m.reference&&<ReferencePreview value={m.reference}/>}{m.work?.quote&&<small>「{m.work.quote.range}」</small>}{m.question}</div></div>
+  <article className="answer" tabIndex={-1} id={side.id+'-reply-'+m.id}>
    <div className="authorRow"><Author name={reply?.stats[0]?.provider||progress?.provider} turn={reply?{...m,applied:!!done}:undefined}/>
     <span className="grow"/>{reply&&<Btn i="pin" label="专注时固定这条回复" cls="xs" pressed={n.info.pin===m.id} run={()=>p.pin(m.id)} size={15}/>}</div>
    {live?<div className="workLive" aria-live="polite">
@@ -69,12 +72,13 @@ function Turn({p,m,last}:{p:Inputs;m:StudioTurn;last:boolean}){
      <I n={done?'check-circle':previewing?'arrow-right':'chevron-right'} size={17}/></button>}
     {!typing&&last&&action==='research'&&!!info?.links.length&&<button className="follow" onClick={()=>p.pick('table')}><I n="table" size={14}/>整理成对比表</button>}
    </>:<p className="workIssue">{m.error||'上次请求未完成，原话已保留。'}</p>}
-   {!live&&!typing&&<div className="workActions">{reply&&<CopyAction value={()=>answer}/>}<RetryAction disabled={!!job||n.locked} onRetry={()=>p.send({text:m.question,action,quote:m.work?.quote})}/></div>}
+   {!live&&!typing&&<div className="workActions"><SaveReply turn={m}/>{reply&&<CopyAction value={()=>answer}/>}<RetryAction disabled={!!job||n.locked} onRetry={()=>p.send({text:m.question,action,quote:m.work?.quote},m.reference)}/></div>}
   </article>
  </>;
 }
 
 export function Chat(p:Inputs){
+ const side=useSidebar()!;
  const {n,job,draft,update,open}=p,scope=n.info.refs,{action,text,quote}=draft;
  const thread=useRef<HTMLDivElement>(null),bottom=useRef(true);
  useLayoutEffect(()=>{
@@ -88,13 +92,11 @@ export function Chat(p:Inputs){
    return ()=>{observer.disconnect();node.removeEventListener('wheel',move);node.removeEventListener('touchstart',touch);node.removeEventListener('pointerdown',touch)};
  },[]);
  useLayoutEffect(()=>{if(job)bottom.current=true},[job?.id]);
- const submit=()=>{if(!job&&text.trim()&&!n.locked){bottom.current=true;p.send(draft)}};
- return <aside className="assistant" aria-label="一起梳理">
-  <header className="bar"><strong className="panelTitle"><I n="message" size={17}/>一起梳理</strong><span className="grow"/>
-   <button className="slim" onClick={()=>open('references')}><I n="attachment" size={15}/>参考项目{!!scope.length&&<b className="num">{scope.length}</b>}</button>
-   <Btn i="panel" label="收起对话" run={p.hide} cls="fold-chat"/>
-  </header>
-  <div ref={thread} className="chatHistory scroll" role="log" aria-label="笔记对话" onScroll={e=>{
+ const submit=()=>{if(!job&&text.trim()&&!n.locked){bottom.current=true;p.send(draft,side.reference)}};
+ return <aside className="assistant" aria-label="批注与对话" hidden={p.hidden}>
+  <NoteSidebarHead busy={!!job} close={<Btn i="panel" label="收起侧栏" run={p.hide} cls="fold-chat"/>}
+   extra={<button className="slim" onClick={()=>open('references')}><I n="attachment" size={15}/>参考项目{!!scope.length&&<b className="num">{scope.length}</b>}</button>}/>
+  <div ref={thread} className="chatHistory scroll" role="tabpanel" id={side.id+'-chat'} aria-labelledby={side.id+'-tab-chat'} hidden={side.selected} onScroll={e=>{
     const el=e.currentTarget;if(el.scrollHeight-el.scrollTop-el.clientHeight<15)bottom.current=true;
   }}><div>
    {!n.chat.length&&<div className="zero"><span className="emptyIcon"><I n="message" size={20}/></span>
@@ -106,6 +108,7 @@ export function Chat(p:Inputs){
   <div className="promptArea">
    <Radial pick={p.pick} seed={text} card={()=>open('cards')}/>
    <div className="composer" data-slot="prompt-box">
+    {side.reference&&<ReferencePreview value={side.reference} remove={()=>side.attach(undefined)}/>}
     {(!!scope.length||quote||action)&&<div className="included">
       {action&&<button title="清除工具" aria-label={'清除工具 '+brief[action]} onClick={()=>update({...draft,action:undefined})}><span>{brief[action]}</span><I n="close" size={12}/></button>}
       {quote&&<button title="移除选段" onClick={()=>update({...draft,quote:undefined})}><span>「{quote.range}」</span><I n="close" size={12}/></button>}
@@ -113,8 +116,8 @@ export function Chat(p:Inputs){
     {(action==='photo'||action==='illustration')&&<div className="imageMode" data-segment-control="" role="group" aria-label="配图方式">
       <button aria-pressed={action==='photo'} onClick={()=>p.pick('photo')}>找参考照片</button>
       <button aria-pressed={action==='illustration'} onClick={()=>p.pick('illustration')}>生成插画</button></div>}
-    <PromptField id="work-prompt" aria-label="向 Agent 提问" rows={2} maxLength={6000}
-     placeholder={action&&hints[action]||(quote?'说说这段想怎么改…':'找资料、改选段，或写一句进展…')} value={text}
+    <PromptField ref={side.field} id="work-prompt" aria-label="向 Agent 提问" rows={2} maxLength={6000}
+     placeholder={action&&hints[action]||(side.reference?.kind==='annotation'?'围绕这条批注，问问 Agent…':quote||side.reference?'说说这段想怎么改…':side.selected?'和 Agent 聊聊这篇笔记…':'找资料、改选段，或写一句进展…')} value={text}
      onChange={e=>update({...draft,text:e.target.value})} onKeyDown={e=>{if(e.key==='Enter'&&!e.shiftKey&&!e.nativeEvent.isComposing&&e.keyCode!==229){e.preventDefault();if(!e.repeat)submit()}}}/>
     <div className="composeTools"><Btn i="attachment" label="添加参考资料" run={()=>open('attachment')}/>
      <span className="grow"/><PromptButton className="send" stopping={!!job} aria-label={job?'停止生成':'发送'} disabled={job?job.cancelled:!text.trim()||n.locked}

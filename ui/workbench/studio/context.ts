@@ -13,7 +13,7 @@ export interface StudioTools {
   budget:()=>void;addMaterial:()=>void;mapDay:(day:number)=>void;go:(t:Tab)=>void;tab:Tab;day:number;selectDay:(index:number)=>void;
   closedDays:ReadonlySet<string>;foldDay:(id:string,closed:boolean)=>void;
   legId?:string;chooseLeg:(id:string,index:number)=>void;
-  ask:(mode:StudioMode,question:string,images?:string[])=>void;busy:boolean;
+  ask:(mode:StudioMode,question:string,images?:string[],submission?:import('../../../src/data/studioStore').StudioSubmission)=>void;busy:boolean;
   open:(place:StudioPlace,photo?:string)=>void;locate:(p:StudioPlace)=>void;
   arrange:(item:TripItem,day?:number)=>void;dates:()=>void;
   notify:(msg:string,error?:boolean)=>void;

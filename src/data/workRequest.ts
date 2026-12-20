@@ -3,7 +3,7 @@ import type {StudioTurn} from './travelStudio';
 import {readableDocument} from './documentText';
 import {newBlock,scopeKey,type WorkAction,type WorkAnswer,type WorkBlock,type WorkQuote,type WorkScope,type WorkOffer,type WorkSelection} from './workNote';
 import {type WorkDirectory,type WorkTarget,matchUpdates,candidates,pathFor} from './projections/workWriting';
-import {readPaper,recommend,type Paper} from './workPaper';
+import {readPaper,recommend,workQuoteSelection,type Paper} from './workPaper';
 
 export function writingIntent(text:string,chosen?:WorkAction,q?:WorkQuote):WorkAction{
  if(chosen&&chosen!=='talk'&&!(chosen==='research'&&/对比表|表格|矩阵|比较表/.test(text)))return chosen;
@@ -19,7 +19,7 @@ export function writingIntent(text:string,chosen?:WorkAction,q?:WorkQuote):WorkA
  return 'talk';
 }
 export type WorkInput={
- scope?:WorkScope;selection:WorkSelection;context:string;options:WorkTarget[];paper:Paper;question:string;
+ scope?:WorkScope;selection:WorkSelection;context:string;requiredContextChars:number;options:WorkTarget[];paper:Paper;question:string;
 };
 const trimText=(s:string,n:number)=>s.replace(/(?:attachment|file|blob|data):\S+/g,'').slice(0,n);
 function tableFor(p:Paper,q:string,cursor?:string){
@@ -40,6 +40,7 @@ export function requestWork(note:KnowledgeNote,dir:WorkDirectory,question:string
  const project=dir.projects.find(p=>p.id===scopeKey(owner));
  if(owner&&!project)throw Error('所属项目不可用，请重新选择。');
  const selection:WorkSelection={action,cursor,quote,owner:scopeKey(owner),refs:refs.map(v=>v.key),base};
+ if(quote)selection.anchor=workQuoteSelection(paper.blocks,quote,note.body);
  const options=action==='progress'?candidates(dir,owner,question+' '+(quote?.range||''),refs):[];
  const table=current&&action==='table'?JSON.stringify({id:current.id,title:current.text,cells:current.cells,sources:current.sources?.map(s=>s.url)}):'';
  if(table.length>7200)throw Error('原表太长，请先缩短内容或分表。');
@@ -63,7 +64,7 @@ export function requestWork(note:KnowledgeNote,dir:WorkDirectory,question:string
  const recent=history.join('\n');
  if(recent){data.push('往轮讨论，最近一轮在前 '+recent.slice(0,Math.min(4200,Math.floor(remaining*.63))));remaining=11950-data.join('\n').length}
  data.push('正在编辑的正文 '+(doc.length<=remaining?doc:doc.slice(0,Math.ceil(remaining*.58))+'\n…\n'+doc.slice(-Math.floor(remaining*.41))));
- return {scope:owner,selection,context:data.join('\n').slice(0,12000),options,paper,question};
+ return {scope:owner,selection,context:data.join('\n').slice(0,12000),requiredContextChars:parts.length,options,paper,question};
 }
 function retainedEdit(base:WorkBlock,proposal:WorkBlock,q:string){
  if(!/加.{0,4}列|增加一列|添加列|补一列|新增.{0,6}维度/.test(q)||!base.cells||!proposal.cells)return proposal;

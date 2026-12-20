@@ -1,6 +1,7 @@
 import {cardMarkdown,sentenceBlock,type SentenceFields} from './sentenceCards';
 import {readPaper,stampPaper} from './workPaper';
 import {makeOffer,type WorkInput} from './workRequest';
+import {checkReference,referenceContext,type NoteReference} from './noteDiscussion';
 import type {WorkInfo} from './workNote';
 import {publicImageLink} from './outcomePictures';
 import {desktopHost} from '../integration/desktop';
@@ -485,13 +486,17 @@ function decodePhoto(url:string):Promise<boolean> {
 
 // Requests live outside React so switching tabs, opening another note and Activity
 // remounts can never submit a second run or deliver to the selected note by mistake.
-export async function submitStudio(note:KnowledgeNote,mode:StudioMode,question:string,pictures?:string[],work?:WorkInput){
+export interface StudioSubmission {reference?:NoteReference; onSaved?:()=>void}
+export async function submitStudio(note:KnowledgeNote,mode:StudioMode,question:string,pictures?:string[],work?:WorkInput,submission?:StudioSubmission){
+  const reference=submission?.reference;
   const id=note.id,requestId=crypto.randomUUID(),host=desktopHost();
   const user=question.trim();
   if(!user||user.length>6000)throw Error('请输入 1 至 6000 字。');
   if(running.has(id))throw Error('这篇笔记还有一条回复正在生成。');
+  if(reference)checkReference(note,reference);
+  const context=reference?referenceContext(work?.context??studioContext(inStudio(note),mode),reference,work?.requiredContextChars):undefined;
   announce(id,{id:requestId,progress:{stage:'searching'}});
-  const initial:StudioTurn={id:requestId,mode,question:user,at:now(),imageCount:pictures?.length,work:work?.selection,...mode==='plan'&&{basedOnPlan:note.projectTripPlan?.revision??0,basedOnBrief:note.studio?.briefRevision||0}};
+  const initial:StudioTurn={id:requestId,mode,question:user,at:now(),imageCount:pictures?.length,work:work?.selection,reference,...mode==='plan'&&{basedOnPlan:note.projectTripPlan?.revision??0,basedOnBrief:note.studio?.briefRevision||0}};
   const stopped=()=>!!running.get(id)?.cancelled;
   let active=false;
   let progressSaved=Promise.resolve();
@@ -511,15 +516,17 @@ export async function submitStudio(note:KnowledgeNote,mode:StudioMode,question:s
   try{
     const saved=await editStudio(id,(current,s)=>{
       if(current.revision!==note.revision)throw Error('正文已更新，请从最新版本继续。');
+      if(reference)checkReference(current,reference);
       if(work&&(!s.work||JSON.stringify(s.work.owner)!==JSON.stringify(work.scope)||JSON.stringify(s.work.refs.map(r=>r.key))!==JSON.stringify(work.selection.refs)))throw Error('项目或参考资料已经改变，请核对后重新发送。');
       if(!work&&['ideas','consult','explore','plan','pictures'].includes(mode))s.kind='travel';
       s.turns.push({...initial});
     });
     active=true;
+    submission?.onSaved?.();
     if(!host?.composeStudio)throw Error('请在新版 QuanDeck 桌面端连接 Agent 后重试。');
     if(stopped())throw Error('已停止');
     const result:StudioResult=await host.composeStudio({mode,question:user,noteId:id,revision:saved.revision,
-      requestId,context:work?.context??studioContext(saved,mode),pictures,work:work&&{action:work.selection.action}},links=>probeStudioLinks(links,stopped));
+      requestId,context:context??work?.context??studioContext(saved,mode),pictures,work:work&&{action:work.selection.action}},links=>probeStudioLinks(links,stopped));
     if(stopped())throw Error('已停止');
     if(result.noteId!==id||result.revision!==saved.revision||result.requestId!==requestId||result.mode!==mode||
       !result.sourceIds.includes(id+'@'+saved.revision))throw Error('回复没有匹配到这篇笔记，请重试。');

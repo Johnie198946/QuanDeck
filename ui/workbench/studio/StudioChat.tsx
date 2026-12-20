@@ -26,6 +26,7 @@ import {useStudio,message} from './context';
 import {useMemo} from 'react';
 import {budgetFor} from '../../../src/data/studioBudget';
 import {ComposeAs,Mark} from './StudioTools';
+import {NoteSidebarHead,ReferencePreview,SaveReply,useSidebar} from './StudioInspector';
 
 type Job=ReturnType<typeof studioJob>;
 export const progressLabel:Record<StudioProgress['stage'],string>={
@@ -159,6 +160,7 @@ export function Draft({turn,close}:{turn:StudioTurn;close:()=>void}){
 
 function Reply({turn,live}:{turn:StudioTurn;live?:Job}){
   const {busy,ask,go,note,notify,studio,preview}=useStudio();
+  const side=useSidebar();
   const [review,show]=useState(false);
   const receipt=turn.result,s=receipt?.shape;
   const travel=travelMode(turn);
@@ -175,13 +177,13 @@ function Reply({turn,live}:{turn:StudioTurn;live?:Job}){
     [...studio.turns].reverse().find(t=>t.applied)?.id===turn.id);
   // Before ideas had a dedicated mode, setup saved the seed as a consultation.
   const originalSetup=turn.mode==='consult'&&studio.trip&&studio.turns[0]?.id===turn.id&&turn.question===studio.seed;
-  const retry=()=>ask(originalSetup?'ideas':turn.mode,turn.question);
+  const retry=()=>ask(originalSetup?'ideas':turn.mode,turn.question,undefined,{reference:turn.reference});
   const vote=(v:'up'|'down')=>void editStudio(note.id,(_,s)=>{
     const t=s.turns.find(t=>t.id===turn.id);
     if(t)t.feedback=t.feedback===v?undefined:v;
   }).catch(e=>notify(message(e),true));
-  return <article className="qds-turn">
-    <div className="qds-me">{!!turn.imageCount&&<small>时刻表 · {turn.imageCount} 张</small>}{turn.question}</div>
+  return <article className="qds-turn" id={side?side.id+'-reply-'+turn.id:undefined} tabIndex={side?-1:undefined}>
+    <div className="qds-me">{turn.reference&&<ReferencePreview value={turn.reference}/>}{!!turn.imageCount&&<small>时刻表 · {turn.imageCount} 张</small>}{turn.question}</div>
     {live&&p&&!receipt?<div className="qds-progress" aria-busy="true">
       <Author name={p.provider}/>
       <WebSearch rows={p.preview?.shape.sources??p.sources} searching={activity?.looking} defaultOpen={activity?.looking}
@@ -213,6 +215,7 @@ function Reply({turn,live}:{turn:StudioTurn;live?:Job}){
       {!doc&&!!s.check.length&&<details className="qds-sources"><summary>还需确认</summary>{s.check.map((x,i)=><p key={i}>{x}</p>)}</details>}
       <button className="qds-text qds-cite" type="button" onClick={()=>go('sources')}><Icon name="link" size={14}/>原稿与来源</button>
       <div className="qds-reply-tools" data-slot="streaming-response-actions">
+        <SaveReply turn={turn}/>
         <CopyAction value={()=>s.answer}/>
         {!turn.imageCount&&<RetryAction disabled={busy} onRetry={retry}/>}
         <button type="button" aria-label="有帮助" title="有帮助" aria-pressed={turn.feedback==='up'} onClick={()=>vote('up')}><Icon name="thumb-up" size={14}/></button>
@@ -232,12 +235,15 @@ export function StudioChat({hidden,job,close,quote,clear}:{hidden:boolean;job:Jo
   const [tool,choose]=useState<'research'|'photo'>();
   const [card,make]=useState<'card'|'flow'>();
   const [progress,write]=useState(false);
-  const list=useRef<HTMLDivElement>(null),field=useRef<HTMLTextAreaElement>(null);
+  const side=useSidebar();
+  const list=useRef<HTMLDivElement>(null),ownField=useRef<HTMLTextAreaElement>(null);
+  const field=side?.field??ownField;
+  const reference=side?.reference;
   const near=useRef(true);
   const travel=studio.kind==='travel'||travelIntent(text),busy=!!job;
   const latest=studio.turns.at(-1);
   const send=(action?:StudioMode)=>{
-    const choice=action||(tool==='photo'&&travel?'explore':tool?'note':planIntent(text)?'plan':travel?'consult':'note');
+    const choice=action||(reference?'note':tool==='photo'&&travel?'explore':tool?'note':planIntent(text)?'plan':travel?'consult':'note');
     const q=text.trim()||(choice==='write'?'把对话和我的想法整理成一篇完整文档。':
       choice==='plan'?'结合我的想法和已选地点给出逐日行程建议，核对路线、费用和衔接。':
       choice==='explore'?'根据我想玩的，找 6 个值得去的地点，带上真实照片和玩法。':'');
@@ -245,25 +251,31 @@ export function StudioChat({hidden,job,close,quote,clear}:{hidden:boolean;job:Jo
     const prefix=tool==='photo'?'找真实配图和原始链接，附照片来历与简要说明。':tool==='research'?'请查找相关资料，核实出处，列出原文链接。':'';
     const content=[quote&&'引用正文「'+quote+'」',prefix,q].filter(Boolean).join('\n');
     if(content.length>6000){notify('引用和问题合计请控制在 6000 字以内。',true);return}
-    near.current=true;ask(choice,content);change('');clear();choose(undefined);
+    near.current=true;
+    ask(choice,content,undefined,{reference,onSaved:()=>{
+      change(current=>current===text?'':current);
+      side?.attach(current=>current===reference?undefined:current);
+      clear();choose(undefined);
+    }});
   };
   useLayoutEffect(()=>{if(quote)field.current?.focus()},[quote]);
   useLayoutEffect(()=>{
     const host=list.current;
-    if(host&&!hidden&&near.current)host.scrollTop=host.scrollHeight;
-  },[latest?.id,latest?.result,latest?.error,job,hidden]);
+    if(host&&!hidden&&!side?.selected&&near.current)host.scrollTop=host.scrollHeight;
+  },[latest?.id,latest?.result,latest?.error,job,hidden,side?.selected]);
   useEffect(()=>{
     const box=list.current,thread=box?.firstElementChild;
     if(!box||!thread||typeof ResizeObserver==='undefined')return;
     const observer=new ResizeObserver(()=>{if(near.current)box.scrollTop=box.scrollHeight});
     observer.observe(thread);return ()=>observer.disconnect();
   },[]);
-  return <aside className="qds-chat" aria-label="一起梳理" hidden={hidden}>
-    <div className="qds-chat-head"><Icon name="message" size={17}/><b>一起梳理</b>
-      <button type="button" className="qds-text" onClick={()=>go('sources')}><Icon name="attachment" size={14}/>素材{studio.clips.length?' '+studio.clips.length:''}</button>
-      <button type="button" className="qds-icon" onClick={close} aria-label="收起一起梳理"><Mark name="panel" size={15}/></button>
-    </div>
-    <div className="qds-thread" ref={list} onScroll={e=>{
+  const materials=<button type="button" className="qds-text" onClick={()=>go('sources')}><Icon name="attachment" size={14}/>素材{studio.clips.length?' '+studio.clips.length:''}</button>;
+  const collapse=<button type="button" className="qds-icon" onClick={close} aria-label={side?'收起侧栏':'收起一起梳理'} title="收起侧栏"><Mark name="panel" size={15}/></button>;
+  return <aside className="qds-chat" aria-label={side?'批注与对话':'一起梳理'} hidden={hidden}>
+    {side?<NoteSidebarHead extra={materials} close={collapse} busy={busy}/>:
+      <div className="qds-chat-head"><Icon name="message" size={17}/><b>一起梳理</b>{materials}{collapse}</div>}
+    <div className="qds-thread" ref={list} hidden={side?.selected} role={side?'tabpanel':undefined}
+      id={side?side.id+'-chat':undefined} aria-labelledby={side?side.id+'-tab-chat':undefined} onScroll={e=>{
       const box=e.currentTarget;near.current=box.scrollHeight-box.scrollTop-box.clientHeight<88;
     }}><div>
       {!!(note.expansions.length||note.records?.length)&&<button className="qds-past qds-action" type="button" onClick={()=>go('sources')}>
@@ -273,6 +285,8 @@ export function StudioChat({hidden,job,close,quote,clear}:{hidden:boolean;job:Jo
       {!studio.turns.length&&<div className="qds-empty"><p>继续说说想法，或选中正文里的一段来提问。</p></div>}
     </div></div>
     <div className="qds-quick-tools">
+      {side?.selected&&<button type="button" className="qds-open-chat" onClick={side.chat}>
+        <Icon name="message" size={15}/>{busy?'正在回答':studio.turns.length?'查看对话':'和 Agent 对话'}<Icon name="chevron-right" size={12}/></button>}
       <Radial seed={text} card={()=>make('card')} calendar={studio.kind==='travel'?()=>go('calendar'):undefined}
         pick={action=>{
           if(action==='flow'){make('flow');return}
@@ -290,9 +304,10 @@ export function StudioChat({hidden,job,close,quote,clear}:{hidden:boolean;job:Jo
         if(studio.planning)go('ideas');else go('body');notify(studio.planning?'已加入想法，生成文档时会保留':'已插入正文');
       }}/>}
     <form className="qds-compose" data-slot="prompt-box" onSubmit={e=>{e.preventDefault();send()}}>
+      {reference&&<ReferencePreview value={reference} remove={()=>side.attach(undefined)}/>}
       {quote&&<button type="button" className="qds-quote" onClick={clear} aria-label="移除选段">{quote.slice(0,60)} <Icon name="close" size={13}/></button>}
-      <PromptField hints={tool||quote?undefined:['把这一段整理成清单…','还想补充哪些细节？']} ref={field} value={text} onChange={e=>change(e.target.value)} rows={1} maxLength={6000}
-        placeholder={tool==='photo'?'你想找什么样的配图？':tool==='research'?'想查哪方面的资料？':'选一段修改，或补充新想法…'} aria-label="继续梳理"
+      <PromptField hints={tool||quote||reference||side?.selected?undefined:['把这一段整理成清单…','还想补充哪些细节？']} ref={field} value={text} onChange={e=>change(e.target.value)} rows={1} maxLength={6000}
+        placeholder={tool==='photo'?'你想找什么样的配图？':tool==='research'?'想查哪方面的资料？':reference?.kind==='annotation'?'围绕这条批注，问问 Agent…':reference?'想怎么修改这段原文？':side?.selected?'直接提问，或选中正文带到对话…':'选一段修改，或补充新想法…'} aria-label="继续梳理"
         onKeyDown={e=>{if(e.key==='Enter'&&!e.shiftKey&&!e.nativeEvent.isComposing&&e.keyCode!==229){e.preventDefault();if(!e.repeat)send()}}}/>
       <div className="qds-actions">
         <button type="button" className="qds-icon" aria-label="添加素材" title="添加素材" onClick={addMaterial}><Icon name="plus" size={17}/></button>

@@ -28,6 +28,7 @@ import {writtenProgress} from '../../src/data/projections/projectProgress';
 import {ProgressButton} from './ProjectProgress';
 import {ProgressTrail} from './ProgressTrail';
 import {useReadingDetail} from './ReadingDetailContext';
+import {EmptyAnnotations,useSidebar} from './studio/StudioInspector';
 import './note-work.css';
 
 export function DailyNoteHeading({day,noteId,todos}:{day:string;noteId:string;todos:NoteTodo[]}){
@@ -97,9 +98,10 @@ export function NoteWorkPanel({compact=false}:{compact?:boolean}){
   // The same scroll surface owns both the list and the expanded document.
   // Reposition only on a deliberate choice, never as streamed text arrives.
   useLayoutEffect(()=>{
+    if(!work.active)return;
     const requested=lastRequest.current;
-    lastRequest.current=work.active?target:undefined;
-    if(!target||!work.active||!root.current)return;
+    lastRequest.current=target;
+    if(!target||!root.current)return;
     // A pending reply can resolve while the user has returned to writing.
     if(requested===target&&document.activeElement!==document.body&&!root.current.contains(document.activeElement))return;
     const row=root.current.querySelector<HTMLElement>('[data-work-current]');
@@ -130,15 +132,15 @@ export function NoteWorkPanel({compact=false}:{compact?:boolean}){
   const filterLabel={all:'全部任务',attention:'待处理 '+attention,text:'有结果'} as const;
   return <div className="qn-work-content" ref={root}>
     {!tasks.length&&!todos.length&&!questions.length&&!manual.length&&!pending.length&&!extra.length&&!composing&&(compact?
-      <p className="qds-inspector-hint">选中正文中的一段文字，可以在这里写批注、提问或发任务。</p>:<div className="qn-work-lead">
+      <EmptyAnnotations/>:<div className="qn-work-lead">
       <div><h2>{body.trim()?'接着这篇笔记':'先记下一个想法'}</h2>
         <p>{body.trim()?'选段提问，或直接发任务':'自由写，也可以从提纲开始'}</p>
       </div>
       <ProgressTrail key={note.id} done={0} total={0} projectId={note.id}/>
     </div>)}
-    <NoteWorkStart key={dispatchId} {...work}/>
+    {!compact&&<NoteWorkStart key={dispatchId} {...work}/>}
     {composing&&<div data-work-current="" className="qn-work-compose">
-      {target.id==='annotation'?<WorkAnnotation key={JSON.stringify(target.selection)} selection={target.selection}/>:
+      {target.id==='annotation'?<WorkAnnotation key={JSON.stringify([target.selection,target.turnId])} selection={target.selection} turnId={target.turnId}/>:
         <div className="qn-work-ask" role="region" aria-label={target.selection?"就这段提问":"提出问题"}>
           <button type="button" className="qn-work-dismiss" aria-label="收起提问" onClick={()=>work.collapse()}><Icon name="close" size={16}/></button>
           {work.conversation.start(ask,target.selection,target.label)}
@@ -188,10 +190,12 @@ function WorkSection({title,items}:{title:string;items:WorkThread[]}){
 
 function WorkEntry({thread}:{thread:WorkThread}){
   const reading=useReadingDetail()!;
+  const side=useSidebar();
   const {work}=reading;
   const manual=thread.kind==='manual';
   const current=work.thread===thread;
   const {latest,title}=thread;
+  const annotation=manual?work.note.annotations?.find(a=>'manual:'+a.id===latest.id):undefined;
   const [editing,edit]=useState(false);
   useEffect(()=>{if(!current)edit(false);},[current]);
   const description=manual?latest.selection?.quote:replyHighlights(latest.text)[0]||resultExcerpt(latest.text,100);
@@ -206,7 +210,8 @@ function WorkEntry({thread}:{thread:WorkThread}){
           else {edit(false);reading.open({kind:'work',id:latest.id},e.currentTarget);}
         }}>
         <span className="qn-work-icon" data-type={thread.kind}><Icon name={noteCommentIcon(thread.kind==='manual'?undefined:thread.kind)} size={17}/></span>
-        <span className="qn-work-description"><strong className="qn-work-task">{manual&&current?'我的批注':title}</strong>
+        <span className="qn-work-description"><strong className="qn-work-task">{manual&&current?
+          annotation?.turnId?'来自对话':latest.selection?'选段批注':'整篇批注':title}</strong>
           {!current&&description&&<small>{description}</small>}</span>
         {!current&&!!pending.length&&<small>回答中</small>}
         {!current&&thread.turns.length>1&&<small>{thread.turns.length} 轮</small>}
@@ -217,7 +222,15 @@ function WorkEntry({thread}:{thread:WorkThread}){
       <div className="qn-work-manual">
         <p>{latest.text}</p>
         {latest.selection&&<blockquote>{latest.selection.quote}</blockquote>}
-        <button type="button" onClick={()=>edit(true)}><Icon name="pencil" size={14}/>修改批注</button>
+        {side&&annotation?.selection&&!latest.selection&&<small>原文已变化，带到对话时只引用批注。</small>}
+        <div className="qn-work-actions-line">
+          {side&&annotation&&<button type="button" className="qds-discuss" onClick={()=>side.cite({
+            kind:'annotation',annotationId:annotation.id,text:latest.text,selection:latest.selection
+          })}><Icon name="message" size={15}/>带到对话</button>}
+          {side&&annotation?.turnId&&side.note.studio?.turns.some(turn=>turn.id===annotation.turnId)&&<button type="button" onClick={()=>side.locate(annotation.turnId!)}>
+            <Icon name="reply" size={14}/>原对话</button>}
+          <button type="button" onClick={()=>edit(true)}><Icon name="pencil" size={14}/>修改批注</button>
+        </div>
       </div>:<>
         {thread.ideaId&&work.renderIdeaSidebar(work.target?.id,id=>reading.open({kind:'work',id}),new Set(),thread.ideaId)}
         <NoteWorkResult/>

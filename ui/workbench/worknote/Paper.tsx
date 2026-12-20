@@ -2,7 +2,8 @@ import React,{useEffect,useRef,useState} from 'react';
 import {I,Btn,hostOf,Editable,Cover,useCloseOutside,type DialogType} from './common';
 import {type Note,type Offer,type Quote,type Block,type Project,block,type WorkLink,type WorkReference} from './model';
 import {CardGlyph} from '../../../src/components/knowledge/SentenceCard';
-import {blockLine,formattedBlock,markdown} from '../../../src/data/workPaper';
+import {blockLine,formattedBlock,markdown,workQuoteSelection} from '../../../src/data/workPaper';
+import {useSidebar} from '../studio/StudioInspector';
 import {ResultMarkdown} from '../../../src/components/results/ResultDocument';
 import {Preview,Result} from './result';
 type Props={format:(at?:number)=>void;n:Note;all:Project[];cursor:string;setCursor:(s:string)=>void;open:(v:DialogType,seed?:string)=>void;peek:(ids:WorkLink[])=>void;pending:(o?:Offer)=>void;apply:()=>void;edit:(b:Block,label?:string)=>void;title:(t:string)=>void;add:(b:Block,split?:number,end?:number)=>void;remove:(b:Block)=>void;quote:(q?:Quote)=>void;roll:(redo:boolean)=>void;toggle:()=>void;solo:boolean;go:(id:string)=>void;suggest:(s:string,k?:string,q?:Quote)=>void;message:(s:string)=>void;sourceTab:boolean;switchSource:(s:boolean)=>void;selectRef:(p:WorkReference)=>void};
@@ -21,6 +22,7 @@ export function SourceList({ids}:{ids:WorkLink[]}){
  return <div className="sourceList">{ids.map(({url,title,detail,checkedAt},i)=><a key={url+i} target="_blank" rel="noreferrer" href={url}><i>{i+1}</i><span><b>{title}</b><small>{hostOf(url)}{checkedAt&&' · 已读取原页'}{detail&&' · '+detail}</small></span><I n="external" size={15}/></a>)}</div>
 }
 export function Paper(props:Props){
+ const side=useSidebar()!;
  const {n,all,open,peek,solo,go,edit,cursor,setCursor,pending,apply,sourceTab,switchSource}=props;
  const {blocks}=n.paper;
  const [typing,type]=useState('');
@@ -47,12 +49,20 @@ export function Paper(props:Props){
    const limit=scroller.current?.querySelector('.tools')?.getBoundingClientRect().bottom||0;
    const bottom=scroller.current?.getBoundingClientRect().bottom||innerHeight;
    const top=rpos.top>=limit+50?rpos.top-bounds.y-44:Math.min(bottom-47,rpos.bottom+6)-bounds.y;
-   moveFloat({top,left:Math.min(Math.max(rpos.x-bounds.x,0),Math.max(0,bounds.width-249))});
+   moveFloat({top,left:Math.min(Math.max(rpos.x-bounds.x,0),Math.max(0,bounds.width-323))});
    mark({id:b.id,range:s.toString(),start,end,before:b.text});
  }
  function carry(q=sel){
    if(!q)return;
    props.quote(q);mark(undefined);getSelection()?.removeAllRanges();
+ }
+ function annotate(quote?:Quote){
+   try{
+     const selection=quote&&workQuoteSelection(blocks,quote);
+     if(quote&&!selection){props.message('原文已变化，请重新选择。');return}
+     side.work({id:'annotation',selection});
+     mark(undefined);
+   }catch(error){props.message(error instanceof Error?error.message:'请先保存笔记。')}
  }
  function format(num:number){
   show('');mark(undefined);
@@ -88,7 +98,7 @@ export function Paper(props:Props){
  const savingAt=n.pending?.to.after;
  const paperFocus=(b:Block)=>{setCursor(b.id);if(sel&&sel.id!==b.id)mark(undefined)};
  return <main className="paperArea" aria-label="工作笔记正文"><header className="bar">
- {solo&&<Btn i="panel" label="展开对话" cls="restore" run={props.toggle}><span>一起梳理</span></Btn>}
+ {solo&&<Btn i="panel" label="展开批注与对话" cls="restore" run={props.toggle}><span>批注与对话</span></Btn>}
  <div className="pageTabs"><button aria-pressed={!sourceTab} onClick={()=>tab(false)}><I n="document" size={15}/>正文</button><button aria-pressed={sourceTab} onClick={()=>tab(true)}><I n="link" size={15}/>来源</button><i style={{transform:'translateX('+(sourceTab?100:0)+'%)'}}/></div>
  <span className="grow"/>
  {sel&&!sourceTab?<button className="accentBtn" onMouseDown={e=>e.preventDefault()} onClick={()=>carry()}><I n="message" size={14}/>带选段追问</button>:
@@ -101,7 +111,13 @@ export function Paper(props:Props){
  <h3>公开资料</h3>{!urls.length?<p>在左侧请助手查资料后，出处会留在这里。</p>:<SourceList ids={urls}/>}
  {blocks.flatMap(b=>b.images||[]).map((v,i)=>v.photo?<div key={i} className="line extraLink"><a href={v.photo.page} target="_blank" rel="noreferrer">{v.title} · {v.photo.credit||hostOf(v.photo.page)} <I n="external"/></a></div>:null)}
  {blocks.filter(b=>b.type==='quote'&&b.origin).map(b=><div key={b.id} className="line extraLink">{b.origin}</div>)}
- </article>:<><article className="paper" onPointerUp={e=>{if(!(e.target as Element).closest('button,.selectionActions,.blockGrip,.tools,.draft'))selection()}} onKeyUp={e=>{if(e.shiftKey)selection()}}>
+ </article>:<><article className="paper" onPointerUp={e=>{if(!(e.target as Element).closest('button,.selectionActions,.blockGrip,.tools,.draft'))selection()}} onKeyUp={e=>{if(e.shiftKey)selection()}}
+  onKeyDown={e=>{
+    if((e.metaKey||e.ctrlKey)&&e.shiftKey&&!e.altKey&&e.key.toLowerCase()==='m'&&!e.nativeEvent.isComposing&&!e.defaultPrevented){
+      e.preventDefault();
+      if(!e.repeat)annotate(getSelection()?.isCollapsed?undefined:sel);
+    }
+  }}>
  <header className="pageLead">
  <div className="pageInfo"><button className="projectName" onClick={()=>open('project')}><I n="folder" size={15}/>{owner?(owner.group?'子项目 · ':'项目 · ')+owner.title:'个人笔记 · 选择项目'}<I n="chevron-down" size={12}/></button>
  <Editable tag="h1" cls="docName" text={n.paper.title} write={props.title} name="笔记标题" placeholder="无标题笔记" focusId="title" single/></div>
@@ -129,7 +145,10 @@ export function Paper(props:Props){
  if(e.key==='/'&&!b.text){e.preventDefault();show('insert')}
  }}/>:
  <Result data={b} change={next=>edit(next)} source={peek} openLog={b.turn&&n.info.deliveries?.[b.turn]?.done?()=>open('tasks'):undefined}/>}
- {sel?.id===b.id&&<div className="selectionActions" style={floatStyle} onMouseDown={e=>e.preventDefault()}><button onClick={()=>carry()}><I n="message" size={14}/>追问</button><button onClick={()=>promptSelection('精简选段')}>精简</button><button onClick={()=>promptSelection('整理成待办清单')}>变清单</button><button onClick={()=>promptSelection('把这段记为进展')}>记进展</button></div>}
+ {sel?.id===b.id&&<div className="selectionActions" style={floatStyle} onMouseDown={e=>e.preventDefault()}>
+   <button aria-label="给选段加批注" onClick={()=>annotate(sel)}><I n="pencil" size={14}/>批注</button>
+   <button aria-label="将选段带到对话" onClick={()=>carry()}><I n="message" size={14}/>对话</button>
+   <button onClick={()=>promptSelection('精简选段')}>精简</button><button onClick={()=>promptSelection('整理成待办清单')}>变清单</button><button onClick={()=>promptSelection('把这段记为进展')}>记进展</button></div>}
  </div>{savingAt===b.id&&pendingBlock}
  </React.Fragment>)}
  {(!savingAt||!blocks.some(x=>x.id===savingAt))&&pendingBlock}

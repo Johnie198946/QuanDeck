@@ -19,7 +19,7 @@ import './note-selection.css';
 type DiscussionProject = { id: string; name: string };
 
 type Props = {
-  defaultAgent?:string; collectOnly?:boolean; onAnnotate?:()=>void;
+  defaultAgent?:string; collectOnly?:boolean; onAnnotate?:()=>void; onDiscuss?:()=>void;
   toolbarRef?:React.RefObject<HTMLDivElement|null>;
   openBlocks?: (range:Range, trigger:HTMLElement, selectedText:string)=>void;
   previewComposer?: boolean; onPreviewOpen?: () => void;
@@ -34,7 +34,7 @@ function questionIn(quote:string){
   return /[？?]$|^(?:请问|如何|怎么|为什么|是否|还有多少|我还有多少)/u.test(quote.trim()) && quote.trim().length <= questionLimits.questionChars ? quote.trim() : '';
 }
 
-export function NoteSelectionPrompt({onAnnotate,defaultAgent,collectOnly,toolbarRef,openBlocks,previewComposer,onPreviewOpen,passage, projects, defaultProjectId, busy, error, onDismiss, onAsk, onSend, onCollect, onSaveExperience, todoAction}: Props) {
+export function NoteSelectionPrompt({onAnnotate,onDiscuss,defaultAgent,collectOnly,toolbarRef,openBlocks,previewComposer,onPreviewOpen,passage, projects, defaultProjectId, busy, error, onDismiss, onAsk, onSend, onCollect, onSaveExperience, todoAction}: Props) {
   const review = document.documentElement.dataset.workbench === 'desktop';
   const fallbackPanel = useRef<HTMLDivElement>(null);
   const panel = toolbarRef ?? fallbackPanel;
@@ -118,6 +118,8 @@ export function NoteSelectionPrompt({onAnnotate,defaultAgent,collectOnly,toolbar
     if (previewComposer) return;
     const outside = (event: PointerEvent | FocusEvent) => {
       if (busy || !(event.target instanceof Node) || panel.current?.contains(event.target)) return;
+      // The sidebar button consumes this range on click, after pointerdown.
+      if (!open && onAnnotate && event.target instanceof Element && event.target.closest('.qn-work-add-note,.qds-comment-entry')) return;
       // The floating format bar and the passage buttons share one measured
       // surface. Removing half on pointerdown moves the target before click.
       if (!open && event.target instanceof Element &&
@@ -134,22 +136,26 @@ export function NoteSelectionPrompt({onAnnotate,defaultAgent,collectOnly,toolbar
     document.addEventListener('pointerdown',outside,true); document.addEventListener('focusin',outside,true);
     document.addEventListener('keydown',escape);
     return () => { document.removeEventListener('pointerdown',outside,true); document.removeEventListener('focusin',outside,true); document.removeEventListener('keydown',escape); };
-  }, [busy,onDismiss,cancel,open]);
+  }, [busy,onDismiss,cancel,open,onAnnotate]);
   function submit(event: FormEvent) {
     event.preventDefault();
     if (!prompt || tooLong || busy || unavailableProject) return;
     onAsk(question.trim() ? question : prompt,materials);
   }
+  const annotate=onAnnotate&&<button type="button" className="qd-passage-trigger qr-selection-annotation" title="给原文加批注" aria-label="给选段加批注"
+    onMouseDown={event=>event.preventDefault()} onClick={onAnnotate}><Icon name="pencil" size={15}/><span>批注</span></button>;
   const content = <div className={previewComposer ? 'qr-drawer-compose' : 'qd-passage-popover'+(open ? ' is-open':'')} ref={panel} data-note-prompt data-review-prompt={review || undefined}>
-    {!open ? <div className="qd-passage-actions" data-work-selection={onAnnotate?true:undefined} role={passage.receipt?'toolbar':'group'} aria-label={passage.receipt?'回执选段操作':'选段操作'}><button type="button" className="qd-passage-trigger" aria-label="就这段提问" title="就这段提问" aria-haspopup={onAnnotate?undefined:'dialog'}
-      onMouseDown={event=>event.preventDefault()} onClick={()=>onPreviewOpen ? onPreviewOpen() : setOpen(true)}><Icon name={review ? "message" : "ask-ai"} size={16}/>{review && <span>提问</span>}</button>
-      {onAnnotate&&<button type="button" className="qd-passage-trigger qr-selection-annotation" title="给原文加批注" aria-label="给选段加批注"
-        onMouseDown={event=>event.preventDefault()} onClick={onAnnotate}><Icon name="pencil" size={15}/><span>批注</span></button>}
+    {!open ? <div className="qd-passage-actions" data-work-selection={onAnnotate?true:undefined} role={passage.receipt?'toolbar':'group'} aria-label={passage.receipt?'回执选段操作':'选段操作'}>
+      {onDiscuss&&<>{annotate}<button type="button" className="qd-passage-trigger qr-selection-discuss" title="带到对话" aria-label="将选段带到对话"
+        onMouseDown={event=>event.preventDefault()} onClick={onDiscuss}><Icon name="message" size={15}/><span>对话</span></button></>}
+      <button type="button" className="qd-passage-trigger" aria-label="就这段提问" title={onDiscuss?'就这段提问 · 可选项目和助手':'就这段提问'} aria-haspopup={onAnnotate?undefined:'dialog'}
+        onMouseDown={event=>event.preventDefault()} onClick={()=>onPreviewOpen ? onPreviewOpen() : setOpen(true)}><Icon name={review&&!onDiscuss ? "message" : "ask-ai"} size={16}/>{review&&!onDiscuss&&<span>提问</span>}</button>
+      {!onDiscuss&&annotate}
       {!collectOnly && <button type="button" className="qd-passage-trigger qr-selection-task" title="发给帮你管" aria-label="发送选段到帮你管" disabled={busy} onMouseDown={event => event.preventDefault()} onClick={async () => {
         setSendFailure(undefined);
         const reason = await onSend();
         if (reason) setSendFailure({ passage, reason });
-      }}><Icon name="plane" size={16}/>{onAnnotate&&<span>发任务</span>}</button>}
+      }}><Icon name="plane" size={16}/>{onAnnotate&&!onDiscuss&&<span>发任务</span>}</button>}
       {onCollect && <button type="button" className="qd-passage-trigger qr-selection-favorite" aria-label="收藏选段到项目"
         aria-haspopup="dialog" title="收藏到项目" disabled={busy} onMouseDown={event=>event.preventDefault()} onClick={onCollect}>
         <Icon name="bookmark" size={14}/><span>收藏</span>

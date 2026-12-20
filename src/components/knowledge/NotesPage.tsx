@@ -150,7 +150,7 @@ function useImageUrls(noteId:string, files:OutputAttachment[], sheet: React.RefO
   return urls;
 }
 
-import {InspectorActions} from '../../../ui/workbench/studio/StudioInspector';
+import {InspectorActions,useSidebar} from '../../../ui/workbench/studio/StudioInspector';
 import {StudioWorkspace} from '../../../ui/workbench/studio/StudioWorkspace';
 import {inStudio} from '../../data/studioStore';
 
@@ -179,6 +179,7 @@ function NoteEditor({ embedded = false, note, library, onOpenWorkspaceSource, pr
   const expansions = useMemo(() => [...(storedAnswers ?? []),...pendingAnswers.filter(p=>!storedAnswers?.some(item=>item.id===p.id))],[storedAnswers,pendingAnswers]);
   const [passage, setPassage] = useState<SelectedPassage>();
   const [favoritePassage, setFavoritePassage] = useState<Pick<SelectedPassage, 'selection' | 'label'> | ReceiptPassage | {label:string; excerpt:IdeaExcerpt}>();
+  const side=useSidebar();
   const [workRequest,showWork]=useState<import('../../../ui/workbench/ReadingDetailContext').WorkTarget>();
   const [drawerPassage,setDrawerPassage] = useState<SelectedPassage>();
   const [ideaRequest,setIdeaRequest]=useState<Pick<ActiveNoteQuestion,'answerId'|'parentAnswerId'|'question'|'quote'>>();
@@ -770,7 +771,7 @@ function NoteEditor({ embedded = false, note, library, onOpenWorkspaceSource, pr
             <path d="M9 8H5v13h14V8h-4M12 14V2m-4 4 4-4 4 4"/>
           </svg>
         </button>
-        {embedded&&<InspectorActions/>}
+        {embedded&&<InspectorActions selection={passage&&!passage.pictures&&!passage.receipt?passage.selection:undefined}/>}
         </div>
       </header>);
   const [drafting,setDrafting]=useState<ActiveNoteQuestion>();
@@ -924,7 +925,9 @@ function NoteEditor({ embedded = false, note, library, onOpenWorkspaceSource, pr
         await applyReceiptBodyAction(session,selectedReceipt.receiptSource,passage.selection,kind);
         dismissPassage();
       }) : undefined);
-    })} onAnnotate={readingLayout&&!passage.pictures&&!passage.receipt?()=>{
+    })} onDiscuss={embedded&&side&&!passage.pictures&&!passage.receipt?()=>{
+      side.cite({kind:'passage',selection:passage.selection});dismissPassage();
+    }:undefined} onAnnotate={readingLayout&&!passage.pictures&&!passage.receipt?()=>{
       showWork({id:'annotation',selection:passage.selection});dismissPassage();
     }:undefined} onPreviewOpen={reviewAnswers ? () => {
       if(readingLayout&&!passage.receipt&&!passage.pictures)showWork({id:'new',selection:passage.selection,label:passage.label});
@@ -1285,6 +1288,8 @@ export function NotesWorkspace({ onDesk,noteIndex, library, onOpenWorkspaceSourc
     initialDraft={staged?.note.id===chosen.id?staged.draft:undefined} onSaved={setLatest}/>;
   const preferred=!chosen.studio||!saved.has(chosen.id)||!!sourceNote||
     chosen.id===target&&!!(answerId||todoId||lineIndex!==undefined||selection||quote)||!!unsavedEditTime(chosen.id);
+  const hasWork=!!(chosen.annotations?.length||chosen.expansions.length||chosen.todos?.length||
+    tasksByNote.get(chosen.id)?.length||receipts.get(chosen.id)?.length||chosen.ideaFlow);
   return <>
     {error && <p className="qd-knowledge-message" role="status">{error}</p>}
     {cleanupError && <p role="status" className="qd-knowledge-message">笔记附件尚未清理完。 <button type="button" onClick={cleanup}>重试清理</button></p>}
@@ -1301,7 +1306,7 @@ export function NotesWorkspace({ onDesk,noteIndex, library, onOpenWorkspaceSourc
     /> : unified ?
       <StudioWorkspace key={chosen.id} progressId={chosen.id===target?progressId:undefined}
         openTask={(id,taskId)=>onOpenWorkspaceSource({page:'projects',id,taskId})} notes={library.notes} note={inStudio(chosen)} back={()=>showLibrary(new CustomEvent('return',{detail:chosen.id}))}
-        formatting={{pane:noteEditor,preferred,flush:()=>flushDraft(noteDraftSession(chosen,saved.has(chosen.id)),true)}}/> :
+        formatting={{pane:noteEditor,preferred,hasWork,flush:()=>flushDraft(noteDraftSession(chosen,saved.has(chosen.id)),true)}}/> :
       <div className={'qd-knowledge-split qd-notebook' + (reviewLayout ? ' qr-library-editor' : '')}>
       {reviewLayout ? null : <aside className="qd-knowledge-list" aria-label="笔记列表">
         <header className="qd-notes-list-actions">

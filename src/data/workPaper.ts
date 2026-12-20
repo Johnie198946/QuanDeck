@@ -1,4 +1,4 @@
-import type {KnowledgeNote} from './knowledgeNotes';
+import {makeSelection,type KnowledgeNote} from './knowledgeNotes';
 import {documentSpans} from './documentText';
 import {sentenceBlock,cardMarkdown,composedFields,readSentence,readableCard,type SentenceFields} from './sentenceCards';
 import type {CardPart,CardDesign} from './agentCard';
@@ -85,6 +85,18 @@ export function blockLine(blocks:WorkBlock[],at:number){
    n+=(markdown(blocks[i])+(blocks[i+1]?.gap||'\n\n')).split('\n').length-1;
  }
  return n;
+}
+// Resolve this particular block, even when another paragraph says the same thing.
+export function workQuoteSelection(blocks:WorkBlock[],quote:WorkQuote,body=paperText(blocks)){
+ const i=blocks.findIndex(block=>block.id===quote.id);
+ const block=blocks[i];
+ if(!block||!['h','p'].includes(block.type)||block.text!==quote.before||
+    quote.start<0||quote.end>block.text.length||!quote.range||block.text.slice(quote.start,quote.end)!==quote.range)return;
+ const line=blockLine(blocks,i),text=markdown(block);
+ const offset=body.split('\n',line).reduce((n,row)=>n+row.length+1,0);
+ if(!body.startsWith(text,offset))return;
+ const start=offset+text.length-block.text.length+quote.start;
+ return makeSelection(body,start,start+quote.range.length);
 }
 export function readPaper(note:KnowledgeNote):Paper{
  const {body}=note,info=note.studio?.work;

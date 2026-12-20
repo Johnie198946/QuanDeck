@@ -9,6 +9,7 @@ export interface FormatSource{
   pane:ReactNode;
   flush:()=>Promise<KnowledgeNote|undefined>;
   preferred:boolean;
+  hasWork:boolean;
 }
 export function FormatPane({source,done,at}:{source:FormatSource;done:()=>void;at?:number}){
   const pane=useRef<HTMLElement>(null);
