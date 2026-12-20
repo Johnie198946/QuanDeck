@@ -313,6 +313,22 @@ test('segment handoff keeps a saved station and viewpoint while a shopping walk 
   assert.equal(street[5],'中町中央通');
   assert.deepEqual(plan.planning.omitted,['南川站','长山桥梁','西川站','西川站','下町']);
 });
+test('verified correction with no ids reattaches visits before checking and recalculates what is still omitted',async()=>{
+  const q=brief(1);
+  const first=['08:00','08:30','train','海岸线','海边站','白塔站','停运改乘巴士',''];
+  const bus=when=>[when,'09:20','bus','接驳','白塔站','公园','停运改乘出租车',''];
+  const itinerary=(start,place,id)=>({...day(1),events:[
+    first,bus(start),['10:00','11:00','visit','参观','公园',place,'欣赏风景',id]]});
+  const plan=await composeStudio(q,opts(async r=>{
+    if(r.noteThread.channel==='itinerary-draft')return success(r,{days:[itinerary('08:10','白塔公园','p1')]});
+    const corrected=itinerary('08:55','河口博物馆','');
+    corrected.events=corrected.events.map(e=>[...e,'','plan','','']);
+    return success(r,{patches:[[1,corrected]],profiles:[],prices:[]});
+  }));
+  assert.deepEqual(plan.review.changed,[1],JSON.stringify(plan.review));
+  assert.equal(plan.shape.days[0].events[2][7],'p2');
+  assert.deepEqual(plan.planning.omitted,['白塔公园']);
+});
 test('a single redundant closing bracket after tip keeps the complete bound day and original text',async()=>{
   const tip='山路有[积雪]，留意「"]}」和风向。';
   const raw=JSON.stringify({days:[{...day(1),tip}],answer:'走到河边'}).replace('}],"answer"',']}],"answer"');

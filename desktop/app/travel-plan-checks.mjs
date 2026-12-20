@@ -11,7 +11,7 @@ import {locateLodgings} from './travel-albums.mjs';
 import {railTracks} from './travel-track.mjs';
 import {japanStation} from './travel-evidence.mjs';
 
-export async function reviewRoute(result,shape,ground,{ask,guard,check,connection,reader,signal,intent,report,days}){
+export async function reviewRoute(result,shape,ground,{ask,guard,check,connection,reader,signal,intent,report,days,reconnectVisits}){
   alignRail(shape,ground);
   const issues=planAudit(shape,intent,ground,result.planning);
   const review=result.review={issues,left:issues,changed:[],done:!issues.some(q=>q.level>=3)};
@@ -32,6 +32,7 @@ export async function reviewRoute(result,shape,ground,{ask,guard,check,connectio
       if(pass&&draft?.patches?.some?.(p=>!issues.some(q=>q.day===+p?.[0])))break;
       const candidate=readTravelReceipt(mergeReview(shape,draft,days));
       if(candidate&&(!result.planning||candidate.start===shape.start)) {
+        reconnectVisits?.(candidate);
         report('reconciling');
         const checked=await check(candidate,ground.points,true);
         alignRail(candidate,checked);

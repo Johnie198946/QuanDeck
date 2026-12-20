@@ -178,6 +178,20 @@ function guide({shape,planning,scheduled,info},first,last){
 }
 
 
+// Keep this rule identical on the first draft and on a rewritten day.
+// A patch often carries just the public name without the old identifier.
+function knownStop(shape,e){
+  const name=line(e[5]);
+  const same=shape.places.filter(p=>name&&sameDestination(p,name));
+  const marked=shape.places.find(p=>p[0]===e[7]);
+  return marked&&(!name||same.includes(marked))?marked:same.length===1?same[0]:undefined;
+}
+function reconnectVisits(candidate){
+  for(const day of candidate.days)for(const e of day.events){
+    if(e[2]==='visit'&&e[5])e[7]=knownStop(candidate,e)?.[0]||'';
+  }
+}
+
 // Reuse the saved place identity and its original sources. Newly suggested
 // venues have no coordinates, price, photos or evidence until checked.
 function append(shape,days){
@@ -186,9 +200,7 @@ function append(shape,days){
       const row=e.slice(0,8),name=line(e[5]);
       // An ID next to a different destination is not proof that a favourite
       // was scheduled. Prefer an exact saved name, reject ambiguous homonyms.
-      const same=shape.places.filter(p=>name&&sameDestination(p,name));
-      const marked=shape.places.find(p=>p[0]===e[7]);
-      let place=marked&&(!name||same.includes(marked))?marked:same.length===1?same[0]:undefined;
+      let place=knownStop(shape,e);
       if(!place&&e[2]==='visit'&&publicName(name)&&shape.places.length<36&&
          !/酒店休息|待定|未定|住宿区|午餐|晚餐|机场手续|自宅|附近/.test(name)){
         const id='v'+(shape.places.length+1);
@@ -233,7 +245,7 @@ export async function draftItinerary(input,deps){
     report(stage,update);
   };
   publish('searching');
-  const checks=planChecks(result,{...deps,publish,days:total});
+  const checks=planChecks(result,{...deps,publish,days:total,reconnectVisits});
   const replies=[],retried=new Set();
   for(let first=1;first<=total;){
     const last=first===1?1:Math.min(first+4,total);
