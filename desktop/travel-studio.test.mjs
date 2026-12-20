@@ -64,6 +64,129 @@ test('unstructured replies remain readable, never invent an itinerary',async()=>
   assert.equal(unpack('```json\n{"answer":"ok"}\n```').answer,'ok');
   assert.match(outputGuide('explore','2030-04-01'),/至少六处/);
 });
+test('a direct idea is usable before source research, native photos and map pins finish in either order',async()=>{
+  const row=['p1','星辰公园','北町','公园','看星空','','星辰公園'];
+  const quick={answer:'星辰公园适合看星空',area:'海岸',places:[row],days:[day()]};
+  const profile={id:'p1',name:row[1],region:row[2],title:'公园官网',url:link,tips:'沿北岸小径散步',
+    address:'北町公园路',hours:'日落前',transport:'从北门进',fee:'未核对的票价'};
+  const q={...input('ideas','夏天去哪儿'),context:'本次旅行 · 北町 · 用户私人偏好'};
+  const controller=new AbortController(),approve=()=>false;
+  for(const pageFirst of [true,false]){
+    const pages=Promise.withResolvers(),gallery=Promise.withResolvers(),started=Promise.withResolvers();
+    const preview=Promise.withResolvers(),calls=[],events=[],reads=[];
+    const run=composeStudio(q,deps(async(req,emit,opts)=>{
+      calls.push(req);
+      assert.equal(opts.signal,controller.signal);
+      assert.equal(opts.askAgentPermission,approve);
+      if(calls.length===1){
+        const raw=JSON.stringify(quick);
+        emit({text:raw.slice(0,raw.indexOf('星辰公園'))});
+        emit({text:raw});
+        return success(req,quick);
+      }
+      emit({text:JSON.stringify({answer:'后台原稿不能替换推荐',sources:base.sources})});
+      await pages.promise;
+      return success(req,{profiles:[profile],places:[place],days:[day()]});
+    },{signal:controller.signal,askAgentPermission:approve,
+      evidence:async (shape,signal,progress,winter,previous,options)=>{
+        options.onMedia([]);
+        return {...await evidence(),points:[]};
+      },
+      photos:async (shape,media,signal,report)=>{
+        reads.push({sources:shape.sources.map(s=>s[2]),photos:shape.profiles[0].photos.length});
+        started.resolve();
+        await gallery.promise;
+        if(shape.sources.length)return [{id:'p1',photos:[pic(1),pic(2)]}];
+        report(1,'p1',pic(1));
+        return [{id:'p1',photos:[pic(1)]}];
+      },
+      locate:async()=>[],
+      progress:e=>{
+        events.push(structuredClone(e));
+        if(e.details&&(pageFirst?e.preview.shape.sources.length:e.preview.shape.profiles[0].photos.length))
+          preview.resolve(structuredClone(e.preview));
+      }
+    }));
+    await started.promise;
+    assert.equal(calls.length,2);
+    assert.match(calls[0].prompt,/已有知识/);
+    assert.doesNotMatch(calls[0].prompt,/HTTPS|搜集|查找官网|来源链接|profiles|sources/);
+    assert.match(calls[0].prompt,/用户私人偏好/);
+    assert.equal(calls[1].noteThread.channel,'idea-sources');
+    assert.match(calls[1].prompt,/星辰公园/);
+    assert.doesNotMatch(calls[1].prompt,/用户私人偏好|夏天去哪儿|看星空/);
+    assert.notEqual(calls[0].requestId,calls[1].requestId);
+    assert.deepEqual(events.find(e=>e.ideas?.length).ideas,[['p1',row[1],row[2],row[4]]]);
+    assert.deepEqual(events.find(e=>e.preview).preview.shape.sources,[]);
+    assert.equal(events.some(e=>e.text?.includes('后台原稿')),false);
+    (pageFirst?pages:gallery).resolve();
+    const interim=await preview.promise;
+    assert.equal(interim.shape.sources.length,pageFirst?1:0);
+    assert.equal(interim.shape.profiles[0].photos.length,pageFirst?0:1);
+    (pageFirst?gallery:pages).resolve();
+    const out=await run;
+    assert.equal(out.shape.answer,quick.answer);
+    assert.equal(out.shape.days.length,0);
+    assert.equal(out.requestId,q.requestId);
+    assert.deepEqual(out.shape.places[0].slice(0,5),row.slice(0,5));
+    assert.deepEqual(out.shape.sources,[[out.shape.places[0][5],profile.title,link]]);
+    assert.equal(out.shape.profiles[0].tips,profile.tips);
+    assert.equal(out.shape.profiles[0].hours,profile.hours);
+    assert.equal(out.shape.profiles[0].address,profile.address);
+    assert.equal(out.shape.profiles[0].transport,profile.transport);
+    assert.equal(out.shape.profiles[0].fee,'');
+    assert.deepEqual(out.shape.profiles[0].photos,[pic(1),pic(2)]);
+    assert.deepEqual(reads,[{sources:[],photos:0},{sources:[link],photos:0}]);
+    assert.equal(out.stats.length,2);
+    assert.equal(calls.length,2);
+  }
+});
+test('source failure, mismatched places, unsafe URLs and unverified facts cannot replace the suggestion',async()=>{
+  const row=['p1','星辰公园','北町','公园','看星空','','星辰公園',55,22,pic().url,link];
+  const quick={answer:'去公园看星星',places:[row],profiles:[{id:'p1',hours:'全日开放',photos:[pic(3)]}]};
+  for(const failed of ['error','wrong','invalid']){
+    const out=await composeStudio(input('ideas'),deps(req=>{
+      if(req.noteThread.channel!=='idea-sources')return success(req,quick);
+      if(failed==='error')throw Error('offline');
+      const item={id:'p1',name:row[1],region:row[2],url:link,title:'信息',tips:'错误资料'};
+      if(failed==='wrong')return {...success(req,{profiles:[item]}),requestId:randomUUID()};
+      return success(req,{profiles:[{...item,region:'南町'},{...item,name:'另一分店'},
+        {...item,url:'https://127.0.0.1/test'},{...item,id:'p2'}]});
+    }));
+    assert.deepEqual(out.shape.sources,[]);
+    assert.deepEqual(out.shape.places[0].slice(7),[null,null,'','']);
+    assert.equal(out.shape.profiles[0].tips,'');
+    assert.equal(out.shape.profiles[0].hours,'');
+    assert.deepEqual(out.shape.profiles[0].photos,[]);
+    assert.match(out.shape.check.join(''),/尚未核对.*星辰公园/);
+  }
+});
+test('private labels and already sourced profiles never start another source request',async()=>{
+  const rows=[['p1','我的住所','北町','住宿','休息','',''],
+    ['p2','海湾公园','北町','公园','散步','','Bay Park']];
+  const calls=[];
+  const out=await composeStudio(input('ideas'),deps(req=>{
+    calls.push(req);
+    return success(req,{places:rows,sources:base.sources,profiles:[{id:'p2',sources:'s1'}]});
+  }));
+  assert.equal(calls.length,1);
+  assert.deepEqual(out.shape.places.map(r=>[r[0],r[5]]),[['p2','s1']]);
+  assert.deepEqual(out.shape.profiles.map(p=>p.id),['p2']);
+  assert.match(out.raw,/我的住所/);
+});
+test('exact gallery articles can supply evidence independently when a lookup has no results',async()=>{
+  const data={answer:'沿海散步',places:[['p1','海湾公园','北町','公园','看海','','Bay Park'],
+    ['p2','旧城街','北町','街道','散步','','Old Town St']]};
+  const out=await composeStudio(input('ideas'),deps(req=>success(req,req.noteThread.channel==='idea-sources'?{profiles:[]}:data),{
+    evidence:async (shape,signal,progress,winter,prev,{onMedia})=>{
+      onMedia([{id:'p1',matched:'Bay Park',reference:link,precise:true},
+        {id:'p2',matched:'Old Town',reference:link+'/other',precise:true}]);
+      return evidence();
+    }}));
+  assert.deepEqual(out.shape.sources,[[out.shape.places[0][5],'Bay Park',link]]);
+  assert.equal(out.shape.profiles[0].sources,out.shape.places[0][5]);
+  assert.equal(out.shape.places[1][5],'');
+});
 test('ideas stream public sources, verify the receipt before showing places and load albums alongside map pins',async()=>{
   const q={...input('ideas','想去海边看星星，玩十二天'),context:'本次旅行 · 海边 · 夏季 · 两个人 · 12 天'};
   const events=[],requests=[],checks=[];

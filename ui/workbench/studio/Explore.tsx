@@ -22,9 +22,12 @@ function Favorite({place}:{place:StudioPlace}){
   </button>;
 }
 export function PlaceTile({place}:{place:StudioPlace}){
-  const {open,arrange,plan,studio,job}=useStudio();
-  const finding=job?.id===place.turn&&studio.turns.at(-1)?.mode==='ideas'&&!place.profile.photos.length;
-  const {photos,loading}=useGuide(place,!finding&&!place.profile.photos.length);
+  const {open,arrange,plan,studio,jobs}=useStudio();
+  const lookup=jobs?.find(j=>j.id===place.turn&&j.background&&!j.cancelled);
+  // If the native album is empty, the display-only guide can already help
+  // while the source lookup continues. Never persist its temporary images.
+  const {photos,loading}=useGuide(place,!place.profile.photos.length&&(!lookup||!!lookup.progress.preview?.ground));
+  const finding=lookup&&!photos.length;
   const visit=plannedVisits(plan,place.key)[0];
   const pass=!visit?routeArrival(plan,place.key):undefined;
   const day=visit?.day??pass?.day??-1;

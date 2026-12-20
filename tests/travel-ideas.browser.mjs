@@ -8,7 +8,7 @@ const key='quandeck.personal-knowledge.v1';
 const names=['海湾公园','山顶花园','白塔古城','沿海步道','中央美术馆','十里街','日出码头','旧城广场'];
 const batch=indices=>readTravelReceipt({answer:'去海湾公园看落日。',area:'海湾',
   sources:indices.map(i=>['s'+i,names[i]+'介绍','https://example.org/park'+i]),
-  places:indices.map(i=>['p'+i,names[i],'海湾','景点','傍晚沿岸散步','s'+i,names[i]])});
+  places:indices.map((i,k)=>['p'+k,names[i],'海湾','景点','傍晚沿岸散步','s'+i,names[i]])});
 const batches=[batch([0,1,2]),batch([0,3,4]),batch([5,6,7])];
 const errors=[];
 try{
@@ -35,6 +35,10 @@ try{
         throw Error('Use a new browser context');
       let sink;
       window.requests=[];
+      const tasks=[];
+      window.stopped=[];
+      window.progress=(stage,index=0)=>tasks[index].progress(stage);
+      window.finish=(index=tasks.length-1)=>tasks[index].finish();
       window.quandeckDesktop={
         readKnowledge:async()=>localStorage.getItem(key),
         compareKnowledge:async(before,after)=>{
@@ -48,13 +52,21 @@ try{
           window.requests.push(input);
           const result={noteId,requestId,revision,mode,at:new Date().toISOString(),shape,
             sourceIds:[noteId+'@'+revision],raw:'reply',stats:[{provider:'codex'}]};
-          window.progress=stage=>sink({requestId,noteId,stage:'responding',studio:{stage,provider:'codex',
-            ...stage==='searching'?{sources:shape.sources,text:shape.answer,ideas:[['p0','海湾公园','海湾','傍晚沿岸散步']]}:
-              stage==='photos'?{covers:[{id:'p0',photo:{url:'https://example.org/verified.jpg',page:shape.sources[0][2],caption:'海湾'}}]}:
-              {preview:result,text:shape.answer}}});
-          window.finish=()=>resolve(result);
-          window.quandeckDesktop.stopAssistant=async()=>reject(Error('cancelled'));
+          const preview=structuredClone(result);
+          preview.shape.sources=[];
+          preview.shape.places.forEach(r=>r[5]='');
+          preview.shape.profiles.forEach(p=>p.sources='');
+          tasks.push({requestId,finish:()=>resolve(result),reject,
+            progress:stage=>sink?.({requestId,noteId,stage:'responding',studio:{stage,provider:'codex',
+              ...stage==='searching'?{sources:[],text:shape.answer,ideas:[['p0','海湾公园','海湾','傍晚沿岸散步']]}:
+                stage==='details'?{stage:'photos',details:true,preview:result}:
+                stage==='photos'?{covers:[{id:'p1',photo:{url:'https://example.org/verified.jpg',page:shape.sources[1][2],caption:'海湾'}}]}:
+                {preview,text:shape.answer}}})});
         }),
+        stopAssistant:async id=>{
+          window.stopped.push(id);
+          tasks.find(t=>t.requestId===id).reject(Error('cancelled'));
+        },
       };
     },{key,batches});
     await prompt.fill('我想去海湾玩');
@@ -71,19 +83,17 @@ try{
     assert.match(input.context,/海湾.*日期灵活.*两个人.*12 天/);
     assert.doesNotMatch(input.context,/转乘|当前日程/);
     await page.evaluate(()=>window.progress('searching'));
-    await page.locator('[data-slot="web-search-source"]').first().waitFor();
+    assert.equal(await page.locator('[data-slot="web-search-source"]').count(),0);
     await page.locator('.qds-ideas .qds-idea-text strong').waitFor();
     await page.locator('.qds-progress .qds-idea-text strong').waitFor();
     assert.equal(await page.locator('.qds-ideas .qds-tile').count(),0);
     assert.equal((await read()).studio.turns[0].candidates,undefined);
     await page.evaluate(()=>window.progress('checking'));
     await page.locator('.qds-progress .qds-suggestions').waitFor();
+    assert.equal(await page.locator('.qds-progress .qds-idea-play').first().innerText(),'傍晚沿岸散步');
     await page.locator('.qds-ideas .qds-tile').nth(2).waitFor();
     assert.equal(await page.locator('.qds-ideas .qds-tile img').count(),0);
-    await page.evaluate(()=>window.progress('photos'));
-    await page.locator('.qds-ideas .qds-tile img[data-ready]').waitFor();
-    assert.equal(await page.locator('.qds-ideas .qds-tile img').count(),1);
-    assert.equal((await read()).studio.turns[0].candidates.shape.profiles[0].photos.length,0);
+    assert.equal((await read()).studio.turns[0].candidates.shape.sources.length,0);
     await page.locator('.qds-ideas').getByRole('button',{name:'想去 · 海湾公园'}).click();
     await button('取消想去 · 海湾公园').waitFor();
     const saved=await read();
@@ -91,25 +101,41 @@ try{
     assert.ok(saved.studio.turns[0].candidates);
     assert.equal(saved.projectTripPlan,undefined);
     const more=page.locator('.qds-ideas .qds-more-ideas');
-    await more.dblclick();
+    if(home)await more.dblclick();
+    else await page.locator('.qds-progress .qds-more-ideas').click();
+    await page.waitForFunction(()=>window.requests.length===2);
     assert.equal(await more.isDisabled(),true);
-    assert.equal(await page.evaluate(()=>window.requests.length),1);
+    const batch=await page.evaluate(()=>window.requests[1]);
+    assert.equal(batch.mode,'ideas');
+    assert.match(batch.context,/已看过的地点.*海湾公园/);
+    assert.doesNotMatch(batch.question,/来源|实景/);
+    assert.ok(!(await read()).studio.turns[0].result);
     if(home){
-      await page.evaluate(()=>window.finish());
-      await page.locator('.qds-answer').waitFor();
-      assert.equal((await read()).studio.turns[0].candidates,undefined);
-      await page.waitForFunction(()=>window.requests.length===2);
-      const batch=await page.evaluate(()=>window.requests[1]);
-      assert.equal(batch.mode,'ideas');
-      assert.match(batch.context,/已看过的地点.*海湾公园/);
-      await page.evaluate(()=>window.finish());
-      await page.locator('.qds-answer').nth(1).waitFor();
+      await page.evaluate(()=>window.progress('checking',1));
+      await button('停止补充').nth(1).waitFor();
       const labels=()=>page.locator('.qds-ideas .qds-tile strong').allTextContents();
       assert.deepEqual(await labels(),names.slice(0,5));
+      // Both replies use p1. Late photos and references belong to the older batch.
+      await page.evaluate(()=>{window.progress('photos',0);window.progress('details',0)});
+      await page.locator('.qds-ideas .qds-tile').filter({hasText:'山顶花园'}).locator('img[data-ready]').waitFor();
+      assert.equal(await page.locator('.qds-ideas .qds-tile img').count(),1);
+      await page.waitForFunction(k=>JSON.parse(localStorage.getItem(k)).notes[0].studio.turns[0].candidates.shape.sources.length===3,key);
+      const live=await read();
+      assert.equal(live.studio.turns[1].candidates.shape.sources.length,0);
+      assert.equal(live.studio.turns[0].candidates.shape.profiles[1].photos.length,0);
+      await shot('overlapping');
       await more.press('Enter');
       await page.waitForFunction(()=>window.requests.length===3);
-      await page.evaluate(()=>window.finish());
+      assert.match(await page.evaluate(()=>window.requests[2].context),/已看过的地点.*中央美术馆/);
+      await page.evaluate(()=>window.finish(1));
+      await page.locator('.qds-answer').first().waitFor();
+      assert.equal(await more.isDisabled(),true);
+      assert.equal((await read()).studio.turns[0].result,undefined);
+      await page.evaluate(()=>window.finish(2));
+      await page.locator('.qds-answer').nth(1).waitFor();
+      await page.evaluate(()=>window.finish(0));
       await page.locator('.qds-answer').nth(2).waitFor();
+      assert.equal((await read()).studio.turns[0].candidates,undefined);
       assert.deepEqual(await labels(),names);
       // A conversation created before the dedicated first step used consult.
       await page.evaluate(async()=>{
@@ -133,13 +159,40 @@ try{
       const next=await page.evaluate(()=>window.requests[5]);
       assert.equal(next.mode,'plan');
       assert.match(next.context,/用户想去.*海湾公园/);
+    }else{
+      await button('停止补充').click();
+      await page.locator('.qds-interrupted').waitFor();
+      assert.equal(await page.locator('.qds-interrupted .qds-idea-play').count(),3);
+      assert.deepEqual(await page.evaluate(()=>window.stopped),[input.requestId]);
+      assert.equal(await more.isDisabled(),true);
+      await page.evaluate(()=>window.progress('details',0));
     }
     await button('停止生成').click();
-    await page.locator('.qds-interrupted').waitFor();
+    await page.locator('.qds-interrupted').nth(home?0:1).waitFor();
     assert.deepEqual((await read()).studio.favorites,saved.studio.favorites);
     assert.equal((await read()).projectTripPlan,undefined);
+    if(home){
+      // A trip saved without a connected provider can be started manually.
+      await page.evaluate(async()=>{
+        const {mutateKnowledge}=await import('/src/data/knowledgeStore.ts');
+        await mutateKnowledge(library=>{
+          const studio=library.notes[0].studio;
+          studio.turns=[];
+          studio.favorites=[];
+        });
+      });
+      await page.getByRole('tab',{name:'想法',exact:true}).click();
+      await button('找好玩的地方').click();
+      await page.waitForFunction(()=>window.requests.length===7);
+      const manual=await page.evaluate(()=>window.requests.at(-1));
+      assert.equal(manual.mode,'ideas');
+      assert.doesNotMatch(manual.question,/来源|实景/);
+      await page.evaluate(()=>window.finish());
+      await page.locator('.qds-ideas .qds-tile').nth(2).waitFor();
+    }
     if(!home){
-      assert.equal(await page.evaluate(()=>window.requests.length),1);
+      assert.deepEqual(await page.evaluate(()=>window.stopped),[input.requestId,batch.requestId]);
+      assert.equal((await read()).studio.turns[0].candidates.shape.sources.length,0);
       await button('想去 · 山顶花园').click();
       await button('去排行程 · 2').click();
       const column=page.getByRole('complementary',{name:'想去的地点'});
@@ -188,7 +241,7 @@ try{
       await page.setViewportSize({width:480,height:790});
       await shot('narrow');
       assert.ok(await page.locator('.qds-run').evaluate(el=>el.scrollWidth<=el.clientWidth+1));
-      assert.equal(await page.evaluate(()=>window.requests.length),1);
+      assert.equal(await page.evaluate(()=>window.requests.length),2);
       assert.equal((await read()).studio.favorites.length,2);
     }
     const final=await read();
@@ -199,5 +252,5 @@ try{
     await page.close();
   }
   assert.deepEqual(errors,[]);
-  console.log('Travel ideas: both entry points, text, cover, queued and manual batches, cancel, drag, move, undo, day picker, calendar and reload passed');
+  console.log('Travel ideas: text before sources, both More buttons, overlapping batches, late covers, independent cancellation, drag, move, undo, calendar and reload passed');
 }finally{await browser.close()}

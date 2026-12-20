@@ -15,6 +15,7 @@ export interface StudioTools {
   legId?:string;chooseLeg:(id:string,index:number)=>void;
   ask:(mode:StudioMode,question:string,images?:string[],submission?:import('../../../src/data/studioStore').StudioSubmission)=>void;busy:boolean;
   job?:ReturnType<typeof import('../../../src/data/studioStore').studioJob>;
+  jobs?:ReturnType<typeof import('../../../src/data/studioStore').studioJobs>;
   open:(place:StudioPlace,photo?:string)=>void;locate:(p:StudioPlace)=>void;
   arrange:(item:TripItem,day?:number)=>void;dates:()=>void;
   notify:(msg:string,error?:boolean)=>void;

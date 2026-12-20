@@ -39,7 +39,7 @@ export function previewIdeas(snapshot) {
   const ids=new Set(sources.map(r=>r[0]));
   // These text-only rows cannot trigger a lookup, favorite or plan edit.
   const ideas=distinct(previewRows(snapshot,/"places"\s*:\s*\[/)
-    .filter(r=>r.length>=6&&ids.has(r[5])&&text(r[1])&&text(r[4]))
+    .filter(r=>r.length>=5&&(!r[5]||ids.has(r[5]))&&text(r[1])&&text(r[4]))
     .map(([key,name,region,,summary])=>[id(key),text(name,130),text(region,95),text(summary)]));
   return {sources,ideas};
 }

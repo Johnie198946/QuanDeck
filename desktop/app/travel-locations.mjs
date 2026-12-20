@@ -5,7 +5,7 @@ import {setTimeout as delay} from 'node:timers/promises';
 const normalize=s=>String(s||'').normalize('NFKC').toLowerCase()
   .replace(/[\s･・,._-]/g,'').replace(/三(?=橋|兄)/g,'3').replace(/橋\(兄\)/g,'兄');
 const station=s=>normalize(s).replace(/^(?:jr|鉄道)/,'').replace(/(?:車站|车站|駅|站|station)$/,'');
-const publicName=s=>typeof s==='string'&&s.length>=2&&s.length<=64&&!/[\n@#?&:{}<>/\\]|(?:\d[- ]?){7}|^家$|住处|酒店附近|附近住宿|我的|住所|自宅|未定|待定|预留|候选|待确认|待查|未知|自选|未选择|自行选择|TBD|address|my home/i.test(s);
+export const publicName=s=>typeof s==='string'&&s.length>=2&&s.length<=64&&!/[\n@#?&:{}<>/\\]|(?:\d[- ]?){7}|^家$|住处|酒店附近|附近住宿|我的|住所|自宅|未定|待定|预留|候选|待确认|待查|未知|自选|未选择|自行选择|TBD|address|my home/i.test(s);
 const prefecture=description=>String(description??'').match(/(?:東京都|北海道|京都府|大阪府|[\p{Script=Han}]{2,3}県)/u)?.[0];
 const stationKind=/(?:车站|火车站|铁路车站|駅|鉄道駅|railway station|train station)$/i;
 const regionKey=s=>normalize(s).replace(/岛/g,'島').replace(/县/g,'県').replace(/东/g,'東').replace(/见/g,'見').replace(/宫/g,'宮');

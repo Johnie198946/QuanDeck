@@ -2,6 +2,8 @@ import {randomUUID} from 'node:crypto';
 import {relayNoteQuestion,readPublicKnowledgeSource,readPublicStoryImage} from './knowledge-source.mjs';
 import {outputGuide,unpack,galleryGuide} from './travel-contract.mjs';
 import {readTravelReceipt,publicLink,previewIdeas} from './travel-receipt.mjs';
+import {readIdeas,attachIdeaArticles,findIdeaSources,addedIdeaPages} from './travel-ideas.mjs';
+import {publicStops} from './travel-locations.mjs';
 import {photoGuide,shapePictures} from './travel-sight.mjs';
 import {budgetTasks,priceGuide,readBudget,applyPlaceFees,incompleteExpenses,lodgingGuide} from './travel-budget.mjs';
 import {checkRoomPlans} from './travel-room-rates.mjs';
@@ -28,7 +30,7 @@ function preview(text) {
 // An agent reply remains a note reply. Reuse the selected provider, conversation,
 // approval callback, cancellation, source binding and receipt check on EVERY pass.
 export async function composeStudio(input,{connection,assist,signal,askAgentPermission,progress=()=>{},current,
-  railCache,nativeImage,parseWorkAnswer,readCardMedia,evidence=enrich,photos=gatherGalleries,probe,shuttles=enrichShuttles,reader=readPublicKnowledgeSource}) {
+  railCache,nativeImage,parseWorkAnswer,readCardMedia,evidence=enrich,photos=gatherGalleries,locate=publicStops,probe,shuttles=enrichShuttles,reader=readPublicKnowledgeSource}) {
   const {mode,noteId,requestId,revision,question,context=''}=input || {};
   const ideas=mode==='ideas';
   if(!['note','write','ideas','consult','explore','plan','pictures'].includes(mode) ||
@@ -50,11 +52,11 @@ export async function composeStudio(input,{connection,assist,signal,askAgentPerm
     guard();
     // A gallery job already contains the public name, source and prior angles.
     // Do not resubmit the whole private note for this focused follow-up.
-    const picturesOnly=stage==='supplement',costs=stage==='costs';
-    const focused=picturesOnly||costs;
+    const picturesOnly=stage==='supplement',costs=stage==='costs',references=stage==='idea-sources';
+    const focused=picturesOnly||costs||references;
     const query={noteId,revision,requestId:id,notePurpose:'idea',agentConnectionId,selection:{quote:
       focused?'一起梳理':mode==='write'?'整理当前文档':mode==='plan'?'整理成旅行手册':'一起梳理'},
-      question:costs?'核对旅行手册的按日费用及通票方案。':picturesOnly?'为旅行手册中实景图不足的地点补充实景照片。':question,
+      question:references?'核对推荐地点的公开资料。':costs?'核对旅行手册的按日费用及通票方案。':picturesOnly?'为旅行手册中实景图不足的地点补充实景照片。':question,
       ideaInputContext:focused?undefined:context};
     const output=await relayNoteQuestion(query,{
       projectId:'personal-knowledge',selectionOnly:true,agentRelay:true,connection,
@@ -62,8 +64,11 @@ export async function composeStudio(input,{connection,assist,signal,askAgentPerm
       noteTravelCardInstructions:()=>guide,
       assist:async request=>{
         let lastPreview;
-        const receipt=await assist(images?.length?{...request,noteImages:images}:request,
+        const outgoing=references?{...request,noteThread:{...request.noteThread,channel:'idea-sources'}}:
+          images?.length?{...request,noteImages:images}:request;
+        const receipt=await assist(outgoing,
           e=>{
+            if(references)return;
             if(!ideas)return report(stage,stage==='searching'?preview(e?.text):{});
             if(!e?.text)return;
             // Place/profile tokens don't change the source strip. Avoid sending
@@ -96,8 +101,7 @@ export async function composeStudio(input,{connection,assist,signal,askAgentPerm
   const parsed=unpack(output.answer);
   // A provider may volunteer an itinerary. Preserve the original reply, but
   // only accept place material for this step, even on a resumed conversation.
-  let shape=readTravelReceipt(ideas&&parsed?{answer:parsed.answer,title:parsed.title,area:parsed.area,
-    sources:parsed.sources,places:parsed.places,profiles:parsed.profiles,check:parsed.check}:parsed);
+  let shape=ideas&&parsed?readIdeas(parsed):readTravelReceipt(parsed);
   const result={mode,requestId,noteId,revision,at:new Date().toISOString(),stats,
     sourceIds:output.sourceIds,raw:output.answer,shape};
   if(!shape){
@@ -110,14 +114,16 @@ export async function composeStudio(input,{connection,assist,signal,askAgentPerm
   if(ideas&&!shape.places.length)return result;
   const winter=snowPattern.test(intent);
   let albums;
-  const startAlbums=async media=>{
+  const covers=[];
+  const startAlbums=async (media,subject=shape)=>{
     const stop=AbortSignal.any([signal,AbortSignal.timeout(27000)]);
     // Share a single verified cover per place as soon as its bytes arrive.
     // Keep the full album and final ranking for the bound receipt.
-    const covers=[];
-    try{return await photos(shape,media,stop,(photoCount,id,photo)=>{
+    const offset=subject===shape?0:shape.profiles.reduce((n,p)=>n+p.photos.length,0);
+    try{return await photos(subject,media,stop,(count,id,photo)=>{
+      const photoCount=offset+count;
       if(stop.aborted)return;
-      if(ideas&&photo&&shape.profiles.some(p=>p.id===id)&&!covers.some(p=>p.id===id)
+      if(ideas&&photo&&subject.profiles.some(p=>p.id===id)&&!covers.some(p=>p.id===id)
         &&pictureCandidates([photo],covers.map(p=>p.photo)).length){
         const profile={id,photos:[photo]};
         separateAlbums({places:shape.places,profiles:[profile]});
@@ -129,6 +135,7 @@ export async function composeStudio(input,{connection,assist,signal,askAgentPerm
       report('photos',{photoCount});
     })}catch{return []}
   };
+  const shareIdeas=()=>report('photos',{details:true,preview:structuredClone(result)});
   const check=async (value,previousPoints,recheck=false)=>{
     const stop=AbortSignal.any([signal,AbortSignal.timeout(24500)]);
     const counts={};
@@ -140,7 +147,8 @@ export async function composeStudio(input,{connection,assist,signal,askAgentPerm
     };
     const [ground,rides]=await Promise.all([
       evidence(value,stop,progress,winter,previousPoints,ideas?{placesOnly:true,onMedia:media=>{
-        report('photos');
+        if(attachIdeaArticles(shape,media))shareIdeas();
+        else report('photos');
         albums??=startAlbums(media);
       }}:undefined).catch(()=>({media:[],rail:[],windows:[],holidays:[],unavailable:true})),
       mode==='plan'?shuttles(value,reader,stop).catch(()=>[]):[]
@@ -148,7 +156,14 @@ export async function composeStudio(input,{connection,assist,signal,askAgentPerm
     guard();
     return {...ground,shuttles:rides};
   };
-  report('checking',{text:shape.answer,outline:shape.days.map(d=>d.name),preview:result});
+  report('checking',{text:shape.answer,outline:shape.days.map(d=>d.name),preview:ideas?structuredClone(result):result});
+  // The source pass and native image search start together. A slower public
+  // page is useful even if the gallery has already returned a cover.
+  const sources=ideas&&findIdeaSources(shape,guide=>ask(guide,undefined,'idea-sources',randomUUID()))
+    ?.then(ids=>{
+      if(ids.length)shareIdeas();
+      return albums?ids:[];
+    }).catch(()=>[]);
   let ground=await check(shape);
   if(mode==='plan'){
     alignRail(shape,ground);
@@ -218,7 +233,7 @@ export async function composeStudio(input,{connection,assist,signal,askAgentPerm
   }
   if(shape.places.length){
     report('photos',{text:shape.answer,outline:shape.days.map(d=>d.name),preview:{...result,shape,ground}});
-    const galleries=await (albums??startAlbums(ground.media));
+    const galleries=await (albums??=startAlbums(ground.media));
     guard();
     const unavailable=new Map();
     for(const p of shape.profiles){
@@ -241,9 +256,37 @@ export async function composeStudio(input,{connection,assist,signal,askAgentPerm
     };
     await inspect();
     const needsMore=p=>p.photos.length+(probe?0:(p.candidates?.length||0))<5;
+    if(sources){
+      result.ground=ground;
+      shareIdeas();
+      const late=await sources;
+      guard();
+      const subset=rows=>({...shape,places:rows,profiles:shape.profiles.filter(p=>rows.some(row=>row[0]===p.id))});
+      const added=shape.places.filter(p=>late.includes(p[0]));
+      const sparse=added.filter(row=>shape.profiles.some(p=>p.id===row[0]&&needsMore(p)));
+      const unlocated=added.filter(row=>!ground.points?.some(p=>p.id===row[0]));
+      const [extra,points]=await Promise.all([
+        sparse.length?startAlbums([],addedIdeaPages(shape,sparse)):[],
+        unlocated.length?locate(subset(unlocated),ground.media,/日本/.test(shape.area),japanStation,
+          AbortSignal.any([signal,AbortSignal.timeout(9000)])).catch(()=>[]):[],
+      ]);
+      guard();
+      for(const point of points)if(unlocated.some(r=>r[0]===point.id))(ground.points??=[]).push(point);
+      for(const album of extra){
+        const profile=shape.profiles.find(p=>p.id===album.id);
+        if(!profile)continue;
+        profile.photos.push(...pictureCandidates(album.photos??[],profile.photos).slice(0,8-profile.photos.length));
+        profile.candidates=pictureCandidates([...(profile.candidates??[]),...(album.candidates??[])],profile.photos);
+      }
+      if(extra.length)await inspect();
+    }
+    if(ideas){
+      const unseen=shape.places.filter(r=>!r[5]).map(r=>r[1]);
+      if(unseen.length)shape.check.push('尚未核对公开资料：'+unseen.join('、'));
+    }
     const missing=shape.profiles.filter(needsMore).map(p=>p.id);
-    // Ideas use one Agent call. Keep deeper album searches available via
-    // the existing explicit detail, exploration and itinerary actions.
+    // Ideas use the newly sourced pages directly. Deeper Agent album
+    // searches are reserved for detail, exploration and itinerary actions.
     if(!ideas&&missing.length && ['codex','claude'].includes(connection.tool)){
       // Use the same provider & permissions. Only send the public names and
       // cited pages when requesting pictures for the missing points.

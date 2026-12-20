@@ -25,19 +25,25 @@ export const newStudio=(seed:string,travel:boolean):Studio=>({
 });
 const now=()=>new Date().toISOString();
 const gone='原笔记已移除，请返回笔记库。';
-type Job={id:string;progress:StudioProgress;cancelled?:boolean;more?:boolean};
-const running=new Map<string,Job>();
+type Job={id:string;progress:StudioProgress;cancelled?:boolean;background?:boolean};
+// One foreground conversation per note. Once a batch's places are saved its
+// sources and photos can finish independently of any newer conversation.
+const running=new Map<string,readonly Job[]>();
 const listeners=new Set<()=>void>();
 export const watchStudio=(cb:()=>void)=>{listeners.add(cb);return ()=>{listeners.delete(cb)}};
-export const studioJob=(noteId:string)=>running.get(noteId);
-function announce(id:string,job?:Job){
-  if(job)running.set(id,job);else running.delete(id);
+export const studioJobs=(noteId:string)=>running.get(noteId);
+export const studioJob=(noteId:string)=>studioJobs(noteId)?.find(job=>!job.background);
+function announce(id:string,request:string,job?:Job){
+  const rows=studioJobs(id)??[];
+  const next=rows.filter(row=>row.id!==request);
+  if(job)next.push(job);
+  if(next.length)running.set(id,next);else running.delete(id);
   for(const cb of listeners)cb();
 }
-export async function stopStudio(noteId:string){
-  const job=running.get(noteId);
-  if(!job)return;
-  announce(noteId,{...job,cancelled:true});
+export async function stopStudio(noteId:string,request?:string){
+  const job=request?studioJobs(noteId)?.find(j=>j.id===request):studioJob(noteId);
+  if(!job||job.cancelled)return;
+  announce(noteId,job.id,{...job,cancelled:true});
   await desktopHost()?.stopAssistant?.(job.id);
 }
 export async function createStudio(blank:KnowledgeNote,text:string,travel:boolean,record=false,format?:Studio['format'],clips:Studio['clips']=[],card?:SentenceFields,work?:WorkInfo,trip?:TripBrief){
@@ -522,15 +528,8 @@ function decodePhoto(url:string):Promise<boolean> {
 
 // Requests live outside React so switching tabs, opening another note and Activity
 // remounts can never submit a second run or deliver to the selected note by mistake.
-const moreIdeas='再推荐 3 处没看过的地点，附一句玩法和实景来源。';
 export async function loadMoreIdeas(note:KnowledgeNote){
-  const job=running.get(note.id);
-  if(!job)return submitStudio(note,'ideas',moreIdeas);
-  const turn=note.studio?.turns.at(-1);
-  // One job per note. A click while photos arrive requests exactly one
-  // subsequent batch and carries forward the final list of seen places.
-  if(!job.cancelled&&!job.more&&turn?.id===job.id&&turn.mode==='ideas'&&turn.candidates)
-    announce(note.id,{...job,more:true});
+  if(!studioJob(note.id))return submitStudio(note,'ideas','再推荐 3 处没看过的地点，每处一句玩法。');
 }
 export interface StudioSubmission {reference?:NoteReference; onSaved?:()=>void}
 export async function submitStudio(note:KnowledgeNote,mode:StudioMode,question:string,pictures?:string[],work?:WorkInput,submission?:StudioSubmission):Promise<void>{
@@ -538,26 +537,30 @@ export async function submitStudio(note:KnowledgeNote,mode:StudioMode,question:s
   const id=note.id,requestId=crypto.randomUUID(),host=desktopHost();
   const user=question.trim();
   if(!user||user.length>6000)throw Error('请输入 1 至 6000 字。');
-  if(running.has(id))throw Error('这篇笔记还有一条回复正在生成。');
+  if(studioJob(id))throw Error('这篇笔记还有一条回复正在生成。');
   if(reference)checkReference(note,reference);
   const context=reference?referenceContext(work?.context??studioContext(inStudio(note),mode),reference,work?.requiredContextChars):undefined;
-  announce(id,{id:requestId,progress:{stage:'searching'}});
+  const publish=(job?:Job)=>announce(id,requestId,job);
+  const ownJob=()=>studioJobs(id)?.find(j=>j.id===requestId);
+  publish({id:requestId,progress:{stage:'searching'}});
   const initial:StudioTurn={id:requestId,mode,question:user,at:now(),imageCount:pictures?.length,work:work?.selection,reference,...mode==='plan'&&{basedOnPlan:note.projectTripPlan?.revision??0,basedOnBrief:note.studio?.briefRevision||0}};
-  const stopped=()=>!!running.get(id)?.cancelled;
+  const stopped=()=>{const job=ownJob();return !job||!!job.cancelled};
   let active=false;
-  let next:KnowledgeNote|undefined;
   let progressSaved=Promise.resolve();
   const off=host&&watchNoteProgress(host,requestId,e=>{
-    const job=running.get(id);
-    if(job?.id!==requestId||e.noteId!==id||!e.studio||job.cancelled)return;
-    announce(id,{...job,progress:{...job.progress,...e.studio}});
+    const job=ownJob();
+    if(!job||e.noteId!==id||!e.studio||job.cancelled)return;
+    publish({...job,progress:{...job.progress,...e.studio}});
     const partial=placePreview(e.studio,initial,id,note.revision);
     if(partial)progressSaved=progressSaved.then(async()=>{
-      if(stopped()||running.get(id)?.id!==requestId)return;
-      await editStudio(id,(_,s)=>{
+      if(stopped())return;
+      const saved=await editStudio(id,(_,s)=>{
         const turn=s.turns.find(v=>v.id===requestId);
         if(turn&&!turn.error&&!turn.result&&!stopped())turn.candidates=partial;
       });
+      const current=ownJob();
+      if(mode==='ideas'&&current&&!current.background&&!current.cancelled&&
+         saved.studio?.turns.some(t=>t.id===requestId&&t.candidates))publish({...current,background:true});
     }).catch(()=>{ /* the final receipt is still saved and validated below */ });
   });
   try{
@@ -579,7 +582,7 @@ export async function submitStudio(note:KnowledgeNote,mode:StudioMode,question:s
       !result.sourceIds.includes(id+'@'+saved.revision))throw Error('回复没有匹配到这篇笔记，请重试。');
     await verifyStudioPictures(result,stopped);
     await progressSaved;
-    const completed=await editStudio(id,(current,s)=>{
+    await editStudio(id,(current,s)=>{
       const turn=s.turns.find(t=>t.id===requestId);
       if(!turn||turn.result||stopped())throw Error('本次整理已停止。');
       delete turn.candidates;
@@ -598,7 +601,6 @@ export async function submitStudio(note:KnowledgeNote,mode:StudioMode,question:s
           !s.activePlanId&&!current.projectTripPlan.days.some(d=>d.items.length)||
           s.turns.find(t=>t.id===s.activePlanId)?.planRevision===current.projectTripPlan.revision))installDraft(current,s,turn);
     });
-    if(mode==='ideas'&&running.get(id)?.more&&!stopped())next=completed;
   }catch(ex){
     if(!active)throw ex;
     const cancelled=stopped();
@@ -608,8 +610,11 @@ export async function submitStudio(note:KnowledgeNote,mode:StudioMode,question:s
       const t=s.turns.find(v=>v.id===requestId);
       if(t?.applied&&t.candidates&&!t.result){
         t.result=t.candidates;delete t.candidates;
-      }else if(t&&!t.result){t.error=t.candidates?(cancelled?'已停止补图':'未能补齐图片')+'，已找到的地点保留在想法中。':cancelled?'已停止，原话已保留。':message.slice(0,320);t.stopped=cancelled}
+      }else if(t&&!t.result){
+        const reason=mode==='ideas'?(cancelled?'已停止补充资料和实景图':'未能补齐资料和实景图'):(cancelled?'已停止补图':'未能补齐图片');
+        t.error=t.candidates?reason+'，已找到的地点保留在想法中。':cancelled?'已停止，原话已保留。':message.slice(0,320);
+        t.stopped=cancelled;
+      }
     });
-  }finally{off?.();announce(id)}
-  if(next)await submitStudio(next,'ideas',moreIdeas);
+  }finally{off?.();publish()}
 }

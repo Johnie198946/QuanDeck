@@ -12,7 +12,7 @@ import {planResult,studioPlaces,type StudioMode,type StudioPlace,type StudioTurn
 import {previousAdjustment} from '../../../src/data/dayReflow';
 import {withLiveCovers} from '../../../src/data/placePreview';
 import {tripBrief} from '../../../src/data/tripBrief';
-import {submitStudio,linkedGuide,updateBrief,undoScheduleEdit,watchStudio,studioJob,undoDraft,canSync} from '../../../src/data/studioStore';
+import {submitStudio,linkedGuide,updateBrief,undoScheduleEdit,watchStudio,studioJob,studioJobs,undoDraft,canSync} from '../../../src/data/studioStore';
 import {byItem,tripRows} from '../../../src/data/studioTable';
 import {StudioContext,tabs,type Tab,message} from './context';
 import {Explore,Inspiration,PlaceSheet,type ExploreState} from './Explore';
@@ -50,7 +50,8 @@ function StudioContent({note,back,formatting}:Tools){
   const studio=note.studio!,plan=note.projectTripPlan;
   const travel=studio.kind==='travel',result=planResult(studio);
   const {toast}=useWorkdeck();
-  const job=useSyncExternalStore(watchStudio,()=>studioJob(note.id));
+  const jobs=useSyncExternalStore(watchStudio,()=>studioJobs(note.id));
+  const job=studioJob(note.id);
   const [format,formattingOpen]=useState(!travel&&(formatting.preferred||!!studio.fromExisting||formatting.hasWork));
   const [tab,show]=useState<Tab>(()=>travel&&!linkedGuide(note)&&(!studio.generated||studio.planning)?plan?.days.some(d=>d.items.length)?'schedule':'ideas':'body');
   const [trip,configure]=useState(false),[finishing,prepare]=useState(false);
@@ -133,7 +134,8 @@ function StudioContent({note,back,formatting}:Tools){
     })().catch(e=>notice(message(e),true));
   };
   const resolved=useMemo(()=>studioPlaces(studio),[studio]);
-  const places=useMemo(()=>withLiveCovers(studio,resolved,job?.id,job?.progress.covers),[studio,resolved,job?.id,job?.progress.covers]);
+  const places=useMemo(()=>jobs?.reduce((list,j)=>withLiveCovers(studio,list,j.id,j.progress.covers),resolved)??resolved,
+    [studio,resolved,jobs]);
   // Restore the reader's own scroll position, including when following a pin
   // from a location sheet. A background lookup never changes an unrelated tab.
   useLayoutEffect(()=>{
@@ -172,7 +174,7 @@ function StudioContent({note,back,formatting}:Tools){
   };
   const table=useMemo(()=>tripRows(note),[note]);
   const entries=useMemo(()=>byItem(table),[table]);
-  const tools={note,studio,closedDays,foldDay,plan,result,places,entries,ledger:table.ledger,go,tab,day,selectDay,legId,chooseLeg,busy:!!job,job,ask,
+  const tools={note,studio,closedDays,foldDay,plan,result,places,entries,ledger:table.ledger,go,tab,day,selectDay,legId,chooseLeg,busy:!!job,job,jobs,ask,
     brief:()=>configure(true),finish,preview:viewDraft,budget:()=>estimate(true),addMaterial:()=>adding(true),mapDay:(i:number)=>{selectDay(i);mapScope(true);go('map')},open:enter,locate:(p:StudioPlace)=>{locate(p);go('map')},
     arrange:(item:TripItem,day?:number)=>arrange({item,day}),dates:()=>arrange({}),notify:notice};
   return <ReceiptNote.Provider value={note}><StudioContext.Provider value={tools}><NoteSidebar.Provider value={travel?null:side}>

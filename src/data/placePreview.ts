@@ -24,13 +24,15 @@ export function orderedIdeas(studio:Studio,places:StudioPlace[]){
 // the full reply is bound to the turn, even while map pins are being checked.
 export function placePreview(event:StudioProgress,turn:StudioTurn,noteId:string,revision:number):StudioResult|undefined{
   const result=event.preview;
-  const ready=turn.mode==='ideas'?event.stage==='checking':
+  const details=turn.mode==='ideas'&&event.stage==='photos'&&event.details;
+  const ready=turn.mode==='ideas'?event.stage==='checking'||details:
     ['explore','consult','plan'].includes(turn.mode)&&['photos','supplement'].includes(event.stage);
   if(!result||!ready||
     result.noteId!==noteId||result.requestId!==turn.id||result.mode!==turn.mode||result.revision!==revision||
     !result.sourceIds?.includes(noteId+'@'+revision)||!result.shape?.places?.length||!result.shape.profiles?.length)return;
   const {shape}=result;
-  const profiles=shape.profiles.map(({candidates:_,...p})=>({...p,photos:event.stage==='supplement'?p.photos:[]}));
+  const profiles=shape.profiles.map(({candidates:_,...p})=>({...p,photos:event.stage==='supplement'?p.photos:
+    details&&result.ground?p.photos.filter(photo=>publicImageLink(photo.url)&&publicImageLink(photo.page)):[]}));
   if(turn.mode==='ideas'){
     const places:typeof shape.places=shape.places.map(([id,name,region,kind,description,refs,local,x,y])=>
       [id,name,region,kind,description,refs,local,x,y,'','']);

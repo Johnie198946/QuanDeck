@@ -53,17 +53,20 @@ export function Author({name,turn}:{name?:string;turn?:StudioTurn}){
 }
 
 const travelMode=(turn:StudioTurn)=>['ideas','explore','consult','plan'].includes(turn.mode);
-function studioActivity(job:NonNullable<Job>,travel:boolean) {
+function studioActivity(job:NonNullable<Job>,turn?:StudioTurn) {
   const p=job.progress;
-  const looking=travel&&['searching','photos','costs','supplement'].includes(p.stage);
-  const label=p.stage==='searching'&&travel?'正在查找旅行资料':progressLabel[p.stage];
+  const travel=!!turn&&travelMode(turn);
+  const suggesting=turn?.mode==='ideas'&&p.stage==='searching';
+  const looking=travel&&!suggesting&&!job.background&&['searching','photos','costs','supplement'].includes(p.stage);
+  const label=suggesting?'正在推荐地点':job.background?'正在补充资料和实景图':
+    p.stage==='searching'&&travel?'正在查找旅行资料':progressLabel[p.stage];
   const detail=p.stage==='rechecking'&&p.reviewCount?p.reviewCount+' 项':
     p.stage==='photos'&&p.photoCount?p.photoCount+' 张':p.stage==='supplement'&&p.missing?p.missing+' 处':undefined;
   const state=looking?'researching':p.stage!=='searching'?'analyzing':p.text?'writing':'thinking';
   return {looking:looking&&!job.cancelled,label:state==='writing'?'正在撰写':label,detail,state} as const;
 }
 export function StudioStatus({job,turn}:{job:NonNullable<Job>;turn?:StudioTurn}) {
-  const {state,label,detail}=studioActivity(job,!!turn&&travelMode(turn));
+  const {state,label,detail}=studioActivity(job,turn);
   return <InlineAiStatus state={state} label={job.cancelled?'正在停止':label}
     detail={job.cancelled?undefined:detail} latticeAt={turn?.at}/>;
 }
@@ -78,7 +81,9 @@ function Responses({result}:{result:StudioResult}){
   return <>
     {matches.length>0&&<div className="qds-suggestions">
       {matches.slice(0,3).map(p=><button type="button" key={p.key} onClick={()=>open(p)}>
-        <span className="qds-visual"><Picture photos={p.profile.photos} alt={p.name}/></span><span>{p.name}<small>{p.kind}</small></span>
+        <span className="qds-visual"><Picture photos={p.profile.photos} alt={p.name}/></span><span>{p.name}
+          {result.mode==='ideas'&&p.summary?<small className="qds-idea-play">{p.summary}</small>:<small>{p.kind}</small>}
+        </span>
       </button>)}
       {(!latest||matches.length>3)&&<button type="button" className="qds-text" onClick={()=>go('explore')}>看全部地点 <Icon name="arrow-right" size={14}/></button>}
       {latest&&<MoreIdeas/>}
@@ -168,9 +173,8 @@ function Reply({turn,live}:{turn:StudioTurn;live?:Job}){
   const side=useSidebar();
   const [review,show]=useState(false);
   const receipt=turn.result,s=receipt?.shape;
-  const travel=travelMode(turn);
   const p=live?.progress;
-  const activity=live&&studioActivity(live,travel);
+  const activity=live&&studioActivity(live,turn);
   const fresh=useRef(!receipt);
   const received=useRef(false);
   useLayoutEffect(()=>{if(live?.progress.text)received.current=true;},[live?.progress.text]);
@@ -193,9 +197,12 @@ function Reply({turn,live}:{turn:StudioTurn;live?:Job}){
       <Author name={p.provider}/>
       <WebSearch rows={p.preview?.shape.sources??p.sources} searching={activity?.looking} defaultOpen={activity?.looking}
         label={activity?.looking?[activity.label,activity.detail].filter(Boolean).join(' · '):undefined}/>
-      {p.text&&<StreamingResponse text={p.text} className="qds-stream" active={!live.cancelled}><ResultMarkdown text={streamingMarkdownPreview(p.text)}/></StreamingResponse>}
+      {p.text&&<StreamingResponse text={p.text} className="qds-stream" active={!live.cancelled&&!live.background}><ResultMarkdown text={streamingMarkdownPreview(p.text)}/></StreamingResponse>}
       {turn.mode==='ideas'&&(turn.candidates?<Responses result={turn.candidates}/>:<IdeaText/>)}
-      {!activity?.looking&&<div className="qds-status"><StudioStatus job={live} turn={turn}/></div>}
+      {!activity?.looking&&<div className={live.background?'qds-status qds-actions':'qds-status'}><StudioStatus job={live} turn={turn}/>
+        {live.background&&<button type="button" className="qds-text" disabled={live.cancelled}
+          onClick={()=>void stopStudio(note.id,turn.id).catch(e=>notify(message(e),true))}>停止补充</button>}
+      </div>}
       {turn.mode==='plan'&&turn.candidates&&!turn.applied&&!turn.dismissed&&!live.cancelled&&<button type="button" className="qds-proposal"
         onClick={()=>preview({...turn,result:turn.candidates})}>查看 {turn.candidates.shape.days.length} 天建议 · 实景图补充中<Icon name="chevron-right" size={14}/></button>}
       {!!p.outline?.length&&<details className="qds-sources">
@@ -227,14 +234,16 @@ function Reply({turn,live}:{turn:StudioTurn;live?:Job}){
         <button type="button" aria-label="没帮助" title="没帮助" aria-pressed={turn.feedback==='down'} onClick={()=>vote('down')}><Icon name="thumb-down" size={14}/></button>
       </div>
       </>}
-    </div>:<div className="qds-interrupted"><p>{turn.error||'上次整理中断，原话已保留。'}</p>
+    </div>:<div className="qds-interrupted">
+      {turn.mode==='ideas'&&turn.candidates&&<Responses result={turn.candidates}/>}
+      <p>{turn.error||'上次整理中断，原话已保留。'}</p>
       {turn.imageCount?<button className="qds-action" type="button" onClick={()=>go('traffic')}>重新选择图片</button>:
         <button type="button" className="qds-action" disabled={busy} onClick={retry}>重试<Icon name="refresh" size={14}/></button>}</div>}
     {review&&<Draft turn={turn} close={()=>show(false)}/>}
   </article>;
 }
 export function StudioChat({hidden,job,close,quote,clear}:{hidden:boolean;job:Job;close:()=>void;quote:string;clear:()=>void}){
-  const {studio,ask,go,notify,note,addMaterial}=useStudio();
+  const {studio,ask,go,notify,note,addMaterial,jobs}=useStudio();
   const [text,change]=useState('');
   const {projectSnapshots}=useWorkdeck();
   const [tool,choose]=useState<'research'|'photo'>();
@@ -290,7 +299,7 @@ export function StudioChat({hidden,job,close,quote,clear}:{hidden:boolean;job:Jo
       {!!(note.expansions.length||note.records?.length)&&<button className="qds-past qds-action" type="button" onClick={()=>go('sources')}>
         <Icon name="message" size={14}/>原笔记 · {[note.expansions.length?note.expansions.length+' 轮问答':'',note.records?.length?note.records.length+' 条摘录':''].filter(Boolean).join('、')} <Icon name="chevron-right" size={13}/>
       </button>}
-      {studio.turns.map(t=><Reply key={t.id} turn={t} live={job?.id===t.id?job:undefined}/>)}
+      {studio.turns.map(t=><Reply key={t.id} turn={t} live={jobs?.find(j=>j.id===t.id)}/>)}
       {!studio.turns.length&&<div className="qds-empty"><p>继续说说想法，或选中正文里的一段来提问。</p></div>}
     </div></div>
     <div className="qds-quick-tools">

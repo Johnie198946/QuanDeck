@@ -34,6 +34,10 @@ dialog.qds-trip-setup[open] {width:min(464px,94vw)}
 .qds-idea-text li {padding:10px 0;border-top:1px solid var(--qr-hairline)}
 .qds-idea-text small {margin-left:8px;color:var(--qr-note)}
 .qds-idea-text p {margin:2px 0 0;font-size:13px;color:var(--qr-note)}
+.qds-work .qds-suggestions .qds-idea-play {
+  margin-top:3px;line-height:1.55;white-space:normal;overflow-wrap:anywhere;
+  display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:3;overflow:hidden;
+}
 .qds-work .qds-more-ideas {display:flex;justify-content:center;margin:16px auto;min-width:112px}
 .qds-work .qds-suggestions>.qds-more-ideas {grid-column:1/-1;margin:4px auto}
 .qds-arrange-choice {flex-wrap:wrap;justify-content:space-between;border-top:1px solid var(--qr-hairline);padding-top:22px;margin-top:26px}

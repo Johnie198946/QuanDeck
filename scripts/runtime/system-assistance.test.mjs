@@ -767,6 +767,37 @@ test('overlapping note selections and ideas own separate sessions, stop individu
   } finally { hold(); await driver.close(); }
 });
 
+test('background travel sources do not inherit the vault or occupy the next idea session',async()=>{
+  let reads=0,bindings=[];
+  const driver=createRuntimeDriver({getConnection:()=>connection,
+    markdownContext:async()=>{reads++;return ''},saveNoteThreads:rows=>{bindings=structuredClone(rows)}});
+  let resume,ready;
+  const gate=new Promise(resolve=>{resume=resolve});
+  const started=new Promise(resolve=>{ready=resolve});
+  const send=(requestId,channel)=>driver.assist({...note,requestId,agentRelay:true,
+    noteThread:{noteId:'idea-subjects',channel,selectionSession:true}},undefined,{
+    askAgentPermission:async({choices})=>{
+      if(channel==='idea-sources'){ready();await gate}
+      return choices.findIndex(c=>c.scope==='deny');
+    }});
+  try{
+    const original=await send('idea-text','idea');
+    const before=reads;
+    const sources=send('public-pages','idea-sources');
+    await started;
+    assert.equal(reads,before);
+    const more=await send('idea-more','idea');
+    assert.equal(more.sourceSessionId,original.sourceSessionId);
+    resume();
+    const pages=await sources;
+    assert.notEqual(pages.sourceSessionId,more.sourceSessionId);
+    assert.equal(pages.toolPolicy,'agent-defaults');
+    assert.equal(pages.contextPolicy,'new-agent-session');
+    assert.equal(bindings.length,1);
+    assert.equal(bindings[0][1].sourceSessionId,original.sourceSessionId);
+  }finally{resume();await driver.close()}
+});
+
 test('guide media lookup receives native public web only, no workspace context and a structured answer',async()=>{
   const driver=createRuntimeDriver({getConnection:()=>connection,markdownContext:()=>{throw Error('project notes should not be read');}});
   try{

@@ -26,7 +26,7 @@ export function Proposal(){
 }
 
 export function Ideas(){
-  const {places,studio,plan,go,brief,ask,busy,addMaterial,preview,job}=useStudio();
+  const {places,studio,plan,go,brief,ask,busy,addMaterial,preview,job,jobs}=useStudio();
   const suggested=nextProposal(studio);
   const setup=tripBrief(studio,plan);
   const saved=places.filter(p=>studio.favorites.includes(p.key));
@@ -46,7 +46,7 @@ export function Ideas(){
     <div className="qds-intent">
       <p>{studio.seed}</p>
       <div className="qds-actions">
-        {!places.length&&<button type="button" className="qr-primary-action" disabled={busy} onClick={()=>ask('ideas','结合我的想法找适合的地点，附玩法和实景来源。')}><Icon name="map-pin" size={14}/>找好玩的地方</button>}
+        {!places.length&&<button type="button" className="qr-primary-action" disabled={busy} onClick={()=>ask('ideas','结合我的想法推荐 3 处地点，每处一句玩法。')}><Icon name="map-pin" size={14}/>找好玩的地方</button>}
         {!!saved.length&&<button type="button" className="qr-primary-action" onClick={()=>go('schedule')}><Icon name="list-bullets" size={14}/>去排行程 · {saved.length}</button>}
         <button type="button" className="qds-action" onClick={()=>go('inspire')}><Icon name="picture" size={14}/>找灵感</button>
         <button type="button" className="qds-action" onClick={addMaterial}><Icon name="attachment" size={14}/>加素材</button>
@@ -69,8 +69,11 @@ export function Ideas(){
       <div className="qds-grid">{more.map(p=><PlaceTile key={p.key} place={p}/>)}</div>
     </>}
     {ideas&&<><div className="qds-gather" role="status"><span aria-hidden="true"/>
-      {latest.candidates?'可以先选想去的地点，正在加载实景图…':job?.progress.text||'正在查找旅行资料…'}</div><IdeaText/></>}
+      {job?.progress.text||'正在推荐地点和玩法…'}</div><IdeaText/></>}
     {!!places.length&&<MoreIdeas/>}
+    {!busy&&jobs?.some(j=>j.background&&!j.cancelled)&&<div className="qds-gather" role="status">
+      <span aria-hidden="true"/>正在补充资料和实景图，可以先收藏或排行程。
+    </div>}
     {studio.pendingCards?.map((card,i)=><ResultMarkdown documentBody text={card} key={i}/>)}
     <div className="qds-arrange-choice">
       <div><strong>{hasPlan?'接着排日程':'想怎么安排这趟旅行？'}</strong>

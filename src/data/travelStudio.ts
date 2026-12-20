@@ -18,6 +18,7 @@ export interface StudioRequest {
 export interface StudioProgress {
   stage:'searching'|'checking'|'photos'|'rechecking'|'reconciling'|'supplement'|'costs';
   ideas?:[id:string,name:string,region:string,summary:string][];
+  details?:boolean;
   covers?:{id:string;photo:TravelPhotoRef}[];
   provider?:string; preview?:StudioResult; sources?:TravelSource[]; missing?:number; albumSearch?:string[]; alternateGallery?:boolean;
   expectedDays?:number; title?:string; text?:string; outline?:string[]; counts?:Record<string,number>; reviewCount?:number; photoCount?:number;
@@ -403,7 +404,8 @@ export function studioContext(note:KnowledgeNote,mode?:StudioMode){
   const head=studio.fromExisting?note.title:studio.seed;
   const trip=studio.trip;
   const brief=trip&&['本次旅行',trip.destination,trip.when,trip.companions,trip.days&&trip.days+' 天'].filter(Boolean).join(' · ');
-  const seen=all.length&&'已看过的地点（再找一批时避开）：'+all.map(p=>p.local).join('、').slice(0,640);
+  const seen=all.length&&'已看过的地点（再找一批时避开）：'+all.map(p=>
+    mode==='ideas'&&p.name!==p.local?p.name+' / '+p.local:p.local).join('、').slice(0,640);
   const clips=studio.clips.length&&'用户收集：'+studio.clips.slice(-6).map(v=>one([v.title,v.url,v.body].filter(Boolean).join(' '),240)).join('\n');
   if(mode==='ideas'){
     // The current question already travels verbatim in the request.
