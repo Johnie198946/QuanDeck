@@ -80,7 +80,7 @@ export function Organize({kind:initial,note,text='',clips,scope,close,openNote,f
          const prev=await current();
          const next=await create('travel',work,prev,conditions,idea,include);
          sent?.();openNote(next.id);
-         void submitStudio(next,'ideas',next.studio!.seed,undefined,undefined,{sources:writingSources(api,more,parent)}).catch(e=>toast(message(e),'error'));
+         void submitStudio(next,'ideas',next.studio!.seed,undefined,undefined,{sources:writingSources(api,next.studio!.seed,work.owner?.project)}).catch(e=>toast(message(e),'error'));
        }}/>,document.body);
  }
  const active=kind;
