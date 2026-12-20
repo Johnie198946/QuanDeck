@@ -1,3 +1,4 @@
+import {materialLabel} from '../../../src/data/materialLabel';
 import {sceneHint} from '../../../src/data/placeContinuity';
 import {useEffect,useRef,useState} from 'react';
 import {Icon} from '../../../src/components/ui/Icon';
@@ -68,7 +69,10 @@ export function TripMedia(){
     </div>
     <input hidden type="file" ref={pick} multiple accept="image/*,audio/*,video/*" onChange={e=>{void save(Array.from(e.target.files||[]));e.target.value=''}}/>
     {note.attachments.map(a=><LocalMedia file={a} key={a.id}/>)}
-    {links.map(c=><a className="qds-media-link" key={c.id} href={c.url} target="_blank" rel="noreferrer"><Icon name="link" size={16}/><span>{c.body||c.title}<small>{c.url}</small></span><Icon name="external" size={13}/></a>)}
+    {links.map(c=>{
+      const {heading,host,detail}=materialLabel(c);
+      return <a className="qds-media-link" key={c.id} href={c.url} target="_blank" rel="noreferrer"><Icon name="link" size={16}/><span>{heading}<small>{[host!==heading?host:'',detail].filter(Boolean).join(' · ')}</small></span><Icon name="external" size={13}/></a>
+    })}
     {!links.length&&!note.attachments.length&&<p className="qds-meta">保存想看的游记、视频链接，或上传这次旅行的照片与录音。</p>}
     <div className="qds-heading"><h3>地点相册</h3><button type="button" className="qds-text" onClick={()=>go('inspire')}>找灵感<Icon name="chevron-right" size={14}/></button></div>
     <div className="qds-grid qds-inspiration">{photos.map(p=>

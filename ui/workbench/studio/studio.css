@@ -223,7 +223,12 @@
 .qds-work .qds-clip{background:var(--qr-canvas);padding:11px;border-radius:14px;margin-bottom:10px}
 .qds-work .qds-clip input,.qds-modal .qds-fields :is(input,textarea),.qds-work .qds-pair input,.qds-route-input select,.qds-actions select{
  background:var(--qr-surface);border:1px solid var(--qr-line);font-size:14px;padding:9px 11px;border-radius:11px;min-width:0;flex:1}
-.qds-work .qds-clip>a,.qds-clip>strong{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;margin-right:auto}
+.qds-clip-copy{flex:1 1 180px;min-width:0;margin-right:auto;font-size:13px;line-height:1.6;overflow-wrap:anywhere}
+.qds-clip-copy a,.qds-clip-copy strong{white-space:normal;font-weight:600}
+.qds-clip-copy a:hover{text-decoration:underline}
+.qds-clip-copy small{margin-left:8px;color:var(--qr-note);font-size:12px}
+.qds-clip-copy :is(p,details){white-space:pre-line;margin:3px 0 0;color:var(--qr-note)}
+.qds-clip-copy summary{cursor:pointer}
 .qds-work .qds-clip button{flex:none}
 .qds-actions select{width:min(24cqw,210px);font-size:12px;padding:5px}
 .qds-grid,.qds-near{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:28px 18px;align-items:start;margin:18px 0}

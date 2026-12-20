@@ -1,3 +1,4 @@
+import {materialLabel} from '../../../src/data/materialLabel';
 import {visitPin} from '../../../src/data/maps/personalPin';
 import {VenueReview} from './VenueReview';
 import {inspirationRequest} from '../../../src/data/inspirationRequest';
@@ -229,15 +230,21 @@ export function Inspiration({memory}:{memory:{key?:string;term?:string}}){
       {places.map(p=><button key={p.key} type="button" aria-pressed={p.key===key}
         onClick={()=>{const clear=p.key===key;pick(clear?undefined:p.key);searchFor(clear?undefined:inspirationQuery(p,studio.seed))}}>{p.name}</button>)}
     </div>
-    <h3>我的摘录</h3>
+    <h3>我的灵感</h3>
     {!studio.clips.length&&<div className="qds-empty"><Mark name="guide" size={20}/><b>记下喜欢的拍摄角度，或存一条路线</b>
       <p>把链接或文字留在这里，排日程时一起参考。</p>
       <button className="qds-btn" type="button" onClick={addMaterial}>添加第一条</button></div>}
-    {studio.clips.map(c=><div className="qds-clip" key={c.id}>
-      {c.url?<a target="_blank" rel="noreferrer" href={c.url}>{c.title} ↗</a>:<strong>{c.title}</strong>}
+    {studio.clips.map(c=>{
+      const {heading,host,detail}=materialLabel(c);
+      return <div className="qds-clip" key={c.id}>
+      <div className="qds-clip-copy">
+        {c.url?<a target="_blank" rel="noreferrer" href={c.url}>{heading} ↗</a>:<strong>{heading}</strong>}
+        {host&&host!==heading&&<small>{host}</small>}
+        {detail&&(detail.length>90?<details><summary>查看说明</summary>{detail}</details>:<p>{detail}</p>)}
+      </div>
       <button type="button" disabled={busy} className="qds-action" onClick={()=>ask('explore','参考这条灵感，找到实际可以到访的地点，查实景和怎么去。'+c.body+' '+c.url)}>查地点</button>
       <button type="button" aria-label="移除这条灵感" onClick={()=>void editStudio(note.id,(_,s)=>{s.clips=s.clips.filter(v=>v.id!==c.id)}).catch(e=>notify(message(e),true))}><Icon name="close" size={14}/></button>
-    </div>)}
+    </div>})}
     {refs.length>0&&<details className="qds-sources qds-refs"><summary>规划时用过的资料 · {refs.length}</summary>{refs.map(([url,name])=>
       <a key={url} href={url} rel="noreferrer" target="_blank">{name} ↗</a>)}</details>}
     <div className="qds-section-head"><h3>{focus?focus.name+' · '+shots.length+' 张实景':'地点实景'}</h3>

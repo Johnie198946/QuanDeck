@@ -1,3 +1,4 @@
+import {materialLabel} from '../../../src/data/materialLabel';
 import {remainingReview} from '../../../src/data/tripReview';
 import {BodyEditor} from './BodyEditor';
 import {useDocumentEdits} from './useDocumentEdits';
@@ -177,14 +178,16 @@ export function Sources({append}:{append:(value:string)=>void}){
     <h2>来源与素材</h2>
     <div className="qds-section-head"><h3>这篇笔记的素材</h3>
       <button type="button" className="qds-text" onClick={()=>pick(true)}><Icon name="plus" size={15}/>引用笔记</button></div>
-    {studio.clips.map(c=><div className="qds-citation" key={c.id}>
-      <details><summary>{c.title}</summary>
+    {studio.clips.map(c=>{
+      const {heading}=materialLabel(c);
+      return <div className="qds-citation" key={c.id}>
+      <details><summary>{heading}</summary>
         {c.body&&<p>{c.body}</p>}{c.url&&<a href={c.url} rel="noreferrer" target="_blank">打开网页 ↗</a>}
         {c.addedAt&&<small>引用的版本　{new Date(c.addedAt).toLocaleString()}</small>}
         <button type="button" className="qds-text" onClick={()=>append(c.body||c.url)}>加入正文</button>
       </details>
-      <button type="button" className="qds-icon" onClick={()=>detach(c.id)} aria-label={'移除素材 '+c.title}><Icon name="close" size={14}/></button>
-    </div>)}
+      <button type="button" className="qds-icon" onClick={()=>detach(c.id)} aria-label={'移除素材 '+heading}><Icon name="close" size={14}/></button>
+    </div>})}
     {!studio.clips.length&&<p>没有引用其他笔记。</p>}
     {adding&&<ChooseReference close={()=>pick(false)}/>}
     <h3>你写下的原话</h3>
