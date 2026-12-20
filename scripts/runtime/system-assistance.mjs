@@ -1,6 +1,6 @@
 import { approvalChoices } from './approval-options.mjs';
 import { codexTaskModel, confirmCodexModel } from './codex-model.mjs';
-import { createTravelPreparation } from './travel-preparation.mjs';
+import { createTravelPreparation, startTravelIdeas } from './travel-preparation.mjs';
 /** System analysis and user-directed dialogue have distinct provider policies. Neither creates a business task. */
 import { createHash, randomUUID } from 'node:crypto';
 import { mkdir, mkdtemp, rm } from 'node:fs/promises';
@@ -298,7 +298,7 @@ export function createSystemAssistant({ markdownContext, getConnection, initiali
     // Only newly received model output/usage extends the owned request. Source status,
     // acknowledgements, heartbeats and retry notices are not evidence of progress.
     const noteProgress = (plainAnswer || isIntake || isOutcome) && typeof onProgress === 'function' ? onProgress : undefined;
-    let firstOutput = true, previewSentAt = 0, previewItem, rawPreview = '';
+    let firstOutput = true, previewSentAt = 0, previewItem, rawPreview = '', ideaFlush;
     let chatSaved = false, dshEntry;
     const bindConversation = () => {
       if (!chatKey || chatSaved) return;
@@ -323,7 +323,20 @@ export function createSystemAssistant({ markdownContext, getConnection, initiali
       if (!noteProgress || closed || typeof text !== 'string' || !text) return;
       if (itemId !== previewItem) { previewItem = itemId; rawPreview = ''; }
       rawPreview = snapshot ? text : rawPreview + text;
-      if (snapshot || Date.now() - previewSentAt >= (quickIdeas ? 32 : 100)) {
+      const elapsed = Date.now() - previewSentAt;
+      // Several name fragments often arrive in a single burst. Flush its tail
+      // within a frame even when the next delta is hundreds of ms away.
+      if (quickIdeas && !snapshot && elapsed < 16) {
+        ideaFlush ??= setTimeout(() => {
+          ideaFlush = undefined;
+          if (closed || abort.signal.aborted || userSignal?.aborted) return;
+          previewSentAt = Date.now();
+          try { noteProgress({stage:'responding',text:rawPreview}); } catch (failure) { stop(failure); }
+        }, 16 - elapsed);
+        return;
+      }
+      if (snapshot || quickIdeas || elapsed >= 100) {
+        if (ideaFlush) { clearTimeout(ideaFlush); ideaFlush = undefined; }
         previewSentAt = Date.now();
         if (plainAnswer) noteProgress({stage:'responding',text:rawPreview});
         else if (isIntake) {
@@ -539,7 +552,7 @@ export function createSystemAssistant({ markdownContext, getConnection, initiali
         }
         throw error('SYSTEM_PROVIDER_FAILED', '源端未返回系统分析结果');
       }
-      let reply = '', threadId, settle, reject;
+      let reply = '', threadId, ideaEffort, settle, reject;
       const completedReasoning = new Set();
       const projectTool = (tool, namespace) => !namespace && files?.tools.some(t=>t.name===tool);
       const answerTool = async request => {
@@ -619,7 +632,9 @@ export function createSystemAssistant({ markdownContext, getConnection, initiali
       const knowledgeReview = input.kind === 'integration' && input.projectId === 'personal-knowledge';
       const useHttpsStream = plainAnswer || research || isVisualReview || knowledgeReview || quickStructured || input.kind === 'connectivity' || input.kind === 'title';
       const open = relay ? async () => {
-        const {model} = await codexTaskModel(rpc,cwd,connection.model);
+        const selected = await codexTaskModel(rpc,cwd,connection.model);
+        if (quickIdeas) return startTravelIdeas(rpc,cwd,selected);
+        const {model} = selected;
         const session = await rpc.call(resumeId ? 'thread/resume' : 'thread/start',{
           cwd,...(resumeId && {threadId:resumeId}),...(model && {model}),...(files && {dynamicTools:files.tools}),
         });
@@ -628,7 +643,7 @@ export function createSystemAssistant({ markdownContext, getConnection, initiali
         if (!threadId || (resumeId && threadId!==resumeId)) throw error('SYSTEM_RECEIPT_INVALID','未恢复当前 Agent 会话。');
         return {threadId,effectiveModel:session.model || model};
       } : () => prepareCodexSystemSession(rpc, connection, cwd, plainAnswer, useHttpsStream, (isChat || thread) ? { resume: resumeId } : undefined, systemPrompt, files?.tools, codexWeb);
-      try { ({threadId,effectiveModel} = ready || await open()); }
+      try { ({threadId,effectiveModel,ideaEffort} = ready || await open()); }
       catch (failure) {
         if (!resumeId || abort.signal.aborted) throw failure;
         if (chatKey) {
@@ -647,7 +662,14 @@ export function createSystemAssistant({ markdownContext, getConnection, initiali
       sourceSessionId = threadId;
       const prompt = await preparePrompt();
       attemptedModel = true;
-      const started = await rpc.call('turn/start', { threadId, ...(effectiveModel && {model:effectiveModel}), ...(!relay && (plainAnswer || research || quickStructured || ['connectivity','title','classify'].includes(input.kind)) ? {effort:research ? 'medium' : 'low'} : {}), input: [{ type: 'text', text: prompt },...(images??[]).map(url=>({type:'image',url}))], ...(!relay && {environments: [], sandboxPolicy: { type: 'readOnly', networkAccess: false }, approvalPolicy: 'never', approvalsReviewer: 'user'}), ...(plainAnswer ? {} : { outputSchema: input.outputSchema }) });
+      const effort = relay ? ideaEffort : research ? 'medium' :
+        plainAnswer || quickStructured || ['connectivity','title','classify'].includes(input.kind) ? 'low' : undefined;
+      const started = await rpc.call('turn/start', {
+        threadId, ...(effectiveModel && {model:effectiveModel}), ...(effort && {effort}),
+        input: [{ type: 'text', text: prompt },...(images??[]).map(url=>({type:'image',url}))],
+        ...(!relay && {environments: [], sandboxPolicy: { type: 'readOnly', networkAccess: false }, approvalPolicy: 'never', approvalsReviewer: 'user'}),
+        ...(plainAnswer ? {} : { outputSchema: input.outputSchema }),
+      });
       sourceTurnId = started?.turn?.id;
       acknowledge();
       return { output: await completed, toolPolicy: codexWeb ? 'native-web-search' : 'read-only-isolated', ...(effectiveModel && {effectiveModel}) };
@@ -690,7 +712,7 @@ export function createSystemAssistant({ markdownContext, getConnection, initiali
       throw Object.assign(failure, { requestId: input.requestId, actualTokens: attemptedModel ? actualTokens : 0, sourceSessionId, modelAcknowledged: !!acceptedAt, modelRetried, retryGraceUsed, modelProgressed: lastModelProgress !== null, lastModelProgressAt: lastModelProgress === null ? null : new Date(lastModelProgress).toISOString(), acceptance: !attemptedModel ? 'rejected' : completedModel ? 'acknowledged' : 'unknown' });
     } finally {
       userSignal?.removeEventListener('abort', cancelUserRequest);
-      clearTimeout(timer); closed = true; active.delete(input.requestId);
+      clearTimeout(timer); clearTimeout(ideaFlush); closed = true; active.delete(input.requestId);
       const keepDsh = dshEntry && finishedNormally && chatSaved && !shuttingDown && !blockedProjects.has(input.projectId) &&
         !sourceNoteIds.some(id=>deletedNotes.has(id)) && liveDsh.get(chatKey) === dshEntry;
       if (keepDsh) {

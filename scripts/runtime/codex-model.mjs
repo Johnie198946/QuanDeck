@@ -35,7 +35,8 @@ export async function codexTaskModel(rpc, cwd, explicit) {
   };
   const effective = await read('config/read', {includeLayers:false, cwd}, 5000).catch(optionalCodexMetadata);
   const config = effective?.config;
-  return {config, model:await codexAccountModel({call:read}, config, explicit)};
+  const catalogEntry = await codexCatalogEntry({call:read}, config, explicit);
+  return {config, model:catalogEntry?.model ?? explicit, catalogEntry};
 }
 
 export function confirmCodexModel(requested, received) {
@@ -45,26 +46,33 @@ export function confirmCodexModel(requested, received) {
 // Ask the same app-server that will own the turn. Its account catalog can differ
 // from the desktop app or the user's global config. Never edit the CLI config.
 export async function codexAccountModel(rpc, config, explicit, knownAccount) {
+  const entry = await codexCatalogEntry(rpc, config, explicit, knownAccount);
+  return entry?.model ?? explicit;
+}
+// Keep capabilities with the selected model. Never infer support from a
+// different catalog entry or repeat discovery on the path to turn/start.
+async function codexCatalogEntry(rpc, config, explicit, knownAccount) {
   if (!config || config.model_provider && config.model_provider !== 'openai' ||
       config.openai_base_url || process.env.OPENAI_BASE_URL || config.model_providers?.openai ||
-      config.chatgpt_base_url && config.chatgpt_base_url.replace(/\/$/, '') !== 'https://chatgpt.com/backend-api') return explicit;
+      config.chatgpt_base_url && config.chatgpt_base_url.replace(/\/$/, '') !== 'https://chatgpt.com/backend-api') return;
   const account = knownAccount ?? await rpc.call('account/read', {refreshToken:false}, 7000).catch(optionalCodexMetadata);
-  if (!['chatgpt','chatgptAuthTokens'].includes(account?.account?.type)) return explicit;
+  if (!['chatgpt','chatgptAuthTokens'].includes(account?.account?.type)) return;
   const requested = explicit || config.model;
   const seen = new Set();
-  let cursor, defaultModel;
+  let cursor, defaultEntry;
   do {
     const page = await rpc.call('model/list', {limit:100, includeHidden:true, ...(cursor && {cursor})}, 7000).catch(optionalCodexMetadata);
-    if (!Array.isArray(page?.data) || !page.data.length) return explicit;
+    if (!Array.isArray(page?.data) || !page.data.length) return;
     for (const entry of page.data) {
       if (!entry || typeof entry.model !== 'string' || !entry.model) continue;
-      if (requested && requested === entry.model) return requested;
-      if (entry.isDefault) defaultModel = entry.model;
+      if (requested && requested === entry.model) return entry;
+      if (entry.isDefault) defaultEntry = entry;
     }
     cursor = page.nextCursor;
-    if (cursor && seen.has(cursor)) return explicit;
+    if (cursor && seen.has(cursor)) return;
     seen.add(cursor);
   } while (cursor);
+  const defaultModel = defaultEntry?.model;
   if (explicit) throw Object.assign(new Error(`当前 Codex 账户的模型清单中没有「${explicit}」，该模型不可用。请在 Agent 连接中选择可用模型${defaultModel ? '，例如「'+defaultModel+'」' : ''}。`), {code:'MODEL_NOT_IN_CATALOG', incident:'model'});
-  return defaultModel;
+  return defaultEntry;
 }

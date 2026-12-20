@@ -9,7 +9,7 @@ const idea=(requestId,channel='travel-ideas')=>({
   prompt:'打开山顶花园，沿小径赏花',timeoutMs:5000,
 });
 
-function fixture({pause,failFirst=false}={}){
+function fixture({pause,failFirst=false,efforts,current,config={},burst}={}){
   let connection={connectionId:'current',tool:'codex',model:'chosen'};
   const clients=[];
   const assistant=createSystemAssistant({
@@ -21,19 +21,23 @@ function fixture({pause,failFirst=false}={}){
         async close(){client.closed=true;options.onExit()},
         async call(method,params){
           client.calls.push({method,params});
-          if(method==='config/read')return {config:{}};
+          if(method==='config/read')return {config};
           if(method==='account/read'){
             options.onNotification('account/updated',{authMode:'chatgpt'});
             if(pause){pause.started.resolve();await pause.ready.promise}
             return {account:{type:'chatgpt'}};
           }
-          if(method==='model/list')return {data:[{model:'chosen'},{model:'next'}]};
+          if(method==='model/list')return {data:[
+            {model:'chosen',supportedReasoningEfforts:efforts?.map(reasoningEffort=>({reasoningEffort}))},
+            {model:'next',isDefault:true,supportedReasoningEfforts:[{reasoningEffort:'medium'}]},
+          ]};
           if(method==='thread/start'){
             if(failFirst&&id==='empty-0')throw Error('unavailable');
-            return {thread:{id},model:params.model};
+            return {thread:{id},model:params.model,reasoningEffort:params.config?.model_reasoning_effort??current};
           }
           if(method==='turn/start'){
-            options.onNotification('item/agentMessage/delta',{threadId:id,itemId:'one',delta:'首选'});
+            for(const delta of burst?.chunks??['首选'])options.onNotification('item/agentMessage/delta',{threadId:id,itemId:'one',delta});
+            if(burst){burst.started.resolve();await burst.ready.promise}
             options.onNotification('item/completed',{threadId:id,item:{type:'agentMessage',id:'one',text:'首选地点'}});
             options.onNotification('turn/completed',{threadId:id,turn:{status:'completed'}});
             return {turn:{id:'turn'}};
@@ -56,6 +60,76 @@ function fixture({pause,failFirst=false}={}){
     },
   };
 }
+
+test('only a one-use place recommendation lowers effort, with or without a prepared client',async()=>{
+  const config=Object.freeze({model_reasoning_effort:'ultra'});
+  const f=fixture({config,current:'ultra',efforts:['low','medium','ultra']});
+  try{
+    await f.prepareTravelIdeas('current');
+    assert.equal(f.turns().length,0);
+    const requests=[idea('first'),idea('sources','idea-sources'),idea('more'),
+      idea('flights','flights'),idea('plan','idea'),idea('follow-up')];
+    for(const request of requests)await f.assist(request);
+    assert.equal(f.turns().length,requests.length);
+    for(const [i,client] of f.clients.entries()){
+      const recommendation=requests[i].noteThread.channel==='travel-ideas';
+      const start=client.calls.find(c=>c.method==='thread/start').params;
+      assert.equal(start.ephemeral,recommendation?true:undefined);
+      assert.deepEqual(start.config,recommendation?{model_reasoning_effort:'low'}:undefined);
+      assert.equal(client.options.configOverrides,undefined);
+      assert.equal(client.calls.filter(c=>c.method==='model/list').length,1);
+      assert.deepEqual(client.calls.at(-1).params,{
+        threadId:client.id,model:'chosen',input:[{type:'text',text:requests[i].prompt}],
+      });
+    }
+    assert.equal(config.model_reasoning_effort,'ultra');
+  }finally{await f.shutdown()}
+});
+
+test('recovery and model changes respect the selected model and never increase an existing lower effort',async()=>{
+  for(const [expected,options] of [
+    ['low',{efforts:['low','high'],config:{model_reasoning_effort:'high'},failFirst:true}],
+    [undefined,{efforts:['medium','high'],current:'high'}],
+    [undefined,{efforts:['minimal','low'],current:'minimal',config:{model_reasoning_effort:'minimal'}}],
+    [undefined,{efforts:['none','low'],config:{model_reasoning_effort:'none'}}],
+    [undefined,{efforts:['low'],current:'low'}],
+    [undefined,{efforts:['low'],current:'high',config:{model_provider:'custom'}}],
+    [undefined,{efforts:['low'],current:'high',switchModel:true}],
+  ]){
+    const f=fixture(options);
+    try{
+      await f.prepareTravelIdeas('current');
+      if(options.switchModel)f.change();
+      await f.assist(idea('next'));
+      const turns=f.turns();
+      assert.equal(turns.length,1);
+      const start=f.clients.at(-1).calls.find(c=>c.method==='thread/start').params;
+      assert.equal(start.config?.model_reasoning_effort,expected);
+      assert.ok(!Object.hasOwn(turns[0].params,'effort'));
+      assert.equal(turns[0].params.model,options.switchModel?'next':'chosen');
+    }finally{await f.shutdown()}
+  }
+});
+
+test('a burst ending in the first name is visible before another delta or the final snapshot',async t=>{
+  t.mock.timers.enable({apis:['setTimeout','Date'],now:1000});
+  const burst={chunks:['{"picks":[["','山顶','花园'],started:Promise.withResolvers(),ready:Promise.withResolvers()};
+  const f=fixture({burst});
+  const messages=[];
+  try{
+    const reply=f.assist(idea('burst'),event=>{if(event.text)messages.push(event.text)});
+    await burst.started.promise;
+    assert.deepEqual(messages,[burst.chunks[0]]);
+    t.mock.timers.tick(16);
+    assert.deepEqual(messages,[burst.chunks[0],burst.chunks.join('')]);
+    const client=f.clients[0];
+    client.options.onNotification('item/agentMessage/delta',{threadId:client.id,itemId:'one',delta:'待补全'});
+    burst.ready.resolve();
+    await reply;
+    t.mock.timers.tick(100);
+    assert.deepEqual(messages,[burst.chunks[0],burst.chunks.join(''),'首选地点']);
+  }finally{burst.ready.resolve();await f.shutdown()}
+});
 
 test('an empty warmup never sends the draft and only one matching recommendation can claim it',async()=>{
   const f=fixture();
@@ -84,7 +158,7 @@ test('an empty warmup never sends the draft and only one matching recommendation
 
 test('pasting during account discovery shares the pending preparation even on account/read notifications',async()=>{
   const pause={started:Promise.withResolvers(),ready:Promise.withResolvers()};
-  const f=fixture({pause});
+  const f=fixture({pause,current:'high',efforts:['low','high']});
   try{
     const prepared=f.prepareTravelIdeas('current');
     await pause.started.promise;
@@ -93,6 +167,7 @@ test('pasting during account discovery shares the pending preparation even on ac
     pause.ready.resolve();
     await prepared;
     assert.equal((await sending).sourceSessionId,'empty-0');
+    assert.equal(f.turns()[0].params.effort,'low');
     assert.equal(f.clients.length,1);
     assert.equal(f.turns().length,1);
   }finally{pause.ready.resolve();await f.shutdown()}

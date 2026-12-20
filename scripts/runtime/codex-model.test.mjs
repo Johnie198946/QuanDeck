@@ -51,6 +51,25 @@ test('unsupported discovery, API key accounts and incomplete catalogs preserve n
   assert.equal(await codexAccountModel({call:async()=>{throw Error('unavailable')}},{},'explicit'),'explicit');
 });
 
+test('task capabilities belong to the selected entry on the existing catalog read',async()=>{
+  const entries=[
+    {model:'default',isDefault:true,supportedReasoningEfforts:[{reasoningEffort:'low'}]},
+    {model:'chosen',supportedReasoningEfforts:[{reasoningEffort:'medium'}]},
+  ];
+  for(const requested of ['chosen',undefined]){
+    const calls=[];
+    const result=await codexTaskModel({async call(method,params){
+      calls.push(method);
+      if(method==='config/read')return {config:{model:'unavailable'}};
+      if(method==='account/read')return {account:{type:'chatgpt'}};
+      return params.cursor?{data:[entries[1]]}:{data:[entries[0]],nextCursor:'second'};
+    }},'/project',requested);
+    assert.equal(result.model,requested??'default');
+    assert.equal(result.catalogEntry,entries[requested?1:0]);
+    assert.deepEqual(calls,['config/read','account/read','model/list','model/list']);
+  }
+});
+
 test('transient catalog timeouts and source model changes cannot silently dispatch a different model', async () => {
   const rpc={call:async method=>{if(method==='account/read') return {account:{type:'chatgpt'}}; throw Error('源端 model/list 超时');}};
   await assert.rejects(codexAccountModel(rpc,{model:'obsolete'}),/超时/);

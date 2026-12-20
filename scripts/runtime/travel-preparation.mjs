@@ -3,6 +3,26 @@ import {tmpdir} from 'node:os';
 import path from 'node:path';
 import {codexTaskModel,confirmCodexModel} from './codex-model.mjs';
 
+// A turn's effort can carry over to later turns on the same Codex thread.
+// Both a prepared recommendation and an immediate send get a one-use thread.
+export async function startTravelIdeas(rpc,cwd,{model,config,catalogEntry}){
+  const options=catalogEntry?.supportedReasoningEfforts;
+  const supportsLow=Array.isArray(options)&&options.some(option=>option?.reasoningEffort==='low');
+  const canLower=value=>supportsLow&&['medium','high','xhigh','max','ultra'].includes(value);
+  // Prepare the thread at the intended effort, leaving the connection, tools,
+  // model and approval settings alone. No config/write or preliminary turn.
+  const prepareLow=canLower(config?.model_reasoning_effort??catalogEntry?.defaultReasoningEffort);
+  const session=await rpc.call('thread/start',{
+    cwd,ephemeral:true,...(model&&{model}),
+    ...(prepareLow&&{config:{model_reasoning_effort:'low'}}),
+  });
+  confirmCodexModel(model,session.model);
+  if(!session.thread?.id)throw Object.assign(Error('未能建立地点推荐会话。'),{code:'SYSTEM_RECEIPT_INVALID'});
+  // Some clients report their effective effort only when opening the thread.
+  const ideaEffort=canLower(session.reasoningEffort)?'low':undefined;
+  return {threadId:session.thread.id,effectiveModel:session.model||model,ideaEffort};
+}
+
 // One empty, short-lived Codex thread per desktop client. There is deliberately
 // no prompt, note, turn/start, tool policy or approval decision in this API.
 export function createTravelPreparation({initializeRuntime,commandInvocation,spawnProcess,getConnection}){
@@ -45,13 +65,11 @@ export function createTravelPreparation({initializeRuntime,commandInvocation,spa
       },
     });
     if(entry.disposed)return;
-    const {model}=await codexTaskModel(rpc,cwd,entry.model);
+    const selection=await codexTaskModel(rpc,cwd,entry.model);
     entry.discovered=true;
     if(entry.disposed||rpc.closed)return;
-    const session=await rpc.call('thread/start',{cwd,ephemeral:true,...(model&&{model})});
-    confirmCodexModel(model,session.model);
-    if(!session.thread?.id||rpc.closed||entry.disposed)return;
-    return {threadId:session.thread.id,effectiveModel:session.model||model};
+    const session=await startTravelIdeas(rpc,cwd,selection);
+    if(!rpc.closed&&!entry.disposed)return session;
   }
   // The connection registry replaces its record on every reconfiguration.
   const matches=original=>idle&&original===idle.original&&original.model===idle.model&&!idle.rpc?.closed;
