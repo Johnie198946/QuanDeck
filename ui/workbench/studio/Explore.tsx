@@ -3,6 +3,7 @@ import {centerNewRow} from './IdeaBatch';
 import {materialLabel} from '../../../src/data/materialLabel';
 import {visitPin} from '../../../src/data/maps/personalPin';
 import {VenueReview} from './VenueReview';
+import {TravelDates} from './TravelDates';
 import {AlbumReview} from './PlanReview';
 import {itineraryAlbums,findingAlbums} from '../../../src/data/inspirationRequest';
 import {sceneHint,relatedViewpoints} from '../../../src/data/placeContinuity';
@@ -220,10 +221,12 @@ export function Inspiration({memory}:{memory:{key?:string;term?:string;suggestio
         <a target="_blank" rel="noreferrer" href={map}><Icon name="map-pin" size={14}/>地图 <Icon name="external" size={11}/></a>
       </div>
     </div>
-    <div className="qds-pills qds-topics">
+    <div className="qds-pills qds-topics" role="group" aria-label="按地点查看实景">
+      <TravelDates active={JSON.stringify([key,places.map(p=>p.key)])} paging={['查看前面的地点','查看后面的地点']}>
       {focus&&<button type="button" onClick={()=>{pick(undefined);searchFor(undefined)}}>全部实景</button>}
       {places.map(p=><button key={p.key} type="button" aria-pressed={p.key===key}
         onClick={()=>{const clear=p.key===key;pick(clear?undefined:p.key);searchFor(clear?undefined:inspirationQuery(p,studio.seed))}}>{p.name}</button>)}
+      </TravelDates>
     </div>
     <h3>我的灵感</h3>
     {!studio.clips.length&&<div className="qds-empty"><Mark name="guide" size={20}/><b>记下喜欢的拍摄角度，或存一条路线</b>

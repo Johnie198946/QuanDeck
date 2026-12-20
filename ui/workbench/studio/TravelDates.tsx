@@ -3,7 +3,8 @@ import {Icon} from '../../../src/components/ui/Icon';
 
 // A long trip must remain reachable without a trackpad. The two paging
 // controls never count as dates and never change the selected day.
-export function TravelDates({active,children}:{active:number|string;children:ReactNode}){
+export function TravelDates({active,children,paging=['查看更早的日期','查看更晚的日期']}:
+  {active:number|string;children:ReactNode;paging?:[string,string]}){
   const list=useRef<HTMLDivElement>(null);
   const [edges,set]=useState(0);
   useLayoutEffect(()=>{
@@ -38,10 +39,10 @@ export function TravelDates({active,children}:{active:number|string;children:Rea
       behavior:matchMedia('(prefers-reduced-motion: reduce)').matches?'instant':'smooth'});
   }
   return <>
-    {!!edges&&<button type="button" className="qds-day-turn" disabled={!(edges&1)} aria-label="查看更早的日期"
+    {!!edges&&<button type="button" className="qds-day-turn" disabled={!(edges&1)} aria-label={paging[0]}
       onClick={()=>more(-1)}><Icon name="chevron-left" size={15}/></button>}
     <div className="qds-day-track" ref={list}>{children}</div>
-    {!!edges&&<button type="button" className="qds-day-turn" disabled={!(edges&2)} aria-label="查看更晚的日期"
+    {!!edges&&<button type="button" className="qds-day-turn" disabled={!(edges&2)} aria-label={paging[1]}
       onClick={()=>more(1)}><Icon name="chevron-right" size={15}/></button>}
   </>;
 }
