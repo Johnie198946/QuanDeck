@@ -17,7 +17,7 @@ try{
     page.setDefaultTimeout(12000);
     page.on('pageerror',error=>{errors.push(error.message);console.error(error.message)});
     await page.route('**/*',route=>new URL(route.request().url()).origin===origin?route.continue():route.abort());
-    await page.route('https://example.org/verified.jpg',route=>route.fulfill({contentType:'image/svg+xml',
+    await page.route('https://example.org/*.jpg',route=>route.fulfill({contentType:'image/svg+xml',
       body:'<svg xmlns="http://www.w3.org/2000/svg" width="400" height="280"><rect width="400" height="280" fill="#ccded8"/></svg>'}));
     const shot=async name=>{
       if(process.env.QUANDECK_UI_OUTPUT)await page.screenshot({path:process.env.QUANDECK_UI_OUTPUT+'/'+name+'.png',animations:'disabled'});
@@ -35,6 +35,12 @@ try{
         throw Error('Use a new browser context');
       let sink;
       window.requests=[];
+      window.guides=[];
+      window.frames=[];
+      window.albums=[];
+      window.thumbnails=[];
+      const albumJobs=[];
+      window.finishAlbum=index=>albumJobs[index]();
       const tasks=[];
       window.stopped=[];
       window.progress=(stage,index=0)=>tasks[index].progress(stage);
@@ -46,9 +52,20 @@ try{
           localStorage.setItem(key,after);return true;
         },
         onNoteAnswerProgress:handler=>{sink=handler;return ()=>{sink=undefined}},
+        googleNoteMapFrame:async route=>{window.frames.push(route);throw Error('No key in the test profile')},
+        notePlaceGuide:async place=>{window.guides.push(place)},
+        travelPicture:async url=>{
+          window.thumbnails.push(url);
+          return 'data:image/svg+xml,'+encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="480" height="320"><rect width="480" height="320" fill="#a4c8b3"/></svg>');
+        },
+        loadIdeaAlbum:input=>new Promise(resolve=>{
+          const index=window.albums.push(input)-1;
+          albumJobs.push(()=>resolve({...input,photos:[1,2,3,4].map(i=>({url:'https://example.org/detail-'+index+'-'+i+'.jpg',
+            page:'https://example.org/park'+index,caption:'图 '+i,credit:'公园'}))}));
+        }),
         composeStudio:input=>new Promise((resolve,reject)=>{
           const {noteId,requestId,revision,mode}=input;
-          const shape=batches[window.requests.length]??batches[0];
+          const shape=structuredClone(batches[window.requests.length]??batches[0]);
           window.requests.push(input);
           const result={noteId,requestId,revision,mode,at:new Date().toISOString(),shape,
             sourceIds:[noteId+'@'+revision],raw:'reply',stats:[{provider:'codex'}]};
@@ -56,11 +73,15 @@ try{
           preview.shape.sources=[];
           preview.shape.places.forEach(r=>r[5]='');
           preview.shape.profiles.forEach(p=>p.sources='');
-          tasks.push({requestId,finish:()=>resolve(result),reject,
+          const cover={url:'https://example.org/verified.jpg',page:shape.sources[1][2],caption:'海湾',credit:'公园'};
+          tasks.push({requestId,finish:()=>{
+            if(requestId===window.requests[0].requestId)shape.profiles[1].photos=[cover];
+            resolve(result);
+          },reject,
             progress:stage=>sink?.({requestId,noteId,stage:'responding',studio:{stage,provider:'codex',
               ...stage==='searching'?{sources:[],text:shape.answer,ideas:[['p0','海湾公园','海湾','傍晚沿岸散步']]}:
                 stage==='details'?{stage:'photos',details:true,preview:result}:
-                stage==='photos'?{covers:[{id:'p1',photo:{url:'https://example.org/verified.jpg',page:shape.sources[1][2],caption:'海湾'}}]}:
+                stage==='photos'?{covers:[{id:'p1',photo:cover}],coversReady:true}:
                 {preview,text:shape.answer}}})});
         }),
         stopAssistant:async id=>{
@@ -92,6 +113,7 @@ try{
     await page.locator('.qds-progress .qds-suggestions').waitFor();
     assert.equal(await page.locator('.qds-progress .qds-idea-play').first().innerText(),'傍晚沿岸散步');
     await page.locator('.qds-ideas .qds-tile').nth(2).waitFor();
+    assert.deepEqual(await page.evaluate(()=>[window.albums,window.frames,window.guides]),[[],[],[]]);
     assert.equal(await page.locator('.qds-ideas .qds-tile img').count(),0);
     assert.equal((await read()).studio.turns[0].candidates.shape.sources.length,0);
     await page.locator('.qds-ideas').getByRole('button',{name:'想去 · 海湾公园'}).click();
@@ -119,11 +141,39 @@ try{
       await page.evaluate(()=>{window.progress('photos',0);window.progress('details',0)});
       await page.locator('.qds-ideas .qds-tile').filter({hasText:'山顶花园'}).locator('img[data-ready]').waitFor();
       assert.equal(await page.locator('.qds-ideas .qds-tile img').count(),1);
+      assert.match(await page.locator('.qds-ideas .qds-tile img').getAttribute('src'),/^data:image\//);
+      assert.deepEqual(await page.evaluate(()=>window.thumbnails),['https://example.org/verified.jpg']);
       await page.waitForFunction(k=>JSON.parse(localStorage.getItem(k)).notes[0].studio.turns[0].candidates.shape.sources.length===3,key);
       const live=await read();
       assert.equal(live.studio.turns[1].candidates.shape.sources.length,0);
       assert.equal(live.studio.turns[0].candidates.shape.profiles[1].photos.length,0);
       await shot('overlapping');
+      await page.waitForFunction(()=>window.frames.length>0);
+      assert.equal(await page.evaluate(()=>window.frames.every(r=>r.coverOnly===true&&r.purpose==='guide')),true);
+      assert.deepEqual(await page.evaluate(()=>[window.albums,window.guides]),[[],[]]);
+      const gardenButton=button('查看山顶花园');
+      await gardenButton.press('Enter');
+      await page.locator('.qds-place-sheet .qds-shot img[data-ready]').waitFor();
+      await page.getByText('正在加载更多照片…').waitFor();
+      const [opened]=await page.evaluate(()=>window.albums);
+      assert.deepEqual([opened.noteId,opened.turnId,opened.placeId],[input.noteId,input.requestId,'p1']);
+      assert.deepEqual(Object.keys(opened).sort(),['noteId','placeId','requestId','turnId']);
+      await page.keyboard.press('Escape');
+      await gardenButton.click();
+      await button('关闭详情').click();
+      assert.equal(await page.evaluate(()=>window.albums.length),1);
+      // The next batch reuses p1. Even a late completion while that sheet
+      // is open updates only the first batch and never the visible place.
+      await button('查看沿海步道').click();
+      await page.waitForFunction(()=>window.albums.length===2);
+      assert.equal(await page.evaluate(()=>window.albums[1].turnId),batch.requestId);
+      await page.evaluate(()=>window.finishAlbum(0));
+      await page.waitForFunction(k=>JSON.parse(localStorage.getItem(k)).notes[0].studio.turns[0].candidates.shape.profiles[1].albumLoaded,key);
+      assert.equal(await page.locator('.qds-place-sheet img[src*="detail-0"]').count(),0);
+      await page.evaluate(()=>window.finishAlbum(1));
+      await page.locator('.qds-place-sheet .qds-shot img[src*="detail-1"]').waitFor();
+      await button('关闭详情').click();
+      await page.evaluate(()=>window.progress('details',0));
       await more.press('Enter');
       await page.waitForFunction(()=>window.requests.length===3);
       assert.match(await page.evaluate(()=>window.requests[2].context),/已看过的地点.*中央美术馆/);
@@ -136,6 +186,16 @@ try{
       await page.evaluate(()=>window.finish(0));
       await page.locator('.qds-answer').nth(2).waitFor();
       assert.equal((await read()).studio.turns[0].candidates,undefined);
+      const persisted=(await read()).studio.turns[0].result.shape.profiles[1];
+      assert.equal(persisted.photos.length,5);
+      assert.equal(persisted.photos[0].url,'https://example.org/verified.jpg');
+      assert.equal(persisted.albumLoaded,true);
+      assert.doesNotMatch(JSON.stringify(persisted),/data:image|googleusercontent|"cached"/);
+      await gardenButton.click();
+      await page.locator('.qds-place-sheet .qds-facet').nth(3).waitFor();
+      await shot('opened-album');
+      await button('关闭详情').click();
+      assert.equal(await page.evaluate(()=>window.albums.length),2);
       assert.deepEqual(await labels(),names);
       // A conversation created before the dedicated first step used consult.
       await page.evaluate(async()=>{
@@ -160,6 +220,8 @@ try{
       assert.equal(next.mode,'plan');
       assert.match(next.context,/用户想去.*海湾公园/);
     }else{
+      await page.evaluate(()=>window.progress('photos',0));
+      await page.locator('.qds-ideas .qds-tile img[data-ready]').waitFor();
       await button('停止补充').click();
       await page.locator('.qds-interrupted').waitFor();
       assert.equal(await page.locator('.qds-interrupted .qds-idea-play').count(),3);
@@ -193,6 +255,9 @@ try{
     if(!home){
       assert.deepEqual(await page.evaluate(()=>window.stopped),[input.requestId,batch.requestId]);
       assert.equal((await read()).studio.turns[0].candidates.shape.sources.length,0);
+      const stoppedPlace=(await read()).studio.turns[0].candidates.shape.profiles[1];
+      assert.equal(stoppedPlace.photos[0].url,'https://example.org/verified.jpg');
+      assert.equal(stoppedPlace.albumLoaded,undefined);
       await button('想去 · 山顶花园').click();
       await button('去排行程 · 2').click();
       const column=page.getByRole('complementary',{name:'想去的地点'});
@@ -248,9 +313,10 @@ try{
     await page.reload();
     await nav.waitFor();
     assert.deepEqual((await read()).studio.favorites,final.studio.favorites);
+    assert.deepEqual((await read()).studio.turns,final.studio.turns);
     assert.deepEqual((await read()).projectTripPlan,final.projectTripPlan);
     await page.close();
   }
   assert.deepEqual(errors,[]);
-  console.log('Travel ideas: text before sources, both More buttons, overlapping batches, late covers, independent cancellation, drag, move, undo, calendar and reload passed');
+  console.log('Travel ideas: text before sources, both More buttons, overlapping batches, one cover per tile, on-demand albums across overlapping requests, independent cancellation, drag, move, undo, calendar and reload passed');
 }finally{await browser.close()}

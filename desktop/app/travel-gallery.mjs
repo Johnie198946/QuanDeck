@@ -120,9 +120,9 @@ async function gatherViews(found,reads,month,page,signal){
 }
 // An article may mention an entire region. A generic thumbnail only belongs to
 // this point when the page itself is about it. On lists require matching alt text.
-export function pagePhotos({html,page}={},place) {
+export function pagePhotos({html,page}={},place,aliases=[]) {
   if(!html || !publicLink(page)) return [];
-  const names=[place[6],place[1]].map(normalize).filter(k=>k.length>=2);
+  const names=[place[6],place[1],...aliases].map(normalize).filter(k=>k.length>=2);
   const relevant=t=>names.some(n=>normalize(t).includes(n));
   const clean=html.replace(/<!--[\s\S]*?-->|<(script|style|nav|aside|footer|noscript)\b[^>]*>[\s\S]*?<\/\1>/gi,' ');
   const title=plain(clean.match(/<title\b[^>]*>([\s\S]*?)<\/title>/i)?.[1]);
@@ -152,7 +152,7 @@ export function pagePhotos({html,page}={},place) {
   return out.sort((a,b)=>b.score-a.score).slice(0,24);
 }
 const cap = 8;
-async function pool(work,n,signal,fn) {
+export async function pool(work,n,signal,fn) {
   let index=0;
   await Promise.all(Array.from({length:Math.min(work.length,n)},async()=>{
     while(index<work.length&&!signal.aborted){
@@ -352,24 +352,28 @@ export function scenePhoto(media,place){
   // coordinates must never replace the entrance or camera position.
   return {...v,scene:true,xy:undefined};
 }
-async function galleryPage(url,signal){
+export async function galleryPage(url,signal){
   return await tourismArticle(url,signal)??readPhotoPage(url,signal);
+}
+export function galleryLead(p,profile,media){
+  const wiki=media.find(v=>v.id===p[0]&&v.precise&&sameGallerySubject(p[6]||p[1],v.matched,p[2]))||scenePhoto(media,p);
+  const candidates=[...profile?.photos||[]];
+  if(p[9]&&p[10])candidates.push({url:p[9],page:p[10],caption:p[1]});
+  if(wiki?.image&&wiki.credit)candidates.unshift({url:wiki.image,page:wiki.credit.page,caption:(wiki.scene?'从观景区看 '+wiki.matched:p[1])+(wiki.season==='winter'?' · 冬景':''),
+    credit:wiki.credit.author,license:wiki.credit.license,lic:wiki.credit.lic});
+  return {wiki,candidates};
 }
 export async function gatherGalleries(shape,media=[],signal,progress=()=>{},
   {page=galleryPage,picture=travelPicture,commons=commonsPictures,album=readPropertyGallery,perPlace=cap,rank=(candidates)=>candidates}={}) {
   const found=shape.places.slice(0,24).map(p=>{
-    const [id,,,,,,,,,url,origin]=p;
+    const [id,,,,,,,,,,origin]=p;
     const profile=shape.profiles.find(x=>x.id===id);
     const ids=new Set([profile?.sources,p[5]].join(',').split(','));
     const refs=shape.sources.filter(s=>ids.has(s[0])).map(s=>s[2]);
     const links=[origin,...(viewpoint(p)?refs:[]),...(profile?.albums||[]),...(profile?.photos||[]).map(t=>t.page),...refs,...profile?.links?.map(t=>t[1])||[]];
     const catalog=[...new Set([...links.filter(bathArticle),...links.map(propertyGallery).filter(Boolean)])].slice(0,2);
     const sites=[...new Set([...catalog,...links].filter(u=>u&&!/\.pdf\b|\.csv\b|\/maps\/|timetables\.jreast\.co\.jp/.test(u)))].slice(0,5);
-    const wiki=media.find(v=>v.id===id&&v.precise&&sameGallerySubject(p[6]||p[1],v.matched,p[2]))||scenePhoto(media,p);
-    const candidates=[...profile?.photos||[]];
-    if(url&&origin)candidates.push({url,page:origin,caption:p[1]});
-    if(wiki?.image&&wiki.credit)candidates.unshift({url:wiki.image,page:wiki.credit.page,caption:(wiki.scene?'从观景区看 '+wiki.matched:p[1])+(wiki.season==='winter'?' · 冬景':''),
-      credit:wiki.credit.author,license:wiki.credit.license,lic:wiki.credit.lic});
+    const {wiki,candidates}=galleryLead(p,profile,media);
     return {id,p,profile,sites,wiki,candidates,photos:[],keys:new Set(),hashes:new Set()};
   });
   const reads=new Map();
@@ -389,7 +393,7 @@ export async function gatherGalleries(shape,media=[],signal,progress=()=>{},
       if(propertyGallery(url)===url||bathArticle(url)){
         const photos=bathArticle(url)?bathPhotos(record,x.p):propertyPhotos(record,x.p);
         if(photos.length)x.property=photos;
-      }else x.candidates.push(...pagePhotos(record,x.p));
+      }else x.candidates.push(...pagePhotos(record,x.p,x.profile?.aliases));
     }
     x.candidates.push(...x.extra||[]);
     const aliases=shape.profiles.find(p=>p.id===x.id)?.aliases||[];

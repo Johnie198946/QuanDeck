@@ -53,7 +53,8 @@ export interface GoogleNoteRoute {
 export type GoogleNoteFrameRequest = GoogleNoteRoute & (
   | {purpose?: 'map'; nativeJourneys?: boolean}
   | {purpose:'search';textOnly?:boolean}
-  | {purpose: 'directions' | 'locate' | 'guide' | 'preview'}
+  | {purpose:'guide';coverOnly?:boolean}
+  | {purpose: 'directions' | 'locate' | 'preview'}
 );
 
 export interface PlaceGuide {

@@ -293,14 +293,33 @@ async function terminalAlias(place,names,read,signal){
     if(commonsWord.test(name)&&!names.includes(name))names.splice(1,0,name);
   }
 }
+function commonsNames(place,aliases){
+  return [...new Set([place[6],...aliases,place[1]].map(tidy).filter(n=>commonsWord.test(n)&&
+    !/^\d+$|[:;=]|^hotel$|^station$|^airport$|^viewpoint$|^terminal \d+$/i.test(n)))].slice(0,3);
+}
+async function commonsFiles(label,category,place,read,signal,cover=false){
+  const u='https://commons.wikimedia.org/w/api.php?'+new URLSearchParams({action:'query',format:'json',formatversion:'2',
+    ...(category?{generator:'categorymembers',gcmtitle:'Category:'+label,gcmtype:'file',gcmlimit:'26'}:
+      {generator:'search',gsrnamespace:'6',gsrlimit:cover?'5':terminalKind(place)?'34':'16',gsrsearch:'"'+label+'" filetype:bitmap'}),
+    prop:'imageinfo',iiprop:'url|size|extmetadata',iiextmetadatafilter:'Artist|LicenseShortName|LicenseUrl|Attribution|Categories|ObjectName|ImageDescription',iiurlwidth:cover?'600':'960'});
+  const data=await read(u,signal).catch(()=>null);
+  return (data?.query?.pages||[]).sort((a,b)=>a.index-b.index);
+}
+// One exact public name, with the same identity, licence and subject checks
+// as an album. No category traversal or downloads of unchosen files.
+export async function namedCovers(place,aliases,read,signal){
+  const names=commonsNames(place,aliases);
+  if(!names.length||/个人|住宅|家里|酒店附近|待定|住处|我家|自宅|私宅|民宅|附近|公寓号/.test(names[0]))return [];
+  const files=await commonsFiles(names[0],false,place,read,signal,true);
+  return files.map(file=>namedPhoto(file,place,names)).filter(Boolean);
+}
 export async function completeNamedPhotos(records,known,read,signal){
   const tasks=records.filter(({place})=>place[5]&&(known.get(place[0])||[]).length<5&&
     !/个人|住宅|家里|酒店附近|待定|住处|我家|自宅|私宅|民宅|附近|公寓号/.test(place[6]||place[1])).slice(0,18);
   async function work(){
     while(tasks.length&&!signal.aborted){
       const {place,aliases=[]}=tasks.shift(),id=place[0];
-      const names=[...new Set([place[6],...aliases,place[1]].map(tidy).filter(n=>commonsWord.test(n)&&
-        !/^\d+$|[:;=]|^hotel$|^station$|^airport$|^viewpoint$|^terminal \d+$/i.test(n)))].slice(0,3);
+      const names=commonsNames(place,aliases);
       const candidates=known.get(id)||[],seen=new Set(candidates.map(p=>p.page));
       await terminalAlias(place,names,read,signal);
       names.splice(3);
@@ -309,12 +328,7 @@ export async function completeNamedPhotos(records,known,read,signal){
       if(terminalKind(place))terms.sort((a,b)=>Number(!/airport/i.test(a.label))-Number(!/airport/i.test(b.label))||Number(a.category)-Number(b.category));
       for(const {label,category} of terms){
         if(signal.aborted||assortedPhotos(candidates).length>=12)break;
-        const u='https://commons.wikimedia.org/w/api.php?'+new URLSearchParams({action:'query',format:'json',formatversion:'2',
-          ...(category?{generator:'categorymembers',gcmtitle:'Category:'+label,gcmtype:'file',gcmlimit:'26'}:
-            {generator:'search',gsrnamespace:'6',gsrlimit:terminalKind(place)?'34':'16',gsrsearch:'"'+label+'" filetype:bitmap'}),
-          prop:'imageinfo',iiprop:'url|size|extmetadata',iiextmetadatafilter:'Artist|LicenseShortName|LicenseUrl|Attribution|Categories|ObjectName|ImageDescription',iiurlwidth:'960'});
-        const data=await read(u,signal).catch(()=>null);
-        for(const row of (data?.query?.pages||[]).sort((a,b)=>a.index-b.index)){
+        for(const row of await commonsFiles(label,category,place,read,signal)){
           const photo=namedPhoto(row,place,shopping.test(place[3])?names:[...names,...categories]);
           if(!photo||seen.has(photo.page))continue;
           candidates.push(photo);seen.add(photo.page);

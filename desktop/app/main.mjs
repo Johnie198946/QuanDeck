@@ -1377,6 +1377,15 @@ if (ownsInstance) app.whenReady().then(async () => {
       });
     });
   });
+  ipcMain.handle('knowledge-idea-album', (event,input) => {
+    requireTrusted(event);
+    if(maintenanceActive)throw Error('正在维护数据，请稍后重试。');
+    return assistantRequests.run(event.sender.id,input?.requestId,async signal=>{
+      const {loadIdeaAlbum}=await import('./travel-idea-photos.mjs');
+      return loadIdeaAlbum(input,{signal,probe:photoProbe(event,input.requestId,signal),
+        readNote:id=>!deletedNoteQuestions.has(id)&&readKnowledge().notes.find(n=>n.id===id&&!n.archivedAt)});
+    });
+  });
   ipcMain.handle('knowledge-studio', (event,input) => {
     requireTrusted(event);
     if(maintenanceActive)throw Error('正在维护数据，请稍后重试。');

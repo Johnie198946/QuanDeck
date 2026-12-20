@@ -3,6 +3,8 @@ import assert from 'node:assert/strict';
 import {EventEmitter} from 'node:events';
 import {randomUUID} from 'node:crypto';
 import {composeStudio} from './app/travel-studio.mjs';
+import {gatherIdeaCovers,loadIdeaAlbum} from './app/travel-idea-photos.mjs';
+import {namedCovers} from './app/travel-albums.mjs';
 import {readTravelReceipt,publicLink,previewSources,previewIdeas} from './app/travel-receipt.mjs';
 import {publicStops,selectPublicPoint} from './app/travel-locations.mjs';
 import {pagePhotos,pictureCandidates,gatherGalleries,checkCandidates,displayCheck,probePictures} from './app/travel-gallery.mjs';
@@ -135,8 +137,9 @@ test('a direct idea is usable before source research, native photos and map pins
     assert.equal(out.shape.profiles[0].address,profile.address);
     assert.equal(out.shape.profiles[0].transport,profile.transport);
     assert.equal(out.shape.profiles[0].fee,'');
-    assert.deepEqual(out.shape.profiles[0].photos,[pic(1),pic(2)]);
-    assert.deepEqual(reads,[{sources:[],photos:0},{sources:[link],photos:0}]);
+    assert.deepEqual(out.shape.profiles[0].photos,[pic(1)]);
+    assert.deepEqual(reads,[{sources:[],photos:0}]);
+    assert.equal(events.filter(e=>e.coversReady).length,1);
     assert.equal(out.stats.length,2);
     assert.equal(calls.length,2);
   }
@@ -187,7 +190,7 @@ test('exact gallery articles can supply evidence independently when a lookup has
   assert.equal(out.shape.profiles[0].sources,out.shape.places[0][5]);
   assert.equal(out.shape.places[1][5],'');
 });
-test('ideas stream public sources, verify the receipt before showing places and load albums alongside map pins',async()=>{
+test('ideas stream public sources, verify the receipt before showing places and load covers alongside map pins',async()=>{
   const q={...input('ideas','想去海边看星星，玩十二天'),context:'本次旅行 · 海边 · 夏季 · 两个人 · 12 天'};
   const events=[],requests=[],checks=[];
   const data={...base,places:[place],profiles:[{id:'v1',photos:[pic()]}],
@@ -252,7 +255,7 @@ test('partial or private source rows stay hidden and a rejected response cannot 
   },{progress:e=>events.push(e)})));
   assert.ok(!events.some(e=>e.preview));
 });
-test('ideas do not retry missing photos, schedule transport or make a second call for a plain response',async()=>{
+test('ideas do not ask the Agent for missing photos, schedule transport or make a second call for a plain response',async()=>{
   for(const value of ['还需要知道你喜欢什么。',{answer:'未找到来源'},{...base,places:[place]}]){
     const calls=[];
     const out=await composeStudio(input('ideas'),deps(req=>{calls.push(req);return success(req,value)}));
@@ -288,8 +291,103 @@ test('ideas show sourced text rows as they close and only publish a verified cov
   const covers=events.filter(e=>e.covers);
   assert.deepEqual(covers.map(e=>e.photoCount),[3,6]);
   assert.deepEqual(covers[1].covers,[{id:'v1',photo:pic(1)},{id:'v2',photo:pic(3)}]);
-  assert.deepEqual(result.shape.profiles[0].photos,[pic(2),pic(1)]);
+  assert.deepEqual(result.shape.profiles[0].photos,[pic(1)]);
   assert.equal(result.stats.length,1);
+});
+test('one verified cover per place stops further reads, including while another place is stalled',async()=>{
+  const wait=Promise.withResolvers(),ready=Promise.withResolvers(),requests=[],published=[];
+  const second=['v2','海湾公园','北町','公园','散步','s1','Bay Park'];
+  const shape=readTravelReceipt({...base,places:[place,second],profiles:[
+    {id:'v1',photos:[pic(1),pic(2)]},{id:'v2',photos:[pic(3),pic(4)]}]});
+  const work=gatherIdeaCovers(shape,[],new AbortController().signal,(n,id,photo)=>{
+    published.push([n,id,photo.url]);ready.resolve();
+  },{picture:async url=>{requests.push(url);if(url===pic(1).url)await wait.promise;return url},
+    page:async()=>{requests.push('extra page')},alternate:async()=>{requests.push('extra source');return []}});
+  await ready.promise;
+  assert.deepEqual(published,[[1,'v2',pic(3).url]]);
+  wait.resolve();
+  const output=await work;
+  assert.deepEqual(requests,[pic(1).url,pic(3).url]);
+  assert.deepEqual(output.map(x=>x.photos.length),[1,1]);
+  assert.deepEqual(published[1],[2,'v1',pic(1).url]);
+});
+test('bad images, duplicates, unrelated pages and private URLs fall through to another public source',async()=>{
+  const shape=readTravelReceipt({...base,places:[place],profiles:[{id:'v1',photos:[pic(1),pic(2)]}]});
+  const reads=[];
+  const output=await gatherIdeaCovers(shape,[],new AbortController().signal,undefined,{
+    known:[pic(3)],nativeImage:{createFromDataURL:data=>({getSize:()=>({width:data===pic(2).url?90:600,height:300})})},
+    picture:async url=>{reads.push(url);if(url===pic(1).url)throw Error('404');return url},
+    page:async url=>{reads.push(url);return {page:url,html:'<title>同城的另一个公园</title><img src="/unrelated.jpg">'}},
+    alternate:async row=>{reads.push(row[6]);return [pic(3),{...pic(),url:'https://127.0.0.1/p.jpg'},pic(4),pic(5)]}
+  });
+  assert.deepEqual(reads,[pic(1).url,pic(2).url,link,place[6],pic(4).url]);
+  assert.equal(output[0].photos[0].url,pic(4).url);
+});
+test('a cover search asks for a small exact public label and only keeps attested licensed images',async()=>{
+  const urls=[],row=['p1','海湾公园','北町','公园','私人描述','','Bay Park'];
+  const file=name=>({title:'File:'+name+'.jpg',imageinfo:[{width:900,height:600,
+    descriptionurl:'https://commons.wikimedia.org/wiki/File:'+name+'.jpg',
+    thumburl:'https://upload.wikimedia.org/wikipedia/commons/'+name+'.jpg',
+    extmetadata:{Artist:{value:'Park archive'},LicenseShortName:{value:'CC BY 4.0'}}}]});
+  const absent=file('Bay_Park_2');
+  delete absent.imageinfo[0].extmetadata.Artist;
+  const photos=await namedCovers(row,[],async url=>{
+    urls.push(new URL(url));return {query:{pages:[file('Harbor'),absent,file('Bay_Park_1')]}};
+  },new AbortController().signal);
+  assert.equal(urls.length,1);
+  assert.equal(urls[0].searchParams.get('gsrsearch'),'"Bay Park" filetype:bitmap');
+  assert.equal(urls[0].searchParams.get('gsrlimit'),'5');
+  assert.deepEqual(photos.map(p=>p.credit),['Park archive']);
+});
+test('new official source is tried only for a place still without a cover and before any display probe',async()=>{
+  const rows=[['a','星辰公园','北町','公园','看星空','','Star Park'],['b','海湾公园','北町','公园','散步','','Bay Park']];
+  const release=Promise.withResolvers(),map=Promise.withResolvers(),reads=[],calls=[];
+  const work=composeStudio(input('ideas'),deps(async req=>{
+    calls.push(req);
+    if(req.noteThread.channel!=='idea-sources')return success(req,{places:rows});
+    await release.promise;
+    return success(req,{profiles:rows.map(([id,name,region])=>({id,name,region,title:name,url:link+id,alias:'North Bay Gardens'}))});
+  },{evidence:async(s,sig,progress,winter,prior,{onMedia})=>{onMedia([]);await map.promise;return evidence()},
+    photos:async (shape,media,signal,progress,opts)=>{
+      reads.push(shape.places.map(r=>r[0]));
+      if(!opts.late){progress(1,'a',pic(1));release.resolve();return [{id:'a',photos:[pic(1)],candidates:[pic(5)]}]}
+      return gatherIdeaCovers(shape,media,signal,progress,{...opts,
+        page:async url=>{reads.push(url);return {page:url,html:'<title>North Bay Gardens</title><meta property="og:image" content="/gardens.jpg">'}},
+        picture:async url=>url,alternate:async()=>[]});
+    },locate:async()=>[],probe:async()=>{reads.push('probe');return []}}));
+  await new Promise(resolve=>setImmediate(resolve));
+  assert.deepEqual(reads,[['a','b'],['b'],link+'b']);
+  map.resolve();
+  const result=await work;
+  assert.deepEqual(result.shape.profiles.map(p=>p.photos[0].url),[pic(1).url,'https://example.org/gardens.jpg']);
+  assert.equal(result.shape.profiles.some(p=>p.candidates),false);
+  assert.equal(calls.length,2);
+});
+test('opening one saved idea limits the album to that place, skips its cover and rejects stale or deleted records',async()=>{
+  const {noteId,requestId:turnId,revision}=input('ideas');
+  const request={requestId:randomUUID(),turnId,noteId,placeId:'v1'};
+  const shape=readTravelReceipt({...base,places:[place,['v2','海湾公园']],profiles:[{id:'v1',photos:[pic(1)]},{id:'v2',photos:[pic(3)]}]});
+  const result={mode:'ideas',shape,requestId:turnId,revision,noteId,sourceIds:[noteId+'@'+revision]};
+  const turn={id:turnId,mode:'ideas',candidates:result};
+  const note={id:noteId,studio:{turns:[turn]}};
+  const controller=new AbortController(),read=[];
+  const opts={signal:controller.signal,readNote:()=>note,lookup:async rows=>{read.push(rows.map(r=>r[0]));return []},
+    collect:async (subset,media,signal,progress,{rank,perPlace})=>{
+      read.push(subset.profiles.map(p=>[p.id,p.photos.length]));
+      assert.equal(perPlace,7);
+      return [{id:'v1',photos:rank([pic(1),pic(2),pic(3)]),candidates:[pic(4),pic(5)]}];
+    },probe:async links=>{read.push(links.length);return [false,true]}};
+  const reply=await loadIdeaAlbum(request,opts);
+  assert.deepEqual(read,[['v1'],[['v1',0]],2]);
+  assert.deepEqual(reply,{...request,photos:[pic(2),pic(5)]});
+  assert.equal(shape.profiles[0].photos.length,1);
+  for(const wrong of [{noteId:'another'},{turnId:'another'},{placeId:'unknown'}])
+    await assert.rejects(loadIdeaAlbum({...request,...wrong},opts),/移除/);
+  assert.equal(read.length,3);
+  await assert.rejects(loadIdeaAlbum(request,{...opts,collect:async()=>{shape.places[0][2]='别区';return []}}),/移除/);
+  await assert.rejects(loadIdeaAlbum(request,{...opts,collect:async()=>{note.archivedAt='now';return []}}),/移除/);
+  controller.abort();
+  await assert.rejects(loadIdeaAlbum(request,opts),{name:'AbortError'});
 });
 test('an alternate gallery pass runs only for undersupplied places and carries the chosen connection',async()=>{
   const q=input('explore'),requests=[];

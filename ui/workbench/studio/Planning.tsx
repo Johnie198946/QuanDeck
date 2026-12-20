@@ -72,7 +72,8 @@ export function Ideas(){
       {job?.progress.text||'正在推荐地点和玩法…'}</div><IdeaText/></>}
     {!!places.length&&<MoreIdeas/>}
     {!busy&&jobs?.some(j=>j.background&&!j.cancelled)&&<div className="qds-gather" role="status">
-      <span aria-hidden="true"/>正在补充资料和实景图，可以先收藏或排行程。
+      <span aria-hidden="true"/>{jobs.some(j=>j.background&&!j.cancelled&&!j.progress.coversReady)?
+        '正在找封面和资料，可以先收藏或排行程。':'正在核对地点资料。点开卡片可查看更多照片。'}
     </div>}
     {studio.pendingCards?.map((card,i)=><ResultMarkdown documentBody text={card} key={i}/>)}
     <div className="qds-arrange-choice">

@@ -1,15 +1,55 @@
-import type {Studio,StudioPlace,StudioProgress,StudioResult,StudioTurn} from './travelStudio';
+import type {Studio,StudioPlace,StudioProgress,StudioResult,StudioTurn,TravelPhotoRef} from './travelStudio';
 import {publicImageLink} from './publicImageLink';
+
+// Preserve the list cover and reject temporary display URLs. A cover and
+// a detail photo may use different thumbnail sizes of the same file.
+export function appendIdeaPhotos(result:StudioResult,id:string,photos:TravelPhotoRef[],cover=false){
+  const profile=result.shape.profiles.find(p=>p.id===id);
+  if(!profile||result.mode!=='ideas')return;
+  const key=(url:string)=>url.replace(/\/thumb\/(.+?)\/\d+px-[^/]+$/,'/$1');
+  const seen=new Set(result.shape.profiles.flatMap(p=>p.photos.map(pic=>key(pic.url))));
+  for(const photo of photos){
+    if(!cover&&profile.photos.length>=8)break;
+    const url=publicImageLink(photo.url);
+    if(!url||!publicImageLink(photo.page)||url===photo.page||seen.has(key(url))||
+       /(?:^|\.)googleusercontent\.com$/.test(new URL(url).hostname))continue;
+    if(cover){
+      profile.photos=[photo,...profile.photos].slice(0,8);
+      return;
+    }
+    seen.add(key(url));
+    profile.photos.push(photo);
+    profile.albumLoaded=true;
+  }
+}
+
+// The reference pass can finish while a detail sheet is open. Its receipt
+// owns the text, sources and pins, but must retain that place's opened album.
+export function withOpenedAlbums(next:StudioResult,previous?:StudioResult){
+  if(next.mode!=='ideas'||previous?.mode!=='ideas'||previous.requestId!==next.requestId||
+    previous.noteId!==next.noteId||previous.revision!==next.revision)return next;
+  for(const p of previous.shape.profiles){
+    if(!p.albumLoaded)continue;
+    const row=previous.shape.places.find(r=>r[0]===p.id);
+    if(row&&next.shape.places.some(r=>r[0]===p.id&&r[1]===row[1]&&r[2]===row[2]&&r[6]===row[6]))
+      appendIdeaPhotos(next,p.id,p.photos);
+  }
+  return next;
+}
 
 // A cover lives in the running job only. Bind it to the matching receipt
 // before displaying it, even if multiple requests use the same place id.
 export function withLiveCovers(studio:Studio,places:StudioPlace[],request?:string,covers?:StudioProgress['covers']){
   if(!request||!covers?.length||!studio.turns.some(t=>t.id===request&&t.mode==='ideas'&&t.candidates&&!t.result))return places;
   return places.map(p=>{
-    if(p.turn!==request||p.profile.photos.length)return p;
+    if(p.turn!==request)return p;
     const photo=covers.find(c=>c.id===p.profile.id)?.photo;
     if(!photo||!publicImageLink(photo.url)||!publicImageLink(photo.page))return p;
-    return {...p,profile:{...p.profile,photos:[photo]}};
+    const others=p.profile.photos.filter(pic=>pic.url!==photo.url);
+    if(others.length===p.profile.photos.length&&others.length&&!p.profile.albumLoaded)return p;
+    // The native image reader has just validated and cached this URL.
+    // Keep this hint in the live projection, never in the note.
+    return {...p,profile:{...p.profile,photos:[{...photo,cached:true},...others].slice(0,8)}};
   });
 }
 

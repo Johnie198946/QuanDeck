@@ -15,10 +15,12 @@ export interface StudioRequest {
   mode:StudioMode; requestId:string; noteId:string; revision:number;
   question:string; context?:string; pictures?:string[];
 }
+export interface IdeaAlbumRequest {requestId:string;noteId:string;turnId:string;placeId:string}
 export interface StudioProgress {
   stage:'searching'|'checking'|'photos'|'rechecking'|'reconciling'|'supplement'|'costs';
   ideas?:[id:string,name:string,region:string,summary:string][];
   details?:boolean;
+  coversReady?:boolean;
   covers?:{id:string;photo:TravelPhotoRef}[];
   provider?:string; preview?:StudioResult; sources?:TravelSource[]; missing?:number; albumSearch?:string[]; alternateGallery?:boolean;
   expectedDays?:number; title?:string; text?:string; outline?:string[]; counts?:Record<string,number>; reviewCount?:number; photoCount?:number;
@@ -74,7 +76,7 @@ export function publicHours(p:TravelProfile){
 export interface TravelProfile {
   admission?:AdmissionWindow;
   id:string; address:string; intro:string; history:string; play:string; season:string; hours:string; fee:string;
-  transport:string; booking:string; tips:string; sources:string; photos:TravelPhotoRef[]; candidates?:TravelPhotoRef[]; links:[string,string][];
+  transport:string; booking:string; tips:string; sources:string; photos:TravelPhotoRef[]; candidates?:TravelPhotoRef[]; albumLoaded?:boolean; links:[string,string][];
 }
 export type JourneyMode='visit'|'train'|'bus'|'walk'|'car'|'bike'|'flight'|'boat';
 export type TimeBasis='plan'|'reference'|'dated';
@@ -244,7 +246,7 @@ export function studioPlaces(studio:Studio):StudioPlace[] {
   }
   return Array.from(unique.values(),raw=>{
     const place=tripMonth?{...raw,tripMonth}:raw;
-    const lead=place.profile.photos.length>1&&subjectCover([place],studio.seed)?.photo;
+    const lead=!place.profile.albumLoaded&&place.profile.photos.length>1&&subjectCover([place],studio.seed)?.photo;
     if(!lead||lead===place.profile.photos[0])return place;
     return {...place,profile:{...place.profile,photos:[lead,...place.profile.photos.filter(p=>p!==lead)]}};
   });

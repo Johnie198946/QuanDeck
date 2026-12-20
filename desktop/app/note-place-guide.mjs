@@ -152,8 +152,9 @@ export function matchGooglePlace(place, candidates) {
 }
 
 // This function also runs inside the trusted loopback document used by browser-restricted Maps keys.
-export async function googlePlaceGuide(place, request, matchPlace = matchGooglePlace) {
-  const fields = ['id', 'displayName', 'location', 'formattedAddress', 'primaryTypeDisplayName', 'websiteUri',
+export async function googlePlaceGuide(place, request, matchPlace = matchGooglePlace, coverOnly=false) {
+  const fields = coverOnly ? ['id','displayName','location','formattedAddress','googleMapsUri','photos','attributions'] :
+    ['id', 'displayName', 'location', 'formattedAddress', 'primaryTypeDisplayName', 'websiteUri',
     'googleMapsUri', 'internationalPhoneNumber', 'regularOpeningHours.weekdayDescriptions', 'editorialSummary',
     'rating', 'userRatingCount', 'photos', 'attributions'];
   const base = 'https://places.googleapis.com/v1/';
@@ -185,10 +186,10 @@ export async function googlePlaceGuide(place, request, matchPlace = matchGoogleP
   const references = new Map();
   for (const photo of record.photos ?? []) {
     if (/^places\/[\w-]+\/photos\/[\w-]+$/.test(photo?.name)) references.set(photo.name, photo);
-    if (references.size === 10) break;
+    if (references.size === (coverOnly ? 1 : 10)) break;
   }
   const mediaPhotos = await Promise.all(Array.from(references.values(), async photo => {
-    const media = await request(base + photo.name + '/media?maxWidthPx=1200&skipHttpRedirect=true', 'photoUri').catch(() => undefined);
+    const media = await request(base + photo.name + '/media?maxWidthPx='+(coverOnly?600:1200)+'&skipHttpRedirect=true', 'photoUri').catch(() => undefined);
     const url = link(media?.photoUri);
     if (!url || !/^https:\/\/[\w.-]+\.googleusercontent\.com\//.test(url)) return;
     const authors = (photo.authorAttributions ?? []).filter(a => a.displayName).map(a => ({

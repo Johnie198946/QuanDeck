@@ -60,8 +60,8 @@ export function searchGoogleNotePlaces(createFrame:CreateFrame,query:string,sign
   });
 }
 
-export function readGoogleNoteGuide(createFrame:CreateFrame,place:GoogleNotePoint,signal:AbortSignal) {
-  return queryPlacesFrame(createFrame,{from:place,mode:'walking',purpose:'guide'},signal,reply=>{
+export function readGoogleNoteGuide(createFrame:CreateFrame,place:GoogleNotePoint,signal:AbortSignal,coverOnly=false) {
+  return queryPlacesFrame(createFrame,{from:place,mode:'walking',purpose:'guide',...coverOnly&&{coverOnly}},signal,reply=>{
     const guide=reply.guide;
     if(guide && typeof guide.title==='string' && Array.isArray(guide.photos) && Array.isArray(guide.items))return guide;
   });

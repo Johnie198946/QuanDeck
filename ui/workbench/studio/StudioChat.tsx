@@ -58,7 +58,7 @@ function studioActivity(job:NonNullable<Job>,turn?:StudioTurn) {
   const travel=!!turn&&travelMode(turn);
   const suggesting=turn?.mode==='ideas'&&p.stage==='searching';
   const looking=travel&&!suggesting&&!job.background&&['searching','photos','costs','supplement'].includes(p.stage);
-  const label=suggesting?'正在推荐地点':job.background?'正在补充资料和实景图':
+  const label=suggesting?'正在推荐地点':job.background?(p.coversReady?'正在核对地点资料':'正在找封面和资料'):
     p.stage==='searching'&&travel?'正在查找旅行资料':progressLabel[p.stage];
   const detail=p.stage==='rechecking'&&p.reviewCount?p.reviewCount+' 项':
     p.stage==='photos'&&p.photoCount?p.photoCount+' 张':p.stage==='supplement'&&p.missing?p.missing+' 处':undefined;

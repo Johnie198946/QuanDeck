@@ -12,13 +12,13 @@ import {KNOWLEDGE_FILES,updateNote,type KnowledgeNote} from './knowledgeNotes';
 import {newTripDay,type TripPlan,type TripItem} from './tripPlan';
 import {checkProposal,checkedBrief,preserveStops,type TripBrief} from './tripBrief';
 import {period} from './tripBrief';
-import {placePreview} from './placePreview';
+import {appendIdeaPhotos,placePreview,withOpenedAlbums} from './placePreview';
 import {detachedTime} from './guideRecovery';
 import {rescheduleDay,reviewDay,fixedReason,type ShiftOptions} from './dayReflow';
 import {scheduleEntry,rideConflict,invalidateService,plannedVisits,availableTime,routeArrival} from './studioSchedule';
 import {checkedService} from './studioBudget';
 import {clockMinutes,manualBody,documentAppendix,studioContext,planFromResult,planResult,placeItem,studioPlaces,
-  type Studio,type StudioTurn,type StudioMode,type StudioProgress,type StudioResult} from './travelStudio';
+  type Studio,type StudioTurn,type StudioMode,type StudioProgress,type StudioResult,type StudioPlace} from './travelStudio';
 
 export const newStudio=(seed:string,travel:boolean):Studio=>({
   kind:travel?'travel':'note',seed,turns:[],favorites:[],clips:[]
@@ -526,6 +526,31 @@ function decodePhoto(url:string):Promise<boolean> {
   });
 }
 
+const pendingAlbums=new Map<string,Promise<void>>();
+export function openIdeaAlbum(noteId:string,place:StudioPlace){
+  const host=desktopHost();
+  if(!host?.loadIdeaAlbum||place.profile.albumLoaded||place.profile.photos.length>=8)return;
+  const turnId=place.turn,placeId=place.profile.id;
+  const key=JSON.stringify([noteId,turnId,placeId]);
+  const prior=pendingAlbums.get(key);
+  if(prior)return prior;
+  const requestId=crypto.randomUUID();
+  const task=host.loadIdeaAlbum({requestId,noteId,turnId,placeId},links=>probeStudioLinks(links,()=>false))
+    .then(async reply=>{
+      if(reply.requestId!==requestId||reply.noteId!==noteId||reply.turnId!==turnId||reply.placeId!==placeId||!reply.photos.length)return;
+      await editStudio(noteId,(_,studio)=>{
+        const turn=studio.turns.find(t=>t.id===turnId&&t.mode==='ideas');
+        const result=turn?.result??turn?.candidates;
+        const row=result?.shape.places.find(r=>r[0]===placeId);
+        if(!result||result.noteId!==noteId||result.requestId!==turnId||!row||row[1]!==place.name||
+           (row[2]||result.shape.area)!==place.region||(row[6]||row[1])!==place.local)throw Error('地点已更改或移除。');
+        appendIdeaPhotos(result,placeId,reply.photos);
+      });
+    }).finally(()=>pendingAlbums.delete(key));
+  pendingAlbums.set(key,task);
+  return task;
+}
+
 // Requests live outside React so switching tabs, opening another note and Activity
 // remounts can never submit a second run or deliver to the selected note by mistake.
 export async function loadMoreIdeas(note:KnowledgeNote){
@@ -556,7 +581,7 @@ export async function submitStudio(note:KnowledgeNote,mode:StudioMode,question:s
       if(stopped())return;
       const saved=await editStudio(id,(_,s)=>{
         const turn=s.turns.find(v=>v.id===requestId);
-        if(turn&&!turn.error&&!turn.result&&!stopped())turn.candidates=partial;
+        if(turn&&!turn.error&&!turn.result&&!stopped())turn.candidates=withOpenedAlbums(partial,turn.candidates);
       });
       const current=ownJob();
       if(mode==='ideas'&&current&&!current.background&&!current.cancelled&&
@@ -585,8 +610,8 @@ export async function submitStudio(note:KnowledgeNote,mode:StudioMode,question:s
     await editStudio(id,(current,s)=>{
       const turn=s.turns.find(t=>t.id===requestId);
       if(!turn||turn.result||stopped())throw Error('本次整理已停止。');
+      turn.result=withOpenedAlbums(result,turn.candidates);
       delete turn.candidates;
-      turn.result=result;
       if(work&&turn.work&&s.work){
         if(result.work){
           const offer=makeOffer(work,result.work,turn.id);
@@ -605,9 +630,15 @@ export async function submitStudio(note:KnowledgeNote,mode:StudioMode,question:s
     if(!active)throw ex;
     const cancelled=stopped();
     await progressSaved;
+    const covers=ownJob()?.progress.covers;
     const message=ex instanceof Error?ex.message.replace(/^Error invoking remote method '[^']+': (?:Error: )?/,''):'未收到回复。';
     await editStudio(id,(_,s)=>{
       const t=s.turns.find(v=>v.id===requestId);
+      // Keep covers already shown if this batch was stopped before the
+      // reference or map pass delivered its final receipt.
+      if(!t?.result&&t?.candidates?.mode==='ideas'){
+        for(const c of covers??[])appendIdeaPhotos(t.candidates,c.id,[c.photo],true);
+      }
       if(t?.applied&&t.candidates&&!t.result){
         t.result=t.candidates;delete t.candidates;
       }else if(t&&!t.result){

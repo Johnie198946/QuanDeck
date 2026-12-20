@@ -7,37 +7,59 @@ import type {TravelPhotoRef,StudioPlace} from '../../../src/data/travelStudio';
 import type {PlaceGuide} from '../../../src/data/noteMap';
 import {loadGuide} from '../PlaceGuidePanel';
 
-export type ViewPhoto=TravelPhotoRef & {authors?:PlaceGuide['photos'][number]['authors'];google?:boolean};
-export function useGuide(place:StudioPlace|undefined,enabled=true){
+export type ViewPhoto=TravelPhotoRef & {authors?:PlaceGuide['photos'][number]['authors'];google?:boolean;cached?:boolean};
+export function useGuide(place:StudioPlace|undefined,enabled=true,coverOnly=false){
   const [resolved,receive]=useState<{key:string;guide?:PlaceGuide}>();
+  const key=JSON.stringify([place?.turn,place?.key,coverOnly]);
   useEffect(()=>{
     if(!enabled||!place)return;
     let live=true;
-    void loadGuide(place.point,undefined).then(r=>{if(live)receive({key:place.key,guide:r.guide})},()=>{if(live)receive({key:place.key})});
+    void loadGuide(place.point,undefined,coverOnly).then(r=>{if(live)receive({key,guide:r.guide})},()=>{if(live)receive({key})});
     return ()=>{live=false};
-  },[enabled,place?.key,place?.turn]);
-  const guide=resolved?.key===place?.key?resolved?.guide:undefined;
+  },[enabled,key]);
+  const guide=resolved?.key===key&&(!coverOnly||enabled)?resolved.guide:undefined;
   const photos:ViewPhoto[]=[...(place?.profile.photos||[])];
-  if(guide)for(const p of guide.photos){
+  if(guide)for(const p of coverOnly?guide.photos.slice(0,1):guide.photos){
     if(photos.length>=8||photos.some(x=>x.url===p.url||x.page===p.source&&!p.authors)||!publicImageLink(p.url))continue;
     const page=p.source||guide.map||guide.summarySource;
     if(page)photos.push({url:p.url,page,credit:p.credit,authors:p.authors,google:!!p.authors||guide.summaryProvider==='Google Maps',caption:place?.name||guide.title});
   }
-  return {guide,photos,loading:enabled&&!!place&&resolved?.key!==place.key};
+  return {guide,photos,loading:enabled&&!!place&&resolved?.key!==key};
 }
 
+// The same verified cover can appear in chat and in the grid. Share the
+// native thumbnail read and only use the remote URL if that read fails.
+const thumbnails=new Map<string,Promise<string>>();
+function thumbnail(url:string){
+  const prior=thumbnails.get(url);
+  if(prior)return prior;
+  const request=desktopHost()?.travelPicture?.(url);
+  if(request){
+    const task=request.catch(()=>'').finally(()=>thumbnails.delete(url));
+    thumbnails.set(url,task);
+    return task;
+  }
+}
 function SourceImage({photo,alt,full,fail}:{photo:ViewPhoto;alt:string;full?:boolean;fail:()=>void}){
-  const [rescue,load]=useState('');
+  const [rescue,load]=useState<string|undefined>(()=>photo.cached&&!full?undefined:'');
   const [ready,show]=useState(false);
   const url=publicImageLink(photo.url);
-  useEffect(()=>{if(!url)fail()},[url]);
-  if(!url)return null;
+  useEffect(()=>{
+    if(!url){fail();return}
+    if(rescue!==undefined)return;
+    let live=true;
+    const task=thumbnail(url);
+    if(task)void task.then(data=>{if(live)load(data)});
+    else load('');
+    return ()=>{live=false};
+  },[url,rescue]);
+  if(!url||rescue===undefined)return null;
   return <img loading={full?'eager':'lazy'} decoding="async" referrerPolicy="no-referrer" alt={alt}
     src={rescue||url} data-ready={ready||undefined} onLoad={e=>{
       if(e.currentTarget.naturalWidth<150||e.currentTarget.naturalHeight<96)fail();else show(true);
     }} onError={()=>{
       const host=desktopHost();
-      if(rescue||photo.google||!host?.travelPicture){fail();return}
+      if(rescue||photo.google||photo.cached&&!full||!host?.travelPicture){fail();return}
       void host.travelPicture(url,full).then(load,fail);
     }}/>;
 }
@@ -77,6 +99,7 @@ export function Gallery({place,photos,loading,first,intent=""}:{intent?:string;p
     {list.length>1&&!mosaic&&<div className="qds-strip">{list.map((p,i)=><button type="button" key={p.url} aria-label={'第 '+(i+1)+' 张 · '+p.caption}
       aria-pressed={n===i} onClick={()=>pick(i)}><Picture photos={[p]} alt="" onFail={s=>drop(prev=>[...prev,s])}/></button>)}</div>}
     <figcaption><span>{[sceneHint(active,intent),mosaic||active.caption===place.name?'':active.caption].filter(Boolean).join(' · ')}</span>
+      {loading&&list.length<8&&<span role="status">正在加载更多照片…</span>}
       {mosaic?<button type="button" onClick={()=>enlarge(true)}>查看照片与出处 <Icon name="chevron-right" size={12}/></button>:null}
       {active.authors?.length?active.authors.map(a=><a key={a.name+a.url} href={a.url||active.page} rel="noreferrer" target="_blank">{a.name}</a>):null}
       <a target="_blank" rel="noreferrer" href={active.page}>{active.google?'Google Maps':active.credit||'图片来源'} <Icon name="external" size={11}/></a>

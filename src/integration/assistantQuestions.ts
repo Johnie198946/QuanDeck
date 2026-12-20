@@ -64,6 +64,8 @@ export interface AssistantQuestionBridge {
   composeSentence?(input:import('../data/agentCard').CardQuery,check?:(links:[string,string][])=>Promise<(boolean|null)[]>):Promise<import('../data/agentCard').CardReply>;
   composeStudio?(input:import('../data/travelStudio').StudioRequest,
     check?:(links:[string,string][])=>Promise<(boolean|null)[]>):Promise<import('../data/travelStudio').StudioResult>;
+  loadIdeaAlbum?(input:import('../data/travelStudio').IdeaAlbumRequest,
+    check?:(links:[string,string][])=>Promise<(boolean|null)[]>):Promise<import('../data/travelStudio').IdeaAlbumRequest & {photos:import('../data/travelStudio').TravelPhotoRef[]}>;
   travelPicture?(url:string,full?:boolean):Promise<string>;
   expandKnowledge?(input: NoteQuestionRequest): Promise<NoteQuestionAnswer>;
   answerProjectChat?(input: ProjectQuestionRequest): Promise<ProjectQuestionAnswer>;

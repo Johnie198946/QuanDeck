@@ -3,6 +3,7 @@ import {relayNoteQuestion,readPublicKnowledgeSource,readPublicStoryImage} from '
 import {outputGuide,unpack,galleryGuide} from './travel-contract.mjs';
 import {readTravelReceipt,publicLink,previewIdeas} from './travel-receipt.mjs';
 import {readIdeas,attachIdeaArticles,findIdeaSources,addedIdeaPages} from './travel-ideas.mjs';
+import {gatherIdeaCovers} from './travel-idea-photos.mjs';
 import {publicStops} from './travel-locations.mjs';
 import {photoGuide,shapePictures} from './travel-sight.mjs';
 import {budgetTasks,priceGuide,readBudget,applyPlaceFees,incompleteExpenses,lodgingGuide} from './travel-budget.mjs';
@@ -30,7 +31,7 @@ function preview(text) {
 // An agent reply remains a note reply. Reuse the selected provider, conversation,
 // approval callback, cancellation, source binding and receipt check on EVERY pass.
 export async function composeStudio(input,{connection,assist,signal,askAgentPermission,progress=()=>{},current,
-  railCache,nativeImage,parseWorkAnswer,readCardMedia,evidence=enrich,photos=gatherGalleries,locate=publicStops,probe,shuttles=enrichShuttles,reader=readPublicKnowledgeSource}) {
+  railCache,nativeImage,parseWorkAnswer,readCardMedia,evidence=enrich,photos=input?.mode==='ideas'?gatherIdeaCovers:gatherGalleries,locate=publicStops,probe,shuttles=enrichShuttles,reader=readPublicKnowledgeSource}) {
   const {mode,noteId,requestId,revision,question,context=''}=input || {};
   const ideas=mode==='ideas';
   if(!['note','write','ideas','consult','explore','plan','pictures'].includes(mode) ||
@@ -116,11 +117,11 @@ export async function composeStudio(input,{connection,assist,signal,askAgentPerm
   let albums;
   const covers=[];
   const startAlbums=async (media,subject=shape)=>{
-    const stop=AbortSignal.any([signal,AbortSignal.timeout(27000)]);
-    // Share a single verified cover per place as soon as its bytes arrive.
-    // Keep the full album and final ranking for the bound receipt.
-    const offset=subject===shape?0:shape.profiles.reduce((n,p)=>n+p.photos.length,0);
-    try{return await photos(subject,media,stop,(count,id,photo)=>{
+    const stop=AbortSignal.any([signal,AbortSignal.timeout(ideas?13000:27000)]);
+    // Late source replies may mutate the same profiles during this pass.
+    // Keep each cover worker bound to its starting set of pages.
+    const offset=covers.length;
+    try{return await photos(ideas?structuredClone(subject):subject,media,stop,(count,id,photo)=>{
       const photoCount=offset+count;
       if(stop.aborted)return;
       if(ideas&&photo&&subject.profiles.some(p=>p.id===id)&&!covers.some(p=>p.id===id)
@@ -133,7 +134,8 @@ export async function composeStudio(input,{connection,assist,signal,askAgentPerm
         }
       }
       report('photos',{photoCount});
-    })}catch{return []}
+    },ideas?{nativeImage,known:covers.map(c=>c.photo),late:subject!==shape}:undefined)}catch{return []}
+    finally{if(ideas&&subject===shape)report('photos',{coversReady:true})}
   };
   const shareIdeas=()=>report('photos',{details:true,preview:structuredClone(result)});
   const check=async (value,previousPoints,recheck=false)=>{
@@ -157,13 +159,21 @@ export async function composeStudio(input,{connection,assist,signal,askAgentPerm
     return {...ground,shuttles:rides};
   };
   report('checking',{text:shape.answer,outline:shape.days.map(d=>d.name),preview:ideas?structuredClone(result):result});
-  // The source pass and native image search start together. A slower public
-  // page is useful even if the gallery has already returned a cover.
+  // The source pass and native image search start together. Read a late
+  // page for photos only when its location is still missing a cover.
   const sources=ideas&&findIdeaSources(shape,guide=>ask(guide,undefined,'idea-sources',randomUUID()))
-    ?.then(ids=>{
+    ?.then(async ids=>{
       if(ids.length)shareIdeas();
-      return albums?ids:[];
-    }).catch(()=>[]);
+      // Pages received before onMedia are already in the first snapshot.
+      // Otherwise start the missing covers as soon as that search settles,
+      // even if the map resolver is still working.
+      if(!albums||!ids.length)return {ids:[],extra:[]};
+      const initial=await albums;
+      guard();
+      const missing=shape.places.filter(([id])=>ids.includes(id)&&!covers.some(c=>c.id===id)&&
+        !initial.some(a=>a.id===id&&a.photos?.length));
+      return {ids,extra:missing.length?startAlbums([],addedIdeaPages(shape,missing)):[]};
+    }).catch(()=>({ids:[],extra:[]}));
   let ground=await check(shape);
   if(mode==='plan'){
     alignRail(shape,ground);
@@ -240,6 +250,12 @@ export async function composeStudio(input,{connection,assist,signal,askAgentPerm
       const album=galleries.find(v=>v.id===p.id);
       if(album?.point?.id===p.id&&!ground.points?.some(x=>x.id===p.id))(ground.points??=[]).push(album.point);
       const confirmed=album?.photos||[];
+      if(ideas){
+        const lead=covers.find(c=>c.id===p.id)?.photo;
+        p.photos=lead?[lead]:pictureCandidates(confirmed,covers.map(c=>c.photo)).slice(0,1);
+        delete p.candidates;
+        continue;
+      }
       const direct=pictureCandidates([...(album?.candidates||[]).slice(0,7),...p.photos,...(album?.candidates||[]).slice(7)],confirmed);
       p.photos=confirmed;
       if(confirmed.length<5){
@@ -255,18 +271,18 @@ export async function composeStudio(input,{connection,assist,signal,askAgentPerm
       guard();
     };
     await inspect();
-    const needsMore=p=>p.photos.length+(probe?0:(p.candidates?.length||0))<5;
+    if(ideas)for(const row of shape.places)row[9]=row[10]='';
+    const needsMore=p=>ideas?!p.photos.length:p.photos.length+(probe?0:(p.candidates?.length||0))<5;
     if(sources){
       result.ground=ground;
       shareIdeas();
-      const late=await sources;
+      const {ids:late,extra:additional}=await sources;
       guard();
       const subset=rows=>({...shape,places:rows,profiles:shape.profiles.filter(p=>rows.some(row=>row[0]===p.id))});
       const added=shape.places.filter(p=>late.includes(p[0]));
-      const sparse=added.filter(row=>shape.profiles.some(p=>p.id===row[0]&&needsMore(p)));
       const unlocated=added.filter(row=>!ground.points?.some(p=>p.id===row[0]));
       const [extra,points]=await Promise.all([
-        sparse.length?startAlbums([],addedIdeaPages(shape,sparse)):[],
+        additional,
         unlocated.length?locate(subset(unlocated),ground.media,/日本/.test(shape.area),japanStation,
           AbortSignal.any([signal,AbortSignal.timeout(9000)])).catch(()=>[]):[],
       ]);
@@ -274,9 +290,9 @@ export async function composeStudio(input,{connection,assist,signal,askAgentPerm
       for(const point of points)if(unlocated.some(r=>r[0]===point.id))(ground.points??=[]).push(point);
       for(const album of extra){
         const profile=shape.profiles.find(p=>p.id===album.id);
-        if(!profile)continue;
-        profile.photos.push(...pictureCandidates(album.photos??[],profile.photos).slice(0,8-profile.photos.length));
-        profile.candidates=pictureCandidates([...(profile.candidates??[]),...(album.candidates??[])],profile.photos);
+        if(!profile||profile.photos.length)continue;
+        const lead=covers.find(c=>c.id===album.id)?.photo;
+        profile.photos=lead?[lead]:pictureCandidates(album.photos??[],shape.profiles.flatMap(p=>p.photos)).slice(0,1);
       }
       if(extra.length)await inspect();
     }

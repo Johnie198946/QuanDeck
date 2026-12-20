@@ -1,6 +1,6 @@
 // Look up public data by the local names in the returned itinerary.
 // No requests contain the prompt, personal notes, cookies or credentials.
-import {bathArticle,usefulImage,describeScene,completeNamedPhotos,assortedPhotos} from './travel-albums.mjs';
+import {bathArticle,usefulImage,describeScene,completeNamedPhotos,namedCovers,assortedPhotos} from './travel-albums.mjs';
 import {datedRailSearch,pricePublishedServices} from './travel-connections.mjs';
 import {publicStops} from './travel-locations.mjs';
 import {depictedPhotos} from './note-place-guide.mjs';
@@ -275,7 +275,8 @@ export async function enrich(shape,signal,progress=()=>{},winter=false,previousP
  const out={at:new Date().toISOString(),media:[],rail:[],windows:[],holidays:[],feed:''};
  const busTask=placesOnly?undefined:operatorLookups(evidence.map(v=>v?.[2]),signal).then(v=>{out.bus=v.tables;out.ships=v.ships;if(v.tables.length||v.ships.length)progress('bus',v.tables.length+v.ships.length)}).catch(()=>{});
  winter=!!winter||snowPattern.test([shape.title,shape.answer,...days.map(d=>d.name)].join(" "));
- const photoTask=gallery(places,signal,winter).then(v=>{out.media=v;progress('media',v.filter(p=>p.image).length)}).catch(()=>{});
+ const mediaSignal=placesOnly?AbortSignal.any([signal,AbortSignal.timeout(5000)]):signal;
+ const photoTask=gallery(places,mediaSignal,winter&&!placesOnly).then(v=>{out.media=v;progress('media',v.filter(p=>p.image).length)}).catch(()=>{});
  const isJP=evidence.some(r=>/\.jreast\.co\.jp|\.go\.jp|\.or\.jp|\.lg\.jp/.test(r[2]))||/日本/.test(shape.area||'');
  // Both use the same disambiguated media. Album reads needn't wait for map pins.
  const pointsTask=photoTask.then(()=>{
@@ -551,6 +552,13 @@ export async function listedWindows(leg,date,places,hols,signal){
  return result.sort((a,b)=>a.dep.localeCompare(b.dep))
 }
 
+export async function coverAlternatives(place,aliases,article,signal){
+ if(article?.entity){
+  const direct=await depictedPhotos(url=>obj(url,signal),article.entity,file=>usefulImage(file,place[3])).catch(()=>[]);
+  if(direct.length)return direct.map(({url,source,credit})=>({url,page:source,credit,caption:place[1]}));
+ }
+ return signal.aborted?[]:namedCovers(place,aliases,obj,signal);
+}
 // Query only the Commons category attached to the matched article. An image of
 // another result in the same town is never used to fill gaps in this gallery.
 export async function commonsPictures(subjects,signal,records=[]) {

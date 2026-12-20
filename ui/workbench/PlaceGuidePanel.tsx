@@ -93,8 +93,8 @@ function guideIssue(error:unknown) {
 
 const pendingGuides=new Map<string,Promise<GuideCheck>>();
 
-export function loadGuide(place:ReadingPlace,noteId:string|undefined) {
-  const key=placeCheckKey(place), identity=JSON.stringify([noteId,key]);
+export function loadGuide(place:ReadingPlace,noteId:string|undefined,coverOnly=false) {
+  const key=placeCheckKey(place), identity=JSON.stringify([noteId,key,coverOnly]);
   const active=pendingGuides.get(identity);
   if(active)return active;
   const work=(async()=>{
@@ -104,15 +104,15 @@ export function loadGuide(place:ReadingPlace,noteId:string|undefined) {
     let guide:PlaceGuide|undefined;
     let issue:GuideCheck['issue'];
     if(host?.googleNoteMapFrame) {
-      try {guide=await readGoogleNoteGuide(route=>host.googleNoteMapFrame!(route),point,AbortSignal.timeout(16000));}
+      try {guide=await readGoogleNoteGuide(route=>host.googleNoteMapFrame!(route),point,AbortSignal.timeout(16000),coverOnly);}
       catch(error){issue=guideIssue(error);}
     }
-    if(host?.notePlaceGuide && !(guide?.summary && guide.photos.length>=3)) {
+    if(!coverOnly && host?.notePlaceGuide && !(guide?.summary && guide.photos.length>=3)) {
       const wiki=await host.notePlaceGuide({...point,lat:guide?.lat??lat,lon:guide?.lon??lon,wikiOnly:!!host.googleNoteMapFrame}).catch(()=>undefined);
       if(wiki)guide=supplement(guide,wiki);
     }
     if(!guide && !issue)issue=guideIssue(undefined);
-    if(noteId && host?.compareKnowledge){
+    if(!coverOnly && noteId && host?.compareKnowledge){
       try {
         await updateTravelSnapshots(noteId,snapshots=>{
           const guides=snapshots.guides??={};

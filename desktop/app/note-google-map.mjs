@@ -42,6 +42,7 @@ export function noteMapRequest(input,glyphs=travelSymbols) {
     from: stop(input.from), ...(input.to && {to:stop(input.to)}), mode:input.mode,
     ...(stops && {stops}), ...((legs || legacySegments) && {legs:legs || legacySegments}),
     ...(input.showSequence===true && !operation && {showSequence:true}),
+    ...(operation==='guide' && input.coverOnly===true && {coverOnly:true}),
     ...(operation==='lookup' && input.textOnly===true && {textOnly:true}), ...(operation==='routeOnly' && input.googleOnly===true && {googleOnly:true}), ...(operation && {[operation]:true}), ...(input.nativeJourneys === true && !operation && {nativeJourneys:true}),
   };
 }
@@ -150,7 +151,7 @@ export async function runNoteMap(queryJourney, referenceJourney, getPlaceGuide, 
     };
     if (noteMap.guide) {
       try {
-        const guide = await getPlaceGuide(from, request, matchPlace);
+        const guide = await getPlaceGuide(from, request, matchPlace, noteMap.coverOnly);
         parent.postMessage(guide ? {guide} : {guideError:'Google Maps 暂未匹配到这个地点。'}, 'quandeck://app');
       } catch (error) {
         parent.postMessage({guideError:error.name === 'TimeoutError' ? 'Google 地点详情查询超时。' : error.message}, 'quandeck://app');

@@ -1,10 +1,10 @@
 import {sceneHint} from '../../../src/data/placeContinuity';
-import {useLayoutEffect,useRef,useState,useMemo} from 'react';
+import {useEffect,useLayoutEffect,useRef,useState,useMemo} from 'react';
 import {ModalDialog,DialogCloseButton} from '../../../src/components/ui/ModalDialog';
 import {Icon} from '../../../src/components/ui/Icon';
 import {plannedVisits,routeArrival} from '../../../src/data/studioSchedule';
 import {publicHours,discoveryOrder,inspirationQuery,subjectCover,nearbyPlaces,placeItem,pointUrl,travelDay,type StudioPlace} from '../../../src/data/travelStudio';
-import {editStudio,setFavorite} from '../../../src/data/studioStore';
+import {editStudio,openIdeaAlbum,setFavorite} from '../../../src/data/studioStore';
 import {Mark} from './StudioTools';
 import {compactDate} from './Schedule';
 import {Gallery,Picture,useGuide} from './Pictures';
@@ -23,11 +23,15 @@ function Favorite({place}:{place:StudioPlace}){
 }
 export function PlaceTile({place}:{place:StudioPlace}){
   const {open,arrange,plan,studio,jobs}=useStudio();
-  const lookup=jobs?.find(j=>j.id===place.turn&&j.background&&!j.cancelled);
-  // If the native album is empty, the display-only guide can already help
-  // while the source lookup continues. Never persist its temporary images.
-  const {photos,loading}=useGuide(place,!place.profile.photos.length&&(!lookup||!!lookup.progress.preview?.ground));
-  const finding=lookup&&!photos.length;
+  const turn=studio.turns.find(t=>t.id===place.turn);
+  const ideas=turn?.mode==='ideas';
+  const lookup=jobs?.find(j=>j.id===place.turn);
+  const [broken,fail]=useState<string>();
+  const missing=!place.profile.photos.length||place.profile.photos.every(p=>p.url===broken);
+  const finding=ideas&&missing&&lookup&&!lookup.cancelled&&!lookup.progress.coversReady;
+  // The optional map provider can rescue a missing cover while references
+  // are still arriving. Its temporary URL belongs to this view only.
+  const {photos,loading}=useGuide(place,missing&&!finding&&!lookup?.cancelled&&!turn?.stopped,ideas);
   const visit=plannedVisits(plan,place.key)[0];
   const pass=!visit?routeArrival(plan,place.key):undefined;
   const day=visit?.day??pass?.day??-1;
@@ -35,7 +39,7 @@ export function PlaceTile({place}:{place:StudioPlace}){
   return <article className="qds-tile">
     <button type="button" className="qds-tile-open" aria-label={'查看'+place.name} onClick={()=>open(place)}>
       <span className={'qds-visual'+(loading||finding?' qds-wave':'')}>
-        <Picture photos={photos} alt={place.name}/>
+        <Picture photos={photos} alt={place.name} onFail={fail}/>
         {photos.length>1&&<small><Icon name="picture" size={12}/>{photos.length}</small>}
         {day>=0&&<b>{date?compactDate(date,day):'第 '+(day+1)+' 天'} {pass?'途经':'已排'}</b>}
       </span>
@@ -120,13 +124,24 @@ const search=(p:StudioPlace,site:'social'|'web'|'image')=>{
   return site==='social'?'https://www.xiaohongshu.com/search_result?keyword='+key:'https://www.google.com/search?'+(site==='image'?'tbm=isch&':'')+'q='+key;
 };
 export function PlaceSheet({initial,close,photo}:{initial:StudioPlace;close:()=>void;photo?:string}){
-  const {places,arrange,locate,ask,busy,plan,studio}=useStudio();
+  const {note,places,arrange,locate,ask,busy,plan,studio}=useStudio();
   const [stack,set]=useState<{place:StudioPlace;top:number}[]>([{place:initial,top:0}]);
   const current=stack.at(-1)!;
   const place=places.find(p=>p.key===current.place.key)||current.place;
   const {profile:p}=place;
   const scheduled=plannedVisits(plan,place.key).length>0;
   const pass=scheduled?undefined:routeArrival(plan,place.key);
+  const ideas=studio.turns.some(t=>t.id===place.turn&&t.mode==='ideas');
+  const [fetching,setFetching]=useState(false);
+  useEffect(()=>{
+    const work=ideas&&openIdeaAlbum(note.id,place);
+    setFetching(!!work);
+    if(!work)return;
+    let live=true;
+    const done=()=>{if(live)setFetching(false)};
+    void work.then(done,done);
+    return ()=>{live=false};
+  },[note.id,ideas,place.turn,p.id]);
   const {photos,guide,loading}=useGuide(place,p.photos.length<5||!p.address);
   const more=nearbyPlaces(place,places,stack.map(s=>s.place.key));
   const box=useRef<HTMLDivElement>(null);
@@ -141,7 +156,7 @@ export function PlaceSheet({initial,close,photo}:{initial:StudioPlace;close:()=>
     <header>{stack.length>1&&<button type="button" className="qds-action" onClick={back}><Icon name="chevron-left" size={16}/>返回</button>}
       <strong>{place.name}</strong><Favorite place={place}/><DialogCloseButton label="关闭详情" onClick={close}/></header>
     <div className="qds-dialog-scroll" ref={box} key={place.key}>
-      <Gallery intent={studio.seed} key={place.key} first={initial.key===place.key?photo:undefined} place={place} photos={photos} loading={loading}/>
+      <Gallery intent={studio.seed} key={place.key} first={initial.key===place.key?photo:undefined} place={place} photos={photos} loading={fetching||loading}/>
       <div className="qds-desc">
         <span className="qds-meta">{[place.region,place.kind,place.local!==place.name?place.local:''].filter(Boolean).join(' · ')}</span>
         <a href={pointUrl(place.point)} target="_blank" rel="noreferrer" className="qds-address"><Icon name="map-pin" size={15}/>{[address,place.pinLabel&&'定位点 · '+place.pinLabel].filter(Boolean).join('　')||'在 Google 地图查看位置'}<Icon name="external" size={12}/></a>

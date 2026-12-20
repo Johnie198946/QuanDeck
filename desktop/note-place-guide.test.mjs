@@ -1,6 +1,7 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {createPlaceGuide,googlePlaceGuide,matchGooglePlace} from './app/note-place-guide.mjs';
+import {noteMapRequest} from './app/note-google-map.mjs';
 
 test('mixed-script saved stop uses the matched article and only its own travel listing',async()=>{
   const requests=[];
@@ -92,6 +93,25 @@ test('a rebranded hotel needs a distinctive full-word prefix plus unambiguous po
   assert.equal(byId?.title,'全新品牌');
 });
 
+test('the list fallback requests one thumbnail without triggering a full Google guide',async()=>{
+  const req={from:{label:'Gallery',placeId:'Site_id'},mode:'walking',purpose:'guide',coverOnly:true};
+  const query=noteMapRequest(req);
+  assert.equal(query.coverOnly,true);
+  assert.equal(noteMapRequest({...req,purpose:'search'}).coverOnly,undefined);
+  assert.equal(noteMapRequest({...req,coverOnly:'true'}).coverOnly,undefined);
+  const media=[];
+  const guide=await googlePlaceGuide(query.from,async (url,fields)=>{
+    if(!url.includes('/media?')){
+      assert.doesNotMatch(fields,/rating|editorialSummary|regularOpeningHours/);
+      return {displayName:{text:'Gallery'},photos:[null,...[1,2,3].map(i=>({name:'places/Site_id/photos/photo_'+i,
+        authorAttributions:[{displayName:'Photographer '+i}],googleMapsUri:'https://maps.google.com/?photo='+i}))]};
+    }
+    media.push(url);return {photoUri:'https://lh3.googleusercontent.com/fixture1'};
+  },matchGooglePlace,query.coverOnly);
+  assert.equal(media.length,1);
+  assert.match(media[0],/photo_1\/media\?maxWidthPx=600/);
+  assert.deepEqual(guide.photos.map(p=>p.credit),['Photographer 1']);
+});
 test('one failed photo does not hide the remaining Google gallery or its individual credits', async()=>{
   const media=[];
   const references=Array.from({length:12},(_,i)=>({name:'places/Site_id/photos/photo_'+i,
