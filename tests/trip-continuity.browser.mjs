@@ -6,7 +6,7 @@ const {chromium}=await import(process.env.QUANDECK_PLAYWRIGHT_MODULE||'playwrigh
 const origin=process.env.QUANDECK_UI_URL||'http://127.0.0.1:4173';
 const key='quandeck.personal-knowledge.v1';
 const browser=await chromium.launch({channel:'chrome',headless:true});
-const names=['水岸寺','星光夜市','林间塔','大湾公园','湖边步道','山脚广场','旧城南门','石桥街','山顶车站'];
+const names=['水岸寺','星光夜市','林间塔','大湾公园','湖边步道','山脚广场','旧城南门','石桥街','山顶车站','渔人码头','港口广场','美术馆'];
 const reply=(req,data)=>({projectId:req.projectId,requestId:req.requestId,connectionId:req.connectionId,
   tool:'codex',contextPolicy:'new-agent-session',toolPolicy:'agent-defaults',sourceSessionId:'fixture',
   output:{answer:JSON.stringify(data)}});
@@ -108,11 +108,16 @@ try{
   assert.ok(requests.at(-1).expandIdeas.seen.some(p=>p[0]==='水岸寺'));
   assert.match(requests.at(-1).context,/寺庙和夜市/);
   assert.doesNotMatch(requests.at(-1).context,/周末再逛/);
-  await page.waitForFunction(()=>{
-    const item=document.querySelector('.qds-ideas [aria-label="查看旧城南门"]');
+  const centered=place=>page.waitForFunction(label=>{
+    const item=document.querySelector('.qds-ideas [aria-label="查看'+label+'"]');
     const card=item?.getBoundingClientRect(),frame=item?.closest('.qds-scroll')?.getBoundingClientRect();
     return frame&&card&&Math.abs(card.top+card.height/2-frame.top-frame.height/2)<frame.height*.27;
-  });
+  },place);
+  await centered('旧城南门');
+  await page.locator('.qds-ideas').evaluate(el=>{el.closest('.qds-scroll').scrollTop=0});
+  await page.locator('.qds-suggestions .qds-more-ideas').click();
+  await centered('渔人码头');
+  assert.ok(requests.at(-1).expandIdeas.seen.some(p=>p[0]==='旧城南门'));
   await tab('探索').click();
   await page.getByLabel('说说想玩什么').fill('沿江');
   await tab('地图').click();await tab('探索').click();

@@ -26,7 +26,7 @@ import {scheduleEntry,rideConflict,invalidateService,plannedVisits,availableTime
 import {settledPlan} from './maps/settledPlan';
 import {captureVisitAdvice} from './visitAdvice';
 import {checkedService} from './studioBudget';
-import {clockMinutes,manualBody,documentAppendix,studioContext,planFromResult,planResult,placeItem,studioPlaces,moreIdeasQuestion,
+import {clockMinutes,manualBody,documentAppendix,studioContext,planFromResult,planResult,placeItem,studioPlaces,
   type Studio,type StudioTurn,type StudioMode,type StudioProgress,type StudioResult,type StudioPlace,type StudioIntent,type StudioRequest} from './travelStudio';
 
 // The bridge receives no draft or note ID. Sending never waits on this hint.
@@ -676,9 +676,6 @@ export function openIdeaAlbum(noteId:string,place:StudioPlace){
 
 // Requests live outside React so switching tabs, opening another note and Activity
 // remounts can never submit a second run or deliver to the selected note by mistake.
-export async function loadMoreIdeas(note:KnowledgeNote){
-  if(!studioJob(note.id)&&!expandingIdeas(note))return submitStudio(note,'ideas',moreIdeasQuestion,undefined,undefined,{expandIdeas:true});
-}
 export function expandingIdeas(note:KnowledgeNote){
   return studioJobs(note.id)?.some(j=>!j.cancelled&&j.progress.batchesReady===false&&note.studio?.turns.some(t=>t.id===j.id&&t.expansion));
 }
