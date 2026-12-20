@@ -3,9 +3,9 @@ import type {StudioProgress,StudioResult} from '../../../src/data/travelStudio';
 import type {PlanningProgress} from '../../../src/data/itineraryDraft';
 
 const state={waiting:'待核',running:'进行中',done:'已完成',partial:'待确认',skipped:'暂无项目'};
-export function PlanChecks({value,live=false}:{value:PlanningProgress;live?:boolean}){
+export function PlanChecks({value,live=false,answer=''}:{value:PlanningProgress;live?:boolean;answer?:string}){
   const summary=[value.flexible&&'日期待定，暂按建议时段安排',value.sample&&'天数待定，先排一天',
-    value.omitted?.length&&'暂未排入 '+value.omitted.join('、')].filter(Boolean);
+    value.omitted?.length&&!answer.includes('还没排入'+value.omitted.join('、'))&&'暂未排入 '+value.omitted.join('、')].filter(Boolean);
   const labels=[['sources','地点资料'],['route','路线复核'],['costs','费用估算']] as const;
   return <>
     {!!summary.length&&<p className="qds-meta">{summary.join(' · ')}</p>}

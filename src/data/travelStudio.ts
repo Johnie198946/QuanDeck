@@ -491,7 +491,11 @@ export function planResult(studio:Studio){
 }
 export const dayHeading=(day:TripDay,i:number,start?:string)=>{
   const date=travelDay(start,i);
-  return [date?date.slice(5).replace('-',' 月 ')+' 日':'第 '+(i+1)+' 天',day.title].filter(Boolean).join('  ');
+  const label=date?date.slice(5).replace('-',' 月 ')+' 日':'第 '+(i+1)+' 天';
+  const prefix=day.title?.match(/^(?:(\d{4})\s*年\s*)?(\d{1,2})\s*月\s*(\d{1,2})\s*日(?:\s*[｜|·\-—：:]\s*|\s+|$)/);
+  const repeats=date&&prefix&&(!prefix[1]||date.startsWith(prefix[1]))&&
+    Number(date.slice(5,7))===Number(prefix[2])&&Number(date.slice(8,10))===Number(prefix[3]);
+  return [label,repeats?day.title.slice(prefix[0].length):day.title].filter(Boolean).join('  ');
 };
 export function dayBody(day:TripDay,i:number,start?:string,ledger?:ReturnType<typeof budgetFor>,result?:StudioResult) {
   const {base,food}=day.advice??{},tip=currentReminder(day,i,result);

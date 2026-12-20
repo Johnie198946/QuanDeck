@@ -135,6 +135,9 @@ dialog.qds-modal.qds-trip-setup[open] {width:min(508px,calc(100vw - 28px));borde
 .qds-proposed-day>div{display:flex;gap:15px;align-items:baseline;margin-top:14px;padding:12px 5px 0;border-top:1px solid var(--qr-line)}
 .qds-proposed-day time{min-width:87px;font-size:13px;font-weight:550;font-variant-numeric:tabular-nums}
 .qds-proposed-day>div strong{font-size:14px;font-weight:600}
+.qds-day-checks{margin:12px 0 0;padding:10px 14px 10px 30px;line-height:1.65;font-size:13px;overflow-wrap:anywhere;
+  border-radius:10px;color:var(--qr-warning);background:color-mix(in srgb,var(--qr-warning) 6%,transparent)}
+.qds-day-checks>li+li{margin-top:4px}
 
 .qds-fields .qds-clock{display:grid;gap:5px;min-width:0}
 .qds-clock>div{display:flex;align-items:center;position:relative}

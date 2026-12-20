@@ -194,6 +194,15 @@ export function Draft({turn:opened,close}:{turn:StudioTurn;close:()=>void}){
   const travel=turn.mode==='plan';
   const issue=travel&&!turn.applied?checkProposal(studio,current,turn):'';
   const valid=travel?!issue:!!s.document;
+  const warnings=useMemo(()=>{
+    const days=Array.from({length:s.days.length},()=>new Set<string>()),urgent=new Set<string>();
+    for(const {why,level,day} of remainingReview(r)){
+      const local=travel&&days[day-1];
+      if(!local||level>=40)urgent.add((local?'第 '+day+' 天 · ':'')+why);
+      else local.add(why);
+    }
+    return {days,urgent};
+  },[r,s.days.length,travel]);
   const [source]=useState(note);
   const stale=source.revision!==note.revision||source.projectTripPlan?.revision!==current?.revision;
   const [confirm,replace]=useState(false);
@@ -212,20 +221,26 @@ export function Draft({turn:opened,close}:{turn:StudioTurn;close:()=>void}){
     <div className="qds-dialog-scroll">
       {!travel&&s.document?<><details><summary>对照当前正文</summary><ResultMarkdown text={note.body}/></details><ResultMarkdown text={s.document}/></>:<>
         <p>{s.answer}</p>
-        {r.planning&&<PlanChecks value={running?.progress.planning||r.planning} live={!!running}/>}
+        {r.planning&&<PlanChecks value={running?.progress.planning||r.planning} live={!!running} answer={s.answer}/>}
         {r.planning&&running&&<p className="qds-meta">当前时段为建议。采用后，后台核对不会替你改动日程。</p>}
         {!turn.applied&&!!previous&&<details open><summary>当前 {current!.days.length} 天 · {previous} 项，采用后将替换日程</summary>
           {current!.days.map((d,i)=><p className="qds-meta" key={d.id}>{dayHeading(d,i,current!.schedule?.startDate)}　{d.items.map(v=>[v.visitTime?.start,v.title].join(' ')).join(' · ')}</p>)}</details>}
-        {issue&&<p role="alert" className="qds-risk">{issue}</p>}{remainingReview(r).map((v,i)=><p key={i} className="qds-risk">{v.why}</p>)}
+        {issue&&<p role="alert" className="qds-risk">{issue}</p>}
+        {[...warnings.urgent].map(v=><p key={v} className="qds-risk">{v}</p>)}
         {plan.days.map((d,i)=>{
+          const checks=Array.from(warnings.days[i]||[]);
           const stops=d.items.filter(t=>t.journey?.mode==='visit');
           const photos=subjectCover(gallery.filter(p=>stops.some(t=>t.journey?.placeKey===p.key)),studio.seed);
           const span=[d.items[0]?.visitTime?.start,d.items.at(-1)?.journey?.end].filter(Boolean).join(' – ');
           return <details className="qds-proposed-day" key={r.planning?i:d.id} open={r.planning&&!i}><summary>
             {photos?<span className="qds-visual"><Picture photos={[photos.photo]} alt={photos.place.name}/></span>:<b>{i+1}</b>}
-            <span><strong>{dayHeading(d,i,s.start)}</strong><small>{span}　{d.items.length} 项安排</small></span>
+            <span><strong>{dayHeading(d,i,s.start)}</strong><small>{span}　{d.items.length} 项安排
+              {!!checks.length&&<span className="qds-risk">　{checks.length} 项待核对</span>}</small></span>
             <Icon name="chevron-down" size={15}/>
           </summary>
+          {!!checks.length&&<ul className="qds-day-checks" aria-label={'第 '+(i+1)+' 天待核对'}>
+            {checks.map(v=><li key={v}>{v}</li>)}
+          </ul>}
           {dayBody(d,i,s.start,ledger,r).split('\n\n').slice(1).map((text,j)=>{
             const [when,...rest]=text.split('  ');
             const [label,...detail]=rest;
