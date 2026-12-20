@@ -20,8 +20,8 @@ import {AgentLogo} from '../../../src/components/ui/AgentLogo';
 import {TOOL_LABELS,type ToolId} from '../../../src/integration/contracts';
 import {ResultMarkdown} from '../../../src/components/results/ResultDocument';
 import {editStudio,applyDraft,acceptItinerary,insertStudioCard,stopStudio,type studioJob} from '../../../src/data/studioStore';
-import {dayHeading,dayBody,subjectCover,modeName,studioContext,planFromResult,resultPlaces,referenceSources,travelIntent,planIntent,
-  draftDayLabel,type StudioTurn,type StudioMode,type StudioProgress,type StudioResult} from '../../../src/data/travelStudio';
+import {dayHeading,dayBody,subjectCover,modeName,studioContext,planFromResult,resultPlaces,referenceSources,travelIntent,planIntent,placeIdeaIntent,
+  draftDayLabel,previousIdeaPlaces,type StudioPlace,type StudioTurn,type StudioMode,type StudioProgress,type StudioResult} from '../../../src/data/travelStudio';
 import {ReceiptFlightCards} from '../ReceiptFlightCards';
 import {Picture} from './Pictures';
 import {MoreIdeas,IdeaText} from './IdeaBatch';
@@ -57,8 +57,9 @@ function studioActivity(job:NonNullable<Job>,turn?:StudioTurn) {
   const p=job.progress;
   const travel=!!turn&&travelMode(turn);
   const suggesting=turn?.mode==='ideas'&&p.stage==='searching';
-  const looking=travel&&!suggesting&&!job.background&&['searching','photos','costs','supplement'].includes(p.stage);
-  const label=suggesting?'正在推荐地点':job.background?(p.coversReady?'正在核对地点资料':'正在找封面和资料'):
+  const waiting=turn?.mode==='consult'&&p.stage==='searching'&&!p.sources?.length;
+  const looking=travel&&!suggesting&&!waiting&&!job.background&&['searching','photos','costs','supplement'].includes(p.stage);
+  const label=suggesting?'正在推荐地点和玩法':waiting?'正在处理旅行问题':job.background?(p.coversReady?'正在核对地点资料':'正在找封面和资料'):
     p.stage==='searching'&&travel?'正在查找旅行资料':progressLabel[p.stage];
   const detail=p.stage==='rechecking'&&p.reviewCount?p.reviewCount+' 项':
     p.stage==='photos'&&p.photoCount?p.photoCount+' 张':p.stage==='supplement'&&p.missing?p.missing+' 处':undefined;
@@ -73,18 +74,30 @@ export function StudioStatus({job,turn}:{job:NonNullable<Job>;turn?:StudioTurn})
 
 
 
+function Suggestions({matches,ideas}:{matches:StudioPlace[];ideas:boolean}){
+  const {open}=useStudio();
+  return matches.slice(0,3).map(p=><button type="button" key={p.key} onClick={()=>open(p)}>
+    <span className="qds-visual"><Picture photos={p.profile.photos} alt={p.name}/></span><span>{p.name}
+      {ideas&&p.summary?<small className="qds-idea-play">{p.summary}</small>:<small>{p.kind}</small>}
+    </span>
+  </button>);
+}
+
+function PreviousIdeas({question}:{question:string}){
+  const {places}=useStudio();
+  const matches=previousIdeaPlaces(question,places);
+  return matches.length?<><p className="qds-meta">这篇笔记里已有的地点</p>
+    <div className="qds-suggestions"><Suggestions matches={matches} ideas/></div></>:null;
+}
+
 function Responses({result}:{result:StudioResult}){
-  const {go,open,places,studio}=useStudio();
+  const {go,places,studio}=useStudio();
   const s=result.shape;
   const latest=result.mode==='ideas'&&studio.turns.at(-1)?.id===result.requestId;
   const matches=resultPlaces(result).map(place=>findVenue(places,place)||place);
   return <>
     {matches.length>0&&<div className="qds-suggestions">
-      {matches.slice(0,3).map(p=><button type="button" key={p.key} onClick={()=>open(p)}>
-        <span className="qds-visual"><Picture photos={p.profile.photos} alt={p.name}/></span><span>{p.name}
-          {result.mode==='ideas'&&p.summary?<small className="qds-idea-play">{p.summary}</small>:<small>{p.kind}</small>}
-        </span>
-      </button>)}
+      <Suggestions matches={matches} ideas={result.mode==='ideas'}/>
       {(!latest||matches.length>3)&&<button type="button" className="qds-text" onClick={()=>go('explore')}>看全部地点 <Icon name="arrow-right" size={14}/></button>}
       {latest&&<MoreIdeas/>}
     </div>}
@@ -184,9 +197,12 @@ function Reply({turn,live}:{turn:StudioTurn;live?:Job}){
   const doc=!!s&&(!!s.document||!!s.days.length);
   const active=turn.applied&&(turn.mode==='plan'?studio.activePlanId===turn.id:
     [...studio.turns].reverse().find(t=>t.applied)?.id===turn.id);
-  // Before ideas had a dedicated mode, setup saved the seed as a consultation.
-  const originalSetup=turn.mode==='consult'&&studio.trip&&studio.turns[0]?.id===turn.id&&turn.question===studio.seed;
-  const retry=()=>ask(originalSetup?'ideas':turn.mode,turn.question,undefined,{reference:turn.reference});
+  // Older versions saved both setup and typed discovery as consultations.
+  const retry=()=>{
+    const setup=studio.trip&&studio.turns[0]?.id===turn.id&&turn.question===studio.seed;
+    const quick=turn.mode==='consult'&&!turn.reference&&(setup||placeIdeaIntent(turn.question));
+    ask(quick?'ideas':turn.mode,turn.question,undefined,{reference:turn.reference});
+  };
   const vote=(v:'up'|'down')=>void editStudio(note.id,(_,s)=>{
     const t=s.turns.find(t=>t.id===turn.id);
     if(t)t.feedback=t.feedback===v?undefined:v;
@@ -198,6 +214,7 @@ function Reply({turn,live}:{turn:StudioTurn;live?:Job}){
       <WebSearch rows={p.preview?.shape.sources??p.sources} searching={activity?.looking} defaultOpen={activity?.looking}
         label={activity?.looking?[activity.label,activity.detail].filter(Boolean).join(' · '):undefined}/>
       {p.text&&<StreamingResponse text={p.text} className="qds-stream" active={!live.cancelled&&!live.background}><ResultMarkdown text={streamingMarkdownPreview(p.text)}/></StreamingResponse>}
+      {turn.mode==='ideas'&&p.stage==='searching'&&!p.text&&!p.ideas?.length&&!turn.candidates&&!live.cancelled&&<PreviousIdeas question={turn.question}/>}
       {turn.mode==='ideas'&&(turn.candidates?<Responses result={turn.candidates}/>:<IdeaText/>)}
       {!activity?.looking&&<div className={live.background?'qds-status qds-actions':'qds-status'}><StudioStatus job={live} turn={turn}/>
         {live.background&&<button type="button" className="qds-text" disabled={live.cancelled}
@@ -258,7 +275,8 @@ export function StudioChat({hidden,job,close,quote,clear}:{hidden:boolean;job:Jo
   const latest=studio.turns.at(-1);
   const chat=useWorkspaceChat();
   const send=(action?:StudioMode)=>{
-    const choice=action||(reference?'note':tool==='photo'&&travel?'explore':tool?'note':planIntent(text)?'plan':travel?'consult':'note');
+    const choice=action||(reference?'note':tool==='photo'&&travel?'explore':tool?'note':planIntent(text)?'plan':
+      !travel?'note':!quote&&placeIdeaIntent(text)?'ideas':'consult');
     const q=text.trim()||(choice==='write'?'把对话和我的想法整理成一篇完整文档。':
       choice==='plan'?'结合我的想法和已选地点给出逐日行程建议，核对路线、费用和衔接。':
       choice==='explore'?'根据我想玩的，找 6 个值得去的地点，带上真实照片和玩法。':'');

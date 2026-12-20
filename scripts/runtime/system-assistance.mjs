@@ -125,10 +125,11 @@ export function createSystemAssistant({ markdownContext, getConnection, initiali
   // Never resume an earlier isolated provider thread into a native user session.
   const projectChatKey = input => (input.agentRelay ? 'agent-chat:' : 'project-chat:') + createHash('sha256')
     .update(JSON.stringify([input.projectId,input.connectionId,input.tool])).digest('hex');
-  // A background place lookup has its own public subjects. It must neither
-  // inherit private vault text nor replace the conversation for the next batch.
+  // Travel recommendations carry their own brief. Background lookups contain
+  // only public subjects. Neither should read the vault or resume/replace the
+  // note's (potentially long) consultation and planning session.
   const standalone = input => input.workspaceChat || (input.agentRelay === true &&
-    input.kind === 'note-question' && input.noteThread?.channel === 'idea-sources');
+    input.kind === 'note-question' && ['travel-ideas','idea-sources'].includes(input.noteThread?.channel));
   const selectionKey = input => input.kind === 'note-question' && !standalone(input) && input.noteThread?.selectionSession
     ? (input.agentRelay ? 'agent-note:' : 'note-selection-v2:') + createHash('sha256').update(JSON.stringify([
       input.noteThread.noteId, input.projectId, input.connectionId, input.tool,

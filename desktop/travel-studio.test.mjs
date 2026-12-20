@@ -66,6 +66,22 @@ test('unstructured replies remain readable, never invent an itinerary',async()=>
   assert.equal(unpack('```json\n{"answer":"ok"}\n```').answer,'ok');
   assert.match(outputGuide('explore','2030-04-01'),/至少六处/);
 });
+test('a consultation streams only complete public references without switching to quick suggestions',async()=>{
+  const events=[],answer='核对入场方式',sources=[['s1','开放信息',link]];
+  const result=await composeStudio(input('consult','再看看海湾公园的开放时间'),deps(async(req,emit)=>{
+    assert.notEqual(req.noteThread.channel,'travel-ideas');
+    assert.match(req.prompt,/开放时间/);
+    const text=JSON.stringify({answer,sources});
+    emit({text:text.slice(0,-4)});
+    assert.deepEqual(events.at(-1).sources,[]);
+    emit({text});emit({text});
+    assert.deepEqual(events.at(-1).sources,sources);
+    assert.equal(events.filter(e=>e.sources?.length).length,1);
+    return success(req,{answer,sources});
+  },{progress:e=>events.push(e)}));
+  assert.equal(result.shape.answer,answer);
+  assert.equal(result.mode,'consult');
+});
 test('a direct idea is usable before source research, native photos and map pins finish in either order',async()=>{
   const row=['p1','星辰公园','北町','公园','看星空','','星辰公園'];
   const quick={answer:'星辰公园适合看星空',area:'海岸',places:[row],days:[day()]};
@@ -112,6 +128,8 @@ test('a direct idea is usable before source research, native photos and map pins
     await started.promise;
     assert.equal(calls.length,2);
     assert.match(calls[0].prompt,/已有知识/);
+    assert.equal(calls[0].noteThread.channel,'travel-ideas');
+    assert.match(calls[0].prompt,/点名城市或地区/);
     assert.doesNotMatch(calls[0].prompt,/HTTPS|搜集|查找官网|来源链接|profiles|sources/);
     assert.match(calls[0].prompt,/用户私人偏好/);
     assert.equal(calls[1].noteThread.channel,'idea-sources');

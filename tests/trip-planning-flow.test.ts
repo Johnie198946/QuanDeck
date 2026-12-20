@@ -4,7 +4,7 @@ import {newTripDay,newTripItem,type TripItem,type TripPlan} from '../src/data/tr
 import {createStudio,editStudio,acceptItinerary,linkedGuide,publishGuide,scheduleItem,scheduleFavorite,updateBrief,
   undoScheduleEdit,writeStudioText,writeStudioAppendix,writePaperField,reconnectGuide,setStudioPlan} from '../src/data/studioStore';
 import {blankNote} from '../src/components/knowledge/noteDraft';
-import {studioContext,studioPlaces,travelStage} from '../src/data/travelStudio';
+import {studioContext,studioPlaces,travelStage,placeIdeaIntent,previousIdeaPlaces,moreIdeasQuestion} from '../src/data/travelStudio';
 import {sceneHint} from '../src/data/placeContinuity';
 import {appendIdeaPhotos,placePreview,withLiveCovers,withOpenedAlbums} from '../src/data/placePreview';
 import {dailyJourney} from '../src/data/maps/studioRoute';
@@ -18,6 +18,12 @@ assert.equal(enteredClock('915'),'09:15');
 assert.equal(enteredClock('8:05'),'08:05');
 for(const bad of ['24:00','14:6','14:60','', '99:00'])assert.equal(enteredClock(bad),'');
 const at='2026-12-20T01:00:00Z';
+for(const q of ['再看一下北町','  帮我再看看小樽！ ','想去青森','京都呢？','大城有什么好玩的','再推荐几处寺庙',
+  '海湾怎么玩','How about Old Town?',moreIdeasQuestion])assert.ok(placeIdeaIntent(q),q);
+for(const q of ['再看一下北町的机票','看看最早一班车次','这周末再看看酒店','今晚还营业吗','古城的门票呢？',
+  '看看日程','看看从车站怎么去公园','再推荐几处景点并核对预约','查一下最新天气','明天呢？','我想去日本玩十天',
+  '再看看官网图片','请给我资料来源','引用正文「小樽」\n再看一下北町','https://example.org/看看','How about train tickets?',
+  'How about the hotel?', '结束了','帮我翻译这段话'])assert.equal(placeIdeaIntent(q),false,q);
 const start='2027-02-05';
 const input='北海道，喜欢徒步，留一天去小樽散步，过年旅行11天';
 const seed=suggestBrief(input);
@@ -274,6 +280,26 @@ async function lifecycle(){
   assert.match(studioContext(first,'plan'),/转乘余量/);
   assert.match(studioContext({...first,studio:{...first.studio,turns:[{...ideaTurn,result:safeIdeas},
     {...ideaTurn,id:'again',question:'再找一批'}]}},'ideas'),/已看过的地点.*京都/);
+  const travel={...first,studio:{...first.studio,turns:[
+    {...ideaTurn,id:'flight',mode:'consult' as const,question:'看看去京都的机票'},
+    {...ideaTurn,question:'再看一下京都',candidates:safeIdeas},
+    {...ideaTurn,id:'more',question:moreIdeasQuestion,candidates:safeIdeas},
+    {...ideaTurn,id:'failed',question:'看看其他城市',error:'中断'},
+    {...ideaTurn,id:'again',question:moreIdeasQuestion}]}};
+  const continued=studioContext(travel,'ideas');
+  assert.match(continued,/上次想看：再看一下京都/);
+  assert.match(continued,/上次推荐范围：京都/);
+  assert.doesNotMatch(continued,/机票|其他城市|再推荐|当前日程/);
+  assert.match(studioContext(travel,'consult'),/再看一下京都 → 京都/);
+  assert.doesNotMatch(studioContext({...travel,studio:{...travel.studio,briefRevision:1}},'ideas'),/上次推荐范围|上次想看/);
+  const stopped=structuredClone(travel);
+  Object.assign(stopped.studio.turns[1],{stopped:true,error:'停止补图'});
+  assert.match(studioContext(stopped,'ideas'),/上次想看：再看一下京都/);
+  const places=studioPlaces(travel.studio);
+  assert.equal(previousIdeaPlaces('再看一下京都',places).length,1);
+  assert.equal(previousIdeaPlaces('京都呢？',places).length,1);
+  assert.deepEqual(previousIdeaPlaces('看看东京都',places),[]);
+  assert.deepEqual(previousIdeaPlaces(moreIdeasQuestion,places),[]);
   const pending=await editStudio(note.id,(n,s)=>{
     s.turns.push({...draft,candidates:proposal(n.id,n.revision)});
   });

@@ -201,7 +201,10 @@ try{
       await page.evaluate(async()=>{
         const {mutateKnowledge}=await import('/src/data/knowledgeStore.ts');
         await mutateKnowledge(library=>{
-          for(const turn of library.notes[0].studio.turns)turn.mode=turn.result.mode='consult';
+          const turns=library.notes[0].studio.turns;
+          for(const turn of turns)turn.mode=turn.result.mode='consult';
+          turns[1].question='再看一下旧城广场的开放时间';
+          turns[2].question='再看一下旧城广场';
         });
       });
       await button('重新生成').first().click();
@@ -214,9 +217,14 @@ try{
       assert.equal(await page.evaluate(()=>window.requests[4].mode),'consult');
       await page.evaluate(()=>window.finish());
       await page.locator('.qds-answer').nth(4).waitFor();
-      await button('让 Agent 建议').click();
+      await button('重新生成').nth(2).click();
       await page.waitForFunction(()=>window.requests.length===6);
-      const next=await page.evaluate(()=>window.requests[5]);
+      assert.equal(await page.evaluate(()=>window.requests[5].mode),'ideas');
+      await page.evaluate(()=>window.finish());
+      await page.locator('.qds-answer').nth(5).waitFor();
+      await button('让 Agent 建议').click();
+      await page.waitForFunction(()=>window.requests.length===7);
+      const next=await page.evaluate(()=>window.requests[6]);
       assert.equal(next.mode,'plan');
       assert.match(next.context,/用户想去.*海湾公园/);
     }else{
@@ -245,7 +253,7 @@ try{
       });
       await page.getByRole('tab',{name:'想法',exact:true}).click();
       await button('找好玩的地方').click();
-      await page.waitForFunction(()=>window.requests.length===7);
+      await page.waitForFunction(()=>window.requests.length===8);
       const manual=await page.evaluate(()=>window.requests.at(-1));
       assert.equal(manual.mode,'ideas');
       assert.doesNotMatch(manual.question,/来源|实景/);
@@ -283,6 +291,43 @@ try{
       await slot(1).nth(1).waitFor();
       assert.deepEqual((await read()).projectTripPlan.days[1].items.map(i=>i.visitTime.start),['09:00','10:10']);
       await shot('after-drop');
+      // Type in the itinerary sidebar after a detailed question. No tab change,
+      // schedule update, or wait for the first batch's photos before More.
+      const beforeFollowup=await read();
+      const field=page.getByRole('textbox',{name:'继续梳理'});
+      const pending=page.locator('.qds-turn').last().locator('.qds-progress');
+      await field.fill('再看一下去海湾的机票');
+      await button('发送').click();
+      await pending.locator('time').waitFor();
+      assert.equal(await pending.locator('[data-slot="web-search-skeleton"]').count(),0);
+      assert.equal(await page.evaluate(()=>window.requests[2].mode),'consult');
+      await page.evaluate(()=>window.finish());
+      await page.locator('.qds-turn').last().locator('.qds-answer').waitFor();
+      await field.fill('再看一下海湾公园');
+      await field.press('Enter');
+      await pending.getByText('这篇笔记里已有的地点').waitFor();
+      assert.equal(await pending.locator('.qds-suggestions button').count(),1);
+      assert.equal(await pending.locator('[data-slot="web-search"]').count(),0);
+      const followup=await page.evaluate(()=>window.requests[3]);
+      assert.equal(followup.mode,'ideas');
+      assert.equal(followup.question,'再看一下海湾公园');
+      assert.doesNotMatch(followup.context,/机票|当前日程|换乘/);
+      await shot('saved-place-followup');
+      await page.evaluate(()=>window.progress('searching',3));
+      await pending.locator('.qds-idea-text').waitFor();
+      assert.equal(await pending.getByText('这篇笔记里已有的地点').count(),0);
+      await page.evaluate(()=>window.progress('checking',3));
+      await pending.locator('.qds-more-ideas').click();
+      await page.waitForFunction(()=>window.requests.length===5);
+      const nextBatch=await page.evaluate(()=>window.requests[4]);
+      assert.equal(nextBatch.mode,'ideas');
+      assert.match(nextBatch.context,/上次想看：再看一下海湾公园/);
+      assert.ok(!(await read()).studio.turns[3].result);
+      await page.evaluate(()=>{window.finish(4);window.finish(3)});
+      await page.waitForFunction(k=>JSON.parse(localStorage.getItem(k)).notes[0].studio.turns.slice(3).every(t=>t.result),key);
+      assert.deepEqual((await read()).projectTripPlan,beforeFollowup.projectTripPlan);
+      assert.deepEqual((await read()).studio.favorites,beforeFollowup.studio.favorites);
+      assert.equal(await page.getByRole('tab',{name:'行程',exact:true}).getAttribute('aria-selected'),'true');
       for(const width of [1920,1440,1024,768,320]){
         await page.setViewportSize({width,height:900});
         await column.waitFor();
@@ -306,7 +351,7 @@ try{
       await page.setViewportSize({width:480,height:790});
       await shot('narrow');
       assert.ok(await page.locator('.qds-run').evaluate(el=>el.scrollWidth<=el.clientWidth+1));
-      assert.equal(await page.evaluate(()=>window.requests.length),2);
+      assert.equal(await page.evaluate(()=>window.requests.length),5);
       assert.equal((await read()).studio.favorites.length,2);
     }
     const final=await read();
@@ -318,5 +363,5 @@ try{
     await page.close();
   }
   assert.deepEqual(errors,[]);
-  console.log('Travel ideas: text before sources, both More buttons, overlapping batches, one cover per tile, on-demand albums across overlapping requests, independent cancellation, drag, move, undo, calendar and reload passed');
+  console.log('Travel ideas: typed follow-ups and legacy retry in the itinerary, earlier cards, text before sources, both More buttons, overlapping batches, one cover per tile, on-demand albums across overlapping requests, independent cancellation, drag, move, undo, calendar and reload passed');
 }finally{await browser.close()}

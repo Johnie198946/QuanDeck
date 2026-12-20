@@ -767,7 +767,7 @@ test('overlapping note selections and ideas own separate sessions, stop individu
   } finally { hold(); await driver.close(); }
 });
 
-test('background travel sources do not inherit the vault or occupy the next idea session',async()=>{
+test('quick travel suggestions and background sources are independent of the vault and the full consultation',async()=>{
   let reads=0,bindings=[];
   const driver=createRuntimeDriver({getConnection:()=>connection,
     markdownContext:async()=>{reads++;return ''},saveNoteThreads:rows=>{bindings=structuredClone(rows)}});
@@ -781,13 +781,19 @@ test('background travel sources do not inherit the vault or occupy the next idea
       return choices.findIndex(c=>c.scope==='deny');
     }});
   try{
-    const original=await send('idea-text','idea');
+    const original=await send('full-consultation','idea');
     const before=reads;
+    const first=await send('idea-text','travel-ideas');
+    assert.notEqual(first.sourceSessionId,original.sourceSessionId);
+    assert.equal(first.toolPolicy,'agent-defaults');
+    assert.equal(first.contextPolicy,'new-agent-session');
     const sources=send('public-pages','idea-sources');
     await started;
     assert.equal(reads,before);
-    const more=await send('idea-more','idea');
-    assert.equal(more.sourceSessionId,original.sourceSessionId);
+    const more=await send('idea-more','travel-ideas');
+    assert.notEqual(more.sourceSessionId,original.sourceSessionId);
+    assert.notEqual(more.sourceSessionId,first.sourceSessionId);
+    assert.equal(reads,before);
     resume();
     const pages=await sources;
     assert.notEqual(pages.sourceSessionId,more.sourceSessionId);
@@ -795,6 +801,7 @@ test('background travel sources do not inherit the vault or occupy the next idea
     assert.equal(pages.contextPolicy,'new-agent-session');
     assert.equal(bindings.length,1);
     assert.equal(bindings[0][1].sourceSessionId,original.sourceSessionId);
+    assert.equal((await send('next-consultation','idea')).sourceSessionId,original.sourceSessionId);
   }finally{resume();await driver.close()}
 });
 

@@ -1,7 +1,7 @@
 import {randomUUID} from 'node:crypto';
 import {relayNoteQuestion,readPublicKnowledgeSource,readPublicStoryImage} from './knowledge-source.mjs';
 import {outputGuide,unpack,galleryGuide} from './travel-contract.mjs';
-import {readTravelReceipt,publicLink,previewIdeas} from './travel-receipt.mjs';
+import {readTravelReceipt,publicLink,previewIdeas,previewSources} from './travel-receipt.mjs';
 import {readIdeas,attachIdeaArticles,findIdeaSources,addedIdeaPages} from './travel-ideas.mjs';
 import {gatherIdeaCovers} from './travel-idea-photos.mjs';
 import {publicStops} from './travel-locations.mjs';
@@ -65,16 +65,21 @@ export async function composeStudio(input,{connection,assist,signal,askAgentPerm
       noteTravelCardInstructions:()=>guide,
       assist:async request=>{
         let lastPreview;
-        const outgoing=references?{...request,noteThread:{...request.noteThread,channel:'idea-sources'}}:
+        // Quick recommendations already include the trip brief and recent interests.
+        // A previous flight or itinerary session can contain a long research task.
+        const channel=references?'idea-sources':ideas?'travel-ideas':undefined;
+        const outgoing=channel?{...request,noteThread:{...request.noteThread,channel}}:
           images?.length?{...request,noteImages:images}:request;
         const receipt=await assist(outgoing,
           e=>{
             if(references)return;
-            if(!ideas)return report(stage,stage==='searching'?preview(e?.text):{});
+            if(stage!=='searching')return report(stage);
+            if(!ideas&&mode!=='consult')return report(stage,preview(e?.text));
             if(!e?.text)return;
             // Place/profile tokens don't change the source strip. Avoid sending
             // the same links across IPC and re-rendering the workspace for each.
-            const partial={...previewIdeas(e.text),text:preview(e.text).text};
+            const partial=ideas?{...previewIdeas(e.text),text:preview(e.text).text}:
+              {...preview(e.text),sources:previewSources(e.text)};
             const key=JSON.stringify(partial);
             if(key!==lastPreview)report(stage,partial);
             lastPreview=key;

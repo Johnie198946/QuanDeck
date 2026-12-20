@@ -154,6 +154,23 @@ export const planIntent=(s:string)=>travelIntent(s)&&(
   /(?:生成|编|做|整理|给我|安排|规划|排).{0,9}(?:手册|攻略|全部行程|每天|日程|整个行程)|(?:排|定|规划).{0,4}行程/.test(s)||
   !/(?:先|只|帮我|请|单独).{0,3}(?:查|找|探索|推荐|核对)|第\s*[一二三四五六七八九十\d]+\s*天|[0-9一二三四五六七八九十]+\s*月\s*[0-9一二三四五六七八九十]+\s*日/.test(s)
     &&/[一二三四五六七八九十\d]+\s*(?:天|日游|日行程|晚)|旅行手册|攻略|每天/.test(s));
+export const moreIdeasQuestion='再推荐 3 处没看过的地点，每处一句玩法。';
+
+// Only conversational discovery belongs in the short, unsourced first pass.
+// Keep compound requests (e.g. sights AND train times) in the full consultation.
+const research=/核[实对验]|查[证找询]|搜[索一下]|联网|最新|实时|官网|来源|链接|资料|详情|历史|介绍|照片|图片|实景|相册|地图|签证|天气|安全/;
+const logistics=/航[班空]|飞机|机场|火车|高铁|车次|交通|巴士|地铁|公交|换乘|班次|接驳|出发|往返|返程|路线|路程|怎么[去走到坐]|多[远久]|开[放门]|关门|营业|时间|几点|时刻|日期|票|价|多少|费用|预算|预[定订约]|酒店|住宿|住哪/;
+const changeTrip=/攻略|行程|日程|安排|规划|第.{1,4}天|改[到为期]|加[到入]|取消|删除|对比|比较/;
+const cleanQuestion=(s:string)=>s.trim().normalize('NFKC').replace(/[?!.。~]+$/,'').trim();
+export function placeIdeaIntent(text:string){
+  const q=cleanQuestion(text);
+  if(!q||q.length>100||/[\n:/]|引用正文|https?|www\./i.test(q)||planIntent(q))return false;
+  if(research.test(q)||logistics.test(q)||changeTrip.test(q))return false;
+  if(/\b(?:flights?|fares?|trains?|bus|hotels?|book|tickets?|prices?|cost|hours?|open|route|schedule|details|photos?|sources?|weather|itinerary)\b/i.test(q))return false;
+  return /(?:看一?看|看一?下|逛逛|了解一下|想去|想看|想逛|换个地方|推荐|好玩|值得[去逛看]|怎么玩|去哪[里儿]?玩|有(?:啥|什么)[可好]|哪些景点|玩法|再来[几一]|还有吗|更多地点)/.test(q)||
+    /^(?!今天|明天|后天|那[个么]|这个|如果)[\p{L}\p{M} ·-]{2,32}(?:呢|怎么样|如何)$/u.test(q)||
+    /^(?:what about|how about|things to do (?:in|near)|what to (?:see|do) in|places to visit in) .+/i.test(q);
+}
 export const pointUrl=(point:GoogleNotePoint)=>travelMapsUrl(point);
 export const journeyMode=(mode:JourneyMode)=>mode==='walk'?'walking':mode==='car'?'driving':mode==='bike'?'bicycling':'transit';
 export function referenceSources(source:TravelSource[],refs:string){
@@ -161,6 +178,15 @@ export function referenceSources(source:TravelSource[],refs:string){
   return source.filter(r=>ids.has(r[0]));
 }
 const fold=(v:string)=>v.normalize('NFKC').toLowerCase().replace(/[\s・]/g,'');
+// Use only an exact name or area from this note while a fresh answer is pending.
+export function previousIdeaPlaces(text:string,places:StudioPlace[]){
+  const topic=fold(cleanQuestion(text)
+    .replace(/^(?:请|帮我|我|还|也|再|想|那|\s)*(?:看一?看|看一?下|逛逛|去|了解一下)|^(?:what|how) about\s+/i,'')
+    .replace(/(?:呢|吧|怎么玩|怎么样|如何)$/,''));
+  if(topic.length<2)return [];
+  const named=places.filter(p=>fold(p.name)===topic||fold(p.local)===topic);
+  return (named.length?named:places.filter(p=>fold(p.region)===topic)).slice(0,3);
+}
 // Restaurants inside a station or hotel may have a separate map entry. If there is
 // none, show the building only when the referenced street number, building
 // name and floor are all explicitly present in the restaurant address.
@@ -411,9 +437,19 @@ export function studioContext(note:KnowledgeNote,mode?:StudioMode){
   const clips=studio.clips.length&&'用户收集：'+studio.clips.slice(-6).map(v=>one([v.title,v.url,v.body].filter(Boolean).join(' '),240)).join('\n');
   if(mode==='ideas'){
     // The current question already travels verbatim in the request.
-    const prior=studio.turns.slice(0,-1).filter(t=>!t.error&&t.mode!=='plan'&&t.mode!=='ideas').slice(-4);
+    const earlier=studio.turns.slice(0,-1).filter(t=>!t.reference&&t.mode!=='plan'&&
+      (!t.error&&!t.stopped||t.mode==='ideas'&&t.candidates));
+    const prior=earlier.filter(t=>t.mode!=='ideas'&&t.question!==head&&!logistics.test(t.question)).slice(-3);
+    // “More” can arrive while the latest batch still has only saved candidates.
+    const batches=earlier.filter(t=>t.mode==='ideas'&&(t.result||t.candidates)&&
+      (t.basedOnBrief??0)===(studio.briefRevision??0)).reverse();
+    const last=batches[0];
+    const area=(last?.result??last?.candidates)?.shape.area;
+    const focus=batches.find(t=>t.question!==moreIdeasQuestion);
     return [brief,head!==studio.turns.at(-1)?.question&&'最初想法：'+one(head,950),
-      ...prior.filter(t=>t.question!==head).map(t=>'此前提问：'+one(t.question,160)),seen,clips].filter(Boolean).join('\n').slice(0,12000);
+      ...prior.map(t=>'此前提问：'+one(t.question,160)),
+      focus&&focus.question!==head&&'上次想看：'+one(focus.question,160),
+      area&&'上次推荐范围：'+one(area,95),seen,clips].filter(Boolean).join('\n').slice(0,12000);
   }
   const rows=['最初想法：'+one(head,950),brief,
     trip&&'当前在共同规划。按本轮需求给出可选建议，想去和待选不代表已排或已订。注意锁定项、转乘余量与日期，冲突时列出可选解法，由旅行者决定是否采用。',studio.format&&'用户选择的成稿类型：'+studio.format,date&&'已选日期 '+date+' 起 '+(plan?.days.length||studio.dates?.days)+' 天',
@@ -433,9 +469,13 @@ export function studioContext(note:KnowledgeNote,mode?:StudioMode){
   if(note.records?.length)rows.push('笔记摘录（最新在前）：\n'+[...note.records]
     .sort((a,b)=>b.createdAt.localeCompare(a.createdAt)).slice(0,14)
     .map(r=>one(r.title,26)+' '+one(r.body,75)).join('\n'));
-  const completed=studio.turns.filter(t=>t.result).slice(-8);
+  const completed=studio.turns.filter(t=>t.result||t.mode==='ideas'&&t.candidates).slice(-8);
   const context=rows.filter(Boolean).join('\n');
-  const history=completed.map(t=>one(t.question,160)+' → '+one(t.result!.shape.answer,210)).join('\n');
+  const history=completed.map(t=>{
+    const s=(t.result??t.candidates)!.shape;
+    const names=t.mode==='ideas'?s.places.map(p=>p[1]).join('、'):'';
+    return one(t.question,160)+' → '+one([names,s.answer].filter(Boolean).join(' · '),210);
+  }).join('\n');
   const rest=12000-context.length-48;
   const body=readableDocument(note.body||'');
   const conversation=history.slice(-Math.min(3200,Math.max(800,rest-Math.min(body.length,1400))));

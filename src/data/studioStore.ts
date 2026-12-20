@@ -17,7 +17,7 @@ import {detachedTime} from './guideRecovery';
 import {rescheduleDay,reviewDay,fixedReason,type ShiftOptions} from './dayReflow';
 import {scheduleEntry,rideConflict,invalidateService,plannedVisits,availableTime,routeArrival} from './studioSchedule';
 import {checkedService} from './studioBudget';
-import {clockMinutes,manualBody,documentAppendix,studioContext,planFromResult,planResult,placeItem,studioPlaces,
+import {clockMinutes,manualBody,documentAppendix,studioContext,planFromResult,planResult,placeItem,studioPlaces,moreIdeasQuestion,
   type Studio,type StudioTurn,type StudioMode,type StudioProgress,type StudioResult,type StudioPlace} from './travelStudio';
 
 export const newStudio=(seed:string,travel:boolean):Studio=>({
@@ -554,7 +554,7 @@ export function openIdeaAlbum(noteId:string,place:StudioPlace){
 // Requests live outside React so switching tabs, opening another note and Activity
 // remounts can never submit a second run or deliver to the selected note by mistake.
 export async function loadMoreIdeas(note:KnowledgeNote){
-  if(!studioJob(note.id))return submitStudio(note,'ideas','再推荐 3 处没看过的地点，每处一句玩法。');
+  if(!studioJob(note.id))return submitStudio(note,'ideas',moreIdeasQuestion);
 }
 export interface StudioSubmission {reference?:NoteReference; onSaved?:()=>void}
 export async function submitStudio(note:KnowledgeNote,mode:StudioMode,question:string,pictures?:string[],work?:WorkInput,submission?:StudioSubmission):Promise<void>{
@@ -568,7 +568,9 @@ export async function submitStudio(note:KnowledgeNote,mode:StudioMode,question:s
   const publish=(job?:Job)=>announce(id,requestId,job);
   const ownJob=()=>studioJobs(id)?.find(j=>j.id===requestId);
   publish({id:requestId,progress:{stage:'searching'}});
-  const initial:StudioTurn={id:requestId,mode,question:user,at:now(),imageCount:pictures?.length,work:work?.selection,reference,...mode==='plan'&&{basedOnPlan:note.projectTripPlan?.revision??0,basedOnBrief:note.studio?.briefRevision||0}};
+  const initial:StudioTurn={id:requestId,mode,question:user,at:now(),imageCount:pictures?.length,work:work?.selection,reference,
+    ...mode==='plan'&&{basedOnPlan:note.projectTripPlan?.revision??0},
+    ...(mode==='plan'||mode==='ideas')&&{basedOnBrief:note.studio?.briefRevision||0}};
   const stopped=()=>{const job=ownJob();return !job||!!job.cancelled};
   let active=false;
   let progressSaved=Promise.resolve();
