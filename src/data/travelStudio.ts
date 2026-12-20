@@ -320,7 +320,11 @@ export function studioPlaces(studio:Studio):StudioPlace[] {
       // until the reader approves a newer source, even on an exact key.
       if(original&&addressCandidate(original,place))place.key+='|'+fold(streetLine(place.profile.address)||place.profile.address);
       const known=Array.from(unique.values());
-      const prev=unique.get(place.key)||findVenue(known,place);
+      const match=unique.get(place.key)||findVenue(known,place);
+      // Older notebooks may already have two separately saved entries.
+      // Keep both addressable until the user removes one.
+      const prev=match&&match.key!==place.key&&studio.favorites.includes(match.key)&&
+        studio.favorites.includes(place.key)?undefined:match;
       if(!prev&&!base&&turn.mode==='ideas'){
         const update=refinedIdea(known,place);
         if(update&&!(studio.favorites.includes(update.key)&&studio.favorites.includes(place.key))){

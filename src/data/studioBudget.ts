@@ -166,7 +166,11 @@ export function budgetFor(plan?:TripPlan,result?:StudioResult){
         missing.push({key:'new-'+item.id,i,k:-1,category:'ticket',day,label,lead:ticket.issue});
         continue;
       }
-      if(j.mode==='visit'&&category==='ticket'&&j.fare&&!/无需|免费|已含|不另|含在|自理|餐费|购物/.test(j.fare)&&!/站台票|入場券|入站票/.test(j.fare))
+      // Moving a shopping stop should not create a missing admission ticket
+      // for discretionary spending. Keep actual ticket and cover charges.
+      const optional=/购物|逛街|买手信|采购伴手礼/.test(item.title)&&
+        /^(?:按|视|依)?(?:个人|实际|个人实际)消费(?:而定|为准)?[。.]?$/.test(j.fare.trim());
+      if(j.mode==='visit'&&category==='ticket'&&j.fare&&!optional&&!/无需|免费|已含|不另|含在|自理|餐费|购物/.test(j.fare)&&!/站台票|入場券|入站票/.test(j.fare))
         missing.push({key:'new-'+item.id,i,k:-1,category,day,label,lead:'按新安排核对开放时间和费用。'});
       if(j.mode!=='walk'&&j.mode!=='visit')missing.push({key:'new-'+item.id,i,k:-1,category,day,label});
       continue;

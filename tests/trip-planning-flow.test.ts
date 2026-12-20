@@ -17,7 +17,7 @@ import {createStudio,editStudio,acceptItinerary,linkedGuide,publishGuide,schedul
 import {blankNote} from '../src/components/knowledge/noteDraft';
 import {studioContext,studioPlaces,travelStage,placeIdeaIntent,previousIdeaPlaces,moreIdeasQuestion} from '../src/data/travelStudio';
 import {inspirationRequest} from '../src/data/inspirationRequest';
-import {sceneHint,relatedViewpoints} from '../src/data/placeContinuity';
+import {findVenue,sceneHint,relatedViewpoints} from '../src/data/placeContinuity';
 import {adoptedPhotoPass,appendIdeaPhotos,canFinishInBackground,placePreview,withLiveCovers,withOpenedAlbums} from '../src/data/placePreview';
 import {dailyJourney} from '../src/data/maps/studioRoute';
 import {detachedTime} from '../src/data/guideRecovery';
@@ -445,6 +445,15 @@ assert.match(reviewDay(plan,{...shop,confirmedBooking:true},0,'12:01',60).issues
  assert.equal(reviewDay(placePlan(other),other,0,'13:35',45).issues.length,0);
 }
 {
+ const stop=event('下午继续购物','13:45',270);
+ const visit=placePlan(stop);
+ visit.days=visit.days.slice(0,1);
+ stop.journey!.fare='按个人消费';
+ assert.equal(budgetFor(visit).missing.length,0);
+ stop.journey!.fare='按个人消费，另收门票';
+ assert.equal(budgetFor(visit).missing[0].category,'ticket');
+}
+{
  const original=event('上午购物','10:00',90);
  const replacing=event('参观','11:30',120);
  const lunch=event('午餐','13:30',60);
@@ -710,6 +719,40 @@ assert.deepEqual(points[0].profile.photos.map(p=>p.url),['first','second']);
 assert.equal(sceneHint(points[0].profile.photos[1],merged.seed),'5 月参考图');
 more.shape.profiles[0].address='海岸県海郡山川町橋6106';
 assert.equal(studioPlaces(merged).length,2);
+
+{
+  // A second search for photos returned a prefixed municipality but the
+  // identical geocoded feature. Keep the old favorite in the chat and brief.
+  const [a,b]=structuredClone([temporary,more]);
+  for(const x of [a,b]){
+    const row=x.shape.places[0];
+    row[1]=row[6]='海岸の鉄橋';row[3]='铁路摄影';
+    x.ground={media:[],rail:[],windows:[],shuttles:[],holidays:[],points:[{id:row[0],name:row[1],matched:row[1],labels:[],
+      xy:[138,36],reference:'https://example.org/features/71'}]};
+  }
+  a.shape.places[0][2]='山川町';a.shape.profiles[0].address='';
+  const one:Studio={...merged,turns:[{...draft,mode:'ideas',result:a}],favorites:[]};
+  const original=studioPlaces(one)[0];
+  one.favorites=[original.key];
+  one.turns.push({...draft,id:b.requestId,mode:'explore',result:b});
+  const compact=studioPlaces(one);
+  assert.equal(compact.length,1);
+  assert.equal(compact[0].key,original.key);
+  assert.equal(compact[0].profile.photos.length,2);
+  const latest=studioPlaces({...one,turns:one.turns.slice(1)})[0];
+  assert.equal(findVenue(compact,latest)?.key,original.key);
+  assert.equal(studioPlaces({...one,favorites:[original.key,latest.key]}).length,2);
+  const different=(overrides:Partial<StudioPlace>)=>assert.equal(findVenue([original],{...latest,...overrides}),undefined);
+  different({point:{...latest.point,openSource:'https://example.org/features/72'}});
+  different({point:{...latest.point,lon:138.001}});
+  different({point:{...latest.point,personalPin:true}});
+  different({name:'海岸の鉄橋摄影点'});
+  different({region:'海岸県北山川町'});
+  different({local:'川口鉄橋'});
+  different({kind:'餐馆'});
+  a.shape.profiles[0].address='海岸県海郡山川町橋611';
+  assert.equal(studioPlaces(one).length,2);
+}
 
 // An outdoor area and its more precise description may be the same
 // viewpoint. Keep unrelated areas and branches with different numbers apart.

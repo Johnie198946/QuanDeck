@@ -67,8 +67,27 @@ export function sharedAlbum(a:StudioPlace,b:StudioPlace){
   if(!detailed.startsWith(area.slice(0,-2)+'字')||/\d/.test(detailed))return false;
   return a.sources.some(([, ,url])=>/^https?:\/\/[^/]+\/[^?#/]+/.test(url)&&b.sources.some(s=>s[2]===url));
 }
+// An album lookup may expand a town to its full prefecture. A town
+// suffix is never identity by itself. Require the very same sourced pin,
+// not just two nearby photos of the same subject from different lookouts.
+function expandedRegionPin(a:StudioPlace,b:StudioPlace){
+  const x=a.point,y=b.point;
+  if(!x.openSource||x.openSource!==y.openSource||!/^https:\/\/[^/]+\/[^/?#]+/.test(x.openSource)||
+     !Number.isFinite(x.lon)||!Number.isFinite(x.lat)||x.lon!==y.lon||x.lat!==y.lat||
+     x.personalPin||y.personalPin||(!x.lon&&!x.lat))return false;
+  const local=tidy(a.local);
+  if(local.length<4||local!==tidy(b.local)||!a.kind||tidy(a.kind)!==tidy(b.kind)||
+     a.pinLabel!==b.pinLabel)return false;
+  const lookout=/(?:入口|机位|摄影点|撮影地|防雪棚|展望台|观景|觀景|ビューポイント|lookout|viewpoint)/i;
+  if(tidy(a.name)!==tidy(b.name)&&lookout.test(a.name+' '+b.name))return false;
+  if(a.profile.address&&b.profile.address&&!sharedAddress(a,b))return false;
+  const [town,full]=[region(a.region),region(b.region)].sort((l,r)=>l.length-r.length);
+  return /^.{2,}[区市町村]$/.test(town)&&full.endsWith(town)&&
+    /^.{1,8}[省县府都道市]$/.test(full.slice(0,-town.length));
+}
 export function sameVenue(a:StudioPlace,b:StudioPlace){
   if(a.key===b.key)return !a.profile.address||!b.profile.address||sharedAlbum(a,b);
+  if(expandedRegionPin(a,b))return true;
   const title=tidy(a.local);
   return title.length>=4&&title===tidy(b.local)&&!!a.region&&region(a.region)===region(b.region)&&
     sharedAlbum(a,b);
