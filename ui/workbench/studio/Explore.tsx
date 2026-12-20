@@ -160,7 +160,9 @@ export function PlaceSheet({initial,close,photo}:{initial:StudioPlace;close:()=>
   const personal=visitPin(plan,place.point);
   const feeTitle=restaurant?'人均参考':hotel?'住宿参考':station?'票价':'门票与费用';
   const playTitle=restaurant?'点什么':hotel?'住在这里':station?'进站与换乘':'怎么玩';
-  const play=p.play||place.summary;
+  const proof=p.ideaProof;
+  const play=proof===null?place.summary:p.play||place.summary;
+  const article=proof&&place.sources.find(s=>s[0]===proof.source);
   return <ModalDialog aria-label={place.name+' · 地点详情'} className="qds-modal qds-place-sheet" onDismiss={back} dismissOnBackdrop>
     <header>{stack.length>1&&<button type="button" className="qds-action" onClick={back}><Icon name="chevron-left" size={16}/>返回</button>}
       <strong>{place.name}</strong><Favorite place={place}/><DialogCloseButton label="关闭详情" onClick={close}/></header>
@@ -173,6 +175,11 @@ export function PlaceSheet({initial,close,photo}:{initial:StudioPlace;close:()=>
           <Icon name="calendar" size={15}/>第 {v.day+1} 天 · {v.item.title} <Icon name="chevron-right" size={14}/>
         </button>)}
         {play&&<><h3>{playTitle}</h3><p>{play}</p></>}
+        {proof&&article&&<details className="qds-sources">
+          <summary>{proof.matched?'玩法依据 · 已对照原文':'玩法依据 · 原文待复核'}</summary>
+          <p>{proof.quote}</p>
+          <a href={article[2]} target="_blank" rel="noreferrer">{article[1]} ↗</a>
+        </details>}
         {p.season&&<p><b>最佳时节　</b>{p.season}</p>}
         {(p.intro||p.history||guide?.summary)&&<><h3>{p.history?'简介与由来':'关于这里'}</h3><p>{p.intro||guide?.summary}</p>{p.history&&<p>{p.history}</p>}</>}
         <dl>{[[feeTitle,p.fee||'暂未核实'],['开放时间',publicHours(p)||guide?.hours?.join(' · ')||'暂未核实'],['交通',p.transport||guide?.access],['预约',p.booking],['提醒',p.tips]]

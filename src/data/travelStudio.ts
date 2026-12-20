@@ -45,7 +45,7 @@ export interface StudioProgress {
   ideas?:[id:string,name:string,region:string,summary:string][];
   details?:boolean;
   coversReady?:boolean;
-  covers?:{id:string;photo:TravelPhotoRef}[];
+  covers?:{id:string;photo:TravelPhotoRef;displayed?:boolean}[];
   provider?:string; preview?:StudioResult; sources?:TravelSource[]; missing?:number; albumSearch?:string[]; alternateGallery?:boolean;
   expectedDays?:number; title?:string; text?:string; outline?:string[]; counts?:Record<string,number>; reviewCount?:number; photoCount?:number;
 }
@@ -98,6 +98,8 @@ export function publicHours(p:TravelProfile){
   return period+(p.hours.includes(h.start)&&p.hours.includes(h.end)&&!/[。；]|清[掃扫]|不同|有异|休[館馆]|维护|最[晚后]/.test(p.hours)?'':p.hours);
 }
 export interface TravelProfile {
+  /** A provisional idea has null proof. Older receipts have no such field. */
+  ideaProof?:{source:string;quote:string;matched:boolean}|null;
   admission?:AdmissionWindow;
   id:string; address:string; intro:string; history:string; play:string; season:string; hours:string; fee:string;
   transport:string; booking:string; tips:string; sources:string; photos:TravelPhotoRef[]; candidates?:TravelPhotoRef[]; albumLoaded?:boolean; links:[string,string][];
@@ -298,6 +300,7 @@ export function resultPlaces(result:StudioResult):StudioPlace[] {
     const original=shape.profiles.find(p=>p.id===id);
     if(!original)return [];
     const profile=reviewedAlbum(original,kind);
+    if(profile.ideaProof===null&&summary)summary='待核实 · '+summary;
     const geo=result.ground?.media.find(p=>p.id===id&&p.precise&&p.xy);
     const open=result.ground?.points?.find(q=>q.id===id&&!suspect.has(q.reference));
     const building=!open&&!geo&&/餐饮|餐厅|餐馆|料理|食堂|咖啡|午餐|早餐|晚餐|拉面|レストラン|飲食店|restaurant|cafe/i.test(kind)?

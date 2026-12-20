@@ -45,13 +45,14 @@ export function withLiveCovers(studio:Studio,places:StudioPlace[],request?:strin
   if(!request||!covers?.length||!studio.turns.some(t=>t.id===request&&t.candidates&&coverList(t.candidates)&&!t.result))return places;
   return places.map(p=>{
     if(p.turn!==request)return p;
-    const photo=covers.find(c=>c.id===p.profile.id)?.photo;
+    const cover=covers.find(c=>c.id===p.profile.id);
+    const photo=cover?.photo;
     if(!photo||!publicImageLink(photo.url)||!publicImageLink(photo.page))return p;
     const others=p.profile.photos.filter(pic=>pic.url!==photo.url);
     if(others.length===p.profile.photos.length&&others.length&&!p.profile.albumLoaded)return p;
-    // The native image reader has just validated and cached this URL.
-    // Keep this hint in the live projection, never in the note.
-    return {...p,profile:{...p.profile,photos:[{...photo,cached:true},...others].slice(0,8)}};
+    // A renderer-confirmed picture already loaded here. Only ask the
+    // native cache for covers that were validated there. Neither hint is saved.
+    return {...p,profile:{...p.profile,photos:[cover?.displayed?photo:{...photo,cached:true},...others].slice(0,8)}};
   });
 }
 

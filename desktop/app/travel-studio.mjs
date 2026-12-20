@@ -7,7 +7,7 @@ import {outputGuide,unpack,galleryGuide,ideaFormat} from './travel-contract.mjs'
 import {readTravelReceipt,publicLink,previewIdeas,previewSources} from './travel-receipt.mjs';
 import {expandIdeaBatches,readIdeas,attachIdeaArticles,findIdeaSources,addedIdeaPages} from './travel-ideas.mjs';
 import {composeFlights} from './travel-flights.mjs';
-import {gatherIdeaCovers} from './travel-idea-photos.mjs';
+import {gatherIdeaCovers,ideaRegions} from './travel-idea-photos.mjs';
 import {publicStops} from './travel-locations.mjs';
 import {photoGuide,shapePictures} from './travel-sight.mjs';
 import {enrich,japanStation} from './travel-evidence.mjs';
@@ -16,7 +16,7 @@ import {enrichShuttles} from './travel-shuttle.mjs';
 import {snowPattern} from './travel-season.mjs';
 import {requestedDays} from './travel-review.mjs';
 import {locateLodgings} from './travel-albums.mjs';
-import {gatherGalleries,pictureCandidates,checkCandidates,separateAlbums} from './travel-gallery.mjs';
+import {gatherGalleries,galleryPage,pictureCandidates,checkCandidates,separateAlbums} from './travel-gallery.mjs';
 
 const dayStr = () => new Intl.DateTimeFormat('sv-SE',{year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date());
 function preview(text) {
@@ -32,7 +32,7 @@ function preview(text) {
 // An agent reply remains a note reply. Reuse the selected provider, conversation,
 // approval callback, cancellation, source binding and receipt check on EVERY pass.
 export async function composeStudio(input,{connection,assist,signal,askAgentPermission,progress=()=>{},current,findBrowser,lookup,previousFlights,readAgentTravelReply,
-  trip=false,projectMemory,railCache,nativeImage,parseWorkAnswer,readCardMedia,evidence=enrich,photos,locate=publicStops,probe,shuttles=enrichShuttles,reader=readPublicKnowledgeSource}) {
+  trip=false,projectMemory,railCache,nativeImage,parseWorkAnswer,readCardMedia,evidence=enrich,photos,page=galleryPage,locate=publicStops,probe,shuttles=enrichShuttles,reader=readPublicKnowledgeSource}) {
   const {mode,noteId,requestId,revision,question,context=''}=input || {};
   const ideas=mode==='ideas';
   const interpret=input?.interpret;
@@ -173,14 +173,24 @@ export async function composeStudio(input,{connection,assist,signal,askAgentPerm
   }
   report('searching',days?{expectedDays:days}:expanding?{batchesReady:false}:{});
   const duration=days?'\n本次全程共 '+days+' 天。先把日期一一映射到 days，再核对数组长度必须等于 '+days+'。返程是最后一天，不额外增加一日。':'';
-  let albums;
+  let albums,review;
+  // Scoped to one request. The text check and the cover search share one
+  // read of each public page. No markup or proposed URL crosses the IPC.
+  const lookups=()=>{
+    if(review)return review;
+    const articles=new Map();
+    return review={offers:new Map(),regional:ideaRegions(signal),page:(url,stop)=>{
+      if(!articles.has(url))articles.set(url,page(url,AbortSignal.any([stop,AbortSignal.timeout(4800)])).catch(()=>null));
+      return articles.get(url);
+    }};
+  };
   const covers=[];
   const startAlbums=async (media,subject=shape,early=false)=>{
     const stop=AbortSignal.any([signal,AbortSignal.timeout(coversOnly?13000:27000)]);
     // Late source replies may mutate the same profiles during this pass.
     // Keep each cover worker bound to its starting set of pages.
     const offset=covers.length;
-    try{return await photos(coversOnly?structuredClone(subject):subject,media,stop,(count,id,photo)=>{
+    try{return await photos(coversOnly?structuredClone(subject):subject,media,stop,(count,id,photo,displayed)=>{
       const photoCount=Math.max(covers.length+1,offset+count);
       if(stop.aborted)return;
       if(coversOnly&&photo&&subject.profiles.some(p=>p.id===id)&&!covers.some(p=>p.id===id)
@@ -188,12 +198,12 @@ export async function composeStudio(input,{connection,assist,signal,askAgentPerm
         const profile={id,photos:[photo]};
         separateAlbums({places:shape.places,profiles:[profile]});
         if(profile.photos.length){
-          covers.push({id,photo});
+          covers.push({id,photo,...displayed&&{displayed:true}});
           return report('photos',{photoCount,covers:[...covers]});
         }
       }
       report('photos',{photoCount});
-    },coversOnly?{nativeImage,known:covers.map(c=>c.photo),late:subject!==shape&&!early}:undefined)}catch{return []}
+    },coversOnly?{nativeImage,probe,...lookups(),known:covers.map(c=>c.photo),late:subject!==shape&&!early}:undefined)}catch{return []}
     finally{if(coversOnly&&subject===shape)report('photos',{coversReady:true})}
   };
   const guide=selector||(pictures?photoGuide(pictures.length):outputGuide(mode,dayStr())+duration);
@@ -250,7 +260,7 @@ export async function composeStudio(input,{connection,assist,signal,askAgentPerm
   report('checking',{text:shape.answer,outline:shape.days.map(d=>d.name),preview:coversOnly?structuredClone(result):result});
   // The source pass and native image search start together. Read a late
   // page for photos only when its location is still missing a cover.
-  const sources=ideas&&findIdeaSources(shape,guide=>ask(guide,undefined,'idea-sources',randomUUID()))
+  const sources=ideas&&findIdeaSources(shape,guide=>ask(guide,undefined,'idea-sources',randomUUID()),{signal,...lookups()})
     ?.then(async ids=>{
       if(ids.length)shareIdeas();
       // Pages received before onMedia are already in the first snapshot.

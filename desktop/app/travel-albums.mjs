@@ -318,21 +318,32 @@ function commonsNames(place,aliases){
   return [...new Set([place[6],...aliases,place[1]].map(tidy).filter(n=>commonsWord.test(n)&&
     !/^\d+$|[:;=]|^hotel$|^station$|^airport$|^viewpoint$|^terminal \d+$/i.test(n)))].slice(0,3);
 }
-async function commonsFiles(label,category,place,read,signal,cover=false){
+async function commonsFiles(label,category,place,read,signal,cover=false,titleOnly=false){
   const u='https://commons.wikimedia.org/w/api.php?'+new URLSearchParams({action:'query',format:'json',formatversion:'2',
-    ...(category?{generator:'categorymembers',gcmtitle:'Category:'+label,gcmtype:'file',gcmlimit:'26'}:
-      {generator:'search',gsrnamespace:'6',gsrlimit:cover?'5':terminalKind(place)?'34':'16',gsrsearch:'"'+label+'" filetype:bitmap'}),
+    ...(category?{generator:'categorymembers',gcmtitle:'Category:'+label,gcmtype:'file',gcmlimit:cover?'6':'26'}:
+      {generator:'search',gsrnamespace:'6',gsrlimit:cover?'5':terminalKind(place)?'34':'16',
+        gsrsearch:titleOnly?'intitle:"'+label+'"':'"'+label+'" filetype:bitmap'}),
     prop:'imageinfo',iiprop:'url|size|extmetadata',iiextmetadatafilter:'Artist|LicenseShortName|LicenseUrl|Attribution|Categories|ObjectName|ImageDescription',iiurlwidth:cover?'600':'960'});
   const data=await read(u,signal).catch(()=>null);
   return (data?.query?.pages||[]).sort((a,b)=>a.index-b.index);
 }
-// One exact public name, with the same identity, licence and subject checks
-// as an album. No category traversal or downloads of unchosen files.
-export async function namedCovers(place,aliases,read,signal){
+// The exact public category is also available when full-text search is
+// busy. Never follow neighbouring categories or download unchosen files.
+export async function namedCovers(place,aliases,read,signal,areas=[]){
   const names=commonsNames(place,aliases);
   if(!names.length||/个人|住宅|家里|酒店附近|待定|住处|我家|自宅|私宅|民宅|附近|公寓号/.test(names[0]))return [];
-  const files=await commonsFiles(names[0],false,place,read,signal,true);
-  return files.map(file=>namedPhoto(file,place,names)).filter(Boolean);
+  const regions=areas.map(idKey).filter(n=>n.length>=2);
+  for(const method of ['search','title','category']){
+    if(signal.aborted)break;
+    const files=await commonsFiles(names[0],method==='category',place,read,signal,true,method==='title');
+    const photos=files.filter(file=>{
+      const meta=file.imageinfo?.[0]?.extmetadata;
+      const text=[file.title,meta?.Categories?.value,meta?.ImageDescription?.value].map(v=>idKey(tidy(v)));
+      return !regions.length||regions.some(r=>text.some(t=>t.includes(r)));
+    }).map(file=>namedPhoto(file,place,names)).filter(Boolean);
+    if(photos.length)return photos;
+  }
+  return [];
 }
 export async function completeNamedPhotos(records,known,read,signal){
   const tasks=records.filter(({place})=>place[5]&&(known.get(place[0])||[]).length<5&&
