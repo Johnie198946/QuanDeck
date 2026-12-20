@@ -155,27 +155,54 @@ export function connectTracks(stations,sections,requests){
   return result;
 }
 
-export function readTracks(bytes,requests){
+export function readTracks(bytes,requests,withStations=false){
   if(!valid(bytes))return [];
   const file=n=>'N02-25_GML/UTF-8/N02-25_'+n+'.geojson';
   const files=unzipSync(bytes,{filter:f=>[file('Station'),file('RailroadSection')].includes(f.name)});
   const load=n=>JSON.parse(new TextDecoder().decode(files[file(n)])).features;
-  return connectTracks(load('Station'),load('RailroadSection'),requests);
+  const stations=load('Station'),tracks=connectTracks(stations,load('RailroadSection'),requests);
+  return withStations?{tracks,points:stationPoints(stations,requests)}:tracks;
 }
 // Some transfers are off the end of a named line or at a junction where
 // two valid paths exist. Station-level evidence is still useful without a
 // unique track. Refuse distant homonyms even if one line is more popular.
-const stationName=/^[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}ーヶ・]{1,32}駅$/u;
+const token=/^(?:JR\s*)?[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}ーヶ・]{1,32}[站駅]$/iu;
+const names={'东':'東','见':'見','宫':'宮','桥':'橋','县':'県','汤':'湯','庄':'荘','泷':'滝','驿':'駅','泽':'沢','岛':'島','滨':'浜','广':'広','线':'線','户':'戸','后':'後','关':'関','冈':'岡','长':'長','银':'銀','铁':'鉄','难':'難'};
+function stationQuery(label){
+  if(typeof label!=='string'||label.length>44||/[\r\n\t]/.test(label))return;
+  const raw=label.normalize('NFKC').trim();
+  if(!token.test(raw))return;
+  const key=raw.replace(/\s/g,'').replace(/^jr/i,'JR').slice(0,-1)
+    .replace(/[东见宫桥县汤庄泷驿泽岛滨广线户后关冈长银铁难]/g,c=>names[c]);
+  if(/^JR/.test(key))return {key,plain:key.slice(2),company:/^(?:北海道|東日本|東海|西日本|四国|九州)旅客鉄道$/};
+  if(/^東京(?:地下鉄|地鉄|メトロ)/.test(key))
+    return {key,plain:key.replace(/^東京(?:地下鉄|地鉄|メトロ)/,''),company:/^東京地下鉄$/};
+  return {key,plain:key};
+}
 export function stationPosition(features,label){
-  if(typeof label!=='string'||!stationName.test(label))return null;
-  const rows=features.filter(p=>name(p.properties.N02_005)===name(label));
+  const query=stationQuery(label);
+  if(!query?.plain)return null;
+  // JR can be part of the official name. Never remove it from a different
+  // operator or silently choose one of several distant namesakes.
+  const rows=features.filter(({properties:p})=>{
+    const key=p.N02_005?.normalize('NFKC').replace(/\s/g,'');
+    return (!query.company||query.company.test(p.N02_004))&&(key===query.key||key===query.plain);
+  });
   if(!rows.length)return null;
   const positions=rows.map(s=>midpoint(s.geometry.coordinates));
-  if(positions.some(p=>!near(p,positions[0])))return null;
+  if(positions.some(p=>positions.some(q=>!near(p,q))))return null;
   const [lon,lat]=positions[0];
   if(!(lon>=122&&lon<=154&&lat>=24&&lat<=46))return null;
   const lines=[...new Set(rows.map(r=>r.properties.N02_003).filter(Boolean))];
-  return {label,lat,lon,lines};
+  return lines.length?{label,lat,lon,lines}:null;
+}
+const railSource='https://nlftp.mlit.go.jp/ksj/gml/datalist/KsjTmplt-N02-2025.html';
+function stationPoints(stations,requests){
+  const labels=new Set(requests.slice(0,48).flatMap(r=>r.labels||[]));
+  return [...labels].flatMap(name=>{
+    const hit=stationPosition(stations,name);
+    return hit?[{name,labels:[name],xy:[hit.lon,hit.lat],reference:railSource,matched:hit.lines.join(' · ')}]:[];
+  });
 }
 function stationFromArchive(bytes,label){
   if(!valid(bytes))return null;
@@ -185,7 +212,7 @@ function stationFromArchive(bytes,label){
 }
 if(!isMainThread&&workerData?.archive==='N02-25'){
   parentPort.postMessage(workerData.station?
-    stationFromArchive(workerData.bytes,workerData.station):readTracks(workerData.bytes,workerData.requests));
+    stationFromArchive(workerData.bytes,workerData.station):readTracks(workerData.bytes,workerData.requests,true));
 }
 function matchAsync(bytes,requests,signal,station){
   signal.throwIfAborted();
@@ -206,7 +233,7 @@ function matchAsync(bytes,requests,signal,station){
 // is the same pinned national archive used for rail shapes.
 let pendingStation;
 export async function publicStationPosition(root,label){
-  if(typeof label!=='string'||!stationName.test(label))return null;
+  if(!stationQuery(label))return null;
   if(pendingStation)return pendingStation.label===label&&pendingStation.root===root?pendingStation.job:null;
   const stop=AbortSignal.timeout(24000);
   const job=dataset(root,stop).then(bytes=>matchAsync(bytes,[],stop,label))
@@ -226,8 +253,16 @@ export async function railTracks(shape,ground,root,normalize,signal){
     const from=clean(e[4]),to=clean(e[5]);
     const service=ground.connections?.find(t=>t.i===i&&t.k===k)?.selected;
     const hint=clean(e[3])+' '+clean(service?.line||'');
-    requests.push({i,k,from,to,hint,src:location(from),dest:location(to)});
+    requests.push({i,k,from,to,hint,src:location(from),dest:location(to),labels:[e[4],e[5]]});
   }
   if(!requests.length)return [];
-  return matchAsync(await dataset(root,stop),requests,stop);
+  const found=await matchAsync(await dataset(root,stop),requests,stop);
+  stop.throwIfAborted();
+  // A uniquely identified station is useful even when several track paths
+  // or services remain possible. Do not substitute it for tickets or POIs.
+  for(const point of found.points||[]){
+    if(ground.points?.some(p=>p.name===point.name||p.labels?.includes(point.name)))continue;
+    (ground.points??=[]).push(point);
+  }
+  return found.tracks||[];
 }

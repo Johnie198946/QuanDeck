@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import {uncheckedStations,applyStations} from '../src/data/maps/uncheckedStations';
 import {settledPlan} from '../src/data/maps/settledPlan';
 import {transferEvidence} from '../src/data/maps/transferEvidence';
 import {completeAnswer} from '../src/data/segmentSummary';
@@ -372,4 +373,32 @@ console.log('Accepted drafts keep authorship, reviewed train options, verified s
   patch.events[0][0]='08:10';
   accepted.review.reply=JSON.stringify(reply);
   assert.deepEqual(references(),[expected,expected,expected]);
+}
+
+{
+  const source=proposed();
+  for(const day of source.shape.days){day.events[0][4]='JR越后汤泽站';day.events[0][5]='JR水上站'}
+  const route=planFromResult(source);
+  route.days[2].items[0].timeLocked=true;
+  const personal=route.days[1].items[0].map!.to!;
+  Object.assign(personal,{personalPin:true,lat:36.11,lon:139.23});
+  const before=structuredClone(route);
+  const editor=structuredClone(s);
+  const record={label:'JR越后汤泽站',lat:36.93,lon:138.81,lines:['上越線']};
+  const names=uncheckedStations(route);
+  assert.deepEqual([...names.get(record.label)!.keys()],[0,1]);
+  assert.deepEqual([...names.get('JR水上站')!.keys()],[0]);
+  assert.throws(()=>applyStations(route,editor,[record,{...record,label:'JR银座站'}]),/重新核对/);
+  assert.throws(()=>applyStations(route,editor,[record,{...record,lat:36.2}]),/重新核对/);
+  assert.deepEqual(route,before);
+  applyStations(route,editor,[record,{...record,label:'JR水上站',lat:36.77}]);
+  assert.equal(route.days[0].items[0].map!.to!.lat,36.77);
+  assert.equal(route.days[1].items[0].map!.from.lat,36.93);
+  assert.deepEqual(route.days[1].items[0].map!.to!,personal);
+  assert.deepEqual(route.days[2],before.days[2]);
+  assert.equal(uncheckedStations(route).size,0);
+  assert.equal(route.days[1].items[0].visitTime!.start,'08:00');
+  route.revision++;
+  const saved={projectTripPlan:route,studio:editor} as KnowledgeNote;
+  assert.deepEqual(previousAdjustment(saved)?.projectTripPlan?.days,before.days);
 }

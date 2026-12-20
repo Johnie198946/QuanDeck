@@ -587,3 +587,22 @@ test('a single admission covers continuous time in the venue, including a rest a
   b[5]=a[5];b[0]='16:55';
   assert.equal(budgetTasks(shape,{})[0].continuous,undefined);
 });
+
+test('rail endpoints retain their display name and exclude other operators, homonyms, entrances and hotels',async()=>{
+  const {stationPosition}=await import('./app/travel-track.mjs');
+  const station=(label,company,y)=>({properties:{N02_005:label,N02_004:company,N02_003:'東線'},
+    geometry:{coordinates:[[139,y],[139.001,y]]}});
+  const jr='東日本旅客鉄道';
+  const local=[station('越後湯沢',jr,37),station('越後湯沢','駅前電車',35),station('銀座','東京地下鉄',35),
+    station('JR難波','西日本旅客鉄道',34),station('銀座','別鉄道',36)];
+  const point=stationPosition(local,'ＪＲ 越后汤泽站');
+  assert.equal(point.label,'ＪＲ 越后汤泽站');
+  assert.equal(point.lat,37);
+  assert.equal(stationPosition(local,'越後湯沢駅'),null);
+  assert.equal(stationPosition([...local,station('越後湯沢','西日本旅客鉄道',34)],'JR越后汤泽站'),null);
+  assert.equal(stationPosition(local,'东京地铁银座站').lat,35);
+  assert.equal(stationPosition(local,'銀座站'),null);
+  assert.equal(stationPosition(local,'JR难波站').lat,34);
+  for(const bad of ['JR银座站','JR越后汤泽站东口','JR越后汤泽站周边','难波站','JR 越后汤泽站 / 酒店','JR越后汤泽站\n上车'])
+    assert.equal(stationPosition(local,bad),null);
+});

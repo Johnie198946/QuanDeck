@@ -1,5 +1,6 @@
 import {desktopHost} from '../../../src/integration/desktop';
 import {mayPin,personalStops,pinMode} from '../../../src/data/maps/personalPin';
+import {CheckStations,japanRail} from './CheckStations';
 import {PersonalPin} from './PersonalPin';
 import {useMemo,useState,useRef,useLayoutEffect} from 'react';
 import {DialogCloseButton,ModalDialog} from '../../../src/components/ui/ModalDialog';
@@ -109,7 +110,7 @@ export function MapPage({located,origin,single,keys}:{located?:StudioPlace;origi
   function pinButton(row:Stop,compact=false){
     if(row.day===undefined||!mayPin(row.point))return null;
     const mode=pinMode(personalStops(plan?.days[row.day]?.items||[],row.point),row.point);
-    if(!mode||mode==='rail'&&!desktopHost()?.railStationPoint)return null;
+    if(!mode||mode==='rail'&&(!desktopHost()?.railStationPoint||!japanRail(studio)&&!row.point.label.endsWith('駅')))return null;
     const text=mode==='rail'?'查车站':row.point.personalPin?'我的坐标':'补坐标';
     return <button type="button" className="qds-action qds-pin-add" aria-label={text+' · '+row.point.label} title={text}
       onClick={()=>setPin({point:row.point,day:row.day!})}>{!compact&&<Icon name="map-pin" size={14}/>}<span>{text}</span></button>;
@@ -145,6 +146,7 @@ export function MapPage({located,origin,single,keys}:{located?:StudioPlace;origi
       <button className="qds-btn" type="button" onClick={()=>go(from)}><Icon name="chevron-left" size={13}/>{tabs[from]}</button>
       <div className="qds-map-tabs" role="group" aria-label="选择地图日期"><TravelDates active={scope}>{buttons.map(([key,text])=>
         <button key={key} type="button" aria-pressed={scope===key} onClick={()=>choose(key)}>{text}</button>)}</TravelDates></div>
+      {scope!=='places'&&<CheckStations/>}
     </div>
     {showRaw&&<button type="button" className="qds-btn qds-raw-back" onClick={()=>toggleRaw(false)}>返回清单</button>}
     {sequence.length>0?<details className="qds-unknown qds-single-pin" key={scope} open>
