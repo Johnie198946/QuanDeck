@@ -284,3 +284,48 @@ test('each segment receives unmatched favourites, an ID on a different venue can
   assert.equal(plan.shape.days[1].events[0][7],'p2');
   assert.deepEqual(plan.planning.omitted,['白塔公园']);
 });
+
+test('a single redundant closing bracket after tip keeps the complete bound day and original text',async()=>{
+  const tip='山路有[积雪]，留意「"]}」和风向。';
+  const raw=JSON.stringify({days:[{...day(1),tip}],answer:'走到河边'}).replace('}],"answer"',']}],"answer"');
+  assert.throws(()=>JSON.parse(raw));
+  let calls=0;
+  const result=await composeStudio(brief(1),opts(async r=>{
+    if(r.noteThread.channel!=='itinerary-draft')return success(r,{prices:[]});
+    calls++;
+    return success(r,raw);
+  }));
+  assert.equal(calls,1);
+  assert.equal(result.shape.days[0].tip,tip);
+  assert.equal(result.raw,raw);
+});
+
+test('malformed tail is requested once in the same scope with no duplicate day or cost job',async()=>{
+  const ranges=[],ids=[],seen=[];
+  const input=brief(11);
+  const result=await composeStudio(input,opts(async r=>{
+    if(r.noteThread.channel!=='itinerary-draft')return success(r,{prices:[]});
+    const [,a,b]=r.prompt.match(/这次只排第 (\d+)(?: 至 (\d+))? 天/);
+    ranges.push([+a,+(b||a)]);
+    ids.push(r.requestId);
+    if(ranges.length===3)return success(r,'{"days":[{"n":7,"events":[["08:00","09:00","visit","未完成"]]');
+    return success(r,{days:Array.from({length:+(b||a)-a+1},(_,i)=>day(+a+i))});
+  },{progress:p=>{if(p.preview)seen.push(p.preview.shape.days.length)}}));
+  assert.deepEqual(ranges,[[1,1],[2,6],[7,11],[7,11]]);
+  assert.equal(new Set(ids).size,4);
+  assert.equal(result.shape.days.length,11);
+  assert.deepEqual(result.shape.days.map(d=>d.name),Array.from({length:11},(_,i)=>day(i+1).name));
+  assert.equal(seen.filter(n=>n===1).length,1);
+  assert.ok(result.raw.includes('未完成'));
+  assert.ok(!JSON.stringify(result.shape.days).includes('未完成'));
+});
+
+test('never invent a closing event or retry a clarification, skip, or user stop',async()=>{
+  for(const [value,limit] of [['{"days":[{"n":1,"events":[[',2],[{answer:'请先确认日期'},1],[{days:[day(2)]},1]]){
+    let calls=0;
+    const result=await composeStudio(brief(2),opts(async req=>{calls++;return success(req,value)}));
+    assert.equal(calls,limit);
+    assert.equal(result.shape.days.length,0);
+    assert.equal(result.unstructured,true);
+  }
+});

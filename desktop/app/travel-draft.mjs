@@ -61,6 +61,22 @@ export function streamedDays(text,first,last){
   return days;
 }
 
+// A bound final reply may have one extra array delimiter after a day's
+// closing tip. Only remove that exact, unquoted delimiter. No stream
+// fragments, inferred punctuation at EOF, or synthesized fields are used.
+function readSegment(answer){
+  const parsed=unpack(answer,'plan');
+  if(parsed||typeof answer!=='string'||answer.length>128000||
+     !/^\s*\{\s*"days"\s*:\s*\[/.test(answer))return parsed;
+  const tip=/("tip"\s*:\s*"(?:[^"\\]|\\.)*")\s*\](?=\s*})/;
+  if(!tip.test(answer))return null;
+  try{
+    const repaired=JSON.parse(answer.replace(tip,'$1'));
+    if(Array.isArray(repaired.days)&&repaired.days.some(d=>typeof d?.tip==='string'))return repaired;
+  }catch{ /* never try to salvage events from a truncated or ambiguous receipt */ }
+  return null;
+}
+
 function inventory(input,intent){
   const b=input.planBrief,t=b?.trip;
   if(!t||!Array.isArray(b.places)||!Array.isArray(b.scheduled)||b.scheduled.length>1440||
@@ -170,7 +186,7 @@ export async function draftItinerary(input,deps){
   };
   publish('searching');
   const checks=planChecks(result,{...deps,publish,days:total});
-  const replies=[];
+  const replies=[],retried=new Set();
   for(let first=1;first<=total;){
     const last=first===1?1:Math.min(first+4,total);
     let shown='';
@@ -191,18 +207,32 @@ export async function draftItinerary(input,deps){
       const days=readTravelReceipt({days:fragment.map(d=>({...d,events:d.events.map(e=>e.slice(0,8))}))}).days;
       publish('searching',false,{firstActivity:null,draftDays:[...structuredClone(shape.days),...days]});
     };
-    const output=await ask(guide(material,first,last),undefined,'searching',first===1?requestId:randomUUID(),false,stream);
+    const retry=retried.has(first);
+    const prompt=guide(material,first,last)+(retry?
+      '\n上一段回复未通过格式检查。只补本次范围，按指定天序，起止时间用 24 小时制 HH:MM。核对每一层括号，回复完整 JSON。':'');
+    const output=await ask(prompt,undefined,'searching',first===1&&!retry?requestId:randomUUID(),false,stream);
     guard();
     result.sourceIds??=output.sourceIds;
     replies.push(output.answer);
     result.raw=replies.join('\n\n');
-    const parsed=unpack(output.answer,'plan');
+    const parsed=readSegment(output.answer);
     const batch=[];
     for(const d of Array.isArray(parsed?.days)?parsed.days:[]){
       if(first+batch.length>last||d?.n!==first+batch.length||!usable(d))break;
       batch.push(d);
     }
     if(!batch.length){
+      // A bad segment must not restart the whole trip or any ongoing checks.
+      // Retry only malformed schedule data, never questions, refusals, stale
+      // request IDs or a different day's proposal. Bound the total extra work.
+      const invalid=parsed?.days?.[0];
+      const broken=parsed?invalid?.n===first&&Array.isArray(invalid.events)&&invalid.events.length>0:
+        /^\s*(?:\x60{3}(?:json|quandeck-travel)?\s*)?\{\s*"days"\s*:\s*\[\s*\{\s*"n"\s*:\s*(\d+)\s*,/i.exec(output.answer)?.[1]===String(first);
+      if(broken&&!retry&&retried.size<2){
+        retried.add(first);
+        publish('searching',false,{firstActivity:null,draftDays:[]});
+        continue;
+      }
       if(first>1)throw Error('没有收到第 '+first+' 天的完整时段。');
       shape.answer=line(parsed?.answer,500)||'没有收到第一天的完整时段，请检查原稿或重试。';
       publish('searching',false,{firstActivity:null,draftDays:[]});
