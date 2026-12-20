@@ -1,4 +1,4 @@
-import {useEffect,useRef,useState} from 'react';
+import {useEffect,useLayoutEffect,useRef,useState} from 'react';
 import {prepareTravelIdeas} from '../../../src/data/studioStore';
 import {DialogCloseButton,ModalDialog} from '../../../src/components/ui/ModalDialog';
 import {Icon} from '../../../src/components/ui/Icon';
@@ -38,6 +38,10 @@ export function TripSetup({initial,editing,close,save,saveOnly,context,seed,memb
   const [choosing,choose]=useState(false);
   const [issue,warn]=useState(''),[busy,pending]=useState(false);
   const [key]=useState(()=>crypto.randomUUID());
+  const month=useRef<HTMLDivElement>(null);
+  useLayoutEffect(()=>{
+    if(calendar)month.current?.scrollIntoView({block:'nearest'});
+  },[calendar]);
   const touched=useRef(new Set<Field>(resume?.touched));
   const today=dateInZone(Date.now(),Intl.DateTimeFormat().resolvedOptions().timeZone);
   const {destination,companions,when,start,days}=draft;
@@ -115,7 +119,7 @@ export function TripSetup({initial,editing,close,save,saveOnly,context,seed,memb
           return <section key={field} data-open={active}>
             <button type="button" className="qds-trip-row" aria-expanded={active} onClick={()=>{select(active?undefined:field);open(undefined);warn('')}}>
               <Icon name={icon} size={16}/><span>{label}</span>
-              <b data-blank={!draft[field]}>{draft[field]||hint}{field==='when'&&days&&first?' · '+days+' 天':''}</b>
+              <b data-blank={!draft[field]}>{draft[field]||hint}{field==='when'&&days&&(first||when==='日期灵活')?' · '+days+' 天':''}</b>
               <Icon name="chevron-down" size={14}/>
             </button>
             {active&&<div className="qds-trip-fields">
@@ -132,16 +136,18 @@ export function TripSetup({initial,editing,close,save,saveOnly,context,seed,memb
                   <input aria-label="出行日期" maxLength={180} placeholder="例如春节、明年二月" value={when}
                     onChange={e=>{change({when:e.target.value,start:undefined});open(undefined)}}/>
                   <label><input type="number" min="1" max="60" aria-label="共几天" value={days??''} placeholder="待定"
-                    onChange={e=>{const n=e.target.value?+e.target.value:undefined;change({days:n,...first&&n&&n<=60?{start:first,when:period(first,n)}:{}})}}/> 天</label>
+                    onChange={e=>{const n=e.target.value?+e.target.value:undefined;change({days:n,...first&&n&&n<=60?{start:first,when:period(first,n)}:
+                      !first&&/\d+\s*天$/.test(when)?{when:when.replace(/(\s*·\s*)?\d+\s*天$/,(_,dot='')=>n?dot+n+' 天':'')}:{}})}}/> 天</label>
                 </div>
                 <div className="qds-pills">
                   {option('选出发日',calendar==='from',()=>open(calendar==='from'?undefined:'from'))}
                   {first&&option('选返程日',calendar==='until',()=>open(calendar==='until'?undefined:'until'))}
                   {option('日期灵活',when==='日期灵活',()=>{change({when:'日期灵活',start:undefined});open(undefined)})}
                 </div>
-                {calendar&&<ReviewCalendarGrid key={calendar} value={(calendar==='from'?first:last)||today}
+                {calendar&&<div ref={month} className="qds-trip-month"><ReviewCalendarGrid key={calendar} value={(calendar==='from'?first:last)||today}
                   min={calendar==='until'?first:undefined} max={calendar==='until'&&first?nextDate(first,59):undefined}
-                  today={today} marked={new Set([first,last].filter(Boolean) as string[])} onPick={pick}/>}
+                  today={today} range={first&&last?{start:first,end:last}:undefined}
+                  marked={new Set([first,last].filter(Boolean) as string[])} onPick={pick}/></div>}
               </>}
             </div>}
           </section>;

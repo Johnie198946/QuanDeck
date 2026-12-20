@@ -82,9 +82,9 @@ export function ReviewDatePicker({ anchor, value, min, title, time, timeRequired
   </dialog>,document.body);
 }
 
-export function ReviewCalendarGrid({value,min,max,today,compact=true,busy=false,onPick,marked}:{
+export function ReviewCalendarGrid({value,min,max,today,compact=true,busy=false,onPick,marked,range}:{
   value:string;min?:string;max?:string;today?:string;compact?:boolean;busy?:boolean;
-  onPick:(date:string)=>void;marked?:ReadonlySet<string>;
+  onPick:(date:string)=>void;marked?:ReadonlySet<string>;range?:{start:string;end:string};
 }){
   const grid=useRef<HTMLDivElement>(null);
   const [cursor,setCursor] = useState(value);
@@ -128,7 +128,8 @@ export function ReviewCalendarGrid({value,min,max,today,compact=true,busy=false,
               {Array.from({length:start},(_,i)=><span key={'empty'+i} aria-hidden="true"/>)}
               {Array.from({length:count},(_,i)=>{
                 const date=dayText(first+i);
-                return <button type="button" key={date} data-day={date} data-marked={marked?.has(date)||undefined} data-cursor={date===cursor}
+                return <button type="button" key={date} data-day={date}
+                  data-in-range={range&&date>range.start&&date<range.end||undefined} data-marked={marked?.has(date)||undefined} data-cursor={date===cursor}
                   disabled={busy || !!min && date<min || !!max && date>max} aria-label={date} aria-pressed={date===value}
                   aria-current={date===today ? 'date' : undefined} tabIndex={date===cursor ? 0 : -1}
                   onKeyDown={keyDay} onClick={()=>{setCursor(date);onPick(date);}}>{i+1}</button>;
