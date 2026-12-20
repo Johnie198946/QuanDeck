@@ -98,9 +98,9 @@ function needsSoloQuote(note){
   // A source may quote a shared base plus a documented single supplement.
   return shared.test(detail)&&!/(?:已加|已计|已含|含)(?:入|了)?(?:单人|1人|一人)(?:差价|加价|补差|附加费|加收|利用料)|(?:单人|1人|一人).{0,8}(?:[+加]|补差)\d+.{0,9}(?:=|合计|共)\d+/.test(detail);
 }
-export function priceGuide(shape,tasks,ground,intent=''){
+export function priceGuide(shape,tasks,ground,intent='',revision=false){
   const stations=shape.days.flatMap((d,i)=>d.events.flatMap((e,k)=>{
-    if(e[2]!=='train')return [];
+    if(e[2]!=='train'||revision&&!tasks.some(t=>t.i===i&&t.k===k))return [];
     const service=ground.connections?.find(t=>t.i===i&&t.k===k)?.selected;
     return [[(i+1)+'.'+(k+1),e[4],e[5],service?.line||service?.train||e[3],service?.fare||null]];
   }));
@@ -115,14 +115,14 @@ export function priceGuide(shape,tasks,ground,intent=''){
 同一住宿有多个日期时，逐晚核对该分店、入住人数、周末节假日、早餐和税费。餐饮按当日未含的具体餐次查店铺、菜单和价格上下限，可核实全部列项才报合计；若只找到其中一餐或房价起价，写进 leads 并注明剩余缺项。住宿线索保留原始单位和单人入住条件，例如每室每晚 N 日元起。保留订房页的完整方案链接、房型名称、面积、禁烟与否、是否临电梯、素泊或含餐等限制。单人入住也不能把按室收费改成按人。铁路站台摄影单查该站入场券、时限和摄影条件，已有乘车票覆盖同一进站时段则不重复计算。
 日归温泉要回到具体设施经营方的日帰り入浴专页，区别一般游客、市町居民、儿童、住客、清扫时段和套餐。不要把旧导览的上午价当作有效营业时间。优先参考运营方与当地最新页面均支持的区间。\n逐项核对下面资料，优先回填各晚住宿、温泉/门票和行李寄存、铁路与接驳。即使指定日期未开售，也可给同一店公开常规价并注明日期未确认。仅有起价、最低价或某一餐菜单时，单列为 leads，不把起价当作确定的上下限。区分素泊和含餐套餐，以行程所选为准；未确定时给两种的上下界并在说明写清差别。每个住宿目标填一晚，含餐项目不能与用餐重复。不能用周边酒店均价代替。核对泡汤实际停留，按适用的时长票。车费查计价标准或运营商建议区间。
 本次住宿核价按${doubleParty(intent)?'两位入住':'单人入住（除非明确另有人数）'}，仅查到两人一室的每人价且不适用于本次入住时，仅写入地点资料 fees，不放进 prices。住店使用本馆浴场不套用日归票，先查是否已含或需补税。复核已有收费，优先当前运营方和当地政府页面，遇到旧价不一致标明页面日期。fees 只回传以下地点中已核对的实际价格与条件，保留适用时长、房型、人数及税费，日归和住宿分开写。
-地点 [地点id,店名,区域,类别,原收费线索] ${JSON.stringify((shape.places||[]).map(([id,name,area,type])=>[id,name,area,type,short(shape.profiles?.find(p=>p.id===id)?.fee,140)]))}
-如有铁路通票，查官网、资格、区域和排除项。列出全程每一段在覆盖区域内的日号.项目号（如"2.3"），包括未带现成票价但本次找到价格的车段，也包括首末日。不要截取你所选的有效期，客户端会滑动计算每个跨日窗口。不同起始日不重复提交。资格说明不要写你的日期窗口、合计或节省数值。查不同天数在售方案。通票备选不混入单程价。不能核实不要给出。
+地点 [地点id,店名,区域,类别,原收费线索] ${JSON.stringify((shape.places||[]).filter(([,name])=>!revision||!!name&&tasks.some(t=>t.label.includes(name))).map(([id,name,area,type])=>[id,name,area,type,short(shape.profiles?.find(p=>p.id===id)?.fee,140)]))}
+${revision?'只查本次变动的目标，按单段或单项核价。其他项目、通票和地点费率均无需查询，不返回 passes 或 fees。':'如有铁路通票，查官网、资格、区域和排除项。列出全程每一段在覆盖区域内的日号.项目号（如"2.3"），包括未带现成票价但本次找到价格的车段，也包括首末日。不要截取你所选的有效期，客户端会滑动计算每个跨日窗口。不同起始日不重复提交。资格说明不要写你的日期窗口、合计或节省数值。查不同天数在售方案。通票备选不混入单程价。不能核实不要给出。'}
 目的地 ${short(shape.area)}
 餐食有缺口时查该站便当、沿途实际食堂和同一连锁官网的菜单，给出当天能买到的具体组合与份数。只选确有营业窗口的店，未含的餐不止一顿时，不把单餐当全天合计。每车查运营方的起步、续程或计程表，查不到收费里程不把直线距离作为行驶距离。固定价、整车价、按人数收费要分清。
 目标 [id,日期,类别,地点或区间,说明] ${JSON.stringify(tasks.map(t=>[t.key,t.day,typeNames[t.category],t.label,t.hint]))}
 同店住宿 [名称,逐晚目标id] ${JSON.stringify([...stayKeys])}
 各地点已有线索 [目标id,价目摘要,来源] ${JSON.stringify(research)}
-全程铁路 [日号.项目号,起,终,列车,已查日元或null] ${JSON.stringify(stations)}`;
+${revision?'需重查的铁路':'全程铁路'} [日号.项目号,起,终,列车,已查日元或null] ${JSON.stringify(stations)}`;
 }
 const value=x=>typeof x==='number'&&Number.isFinite(x)&&x>=0&&x<=100000000;
 const code=x=>typeof x==='string'&&/^[A-Z]{3}$/.test(x)&&x!=='XXX';

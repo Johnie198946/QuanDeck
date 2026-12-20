@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {randomUUID} from 'node:crypto';
 import {composeStudio} from './app/travel-studio.mjs';
 import {firstActivity,streamedDays} from './app/travel-draft.mjs';
-import {reconcileBudget} from './app/travel-plan-checks.mjs';
+import {reconcileBudget,refreshSegmentQuotes} from './app/travel-plan-checks.mjs';
 import {readTravelReceipt} from './app/travel-receipt.mjs';
 
 const connection={tool:'codex',connectionId:'chosen-connection',model:'chosen-model'};
@@ -333,4 +333,45 @@ test('never invent a closing event or retry a clarification, skip, or user stop'
     assert.equal(result.shape.days.length,0);
     assert.equal(result.unstructured,true);
   }
+});
+
+test('a new walk shifts a fare, an amended ride is repriced once without repricing unchanged matches',async()=>{
+  const taxi=(time,from,to)=>[time,'10:00','car','打车',from,to,'',''];
+  const before=readTravelReceipt({start:'2031-02-10',days:[
+    {n:1,name:'港口',events:[taxi('09:10','渡口','山门')]},
+    {n:2,name:'机场',events:[taxi('09:10','广场','机场')]}]});
+  const shape=structuredClone(before);
+  shape.days[0].events.unshift(['08:45','08:52','walk','过街','码头','渡口','','']);
+  shape.days[1].events[0][0]='09:20';
+  const prior={prices:[{key:'d1_1',i:0,k:0,low:12},{key:'d2_1',i:1,k:0,low:23}],missing:[]};
+  const ground=empty(),planning={total:2};
+  const budget=reconcileBudget(before,shape,ground,planning,prior);
+  assert.deepEqual(budget.prices,[{key:'d1_2',i:0,k:1,low:12}]);
+  assert.deepEqual(budget.missing.map(t=>t.key),['d2_1']);
+  const result={shape,planning,ground,budget};
+  const pending=structuredClone(result);
+  const messages=[],steps=[];
+  const deps={guard(){},intent:'独自出行',ask:async (prompt,_,stage)=>{
+    messages.push(prompt);
+    assert.equal(stage,'costs');
+    return {answer:JSON.stringify({prices:[
+      ['d1_2',99,99,'CNY','car','旧行程不应被覆盖',link],
+      ['d2_1',30,40,'CNY','car','改时后的新报价',link]]})};
+  }};
+  await refreshSegmentQuotes(before,result,deps,()=>steps.push(planning.costs));
+  assert.deepEqual(steps,['running','done']);
+  assert.equal(messages.length,1);
+  assert.match(messages[0],/09:20/);
+  assert.doesNotMatch(messages[0],/山门/);
+  assert.deepEqual(budget.prices.map(t=>[t.key,t.low]),[['d1_2',12],['d2_1',30]]);
+  assert.deepEqual(budget.missing,[]);
+  assert.equal(prior.prices[0].k,0);
+  await refreshSegmentQuotes(before,result,deps,()=>{});
+  assert.equal(messages.length,1);
+  await refreshSegmentQuotes(before,pending,{...deps,ask:async()=>{throw Error('no price')}},()=>{});
+  assert.equal(pending.planning.costs,'partial');
+  assert.equal(pending.budget.missing.length,1);
+  let count=0;
+  await assert.rejects(refreshSegmentQuotes(before,pending,{...deps,guard(){if(++count===2)throw Error('stopped')}},()=>{}),/stopped/);
+  assert.equal(pending.budget.prices.length,1);
 });
