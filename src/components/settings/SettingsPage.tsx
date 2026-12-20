@@ -100,7 +100,7 @@ export function SettingsPage({ embedded = false, initialSection="profile", permi
       }
       stage = 'handshake'; updateCheck({ stage });
       const input: ConnectionInput = {tool:config.tool,projectPath:config.projectPath,binary:config.binary,nodePath:config.nodePath,agentId:config.agentId,displayName:config.displayName,
-        ...(source ? {dshModelSource:source} : {provider:config.provider,model:config.model,dshModelSource:config.dshModelSource})};
+        dshModelSource:source ?? config.dshModelSource};
       const receipt = await gateway.testConnection(input);
       if (!current()) return false;
       updateCheck({ version: receipt.cliVersion ?? receipt.desktopVersion ?? null });

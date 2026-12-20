@@ -3,7 +3,12 @@ import readline from 'node:readline';
 import { randomUUID } from 'node:crypto';
 import { appendFileSync } from 'node:fs';
 if (process.argv.includes('--version')) { process.stdout.write('DSH 99.0.0-contract-test\n'); process.exit(0); }
-let echoApproval = false, threadPolicy, model;
+if (process.argv.includes('--dump-config')) {
+  console.log(JSON.stringify([{name:'@deepseek-ai/dsh-agent-default-model',config:{provider:'deepseek-official',model:'test-contract'}}]));
+  process.exit(0);
+}
+const scenario=process.env.QUANDECK_TEST_SCENARIO;
+let echoApproval = false, threadPolicy;
 let session = '', tool = process.argv.includes('sdk') ? 'dsh' : 'codex';
 const send = x => process.stdout.write(JSON.stringify({ jsonrpc:'2.0', ...x })+'\n');
 const notify = (method, params) => send({method,params});
@@ -19,7 +24,7 @@ const finish = () => {
 readline.createInterface({input:process.stdin}).on('line',line=>{
  const m=JSON.parse(line),p=m.params||{};
  if(process.env.QUANDECK_TEST_RPC_TRACE && m.method)appendFileSync(process.env.QUANDECK_TEST_RPC_TRACE,JSON.stringify({method:m.method,params:p})+'\n');
- if(m.method==='initialize') { if(p.model==='invalid'){send({id:m.id,error:{code:-32602,message:'Unknown model'}});return;} send({id:m.id,result: tool==='dsh'?{serverInfo:{name:'deepseek-harness-sdk-runtime',version:'test-contract'}}:{userAgent:'test'}}); }
+ if(m.method==='initialize') { if(scenario==='invalid-handshake'){send({id:m.id,error:{code:-32602,message:'Unknown model'}});return;} send({id:m.id,result: tool==='dsh'?{serverInfo:{name:'deepseek-harness-sdk-runtime',version:'test-contract'}}:{userAgent:'test'}}); }
  else if(m.method==='shutdown'){send({id:m.id,result:{}});setTimeout(()=>process.exit(0),5);}
  else if(m.method==='config/read')send({id:m.id,result:{config:{}}});
  else if(m.method==='model/list')send({id:m.id,result:{data:[]}});
@@ -30,21 +35,22 @@ readline.createInterface({input:process.stdin}).on('line',line=>{
   send({id:m.id,result:{thread:{id:p.threadId,status:{type:busy?'active':'idle'},turns:[{id:'previous',status:busy?'inProgress':'interrupted'}]}}});
  }
  else if(m.method==='thread/start'||m.method==='thread/resume'){
-  model=p.model;
-  if(m.method==='thread/resume' && model==='missing-on-resume'){send({id:m.id,error:{code:-32600,message:'thread not found'}});return;}
-  if(m.method==='thread/resume' && model==='wrong-on-resume'){send({id:m.id,result:{thread:{id:randomUUID()}}});return;}
-  session=p.threadId||(p.model==='reuse-source'?'019a7d11-6213-7110-9279-000000000003':randomUUID());
+  if ('model' in p || 'modelProvider' in p || 'model_reasoning_effort' in (p.config??{})) throw Error('Unexpected thread override');
+  if(m.method==='thread/resume' && scenario==='missing-on-resume'){send({id:m.id,error:{code:-32600,message:'thread not found'}});return;}
+  if(m.method==='thread/resume' && scenario==='wrong-on-resume'){send({id:m.id,result:{thread:{id:randomUUID()}}});return;}
+  session=p.threadId||(scenario==='reuse-source'?'019a7d11-6213-7110-9279-000000000003':randomUUID());
   threadPolicy={approvalsReviewer:p.approvalsReviewer,approvalPolicy:p.approvalPolicy,sandbox:{type:p.sandbox==='danger-full-access'?'dangerFullAccess':'workspaceWrite'}};
-  send({id:m.id,result:{thread:{id:session,cwd:process.cwd()},...(p.model==='unconfirmed-approval'?{}:threadPolicy)}});
+  send({id:m.id,result:{thread:{id:session,cwd:process.cwd()},...(scenario==='unconfirmed-approval'?{}:threadPolicy)}});
  }
  else if(m.method==='session/resume'){session=p.sessionId;send({id:m.id,result:{}});}
  else if(m.method==='session/prompt'||m.method==='turn/start'){
+  if(tool==='codex'&&('model' in p||'effort' in p))throw Error('Unexpected turn override');
   session=p.sessionId||p.threadId;
   const prompt=tool==='dsh'?p.contentBlocks[0].text:p.input[0].text;
   if(prompt==='drop-resume-receipt')process.exit(2);
   send({id:m.id,result:tool==='dsh'?{messageId:'receipt'}:{turn:{id:'turn1'}}});
   if(tool==='dsh')notify('session.status',{sessionId:session,status:'running'});
-  else {notify('turn/started',{threadId:session,turn:{id:'turn1'}});notify('thread/tokenUsage/updated',{threadId:session,tokenUsage:{total:{totalTokens:model==='revision-usage' ? Number(prompt.match(/usage=(\d+)/)?.[1]) : 25}}});notify('turn/plan/updated',{threadId:session,plan:[{step:'验证',status:'completed'},{step:'输出',status:'inProgress'}]});}
+  else {notify('turn/started',{threadId:session,turn:{id:'turn1'}});notify('thread/tokenUsage/updated',{threadId:session,tokenUsage:{total:{totalTokens:scenario==='revision-usage' ? Number(prompt.match(/usage=(\d+)/)?.[1]) : 25}}});notify('turn/plan/updated',{threadId:session,plan:[{step:'验证',status:'completed'},{step:'输出',status:'inProgress'}]});}
   if(prompt==='stream-public-reply'){
    const owner={threadId:session,turnId:'turn1',itemId:'answer'};
    notify('item/started',{...owner,item:{type:'webSearch',query:'private query'}});
@@ -66,7 +72,7 @@ readline.createInterface({input:process.stdin}).on('line',line=>{
    notify('item/completed',{threadId:session,item:{type:'agentMessage',id:'policy-report',text:JSON.stringify({...threadPolicy,...(p.approvalPolicy?{approvalPolicy:p.approvalPolicy}:{}),...(p.approvalsReviewer?{approvalsReviewer:p.approvalsReviewer}:{})})}});
    notify('turn/completed',{threadId:session,turn:{id:'turn1',status:'completed'}});
   }
-  else if(model==='sequential-approval' && threadPolicy.approvalsReviewer==='auto_review' && prompt.startsWith('请在原任务范围内继续。')){
+  else if(scenario==='sequential-approval' && threadPolicy.approvalsReviewer==='auto_review' && prompt.startsWith('请在原任务范围内继续。')){
    // Simulate two native reviewer decisions and a later business question in the same turn.
    for(const status of ['approved','denied'])notify('item/autoApprovalReview/completed',{threadId:session,decisionSource:'agent',review:{status,rationale:status}});
    send({id:89,method:'item/tool/requestUserInput',params:{threadId:session,questions:[{id:'design',question:'希望保留哪个版本？'}]}});

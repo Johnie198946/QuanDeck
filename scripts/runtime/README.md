@@ -2,6 +2,16 @@
 
 Runtime always executes the selected tool locally. No remote QuanDeck server and no model keys are stored in connection records. Tool login/configuration remains owned by its CLI.
 
+## Execution settings
+
+| Scope | Source of execution settings |
+|---|---|
+| Codex | Start and resume without a model, provider, transport or effort override. When the native model is absent from the complete catalog including hidden entries, only a confirmed stock ChatGPT account with one visible `isDefault` may supply a replacement on the first turn. Show its origin and record `codex-account-default`. Never replay the request on a provider error. |
+| Claude Code, Hermes and WorkBuddy | Inherit the source model and reasoning settings. Use the selected connection and its supported permission workflow. |
+| DSH | Read the SDK default or a source profile the user explicitly chose. Forward the required SDK fields unchanged. |
+| User requests | Supply the user text, scoped context, requested format and optional browser guidance. The source handles tool calls and approval requests. Project tasks keep the chosen workspace and configured approval mode. Automatic connection failover requires an enabled policy and a confirmed pre-start failure. |
+| Unattended analysis | Preserve isolated read-only sessions and existing tool restrictions for background classification, summaries and connectivity checks. Model selection follows the same source rules. |
+
 ## Supported transports
 
 | Tool | Transport | Authoritative receipt | Resume | Human interaction |
@@ -15,7 +25,7 @@ DSH rc.2 keeps its source session identity and permits follow-up prompts only wh
 
 Source-owned permission IDs are never synthesized away. Codex permissions present its exact available decisions: once, session, proposed command rule, or proposed network rule when supported. Choices are validated against the pending source request and forwarded unchanged; QuanDeck never creates an automatic-grant table. Other adapters retain their verified single-operation contract. Session grants are not claimed to apply to new task threads. The detailed operation shown for DSH is joined from its actual `tool/call` by `callId`; the approval request itself only carries tool name / call ID / optional reason. If the source does not report a command, no command is invented.
 
-Connections preserve absolute CLI path, optional Node path, and project directory. New DSH connections inherit the SDK profile's default selection: before each process start QuanDeck runs `dsh sdk --dump-config` and extracts only the unique active `@deepseek-ai/dsh-agent-default-model` plugin's provider, model, and optional reasoning effort. The official SDK requires those fields in `initialize`; users do not enter them in QuanDeck. The test result includes a read-only `sourceModel` with the exact provider/model used by the successful handshake. This receipt is not a connection override and is never stored in the backend connection record. Defaults are not pinned, so subsequent runs read changes made to the DSH SDK configuration. Complete explicit overrides in existing connection records remain supported until the user retests the connection.
+Connections preserve absolute CLI path, optional Node path, and project directory. New DSH connections inherit the SDK profile's default selection: before each process start QuanDeck runs `dsh sdk --dump-config` and extracts only the unique active `@deepseek-ai/dsh-agent-default-model` plugin's provider, model, and optional reasoning effort. The official SDK requires those fields in `initialize`; users do not enter them in QuanDeck. The test result includes a read-only `sourceModel` with the exact provider/model used by the successful handshake. This receipt is not a connection override and is never stored in the backend connection record. Defaults are not pinned, so subsequent runs read changes made to the DSH SDK configuration. Legacy model fields are ignored. A change from a recorded provider requires retesting the connection.
 
 The official dump composes bundle, profile, then home patches and leaves `!!js` expressions unevaluated. QuanDeck does not evaluate expressions, select the first available model, or copy credentials. Missing, ambiguous, disabled, or dynamic default selections direct the user back to DSH configuration. Dump output and command/parser diagnostics are never included in errors or persisted. DSH uses the `sdk` profile: settings confined to `web` or `desktop` are not automatically SDK settings. The shared `$DSH_HOME/cordis.patch.yml` is applied after profile settings. The `/v1/connections/test` handshake alone establishes only SDK initialization. The UI then calls `/v1/connections/probe` and requires a successful isolated model reply before showing connected.
 

@@ -2,7 +2,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { fileURLToPath } from 'node:url';
 import { createRuntimeDriver } from './driver.mjs';
-import { codexNoteStreamOptions, createSystemAssistant } from './system-assistance.mjs';
+import { spawn } from 'node:child_process';
+import { createSystemAssistant } from './system-assistance.mjs';
 import { commandInvocation } from '../agent-bridge.mjs';
 const binary=fileURLToPath(new URL('./fixtures/system-peer.mjs',import.meta.url));
 const connection={connectionId:'first',tool:'codex',binary,nodePath:process.execPath,projectPath:'/old-project-must-not-be-read'};
@@ -23,7 +24,14 @@ test('integration review uses the same isolated system adapter and cannot become
  } finally { await driver.close(); }
 });
 test('unconfirmed sandbox, unsupported first tool and any attempted system tool fail closed',async()=>{
- for(const override of [{model:'unsafe'},{tool:'dsh'}]){const driver=createRuntimeDriver({getConnection:()=>({...connection,...override})});try{await assert.rejects(driver.assist({...input,tool:override.tool??'codex'}),error=>['SYSTEM_ADAPTER_UNSUPPORTED'].includes(error.code));assert.equal(driver.listRuns().length,0);}finally{await driver.close();}}
+ for(const tool of ['codex','dsh']){
+   const driver=createRuntimeDriver({
+     getConnection:()=>({...connection,tool}),
+     spawnProcess:(cmd,args,options)=>spawn(cmd,args,{...options,env:{...options.env,QUANDECK_TEST_SCENARIO:'unsafe'}})
+   });
+   try { await assert.rejects(driver.assist({...input,tool}),{code:'SYSTEM_ADAPTER_UNSUPPORTED'});assert.equal(driver.listRuns().length,0); }
+   finally{await driver.close()}
+ }
  const driver=createRuntimeDriver({getConnection:()=>connection});try{await assert.rejects(driver.assist({...input,prompt:'REQUEST_TOOL'}),error=>error.code==='SYSTEM_TOOL_POLICY');}finally{await driver.close();}
 });
 test('system timeout has explicit unknown acceptance and never resends the same request',async()=>{
@@ -190,9 +198,9 @@ test('a source retry gets one bounded grace period on the same admitted model re
   assert.equal(receipt.actualTokens,23);assert(receipt.sourceSessionId);assert.deepEqual(driver.listRuns(),[]);
  }finally{await driver.close();}
 });
-test('title normalization uses low reasoning effort without changing the business model',async()=>{
+test('title normalization leaves the model and reasoning to the native session',async()=>{
  const driver=createRuntimeDriver({getConnection:()=>connection});
- try {const receipt=await driver.assist({...input,requestId:'quick-title',kind:'title',prompt:'EXPECT_LOW_EFFORT'});assert.equal(receipt.actualTokens,23);}finally{await driver.close();}
+ try {const receipt=await driver.assist({...input,requestId:'quick-title',kind:'title',prompt:'Normalize title'});assert.equal(receipt.actualTokens,23);}finally{await driver.close();}
 });
 
 test('a valid project summary above 64 KB reaches the isolated Agent without truncation', async () => {
@@ -353,7 +361,7 @@ test('custom Codex routing survives a note request and cleanup waits only on shu
   }
 });
 
-test('knowledge analysis keeps the structured contract on HTTPS and other project reviews keep their route', async () => {
+test('knowledge analysis and project reviews keep the structured contract on the native route', async () => {
   const driver = createRuntimeDriver({ getConnection: () => connection });
   try {
     for (const [projectId, tag] of [['personal-knowledge', 'personal'], ['other-project','other']]) {
@@ -365,11 +373,11 @@ test('knowledge analysis keeps the structured contract on HTTPS and other projec
 });
 
 for (const kind of ['project-understanding','inspiration-extraction','activity-review','canvas-workflow','connectivity','title','task-priority','task-start-brief']) {
-  test(kind + ' keeps the configured Codex model and a read-only structured answer on low-effort HTTPS', async () => {
+  test(kind + ' uses the native model and effort with a read-only structured answer', async () => {
     const driver = createRuntimeDriver({getConnection: () => ({...connection, model:'configured-model'})});
     try {
       const receipt = await driver.assist({...input, kind, prompt:'CHECK_QUICK_STRUCTURED_STREAM'});
-      assert.equal(receipt.effectiveModel, 'configured-model');
+      assert.equal(receipt.effectiveModel, 'native-peer');
       assert.equal(receipt.output.result.decision, 'keep_note');
       assert.equal(receipt.toolPolicy, 'read-only-isolated');
       assert.equal(receipt.contextPolicy, 'new-isolated-session');
@@ -383,15 +391,6 @@ test('connectivity timeouts do not extend the deadline after Codex retries', asy
       failure => failure.code === 'SYSTEM_TIMEOUT' && failure.modelAcknowledged && failure.modelRetried && !failure.retryGraceUsed);
   } finally { await driver.close(); }
 });
-
-test('stock HTTPS stream respects custom providers, profiles and managed local provider requirements',async()=>{
-  const rpc = {call: async()=>({requirements:null})};
-  for(const config of [{profile:'work'},{model_provider:'alternative'},{openai_base_url:'https://example.test'},{model_providers:{openai:{}}}])
-    assert.deepEqual(await codexNoteStreamOptions(rpc,config),{});
-  assert.deepEqual(await codexNoteStreamOptions({call:async()=>({requirements:{modelProvider:'openai'}})},{}),{});
-  assert.deepEqual(await codexNoteStreamOptions({call:async()=>{throw Error('unsupported')}},{}),{});
-});
-
 
 test('independent questions get different conversations; followups resume only the authorized answer, then branch by replay',async()=>{
   const d=createRuntimeDriver({getConnection:()=>connection});

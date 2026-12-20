@@ -40,8 +40,10 @@ test('configuration command preserves cwd/environment, is bounded, and never ret
   assert.deepEqual(connection, { projectPath: '/项目 路径' });
   await assert.rejects(resolveDshDefaults(connection, invocation, { execute: async () => { throw Object.assign(Error('secret-should-not-escape'), { stdout: 'secret-should-not-escape', stderr: 'secret-should-not-escape' }); } }), error => /DSH/.test(error.message) && !JSON.stringify(error).includes('secret-should-not-escape') && !error.message.includes('secret-should-not-escape'));
 });
-test('legacy complete explicit overrides still work without reading source configuration', async () => {
-  const execute = async () => assert.fail('must not inspect configuration for an explicit route');
-  assert.deepEqual(await resolveDshDefaults({ provider: ' old-provider ', model: ' old-model ' }, {}, { execute }), { provider: 'old-provider', model: 'old-model' });
-  await assert.rejects(resolveDshDefaults({ provider: 'old-provider' }, {}, { execute }), /旧连接.*重新测试/);
+test('legacy models cannot override SDK defaults, and a provider change needs confirmation', async () => {
+  const execute = async () => ({ stdout: entry('provider: source-provider\n    model: new-model\n    reasoningEffort: high') });
+  const connection = { provider: 'source-provider', model: 'old-model' };
+  assert.deepEqual(await resolveDshDefaults(connection, {}, { execute }),
+    { provider: 'source-provider', model: 'new-model', reasoningEffort: 'high' });
+  await assert.rejects(resolveDshDefaults({ ...connection, provider: 'other' }, {}, { execute }), /旧连接.*重新测试/);
 });

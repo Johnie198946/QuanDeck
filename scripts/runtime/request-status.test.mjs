@@ -6,12 +6,13 @@ import { createRuntimeDriver } from './driver.mjs';
 
 // A silent App Server peer: after an answer it deliberately emits no progress event.
 // This reproduces the native UI bug that ordinary fast-finishing fixtures conceal.
-async function harness({relay=false, failure, expectFailure=false}={}) {
+async function harness({relay=false, failure, expectFailure=false, modelProvider, onModelFallback}={}) {
   const writes = [];
   let child, onAnswer;
   const driver = createRuntimeDriver({
+    onModelFallback,
     ...(relay && {getCodexBrowserMode: ()=>'ego-lite',findEgoBrowser:()=>{ throw Error('Unexpected browser selection'); }}),
-    getConnection: () => ({ connectionId: 'connection', tool: 'codex', binary: '/test/codex', projectPath: '/test/project' }),
+    getConnection: () => ({ connectionId: 'connection', tool: 'codex', binary: '/test/codex', projectPath: '/test/project', model: 'legacy-pin' }),
     spawnProcess() {
       child = new EventEmitter();
       child.stdout = new PassThrough();
@@ -31,7 +32,7 @@ async function harness({relay=false, failure, expectFailure=false}={}) {
         if (message.method === 'config/read') send({ id: message.id, result: { config: {} } });
         if (message.method === 'account/read') send({ id: message.id, result: { account: {type:'chatgpt'} } });
         if (message.method === 'model/list') send({ id: message.id, result: { data: [{model:'fixture-model', isDefault:true}] } });
-        if (message.method === 'thread/start') send({ id: message.id, result: { thread: { id: 'thread' } } });
+        if (message.method === 'thread/start') send({ id: message.id, result: { thread: { id: 'thread' }, model:'agent-model', modelProvider } });
         if (message.method === 'turn/start') {
           send({ id: message.id, result: { turn: { id: 'turn' } } });
           send({ method: 'turn/started', params: { threadId: 'thread', turn: { id: 'turn' } } });
@@ -87,36 +88,56 @@ test('startup corrects only matching, stopped preflight diagnostics without chan
   }
 });
 
-test('a slow Codex account read retries only discovery and submits the original task once', async () => {
-  let attempts=0;
-  const h=await harness({relay:true,failure:method => method==='account/read' && ++attempts===1 && timeout});
+test('an unavailable openai model uses only the account default, records its source and never replays a prompt', async t => {
+  const previous=process.env.OPENAI_BASE_URL;
+  delete process.env.OPENAI_BASE_URL;
+  t.after(()=>{if(previous!==undefined)process.env.OPENAI_BASE_URL=previous});
+  const notices=[];
+  const h=await harness({relay:true,modelProvider:'openai',onModelFallback:message=>{
+    notices.push(message);
+    throw Error('closed window');
+  }});
   try {
-    const calls=method=>h.writes.filter(m=>m.method===method);
-    assert.equal(attempts,2);
-    assert.ok(calls('account/read').every(m=>m.params.refreshToken===false));
-    for (const method of ['initialize','config/read','model/list','thread/start','turn/start']) assert.equal(calls(method).length,1,method);
-    assert.equal(calls('turn/start')[0].params.model,'fixture-model');
-    assert.equal(calls('turn/start')[0].params.input[0].text,'Create the requested guide');
+    const turns=h.writes.filter(m=>m.method==='turn/start');
+    assert.equal(turns.length,1);
+    assert.equal(turns[0].params.model,'fixture-model');
+    assert.ok(!Object.hasOwn(turns[0].params,'effort'));
+    const run=h.read();
+    assert.equal(run.acceptance,'acknowledged');
+    assert.equal(run.model,'fixture-model');
+    assert.equal(run.modelSource,'codex-account-default');
+    assert.equal(notices.length,1);
+    assert.match(notices[0],/Codex 账户默认模型 fixture-model/);
+    assert.ok(run.events.some(event=>event.notice===notices[0]));
+  } finally {await h.close();}
+});
+
+test('task startup without a known provider skips discovery and never replays legacy model fields', async () => {
+  const h=await harness({relay:true,failure:method=>['account/read','config/read','model/list'].includes(method)&&timeout});
+  try {
+    const methods=h.writes.map(m=>m.method);
+    assert.deepEqual(methods,['initialize','initialized','thread/start','turn/start']);
+    const thread=h.writes.find(m=>m.method==='thread/start').params;
+    const turn=h.writes.find(m=>m.method==='turn/start').params;
+    for (const params of [thread,turn]) for (const key of ['effort','model','modelProvider','config'])
+      assert.ok(!Object.hasOwn(params,key),key);
+    assert.equal(turn.input[0].text,'Create the requested guide');
     assert.equal(h.read().acceptance,'acknowledged');
   } finally {await h.close();}
 });
 
-test('discovery shares one retry, never sends on persistent timeout or explicit credential rejection', async () => {
-  for (const methods of [['account/read'],['config/read'],['model/list'],['config/read','account/read']]) {
-    let failures=0;
-    const {run,writes}=await harness({relay:true,expectFailure:true,failure:method=>{
-      if (method===methods[Math.min(failures,methods.length-1)]) { failures++; return timeout; }
-    }});
-    assert.equal(failures,2);
+test('a failed session start cannot send a prompt or retry an authentication rejection', async () => {
+  for(const [error,incident] of [
+    [{code:-32000,message:'Agent 连接准备超时（thread/start）'},'connection_timeout'],
+    [{code:401,message:'Authentication required'},'login']
+  ]) {
+    const {run,writes}=await harness({relay:true,expectFailure:true,failure:method=>method==='thread/start' && error});
+    assert.equal(writes.filter(m=>m.method==='thread/start').length,1);
     assert.equal(run.acceptance,'rejected');
     assert.equal(run.stoppedConfirmed,true);
-    assert.equal(run.health.incident.code,'connection_timeout');
-    assert.ok(!writes.some(m=>['thread/start','turn/start'].includes(m.method)));
+    assert.equal(run.health.incident.code,incident);
+    assert.ok(!writes.some(m=>m.method==='turn/start'));
   }
-  const {run,writes}=await harness({relay:true,expectFailure:true,failure:method=>method==='account/read' && {code:401,message:'Authentication required'}});
-  assert.equal(writes.filter(m=>m.method==='account/read').length,1);
-  assert.ok(!writes.some(m=>m.method==='turn/start'));
-  assert.equal(run.health.incident.code,'login');
 });
 
 test('a lost turn receipt cannot trigger discovery retries or a duplicate prompt', async () => {

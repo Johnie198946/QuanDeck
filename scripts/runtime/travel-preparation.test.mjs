@@ -9,8 +9,9 @@ const idea=(requestId,channel='travel-ideas')=>({
   prompt:'打开山顶花园，沿小径赏花',timeoutMs:5000,
 });
 
-function fixture({pause,failFirst=false,efforts,current,config={},burst}={}){
-  let connection={connectionId:'current',tool:'codex',model:'chosen'};
+function fixture({pause,failFirst=false,current,burst}={}){
+  let connection={connectionId:'current',tool:'codex',model:'obsolete'};
+  let nativeModel='chosen';
   const clients=[];
   const assistant=createSystemAssistant({
     getConnection:id=>id==='current'?connection:undefined,
@@ -21,19 +22,11 @@ function fixture({pause,failFirst=false,efforts,current,config={},burst}={}){
         async close(){client.closed=true;options.onExit()},
         async call(method,params){
           client.calls.push({method,params});
-          if(method==='config/read')return {config};
-          if(method==='account/read'){
+          if(method==='thread/start'){
             options.onNotification('account/updated',{authMode:'chatgpt'});
             if(pause){pause.started.resolve();await pause.ready.promise}
-            return {account:{type:'chatgpt'}};
-          }
-          if(method==='model/list')return {data:[
-            {model:'chosen',supportedReasoningEfforts:efforts?.map(reasoningEffort=>({reasoningEffort}))},
-            {model:'next',isDefault:true,supportedReasoningEfforts:[{reasoningEffort:'medium'}]},
-          ]};
-          if(method==='thread/start'){
             if(failFirst&&id==='empty-0')throw Error('unavailable');
-            return {thread:{id},model:params.model,reasoningEffort:params.config?.model_reasoning_effort??current};
+            return {thread:{id},model:nativeModel,reasoningEffort:current};
           }
           if(method==='turn/start'){
             for(const delta of burst?.chunks??['首选'])options.onNotification('item/agentMessage/delta',{threadId:id,itemId:'one',delta});
@@ -52,7 +45,7 @@ function fixture({pause,failFirst=false,efforts,current,config={},burst}={}){
   });
   return {
     ...assistant,clients,
-    change:()=>{connection={...connection,model:'next'}},
+    change:()=>{connection={...connection};nativeModel='next'},
     turns:()=>clients.flatMap(c=>c.calls.filter(({method})=>method==='turn/start')),
     async shutdown(){
       await assistant.close();
@@ -61,52 +54,27 @@ function fixture({pause,failFirst=false,efforts,current,config={},burst}={}){
   };
 }
 
-test('only a one-use place recommendation lowers effort, with or without a prepared client',async()=>{
-  const config=Object.freeze({model_reasoning_effort:'ultra'});
-  const f=fixture({config,current:'ultra',efforts:['low','medium','ultra']});
-  try{
-    await f.prepareTravelIdeas('current');
-    assert.equal(f.turns().length,0);
-    const requests=[idea('first'),idea('sources','idea-sources'),idea('more'),
-      idea('flights','flights'),idea('plan','idea'),idea('follow-up')];
-    for(const request of requests)await f.assist(request);
-    assert.equal(f.turns().length,requests.length);
-    for(const [i,client] of f.clients.entries()){
-      const recommendation=requests[i].noteThread.channel==='travel-ideas';
-      const start=client.calls.find(c=>c.method==='thread/start').params;
-      assert.equal(start.ephemeral,recommendation?true:undefined);
-      assert.deepEqual(start.config,recommendation?{model_reasoning_effort:'low'}:undefined);
-      assert.equal(client.options.configOverrides,undefined);
-      assert.equal(client.calls.filter(c=>c.method==='model/list').length,1);
-      assert.deepEqual(client.calls.at(-1).params,{
-        threadId:client.id,model:'chosen',input:[{type:'text',text:requests[i].prompt}],
-      });
-    }
-    assert.equal(config.model_reasoning_effort,'ultra');
-  }finally{await f.shutdown()}
-});
-
-test('recovery and model changes respect the selected model and never increase an existing lower effort',async()=>{
-  for(const [expected,options] of [
-    ['low',{efforts:['low','high'],config:{model_reasoning_effort:'high'},failFirst:true}],
-    [undefined,{efforts:['medium','high'],current:'high'}],
-    [undefined,{efforts:['minimal','low'],current:'minimal',config:{model_reasoning_effort:'minimal'}}],
-    [undefined,{efforts:['none','low'],config:{model_reasoning_effort:'none'}}],
-    [undefined,{efforts:['low'],current:'low'}],
-    [undefined,{efforts:['low'],current:'high',config:{model_provider:'custom'}}],
-    [undefined,{efforts:['low'],current:'high',switchModel:true}],
-  ]){
-    const f=fixture(options);
+test('all travel channels inherit the source model and reasoning, with no model lookup or override',async()=>{
+  for(const current of ['none','minimal','low','high','ultra',undefined]){
+    const f=fixture({current});
     try{
       await f.prepareTravelIdeas('current');
-      if(options.switchModel)f.change();
-      await f.assist(idea('next'));
-      const turns=f.turns();
-      assert.equal(turns.length,1);
-      const start=f.clients.at(-1).calls.find(c=>c.method==='thread/start').params;
-      assert.equal(start.config?.model_reasoning_effort,expected);
-      assert.ok(!Object.hasOwn(turns[0].params,'effort'));
-      assert.equal(turns[0].params.model,options.switchModel?'next':'chosen');
+      assert.equal(f.turns().length,0);
+      const requests=[idea('first'),idea('sources','idea-sources'),idea('more'),idea('flights','flights'),
+        idea('plan','itinerary-draft'),idea('check','itinerary-check'),idea('follow-up')];
+      for(const request of requests) {
+        const answer=await f.assist(request);
+        assert.equal(answer.effectiveModel,'chosen');
+        assert.equal(answer.toolPolicy,'agent-defaults');
+      }
+      assert.equal(f.clients.length,requests.length);
+      for(const [i,client] of f.clients.entries()){
+        assert.deepEqual(client.calls.map(c=>c.method),['thread/start','turn/start']);
+        const fast=['travel-ideas','itinerary-draft'].includes(requests[i].noteThread.channel);
+        assert.deepEqual(client.calls[0].params,{cwd:client.cwd,...fast&&{ephemeral:true}});
+        assert.deepEqual(client.calls[1].params,{threadId:client.id,input:[{type:'text',text:requests[i].prompt}]});
+        assert.equal(client.options.configOverrides,undefined);
+      }
     }finally{await f.shutdown()}
   }
 });
@@ -138,8 +106,8 @@ test('an empty warmup never sends the draft and only one matching recommendation
     const [idle]=f.clients;
     assert.equal(f.clients.length,1);
     assert.equal(idle.closed,false);
-    assert.deepEqual(idle.calls.map(c=>c.method),['config/read','account/read','model/list','thread/start']);
-    assert.deepEqual(idle.calls.at(-1).params,{cwd:idle.cwd,ephemeral:true,model:'chosen'});
+    assert.deepEqual(idle.calls.map(c=>c.method),['thread/start']);
+    assert.deepEqual(idle.calls.at(-1).params,{cwd:idle.cwd,ephemeral:true});
     assert.doesNotMatch(JSON.stringify(idle.calls),/山顶花园|首选/);
     assert.equal(idle.options.configOverrides,undefined);
     const background=await f.assist(idea('sources','idea-sources'));
@@ -150,15 +118,15 @@ test('an empty warmup never sends the draft and only one matching recommendation
     assert.equal(first.effectiveModel,'chosen');
     assert.equal(first.toolPolicy,'agent-defaults');
     assert.deepEqual(messages,['首选','首选地点']);
-    assert.deepEqual(idle.calls.at(-1).params,{threadId:idle.id,model:'chosen',input:[{type:'text',text:idea('first').prompt}]});
+    assert.deepEqual(idle.calls.at(-1).params,{threadId:idle.id,input:[{type:'text',text:idea('first').prompt}]});
     assert.notEqual((await f.assist(idea('more'))).sourceSessionId,idle.id);
     assert.equal(f.turns().length,3);
   }finally{await f.shutdown()}
 });
 
-test('pasting during account discovery shares the pending preparation even on account/read notifications',async()=>{
+test('pasting during startup claims the pending thread even on startup account notifications',async()=>{
   const pause={started:Promise.withResolvers(),ready:Promise.withResolvers()};
-  const f=fixture({pause,current:'high',efforts:['low','high']});
+  const f=fixture({pause,current:'high'});
   try{
     const prepared=f.prepareTravelIdeas('current');
     await pause.started.promise;
@@ -167,7 +135,7 @@ test('pasting during account discovery shares the pending preparation even on ac
     pause.ready.resolve();
     await prepared;
     assert.equal((await sending).sourceSessionId,'empty-0');
-    assert.equal(f.turns()[0].params.effort,'low');
+    assert.ok(!Object.hasOwn(f.turns()[0].params,'effort'));
     assert.equal(f.clients.length,1);
     assert.equal(f.turns().length,1);
   }finally{pause.ready.resolve();await f.shutdown()}
@@ -214,18 +182,17 @@ test('cancellation, project removal and exit release idle and pending processes 
   assert.equal(f.turns().length,0);
 });
 
-test('itinerary drafts reuse discovery only, starting a fresh full-effort thread for each segment',async()=>{
-  const f=fixture({config:{model_reasoning_effort:'ultra'},current:'ultra',efforts:['low','ultra']});
+test('itinerary drafts consume an unused thread once, opening a separate session for later segments',async()=>{
+  const f=fixture({current:'ultra'});
   try{
     await f.prepareTravelIdeas('current');
     const idle=f.clients[0];
     assert.equal(f.turns().length,0);
     await f.assist(idea('day1','itinerary-draft'));
     assert.equal(f.clients.length,1);
-    const [recommendation,first]=idle.calls.filter(c=>c.method==='thread/start');
-    assert.equal(recommendation.params.config.model_reasoning_effort,'low');
-    assert.deepEqual(first.params,{cwd:idle.cwd,model:'chosen',ephemeral:true});
-    assert.equal(idle.calls.filter(c=>c.method==='model/list').length,1);
+    assert.deepEqual(idle.calls.map(c=>c.method),['thread/start','turn/start']);
+    assert.deepEqual(idle.calls[0].params,{cwd:idle.cwd,ephemeral:true});
+    assert.equal(idle.calls[1].params.threadId,idle.id);
     await f.assist(idea('next','itinerary-draft'));
     await f.assist(idea('price','itinerary-check'));
     assert.equal(f.turns().length,3);
@@ -234,7 +201,7 @@ test('itinerary drafts reuse discovery only, starting a fresh full-effort thread
       assert.equal(client.calls.some(c=>c.method==='thread/resume'),false);
     }
     for(const {params} of f.turns()){
-      assert.equal(params.model,'chosen');
+      assert.ok(!Object.hasOwn(params,'model'));
       assert.equal(Object.hasOwn(params,'effort'),false);
     }
   }finally{await f.shutdown()}

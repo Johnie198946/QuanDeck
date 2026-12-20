@@ -11,6 +11,18 @@ const validEvent=e=>Array.isArray(e)&&clock.test(e[0])&&clock.test(e[1])&&e[0]<e
   ['visit','train','bus','walk','car','bike','flight','boat'].includes(e[2])&&!!line(e[3]);
 const usable=d=>Array.isArray(d?.events)&&d.events.length>0&&d.events.length<=24&&d.events.every(validEvent);
 
+// The first closed title arrives before the directions, description and place
+// ID. It is display-only and never enters draftDays or a saved plan.
+export function firstActivity(text) {
+  if (typeof text !== 'string' || text.length > 2048) return;
+  const head=text.match(/^\s*(?:\x60{3}(?:json|quandeck-travel)?\s*)?\{\s*"days"\s*:\s*\[\s*\{\s*"n"\s*:\s*1\s*,\s*"events"\s*:\s*\[\s*(\[\s*"\d\d:\d\d"\s*,\s*"\d\d:\d\d"\s*,\s*"[a-z]+"\s*,\s*"(?:[^"\\]|\\.)*")\s*(?:,|\]|$)/);
+  if (!head) return;
+  try {
+    const row=JSON.parse(head[1]+']');
+    if (validEvent(row)) return [row[0],row[1],line(row[3])];
+  } catch { /* The next snapshot can complete or correct the title. */ }
+}
+
 // Only read consecutive, closed rows from the leading days array. A closing
 // bracket in a quoted string or a tool transcript must not create a stop.
 // These snapshots never supply evidence, a saved candidate or a lookup key.
@@ -146,6 +158,7 @@ export async function draftItinerary(input,deps){
       if(preview.review)delete preview.review.reply;
       update.preview=preview;
       update.draftDays=[];
+      update.firstActivity=null;
     }
     report(stage,update);
   };
@@ -157,12 +170,20 @@ export async function draftItinerary(input,deps){
     let shown='';
     const stream=text=>{
       const fragment=streamedDays(text,first,last);
-      if(!fragment.length)return;
+      if(!fragment.length){
+        if(first!==1||shown||!text)return;
+        const title=firstActivity(text);
+        if(title){
+          shown='title';
+          publish('searching',false,{firstActivity:title});
+        }
+        return;
+      }
       const key=fragment.map(d=>d.events.length).join(',');
       if(shown===key)return;
       shown=key;
       const days=readTravelReceipt({days:fragment.map(d=>({...d,events:d.events.map(e=>e.slice(0,8))}))}).days;
-      publish('searching',false,{draftDays:[...structuredClone(shape.days),...days]});
+      publish('searching',false,{firstActivity:null,draftDays:[...structuredClone(shape.days),...days]});
     };
     const output=await ask(guide(material,first,last),undefined,'searching',first===1?requestId:randomUUID(),false,stream);
     guard();
@@ -178,7 +199,7 @@ export async function draftItinerary(input,deps){
     if(!batch.length){
       if(first>1)throw Error('没有收到第 '+first+' 天的完整时段。');
       shape.answer=line(parsed?.answer,500)||'没有收到第一天的完整时段，请检查原稿或重试。';
-      publish('searching',false,{draftDays:[]});
+      publish('searching',false,{firstActivity:null,draftDays:[]});
       return {...result,unstructured:true,planning:undefined};
     }
     append(shape,batch);

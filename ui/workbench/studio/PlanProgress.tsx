@@ -26,6 +26,7 @@ export function PlanProgress({progress,saved,compact=false,paused=false}:{
   if(!p)return null;
   const confirmed=progress?.preview?.shape.days||saved?.shape.days||[];
   const days=progress?.draftDays?.length?progress.draftDays:confirmed;
+  const first=!paused&&!days.length&&progress?.firstActivity;
   const full=confirmed.length===p.total;
   const heading=paused?'已保留 '+confirmed.length+' 天草稿':full?'已排好 '+p.total+' 天，正在核对':
     '正在排第 '+Math.min(p.total,Math.max(days.length,confirmed.length+1))+' 天';
@@ -36,7 +37,8 @@ export function PlanProgress({progress,saved,compact=false,paused=false}:{
       <strong>{heading}</strong>{!full&&!!confirmed.length&&' · 已排好 '+confirmed.length+' / '+p.total+' 天'}
     </div>
     <p className="qds-meta">{details.filter(Boolean).join(' · ')}</p>
-    {!days.length&&!!p.picks?.length&&<p className="qds-meta">{p.picks.join('、')}{p.selected>p.picks.length?'等':''}</p>}
+    {first&&<p className="qds-meta"><time>{first[0]} – {first[1]}</time>　<strong>{first[2]}</strong> · 起草中</p>}
+    {!first&&!days.length&&!!p.picks?.length&&<p className="qds-meta">{p.picks.join('、')}{p.selected>p.picks.length?'等':''}</p>}
     {!!days.length&&<div className="qds-draft-days">
       {days.map((d,i)=>{
         if(compact&&i!==days.length-1)return null;

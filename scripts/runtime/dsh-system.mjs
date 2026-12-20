@@ -7,7 +7,7 @@ import { promisify } from 'node:util';
 import { writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { parseDocument, isSeq, isMap, isScalar } from 'yaml';
-import { parseDshDefaults } from './dshDefaults.mjs';
+import { dshSourceDefaults } from './dshDefaults.mjs';
 import { readDshModelConfig } from './dsh-model-source.mjs';
 const executeFile = promisify(execFile);
 const allowed = new Set(['cordis-plugin-timer', ...[
@@ -78,7 +78,7 @@ export async function prepareDshSystem(connection, cwd, instructions, { runtimeI
   };
   const source=await dump(['--dump-config'],connection.projectPath);
   signal?.throwIfAborted();
-  const defaults=!modelConfig&&connection.provider&&connection.model ? {provider:connection.provider,model:connection.model} : parseDshDefaults(source);
+  const defaults=dshSourceDefaults(source, modelConfig ? undefined : connection);
   if(modelConfig&&['provider','model','reasoningEffort'].some(key=>defaults[key]!==modelConfig[key])) throw unavailable();
   const patchPath=path.join(cwd,'system.patch.json');
   await writeFile(patchPath,JSON.stringify(buildDshSystemPatch(source,instructions,persistent)),{mode:0o600});

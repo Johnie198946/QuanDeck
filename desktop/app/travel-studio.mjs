@@ -110,7 +110,8 @@ export async function composeStudio(input,{connection,assist,signal,askAgentPerm
           if(budget?.aborted&&!signal.aborted)throw Error('找图时间过长，原稿已保留。可指定一篇原页或先找一张。');
           throw error;
         }
-        stats.push({provider:receipt.tool,model:receipt.effectiveModel||connection.model||'',conversation:receipt.noteConversation||'new',
+        stats.push({provider:receipt.tool,model:receipt.effectiveModel||'',conversation:receipt.noteConversation||'new',
+          ...(receipt.modelSource==='codex-account-default'&&{modelSource:receipt.modelSource}),
           requestId:id,policy:receipt.toolPolicy});
         return receipt;
       }

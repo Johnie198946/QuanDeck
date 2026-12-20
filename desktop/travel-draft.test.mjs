@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {randomUUID} from 'node:crypto';
 import {composeStudio} from './app/travel-studio.mjs';
-import {streamedDays} from './app/travel-draft.mjs';
+import {firstActivity,streamedDays} from './app/travel-draft.mjs';
 import {reconcileBudget} from './app/travel-plan-checks.mjs';
 import {readTravelReceipt} from './app/travel-receipt.mjs';
 
@@ -23,6 +23,16 @@ const day=n=>({n,events:[visit(n)],name:'河口第'+n+'日',base:'河口镇'});
 const defer=()=>{let resolve;const promise=new Promise(r=>{resolve=r});return {promise,resolve}};
 const link='https://example.org/open';
 const tick=()=>new Promise(r=>setImmediate(r));
+
+test('first activity is display-only and needs a valid day, time, type and closed title',()=>{
+  const text='{"days":[{"n":1,"events":[["09:00","10:00","visit","游览 \\"白塔\\" ]"';
+  assert.deepEqual(firstActivity(text),['09:00','10:00','游览 "白塔" ]']);
+  assert.deepEqual(streamedDays(text,1,1),[]);
+  for(const bad of [text.slice(0,-1),text.replace(':1,',':2,'),text.replace('09:00','10:30'),
+    text.replace('09:00','09:72'),text.replace('visit','other'),'日志 '+text,text+'x']){
+    assert.equal(firstActivity(bad),undefined);
+  }
+});
 
 test('draft stream accepts only complete event rows under consecutive leading days, including escaped delimiters',()=>{
   const a=day(2),b=day(3);
@@ -50,7 +60,9 @@ test('first day, following rows, then complete draft are visible before three in
     if(kind==='itinerary-draft'){
       drafts++;
       if(drafts===1){
-        emit({text:JSON.stringify({days:[day(1)]}).split(',"name"')[0]});
+        const start=JSON.stringify({days:[day(1)]}).split(',"name"')[0];
+        emit({text:start.split(',"",""')[0]});
+        emit({text:start});
         await first.promise;
         return success(req,{days:[day(1)],answer:'第一天游园'});
       }
@@ -73,6 +85,11 @@ test('first day, following rows, then complete draft are visible before three in
   assert.equal(progress[0].planning.selected,2);
   assert.equal(progress[0].planning.total,3);
   assert.equal(progress[0].planning.flexible,true);
+  const early=progress.filter(p=>p.firstActivity);
+  assert.equal(early.length,1);
+  assert.deepEqual(early[0].firstActivity,['09:00','10:00','白塔公园']);
+  assert.equal(early[0].draftDays,undefined);
+  assert.equal(progress.at(-1).firstActivity,null);
   assert.equal(progress.at(-1).draftDays[0].events[0][3],'白塔公园');
   assert.equal(progress.some(p=>p.preview),false);
   const initial=calls[0].req;

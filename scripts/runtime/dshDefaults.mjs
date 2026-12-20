@@ -54,11 +54,18 @@ export function parseDshDefaults(source) {
   }
 }
 
+// Old connection records may name a provider and a model. The SDK owns the
+// model, but never redirect a stored connection to another provider silently.
+export function dshSourceDefaults(source, connection) {
+  const defaults = parseDshDefaults(source);
+  const previous = connection?.provider?.trim();
+  if (previous && previous !== defaults.provider)
+    throw new Error('DSH 默认服务商与旧连接不同，请在 DSH 核对后重新测试连接。');
+  return defaults;
+}
+
 /** Read afresh for every process start; never pin inferred defaults in a connection. */
 export async function resolveDshDefaults(connection, invocation, { execute = executeFile } = {}) {
-  const provider = connection.provider?.trim(), model = connection.model?.trim();
-  if (provider && model) return { provider, model }; // Preserve existing explicit overrides.
-  if (provider || model) throw new Error('此旧连接的模型覆盖配置不完整。请重新测试连接以沿用 DSH 的默认模型。');
   let source;
   try {
     const result = await execute(invocation.binary, invocation.args, {
@@ -70,5 +77,5 @@ export async function resolveDshDefaults(connection, invocation, { execute = exe
     // execFile errors contain stdout/stderr; do not expose or persist either.
     throw invalid();
   }
-  return parseDshDefaults(source);
+  return dshSourceDefaults(source, connection);
 }

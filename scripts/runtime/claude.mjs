@@ -46,7 +46,7 @@ export async function createClaudeRuntime(connection, { onNotification = () => {
       }, ...(resume ? { resume: sessionId } : { sessionId }),
       permissionMode: nativeCliPermissionMode(approvalMode), ...(approvalMode === 'full' && {allowDangerouslySkipPermissions: true}),
       canUseTool, settingSources: ['user', 'project', 'local'], forwardSubagentText: true,
-      extraArgs: { 'replay-user-messages': null }, ...(connection.model ? { model: connection.model } : {}), stderr: () => {} } });
+      extraArgs: { 'replay-user-messages': null }, stderr: () => {} } });
     readTask = (async () => {
       try {
         for await (const message of query) {
