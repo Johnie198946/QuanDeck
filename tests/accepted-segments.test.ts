@@ -603,3 +603,101 @@ console.log('Accepted drafts keep authorship, reviewed train options, verified s
   plan.days[0].items[0].visitTime!.start='08:00';
   assert.match(manualBody(plan,t),/复核建议调整第 1 天。/);
 }
+
+{
+  // A fresh search can discard the obsolete fare key. Match the approved
+  // service by trip, day, direction and a unique pair, not by display title.
+  const t=proposed(),date=t.shape.start;
+  const url='https://example.org/service';
+  const issue={kind:'connect',day:1,why:'「早班车」08:00–09:00 未匹配同日起讫班次。参考 902D 08:15–09:16。',level:7};
+  const rail={kind:'rail',day:1,why:'902D 参考班次 08:15→09:16，与前后安排可能不衔接。',level:8};
+  const fallback={kind:'fallback',day:1,why:'「早班车」缺错过后的走法。',level:1};
+  const backupNotice='「早班车」还需确认误车后的替代路线。';
+  const other={...issue,day:2};
+  const caution={kind:'calendar',day:1,why:'运行日历需核对。',level:18};
+  t.review!.left=[issue,rail,fallback,other,caution];
+  const service={dep:'08:15',arr:'09:16',train:'902D',url};
+  t.ground={rail:[{...service,i:0,k:0,forDay:date,exact:false,checkedRoute:true}],
+    media:[],windows:[],shuttles:[],holidays:[]};
+  const plan=planFromResult(t),day=plan.days[0],ride=day.items[0],j=ride.journey!;
+  const old=structuredClone(t);
+  const list=()=>tripChecks(plan,t).filter(x=>x.day===1).map(x=>x.why);
+  assert.ok(list().includes(issue.why));
+  ride.visitTime={start:'08:15',minutes:61};
+  ride.title='铁路换乘 · A駅 → B駅';
+  delete j.original;
+  j.chosenService=true;
+  j.basis='reference';
+  j.end=service.arr;
+  j.replacement={from:'A駅',to:'B駅',day:date,offer:{...service}};
+  assert.deepEqual(list(),[backupNotice,caution.why]);
+  assert.ok(tripChecks(plan,t).some(x=>x.day===2&&x.why===issue.why));
+  const note={title:'冬日行程',body:'',studio:{kind:'travel',activePlanId:'t',turns:[{id:'t',mode:'plan',result:t}],
+    favorites:[],clips:[],seed:'车次'},projectTripPlan:plan} as unknown as KnowledgeNote;
+  const html=exportStudio(note,'html');
+  assert.ok(html.includes(backupNotice)&&html.includes(caution.why));
+  assert.ok(!html.includes(rail.why));
+  j.replacement.day='2027-02-11';
+  assert.ok(list().includes(issue.why));
+  j.replacement.day=date;
+  ride.visitTime.minutes=59;
+  assert.ok(list().includes(issue.why));
+  ride.visitTime.minutes=61;
+  j.to='另一站';
+  assert.ok(list().includes(issue.why));
+  j.to='B駅';j.turn='other';
+  assert.ok(list().includes(issue.why));
+  j.turn='t';
+  day.items.push({...structuredClone(ride),id:'duplicate'});
+  assert.ok(list().includes(issue.why));
+  day.items.pop();
+  day.items[1].visitTime!.start='09:14';
+  assert.ok(list().some(x=>x.includes('09:16')&&/衔接|晚于|重叠/.test(x)));
+  day.items[1].visitTime!.start='11:00';
+  assert.deepEqual(t,old);
+  // Reverting the ride restores its unresolved check without changing the receipt.
+  assert.ok(tripChecks(planFromResult(t),t).some(x=>x.day===1&&x.why===issue.why));
+  // Selecting a proposal supplied with the accepted draft keeps its original key.
+  delete j.replacement;
+  j.original=[0,0];
+  t.ground.connections=[{i:0,k:0,day:date,before:['08:00','09:00'],changed:false,beforeGap:0,afterGap:0,options:[service]}];
+  assert.deepEqual(list(),[backupNotice,caution.why]);
+  const late={...service,dep:'10:34',arr:'11:31'};
+  t.ground.connections[0].options.push(late);
+  const alternative=()=>tripChecks(plan,t).find(x=>x.id===ride.id)?.why??'';
+  assert.match(alternative(),/10:34–11:31.*赶不上 11:00 开始的「东城公园」/);
+  t.ground.connections[0].options.push({...service,dep:'10:45',arr:'10:59'});
+  assert.match(alternative(),/10:45–10:59.*票务条件/);
+  assert.equal(ride.visitTime.start,'08:15');
+  assert.equal(t.review!.left[2].why,fallback.why);
+  t.ground.connections[0].day='2027-02-11';
+  assert.ok(list().some(v=>v.includes('替代路线')));
+}
+{
+  const t=proposed();
+  t.review!.left=[{day:1,kind:'passage',level:4,why:'「东城公园」缺实拍参考时刻。'}];
+  const plan=planFromResult(t),spot=plan.days[0].items[1];
+  spot.journey!.customDetail=true;
+  delete spot.journey!.original;
+  const missing=()=>tripChecks(plan,t).filter(x=>x.why.includes('缺实拍参考时刻')).length;
+  assert.equal(missing(),1);
+  spot.body='按町内参考表，约 11:30 过公园铁路桥。需提前到。';
+  assert.equal(missing(),0);
+  assert.ok(tripChecks(plan,t).some(x=>x.why.includes('再查当天车次')));
+  spot.visitTime!.minutes=29;
+  assert.equal(missing(),1);
+  spot.visitTime!.minutes=60;
+  spot.body='11:30 过公园铁路桥的班次可能取消。';
+  assert.equal(missing(),1);
+  spot.body='11:30 过公园门口，可走到铁路桥。';
+  assert.equal(missing(),1);
+}
+
+{
+  const t=proposed();
+  t.review!.left=[
+    {kind:'stay',day:3,why:'离开',level:2},{kind:'stay',day:1,why:'抵达',level:2},
+    {kind:'stay',day:2,why:'中途',level:2},{kind:'wholeDay',day:3,why:'缺购物日',level:40}];
+  assert.deepEqual(tripChecks(planFromResult(t),t).map(q=>q.why),['缺购物日','抵达','中途','离开']);
+  assert.deepEqual(t.review!.left.map(x=>x.day),[3,1,2,3]);
+}

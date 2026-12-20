@@ -1,4 +1,5 @@
 import {materialLabel} from '../../../src/data/materialLabel';
+import {tripChecks} from '../../../src/data/studioConnections';
 import {remainingReview} from '../../../src/data/tripReview';
 import {BodyEditor} from './BodyEditor';
 import {useDocumentEdits} from './useDocumentEdits';
@@ -29,18 +30,20 @@ import {DayTimeline,DayMap,PlanPrompt} from './Journey';
 
 type Job=ReturnType<typeof studioJob>;
 function Verification({result}:{result:StudioResult}){
+  const {studio,plan}=useStudio();
+  const active=plan&&studio.activePlanId===result.requestId;
   const {review,ground}=result;
   const refs=ground?.connections?.filter(v=>v.selected).length??ground?.rail.filter(r=>r.checkedRoute&&r.arr).length??0;
   if(!review)return null;
-  const remaining=remainingReview(result);
+  const remaining=active?tripChecks(plan,result):remainingReview(result);
   return <details className="qds-audit">
-    <summary><Icon name="check-square" size={15}/>行程核对
-      <span>{[refs?refs+' 段铁路有参考时刻':'',review.changed.length?'已调整 '+review.changed.length+' 天':''].filter(Boolean).join(' · ')}</span>
+    <summary><Icon name="check-square" size={15}/>{active?'当前行程核对':'原建议核对'}
+      <span>{active?'':[refs?refs+' 段铁路有参考时刻':'',review.changed.length?'已调整 '+review.changed.length+' 天':''].filter(Boolean).join(' · ')}</span>
       <b className={remaining.length?'qds-risk':'qds-ok'}>{remaining.length?remaining.length+' 项待核':'已检查安排'}</b>
       <Icon name="chevron-down" size={14}/></summary>
-    <div>{review.reason&&<p>{review.reason}</p>}
+    <div>{!active&&review.reason&&<p>{review.reason}</p>}
       {remaining.map((v,i)=><p key={i}>{v.day?'第 '+v.day+' 天　':''}{v.why}</p>)}
-      {review.changed.length>0&&<p>根据原始建议和可查的时刻表调整了第 {review.changed.join('、')} 天。可在来源中查看初稿的问题。</p>}
+      {!active&&review.changed.length>0&&<p>根据原始建议和可查的时刻表调整了第 {review.changed.join('、')} 天。可在来源中查看初稿的问题。</p>}
       {!!ground?.holidays?.length&&<p>{ground.holidays.map(h=>h.day+' '+h.label).join(' · ')}</p>}
       <p>班次及营业时间以出行当天运营方公告为准。</p></div>
   </details>;

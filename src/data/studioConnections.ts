@@ -1,14 +1,14 @@
-import {remainingReview} from './tripReview';
+import {activeReview,passageAt} from './tripReview';
 import type {TripDay,TripItem,TripPlan} from './tripPlan';
 import {boardingMargin,isBoardingWait,ticketWaitCredit,platformChange} from './studioSchedule';
 import {pendingArrival} from './travelTime';
 import {clockLabel,clockMinutes,dateNotice,resultPlaces,travelDay,type RailOffer,type StudioResult} from './travelStudio';
 
 const transit=(item:TripItem)=>!!item.journey&&['train','bus','boat','flight','car'].includes(item.journey.mode);
-type LinkAlert={day:number;why:string;id?:string};
+type LinkAlert={day:number;why:string;id?:string;level?:number};
 export function tripChecks(plan:TripPlan,result?:StudioResult){
   const venues=result?.shape.profiles.some(p=>p.admission)?resultPlaces(result).filter(v=>v.profile.admission):[];
-  const carried=dateNotice(plan,result)?[]:remainingReview(result).filter(q=>{
+  const carried=dateNotice(plan,result)?[]:activeReview(plan,result).filter(q=>{
     if(q.kind==='admission')return !venues.some(v=>q.why.startsWith('「'+v.name+'」'));
     if(q.kind==='repeatWalk'&&q.comparedDay)return [q.day,q.comparedDay].every(day=>{
       const draft=result?.shape.days[day-1]?.events;
@@ -70,8 +70,8 @@ export function tripChecks(plan:TripPlan,result?:StudioResult){
     const time=cars.map(x=>x.visitTime?.start).filter(Boolean).join('、');
     const airport=d.items.some(item=>item.journey?.mode==='visit'&&/航班|航站楼|登机|值机|入境|出境/.test(item.title)
       &&/暂定|待定|航班调整|航班确定|预留|实际航班|仅为示意/.test(item.body));
-    const photo=d.items.find(item=>item.journey?.mode==='visit'&&/拍摄|拍车|摄影|重拍/.test(item.title)&&
-      /通过|过桥|桥梁|上行|下行/.test(item.body)&&/待核|参考|未能读取|旧表/.test(item.body));
+    const photo=d.items.find(item=>item.journey?.mode==='visit'&&/待核|参考|未能读取|旧表/.test(item.body)&&
+      (passageAt(item.body)||/拍摄|拍车|摄影|重拍/.test(item.title)&&/通过|过桥|桥梁|上行|下行/.test(item.body)));
     const longStop=d.items.find(item=>item.journey?.mode==='visit'&&(item.visitTime?.minutes??0)>=180&&
       /等候|候车|休息|等待/.test(item.title)&&/候车|回站|返程/.test(item.body));
     if(airport&&!d.items.some(t=>t.journey?.mode==='flight'))add(day,'航班未定，先核对航站楼和办理时间，再定机场接驳。');
@@ -83,7 +83,10 @@ export function tripChecks(plan:TripPlan,result?:StudioResult){
     if(longStop&&!list.some(a=>a.day===day&&a.why.includes('「'+longStop.title+'」')&&/等候|候车/.test(a.why)))
       add(day,'在'+(longStop.journey?.to||'车站')+'停留至少 3 小时，先确认室内候车和补给。',longStop.id);
   }
-  return list;
+  // Partial reviews arrive out of order. Keep trip-wide blockers first and
+  // preserve the relative order of issues from the same day.
+  const rank=(row:LinkAlert)=>(row.level??0)>=40?-1:row.day;
+  return list.sort((a,b)=>rank(a)-rank(b));
 }
 
 // Measure the whole connection between rides, not a zero-minute gap between
