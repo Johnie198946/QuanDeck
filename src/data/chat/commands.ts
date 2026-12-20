@@ -258,6 +258,7 @@ export function reportWithDraft(query:Query,text:string,today=todayIn()):ToolCal
 }
 export function suggestedTools(query:Query):ToolCall[]{
   if(query.missingProject)return [{tool:'projects'}];
+  if(query.parts)return query.parts.flatMap(suggestedTools);
   const tools:Partial<Record<Query['kind'],Tool[]>>={
     summary:['reports'],agenda:['addSchedule','schedule'],tasks:['task','progress','tasks'],projects:['project','projects'],
     annotations:['viewNote'],checklist:['tasks','addSchedule'],notes:['note','notes'],travel:['travel'],monitor:['monitor','inbox'],history:['reports','notes'],memory:['experiences','memory'],

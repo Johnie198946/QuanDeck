@@ -7,6 +7,8 @@ try{
   const page=await browser.newPage({timezoneId:'Asia/Shanghai',locale:'zh-CN'});
   await page.route('**/*',route=>new URL(route.request().url()).origin===new URL(url).origin?route.continue():route.abort());
   await page.goto(url);
+  // Finish mounting with the browser host before swapping in the deliberately partial desktop bridge.
+  await page.getByRole('button',{name:'Chat',exact:true}).first().waitFor();
   const result=await page.evaluate(async()=>{
     const {answerWorkspace}=await import('/src/state/workspaceChat.ts');
     const {emptyKnowledge,KNOWLEDGE_STORAGE_KEY}=await import('/src/data/knowledgeNotes.ts');
@@ -46,6 +48,20 @@ try{
     await ask('详细说下第1条来源',{prior:history});
     check(!calls.at(-1).history.length&&calls.at(-1).records.length===1,'numbered selection excludes other history');
     check(await ask('展开第9条来源',{prior:history}).then(()=>false,()=>true),'out of range number rejected');
+    const initialName=snap.project.name;
+    const advanced=(request,rename=false)=>{
+      if(!request.recheckSources||!request.projects.length)return {answer:'缺少复核'};
+      snap.version++;
+      if(rename)snap.project.name='另一版设计';
+      return {answer:'核对完成 [1]',provider:'test',recheck:[{id:snap.project.id,version:snap.version}]};
+    };
+    response=request=>advanced(request);
+    const verified=await ask('根据以前的项目给我一些工作参考');
+    check(verified.provider==='test'&&verified.answer.includes('核对完成'),'unchanged sources survive a background revision');
+    response=request=>advanced(request,true);
+    const changed=await ask('根据以前的项目给我一些工作参考').then(()=>false,e=>e.message.includes('资料已更新'));
+    check(changed,'changed project sources rejected on reread');
+    snap.project.name=initialName;
     const before=calls.length;
     await ask('更改地图密钥为TEST_FAKE_VALUE');
     await ask('显示名称改为河流');

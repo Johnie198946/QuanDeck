@@ -1,4 +1,6 @@
 import {sourceTypes,toolLabels,type Citation,type ChatReply,type ChatTurn,type Reading,type Tool,type ToolCall} from './catalog';
+import {workBrief,workReference} from './workBrief';
+import {travelBrief} from './travelBrief';
 import {clamp,clean,hasSecret} from './privacy';
 import {join,type WorkspaceData} from '../projections/chatSources';
 import {suggestedTools,noteTools,projectTools} from './commands';
@@ -16,7 +18,19 @@ export function sourceLabel(row:Citation){
 export function referenceText(rows:Citation[],limit=8){
   return rows.slice(0,limit).map((r,i)=>'['+(i+1)+'] '+join(r.title,sourceLabel(r))+'\n'+clamp(r.excerpt,230)).join('\n\n');
 }
-function localAnswer({query,matches,summary,total}:Reading){
+function localAnswer(reading:Reading):string{
+  const {query,matches,summary,total}=reading;
+  if(reading.parts&&!query.focus?.length){
+    const numbers=new Map(matches.map((r,i)=>[r.id,i+1]));
+    return reading.parts.flatMap(p=>{
+      const heading=p.query.kind==='summary'?'工作总结':p.query.kind==='reference'?'新工作参考':'旅行参考';
+      const answer=localAnswer(p).replace(/\[(\d+)\](?!\()/g,(raw,n)=>{
+        const ref=p.matches[Number(n)-1],index=ref&&numbers.get(ref.id);
+        return index?'['+index+']':raw;
+      });
+      return !p.total||p.matches.length?['## '+heading+'\n\n'+answer]:[];
+    }).join('\n\n');
+  }
   if(!matches.length)return summary;
   const lines=[summary];
   const detail=!!query.focus?.length;
@@ -32,29 +46,10 @@ function localAnswer({query,matches,summary,total}:Reading){
     list.forEach(r=>used.add(r));
     lines.push(label+'\n'+list.map(r=>rowText(r)).join('\n'));
   }
-  if(query.kind==='summary'){
-    const status=(...names:string[])=>(r:Citation)=>names.includes(r.status||'');
-    group('完成与验收',status('done','accepted'),6);
-    group('已提交，验收状态见原任务',status('submission'));
-    group('判断与要求',status('decision','request'));
-    group('进展与记录',status('progress','reply','note','idea'),6);
-    group('需要跟进',status('block','revision','waiting','plan','repair'),6);
-    group('任务变动',status('created','started','manual','discarded','cancelled','reopened','milestone','closed','withdrawn'),4);
-  }else if(query.kind==='reference'){
-    group('可复用的决定和经验',r=>r.kind==='decision'||r.kind==='memory');
-    group('可对照的成果',r=>r.kind==='delivery'||r.kind==='shelf'||r.kind==='review'&&r.status==='accepted');
-    group('先核对这些问题',r=>r.kind==='review'||r.kind==='alert');
-    group('以往的计划和做法',r=>['plan','progress','task','project'].includes(r.kind));
-    group('相关笔记与讨论',r=>['note','report','chat','clip','vault','answer'].includes(r.kind));
-    if(!used.size)group('相关记录',()=>true);
-    if(used.size)lines.push('建议先核对这次的目标和交付要求，再把适用的做法写进新任务。');
-  }else if(query.kind==='travel'){
-    group('以前的行程',r=>r.kind==='trip',6);
-    group('收藏与想去',r=>r.status==='想去'||r.kind==='clip'||r.status==='已收藏');
-    group('可参考的地点和交通',r=>r.kind==='place',6);
-    group('相关记录',()=>true,3);
-    lines.push('重新规划时，请确认出行日期、同行人数和预算。旧行程中的预订仅对应原日期。');
-  }else if(query.kind==='overview'){
+  if(query.kind==='summary')return workBrief(reading);
+  if(query.kind==='reference')return workReference(reading);
+  if(query.kind==='travel')return travelBrief(reading);
+  if(query.kind==='overview'){
     group('日程',r=>r.kind==='agenda');
     group('需要处理',r=>r.kind==='alert');
     group('任务',r=>r.kind==='task');
@@ -81,7 +76,7 @@ export function agentInput(data:WorkspaceData,reading:Reading,question:string,id
       const same=current.get(r.id);
       return !!same&&r.excerpt===same.excerpt&&r.title===same.title&&r.revision===same.revision;
     }));
-  const records=matches.map(r=>clamp(clean(join(sourceLabel(r),r.title,r.excerpt)),4000));
+  const records=matches.map(r=>clamp(clean(join(sourceLabel(r),r.destination&&'本次目的地原有记录',r.title,r.excerpt)),4000));
   return {requestId:id,question,date:data.today,summary:reading.summary+' 本次附上 '+matches.length+' 条来源。',
     notes,projects:data.projects.filter(s=>projects.has(s.project.id)).map(s=>({id:s.project.id,version:s.version})),records,
     history:prior.slice(-4).map(t=>clamp(clean(t.question),450)+'\n'+clamp(clean(t.reply!.answer),1600)),

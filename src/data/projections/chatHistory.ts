@@ -2,7 +2,11 @@ import {workReport,kindLabels,reportRange,reportDraftPrefix as draftPrefix,type 
 import {weeklyWorkFacts,weeklyFactLabels,type WeeklyFact} from '../weeklyWorkFacts';
 import {isAnalysisNoteId} from '../projectAnalysisIdentity';
 import {chatDocument as readableDocument} from './chatCards';
-import {join,type WorkspaceData} from './chatSources';
+import {legacyNoteSources} from '../noteTaskSource';
+import {taskForTodo} from './projectProgress';
+import {timeInZone} from '../timeline';
+import {noteDueEndsDay} from '../noteTodos';
+import {localDay,join,type WorkspaceData} from './chatSources';
 import type {Query,Source,Target} from '../chat/catalog';
 
 function eventStatus(r:ReportFact|WeeklyFact){
@@ -35,6 +39,7 @@ export function reportSources({projects,library,archive,today,zone}:WorkspaceDat
   const facts:(ReportFact|WeeklyFact)[]=weekly?weeklyWorkFacts(projects,notes,archive,start,end,zone):
     workReport(projects,notes,archive,start,end,zone,daily);
   const rows:Source[]=[];
+  const todos=new Map(notes.flatMap(n=>(n.todos||[]).map(t=>[n.id+':'+t.id,t] as const)));
   for(const f of facts){
     if(f.privateMemo||f.task?.startsWith('planning:'))continue;
     const project=f.project||(f.note?owners.get(f.note):undefined);
@@ -44,11 +49,40 @@ export function reportSources({projects,library,archive,today,zone}:WorkspaceDat
       {page:'projects',id:project,taskId:f.task,itemId:f.item}:f.note?{page:'notes',id:f.note,todoId:f.todoId}:
       project?{page:'projects',id:project}:{page:'tool',tool:'reports'};
     const label=eventLabel(f);
+    const todo=f.note&&f.todoId?todos.get(f.note+':'+f.todoId):undefined;
+    const outcome=todo?.outcome;
+    const result=f.kind==='done'&&outcome?.text&&localDay(outcome.at||todo?.completedAt,zone)<=end&&
+      !/^(已完成|如上|ok|完成)[。！]?$/i.test(outcome.text)?readableDocument(outcome.text):'';
     const body=join(label,f.subprojectName,f.detail&&f.detail!==label&&readableDocument(f.detail),
       'after' in f&&f.after?readableDocument(f.after):'before' in f&&f.before?'移除了原文':'',
+      result&&'完成说明 '+result,
       f.nextSteps?.length?'下一步 '+f.nextSteps.join('、'):'',f.unresolved?.length?'待解决 '+f.unresolved.join('、'):'');
-    rows.push({id:'fact:'+f.id,kind:'report',title:f.title,body,date:f.date,project,projectName:s?.project.name,
-      note:f.note,target,status:eventStatus(f)});
+    // Weekly facts wrap the same immutable reply key with the project id.
+    const key=weekly&&f.action==='reply'?JSON.parse(f.id)[1]:f.id;
+    rows.push({id:'fact:'+key,kind:'report',title:f.title,body,date:f.date,project,projectName:s?.project.name,
+      note:f.note,target,status:eventStatus(f),eventTime:f.at?Date.parse(f.at):undefined});
+  }
+  // Attribute pending work to its creation, a recorded update or a due date inside the
+  // report window. A later deadline does not move an unrelated backlog into this week.
+  if(q.kind==='summary'&&todos.size){
+    const lookup=taskForTodo(projects,legacyNoteSources(projects,notes));
+    for(const n of notes)for(const t of n.todos||[]){
+      const date=(at?:string)=>localDay(at,zone);
+      const inPeriod=(at?:string)=>date(at)>=start&&date(at)<=end;
+      if(date(t.createdAt)>end||t.completedAt&&date(t.completedAt)<=end)continue;
+      const point=t.progress?.filter(p=>inPeriod(p.at)).sort((a,b)=>Date.parse(b.at)-Date.parse(a.at))[0];
+      const at=point?.at||(inPeriod(t.createdAt)?t.createdAt:inPeriod(t.dueAt)?t.dueAt:'');
+      if(!at||!t.text.trim())continue;
+      const owner=lookup(n.id,t.id),project=owner?.project||owners.get(n.id);
+      const s=project?byProject.get(project):undefined,task=owner?.task;
+      if(project&&!s||task&&(!s?.tasks[task]||s.deletedTasks?.[task]||s.collaboration?.tasks[task]?.archived))continue;
+      const dueDate=date(t.dueAt);
+      const time=dueDate&&timeInZone(Date.parse(t.dueAt),zone);
+      const due=time&&!(t.dayEnd===undefined&&time==='23:59')&&!noteDueEndsDay(t,n.updatedAt)?dueDate+' '+time:dueDate;
+      rows.push({id:'pending:'+n.id+':'+t.id,kind:'report',note:n.id,project,projectName:s?.project.name,
+        title:t.text,body:join('截至 '+end+' 未勾选',due&&'日程 '+due,point&&'进展 '+readableDocument(point.text)),
+        date:date(at),eventTime:Date.parse(at),due,status:'open',target:{page:'notes',id:n.id,todoId:t.id}});
+    }
   }
   return rows;
 }

@@ -29,12 +29,12 @@ export async function currentWorkspace(api:WorkdeckDataSource,now=new Date()):Pr
 }
 async function readExtras(data:WorkspaceData,host:DesktopHost|undefined,q:Query,signal:AbortSignal){
   const extra=data.extra??=[],warnings=data.warnings??=[];
-  if(['summary','history','search','reference','results','general','overview','travel'].includes(q.kind)){
+  if(['briefing','summary','history','search','reference','results','general','overview','travel'].includes(q.kind)){
     if(host?.readActivityReview)try{data.archive=await host.readActivityReview()}
     catch{warnings.push('未能读取归档回顾，本轮仅使用可用记录。')}
     if(q.kind!=='summary')try{extra.push(...savedReports(localStorage,q.kind==='history'&&/草稿|未定稿/.test(q.text)))}catch{warnings.push('暂时无法读取已保存的汇报。')}
   }
-  if(['memory','reference','search','travel'].includes(q.kind)){
+  if(['briefing','memory','reference','search','travel'].includes(q.kind)){
     const ids=new Set<string>();
     try{
       const groups=q.projectIds?.length?data.projects.filter(p=>q.projectIds!.includes(p.project.id)):data.projects;
@@ -110,7 +110,6 @@ function commandReply(call:ToolCall){
 export async function answerWorkspace(ctx:ChatContext,input:TurnInput):Promise<ChatReply>{
   const {signal,stage,origin,prior}=input;
   const text=input.text.replace(/^\/(?:chat|工作台)\s+/iu,'').trim();
-  const {host}=ctx;
   signal.throwIfAborted();
   if(!text||text.length>24000)throw Error('请填写 1 到 24000 字的问题。');
   if(hasSecret(text))return secretReply(text);
@@ -128,24 +127,25 @@ export async function answerWorkspace(ctx:ChatContext,input:TurnInput):Promise<C
   const source=call&&sourceRequest(text,call);
   if(call&&!source)return commandReply(call);
   const query=requestScope({...input,text:source||text},data,previous);
-  const reply=await readAndAnswer(data,query,host,{...input,text});
+  const reply=await readAndAnswer(data,query,ctx,{...input,text});
   return attachDraft(reply,call);
 }
-async function readAndAnswer(data:WorkspaceData,query:Query,host:DesktopHost|undefined,input:TurnInput):Promise<ChatReply>{
+async function readAndAnswer(data:WorkspaceData,query:Query,ctx:ChatContext,input:TurnInput):Promise<ChatReply>{
+  const {host}=ctx;
   const {signal,text,stage,prior}=input;
   if(query.missingProject)return localReply(readWorkspace(data,query));
   await readExtras(data,host,query,signal);
   const offset=input.page?.offset||0;
-  const read=async(q:Query)=>{
-    const result=readWorkspace(data,q,48,offset);
-    await expandFiles(data,result,host,signal,48,offset,stage);
+  const read=async(q:Query,current=data)=>{
+    const result=readWorkspace(current,q,48,offset);
+    await expandFiles(current,result,host,signal,48,offset,stage);
     signal.throwIfAborted();
     return result;
   };
   const reading=await read(query);
   const local=localReply(reading,offset);
   if(query.kind==='annotations'&&!query.focus?.length||query.focus?.length&&!reading.matches.length||input.page||input.localOnly)return local;
-  const synthesis=['general','reference','summary','travel'].includes(query.kind)||/建议|比较|分析|为什么|总结|怎么|怎么做|如何|写一|提炼|归纳|整理|生成|提取|内容|帮我做|根据|区别|展开|结合|接着|具体|详细/.test(text);
+  const synthesis=['briefing','general','reference','summary','travel'].includes(query.kind)||/建议|比较|分析|为什么|总结|怎么|怎么做|如何|写一|提炼|归纳|整理|生成|提取|内容|帮我做|根据|区别|展开|结合|接着|具体|详细/.test(text);
   if(!synthesis||(!local.total&&['summary','history','files'].includes(query.kind)))return local;
   if(!host?.askWorkspaceChat){
     if(query.kind==='general'&&!local.total)return plainReply('当前使用本机记录。可以查笔记、任务、旅行和设置。连接桌面版 Agent 后可以继续自由提问。',[{tool:'agents'}]);
@@ -162,10 +162,23 @@ async function readAndAnswer(data:WorkspaceData,query:Query,host:DesktopHost|und
       const canLookup=!step&&!query.focus?.length&&!query.term&&['search','reference','travel','general','notes','files'].includes(query.kind);
       stage?.('正在请默认 Agent 协助');
       const request=agentInput(data,reading,text,id,prior,canLookup);
+      request.recheckSources=!step&&request.projects.length>0&&['summary','reference','travel','briefing'].includes(query.kind);
       const receipt=await host.askWorkspaceChat(request);
       signal.throwIfAborted();
       if(!receipt)return {...result,issue:'未连接默认 Agent，已使用本机记录。'};
       if(receipt.requestId!==id)throw Error('无法核实本轮回答。');
+      if(receipt.recheck){
+        if(!request.recheckSources)throw Error('项目已变更');
+        stage?.('正在重新核对本轮来源');
+        const fresh=await currentWorkspace(ctx.api,input.now);
+        await readExtras(fresh,host,query,signal);
+        const verified=await read(query,fresh);
+        const current=agentInput(fresh,verified,text,id,prior,canLookup);
+        if(JSON.stringify(verified)!==JSON.stringify(reading)||
+          JSON.stringify({...request,projects:receipt.recheck,recheckSources:undefined})!==JSON.stringify(current))
+          throw Error('本轮资料已变更');
+        data=fresh;
+      }
       const parsed=parseWorkspaceAnswer(receipt.answer,result,text);
       if(parsed.lookup&&canLookup){
         stage?.('按关键词补查资料');

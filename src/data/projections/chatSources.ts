@@ -23,7 +23,8 @@ import {outcomeShelf} from './outcomeShelf';
 import {monitorActivity} from '../monitorActivity';
 import {scheduleEntries} from '../agendaSchedule';
 import {scheduleDate,occurrences} from '../scheduleOccurrence';
-import {dateInZone,nextDate,timeInZone} from '../timeline';
+import {addItinerary,visits,visitText} from './chatItinerary';
+import {dateInZone,timeInZone} from '../timeline';
 import {studioPlaces} from '../travelStudio';
 import {travelIntent} from '../chat/query';
 import type {Query,Source,Target} from '../chat/catalog';
@@ -105,15 +106,16 @@ export function noteSources(data:WorkspaceData,query:Query) {
     if(studio){
       for(const c of studio.clips)add('clip:'+c.id,'clip',c.title,c.body||c.url,c.addedAt);
       const brief=studio.trip;
-      if(brief)add('brief','trip',brief.destination,join(brief.when,brief.companions,studio.seed),note.createdAt,{travel:true});
+      if(brief)add('brief','trip',brief.destination,join(brief.when,brief.companions,studio.seed),note.createdAt,{travel:true,status:'原出行条件'});
       const turns=studio.turns.filter(t=>!t.stopped&&!t.dismissed);
       if(turns.some(t=>t.result?.shape.places.length||t.candidates?.shape.places.length)){
+        const scheduled=visits(plan);
         for(const place of studioPlaces({...studio,turns})){
           const p=place.profile;
-          const saved=studio.favorites.includes(place.key);
-          add('place:'+place.key,'place',place.name,join(place.local,place.region,place.kind,place.summary,
+          const saved=studio.favorites.includes(place.key),visit=scheduled(place.name);
+          add('place:'+place.key,'place',place.name,join(visitText(visit),place.local,place.region,place.kind,place.summary,
             p.address,p.intro,p.play,p.season,p.hours,p.fee,p.transport,p.booking,p.tips),place.at,
-            {travel:true,status:saved?'想去':'历史候选'});
+            {travel:true,visit,region:place.region,status:saved?'想去':'历史候选'});
         }
       }
       for(const t of turns){
@@ -130,16 +132,7 @@ export function noteSources(data:WorkspaceData,query:Query) {
     }
     if(plan){
       const link:Target=analysis?{page:'tool',projectId:analysis.id,tool:'outcome'}:target;
-      const start=plan.schedule?.startDate;
-      add('plan','trip',plan.title,join(start,plan.preface,plan.days.length+' 天'),start,{target:link});
-      for(const [i,day] of plan.days.entries()){
-        const planned=start?nextDate(start,i):undefined;
-        const advice=day.advice;
-        const title=join(plan.title||note.title,'第 '+(i+1)+' 天',day.title);
-        const places=day.items.map(v=>join(v.visitTime?.start,v.title,v.body,flightEvidence(v.flight),v.confirmedBooking&&'用户已标记预订'));
-        add('day:'+day.id,'trip',title,join(...places,advice?.base,advice?.food,advice?.tip)||'待安排',planned,{target:link,status:'原行程'});
-      }
-      for(const v of plan.ideas)add('idea:'+v.id,'place',v.title,join(plan.title,v.body,flightEvidence(v.flight)),undefined,{target:link,status:'想去'});
+      addItinerary(plan,note.title,studio?.trip,link,add,join);
     }
     if(analysis){
       const outcome=currentOutcomeText(note);

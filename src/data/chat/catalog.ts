@@ -55,12 +55,15 @@ export type SourceKind=keyof typeof sourceTypes;
 export type Source={
   id:string; kind:SourceKind; title:string; body:string; date:string; target:Target;
   project?:string; projectName?:string; note?:string; revision?:number; status?:string; travel?:boolean;
+  destination?:boolean; region?:string; eventTime?:number; due?:string;
+  itinerary?:{days:number;filled:number;booked:number;items:number;destination?:string;dated:boolean};
+  visit?:{day:number;start?:string;minutes?:number;booked:boolean;gap?:number};
   fileId?:string; fileOwner?:'note'|'task'|'project'|'output'; outputId?:string;
 };
 export type Citation=Omit<Source,'body'> & {excerpt:string};
-export type ReadKind='summary'|'reference'|'travel'|'notes'|'tasks'|'projects'|'agenda'|'history'|'ideas'|'monitor'|'settings'|'overview'|'search'|'general'|'checklist'|'annotations'|'files'|'results'|'memory'|'collection'|'discussions'|'vault';
+export type ReadKind='briefing'|'summary'|'reference'|'travel'|'notes'|'tasks'|'projects'|'agenda'|'history'|'ideas'|'monitor'|'settings'|'overview'|'search'|'general'|'checklist'|'annotations'|'files'|'results'|'memory'|'collection'|'discussions'|'vault';
 export type Period={start:string;end:string};
-export type Query={kind:ReadKind;text:string;period?:Period;term?:string;status?:'open'|'done'|'running';missingProject?:string;projectIds?:string[];notes?:string[];focus?:string[]};
-export type Reading={query:Query;matches:Citation[];total:number;summary:string;warnings:string[]};
+export type Query={kind:ReadKind;parts?:Query[];text:string;period?:Period;term?:string;status?:'open'|'done'|'running';missingProject?:string;projectIds?:string[];notes?:string[];focus?:string[]};
+export type Reading={query:Query;parts?:Reading[];matches:Citation[];total:number;summary:string;warnings:string[]};
 export type ChatReply={answer:string;citations:Citation[];total:number;calls:ToolCall[];changes:Proposal[];query?:Query;warnings:string[];provider?:string;issue?:string;offset?:number};
 export type ChatTurn={id:string;question:string;reply?:ChatReply;stopped?:boolean;error?:string;origin?:Origin;confirmation?:{label:string;target?:Target};completed?:Tool[];review?:Record<string,string>};

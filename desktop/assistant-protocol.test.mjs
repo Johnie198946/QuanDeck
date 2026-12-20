@@ -91,6 +91,21 @@ test('workspace Chat checks source revisions before admission and after changes 
   await assert.rejects(askWorkspaceChat(workspaceInput,{...opts,readKnowledge:()=>removed?{notes:[]}:opts.readKnowledge(),
     assist:async request=>{removed=true;return opts.assist(request)}}),/笔记已变更/);
 });
+test('project changes require opt-in revalidation and never admit stale, removed or rolled-back source versions',async()=>{
+  const options=workspaceOptions();
+  const request={...workspaceInput,recheckSources:true};
+  let version=7,deletedAt;
+  const project=id=>({project:{id,deletedAt},version});
+  const ask=change=>askWorkspaceChat(request,{...options,project,assist:async input=>{change();return options.assist(input)}});
+  const result=await ask(()=>{version=9});
+  assert.deepEqual(result.recheck,[{id:'project-key',version:9}]);
+  await assert.rejects(ask(()=>assert.fail()),/项目已变更/);
+  version=7;
+  await assert.rejects(ask(()=>{version=6}),/项目已变更/);
+  version=7;
+  await assert.rejects(ask(()=>{deletedAt='deleted'}),/项目已变更/);
+});
+
 test('workspace turns discard stale project facts and metadata edits even if note text is unchanged',async()=>{
   const opts=workspaceOptions();
   let version=7;

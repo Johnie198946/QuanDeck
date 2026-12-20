@@ -55,12 +55,12 @@ type ProjectProgress = QuestionProgress<QuestionStage | 'reading' | 'loaded' | '
 
 export type WorkspaceRequest={
   requestId:string; question:string; date:string; summary:string; records:string[]; history:string[]; tools:string[];
-  notes:{id:string;revision:number;updatedAt:string}[]; projects:{id:string;version:number}[]; allowLookup:boolean;
+  notes:{id:string;revision:number;updatedAt:string}[]; projects:{id:string;version:number}[]; allowLookup:boolean; recheckSources?:boolean;
 };
 
 export interface AssistantQuestionBridge {
   readWorkspaceFile?(input:{noteId?:string;projectId?:string;fileId:string;term:string;matchOnly?:boolean}):Promise<{status:string;method?:string;text:string;partial:boolean}>;
-  askWorkspaceChat?(input:WorkspaceRequest):Promise<{requestId:string;provider:string;answer:string}|undefined>;
+  askWorkspaceChat?(input:WorkspaceRequest):Promise<{requestId:string;provider:string;answer:string;recheck?:WorkspaceRequest['projects']}|undefined>;
   composeSentence?(input:import('../data/agentCard').CardQuery,check?:(links:[string,string][])=>Promise<(boolean|null)[]>):Promise<import('../data/agentCard').CardReply>;
   composeStudio?(input:import('../data/travelStudio').StudioRequest,
     check?:(links:[string,string][])=>Promise<(boolean|null)[]>):Promise<import('../data/travelStudio').StudioResult>;
