@@ -15,7 +15,7 @@ import {MoreIdeas,IdeaText} from './IdeaBatch';
 import {iconFor} from './Schedule';
 import {Mark} from './StudioTools';
 
-export const proposalPrompt='结合当前旅行条件、我们的对话和想去的地点，给出一版可调整的逐日建议。写清交通、时刻、费用、用餐和换乘余量，保留已确认和锁定的安排。';
+import {SuggestRoute} from './SuggestRoute';
 export function Proposal(){
   const {studio,preview}=useStudio();
   const turn=nextProposal(studio);
@@ -83,7 +83,7 @@ export function Ideas(){
       <div className="qds-actions">
         <button type="button" className="qds-action" onClick={()=>go('schedule')}>{plan?'查看行程':'自己排'}</button>
         {suggested?<button type="button" className="qr-primary-action" onClick={()=>preview(suggested)}>查看行程建议</button>:
-          <button type="button" className="qds-action" disabled={busy} onClick={()=>ask('plan',proposalPrompt)}>让 Agent 建议</button>}
+          <SuggestRoute/>}
       </div>
     </div>
   </section>;

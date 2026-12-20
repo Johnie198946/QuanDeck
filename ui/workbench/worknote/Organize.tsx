@@ -1,0 +1,134 @@
+import {useRef,useState} from 'react';
+import {createPortal} from 'react-dom';
+import {Icon,type IconName} from '../../../src/components/ui/Icon';
+import {ModalDialog,DialogCloseButton} from '../../../src/components/ui/ModalDialog';
+import {blankNote} from '../../../src/components/knowledge/noteDraft';
+import {useWorkdeck} from '../../../src/state/WorkdeckContext';
+import {createStudio,linkStudioProject,submitStudio,studioJob} from '../../../src/data/studioStore';
+import {studioIntents} from '../../../src/data/studioIntents';
+import {sourceSnapshot} from '../../../src/data/workCitations';
+import {readableDocument} from '../../../src/data/documentText';
+import {suggestBrief,type TripBrief} from '../../../src/data/tripBrief';
+import {writingDirectory,inScope} from '../../../src/data/projections/workWriting';
+import {requestWork} from '../../../src/data/workRequest';
+import {editionLabels,editionNames,studyModes} from '../../../src/data/workEditions';
+import {scopeKey,type StudyLens,type EditionKind} from '../../../src/data/workNote';
+import type {KnowledgeNote} from '../../../src/data/knowledgeNotes';
+import type {Studio} from '../../../src/data/travelStudio';
+import {TripSetup} from '../studio/TripSetup';
+import {Projects,message,type Membership} from './Projects';
+import './organize.css';
+
+export type OutputType=EditionKind|'travel';
+export const outputs:OutputType[]=studioIntents.flatMap(item=>item.output?[item.output]:[]);
+const icons:Record<OutputType,IconName>={study:'document',travel:'map',briefing:'grid',management:'check-square'};
+const guidance={
+ study:'核实我的判断，找出反例和资料缺口，整理成一份有图解和出处的研究报告。',
+ briefing:'按实际进展起草工作汇报，明确交付物、风险和需要协调的决策。',
+ management:'梳理项目目标、依赖、验收标准和下一步，区分现有任务和建议新增的事项。'
+};
+const hint={
+ study:'给谁看？最值得核实的观点是什么？',
+ briefing:'要汇报哪个阶段？需要谁作什么决定？',
+ management:'准备交付什么？有哪些里程碑、分工或约束？'
+};
+type Props={
+ kind:OutputType;note?:KnowledgeNote;text?:string;clips?:Studio['clips'];scope?:Membership;
+ close:()=>void;openNote:(id:string)=>void;flush?:()=>Promise<KnowledgeNote>;sent?:()=>void
+};
+export function Organize({kind:initial,note,text='',clips,scope,close,openNote,flush,sent}:Props){
+ const {projectSnapshots,api,refreshProjects,toast}=useWorkdeck();
+ const [kind,select]=useState(initial),[lens,setLens]=useState<StudyLens>(note?.studio?.work?.edition?.lens||'insight');
+ const [membership,assign]=useState(scope||note?.studio?.work);
+ const [choose,selectProject]=useState(false);
+ const [more,change]=useState(text);
+ const [issue,warn]=useState(''),[busy,wait]=useState(false),lock=useRef(false);
+ const [copy,copyAs]=useState(!!note?.studio?.work?.edition&&note.studio.work.edition.kind!==kind);
+ const [projectName,rename]=useState((note?.title||text.split('\n')[0]||'').replace(/^#\s*/,'').slice(0,42));
+ const [auto,automatic]=useState(!membership?.owner);
+ const [requestId]=useState(()=>crypto.randomUUID());
+ const dir=writingDirectory(projectSnapshots,[]);
+ const project=dir.projects.find(p=>p.id===scopeKey(membership?.owner));
+ const tasks=membership?.owner?dir.tasks.filter(t=>inScope(t,membership.owner)):[];
+ const parent=membership?.owner?.project;
+ const selected=project?[project.group,project.title].filter(Boolean).join(' / '):parent?'项目不可用':'个人笔记';
+ const source=note?[note.title,readableDocument(note.body)].join('\n').slice(0,5900):'';
+ const current=async()=>{
+    if(!note)return;
+    const saved=flush?await flush():note;
+    if(studioJob(saved.id))throw Error('当前有一条回复生成中。请等它完成再整理。');
+    return saved;
+ };
+ const create=async (type:OutputType,owner:Membership,original?:KnowledgeNote,trip?:TripBrief,idea?:string)=>{
+    const from=original&&sourceSnapshot(original);
+    const seed=trip?(idea||[trip.destination,trip.when,trip.companions].filter(Boolean).join('，')):original?
+      [original.title,readableDocument(original.body)].join('\n').slice(0,6000):more.trim();
+    return createStudio(blankNote(),seed,!!trip,!trip,type==='travel'?undefined:editionNames[type],
+       clips||original?.studio?.clips||[],undefined,{...owner,sourceNote:from},trip,trip?undefined:original);
+ };
+ if(kind==='travel'){
+   const idea=[more.trim(),source].filter(Boolean).join('\n').slice(0,6000);
+   return createPortal(<TripSetup seed={idea} initial={suggestBrief(idea)} membership={membership?.owner?membership:undefined}
+       noteId={note?.id} close={close} save={async (conditions,work,idea)=>{
+         const prev=await current();
+         const next=await create('travel',{...work,refs:work.refs.length?work.refs:membership?.refs||[]},prev,conditions,idea);
+         sent?.();openNote(next.id);
+         void submitStudio(next,'ideas',next.studio!.seed).catch(e=>toast(message(e),'error'));
+       }}/>,document.body);
+ }
+ const active=kind;
+ async function submit(){
+   if(lock.current)return;
+   lock.current=true;wait(true);warn('');
+   try{
+     const original=await current();
+     if(!original&&!more.trim())throw Error('请先写下你的想法。');
+     let work:Membership={owner:membership?.owner,refs:membership?.refs||[]};
+     if(auto){
+       const name=projectName.trim();
+       if(!name)throw Error('请填写新项目名称，或选择已有项目。');
+       const result=await api.createProject({requestId,name,outcomeNoteTemplate:active==='study'?'research':active});
+       if(!result.ok||!result.projectId)throw Error(result.message||'未能创建新项目。');
+       work={owner:{project:result.projectId},refs:work.refs};
+       assign(work);automatic(false);await refreshProjects();
+     }
+     const dir=writingDirectory(await api.listProjects(),[]);
+     if(work.owner&&!dir.projects.some(p=>p.id===scopeKey(work.owner)))throw Error('项目已有变化，请重新选择。');
+     const saved=original&&!copy?await linkStudioProject(original,work):await create(active,work,original);
+     const question=more.trim()||guidance[active];
+     const input=requestWork(saved,dir,question,active,undefined,undefined,undefined,undefined,{lens});
+     close();sent?.();
+     if(saved.id!==note?.id)openNote(saved.id);
+     void submitStudio(saved,'note',question,undefined,input).catch(e=>toast(message(e),'error'));
+   }catch(error){warn(message(error));wait(false);lock.current=false}
+ }
+ return createPortal(<>
+ <ModalDialog className="qdw-organize" aria-label="整理成" onDismiss={close} busy={busy} dismissOnBackdrop initialFocus={note?'.qdw-organize-tabs [aria-pressed=true]':'textarea'}>
+   <header><h2>整理成</h2><DialogCloseButton label="关闭" onClick={close} disabled={busy}/></header>
+   <div className="qdw-organize-body">
+     <div className="qdw-organize-tabs" role="group" aria-label="成稿类型" data-segment-control="">
+       {outputs.map(type=><button type="button" key={type} aria-pressed={kind===type} disabled={busy}
+         onClick={()=>{select(type);copyAs(!!note?.studio?.work?.edition&&note.studio.work.edition.kind!==type);warn('')}}>
+         <Icon name={icons[type]} size={16}/>{editionLabels[type]}</button>)}
+     </div>
+     {kind==='study'?<div className="qdw-study" aria-label="分析方法">{(Object.keys(studyModes) as StudyLens[]).map((key,i)=>
+       <button type="button" key={key} aria-pressed={lens===key} onClick={()=>setLens(key)} disabled={busy}>
+         <span className={'qdw-lens visual-'+key} aria-hidden="true">
+           <svg viewBox="0 0 96 50" fill="none">{i===0?<><path d="M4 44V33L26 21L48 27L70 11L92 6V44" fill="currentColor" opacity=".14"/><path d="M4 33L26 21L48 27L70 11L92 6" stroke="currentColor" strokeWidth="2.5"/>{[[26,21],[48,27],[70,11]].map(([x,y])=><circle key={x} cx={x} cy={y} r={3.6} stroke="currentColor" strokeWidth="2" fill="white"/>)}</>:i===1?[28,37,22,15,34,26].map((h,n)=><rect key={n} x={6+n*13+Math.floor(n/2)*5} width="10" y={45-h} height={h} rx={2} fill="currentColor" opacity={n%2?.36:1}/>):i===2?<><path d="M6 38L37 24H86M37 24L84 7M37 24L84 42" stroke="currentColor" strokeWidth="2.5"/>{[[6,38],[37,24],[84,7],[86,24],[84,42]].map(([x,y])=><circle key={y+x} cx={x} cy={y} r={4} fill="currentColor"/>)}</>:<><path d="M8 25H85M48 4V46" stroke="currentColor" strokeWidth="1.5" opacity=".5"/>{[[23,16,7],[35,37,4],[58,31,3],[72,13,10]].map(([x,y,r])=><circle key={x} opacity={r<10?.48:1} cx={x} cy={y} r={r} fill="currentColor"/>)}</>}</svg>
+         </span><strong>{studyModes[key].name}</strong><small>{studyModes[key].detail}</small>
+       </button>)}</div>:<div className={'qdw-outline '+kind}>
+      {(kind==='briefing'?['关键成果','进展与风险','待决事项','下期行动']:['阶段目标','里程碑','责任与依赖','验收清单']).map((s,i)=><span key={s}><b>0{i+1}</b>{s}</span>)}
+     </div>}
+     {note&&<div className="qdw-existing"><Icon name="document" size={15}/><span>{note.title}</span><label><input type="checkbox" checked={copy} onChange={e=>copyAs(e.target.checked)} disabled={busy}/>另存一篇</label></div>}
+     <textarea rows={3} aria-label="成稿要求" placeholder={hint[kind]} maxLength={6000} value={more} onChange={e=>change(e.target.value)} disabled={busy}/>
+     <div className="qdw-organization">
+       <button disabled={busy} onClick={()=>selectProject(true)} type="button" aria-label="选择成稿项目"><Icon name="folder" size={15}/><span>{auto?'新建项目':selected}</span><Icon name="chevron-down" size={12}/></button>
+       {auto?<input aria-label="新项目名称" value={projectName} onChange={e=>rename(e.target.value)} maxLength={56} placeholder="新项目名称" disabled={busy}/>:!!tasks.length&&kind!=='study'?<small>已完成 {tasks.filter(t=>t.done).length} / {tasks.length} 项任务</small>:null}
+     </div>
+     {issue&&<p role="alert">{issue}</p>}
+   </div>
+   <footer><small>{copy?'保留原篇，单独编辑新稿':note?'先预览，采纳后再更新正文':'保留你的原话，先看初稿'}</small><button type="button" disabled={busy} onClick={()=>void submit()}>{busy?'准备中…':'起草'+editionNames[kind]}<Icon name="arrow-right" size={15}/></button></footer>
+ </ModalDialog>
+ {choose&&<div className="qd-writing"><Projects current={membership||{refs:[]}} skip={note?.id} close={()=>selectProject(false)} save={v=>{assign(v);automatic(false);selectProject(false)}}/></div>}
+ </>,document.body);
+}

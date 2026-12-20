@@ -42,7 +42,7 @@ function structuredPoints(html,page,q,restaurant){
 const dining=new Set(['Restaurant','FoodEstablishment','CafeOrCoffeeShop']);
 const root=v=>typeof v==='string'&&/^https:\/\/[a-z0-9][a-z0-9.-]*\.[a-z]{2,}(?:\/[^?#\s]*)?$/i.test(v)?v.replace(/\/$/,''):'';
 export function diningPoint(place,profile,sources,records){
-  if(!/餐厅|餐馆|料理|食堂|咖啡|レストラン|飲食店|restaurant|cafe/i.test(place[3]||'')||!profile?.address)return;
+  if(!/餐饮|餐厅|餐馆|料理|食堂|咖啡|レストラン|飲食店|restaurant|cafe/i.test(place[3]||'')||!profile?.address)return;
   const [id,title,area,,,,local]=place;
   const name=local||title;
   if(compact(name).length<3)return;

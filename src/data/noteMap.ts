@@ -12,6 +12,8 @@ export interface GoogleNotePoint {
   receiptPhotos?: string[];
   /** Independently matched public coordinate. Never derive this from a map session. */
   openSource?:string;
+  /** An explicit user entry for this day's unresolved stop, never an inferred pin. */
+  personalPin?:true;
   /** Matched public establishment name, address and geography in a referenced page. */
   venueRecord?:boolean;
 }

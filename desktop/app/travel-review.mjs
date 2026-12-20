@@ -10,6 +10,18 @@ const dayText=d=>[d?.name,...array(d?.events).map(e=>e?.slice?.(3,6).join(' '))]
 const when=(start,i)=>new Date(Date.parse(start+'T12:00Z')+86400000*i).toISOString().slice(0,10);
 const visualRequest=/拍车|拍.{0,5}(?:火车|铁道|列车|机位)|摄影|拍摄/;
 const moving=/^(train|boat|flight|bus)$/;
+// A disruption fallback is not the operating calendar. Match a restriction
+// to the same clause as the relevant day, keeping real exceptions visible.
+function serviceException(e,weekday,publicHoliday){
+ const clauses=[e[3],e[6],e[11]].join('。').normalize('NFKC').split(/[。；;\n]/);
+ return clauses.some(part=>{
+   const text=part.replace(/(?:万一|如遇|若遇|假如|如果|如|若|一旦)[^,，。]{0,16}(?:停运|不运行|運休|休運|运休|停駛|停驶)/gu,'');
+   const relevant=weekday===0&&/日曜|周日|星期日|星期天|周天|周末|土日|双休/.test(text)||
+     weekday===6&&/土曜|周六|星期六|周末|土日|双休/.test(text)||publicHoliday&&/祝日|节假日|法定假日|假期/.test(text);
+   return (relevant&&/停运|不运行|不运营|休運|運休|运休|停驶|停駛|不发车|不開行|不開車|不行驶|停开/.test(text))||
+     (publicHoliday||weekday===0||weekday===6)&&/(?:仅|只)(?:在|限)?(?:平日|工作日)(?:发车|运营|运行|行驶)|平日のみ/.test(text);
+ });
+}
 const shopping=/购物|买买买|逛街|买东西|逛商场|shopping/i;
 const shoppingDay=question=>shopping.test(question)&&/(?:整|留|腾|空|专门|最后|一整|安排|花|用|给|单独|预留).{0,7}(?:一|1)天|一天.{0,9}(?:购|逛|买)/.test(question);
 // Interpret a duration only when explicitly requested. Keep a single day
@@ -89,6 +101,20 @@ export function planAudit(plan,request,evidence={}){
  const put=(kind,index,why,level=2,comparedDay)=>slips.push({kind,day:index==null?0:index+1,why,level,...(comparedDay&&{comparedDay})});
  const dayCount=requestedDays(request);
  if(!ds.length||!Number.isFinite(Date.parse(plan.start+'T12:00Z'))){put('empty',null,'缺少日程或出发日',100);return slips}
+ // A placeholder airport-to-city visit has no routable endpoints, fare or
+ // service check. Ask for a conditional ground plan, never a guessed flight.
+ if(!/不(?:用|必|要|考虑|需要|安排|规划).{0,6}(?:机场|接驳)|机场.{0,4}(?:先留白|以后再定)/.test(request)){
+  for(const i of new Set([0,ds.length-1])){
+   const events=array(ds[i]?.events);
+   const hub=/(?:机场|空港|航站楼|航廈|airport|terminal)/i;
+   const airport=events.find(e=>e?.[2]==='visit'&&hub.test([e[3],e[4],e[5]].join(' '))&&
+     (/(?:前往|去往|进入|离开|往返|前去|从|至|接驳|抵达|搭乘|乘车)/.test(e[3])||e[4]&&e[5]&&e[4]!==e[5]));
+   const routed=events.some(e=>/^(?:train|bus|car|boat|walk)$/.test(e?.[2])&&hub.test(e.slice(3,6).join(' '))&&
+     e[4]&&e[5]&&e[4]!==e[5]&&!/待定|未定|待查|未知|某机场/.test(e[4]+e[5])&&
+     (!hub.test(e[4])||!hub.test(e[5])));
+   if(airport&&!routed)put('airportAccess',i,'「'+airport[3]+'」缺可核对的地面交通。用指定机场，未指定时明确建议一个可行门户，在假设说明。分列航站楼、行李与步行、车站、实际接驳段至首晚住宿或从末晚住处返回，列运行方向、官方依据、费用、缓冲和晚点退路。航班不明只作条件方案，不编造航班或并计其他机场。',6);
+  }
+ }
  const pinned=request.match(/^已选日期 (\d{4}-\d\d-\d\d) 起 /m)?.[1];
  if(pinned&&pinned!==plan.start&&!/(?:改|调整|挪|延|推迟|提前|换).{0,10}(?:出发|日期|[月号日])/.test(request.split('\n').at(-1)))
    put('start',null,'出发日应为 '+pinned+'，当前为 '+plan.start+'，按所选日期重新核对。',50);
@@ -129,7 +155,7 @@ export function planAudit(plan,request,evidence={}){
     else walks.set(walk.key,{i,times:walk.times});
   }
   if(!d?.base&&i<ds.length-1)put('stay',i,'缺少当晚住宿区域。');
-  const w=new Date(when(plan.start,i)+'T12:00Z').getUTCDay(),hol=w===0||daysOff.has(when(plan.start,i));
+  const w=new Date(when(plan.start,i)+'T12:00Z').getUTCDay(),holiday=daysOff.has(when(plan.start,i));
   let bookingFlag=false;
   const reviewedCars=new Set();
   for(const [k,e] of events.entries()){
@@ -163,7 +189,7 @@ export function planAudit(plan,request,evidence={}){
       !reviewedCars.has(e)&&from-prior<buffer(prev,e)&&/接车|预约|预订|送站|送迎|出租车|网约车|计程车|タクシー|接送/.test([e[3],e[6]].join(' '))&&
       !/确认|核对|联系|致电|等待|等车|候车|接车准备/.test(prev[3])&&!/自驾|随到随走|现场打车/.test(e[3]+e[6]))
      put('pickup',i,'「'+prev[3]+'」到「'+e[3]+'」只余 '+(from-prior)+' 分钟。把前一项提前结束或改约接车，留出至少 15 分钟到上车点。',4);
-   if(hol&&e[2]==='bus'&&/日曜|周日|祝日|节假日/.test(body)&&/停运|不运行|休運|运休/.test(body))put('holiday',i,'当天是周日或节假日，请核对巴士是否运行。',9);
+   if(e[2]==='bus'&&serviceException(e,w,holiday))put('holiday',i,'「'+e[3]+'」的运行日限制可能与当天冲突，请核对巴士运行日。',9);
    const photo=visualRequest.test(request)&&e[2]==='visit'?railPhotoVisit(e[3],e[6],e[5]):undefined;
    if(photo?.type==='station'){
     const station=stationPhotoWindow(photo.now,e[0],e[1]);

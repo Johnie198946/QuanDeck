@@ -5,7 +5,7 @@ import type {LonLat} from './atlasProjection';
 export const railSource='https://nlftp.mlit.go.jp/ksj/gml/datalist/KsjTmplt-N02-2025.html';
 export const railCredit='国土交通省「国土数値情報（鉄道）2025」加工';
 export const railLicence='https://creativecommons.org/licenses/by/4.0/';
-export interface PublicPath {railway?:string;points:LonLat[];mode:string;schematic:boolean;leg:number}
+export interface PublicPath {localOnly?:boolean;railway?:string;points:LonLat[];mode:string;schematic:boolean;leg:number}
 export interface TripPin {label:string;lat:number;lon:number;visits:number[]}
 export const associationRecord=(source?:string)=>!!source&&/^https:\/\/www\.japan47go\.travel\/ja\/detail\/[a-f\d]{8}(?:-[a-f\d]{4}){3}-[a-f\d]{12}$/.test(source);
 export const lodgingRecord=(source?:string)=>!!source&&/^https:\/\/travel\.rakuten\.co\.jp\/HOTEL\/[1-9]\d{1,7}\/rtmap\.html$/.test(source);
@@ -19,24 +19,30 @@ export function usableOpenPoint(p:GoogleNotePoint):p is GoogleNotePoint&{lat:num
     ((associationRecord(p.openSource)||lodgingRecord(p.openSource)||venueSource(p))&&p.lat!>=24&&p.lat!<=46&&p.lon!>=122&&p.lon!<=154)||/^https:\/\/(?:www\.openstreetmap\.org\/(?:node|way|relation)\/\d+$|(?:[a-z]{2}\.wikipedia|www\.wikidata)\.org\/wiki\/)/.test(p.openSource))
     &&Number.isFinite(p.lat)&&Math.abs(p.lat!)<=85.05&&Number.isFinite(p.lon)&&Math.abs(p.lon!)<=180;
 }
+export function usableTripPoint(p:GoogleNotePoint):p is GoogleNotePoint&{lat:number;lon:number}{
+  return usableOpenPoint(p)||p.personalPin===true&&!p.openSource&&!p.placeId&&
+    Number.isFinite(p.lat)&&Math.abs(p.lat!)<=85.05&&Number.isFinite(p.lon)&&Math.abs(p.lon!)<=180;
+}
 // An ordered list keeps the return visit. The marker at the original location
 // describes both visits so it cannot cover another marker in the same spot.
 export function publicTripLayers(route:GoogleNoteRoute){
   const stops=routeStops(route);
   const pins:TripPin[]=[],missing:number[]=[],paths:PublicPath[]=[];
   for(const [index,p] of stops.entries()){
-    if(!usableOpenPoint(p)){missing.push(index);continue}
+    if(!usableTripPoint(p)){missing.push(index);continue}
     const same=pins.find(v=>p.lat===v.lat&&p.lon===v.lon);
     if(same)same.visits.push(index);
     else pins.push({label:p.label,lat:p.lat,lon:p.lon,visits:[index]});
   }
   for(const [leg,l] of routeLegs(route).entries()){
     const a=stops[l.from],b=stops[l.to];
-    if(!a||!b||l.googleOnly||!usableOpenPoint(a)||!usableOpenPoint(b)||a.lon===b.lon&&a.lat===b.lat)continue;
+    if(!a||!b||l.googleOnly||!usableTripPoint(a)||!usableTripPoint(b)||a.lon===b.lon&&a.lat===b.lat)continue;
     const mode=l.mode==='bicycling'?'cycling':l.transitMode==='RAIL'?'rail':l.transitMode==='BUS'?'bus':l.mode;
     const track=l.railway;
     const joins=(p:LonLat,q:GoogleNotePoint)=>Math.hypot((p[0]-q.lon!)*Math.cos(p[1]*Math.PI/180),p[1]-q.lat!)<.006;
-    if(mode==='rail'&&l.mode==='transit'&&track?.edition==='N02-25'&&Array.isArray(track.points)&&track.points.length>=2&&
+    if(a.personalPin||b.personalPin){
+      paths.push({leg,mode,points:[[a.lon,a.lat],[b.lon,b.lat]],schematic:true,localOnly:true});
+    }else if(mode==='rail'&&l.mode==='transit'&&track?.edition==='N02-25'&&Array.isArray(track.points)&&track.points.length>=2&&
         track.points.length<=640&&track.points.every(p=>Array.isArray(p)&&p.length===2&&p.every(Number.isFinite)&&p[0]>120&&p[0]<154&&p[1]>20&&p[1]<47)&&
         joins(track.points[0],a)&&joins(track.points.at(-1)!,b)){
       paths.push({leg,mode,points:track.points,railway:track.line,schematic:false});
@@ -48,7 +54,7 @@ const tracks=new Map<string,Promise<LonLat[]>>();
 const close=(a:LonLat,b:LonLat)=>Math.hypot(a[0]-b[0],a[1]-b[1])<.014;
 export async function publicPath(path:PublicPath):Promise<PublicPath>{
   const lookup=desktopHost()?.atlasArtTrack;
-  if(!path.schematic||!lookup||path.mode==='transit')return path;
+  if(path.localOnly||!path.schematic||!lookup||path.mode==='transit')return path;
   const [from,to]=path.points;
   const mode=path.mode;
   const key=JSON.stringify([from,to,mode]);

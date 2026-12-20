@@ -1300,7 +1300,7 @@ export function NotesWorkspace({ onDesk,noteIndex, library, onOpenWorkspaceSourc
       badge={note => <ReceiptBadge count={unreadReceiptCount(receipts.get(note.id), note.readReceiptIds)+pendingOutlines(projects,note.id).length}/>}
       onCreate={() => { returnId.current = undefined; create(); window.scrollTo(0, 0); }}
     /> : unified ?
-      <StudioWorkspace key={chosen.id} progressId={chosen.id===target?progressId:undefined}
+      <StudioWorkspace key={chosen.id} openNote={openFromLibrary} progressId={chosen.id===target?progressId:undefined}
         openTask={(id,taskId)=>onOpenWorkspaceSource({page:'projects',id,taskId})} notes={library.notes} note={inStudio(chosen)} back={()=>showLibrary(new CustomEvent('return',{detail:chosen.id}))}
         formatting={{pane:noteEditor,preferred,hasWork,flush:()=>flushDraft(noteDraftSession(chosen,saved.has(chosen.id)),true)}}/> :
       <div className={'qd-knowledge-split qd-notebook' + (reviewLayout ? ' qr-library-editor' : '')}>

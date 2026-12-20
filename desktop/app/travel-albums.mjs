@@ -144,15 +144,35 @@ const railStation=/駅|车站|車站|火车站|铁路站|鉄道駅|鉄道站|rai
 // Station categories on photo sites also include food, airport lounges,
 // special events and the history of the local area.
 const unrelatedStation=/寿司|寿し|すし|鮨|食堂|駅弁|弁当|べんとう|わっぱめし|駅そば|丼|ラーメン|麺|定食|弁當|\b(?:sushi|ekiben|bento|noodles?|food|burger|airlines?|aircraft|airbus|boeing|lounge|passport|immigration|airside)\b|rice.ball|飛行機|航空機|空港ラウンジ|internet.kiosk|police.officers?|airport.security.check|スタンプ|記念切符|ポスター|地図|案内図|広告/i;
+export const eatery=/^(?:餐饮|餐館|餐厅|餐馆|食堂|咖啡|拉面|面馆|饮食店|料理|饭馆|午餐|晚餐|早餐|喫茶|カフェ|飲食|レストラン|restaurant|cafe|café)/i;
+const wrongBuilding=/\b(?:county|interstate|freeway|water tower|state route|highway|traffic interchange|toll booth|county line)\b|郡境|高速道路|給水塔/i;
+// A name search is not entity resolution. A foreign-language alias of a
+// local restaurant can also denote a county, a river or a surname. Require
+// establishment-specific evidence in the *original* file title.
+function restaurantSubject(place,title,aliases){
+  if(!eatery.test(place[3]||''))return true;
+  const line=title.replace(/_/g,' ').normalize('NFKC');
+  if(wrongBuilding.test(line))return false;
+  const stem=idKey(line);
+  const name=idKey(place[6]||place[1]);
+  if(name.length>=3&&/[^\x00-\x7F]/.test(name)&&stem.includes(name))return true;
+  const hasDining=/喫茶|定食|レストラン|食堂|食事|カフェ|咖啡|食店|餐厅|寿司|弁当|丼|ラーメン|dinner|restaurant|café|coffee|cafe|lunch|bakery|ramen|dining|bistro/i.test(line);
+  if(!hasDining)return false;
+  const local=String(place[6]||place[1]||'').replace(/[店館]$/,'');
+  const localized=/[\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Han}]/u;
+  if(localized.test(local)&&!localized.test(line))return false;
+  return [local,place[1],...aliases].some(n=>idKey(n).length>=2&&stem.includes(idKey(n)));
+}
 export function offTopicPhoto(value,kind=''){
   let text=String(value||'');
   try{text=decodeURIComponent(text)}catch{}
   text=text.normalize('NFKC').replace(/_/g,' ');
   if(/toilet|restroom|washroom|lavatory|urinal|便所|トイレ|洗手间|卫生间|厕所|広告ポスター|啓発|平和の日|領土|campaign[- .]poster/i.test(text))return true;
   if(/を卒業(?:いた)?します|営業終了の(?:ご案内|お知らせ)|移転のお知らせ|退店のお知らせ|閉店いたします|店铺搬迁|闭店通知|歇业公告|臨時休業|臨時閉店|営業のお知らせ|閉店のお知らせ|閉鎖のお知らせ|临时[关停]闭|临时休业|temporar(?:y|ily)[\s\w-]{0,35}(?:clos(?:ed|ure)|shutdown)|pandemic related shop signs|closures during|shop closed signs|notice of closure/i.test(text))return true;
-  if(railStation.test(kind)&&/aerial[ -]?(?:photo|view)|空撮|空中写真|航空写真|歴史写真|戦前|廃駅|絵葉書|(?:^|[^\d])(?:18|19)\d{2}(?!\d)/i.test(text))return true;
+  if(eatery.test(kind)&&wrongBuilding.test(text))return true;
+  if(railStation.test(kind)&&/旧駅舎|旧站房|代行バス|バス代行|former station building|rail replacement bus|aerial[ -]?(?:photo|view)|空撮|空中写真|航空写真|歴史写真|戦前|廃駅|絵葉書|(?:^|[^\d])(?:18|19)\d{2}(?!\d)/i.test(text))return true;
   if(railStation.test(kind)&&unrelatedStation.test(text))return true;
-  return shopping.test(kind)&&/jrbus|(?:^|[^a-z])(?:bus|coach|taxi|tram|limousine|subway|train|parade|rally|protest|poster)(?:\b|[- .]|$)|バス(停|車両|乗り場)|広告|イベント|路線バス|交差点|案内所|ポスター/i.test(text);
+  return shopping.test(kind)&&/\bcleaning (?:on|of|the|at)\b|清掃作業|jrbus|(?:^|[^a-z])(?:bus|coach|taxi|tram|limousine|subway|train|parade|rally|protest|poster)(?:\b|[- .]|$)|バス(停|車両|乗り場)|広告|イベント|路線バス|交差点|案内所|ポスター/i.test(text);
 }
 // A category can also contain vehicles, events and tenants. For retail
 // require the actual shop (or an attested alias) in the Commons file title.
@@ -166,6 +186,7 @@ export function subjectPhotos(photos,place,aliases=[],precise=false){
     if(!/^https:\/\/commons\.wikimedia\.org\/wiki\/File:/i.test(p.page))return true;
     let title='';
     try{title=decodeURIComponent(p.page.split('/').at(-1))}catch{return false}
+    if(!restaurantSubject(place,title,aliases))return false;
     if(terminalKind(place))return !wrongTerminal(place,title.replace(/_/g,' '));
     if(!shopping.test(kind)&&!railStation.test(kind))return true;
     if(names.some(n=>idKey(title).includes(n)))return true;
@@ -199,7 +220,7 @@ export function namedPhoto(file,place,names){
   const nameBlob=idKey(title),types=tidy(meta?.Categories?.value).split('|').map(idKey);
   if(!title||blocked.test(title)||!usefulImage(file,kind)||!/\.(?:jpe?g|png|webp)$/i.test(title)||!info||
     info.width<480||info.height<320||info.width>info.height*4||info.height>info.width*2.1)return;
-  if(terminalKind(place)&&wrongTerminal(place,title))return;
+  if(!restaurantSubject(place,title,names)||terminalKind(place)&&wrongTerminal(place,title))return;
   if(shopping.test(kind)&&/burger|lunch|food|ramen|飯|ラーメン|案内所|ポスター|広告|交差点|イベント|reception|protest|rally|parade/i.test(title))return;
   const specific=names.find(n=>nameBlob.includes(idKey(n))||terminalKind(place)&&/ terminal \d+$/i.test(n)&&nameBlob.includes(idKey(n.split(/ terminal /i)[0]))&&terminalId(n)===terminalId(title)||types.includes(idKey(n))&&
     !shopping.test(kind));

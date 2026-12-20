@@ -84,15 +84,12 @@ dialog.qds-add-source[open]{width:min(430px,93vw);padding:22px}
 .qds-start.compact .qds-prompt textarea{flex:1;width:auto;min-height:28px;line-height:24px;max-height:112px;font-size:15px;padding:2px 3px}
 .qds-start.compact .qds-actions{margin-top:0;gap:7px}
 
-.qds-start.compact .qds-actions button.qds-action{padding:0 14px;border:1px solid var(--qr-hairline);font-size:13px;gap:7px;font-weight:550;line-height:1.45;color:var(--qr-copy)}
-.qds-start.compact .qds-actions button.qds-attach{border:0;width:36px;padding:0;border-radius:50%}
-.qds-start.compact .qds-actions button.qds-direct{font-weight:510;background:#f5f5f4;border-color:transparent}
 .qds-start.compact .qds-actions .qr-primary-action{min-height:36px;font-size:13px;gap:7px;min-width:100px;font-weight:600;line-height:1.45;padding:0 14px}
 @container (max-width:880px){
  .qds-start.compact .qds-prompt{flex-wrap:wrap;gap:10px}
  .qds-start.compact .qds-prompt .qds-actions{flex-basis:100%;justify-content:flex-end}
- .qds-start.compact .qds-prompt .qds-attach{margin-right:auto}
- .qds-start.compact .qds-prompt .qds-direct{margin-left:0}
+
+
 }
 @container (max-width:807px){
  .qds-start-options{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
@@ -142,5 +139,13 @@ dialog.qds-add-source[open]{width:min(430px,93vw);padding:22px}
 .qds-capture-tools {display:flex;align-items:center;gap:8px;min-width:0}
 .qds-start:not(.compact) .qds-capture-tools {margin:-8px 3px 8px}
 .qds-capture-tools>.qds-text {display:inline-flex;align-items:center;gap:6px;white-space:nowrap;font-size:13px;color:var(--qr-accent)}
-.qds-start.compact .qds-capture-tools>.qds-text {display:none}
-@container (max-width:980px){.qds-start.compact .qd-tool-orbit .qd-tools-button {width:30px;gap:0;overflow:hidden;font-size:0;padding:3px}.qds-start.compact .qd-tools-button span{flex:none}}
+
+@container (max-width:980px){
+ .qds-start.compact .qd-fold-label{display:none}
+ .qds-start.compact .qd-fold button.qd-fold-trigger{width:32px;padding:0}
+}
+.qds-start.compact .qds-capture-tools>.qds-text{display:inline-flex}
+
+.qds-capture-tools .qds-inline-owner{display:inline-flex;align-items:center;flex:none;gap:6px;max-width:108px;color:var(--qr-secondary,#68635f);background:#f6f5f4;border:none;border-radius:20px;padding:8px;cursor:pointer}
+.qds-capture-tools .qds-inline-owner span{font-size:12px;line-height:1.35;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+.qds-capture-tools .qds-inline-owner:hover{background:#eee9e3;color:#a34820}

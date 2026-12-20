@@ -52,7 +52,7 @@ function Ticket({leg,lookup}:{leg:Leg;lookup:(id:string)=>void}){
     {quote?<p className="qds-leg-fare">{priceBasis[quote.unit]}　{money(quote)} · {quote.note}
       {quote.source&&<>　<a href={quote.source} rel="noreferrer" target="_blank">票价依据 ↗</a></>}</p>:
       j.fare&&<p className="qds-leg-fare">{j.fare}</p>}
-    {link&&<div className="qds-through" data-risk={link.slack<0||undefined}>
+    {link&&<div className="qds-through" data-risk={link.slack<0||link.tight||undefined}>
       <span><Icon name="clock" size={14}/>{link.text}</span>
       {link.alternate&&<a href={link.alternate.url} target="_blank" data-risk={link.remaining<0||undefined} rel="noreferrer">
         {link.backup} ↗</a>}

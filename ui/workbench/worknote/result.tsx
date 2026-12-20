@@ -1,5 +1,6 @@
 import React,{useState} from 'react';
 import {BrandDots,Btn,Editable,I} from './common';
+import {Changes} from './Remarks';
 import {Media} from './Media';
 import {SavedSentence} from '../../../src/components/knowledge/SentenceMaker';
 import {inScope,pathFor} from '../../../src/data/projections/workWriting';
@@ -95,22 +96,24 @@ function ProgressReview({offer:o,change,note,retry}:{offer:Offer;change:(a:Offer
 }
 export function Preview({n,retry,cursor,change,source,close,apply}:{n:Note;retry:()=>void;cursor:string;change:(o:Offer)=>void;source:(ids:WorkLink[])=>void;close:()=>void;apply:()=>void}){
  const value=n.pending!,o=value.data.type==='progress'&&(value.owner!==undefined&&value.owner!==n.owner||value.matched!==undefined&&value.matched!==value.data.text)?{...value,sync:false}:value;
+ if(o.changes)return <Changes data={o.changes} update={changes=>change({...o,changes})} locked={n.locked} blocks={n.paper.blocks} apply={apply} close={close}
+   source={()=>document.getElementById('b'+(o.changes?.find(c=>!c.skip)?.quote.id||o.to.after))?.scrollIntoView({block:'center'})}/>;
  const b=o.data,h=n.paper.blocks.filter(b=>b.type==='h');
  const previous=o.alternative||((o.to.existing||o.to.replace)?o.to:undefined);
  const targets=[...(previous?[previous]:[]),...(cursor?[markAt(n.paper,cursor)]:[]),...h.map(v=>markAt(n.paper,v.id,true)),markAt(n.paper)];
  if(!targets.some(t=>t.label===o.to.label&&t.after===o.to.after))targets.unshift(o.to);
  const index=targets.findIndex(t=>t.label===o.to.label&&t.after===o.to.after);
- const progress=b.type==='progress', label=o.to.existing?'更新原表':o.to.replace?'替换选段':progress?o.sync?(o.alsoBody===false?'同步进展':'写入并同步'):o.alsoBody===false?'同步进展':'写入进展':o.additional?.length?'插入 '+(o.additional.length+1)+' 项内容':b.gallery?.length?'插入 '+b.gallery.length+' 张图':'插入正文';
- return <section id="pending" aria-label="原位预览" className="draft" key={o.id}>
- <header><span className="flag"><I n="ask-ai" size={15}/>{o.to.existing?'待更新':o.to.replace?'待替换':o.alsoBody===false?'待同步':'待插入'}</span>
- {o.alsoBody!==false&&<label className="plainSelect" title="更改写入位置">{o.to.label}<I n="chevron-down" size={14}/>
+ const progress=b.type==='progress', label=o.edition?'采用整篇初稿':o.to.existing?'更新原表':o.to.replace?'替换选段':progress?o.sync?(o.alsoBody===false?'同步进展':'写入并同步'):o.alsoBody===false?'同步进展':'写入进展':o.additional?.length?'插入 '+(o.additional.length+1)+' 项内容':b.gallery?.length?'插入 '+b.gallery.length+' 张图':'插入正文';
+ return <section id="pending" aria-label="原位预览" className={'draft'+(o.edition?' editionPreview':'')} key={o.id}>
+ <header><span className="flag"><I n="ask-ai" size={15}/>{o.edition?o.to.label+' · '+[b,...o.additional||[]].filter(x=>x.type==='h').length+' 节':o.to.existing?'待更新':o.to.replace?'待替换':o.alsoBody===false?'待同步':'待插入'}</span>
+ {!o.edition&&o.alsoBody!==false&&<label className="plainSelect" title="更改写入位置">{o.to.label}<I n="chevron-down" size={14}/>
  <select aria-label="写入位置" value={index} onChange={e=>change({...o,alternative:previous,to:targets[Number(e.target.value)]})}>{targets.map((t,i)=><option key={i} value={i}>{previous?.existing&&!t.existing?'另插一张 · ':''}{t.label}</option>)}</select></label>}
  <span className="grow"/><Btn i="close" label="收起预览，保留对话" run={close} size={15} cls="xs"/></header>
- <div className="draftBody">{o.to.replace&&<del>{o.to.replace.range}</del>}
+ <div className="draftBody">{o.edition&&<Editable tag="h2" single cls="editionTitle" name="初稿标题" text={o.edition.title} write={title=>change({...o,edition:{...o.edition!,title}})}/>}{o.to.replace&&<del>{o.to.replace.range}</del>}
  <Result preview data={b} source={source} change={data=>change({...o,data,sync:data.type==='progress'&&data.text!==o.matched?false:o.sync})}/>
- {o.additional?.map((a,i)=><section className="moreFlow" key={a.id}><Result preview data={a} source={source} change={data=>change({...o,additional:o.additional?.map(el=>el.id===a.id?data:el)})}/><button className="flat" onClick={()=>change({...o,additional:o.additional?.filter((_,j)=>j!==i)})}><I n="minus" size={14}/>移除这张</button></section>)}
+ {o.additional?.map((a,i)=><section className="moreFlow" data-kind={a.type} key={a.id}><Result preview data={a} source={source} change={data=>change({...o,additional:o.additional?.map(el=>el.id===a.id?data:el)})}/><button className="flat" aria-label={'从初稿移除第 '+(i+2)+' 项'} title="从初稿移除这项" onClick={()=>change({...o,additional:o.additional?.filter((_,j)=>j!==i)})}><I n="minus" size={14}/>{!o.edition&&'移除这张'}</button></section>)}
  {progress&&<ProgressReview retry={retry} note={n} offer={o} change={change}/>}</div>
- <footer><small>{o.to.existing?'换个位置可另插一张':progress?o.fromBody?'只同步到所选任务':o.sync?'将保留原有记录':'不会更新项目任务':b.type==='matrix'?'点单元格即可改字':b.type==='flow'?'节点可改名和调序':b.type==='photo'||b.type==='illustration'?(b.images?.length||0)<2?'可以先改图注再插入':(b.gallery?.length||0)>1?'按编号顺序插入，点右上角可加选':'点缩略图换图，点右上角可多选':'确认前不会改动原文'}</small><span className="grow"/>
+ <footer><small>{o.edition?'将替换整篇，原文保存在版本记录':o.to.existing?'换个位置可另插一张':progress?o.fromBody?'只同步到所选任务':o.sync?'将保留原有记录':'不会更新项目任务':b.type==='matrix'?'点单元格即可改字':b.type==='flow'?'节点可改名和调序':b.type==='photo'||b.type==='illustration'?(b.images?.length||0)<2?'可以先改图注再插入':(b.gallery?.length||0)>1?'按编号顺序插入，点右上角可加选':'点缩略图换图，点右上角可多选':'确认前不会改动原文'}</small><span className="grow"/>
  <button className="flat" onClick={close}>{o.alsoBody===false?'暂不同步':o.to.existing?'保留原表':'暂不插入'}</button><button className="primary" onClick={apply} disabled={n.locked||!!b.gallery&&!b.gallery.length||progress&&(o.sync&&(!o.parts?.some(x=>x.selected)||o.parts.some(x=>x.selected&&!x.task))||!o.sync&&o.alsoBody===false)||!b.text.trim()&&['p','progress','quote'].includes(b.type)}><I n="check" size={15}/>{n.locked?'正在保存…':label}</button></footer>
  </section>
 }

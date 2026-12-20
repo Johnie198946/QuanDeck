@@ -34,7 +34,17 @@ const newTask=/(?:新建|创建|添加|新增|建|派发|发|派|布置)(?:一�
 const newNote=/(?:新建|创建|添加|新增|建|写)(?:一篇|个|条|一条|一份|一个)?(?:工作|新|灵感|工作汇报|研究报告)?笔记|(?:新建|创建|写|做|准备)(?:一篇|一份|个|一个)?研究报告|(?:保存|存|记|写)(?:到|进|入)帮你记(?:里面|里|中)?|(?:保存|存|记|写|整理)(?:为|成|到|入)(?:一篇|新)?(?:灵感|工作汇报|研究报告)?笔记|^(?:请|帮我|麻烦)*(?:记下灵感|记下|记一下|记录一下|记一条|记录[：:])/u;
 const updating=/(?:记录|新增|追加|填写|写|更新|同步|补充)(?:一下|一条|任务|工作|项目|我的)?进展/u;
 const newTrip=/(?:规划|设计|策划|制定|安排|新建|创建|写|做).{0,22}(?:旅行|旅游|行程|攻略)|想去.{1,24}(?:旅行|游玩|旅游|玩|度假|几天)/u;
+// Mentioning an undecided flight is common in a trip brief. A search verb
+// from another sentence (e.g. "找几个景点") is not a flight search.
+function tripBriefRequest(s:string){
+  if(referenceIntent(s)||/^(?:请|帮我|麻烦|我想|先|只|单独|\s)*(?:查询?|搜(?:索)?|找|看看?|预订|订|买)[^，。！？；\n]{0,22}(?:机票|航班)/u.test(s))return false;
+  const severalDays=/[一二三四五六七八九十两\d]+\s*(?:天|晚|日游|日行程)|多日游/u.test(s);
+  const wants=/想(?:去|玩|逛|看|拍|泡|体验)|找[找点些个一]+.{0,14}(?:地方|景点|灵感|机位)|留.{0,10}(?:逛|购物)|自由行|旅行手册|每天的路线|景点|自驾游/u.test(s);
+  const undecided=/(?:机票|航班|往返|去程|回程).{0,4}(?:待定|未定|暂定|未订|没订|没买|还没|先按|暂按|不查|不用查)|(?:没订|不查|不订|还没买)(?:机票|航班)/u.test(s);
+  return severalDays&&wants||newTrip.test(s)&&(undecided||wants)||undecided&&wants;
+}
 function toolFor(s:string):Tool|undefined{
+  if(tripBriefRequest(s)&&!newTask.test(s)&&!addSchedule.test(s))return 'travel';
   if(isFlightQuery(s)&&!referenceIntent(s)&&!/记录|旧的|已保存|以前|收藏|原来的|去年|上周|历史|汇报|总结|笔记|日程|提醒我/.test(s)
     &&/查|搜|找|预订|预定|订机票|航班搜索|买.{0,12}机票|看.{0,18}航班/.test(s))return 'flights';
   if(!noChange.test(s)&&!newTask.test(s)&&/排期|里程碑|优先级|开始日期|结束日期|前置任务/i.test(s)&&
@@ -100,6 +110,7 @@ export function routesToWorkspace(text:string,area:'start'|'note'|'project'){
   if(/^\/(?:chat|工作台)\s/iu.test(s)||hasSecret(s)||settingsFor(s).length)return true;
   if(summaryIntent(s)||/跨项目|全局搜索|帮你[管记盯想找]|(?:之前|以前|历史|上周|昨天|最近|所有|全部|今天|明天|我的).{0,16}(?:笔记|记录|日程|待办|项目进度|工作总结|工作情况|做了什么|对话|有哪些任务)/u.test(s))return true;
   if(referenceIntent(s)&&/(?:参考|结合|过去|借鉴|复用|根据|查找|查查|找找|搜一下|帮我找|以往的|历史数据|历史记录)/.test(s))return true;
+  if(area!=='project'&&tripBriefRequest(s)&&!newTask.test(s)&&!addSchedule.test(s))return false;
   const kind=classify(s);
   if(kind==='annotations'||kind==='checklist'||kind==='travel'&&referenceIntent(s))return true;
   if(area==='start'&&kind!=='general'&&kind!=='travel'&&/(?:查|看|找|搜|记录里|几条|有哪些|多少|怎么样|吗|[?？]$)/.test(s))return true;

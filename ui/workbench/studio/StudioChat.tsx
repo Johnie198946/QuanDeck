@@ -1,11 +1,12 @@
 import {useWorkspaceChat} from '../../../src/components/chat/context';
 import {routesToWorkspace} from '../../../src/data/chat/commands';
+import {remainingReview} from '../../../src/data/tripReview';
 import {findVenue} from '../../../src/data/placeContinuity';
 import {useWorkdeck} from '../../../src/state/WorkdeckContext';
 import {checkProposal} from '../../../src/data/tripBrief';
 import {SentenceMaker} from '../../../src/components/knowledge/SentenceMaker';
 import {ProgressDialog} from '../ProjectProgress';
-import {Radial,toolNames} from '../worknote/Radial';
+import {WritingTools,toolNames} from '../worknote/WritingTools';
 import {PromptButton} from '../../../src/components/ui/ai/PromptButton';
 import {PromptField} from '../../../src/components/ui/ai/PromptField';
 import {CopyAction,RetryAction} from '../../../src/components/ui/ai/ResponseActions';
@@ -13,7 +14,8 @@ import {StreamingResponse,useVisibleReply} from '../../../src/components/ui/ai/S
 import {streamingMarkdownPreview} from '../../../src/components/ui/ai/streamPacing';
 import {InlineAiStatus} from '../../../src/components/ui/ai/InlineAiStatus';
 import {WebSearch} from '../../../src/components/ui/ai/WebSearch';
-import {useEffect,useLayoutEffect,useState,useRef} from 'react';
+import {useLayoutEffect,useState,useRef} from 'react';
+import {useReplyScroll} from './useReplyScroll';
 import {ModalDialog,DialogCloseButton} from '../../../src/components/ui/ModalDialog';
 import {Icon} from '../../../src/components/ui/Icon';
 import {AgentLogo} from '../../../src/components/ui/AgentLogo';
@@ -154,7 +156,7 @@ export function Draft({turn,close}:{turn:StudioTurn;close:()=>void}){
         <p>{s.answer}</p>
         {!turn.applied&&!!previous&&<details open><summary>当前 {current!.days.length} 天 · {previous} 项，采用后将替换日程</summary>
           {current!.days.map((d,i)=><p className="qds-meta" key={d.id}>{dayHeading(d,i,current!.schedule?.startDate)}　{d.items.map(v=>[v.visitTime?.start,v.title].join(' ')).join(' · ')}</p>)}</details>}
-        {issue&&<p role="alert" className="qds-risk">{issue}</p>}{r.review?.left.map((v,i)=><p key={i} className="qds-risk">{v.why}</p>)}
+        {issue&&<p role="alert" className="qds-risk">{issue}</p>}{remainingReview(r).map((v,i)=><p key={i} className="qds-risk">{v.why}</p>)}
         {plan.days.map((d,i)=>{
           const stops=d.items.filter(t=>t.journey?.mode==='visit');
           const photos=subjectCover(gallery.filter(p=>stops.some(t=>t.journey?.placeKey===p.key)),studio.seed);
@@ -211,12 +213,12 @@ function Reply({turn,live}:{turn:StudioTurn;live?:Job}){
     <div className="qds-me">{turn.reference&&<ReferencePreview value={turn.reference}/>}{!!turn.imageCount&&<small>时刻表 · {turn.imageCount} 张</small>}{turn.question}</div>
     {live&&p&&!receipt?<div className="qds-progress" aria-busy="true">
       <Author name={p.provider}/>
-      <WebSearch rows={p.preview?.shape.sources??p.sources} searching={activity?.looking} defaultOpen={activity?.looking}
+      <WebSearch startedAt={turn.at} rows={p.preview?.shape.sources??p.sources} searching={activity?.looking} defaultOpen={activity?.looking}
         label={activity?.looking?[activity.label,activity.detail].filter(Boolean).join(' · '):undefined}/>
       {p.text&&<StreamingResponse text={p.text} className="qds-stream" active={!live.cancelled&&!live.background}><ResultMarkdown text={streamingMarkdownPreview(p.text)}/></StreamingResponse>}
       {turn.mode==='ideas'&&p.stage==='searching'&&!p.text&&!p.ideas?.length&&!turn.candidates&&!live.cancelled&&<PreviousIdeas question={turn.question}/>}
-      {turn.mode==='ideas'&&(turn.candidates?<Responses result={turn.candidates}/>:<IdeaText/>)}
-      {!activity?.looking&&<div className={live.background?'qds-status qds-actions':'qds-status'}><StudioStatus job={live} turn={turn}/>
+      {turn.candidates&&(live.background||turn.mode==='ideas')?<Responses result={turn.candidates}/>:turn.mode==='ideas'&&<IdeaText/>}
+      {(!activity?.looking||live.background)&&<div className={live.background?'qds-status qds-actions':'qds-status'}>{!activity?.looking&&<StudioStatus job={live} turn={turn}/>}
         {live.background&&<button type="button" className="qds-text" disabled={live.cancelled}
           onClick={()=>void stopStudio(note.id,turn.id).catch(e=>notify(message(e),true))}>停止补充</button>}
       </div>}
@@ -240,7 +242,7 @@ function Reply({turn,live}:{turn:StudioTurn;live?:Job}){
         <span><small>{s.days.length?'行程建议 · '+s.days.length+' 天 · '+s.days.reduce((n,d)=>n+d.events.length,0)+' 项活动':'可编辑文档'}</small>
           <b>{s.title||note.title}</b><span className="qds-brief">{s.answer||s.document?.slice(0,88)}</span><em>{active?turn.mode==='plan'&&studio.planning?'查看行程':'打开正文':turn.applied?'回看这版':s.days.length?'查看并选择':'预览新稿'} <Icon name="external" size={12}/></em></span>
       </button>:<Responses result={receipt}/>}
-      {!doc&&!!receipt.review?.left.length&&<button className="qds-text qds-risk" type="button" onClick={()=>go('sources')}><Icon name="alert" size={13}/>{receipt.review.left.length} 项需核对</button>}
+      {!doc&&!!remainingReview(receipt).length&&<button className="qds-text qds-risk" type="button" onClick={()=>go('sources')}><Icon name="alert" size={13}/>{remainingReview(receipt).length} 项需核对</button>}
       {!doc&&!!s.check.length&&<details className="qds-sources"><summary>还需确认</summary>{s.check.map((x,i)=><p key={i}>{x}</p>)}</details>}
       <button className="qds-text qds-cite" type="button" onClick={()=>go('sources')}><Icon name="link" size={14}/>原稿与来源</button>
       <div className="qds-reply-tools" data-slot="streaming-response-actions">
@@ -252,7 +254,7 @@ function Reply({turn,live}:{turn:StudioTurn;live?:Job}){
       </div>
       </>}
     </div>:<div className="qds-interrupted">
-      {turn.mode==='ideas'&&turn.candidates&&<Responses result={turn.candidates}/>}
+      {turn.mode!=='plan'&&turn.candidates&&<Responses result={turn.candidates}/>}
       <p>{turn.error||'上次整理中断，原话已保留。'}</p>
       {turn.imageCount?<button className="qds-action" type="button" onClick={()=>go('traffic')}>重新选择图片</button>:
         <button type="button" className="qds-action" disabled={busy} onClick={retry}>重试<Icon name="refresh" size={14}/></button>}</div>}
@@ -267,12 +269,11 @@ export function StudioChat({hidden,job,close,quote,clear}:{hidden:boolean;job:Jo
   const [card,make]=useState<'card'|'flow'>();
   const [progress,write]=useState(false);
   const side=useSidebar();
-  const list=useRef<HTMLDivElement>(null),ownField=useRef<HTMLTextAreaElement>(null);
+  const ownField=useRef<HTMLTextAreaElement>(null);
   const field=side?.field??ownField;
   const reference=side?.reference;
-  const near=useRef(true);
+  const {thread,latest,jump}=useReplyScroll(studio.turns.at(-1)?.id,hidden||!!side?.selected);
   const travel=studio.kind==='travel'||travelIntent(text),busy=!!job;
-  const latest=studio.turns.at(-1);
   const chat=useWorkspaceChat();
   const send=(action?:StudioMode)=>{
     const choice=action||(reference?'note':tool==='photo'&&travel?'explore':tool?'note':planIntent(text)?'plan':
@@ -287,7 +288,7 @@ export function StudioChat({hidden,job,close,quote,clear}:{hidden:boolean;job:Jo
     const prefix=tool==='photo'?'找真实配图和原始链接，附照片来历与简要说明。':tool==='research'?'请查找相关资料，核实出处，列出原文链接。':'';
     const content=[quote&&'引用正文「'+quote+'」',prefix,q].filter(Boolean).join('\n');
     if(content.length>6000){notify('引用和问题合计请控制在 6000 字以内。',true);return}
-    near.current=true;
+    latest();
     ask(choice,content,undefined,{reference,onSaved:()=>{
       change(current=>current===text?'':current);
       side?.attach(current=>current===reference?undefined:current);
@@ -295,25 +296,13 @@ export function StudioChat({hidden,job,close,quote,clear}:{hidden:boolean;job:Jo
     }});
   };
   useLayoutEffect(()=>{if(quote)field.current?.focus()},[quote]);
-  useLayoutEffect(()=>{
-    const host=list.current;
-    if(host&&!hidden&&!side?.selected&&near.current)host.scrollTop=host.scrollHeight;
-  },[latest?.id,latest?.result,latest?.error,job,hidden,side?.selected]);
-  useEffect(()=>{
-    const box=list.current,thread=box?.firstElementChild;
-    if(!box||!thread||typeof ResizeObserver==='undefined')return;
-    const observer=new ResizeObserver(()=>{if(near.current)box.scrollTop=box.scrollHeight});
-    observer.observe(thread);return ()=>observer.disconnect();
-  },[]);
   const materials=<button type="button" className="qds-text" onClick={()=>go('sources')}><Icon name="attachment" size={14}/>素材{studio.clips.length?' '+studio.clips.length:''}</button>;
   const collapse=<button type="button" className="qds-icon" onClick={close} aria-label={side?'收起侧栏':'收起一起梳理'} title="收起侧栏"><Mark name="panel" size={15}/></button>;
   return <aside className="qds-chat" aria-label={side?'批注与对话':'一起梳理'} hidden={hidden}>
     {side?<NoteSidebarHead extra={materials} close={collapse} busy={busy}/>:
       <div className="qds-chat-head"><Icon name="message" size={17}/><b>一起梳理</b>{materials}{collapse}</div>}
-    <div className="qds-thread" ref={list} hidden={side?.selected} role={side?'tabpanel':undefined}
-      id={side?side.id+'-chat':undefined} aria-labelledby={side?side.id+'-tab-chat':undefined} onScroll={e=>{
-      const box=e.currentTarget;near.current=box.scrollHeight-box.scrollTop-box.clientHeight<88;
-    }}><div>
+    <div className="qds-thread" ref={thread} tabIndex={-1} hidden={side?.selected} role={side?'tabpanel':undefined}
+      id={side?side.id+'-chat':undefined} aria-labelledby={side?side.id+'-tab-chat':undefined}><div>
       {!!(note.expansions.length||note.records?.length)&&<button className="qds-past qds-action" type="button" onClick={()=>go('sources')}>
         <Icon name="message" size={14}/>原笔记 · {[note.expansions.length?note.expansions.length+' 轮问答':'',note.records?.length?note.records.length+' 条摘录':''].filter(Boolean).join('、')} <Icon name="chevron-right" size={13}/>
       </button>}
@@ -323,13 +312,13 @@ export function StudioChat({hidden,job,close,quote,clear}:{hidden:boolean;job:Jo
     <div className="qds-quick-tools">
       {side?.selected&&<button type="button" className="qds-open-chat" onClick={side.chat}>
         <Icon name="message" size={15}/>{busy?'正在回答':studio.turns.length?'查看对话':'和 Agent 对话'}<Icon name="chevron-right" size={12}/></button>}
-      <Radial seed={text} card={()=>make('card')} calendar={studio.kind==='travel'?()=>go('calendar'):undefined}
-        pick={action=>{
+      <WritingTools pick={action=>{
           if(action==='flow'){make('flow');return}
           if(action==='progress'){write(true);return}
           choose(action);field.current?.focus();
         }}/>
       {tool&&<button type="button" className="qds-text" onClick={()=>{choose(undefined);field.current?.focus()}}>{toolNames[tool]}<Icon name="close" size={13}/></button>}
+      {jump}
     </div>
     {progress&&<ProgressDialog origin={{kind:'note',noteId:note.id}} projects={projectSnapshots} notes={[note]} onDismiss={()=>write(false)}/>}
     {card&&<SentenceMaker initial={(card==='flow'?'生成一张可编辑的流程图，展示各步骤和连接关系。':'')+(text||quote)}
@@ -347,7 +336,7 @@ export function StudioChat({hidden,job,close,quote,clear}:{hidden:boolean;job:Jo
         onKeyDown={e=>{if(e.key==='Enter'&&!e.shiftKey&&!e.nativeEvent.isComposing&&e.keyCode!==229){e.preventDefault();if(!e.repeat)send()}}}/>
       <div className="qds-actions">
         <button type="button" className="qds-icon" aria-label="添加素材" title="添加素材" onClick={addMaterial}><Icon name="plus" size={17}/></button>
-        <ComposeAs send={send}/>
+        <ComposeAs send={send} seed={text} sent={()=>{change('');clear();choose(undefined)}}/>
         <PromptButton type={busy?'button':'submit'} className="qr-primary-action" stopping={busy} size={17}
           disabled={busy?job.cancelled:!text.trim()} aria-label={busy?'停止生成':'发送'} title={busy?'停止生成':undefined}
           onClick={busy?()=>void stopStudio(note.id).catch(e=>notify(message(e),true)):undefined}/>

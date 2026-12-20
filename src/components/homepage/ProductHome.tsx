@@ -135,7 +135,7 @@ export function ProductHome({ onNotes, onProjects,agendaVisit,request, reportOpe
           setSelection(undefined);
         }
       }}>
-      {desktop&&!expanded&&<StudioStart open={onOpenIdea} onNotes={onNotes} dispatch={seed=>setTaskDialog({seed})}/>}
+      {desktop&&!expanded&&<StudioStart open={onOpenIdea} onNotes={onNotes} dispatch={(seed,project)=>setTaskDialog({seed,project})}/>}
       {!desktop && !expanded && recap}
       <div className="qh-modules" data-panel-focus={desktop ? expanded ?? 'split' : undefined}>
         {(desktop || !expanded) && <HomeSchedule compact={desktop&&!expanded} expand={()=>setSelection('schedule')} review={review} onOpenBoard={openBoard} focusRequest={focusRequest}
@@ -159,7 +159,7 @@ export function ProductHome({ onNotes, onProjects,agendaVisit,request, reportOpe
             </button></h2>} expandControl={desktop && expandButton('projects', '任务管理')}
             onOpenMonitor={onOpenMonitor} taskFocus={taskFocus} focusAgenda={focusAgenda} onAgendaFocused={() => setFocusAgenda(undefined)} onOpenSchedule={openSchedule} {...boardData} onOpenNote={onOpenNoteTodo} onOpenBoardTask={onOpenBoardTask} onCreateTask={project=>setTaskDialog({project})} onOpenProject={onOpenProject} onCreateProject={onCreateProject} expanded={expanded === 'projects'}/>
         </section>}
-        {desktop&&!expanded&&<HomeProjectOutcomes projects={projects} notes={notes} cards={boardData.cards} all={onProjects} onOpen={onOpenOutcome} onCreate={onCreateProject}/>}
+        {desktop&&!expanded&&<HomeProjectOutcomes onOpenNote={onOpenIdea} projects={projects} notes={notes} cards={boardData.cards} all={onProjects} onOpen={onOpenOutcome} onCreate={onCreateProject}/>}
       </div>
       {desktop&&!expanded&&<>
         <nav className="qh-resume" aria-label="继续上次工作">

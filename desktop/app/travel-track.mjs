@@ -162,14 +162,36 @@ export function readTracks(bytes,requests){
   const load=n=>JSON.parse(new TextDecoder().decode(files[file(n)])).features;
   return connectTracks(load('Station'),load('RailroadSection'),requests);
 }
-if(!isMainThread&&workerData?.archive==='N02-25'){
-  parentPort.postMessage(readTracks(workerData.bytes,workerData.requests));
+// Some transfers are off the end of a named line or at a junction where
+// two valid paths exist. Station-level evidence is still useful without a
+// unique track. Refuse distant homonyms even if one line is more popular.
+const stationName=/^[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}ーヶ・]{1,32}駅$/u;
+export function stationPosition(features,label){
+  if(typeof label!=='string'||!stationName.test(label))return null;
+  const rows=features.filter(p=>name(p.properties.N02_005)===name(label));
+  if(!rows.length)return null;
+  const positions=rows.map(s=>midpoint(s.geometry.coordinates));
+  if(positions.some(p=>!near(p,positions[0])))return null;
+  const [lon,lat]=positions[0];
+  if(!(lon>=122&&lon<=154&&lat>=24&&lat<=46))return null;
+  const lines=[...new Set(rows.map(r=>r.properties.N02_003).filter(Boolean))];
+  return {label,lat,lon,lines};
 }
-function matchAsync(bytes,requests,signal){
+function stationFromArchive(bytes,label){
+  if(!valid(bytes))return null;
+  const file='N02-25_GML/UTF-8/N02-25_Station.geojson';
+  const files=unzipSync(bytes,{filter:f=>f.name===file});
+  return stationPosition(JSON.parse(new TextDecoder().decode(files[file])).features,label);
+}
+if(!isMainThread&&workerData?.archive==='N02-25'){
+  parentPort.postMessage(workerData.station?
+    stationFromArchive(workerData.bytes,workerData.station):readTracks(workerData.bytes,workerData.requests));
+}
+function matchAsync(bytes,requests,signal,station){
   signal.throwIfAborted();
   return new Promise((resolve,reject)=>{
     const worker=new Worker(new URL(import.meta.url),{
-      workerData:{archive:'N02-25',bytes,requests},execArgv:[]
+      workerData:{archive:'N02-25',bytes,requests,station},execArgv:[]
     });
     const halt=()=>{void worker.terminate();resolve([])};
     signal.addEventListener('abort',halt,{once:true});
@@ -177,6 +199,20 @@ function matchAsync(bytes,requests,signal){
     worker.once('message',resolve);
     worker.once('exit',()=>{signal.removeEventListener('abort',halt);resolve([])});
   });
+}
+
+// Single flight prevents repeated clicks from spawning multiple workers.
+// The name is only used in the worker. The only network request, if needed,
+// is the same pinned national archive used for rail shapes.
+let pendingStation;
+export async function publicStationPosition(root,label){
+  if(typeof label!=='string'||!stationName.test(label))return null;
+  if(pendingStation)return pendingStation.label===label&&pendingStation.root===root?pendingStation.job:null;
+  const stop=AbortSignal.timeout(24000);
+  const job=dataset(root,stop).then(bytes=>matchAsync(bytes,[],stop,label))
+    .then(v=>v?.label===label?v:null).catch(()=>null);
+  pendingStation={root,label,job};
+  try{return await job}finally{pendingStation=undefined}
 }
 
 export async function railTracks(shape,ground,root,normalize,signal){

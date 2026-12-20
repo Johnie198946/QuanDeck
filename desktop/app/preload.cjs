@@ -112,6 +112,8 @@ contextBridge.exposeInMainWorld('quandeckDesktop', {
   atlasArtGuides: query => ipcRenderer.invoke('route-art-guides',query),
   atlasArtTile: bounds => ipcRenderer.invoke('route-art-tile',bounds),
   atlasArtPlace: term => ipcRenderer.invoke('route-art-place',term),
+  laterTrains: request => ipcRenderer.invoke('route-later-trains',request),
+  railStationPoint: label => ipcRenderer.invoke('route-rail-station',label),
   atlasArtTrack: leg => ipcRenderer.invoke('route-art-track',leg),
   atlasArtImage: input => ipcRenderer.invoke('route-art-image',input),
   atlasArtStatus: () => ipcRenderer.invoke('route-art-status'),

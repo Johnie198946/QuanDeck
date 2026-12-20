@@ -6,10 +6,13 @@ import {publicImageLink} from './publicImageLink';
 // by the author. They are not projects to which the agent can write.
 export type WorkScope={project:string;sub?:string};
 export type WorkReference={key:string;title:string;label:string;text:string;stamp:string;project:string};
-export type WorkAction='talk'|'research'|'photo'|'illustration'|'flow'|'progress'|'table'|'rewrite'|'draft'|'list';
+export type EditionKind='study'|'briefing'|'management';
+export type StudyLens='insight'|'benchmark'|'scenario'|'decision';
+export type Edition={kind:EditionKind;lens?:StudyLens;turn:string};
+export type WorkAction=EditionKind|'review'|'talk'|'research'|'photo'|'illustration'|'flow'|'progress'|'table'|'rewrite'|'draft'|'list';
 export type WorkLink={title:string;url:string;detail?:string;row?:number;checkedAt?:string};
 export type Stroke=[path:string,fill:string,stroke:string,width:number];
-export type Drawing={background:string;paths:Stroke[]};
+export type Drawing={background:string;paths:Stroke[];labels?:string[]};
 export type WorkImage={title:string;caption:string;photo?:CardPicture;drawing?:Drawing};
 export type WorkKind='p'|'h'|'matrix'|'photo'|'illustration'|'flow'|'progress'|'quote'|'checklist'|'card';
 export type WorkBlock={
@@ -18,18 +21,21 @@ export type WorkBlock={
  gap?:string;prefix?:string;code?:boolean;provider?:string;turn?:string;
 };
 export type WorkQuote={id:string;range:string;start:number;end:number;before:string};
+export type WorkRemark={quote:WorkQuote;comment:string};
+export type SuggestedChange=WorkRemark&{text:string;explanation?:string;skip?:boolean};
 export type WorkPlace={after:string;label:string;replace?:WorkQuote;existing?:WorkBlock};
 export type WorkUpdate={text:string;task:string;selected:boolean;state?:string;version?:number;reason?:string;key:string};
 export type WorkOffer={id:string;data:WorkBlock;additional?:WorkBlock[];to:WorkPlace;alternative?:WorkPlace;
- fromBody?:WorkQuote;parts?:WorkUpdate[];owner?:string;matched?:string;alsoBody?:boolean;sync?:boolean;retryOnly?:boolean};
-export type WorkSelection={action:WorkAction;cursor?:string;quote?:WorkQuote;anchor?:import('./knowledgeNotes').NoteSelection;owner?:string;refs:string[];base?:WorkBlock;offer?:WorkOffer};
+ changes?:SuggestedChange[];edition?:Edition&{title:string;revision:number};fromBody?:WorkQuote;parts?:WorkUpdate[];owner?:string;matched?:string;alsoBody?:boolean;sync?:boolean;retryOnly?:boolean};
+export type WorkSelection={action:WorkAction;remarks?:WorkRemark[];lens?:StudyLens;revision?:number;cursor?:string;quote?:WorkQuote;anchor?:import('./knowledgeNotes').NoteSelection;owner?:string;refs:string[];base?:WorkBlock;offer?:WorkOffer};
 export type WorkInfo={
- owner?:WorkScope;refs:WorkReference[];pin?:string;
+ sourceNote?:{id:string;revision:number;title:string;links?:WorkLink[]};edition?:Edition;owner?:WorkScope;refs:WorkReference[];pin?:string;
  ids?:string[];bodyRevision?:number;adopted?:Record<string,string[]>;pending?:string;
  deliveries?:Record<string,{updates:WorkUpdate[];done?:boolean;cancelled?:boolean}>;
 };
 export type WorkAnswer={
- answer:string;section?:string;target?:string;links:WorkLink[];blocks:WorkBlock[];used:string[];
+ verifiedImages?:number;
+ title?:string;changes?:{index:number;text:string;explanation?:string}[];answer:string;section?:string;target?:string;links:WorkLink[];blocks:WorkBlock[];used:string[];
  updates:{text:string;match:string;reason?:string;state?:string;certain:boolean}[];
  issue?:string;
 };
@@ -56,7 +62,10 @@ export function readDrawing(v:unknown):Drawing|undefined {
    size+=p[0].length;if(size>18000)return;
    paths.push([p[0],fill,stroke,typeof p[3]==='number'&&isFinite(p[3])?Math.max(0,Math.min(20,p[3])):2]);
  }
- return paths.length>=3?{background,paths}:undefined;
+ // Captions are editable, plain text. Never let the model trace Chinese
+ // characters as paths or place arbitrary text on top of the illustration.
+ const labels=arr(v.labels).slice(0,4).map(s=>clean(s,9));
+ return paths.length>=3?{background,paths,...labels.some(Boolean)&&{labels}}:undefined;
 }
 export function readDetail(v:unknown):WorkDetail|undefined{
  if(!record(v)||!['photo','illustration','progress','flow','matrix','quote','checklist'].includes(String(v.type)))return;
@@ -83,7 +92,16 @@ export function parseWorkAnswer(v:unknown,provider:string):WorkAnswer|undefined{
  if(!record(v))return;
  const answer=clean(v.answer,9000),links=workLinks(v.sources);
  const out:WorkAnswer={answer,links,section:clean(v.section,100),target:clean(v.target,100),used:arr(v.used).map(x=>clean(x,16)).filter(Boolean).slice(0,8),blocks:[],updates:[]};
- for(const item of arr(v.blocks).slice(0,18)){
+ const title=clean(v.title,85);
+ if(title)out.title=title;
+ if(Array.isArray(v.changes)){
+   const rows=arr(v.changes).map(x=>record(x)?x:{});
+   if(rows.length<=8&&rows.every(x=>Number.isInteger(x.index)&&Number(x.index)>0&&Number(x.index)<=8&&
+    typeof x.text==='string'&&x.text.trim().length>0&&x.text.length<=4000&&!/[\r\n]/.test(x.text))){
+      out.changes=rows.map(x=>({index:Number(x.index),text:clean(x.text,4000),explanation:clean(x.explanation,250)}));
+   }
+ }
+ for(const item of arr(v.blocks).slice(0,28)){
    if(!record(item))continue;
    const title=clean(item.title,100),text=clean(item.text,4800);
    const add=(type:WorkKind,name:string,options:Partial<WorkBlock>={})=>{out.blocks.push(newBlock(type,name,{provider,...options}))};
@@ -99,12 +117,14 @@ export function parseWorkAnswer(v:unknown,provider:string):WorkAnswer|undefined{
      if(drawing)add('illustration',title||'插画',{images:[{title:title||'插画',caption:text.slice(0,140)||title||'插画',drawing}]});
    }else if(item.type==='h'&&(title||text)){
      add('h',title||text.slice(0,150),{level:Math.min(6,Math.max(1,Math.trunc(Number(item.level))||2))});
-   }else if((item.type==='p'||item.type==='quote')&&text)add(item.type,text);
+    }else if(item.type==='p'&&text){
+     for(const paragraph of text.split(/\r?\n+/).filter(v=>v.trim()).slice(0,12))add('p',paragraph.trim());
+   }else if(item.type==='quote'&&text)add('quote',text.slice(0,2400));
  }
  for(const a of arr(v.updates).slice(0,8)){
    if(!record(a))continue;
    const text=clean(a.text,1400);
    if(text)out.updates.push({text,match:clean(a.match,18),state:clean(a.state,20),certain:a.certain===true,reason:clean(a.reason,120)});
  }
- return answer||out.blocks.length||out.updates.length?out:undefined;
+ return answer||out.blocks.length||out.updates.length||out.changes?.length?out:undefined;
 }

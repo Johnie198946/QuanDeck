@@ -2,9 +2,10 @@ import {makeSelection,type KnowledgeNote} from './knowledgeNotes';
 import {documentSpans} from './documentText';
 import {sentenceBlock,cardMarkdown,composedFields,readSentence,readableCard,type SentenceFields} from './sentenceCards';
 import type {CardPart,CardDesign} from './agentCard';
-import {newBlock,nameOf,type WorkBlock,type WorkInfo,type WorkPlace,type WorkOffer,type WorkQuote} from './workNote';
+import {reviseBlocks,unchangedQuote as unchanged} from './workEditions';
+import {newBlock,nameOf,type WorkBlock,type Edition,type WorkInfo,type WorkPlace,type WorkOffer,type WorkQuote} from './workNote';
 
-export type Paper={title:string;blocks:WorkBlock[];adopted:Record<string,string[]>};
+export type Paper={edition?:Edition;title:string;blocks:WorkBlock[];adopted:Record<string,string[]>};
 export function readWorkBlock(id:string,f:SentenceFields):WorkBlock{
  const w=f.work,card=f.design,part=card?.parts[0];
  if(!w||!card||!part)return newBlock('card',readableCard(f),{card:f,id});
@@ -128,12 +129,12 @@ export function readPaper(note:KnowledgeNote):Paper{
    }
  }
  if(gap||!blocks.length)append(newBlock('p',''));
- return {title:note.title,blocks,adopted:info?.adopted||{}};
+ return {title:note.title,edition:info?.edition,blocks,adopted:info?.adopted||{}};
 }
 export function stampPaper(info:WorkInfo,p:Paper,revision:number){
  info.ids=p.blocks.map(b=>b.id);
  info.bodyRevision=revision;
- info.adopted=p.adopted;
+ info.adopted=p.adopted;info.edition=p.edition;
 }
 export function markAt(p:Paper,id?:string,section=false):WorkPlace{
  const {blocks}=p;
@@ -157,12 +158,22 @@ export function recommend(p:Paper,b:WorkBlock,request:string,cursor?:string,q?:W
  const target=headings.find(x=>x.text.trim()===section)||headings.find(x=>hints[b.type]?.test(x.text));
  return target?markAt(p,target.id,true):markAt(p,cursor);
 }
-function unchanged(o:WorkQuote,blocks:WorkBlock[]){
- const b=blocks.find(x=>x.id===o.id);
- return b&&b.text===o.before&&b.text.slice(o.start,o.end)===o.range;
-}
+
 export function adopt(p:Paper,o:WorkOffer):Paper{
  if(Object.prototype.hasOwnProperty.call(p.adopted,o.id))throw Error('这份内容已经写入，可以在正文里继续修改。');
+ if(o.changes){
+   const {blocks,ids}=reviseBlocks(p.blocks,o.changes);
+   paperText(blocks);
+   return {...p,blocks,adopted:{...p.adopted,[o.id]:ids}};
+ }
+ if(o.edition){
+   const {title,turn,kind,lens}=o.edition;
+   if(!title.trim())throw Error('请补充标题。');
+   const blocks=[o.data,...o.additional||[]].map(b=>({...b,turn}));
+   if(!blocks.some(b=>b.type==='p'&&b.text.trim()))throw Error('初稿需要保留正文。');
+   paperText(blocks);
+   return {title,blocks,edition:{kind,turn,lens},adopted:{...p.adopted,[o.id]:blocks.map(b=>b.id)}};
+ }
  const blocks=p.blocks.slice();
  if(o.fromBody&&(!unchanged(o.fromBody,blocks)||o.alsoBody!==false))throw Error('原句已更改，请重新选择要同步的进展。');
  const ids:string[]=[];
@@ -181,7 +192,7 @@ export function adopt(p:Paper,o:WorkOffer):Paper{
      const additions=[o.data,...o.additional||[]].map(b=>({...b,turn:o.id}));
      const image=o.data.images;
      if(image?.length&&o.data.gallery?.length===0)throw Error('请先选择要插入的图片。');
-     const add=image?.length?(o.data.gallery?.length?[...new Set(o.data.gallery)]:[0]).map((k,j)=>{
+     const add=image?.length&&!o.additional?.length?(o.data.gallery?.length?[...new Set(o.data.gallery)]:[0]).map((k,j)=>{
        if(!image[k])throw Error('配图已更新，请重新选择。');
        return {...additions[0],id:j?crypto.randomUUID():o.data.id,text:image[k].title,gallery:undefined,images:[image[k]]};
      }):additions;

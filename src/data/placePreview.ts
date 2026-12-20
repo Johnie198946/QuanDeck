@@ -86,3 +86,13 @@ export function placePreview(event:StudioProgress,turn:StudioTurn,noteId:string,
   }
   return {...result,raw:'',ground,shape:{...shape,profiles,document:'',days:[],legs:[],flights:[],tables:[]}};
 }
+
+// Place discovery can finish its photo pass while the next conversation
+// starts. Never detach a proposal, a work revision or a request on a selection.
+export function canFinishInBackground(turn:StudioTurn|undefined){
+  if(!turn||turn.work||turn.reference||turn.error||turn.result)return false;
+  const draft=turn.candidates;
+  return !!draft&&draft.requestId===turn.id&&draft.mode===turn.mode&&
+    (turn.mode==='ideas'||turn.mode==='consult'||turn.mode==='explore')&&
+    draft.shape.places.length>0&&draft.shape.profiles.length>0;
+}

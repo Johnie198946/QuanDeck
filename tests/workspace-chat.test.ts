@@ -69,6 +69,14 @@ for(const phrase of ['查下日程，后天要做什么','我去年五一的行�
   assert.equal(routesToWorkspace(phrase,'start'),true,phrase);
 for(const phrase of ['我在河边看到一只猫','给我一份旅行计划，想慢慢逛几天','做成卡片','把这段译成英文'])
   assert.equal(routesToWorkspace(phrase,'start'),false,phrase);
+{
+  const request='从香港出发，想去北海道玩 8 天，想拍风景、看雪。航班还没订。先找几个有照片的地方。';
+  assert(!routesToWorkspace(request,'start'));
+  assert(!routesToWorkspace(request,'note'));
+  assert.equal(localCommand(request,undefined)?.tool,'travel');
+  assert.equal(localCommand('请查一下香港到札幌的航班，想去北海道玩8天',undefined)?.tool,'flights');
+  assert(routesToWorkspace('查一下我的旧行程，看看上次去日本的航班','start'));
+}
 assert(!routesToWorkspace('新建任务「建模」','project'));
 assert(!routesToWorkspace('给这篇笔记追加一段话','note'));
 assert.equal(localCommand('不要改名，只查看我的资料',undefined),undefined);

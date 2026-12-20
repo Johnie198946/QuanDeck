@@ -1,3 +1,6 @@
+import {sourceSnapshot} from '../src/data/workCitations';
+import {workPublication} from '../src/data/workPublication';
+import {exportStudio} from '../src/data/studioExport';
 import assert from 'node:assert/strict';
 import type {KnowledgeNote} from '../src/data/knowledgeNotes';
 import {newBlock,parseWorkAnswer,readDrawing,scopeKey,taskKey,workLinks,type WorkScope} from '../src/data/workNote';
@@ -103,4 +106,43 @@ const spread=readPaper({...note,body:paperText(pictures.blocks),revision:4}).blo
 assert.deepEqual(spread.map(x=>x.images?.[0].title),[colors[2],colors[0]]);
 assert.notEqual(spread[0].id,spread[1].id);
 assert.deepEqual(spread[1].images![0].drawing,drawing);
+{
+ const selected=paper.blocks.find(b=>b.text==='早春先育苗')!;
+ const mark=(start:number,end:number)=>({quote:{id:selected.id,start,end,range:selected.text.slice(start,end),before:selected.text},comment:'请精简'});
+ const remarks=[mark(0,2),mark(3,5)];
+ const request=requestWork(note,dir,'请修订','review',undefined,undefined,paper,undefined,{remarks});
+ const changes=makeOffer(request,parseWorkAnswer({answer:'逐处修订',changes:[{index:2,text:'播种'},{index:1,text:'立春以后'}]},'test')!,'revisions')!;
+ const revised=adopt(paper,changes);
+ assert.equal(revised.blocks.find(b=>b.id===selected.id)?.text,'立春以后先播种');
+ assert.equal(adopt(paper,{...changes,changes:changes.changes!.map((m,i)=>({...m,skip:!i}))}).blocks.find(b=>b.id===selected.id)?.text,'早春先播种');
+ assert.throws(()=>adopt({...paper,blocks:revised.blocks},changes),/重新选词/);
+ assert.throws(()=>requestWork(note,dir,'修订','review',undefined,undefined,paper,undefined,{remarks:[mark(1,3),mark(2,4)]}),/重叠/);
+ assert.equal(makeOffer(request,parseWorkAnswer({answer:'错位',changes:[{index:1,text:'a'},{index:1,text:'b'}]},'test')!,'mismatch'),undefined);
+ for(const mode of ['study','briefing','management'] as const){
+   const plan=requestWork(note,dir,'使用花园资料',mode,undefined,undefined,paper,undefined,{lens:'benchmark'});
+   const answer=parseWorkAnswer({answer:'初稿完成',title:'试验 <script>窗口',blocks:[
+     {type:'p',text:'种植期 [1]'},{type:'h',level:2,title:'利用率'},{type:'flow',title:'过程',items:['育苗','观察','记录']},
+     {type:'illustration',title:'实验步骤',labels:['选苗','<script>','记录'],paths:[['M0 1L2 4','#aabbcc'],['M2 4L5 7','#bb1334'],['M5 7L0 1','#ff2211']]},
+     {type:'matrix',title:'交付',cells:[['品种','结果'],['A','<iframe>']]},
+     {type:'checklist',title:'下一步',items:['记录','收集']}
+    ],sources:[{title:'记录',url:'https://example.org/public'}]},'test')!;
+   const edit=makeOffer(plan,answer,'edition')!;
+   const saved=adopt(paper,edit);
+   const copy=structuredClone(note);
+   copy.title=saved.title;copy.body=paperText(saved.blocks);copy.revision++;
+   stampPaper(copy.studio!.work!,saved,copy.revision);
+   copy.studio!.turns=[{id:'edition',mode:'note',question:'仅限内部草稿',at,result:{work:answer} as any,work:plan.selection}];
+   const next=structuredClone(copy);
+   next.studio!.work!.sourceNote=sourceSnapshot(copy);
+   next.studio!.turns=[];
+   assert.ok(requestWork(next,dir,'写计划','management').context.includes('https://example.org/public'));
+   assert.doesNotMatch(requestWork(next,dir,'写汇报','briefing').context,/仅限内部草稿/);
+   const html=workPublication(copy,{project:'花园 <script>'});
+   assert.ok(html.includes('class="'+mode+'"'));
+   assert.match(html,/<text [^>]*>选苗<\/text>/);
+   assert.match(html,/<table>/);assert.match(html,/<ol class="track">/);assert.match(html,/href="#ref-1"/);
+   assert.doesNotMatch(html,/<script>|<iframe>|仅限内部草稿|风大时注意遮挡/);
+   assert.match(html,/&lt;script&gt;/);assert.match(exportStudio(copy,'html'),/<h2>/);
+ }
+}
 console.log('Work notes · scoped excerpts, section anchors, document round trip, table refinement, editing, artwork, progress grouping passed');

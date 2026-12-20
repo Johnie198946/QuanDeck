@@ -216,7 +216,13 @@ export async function checkKnowledge(store, webContents) {
       !document.querySelector('.qds-chat :is(.qr-context-switch,.qn-work-tools,.qr-context-map)') &&
       !document.querySelector('.qds-thread')?.getClientRects().length;
   })()`);
-  await wait(workSelected, '默认批注与任务，移除地图和快捷栏');
+  await wait(() => webContents.executeJavaScript(`(() => {
+    const active = document.querySelector('.qds-side-tabs [role="tab"][aria-selected="true"]');
+    return active?.textContent.trim()==='对话' && !!document.querySelector('.qds-thread')?.getClientRects().length &&
+      !!document.querySelector('.qds-quick-tools [aria-label="写作工具"]')?.getClientRects().length;
+  })()`), '没有批注或任务的新笔记直接显示对话和写作工具');
+  await wait(() => click('批注与任务', '.qds-side-tabs'), '从对话切换到工作栏');
+  await wait(workSelected, '批注与任务独立显示，移除地图和快捷栏');
   await wait(canvasReachesBottom, '短笔记正文可直接点到窗口底部');
   await wait(() => click('添加批注'), '从工作栏添加批注');
   await wait(() => webContents.executeJavaScript(`document.activeElement?.matches('.qn-work [aria-label="批注内容"]')`), '工作栏内直接写批注');
@@ -339,6 +345,13 @@ export async function checkKnowledge(store, webContents) {
     getSelection().collapse(first, first.length);
     return document.execCommand('insertText', false, '已准备入场。') && editor.textContent.includes('已准备入场。');
   })()`), '地点写入正文，菜单已收起，继续输入文字');
+  await wait(() => click('查看批注与任务'), '切换到工作栏添加一条已保存的批注');
+  await wait(() => click('添加批注'), '为带地点的笔记添加批注');
+  await wait(() => webContents.executeJavaScript(`document.activeElement?.matches('.qn-work [aria-label="批注内容"]')`), '聚焦新增批注');
+  await webContents.executeJavaScript("document.execCommand('insertText',false,'核对场馆开放时间')");
+  await wait(() => click('保存批注', '.qn-work-annotation'), '将批注保存到当前笔记');
+  await wait(() => webContents.executeJavaScript(`document.querySelector('.qn-work')?.textContent.includes('核对场馆开放时间') &&
+    !document.querySelector('.qn-work-annotation')`), '工作栏显示新增批注');
   await wait(() => navigate('帮你记'), '离开已配置地点的笔记');
   await openNote(newTitle);
   await openNoteOptions();
@@ -349,7 +362,7 @@ export async function checkKnowledge(store, webContents) {
       document.querySelector('[aria-label="笔记正文"]')?.textContent.includes('已准备入场。') &&
       !document.querySelector('.qr-update-count');
   })()`), '重开后封面、地点和续写均保留，新增内容不计文案修改');
-  await wait(workSelected, '有地点的笔记仍默认显示批注与任务');
+  await wait(workSelected, '重开有批注的笔记仍默认显示批注与任务');
   await wait(() => click('查看地点或路线 · 上海书城'), '主动打开地点详情');
   await wait(() => webContents.executeJavaScript(`!!document.querySelector('dialog[open] .qds-place-detail .qr-context-map') &&
     !document.querySelector('.qds-chat .qr-context-map')`), '地点详情单独展示，侧栏没有底图');

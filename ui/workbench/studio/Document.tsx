@@ -1,7 +1,8 @@
+import {remainingReview} from '../../../src/data/tripReview';
 import {BodyEditor} from './BodyEditor';
 import {useDocumentEdits} from './useDocumentEdits';
 import {StreamingResponse} from '../../../src/components/ui/ai/StreamingResponse';
-import {useState,useRef,useMemo} from 'react';
+import {useEffect,useState,useRef,useMemo} from 'react';
 import {AgendaDays} from './Schedule';
 import {budgetFor} from '../../../src/data/studioBudget';
 import {ModalDialog,DialogCloseButton} from '../../../src/components/ui/ModalDialog';
@@ -11,7 +12,9 @@ import {ChooseReference} from './AddMaterial';
 import {documentAppendix} from '../../../src/data/travelStudio';
 import {editStudio,writeStudioText,linkedGuide,saveGuideText,type studioJob} from '../../../src/data/studioStore';
 import {dateNotice,draftDayLabel,draftRailLabel,planFromResult,subjectCover,dayHeading,travelDay,type StudioResult} from '../../../src/data/travelStudio';
-import {exportStudio} from '../../../src/data/studioExport';
+import {collectImages} from '../../../src/data/exportImages';
+import {desktopHost} from '../../../src/integration/desktop';
+import {exportStudio,tripImageUrls,tripPhotoLimit} from '../../../src/data/studioExport';
 import {Picture} from './Pictures';
 import {useStudio,message} from './context';
 import {Choices,Mark} from './StudioTools';
@@ -27,13 +30,14 @@ function Verification({result}:{result:StudioResult}){
   const {review,ground}=result;
   const refs=ground?.connections?.filter(v=>v.selected).length??ground?.rail.filter(r=>r.checkedRoute&&r.arr).length??0;
   if(!review)return null;
+  const remaining=remainingReview(result);
   return <details className="qds-audit">
     <summary><Icon name="check-square" size={15}/>行程核对
       <span>{[refs?refs+' 段铁路有参考时刻':'',review.changed.length?'已调整 '+review.changed.length+' 天':''].filter(Boolean).join(' · ')}</span>
-      <b className={review.left.length?'qds-risk':'qds-ok'}>{review.left.length?review.left.length+' 项待核':'已检查安排'}</b>
+      <b className={remaining.length?'qds-risk':'qds-ok'}>{remaining.length?remaining.length+' 项待核':'已检查安排'}</b>
       <Icon name="chevron-down" size={14}/></summary>
     <div>{review.reason&&<p>{review.reason}</p>}
-      {review.left.map((v,i)=><p key={i}>{v.day?'第 '+v.day+' 天　':''}{v.why}</p>)}
+      {remaining.map((v,i)=><p key={i}>{v.day?'第 '+v.day+' 天　':''}{v.why}</p>)}
       {review.changed.length>0&&<p>根据原始建议和可查的时刻表调整了第 {review.changed.join('、')} 天。可在来源中查看初稿的问题。</p>}
       {!!ground?.holidays?.length&&<p>{ground.holidays.map(h=>h.day+' '+h.label).join(' · ')}</p>}
       <p>班次及营业时间以出行当天运营方公告为准。</p></div>
@@ -253,17 +257,41 @@ export function TextEditor({close,append}:{append?:string;close:()=>void}){
   </ModalDialog>;
 }
 export function ExportDocument({close}:{close:()=>void}){
-  const {note,plan}=useStudio();
-  function save(format:'csv'|'html'|'md'){
-    const body=exportStudio(note,format);
+  const {note,plan,notify}=useStudio();
+  const load=desktopHost()?.travelPicture;
+  const urls=useMemo(()=>plan&&load?tripImageUrls(note):[],[note,plan,load]);
+  const task=useRef<AbortController|undefined>(undefined);
+  const [status,update]=useState('');
+  const count=new Set(urls).size;
+  useEffect(()=>()=>task.current?.abort(),[]);
+  function stop(){task.current?.abort();task.current=undefined;update('')}
+  async function withPhotos(){
+    if(task.current||!load)return;
+    const token=new AbortController();
+    task.current=token;
+    update('正在读取照片…');
+    try{
+      const images=await collectImages(urls,{count:200,limit:tripPhotoLimit,read:load,signal:token.signal,
+        progress:(done,total)=>update('正在准备实景 · '+done+' / '+total)});
+      if(token.signal.aborted)return;
+      const left=count-images.size;
+      save('html',images);
+      notify('网页已嵌入 '+images.size+' 张实景'+(left?'，另有 '+left+' 张需联网查看':'，导航与原文需联网'));
+    }catch(e){if(!token.signal.aborted){stop();notify(message(e),true)}}
+  }
+  function save(format:'csv'|'html'|'md',images?:Map<string,string>){
+    const body=exportStudio(note,format,images);
     const href=URL.createObjectURL(new Blob([body],{type:'text/'+(format==='md'?'markdown':format)+';charset=utf-8'}));
     const a=document.createElement('a');a.download=(note.title||'笔记').replace(/[\\/:*?"<>|]/g,'_').slice(0,90)+'.'+format;
     a.href=href;a.click();setTimeout(()=>URL.revokeObjectURL(href),45000);close();
   }
   return <ModalDialog className="qds-modal qds-export" aria-label="导出笔记" onDismiss={close} dismissOnBackdrop>
     <header><strong>导出笔记</strong><DialogCloseButton label="关闭" onClick={close}/></header>
+    {status?<><div className="qds-embed" role="status">{status}</div>
+      <button type="button" onClick={stop}><Icon name="close" size={18}/>取消准备</button></>:<>
+    {count>0&&<button type="button" onClick={()=>void withPhotos()}><Icon name="picture" size={18}/>带配图的手册 · HTML <small>离线看图，缺图保留原链接</small></button>}
     <button type="button" onClick={()=>save('html')}><Icon name="box" size={18}/>网页手册 · HTML <small>实景照片与地图链接需联网</small></button>
     {plan&&<button type="button" onClick={()=>save('csv')}><Icon name="table" size={18}/>逐日行程表 · CSV <small>可用 Excel 编辑</small></button>}
-    <button type="button" onClick={()=>save('md')}><Icon name="pencil" size={18}/>正文 · Markdown</button>
+    <button type="button" onClick={()=>save('md')}><Icon name="pencil" size={18}/>正文 · Markdown</button></>}
   </ModalDialog>;
 }

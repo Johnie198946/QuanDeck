@@ -78,3 +78,88 @@ export function scheduleWeek(entries:AgendaEntry[],first:string,zone:string):Sch
   }
   return days;
 }
+
+export type ScheduleFilter='all'|'open'|'done';
+export type CalendarTrack=Omit<ScheduleRow,'blocks'>&{
+  key:string;name:string;project?:string;
+  blocks:(CalendarBlock&{stack:number})[];
+};
+export const calendarProject=(row:AgendaEntry)=>row.linkedTask?.project||('projectId' in row?row.projectId:undefined);
+
+// Compute real conflicts across projects before filtering. The visual stacking
+// is local to each intersecting group, not the whole row. A reminder has a
+// visible handle but never occupies a meeting slot.
+function layoutBlocks<T extends Pick<CalendarBlock,'start'|'end'|'point'>>(items:T[]){
+  const rows=items.map(b=>{
+    const width=b.point?32:Math.max(b.end-b.start,10);
+    return {...b,width,left:Math.min(b.start,1440-width),lane:0,stack:1};
+  }).sort((a,b)=>a.left-b.left||b.width-a.width);
+  let stops:number[]=[],first=0,end=0,lanes=1;
+  function finish(i:number){
+    for(let k=first;k<i;k++)rows[k].stack=stops.length;
+    first=i;stops=[];
+  }
+  rows.forEach((b,i)=>{
+    if(b.left>=end)finish(i);
+    const available=stops.findIndex(n=>n<=b.left);
+    b.lane=available<0?stops.length:available;
+    stops[b.lane]=b.left+b.width;
+    lanes=Math.max(lanes,stops.length);
+    end=Math.max(end,b.left+b.width);
+  });
+  finish(rows.length);
+  return {blocks:rows,lanes};
+}
+
+type ProposedTime={id:string;start:number;minutes:number;entry?:AgendaEntry};
+
+// Only project the layout. Moving an item must not reorder the DOM while a
+// pointer is captured, nor write to the original row before confirmation.
+export function calendarPreview(track:CalendarTrack,slot:ProposedTime,day:ScheduleRow){
+  const timing={id:slot.id,start:slot.start,end:slot.start+slot.minutes,point:!slot.minutes};
+  const other=(b:CalendarBlock)=>b.entry.key!==slot.id;
+  const span=(b:CalendarBlock)=>({id:b.entry.key,start:b.start,end:b.end,point:b.point});
+  const {blocks,lanes}=layoutBlocks([...track.blocks.filter(other).map(span),timing]);
+  const active=day.blocks.filter(b=>other(b)&&!b.point&&!b.entry.done).map(span);
+  if(!slot.entry?.done&&!timing.point)active.push(timing);
+  const conflicts=new Set<string>();
+  let last:typeof timing|undefined;
+  for(const b of active.sort((a,b)=>a.start-b.start)){
+    if(last&&b.start<last.end){conflicts.add(last.id);conflicts.add(b.id)}
+    if(!last||last.end<b.end)last=b;
+  }
+  return {lanes,byId:new Map(blocks.map(b=>[b.id,b])),conflicts};
+}
+
+export function calendarTracks(days:ScheduleRow[],projects:{id:string;name:string}[],day?:string,filter:ScheduleFilter='all'):CalendarTrack[]{
+  const show=(e:AgendaEntry)=>filter==='all'||(filter==='done'?e.done:!e.done);
+  const target=day?days.filter(d=>d.date===day):days;
+  return target.flatMap(d=>{
+    const tracks=new Map<string,{name:string;project?:string;allDay:AgendaEntry[];blocks:CalendarBlock[]}>();
+    const track=(key:string,name:string,project?:string)=>{
+      if(!tracks.has(key))tracks.set(key,{name,project,allDay:[],blocks:[]});
+      return tracks.get(key)!;
+    };
+    if(day){
+      track('personal','个人日程');
+      for(const p of projects)track('project:'+p.id,p.name,p.id);
+    }else track(d.date,d.date);
+    const forEntry=(e:AgendaEntry)=>{
+      const project=calendarProject(e);
+      return !day?track(d.date,d.date):project?track('project:'+project,e.source,project):track('personal','个人日程');
+    };
+    for(const e of d.allDay)if(show(e))forEntry(e).allDay.push(e);
+    for(const b of d.blocks)if(show(b.entry))forEntry(b.entry).blocks.push(b);
+    return Array.from(tracks,([key,t])=>({key,...t,date:d.date,...layoutBlocks(t.blocks)}));
+  });
+}
+
+export function freeCalendarSlot(day:ScheduleRow,from:number,length=60){
+  let start=Math.max(0,Math.ceil(from/quarter)*quarter);
+  for(const b of day.blocks){
+    if(b.point||b.entry.done||b.end<=start)continue;
+    if(start+length<=b.start)break;
+    start=Math.ceil(b.end/quarter)*quarter;
+  }
+  return start+length<=1440?start:undefined;
+}

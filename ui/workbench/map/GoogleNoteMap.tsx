@@ -6,7 +6,7 @@ import {useOnline} from '../../../src/components/layout/useOnline';
 import {desktopHost, type GoogleNoteRoute, type GoogleNotePoint, type PlaceGuide} from '../../../src/integration/desktop';
 import {attachNoteMap,noteMapGeneration,releaseNoteMap,subscribeNoteMapGeneration,type NoteMapView} from './noteMapSession';
 import {PublicTripMap} from './PublicTripMap';
-import {usableOpenPoint} from '../../../src/data/maps/publicTrip';
+import {usableTripPoint} from '../../../src/data/maps/publicTrip';
 import {RouteOutline} from './RouteOutline';
 import {ReceiptNote} from '../../../src/components/results/receiptMarkdownSections';
 import {hashText} from '../../../src/data/contentHash';
@@ -368,7 +368,7 @@ function MapContents({saved,snapshotOwner,request,selected,onSelect,publicDirect
     state.fallback==='authorization'?'Google 未授权显示底图。':'暂时无法连接 Google 底图。');
   if(state.fallback) {
     const original=JSON.parse(request) as GoogleNoteRoute;
-    if(!publicDirections&&!initial&&!journeyData?.some(j=>j?.routes?.length)&&routeStops(original).some(usableOpenPoint))
+    if(!publicDirections&&!initial&&!journeyData?.some(j=>j?.routes?.length)&&routeStops(original).some(usableTripPoint))
       return <PublicTripMap key={request} request={request} selected={selected} onSelect={onSelect}/>;
     const route=withSavedPins(original,initial);
     return <RouteOutline centerSelected={cameraMode==='stop'} route={route} journeys={journeyData} guides={guides} selected={selected} onSelect={onSelect}

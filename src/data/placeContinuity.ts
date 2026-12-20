@@ -1,3 +1,4 @@
+import type {TripPlan} from './tripPlan';
 import type {StudioPlace,TravelPhotoRef} from './travelStudio';
 
 // A provider can add a district on a later turn. A branch name by itself,
@@ -8,6 +9,19 @@ const region=(s:string)=>tidy(s).replace(/島/g,'岛').replace(/県/g,'县')
 function addresses(s:string){
   return tidy(s).split(/[。；;:，,（）()]/).map(t=>t.replace(/^〒?\d{3}-\d{4}/,'').replace(/[‐−‑]/g,'-'));
 }
+// Only a suggestion to compare two sources, never permission to inherit
+// another branch's pin or album. Require a common cited venue page.
+export function addressCandidate(a:StudioPlace,b:StudioPlace){
+  if(tidy(a.local).length<3||tidy(a.local)!==tidy(b.local)||!a.region||region(a.region)!==region(b.region))return false;
+  if(!a.profile.address||!b.profile.address||sharedAddress(a,b)||sharedAlbum(a,b))return false;
+  return a.sources.some(([, ,url])=>/^https:\/\/[^/]+\/[^?#/]+/i.test(url)&&b.sources.some(s=>s[2]===url));
+}
+// Keep source qualifications visible, but never send them to the map as
+// part of a street name. A postal code alone does not identify the building.
+export function streetLine(s:string){
+  const first=s.split(/[。；;\n]/)[0].trim();
+  return /[0-9０-９]/.test(first)&&first.length>=7&&!/待核|冲突|待确认|^〒?[\d -]+$/.test(first)?first:'';
+}
 export function sharedAddress(a:StudioPlace,b:StudioPlace){
   const left=a.profile.address||'',right=b.profile.address||'';
   if(!left||!right)return false;
@@ -17,16 +31,35 @@ export function sharedAddress(a:StudioPlace,b:StudioPlace){
   const parts=new Set(addresses(left).filter(s=>s.length>=9&&/\d/.test(s)));
   return addresses(right).some(s=>parts.has(s));
 }
+// Some tourism portals translate both the address and the URL slug. Only
+// accept the same numbered article in the same section, plus the same
+// credited image. Never use this for transferring coordinates or bookings.
+function translatedViewpoint(a:StudioPlace,b:StudioPlace) {
+  const address=a.profile.address||'',other=b.profile.address||'';
+  const roman=(v:string)=>/^[\x20-\x7e]+$/.test(v)&&/[a-z]{3}/i.test(v);
+  const postalOnly=(v:string)=>/^\D+\d{3}-\d{4}\s*$/.test(v);
+  if(![[address,other],[other,address]].some(([en,jp])=>
+    roman(en)&&postalOnly(en)&&/[県府都道].+[市区町村]/.test(jp)))return false;
+  const ids=(p:StudioPlace)=>p.sources.flatMap(([, ,url])=>{
+    const m=url.match(/^(https:\/\/[^/?#]+\/(?:[^/?#]+\/)*)(?:[a-z]+-[a-z0-9-]+)\/([1-9]\d+)\/?(?:[?#].*)?$/i);
+    return m?[m[1]+m[2]]:[];
+  });
+  const left=ids(a);
+  return ids(b).some(id=>left.includes(id))&&a.profile.photos.some(pic=>
+    /^https:\/\//.test(pic.url)&&!!pic.page&&!!pic.credit&&
+    b.profile.photos.some(p=>p.url===pic.url&&p.page===pic.page&&p.credit===pic.credit));
+}
 // A park/overlook may be described by a neighbourhood (…大字○○地内)
 // and later by a named subdistrict (…大字○○字△△). Link these albums
 // only with a common non-root reference. Keep precise map pins separate.
 export function sharedAlbum(a:StudioPlace,b:StudioPlace){
   if(sharedAddress(a,b))return true;
-  const outdoor=/(?:摄影点|摄影地|展望台|观景点|公园|広場|广场|公園|景观|风景|viewpoint|lookout)/i;
-  if(!outdoor.test(a.kind)||!outdoor.test(b.kind)||tidy(a.local).length<5||
+  const outdoor=/(?:摄影点|摄影地|展望台|ビューポイント|观景台|观景点|公园|広場|广场|公園|景观|风景|viewpoint|lookout)/i;
+  if(!outdoor.test(a.kind+' '+a.local)||!outdoor.test(b.kind+' '+b.local)||tidy(a.local).length<5||
       tidy(a.local)!==tidy(b.local)||!a.region||region(a.region)!==region(b.region))return false;
   if(a.point.lat!=null&&b.point.lat!=null&&a.point.lon!=null&&b.point.lon!=null&&
      Math.hypot(a.point.lon-b.point.lon,a.point.lat-b.point.lat)>.003)return false;
+  if(translatedViewpoint(a,b))return true;
   const left=addresses(a.profile.address||'')[0],right=addresses(b.profile.address||'')[0];
   const area=left.endsWith('地内')?left:right;
   if(!/^.{2,}[県都道府].+[市町村]大字[^\d字]+地内$/.test(area))return false;
@@ -42,9 +75,33 @@ export function sameVenue(a:StudioPlace,b:StudioPlace){
 }
 export function findVenue(places:StudioPlace[],place:StudioPlace){
   const exact=places.find(p=>p.key===place.key);
-  if(exact)return sameVenue(exact,place)?exact:undefined;
+  if(exact&&sameVenue(exact,place))return exact;
   const matches=places.filter(p=>sameVenue(p,place));
   return matches.length===1?matches[0]:undefined;
+}
+
+// A saved view of a landmark and a specific camera position can refer to
+// the same outing without identifying the same spot. This is a navigation
+// hint only. Never borrow a pin, name, photo, ticket or booking from it.
+export function relatedViewpoints(plan:TripPlan|undefined,places:StudioPlace[],saved:StudioPlace){
+  const view=/(?:ビューポイント|展望台|展望所|撮影|観景|观景|摄影|机位|取景|viewpoint|overlook)/i;
+  if(!plan||!saved.region||!view.test(saved.name+saved.kind+saved.local))return [];
+  const stem=tidy(saved.local).replace(/(?:ビューポイント|展望台|观景点|摄影点|viewpoint)$/,'');
+  if(stem.length<4||/(?:入口|登山口|地点|机位|出口|停车场|駐車場)$/.test(stem))return [];
+  const sources=saved.sources.map(s=>s[2]).filter(url=>/^https?:\/\/[^/]+\/[^/?#]+/.test(url));
+  const names=new Map(places.map(p=>[p.key,p]));
+  return plan.days.flatMap(({items},day)=>items.flatMap(item=>{
+    const j=item.journey;
+    if(!j||j.mode!=='visit'||!j.placeKey||j.placeKey===saved.key)return [];
+    const target=names.get(j.placeKey);
+    if(!target||region(target.region)!==region(saved.region)||!view.test(target.kind+target.local))return [];
+    const name=tidy(target.local);
+    if(!name.startsWith(stem)||!target.sources.some(s=>sources.includes(s[2])))return [];
+    const tail=name.slice(stem.length);
+    const detail=tail.match(/^(?:ビューポイント|展望台|观景点|摄影点|viewpoint)?(?:[-·（(]?([a-z0-9]{1,2})(?:地点|点|机位|号)?[)）]?)?$/);
+    if(!detail)return [];
+    return [{item,day,target,label:detail[1]?detail[1].toUpperCase()+' 机位':'机位'}];
+  }));
 }
 
 // A month is evidence of the date only. Do not infer snow from a calendar or

@@ -8,7 +8,7 @@ const station=s=>normalize(s).replace(/^(?:jr|鉄道)/,'').replace(/(?:車站|�
 export const publicName=s=>typeof s==='string'&&s.length>=2&&s.length<=64&&!/[\n@#?&:{}<>/\\]|(?:\d[- ]?){7}|^家$|住处|酒店附近|附近住宿|我的|住所|自宅|未定|待定|预留|候选|待确认|待查|未知|自选|未选择|自行选择|TBD|address|my home/i.test(s);
 const prefecture=description=>String(description??'').match(/(?:東京都|北海道|京都府|大阪府|[\p{Script=Han}]{2,3}県)/u)?.[0];
 const stationKind=/(?:车站|火车站|铁路车站|駅|鉄道駅|railway station|train station)$/i;
-const regionKey=s=>normalize(s).replace(/岛/g,'島').replace(/县/g,'県').replace(/东/g,'東').replace(/见/g,'見').replace(/宫/g,'宮');
+const regionKey=s=>normalize(s).replace(/岛/g,'島').replace(/县/g,'県').replace(/东/g,'東').replace(/见/g,'見').replace(/宫/g,'宮').replace(/鱼/g,'魚').replace(/泽/g,'沢');
 // A bath, a car park and a bath of the same name in the same
 // prefecture can all have identical labels. The city is a public
 // administrative name from the place's region field, never a street address.
@@ -83,6 +83,20 @@ function shopType(kind){
   if(/商场|商場|百货|百貨|デパート|department store/i.test(kind))return 'department_store';
   if(/咖啡|カフェ|喫茶|café|cafe/i.test(kind))return 'cafe';
 }
+// Some geocoders return just one namesake hundreds of kilometres away.
+// For restaurants an exact spelling is insufficient. Match the local
+// government area from the card and require an appropriate business type.
+const diningKind=kind=>/餐饮|餐厅|餐馆|饮食|午餐|晚餐|早餐|食堂|料理|饮品|饮料店|レストラン|飲食店|restaurant|eatery/i.test(kind||'');
+function localMatch(p,key,kind,area){
+  const state=prefecture(regionKey(p.state)),reported=prefecture(area);
+  if(state&&reported&&state!==reported&&!area.includes(state))return false;
+  if(!diningKind(kind)||/住宿|温泉|车站|酒店|旅馆|旅館|商场|商店街|市场|市场街|旅舍|旅店|ホテル/.test(kind))return true;
+  if(!['restaurant','fast_food','cafe','food_court','pub','bar','bakery','ice_cream','confectionery'].includes(p.osm_value))return false;
+  if(normalize(p.name)!==key)return false;
+  if(!area)return false;
+  return [p.city,p.county,p.district,p.locality,p.suburb].some(v=>v&&normalize(v).length>=2&&area.includes(regionKey(v)))||
+    !/[市町村区]/.test(area)&&!!state&&area.includes(state);
+}
 export function selectPublicPoint(features,{name,area,japan,rail=false,kind,view}){
   const shop=japan&&!rail&&shopType(kind);
   const bath=japan&&!rail&&bathType(kind);
@@ -101,6 +115,7 @@ export function selectPublicPoint(features,{name,area,japan,rail=false,kind,view
     if(japan&&p.countrycode?.toUpperCase()!=='JP')continue;
     if(rail&&!['station','halt'].includes(p.osm_value))continue;
     if(!rail&&/^(?:parking|parking_entrance|parking_space)$/.test(p.osm_value)&&!/停車場|停车场|駐車場|parking/i.test(name+' '+kind))continue;
+    if(japan&&!rail&&!localMatch(p,key,kind,region))continue;
     if(city&&p.city&&/市$/.test(p.city)&&city!==regionKey(p.city))continue;
     if(bath){
       if(!['public_bath','hot_spring','bathhouse','spa','thermal_bath'].includes(p.osm_value))continue;
@@ -413,7 +428,10 @@ export async function publicStops(shape,media,japan,japanStation,signal,lookup=p
   }
   // A timing-only review keeps existing place IDs. Do not destroy a resolved
   // stop when the next lookup is throttled or the ticket office page is slow.
-  const work=[...queue.values()].slice(0,24).filter(q=>{
+  // Station-only interchanges are appended after cards. They must not
+  // disappear on the first full 24-place itinerary. Bound their own pool.
+  const all=[...queue.values()];
+  const work=[...all.slice(0,24),...all.slice(24).filter(q=>q.rail&&!q.id&&japan&&publicStation.test(q.name)).slice(0,8)].filter(q=>{
     const found=previous.find(p=>(q.kind!=='busArea'||p.busArea&&p.region===publicCity(q.area))&&p.id===q.id&&p.name===q.name&&fitsView(q,p.matched)&&p.reference&&p.xy?.length===2&&
       q.labels.every(label=>p.labels.includes(label)));
     if(!found)return true;
@@ -442,7 +460,7 @@ export async function publicStops(shape,media,japan,japanStation,signal,lookup=p
     if(rail&&matches)await matches;
     if(resolved.has(name)){points.push({name,id,labels,...resolved.get(name)});continue}
     const words=[name];
-    const city=!rail&&japan&&bathType(q.kind)&&publicCity(q.area);
+    const city=!rail&&japan&&(bathType(q.kind)||diningKind(q.kind))&&publicCity(q.area);
     if(city)words.unshift(city+' '+name);
     const branch=!rail&&hotelBranch(name);
     if(branch)words.push(branch[1]+branch[2]);

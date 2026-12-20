@@ -315,7 +315,7 @@ function ProjectTools({noteActions,onProjectSchedule,onShowTools,onCreateProject
   </>;
   return <main className="qp-hub" data-project-view={activeView} data-has-project={Boolean(snap.project.id)}>
     {!snap.project.id?<section className="qp-stage qp-empty">{document.documentElement.dataset.workbench === 'desktop' && <ProjectBackButton onClick={() => onShowTools(false)}/>}<Icon name="folder" size={44}/><h2>开始一个项目</h2><p>把目标拆成任务，在这里跟进交付。</p><button type="button" className="qp-btn primary" onClick={()=>onCreateProject()}>新建项目</button></section>:<section className="qp-stage">
-      {review ? <ProjectDetailReview key={snap.project.id} snapshot={snap} rows={unfiltered} header={projectHeader}
+      {review ? <ProjectDetailReview key={snap.project.id} openNote={onOpenNote} snapshot={snap} rows={unfiltered} header={projectHeader}
         tab={activeView==='summary'?section:activeView} selectTab={selectProjectTab} openTask={openDecisionTask} openAttention={onAttention} onEditProject={onEditProject}>{projectContent}</ProjectDetailReview>
         : <>{activeView==='timeline'?<div className="qp-calendar-project">{projectHeader}{projectTabs}</div>:<>{activeView!=='tasks'&&projectHeader}{projectTabs}</>}{projectContent}</>}
     </section>}

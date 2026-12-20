@@ -43,6 +43,7 @@ interface Props {
   onPlan?:()=>void;
   onShowPanel?:()=>void;
   template:OutcomeNoteTemplate;
+  hasDocuments?:boolean;
   snapshot:Snapshot;
   tripPlan?:TripPlan;
   splitDayId?:string;
@@ -58,7 +59,7 @@ interface Props {
 
 export function ProjectSpaceGuide(props:Props) {return <Guide key={props.snapshot.project.id} {...props}/>;}
 
-function Guide({canOrganize,onPlan,onShowPanel,template,snapshot,onOpenWorkflow,onOpenMaterial,onEditDay,onConfirmRoute,onFlight,onRetryDay,tripPlan,splitDayId,onChooseEdition,onLocate}:Props) {
+function Guide({hasDocuments,canOrganize,onPlan,onShowPanel,template,snapshot,onOpenWorkflow,onOpenMaterial,onEditDay,onConfirmRoute,onFlight,onRetryDay,tripPlan,splitDayId,onChooseEdition,onLocate}:Props) {
   const [webVersion,view]=useState<string>();
   const [brokenCovers,fallback]=useState<Set<string>>(()=>new Set());
   const [versionId,setVersionId]=useState<string>(),[choosing,setChoosing]=useState(false);
@@ -106,9 +107,10 @@ function Guide({canOrganize,onPlan,onShowPanel,template,snapshot,onOpenWorkflow,
       </select></label>;
   const picker=canOrganize && !splitDayId && <TemplateSelect projectId={snapshot.project.id} template={currentTemplate} suggestManagement={!!onPlan&&!chosenEdition&&currentTemplate==='notebook'&&!travelPlan}
     onChange={()=>{setVersionId(undefined);onChooseEdition?.(false);}}/>;
-  const flights=(!travelPlan && editionTemplate!=='briefing' || !!note?.projectFlights?.length) && !versionId &&
+  const allowFlights=!travelPlan&&editionTemplate!=='briefing'&&(!hasDocuments||!!note?.projectFlights?.length||editionTemplate==='travel');
+  const flights=(allowFlights || !!note?.projectFlights?.length) && !versionId &&
     <ProjectNoteFlights project={snapshot.project} flights={note?.projectFlights}
-      allowNew={!travelPlan && editionTemplate!=='briefing'} onOpenWorkflow={onOpenWorkflow}/>;
+      allowNew={allowFlights} onOpenWorkflow={onOpenWorkflow}/>;
   const choices=!version&&!chosenEdition && <ProjectChoices snapshot={snapshot} library={library} onOpenMaterial={onOpenMaterial}/>;
   const growth=!version && !chosenEdition && !splitDayId && <GrowingCollection items={Array.from(materials.values())} project={snapshot.project} note={note} open={onOpenMaterial}/>;
   const places=useMemo(()=>!chosenEdition&&!splitDayId&&editionTemplate==='travel'?guidePlaces(snapshot,library):[],

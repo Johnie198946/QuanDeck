@@ -9,6 +9,7 @@ export type Tab=keyof typeof tabs;
 export interface StudioTools {
   note:KnowledgeNote;studio:Studio;places:StudioPlace[];plan?:TripPlan;result?:StudioResult;
   ledger:TripTable['ledger']; entries:Map<TripItem,TripRow>;
+  organize:(text?:string,sent?:()=>void)=>void;
   brief:()=>void;finish:()=>void;preview:(t:import('../../../src/data/travelStudio').StudioTurn)=>void;
   budget:()=>void;addMaterial:()=>void;mapDay:(day:number)=>void;go:(t:Tab)=>void;tab:Tab;day:number;selectDay:(index:number)=>void;
   closedDays:ReadonlySet<string>;foldDay:(id:string,closed:boolean)=>void;

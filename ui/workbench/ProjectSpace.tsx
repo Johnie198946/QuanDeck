@@ -5,6 +5,8 @@ import {FormatGlyph,formatsFor,materialFormat} from './collectionPresentation';
 import {cachedMaterialInsight} from '../../src/data/materialInsight';
 import {resultExcerpt} from '../../src/data/resultExcerpt';
 import {CollectionPreviewHeader,type CollectionPreviewMode} from './CollectionPreviewHeader';
+import {ProjectLibrary} from './ProjectLibrary';
+import {projectWriting} from '../../src/data/projections/projectWriting';
 import {ProjectSubprojects} from './ProjectSubprojects';
 import {collectMissingTripPhoto} from '../../src/data/maps/tripCoverPhotos';
 import {useKnowledgeLibrary} from '../../src/components/knowledge/useKnowledgeLibrary';
@@ -31,6 +33,7 @@ import {ProgressButton} from './ProjectProgress';
 import './project-space.css';
 
 const views=[
+  {id:'documents',label:'项目文档',icon:'document'},
   {id:'guide',label:'成果笔记',icon:'list-bullets'},
   {id:'overview',label:'任务计划',icon:'check-square'},
   {id:'collection',label:'资料收藏',icon:'bookmark'},
@@ -53,8 +56,8 @@ type Props={
 
 export function ProjectSpace({snapshot,requested,initialSubproject,reminders,onHandleReminder,onBack,onOpenNote,onOpenWorkflow,onOpenSchedule,renderDiscussion}:Props) {
   const {project}=snapshot;
-  const [location,setLocation]=useState<ProjectLocation>(requested??{view:initialSubproject!==undefined?'overview':'guide'});
-  const {view,itemId,tripDestination}=location;
+  const [location,setLocation]=useState<ProjectLocation>(requested??{view:initialSubproject!==undefined?'overview':'documents'});
+  const {itemId,tripDestination}=location;
   useEffect(()=>{
     if(requested){setLocation(requested);setFocus(false);}
     else if(initialSubproject!==undefined){setLocation({view:'overview'});setFocus(false);}
@@ -68,6 +71,9 @@ export function ProjectSpace({snapshot,requested,initialSubproject,reminders,onH
   const container=useRef<HTMLElement>(null),focusButton=useRef<HTMLButtonElement>(null);
   const discussionButton=useRef<HTMLButtonElement>(null);
   const {library,ready,error}=useKnowledgeLibrary();
+  const documents=useMemo(()=>projectWriting(snapshot,library.notes),[snapshot,library.notes]);
+  const hasDocuments=documents.length>0;
+  const view=location.view==='documents'&&(ready||!!error)&&!hasDocuments?'guide':location.view;
   const analysis=library.notes.find(note=>note.id===analysisNoteId(project.id)&&!note.archivedAt);
   const cover=useNoteCover(analysis?.coverId??projectCoverId(project.id));
   const projects=useMemo(()=>[snapshot],[snapshot]);
@@ -139,8 +145,8 @@ export function ProjectSpace({snapshot,requested,initialSubproject,reminders,onH
           <span className="qspace-top-project">{cover&&<img src={cover} alt=""/>}<strong>{project.name}</strong></span>
         </div>
         <nav className="qspace-nav qd-header-center qd-header-controls qd-header-controls--compact" aria-label="项目空间页面">
-          {views.map(tab=><button key={tab.id} data-view={tab.id} type="button" aria-current={view===tab.id?'page':undefined} onClick={()=>choose(tab.id)}>
-            <Icon name={tab.icon} size={15}/>{tab.label}
+          {views.filter(tab=>tab.id!=='documents'||hasDocuments).map(tab=><button key={tab.id} data-view={tab.id} type="button" aria-current={view===tab.id?'page':undefined} onClick={()=>choose(tab.id)}>
+            <Icon name={tab.icon} size={15}/>{hasDocuments&&tab.id==='guide'?'任务成果':tab.label}
             {tab.id==='overview'&&reminders.length>0&&<span className="qspace-count" aria-label={reminders.length+' 项待处理'}>{reminders.length}</span>}
             {tab.id==='collection'&&ready&&<small>{items.length}</small>}
           </button>)}
@@ -157,6 +163,8 @@ export function ProjectSpace({snapshot,requested,initialSubproject,reminders,onH
           </div>}
       </header>
       <div className="qspace-inner">
+        {view==='documents'&&(ready?<ProjectLibrary name={project.name} documents={documents} notes={library.notes}
+          open={onOpenNote} tasks={()=>choose('overview')} progress={tasks.length?'任务进度 '+done+' / '+tasks.length:'安排任务'}/>:<p role="status">正在打开项目…</p>)}
         {view==='overview'&&<>
           <div className="qspace-plan-title">{title}<ProgressButton projects={projects} notes={library.notes} origin={{kind:'project'}}/></div>
           <ProjectSubprojects key={initialSubproject} snapshot={snapshot} initial={initialSubproject} openTask={openTask} openNote={onOpenNote}/>
@@ -201,7 +209,7 @@ export function ProjectSpace({snapshot,requested,initialSubproject,reminders,onH
             placement="project" heading={title} mapButtonHost={mapButtonHost} onOpenWorkflow={openTask} onOpenMaterial={id=>choose('collection',id)}/>
         </section>}
         {ready&&!trip&&<Activity mode={view==='guide'?'visible':'hidden'}>
-          <ProjectSpaceGuide canOrganize template={template} snapshot={snapshot} onOpenWorkflow={openTask}
+          <ProjectSpaceGuide canOrganize hasDocuments={hasDocuments} template={template} snapshot={snapshot} onOpenWorkflow={openTask}
             onPlan={()=>choose('overview')} onShowPanel={()=>setFocus(false)} onOpenMaterial={id=>choose('collection',id)}/>
         </Activity>}
         {creating&&<HomeTaskDialog projects={projects} initialProject={project.id} projectLocked onCreated={openTask} onClose={()=>setCreating(false)}/>}

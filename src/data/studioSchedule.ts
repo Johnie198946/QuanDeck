@@ -9,6 +9,15 @@ export function plannedVisits(plan?:TripPlan,placeKey?:string){
     .map(item=>({day,item})));
 }
 
+// A map opened from a scheduled visit keeps the day the reader came from.
+// A place collection can refer to several visits, so it must offer a choice.
+export function mappedVisits(plan?:TripPlan,key?:string,preferredDay?:number){
+  const options=plannedVisits(plan,key);
+  const days=new Set(options.map(option=>option.day));
+  const focusDay=preferredDay==null?undefined:days.has(preferredDay)?preferredDay:days.size===1?options[0].day:undefined;
+  return {options,focusDay,onlyDay:days.size===1?options[0].day:undefined};
+}
+
 // Arriving on a route is useful context even when the stop has no dedicated visit.
 export function routeArrival(plan?:TripPlan,placeKey?:string,preferred?:number){
   if(!plan||!placeKey)return;
@@ -44,8 +53,46 @@ export function availableTime(day:TripDay|undefined,item:TripItem|undefined,minu
 // Keep combined stops conservative when their non-waiting time isn't known.
 const waitAtStop=/候车|候車|等车|等車|候機|候机|进站|登机|检票|站台|月台|换乘|換乘|改札|ホーム|值机|乘车|上车|(?:等候|等待|等)(?:预约的?|酒店|旅馆|温泉|车站|门口|免费|专用){0,2}(?:班车|司机|的士|巴士|公交|接驳|接送|接车|接站|出租|タクシー|列车|火车)/;
 const otherWork=/办理预约|电话预约|确认预约|预订|买票|购票|取票|取车票|退房|入住|寄存|行李|托运|吃|餐|咖啡|拍摄|拍车|摄影|收器材|收拾|步行|换站|下山|观景|温泉浴|泡汤|购物|打卡|入境|通关/;
+export function platformChange(item:TripItem){
+  return item.journey?.mode==='visit'&&!/候车|等车|等候/.test(item.title)&&
+    (/(?:站内|站內)(?:换乘|换线|转乘|轉乘)|换站台|换月台|步行换乘|构内移动|構内乗換/.test(item.title)||
+      /(?:站|駅)(?:换乘|轉乘|转乘|换线|乗換)/.test(item.title)&&
+      /换乘口|[到往]站台|到达月台|前往月台|在来线转|另留|再留|完成换乘|ホームへ/.test(item.body));
+}
 export function isBoardingWait(item:TripItem){
-  return item.journey?.mode==='visit'&&waitAtStop.test(item.title)&&!otherWork.test(item.title);
+  return item.journey?.mode==='visit'&&!platformChange(item)&&waitAtStop.test(item.title)&&!otherWork.test(item.title);
+}
+
+// Ticket purchase and boarding can occupy a single block. Never count
+// that whole block as spare time or add the boarding margin twice. Leave
+// at least fifteen minutes (or a longer stated queue) for obtaining tickets.
+export function ticketWaitCredit(before:TripItem,after:TripItem){
+  if(before.journey?.mode!=='visit'||!['train','bus'].includes(after.journey?.mode||'')||
+     !/(?:购票|买票|取票|取车票)/.test(before.title)||!/(?:候车|等车|候車|等車)/.test(before.title)||
+     otherWork.test(before.title.replace(/购票|买票|取票|取车票/g,'')))return 0;
+  return Math.min(10,Math.max(0,(before.visitTime?.minutes||0)-ticketMinutes(before)));
+}
+function ticketMinutes(row:TripItem){
+  const stated=[...row.body.matchAll(/(?:购票|买票|取票|进站|安检|排队|至少|预留)[^。；，\d]{0,6}(\d{1,3})\s*分钟/gu)].map(m=>Number(m[1]));
+  return Math.max(15,...stated);
+}
+
+// A combined ticket + waiting block can contain flexible time, but the
+// stated gate-ready time and the following departure are two distinct anchors.
+export function ticketDeadline(row:TripItem){
+  if(!row.visitTime||!row.journey||!['visit','walk','bike'].includes(row.journey.mode))return;
+  const start=clockMinutes(row.visitTime.start),end=start+row.visitTime.minutes;
+  const matches=row.body.split(/[。；;\n]/).filter(line=>!/(取消|不采用|备选|不再|错过|放弃|原计划|改为)/.test(line))
+    .flatMap(line=>[...line.matchAll(/(?:^|[^\d])(\d{1,2}[:：]\d{2})\s*(?:之)?前(?:务必|必须|请)?(?:完成|办完)?(?:进站|取票|买票|检票|购票|安检|到达候车处|到站台|回检票口|到达站台|换乘)/gu),
+      ...line.matchAll(/(?:最晚|最迟|不晚于)\s*(\d{1,2}[:：]\d{2})(?:前|之前)?(?:到站|抵达车站|回到车站|进站)/gu)]);
+  const times=matches.map(m=>clockMinutes(m[1].replace('：',':').padStart(5,'0'))).filter(v=>v>start&&v<=end);
+  if(!times.length)return;
+  const at=Math.min(...times);
+  // Do not compress work to an invented deadline. Only a bound that
+  // originally coincided with the end of a wait can absorb a delay.
+  const canTrim=at===end&&row.journey.mode==='visit'&&/候车|等车/.test(row.title)&&
+    !otherWork.test(row.title.replace(/购票|买票|取票|取车票/g,''))&&!/不可缩短|固定时长|必须等候/.test(row.body);
+  return {at,canTrim,byEnd:at===end,minimum:ticketMinutes(row)+10};
 }
 
 // Scheduling margins are planning hints. Exiting a train on foot is not
@@ -57,7 +104,7 @@ export function boardingMargin(before?:TripItem,after?:TripItem){
   const prep=isBoardingWait(before);
   if(from==='flight'||to==='flight')return prep&&/候机|值机|登机/.test(before.title)?0:90;
   const margin=to==='car'||!['walk','bike','visit'].includes(from)?15:10;
-  return prep?Math.max(0,margin-(before.visitTime?.minutes||0)):margin;
+  return Math.max(0,margin-(prep?(before.visitTime?.minutes||0):ticketWaitCredit(before,after)));
 }
 export function rideConflict(day:TripDay,item:TripItem,ride:RailOffer){
   const events=day.items,at=events.findIndex(t=>t.id===item.id);
@@ -74,11 +121,14 @@ export function rideConflict(day:TripDay,item:TripItem,ride:RailOffer){
 
 // Moving an event invalidates any date-bound fare and the link to the quote.
 // Retain the original reply in Sources for comparison.
-export function invalidateService(item:TripItem){
+export function invalidateService(item:TripItem,keepVisitPrice=false){
   const j=item.journey;
   if(!j)return;
-  if(j.personalFare)j.priorFare={...j.personalFare};
-  j.basis='plan';delete j.original;delete j.personalFare;delete j.chosenService;
+  const keep=j.mode==='visit'&&keepVisitPrice&&j.personalFare;
+  if(j.personalFare&&!keep)j.priorFare={...j.personalFare};
+  if(!keep&&!keepVisitPrice&&j.mode==='visit'&&j.fare&&j.original&&!/免费|无需|不另|自理/.test(j.fare))j.fare='调整后需重新核价';
+  j.basis='plan';delete j.original;delete j.personalFare;delete j.chosenService;delete j.replacement;
+  if(keep)j.personalFare=keep;
   if(j.mode!=='visit'){
     if(j.fare)j.fare='调整后需重新询价';
     if(j.backup)j.backup='原备选在来源中，需按新时间核对';
@@ -108,17 +158,16 @@ export function scheduleEntry(plan:TripPlan,item:TripItem,day:number,start:strin
   const sameTime=old?.visitTime?.start===start&&old?.visitTime?.minutes===duration;
   const sameLocation=item.journey&&item.journey.mode!=='visit'?
     old?.journey?.mode===item.journey.mode&&old.journey.from===item.journey.from&&old.journey.to===item.journey.to:
-    old?.title===item.title;
+    !!old&&(item.journey?.placeKey?old.journey?.placeKey===item.journey.placeKey:old.title===item.title);
   const changedTime=!sameTime||!sameLocation;
-  const journey=item.journey&&{...item.journey,end:clockLabel(min+duration),
-    ...(changedTime?{original:undefined,basis:'plan' as const}:{})};
+  const journey=item.journey&&{...item.journey,end:clockLabel(min+duration)};
   const moved={...item,visitTime:{start,minutes:duration},journey};
   const existing=plan.days.some(d=>d.items.some(row=>row.id===item.id));
-  if(changedTime&&(item.journey?.original||existing))invalidateService(moved);
-  if(journey&&item.journey?.personalFare&&(!existing||!changedTime||explicitFare)){
+  if(changedTime&&(item.journey?.original||existing))invalidateService(moved,!!old&&sameLocation);
+  if(journey&&item.journey?.personalFare&&(!existing||!changedTime||explicitFare||!!old&&sameLocation&&journey.mode==='visit')){
     journey.personalFare=item.journey.personalFare;delete journey.priorFare;
     const {amount,currency,unit}=journey.personalFare;
-    journey.fare=currency+' '+amount.toLocaleString()+' / '+(unit==='car'?'车':'人')+' · 自填';
+    journey.fare=currency+' '+amount.toLocaleString()+' / '+(unit==='car'?'车':unit==='room'?'间房':'人')+' · 自填';
   }
   for(const d of plan.days)if(d.items.some(t=>t.id===item.id)){
     d.items=d.items.filter(t=>t.id!==item.id);

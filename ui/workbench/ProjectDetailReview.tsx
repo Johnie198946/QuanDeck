@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import type { Snapshot } from '../../src/data/types';
 import { flushSync } from 'react-dom';
+import {ProjectDocuments} from './ProjectDocuments';
 import { projectProfile } from '../../src/data/projectUnderstanding';
 import { useProductAttention } from '../../src/components/deck/ProductExecution';
 import { listSharedDecisions, sharedDecisionTasks } from '../../src/data/sharedDecisions';
@@ -95,9 +96,9 @@ function MobileProjectFacts({close,children}:{close:()=>void;children:ReactNode}
     <div className="qr-pd-mobile-head"><strong>项目资料</strong><button data-qd-dismiss className="qr-pd-info-trigger" aria-label="关闭项目资料" type="button" onClick={close}><Icon name="close" size={15}/></button></div>
     <div className="qr-pd-facts">{children}</div></dialog>;
 }
-type Props={snapshot:Snapshot;rows:ProjectTreeRow[];header:ReactNode;tab:ProjectDetailTab;
+type Props={openNote:(id:string)=>void;snapshot:Snapshot;rows:ProjectTreeRow[];header:ReactNode;tab:ProjectDetailTab;
   selectTab:(key:ProjectDetailTab)=>void;openTask:(key:string)=>void;openAttention:(id:string)=>void;onEditProject:(id:string)=>void;children:ReactNode};
-export function ProjectDetailReview({snapshot,rows,header,tab,selectTab,openTask,openAttention,onEditProject,children}:Props){
+export function ProjectDetailReview({snapshot,openNote,rows,header,tab,selectTab,openTask,openAttention,onEditProject,children}:Props){
   const [narrow,setNarrow]=useState(()=>matchMedia('(max-width:760px)').matches),[info,setInfo]=useState(false);
   useEffect(()=>{const media=matchMedia('(max-width:760px)');function resize(){setNarrow(media.matches);if(!media.matches)setInfo(false);}
     media.addEventListener('change',resize);resize();return()=>media.removeEventListener('change',resize);},[]);
@@ -120,6 +121,7 @@ export function ProjectDetailReview({snapshot,rows,header,tab,selectTab,openTask
   const facts=<ProjectSideFacts snapshot={snapshot} rows={rows} editProject={editProject} openTask={key=>{setInfo(false);openTask(key);}}/>;
   return <div className="qr-pd-layout"><ProjectDetailMotion tab={tab} select={selectTab} narrow={narrow} showInfo={showInfo}
     header={<>{header}<AttentionCarousel snapshot={snapshot} open={openAttention}/></>}>
+    {(tab==='activity'||tab==='results')&&<ProjectDocuments key={snapshot.project.id} snapshot={snapshot} open={openNote}/>}
     {tab==='activity'&&<ActivityStream snapshot={snapshot} rows={rows} openTask={openTask}/>}
     {tab==='decisions'&&<div className="qr-pd-decisions"><SharedDecisions openTask={openTask}/>
       {!decided.length&&<p className="qr-pd-empty">{sharedDecisionTasks(snapshot).length<2?'至少需要两项任务才能建立共同决定。':'当前没有已建立的共同决定。'}</p>}</div>}

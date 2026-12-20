@@ -1,3 +1,4 @@
+import {currentVenues} from '../../../src/data/venueUpdate';
 import {DocumentImpact} from '../DocumentImpact';
 import {detachedTime} from '../../../src/data/guideRecovery';
 import {ReconcileGuide} from './ReconcileGuide';
@@ -12,7 +13,7 @@ import {planResult,studioPlaces,type StudioMode,type StudioPlace,type StudioTurn
 import {previousAdjustment} from '../../../src/data/dayReflow';
 import {withLiveCovers} from '../../../src/data/placePreview';
 import {tripBrief} from '../../../src/data/tripBrief';
-import {submitStudio,linkedGuide,updateBrief,undoScheduleEdit,watchStudio,studioJob,studioJobs,undoDraft,canSync} from '../../../src/data/studioStore';
+import {submitStudio,linkedGuide,updateBrief,linkStudioProject,undoScheduleEdit,watchStudio,studioJob,studioJobs,undoDraft,canSync} from '../../../src/data/studioStore';
 import {byItem,tripRows} from '../../../src/data/studioTable';
 import {StudioContext,tabs,type Tab,message} from './context';
 import {Explore,Inspiration,PlaceSheet,type ExploreState} from './Explore';
@@ -25,11 +26,13 @@ import {NoteSidebar,useNoteSidebar} from './StudioInspector';
 import type {StudioSubmission} from '../../../src/data/studioStore';
 import {Attach,Choices,ComposeAs,History,Mark} from './StudioTools';
 import {FormatPane,type FormatSource} from './FormatPane';
+import {Projects} from '../worknote/Projects';
 import {TripSetup} from './TripSetup';
 import {Ideas,Bookings,FinishGuide,Proposal} from './Planning';
 import {TripMedia} from './TripMedia';
 import {PlanEditor} from './PlanEditor';
 import {Document,Sources,ExportDocument,TextEditor} from './Document';
+import {Organize} from '../worknote/Organize';
 import {WorkWorkspace} from '../worknote/WorkWorkspace';
 import './studio.css';
 import './workspace.css';
@@ -40,16 +43,21 @@ const glyph:Record<Tab,IconName>={ideas:'bulb',bookings:'bed',media:'picture',bo
 const travelTabs:Tab[]=['ideas','schedule','bookings','media','calendar','map'];
 const secondary:Tab[]=['explore','saved','traffic','inspire','sources','guide'];
 const plain:Tab[]=['body','sources'];
-type Tools={progressId?:string;openTask?:(project:string,task:string)=>void;note:KnowledgeNote;back:()=>void;formatting:FormatSource};
+type Tools={openNote:(id:string)=>void;progressId?:string;openTask?:(project:string,task:string)=>void;note:KnowledgeNote;back:()=>void;formatting:FormatSource};
 
 export function StudioWorkspace(props:Tools&{notes:KnowledgeNote[]}){
   if(props.note.studio?.kind==='note'&&props.note.studio.work)return <WorkWorkspace {...props}/>;
   return <StudioContent {...props}/>;
 }
-function StudioContent({note,back,formatting}:Tools){
+function StudioContent({note,back,formatting,openNote}:Tools){
+  const [output,chooseOutput]=useState<{text?:string;sent?:()=>void}>();
   const studio=note.studio!,plan=note.projectTripPlan;
   const travel=studio.kind==='travel',result=planResult(studio);
-  const {toast}=useWorkdeck();
+  const {toast,projectSnapshots}=useWorkdeck();
+  const [projects,chooseProject]=useState(false);
+  const owner=studio.work?.owner;
+  const parent=projectSnapshots.find(p=>p.project.id===owner?.project);
+  const project=parent?.projectPlanning?.subprojects?.find(g=>g.id===owner?.sub)?.name||parent?.project.name;
   const jobs=useSyncExternalStore(watchStudio,()=>studioJobs(note.id));
   const job=studioJob(note.id);
   const [format,formattingOpen]=useState(!travel&&(formatting.preferred||!!studio.fromExisting||formatting.hasWork));
@@ -67,6 +75,7 @@ function StudioContent({note,back,formatting}:Tools){
   const filters=useRef<{explore:ExploreState;saved:ExploreState}>({explore:{},saved:{}});
   const ideaFilter=useRef<{key?:string;term?:string}>({});
   const savedPositions=useRef<Partial<Record<Tab,number>>>({});
+  const previousDay=useRef<Partial<Record<Tab,number>>>({});
   const [legId,setLeg]=useState<string>();
   const [closedDays,setClosedDays]=useState<Set<string>>(()=>new Set());
   const foldDay=useCallback((key:string,closed:boolean)=>{
@@ -118,14 +127,15 @@ function StudioContent({note,back,formatting}:Tools){
   const notice=useCallback((s:string,error=false)=>toast(s,error?'error':undefined),[toast]);
   const go=useCallback((next:Tab)=>{
     if(main.current)savedPositions.current[tab]=main.current.scrollTop;
+    previousDay.current[tab]=day;
     if(next!=='map'){locate(undefined);mapScope(false)}else if(tab!=='map')remember(tab);
     show(next);
     hide(compact||manualCollapse.current);
-  },[tab,compact]);
+  },[tab,compact,day]);
   const openChat=()=>{manualCollapse.current=false;expand(false);hide(false)};
   const side=useNoteSidebar({note,editing:format&&tab==='body',folded,reveal:openChat,edit:openEdit,
     revealEditor:compact?()=>hide(true):undefined,
-    empty:!formatting.hasWork&&tab==='body',startInChat:!!job||travel});
+    empty:!formatting.hasWork&&tab==='body',startInChat:!!job||travel||!formatting.hasWork});
   const ask=(mode:StudioMode,q:string,pics?:string[],submission?:StudioSubmission)=>{
     side.chat();
     void (async()=>{
@@ -134,19 +144,27 @@ function StudioContent({note,back,formatting}:Tools){
       await submitStudio(target,mode,q,pics,undefined,submission);
     })().catch(e=>notice(message(e),true));
   };
-  const resolved=useMemo(()=>studioPlaces(studio),[studio]);
+  const resolved=useMemo(()=>currentVenues(note.projectTripPlan,studioPlaces(studio),studio.favorites),[studio,note.projectTripPlan]);
   const places=useMemo(()=>jobs?.reduce((list,j)=>withLiveCovers(studio,list,j.id,j.progress.covers),resolved)??resolved,
     [studio,resolved,jobs]);
   // Restore the reader's own scroll position, including when following a pin
   // from a location sheet. A background lookup never changes an unrelated tab.
   useLayoutEffect(()=>{
-    if(main.current)main.current.scrollTop=savedPositions.current[tab]||0;
+    // Schedule positions itself at the requested day/leg during mount. A
+    // scroll offset left over from another day would erase that selection.
+    const changedDay=previousDay.current[tab]!==day;
+    const positioned=tab==='schedule'&&!!plan?.days[day]&&(!!legId||changedDay&&day>0);
+    if(main.current&&!positioned){
+      main.current.scrollTop=changedDay&&['calendar','schedule'].includes(tab)?0:savedPositions.current[tab]||0;
+    }
     nav.current?.querySelector('[aria-selected=true]')?.scrollIntoView({block:'nearest',inline:'nearest'});
   },[tab]);
   useLayoutEffect(()=>{
     if(job){pending.current=job.id;return}
     if(!pending.current)return;
     const done=studio.turns.find(t=>t.id===pending.current);
+    // Late discovery pictures must not switch the reader out of another tab.
+    if(jobs?.some(j=>j.id===pending.current&&j.background)){pending.current=undefined;return}
     if(!done?.result&&!done?.error)return;
     pending.current=undefined;
     if(!done.result)return;
@@ -157,7 +175,7 @@ function StudioContent({note,back,formatting}:Tools){
       else if(!edit)go('body');
       selectDay(0);
     }else if(done.mode==='explore'&&done.result.shape.places.length&&['body','inspire','explore'].includes(tab))go('explore');
-  },[job,studio,go,edit,tab,compact,selectDay]);
+  },[job,jobs,studio,go,edit,tab,compact,selectDay]);
   const name=note.title||'未命名笔记';
   const latest=[...studio.turns].reverse().find(t=>t.applied);
   const items=travel?[...travelTabs,...(completed||studio.generated||studio.fromExisting||tab==='body'?['body' as const]:[]),
@@ -176,9 +194,12 @@ function StudioContent({note,back,formatting}:Tools){
   const table=useMemo(()=>tripRows(note),[note]);
   const entries=useMemo(()=>byItem(table),[table]);
   const tools={note,studio,closedDays,foldDay,plan,result,places,entries,ledger:table.ledger,go,tab,day,selectDay,legId,chooseLeg,busy:!!job,job,jobs,ask,
+    organize:(text?:string,sent?:()=>void)=>chooseOutput({text,sent}),
     brief:()=>configure(true),finish,preview:viewDraft,budget:()=>estimate(true),addMaterial:()=>adding(true),mapDay:(i:number)=>{selectDay(i);mapScope(true);go('map')},open:enter,locate:(p:StudioPlace)=>{locate(p);go('map')},
     arrange:(item:TripItem,day?:number)=>arrange({item,day}),dates:()=>arrange({}),notify:notice};
   return <ReceiptNote.Provider value={note}><StudioContext.Provider value={tools}><NoteSidebar.Provider value={travel?null:side}>
+    {output&&<Organize kind="study" note={note} text={output.text} close={()=>chooseOutput(undefined)} openNote={openNote} sent={output.sent}
+      flush={format?async()=>(await formatting.flush())||note:undefined}/>}
     <section ref={panel} className="qds-work" aria-label="一起梳理与笔记" data-focus={focus||undefined} data-folded={folded||undefined} data-compact={compact||undefined}
       onKeyDown={e=>{
         if(e.key==='Escape'&&!document.querySelector('dialog[open],.qd-popover')){
@@ -190,6 +211,8 @@ function StudioContent({note,back,formatting}:Tools){
         <button className="qds-text" type="button" onClick={back}>帮你记</button>
         <Icon name="chevron-right" size={12}/>
         <button className="qds-name" type="button" onClick={()=>travel&&!completed?configure(true):openEdit()} title={name}>{name}<Icon name="chevron-down" size={12}/></button>
+        {travel&&<button className="qds-text qds-trip-owner" type="button" aria-label={'所属项目'+(project?' · '+project:'')} title={project||'关联项目'} onClick={()=>chooseProject(true)}>
+          <Icon name="folder" size={14}/><span>{project||'关联项目'}</span></button>}
         {!travel&&<DocumentImpact note={note} busy={!!job} flush={format?formatting.flush:async()=>note} ask={text=>ask('note',text)}/>}
         <span className="qds-state"><Icon name="check" size={13}/>{job?'已保存提问':'已存本机'}</span>
         <button type="button" className="qds-icon" title="成稿记录" aria-label="成稿记录" onClick={()=>history(true)}><Mark name="history" size={17}/></button>
@@ -231,7 +254,7 @@ function StudioContent({note,back,formatting}:Tools){
             }}>
               {items.map(t=><button type="button" key={t} role="tab" aria-selected={tab===t}
                 id={'qds-tab-'+t} aria-controls="qds-article" tabIndex={t===tab?0:-1}
-                onClick={()=>{if(t==='map'){locate(undefined);mapScope(false)}go(t)}}>{t==='body'||t==='guide'||t==='saved'||t==='inspire'?<Mark name={t==='inspire'?'guide':t} size={14}/>:<Icon name={glyph[t]} size={14}/>}{tabs[t]}{t==='saved'&&studio.favorites.length>0&&' '+studio.favorites.length}</button>)}
+                onClick={()=>{if(t==='map'){locate(undefined);mapScope(scheduled&&['schedule','body','calendar','traffic','guide'].includes(tab))}go(t)}}>{t==='body'||t==='guide'||t==='saved'||t==='inspire'?<Mark name={t==='inspire'?'guide':t} size={14}/>:<Icon name={glyph[t]} size={14}/>}{tabs[t]}{t==='saved'&&studio.favorites.length>0&&' '+studio.favorites.length}</button>)}
             </nav>
             {(tab==='body'||tab==='guide')&&<DocumentContents key={note.id+'-'+tab} reader={main} plan={plan}
               visitDay={i=>{if(tab==='guide'&&plan?.days[i])foldDay('guide/'+plan.days[i].id,false);selectDay(i)}}/>}
@@ -259,8 +282,9 @@ function StudioContent({note,back,formatting}:Tools){
           </div>
         </div>
       </div>
-      {trip&&<TripSetup editing initial={tripBrief(studio,plan)} close={()=>configure(false)}
-        save={async value=>{await updateBrief(note,value);notice('已保存旅行条件，后续建议会沿用')}}/>}
+      {projects&&<div className="qd-writing"><Projects current={studio.work||{refs:[]}} skip={note.id} close={()=>chooseProject(false)} save={async scope=>{await linkStudioProject(note,scope);notice('已保存项目与参考资料')}}/></div>}
+      {trip&&<TripSetup editing membership={studio.work} noteId={note.id} seed={studio.seed} initial={tripBrief(studio,plan)} close={()=>configure(false)}
+        save={async (value,scope)=>{await updateBrief(note,value,scope);notice('已保存旅行条件，后续建议会沿用')}}/>}
       {finishing&&(diff?<ReconcileGuide remember={restore} close={()=>prepare(false)}/>:<FinishGuide close={()=>prepare(false)}/>)}
       {costs&&<Budget close={()=>estimate(false)}/>}
       {material&&<Attach close={()=>adding(false)}/>}

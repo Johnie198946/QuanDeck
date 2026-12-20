@@ -4,11 +4,17 @@ import {publicLink,readTravelReceipt} from './travel-receipt.mjs';
 import {workPhotos} from './card-pictures.mjs';
 
 const matrix='对比表使用 {type:"matrix",title,cells:[[表头],[逐行内容]]}。每行列数相等，2–6 列，最多 14 条。对象为行，维度为列，公开事实与个人建议分列。第一列只放对象的短名称，案例全名放做法列，详情放来源说明。每格用短句，优先控制在 35 字以内。为每个对象在 sources 里注明行号 row。追加维度时，沿用正在编辑的表格逐格原文和行序，仅补新列，target 填当前表编号。';
-const illustration='绘制原创横版矢量插画。每幅独立设计结构和动作，实际画出使用者描述的具体情境。每幅返回 {type:"illustration",title,text:图注,background:"#RRGGBB",paths:[[路径数据d,填色,描边色,线宽],…]}。画布 640×360，左上为原点。每幅用 20 到 55 条精确的 SVG path 数据，颜色均为六位十六进制或 none。用轮廓、色块、光影、空间和前后遮挡表现杂志内页水准的扁平插画。避免文字。不要 SVG 标签或代码。没有指定数量时做 1 幅，要求几张则画 2 幅。';
-const photo='在线查找与用户场景精准匹配、可追溯的真实照片。返回 photos 数组，尽量有 3 至 5 个不同候选，元素 {title,caption,credit,url,page}。title 是十几字的场景名。credit 只填真实作者和平台，不混入尺寸和许可声明。page 是一张照片的公开详情页，url 是该页能打开的原始图片直链，均为 HTTPS。优先有明确作者、稳定原页和许可的摄影作品，适当用 Pexels、Unsplash 或 Wikimedia Commons 的单幅作品页。请核实作品中可见的物品和人物动作，不清楚的不要补写。能确认单张原页但没有直链可省略 url，由客户端再查该页的主图。不要拼接假地址、搜图结果页、缩略图、示意图、标志或活动海报。不得称参考照是用户项目现场。';
+const illustration='绘制原创横版矢量插画。每幅独立设计结构和动作，实际画出使用者描述的具体情境。每幅返回 {type:"illustration",title,text:图注,background:"#RRGGBB",paths:[[路径数据d,填色,描边色,线宽],…]}。画布 640×360，左上为原点。每幅用 20 到 55 条精确的 SVG path 数据，颜色均为六位十六进制或 none。用轮廓、色块、光影、空间和前后遮挡表现杂志内页水准的扁平插画。严禁用路径绘制汉字、字母、数字或图例。需要流程标注时，按从左到右等宽布局，并额外给 labels 字段，值为纯文本数组，内容根据本次主题撰写，2 至 4 项各不超过 7 个字。客户端在画布下方另排可编辑的文字。不要 SVG 标签或代码。没有指定数量时做 1 幅，要求几张则画 2 幅。';
+const photo='先从用户指定的公开原页和正文已有的对应来源核对。用户只要一张时，找到一张就返回，不额外扩展。仅查与主题直接相关的前几个原页，不反复追查打不开或受限的媒体。每次检索若无合适的稳定直链，说明缺口并及时交还可验证的候选，禁止猜测或补造。在线查找与用户场景精准匹配、可追溯的真实照片。返回 photos 数组，尽量有 3 至 5 个不同候选，元素 {title,caption,credit,url,page}。title 是十几字的场景名。credit 只填真实作者和平台，不混入尺寸和许可声明。page 是一张照片的公开详情页，url 是该页能打开的原始图片直链，均为 HTTPS。优先有明确作者、稳定原页和许可的摄影作品，适当用 Pexels、Unsplash 或 Wikimedia Commons 的单幅作品页。具体展会、品牌、年份、新闻只采用能确认对应现场的官网或报道原页，不用图库替代。请核实作品中可见的物品和人物动作，不清楚的不要补写。能确认单张作品页但没有直链时仅上述图库可以省略 url。报道和官网必须提供在该页 img 或 og:image 中实际出现的 https 直链。不要拼接假地址、搜图结果页、缩略图、示意图、标志或活动海报。不得称参考照是用户项目现场。';
 const flow='流程图每张独立放在 blocks，结构 {type:"flow",title,items:["节点名称",…]}。用 3 至 7 个具体操作节点串联，每个节点约 6 至 14 字。需要多张时分别编排，产出节点用短语点明交付物。';
 const progress='提取用户这次记录的进展，正文里的原句以本次选段为准。同一任务的阶段成果和下一步合用一条原话。只有指向不同任务时才分开写入 updates 数组，每项 {text,match,state,certain,reason}。text 严格摘抄原话的连续片段。match 只填写候选任务编号 T1 等，无依据留空。只有语义唯一且项目吻合时 certain 为 true。state 可以是 running 或 done，明确完成才用 done。reason 是供使用者核对的一句简短理由。不要改变原意、编写新进展或执行项目操作。';
+const publication='这是整篇可编辑初稿。结合作者的思路与要求主动补证、指出矛盾和修正建议。title 为独立标题，不超过 42 字。answer 给作者交代改动与缺口。blocks 直接给成稿，先用一段 {type:"p",text} 提出最有用的判断，分 3 至 6 节 {type:"h",title,level:2}，段落逐个对象，纯文本，最多 24 个块。不要把排版说明写进报告。每节用事实、图解和行动相互支撑。至少做两种可编辑视觉内容，可选重点判断 {type:"quote",text}、矩阵、流程图和 {type:"checklist",title,items:["具体行动",…]}。缺数据不编数字。明确建议、已完成、需要确认的边界。内部项目仅依据给定材料，不能假称笔记已改、任务已派。材料可用时标记原页和时间口径，日期不明时不要写成最新。'+matrix+flow;
+const editionActions=new Set(['study','briefing','management']);
 const guide={
+ study:publication+'按照用户所选的分析方法组织内容。优先核实一手资料、来源日期、地域、币种和样本。不同届的展会、参展意向与成交、厂商声称与独立证据分开。把出处编号写在相应事实后，例如 [1] 对应 sources 第一项。如有可核对的现场图片，在 photos 里给 2 至 4 张不同原页、无签名或鉴权查询参数的 {title,caption,credit,url,page}，page 为真实的出处详情页，url 为 HTTPS 图片直链，图注说明具体年份和场景。不用无关图、标志或虚构的链接替代。让图解说清关键发现。优先用对照矩阵和变化路径串起论证，即使照片不可用仍能读懂。answer 不得承诺图片已插入或能使用，客户端会另行验证。',
+ briefing:publication+'为决策者做一份简明的汇报。每一节对应一个议题。聚焦本期进展、证据、风险、需要拍板的选项和下阶段行动。矩阵要标记状态与依据。已完成必须有材料佐证，建议事项不能计入项目实际完成数。',
+ management:publication+'按交付物和里程碑组织项目执行方案。矩阵列出里程碑、交付物、责任、依赖和验收标准。用流程图展示关键路径，用清单标记下一步。任务状态以当前项目快照为准。未给人名或期限就写待确认，不要编造承诺。',
+ review:'对用户给出的选词标记逐条修订。只给 answer、changes 和实际参考的 sources。changes 必须对应全部标记，每项 {index:标记的原数字编号,text:"替换所选文字的单段纯文本",explanation:"修改理由或待核实项"}。不要带未选的上下文、编辑说明、换行或排版代码。事实修正优先核对公开原文。不足以支持时保留原句并解释。',
  research:'查阅实际公开资料，优先官方原文，逐项给出可核对的来源、关键发现和局限。用户要表格时给出表格，否则用清楚的短段落回答。'+matrix,
  table:matrix+' 必须返回表格。遇到资料缺口写待核实。',photo,illustration,flow,progress,
  list:'将要做的事整理为 {type:"checklist",title,items:["一项任务",…]}，保留原始人名、时间和条件。',
@@ -48,14 +54,15 @@ async function resolvePhotos({recheck,data,work,request,guideText,guard,report,a
  };
  report('photos');
  await add(data.photos);
- if(recheck&&(!pictures.length||(want&&pictures.length<want))){
+ const limited=/只(?:查|看|用|核对|从)|仅(?:查|看|用|限|核对|从)|不(?:要|用)再(?:搜|找)|不要扩大/.test(request.question||'');
+ if(recheck&&!limited&&(!pictures.length||(want&&pictures.length<want))){
    guard();
    const missing=(want||3)-pictures.length;
    report('rechecking',{photoCount:pictures.length});
    try{
      const different=[...pages.keys()].map(k=>new URL(k).pathname.split('/').filter(Boolean).at(-1)?.slice(-30)).filter(Boolean);
      const retry=await ask(guideText+'\n客户端已确认可用 '+pictures.length+' 张，还缺 '+missing+
-      ' 张。再找 '+Math.min(6,missing+2)+' 张不同候选，例如提供单图编号的 Pexels 摄影作品页。避免以下已尝试的作品编号或路径末尾 '+JSON.stringify(different)+'。',undefined,'rechecking',randomUUID());
+      ' 张。再找 '+Math.min(6,missing+2)+' 张不同候选。具体新闻或展会仍要对应年份和地点，不扩大范围。避免以下已尝试的作品编号或路径末尾 '+JSON.stringify(different)+'。',undefined,'rechecking',randomUUID());
      const next=unpackCard(retry.answer);
      if(next?.photos?.length){
        await add(next.photos);
@@ -76,8 +83,9 @@ async function resolvePhotos({recheck,data,work,request,guideText,guard,report,a
    const detail=subjects.length?subjects.join('、')+(count>3?'等':'')+'。':'';
    work.answer='已载入 '+count+' 张参考照片。'+detail+missing;
  }else {
-   work.answer='这次没有载入可用的照片。';
-   work.issue=pages.size?'可从来源查看作品原页，或换一组照片。':'可以换一个来源或补充具体场景。';
+   const explanation=!data.photos?.length&&/未找到|无法确认|未确认|未能|未核|无法核|没有找到|不建议|无法打开|不符|打不开|无法验证|未提供|无法访问/.test(work.answer);
+   work.answer=explanation?work.answer:'这次没有载入可用的照片。';
+   work.issue=pages.size?'可从来源查看作品原页，或换一组照片。':'可以换一个来源，或改用明确标注的示意图。';
  }
 }
 
@@ -94,6 +102,8 @@ export async function workReply({action,ask,stats,report,signal,guard,parseWorkA
  let data=unpackCard(raw);
  let work=parseWorkAnswer(data,provider);
  const valid=()=>!!work&&(
+  editionActions.has(action)?work.blocks.some(b=>b.type==='h')&&work.blocks.some(b=>b.type==='p')&&work.blocks.some(b=>['flow','matrix','checklist','illustration'].includes(b.type)):
+  action==='review'?work.changes?.length:
   action==='progress'?work.updates.length:
   // A structured response with no usable photos is retried by resolvePhotos.
   action==='illustration'||action==='flow'?work.blocks.some(b=>b.type===action):
@@ -110,13 +120,44 @@ export async function workReply({action,ask,stats,report,signal,guard,parseWorkA
  guard();
  if(work&&action==='photo')await resolvePhotos({recheck:!needsRepair,data,work,request,guideText,guard,report,ask,nativeImage,cacheDir,signal,readCardMedia,provider});
  guard();
+ if(work&&editionActions.has(action)){
+   if(!valid())work.issue='初稿缺少可编辑的图表或章节。可补充资料后重试。';
+   const candidates=Array.isArray(data?.photos)?data.photos.slice(0,5):[];
+   const wantsPhoto=/照片|实景|现场图|配图|展会图|摄影/.test(request.question||'')&&!/(?:不要|不需要|不放|不必|无需|去掉|不用).{0,4}(?:照片|实景|现场图|配图|展会图|摄影)/.test(request.question||'');
+   if(candidates.length||wantsPhoto){
+     const images=[];
+     const verify=async entries=>{
+       if(!Array.isArray(entries)||!entries.length)return;
+       report('photos');
+       try{
+         const shots=await workPhotos(entries.slice(0,5),{nativeImage,cacheDir,readCardMedia,signal,hashes:new Set(),
+           progress:n=>report('photos',{photoCount:n})});
+         images.push(...shots.slice(0,2));
+       }catch{guard()}
+     };
+     await verify(candidates);
+     if(!images.length&&wantsPhoto&&!needsRepair&&action==='study'){
+       guard();
+       report('rechecking',{photoCount:0});
+       try{
+         const retry=await ask(workGuide('photo')+'\n只补找和本次研究主题、地点及年份相符的实景。原候选没能载入，请另找 3 个有稳定图片直链的来源，避开签名或鉴权参数、通用图库和往届材料。没有合适的就留空。',undefined,'rechecking',randomUUID(),true);
+         await verify(unpackCard(retry.answer)?.photos);
+       }catch{guard()}
+     }
+     for(const p of images.slice().reverse()){
+       const title=p.subject||p.caption||'资料图片';
+       work.blocks.splice(1,0,{id:randomUUID(),type:'photo',text:title.slice(0,100),provider,images:[{title,caption:p.caption||title,photo:p}]});
+     }
+     work.verifiedImages=images.length;
+   }
+ }
  if(work&&action==='progress')work.blocks=[];
  if(work&&['illustration','flow'].includes(action)){
    work.blocks=work.blocks.filter(b=>b.type===action);
    if(!work.blocks.length)work.issue='本次没有收到可编辑的图形，原文已保留。';
  }
  if(work&&action==='table'&&!work.blocks.some(b=>b.type==='matrix'))work.issue='暂未获得完整表格，可继续追问。';
- if(work&&['research','table'].includes(action)&&work.links.length&&reader){
+ if(work&&['research','table','review','study','briefing','management'].includes(action)&&work.links.length&&reader){
    await Promise.all(work.links.map(async link=>{
      try{
        const page=await reader(link.url);

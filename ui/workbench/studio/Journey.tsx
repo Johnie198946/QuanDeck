@@ -1,7 +1,7 @@
 import {useState,useMemo,useRef} from 'react';
 import {Icon,type IconName} from '../../../src/components/ui/Icon';
 import {newTripItem,type TripItem,type TripDay} from '../../../src/data/tripPlan';
-import {dateNotice,clockLabel,clockMinutes,dayHeading,modeName,travelDay,journeyMode,type JourneyMode} from '../../../src/data/travelStudio';
+import {tripPhotos,dateNotice,clockLabel,clockMinutes,dayHeading,modeName,travelDay,journeyMode,type JourneyMode} from '../../../src/data/travelStudio';
 import {dailyJourney,legNotice,transitUrl,directions,travelConnections,connectionQuestion,visitWindow} from '../../../src/data/maps/studioRoute';
 import {travelMapsUrl} from '../../../src/data/travelRoute';
 import {TripMap} from '../TripMap';
@@ -12,14 +12,15 @@ import {Picture} from './Pictures';
 import {useStudio} from './context';
 
 export const glyph:Record<JourneyMode,IconName>={train:'train',bus:'train',car:'map',bike:'map',walk:'map-pin',boat:'map',flight:'plane',visit:'pin'};
+import {SuggestRoute} from './SuggestRoute';
 export function PlanPrompt(){
-  const {studio,ask,busy,go,dates}=useStudio();
+  const {studio,busy,go,dates}=useStudio();
   return <div className="qds-empty"><Icon name="calendar" size={26}/>
     <h3>{busy?'正在梳理你的需求':'把想去的地方排成每天的路线'}</h3>
     <p>{studio.favorites.length?studio.favorites.length+' 处想去的地方，会和你之前说的偏好一起考虑。':'可以直接按你的想法安排，也可以先选好地点。'}</p>
     <div className="qds-actions"><button type="button" className="qds-action" onClick={()=>go('explore')}>去探索</button>
       <button type="button" className="qds-action" onClick={dates}>自己选日期</button>
-      <button type="button" className="qr-primary-action" disabled={busy} onClick={()=>ask('plan','沿用对话和我想去的地方，先给出逐日路线和交通建议，供我选择。')}>让 Agent 建议</button></div>
+      <SuggestRoute primary/></div>
   </div>;
 }
 export function RouteRibbon({items,pick,index}:{items:TripItem[];pick?:(i:number)=>void;index?:number}){
@@ -80,7 +81,7 @@ function Row({item,prev,i,day,onFocus,active,traffic=false}:{item:TripItem;prev?
   const transit=j&&j.mode!=='visit';
   const notice=legNotice(item,prev),url=directions(item);
   const mark=traffic&&transit?j.basis==='dated'?'有日期来源':j.basis==='reference'?'参考时刻':'建议时段':'';
-  const photos=p?.profile.photos||[];
+  const photos=tripPhotos(p,item);
   return <article className="qds-row" data-active={active||undefined} aria-current={active?true:undefined} data-stop={item.id}>
     {notice&&<div className={notice.risk?'qds-risk':'qds-meta'}>{notice.text}</div>}
     <div className="qds-row-main">
@@ -92,6 +93,7 @@ function Row({item,prev,i,day,onFocus,active,traffic=false}:{item:TripItem;prev?
           {!!mark&&<small className="qds-meta">{mark}</small>}
         </div>
         {(item.confirmedBooking||item.timeLocked)&&<small className="qds-meta">{item.confirmedBooking?'已确认预订':'时间已锁定'}</small>}
+        {item.reviewAddress&&<small className="qds-risk">地址已更新，请核对步行时间和营业时段</small>}
         {item.reviewTime&&<small className="qds-risk">时间有变，请复核原备注和费用</small>}
         {transit&&<span className="qds-leg">{modeName[j.mode]}　{[j.from,j.to].filter(Boolean).join(' → ')}</span>}
         {item.body&&<p>{item.body}</p>}

@@ -1,12 +1,17 @@
+import {desktopHost} from '../../../src/integration/desktop';
+import {mayPin,personalStops,pinMode} from '../../../src/data/maps/personalPin';
+import {PersonalPin} from './PersonalPin';
 import {useMemo,useState,useRef,useLayoutEffect} from 'react';
 import {DialogCloseButton,ModalDialog} from '../../../src/components/ui/ModalDialog';
 import {Icon} from '../../../src/components/ui/Icon';
+import {TravelDates} from './TravelDates';
 import {TripMap} from '../TripMap';
 import {sameMapPlace} from '../../../src/data/maps/replyMapLayers';
-import {dailyJourney,pendingLocations,visitWindow,walkSteps} from '../../../src/data/maps/studioRoute';
-import {usableOpenPoint,singlePinJourney,stopSequence} from '../../../src/data/maps/publicTrip';
+import {mappedVisits} from '../../../src/data/studioSchedule';
+import {dailyJourney,pendingLocations,visitWindow,walkSteps,walkingMap,directions} from '../../../src/data/maps/studioRoute';
+import {usableTripPoint,singlePinJourney,stopSequence} from '../../../src/data/maps/publicTrip';
 import type {GoogleNoteRoute,GoogleNotePoint} from '../../../src/data/noteMap';
-import {modeName,pointUrl,placeItem,travelDay,type StudioPlace} from '../../../src/data/travelStudio';
+import {modeName,pointUrl,tripPhotos,placeItem,travelDay,type StudioPlace} from '../../../src/data/travelStudio';
 import type {TripItem} from '../../../src/data/tripPlan';
 import {Picture} from './Pictures';
 import {useStudio,tabs,type Tab} from './context';
@@ -18,14 +23,21 @@ interface Stop {when?:string;point:GoogleNotePoint;day?:number;item?:TripItem;pl
 type Scope='all'|'places'|number;
 export function MapPage({located,origin,single,keys}:{located?:StudioPlace;origin:Tab;single:boolean;keys?:string[]}){
   const {plan,day,selectDay,places,note,go,arrange,open,studio}=useStudio();
-  const [scope,show]=useState<Scope>(located||!plan||origin==='explore'||origin==='saved'?'places':single?day:'all');
+  const [scope,show]=useState<Scope>(()=>{
+    if(located&&['schedule','calendar','guide','body','traffic'].includes(origin)){
+      const {focusDay}=mappedVisits(plan,located.key,day);
+      if(focusDay!==undefined)return focusDay;
+    }
+    return located||!plan||origin==='explore'||origin==='saved'?'places':single?day:'all';
+  });
   const [index,focus]=useState<number|undefined>();
   const [picking,pick]=useState(false);
+  const [pin,setPin]=useState<{point:GoogleNotePoint;day:number}>();
   const [walking,guide]=useState(false);
   const [showRaw,toggleRaw]=useState(false);
   const list=useRef<HTMLDivElement>(null);
-  const strip=useRef<HTMLDivElement>(null);
-  const {entries,route,steps}=useMemo(()=>{
+  const {entries,route,steps,walkUrl}=useMemo(()=>{
+    let walkUrl:string|undefined;
     let steps:ReturnType<typeof walkSteps>=[];
     const entries:Stop[]=[];
     let route:GoogleNoteRoute|undefined;
@@ -42,32 +54,35 @@ export function MapPage({located,origin,single,keys}:{located?:StudioPlace;origi
     };
     if(scope==='places'){
       const filter=places.filter(p=>(!keys||keys.includes(p.key))&&(origin!=='saved'||studio.favorites.includes(p.key)));
-      const group=located?[located,...filter.filter(p=>p.key!==located.key)]:filter;
-      for(const place of group)entries.push({place,point:place.point});
+      const active=located&&(places.find(p=>p.key===located.key)??located);
+      const group=active?[active,...filter.filter(p=>p.key!==active.key)]:filter;
+      for(const place of group){
+        const {options,onlyDay}=mappedVisits(plan,place.key);
+        entries.push({place,point:place.point,options,item:options[0]?.item,day:onlyDay});
+      }
     }else plan?.days.forEach((d,i)=>{
       if(scope!=='all'&&scope!==i)return;
       const path=dailyJourney(d.items,places);
-      if(scope!=='all'){route=path.route;steps=walkSteps(d.items,path)}
+      if(scope!=='all'){route=path.route;steps=walkSteps(d.items,path);walkUrl=walkingMap(d.items,path)}
       path.stops.forEach((p,k)=>{
         add(p,d.items.find(item=>item.id===path.visitIds[k])!,i,path.activities[k]);
         if(scope==='all')return;
         const incoming=d.items.find(item=>item.journey&&item.journey.mode!=='visit'&&path.stopByItem.get(item.id)===k);
         const row=entries.at(-1)!;
-        if(incoming)row.when=visitWindow(incoming)+' · '+modeName[incoming.journey!.mode];
-        else if(path.activities[k][0])row.when=visitWindow(path.activities[k][0])+' · '+path.activities[k][0].title;
+        const activity=path.activities[k][0];
+        if(activity)row.when=visitWindow(activity)+' · '+activity.title;
+        else if(incoming)row.when=visitWindow(incoming)+' · '+modeName[incoming.journey!.mode];
         else if(!k&&row.item?.visitTime)row.when=row.item.visitTime.start+' 出发';
       });
     });
     // A collection is a set of pins. Only a day carries ordered legs.
     if(!route&&entries.length)route={from:entries[0].point,mode:'transit',legs:[],stops:entries.map(e=>e.point),showSequence:true};
-    return {entries,route,steps};
+    return {entries,route,steps,walkUrl};
   },[located,origin,scope,places,plan,studio.favorites,keys]);
-  const current=Math.max(0,Math.min(entries.length-1,index||0));
+  const selected=located?entries.findIndex(e=>e.place?.key===located.key||
+    e.options?.some(o=>o.item.journey?.placeKey===located.key)):-1;
+  const current=Math.max(0,Math.min(entries.length-1,index??selected));
   const target=entries[current];
-  useLayoutEffect(()=>{
-    const el=strip.current,b=el?.querySelector<HTMLElement>('[aria-pressed=true]');
-    if(el&&b)el.scrollLeft=Math.max(0,b.offsetLeft+b.offsetWidth/2-el.clientWidth/2);
-  },[scope]);
   useLayoutEffect(()=>{
     const row=list.current?.querySelector<HTMLElement>('[aria-pressed=true]');
     if(row?.offsetWidth)row.scrollIntoView({block:'nearest'});
@@ -80,15 +95,25 @@ export function MapPage({located,origin,single,keys}:{located?:StudioPlace;origi
   if(located||origin==='explore'||origin==='saved'||!plan)buttons.push(['places',origin==='saved'&&!located?'想去':'地点']);
   plan?.days.forEach((_,i)=>buttons.push([i,compactDate(travelDay(plan.schedule?.startDate,i),i)]));
   const from=origin==='map'||origin==='body'&&plan&&!located&&!single?'schedule':origin;
-  const unknown=entries.filter(e=>!usableOpenPoint(e.point)&&!e.point.placeId);
+  const unknown=entries.filter(e=>!usableTripPoint(e.point)&&!e.point.placeId);
   const pending=pendingLocations(unknown.map(e=>e.point));
   const sequence=route&&typeof scope==='number'&&singlePinJourney(route)?stopSequence(route):[];
   const options=target?.options||[],multiple=options.length>1;
   const date=(i:number)=>compactDate(travelDay(plan?.schedule?.startDate,i),i);
   const timing=multiple?(options[0].day===options.at(-1)?.day?date(options[0].day)+'　'+
     (options[0].item.visitTime?.start||'')+' · ':'' )+options.length+' 项安排':undefined;
+  const unlocated=target&&unknown.includes(target);
   const guidance=steps.length?<button type="button" className="qds-walk-link" onClick={()=>guide(true)} aria-haspopup="dialog">
     看步行指引 <Icon name="chevron-right" size={13}/></button>:null;
+  const allWalk=walkUrl&&<a className="qds-whole-walk" target="_blank" rel="noreferrer" href={walkUrl}>Google 地图 · 全程步行 <Icon name="external" size={13}/></a>;
+  function pinButton(row:Stop,compact=false){
+    if(row.day===undefined||!mayPin(row.point))return null;
+    const mode=pinMode(personalStops(plan?.days[row.day]?.items||[],row.point),row.point);
+    if(!mode||mode==='rail'&&!desktopHost()?.railStationPoint)return null;
+    const text=mode==='rail'?'查车站':row.point.personalPin?'我的坐标':'补坐标';
+    return <button type="button" className="qds-action qds-pin-add" aria-label={text+' · '+row.point.label} title={text}
+      onClick={()=>setPin({point:row.point,day:row.day!})}>{!compact&&<Icon name="map-pin" size={14}/>}<span>{text}</span></button>;
+  }
   function edit(){
     if(multiple)pick(true);
     else if(target.item)arrange(target.item,target.day);
@@ -105,7 +130,7 @@ export function MapPage({located,origin,single,keys}:{located?:StudioPlace;origi
         <header><strong>{typeof scope==='number'?date(scope)+' · 路线顺序':'地点清单'}</strong>
           <button type="button" onClick={()=>toggleRaw(true)}>查看底图 <Icon name="map" size={14}/></button>
         </header>
-        <p>位置待核，可按名称查找。{guidance}</p>
+        <p>位置待核，可按名称查找。{allWalk}{guidance}</p>
         <ol>{entries.map(({point,place,when,item},i)=><li key={i}>
           <button type="button" aria-pressed={i===current} onClick={()=>focus(i)}>
             <b>{i+1}</b>
@@ -118,19 +143,20 @@ export function MapPage({located,origin,single,keys}:{located?:StudioPlace;origi
     </div>}
     <div className="qds-map-head">
       <button className="qds-btn" type="button" onClick={()=>go(from)}><Icon name="chevron-left" size={13}/>{tabs[from]}</button>
-      <div className="qds-map-tabs" ref={strip}>{buttons.map(([key,text])=>
-        <button key={key} type="button" aria-pressed={scope===key} onClick={()=>choose(key)}>{text}</button>)}</div>
+      <div className="qds-map-tabs" role="group" aria-label="选择地图日期"><TravelDates active={scope}>{buttons.map(([key,text])=>
+        <button key={key} type="button" aria-pressed={scope===key} onClick={()=>choose(key)}>{text}</button>)}</TravelDates></div>
     </div>
     {showRaw&&<button type="button" className="qds-btn qds-raw-back" onClick={()=>toggleRaw(false)}>返回清单</button>}
     {sequence.length>0?<details className="qds-unknown qds-single-pin" key={scope} open>
       <summary>当天路线 · {pending.length} 处坐标待核</summary>
-      {guidance}
+      {allWalk}{guidance}
       <div>{sequence.map(({label,via,index:i})=>{
         const missing=unknown.includes(entries[i]);
         return <div key={i}>
           <button type="button" onClick={()=>focus(i)} aria-pressed={i===current}>
             <b>{i+1}</b><span><strong>{label}</strong><small>{[via,missing?'坐标待核':'已定位'].filter(Boolean).join(' · ')}</small></span>
           </button>
+          {missing&&pinButton(entries[i],true)}
           {missing&&<a href={pointUrl(entries[i].point)} target="_blank" title="在地图中查找" aria-label={'在地图中查找'+label} rel="noreferrer">↗</a>}
         </div>;
       })}</div>
@@ -140,17 +166,19 @@ export function MapPage({located,origin,single,keys}:{located?:StudioPlace;origi
         const i=entries.indexOf(e);
         return <div className="qds-unknown-choice" key={i}>
           <button type="button" aria-pressed={current===i} onClick={()=>focus(i)}>{i+1}　{e.point.label}</button>
+          {pinButton(e,true)}
           <a href={pointUrl(e.point)} target="_blank" rel="noreferrer" aria-label={'在地图中查找'+e.point.label}>↗</a>
         </div>
       })}</div>
     </details>}
-    {!showRaw&&steps.length>0&&!sequence.length&&<div className="qds-walk-shortcut">{guidance}</div>}
+    {!showRaw&&(guidance||walkUrl)&&!sequence.length&&entries.length!==unknown.length&&<div className="qds-walk-shortcut">{allWalk}{guidance}</div>}
     {target&&<div className="qds-map-card" aria-live="polite" onKeyDown={e=>{
       if(e.key==='ArrowRight'||e.key==='ArrowLeft'){e.preventDefault();step(e.key==='ArrowRight'?1:-1)}
     }}>
       <button className="qds-card-link" type="button" onClick={()=>target.place?open(target.place):edit()}>
         {target.place?.profile.photos.length?<span className="qds-visual"><Picture key={target.place.key} photos={target.place.profile.photos} alt={target.place.name}/></span>:<span className="qds-mode"><Icon name="map-pin" size={20}/></span>}
         <span><strong>{target.place?.name||target.point.label}</strong><small>
+          {unlocated&&target.point.kind!=='公交站区'?'坐标待核 · ':null}
           {target.point.kind==='公交站区'?'站区参考 · 上车方向和站台待核实':timing||target.when||<>{target.day!==undefined?date(target.day)+'　'+(target.item?.visitTime?.start||'')+' · ':''}
           {target.place?.pinLabel||target.place?.kind||target.item?.title||target.point.kind}</>}</small></span>
       </button>
@@ -158,14 +186,17 @@ export function MapPage({located,origin,single,keys}:{located?:StudioPlace;origi
         <button type="button" className="qds-icon" aria-label="上一站" onClick={()=>step(-1)}><Icon name="chevron-left" size={14}/></button>{current+1}/{entries.length}
         <button type="button" className="qds-icon" aria-label="下一站" onClick={()=>step(1)}><Icon name="chevron-right" size={14}/></button>
       </div>}
-      <button type="button" className="qr-primary-action" aria-label={target.item?'调整当天安排':'安排到日程'} onClick={edit} aria-haspopup={multiple?'dialog':undefined}><Icon name="calendar" size={14}/><span>{target.item?'改排':'安排'}</span></button>
+      {pinButton(target)}
+      <button type="button" className="qr-primary-action" aria-label={multiple?'选择要调整的安排':target.item?'调整当天安排':'安排到日程'} onClick={edit} aria-haspopup={multiple?'dialog':undefined}><Icon name="calendar" size={14}/><span>{target.item?'改排':'安排'}</span></button>
     </div>}
+    {pin&&<PersonalPin point={pin.point} day={pin.day} close={()=>setPin(undefined)}/>}
     {walking&&typeof scope==='number'&&steps.length>0&&<ModalDialog className="qds-modal qds-walk-sheet" aria-label="步行指引" onDismiss={()=>guide(false)} dismissOnBackdrop>
       <header><strong>{date(scope)} · 步行指引</strong><DialogCloseButton label="返回地图" onClick={()=>guide(false)}/></header>
       <div className="qds-dialog-scroll">
-        <p>部分地点还没有准确坐标。按当天安排和沿途标志辨认，遇到封路请折返。</p>
+        <p>部分地点还没有准确坐标。按当天安排和沿途标志辨认，遇到封路请折返。</p>{allWalk}
         <ol>{steps.map(({item,from,to,stop})=>{
-          const place=entries[stop]?.place,photo=place?.profile.photos[0];
+          const place=entries[stop]?.place,photo=tripPhotos(place,item)[0];
+          const href=from&&directions(item);
           const info=place?.profile,source=place?.sources.find(s=>/^https:\/\/[^\s/]+\//.test(s[2]));
           const details=[item.body,!from&&info?.tips].filter((v,i,a)=>v&&a.indexOf(v)===i);
           return <li key={item.id}>
@@ -175,6 +206,7 @@ export function MapPage({located,origin,single,keys}:{located?:StudioPlace;origi
               <strong>{from?from.label+' → '+to.label:item.title}</strong><Icon name="map-pin" size={15}/>
             </button>
             {details.map((v,i)=><p key={i}>{v}</p>)}
+            {href&&<a className="qds-leg-walk" target="_blank" rel="noreferrer" href={href}>查这段步行路线 ↗</a>}
             {source&&<a target="_blank" rel="noreferrer" href={source[2]}>{source[1]||'查看当地导览'} ↗</a>}
           </li>
         })}</ol>

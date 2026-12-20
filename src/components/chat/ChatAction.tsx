@@ -171,17 +171,17 @@ export function ChatAction({request,close,change,saved,go,navigate,projects,loca
     const existing=note?.studio?tripBrief(note.studio,note.projectTripPlan):note?suggestBrief(note.title):undefined;
     const initial=chatTripBrief(call.text||'',existing);
     const clips=referenceClips(references);
-    return <TripSetup initial={initial} editing={editing} close={close} saveOnly={!connected}
-      context={clips.length?'将带入 '+clips.length+' 条历史参考，保留原行程。':undefined} save={async info=>{
+    return <TripSetup initial={initial} editing={editing} seed={call.text||''} membership={editing?note?.studio?.work:undefined} noteId={editing?note?.id:undefined} close={close} saveOnly={!connected}
+      context={clips.length?'将带入 '+clips.length+' 条历史参考，保留原行程。':undefined} save={async (info,work,idea)=>{
         if(editing&&note){
           const current=await checkedNote(note.id,call.expectedRevision??note.revision);
           if(current.projectTripPlan?.revision!==note.projectTripPlan?.revision)throw Error('行程已变更，请重新打开。');
-          await updateBrief(note,info);
+          await updateBrief(note,info,work);
           saved({label:'已更新「'+note.title+'」的旅行条件',target:{page:'notes',id:note.id}});
           return;
         }
-        const question=call.text?.trim()||'想去'+info.destination+'，'+info.when+'，'+info.companions+'。一起看看有哪些玩法。';
-        const n=await createStudio(blankNote(id),question,true,false,undefined,clips,undefined,undefined,info);
+        const question=idea||'想去'+info.destination+'，'+info.when+'，'+info.companions+'。一起看看有哪些玩法。';
+        const n=await createStudio(blankNote(id),question,true,false,undefined,clips,undefined,work,info);
         saved({label:'已创建「'+n.title+'」',target:{page:'notes',id:n.id}});
         if(connected)void submitStudio(n,'ideas',question).catch(e=>toast(e instanceof Error?e.message:'请在旅行笔记里重试','error'));
       }}/>;

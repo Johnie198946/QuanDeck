@@ -38,6 +38,11 @@ export function saveWriting(note:KnowledgeNote,p:Paper,visit:string,offer?:WorkO
    if(current.revision!==note.revision||!s.work)throw Error('另一处已经修改了正文。本页保留了你的草稿，请复制后再重新打开。');
    const info=s.work;
    if(offer){
+     if((offer.edition||offer.changes)&&offer.owner!==scopeKey(info.owner))throw Error('所属项目已经改变。请在当前项目中重新发起。');
+     if(offer.edition){
+       if(offer.edition.revision!==current.revision)throw Error('起草后你又修改过正文。请基于最新版本重新起草，或从预览中复制需要的内容。');
+       if(!current.history.some(h=>h.revision===current.revision))current.history.push({revision:current.revision,title:current.title,body:current.body,at:current.updatedAt});
+     }
      if(Object.prototype.hasOwnProperty.call(info.adopted||{},offer.id))throw Error('这条建议已经写入。');
      const updates=syncItems(offer,scopeKey(info.owner));
      if(!updates.length&&offer.alsoBody===false)throw Error('请选择写入正文或同步任务。');

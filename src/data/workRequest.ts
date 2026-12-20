@@ -1,12 +1,16 @@
 import type {KnowledgeNote} from './knowledgeNotes';
 import type {StudioTurn} from './travelStudio';
 import {readableDocument} from './documentText';
+import {editionContext,editionNames,isEdition,matchingChanges,remarkContext} from './workEditions';
 import {newBlock,scopeKey,type WorkAction,type WorkAnswer,type WorkBlock,type WorkQuote,type WorkScope,type WorkOffer,type WorkSelection} from './workNote';
 import {type WorkDirectory,type WorkTarget,matchUpdates,candidates,pathFor} from './projections/workWriting';
 import {readPaper,recommend,workQuoteSelection,type Paper} from './workPaper';
 
 export function writingIntent(text:string,chosen?:WorkAction,q?:WorkQuote):WorkAction{
  if(chosen&&chosen!=='talk'&&!(chosen==='research'&&/对比表|表格|矩阵|比较表/.test(text)))return chosen;
+ if(/(?:做|起草|开始|整理成|写|生成).{0,12}(?:研究报告|调研报告|洞察报告)/.test(text))return 'study';
+ if(/(?:写|起草|整理成|准备|生成).{0,10}(?:工作汇报|项目汇报|周报|月报)/.test(text))return 'briefing';
+ if(/(?:整理成|制作|起草|生成).{0,10}(?:项目管理|项目计划|项目看板)/.test(text))return 'management';
  if(/写进展|记录进展|记为进展|记进展|回填|同步.{0,10}任务|更新.{0,6}进展|^进展[：:]/.test(text))return 'progress';
  if(/流程图|流程示意|画.{0,12}流程/.test(text))return 'flow';
  if(/插画|手绘|画一[张幅组]|生成.{0,8}配图/.test(text))return 'illustration';
@@ -30,16 +34,17 @@ function tableFor(p:Paper,q:string,cursor?:string){
  if(target)return target;
  if(/再加|补充|按.{0,6}表|原表|这个表|这张表|上一张|[增添补加改删]加?.{0,6}[行列]|第.{1,3}列|更新表/.test(q))return tables.at(-1);
 }
-export function requestWork(note:KnowledgeNote,dir:WorkDirectory,question:string,hint?:WorkAction,cursor?:string,quote?:WorkQuote,paper=readPaper(note),draftTable?:WorkBlock):WorkInput{
+export function requestWork(note:KnowledgeNote,dir:WorkDirectory,question:string,hint?:WorkAction,cursor?:string,quote?:WorkQuote,paper=readPaper(note),draftTable?:WorkBlock,extras:Pick<WorkSelection,'remarks'|'lens'>={}):WorkInput{
  const {studio}=note;
  if(!studio?.work)throw Error('请重新打开工作笔记。');
  const {owner,refs}=studio.work;
- const action=writingIntent(question,hint,quote);
+ const action=extras.remarks?.length?'review':writingIntent(question,hint,quote);
+ if(action==='review'&&!extras.remarks?.length)throw Error('请先选中要修改的字句并添加标记。');
  const base=action==='table'?tableFor(paper,question,cursor):undefined;
  const current=base||draftTable;
  const project=dir.projects.find(p=>p.id===scopeKey(owner));
  if(owner&&!project)throw Error('所属项目不可用，请重新选择。');
- const selection:WorkSelection={action,cursor,quote,owner:scopeKey(owner),refs:refs.map(v=>v.key),base};
+ const selection:WorkSelection={action,cursor,quote,remarks:extras.remarks,lens:action==='study'?extras.lens||'insight':undefined,revision:note.revision,owner:scopeKey(owner),refs:refs.map(v=>v.key),base};
  if(quote)selection.anchor=workQuoteSelection(paper.blocks,quote,note.body);
  const options=action==='progress'?candidates(dir,owner,question+' '+(quote?.range||''),refs):[];
  const table=current&&action==='table'?JSON.stringify({id:current.id,title:current.text,cells:current.cells,sources:current.sources?.map(s=>s.url)}):'';
@@ -47,6 +52,8 @@ export function requestWork(note:KnowledgeNote,dir:WorkDirectory,question:string
  const parts=[
    '工作笔记 '+JSON.stringify(note.title),
    project&&'当前归属 '+[project.group,project.title].filter(Boolean).join(' / '),
+   editionContext(action,selection.lens,dir.tasks,owner),
+   selection.remarks?.length&&remarkContext(selection.remarks,paper.blocks),
    quote&&'本次选段 '+JSON.stringify(quote.range.slice(0,3500)),
    table&&'表格当前内容，包括用户手工修改 '+table,
    options.length&&'允许建议对应的任务 '+JSON.stringify(options.map((t,i)=>['T'+(i+1),pathFor(t).slice(0,135),t.status])),
@@ -61,6 +68,17 @@ export function requestWork(note:KnowledgeNote,dir:WorkDirectory,question:string
  const doc=trimText(readableDocument(note.body),8000),sections=paper.blocks.filter(b=>b.type==='h').map(b=>b.text).join(' / ').slice(0,370);
  const data=[parts,'已有小节 '+sections];
  let remaining=11950-data.join('\n').length;
+ const inherited=studio.work.sourceNote;
+ if(isEdition(action)&&inherited?.links?.length){
+   const links=inherited.links.map((l,i)=>JSON.stringify([i+1,l.title,l.url]));
+   let room=Math.min(2860,Math.floor(remaining*.43));
+   const included=[];
+   for(const line of links){if(line.length>room)break;room-=line.length+1;included.push(line)}
+   if(included.length){
+     data.push('来自已选原稿的公开资料。逐一核对，沿用事实时将对应原页加入本次 sources，按新稿顺序重新编号。不要沿用未核实的数字和图注。',...included);
+     remaining=11950-data.join('\n').length;
+   }
+ }
  const recent=history.join('\n');
  if(recent){data.push('往轮讨论，最近一轮在前 '+recent.slice(0,Math.min(4200,Math.floor(remaining*.63))));remaining=11950-data.join('\n').length}
  data.push('正在编辑的正文 '+(doc.length<=remaining?doc:doc.slice(0,Math.ceil(remaining*.58))+'\n…\n'+doc.slice(-Math.floor(remaining*.41))));
@@ -87,6 +105,20 @@ function retainedEdit(base:WorkBlock,proposal:WorkBlock,q:string){
 export function makeOffer(input:WorkInput,result:WorkAnswer,turnId:string):WorkOffer|undefined{
  const {question,paper,options,selection:{action,cursor,quote,base,owner}}=input;
  const [b,...rest]=result.blocks;
+ if(action==='review'){
+   const changes=matchingChanges(input.selection.remarks||[],result);
+   if(!changes?.length){result.issue='回复未能逐条对应标记，原文已保留。请重试。';return}
+   return {id:turnId,data:newBlock('p',changes.length+' 处修改建议'),changes,owner,
+     to:{label:'逐处核对',after:changes[0].quote.id}};
+ }
+ if(isEdition(action)){
+   if(result.issue||!b||!result.blocks.some(x=>x.type==='h')||!result.blocks.some(x=>x.type==='p')){
+     result.issue||='未收到完整初稿，原文已保留。可以补充要求再试。';return;
+   }
+   const title=result.title||paper.title;
+   return {id:turnId,data:b,additional:rest,owner,edition:{kind:action,turn:turnId,lens:input.selection.lens,title,revision:input.selection.revision!},
+     to:{label:editionNames[action]+' · 整篇预览',after:''}};
+ }
  if(action==='progress'){
    const text=quote?.range||question.trim();
    if(text.length>2000)throw Error('请分次记录，每次最多 2000 字。');
@@ -113,7 +145,7 @@ export function turnOffer(t:StudioTurn,p:Paper):WorkOffer|undefined{
  const result=t.result;
  if(!result)return;
  if(t.work?.offer)return t.work.offer;
- if(t.work?.action==='progress'||result.work?.issue)return;
+ if(t.work?.action==='progress'||t.work?.action==='review'||isEdition(t.work?.action)||result.work?.issue)return;
  const answer=result.work?.answer||result.shape.answer;
  if(!answer.trim())return;
  const data=newBlock('p',answer,{id:t.id});

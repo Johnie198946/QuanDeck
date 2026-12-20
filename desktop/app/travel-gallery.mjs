@@ -1,6 +1,6 @@
 import {diningPoint} from './travel-directory.mjs';
 import {readPhotoPage,readPublicStoryImage} from './knowledge-source.mjs';
-import {bathArticle,bathPhotos,propertyGallery,propertyPhotos,readPropertyGallery,offTopicPhoto,subjectPhotos} from './travel-albums.mjs';
+import {eatery,bathArticle,bathPhotos,propertyGallery,propertyPhotos,readPropertyGallery,offTopicPhoto,subjectPhotos} from './travel-albums.mjs';
 import {publicLink} from './travel-receipt.mjs';
 import {commonsPictures,safePhoto,sameGallerySubject,tourismArticle} from './travel-evidence.mjs';
 import {createHash} from 'node:crypto';
@@ -203,7 +203,11 @@ export function separateAlbums(shape){
   const ordered=shape.profiles.slice().sort((a,b)=>a.photos.length-b.photos.length);
   for(const p of ordered){
     const faces=new Map();
-    const kind=shape.places?.find(v=>v[0]===p.id)?.[3];
+    const place=shape.places?.find(v=>v[0]===p.id);
+    const kind=place?.[3];
+    // Last guard also covers Agent supplements and card attachments.
+    if(place&&eatery.test(kind))
+      p.photos=subjectPhotos(p.photos,place,p.aliases);
     const unique=photo=>{
       if(!publicLink(photo.url)||offTopicPhoto(photo.url+' '+photo.page+' '+photo.caption,kind))return false;
       const key=photoKey(photo.url);

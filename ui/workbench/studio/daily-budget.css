@@ -1,0 +1,15 @@
+.qds-budget .qds-fill-budget{margin-top:14px;border:1px solid var(--qds-line);border-radius:12px;padding:10px 14px;font-size:13px;line-height:1.55}
+.qds-budget .qds-fill-budget summary,.qds-apply-all,.qds-edit-range{display:flex;align-items:center;gap:8px;cursor:pointer}
+.qds-budget .qds-fill-budget summary b{margin-right:auto;font-weight:590}
+.qds-fill-budget summary::-webkit-details-marker{display:none}
+.qds-fill-budget[open] summary>svg:last-child{transform:rotate(180deg)}
+.qds-budget .qds-fill-budget select,.qds-budget .qds-fill-budget input:not([type=checkbox]){background:var(--qr-surface);color:var(--qr-copy);border:1px solid var(--qr-line);border-radius:8px;padding:7px;min-width:0;width:100%;font:inherit;height:36px}
+.qds-fill-budget>select{margin-block:12px}
+.qds-day-estimate{display:grid;gap:7px;overflow-wrap:anywhere}
+.qds-day-estimate small{line-height:1.65}
+.qds-day-estimate a{color:var(--qr-sienna)}
+.qds-day-estimate .qds-range{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(110px,100%),1fr));gap:8px}
+.qds-range label{display:grid;gap:4px;min-width:0}
+.qds-fill-budget .qds-apply-all input{accent-color:var(--qr-sienna);height:15px;width:15px}
+.qds-edit-range{justify-content:end;flex-wrap:wrap;cursor:default}
+.qds-edit-range>.qds-text{margin-right:auto}

@@ -11,8 +11,8 @@ import { ReviewDatePicker } from './ReviewDatePicker';
 import { ReviewTimePicker } from './ReviewTimePicker';
 import './schedule-review.css';
 
-export function ScheduleTodoComposer({ date, initial, seed, allowProject, defaultMinutes=0, durationLocked=false, defaultTime = '', allowAllDay = true, close, onSave }: {
-  date: string;
+export function ScheduleTodoComposer({ date, initial, seed, initialProject, allowProject, defaultMinutes=0, durationLocked=false, defaultTime = '', allowAllDay = true, close, onSave }: {
+  date: string; initialProject?:string;
   initial?: {title: string; time: string}; seed?:string;
   defaultTime?: string; defaultMinutes?:number; durationLocked?:boolean;
   allowAllDay?: boolean;
@@ -22,7 +22,7 @@ export function ScheduleTodoComposer({ date, initial, seed, allowProject, defaul
 }) {
   const {projectSnapshots}=useWorkdeck();
   const projects=projectSnapshots.filter(row=>!row.project.deletedAt);
-  const [projectId,choose]=useState('');
+  const [projectId,choose]=useState(projects.find(s=>s.project.id===initialProject)?.project.id||'');
   const heading = initial ? '编辑日程' : '新建待办';
   const dialog = useRef<HTMLDialogElement>(null);
   const dateButton = useRef<HTMLButtonElement>(null), timeButton = useRef<HTMLButtonElement>(null);
@@ -97,21 +97,14 @@ export function ScheduleTodoComposer({ date, initial, seed, allowProject, defaul
   </dialog>;
 }
 
-/** Keep the date, title and transition from personal to project work identical
- * when editing a note line or the same appointment on the home page. */
-export function EditScheduleTodo({entry,close,onMove,onSaved,proposed}:{
-  proposed?:{date?:string;time?:string};onSaved?:()=>void;
-  entry:AgendaEntry;close:()=>void;onMove?:(day:string)=>void;
-}){
+/** The day grid, week grid and full form use identical commands, expected
+ * values, and stable ids even if registering a project needs a retry. */
+export function useScheduleCommands(zone:string){
   const {api,refreshProjects,toast}=useWorkdeck();
-  const zone=Intl.DateTimeFormat().resolvedOptions().timeZone;
-  const date=scheduleDate(entry,zone);
-  const initialTime=entry.dayEnd&&date!==dateInZone(entry.at,zone)?'':timeInZone(entry.at,zone);
-  return <ScheduleTodoComposer date={proposed?.date||date} initial={{title:entry.title,time:proposed?.time??initialTime}}
-    allowProject={'noteId' in entry&&!entry.done&&!entry.followup&&!entry.linkedTask&&!entry.splitStatus}
-    allowAllDay={entry.end===undefined} close={close}
-    durationLocked={entry.end!==undefined} defaultMinutes={entry.end!==undefined?Math.round((entry.end-entry.at)/60000):entry.reservedMinutes??0}
-    onSave={async(title,day,time,projectId,minutes=0)=>{
+  return {
+    async revise(entry:AgendaEntry,title:string,day:string,time:string,projectId?:string,minutes=0){
+      const date=scheduleDate(entry,zone);
+      const initialTime=entry.dayEnd&&date!==dateInZone(entry.at,zone)?'':timeInZone(entry.at,zone);
       const timeChanged=day!==date||time!==initialTime;
       const at=timeChanged?Date.parse(instant(time||'24:00',day,zone)):entry.at;
       const edit={title,at,dayEnd:!time,timeChanged,expectedAt:entry.at,expectedTitle:entry.title,
@@ -121,35 +114,59 @@ export function EditScheduleTodo({entry,close,onMove,onSaved,proposed}:{
         await editScheduleTodo(entry.noteId,entry.todoId,edit);
         if(projectId){
           try{await registerProjectTodo(api,projectId,{noteId:entry.noteId,todoId:entry.todoId});}
-          catch(cause){close();toast('日程已更新。'+(cause instanceof Error?cause.message:'未能关联项目。'),'error');return;}
+          catch(cause){toast('日程已更新。'+(cause instanceof Error?cause.message:'未能关联项目。'),'error');return;}
         }
       }else await api.editAgendaPlan(entry.planId,edit,entry.projectId);
       if(entry.linkedTask?.plan||projectId||'planId' in entry)
         await refreshProjects().catch(()=>toast('已保存，项目列表暂未刷新。','error'));
-      close();
-      onSaved?.();
-      if(timeChanged)onMove?.(day);
       toast('日程已保存');
-    }}/>;
-}
-
-export function CreateScheduleDialog({draft,zone,seed,close,onSaved}:{
-  draft:{date:string;time:string;minutes?:number;id:string};zone:string;seed?:string;close:()=>void;
-  onSaved:(day:string,ref:{noteId:string;todoId:string})=>void;
-}){
-  const {api,refreshProjects,toast}=useWorkdeck();
-  return <ScheduleTodoComposer date={draft.date} seed={seed} allowProject defaultMinutes={draft.minutes} defaultTime={draft.time} close={close} onSave={async (title,day,time,projectId,minutes)=>{
-      const ref=await createScheduleTodo(title,day,time,zone,draft.id,minutes);
+      return timeChanged;
+    },
+    async create(id:string,title:string,day:string,time:string,projectId?:string,minutes=0){
+      const ref=await createScheduleTodo(title,day,time,zone,id,minutes);
       if(projectId){
         try{await registerProjectTodo(api,projectId,ref);}
         catch(error){throw Error('待办已保存在日程里，可重试关联。'+(error instanceof Error?error.message:''));}
         await refreshProjects().catch(()=>toast('已保存，项目列表暂未刷新。','error'));
       }
+      return ref;
+    }
+  };
+}
+
+/** Keep the date, title and transition from personal to project work identical
+ * when editing a note line or the same appointment on the home page. */
+export function EditScheduleTodo({entry,close,onMove,onSaved,proposed}:{
+  proposed?:{date?:string;time?:string};onSaved?:()=>void;
+  entry:AgendaEntry;close:()=>void;onMove?:(day:string)=>void;
+}){
+  const zone=Intl.DateTimeFormat().resolvedOptions().timeZone;
+  const {revise}=useScheduleCommands(zone);
+  const date=scheduleDate(entry,zone);
+  const initialTime=entry.dayEnd&&date!==dateInZone(entry.at,zone)?'':timeInZone(entry.at,zone);
+  return <ScheduleTodoComposer date={proposed?.date||date} initial={{title:entry.title,time:proposed?.time??initialTime}}
+    allowProject={'noteId' in entry&&!entry.done&&!entry.followup&&!entry.linkedTask&&!entry.splitStatus}
+    allowAllDay={entry.end===undefined} close={close}
+    durationLocked={entry.end!==undefined} defaultMinutes={entry.end!==undefined?Math.round((entry.end-entry.at)/60000):entry.reservedMinutes??0}
+    onSave={async(title,day,time,projectId,minutes=0)=>{
+      const moved=await revise(entry,title,day,time,projectId,minutes);
+      close();onSaved?.();if(moved)onMove?.(day);
+    }}/>;
+}
+
+export function CreateScheduleDialog({draft,zone,seed,initialProject,close,onSaved}:{
+  draft:{date:string;time:string;minutes?:number;id:string};zone:string;seed?:string;initialProject?:string;close:()=>void;
+  onSaved:(day:string,ref:{noteId:string;todoId:string})=>void;
+}){
+  const {create}=useScheduleCommands(zone);
+  return <ScheduleTodoComposer initialProject={initialProject} date={draft.date} seed={seed} allowProject defaultMinutes={draft.minutes} defaultTime={draft.time} close={close} onSave={async (title,day,time,projectId,minutes)=>{
+      const ref=await create(draft.id,title,day,time,projectId,minutes);
       onSaved(day,ref);close();
     }}/>;
 }
 
-export function NewScheduleTodo({ date, zone, onSaved, seed, launcher }: {
+export function NewScheduleTodo({ date, zone, onSaved, seed, launcher,initialProject }: {
+  initialProject?:string;
   launcher?: (open:(slot?:{date:string;time:string;minutes:number})=>void)=>React.ReactNode;
   date?: string; zone: string; seed?:string; onSaved: (day: string) => void;
 }) {
@@ -167,6 +184,6 @@ export function NewScheduleTodo({ date, zone, onSaved, seed, launcher }: {
     {launcher?launcher(open):<button ref={trigger} type="button" className={seed!==undefined?'qds-action':'qr-schedule-add qr-primary-action'} aria-label={seed!==undefined?'新建待办':'添加日程'} title="添加日程" aria-haspopup="dialog" aria-expanded={!!draft} onClick={()=>open()}>
       {seed!==undefined?<><Icon name="calendar-plus" size={16}/>待办</>:<><Icon name="plus" size={17}/><span>添加日程</span></>}
     </button>}
-    {draft && <CreateScheduleDialog zone={zone} seed={seed} draft={draft} close={close} onSaved={onSaved}/>}
+    {draft && <CreateScheduleDialog initialProject={initialProject} zone={zone} seed={seed} draft={draft} close={close} onSaved={onSaved}/>}
   </>;
 }

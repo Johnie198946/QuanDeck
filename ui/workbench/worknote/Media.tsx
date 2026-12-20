@@ -28,6 +28,11 @@ export function Media({data:b,change,preview}:{data:Block;change:(v:Block)=>void
  const update=(field:Partial<WorkImage>)=>change({...b,text:field.title||b.text,images:list.map((v,i)=>i===at?{...v,...field}:v)});
  return <div className="workMedia">
    <figure><Visual image={v}/></figure>
+   {!!v.drawing?.labels?.length&&<details className="qd-art-labels">
+     <summary>编辑图中标注</summary><div>{v.drawing.labels.map((label,index)=>
+       <input key={index} maxLength={9} aria-label={'插画标注 '+(index+1)} value={label}
+         onChange={e=>update({drawing:{...v.drawing!,labels:v.drawing!.labels!.map((t,i)=>index===i?e.target.value:t)}})}/>)}</div>
+   </details>}
    {list.length>1&&<div className="imageChoices">{list.map((m,i)=>
      <div key={i}><button aria-pressed={i===at} onClick={()=>viewImage(i)} title={gallery.length>1?'查看图片':'选择这张图'} aria-label={'查看第 '+(i+1)+' 张 · '+m.title}><Visual image={m}/></button>
      <button className="chooseImage" aria-pressed={gallery.includes(i)} aria-label={'选择第 '+(i+1)+' 张'+m.title}

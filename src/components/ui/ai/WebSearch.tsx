@@ -4,6 +4,7 @@ import {useEffect, useId, useMemo, useRef, useState, type ReactNode, type Pointe
 import {AnimatePresence, animate, motion, useMotionValue, type AnimationPlaybackControls, type Transition, type Variants} from 'motion/react';
 import {Icon} from '../Icon';
 import {useReducedEffects} from '../useReducedEffects';
+import {ElapsedTime} from './LatticeLoader';
 import {Shimmer} from './InlineAiStatus';
 import {webSources, type WebSource, type SourceRow} from './webSources';
 import './web-search.css';
@@ -225,8 +226,8 @@ function SourceCard({source,index,reduced}:{source:WebSource;index:number;reduce
 }
 
 const empty:SourceRow[]=[];
-type Props = {rows?:readonly SourceRow[]; searching?:boolean; label?:string; defaultOpen?:boolean; children?:ReactNode};
-export function WebSearch({rows=empty,searching=false,label,defaultOpen=false,children}:Props) {
+type Props = {startedAt?:string;rows?:readonly SourceRow[]; searching?:boolean; label?:string; defaultOpen?:boolean; children?:ReactNode};
+export function WebSearch({startedAt,rows=empty,searching=false,label,defaultOpen=false,children}:Props) {
   const sources = useMemo(()=>webSources(rows),[rows]);
   const reduced = useReducedEffects();
   const [manual, toggle] = useState<boolean>();
@@ -256,6 +257,7 @@ export function WebSearch({rows=empty,searching=false,label,defaultOpen=false,ch
       </span>
       {!!count && <FaviconStack sources={sources} size={17} reduced={reduced}/>}
       {searching && !!count && <span className="qd-web-count">{count}</span>}
+      {searching && startedAt && Number.isFinite(Date.parse(startedAt)) && <ElapsedTime start={Date.parse(startedAt)}/>}
       <motion.span className="qd-web-fold" initial={false} animate={{rotate:open?180:0}} transition={reduced?INSTANT:SWAP}>
         <Icon name="chevron-down" size={13}/>
       </motion.span>

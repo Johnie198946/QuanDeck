@@ -1,0 +1,15 @@
+dialog.qds-modal.qds-personal-pin[open]{width:min(450px,calc(100vw - 32px));font:400 14px/1.55 var(--font-sans,system-ui)}
+.qds-personal-pin :is(small,p,time){font-size:13px;color:var(--qr-muted)}
+.qds-personal-pin .qds-dialog-scroll h3{font-weight:600;font-size:16px;margin:4px 0 18px;overflow-wrap:anywhere}
+.qds-personal-pin label{display:grid;gap:6px;font-size:13px}
+.qds-personal-pin input{display:block;width:100%;box-sizing:border-box;font:inherit;font-size:15px;letter-spacing:.01em;padding:12px 14px;border-radius:11px;border:1px solid var(--qr-line);color:inherit;background:var(--qr-hover);font-variant-numeric:tabular-nums}
+.qds-personal-pin input:focus{outline:2px solid color-mix(in srgb,var(--qr-accent) 30%,transparent);outline-offset:1px}
+.qds-personal-pin .qds-dialog-scroll p{margin:14px 0 10px}
+.qds-personal-pin .qds-dialog-scroll [role=alert]{color:var(--qr-accent)}
+.qds-pin-distance{display:flex;justify-content:space-between;flex-wrap:wrap;gap:5px;margin-top:12px;font-size:13px}
+.qds-pin-distance a{color:var(--qr-accent);text-underline-offset:3px}
+.qds-pin-items>div{padding:7px 0;border-top:1px solid var(--qr-line)}
+.qds-pin-items time{display:inline-block;width:62px;font-variant-numeric:tabular-nums}
+.qds-map-card button.qds-pin-add{white-space:nowrap;font-size:12px;color:var(--qr-accent);gap:4px}
+.qds-unknown>div button.qds-pin-add{flex:none;width:auto;padding:6px;color:var(--qr-accent);font-size:12px}
+@container(max-width:490px){.qds-map-card button.qds-pin-add>span{display:none}}

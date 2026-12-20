@@ -1,5 +1,6 @@
 // Look up public data by the local names in the returned itinerary.
 // No requests contain the prompt, personal notes, cookies or credentials.
+import {regularPage,laterServices} from './travel-departures.mjs';
 import {bathArticle,usefulImage,describeScene,completeNamedPhotos,namedCovers,assortedPhotos} from './travel-albums.mjs';
 import {datedRailSearch,pricePublishedServices} from './travel-connections.mjs';
 import {publicStops} from './travel-locations.mjs';
@@ -23,7 +24,7 @@ export async function tourismArticle(url,signal){
 }
 async function publicText(url,ms=6900,signal){
  const loc=new URL(url);
- if(loc.protocol!=='https:'||!guideArticle.test(loc.href)&&!bathArticle(loc.href)&&!['transit.yahoo.co.jp','ja.wikipedia.org','zh.wikipedia.org','en.wikipedia.org','www.wikidata.org','commons.wikimedia.org','www.japan47go.travel','timetables.jreast.co.jp','www8.cao.go.jp','www.kate.co.jp','shogawa-yuran.co.jp','overpass.private.coffee','overpass-api.de'].includes(loc.host)||loc.username||loc.password)throw Error('非公开资料地址');
+ if(loc.protocol!=='https:'||!regularPage(loc.href)&&!guideArticle.test(loc.href)&&!bathArticle(loc.href)&&!['transit.yahoo.co.jp','ja.wikipedia.org','zh.wikipedia.org','en.wikipedia.org','www.wikidata.org','commons.wikimedia.org','www.japan47go.travel','timetables.jreast.co.jp','www8.cao.go.jp','www.kate.co.jp','shogawa-yuran.co.jp','overpass.private.coffee','overpass-api.de'].includes(loc.host)||loc.username||loc.password)throw Error('非公开资料地址');
  const memo=refs.get(loc.href);
  if(memo&&Date.now()-memo.time<600000)return memo.result;
  const request=(async()=>{
@@ -215,6 +216,7 @@ function japanStation(a,places){
  const found=places.find(v=>clean(v[1])===clean(a));
  return clean(found?.[6]||a).replace(/[东见宫桥县汤庄泷驿泽岛滨广山线]/g,k=>({'东':'東','见':'見','宫':'宮','桥':'橋','县':'県','汤':'湯','庄':'荘','泷':'滝','驿':'駅','泽':'沢','岛':'島','滨':'浜','广':'広','线':'線'})[k]||k)
 }
+export const nextDirectTrains=input=>laterServices(input,{read:publicText,holidays,normalize:japanStation});
 async function railCheck(leg,date,places,evidence,hols,signal){
  const [, , mode,,start,end,,,,kind]=leg;
  if(mode!=='train'||!start||!end||!Number.isFinite(min(leg[0])))return;

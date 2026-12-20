@@ -18,6 +18,7 @@ export interface TripItem {
   timeLocked?:boolean;
   confirmedBooking?:boolean;
   reviewTime?:boolean;
+  reviewAddress?:boolean;
   journey?: import('./travelStudio').JourneyDetail;
   category?:VisitCategory;
   flight?:Record<string,string>;
@@ -53,6 +54,7 @@ export function tripItemPlaces(item:TripItem):NonNullable<TripItem['place']>[] {
 
 export const MAX_TRIP_DAYS = 99;
 export interface TripDay {
+  allowance?:import('./dailyCosts').DailyInputs;
   advice?: {food:string; base:string; tip:string};
   id:string; title:string; items:TripItem[];
   routeCard?:import('./maps/dayRoute').DayRouteCard;

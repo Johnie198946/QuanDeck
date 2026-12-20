@@ -1,20 +1,28 @@
-import {useEffect,useId,useLayoutEffect,useMemo,useRef,useState} from 'react';
+import {useId,useLayoutEffect,useMemo,useRef,useState} from 'react';
 import {createPortal} from 'react-dom';
 import type {AgendaEntry} from '../../src/data/agendaSchedule';
 import {dateInZone,nextDate} from '../../src/data/timeline';
-import {adjustSlot,clockLabel,quarter,scheduleWeek,slotBetween,wallMinute,weekStart} from '../../src/data/weekSchedule';
+import {adjustSlot,calendarPreview,calendarProject,calendarTracks,clockLabel,freeCalendarSlot,quarter,scheduleWeek,slotBetween,
+  wallMinute,weekStart,type CalendarTrack,type CalendarBlock,type ScheduleFilter} from '../../src/data/weekSchedule';
 import {Icon} from '../../src/components/ui/Icon';
-import {EditScheduleTodo,NewScheduleTodo} from './ScheduleTodoComposer';
+import {useWorkdeck} from '../../src/state/WorkdeckContext';
+import {EditScheduleTodo,useScheduleCommands} from './ScheduleTodoComposer';
 import './week-schedule.css';
 
 type Props={
-  entries:AgendaEntry[]; zone:string; now:number; date:string;
-  select:(date:string)=>void; detail:(entry:AgendaEntry)=>void;
+  entries:AgendaEntry[];zone:string;now:number;date:string;
+  select:(date:string)=>void;detail:(entry:AgendaEntry)=>void;
 };
-type Slot={date:string;start:number;minutes:number};
-function range(start:number,minutes:number){return {left:start/14.4+'%',width:minutes/14.4+'%'}}
-function md(date:string){return Number(date.slice(5,7))+' 月 '+Number(date.slice(-2))+' 日'}
-const hourWidth=104;
+type Selection={
+  id:string;row:string;date:string;projectId?:string;entry?:AgendaEntry;
+  title:string;start:number;minutes:number;original?:number;originalMinutes?:number;
+};
+type Drag={anchor:number;pointer:number;offset?:number;resize?:boolean;startX:number};
+const md=(s:string)=>Number(s.slice(5,7))+' 月 '+Number(s.slice(-2))+' 日';
+const weekName=(s:string)=>'周'+'日一二三四五六'[new Date(s+'T12:00Z').getUTCDay()];
+const range=(start:number,minutes:number)=>({left:'calc('+start/14.4+'% + 2px)',width:'calc('+minutes/14.4+'% - 4px)'});
+const stamp=(s:Selection)=>clockLabel(s.start)+(s.minutes?' – '+clockLabel(s.start+s.minutes):'');
+const fits=(s:Selection,b:CalendarBlock)=>!s.entry?.done&&s.minutes>0&&!b.entry.done&&b.entry.key!==s.id&&!b.point&&b.start<s.start+s.minutes&&b.end>s.start;
 
 export function WeekSchedule(props:Props){
   const [open,show]=useState(false);
@@ -22,157 +30,274 @@ export function WeekSchedule(props:Props){
     <button type="button" title="日程日历" aria-label="日程日历" aria-haspopup="dialog" className="qr-open-week" onClick={()=>show(true)}>
       <Icon name="calendar" size={15}/><span>日历</span>
     </button>
-    {open&&createPortal(<WeekView {...props} close={()=>show(false)}/>,document.body)}
+    {open&&createPortal(<ScheduleBoard {...props} close={()=>show(false)}/>,document.body)}
   </>;
 }
 
-function WeekView({date,zone,now,entries,detail,select,close}:Props&{close:()=>void}){
+function ScheduleBoard({date,zone,now,entries,detail,select,close}:Props&{close:()=>void}){
   const dialog=useRef<HTMLDialogElement>(null),scroll=useRef<HTMLDivElement>(null),id=useId();
-  const [day,go]=useState(date),[onlyOpen,filter]=useState(false),[source,choose]=useState('');
-  const [selecting,highlight]=useState<Slot>(),[editing,edit]=useState<AgendaEntry>();
-  const drag=useRef<{anchor:number;pointer:number}|undefined>(undefined);
+  const activeField=useRef<HTMLInputElement>(null),drag=useRef<Drag>(undefined);
+  const [day,go]=useState(date),[weekly,week]=useState(false),[filter,choose]=useState<ScheduleFilter>('all');
+  const [picked,pick]=useState<Selection>(),[editing,edit]=useState<AgendaEntry>();
+  const [error,issue]=useState(''),[busy,wait]=useState(false);
+  const [hour,measure]=useState(96),[focus,jump]=useState<number>();
+  const lock=useRef(false),lastConflict=useRef('');
+  const {projectSnapshots,toast}=useWorkdeck(),commands=useScheduleCommands(zone);
   const first=weekStart(day),today=dateInZone(now,zone),current=wallMinute(now,zone);
-  const all=useMemo(()=>scheduleWeek(entries,first,zone),[first,entries,zone]);
-  const sources=[...new Set(all.flatMap(d=>[...d.allDay,...d.blocks.map(b=>b.entry)]).map(e=>e.source))];
-  const rows=useMemo(()=>onlyOpen||source?scheduleWeek(entries.filter(e=>(!onlyOpen||!e.done)&&(!source||source===e.source)),first,zone):all,
-    [entries,onlyOpen,source,first,zone,all]);
-  const conflictKeys=new Set(all.flatMap(d=>d.blocks.filter(b=>b.conflict).map(b=>b.entry.key)));
-  const [hint,peek]=useState<AgendaEntry>();
-  const focus=useRef<string|undefined>(undefined);
-  const [goto,jump]=useState<number>();
+  const projects=useMemo(()=>projectSnapshots.filter(s=>!s.project.deletedAt).map(s=>s.project),[projectSnapshots]);
+  const days=useMemo(()=>scheduleWeek(entries,first,zone),[first,entries,zone]);
+  const dateRow=days.find(d=>d.date===day)!;
+  const rows=useMemo(()=>calendarTracks(days,projects,weekly?undefined:day,filter),[days,projects,day,weekly,filter]);
+  const conflict=rows.flatMap(r=>r.blocks.filter(b=>b.conflict).map(b=>({r,b})));
+  const total=rows.reduce((n,d)=>n+d.allDay.length+d.blocks.length,0);
+  const changed=!!picked&&(!picked.entry||picked.title!==picked.entry.title||picked.start!==picked.original||picked.minutes!==picked.originalMinutes);
+  const dirty=changed&&(!!picked?.entry||!!picked?.title.trim());
+  function preventLoss(){
+    if(!dirty)return false;
+    issue('有尚未保存的安排。请先点「完成」，或点下方 × 取消本次修改。');return true;
+  }
+  const overlaps=picked&&days.find(d=>d.date===picked.date)?.blocks.find(b=>fits(picked,b));
+  const selectedRow=rows.find(row=>row.key===picked?.row);
+  const preview=selectedRow&&picked&&changed?calendarPreview(selectedRow,picked,days.find(d=>d.date===picked.date)!):undefined;
+  const isConflict=(row:CalendarTrack,b:CalendarBlock)=>preview&&row.date===picked?.date?preview.conflicts.has(b.entry.key):b.conflict;
+  function clear(){pick(undefined);issue('');drag.current=undefined}
+  function navigate(date:string){if(preventLoss())return;clear();go(date);jump(undefined)}
+  function discard(){if(preventLoss())return;if(picked||error)clear();else close()}
   useLayoutEffect(()=>{
     const d=dialog.current!,trigger=document.activeElement;
     d.showModal();
-    return ()=>{ d.close(); if(trigger instanceof HTMLElement)trigger.focus({preventScroll:true}) };
-  },[]);
-  useEffect(()=>{
     const grid=scroll.current!;
-    const firstItem=all.find(d=>d.date===day)?.blocks.find(b=>!b.entry.done);
-    const x=goto??(today===day&&current>=360&&current<=1200?current-120:(firstItem?.start??540)-60);
-    grid.scrollLeft=Math.max(0,Math.floor(x/60)*hourWidth);
-    const el=grid.querySelector<HTMLElement>('[data-date="'+day+'"]');
-    if(el)grid.scrollTop=Math.max(0,el.offsetTop-100);
-  },[day,goto]);
-  function selectDay(key:string,minute?:number){
-    go(key);choose('');peek(undefined);highlight(undefined);jump(minute);
+    const shade=()=>{grid.dataset.more=String(grid.scrollHeight>grid.clientHeight+grid.scrollTop+2)};
+    const resize=()=>{measure(Math.max(76,(grid.clientWidth-(grid.querySelector('.qs-lane')?.getBoundingClientRect().width||192))/12));shade()};
+    grid.addEventListener('scroll',shade,{passive:true});
+    const observer=new ResizeObserver(resize);
+    observer.observe(grid);resize();
+    return ()=>{observer.disconnect();grid.removeEventListener('scroll',shade);d.close();if(trigger instanceof HTMLElement)trigger.focus({preventScroll:true})};
+  },[]);
+  useLayoutEffect(()=>{
+    const grid=scroll.current!;
+    grid.scrollLeft=(focus!==undefined?Math.floor(Math.max(0,focus-60)/60):8)*hour;
+    if(focus===undefined)grid.scrollTop=0;
+  },[day,weekly,hour,focus]);
+  function reveal(row:string,minute:number,end=minute+35){
+    const el=scroll.current!,lane=el.querySelector('.qs-lane')?.clientWidth||192;
+    const left=minute*hour/60,right=end*hour/60;
+    if(left<el.scrollLeft)el.scrollLeft=left-10;
+    else if(right>el.scrollLeft+el.clientWidth-lane)el.scrollLeft=right-el.clientWidth+lane+14;
+    const track=Array.from(el.querySelectorAll<HTMLElement>('[data-track]')).find(t=>t.dataset.track===row);
+    if(track&&track.offsetTop<el.scrollTop+32)el.scrollTop=track.offsetTop-32;
+    else if(track&&track.offsetTop+track.offsetHeight>el.scrollTop+el.clientHeight)el.scrollTop=track.offsetTop+track.offsetHeight-el.clientHeight;
   }
-  function moved(key:string){
-    select(key);selectDay(key);filter(false);
+  function nextConflict(){
+    const i=conflict.findIndex(({b})=>b.entry.key===lastConflict.current);
+    const target=conflict[(i+1)%conflict.length];
+    if(!target)return;
+    lastConflict.current=target.b.entry.key;
+    if(activate(target.r,target.b))reveal(target.r.key,target.b.start,target.b.end);
   }
-  function slotAt(e:React.PointerEvent<HTMLElement>){
-    const r=e.currentTarget.getBoundingClientRect();
-    return Math.min(1440,Math.max(0,Math.round((e.clientX-r.left)*96/r.width)*quarter));
+  function activate(row:CalendarTrack,b:CalendarTrack['blocks'][number]){
+    if(picked?.id!==b.entry.key&&preventLoss())return false;
+    if(b.entry.at!==b.from||b.label.includes('跨日')||b.end<b.start){edit(b.entry);return false}
+    issue('');
+    pick({row:row.key,date:row.date,id:b.entry.key,title:b.entry.title,entry:b.entry,projectId:calendarProject(b.entry),
+      start:b.start,minutes:b.end-b.start,original:b.start,originalMinutes:b.end-b.start});
+    return true;
   }
-  function conflict(){
-    const options=all.flatMap(d=>d.blocks.filter(b=>b.conflict).map(b=>({...b,date:d.date})));
-    const i=options.findIndex(b=>b.entry.key===focus.current);
-    const next=options[(i+1)%options.length];
-    if(next){focus.current=next.entry.key;selectDay(next.date,Math.max(0,next.start-60));peek(next.entry)}
+  function create(row:CalendarTrack,start:number,minutes=30){
+    if(picked?.entry&&preventLoss())return;
+    issue('');
+    pick({row:row.key,projectId:weekly&&!picked?.entry?picked?.projectId:row.project,date:row.date,id:picked&&!picked.entry?picked.id:crypto.randomUUID(),title:picked&&!picked.entry?picked.title:'',start,minutes:Math.min(minutes,1440-start)});
   }
-  return <dialog ref={dialog} className="qtimeboard" aria-labelledby={id}
-    onCancel={e=>{if(e.target===e.currentTarget){e.preventDefault();if(hint)peek(undefined);else close()}}}>
-    <NewScheduleTodo zone={zone} date={day} onSaved={moved} launcher={open=>{
-      function create(slot:Slot){
-        highlight(undefined);jump(Math.max(0,slot.start-120));open({date:slot.date,time:clockLabel(slot.start),minutes:slot.minutes});
+  function add(){
+    if(preventLoss())return;
+    const row=weekly?rows.find(d=>d.date===day)!:rows[0];
+    const from=day===today?Math.max(480,current):540;
+    const slot=freeCalendarSlot(dateRow,from);
+    if(slot==null)issue('今天剩余时间不足一小时。请在时间轴上选择时段。');
+    else{create(row,slot,60);reveal(row.key,slot,slot+60);requestAnimationFrame(()=>activeField.current?.focus())}
+  }
+  function adjust(delta:1|-1,resize:boolean){
+    if(!picked||resize&&picked.entry?.end!==undefined)return;
+    const next=adjustSlot(picked.start,picked.minutes,delta,resize);
+    pick({...picked,...next});reveal(picked.row,next.start,next.start+next.minutes);
+  }
+  function pointerMinute(e:React.PointerEvent){
+    const box=(e.currentTarget.closest('.qs-slots') as HTMLElement).getBoundingClientRect();
+    return Math.max(0,Math.min(1440,Math.round((e.clientX-box.left)/box.width*96)*quarter));
+  }
+  function dragMove(e:React.PointerEvent){
+    const move=drag.current;
+    if(!picked||!move||e.pointerId!==move.pointer||Math.abs(e.clientX-move.startX)<3)return;
+    const at=pointerMinute(e);
+    const slot=move.resize?{minutes:Math.max(15,Math.min(1440-picked.start,at-picked.start))}:
+      move.offset!=null?{start:Math.min(1440-(picked.minutes||1),Math.max(0,at-move.offset))}:slotBetween(move.anchor,at);
+    pick({...picked,...slot});
+  }
+  async function save(){
+    if(lock.current||!picked)return;
+    if(!changed){clear();return}
+    const {title,start,date,minutes,projectId,entry}=picked;
+    if(!title.trim()){activeField.current?.focus();issue('请输入日程名称');return}
+    wait(true);lock.current=true;issue('');
+    try{
+      if(entry)await commands.revise(entry,title.trim(),date,clockLabel(start),undefined,minutes);
+      else {await commands.create(picked.id,title.trim(),date,clockLabel(start),projectId,minutes);toast('已加入日程')}
+      select(date);go(date);pick(undefined);choose('all');
+      if(day!==date)jump(start);else reveal(picked.row,start,start+minutes);
+    }catch(e){issue(e instanceof Error?e.message:'未能保存，请再试一次。')}
+    finally{wait(false);lock.current=false}
+  }
+  const nowVisible=weekly?first<=today&&today<=rows[6].date:today===day;
+  // 72px header, 48px filters, 32px time ruler and 60px action bar.
+  const height=212+rows.reduce((sum,r)=>sum+Math.max(56,r.lanes*24+8),0);
+  return <dialog className="qtimeboard" style={{'--rows-height':height+'px'} as React.CSSProperties} ref={dialog} aria-labelledby={id}
+    onCancel={e=>{if(e.target===e.currentTarget){e.preventDefault();if(!busy)discard()}}}
+    onKeyDown={e=>{
+      if(busy||editing||!picked||e.target instanceof HTMLSelectElement||e.target instanceof HTMLInputElement&&!e.altKey)return;
+      if(e.key==='ArrowRight'||e.key==='ArrowLeft'){
+        e.preventDefault();adjust(e.key==='ArrowRight'?1:-1,e.shiftKey);
       }
-      return <>
-        <header>
-          <h2 id={id}>日程日历</h2>
-          <div className="qtimeboard-date">
-            <button type="button" aria-label="上一周" onClick={()=>selectDay(nextDate(day,-7))}><Icon name="chevron-left" size={16}/></button>
-            <strong>{day.slice(0,4)} 年　{md(first)} – {first.slice(0,4)!==rows[6].date.slice(0,4)?rows[6].date.slice(0,4)+' 年 ':''}{md(rows[6].date)}</strong>
-            <button type="button" aria-label="下一周" onClick={()=>selectDay(nextDate(day,7))}><Icon name="chevron-right" size={16}/></button>
-            <button type="button" onClick={()=>selectDay(today,Math.max(0,current-120))}>今天</button>
+    }}>
+    <header inert={busy}>
+      <div className="qs-title"><h2 id={id}>{weekly?md(first)+' – '+md(rows[6].date):md(day)+' · '+weekName(day)}</h2>
+        <p>{total} 项日程 · {weekly?'一周概览':projects.length+' 个项目'}</p></div>
+      <div className="qs-switch" role="group" aria-label="日历视图" data-segment-control="">
+        {['日','周'].map((s,i)=><button type="button" key={s} aria-label={s+'视图'} aria-pressed={weekly===!!i}
+          onClick={()=>{if(weekly===!!i||preventLoss())return;clear();jump(undefined);week(!!i)}}>{s}</button>)}
+      </div>
+      <div className="qs-date">
+        <button aria-label={weekly?'上一周':'前一天'} onClick={()=>navigate(nextDate(day,weekly?-7:-1))}><Icon name="chevron-left" size={15}/></button>
+        <button className="qs-raised" disabled={day===today} onClick={()=>navigate(today)}>今天</button>
+        <button aria-label={weekly?'下一周':'后一天'} onClick={()=>navigate(nextDate(day,weekly?7:1))}><Icon name="chevron-right" size={15}/></button>
+      </div>
+      <button className="qs-new" onClick={add}><Icon name="plus" size={16}/>新建待办</button>
+      <button aria-label="关闭日历" data-qd-dismiss onClick={()=>{if(!preventLoss())close()}}><Icon name="close" size={17}/></button>
+    </header>
+    <div className="qs-options" inert={busy}>
+      <span>状态</span>
+      <div className="qs-switch" role="group" aria-label="日程状态" data-segment-control="">
+        {(['all','open','done'] as const).map((s,i)=><button type="button" key={s} aria-pressed={filter===s}
+          onClick={()=>{if(filter===s||preventLoss())return;clear();choose(s)}}>{['全部','待办','已完成'][i]}</button>)}
+      </div>
+      <div className="qs-legend"><span>个人</span><span>项目</span></div>
+      <span className="qs-count">{conflict.length?conflict.length+' 项时间重叠':total?'暂无冲突':'暂无日程'}</span>
+    </div>
+    <div ref={scroll} className="qs-grid" inert={busy} style={{'--day-span':hour*24+'px'} as React.CSSProperties}>
+      <div className="qs-axis"><span className="qs-lane"/>
+        <div>{Array.from({length:24},(_,i)=><time key={i} style={{visibility:nowVisible&&Math.abs((current/60-i)*hour-21)<47?'hidden':undefined}}>{clockLabel(i*60)}</time>)}
+          {nowVisible&&<b style={{left:'clamp(26px,'+current/14.4+'%,100% - 26px)'}}> {clockLabel(current)}</b>}
+        </div>
+      </div>
+      {rows.map(row=>{
+        const here=picked?.row===row.key?picked:undefined;
+        const count=row.allDay.length+row.blocks.length;
+        const {date}=row,live=date===today;
+        const title=weekly?md(date)+' · '+weekName(date):row.name;
+        const layout=here?preview:undefined;
+        const overlap=row.blocks.some(b=>isConflict(row,b))||!!(here&&overlaps);
+        const rowHeight=Math.max(56,(layout?.lanes??row.lanes)*24+8);
+        const styleFor=(b:{stack:number;lane:number;left:number;width:number})=>{
+          const height=Math.max(21,(rowHeight-6)/b.stack-2);
+          return {...range(b.left,b.width),top:4+b.lane*(height+2),height};
+        };
+        const busyNow=live&&row.blocks.find(b=>!b.entry.done&&!b.point&&b.start<=current&&b.end>current);
+        const next=row.blocks.find(b=>!b.entry.done&&(!live||b.start>current));
+        const hint=overlap?'时间重叠':busyNow?'忙到 '+clockLabel(busyNow.end):next?'下一项 '+clockLabel(next.start):
+          count?'没有后续安排':'空闲';
+        return <div className="qs-row" key={row.key} data-track={row.key} style={{minHeight:rowHeight}}>
+          <div className="qs-lane">
+            <div><strong title={title}>{title}</strong><span>{count} 项</span></div>
+            <div><small data-alert={overlap}>{hint}</small>
+              {!!row.allDay.length&&<details><summary>全天 {row.allDay.length}</summary>
+                {row.allDay.map(e=><button key={e.key} type="button" title={e.title} onClick={()=>edit(e)}>{e.title}</button>)}
+              </details>}
+            </div>
           </div>
-          <span className="qtimeboard-fill"/>
-          <button type="button" className="qtimeboard-add" onClick={()=>open()}><Icon name="plus" size={15}/>新建待办</button>
-          <button type="button" data-qd-dismiss aria-label="关闭日历" onClick={close}><Icon name="close" size={18}/></button>
-        </header>
-        <div className="qtimeboard-options">
-          <select aria-label="日程来源" value={source} onChange={e=>{choose(e.target.value);peek(undefined)}}>
-            <option value="">全部来源</option>
-            {sources.map(s=><option key={s}>{s}</option>)}
-          </select>
-          <button aria-pressed={onlyOpen} type="button" onClick={()=>{filter(!onlyOpen);peek(undefined)}}>只看待办</button>
-          {conflictKeys.size>0&&<button type="button" className="qtimeboard-conflict" onClick={conflict}>{conflictKeys.size} 项时间重叠<Icon name="chevron-right" size={13}/></button>}
-          <span className="qtimeboard-fill"/>
-          <button type="button" aria-label="往前查看 3 小时" onClick={()=>scroll.current!.scrollBy({left:-3*hourWidth})}><Icon name="chevron-left" size={16}/></button>
-          <button type="button" onClick={()=>scroll.current!.scrollTo({left:8*hourWidth})}>工作时段</button>
-          <button type="button" aria-label="往后查看 3 小时" onClick={()=>scroll.current!.scrollBy({left:3*hourWidth})}><Icon name="chevron-right" size={16}/></button>
-        </div>
-        <div className="qtimeboard-grid" ref={scroll} style={{'--week-hours':hourWidth*24+'px'} as React.CSSProperties}>
-          <div className="qtimeboard-head"><b>日期</b><div>
-            {Array.from({length:24},(_,h)=><time key={h}>{clockLabel(h*60)}</time>)}
-            {first<=today&&today<=rows[6].date&&<em style={{left:current/14.4+'%'}}>{clockLabel(current)}</em>}
-          </div></div>
-          {rows.map((d,i)=>{
-            const active=selecting?.date===d.date?selecting:undefined;
-            return <div key={d.date} data-date={d.date} className="qtimeboard-row" data-today={d.date===today||undefined}>
-              <div className="qtimeboard-day">
-                <button type="button" title="查看当天日程" onClick={()=>{select(d.date);close()}}><b>{Number(d.date.slice(-2))}</b>周{'一二三四五六日'[i]}</button>
-                {d.allDay.length>0&&<details><summary>全天 / 待安排 · {d.allDay.length}</summary>
-                  {d.allDay.map(e=><button key={e.key} type="button" title={e.title} onClick={()=>peek(e)}>{e.title}</button>)}
-                </details>}
-              </div>
-              <div className="qtimeboard-events" style={{minHeight:Math.max(68,d.lanes*50+14)}}>
-                <div className="qtimeboard-slots" tabIndex={0} role="button" aria-label={md(d.date)+' 选择时段，方向键移动，按住 Shift 调时长，回车新建'}
-                  onPointerDown={e=>{
-                    if(e.button!==0||e.pointerType==='touch')return;
-                    const anchor=Math.min(1425,slotAt(e));e.currentTarget.setPointerCapture(e.pointerId);
-                    drag.current={anchor,pointer:e.pointerId};
-                    peek(undefined);highlight({date:d.date,start:anchor,minutes:Math.min(30,1440-anchor)});
-                  }}
-                  onPointerMove={e=>{
-                    if(drag.current?.pointer!==e.pointerId)return;
-                    const {anchor}=drag.current;
-                    highlight({date:d.date,...slotBetween(anchor,slotAt(e))});
-                  }}
-                  onPointerUp={e=>{
-                    if(drag.current?.pointer!==e.pointerId)return;
-                    const {anchor}=drag.current;
-                    drag.current=undefined;
-                    create({date:d.date,...(anchor===slotAt(e)?{start:anchor,minutes:Math.min(30,1440-anchor)}:slotBetween(anchor,slotAt(e)))});
-                  }}
-                  onLostPointerCapture={()=>{if(drag.current){drag.current=undefined;highlight(undefined)}}}
-                  onClick={e=>{if(e.detail>0&&e.nativeEvent instanceof PointerEvent&&e.nativeEvent.pointerType==='touch'){
-                    const r=e.currentTarget.getBoundingClientRect();
-                    const start=Math.min(1425,Math.max(0,Math.round((e.clientX-r.left)*96/r.width)*quarter));
-                    create({date:d.date,start,minutes:Math.min(30,1440-start)});
-                  }}}
-                  onKeyDown={e=>{
-                    const pos=active??{date:d.date,start:Math.min(1410,Math.round((scroll.current!.scrollLeft/hourWidth*60+60)/quarter)*quarter),minutes:30};
-                    if(e.key==='Enter'||e.key===' '){e.preventDefault();create(pos);return}
-                    if(!['ArrowLeft','ArrowRight'].includes(e.key))return;
-                    e.preventDefault();const next=adjustSlot(pos.start,pos.minutes,e.key==='ArrowRight'?1:-1,e.shiftKey);
-                    highlight({date:d.date,...next});
-                    const el=scroll.current!,left=next.start*hourWidth/60,right=(next.start+next.minutes)*hourWidth/60;
-                    if(left<el.scrollLeft)el.scrollLeft=left;
-                    if(right>el.scrollLeft+el.clientWidth-160)el.scrollLeft=right-el.clientWidth+180;
-                  }}/>
-                {d.blocks.map(b=><button key={b.entry.key} type="button"
-                  data-short={b.width>b.end-b.start||undefined}
-                  style={{...range(b.left,b.width),top:b.lane*50+7}}
-                  aria-label={b.label+' '+b.entry.title} title={b.label+' · '+b.entry.title+' · '+b.entry.source}
-                  data-conflict={conflictKeys.has(b.entry.key)||undefined} data-done={b.entry.done||undefined} data-point={b.point||undefined}
-                  data-selected={hint?.key===b.entry.key||undefined} onClick={()=>{highlight(undefined);peek(b.entry)}}>
-                  <span>{b.entry.title}</span><small>{b.label}</small>
-                  {b.width>b.end-b.start&&<i aria-hidden="true" style={{left:'min(calc(100% - 3px), '+(b.start-b.left)/b.width*100+'%)',
-                    width:b.point?'3px':Math.max(0,b.end-b.start)/b.width*100+'%'}}/>}
-                </button>)}
-                {d.date===today&&<i style={{left:current/14.4+'%'}}/>}
-                {active&&<output style={range(active.start,active.minutes)}><span>{clockLabel(active.start)} – {clockLabel(active.start+active.minutes)}</span></output>}
-              </div>
-            </div>;
-          })}
-        </div>
-        <footer>{hint?<>
-          <strong>{hint.title}</strong><span>{hint.source}</span><span className="qtimeboard-fill"/>
-          <button type="button" onClick={()=>{close();detail(hint)}}>查看详情</button>
-          <button type="button" className="qtimeboard-add" onClick={()=>{edit(hint);peek(undefined)}}><Icon name="pencil" size={14}/>编辑日程</button>
-          <button type="button" aria-label="取消选择" onClick={()=>peek(undefined)}><Icon name="close" size={15}/></button>
-        </>:<><span>拖选空白时段添加待办，点击日程可修改时间。</span><span className="qtimeboard-fill"/><span>← → 移动 15 分钟　Shift + ← → 调整时长</span></>}</footer>
-      </>;
-    }}/>
-    {editing&&<EditScheduleTodo entry={editing} close={()=>edit(undefined)} onMove={moved}/>}
+          <div className="qs-slots" style={{'--now':live?current/14.4+'%':'0%'} as React.CSSProperties}
+            onPointerMove={dragMove} onPointerCancel={clear}
+            onPointerUp={e=>{
+              if(drag.current?.pointer!==e.pointerId)return;
+              dragMove(e);drag.current=undefined;
+              if(!picked?.entry)requestAnimationFrame(()=>activeField.current?.focus({preventScroll:true}));
+            }}
+            onLostPointerCapture={e=>{if(drag.current?.pointer===e.pointerId)drag.current=undefined}}>
+            <div className="qs-space" tabIndex={0} role="button" aria-label={title+' 选择时段，方向键移动，按住 Shift 调整时长，回车新建'}
+              onPointerDown={e=>{
+                if(e.button!==0||e.pointerType==='touch')return;
+                if(picked?.entry&&preventLoss())return;
+                const anchor=Math.min(1425,pointerMinute(e));e.currentTarget.setPointerCapture(e.pointerId);
+                drag.current={anchor,pointer:e.pointerId,startX:e.clientX};create(row,anchor);
+              }}
+              onClick={e=>{
+                if(e.detail&&e.nativeEvent instanceof PointerEvent&&e.nativeEvent.pointerType==='touch'){
+                  const r=e.currentTarget.getBoundingClientRect();
+                  create(row,Math.max(0,Math.min(1425,Math.round((e.clientX-r.left)/r.width*96)*quarter)));
+                }
+              }}
+              onKeyDown={e=>{
+                const start=Math.min(1410,Math.round((scroll.current!.scrollLeft/hour*60+60)/quarter)*quarter);
+                if(e.key==='Enter'||e.key===' '){
+                  e.preventDefault();if(!here)create(row,start);requestAnimationFrame(()=>activeField.current?.focus());return;
+                }
+                if(!here&&['ArrowLeft','ArrowRight'].includes(e.key)){
+                  e.preventDefault();e.stopPropagation();create(row,start);
+                }
+              }}/>
+            {row.blocks.map(b=>{
+              const selected=here?.id===b.entry.key;
+              const pos=layout?.byId.get(b.entry.key)??b;
+              return <button key={b.entry.key} type="button" aria-label={b.label+' '+b.entry.title}
+                title={b.entry.title+' · '+b.label+' · '+b.entry.source}
+                className="qs-bar" data-project={!!calendarProject(b.entry)} data-stack={pos.stack>1}
+                data-done={b.entry.done} data-point={b.point} data-selected={selected} data-conflict={isConflict(row,b)}
+                style={styleFor(pos)}
+                onPointerDown={e=>{
+                  if(e.button!==0||e.pointerType==='touch')return;
+                  if(!selected&&!activate(row,b))return;
+                  const anchor=pointerMinute(e);
+                  e.currentTarget.setPointerCapture(e.pointerId);
+                  drag.current={anchor,pointer:e.pointerId,startX:e.clientX,offset:anchor-(selected?here.start:b.start),
+                    resize:b.entry.end===undefined&&e.target instanceof HTMLElement&&e.target.matches('i')};
+                }}
+                onClick={()=>{if(!selected&&picked?.id!==b.entry.key&&!editing)activate(row,b)}}>
+                <span>{selected?here.title:b.entry.title}</span>
+                {pos.stack===1&&pos.width>=80&&<small>{selected?stamp(here):b.label} · {b.entry.source}</small>}
+                {b.entry.end===undefined&&!b.point&&<i aria-hidden="true"/>}
+              </button>;
+            })}
+            {live&&<i className="qs-now"/>}
+            {here&&!here.entry&&layout&&<output data-project={!!here.projectId} data-conflict={!!overlaps} style={styleFor(layout.byId.get(here.id)!)}><span>{here.title||'新建待办'}</span>{layout.byId.get(here.id)!.stack===1&&<small>{stamp(here)}</small>}</output>}
+          </div>
+        </div>;
+      })}
+    </div>
+    {error&&<p className="qs-error" role="alert">{error}</p>}
+    <footer>
+      {picked&&selectedRow?<>
+        <input key={picked.id} ref={activeField} className="qs-raised" aria-label="日程名称" disabled={busy} maxLength={280}
+          value={picked.title} onChange={e=>{issue('');pick({...picked,title:e.target.value})}} placeholder="新建待办"
+          onKeyDown={e=>{if(e.key==='Enter'&&!e.nativeEvent.isComposing){e.preventDefault();void save()}}}/>
+        {!picked.entry&&!!projects.length&&<select aria-label="待办所属项目" disabled={busy} value={picked.projectId||''}
+          onChange={e=>{
+            const projectId=e.target.value||undefined,row=weekly?picked.row:projectId?'project:'+projectId:'personal';
+            pick({...picked,projectId,row});
+            reveal(row,picked.start,picked.start+picked.minutes);
+          }}>
+          <option value="">个人日程</option>{projects.map(p=><option key={p.id} value={p.id}>{p.name}</option>)}
+        </select>}
+        <div className="qs-description"><span>{weekly?md(picked.date):selectedRow.name} · {stamp(picked)}</span>
+          <small data-alert={!!overlaps}>{overlaps?'与「'+overlaps.entry.title+'」重叠':'← → 移动 15 分钟'+(picked.entry?.end===undefined?'　Shift 调整时长':'')+' · 输入时加按 Alt'}</small></div>
+        {picked.entry&&!changed&&<>
+          <button disabled={busy} onClick={()=>{close();detail(picked.entry!)}}>查看详情</button>
+          <button disabled={busy} onClick={()=>{edit(picked.entry);clear()}}>编辑日程</button>
+        </>}
+        <button disabled={busy} aria-label="取消选择" title={picked.entry?"取消选择":"丢弃这条新待办"} onClick={clear}><Icon name={picked.entry?"close":"trash"} size={16}/></button>
+        <button className="qs-raised" disabled={busy} onClick={()=>void save()}>{busy?'保存中':'完成'}</button>
+      </>:<>
+        <span>拖选空白时段添加待办，拖动日程调整时间</span>
+        {conflict.length>0&&<><strong>{conflict.length} 项时间重叠</strong><button className="qs-raised" onClick={nextConflict}>检查冲突</button></>}
+      </>}
+    </footer>
+    {editing&&<EditScheduleTodo entry={editing} close={()=>edit(undefined)} onMove={date=>{navigate(date);select(date)}}/>}
   </dialog>
 }

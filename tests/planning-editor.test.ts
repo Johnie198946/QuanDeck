@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import {adjustSlot,slotBetween,scheduleWeek,weekStart} from '../src/data/weekSchedule';
+import {adjustSlot,slotBetween,scheduleWeek,weekStart,calendarPreview,calendarTracks,freeCalendarSlot} from '../src/data/weekSchedule';
 import {reportChanges,factStamp} from '../src/data/reportChanges';
 import {planningImpact,checkScheduleLink,planningParents} from '../src/data/planningImpact';
 import type {AgendaEntry} from '../src/data/agendaSchedule';
@@ -27,6 +27,31 @@ const week=scheduleWeek([
   {...slot('todo','2027-02-06T16:00'),dayEnd:true}
 ],'2027-02-01','Asia/Tokyo');
 assert.equal(week.length,7);
+const personal=calendarTracks(week,[],'2027-02-05')[0];
+assert.equal(personal.blocks.find(x=>x.entry.key==='late')?.stack,1,'stack only overlapping bars');
+assert.equal(personal.blocks.find(x=>x.entry.key==='C')?.width,30);
+assert.equal(personal.blocks.find(x=>x.entry.key==='instant')?.conflict,false);
+const projectedBar=calendarPreview(personal,{id:'C',start:750,minutes:20},week[4]);
+assert.equal(projectedBar.byId.get('C')?.stack,3);
+assert.deepEqual([...projectedBar.conflicts].sort(),['A','B','C']);
+assert.equal(personal.blocks.find(x=>x.entry.key==='C')?.start,855,'a drag preview leaves saved times unchanged');
+const separated=calendarPreview(personal,{id:'B',start:980,minutes:60},week[4]);
+assert.equal(separated.conflicts.size,0);
+assert.equal(separated.byId.get('B')?.stack,1);
+assert.equal(freeCalendarSlot(week[4],12*60),14*60+45);
+assert.equal(freeCalendarSlot(week[4],23*60),undefined);
+const projected=scheduleWeek([
+  {...slot('A','2027-02-05T10:00','2027-02-05T11:00'),projectId:'a',planId:'p'},
+  {...slot('B','2027-02-05T10:15','2027-02-05T11:15'),linkedTask:{task:'t',project:'b'}},
+  {...slot('C','2027-02-05T10:45','2027-02-05T11:00'),done:true},
+],'2027-02-01','Asia/Tokyo');
+const projectsByDay=calendarTracks(projected,[{id:'a',name:'项目'},{id:'b',name:'项目'}],'2027-02-05','open');
+const added=calendarPreview(projectsByDay[1],{id:'new',start:660,minutes:30},projected[4]);
+assert.deepEqual([...added.conflicts].sort(),['A','B','new']);
+assert.equal(added.byId.get('new')?.stack,1,'another project warns but leaves this row free');
+assert.deepEqual(projectsByDay.map(r=>r.blocks.map(b=>[b.entry.key,b.stack,b.conflict])),[[],[['A',1,true]],[['B',1,true]]]);
+assert.equal(calendarTracks(projected,[],undefined,'done')[4].blocks[0].entry.key,'C');
+assert.equal(calendarTracks(week,[],'2027-02-06')[0].allDay[0].key,'todo');
 assert.deepEqual(week[4].blocks.filter(b=>b.conflict).map(b=>b.entry.key),['A','B']);
 assert.equal(week[4].lanes,3);
 const late=scheduleWeek([slot('night','2027-02-05T23:59'),slot('quarter','2027-02-05T23:40','2027-02-05T23:55')],'2027-02-01','Asia/Tokyo')[4];

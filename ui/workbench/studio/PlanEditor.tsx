@@ -1,11 +1,15 @@
+import {visitExpense} from '../../../src/data/studioBudget';
+import {replaceVisit} from '../../../src/data/visitLinks';
 import {PlanClock} from './PlanClock';
 import {enteredClock} from '../../../src/data/travelTime';
+import {LaterTrain} from './LaterTrain';
+import {sameRequest,searchKey,transferSearch,type ChangeRide} from '../../../src/data/nextDeparture';
 import {ShiftDetails} from './ShiftDetails';
 import {useState,useRef,type ReactNode} from 'react';
 import {Icon} from '../../../src/components/ui/Icon';
 import {ModalDialog,DialogCloseButton} from '../../../src/components/ui/ModalDialog';
 import {dateInZone} from '../../../src/data/timeline';
-import {travelDay,clockLabel,clockMinutes,modeName,type JourneyMode} from '../../../src/data/travelStudio';
+import {tripPhotos,travelDay,clockLabel,clockMinutes,modeName,type JourneyMode} from '../../../src/data/travelStudio';
 import {reviewDay} from '../../../src/data/dayReflow';
 import {availableTime,plannedVisits,routeArrival,reviseRide} from '../../../src/data/studioSchedule';
 import {scheduleItem,setStudioPlan,removeItem} from '../../../src/data/studioStore';
@@ -48,51 +52,75 @@ function EntryForm({item,initialDay,close,applied,children}:EditorProps&{childre
   const hint=note.studio?.fromExisting?undefined:note.studio?.seed.match(/(?:共|旅行|出游|玩|去|全程)\s*(\d{1,2})\s*天/);
   const [count,days]=useState(plan?.days.length||note.studio?.dates?.days||note.studio?.trip?.days||Math.min(60,Number(hint?.[1])||1));
   const [day,select]=useState(initialDay??currentDay);
-  const [duration,setDuration]=useState(item?.visitTime?.minutes||60);
+  const [train,chooseTrain]=useState<ChangeRide>();
+  const [minutes,setDuration]=useState(item?.visitTime?.minutes||60);
   const [manual,writeTime]=useState<string>();
   const [arrivalInput,writeArrival]=useState<string>();
-  const setTime=(v?:string)=>{writeTime(v);writeArrival(undefined)};
+  const setTime=(v?:string)=>{chooseTrain(undefined);writeTime(v);writeArrival(undefined)};
   const [removing,confirm]=useState(false);
   const [base]=useState(note);
   const pass=item?.journey?.mode==='visit'&&!plannedVisits(plan,item.journey.placeKey).length?
     routeArrival(plan,item.journey.placeKey,day):undefined;
   const arrival=pass?.day===day?pass.at:'';
-  const inputTime=manual??(plan?.days[day]?.items.find(t=>t.id===item?.id)?.visitTime?.start||arrival||availableTime(plan?.days[day],item,duration));
-  const time=enteredClock(inputTime);
+  const inputTime=manual??(plan?.days[day]?.items.find(t=>t.id===item?.id)?.visitTime?.start||arrival||availableTime(plan?.days[day],item,minutes));
+  const requested=enteredClock(inputTime);
   const [locked,lock]=useState(!!item?.timeLocked),[keepOrder,order]=useState(true);
+  const [addressChecked,checkAddress]=useState(false);
   const [body,edit]=useState(item?.body||'');
   const [title,name]=useState(item?.title||'');
   const ride=item?.journey&&item.journey.mode!=='visit'?item.journey:undefined;
   const [mode,method]=useState<JourneyMode>(ride?.mode??'train');
   const [origin,leave]=useState(ride?.from??''),[target,arrive]=useState(ride?.to??'');
-  const quote=ride?.personalFare;
-  const previousFare=quote||ride?.priorFare;
+  const date=travelDay(start,day);
+  const query=item&&ride&&requested&&mode==='train'&&day===(initialDay??currentDay)&&
+    plan?.days[day]?.items.some(row=>row.id===item.id)&&ride.from===origin.trim()&&ride.to===target.trim()
+    ?transferSearch(item,date,requested):undefined;
+  const service=query&&sameRequest(query,train);
+  const time=service?.offer.dep??requested;
+  const duration=service?clockMinutes(service.offer.arr)-clockMinutes(time):minutes;
+  const [placeKey,choosePlace]=useState(item?.journey?.placeKey||'');
+  const swapped=!!item&&!!placeKey&&placeKey!==item.journey?.placeKey;
+  const place=places.find(p=>placeKey===p.key);
+  const candidate=swapped&&place?replaceVisit(item,place):item;
+  const album=candidate&&place&&(!ride||ride.mode===mode&&ride.from===origin.trim()&&ride.to===target.trim())?
+    tripPhotos(place,{...candidate,title:service?.offer.train||title}):[];
+  const quote=candidate?.journey?.personalFare;
+  const previousFare=quote||candidate?.journey?.priorFare;
+  const [costType,setCostType]=useState<'stay'|'meal'|'ticket'|undefined>();
+  const kind=costType||previousFare?.category||(candidate?visitExpense({...candidate,title}):'ticket');
   const [options,adjust]=useState({});
   const changedList=useRef<HTMLDivElement>(null);
   const [fare,price]=useState<string>(),[currency,money]=useState(previousFare?.currency||'JPY');
   const [unit,basis]=useState(previousFare?.unit||'person');
-  const reset=!!ride&&((initialDay??currentDay)!==day||time!==item?.visitTime?.start||duration!==item.visitTime?.minutes||
+  const reset=!!service||swapped||!!candidate?.journey&&day!==(initialDay??currentDay)||!!ride&&((initialDay??currentDay)!==day||time!==item?.visitTime?.start||duration!==item.visitTime?.minutes||
     ride.mode!==mode||ride.from!==origin.trim()||ride.to!==target.trim());
   const amount=fare??(!reset&&quote?String(quote.amount):'');
   const [saving,setBusy]=useState(false);
   const [issue,warn]=useState('');
   const editing=!!item&&plan?.days.some(d=>d.items.some(i=>i.id===item.id));
-  const place=places.find(p=>item?.journey?.placeKey===p.key);
-  const date=travelDay(start,day);
+  const changePlace=(key:string)=>{
+    if(!item||!key||key===placeKey)return;
+    const next=places.find(p=>p.key===key);
+    if(!next&&key!==item.journey?.placeKey)return;
+    const value=key===item.journey?.placeKey?item:replaceVisit(item,next!);
+    adjust({});choosePlace(key);name(value.title);edit(value.body);warn('');
+    setCostType(undefined);price(undefined);money(value.journey?.personalFare?.currency||'JPY');
+    basis(value.journey?.personalFare?.unit||'person');
+  };
   const end=travelDay(start,count-1);
   const marked=new Set(start?plan?.days.flatMap((d,i)=>d.items.length?[travelDay(start,i)]:[]):[]);
   const from=clockMinutes(time),until=from+duration;
-  const invalidEnd=arrivalInput!==undefined&&!(clockMinutes(enteredClock(arrivalInput))>from);
-  const moveStart=(value:string)=>{warn('');setTime(value)};
+  const invalidEnd=!service&&arrivalInput!==undefined&&!(clockMinutes(enteredClock(arrivalInput))>from);
+  const moveStart=(value:string)=>{warn('');if(service)setDuration(duration);setTime(value)};
   const moveEnd=(value:string)=>{
-    warn('');writeArrival(value);
+    warn('');if(service)setTime(time);writeArrival(value);
     const end=clockMinutes(enteredClock(value));
     if(end>from)setDuration(end-from);
   };
   const changesTime=!!item&&(!editing||item.visitTime?.start!==time||duration!==item.visitTime?.minutes||
     day!==(initialDay??currentDay)||reset);
-  const impact=item?reviewDay(base.projectTripPlan,{...item,title,timeLocked:locked,
-    journey:ride?{...ride,mode,from:origin,to:target}:item.journey},day,time,duration,keepOrder,options):undefined;
+  const impact=candidate?reviewDay(base.projectTripPlan,{...candidate,title,body,timeLocked:locked,
+    journey:ride?{...ride,mode,from:origin,to:target}:candidate.journey},day,time,duration,keepOrder,{...options,service}):undefined;
   const conflicts=impact?.issues.length||0,shifted=impact?.shifts.length||0;
   const remove=async()=>{
     if(!item||saving)return;
@@ -108,19 +136,22 @@ function EntryForm({item,initialDay,close,applied,children}:EditorProps&{childre
       if(item){
         if(!ride&&!title.trim())throw Error('请填写活动名称。');
         if(conflicts)throw Error(impact!.issues[0]);
-        const adjusted={...item,title:title.trim(),body,timeLocked:locked||undefined,reviewTime:body===item.body?item.reviewTime:undefined};
+        const adjusted={...candidate!,title:title.trim(),body,timeLocked:locked||undefined,reviewAddress:addressChecked?undefined:item.reviewAddress,reviewTime:body===item.body?item.reviewTime:undefined};
         if(ride){
           const j=adjusted.journey={...ride};
           if(body!==item.body)j.customDetail=true;
           if(item.title&&item.title!==title.trim())j.customTitle=true;
           reviseRide(adjusted,mode,origin,target);
+        }
+        if(adjusted.journey){
+          const j=adjusted.journey={...adjusted.journey};
           if(amount.trim()!==''){
             if(!Number.isFinite(+amount)||+amount<0||+amount>1e9||!/^[A-Z]{3}$/.test(currency))throw Error('请检查金额和三位币种代码。');
-            j.personalFare={amount:+amount,currency,unit};
+            j.personalFare={amount:+amount,currency,unit,...(!ride&&{category:kind})};
            }else if(fare!=null){delete j.personalFare;delete j.priorFare;j.fare='待核价'}
         }
         if(!item.journey&&!item.map)adjusted.map={from:{label:title.trim()},mode:'walking',stops:[{label:title.trim()}]};
-        await scheduleItem(base,adjusted,day,time,duration,!first&&start?{start,days:count}:undefined,fare!=null&&fare.trim()!=='',{keepOrder,...options});
+        await scheduleItem(base,adjusted,day,time,duration,!first&&start?{start,days:count}:undefined,fare!=null&&fare.trim()!=='',{keepOrder,...options,service});
         selectDay(day);
       }else{
         await setStudioPlan(base,()=>{}, {start,days:count});selectDay(0);
@@ -135,6 +166,8 @@ function EntryForm({item,initialDay,close,applied,children}:EditorProps&{childre
         min={setting?undefined:first} max={setting||!first?undefined:end} busy={saving}
         onPick={d=>{warn('');confirm(false);if(setting||!first){choose(setting?d:travelDay(d,-day));if(setting)select(0)}else {const next=span(start,d);if(next!==day)setTime(undefined);select(next)}}}/>
         {!setting&&plan&&<p className="qds-meta">第 {day+1} 天　{plan.days[day]?.title} · {plan.days[day]?.items.length||0} 项安排</p>}
+          {query&&<LaterTrain key={searchKey(query)} direct query={query} value={service}
+            onChange={choice=>{chooseTrain(choice);adjust({});warn('')}}/>}
           {impact&&changesTime&&time&&!invalidEnd&&<div className="qds-impact" ref={changedList} tabIndex={-1} role="region" aria-label="当天衔接" aria-live="polite">
             <strong>当天衔接 · 检查 {impact.checked} 项</strong>
             {impact.issues.map((t,i)=><p key={i} className="qds-risk">{t}</p>)}
@@ -154,7 +187,15 @@ function EntryForm({item,initialDay,close,applied,children}:EditorProps&{childre
           </select></label>}
           <label>行程天数<input type="number" min={1} max={60} value={count||''} onChange={e=>days(Number(e.target.value))}/></label></>}
         {item&&<>
-          {place&&<div className="qds-visual"><Picture photos={place.profile.photos} alt={place.name}/></div>}
+          {!ride&&item.journey&&editing&&places.length>0&&<label className="qds-place-choice">关联地点
+            <select aria-label="关联地点" value={placeKey} disabled={item.confirmedBooking||item.timeLocked&&locked} onChange={e=>changePlace(e.target.value)}>
+              {!places.some(p=>p.key===item.journey?.placeKey)&&<option value={item.journey.placeKey||''} disabled>{item.journey.to||'从本次旅行中选择'}</option>}
+              {places.map(p=><option key={p.key} value={p.key}>{p.name} · {p.region||p.local}</option>)}
+            </select>
+          </label>}
+          {swapped&&<span className="qds-meta">将替换名称、配图、定位和介绍。保存前可继续修改。</span>}
+          {place&&album.length>0&&<div className="qds-visual"><Picture photos={album} alt={album[0].caption||place.name}/>
+            {ride&&<span className="qds-arrival-caption">到达处 · {place.name}</span>}</div>}
           {arrival&&<span className="qds-meta">{arrival} 途经这里。添加停留会保留后面的安排。</span>}
           {ride&&<>
             <div className="qds-pills" aria-label="交通方式">{(['train','bus','car','flight','walk','bike','boat'] as const).map(m=>
@@ -164,8 +205,8 @@ function EntryForm({item,initialDay,close,applied,children}:EditorProps&{childre
           </>}
           <label>{ride?'车次或名称':'名称'}<input value={title} onChange={e=>name(e.target.value)} maxLength={180} placeholder={ride?'选填，默认使用起终点':'添加活动或地点'}/></label>
           <div className="qds-pair">
-            <PlanClock label="开始时间" value={inputTime} change={moveStart}/>
-            {ride?<PlanClock label="到达时间" value={arrivalInput??(until<1440&&duration>0?clockLabel(until):'')} change={moveEnd} disabled={!time}/>:
+            <PlanClock label="开始时间" value={service?.offer.dep??inputTime} change={moveStart}/>
+            {ride?<PlanClock label="到达时间" value={service?.offer.arr??arrivalInput??(until<1440&&duration>0?clockLabel(until):'')} change={moveEnd} disabled={!time}/>:
             <label>停留（分钟）<input aria-label="停留分钟" type="number" min={1} max={1439} value={duration||''} onChange={e=>{warn('');setDuration(+e.target.value)}}/></label>}
           </div>
           {editing&&ride&&<div className="qds-offset" role="group" aria-label="调整出发时间">
@@ -174,20 +215,24 @@ function EntryForm({item,initialDay,close,applied,children}:EditorProps&{childre
               disabled={!time||invalidEnd||from+delta<0||until+delta>=1440}
               onClick={()=>moveStart(clockLabel(from+delta))}>{delta>0?'延后':'提前'} {Math.abs(delta)} 分</button>)}
           </div>}
-          {ride&&<>
+          {candidate?.journey&&<>
+            {!ride&&<div className="qds-pills" role="group" aria-label="费用分类">{(['meal','stay','ticket'] as const).map(k=>
+              <button key={k} type="button" aria-pressed={kind===k} onClick={()=>{setCostType(k);basis(k==='stay'?'room':'person')}}>{{meal:'餐饮',stay:'住宿',ticket:'体验'}[k]}</button>)}</div>}
             <div className="qds-price-edit">
-              <label>自填票价<input type="number" min={0} step="0.01" placeholder="可选" value={amount} onChange={e=>price(e.target.value)}/></label>
+              <label>{ride?'自填票价':'自填费用'}<input aria-label={ride?'自填票价':'自填费用'} type="number" min={0} step="0.01" placeholder="可选" value={amount} onChange={e=>price(e.target.value)}/></label>
               <label>币种<input maxLength={3} value={currency} onChange={e=>money(e.target.value.toUpperCase())}/></label>
-              <label>单位<select value={unit} onChange={e=>basis(e.target.value==='person'?'person':'car')}><option value="person">每人</option><option value="car">每车</option></select></label>
+              <label>单位<select value={unit} onChange={e=>basis(e.target.value==='car'?'car':e.target.value==='room'?'room':'person')}><option value="person">每人</option>{ride&&<option value="car">每车</option>}{!ride&&kind==='stay'&&<option value="room">每间房</option>}</select></label>
             </div>
             {previousFare&&(reset||!quote)&&fare==null&&<button type="button" className="qds-text" onClick={()=>{
               price(String(previousFare.amount));money(previousFare.currency);basis(previousFare.unit);
             }}>沿用自填金额 · {previousFare.currency} {previousFare.amount}</button>}
-            {reset&&editing?<span className="qds-meta">调整后需要重新核对原班次、票价和备注。</span>:
-              ride.fare&&!quote&&<span className="qds-meta">{ride.fare}　自填后优先按你的金额计算。</span>}
+            {service?<span className="qds-meta">{service.offer.fare?'已带入班次票价，自填金额优先。':'这班票价待核，可手动填写。'}</span>:
+            reset&&editing&&ride?<span className="qds-meta">调整后需要重新核对原班次、票价和备注。</span>:
+              candidate.journey.fare&&!quote&&<span className="qds-meta">{candidate.journey.fare}　自填后优先按你的金额计算。</span>}
           </>}
           <label>备注<textarea value={body} rows={3} onChange={e=>edit(e.target.value)} placeholder="记下想做的事…"/></label>
           <div className="qds-time-lock">
+            {item.reviewAddress&&<label><input type="checkbox" aria-label="已核对新地址与时间" checked={addressChecked} onChange={e=>checkAddress(e.target.checked)}/>已核对新地址与时间</label>}
             <label><input type="checkbox" aria-label="锁定时间" checked={locked} onChange={e=>lock(e.target.checked)}/>锁定时间</label>
             {editing&&changesTime&&day===(initialDay??currentDay)&&<label><input type="checkbox" aria-label="保持原顺序" checked={keepOrder} onChange={e=>order(e.target.checked)}/>保持原顺序</label>}
           </div>

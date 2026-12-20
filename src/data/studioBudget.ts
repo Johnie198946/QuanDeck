@@ -1,3 +1,6 @@
+import {pickedDeparture} from './nextDeparture';
+import {dailyLines,allowanceQuote} from './dailyCosts';
+import {visitTicket} from './visitTicket';
 import type {TripItem,TripPlan} from './tripPlan';
 import {clockLabel,clockMinutes,travelDay} from './travelTime';
 import type {StudioResult,QuotedExpense,Expense} from './travelStudio';
@@ -8,6 +11,9 @@ export const money=(row:{low:number;high:number;currency:string})=>row.currency+
   (row.low===row.high?'':' – '+row.high.toLocaleString('en-US'));
 export function checkedService(item:TripItem,i:number,plan?:TripPlan,result?:StudioResult){
   const j=item.journey,t=item.visitTime;
+  const day=travelDay(plan?.schedule?.startDate,i);
+  const picked=pickedDeparture(item,day);
+  if(picked)return {day,i,k:j?.original?.[1]??-1,selected:picked,options:[picked],before:[picked.dep,picked.arr] as [string,string],changed:true,beforeGap:0,afterGap:0};
   if(!j?.original||j.original[0]!==i||!t||!result||result.requestId!==j.turn)return;
   const d=travelDay(plan?.schedule?.startDate,i);
   const match=result.ground?.connections?.find(c=>c.i===i&&c.k===j.original![1]&&c.day===d);
@@ -55,8 +61,17 @@ export function optionalCosts(prices:QuotedExpense[],target:{unit:Unit;currency:
 export const stayCaution='按公开房价试算，入住日房价、空房及附加费用待核，未计入小计。';
 const nightRate=/每(室|间房?|人)每晚\s*(?:JPY\s*)?([\d,]+)(?:\s*(?:至|到|[-–~])\s*([\d,]+))?\s*(?:日元|円|JPY)(起)?/gi;
 const yen=(n:string)=>/^(?:[1-9]\d{2,6}|[1-9]\d{0,2}(?:,\d{3}){1,2})$/.test(n)?Number(n.replace(/,/g,'')):0;
+// Compare explicitly paired base rates from the same room. The optional
+// breakfast is a separate scenario. Never add it to the room or trip total.
+function boardRates(text:string){
+  const pairs=[...text.matchAll(/每(室|间房?|人)每晚\s*(?:素泊|无餐|不含早[餐]?|不含餐)(?:含消费税|含税)?\s*([\d,]+)\s*(?:日元|円)起[、,，]\s*(?:含早[餐]?|含早餐方案)(?:含消费税|含税)?\s*([\d,]+)\s*(?:日元|円)起/g)];
+  if(pairs.length!==1)return;
+  const [,unit,first,second]=pairs[0],low=yen(first),meal=yen(second);
+  if(!low||meal<low||meal>1e6||/(?:折抵|积分|折后|优惠|回馈|還元|特价|折扣)/.test(text.slice(0,pairs[0].index)))return;
+  return {unit,low,meal};
+}
 export function stayReferences(rows:Expense[]){
-  const groups:{label:string;room:string;start:string;end:string;url:string;low:number;high:number;unit:'room'|'person';nights:number}[]=[];
+  const groups:{label:string;room:string;start:string;end:string;url:string;low:number;high:number;breakfast?:number;unit:'room'|'person';nights:number}[]=[];
   const stays=rows.filter(p=>p.category==='stay').sort((a,b)=>a.day.localeCompare(b.day));
   for(const {label,day,lead,leadUrl:url,nightly} of stays){
     if(!lead||!url||!/^https:\/\/[a-z0-9.-]+\//i.test(url)||!label||!day||travelDay(day,0)!==day||
@@ -64,9 +79,11 @@ export function stayReferences(rows:Expense[]){
     if(lead.includes('不计入试算'))continue;
     const text=lead.normalize('NFKC');
     if(!/(?:一人|(?<!\d)1人|单人)(?:入住|使用|房|间|价|住|方案|素泊|单用)/.test(text)||/非单人|双人入住|不适用|不接受|不可单|仅限双人|不含单人|单人加价|单人补差|不能|不支持|限[二两2]|折扣|会员|优惠|另加单人|加床|折后|旧价|过期/.test(text))continue;
+    if((text.match(/每(?:室|间房?|人)每晚/g)||[]).length!==1)continue;
+    const pair=!nightly?boardRates(text):undefined;
     const matches=[...text.matchAll(nightRate)];
-    if(matches.length!==1)continue;
-    const [,basis,from,to,floor]=matches[0];
+    if(pair?matches.length:matches.length!==1)continue;
+    const [,basis,from,to,floor]=pair?['',pair.unit,String(pair.low),'','起']:matches[0];
     const unit=basis==='人'?'person':'room';
     const low=yen(from),high=to?yen(to):floor?0:low;
     // A fixed amount needs evidence for this room and occupancy, not just a number.
@@ -74,38 +91,63 @@ export function stayReferences(rows:Expense[]){
     if(nightly&&(nightly.low!==low||nightly.high!==high||nightly.unit!==unit||!nightly.room))continue;
     const room=nightly?.room||'';
     const last=groups.at(-1);
-    if(last&&last.unit===unit&&last.label===label&&last.room===room&&last.url===url&&last.low===low&&last.high===high&&travelDay(last.end,1)===day){
+    if(last&&last.unit===unit&&last.label===label&&last.room===room&&last.url===url&&last.low===low&&last.high===high&&last.breakfast===pair?.meal&&travelDay(last.end,1)===day){
       last.end=day;last.nights++;
-    }else groups.push({label,room,start:day,end:day,url,low,high,unit,nights:1});
+    }else groups.push({label,room,breakfast:pair?.meal,start:day,end:day,url,low,high,unit,nights:1});
   }
-  return groups.map(({label,room,start,end,url,low,high,unit,nights})=>{
+  return groups.map(({label,room,start,end,url,low,high,unit,nights,breakfast})=>{
     const rate=(n:number)=>money({low:low*n,high:(high||low)*n,currency:'JPY'})+(high?'':' 起');
     const title=[label,room].filter(Boolean).join(' · ')+' · '+start+' 晚'+(nights>1?' 至 '+end+' 晚':'');
-    return {title,url,nights,amount:rate(nights),calculation:priceBasis[unit]+'每晚 '+rate(1)+' × '+nights+' 晚'};
+    const extra=breakfast?'。若改订含早，'+nights+' 晚共 JPY '+(breakfast*nights).toLocaleString()+' 起，需核对供餐时间':'';
+    return {title,url,nights,amount:(breakfast?'不含早 ':'')+rate(nights),calculation:(breakfast?'不含早 · ':'')+priceBasis[unit]+'每晚 '+rate(1)+' × '+nights+' 晚'+extra};
   });
 }
 
 // Recompute on the live plan. Pricing belongs to one dated, identified leg,
 // not to an array position after an edit or a different answer with the same place.
+// A visit may be in a station or in a shop. Classify what the visitor does,
+// not the venue. A room quote is per night and must not be added twice.
+export function visitExpense(item:TripItem):'meal'|'stay'|'ticket'{
+ const title=item.title;
+ if(/早餐|晚餐|午餐|午饭|晚饭|用餐|下午茶|小吃|餐费|品尝|吃饭/.test(title))return 'meal';
+ if(/购物|取景|拍摄|摄影|寄存|退房|行李|确认|步行|集合|散步|取暖|泡汤|日归|温泉浴/.test(title))return 'ticket';
+ if(/入住|住宿|过夜|房费/.test(title)||item.category==='stay')return 'stay';
+ return item.category==='food'?'meal':'ticket';
+}
+
 export function budgetFor(plan?:TripPlan,result?:StudioResult){
   const start=plan?.schedule?.startDate,days=plan?.days||[],estimate=result?.budget;
   const stale=!!result&&start!==result.shape.start;
   const items=new Map<string,TripItem>();
   const prices:QuotedExpense[]=[],missing:Expense[]=[];
   const availableRails=new Map<string,QuotedExpense>();
+  const manualDays=new Set<string>();
   let allRails=0;
   const id=(i:number,k:number)=>i+'.'+k;
   for(const [i,day] of days.entries())for(const item of day.items){
     const j=item.journey,ref=j?.original;
     if(!j)continue;
     if(j.mode==='train')allRails++;
-    const category=j.mode==='flight'?'flight':'ride';
-    const label=[j.from,j.to].filter(Boolean).join(' → ')||item.title;
+    const category=j.mode==='flight'?'flight':j.mode==='visit'?j.personalFare?.category||visitExpense(item):'ride';
+    const label=j.mode==='visit'?item.title:[j.from,j.to].filter(Boolean).join(' → ')||item.title;
     const day=travelDay(start,i);
     if(j.personalFare){
       const {unit,amount,currency}=j.personalFare;
+      if(category==='meal'||category==='stay')manualDays.add(i+'.'+category);
       prices.push({key:'manual-'+item.id,i,k:ref?.[1]??-1,category,day,label,
         low:amount,high:amount,currency,unit,note:item.title+' · 手动填写',source:''});
+      continue;
+    }
+    if(j.replacement){
+      const offer=pickedDeparture(item,day);
+      const k=ref?.[1]??-1;
+      if(offer?.tariff&&offer.fare){
+        const quoted:QuotedExpense={key:'changed-'+item.id,i,k,category:'ride',day,label,unit:'person',currency:'JPY',
+          low:offer.icFare||offer.fare,high:offer.fare,source:offer.tariff,
+          note:[offer.train||offer.line,offer.timetable,offer.dep+'–'+offer.arr,offer.icFare?'IC 卡或纸票，含特急费':offer.seat].filter(Boolean).join(' · ')};
+        prices.push(quoted);
+        if(k>=0&&!stale&&ref?.[0]===i&&j.turn===result?.requestId&&!offer.operator)availableRails.set(id(i,k),quoted);
+      }else missing.push({key:'unknown-'+item.id,i,k,category:'ride',day,label});
       continue;
     }
     // Older notes sometimes have a platform ticket in the visit but no
@@ -118,6 +160,14 @@ export function budgetFor(plan?:TripPlan,result?:StudioResult){
         label:(j.to||j.from||item.title)+' · 站台票',lead:'先问车站能否入内拍摄，再核对票价和停留时限。'});
     }
     if(!ref||ref[0]!==i||j.turn!==result?.requestId||stale){
+      const ticket=stale?undefined:visitTicket(item,day,i,result);
+      if(ticket?.price){prices.push(ticket.price);continue}
+      if(ticket?.issue){
+        missing.push({key:'new-'+item.id,i,k:-1,category:'ticket',day,label,lead:ticket.issue});
+        continue;
+      }
+      if(j.mode==='visit'&&category==='ticket'&&j.fare&&!/无需|免费|已含|不另|含在|自理|餐费|购物/.test(j.fare)&&!/站台票|入場券|入站票/.test(j.fare))
+        missing.push({key:'new-'+item.id,i,k:-1,category,day,label,lead:'按新安排核对开放时间和费用。'});
       if(j.mode!=='walk'&&j.mode!=='visit')missing.push({key:'new-'+item.id,i,k:-1,category,day,label});
       continue;
     }
@@ -145,7 +195,11 @@ export function budgetFor(plan?:TripPlan,result?:StudioResult){
       r.category==='meal'&&days[r.i].advice?.food===result?.shape.days[r.i]?.food):
     items.has(id(r.i,r.k))&&!availableRails.has(id(r.i,r.k)));
   const datedRails=availableRails.size;
+  const dayPart=(p:Expense)=>p.k<0&&manualDays.has(p.i+'.'+p.category);
+  const balance=(p:Expense):Expense=>({key:p.key,i:p.i,k:p.k,category:p.category,day:p.day,
+    label:'其他餐费（不含已填金额）',lead:'已按活动列入自填餐费，原整日估算不再计入。请核对其余用餐。',leadUrl:p.leadUrl});
   for(const p of estimate?.prices||[])if(relevant(p)){
+    if(dayPart(p)){if(p.category==='meal')missing.push(balance(p));continue}
     prices.push(p);
     const key=id(p.i,p.k),ride=items.get(key)?.journey;
     if(ride?.mode==='train'&&p.category==='ride'&&p.unit==='person'&&p.low>0&&p.source&&
@@ -153,7 +207,36 @@ export function budgetFor(plan?:TripPlan,result?:StudioResult){
       availableRails.set(key,p);
     }
   }
-  for(const p of estimate?.missing||[])if(relevant(p))missing.push(p);
+  for(const p of estimate?.missing||[])if(relevant(p)){
+    if(!dayPart(p))missing.push(p);
+    else if(p.category==='meal')missing.push(balance(p));
+  }
+  // A changed daily meal/room plan cannot inherit the prior venue's figure
+  // or its menu URL. Keep unpriced visits visible, without double counting
+  // a whole day and a single paid meal.
+  for(const [i,day] of days.entries()){
+    for(const category of ['meal','stay'] as const){
+      const entries=day.items.filter(t=>t.journey?.mode==='visit'&&visitExpense(t)===category&&
+        (category==='meal'||/入住|过夜|住宿|房费/.test(t.title)));
+      const advisory=category==='meal'?day.advice?.food:day.advice?.base;
+      const original=result?.shape.days[i];
+      const lodging=category==='stay'&&i+1<days.length&&advisory;
+      if((!entries.length&&!lodging&&!(category==='meal'&&advisory))||advisory===(category==='meal'?original?.food:original?.base)&&!stale)continue;
+      const atDay=(x:Expense)=>x.i===i&&x.category===category;
+      if(missing.some(atDay)||entries.length&&entries.every(t=>t.journey?.personalFare)||
+          category==='stay'&&prices.some(atDay))continue;
+      missing.push({key:'review-'+day.id+'-'+category,i,k:category==='meal'?-2:-1,category,
+        day:travelDay(start,i),label:advisory||entries.map(t=>t.title).join('、'),
+        lead:category==='meal'?'请按新地点或日期确认营业时间和未填的餐费。':'请重新核对房型、入住日期与税费。'});
+    }
+  }
+  const daily=dailyLines(plan,missing,prices);
+  for(const row of daily){
+    const quote=allowanceQuote(row);
+    if(!quote)continue;
+    missing.splice(missing.indexOf(row.line),1);
+    prices.push(quote);
+  }
   const order=(a:Expense,b:Expense)=>a.i-b.i||(a.k<0?100-a.k:a.k)-(b.k<0?100-b.k:b.k);
   prices.sort(order);missing.sort(order);
   const passes=(estimate?.passes||[]).flatMap(pass=>{
@@ -179,14 +262,14 @@ export function budgetFor(plan?:TripPlan,result?:StudioResult){
     });
     return [{...pass,...highest,windows,details,single:total}];
   });
-  return {stale,prices,missing,totals:sumExpenses(prices),passes,railCount:availableRails.size,datedRails,allRails};
+  return {stale,prices,missing,daily,totals:sumExpenses(prices),passes,railCount:availableRails.size,datedRails,allRails};
 }
 
 
 export function expenseMatches(item:TripItem,i:number,result?:StudioResult){
   const j=item.journey;
   return (v:Expense)=>v.i===i&&(
-    v.key==='manual-'+item.id||v.key==='new-'+item.id||v.key==='unknown-'+item.id||v.key==='through-'+item.id||
-    j?.original?.[0]===i&&j.turn===result?.requestId&&v.k===j.original[1]&&v.k>=0&&!v.key.startsWith('manual-')
+    v.key==='changed-'+item.id||v.key==='manual-'+item.id||v.key==='valid-'+item.id||v.key==='new-'+item.id||v.key==='unknown-'+item.id||v.key==='through-'+item.id||
+    j?.original?.[0]===i&&j.turn===result?.requestId&&v.k===j.original[1]&&v.k>=0&&!v.key.startsWith('manual-')&&!v.key.startsWith('valid-')
   );
 }

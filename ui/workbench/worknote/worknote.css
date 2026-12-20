@@ -608,3 +608,24 @@ dialog>footer button{font-size:12px;padding-inline:7px}
 .qds-work .qd-writing .qdw-rich .qd-result-prose table :is(td,th) {font-size:14px;line-height:1.65;text-align:start}
 .qds-work .qd-writing .qdw-rich .qd-result-prose :is(ol,ul) {margin:0;padding-inline-start:1.45em}
 .qds-work .qd-writing .qdw-rich:focus-visible {outline:2px solid var(--qr-sienna);outline-offset:4px}
+
+.qd-writing.qd-writing .editionPreview{
+ overflow:clip;
+ & .moreFlow{position:relative;border:0;margin:0;padding:11px 20px 0 0}
+ & .moreFlow[data-kind=h]{margin-top:18px;padding-top:18px;border-top:1px solid var(--line)}
+ & .moreFlow>.flat{position:absolute;right:-8px;top:10px;width:24px;height:24px;padding:0;margin:0;opacity:0}
+ & .moreFlow:is(:hover,:focus-within)>.flat{opacity:1}
+ & .excerpt.h{font:670 19px/1.5 var(--font);letter-spacing:-.01em;color:var(--ink);padding:2px 0}
+ & .excerpt.p{font-size:15px;line-height:1.82;color:var(--qr-copy);padding:0}
+ & .draftBody>.excerpt.p{background:var(--soft);padding:13px;border-radius:10px}
+ &>footer{position:sticky;bottom:0;z-index:4;background:var(--sheet);border-top:1px solid var(--line);margin-top:6px;padding:10px 16px}
+ &>header{min-height:42px}
+ @media(hover:none){& .moreFlow>.flat{opacity:1}}
+}
+
+.qd-art-labels{font:inherit;font-size:13px;margin:8px 0;color:var(--qr-copy)}
+.qd-art-labels summary{cursor:pointer;display:inline-flex;gap:6px}
+.qd-art-labels summary:before{content:'›';font-weight:600}
+.qd-art-labels[open] summary:before{transform:rotate(90deg)}
+.qd-art-labels div{display:flex;gap:6px}
+.qd-art-labels input{font:inherit;color:inherit;background:transparent;min-width:0;flex:1;padding:6px 8px;border:1px solid var(--qr-line);border-radius:8px}

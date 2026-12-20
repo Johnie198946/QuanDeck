@@ -49,7 +49,7 @@ export async function composeStudio(input,{connection,assist,signal,askAgentPerm
   if ((mode==='pictures')!==!!pictures || pictures===null) throw Error('读图需要已连接的 Codex 和最多 4 张有效 PNG、JPEG 或 WebP 图片。');
   const stats=[];
   const report=(stage,extra={})=>{if(!signal.aborted)progress({stage,provider:connection.tool,...extra})};
-  async function ask(guide,images,stage='searching',id=requestId){
+  async function ask(guide,images,stage='searching',id=requestId,photoOnly=false){
     guard();
     // A gallery job already contains the public name, source and prior angles.
     // Do not resubmit the whole private note for this focused follow-up.
@@ -64,26 +64,37 @@ export async function composeStudio(input,{connection,assist,signal,askAgentPerm
       findConnection:key=>key===agentConnectionId?connection:undefined, readLibrary:()=>({notes:[]}),
       noteTravelCardInstructions:()=>guide,
       assist:async request=>{
-        let lastPreview;
+        // A provider can keep returning nonterminal progress on an image
+        // search indefinitely. Bound only this lookup, not the manuscript,
+        // a long itinerary or its evidence gathering.
+        const lookup=input.work?.action==='photo'||photoOnly;
+        const budget=lookup?AbortSignal.timeout(stage==='rechecking'?180000:420000):null;
+        const jobSignal=budget?AbortSignal.any([signal,budget]):signal;
         // Quick recommendations already include the trip brief and recent interests.
         // A previous flight or itinerary session can contain a long research task.
         const channel=references?'idea-sources':ideas?'travel-ideas':undefined;
         const outgoing=channel?{...request,noteThread:{...request.noteThread,channel}}:
           images?.length?{...request,noteImages:images}:request;
-        const receipt=await assist(outgoing,
-          e=>{
-            if(references)return;
-            if(stage!=='searching')return report(stage);
-            if(!ideas&&mode!=='consult')return report(stage,preview(e?.text));
-            if(!e?.text)return;
-            // Place/profile tokens don't change the source strip. Avoid sending
-            // the same links across IPC and re-rendering the workspace for each.
-            const partial=ideas?{...previewIdeas(e.text),text:preview(e.text).text}:
-              {...preview(e.text),sources:previewSources(e.text)};
-            const key=JSON.stringify(partial);
-            if(key!==lastPreview)report(stage,partial);
-            lastPreview=key;
-          },{signal,askAgentPermission});
+        let receipt,lastPreview;
+        try{
+          receipt=await assist(outgoing,
+            e=>{
+              if(references)return;
+              if(stage!=='searching')return report(stage);
+              if(!ideas&&mode!=='consult')return report(stage,preview(e?.text));
+              if(!e?.text)return;
+              // Place/profile tokens don't change the source strip. Avoid sending
+              // the same links across IPC and re-rendering the workspace for each.
+              const partial=ideas?{...previewIdeas(e.text),text:preview(e.text).text}:
+                {...preview(e.text),sources:previewSources(e.text)};
+              const key=JSON.stringify(partial);
+              if(key!==lastPreview)report(stage,partial);
+              lastPreview=key;
+            },{signal:jobSignal,askAgentPermission});
+        }catch(error){
+          if(budget?.aborted&&!signal.aborted)throw Error('找图时间过长，原稿已保留。可指定一篇原页或先找一张。');
+          throw error;
+        }
         stats.push({provider:receipt.tool,model:receipt.effectiveModel||connection.model||'',conversation:receipt.noteConversation||'new',
           requestId:id,policy:receipt.toolPolicy});
         return receipt;

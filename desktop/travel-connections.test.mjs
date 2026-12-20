@@ -535,3 +535,39 @@ test('bath albums require the cited article, exact name, municipality and a desc
   assert.deepEqual(bathPhotos({page,html:html.replace('山の湯','海の湯')},place),[]);
   for(const url of [page+'?param=1',page.replace('/region/','/../'),page.replace('www.','user@www.'),page.replace('com','com.example.org')])assert.equal(bathArticle(url),false);
 });
+
+test('transfer evidence uses one survey station area, without guessing among homonyms',async()=>{
+  const {stationPosition,publicStationPosition}=await import('./app/travel-track.mjs');
+  const station=(line,y)=>({properties:{N02_005:'北星',N02_003:line},geometry:{coordinates:[[139,y],[139,y+.0001]]}});
+  const nearby=[station('北星線',36),station('西線',36.0001)];
+  assert.deepEqual(stationPosition(nearby,'北星駅').lines,['北星線','西線']);
+  assert.equal(stationPosition(nearby,'北星駅前'),null);
+  assert.equal(stationPosition([...nearby,station('北星線',37)],'北星駅'),null);
+  assert.equal(await publicStationPosition('','不会请求 / 09'),null);
+});
+
+test('airport timetable checks direction, stop, public holidays and both adult fares',async()=>{
+  const {regularExpress,laterServices}=await import('./app/travel-departures.mjs');
+  const tr=r=>'<tr>'+r.map(v=>'<td>'+v+'</td>').join('')+'</tr>';
+  const section=(calendar,dep)=>'<h4>'+calendar+'</h4><table>'+
+    tr(['号','成田空港','空港第2ビル','新鎌ヶ谷','青砥','日暮里','京成上野'])+
+    tr(['発','発','着','着','着','着'])+
+    tr(['40','15:59','16:02','-','-','16:40','16:45'])+
+    tr(['42',dep,'16:13','-','-','16:50','16:55'])+'</table>';
+  const html=section('平日','16:10')+section('土曜・休日','16:09');
+  const tariff=tr(['区間','スカイライナー (京成上野・日暮里～空港第2ビル・成田空港)','運賃',
+    '[ＩＣ]大人1,100円／小児550円<br>[磁気]大人1,120円／小児560円','ライナー料金','大人1,200円／小児600円']);
+  const days=new Map([['2027-05-03','祝日']]);
+  const input={from:'京成成田空港駅',to:'京成上野駅',kind:'skyliner',day:'2027-05-18',after:'16:00'};
+  const result=regularExpress(input,html,tariff,days);
+  assert.deepEqual(result.map(r=>[r.dep,r.arr,r.fare,r.icFare]),[['16:10','16:55',2320,2300]]);
+  for(const date of ['2027-05-03','2027-05-08'])assert.equal(
+    regularExpress({...input,day:date},html,'',days)[0].dep,'16:09');
+  assert.equal(regularExpress(input,html,'',days)[0].fare,undefined);
+  assert.deepEqual(regularExpress(input,html,tariff,new Map()),[]);
+  assert.deepEqual(regularExpress(input,html+html,tariff,days),[]);
+  assert.deepEqual(regularExpress({...input,to:input.from,from:input.to},html,tariff,days),[]);
+  assert.deepEqual(regularExpress({...input,day:'2027-12-31'},html,tariff,days),[]);
+  for(const invalid of [{from:'用户自填饭店'},{from:'https://example.com'},{day:'2027-02-30'},{after:'25:00'}])
+    assert.deepEqual(await laterServices({...input,...invalid},{read:()=>assert.fail('no public request')}),[]);
+});

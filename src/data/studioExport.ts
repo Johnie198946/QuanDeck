@@ -1,8 +1,12 @@
+import {visitPin} from './maps/personalPin';
+import {workPublication} from './workPublication';
 import {documentSpans,readableDocument} from './documentText';
 import {cardLabel,readableCard} from './sentenceCards';
 import type {KnowledgeNote} from './knowledgeNotes';
-import {documentAppendix,publicHours,dateNotice,dayHeading,clockMinutes,clockLabel,travelDay,modeName,pointUrl,planResult,subjectCover} from './travelStudio';
-import {dailyJourney,directions,legNotice} from './maps/studioRoute';
+import {documentAppendix,publicHours,dateNotice,dayHeading,clockMinutes,clockLabel,travelDay,modeName,pointUrl,planResult,subjectCover,tripPhotos,type TravelPhotoRef} from './travelStudio';
+import {dailyJourney,directions,legNotice,walkingMap} from './maps/studioRoute';
+import {isRaster} from './exportImages';
+import {usableOpenPoint} from './maps/publicTrip';
 import {printTrip} from './maps/printTrip';
 import {publicImageLink} from './outcomePictures';
 import {travelMapsUrl} from './travelRoute';
@@ -38,7 +42,7 @@ function costIndex({ledger:{prices,missing,totals,passes}}:TripTable){
     para(p.detail)+link('适用范围与限制 ↗',p.source)+
     '<details><summary>逐段核对</summary>'+p.details.map(r=>'<small>'+esc(r.day)+' · '+esc(r.label)+'　'+r.low.toLocaleString()+'　'+(r.included?'覆盖':'另付')+'</small>').join('')+'</details>'+
     p.windows.map(w=>'<small>'+esc(w.start)+' 至 '+esc(w.end)+' · '+w.count+' 段 · 覆盖 '+esc(p.currency)+' '+w.covered.toLocaleString()+' · 另付 '+w.extra.toLocaleString()+' · 共 '+w.withPass.toLocaleString()+' · 比单买 '+(w.ratio>0?'+':'')+(w.ratio*100).toFixed(1)+'%</small>').join('')+'</details>').join('');
-  return '<aside class="ledger"><b>费用参考</b>'+
+  return '<aside class="ledger"><b>费用参考</b>'+(prices.some(p=>!p.source)?'<small>小计含自填费用，明细见对应日期。</small>':'')+
     totals.map(x=>'<p>'+esc(money(x))+' / '+priceBasis[x.unit]+'　'+x.count+' 笔'+(optionalCosts(prices,x)?'（含备用）':'')+'</p>'+para(optionalCosts(prices,x))+
       categoryTotals(prices,x).map(t=>'<small>'+expenseType[t.category]+' · '+t.count+' 笔　'+esc(money(t))+'</small>').join('')).join('')+
     '<small>分币种、按计费单位小计。待询价、通票备选和自选消费未计入。</small>'+
@@ -54,8 +58,23 @@ function dayCost({ledger}:TripTable,i:number){
       (row.source?link(money(row)+' ↗',row.source):esc(money(row)))+' / '+priceBasis[row.unit]+
       '<small>'+esc(row.note)+'</small></p>').join('')+'</aside>':'';
 }
-export function exportStudio(note:KnowledgeNote,format:'md'|'csv'|'html'){
+export const tripPhotoLimit=30_000_000;
+export function tripImageUrls(note:KnowledgeNote,{places,rows}=tripRows(note)){
+  const cover=note.studio&&subjectCover(places,note.studio.seed);
+  const galleries=places.flatMap(p=>p.profile.photos.slice(0,8).map((shot,i)=>({i,url:shot.url})));
+  return [cover?.photo.url,...rows.map(r=>r.photo?.url),...galleries.sort((a,b)=>a.i-b.i).map(p=>p.url)]
+    .filter((url):url is string=>!!url);
+}
+export function exportStudio(note:KnowledgeNote,format:'md'|'csv'|'html',images?:ReadonlyMap<string,string>){
+  const imageSource=(url:string)=>{
+    const source=publicImageLink(url);
+    if(!source)return '';
+    if(!images)return esc(source);
+    const data=images.get(source);
+    return isRaster(data)?data:'';
+  };
   const {title,body,projectTripPlan:plan,studio}=note;
+  if(format==='html'&&studio?.work&&studio.kind!=='travel'&&!plan)return workPublication(note);
   if(format==='md'&&!plan)return '# '+title+'\n\n'+readableDocument(body);
   const start=plan?.schedule?.startDate;
   const report=tripRows(note);
@@ -88,8 +107,22 @@ export function exportStudio(note:KnowledgeNote,format:'md'|'csv'|'html'){
     return ['# '+title,readableDocument(body),section('衔接与备选',handoffs),section('还需确认',alerts.map(x=>'- 第 '+x.day+' 天 · '+x.why)),
       section('费用依据',[...scenarios,...prices]),section('住宿试算',references),section('通票比较',comparison),section('待询价',waiting)].filter(Boolean).join('\n\n');
   }
+  // An alternative cover can only use a photo still credited in the gallery.
+  // Repeated placements count against the same byte limit as the first pass.
+  let spare=images?tripPhotoLimit-tripImageUrls(note,report).reduce((n,u)=>n+imageSource(u).length,0):0;
+  function available(shot:TravelPhotoRef){
+    const src=imageSource(shot.url);
+    return !!src&&src.length<=spare;
+  }
+  let cover=studio&&subjectCover(places,studio.seed);
+  if(studio&&images&&(!cover||!imageSource(cover.photo.url))){
+    const ready=places.map(p=>({...p,profile:{...p.profile,photos:p.profile.photos.filter(available)}}));
+    cover=subjectCover(ready,studio.seed);
+    if(cover)spare-=imageSource(cover.photo.url).length;
+  }
   const chapters=plan?.days.map((d,i)=>{
-    const {stops,route,visitIds}=dailyJourney(d.items);
+    const path=dailyJourney(d.items),{stops,route,visitIds}=path;
+    const walk=walkingMap(d.items,path);
     const rows=visitIds.map(id=>d.items.findIndex(item=>item.id===id));
     const firstRide=d.items.find(v=>v.visitTime&&['train','bus'].includes(v.journey?.mode||''));
     const date=travelDay(start,i);
@@ -100,22 +133,33 @@ export function exportStudio(note:KnowledgeNote,format:'md'|'csv'|'html'){
       const visit=target>=0?'<a href="#day'+i+'-item'+target+'" aria-label="第 '+(k+1)+' 站 '+esc(p.label)+'">'+esc(p.label)+'</a>':esc(p.label);
       const pin=details.get(d.items[target])?.position;
       const building=pin?.pinLabel?.startsWith('按建筑定位')&&pin.point.label===p.label;
-      return '<li>'+visit+(building?' <small>'+esc(pin?.pinLabel)+'</small>':'')+' <span>'+link('地图 ↗',travelMapsUrl(p))+'</span></li>';
+      return '<li>'+visit+(building?' <small>'+esc(pin?.pinLabel)+'</small>':'')+' <span>'+link(p.personalPin?'我的坐标 ↗':usableOpenPoint(p)?'地图 ↗':'待定位 · 按名称查找 ↗',travelMapsUrl(p))+'</span></li>';
     }).join('');
     const parts=d.items.map((item,k)=>{
       const j=item.journey,t=item.visitTime,href=directions(item);
       const time=t?t.start+'–'+clockLabel(clockMinutes(t.start)+t.minutes):'待排';
       const position=places.findIndex(p=>p.key===j?.placeKey);
       const info=details.get(item),service=info?.service,price=info?.price;
+      let shot=info?.photo;
+      if(images&&shot&&!imageSource(shot.url)){
+        // Use the same selection rules as this activity, never a neighbouring venue.
+        shot=tripPhotos(info?.position,item).find(available);
+        if(shot)spare-=imageSource(shot.url).length;
+      }
+      const src=shot&&imageSource(shot.url);
       const basis=service?info.basis:j?.basis==='dated'?'日期有出处':j?.basis==='reference'?'参考时刻':'建议时段';
       const transit=service?[service.train||service.line,service.platform&&'出发站台 '+service.platform,service.out&&'到达站台 '+service.out].filter(Boolean).join(' · '):'';
       const transfer=legNotice(item,d.items[k-1]);
       const paths=[position>=0?'<a href="#site'+position+'">地点详情</a>':'',href?link(j?.mode==='visit'?'打开地图 ↗':'查路线 ↗',href):'',
+        info?.photo&&!src&&publicImageLink(info.photo.url)?link('查看实景原图 ↗',info.photo.url):'',
         ...(j?.sources.map(([,name,url])=>link(name||'来源',url))||[])].filter(Boolean);
       return '<section id="day'+i+'-item'+k+'"><time>'+esc(time)+'<small>'+basis+'</small></time><div>'+
         (transfer?'<small class="'+(transfer.risk?'risk':'')+'">'+esc(transfer.text)+'</small>':'')+
+        (shot&&src&&position>=0?'<a class="activity-pic" href="#site'+position+'"><img loading="lazy" referrerpolicy="no-referrer" src="'+src+'" alt="'+esc(shot.caption)+'"></a>':'')+
+        (item.reviewAddress?'<small class="risk">地址已更新，请核对步行时间和营业时段</small>':'')+
+        (item.reviewTime?'<small class="risk">安排有变，需复核备注和费用</small>':'')+
         '<b>'+esc(item.title)+'</b>'+para(transit)+
-        (info?.connection?'<small class="'+(info.connection.slack<0?'risk':'')+'">'+esc(info.connection.text)+'</small>'+
+        (info?.connection?'<small class="'+(info.connection.slack<0||info.connection.tight?'risk':'')+'">'+esc(info.connection.text)+'</small>'+
           (info.connection.alternate?'<small>'+link(info.connection.backup+' ↗',info.connection.alternate.url)+'</small>':''):'')+
         (j&&j.mode!=='visit'?para(modeName[j.mode]+'　'+[j.from,j.to].filter(Boolean).join(' → ')):'')+para(item.body)+
         (price?para(money(price)+' / '+priceBasis[price.unit]):para(j?.fare))+para(j?.backup?'备选 · '+j.backup:'')+'<div class="links">'+paths.join('')+'</div></div></section>';
@@ -124,30 +168,43 @@ export function exportStudio(note:KnowledgeNote,format:'md'|'csv'|'html'){
     const advice=[d.advice?.food,d.advice?.base,d.advice?.tip].map(para).join('');
     return '<article id="day'+i+'"><header><small>DAY '+String(i+1).padStart(2,'0')+'</small><a href="#top">返回目录 ↑</a></header>'+
       '<h2>'+esc(dayHeading(d,i,start))+'</h2>'+
-      (key?'<div class="route">'+printTrip(route,{day:i,rows})+'<ol>'+key+'</ol></div>':'')+changeTime+
+      (key?'<div class="route">'+printTrip(route,{day:i,rows})+'<ol>'+key+'</ol></div>':'')+(walk?link('Google 地图 · 全程步行 ↗',walk):'')+changeTime+
       (issues&&issues.length?'<aside class="risk">'+issues.map(x=>para(x.why)).join('')+'</aside>':'')+parts+
       (advice?'<aside>'+advice+'</aside>':'')+dayCost(report,i)+'</article>';
   }).join('')||'';
   const sites=places.map((p,i)=>{
-    const v=p.profile;
+    const v=p.profile,personal=visitPin(plan,p.point);
     const more=(v.links||[]).filter(([,url])=>publicImageLink(url)&&!p.sources.some(s=>s[2]===url));
-    const pictures=v.photos.slice(0,8).filter(v=>publicImageLink(v.url)).map(v=>
-      '<div><a rel="noreferrer" href="'+esc(publicImageLink(v.page)||v.url)+'"><img loading="lazy" alt="'+esc(v.caption)+
-      '" src="'+esc(v.url)+'"><small>'+esc(v.credit)+'</small></a>'+(v.license?'<small>'+link(v.lic||'许可',v.license)+'</small>':'')+'</div>').join('');
+    // A portable copy must remain legible even without the browser cache.
+    // Keep the exact subject, source and credit for images that need a network.
+    const external:string[]=[];
+    const pictures=v.photos.slice(0,8).filter(v=>publicImageLink(v.url)).map((shot,k)=>{
+      const src=imageSource(shot.url),page=publicImageLink(shot.page);
+      const license=shot.license?'<small>'+link(shot.lic||'许可',shot.license)+'</small>':'';
+      if(!src){
+        external.push('<li>'+link((shot.caption||p.name+' · 图 '+(k+1))+' ↗',shot.url)+
+          '<small>'+esc(shot.credit)+(page?'　'+link('原页 ↗',page):'')+'</small>'+license+'</li>');
+        return '';
+      }
+      return '<div><a rel="noreferrer" href="'+esc(page||shot.url)+'"><img loading="lazy" alt="'+esc(shot.caption)+
+        '" src="'+src+'"><small>'+esc(shot.credit)+'</small></a>'+license+'</div>';
+    }).join('');
+    const morePhotos=external.length?'<details class="online"><summary>联网看原图 · '+external.length+
+      ' 张</summary><ul>'+external.join('')+'</ul></details>':'';
     const data=[['怎么玩',v.play||p.summary],['简介',v.intro],['由来',v.history],['适合季节',v.season],['开放时间',publicHours(v)],
       ['费用',v.fee],['交通',v.transport],['预约',v.booking],['提醒',v.tips]];
     return '<article id="site'+i+'"><header><small>'+esc([p.region,p.kind].filter(Boolean).join(' · '))+'</small>'+
-      '<a href="#top">返回目录 ↑</a></header><h2>'+esc(p.name)+'</h2>'+link((v.address||p.local||p.name)+' ↗',pointUrl(p.point))+
-      '<figure>'+pictures+'</figure><dl>'+data.filter(([,v])=>v).map(([h,text])=>'<dt>'+h+'</dt><dd>'+esc(text)+'</dd>').join('')+
+      '<a href="#top">返回目录 ↑</a></header><h2>'+esc(p.name)+'</h2>'+link((personal?'我的坐标 · ':'')+(v.address||p.local||p.name)+' ↗',pointUrl(personal||p.point))+
+      '<figure>'+pictures+'</figure>'+morePhotos+'<dl>'+data.filter(([,v])=>v).map(([h,text])=>'<dt>'+h+'</dt><dd>'+esc(text)+'</dd>').join('')+
       '</dl><div class="links">'+p.sources.map(([,name,url])=>link(name||'原文',url)).join('')+
       more.map(([name,url])=>link(name,url)).join('')+'</div></article>';
   }).join('');
   const linked=!!plan&&!!result&&studio?.generated?.body===body&&!studio.manual;
   const text=linked?[changed,plan?.preface??(changed?'':result.shape.answer),...changed?[]:result.shape.assumptions].filter(Boolean).join('\n'):body;
-  const cover=studio&&subjectCover(places,studio.seed);
-  const heading=cover&&publicImageLink(cover.photo.url)?
-    '<div class="cover"><img alt="'+esc(cover.photo.caption)+'" src="'+esc(cover.photo.url)+'">'+
-    '<h1>'+esc(title)+'</h1><a href="#site'+places.indexOf(cover.place)+'">'+esc(cover.place.name)+' ↗</a></div>':
+  const coverSrc=cover&&imageSource(cover.photo.url);
+  const heading=cover&&coverSrc?
+    '<div class="cover"><img alt="'+esc(cover.photo.caption)+'" src="'+coverSrc+'">'+
+    '<h1>'+esc(title)+'</h1><a href="#site'+places.findIndex(p=>p.key===cover.place.key)+'">'+esc(cover.place.name)+' ↗</a></div>':
     '<h1>'+esc(title)+'</h1>';
   const links=plan?.days.map((d,i)=>{
     const date=travelDay(start,i);
@@ -157,14 +214,16 @@ export function exportStudio(note:KnowledgeNote,format:'md'|'csv'|'html'){
   const gallery=places.map((p,i)=>'<a href="#site'+i+'">'+esc(p.name)+'</a>').join('');
   const check=result?.shape.check;
   return `<!doctype html><html lang="zh-CN"><meta charset="utf-8"><title>${esc(title)}</title><meta name="referrer" content="no-referrer">
-<meta name="viewport" content="width=device-width,initial-scale=1"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src https:; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<meta name="viewport" content="width=device-width,initial-scale=1"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src ${images?'data:':'https:'}; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
 <style>
 *{box-sizing:border-box}body{font:16px/1.75 system-ui,sans-serif;color:#19211f;max-width:1020px;margin:2.5% auto;padding:0 min(5%,44px) 60px;overflow-wrap:anywhere}
 h1,h2{line-height:1.36;letter-spacing:-.02em;margin:.35em 0 .65em}h1{font-size:clamp(30px,4vw,43px)}h2{font-size:26px}p,dd{white-space:pre-wrap;margin:.4em 0}
 section{display:grid;grid-template-columns:min(32%,126px) 1fr;gap:1em;padding:1.1em 0;border-bottom:1px solid #e1e5e3;break-inside:avoid}
 a{color:#225953;text-decoration-thickness:1px;text-underline-offset:4px}time{font-variant-numeric:tabular-nums;font-size:14px}
 nav,aside{padding:1em 1.25em;border-radius:16px;background:#f5f6f4;margin:1em 0}nav a{display:inline-block;margin:3px 1.25em 3px 0}
-figure{margin:1em 0;display:grid;grid-template-columns:repeat(auto-fit,minmax(min(44%,173px),1fr));gap:12px}figure:empty{display:none}
+figure{margin:1em 0;display:grid;grid-template-columns:repeat(auto-fit,minmax(min(44%,173px),1fr));gap:12px}figure:empty{display:none}figure>div{min-width:0}
+.online{font-size:14px;margin:12px 0 22px;color:#356258}.online summary{cursor:pointer}.online ul{padding-left:1.35em}
+.online li{padding:4px 0;break-inside:avoid}.online small{display:inline-block;margin-left:1em}
 img{display:block;width:100%;aspect-ratio:4/3;object-fit:cover;border-radius:12px}small{display:block;font-size:12px;color:#5d6b64}
 article{padding-top:3em}header{display:flex;justify-content:space-between;align-items:center;font-size:13px}
 header small{font-weight:700;letter-spacing:.08em;color:#9f4021}.links{display:flex;gap:3px 18px;flex-wrap:wrap;font-size:13px}
@@ -186,6 +245,7 @@ aside.ledger{font-size:14px}.ledger p{border-top:1px solid #e1e5e3;padding:.45em
 @media print{.cover{min-height:150px;print-color-adjust:exact;-webkit-print-color-adjust:exact}.cover h1{font-size:25px}.cover a{display:none}nav.index a{padding:5px 0}article{break-before:page;padding-top:0}body{padding:0;font-size:11pt}header a{display:none}figure{break-inside:avoid}}
 .note-body :is(h1,h2,h3,h4,h5,h6){line-height:1.45;margin:1.4em 0 .55em;letter-spacing:-.01em}
 .note-body h1{font-size:28px}.note-body h2{font-size:24px}.note-body h3{font-size:21px}.note-body h4{font-size:19px}.note-body h5{font-size:17px}.note-body h6{font-size:16px}
+.activity-pic{float:right;width:min(26%,145px);margin:0 0 9px 16px}.activity-pic img{display:block;width:100%;height:auto;aspect-ratio:1.4;object-fit:cover;border-radius:10px}
 .note-body pre{white-space:pre-wrap;overflow-wrap:anywhere}
 .note-card{border:1px solid #e9e4dd;border-radius:15px;background:#fbfaf7;padding:16px 20px;margin:1em 0;break-inside:avoid}
 .note-card>b{font-size:13px;color:#9e4b21}

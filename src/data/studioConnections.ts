@@ -1,12 +1,13 @@
+import {remainingReview} from './tripReview';
 import type {TripDay,TripItem,TripPlan} from './tripPlan';
-import {boardingMargin,isBoardingWait} from './studioSchedule';
+import {boardingMargin,isBoardingWait,ticketWaitCredit,platformChange} from './studioSchedule';
 import {clockLabel,clockMinutes,dateNotice,resultPlaces,travelDay,type RailOffer,type StudioResult} from './travelStudio';
 
 const transit=(item:TripItem)=>!!item.journey&&['train','bus','boat','flight','car'].includes(item.journey.mode);
 type LinkAlert={day:number;why:string;id?:string};
 export function tripChecks(plan:TripPlan,result?:StudioResult){
   const venues=result?.shape.profiles.some(p=>p.admission)?resultPlaces(result).filter(v=>v.profile.admission):[];
-  const carried=dateNotice(plan,result)?[]:(result?.review?.left||[]).filter(q=>{
+  const carried=dateNotice(plan,result)?[]:remainingReview(result).filter(q=>{
     if(q.kind==='admission')return !venues.some(v=>q.why.startsWith('「'+v.name+'」'));
     if(q.kind==='repeatWalk'&&q.comparedDay)return [q.day,q.comparedDay].every(day=>{
       const draft=result?.shape.days[day-1]?.events;
@@ -53,9 +54,13 @@ export function tripChecks(plan:TripPlan,result?:StudioResult){
           add(day,label+(!h.operator?'缺经营方依据。':'缺第二份依据。')+'请核对清扫和最后入场时间。',ride.id);
       }
       const link=onward(d,k);
-      if(!link||link.slack>=0)continue;
+      if(!link||link.slack>=10)continue;
       const next=d.items.find(x=>x.id===link.nextId);
       if(!next||carried.some(v=>v.day===day&&v.kind==='change'&&v.why.includes('「'+next.title+'」')))continue;
+      if(link.tight){
+        add(day,(next.visitTime?.start||'')+' '+next.title+'，扣除途中安排和 '+link.margin+' 分钟预留后仅余 '+link.slack+' 分钟。遇延误请准备备选。',ride.id);
+        continue;
+      }
       add(day,(next.visitTime?.start||'')+' '+next.title+'，按途中安排和换乘预留还差 '+(-link.slack)+' 分钟。',ride.id);
     }
     const cars=d.items.filter(item=>item.journey?.mode==='car'&&/接车|接送|接驳|送站|打车|预约|出租车|包车|的士/.test(item.title+item.body)
@@ -85,13 +90,14 @@ export function tripChecks(plan:TripPlan,result?:StudioResult){
 export function onward(day:TripDay,index:number,options:RailOffer[]=[]){
   const first=day.items[index],start=first?.visitTime;
   if(!first||!start||!transit(first))return;
-  let work=0,lastWalk:TripItem|undefined;
+  let work=0,lastWalk:TripItem|undefined,lastStop:TripItem|undefined;
   for(const next of day.items.slice(index+1)){
     const at=next.visitTime;
     if(!at||!next.journey)return;
     const end=clockMinutes(start.start)+start.minutes;
     if(!transit(next)){
       const stop=next.journey.mode==='visit';
+      lastStop=next;
       if(isBoardingWait(next))continue;
       if(stop){
         // A destination visit ends the chain. Brief errand stops during a
@@ -99,12 +105,14 @@ export function onward(day:TripDay,index:number,options:RailOffer[]=[]){
         if(at.minutes>90||/拍摄|观景|温泉|购物|住宿|入住/.test(next.title))return;
       }
       work+=at.minutes;
-      if(!stop)lastWalk=next;
+      if(!stop||platformChange(next))lastWalk=next;
       continue;
     }
     const interval=clockMinutes(at.start)-end;
     if(interval<0||interval>240)return;
     const margin=boardingMargin(lastWalk||first,next);
+    const included=lastStop?ticketWaitCredit(lastStop,next):0;
+    work-=included;
     const slack=interval-work-margin;
     const deadline=clockMinutes(at.start)-work-margin;
     const latest=deadline>=0?clockLabel(deadline):'';
@@ -114,10 +122,11 @@ export function onward(day:TripDay,index:number,options:RailOffer[]=[]){
     // A later express can make a connection that the first local misses.
     const alternate=later.find(v=>clockMinutes(v.arr)<=deadline)??later[0];
     const remaining=alternate?deadline-clockMinutes(alternate.arr):0;
+    const tight=slack>=0&&slack<10;
     const text=[name+' '+at.start+(next.journey.mode==='flight'?' 起飞前共 ':' 出发前共 ')+interval+' 分钟',work?'途中安排 '+work+' 分钟':'',
-      margin?'预留 '+margin+' 分钟':'',slack>=0?'余量 '+slack+' 分钟':'还差 '+(-slack)+' 分钟'].filter(Boolean).join(' · ');
+      margin?'预留 '+margin+' 分钟'+(included?'（购票候车时段已含 '+included+' 分钟）':''):'',slack>=0?(tight?'衔接紧，余量 ':'余量 ')+slack+' 分钟':'还差 '+(-slack)+' 分钟'].filter(Boolean).join(' · ');
     const backup=alternate?'改乘 '+alternate.dep+' → '+alternate.arr+'，'+
       (remaining<0?'还差 '+(-remaining)+' 分钟，需调整下一程':'预计仍余 '+remaining+' 分钟'):'';
-    return {interval,work,margin,slack,latest,alternate,remaining,backup,text,nextId:next.id};
+    return {interval,work,margin,slack,tight,latest,alternate,remaining,backup,text,nextId:next.id};
   }
 }

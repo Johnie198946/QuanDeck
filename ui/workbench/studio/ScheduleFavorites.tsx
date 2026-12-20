@@ -1,6 +1,7 @@
 import {useRef,useState,type DragEvent} from 'react';
 import {Icon} from '../../../src/components/ui/Icon';
 import {scheduleFavorite} from '../../../src/data/studioStore';
+import {relatedViewpoints} from '../../../src/data/placeContinuity';
 import {plannedVisits} from '../../../src/data/studioSchedule';
 import {travelDay,type StudioPlace} from '../../../src/data/travelStudio';
 import type {TripDay} from '../../../src/data/tripPlan';
@@ -64,9 +65,10 @@ type Drops=ReturnType<typeof useFavoriteDrops>;
 export type DayTarget=Drops['target'];
 
 function FavoriteRow({p,days,start,drop}:{p:StudioPlace;days:TripDay[];start?:string;drop:Drops}){
-  const {plan,open}=useStudio();
+  const {plan,open,places,arrange}=useStudio();
   const visits=plannedVisits(plan,p.key);
-  const scheduled=visits.map(v=>'第 '+(v.day+1)+' 天').join('、');
+  const nearby=visits.length?undefined:relatedViewpoints(plan,places,p)[0];
+  const scheduled=nearby?'第 '+(nearby.day+1)+' 天 · '+nearby.label:visits.map(v=>'第 '+(v.day+1)+' 天').join('、');
   const label=[p.region,p.kind].filter(Boolean).join(' · ');
   return <article className="qds-saved-place" draggable={!drop.saving} data-moving={drop.moving===p.key||undefined}
     onDragStart={e=>drop.start(e,p.key)} onDragEnd={drop.end}>
@@ -75,6 +77,8 @@ function FavoriteRow({p,days,start,drop}:{p:StudioPlace;days:TripDay[];start?:st
       <span className="qds-visual">{p.profile.photos.length?<Picture photos={p.profile.photos} alt={p.name}/>:<Icon name="map-pin" size={17}/>}</span>
       <span><strong>{p.name}</strong><small data-planned={!!scheduled||undefined}>{scheduled||label}</small></span>
     </button>
+    {nearby?<button type="button" className="qds-assign" title={'查看'+nearby.target.name+'的安排'} aria-label={'查看'+p.name+'已排的机位'}
+      onClick={()=>arrange(nearby.item,nearby.day)}><Icon name="calendar" size={15}/></button>:
     <label className="qds-assign" title={scheduled?'移动到其他日期':'选一天安排'}>
       <Icon name={scheduled?'calendar':'plus'} size={15}/>
       <select value="" aria-label={'为'+p.name+'选择日期'} disabled={drop.saving}
@@ -87,7 +91,7 @@ function FavoriteRow({p,days,start,drop}:{p:StudioPlace;days:TripDay[];start?:st
           </option>;
         })}
       </select>
-    </label>
+    </label>}
   </article>;
 }
 

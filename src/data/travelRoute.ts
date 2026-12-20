@@ -84,19 +84,26 @@ export function readTravelRoute(value:unknown):TravelRoute {
 }
 
 type MapUrlPoint = Pick<TravelStop,'label'|'lat'|'lon'|'placeId'> & {address?:string;openSource?:string};
+// A profile may include directions and caveats after the mailing address.
+// Keep those visible on the card, never append them to a map query.
+export function routeAddress(address?:string){
+  return (address||'').split(/[。；;\r\n]|(?:，|,\s*)(?=建议|入口|从|请|步行|距|具体|实际|未核)/u,1)[0]
+    .replace(/(?:附近|周辺|周边|一带|近辺|付近)$/u,'').trim();
+}
 export function travelMapsUrl(origin:MapUrlPoint, destination?:MapUrlPoint,mode:TravelMode='transit', waypoints:MapUrlPoint[]=[]) {
   const location=(stop:MapUrlPoint)=>{
+    const address=routeAddress(stop.address);
     // A coordinate inside a station may snap to a shop or restaurant on a
     // different floor. Keep the pin, but open directions to the station itself.
     // A stop-area pin does not distinguish directions or platforms.
     if(stop.openSource&&!stop.placeId&&/バス停$/u.test(stop.label.trim()))
-      return [stop.label.trim(),stop.address].filter(Boolean).join(' ');
+      return [stop.label.trim(),address].filter(Boolean).join(' ');
     if(stop.openSource&&!stop.placeId&&/駅$/u.test(stop.label.trim())){
       const state=stop.address?.replace(/^(?:日本(?:国)?|〒[0-9０-９－ー-]+|[\s,，])+/u,'')
         .match(/^(?:東京都|北海道|京都府|大阪府|[\p{Script=Han}]{2,3}県)/u)?.[0];
       return [stop.label.trim(),state].filter(Boolean).join(' ');
     }
-    return Number.isFinite(stop.lat)&&Number.isFinite(stop.lon)?`${stop.lat},${stop.lon}`:[stop.label,stop.address].filter(Boolean).join(' ');
+    return Number.isFinite(stop.lat)&&Number.isFinite(stop.lon)?`${stop.lat},${stop.lon}`:[stop.label,address].filter(Boolean).join(' ');
   };
   const url=new URL(destination?'https://www.google.com/maps/dir/':'https://www.google.com/maps/search/');
   url.searchParams.set('api','1');

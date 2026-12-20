@@ -796,6 +796,20 @@ test('terminal, station and hotel branch require separate, typed building matche
   assert.equal(next.find(p=>p.id==='h'),undefined);
 });
 
+test('service-day rules compare an actual restriction with the selected day, not a backup',()=>{
+ const bus=event('11:00','12:00','bus','山间巴士','周末及节假日运行，临时取消请另查。');
+ bus[11]='若停运，留在车站。';
+ const flagged=(start='2027-02-14')=>planAudit({...base,start,days:[day('出行',[bus])]},'去看雪')
+   .some(r=>r.kind==='holiday');
+ assert.ok(!flagged());
+ bus[6]='周日停运。';
+ assert.ok(flagged());
+ assert.ok(!flagged('2027-02-13'));
+ bus[6]='仅工作日运行。';
+ assert.ok(flagged('2027-02-13'));
+ assert.ok(!flagged('2027-02-15'));
+});
+
 test('train photography checks distinguish a station from a bridge, tomorrow and a bath',()=>{
   const audit=(title,detail,point='雪浜駅')=>{
     const photo=event('10:00','10:50','visit',title,detail);
@@ -816,6 +830,11 @@ test('train photography checks distinguish a station from a bridge, tomorrow and
   assert.deepEqual(audit('站内拍车','10:10 咖啡店开门，列车时间待核。'),['stationPhoto']);
   assert.deepEqual(audit('拍列车','10:07 到站。','山中桥梁机位'),['passage']);
   assert.deepEqual(audit('拍列车','上行 10:22 过桥。','山中桥梁机位'),[]);
+  assert.deepEqual(audit('室内查资料与查看机位信息','确认入口安全和列车运行，此段不拍列车。','观光馆'),[]);
+  assert.deepEqual(audit('查看机位信息后拍车','到场确认列车运行。','桥梁'),['passage']);
+  assert.deepEqual(audit('拍桥与上行列车','上行约10:23经过雪山川铁路桥。','大桥'),[]);
+  assert.deepEqual(audit('拍下行河谷列车','按旧表下行约10:32通过河谷景观段，下月待核。','河谷'),[]);
+  assert.deepEqual(audit('拍桥上列车','10:20通过车站入口，下车后步行。','铁桥'),['passage']);
   assert.deepEqual(audit('拍摄大桥与列车','下行 10:04 过桥。','观景台'),['shootSetup']);
   assert.deepEqual(audit('拍摄大桥与列车','上行 10:55 过桥。','观景台'),['passage']);
   const exposed=event('10:30','14:00','visit','拍桥上列车','上行 12:45 过桥，最迟 13:40 下山。');
@@ -1159,4 +1178,58 @@ test('bus area lookup uses a cited public name and city, never arbitrary event t
   assert.ok(pins[0].busArea);
   assert.equal(pins[0].name,'湖畔前バス停');
   assert.equal(pins[0].reference,'https://www.openstreetmap.org/node/6');
+});
+
+test('ground access is not a placeholder visit, and checking in is not a flight',()=>{
+ const intake=event('10:00','11:00','visit','入境与取行李');
+ const transfer=['11:00','12:30','visit','机场至旅馆','入境机场待定','海滨旅馆','路线待查'];
+ const back=['10:00','11:10','visit','前往机场','海滨旅馆','出发机场待定','航班待查'];
+ const check=(events,request='去海边')=>planAudit({...base,days:events.map(items=>day('出行',items))},request)
+   .filter(v=>v.kind==='airportAccess').map(v=>v.day);
+ assert.deepEqual(check([[intake,transfer],[back]]),[1,2]);
+ assert.deepEqual(check([[intake,transfer]],'不用安排机场交通'),[]);
+ assert.deepEqual(check([[intake,['11:00','11:45','train','快线','西机场站','东站']]]),[]);
+ assert.deepEqual(check([[['08:00','10:00','visit','值机与出境','国际机场','国际机场']]]),[]);
+});
+
+test('restaurant album excludes foreign namesakes before filling slots or sending confirmations',async()=>{
+  const {namedPhoto,subjectPhotos}=await import('./app/travel-albums.mjs');
+  const {separateAlbums}=await import('./app/travel-gallery.mjs');
+  const venue=['q','Rivers','北市','咖啡店・午餐','','s1','喫茶リバーズ'];
+  const files=['Rivers_County_Water_Tower','Rivers_County_Line','Rivers_Family','Rivers_Interstate_37','Rivers_Cafe_in_California','喫茶リバーズのサンドイッチ'];
+  const pics=files.map((t,i)=>({url:'https://thumb.wikimedia.org/wikipedia/commons/'+i+'.jpg',
+    page:'https://commons.wikimedia.org/wiki/File:'+encodeURIComponent(t)+'.jpg',caption:'Rivers'}));
+  const file=i=>({title:'File:'+files[i]+'.jpg',imageinfo:[{width:800,height:600,thumburl:pics[i].url,descriptionurl:pics[i].page,extmetadata:{Artist:{value:'A'},LicenseShortName:{value:'CC0'}}}]});
+  assert.equal(namedPhoto(file(0),venue,['Rivers']),undefined);
+  assert.equal(namedPhoto(file(2),venue,['Rivers']),undefined);
+  assert.equal(namedPhoto(file(4),venue,['Rivers']),undefined);
+  assert.ok(namedPhoto(file(5),venue,['喫茶リバーズ']));
+  const town={url:'https://sample.org/food.jpg',page:'https://sample.org/rivers',caption:'咖啡和点心'};
+  assert.deepEqual(subjectPhotos([...pics,town],venue),[pics[5],town]);
+  const shape={places:[venue],profiles:[{id:'q',photos:[...pics,town]}]};
+  separateAlbums(shape);
+  assert.deepEqual(shape.profiles[0].photos,[pics[5],town]);
+  const station=['q','駅','北市','车站'];
+  assert.deepEqual(subjectPhotos(['旧駅舎','駅前の代行バス'].map(t=>({...pics[1],page:'https://commons.wikimedia.org/wiki/File:'+t+'.jpg'})),station),[]);
+});
+
+test('an exact name never relocates a lunch to a different prefecture or to a non-restaurant',()=>{
+  const q={japan:true,area:'北海市 北海県北海市海岸町32',name:'コーナー',kind:'餐饮・候车休息'};
+  const hit=geo(q.name,'南海県',1,[137,39],'restaurant');
+  hit.properties.city='北海市';
+  assert.equal(selectPublicPoint([hit],q),undefined);
+  hit.properties.state='北海県'; hit.properties.city='沿岸区';
+  assert.equal(selectPublicPoint([hit],q),undefined);
+  hit.properties.city='北海市';hit.properties.osm_value='school';
+  assert.equal(selectPublicPoint([hit],q),undefined);
+  hit.properties.osm_value='cafe';
+  assert.equal(selectPublicPoint([hit],q)?.matched,q.name);
+});
+test('unprofiled train changes retain a bounded public lookup even when all 24 cards are used',async()=>{
+  const transfer=event('08:00','09:30','train');transfer[4]='北山駅';transfer[5]='東沢駅';transfer[8]='';
+  const places=Array.from({length:24},(_,i)=>['p'+i,'史跡'+i,'東山県','公園','','s1','史跡'+i]);
+  const query=[];
+  await publicStops({area:'東山県',places,profiles:[],days:[{events:[transfer]}],legs:[]},[],true,japanStation,
+    new AbortController().signal,async(name,rail)=>{if(rail)query.push(name);return []});
+  assert.deepEqual(query,['北山駅','東沢駅']);
 });

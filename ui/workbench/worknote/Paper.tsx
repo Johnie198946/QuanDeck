@@ -5,8 +5,10 @@ import {CardGlyph} from '../../../src/components/knowledge/SentenceCard';
 import {blockLine,formattedBlock,markdown,workQuoteSelection} from '../../../src/data/workPaper';
 import {useSidebar} from '../studio/StudioInspector';
 import {ResultMarkdown} from '../../../src/components/results/ResultDocument';
+import {rangeOffset,useRemarkMarks} from './Remarks';
+import type {WorkRemark} from '../../../src/data/workNote';
 import {Preview,Result} from './result';
-type Props={format:(at?:number)=>void;n:Note;all:Project[];cursor:string;setCursor:(s:string)=>void;open:(v:DialogType,seed?:string)=>void;peek:(ids:WorkLink[])=>void;pending:(o?:Offer)=>void;apply:()=>void;edit:(b:Block,label?:string)=>void;title:(t:string)=>void;add:(b:Block,split?:number,end?:number)=>void;remove:(b:Block)=>void;quote:(q?:Quote)=>void;roll:(redo:boolean)=>void;toggle:()=>void;solo:boolean;go:(id:string)=>void;suggest:(s:string,k?:string,q?:Quote)=>void;message:(s:string)=>void;sourceTab:boolean;switchSource:(s:boolean)=>void;selectRef:(p:WorkReference)=>void};
+type Props={sourceNote?:()=>void;annotate:(q:Quote)=>void;marks?:WorkRemark[];format:(at?:number)=>void;n:Note;all:Project[];cursor:string;setCursor:(s:string)=>void;open:(v:DialogType,seed?:string)=>void;peek:(ids:WorkLink[])=>void;pending:(o?:Offer)=>void;apply:()=>void;edit:(b:Block,label?:string)=>void;title:(t:string)=>void;add:(b:Block,split?:number,end?:number)=>void;remove:(b:Block)=>void;quote:(q?:Quote)=>void;roll:(redo:boolean)=>void;toggle:()=>void;solo:boolean;go:(id:string)=>void;suggest:(s:string,k?:string,q?:Quote)=>void;message:(s:string)=>void;sourceTab:boolean;switchSource:(s:boolean)=>void;selectRef:(p:WorkReference)=>void};
 export function focusBlock(id:string,start=true){
  const node=document.querySelector<HTMLElement>('[data-focus="'+id+'"]');
  if(!node)return;
@@ -25,6 +27,7 @@ export function Paper(props:Props){
  const side=useSidebar()!;
  const {n,all,open,peek,solo,go,edit,cursor,setCursor,pending,apply,sourceTab,switchSource}=props;
  const {blocks}=n.paper;
+ useRemarkMarks(blocks,props.marks||[],sourceTab);
  const [typing,type]=useState('');
  const owner=all.find(p=>p.id===n.owner);
  const [pop,show]=useState(''),[sel,mark]=useState<Quote>(),[tracking,track]=useState(''),[menu,setMenu]=useState('');
@@ -41,15 +44,16 @@ export function Paper(props:Props){
    const one=(x:Node)=>(x instanceof HTMLElement?x:x.parentElement)?.closest<HTMLElement>('[data-focus]');
    const field=one(r.startContainer);if(!field||one(r.endContainer)!==field)return mark(undefined);
    const b=blocks.find(x=>x.id===field.dataset.focus);
-   if(!b||!['p','h'].includes(b.type))return mark(undefined);
+   if(!b||b.code||!['p','h'].includes(b.type))return mark(undefined);
    const pre=r.cloneRange();pre.selectNodeContents(field);pre.setEnd(r.startContainer,r.startOffset);
-   const start=pre.toString().length,end=start+s.toString().length;
+   const start=rangeOffset(b.text,field.textContent||'',s.toString(),pre.toString().length),end=start+s.toString().length;
+   if(start<0)return mark(undefined);
    if(!s.toString().trim()||b.text.slice(start,end)!==s.toString())return mark(undefined);
-   const bounds=field.getBoundingClientRect(),rpos=r.getBoundingClientRect();
+   const bounds=(field.closest('.paragraph')||field).getBoundingClientRect(),rpos=r.getBoundingClientRect();
    const limit=scroller.current?.querySelector('.tools')?.getBoundingClientRect().bottom||0;
    const bottom=scroller.current?.getBoundingClientRect().bottom||innerHeight;
    const top=rpos.top>=limit+50?rpos.top-bounds.y-44:Math.min(bottom-47,rpos.bottom+6)-bounds.y;
-   moveFloat({top,left:Math.min(Math.max(rpos.x-bounds.x,0),Math.max(0,bounds.width-323))});
+   moveFloat({top,left:Math.min(Math.max(rpos.x-bounds.x,0),Math.max(0,bounds.width-398))});
    mark({id:b.id,range:s.toString(),start,end,before:b.text});
  }
  function carry(q=sel){
@@ -94,7 +98,7 @@ export function Paper(props:Props){
  <Btn i="toc" label="文档目录" run={()=>open('toc')} size={17}/>
  </div>;
  const pendingBlock=n.pending&&<Preview n={n} retry={()=>props.suggest("写进展",n.pending!.data.text,n.pending?.fromBody)} cursor={cursor} change={pending} source={peek} close={()=>pending()} apply={apply}/>;
- const urls=[...new Map([...n.chat.flatMap(m=>m.result?.work?.links||[]),...blocks.flatMap(b=>b.sources||[])].map(l=>[l.url,l])).values()];
+ const urls=[...new Map([...n.info.sourceNote?.links||[],...n.chat.flatMap(m=>m.result?.work?.links||[]),...blocks.flatMap(b=>b.sources||[])].map(l=>[l.url,l])).values()];
  const savingAt=n.pending?.to.after;
  const paperFocus=(b:Block)=>{setCursor(b.id);if(sel&&sel.id!==b.id)mark(undefined)};
  return <main className="paperArea" aria-label="工作笔记正文"><header className="bar">
@@ -105,7 +109,10 @@ export function Paper(props:Props){
  <button className="progressBtn" aria-label="快速写进展" onClick={()=>props.suggest('写进展')}><I n="pencil" size={15}/>写进展</button>}
  <button className="taskBtn" onClick={()=>open('tasks')}><I n="check-square" size={15}/>项目任务{!!n.tasks.filter(t=>t.progress.some(x=>x.noteId===n.id)).length&&<b>{n.tasks.filter(t=>t.progress.some(x=>x.noteId===n.id)).length}</b>}</button></header>
  <div className="pageScroll scroll" ref={scroller} onScroll={locate} key={String(sourceTab)}>
- {sourceTab?<article className="paper sources"><h1>来源与参考</h1><h3>项目摘录</h3>{!n.info.refs.length&&<p>没有额外引用其他项目。</p>}
+ {sourceTab?<article className="paper sources"><h1>来源与参考</h1>
+ {n.info.sourceNote&&<><h3>从这篇笔记整理</h3><button className="hintAct" disabled={!props.sourceNote} onClick={props.sourceNote}>
+  <I n="document"/>{n.info.sourceNote.title} · {props.sourceNote?'打开原稿':'原稿不可用'}</button></>}
+ <h3>项目摘录</h3>{!n.info.refs.length&&<p>没有额外引用其他项目。</p>}
  {n.info.refs.map(p=><div className="excerpt quote" key={p.key}><b>{p.title} · {p.label}</b><p>{p.text}</p><button aria-label={'引用《'+p.label+'》到正文'} onClick={()=>props.selectRef(p)}>引用到正文 <I n="arrow-right"/></button></div>)}
  <button className="hintAct" onClick={()=>open('references')}><I n="plus"/>管理参考项目</button>
  <h3>公开资料</h3>{!urls.length?<p>在左侧请助手查资料后，出处会留在这里。</p>:<SourceList ids={urls}/>}
@@ -146,6 +153,7 @@ export function Paper(props:Props){
  }}/>:
  <Result data={b} change={next=>edit(next)} source={peek} openLog={b.turn&&n.info.deliveries?.[b.turn]?.done?()=>open('tasks'):undefined}/>}
  {sel?.id===b.id&&<div className="selectionActions" style={floatStyle} onMouseDown={e=>e.preventDefault()}>
+   <button aria-label="标记选段" onClick={()=>{props.annotate(sel);mark(undefined);getSelection()?.removeAllRanges()}}><I n="ask-ai" size={14}/>标记</button>
    <button aria-label="给选段加批注" onClick={()=>annotate(sel)}><I n="pencil" size={14}/>批注</button>
    <button aria-label="将选段带到对话" onClick={()=>carry()}><I n="message" size={14}/>对话</button>
    <button onClick={()=>promptSelection('精简选段')}>精简</button><button onClick={()=>promptSelection('整理成待办清单')}>变清单</button><button onClick={()=>promptSelection('把这段记为进展')}>记进展</button></div>}

@@ -19,10 +19,13 @@ const dateLabel=(year:number,month:number,date:number)=>{
 export const period=(start:string,days:number)=>start+(days>1?' 至 '+travelDay(start,days-1):'');
 // Suggestions only. Relative holidays never turn into an invented departure.
 export function suggestBrief(seed:string,today=new Date()):TripBrief{
-  const date=seed.match(/(?:((?:19|20)\d{2})[年./-])?(\d{1,2})[月./-](\d{1,2})(?:日|号)?(?:\s*(?:至|到|[-~—～])\s*(?:((?:19|20)\d{2})[年./-])?(?:(\d{1,2})[月./-])?(\d{1,2})(?:日|号)?)?/);
+  // CJK date fields copied from formatted documents often contain spaces.
+  // Exclude every full date from duration matching, including a later flight.
+  const calendar=/(?<!\d)(?:((?:19|20)\d{2})\s*[年./-]\s*)?(\d{1,2})\s*[月./-]\s*(\d{1,2})(?!\d)(?:\s*[日号])?(?:\s*(?:至|到|[-~—～])\s*(?:((?:19|20)\d{2})\s*[年./-]\s*)?(?:(\d{1,2})\s*[月./-]\s*)?(\d{1,2})(?!\d)(?:\s*[日号])?)?/;
+  const date=seed.match(calendar);
   // Distinguish the length of the trip from an individual activity, such as
   // “留一天去购物”。 Dates and explicit whole-trip counts take precedence.
-  const spans=Array.from(seed.replace(date?.[0]||'',' ').matchAll(/(?<![第0-9零一二两三四五六七八九十])([0-9零一二两三四五六七八九十]{1,3})\s*(?:天(?![后前])|日(?![期后前本]))/g))
+  const spans=Array.from(seed.replace(new RegExp(calendar,'g'),' ').matchAll(/(?<![第0-9零一二两三四五六七八九十])([0-9零一二两三四五六七八九十]{1,3})\s*(?:天(?![后前])|日(?![期后前本]))/g))
     .filter(m=>!/(?:留|留出|留给|抽|抽出|用|其中|拿出|花|空出|占用|加|多|少)(?:个|大约|约)?\s*$/.test(m.input!.slice(0,m.index)));
   const span=spans.find(m=>/(?:全程|总计|一共|共|总共|旅行|计划|出游|过年去|春节去)\s*$/.test(m.input!.slice(0,m.index)))||spans[0];
   let days=span?numeric(span[1]):0;
@@ -41,10 +44,15 @@ export function suggestBrief(seed:string,today=new Date()):TripBrief{
   const people=seed.match(/(?:和|带(?:上|着)?|跟|陪)(?:我[的]?)?(?:家人|小孩|父母|爸妈|小朋友|孩子|老人|朋友|同事|伴侣|爱人|老婆|老公|女朋友|男朋友|闺蜜)/)?.[0]||
     seed.match(/(?:独自|自己一个人|一个人|独行|亲子|情侣|一家[三四五六]口|[0-9一二三四五六七八九十两]{1,3}(?:个?人|大[0-9一二三四五六七八九十两]小|位成人))/)?.[0]||'';
   const place=seed.replace(people,'').replace(date?.[0]||relative?.[0]||'','').replace(span?.[0]||'','');
-  const cleaned=place.replace(/^(?:帮我|请你?|用\s*ego\s*lite\s*(?:工具)?|查询|看看|看一下|查一下|推荐下|推荐一下|搜一下|规划|策划|安排|计划|做|一篇|一份|一次|一个|一下|我|想|打算|旅行目的地是|[\s、，,])+/i,'');
+  // An origin in its own clause is not a destination. Avoid interpreting the
+  // second clause of “京都，留一天去大阪” as the main destination.
+  const route=place.replace(/(?:从|由|自)\s*[\p{L}·\s]{1,26}?(?:出发|启程|起飞|出境|动身|(?=前往|飞往|飞到|去往|去|到))/gu,'')
+    .replace(/(?:^|[，,。；;])\s*[\p{L}·\s]{1,20}?(?:出发|启程|起飞)(?=[，,。；;]|$)/gu,'')
+    .replace(/^\s*[，,。；;\s]+/,'');
+  const cleaned=route.replace(/^(?:帮我|请你?|用\s*ego\s*lite\s*(?:工具)?|查询|看看|看一下|查一下|推荐下|推荐一下|搜一下|规划|策划|安排|计划|做|一篇|一份|一次|一个|一下|我|想|打算|旅行目的地是|[\s、，,])+/i,'');
   const first=cleaned.split(/[，,。！!？?；;：:\n]/).find(p=>p.trim())||'';
-  const subject=first.match(/(?:想去|计划去|前往|打算去|目的地[是为：:]?|去|到|在)\s*(?!拍|看|吃|找|泡|逛|坐|乘|体验|玩)([\p{L}\s·、]{1,34})/u)?.[1]||first;
-  const destination=subject?.split(/有哪些|有什么|想|看看|看雪|泡温泉|滑雪|拍|玩|旅行|旅[游遊]|自由行|行程|攻略|度假|出发|待|住|自驾|慢游|过年|观光|出游|安排|[，。]/)[0].replace(/的$|^(去|到|目的地|来一趟)/g,'').trim()||'';
+  const subject=first.match(/(?:想去|计划去|前往|飞往|飞到|去往|打算去|目的地[是为：:]?|去|到|在)\s*(?!拍|看|吃|找|泡|逛|坐|乘|体验|玩)([\p{L}\s·、]{1,34})/u)?.[1]||first;
+  const destination=subject?.split(/有哪些|有什么|想|看看|看雪|泡温泉|滑雪|看火车|拍|玩|旅行|旅[游遊]|自由行|行程|攻略|度假|出发|待|赏雪|住|自驾|慢游|过年|观光|出游|安排|[，。]/)[0].replace(/的$|^(去|到|目的地|来一趟)/g,'').trim()||'';
   const when=start?period(start,days):[relative?.[0],days?days+' 天':''].filter(Boolean).join(' · ')||date?.[0]||'';
   return {destination:destination.length<=24?destination:'',when,companions:people,start:start||undefined,days:days||undefined};
 }

@@ -410,3 +410,7 @@ dialog.qds-export[open]{width:min(460px,95vw);padding-bottom:18px}
 
 .qds-modal .qds-visits{flex-wrap:wrap;margin-bottom:14px}
 .qds-modal .qds-visits button[aria-pressed=true]{background:var(--qr-ink);color:var(--qr-surface);border-color:var(--qr-ink)}
+
+.qds-export>.qds-embed{padding:20px 22px;color:var(--qr-muted);font-variant-numeric:tabular-nums}
+.qds-export>button small{font-size:12px;line-height:1.55;text-align:right}
+.qds-export>button>svg{flex:none}

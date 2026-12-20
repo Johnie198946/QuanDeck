@@ -1,3 +1,4 @@
+import {DailyBudget} from './DailyBudget';
 import {useState} from 'react';
 import type {TripTable} from '../../../src/data/studioTable';
 import {Icon} from '../../../src/components/ui/Icon';
@@ -82,7 +83,7 @@ export function Budget({close}:{close:()=>void}){
   return <ModalDialog className="qds-modal qds-budget" onDismiss={close} aria-label="行程费用" dismissOnBackdrop>
     <header><strong>行程费用</strong><DialogCloseButton onClick={close} label="关闭"/></header>
     <div className="qds-dialog-scroll">
-      <h3>{missing.length?'已有报价小计':'参考价小计'}</h3>
+      <h3>{prices.some(p=>!p.source)?'费用小计 · 含自填':missing.length?'已有报价小计':'参考价小计'}</h3>
       <div className="qds-totals">
         {totals.map(row=>{
           const condition=optionalCosts(prices,row);
@@ -105,6 +106,7 @@ export function Budget({close}:{close:()=>void}){
         </div>)}
         <small>{stayCaution}</small>
       </section>}
+      <DailyBudget/>
       {!!missing.length&&<PendingCosts items={missing}/>}
       {passes.length>0&&<><h3>单买与连续通票</h3>
         <p className="qds-meta">按已查单程低价比较所有连续日期。未确认覆盖的车段另付，未报价、席别升级及联票优惠不计。</p>
