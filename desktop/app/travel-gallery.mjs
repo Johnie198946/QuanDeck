@@ -1,5 +1,5 @@
 import {diningPoint} from './travel-directory.mjs';
-import {readPhotoPage,readPublicStoryImage} from './knowledge-source.mjs';
+import {readPhotoPage,readPublicStoryImage,decodeText} from './knowledge-source.mjs';
 import {eatery,bathArticle,bathPhotos,propertyGallery,propertyPhotos,readPropertyGallery,offTopicPhoto,subjectPhotos} from './travel-albums.mjs';
 import {publicLink} from './travel-receipt.mjs';
 import {commonsPictures,safePhoto,sameGallerySubject,tourismArticle} from './travel-evidence.mjs';
@@ -7,7 +7,7 @@ import {createHash} from 'node:crypto';
 
 const plain = s=>String(s??'').replace(/<[^>]*>/g,' ').replace(/&amp;|&#38;/gi,'&').replace(/&quot;/g,'"').replace(/\s+/g,' ').trim();
 const normalize=s=>plain(s).normalize('NFKC').toLowerCase().replace(/[\s・()'‘’"｜|_\-.、（）]/g,'');
-const reject= /(?:NDL-DC|Utagawa|painting|lithograph|engraving|ship_tablet|woodcut|woodblock|古図|版画|絵図|図面|logo|avatar|favicon|icon|spacer|banner|button|sns[-_]|\/qr|qrcode|sprite|badge|\/ad[s_/]|map[-._]|noimage|placeholder|loading|captcha|poster\.gif|\.svg|\.pdf|\.gif|ロゴ|地図|地图|二維碼|二维码|线路图|パンフレット|時刻表|アクセスマップ|バナー)/i;
+const reject= /(?:NDL-DC|Utagawa|painting|lithograph|engraving|ship_tablet|woodcut|woodblock|古図|版画|絵図|図面|logo|avatar|favicon|icon|spacer|(?:^|[/_. -])(?:ads?|advert(?:ising)?|promo(?:tion)?|sponsor(?:ed)?)(?:[-_ /.]|banner|$)|button|sns[-_]|\/qr|qrcode|sprite|badge|\/ad[s_/]|map[-._]|noimage|placeholder|loading|captcha|poster\.gif|\.svg|\.pdf|\.gif|ロゴ|地図|地图|二維碼|二维码|线路图|パンフレット|時刻表|アクセスマップ|バナー)/i;
 function absolute(url,base){
   try{return url && publicLink(new URL(plain(url),base).href)}catch{return ''}
 }
@@ -120,34 +120,63 @@ async function gatherViews(found,reads,month,page,signal){
 }
 // An article may mention an entire region. A generic thumbnail only belongs to
 // this point when the page itself is about it. On lists require matching alt text.
+// Responsive publishers often keep a transparent pixel in src. Pick one
+// display size the publisher actually lists, and keep the original as a
+// fallback. Never generate a guessed file name from a size suffix.
+function responsiveImage(a) {
+  const set=a['data-srcset']||a['data-lazy-srcset']||a.srcset||'';
+  const choices=set.split(/,\s*(?=\S)/,24).flatMap(part=>{
+    const hit=part.trim().match(/^(\S+)\s+(\d+(?:\.\d+)?)(w|x)$/i);
+    if(!hit||/^(?:data|blob):/i.test(hit[1]))return [];
+    const width=Number(hit[2])*(hit[3]==='x'?720:1);
+    return width>=240&&width<=4096?[{url:hit[1],width}]:[];
+  });
+  return choices.sort((a,b)=>Math.abs(a.width-900)-Math.abs(b.width-900))[0]?.url;
+}
+
 export function pagePhotos({html,page}={},place,aliases=[]) {
   if(!html || !publicLink(page)) return [];
   const names=[place[6],place[1],...aliases].map(normalize).filter(k=>k.length>=2);
   const relevant=t=>names.some(n=>normalize(t).includes(n));
-  const clean=html.replace(/<!--[\s\S]*?-->|<(script|style|nav|aside|footer|noscript)\b[^>]*>[\s\S]*?<\/\1>/gi,' ');
+  const clean=html.replace(/<!--[\s\S]*?-->|<(script|style|nav|aside|footer|noscript|template)\b[^>]*>[\s\S]*?<\/\1>/gi,' ');
   const title=plain(clean.match(/<title\b[^>]*>([\s\S]*?)<\/title>/i)?.[1]);
   const heading=plain(clean.match(/<h1\b[^>]*>([\s\S]*?)<\/h1>/i)?.[1]);
   if(/access denied|sign in|just a moment|用户登录|ログイン|captcha/i.test(title))return [];
+  // A banner may be a publisher's original scenic photo. Require a
+  // matching subject and reject promotional/navigation slots by context.
   const direct=relevant(heading)||relevant(title);
   const main=clean.match(/<(article|main)\b[^>]*>([\s\S]*?)<\/\1>/i)?.[2]||clean;
   const out=[];
   function offer(raw,caption,score){
-    const url=absolute(raw,page);
-    if(!url||reject.test(url+' '+caption))return;
+    const url=raw&&absolute(decodeText(raw),page);
+    if(!url||reject.test(url+' '+caption)||/banner/i.test(url)&&!direct&&!relevant(caption))return;
     out.push({url,caption:plain(caption).slice(0,90)||place[1],page,credit:new URL(page).hostname,score});
   }
   if(direct)for(const [tag] of clean.matchAll(/<meta\b[^>]{1,3600}>/gi)){
     const attr=attrs(tag);
     if(/^(?:og:image(?::secure_url)?|twitter:image)$/i.test(attr.property||attr.name))offer(attr.content,place[1],3);
   }
-  for(const [tag] of main.matchAll(/<img\b[^>]{1,4800}>/gi)){
+  let formats;
+  for(const [tag,type] of main.matchAll(/<(\/?picture|source|img)\b[^>]{0,6000}>/gi)){
+    if(type.toLowerCase()==='picture'){formats=[];continue}
+    if(type.toLowerCase()==='/picture'){formats=undefined;continue}
+    if(type.toLowerCase()==='source'){
+      const source=attrs(tag);
+      if(formats&&formats.length<4&&(!source.type||/^image\/(?:jpeg|webp|png)$/i.test(source.type)))
+        formats.push(responsiveImage(source));
+      continue;
+    }
+    const responsive=formats;
+    formats=undefined;
     const a=attrs(tag),alt=a.alt||a.title||'';
-    if(parseInt(a.width)<200||parseInt(a.height)<135||reject.test(a.class))continue;
+    if(parseInt(a.width)<200||parseInt(a.height)<120||reject.test([a.class,a.id,a.role].join(' ')))continue;
     const matched=relevant(alt);
     if(!matched&&(!direct||/他の|周辺|related|recommend|foot|header|sidebar|pickup|广告|関連/i.test(tag)))continue;
-    const src=a['data-src']||a['data-original']||a['data-lazy-src']||a.src;
+    const src=a['data-src']||a['data-original']||a['data-lazy-src']||a['data-lazy']||a.src;
     if(!matched && alt && alt.length>8 && !/本堂|楼門|客室|外観|館内|風呂|境内|料理|雪景|ホーム|改札|ゲレンデ|部屋|露天|眺望|眺め|庭園|鳥居|観音|view|suite|entrance|room|interior|exterior/i.test(alt))continue;
-    offer(src,alt,matched?4:1);
+    const best=responsiveImage(a)||responsive?.find(Boolean);
+    if(best)offer(best,alt,matched?5:2);
+    if(src!==best)offer(src,alt,matched?4:1);
   }
   return out.sort((a,b)=>b.score-a.score).slice(0,24);
 }

@@ -13,7 +13,7 @@ export function IdeaText(){
   if(!job||!rows?.length||turn?.mode!=='ideas'||turn.id!==job.id||job.cancelled||turn.candidates||turn.result)return null;
   return <ul className="qds-idea-text" aria-label="正在推荐的地点">
     {rows.map(([id,name,region,summary])=><li key={id}>
-      <strong>{name}</strong>{region&&<small>{region}</small>}{summary&&<p>{summary}</p>}
+      <strong>{name}</strong>{region&&<small>{region}</small>}{summary&&<p>初步建议 · {summary}</p>}
     </li>)}
   </ul>;
 }

@@ -3,7 +3,7 @@
 import {regularPage,laterServices} from './travel-departures.mjs';
 import {bathArticle,usefulImage,describeScene,completeNamedPhotos,namedCovers,assortedPhotos} from './travel-albums.mjs';
 import {datedRailSearch,pricePublishedServices} from './travel-connections.mjs';
-import {publicStops} from './travel-locations.mjs';
+import {publicName,publicStops} from './travel-locations.mjs';
 import {depictedPhotos} from './note-place-guide.mjs';
 import {seasonFiles,snowPattern} from './travel-season.mjs';
 const home='https://timetables.jreast.co.jp',ua='QuanDeck (https://github.com/Johnie198946/QuanDeck)';
@@ -145,9 +145,12 @@ export async function gallery(places,signal,winter=false){
   }
  }
  if(winter)await seasonFiles(output,places,obj,signal&&AbortSignal.any([signal,AbortSignal.timeout(6200)])).catch(()=>{});
+ return creditGallery(output,places,signal,obj);
+}
+async function creditGallery(output,places,signal,read){
  const files=[...new Set(output.flatMap(v=>[v.filename,v.seasonFile].filter(Boolean).map(f=>'File:'+f)))];
  if(files.length){
-  const query=await obj(wikiQ('commons.wikimedia',{prop:'imageinfo',titles:files.join('|'),iiprop:'extmetadata|url',iiextmetadatafilter:'Artist|LicenseShortName|LicenseUrl|Attribution|Categories|ObjectName|ImageDescription',iiurlwidth:600}),signal).catch(()=>null);
+  const query=await read(wikiQ('commons.wikimedia',{prop:'imageinfo',titles:files.join('|'),iiprop:'extmetadata|url',iiextmetadatafilter:'Artist|LicenseShortName|LicenseUrl|Attribution|Categories|ObjectName|ImageDescription',iiurlwidth:600}),signal).catch(()=>null);
   const norm=n=>String(n||'').normalize('NFC').replaceAll('_',' ').trim();
   for(const v of output){
    for(const name of [v.seasonFile,v.filename].filter(Boolean)){
@@ -170,6 +173,79 @@ export async function gallery(places,signal,winter=false){
  return output.map(v=>({...v,image:v.credit?v.image:''}))
 }
 function jpFile(s){return typeof s==='string'&&s.length<240&&!/[|<>\n#]/.test(s)&&/\.(jpe?g|png|webp)$/i.test(s)?s:''}
+
+// A translated title can identify a picture, never the coordinates of a
+// branch or lookout. Only follow the encyclopaedia's own title mappings.
+function leadPage(query,title){
+ if(!query||!title)return;
+ for(const key of ['normalized','converted','redirects']){
+  const next=query[key]?.find(r=>r.from===title);
+  if(next?.tofragment!==undefined)return;
+  if(next)title=next.to;
+ }
+ const page=query.pages?.find(p=>p.title===title&&p.pageid>0&&!p.missing&&!p.invalid);
+ if(page&&!Object.hasOwn(page.pageprops||{},'disambiguation'))return page;
+}
+const regionKey=s=>String(s||'').normalize('NFKC').toLowerCase().replace(/[\s_.,()"'-]+/g,'');
+const labels=page=>[page?.title,page?.langlinks?.[0]?.title].filter(publicName);
+export async function regionalCovers(places,signal,read=obj){
+ const rows=places.filter(r=>publicName(r[1])&&publicName(r[2])).slice(0,9);
+ const result=new Map(),files=[];
+ // Batch both spellings with the city. Never send the activity or note.
+ const [zh,en]=await Promise.all(['zh','en'].map(async lang=>{
+  const titles=[...new Set(rows.flatMap(r=>[r[1],r[2],r[6]]).filter(s=>publicName(s)&&!s.includes('|')&&
+    (lang==='zh'?/\p{Script=Han}/u.test(s):!/\p{Script=Han}/u.test(s))))];
+  if(!titles.length)return;
+  const data=await read(wikiQ(lang+'.wikipedia',{prop:'pageprops|langlinks|pageimages|extracts',
+    exintro:1,explaintext:1,exlimit:20,exchars:620,piprop:'name|thumbnail',pithumbsize:540,pilimit:30,
+    lllang:lang==='zh'?'en':'zh',lllimit:50,converttitles:1,redirects:1,titles:titles.join('|')}),signal).catch(()=>null);
+  return data?.query;
+ }));
+ const lead=s=>leadPage(/\p{Script=Han}/u.test(s)?zh:en,s);
+ for(const [index,[id,name,region,,,,local]] of rows.entries()){
+  const city=lead(region);
+  const regions=[...new Set([region,...labels(city)])];
+  const scope={regions,names:[]};
+  result.set(id,scope);
+  for(const label of new Set([local,name].filter(publicName))){
+   const page=lead(label);
+   if(!page||!page.extract||page===city||regions.includes(page.title))continue;
+   const intro=page.extract.slice(0,440);
+   const converted=zh?.converted?.find(r=>r.from===label)?.to||label;
+   if(!sameGallerySubject(converted,page.title,region)&&
+      !regionKey(intro.slice(0,145)).includes(regionKey(converted)))continue;
+   if(!regions.some(s=>regionKey(intro+' '+page.title).includes(regionKey(s))))continue;
+   scope.names=labels(page);
+   scope.intro=intro.slice(0,145);
+   const filename=jpFile(page.pageimage);
+   if(!filename)continue;
+   files.push({id,index,filename,image:safePhoto(page.thumbnail?.source)});
+   break;
+  }
+ }
+ // City articles may use a long administrative name. Restrict shorter
+ // names to labels of that same entity, never the last word of a city.
+ const missing=rows.filter(row=>!files.some(file=>file.id===row[0]));
+ const cityId=row=>lead(row[2])?.pageprops?.wikibase_item;
+ const ids=[...new Set(missing.map(cityId).filter(id=>/^Q\d{1,11}$/.test(id)))];
+ if(ids.length&&!signal.aborted){
+  const data=await read('https://www.wikidata.org/w/api.php?'+new URLSearchParams({
+    action:'wbgetentities',format:'json',ids:ids.join('|'),props:'labels|aliases',languages:'en'}),signal).catch(()=>null);
+  for(const row of missing){
+   const entry=data?.entities?.[cityId(row)];
+   const extra=[entry?.labels?.en,...entry?.aliases?.en||[]].map(e=>e?.value)
+    .filter(s=>publicName(s)&&s.length>=4).slice(0,6);
+   const scope=result.get(row[0]);
+   scope.regions=[...new Set([...scope.regions,...extra])];
+  }
+ }
+ for(const v of await creditGallery(files,rows,signal,read)){
+  if(!v.credit||!v.image)continue;
+  result.get(v.id).photo={url:v.image,page:v.credit.page,caption:rows[v.index][1],
+    credit:v.credit.author,license:v.credit.license,lic:v.credit.lic};
+ }
+ return result;
+}
 const rows=html=>[...String(html).matchAll(/<tr\b[^>]*>([\s\S]*?)<\/tr>/gi)].map(m=>[...m[1].matchAll(/<t[hd]\b[^>]*>([\s\S]*?)<\/t[hd]>/gi)].map(td=>td[1]));
 const hrefs=(html,base)=>[...String(html).matchAll(/<a\b[^>]*href="([^"]+)"[^>]*>([\s\S]*?)<\/a>/gi)].map(m=>({url:pathOnly(m[1],base),name:Plain(m[2])})).filter(x=>x.url);
 const timeVal=v=>/^[012]\d[0-5]\d$/.test(v)?v.slice(0,2)+':'+v.slice(2):'';
@@ -562,12 +638,12 @@ export async function listedWindows(leg,date,places,hols,signal){
  return result.sort((a,b)=>a.dep.localeCompare(b.dep))
 }
 
-export async function coverAlternatives(place,aliases,article,signal){
+export async function coverAlternatives(place,aliases,article,signal,areas){
  if(article?.entity){
   const direct=await depictedPhotos(url=>obj(url,signal),article.entity,file=>usefulImage(file,place[3])).catch(()=>[]);
   if(direct.length)return direct.map(({url,source,credit})=>({url,page:source,credit,caption:place[1]}));
  }
- return signal.aborted?[]:namedCovers(place,aliases,obj,signal);
+ return signal.aborted?[]:namedCovers(place,aliases,obj,signal,areas);
 }
 // Query only the Commons category attached to the matched article. An image of
 // another result in the same town is never used to fill gaps in this gallery.

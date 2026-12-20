@@ -1,5 +1,5 @@
 import {createHash} from 'node:crypto';
-import {gallery,coverAlternatives} from './travel-evidence.mjs';
+import {gallery,coverAlternatives,regionalCovers} from './travel-evidence.mjs';
 import {subjectPhotos} from './travel-albums.mjs';
 import {publicName} from './travel-locations.mjs';
 import {readTravelReceipt,publicLink} from './travel-receipt.mjs';
@@ -8,11 +8,37 @@ import {galleryLead,galleryPage,pagePhotos,pictureCandidates,travelPicture,pool,
 
 const bounded=(signal,ms)=>AbortSignal.any([signal,AbortSignal.timeout(ms)]);
 
+async function displayCover(probe,url,page,signal){
+  const stop=bounded(signal,8000);
+  const cancelled=Promise.withResolvers();
+  const end=()=>cancelled.resolve();
+  stop.addEventListener('abort',end,{once:true});
+  try{
+    const flags=await Promise.race([probe([[url,page]]),cancelled.promise]);
+    return !stop.aborted&&Array.isArray(flags)&&flags.length===1&&flags[0]===true;
+  }finally{stop.removeEventListener('abort',end)}
+}
+
+// The agent and the album can finish in either order. Share a single
+// lookup for each id in this request, including batches from "More".
+export function ideaRegions(signal,read=regionalCovers){
+  const pending=new Map();
+  return async rows=>{
+    const fresh=rows.filter(row=>!pending.has(row[0]));
+    if(fresh.length&&!signal.aborted){
+      const batch=read(fresh,bounded(signal,4800)).catch(()=>new Map());
+      for(const [id] of fresh)pending.set(id,batch.then(found=>found.get(id)));
+    }
+    return new Map(await Promise.all(rows.map(async ([id])=>[id,await pending.get(id)])));
+  };
+}
+
 // Parallel across places, serial within a place. A successful cover ends
 // that worker immediately, before any other file or article is requested.
 export async function gatherIdeaCovers(shape,media,signal,progress=()=>{},
-  {known=[],late=false,nativeImage,picture=travelPicture,alternate=coverAlternatives,page=galleryPage,lookup=gallery}={}){
+  {known=[],late=false,nativeImage,offers,probe,picture=travelPicture,alternate=coverAlternatives,page=galleryPage,regional=ideaRegions(signal)}={}){
   const taken=[...known],hashes=new Set(),results=[];
+  let batch;
   await pool(shape.places.slice(0,24),4,signal,async row=>{
     const [id,name,region,,,,local]=row;
     const profile=shape.profiles.find(p=>p.id===id);
@@ -20,54 +46,73 @@ export async function gatherIdeaCovers(shape,media,signal,progress=()=>{},
     const aliases=profile.aliases.filter(publicName);
     const {wiki,candidates}=galleryLead(row,profile,media);
     const tried=[];
-    async function first(list){
+    async function first(list,published=false){
       const valid=subjectPhotos(list,row,aliases,!!wiki?.precise);
       for(const candidate of pictureCandidates(valid,[...taken,...tried]).slice(0,2)){
         if(signal.aborted||tried.length>=5)return false;
         tried.push(candidate);
         const {url,page,caption,credit,license,lic}=candidate;
         try{
-          const data=await picture(url,bounded(signal,3000));
-          if(!data||signal.aborted||!pictureCandidates([candidate],taken).length)continue;
-          if(nativeImage){
-            const {width,height}=nativeImage.createFromDataURL(data).getSize();
-            if(width<200||height<120||width*height>48000000)continue;
+          let data;
+          try{
+            data=await picture(url,bounded(signal,3000));
+            if(!data)continue;
           }
-          const hash=createHash('sha256').update(data).digest('hex');
+          catch{
+            // Only a photo tied to this place's publication can use the
+            // normal renderer check. A URL or an album page is never a hit.
+            if(!published||!probe||signal.aborted)continue;
+            if(!await displayCover(probe,url,page,signal))continue;
+          }
+          if(signal.aborted||!pictureCandidates([candidate],taken).length)continue;
+          if(data&&nativeImage){
+            const {width,height}=nativeImage.createFromDataURL(data).getSize();
+            if(!Number.isFinite(width*height)||width<200||height<120||width*height>48000000)continue;
+          }
+          const hash=createHash('sha256').update(data||url).digest('hex');
           if(hashes.has(hash))continue;
           hashes.add(hash);
           const photo={url,page,caption:caption||name,credit:credit||new URL(page).hostname,license,lic};
           taken.push(photo);
           results.push({id,photos:[photo]});
-          progress(results.length,id,photo);
+          progress(results.length,id,photo,!data);
           return true;
         }catch{/* Try another verified source for this place only. */}
       }
       return false;
     }
     if(!late&&await first(candidates))return;
-    // Look up the exact display name while the original-language article
-    // is being checked. Slow pages must not starve the second spelling.
-    const translated=!late&&name!==local&&publicName(name)&&(!region||publicName(region))?
-      lookup([[...row.slice(0,6),name]],bounded(signal,3600)).catch(()=>[]):undefined;
+    // One regional lookup per batch of missing public subjects. Do not
+    // re-query these names when the agent later supplies publisher pages.
+    if(!late&&!wiki&&!signal.aborted)batch??=regional(shape.places.filter(r=>
+      !galleryLead(r,shape.profiles.find(p=>p.id===r[0]),media).candidates.length));
     const ids=new Set([profile.sources,row[5]].join(',').split(','));
     const pages=[...new Set([...shape.sources.filter(s=>ids.has(s[0])).map(s=>s[2]),...profile.albums||[]])];
+    const offer=offers?.get(id);
+    if(offer?.photo&&pages.includes(offer.photo.page)&&await first([offer.photo],true))return;
     for(const url of pages.filter(u=>publicLink(u)&&!/\.(?:wikipedia|wikimedia)\.org$/.test(new URL(u).hostname)).slice(0,2)){
       if(signal.aborted)return;
       const article=await page(url,bounded(signal,3200)).catch(()=>null);
-      if(article&&await first(pagePhotos(article,row,aliases)))return;
+      if(article&&await first(pagePhotos(article,row,aliases),true))return;
+    }
+    if(offer?.backup&&pages.includes(offer.source)&&!signal.aborted){
+      const backup=offer.backup;
+      const article=await page(backup.page,bounded(signal,3200)).catch(()=>null);
+      if(await first(article?pagePhotos(article,row,aliases):[backup],true))return;
     }
     if(signal.aborted||!publicName(name)||region&&!publicName(region))return;
+    const scope=!wiki&&batch?(await batch).get(id):undefined;
+    if(!late&&scope?.photo&&await first([scope.photo]))return;
     // A later official page can also supply a new spelling. Don't repeat
     // identical public queries or search by the traveller's description.
     const alias=aliases.find(s=>s!==local&&s!==name);
-    if(late&&!alias)return;
+    const areas=[...new Set([region,...scope?.regions||[],offer?.city].filter(publicName))];
+    if(late&&!alias&&!offer?.city)return;
     const query=row.slice(0,7);
-    query[6]=late?alias:publicName(local)?local:name;
-    const other=await alternate(query,aliases,wiki,bounded(signal,3600)).catch(()=>[]);
-    if(await first(other)||signal.aborted||late||name===query[6])return;
-    query[6]=name;
-    if(translated)await first(galleryLead(query,undefined,await translated).candidates);
+    query[6]=late&&alias?alias:publicName(local)?local:name;
+    if(signal.aborted)return;
+    const other=await alternate(query,aliases,wiki,bounded(signal,3600),areas).catch(()=>[]);
+    await first(other);
   });
   return results;
 }

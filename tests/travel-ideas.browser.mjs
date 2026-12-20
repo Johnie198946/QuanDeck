@@ -81,14 +81,18 @@ try{
           const preview=structuredClone(result);
           preview.shape.sources=[];
           preview.shape.places.forEach(r=>r[5]='');
-          preview.shape.profiles.forEach(p=>p.sources='');
+          preview.shape.profiles.forEach(p=>{p.sources='';p.ideaProof=null});
+          if(requestId===window.requests[0].requestId){
+            shape.places[1][4]=shape.profiles[1].play='在花园露台看白塔。';
+            shape.profiles[1].ideaProof={source:shape.sources[1][0],quote:'The garden terrace overlooks the White Tower.',matched:true};
+          }
           const cover={url:'https://example.org/verified.jpg',page:shape.sources[1][2],caption:'海湾',credit:'公园'};
           tasks.push({requestId,finish:()=>{
             if(requestId===window.requests[0].requestId)shape.profiles[1].photos=[cover];
             resolve(result);
           },reject,
             progress:stage=>sink?.({requestId,noteId,stage:'responding',studio:{stage,provider:'codex',
-              ...typeof stage==='number'?{stage:'searching',ideas:shape.places.slice(0,stage||1).map(([key,name,region,,play])=>
+              ...typeof stage==='number'?{stage:'searching',ideas:preview.shape.places.slice(0,stage||1).map(([key,name,region,,play])=>
                 [key,name,stage?region:'',stage?play:'傍晚'])}:
                 stage==='searching'?{sources:[],text:shape.answer,ideas:[['p0','海湾公园','海湾','傍晚沿岸散步']]}:
                 stage==='details'?{stage:'photos',details:true,preview:result}:
@@ -126,7 +130,7 @@ try{
       await page.evaluate(n=>window.progress(n),count);
       for(const scope of ['.qds-ideas','.qds-progress']){
         const list=page.locator(scope+' .qds-idea-text');
-        await list.getByText(count?'傍晚沿岸散步':'傍晚',{exact:true}).first().waitFor();
+        await list.getByText('初步建议 · '+(count?'傍晚沿岸散步':'傍晚'),{exact:true}).first().waitFor();
         await list.locator('li').nth(Math.max(0,count-1)).waitFor();
         assert.deepEqual(await list.locator('strong').allTextContents(),names.slice(0,count||1));
       }
@@ -137,7 +141,7 @@ try{
     assert.equal(await page.locator('[data-slot="web-search-source"]').count(),0);
     await page.evaluate(()=>window.progress('checking'));
     await page.locator('.qds-progress .qds-suggestions').waitFor();
-    assert.equal(await page.locator('.qds-progress .qds-idea-play').first().innerText(),'傍晚沿岸散步');
+    assert.equal(await page.locator('.qds-progress .qds-idea-play').first().innerText(),'待核实 · 傍晚沿岸散步');
     await page.locator('.qds-ideas .qds-tile').nth(2).waitFor();
     assert.deepEqual(await page.evaluate(()=>[window.albums,window.frames,window.guides]),[[],[],[]]);
     assert.equal(await page.locator('.qds-ideas .qds-tile img').count(),0);
@@ -171,6 +175,8 @@ try{
       assert.deepEqual(await page.evaluate(()=>window.thumbnails),['https://example.org/verified.jpg']);
       await page.waitForFunction(k=>JSON.parse(localStorage.getItem(k)).notes[0].studio.turns[0].candidates.shape.sources.length===3,key);
       const live=await read();
+      assert.equal(live.studio.turns[0].candidates.shape.places[1][4],'在花园露台看白塔。');
+      assert.equal(live.studio.turns[1].candidates.shape.profiles[1].ideaProof,null);
       assert.equal(live.studio.turns[1].candidates.shape.sources.length,0);
       assert.equal(live.studio.turns[0].candidates.shape.profiles[1].photos.length,0);
       await shot('overlapping');
@@ -180,6 +186,12 @@ try{
       const gardenButton=button('查看山顶花园');
       await gardenButton.press('Enter');
       await page.locator('.qds-place-sheet .qds-shot img[data-ready]').waitFor();
+      const sheet=page.locator('.qds-place-sheet');
+      await sheet.getByText('在花园露台看白塔。',{exact:true}).waitFor();
+      await sheet.getByText('玩法依据 · 已对照原文').press('Enter');
+      await sheet.getByText('The garden terrace overlooks the White Tower.').waitFor();
+      assert.equal(await sheet.locator('.qds-sources a').first().getAttribute('href'),'https://example.org/park1');
+      await shot('source-verification');
       await page.getByText('正在加载更多照片…').waitFor();
       const [opened]=await page.evaluate(()=>window.albums);
       assert.deepEqual([opened.noteId,opened.turnId,opened.placeId],[input.noteId,input.requestId,'p1']);
@@ -216,6 +228,8 @@ try{
       assert.equal(persisted.photos.length,5);
       assert.equal(persisted.photos[0].url,'https://example.org/verified.jpg');
       assert.equal(persisted.albumLoaded,true);
+      assert.equal(persisted.play,'在花园露台看白塔。');
+      assert.equal(persisted.ideaProof.quote,'The garden terrace overlooks the White Tower.');
       assert.doesNotMatch(JSON.stringify(persisted),/data:image|googleusercontent|"cached"/);
       await gardenButton.click();
       await page.locator('.qds-place-sheet .qds-facet').nth(3).waitFor();

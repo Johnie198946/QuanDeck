@@ -848,6 +848,8 @@ async function favoriteSchedule(){
   const photo={url:'https://example.org/cover.jpg',page:'https://example.org/park',caption:'实景',credit:'公园'};
   const covers=[{id:'p',photo}];
   assert.equal(withLiveCovers(studio,places,ideaTurn.id,covers)[0].profile.photos[0].url,photo.url);
+  assert.equal('cached' in withLiveCovers(studio,places,ideaTurn.id,covers)[0].profile.photos[0],true);
+  assert.equal('cached' in withLiveCovers(studio,places,ideaTurn.id,[{...covers[0],displayed:true}])[0].profile.photos[0],false);
   assert.equal(withLiveCovers(studio,places,'different',covers)[0].profile.photos.length,0);
   assert.equal(withLiveCovers(studio,places,ideaTurn.id,[{id:'p',photo:{...photo,url:'https://127.0.0.1/image'}}])[0].profile.photos.length,0);
   assert.equal(places[0].profile.photos.length,0);

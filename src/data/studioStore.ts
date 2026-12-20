@@ -661,7 +661,7 @@ function decodePhoto(url:string):Promise<boolean> {
       resolve(ok);
     }
     image.referrerPolicy='no-referrer';
-    image.onload=()=>finish(image.naturalWidth>=200&&image.naturalHeight>=120);
+    image.onload=()=>finish(image.naturalWidth>=200&&image.naturalHeight>=120&&image.naturalWidth*image.naturalHeight<=48000000);
     image.onerror=()=>finish(false);
     image.src=url;
   });
