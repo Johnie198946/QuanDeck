@@ -1,3 +1,4 @@
+import {priorRideTime} from '../src/data/studioSchedule';
 import {checkedDraft} from '../src/data/itineraryDraft';
 import {planFromResult} from '../src/data/travelStudio';
 import {checkWindow} from '../src/data/visitWindow';
@@ -209,6 +210,25 @@ function event(title:string,start:string,minutes:number,mode:JourneyDetail['mode
  assert.deepEqual(tripPhotos(airport,rail).map(p=>p.caption),['到站的 Skyliner','京成站检票口']);
  rail.journey!.to='另一站';
  assert.deepEqual(tripPhotos(airport,rail),[]);
+}
+{
+ const bus=event('短接驳','08:10',5,'bus');
+ const earlier={...newTripDay('早班车'),items:[bus]};
+ const days:TripPlan={revision:1,title:'接驳',ideas:[],days:[earlier,newTripDay('当天')]};
+ const byBus=()=>priorRideTime(days,1,'bus','车站','酒店');
+ assert.deepEqual(byBus(),{day:0,minutes:5});
+ assert.equal(priorRideTime(days,0,'bus','车站','酒店'),undefined);
+ assert.equal(priorRideTime(days,1,'bus','酒店','车站'),undefined);
+ assert.equal(priorRideTime(days,1,'bus','车站','另一家酒店'),undefined);
+ assert.equal(priorRideTime(days,1,'train','车站','酒店'),undefined);
+ earlier.items.push(event('晚班车','17:00',25,'bus'));
+ assert.equal(byBus(),undefined);
+ const venue={key:'rest',name:'酒店',local:'旅館',kind:'旅馆',point:{label:'酒店'},profile:{
+   photos:['列车外观','酒店正门','温泉内景','步行入口','进站巴士外观'].map(caption=>({caption,page:''}))}} as StudioPlace;
+ bus.journey!.placeKey='rest';
+ assert.deepEqual(tripPhotos(venue,bus).map(p=>p.caption),['酒店正门']);
+ assert.deepEqual(tripPhotos(venue,{...bus,journey:{...bus.journey!,to:'码头'}}),[]);
+ assert.deepEqual(tripPhotos(venue,{...bus,journey:{...bus.journey!,mode:'flight'}}),[]);
 }
 const lunch=event('京都站午餐','11:35',60);
 const walk=event('前往巴士站','12:35',15,'walk');

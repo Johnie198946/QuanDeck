@@ -11,7 +11,7 @@ import {ModalDialog,DialogCloseButton} from '../../../src/components/ui/ModalDia
 import {dateInZone} from '../../../src/data/timeline';
 import {tripPhotos,travelDay,clockLabel,clockMinutes,modeName,type JourneyMode} from '../../../src/data/travelStudio';
 import {reviewDay} from '../../../src/data/dayReflow';
-import {availableTime,plannedVisits,routeArrival,reviseRide} from '../../../src/data/studioSchedule';
+import {availableTime,plannedVisits,routeArrival,reviseRide,priorRideTime} from '../../../src/data/studioSchedule';
 import {scheduleItem,setStudioPlan,removeItem} from '../../../src/data/studioStore';
 import type {KnowledgeNote} from '../../../src/data/knowledgeNotes';
 import type {TripItem} from '../../../src/data/tripPlan';
@@ -82,8 +82,8 @@ function EntryForm({item,initialDay,close,applied,children}:EditorProps&{childre
   const swapped=!!item&&!!placeKey&&placeKey!==item.journey?.placeKey;
   const place=places.find(p=>placeKey===p.key);
   const candidate=swapped&&place?replaceVisit(item,place):item;
-  const album=candidate&&place&&(!ride||ride.mode===mode&&ride.from===origin.trim()&&ride.to===target.trim())?
-    tripPhotos(place,{...candidate,title:service?.offer.train||title}):[];
+  const album=candidate&&place?tripPhotos(place,{...candidate,title:service?.offer.train||title,
+    journey:ride?{...ride,mode,from:origin.trim(),to:target.trim()}:candidate.journey}):[];
   const quote=candidate?.journey?.personalFare;
   const previousFare=quote||candidate?.journey?.priorFare;
   const [costType,setCostType]=useState<'stay'|'meal'|'ticket'|undefined>();
@@ -117,6 +117,9 @@ function EntryForm({item,initialDay,close,applied,children}:EditorProps&{childre
     const end=clockMinutes(enteredClock(value));
     if(end>from)setDuration(end-from);
   };
+  const inherited=editing&&ride&&mode!==ride.mode&&duration===item?.visitTime?.minutes&&
+    arrivalInput===undefined&&!service&&!invalidEnd;
+  const prior=inherited?priorRideTime(plan,day,mode,origin,target):undefined;
   const changesTime=!!item&&(!editing||item.visitTime?.start!==time||duration!==item.visitTime?.minutes||
     day!==(initialDay??currentDay)||reset);
   const impact=candidate?reviewDay(base.projectTripPlan,{...candidate,title,body,timeLocked:locked,
@@ -214,6 +217,12 @@ function EntryForm({item,initialDay,close,applied,children}:EditorProps&{childre
             {[-15,15,30].map(delta=><button type="button" key={delta}
               disabled={!time||invalidEnd||from+delta<0||until+delta>=1440}
               onClick={()=>moveStart(clockLabel(from+delta))}>{delta>0?'延后':'提前'} {Math.abs(delta)} 分</button>)}
+          </div>}
+          {inherited&&ride&&<div className="qds-offset" role="status">
+            <span>仍按{modeName[ride.mode]}用时计算，请核对到达时间。</span>
+            {prior&&time&&prior.minutes!==duration&&from+prior.minutes<1440&&
+              <button type="button" onClick={()=>moveEnd(clockLabel(from+prior.minutes))}>
+                参考第 {prior.day+1} 天同一路段 · 改为 {prior.minutes} 分钟</button>}
           </div>}
           {candidate?.journey&&<>
             {!ride&&<div className="qds-pills" role="group" aria-label="费用分类">{(['meal','stay','ticket'] as const).map(k=>

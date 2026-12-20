@@ -117,7 +117,7 @@ function arrivalPictures(place:StudioPlace,item:TripItem){
     .filter(v=>v.score>0).sort((a,b)=>b.score-a.score).map(v=>v.photo);
 }
 
-// A picture on a walking leg describes the destination. Do not guess from
+// An arrival image describes the exact destination. Do not guess from
 // a nearby venue, a transit station, a previous stop or a changed address.
 export function tripPhotos(place:StudioPlace|undefined,item:TripItem){
   const j=item.journey;
@@ -125,6 +125,11 @@ export function tripPhotos(place:StudioPlace|undefined,item:TripItem){
   if(j.mode==='visit')return activityPhotos(place,item.title);
   if(!j.to||j.to===j.from||![place.local,place.name,place.point.label].includes(j.to))return [];
   if(j.mode==='train')return arrivalPictures(place,item);
+  if(['bus','car','bike'].includes(j.mode)){
+    // Never present a platform, path or another vehicle as this ride.
+    return place.profile.photos.filter(p=>building.test(p.caption)&&
+      !/车厢|列车|車両|巴士|站台|月台|车内|公交车|人行横道|地下道|步行入口|改建前|旧駅舎|train|coach|bus\b/i.test(p.caption));
+  }
   if(j.mode!=='walk')return [];
   const street=/商店街|步行街|商圈|街区/.test(place.kind);
   const path=/台阶|步道|人行|入口|入场口|玄关|進入口|入り口|石段|階段|entrance|trailhead|stair/i;

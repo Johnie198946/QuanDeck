@@ -135,6 +135,24 @@ export function invalidateService(item:TripItem,keepVisitPrice=false){
     if(j.sources.length)j.sources=j.sources.filter(([,name])=>!/^Yahoo! 路線|^JR 东日本 ·/.test(name));
   }
 }
+// A previous day's matching ride is a duration reference, never a booking,
+// a timetable or a fare. Suppress conflicting estimates and reversed routes.
+export function priorRideTime(plan:TripPlan|undefined,day:number,mode:JourneyMode,origin:string,target:string){
+  const a=origin.trim(),b=target.trim();
+  if(!plan||!a||!b||a===b||!['walk','bus','car','bike'].includes(mode))return;
+  let match:{day:number;minutes:number}|undefined;
+  for(let i=0;i<day&&i<plan.days.length;i++){
+    for(const row of plan.days[i].items){
+      const leg=row.journey,minutes=row.visitTime?.minutes;
+      if(!leg||leg.mode!==mode||leg.from.trim()!==a||leg.to.trim()!==b||
+        !minutes||!Number.isInteger(minutes)||minutes<1||minutes>=1440||row.reviewTime)continue;
+      if(match&&match.minutes!==minutes)return;
+      match={day:i,minutes};
+    }
+  }
+  return match;
+}
+
 export function reviseRide(item:TripItem,method:JourneyMode,origin:string,target:string){
   const from=origin.trim(),to=target.trim(),j=item.journey;
   if(!j||method==='visit'||!from||!to)throw Error('请填写出发地和目的地。');
