@@ -15,14 +15,14 @@ import {StreamingResponse,useVisibleReply} from '../../../src/components/ui/ai/S
 import {streamingMarkdownPreview} from '../../../src/components/ui/ai/streamPacing';
 import {InlineAiStatus} from '../../../src/components/ui/ai/InlineAiStatus';
 import {WebSearch} from '../../../src/components/ui/ai/WebSearch';
-import {useLayoutEffect,useState,useRef} from 'react';
+import {useEffect,useLayoutEffect,useState,useRef} from 'react';
 import {useReplyScroll} from './useReplyScroll';
 import {ModalDialog,DialogCloseButton} from '../../../src/components/ui/ModalDialog';
 import {Icon} from '../../../src/components/ui/Icon';
 import {AgentLogo} from '../../../src/components/ui/AgentLogo';
 import {TOOL_LABELS,type ToolId} from '../../../src/integration/contracts';
 import {ResultMarkdown} from '../../../src/components/results/ResultDocument';
-import {editStudio,applyDraft,acceptItinerary,insertStudioCard,stopStudio,type studioJob} from '../../../src/data/studioStore';
+import {editStudio,applyDraft,acceptItinerary,insertStudioCard,stopStudio,prepareTravelIdeas,type studioJob} from '../../../src/data/studioStore';
 import {dayHeading,dayBody,subjectCover,modeName,studioContext,planFromResult,resultPlaces,referenceSources,travelIntent,planIntent,placeIdeaIntent,
   draftDayLabel,previousIdeaPlaces,type StudioPlace,type StudioTurn,type StudioMode,type StudioProgress,type StudioResult} from '../../../src/data/travelStudio';
 import {ReceiptFlightCards} from '../ReceiptFlightCards';
@@ -61,7 +61,8 @@ function studioActivity(job:NonNullable<Job>,turn?:StudioTurn) {
   const travel=!!turn&&travelMode(turn);
   const suggesting=turn?.mode==='ideas'&&p.stage==='searching';
   const waiting=turn?.mode==='consult'&&p.stage==='searching'&&!p.sources?.length;
-  const looking=travel&&!suggesting&&!waiting&&!job.background&&['searching','photos','costs','supplement'].includes(p.stage);
+  const showingIdeas=turn?.mode==='ideas'&&!!p.ideas?.length;
+  const looking=travel&&!suggesting&&!showingIdeas&&!waiting&&!job.background&&['searching','photos','costs','supplement'].includes(p.stage);
   const label=turn?.mode==='flights'?(p.flightCards?.length?(p.flightCards[0].returnDate?'正在核对返程和总价':'正在核对航班号'):p.provider==='Ego Lite'?'正在用 Ego Lite 查航班':'正在核对航班条件'):
     suggesting?'正在推荐地点和玩法':waiting?'正在处理旅行问题':job.background?(p.coversReady?'正在核对地点资料':'正在找封面和资料'):
     p.stage==='searching'&&travel?'正在查找旅行资料':progressLabel[p.stage];
@@ -196,7 +197,7 @@ function Reply({turn,live}:{turn:StudioTurn;live?:Job}){
   const activity=live&&studioActivity(live,turn);
   const fresh=useRef(!receipt);
   const received=useRef(false);
-  useLayoutEffect(()=>{if(live?.progress.text)received.current=true;},[live?.progress.text]);
+  useLayoutEffect(()=>{if(p?.text||p?.ideas?.length)received.current=true;},[p?.text,p?.ideas?.length]);
   const answer=s?.answer||'';
   const display=useVisibleReply(answer,!!receipt&&fresh.current&&!received.current&&turn.mode!=='flights');
   const typing=display!==answer;
@@ -281,6 +282,10 @@ export function StudioChat({hidden,job,close,quote,clear}:{hidden:boolean;job:Jo
   const reference=side?.reference;
   const {thread,latest,jump}=useReplyScroll(studio.turns.at(-1)?.id,hidden||!!side?.selected);
   const travel=studio.kind==='travel'||travelIntent(text),busy=!!job;
+  useEffect(()=>{
+    if(studio.kind==='travel'&&!hidden&&!busy)prepareTravelIdeas();
+  },[studio.kind,note.id,hidden,busy]);
+  const prepare=()=>{if(travel&&!busy&&!tool&&!quote&&!reference)prepareTravelIdeas()};
   const chat=useWorkspaceChat();
   const send=(action?:StudioMode)=>{
     const flight=!action&&!tool&&!reference&&!quote&&isTripFlightSearch(studio,text);
@@ -339,7 +344,8 @@ export function StudioChat({hidden,job,close,quote,clear}:{hidden:boolean;job:Jo
     <form className="qds-compose" data-slot="prompt-box" onSubmit={e=>{e.preventDefault();send()}}>
       {reference&&<ReferencePreview value={reference} remove={()=>side.attach(undefined)}/>}
       {quote&&<button type="button" className="qds-quote" onClick={clear} aria-label="移除选段">{quote.slice(0,60)} <Icon name="close" size={13}/></button>}
-      <PromptField hints={tool||quote||reference||side?.selected?undefined:['把这一段整理成清单…','还想补充哪些细节？']} ref={field} value={text} onChange={e=>change(e.target.value)} rows={1} maxLength={6000}
+      <PromptField hints={tool||quote||reference||side?.selected?undefined:['把这一段整理成清单…','还想补充哪些细节？']} ref={field} value={text}
+        onFocus={prepare} onChange={e=>{change(e.target.value);prepare()}} rows={1} maxLength={6000}
         placeholder={tool==='photo'?'你想找什么样的配图？':tool==='research'?'想查哪方面的资料？':reference?.kind==='annotation'?'围绕这条批注，问问 Agent…':reference?'想怎么修改这段原文？':side?.selected?'直接提问，或选中正文带到对话…':'选一段修改，或补充新想法…'} aria-label="继续梳理"
         onKeyDown={e=>{if(e.key==='Enter'&&!e.shiftKey&&!e.nativeEvent.isComposing&&e.keyCode!==229){e.preventDefault();if(!e.repeat)send()}}}/>
       <div className="qds-actions">

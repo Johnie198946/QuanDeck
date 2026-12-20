@@ -6,6 +6,15 @@ import {unpack} from './travel-contract.mjs';
 // A recommendation can be saved without a source. Keep its identity and
 // description stable even if a later response suggests a different place.
 export function readIdeas(parsed){
+  const compact=Array.isArray(parsed.picks);
+  if(compact){
+    const places=parsed.picks.slice(0,3).flatMap((row,i)=>{
+      if(!Array.isArray(row)||row.length<3||!row.slice(0,3).every(s=>typeof s==='string'&&s.trim()))return [];
+      const [name,play,region,kind,local]=row;
+      return [['p'+(i+1),name,region,kind,play,'',local]];
+    });
+    parsed={answer:parsed.answer,area:parsed.area,places};
+  }
   const shape=readTravelReceipt({answer:parsed.answer,title:parsed.title,area:parsed.area,
     sources:parsed.sources,places:parsed.places,profiles:parsed.profiles,check:parsed.check});
   shape.places=shape.places.filter((row,i)=>{
@@ -23,6 +32,7 @@ export function readIdeas(parsed){
   });
   const kept=new Set(shape.places.map(row=>row[0]));
   shape.profiles=shape.profiles.filter(p=>kept.has(p.id));
+  if(compact&&!shape.answer)shape.answer=shape.places.map(p=>p[1]+' · '+p[4]).join('\n');
   return shape;
 }
 

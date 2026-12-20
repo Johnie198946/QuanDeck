@@ -1387,15 +1387,25 @@ if (ownsInstance) app.whenReady().then(async () => {
         readNote:id=>!deletedNoteQuestions.has(id)&&readKnowledge().notes.find(n=>n.id===id&&!n.archivedAt)});
     });
   });
+  function studioConnection(reusableAgentProfiles){
+    const configured=store.read('quandeck.configured-agents.v1',[]);
+    return configuredAnalysisConnection(reusableAgentProfiles(configured).profiles,
+      service.exportConnections(),store.defaultAgentId()||undefined);
+  }
+  ipcMain.handle('knowledge-prepare-travel-ideas',async event=>{
+    requireTrusted(event);
+    if(maintenanceActive)return;
+    const {reusableAgentProfiles}=await import('./workdeck-core.mjs');
+    const connection=studioConnection(reusableAgentProfiles);
+    if(connection?.tool==='codex')await service.runtime.prepareTravelIdeas(connection.connectionId);
+  });
   ipcMain.handle('knowledge-studio', (event,input) => {
     requireTrusted(event);
     if(maintenanceActive)throw Error('正在维护数据，请稍后重试。');
     return assistantRequests.run(event.sender.id,input?.requestId,async signal=>{
       const [{composeStudio},{reusableAgentProfiles,parseWorkAnswer,readCardMedia,readAgentTravelReply}]=await Promise.all([
         import('./travel-studio.mjs'),import('./workdeck-core.mjs')]);
-      const configured=store.read('quandeck.configured-agents.v1',[]);
-      const connection=configuredAnalysisConnection(reusableAgentProfiles(configured).profiles,
-        service.exportConnections(),store.defaultAgentId()||undefined);
+      const connection=studioConnection(reusableAgentProfiles);
       return composeStudio(input,{connection,signal,askAgentPermission,nativeImage,parseWorkAnswer,readCardMedia,railCache:app.getPath('userData'),
         findBrowser:()=>findBinary('ego-browser'),readAgentTravelReply,
         previousFlights:(noteId,turnId)=>readKnowledge().notes.find(n=>n.id===noteId&&!n.archivedAt)?.studio

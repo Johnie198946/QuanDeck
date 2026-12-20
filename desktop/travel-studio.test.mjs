@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import {EventEmitter} from 'node:events';
 import {randomUUID} from 'node:crypto';
 import {composeStudio} from './app/travel-studio.mjs';
+import {readIdeas} from './app/travel-ideas.mjs';
 import {gatherIdeaCovers,loadIdeaAlbum} from './app/travel-idea-photos.mjs';
 import {namedCovers} from './app/travel-albums.mjs';
 import {readTravelReceipt,publicLink,previewSources,previewIdeas} from './app/travel-receipt.mjs';
@@ -82,6 +83,66 @@ test('a consultation streams only complete public references without switching t
   assert.equal(result.shape.answer,answer);
   assert.equal(result.mode,'consult');
 });
+test('idea previews reveal only the public name and play as they arrive, including split escapes',()=>{
+  const start='{"picks":[["';
+  assert.deepEqual(previewIdeas(start).ideas,[]);
+  assert.deepEqual(previewIdeas(start+'山').ideas,[['p1','山','','']]);
+  const play=start+'山顶花园","沿';
+  for(const suffix of ['','\\','\\u','\\u6','\\u6cb','\\ud83d','\ud83d']){
+    assert.deepEqual(previewIdeas(play+suffix).ideas,[['p1','山顶花园','','沿']]);
+  }
+  const rest=play+'\\u6cb3看\\"花\\"\\ud83d\\udcf7","北区","公园","Garden"],["白塔古城","登塔';
+  const ideas=[['p1','山顶花园','北区','沿河看"花"📷'],['p2','白塔古城','','登塔']];
+  assert.deepEqual(previewIdeas(rest),{sources:[],ideas});
+  assert.deepEqual(previewIdeas('\x60\x60\x60json\n'+rest).ideas,ideas);
+  assert.deepEqual(previewIdeas('{"other":'+rest).ideas,[]);
+  assert.deepEqual(previewIdeas('{"picks":[{"name":"山"}]}').ideas,[]);
+  assert.equal(unpack(rest,'ideas'),null);
+  const picks=[['山顶花园','看花','北区'],['江边公园','漫步','南区'],['白塔古城','登塔','古城'],['第四处','散步','东区']];
+  const snapshot=JSON.stringify({picks});
+  assert.equal(previewIdeas(snapshot).ideas.length,3);
+  assert.equal(unpack(snapshot,'plan'),null);
+  const kept=readIdeas(unpack(snapshot,'ideas'));
+  assert.equal(kept.places.length,3);
+  assert.match(kept.answer,/山顶花园.*看花/);
+  assert.deepEqual(readIdeas({picks:[['半行'],null,['旧城','','城区']]}).places,[]);
+});
+
+test('one foreground turn streams three plays before admitting a validated batch and launching background work',async()=>{
+  const picks=[['山顶花园','走小径赏花','北区','公园','Hill Garden'],['江边公园','漫步','南区','公园','Riverside Park'],
+    ['白塔古城','登塔看全景','古城','景点','White Tower']];
+  const data={picks,area:'海湾',answer:'傍晚光线柔和。',sources:base.sources,profiles:[{id:'p1',sources:'s1'}],days:base.days};
+  const raw=JSON.stringify(data),events=[],calls=[];
+  let admitted=false;
+  const result=await composeStudio(input('ideas'),deps(async(req,emit)=>{
+    calls.push(req.noteThread.channel);
+    if(calls.length===1){
+      for(const [i,[name,play]] of picks.entries()){
+        for(const end of [raw.indexOf(name)+1,raw.indexOf(play)+1,raw.indexOf(play)+play.length]){
+          emit({text:raw.slice(0,end)});
+          assert.equal(events.at(-1).ideas.length,i+1);
+          assert.equal(events.at(-1).ideas[i][3],play.slice(0,Math.max(0,end-raw.indexOf(play))));
+          assert.ok(events.every(e=>!e.preview&&!e.text));
+          assert.equal(admitted,false);
+        }
+      }
+      admitted=true;
+      return success(req,data);
+    }
+    assert.ok(admitted);
+    assert.doesNotMatch(req.prompt,/小径赏花|看全景|傍晚光线/);
+    return success(req,{profiles:[]});
+  },{progress:e=>events.push(e),photos:async()=>[],
+    evidence:async(...args)=>{assert.ok(admitted);args[5].onMedia([]);return evidence()}}));
+  assert.deepEqual(calls,['travel-ideas','idea-sources']);
+  assert.deepEqual(result.shape.places.map(r=>r.slice(0,7)),picks.map(([name,play,region,kind,local],i)=>
+    ['p'+(i+1),name,region,kind,play,'',local]));
+  assert.deepEqual(result.shape.sources,[]);
+  assert.equal(result.shape.days.length,0);
+  assert.equal(result.shape.answer,data.answer);
+  assert.equal(result.shape.area,data.area);
+});
+
 test('a direct idea is usable before source research, native photos and map pins finish in either order',async()=>{
   const row=['p1','星辰公园','北町','公园','看星空','','星辰公園'];
   const quick={answer:'星辰公园适合看星空',area:'海岸',places:[row],days:[day()]};
@@ -245,7 +306,7 @@ test('ideas stream public sources, verify the receipt before showing places and 
   assert.match(requests[0].prompt,/两个人/);
   assert.match(requests[0].prompt,/实景/);
   assert.match(requests[0].prompt,/3 处未看过/);
-  assert.ok(requests[0].prompt.indexOf('"answer"')<requests[0].prompt.indexOf('"places"'));
+  assert.match(requests[0].prompt,/\{"picks":\[\["中文地名","一句话说清去哪儿做什么".+"answer":/);
   assert.doesNotMatch(requests[0].prompt,/班次|航站楼|逐日|换乘|接驳|通票|"days"|"events"|5 至 8/);
   assert.ok(outputGuide('ideas','2030-01-01').length<outputGuide('consult','2030-01-01').length/3);
   assert.equal(out.shape.document,'');

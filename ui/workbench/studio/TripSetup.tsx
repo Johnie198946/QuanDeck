@@ -1,4 +1,5 @@
-import {useRef,useState} from 'react';
+import {useEffect,useRef,useState} from 'react';
+import {prepareTravelIdeas} from '../../../src/data/studioStore';
 import {DialogCloseButton,ModalDialog} from '../../../src/components/ui/ModalDialog';
 import {Icon} from '../../../src/components/ui/Icon';
 import {checkedBrief,period,suggestBrief,type TripBrief} from '../../../src/data/tripBrief';
@@ -22,6 +23,7 @@ type Field=typeof details[number][0];
 const firstMissing=(draft:TripBrief)=>details.find(([field])=>!draft[field])?.[0];
 
 export function TripSetup({initial,editing,close,save,saveOnly,context,seed,membership,noteId}:Props){
+  useEffect(()=>{if(!editing&&!saveOnly)prepareTravelIdeas()},[editing,saveOnly]);
   const {api,projectSnapshots,refreshProjects}=useWorkdeck();
   const [draft,set]=useState(initial),[idea,describe]=useState(seed);
   const [selected,select]=useState<Field>(),[calendar,open]=useState<'from'|'until'>();

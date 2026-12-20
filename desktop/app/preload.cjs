@@ -156,6 +156,7 @@ contextBridge.exposeInMainWorld('quandeckDesktop', {
   onTaskIntakeProgress: callback => on('note-task:progress',callback),
   onProjectChatProgress: callback => on('project-chat:progress', callback),
   lookupFlightReferences: query => ipcRenderer.invoke('flight-reference-search', query),
+  prepareTravelIdeas: () => ipcRenderer.invoke('knowledge-prepare-travel-ideas'),
   composeStudio: (input,check) => withPhotoCheck(input,check,()=>ipcRenderer.invoke('knowledge-studio',input)),
   loadIdeaAlbum: (input,check) => withPhotoCheck(input,check,()=>ipcRenderer.invoke('knowledge-idea-album',input)),
   composeSentence: (input,check) => withPhotoCheck(input,check,()=>ipcRenderer.invoke('knowledge-sentence-card',input)),

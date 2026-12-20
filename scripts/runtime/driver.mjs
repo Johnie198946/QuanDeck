@@ -765,6 +765,7 @@ export function createRuntimeDriver({ markdownContext, getConnection, getCodexAp
       await verifyTaskWorktree(origin.projectPath,run.input,run.taskWorkspace);
     },
     assist: system.assist,
+    prepareTravelIdeas: system.prepareTravelIdeas,
     forgetNote: system.forgetNote,
     blockProject(projectId) { blockedProjects.add(projectId); system.blockProject(projectId); },
     unblockProject(projectId) { blockedProjects.delete(projectId); system.unblockProject(projectId); },

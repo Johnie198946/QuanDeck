@@ -35,6 +35,7 @@ try{
         throw Error('Use a new browser context');
       let sink;
       window.requests=[];
+      window.preparations=[];
       window.guides=[];
       window.frames=[];
       window.albums=[];
@@ -46,6 +47,7 @@ try{
       window.progress=(stage,index=0)=>tasks[index].progress(stage);
       window.finish=(index=tasks.length-1)=>tasks[index].finish();
       window.quandeckDesktop={
+        prepareTravelIdeas:async(...args)=>{window.preparations.push(args)},
         readKnowledge:async()=>localStorage.getItem(key),
         compareKnowledge:async(before,after)=>{
           if(localStorage.getItem(key)!==before)return false;
@@ -79,7 +81,9 @@ try{
             resolve(result);
           },reject,
             progress:stage=>sink?.({requestId,noteId,stage:'responding',studio:{stage,provider:'codex',
-              ...stage==='searching'?{sources:[],text:shape.answer,ideas:[['p0','海湾公园','海湾','傍晚沿岸散步']]}:
+              ...typeof stage==='number'?{stage:'searching',ideas:shape.places.slice(0,stage||1).map(([key,name,region,,play])=>
+                [key,name,stage?region:'',stage?play:'傍晚'])}:
+                stage==='searching'?{sources:[],text:shape.answer,ideas:[['p0','海湾公园','海湾','傍晚沿岸散步']]}:
                 stage==='details'?{stage:'photos',details:true,preview:result}:
                 stage==='photos'?{covers:[{id:'p1',photo:cover}],coversReady:true}:
                 {preview,text:shape.answer}}})});
@@ -99,18 +103,26 @@ try{
     await setup.getByLabel('共几天').fill('12');
     await setup.getByRole('button',{name:/同行人/}).click();
     await setup.getByRole('button',{name:'两个人',exact:true}).click();
+    assert.deepEqual(await page.evaluate(()=>[window.requests,window.preparations]),[[],[[]]]);
     await setup.getByText('开始梳理').click();
     await page.waitForFunction(()=>window.requests.length===1);
     const input=await page.evaluate(()=>window.requests[0]);
     assert.equal(input.mode,'ideas');
     assert.match(input.context,/海湾.*日期灵活.*两个人.*12 天/);
     assert.doesNotMatch(input.context,/转乘|当前日程/);
-    await page.evaluate(()=>window.progress('searching'));
+    for(const count of [0,1,2,3]){
+      await page.evaluate(n=>window.progress(n),count);
+      for(const scope of ['.qds-ideas','.qds-progress']){
+        const list=page.locator(scope+' .qds-idea-text');
+        await list.getByText(count?'傍晚沿岸散步':'傍晚',{exact:true}).first().waitFor();
+        await list.locator('li').nth(Math.max(0,count-1)).waitFor();
+        assert.deepEqual(await list.locator('strong').allTextContents(),names.slice(0,count||1));
+      }
+      assert.equal(await page.locator('.qds-ideas .qds-tile').count(),0);
+      assert.equal((await read()).studio.turns[0].candidates,undefined);
+      if(count===1)await shot('first-place');
+    }
     assert.equal(await page.locator('[data-slot="web-search-source"]').count(),0);
-    await page.locator('.qds-ideas .qds-idea-text strong').waitFor();
-    await page.locator('.qds-progress .qds-idea-text strong').waitFor();
-    assert.equal(await page.locator('.qds-ideas .qds-tile').count(),0);
-    assert.equal((await read()).studio.turns[0].candidates,undefined);
     await page.evaluate(()=>window.progress('checking'));
     await page.locator('.qds-progress .qds-suggestions').waitFor();
     assert.equal(await page.locator('.qds-progress .qds-idea-play').first().innerText(),'傍晚沿岸散步');
@@ -319,7 +331,24 @@ try{
       await page.evaluate(()=>window.progress('searching',3));
       await pending.locator('.qds-idea-text').waitFor();
       assert.equal(await pending.getByText('这篇笔记里已有的地点').count(),0);
+      const thread=page.locator('.qds-thread');
+      const jump=button('回到最新');
+      await thread.evaluate(box=>{box.scrollTop=0});
+      await jump.waitFor();
+      await page.evaluate(()=>window.progress(2,3));
+      await pending.locator('.qds-idea-text li').nth(1).waitFor();
+      assert.equal(await thread.evaluate(box=>box.scrollTop),0);
+      await jump.press('Enter');
+      await page.evaluate(()=>window.progress(3,3));
+      await pending.locator('.qds-idea-text li').nth(2).waitFor();
+      await page.evaluate(()=>window.progress('photos',3));
+      await pending.locator('.qds-idea-text li').nth(2).waitFor();
       await page.evaluate(()=>window.progress('checking',3));
+      await page.waitForFunction(()=>{
+        const box=document.querySelector('.qds-thread');
+        const more=box?.querySelector('.qds-turn:last-child .qds-more-ideas:enabled');
+        return more&&more.getBoundingClientRect().bottom<=box.getBoundingClientRect().bottom+1;
+      });
       await pending.locator('.qds-more-ideas').click();
       await page.waitForFunction(()=>window.requests.length===5);
       const nextBatch=await page.evaluate(()=>window.requests[4]);

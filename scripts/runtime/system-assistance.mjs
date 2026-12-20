@@ -1,5 +1,6 @@
 import { approvalChoices } from './approval-options.mjs';
 import { codexTaskModel, confirmCodexModel } from './codex-model.mjs';
+import { createTravelPreparation } from './travel-preparation.mjs';
 /** System analysis and user-directed dialogue have distinct provider policies. Neither creates a business task. */
 import { createHash, randomUUID } from 'node:crypto';
 import { mkdir, mkdtemp, rm } from 'node:fs/promises';
@@ -109,6 +110,7 @@ export async function probeCodexSystemConnection(connection, { initializeRuntime
 
 export function createSystemAssistant({ markdownContext, getConnection, initializeRuntime, runtimeInvocation, commandInvocation, spawnProcess, sdk: providedSdk, modelConfigDirectory, initialNoteThreads, saveNoteThreads } = {}) {
   const requests = new Map(), active = new Map(), blockedProjects = new Set();
+  const travel = createTravelPreparation({initializeRuntime,commandInvocation,spawnProcess,getConnection});
   const cleanups = new Set();
   const chatting = new Set();
   // DSH rc.2 can continue a session only through its original SDK process.
@@ -235,7 +237,11 @@ export function createSystemAssistant({ markdownContext, getConnection, initiali
     // isolated name, never the user's repository, and clean its temporary files between turns.
     const workspaceId = savedChat?.workspaceId ?? (chatKey ? randomUUID() : undefined);
     const base = modelConfigDirectory ? path.dirname(modelConfigDirectory) : tmpdir();
-    const cwd = chatKey ? path.join(base,(isChat ? 'quandeck-project-chat-' : 'quandeck-note-selection-') + workspaceId) : await mkdtemp(path.join(tmpdir(), 'quandeck-system-ai-'));
+    const quickIdeas = relay && selection && input.projectId==='personal-knowledge' && thread?.channel==='travel-ideas' &&
+      !resumeId && !files && !images && !input.workspaceChat && original.tool==='codex';
+    const prepared = quickIdeas && travel.take(original);
+    const cwd = chatKey ? path.join(base,(isChat ? 'quandeck-project-chat-' : 'quandeck-note-selection-') + workspaceId) :
+      prepared?.cwd ?? await mkdtemp(path.join(tmpdir(), 'quandeck-system-ai-'));
     if (chatKey) await mkdir(cwd, {recursive:true, mode:0o700});
     if (shuttingDown || blockedProjects.has(input.projectId) || sourceNoteIds.some(id=>deletedNotes.has(id))) { await rm(cwd, {recursive:true,force:true}); throw error('SYSTEM_INTERRUPTED', '应用正在退出，系统任务已停止'); }
     const connection = { ...original, projectPath: cwd };
@@ -317,7 +323,7 @@ export function createSystemAssistant({ markdownContext, getConnection, initiali
       if (!noteProgress || closed || typeof text !== 'string' || !text) return;
       if (itemId !== previewItem) { previewItem = itemId; rawPreview = ''; }
       rawPreview = snapshot ? text : rawPreview + text;
-      if (snapshot || Date.now() - previewSentAt >= 100) {
+      if (snapshot || Date.now() - previewSentAt >= (quickIdeas ? 32 : 100)) {
         previewSentAt = Date.now();
         if (plainAnswer) noteProgress({stage:'responding',text:rawPreview});
         else if (isIntake) {
@@ -563,7 +569,7 @@ export function createSystemAssistant({ markdownContext, getConnection, initiali
       const completed = new Promise((resolve, fail) => { settle = resolve; reject = fail; });
       // Attach a handler immediately: a pre-admission provider error must not become an unhandled rejection.
       completed.catch(() => {});
-      rpc = await initializeRuntime(connection, { commandInvocation, spawnProcess, onClient: client => { rpc=client; if(abort.signal.aborted) void client.close().catch(()=>{}); }, configOverrides: relay ? undefined : codexWeb ? {...SYSTEM_CODEX_CONFIG, ...CODEX_LINK_CONFIG} : SYSTEM_CODEX_CONFIG,
+      const handlers = { commandInvocation, spawnProcess, onClient: client => { rpc=client; if(abort.signal.aborted) void client.close().catch(()=>{}); }, configOverrides: relay ? undefined : codexWeb ? {...SYSTEM_CODEX_CONFIG, ...CODEX_LINK_CONFIG} : SYSTEM_CODEX_CONFIG,
         onRequest: request => { void answerTool(request).catch(reject); },
         onExit: () => { if (!closed) reject(error('SYSTEM_PROVIDER_FAILED', '系统分析源进程中断')); },
         onNotification: (method, params) => {
@@ -605,7 +611,10 @@ export function createSystemAssistant({ markdownContext, getConnection, initiali
               : error('SYSTEM_PROVIDER_FAILED', 'Codex 未能完成识别，原文已保留。可以重试或手动创建。', { incident: classifyIncident(params.error).code }));
           }
         },
-      });
+      };
+      const ready = prepared && await prepared.connect(handlers);
+      abort.signal.throwIfAborted();
+      if(!ready)rpc=await initializeRuntime(connection, handlers);
       abort.signal.throwIfAborted();
       const knowledgeReview = input.kind === 'integration' && input.projectId === 'personal-knowledge';
       const useHttpsStream = plainAnswer || research || isVisualReview || knowledgeReview || quickStructured || input.kind === 'connectivity' || input.kind === 'title';
@@ -619,7 +628,7 @@ export function createSystemAssistant({ markdownContext, getConnection, initiali
         if (!threadId || (resumeId && threadId!==resumeId)) throw error('SYSTEM_RECEIPT_INVALID','未恢复当前 Agent 会话。');
         return {threadId,effectiveModel:session.model || model};
       } : () => prepareCodexSystemSession(rpc, connection, cwd, plainAnswer, useHttpsStream, (isChat || thread) ? { resume: resumeId } : undefined, systemPrompt, files?.tools, codexWeb);
-      try { ({threadId,effectiveModel} = await open()); }
+      try { ({threadId,effectiveModel} = ready || await open()); }
       catch (failure) {
         if (!resumeId || abort.signal.aborted) throw failure;
         if (chatKey) {
@@ -704,6 +713,9 @@ export function createSystemAssistant({ markdownContext, getConnection, initiali
     }
   };
   return {
+    prepareTravelIdeas(connectionId) {
+      if(!shuttingDown&&!blockedProjects.has('personal-knowledge'))return travel.prepare(connectionId);
+    },
     assist(input, onProgress, {projectFiles, signal, loadProjectMemory, loadProjectUpdates, askAgentPermission} = {}) {
       if(blockedProjects.has(input.projectId))return Promise.reject(error("PROJECT_REMOVING","项目正在删除，未开始系统分析"));
       const fingerprint = createHash('sha256').update(JSON.stringify([input, projectFiles?.projectId, projectFiles?.directory])).digest('hex'), existing = requests.get(input.requestId);
@@ -731,16 +743,17 @@ export function createSystemAssistant({ markdownContext, getConnection, initiali
       }
       saveBindings();
     },
-    blockProject(projectId) { blockedProjects.add(projectId); },
+    blockProject(projectId) { blockedProjects.add(projectId); if(projectId==='personal-knowledge')void travel.close(); },
     unblockProject(projectId) { blockedProjects.delete(projectId); },
     async stopProject(projectId) {
       blockedProjects.add(projectId);
+      if(projectId==='personal-knowledge')await travel.close();
       for (const [key,entry] of liveDsh) if (entry.projectId===projectId && !entry.handlers) closeDsh(key,entry);
       for (const entry of active.values()) if (entry.projectId === projectId) entry.stop(error('SYSTEM_INTERRUPTED', '删除项目中止系统分析'));
       await Promise.allSettled([...requests.values()].filter(entry => entry.projectId === projectId).map(entry => entry.promise));
       await Promise.allSettled([...cleanups].filter(entry => entry.projectId === projectId).map(entry => entry.promise));
     },
     forgetProject(projectId) { for (const [key,entry] of liveDsh) if (entry.projectId===projectId) closeDsh(key,entry); for (const [id, value] of noteThreads) if (value.projectId === projectId) noteThreads.delete(id); saveBindings(); for (const [id, entry] of requests) if (entry.projectId === projectId) requests.delete(id); },
-    async close() { shuttingDown = true; for (const [key,entry] of liveDsh) if (!entry.handlers) closeDsh(key,entry); for (const {stop} of active.values()) stop(error('SYSTEM_INTERRUPTED', '应用退出中断系统分析')); await Promise.allSettled([...requests.values()].map(value=>value.promise)); await Promise.allSettled([...cleanups].map(entry => entry.promise)); },
+    async close() { shuttingDown = true; for (const [key,entry] of liveDsh) if (!entry.handlers) closeDsh(key,entry); for (const {stop} of active.values()) stop(error('SYSTEM_INTERRUPTED', '应用退出中断系统分析')); await travel.close(); await Promise.allSettled([...requests.values()].map(value=>value.promise)); await Promise.allSettled([...cleanups].map(entry => entry.promise)); },
   };
 }

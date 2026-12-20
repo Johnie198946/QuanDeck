@@ -34,7 +34,35 @@ function previewRows(snapshot,field) {
 export function previewSources(snapshot) {
   return readSources(previewRows(snapshot,/"sources"\s*:\s*\[/).filter(r=>r.length===3));
 }
+// Only the leading, flat picks array can stream incomplete strings. An escape
+// or surrogate split between deltas stays hidden until the next snapshot.
+function previewPicks(rest) {
+  const ideas=[];
+  const token=/^"((?:[^"\\\x00-\x1f]|\\(?:["\\/bfnrt]|u[\da-fA-F]{4}))*)(")?/;
+  while(ideas.length<3&&rest.startsWith('[')){
+    const fields=[];
+    rest=rest.slice(1).trimStart();
+    for(let i=0;i<5;i++){
+      const match=token.exec(rest);
+      if(!match)break;
+      fields.push(JSON.parse('"'+match[1]+'"').replace(/[\uD800-\uDBFF]$/,''));
+      if(!match[2])break;
+      rest=rest.slice(match[0].length).trimStart();
+      if(!rest.startsWith(','))break;
+      rest=rest.slice(1).trimStart();
+    }
+    const [name,play,region]=fields;
+    if(!text(name))break;
+    ideas.push(['p'+(ideas.length+1),text(name,130),text(region,95),text(play,840)]);
+    const next=rest.match(/^\]\s*,\s*/);
+    if(!next||!text(play)||!text(region))break;
+    rest=rest.slice(next[0].length);
+  }
+  return ideas;
+}
 export function previewIdeas(snapshot) {
+  const picks=typeof snapshot==='string'&&snapshot.slice(0,16000).match(/^\s*(?:\x60{3}(?:json|quandeck-travel)?\s*)?\{\s*"picks"\s*:\s*\[\s*/i);
+  if(picks)return {sources:[],ideas:previewPicks(picks.input.slice(picks[0].length))};
   const sources=previewSources(snapshot);
   const ids=new Set(sources.map(r=>r[0]));
   // These text-only rows cannot trigger a lookup, favorite or plan edit.

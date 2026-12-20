@@ -24,6 +24,15 @@ import {checkedService} from './studioBudget';
 import {clockMinutes,manualBody,documentAppendix,studioContext,planFromResult,planResult,placeItem,studioPlaces,moreIdeasQuestion,
   type Studio,type StudioTurn,type StudioMode,type StudioProgress,type StudioResult,type StudioPlace} from './travelStudio';
 
+// The bridge receives no draft or note ID. Sending never waits on this hint.
+let nextPreparation=0;
+export function prepareTravelIdeas(){
+  const host=desktopHost();
+  if(!host?.prepareTravelIdeas||Date.now()<nextPreparation)return;
+  nextPreparation=Date.now()+2000;
+  void host.prepareTravelIdeas().catch(()=>{});
+}
+
 export const newStudio=(seed:string,travel:boolean):Studio=>({
   kind:travel?'travel':'note',seed,turns:[],favorites:[],clips:[]
 });
@@ -619,6 +628,9 @@ export async function submitStudio(note:KnowledgeNote,mode:StudioMode,question:s
     const job=ownJob();
     if(!job||e.noteId!==id||!e.studio||job.cancelled)return;
     publish({...job,progress:{...job.progress,...e.studio}});
+    // Overlap the next empty connection with the rest of this batch. This
+    // doesn't reserve a job, start a turn, or block More on photos or sources.
+    if(mode==='ideas'&&!job.progress.ideas?.length&&e.studio.ideas?.length)prepareTravelIdeas();
     const partial=placePreview(e.studio,initial,id,note.revision);
     if(partial)progressSaved=progressSaved.then(async()=>{
       if(stopped())return;

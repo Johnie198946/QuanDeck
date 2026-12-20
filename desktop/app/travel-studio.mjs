@@ -118,7 +118,7 @@ export async function composeStudio(input,{connection,assist,signal,askAgentPerm
   report('searching',days?{expectedDays:days}:{});
   const duration=days?'\n本次全程共 '+days+' 天。先把日期一一映射到 days，再核对数组长度必须等于 '+days+'。返程是最后一天，不额外增加一日。':'';
   const output=await ask(pictures?photoGuide(pictures.length):outputGuide(mode,dayStr())+duration,pictures);
-  const parsed=unpack(output.answer);
+  const parsed=unpack(output.answer,mode);
   // A provider may volunteer an itinerary. Preserve the original reply, but
   // only accept place material for this step, even on a resumed conversation.
   let shape=ideas&&parsed?readIdeas(parsed):readTravelReceipt(parsed);
