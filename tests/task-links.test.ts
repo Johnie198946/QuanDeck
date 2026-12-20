@@ -3,7 +3,7 @@ import {LocalWorkdeckDataSource} from '../src/data/repository';
 import {noteTaskKey} from '../src/data/noteTaskSource';
 import {linkedTasks} from '../src/data/projections/taskLinks';
 import {boardDateEdit,boardDate} from '../ui/workbench/boardDateData';
-import {settleTask} from '../src/data/taskDisposition';
+import {settleTask,taskCheckMode} from '../src/data/taskDisposition';
 import {homeBoardCards} from '../src/data/projections/homeBoardData';
 import {scheduleEntries} from '../src/data/agendaSchedule';
 import {subprojectOverview} from '../src/data/projections/subprojects';
@@ -80,6 +80,12 @@ Object.defineProperty(globalThis,'localStorage',{configurable:true,value:{
   assert.equal((await board()).edit.time,'14:15');
   const initial=await get();
   inspect(initial,false);
+  assert.equal(taskCheckMode(initial)(key,'complete'),'direct');
+  const review=structuredClone(initial);
+  review.collaboration!.tasks[key].status='in_review';
+  assert.equal(taskCheckMode(review)(key,'complete'),undefined,'a check cannot accept a submission');
+  review.collaboration!.tasks[key].archived=true;
+  assert.equal(taskCheckMode(review)(key,'reopen'),undefined);
   await settleTask(api,initial,key,'complete');
   inspect((await new LocalWorkdeckDataSource().getProjectSnapshot(id))!,true);
   await assert.rejects(settleTask(api,initial,key,'discard'),/新进展/);
@@ -87,6 +93,7 @@ Object.defineProperty(globalThis,'localStorage',{configurable:true,value:{
   inspect(await get(),false);
   await settleTask(api,await get(),key,'complete','报价已核实');
   assert.equal((await get()).tasks[key].manualClosure?.note,'报价已核实');
+  assert.equal(taskCheckMode(await get())(key,'reopen'),'confirm');
   inspect(await get(),true);
   await settleTask(api,await get(),key,'reopen');
   const fresh=await get();
@@ -98,6 +105,9 @@ Object.defineProperty(globalThis,'localStorage',{configurable:true,value:{
   live.tasks[key].sessionIds.push('dispatch');
   live.sessions.dispatch={id:'dispatch',agentId:'codex',origin:'dispatch',status:'waiting_reply',taskId:key,
     rounds:[],runtime:{runId:'r1',taskId:key,projectId:id,stoppedConfirmed:false}} as unknown as Session;
+  const detached=structuredClone(live);
+  detached.tasks[key].sessionIds=[];
+  assert.equal(taskCheckMode(detached)(key,'complete'),'confirm','a click must not stop an unlisted dispatch');
   let stops=0,closed=0;
   const fake={listProjects:async()=>[live],cancelDispatch:async()=>{stops++;return {ok:true};},
     endTask:async()=>{closed++;return {ok:true};},collaborate:async()=>{closed++;return {ok:true};}};

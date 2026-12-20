@@ -9,6 +9,7 @@ const browser = await chromium.launch({headless:true,channel:'chrome'});
 try {
   const page = await browser.newPage({viewport:{width:1440,height:1000},timezoneId:'Asia/Shanghai',locale:'zh-CN'});
   page.setDefaultTimeout(6500);
+  page.setDefaultNavigationTimeout(30000);
   const repositoryUrls=[];
   page.on('request',req=>{ if(new URL(req.url()).pathname === '/src/data/repository.ts') repositoryUrls.push(req.url()); });
   const errors=[];page.on('pageerror',e=>errors.push(e.message));
@@ -131,6 +132,8 @@ try {
   await page.waitForFunction(() => JSON.parse(localStorage.getItem('quandeck.personal-knowledge.v1')).notes[0].todos[1].completedAt?.startsWith('2026-11-26'));
   await page.clock.setFixedTime(new Date('2026-11-27T09:30:00+08:00'));
   await page.reload();
+  // The linked project's status arrives separately from the note.
+  await row('校对路线图').waitFor();
   await row('汇总行程预算').getByText('逾期 1 天').waitFor();
   assert.equal(await row('确认温泉旅馆').count(),0,'completed item stops carrying forward');
   assert.match(await row('汇总行程预算').locator('time').getAttribute('datetime'),/^2026-11-27T08:15/);
@@ -187,11 +190,13 @@ try {
   await moving.getByRole('button',{name:'保存进展并改期'}).click();
   await page.waitForFunction(()=>JSON.parse(localStorage.getItem('quandeck.personal-knowledge.v1')).notes[0].todos[0].dueAt==='2026-11-30T10:00:00.000Z');
   await close();
-  await schedule.getByRole('button',{name:/成果库/}).click();
+  await schedule.getByRole('button',{name:'展开日程'}).click();
+  await schedule.getByRole('button',{name:/^成果库/}).click();
   await schedule.getByRole('list',{name:'成果标题'}).getByRole('button',{name:/京都凭证/}).click();
   await schedule.getByText('旅馆接受提前寄存。',{exact:true}).first().waitFor();
   await schedule.getByRole('button',{name:'收起成果库',exact:true}).click();
   const projects=page.getByRole('region',{name:'任务管理',exact:true});
+  await projects.getByRole('button',{name:'展开任务管理'}).click();
   await projects.getByRole('button',{name:'甘特图',exact:true}).click();
   const chart=projects.getByRole('region',{name:'任务时间轴'});
   await projects.getByRole('button',{name:'六周',exact:true}).click();

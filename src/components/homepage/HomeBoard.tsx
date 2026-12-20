@@ -1,4 +1,7 @@
 import {TaskOwnerMark} from '../projects/TaskOwnerMark';
+import { motion } from 'motion/react';
+import { useHomeCompletion } from './HomeCompletion';
+import { HomeTaskCheck, useCompletionOrder } from './HomeTaskCheck';
 import { HomeTaskRecord } from './HomeTaskRecord';
 import {HomeCardQuestions} from './HomeCardQuestions';
 import { selectTaskResultReview } from '../../../ui/workbench/ResultReviewEntry';
@@ -48,6 +51,31 @@ function BoardTile({card, open, projects, showProject}: {projects:Snapshot[];car
   </article>;
 }
 
+function ProjectBriefs({cards, digest, openCard}: {
+  cards: BoardCard[]; digest: 'open' | 'done'; openCard: (card: BoardCard) => void;
+}) {
+  const completion = useHomeCompletion();
+  const rows = cards.map(card => ({card, key:card.key, done:card.state === 'done', action:completion.project(card)}));
+  const {visible, rowMotion} = useCompletionOrder(rows, digest, row => row.done === (digest === 'done'));
+  return <motion.div layoutScroll className="qh-briefs">
+    {visible.map(row => {
+      const {card, action, done} = row;
+      const update = cardTakeaway(card);
+      return <motion.div key={card.key} className="qh-brief" {...rowMotion(row)}>
+        {action && <HomeTaskCheck action={action} done={done} title={card.title} kind="任务"/>}
+        <button className="qh-brief-open" type="button" data-home-card={card.key} aria-label={'查看任务 '+card.title} aria-haspopup="dialog" onClick={()=>openCard(card)}>
+          <span><small>{card.project||'个人待办'}</small><em>{boardCardStatus(card)}</em></span>
+          <strong><span className={action ? 'qh-check-title' : undefined}>{card.title}</span></strong>
+          {update&&<p>{update.text}</p>}
+          <span>{card.agentIds?.length?<TaskOwnerMark id={card.agentIds[0]} size={17}/>:<Icon name="user" size={15}/>}
+            <small>{card.ownerName||'待分派'}</small><b>{update?'看结果':'看进展'}</b></span>
+        </button>
+      </motion.div>;
+    })}
+    {!visible.length && !!cards.length && <p className="qhb-lane-empty">{digest==='done'?'还没有已完成的任务':'没有待处理的任务'}</p>}
+  </motion.div>;
+}
+
 export function HomeBoard({projects,notes,cards,digest,mode,project,setProject,scopeProjectId,expanded,onCreateProject,onCreateTask,focusAgenda,taskFocus,onAgendaFocused,...actions}: BoardProps & {cards:BoardCard[]; mode:'board'|'list'; project:string; setProject:(id:string)=>void}) {
   const index=useMemo(()=>cards.map(card=>({card,search:boardSearchIndex(card)})),[cards]);
   const [owner,setOwner]=useState(''), [query,setQuery]=useState('');
@@ -87,7 +115,7 @@ export function HomeBoard({projects,notes,cards,digest,mode,project,setProject,s
   const projectBoard = desktop && !!scopeProjectId && mode === 'board';
   const lanes = boardLanes(visible).map(([state,label])=>({state,label,rows:visible.filter(card=>card.state===state)}));
   const displayedLanes = projectBoard ? lanes.filter(lane=>lane.rows.length) : lanes;
-  const records = digest ? cards.filter(c=>(c.state==='done')===(digest==='done')):status === 'all' ? visible : visible.filter(card => card.state === status);
+  const records = status === 'all' ? visible : visible.filter(card => card.state === status);
   const emptyBoard = desktop && mode === 'board' && cards.length === 0;
   const hasFilters=!scopeProjectId && !!(projectFilter||owner||words.length);
   const noMatches = !emptyBoard && !visible.length && hasFilters;
@@ -113,19 +141,7 @@ export function HomeBoard({projects,notes,cards,digest,mode,project,setProject,s
         <option value="">全部负责人</option><option value="me">我负责</option><option value="agent">AI 负责</option><option value="unassigned">待分派</option></select>
       {!desktop && <button type="button" className="qhb-new" onClick={()=>onCreateTask(projectFilter && projectFilter!=='personal' ? projectFilter : undefined)}><Icon name="plus" size={14}/>新建任务</button>}
     </div>}
-    {digest?<div className="qh-briefs">
-      {records.map(card=>{
-        const update=cardTakeaway(card);
-        return <button type="button" data-home-card={card.key} aria-label={'查看任务 '+card.title} aria-haspopup="dialog" key={card.key} onClick={()=>openCard(card)}>
-          <span><small>{card.project||'个人待办'}</small><em>{boardCardStatus(card)}</em></span>
-          <strong>{card.title}</strong>
-          {update&&<p>{update.text}</p>}
-          <span>{card.agentIds?.length?<TaskOwnerMark id={card.agentIds[0]} size={17}/>:<Icon name="user" size={15}/>}
-            <small>{card.ownerName||'待分派'}</small><b>{update?'看结果':'看进展'}</b></span>
-        </button>
-      })}
-      {!records.length&&!!cards.length&&<p className="qhb-lane-empty">{digest==='done'?'还没有已完成的任务':'没有待处理的任务'}</p>}
-    </div>:noMatches ? <div className="qhb-empty"><span>没有找到符合条件的任务</span><button type="button" onClick={reset}>清除筛选</button></div> :
+    {digest?<ProjectBriefs cards={cards} digest={digest} openCard={openCard}/>:noMatches ? <div className="qhb-empty"><span>没有找到符合条件的任务</span><button type="button" onClick={reset}>清除筛选</button></div> :
     mode==='list' ? <HomeWorkList cards={visible} projects={projects} showEmpty={!hasFilters} openCard={openCard} openProject={actions.onOpenProject} openStep={actions.onOpenBoardTask} createProject={onCreateProject}/> :
     desktop && !expanded && !projectBoard ? <>
       <nav className="qh-task-status-filters" aria-label="筛选任务状态">
