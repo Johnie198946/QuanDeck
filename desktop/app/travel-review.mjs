@@ -137,16 +137,20 @@ export function planAudit(plan,request,evidence={},planning){
   });
   if(!ok)put('wholeDay',mark<0?null:mark,'整天购物没有落实。前一天就到达购物城市并住下，购物日从上午至 17:00 后，安排午餐和行李，前后各住一晚。除非用户明确要求，将机场手续和跨城移动放到另外一天。必要时改短备用日，连同前一晚的住宿和次日接驳一起改。',40)
  }
+ // A city prefix must not turn an empty day into an activity. Explicit
+ // free time still wins over a suggested itinerary.
+ const wantsRest=String(request).replace(/(?:不(?:要|用|必|留|安排)|避免|取消|拒绝).{0,6}?(?:留白|留空|休整日|自由活动|自由时间|自由安排)/g,'');
+ const flexible=/留白|留空|放空|专门休息|躺平|自由活动|自由时间|自由安排|休整日|休息[一两二三四五1-5]天/.test(wantsRest);
+ const onlyRest=title=>/^(?:整理(?:照片|行李|装备)|确认(?:返程|航班|机票|车票)|返程准备|自由休息|自由活动|在酒店休息|酒店休息|等待返程)/.test(title)||
+   /^.{0,18}(?:自由活动|自由安排|自由时间|自行安排|待安排|休整日)(?:[（(](?:待定|可调整)[)）])?$/.test((title||'').trim());
  const counted=new Set(),shoots=new Map(),walks=new Map();
  for(const [i,d] of ds.entries()){
   const events=array(d?.events),travel=events.filter(e=>moving.test(e?.[2]));
   if(!events.length||!d?.name)put('day',i,'当天缺少活动或标题。',15);
   // Respect deliberate free time. Logistics alone shouldn't silently use a
   // full middle day when the traveler asked for a specific experience.
-  const flexible=/留白|留空|放空|专门休息|躺平|自由活动|自由时间|休整日|休息[一两二三四五1-5]天/.test(request);
-  if(i>0&&i<ds.length-1&&!flexible&&events.length>0&&events.every(e=>e?.[2]==='visit'&&
-    /^(?:整理(?:照片|行李|装备)|确认(?:返程|航班|机票|车票)|返程准备|自由休息|自由活动|在酒店休息|酒店休息|等待返程)/.test(e[3])))
-    put('idle',i,'全天只有行前整理或休息。请回到用户明确想做的事，优先留给天气备选或重试窗口，并写清地点、往返与放弃条件。不要另加无关景点。',4);
+  if(i>0&&i<ds.length-1&&!flexible&&events.length>0&&events.every(e=>e?.[2]==='visit'&&onlyRest(e[3])))
+    put('idle',i,'第 '+(i+1)+' 天只有自由活动、行前整理或休息。请按原意安排具体体验或天气备选，写清地点、往返与启用条件。不要另加无关景点。',4);
   const walk=i>0&&i<ds.length-1&&!flexible&&walkingShoot(events,request);
   if(walk){
     const previous=walks.get(walk.key);

@@ -762,6 +762,11 @@ test('reserve weather alternatives instead of spending whole days on packing unl
   const gaps=goal=>planAudit(candidate,goal).filter(x=>x.kind==='idle').map(x=>x.day);
   assert.deepEqual(gaps('海边住四天，只看日落'),[3]);
   assert.deepEqual(gaps('留一天自由活动'),[]);
+  candidate.days[2]=day('城市慢游',[event('10:00','17:00','visit','北川自由活动')]);
+  assert.deepEqual(gaps('去北川拍雪，预留天气备选'),[3]);
+  assert.deepEqual(gaps('不用整天自由活动，去北川拍雪'),[3]);
+  assert.deepEqual(gaps('我想在北川自由活动'),[]);
+  candidate.days[2]=idle;
   candidate.days[2].events.push(event('17:30','19:00','visit','拍落日'));
   assert.deepEqual(gaps('海边住四天，只看日落'),[]);
 });

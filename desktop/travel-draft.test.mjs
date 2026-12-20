@@ -307,6 +307,11 @@ test('malformed tail is requested once in the same scope with no duplicate day o
     if(r.noteThread.channel!=='itinerary-draft')return success(r,{prices:[]});
     const [,a,b]=r.prompt.match(/这次只排第 (\d+)(?: 至 (\d+))? 天/);
     ranges.push([+a,+(b||a)]);
+    if(a==='2')assert.match(r.prompt,/本段结束后还剩 5 天/);
+    if(a==='7'){
+      assert.match(r.prompt,/"上段夜宿":"河口镇"/);
+      assert.match(r.prompt,/本段结束后还剩 0 天/);
+    }
     ids.push(r.requestId);
     if(ranges.length===3)return success(r,'{"days":[{"n":7,"events":[["08:00","09:00","visit","未完成"]]');
     return success(r,{days:Array.from({length:+(b||a)-a+1},(_,i)=>day(+a+i))});
