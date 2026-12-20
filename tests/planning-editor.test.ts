@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import {adjustSlot,slotBetween,scheduleWeek,weekStart,calendarPreview,calendarTracks,freeCalendarSlot} from '../src/data/weekSchedule';
+import {adjustSlot,slotBetween,scheduleWeek,weekStart,calendarActivity,calendarConflicts,calendarPreview,calendarTracks,freeCalendarSlot} from '../src/data/weekSchedule';
 import {reportChanges,factStamp} from '../src/data/reportChanges';
 import {planningImpact,checkScheduleLink,planningParents} from '../src/data/planningImpact';
 import type {AgendaEntry} from '../src/data/agendaSchedule';
@@ -49,6 +49,27 @@ const projectsByDay=calendarTracks(projected,[{id:'a',name:'项目'},{id:'b',nam
 const added=calendarPreview(projectsByDay[1],{id:'new',start:660,minutes:30},projected[4]);
 assert.deepEqual([...added.conflicts].sort(),['A','B','new']);
 assert.equal(added.byId.get('new')?.stack,1,'another project warns but leaves this row free');
+// Preview drives the badge, the rows and the selected bar until save or cancel.
+assert.equal(calendarConflicts([personal]).count,2);
+assert.equal(calendarConflicts([personal],projectedBar).count,3);
+assert.equal(calendarConflicts([personal],separated).count,0);
+assert.equal(calendarActivity(personal,830,separated).busyUntil,undefined);
+assert.equal(calendarActivity(personal,830,separated).next,855);
+assert.equal(calendarActivity(personal,830).busyUntil,855,'cancel uses saved times');
+assert.equal(calendarConflicts(projectsByDay,added).count,3,'include the unsaved block once');
+assert.equal(calendarActivity(projectsByDay[1],undefined,added).count,2);
+assert.equal(calendarActivity(projectsByDay[2],undefined,added).count,1);
+const noOverlap=calendarPreview(projectsByDay[1],{id:'A',start:675,minutes:60},projected[4]);
+assert.equal(calendarConflicts(projectsByDay,noOverlap).count,0,'moving a project block clears both tracks');
+assert.equal(calendarActivity(projectsByDay[1],635,noOverlap).next,675);
+assert.equal(calendarActivity(projectsByDay[1],680,noOverlap).busyUntil,735);
+assert.equal(calendarActivity(projectsByDay[2],635,noOverlap).busyUntil,675);
+const callback=calendarPreview(projectsByDay[0],{id:'call',start:649,minutes:15},projected[4]);
+assert.equal(calendarConflicts(projectsByDay,callback).count,3);
+assert.deepEqual(calendarActivity(projectsByDay[0],650,callback),{count:1,busyUntil:664,next:undefined});
+const onlyDone=calendarTracks(projected,[],'2027-02-05','done');
+const newTime=calendarPreview(onlyDone[0],{id:'new',start:600,minutes:15},projected[4]);
+assert.equal(calendarConflicts(onlyDone,newTime).count,2,'respect hidden open entries while choosing a new time');
 assert.deepEqual(projectsByDay.map(r=>r.blocks.map(b=>[b.entry.key,b.stack,b.conflict])),[[],[['A',1,true]],[['B',1,true]]]);
 assert.equal(calendarTracks(projected,[],undefined,'done')[4].blocks[0].entry.key,'C');
 assert.equal(calendarTracks(week,[],'2027-02-06')[0].allDay[0].key,'todo');

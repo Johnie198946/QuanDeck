@@ -2,7 +2,7 @@ import {useId,useLayoutEffect,useMemo,useRef,useState} from 'react';
 import {createPortal} from 'react-dom';
 import type {AgendaEntry} from '../../src/data/agendaSchedule';
 import {dateInZone,nextDate} from '../../src/data/timeline';
-import {adjustSlot,calendarPreview,calendarProject,calendarTracks,clockLabel,freeCalendarSlot,quarter,scheduleWeek,slotBetween,
+import {adjustSlot,calendarActivity,calendarConflicts,calendarPreview,calendarProject,calendarTracks,clockLabel,freeCalendarSlot,quarter,scheduleWeek,slotBetween,
   wallMinute,weekStart,type CalendarTrack,type CalendarBlock,type ScheduleFilter} from '../../src/data/weekSchedule';
 import {Icon} from '../../src/components/ui/Icon';
 import {useWorkdeck} from '../../src/state/WorkdeckContext';
@@ -17,7 +17,7 @@ type Selection={
   id:string;row:string;date:string;projectId?:string;entry?:AgendaEntry;
   title:string;start:number;minutes:number;original?:number;originalMinutes?:number;
 };
-type Drag={anchor:number;pointer:number;offset?:number;resize?:boolean;startX:number};
+type Drag={anchor:number;pointer:number;offset?:number;resize?:boolean;moved?:boolean;startX:number};
 const md=(s:string)=>Number(s.slice(5,7))+' 月 '+Number(s.slice(-2))+' 日';
 const weekName=(s:string)=>'周'+'日一二三四五六'[new Date(s+'T12:00Z').getUTCDay()];
 const range=(start:number,minutes:number)=>({left:'calc('+start/14.4+'% + 2px)',width:'calc('+minutes/14.4+'% - 4px)'});
@@ -48,7 +48,6 @@ function ScheduleBoard({date,zone,now,entries,detail,select,close}:Props&{close:
   const days=useMemo(()=>scheduleWeek(entries,first,zone),[first,entries,zone]);
   const dateRow=days.find(d=>d.date===day)!;
   const rows=useMemo(()=>calendarTracks(days,projects,weekly?undefined:day,filter),[days,projects,day,weekly,filter]);
-  const conflict=rows.flatMap(r=>r.blocks.filter(b=>b.conflict).map(b=>({r,b})));
   const total=rows.reduce((n,d)=>n+d.allDay.length+d.blocks.length,0);
   const changed=!!picked&&(!picked.entry||picked.title!==picked.entry.title||picked.start!==picked.original||picked.minutes!==picked.originalMinutes);
   const dirty=changed&&(!!picked?.entry||!!picked?.title.trim());
@@ -59,7 +58,8 @@ function ScheduleBoard({date,zone,now,entries,detail,select,close}:Props&{close:
   const overlaps=picked&&days.find(d=>d.date===picked.date)?.blocks.find(b=>fits(picked,b));
   const selectedRow=rows.find(row=>row.key===picked?.row);
   const preview=selectedRow&&picked&&changed?calendarPreview(selectedRow,picked,days.find(d=>d.date===picked.date)!):undefined;
-  const isConflict=(row:CalendarTrack,b:CalendarBlock)=>preview&&row.date===picked?.date?preview.conflicts.has(b.entry.key):b.conflict;
+  const {items:conflict,count:conflictCount,isConflict}=calendarConflicts(rows,preview);
+  const visibleTotal=total+(preview?.draft?1:0);
   function clear(){pick(undefined);issue('');drag.current=undefined}
   function navigate(date:string){if(preventLoss())return;clear();go(date);jump(undefined)}
   function discard(){if(preventLoss())return;if(picked||error)clear();else close()}
@@ -127,7 +127,9 @@ function ScheduleBoard({date,zone,now,entries,detail,select,close}:Props&{close:
   }
   function dragMove(e:React.PointerEvent){
     const move=drag.current;
-    if(!picked||!move||e.pointerId!==move.pointer||Math.abs(e.clientX-move.startX)<3)return;
+    if(!picked||!move||e.pointerId!==move.pointer)return;
+    if(!move.moved&&Math.abs(e.clientX-move.startX)<3)return;
+    move.moved=true;
     const at=pointerMinute(e);
     const slot=move.resize?{minutes:Math.max(15,Math.min(1440-picked.start,at-picked.start))}:
       move.offset!=null?{start:Math.min(1440-(picked.minutes||1),Math.max(0,at-move.offset))}:slotBetween(move.anchor,at);
@@ -160,7 +162,7 @@ function ScheduleBoard({date,zone,now,entries,detail,select,close}:Props&{close:
     }}>
     <header inert={busy}>
       <div className="qs-title"><h2 id={id}>{weekly?md(first)+' – '+md(rows[6].date):md(day)+' · '+weekName(day)}</h2>
-        <p>{total} 项日程 · {weekly?'一周概览':projects.length+' 个项目'}</p></div>
+        <p>{visibleTotal} 项日程 · {weekly?'一周概览':projects.length+' 个项目'}</p></div>
       <div className="qs-switch" role="group" aria-label="日历视图" data-segment-control="">
         {['日','周'].map((s,i)=><button type="button" key={s} aria-label={s+'视图'} aria-pressed={weekly===!!i}
           onClick={()=>{if(weekly===!!i||preventLoss())return;clear();jump(undefined);week(!!i)}}>{s}</button>)}
@@ -180,7 +182,7 @@ function ScheduleBoard({date,zone,now,entries,detail,select,close}:Props&{close:
           onClick={()=>{if(filter===s||preventLoss())return;clear();choose(s)}}>{['全部','待办','已完成'][i]}</button>)}
       </div>
       <div className="qs-legend"><span>个人</span><span>项目</span></div>
-      <span className="qs-count">{conflict.length?conflict.length+' 项时间重叠':total?'暂无冲突':'暂无日程'}</span>
+      <span className="qs-count" role="status" data-alert={conflictCount>0}>{conflictCount?conflictCount+' 项时间重叠':visibleTotal?'暂无冲突':'暂无日程'}</span>
     </div>
     <div ref={scroll} className="qs-grid" inert={busy} style={{'--day-span':hour*24+'px'} as React.CSSProperties}>
       <div className="qs-axis"><span className="qs-lane"/>
@@ -190,7 +192,6 @@ function ScheduleBoard({date,zone,now,entries,detail,select,close}:Props&{close:
       </div>
       {rows.map(row=>{
         const here=picked?.row===row.key?picked:undefined;
-        const count=row.allDay.length+row.blocks.length;
         const {date}=row,live=date===today;
         const title=weekly?md(date)+' · '+weekName(date):row.name;
         const layout=here?preview:undefined;
@@ -200,9 +201,8 @@ function ScheduleBoard({date,zone,now,entries,detail,select,close}:Props&{close:
           const height=Math.max(21,(rowHeight-6)/b.stack-2);
           return {...range(b.left,b.width),top:4+b.lane*(height+2),height};
         };
-        const busyNow=live&&row.blocks.find(b=>!b.entry.done&&!b.point&&b.start<=current&&b.end>current);
-        const next=row.blocks.find(b=>!b.entry.done&&(!live||b.start>current));
-        const hint=overlap?'时间重叠':busyNow?'忙到 '+clockLabel(busyNow.end):next?'下一项 '+clockLabel(next.start):
+        const {count,busyUntil,next}=calendarActivity(row,live?current:undefined,layout);
+        const hint=overlap?'时间重叠':busyUntil!=null?'忙到 '+clockLabel(busyUntil):next!=null?'下一项 '+clockLabel(next):
           count?'没有后续安排':'空闲';
         return <div className="qs-row" key={row.key} data-track={row.key} style={{minHeight:rowHeight}}>
           <div className="qs-lane">
@@ -246,8 +246,10 @@ function ScheduleBoard({date,zone,now,entries,detail,select,close}:Props&{close:
             {row.blocks.map(b=>{
               const selected=here?.id===b.entry.key;
               const pos=layout?.byId.get(b.entry.key)??b;
-              return <button key={b.entry.key} type="button" aria-label={b.label+' '+b.entry.title}
-                title={b.entry.title+' · '+b.label+' · '+b.entry.source}
+              const label=selected?stamp(here):b.label;
+              const name=selected?here.title:b.entry.title;
+              return <button key={b.entry.key} type="button" aria-label={label+' '+name}
+                title={name+' · '+label+' · '+b.entry.source}
                 className="qs-bar" data-project={!!calendarProject(b.entry)} data-stack={pos.stack>1}
                 data-done={b.entry.done} data-point={b.point} data-selected={selected} data-conflict={isConflict(row,b)}
                 style={styleFor(pos)}
@@ -260,8 +262,8 @@ function ScheduleBoard({date,zone,now,entries,detail,select,close}:Props&{close:
                     resize:b.entry.end===undefined&&e.target instanceof HTMLElement&&e.target.matches('i')};
                 }}
                 onClick={()=>{if(!selected&&picked?.id!==b.entry.key&&!editing)activate(row,b)}}>
-                <span>{selected?here.title:b.entry.title}</span>
-                {pos.stack===1&&pos.width>=80&&<small>{selected?stamp(here):b.label} · {b.entry.source}</small>}
+                <span>{name}</span>
+                {pos.stack===1&&pos.width>=80&&<small>{label} · {b.entry.source}</small>}
                 {b.entry.end===undefined&&!b.point&&<i aria-hidden="true"/>}
               </button>;
             })}

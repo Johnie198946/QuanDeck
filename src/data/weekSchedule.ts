@@ -128,7 +128,42 @@ export function calendarPreview(track:CalendarTrack,slot:ProposedTime,day:Schedu
     if(last&&b.start<last.end){conflicts.add(last.id);conflicts.add(b.id)}
     if(!last||last.end<b.end)last=b;
   }
-  return {lanes,byId:new Map(blocks.map(b=>[b.id,b])),conflicts};
+  const draft=track.blocks.some(b=>b.entry.key===slot.id)?undefined:timing;
+  const draftWith=draft&&conflicts.has(draft.id)
+    ? active.filter(b=>b.start<draft.end&&b.end>draft.start).map(b=>b.id):[];
+  return {date:day.date,track:track.key,draft,draftWith,lanes,byId:new Map(blocks.map(b=>[b.id,b])),conflicts};
+}
+
+type CalendarPreview=ReturnType<typeof calendarPreview>;
+
+// A new block is visible in the preview but does not exist in the saved rows yet.
+// The conflict badge and both projects' bars must reflect the same interval.
+export function calendarConflicts(rows:CalendarTrack[],preview?:CalendarPreview){
+  function isConflict(row:CalendarTrack,block:CalendarBlock){
+    return preview&&row.date===preview.date?preview.conflicts.has(block.entry.key):block.conflict;
+  }
+  const items=rows.flatMap(r=>r.blocks.filter(b=>isConflict(r,b)).map(b=>({r,b})));
+  let count=items.length;
+  if(preview?.draftWith.length){
+    // Add just the draft and its hidden counterparts, excluding unrelated filtered bookings.
+    const visible=new Set(items.filter(({r})=>r.date===preview.date).map(({b})=>b.entry.key));
+    for(const id of preview.draftWith)if(!visible.has(id))count++;
+  }
+  return {items,count,isConflict};
+}
+
+export function calendarActivity(row:CalendarTrack,now?:number,preview?:CalendarPreview){
+  const active=preview?.track===row.key?preview:undefined;
+  let busyUntil:number|undefined,next:number|undefined;
+  function check(b:{start:number;end:number;point:boolean}){
+    if(now!=null&&b.start<=now){
+      if(!b.point&&b.end>now)busyUntil=Math.max(busyUntil??0,b.end);
+    }else if(next==null||b.start<next)next=b.start;
+  }
+  for(const b of row.blocks)if(!b.entry.done)check(active?.byId.get(b.entry.key)??b);
+  if(active?.draft)check(active.draft);
+  const count=row.blocks.length+row.allDay.length+(active?.draft?1:0);
+  return {count,busyUntil,next};
 }
 
 export function calendarTracks(days:ScheduleRow[],projects:{id:string;name:string}[],day?:string,filter:ScheduleFilter='all'):CalendarTrack[]{
