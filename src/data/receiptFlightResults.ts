@@ -7,6 +7,8 @@ export interface ReceiptFlightOption {
   otherQuotes?:FlightQuote[]; segments?:FlightSegment[];returnSegments?:FlightSegment[];returnDurationMinutes?:number;
   airline:string; flightNumber?:string; departure?:string; arrival?:string; arrivalDayOffset?:number;
   durationMinutes?:number; stops?:number; via?:string; price?:number; currency?:string;
+  /** A departure-specific minimum for this party, never a selectable paired fare. */
+  startingPrice?:number;
   priceBasis?:string; additionalPrice?:string; sourceUrl?:string; airlineLogo?:string;
 }
 export type AgentFlightOffer=ReceiptFlightOption;
@@ -99,6 +101,8 @@ function referenceOption(item:unknown):ReceiptFlightOption|undefined {
   if(!airline&&!flightNumber)return;
   const currency=str(item.currency,3)?.toUpperCase();
   const quoted=typeof item.price==='number' && Number.isFinite(item.price) && item.price>=0 && currency && /^[A-Z]{3}$/.test(currency);
+  const startingPrice=!quoted&&!returnSegments&&currency&&/^[A-Z]{3}$/.test(currency)&&
+    str(item.priceBasis,30)?.includes('往返起价')?integer(item.startingPrice,1,999999999):undefined;
   const otherQuotes:FlightQuote[]=(Array.isArray(item.otherQuotes)?item.otherQuotes:[]).slice(0,12).flatMap(quote=>{
     if (!obj(quote) || typeof quote.price!=='number' || !Number.isFinite(quote.price) || quote.price<=0) return [];
     const unit=str(quote.currency,3)?.toUpperCase(), url=safeDiscussionUrl(str(quote.sourceUrl,2000));
@@ -108,7 +112,7 @@ function referenceOption(item:unknown):ReceiptFlightOption|undefined {
   return {airline:flightCarrier(airline,flightNumber),flightNumber,...(segments&&{segments}),...(returnSegments&&{returnSegments,returnDurationMinutes:integer(item.returnDurationMinutes,1)}),...(otherQuotes.length && {otherQuotes}),departure:segments?.[0]?.departure||timing(item.departure),arrival:segments?.at(-1)?.arrival||timing(item.arrival),
     arrivalDayOffset:integer(item.arrivalDayOffset,-2,7),durationMinutes:integer(item.durationMinutes,1),
     stops:segments || returnSegments ? Math.max(segments?.length??1,returnSegments?.length??1)-1 : integer(item.stops,0,20),via:str(item.via),price:quoted?item.price as number:undefined,currency:quoted?currency:undefined,
-    priceBasis:str(item.priceBasis,30),additionalPrice:str(item.additionalPrice,50),sourceUrl:safeDiscussionUrl(str(item.sourceUrl,2000))??undefined,airlineLogo:str(item.airlineLogo,2000)};
+    ...(startingPrice&&{startingPrice,currency}),priceBasis:str(item.priceBasis,30),additionalPrice:str(item.additionalPrice,50),sourceUrl:safeDiscussionUrl(str(item.sourceUrl,2000))??undefined,airlineLogo:str(item.airlineLogo,2000)};
 }
 function priceReference(row:unknown):FlightPriceReference[] {
   if(!obj(row))return [];
@@ -150,6 +154,13 @@ export function readAgentFlightCard(raw:unknown):AgentFlightCard|undefined {
       if(offer.segments || offer.returnSegments || !offer.flightNumber)continue;
       const legs=outboundLegs(offer,from,to,date);
       if(legs && legs[0].departure.slice(0,10)===date)offer.segments=legs;
+    }
+  }
+  for(const offer of offers){
+    if(offer.startingPrice&&(!date||!end||end<date||!offer.departure||!offer.arrival||
+       !offer.sourceUrl&&!safeDiscussionUrl(str(raw.sourceUrl,2000))||offer.priceBasis!==raw.adults+' 人往返起价')){
+      delete offer.startingPrice;
+      delete offer.currency;
     }
   }
   const checkedAt=str(raw.checkedAt,30);

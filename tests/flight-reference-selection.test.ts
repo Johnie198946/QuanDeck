@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import {readAgentFlightCard, type ReceiptFlightResults} from '../src/data/receiptFlightResults';
-import {matchingReturns,quoteLabel,selectReference} from '../ui/workbench/flightReferenceSelection';
+import {matchingReturns,quoteLabel,quoteProvider,selectReference} from '../ui/workbench/flightReferenceSelection';
 import {boundFromOffer,readFlightItinerary,savedFlightFields} from '../ui/workbench/flightItinerary';
 
 const fields={from:'AAA',to:'BBB'};
@@ -26,6 +26,20 @@ const parsed=readAgentFlightCard({...one,kind:'flights',returnDate,offers:[paire
   {...paired,price:380,returnSegments:[{...leg,number:'QA14',departure:returnDate+'T19:30'}]},
   {...paired,flightNumber:'QA13',departure:'22:00'}]})!;
 const result={...parsed,directOnly:true};
+const sourceUrl='https://www.google.com.hk/travel/flights/search?tfs=fixture';
+assert.equal(quoteProvider(sourceUrl),'Google Flights');
+const minimum={...row,price:undefined,currency:'HKD',startingPrice:220,priceBasis:'2 人往返起价',sourceUrl};
+const draft={...one,kind:'flights',adults:2,returnDate,offers:[minimum]};
+const reloaded=readAgentFlightCard(JSON.parse(JSON.stringify(draft)))!.offers[0];
+assert.equal(reloaded.startingPrice,220);
+assert.equal(reloaded.currency,'HKD');
+assert.equal(reloaded.price,undefined);
+assert.equal(selectReference(result,reloaded,fields),undefined);
+assert.equal(selectReference(result,{...paired,startingPrice:210},fields),undefined);
+for(const bad of [{adults:1},{returnDate:undefined},{offers:[{...minimum,returnSegments:[leg]}]},
+   {offers:[{...minimum,sourceUrl:'javascript:void(0)'}]},{offers:[{...minimum,startingPrice:-3}]}]){
+  assert.equal(readAgentFlightCard({...draft,...bad})!.offers[0].startingPrice,undefined);
+}
 const choice=selectReference(result,result.offers[0],fields)!;
 assert.deepEqual(choice.fares.map(f=>f.price),[350]); // An alternative one-way quote cannot price these two bounds.
 assert.deepEqual(matchingReturns(result,choice,fields).map(item=>[item.returning?.number,item.fares[0].price]),[['QA12',350],['QA14',380]]);

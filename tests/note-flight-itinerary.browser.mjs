@@ -81,7 +81,15 @@ try{
      if(window.flightQueries.length===1)return new Promise(resolve=>{window.finishOldSearch=()=>resolve({message:'上一轮查询结果'});});
      if(window.flightQueries.length===2)return {message:'两位旅客的票价仍需核实。'};
      progress(preview);
-     if(window.flightQueries.length===3)await new Promise(resolve=>{window.finishQuotes=resolve});
+     if(window.flightQueries.length===3){
+       await new Promise(resolve=>{window.releaseFare=resolve});
+       const price={...preview.offers[0],currency:'HKD',price:1234,priceBasis:'1 人单程总价',
+         sourceUrl:'https://www.google.com.hk/travel/flights/search'};
+       progress({...preview,offers:[price]});
+       await new Promise(resolve=>{window.releaseOtherFare=resolve});
+       progress({...preview,offers:[price,{...price,price:1320,flightNumber:'UO8202',departure:'09:00',arrival:'14:00'}]});
+       await new Promise(resolve=>{window.finishQuotes=resolve});
+     }
      const offer={airline:'回归测试航司',departure:'08:00',arrival:'13:00',arrivalDayOffset:0,stops:0,sourceUrl:'https://example.org/fare'};
      return {message:'查到 **两个班次**，其中一个暂缺价格。',card:{kind:'flights',...query,offers:[
        {...offer,flightNumber:'QA501',currency:'HKD',price:1234},
@@ -103,6 +111,15 @@ try{
  assert.match(await modal.locator('.qfc-search-route').innerText(),/香港.*大阪.*1 个去程航班/s);
  assert.equal(await modal.locator('.qfc-search-logo img').count(),1);
  assert.equal(await modal.getByRole('button',{name:'选这班'}).count(),0);
+ await page.evaluate(()=>window.releaseFare());
+ const preview=modal.locator('.qfc-inline-preview');
+ await preview.getByText('HKD 1,234').waitFor();
+ assert.match(await preview.innerText(),/单程总价.*Google Flights/);
+ await page.evaluate(()=>window.releaseOtherFare());
+ await preview.getByText('HKD 1,320').waitFor();
+ assert.equal(await preview.locator('.qd-flight-row').count(),2);
+ assert.equal(await modal.locator('.qfc-tag,.qfc-advice').count(),0);
+ assert.equal(await preview.getByRole('button',{name:'选这班'}).count(),0);
  await page.evaluate(()=>window.finishQuotes());
  await modal.getByText('两个班次',{exact:true}).waitFor();
  assert.equal(await modal.locator('.qd-flight-row').count(),2);

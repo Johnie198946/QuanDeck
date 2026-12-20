@@ -116,9 +116,10 @@ test('the real generated startup script opens fare and schedule sources in paral
   task.newPage=async()=>task.page('p'+(++count));
   const AsyncFunction=Object.getPrototypeOf(async function(){}).constructor;
   const run=async(_,[,,source])=>{
-    if(source.includes('createTaskSpace')){
+    if(source.includes('QUANDECK_PRICES'))return marked('QUANDECK_PRICES',null);
+    if(source.includes('QUANDECK_SCHEDULE')){
       const logs=[];
-      await new AsyncFunction('createTaskSpace','console',source)(async()=>task,{log:s=>logs.push(s)});
+      await new AsyncFunction('useTaskSpace','console',source)(async()=>task,{log:s=>logs.push(s)});
       assert.deepEqual(events.slice(0,4),Array(4).fill('open'));
       assert.deepEqual(seen.sort(),[farePage(query),farePage({...query,to:['CCC']}),...pages.map(p=>p.url)].sort());
       assert.deepEqual(closed.sort(),['p3','p4']);
@@ -153,7 +154,8 @@ test('a late price retains a known flight number only with one matching airline,
     [{minutes:122},[],''],[{arrival:'2036-01-01T00:46'},[],''],[{},[{...sample,number:'QA113'}],'']]){
     const fare={...trip,airline:'Local carrier name',number:undefined,carrier:'QA',...patch};
     const result=await egoFlights(query,{binary:'ego-browser',run:async(_,[,,source])=>{
-      if(source.includes('createTaskSpace'))return marked('QUANDECK_SCHEDULE',{primary:'p1',documents:[doc(0,[sample,...extra])]});
+      if(source.includes('QUANDECK_PRICES'))return marked('QUANDECK_PRICES',null);
+      if(source.includes('QUANDECK_SCHEDULE'))return marked('QUANDECK_SCHEDULE',{primary:'p1',documents:[doc(0,[sample,...extra])]});
       if(source.includes('QUANDECK_FLIGHTS'))return marked('QUANDECK_FLIGHTS',[fare]);
       if(source.includes('QUANDECK_DETAILS'))return marked('QUANDECK_DETAILS',[[{...fare,returns:[back]}]]);
       return {};
@@ -169,7 +171,8 @@ test('a single initial fare does not suppress or inherit the independent quote f
     const a={...trip,returns:[back]},b={...other,returns:[{...back,from:'CCC',number:'QB301',total:2100}]};
     const [first,second]=swapped?[b,a]:[a,b];
     const result=await egoFlights(query,{binary:'ego-browser',run:async(_,[,,source])=>{
-      if(source.includes('createTaskSpace'))return marked('QUANDECK_SCHEDULE',{primary:'p1',second:'p2',documents:[]});
+      if(source.includes('QUANDECK_PRICES'))return marked('QUANDECK_PRICES',null);
+      if(source.includes('QUANDECK_SCHEDULE'))return marked('QUANDECK_SCHEDULE',{primary:'p1',second:'p2',documents:[]});
       if(source.includes('QUANDECK_FLIGHTS'))return marked('QUANDECK_FLIGHTS',[swapped?other:trip]);
       if(source.includes('QUANDECK_DETAILS')){
         assert.ok(source.includes('"p2",true,{"pair":{"from":"AAA","to":"'+second.to+'"'));
@@ -185,7 +188,8 @@ test('a single initial fare does not suppress or inherit the independent quote f
 test('a single airport pair can return priced alternatives from different departures',async()=>{
   const solo={...query,to:['BBB']};
   const result=await egoFlights(solo,{binary:'ego-browser',run:async(_,[,,source])=>{
-    if(source.includes('createTaskSpace'))return marked('QUANDECK_SCHEDULE',{primary:'p1',second:'p2',documents:[]});
+    if(source.includes('QUANDECK_PRICES'))return marked('QUANDECK_PRICES',null);
+    if(source.includes('QUANDECK_SCHEDULE'))return marked('QUANDECK_SCHEDULE',{primary:'p1',second:'p2',documents:[]});
     if(source.includes('QUANDECK_FLIGHTS'))return marked('QUANDECK_FLIGHTS',[trip,{...other,to:'BBB'}]);
     if(source.includes('QUANDECK_DETAILS'))return marked('QUANDECK_DETAILS',[[{...trip,returns:[back]}],[{...other,to:'BBB',returns:[{...back,total:2200}]}]]);
     return {};
@@ -196,9 +200,10 @@ test('a single airport pair can return priced alternatives from different depart
 test('a split CLI line can paint a real card before the slower page or second quote finishes',async()=>{
   const events=[];
   const run=(_,[,,source])=>{
+    if(source.includes('QUANDECK_PRICES'))return Promise.resolve(marked('QUANDECK_PRICES',null));
     if(source.includes('task.finish'))return Promise.resolve({});
     if(source.includes('QUANDECK_FLIGHTS'))return Promise.resolve(marked('QUANDECK_FLIGHTS',[trip,other]));
-    const opening=source.includes('createTaskSpace');
+    const opening=source.includes('QUANDECK_SCHEDULE');
     const child={stdout:new PassThrough(),stderr:new PassThrough()};
     const paired=[{...trip,returns:[back]}];
     const part=opening?doc():{index:0,rows:paired};
@@ -224,7 +229,8 @@ test('a split CLI line can paint a real card before the slower page or second qu
 
 test('a slow fare source preserves the schedule while manual browser control stops every later round',async()=>{
   const kept=await egoFlights(query,{binary:'ego-browser',run:async(_,[,,source])=>{
-    if(source.includes('createTaskSpace'))return marked('QUANDECK_SCHEDULE',{primary:'p1',documents:[doc()]});
+    if(source.includes('QUANDECK_PRICES'))return marked('QUANDECK_PRICES',null);
+    if(source.includes('QUANDECK_SCHEDULE'))return marked('QUANDECK_SCHEDULE',{primary:'p1',documents:[doc()]});
     throw Error('timed out');
   }});
   assert.equal(kept.cards[0].offers[0].sourceUrl,pages[0].url);

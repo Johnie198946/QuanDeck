@@ -2,6 +2,7 @@ import {execFile} from 'node:child_process';
 import {randomUUID} from 'node:crypto';
 import {promisify} from 'node:util';
 import {createInterface} from 'node:readline';
+import {googleFarePage,googleRows,readGooglePage} from './google-flights.mjs';
 import {calendarUrl,readCalendar,readTimetable,timetablePages,timetableRows,timetableUrl} from './flight-schedules.mjs';
 
 const exec=promisify(execFile);
@@ -288,9 +289,10 @@ function connectionLegs(row,count){
   if(legs[0].from===row.from&&legs[0].departure===row.departure&&legs.at(-1).to===row.to&&legs.at(-1).arrival===row.arrival)return legs;
 }
 
-function bound(row,from,to,date,nonstop){
+function bound(row,from,to,date,nonstop,google=false){
   if(!row||!from.includes(row.from)||!to.includes(row.to)||typeof row.airline!=='string'||!row.airline.trim()||
     !validDayTime(row.departure)||!validDayTime(row.arrival)||row.departure.slice(0,10)!==date)return;
+  if(google&&!nonstop&&row.stop==='1 stop'&&row.via)return {stops:1,via:row.via,segments:row.legs};
   if(row.stop!=='直航'){
     const via=typeof row.stop==='string'&&row.stop.match(/^於(.{1,70})停留/);
     if(nonstop||!via)return;
@@ -299,16 +301,17 @@ function bound(row,from,to,date,nonstop){
     return {stops,via:via[1],segments:connectionLegs(row,stops)};
   }
   const number=/^(?!\d\d)[A-Z0-9]{2}\d{1,4}[A-Z]?$/.test(row.number)?row.number:'';
-  return {stops:0,segments:[{from:row.from,to:row.to,airline:row.airline.slice(0,90),number,departure:row.departure,arrival:row.arrival}]};
+  const logo=google&&row.airlineLogo?{airlineLogo:row.airlineLogo}:{};
+  return {stops:0,segments:[{from:row.from,to:row.to,airline:row.airline.slice(0,90),...logo,number,departure:row.departure,arrival:row.arrival}]};
 }
 
 // A displayed per-person price, a supplement and a calendar minimum are all
 // different from the accessible total on the exact itinerary row.
-export function flightCards(query,rows,returns,checkedAt){
-  const sourceUrl=farePage(query),groups=new Map();
+export function flightCards(query,rows,returns,checkedAt,provider=farePage){
+  const sourceUrl=provider(query),groups=new Map();
   const duration=value=>Number.isInteger(value)&&value>0&&value<2880?value:undefined;
   rows.forEach((row,i)=>{
-    const leg=bound(row,query.from,query.to,query.date,query.nonstop);
+    const leg=bound(row,query.from,query.to,query.date,query.nonstop,provider===googleFarePage);
     if(!leg)return;
     const {from,to,departure,arrival}=row;
     const scheduled=row.timetable===timetableUrl(from,to)||row.timetable===calendarUrl(from,to);
@@ -317,7 +320,7 @@ export function flightCards(query,rows,returns,checkedAt){
     if(scheduled)options.push({});
     else if(!query.returnDate)options.push({price:row});
     else for(const price of returns?.[i]||[]){
-      const back=bound(price,[to],[from],query.returnDate,query.nonstop);
+      const back=bound(price,[to],[from],query.returnDate,query.nonstop,provider===googleFarePage);
       if(leg.segments&&back?.segments&&price.departure>=arrival)options.push({price,back});
     }
     if(!options.length)options.push({});
@@ -326,11 +329,16 @@ export function flightCards(query,rows,returns,checkedAt){
       if(!groups.has(key))groups.set(key,{kind:'flights',from,to,date:query.date,returnDate:query.returnDate,
         adults:query.adults,cabin:query.cabin,directOnly:query.nonstop,checkedAt,sourceUrl:source,offers:[]});
       const quoted=price&&price.round===!!query.returnDate&&Number.isFinite(price.total)&&price.total>0;
+      const starting=!price&&!scheduled&&query.returnDate&&provider===googleFarePage&&row.round&&
+        Number.isFinite(row.total)&&row.total>0;
       groups.get(key).offers.push({airline:row.airline.slice(0,90),flightNumber:leg.segments?.map(s=>s.number).join(' / '),
         departure,arrival,...leg,durationMinutes:duration(row.minutes),
+        ...provider===googleFarePage&&row.airlineLogo&&{airlineLogo:row.airlineLogo},
         ...back&&{returnSegments:back.segments,returnDurationMinutes:duration(price.minutes)},
         ...!price&&{priceBasis:scheduled?'计划时刻 · 余票待核实':'仅核实去程时刻'},
-        ...quoted&&{price:price.total,currency:'HKD',priceBasis:query.adults+' 人'+(back?'往返':'单程')+'总价'},sourceUrl:source});
+        ...starting&&{startingPrice:row.total,currency:'HKD',priceBasis:query.adults+' 人往返起价'},
+        ...quoted&&{price:price.total,currency:'HKD',priceBasis:query.adults+' 人'+(back?'往返':'单程')+'总价'},
+        sourceUrl:back&&provider===googleFarePage?googleFarePage(query,row):source});
     }
   });
   return [...groups.values()];
@@ -409,6 +417,102 @@ function publishedNumber(row,schedules){
 const stamp=marker=>'console.log("'+marker+' "+JSON.stringify(result));';
 const js=JSON.stringify;
 
+// A secondary source can add missing alternatives. It must not replace a
+// priced pair with a timetable, or attach a fare to another return.
+function combineOptions(first,more){
+  if(!first?.length)return more;
+  const groups=new Map();
+  const result=[];
+  const all=[...first,...more];
+  const choices=all.flatMap(card=>card.offers.map(row=>({card,row}))).sort((a,b)=>
+    Number(!!b.row.price)-Number(!!a.row.price)||Number(!!b.row.startingPrice)-Number(!!a.row.startingPrice));
+  for(const {card,row} of choices){
+    const key=card.from+card.to;
+    if(!groups.has(key)){
+      const group={...card,offers:[]};
+      result.push(group);groups.set(key,group);
+    }
+    const group=groups.get(key);
+    const previous=group.offers.filter(r=>r.departure===row.departure&&r.arrival===row.arrival&&
+      (r.flightNumber&&row.flightNumber?r.flightNumber===row.flightNumber:r.airline===row.airline));
+    if(previous.length&&(!row.price||previous.some(r=>r.returnSegments?.[0]?.departure===row.returnSegments?.[0]?.departure&&
+      r.returnSegments?.at(-1)?.arrival===row.returnSegments?.at(-1)?.arrival)))continue;
+    group.offers.push(row);
+  }
+  return result;
+}
+
+function priceSummary(cards){
+  const offers=cards.flatMap(c=>c.offers);
+  const n=offers.filter(o=>o.price).length;
+  if(offers.some(o=>o.startingPrice))return n?'已核对 '+n+' 个往返总价，标「起」的班次还需确认返程。':'仅查到去程对应的往返起价，具体返程待核对。';
+  if(offers.length===1)return '仅查到一个符合条件的方案。';
+  return cards.some(c=>c.returnDate&&c.offers.some(o=>!o.returnSegments))?'未配到返程的班次只显示去程时刻。':'';
+}
+
+// Ego Lite versions that buffer script output only flush it at the end of
+// each round. Give the first prices their own round, then check one outbound
+// at a time. The UI can paint a complete pair before later departures load.
+async function pricedSearch(query,load,notify){
+  const returns=new Map();
+  const url=googleFarePage(query);
+  const initial=await load(url,false);
+  const rows=googleRows(query,initial);
+  if(!rows.length)return;
+  const order=(a,b)=>query.rank==='early'?a.departure.localeCompare(b.departure):
+    query.rank==='late'?b.departure.localeCompare(a.departure):a.total-b.total;
+  const list=departures(rows.sort(order));
+  function emit(){
+    const ordered=[...returns.keys(),...list.filter(r=>!returns.has(r))];
+    const cards=flightCards(query,ordered,ordered.map(r=>returns.get(r)),new Date().toISOString(),googleFarePage);
+    notify(cards);
+    return cards;
+  }
+  let cards=emit();
+  // Hydration may add departures, change a price or reorder rows. Replace
+  // only a unique matching itinerary and take its entire new quote at once.
+  async function identify(options,target,outbound){
+    const details=googleRows(query,await load(target,true),outbound);
+    const same=(a,b)=>a.from===b.from&&a.to===b.to&&a.via===b.via&&a.airline===b.airline&&
+      a.departure===b.departure&&a.arrival===b.arrival&&a.minutes===b.minutes&&
+      (!a.number||!b.number||a.number===b.number);
+    for(const row of options){
+      const matches=details.filter(r=>same(r,row));
+      if(matches.length===1&&matches[0].number)Object.assign(row,matches[0]);
+    }
+    if(!outbound)for(const row of details){
+      if(!options.some(r=>same(r,row)))options.push(row);
+    }
+  }
+  if(list.slice(0,4).some(r=>!r.number)){
+    await identify(list,url);
+    cards=emit();
+  }
+  if(query.returnDate){
+    const candidates=list.filter(r=>r.number).sort(order);
+    // Start with the requested preference, try another airport or airline,
+    // then the best remaining departure. Keep the first result in place.
+    const varied=departures(candidates,2);
+    const selected=[...varied,...candidates.filter(r=>!varied.includes(r))].slice(0,3);
+    for(const outbound of selected){
+      const target=googleFarePage(query,outbound);
+      const matches=googleRows(query,await load(target,false),outbound);
+      if(!matches.length)continue;
+      const byTime=query.rank==='return-early'||query.rank==='return-late';
+      matches.sort((a,b)=>byTime?(query.rank==='return-early'?1:-1)*a.departure.localeCompare(b.departure):a.total-b.total);
+      const choices=departures(matches,2);
+      returns.set(outbound,choices);
+      cards=emit();
+      if(choices.some(r=>!r.number)){
+        await identify(choices,target,outbound);
+        cards=emit();
+      }
+    }
+  }
+  const quoted=cards.flatMap(c=>c.offers).filter(o=>o.price);
+  return {cards,url,quoted:quoted.length};
+}
+
 export async function egoFlights(query,{binary,signal,progress,run=exec}){
   signal?.throwIfAborted();
   const space='QuanDeck 航班 '+randomUUID();
@@ -436,8 +540,21 @@ export async function egoFlights(query,{binary,signal,progress,run=exec}){
       throw e;
     }
   }
-  let preview=[];
+  let preview=[],fast;
+  const create='const task=await createTaskSpace('+js(space)+');\n';
+  const refresh=cards=>{signal?.throwIfAborted();preview=cards;progress?.(cards)};
   try{
+    let started=false;
+    fast=await pricedSearch(query,async(target,details)=>{
+      const script=(started?resume:create)+'const result=await ('+readGooglePage.toString()+
+        ')(task.page("p1"),'+js(target)+','+details+').catch(error=>{'+
+        'if(/user now controls|user took (control|over)|EGO_TASK_SPACE_(USER_CONTROL|NOT_OWNED)/i.test(error.message))throw error;return null;})??null;';
+      started=true;
+      const result=await round(script,'QUANDECK_PRICES',details?3450:6750);
+      signal?.throwIfAborted();
+      return result;
+    },refresh);
+    if(fast?.quoted>=2)return {cards:fast.cards,url:fast.url,message:priceSummary(fast.cards)};
     // The weekly site normally opens a week or two ahead. Outside that
     // window overlap the month and week reads. This is only a scheduling
     // hint: every departure still has to match the requested calendar day.
@@ -445,15 +562,14 @@ export async function egoFlights(query,{binary,signal,progress,run=exec}){
     const parallelCalendar=away<7||away>14;
     const schedule=(fare,alternate,routes)=>'('+startSearch.toString()+')(task,'+js(fare)+','+
       js(alternate)+','+js(routes)+','+readTimetable.toString()+','+readCalendar.toString()+','+parallelCalendar+')';
-    const setup='const task=await createTaskSpace('+js(space)+');\n'+
+    const setup=resume+
       'const result=await '+schedule(url,other,parallelCalendar?pages.slice(0,1):pages)+';';
     const byAirport=new Map();
     function receive(doc){
       const rows=timetableRows(query,[doc]);
       if(!rows.length||byAirport.has(doc.url))return;
       byAirport.set(doc.url,rows);
-      preview=fallbackCards(query,[...byAirport.values()].flat());
-      progress?.(preview);
+      refresh(combineOptions(fast?.cards,fallbackCards(query,[...byAirport.values()].flat())));
     }
     const initial=await round(setup,'QUANDECK_SCHEDULE',9500,receive);
     signal?.throwIfAborted();
@@ -474,12 +590,11 @@ export async function egoFlights(query,{binary,signal,progress,run=exec}){
     const raw=result.rows||result;
     const list=departures(raw.filter(r=>bound(r,query.from,query.to,query.date,query.nonstop))
       .map(r=>r.number?r:{...r,number:publishedNumber(r,schedules)}));
-    if(!list.length)return {cards:preview,url,message:preview.length?'仅查到计划班次，余票和价格待核实。':
+    if(!list.length)return {cards:preview,url,message:fast?priceSummary(preview):preview.length?'仅查到计划班次，余票和价格待核实。':
       '此页未找到符合条件的'+(query.nonstop?'直飞':'')+'班次，可在来源页核对。'};
     // A fare list without flight numbers must not take a known number off
     // the screen while we are still checking its tooltip and paired return.
-    preview=fallbackCards(query,query.returnDate?[...list.filter(r=>r.number),...schedules,...list]:[...list,...schedules]);
-    progress?.(preview);
+    refresh(combineOptions(fast?.cards,fallbackCards(query,query.returnDate?[...list.filter(r=>r.number),...schedules,...list]:[...list,...schedules])));
 
     const next=pages[1]?list.findIndex(r=>r.from===pages[1].from&&r.to===pages[1].to):1;
     const parallel=!!other&&/^p\d+$/.test(initial.second)&&initial.second!=='p1';
@@ -499,16 +614,11 @@ export async function egoFlights(query,{binary,signal,progress,run=exec}){
     const details=await round(detailScript,'QUANDECK_DETAILS',14500,part=>{
       if(![0,1].includes(part?.index)||!Array.isArray(part.rows)||!part.rows[0]?.returns?.length)return;
       staged[part.index]=part.rows;
-      preview=pairedCards(query,list,schedules,firstBatch,staged);
-      progress?.(preview);
+      refresh(combineOptions(fast?.cards,pairedCards(query,list,schedules,firstBatch,staged)));
     });
     signal?.throwIfAborted();
-    const cards=pairedCards(query,list,schedules,firstBatch,details);
-    const offers=cards.flatMap(c=>c.offers);
-    const incomplete=query.returnDate&&offers.some(o=>!o.returnSegments);
-    const message=offers.length===1?'仅查到一个符合条件的方案。':
-      incomplete?'未配到返程的班次只显示去程时刻。':'';
-    return {cards,url,message};
+    const cards=combineOptions(fast?.cards,pairedCards(query,list,schedules,firstBatch,details));
+    return {cards,url,message:priceSummary(cards)};
   }catch{
     signal?.throwIfAborted();
     return {cards:preview,url,message:handedOff?'Ego Lite 已交还浏览器控制权，查询已停止。':

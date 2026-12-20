@@ -16,7 +16,7 @@ import {airportNames as airports, flightCabins as cabins, boundFromOffer, durati
 import type {ReceiptFlightResults} from '../../src/data/receiptFlightResults';
 import {AgentAnswerMarkdown} from './AgentAnswerMarkdown';
 import {FlightAdvice,ReceiptFlightOptions,receiptSearchFields} from './ReceiptFlightOptions';
-import {displayFlights,fareScope,flightChoice} from '../../src/data/flightChoices';
+import {displayFlights,fareScope,flightChoice,previewFlights} from '../../src/data/flightChoices';
 const code = (value: string) => value.trim().split(/\s/)[0].toUpperCase();
 const name = (code: string) => airports[code] || code;
 const validAirport = (value: string) => /^[A-Z]{3}$/.test(value);
@@ -113,6 +113,7 @@ export function FlightSearch({fields,save,reference,chooseReference,initialSelec
     nonstop:fields.directOnly==='true',
   };
   const visibleReference=result?.card;
+  const current=busy&&preview?previewFlights([preview])[0]:undefined;
   const answer=result?.nonstop===direct ? result.message : undefined;
   const valid = validAirport(query.from) && validAirport(query.to) && query.from!==query.to && date>=localDate() && (!round || returnDate>=date);
   const selected = fares.find(fare=>fare.id===fareId);
@@ -254,7 +255,7 @@ export function FlightSearch({fields,save,reference,chooseReference,initialSelec
     {step==='search'&&<FlightWebSearch searching={busy} cards={busy?(preview?[preview]:[]):visibleReference?[visibleReference]:[]}
       summary={busy?query.from+' → '+query.to+' · '+[query.date,query.returnDate].filter(Boolean).join(' 至 ')+' · '+adults+' 人'+cabinName:undefined}
       rows={flightSourceRows(visibleReference)}/>}
-    {busy&&preview&&<div className="qfc-agent-page qfc-inline-preview"><ReceiptFlightOptions result={{...preview,offers:preview.offers.slice(0,4)}}/></div>}
+    {current&&<div className="qfc-agent-page qfc-inline-preview"><ReceiptFlightOptions result={{...current,offers:current.offers.slice(0,4)}}/></div>}
     {(referenceRows || step==='return')&&<section className={referenceRows?'qfc-agent-page':undefined} aria-label={referenceRows?'参考航班':'航班搜索结果'}>
       {step==='return'&&leave&&<FlightRow offer={leave} bound="已选去程" />}
       <div className="qd-flight-filter"><div className="qfc-filter-pills">
