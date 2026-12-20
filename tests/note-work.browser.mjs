@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import {mkdir,readFile} from 'node:fs/promises';
+import {openProjectReading} from './fixtures/open-project-reading.mjs';
 const {chromium}=await import(process.env.QUANDECK_PLAYWRIGHT_MODULE||'playwright');
 const browser=await chromium.launch({channel:'chrome',headless:true});
 const page=await browser.newPage({viewport:{width:1440,height:920},timezoneId:'Asia/Shanghai',locale:'zh-CN'});
@@ -55,7 +56,7 @@ try{
             stoppedConfirmed:closed,finalReplyId:closed?undefined:'answer',taskInputIds:[task.inputs[0].id]}};
       });
     }
-    localStorage.setItem('quandeck.personal-knowledge.v1',JSON.stringify({schema:1,decisions:[],notes:[note]}));
+    localStorage.setItem('quandeck.personal-knowledge.v1',JSON.stringify({schema:1,decisions:[],notes:[{...note,specProjectId:spring}]}));
     return {noteId,title,spring,fall,tasks};
   });
   await page.reload();
@@ -65,8 +66,8 @@ try{
   const note=()=>page.evaluate(id=>JSON.parse(localStorage.getItem('quandeck.personal-knowledge.v1')).notes.find(n=>n.id===id),seed.noteId);
   const original=(await note()).body;
   const home=button("首页",page.getByRole('navigation',{name:'主导航'}));
-  const openNote=async()=>{await button('日程笔记').click();await work.waitFor();await group.waitFor();};
-  await button('日程笔记').waitFor();await shot('home');
+  const openNote=async()=>{await openProjectReading(page,seed.title);await work.waitFor();await group.waitFor();};
+  await button('帮你记').waitFor();await shot('home');
   await openNote();
   assert.match(await work.innerText(),/日程\s*已完成 3\/3[\s\S]*任务\s*已完成 4\/5/);
   assert.equal(await page.locator('.qnr-inline-receipt:visible').count(),0,'avoid repeating replies below each selected paragraph');
@@ -297,7 +298,8 @@ try{
   await add.click();await handoff.getByText(/所选资料已变化或移除/).waitFor();
   await page.evaluate(guide=>window.guide=guide,guide);
   await add.click();await handoff.waitFor({state:'hidden'});
-  const readProjects=()=>page.evaluate(async()=>(await import('/src/data/repository.ts')).localDataSource.listProjects());
+  // Read back persisted state, including after the app has reloaded.
+  const readProjects=()=>page.evaluate(async()=>new (await import('/src/data/repository.ts')).LocalWorkdeckDataSource().listProjects());
   const readProject=async()=>(await readProjects()).find(p=>p.project.id===seed.spring);
   const task=(await readProject()).tasks[seed.tasks[3]];
   assert.equal(task.inputs.length,2);
@@ -307,6 +309,7 @@ try{
   assert.equal(task.sessionIds.length,1);
   await page.reload();await home.click();
   const schedule=page.getByRole('region',{name:'日程',exact:true});
+  await button('展开日程',schedule).click();
   await button(/^成果库/,schedule).click();
   await button(/^材料明细/,schedule).click();
   await button('预览材料：'+stored[0].name,schedule).click();
@@ -529,7 +532,7 @@ try{
   await back.click();
   const originalOutput='需要两位老师分别指导木工和陶艺。';
   const published=await page.evaluate(async input=>{
-    const {localDataSource}=await import('/src/data/repository.ts');
+    const localDataSource=new (await import('/src/data/repository.ts')).LocalWorkdeckDataSource();
     const previous=(await localDataSource.load()).project.id;
     await localDataSource.switchProject(input.projectId);
     try{return await localDataSource.saveTaskOutput(input);}

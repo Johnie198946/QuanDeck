@@ -16,7 +16,7 @@ import type { Snapshot } from './types';
 export const areas = { notes:'帮你记', ideas:'帮你想', projects:'帮你管', monitor:'帮你盯', home:'首页', search:'帮你找' } as const;
 export type WorkspaceArea = keyof typeof areas;
 export type WorkspaceTarget =
-  | {page:'notes'; id:string; selection?:NoteSelection; todoId?:string}
+  | {page:'notes'; id:string; selection?:NoteSelection; todoId?:string; answerId?:string}
   | {page:'projects'; id:string; taskId?:string; itemId?:string}
   | {page:'ideas'; id:string; evidenceKey?:string; canvas?:'note'|'link'; boardId?:string; templateId?:string}
   | {page:'monitor'; id:string}
@@ -39,7 +39,7 @@ const compact = (text:string,max:number) => {
   return words.length>max ? words.slice(0,max-1).join('')+'…' : words.join('');
 };
 
-const strikeIntent = /(?:未|没|还未|没有|未被|不带|不含|未加|没加|未标)[^。！？\n]{0,10}(?:删除线|划掉|划去|划线|划掉的|划销|划掉了|划掉过|划除|勾掉)|(?:删除线|划掉)[^。！？\n]{0,8}(?:未标|漏了)/u;
+export const strikeIntent = /(?:未|没|还未|没有|未被|不带|不含|未加|没加|未标)[^。！？\n]{0,10}(?:删除线|划掉|划去|划线|划掉的|划销|划掉了|划掉过|划除|勾掉)|(?:删除线|划掉)[^。！？\n]{0,8}(?:未标|漏了)/u;
 const nonQuery = /^(?:请|帮我|麻烦|把这段|将这段|直接|只要|只需|给我|你能|能否|请你|帮忙|一下|先|\s)*(?:翻译|译成|翻成|润色|改写|校对|解释(?:这句话|这段话)|缩写|translate|rewrite)/iu;
 
 export function allowWorkspaceLookup(question:string,quote:string,externalReferences:boolean) {

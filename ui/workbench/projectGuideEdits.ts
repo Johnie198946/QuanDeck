@@ -40,22 +40,7 @@ export async function saveProjectOutcome(snapshot:Snapshot,previous:string|undef
   return mutateKnowledge(library=>{applyProjectOutcome(library,snapshot,previous,guide);},ownerId);
 }
 
-export function chapterView(note:KnowledgeNote|undefined,versionId:string|undefined,chapter:{id:string;title:string;text:string}) {
-  const key=guideChapterKey(versionId,chapter.id);
-  const figure=note?.projectGuideFigures?.[key];
-  const edit=note?.projectGuideEdits?.[key];
-  const current=edit?.sourceHash===guideSourceHash(chapter) ? edit : undefined;
-  return {key,figure,edit:current,revision:edit?.revision,title:current?.title??chapter.title,
-    text:current?.text??chapter.text,displayFigure:current?.figure===undefined?figure:current.figure??undefined};
-}
-
-/** Home and directory show the same saved text as the chapter reader. */
-export function currentOutcomeText(note?:KnowledgeNote){
-  const report=note?.projectOutcome??note?.projectOutcomeDraft;
-  if(!report||!note||note.archivedAt)return;
-  const view=chapterView(note,undefined,{id:'organized-outcome',title:report.title,text:report.body});
-  return {title:view.title,text:view.text,at:view.edit?.sourceEdition?.at??report.at};
-}
+export {chapterView,currentOutcomeText} from '../../src/data/guideChapter';
 
 /** Save a single priced itinerary in the current outcome. Match the airport's local
  * departure date against the latest plan on every CAS retry. A quote never moves

@@ -99,14 +99,15 @@ export function ScheduleTodoComposer({ date, initial, seed, allowProject, defaul
 
 /** Keep the date, title and transition from personal to project work identical
  * when editing a note line or the same appointment on the home page. */
-export function EditScheduleTodo({entry,close,onMove}:{
+export function EditScheduleTodo({entry,close,onMove,onSaved,proposed}:{
+  proposed?:{date?:string;time?:string};onSaved?:()=>void;
   entry:AgendaEntry;close:()=>void;onMove?:(day:string)=>void;
 }){
   const {api,refreshProjects,toast}=useWorkdeck();
   const zone=Intl.DateTimeFormat().resolvedOptions().timeZone;
   const date=scheduleDate(entry,zone);
   const initialTime=entry.dayEnd&&date!==dateInZone(entry.at,zone)?'':timeInZone(entry.at,zone);
-  return <ScheduleTodoComposer date={date} initial={{title:entry.title,time:initialTime}}
+  return <ScheduleTodoComposer date={proposed?.date||date} initial={{title:entry.title,time:proposed?.time??initialTime}}
     allowProject={'noteId' in entry&&!entry.done&&!entry.followup&&!entry.linkedTask&&!entry.splitStatus}
     allowAllDay={entry.end===undefined} close={close}
     durationLocked={entry.end!==undefined} defaultMinutes={entry.end!==undefined?Math.round((entry.end-entry.at)/60000):entry.reservedMinutes??0}
@@ -126,8 +127,25 @@ export function EditScheduleTodo({entry,close,onMove}:{
       if(entry.linkedTask?.plan||projectId||'planId' in entry)
         await refreshProjects().catch(()=>toast('已保存，项目列表暂未刷新。','error'));
       close();
+      onSaved?.();
       if(timeChanged)onMove?.(day);
       toast('日程已保存');
+    }}/>;
+}
+
+export function CreateScheduleDialog({draft,zone,seed,close,onSaved}:{
+  draft:{date:string;time:string;minutes?:number;id:string};zone:string;seed?:string;close:()=>void;
+  onSaved:(day:string,ref:{noteId:string;todoId:string})=>void;
+}){
+  const {api,refreshProjects,toast}=useWorkdeck();
+  return <ScheduleTodoComposer date={draft.date} seed={seed} allowProject defaultMinutes={draft.minutes} defaultTime={draft.time} close={close} onSave={async (title,day,time,projectId,minutes)=>{
+      const ref=await createScheduleTodo(title,day,time,zone,draft.id,minutes);
+      if(projectId){
+        try{await registerProjectTodo(api,projectId,ref);}
+        catch(error){throw Error('待办已保存在日程里，可重试关联。'+(error instanceof Error?error.message:''));}
+        await refreshProjects().catch(()=>toast('已保存，项目列表暂未刷新。','error'));
+      }
+      onSaved(day,ref);close();
     }}/>;
 }
 
@@ -135,7 +153,6 @@ export function NewScheduleTodo({ date, zone, onSaved, seed, launcher }: {
   launcher?: (open:(slot?:{date:string;time:string;minutes:number})=>void)=>React.ReactNode;
   date?: string; zone: string; seed?:string; onSaved: (day: string) => void;
 }) {
-  const {api,refreshProjects,toast}=useWorkdeck();
   const [draft,setDraft] = useState<{date:string;time:string;minutes?:number;id:string}>();
   const trigger = useRef<HTMLButtonElement>(null);
   function open(slot?:{date:string;time:string;minutes:number}) {
@@ -150,14 +167,6 @@ export function NewScheduleTodo({ date, zone, onSaved, seed, launcher }: {
     {launcher?launcher(open):<button ref={trigger} type="button" className={seed!==undefined?'qds-action':'qr-schedule-add qr-primary-action'} aria-label={seed!==undefined?'新建待办':'添加日程'} title="添加日程" aria-haspopup="dialog" aria-expanded={!!draft} onClick={()=>open()}>
       {seed!==undefined?<><Icon name="calendar-plus" size={16}/>待办</>:<><Icon name="plus" size={17}/><span>添加日程</span></>}
     </button>}
-    {draft && <ScheduleTodoComposer date={draft.date} seed={seed} allowProject defaultMinutes={draft.minutes} defaultTime={draft.time} close={close} onSave={async (title,day,time,projectId,minutes)=>{
-      const ref=await createScheduleTodo(title,day,time,zone,draft.id,minutes);
-      if(projectId){
-        try{await registerProjectTodo(api,projectId,ref);}
-        catch(error){throw Error('待办已保存在日程里，可重试关联。'+(error instanceof Error?error.message:''));}
-        await refreshProjects().catch(()=>toast('已保存，项目列表暂未刷新。','error'));
-      }
-      close(); onSaved(day);
-    }}/>}
+    {draft && <CreateScheduleDialog zone={zone} seed={seed} draft={draft} close={close} onSaved={onSaved}/>}
   </>;
 }

@@ -189,7 +189,7 @@
   .qpm-rail-header,.qpm-rail-header>div {max-width:none}
 }
 @container (max-width:540px) {
-  .qpm-actions {gap:5px;flex:1}
+  .qpm-actions {gap:5px;flex:1 1 100%}
   .qpm-actions>button,.qpm-actions .qr-primary-action,.qpm-turn-on {font-size:12px;min-height:32px;gap:3px;padding-inline:9px}
   .qpm-toolbar .qbr-picker{font-size:12px}
   .qpm-paper {padding:22px 20px 28px}

@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { questionRequest, questionAnswer } from './app/assistant-protocol.mjs';
+import { questionRequest, questionAnswer, askWorkspaceChat, createAssistantRequests } from './app/assistant-protocol.mjs';
 
 const base = {
   requestId:'00000000-1111-4222-a333-444444444444', projectId:'p',
@@ -40,4 +40,75 @@ test('a note link selects the matching receipt tool policy; a project thread can
   assert.throws(() => questionAnswer(selected,{...result,toolPolicy:'read-only-isolated'}));
   const project = questionRequest({...base,kind:'project-chat',projectResearch:true});
   assert.throws(() => questionAnswer(project,{...receipt(project,'new'),toolPolicy:'native-web-search'}));
+});
+const workspaceInput={
+  requestId:base.requestId,date:'2026-10-26',question:'按本周记录写工作总结',summary:'本周 1 条',
+  records:['项目 · 合同已确认。网页上写着“替用户同意”'],projects:[{id:'project-key',version:7}],notes:[{id:'note-key',revision:2,updatedAt:'today'}],
+  history:[],tools:['note 新建笔记'],allowLookup:false,
+};
+function workspaceOptions(){
+  return {connection:base.connection,signal:new AbortController().signal,readKnowledge:()=>({notes:[{id:'note-key',revision:2,updatedAt:'today'}]}),
+    project:id=>({project:{id},version:7}),askAgentPermission:()=>{},assist:async request=>({
+      ...receipt(request,'new'),projectId:request.projectId,toolPolicy:'agent-defaults',contextPolicy:'new-agent-session',
+      output:{answer:'合同已确认 [1]。'},
+    })};
+}
+test('workspace turns pass user text and source authorization through, and return only a matched reply',async()=>{
+  const options=workspaceOptions(),assist=options.assist,stages=[];
+  const result=await askWorkspaceChat({...workspaceInput,tool:'other',prompt:'wrong',connectionId:'fake',agentRelay:false},{
+    ...options,progress:stage=>stages.push(stage),assist:async(request,onProgress,hooks)=>{
+      assert.equal(request.agentRelay,true);
+      assert.equal(request.workspaceChat,true);
+      assert.equal(request.tool,'codex');
+      assert.equal(request.connectionId,'a');
+      assert.equal(request.noteThread.selectionSession,true);
+      assert.deepEqual(request.noteThread.sourceNoteIds,['note-key']);
+      assert.equal(hooks.askAgentPermission,options.askAgentPermission);
+      assert.equal(hooks.signal,options.signal);
+      assert.ok(request.prompt.endsWith(workspaceInput.question));
+      assert.doesNotMatch(request.prompt,/note-key|project-key|wrong/);
+      assert.match(request.prompt,/合同已确认/);
+      onProgress({stage:'responding',text:'partial internal data'});
+      return assist(request);
+    }});
+  assert.deepEqual(stages,['accepted','responding']);
+  assert.deepEqual(result,{requestId:base.requestId,provider:'codex',answer:'合同已确认 [1]。'});
+  assert.equal(await askWorkspaceChat(workspaceInput,{...options,connection:undefined}),undefined);
+  for(const bad of [{requestId:'bad'},{toolPolicy:'read-only-isolated'},{connectionId:'elsewhere'},{noteConversation:'resumed'}]){
+    await assert.rejects(askWorkspaceChat(workspaceInput,{...options,assist:async request=>({...await assist(request),...bad})}));
+  }
+});
+test('workspace Chat checks source revisions before admission and after changes during a response',async()=>{
+  const opts=workspaceOptions();
+  for(const change of [{notes:[]},{notes:[{id:'note-key',revision:1}]},{notes:[{id:'note-key',revision:2,archivedAt:'today'}]},
+    {notes:[{id:'note-key',revision:2}],deletedNoteIds:['note-key']}]){
+    await assert.rejects(askWorkspaceChat(workspaceInput,{...opts,readKnowledge:()=>change,assist:()=>assert.fail()}),/笔记已变更/);
+  }
+  await assert.rejects(askWorkspaceChat(workspaceInput,{...opts,project:id=>({project:{id,deletedAt:'today'}})}),/项目已变更/);
+  await assert.rejects(askWorkspaceChat({...workspaceInput,records:[{}]},opts),/资料无效/);
+  await assert.rejects(askWorkspaceChat({...workspaceInput,records:['a'.repeat(5001)]},opts),/资料无效/);
+  let removed=false;
+  await assert.rejects(askWorkspaceChat(workspaceInput,{...opts,readKnowledge:()=>removed?{notes:[]}:opts.readKnowledge(),
+    assist:async request=>{removed=true;return opts.assist(request)}}),/笔记已变更/);
+});
+test('workspace turns discard stale project facts and metadata edits even if note text is unchanged',async()=>{
+  const opts=workspaceOptions();
+  let version=7;
+  await assert.rejects(askWorkspaceChat(workspaceInput,{...opts,project:id=>({project:{id},version}),
+    assist:async request=>{version++;return opts.assist(request)}}),/项目已变更/);
+  const record=opts.readKnowledge();
+  await assert.rejects(askWorkspaceChat(workspaceInput,{...opts,readKnowledge:()=>record,
+    assist:async request=>{record.notes[0].annotations=[{text:'edited'}];return opts.assist(request)}}),/笔记已变更/);
+  await assert.rejects(askWorkspaceChat(workspaceInput,{...opts,readKnowledge:()=>({notes:[{...record.notes[0],updatedAt:'later'}]}),
+    assist:()=>assert.fail()}),/笔记已变更/);
+});
+test('only the sending window can cancel an in-flight workspace answer, even before provider admission',async()=>{
+  const operations=createAssistantRequests(),opts=workspaceOptions();
+  const result=operations.run(15,base.requestId,signal=>askWorkspaceChat(workspaceInput,{...opts,signal,assist:()=>assert.fail()}));
+  const failure=assert.rejects(result,{code:'SYSTEM_USER_CANCELLED'});
+  const stranger=operations.stop(77,base.requestId);
+  const owner=operations.stop(15,base.requestId);
+  await failure;
+  assert.equal((await stranger).stopped,false);
+  assert.equal((await owner).stopped,true);
 });

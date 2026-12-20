@@ -77,7 +77,7 @@ test('Codex connection uses the account catalog before saving an explicit model,
   assert.equal((await service.test({...base,model:'available'})).model,'available');
 });
 test('Codex retries only one transient metadata handshake and never dispatches during connection checks', async () => {
-  for (const [cause, expected] of [['workspace routing discovery timed out', 2], ['Agent 连接准备超时（account/read）', 2], ['credentials expired', 1]]) {
+  for (const [cause, expected] of [['workspace routing discovery timed out', 2], ['workspace routing discovery failed', 2], ['Agent 连接准备超时（account/read）', 2], ['credentials expired', 1]]) {
     let count=0;
     const {service}=fixture({rpc:async()=>{count++; throw Error(cause);}});
     await assert.rejects(service.test({tool:'codex',projectPath:'/project'}),new RegExp(cause));

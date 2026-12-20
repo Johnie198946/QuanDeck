@@ -459,7 +459,24 @@ export async function listExperiences({
   projectId,
   includeWithdrawn = false,
 }: { projectId?: string; includeWithdrawn?: boolean } = {}): Promise<ExperienceEntry[]> {
-  const global = await deviceEntries();
+  return scopedExperiences(await deviceEntries(), projectId, includeWithdrawn);
+}
+
+// A cross-project read shares one device snapshot. Each project still merges rules and
+// outcome evidence in isolation, using the same pause and withdrawal rules as its directory.
+export async function workspaceExperiences(projectIds: string[], signal: AbortSignal) {
+  const [global, versions] = await Promise.all([deviceEntries(), experienceVersions()]);
+  const entries = await scopedExperiences(global);
+  for (const id of new Set(projectIds)) {
+    signal.throwIfAborted();
+    if (!versions[visiblePart(id)]) continue;
+    const scoped = await scopedExperiences(structuredClone(global), id);
+    entries.push(...scoped.filter(e => e.scope === 'project' && e.projectId === id));
+  }
+  return entries;
+}
+
+async function scopedExperiences(global: Working[], projectId?: string, includeWithdrawn = false) {
   if (!projectId)
     return global
       .filter((e) => includeWithdrawn || e.status !== "withdrawn")

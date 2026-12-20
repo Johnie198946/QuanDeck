@@ -24,6 +24,7 @@ import './day-desk.css';
 interface Props {
   onProjects:()=>void;
   agendaVisit?:number;
+  request?:import('../../data/chat/catalog').ToolCall;
   onOpenOutcome:(projectId:string)=>void;
   reportOpen: boolean;
   onCloseReport: () => void;
@@ -45,14 +46,31 @@ interface Props {
 
 type Section = 'projects' | 'schedule';
 
-export function ProductHome({ onNotes, onProjects,agendaVisit, reportOpen, onCloseReport, taskFocus, taskListRequested, onTaskListOpened, initialSchedule, projects, onOpenProject, onOpenOutcome, onOpenIdea, onOpenNoteTodo, onOpenQuestion, onCreateProject, onWriteNote, onOpenBoardTask, onOpenMonitor }: Props) {
+export function ProductHome({ onNotes, onProjects,agendaVisit,request, reportOpen, onCloseReport, taskFocus, taskListRequested, onTaskListOpened, initialSchedule, projects, onOpenProject, onOpenOutcome, onOpenIdea, onOpenNoteTodo, onOpenQuestion, onCreateProject, onWriteNote, onOpenBoardTask, onOpenMonitor }: Props) {
   const desktop = document.documentElement.dataset.workbench === 'desktop';
   const [showRecap,reviewDay]=useState(false);
   const [taskDialog,setTaskDialog]=useState<{project?:string;seed?:string}>();
   const [selection, setSelection] = useState<Section | 'outcomes'>();
   useEffect(()=>{if(agendaVisit){changeResults(false);setSelection('schedule')}},[agendaVisit]);
   const [taskListRevision, setTaskListRevision] = useState(0);
+  const [taskView,setTaskView]=useState<'board'|'list'|'gantt'>('board');
   const [showResults, changeResults] = useState(false);
+  const recapContainer=useRef<HTMLDivElement>(null);
+  useEffect(()=>{
+    if(request?.tool==='schedule'){changeResults(false);setSelection('schedule')}
+    if(request&&(request.tool==='gantt'||request.tool==='board'||request.tool==='tasks')){
+      setFocusAgenda(undefined);
+      setSelection('projects');
+      setTaskView(request.tool==='tasks'?'list':request.tool);
+      setTaskListRevision(n=>n+1);
+    }
+    if(request?.tool==='outcomes'){changeResults(true);setSelection('outcomes')}
+    if(request?.tool==='recap'){
+      changeResults(false);setSelection(undefined);reviewDay(true);
+      const frame=requestAnimationFrame(()=>recapContainer.current?.scrollIntoView({block:'nearest'}));
+      return ()=>cancelAnimationFrame(frame);
+    }
+  },[request]);
   function setShowResults(show: boolean) {
     changeResults(show);
     if (desktop) setSelection(current => {
@@ -88,6 +106,7 @@ export function ProductHome({ onNotes, onProjects,agendaVisit, reportOpen, onClo
     if (!taskListRequested) return;
     setFocusAgenda(undefined);
     setSelection('projects');
+    setTaskView('list');
     setTaskListRevision(revision => revision + 1);
     onTaskListOpened();
   }, [taskListRequested, onTaskListOpened]);
@@ -105,7 +124,7 @@ export function ProductHome({ onNotes, onProjects,agendaVisit, reportOpen, onClo
   }
   const recap = <DailyRecap today={today} review={review} failed={failed} notes={notes} projects={projects} ready={ready} error={error}
     onNote={onOpenNoteTodo} onTask={onOpenBoardTask} onProject={onOpenProject} onQuestion={onOpenQuestion}/>;
-  if (reportOpen) return <WorkReports initialDate={today} today={today} projects={projects} notes={notes}
+  if (reportOpen) return <WorkReports key={request?.date+'-'+request?.period} chatDraft={request?.reportDraft} initialDate={request?.date||today} initialPeriod={request?.period} today={today} projects={projects} notes={notes}
     onBack={onCloseReport}
     onTask={onOpenBoardTask} onProject={onOpenProject} onNote={onOpenNoteTodo} onIdea={onOpenIdea}/>;
   return <main className="qd-product-home">
@@ -134,7 +153,7 @@ export function ProductHome({ onNotes, onProjects,agendaVisit, reportOpen, onClo
               {expanded === 'projects' ? '收起' : '查看全部'}<Icon name={expanded === 'projects' ? 'contract' : 'chevron-right'} size={14}/>
             </button>
           </header>}
-          <HomeProjects key={taskListRevision} initialView={taskListRevision ? 'list' : 'board'}
+          <HomeProjects key={taskListRevision} initialView={taskView}
             heading={desktop && <h2><button type="button" aria-expanded={expanded === 'projects'} onClick={() => toggle('projects')}>
               <Icon name="check-square" size={19}/>{expanded?'任务管理':'项目任务'}
             </button></h2>} expandControl={desktop && expandButton('projects', '任务管理')}
@@ -150,7 +169,7 @@ export function ProductHome({ onNotes, onProjects,agendaVisit, reportOpen, onClo
               <span><small>{travelStage(n)||n.studio?.format||'最近更新'}</small>{n.title||'无标题笔记'}</span><Icon name="chevron-right" size={14}/></button>)}
           {!notes.some(n=>!n.archivedAt)&&<button type="button" onClick={onWriteNote}><i><Icon name="pencil" size={17}/></i><span><small>帮你记</small>新建笔记</span><Icon name="chevron-right" size={14}/></button>}
         </nav>
-        {showRecap&&<div className="qh-return">{recap}</div>}
+        {showRecap&&<div ref={recapContainer} className="qh-return">{recap}</div>}
       </>}
       {!desktop && expanded && <nav className="qh-section-switch" aria-label="首页模块">
         <button type="button" onClick={() => setSelection(undefined)}><Icon name="chevron-left" size={16}/>返回首页</button>

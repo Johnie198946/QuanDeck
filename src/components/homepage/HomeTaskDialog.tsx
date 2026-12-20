@@ -12,7 +12,7 @@ import './home-task-dialog.css';
 
 export function HomeTaskDialog({projects,initialProject,projectLocked=false,materials,initialPlan='',initialTitle='',onCreated,onClose}:{
   projects:Snapshot[];initialProject?:string;projectLocked?:boolean;
-  materials?:ProjectTaskSource[];initialPlan?:string;initialTitle?:string;onCreated?:(taskId:string)=>void;onClose:()=>void;
+  materials?:ProjectTaskSource[];initialPlan?:string;initialTitle?:string;onCreated?:(taskId:string,project:string)=>void;onClose:()=>void;
 }) {
   const {api,refreshProjects,toast}=useWorkdeck();
   const projectFocus=useRef<HTMLSelectElement>(null);
@@ -41,6 +41,7 @@ export function HomeTaskDialog({projects,initialProject,projectLocked=false,mate
     if(pending.current || !canContinue || !title.trim())return;
     pending.current=true;setBusy(true);setError('');
     try{
+      if(fields.plan.length>6000)throw Error('计划超过 6000 字，请缩短后保存。');
       const refs=materials?.filter((_,i)=>fields.background.includes(excerpts[i])).map(item=>item.fingerprint);
       const brief=readTaskBriefFields({...fields,
         ...(refs?.length && {materialRefs:refs}),
@@ -56,7 +57,7 @@ export function HomeTaskDialog({projects,initialProject,projectLocked=false,mate
       const result=await api.createTaskWithAttachments(title.trim(),attachments,id,undefined,'manual',brief);
       if(!result.ok || !result.taskId)throw Error(result.message || '任务创建失败。');
       toast('任务已创建');
-      try{await refreshProjects();onCreated?.(result.taskId);}
+      try{await refreshProjects();onCreated?.(result.taskId,id);}
       catch{toast('任务已创建，列表刷新失败。','error');}
       onClose();
     }catch(cause){setError(cause instanceof Error ? cause.message : '创建失败，请重试。');}

@@ -11,13 +11,15 @@ import {planningParents,checkScheduleLink} from '../../src/data/planningImpact';
 import {planningTask,priorityLevels,dateDay,dayText,type PlannedTask} from '../../src/data/projectPlanning';
 import type {ProjectBranch} from '../../src/data/projections/projectBranches';
 
-export function ProjectSpacePlanning({branch,onClose}:{branch:ProjectBranch;onClose:()=>void}) {
+export function ProjectSpacePlanning({branch,onClose,proposed,onSaved}:{
+  branch:ProjectBranch;onClose:()=>void;onSaved?:()=>void;proposed?:Pick<PlannedTask,'start'|'end'|'priority'|'milestone'>;
+}) {
   const {api,refreshProjects,toast}=useWorkdeck();
   const dependent=usePlanningReview();
   const dialog=useRef<HTMLDialogElement>(null);
   const saving=useRef(false);
   const initial=useRef({revision:branch.row.snapshot.projectPlanning?.revision??0,plan:planningTask(branch.row.snapshot,branch.taskId,branch.itemId)});
-  const [plan,setPlan]=useState<PlannedTask>(initial.current.plan);
+  const [plan,setPlan]=useState<PlannedTask>(()=>({...initial.current.plan,...proposed}));
   const snapshot=branch.row.snapshot,key=taskKey(branch.taskId,branch.itemId);
   const [initialAfter]=useState(snapshot.projectPlanning?.scheduleAfter?.[key]??null);
   const [after,follow]=useState<string|null>(initialAfter);
@@ -51,7 +53,7 @@ export function ProjectSpacePlanning({branch,onClose}:{branch:ProjectBranch;onCl
       const result=await api.updateProjectPlanning(branch.projectId,{kind:'task',taskId:branch.taskId,itemId:branch.itemId,
         fields:plan,cascadeStamp,scheduleAfter,expectedRevision:initial.current.revision});
       if(!result.ok)throw Error(result.message || '计划保存失败');
-      onClose();
+      if(onSaved)onSaved();else onClose();
       toast('「'+branch.title+'」的排期已保存');
       void refreshProjects().catch(()=>toast('计划已保存，项目刷新失败。','error'));
     }catch(cause){setError(cause instanceof Error?cause.message:'保存失败，请重试');}

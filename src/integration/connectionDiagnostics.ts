@@ -49,6 +49,8 @@ export function diagnoseConnection(stage: ConnectionStage, cause: unknown, tool:
     return result('PROJECT_ACCESS', '程序或工作目录无法访问', '用“选择程序”和“选择文件夹”重新选择本机路径，确认当前系统账户有访问权限。');
   if (/SDK 配置与版本|隔离检测|只读隔离|隔离.*配置|协议|unsupported/.test(message))
     return result(stage === 'reply' ? 'ISOLATION_UNSUPPORTED' : 'SDK_UNSUPPORTED', stage === 'reply' ? 'SDK 已启动，隔离检测未通过' : 'SDK 配置或协议未通过验证', tool === 'dsh' ? '核对 DSH 版本与 sdk profile。企业版请让管理员确认默认模型路由及 SDK 插件兼容；无需重装覆盖现有企业配置。' : '核对源 Agent 的 CLI 版本与系统分析能力，再重新测试。');
+  if (tool === 'codex' && /workspace routing discovery failed/i.test(message))
+    return result('CODEX_WORKSPACE_UNAVAILABLE', 'Codex 未能读取账户工作区', '已找到 Codex。请检查网络和 Codex 的登录状态，稍后重试连接。', 'handshake');
   if (tool === 'codex' && /workspace routing discovery timed out/i.test(message))
     return result('CODEX_WORKSPACE_TIMEOUT', 'Codex 查询账户工作区超时', 'CLI 已启动，尚未取得账户工作区信息。请检查 Codex 的网络连接后重试。', 'handshake');
   if (tool === 'codex' && stage === 'reply' && /已受理.*超时/.test(message))

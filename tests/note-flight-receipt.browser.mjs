@@ -54,7 +54,7 @@ try {
     await page.reload();
     await library.click();
     await page.getByRole('button',{name:title,exact:true}).click();
-    await page.getByRole('tab',{name:'工作',exact:true}).click();
+    await page.getByRole('tabpanel',{name:'批注与任务',exact:true}).waitFor();
     await page.locator('.qn-work-row[data-comment-kind=task] .qn-work-open').first().click();
   }
   async function setReply(reply,card){

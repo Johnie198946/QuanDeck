@@ -113,7 +113,8 @@ try{
   await btn('查看当天项目进展',agenda).click();
   await btn('帮你记').click();
   await btn('升级进展手记').click();
-  await btn('写项目进展').click();
+  await btn('更多操作 · 内部洞察').click();
+  await btn('写进展 · 内部洞察').click();
   await progress.getByRole('button',{name:'本篇关联',pressed:true}).waitFor();
   assert.equal(await progress.getByLabel('进展所属项目').locator('option').count(),1);
   const scene=await progress.locator('.q-progress-trail').getAttribute('data-scene');

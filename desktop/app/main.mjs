@@ -33,7 +33,7 @@ import { createCanvasWorkflowRunner } from './canvas-workflow.mjs';
 import { createCanvasMethodRunner, readGoogleMethod } from './canvas-method.mjs';
 import { createMethodImporter } from './method-import.mjs';
 import { createInspirationExtractor } from './inspiration-extractor.mjs';
-import { configuredAnalysisConnection, isAnalysisReceipt, createAssistantRequests } from './assistant-protocol.mjs';
+import { configuredAnalysisConnection, isAnalysisReceipt, createAssistantRequests, askWorkspaceChat } from './assistant-protocol.mjs';
 import { createKnowledgeGraphGenerator, scheduleKnowledgeReviews } from './knowledge-graph-agent.mjs';
 import { shareKnowledgeNote } from './knowledge-sharing.mjs';
 import { createProjectOutcomeOrganizer } from './project-outcome.mjs';
@@ -621,6 +621,15 @@ if (ownsInstance) app.whenReady().then(async () => {
     else { outcomeOrganizer?.reconnect(); void activityReview?.reconnect(); }
   });
   handle('preference-compare', (key, expected, value) => {
+    if (key === 'quandeck.preferences.v1') {
+      if (typeof expected !== 'string' || typeof value !== 'string' || value.length > 1024 * 1024) throw Error('配置项无效');
+      const object=JSON.parse(value);
+      if (!object || typeof object !== 'object' || Array.isArray(object)) throw Error('配置项无效');
+      if ((store.storage.getItem(key) ?? '{}') !== expected) return false;
+      store.storage.setItem(key,value);
+      agendaNotifier?.check();
+      return true;
+    }
     if (key !== 'quandeck.configured-agents.v1' || typeof expected !== 'string' || typeof value !== 'string' || value.length > 1024 * 1024) throw new Error('配置项无效');
     if ((store.storage.getItem(key) ?? '[]') !== expected) return false;
     if (!Array.isArray(JSON.parse(value))) throw new Error('配置项无效');
@@ -1087,6 +1096,31 @@ if (ownsInstance) app.whenReady().then(async () => {
   let graphProgress = null;
   handle('knowledge-graph-progress', () => graphProgress);
   const graphFiles = createKnowledgeFileReader({readBytes: id => store.attachment(knowledgeFiles,id)});
+  handle('workspace-file',async input=>{
+    if(maintenanceActive)throw Error('正在维护数据，请稍后重试。');
+    const {fileId,noteId,projectId,term}=input||{};
+    if(typeof fileId!=='string'||!fileId||typeof term!=='string'||term.length>160||
+      (!!noteId===!!projectId)||typeof (noteId||projectId)!=='string')throw Error('未找到附件来源。');
+    const {buildKnowledgeIndex}=await import('./workdeck-core.mjs');
+    const current=()=>{
+      const library=readKnowledge();
+      if(noteId)return library.notes.find(n=>n.id===noteId&&!n.archivedAt&&!library.deletedNoteIds?.includes(n.id))?.attachments.find(f=>f.id===fileId);
+      const s=store.readProject(projectId);
+      if(s?.project.id===projectId&&!s.project.deletedAt)
+        return buildKnowledgeIndex({...library,notes:[]},[s]).find(r=>r.file?.id===fileId&&(!r.taskId||s.tasks[r.taskId]&&!s.deletedTasks?.[r.taskId]&&!s.collaboration?.tasks[r.taskId]?.archived))?.file;
+    };
+    const file=current();
+    if(!file)throw Error('附件来源已变化。');
+    const reader=noteId?graphFiles:createKnowledgeFileReader({readBytes:id=>store.attachment(projectId,id)});
+    const {text='',method,status}=await reader.read(file);
+    const after=current();
+    if(!after||after.name!==file.name||after.size!==file.size||after.sha256!==file.sha256||maintenanceActive)
+      throw Error('附件来源已变化。');
+    const position=term?text.toLowerCase().indexOf(term.toLowerCase()):0;
+    if(input.matchOnly&&position<0)return {status,method,partial:status==='partial'};
+    const start=Math.max(0,position-700);
+    return {status,method,text:text.slice(start,start+16000),partial:status==='partial'||text.length>16000};
+  });
   handle('knowledge-attachment-quote', anchor => graphFiles.quote(readKnowledge(),anchor));
   function currentProjectMaterial(model,projectId,itemId) {
     if (maintenanceActive || deletingProjects.has(projectId) || quitting) throw Error('项目正在维护，请稍后再试。');
@@ -1319,6 +1353,25 @@ if (ownsInstance) app.whenReady().then(async () => {
         progress:card=>{
           if(!event.sender.isDestroyed())event.sender.send('knowledge-answer-progress',{
             noteId:'card-'+input.requestId,requestId:input.requestId,stage:'responding',card
+          });
+        },
+      });
+    });
+  });
+  ipcMain.handle('workspace-chat', (event,input) => {
+    requireTrusted(event);
+    if(maintenanceActive)throw Error('正在维护数据，请稍后重试。');
+    return assistantRequests.run(event.sender.id,input?.requestId,async signal=>{
+      const {reusableAgentProfiles}=await import('./workdeck-core.mjs');
+      const configured=store.read('quandeck.configured-agents.v1',[]);
+      const connection=configuredAnalysisConnection(reusableAgentProfiles(configured).profiles,
+        service.exportConnections(),store.defaultAgentId()||undefined);
+      return askWorkspaceChat(input,{connection,signal,askAgentPermission,readKnowledge,
+        project:id=>store.readProject(id),
+        assist:(request,progress,options)=>service.runtime.assist(request,progress,options),
+        progress:stage=>{
+          if(!event.sender.isDestroyed())event.sender.send('knowledge-answer-progress',{
+            requestId:input.requestId,noteId:'workspace-'+input.requestId,stage
           });
         },
       });
@@ -1865,12 +1918,31 @@ if (ownsInstance) app.whenReady().then(async () => {
           && !!agenda.querySelector('.qr-schedule-add')
           && !agenda.querySelector('.qh-agenda-records, .qh-schedule-empty, .qh-upcoming-note, [role=status]')
           && agenda.querySelector('.qh-empty-day')?.textContent === '这一天没有日程'
-          && Array.from(links, button => button.getAttribute('aria-label')).join('/') === '首页/帮你记/帮你管';
+          && Array.from(links, button => button.getAttribute('aria-label')).join('/') === '首页/帮你记/帮你管/Chat';
       })()`);
       if (emptyOverview) break;
       await new Promise(resolve => setTimeout(resolve, 100));
     }
-    if (!emptyOverview) throw new Error('Fresh home must show the week and add action with an empty agenda');
+    if (!emptyOverview) throw new Error('Fresh home must show the week and add action with an empty agenda and the main navigation including Chat');
+    await window.webContents.executeJavaScript(`(async () => {
+      const wait = async (find, label) => {
+        for (let n = 0; n < 100; n++) {
+          const result = find();
+          if (result) return result;
+          await new Promise(resolve => setTimeout(resolve, 50));
+        }
+        throw Error(label);
+      };
+      document.querySelector('.qd-product-navigation > nav button[aria-label="Chat"]').click();
+      const panel = await wait(() => document.querySelector('dialog[open][aria-label="QuanDeck Chat"]'), 'Chat did not open');
+      const starter = [...panel.querySelectorAll('button')].find(b => b.textContent.trim() === '总结本周工作');
+      if (!panel.querySelector('textarea[aria-label="发消息给 Chat"]') || !starter || panel.querySelector('.qchat-turn'))
+        throw Error('Fresh Chat must have a composer, starters and no prior conversations');
+      starter.click();
+      await wait(() => panel.querySelector('[role="log"]')?.textContent.includes('没有可用于工作总结的记录'), 'Empty history should not produce a work summary');
+      panel.querySelector('button[aria-label="关闭 Chat"]').click();
+      await wait(() => !panel.open, 'Chat did not close');
+    })()`);
     const reportNav = await window.webContents.executeJavaScript(`(async () => {
       const trigger = document.querySelector('.qd-product-navigation .qd-product-brand');
       trigger.click();
@@ -1882,7 +1954,7 @@ if (ownsInstance) app.whenReady().then(async () => {
         }
       })();
       const entries = [...(drawer?.querySelectorAll('button') || [])].map(b=>b.textContent.trim());
-      if (!['首页','帮你记','帮你想','帮你管','工作汇报','笔记库','日程待办'].every(s=>entries.includes(s)))
+      if (!['Chat','首页','帮你记','帮你想','帮你管','工作汇报','笔记库','日程待办'].every(s=>entries.includes(s)))
         throw Error('Incomplete workspace navigation');
       drawer.querySelector('button[aria-label="关闭导航"]').click();
       for (let n = 0; n < 40 && drawer.open; n++) await new Promise(resolve => setTimeout(resolve, 50));

@@ -1,0 +1,192 @@
+import {readKnowledge} from '../data/knowledgeStore';
+import {workspaceExperiences} from '../data/experienceStore';
+import {chatQuery,localZone,todayIn} from '../data/chat/query';
+import {visibleWorkspace,localDay,type WorkspaceData} from '../data/projections/chatSources';
+import {getScope,readWorkspace,searchWords} from '../data/projections/chatRead';
+import {savedReports} from '../data/projections/chatHistory';
+import {attachDraft} from '../data/chat/drafts';
+import {bindCall,localCommand,sourceRequest} from '../data/chat/commands';
+import {agentInput,localReply,parseWorkspaceAnswer,plainReply} from '../data/chat/responses';
+import {settingsFor,settingsReply} from '../data/chat/settings';
+import {expandFiles} from './chatFiles';
+import {hasSecret} from '../data/chat/privacy';
+import {toolLabels,type ChatReply,type ChatTurn,type Origin,type Query,type Citation,type ToolCall} from '../data/chat/catalog';
+import {readSettings} from './chatSettings';
+import type {Snapshot} from '../data/types';
+import type {WorkdeckDataSource} from '../data/repository';
+import type {DesktopHost} from '../integration/desktop';
+import {watchNoteProgress} from '../integration/assistantQuestions';
+
+export interface ChatContext {api:WorkdeckDataSource;snap:Snapshot;host?:DesktopHost}
+export interface TurnInput {
+  text:string; prior:ChatTurn[]; origin?:Origin; signal:AbortSignal; localOnly?:boolean;
+  stage?:(stage:string)=>void; focus?:Citation[]; page?:{query:Query;offset:number}; now?:Date;
+}
+export async function currentWorkspace(api:WorkdeckDataSource,now=new Date()):Promise<WorkspaceData>{
+  const [library,projects]=await Promise.all([readKnowledge(),api.listProjects()]);
+  const zone=localZone();
+  return visibleWorkspace({library,projects,zone,today:todayIn(now.getTime(),zone),extra:[],warnings:[]});
+}
+async function readExtras(data:WorkspaceData,host:DesktopHost|undefined,q:Query,signal:AbortSignal){
+  const extra=data.extra??=[],warnings=data.warnings??=[];
+  if(['summary','history','search','reference','results','general','overview','travel'].includes(q.kind)){
+    if(host?.readActivityReview)try{data.archive=await host.readActivityReview()}
+    catch{warnings.push('未能读取归档回顾，本轮仅使用可用记录。')}
+    if(q.kind!=='summary')try{extra.push(...savedReports(localStorage,q.kind==='history'&&/草稿|未定稿/.test(q.text)))}catch{warnings.push('暂时无法读取已保存的汇报。')}
+  }
+  if(['memory','reference','search','travel'].includes(q.kind)){
+    const ids=new Set<string>();
+    try{
+      const groups=q.projectIds?.length?data.projects.filter(p=>q.projectIds!.includes(p.project.id)):data.projects;
+      const owners=new Map(groups.map(s=>[s.project.id,s.project]));
+      const entries=await workspaceExperiences([...owners.keys()],signal);
+      for(const e of entries){
+        const owner=e.scope==='project'?owners.get(e.projectId||''):undefined;
+        const id='experience:'+(owner?.id||'device')+':'+e.id;
+        if(e.status!=='active'||e.sourceOnly||ids.has(id)||e.scope==='project'&&!owner)continue;
+        ids.add(id);
+        extra.push({id,kind:'memory',title:e.scene||'经验',body:e.text,travel:/旅行|行程|酒店|机票|出游|攻略/.test((e.scene||'')+e.text),
+          project:owner?.id,projectName:owner?.name,date:localDay(e.updatedAt,data.zone),
+          target:{page:'tool',tool:owner?'memory':'experiences',projectId:owner?.id}});
+      }
+    }catch{warnings.push('部分经验暂时无法读取。')}
+  }
+  if(q.kind==='vault'||(!q.projectIds?.length&&!q.notes?.length&&['search','reference','travel'].includes(q.kind))){
+    const term=q.term||searchWords(q.text).join(' ');
+    try{
+      const state=term&&host?.markdownVault?await host.markdownVault('preview',term.slice(0,300)):undefined;
+      for(const [i,m] of (state?.matches||[]).entries()){
+        const title=m.file.split(/[/\\]/).at(-1)||'知识库笔记';
+        extra.push({id:'vault:'+title+':'+i,kind:'vault',title,body:m.text,date:'',target:{page:'settings',section:'library'}});
+      }
+      if(state?.partial||state?.scanning)warnings.push('知识库索引尚未完整，稍后可以重查。');
+      if(q.kind==='vault'&&!term)warnings.push('请补充要在本地知识库查找的关键词。');
+      else if(q.kind==='vault'&&!state?.connected)warnings.push('请先在桌面版连接本地知识库。');
+    }catch{warnings.push('未能查询本地知识库。')}
+  }
+  signal.throwIfAborted();
+}
+
+function requestedNumber(text:string){
+  const raw=text.match(/第\s*(\d{1,3}|[一二三四五六七八九十])\s*(?:个|份|条|项|篇|本|则|处)(?:来源|记录|资料|文件|参考|详情|展开|是什么|的|呢|里|中|[，。？?\s]|$)/)?.[1];
+  return raw?Number(raw)||'零一二三四五六七八九十'.indexOf(raw):undefined;
+}
+function requestScope(input:TurnInput,data:WorkspaceData,previous?:ChatTurn){
+  const {text,origin}=input;
+  const existing=previous?.reply;
+  const number=requestedNumber(text);
+  if(existing&&number&&!existing.citations[number-1])throw Error('没找到这个来源编号，请核对上次回答的来源。');
+  const focus=input.focus?.length?input.focus:number&&existing?[existing.citations[number-1]]:undefined;
+  if(input.page)return input.page.query;
+  if(focus?.length){
+    const notes=new Map(data.library.notes.map(n=>[n.id,n]));
+    if(focus.some(r=>r.note&&r.revision!==undefined&&notes.get(r.note)?.revision!==r.revision))
+      throw Error('所选笔记已有变化，请重新查询并选择来源。');
+    return {...existing?.query,kind:existing?.query?.kind||'general' as const,text:existing?.query?.text||text,focus:focus.map(r=>r.id)};
+  }
+  const q=chatQuery(text,data.today,existing?.query);
+  if(/本项目|这个项目|当前项目|该项目|此项目/.test(text)){
+    const id=origin?.projectId||existing?.query?.projectIds?.[0];
+    if(!id||!origin?.projectId&&existing?.query?.projectIds?.length!==1)throw Error('请说明项目名称，或在项目中打开 Chat。');
+    q.projectIds=[id];
+  }
+  if(/这篇|这条笔记|当前笔记|本篇笔记|这份笔记|本文|这次行程/.test(text)){
+    const id=origin?.noteId||existing?.query?.notes?.[0];
+    if(!id||!origin?.noteId&&existing?.query?.notes?.length!==1)throw Error('请说明笔记标题，或在笔记中打开 Chat。');
+    q.notes=[id];
+  }
+  return getScope(data,q);
+}
+export function secretReply(text:string){
+  const tool=/地图|插画|google|maps/i.test(text)?'maps':'agents';
+  return plainReply('消息可能包含凭据，已从本轮移除。请在原设置面板输入，密钥不会进入 Chat。',[{tool}]);
+}
+function commandReply(call:ToolCall){
+  if(call.tool==='taskDetail')return plainReply('可在任务详情里核对进展、提交成果或确认完成。',[call]);
+  if(call.tool==='flights')return plainReply((call.date?'请核对出发地、目的地和日期。':'请选择出发日期。')+'搜索后可把查询或选中的航班存为笔记。',[call]);
+  const draft=['note','task','project','progress','append','rename','addSchedule','travel','tripDates','tripIdea','card'].includes(call.tool);
+  return plainReply(draft?'请在「'+toolLabels[call.tool]+'」里核对内容，保存后生效。':'选择下方的「'+toolLabels[call.tool]+'」继续。',[call]);
+}
+export async function answerWorkspace(ctx:ChatContext,input:TurnInput):Promise<ChatReply>{
+  const {signal,stage,origin,prior}=input;
+  const text=input.text.replace(/^\/(?:chat|工作台)\s+/iu,'').trim();
+  const {host}=ctx;
+  signal.throwIfAborted();
+  if(!text||text.length>24000)throw Error('请填写 1 到 24000 字的问题。');
+  if(hasSecret(text))return secretReply(text);
+  const previous=[...prior].reverse().find(t=>t.reply);
+  const sections=settingsFor(text,origin?.section);
+  if(sections.length&&!input.page&&!input.focus?.length){
+    stage?.('读取当前设置');
+    return settingsReply(text,sections,await readSettings(ctx,sections));
+  }
+  const command=!input.page&&!input.focus?.length?localCommand(text,origin,previous,input.now):undefined;
+  stage?.('读取最新记录');
+  const data=await currentWorkspace(ctx.api,input.now);
+  signal.throwIfAborted();
+  const call=command&&bindCall(command,text,origin,data);
+  const source=call&&sourceRequest(text,call);
+  if(call&&!source)return commandReply(call);
+  const query=requestScope({...input,text:source||text},data,previous);
+  const reply=await readAndAnswer(data,query,host,{...input,text});
+  return attachDraft(reply,call);
+}
+async function readAndAnswer(data:WorkspaceData,query:Query,host:DesktopHost|undefined,input:TurnInput):Promise<ChatReply>{
+  const {signal,text,stage,prior}=input;
+  if(query.missingProject)return localReply(readWorkspace(data,query));
+  await readExtras(data,host,query,signal);
+  const offset=input.page?.offset||0;
+  const read=async(q:Query)=>{
+    const result=readWorkspace(data,q,48,offset);
+    await expandFiles(data,result,host,signal,48,offset,stage);
+    signal.throwIfAborted();
+    return result;
+  };
+  const reading=await read(query);
+  const local=localReply(reading,offset);
+  if(query.kind==='annotations'&&!query.focus?.length||query.focus?.length&&!reading.matches.length||input.page||input.localOnly)return local;
+  const synthesis=['general','reference','summary','travel'].includes(query.kind)||/建议|比较|分析|为什么|总结|怎么|怎么做|如何|写一|提炼|归纳|整理|生成|提取|内容|帮我做|根据|区别|展开|结合|接着|具体|详细/.test(text);
+  if(!synthesis||(!local.total&&['summary','history','files'].includes(query.kind)))return local;
+  if(!host?.askWorkspaceChat){
+    if(query.kind==='general'&&!local.total)return plainReply('当前使用本机记录。可以查笔记、任务、旅行和设置。连接桌面版 Agent 后可以继续自由提问。',[{tool:'agents'}]);
+    return local;
+  }
+  let result=local;
+  for(let step=0;step<2;step++){
+    const id=crypto.randomUUID();
+    const cancel=()=>{void host.stopAssistant?.(id).catch(()=>{})};
+    const unwatch=watchNoteProgress(host,id,e=>stage?.(e.stage==='reconnecting'?'正在重新连接':e.stage==='responding'?'整理回答':'等待 Agent 回复'));
+    signal.addEventListener('abort',cancel,{once:true});
+    try{
+      signal.throwIfAborted();
+      const canLookup=!step&&!query.focus?.length&&!query.term&&['search','reference','travel','general','notes','files'].includes(query.kind);
+      stage?.('正在请默认 Agent 协助');
+      const request=agentInput(data,reading,text,id,prior,canLookup);
+      const receipt=await host.askWorkspaceChat(request);
+      signal.throwIfAborted();
+      if(!receipt)return {...result,issue:'未连接默认 Agent，已使用本机记录。'};
+      if(receipt.requestId!==id)throw Error('无法核实本轮回答。');
+      const parsed=parseWorkspaceAnswer(receipt.answer,result,text);
+      if(parsed.lookup&&canLookup){
+        stage?.('按关键词补查资料');
+        const extra=await read({...query,term:parsed.lookup});
+        if(extra.matches.length){
+          const union=new Map([...extra.matches,...reading.matches].map(r=>[r.id,r]));
+          reading.matches=[...union.values()].slice(0,48);
+          reading.total=Math.max(reading.total,union.size);
+          result=localReply(reading);
+        }
+        continue;
+      }
+      if(!parsed.answer||!parsed.calls)throw Error('未收到有效回答。');
+      return {...result,provider:receipt.provider,answer:parsed.answer,calls:parsed.calls};
+    }catch(reason){
+      signal.throwIfAborted();
+      if(reason instanceof Error&&/已变更|已删除|已变化|已移除|重新读取|已停止/.test(reason.message))throw Error('相关资料已更新或请求已停止，请重新读取。');
+      if(reason instanceof Error&&/workspace routing discovery (?:failed|timed out)/i.test(reason.message))
+        return {...result,issue:'Codex 暂时无法读取账户工作区，已使用本机记录。请检查网络和登录状态后重试。'};
+      return {...result,issue:'Agent 未返回可核对的回答，已显示本机结果。可以重试或检查连接。'};
+    }finally{unwatch?.();signal.removeEventListener('abort',cancel)}
+  }
+  return result;
+}

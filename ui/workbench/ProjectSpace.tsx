@@ -41,6 +41,7 @@ type ProjectLocation={view:View;itemId?:string;tripDestination?:string;tripView?
 type Props={
   snapshot:Snapshot;
   initialSubproject?:string;
+  requested?:{view:View};
   reminders:ProductAttention[];
   onHandleReminder:(id:string)=>void;
   onBack:()=>void;
@@ -50,13 +51,14 @@ type Props={
   renderDiscussion?:(back:()=>void)=>ReactNode;
 };
 
-export function ProjectSpace({snapshot,initialSubproject,reminders,onHandleReminder,onBack,onOpenNote,onOpenWorkflow,onOpenSchedule,renderDiscussion}:Props) {
+export function ProjectSpace({snapshot,requested,initialSubproject,reminders,onHandleReminder,onBack,onOpenNote,onOpenWorkflow,onOpenSchedule,renderDiscussion}:Props) {
   const {project}=snapshot;
-  const [location,setLocation]=useState<ProjectLocation>({view:initialSubproject!==undefined?'overview':'guide'});
+  const [location,setLocation]=useState<ProjectLocation>(requested??{view:initialSubproject!==undefined?'overview':'guide'});
   const {view,itemId,tripDestination}=location;
   useEffect(()=>{
-    if(initialSubproject!==undefined){setLocation({view:'overview'});setFocus(false);}
-  },[initialSubproject]);
+    if(requested){setLocation(requested);setFocus(false);}
+    else if(initialSubproject!==undefined){setLocation({view:'overview'});setFocus(false);}
+  },[initialSubproject,requested]);
   const history=useRef<{location:ProjectLocation;top:number;trigger:Element|null}[]>([]);
   const [backRevision,setBackRevision]=useState(0);
   const [mapButtonHost,setMapButtonHost]=useState<HTMLDivElement|null>(null);

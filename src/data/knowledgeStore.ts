@@ -330,10 +330,14 @@ export async function setNoteTodoCompleted(noteId: string, todoId: string, compl
   },noteId);
 }
 
-export async function deleteKnowledgeNote(noteId:string,draftFiles:readonly string[]) {
+export async function deleteKnowledgeNote(noteId:string,draftFiles:readonly string[],reviewed?:KnowledgeNote) {
   const draftKeys = outcomeDraftKeysForNote(noteId);
   const resultFiles = draftKeys.flatMap(k=>readOutcomeDraft(k)?.files.map(f=>f.id) ?? []);
-  const library = await mutateKnowledge(library=>eraseKnowledgeNote(library,noteId,[...draftFiles,...resultFiles]));
+  const library = await mutateKnowledge(library=>{
+    if(reviewed&&JSON.stringify(library.notes.find(n=>n.id===noteId))!==JSON.stringify(reviewed))
+      throw Error('这篇笔记的内容或关联资料已变化，请重新核对。');
+    eraseKnowledgeNote(library,noteId,[...draftFiles,...resultFiles]);
+  });
   draftKeys.forEach(key=>localStorage.removeItem(key));
   return library;
 }

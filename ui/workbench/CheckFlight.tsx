@@ -6,11 +6,13 @@ import {DialogCloseButton} from '../../src/components/ui/ModalDialog';
 import {Icon} from '../../src/components/ui/Icon';
 import type {FlightSegment} from '../../src/integration/desktop';
 import {AtlasModeIcon} from './routeAtlasModes';
-import {FlightSearch, matchesSearch} from './FlightSearch';
+import {FlightSearch} from './FlightSearch';
 import {AgentAnswerMarkdown} from './AgentAnswerMarkdown';
-import {ReceiptFlightOptions,receiptSearchFields} from './ReceiptFlightOptions';
+import {ReceiptFlightOptions} from './ReceiptFlightOptions';
 import {fareText, flightCabins, readFlightItinerary, savedFlightFields, type SavedBound, type ItinerarySnapshot} from './flightItinerary';
-import {readAgentFlightCard, type ReceiptFlightResults} from '../../src/data/receiptFlightResults';
+import {storedSearchResults} from '../../src/data/flightSearchContext';
+export {storedSearchResults} from '../../src/data/flightSearchContext';
+import type {ReceiptFlightResults} from '../../src/data/receiptFlightResults';
 import {ReceiptFlightLookup} from '../../src/components/results/receiptMarkdownSections';
 import {SavedFlightTicket} from './SavedFlightTicket';
 import {FlightWorkspace} from './FlightWorkspace';
@@ -21,18 +23,6 @@ type Fields=Record<string,string>;
 const dateTime=(value?:string)=>(value||'').replace(' ','T').slice(0,16);
 const blank=(from='',to='',departure='',arrival='',airline='',number=''):FlightSegment=>({from,to,airline,number,departure:dateTime(departure),arrival:dateTime(arrival)});
 
-export function storedSearchResults(fields:Fields):ReceiptFlightResults|undefined {
-  if(!fields.flightReference)return;
-  try {
-    const card=readAgentFlightCard(JSON.parse(fields.flightReference));
-    if(!card?.date)return;
-    const result={...card,directOnly:card.directOnly===true};
-    const airports=receiptSearchFields(result);
-    if(airports.from && airports.to && matchesSearch(fields,{
-      from:airports.from,to:airports.to,date:card.date,returnDate:card.returnDate,adults:card.adults,cabin:card.cabin,
-    }))return result;
-  } catch { /* An older or incomplete snapshot can still be searched again. */ }
-}
 
 function FlightCheckEntry({fields,routeName,onEdit}:{fields:Fields;routeName:string;onEdit?:(seed?:Fields)=>void}) {
   const [date,setDate]=useState(fields.date?.slice(0,10)||''),[end,setEnd]=useState(fields.end?.slice(0,10)||'');

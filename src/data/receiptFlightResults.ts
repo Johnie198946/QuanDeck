@@ -315,6 +315,15 @@ function routeIn(s:string) {
 }
 export const isFlightQuery=(request:string)=>/机票|機票|航班|airfare|\bflights?\b/i.test(request)||/(?:查|搜|看|有|列).{0,50}(?:飞机|飛機)|(?:飞机|飛機).{0,25}(?:有|列|全部|航司|选择)/.test(request);
 
+/** Prefill a new search only with conditions the user stated. A city is not a confirmed airport. */
+export function flightRequestDraft(text:string):ReceiptFlightResults{
+  const route=routeIn(text);
+  const count=text.match(/(?:^|[^\d])([1-9一二两三四五六七八九])\s*(?:位|个)?(?:成人|大人|人)/)?.[1];
+  const adults=count?Number(count)||'零一二三四五六七八九'.indexOf(count.replace('两','二')):undefined;
+  const cabin=/头等/.test(text)?4:/商务|公务/.test(text)?3:/高端经济|超经/.test(text)?2:/经济舱/.test(text)?1:undefined;
+  return {...route,adults,cabin,offers:[],directOnly:onlyDirect(text)};
+}
+
 export function receiptFlightResults({body,request='',context='',createdAt,structured,allowQueryOnly}:ReceiptInput):ReceiptFlightResults|undefined {
   const card=readAgentFlightCard(structured);
   const requested=isFlightQuery(request);

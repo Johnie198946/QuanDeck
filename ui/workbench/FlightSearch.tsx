@@ -4,7 +4,7 @@ import {createPortal} from 'react-dom';
 import {matchingReturns,quoteLabel,type ReferenceSelection,type SelectedFlight,type SourcedFare} from './flightReferenceSelection';
 import { useEffect, useId, useRef, useState } from 'react';
 import { Icon } from '../../src/components/ui/Icon';
-import { desktopHost, type FlightFare, type FlightQuery } from '../../src/integration/desktop';
+import { desktopHost, type FlightFare } from '../../src/integration/desktop';
 import './flight-booking.css';
 import {AtlasModeIcon} from './routeAtlasModes';
 import {FlightSegments} from './FlightSegments';
@@ -69,11 +69,8 @@ function CurrencyNote({fare}:{fare:FlightFare}) {
   </p>;
 }
 
-export function matchesSearch(fields:Record<string,string>,query:FlightQuery) {
-  return fields.from===query.from && fields.to===query.to && fields.date?.slice(0,10)===query.date &&
-    (fields.end?.slice(0,10)||'')===(query.returnDate||'') && (Number(fields.adults)||1)===(query.adults||1) &&
-    (Number(fields.cabin)||1)===(query.cabin||1);
-}
+import {matchesSearch} from '../../src/data/flightSearchContext';
+export {matchesSearch} from '../../src/data/flightSearchContext';
 
 export function FlightSearch({fields,save,reference,chooseReference,initialSelection,reviewHeader}: {
   reviewHeader?:HTMLElement|null;
@@ -84,7 +81,7 @@ export function FlightSearch({fields,save,reference,chooseReference,initialSelec
   const [to,setTo]=useState(fields.to || '');
   const [date,setDate]=useState(fields.date?.slice(0,10) || '');
   const [returnDate,setReturnDate]=useState(fields.end?.slice(0,10) || '');
-  const [round,setRound]=useState(!!returnDate);
+  const [round,setRound]=useState(!!returnDate||fields.round==='true');
   const [adults,setAdults]=useState(Number(fields.adults) || 1);
   const [cabin,setCabin]=useState(Number(fields.cabin) || 1);
   const request=useRef(0);

@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import {openProjectReading} from './fixtures/open-project-reading.mjs';
 const {chromium}=await import(process.env.QUANDECK_PLAYWRIGHT_MODULE||'playwright');
 const browser=await chromium.launch({headless:true,channel:'chrome'});
 const page=await browser.newPage({viewport:{width:1440,height:900},timezoneId:'Asia/Shanghai'});
@@ -26,7 +27,7 @@ try{
       lat:34+index*.012,lon:138+index*.023,area:index?'南岸':'北岸',
       description:['临水画廊，适合雨天慢慢看。','沿石堤看日落。','可在露台休息。'][index],
       category:index===2?'cafe':'attraction',sourceUrl:'https://example.org/place/'+index}));
-    const note={id:'seaside',title,body:quote+'\n\n'+'留半天时间看展览和散步。\n\n'.repeat(40),createdAt:at,updatedAt:at,
+    const note={id:'seaside',specProjectId:projectId,title,body:quote+'\n\n'+'留半天时间看展览和散步。\n\n'.repeat(40),createdAt:at,updatedAt:at,
       revision:1,attachments:[],history:[],expansions:[{id:'first',at,question:quote,selection:{quote,offset:0},sourceIds:[],
       discussionProjectId:projectId,discussionProjectName:title,
       answer:'建议先去 **松林美术馆**，再顺着海岸散步。\n\n## 北岸半日\n\n沿海的步道可以走到港口，想少走一些就只绕展馆一圈。\n\n## 返程\n\n若遇雨，在港湾咖啡休息。末班车时间需要确认。',
@@ -51,7 +52,7 @@ try{
             ...(request.discussionProjectId&&{discussionProjectId:request.discussionProjectId,discussionProjectName:'海湾两日'})};}
       };
     },key);
-    await page.getByRole('button',{name:title,exact:true}).click();
+    await openProjectReading(page,title);
   };
   await go();
   const editor=page.getByRole('textbox',{name:'笔记正文'}),places=editor.locator('.qtrip-receipt-places');

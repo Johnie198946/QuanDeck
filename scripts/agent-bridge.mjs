@@ -695,7 +695,7 @@ export function createBridgeService(deps = {}) {
       const model = typeof input.model === 'string' ? input.model.trim() || undefined : undefined;
       if (model && !/^[a-zA-Z0-9._:/-]{1,120}$/.test(model)) throw new Error('Codex 模型 ID 无效');
       const connection = { tool: input.tool, binary, projectPath, nodePath: input.nodePath, model };
-      // Only metadata is requested here. A routing timeout before pairing can be retried
+      // Only metadata is requested here. A failed routing check before pairing can be retried
       // once without ever sending a second model request or creating a business task.
       const deadline = Date.now() + 25000;
       const remaining = ceiling => Math.max(1, Math.min(ceiling, deadline - Date.now()));
@@ -714,7 +714,7 @@ export function createBridgeService(deps = {}) {
       };
       let inspection;
       try { inspection = await handshake(); } catch (failure) {
-        if (deadline - Date.now() < 2000 || !/workspace routing discovery timed out|Agent 连接准备超时（(?:initialize|account\/read|config\/read|model\/list)）|源端 (?:account\/read|config\/read|model\/list) 超时/i.test(failure.message)) throw failure;
+        if (deadline - Date.now() < 2000 || !/workspace routing discovery (?:timed out|failed)|Agent 连接准备超时（(?:initialize|account\/read|config\/read|model\/list)）|源端 (?:account\/read|config\/read|model\/list) 超时/i.test(failure.message)) throw failure;
         inspection = await handshake();
       }
       const {account, effectiveModel} = inspection;

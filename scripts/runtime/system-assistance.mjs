@@ -125,7 +125,7 @@ export function createSystemAssistant({ markdownContext, getConnection, initiali
   // Never resume an earlier isolated provider thread into a native user session.
   const projectChatKey = input => (input.agentRelay ? 'agent-chat:' : 'project-chat:') + createHash('sha256')
     .update(JSON.stringify([input.projectId,input.connectionId,input.tool])).digest('hex');
-  const selectionKey = input => input.kind === 'note-question' && input.noteThread?.selectionSession
+  const selectionKey = input => input.kind === 'note-question' && !input.workspaceChat && input.noteThread?.selectionSession
     ? (input.agentRelay ? 'agent-note:' : 'note-selection-v2:') + createHash('sha256').update(JSON.stringify([
       input.noteThread.noteId, input.projectId, input.connectionId, input.tool,
       ...(input.noteThread.channel && (!input.agentRelay || input.noteThread.channel==='place-check') ? [input.noteThread.channel] : []),
@@ -270,7 +270,8 @@ export function createSystemAssistant({ markdownContext, getConnection, initiali
         if (updates.prompt) text = updates.prompt + '\n\n' + text;
       }
       abort.signal.throwIfAborted();
-      if(markdownContext && (plainAnswer || isIntake || isOutcome || research || isCanvasWorkflow ||
+      // Workspace Chat supplies the chosen vault excerpts alongside their numbered sources.
+      if(markdownContext && !input.workspaceChat && (plainAnswer || isIntake || isOutcome || research || isCanvasWorkflow ||
         ['project-understanding','task-start-brief','note-picture-analysis'].includes(input.kind))){
         const excerpt=await markdownContext(input.prompt);
         abort.signal.throwIfAborted();
@@ -656,7 +657,7 @@ export function createSystemAssistant({ markdownContext, getConnection, initiali
       })]);
       if (sourceNoteIds.some(id => deletedNotes.has(id))) throw error('NOTE_REMOVED', '原笔记或所选资料已删除');
       if (!relay && Buffer.byteLength(JSON.stringify(result.output)) > 100000) throw error('INVALID_AI_RESPONSE', '系统结果超过限制');
-      if (thread && !selectedKey && connection.tool === 'codex') {
+      if (thread && !selectedKey && !input.workspaceChat && connection.tool === 'codex') {
         noteThreads.set(input.requestId, { sourceSessionId, noteId:thread.noteId, sourceNoteIds, projectId:input.projectId, connectionId:input.connectionId, fileScope });
         const passages = [...noteThreads].filter(([, value]) => !value.projectChat && !value.selectionSession);
         if (passages.length > 500) noteThreads.delete(passages[0][0]);

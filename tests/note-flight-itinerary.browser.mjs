@@ -108,7 +108,7 @@ try{
  await page.evaluate(()=>{delete window.quandeckDesktop;});
  if(out)await modal.screenshot({path:out+'/find-flights.png'});
  await modal.getByRole('button',{name:'保存查询到笔记'}).click();await modal.waitFor({state:'hidden'});
- await page.getByRole('button',{name:'返回笔记库'}).click();await page.getByRole('button',{name:title,exact:true}).click();
+ await openNote();
  const savedSearch=page.locator('.qd-writer-content').getByRole('region',{name:'查航班',exact:true});
  await savedSearch.getByText('两个班次',{exact:true}).waitFor();
  assert.equal(await savedSearch.locator('.qd-flight-row').count(),2);
@@ -119,7 +119,7 @@ try{
  assert.equal(await modal.getByText('两个班次',{exact:true}).count(),0);
  assert.equal(await modal.locator('.qd-flight-row').count(),0);
  await fillTicket();
- await page.getByRole('button',{name:'返回笔记库'}).click();await page.getByRole('button',{name:title,exact:true}).click();
+ await openNote();
  const ncard=await confirmed();if(out)await ncard.screenshot({path:out+'/note-itinerary.png'});
  // A divider consumes a source line, while a saved flight renders many labels.
  // Receipts and line actions must continue to anchor to the user's own paragraph.

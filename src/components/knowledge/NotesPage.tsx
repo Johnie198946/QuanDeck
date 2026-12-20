@@ -1,3 +1,4 @@
+import {useWorkspaceChat} from '../chat/context';
 import {AnswerSources} from './AnswerSources';
 import {EditScheduleTodo} from '../../../ui/workbench/ScheduleTodoComposer';
 import {scheduleEntries,type AgendaEntry} from '../../data/agendaSchedule';
@@ -59,7 +60,7 @@ import {
   updateNote, sharedNoteText, makeSelection, noteDisplayTitle, locateSelection, noteChanges, noteLinks,
   type KnowledgeLibrary, type KnowledgeNote, type NoteExpansion,
 } from '../../data/knowledgeNotes';
-import { ConfirmDialog } from '../ui/ConfirmDialog';
+import { DeleteNoteDialog } from './DeleteNoteDialog';
 import { NoteActionReview } from './NoteActionReview';
 import { addNoteTodo, collectNoteSelection, collectReceiptSelection, deleteKnowledgeNote, purgeDeletedNoteFiles, mutateKnowledge, readKnowledge, removeNoteTodo, setNoteTodoCompleted } from '../../data/knowledgeStore';
 import { noteProgressRows, projectProgressMarks } from './noteProgressRows';
@@ -180,7 +181,8 @@ function NoteEditor({ embedded = false, note, library, onOpenWorkspaceSource, pr
   const [passage, setPassage] = useState<SelectedPassage>();
   const [favoritePassage, setFavoritePassage] = useState<Pick<SelectedPassage, 'selection' | 'label'> | ReceiptPassage | {label:string; excerpt:IdeaExcerpt}>();
   const side=useSidebar();
-  const [workRequest,showWork]=useState<import('../../../ui/workbench/ReadingDetailContext').WorkTarget>();
+  const [workRequest,showWork]=useState<import('../../../ui/workbench/ReadingDetailContext').WorkTarget | undefined>(()=>
+    initialAnswerId&&note.expansions.some(e=>e.id===initialAnswerId)?{id:'answer:'+initialAnswerId,exact:true}:undefined);
   const [drawerPassage,setDrawerPassage] = useState<SelectedPassage>();
   const [ideaRequest,setIdeaRequest]=useState<Pick<ActiveNoteQuestion,'answerId'|'parentAnswerId'|'question'|'quote'>>();
   const [ideaAnswer,setIdeaAnswer]=useState<{id:string} | undefined>(()=>initialAnswerId ? {id:initialAnswerId} : undefined);
@@ -1162,9 +1164,10 @@ function ReceiptBadge({count}:{count:number}) {
   return count > 0 ? <span className="qnr-badge" aria-label={count+'条未读回执'}>{count>99?'99+':count}</span> : null;
 }
 
-export function NotesWorkspace({ onDesk,noteIndex, library, onOpenWorkspaceSource, target, progressId, answerId, todoId, lineIndex, quote, selection, initialDraft, error, projects, onOpenReceipt }: { onDesk?:(view:'projects'|'schedule')=>void; noteIndex?:boolean; onOpenWorkspaceSource:(target:WorkspaceTarget)=>void; selection?: NoteSelection; projects: Snapshot[]; onOpenReceipt: OpenNoteReceipt; library: KnowledgeLibrary; target?: string | null; progressId?:string; answerId?: string; todoId?: string; lineIndex?: number; quote?: string; initialDraft?: NoteDraft; error?: string }) {
+export function NotesWorkspace({ onDesk,noteIndex, library, onOpenWorkspaceSource, target, progressId, answerId, todoId, lineIndex, quote, selection, initialDraft, error, projects, onOpenReceipt }: { onDesk?:(view:'projects'|'schedule')=>void; noteIndex?:boolean|'experience'; onOpenWorkspaceSource:(target:WorkspaceTarget)=>void; selection?: NoteSelection; projects: Snapshot[]; onOpenReceipt: OpenNoteReceipt; library: KnowledgeLibrary; target?: string | null; progressId?:string; answerId?: string; todoId?: string; lineIndex?: number; quote?: string; initialDraft?: NoteDraft; error?: string }) {
   const [selected, setSelected] = useState<string | undefined>(target ?? undefined);
-  const [libraryMode, setLibraryMode] = useState<'notes'|'experience'>('notes');
+  const [libraryMode, setLibraryMode] = useState<'notes'|'experience'>(noteIndex==='experience'?'experience':'notes');
+  useLayoutEffect(()=>{if(noteIndex==='experience')setLibraryMode('experience')},[noteIndex]);
   const [directory, setDirectory] = useState(initialDirectory);
   const [sourceNote, setSourceNote] = useState<ExperienceSource>();
   const answerPassage = useMemo(() => sourceNote?.answerId && sourceNote.selection ? {answerId:sourceNote.answerId, selection:sourceNote.selection} : undefined, [sourceNote]);
@@ -1178,8 +1181,6 @@ export function NotesWorkspace({ onDesk,noteIndex, library, onOpenWorkspaceSourc
     return ()=>window.removeEventListener('quandeck:note-draft-list',changed);
   },[]);
   const [deleting,setDeleting]=useState<KnowledgeNote>();
-  const [deleteBusy,setDeleteBusy]=useState(false);
-  const [deleteError,setDeleteError]=useState('');
   const [cleanupError,setCleanupError]=useState(false);
   const deletionIds=useMemo(()=>new Set(library.deletedNoteIds),[library.deletedNoteIds]);
   const seenDeletions=useRef(new Set<string>());
@@ -1196,19 +1197,6 @@ export function NotesWorkspace({ onDesk,noteIndex, library, onOpenWorkspaceSourc
   const cleanup=useCallback(()=>{setCleanupError(false);void purgeDeletedNoteFiles().catch(()=>setCleanupError(true));},[]);
   const cleanupKey=JSON.stringify(library.orphanedNoteFiles??[]);
   useEffect(()=>{if(cleanupKey!=='[]') cleanup();},[cleanupKey,cleanup]);
-  async function confirmDelete(){
-    if(!deleting || deleteBusy) return;
-    setDeleteBusy(true);
-    try {
-      await deleteKnowledgeNote(deleting.id,noteDraftFiles(deleting.id));
-      discardNoteDraft(deleting.id);
-      if(latest?.id===deleting.id) setLatest(undefined);
-      if(staged?.note.id===deleting.id) setStaged(undefined);
-      if(selected===deleting.id) setSelected(undefined);
-      setDeleting(undefined);
-    } catch(error){setDeleteError(asError(error));}
-    finally {setDeleteBusy(false);}
-  }
   const [filter, setFilter] = useState('');
   const [searchOpen, setSearchOpen] = useState(false);
   const filterField = useRef<HTMLInputElement>(null);
@@ -1247,9 +1235,14 @@ export function NotesWorkspace({ onDesk,noteIndex, library, onOpenWorkspaceSourc
     note.body.toLocaleLowerCase().includes(query));
   const returnId = useRef<string | undefined>(undefined);
   const inEditor = !!selected && chosen.id === selected;
+  const chat=useWorkspaceChat();
+  const owner=chosen.specProjectId||chosen.studio?.work?.owner?.project;
+  useLayoutEffect(()=>{
+    if(inEditor&&chat)return chat.showNote({noteId:chosen.id,projectId:owner});
+  },[inEditor,chat,chosen.id,owner]);
   const showLibrary = useCallback((event?: Event) => {
     if (event instanceof CustomEvent && typeof event.detail === 'string') returnId.current = event.detail;
-    else {returnId.current=undefined;setLibraryMode('notes')}
+    else {returnId.current=undefined;setLibraryMode(event instanceof CustomEvent&&event.detail?.mode==='experience'?'experience':'notes')}
     setSelected(undefined);
     setFilter('');
     setSearchOpen(false);
@@ -1293,14 +1286,17 @@ export function NotesWorkspace({ onDesk,noteIndex, library, onOpenWorkspaceSourc
   return <>
     {error && <p className="qd-knowledge-message" role="status">{error}</p>}
     {cleanupError && <p role="status" className="qd-knowledge-message">笔记附件尚未清理完。 <button type="button" onClick={cleanup}>重试清理</button></p>}
-    {deleting && <ConfirmDialog destructive title={'删除「'+deleting.title+'」？'}
-      text="这篇笔记、待办提醒、关联的灵感与笔记附件将一起删除。已发到项目的独立任务和其他笔记共用的附件会保留。"
-      confirmLabel="删除笔记" onConfirm={()=>void confirmDelete()} onClose={()=>{if(!deleteBusy)setDeleting(undefined);}} busy={deleteBusy} error={deleteError}/>}
-    {reviewLayout && !inEditor ? <LibraryReview indexRequested={noteIndex} projects={projects} onDesk={onDesk}
+    {deleting && <DeleteNoteDialog note={deleting} close={()=>setDeleting(undefined)} deleted={()=>{
+      if(latest?.id===deleting.id)setLatest(undefined);
+      if(staged?.note.id===deleting.id)setStaged(undefined);
+      if(selected===deleting.id)setSelected(undefined);
+      setDeleting(undefined);
+    }}/>}
+    {reviewLayout && !inEditor ? <LibraryReview indexRequested={!!noteIndex} projects={projects} onDesk={onDesk}
       mode={libraryMode} onMode={setLibraryMode} experience={searchSlot => <ExperienceDirectory projects={projects} searchSlot={searchSlot} state={directory} onChange={setDirectory}
         openSource={openSource} linkFor={sourceLink}/>}
       entries={allEntries} returnId={libraryMode === 'notes' ? returnId.current : undefined} onOpen={openFromLibrary}
-      onDelete={note => { setDeleteError(''); setDeleting(note); }}
+      onDelete={setDeleting}
       badge={note => <ReceiptBadge count={unreadReceiptCount(receipts.get(note.id), note.readReceiptIds)+pendingOutlines(projects,note.id).length}/>}
       onCreate={() => { returnId.current = undefined; create(); window.scrollTo(0, 0); }}
     /> : unified ?
@@ -1331,7 +1327,7 @@ export function NotesWorkspace({ onDesk,noteIndex, library, onOpenWorkspaceSourc
             <small>{draftAt && "草稿 · "}<time dateTime={at}>{label}</time></small>
           </button>
           <button type="button" className="qd-note-delete" aria-label="删除笔记" title="删除笔记"
-            onClick={()=>{setDeleteError('');setDeleting(item);}}><Icon name="trash" size={16}/></button>
+            onClick={()=>setDeleting(item)}><Icon name="trash" size={16}/></button>
           </div>
         </li>)}</ul> : <p className="qd-knowledge-list-empty">{query ? '没有匹配的笔记' : '写下第一篇笔记，就会出现在这里。'}</p>}
       </aside>}

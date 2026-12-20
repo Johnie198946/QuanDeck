@@ -13,7 +13,7 @@ import type { ActivityUsage, MonthlyActivityReport } from '../../data/activityRe
 import type { Snapshot } from '../../data/types';
 import { nextDate } from '../../data/timeline';
 import { weeklyFactLabels, weeklyWorkFacts, weeklyWorkReport, type WeeklyCard, type WeeklyFact } from '../../data/weeklyWorkReport';
-import { kindLabels, reportRange, workReport, type ReportFact, type ReportPeriod } from '../../data/workReport';
+import { kindLabels, reportDraftPrefix as storeKey, reportRange, workReport, type ReportFact, type ReportPeriod } from '../../data/workReport';
 import { useActivityReview } from './ActivityReview';
 import { WeeklyReportView, type WeeklyFeedback } from './WeeklyReport';
 import { weeklyReportHtml } from './weeklyReportExport';
@@ -42,7 +42,6 @@ function displayDate(start: string, end: string, period: ReportPeriod) {
     ' – ' + format(end, { ...(end.slice(0, 4) !== start.slice(0, 4) ? { year: 'numeric' } : {}), month: 'short', day: 'numeric' });
   return format(start, { year: 'numeric', month: 'short', day: 'numeric', weekday: 'long' });
 }
-const storeKey = 'quandeck.work-report-drafts.v1:';
 type FinalReport = { at: string; summary: string; decisions: string; next: string; ids: string[]; stamps?:string[]; brief?: Brief; automatic?: boolean; through?: string };
 type Draft = {
   summary: string; decisions: string; next: string; finalizedAt?: string; factIds?: string[]; versions?: FinalReport[];
@@ -76,13 +75,13 @@ function exportReport(title: string, range: string, draft: Draft, facts: ReportF
 }
 
 interface Props {
-  today: string; initialDate: string; projects: Snapshot[]; notes: KnowledgeNote[];
+  today: string; chatDraft?:string; initialDate: string; initialPeriod?:ReportPeriod; projects: Snapshot[]; notes: KnowledgeNote[];
   onBack: () => void; onTask: (project: string, task: string, item?: string, output?: string) => void;
   onProject: (project: string) => void; onNote: (id: string) => void; onIdea: (id: string) => void;
 }
 
-export function WorkReports({ today, initialDate, projects, notes, onBack, onTask, onProject, onNote, onIdea }: Props) {
-  const [period, selectPeriod] = useState<ReportPeriod>('day');
+export function WorkReports({ today, chatDraft, initialDate, initialPeriod, projects, notes, onBack, onTask, onProject, onNote, onIdea }: Props) {
+  const [period, selectPeriod] = useState<ReportPeriod>(initialPeriod||'day');
   const [date, selectDate] = useState(initialDate);
   const [evidence, showEvidence] = useState<EvidenceView>();
   const tabs = useRef<HTMLDivElement>(null);
@@ -173,7 +172,7 @@ export function WorkReports({ today, initialDate, projects, notes, onBack, onTas
             </label>
             <button type="button" aria-label="下一期" disabled={end >= today} onClick={() => { shift(1); showEvidence(undefined); }}><Icon name="chevron-right" size={18}/></button>
           </div>
-          <ReportBody key={key} storageId={key} period={period} title={periodNames[period]} range={range} start={start} end={end} through={through}
+          <ReportBody key={key} storageId={key} chatDraft={initialPeriod===period&&initialDate===start?chatDraft:undefined} period={period} title={periodNames[period]} range={range} start={start} end={end} through={through}
             facts={facts} weeklyFacts={weeklyFacts} usage={usage} monthly={period === 'month' ? archive?.reports[start.slice(0, 7)] : undefined} open={(rows, button, claim, related) => {
               sourceButton.current = button;
               showEvidence({ rows, claim, related, selected: rows.length === 1 ? rows[0] : undefined });
@@ -226,15 +225,16 @@ export function WorkReports({ today, initialDate, projects, notes, onBack, onTas
   </section>;
 }
 
-function ReportBody({ storageId, period, title, range, start, end, through, facts, weeklyFacts, usage, monthly, open: showRecords }: {
-  storageId: string; period: ReportPeriod; title: string; range: string; start: string; end: string; through: string;
+function ReportBody({ storageId, chatDraft, period, title, range, start, end, through, facts, weeklyFacts, usage, monthly, open: showRecords }: {
+  storageId: string; chatDraft?:string; period: ReportPeriod; title: string; range: string; start: string; end: string; through: string;
   facts: ReportFact[]; weeklyFacts?: WeeklyFact[];
   usage: [string, ActivityUsage[string]][];
   monthly?: MonthlyActivityReport;
   open: (rows: ReportFact[], trigger: HTMLButtonElement, claim?: Claim, related?: Claim[]) => void;
 }) {
   const [draft, setDraft] = useState(() => loadDraft(storageId));
-  const [editing, edit] = useState(false);
+  const [incoming,accept] = useState(()=>draft.summary.includes(chatDraft||'')?undefined:chatDraft);
+  const [editing, edit] = useState(!!incoming&&!draft.finalizedAt);
   const [share, setShare] = useState(false);
   const [exportNames, setExportNames] = useState(false);
   const [error, setError] = useState('');
@@ -331,7 +331,7 @@ function ReportBody({ storageId, period, title, range, start, end, through, fact
         {reportEnd < end && <small className="qr-report-week-through">截至 {reportEnd.slice(5).replace('-', '/')}</small>}
         {draft.finalizedAt && <span className="qr-day-final">已定稿</span>}
         {draft.finalizedAt ? <button className="qr-report-primary" type="button" onClick={() => { if (save({ ...draft, finalizedAt: undefined, factIds: undefined, weeklyThrough: undefined })) edit(true); }}><Icon name="pencil" size={16}/>继续修订</button>
-          : <><button type="button" className="qr-report-primary" aria-expanded={editing} onClick={() => { setShare(false); edit(!editing); }}><Icon name="pencil" size={16}/>{editing ? '退出编辑' : '编辑汇报'}</button>
+          : <><button type="button" className="qr-report-primary" aria-expanded={editing} onClick={() => { setShare(false); if(editing)accept(undefined); edit(!editing); }}><Icon name="pencil" size={16}/>{editing ? '退出编辑' : '编辑汇报'}</button>
             <button type="button" disabled={editing || (daily ? noDayContent : !rows.length && !draft.summary.trim())} onClick={() => {
               const at = new Date().toISOString();
               const ids = rows.map(row => row.id);
@@ -342,6 +342,7 @@ function ReportBody({ storageId, period, title, range, start, end, through, fact
       </div>
     <article role="tabpanel" aria-labelledby={'qr-tab-' + period} id="qr-report-panel" className="qr-report-panel">
     {error && <p role="alert">{error}</p>}
+    {incoming && <p className="qr-report-muted" role="status">{draft.finalizedAt?'这期汇报已定稿。选择“继续修订”可带入 Chat 的总结，保留上版定稿。':draft.summary?'已在原摘要后附上 Chat 总结，保存草稿后生效。':'已带入 Chat 总结，保存草稿后生效。'}</p>}
     {delta&&delta.total>0&&<details className="qr-report-delta">
       <summary>定稿后有 {delta.total} 条变化<span>{[delta.added.length?'新增 '+delta.added.length:'',delta.changed.length?'更新 '+delta.changed.length:'',delta.removed?'不可用 '+delta.removed:''].filter(Boolean).join(' · ')}</span></summary>
       {[...delta.added,...delta.changed].slice(0,12).map(f=><button type="button" key={f.id} onClick={e=>showRecords([f],e.currentTarget)}>
@@ -386,9 +387,9 @@ function ReportBody({ storageId, period, title, range, start, end, through, fact
       const included = new Set(data.getAll('include'));
       const dailyOmitted = allDaily && Object.values(allDaily).flat()
         .filter(item => item.section !== 'context' && !included.has(item.id)).map(item => item.id);
-      if (save({ ...draft, dailyOmitted, summary: savedSummary, decisions: String(data.get('decisions')), next: String(data.get('next')) })) edit(false);
+      if (save({ ...draft, dailyOmitted, summary: savedSummary, decisions: String(data.get('decisions')), next: String(data.get('next')) })){accept(undefined);edit(false)}
     }}>
-      <label>汇报摘要<textarea name="summary" autoFocus={!!daily} defaultValue={draft.summary || generatedSummary} rows={daily ? 2 : 4}
+      <label>汇报摘要<textarea name="summary" autoFocus={!!daily} defaultValue={incoming?[draft.summary,incoming].filter(Boolean).join('\n\n'):draft.summary || generatedSummary} rows={daily ? 2 : 4}
         placeholder={daily ? '今天解决了什么问题，产生了什么影响？' : undefined}/></label>
       <label>我的判断<textarea name="decisions" defaultValue={draft.decisions} rows={daily ? 2 : 3}
         placeholder={daily ? '做了什么选择，为什么？' : undefined}/></label>

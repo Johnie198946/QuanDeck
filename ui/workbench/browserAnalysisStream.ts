@@ -7,7 +7,7 @@ interface LocalModelSession {
   destroy(): void;
 }
 interface LocalLanguageModel {
-  availability(options: LanguageOptions): Promise<string>;
+  availability(options?: LanguageOptions): Promise<string>;
   create(options: LanguageOptions & {
     initialPrompts: { role: 'system'; content: string }[];
     signal: AbortSignal;
@@ -26,7 +26,9 @@ async function readyModel(): Promise<LocalLanguageModel | undefined> {
   try {
     // The optional capability probe must not hold up the offline drafting path.
     const status = await Promise.race([
-      model.availability(chineseText),
+      // First check whether a model is already installed. A language-specific probe on
+      // an unavailable model can issue an unsupported-language error just by opening Chat.
+      model.availability().then(state=>state==='available'?model.availability(chineseText):state),
       new Promise<undefined>(resolve => { timer = setTimeout(() => resolve(undefined), 2500); }),
     ]);
     if (status === 'available') return model;

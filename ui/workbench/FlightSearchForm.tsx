@@ -50,6 +50,11 @@ function airportCatalog() {
     return [...airportGroups,...groups.values()];
   }).catch(error=>{catalogPromise=undefined;throw error;}));
 }
+/** Preserve a multi-airport city as an editable search term until a specific airport is picked. */
+export function airportDraft(place:string){
+  const group=airportGroups.find(g=>g.city===place);
+  return group?.airports.length===1?group.airports[0][0]:place;
+}
 const fold=(s:string)=>s.normalize('NFKD').replace(/\p{M}+/gu,'').toLocaleLowerCase();
 function AirportField({label,value,onChange,departure}:{label:string;value:string;onChange:(next:string)=>void;departure?:boolean}){
   const id=useId();

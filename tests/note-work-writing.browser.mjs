@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import {mkdir} from 'node:fs/promises';
+import {openProjectReading} from './fixtures/open-project-reading.mjs';
 const {chromium}=await import(process.env.QUANDECK_PLAYWRIGHT_MODULE||'playwright');
 const browser=await chromium.launch({channel:'chrome',headless:true});
 const page=await browser.newPage({viewport:{width:1440,height:920},timezoneId:'Asia/Shanghai',locale:'zh-CN'});
@@ -14,9 +15,11 @@ const button=(name,root=page)=>root.getByRole('button',{name,exact:typeof name==
 try{
   await page.goto(url);
   await button('帮你记').waitFor();
-  await page.evaluate(()=>{
+  await page.evaluate(async()=>{
+    const {localDataSource:api}=await import('/src/data/repository.ts');
+    const {projectId}=await api.createProject({name:'社区开放日'});
     const now=new Date().toISOString();
-    const note={id:'draft-work',title:'小组讨论',body:'',revision:1,createdAt:now,updatedAt:now,attachments:[],history:[],expansions:[],todos:[]};
+    const note={specProjectId:projectId,id:'draft-work',title:'小组讨论',body:'',revision:1,createdAt:now,updatedAt:now,attachments:[],history:[],expansions:[],todos:[]};
     localStorage.setItem('quandeck.personal-knowledge.v1',JSON.stringify({schema:1,decisions:[],notes:[note]}));
   });
   await page.reload();
@@ -24,7 +27,7 @@ try{
   const work=page.locator('.qn-work');
   const note=()=>page.evaluate(()=>JSON.parse(localStorage.getItem('quandeck.personal-knowledge.v1')).notes.find(n=>n.id==='draft-work'));
   const writer=page.locator('.qd-writer-content[contenteditable="true"]');
-  if(!await work.isVisible())await button(/小组讨论/).first().click();
+  await openProjectReading(page,'小组讨论');
   await work.waitFor();
   await shot('starter');
   await button('做复盘',work).click();
@@ -102,7 +105,7 @@ try{
   assert.doesNotMatch((await note()).body,/哪些事实和备选方案|今天要定下/);
   assert.doesNotMatch(await dialog.innerText(),/下一次开放日|quandeck|fields/);
   assert.match(await dialog.innerText(),/选路线/);
-  await dialog.getByRole('textbox',{name:'新项目名称'}).fill('社区开放日');
+  assert.equal(await dialog.getByRole('combobox',{name:'目标项目'}).locator('option:checked').innerText(),'社区开放日');
   await button('仅保存任务',dialog).click();
   await dialog.waitFor({state:'hidden'});
   await page.getByText(/仅保存任务，尚未派发/).first().waitFor();
@@ -150,7 +153,7 @@ try{
   await row.getByText(/请现场负责人/).waitFor();await shot('idea-done');
   const original=(await note()).body;
   await page.reload();await button('帮你记').click();
-  if(!await work.isVisible())await button(/小组讨论/).first().click();
+  await openProjectReading(page,'小组讨论');
   await row.getByText(/请现场负责人/).waitFor();
   assert.equal(await idea.inputValue(),ideaText);
   assert.equal((await note()).body,original);

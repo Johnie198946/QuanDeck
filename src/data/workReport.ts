@@ -6,6 +6,7 @@ import { legacyNoteSources } from './noteTaskSource';
 import { reportNoteEdits, type KnowledgeNote } from './knowledgeNotes';
 import type { ActivityReview } from './activityReview';
 
+export const reportDraftPrefix='quandeck.work-report-drafts.v1:';
 export type ReportPeriod = 'day' | 'week' | 'month';
 export type Kind = 'progress' | 'decision' | 'request' | 'submission' | 'accepted' | 'revision' | 'done' | 'block' | 'note' | 'idea';
 export const kindLabels: Record<Kind, string> = {

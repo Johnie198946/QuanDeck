@@ -28,7 +28,7 @@ const emptyNotes:KnowledgeNote[]=[];
 type Target={projectId:string;taskId:string};
 type Props={
   projects:Snapshot[];origin:TaskProgressOrigin;notes?:KnowledgeNote[];initial?:Target;
-  date?:string;prepare?:()=>Promise<unknown>;onDismiss:()=>void;
+  date?:string;prepare?:()=>Promise<unknown>;onDismiss:()=>void;initialText?:string;onSaved?:(projectId:string,taskId:string)=>void;
 };
 type Row=ReturnType<typeof subprojectOverview>['loose'][number];
 
@@ -44,7 +44,7 @@ function entries(project:Snapshot,opts:Pick<Props,'origin'|'notes'>,lookup:Retur
   }
   return {project,groups:all,updates,linked};
 }
-export function ProgressDialog({projects,origin,initial,notes:attached,date,prepare,onDismiss}:Props){
+export function ProgressDialog({projects,origin,initial,notes:attached,date,prepare,onDismiss,initialText,onSaved}:Props){
   // The project directory can open this dialog before a notebook is mounted.
   const [restored,setRestored]=useState(emptyNotes);
   useEffect(()=>{
@@ -92,6 +92,13 @@ export function ProgressDialog({projects,origin,initial,notes:attached,date,prep
   const active=group?.tasks.find(row=>row.task.id===target?.taskId)??group?.tasks.find(t=>!t.done)??group?.tasks[0];
   const taskId=active?.task.id;
   const key=JSON.stringify([projectId,taskId]);
+  const seed=useRef(initialText);
+  useEffect(()=>{
+    if(!seed.current||!taskId||!projectId)return;
+    const text=seed.current;seed.current=undefined;
+    const id=crypto.randomUUID();
+    setDrafts(prev=>prev[key]?prev:{...prev,[key]:{id,text}});
+  },[key,taskId,projectId]);
   const draft=drafts[key],value=draft?.text??'';
   const history=selected?.updates.get(taskId)??[];
   const nextSteps=history.filter(row=>row.nextStep);
@@ -120,6 +127,7 @@ export function ProgressDialog({projects,origin,initial,notes:attached,date,prep
       switchTo(projectId,taskId);
       toast('已记录到「'+active.task.title+'」');
       try{await refreshProjects();}catch{setIssue('已保存进展，请重新打开项目查看最新记录。');}
+      onSaved?.(projectId,taskId);
     }catch(error){setIssue(error instanceof Error?error.message:'进展暂时未保存。');}
     finally{pending.current=false;setSaving(false);}
   }

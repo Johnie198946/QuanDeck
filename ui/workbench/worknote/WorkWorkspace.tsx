@@ -1,3 +1,5 @@
+import {useWorkspaceChat} from '../../../src/components/chat/context';
+import {routesToWorkspace} from '../../../src/data/chat/commands';
 import {DocumentImpact} from '../DocumentImpact';
 import {FormatPane,type FormatSource} from '../studio/FormatPane';
 import {NoteSidebar,useNoteSidebar} from '../studio/StudioInspector';
@@ -192,12 +194,18 @@ export function WorkWorkspace({note,notes,back,formatting,progressId,openTask}:T
    if(q){void send({text:s,quote:q});return}
    update({...draft,action:k as WorkAction});askFocus();
  }
+ const chat=useWorkspaceChat();
  async function send(d:ChatDraft,reference?:NoteReference){
    if(guard.current||locked||job||!d.text.trim())return;
    guard.current=true;
    try{
      const formatted=format?await formatting.flush():undefined;
      const saved=formatted||await w.flush();
+     if(chat&&!pending&&!d.quote&&!d.action&&!reference&&routesToWorkspace(d.text,'note')){
+       chat.ask(d.text.trim(),{noteId:saved.id,projectId:info.owner?.project});
+       if(currentDraft.current===d)update({text:''});
+       return;
+     }
      const q=d.quote;
      if(q&&!w.current.current.blocks.some(b=>b.id===q.id&&b.text===q.before))throw Error('原选段已改动，请重新选择。');
      const table=pending?.data.type==='matrix'?pending.data:undefined;

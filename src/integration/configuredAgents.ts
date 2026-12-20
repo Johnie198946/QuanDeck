@@ -98,6 +98,14 @@ export function toolForAgent(agent: Agent): ToolId | undefined {
 export function applicationAgentEntries(records:ConfiguredAgent[]) {
   return [...new Set(records.map(entry=>entry.agentId || entry.tool))].map(id=>records.find(entry=>(entry.agentId || entry.tool)===id && entry.scope==='application') ?? records.find(entry=>(entry.agentId || entry.tool)===id)!);
 }
+export function configuredAgentOptions(snapshotAgents: Agent[], configured: ConfiguredAgent[]) {
+  const ids = new Set(configured.map(entry => entry.agentId || entry.tool));
+  const agents = [...ids].flatMap(id => {
+    const agent = snapshotAgents.find(entry => entry.id === id);
+    return agent ? [agent] : [];
+  });
+  return [...agents, ...snapshotAgents.filter(agent => agent.custom && !ids.has(agent.id))];
+}
 export function useConfiguredAgents(snapshotAgents: Agent[]) {
   const [configured, setConfigured] = useState(getConfiguredAgents);
   const [tested, setTested] = useState(getTestedConnections);
@@ -107,11 +115,7 @@ export function useConfiguredAgents(snapshotAgents: Agent[]) {
     return () => { for (const name of [EVENT, "quandeck:gateway-tested", "quandeck:gateway-settings", "storage"]) window.removeEventListener(name, update); };
   }, []);
   const identities = [...new Set(configured.map((entry) => entry.agentId || entry.tool))];
-  const agents = identities.flatMap(id => {
-    const agent = snapshotAgents.find(entry => entry.id === id);
-    return agent ? [agent] : [];
-  });
-  agents.push(...snapshotAgents.filter((agent) => agent.custom && !agents.some((current) => current.id === agent.id)));
+  const agents = configuredAgentOptions(snapshotAgents,configured);
   const profileLabels=Object.fromEntries(identities.map(id=>[id,applicationAgentProfileLabel(id,configured)]));
   return { configured:applicationAgentEntries(configured), reusableProfiles:reusableAgentProfiles(configured).profiles, tested, agents, profileLabels };
 }

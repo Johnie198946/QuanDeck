@@ -315,6 +315,9 @@ test('Codex catalog errors are attributed to model availability even during hand
 });
 
 test('Codex workspace discovery and an acknowledged model timeout keep their own stages', () => {
+  const failed = diagnoseConnection('handshake', new Error('workspace routing discovery failed'), 'codex');
+  assert.equal(failed.code, 'CODEX_WORKSPACE_UNAVAILABLE');
+  assert.equal(failed.stage, 'handshake');
   const discovery = diagnoseConnection('handshake', new Error('workspace routing discovery timed out'), 'codex');
   assert.equal(discovery.code, 'CODEX_WORKSPACE_TIMEOUT');
   assert.equal(discovery.stage, 'handshake');

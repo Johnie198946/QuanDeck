@@ -1,4 +1,4 @@
-import {fencedBlock,readSentence,readableCard,sentenceBlock,type SentenceBlock} from '../../src/data/sentenceCards';
+import {fencedBlock,readSentence,readableCard,sentenceBlock} from '../../src/data/sentenceCards';
 import {SavedSentence} from '../../src/components/knowledge/SentenceMaker';
 import questionLimits from '../../desktop/app/question-limits.json';
 import {useLayoutEffect,useRef,useState,type ReactNode,type RefObject} from 'react';
@@ -11,24 +11,11 @@ import {CheckFlightDialog,FlightItineraryCard,storedSearchResults} from './Check
 import {useReadingDetail} from './ReadingDetailContext';
 import './note-blocks.css';
 
-export const blockTypes={idea:'想法',path:'思路',task:'任务',calendar:'日历',booking:'预订',route:'路线',flight:'航班'} as const;
-export type BlockKind=keyof typeof blockTypes;
+import {blockPattern,blockTypes,decodeNoteBlock as decode,type Block,type BlockKind,type Properties} from '../../src/data/noteBlocks';
+export {blockTypes,type BlockKind} from '../../src/data/noteBlocks';
 export const blockIcons:Record<BlockKind,IconName>={idea:'bulb',path:'merge',task:'check-square',calendar:'calendar',booking:'bookmark',route:'map',flight:'airplane'};
-type Properties=Record<string,string>;
-type Block={id:string;kind:BlockKind;fields:Properties;steps:Properties[]};
 type Upload=(files:File[])=>Promise<OutputAttachment[]>;
 import {MonthGrid,localTime} from './MonthGrid';
-const fieldMap=(value:unknown):value is Properties=>!!value && typeof value==='object' && !Array.isArray(value) && Object.values(value).every(v=>typeof v==='string');
-function decode(raw:string):Block|SentenceBlock|undefined {
-  const sentence=readSentence(raw);
-  if(sentence)return sentence;
-  try{const b=JSON.parse(raw);
-    if(b && Object.prototype.hasOwnProperty.call(blockTypes,b.kind) && typeof b.id==='string' && fieldMap(b.fields) && Array.isArray(b.steps) && b.steps.every(fieldMap))return b;
-  }catch{/* A hand-edited code block can remain ordinary Markdown. */}
-}
-// Inline ideas use a code span so surrounding prose, emphasis, list items and table cells
-// keep their position when Markdown is reopened. Existing standalone blocks keep their fence.
-const blockPattern = /^\x60{3}quandeck[ \t]*\r?\n([^\n]+)\r?\n\x60{3}[ \t]*$|\x60quandeck-idea:([^\x60\r\n]+)\x60/gm;
 const inlinePrefix = 'quandeck-idea:';
 function inlineIdeaData(value:string) {
   if (!value.startsWith(inlinePrefix)) return;
@@ -111,9 +98,12 @@ export function savedReceiptFlightQueries(body:string) {
   return saved;
 }
 
+export function flightBlockMarkdown(id:string,fields:Properties){
+  return fencedBlock(JSON.stringify({id,kind:'flight',fields,steps:[]}));
+}
 export function saveReceiptFlightInBody(body:string,key:string,fields:Properties) {
   const id='receipt-flight:'+key;
-  const markdown=fencedBlock(JSON.stringify({id,kind:'flight',fields,steps:[]}));
+  const markdown=flightBlockMarkdown(id,fields);
   for(const match of body.matchAll(blockPattern)){
     const block=decode(match[1] ?? match[2]);
     if(block?.kind==='flight' && block.id===id)

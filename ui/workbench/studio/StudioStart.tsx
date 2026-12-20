@@ -1,3 +1,5 @@
+import {useWorkspaceChat} from '../../../src/components/chat/context';
+import {routesToWorkspace} from '../../../src/data/chat/commands';
 import {asksForCard} from '../../../src/data/sentenceProjection';
 import {CardButton,SentenceMaker} from '../../../src/components/knowledge/SentenceMaker';
 import {PromptButton} from '../../../src/components/ui/ai/PromptButton';
@@ -6,6 +8,7 @@ import {useState,useRef,useId} from 'react';
 import {Icon} from '../../../src/components/ui/Icon';
 import {useWorkdeck} from '../../../src/state/WorkdeckContext';
 import {blankNote} from '../../../src/components/knowledge/noteDraft';
+import {studioIntents as options} from '../../../src/data/studioIntents';
 import {createStudio,submitStudio} from '../../../src/data/studioStore';
 import {Radial,toolNames,type WritingTool} from '../worknote/Radial';
 import {TripSetup} from './TripSetup';
@@ -21,12 +24,7 @@ import '../worknote/worknote.css';
 import './studio.css';
 import './composer.css';
 
-const options=[
-  {label:'记下灵感',hint:'从一张白纸开始',kind:'灵感笔记',placeholder:'写下一闪而过的想法…'},
-  {label:'做研究报告',hint:'从数据到结论',kind:'研究报告',placeholder:'你在研究什么？已有哪些数据或资料？'},
-  {label:'规划旅行',hint:'从想法到出发',kind:'旅行手册',placeholder:'想到哪里，想怎么玩？时间、兴趣或一张照片里的地点都可以…'},
-  {label:'准备工作汇报',hint:'从进展到下一步',kind:'工作汇报',placeholder:'告诉我做了什么、进展和需要协调的事…'}
-] as const;
+
 const prompts=['想找一条冬天能拍雪景的铁路线','日本，想慢慢玩三天','分析开户用时变化'];
 type Draft={tool?:Exclude<WritingTool,'card'|'calendar'>;intent:number;text:string;clips:Clip[];work?:Membership};
 function readDraft(key:string):Draft{
@@ -74,8 +72,9 @@ export function StudioStart({open,dispatch,onNotes}:{open:(id:string)=>void;onNo
     try{
       const direct=mode==='record';
       const membership=direct||mode==='note'&&!!(draft.work||draft.tool)?work:undefined;
+      const format=options[i]?.kind;
       const note=await createStudio(blankNote(),question,!!trip,direct,
-        i===1?'研究报告':i===3?'工作汇报':i===0?'灵感笔记':undefined,clips,undefined,membership,trip);
+        format==='旅行手册'?undefined:format,clips,undefined,membership,trip);
       reset();
       open(note.id);
       if(!direct){
@@ -85,8 +84,14 @@ export function StudioStart({open,dispatch,onNotes}:{open:(id:string)=>void;onNo
     }catch(error){if(trip)throw error;toast(error instanceof Error?error.message:'笔记未保存，请重试','error')}
     finally{busy(false);lock.current=false}
   }
-  const together=()=>draft.tool?void start('note'):asksForCard(value)?
+  const chat=useWorkspaceChat();
+  const together=()=>{
+    if(chat&&intent===-1&&!draft.tool&&!draft.work&&!clips.length&&routesToWorkspace(value,'start')){
+      chat.ask(value);reset();return;
+    }
+    return draft.tool?void start('note'):asksForCard(value)?
     makeCard(true):void start(travel?'ideas':'note');
+  };
   const payload=[value,...clips.map(c=>[c.url,c.body].filter(Boolean).join('\n'))].filter(Boolean).join('\n');
   return <section className={'qds-start'+(compact?' compact':'')} aria-label="帮你记">
     {!compact&&<h1><span className="qds-quill"><InkArt/></span>今天想记点什么？</h1>}

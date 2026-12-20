@@ -5,6 +5,7 @@ import path from "node:path";
 import {
   captureExperience,
   listExperiences,
+  workspaceExperiences,
   reconcileReviewEvidence,
   recordExperienceOutcome,
   reviseExperience,
@@ -150,6 +151,12 @@ async function lifecycle() {
     });
     await save("乘坐新干线忘了预订指定席。", project("train"));
     await syncExperiences({ now: new Date("2026-01-01T12:00:00Z") });
+    const signal = new AbortController().signal;
+    assert.deepEqual(await workspaceExperiences([], signal), await own());
+    const scoped = await workspaceExperiences([projectId, projectId, 'absent'], signal);
+    assert.deepEqual(scoped.filter(e => e.scope === 'project'), (await p()).filter(e => e.scope === 'project'));
+    assert.deepEqual(scoped.filter(e => e.scope === 'device'), await own());
+    await assert.rejects(workspaceExperiences([projectId], AbortSignal.abort()), {name:'AbortError'});
     const mirror = store.readExperiencePart("s:" + projectId);
     assert.match(mirror.raw, /在陶艺作品入窑前，应核对釉料编号/);
     assert.match(mirror.raw, /提前预订指定席/);

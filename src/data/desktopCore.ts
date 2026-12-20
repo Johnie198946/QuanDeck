@@ -20,6 +20,7 @@ export { reusableAgentProfiles } from '../integration/agentProfiles';
 export { isDirectionRetrospective } from './discussionAuthority';
 export { settledDiscussion } from './settledDiscussion';
 export { discussionContextIssue } from './discussionContext';
+export { buildKnowledgeIndex } from './knowledgeIndex';
 export { projectKnowledgeCandidates } from './projectKnowledgeCandidates';
 export { projectAnalysisSchema, readProjectAnalysis } from './projectAnalysis';
 

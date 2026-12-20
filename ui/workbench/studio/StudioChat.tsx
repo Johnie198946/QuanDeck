@@ -1,3 +1,5 @@
+import {useWorkspaceChat} from '../../../src/components/chat/context';
+import {routesToWorkspace} from '../../../src/data/chat/commands';
 import {findVenue} from '../../../src/data/placeContinuity';
 import {useWorkdeck} from '../../../src/state/WorkdeckContext';
 import {checkProposal} from '../../../src/data/tripBrief';
@@ -245,12 +247,16 @@ export function StudioChat({hidden,job,close,quote,clear}:{hidden:boolean;job:Jo
   const near=useRef(true);
   const travel=studio.kind==='travel'||travelIntent(text),busy=!!job;
   const latest=studio.turns.at(-1);
+  const chat=useWorkspaceChat();
   const send=(action?:StudioMode)=>{
     const choice=action||(reference?'note':tool==='photo'&&travel?'explore':tool?'note':planIntent(text)?'plan':travel?'consult':'note');
     const q=text.trim()||(choice==='write'?'把对话和我的想法整理成一篇完整文档。':
       choice==='plan'?'结合我的想法和已选地点给出逐日行程建议，核对路线、费用和衔接。':
       choice==='explore'?'根据我想玩的，找 6 个值得去的地点，带上真实照片和玩法。':'');
     if(!q||busy){field.current?.focus();return}
+    if(chat&&!action&&!tool&&!quote&&!reference&&routesToWorkspace(q,'note')){
+      chat.ask(q,{noteId:note.id});change('');return;
+    }
     const prefix=tool==='photo'?'找真实配图和原始链接，附照片来历与简要说明。':tool==='research'?'请查找相关资料，核实出处，列出原文链接。':'';
     const content=[quote&&'引用正文「'+quote+'」',prefix,q].filter(Boolean).join('\n');
     if(content.length>6000){notify('引用和问题合计请控制在 6000 字以内。',true);return}

@@ -1,0 +1,206 @@
+import {strikeIntent} from '../workspaceQuestion';
+import {normalizeTimeText, noteTodoTime} from '../noteTodoDue';
+import {dateInZone, nextDate, timeInZone} from '../timeline';
+import {reportRange} from '../workReport';
+import type {Period,Query,ReadKind} from './catalog';
+
+const past=/历史|过往|以往|之前|以前|往年|原来|上次|上回|曾经|过去|参考我|根据我|结合我|我的记录|从记录|我记过|去过|住过|我做过|我写过|去年|前年|此前|近期|已保存|旧[的方案稿资料]|复用|借鉴|跨项目|工作台|全局/iu;
+const trip=/旅行|旅游|行程|攻略|出行|酒店|机票|航班|景点|住宿|路线|交通|目的地|出游|自由行|想去|徒步|自驾|游玩|车票|民宿|温泉|去过|旅程|出差|住过|游记|游览|(?:上次|之前|去年|上回|曾经|以前)(?:我|我们)?去.{2,14}(?:花了|预算|费用|住哪|玩了|吃了|买了)|trip|travel/iu;
+const summary=/周报|月报|日报|年报|季报|干过什么|工作(?:总结|回顾|汇报|复盘|小结|报告|情况|进度怎么样|成果总结)|(?:总结|回顾|盘点|复盘|梳理|整理).{0,12}(?:工作|进度|进展|做了|项目|成果)|(?:今天|昨天|本周|上周|这周|最近|本月|上月|上个月|今年|去年).{0,9}(?:总结|汇报|回顾|做了(?:些)?什么|做了哪些|做了啥|干了什么|做了多少|有哪些产出|忙了啥|干了啥|忙了什么|完成了什么|完成了哪些(?:工作|事项|成果)|进展如何)|工作.{0,8}(?:总结|回顾|汇报|复盘|小结|盘点|整理成)|(?:这周|本周|上周|今天|昨天|上个?月|本月|上半年|下半年|季度|今年|去年|过去.{1,4}[天周月年]).{0,10}(?:做过的事|做了哪些事|忙了什么|干了哪些事)|work summary|weekly report/iu;
+export const referenceIntent=(s:string)=>past.test(s)||/工作参考|新(?:的)?(?:工作|项目|方案|任务|行程).{0,12}(?:参考|建议|风格|启发)|参考.{0,12}(?:方案|案例|记录|项目|做法|笔记|资料|旅行|行程|出行|攻略)/u.test(s);
+export const summaryIntent=(s:string)=>summary.test(s)&& !/(?:总结|汇报).{0,3}(?:模板|怎么写|格式|范文)/u.test(s);
+export const travelIntent=(s:string)=>trip.test(s);
+export const quoted=(s:string)=>Array.from(s.matchAll(/[《「“"]([^》」”"\n]{1,120})[》」”"]/gu),m=>m[1].trim()).filter(Boolean);
+/** A name contained in a longer matched title is not a second target. Keep genuinely ambiguous matches. */
+export function namedRows<T>(rows:T[],label:(row:T)=>string,text:string){
+  const norm=(s:string)=>s.trim().normalize('NFKC').toLowerCase();
+  const literal=new Set(quoted(text).map(norm)),raw=norm(text.replace(/[《「“"][^》」”"\n]{1,120}[》」”"]/gu,' '));
+  const hits=rows.map(row=>({row,name:norm(label(row)||'')}))
+    .filter(({name})=>name&&(literal.has(name)||name.length>=2&&raw.includes(name)));
+  const unique=[...new Set(hits.map(v=>v.name))];
+  return hits.filter(({name})=>literal.has(name)||!unique.some(s=>s.length>name.length&&s.includes(name))).map(v=>v.row);
+}
+/** A project named explicitly must not silently turn into a workspace-wide request. */
+export function projectSubject(text:string){
+  const quotedName=text.match(/(?:项目\s*[《「“"]([^》」”"]+)[》」”"]|[《「“"]([^》」”"]+)[》」”"]\s*项目)/u);
+  if(quotedName)return (quotedName[1]||quotedName[2]).trim();
+  const prefix=text.split('项目')[0];
+  if(!prefix||prefix===text||/[《「“"、，,；;。]/.test(prefix))return;
+  const name=prefix.replace(/^(?:请问|请你?|把|帮我|给我|替我|看看|查看|列出|查一下|查查|我想|我在|我们|我的?|关于|有关|查询|一下|根据|参考|结合|用|以前|上次|之前|历史|以往|过去|这次|总结|盘点|复盘|整理|回顾|梳理|分析|统计|这周|这月|本周|本月|今日|昨日|今天|昨天|今年|去年|上上?周|上个?月|[上下]?半年|(?:[上本这]个?|第?[一二三四1-4])季度|最近|近|[一二三四五六七八九十两\d]+个?(?:星期|天|周|月|年|日)|的|在|给|对|\s)+/u,'').trim();
+  if(name.length<2||name.length>40||/和|以及|跟|还有|或者|比较|多少|哪|是否|有没有|了几|什么|相关|不同|参与|负责|完成/.test(name))return;
+  if(/(?:的|个|全部|所有|当前|本次|其他|其余|新建|做过|过去|工作|进行|近期|历史|手头|我有|参加|管理|立项|看下|查找|待办|归档|团队|进行中|启动|在做|跟进|在执行|运行中|执行中|新增|子|新|季度|年度|月度|周度|星期|周末|活跃|这些|重点)$/.test(name))return;
+  return name;
+}
+export const localZone=()=>Intl.DateTimeFormat().resolvedOptions().timeZone;
+export const todayIn=(now=Date.now(),zone=localZone())=>dateInZone(now,zone);
+
+function day(year:number,month:number,d:number){
+  const raw=[year,String(month).padStart(2,'0'),String(d).padStart(2,'0')].join('-');
+  const date=new Date(raw+'T12:00:00Z');
+  if(!Number.isFinite(date.getTime())||date.toISOString().slice(0,10)!==raw)throw Error('没有这个日期，请核对年月日。');
+  return raw;
+}
+const whole=(start:string,end=start):Period=>{
+  if(start>end)throw Error('起始日期晚于结束日期，请核对后再查。');
+  return {start,end};
+};
+export function periodFor(input:string,today:string):Period|undefined{
+  const s=normalizeTimeText(input),y=Number(today.slice(0,4)),m=Number(today.slice(5,7));
+  const year=/前年/.test(s)?y-2:/去年/.test(s)?y-1:/明年/.test(s)?y+1:y;
+  const dates=Array.from(s.matchAll(/(?<![\d./-])(?:(\d{4})[-年/])?(\d{1,2})[-月/](\d{1,2})(?![\d/-])(?:日|号)?/gu))
+    .filter(m=>!/^\s*(?:天|周|个月|小时|分钟|人|位|家|项|个任务)/u.test(s.slice(m.index!+m[0].length)));
+  if(dates.length){
+    const [,a,b,c]=dates[0],first=day(Number(a||year),Number(b),Number(c));
+    const tail=s.slice(dates[0].index!+dates[0][0].length);
+    if(dates[1]&&/^\s*(?:到|至|~|—|–|-)/u.test(tail)){
+      const [,e,f,g]=dates[1];
+      return whole(first,day(Number(e||a||year),Number(f),Number(g)));
+    }
+    const end=tail.match(/^\s*(?:到|至|~|—|–|-)\s*(\d{1,2})[日号]/u);
+    return whole(first,end?day(Number(a||year),Number(b),Number(end[1])):/(?:以来|至今|到现在)/.test(tail)?today:first);
+  }
+  const recent=s.replace(/(最近|过去|近)半年/gu,(_,p)=>p+'6个月').replace(/([近去这])([一二两三四五六七八九十])个(?=月|星期|周|年)/gu,(_,a,b)=>a+('零一二三四五六七八九十'.indexOf(b.replace('两','二')))+'个')
+    .match(/(?:最近|近|过去|这)\s*(\d+)\s*(?:个)?(天|周|星期|月|年)/u);
+  if(recent){
+    const n=Number(recent[1]);
+    if(n<1||n>3650)throw Error('请核对时间范围。');
+    const unit=recent[2];
+    const months=n*(unit==='年'?12:1);
+    const lastDay=new Date(Date.UTC(y,m-months,0)).getUTCDate();
+    const start=unit==='月'||unit==='年'?new Date(Date.UTC(y,m-1-months,Math.min(lastDay,Number(today.slice(-2)))+1)).toISOString().slice(0,10):
+      nextDate(today,1-n*(unit==='周'||unit==='星期'?7:1));
+    return whole(start,today);
+  }
+  const offset=({前天:-2,昨天:-1,昨日:-1,今天:0,今日:0,明天:1,明日:1,后天:2} as Record<string,number>)[s.match(/前天|昨天|昨日|今天|今日|明天|明日|后天/u)?.[0]||''];
+  if(offset!==undefined)return whole(nextDate(today,offset));
+  const week=s.match(/(上上|上|下|这|本)(?:个)?(?:星期|礼拜|周)([一二三四五六日天](?!\s*报))?/u);
+  if(week){
+    const range=reportRange(nextDate(today,week[1]==='上上'?-14:week[1]==='上'?-7:week[1]==='下'?7:0),'week');
+    if(week[2])return whole(nextDate(range.start,Math.min('一二三四五六日天'.indexOf(week[2]),6)));
+    return range;
+  }
+  if(/上上个?月|上个月|上月/.test(s)){
+    const last=nextDate(reportRange(today,'month').start,-1);
+    return reportRange(/上上/.test(s)?nextDate(reportRange(last,'month').start,-1):last,'month');
+  }
+  if(/下个?月/.test(s))return reportRange(nextDate(reportRange(today,'month').end,1),'month');
+  if(/本月|这个月|当月/.test(s))return reportRange(today,'month');
+  const yr=Number(s.match(/(\d{4})年/u)?.[1]||year);
+  const month=s.match(/(?<!\d)(\d{1,2})月/u);
+  if(month)return reportRange(day(yr,Number(month[1]),1),'month');
+  if(/上半年|下半年/.test(s))return /上半年/.test(s)?whole(day(yr,1,1),day(yr,6,30)):whole(day(yr,7,1),day(yr,12,31));
+  const quarter=s.match(/(?:第?([一二三四1-4])|([本这上])个?)季度/u);
+  if(quarter||/季度(?:工作)?(?:总结|报告|复盘)|季报/.test(s)){
+    const num=quarter?.[1]?Number(quarter[1])||'一二三四'.indexOf(quarter[1])+1:Math.ceil(m/3)-(quarter?.[2]==='上'?1:0);
+    const start=new Date(Date.UTC(yr,(num-1)*3,1)).toISOString().slice(0,10);
+    return whole(start,new Date(Date.UTC(yr,num*3,0)).toISOString().slice(0,10));
+  }
+  if(/去年|今年|全年|前年|[12]\d{3}年|年报|年度/.test(s))return whole(day(yr,1,1),day(yr,12,31));
+  if(/最近|近期|这几天|过去一周/.test(s))return whole(nextDate(today,-6),today);
+  if(/日报|每日/.test(s))return whole(today);
+  if(/月报/.test(s))return reportRange(today,'month');
+  if(/周报|weekly report/iu.test(s))return reportRange(today,'week');
+}
+const statusOf=(s:string)=>/已完成.{0,18}(?:未完成|待办|受阻|进行中|下一步|进展|风险)|(?:未完成|受阻|待办|进行中).{0,12}已完成/.test(s)?undefined:/未完成|没做完|还没|未处理|未结束|没完成|待完成/.test(s)?'open':
+ /已完成|完成了哪些|完成的|已结束/.test(s)?'done':/进行中|执行中|运行中/.test(s)?'running':undefined;
+
+export function classify(s:string):ReadKind {
+  if(strikeIntent.test(s))return 'checklist';
+  if(/个人批注|笔记批注|我写的批注|我的批注|查.{0,8}批注|看.{0,8}批注|有哪些批注|批注记录/.test(s))return 'annotations';
+  if(/知识库|Obsidian|Markdown 库/iu.test(s)&&/搜|查找|查询|关于|找找|参考|摘录|检索|查一下/.test(s))return 'vault';
+  if(/(?:已保存|历史|以前|上次|过往|定稿|之前的|查找|查阅).{0,6}(?:日报|周报|月报|工作汇报)|(?:日报|周报|月报|工作汇报).{0,6}(?:定稿|历史版本|原稿|草稿|未定稿)/.test(s))return 'history';
+  if(summaryIntent(s))return 'summary';
+  if(/附件|查文件|文件原文|文件内容|找文件|文件列表/.test(s))return 'files';
+  if(/收藏的笔记|收藏了什么笔记|星标笔记/.test(s))return 'collection';
+  if(trip.test(s))return 'travel';
+  if(/项目对话|聊天记录|讨论记录|对话历史|以前的对话|问答记录|对话记录|聊过|说过/.test(s))return 'discussions';
+  if(/资料收藏|收藏夹|我的收藏|收藏过|收藏的|已收藏/.test(s))return 'collection';
+  if(/以前的版本|修改历史|之前的版本|版本历史|修订|原稿|历史版本|修改记录/.test(s))return 'history';
+  if(/收件箱|已返回|正在执行|谁在执行|等我决策|排队|等待执行|Agent.{0,5}(?:在忙|在做|运行中|在执行)|告警|需[要我]*处理|帮你盯|等我确认|等我回复|运行情况/iu.test(s))return 'monitor';
+  if(/日程|待办|日历|安排了什么|有何安排|有什么安排|有什么会|今天要做|明天要做|今天做什么|今日安排/.test(s))return 'agenda';
+  if(/成果库|交付|验收|已有成果|成果笔记/.test(s))return 'results';
+  if(/经验|教训|习惯|偏好|记忆/.test(s)&&!/新(?:的)?(?:工作|项目|任务)|可复用|复用到/.test(s))return 'memory';
+  if(/画布|灵感|帮你想|工作流|方法模板/.test(s))return 'ideas';
+  if(referenceIntent(s)&&/参考|建议|复用|借鉴|怎么做|新的|新项目|方案|延续|思路|做法|案例/.test(s))return 'reference';
+  if(/全局搜索|帮你找|(?:查找|搜索|检索|搜一?下|搜搜|找一下|找找)/.test(s))return 'search';
+  if(/笔记|帮你记|记录了哪些/.test(s))return 'notes';
+  if(/任务|进展|进度|延期|阻塞|甘特|台账|风险/.test(s))return 'tasks';
+  if(/项目|帮你管/.test(s))return 'projects';
+  if(/首页|工作台概览|所有模块|有哪些功能|能做什么/.test(s))return 'overview';
+  if(past.test(s))return 'reference';
+  return 'general';
+}
+/** New destinations and new task titles are not filters on the earlier evidence. */
+export function historySubject(text:string){
+  const transition=/(?:[，,。；;]\s*|用来|用于|帮我|然后|再|让我|为我|作为|给我|作为参考|给|为|推荐|考虑|[，,。；;]\s*帮我)(?=(?:下次|下回|下一|这次|明年|明天|准备|规划|制定|设计|安排|策划|计划|新(?:的|工作|项目|任务|方案|行程|旅行)|下个?月|下周|[0-9]{1,4}[年月]\d{1,2}))/u;
+  const split=text.search(transition);
+  if(split>0&&referenceIntent(text.slice(0,split)))return text.slice(0,split);
+  return text;
+}
+function historicalTopic(text:string,kind:ReadKind){
+  if(kind==='summary'||kind==='reference'){
+    const about=text.match(/(?:关于|有关|包含|涉及|以)\s*([^，,。；;《》]{2,32}?)(?:的|为主题的?)(?:工作|项目|进展|周报|日报|月报|总结|复盘|记录|资料|笔记)/u);
+    if(about&&!/之前|以往|以前|其他|历史|所有|过去|最近|本周|这周/.test(about[1]))return about[1].trim();
+  }
+  if(kind!=='travel')return;
+  const earlier=text.replace(/(?:\d{4}年|今年|去年|前年|上周|上个?月|[一二三四五六七八九十\d]{1,3}月)(?:[一二三四五六七八九十\d]{1,3}[日号])?/gu,'以前');
+  const found=earlier.match(/(?:上次|上回|曾经|之前|以前|以往|去过|住过|历史|过往|曾去|关于|过去|查查|看看|查询|查找|搜索|找找)(?:上次|上回|曾经|之前|以前|以往|过去|我|到|在|去过|去|的|那次|有关|关于|记录中|笔记里|旅行中|出差去)*\s*([\p{L}· -]{2,24}?)(?=那次|期间|的时候|时[去住吃有]|之旅|(?:的|出差的?)?(?:经验|开销|花了|预算|费用|玩了|吃了|买了|住哪|游记|旅行|旅游|行程|攻略|住宿|旅程|景点|酒店|出差|路线|交通|机票|航班|民宿|住过|住的|住在|自由行|玩了|吃过|有什么|有哪些|哪里|还有)|[？?吗，,。！]|$)/u);
+  const value=found?.[1].trim().replace(/的$/u,'');
+  if(value&&!/(?:记录|以往|之前|以前|过去|所有|全部|曾经|旅游|行程|旅行|攻略|航班|酒店|资料|历史|有哪些|什么|哪里|哪儿|我的|参考|规划|建议|想去|推荐|游记|收藏|想法|下次|去过|地方|笔记|工作|景点|安排|总结|怎么|如何|几次|哪[几些个家]|五一|国庆|春节|周末|出差|经验|相关|出游|最近|出行|计划|一起|记录里|还记得|可以|目的地)/u.test(value))return value;
+}
+function extractTerm(text:string,kind:ReadKind){
+  const topic=historicalTopic(text,kind);
+  if(topic)return topic;
+  if(kind==='files'){
+    const word=text.match(/(?:附件|文件)(?:里面|里|内|中|正文|内容|当中|的)*(?:查找|查询|搜索|查|找找|找|搜|提到|包含)(?:一下|过)?[：:\s]*(.+?)(?:的(?:附件|文件|内容|资料|记录))?[。？！?]*$/u)?.[1];
+    if(word&&!/什么|哪些|有[没无]|一下|多少/.test(word))return word.trim();
+  }
+  const term=text.match(/(?:全局搜索|帮你找|检索|搜索|查找|搜一?下|找一?下|找找|搜一搜|帮我找|搜搜)(?:一下)?[：:\s]*(.+)/u)?.[1]||
+    text.match(/(?:有关|关于|涉及|提到过?|包含)\s*(.+?)(?:的)?(?:笔记|资料|记录|文件|内容|问答|项目|讨论)/u)?.[1]||
+    (kind==='vault'?text.match(/(?:知识库|obsidian)(?:中|里|里面)?(?:搜|查|找)(?:一下)?(.+)/iu)?.[1]:undefined);
+  if(!term||/^(?:全部|所有|这个|我的|之前|以前|记录|上周|今天|昨日|昨天)|参考|哪些|什么|多少|一下我/.test(term))return;
+  return term.replace(/^(?:有无|所有|全部|我的|关于|有关|对应|在)?(?:知识库|笔记库)?(?:里|中)?(?:关于|有关)?[：:\s]*/u,'')
+    .replace(/(的)?(有关|相关)?(的)?(资料|记录|笔记|项目|文件|内容|附件|相关信息)?[？。?！]*$/u,'').trim();
+}
+export function chatQuery(text:string,today:string,previous?:Query):Query{
+  let kind=classify(text);
+  const follow=!!previous&&/^(?:那|再|还|继续|换成|上面|其中|这个|这些|它|按|仅|只|展开|更详细|第[一二三四五六七八九十\d]|刚才|刚刚|详细|接着|它们|换个|关于这些|上[个周月年]|这[个周月]|本[周月]|昨[天日]|今[天日]).{0,48}[？?呢吧。]?$/u.test(text);
+  const inherit=follow&&(kind==='general'||kind===previous?.kind||kind==='reference'&&/上面|这些|刚才/.test(text));
+  if(inherit)kind=previous.kind;
+  // Dates belonging to a new journey or a new project are not the dates of historical evidence.
+  const subject=kind==='reference'||kind==='travel'?historySubject(text):text;
+  const forPast=(kind==='reference'||kind==='travel')?subject.split(/(?:用来|帮我(?:规划|安排|制定|设计)|规划|制定|设计|策划|准备|这次|下次|新的|[，,。])(?=.{0,24}(?:明天|下[个周月年]|明年|[0-9]+[年月日天]|新[的工作项目]))/u)[0].replace(/(?:明天|后天|下个?月|下周[一二三四五六日天]?|明年)/gu,''):text;
+  const explicit=kind==='general'?undefined:periodFor(kind==='history'?forPast.replace(/日报|周报|月报|年报/g,''):forPast,today);
+  const period=explicit||(inherit&&!/全部|所有时间|不限日期|不限制时间/.test(text)?previous.period:undefined)||
+    (kind==='summary'&&!/全部|所有|历年|历史|一直以来|有史以来/.test(text)?reportRange(today,'week'):
+      kind==='agenda'&&!/全部|所有|历史|以往|待办清单|未完成/.test(text)?whole(today):undefined);
+  const status=statusOf(text)??(inherit&&!/全部|所有状态|不限状态/.test(text)?previous.status:undefined);
+  const changedPlace=inherit&&kind==='travel'&&text.match(/^那(?:在|去)?([\p{L}· -]{2,16})呢[？?]?$/u)?.[1];
+  const term=quoted(subject)[0]||extractTerm(subject,kind)||(changedPlace&&!/上周|上个?月|去年|这次|今天|最近|以前|以往|行程|酒店|住宿|景点|预算|价格|旅行/.test(changedPlace)?changedPlace:undefined);
+  return {kind,text,period,status,term:term||(inherit?previous.term:undefined),...(inherit&&!/全部项目|跨项目|所有项目/.test(text)&&{projectIds:previous.projectIds,notes:previous.notes,focus:explicit?undefined:previous.focus})};
+}
+
+export function scheduleDraft(text:string,now=new Date()){
+  const due=noteTodoTime(text,now),zone=localZone(),hasTime=!!due.cue&&!due.invalid;
+  const at=hasTime?Date.parse(due.dueAt):now.getTime();
+  let title=text;
+  for(const token of due.cue.split('|').filter(Boolean)){
+    const cue=token.trim();
+    if(title.includes(cue)){title=title.replace(cue,'');continue}
+    const normalized=normalizeTimeText(title),at=normalized.indexOf(cue);
+    if(at<0)continue;
+    // Map the normalized clock back to the unmodified words. A task name can also include Chinese numerals.
+    const prefix=normalized.slice(0,at).trimEnd(),suffix=normalized.slice(at+cue.length).trimStart();
+    if(title.startsWith(prefix)&&title.endsWith(suffix))title=prefix+' '+suffix;
+    else title=normalized.replace(cue,'');
+  }
+  const durationRule=/(?:时长|持续|用时|预留|占用)\s*(?:([\d.一二两三四五六七八九十百]+)\s*(?:个)?)?(半)?\s*(分钟|小时|钟头)/u;
+  const duration=normalizeTimeText(text).match(durationRule);
+  const minutes=duration?(Number(duration[1]||0)+(duration[2]?0.5:0))*(duration[3]==='分钟'?1:60):0;
+  title=quoted(text).at(-1)||title.replace(durationRule,'')
+    .replace(/^(?:[，：:,\s]|请帮我|帮我|给我|麻烦|帮忙|提醒我|请(?=提醒|帮|新建|添加)|新[建增]|添加|创建|安排(?=一[个条]|日程|待办)|设个|定个|设置|加[一上]?个|一个|一条|待办事项|待办|日程|提醒|日历|加入|到我的|我想|把|将)+/u,'')
+    .replace(/(?:加入|加到|放到|记到|排[进到入])(?:我的)?(?:日程|日历|待办)[。！]?$|[，。,:：\s]+$/u,'').trim();
+  return {title,date:dateInZone(at-(due.dayEnd?60000:0),zone),time:!hasTime||due.dateOnly||due.dayEnd?'':timeInZone(at,zone),
+    minutes:minutes>0&&minutes<=1440&&hasTime&&!due.dateOnly?minutes:0,
+    invalid:due.invalid||!!duration&&(!Number.isInteger(minutes)||minutes<=0||minutes>1440)};
+}

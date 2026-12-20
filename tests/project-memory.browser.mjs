@@ -85,6 +85,7 @@ try {
   assert.equal(await entry.evaluate(node => node === document.activeElement), true);
   await page.keyboard.press('Escape');
   await page.getByRole('button',{name:'帮你记',exact:true}).click();
+  await page.getByRole('button',{name:'笔记库',exact:true}).click();
   await page.getByRole('button',{name:'经验',exact:true}).click();
   const scope=page.getByLabel('经验范围');
   const sameRevision=page.getByText('已确认经验 · v2',{exact:true});

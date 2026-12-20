@@ -20,11 +20,11 @@ const select=async text=>{
  const editor=page.getByRole('textbox',{name:'笔记正文'});
  await editor.evaluate((el,s)=>{el.focus();const w=document.createTreeWalker(el,NodeFilter.SHOW_TEXT);
  while(w.nextNode()){const n=w.currentNode,i=n.textContent.indexOf(s);if(i===-1) continue;const r=document.createRange();r.setStart(n,i);r.setEnd(n,i+s.length);const box=r.getBoundingClientRect();if(box.bottom>innerHeight-20 || box.top<220)window.scrollBy(0,box.top-innerHeight*.52);
- const sel=window.getSelection();sel.removeAllRanges();sel.addRange(r);return;}
+ const sel=window.getSelection();sel.removeAllRanges();sel.addRange(r);el.dispatchEvent(new PointerEvent('pointerup',{bubbles:true}));return;}
  throw Error('missing selection');},text);
- await page.getByRole('button',{name:'就这段提问'}).click();
- if(text !== ask) await page.getByRole('textbox',{name:'补充问题'}).fill(text);
- await page.getByRole('region',{name:'就这段提问'}).getByRole('button',{name:'发送问题'}).click();
+ await page.getByRole('button',{name:'将选段带到对话'}).click();
+ const field=page.getByRole('textbox',{name:/继续梳理|向 Agent 提问/});
+ await field.fill(text);await field.press('Enter');
 };
 try{
  await page.exposeFunction('testWorkspaceAgent',async(input,library)=>{
@@ -60,17 +60,14 @@ try{
      {...two,id:'two',question:other,at,selection:selection(other),additionalReads}
    ];
    const k='quandeck.personal-knowledge.v1';localStorage.setItem(k,JSON.stringify(db));
-   window.quandeckDesktop={platform:'darwin',readKnowledge:async()=>localStorage.getItem(k),compareKnowledge:async(old,data)=>{if(localStorage.getItem(k)!==old)return false;localStorage.setItem(k,data);return true;},
-     expandKnowledge:input=>window.testWorkspaceAgent(input,JSON.parse(localStorage.getItem(k)))};
-   window.dispatchEvent(new Event('quandeck:personal-knowledge'));
  },{db,ask,other,at});
- await nav.getByRole('button',{name:'帮你记',exact:true}).click();
+ await page.reload();await nav.getByRole('button',{name:'帮你记',exact:true}).click();
+ page.setDefaultTimeout(8000);
  const pick=async name=>{
-   const back=page.getByRole('button',{name:'返回笔记库'});
-   if(await back.isVisible())await back.click();
+   if(!await page.locator('.qr-library-page:visible').count())await nav.getByRole('button',{name:'帮你记',exact:true}).click();
    await page.getByRole('button',{name,exact:true}).click();
  };
- const work=page.getByRole('tabpanel',{name:'工作',exact:true});
+ const work=page.getByRole('tabpanel',{name:'批注与任务',exact:true});
  await pick('工作随记');
  await work.getByRole('button',{name:'查看回答 · '+ask}).click();
  const card=page.getByRole('region',{name:'工作台查询结果'});await card.getByText('4 条任务还没画删除线',{exact:true}).waitFor();
@@ -78,7 +75,8 @@ try{
  const editorBox=page.getByRole('textbox',{name:'笔记正文'});
  const resultBox=await card.boundingBox();
  const editorFrame=await editorBox.boundingBox();
- assert.ok(resultBox.x>=editorFrame.x+editorFrame.width,'the result stays alongside the source');
+
+ assert.ok(resultBox.x+resultBox.width<=editorFrame.x,'the result stays alongside the source');
  assert.equal(await work.getByRole('region',{name:'笔记回答'}).count(),1);
  assert.equal(await editorBox.getByRole('region',{name:'工作台查询结果'}).count(),0);
  await page.screenshot({path:path.join(output,'workspace-query.png')});
@@ -96,7 +94,21 @@ try{
  await page.getByRole('heading',{name:'节点设置',exact:true}).waitFor();
  assert.match(await page.locator('body').innerText(),/集合顺序/);
  await nav.getByRole('button',{name:'帮你记',exact:true}).click();await pick('工作随记');
+ await page.evaluate(()=>{
+   const k='quandeck.personal-knowledge.v1';
+   window.quandeckDesktop={platform:'darwin',readKnowledge:async()=>localStorage.getItem(k),compareKnowledge:async(old,data)=>{if(localStorage.getItem(k)!==old)return false;localStorage.setItem(k,data);return true;},
+     composeStudio:async input=>{
+       window.sent=input;
+       const {mode,noteId,revision,requestId}=input,answer='Translate into English.';
+       return {mode,noteId,revision,requestId,sourceIds:[noteId+'@'+revision],at:new Date().toISOString(),raw:answer,stats:[],
+         shape:{answer,title:'',area:'',document:'',assumptions:[],check:[],sources:[],places:[],profiles:[],start:'',days:[],legs:[],flights:[],tables:[]}};
+     }};
+ });
  await select(translation);await page.getByText('Translate into English.',{exact:true}).waitFor();
- assert.equal(requests.at(-1).workspaceEvidence,undefined);assert.deepEqual(errors,[]);
+ const sent=await page.evaluate(()=>window.sent);
+ assert.equal(sent.question,translation);
+ assert.equal(sent.workspaceEvidence,undefined);
+ assert.match(sent.context,/用户本轮选中的引用材料/);
+ assert.doesNotMatch(JSON.stringify(sent),/无关的私密背景|对照路线图|调整表格行高|确认入住时间/);assert.deepEqual(errors,[]);
  console.log('PASS 全笔记精确计数、历史回复中的来源分组、点原句高亮、保留两组补查记录、灵感卡定位、翻译零工作台数据。真实中转与浏览器，模型回执使用固定样例。');
 } finally{await browser.close();}

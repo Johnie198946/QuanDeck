@@ -3,22 +3,13 @@ import type {FlightReceipt} from '../../src/data/receiptFlightCollection';
 import {SaveProjectFlight} from './SaveProjectFlight';
 import {FlightOptionRow} from './FlightOptionRow';
 import {FlightSegments} from './FlightSegments';
-import {airportNames,durationText,fareText} from './flightItinerary';
+import {durationText,fareText} from './flightItinerary';
 import type {ReceiptFlightOption,ReceiptFlightResults} from '../../src/data/receiptFlightResults';
 
 type Fields=Record<string,string>;
 const clockTime=(v?:string)=>v?.match(/\b(\d{1,2}:\d{2})|T(\d{2}:\d{2})/)?.[0].replace(/^T/,'').padStart(5,'0');
-function airportCode(place?:string) {
-  const code=place?.match(/\b[A-Z]{3}\b/)?.[0];
-  if(code)return code;
-  // A city name alone cannot identify the airport in cities with several terminals/airports.
-  if(place==='香港'||place?.toLowerCase()==='hong kong')return 'HKG';
-  return Object.keys(airportNames).find(id=>airportNames[id]===place&&/(?:成田|羽田|仁川|金浦|关西|伊丹|浦东|虹桥|肯尼迪|希思罗|戴高乐|廊曼|大兴|阿勒马克图姆)/.test(place))||'';
-}
-export function receiptSearchFields(result:ReceiptFlightResults):Fields {
-  return {category:'航班',from:airportCode(result.from),to:airportCode(result.to),fromCity:result.from||'',toCity:result.to||'',
-    date:result.date||'',end:result.returnDate||'',adults:result.adults?String(result.adults):'',cabin:result.cabin?String(result.cabin):'',directOnly:String(result.directOnly)};
-}
+import {receiptSearchFields} from '../../src/data/flightSearchContext';
+export {receiptSearchFields} from '../../src/data/flightSearchContext';
 function manualFields(fields:Fields,option:ReceiptFlightOption):Fields|undefined {
   if(fields.end || option.returnSegments || option.stops!==0||option.via||!fields.from||!fields.to||!fields.date||!option.departure||!option.arrival)return;
   if(option.segments?.length && (option.segments[0].from!==fields.from || option.segments.at(-1)?.to!==fields.to))return;

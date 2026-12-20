@@ -778,3 +778,22 @@ test('guide media lookup receives native public web only, no workspace context a
     assert.equal(result.contextPolicy,'new-isolated-session');
   }finally{await driver.close();}
 });
+
+test('workspace Chat rereads selected evidence with fresh provider sessions, forwarding the original tool approvals',async()=>{
+  const bindings=[];
+  const driver=createRuntimeDriver({getConnection:()=>connection,saveNoteThreads:rows=>bindings.push(...rows)});
+  let calls=0;
+  try{
+    const turn=requestId=>driver.assist({...note,requestId,workspaceChat:true,agentRelay:true,
+      noteThread:{noteId:'global',selectionSession:true,sourceNoteIds:['evidence']}},
+      undefined,{askAgentPermission:async({choices})=>{calls++;return choices.findIndex(c=>c.scope==='deny')}});
+    const first=await turn('chat-a'),second=await turn('chat-b');
+    assert.equal(calls,2);
+    assert.equal(first.output.answer,'choice=decline');
+    assert.equal(first.toolPolicy,'agent-defaults');
+    assert.equal(second.contextPolicy,'new-agent-session');
+    assert.notEqual(first.sourceSessionId,second.sourceSessionId);
+    assert.deepEqual(bindings,[]);
+    assert.deepEqual(driver.listRuns(),[]);
+  }finally{await driver.close()}
+});

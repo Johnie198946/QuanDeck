@@ -15,15 +15,18 @@ import { DiscussionSourceDirectory } from './DiscussionSourceDirectory';
 import { ProjectMemoryButton } from './ProjectMemoryDialog';
 
 const colors = [{value:'#ac4836',name:'陶红'},{value:'#5d8974',name:'松绿'},{value:'#5c7c9e',name:'雾蓝'},{value:'#b48d42',name:'麦金'},{value:'#8c7799',name:'灰紫'}];
-export function ProjectDialog({ projectId, onClose, onSaved }: { projectId?: string; onClose: () => void; onSaved: (created: boolean) => void }) {
+export function ProjectDialog({ projectId, initialName, initialGoal, initialDeadline, initialOwner, requestId, onClose, onSaved }: {
+  projectId?:string;initialName?:string;initialGoal?:string;initialDeadline?:string;initialOwner?:string;requestId?:string;
+  onClose:()=>void;onSaved:(created:boolean,id?:string)=>void;
+}) {
   const { api, snap, projectSnapshots, refreshProjects, toast } = useWorkdeck();
   const project = projectSnapshots.find(item => item.project.id === projectId)?.project ?? (snap.project.id === projectId ? snap.project : undefined);
   const [template,setTemplate]=useState(project?.outcomeNoteTemplate);
-  const [name, setName] = useState(project?.name ?? '');
-  const [goalEdit,setGoalEdit]=useState<{text:string;revision:number}>();
+  const [name, setName] = useState(initialName ?? project?.name ?? '');
+  const [goalEdit,setGoalEdit]=useState<{text:string;revision:number}|undefined>(initialGoal?{text:initialGoal.slice(0,500),revision:project?.goalRevision??0}:undefined);
   const description=goalEdit?.text??(project ? projectGoal(project).goal : '');
-  const [deadline,setDeadline]=useState(project?.deadline??'');
-  const [ownerName,setOwnerName]=useState(project?.ownerName??'');
+  const [deadline,setDeadline]=useState(initialDeadline??project?.deadline??'');
+  const [ownerName,setOwnerName]=useState(initialOwner??project?.ownerName??'');
   const [color, setColor] = useState(project?.color ?? colors[0].value);
   const host = desktopHost();
   const current = projectSnapshots.find(item => item.project.id === projectId) ?? (snap.project.id === projectId ? snap : undefined);
@@ -36,16 +39,18 @@ export function ProjectDialog({ projectId, onClose, onSaved }: { projectId?: str
     event.preventDefault(); if (!name.trim() || busy) return;
     setBusy(true); setError('');
     try {
+      if(name.length>60||description.length>500||ownerName.length>40)throw Error('请将名称、目标和负责人分别控制在 60、500 和 40 字以内。');
       const input = { ...((!projectId||template!==project?.outcomeNoteTemplate)&&
         {outcomeNoteTemplate:template??suggestOutcomeTemplate(name,description)??(projectId?'notebook':undefined)}), name: name.trim(), ...(goalEdit && {description: description.trim(), goalSource:'human' as const,
         ...(projectId && {expectedGoalRevision:goalEdit.revision})}), color, deadline, ownerName:ownerName.trim(), ...(host && workspacePath.trim() ? {workspacePath:workspacePath.trim()} : {}) };
-      const result = projectId ? await api.updateProject(projectId, input) : await api.createProject(input);
+      const result = projectId ? await api.updateProject(projectId, input) : await api.createProject({...input,...requestId&&{requestId}});
       if (!result.ok) throw new Error(result.message || '项目保存失败');
-      await refreshProjects(); if (result.message) toast(result.message); onSaved(!projectId); onClose();
+      await refreshProjects(); if (result.message) toast(result.message); onSaved(!projectId,projectId||('projectId' in result?String(result.projectId||''):undefined)); onClose();
     } catch (error) { setError(error instanceof Error ? error.message : '项目保存失败'); } finally { setBusy(false); }
   };
   return createPortal(<ModalDialog className="qd-project-dialog" aria-labelledby="qd-project-dialog-title" busy={busy} onDismiss={onClose}>
     <form onSubmit={submit}>
+      {initialGoal&&initialGoal.length>500&&<p role="status">目标已从 {initialGoal.length} 字的参考内容中摘取前 500 字，可编辑后保存。</p>}
       <header><div><span className="qd-project-dialog-icon" style={{color}}><Icon name="folder" size={24} /></span><h1 id="qd-project-dialog-title">{projectId ? '项目设置' : '开始一个新项目'}</h1></div><DialogCloseButton className="qd-icon-btn" label="关闭项目设置" size={19} disabled={busy} onClick={onClose}/></header>
       <label htmlFor="qd-project-name">项目名称</label><input autoFocus id="qd-project-name" maxLength={60} placeholder="例如：芭提雅旅行" value={name} onChange={event => setName(event.target.value)} required />
       <label htmlFor="qd-project-description">想完成什么 <small>选填</small></label><textarea id="qd-project-description" maxLength={500} rows={3} placeholder="写下目标，让任务围绕它展开" value={description} onChange={event => setGoalEdit({text:event.target.value,revision:goalEdit?.revision??project?.goalRevision??0})} />

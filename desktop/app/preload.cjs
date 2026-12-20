@@ -145,6 +145,8 @@ contextBridge.exposeInMainWorld('quandeckDesktop', {
   generateKnowledgeGraph: () => ipcRenderer.invoke('knowledge-generate-graph'),
   onTaskReplyPreview: callback => on('task-reply-preview', callback),
   onNoteAnswerProgress: callback => on('knowledge-answer-progress', callback),
+  readWorkspaceFile: input => ipcRenderer.invoke('workspace-file',input),
+  askWorkspaceChat: input => ipcRenderer.invoke('workspace-chat',input),
   stopAssistant: requestId => ipcRenderer.invoke('assistant-stop', requestId),
   planNoteSubprojects: input => ipcRenderer.invoke('note-task:plan',input),
   retryNoteTaskAnalysis: (projectId,taskId) => ipcRenderer.invoke('note-task:analyze',projectId,taskId),

@@ -1,3 +1,5 @@
+import {useWorkspaceChat} from '../../src/components/chat/context';
+import {routesToWorkspace} from '../../src/data/chat/commands';
 import {PromptButton} from '../../src/components/ui/ai/PromptButton';
 import { InlineAiStatus } from '../../src/components/ui/ai/InlineAiStatus';
 import {projectGoal} from '../../src/data/projectGoal';
@@ -201,10 +203,14 @@ export function ProjectAnalysisChat({ snapshot, ready, generation, onStopGenerat
     try {await work();}catch(e){if(mounted.current)setError(msg(e));}
     finally{action.current=false;if(mounted.current)setMutating(false);}
   }
+  const chat=useWorkspaceChat();
   async function send(previous?:ProjectChatTurn, localOnly=false, choice?:{turn:ProjectChatTurn;value:string;question:string}, selectedTask?:ChatScope) {
     const attached=choice ? undefined : previous ? previous.materials : materials.items;
     const question=(choice ? '继续填写任务字段。原请求：'+choice.turn.question+'\n待确认：'+choice.question+'\n我的选择：'+choice.value : previous?.question ?? draft).trim() || (attached?.length?'请查看这些项目资料。':'');
     if(!ready || !note || !question || uploading || sending.current || generation || action.current)return;
+    if(chat&&!choice&&!previous&&!localOnly&&!scope&&!selectedTask&&!attached?.length&&!quote&&routesToWorkspace(question,'project')){
+      chat.ask(question,{projectId:id});changeDraft('');return;
+    }
     const messageQuote=choice ? choice.turn.quote : previous ? previous.quote : quote;
     const hasSavedTrip=!!(note as typeof note & {projectTripPlan?:TripPlan}).projectTripPlan;
     const refersToDay=/(?:\bday\s*\d+|第[零一二两三四五六七八九十0-9]+天|行程)/iu.test(question);

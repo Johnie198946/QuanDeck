@@ -1,5 +1,6 @@
 // Adapted from Rare UI (https://rareui.com) for QuanDeck.
 // Copyright (c) 2026 Swami Malode. See RARE-UI-LICENSE.txt.
+import {hasSecret} from '../../../data/chat/privacy';
 import {AnimatePresence, motion, type Transition, type Variants} from 'motion/react';
 import {useEffect, useImperativeHandle, useLayoutEffect, useRef, useState, type CSSProperties, type ComponentProps} from 'react';
 import {useReducedEffects} from '../useReducedEffects';
@@ -130,7 +131,7 @@ export function PromptField({ref,hints,placeholder,value,grow=true,onFocus,onBlu
   },[rotating]);
   function remember() {
     const el=input.current;
-    if(!el||!el.value.trim()||reduced||el.disabled||!el.offsetWidth) return;
+    if(!el||!el.value.trim()||reduced||el.disabled||!el.offsetWidth||hasSecret(el.value)) return;
     pending.current=fly(measure(el),el.value);
   }
   useLayoutEffect(()=>{

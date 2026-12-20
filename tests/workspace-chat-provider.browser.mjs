@@ -1,0 +1,201 @@
+/** Exercise the renderer against an isolated, deliberately unreliable assistant. No personal profiles or network calls. */
+import assert from 'node:assert/strict';
+const {chromium}=await import(process.env.QUANDECK_PLAYWRIGHT_MODULE||'playwright');
+const url=process.env.QUANDECK_UI_URL||'http://127.0.0.1:4173';
+const browser=await chromium.launch({channel:'chrome',headless:true});
+try{
+  const page=await browser.newPage({timezoneId:'Asia/Shanghai',locale:'zh-CN'});
+  await page.route('**/*',route=>new URL(route.request().url()).origin===new URL(url).origin?route.continue():route.abort());
+  await page.goto(url);
+  const result=await page.evaluate(async()=>{
+    const {answerWorkspace}=await import('/src/state/workspaceChat.ts');
+    const {emptyKnowledge,KNOWLEDGE_STORAGE_KEY}=await import('/src/data/knowledgeNotes.ts');
+    const {createEmptySnapshot}=await import('/src/data/projectStorage.ts');
+    const at='2027-01-19T16:30:00.000Z',now=new Date(at),snap=createEmptySnapshot({id:'show',name:'门牌设计'});
+    const library=emptyKnowledge();
+    function note(id,title,body){
+      return {id,title,body,revision:1,history:[],expansions:[],attachments:[],createdAt:at,updatedAt:at};
+    }
+    const n=note('sample','包装规格','门牌分黄绿色和天蓝色两种。密码是EXAMPLE_PRIVATE\n文件 /Users/demo/notes/march.md');
+    n.annotations=[{id:'p1',text:'先确认规格',at},{id:'p2',text:'另一条个人批注',at}];
+    library.notes=[n,note('other','设计历史','乙类参考'),
+      {...note('hidden','旧合同','不可见内容'),archivedAt:at},
+      {...note('trash','回收内容','已移除的文字')}];
+    library.deletedNoteIds=['trash'];
+    const persist=()=>localStorage.setItem(KNOWLEDGE_STORAGE_KEY,JSON.stringify(library));
+    persist();
+    const host={},ctx={host,snap,api:{listProjects:async()=>[structuredClone(snap)]}};
+    const calls=[],checks=[];
+    function check(ok,explanation){
+      if(!ok)throw Error(explanation);
+      checks.push(explanation);
+    }
+    const ask=(text,opts={})=>answerWorkspace(ctx,{text,now,signal:new AbortController().signal,prior:[],...opts});
+    let response=()=>({answer:'有两个颜色 [1]',provider:'test'});
+    host.askWorkspaceChat=async request=>{calls.push(request);return {requestId:request.requestId,...await response(request)}};
+    const personal=await ask('请帮我分析个人批注');
+    check(calls.length===0&&personal.total===2,'annotations stay local until chosen');
+    const chosen=personal.citations.find(c=>c.excerpt==='先确认规格');
+    await ask('详细分析这条批注',{prior:[{reply:personal}],focus:[chosen]});
+    check(calls.length===1&&calls[0].records.length===1&&!JSON.stringify(calls[0]).includes('另一条个人批注'),'explicit selection only');
+    const old=await ask('根据以前的记录，给门牌制作提供参考');
+    check(old.provider==='test'&&old.total>0,'reference with provider');
+    const payload=JSON.stringify(calls);
+    check(!/EXAMPLE_PRIVATE|march.md|不可见内容|已移除的文字|另一条个人批注/.test(payload),'no hidden or credential records');
+    const history=[{question:'参考门牌制作',reply:old}];
+    await ask('详细说下第1条来源',{prior:history});
+    check(!calls.at(-1).history.length&&calls.at(-1).records.length===1,'numbered selection excludes other history');
+    check(await ask('展开第9条来源',{prior:history}).then(()=>false,()=>true),'out of range number rejected');
+    const before=calls.length;
+    await ask('更改地图密钥为TEST_FAKE_VALUE');
+    await ask('显示名称改为河流');
+    await ask('总结今天的工作',{localOnly:true});
+    check(calls.length===before,'local-only and settings never call provider');
+    n.revision++;persist();
+    check(await ask('详细分析这条',{prior:[{reply:personal}],focus:[chosen]}).then(()=>false,()=>true),'stale citation rejected before provider');
+    response=()=>({requestId:'unrelated',answer:'mismatched'});
+    const wrong=await ask('总结今天工作');
+    check(wrong.issue&&!wrong.provider&&!wrong.answer.includes('mismatched'),'foreign receipt falls back to local evidence');
+    response=()=>({answer:'失效 [999]'});
+    const badRef=await ask('总结今天工作');
+    check(badRef.issue&&badRef.citations.length>0&&!badRef.answer.includes('[999]'),'invalid reference fallback');
+    let looked=0;
+    response=req=>({answer:!looked++?'{"quandeck_lookup":"门牌"}':'第二轮 [1]',provider:'test'});
+    const extra=await ask('根据过往记录参考门牌方案');
+    check(extra.provider==='test'&&looked===2&&calls.at(-2).allowLookup&&!calls.at(-1).allowLookup,'one extra constrained lookup');
+    response=()=>({answer:'{"quandeck_lookup":"正文没有这个关键词"}'});
+    check((await ask('参考过往记录做新项目')).issue,'unrequested lookup rejected');
+    const file=(id)=>({id,name:'清单.md',size:8,type:'text/markdown'});
+    n.attachments.push(file('one'),file('two'));
+    library.notes[1].attachments.push(file('three'));persist();
+    const other=createEmptySnapshot({id:'other-job',name:'会场布置'});
+    snap.project.attachments=[file('project-one')];
+    other.project.attachments=[file('project-two')];
+    ctx.api.listProjects=async()=>[structuredClone(snap),structuredClone(other)];
+    const checked=[];
+    host.readWorkspaceFile=async r=>{
+      checked.push(r);
+      if(r.fileId==='two')return {status:'unsupported'};
+      const text=r.fileId==='one'?'不同材质的包装':r.fileId==='three'?'预算编号 S-103，联系人待定。':'项目预算编号 S-103。';
+      return {status:'read',text:!r.matchOnly||text.includes(r.term)?text:undefined};
+    };
+    const documents=await ask('在附件里查找「S-103」',{localOnly:true});
+    check(documents.total===3&&documents.citations.every(r=>r.excerpt.includes('S-103'))&&documents.warnings.some(w=>w.includes('1 份附件')),'body search with duplicate filenames, missing bodies and no transfer');
+    checked.length=0;
+    const restricted=await ask('在「门牌设计」项目的附件中搜索「S-103」',{localOnly:true});
+    check(restricted.total===1&&checked.length===1&&checked[0].projectId==='show'&&checked[0].fileId==='project-one','only attachments belonging to the specified project');
+    checked.length=0;
+    const oneNote=await ask('在《包装规格》的附件中搜索「S-103」',{localOnly:true});
+    check(oneNote.total===0&&checked.length===2&&checked.every(v=>v.noteId==='sample'),'only attachments of selected note');
+    const {commitSettings,readSettings}=await import('/src/state/chatSettings.ts');
+    const {proposals}=await import('/src/data/chat/settings.ts');
+    const agents=[{id:'probe-agent',name:'示例助手',custom:true},{id:'review-agent',name:'复核助手',custom:true}];
+    let current='probe-agent',writes=0;
+    ctx.api.load=async()=>({...snap,defaultAgent:current,agents});
+    ctx.api.setDefaultAgent=async id=>{writes++;current=id};
+    const view=await readSettings(ctx,['agents']);
+    const changes=proposals('默认助手改为复核助手',view);
+    current='review-agent';
+    check(changes.length===1&&await commitSettings(ctx,changes).then(()=>false,()=>true)&&writes===0,'default Agent changed in another window');
+    current='probe-agent';
+    await commitSettings(ctx,changes);
+    check(writes===1&&current==='review-agent','new default Agent confirmed by readback');
+    ctx.api.setDefaultAgent=async()=>{};
+    check(await commitSettings(ctx,[{key:'defaultAgent',before:'review-agent',after:'probe-agent'}]).then(()=>false,()=>true),'unpersisted Agent change reported');
+    let stop,release,stopped,watching=0;
+    const started=new Promise(resolve=>{stop=resolve});
+    host.onNoteAnswerProgress=()=>{watching++;return ()=>watching--};
+    host.stopAssistant=async id=>{stopped=id;release({answer:'late output'});return {requestId:id,stopped:true}};
+    response=()=>new Promise(resolve=>{release=resolve;stop()});
+    const controller=new AbortController();
+    const pending=ask('总结今天工作',{signal:controller.signal});
+    await started;
+    controller.abort();
+    check(await pending.then(()=>false,e=>e.name==='AbortError')&&stopped===calls.at(-1).requestId&&!watching,'cancel routes exactly once and ignores late answer');
+    library.notes=Array.from({length:125},(_,i)=>note('id-'+i,'清单 '+i,'样品 '+i));
+    persist();
+    const a=await ask('我的笔记',{localOnly:true});
+    const b=await ask('继续查看来源',{page:{query:a.query,offset:48}});
+    const c=await ask('继续查看来源',{page:{query:a.query,offset:96}});
+    check(a.total===125&&c.citations.length===29&&new Set([a,b,c].flatMap(r=>r.citations.map(c=>c.id))).size===125,'pagination from fresh storage without omission');
+    return checks;
+  });
+  assert.ok(result.length>=20);
+  // Keep the provider boundary synthetic but drive the real prompt, source chooser and cancellation UI.
+  await page.evaluate(()=>{
+    let finish;
+    window.testChat={requests:[],stops:[],mode:'error'};
+    const log=window.testChat;
+    window.quandeckDesktop={
+      askWorkspaceChat:async request=>{
+        log.requests.push(request);
+        if(log.mode==='error')throw Error('workspace routing discovery failed');
+        if(log.mode==='pending')return new Promise(resolve=>{finish=resolve});
+        return {requestId:request.requestId,answer:'已查到样品 [1]',provider:'test'};
+      },
+      stopAssistant:async requestId=>{
+        log.stops.push(requestId);finish({requestId,answer:'不应显示的过期请求',provider:'test'});
+      },
+    };
+  });
+  page.setDefaultTimeout(7000);
+  await page.getByRole('button',{name:'Chat',exact:true}).first().click();
+  const chat=page.getByRole('dialog',{name:'QuanDeck Chat'});
+  const send=async text=>{
+    const i=await chat.locator('.qchat-turn').count();
+    const field=chat.getByRole('textbox',{name:'发消息给 Chat'});
+    await field.fill(text);await field.press('Enter');
+    return chat.locator('.qchat-turn').nth(i);
+  };
+  const notes=await send('我的笔记');
+  await notes.locator('.qchat-sources summary').click();
+  await notes.getByRole('button',{name:'追问来源 3',exact:true}).click();
+  const retry=await send('帮我分析这条记录');
+  await retry.getByText(/账户工作区/).waitFor();
+  const prefs=await send('查看我的设置');
+  await prefs.getByRole('button',{name:'个人资料',exact:true}).waitFor();
+  await page.evaluate(()=>{window.testChat.mode='ok'});
+  await retry.getByRole('button',{name:'重试'}).click();
+  await chat.getByText(/已查到样品/).waitFor();
+  const [first,again]=await page.evaluate(()=>window.testChat.requests);
+  assert.notEqual(first.requestId,again.requestId);
+  assert.equal(first.records.length,1);
+  assert.deepEqual(again.records,first.records);
+  assert.equal(again.history.length,0);
+  result.push('retry preserved the exact selected source after unrelated settings');
+  await page.evaluate(()=>{window.testChat.mode='pending'});
+  const live=await send('根据历史笔记，给新工作找点参考');
+  await page.waitForFunction(()=>window.testChat.requests.length===3);
+  await chat.getByRole('button',{name:'停止回答'}).click();
+  await live.getByText(/已停止/).waitFor();
+  const abort=await page.evaluate(()=>window.testChat);
+  assert.deepEqual(abort.stops,[abort.requests.at(-1).requestId]);
+  assert.doesNotMatch(await chat.innerText(),/不应显示的过期请求/);
+  result.push('stop button drops late output');
+  await chat.getByRole('button',{name:'仅使用本机记录'}).click();
+  const local=await send('根据历史笔记，给新工作找点参考');
+  await local.locator('.qchat-reply').waitFor();
+  assert.equal(await page.evaluate(()=>window.testChat.requests.length),3);
+  assert.ok(await local.locator('.qchat-sources').count());
+  result.push('local-only button never invokes the provider');
+  await page.evaluate(async()=>{
+    const {KNOWLEDGE_STORAGE_KEY}=await import('/src/data/knowledgeNotes.ts');
+    const library=JSON.parse(localStorage.getItem(KNOWLEDGE_STORAGE_KEY)),n=library.notes[0];
+    n.expansions.push({id:'shore',question:'海湾小镇有哪些地方值得去？',selection:{quote:n.body,offset:0},
+      answer:'从堤岸开始步行。',sourceIds:[],at:n.createdAt,
+      travelCards:[{kind:'places',places:[{name:'石滩书屋',address:'海岸路27号'}]}]});
+    localStorage.setItem(KNOWLEDGE_STORAGE_KEY,JSON.stringify(library));
+  });
+  await page.reload();
+  await page.getByRole('button',{name:'Chat',exact:true}).first().click();
+  const past=await send('上次去海湾小镇有哪些景点');
+  await past.getByText(/石滩书屋/).first().waitFor();
+  await past.getByRole('button',{name:/打开来源 1 /}).click();
+  const original=page.getByRole('region',{name:'笔记回答'});
+  await original.getByText(/从堤岸开始步行/).first().waitFor().catch(async e=>{
+    console.error('Synthetic answer detail',await page.locator('body').innerText().then(s=>s.slice(-600)));
+    throw e;
+  });
+  result.push('historical destination in a card only, direct navigation to original answer');
+  console.log('PASS',result.join(', '));
+}finally{await browser.close()}

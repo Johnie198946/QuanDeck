@@ -29,7 +29,7 @@ export function ProjectMemoryButton({snapshot,taskId,label='项目记忆'}:{snap
     {open && <ProjectMemoryDialog key={snapshot.project.id} snapshot={snapshot} taskId={taskId} onClose={()=>setOpen(false)}/>}</>;
 }
 
-function ProjectMemoryDialog({snapshot:initial,taskId,onClose}:{snapshot:Snapshot;taskId?:string;onClose:()=>void}){
+export function ProjectMemoryDialog({snapshot:initial,taskId,onClose}:{snapshot:Snapshot;taskId?:string;onClose:()=>void}){
   const titleId=useId(), body=useRef<HTMLDivElement>(null);
   const {snap,projectSnapshots}=useWorkdeck();
   const projects=useMemo(()=>{

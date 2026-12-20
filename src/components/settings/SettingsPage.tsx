@@ -15,7 +15,7 @@ import { diagnoseConnection, type ConnectionDiagnosis, type ConnectionStage } fr
 import { Icon } from '../ui/Icon';
 import { AgentLogo } from '../ui/AgentLogo';
 import { AgentSelect } from '../ui/AgentSelect';
-import type { IconName } from '../ui/Icon';
+import { settingsSections as sections,type SettingsSection } from '../../data/chat/catalog';
 import { useConfiguredAgents, getConfiguredAgents, removeConfiguredAgent, replaceConfiguredAgentConnection, restoreConfiguredAgentConnection, configuredAgentIdentity, type ConfiguredAgent } from '../../integration/configuredAgents';
 import { gateway, saveGatewaySettings, requireModelReply, saveTestedConnection } from '../../integration/gateway';
 import { TOOL_LABELS, type ConnectionInput, type DshModelSource } from '../../integration/contracts';
@@ -30,16 +30,6 @@ import { StorageFootprint } from './StorageFootprint';
 import { ProjectDataControls } from './ProjectDataControls';
 import { ProjectGovernanceControls } from './ProjectGovernanceControls';
 import { version as appVersion } from '../../../package.json';
-
-const sections: { id: string; label: string; icon: IconName }[] = [
-  { id: 'profile', label: '个人资料', icon: 'user' },
-  { id: 'agents', label: 'Agent 管理', icon: 'box' },
-  { id: 'permissions', label: '工具授权', icon: 'lock' },
-  { id: 'library', label: '本地知识库', icon: 'bookmark' },
-  { id: 'maps', label: '地图服务', icon: 'map' },
-  { id: 'notifications', label: '提醒', icon: 'alert' },
-  { id: 'data', label: '数据管理', icon: 'folder' },
-];
 
 async function profilePhoto(file: File): Promise<string> {
   if (!['image/png','image/jpeg','image/webp'].includes(file.type) || file.size > 8 * 1024 * 1024) {
@@ -67,7 +57,7 @@ interface ConnectionRetest {
 }
 const connectionSignature = (config: ConfiguredAgent) => JSON.stringify([config.id, config.tool, config.agentId, config.displayName, config.projectPath, config.binary, config.nodePath, config.provider, config.model, config.connectionId, config.dshModelSource, config.previousConnection]);
 
-export function SettingsPage({ embedded = false, initialSection="profile", permissionRunId }: { embedded?: boolean; initialSection?:string; permissionRunId?:string }) {
+export function SettingsPage({ embedded = false, initialSection="profile", permissionRunId,onChat }: { onChat?:(section:SettingsSection)=>void; embedded?: boolean; initialSection?:string; permissionRunId?:string }) {
   const { snap, api } = useWorkdeck();
   const { agents, configured, profileLabels } = useConfiguredAgents(snap.agents);
   const { preferences, update } = usePreferences();
@@ -217,6 +207,7 @@ export function SettingsPage({ embedded = false, initialSection="profile", permi
       }}>
         {sections.map(item => <button type="button" role="tab" key={item.id} id={`${id}-${item.id}-tab`} aria-selected={section === item.id} aria-controls={`${id}-${item.id}-panel`} tabIndex={section === item.id ? 0 : -1} className={section === item.id ? 'is-active' : ''} onClick={() => { setSection(item.id); setMessage(''); }}>{item.id==='library'?<ObsidianLogo/>:<Icon name={item.icon} size={17} />}<span>{item.label}</span></button>)}
       </div>
+      {onChat&&<button type="button" className="qd-settings-chat" onClick={()=>onChat(current.id)} aria-haspopup="dialog"><Icon name="message" size={16}/>用 Chat 配置</button>}
       <small className="qd-settings-version">QuanDeck {appVersion}</small>
     </aside>
     <section className="qd-settings-panel" role="tabpanel" tabIndex={0} id={`${id}-${section}-panel`} aria-labelledby={`${id}-${section}-tab`}>

@@ -37,6 +37,7 @@ try {
     await api.flushRuntime();
   },permission);
   const board = page.getByRole('region',{name:'任务管理',exact:true});
+  await board.getByRole('button',{name:'展开任务管理',exact:true}).click();
   await board.getByRole('button',{name:'任务看板',exact:true}).click();
   await board.getByRole('button',{name:/查看任务 .*测试行程表/}).click();
   const drawer = page.locator('dialog.qps-task-drawer');

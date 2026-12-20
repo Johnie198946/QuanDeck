@@ -7,8 +7,8 @@ import {ReviewCalendarGrid} from '../ReviewDatePicker';
 import {message} from './context';
 import './planning.css';
 
-type Props={initial:TripBrief;editing?:boolean;close:()=>void;save:(value:TripBrief)=>Promise<unknown>};
-export function TripSetup({initial,editing,close,save}:Props){
+type Props={initial:TripBrief;saveOnly?:boolean;context?:string;editing?:boolean;close:()=>void;save:(value:TripBrief)=>Promise<unknown>};
+export function TripSetup({initial,editing,close,saveOnly,context,save}:Props){
   const [draft,set]=useState(initial),[calendar,open]=useState(false);
   const [issue,warn]=useState(''),[busy,pending]=useState(false);
   const today=dateInZone(Date.now(),Intl.DateTimeFormat().resolvedOptions().timeZone);
@@ -27,6 +27,7 @@ export function TripSetup({initial,editing,close,save}:Props){
   return <ModalDialog aria-label="旅行条件" className="qds-modal qds-trip-setup" busy={busy} onDismiss={close} initialFocus="input">
     <header><strong>{editing?'调整旅行条件':'一起规划旅行'}</strong><DialogCloseButton label="返回" onClick={close}/></header>
     <form className="qds-dialog-scroll" onSubmit={e=>{e.preventDefault();void submit()}} id="qds-trip-setup">
+      {context&&<p className="qds-meta">{context}</p>}
       <label>想去哪里？<input value={destination} placeholder="城市、地区，也可以是沿途的一条铁路线" maxLength={180} onChange={e=>change({destination:e.target.value})}/></label>
       <div className="qds-pills"><button type="button" aria-pressed={destination==='一起找目的地'} onClick={()=>change({destination:'一起找目的地'})}>还没想好</button></div>
       <div className="qds-brief-time"><label>什么时候出发？<input maxLength={180} placeholder="例如春节、明年二月" value={when}
@@ -47,6 +48,6 @@ export function TripSetup({initial,editing,close,save}:Props){
     </form>
     {issue&&<p role="alert" className="qds-risk">{issue}</p>}
     <footer><small className="qds-meta">{editing?'修改日期后会重新核对衔接':'先看想法，选好后再排日程'}</small>
-      <button form="qds-trip-setup" type="submit" className="qr-primary-action" disabled={busy}>{editing?'保存条件':'开始梳理'}<Icon name="arrow-right" size={13}/></button></footer>
+      <button form="qds-trip-setup" type="submit" className="qr-primary-action" disabled={busy}>{editing?'保存条件':saveOnly?'创建旅行笔记':'开始梳理'}<Icon name="arrow-right" size={13}/></button></footer>
   </ModalDialog>;
 }
