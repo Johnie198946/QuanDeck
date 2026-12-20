@@ -2,6 +2,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { mkdtemp, mkdir, rm, writeFile, symlink, realpath } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
+import { fileURLToPath } from 'node:url';
+import { createBridgeService } from '../scripts/agent-bridge.mjs';
 import path from 'node:path';
 import { createProjectWorkspacePreparer, managedProjectWorkspace } from './app/project-workspace.mjs';
 const capabilities={observe:true,dispatch:true,resume:true,usage:true,subAgents:false,sourceOpen:true,permissions:true};
@@ -58,6 +60,29 @@ test('next operations refresh stale profile caches, reuse identical transports a
  assert.deepEqual(initial.bindings.codex,frozen,'original active session receipt is never changed');
  const fail=createProjectWorkspacePreparer(options({records:()=>[record],testConnection:async()=>{throw Error('login expired');}}));
  const rejected=await fail('/a',initial.bindings,'a','codex');assert.equal(rejected.issues.length,1);assert.deepEqual(rejected.bindings.codex,frozen);
+});
+
+test('a project based on a legacy DSH profile follows the SDK without pinning its old model',async t=>{
+ const root=await realpath(await mkdtemp(path.join(tmpdir(),'quandeck-project-agent-')));
+ const service=createBridgeService();
+ t.after(async()=>{await service.runtime.close();await rm(root,{recursive:true,force:true,maxRetries:6})});
+ const binary=fileURLToPath(new URL('../scripts/runtime/fixtures/dsh-rc2-peer.mjs',import.meta.url));
+ const old={tool:'dsh',projectPath:'/old',binary,nodePath:process.execPath,provider:'fixture',model:'legacy'};
+ const select=model=>writeFile(path.join(root,'dsh-config.yml'),JSON.stringify([{
+   name:'@deepseek-ai/dsh-agent-default-model',config:{provider:'fixture',model,reasoningEffort:'high'},
+ }]));
+ await select('before');
+ const prepare=createProjectWorkspacePreparer(options({records:()=>[old],testConnection:input=>service.test(input)}));
+ const {bindings,issues}=await prepare(root,{},'project','dsh');
+ assert.deepEqual(issues,[]);
+ assert.equal(bindings.dsh.model,undefined);
+ assert.equal(service.exportConnections()[0].model,undefined);
+ await select('after');
+ const result=await service.runtime.run({connectionId:bindings.dsh.connectionId,dispatchId:'native-rc2',
+   projectId:'project',taskId:'test',agentId:'dsh',prompt:'hello'});
+ assert.equal(result.provider,'fixture');
+ assert.equal(result.model,'after');
+ assert.equal(old.model,'legacy');
 });
 
 test('managed workspace is project-scoped, stable and never follows links to an external directory', async t=>{

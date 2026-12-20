@@ -34,11 +34,23 @@ try {
   await mkdir(path.dirname(wrapper), { recursive: true });
   await writeFile(wrapper, '@echo off\r\nsetlocal DisableDelayedExpansion\r\nset "ELECTRON_RUN_AS_NODE=1"\r\n"%~dp0..\\..\\..\\..\\QuanDeck.exe" --expose-internals "%~dp0..\\..\\..\\app.asar\\dsh\\node_modules\\@deepseek-ai\\dsh-desktop-host\\lib\\cli.js" %*\r\nexit /b %errorlevel%\r\n');
   service = createBridgeService();
-  const receipt = await service.test({ tool: 'dsh', binary: wrapper, projectPath: work, provider: 'deepseek-official', model: 'test-contract' });
+  // The bundled peer implements the SDK's --dump-config contract in the
+  // temporary project. No model or provider is supplied by the connection.
+  const select = model => writeFile(path.join(work, 'dsh-config.yml'), JSON.stringify([{
+    name: '@deepseek-ai/dsh-agent-default-model', config: { provider: 'fixture', model, reasoningEffort: 'high' },
+  }]));
+  await select('before');
+  const receipt = await service.test({ tool: 'dsh', binary: wrapper, projectPath: work });
+  assert.deepEqual(receipt.sourceModel, { provider: 'fixture', model: 'before' });
+  assert.equal(service.exportConnections()[0].model, undefined);
   assert.equal(receipt.status, 'ready'); assert.equal(receipt.protocol, 'legacy-rc2');
   assert.equal(receipt.capabilities.resume, false); assert.equal(receipt.capabilities.permissions, false);
   evidence.checks.push('verified Desktop wrapper launches actual Windows Electron with Node mode and ASAR CLI entry; no standalone Node required');
+  await select('after');
   const run = await service.runtime.run({ connectionId: receipt.connectionId, dispatchId: 'native-rc2', projectId: 'native-test', taskId: 'native-test', agentId: 'dsh', prompt: 'hello' });
+  assert.equal(run.model, 'after');
+  assert.equal(run.provider, 'fixture');
+  evidence.checks.push('SDK defaults read again on dispatch after a source model change');
   const wait = async fn => { for (let i = 0; i < 150; i++) { if (fn()) return; await new Promise(resolve => setTimeout(resolve, 100)); } throw Error('No rc2 fixture receipt'); };
   await wait(() => service.runtime.read(run.runId).lastReply === 'rc2 第 1 轮回报');
   assert.equal(service.runtime.read(run.runId).controls.canReply, true);
