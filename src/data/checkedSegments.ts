@@ -94,7 +94,7 @@ export function checkedDraft(turn:StudioTurn,incoming:StudioResult):StudioResult
   const review=prior.review||update.review;
   const priorIssues=prior.review?.left||update.review?.issues||[];
   const remaining=[...priorIssues.filter(p=>changed.has(p.day-1)),...(update.review?.left||priorIssues).filter(p=>!changed.has(p.day-1))];
-  const checked={...update,planning:{...update.planning,corrections,route:'partial' as const,costs:'partial' as const},
+  const checked={...update,planning:{...update.planning,omitted:prior.planning?.omitted,corrections,route:'partial' as const,costs:'partial' as const},
     shape:{...shape,...withReferences(shape,next),check},
     review:review&&{...review,done:false,left:remaining,changed:review.changed.filter(d=>!changed.has(d-1)),
       reply:update.review?.reply,reason:warning},

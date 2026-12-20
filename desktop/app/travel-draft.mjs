@@ -116,12 +116,52 @@ function inventory(input,intent){
   return {shape,planning,scheduled,info};
 }
 
+// Compare public names only. Never conflate a platform entrance, an exit,
+// a nearby hotel or a differently numbered viewpoint with the saved stop.
+const folded=s=>line(s).normalize('NFKC').replace(/\s/g,'').toLowerCase()
+  .replace(/见/g,'見').replace(/桥/g,'橋').replace(/银/g,'銀').replace(/东/g,'東');
+const stationName=s=>folded(s).replace(/^jr/,'').replace(/(?:車站|车站|站|駅|station)$/,'駅');
+const railLabel=/(駅|站|station)$/i;
+const viewpoint=/(?:ビューポイント|観景点|观景点|觀景點|viewpoint)$/;
+function sameDestination(p,name){
+  const labels=[p[1],p[6]].filter(Boolean);
+  if(labels.some(s=>folded(s)===folded(name)))return true;
+  if(railLabel.test(name)&&!/(?:公交|巴士|汽车|大巴|バス|bus)/i.test(name+p[3])){
+    return labels.some(s=>railLabel.test(s)&&stationName(s)===stationName(name));
+  }
+  // Require a viewpoint alias on the original card too. A picture *of*
+  // a landmark alone doesn't turn the landmark into a camera position.
+  const end=folded(name);
+  if(!viewpoint.test(end)||!labels.some(s=>viewpoint.test(folded(s))))return false;
+  const site=end.replace(viewpoint,'');
+  return site.length>=3&&labels.some(s=>folded(s).replace(viewpoint,'')===site);
+}
+
+function visitedPicks(shape,picks){
+  const seen=new Set();
+  const saved=shape.places.filter(p=>picks.some(r=>r[0]===p[0]));
+  for(const d of shape.days)for(const e of d.events){
+    if(e[2]!=='visit')continue;
+    const name=e[5],exact=saved.filter(p=>name&&sameDestination(p,name));
+    if(exact.length===1){seen.add(exact[0][0]);continue}
+    if(!name||exact.length){if((!name?picks:exact).some(p=>p[0]&&e[7]===p[0]))seen.add(e[7]);continue}
+    // A walk down the specific shopping street described on an area card
+    // counts as visiting that area. It keeps its own marker and its own photo.
+    const stop=folded(name);
+    const district=picks.filter(([id,title,,kind,play])=>id&&/购物|商圈|街区|shopping/i.test(kind)&&
+      /(?:通り?|大道|步行街|大街|商店街|购物街|street|avenue)$/i.test(stop)&&
+      folded(title).length>=2&&stop.startsWith(folded(title))&&folded(e[3]).includes(folded(title))&&folded(play).includes(stop));
+    if(district.length===1)seen.add(district[0][0]);
+  }
+  return seen;
+}
+
 function guide({shape,planning,scheduled,info},first,last){
   const occupied=scheduled.filter(r=>r[0]>=first&&r[0]<=last);
   const next=scheduled.find(r=>r[0]>last);
   const past=shape.days.map(d=>[d.name,d.base,...d.events.filter(e=>e[2]==='visit').map(e=>e[7]||e[5]||e[3])]);
   const prior=shape.days.at(-1)?.events.at(-1);
-  const visited=new Set(shape.days.flatMap(d=>d.events.filter(e=>e[2]==='visit').map(e=>e[7])));
+  const visited=visitedPicks(shape,info.想去);
   const remaining=info.想去.filter(p=>!p[0]||!visited.has(p[0])).map(p=>p[0]||p[1]);
   return [
     '你只负责此段草稿。全程 '+planning.total+' 天，这次只排第 '+first+(last===first?'':' 至 '+last)+' 天，按天序直接写 JSON，逐日写完再写下一天。开头必须是',
@@ -146,7 +186,7 @@ function append(shape,days){
       const row=e.slice(0,8),name=line(e[5]);
       // An ID next to a different destination is not proof that a favourite
       // was scheduled. Prefer an exact saved name, reject ambiguous homonyms.
-      const same=shape.places.filter(p=>name&&[p[1],p[6]].includes(name));
+      const same=shape.places.filter(p=>name&&sameDestination(p,name));
       const marked=shape.places.find(p=>p[0]===e[7]);
       let place=marked&&(!name||same.includes(marked))?marked:same.length===1?same[0]:undefined;
       if(!place&&e[2]==='visit'&&publicName(name)&&shape.places.length<36&&
@@ -176,6 +216,11 @@ export async function draftItinerary(input,deps){
   const total=planning.total;
   const publish=(stage,save=false,extra={})=>{
     guard();
+    if(save&&result.shape.days.length===total){
+      // The review may have replaced days since the first complete draft.
+      const visited=visitedPicks(result.shape,material.info.想去);
+      planning.omitted=material.info.想去.filter(r=>!r[0]||!visited.has(r[0])).map(r=>r[1]);
+    }
     const update={planning:{...planning},expectedDays:total,...extra};
     if(save){
       const preview=structuredClone({...result,raw:''});
@@ -250,8 +295,6 @@ export async function draftItinerary(input,deps){
       // Timetable and provider lookups may still be running at this point.
       const issues=planAudit(shape,intent,{},planning);
       result.review={issues,left:issues,changed:[],done:false};
-      const visited=new Set(shape.days.flatMap(d=>d.events.filter(e=>e[2]==='visit').map(e=>e[7])));
-      planning.omitted=material.info.想去.filter(r=>!r[0]||!visited.has(r[0])).map(r=>r[1]);
     }
     // Each persisted segment is built exclusively from a bound final reply.
     // Start checks after publishing day one. Subsequent model requests never

@@ -32,6 +32,15 @@ function proposed():StudioResult{
         ['11:00','12:00','visit',label,'',label,'散步','v'+i,'','plan','','']]}))}};
 }
 {
+  const covered=proposed();
+  covered.planning!.selected=2;
+  covered.planning!.omitted=['北城新区'];
+  covered.shape.days[0].events[1][7]='';
+  const response=completeAnswer(covered);
+  assert.match(response.shape.answer,/已排入东城公园。还没排入北城新区/);
+  assert.equal(response.shape.days[0].events[1][7],'');
+}
+{
   const legacy=proposed();
   legacy.shape.check=['按实际出发日核价','按实际出发日核价','待查车票','按实际出发日核价'];
   const partial=structuredClone(legacy);

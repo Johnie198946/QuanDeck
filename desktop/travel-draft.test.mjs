@@ -285,6 +285,34 @@ test('each segment receives unmatched favourites, an ID on a different venue can
   assert.deepEqual(plan.planning.omitted,['白塔公园']);
 });
 
+test('segment handoff keeps a saved station and viewpoint while a shopping walk keeps its own street pin',async()=>{
+  const q=brief(2),prompts=[];
+  q.planBrief.places=[
+    ['p1','北川站','雪原','铁路摄影','拍雪景','','北川駅'],
+    ['p2','东川桥梁','东川町','摄影','拍车','','東川橋梁ビューポイント'],
+    ['p3','中町','北川','购物','沿中町中央通选购文具'],
+    ['p4','南川站','雪原','摄影','看雪景'],
+    ['p5','长山桥梁','雪原','风景','看桥'],
+    ['p6','西川站','甲县','铁路摄影','看雪景'],
+    ['p7','西川站','乙县','铁路摄影','看雪景'],
+    ['p8','下町','北川','购物','选购文具']
+  ];
+  const plan=await composeStudio(q,opts(async r=>{
+    if(r.noteThread.channel!=='itinerary-draft')return success(r,{profiles:[],prices:[]});
+    prompts.push(r.prompt);
+    const n=prompts.length;
+    const names=n===1?['JR 北川站','东川桥梁观景点','中町中央通']:
+      ['南川站西口','长山桥梁观景点','JR西川站','下町购物街'];
+    return success(r,{days:[{...day(n),events:names.map((name,k)=>[
+      10+k+':00',10+k+':30','visit',name==='中町中央通'?'中町购物':name,'',name,'',''])}]});
+  }));
+  assert.match(prompts[1],/"还未排入的收藏":\["p4","p5","p6","p7","p8"\]/);
+  assert.deepEqual(plan.shape.days[0].events.slice(0,2).map(e=>e[7]),['p1','p2']);
+  const street=plan.shape.days[0].events[2];
+  assert.notEqual(street[7],'p3');
+  assert.equal(street[5],'中町中央通');
+  assert.deepEqual(plan.planning.omitted,['南川站','长山桥梁','西川站','西川站','下町']);
+});
 test('a single redundant closing bracket after tip keeps the complete bound day and original text',async()=>{
   const tip='山路有[积雪]，留意「"]}」和风向。';
   const raw=JSON.stringify({days:[{...day(1),tip}],answer:'走到河边'}).replace('}],"answer"',']}],"answer"');
