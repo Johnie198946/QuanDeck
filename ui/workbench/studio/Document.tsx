@@ -20,6 +20,7 @@ import {Picture} from './Pictures';
 import {useStudio,message} from './context';
 import {Choices,Mark} from './StudioTools';
 import {newTripItem} from '../../../src/data/tripPlan';
+import {PlanProgress} from './PlanProgress';
 import {StudioStatus} from './StudioChat';
 import {PaperText} from './PaperText';
 import {BudgetButton} from './Budget';
@@ -60,6 +61,7 @@ function Outline({job,trip}:{job:NonNullable<Job>;trip:boolean}){
     photoCount?photoCount+' 张照片':''].filter(Boolean);
   const activePhotos=stage==='supplement'?job.progress.albumSearch:undefined;
   const thumbnails=activePhotos&&shape?shape.profiles.filter(p=>p.photos.length).slice(0,3):[];
+  if(job.progress.planning)return <PlanProgress progress={job.progress} saved={turn?.candidates}/>;
   return <div className="qds-outline" aria-busy="true">
     <div className="qds-draft-progress">
       <StudioStatus job={job} turn={turn}/>

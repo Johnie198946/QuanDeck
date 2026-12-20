@@ -1,0 +1,246 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {randomUUID} from 'node:crypto';
+import {composeStudio} from './app/travel-studio.mjs';
+import {streamedDays} from './app/travel-draft.mjs';
+import {reconcileBudget} from './app/travel-plan-checks.mjs';
+import {readTravelReceipt} from './app/travel-receipt.mjs';
+
+const connection={tool:'codex',connectionId:'chosen-connection',model:'chosen-model'};
+const brief=(days=3)=>({mode:'plan',requestId:randomUUID(),noteId:randomUUID(),revision:2,question:'按想去的地点安排行程',
+  context:'最初想法：去河口\n旧的长篇内容',
+  planBrief:{trip:{days,destination:'河口',companions:'两个人'},notes:'上午游玩，午餐前结束',
+    places:[['p1','白塔公园','河口','公园','看河'],['p2','河口博物馆','河口','博物馆','看展']],
+    profiles:[],sources:[],scheduled:[]}});
+const success=(req,value)=>({projectId:req.projectId,requestId:req.requestId,connectionId:connection.connectionId,
+  tool:'codex',contextPolicy:'new-agent-session',toolPolicy:'agent-defaults',sourceSessionId:'synthetic',
+  output:{answer:typeof value==='string'?value:JSON.stringify(value)}});
+const empty=()=>({media:[],rail:[],holidays:[],windows:[],points:[]});
+const opts=(assist,other={})=>({connection,current:()=>true,assist,signal:new AbortController().signal,
+  shuttles:async()=>[],evidence:async()=>empty(),photos:async()=>{throw Error('no gallery in a day draft')},...other});
+const visit=(i=1)=>['09:00','10:00','visit',i===1?'白塔公园':i===2?'河口博物馆':'河岸散步','','', '看看河景',i<3?'p'+i:''];
+const day=n=>({n,events:[visit(n)],name:'河口第'+n+'日',base:'河口镇'});
+const defer=()=>{let resolve;const promise=new Promise(r=>{resolve=r});return {promise,resolve}};
+const link='https://example.org/open';
+const tick=()=>new Promise(r=>setImmediate(r));
+
+test('draft stream accepts only complete event rows under consecutive leading days, including escaped delimiters',()=>{
+  const a=day(2),b=day(3);
+  b.events[0][6]='引号 " ] } \\ 和花园';
+  b.events.push(['11:00','12:00','walk','步行','桥头','河口','','']);
+  const text=JSON.stringify({days:[a,b],answer:'简要说明'});
+  const emitted=streamedDays(text.slice(0,text.indexOf('11:00')+3),2,3);
+  assert.deepEqual(emitted,[a,{n:3,events:[b.events[0]]}]);
+  assert.deepEqual(streamedDays(text,2,3),[a,b]);
+  assert.deepEqual(streamedDays(text,1,2),[]);
+  assert.deepEqual(streamedDays('说明文字'+text,2,3),[]);
+  assert.deepEqual(streamedDays('{"days":[{"n":2,"events":[["09:00","10:0',2,4),[]);
+  assert.deepEqual(streamedDays(text.replace('09:00','19:00'),2,3),[]);
+  assert.deepEqual(streamedDays(text.replace('"n":3','"n":4'),2,3),[a]);
+});
+
+test('first day, following rows, then complete draft are visible before three independent checks settle',{timeout:4000},async()=>{
+  const input=brief(),first=defer(),second=defer(),ground=defer(),pages=defer(),cost=defer();
+  const progress=[],calls=[];
+  let drafts=0,routes=0;
+  const approved=()=>false;
+  const result=composeStudio(input,opts(async(req,emit,o)=>{
+    calls.push({req,o});
+    const kind=req.noteThread.channel;
+    if(kind==='itinerary-draft'){
+      drafts++;
+      if(drafts===1){
+        emit({text:JSON.stringify({days:[day(1)]}).split(',"name"')[0]});
+        await first.promise;
+        return success(req,{days:[day(1)],answer:'第一天游园'});
+      }
+      emit({text:JSON.stringify({days:[day(2),day(3)]}).split(',"name":"河口第3日')[0]});
+      await second.promise;
+      return success(req,{days:[day(2),day(3)],answer:'次日看展'});
+    }
+    if(kind==='idea-sources'){
+      await pages.promise;
+      return success(req,{profiles:[{id:'p1',name:'白塔公园',region:'河口',title:'公园原页',url:link}]});
+    }
+    if(kind==='itinerary-check'){
+      await cost.promise;
+      return success(req,{prices:[['d1_1',6,8,'CNY','person','门票',link],['d2_1',3,3,'CNY','person','门票',link]]});
+    }
+    throw Error('unexpected contract');
+  },{askAgentPermission:approved,progress:p=>progress.push(p),evidence:async()=>{routes++;await ground.promise;return empty()}}));
+  await tick();
+  assert.equal(calls.length,1);
+  assert.equal(progress[0].planning.selected,2);
+  assert.equal(progress[0].planning.total,3);
+  assert.equal(progress[0].planning.flexible,true);
+  assert.equal(progress.at(-1).draftDays[0].events[0][3],'白塔公园');
+  assert.equal(progress.some(p=>p.preview),false);
+  const initial=calls[0].req;
+  assert.equal(initial.requestId,input.requestId);
+  assert.match(initial.prompt,/这次只排第 1 天/);
+  assert.match(initial.prompt,/白塔公园/);
+  assert.match(initial.prompt,/午餐前结束/);
+  assert.doesNotMatch(initial.prompt,/旧的长篇内容|通票|gallery|profiles|每晚|方案链接/);
+  first.resolve();
+  await tick();
+  const visible=progress.find(p=>p.preview)?.preview;
+  assert.deepEqual(visible.sourceIds,[input.noteId+'@2']);
+  assert.equal(visible.shape.days.length,1);
+  assert.equal(visible.raw,'');
+  assert.equal(routes,1);
+  assert.equal(drafts,2);
+  assert.equal(progress.at(-1).draftDays.length,3);
+  assert.ok(calls.some(({req})=>req.noteThread.channel==='idea-sources'));
+  assert.ok(calls.some(({req})=>req.noteThread.channel==='itinerary-check'));
+  const later=calls.findLast(({req})=>req.noteThread.channel==='itinerary-draft').req;
+  assert.match(later.prompt,/第 2 至 3 天/);
+  assert.match(later.prompt,/前面已排/);
+  second.resolve();
+  await tick();
+  assert.equal(progress.findLast(p=>p.preview).preview.shape.days.length,3);
+  assert.equal(visible.shape.days.length,1);
+  assert.equal(progress.findLast(p=>p.preview).preview.budget,undefined);
+  pages.resolve();
+  await tick();
+  assert.equal(progress.findLast(p=>p.preview).preview.shape.sources[0][2],link);
+  ground.resolve();cost.resolve();
+  const final=await result;
+  assert.equal(final.shape.start,'');
+  assert.equal(final.review.left.some(q=>q.kind==='empty'),false);
+  assert.equal(final.shape.days.length,3);
+  assert.deepEqual(final.shape.days.map(d=>d.events[0][9]),['plan','plan','plan']);
+  assert.deepEqual(final.budget.prices.map(p=>p.key).sort(),['d1_1','d2_1']);
+  assert.equal(final.shape.sources.filter(s=>s[2]===link).length,1);
+  assert.equal(final.stats.length,calls.length);
+  assert.equal(new Set(calls.map(({req})=>req.requestId)).size,calls.length);
+  assert.ok(calls.every(({req,o})=>req.connectionId===connection.connectionId&&o.askAgentPermission===approved));
+  assert.ok(calls.every(({req})=>req.noteThread.channel!=='travel-ideas'));
+});
+
+test('a dated single day reuses sourced places and anchors, skips self-managed costs and rejects invented evidence',async()=>{
+  const input=brief(1);
+  input.context='最初想法：住宿和餐食自理';
+  input.planBrief.trip.start='2030-05-11';
+  input.planBrief.places=input.planBrief.places.slice(0,1);
+  input.planBrief.places[0][5]='s1';
+  input.planBrief.sources=[['s1','已选来源',link]];
+  input.planBrief.profiles=[{id:'p1',sources:'s1',hours:'闭园前半小时停止入场'}];
+  input.planBrief.scheduled=[[1,'09:00','10:00','visit','白塔公园','','','已确认']];
+  const prompts=[];
+  const result=await composeStudio(input,opts(async req=>{
+    prompts.push(req);
+    if(req.noteThread.channel==='itinerary-draft'){
+      const d=day(1);
+      d.food='午餐自行安排';
+      d.events[0].push('madeup','dated','999','无需核对');
+      return success(req,{start:'2024-01-01',days:[d,day(2)],places:[['p1','陌生地点']],sources:[['madeup','伪造','https://example.org/other']]});
+    }
+    return success(req,{prices:[]});
+  }));
+  assert.equal(result.shape.start,'2030-05-11');
+  assert.equal(result.planning.fixed,1);
+  assert.equal(result.planning.sourced,1);
+  assert.equal(result.planning.ownMeals,true);
+  assert.deepEqual(result.shape.sources,input.planBrief.sources);
+  assert.equal(result.shape.places[0][1],'白塔公园');
+  assert.equal(result.shape.days.length,1);
+  assert.deepEqual(result.shape.days[0].events[0].slice(8),['','plan','','']);
+  assert.match(prompts[0].prompt,/闭园前半小时/);
+  assert.match(prompts[0].prompt,/已确认/);
+  assert.deepEqual(prompts.map(p=>p.noteThread.channel),['itinerary-draft','itinerary-check']);
+  assert.doesNotMatch(prompts[1].prompt,/d1_meal|d1_stay|已确认|旧的长篇内容/);
+  assert.equal(result.budget.missing.length,1);
+});
+
+test('insufficient materials ask for only the missing destination and never send a fabricated itinerary',async()=>{
+  const input=brief();
+  input.planBrief.places=[];
+  input.planBrief.trip.destination='待定';
+  let calls=0;
+  await assert.rejects(composeStudio(input,opts(async()=>{calls++})),/先选一个/);
+  assert.equal(calls,0);
+  input.planBrief.trip.destination='河口';
+  input.planBrief.trip.days=undefined;
+  const result=await composeStudio(input,opts(async r=>success(r,{days:[day(1)]})));
+  assert.equal(result.planning.total,1);
+  assert.ok(result.planning.sample);
+  assert.equal(result.shape.start,'');
+  assert.equal(result.shape.days.length,1);
+  assert.ok(!result.review.left.some(q=>q.kind==='empty'));
+});
+
+test('background failures keep dated days, price gaps and a checkable source status',async()=>{
+  const input=brief(2);
+  input.planBrief.trip.start='2030-05-01';
+  let count=0;
+  const result=await composeStudio(input,opts(async r=>{
+    if(r.noteThread.channel==='itinerary-draft')return success(r,{days:[day(++count)]});
+    throw Error('no public pages');
+  },{evidence:async()=>{throw Error('no route provider')}}));
+  assert.equal(result.shape.days.length,2);
+  assert.equal(result.planning.sources,'partial');
+  assert.equal(result.planning.route,'partial');
+  assert.equal(result.planning.costs,'partial');
+  assert.ok(result.budget.missing.length);
+  assert.deepEqual(result.budget.prices,[]);
+});
+
+test('invalid or mismatched later receipts cannot replace a bound first day or create a gap',async()=>{
+  for(const mismatch of [true,false]){
+    const progress=[];
+    let drafts=0;
+    const job=composeStudio(brief(3),opts(async req=>{
+      if(req.noteThread.channel!=='itinerary-draft')return success(req,{prices:[]});
+      if(++drafts===1)return success(req,{days:[day(1)]});
+      if(mismatch)return {...success(req,{days:[day(2)]}),requestId:'different'};
+      return success(req,{days:[day(3)]});
+    },{progress:p=>progress.push(p)}));
+    await assert.rejects(job);
+    assert.equal(progress.filter(p=>p.preview).length,1);
+    assert.equal(progress.find(p=>p.preview).preview.shape.days.length,1);
+  }
+});
+
+test('stop after one day cancels the next model, costs and page lookup together without publishing late data',async()=>{
+  const ac=new AbortController(),seen=[],saved=[];
+  let drafts=0;
+  const job=composeStudio(brief(4),opts(async (req,_,{signal})=>{
+    if(req.noteThread.channel==='itinerary-draft'&&++drafts===1)return success(req,{days:[day(1)]});
+    seen.push(signal);
+    await new Promise(resolve=>signal.addEventListener('abort',resolve,{once:true}));
+    throw signal.reason;
+  },{signal:ac.signal,progress:p=>{if(p.preview)saved.push(p.preview)}}));
+  await tick();
+  assert.equal(seen.length,3);
+  ac.abort();
+  await assert.rejects(job,{name:'AbortError'});
+  assert.ok(seen.every(s=>s.aborted));
+  assert.equal(saved.length,1);
+  assert.deepEqual(saved[0].shape.days.map(d=>d.name),['河口第1日']);
+});
+
+test('long trips request bounded consecutive slices and never repeat the first day',async()=>{
+  const ranges=[];
+  const input=brief(12);
+  input.planBrief.places=[];
+  const result=await composeStudio(input,opts(async req=>{
+    if(req.noteThread.channel!=='itinerary-draft')return success(req,{prices:[]});
+    const [,a,b]=req.prompt.match(/这次只排第 (\d+)(?: 至 (\d+))? 天/);
+    ranges.push([+a,+(b||a)]);
+    return success(req,{days:Array.from({length:+(b||a)-a+1},(_,i)=>day(+a+i))});
+  }));
+  assert.deepEqual(ranges,[[1,1],[2,6],[7,11],[12,12]]);
+  assert.equal(result.shape.days.length,12);
+  assert.deepEqual(result.shape.days.map(d=>d.name),Array.from({length:12},(_,i)=>day(i+1).name));
+});
+
+test('a changed booking or endpoint cannot inherit an old quote with an identical index',()=>{
+  const before=readTravelReceipt({start:'2030-02-01',days:[day(1),day(2)]});
+  const after=structuredClone(before);
+  after.days[0].events[0][3]='海洋博物馆';
+  after.days[0].base='西岸饭店';
+  const budget={prices:['d1_1','d1_stay','d2_1'].map(key=>({key})),passes:[],missing:[]};
+  const result=reconcileBudget(before,after,empty(),{total:2},budget);
+  assert.deepEqual(result.prices.map(r=>r.key),['d2_1']);
+  assert.deepEqual(result.missing.map(r=>r.key),['d1_stay','d1_1']);
+});

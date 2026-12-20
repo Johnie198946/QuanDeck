@@ -1,4 +1,3 @@
-import {adoptedPhotoPass} from './placePreview';
 import {relatedViewpoints} from './placeContinuity';
 import {cardMarkdown,sentenceBlock,type SentenceFields} from './sentenceCards';
 import {hasSecret} from './chat/privacy';
@@ -16,7 +15,8 @@ import {KNOWLEDGE_FILES,updateNote,type KnowledgeNote} from './knowledgeNotes';
 import {newTripDay,type TripPlan,type TripItem} from './tripPlan';
 import {checkProposal,checkedBrief,preserveStops,type TripBrief} from './tripBrief';
 import {period} from './tripBrief';
-import {appendIdeaPhotos,canFinishInBackground,placePreview,withOpenedAlbums} from './placePreview';
+import {checkedDraft,itineraryBrief} from './itineraryDraft';
+import {adoptedPhotoPass,appendIdeaPhotos,canFinishInBackground,placePreview,withOpenedAlbums} from './placePreview';
 import {studioFlightInput} from './studioFlights';
 import {detachedTime} from './guideRecovery';
 import {rescheduleDay,reviewDay,fixedReason,type ShiftOptions} from './dayReflow';
@@ -286,6 +286,11 @@ export async function acceptItinerary(note:KnowledgeNote,id:string){
     if(!t||t.mode!=='plan'||t.applied||t.stopped||t.dismissed)throw Error('未找到可采用的行程建议。');
     const proposal=t.result??t.candidates;
     if(!proposal)throw Error('还没有可采用的行程建议。');
+    if(proposal.planning){
+      const shown=note.studio?.turns.find(v=>v.id===id);
+      if(JSON.stringify((shown?.result??shown?.candidates)?.shape.days)!==JSON.stringify(proposal.shape.days))
+        throw Error('建议的时段刚刚更新，请核对后再采用。');
+    }
     const prior=current.projectTripPlan,issue=checkProposal(s,prior,{...t,result:proposal});
     if(issue)throw Error(issue);
     const next=planFromResult(proposal,prior,s);
@@ -657,12 +662,14 @@ export async function submitStudio(note:KnowledgeNote,mode:StudioMode,question:s
     // Overlap the next empty connection with the rest of this batch. This
     // doesn't reserve a job, start a turn, or block More on photos or sources.
     if(mode==='ideas'&&!job.progress.ideas?.length&&e.studio.ideas?.length)prepareTravelIdeas();
+    if(e.studio.planning&&e.studio.draftDays?.length&&!job.progress.draftDays?.length&&
+       e.studio.draftDays.length<e.studio.planning.total)prepareTravelIdeas();
     const partial=placePreview(e.studio,initial,id,note.revision);
     if(partial)progressSaved=progressSaved.then(async()=>{
       if(stopped())return;
       const saved=await editStudio(id,(_,s)=>{
         const turn=s.turns.find(v=>v.id===requestId);
-        if(turn&&!turn.error&&!turn.result&&!stopped())turn.candidates=withOpenedAlbums(partial,turn.candidates);
+        if(turn&&!turn.error&&!turn.result&&!stopped())turn.candidates=withOpenedAlbums(checkedDraft(turn,partial),turn.candidates);
       });
       const current=ownJob();
       if(current&&!current.background&&!current.cancelled&&saved.studio?.kind==='travel'&&
@@ -704,7 +711,7 @@ export async function submitStudio(note:KnowledgeNote,mode:StudioMode,question:s
     if(stopped())throw Error('已停止');
     const background=tickets??{context:context??work?.context??studioContext(saved,mode,profile,user)};
     const result:StudioResult=await host.composeStudio({mode,channel:profile,question:user,noteId:id,revision:saved.revision,...workspace&&{workspace},
-      requestId,...background,pictures,work:work&&{action:work.selection.action}},links=>probeStudioLinks(links,stopped));
+      requestId,...background,...mode==='plan'&&!work&&{planBrief:itineraryBrief(saved,context)},pictures,work:work&&{action:work.selection.action}},links=>probeStudioLinks(links,stopped));
     if(stopped())throw Error('已停止');
     if(result.noteId!==id||result.revision!==saved.revision||result.requestId!==requestId||result.mode!==mode||
       !result.sourceIds.includes(id+'@'+saved.revision))throw Error('回复没有匹配到这篇笔记，请重试。');
@@ -713,7 +720,7 @@ export async function submitStudio(note:KnowledgeNote,mode:StudioMode,question:s
     await editStudio(id,(current,s)=>{
       const turn=s.turns.find(t=>t.id===requestId);
       if(!turn||turn.result||stopped())throw Error('本次整理已停止。');
-      turn.result=withOpenedAlbums(result,turn.candidates);
+      turn.result=withOpenedAlbums(checkedDraft(turn,result),turn.candidates);
       delete turn.candidates;
       if(work&&turn.work&&s.work){
         if(result.work){
@@ -743,7 +750,18 @@ export async function submitStudio(note:KnowledgeNote,mode:StudioMode,question:s
       if(!t?.result&&t?.candidates?.mode==='ideas'){
         for(const c of covers??[])appendIdeaPhotos(t.candidates,c.id,[c.photo],true);
       }
-      if(t?.applied&&t.candidates&&!t.result){
+      if(t?.candidates?.planning&&!t.result){
+        const draft=t.candidates;
+        const state=draft.planning!;
+        for(const key of ['sources','route','costs'] as const)if(['waiting','running'].includes(state[key]))state[key]='partial';
+        if(draft.shape.days.length===state.total){
+          draft.shape.check.push(cancelled?'已停止后台核对，未核实的班次和费用请另行确认。':'部分核对未完成，请确认班次和费用。');
+          t.result=draft;delete t.candidates;
+        }else{
+          t.error=(cancelled?'已停止。':message.slice(0,180)+' ')+'已保留前 '+draft.shape.days.length+' 天的草稿。';
+          t.stopped=cancelled;
+        }
+      }else if(t?.applied&&t.candidates&&!t.result){
         t.result=t.candidates;delete t.candidates;
       }else if(t&&!t.result){
         const reason=mode==='ideas'?(cancelled?'已停止补充资料和实景图':'未能补齐资料和实景图'):(cancelled?'已停止补图':'未能补齐图片');

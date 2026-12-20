@@ -1,6 +1,8 @@
 import {randomUUID} from 'node:crypto';
+import {draftItinerary} from './travel-draft.mjs';
+import {reviewRoute,estimatePlan} from './travel-plan-checks.mjs';
 import {channelGuide} from './chat-channels.mjs';
-import {relayNoteQuestion,readPublicKnowledgeSource,readPublicStoryImage} from './knowledge-source.mjs';
+import {relayNoteQuestion,readPublicKnowledgeSource} from './knowledge-source.mjs';
 import {outputGuide,unpack,galleryGuide} from './travel-contract.mjs';
 import {readTravelReceipt,publicLink,previewIdeas,previewSources} from './travel-receipt.mjs';
 import {readIdeas,attachIdeaArticles,findIdeaSources,addedIdeaPages} from './travel-ideas.mjs';
@@ -8,14 +10,11 @@ import {composeFlights} from './travel-flights.mjs';
 import {gatherIdeaCovers} from './travel-idea-photos.mjs';
 import {publicStops} from './travel-locations.mjs';
 import {photoGuide,shapePictures} from './travel-sight.mjs';
-import {budgetTasks,priceGuide,readBudget,applyPlaceFees,incompleteExpenses,lodgingGuide} from './travel-budget.mjs';
-import {checkRoomPlans} from './travel-room-rates.mjs';
-import {alignRail} from './travel-connections.mjs';
 import {enrich,japanStation} from './travel-evidence.mjs';
 import {railTracks} from './travel-track.mjs';
 import {enrichShuttles} from './travel-shuttle.mjs';
 import {snowPattern} from './travel-season.mjs';
-import {planAudit,requestedDays,requestCheck,chartImages,mergeReview,unpackReview,assess} from './travel-review.mjs';
+import {requestedDays} from './travel-review.mjs';
 import {locateLodgings} from './travel-albums.mjs';
 import {gatherGalleries,pictureCandidates,checkCandidates,separateAlbums} from './travel-gallery.mjs';
 
@@ -36,6 +35,9 @@ export async function composeStudio(input,{connection,assist,signal,askAgentPerm
   railCache,nativeImage,parseWorkAnswer,readCardMedia,evidence=enrich,photos=input?.mode==='ideas'?gatherIdeaCovers:gatherGalleries,locate=publicStops,probe,shuttles=enrichShuttles,reader=readPublicKnowledgeSource}) {
   const {mode,noteId,requestId,revision,question,context=''}=input || {};
   const ideas=mode==='ideas';
+  const progressive=mode==='plan'&&!input.work&&!!input.planBrief;
+  const controller=progressive?new AbortController():undefined;
+  if(controller)signal=AbortSignal.any([signal,controller.signal]);
   // A new writing topic must never select, or append to, a structured travel contract.
   const writing=mode==='write'||mode==='note'?input.channel:undefined;
   if(writing!==undefined&&!['research','briefing','management'].includes(writing))throw Error('本轮问题类型无效，请重新提问。');
@@ -57,16 +59,17 @@ export async function composeStudio(input,{connection,assist,signal,askAgentPerm
   if ((mode==='pictures')!==!!pictures || pictures===null) throw Error('读图需要已连接的 Codex 和最多 4 张有效 PNG、JPEG 或 WebP 图片。');
   const stats=[];
   const report=(stage,extra={})=>{if(!signal.aborted)progress({stage,provider:connection.tool,...extra})};
-  async function ask(guide,images,stage='searching',id=requestId,photoOnly=false){
+  async function ask(guide,images,stage='searching',id=requestId,photoOnly=false,stream){
     guard();
     // A gallery job already contains the public name, source and prior angles.
     // Do not resubmit the whole private note for this focused follow-up.
     const picturesOnly=stage==='supplement',costs=stage==='costs',references=stage==='idea-sources';
+    const draft=progressive&&stage==='searching';
     const focused=picturesOnly||costs||references;
     const query={noteId,revision,requestId:id,notePurpose:'idea',agentConnectionId,selection:{quote:
-      focused?'一起梳理':mode==='write'?'整理当前文档':mode==='plan'?'整理成旅行手册':'一起梳理'},
+      draft?'拟定逐日行程':focused?'一起梳理':mode==='write'?'整理当前文档':mode==='plan'?'整理成旅行手册':'一起梳理'},
       question:references?'核对推荐地点的公开资料。':costs?'核对旅行手册的按日费用及通票方案。':picturesOnly?'为旅行手册中实景图不足的地点补充实景照片。':question,
-      ideaInputContext:focused?undefined:context};
+      ideaInputContext:focused||draft?undefined:context};
     const output=await relayNoteQuestion(query,{
       projectId:'personal-knowledge',selectionOnly:true,agentRelay:true,connection,
       findConnection:key=>key===agentConnectionId?connection:undefined, readLibrary:()=>({notes:[]}),
@@ -84,12 +87,13 @@ export async function composeStudio(input,{connection,assist,signal,askAgentPerm
         const jobSignal=budget?AbortSignal.any([signal,budget]):signal;
         // Quick recommendations already include the trip brief and recent interests.
         // A previous flight or itinerary session can contain a long research task.
-        const channel=references?'idea-sources':ideas?'travel-ideas':mode==='flights'?'flights':writing?'studio-'+writing:undefined;
+        const channel=references?'idea-sources':draft?'itinerary-draft':progressive?'itinerary-check':ideas?'travel-ideas':mode==='flights'?'flights':writing?'studio-'+writing:undefined;
         const outgoing={...request,...channel&&{noteThread:{...request.noteThread,channel}},...images?.length&&{noteImages:images}};
         let receipt,lastPreview;
         try{
           receipt=await assist(outgoing,
             e=>{
+              if(progressive)return stream?.(e?.text);
               if(references||mode==='flights')return;
               if(stage!=='searching')return report(stage);
               if(!ideas&&mode!=='consult')return report(stage,preview(e?.text));
@@ -124,6 +128,36 @@ export async function composeStudio(input,{connection,assist,signal,askAgentPerm
   const intent=[context.split('\n').find(s=>s.startsWith('最初想法：'))?.slice(0,950),
     context.split('\n').find(s=>s.startsWith('已选日期 ')),question].filter(Boolean).join('\n');
   const days=mode==='plan'?requestedDays(intent):0;
+  const winter=snowPattern.test(intent);
+  const check=async (value,previousPoints,recheck=false)=>{
+    const stop=AbortSignal.any([signal,AbortSignal.timeout(24500)]);
+    const counts={};
+    // During a revision the reader still sees the accepted plan, including
+    // its evidence. A new lookup starts at one and must not overwrite it.
+    const progress=(k,n)=>{
+      if(progressive||recheck||stop.aborted)return;
+      counts[k]=n;report(albums?'photos':'checking',{counts:{...counts}});
+    };
+    const [ground,rides]=await Promise.all([
+      evidence(value,stop,progress,winter,previousPoints,ideas?{placesOnly:true,onMedia:media=>{
+        if(attachIdeaArticles(shape,media))shareIdeas();
+        else report('photos');
+        albums??=startAlbums(media);
+      }}:undefined).catch(()=>({media:[],rail:[],windows:[],holidays:[],unavailable:true})),
+      mode==='plan'?shuttles(value,reader,stop).catch(()=>[]):[]
+    ]);
+    guard();
+    return {...ground,shuttles:rides};
+  };
+  const reviewDeps={ask,guard,check,connection,reader,signal,intent,report,days};
+  if(progressive){
+    try{
+      return await draftItinerary(input,{...reviewDeps,stats,railCache});
+    }finally{
+      // A stopped or malformed later segment must also release its checks.
+      controller.abort();
+    }
+  }
   report('searching',days?{expectedDays:days}:{});
   const duration=days?'\n本次全程共 '+days+' 天。先把日期一一映射到 days，再核对数组长度必须等于 '+days+'。返程是最后一天，不额外增加一日。':'';
   const output=await ask(pictures?photoGuide(pictures.length):outputGuide(mode,dayStr())+duration,pictures);
@@ -143,7 +177,6 @@ export async function composeStudio(input,{connection,assist,signal,askAgentPerm
   }
   if(mode==='write'||mode==='note'||pictures)return result;
   if(ideas&&!shape.places.length)return result;
-  const winter=snowPattern.test(intent);
   let albums;
   const covers=[];
   const startAlbums=async (media,subject=shape)=>{
@@ -168,26 +201,6 @@ export async function composeStudio(input,{connection,assist,signal,askAgentPerm
     finally{if(ideas&&subject===shape)report('photos',{coversReady:true})}
   };
   const shareIdeas=()=>report('photos',{details:true,preview:structuredClone(result)});
-  const check=async (value,previousPoints,recheck=false)=>{
-    const stop=AbortSignal.any([signal,AbortSignal.timeout(24500)]);
-    const counts={};
-    // During a revision the reader still sees the accepted plan, including
-    // its evidence. A new lookup starts at one and must not overwrite it.
-    const progress=(k,n)=>{
-      if(recheck||stop.aborted)return;
-      counts[k]=n;report(albums?'photos':'checking',{counts:{...counts}});
-    };
-    const [ground,rides]=await Promise.all([
-      evidence(value,stop,progress,winter,previousPoints,ideas?{placesOnly:true,onMedia:media=>{
-        if(attachIdeaArticles(shape,media))shareIdeas();
-        else report('photos');
-        albums??=startAlbums(media);
-      }}:undefined).catch(()=>({media:[],rail:[],windows:[],holidays:[],unavailable:true})),
-      mode==='plan'?shuttles(value,reader,stop).catch(()=>[]):[]
-    ]);
-    guard();
-    return {...ground,shuttles:rides};
-  };
   report('checking',{text:shape.answer,outline:shape.days.map(d=>d.name),preview:ideas?structuredClone(result):result});
   // The source pass and native image search start together. Read a late
   // page for photos only when its location is still missing a cover.
@@ -206,70 +219,13 @@ export async function composeStudio(input,{connection,assist,signal,askAgentPerm
     }).catch(()=>({ids:[],extra:[]}));
   let ground=await check(shape);
   if(mode==='plan'){
-    alignRail(shape,ground);
-    const issues=planAudit(shape,intent,ground);
-    const review=result.review={issues,left:issues,changed:[],done:!issues.some(q=>q.level>=3)};
-    // A correction to one train can create a new conflict on another day.
-    // One focused follow-up is allowed only after an actual improvement.
-    for(let pass=0;pass<2 && shape.days.length && shape.days.length<=31;pass++){
-      const issues=review.left;
-      if(!issues.some(q=>q.level>=3)||pass&&(!review.changed.length||
-        !issues.some(q=>q.day&&q.level>=4&&!review.issues.some(old=>old.day===q.day&&old.why===q.why))))break;
-      report('rechecking',{reviewCount:issues.length,text:shape.answer,outline:shape.days.map(d=>d.name),preview:{...result,shape,ground}});
-      try {
-        const charts=connection.tool==='codex'&&issues.some(s=>s.kind==='passage')
-          ?await chartImages(shape,reader,readPublicStoryImage,signal):[];
-        const focus=pass?'只修改以下仍有冲突的日子，其他日期一律保留。以这份最新索引为准。请保留已有检查项、来源和明确的时刻。\n':'';
-        const reviewed=await ask(focus+requestCheck({plan:shape,issues,ground,days},charts.map(p=>p.entry)),charts.map(x=>x.file),'rechecking',randomUUID());
-        review.reply=reviewed.answer;
-        const draft=unpackReview(review.reply);
-        if(pass&&draft?.patches?.some?.(p=>!issues.some(q=>q.day===+p?.[0])))break;
-        const candidate=readTravelReceipt(mergeReview(shape,draft,days));
-        if(candidate) {
-          report('reconciling');
-          const checked=await check(candidate,ground.points,true);
-          alignRail(candidate,checked);
-          const left=planAudit(candidate,intent,checked);
-          review.done=true;
-          if(assess(issues,left) && (!checked.unavailable||ground.unavailable)){
-            review.changed=[...new Set([...review.changed,...draft.patches.map(p=>+p[0])])].sort((a,b)=>a-b);
-            review.left=left;
-            shape=candidate;ground=checked;
-          } else {review.reason='调整后仍有冲突，保留上一次方案。';break}
-        } else {review.reason='没有收到完整的日期调整，保留上一次方案。';break}
-      }catch{ guard();review.reason='复核未完成，保留上一次方案。';break }
-    }
+    ({shape,ground}=await reviewRoute(result,shape,ground,reviewDeps));
   }
   // While the same agent checks prices, match the latest accepted itinerary
   // against the national railway geometry on a background thread.
   const tracks=mode==='plan'&&railCache?railTracks(shape,ground,railCache,japanStation,signal).catch(()=>[]):[];
   if(mode==='plan'&&shape.days.length>=2&&shape.days.length<=31){
-    const tasks=budgetTasks(shape,ground);
-    if(tasks.length||ground.connections?.length){
-      report('costs',{text:shape.answer,outline:shape.days.map(d=>d.name),preview:{...result,shape,ground}});
-      let answer;
-      try{
-        const estimate=await ask(priceGuide(shape,tasks,ground,intent),undefined,'costs',randomUUID());
-        answer=unpack(estimate.answer);
-        result.budget=readBudget(answer,tasks,ground,intent);
-        applyPlaceFees(shape,answer);
-      }catch{guard()}
-      result.budget??={prices:[],passes:[]};
-      const guide=answer&&lodgingGuide(budgetTasks(shape,ground),result.budget,intent);
-      if(guide&&['codex','claude'].includes(connection.tool)){
-        report('costs',{text:shape.answer,outline:shape.days.map(d=>d.name),preview:{...result,shape,ground}});
-        try{
-          const extra=unpack((await ask(guide,undefined,'costs',randomUUID())).answer);
-          const targets=tasks.filter(t=>(t.category==='stay'||t.category==='ride'&&['car','bus'].includes(t.mode))&&
-            !result.budget.prices.some(p=>p.key===t.key));
-          const verified=readBudget(extra,targets,ground,intent);
-          result.budget.prices.push(...verified.prices);
-          if(Array.isArray(extra?.leads))answer={...answer,leads:[...extra.leads,...(Array.isArray(answer.leads)?answer.leads:[])]};
-        }catch{guard()}
-      }
-      result.budget.missing=incompleteExpenses(tasks,result.budget,answer,shape);
-      await checkRoomPlans(result.budget.missing,signal).catch(()=>{guard()});
-    }
+    await estimatePlan(result,shape,ground,reviewDeps);
   }
   if(shape.places.length){
     report('photos',{text:shape.answer,outline:shape.days.map(d=>d.name),preview:{...result,shape,ground}});

@@ -96,11 +96,12 @@ function walkingShoot(events,request){
  return {key:JSON.stringify(keys),times};
 }
 
-export function planAudit(plan,request,evidence={}){
+export function planAudit(plan,request,evidence={},planning){
  const ds=array(plan?.days),slips=[],daysOff=new Set(array(evidence?.holidays).map(h=>h.day));
  const put=(kind,index,why,level=2,comparedDay)=>slips.push({kind,day:index==null?0:index+1,why,level,...(comparedDay&&{comparedDay})});
- const dayCount=requestedDays(request);
- if(!ds.length||!Number.isFinite(Date.parse(plan.start+'T12:00Z'))){put('empty',null,'缺少日程或出发日',100);return slips}
+ const dayCount=planning?.total||requestedDays(request);
+ const floating=planning?.flexible&&!plan.start;
+ if(!ds.length||!floating&&!Number.isFinite(Date.parse(plan.start+'T12:00Z'))){put('empty',null,'缺少日程或出发日',100);return slips}
  // A placeholder airport-to-city visit has no routable endpoints, fare or
  // service check. Ask for a conditional ground plan, never a guessed flight.
  if(!/不(?:用|必|要|考虑|需要|安排|规划).{0,6}(?:机场|接驳)|机场.{0,4}(?:先留白|以后再定)/.test(request)){
@@ -154,8 +155,9 @@ export function planAudit(plan,request,evidence={}){
       put('repeatWalk',i,'与第 '+(previous.i+1)+' 天的步行拍摄地点、顺序和时段相同。优先查另一个符合意愿的实拍地点及可靠往返。若只能重拍，注明何时启用、未启用时的安排，避免只换标题或镜头。',4,previous.i+1);
     else walks.set(walk.key,{i,times:walk.times});
   }
-  if(!d?.base&&i<ds.length-1)put('stay',i,'缺少当晚住宿区域。');
-  const w=new Date(when(plan.start,i)+'T12:00Z').getUTCDay(),holiday=daysOff.has(when(plan.start,i));
+  if(!planning?.ownStay&&!d?.base&&i<ds.length-1)put('stay',i,'缺少当晚住宿区域。');
+  const date=floating?'':when(plan.start,i);
+  const w=date?new Date(date+'T12:00Z').getUTCDay():-1,holiday=daysOff.has(date);
   let bookingFlag=false;
   const reviewedCars=new Set();
   for(const [k,e] of events.entries()){
@@ -172,12 +174,12 @@ export function planAudit(plan,request,evidence={}){
       /站前|车站|駅|站内|回站|道之驿|服务区|游客中心/.test(e[3]+e[5]+e[6])&&!/温泉|泡汤|酒店休息|休息日/.test(e[3])&&
       (!/开放时间|营业时间|营业至|营业到|开门|闭馆|[0-9]{1,2}[:：][0-9]{2}\s*[~至–—－-]\s*[0-9]{1,2}[:：][0-9]{2}/.test(e[6])||/(?:开放|营业|供暖|座位|取暖).{0,8}(?:待核|待查|待确认|未核|未确认|不明)/.test(e[6])))
     put('shelter',i,'「'+e[3]+'」停留 '+(to-from)+' 分钟。先查有无更晚且能衔接的去程，避免雪中久等。核实室内有座等候区及开放时间，商店营业和食堂供餐分别查。不能只凭设施开门推断能取暖。写明进餐、离开和备选。',3);
-   const entry=admissionIssue(plan,e,when(plan.start,i));
+   const entry=date&&admissionIssue(plan,e,date);
    if(entry)put('admission',i,entry.why,entry.level);
    const free=freeWindow(e);
    if(free&&!free.covered)put('benefit',i,'「'+e[3]+'」时段超出住客免费窗口 '+free.label+'。把退房、等候与入浴分开，给更衣和取行李留出时间，不符合条件的部分另查价。',5);
    if(!bookingFlag){
-    const missing=shuttleGap(e,d,when(plan.start,i));
+    const missing=date&&shuttleGap(e,d,date);
     if(missing){put('booking',i,'「'+e[3]+'」'+missing,4);bookingFlag=true}
    }
    if(e[2]==='flight'&&(!e[4]||!e[5]||e[4]===e[5])&&/待定|未定|待查|未确认|预留|待核|值机|手续|出境/.test(body))

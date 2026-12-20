@@ -17,6 +17,7 @@ import {usableOpenPoint,railSource} from './maps/publicTrip';
 
 export type StudioMode='note'|'write'|'ideas'|'consult'|'plan'|'explore'|'pictures'|'flights';
 export interface StudioRequest {
+  planBrief?:ReturnType<typeof import('./itineraryDraft').itineraryBrief>;
   channel?:ChatChannel;
   workspace?:Pick<import('../integration/assistantQuestions').WorkspaceRequest,'notes'|'projects'|'summary'|'records'>;
   previousFlightId?:string;
@@ -27,6 +28,8 @@ export interface StudioRequest {
 }
 export interface IdeaAlbumRequest {requestId:string;noteId:string;turnId:string;placeId:string}
 export interface StudioProgress {
+  planning?:import('./itineraryDraft').PlanningProgress;
+  draftDays?:StudioShape['days'];
   flightSummary?:string;
   flightCards?:import('./receiptFlightResults').AgentFlightCard[];
   stage:'searching'|'checking'|'photos'|'rechecking'|'reconciling'|'supplement'|'costs';
@@ -123,6 +126,7 @@ export type Expense={key:string;i:number;k:number;day:string;category:'stay'|'ri
 export type QuotedExpense=Expense&{low:number;high:number;unit:'person'|'car'|'room';currency:string;note:string;source:string};
 export type RailPass={name:string;length:number;cost:number;currency:string;source:string;detail:string;rides:[number,number][]};
 export interface StudioResult {
+  planning?:import('./itineraryDraft').PlanningProgress;
   work?:import('./workNote').WorkAnswer;
   budget?:{prices:QuotedExpense[];passes:RailPass[];missing:Expense[]};
   mode:StudioMode; requestId:string; noteId:string; revision:number; at:string; sourceIds:string[];

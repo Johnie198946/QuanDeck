@@ -106,6 +106,8 @@ export const nextProposal=(studio:Studio)=>{
 };
 export function checkProposal(studio:Studio,plan:TripPlan|undefined,turn:StudioTurn){
   const r=turn.result,s=r?.shape;
+  if(r?.planning&&r.shape.days.length!==r.planning.total)
+    return '已排好 '+r.shape.days.length+' / '+r.planning.total+' 天，全部排好后可采用。';
   if(!s?.days.length||s.days.some(d=>!d.events.length)||r?.review?.left.some(q=>q.level>=40))return '行程仍有空白或衔接问题，请先请 Agent 补齐。';
   if(turn.basedOnPlan!=null&&turn.basedOnPlan!==(plan?.revision??0)||turn.basedOnBrief!==undefined&&turn.basedOnBrief!==(studio.briefRevision||0))
     return '你已经修改过行程或旅行条件。请基于当前版本重新梳理。';

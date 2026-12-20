@@ -36,7 +36,7 @@ export function readIdeas(parsed){
   return shape;
 }
 
-function attach(shape,row,label,href){
+export function attachIdeaSource(shape,row,label,href){
   const url=publicLink(href);
   if(!url.startsWith('https://')||!label||/\.(?:jpe?g|png|webp|gif|svg)(?:[?#]|$)/i.test(url))return;
   let source=shape.sources.find(s=>s[2]===url);
@@ -60,12 +60,12 @@ export function attachIdeaArticles(shape,media){
   for(const row of shape.places){
     if(row[5])continue;
     const hit=media.find(m=>m.id===row[0]&&m.precise&&sameGallerySubject(row[6]||row[1],m.matched,row[2]));
-    if(hit&&attach(shape,row,hit.matched,hit.reference))changed=true;
+    if(hit&&attachIdeaSource(shape,row,hit.matched,hit.reference))changed=true;
   }
   return changed;
 }
 
-// attach() prepends the new page. Limit the second gallery read to that
+// attachIdeaSource() prepends the new page. Limit the second gallery read to that
 // page so the first album's pages and decoded photos aren't downloaded again.
 export function addedIdeaPages(shape,rows){
   const places=rows.map(row=>{
@@ -95,7 +95,7 @@ export function findIdeaSources(shape,ask){
       const match=rows.find(r=>r?.id===id&&r.name===name&&r.region===region);
       if(typeof match?.title!=='string')continue;
       const row=shape.places.find(p=>p[0]===id);
-      const profile=attach(shape,row,match.title.trim(),match.url);
+      const profile=attachIdeaSource(shape,row,match.title.trim(),match.url);
       if(!profile)continue;
       for(const [key,max] of [['tips',420],['address',260],['hours',380],['transport',550]]){
         if(typeof match[key]==='string')profile[key]=match[key].trim().slice(0,max);
