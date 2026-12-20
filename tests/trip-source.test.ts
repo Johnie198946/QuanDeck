@@ -1,8 +1,9 @@
 import assert from 'node:assert/strict';
 import {blankNote} from '../src/components/knowledge/noteDraft';
-import {suggestBrief} from '../src/data/tripBrief';
+import {suggestBrief,tripDateChange} from '../src/data/tripBrief';
 import {tripSource,tripMaterials} from '../src/data/tripSource';
-import {studioContext,type Studio} from '../src/data/travelStudio';
+import {refinedIdea} from '../src/data/placeContinuity';
+import {studioContext,type Studio,type StudioPlace} from '../src/data/travelStudio';
 
 const work:Studio={seed:'写出分析框架',kind:'note',favorites:[],turns:[],clips:[],work:{
  owner:{project:'report'},refs:[],edition:{kind:'study',turn:'first'}
@@ -39,3 +40,22 @@ for(const mode of ['ideas','plan'] as const){
  const removed=studioContext({...blankNote(),studio:{...studio,clips:[],work:{refs:[]}}},mode);
  assert.doesNotMatch(removed,/车站出口有接驳车|现场调研/);
 }
+
+const change=tripDateChange(prompt,{...brief,days:6});
+assert.deepEqual(change,{before:'5 天',after:'6 天'});
+assert.deepEqual(tripDateChange(prompt,{...brief,start:'2027-02-16'}),{before:'2027-02-10',after:'2027-02-16'});
+assert.equal(tripDateChange(prompt,brief),undefined);
+assert.equal(tripDateChange('只见线，留一天购物',brief),undefined);
+assert.match(studioContext({...blankNote(),studio},'ideas'),/规划页确认的条件优先于旧描述/);
+
+const lounge='https://www.jumeirah.com/en/stay/dubai/jumeirah-emirates-towers/dining/emirates-daefi-lounge';
+const original={local:'Daefi Lounge',turn:'a',region:'迪拜',point:{},
+ profile:{photos:[],address:'Jumeirah Emirates Towers 酒店塔楼低层，迪拜'},sources:[['ref1','Daefi',lounge]]} as unknown as StudioPlace;
+const update={...original,turn:'b',region:'迪拜 Trade Centre 2',
+ profile:{...original.profile,address:'Daefi Lounge, Lower Level, Jumeirah Emirates Towers, Dubai',photos:[{url:lounge,page:lounge}]}} as StudioPlace;
+assert.equal(refinedIdea([update],original),update);
+assert.equal(refinedIdea([update],{...original,point:{...original.point,lat:25,lon:55}}),undefined);
+assert.equal(refinedIdea([update],{...original,region:'大阪'}),undefined);
+assert.equal(refinedIdea([update],{...original,sources:[]}),undefined);
+assert.equal(refinedIdea([update],{...original,profile:{...original.profile,address:'Other hotel, Dubai'}}),undefined);
+assert.equal(refinedIdea([update,{...update,turn:'c'}],original),undefined);

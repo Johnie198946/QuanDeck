@@ -2,7 +2,7 @@ import {useEffect,useLayoutEffect,useRef,useState} from 'react';
 import {prepareTravelIdeas} from '../../../src/data/studioStore';
 import {DialogCloseButton,ModalDialog} from '../../../src/components/ui/ModalDialog';
 import {Icon} from '../../../src/components/ui/Icon';
-import {checkedBrief,period,suggestBrief,type TripBrief} from '../../../src/data/tripBrief';
+import {checkedBrief,period,suggestBrief,tripDateChange,type TripBrief} from '../../../src/data/tripBrief';
 import {dateInZone,nextDate} from '../../../src/data/timeline';
 import {useWorkdeck} from '../../../src/state/WorkdeckContext';
 import {ReviewCalendarGrid} from '../ReviewDatePicker';
@@ -45,6 +45,7 @@ export function TripSetup({initial,editing,close,save,saveOnly,context,seed,memb
   const touched=useRef(new Set<Field>(resume?.touched));
   const today=dateInZone(Date.now(),Intl.DateTimeFormat().resolvedOptions().timeZone);
   const {destination,companions,when,start,days}=draft;
+  const adjusted=tripDateChange(idea,draft);
   const owner=projectSnapshots.find(p=>p.project.id===link?.owner?.project);
   const group=owner?.projectPlanning?.subprojects?.find(s=>s.id===link?.owner?.sub);
   const projectName=group?.name||owner?.project.name;
@@ -158,7 +159,7 @@ export function TripSetup({initial,editing,close,save,saveOnly,context,seed,memb
         </button></section>
         {issue&&<p role="alert" className="qds-risk">{issue}</p>}
       </form>
-      <footer><small>{editing?'后续建议会沿用新条件':'先收藏喜欢的地点，再决定怎么走'}</small>
+      <footer><small aria-live="polite">{adjusted?'将按新条件规划 · '+adjusted.before+' → '+adjusted.after:editing?'后续建议会沿用新条件':'先收藏喜欢的地点，再决定怎么走'}</small>
         <button form="qds-trip-setup" type="submit" className="qr-primary-action" disabled={busy}>{editing?'保存条件':saveOnly?'创建旅行笔记':'开始梳理'}<Icon name="arrow-right" size={14}/></button></footer>
     </ModalDialog>
     {choosing&&<div className="qd-writing"><Projects skip={noteId} current={link||{refs}} close={()=>choose(false)} save={scope}/></div>}

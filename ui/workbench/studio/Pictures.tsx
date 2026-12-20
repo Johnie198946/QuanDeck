@@ -68,14 +68,19 @@ export function Picture({photos,alt,full,onFail}:{photos:ViewPhoto[];alt:string;
   const photo=photos.find(p=>!bad.includes(p.url));
   return photo?<SourceImage key={photo.url} photo={photo} alt={alt} full={full}
     fail={()=>{skip(old=>[...old,photo.url]);onFail?.(photo.url)}}/>:
-    <span className="qds-no-image" role="img" aria-label="还没有可用的实景"><Icon name="picture" size={27}/></span>;
+    <span className="qds-no-image" role="img" aria-label={photos.length?'照片加载失败':'还没有可用的实景'}>
+      <Icon name="picture" size={27}/><span aria-hidden="true">{photos.length?'照片加载失败':'暂无实景'}</span>
+    </span>;
 }
 export function Gallery({place,photos,loading,first,intent=""}:{intent?:string;place:StudioPlace;photos:ViewPhoto[];loading:boolean;first?:string}){
   const [cursor,pick]=useState(Math.max(0,photos.findIndex(x=>x.url===first))),[failed,drop]=useState<string[]>([]),[large,enlarge]=useState(!!first);
   const list=photos.filter(p=>!failed.includes(p.url)),n=Math.min(cursor,Math.max(0,list.length-1));
   const active=list[n],step=(inc:number)=>pick((n+inc+list.length)%list.length);
   if(!active)return <div className={'qds-empty-gallery'+(loading?' qds-wave':'')}><Icon name="picture" size={23}/>
-    {loading?'正在找现场照片':'暂无可用实景，可从来源查看原图'}</div>;
+    {loading?'正在找现场照片':photos.length?'照片加载失败':'暂未找到可核实的实景照片'}
+    {!loading&&photos.length>0&&<button type="button" className="qds-action" onClick={()=>{drop([]);pick(0)}}>重试</button>}
+    {!loading&&place.sources[0]&&<a className="qds-action" rel="noreferrer" target="_blank" href={place.sources[0][2]}>查看来源<Icon name="external" size={12}/></a>}
+  </div>;
   const mosaic=!large&&list.length>=5;
   return <figure className="qds-gallery" data-large={large||undefined} onKeyDown={e=>{
     if(e.key==='ArrowRight'||e.key==='ArrowLeft'){e.preventDefault();step(e.key==='ArrowRight'?1:-1)}

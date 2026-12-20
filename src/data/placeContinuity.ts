@@ -73,6 +73,30 @@ export function sameVenue(a:StudioPlace,b:StudioPlace){
   return title.length>=4&&title===tidy(b.local)&&!!a.region&&region(a.region)===region(b.region)&&
     sharedAlbum(a,b);
 }
+// A supplemental search can refine a city into a district and translate the
+// address. Collapse only an empty, unpinned suggestion. Never infer a shared
+// reservation, route pin, or branch just from a common brand or hostname.
+export function refinedIdea(candidates:StudioPlace[],idea:StudioPlace){
+  if(idea.profile.photos.length||idea.point.lat!=null||idea.point.lon!=null||!idea.region)return;
+  const name=tidy(idea.local);
+  if(name.length<6||!idea.profile.address||/\d/.test(idea.profile.address))return;
+  const pages=idea.sources.map(s=>s[2]).filter(url=>{
+    try{
+      const {protocol,pathname}=new URL(url);
+      const slug=decodeURIComponent(pathname).split('/').filter(Boolean).at(-1)||'';
+      return protocol==='https:'&&tidy(slug).replace(/[-_]/g,'').includes(name);
+    }catch{return false}
+  });
+  if(!pages.length)return;
+  const matches=candidates.filter(p=>{
+    if(tidy(p.local)!==name||p.turn===idea.turn||!p.profile.photos.length||!p.region||
+       !region(p.region).startsWith(region(idea.region))||!p.sources.some(s=>pages.includes(s[2])))return false;
+    return addresses(p.profile.address||'').some(part=>part.length>=12&&part!==name&&
+      !/\d/.test(part)&&tidy(idea.profile.address).includes(part));
+  });
+  return matches.length===1?matches[0]:undefined;
+}
+
 export function findVenue(places:StudioPlace[],place:StudioPlace){
   const exact=places.find(p=>p.key===place.key);
   if(exact&&sameVenue(exact,place))return exact;

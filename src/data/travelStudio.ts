@@ -1,7 +1,7 @@
 import {suspectWalkSources} from './maps/walkEvidence';
 import {dailyExpense} from './dailyCosts';
 import {reviewedAlbum,venueOrder} from './activityPictures';
-import {findVenue,sharedAddress,sharedAlbum,addressCandidate,streetLine} from './placeContinuity';
+import {findVenue,refinedIdea,sharedAddress,sharedAlbum,addressCandidate,streetLine} from './placeContinuity';
 import {readableDocument} from './documentText';
 import type {TripDay,TripItem,TripPlan} from './tripPlan';
 import type {GoogleNotePoint,GoogleNoteRoute,RailwayTrack} from './noteMap';
@@ -267,7 +267,21 @@ export function studioPlaces(studio:Studio):StudioPlace[] {
       // An accepted itinerary must retain its own address and image set
       // until the reader approves a newer source, even on an exact key.
       if(original&&addressCandidate(original,place))place.key+='|'+fold(streetLine(place.profile.address)||place.profile.address);
-      const prev=unique.get(place.key)||findVenue(Array.from(unique.values()),place);
+      const known=Array.from(unique.values());
+      const prev=unique.get(place.key)||findVenue(known,place);
+      if(!prev&&!base&&turn.mode==='ideas'){
+        const update=refinedIdea(known,place);
+        if(update&&!(studio.favorites.includes(update.key)&&studio.favorites.includes(place.key))){
+          if(!studio.favorites.includes(update.key)){
+            unique.delete(update.key);
+            update.key=place.key;
+            unique.set(update.key,update);
+          }
+          if(fold(update.name)===fold(update.local))update.name=place.name;
+          update.rounds=[...(update.rounds??[update.turn]),place.turn];
+          continue;
+        }
+      }
       if(prev){
         // Two branches can share a label and area. Never attach an older
         // branch's album or booking information after the address changed.
@@ -447,7 +461,8 @@ export function studioContext(note:KnowledgeNote,mode?:StudioMode){
   const one=(s:string,n:number)=>s.replace(/\s+/g,' ').trim().slice(0,n);
   const head=studio.fromExisting?note.title:studio.seed;
   const trip=studio.trip;
-  const brief=trip&&['本次旅行',trip.destination,trip.when,trip.companions,trip.days&&trip.days+' 天'].filter(Boolean).join(' · ');
+  const brief=trip&&['本次旅行',trip.destination,trip.when,trip.companions,trip.days&&trip.days+' 天'].filter(Boolean).join(' · ')+
+    '。规划页确认的条件优先于旧描述和参考资料。本轮另有明确要求时，按新要求提议调整。';
   const seen=all.length&&(mode==='explore'?'已看过的地点（点名补图时保留原名和地区，找新地点时避开）：':'已看过的地点（再找一批时避开）：')+all.map(p=>
     mode==='ideas'&&p.name!==p.local?p.name+' / '+p.local:p.local).join('、').slice(0,640);
   const clips=studio.clips.length&&'用户收集：'+studio.clips.slice(-6).map(v=>one([v.title,v.url,v.body].filter(Boolean).join(' '),240)).join('\n');

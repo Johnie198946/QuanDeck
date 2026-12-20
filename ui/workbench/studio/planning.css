@@ -182,3 +182,12 @@ dialog.qds-modal.qds-trip-setup[open] {width:min(508px,calc(100vw - 28px));borde
 .qds-trip-month .qr-calendar-days button[data-in-range]{background:var(--qr-hover);border-radius:0}
 .qds-trip-month .qr-calendar-days button[data-marked]{background:var(--qr-ink);color:var(--qr-surface);font-weight:620}
 .qds-trip-month .qr-calendar-days button:focus-visible{outline:2px solid var(--qr-accent);outline-offset:-2px}
+
+.qds-intent-revision,.qds-intent-revision span{display:flex;align-items:center;gap:7px;flex-wrap:wrap}
+.qds-intent-revision{justify-content:space-between;color:var(--qr-muted);font-size:13px;margin-bottom:10px}
+.qds-intent-revision strong{color:var(--qr-accent);font-weight:620}
+
+.qds-no-image>span{display:none}
+.qds-tile-open .qds-visual:not(.qds-wave) .qds-no-image{align-content:center;gap:7px}
+.qds-tile-open .qds-visual:not(.qds-wave) .qds-no-image>span{display:inline;font-size:12px;line-height:1.4}
+.qds-modal .qds-empty-gallery{flex-wrap:wrap;padding:18px}

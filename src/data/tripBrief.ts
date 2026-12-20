@@ -64,6 +64,15 @@ export function checkedBrief(input:TripBrief):TripBrief{
   if(input.days!=null&&(!Number.isInteger(input.days)||input.days<1||input.days>60))throw Error('请填写 1 至 60 天的行程。');
   return {...input,destination,when,companions};
 }
+// Preserve the original message for the history, even when a date picker
+// supersedes it. Never present a change for a flexible or unparsed date.
+export function tripDateChange(seed:string,current:TripBrief){
+  const original=suggestBrief(seed);
+  if(original.days&&current.days&&original.days!==current.days)
+    return {before:original.days+' 天',after:current.days+' 天'};
+  if(original.start&&current.start&&original.start!==current.start&&/(?:19|20)\d{2}\s*[年./-]/.test(seed))
+    return {before:original.start,after:current.start};
+}
 export function tripBrief(studio:Studio,plan?:TripPlan){
   const info=studio.trip??suggestBrief(studio.seed);
   if(!studio.trip){

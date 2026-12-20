@@ -5,7 +5,7 @@ import {ResultMarkdown} from '../../../src/components/results/ResultDocument';
 import {newTripItem} from '../../../src/data/tripPlan';
 import {dayHeading,travelDay} from '../../../src/data/travelStudio';
 import {confirmBooking,publishGuide,canSync} from '../../../src/data/studioStore';
-import {nextProposal,tripBrief} from '../../../src/data/tripBrief';
+import {nextProposal,tripBrief,tripDateChange} from '../../../src/data/tripBrief';
 import {orderedIdeas} from '../../../src/data/placePreview';
 import {visitWindow} from '../../../src/data/maps/studioRoute';
 import {useStudio,message} from './context';
@@ -30,6 +30,7 @@ export function Ideas(){
   const {places,studio,plan,go,brief,ask,busy,addMaterial,preview,job,jobs}=useStudio();
   const suggested=nextProposal(studio);
   const setup=tripBrief(studio,plan);
+  const change=studio.trip&&tripDateChange(studio.seed,setup);
   const saved=places.filter(p=>studio.favorites.includes(p.key));
   const more=orderedIdeas(studio,places).filter(p=>!studio.favorites.includes(p.key));
   const hasPlan=plan?.days.some(d=>d.items.length);
@@ -45,6 +46,10 @@ export function Ideas(){
       <button type="button" onClick={brief}><Icon name="user" size={15}/>{setup.companions||'添加同行人'}</button>
     </div>
     <div className="qds-intent">
+      {change&&<div className="qds-intent-revision">
+        <span>最初想法</span><span><Icon name="calendar" size={14}/>已调整
+          <del>{change.before}</del><Icon name="arrow-right" size={13}/><strong>{change.after}</strong></span>
+      </div>}
       <p>{studio.seed}</p>
       <div className="qds-actions">
         {!places.length&&<button type="button" className="qr-primary-action" disabled={busy} onClick={()=>ask('ideas','结合我的想法推荐 3 处地点，每处一句玩法。')}><Icon name="map-pin" size={14}/>找好玩的地方</button>}
