@@ -99,6 +99,26 @@ test('wrong or deleted sources and provider mismatches cannot deliver a result',
   const ac=new AbortController();
   await assert.rejects(composeStudio(q,deps(req=>{ac.abort();return success(req,'ok')},{signal:ac.signal})),/abort/i);
 });
+test('a follow-up itinerary needs the selected agent and a matching full-plan receipt',async()=>{
+  const q={...input('plan','结合收藏生成两天行程'),context:'已选日期 2030-04-02 起 2 天\n用户想去（尚未预订）：星辰公园'};
+  const attempts=[];
+  const offline=deps(async req=>{attempts.push(req);throw Error('测试连接不可用')});
+  await assert.rejects(composeStudio(q,offline),/测试连接不可用/);
+  assert.equal(attempts.length,1);
+  const [req]=attempts;
+  assert.equal(req.agentRelay,true);
+  assert.equal(req.noteThread.channel,'idea');
+  assert.equal(req.connectionId,connection.connectionId);
+  assert.ok(req.prompt.includes(q.question));
+  assert.match(req.prompt,/星辰公园/);
+  assert.match(req.prompt,/"days"/);
+  assert.doesNotMatch(req.prompt,/"picks"/);
+  const draft={...base,days:[day('星辰公园'),day('海岸步道')]};
+  const out=await composeStudio({...q,requestId:randomUUID()},deps(r=>({...success(r,draft),effectiveModel:'selected-model'})));
+  assert.equal(out.stats[0].model,'selected-model');
+  assert.equal(out.stats[0].policy,'agent-defaults');
+  assert.deepEqual(out.shape.days.map(d=>d.name),draft.days.map(d=>d.name));
+});
 test('unstructured replies remain readable, never invent an itinerary',async()=>{
   const out=await composeStudio(input('plan'),deps(req=>success(req,'没有查到适用的班次。')));
   assert.equal(out.unstructured,true);assert.equal(out.shape.days.length,0);

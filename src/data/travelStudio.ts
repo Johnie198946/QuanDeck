@@ -168,10 +168,20 @@ export type StudioPlace={
 };
 export const modeName:Record<JourneyMode,string>={visit:'游玩',train:'铁路',bus:'巴士',walk:'步行',car:'驾车',bike:'骑行',flight:'飞机',boat:'船'};
 export const travelIntent=(s:string)=>/旅行|旅[游遊]|行程|出游|自由行|游玩|怎么玩|攻略|值得去|好玩的地方|去哪玩|哪里玩|温泉旅馆|怎么换乘|巴士时刻|时刻表|滑雪场|拍火车|泡温泉|几个景点|景区|车次|机票|订酒店|去.{1,16}(?:玩|游|旅行|拍雪|度假|[一二三四五六七八九十\d]天)|itinerary|vacation|trip to/i.test(s);
-export const planIntent=(s:string)=>travelIntent(s)&&(
-  /(?:生成|编|做|整理|给我|安排|规划|排).{0,9}(?:手册|攻略|全部行程|每天|日程|整个行程)|(?:排|定|规划).{0,4}行程/.test(s)||
-  !/(?:先|只|帮我|请|单独).{0,3}(?:查|找|探索|推荐|核对)|第\s*[一二三四五六七八九十\d]+\s*天|[0-9一二三四五六七八九十]+\s*月\s*[0-9一二三四五六七八九十]+\s*日/.test(s)
-    &&/[一二三四五六七八九十\d]+\s*(?:天|日游|日行程|晚)|旅行手册|攻略|每天/.test(s));
+// A saved trip already supplies the destination and duration. Check direct
+// requests before the day-count heuristic so “怎么生成两天行程” stays a question.
+const itineraryDraft=/(?:生成|制定|整理成|做成?|给我一份).{0,12}(?:行程(?:表|安排|建议)?|日程(?:表|安排)?|旅行计划|旅游计划)[吧呀吗]?$/u;
+export function planIntent(s:string){
+  for(const part of s.split(/[，,。；;！!？?\n]/u)){
+    const clause=part.replace(/\s+/gu,'');
+    const draft=itineraryDraft.exec(clause);
+    if(draft)return !/(?:怎么|如何|怎样|为什么|为何|在哪|哪里|取消|停止|别|不再|先不|暂不|不要|无需|禁止).{0,6}$/u.test(clause.slice(0,draft.index));
+  }
+  return travelIntent(s)&&(
+    /(?:生成|编|做|整理|给我|安排|规划|排).{0,9}(?:手册|攻略|全部行程|每天|日程|整个行程)|(?:排|定|规划).{0,4}行程/.test(s)||
+    !/(?:先|只|帮我|请|单独).{0,3}(?:查|找|探索|推荐|核对)|第\s*[一二三四五六七八九十\d]+\s*天|[0-9一二三四五六七八九十]+\s*月\s*[0-9一二三四五六七八九十]+\s*日/.test(s)
+      &&/[一二三四五六七八九十\d]+\s*(?:天|日游|日行程|晚)|旅行手册|攻略|每天/.test(s));
+}
 export const moreIdeasQuestion='再推荐 3 处没看过的地点，每处一句玩法。';
 
 // Only conversational discovery belongs in the short, unsourced first pass.

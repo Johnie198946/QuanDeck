@@ -229,7 +229,13 @@ try{
       const places=await follow('再看一下白塔古城',3);
       assert.equal(places.mode,'ideas');
       assert.doesNotMatch(places.context,/机票|直飞|HKG|市场研究报告/);
-      assert.equal((await requests()).length,4);
+      await page.locator('.qds-ideas').getByRole('button',{name:'想去 · 钟楼花园',exact:true}).click();
+      await button('取消想去 · 钟楼花园').first().waitFor();
+      const plan=await follow('结合收藏生成两天行程',4);
+      assert.equal(plan.mode,'plan');
+      assert.match(plan.context,/用户想去.*钟楼花园/);
+      assert.doesNotMatch(plan.context,/研究正文标记|汇报正文标记/);
+      assert.equal((await requests()).length,5);
       assert.equal(await page.evaluate(()=>window.historyRequests.length),0);
       assert.equal(await page.evaluate(k=>JSON.parse(localStorage.getItem(k)).notes[1].body,key),initial.body);
     }else{
