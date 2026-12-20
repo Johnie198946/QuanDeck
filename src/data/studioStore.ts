@@ -121,7 +121,9 @@ export async function editStudio(id:string,edit:StudioEdit){
     if(note.projectTripPlan&&note.studio.activePlanId)note.projectTripPlan=settledPlan(note.projectTripPlan,planResult(note.studio));
     note.updatedAt=now();
   },id);
-  return saved.notes.find(n=>n.id===id)!;
+  const updated=saved.notes.find(n=>n.id===id)!;
+  if(updated.studio?.activePlanId)continuePhotos(updated,updated.studio.activePlanId);
+  return updated;
 }
 export async function startFromNote(note:KnowledgeNote,travel:boolean){
   await mutateKnowledge(lib=>{
@@ -279,8 +281,8 @@ function checkVersion(current:KnowledgeNote,note:KnowledgeNote){
 }
 // The Agent's proposal stays in the reply until accepted. Accepting changes
 // the itinerary only. The author controls when it becomes a document.
-export async function acceptItinerary(note:KnowledgeNote,id:string){
-  const saved=await editStudio(note.id,(current,s)=>{
+export function acceptItinerary(note:KnowledgeNote,id:string){
+  return editStudio(note.id,(current,s)=>{
     checkVersion(current,note);
     const t=s.turns.find(x=>x.id===id);
     if(!t||t.mode!=='plan'||t.applied||t.stopped||t.dismissed)throw Error('未找到可采用的行程建议。');
@@ -304,8 +306,6 @@ export async function acceptItinerary(note:KnowledgeNote,id:string){
     for(const other of s.turns)if(other.mode==='plan'&&!other.applied&&other.at<=t.at)other.dismissed=true;
     current.projectTripPlan=next;
   });
-  continuePhotos(saved,id);
-  return saved;
 }
 export const linkedGuide=(note:KnowledgeNote)=>!!note.projectTripPlan&&!note.studio?.planning&&
   !!(note.studio?.activePlanId||note.studio?.localGuide)&&canSync(note);
@@ -495,17 +495,21 @@ export function undoScheduleEdit(note:KnowledgeNote,before:KnowledgeNote){
 }
 
 export function replaceRide(note:KnowledgeNote,id:string,day:number,dep:string,arr:string){
-  return setStudioPlan(note,plan=>{
+  return setStudioPlan(note,(plan,s)=>{
     const d=plan.days[day],item=d?.items.find(row=>row.id===id);
     const j=item?.journey;
     if(!item||!j||!note.studio)throw Error('找不到这段车程。');
     if(item.confirmedBooking||item.timeLocked)throw Error('请先核对预订或解除时间锁定，再切换班次。');
-    const check=checkedService(item,day,plan,planResult(note.studio));
-    const selected=check?.options.find(v=>v.dep===dep&&v.arr===arr);
-    if(!selected||!check)throw Error('日期或线路已变化，请重新查询。');
+    const shown=checkedService(item,day,plan,planResult(note.studio))?.options.find(v=>v.dep===dep&&v.arr===arr);
+    const check=checkedService(item,day,plan,planResult(s));
+    const matches=check?.options.filter(v=>v.dep===dep&&v.arr===arr);
+    const selected=matches?.length===1?matches[0]:undefined;
+    if(!check||!selected||!shown||selected.url!==shown.url||selected.train!==shown.train||
+        selected.fare!==shown.fare||selected.line!==shown.line)throw Error('班次或票价已更新，请重新核对。');
     if(check.selected?.dep===dep&&check.selected.arr===arr)throw Error('这班车已在行程中。');
     const warning=rideConflict(d,item,selected);
     if(warning)throw Error(warning);
+    rememberAdjustment(plan,s,day,id);
     const update=captureVisitAdvice(d);
     item.visitTime={start:dep,minutes:clockMinutes(arr)-clockMinutes(dep)};
     j.end=arr;j.basis='reference';j.chosenService=true;delete j.personalFare;

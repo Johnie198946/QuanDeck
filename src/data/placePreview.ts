@@ -1,16 +1,6 @@
 import type {Studio,StudioPlace,StudioProgress,StudioResult,StudioTurn,TravelPhotoRef} from './travelStudio';
 import {publicImageLink} from './publicImageLink';
 
-// Compatibility for reviewed plans without a staged receipt. Only the
-// progressive pipeline can decide when a segmented draft is ready.
-export function adoptedPhotoPass(turn?:StudioTurn){
-  const draft=turn?.candidates;
-  return !!turn&&turn.mode==='plan'&&!!turn.applied&&turn.planRevision!=null&&
-    !turn.work&&!turn.reference&&!turn.stopped&&!turn.dismissed&&!turn.error&&!turn.result&&
-    draft?.requestId===turn.id&&draft.mode==='plan'&&!draft.planning&&!!draft.review?.done&&
-    draft.shape.days.length>0&&draft.shape.places.length>0&&draft.shape.profiles.length>0;
-}
-
 // Preserve the list cover and reject temporary display URLs. A cover and
 // a detail photo may use different thumbnail sizes of the same file.
 export function appendIdeaPhotos(result:StudioResult,id:string,photos:TravelPhotoRef[],cover=false){
@@ -110,4 +100,14 @@ export function canFinishInBackground(turn:StudioTurn|undefined){
   return !!draft&&draft.requestId===turn.id&&draft.mode===turn.mode&&
     (turn.mode==='ideas'||turn.mode==='consult'||turn.mode==='explore')&&
     draft.shape.places.length>0&&draft.shape.profiles.length>0;
+}
+
+// Compatibility for reviewed plans without a staged receipt. Only the
+// progressive pipeline can decide when a segmented draft is ready.
+export function adoptedPhotoPass(turn?:StudioTurn){
+  const draft=turn?.candidates;
+  return !!turn&&turn.mode==='plan'&&!!turn.applied&&turn.planRevision!=null&&
+    !turn.work&&!turn.reference&&!turn.stopped&&!turn.dismissed&&!turn.error&&!turn.result&&
+    draft?.requestId===turn.id&&draft.mode==='plan'&&!draft.planning&&!!draft.review?.done&&
+    draft.shape.days.length>0&&draft.shape.places.length>0&&draft.shape.profiles.length>0;
 }

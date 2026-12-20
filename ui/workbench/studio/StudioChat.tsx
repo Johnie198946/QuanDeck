@@ -1,3 +1,4 @@
+import {completeAnswer} from '../../../src/data/segmentSummary';
 import {PlanChecks,PlanProgress} from './PlanProgress';
 import {writingSources} from '../../../src/state/workspaceChat';
 import {referenceContext} from '../../../src/data/noteDiscussion';
@@ -93,14 +94,20 @@ export function StudioStatus({job,turn}:{job:NonNullable<Job>;turn?:StudioTurn})
 
 
 
-function Suggestions({matches,ideas,selectable=false}:{matches:StudioPlace[];ideas:boolean;selectable?:boolean}){
+function Suggestions({matches,ideas}:{matches:StudioPlace[];ideas:boolean}){
   const {open}=useStudio();
-  return matches.slice(0,3).map(p=><div className="qds-suggestion" key={p.key}>
-    <button type="button" className="qds-spot" onClick={()=>open(p)}>
+  return matches.slice(0,3).map(p=><button type="button" key={p.key} onClick={()=>open(p)}>
     <span className="qds-visual"><Picture photos={p.profile.photos} alt={p.name}/></span><span>{p.name}
       {ideas&&p.summary?<small className="qds-idea-play">{p.summary}</small>:<small>{p.kind}</small>}
     </span>
-    </button>
+  </button>);
+}
+
+// Keep the contact sheet in charge of selection. The same place renderer
+// is used by the live batch, reopened replies and earlier suggestions.
+function SavedSuggestions({matches,ideas,selectable=false}:{matches:StudioPlace[];ideas:boolean;selectable?:boolean}){
+  return matches.slice(0,3).map(p=><div className="qds-suggestion" key={p.key}>
+    <Suggestions matches={[p]} ideas={ideas}/>
     {selectable&&<Favorite place={p} chat/>}
   </div>);
 }
@@ -109,7 +116,7 @@ function PreviousIdeas({question}:{question:string}){
   const {places}=useStudio();
   const matches=previousIdeaPlaces(question,places);
   return matches.length?<><p className="qds-meta">这篇笔记里已有的地点</p>
-    <div className="qds-suggestions"><Suggestions matches={matches} ideas/></div></>:null;
+    <div className="qds-suggestions"><SavedSuggestions matches={matches} ideas/></div></>:null;
 }
 
 function Responses({result,turn}:{result:StudioResult;turn:StudioTurn}){
@@ -123,7 +130,7 @@ function Responses({result,turn}:{result:StudioResult;turn:StudioTurn}){
     .filter((p,i,all)=>all.findIndex(x=>x.key===p.key)===i);
   return <>
     {matches.length>0&&<div className="qds-suggestions">
-      <Suggestions matches={matches} ideas={ideas} selectable={studio.kind==='travel'&&!!(turn.result||turn.candidates)}/>
+      <SavedSuggestions matches={matches} ideas={ideas} selectable={studio.kind==='travel'&&!!(turn.result||turn.candidates)}/>
       {(!latest||matches.length>3)&&<button type="button" className="qds-text" onClick={()=>go('explore')}>看全部地点 <Icon name="arrow-right" size={14}/></button>}
       {latest&&<MoreIdeas/>}
     </div>}
@@ -217,7 +224,7 @@ function Reply({turn,live}:{turn:StudioTurn;live?:Job}){
   const {busy,ask,go,note,notify,studio,preview}=useStudio();
   const side=useSidebar();
   const [review,show]=useState(false);
-  const receipt=turn.result,s=receipt?.shape;
+  const receipt=turn.result,s=receipt&&completeAnswer(receipt).shape;
   const p=live?.progress;
   const activity=live&&studioActivity(live,turn);
   const fresh=useRef(!receipt);

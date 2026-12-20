@@ -1,0 +1,221 @@
+import assert from 'node:assert/strict';
+import {completeAnswer} from '../src/data/segmentSummary';
+import {rescheduleDay} from '../src/data/dayReflow';
+import {itineraryText,manualBody,planResult} from '../src/data/travelStudio';
+import {checkedDraft,reviewRows} from '../src/data/checkedSegments';
+import {pendingAlbums,attachAlbums} from '../src/data/planAlbums';
+import {itineraryAlbums,findingAlbums} from '../src/data/inspirationRequest';
+import {currentVenues} from '../src/data/venueUpdate';
+import {previousAdjustment} from '../src/data/dayReflow';
+import {recordDaily} from '../src/data/dailyCosts';
+import {checkedService,budgetFor} from '../src/data/studioBudget';
+import {tripRows} from '../src/data/studioTable';
+import type {KnowledgeNote} from '../src/data/knowledgeNotes';
+import {planFromResult,studioPlaces,type Studio,type StudioTurn,type StudioResult,type JourneyRow} from '../src/data/travelStudio';
+
+const at='2026-12-20T10:11:12Z';
+function proposed():StudioResult{
+  const train:JourneyRow=['08:00','09:00','train','早班车','A駅','B駅','','','','plan','',''];
+  const labels=['东城公园','北城新区','南城步道'];
+  return {mode:'plan',requestId:'t',revision:2,sourceIds:['n@2'],noteId:'n',stats:[],at,raw:'',
+    planning:{total:3,area:'沿线',selected:0,scheduled:0,fixed:0,sourced:0,flexible:false,sample:false,
+      companions:'一人',route:'running',sources:'running',costs:'waiting'},
+    review:{issues:[],left:[],changed:[],done:false},
+    shape:{area:'沿线',start:'2027-02-10',title:'冬季旅行',answer:'p1、p2 后续留待下一段安排。',check:[],
+      assumptions:[],sources:[['o','原始介绍','https://example.org/v1']],document:'',flights:[],tables:[],legs:[],
+      places:labels.map((label,i)=>['v'+i,label,'沿线','','','','',null,null,'','']),
+      profiles:labels.map((_,i)=>({id:'v'+i,address:'',intro:'',history:'',play:'',season:'',hours:'',
+        fee:'',transport:'',booking:'',tips:'',sources:'',photos:[],links:[]})),
+      days:labels.map((label,i)=>({name:label,base:'市区',tip:'',food:'',events:[train.slice() as JourneyRow,
+        ['11:00','12:00','visit',label,'',label,'散步','v'+i,'','plan','','']]}))}};
+}
+{
+  const legacy=proposed();
+  legacy.shape.check=['按实际出发日核价','按实际出发日核价','待查车票','按实际出发日核价'];
+  const partial=structuredClone(legacy);
+  partial.shape.days.pop();
+  assert.equal(completeAnswer(partial),partial);
+  const studio={activePlanId:'t',turns:[{id:'t',result:legacy}]} as Studio;
+  const clean=planResult(studio)!;
+  assert.equal(clean.shape.check.length,2);
+  assert.doesNotMatch(clean.shape.answer,/下一段/);
+  assert.equal(completeAnswer(clean),clean);
+  assert.match(legacy.shape.answer,/下一段/);
+  const plan=planFromResult(legacy);
+  const appendix='我的补充，请原样保留';
+  const body=legacy.shape.answer+'\n\n旧自动摘要\n\n'+appendix;
+  const note={title:'测试',body,studio,projectTripPlan:plan} as KnowledgeNote;
+  Object.assign(studio,{generated:{title:note.title,body,appendixSize:appendix.length}});
+  assert.equal(itineraryText(note),manualBody(plan,clean)+'\n\n'+appendix);
+  assert.equal(itineraryText({...note,body:body+'手改'}),body+'手改');
+  assert.equal(legacy.shape.check.length,4);
+}
+{
+  const booked=proposed(),place=booked.shape.places[0];
+  place[5]='o';booked.shape.profiles[0].sources='o';
+  const rate={i:0,k:1,day:booked.shape.start,key:'after',label:'东城公园入场费',source:booked.shape.sources[0][2],
+    category:'ticket' as const,unit:'person' as const,low:700,high:700,currency:'JPY',
+    note:'拟11:00至12:00，普通成人3小时票，营业10:00至20:00、最后受理19:30。'};
+  booked.budget={prices:[rate],missing:[],passes:[]};
+  const plan=planFromResult(booked);
+  rescheduleDay(plan,plan.days[0].items[1],0,'11:00',45,false);
+  const now=()=>budgetFor(plan,booked);
+  assert.equal(now().prices.find(p=>p.category==='ticket')?.low,700);
+  assert.match(now().prices[0].note,/45 分钟/);
+  rate.note+=' 预约指定入场';
+  assert.equal(now().prices.length,0);
+  assert.equal(now().missing.find(p=>p.category==='ticket')?.leadUrl,rate.source);
+  rate.note='普通成人3小时票';
+  const item=plan.days[0].items[1];
+  rescheduleDay(plan,item,0,'11:05',45,false);
+  assert.equal(now().prices.length,0);
+  assert.match(now().missing.find(p=>p.category==='ticket')?.lead||'',/原报价 JPY 700/);
+  rescheduleDay(plan,plan.days[0].items[1],0,'11:00',45,false);
+  rate.source='https://other.example.org/unrelated';
+  assert.equal(now().prices.length,0);
+}
+const draft=proposed();
+const turn:StudioTurn={id:'t',mode:'plan',at,question:'排日程',applied:true,candidates:draft};
+const revised=structuredClone(draft);
+const dep='08:12',arr='09:07',day='2027-02-10';
+const ticket={dep,arr,train:'4B',fare:850,url:'https://example.org/4B'};
+const row=revised.shape.days[0].events[0];
+row[0]=dep;row[1]=arr;row[6]='4B';
+revised.shape.profiles[0].address='东城公园 41 号门';
+revised.shape.profiles[0].sources='s1';
+revised.shape.sources.push(['s1','公园开放日','https://example.org/east']);
+revised.ground={rail:[],shuttles:[],windows:[],media:[],holidays:[],
+  connections:[{i:0,k:0,before:['08:00','09:00'],day,options:[ticket],selected:ticket,changed:true,beforeGap:0,afterGap:0}]};
+revised.budget={missing:[],passes:[],prices:[0,1].map(k=>({i:0,k,key:'d1_'+(k+1),category:k?'ticket':'ride',
+  day,label:k?'门票':'车票',currency:'JPY',unit:'person',low:800,high:850,note:'',source:'https://example.org/fares'}))};
+const first=checkedDraft(turn,revised);
+const last=checkedDraft({...turn,candidates:first},revised);
+assert.deepEqual(first,last);
+assert.equal(first.shape.check.length,1);
+assert.match(last.shape.answer,/3 天/);
+assert.doesNotMatch(last.shape.answer,/p1|下一段/);
+assert.deepEqual(last.shape.days,draft.shape.days);
+assert.deepEqual(last.shape.profiles[0],revised.shape.profiles[0]);
+assert.equal(last.shape.sources.length,2);
+assert.deepEqual(last.budget?.prices.map(x=>x.label),['门票']);
+assert.equal(first.ground?.connections?.[0].selected,undefined);
+assert.equal(revised.ground.connections![0].selected,ticket);
+const adopted=planFromResult(draft),ride=adopted.days[0].items[0];
+assert.equal(reviewRows(adopted,last)[0].changes[0].offer?.train,'4B');
+assert.equal(checkedService(ride,0,adopted,last)?.selected,undefined);
+ride.timeLocked=true;
+assert.match(reviewRows(adopted,last)[0].changes[0].why,/锁定/);
+delete ride.timeLocked;
+ride.visitTime={start:'08:10',minutes:52};
+assert.match(reviewRows(adopted,last)[0].changes[0].why,/修改/);
+ride.visitTime={start:dep,minutes:55};
+ride.journey!.chosenService=true;
+assert.equal(checkedService(ride,0,adopted,last)?.selected?.fare,850);
+assert.equal(reviewRows(adopted,last).length,0);
+assert.equal(checkedDraft(turn,{...revised,requestId:'another'}),draft);
+const conflict=structuredClone(revised);
+conflict.shape.days[0].events[0][5]='C駅';
+conflict.shape.sources[0][2]='https://example.org/elsewhere';
+conflict.shape.profiles[0].sources='o';
+const rejected=checkedDraft(turn,conflict);
+assert.equal(rejected.ground?.connections?.length,0);
+assert.equal(rejected.shape.profiles[0].address,'');
+assert.equal(rejected.shape.sources[0][2],draft.shape.sources[0][2]);
+const shifted=structuredClone(revised);
+shifted.shape.start='2027-02-13';
+assert.equal(checkedDraft(turn,shifted).ground?.connections?.length,0);
+assert.equal(checkedDraft(turn,shifted).budget?.prices.length,0);
+
+const s:Studio={kind:'travel',seed:'看雪',clips:[],planning:true,activePlanId:turn.id,
+  turns:[{...turn,candidates:undefined,result:last}],favorites:[]};
+const plan=planFromResult(draft);
+const query=itineraryAlbums(plan,s,studioPlaces(s));
+assert.match(query.question,/第 1 天（东城公园 41 号门） 东城公园/);
+assert.ok(!query.question.includes('沿线 东城公园'));
+const album=proposed();
+album.mode='explore';album.requestId='album';
+delete album.planning;
+album.shape.days=[];
+album.shape.places.forEach((p,i)=>{
+  p[2]='本市';p[3]='公园';p[6]=p[1]+'园区';p[5]='s'+i;
+  album.shape.sources.push(['s'+i,p[1],'https://example.org/site/'+i]);
+  Object.assign(album.shape.profiles[i],{sources:p[5],address:'本市中央路 1'+i+' 号',photos:[
+    {url:'https://example.org/'+i+'.jpg',caption:p[1],page:'https://example.org/album/'+i,credit:'城市公园'}]});
+});
+const photoTurn:StudioTurn={id:'album',at,mode:'explore',question:query.question,result:album};
+s.turns.push({...photoTurn,result:undefined,candidates:album});
+assert.ok(findingAlbums(s,[{id:'album'}],studioPlaces(s),query.question));
+assert.ok(!findingAlbums(s,[{id:'other'}],studioPlaces(s),query.question));
+assert.ok(!findingAlbums(s,[{id:'album'}],studioPlaces(s),'查找海岛'));
+s.turns.pop();
+s.turns.push(photoTurn);
+const options=()=>pendingAlbums(plan,s,studioPlaces(s));
+const tokens=options().map(r=>r.token);
+assert.equal(tokens.length,3);
+assert.ok(options().every(v=>!v.verified));
+const changedTime=plan.days[2].items[1];
+delete changedTime.journey!.original;
+changedTime.visitTime={start:'11:00',minutes:45};
+changedTime.body='为返程留出一刻钟。';
+assert.equal(options().length,3);
+const old=structuredClone(plan);
+const walk=plan.days[0].items[1];
+walk.confirmedBooking=true;
+assert.equal(options().length,2);
+assert.throws(()=>attachAlbums(plan,s,tokens));
+delete walk.confirmedBooking;
+photoTurn.question='再看看其他城市';
+assert.equal(options().length,0);
+photoTurn.question=query.question;
+const pin=walk.map!.from;
+pin.personalPin=true;
+assert.equal(options().length,2);
+delete pin.personalPin;
+assert.throws(()=>attachAlbums(plan,s,[tokens[0],tokens[0]]));
+assert.deepEqual(plan,old);
+assert.deepEqual(attachAlbums(plan,s,tokens),[0,1,2]);
+plan.revision++;
+assert.equal(options().length,0);
+assert.equal(plan.days[2].items[1].body,'为返程留出一刻钟。');
+assert.equal(plan.days[2].items[1].visitTime?.minutes,45);
+assert.equal(plan.days[2].items[1].journey?.original,undefined);
+assert.equal(currentVenues(plan,studioPlaces(s)).length,3);
+assert.equal(plan.days[0].items[1].map?.from.label,'东城公园园区');
+assert.deepEqual(plan.days[0].items[0],old.days[0].items[0]);
+assert.deepEqual(plan.days[0].items[1].visitTime,old.days[0].items[1].visitTime);
+const note={projectTripPlan:plan,studio:s} as KnowledgeNote;
+assert.equal(tripRows(note).rows.filter(r=>r.photo).length,3);
+assert.deepEqual(previousAdjustment(note)?.projectTripPlan,old);
+s.lastAdjustment!.days[1]=s.lastAdjustment!.days[0];
+assert.equal(previousAdjustment(note),undefined);
+
+// Two fare passes and a route result can arrive in either order. A ride must
+// not remove three nights, copy yesterday's bill or count an unplanned meal.
+{
+  const before=proposed(),after=structuredClone(revised);
+  after.budget!.prices.push({key:'room-0',i:0,k:-1,day,category:'stay',label:'市区',unit:'room',currency:'JPY',
+    low:4600,high:5400,note:'素泊',source:'https://example.org/hotel'});
+  const reviewed=checkedDraft({...turn,candidates:before},after);
+  const trip=planFromResult(before);
+  const estimate=budgetFor(trip,reviewed);
+  assert.deepEqual(estimate.prices.map(p=>p.low),[800,4600]);
+  assert.deepEqual(estimate.missing.filter(x=>x.category==='stay').map(x=>x.i),[1]);
+  assert.deepEqual(estimate.missing.filter(x=>x.category==='meal').map(x=>x.i),[1]);
+  const skip=structuredClone(reviewed);
+  skip.planning!.ownMeals=true;skip.planning!.ownStay=true;
+  skip.budget={prices:[],missing:[],passes:[]};
+  assert.equal(budgetFor(trip,skip).daily.length,0);
+  after.shape.days[0].base='车站';
+  const changed=checkedDraft({...turn,candidates:before},after);
+  const ledger=budgetFor(trip,changed);
+  assert.equal(ledger.prices.some(p=>p.category==='stay'),false);
+  assert.deepEqual(ledger.missing.filter(x=>x.category==='stay').map(x=>x.i),[0,1]);
+  assert.ok(!ledger.missing.some(p=>p.label==='车站'));
+  const gap=ledger.daily.find(x=>x.line.i===0&&x.line.category==='stay')!;
+  recordDaily(trip,[gap],{low:5100,high:5300,currency:'JPY',unit:'room'});
+  const filled=budgetFor(trip,changed);
+  assert.equal(filled.prices.filter(p=>p.category==='stay'&&p.low===5100).length,1);
+  assert.ok(!filled.missing.some(p=>p.i===0&&p.category==='stay'));
+}
+
+console.log('Accepted drafts keep authorship, reviewed train options, verified sources and reversible cross-day albums');

@@ -94,9 +94,9 @@
 
 .qds-suggestions{display:grid;gap:9px;grid-template-columns:repeat(3,minmax(0,1fr));margin:14px 0}
 .qds-suggestion{position:relative;min-width:0}
-.qds-suggestion .qds-spot{display:block;width:100%;text-align:left;font-weight:550;font-size:12px}
+.qds-suggestion>button:first-child{display:block;width:100%;text-align:left;font-weight:550;font-size:12px}
 .qds-suggestions .qds-visual{aspect-ratio:1.2;margin-bottom:6px}
-.qds-suggestion .qds-spot>span:last-child{display:block;text-overflow:ellipsis;white-space:nowrap;overflow:hidden}
+.qds-suggestion>button:first-child>span:last-child{display:block;text-overflow:ellipsis;white-space:nowrap;overflow:hidden}
 .qds-suggestions small,.qds-leg-answer small{display:block;color:var(--qr-muted);font-size:12px;font-weight:400}
 .qds-work .qds-suggestions .qds-suggestion .qds-fave{top:5px;right:5px;width:26px;height:26px}
 .qds-suggestion .qds-fave svg{width:16px;height:16px}

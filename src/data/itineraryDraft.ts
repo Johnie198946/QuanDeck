@@ -1,6 +1,6 @@
 import {tripBrief} from './tripBrief';
 import {clockLabel,clockMinutes} from './travelTime';
-import {studioPlaces,type TravelSource,type TravelPlaceRow,type StudioResult,type StudioTurn} from './travelStudio';
+import {studioPlaces,type TravelSource,type TravelPlaceRow} from './travelStudio';
 import type {KnowledgeNote} from './knowledgeNotes';
 
 export type CheckState='waiting'|'running'|'done'|'partial'|'skipped';
@@ -10,6 +10,7 @@ export interface PlanningProgress {
   ownStay?:boolean; ownMeals?:boolean;
   sources:CheckState; route:CheckState; costs:CheckState;
   omitted?:string[];
+  corrections?:import('./checkedSegments').SegmentReview[];
 }
 
 // Scope the first model call to this trip. Never send the album, map cache,
@@ -44,27 +45,4 @@ export function itineraryBrief(note:KnowledgeNote,reference?:string){
   return {trip,places,profiles,sources,scheduled,notes:reference||notes};
 }
 
-// The author may accept the whole draft while checks are running. A proposed
-// change to a time or endpoint then remains advisory. Indexed evidence from a
-// different version must never attach to the item now occupying that slot.
-export function checkedDraft(turn:StudioTurn,update:StudioResult){
-  const prior=turn.candidates;
-  if(!turn.applied||!prior?.planning||!update.planning)return update;
-  const changed=new Set<number>();
-  const key=(day:StudioResult['shape']['days'][number])=>JSON.stringify([
-    day?.base,day?.food,day?.events.map(e=>e.slice(0,8))]);
-  prior.shape.days.forEach((d,i)=>{
-    if(prior.shape.start!==update.shape.start||key(d)!==key(update.shape.days[i]))changed.add(i);
-  });
-  if(!changed.size)return update;
-  const stable=(row:{i:number})=>!changed.has(row.i);
-  const ground=update.ground,budget=update.budget;
-  const warning='复核建议调整第 '+Array.from(changed,i=>i+1).join('、')+' 天。已保留采用的时段，请重新核对衔接和费用。';
-  return {...update,planning:{...update.planning,route:'partial' as const,costs:'partial' as const},
-    shape:{...prior.shape,check:[...prior.shape.check,warning]},
-    review:prior.review&&{...prior.review,reply:update.review?.reply,reason:warning},
-    ground:ground&&{...ground,connections:ground.connections?.filter(stable),tracks:ground.tracks?.filter(stable),
-      rail:ground.rail.filter(stable),windows:ground.windows.filter(stable)},
-    budget:budget&&{prices:budget.prices.filter(stable),missing:budget.missing.filter(stable),
-      passes:budget.passes.filter(p=>p.rides.every(([i])=>!changed.has(i)))}};
-}
+export {checkedDraft} from './checkedSegments';

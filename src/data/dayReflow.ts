@@ -9,14 +9,15 @@ import type {TripItem,TripPlan} from './tripPlan';
 import {clockLabel,clockMinutes,travelDay} from './travelTime';
 import {boardingMargin,invalidateService,scheduleEntry,ticketDeadline} from './studioSchedule';
 
-// Keep one undo step, storing just the affected day or pair of days.
+// Keep one undo step. A single album confirmation can affect several days.
 // Build the inverse against the current note so chat, user text, links and
 // later media are never rolled back with the itinerary.
 export function previousAdjustment(note:KnowledgeNote):KnowledgeNote|undefined{
   const plan=note.projectTripPlan,s=note.studio,saved=s?.lastAdjustment;
   if(!plan||!s||!saved||saved.revision!==plan.revision||saved.turn!==s.activePlanId||
     saved.planning!==s.planning||!Array.isArray(saved.days)||!saved.days.length||
-    saved.days.length>2||!saved.days.every(d=>d&&Array.isArray(d.items)&&plan.days.some(t=>t.id===d.id)))return;
+    saved.days.length>Math.min(60,plan.days.length)||!saved.days.every(d=>d&&Array.isArray(d.items)&&plan.days.some(t=>t.id===d.id))||
+    new Set(saved.days.map(d=>d.id)).size!==saved.days.length)return;
   const days=plan.days.map(d=>saved.days.find(t=>t.id===d.id)??d);
   return {...note,projectTripPlan:{...plan,days,revision:plan.revision-1}};
 }

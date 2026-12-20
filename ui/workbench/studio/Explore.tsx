@@ -1,7 +1,8 @@
 import {materialLabel} from '../../../src/data/materialLabel';
 import {visitPin} from '../../../src/data/maps/personalPin';
 import {VenueReview} from './VenueReview';
-import {inspirationRequest} from '../../../src/data/inspirationRequest';
+import {AlbumReview} from './PlanReview';
+import {itineraryAlbums,findingAlbums} from '../../../src/data/inspirationRequest';
 import {sceneHint,relatedViewpoints} from '../../../src/data/placeContinuity';
 import {useEffect,useLayoutEffect,useRef,useState,useMemo} from 'react';
 import {ModalDialog,DialogCloseButton} from '../../../src/components/ui/ModalDialog';
@@ -191,14 +192,15 @@ export function PlaceSheet({initial,close,photo}:{initial:StudioPlace;close:()=>
 }
 
 export function Inspiration({memory}:{memory:{key?:string;term?:string}}){
-  const {note,studio,result,places:all,open,notify,ask,busy,addMaterial}=useStudio();
+  const {note,studio,result,places:all,open,notify,ask,busy,addMaterial,jobs}=useStudio();
   const places=useMemo(()=>discoveryOrder(all,studio.seed),[all,studio.seed]);
   const initial=subjectCover(places,studio.seed)?.place||places[0];
   const defaultTerm=initial?inspirationQuery(initial,studio.seed):result?.shape.area||'';
   const [entry,searchFor]=useState(memory.term),[key,pick]=useState(memory.key);
   const focus=places.find(p=>p.key===key);
   const term=entry??defaultTerm;
-  const request=inspirationRequest(places,studio.seed,studio.favorites,focus,entry);
+  const request=itineraryAlbums(note.projectTripPlan,studio,places,focus,entry);
+  const finding=findingAlbums(studio,jobs,places,request.question);
   useLayoutEffect(()=>{memory.key=key;memory.term=entry},[memory,key,entry]);
   const q=encodeURIComponent(term.trim());
   const map=focus?pointUrl(focus.point):entry===undefined&&initial?pointUrl(initial.point):'https://www.google.com/maps/search/?api=1&query='+q;
@@ -237,8 +239,9 @@ export function Inspiration({memory}:{memory:{key?:string;term?:string}}){
     </div>})}
     {refs.length>0&&<details className="qds-sources qds-refs"><summary>规划时用过的资料 · {refs.length}</summary>{refs.map(([url,name])=>
       <a key={url} href={url} rel="noreferrer" target="_blank">{name} ↗</a>)}</details>}
+    <AlbumReview/>
     <div className="qds-section-head"><h3>{focus?focus.name+' · '+shots.length+' 张实景':'地点实景'}</h3>
-      <button className="qds-action" disabled={busy} type="button" onClick={()=>ask('explore',request.question)}>{request.label} <Icon name="arrow-right" size={13}/></button>
+      <button className="qds-action" disabled={busy||finding} type="button" onClick={()=>ask('explore',request.question)}>{finding?'正在查找实景':request.label} <Icon name="arrow-right" size={13}/></button>
     </div>
     {shots.length>0&&<div className="qds-grid qds-inspiration">{shots.map(({p,photo})=>
       <button type="button" key={p.key+photo.url} onClick={()=>open(p,photo.url)}><span className="qds-visual"><Picture photos={[photo]} alt={photo.caption}/></span><b>{p.name}</b>{sceneHint(photo,studio.seed)&&<span className="qds-meta">{sceneHint(photo,studio.seed)}</span>}</button>)}</div>}

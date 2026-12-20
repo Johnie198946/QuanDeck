@@ -1,5 +1,6 @@
 import {currentReminder} from './tripReminders';
 import {suspectWalkSources} from './maps/walkEvidence';
+import {completeAnswer} from './segmentSummary';
 import {dailyExpense} from './dailyCosts';
 import {reviewedAlbum,venueOrder} from './activityPictures';
 import {findVenue,refinedIdea,sharedAddress,sharedAlbum,addressCandidate,streetLine} from './placeContinuity';
@@ -306,7 +307,7 @@ function withVerifiedPoint(current:StudioPlace,prior:StudioPlace):GoogleNotePoin
 }
 export function studioPlaces(studio:Studio):StudioPlace[] {
   const unique=new Map<string,StudioPlace>();
-  const base=planResult(studio);
+  const base=storedPlan(studio);
   const start=studio.dates?.start||base?.shape.start;
   const accepted=new Map(base?resultPlaces(base).map(p=>[p.key,p]):[]);
   let afterPlan=!!base;
@@ -457,9 +458,15 @@ export function planFromResult(result:StudioResult,previous?:TripPlan,studio?:St
   return {revision:(previous?.revision??0)+1,title:shape.title,ideas:previous?.ideas??[],days,
     schedule:{startDate:shape.start||undefined,dayCount:days.length,automaticIds:[],heldIdeaIds:[]}};
 }
-export function planResult(studio:Studio){
+function storedPlan(studio:Studio){
   const turn=studio.turns.find(t=>t.id===studio.activePlanId);
   return turn?.result??turn?.candidates;
+}
+// Normalize only presentation. Keep stored Agent text for source review and
+// keep identity checks for album and route ownership on the stored turn.
+export function planResult(studio:Studio){
+  const result=storedPlan(studio);
+  return result&&completeAnswer(result);
 }
 export const dayHeading=(day:TripDay,i:number,start?:string)=>{
   const date=travelDay(start,i);
@@ -499,7 +506,7 @@ export function documentAppendix(studio?:Studio){
   return g&&n&&Number.isSafeInteger(n)&&n>0&&n<=g.body.length?g.body.slice(-n):'';
 }
 export function manualBody(plan:TripPlan,result?:StudioResult){
-  const s=result?.shape,notice=dateNotice(plan,result);
+  const s=result&&completeAnswer(result).shape,notice=dateNotice(plan,result);
   const ledger=budgetFor(plan,result);
   const summary=ledger.totals.map(x=>money(x)+' / '+priceBasis[x.unit]+'（'+x.count+' 笔）');
   return [notice,plan.preface??(notice?'':s?.answer),...(notice?[]:s?.assumptions??[]),...plan.days.map((d,i)=>dayBody(d,i,plan.schedule?.startDate,ledger,result)),
@@ -516,7 +523,12 @@ export function itineraryText(note:KnowledgeNote){
   // Only regenerate a linked legacy handbook that still prints its original
   // day assumption. Keep independent prose and the exact appendix intact.
   const extra=documentAppendix(studio),base=extra?body.slice(0,-extra.length):body;
-  const stale=plan.days.some((d,i)=>d.advice?.tip&&currentReminder(d,i,result)!==d.advice.tip&&
+  const raw=storedPlan(studio);
+  const stale=(!!raw&&result!==raw&&(
+      (plan.preface===undefined&&!!raw.shape.answer&&base.startsWith(raw.shape.answer+'\n\n'))||
+      (raw.shape.check.length>result.shape.check.length&&base.includes('## 出发前核对\n'+raw.shape.check.map(x=>'- '+x).join('\n')))
+    ))||
+    plan.days.some((d,i)=>d.advice?.tip&&currentReminder(d,i,result)!==d.advice.tip&&
     base.includes('\n\n提醒 · '+d.advice.tip));
   return stale?[manualBody(plan,result),extra].filter(Boolean).join('\n\n'):body;
 }

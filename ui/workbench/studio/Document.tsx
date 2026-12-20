@@ -10,7 +10,7 @@ import {ModalDialog,DialogCloseButton} from '../../../src/components/ui/ModalDia
 import {ResultMarkdown} from '../../../src/components/results/ResultDocument';
 import {Icon} from '../../../src/components/ui/Icon';
 import {ChooseReference} from './AddMaterial';
-import {documentAppendix} from '../../../src/data/travelStudio';
+import {documentAppendix,planResult} from '../../../src/data/travelStudio';
 import {editStudio,writeStudioText,linkedGuide,saveGuideText,type studioJob} from '../../../src/data/studioStore';
 import {dateNotice,draftDayLabel,draftRailLabel,planFromResult,subjectCover,dayHeading,travelDay,type StudioResult} from '../../../src/data/travelStudio';
 import {collectImages} from '../../../src/data/exportImages';
@@ -233,7 +233,7 @@ export function TextEditor({close,append}:{append?:string;close:()=>void}){
   const {note,notify}=useStudio();
   const [base]=useState(note);
   const structured=linkedGuide(base),source=structured?documentAppendix(base.studio):base.body;
-  const originalLead=base.projectTripPlan?.preface??base.studio?.turns.find(t=>t.id===base.studio?.activePlanId)?.result?.shape.answer??'';
+  const originalLead=base.projectTripPlan?.preface??(base.studio&&planResult(base.studio)?.shape.answer)??'';
   const [lead,intro]=useState(originalLead);
   const [title,name]=useState(base.title),[body,change]=useState(source+(append||''));
   const [saving,toggle]=useState(false),[issue,warn]=useState(''),[confirm,leave]=useState(false);

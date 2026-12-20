@@ -163,7 +163,7 @@ export function budgetFor(plan?:TripPlan,result?:StudioResult){
       const ticket=stale?undefined:visitTicket(item,day,i,result);
       if(ticket?.price){prices.push(ticket.price);continue}
       if(ticket?.issue){
-        missing.push({key:'new-'+item.id,i,k:-1,category:'ticket',day,label,lead:ticket.issue});
+        missing.push({key:'new-'+item.id,i,k:-1,category:'ticket',day,label,lead:ticket.issue,leadUrl:ticket.source});
         continue;
       }
       // Moving a shopping stop should not create a missing admission ticket
@@ -232,6 +232,27 @@ export function budgetFor(plan?:TripPlan,result?:StudioResult){
       missing.push({key:'review-'+day.id+'-'+category,i,k:category==='meal'?-2:-1,category,
         day:travelDay(start,i),label:advisory||entries.map(t=>t.title).join('、'),
         lead:category==='meal'?'请按新地点或日期确认营业时间和未填的餐费。':'请重新核对房型、入住日期与税费。'});
+    }
+  }
+  // A later rail check can discard yesterday's indexed prices. Never drop
+  // the corresponding night or the rest of an unpriced day from the ledger.
+  // Self-managed categories and an actual overnight on board stay excluded.
+  const progress=result?.planning;
+  if(progress&&progress.total===days.length&&days.length>1){
+    for(const [i,d] of days.entries()){
+      if(!d.items.length)continue;
+      for(const category of ['stay','meal'] as const){
+        const lodging=category==='stay';
+        const label=lodging?d.advice?.base:d.advice?.food;
+        if(lodging?(progress.ownStay||i===days.length-1||/机上过夜|夜行列车过夜|夜宿飞机|家中|自宅/.test(label||'')):
+            (progress.ownMeals||!label&&(i===0||i===days.length-1)))continue;
+        const current=(p:Expense)=>p.i===i&&p.category===category;
+        if(missing.some(current)||prices.some(p=>current(p)&&(lodging||p.k<0&&!p.key.startsWith('manual-'))))continue;
+        const part=!lodging&&prices.some(current);
+        missing.push({key:'unpriced-'+d.id+'-'+category,i,k:lodging?-1:-2,category,day:travelDay(start,i),
+          label:part?'其他餐费（不含已填金额）':label||(lodging?'住宿待定':'餐饮待定'),
+          lead:lodging?'缺当晚房价，需核对入住人数、房型和含餐条件。':'核对当天未计入的餐费，排除住宿已含的餐次。'});
+      }
     }
   }
   const daily=dailyLines(plan,missing,prices);

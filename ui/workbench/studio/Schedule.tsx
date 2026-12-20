@@ -1,3 +1,4 @@
+import {AlbumReview,RouteReview} from './PlanReview';
 import {VenueReview} from './VenueReview';
 import {useLayoutEffect,useMemo,useRef,useState} from 'react';
 import {Icon,type IconName} from '../../../src/components/ui/Icon';
@@ -208,6 +209,8 @@ export function Schedule(){
     </div>
     <ChangedDates/>
     <VenueReview/>
+    <RouteReview/>
+    <AlbumReview suggest/>
     <div className="qds-run" data-dragging={!!drop.moving||undefined}>
       <ScheduleFavorites days={days} drop={drop}/>
       <div><TravelStrip/>
