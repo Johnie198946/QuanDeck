@@ -213,3 +213,29 @@ test('cancellation, project removal and exit release idle and pending processes 
   }finally{pause.ready.resolve();await f.shutdown()}
   assert.equal(f.turns().length,0);
 });
+
+test('itinerary drafts reuse discovery only, starting a fresh full-effort thread for each segment',async()=>{
+  const f=fixture({config:{model_reasoning_effort:'ultra'},current:'ultra',efforts:['low','ultra']});
+  try{
+    await f.prepareTravelIdeas('current');
+    const idle=f.clients[0];
+    assert.equal(f.turns().length,0);
+    await f.assist(idea('day1','itinerary-draft'));
+    assert.equal(f.clients.length,1);
+    const [recommendation,first]=idle.calls.filter(c=>c.method==='thread/start');
+    assert.equal(recommendation.params.config.model_reasoning_effort,'low');
+    assert.deepEqual(first.params,{cwd:idle.cwd,model:'chosen',ephemeral:true});
+    assert.equal(idle.calls.filter(c=>c.method==='model/list').length,1);
+    await f.assist(idea('next','itinerary-draft'));
+    await f.assist(idea('price','itinerary-check'));
+    assert.equal(f.turns().length,3);
+    for(const client of f.clients){
+      assert.equal(client.calls.filter(c=>c.method==='thread/start').at(-1).params.config,undefined);
+      assert.equal(client.calls.some(c=>c.method==='thread/resume'),false);
+    }
+    for(const {params} of f.turns()){
+      assert.equal(params.model,'chosen');
+      assert.equal(Object.hasOwn(params,'effort'),false);
+    }
+  }finally{await f.shutdown()}
+});

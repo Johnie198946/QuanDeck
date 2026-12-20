@@ -64,12 +64,15 @@ export function orderedIdeas(studio:Studio,places:StudioPlace[]){
 // the full reply is bound to the turn, even while map pins are being checked.
 export function placePreview(event:StudioProgress,turn:StudioTurn,noteId:string,revision:number):StudioResult|undefined{
   const result=event.preview;
+  const draft=turn.mode==='plan'&&result?.planning;
   const details=turn.mode==='ideas'&&event.stage==='photos'&&event.details;
   const ready=turn.mode==='ideas'?event.stage==='checking'||details:
     ['explore','consult','plan'].includes(turn.mode)&&['photos','supplement'].includes(event.stage);
-  if(!result||!ready||
+  if(!result||!ready&&!draft||
     result.noteId!==noteId||result.requestId!==turn.id||result.mode!==turn.mode||result.revision!==revision||
-    !result.sourceIds?.includes(noteId+'@'+revision)||!result.shape?.places?.length||!result.shape.profiles?.length)return;
+    !result.sourceIds?.includes(noteId+'@'+revision)||!result.shape||!draft&&(!result.shape.places?.length||!result.shape.profiles?.length))return;
+  if(draft&&(!Number.isInteger(draft.total)||draft.total<1||draft.total>60||!result.shape.days.length||
+    result.shape.days.length>draft.total||result.shape.days.some(d=>!d.events.length)))return;
   const {shape}=result;
   const profiles=shape.profiles.map(({candidates:_,...p})=>({...p,photos:event.stage==='supplement'?p.photos:
     details&&result.ground?p.photos.filter(photo=>publicImageLink(photo.url)&&publicImageLink(photo.page)):[]}));
@@ -81,17 +84,19 @@ export function placePreview(event:StudioProgress,turn:StudioTurn,noteId:string,
   const ground=result.ground&&{...result.ground};
   if(ground&&'tickets' in ground)delete ground.tickets;
   if(turn.mode==='plan'){
-    if(!result.review||!shape.days.length)return;
+    if(!draft&&!result.review||!shape.days.length)return;
     return {...result,raw:'',ground,shape:{...shape,profiles}};
   }
   return {...result,raw:'',ground,shape:{...shape,profiles,document:'',days:[],legs:[],flights:[],tables:[]}};
 }
 
-// Place discovery can finish its photo pass while the next conversation
-// starts. Never detach a proposal, a work revision or a request on a selection.
+// A complete day-by-day draft may finish its fact and cost checks in the
+// background. Keep work revisions, selections and partial drafts attached.
 export function canFinishInBackground(turn:StudioTurn|undefined){
   if(!turn||turn.work||turn.reference||turn.error||turn.result)return false;
   const draft=turn.candidates;
+  if(turn.mode==='plan')return draft?.mode==='plan'&&draft.requestId===turn.id&&!!draft.planning&&
+    draft.shape.days.length===draft.planning.total;
   return !!draft&&draft.requestId===turn.id&&draft.mode===turn.mode&&
     (turn.mode==='ideas'||turn.mode==='consult'||turn.mode==='explore')&&
     draft.shape.places.length>0&&draft.shape.profiles.length>0;

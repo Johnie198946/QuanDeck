@@ -191,3 +191,15 @@ dialog.qds-modal.qds-trip-setup[open] {width:min(508px,calc(100vw - 28px));borde
 .qds-tile-open .qds-visual:not(.qds-wave) .qds-no-image{align-content:center;gap:7px}
 .qds-tile-open .qds-visual:not(.qds-wave) .qds-no-image>span{display:inline;font-size:12px;line-height:1.4}
 .qds-modal .qds-empty-gallery{flex-wrap:wrap;padding:18px}
+
+.qds-plan-draft {margin-block:16px;min-width:0;overflow-wrap:anywhere;color:var(--qr-copy)}
+.qds-plan-draft .qds-gather {margin:0 0 6px;color:var(--qr-sienna);flex-wrap:wrap}
+.qds-plan-draft .qds-gather strong {font-size:14px;font-weight:580}
+.qds-plan-draft .qds-meta {margin:4px 0;font-size:13px;line-height:1.6}
+.qds-plan-checks {display:flex;flex-wrap:wrap;gap:4px 16px;margin-top:10px;font-size:12px;color:var(--qr-note)}
+.qds-draft-days {max-height:42vh;overflow:auto;margin-block:10px;border-block:1px solid var(--qr-hairline)}
+.qds-draft-days .qds-proposed-day {padding:12px 2px;font-size:14px}
+.qds-draft-days .qds-proposed-day+.qds-proposed-day {border-top:1px solid var(--qr-hairline)}
+.qds-draft-days .qds-proposed-day>div {padding:0;margin:10px 0 0;border:0;gap:10px;flex-wrap:wrap}
+.qds-draft-days .qds-proposed-day>div span {min-width:0;flex:1 1 140px}
+.qds-draft-days .qds-proposed-day summary:focus-visible {outline-offset:-2px}

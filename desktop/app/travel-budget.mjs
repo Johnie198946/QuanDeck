@@ -58,16 +58,16 @@ function guestBath(shape,i,row,lodging){
   if(!current&&!/住客|房客|退房日免费|已含/.test(service))return false;
   return !tariff.test(price)||/每晚|房价|住宿费|一泊/.test(price)&&!/门票|入浴费|浴场费|入场费/.test(price);
 }
-export function budgetTasks(shape,ground){
+export function budgetTasks(shape,ground,{total=shape.days.length,flexible=false,ownStay=false,ownMeals=false}={}){
   const tasks=[];
-  const today=i=>new Date(Date.parse(shape.start+'T12:00Z')+i*86400000).toISOString().slice(0,10);
+  const today=i=>!shape.start?'':new Date(Date.parse(shape.start+'T12:00Z')+i*86400000).toISOString().slice(0,10);
   const add=(i,k,category,label,hint='',context={})=>tasks.push({key:'d'+(i+1)+'_'+(k<0?category:k+1),i,k,category,
     day:today(i),label:short(label),hint:short(hint,180),...context});
-  if(!shape.days.length||!Number.isFinite(Date.parse(shape.start+'T12:00Z')))return [];
+  if(!shape.days.length||(!flexible||shape.start)&&!Number.isFinite(Date.parse(shape.start+'T12:00Z')))return [];
   for(const [i,d] of shape.days.slice(0,31).entries()){
-    const lodging=i<shape.days.length-1&&d.base&&!/机上过夜|夜行列车过夜|夜宿飞机|家中|自宅/.test(d.base);
-    if(lodging)add(i,-1,'stay',d.base,d.food,research(shape,d.base));
-    if(d.food)add(i,-2,'meal',d.food);
+    const lodging=i<total-1&&d.base&&!/机上过夜|夜行列车过夜|夜宿飞机|家中|自宅/.test(d.base);
+    if(lodging&&!ownStay)add(i,-1,'stay',d.base,d.food,research(shape,d.base));
+    if(d.food&&!ownMeals)add(i,-2,'meal',d.food);
     for(const [k,row] of d.events.entries()){
       const [, , mode,title,a,b,,pid,ids,,fare='']=row;
       if(moving.includes(mode)){
@@ -75,7 +75,8 @@ export function budgetTasks(shape,ground){
         if(!a||!b||a===b)continue;
         add(i,k,mode==='flight'?'flight':'ride',a+' → '+b,[row[0],row[1],mode,title,fare].join(' '),{mode,refs:refs(shape,ids)});
       }else if(mode==='visit'&&((admission.test(title+' '+fare)&&tariff.test(fare))||
-        !housekeeping.test(title)&&paidVisit.test(title+' '+fare)||
+        !housekeeping.test(title)&&(paidVisit.test(title+' '+fare)||
+          /[寺庙](?:[（(]|$)|寺庙|宫殿|王宫|古迹|遗址|水族馆/.test([b,shape.places?.find(p=>p[0]===pid)?.[3]].filter(Boolean).join(' ')))||
         stationTicket.test(title+' '+fare)&&!/无需|不需|免费|不入站|不进站|站外拍摄|已含/.test(fare))){
         // Ask for the guest rate as part of the overnight stay. Only an
         // explicitly separate bath, tax or other service gets another line.

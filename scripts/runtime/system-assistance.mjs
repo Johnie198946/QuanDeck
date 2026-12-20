@@ -131,7 +131,7 @@ export function createSystemAssistant({ markdownContext, getConnection, initiali
   // only public subjects. Neither should read the vault or resume/replace the
   // note's (potentially long) consultation and planning session.
   const standalone = input => input.workspaceChat || (input.agentRelay === true &&
-    input.kind === 'note-question' && ['travel-ideas','idea-sources','flights'].includes(input.noteThread?.channel));
+    input.kind === 'note-question' && ['travel-ideas','idea-sources','flights','itinerary-draft','itinerary-check'].includes(input.noteThread?.channel));
   const selectionKey = input => input.kind === 'note-question' && !standalone(input) && input.noteThread?.selectionSession
     ? (input.agentRelay ? 'agent-note:' : 'note-selection-v2:') + createHash('sha256').update(JSON.stringify([
       input.noteThread.noteId, input.projectId, input.connectionId, input.tool,
@@ -238,9 +238,11 @@ export function createSystemAssistant({ markdownContext, getConnection, initiali
     // isolated name, never the user's repository, and clean its temporary files between turns.
     const workspaceId = savedChat?.workspaceId ?? (chatKey ? randomUUID() : undefined);
     const base = modelConfigDirectory ? path.dirname(modelConfigDirectory) : tmpdir();
-    const quickIdeas = relay && selection && input.projectId==='personal-knowledge' && thread?.channel==='travel-ideas' &&
+    const travelRequest = relay && selection && input.projectId==='personal-knowledge' &&
       !resumeId && !files && !images && !input.workspaceChat && original.tool==='codex';
-    const prepared = quickIdeas && travel.take(original);
+    const quickIdeas = travelRequest && thread?.channel==='travel-ideas';
+    const dayDraft = travelRequest && thread?.channel==='itinerary-draft';
+    const prepared = (quickIdeas || dayDraft) && travel.take(original);
     const cwd = chatKey ? path.join(base,(isChat ? 'quandeck-project-chat-' : 'quandeck-note-selection-') + workspaceId) :
       prepared?.cwd ?? await mkdtemp(path.join(tmpdir(), 'quandeck-system-ai-'));
     if (chatKey) await mkdir(cwd, {recursive:true, mode:0o700});
@@ -626,18 +628,21 @@ export function createSystemAssistant({ markdownContext, getConnection, initiali
           }
         },
       };
-      const ready = prepared && await prepared.connect(handlers);
+      const warm = prepared && await prepared.connect(handlers);
+      // A day can reuse discovery and the process, never a low-effort thread.
+      // Open a clean session at the selected model's ordinary settings.
+      const ready = !dayDraft && warm;
       abort.signal.throwIfAborted();
-      if(!ready)rpc=await initializeRuntime(connection, handlers);
+      if(!warm)rpc=await initializeRuntime(connection, handlers);
       abort.signal.throwIfAborted();
       const knowledgeReview = input.kind === 'integration' && input.projectId === 'personal-knowledge';
       const useHttpsStream = plainAnswer || research || isVisualReview || knowledgeReview || quickStructured || input.kind === 'connectivity' || input.kind === 'title';
       const open = relay ? async () => {
-        const selected = await codexTaskModel(rpc,cwd,connection.model);
+        const selected = dayDraft&&warm ? {model:warm.effectiveModel} : await codexTaskModel(rpc,cwd,connection.model);
         if (quickIdeas) return startTravelIdeas(rpc,cwd,selected);
         const {model} = selected;
         const session = await rpc.call(resumeId ? 'thread/resume' : 'thread/start',{
-          cwd,...(resumeId && {threadId:resumeId}),...(model && {model}),...(files && {dynamicTools:files.tools}),
+          cwd,...(dayDraft && {ephemeral:true}),...(resumeId && {threadId:resumeId}),...(model && {model}),...(files && {dynamicTools:files.tools}),
         });
         confirmCodexModel(model,session.model);
         const threadId = session.thread?.id;

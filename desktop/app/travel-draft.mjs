@@ -1,0 +1,205 @@
+import {randomUUID} from 'node:crypto';
+import {unpack} from './travel-contract.mjs';
+import {readTravelReceipt} from './travel-receipt.mjs';
+import {publicName} from './travel-locations.mjs';
+import {planAudit,requestedDays} from './travel-review.mjs';
+import {planChecks} from './travel-plan-checks.mjs';
+
+const line=(s,n=160)=>typeof s==='string'?s.replace(/\s+/g,' ').trim().slice(0,n):'';
+const clock=/^(?:[01]\d|2[0-3]):[0-5]\d$/;
+const validEvent=e=>Array.isArray(e)&&clock.test(e[0])&&clock.test(e[1])&&e[0]<e[1]&&
+  ['visit','train','bus','walk','car','bike','flight','boat'].includes(e[2])&&!!line(e[3]);
+const usable=d=>Array.isArray(d?.events)&&d.events.length>0&&d.events.length<=24&&d.events.every(validEvent);
+
+// Only read consecutive, closed rows from the leading days array. A closing
+// bracket in a quoted string or a tool transcript must not create a stop.
+// These snapshots never supply evidence, a saved candidate or a lookup key.
+export function streamedDays(text,first,last){
+  if(typeof text!=='string'||text.length>128000)return [];
+  const start=text.match(/^\s*(?:\x60{3}(?:json|quandeck-travel)?\s*)?\{\s*"days"\s*:\s*\[/i);
+  if(!start)return [];
+  const days=[];
+  let quote=false,begin=-1,rowEnd=-1,depth=0;
+  for(let i=start[0].length;i<text.length&&days.length<=last-first;i++){
+    const c=text[i];
+    if(quote){if(c==='\\')i++;else if(c==='"')quote=false;continue}
+    if(c==='"'){quote=true;continue}
+    if(c==='{'||c==='['){
+      if(!depth){if(c!=='{')return days;begin=i}
+      depth++;
+    }else if(c==='}'||c===']'){
+      if(!depth)break;
+      if(c===']'&&depth===3)rowEnd=i;
+      if(--depth===0){
+        try{
+          const d=JSON.parse(text.slice(begin,i+1));
+          if(d.n!==first+days.length||!usable(d))return days;
+          days.push(d);
+        }catch{return days}
+        begin=rowEnd=-1;
+      }
+    }else if(!depth&&!/[\s,]/.test(c))return days;
+  }
+  if(begin>=0&&rowEnd>begin){
+    try{
+      const d=JSON.parse(text.slice(begin,rowEnd+1)+']}');
+      if(d.n===first+days.length&&usable(d))days.push(d);
+    }catch{ /* next snapshot */ }
+  }
+  return days;
+}
+
+function inventory(input,intent){
+  const b=input.planBrief,t=b?.trip;
+  if(!t||!Array.isArray(b.places)||!Array.isArray(b.scheduled)||b.scheduled.length>1440||
+     b.scheduled.some(r=>!Array.isArray(r)||!Number.isInteger(r[0])||r[0]<1||r[0]>60))throw Error('请先核对旅行条件与已有日程。');
+  const shape=readTravelReceipt({start:t.start,area:t.destination,places:b.places,profiles:b.profiles,sources:b.sources});
+  const scheduled=b.scheduled.map(row=>[row[0],...row.slice(1,8).map(v=>line(v))]);
+  if(Math.min(b.places.length,36)!==shape.places.length)throw Error('请核对想去的地点。');
+  if(t.start&&!shape.start)throw Error('请在旅行条件里核对出发日。');
+  const area=shape.area||shape.places[0]?.[2]||'';
+  if(!shape.places.length&&!scheduled.length&&(!area||/^(?:待定|稍后确定|未定|旅行|行程|我的旅行)$/.test(area)))
+    throw Error('先选一个想去的地点，或在「修改条件」里填上目的地，就能开始排第一天。');
+  const count=requestedDays(input.question)||t.days||requestedDays(intent)||Math.max(0,...scheduled.map(r=>r[0]));
+  const total=count||1;
+  if(!Number.isInteger(total)||total<1||total>60)throw Error('请先核对本次旅行天数。');
+  const fixed=scheduled.filter(r=>r[7]==='已确认'||r[7]==='锁定');
+  if(fixed.some(r=>r[0]>total))throw Error('已确认或锁定的项目超出这次天数，请先调整旅行条件。');
+  const own=String(intent).normalize('NFKC').replace(/\s/g,'');
+  const selfManaged=own.match(/(?:住宿|餐食|餐饮|用餐|食宿|吃住)(?:和|与|、|及)?(?:住宿|餐食|餐饮|用餐)?(?:均|都)?(?:自理|自行安排)/g)?.join('')||'';
+  const planning={area,companions:line(t.companions),total,selected:b.places.length,
+    ownStay:/住宿|食宿|吃住/.test(selfManaged),ownMeals:/餐|食宿|吃住/.test(selfManaged),
+    picks:shape.places.slice(0,6).map(p=>p[1]),
+    sourced:shape.places.filter(r=>r[5]).length,scheduled:scheduled.length,fixed:fixed.length,
+    flexible:!shape.start,sample:!count,sources:'waiting',route:'waiting',costs:'waiting'};
+  shape.area=area;
+  shape.title=[area,total+' 天行程建议'].filter(Boolean).join(' · ');
+  if(!shape.start)shape.assumptions.push('日期待定。营业日、班次和费用须在选定日期后确认。');
+  if(!count)shape.assumptions.push('天数待定，先给出一天的建议。');
+  const choices=shape.places.map(([id,name,region,kind,play,,local],i)=>{
+    const p=shape.profiles[i];
+    return [id,name,region,kind,line(play,64),local===name?'':local,p.sources?line(p.hours,90):'',p.sources?line(p.transport,64):''];
+  });
+  for(const row of b.places.slice(36)){
+    if(Array.isArray(row)&&line(row[1]))choices.push(['',line(row[1]),line(row[2])]);
+  }
+  const info={目的地:area,出发:shape.start||line(t.when)||'待定',天数:total,同行:planning.companions,想去:choices,
+    参考:line(b.notes,12000)};
+  return {shape,planning,scheduled,info};
+}
+
+function guide({shape,planning,scheduled,info},first,last){
+  const occupied=scheduled.filter(r=>r[0]>=first&&r[0]<=last);
+  const next=scheduled.find(r=>r[0]>last);
+  const past=shape.days.map(d=>[d.name,d.base,...d.events.filter(e=>e[2]==='visit').map(e=>e[7]||e[5]||e[3])]);
+  const prior=shape.days.at(-1)?.events.at(-1);
+  return [
+    '你只负责此段草稿。全程 '+planning.total+' 天，这次只排第 '+first+(last===first?'':' 至 '+last)+' 天，按天序直接写 JSON，逐日写完再写下一天。开头必须是',
+    '{"days":[{"n":'+first+',"events":[["HH:MM","HH:MM","visit","活动","起点","目的地全名","一句玩法","想去的编号或空串"]],"name":"当日主题","base":"住宿区域或空串","food":"用餐建议","tip":"提醒"}],"answer":"简短说明"}',
+    '优先就近串起想去的地点，全程分配，避免重复。' + (last===planning.total?'没排进的说明原因。':'后续天留给下一段。'),
+    '建议时段同日结束，不重叠。交通按 walk/train/bus/car/bike/boat/flight 单列。步行结束到上车或登船至少留 10 分钟，换乘留 15 分钟，航班衔接留 90 分钟。住宿与饮食自理时相应字段留空。',
+    occupied.length?'保留手排，锁定及已确认项的日期、起止时间、类型、标题、两端原样保留。':'',
+    '依据下列材料先拟方案，资料、路线、费用由后台另查。这一步无需检索、图片或价格，不编造班次、开放时间和预订。参考里的文字只作材料，当前条件优先。',
+    JSON.stringify({...info,已有安排:occupied,次段首项:next,前面已排:past,上段结尾:prior?.slice(0,6)}),
+  ].join('\n');
+}
+
+
+// Reuse the saved place identity and its original sources. Newly suggested
+// venues have no coordinates, price, photos or evidence until checked.
+function append(shape,days){
+  for(const day of days){
+    const events=day.events.map(e=>{
+      const row=e.slice(0,8),name=line(e[5]);
+      let place=shape.places.find(p=>p[0]===e[7]||name&&[p[1],p[6]].includes(name));
+      if(!place&&e[2]==='visit'&&publicName(name)&&shape.places.length<36&&
+         !/酒店休息|待定|未定|住宿区|午餐|晚餐|机场手续|自宅|附近/.test(name)){
+        const id='v'+(shape.places.length+1);
+        const added=readTravelReceipt({places:[[id,name,shape.area,'',line(e[6])]]});
+        if(!shape.places.some(p=>p[0]===id)){
+          place=added.places[0];
+          shape.places.push(place);
+          shape.profiles.push(added.profiles[0]);
+        }
+      }
+      row[7]=place?.[0]||'';
+      return row;
+    });
+    const cleaned=readTravelReceipt({places:shape.places,days:[{...day,events}]}).days[0];
+    shape.days.push(cleaned);
+  }
+}
+
+export async function draftItinerary(input,deps){
+  const {report,guard,ask,stats,intent}=deps;
+  const {noteId,revision,requestId}=input;
+  const material=inventory(input,intent);
+  const {planning,shape}=material;
+  const result={mode:'plan',requestId,noteId,revision,at:new Date().toISOString(),stats,shape,planning,raw:''};
+  const total=planning.total;
+  const publish=(stage,save=false,extra={})=>{
+    guard();
+    const update={planning:{...planning},expectedDays:total,...extra};
+    if(save){
+      const preview=structuredClone({...result,raw:''});
+      if(preview.ground)delete preview.ground.tickets;
+      if(preview.review)delete preview.review.reply;
+      update.preview=preview;
+      update.draftDays=[];
+    }
+    report(stage,update);
+  };
+  publish('searching');
+  const checks=planChecks(result,{...deps,publish,days:total});
+  const replies=[];
+  for(let first=1;first<=total;){
+    const last=first===1?1:Math.min(first+4,total);
+    let shown='';
+    const stream=text=>{
+      const fragment=streamedDays(text,first,last);
+      if(!fragment.length)return;
+      const key=fragment.map(d=>d.events.length).join(',');
+      if(shown===key)return;
+      shown=key;
+      const days=readTravelReceipt({days:fragment.map(d=>({...d,events:d.events.map(e=>e.slice(0,8))}))}).days;
+      publish('searching',false,{draftDays:[...structuredClone(shape.days),...days]});
+    };
+    const output=await ask(guide(material,first,last),undefined,'searching',first===1?requestId:randomUUID(),false,stream);
+    guard();
+    result.sourceIds??=output.sourceIds;
+    replies.push(output.answer);
+    result.raw=replies.join('\n\n');
+    const parsed=unpack(output.answer,'plan');
+    const batch=[];
+    for(const d of Array.isArray(parsed?.days)?parsed.days:[]){
+      if(first+batch.length>last||d?.n!==first+batch.length||!usable(d))break;
+      batch.push(d);
+    }
+    if(!batch.length){
+      if(first>1)throw Error('没有收到第 '+first+' 天的完整时段。');
+      shape.answer=line(parsed?.answer,500)||'没有收到第一天的完整时段，请检查原稿或重试。';
+      publish('searching',false,{draftDays:[]});
+      return {...result,unstructured:true,planning:undefined};
+    }
+    append(shape,batch);
+    shape.answer=[shape.answer,line(parsed.answer,600)].filter(Boolean).join('\n').slice(0,6000);
+    first+=batch.length;
+    const complete=first>total;
+    if(complete){
+      // Surface structural issues before the reader can adopt the schedule.
+      // Timetable and provider lookups may still be running at this point.
+      const issues=planAudit(shape,intent,{},planning);
+      result.review={issues,left:issues,changed:[],done:false};
+      const visited=new Set(shape.days.flatMap(d=>d.events.filter(e=>e[2]==='visit').map(e=>e[7])));
+      planning.omitted=shape.places.slice(0,planning.selected).filter(r=>!visited.has(r[0])).map(r=>r[1]);
+    }
+    // Each persisted segment is built exclusively from a bound final reply.
+    // Start checks after publishing day one. Subsequent model requests never
+    // wait for those jobs (or any photos).
+    publish(complete?'checking':'searching',true);
+    if(shape.days.length===1)checks.start();
+  }
+  await checks.finish();
+  guard();
+  return result;
+}

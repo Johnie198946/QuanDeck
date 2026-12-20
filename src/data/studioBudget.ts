@@ -117,7 +117,7 @@ export function visitExpense(item:TripItem):'meal'|'stay'|'ticket'{
 
 export function budgetFor(plan?:TripPlan,result?:StudioResult){
   const start=plan?.schedule?.startDate,days=plan?.days||[],estimate=result?.budget;
-  const stale=!!result&&start!==result.shape.start;
+  const stale=!!result&&(start||'')!==(result.shape.start||'');
   const items=new Map<string,TripItem>();
   const prices:QuotedExpense[]=[],missing:Expense[]=[];
   const availableRails=new Map<string,QuotedExpense>();

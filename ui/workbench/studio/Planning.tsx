@@ -9,6 +9,7 @@ import {nextProposal,tripBrief,tripDateChange} from '../../../src/data/tripBrief
 import {orderedIdeas} from '../../../src/data/placePreview';
 import {visitWindow} from '../../../src/data/maps/studioRoute';
 import {useStudio,message} from './context';
+import {PlanProgress} from './PlanProgress';
 import {FlightReplies} from './StudioChat';
 import {hasStudioFlights} from '../../../src/data/studioFlights';
 import {PlaceTile} from './Explore';
@@ -18,12 +19,19 @@ import {Mark} from './StudioTools';
 
 import {SuggestRoute} from './SuggestRoute';
 export function Proposal(){
-  const {studio,preview}=useStudio();
+  const {studio,preview,jobs}=useStudio();
+  const latest=[...studio.turns].reverse().find(t=>t.mode==='plan'&&!t.applied&&!t.stopped&&!t.dismissed);
+  const current=jobs?.find(j=>j.id===latest?.id&&!j.cancelled&&j.progress.planning);
   const turn=nextProposal(studio);
-  if(!turn?.result)return null;
-  return <button type="button" className="qds-proposal" onClick={()=>preview(turn)}>
-    <Mark name="spark"/><span>查看 {turn.result.shape.days.length} 天行程建议</span><small>待你选择</small><Icon name="chevron-right" size={14}/>
-  </button>;
+  const proposal=turn?.result;
+  const partial=proposal?.planning&&proposal.shape.days.length<proposal.planning.total;
+  return <>
+    {current&&<PlanProgress progress={current.progress} saved={latest?.candidates}/>}
+    {turn&&proposal&&(!current||turn.id===latest?.id)&&<button type="button" className="qds-proposal" onClick={()=>preview(turn)}>
+      <Mark name="spark"/><span>查看 {proposal.shape.days.length} 天行程建议</span>
+      <small>{partial?'草稿':current?'可先采用':'待你选择'}</small><Icon name="chevron-right" size={14}/>
+    </button>}
+  </>;
 }
 
 export function Ideas(){
@@ -58,8 +66,8 @@ export function Ideas(){
         <button type="button" className="qds-action" onClick={addMaterial}><Icon name="attachment" size={14}/>加素材</button>
       </div>
     </div>
-    {busy&&!ideas&&<div className="qds-gather" role="status"><span aria-hidden="true"/>
-      {latest?.mode==='plan'?(latest.candidates?'行程建议已就绪，实景图会陆续补齐。':'正在检查逐日安排，建议稿需你确认后才会采用。'):
+    {busy&&!ideas&&!job?.progress.planning&&<div className="qds-gather" role="status"><span aria-hidden="true"/>
+      {latest?.mode==='plan'?'正在核对已选地点和旅行条件…':
         latest?.candidates?'可以先选想去的地点，实景图会陆续补齐。':'正在核对资料与地点…'}</div>}
     <Proposal/>
     {saved.length>0&&<>
@@ -77,8 +85,8 @@ export function Ideas(){
     {ideas&&<><div className="qds-gather" role="status"><span aria-hidden="true"/>
       {job?.progress.text||'正在推荐地点和玩法…'}</div><IdeaText/></>}
     {!!places.length&&<MoreIdeas/>}
-    {!busy&&jobs?.some(j=>j.background&&!j.cancelled)&&<div className="qds-gather" role="status">
-      <span aria-hidden="true"/>{jobs.some(j=>j.background&&!j.cancelled&&!j.progress.coversReady)?
+    {!busy&&jobs?.some(j=>j.background&&!j.cancelled&&!j.progress.planning)&&<div className="qds-gather" role="status">
+      <span aria-hidden="true"/>{jobs.some(j=>j.background&&!j.cancelled&&!j.progress.planning&&!j.progress.coversReady)?
         '正在找封面和资料，可以先收藏或排行程。':'正在核对地点资料。点开卡片可查看更多照片。'}
     </div>}
     {studio.pendingCards?.map((card,i)=><ResultMarkdown documentBody text={card} key={i}/>)}

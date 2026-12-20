@@ -1,3 +1,5 @@
+import {checkedDraft} from '../src/data/itineraryDraft';
+import {planFromResult} from '../src/data/travelStudio';
 import {checkWindow} from '../src/data/visitWindow';
 import {settledPlan} from '../src/data/maps/settledPlan';
 import {dailyExpense,rangeGroup,recordDaily} from '../src/data/dailyCosts';
@@ -472,6 +474,48 @@ const proposal=(id:string,revision:number)=>({mode:'plan',requestId:'t1',noteId:
       {name:'散步',events:[stroll],base:'京都',food:'饭',tip:''}],
     places:[],profiles:[],sources:[],flights:[],legs:[],tables:[]}} as unknown as StudioResult);
 const draft:StudioTurn={id:'t1',mode:'plan',question:'给我建议',at,basedOnPlan:0,basedOnBrief:0};
+{
+ const r=proposal('n',1);
+ r.shape.start='';
+ r.raw='只允许通过最终回执保存';
+ r.planning={total:3,area:'京都',selected:1,scheduled:1,fixed:1,sourced:0,flexible:true,sample:false,
+   companions:'两人',sources:'running',route:'running',costs:'running'};
+ const event:StudioProgress={stage:'searching',preview:r,planning:r.planning};
+ const studio:Studio={kind:'travel',seed:'京都',turns:[],favorites:[],clips:[]};
+ const partial=placePreview(event,draft,'n',1)!;
+ assert.equal(partial.raw,'');
+ assert.equal(partial.shape.places.length,0);
+ assert.equal(placePreview(event,draft,'other',1),undefined);
+ assert.equal(placePreview(event,draft,'n',2),undefined);
+ assert.equal(placePreview(event,{...draft,id:'other'},'n',1),undefined);
+ assert.equal(placePreview({...event,preview:{...r,sourceIds:['n@2']}},draft,'n',1),undefined);
+ assert.equal(canFinishInBackground({...draft,candidates:partial}),false);
+ assert.match(checkProposal(studio,undefined,{...draft,result:partial}),/2 \/ 3 天/);
+ r.planning.total=2;
+ const ready=placePreview(event,draft,'n',1)!;
+ const turn={...draft,candidates:ready};
+ assert.equal(canFinishInBackground(turn),true);
+ assert.equal(checkProposal(studio,undefined,{...draft,result:ready}),'');
+ const plan=planFromResult(ready);
+ const initial=JSON.stringify(plan);
+ const priced=structuredClone(ready);
+ priced.budget={prices:[{i:0,k:0,key:'d1_1',category:'meal',day:'',label:'午餐',currency:'JPY',unit:'person',low:800,high:900,
+   source:'https://example.org/meal',note:'常规价'}],passes:[],missing:[]};
+ assert.equal(budgetFor(plan,priced).prices.length,1);
+ plan.schedule!.startDate='2032-03-08';
+ assert.equal(budgetFor(plan,priced).prices.length,0);
+ plan.schedule!.startDate=undefined;
+ const revised=structuredClone(priced);
+ revised.shape.days[0].events[0][0]='11:30';
+ const kept=checkedDraft({...turn,applied:true},revised);
+ assert.deepEqual(kept.shape.days,ready.shape.days);
+ assert.equal(kept.budget?.prices.length,0);
+ assert.ok(kept.shape.check.some(s=>s.includes('保留')));
+ assert.equal(checkedDraft(turn,revised),revised);
+ assert.equal(checkedDraft({...turn,applied:true},priced),priced);
+ assert.equal(initial,JSON.stringify(plan));
+ assert.match(checkProposal(studio,plan,{...turn,result:ready}),/修改/);
+}
 const temporary=proposal('n',1);
 temporary.shape.places=[['p','京都','京都','地标','','s1','京都',null,null,'','']];
 temporary.shape.profiles=[{id:'p',photos:[{url:'unsafe'}]} as unknown as StudioResult['shape']['profiles'][0]];
