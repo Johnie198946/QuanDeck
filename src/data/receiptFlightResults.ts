@@ -325,11 +325,18 @@ function routeIn(s:string) {
   return {from,to};
 }
 export const isFlightQuery=(request:string)=>/机票|機票|航班|airfare|\bflights?\b/i.test(request)||/(?:查|搜|看|有|列).{0,50}(?:飞机|飛機)|(?:飞机|飛機).{0,25}(?:有|列|全部|航司|选择)/.test(request);
+const flightAction=String.raw`(?:请|帮我|麻烦|我想|先|只|单独|\s)*(?:查询?|搜(?:索)?|找|看看?|预订|订|买)`;
+const ticket='(?:机票|航班)';
+export const startsFlightRequest=new RegExp('^'+flightAction+String.raw`[^，。！？；\n]{0,22}`+ticket,'u');
+export const directFlightRequest=new RegExp('^(?:重新)?'+flightAction+'(?:一下)?'+ticket+'$','u');
+const passengers=String.raw`([1-9一二两三四五六七八九])\s*(?:位|个)?(?:成人|大人|人)`;
+const passengerCount=new RegExp(String.raw`(?:^|[^\d一二两三四五六七八九十百千万])`+passengers);
+export const flightParty=new RegExp('^'+passengers+'$');
 
 /** Prefill a new search only with conditions the user stated. A city is not a confirmed airport. */
 export function flightRequestDraft(text:string):ReceiptFlightResults{
   const route=routeIn(text);
-  const count=text.match(/(?:^|[^\d])([1-9一二两三四五六七八九])\s*(?:位|个)?(?:成人|大人|人)/)?.[1];
+  const count=text.match(passengerCount)?.[1];
   const adults=count?Number(count)||'零一二三四五六七八九'.indexOf(count.replace('两','二')):undefined;
   const cabin=/头等/.test(text)?4:/商务|公务/.test(text)?3:/高端经济|超经/.test(text)?2:/经济舱/.test(text)?1:undefined;
   return {...route,adults,cabin,offers:[],directOnly:onlyDirect(text)};

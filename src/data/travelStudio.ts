@@ -16,7 +16,12 @@ import {travelMapsUrl} from './travelRoute';
 import {usableOpenPoint,railSource} from './maps/publicTrip';
 
 export type StudioMode='note'|'write'|'ideas'|'consult'|'plan'|'explore'|'pictures'|'flights';
+type AnswerRoute=Exclude<ChatChannel,'travel'>|Exclude<StudioMode,'write'|'pictures'>;
+export type StudioIntent={scope:'trip'|'travel'|'note'|'work';previous?:AnswerRoute};
+export type StudioDecision=Pick<StudioResult,'requestId'|'noteId'|'revision'|'sourceIds'|'stats'>&
+  {route:AnswerRoute;draft:boolean;reuse:boolean};
 export interface StudioRequest {
+  interpret?:StudioIntent;
   planBrief?:ReturnType<typeof import('./itineraryDraft').itineraryBrief>;
   channel?:ChatChannel;
   workspace?:Pick<import('../integration/assistantQuestions').WorkspaceRequest,'notes'|'projects'|'summary'|'records'>;
@@ -146,6 +151,7 @@ export interface StudioResult {
   };
 }
 export interface StudioTurn {
+  interpret?:StudioIntent; resolved?:boolean; reuse?:boolean;
   workspace?:import('./chat/catalog').WorkspaceScope; workspaceContent?:boolean;
   channel?:ChatChannel;
   flight?:import('./studioFlights').FlightSearch;
@@ -177,13 +183,13 @@ export const travelIntent=(s:string)=>/旅行|旅[游遊]|行程|出游|自由�
 // A saved trip already supplies the destination and duration. Check direct
 // requests before the day-count heuristic so “怎么生成两天行程” stays a question.
 const itineraryDraft=/(?:生成|制定|整理成|做成?|给我一份).{0,12}(?:行程(?:表|安排|建议)?|日程(?:表|安排)?|旅行计划|旅游计划)[吧呀吗]?$/u;
-export function planIntent(s:string){
+export function planIntent(s:string,explicitOnly=false){
   for(const part of s.split(/[，,。；;！!？?\n]/u)){
     const clause=part.replace(/\s+/gu,'');
     const draft=itineraryDraft.exec(clause);
     if(draft)return !/(?:怎么|如何|怎样|为什么|为何|在哪|哪里|取消|停止|别|不再|先不|暂不|不要|无需|禁止).{0,6}$/u.test(clause.slice(0,draft.index));
   }
-  return travelIntent(s)&&(
+  return !explicitOnly&&travelIntent(s)&&(
     /(?:生成|编|做|整理|给我|安排|规划|排).{0,9}(?:手册|攻略|全部行程|每天|日程|整个行程)|(?:排|定|规划).{0,4}行程/.test(s)||
     !/(?:先|只|帮我|请|单独).{0,3}(?:查|找|探索|推荐|核对)|第\s*[一二三四五六七八九十\d]+\s*天|[0-9一二三四五六七八九十]+\s*月\s*[0-9一二三四五六七八九十]+\s*日/.test(s)
       &&/[一二三四五六七八九十\d]+\s*(?:天|日游|日行程|晚)|旅行手册|攻略|每天/.test(s));
@@ -216,7 +222,7 @@ export function placeIdeaIntent(text:string){
  * contents. Keep the saved receipt, including legacy consultations, intact. */
 export function isPlaceRecommendation(turn:StudioTurn){
   if(turn.mode==='ideas')return true;
-  if(turn.mode!=='consult'||turn.reference||turn.work||turn.imageCount||turn.stopped||turn.dismissed)return false;
+  if(turn.resolved||turn.mode!=='consult'||turn.reference||turn.work||turn.imageCount||turn.stopped||turn.dismissed)return false;
   const s=(turn.result??turn.candidates)?.shape;
   return !!s?.places.length&&!s.days.length&&!s.legs.length&&!s.document&&!s.tables.length&&
     !s.flights.length&&!s.flightCards?.length&&discoveryOnly(cleanQuestion(turn.question))&&
@@ -516,12 +522,11 @@ export function itineraryText(note:KnowledgeNote){
     base.includes('\n\n提醒 · '+d.advice.tip));
   return stale?[manualBody(plan,result),extra].filter(Boolean).join('\n\n'):body;
 }
-export function studioContext(note:KnowledgeNote,mode?:StudioMode,channel?:ChatChannel,question=''){
+export function studioContext(note:KnowledgeNote,mode?:StudioMode,channel?:ChatChannel,question='',reuse=usesLastAnswer(question)){
   const {studio}=note;
   if(!studio)return '';
   const writing=!!channel&&channel!=='travel';
   const travel=mode&&mode!=='write'&&mode!=='note';
-  const reuse=usesLastAnswer(question);
   const format=writing?channelFormat(channel):travel?undefined:studio.format;
   // A request to transform the last answer does not select the surrounding
   // manuscript. In particular a travel note can host an unrelated work draft.
@@ -536,8 +541,9 @@ export function studioContext(note:KnowledgeNote,mode?:StudioMode,channel?:ChatC
   const one=(s:string,n:number)=>s.replace(/\s+/g,' ').trim().slice(0,n);
   const head=separate?'':studio.fromExisting?note.title:studio.seed;
   const trip=!writing&&studio.trip;
+  const choosing=mode==='ideas'&&studio.turns.at(-1)?.interpret;
   const brief=trip&&['本次旅行',trip.destination,trip.when,trip.companions,trip.days&&trip.days+' 天'].filter(Boolean).join(' · ')+
-    '。规划页确认的条件优先于旧描述和参考资料。本轮另有明确要求时，按新要求提议调整。';
+    (choosing?'（优先于旧资料）':'。规划页确认的条件优先于旧描述和参考资料。本轮另有明确要求时，按新要求提议调整。');
   const seen=all.length&&(mode==='explore'?'已看过的地点（点名补图时保留原名和地区，找新地点时避开）：':'已看过的地点（再找一批时避开）：')+all.map(p=>
     mode==='ideas'&&p.name!==p.local?p.name+' / '+p.local:p.local).join('、').slice(0,640);
   const clips=!separate&&studio.clips.length&&'用户收集：'+studio.clips.slice(-6).map(v=>one([v.title,v.url,v.body].filter(Boolean).join(' '),240)).join('\n');

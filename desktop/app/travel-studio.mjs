@@ -1,9 +1,9 @@
 import {randomUUID} from 'node:crypto';
 import {draftItinerary} from './travel-draft.mjs';
 import {reviewRoute,estimatePlan} from './travel-plan-checks.mjs';
-import {channelGuide} from './chat-channels.mjs';
+import {channelGuide,intentGuide,readIntent} from './chat-channels.mjs';
 import {relayNoteQuestion,readPublicKnowledgeSource} from './knowledge-source.mjs';
-import {outputGuide,unpack,galleryGuide} from './travel-contract.mjs';
+import {outputGuide,unpack,galleryGuide,ideaFormat} from './travel-contract.mjs';
 import {readTravelReceipt,publicLink,previewIdeas,previewSources} from './travel-receipt.mjs';
 import {readIdeas,attachIdeaArticles,findIdeaSources,addedIdeaPages} from './travel-ideas.mjs';
 import {composeFlights} from './travel-flights.mjs';
@@ -35,6 +35,10 @@ export async function composeStudio(input,{connection,assist,signal,askAgentPerm
   railCache,nativeImage,parseWorkAnswer,readCardMedia,evidence=enrich,photos=input?.mode==='ideas'?gatherIdeaCovers:gatherGalleries,locate=publicStops,probe,shuttles=enrichShuttles,reader=readPublicKnowledgeSource}) {
   const {mode,noteId,requestId,revision,question,context=''}=input || {};
   const ideas=mode==='ideas';
+  const interpret=input?.interpret;
+  if(interpret!==undefined&&(input.work||input.channel||input.workspace||input.pictures||input.flight||
+    (interpret?.scope==='note'||mode==='note')&&context))throw Error('本轮对话范围无效。');
+  const selector=interpret===undefined?'':intentGuide(interpret,mode,ideaFormat);
   const progressive=mode==='plan'&&!input.work&&!!input.planBrief;
   const controller=progressive?new AbortController():undefined;
   if(controller)signal=AbortSignal.any([signal,controller.signal]);
@@ -87,14 +91,15 @@ export async function composeStudio(input,{connection,assist,signal,askAgentPerm
         const jobSignal=budget?AbortSignal.any([signal,budget]):signal;
         // Quick recommendations already include the trip brief and recent interests.
         // A previous flight or itinerary session can contain a long research task.
-        const channel=references?'idea-sources':draft?'itinerary-draft':progressive?'itinerary-check':ideas?'travel-ideas':mode==='flights'?'flights':writing?'studio-'+writing:undefined;
+        const channel=references?'idea-sources':interpret?.scope==='note'||interpret?.scope==='work'?'studio-intent':
+          draft?'itinerary-draft':progressive?'itinerary-check':ideas?'travel-ideas':mode==='flights'?'flights':writing?'studio-'+writing:undefined;
         const outgoing={...request,...channel&&{noteThread:{...request.noteThread,channel}},...images?.length&&{noteImages:images}};
         let receipt,lastPreview;
         try{
           receipt=await assist(outgoing,
             e=>{
               if(progressive)return stream?.(e?.text);
-              if(references||mode==='flights')return;
+              if(references||mode==='flights'||selector&&!ideas)return;
               if(stage!=='searching')return report(stage);
               if(!ideas&&mode!=='consult')return report(stage,preview(e?.text));
               if(!e?.text)return;
@@ -161,13 +166,21 @@ export async function composeStudio(input,{connection,assist,signal,askAgentPerm
   }
   report('searching',days?{expectedDays:days}:{});
   const duration=days?'\n本次全程共 '+days+' 天。先把日期一一映射到 days，再核对数组长度必须等于 '+days+'。返程是最后一天，不额外增加一日。':'';
-  const output=await ask(pictures?photoGuide(pictures.length):outputGuide(mode,dayStr())+duration,pictures);
-  const parsed=unpack(output.answer,mode);
+  // Keep the first pick stream on the existing warm connection. A hand-off
+  // carries only a validated enum; the renderer rebuilds the appropriate scope.
+  const guide=selector||(pictures?photoGuide(pictures.length):outputGuide(mode,dayStr())+duration);
+  const output=await ask(guide,pictures,'searching',selector?randomUUID():requestId);
+  const choice=selector?readIntent(output.answer,interpret,mode):undefined;
+  if(choice?.route)return {noteId,requestId,revision,stats,sourceIds:output.sourceIds,...choice};
+  if(choice?.answer)return {mode,requestId,noteId,revision,at:new Date().toISOString(),stats,
+    sourceIds:output.sourceIds,raw:choice.answer,shape:readTravelReceipt({answer:choice.answer})};
+  const parsed=choice?.picks??unpack(output.answer,mode);
   // A provider may volunteer an itinerary. Preserve the original reply, but
   // only accept place material for this step, even on a resumed conversation.
   const content=writing&&parsed?{title:parsed.title,answer:parsed.answer,document:parsed.document,
     sources:parsed.sources,check:parsed.check,assumptions:parsed.assumptions}:parsed;
   let shape=ideas&&parsed?readIdeas(parsed):readTravelReceipt(content);
+  if(choice&&!shape?.places.length)throw Error('未能读出推荐地点，请重试。');
   const result={mode,requestId,noteId,revision,at:new Date().toISOString(),stats,
     sourceIds:output.sourceIds,raw:output.answer,shape};
   if(!shape){

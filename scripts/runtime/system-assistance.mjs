@@ -117,7 +117,7 @@ export function createSystemAssistant({ markdownContext, getConnection, initiali
   // only public subjects. Neither should read the vault or resume/replace the
   // note's (potentially long) consultation and planning session.
   const standalone = input => input.workspaceChat || (input.agentRelay === true &&
-    input.kind === 'note-question' && ['travel-ideas','idea-sources','flights','itinerary-draft','itinerary-check'].includes(input.noteThread?.channel));
+    input.kind === 'note-question' && ['travel-ideas','idea-sources','flights','itinerary-draft','itinerary-check','studio-intent'].includes(input.noteThread?.channel));
   const selectionKey = input => input.kind === 'note-question' && !standalone(input) && input.noteThread?.selectionSession
     ? (input.agentRelay ? 'agent-note:' : 'note-selection-v2:') + createHash('sha256').update(JSON.stringify([
       input.noteThread.noteId, input.projectId, input.connectionId, input.tool,
@@ -227,6 +227,7 @@ export function createSystemAssistant({ markdownContext, getConnection, initiali
     const travelRequest = relay && selection && input.projectId==='personal-knowledge' &&
       !resumeId && !files && !images && !input.workspaceChat && original.tool==='codex';
     const quickIdeas = travelRequest && thread?.channel==='travel-ideas';
+    const presentation = travelRequest && thread?.channel==='studio-intent';
     const dayDraft = travelRequest && thread?.channel==='itinerary-draft';
     const prepared = (quickIdeas || dayDraft) && travel.take(original);
     const cwd = chatKey ? path.join(base,(isChat ? 'quandeck-project-chat-' : 'quandeck-note-selection-') + workspaceId) :
@@ -315,7 +316,7 @@ export function createSystemAssistant({ markdownContext, getConnection, initiali
       const elapsed = Date.now() - previewSentAt;
       // Several name fragments often arrive in a single burst. Flush its tail
       // within a frame even when the next delta is hundreds of ms away.
-      const immediate = quickIdeas || (dayDraft && rawPreview.length <= 2048);
+      const immediate = quickIdeas || presentation || (dayDraft && rawPreview.length <= 2048);
       if (immediate && !snapshot && elapsed < 16) {
         ideaFlush ??= setTimeout(() => {
           ideaFlush = undefined;
@@ -622,7 +623,7 @@ export function createSystemAssistant({ markdownContext, getConnection, initiali
       if(!warm)rpc=await initializeRuntime(connection, handlers);
       abort.signal.throwIfAborted();
       const open = relay ? async () => {
-        if (quickIdeas || dayDraft) return startTravelSession(rpc,cwd);
+        if (quickIdeas || presentation || dayDraft) return startTravelSession(rpc,cwd);
         const session = await rpc.call(resumeId ? 'thread/resume' : 'thread/start',{
           cwd,...(resumeId && {threadId:resumeId}),...(files && {dynamicTools:files.tools}),
         });

@@ -1,8 +1,9 @@
-import {channelFormat,intentText,previousChannel,requestedChannel,wantsDocument,type ChatChannel} from './chat/channels';
-import {summaryIntent} from './chat/query';
+import {channelFormat,intentText,namedDraft,previousChannel,requestedChannel,turnChannel,wantsDocument,type ChatChannel} from './chat/channels';
+import {referenceIntent,refersToSavedItems,relativeTripReference,summaryIntent} from './chat/query';
+import {isFlightQuery} from './receiptFlightResults';
 import {hasSecret} from './chat/privacy';
-import {isTripFlightSearch} from './studioFlights';
-import {knownDestination,placeIdeaIntent,planIntent,sightseeingIntent,travelIntent,type Studio,type StudioMode} from './travelStudio';
+import {hasFlightParameters,isTripFlightSearch} from './studioFlights';
+import {knownDestination,placeIdeaIntent,planIntent,sightseeingIntent,travelIntent,type Studio,type StudioMode,type StudioDecision,type StudioIntent} from './travelStudio';
 
 /** Keep order stable for existing capture drafts. */
 export const studioIntents=[
@@ -16,6 +17,50 @@ export const noteFormats=studioIntents.map(o=>o.kind).filter(kind=>kind!=='旅�
 
 const destinationRequest=/(?:想去|打算去|准备去|计划去|想逛逛)\s*(?!掉|除|重|查|找|写|做|处理|开会|上班|改|分析|研究|学习|参加|拜访|办|了解|试|听|读|问|购买|买|下载|设置|更新)[\p{L}\p{M}][\p{L}\p{M}· -]{1,27}(?:[，。！？,!?]|$)/u;
 export type StudioRoute={channel?:ChatChannel;mode:StudioMode;format?:Studio['format']};
+
+export function usesCurrentTrip(studio:Studio,text:string,mode?:StudioMode){
+  if(studio.kind!=='travel')return false;
+  // A possible ticket search belongs to this conversation unless a
+  // historical lookup was requested. It can still resolve to another topic.
+  if(mode==='flights'&&!referenceIntent(text))return true;
+  if(studio.favorites.length&&refersToSavedItems(text))return true;
+  const last=studio.turns.at(-1);
+  return last?.mode==='flights'&&!!last.result&&!last.dismissed&&!last.stopped&&!last.error&&
+    (last.basedOnBrief==null||last.basedOnBrief===(studio.briefRevision||0))&&isFlightQuery(text)&&relativeTripReference(text);
+}
+export function startsTrip(text:string,selected?:ChatChannel){
+  const intent=intentText(text);
+  const destination=destinationRequest.exec(intent);
+  return selected?selected==='travel':!!destination&&/^我?$/u.test(intent.slice(0,destination.index))||
+    planIntent(intent,true)||hasFlightParameters(intent)&&travelIntent(intent);
+}
+
+// The draft suggestion is not a decision. Only explicit choices and structured
+// operations skip the model. Never send prior replies or workspace records to it.
+export function studioIntent(text:string,studio:Studio|undefined,route:StudioRoute,selected?:ChatChannel):StudioIntent|undefined{
+  if(selected&&selected!=='travel'||hasSecret(text)||route.mode==='plan'&&planIntent(intentText(text),true)||
+    route.mode==='flights'&&hasFlightParameters(text)||
+    route.mode==='write'&&namedDraft(text,route.channel))return;
+  const last=studio&&[...studio.turns].reverse().find(t=>!t.workspace&&!t.error&&!t.stopped&&(t.result||t.candidates));
+  const channel=last?turnChannel(last):undefined;
+  const previous=channel==='travel'?last?.mode==='pictures'?'consult':last?.mode:channel;
+  // A trip can also carry a project membership (studio.work).
+  const scope=selected==='travel'?'travel':studio?.kind==='travel'?'trip':studio?.work?'work':'note';
+  return {scope,previous:previous==='write'?undefined:previous};
+}
+
+export function decidedRoute(choice:StudioDecision,intent:StudioIntent):StudioRoute{
+  const {route,draft,reuse}=choice;
+  if(typeof draft==='boolean'&&typeof reuse==='boolean'){
+    if(!draft&&(route==='ideas'||route==='consult'||route==='explore'||route==='plan'||route==='flights'))
+      return {channel:'travel',mode:route};
+    if(intent.scope!=='travel'&&(route==='research'||route==='briefing'||route==='management'||route==='note')){
+      const channel=route==='note'?undefined:route;
+      return {mode:draft?'write':'note',channel,format:channelFormat(channel)};
+    }
+  }
+  throw Error('未能确认本轮回答方式，请重试或选择频道。');
+}
 
 // Resolve only conversational requests. A chosen tool, a selected passage and a direct
 // command retain their own contracts. The trip setup screen always starts with ideas.

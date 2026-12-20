@@ -133,6 +133,16 @@ function StudioContent({note,back,formatting,openNote}:Tools){
     hide(compact||manualCollapse.current);
   },[tab,compact,day]);
   const openChat=()=>{manualCollapse.current=false;expand(false);hide(false)};
+  const wasTravel=useRef(travel);
+  useLayoutEffect(()=>{
+    // A new capture can become a trip when its first cards arrive. Leave
+    // existing documents, plans and later navigation alone.
+    const first=studio.turns[0];
+    if(travel&&!wasTravel.current&&tab==='body'&&!edit&&!plan&&!studio.fromExisting&&
+      studio.turns.length===1&&first?.mode==='ideas'&&note.body===studio.seed&&
+      (first.candidates||first.result)?.shape.places.length)go('ideas');
+    wasTravel.current=travel;
+  },[travel,studio,tab,edit,plan,note.body,go]);
   const side=useNoteSidebar({note,editing:format&&tab==='body',folded,reveal:openChat,edit:openEdit,
     revealEditor:compact?()=>hide(true):undefined,
     empty:!formatting.hasWork&&tab==='body',startInChat:!!job||travel||!formatting.hasWork});

@@ -67,6 +67,13 @@ try{
         }),
         composeStudio:input=>new Promise((resolve,reject)=>{
           const {noteId,requestId,revision,mode}=input;
+          if(input.interpret&&window.nextDecision){
+            window.selection=input;
+            const route=window.nextDecision;
+            delete window.nextDecision;
+            resolve({noteId,requestId,revision,route,draft:false,reuse:false,sourceIds:[noteId+'@'+revision],stats:[{provider:'codex'}]});
+            return;
+          }
           const shape=structuredClone(batches[window.requests.length]??batches[0]);
           window.requests.push(input);
           const result={noteId,requestId,revision,mode,at:new Date().toISOString(),shape,
@@ -314,10 +321,14 @@ try{
       const beforeFollowup=await read();
       const field=page.getByRole('textbox',{name:'继续梳理'});
       const pending=page.locator('.qds-turn').last().locator('.qds-progress');
+      await page.evaluate(()=>window.nextDecision='flights');
       await field.fill('再看一下去海湾的机票');
       await button('发送').click();
       await pending.locator('time').waitFor();
       assert.equal(await pending.locator('[data-slot="web-search-skeleton"]').count(),0);
+      await page.waitForFunction(()=>window.requests.length===3);
+      assert.equal(await page.evaluate(()=>window.selection.interpret.scope),'trip');
+      assert.equal(await page.evaluate(()=>window.selection.requestId===window.requests[2].requestId),true);
       assert.equal(await page.evaluate(()=>window.requests[2].mode),'flights');
       assert.deepEqual(await page.evaluate(()=>window.requests[2].flight.from),[]);
       await page.evaluate(()=>window.finish());

@@ -28,6 +28,64 @@ const event=(start,end,mode='visit',title='海岸慢游',detail='步行至海边
 const day=(name='海边',events=[event('09:15','10:15')])=>({name,base:'镇上',events});
 const link='https://example.org/park';
 const base={answer:'乘公交到观景台',title:'周末安排',start:'2030-04-02',days:[day()],sources:[['s1','官网',link]]};
+
+test('typed discovery after tickets streams the original first pick, without a classification turn',async()=>{
+  const q={...input('ideas','老港的晨光落在哪里最美？'),interpret:{scope:'trip',previous:'flights'}};
+  const picks=[['钟楼码头','看旧船卸货','港区','码头','Clock Pier']];
+  const calls=[],seen=[];
+  const result=await composeStudio(q,deps((req,emit)=>{
+    calls.push(req.noteThread.channel);
+    if(calls.length>1){
+      assert.equal(seen.length,1);
+      assert.doesNotMatch(req.prompt,/"route"|老港的晨光/);
+      return success(req,{profiles:[]});
+    }
+    assert.ok(req.prompt.includes(q.question));
+    assert.match(req.prompt,/"route"/);
+    assert.match(req.prompt,/先用已有知识.*资料核对和实景图由后台另办/);
+    emit({text:'{"picks":[["钟楼码头","看旧船'});
+    assert.equal(seen[0][3],'看旧船');
+    return success(req,{picks,area:'港区',answer:'清晨出发'});
+  },{progress:e=>{if(e.ideas?.length)seen.push(e.ideas[0])}}));
+  assert.deepEqual(calls,['travel-ideas','idea-sources']);
+  assert.equal(result.requestId,q.requestId);
+  assert.equal(result.shape.places[0][1],'钟楼码头');
+  assert.equal(result.shape.days.length,0);
+});
+
+test('interpretation may select a contract, never tools, local scope or an arbitrary prompt',async()=>{
+  const q={...input('ideas','让几个人接力做完这个展览'),interpret:{scope:'trip',previous:'flights'}};
+  const decide=(value,req=q)=>composeStudio(req,deps(r=>success(r,value),{photos:assert.fail,evidence:assert.fail}));
+  const result=await decide({route:'management',draft:true,reuse:true});
+  assert.equal(result.requestId,q.requestId);
+  assert.notEqual(result.stats[0].requestId,q.requestId);
+  assert.deepEqual(result.sourceIds,[q.noteId+'@'+q.revision]);
+  assert.equal(result.route,'management');
+  assert.equal(result.draft,true);
+  assert.equal(result.reuse,true);
+  assert.equal(result.raw,undefined);
+  for(const value of [{route:'deleteNote'},{route:'__proto__'},{route:'flights',action:'book'},{route:'plan',draft:true},
+    {route:'plan',context:'other'},{route:'note',reuse:'yes'},{route:'flights',picks:[['p','x','a']]},
+    {route:'ideas'},{picks:[]},'untrusted prose {"route":"plan"}','{"route":"plan"}{"route":"note"}'])
+    await assert.rejects(decide(value),/回答方式/);
+  await assert.rejects(decide({route:'research'},{...q,interpret:{scope:'travel'}}),/回答方式/);
+  for(const extra of [{interpret:{scope:'unknown'}},{interpret:{scope:'trip',previous:'toString'}},
+    {channel:'briefing'},{work:{action:'draft'}},{workspace:{}},{flight:{}},{mode:'plan'},{mode:'flights'}])
+    await assert.rejects(composeStudio({...q,...extra},deps(assert.fail)),/范围无效/);
+  const prompt={...input('note'),interpret:{scope:'work'}};
+  const clarification=await composeStudio(prompt,deps(r=>{
+    assert.equal(r.noteThread.channel,'studio-intent');
+    assert.doesNotMatch(r.prompt,/"picks"/);
+    return success(r,{ask:'这次要交给谁看？'});
+  }));
+  assert.equal(clarification.shape.answer,'这次要交给谁看？');
+  assert.equal(clarification.shape.document,'');
+  assert.equal(clarification.raw,clarification.shape.answer);
+  await assert.rejects(composeStudio({...prompt,context:'not for selection'},deps(assert.fail)),/范围无效/);
+  const stopped=new AbortController();
+  await assert.rejects(composeStudio(q,deps(r=>{stopped.abort();return success(r,{route:'plan'})},
+    {signal:stopped.signal})),/abort/i);
+});
 const place=['v1','星辰公园','北町','公园','看星空','s1','星辰公園'];
 const pic=(i=0)=>({url:'https://img.example.org/star-'+i+'.jpg',page:link,caption:'星空',credit:'公园'});
 const geo=(name,state,id,xy,type='station')=>({geometry:{coordinates:xy},

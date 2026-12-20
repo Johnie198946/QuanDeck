@@ -91,7 +91,9 @@ try{
   await mapActions.getByRole('button',{name:/^收藏 ·/}).click();
   await page.getByRole('dialog',{name:'收藏地图到项目'}).getByRole('button',{name:title}).click();
   await mapActions.getByRole('button',{name:/已收藏/}).waitFor();
-  const recorded=await page.evaluate(key=>JSON.parse(localStorage.getItem(key)).notes[0].records.find(record=>record.tripMap.stops.length===3),key);
+  // The project may have created a separate conversation note ahead of this one.
+  const recorded=await page.evaluate(key=>JSON.parse(localStorage.getItem(key)).notes
+    .find(note=>note.id==='seaside').records.find(record=>record.tripMap?.stops.length===3),key);
   assert.equal(recorded.answerSnapshot.cards[0].places[2].category,'cafe');
   assert.equal(await page.evaluate(()=>window.maps.length),1,'saving the entire map does not remount the map');
   await shot('map-saved');
@@ -124,7 +126,7 @@ try{
   await work.getByRole('button',{name:'发送问题'}).click();
   await page.waitForFunction(()=>window.questions.length===2);
   assert.equal(await page.evaluate(()=>window.questions[1].parentAnswerId??''),'');
-  await page.waitForFunction(key=>JSON.parse(localStorage.getItem(key)).notes[0].expansions.length===3,key);
+  await page.waitForFunction(key=>JSON.parse(localStorage.getItem(key)).notes.find(note=>note.id==='seaside').expansions.length===3,key);
   await go();
   await tabs('工作').click();
   await question.click();
