@@ -15,6 +15,11 @@ export type Carrier=Pick<FlightSegment,'airline'|'number'|'airlineLogo'>;
 export function airlineCode(carrier:Carrier) {
   const match=/^([A-Z0-9]{2})\s*[- ]?\s*\d{1,4}[A-Z]?$/i.exec(carrier.number.trim());
   if(match && /[A-Z]/i.test(match[1]))return match[1].toUpperCase();
+  // The public list identifies carriers before flight numbers load.
+  // Prefer its code to a guess from a short display name such as "THAI".
+  const logo=safeAirlineLogo(carrier.airlineLogo);
+  const code=logo?.match(/\/flights\/airline_logos\/\d+px\/([A-Z0-9]{2})\.png$/)?.[1];
+  if(code)return code;
   const name=normalize(carrier.airline);
   return typeof nameCodes[name]==='string'?nameCodes[name]:undefined;
 }

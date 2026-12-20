@@ -7,7 +7,7 @@ export type SourcedFare = FlightFare & {sourceUrl?:string;priceBasis?:string;che
 export type ReferenceSelection = {offer:SelectedFlight; returning?:SelectedFlight; fares:SourcedFare[]};
 export function quoteProvider(url:string) {
   const parsed=new URL(url), host=parsed.hostname.replace(/^www\./,'');
-  if(host==='google.com' && parsed.pathname.startsWith('/travel/flights'))return 'Google Flights';
+  if((host==='google.com'||host==='google.com.hk') && parsed.pathname.startsWith('/travel/flights'))return 'Google Flights';
   if(host==='ctrip.com'||host.endsWith('.ctrip.com'))return '携程';
   if(host==='trip.com'||host.endsWith('.trip.com'))return 'Trip.com';
   return host;
@@ -26,7 +26,7 @@ function fromSegments(segments:FlightSegment[]|undefined,from:string,to:string,d
 }
 export function selectReference(result:ReceiptFlightResults, row:ReceiptFlightOption, fields:Pick<FlightQuery,'from'|'to'>):ReferenceSelection|undefined {
   const date=result.date,{from,to}=fields;
-  if(!date || !/^[A-Z]{3}$/.test(from) || !/^[A-Z]{3}$/.test(to) || from===to)return;
+  if(row.startingPrice || !date || !/^[A-Z]{3}$/.test(from) || !/^[A-Z]{3}$/.test(to) || from===to)return;
   const quotes=[{price:row.price,currency:row.currency,sourceUrl:row.sourceUrl||result.sourceUrl,priceBasis:row.priceBasis},...(row.otherQuotes||[])];
   const fares:SourcedFare[]=[];
   for(const quote of quotes) {

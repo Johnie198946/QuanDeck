@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import {composeStudio} from '../desktop/app/travel-studio.mjs';
 import {readTravelReceipt} from '../desktop/app/travel-receipt.mjs';
 import {farePage,flightCards} from '../desktop/app/ego-flights.mjs';
+import {googleFarePage} from '../desktop/app/google-flights.mjs';
 
 const {chromium}=await import(process.env.QUANDECK_PLAYWRIGHT_MODULE||'playwright');
 const browser=await chromium.launch({channel:'chrome',headless:true});
@@ -27,9 +28,10 @@ const checkWidth=async()=>{
 };
 const read=()=>page.evaluate(k=>JSON.parse(localStorage.getItem(k)).notes[0],key);
 const jobs=new Map();
-let releaseList,releaseReturn,releaseMore,searches=0;
+let releaseList,releaseReturn,releaseMore,releasePrice,releasePair,searches=0;
 const holdList=new Promise(r=>{releaseList=r}),holdReturn=new Promise(r=>{releaseReturn=r});
 const holdMore=new Promise(r=>{releaseMore=r});
+const holdPrice=new Promise(r=>{releasePrice=r}),holdPair=new Promise(r=>{releasePair=r});
 try{
   await page.route('**/*',route=>new URL(route.request().url()).origin===origin?route.continue():route.abort());
   await page.exposeFunction('cancelStudio',id=>jobs.get(id)?.abort());
@@ -67,11 +69,16 @@ try{
               ...out,airline:names[i],number:code+(8000+i),to:i===5?'DMK':'BKK',
               departure:q.date+'T'+(10+i)+':15',arrival:q.date+'T'+(12+i)+':15',
             }));
-            progress(flightCards(q,flights,undefined,now));
-            await holdMore;
             const paired=flights.map((row,i)=>[{...early,airline:row.airline,number:row.number.slice(0,2)+(9000+i),
               from:row.to,total:i===2?2110:2400+i*25}]);
-            return {cards:flightCards(q,flights,paired,now),url:farePage(q),message:''};
+            const batch=count=>flightCards(q,flights,paired.slice(0,count),now,googleFarePage);
+            progress(batch(0));
+            await holdPrice;
+            progress(batch(1));
+            await holdPair;
+            progress(batch(2));
+            await holdMore;
+            return {cards:batch(flights.length),url:googleFarePage(q),message:''};
           }
           progress(flightCards(q,[out],undefined,now));
           await holdReturn;
@@ -186,6 +193,26 @@ try{
   await processView.locator('.qd-web-summary .qfc-search-logo').first().waitFor();
   await toggle.press('Enter');
   await route.waitFor();
+  const preview=processView.locator('.qd-flight-row');
+  assert.equal(await preview.count(),1);
+  assert.match(await preview.first().innerText(),/HKD 400 起.*2 人往返.*Google Flights/s);
+  assert.equal(await processView.locator('.qfc-advice,.qfc-tag').count(),0);
+  await preview.first().locator('summary').press('Enter');
+  assert.equal(await preview.first().getByRole('button',{name:'选这班'}).count(),0);
+  await preview.first().locator('summary').press('Enter');
+  releasePrice();
+  await processView.getByText(/已核对 1 个往返总价/).waitFor();
+  assert.equal(await preview.count(),1);
+  assert.match(await preview.first().innerText(),/UO9000.*HKD 2,400.*2 人往返总价/s);
+  assert.equal(await processView.locator('.qfc-advice,.qfc-tag').count(),0);
+  releasePair();
+  await processView.getByText(/已核对 2 个往返总价/).waitFor();
+  assert.equal(await preview.count(),2);
+  assert.match(await preview.first().innerText(),/UO9000/);
+  assert.match(await preview.nth(1).innerText(),/CX9001/);
+  assert.equal(await processView.locator('.qfc-advice,.qfc-tag').count(),0);
+  await topVisible('.qds-progress');
+  await shot('flight-priced-progress');
   releaseMore();
   await latest.getByText(/我推荐 HX8002/).waitFor();
   await topVisible('.qds-answer');

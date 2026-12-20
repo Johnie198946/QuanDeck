@@ -7,14 +7,14 @@ import {type ReferenceSelection} from './flightReferenceSelection';
 import type {FlightReceipt} from '../../src/data/receiptFlightCollection';
 import {SaveProjectFlightScope} from './SaveProjectFlight';
 import type {AgentFlightCard,ReceiptFlightResults} from '../../src/data/receiptFlightResults';
-import {displayFlights,flightChoice,type FlightChoice,type FlightPreference} from '../../src/data/flightChoices';
+import {displayFlights,flightChoice,previewFlights,type FlightChoice,type FlightPreference} from '../../src/data/flightChoices';
 
 type Fields=Record<string,string>;
 
 export function TravelFlightList({cards,inline=false,preference}:{cards:AgentFlightCard[];inline?:boolean;preference?:FlightPreference}){
   const choice=inline?undefined:flightChoice(cards,preference);
   const first=choice&&cards.find(card=>card.offers.includes(choice.pick));
-  const ordered=first?[first,...cards.filter(c=>c!==first)]:cards;
+  const ordered=inline?previewFlights(cards):first?[first,...cards.filter(c=>c!==first)]:cards;
   return <div className="qfc-travel-list">
     {choice&&<FlightAdvice choice={choice}/>}
     {ordered.map((card,index)=><ReceiptFlightCards key={[card.from,card.to,card.date,index].join('-')} choice={choice}
@@ -39,7 +39,7 @@ export function ReceiptFlightCards({result,receipt,onSave,inline=false,savedQuer
       (!segments || (segments[0]?.from===fields.from && segments.at(-1)?.to===fields.to)) &&
       (!returnSegments || (fields.end && returnSegments[0]?.from===fields.to && returnSegments.at(-1)?.to===fields.from)));
   const openManual=onSave?(fields:Fields)=>setPage({manual:fields}):undefined;
-  const rows=limit?displayFlights(result,choice?.pick):result.offers;
+  const rows=limit&&!inline?displayFlights(result,choice?.pick):result.offers;
   const extra=limit?Math.max(0,rows.length-limit):0;
   const options=<ReceiptFlightOptions result={{...result,offers:extra&&!expanded?rows.slice(0,limit):rows}} receipt={receipt}
     tagFor={o=>choice?.pick===o?'推荐':choice?.lowest?.has(o)?'最低价':undefined}
@@ -58,7 +58,7 @@ export function ReceiptFlightCards({result,receipt,onSave,inline=false,savedQuer
     {extra>0&&<button className="qfc-expand" type="button" aria-expanded={expanded} onClick={()=>setExpanded(open=>!open)}>
       {expanded?'收起航班':'再看 '+extra+' 个方案'}</button>}
     {(inline&&savedQuery||result.checkedAt)&&<small className="qfc-saved-query">{[savedQuery?'已保存的查询':'',
-      result.checkedAt?(result.offers.some(o=>o.price)?'查价于 ':'时刻核对于 ')+new Date(result.checkedAt).toLocaleString('zh-CN'):undefined].filter(Boolean).join(' · ')}</small>}
+      result.checkedAt?(result.offers.some(o=>o.price||o.startingPrice)?'查价于 ':'时刻核对于 ')+new Date(result.checkedAt).toLocaleString('zh-CN'):undefined].filter(Boolean).join(' · ')}</small>}
     {!inline && canOpen && <button className="qfc-light" type="button" onClick={()=>setPage({})}>{extra?'筛选与排序':result.offers.length>3?'查看全部 '+result.offers.length+' 个航班':'查看航班'}</button>}
     {page&&<CheckFlightDialog fields={page.manual??fields} onSave={onSave}
       initialManual={Boolean(page.manual)} initialSelection={page.selection} reference={result} onClose={()=>setPage(undefined)}/>}

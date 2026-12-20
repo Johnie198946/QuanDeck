@@ -78,7 +78,13 @@ test('browser adapter shows a verified preview before pairing, reads stderr and 
     const name=script.match(/TaskSpace\("([^"]+)"\)/)?.[1];
     space??=name;assert.ok(space&&space===name);
     if(script.includes('task.finish')){events.push('close');return {}}
-    if(script.includes('createTaskSpace')){
+    if(script.includes('QUANDECK_PRICES')){
+      assert.match(script,/createTaskSpace/);
+      events.push('prices');
+      return {stdout:'QUANDECK_PRICES null'};
+    }
+    assert.match(script,/useTaskSpace/);
+    if(script.includes('QUANDECK_SCHEDULE')){
       events.push('start');
       return {stdout:'QUANDECK_SCHEDULE '+JSON.stringify({primary:'p1',documents:[]})};
     }
@@ -90,7 +96,7 @@ test('browser adapter shows a verified preview before pairing, reads stderr and 
   const result=await egoFlights(query,{run,binary:'ego-browser',progress:preview=>{
     events.push('preview');assert.equal(preview[0].offers[0].price,undefined);
   }});
-  assert.deepEqual(events,['start','list','preview','match','close']);
+  assert.deepEqual(events,['prices','start','list','preview','match','close']);
   assert.equal(result.cards[0].offers[0].price,2034);
   let closed=0;
   const controller=new AbortController();
@@ -105,7 +111,8 @@ test('timeouts keep real timetables and an unavailable website produces no inven
   const missing=await egoFlights(query,{binary:'ego-browser',run:async()=>{throw Error('unavailable')}});
   assert.equal(missing.cards.length,0);assert.equal(missing.url,farePage(query));assert.match(missing.message,/Ego Lite/);
   const partial=await egoFlights(query,{binary:'ego-browser',run:async(_,args)=>{
-    if(args[2].includes('createTaskSpace'))return {stdout:'QUANDECK_SCHEDULE {"primary":"p1","documents":[]}'};
+    if(args[2].includes('QUANDECK_PRICES'))return {stdout:'QUANDECK_PRICES null'};
+    if(args[2].includes('QUANDECK_SCHEDULE'))return {stdout:'QUANDECK_SCHEDULE {"primary":"p1","documents":[]}'};
     if(args[2].includes('QUANDECK_FLIGHTS'))return {stdout:'QUANDECK_FLIGHTS '+JSON.stringify([first])};
     throw Error('not ready');
   }});

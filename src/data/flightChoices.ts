@@ -20,7 +20,7 @@ const key=(o:Row)=>[o.departure,o.arrival,o.flightNumber||o.airline,
 // passenger, currency, cabin and journey basis. Missing prices stay missing.
 export function fareScope(row:Row,card:Card){
   const basis=row.priceBasis?.trim();
-  if(!row.currency||!(row.price&&Number.isFinite(row.price)&&row.price>0)||!basis||
+  if(row.startingPrice||!row.currency||!(row.price&&Number.isFinite(row.price)&&row.price>0)||!basis||
     /补差|差价|估算|估计|预估|起价|起售|参考区间|estimate|starting|from\s/i.test(basis)||
     (!!card.returnDate!==!!row.returnSegments?.length)||
     (!!card.returnDate!==/往返|来回|round[ -]?trip|return fare/i.test(basis)))return;
@@ -28,6 +28,23 @@ export function fareScope(row:Row,card:Card){
   if(quantity&&Number(quantity[1])!==card.adults)return;
   if(!/每人|单人|总价|合计|total|per (?:adult|person)/i.test(basis))return;
   return [row.currency,card.adults,card.cabin,basis.replace(/\s/g,'')].join('|');
+}
+
+// Keep the first real fare visible while its return is checked. Once
+// confirmed pairs arrive, append those in provider order. All departures
+// still contribute to search progress and remain available in the result.
+export function previewFlights<T extends Card>(cards:readonly T[]):readonly T[]{
+  if(!cards.some(c=>c.offers.some(o=>o.startingPrice)))return cards;
+  const confirmed=cards.flatMap(card=>{
+    const offers=card.offers.filter(o=>fareScope(o,card));
+    return offers.length?[{...card,offers}]:[];
+  });
+  if(confirmed.length)return confirmed;
+  for(const card of cards){
+    const first=card.offers.find(o=>o.startingPrice);
+    if(first)return [{...card,offers:[first]}];
+  }
+  return cards;
 }
 
 // Keep confirmed fares above schedule-only rows on the first screen. With
@@ -68,6 +85,7 @@ export function flightChoice(cards:readonly Card[],preference?:FlightPreference)
   });
   if(groups.size!==1||rows.length<2)return;
   const whole=rows.filter(r=>r.complete);
+  if(whole.length<2&&rows.some(r=>r.row.startingPrice))return;
   if(!preference&&whole.length===1&&whole[0].scope&&whole[0].row.returnSegments?.length){
     const pick=whole[0].row;
     const back=pick.returnSegments!;
@@ -93,18 +111,22 @@ export function flightChoice(cards:readonly Card[],preference?:FlightPreference)
   const stops=(r:Row)=>(r.stops??r.segments!.length-1)+(outboundOnly?0:Math.max(0,(r.returnSegments?.length||1)-1));
   const travel=(r:Row)=>(outboundOnly?r.durationMinutes:totalTime(r))??Infinity;
   const returnTime=(r:Row)=>outboundOnly?undefined:clockOf(r,true);
-  const comfortable=(r:Row)=>[clockOf(r),returnTime(r)].filter((t):t is string=>!!t)
-    .filter(t=>minutes(t)<360||minutes(t)>=1320).length;
+  const offHours=(r:Row)=>{
+    const departures=[clockOf(r),returnTime(r)].filter((t):t is string=>!!t);
+    const arrivals=[time(r.arrival),!outboundOnly?time(r.returnSegments?.at(-1)?.arrival):undefined].filter((t):t is string=>!!t);
+    return departures.filter(t=>minutes(t)<360||minutes(t)>=1320).length+
+      arrivals.filter(t=>minutes(t)<300||minutes(t)>=1380).length;
+  };
   const ranked=options.slice().sort((a,b)=>
     (byTime?(departure(a)-departure(b))*(late?-1:1):0)||
-    (priceFirst?a.price!-b.price!:0)||stops(a)-stops(b)||comfortable(a)-comfortable(b)||
+    (priceFirst?a.price!-b.price!:0)||stops(a)-stops(b)||offHours(a)-offHours(b)||
     travel(a)-travel(b)||(returnTime(b)||'').localeCompare(returnTime(a)||'')||clockOf(a)!.localeCompare(clockOf(b)!));
   const [pick,second]=ranked;
   const tied=priceFirst&&pick.price===second.price;
   const at=clockOf(pick,returning);
   const ret=returnTime(pick);
   const saving=priceFirst&&second.price!-pick.price!;
-  const names=[pick.flightNumber||pick.airline,ret&&pick.returnSegments?.map(s=>s.number).filter(Boolean).join(' / ')].filter(Boolean);
+  const names=[pick.flightNumber||pick.airline,ret&&(pick.returnSegments?.map(s=>s.number).filter(Boolean).join(' / ')||'返程 '+ret)].filter(Boolean);
   const title=names.join(' + ');
   const reasons:string[]=[];
   if(byTime&&ranked.some(r=>departure(pick)!==departure(r))){
@@ -113,8 +135,8 @@ export function flightChoice(cards:readonly Card[],preference?:FlightPreference)
     reasons.push('比下一档少 '+amount(saving,pick.currency!));
   }else if(stops(pick)<stops(second)){
     reasons.push('少中转 '+(stops(second)-stops(pick))+' 次');
-  }else if(comfortable(pick)<comfortable(second)){
-    reasons.push('避开清晨或深夜起飞的班次');
+  }else if(offHours(pick)<offHours(second)){
+    reasons.push(offHours(pick)?'清晨或深夜起降的次数更少':'避开清晨或深夜起降');
   }else if(Number.isFinite(travel(second))&&travel(pick)<travel(second)){
     reasons.push('行程用时少 '+length(travel(second)-travel(pick)));
   }else if(ret&&clockOf(second,true)&&pick.departure===second.departure&&ret>clockOf(second,true)!){

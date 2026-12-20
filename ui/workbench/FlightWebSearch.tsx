@@ -43,9 +43,11 @@ export function FlightWebSearch({cards=[],rows,searching=false,summary,startedAt
 }){
   const reduced=useReducedEffects();
   const {routes,all}=routeGroups(cards);
+  const paired=cards.reduce((count,card)=>count+card.offers.filter(o=>o.price&&o.returnSegments?.length).length,0);
+  const hasStarting=cards.some(card=>card.offers.some(o=>o.startingPrice));
   const activity=routes.size?<div className="qfc-search-activity">
     <div className="qfc-search-overview"><AtlasModeIcon mode="flight" size={15}/>
-      {routes.size} 条航线{all.size?' · '+all.size+' 家航司':''}</div>
+      {routes.size} 条航线{all.size?' · '+all.size+' 家航司':''}{paired?' · 已核对 '+paired+' 个往返总价':''}</div>
     {[...routes].map(([title,{flights,carriers}])=><div className="qfc-search-route" key={title}>
       {!!carriers.size&&<WebSearchStack reduced={reduced} marks={marksFor(carriers)}/>}
       {carriers.size>4&&<span className="qfc-search-extra">+{carriers.size-4}</span>}
@@ -53,6 +55,6 @@ export function FlightWebSearch({cards=[],rows,searching=false,summary,startedAt
     </div>)}
   </div>:summary?<div className="qfc-search-route qfc-search-query"><AtlasModeIcon mode="flight" size={15}/>{summary}</div>:null;
   return <WebSearch searching={searching} rows={rows} startedAt={startedAt} marks={marksFor(all)}
-    label={searching?routes.size?'正在比较时刻和票价':label||'正在查询航班':undefined}
+    label={searching?hasStarting?'正在核对返程和总价':routes.size?'正在比较时刻和票价':label||'正在查询航班':undefined}
     defaultOpen={searching} activity={activity}/>;
 }
