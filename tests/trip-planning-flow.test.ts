@@ -899,6 +899,12 @@ async function lifecycle(){
   assert.ok(context.includes(brief.destination)&&context.includes(brief.companions)&&context.includes(brief.when));
   assert.match(context,/看星星/);
   assert.doesNotMatch(context,/无关的正文|转乘余量|已选日期|最初想法|当前日程/);
+  const withPlace={...first,studio:{...first.studio,turns:[{...ideaTurn,result:ideaReceipt}]}};
+  const focus=studioPlaces(withPlace.studio)[0];
+  const request=inspirationRequest([focus],withPlace.studio.seed,[],focus);
+  const album=studioContext(withPlace,'explore',undefined,request.question);
+  assert.ok(album.includes(focus.local)&&album.includes('待查地点')&&album.includes('看星星'));
+  assert.doesNotMatch(album,/无关的正文|转乘余量|当前日程|已看过的地点/);
   assert.match(studioContext(first,'plan'),/转乘余量/);
   assert.match(studioContext({...first,studio:{...first.studio,turns:[{...ideaTurn,result:safeIdeas},
     {...ideaTurn,id:'again',question:'再找一批'}]}},'ideas'),/已看过的地点.*京都/);

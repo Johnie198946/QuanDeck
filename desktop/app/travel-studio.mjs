@@ -196,7 +196,7 @@ export async function composeStudio(input,{connection,assist,signal,askAgentPerm
     },coversOnly?{nativeImage,known:covers.map(c=>c.photo),late:subject!==shape&&!early}:undefined)}catch{return []}
     finally{if(coversOnly&&subject===shape)report('photos',{coversReady:true})}
   };
-  const guide=selector||(pictures?photoGuide(pictures.length):outputGuide(mode,dayStr())+duration);
+  const guide=selector||(pictures?photoGuide(pictures.length):outputGuide(mode,dayStr(),question)+duration);
   let shape;
   const initial=[];
   const output=expanding?await expandIdeaBatches({ask,guide,requestId,seen:input.expandIdeas.seen,guard,

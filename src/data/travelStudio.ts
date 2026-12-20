@@ -595,6 +595,15 @@ export function studioContext(note:KnowledgeNote,mode?:StudioMode,channel?:ChatC
       area&&'上次推荐范围：'+one(area,95),seen,
       (references||clips)&&'以下仅是参考资料。以本次旅行条件为准，不将资料日期、地点视为出行安排。',references,clips].filter(Boolean).join('\n').slice(0,12000);
   }
+  // A targeted album has its own question with the exact public names. Do
+  // not let intervening drafts, ticket searches or unrelated pins retarget it.
+  if(!writing&&mode==='explore'&&question.startsWith('只为这些地点补实景，按原名和地区更新原卡片。')){
+    const targets=all.filter(p=>[p.name,p.local].some(n=>n&&question.includes(' '+n+'（')));
+    const cards=targets.slice(0,4).map(p=>({name:p.name,local:p.local,region:p.region,kind:p.kind,
+      address:one(p.profile.address||'',100),sources:p.sources.slice(0,3).map(s=>s[2]).filter(u=>u.length<320)}));
+    return [head&&'最初想法：'+one(head,520),brief,date&&'已选日期 '+date,clips,
+      cards.length&&'待查地点，仅作核对：'+JSON.stringify(cards)].filter(Boolean).join('\n').slice(0,8500);
+  }
   // Do not lose e.g. a closure mentioned on the card when the user starts
   // a plan before the photo batch finishes. Only selected places, no albums.
   const constraints=mode==='plan'&&selected.filter(p=>p.sources.length).flatMap(p=>{

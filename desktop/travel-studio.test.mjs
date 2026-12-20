@@ -185,6 +185,18 @@ test('unstructured replies remain readable, never invent an itinerary',async()=>
   assert.equal(unpack('```json\n{"answer":"ok"}\n```').answer,'ok');
   assert.match(outputGuide('explore','2030-04-01'),/至少六处/);
 });
+test('a scoped album looks up illustrated pages on the travel channel before filling missing images',async()=>{
+  const q=input('explore','只为这些地点补实景，按原名和地区更新原卡片。海岸县 南浜（缺图）。');
+  const calls=[];
+  await composeStudio(q,deps(req=>{calls.push(req);return success(req,{answer:'未能核对照片'})},{trip:true}));
+  assert.equal(calls.length,1);
+  assert.equal(calls[0].noteThread.channel,'travel-consult');
+  assert.match(calls[0].prompt,/客户端会从专页取图/);
+  assert.match(calls[0].prompt,/海岸县 南浜/);
+  assert.doesNotMatch(calls[0].prompt,/至少六处|逐日画图|returnSegments/);
+  assert.match(outputGuide('explore','2030-04-01','海岸县还有哪些地方好玩'),/至少六处/);
+  assert.doesNotMatch(outputGuide('plan','2030-04-01',q.question),/本轮只核对指定地点/);
+});
 test('a consultation streams only complete public references without switching to quick suggestions',async()=>{
   const events=[],answer='核对入场方式',sources=[['s1','开放信息',link]];
   const result=await composeStudio(input('consult','再看看海湾公园的开放时间'),deps(async(req,emit)=>{
