@@ -55,6 +55,16 @@ function announce(id:string,request:string,job?:Job){
   if(next.length)running.set(id,next);else running.delete(id);
   for(const cb of listeners)cb();
 }
+// Acceptance and a late photo preview can land in either order. Change
+// only this turn's existing job after the write succeeds. Never recreate
+// a completed job or give a different foreground question its slot.
+function continuePhotos(saved:KnowledgeNote,request:string){
+  const job=studioJobs(saved.id)?.find(j=>j.id===request);
+  if(!job||job.background||job.cancelled||saved.studio?.kind!=='travel')return;
+  const turn=saved.studio.turns.find(t=>t.id===request);
+  if(turn?.mode==='plan'&&(saved.studio.activePlanId!==request||!saved.projectTripPlan))return;
+  if(canFinishInBackground(turn))announce(saved.id,request,{...job,background:true});
+}
 export async function stopStudio(noteId:string,request?:string){
   const job=request?studioJobs(noteId)?.find(j=>j.id===request):studioJob(noteId);
   if(!job||job.cancelled)return;
@@ -268,8 +278,8 @@ function checkVersion(current:KnowledgeNote,note:KnowledgeNote){
 }
 // The Agent's proposal stays in the reply until accepted. Accepting changes
 // the itinerary only. The author controls when it becomes a document.
-export function acceptItinerary(note:KnowledgeNote,id:string){
-  return editStudio(note.id,(current,s)=>{
+export async function acceptItinerary(note:KnowledgeNote,id:string){
+  const saved=await editStudio(note.id,(current,s)=>{
     checkVersion(current,note);
     const t=s.turns.find(x=>x.id===id);
     if(!t||t.mode!=='plan'||t.applied||t.stopped||t.dismissed)throw Error('未找到可采用的行程建议。');
@@ -288,6 +298,8 @@ export function acceptItinerary(note:KnowledgeNote,id:string){
     for(const other of s.turns)if(other.mode==='plan'&&!other.applied&&other.at<=t.at)other.dismissed=true;
     current.projectTripPlan=next;
   });
+  continuePhotos(saved,id);
+  return saved;
 }
 export const linkedGuide=(note:KnowledgeNote)=>!!note.projectTripPlan&&!note.studio?.planning&&
   !!(note.studio?.activePlanId||note.studio?.localGuide)&&canSync(note);
@@ -651,9 +663,7 @@ export async function submitStudio(note:KnowledgeNote,mode:StudioMode,question:s
         const turn=s.turns.find(v=>v.id===requestId);
         if(turn&&!turn.error&&!turn.result&&!stopped())turn.candidates=withOpenedAlbums(partial,turn.candidates);
       });
-      const current=ownJob();
-      if(current&&!current.background&&!current.cancelled&&saved.studio?.kind==='travel'&&
-         canFinishInBackground(saved.studio.turns.find(t=>t.id===requestId)))publish({...current,background:true});
+      continuePhotos(saved,requestId);
     }).catch(()=>{ /* the final receipt is still saved and validated below */ });
   });
   try{

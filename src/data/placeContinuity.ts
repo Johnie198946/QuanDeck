@@ -104,14 +104,30 @@ export function findVenue(places:StudioPlace[],place:StudioPlace){
   return matches.length===1?matches[0]:undefined;
 }
 
+// A photo subject can have a completely different name from the lookout.
+// Require an explicit, bounded subject in the visit title. A mention in
+// directions, notes or an alternative plan must not count as a scheduled stop.
+function depicts(title:string,saved:StudioPlace){
+  const text=tidy(title);
+  const lead=text.match(/^(?:拍摄|拍下|拍|远眺|眺望|俯瞰)/);
+  if(!lead||/(?:取消|放弃|暂缓|备选|改去|不拍|暂不|无需|待定|若|[?？])/.test(text))return false;
+  const subject=text.slice(lead[0].length);
+  return [saved.name,saved.local].some(alias=>{
+    const key=tidy(alias);
+    if(key.length<4||/(?:入口|登山口|地点|机位|出口|停车场|駐車場)$/.test(key)||!subject.startsWith(key))return false;
+    return /^(?:$|[与和及、,·\/(]|(?:上行|下行)?(?:列车|火车|列車)|的?(?:雪景|夜景|晨光|日出|日落))/.test(subject.slice(key.length));
+  });
+}
+
 // A saved view of a landmark and a specific camera position can refer to
 // the same outing without identifying the same spot. This is a navigation
 // hint only. Never borrow a pin, name, photo, ticket or booking from it.
 export function relatedViewpoints(plan:TripPlan|undefined,places:StudioPlace[],saved:StudioPlace){
   const view=/(?:ビューポイント|展望台|展望所|撮影|観景|观景|摄影|机位|取景|viewpoint|overlook)/i;
-  if(!plan||!saved.region||!view.test(saved.name+saved.kind+saved.local))return [];
+  if(!plan||!saved.region)return [];
   const stem=tidy(saved.local).replace(/(?:ビューポイント|展望台|观景点|摄影点|viewpoint)$/,'');
-  if(stem.length<4||/(?:入口|登山口|地点|机位|出口|停车场|駐車場)$/.test(stem))return [];
+  const namedView=view.test(saved.name+saved.kind+saved.local)&&stem.length>=4&&
+    !/(?:入口|登山口|地点|机位|出口|停车场|駐車場)$/.test(stem);
   const sources=saved.sources.map(s=>s[2]).filter(url=>/^https?:\/\/[^/]+\/[^/?#]+/.test(url));
   const names=new Map(places.map(p=>[p.key,p]));
   return plan.days.flatMap(({items},day)=>items.flatMap(item=>{
@@ -119,8 +135,11 @@ export function relatedViewpoints(plan:TripPlan|undefined,places:StudioPlace[],s
     if(!j||j.mode!=='visit'||!j.placeKey||j.placeKey===saved.key)return [];
     const target=names.get(j.placeKey);
     if(!target||region(target.region)!==region(saved.region)||!view.test(target.kind+target.local))return [];
+    if(!target.sources.some(s=>sources.includes(s[2])))return [];
     const name=tidy(target.local);
-    if(!name.startsWith(stem)||!target.sources.some(s=>sources.includes(s[2])))return [];
+    if(!namedView||!name.startsWith(stem)){
+      return depicts(item.title,saved)?[{item,day,target,label:'机位'}]:[];
+    }
     const tail=name.slice(stem.length);
     const detail=tail.match(/^(?:ビューポイント|展望台|观景点|摄影点|viewpoint)?(?:[-·（(]?([a-z0-9]{1,2})(?:地点|点|机位|号)?[)）]?)?$/);
     if(!detail)return [];

@@ -72,7 +72,7 @@ function studioActivity(job:NonNullable<Job>,turn?:StudioTurn) {
   const showingIdeas=turn?.mode==='ideas'&&!!p.ideas?.length;
   const looking=travel&&!suggesting&&!showingIdeas&&!waiting&&!job.background&&['searching','photos','costs','supplement'].includes(p.stage);
   const label=turn?.mode==='flights'?(p.flightCards?.length?(p.flightCards[0].returnDate?'正在核对返程和总价':'正在核对航班号'):p.provider==='Ego Lite'?'正在用 Ego Lite 查航班':'正在核对航班条件'):
-    suggesting?'正在推荐地点和玩法':waiting?'正在处理旅行问题':job.background?(p.coversReady?'正在核对地点资料':'正在找封面和资料'):
+    suggesting?'正在推荐地点和玩法':waiting?'正在处理旅行问题':job.background&&turn?.mode==='plan'?'正在补充行程实景':job.background?(p.coversReady?'正在核对地点资料':'正在找封面和资料'):
     p.stage==='searching'&&travel?'正在查找旅行资料':progressLabel[p.stage];
   const detail=p.stage==='rechecking'&&p.reviewCount?p.reviewCount+' 项':
     p.stage==='photos'&&p.photoCount?p.photoCount+' 张':p.stage==='supplement'&&p.missing?p.missing+' 处':undefined;
@@ -240,14 +240,17 @@ function Reply({turn,live}:{turn:StudioTurn;live?:Job}){
       {flightSearch&&!!p.flightCards?.length&&<TravelFlightList cards={p.flightCards} inline/>}
       {p.text&&<StreamingResponse text={p.text} className="qds-stream" active={!live.cancelled&&!live.background}><ResultMarkdown text={streamingMarkdownPreview(p.text)}/></StreamingResponse>}
       {turn.mode==='ideas'&&p.stage==='searching'&&!p.text&&!p.ideas?.length&&!turn.candidates&&!live.cancelled&&<PreviousIdeas question={turn.question}/>}
-      {turn.candidates&&(live.background||turn.mode==='ideas')?<Responses result={turn.candidates} turn={turn}/>:turn.mode==='ideas'&&<IdeaText/>}
+      {live.background&&turn.mode==='plan'?
+        active&&<button type="button" className="qds-text" onClick={()=>go(studio.planning?'schedule':'body')}>
+          {studio.planning?'行程已采用，可继续查交通':'查看正文'} <Icon name="arrow-right" size={14}/></button>:
+        turn.candidates&&(live.background||turn.mode==='ideas')?<Responses result={turn.candidates} turn={turn}/>:turn.mode==='ideas'&&<IdeaText/>}
       {!flightSearch&&(!activity?.looking||live.background)&&<div className={live.background?'qds-status qds-actions':'qds-status'}>{!activity?.looking&&<StudioStatus job={live} turn={turn}/>}
         {live.background&&<button type="button" className="qds-text" disabled={live.cancelled}
           onClick={()=>void stopStudio(note.id,turn.id).catch(e=>notify(message(e),true))}>停止补充</button>}
       </div>}
       {turn.mode==='plan'&&turn.candidates&&!turn.applied&&!turn.dismissed&&!live.cancelled&&<button type="button" className="qds-proposal"
         onClick={()=>preview({...turn,result:turn.candidates})}>查看 {turn.candidates.shape.days.length} 天建议 · 实景图补充中<Icon name="chevron-right" size={14}/></button>}
-      {!!p.outline?.length&&<details className="qds-sources">
+      {!!p.outline?.length&&!(live.background&&turn.mode==='plan')&&<details className="qds-sources">
         <summary>{draftDayLabel(p)}</summary>
         {p.outline.map((v,i)=><p key={i}>{i+1}　{v}</p>)}</details>}
     </div>:receipt&&s?<div className="qds-answer" data-fresh={fresh.current||undefined}>

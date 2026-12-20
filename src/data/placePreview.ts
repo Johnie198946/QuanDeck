@@ -88,11 +88,13 @@ export function placePreview(event:StudioProgress,turn:StudioTurn,noteId:string,
 }
 
 // Place discovery can finish its photo pass while the next conversation
-// starts. Never detach a proposal, a work revision or a request on a selection.
+// starts. Only a reviewed, explicitly adopted plan can release its photo pass.
+// Unaccepted proposals, writing revisions and text selections stay foreground.
 export function canFinishInBackground(turn:StudioTurn|undefined){
-  if(!turn||turn.work||turn.reference||turn.error||turn.result)return false;
+  if(!turn||turn.work||turn.reference||turn.stopped||turn.dismissed||turn.error||turn.result)return false;
   const draft=turn.candidates;
   return !!draft&&draft.requestId===turn.id&&draft.mode===turn.mode&&
-    (turn.mode==='ideas'||turn.mode==='consult'||turn.mode==='explore')&&
+    (turn.mode==='ideas'||turn.mode==='consult'||turn.mode==='explore'||
+      turn.mode==='plan'&&!!turn.applied&&turn.planRevision!=null&&!!draft.review?.done&&draft.shape.days.length>0)&&
     draft.shape.places.length>0&&draft.shape.profiles.length>0;
 }

@@ -17,6 +17,16 @@ const dateLabel=(year:number,month:number,date:number)=>{
   return travelDay(proposed,0)===proposed?proposed:'';
 };
 export const period=(start:string,days:number)=>start+(days>1?' 至 '+travelDay(start,days-1):'');
+// Round-trip gateways are often given before the dates and the actual
+// objective. Only promote a direct destination clause in this context,
+// never a side trip ("留一天去…") or an airport on the return leg.
+function roundTripGoal(text:string){
+  const pair=text.match(/^\s*(?:(?:我|计划|想|打算|过年|春节|寒假|暑假|明年|今年)\s*)*(?:从|由|自)\s*[\p{L}· ]{1,24}?\s*(?:往返|来回)\s*([\p{L}· ]{1,24})(?=[，,。；;\n]|$)/u);
+  if(!pair)return text;
+  const rest=text.slice(pair[0].length);
+  const target=rest.match(/(?:^|[，,。；;\n])\s*(?:我|主要|这次|最|我们)*(?:想去|计划去|目的地是|目的地为|打算去)\s*(?!拍|看|吃|找|泡|逛|坐|乘|体验|玩)([\p{L}·、 ]{1,40})/u);
+  return target?.[1]?.trim()||pair[1].trim();
+}
 // Suggestions only. Relative holidays never turn into an invented departure.
 export function suggestBrief(seed:string,today=new Date()):TripBrief{
   // CJK date fields copied from formatted documents often contain spaces.
@@ -46,7 +56,7 @@ export function suggestBrief(seed:string,today=new Date()):TripBrief{
   const place=seed.replace(people,'').replace(date?.[0]||relative?.[0]||'','').replace(span?.[0]||'','');
   // An origin in its own clause is not a destination. Avoid interpreting the
   // second clause of “京都，留一天去大阪” as the main destination.
-  const route=place.replace(/(?:从|由|自)\s*[\p{L}·\s]{1,26}?(?:出发|启程|起飞|出境|动身|(?=前往|飞往|飞到|去往|去|到))/gu,'')
+  const route=roundTripGoal(place).replace(/(?:从|由|自)\s*[\p{L}·\s]{1,26}?(?:出发|启程|起飞|出境|动身|(?=前往|飞往|飞到|去往|去|到))/gu,'')
     .replace(/(?:^|[，,。；;])\s*[\p{L}·\s]{1,20}?(?:出发|启程|起飞)(?=[，,。；;]|$)/gu,'')
     .replace(/^\s*[，,。；;\s]+/,'');
   const cleaned=route.replace(/^(?:帮我|请你?|用\s*ego\s*lite\s*(?:工具)?|查询|看看|看一下|查一下|推荐下|推荐一下|搜一下|规划|策划|安排|计划|做|一篇|一份|一次|一个|一下|我|想|打算|旅行目的地是|[\s、，,])+/i,'');

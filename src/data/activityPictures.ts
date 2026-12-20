@@ -27,6 +27,33 @@ function mealRank(photo:TravelPhotoRef){
   return dish.test(title)?3:inside.test(title)?2:/外观|入口|门面|外観/.test(title)?0:1;
 }
 
+// The same property may serve three distinct stops in a row. A label such
+// as "bathhouse" in its name does not identify a bathing room or a lounge.
+function stayPictures(place:StudioPlace,title:string){
+  const soak=/泡汤|入浴|温泉浴|日归温泉|泡温泉|泡澡/.test(title);
+  const check=/入住|退房|寄存行李|行李寄存|办理寄存/.test(title);
+  const rest=/休息|取暖|暖身/.test(title)&&/温泉|浴场|浴場|旅馆|酒店|住宿|旅館|民宿|ホテル|onsen|hotel/i.test(place.kind+place.name);
+  if(!soak&&!check&&!rest)return;
+  const rank=(p:TravelPhotoRef)=>{
+    const c=p.caption||'';
+    if(/更衣|脱衣|淋浴|洗い場|シャワー|卫浴|厕所|洗手间|洗面|客房浴室/.test(c))return 0;
+    const lounge=/休息(?:区|处|厅|室|空间|所)|休憩|休み処|休み所|ラウンジ|lounge/i.test(c);
+    const reception=/前台|前臺|大堂|大厅|接待处|受付|ロビー|フロント|reception|lobby/i.test(c);
+    const access=building.test(c)||/入口|门口|玄关|玄関/.test(c);
+    if(soak){
+      if(access||lounge||/楼梯|通道|走廊|案内|脱鞋|储物|更衣|階段/.test(c))return 0;
+      return /浴池|浴槽|湯船|浴室|大浴場|大浴场|露天風呂|露天风吕|露天温泉|内湯|温泉池|open.air bath/i.test(c)?3:0;
+    }
+    if(rest&&!check)return lounge?3:reception?2:0;
+    if(/浴室|浴池|風呂|浴場入口|浴场入口|大浴场|大浴場|餐厅|料理|早餐|晚餐/.test(c))return 0;
+    if(reception)return 4;
+    if(access)return 3;
+    return /入住/.test(title)&&/客房|和室|洋室|guest room/i.test(c)?1:0;
+  };
+  return place.profile.photos.map(photo=>({photo,score:rank(photo)}))
+    .filter(p=>p.score>0).sort((a,b)=>b.score-a.score).map(p=>p.photo);
+}
+
 // An arrival and a departure can share a building, but the opposite concourse
 // or another carrier's ticket gates would be a misleading wayfinding cue.
 export function activityPhotos(place:StudioPlace,title:string){
@@ -36,10 +63,13 @@ export function activityPhotos(place:StudioPlace,title:string){
   const arrival=terminal&&/入境|抵达|提取行李|下机|到达厅/.test(title);
   const departure=terminal&&/值机|出境|候机|登机|托运行李/.test(title);
   const meal=!arrival&&!departure&&/(?:午餐|晚餐|早午饭|午饭|晚饭|用餐|吃饭|品尝|下午茶|喝咖啡|早餐|早饭)/.test(title);
+  if(!arrival&&!departure&&(!meal||/^(?:办理)?(?:入住|退房)/.test(title))){
+    const shots=stayPictures(place,title);
+    if(shots)return shots;
+  }
   const shopping=/购物|逛街|买手信|买伴手礼/.test(title);
   const dining=/餐厅|餐食|餐饮|料理|美食|食堂|午餐|晚餐|用餐|菜单|料理|咖啡|点心|轻食|早餐|朝食|夕食|食事|cafe|café|restaurant|dining|lunch|dinner|breakfast|レストラン|グルメ|カフェ/i;
-  const use=/泡汤|入浴|温泉浴|日归温泉|泡温泉/.test(title)?/温泉|露天|浴场|浴池|浴室|泡汤/:
-    /早餐|早饭/.test(title)?/朝食|早餐|早餐厅/:
+  const use=/早餐|早饭/.test(title)?/朝食|早餐|早餐厅/:
     /入住|寄存|退房/.test(title)?/大堂|入口|外观|前台|玄关/:
     arrival?/到达|入境|到着|arrival/i:departure?/出发|值机|出発|departure/i:undefined;
   const safe=pictures.filter(p=>{

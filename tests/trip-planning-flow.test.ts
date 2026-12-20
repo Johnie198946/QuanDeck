@@ -44,6 +44,11 @@ for(const [input,place] of [
  ['我从南京出发，想去京都旅行','京都'],
  ['深圳出发，2027年2月7日到札幌看雪','札幌'],
  ['北海道，留一天去小樽散步','北海道'],
+ ['过年我一个人从香港往返日本，2027 年 2 月 10 日到 20 日共 11 天。想去只见线拍火车、看雪，最后在东京购物。','只见线'],
+ ['我和朋友从广州往返日本，春节。主要想去秋田看雪，留一天去东京。','秋田'],
+ ['我从伦敦往返巴黎，玩 4 天，留一天去凡尔赛','巴黎'],
+ ['从上海往返札幌，想去看雪。','札幌'],
+ ['京都，留一天去大阪购物。想去宇治玩半天','京都'],
  ['再看一下白塔古城','白塔古城'],
  ['古城有哪些好去处？','古城'],
  ['去白塔古城逛一逛','白塔古城'],
@@ -92,6 +97,52 @@ function event(title:string,start:string,minutes:number,mode:JourneyDetail['mode
  shot.journey!.mode='walk';
  assert.deepEqual(view(camera),[]);
 }
+{
+ // The user saved the village, but will stand at the rail lookout twice.
+ const source=['a','市町村案内','https://example.org/lookout'];
+ const saved={name:'河畔村落',local:'川沿い集落',key:'village',kind:'集落',region:'甲县乙町',sources:[source]} as StudioPlace;
+ const camera={name:'交流广场',local:'広場',key:'hill',kind:'铁路摄影点',region:'甲県乙町',sources:[source]} as StudioPlace;
+ const shots=[event('拍河畔村落与上行列车','11:55',45),event('拍摄川沿い集落下行列车','14:35',45)];
+ for(const shot of shots)shot.journey!.placeKey=camera.key;
+ const plan:TripPlan={revision:1,title:'散步',ideas:[],days:[{...newTripDay('一天'),items:shots}]};
+ const views=(p:StudioPlace)=>relatedViewpoints(plan,[saved,p],saved);
+ assert.deepEqual(views(camera).map(v=>[v.item.visitTime?.start,v.target.key,v.label]),[['11:55','hill','机位'],['14:35','hill','机位']]);
+ assert.equal(saved.key,'village');
+ assert.deepEqual(views({...camera,kind:'餐厅'}),[]);
+ assert.deepEqual(views({...camera,region:'另一町'}),[]);
+ assert.deepEqual(views({...camera,sources:[['a','别处','https://example.org/elsewhere']]}),[]);
+ const root:StudioPlace['sources'][number]=['a','站点','https://example.org/'];
+ assert.deepEqual(relatedViewpoints(plan,[{...camera,sources:[root]}],{...saved,sources:[root]}),[]);
+ shots[1].journey!.mode='walk';
+ for(const title of ['拍河畔村落酒店','拍河畔村落公园','拍河畔村落的邻村','取消拍摄河畔村落','拍河畔村落（备选）','经过河畔村落','返回车站']){
+   shots[0].title=title;
+   shots[0].body='拍河畔村落';
+   assert.deepEqual(views(camera),[],title);
+ }
+}
+
+{
+ const spa={name:'山村共同浴场',kind:'日归温泉',key:'spa',point:{label:'山村共同浴场'},profile:{photos:[
+   '共同浴场外观','通往浴室的馆内楼梯','共同浴场浴室','更衣区','接待处旁的休息空间'
+ ].map(caption=>({caption}))}} as unknown as StudioPlace;
+ const walk=event('去温泉','09:00',15,'walk');
+ Object.assign(walk.journey!,{to:spa.name,placeKey:spa.key});
+ assert.equal(tripPhotos(spa,walk)[0].caption,'共同浴场外观');
+ assert.deepEqual(activityPhotos(spa,'条件允许时入浴').map(p=>p.caption),['共同浴场浴室']);
+ assert.deepEqual(activityPhotos(spa,'条件允许时室内休息').map(p=>p.caption),['接待处旁的休息空间']);
+ const hotel={...spa,name:'酒店',kind:'住宿建议',profile:{...spa.profile,photos:[
+   '旅馆温泉卫浴','浴场（浴室入口）','旅馆客房','男浴池','早餐区','酒店前台','酒店外观','大堂休息区'
+ ].map(caption=>({...spa.profile.photos[0],caption}))}};
+ assert.equal(activityPhotos(hotel,'入住与晚餐准备')[0].caption,'酒店前台');
+ assert.equal(activityPhotos(hotel,'退房并取行李')[0].caption,'酒店前台');
+ assert.equal(activityPhotos(hotel,'候车前室内休息')[0].caption,'大堂休息区');
+ assert.equal(activityPhotos(hotel,'泡温泉')[0].caption,'男浴池');
+ const sparse={...hotel,profile:{...hotel.profile,photos:hotel.profile.photos.slice(0,3)}};
+ assert.equal(activityPhotos(sparse,'入住及确认餐食')[0].caption,'旅馆客房');
+ for(const title of ['取暖','退房','入浴'])assert.deepEqual(activityPhotos(sparse,title),[]);
+ assert.equal(hotel.profile.photos[0].caption,'旅馆温泉卫浴');
+}
+
 {
  const bath=event('入浴','10:00',80),walk=event('回站','11:20',20,'walk');
  const train=event('列车','12:10',60,'train');
@@ -521,6 +572,14 @@ assert.equal(placePreview(early('photos'),draft,'n',2),undefined);
 assert.equal(placePreview(early('photos'),draft,'other',1),undefined);
 const candidates=placePreview(early('photos'),draft,'n',1)!;
 assert.ok(!canFinishInBackground({...draft,candidates}));
+{
+ const applied={...draft,candidates,applied:true,planRevision:1};
+ assert.ok(canFinishInBackground(applied));
+ for(const invalid of [{applied:false},{planRevision:undefined},{dismissed:true},{stopped:true},{id:'t2'},
+   {candidates:{...candidates,review:undefined}},{candidates:{...candidates,shape:{...candidates.shape,days:[]}}}]){
+    assert.equal(canFinishInBackground({...applied,...invalid}),false);
+ }
+}
 assert.ok(!canFinishInBackground(ideaTurn));
 assert.ok(canFinishInBackground({...ideaTurn,candidates:safeIdeas}));
 for(const mode of ['consult','explore'] as const){

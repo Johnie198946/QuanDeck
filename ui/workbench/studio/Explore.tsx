@@ -170,7 +170,7 @@ export function PlaceSheet({initial,close,photo}:{initial:StudioPlace;close:()=>
         <span className="qds-meta">{[place.region,place.kind,place.local!==place.name?place.local:''].filter(Boolean).join(' · ')}</span>
         <a href={pointUrl(personal||place.point)} target="_blank" rel="noreferrer" className="qds-address"><Icon name="map-pin" size={15}/>{[personal&&'我的坐标',address,place.pinLabel&&'定位点 · '+place.pinLabel].filter(Boolean).join('　')||'在 Google 地图查看位置'}<Icon name="external" size={12}/></a>
         {cameras.map(v=><button key={v.item.id} type="button" className="qds-action" onClick={()=>arrange(v.item,v.day)}>
-          <Icon name="calendar" size={15}/>第 {v.day+1} 天 · {v.item.title} <Icon name="chevron-right" size={14}/>
+          <Icon name="calendar" size={15}/>第 {v.day+1} 天 · {cameras.length>1&&v.item.visitTime?.start&&v.item.visitTime.start+' '}{v.item.title} <Icon name="chevron-right" size={14}/>
         </button>)}
         {play&&<><h3>{playTitle}</h3><p>{play}</p></>}
         {p.season&&<p><b>最佳时节　</b>{p.season}</p>}
