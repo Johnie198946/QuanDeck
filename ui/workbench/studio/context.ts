@@ -7,6 +7,7 @@ import type {TripPlan,TripItem} from '../../../src/data/tripPlan';
 export const tabs={ideas:'想法',bookings:'预订',media:'音视频',body:'正文',traffic:'交通',guide:'手册',schedule:'行程',explore:'探索',saved:'想去',calendar:'日历',map:'地图',inspire:'灵感',sources:'来源'};
 export type Tab=keyof typeof tabs;
 export interface StudioTools {
+  range:{start?:string;days?:number};
   note:KnowledgeNote;studio:Studio;places:StudioPlace[];plan?:TripPlan;result?:StudioResult;
   ledger:TripTable['ledger']; entries:Map<TripItem,TripRow>;
   organize:(text?:string,sent?:()=>void)=>void;

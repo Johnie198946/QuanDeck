@@ -91,6 +91,15 @@ export function tripDateChange(seed:string,current:TripBrief){
 }
 // Capture explicit corrections from the traveller's own messages. A day
 // allocated to a single activity or a flight leg isn't a new trip duration.
+// The same provisional dates drive every planning surface and the first
+// manual edit. Reading a calendar must not create or approve a plan.
+export function tripWindow(studio:Studio,plan?:TripPlan):Pick<TripBrief,'start'|'days'>{
+  if(plan)return {start:plan.schedule?.startDate||studio.dates?.start||studio.trip?.start,days:plan.days.length};
+  if(studio.kind!=='travel'||studio.fromExisting&&!studio.trip&&!studio.dates)return studio.dates??studio.trip??{};
+  const {start,days}=tripBrief(studio);
+  return {start,days};
+}
+
 export function tripBrief(studio:Studio,plan?:TripPlan){
   const info=studio.trip?{...studio.trip}:suggestBrief(studio.seed);
   if(!studio.trip){

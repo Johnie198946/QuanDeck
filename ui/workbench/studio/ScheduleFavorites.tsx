@@ -96,10 +96,10 @@ function FavoriteRow({p,days,start,drop}:{p:StudioPlace;days:TripDay[];start?:st
 }
 
 export function ScheduleFavorites({days,drop}:{days:TripDay[];drop:Drops}){
-  const {studio,places,plan,go}=useStudio();
+  const {studio,places,range,go}=useStudio();
   const byKey=new Map(places.map(p=>[p.key,p]));
   const saved=studio.favorites.flatMap(key=>byKey.get(key)??[]);
-  const start=plan?.schedule?.startDate||studio.dates?.start||studio.trip?.start;
+  const {start}=range;
   return <aside className="qds-saved-column" aria-label="想去的地点">
     <header><h3>想去 <span>{saved.length}</span></h3>
       <button type="button" className="qds-text" onClick={()=>go('ideas')}><Icon name="plus" size={13}/>选地点</button>

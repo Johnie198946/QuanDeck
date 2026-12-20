@@ -45,12 +45,12 @@ export function PlanEditor(props:EditorProps){
 }
 function EntryForm({item,initialDay,close,applied,children}:EditorProps&{children?:ReactNode}){
   const {note,plan,places,selectDay,notify,ask,busy,day:currentDay}=useStudio();
-  const first=plan?.schedule?.startDate||note.studio?.dates?.start;
+  const {range}=useStudio();
+  const first=range.start;
   const today=localToday();
   const setting=!item;
-  const [start,choose]=useState(first||note.studio?.trip?.start||'');
-  const hint=note.studio?.fromExisting?undefined:note.studio?.seed.match(/(?:共|旅行|出游|玩|去|全程)\s*(\d{1,2})\s*天/);
-  const [count,days]=useState(plan?.days.length||note.studio?.dates?.days||note.studio?.trip?.days||Math.min(60,Number(hint?.[1])||1));
+  const [start,choose]=useState(first||'');
+  const [count,days]=useState(range.days||1);
   const [day,select]=useState(initialDay??currentDay);
   const [train,chooseTrain]=useState<ChangeRide>();
   const [minutes,setDuration]=useState(item?.visitTime?.minutes||60);

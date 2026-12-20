@@ -21,7 +21,7 @@ import {findVenue,sceneHint,relatedViewpoints} from '../src/data/placeContinuity
 import {adoptedPhotoPass,appendIdeaPhotos,canFinishInBackground,placePreview,withLiveCovers,withOpenedAlbums} from '../src/data/placePreview';
 import {dailyJourney} from '../src/data/maps/studioRoute';
 import {detachedTime} from '../src/data/guideRecovery';
-import {suggestBrief,checkedBrief,checkProposal,nextProposal} from '../src/data/tripBrief';
+import {suggestBrief,tripWindow,checkedBrief,checkProposal,nextProposal} from '../src/data/tripBrief';
 import {reviewDay,rescheduleDay,flexibleBus,previousAdjustment} from '../src/data/dayReflow';
 import type {Studio,StudioTurn,StudioResult,StudioProgress,JourneyDetail,JourneyRow} from '../src/data/travelStudio';
 
@@ -801,6 +801,16 @@ assert.equal(studioPlaces(merged).length,2);
 }
 
 async function favoriteSchedule(){
+  const capture=await createStudio(blankNote(),'我一个人 2032 年 2 月 10 日到 20 日去日本，想拍雪和火车，全程 11 天公共交通。',true,false);
+  assert.ok(!capture.studio!.trip&&!capture.projectTripPlan);
+  const range=tripWindow(capture.studio!);
+  assert.deepEqual(range,{start:'2032-02-10',days:11});
+  assert.deepEqual(tripWindow({...capture.studio!,fromExisting:true}),{});
+  assert.ok(!capture.projectTripPlan);
+  const last=await setStudioPlan(capture,p=>{p.days[10].items.push(event('返回机场','11:00',35))});
+  assert.equal(last.projectTripPlan?.days[10].items[0].title,'返回机场');
+  assert.equal(last.projectTripPlan?.schedule?.startDate,range.start);
+  assert.deepEqual(tripWindow({...capture.studio!,dates:{start:'2032-02-11',days:9}}),{start:'2032-02-11',days:9});
   const raw=await createStudio(blankNote(),'想去京都',true,false,undefined,[],undefined,undefined,brief);
   const initial=await editStudio(raw.id,(n,s)=>{
     const r=structuredClone(safeIdeas);

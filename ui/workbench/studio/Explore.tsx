@@ -191,10 +191,13 @@ export function PlaceSheet({initial,close,photo}:{initial:StudioPlace;close:()=>
   </ModalDialog>;
 }
 
-export function Inspiration({memory}:{memory:{key?:string;term?:string}}){
+export function Inspiration({memory}:{memory:{key?:string;term?:string;suggestion?:string}}){
   const {note,studio,result,places:all,open,notify,ask,busy,addMaterial,jobs}=useStudio();
   const places=useMemo(()=>discoveryOrder(all,studio.seed),[all,studio.seed]);
-  const initial=subjectCover(places,studio.seed)?.place||places[0];
+  // New batches can reorder the grid while a map or image search is open.
+  // Keep the suggested subject stable without narrowing an all-places request.
+  const initial=places.find(p=>p.key===memory.suggestion)||subjectCover(places,studio.seed)?.place||places[0];
+  useLayoutEffect(()=>{if(initial)memory.suggestion=initial.key},[memory,initial?.key]);
   const defaultTerm=initial?inspirationQuery(initial,studio.seed):result?.shape.area||'';
   const [entry,searchFor]=useState(memory.term),[key,pick]=useState(memory.key);
   const focus=places.find(p=>p.key===key);
@@ -207,7 +210,7 @@ export function Inspiration({memory}:{memory:{key?:string;term?:string}}){
   const shots=(focus?[focus]:places).flatMap(p=>p.profile.photos.map((photo,i)=>({photo,p,i}))).sort((a,b)=>a.i-b.i);
   const refs=[...new Map(studio.turns.flatMap(t=>t.result?.shape.sources.map(([,name,url])=>[url,name] as const)||[])).entries()];
   return <section className="qds-pad qds-ideas">
-    <div className="qds-heading"><h2>旅行灵感</h2><button type="button" className="qr-primary-action" onClick={addMaterial}><Icon name="plus" size={14}/>存摘录</button></div>
+    <div className="qds-heading"><h2>旅行灵感</h2><button type="button" className="qr-primary-action" onClick={addMaterial}><Icon name="plus" size={14}/>存灵感</button></div>
     <div className="qds-lookup">
       <label><Icon name="search" size={17}/><input aria-label="搜索照片或游记" value={term} onChange={e=>{pick(undefined);searchFor(e.target.value)}} placeholder="搜地点、机位或玩法"/></label>
       <div className="qds-actions">

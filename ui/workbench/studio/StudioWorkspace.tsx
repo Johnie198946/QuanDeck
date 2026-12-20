@@ -13,7 +13,7 @@ import type {TripItem} from '../../../src/data/tripPlan';
 import {planResult,studioPlaces,type StudioMode,type StudioPlace,type StudioTurn} from '../../../src/data/travelStudio';
 import {previousAdjustment} from '../../../src/data/dayReflow';
 import {withLiveCovers} from '../../../src/data/placePreview';
-import {tripBrief} from '../../../src/data/tripBrief';
+import {tripBrief,tripWindow} from '../../../src/data/tripBrief';
 import {submitStudio,linkedGuide,updateBrief,linkStudioProject,undoFilledItinerary,undoScheduleEdit,watchStudio,studioJob,studioJobs,undoDraft,canSync} from '../../../src/data/studioStore';
 import {byItem,tripRows} from '../../../src/data/studioTable';
 import {StudioContext,tabs,type Tab,message} from './context';
@@ -91,7 +91,8 @@ function StudioContent({note,back,formatting,openNote}:Tools){
     setDay(index);setLeg(undefined);
     savedPositions.current.traffic=0;
   },[]);
-  const day=Math.max(0,Math.min(current,(plan?.days.length??studio.dates?.days??studio.trip?.days??1)-1));
+  const range=useMemo(()=>tripWindow(studio,plan),[studio,plan]);
+  const day=Math.max(0,Math.min(current,(range.days??1)-1));
   const [collapsed,hide]=useState(false),[focus,expand]=useState(false);
   const panel=useRef<HTMLElement>(null);
   const [compact,setCompact]=useState(false);
@@ -221,7 +222,7 @@ function StudioContent({note,back,formatting,openNote}:Tools){
   };
   const table=useMemo(()=>tripRows(note),[note]);
   const entries=useMemo(()=>byItem(table),[table]);
-  const tools={note,studio,closedDays,foldDay,plan,result,places,entries,ledger:table.ledger,go,tab,day,selectDay,legId,chooseLeg,busy:!!job,job,jobs,ask,
+  const tools={note,studio,range,closedDays,foldDay,plan,result,places,entries,ledger:table.ledger,go,tab,day,selectDay,legId,chooseLeg,busy:!!job,job,jobs,ask,
     organize:(text?:string,sent?:()=>void)=>chooseOutput({text,sent}),
     brief:()=>configure(true),finish,preview:viewDraft,budget:()=>estimate(true),addMaterial:()=>adding(true),mapDay:(i:number)=>{selectDay(i);mapScope(true);go('map')},open:enter,locate:(p:StudioPlace)=>{locate(p);go('map')},
     arrange:(item:TripItem,day?:number)=>arrange({item,day}),dates:()=>arrange({}),notify:notice};

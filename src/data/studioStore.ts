@@ -15,7 +15,7 @@ import {saveOutputFile} from './outputFiles';
 import {KNOWLEDGE_FILES,updateNote,type KnowledgeNote} from './knowledgeNotes';
 import {newTripDay,type TripPlan,type TripItem} from './tripPlan';
 import {checkProposal,checkedBrief,preserveStops,type TripBrief} from './tripBrief';
-import {period} from './tripBrief';
+import {period,tripWindow} from './tripBrief';
 import {checkedDraft,itineraryBrief} from './itineraryDraft';
 import {adoptedPhotoPass,appendIdeaPhotos,canFinishInBackground,placePreview,withOpenedAlbums} from './placePreview';
 import {studioFlightInput} from './studioFlights';
@@ -451,7 +451,7 @@ export function setStudioPlan(note:KnowledgeNote,change:(plan:TripPlan,studio:St
   const version=note.projectTripPlan?.revision??0;
   return editStudio(note.id,(current,s)=>{
     if((current.projectTripPlan?.revision??0)!==version)throw Error('行程已更新，请在最新日程上修改。');
-    const pick=dates||s.dates||s.trip;
+    const pick=dates||tripWindow(s,current.projectTripPlan);
     const count=pick?.days??1;
     if(!Number.isInteger(count)||count<1||count>60)throw Error('请设置 1 至 60 天的日期。');
     const plan=current.projectTripPlan??{title:note.title,ideas:[],days:Array.from({length:count},()=>newTripDay()),
