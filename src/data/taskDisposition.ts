@@ -1,14 +1,40 @@
 import {canReopenTask} from './projections/taskLinks';
 import type {WorkdeckDataSource} from './repository';
-import type {Snapshot} from './types';
+import type {Session,Snapshot} from './types';
 import {currentRelayReply,relayReplyRef} from './relayReply';
 import {interruptedDispatch,taskEndIssue} from './taskClosure';
 
 export type TaskDisposition='complete'|'discard'|'reopen';
+export function canSettleTask(snapshot:Snapshot,taskId:string,action:TaskDisposition) {
+  const task=snapshot.tasks[taskId],state=snapshot.collaboration?.tasks[taskId];
+  if(!task || state?.archived) return false;
+  if(action==='reopen') return canReopenTask(snapshot,task);
+  return !task.manualClosure && !task.completion && state?.status!=='done' && state?.status!=='cancelled'
+    && !(action==='complete' && state?.status==='in_review');
+}
+
 type Commands=Pick<WorkdeckDataSource,'listProjects'|'cancelDispatch'|'collaborate'|'endTask'>;
+function pendingDispatch(session:Session) {
+  return session.origin==='dispatch' && (session.runtime ? session.runtime.stoppedConfirmed!==true
+    : !['archived','cancelled','failed'].includes(session.status));
+}
 export function pendingTaskSessions(snapshot:Snapshot,taskId:string){
-  return Object.values(snapshot.sessions).filter(s=>s.origin==='dispatch'&&(s.runtime?.taskId??s.taskId)===taskId&&
-    (s.runtime?s.runtime.stoppedConfirmed!==true:!['archived','cancelled','failed'].includes(s.status)));
+  return Object.values(snapshot.sessions).filter(s=>(s.runtime?.taskId??s.taskId)===taskId && pendingDispatch(s));
+}
+
+// Index executions once per snapshot. An older dispatch can still be running
+// even if the task's own list of sessions has not caught up yet.
+export function taskCheckMode(snapshot:Snapshot) {
+  const pending=new Set(Object.values(snapshot.sessions).filter(pendingDispatch).map(s=>s.runtime?.taskId??s.taskId));
+  return (taskId:string,action:'complete'|'reopen')=>{
+    if (!canSettleTask(snapshot,taskId,action)) return;
+    const task=snapshot.tasks[taskId],state=snapshot.collaboration?.tasks[taskId];
+    if (task.owner==='agent' || state?.owner==='agent' || task.plannedAgentId || task.noteWork ||
+        task.sessionIds.length || task.scheduleDispatch || task.manualClosure?.note || pending.has(taskId) ||
+        state?.latestSubmissionId || state?.activeRunId || Object.keys(snapshot.orchestrations?.[taskId]?.items??{}).length)
+      return 'confirm';
+    return 'direct';
+  };
 }
 
 // The user confirms a specific set of executions. A new round, changed

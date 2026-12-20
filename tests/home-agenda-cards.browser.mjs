@@ -56,6 +56,8 @@ try {
   };
   await task.getByText('已记录完成',{exact:true}).waitFor();
   await answer.getByText('已回答',{exact:true}).waitFor();
+  for (const item of [task,answer])
+    assert.equal(await item.locator('..').getByRole('checkbox').count(),0,'Recorded outcomes and questions cannot be toggled');
   assert.equal(await personal.getByRole('checkbox').count(),0);
   const fills = await Promise.all([task.getByText('已记录完成',{exact:true}), answer.getByText('已回答',{exact:true})]
     .map(locator=>locator.evaluate(el=>getComputedStyle(el).backgroundColor)));

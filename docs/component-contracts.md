@@ -79,6 +79,7 @@ WorkReports 的日报由 dailyWorkReport 汇总公开回复、个人进展、交
 | 任务身份、业务状态、优先级 | `src/components/ui/TaskIcon.tsx`、`StatusPill.tsx`、`TaskPriorityPill.tsx` | 在目录、状态胶囊、任务卡中保持同一标识的颜色和语义 | 任务标识、业务状态或优先级。计数和文字状态由业务投影提供 |
 | 首页日程详情 | `HomeRecordDialog`、`AgendaReplies`、`AgendaQuote`、`AgendaResultPreview` | 有任务内容时弹窗宽度随视口调整，标题和关闭按钮固定，正文可滚动。支持阅读任务结果、展开早前回复和笔记选段。航班、地点、路线及交付预览复用来源处的组件 | 当前日程身份、对应工作项、已发布回复、来源选段与回执时间 |
 | 首页任务管理、项目任务进展 | `HomeProjects`、`HomeBoard`、`HomeProjectGantt` | 看板、列表、甘特图、状态和详情使用同一批任务卡 | 首页取完整范围并用紧凑行展示，项目传入当前项目 ID，按状态列展示任务卡 |
+| 首页勾选完成 | `HomeTaskCheck`、`HomeCompletionProvider`、`taskCheckMode` | 日程和项目任务共用勾选按钮，标题单独打开详情。保存后依次显示勾选、逐行划线和轻移，再按当前筛选排序。重新打开时倒放，减少动态效果时立即更新 | 关联任务共用任务命令。委派、执行和结果草稿保留确认或填写步骤，待验收成果仍从详情验收 |
 | 笔记和旅行页眉 | `.qd-header-controls`、`TripScheduleControl`、`ReviewDatePicker` | 分段胶囊、1 至 99 天选择和出发日期对话框 | 计划修订号、操作中的禁用态、日期保存动作 |
 | 行程日历、项目日历 | `CalendarGrid`、`CalendarEventDialog` | 切换视图、选中日期或时段、展示事件和编辑表单 | 项目日历写日程，旅行日历在 TripPlan 中移动同一条目并保存当地时间 |
 | HTML 回复与验收批注 | `AnnotationTray` | 输入框上沿显示条数，悬停、键盘聚焦或触摸可展开 | 草稿、文件版本、原文锚点及移除或发送动作 |

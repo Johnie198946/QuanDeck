@@ -1,7 +1,6 @@
 import {useRef,useState} from 'react';
 import {createPortal} from 'react-dom';
-import {pendingTaskSessions,settleTask,type TaskDisposition} from '../../data/taskDisposition';
-import {canReopenTask} from '../../data/projections/taskLinks';
+import {canSettleTask,pendingTaskSessions,settleTask,type TaskDisposition} from '../../data/taskDisposition';
 import type {Snapshot} from '../../data/types';
 import {useWorkdeck} from '../../state/WorkdeckContext';
 import {ConfirmDialog} from '../ui/ConfirmDialog';
@@ -14,9 +13,8 @@ export function TaskDispositionButton({snapshot,taskId,action='discard',onSaved,
   action?:TaskDisposition;disabled?:boolean;
 }){
   const [target,review]=useState<Target>();
-  const task=snapshot.tasks[taskId],state=snapshot.collaboration?.tasks[taskId];
-  if(!target&&(!task||state?.archived||(action==='reopen'?!canReopenTask(snapshot,task):
-    task.manualClosure||task.completion||state?.status==='done'||state?.status==='cancelled'||action==='complete'&&state?.status==='in_review')))return null;
+  const task=snapshot.tasks[taskId];
+  if(!target&&!canSettleTask(snapshot,taskId,action))return null;
   const label=labels[action];
   return <>
     <button type="button" disabled={disabled||!!target} className="qd-task-dispose" data-action={action}

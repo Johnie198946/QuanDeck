@@ -4,11 +4,15 @@
   padding: 0;
   list-style: none;
 }
-.qh-agenda-records > li { min-width: 0; }
+.qh-agenda-records > li { display: flex; align-items: center; min-width: 0; gap: 4px; }
+.qh-agenda-records .qh-record-mark {
+  display: grid; place-items: center; width: 32px; height: 32px; flex: none; color: var(--qr-note);
+}
+.qh-agenda-records [data-done] .qh-record-mark { color: var(--qr-forest); }
 .qh-agenda-records > li + li { border-top: 1px solid var(--qr-line); }
 .qh-agenda-records .qh-record-row time { width: 3.7em; flex-shrink: 0; }
 .qh-agenda-records .qh-entry-status { align-self: center; }
-.qh-agenda-records > li[data-located] > button { outline: 2px solid var(--qr-accent); outline-offset: -2px; }
+.qh-agenda-records > li[data-located] > .qh-record-row { outline: 2px solid var(--qr-accent); outline-offset: -2px; }
 .qh-agenda-records > li[data-delay=red] .qh-record-status[data-tone=neutral] { --state-color: var(--qr-danger); }
 .qh-agenda-records > li[data-delay=orange] .qh-record-status[data-tone=neutral] { --state-color: var(--qr-warning); }
 

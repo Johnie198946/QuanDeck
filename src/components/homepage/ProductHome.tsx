@@ -13,6 +13,7 @@ import { HomeTaskDialog } from './HomeTaskDialog';
 import { DailyRecap } from './DailyRecap';
 import { useActivityArchive } from './ActivityReview';
 import { HomeSchedule } from './HomeSchedule';
+import { HomeCompletionProvider } from './HomeCompletion';
 import { WorkReports } from './WorkReports';
 import {StudioStart} from '../../../ui/workbench/studio/StudioStart';
 import './product-home.css';
@@ -137,6 +138,7 @@ export function ProductHome({ onNotes, onProjects,agendaVisit,request, reportOpe
       }}>
       {desktop&&!expanded&&<StudioStart open={onOpenIdea} onNotes={onNotes} dispatch={(seed,project)=>setTaskDialog({seed,project})}/>}
       {!desktop && !expanded && recap}
+      <HomeCompletionProvider projects={projects} notes={notes} showBriefs={!expanded}>
       <div className="qh-modules" data-panel-focus={desktop ? expanded ?? 'split' : undefined}>
         {(desktop || !expanded) && <HomeSchedule compact={desktop&&!expanded} expand={()=>setSelection('schedule')} review={review} onOpenBoard={openBoard} focusRequest={focusRequest}
           showResults={showResults} setShowResults={setShowResults} inactive={desktop && !!expanded && expanded !== 'schedule'}
@@ -161,6 +163,7 @@ export function ProductHome({ onNotes, onProjects,agendaVisit,request, reportOpe
         </section>}
         {desktop&&!expanded&&<HomeProjectOutcomes onOpenNote={onOpenIdea} projects={projects} notes={notes} cards={boardData.cards} all={onProjects} onOpen={onOpenOutcome} onCreate={onCreateProject}/>}
       </div>
+      </HomeCompletionProvider>
       {desktop&&!expanded&&<>
         <nav className="qh-resume" aria-label="继续上次工作">
           <button type="button" aria-expanded={showRecap} onClick={()=>reviewDay(v=>!v)}><i><Icon name="document" size={18}/></i><span><small>日程待办</small>昨日总结</span><Icon name={showRecap?'chevron-down':'chevron-right'} size={14}/></button>
