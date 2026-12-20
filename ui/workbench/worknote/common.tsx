@@ -20,8 +20,8 @@ export function I({n,size=16}:{n:Key;size?:number}){
  };
  return icons[n]?<svg width={size} height={size} viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="1.65" strokeLinecap="round" strokeLinejoin="round">{icons[n]}</svg>:<Icon name={n as IconName} size={size}/>
 }
-export function Btn({i,label,run,cls='',disabled=false,pressed,size=17,children}:{i:Key;label:string;run:()=>void;cls?:string;disabled?:boolean;pressed?:boolean;size?:number;children?:React.ReactNode}){
- return <button className={(children?'':'icon ') +cls} type="button" title={label} aria-label={label} aria-pressed={pressed} disabled={disabled} onClick={run}><I n={i} size={size}/>{children}</button>
+export function Btn({i,label,run,cls='',disabled=false,pressed,size=17,children,ref}:{i:Key;label:string;run:()=>void;cls?:string;disabled?:boolean;pressed?:boolean;size?:number;children?:React.ReactNode;ref?:React.Ref<HTMLButtonElement>}){
+ return <button ref={ref} className={(children?'':'icon ') +cls} type="button" title={label} aria-label={label} aria-pressed={pressed} disabled={disabled} onClick={run}><I n={i} size={size}/>{children}</button>
 }
 export function Modal({title,onClose,wide,children,foot}:{title:string;onClose:()=>void;wide?:boolean;children:React.ReactNode;foot?:React.ReactNode}){
  const ref=useRef<HTMLDialogElement>(null);

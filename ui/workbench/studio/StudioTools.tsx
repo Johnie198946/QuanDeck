@@ -7,6 +7,7 @@ import {editStudio} from '../../../src/data/studioStore';
 import type {StudioMode,StudioTurn} from '../../../src/data/travelStudio';
 import {useStudio,message} from './context';
 import {AddMaterial,type Clip} from './AddMaterial';
+import {NoteOptionsSlot,type NoteOptionsTarget} from '../NoteOptions';
 
 const glyphs={
   body:'M6 2.5h8l4.5 4.6v14H6zM14 3v5h4M9 12h6M9 16h6',
@@ -23,15 +24,18 @@ export function Mark({name,size=16}:{name:keyof typeof glyphs;size?:number}){
 }
 
 interface Choice {icon:IconName;name:string;run:()=>void;disabled?:boolean}
-export function Choices({name,trigger,options,up=false,button='qds-text'}:{name:string;trigger:ReactNode;options:Choice[];up?:boolean;button?:string}){
+export function Choices({name,trigger,options,up=false,button='qds-text',noteTools}:{name:string;trigger:ReactNode;options:Choice[];up?:boolean;button?:string;noteTools?:NoteOptionsTarget}){
   const [open,toggle]=useState(false);
-  const anchor=useRef<HTMLButtonElement>(null);
+  const local=useRef<HTMLButtonElement>(null);
+  const anchor=noteTools?.anchor??local;
+  function close(){toggle(false);anchor.current?.focus({preventScroll:true})}
   return <div className="qds-menu">
     <button type="button" className={button} ref={anchor} aria-haspopup="dialog" aria-label={name} aria-expanded={open} title={name} onClick={()=>toggle(!open)}>{trigger}</button>
     <Popover open={open} onClose={()=>toggle(false)} align={up?'left':'right'} label={name} className={'qds-options'+(up?' qds-options-up':'')}>
-      {options.map(v=><button type="button" key={v.name} disabled={v.disabled} onClick={()=>{toggle(false);anchor.current?.focus();v.run()}}>
+      {options.map(v=><button type="button" key={v.name} disabled={v.disabled} onClick={()=>{close();v.run()}}>
         <Icon name={v.icon} size={15}/>{v.name}
       </button>)}
+      {noteTools&&<NoteOptionsSlot options={noteTools} close={close}/>}
     </Popover>
   </div>;
 }

@@ -1,4 +1,5 @@
 import {useEffect, useId, useLayoutEffect, useRef, useState, type RefObject} from 'react';
+import {NoteOption,useNoteTrigger} from './NoteOptions';
 import {createPortal} from 'react-dom';
 import {Icon} from '../../src/components/ui/Icon';
 import {SailingToc,type ContentsEntry} from '../../src/components/ui/SailingToc';
@@ -70,7 +71,7 @@ export function DocumentContents({reader,writer,plan,visitDay}:ContentsProps) {
   const [popup,show]=useState(false);
   const [active,mark]=useState(0);
   const panel=useRef<HTMLElement>(null);
-  const trigger=useRef<HTMLButtonElement>(null);
+  const trigger=useNoteTrigger();
   const jump=useRef(0);
   const intended=useRef<Section|null>(null);
   const reduced=useReducedEffects();
@@ -200,12 +201,12 @@ export function DocumentContents({reader,writer,plan,visitDay}:ContentsProps) {
     });
   }
   return <>
-    <button type="button" className="qds-contents-button" ref={trigger}
+    <NoteOption className="qds-contents-button" trigger={trigger}
       onMouseDown={event=>{if((document.activeElement as HTMLElement)?.isContentEditable)event.preventDefault()}}
-      onClick={()=>wide?pin(!pinned):show(!popup)} aria-label="文档目录" aria-expanded={expanded}
+      onSelectTool={()=>wide?pin(!pinned):show(!popup)} aria-label="文档目录" aria-expanded={expanded}
       title={expanded?'收起目录':'展开目录'} aria-controls={expanded?id:undefined}>
       <Icon name="list-bullets" size={16}/><span>目录</span>
-    </button>
+    </NoteOption>
     {expanded&&createPortal(<nav aria-label="文档目录" id={id} ref={panel} className="qds-contents" data-floating={!wide||undefined}>
       <header><strong>目录</strong>
         <button type="button" title="回到开头" aria-label="回到开头" onClick={()=>choose(-1)}><Icon name="arrow-right" size={15}/></button>

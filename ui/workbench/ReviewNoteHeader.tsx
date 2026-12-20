@@ -6,6 +6,8 @@ import type { KnowledgeNote } from '../../src/data/knowledgeNotes';
 import { NoteCoverPicker } from './NoteCoverPicker';
 import { Icon } from '../../src/components/ui/Icon';
 import { useReadingDetail } from './ReadingDetailContext';
+import {NoteOption,NoteOptions} from './NoteOptions';
+import {useSidebar} from './studio/StudioInspector';
 import './note-header.css';
 
 export function ReviewNoteLead({ note, prepareCover, compact }: { compact?:boolean; note: KnowledgeNote; prepareCover: () => Promise<KnowledgeNote | undefined> }) {
@@ -24,6 +26,7 @@ const dateFormat = new Intl.DateTimeFormat('zh-CN', { month: 'numeric', day: 'nu
 
 export function ReviewNoteWhen({ note, at, prepare, compact }: { compact?:boolean; note:KnowledgeNote; at:string; prepare:()=>Promise<unknown> }) {
   const ctx = useReadingDetail();
+  const side = useSidebar();
   const place = ctx?.headerPlace;
   const label = place?.label ?? '未记录地点';
   const date = new Date(note.noteDate || at);
@@ -40,17 +43,17 @@ export function ReviewNoteWhen({ note, at, prepare, compact }: { compact?:boolea
     catch(err){setError(err instanceof Error?err.message:'日期保存失败');}
     finally{setBusy(false);}
   }
-  return <div className="qr-note-when qd-header-controls qd-header-controls--compact" role="group" aria-label="地点与更新时间">
-    <button type="button" className="qr-note-place" aria-label={(place?'查看地点或路线 · ':'配置地点 · ')+label} aria-haspopup={place?undefined:'dialog'}
-      title={place?label:'添加笔记地点'} onClick={e=>place ? place.open(e.currentTarget) : ctx?.configurePlace(e.currentTarget)}>
+  const tools=<>
+    <NoteOption className="qr-note-place" aria-label={(place?'查看地点或路线 · ':'配置地点 · ')+label} aria-haspopup={place?undefined:'dialog'}
+      title={place?label:'添加笔记地点'} onSelectTool={source=>place ? place.open(source) : ctx?.configurePlace(source)}>
       <svg aria-hidden="true" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.65">
         <path d="M19 10c0 5-7 11-7 11S5 15 5 10a7 7 0 1 1 14 0Z"/><circle cx="12" cy="10" r="2.3"/>
       </svg>
-      <span>{label}</span>
-    </button>
-    {place && <button type="button" aria-label={place.editable?'编辑笔记地点':'添加笔记地点'} title={place.editable?'编辑笔记地点':'添加笔记地点'}
-      aria-haspopup="dialog" onClick={e=>ctx?.configurePlace(e.currentTarget)}><Icon name={place.editable?'pencil':'plus'} size={13}/></button>}
-    <button type="button" aria-label="选择笔记日期时间" title="选择笔记日期时间" aria-haspopup="dialog" onClick={()=>{original.current=note.noteDate;setValue(localTime(date));setError('');setEditing(true);}}><Icon name="clock" size={13} className="qr-head-clock"/><time dateTime={date.toISOString()}>{dateFormat.format(date)}</time></button>
+      <span>{compact&&!place?'添加笔记地点':label}</span>
+    </NoteOption>
+    {place && <NoteOption aria-label={place.editable?'编辑笔记地点':'添加笔记地点'} title={place.editable?'编辑笔记地点':'添加笔记地点'}
+      aria-haspopup="dialog" onSelectTool={source=>ctx?.configurePlace(source)}><Icon name={place.editable?'pencil':'plus'} size={13}/>{compact&&(place.editable?'编辑笔记地点':'添加笔记地点')}</NoteOption>}
+    <NoteOption aria-label="选择笔记日期时间" title="选择笔记日期时间" aria-haspopup="dialog" onSelectTool={()=>{original.current=note.noteDate;setValue(localTime(date));setError('');setEditing(true);}}><Icon name="clock" size={13} className="qr-head-clock"/>{compact&&'笔记时间'}<time dateTime={date.toISOString()}>{dateFormat.format(date)}</time></NoteOption>
     {editing && <dialog ref={dialog} className="qr-note-date-dialog qnb-card" aria-label="笔记日期时间" onCancel={e=>{e.preventDefault();if(!busy)setEditing(false);}}>
       <header><strong>笔记日期时间</strong><button data-qd-dismiss type="button" aria-label="关闭" disabled={busy} onClick={()=>setEditing(false)}><Icon name="close" size={16}/></button></header>
       <MonthGrid value={value} onChange={setValue}/><label>时间<input type="time" value={value.slice(11)} onChange={e=>{if(e.target.value)setValue(value.slice(0,11)+e.target.value);}}/></label>
@@ -66,8 +69,10 @@ export function ReviewNoteWhen({ note, at, prepare, compact }: { compact?:boolea
       </svg><span>{ctx.writing?'退出专注':'专注'}</span>
     </button>}
     {ctx?.taskReplies && <NoteReplyInbox inbox={ctx.taskReplies}/>}
-    {ctx&&<button type="button" className="qr-note-calendar" aria-label="查看日历" title="查看日历" aria-haspopup="dialog"
-      onClick={event=>ctx.open({kind:'calendar'},event.currentTarget)}><Icon name="calendar" size={16}/></button>}
-    {!!ctx?.files.length && <button type="button" aria-label="查看笔记附件" title="查看笔记附件" aria-pressed={ctx.current?.kind==='files'} onClick={e=>ctx.open({kind:'files'},e.currentTarget)}><Icon name="attachment" size={14}/></button>}
-  </div>;
+    {ctx&&<NoteOption className="qr-note-calendar" aria-label="查看日历" title="查看日历" aria-haspopup="dialog"
+      onSelectTool={source=>ctx.open({kind:'calendar'},source)}><Icon name="calendar" size={16}/>{compact&&'查看日历'}</NoteOption>}
+    {!!ctx?.files.length && <NoteOption aria-label="查看笔记附件" title="查看笔记附件" aria-pressed={ctx.current?.kind==='files'} onSelectTool={source=>ctx.open({kind:'files'},source)}><Icon name="attachment" size={14}/>{compact&&'笔记附件'}</NoteOption>}
+  </>;
+  if(compact&&side)return <NoteOptions.Provider value={side.options}>{tools}</NoteOptions.Provider>;
+  return <div className="qr-note-when qd-header-controls qd-header-controls--compact" role="group" aria-label="地点与更新时间">{tools}</div>;
 }

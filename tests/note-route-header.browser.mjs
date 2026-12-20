@@ -19,22 +19,27 @@ try {
   await page.reload();
   await page.getByRole('button',{name:'帮你记',exact:true}).click();
   const open=async title=>page.getByRole('button',{name:title,exact:true}).click();
-  const panel=page.getByRole('complementary',{name:'笔记工作与地图'});
+  const tool=async title=>{
+    await page.locator('.qds-header').getByRole('button',{name:'更多',exact:true}).click();
+    await page.locator('.qr-note-options').getByRole('button',{name:title,exact:true}).click();
+  };
+  const panel=page.getByRole('dialog',{name:'地点详情',exact:true});
+  const back=()=>page.locator('.qds-header').getByRole('button',{name:'帮你记',exact:true}).click();
   const picker=page.locator('dialog.qr-place-picker[open]');
   await open('路线手记');
   const editor=page.getByRole('textbox',{name:'笔记正文'});
   await editor.getByText('山线半日',{exact:true}).first().waitFor();
   assert.match((await editor.innerText()).replace(/\s+/g,' '),/出发前核对时间。.*山线半日.*抵达后步行。/);
-  await panel.getByRole('tab',{name:'工作'}).click();
-  await open('查看地点或路线 · 山线半日');
-  assert.equal(await panel.getByRole('tab',{name:'地图',exact:true}).getAttribute('aria-selected'),'true');
+  await tool('查看地点或路线 · 山线半日');
   await panel.getByRole('region',{name:'行程地图'}).waitFor();
-  await open('添加笔记地点');await picker.waitFor();await page.keyboard.press('Escape');
-  await open('返回笔记库');await open('地点手记');
-  await open('查看地点或路线 · 河边公园');
+  await open('关闭地点详情');
+  await tool('添加笔记地点');await picker.waitFor();await page.keyboard.press('Escape');
+  await back();await open('地点手记');
+  await tool('查看地点或路线 · 河边公园');
   await panel.getByRole('heading',{name:'河边公园',exact:true}).waitFor();
-  await open('编辑笔记地点');await picker.waitFor();await page.keyboard.press('Escape');
-  await open('返回笔记库');await open('空白手记');
-  await open('配置地点 · 未记录地点');await picker.waitFor();
-  console.log('PASS route header opens map, editor renders route title, linked place opens guide, empty/add/edit controls open picker');
+  await open('关闭地点详情');
+  await tool('编辑笔记地点');await picker.waitFor();await page.keyboard.press('Escape');
+  await back();await open('空白手记');
+  await tool('配置地点 · 未记录地点');await picker.waitFor();
+  console.log('PASS More opens map and guide, editor renders route title, empty/add/edit controls open picker');
 } finally {await browser.close();}

@@ -39,13 +39,17 @@ const select=async(text,root=editor)=>root.evaluate((el,text)=>{
   }
   throw Error('Missing selection');
 },text);
-async function open(kind){
-  if(kind)await page.evaluate(({key,title,body,kind})=>{
+async function open(kind,withTools=false){
+  if(kind)await page.evaluate(({key,title,body,kind,withTools})=>{
     const at=new Date().toISOString();
     const note={id:'activity',title,body,revision:1,createdAt:at,updatedAt:at,attachments:[],expansions:[],history:[]};
+    if(withTools){
+      note.body+='\n\n## 材料预算\n\n下周确认。';
+      note.attachments.push({id:'checklist',name:'接待清单.txt',size:12,type:'text/plain'});
+    }
     if(kind==='direct')note.studio={kind:'note',seed:body,manual:true,fromExisting:true,clips:[],turns:[],favorites:[],work:{refs:[]}};
     localStorage.setItem(key,JSON.stringify({schema:1,decisions:[],notes:[note]}));
-  },{key,title,body,kind});
+  },{key,title,body,kind,withTools});
   await page.reload();
   await button('帮你记').click();
   await button(title).click();
@@ -81,6 +85,75 @@ async function checkLayout(){
   const overflows=await page.locator('.qds-side-head,.qds-side-tabs,.qds-inspector,.qn-work,.qds-compose,.qds-citation').evaluateAll(nodes=>
     nodes.filter(el=>el.offsetWidth&&el.scrollWidth>el.clientWidth+1).map(el=>[el.className,el.scrollWidth,el.clientWidth]));
   assert.deepEqual(overflows,[]);
+}
+async function noteTools(kind){
+  await open(kind,true);
+  const direct=kind==='direct',initial=await read();
+  const more=button(direct?'更多操作':'更多',page.locator(direct?'.qd-writing .top':'.qds-header'));
+  if(direct){
+    await chat.click();
+    const row=page.locator('.emptyActions');
+    const size=page.getByRole('separator',{name:'调整对话宽度'});
+    for(const compact of [false,true]){
+      if(compact)for(let i=0;i<5;i++)await size.press('ArrowLeft');
+      await row.waitFor();
+      const [one,two]=await row.locator('button').evaluateAll(buttons=>buttons.map(b=>{
+        const r=b.getBoundingClientRect();
+        return {y:r.top,h:r.height,x:r.left,right:r.right,clipped:b.scrollWidth>b.clientWidth+1};
+      }));
+      const bounds=await row.boundingBox();
+      assert.ok(one.y===two.y&&one.h===two.h&&one.right<two.x,'adjacent actions share one row');
+      assert.ok(!one.clipped&&!two.clipped&&one.x>=bounds.x-1&&two.right<=bounds.x+bounds.width+1);
+      await shot(compact?'chat-compact':'chat-empty');
+    }
+    await size.dblclick();
+    await button('查找资料',row).press('Enter');
+    await button('清除工具 找资料').click();
+    await button('引用其他项目',row).click();
+    await page.getByRole('dialog',{name:'项目与参考资料'}).waitFor();
+    await page.keyboard.press('Escape');
+    await more.click();
+    await button('正文排版与附件').click();
+  }
+  await editor.waitFor();
+  const head=page.locator('.qds-format-pane .qr-reading-page-head');
+  assert.equal(await head.locator('.qr-note-when,.qr-note-place,time,.qds-contents-button,.qr-reply-trigger,.qr-note-calendar,[aria-label="查看笔记附件"]').count(),0);
+  const toolbar=await page.locator('.qds-format-pane .qd-writer-bar').first().boundingBox();
+  const titleRow=await head.boundingBox();
+  assert.ok(titleRow.height<70&&Math.abs(toolbar.y-titleRow.y-titleRow.height)<8,'no empty metadata row above editor');
+  await shot(kind+'-single-header');
+  const extras=page.getByRole('group',{name:'笔记工具'});
+  const pick=async name=>{
+    await more.press('Enter');
+    await button(name,extras).click();
+    await extras.waitFor({state:'detached'});
+  };
+  await pick('查看日历');
+  await button('关闭笔记日历').click();await expectFocus(more);
+  await pick('文档目录');
+  await button('收起目录').waitFor();await page.keyboard.press('Escape');await expectFocus(more);
+  await pick('选择笔记日期时间');
+  await page.getByRole('dialog',{name:'笔记日期时间'}).waitFor();await page.keyboard.press('Escape');
+  await pick('查看笔记附件');
+  await page.getByRole('table',{name:'笔记附件'}).getByText('接待清单.txt').waitFor();
+  await button('关闭附件').click();await expectFocus(more);
+  await pick('配置地点 · 未记录地点');
+  await page.locator('dialog.qr-place-picker[open]').waitFor();await page.keyboard.press('Escape');
+  await page.setViewportSize({width:760,height:880});
+  await button('查看批注与任务').click();
+  await field.fill('暂时不发送');
+  assert.equal(await editor.isVisible(),false);
+  await pick('查看日历');
+  await button('关闭笔记日历').click();await expectFocus(more);
+  await editor.waitFor();
+  await button('查看批注与任务').click();
+  assert.equal(await field.inputValue(),'暂时不发送');
+  await field.fill('');
+  await page.setViewportSize({width:1440,height:900});
+  assert.deepEqual((await read()).attachments,initial.attachments);
+  assert.equal((await read()).body,initial.body);
+  assert.deepEqual(await requests(),[]);
+  console.log('PASS',kind,'single title row, More tools, focus return, content and attachments preserved');
 }
 async function roundtrip(kind){
   await open(kind);
@@ -231,6 +304,8 @@ async function schedule(){
 try{
   await page.goto(url);
   await button('帮你记').waitFor();
+  await noteTools('direct');
+  await noteTools('personal');
   await roundtrip('personal');
   await roundtrip('direct');
   await schedule();

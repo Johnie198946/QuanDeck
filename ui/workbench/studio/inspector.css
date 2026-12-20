@@ -7,18 +7,17 @@
 .qds-format-pane .qr-reading-main {overflow-x:hidden;scroll-padding-top:100px}
 .qds-work .qds-format-pane .qr-reading-page-head .qd-note-edit-head {
   display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;
-  padding:14px var(--note-gutter) 10px;gap:9px 8px;position:relative;min-height:0;border:0
+  padding:12px var(--note-gutter);gap:8px;position:relative;min-height:0;border:0
 }
 .qds-format-pane .qr-reading-page-head {isolation:isolate;z-index:6;background:var(--qr-surface)}
 .qds-format-pane .qr-reading-page-head .qd-note-header-start {gap:10px}
 .qds-format-pane .qr-reading-page-head .qd-note-title-field {flex:1}
 .qds-format-pane .qr-reading-page-head .qd-note-header-end {grid-column:2;grid-row:1;gap:5px}
-.qds-format-pane .qr-reading-page-head .qr-note-when {
- grid-column:1/-1;grid-row:2;justify-self:start;min-width:0;max-width:100%;font-size:12px;
- color:var(--qr-note);border:0;background:transparent;overflow:auto;scrollbar-width:none
-}
-.qds-format-pane .qr-reading-page-head .qr-note-when button {padding-inline:8px;min-height:27px}
-.qds-format-pane .qr-reading-page-head .qr-note-when .qr-note-place {max-width:170px;flex:0 0 auto}
+.qds-header .qds-options:has(.qr-note-options) {max-height:calc(100dvh - 116px);overflow-y:auto}
+.qr-note-options:not(:empty) {border-top:1px solid var(--qr-hairline);margin-top:5px;padding-top:5px}
+.qr-note-options button>svg {width:15px;height:15px;flex:none}
+.qr-note-options time {margin-inline-start:auto;font-size:12px;font-variant-numeric:tabular-nums;color:var(--qr-muted)}
+.qr-note-options .qr-note-place span {max-width:min(220px,45vw);white-space:nowrap}
 .qds-work .qds-format-pane .qr-reading-page-head .qd-note-title {font:620 19px/1.45 var(--font-sans);padding:0;text-overflow:ellipsis;background:transparent;border:0;color:var(--qr-ink)}
 .qds-format-pane .qd-note-header-end .qd-note-share,.qds-format-pane .qr-header-cover {
  display:grid;place-items:center;flex:none;padding:0;min-width:31px;width:31px;height:31px;min-height:31px;overflow:hidden;border:0;border-radius:9px;

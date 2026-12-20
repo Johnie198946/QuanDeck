@@ -4,6 +4,7 @@ import type {NoteReference} from '../../../src/data/noteDiscussion';
 import type {StudioTurn} from '../../../src/data/travelStudio';
 import {Icon} from '../../../src/components/ui/Icon';
 import type {WorkTarget} from '../ReadingDetailContext';
+import {useNoteOptions} from '../NoteOptions';
 import './inspector.css';
 
 export const EditingControls=createContext<ReactNode>(null);
@@ -12,12 +13,13 @@ export const EditingControls=createContext<ReactNode>(null);
 // list a real place next to Chat history so neither covers the other or remounts.
 type SidebarOptions={
   note:KnowledgeNote; editing:boolean; folded:boolean; empty:boolean; startInChat:boolean;
-  reveal:()=>void; edit:()=>void;
+  reveal:()=>void; edit:()=>void; revealEditor?:()=>void;
 };
-export function useNoteSidebar({note,editing,folded,reveal,edit,empty,startInChat}:SidebarOptions){
+export function useNoteSidebar({note,editing,folded,reveal,edit,empty,startInChat,revealEditor}:SidebarOptions){
   const id=useId();
   const [host,mount]=useState<HTMLDivElement|null>(null);
   const [actions,mountActions]=useState<HTMLDivElement|null>(null);
+  const options=useNoteOptions(revealEditor);
   const [list,show]=useState(!startInChat);
   const [request,requestWork]=useState<WorkTarget>();
   const [reference,attach]=useState<NoteReference>();
@@ -43,7 +45,7 @@ export function useNoteSidebar({note,editing,folded,reveal,edit,empty,startInCha
     requestAnimationFrame(()=>field.current?.focus({preventScroll:true}));
   }
   const selected=(editing||empty)&&list;
-  return {id,note,host,mount,actions,mountActions,field,request,requestWork,reference,attach,
+  return {id,note,host,mount,actions,mountActions,options,field,request,requestWork,reference,attach,
     selected,editing,visible:selected&&!folded,work,chat,cite,locate};
 }
 

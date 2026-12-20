@@ -376,7 +376,7 @@ export function NoteReading({embedded=false,work,workRequest,discussionProjectId
       restoreScroll(saved.scroll);
     } else {
       const outside=previous?.isConnected ? previous.closest<HTMLElement>('button,a[href],input,textarea,[contenteditable=true]') : null;
-      (outside??root.current?.querySelector<HTMLElement>('.qr-note-calendar'))?.focus({preventScroll:true});
+      (outside??side?.options.anchor.current??root.current?.querySelector<HTMLElement>('.qr-note-calendar'))?.focus({preventScroll:true});
     }
   },[isOpen]);
   function returnToMap() {

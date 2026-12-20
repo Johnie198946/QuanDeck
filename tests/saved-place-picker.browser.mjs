@@ -43,7 +43,8 @@ try {
   await page.locator('.qgrowth .qcr-shortlist').waitFor();
   assert.equal(await page.locator('.qgrowth .qcr-shortlist li').count(),3);
   console.log('PASS saved copy, area filter, source text, expanded actions, outcome note');
-  await btn('帮你记').click();await btn('工作随记').click();await btn('配置地点 · 未记录地点').click();
+  const more=()=>btn('更多',page.locator('.qds-header')).click();
+  await btn('帮你记').click();await btn('工作随记').click();await more();await btn('配置地点 · 未记录地点').click();
   const dialog=page.locator('dialog.qr-place-picker[open]');
   const input=dialog.getByRole('combobox',{name:'搜索地点或地址'});
   const options=dialog.getByRole('option');
@@ -94,9 +95,10 @@ try {
   await page.setViewportSize({width:1440,height:860});
   await input.fill('35, 135');await input.press('Enter');
   await btn('保存',dialog).click();await dialog.waitFor({state:'detached'});
+  await more();
   await btn(/查看地点或路线 · 35, 135/).waitFor();
   await page.reload();
-  await btn('帮你记').click();await btn('工作随记').click();
+  await btn('帮你记').click();await btn('工作随记').click();await more();
   await btn(/查看地点或路线 · 35, 135/).waitFor();
   assert.deepEqual(errors,[]);
   console.log('PASS idle, IME, fuzzy match, duplicates, stale response, keys, offline, clear, narrow layout, save and reload');

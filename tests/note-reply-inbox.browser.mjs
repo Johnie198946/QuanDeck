@@ -13,14 +13,21 @@ try{
   const title='未读定位测试';
   await seedReplyThreads(page,title);
   const inbox=page.locator('.qr-reply-inbox');
-  const button=page.locator('.qr-reply-trigger');
+  const more=page.locator('.qds-header').getByRole('button',{name:'更多',exact:true});
+  const button=page.locator('.qr-note-options .qr-reply-trigger');
+  async function tools(){
+    await more.click();
+    await button.waitFor();
+  }
   async function openNote(){
     await page.reload();
     await library.click();
     await page.getByRole('button',{name:title,exact:true}).click();
-    await button.waitFor();
+    await more.waitFor();
+    assert.equal(await page.locator('.qr-reading-page-head .qr-reply-trigger').count(),0);
   }
   const waitForCount=async count=>{
+    await tools();
     await button.locator('span[data-new=true]').filter({hasText:new RegExp('^'+count+'$')}).waitFor();
     assert.match(await button.getAttribute('aria-label'),new RegExp(count+'条未读'));
   };
@@ -29,6 +36,7 @@ try{
   }
   await openNote();
   await waitForCount(3);
+  await screenshot('note-tools-with-replies');
   await button.click();
   await inbox.getByText('未读动态',{exact:true}).waitFor();
   assert.equal(await inbox.locator('li').count(),3);
@@ -38,6 +46,7 @@ try{
   await button.click();
   await inbox.getByText('上一轮回复。',{exact:true}).click();
   await waitForCount(2);
+  await page.keyboard.press('Escape');
   const reading=page.locator('.qr-reading-main');
   const result=page.getByRole('region',{name:'任务结果'});
   await result.locator('.qn-work-text').getByText('上一轮回复。',{exact:true}).waitFor();
@@ -52,6 +61,7 @@ try{
   assert.equal(await inbox.locator('li').count(),2);
   await inbox.getByText(/第二次查询/).click();
   await waitForCount(1);
+  await page.keyboard.press('Escape');
   await result.locator('.qn-work-text').filter({hasText:'甲城出发有直飞方案'}).waitFor();
   await page.evaluate(()=>{
     const key='quandeck.personal-knowledge.v1',data=JSON.parse(localStorage.getItem(key));
@@ -66,8 +76,10 @@ try{
   await result.locator('.qn-work-text').filter({hasText:'只查到返程'}).waitFor();
   await result.getByText('原文与反馈',{exact:true}).click();
   await result.getByText('原选段已更改',{exact:true}).waitFor();
+  await tools();
   await button.locator('span[data-new=false]').waitFor();
   await openNote();
+  await tools();
   await button.locator('span[data-new=false]').waitFor();
   await button.click();
   await inbox.getByRole('button',{name:/全部记录/}).click();

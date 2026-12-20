@@ -1,4 +1,5 @@
 import {useId, useLayoutEffect, useRef, useState} from 'react';
+import {NoteOption,useNoteTrigger} from './NoteOptions';
 import {createPortal} from 'react-dom';
 import {Icon} from '../../src/components/ui/Icon';
 import {noteQuoteLabel} from '../../src/data/noteDispatchPictures';
@@ -17,7 +18,7 @@ function excerpt(text:string){
 }
 
 export function NoteReplyInbox({inbox}:{inbox:ReplyInbox}){
-  const trigger=useRef<HTMLButtonElement>(null), popover=useRef<HTMLDialogElement>(null);
+  const trigger=useNoteTrigger(), popover=useRef<HTMLDialogElement>(null);
   const id=useId();
   const [open,setOpen]=useState(false);
   const unseen=inbox.rows.filter(row=>row.unread);
@@ -48,12 +49,12 @@ export function NoteReplyInbox({inbox}:{inbox:ReplyInbox}){
   if(!inbox.rows.length)return null;
   const list=unseen.length ? unseen : inbox.rows;
   return <>
-    <button type="button" ref={trigger} className="qr-reply-trigger" aria-haspopup="dialog" aria-expanded={open}
+    <NoteOption trigger={trigger} className="qr-reply-trigger" aria-haspopup="dialog" aria-expanded={open}
       aria-label={'查看任务回复与成果，共'+inbox.rows.length+'条'+(unseen.length?'，'+unseen.length+'条未读':'')}
-      onClick={()=>setOpen(true)}>
+      onSelectTool={()=>setOpen(true)}>
       <Icon name="inbox" size={14}/>{unseen.length?'新动态':'任务回复'}
       <span data-new={!!unseen.length}>{unseen.length||inbox.rows.length}</span>
-    </button>
+    </NoteOption>
     {open && createPortal(<dialog className="qr-reply-inbox" aria-labelledby={id} ref={popover}
       onCancel={e=>{e.preventDefault();close();}} onPointerDown={e=>{if(e.target===e.currentTarget){
         const rect=e.currentTarget.getBoundingClientRect();

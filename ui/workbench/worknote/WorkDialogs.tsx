@@ -4,6 +4,8 @@ import {readableDocument} from '../../../src/data/documentText';
 import {editStudio} from '../../../src/data/studioStore';
 import type {KnowledgeNote} from '../../../src/data/knowledgeNotes';
 import {useWorkdeck} from '../../../src/state/WorkdeckContext';
+import {NoteOptionsSlot} from '../NoteOptions';
+import {useSidebar} from '../studio/StudioInspector';
 import {SourceList} from './Paper';
 import {Modal,I,type DialogType} from './common';
 import type {Note,WorkLink} from './model';
@@ -16,6 +18,7 @@ type DialogProps={
 };
 export function WorkDialogs({dialog,openTask,n,close,open,links,go,roll,withdraw,saved,format,retry,cancelDelivery,suggest}:DialogProps){
  const {toast}=useWorkdeck();
+ const side=useSidebar();
  if(!dialog)return null;
  if(dialog==='sources')return <Modal title="资料出处" onClose={close}>
    <SourceList ids={links}/>
@@ -68,6 +71,7 @@ export function WorkDialogs({dialog,openTask,n,close,open,links,go,roll,withdraw
    <button onClick={format}><I n="pencil"/>正文排版与附件</button>
    <button onClick={async()=>{try{await navigator.clipboard.writeText(n.paper.title+'\n\n'+readableDocument(paperText(n.paper.blocks)));toast('已复制正文');close()}catch{toast('复制失败，请重新选择需要复制的内容。','error')}}}><I n="copy"/>复制正文</button>
    {saved.studio?.clips.map(c=><button key={c.id} onClick={()=>void editStudio(n.id,(_,s)=>{s.clips=s.clips.filter(v=>v.id!==c.id)}).catch(e=>toast(e.message,'error'))}><I n="close"/>移除素材 · {c.title}</button>)}
+   {side?.editing&&<NoteOptionsSlot options={side.options} close={close}/>}
   </div>
  </Modal>;
  return null;

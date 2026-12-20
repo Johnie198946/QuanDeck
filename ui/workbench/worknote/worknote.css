@@ -110,9 +110,13 @@ input[type=checkbox]{width:16px;height:16px;accent-color:var(--ink)}
 .zero img{margin:0 auto 15px;border-radius:10px}
 .zero h2{font-size:19px}
 .zero p{font-size:13px;color:var(--muted);margin-top:5px}
-.emptyActions{margin-top:20px;display:grid}
-.emptyActions button{border-bottom:1px solid var(--line);border-radius:4px;padding:12px 9px;justify-content:flex-start;gap:10px}
-.emptyActions button svg:last-child{margin-left:auto;color:var(--muted)}
+.emptyActions{display:flex;justify-content:center;align-items:center;gap:8px;margin-top:18px}
+.emptyActions button{border:1px solid var(--line);padding:7px 10px;min-height:36px;font-size:13px}
+.emptyActions button svg{color:var(--muted)}
+@container side (width < 286px){
+ .emptyActions{gap:5px}
+ .emptyActions button{gap:4px;padding-inline:6px}
+}
 .running{display:flex;align-items:center;gap:10px;color:var(--muted);font-size:13px}
 .lattice{display:grid;grid-template-columns:repeat(3,4px);gap:2px}
 .lattice i{width:4px;height:4px;border-radius:3px;background:var(--brand);animation:qdw-pulse 1.12s infinite}
@@ -527,7 +531,6 @@ dialog>footer button{font-size:12px;padding-inline:7px}
  .chatHistory{overflow-anchor:none;scroll-behavior:auto}
 .chatHistory>div{display:flex;flex-direction:column;gap:20px;min-width:0}
 .chatHistory>div:has(.zero){margin:auto}
- .zero .emptyActions button{justify-content:flex-start;padding-inline:12px;width:100%}
 .zero b{display:block;margin-top:12px}
 .zero .emptyIcon{color:var(--brand);border-radius:50%;width:42px;height:42px;background:var(--blush);margin:auto;display:grid;place-items:center}
 .bubble small{display:block;padding:0 0 6px;margin-bottom:5px;border-bottom:1px solid #0001;color:var(--muted);font-size:12px;max-height:4.6em;overflow:auto}

@@ -124,6 +124,7 @@ function StudioContent({note,back,formatting}:Tools){
   },[tab,compact]);
   const openChat=()=>{manualCollapse.current=false;expand(false);hide(false)};
   const side=useNoteSidebar({note,editing:format&&tab==='body',folded,reveal:openChat,edit:openEdit,
+    revealEditor:compact?()=>hide(true):undefined,
     empty:!formatting.hasWork&&tab==='body',startInChat:!!job||travel});
   const ask=(mode:StudioMode,q:string,pics?:string[],submission?:StudioSubmission)=>{
     side.chat();
@@ -195,7 +196,7 @@ function StudioContent({note,back,formatting}:Tools){
         <button className="qds-icon" type="button" aria-label="导出笔记" title="导出笔记" onClick={()=>saveAs(true)}><Mark name="download" size={17}/></button>
         <button className="qds-icon" type="button" onClick={()=>expand(!focus)} aria-pressed={focus}
           aria-label={focus?'退出专注':'专注'} title={focus?'退出专注':'专注'}><Icon name={focus?'contract':'expand'} size={17}/></button>
-        <Choices name="更多" button="qds-icon" trigger={<Mark name="more" size={17}/>} options={[
+        <Choices name="更多" button="qds-icon" noteTools={!travel&&side.editing?side.options:undefined} trigger={<Mark name="more" size={17}/>} options={[
           ...travel?[{icon:'map-pin' as const,name:'调整旅行条件',run:()=>configure(true)}]:[],
           ...(travel&&!completed&&!studio.generated?[]:[{icon:'pencil' as const,name:'编辑正文',run:openEdit}]),
           {icon:'link',name:'来源与素材',run:()=>go('sources')},

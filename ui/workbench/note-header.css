@@ -88,8 +88,8 @@
 .qr-note-date-dialog footer {margin-top:14px}
 .qr-note-date-dialog footer button {background:#151515;color:white}
 .qd-notes-shell .qr-library-editor .qd-note-edit-head .qd-note-title {font-size:14px;font-weight:600}
-.qr-note-when > dialog.qr-note-date-dialog[open] {display:block;background:white;color:#222;padding:18px;white-space:normal}
-.qr-note-when > dialog.qr-note-date-dialog input {color:inherit}
+dialog.qr-note-date-dialog[open] {display:block;background:white;color:#222;padding:18px;white-space:normal}
+dialog.qr-note-date-dialog input {color:inherit}
 
 @media (max-width: 760px) {
   .qd-notes-shell .qr-library-editor .qr-reading-page-head .qd-note-edit-head {

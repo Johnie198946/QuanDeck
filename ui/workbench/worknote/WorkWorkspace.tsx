@@ -226,6 +226,7 @@ export function WorkWorkspace({note,notes,back,formatting,progressId,openTask}:T
  const currentDraft=useRef(draft);
  useLayoutEffect(()=>{currentDraft.current=draft},[draft]);
  const side=useNoteSidebar({note,editing:format,folded:focus||solo||compact&&!showChat,
+   revealEditor:compact?()=>onChat(false):undefined,
    reveal:returnChat,edit:()=>leave(()=>formattingOpen(true)),empty:!formatting.hasWork,
    startInChat:!!job||!!info.pending||!!progressId});
  const retries=locked?[]:Object.entries(info.deliveries||{}).filter(([,d])=>!d.done&&!d.cancelled);
@@ -245,7 +246,7 @@ export function WorkWorkspace({note,notes,back,formatting,progressId,openTask}:T
     <small className="saved"><I n={w.fault?'alert':w.status==='保存中'?'clock':'check'} size={14}/>{w.status}</small>
     <Btn i="history" label="版本记录" run={()=>open('history')}/>
     <Btn i={focus?'contract':'expand'} label={focus?'退出专注':'专注写作'} run={()=>{fullscreen(!focus);onChat(false)}} size={17}/>
-    <Btn i="options" label="更多操作" run={()=>open('more')}/>
+    <Btn ref={side.options.anchor} i="options" label="更多操作" run={()=>open('more')}/>
    </header>
    {w.fault&&<div className="workError" role="alert">{w.fault}<button onClick={()=>void w.flush().catch(alert)}>重新保存</button></div>}
    {!focus&&<div className="mobileTabs"><button aria-pressed={showChat&&!solo} onClick={returnChat}>批注与对话</button><button aria-pressed={!showChat||solo} onClick={()=>onChat(false)}>正文{n.pending&&' · 待插入'}</button></div>}

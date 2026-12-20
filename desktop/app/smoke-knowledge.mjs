@@ -193,6 +193,7 @@ export async function checkKnowledge(store, webContents) {
     const bar = document.querySelector('.qds-format-pane .qd-writer-bar');
     const tools = document.querySelector('.qds-format-pane [aria-label="查看批注与任务"]');
     return !!body && !!chat?.getClientRects().length && !!tools && !bar?.inert &&
+      !document.querySelector('.qds-format-pane .qr-note-when') &&
       chat.getBoundingClientRect().right < body.getBoundingClientRect().left && !chat.closest('[inert]') &&
       ['段落样式','一句话成卡','添加组件'].every(name=>
         document.querySelectorAll('.qds-format-pane button[aria-label="' + name + '"]').length===1) &&
@@ -229,7 +230,9 @@ export async function checkKnowledge(store, webContents) {
   await wait(() => click('取消', '.qn-work-annotation'), '取消批注并保留原文');
   await wait(() => click('对话', '.qds-side-tabs'), '从批注回到原对话');
   await wait(splitEditor, '关闭工具后右侧正文和对话保持可用');
-  await wait(() => click('查看日历'), '从笔记页眉打开日历');
+  const openNoteOptions = () => wait(() => click('更多', '.qds-header'), '打开笔记的更多菜单');
+  await openNoteOptions();
+  await wait(() => click('查看日历', '.qr-note-options'), '从更多菜单打开日历');
   await wait(() => webContents.executeJavaScript(`!!document.querySelector('dialog.is-calendar:modal .qn-note-days') &&
     !document.querySelector('.qr-reading-aside')`), '日历独立显示，侧栏抽屉已移除');
   await wait(() => click('关闭笔记日历', 'dialog.is-calendar'), '关闭日历');
@@ -314,7 +317,8 @@ export async function checkKnowledge(store, webContents) {
   await wait(() => webContents.executeJavaScript(`document.querySelectorAll('[aria-label="笔记正文"] img[data-note-image]').length === 2 &&
     document.querySelector('.qr-header-cover img')?.src === ${JSON.stringify(chosenCover)}`), '选择封面后再次粘贴截图，标题图标仍是所选封面');
 
-  await wait(() => click('配置地点 · 未记录地点'), '从标题栏配置地点');
+  await openNoteOptions();
+  await wait(() => click('配置地点 · 未记录地点', '.qr-note-options'), '从更多菜单配置地点');
   await wait(() => webContents.executeJavaScript(`(() => {
     const input = document.querySelector('dialog[open] input[aria-label="搜索地点或地址"]');
     if (document.activeElement !== input || !input) return false;
@@ -329,19 +333,19 @@ export async function checkKnowledge(store, webContents) {
   await wait(() => click('保存', 'dialog.qr-place-picker'), '保存地点');
   await wait(() => webContents.executeJavaScript(`(() => {
     const editor = document.querySelector('[aria-label="笔记正文"]');
-    if (document.querySelector('dialog[open],.qds-chat .qr-context-map') || !editor?.querySelector('[data-itinerary-id]') ||
-      !document.querySelector('.qr-note-place')?.textContent.includes('上海书城')) return false;
+    if (document.querySelector('dialog[open],.qds-chat .qr-context-map,.qr-note-options') || !editor?.querySelector('[data-itinerary-id]')) return false;
     editor.focus();
     const first = document.createTreeWalker(editor, NodeFilter.SHOW_TEXT).nextNode();
     getSelection().collapse(first, first.length);
     return document.execCommand('insertText', false, '已准备入场。') && editor.textContent.includes('已准备入场。');
-  })()`), '地点同步到顶栏和正文，继续输入文字');
+  })()`), '地点写入正文，菜单已收起，继续输入文字');
   await wait(() => navigate('帮你记'), '离开已配置地点的笔记');
   await openNote(newTitle);
+  await openNoteOptions();
   await wait(() => webContents.executeJavaScript(`(() => {
     const thumbnail = document.querySelector('.qr-header-cover img');
     return thumbnail?.naturalWidth > 0 && thumbnail.src === document.querySelector('.qr-cover-picture img')?.src &&
-      document.querySelector('.qr-note-place')?.textContent.includes('上海书城') &&
+      document.querySelector('.qr-note-options .qr-note-place')?.textContent.includes('上海书城') &&
       document.querySelector('[aria-label="笔记正文"]')?.textContent.includes('已准备入场。') &&
       !document.querySelector('.qr-update-count');
   })()`), '重开后封面、地点和续写均保留，新增内容不计文案修改');
