@@ -1,10 +1,11 @@
+import {tripWindow} from './tripBrief';
 import {tripMemory,sameTripOwner} from './tripContinuity';
 import {currentReminder} from './tripReminders';
 import {suspectWalkSources} from './maps/walkEvidence';
 import {completeAnswer} from './segmentSummary';
 import {dailyExpense} from './dailyCosts';
 import {reviewedAlbum,venueOrder} from './activityPictures';
-import {findVenue,refinedIdea,sharedAddress,sharedAlbum,addressCandidate,streetLine} from './placeContinuity';
+import {findVenue,refinedIdea,citedAlias,sharedAddress,sharedAlbum,addressCandidate,streetLine} from './placeContinuity';
 import {readableDocument} from './documentText';
 import {channelFormat,turnChannel,usesLastAnswer,usesNoteBody,type ChatChannel} from './chat/channels';
 import type {TripDay,TripItem,TripPlan} from './tripPlan';
@@ -321,13 +322,14 @@ function withVerifiedPoint(current:StudioPlace,prior:StudioPlace):GoogleNotePoin
   const point=current.point,older=prior.point;
   if(!current.region||current.key!==prior.key||usableOpenPoint(point)||!usableOpenPoint(older))return point;
   const a=fold(current.profile.address),b=fold(prior.profile.address);
-  if(a&&b&&!sharedAddress(current,prior))return point;
+  if(older.personalPin||point.personalPin||point.placeId||
+     a&&b&&!sharedAddress(current,prior)&&!citedAlias(current,prior))return point;
   return {...point,lon:older.lon,lat:older.lat,openSource:older.openSource,address:a?point.address:older.address};
 }
 export function studioPlaces(studio:Studio):StudioPlace[] {
   const unique=new Map<string,StudioPlace>();
   const base=storedPlan(studio);
-  const start=studio.dates?.start||base?.shape.start;
+  const start=studio.dates?.start||base?.shape.start||tripWindow(studio).start;
   const accepted=new Map(base?resultPlaces(base).map(p=>[p.key,p]):[]);
   let afterPlan=!!base;
   const tripMonth=start?Number(start.slice(5,7)):undefined;

@@ -49,11 +49,56 @@ function translatedViewpoint(a:StudioPlace,b:StudioPlace) {
     /^https:\/\//.test(pic.url)&&!!pic.page&&!!pic.credit&&
     b.profile.photos.some(p=>p.url===pic.url&&p.page===pic.page&&p.credit===pic.credit));
 }
+// Some Japanese venues have a romanised title in the first batch and
+// Japanese script in a later one. Never identify them by proximity, a
+// chain name, or a translated title alone.
+function numberedSite(p:StudioPlace){
+  const address=streetLine(p.profile.address||'');
+  const line=addresses(address)[0];
+  if(!/^[^\d]{2,}[都道府県].+[町市区村].+\d+(?:-\d+)*$/.test(line))return '';
+  return line.replace(/([町市区村])大字([^\d字]{1,14})字(?=.+\d)/,'$1$2');
+}
+export function citedAlias(a:StudioPlace,b:StudioPlace){
+  const left=a.point,right=b.point;
+  if(left.personalPin||right.personalPin||a.pinLabel||b.pinLabel||
+     left.placeId&&right.placeId&&left.placeId!==right.placeId||
+     !a.region||region(a.region)!==region(b.region))return false;
+  if(left.lat!=null&&left.lon!=null&&right.lat!=null&&right.lon!=null&&
+     Math.hypot(left.lat-right.lat,left.lon-right.lon)>.002)return false;
+  const site=numberedSite(a);
+  if(!site||site!==numberedSite(b))return false;
+  const suffix=(x:string,y:string,min:number)=>{
+    const l=tidy(x),r=tidy(y);
+    return Math.min(l.length,r.length)>=min&&(l.endsWith(r)||r.endsWith(l));
+  };
+  if(/寺院|神社/.test(a.kind)&&/寺院|神社/.test(b.kind)&&/(寺|神社)$/.test(a.name)&&
+     suffix(a.name,b.name,3)&&suffix(a.local,b.local,6))
+    return a.sources.some(([, ,url])=>/^https:\/\//.test(url)&&b.sources.some(s=>s[2]===url));
+  // A shared municipal host is only corroboration. Require the same
+  // onsen district and the establishment's romanised name in both URLs.
+  const bath=(p:StudioPlace)=>/^(?:日归|日帰り|日歸)温泉$/.test(p.kind)&&
+    tidy(p.name).replace(/戸/g,'户').match(/^(.{2,10}温泉).{2,}$/)?.[1];
+  const district=bath(a);
+  if(!district||district!==bath(b))return false;
+  const municipal=(p:StudioPlace)=>p.sources.map(s=>s[2].match(/^https:\/\/((?:www\.)?(?:town|city|vill)\.[a-z0-9.-]+\.jp)\//i)?.[1]).filter(Boolean);
+  const sameTown=municipal(a).some(host=>municipal(b).includes(host));
+  if(!sameTown)return false;
+  const slug=[a,b].map(p=>p.local.match(/\bonsen\s+([a-z]{6,})$/i)?.[1]?.toLowerCase()).find(Boolean);
+  if(!slug)return false;
+  return [a,b].every(p=>p.sources.some(s=>{
+    try{
+      const u=new URL(s[2]);
+      return u.protocol==='https:'&&u.hostname.endsWith('.jp')&&
+        (u.hostname+u.pathname).toLowerCase().split(/[^a-z]+/).includes(slug);
+    }catch{return false}
+  }));
+}
+
 // A park/overlook may be described by a neighbourhood (…大字○○地内)
 // and later by a named subdistrict (…大字○○字△△). Link these albums
 // only with a common non-root reference. Keep precise map pins separate.
 export function sharedAlbum(a:StudioPlace,b:StudioPlace){
-  if(sharedAddress(a,b))return true;
+  if(sharedAddress(a,b)||citedAlias(a,b))return true;
   const outdoor=/(?:摄影点|摄影地|展望台|ビューポイント|观景台|观景点|公园|広場|广场|公園|景观|风景|viewpoint|lookout)/i;
   if(!outdoor.test(a.kind+' '+a.local)||!outdoor.test(b.kind+' '+b.local)||tidy(a.local).length<5||
       tidy(a.local)!==tidy(b.local)||!a.region||region(a.region)!==region(b.region))return false;
@@ -87,7 +132,7 @@ function expandedRegionPin(a:StudioPlace,b:StudioPlace){
 }
 export function sameVenue(a:StudioPlace,b:StudioPlace){
   if(a.key===b.key)return !a.profile.address||!b.profile.address||sharedAlbum(a,b);
-  if(expandedRegionPin(a,b))return true;
+  if(expandedRegionPin(a,b)||citedAlias(a,b))return true;
   const title=tidy(a.local);
   return title.length>=4&&title===tidy(b.local)&&!!a.region&&region(a.region)===region(b.region)&&
     sharedAlbum(a,b);

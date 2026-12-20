@@ -800,6 +800,30 @@ assert.equal(studioPlaces(merged).length,2);
   assert.match(inspirationRequest([station,bath],'',[],undefined,'海边车站').question,/海边车站/);
 }
 
+{
+  const reference=studioPlaces(merged)[0];
+  const link='https://www.town.akita.example.jp/';
+  const base:StudioPlace={...reference,name:'秋叶温泉山之汤',key:'inbox',kind:'日归温泉',local:'Akiba Onsen Yamanoyu',
+    region:'秋田县花见町',profile:{...reference.profile,address:'秋田県花見郡花見町秋葉湯平123'},
+    sources:[['p1','町',link+'spot/spa-yamanoyu.html']],point:{label:'Akiba Onsen'},pinLabel:undefined};
+  const detail:StudioPlace={...base,key:'research',name:'秋叶温泉やまの湯',local:'秋葉温泉やまの湯',
+    region:'秋田县花见郡花见町',profile:{...base.profile,address:'秋田県花見郡花見町大字秋葉字湯平123'},
+    sources:[['p2','町',link+'spa/1'],['p3','施設','https://www.yamanoyu.example.jp/']]};
+  assert.equal(findVenue([base],detail),base);
+  assert.equal(findVenue([detail],base),detail);
+  for(const change of [{point:{label:'个人',personalPin:true as const}},{kind:'酒店'},
+    {sources:detail.sources.slice(1)},{sources:detail.sources.slice(0,1)},{region:'另一町'},
+    {profile:{...detail.profile,address:detail.profile.address+'4'}},{name:'红叶温泉やまの湯'}])
+    assert.equal(findVenue([base],{...detail,...change}),undefined);
+  const short={...base,name:'红叶寺',kind:'寺院文化',local:'Koyo Temple'};
+  const full={...short,key:'second',name:'金山红叶寺',local:'Kinzan Koyo Temple',kind:'寺院'};
+  assert.equal(findVenue([short],full),short);
+  assert.equal(findVenue([short],{...full,name:'金山寺'}),undefined);
+  assert.equal(findVenue([short],{...full,sources:detail.sources}),undefined);
+  assert.equal(findVenue([{...short,point:{label:'原处',lat:37,lon:139}}],
+    {...full,point:{label:'另一处',lat:37.01,lon:139}}),undefined);
+}
+
 async function favoriteSchedule(){
   const capture=await createStudio(blankNote(),'我一个人 2032 年 2 月 10 日到 20 日去日本，想拍雪和火车，全程 11 天公共交通。',true,false);
   assert.ok(!capture.studio!.trip&&!capture.projectTripPlan);
