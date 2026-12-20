@@ -17,7 +17,8 @@ import {editionLabels,editionNames,studyModes} from '../../../src/data/workEditi
 import {scopeKey,type StudyLens,type EditionKind} from '../../../src/data/workNote';
 import type {KnowledgeNote} from '../../../src/data/knowledgeNotes';
 import type {Studio} from '../../../src/data/travelStudio';
-import {TripSetup} from '../studio/TripSetup';
+import {tripSource,tripMaterials} from '../../../src/data/tripSource';
+import {TripSetup,type TripSetupDraft} from '../studio/TripSetup';
 import {Projects,message,type Membership} from './Projects';
 import './organize.css';
 
@@ -44,6 +45,8 @@ export function Organize({kind:initial,note,text='',clips,scope,close,openNote,f
  const [membership,assign]=useState(scope||note?.studio?.work);
  const [choose,selectProject]=useState(false);
  const [more,change]=useState(text);
+ const [resume,remember]=useState<TripSetupDraft>();
+ const [prior,returnTo]=useState<EditionKind>(initial==='travel'?'study':initial);
  const [issue,warn]=useState(''),[busy,wait]=useState(false),lock=useRef(false);
  const [copy,copyAs]=useState(!!note?.studio?.work?.edition&&note.studio.work.edition.kind!==kind);
  const [projectName,rename]=useState((note?.title||text.split('\n')[0]||'').replace(/^#\s*/,'').slice(0,42));
@@ -56,26 +59,26 @@ export function Organize({kind:initial,note,text='',clips,scope,close,openNote,f
  const field=useRef<HTMLTextAreaElement>(null);
  const assistant=useWorkspaceAssistant({id:'organize:'+requestId,area:'note',field,origin:{noteId:note?.id,projectId:parent}});
  const selected=project?[project.group,project.title].filter(Boolean).join(' / '):parent?'项目不可用':'个人笔记';
- const source=note?[note.title,readableDocument(note.body)].join('\n').slice(0,5900):'';
  const current=async()=>{
     if(!note)return;
     const saved=flush?await flush():note;
     if(studioJob(saved.id))throw Error('当前有一条回复生成中。请等它完成再整理。');
     return saved;
  };
- const create=async (type:OutputType,owner:Membership,original?:KnowledgeNote,trip?:TripBrief,idea?:string)=>{
+ const create=async (type:OutputType,owner:Membership,original?:KnowledgeNote,trip?:TripBrief,idea?:string,includeSource=false)=>{
     const from=original&&sourceSnapshot(original);
     const seed=trip?(idea||[trip.destination,trip.when,trip.companions].filter(Boolean).join('，')):original?
       [original.title,readableDocument(original.body)].join('\n').slice(0,6000):more.trim();
     return createStudio(blankNote(),seed,!!trip,!trip,type==='travel'?undefined:editionNames[type],
-       clips||original?.studio?.clips||[],undefined,{...owner,sourceNote:from},trip,trip?undefined:original);
+       tripMaterials(clips||original?.studio?.clips||[],includeSource?original:undefined),undefined,{...owner,sourceNote:from},trip,trip?undefined:original);
  };
  if(kind==='travel'){
-   const idea=[more.trim(),source].filter(Boolean).join('\n').slice(0,6000);
+   const {idea,reference}=tripSource(more,note);
    return createPortal(<TripSetup seed={idea} initial={suggestBrief(idea)} membership={membership?.owner?membership:undefined}
-       noteId={note?.id} close={close} save={async (conditions,work,idea)=>{
+       sourceTitle={reference} inheritedRefs={membership?.refs} resume={resume} back={value=>{remember(value);select(prior)}}
+       noteId={note?.id} close={close} save={async (conditions,work,idea,include)=>{
          const prev=await current();
-         const next=await create('travel',{...work,refs:work.refs.length?work.refs:membership?.refs||[]},prev,conditions,idea);
+         const next=await create('travel',work,prev,conditions,idea,include);
          sent?.();openNote(next.id);
          void submitStudio(next,'ideas',next.studio!.seed,undefined,undefined,{sources:writingSources(api,more,parent)}).catch(e=>toast(message(e),'error'));
        }}/>,document.body);
@@ -113,7 +116,9 @@ export function Organize({kind:initial,note,text='',clips,scope,close,openNote,f
    <div className="qdw-organize-body">
      <div className="qdw-organize-tabs" role="group" aria-label="成稿类型" data-segment-control="">
        {outputs.map(type=><button type="button" key={type} aria-pressed={kind===type} disabled={busy}
-         onClick={()=>{select(type);copyAs(!!note?.studio?.work?.edition&&note.studio.work.edition.kind!==type);warn('')}}>
+         onClick={()=>{if(type==='travel')returnTo(kind);
+           else copyAs(!!note?.studio?.work?.edition&&note.studio.work.edition.kind!==type);
+           select(type);warn('')}}>
          <Icon name={icons[type]} size={16}/>{editionLabels[type]}</button>)}
      </div>
      {kind==='study'?<div className="qdw-study" aria-label="分析方法">{(Object.keys(studyModes) as StudyLens[]).map((key,i)=>
@@ -135,6 +140,6 @@ export function Organize({kind:initial,note,text='',clips,scope,close,openNote,f
    </div>
    <footer><small>{copy?'保留原篇，单独编辑新稿':note?'先预览，采纳后再更新正文':'保留你的原话，先看初稿'}</small><button type="button" disabled={busy||assistant.busy} onClick={()=>void submit()}>{busy?'准备中…':'起草'+editionNames[kind]}<Icon name="arrow-right" size={15}/></button></footer>
  </ModalDialog>
- {choose&&<div className="qd-writing"><Projects current={membership||{refs:[]}} skip={note?.id} close={()=>selectProject(false)} save={v=>{assign(v);automatic(false);selectProject(false)}}/></div>}
+ {choose&&<div className="qd-writing"><Projects current={membership||{refs:[]}} skip={note?.id} close={()=>selectProject(false)} save={v=>{assign(v);remember(prev=>prev&&{...prev,link:v});automatic(false);selectProject(false)}}/></div>}
  </>,document.body);
 }

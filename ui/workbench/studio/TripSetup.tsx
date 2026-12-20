@@ -10,9 +10,14 @@ import {Projects,type Membership} from '../worknote/Projects';
 import {message} from './context';
 import './planning.css';
 
+export type TripSetupDraft={
+  fields:TripBrief;idea:string;link?:Membership;touched:Field[];include:boolean;
+};
 type Props={
+  resume?:TripSetupDraft;back?:(value:TripSetupDraft)=>void;
+  sourceTitle?:string;inheritedRefs?:Membership['refs'];
   initial:TripBrief;saveOnly?:boolean;context?:string;editing?:boolean;seed:string;membership?:Membership;noteId?:string;
-  close:()=>void;save:(value:TripBrief,scope:Membership,idea:string)=>Promise<unknown>
+  close:()=>void;save:(value:TripBrief,scope:Membership,idea:string,includeSource:boolean)=>Promise<unknown>
 };
 const details=[
   ['destination','目的地','map-pin','还没想好'],
@@ -22,16 +27,18 @@ const details=[
 type Field=typeof details[number][0];
 const firstMissing=(draft:TripBrief)=>details.find(([field])=>!draft[field])?.[0];
 
-export function TripSetup({initial,editing,close,save,saveOnly,context,seed,membership,noteId}:Props){
+export function TripSetup({initial,editing,close,save,saveOnly,context,seed,membership,noteId,back,resume,sourceTitle,inheritedRefs}:Props){
   useEffect(()=>{if(!editing&&!saveOnly)prepareTravelIdeas()},[editing,saveOnly]);
   const {api,projectSnapshots,refreshProjects}=useWorkdeck();
-  const [draft,set]=useState(initial),[idea,describe]=useState(seed);
+  const [draft,set]=useState(resume?.fields||initial),[idea,describe]=useState(resume?.idea??seed);
+  const [include,reference]=useState(resume?.include??false);
   const [selected,select]=useState<Field>(),[calendar,open]=useState<'from'|'until'>();
-  const [link,scope]=useState<Membership|undefined>(membership);
+  const [link,scope]=useState<Membership|undefined>(resume?resume.link:membership);
+  const refs=link?.refs??inheritedRefs??[];
   const [choosing,choose]=useState(false);
   const [issue,warn]=useState(''),[busy,pending]=useState(false);
   const [key]=useState(()=>crypto.randomUUID());
-  const touched=useRef(new Set<Field>());
+  const touched=useRef(new Set<Field>(resume?.touched));
   const today=dateInZone(Date.now(),Intl.DateTimeFormat().resolvedOptions().timeZone);
   const {destination,companions,when,start,days}=draft;
   const owner=projectSnapshots.find(p=>p.project.id===link?.owner?.project);
@@ -64,14 +71,17 @@ export function TripSetup({initial,editing,close,save,saveOnly,context,seed,memb
     try{
       if(typed?.start&&typed.days&&days&&typed.days!==days)throw Error('日期范围为 '+typed.days+' 天，请核对天数或调整日期。');
       const confirmed=checkedBrief(typed?.start?{...draft,start:typed.start,days:typed.days||days,when:period(typed.start,typed.days||days||1)}:draft);
-      let work=link||{refs:[]};
+      if(link?.owner&&(!owner||(link.owner.sub&&!group)))throw Error('项目已有变化，请重新选择。');
+      // A saved edition also owns block IDs, a revision and pending edits.
+      // Only carry project membership into the new trip.
+      let work:Membership={owner:link?.owner,refs};
       if(auto){
         const r=await api.createProject({name,outcomeNoteTemplate:'travel',requestId:key});
         if(!r.ok||!r.projectId)throw Error(r.message||'项目未创建。');
-        work={owner:{project:r.projectId},refs:[]};
+        work={owner:{project:r.projectId},refs};
         scope(work);await refreshProjects();
       }
-      await save(confirmed,work,idea.trim());close();
+      await save(confirmed,work,idea.trim(),!!sourceTitle&&include);close();
     }catch(e){warn(message(e));pending(false)}
   }
   const option=(s:string,chosen:boolean,run:()=>void)=><button key={s} type="button" aria-pressed={chosen} onClick={run}>{s}</button>;
@@ -86,13 +96,20 @@ export function TripSetup({initial,editing,close,save,saveOnly,context,seed,memb
   };
   return <>
     <ModalDialog aria-label="旅行条件" className="qds-modal qds-trip-setup" busy={busy}
-      onDismiss={close} initialFocus={!editing&&!seed?'textarea':'.qds-trip-row'}>
+      onDismiss={close} initialFocus={!editing&&!idea?'textarea':'.qds-trip-row'}>
       <header><div className="qds-trip-mark"><Icon name="map" size={22}/></div>
         <h2>{editing?'调整旅行条件':'一起规划旅行'}</h2>
-        <DialogCloseButton label="返回" onClick={close}/></header>
+        {back&&<button type="button" className="qds-trip-back" aria-label="返回整理成" disabled={busy}
+          onClick={()=>back({fields:draft,idea,link,touched:Array.from(touched.current),include})}>
+          <Icon name="chevron-left" size={15}/>整理成</button>}
+        <DialogCloseButton label={back?'关闭':'返回'} disabled={busy} onClick={close}/></header>
       <form className="qds-dialog-scroll" onSubmit={e=>{e.preventDefault();void submit()}} id="qds-trip-setup">
         {context&&<p className="qds-meta">{context}</p>}
         {!editing&&<textarea value={idea} rows={3} aria-label="旅行想法" placeholder="想去哪里，最期待做什么？" maxLength={6000} onChange={e=>intent(e.target.value)}/>}
+        {sourceTitle&&<label className="qds-trip-source">
+          <input type="checkbox" checked={include} onChange={e=>reference(e.target.checked)}/>
+          <span>参考原稿</span><b title={sourceTitle}>{sourceTitle}</b>
+        </label>}
         {details.map(([field,label,icon,hint])=>{
           const active=field===selected;
           return <section key={field} data-open={active}>
@@ -130,7 +147,7 @@ export function TripSetup({initial,editing,close,save,saveOnly,context,seed,memb
           </section>;
         })}
         <section><button type="button" className="qds-trip-row" onClick={()=>choose(true)}>
-          <Icon name="folder" size={16}/><span>所属项目</span><b title={projectName}>{projectName||(auto?'新建 · '+name:link?.owner?'重新选择项目':'选择项目')}{!!link?.refs.length&&' · '+link.refs.length+' 份参考'}</b>
+          <Icon name="folder" size={16}/><span>所属项目</span><b title={projectName}>{projectName||(auto?'新建 · '+name:link?.owner?'重新选择项目':'选择项目')}{!!refs.length&&' · '+refs.length+' 份参考'}</b>
           <Icon name="chevron-right" size={14}/>
         </button></section>
         {issue&&<p role="alert" className="qds-risk">{issue}</p>}
@@ -138,6 +155,6 @@ export function TripSetup({initial,editing,close,save,saveOnly,context,seed,memb
       <footer><small>{editing?'后续建议会沿用新条件':'先收藏喜欢的地点，再决定怎么走'}</small>
         <button form="qds-trip-setup" type="submit" className="qr-primary-action" disabled={busy}>{editing?'保存条件':saveOnly?'创建旅行笔记':'开始梳理'}<Icon name="arrow-right" size={14}/></button></footer>
     </ModalDialog>
-    {choosing&&<div className="qd-writing"><Projects skip={noteId} current={link||{refs:[]}} close={()=>choose(false)} save={scope}/></div>}
+    {choosing&&<div className="qd-writing"><Projects skip={noteId} current={link||{refs}} close={()=>choose(false)} save={scope}/></div>}
   </>;
 }

@@ -52,7 +52,7 @@ export function suggestBrief(seed:string,today=new Date()):TripBrief{
   const cleaned=route.replace(/^(?:帮我|请你?|用\s*ego\s*lite\s*(?:工具)?|查询|看看|看一下|查一下|推荐下|推荐一下|搜一下|规划|策划|安排|计划|做|一篇|一份|一次|一个|一下|我|想|打算|旅行目的地是|[\s、，,])+/i,'');
   const first=cleaned.split(/[，,。！!？?；;：:\n]/).find(p=>p.trim())||'';
   const subject=first.match(/(?:想去|计划去|前往|飞往|飞到|去往|打算去|目的地[是为：:]?|去|到|在)\s*(?!拍|看|吃|找|泡|逛|坐|乘|体验|玩)([\p{L}\s·、]{1,34})/u)?.[1]||first;
-  const destination=subject?.split(/有哪些|有什么|想|看看|看雪|泡温泉|滑雪|看火车|拍|玩|旅行|旅[游遊]|自由行|行程|攻略|度假|出发|待|赏雪|住|自驾|慢游|过年|观光|出游|安排|[，。]/)[0].replace(/的$|^(去|到|目的地|来一趟)/g,'').trim()||'';
+  const destination=subject?.split(/有哪些|有什么|想|看看|看雪|泡温泉|滑雪|看火车|拍|玩|旅行|旅[游遊]|自由行|行程|攻略|度假|出发|待|赏雪|住|自驾|慢游|过年|观光|出游|安排|参展|出差|参加|出席|参会|拜访|开会|[，。]/)[0].replace(/的$|^(去|到|目的地|来一趟)/g,'').trim()||'';
   const when=start?period(start,days):[relative?.[0],days?days+' 天':''].filter(Boolean).join(' · ')||date?.[0]||'';
   return {destination:destination.length<=24?destination:'',when,companions:people,start:start||undefined,days:days||undefined};
 }

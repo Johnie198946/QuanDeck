@@ -1,0 +1,41 @@
+import assert from 'node:assert/strict';
+import {blankNote} from '../src/components/knowledge/noteDraft';
+import {suggestBrief} from '../src/data/tripBrief';
+import {tripSource,tripMaterials} from '../src/data/tripSource';
+import {studioContext,type Studio} from '../src/data/travelStudio';
+
+const work:Studio={seed:'写出分析框架',kind:'note',favorites:[],turns:[],clips:[],work:{
+ owner:{project:'report'},refs:[],edition:{kind:'study',turn:'first'}
+}};
+const report={...blankNote(),title:'GITEX 2026：市场洞察',body:'截至 2026 年 12 月 20 日，现场调研考察了与旅行社有关的项目。',studio:work};
+assert.deepEqual(tripSource('',report),{idea:'',reference:report.title});
+assert.equal(tripSource('做一份给管理层的汇报',report).idea,'');
+assert.equal(tripSource('',{...report,studio:undefined,body:'2026-12-20 会议纪要'}).idea,'');
+const prompt='从香港去迪拜参展，2027 年 2 月 10 日出发，5 天，和同事。';
+const source=tripSource(prompt,report);
+assert.equal(source.idea,prompt);
+const brief=suggestBrief(source.idea);
+assert.equal(brief.destination,'迪拜');
+assert.equal(brief.start,'2027-02-10');
+assert.equal(brief.days,5);
+assert.equal(brief.companions,'和同事');
+const idea='从香港去日本只见线，拍火车、看雪，留一天去东京购物，春节去 11 天。';
+assert.equal(tripSource('',{...blankNote(),title:'我的想法',body:idea}).idea,idea);
+assert.equal(tripSource('京都，4 天').idea,'京都，4 天');
+assert.equal(tripSource('',{...blankNote(),title:'日本行程',body:'只见线，11 天。'}).idea,'只见线，11 天。');
+assert.equal(tripSource('迪拜，4天，和同事',report).idea,'迪拜，4天，和同事');
+assert.equal(tripSource('',{...report,studio:undefined}).idea,'');
+const clips=tripMaterials([],report);
+assert.equal(clips[0].noteRef,report.id);
+assert.equal(tripMaterials(clips,report),clips);
+assert.equal(tripMaterials([]).length,0);
+const studio:Studio={...work,kind:'travel',trip:brief,seed:prompt,clips,work:{owner:{project:'next'},refs:[
+  {key:'logistics',label:'出差',title:'交通',project:'other',stamp:'v1',text:'车站出口有接驳车'}
+]}};
+for(const mode of ['ideas','plan'] as const){
+ const context=studioContext({...blankNote(),studio},mode);
+ assert.match(context,/车站出口有接驳车/);
+ assert.match(context,/现场调研/);
+ const removed=studioContext({...blankNote(),studio:{...studio,clips:[],work:{refs:[]}}},mode);
+ assert.doesNotMatch(removed,/车站出口有接驳车|现场调研/);
+}
