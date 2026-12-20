@@ -1,9 +1,10 @@
+import {currentReminder} from './tripReminders';
 import {visitPin} from './maps/personalPin';
 import {workPublication} from './workPublication';
 import {documentSpans,readableDocument} from './documentText';
 import {cardLabel,readableCard} from './sentenceCards';
 import type {KnowledgeNote} from './knowledgeNotes';
-import {documentAppendix,publicHours,dateNotice,dayHeading,clockMinutes,clockLabel,travelDay,modeName,pointUrl,planResult,subjectCover,tripPhotos,type TravelPhotoRef} from './travelStudio';
+import {itineraryText,documentAppendix,publicHours,dateNotice,dayHeading,clockMinutes,clockLabel,travelDay,modeName,pointUrl,planResult,subjectCover,tripPhotos,type TravelPhotoRef} from './travelStudio';
 import {dailyJourney,directions,legNotice,walkingMap} from './maps/studioRoute';
 import {isRaster} from './exportImages';
 import {usableOpenPoint} from './maps/publicTrip';
@@ -104,7 +105,7 @@ export function exportStudio(note:KnowledgeNote,format:'md'|'csv'|'html',images?
         (c?.alternate?'\n  - '+c.backup+cite(c.alternate.url):'');
     });
     const section=(name:string,lines:string[])=>lines.length?'## '+name+'\n'+lines.join('\n'):'';
-    return ['# '+title,readableDocument(body),section('衔接与备选',handoffs),section('还需确认',alerts.map(x=>'- 第 '+x.day+' 天 · '+x.why)),
+    return ['# '+title,readableDocument(itineraryText(note)),section('衔接与备选',handoffs),section('还需确认',alerts.map(x=>'- 第 '+x.day+' 天 · '+x.why)),
       section('费用依据',[...scenarios,...prices]),section('住宿试算',references),section('通票比较',comparison),section('待询价',waiting)].filter(Boolean).join('\n\n');
   }
   // An alternative cover can only use a photo still credited in the gallery.
@@ -165,7 +166,7 @@ export function exportStudio(note:KnowledgeNote,format:'md'|'csv'|'html',images?
         (price?para(money(price)+' / '+priceBasis[price.unit]):para(j?.fare))+para(j?.backup?'备选 · '+j.backup:'')+'<div class="links">'+paths.join('')+'</div></div></section>';
     }).join('');
     const issues=alerts.filter(row=>row.day===i+1);
-    const advice=[d.advice?.food,d.advice?.base,d.advice?.tip].map(para).join('');
+    const advice=[d.advice?.food,d.advice?.base,currentReminder(d,i,result)].map(para).join('');
     return '<article id="day'+i+'"><header><small>DAY '+String(i+1).padStart(2,'0')+'</small><a href="#top">返回目录 ↑</a></header>'+
       '<h2>'+esc(dayHeading(d,i,start))+'</h2>'+
       (key?'<div class="route">'+printTrip(route,{day:i,rows})+'<ol>'+key+'</ol></div>':'')+(walk?link('Google 地图 · 全程步行 ↗',walk):'')+changeTime+

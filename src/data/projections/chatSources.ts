@@ -27,7 +27,8 @@ import {scheduleDate,occurrences} from '../scheduleOccurrence';
 import {tripBrief} from '../tripBrief';
 import {addItinerary,savedLocations,visits,visitText} from './chatItinerary';
 import {dateInZone,timeInZone} from '../timeline';
-import {studioPlaces} from '../travelStudio';
+import {itineraryText,planResult,studioPlaces} from '../travelStudio';
+import {withTripReminders} from '../tripReminders';
 import {travelIntent} from '../chat/query';
 import type {Query,Source,Target} from '../chat/catalog';
 
@@ -82,7 +83,7 @@ export function noteSources(data:WorkspaceData,query:Query) {
       }
       continue;
     }
-    if(!analysis||note.body.trim())add('body',analysis?'plan':'note',note.title,readableDocument(note.body),note.noteDate,
+    if(!analysis||note.body.trim())add('body',analysis?'plan':'note',note.title,readableDocument(itineraryText(note)),note.noteDate,
       {status:note.libraryStarred?'已收藏':undefined,travel:travel||travelIntent(note.body.slice(0,1500))||/"kind":"(?:flight|booking|route)"/.test(note.body)});
     for(const file of note.attachments)add('file:'+file.id,'file',file.name,note.title,undefined,{fileOwner:'note',fileId:file.id});
     for(const e of note.expansions){
@@ -138,7 +139,7 @@ export function noteSources(data:WorkspaceData,query:Query) {
     if(plan){
       const link:Target=analysis?{page:'tool',projectId:analysis.id,tool:'outcome'}:target;
       const brief=studio?.kind==='travel'?tripBrief(studio,plan):studio?.trip;
-      addItinerary(plan,note.title,brief,link,add,join,data.today);
+      addItinerary(withTripReminders(plan,studio&&planResult(studio)),note.title,brief,link,add,join,data.today);
     }
     if(analysis){
       const outcome=currentOutcomeText(note);

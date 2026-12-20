@@ -1,3 +1,4 @@
+import {currentReminder} from './tripReminders';
 import {suspectWalkSources} from './maps/walkEvidence';
 import {dailyExpense} from './dailyCosts';
 import {reviewedAlbum,venueOrder} from './activityPictures';
@@ -444,7 +445,7 @@ export const dayHeading=(day:TripDay,i:number,start?:string)=>{
   return [date?date.slice(5).replace('-',' 月 ')+' 日':'第 '+(i+1)+' 天',day.title].filter(Boolean).join('  ');
 };
 export function dayBody(day:TripDay,i:number,start?:string,ledger?:ReturnType<typeof budgetFor>,result?:StudioResult) {
-  const {base,food,tip}=day.advice??{};
+  const {base,food}=day.advice??{},tip=currentReminder(day,i,result);
   return ['## '+dayHeading(day,i,start),...day.items.map(r=>{
     const time=r.visitTime;
     const range=time?time.start+'–'+clockLabel(clockMinutes(time.start)+time.minutes):'';
@@ -485,6 +486,18 @@ export function manualBody(plan:TripPlan,result?:StudioResult){
     s?.check.length?'## 出发前核对\n'+s.check.map(x=>'- '+x).join('\n'):'',
     s?.sources.length?'## 参考来源\n'+s.sources.map(([,title,url])=>'- ['+(title||new URL(url).hostname)+']('+url+')').join('\n'):''
   ].filter(Boolean).join('\n\n');
+}
+export function itineraryText(note:KnowledgeNote){
+  const {body,projectTripPlan:plan,studio}=note;
+  const result=plan&&studio&&planResult(studio);
+  if(!plan||!result||!studio?.generated||studio.manual||studio.planning||
+    studio.generated.body!==body||studio.generated.title!==note.title)return body;
+  // Only regenerate a linked legacy handbook that still prints its original
+  // day assumption. Keep independent prose and the exact appendix intact.
+  const extra=documentAppendix(studio),base=extra?body.slice(0,-extra.length):body;
+  const stale=plan.days.some((d,i)=>d.advice?.tip&&currentReminder(d,i,result)!==d.advice.tip&&
+    base.includes('\n\n提醒 · '+d.advice.tip));
+  return stale?[manualBody(plan,result),extra].filter(Boolean).join('\n\n'):body;
 }
 export function studioContext(note:KnowledgeNote,mode?:StudioMode,channel?:ChatChannel,question=''){
   const {studio}=note;
@@ -568,7 +581,7 @@ export function studioContext(note:KnowledgeNote,mode?:StudioMode,channel?:ChatC
     return one(t.question,160)+' → '+(source?one(source,2100):one([names,s.answer].filter(Boolean).join(' · '),210));
   }).join('\n');
   const rest=12000-context.length-48;
-  const body=separate?'':readableDocument(note.body||'');
+  const body=separate?'':readableDocument(itineraryText(note)||'');
   const conversation=history.slice(-Math.min(3200,Math.max(800,rest-Math.min(body.length,1400))));
   const max=Math.max(0,rest-conversation.length);
   const excerpt=body.length>max&&max>120?body.slice(0,Math.floor(max*.52))+'\n…\n'+body.slice(-Math.floor(max*.47)):body.slice(0,max);

@@ -1,3 +1,4 @@
+import {currentReminder} from '../../../src/data/tripReminders';
 import {useLayoutEffect,useRef,useState} from 'react';
 import {Icon} from '../../../src/components/ui/Icon';
 import {tripChecks} from '../../../src/data/studioConnections';
@@ -92,7 +93,7 @@ export function TransportBoard({legs,lookup,newRide}:{legs:Leg[];lookup:(id:stri
     if(host&&b)host.scrollLeft=Math.max(0,b.offsetLeft+b.offsetWidth/2-host.clientWidth/2);
   },[day]);
   if(!plan)return null;
-  const current=plan.days[day],start=plan.schedule?.startDate;
+  const current=plan.days[day],start=plan.schedule?.startDate,tip=current&&currentReminder(current,day,result);
   const issues=tripChecks(plan,result);
   const checks=issues.filter(c=>c.day>0&&c.day<=plan.days.length);
   return <>
@@ -121,7 +122,7 @@ export function TransportBoard({legs,lookup,newRide}:{legs:Leg[];lookup:(id:stri
             <span>{v.why}</span><Icon name="chevron-right" size={12}/></button>)}</div>}
         <div className="qds-context">
           <strong>当天准备</strong>
-          {current.advice?.tip&&<p>{current.advice.tip}</p>}{current.advice?.base&&<p><Icon name="bed" size={14}/>{current.advice.base}</p>}
+          {tip&&<p>{tip}</p>}{current.advice?.base&&<p><Icon name="bed" size={14}/>{current.advice.base}</p>}
           {current.advice?.food&&<p><Icon name="fork-knife" size={14}/>{current.advice.food}</p>}
         </div>
         <button type="button" className="qds-summary-link" onClick={()=>mapDay(day)}><Icon name="map" size={14}/>当天路线<Icon name="chevron-right" size={13}/></button>

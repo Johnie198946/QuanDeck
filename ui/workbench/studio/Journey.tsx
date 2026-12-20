@@ -1,3 +1,4 @@
+import {currentReminder} from '../../../src/data/tripReminders';
 import {useState,useMemo,useRef} from 'react';
 import {Icon,type IconName} from '../../../src/components/ui/Icon';
 import {newTripItem,type TripItem,type TripDay} from '../../../src/data/tripPlan';
@@ -113,7 +114,7 @@ function Row({item,prev,i,day,onFocus,active,traffic=false}:{item:TripItem;prev?
 }
 export function DayAdvice({day,index}:{day:TripDay;index:number}){
   const {result,plan}=useStudio();
-  const {base,food,tip}=day.advice||{};
+  const {base,food}=day.advice||{},tip=currentReminder(day,index,result);
   const checks=plan?tripChecks(plan,result).filter(r=>r.day===index+1):[];
   return <>{(base||food||tip)&&<div className="qds-advice">
     {food&&<p><Icon name="fork-knife" size={15}/>{food}</p>}{base&&<p><Icon name="bed" size={15}/>{base}</p>}{tip&&<p><Icon name="bulb" size={15}/>{tip}</p>}

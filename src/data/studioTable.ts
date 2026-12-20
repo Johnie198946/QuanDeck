@@ -1,3 +1,4 @@
+import {currentReminder} from './tripReminders';
 import {currentVenues} from './venueUpdate';
 import type {KnowledgeNote} from './knowledgeNotes';
 import type {TripItem} from './tripPlan';
@@ -14,7 +15,7 @@ export function tripRows(note:KnowledgeNote){
   const {projectTripPlan:plan,studio}=note,result=studio&&planResult(studio);
   const ledger=budgetFor(plan,result),places=studio?currentVenues(plan,studioPlaces(studio)):[];
   const rows=(plan?.days||[]).flatMap((day,i)=>{
-    const date=travelDay(plan?.schedule?.startDate,i);
+    const date=travelDay(plan?.schedule?.startDate,i),tip=currentReminder(day,i,result);
     const events=day.items.map((item,k)=>{
       const {journey:j,visitTime:t}=item,prev=day.items[k-1];
       const position=places.find(place=>place.key===j?.placeKey);
@@ -30,7 +31,7 @@ export function tripRows(note:KnowledgeNote){
         type:j&&modeName[j.mode],name:item.title,from:j?.from,to:j?.to,body:item.body,price,missing,pending,
         basis:service?.timetable||(service?.operator?'运营方班次':service?'同日参考':j?.basis==='dated'?'有日期出处':j?.basis==='reference'?'参考':'建议'),
         fare:price?money(price)+' / '+priceBasis[price.unit]:pending?.lead?.includes('超过原票')?pending.lead:j?.fare,backup:j?.backup,sources,ref,service,connection,gap,transfer:legNotice(item,prev)?.text,
-        stay:day.advice?.base,food:day.advice?.food,tip:day.advice?.tip,map:directions(item),position};
+        stay:day.advice?.base,food:day.advice?.food,tip,map:directions(item),position};
     });
     return events;
   });
