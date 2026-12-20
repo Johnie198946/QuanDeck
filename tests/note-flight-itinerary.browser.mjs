@@ -67,7 +67,7 @@ try{
  const search=modal.getByRole('button',{name:'搜索航班',exact:true});
  assert.doesNotMatch(await modal.innerText(),/Google Flights|KAYAK|供应商报价设置|SerpApi|演示/);
  await search.click();
- await modal.getByRole('alert').filter({hasText:'连接 Agent'}).waitFor();
+ await modal.getByRole('alert').filter({hasText:'请在 QuanDeck 桌面端搜索航班。'}).waitFor();
  assert.equal(page.context().pages().length,1);
  await page.evaluate(()=>{
    window.flightQueries=[];
@@ -83,7 +83,7 @@ try{
    }};
  });
  await search.press('Enter');
- await modal.getByRole('status').filter({hasText:'Agent 正在查询'}).waitFor();
+ await modal.getByRole('status').filter({hasText:'正在查询航班'}).waitFor();
  await modal.getByLabel('人数',{exact:true}).selectOption('2');
  await search.click();
  await modal.getByText('两位旅客的票价仍需核实。').waitFor();

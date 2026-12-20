@@ -1,0 +1,186 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {randomUUID} from 'node:crypto';
+import {egoFlights,farePage,flightCards} from './app/ego-flights.mjs';
+import {lookupFlightReferences} from './app/flight-booking.mjs';
+import {composeStudio} from './app/travel-studio.mjs';
+import {outputGuide} from './app/travel-contract.mjs';
+import {flightGuide} from './app/travel-flights.mjs';
+
+const date='2035-12-30',returnDate='2036-01-05';
+const query={from:['AAA'],to:['BBB','CCC'],date,returnDate,adults:2,nonstop:true,cabin:1};
+const first={from:'AAA',to:'BBB',departure:date+'T22:55',arrival:'2035-12-31T01:10',airline:'测试航司',number:'QA111',
+  minutes:135,stop:'直航',total:1111,round:true};
+const back={...first,from:'BBB',to:'AAA',departure:returnDate+'T11:55',arrival:returnDate+'T14:10',number:'QA222',total:2034};
+const checkedAt='2035-11-01T00:00:00Z';
+const cards=flightCards(query,[first],[[back]],checkedAt);
+const search=(overrides={})=>({mode:'flights',requestId:randomUUID(),noteId:randomUUID(),revision:5,question:'两个人，直飞',
+  flight:{...query,round:true,...overrides}});
+const unexpected=()=>assert.fail('no general travel work should be started');
+const host=(extras={})=>({current:()=>true,signal:new AbortController().signal,findBrowser:async()=>'ego-browser',
+  assist:unexpected,photos:unexpected,evidence:unexpected,shuttles:unexpected,locate:unexpected,...extras});
+
+test('one exact availability link includes dates, passengers, cabin and airport constraints only',()=>{
+  const url=new URL(farePage({...query,from:['HND'],to:['DMK'],cabin:3,context:'unrelated'}));
+  assert.equal(url.origin,'https://hk.trip.com');
+  assert.deepEqual(Object.fromEntries(url.searchParams),{dcity:'TYO',acity:'BKK',ddate:date,triptype:'rt',class:'c',
+    quantity:'2',locale:'zh-HK',curr:'HKD',rdate:returnDate,nonstoponly:'on',dairport:'HND',aairport:'DMK'});
+  const ow=new URL(farePage({...query,returnDate:undefined,nonstop:false}));
+  assert.equal(ow.searchParams.get('triptype'),'ow');
+  assert.ok(!ow.searchParams.has('rdate')&&!ow.searchParams.has('nonstoponly'));
+});
+
+test('round trips only use the actual paired total, never a first-leg estimate or a reverse fare',()=>{
+  const [card]=cards;
+  assert.equal(card.checkedAt,checkedAt);
+  const [offer]=card.offers;
+  assert.equal(offer.price,2034);assert.equal(offer.currency,'HKD');assert.equal(offer.priceBasis,'2 人往返总价');
+  assert.equal(offer.segments[0].arrival,'2035-12-31T01:10');
+  assert.equal(offer.returnSegments[0].number,'QA222');
+  assert.equal(offer.sourceUrl,farePage(query));
+  for(const row of [undefined,{...back,round:false},{...back,total:0},{...back,total:NaN},{...back,from:'CCC'},
+    {...back,departure:date+'T11:55'},{...back,stop:'於中途站停留2小時'}]){
+    const partial=flightCards(query,[first],[[row]],checkedAt);
+    assert.equal(partial[0].offers[0].price,undefined);
+  }
+  for(const row of [{...first,from:'DDD'},{...first,to:'DDD'},{...first,departure:date+'T27:30'},
+    {...first,departure:'2035-11-31T09:10'},{...first,stop:'於中途站停留1小時'}]){
+    assert.deepEqual(flightCards(query,[row],[[back]],checkedAt),[]);
+  }
+  const one=flightCards({...query,returnDate:undefined},[{...first,round:false}]);
+  assert.equal(one[0].offers[0].price,1111);assert.equal(one[0].offers[0].priceBasis,'2 人单程总价');
+});
+
+test('connections keep the stop count, overnight airport times and flight numbers, never a fictitious direct leg',()=>{
+  const route={...query,date:'2035-12-31',nonstop:false,returnDate:undefined};
+  const row={...first,departure:route.date+'T22:55',arrival:'2036-01-01T07:10',stop:'於测试城停留2小時',
+    round:false,connection:['22:55','AAA 测试机场','测试航司 QA11','飛行時間：2小時','00:55','1月1日','DDD 中转站',
+      '於测试城轉機 2小時','02:55','1月1日','DDD 中转站','测试航司 QA12','飛行時間：4小時15分','07:10','1月1日','BBB 机场'].join('\n\n')};
+  const offer=flightCards(route,[row])[0].offers[0];
+  assert.equal(offer.stops,1);assert.equal(offer.via,'测试城');
+  assert.equal(offer.segments[0].arrival,'2036-01-01T00:55');
+  assert.equal(offer.segments.at(-1).number,'QA12');
+  const changed={...row,connection:row.connection.replace('DDD 中转站','EEE 中转站')};
+  assert.equal(flightCards(route,[changed])[0].offers[0].segments,undefined);
+  assert.equal(flightCards({...route,nonstop:true},[row]).length,0);
+});
+
+test('browser adapter shows a verified preview before pairing, reads stderr and closes only its own space',async()=>{
+  const events=[];
+  let space;
+  const run=async(binary,[mode,flag,script],options)=>{
+    assert.equal(binary,'ego-browser');assert.equal(mode,'nodejs');assert.equal(flag,'-e');
+    assert.ok(options.timeout<=22000);
+    assert.doesNotMatch(script,/private words|process\.env|analytics|password/);
+    const name=script.match(/TaskSpace\("([^"]+)"\)/)?.[1];
+    space??=name;assert.ok(space&&space===name);
+    if(script.includes('task.finish')){events.push('close');return {}}
+    const start=script.includes('createTaskSpace');
+    events.push(start?'list':'match');
+    return {stderr:'[notice]\nQUANDECK_FLIGHTS '+JSON.stringify(start?[first]:[{number:'QA111',returns:[back]}])+'\n[ready]'};
+  };
+  const result=await egoFlights(query,{run,binary:'ego-browser',progress:preview=>{
+    events.push('preview');assert.equal(preview[0].offers[0].price,undefined);
+  }});
+  assert.deepEqual(events,['list','preview','match','close']);
+  assert.equal(result.cards[0].offers[0].price,2034);
+  let closed=0;
+  const controller=new AbortController();
+  await assert.rejects(egoFlights(query,{binary:'ego-browser',signal:controller.signal,run:async(b,args,o)=>{
+    if(args[2].includes('task.finish')){closed++;assert.equal(o.signal,undefined);return {}}
+    controller.abort();throw Error('stopped');
+  }}),/abort/i);
+  assert.equal(closed,1);
+});
+
+test('timeouts keep real timetables and an unavailable website produces no invented cards',async()=>{
+  const missing=await egoFlights(query,{binary:'ego-browser',run:async()=>{throw Error('unavailable')}});
+  assert.equal(missing.cards.length,0);assert.equal(missing.url,farePage(query));assert.match(missing.message,/Ego Lite/);
+  const partial=await egoFlights(query,{binary:'ego-browser',run:async(_,args)=>{
+    if(args[2].includes('createTaskSpace'))return {stdout:'QUANDECK_FLIGHTS '+JSON.stringify([first])};
+    throw Error('not ready');
+  }});
+  assert.equal(partial.cards[0].offers[0].departure,first.departure);
+  assert.equal(partial.cards[0].offers[0].price,undefined);
+});
+
+test('a complete request only goes through Ego Lite without a configured model, preserving the revision and actual progress',async()=>{
+  const input=search(),events=[];
+  const receipt=await composeStudio(input,host({progress:e=>events.push(e),lookup:async(q,{binary,progress})=>{
+    assert.deepEqual(q,query);assert.equal(binary,'ego-browser');
+    progress(flightCards(query,[first],undefined,checkedAt));
+    return {cards,url:farePage(q),message:''};
+  }}));
+  assert.equal(receipt.requestId,input.requestId);assert.deepEqual(receipt.sourceIds,[input.noteId+'@5']);
+  assert.equal(receipt.stats.length,0);assert.equal(receipt.shape.flightCards[0].offers[0].price,2034);
+  assert.equal(receipt.shape.sources.length,1);assert.equal(receipt.shape.days.length,0);
+  assert.match(events[0].flightSummary,/AAA → BBB\/CCC.*2035-12-30.*2036-01-05.*2 人.*直飞/);
+  assert.equal(events[1].flightCards[0].offers[0].price,undefined);
+  const form=await lookupFlightReferences({...query,from:'AAA',to:'BBB'},host({lookup:async q=>{
+    assert.deepEqual(q.to,['BBB']);return {cards,message:''};
+  }}));
+  assert.deepEqual(form.card,cards[0]);
+});
+
+test('missing or invalid conditions are handled locally with no search, general model call or stale delivery',async()=>{
+  for(const [change,word] of [[{from:[]},'出发'],[{to:[]},'飞到'],[{date:undefined},'哪天出发'],[{returnDate:undefined},'哪天返程'],
+    [{returnDate:'2035-05-12'},'早于'],[{date:'2020-01-01'},'过去'],[{from:['BBB']},'重合']]){
+    const r=await composeStudio(search(change),host({findBrowser:unexpected}));
+    assert.ok(r.shape.answer.includes(word));assert.equal(r.shape.flightCards,undefined);
+  }
+  assert.match((await composeStudio(search(),host({findBrowser:async()=>undefined}))).shape.answer,/Ego Lite/);
+  await assert.rejects(composeStudio(search({from:['ABC" ;']}),host()),/航线/);
+  await assert.rejects(composeStudio(search({adults:12}),host()),/人数/);
+  let valid=true;
+  await assert.rejects(composeStudio(search(),host({current:()=>valid,lookup:async()=>{valid=false;return {cards,message:''}}})),/更改或移除/);
+});
+
+test('recent timing and price comparisons use only the matching prior receipt, rechecks never reuse it',async()=>{
+  const at=new Date().toISOString(),previousFlightId=randomUUID();
+  const later={...back,number:'QA300',departure:returnDate+'T18:00',arrival:returnDate+'T20:15',total:2400};
+  const prior=flightCards(query,[first],[[back,later]],at);
+  for(const [question,price] of [['返程晚一点',2400],['最便宜的',2034],['回程最早',2034]]){
+    const input={...search(),question,previousFlightId};
+    const out=await composeStudio(input,host({findBrowser:unexpected,previousFlights:(id,turn)=>{
+      assert.equal(input.noteId,id);assert.equal(previousFlightId,turn);return prior;
+    }}));
+    assert.match(out.shape.answer,/刚才查到/);
+    assert.equal(out.shape.flightCards[0].checkedAt,at);
+    assert.equal(out.shape.flightCards[0].offers[0].price,price);
+  }
+  for(const [question,change] of [['重新查一下',{}],['返程晚一点',{adults:1}],['最便宜的',{checkedAt:'2020-01-01T00:00:00Z'}]]){
+    let calls=0;
+    await composeStudio({...search(),question,previousFlightId},host({previousFlights:()=>[{...prior[0],...change}],
+      lookup:async()=>{calls++;return {cards,message:''}}}));
+    assert.equal(calls,1);
+  }
+});
+
+test('complex ticket requirements get one focused prompt and preserve provider approvals and card validation',async()=>{
+  const connection={connectionId:'test-provider',tool:'codex'},approve=()=>false;
+  const input={...search({assisted:true}),context:'之前要求两人直飞',question:'只看允许托运的航班'};
+  const agentReply='有一组可选航班。';
+  let calls=0;
+  const result=await composeStudio(input,host({connection,findBrowser:unexpected,askAgentPermission:approve,
+    assist:async(req,_,opts)=>{
+      calls++;
+      assert.equal(req.noteThread.channel,'flights');
+      assert.equal(opts.askAgentPermission,approve);
+      assert.match(req.prompt,/Ego Lite/);assert.match(req.prompt,/之前要求两人直飞/);assert.match(req.prompt,/只看允许托运的航班/);
+      assert.doesNotMatch(req.prompt,/实景图|profiles|日帰り|行程手册|逐日画图/);
+      return {projectId:req.projectId,requestId:req.requestId,connectionId:connection.connectionId,tool:connection.tool,
+        contextPolicy:'new-agent-session',toolPolicy:'agent-defaults',sourceSessionId:'synthetic',output:{answer:agentReply}};
+    },
+    readAgentTravelReply:()=>({reply:agentReply,travelCards:[
+      {...cards[0],date:'2035-12-24'},cards[0],{...cards[0],to:'DDD'},
+      {...cards[0],offers:[{...cards[0].offers[0],returnSegments:undefined}]}
+    ]})
+  }));
+  assert.equal(calls,1);assert.equal(result.stats[0].policy,'agent-defaults');
+  assert.equal(result.shape.flightCards.length,2);
+  assert.equal(result.shape.flightCards[0].offers[0].price,2034);
+  assert.equal(result.shape.flightCards[1].offers[0].price,undefined);
+  assert.ok(flightGuide(date).length<outputGuide('plan',date).length/2);
+  assert.match(outputGuide('plan',date),/逐日画图/);
+  assert.doesNotMatch(outputGuide('consult',date),/逐日画图|returnSegments/);
+});

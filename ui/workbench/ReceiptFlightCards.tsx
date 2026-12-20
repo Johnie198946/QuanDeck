@@ -36,7 +36,7 @@ export function ReceiptFlightCards({result,receipt,onSave,inline=false,savedQuer
     </header>
     {!result.offers.length && result.queryText && <div className="qfc-agent-query">{result.queryText}</div>}
     {receipt?.projectId && receipt.taskId && result.offers.length ? <SaveProjectFlightScope>{options}</SaveProjectFlightScope> : options}
-    {inline&&(savedQuery||result.checkedAt)&&<small className="qfc-saved-query">{[savedQuery?'已保存的查询':'',
+    {(inline&&savedQuery||result.checkedAt)&&<small className="qfc-saved-query">{[savedQuery?'已保存的查询':'',
       result.checkedAt?'查价于 '+new Date(result.checkedAt).toLocaleString('zh-CN'):undefined].filter(Boolean).join(' · ')}</small>}
     {!inline && canOpen && <button className="qfc-light" type="button" onClick={()=>setPage({})}>{result.offers.length>3?'查看全部 '+result.offers.length+' 个航班':'查看航班'}</button>}
     {page&&<CheckFlightDialog fields={page.manual??fields} onSave={onSave}

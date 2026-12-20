@@ -799,6 +799,13 @@ test('quick travel suggestions and background sources are independent of the vau
     assert.notEqual(pages.sourceSessionId,more.sourceSessionId);
     assert.equal(pages.toolPolicy,'agent-defaults');
     assert.equal(pages.contextPolicy,'new-agent-session');
+    const beforeTickets=reads;
+    const flight=await send('ticket-check','flights');
+    assert.equal(reads,beforeTickets);
+    assert.notEqual(flight.sourceSessionId,original.sourceSessionId);
+    assert.equal(flight.toolPolicy,'agent-defaults');
+    assert.equal(flight.contextPolicy,'new-agent-session');
+    assert.equal((await send('back-to-ideas','idea')).sourceSessionId,original.sourceSessionId);
     assert.equal(bindings.length,1);
     assert.equal(bindings[0][1].sourceSessionId,original.sourceSessionId);
     assert.equal((await send('next-consultation','idea')).sourceSessionId,original.sourceSessionId);

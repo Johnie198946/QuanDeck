@@ -13,14 +13,18 @@ import {budgetFor,expenseMatches,money,priceBasis,expenseType} from './studioBud
 import {travelMapsUrl} from './travelRoute';
 import {usableOpenPoint,railSource} from './maps/publicTrip';
 
-export type StudioMode='note'|'write'|'ideas'|'consult'|'plan'|'explore'|'pictures';
+export type StudioMode='note'|'write'|'ideas'|'consult'|'plan'|'explore'|'pictures'|'flights';
 export interface StudioRequest {
+  previousFlightId?:string;
+  flight?:import('./studioFlights').FlightSearch;
   work?:import('./workNote').WorkRequest;
   mode:StudioMode; requestId:string; noteId:string; revision:number;
   question:string; context?:string; pictures?:string[];
 }
 export interface IdeaAlbumRequest {requestId:string;noteId:string;turnId:string;placeId:string}
 export interface StudioProgress {
+  flightSummary?:string;
+  flightCards?:import('./receiptFlightResults').AgentFlightCard[];
   stage:'searching'|'checking'|'photos'|'rechecking'|'reconciling'|'supplement'|'costs';
   ideas?:[id:string,name:string,region:string,summary:string][];
   details?:boolean;
@@ -98,6 +102,7 @@ export interface JourneyDetail {
 }
 interface TravelDay {name:string;base:string;food:string;tip:string;events:JourneyRow[]}
 export interface StudioShape {
+  flightCards?:import('./receiptFlightResults').AgentFlightCard[];
   answer:string; title:string; area:string; document:string; assumptions:string[]; check:string[];
   sources:TravelSource[]; places:TravelPlaceRow[]; profiles:TravelProfile[];
   start:string; days:TravelDay[]; legs:JourneyRow[]; flights:string[][];
@@ -131,6 +136,7 @@ export interface StudioResult {
   };
 }
 export interface StudioTurn {
+  flight?:import('./studioFlights').FlightSearch;
   reference?:import('./noteDiscussion').NoteReference;
   work?:import('./workNote').WorkSelection;
   id:string;question:string;mode:StudioMode;at:string;result?:StudioResult;error?:string;

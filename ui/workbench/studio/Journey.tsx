@@ -8,6 +8,7 @@ import {TripMap} from '../TripMap';
 import {tripChecks} from '../../../src/data/studioConnections';
 import {TransportBoard,TransportList} from './TransportBoard';
 import {FlightReplies} from './StudioChat';
+import {hasStudioFlights} from '../../../src/data/studioFlights';
 import {Picture} from './Pictures';
 import {useStudio} from './context';
 
@@ -231,7 +232,7 @@ export function Transit(){
       {current.after&&<Neighbor item={current.after} label="下一项"/>}
     </section>}
     {plan&&first&&!planned&&<button type="button" className="qds-action" onClick={()=>chooseRoute(first.id)}>恢复行程起终点</button>}
-    {[...studio.turns].reverse().map(t=>t.result&&t.result.shape.flights.length>0?<FlightReplies key={t.id} result={t.result}/>:null)}
+    {[...studio.turns].reverse().map(t=>t.result&&hasStudioFlights(t.result.shape)?<FlightReplies key={t.id} result={t.result}/>:null)}
     {!(plan&&dateNotice(plan,result))&&result?.ground?.shuttles.map(s=><section className="qds-advice" key={s.source}><h3>预约接驳</h3>
       <p>{s.station} {s.outbound} 至 {s.stop} · 约 {s.duration} 分钟</p>
       {s.slots.map(slot=><p key={slot.dep}>{slot.dep} 发车 · {slot.book} 前预约</p>)}

@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { isAnalysisReceipt, questionRequest } from './assistant-protocol.mjs';
 import { publicKnowledgeUrl } from './knowledge-source.mjs';
+import {egoFlights} from './ego-flights.mjs';
 
 const cabins = ['经济舱', '高端经济舱', '商务舱', '头等舱'];
 const airport = value => typeof value === 'string' && /^[A-Z]{3}$/.test(value);
@@ -9,7 +10,7 @@ const date = value => {
   const time = Date.parse(value);
   return Number.isFinite(time) && new Date(time).toISOString().slice(0, 10) === value;
 };
-function flightParams(query) {
+export function flightParams(query) {
   if (!airport(query?.from) || !airport(query.to) || query.from === query.to || !date(query.date) ||
       (query.returnDate && (!date(query.returnDate) || query.returnDate < query.date))) {
     throw new Error('请检查出发机场、到达机场和日期。');
@@ -102,8 +103,15 @@ function mergeOffers(rows) {
   return offers;
 }
 
-export async function lookupFlightReferences(query, {connection, assist, flightCardSchema, readAgentTravelReply, receiptFlightResults}) {
+export async function lookupFlightReferences(query, {connection, assist, flightCardSchema, readAgentTravelReply, receiptFlightResults,
+  findBrowser,signal,lookup=egoFlights}) {
   const criteria = flightParams(query);
+  const binary=await findBrowser?.();
+  if(binary){
+    const {cards,message,url}=await lookup({...criteria,from:[criteria.from],to:[criteria.to]},{binary,signal});
+    if(cards.length)return {card:cards[0],message};
+    return {message:message+' [查看查询条件]('+url+')'};
+  }
   if (!connection) throw new Error('请在设置中连接用于查询航班的 Agent。');
 
   const {from, to, date, returnDate, adults, cabin, nonstop} = criteria;
@@ -128,6 +136,11 @@ export async function lookupFlightReferences(query, {connection, assist, flightC
     const table = receiptFlightResults({body:reply, request:'查询航班'});
     if (table) cards.push({...table, kind:'flights'});
   }
+  return {message:reply,...matchingFlights(cards,criteria)};
+}
+
+export function matchingFlights(cards,criteria) {
+  const {from,to,date,returnDate,adults,cabin,nonstop}=criteria;
   const offers = [];
   const checkedTimes = new Set();
   for (const card of cards) {
@@ -139,7 +152,7 @@ export async function lookupFlightReferences(query, {connection, assist, flightC
       offers.push(row);
     }
   }
-  if (!offers.length) return {message:reply};
+  if (!offers.length) return {};
   const checkedAt = checkedTimes.size === 1 ? [...checkedTimes][0] : undefined;
-  return {message:reply, card:{kind:'flights', from, to, date, returnDate, adults, cabin, directOnly:nonstop, checkedAt, offers:mergeOffers(offers)}};
+  return {card:{kind:'flights', from, to, date, returnDate, adults, cabin, directOnly:nonstop, checkedAt, offers:mergeOffers(offers)}};
 }

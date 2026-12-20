@@ -13,6 +13,7 @@ import {createStudio,submitStudio} from '../../../src/data/studioStore';
 import {FoldActions} from '../../../src/components/ui/FoldActions';
 import {WritingTools,toolNames,type WritingTool} from '../worknote/WritingTools';
 import {Organize,type OutputType} from '../worknote/Organize';
+import {isTripFlightSearch} from '../../../src/data/studioFlights';
 import {TripSetup} from './TripSetup';
 import {suggestBrief,type TripBrief} from '../../../src/data/tripBrief';
 import {travelIntent,type StudioMode} from '../../../src/data/travelStudio';
@@ -86,7 +87,8 @@ export function StudioStart({open,dispatch,onNotes}:{open:(id:string)=>void;onNo
       open(note.id);
       if(!direct){
         const input=membership&&!trip?requestWork(note,writingDirectory(projectSnapshots,[]),question,draft.tool):undefined;
-        void submitStudio(note,mode,question,undefined,input).catch(error=>toast(error.message,'error'));
+        const flight=trip&&mode==='ideas'&&note.studio&&isTripFlightSearch(note.studio,question);
+        void submitStudio(note,flight?'flights':mode,question,undefined,input).catch(error=>toast(error.message,'error'));
       }
     }catch(error){if(trip)throw error;toast(error instanceof Error?error.message:'笔记未保存，请重试','error')}
     finally{busy(false);lock.current=false}

@@ -4,6 +4,7 @@ import {remainingReview} from '../../../src/data/tripReview';
 import {findVenue} from '../../../src/data/placeContinuity';
 import {useWorkdeck} from '../../../src/state/WorkdeckContext';
 import {checkProposal} from '../../../src/data/tripBrief';
+import {hasStudioFlights,isTripFlightSearch} from '../../../src/data/studioFlights';
 import {SentenceMaker} from '../../../src/components/knowledge/SentenceMaker';
 import {ProgressDialog} from '../ProjectProgress';
 import {WritingTools,toolNames} from '../worknote/WritingTools';
@@ -61,7 +62,8 @@ function studioActivity(job:NonNullable<Job>,turn?:StudioTurn) {
   const suggesting=turn?.mode==='ideas'&&p.stage==='searching';
   const waiting=turn?.mode==='consult'&&p.stage==='searching'&&!p.sources?.length;
   const looking=travel&&!suggesting&&!waiting&&!job.background&&['searching','photos','costs','supplement'].includes(p.stage);
-  const label=suggesting?'正在推荐地点和玩法':waiting?'正在处理旅行问题':job.background?(p.coversReady?'正在核对地点资料':'正在找封面和资料'):
+  const label=turn?.mode==='flights'?(p.flightCards?.length?(p.flightCards[0].returnDate?'正在核对返程和总价':'正在核对航班号'):p.provider==='Ego Lite'?'正在用 Ego Lite 查航班':'正在核对航班条件'):
+    suggesting?'正在推荐地点和玩法':waiting?'正在处理旅行问题':job.background?(p.coversReady?'正在核对地点资料':'正在找封面和资料'):
     p.stage==='searching'&&travel?'正在查找旅行资料':progressLabel[p.stage];
   const detail=p.stage==='rechecking'&&p.reviewCount?p.reviewCount+' 项':
     p.stage==='photos'&&p.photoCount?p.photoCount+' 张':p.stage==='supplement'&&p.missing?p.missing+' 处':undefined;
@@ -107,7 +109,7 @@ function Responses({result}:{result:StudioResult}){
       <summary>{a} – {b}　{title||modeName[m]}<small>{from} → {to} · {basis==='dated'?'有日期来源':basis==='reference'?'参考时刻':'建议'}</small></summary>
       <p>{info}</p>{fee&&<p>{fee}</p>}{backup&&<p>{backup}</p>}{referenceSources(s.sources,sources).map(([id,name,url])=><a key={id} href={url} target="_blank" rel="noreferrer">{name} ↗</a>)}
     </details>)}
-    {!!s.flights.length&&<button className="qds-action" type="button" onClick={()=>go('traffic')}><Icon name="plane" size={14}/>查看 {s.flights.length} 个航班</button>}
+    {hasStudioFlights(s)&&<FlightReplies result={result}/>}
     {s.tables.map((t,i)=><details className="qds-leg-answer" key={i} open><summary>{t.label} · {t.printed}</summary>
       {t.directions.map(([dir,slots],k)=><p key={k}>{dir}　{slots.join('　')}</p>)}</details>)}
   </>;
@@ -115,6 +117,8 @@ function Responses({result}:{result:StudioResult}){
 
 export function FlightReplies({result}:{result:StudioResult}){
   const s=result.shape;
+  if(s.flightCards?.length)return <>{s.flightCards.map((card,index)=>
+    <ReceiptFlightCards key={index} result={{...card,directOnly:!!card.directOnly}}/>)}</>;
   const keys=[...new Set(s.flights.map(f=>JSON.stringify(f.slice(2,5))))];
   return <>{keys.map(key=>{
     const list=s.flights.filter(f=>JSON.stringify(f.slice(2,5))===key);
@@ -194,7 +198,7 @@ function Reply({turn,live}:{turn:StudioTurn;live?:Job}){
   const received=useRef(false);
   useLayoutEffect(()=>{if(live?.progress.text)received.current=true;},[live?.progress.text]);
   const answer=s?.answer||'';
-  const display=useVisibleReply(answer,!!receipt&&fresh.current&&!received.current);
+  const display=useVisibleReply(answer,!!receipt&&fresh.current&&!received.current&&turn.mode!=='flights');
   const typing=display!==answer;
   const doc=!!s&&(!!s.document||!!s.days.length);
   const active=turn.applied&&(turn.mode==='plan'?studio.activePlanId===turn.id:
@@ -203,7 +207,8 @@ function Reply({turn,live}:{turn:StudioTurn;live?:Job}){
   const retry=()=>{
     const setup=studio.trip&&studio.turns[0]?.id===turn.id&&turn.question===studio.seed;
     const quick=turn.mode==='consult'&&!turn.reference&&(setup||placeIdeaIntent(turn.question));
-    ask(quick?'ideas':turn.mode,turn.question,undefined,{reference:turn.reference});
+    const flight=turn.mode==='consult'&&!turn.reference&&isTripFlightSearch(studio,turn.question);
+    ask(flight?'flights':quick?'ideas':turn.mode,turn.question,undefined,{reference:turn.reference});
   };
   const vote=(v:'up'|'down')=>void editStudio(note.id,(_,s)=>{
     const t=s.turns.find(t=>t.id===turn.id);
@@ -213,6 +218,8 @@ function Reply({turn,live}:{turn:StudioTurn;live?:Job}){
     <div className="qds-me">{turn.reference&&<ReferencePreview value={turn.reference}/>}{!!turn.imageCount&&<small>时刻表 · {turn.imageCount} 张</small>}{turn.question}</div>
     {live&&p&&!receipt?<div className="qds-progress" aria-busy="true">
       <Author name={p.provider}/>
+      {!live.cancelled&&p.flightSummary&&!p.flightCards?.length&&<p className="qds-meta">{p.flightSummary}</p>}
+      {!live.cancelled&&p.flightCards?.map((card,i)=><ReceiptFlightCards key={i} inline result={{...card,directOnly:!!card.directOnly}}/>)}
       <WebSearch startedAt={turn.at} rows={p.preview?.shape.sources??p.sources} searching={activity?.looking} defaultOpen={activity?.looking}
         label={activity?.looking?[activity.label,activity.detail].filter(Boolean).join(' · '):undefined}/>
       {p.text&&<StreamingResponse text={p.text} className="qds-stream" active={!live.cancelled&&!live.background}><ResultMarkdown text={streamingMarkdownPreview(p.text)}/></StreamingResponse>}
@@ -228,7 +235,7 @@ function Reply({turn,live}:{turn:StudioTurn;live?:Job}){
         <summary>{draftDayLabel(p)}</summary>
         {p.outline.map((v,i)=><p key={i}>{i+1}　{v}</p>)}</details>}
     </div>:receipt&&s?<div className="qds-answer" data-fresh={fresh.current||undefined}>
-      <Author name={receipt.stats[0]?.provider} turn={turn}/>
+      <Author name={receipt.stats[0]?.provider??(receipt.mode==='flights'&&s.flightCards?.length?'Ego Lite':undefined)} turn={turn}/>
       <WebSearch rows={s.sources}/>
       <StreamingResponse text={display} active={typing}>
         <ResultMarkdown text={typing?streamingMarkdownPreview(display):display}/>
@@ -276,13 +283,14 @@ export function StudioChat({hidden,job,close,quote,clear}:{hidden:boolean;job:Jo
   const travel=studio.kind==='travel'||travelIntent(text),busy=!!job;
   const chat=useWorkspaceChat();
   const send=(action?:StudioMode)=>{
-    const choice=action||(reference?'note':tool==='photo'&&travel?'explore':tool?'note':planIntent(text)?'plan':
+    const flight=!action&&!tool&&!reference&&!quote&&isTripFlightSearch(studio,text);
+    const choice=action||(flight?'flights':reference?'note':tool==='photo'&&travel?'explore':tool?'note':planIntent(text)?'plan':
       !travel?'note':!quote&&placeIdeaIntent(text)?'ideas':'consult');
     const q=text.trim()||(choice==='write'?'把对话和我的想法整理成一篇完整文档。':
       choice==='plan'?'结合我的想法和已选地点给出逐日行程建议，核对路线、费用和衔接。':
       choice==='explore'?'根据我想玩的，找 6 个值得去的地点，带上真实照片和玩法。':'');
     if(!q||busy){field.current?.focus();return}
-    if(chat&&!action&&!tool&&!quote&&!reference&&routesToWorkspace(q,'note')){
+    if(chat&&!action&&!tool&&!quote&&!reference&&!flight&&routesToWorkspace(q,'note')){
       chat.ask(q,{noteId:note.id});change('');return;
     }
     const prefix=tool==='photo'?'找真实配图和原始链接，附照片来历与简要说明。':tool==='research'?'请查找相关资料，核实出处，列出原文链接。':'';

@@ -94,9 +94,11 @@ try{
     if(home)await prompt.press('Enter');
     else await button('一起梳理').click();
     const setup=page.getByRole('dialog',{name:'旅行条件'});
-    await setup.getByText('日期灵活').click();
+    await setup.getByRole('button',{name:/出行日期/}).click();
+    await setup.getByRole('button',{name:'日期灵活',exact:true}).click();
     await setup.getByLabel('共几天').fill('12');
-    await setup.getByText('两个人').click();
+    await setup.getByRole('button',{name:/同行人/}).click();
+    await setup.getByRole('button',{name:'两个人',exact:true}).click();
     await setup.getByText('开始梳理').click();
     await page.waitForFunction(()=>window.requests.length===1);
     const input=await page.evaluate(()=>window.requests[0]);
@@ -300,7 +302,8 @@ try{
       await button('发送').click();
       await pending.locator('time').waitFor();
       assert.equal(await pending.locator('[data-slot="web-search-skeleton"]').count(),0);
-      assert.equal(await page.evaluate(()=>window.requests[2].mode),'consult');
+      assert.equal(await page.evaluate(()=>window.requests[2].mode),'flights');
+      assert.deepEqual(await page.evaluate(()=>window.requests[2].flight.from),[]);
       await page.evaluate(()=>window.finish());
       await page.locator('.qds-turn').last().locator('.qds-answer').waitFor();
       await field.fill('再看一下海湾公园');

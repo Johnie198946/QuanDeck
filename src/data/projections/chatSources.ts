@@ -125,7 +125,8 @@ export function noteSources(data:WorkspaceData,query:Query) {
         if(comment)add('turn:'+t.id,'answer',s.title||note.title,comment,at,{status:t.applied?'已采用':'历史回答'});
         for(const [i,leg] of (s.legs??[]).entries())add(t.id+':leg:'+i,'place',leg[3]||note.title,
           join(leg[0],leg[1],leg[4],leg[5],leg[6],leg[9]),at,{travel:true,status:'历史交通建议'});
-        for(const [i,f] of (s.flights??[]).entries())add(t.id+':flight:'+i,'place',note.title,f.join(' '),at,{travel:true,status:'历史候选航班，未核价'});
+        const flights=s.flightCards?.length?s.flightCards.map(card=>cardEvidence([card])):(s.flights??[]).map(f=>f.join(' '));
+        for(const [i,f] of flights.entries())add(t.id+':flight:'+i,'place',note.title,f,at,{travel:true,status:'历史候选航班，未核价'});
         for(const [i,e] of (budget?.prices??[]).entries())add(t.id+':cost:'+i,'place',e.label,
           join(e.currency+' '+e.low+'–'+e.high,e.unit,e.note),at,{travel:true,status:'历史报价'});
       }

@@ -48,7 +48,7 @@ function isoDate(s:unknown) {
   const parsed=new Date(v+'T00:00:00Z');
   if(Number.isFinite(+parsed)&&parsed.toISOString().slice(0,10)===v)return v;
 }
-function dateIn(s:string,createdAt?:string) {
+export function flightDateIn(s:string,createdAt?:string) {
   const cal=/\b(\d{4})\s*[-/年]\s*(\d{1,2})\s*[-/月]\s*(\d{1,2})(?!\d)(?:日|号)?/.exec(s);
   if(cal)return isoDate([cal[1],cal[2].padStart(2,'0'),cal[3].padStart(2,'0')].join('-'));
   const relative=/(下周|下星期|下礼拜|本周|这周)([一二三四五六日天])|(明天|明日|后天|今天|今日|tomorrow|today)/i.exec(s);
@@ -249,7 +249,7 @@ function legacyTables(body:string):ReceiptFlightOption[] {
       if((timingCells.match(clock)?.length||0)>2)continue;
       const option=legacyOption(air,timingCells,row[elapsed]||'',row[fare]||'',row[stops]||'');
       if(option && (option.flightNumber || option.departure || option.arrival)){
-        const stated=dateIn(row[date]||'');
+        const stated=flightDateIn(row[date]||'');
         if(stated && option.departure)option.departure=stamp(option.departure,stated);
         if(!option.priceBasis && /单程|one.way/i.test(h[fare]||''))option.priceBasis='单程参考价';
         if(!option.priceBasis && /往返|round.trip/i.test(h[fare]||''))option.priceBasis='往返参考价';
@@ -280,7 +280,7 @@ function flightBullets(body:string) {
     const carrier=scheduled?[carrierWords.test(name)?name:'',numbers[0]].join(' '):head;
     const o=legacyOption(carrier,item[1],'',item[1],item[1]); if(!o)continue;
     if(!o.flightNumber && !o.departure && !directList)continue;
-    const day=dateIn(item[1]);
+    const day=flightDateIn(item[1]);
     if(day && o.departure)o.departure=stamp(o.departure,day);
     if(directList && o.stops===undefined && !o.via)o.stops=0;
     o.sourceUrl=safeDiscussionUrl(/\[[^\]]+\]\((https?:\/\/[^)\s]+)\)/.exec(raw)?.[1])??undefined;
@@ -364,7 +364,7 @@ export function receiptFlightResults({body,request='',context='',createdAt,struc
     if(explicit && (!stated || stated===known || context.includes(stated+' '+explicit)))return explicit;
     return stated||known;
   }
-  const travelDate=card?.date||dateIn(request,createdAt)||dateIn(context,createdAt)||dateIn(body,createdAt);
+  const travelDate=card?.date||flightDateIn(request,createdAt)||flightDateIn(context,createdAt)||flightDateIn(body,createdAt);
   const query=[request,text(body),context].join('\n');
   const adults=query.match(/\b([1-9])\s*(?:名|位|个)?\s*(?:成人|成年人|adults?\b)/i)?.[1];
   const fareClass=query.match(/(?:高端|超级|特选|豪华)经济舱|超经舱|经济舱|商务舱|头等舱|\bpremium economy\b|\beconomy (?:class|cabin)\b|\bbusiness class\b|\bfirst class\b/i)?.[0];

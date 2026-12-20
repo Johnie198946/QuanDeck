@@ -3,6 +3,7 @@ import {relayNoteQuestion,readPublicKnowledgeSource,readPublicStoryImage} from '
 import {outputGuide,unpack,galleryGuide} from './travel-contract.mjs';
 import {readTravelReceipt,publicLink,previewIdeas,previewSources} from './travel-receipt.mjs';
 import {readIdeas,attachIdeaArticles,findIdeaSources,addedIdeaPages} from './travel-ideas.mjs';
+import {composeFlights} from './travel-flights.mjs';
 import {gatherIdeaCovers} from './travel-idea-photos.mjs';
 import {publicStops} from './travel-locations.mjs';
 import {photoGuide,shapePictures} from './travel-sight.mjs';
@@ -30,13 +31,14 @@ function preview(text) {
 
 // An agent reply remains a note reply. Reuse the selected provider, conversation,
 // approval callback, cancellation, source binding and receipt check on EVERY pass.
-export async function composeStudio(input,{connection,assist,signal,askAgentPermission,progress=()=>{},current,
+export async function composeStudio(input,{connection,assist,signal,askAgentPermission,progress=()=>{},current,findBrowser,lookup,previousFlights,readAgentTravelReply,
   railCache,nativeImage,parseWorkAnswer,readCardMedia,evidence=enrich,photos=input?.mode==='ideas'?gatherIdeaCovers:gatherGalleries,locate=publicStops,probe,shuttles=enrichShuttles,reader=readPublicKnowledgeSource}) {
   const {mode,noteId,requestId,revision,question,context=''}=input || {};
   const ideas=mode==='ideas';
-  if(!['note','write','ideas','consult','explore','plan','pictures'].includes(mode) ||
+  if(!['note','write','ideas','consult','explore','plan','pictures','flights'].includes(mode) ||
+     (mode==='flights'&&(input.work||typeof question!=='string'||!question.trim()||question.length>6000))||
      !Number.isSafeInteger(revision)||revision<0||typeof context!=='string'||context.length>12000) throw Error('本轮笔记参数无效。');
-  if(!connection?.connectionId)throw Error('请在设置中选择已连接的默认 Agent。');
+  if(mode!=='flights'&&!connection?.connectionId)throw Error('请在设置中选择已连接的默认 Agent。');
   const guard=(starting=false)=>{
     signal.throwIfAborted();
     if(!current(noteId,revision,starting)) throw Error('原笔记已更改或移除，请从最新版本继续。');
@@ -44,8 +46,8 @@ export async function composeStudio(input,{connection,assist,signal,askAgentPerm
   // Bind to the current revision at admission. A later author edit keeps the
   // answer attached to its original turn but prevents automatic application.
   guard(true);
-  const agentConnectionId=connection.connectionId;
-  const pictures=shapePictures(input.pictures,connection.tool);
+  const agentConnectionId=connection?.connectionId;
+  const pictures=shapePictures(input.pictures,connection?.tool);
   if ((mode==='pictures')!==!!pictures || pictures===null) throw Error('读图需要已连接的 Codex 和最多 4 张有效 PNG、JPEG 或 WebP 图片。');
   const stats=[];
   const report=(stage,extra={})=>{if(!signal.aborted)progress({stage,provider:connection.tool,...extra})};
@@ -72,14 +74,14 @@ export async function composeStudio(input,{connection,assist,signal,askAgentPerm
         const jobSignal=budget?AbortSignal.any([signal,budget]):signal;
         // Quick recommendations already include the trip brief and recent interests.
         // A previous flight or itinerary session can contain a long research task.
-        const channel=references?'idea-sources':ideas?'travel-ideas':undefined;
+        const channel=references?'idea-sources':ideas?'travel-ideas':mode==='flights'?'flights':undefined;
         const outgoing=channel?{...request,noteThread:{...request.noteThread,channel}}:
           images?.length?{...request,noteImages:images}:request;
         let receipt,lastPreview;
         try{
           receipt=await assist(outgoing,
             e=>{
-              if(references)return;
+              if(references||mode==='flights')return;
               if(stage!=='searching')return report(stage);
               if(!ideas&&mode!=='consult')return report(stage,preview(e?.text));
               if(!e?.text)return;
@@ -104,6 +106,7 @@ export async function composeStudio(input,{connection,assist,signal,askAgentPerm
     if(!output.sourceIds?.includes(noteId+'@'+revision)||output.agentConnectionId!==agentConnectionId) throw Error('回执与当前笔记不匹配。');
     return output;
   }
+  if(mode==='flights')return composeFlights(input,{signal,guard,progress,ask,stats,connection,findBrowser,lookup,previousFlights,readAgentTravelReply,today:dayStr()});
   if(input.work){
     const {workReply}=await import('./worknote-agent.mjs');
     return workReply({action:input.work.action,ask,stats,report,signal,guard,parseWorkAnswer,readCardMedia,

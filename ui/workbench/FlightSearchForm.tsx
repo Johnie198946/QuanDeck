@@ -1,3 +1,4 @@
+import {airportGroups,type AirportGroup} from '../../src/data/flightAirports';
 import {createContext, useContext, useEffect, useId, useState, type ReactNode} from 'react';
 import {createPortal} from 'react-dom';
 import {Icon} from '../../src/components/ui/Icon';
@@ -10,28 +11,6 @@ import './flight-search-form.css';
 export type FlightSearchDraft={
   from:string;to:string;date:string;returnDate:string;round:boolean;adults:number;cabin:number;direct:boolean;
 };
-type AirportGroup={city:string;region:string;aliases:string;airports:[string,string,string][]};
-const airportGroups:AirportGroup[]=[
-  {city:'迪拜',region:'阿联酋',aliases:'Dubai UAE United Arab Emirates',airports:[['DXB','迪拜国际机场','Dubai International'],['DWC','阿勒马克图姆国际机场','Al Maktoum Dubai World Central'],['SHJ','沙迦国际机场','Sharjah International']]},
-  {city:'香港',region:'中国',aliases:'China Hong Kong Hongkong',airports:[['HKG','香港国际机场','Hong Kong International Chek Lap Kok']]},
-  {city:'东京',region:'日本',aliases:'Japan Tokyo',airports:[['HND','羽田机场','Haneda'],['NRT','成田国际机场','Narita']]},
-  {city:'大阪',region:'日本',aliases:'Japan Osaka Kyoto 京都',airports:[['KIX','关西国际机场','Kansai'],['ITM','大阪伊丹机场','Itami']]},
-  {city:'首尔',region:'韩国',aliases:'South Korea Seoul',airports:[['ICN','仁川国际机场','Incheon'],['GMP','金浦国际机场','Gimpo']]},
-  {city:'上海',region:'中国',aliases:'China Shanghai',airports:[['PVG','浦东国际机场','Pudong'],['SHA','虹桥国际机场','Hongqiao']]},
-  {city:'北京',region:'中国',aliases:'China Beijing Peking',airports:[['PEK','首都国际机场','Capital'],['PKX','大兴国际机场','Daxing']]},
-  {city:'广州',region:'中国',aliases:'China Guangzhou Canton',airports:[['CAN','白云国际机场','Baiyun']]},
-  {city:'新加坡',region:'新加坡',aliases:'Singapore',airports:[['SIN','樟宜机场','Changi']]},
-  {city:'阿布扎比',region:'阿联酋',aliases:'Abu Dhabi UAE United Arab Emirates',airports:[['AUH','扎耶德国际机场','Zayed International']]},
-  {city:'多哈',region:'卡塔尔',aliases:'Qatar Doha',airports:[['DOH','哈马德国际机场','Hamad']]},
-  {city:'马斯喀特',region:'阿曼',aliases:'Oman Muscat',airports:[['MCT','马斯喀特国际机场','Muscat International']]},
-  {city:'曼谷',region:'泰国',aliases:'Thailand Bangkok',airports:[['BKK','素万那普国际机场','Suvarnabhumi'],['DMK','廊曼国际机场','Don Mueang']]},
-  {city:'普吉',region:'泰国',aliases:'Thailand Phuket',airports:[['HKT','普吉国际机场','Phuket International']]},
-  {city:'伦敦',region:'英国',aliases:'London UK United Kingdom',airports:[['LHR','希思罗机场','Heathrow'],['LGW','盖特威克机场','Gatwick'],['STN','斯坦斯特德机场','Stansted'],['LTN','卢顿机场','Luton'],['LCY','伦敦城市机场','London City']]},
-  {city:'巴黎',region:'法国',aliases:'Paris France',airports:[['CDG','戴高乐机场','Charles de Gaulle'],['ORY','奥利机场','Orly']]},
-  {city:'纽约',region:'美国',aliases:'New York US USA United States',airports:[['JFK','肯尼迪国际机场','John F. Kennedy'],['LGA','拉瓜迪亚机场','LaGuardia'],['EWR','纽瓦克自由国际机场','Newark Liberty']]},
-  {city:'伊斯坦布尔',region:'土耳其',aliases:'Istanbul Turkey Türkiye',airports:[['IST','伊斯坦布尔机场','Istanbul'],['SAW','萨比哈格克琴国际机场','Sabiha Gokcen']]},
-  {city:'苏黎世',region:'瑞士',aliases:'Zurich Switzerland',airports:[['ZRH','苏黎世机场','Zurich']]},
-];
 const knownCodes=new Set(airportGroups.flatMap(group=>group.airports.map(([code])=>code)));
 let catalogPromise:Promise<AirportGroup[]>|undefined;
 function airportCatalog() {

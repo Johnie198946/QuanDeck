@@ -10,6 +10,7 @@ import {orderedIdeas} from '../../../src/data/placePreview';
 import {visitWindow} from '../../../src/data/maps/studioRoute';
 import {useStudio,message} from './context';
 import {FlightReplies} from './StudioChat';
+import {hasStudioFlights} from '../../../src/data/studioFlights';
 import {PlaceTile} from './Explore';
 import {MoreIdeas,IdeaText} from './IdeaBatch';
 import {iconFor} from './Schedule';
@@ -92,7 +93,7 @@ export function Ideas(){
 export function Bookings(){
   const {note,studio,plan,go,arrange,notify}=useStudio();
   const [working,save]=useState(false);
-  const flights=studio.turns.flatMap(t=>t.result?.shape.flights.length?[t.result]:[]).reverse();
+  const flights=studio.turns.flatMap(t=>t.result&&hasStudioFlights(t.result.shape)?[t.result]:[]).reverse();
   const rows=plan?.days.flatMap((d,i)=>d.items.filter(t=>t.confirmedBooking||t.flight||t.category==='stay'||t.category==='food'||
     t.journey&&['flight','train','bus','boat'].includes(t.journey.mode)||/预订|酒店|旅馆|旅店|预约|住宿/.test(t.title)).map(t=>({i,t})))||[];
   async function toggle(id:string,value:boolean){

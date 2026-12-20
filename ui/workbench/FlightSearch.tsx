@@ -175,7 +175,7 @@ export function FlightSearch({fields,save,reference,chooseReference,initialSelec
     if(busy)return;
     const host=desktopHost();
     if (!host?.lookupFlightReferences) {
-      setError('请在 QuanDeck 桌面端连接 Agent 后搜索航班。');
+      setError('请在 QuanDeck 桌面端搜索航班。');
       return;
     }
     const sequence=++request.current;
@@ -240,7 +240,7 @@ export function FlightSearch({fields,save,reference,chooseReference,initialSelec
     {step==='search'&&<FlightSearchForm value={{from,to,date,returnDate,round,adults,cabin,direct}}
       onChange={changeDraft} onSearch={search} busy={busy} empty={!visibleReference&&!answer&&!busy&&!error}/>}
     {error&&<p className="qd-flight-error" role="alert">{error}</p>}
-    {step==='search'&&<WebSearch searching={busy} label={busy?'Agent 正在查询航班…':undefined}
+    {step==='search'&&<WebSearch searching={busy} label={busy?'正在查询航班…':undefined}
       rows={flightSourceRows(visibleReference)}/>}
     {(referenceRows || step==='return')&&<section className={referenceRows?'qfc-agent-page':undefined} aria-label={referenceRows?'参考航班':'航班搜索结果'}>
       {step==='return'&&leave&&<FlightRow offer={leave} bound="已选去程" />}

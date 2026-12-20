@@ -60,7 +60,14 @@ export function ReceiptFlightOptions({result,receipt,choose,pick,tagFor}:{result
     {rows.map((o,i)=>{
       const from=clockTime(o.departure),to=clockTime(o.arrival),date=o.departure&&o.departure.length>10?o.departure.slice(0,10):result.date;
       const outbound=o.segments?.length ? o.segments[0].from+'–'+o.segments.at(-1)!.to : route;
-      const returning=o.returnSegments?.length ? o.returnSegments[0].from+'–'+o.returnSegments.at(-1)!.to : '';
+      const back=o.returnSegments?.[0],end=o.returnSegments?.at(-1);
+      const returning=back&&end&&o.returnSegments?{
+        times:clockTime(back.departure)+'–'+clockTime(end.arrival),
+        dayOffset:offerDayOffset({...back,arrival:end.arrival}),route:back.from+'–'+end.to,
+        duration:o.returnDurationMinutes?durationText(o.returnDurationMinutes):'时长待核对',
+        carriers:o.returnSegments,carrier:[back.airline,o.returnSegments.map(s=>s.number).filter(Boolean).join(' / ')].filter(Boolean).join(' · '),
+        stops:o.returnSegments.length===1?'直飞':(o.returnSegments.length-1)+' 次中转',
+      }:undefined;
       const source=o.sourceUrl||result.sourceUrl,manual=choose&&manualFields(fields,o);
       const selection=pick && selectReference(result,o,{from:fields.from,to:fields.to});
       const carrier=o.airline.replace(/\s*等航司$/,'');
@@ -69,9 +76,9 @@ export function ReceiptFlightOptions({result,receipt,choose,pick,tagFor}:{result
           <small>{date||'日期待核对'}{source?' · '+sourceName(source):''}</small>
           <SaveProjectFlight receipt={receipt} material={partialMaterial(result,o)}/>
         </div>}
-        date={date?date.slice(5).replace('-','/'): '日期待核对'} bound="出发航班" times={from||to?(from||'待查')+'–'+(to||'待查'):'时间待核对'}
+        date={date?date.slice(5).replace('-','/'): '日期待核对'} bound="出发航班" times={from||to?(from||'待查')+'–'+(to||'待查'):'时间待核对'} returning={returning}
         dayOffset={offerDayOffset(o)} carrier={[o.airline,o.flightNumber].filter(Boolean).join(' · ')} duration={o.durationMinutes?durationText(o.durationMinutes):'时长待核对'}
-        route={[outbound,returning].filter(Boolean).join(' / ')} stops={o.stops===0&&!o.via?'直飞':o.stops!==undefined&&o.stops>0?o.stops+' 次中转':o.via?'转机':'经停待核对'}
+        route={outbound} stops={o.stops===0&&!o.via?'直飞':o.stops!==undefined&&o.stops>0?o.stops+' 次中转':o.via?'转机':'经停待核对'}
         via={o.via==='转机'?undefined:o.via} price={o.price!==undefined&&o.currency?fareText(o.price,o.currency):'价格待核对'} priceBasis={source && o.price!==undefined ? [o.priceBasis,sourceName(source)].filter(Boolean).join(' · ') : o.additionalPrice||o.priceBasis||'参考价'}>
         {o.segments && <FlightSegments segments={o.segments}/>}
         {o.returnSegments && <FlightSegments segments={o.returnSegments}/>}

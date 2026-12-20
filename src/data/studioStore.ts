@@ -14,6 +14,7 @@ import {newTripDay,type TripPlan,type TripItem} from './tripPlan';
 import {checkProposal,checkedBrief,preserveStops,type TripBrief} from './tripBrief';
 import {period} from './tripBrief';
 import {appendIdeaPhotos,canFinishInBackground,placePreview,withOpenedAlbums} from './placePreview';
+import {studioFlightInput} from './studioFlights';
 import {detachedTime} from './guideRecovery';
 import {rescheduleDay,reviewDay,fixedReason,type ShiftOptions} from './dayReflow';
 import {scheduleEntry,rideConflict,invalidateService,plannedVisits,availableTime,routeArrival} from './studioSchedule';
@@ -603,12 +604,14 @@ export async function submitStudio(note:KnowledgeNote,mode:StudioMode,question:s
   if(studioJob(id))throw Error('这篇笔记还有一条回复正在生成。');
   if(reference)checkReference(note,reference);
   const context=reference?referenceContext(work?.context??studioContext(inStudio(note),mode),reference,work?.requiredContextChars):undefined;
+  const tickets=mode==='flights'?studioFlightInput(inStudio(note),user,requestId):undefined;
   const publish=(job?:Job)=>announce(id,requestId,job);
   const ownJob=()=>studioJobs(id)?.find(j=>j.id===requestId);
   publish({id:requestId,progress:{stage:'searching'}});
   const initial:StudioTurn={id:requestId,mode,question:user,at:now(),imageCount:pictures?.length,work:work?.selection,reference,
+    ...tickets&&{flight:tickets.flight},
     ...mode==='plan'&&{basedOnPlan:note.projectTripPlan?.revision??0},
-    ...(mode==='plan'||mode==='ideas')&&{basedOnBrief:note.studio?.briefRevision||0}};
+    ...(mode==='plan'||mode==='ideas'||mode==='flights')&&{basedOnBrief:note.studio?.briefRevision||0}};
   const stopped=()=>{const job=ownJob();return !job||!!job.cancelled};
   let active=false;
   let progressSaved=Promise.resolve();
@@ -633,15 +636,16 @@ export async function submitStudio(note:KnowledgeNote,mode:StudioMode,question:s
       if(current.revision!==note.revision)throw Error('正文已更新，请从最新版本继续。');
       if(reference)checkReference(current,reference);
       if(work&&(!s.work||JSON.stringify(s.work.owner)!==JSON.stringify(work.scope)||JSON.stringify(s.work.refs.map(r=>r.key))!==JSON.stringify(work.selection.refs)))throw Error('项目或参考资料已经改变，请核对后重新发送。');
-      if(!work&&['ideas','consult','explore','plan','pictures'].includes(mode))s.kind='travel';
+      if(!work&&['ideas','consult','explore','plan','pictures','flights'].includes(mode))s.kind='travel';
       s.turns.push({...initial});
     });
     active=true;
     submission?.onSaved?.();
     if(!host?.composeStudio)throw Error('请在新版 QuanDeck 桌面端连接 Agent 后重试。');
     if(stopped())throw Error('已停止');
+    const background=tickets??{context:context??work?.context??studioContext(saved,mode)};
     const result:StudioResult=await host.composeStudio({mode,question:user,noteId:id,revision:saved.revision,
-      requestId,context:context??work?.context??studioContext(saved,mode),pictures,work:work&&{action:work.selection.action}},links=>probeStudioLinks(links,stopped));
+      requestId,...background,pictures,work:work&&{action:work.selection.action}},links=>probeStudioLinks(links,stopped));
     if(stopped())throw Error('已停止');
     if(result.noteId!==id||result.revision!==saved.revision||result.requestId!==requestId||result.mode!==mode||
       !result.sourceIds.includes(id+'@'+saved.revision))throw Error('回复没有匹配到这篇笔记，请重试。');
