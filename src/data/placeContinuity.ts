@@ -164,6 +164,8 @@ export function refinedIdea(candidates:StudioPlace[],idea:StudioPlace){
 export function findVenue(places:StudioPlace[],place:StudioPlace){
   const exact=places.find(p=>p.key===place.key);
   if(exact&&sameVenue(exact,place))return exact;
+  const scheduled=places.find(p=>p.earlierIdea?.key===place.key&&p.earlierIdea.turn===place.turn);
+  if(scheduled)return scheduled;
   const matches=places.filter(p=>sameVenue(p,place));
   return matches.length===1?matches[0]:undefined;
 }

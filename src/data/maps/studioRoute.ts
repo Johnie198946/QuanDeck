@@ -5,7 +5,7 @@ import {tripItemMap} from './tripMapData';
 import {usableOpenPoint,usableTripPoint} from './publicTrip';
 import {sameMapPlace} from './replyMapLayers';
 import {travelMapsUrl,routeAddress} from '../travelRoute';
-import {pendingArrival,timeWindow} from '../travelTime';
+import {currentTransfer,pendingArrival,timeWindow} from '../travelTime';
 import {clockMinutes,modeName,pointUrl,journeyMode,type JourneyMode,type StudioPlace} from '../travelStudio';
 
 // Group warnings without disturbing the sequence on a loop or return leg.
@@ -184,6 +184,18 @@ export function legNotice(current:TripItem,previous?:TripItem) {
 export function transitUrl(mode:JourneyMode,from:string,to:string){
   const q=encodeURIComponent([from,to].filter(Boolean).join(' '));
   return mode==='flight'?'https://www.google.com/travel/flights?q='+q:mode==='boat'?'https://www.google.com/search?q='+q+'+ferry+timetable':'';
+}
+
+// Transit links with a waypoint may silently skip a change. Open each
+// train leg separately using the same station displayed on the itinerary.
+export function transferDirections(item:TripItem){
+  const via=currentTransfer(item);
+  if(!via||!item.journey)return;
+  const {from,to}=item.journey,station={label:via.station+'駅'+(via.region?' '+via.region:'')};
+  return [
+    {label:'到'+via.station,url:travelMapsUrl(item.map?.from||{label:from},station,'transit')},
+    {label:via.station+'出发',url:travelMapsUrl(station,item.map?.to||{label:to},'transit')}
+  ];
 }
 
 export function directions(item:TripItem){

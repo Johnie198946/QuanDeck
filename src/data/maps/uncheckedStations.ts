@@ -11,8 +11,10 @@ export function uncheckedStations(plan:TripPlan){
     for(const item of d.items){
       const j=item.journey;
       if(!item.map||j?.mode!=='train')continue;
-      for(const p of [item.map.from,item.map.to]){
-        if(!p||!mayPin(p)||p.address||p.personalPin||(p.label!==j.from&&p.label!==j.to)||
+      const via=j.chosenService&&j.replacement?.offer.change;
+      const middle=via&&item.map.stops?.[1]?.label===via.station+'駅'?item.map.stops[1]:undefined;
+      for(const p of [item.map.from,middle,item.map.to]){
+        if(!p||!mayPin(p)||p.address||p.personalPin||(p!==middle&&p.label!==j.from&&p.label!==j.to)||
           pending.get(p.label)?.has(day)||pinMode(personalStops(d.items,p),p)!=='rail')continue;
         const days=pending.get(p.label)??new Map<number,GoogleNotePoint>();
         days.set(day,p);

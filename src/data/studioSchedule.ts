@@ -127,6 +127,20 @@ export function invalidateService(item:TripItem,keepVisitPrice=false){
   const keep=j.mode==='visit'&&keepVisitPrice&&j.personalFare;
   if(j.personalFare&&!keep)j.priorFare={...j.personalFare};
   if(!keep&&!keepVisitPrice&&j.mode==='visit'&&j.fare&&j.original&&!/免费|无需|不另|自理/.test(j.fare))j.fare='调整后需重新核价';
+  // A change of service invalidates the intermediate station as well as
+  // the price. Preserve any independently checked endpoint pins.
+  const old=j.replacement?.offer;
+  if(old){
+    j.sources=j.sources.filter(s=>s[2]!==old.url&&s[2]!==old.tariff);
+    if(old.change){
+      if(item.map?.to&&item.map.stops?.[1]?.label===old.change.station+'駅'){
+        const {from,to}=item.map;
+        item.map={from,to,mode:'transit',stops:[from,to],legs:[{from:0,to:1,mode:'transit',transitMode:'RAIL'}]};
+      }
+      if(!j.customTitle)item.title='列车 · '+j.from+' → '+j.to;
+      if(!j.customDetail)item.body='班次和换乘待核。';
+    }
+  }
   j.basis='plan';delete j.original;delete j.personalFare;delete j.chosenService;delete j.replacement;
   if(keep)j.personalFare=keep;
   if(j.mode!=='visit'){

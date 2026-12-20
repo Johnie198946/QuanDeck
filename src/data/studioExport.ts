@@ -152,7 +152,8 @@ export function exportStudio(note:KnowledgeNote,format:'md'|'csv'|'html',images?
       const basis=service?info.basis:j?.basis==='dated'?'日期有出处':j?.basis==='reference'?'参考时刻':'建议时段';
       const transit=service?[service.train||service.line,service.platform&&'出发站台 '+service.platform,service.out&&'到达站台 '+service.out].filter(Boolean).join(' · '):'';
       const transfer=legNotice(item,d.items[k-1]);
-      const paths=[position>=0?'<a href="#site'+position+'">地点详情</a>':'',href?link(j?.mode==='visit'?'打开地图 ↗':'查路线 ↗',href):'',
+      const paths=[position>=0?'<a href="#site'+position+'">地点详情</a>':'',
+        ...(info?.changes?info.changes.map(p=>link(p.label+' ↗',p.url)):[href?link(j?.mode==='visit'?'打开地图 ↗':'查路线 ↗',href):'']),
         info?.photo&&!src&&publicImageLink(info.photo.url)?link('查看实景原图 ↗',info.photo.url):'',
         ...(info?.citations||j?.sources||[]).map(([,name,url])=>link(name||'来源',url))].filter(Boolean);
       return '<section id="day'+i+'-item'+k+'"><time>'+esc(time)+'<small>'+basis+'</small></time><div>'+

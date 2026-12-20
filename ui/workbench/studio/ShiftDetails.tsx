@@ -16,6 +16,8 @@ export function ShiftDetails({review,options,change}:{review:DayReview;options:S
    {!!review.crossings?.length&&<small>{review.slot?'步行已从停留中扣除，游览 '+review.slot.start+'–'+review.slot.end+' · '+review.slot.minutes+' 分钟':'点路线查步行时间，填入后从本次停留中扣除。'}</small>}
    {review.meal&&<label className="qds-shift-choice"><input type="checkbox" aria-label="延长用餐时间" checked={!!options.extendMeal}
      onChange={e=>change({...options,extendMeal:e.target.checked})}/>把空出的 {review.meal.minutes} 分钟留给「{review.meal.title}」</label>}
+   {review.earlier&&<label className="qds-shift-choice"><input type="checkbox" aria-label="提前步行去车站" checked={!!options.earlierWalk}
+     onChange={e=>change({...options,earlierWalk:e.target.checked})}/>把「{review.earlier.title}」提前到 {review.earlier.at}，留 {review.earlier.margin} 分钟上车</label>}
    {review.approach&&<label className="qds-shift-choice"><input type="checkbox" aria-label="就近安排步行" checked={!!options.laterWalk}
      onChange={e=>change({...options,laterWalk:e.target.checked})}/>把「{review.approach.title}」挪到 {review.approach.at}，少等 {review.approach.idle} 分钟，留 {review.approach.margin} 分钟上车</label>}
    {review.photo&&<label className="qds-shift-choice"><input type="checkbox" aria-label="保留拍摄时点" checked={!!options.keepPhotoWindow}

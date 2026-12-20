@@ -113,8 +113,8 @@ export type JourneyRow=[start:string,end:string,mode:JourneyMode,title:string,fr
 export interface JourneyDetail {
   mode:JourneyMode; from:string; to:string; end:string; placeKey?:string; turn:string;
   priorVenues?:string[];
-  personalFare?:{amount:number;currency:string;unit:'person'|'car'|'room';category?:'meal'|'stay'|'ticket'};
-  priorFare?:{amount:number;currency:string;unit:'person'|'car'|'room';category?:'meal'|'stay'|'ticket'};
+  personalFare?:{amount:number;currency:string;unit:'person'|'car'|'room';category?:VisitCost};
+  priorFare?:{amount:number;currency:string;unit:'person'|'car'|'room';category?:VisitCost};
   chosenService?:boolean;
   replacement?:{day:string;from:string;to:string;offer:RailOffer};
   customDetail?:boolean; customTitle?:boolean; pendingArrival?:boolean;
@@ -131,10 +131,12 @@ export interface StudioShape {
 }
 export type TravelIssue={kind:string;day:number;why:string;level:number;comparedDay?:number};
 export type RailConnection={dep:string;arr:string;train:string;url:string;platform?:string;out?:string;serviceDay?:string};
-export type RailOffer={dep:string;arr:string;url:string;operator?:boolean;train?:string;line?:string;platform?:string;out?:string;
+export type RailChange={station:string;region?:string;reach:string;leave:string;first:string;second:string;inPlatform?:string;outPlatform?:string};
+export type RailOffer={dep:string;arr:string;url:string;change?:RailChange;operator?:boolean;train?:string;line?:string;platform?:string;out?:string;
   fare?:number;base?:number;extra?:number;seat?:string;tariff?:string;timetable?:string;icFare?:number};
 export type CheckedConnection={i:number;k:number;day:string;before:[string,string];changed:boolean;selected?:RailOffer;options:RailOffer[];beforeGap:number;afterGap:number};
-export type Expense={key:string;i:number;k:number;day:string;category:'stay'|'ride'|'meal'|'ticket'|'flight';label:string;lead?:string;leadUrl?:string;
+export type VisitCost='meal'|'stay'|'ticket'|'shopping';
+export type Expense={key:string;i:number;k:number;day:string;category:VisitCost|'ride'|'flight';label:string;lead?:string;leadUrl?:string;
   nightly?:{unit:'person'|'room';room:string;low:number;high:number}};
 export type QuotedExpense=Expense&{low:number;high:number;unit:'person'|'car'|'room';currency:string;note:string;source:string};
 export type RailPass={name:string;length:number;cost:number;currency:string;source:string;detail:string;rides:[number,number][]};
@@ -192,6 +194,8 @@ export interface Studio {
   dates?:{start:string;days:number}; fromExisting?:boolean;
 }
 export type StudioPlace={
+  // Only the live itinerary projection can identify an earlier empty card.
+  earlierIdea?:{key:string;turn:string};
   key:string; name:string; local:string; region:string; kind:string; summary:string;
   pinLabel?:string; tripMonth?:number; profile:TravelProfile; point:GoogleNotePoint; sources:TravelSource[]; turn:string; at:string; rounds?:string[];
 };

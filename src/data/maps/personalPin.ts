@@ -1,3 +1,4 @@
+import {lookupStop} from '../nextDeparture';
 import {railStationQuery} from '../../../desktop/app/rail-stop-name.mjs';
 import type {GoogleNotePoint} from '../noteMap';
 import type {Studio} from '../travelStudio';
@@ -36,10 +37,32 @@ export function nearestWalk(items:TripItem[],pair:{lat:number;lon:number}){
   return lengths.sort((a,b)=>a.km-b.km)[0];
 }
 export interface StationRecord{label:string;lat:number;lon:number;lines:string[]}
+// Keep the itinerary's label as its identity. Only the lookup may use a
+// more precise station name, based on the actual journeys being confirmed.
+export function mapStationName(label:string,targets:TripItem[]){
+  const stop=lookupStop(label);
+  const trains=targets.filter(t=>t.journey?.mode==='train');
+  if(!trains.length)return label;
+  if(stop!==label){
+    if(/[站駅]$/.test(label))return stop;
+    // An airport terminal is not a rail station. Match only the confirmed
+    // train leg, never a flight, a walk or an undated terminal suggestion.
+    if(trains.length===targets.length&&trains.every(({journey:j})=>j?.chosenService&&
+      (j.from===label||j.to===label)&&j.replacement?.from===j.from&&j.replacement.to===j.to))return stop;
+    return label;
+  }
+  const lines=new Set(trains.map(({journey:j})=>{
+    const via=j?.chosenService&&j.replacement?.offer.change;
+    if(!via||via.station+'駅'!==label)return;
+    return [via.second,via.first].map(s=>s.match(/^JR([一-鿿々ヶぁ-んァ-ヶー]{1,20}線)$/u)?.[1]).find(Boolean);
+  }));
+  const [line]=lines;
+  return lines.size===1&&line?'JR'+label+'（'+line+'）':label;
+}
 export function pinMode(targets:TripItem[],point:GoogleNotePoint){
   if(!targets.length||targets.some(t=>t.confirmedBooking||t.timeLocked||t.routeAtlas||t.routeDraft))return;
   if(targets.every(t=>!t.journey||t.journey.mode==='walk'||t.journey.mode==='visit'))return 'personal';
-  if(!point.personalPin&&!point.address&&railStationQuery(point.label)&&
+  if(!point.personalPin&&!point.address&&(railStationQuery(point.label)||railStationQuery(mapStationName(point.label,targets)))&&
     targets.every(t=>t.journey&&['walk','visit','train'].includes(t.journey.mode)))return 'rail';
 }
 // Only an explicit map editor action calls this. Coordinates in a model

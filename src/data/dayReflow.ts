@@ -1,4 +1,4 @@
-import {applyChange,sameRequest,transferSearch,type ChangeRide,type MissedRide} from './nextDeparture';
+import {applyChange,manualTrainSearch,sameRequest,transferSearch,type ChangeRide,type MissedRide} from './nextDeparture';
 import {onward} from './studioConnections';
 import {type WalkChoice,type WalkOptions,transferChoices,walkingLeg,walkingSlot} from './visitTransfer';
 import {captureVisitAdvice} from './visitAdvice';
@@ -23,13 +23,14 @@ export function previousAdjustment(note:KnowledgeNote):KnowledgeNote|undefined{
 }
 
 type Shift={id:string;title:string;from:string;to:string;end:string;margin:number;minutes:number;prior:number};
-export type ShiftOptions=WalkOptions&{service?:ChangeRide;departure?:ChangeRide;moveMeal?:boolean;keepPhotoWindow?:boolean;keepGateTime?:boolean;shortenWait?:boolean;extendMeal?:boolean;laterWalk?:boolean};
+export type ShiftOptions=WalkOptions&{service?:ChangeRide;departure?:ChangeRide;moveMeal?:boolean;keepPhotoWindow?:boolean;keepGateTime?:boolean;shortenWait?:boolean;extendMeal?:boolean;laterWalk?:boolean;earlierWalk?:boolean};
 export type DayReview={
   shifts:Shift[];issues:string[];notes:string[];spare?:number;checked:number;fixed?:string;
   transfer?:MissedRide;change?:ChangeRide;service?:ChangeRide;
   nearbyMeal?:string;crossings?:WalkChoice[];slot?:ReturnType<typeof walkingSlot>;
   gate?:{title:string;deadline:string;minutes:number};
   photo?:{title:string;minutes:number;deadline:string};
+  earlier?:{title:string;at:string;margin:number};boardingGap?:number;
   approach?:{title:string;at:string;margin:number;idle:number};wait?:string; provisional?:string[]; meal?:{title:string;minutes:number};
 };
 // Ordinary urban bus windows are estimates. A timetable, reservation or
@@ -75,7 +76,7 @@ export function reviewDay(plan:TripPlan|undefined,item:TripItem,day:number,start
   // edited leg separately from a connection that might be missed later.
   if(options.service){
     const date=travelDay(plan?.schedule?.startDate,day);
-    const query=old&&transferSearch(old,date,options.service.after);
+    const query=old&&manualTrainSearch(old,date,options.service.after);
     const service=query&&sameRequest(query,options.service);
     if(!service||item.journey?.mode!=='train'||item.journey.from!==service.from||item.journey.to!==service.to||
        service.offer.dep!==start||clockMinutes(service.offer.arr)-at!==minutes){
@@ -145,9 +146,24 @@ export function reviewDay(plan:TripPlan|undefined,item:TripItem,day:number,start
   const lastWalk=before.at(-1);
   if(byOrder&&changed&&lastWalk?.journey?.mode==='walk'&&!fixedReason(lastWalk)&&
      moving.journey&&['car','bus','boat','train'].includes(moving.journey.mode)&&
-     /乘车|上车|车站|巴士站|站台|车站口|打车|乗り場|乗場|のりば|候车|タクシー|taxi|platform/i.test(lastWalk.title)){
+     (/乘车|上车|车站|巴士站|站台|车站口|打车|乗り場|乗場|のりば|候车|タクシー|taxi|platform/i.test(lastWalk.title)||
+      (moving.journey.mode==='train'&&lastWalk.journey.to.trim()===moving.journey.from.trim()&&
+       /(?:站|駅|\bstation)$/i.test(lastWalk.journey.to.trim())&&lastWalk.title.trim().endsWith(lastWalk.journey.to.trim())))){
     const margin=boardingMargin(lastWalk,moving);
     const idle=at-finish(lastWalk)-margin;
+    if(idle<0&&moving.journey.mode==='train'&&at<begin(old!)&&
+       lastWalk.journey.to.trim()&&lastWalk.journey.to.trim()===moving.journey.from.trim()){
+      // A new departure must not reverse the trip to the station. Keep the
+      // original boarding allowance, the whole walk, and all preceding stops.
+      const reserved=Math.max(margin,begin(old!)-finish(lastWalk));
+      const minutes=lastWalk.visitTime!.minutes;
+      const next=at-reserved-minutes;
+      if(next>=0&&before.slice(0,-1).every(t=>finish(t)+boardingMargin(t,lastWalk)<=next)&&
+         !checkWindow(lastWalk,next,minutes)){
+        review.earlier={title:lastWalk.title,at:clockLabel(next),margin:reserved};
+        if(options.earlierWalk)before[before.length-1]=shift(lastWalk,next,minutes);
+      }
+    }
     if(idle>=30){
       const later=begin(lastWalk)+idle;
       review.approach={title:lastWalk.title,at:clockLabel(later),margin,idle};
@@ -166,7 +182,10 @@ export function reviewDay(plan:TripPlan|undefined,item:TripItem,day:number,start
     if(gap<0){
       const issue=label(a)+' 至 '+clockLabel(finish(a))+'，与「'+b.title+'」冲突。';
       (blocking?issues:notes).push(issue);
-    }else if(gap<margin)notes.push('「'+b.title+'」前仅余 '+gap+' 分钟，建议留 '+margin+' 分钟。');
+    }else if(gap<margin){
+      if(blocking&&b.journey?.mode==='train')review.boardingGap=gap;
+      notes.push('「'+b.title+'」前仅余 '+gap+' 分钟，建议留 '+margin+' 分钟。');
+    }
   }
   before.forEach((row,k)=>{if(k)assess(before[k-1],row)});
   const last=before.at(-1);

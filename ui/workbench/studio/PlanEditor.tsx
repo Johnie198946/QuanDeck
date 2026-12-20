@@ -1,10 +1,10 @@
 import {budgetNote} from '../../../src/data/budgetNote';
-import {visitExpense} from '../../../src/data/studioBudget';
+import {expenseType,manualVisitCost} from '../../../src/data/studioBudget';
 import {replaceVisit} from '../../../src/data/visitLinks';
 import {PlanClock} from './PlanClock';
 import {enteredClock,pendingArrival} from '../../../src/data/travelTime';
 import {LaterTrain} from './LaterTrain';
-import {sameRequest,searchKey,transferSearch,type ChangeRide} from '../../../src/data/nextDeparture';
+import {directChoice,searchKey,manualTrainSearch,type ChangeRide} from '../../../src/data/nextDeparture';
 import {ShiftDetails} from './ShiftDetails';
 import {useState,useRef,type ReactNode} from 'react';
 import {Icon} from '../../../src/components/ui/Icon';
@@ -80,8 +80,8 @@ function EntryForm({item,initialDay,close,applied,children}:EditorProps&{childre
   const date=travelDay(start,day);
   const query=item&&ride&&requested&&mode==='train'&&day===(initialDay??currentDay)&&
     plan?.days[day]?.items.some(row=>row.id===item.id)&&ride.from===origin.trim()&&ride.to===target.trim()
-    ?transferSearch(item,date,requested):undefined;
-  const service=query&&sameRequest(query,train);
+    ?manualTrainSearch(item,date,requested):undefined;
+  const service=query&&directChoice(query,train);
   const time=service?.offer.dep??requested;
   const openFlight=pendingArrival(item)&&mode==='flight'&&!service;
   const pending=openFlight&&!arrivalInput;
@@ -95,8 +95,8 @@ function EntryForm({item,initialDay,close,applied,children}:EditorProps&{childre
     journey:ride?{...ride,mode,from:origin.trim(),to:target.trim()}:candidate.journey}):[];
   const quote=candidate?.journey?.personalFare;
   const previousFare=quote||candidate?.journey?.priorFare;
-  const [costType,setCostType]=useState<'stay'|'meal'|'ticket'|undefined>();
-  const kind=costType||previousFare?.category||(candidate?visitExpense({...candidate,title}):'ticket');
+  const [costType,setCostType]=useState<ReturnType<typeof manualVisitCost>>();
+  const kind=costType||previousFare?.category||(candidate?manualVisitCost({...candidate,title}):'ticket');
   const [options,adjust]=useState({});
   const changedList=useRef<HTMLDivElement>(null);
   const [fare,price]=useState<string>(),[currency,money]=useState(previousFare?.currency||'JPY');
@@ -139,6 +139,7 @@ function EntryForm({item,initialDay,close,applied,children}:EditorProps&{childre
   const impact=candidate?reviewDay(base.projectTripPlan,{...candidate,title,body,timeLocked:locked,
     journey:ride?{...ride,mode,from:origin,to:target}:candidate.journey},day,time,duration,keepOrder,{...options,service}):undefined;
   const conflicts=impact?.issues.length||0,shifted=impact?.shifts.length||0;
+  const tight=impact?.boardingGap!=null;
   const remove=async()=>{
     if(!item||saving)return;
     if(!removing){confirm(true);return}
@@ -241,8 +242,8 @@ function EntryForm({item,initialDay,close,applied,children}:EditorProps&{childre
                 参考第 {prior.day+1} 天同一路段 · 改为 {prior.minutes} 分钟</button>}
           </div>}
           {candidate?.journey&&<>
-            {!ride&&<div className="qds-pills" role="group" aria-label="费用分类">{(['meal','stay','ticket'] as const).map(k=>
-              <button key={k} type="button" aria-pressed={kind===k} onClick={()=>{setCostType(k);basis(k==='stay'?'room':'person')}}>{{meal:'餐饮',stay:'住宿',ticket:'体验'}[k]}</button>)}</div>}
+            {!ride&&<div className="qds-pills" role="group" aria-label="费用分类">{(['meal','stay','ticket','shopping'] as const).map(k=>
+              <button key={k} type="button" aria-pressed={kind===k} onClick={()=>{setCostType(k);basis(k==='stay'?'room':'person')}}>{expenseType[k]}</button>)}</div>}
             <div className="qds-price-edit">
               <label>{ride?'自填票价':'自填费用'}<input aria-label={ride?'自填票价':'自填费用'} type="number" min={0} step="0.01" placeholder="可选" value={amount} onChange={e=>price(e.target.value)}/></label>
               <label>币种<input maxLength={3} value={currency} onChange={e=>money(e.target.value.toUpperCase())}/></label>
@@ -274,10 +275,10 @@ function EntryForm({item,initialDay,close,applied,children}:EditorProps&{childre
     </div>
     <footer>
       {issue?<span role="alert" className="qds-risk">{issue}</span>:<button className="qds-action" type="button" onClick={close}>取消</button>}
-      {(!!shifted||!!conflicts)&&changesTime&&time&&!invalidEnd&&<button type="button" className={'qds-text qds-review-jump'+(conflicts?' qds-risk':'')} onClick={()=>{
+      {(!!shifted||!!conflicts||tight)&&changesTime&&time&&!invalidEnd&&<button type="button" className={'qds-text qds-review-jump'+(conflicts||tight?' qds-risk':'')} onClick={()=>{
         const el=changedList.current;
         el?.focus({preventScroll:true});el?.scrollIntoView({block:'start',behavior:matchMedia('(prefers-reduced-motion: reduce)').matches?'auto':'smooth'});
-      }}>{conflicts?'核对 '+conflicts+' 处冲突':'查看调整明细'}<Icon name="chevron-down" size={14}/></button>}
+      }}>{conflicts?'核对 '+conflicts+' 处冲突':tight?'上车仅余 '+impact.boardingGap+' 分钟':'查看调整明细'}<Icon name="chevron-down" size={14}/></button>}
       {editing&&<button type="button" className="qds-text qds-risk" disabled={saving} onClick={()=>void remove()}>{removing?'确认移除':'从日程移除'}</button>}
       <button type="button" className="qr-primary-action" disabled={saving||!count||count>60||!setting&&count<=day||setting&&!start||!setting&&(invalidEnd||!time||!(duration>0)||until>=1440||!!conflicts||!!ride&&(!origin.trim()||!target.trim()))} onClick={()=>void update()}>{setting?'保存日期':shifted&&!conflicts?'保存并调整 '+shifted+' 项':editing?'保存调整':'加入行程'}</button>
     </footer>

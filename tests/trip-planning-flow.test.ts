@@ -1,4 +1,6 @@
-import {priorRideTime} from '../src/data/studioSchedule';
+import {mapStationName,pinMode} from '../src/data/maps/personalPin';
+import {uncheckedStations,applyStations} from '../src/data/maps/uncheckedStations';
+import {invalidateService,priorRideTime} from '../src/data/studioSchedule';
 import {checkedDraft} from '../src/data/itineraryDraft';
 import {planFromResult} from '../src/data/travelStudio';
 import {checkWindow} from '../src/data/visitWindow';
@@ -981,3 +983,106 @@ async function lifecycle(){
   console.log('Planning, consent, previews, time propagation, preserved author edits and undo passed');
 }
 lifecycle().catch(e=>{console.error(e);process.exitCode=1});
+
+{
+  const walk=event('步行前往车站','08:10',20,'walk');
+  Object.assign(walk.journey!,{from:'旅馆',to:'甲駅',end:'08:30'});
+  const train=event('乘坐列车','08:50',110,'train');
+  Object.assign(train.journey!,{from:'甲駅',to:'乙駅',end:'10:40'});
+  const trip=placePlan(walk,train,event('午餐','11:00',55));
+  const before=structuredClone(trip);
+  const offer=reviewDay(trip,train,0,'07:41',86);
+  assert.ok(offer.issues.length);
+  assert.equal(offer.earlier?.at,'07:01');
+  assert.equal(offer.earlier?.margin,20);
+  assert.deepEqual(trip,before);
+  const opt={earlierWalk:true};
+  for(const spare of [0,2,9]){
+    const at='08:3'+spare;
+    const tight=reviewDay(trip,train,0,at,86);
+    assert.equal(tight.boardingGap,spare);
+    assert.equal(tight.issues.length,0);
+    assert.equal(reviewDay(trip,train,0,at,86,true,opt).boardingGap,undefined);
+  }
+  assert.equal(reviewDay(trip,train,0,'08:40',86).boardingGap,undefined);
+  // The planner can use a real station name, without the generic word 车站.
+  for(const stop of ['东京站','東京駅','Tokyo Station']){
+    const there={...walk,title:'前往'+stop,journey:{...walk.journey!,to:stop}};
+    const rail={...train,journey:{...train.journey!,from:stop}};
+    const pair=placePlan(there,rail);
+    assert.equal(reviewDay(pair,rail,0,'07:41',86,true,opt).earlier?.at,'07:01');
+    assert.equal(reviewDay(placePlan({...there,title:'看老站房'},rail),rail,0,'07:41',86).earlier,undefined);
+  }
+  for(const locked of [{...walk,timeLocked:true},{...walk,confirmedBooking:true},
+    {...walk,journey:{...walk.journey!,to:'其他车站'}}]){
+    const guard=placePlan(locked,train);
+    const result=reviewDay(guard,train,0,'07:41',86,true,opt);
+    assert.ok(!result.earlier&&result.issues.length);
+  }
+  const early=placePlan({...event('早餐','06:40',25),timeLocked:true},walk,train);
+  assert.ok(!reviewDay(early,train,0,'07:41',86,true,opt).earlier);
+  assert.throws(()=>rescheduleDay(early,train,0,'07:41',86,false,true,opt));
+  assert.ok(!reviewDay(trip,train,0,'00:20',86,true,opt).earlier);
+  rescheduleDay(trip,train,0,'07:41',86,false,true,opt);
+  assert.deepEqual(trip.days[0].items.map(i=>i.visitTime!.start),['07:01','07:41','11:00']);
+  assert.equal(trip.days[0].items[0].journey!.end,'07:21');
+  assert.equal(trip.days[0].items[1].journey!.end,'09:07');
+  assert.deepEqual(trip.days[1],before.days[1]);
+}
+
+{
+  const first=event('往山口','11:50',150,'train'),next=event('往湖岸','14:45',135,'train');
+  Object.assign(first.journey!,{from:'湖畔站',to:'山口站',end:'14:20'});
+  Object.assign(next.journey!,{from:'山口站',to:'湖岸站',end:'17:00'});
+  const end=event('步行去旅馆','17:15',20,'walk');
+  const draft=placePlan(first,next,end);
+  draft.schedule={startDate:'2027-02-15',dayCount:2,automaticIds:[],heldIdeaIds:[]};
+  const risk=reviewDay(draft,first,0,'16:31',76);
+  assert.equal(risk.transfer?.after,'18:02');
+  const url='https://transit.yahoo.co.jp/search/result?from=a&to=b';
+  const change={station:'中央',reach:'18:41',leave:'18:57',first:'JR谷線',second:'JR新幹線7号',inPlatform:'4',outPlatform:'11'};
+  const offer={change,dep:'18:32',arr:'19:31',fare:4940,base:2300,extra:2640,url,tariff:url,line:'JR谷線 → JR新幹線7号'};
+  const departure={...risk.transfer!,offer};
+  const wrong=(offer2:typeof offer)=>reviewDay(draft,first,0,'16:31',76,true,{departure:{...departure,offer:offer2}});
+  assert.ok(wrong({...offer,change:{...change,leave:'18:55'}}).issues.length);
+  assert.ok(wrong({...offer,fare:4800}).issues.length);
+  assert.ok(wrong({...offer,change:{...change,reach:'16:10'}}).issues.length);
+  assert.equal(wrong(offer).issues.length,0);
+  rescheduleDay(draft,first,0,'16:31',76,false,true,{departure});
+  const moved=draft.days[0].items[1];
+  assert.equal(moved.visitTime?.start,'18:32');
+  assert.equal(moved.journey?.end,'19:31');
+  assert.equal(draft.days[0].items[2].visitTime?.start,'19:31');
+  const report=tripRows({...blankNote(),projectTripPlan:draft});
+  assert.equal(report.ledger.prices.length,1);
+  assert.equal(report.ledger.totals[0].high,4940);
+  const r=report.rows[1];
+  assert.match(r.body,/中央站换乘 16 分钟，18:41 到（4 站台），18:57 发（11 站台）/);
+  assert.equal(r.changes?.length,2);
+  assert.equal(new URL(r.changes![0].url).searchParams.get('destination'),'中央駅');
+  assert.equal(new URL(r.changes![1].url).searchParams.get('origin'),'中央駅');
+  assert.match(csvTravel(report),/中央站换乘 16 分钟/);
+  assert.deepEqual(dailyJourney([moved]).stops.map(p=>p.label),['山口站','中央駅','湖岸站']);
+  assert.ok(uncheckedStations(draft).has('中央駅'));
+  assert.equal(mapStationName('中央駅',[moved]),'JR中央駅（谷線）');
+  assert.equal(mapStationName('中央駅',[moved,first]),'中央駅');
+  assert.equal(mapStationName('GALA汤泽站',[moved]),'ガーラ湯沢駅');
+  const air=structuredClone(moved),terminal='成田机场第一航站楼';
+  air.journey!.from=terminal;
+  assert.equal(pinMode([air],{label:terminal}),undefined);
+  air.journey!.replacement!.from=terminal;
+  assert.equal(mapStationName(terminal,[air]),'成田空港駅');
+  assert.equal(pinMode([air],{label:terminal}),'rail');
+  assert.equal(pinMode([air,end],{label:terminal}),undefined);
+  assert.equal(mapStationName('成田机场',[air]),'成田机场');
+  delete air.journey!.chosenService;
+  assert.equal(pinMode([air],{label:terminal}),undefined);
+  applyStations(draft,{} as Studio,[{label:'中央駅',lines:['谷線'],lat:37,lon:139}]);
+  assert.equal(dailyJourney([moved]).stops[1].lat,37);
+  assert.equal(uncheckedStations(draft).has('中央駅'),false);
+  assert.equal(moved.journey!.replacement?.offer.fare,4940);
+  invalidateService(moved);
+  assert.equal(moved.journey!.sources.length,0);
+  assert.equal(moved.map!.stops!.length,2);
+  assert.doesNotMatch(csvTravel(tripRows({...blankNote(),projectTripPlan:draft})),/中央駅|18:41|18:57|4,940|4940/);
+}

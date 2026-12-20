@@ -106,7 +106,7 @@ function Row({item,prev,i,day,onFocus,active,traffic=false}:{item:TripItem;prev?
         {row?.fare&&<small>{row.fare}{row.price?.source&&<>　<a href={row.price.source} rel="noreferrer" target="_blank">费用依据 ↗</a></>}</small>}
         <div className="qds-actions">
           {onFocus&&<button type="button" className="qds-text" aria-label={'地图定位 '+item.title} onClick={onFocus}><Icon name="map-pin" size={13}/>定位</button>}
-          {url&&<a href={url} target="_blank" rel="noreferrer">{transit?(j.mode==='flight'?'搜航班':'查路线'):'地图'} <Icon name="external" size={12}/></a>}
+          {row?.changes?row.changes.map(p=><a key={p.url} href={p.url} target="_blank" rel="noreferrer">{p.label} <Icon name="external" size={12}/></a>):url&&<a href={url} target="_blank" rel="noreferrer">{transit?(j.mode==='flight'?'搜航班':'查路线'):'地图'} <Icon name="external" size={12}/></a>}
           <button type="button" className="qds-text" onClick={()=>arrange(item,day)}><Icon name="pencil" size={13}/>调整</button>
           {transit&&!traffic&&<button type="button" className="qds-text" onClick={()=>chooseLeg(item.id,day)}>看衔接</button>}
         </div>

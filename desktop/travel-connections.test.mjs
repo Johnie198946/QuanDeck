@@ -541,6 +541,14 @@ test('transfer evidence uses one survey station area, without guessing among hom
   const station=(line,y)=>({properties:{N02_005:'北星',N02_003:line},geometry:{coordinates:[[139,y],[139,y+.0001]]}});
   const nearby=[station('北星線',36),station('西線',36.0001)];
   assert.deepEqual(stationPosition(nearby,'北星駅').lines,['北星線','西線']);
+  const jr=[station('東線',36),station('西線',37)];
+  for(const f of jr)f.properties.N02_004='東日本旅客鉄道';
+  assert.equal(stationPosition(jr,'JR北星駅'),null);
+  assert.deepEqual(stationPosition(jr,'JR北星駅（東線）').lines,['東線']);
+  assert.equal(stationPosition(jr,'JR北星駅（海岸線）'),null);
+  assert.equal(stationPosition(jr,'JR北星駅（.*線）'),null);
+  jr[1].properties.N02_003='東線';
+  assert.equal(stationPosition(jr,'JR北星駅（東線）'),null);
   assert.equal(stationPosition(nearby,'北星駅前'),null);
   assert.equal(stationPosition([...nearby,station('北星線',37)],'北星駅'),null);
   assert.equal(await publicStationPosition('','不会请求 / 09'),null);
@@ -636,4 +644,59 @@ test('Narita station variants resolve to exactly one terminal and preserve the r
   assert.equal(new URL(from.url).searchParams.get('to'),'京成上野');
   assert.equal(stationQuery(['16:20','17:04','train','京成','JR成田空港駅','京成上野站'],'2027-05-18',s=>s),undefined);
   assert.equal(stationQuery(['16:20','17:04','train','市区','成田机场第3航站楼站','上野站'],'2027-05-18',s=>s),undefined);
+});
+
+test('the manual editor can price a whole two-train trip without treating either leg as direct',async()=>{
+  const {laterServices}=await import('./app/travel-departures.mjs');
+  const input={from:'山口駅',to:'湖岸駅',day:'2030-04-30',kind:'regular',after:'18:02'};
+  const sample=`2030年04月30日(火) 18:02 出発
+    ルート 1 早 18:32 発→ 19:31 着 59分 (乗車 43分 ) 乗換: 1 回 現金優先: 4,940 円 (乗車券2,300円 特別料金2,640円)
+    通勤 1 か月 90,000 円 カレンダーに登録
+    18:32 発 山口 時刻表 地図 ＪＲ谷線 [着] 4 番線 2 駅 18:41 着 18:57 発 中央 時刻表 地図
+    JR新幹線かもめ7号 [発] 11 番線 → [着] 8 番線 自由席 : 2,640 円 2,090円 19:31 着 湖岸 時刻表 地図`;
+  const lookup=(html,options)=>laterServices({...input,connections:true,...options},{read:async()=>html,normalize:x=>x});
+  const [ride]=await lookup(sample);
+  assert.equal(ride.fare,4940);
+  assert.equal(ride.out,'8');
+  assert.deepEqual(ride.change,{first:'JR谷線',second:'JR新幹線かもめ7号',station:'中央',reach:'18:41',leave:'18:57',inPlatform:'4',outPlatform:'11'});
+  assert.deepEqual(await lookup(sample,{connections:false}),[]);
+  assert.deepEqual(await lookup(sample,{kind:'bullet'}),[]);
+  assert.deepEqual(await lookup(sample,{day:'2030-05-01'}),[]);
+  assert.deepEqual(await lookup(sample,{after:'18:03'}),[]);
+  const second=sample.slice(sample.indexOf('ルート')).replace('中央','新港');
+  assert.equal((await lookup(sample+' '+second)).length,2);
+  assert.equal((await lookup(sample+' '+second.replace('新港','中央'))).length,1);
+  for(const [a,b] of [['1 回','2 回'],['中央','湖岸'],['谷線','バス線'],['18:41 着','18:35 着 徒歩 18:41 着'],
+    ['2,300円','2,100円'],['乗車 43','乗車 42'],['4,940 円','9,000 円'],['湖岸','本町'],['山口','他駅'],
+    ['19:31 着','01:11 着'],['18:57','18:38'],['自由席','グリーン車'],['18:41 着','18:41 着 運休'],
+    ['JR新幹線かもめ7号','地下鉄北線']])assert.deepEqual(await lookup(sample.replace(a,b)),[],a);
+  assert.deepEqual(await lookup(sample.replace('18:57','18:56').replace('43分','44分')).then(r=>r.map(o=>o.change.leave)),['18:56']);
+  assert.deepEqual(await lookup(sample.replace('18:57','18:55').replace('43分','45分')),[]);
+});
+
+test('station-only airport lookup never prices the terminal walk, wrong terminal or a different carrier',async()=>{
+  const {laterServices}=await import('./app/travel-departures.mjs');
+  const request={from:'成田空港駅',to:'南岸站',day,kind:'regular',after:'09:06',connections:true};
+  const rail=html.replace('東岸','成田空港(鉄道)').replace('西岸(北県)','南岸')
+    .replace('ＪＲ海辺新幹線','JR特急つばさ5号').replace('自由席','指定席');
+  const lookup=(page,r={},expected='成田空港(鉄道)')=>laterServices({...request,...r},{
+    normalize:japanStation,read:async url=>{
+      assert.equal(new URL(url).searchParams.get('from'),expected);
+      return page;
+    }
+  });
+  const [matched]=await lookup(rail);
+  assert.equal(matched.fare,2510);
+  assert.match(matched.timetable,/成田空港駅，不含机场步行/);
+  assert.deepEqual(await lookup(rail.replace('(鉄道)','(東京)')),[]);
+  assert.deepEqual(await lookup(rail.replace('成田空港','空港第2ビル')),[]);
+  assert.deepEqual(await lookup(rail.replace('JR特急','京成特急'),{from:'JR成田空港駅'}),[]);
+  assert.deepEqual(await lookup(rail.replace('JR特急','徒歩')),[]);
+  assert.deepEqual(await lookup(rail.replace('JR特急つばさ5号','JR特急成田エクスプレス5号').replace('指定席','')),[]);
+  assert.deepEqual(await lookup(rail,{from:'成田机场第一航站楼'}),[]);
+  const line=html.replace('東岸','野原').replace('西岸(北県)','南岸');
+  assert.equal((await lookup(line,{from:'野原站'},'野原'))[0].extra,1210);
+  assert.deepEqual(await lookup(line,{from:'野原站',connections:false},'野原'),[]);
+  assert.deepEqual(await lookup(line.replace('自由席',''),{from:'野原站'},'野原'),[]);
+  assert.deepEqual(await lookup(line.replace('1,210','2,110'),{from:'野原站'},'野原'),[]);
 });

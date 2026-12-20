@@ -68,7 +68,7 @@ export function stationQuery(row,day,normalize,places=[],departure='',previous){
   return {from:names[0],to:names[1],day,text,...(airportJR&&{airportJR}),url:'https://transit.yahoo.co.jp/search/result?'+params};
 }
 
-function visibleText(doc){
+export function visibleText(doc){
   return norm(String(doc).replace(/<(script|style|noscript)\b[^>]*>[\s\S]*?<\/\1>/gi,' ')
     .replace(/<[^>]+>/g,' ').replace(/&nbsp;|&#160;/gi,' ').replace(/&amp;/g,'&')).replace(/\s+/g,' ');
 }

@@ -3,10 +3,10 @@ import {dailyLines,allowanceQuote} from './dailyCosts';
 import {continuousTicket,visitTicket} from './visitTicket';
 import type {TripItem,TripPlan} from './tripPlan';
 import {clockLabel,clockMinutes,travelDay} from './travelTime';
-import type {StudioResult,QuotedExpense,Expense} from './travelStudio';
+import type {StudioResult,QuotedExpense,Expense,VisitCost} from './travelStudio';
 
 export const priceBasis={person:'每人',car:'每车',room:'每间房'};
-export const expenseType={ride:'交通',stay:'住宿',ticket:'体验',meal:'餐饮',flight:'航班'};
+export const expenseType={ride:'交通',stay:'住宿',ticket:'体验',meal:'餐饮',shopping:'购物',flight:'航班'};
 export const money=(row:{low:number;high:number;currency:string})=>row.currency+' '+row.low.toLocaleString('en-US')+
   (row.low===row.high?'':' – '+row.high.toLocaleString('en-US'));
 export function checkedService(item:TripItem,i:number,plan?:TripPlan,result?:StudioResult){
@@ -115,6 +115,15 @@ export function visitExpense(item:TripItem):'meal'|'stay'|'ticket'{
  return item.category==='food'?'meal':'ticket';
 }
 
+// A shopping allowance is optional. Do not create a quote or a missing
+// entrance fee just because an activity happens to be in a shopping district.
+export function manualVisitCost(item:TripItem):VisitCost {
+  const kind=visitExpense(item);
+  if(kind==='ticket'&&/购物(?!中心|广场|商场|街区|区|街|村)|买手信|买礼物|买伴手礼|采购伴手礼|逛街采购/.test(item.title)&&
+      !/退房|寄存|取行李|接驳|取票|门票|展览|入场/.test(item.title))return 'shopping';
+  return kind;
+}
+
 export function budgetFor(plan?:TripPlan,result?:StudioResult){
   const start=plan?.schedule?.startDate,days=plan?.days||[],estimate=result?.budget;
   const stale=!!result&&(start||'')!==(result.shape.start||'');
@@ -136,7 +145,7 @@ export function budgetFor(plan?:TripPlan,result?:StudioResult){
       const {unit,amount,currency}=j.personalFare;
       if(category==='meal'||category==='stay')manualDays.add(i+'.'+category);
       prices.push({key:'manual-'+item.id,i,k:ref?.[1]??-1,category,day,label,
-        low:amount,high:amount,currency,unit,note:item.title+' · 手动填写',source:''});
+        low:amount,high:amount,currency,unit,note:item.title+(category==='shopping'?' · 购物':'')+' · 手动填写',source:''});
       continue;
     }
     if(j.replacement){
@@ -147,7 +156,7 @@ export function budgetFor(plan?:TripPlan,result?:StudioResult){
           low:offer.icFare||offer.fare,high:offer.fare,source:offer.tariff,
           note:[offer.train||offer.line,offer.timetable,offer.dep+'–'+offer.arr,offer.icFare?'IC 卡或纸票，含特急费':offer.seat].filter(Boolean).join(' · ')};
         prices.push(quoted);
-        if(k>=0&&!stale&&ref?.[0]===i&&j.turn===result?.requestId&&!offer.operator)availableRails.set(id(i,k),quoted);
+        if(k>=0&&!stale&&ref?.[0]===i&&j.turn===result?.requestId&&!offer.operator&&!offer.change)availableRails.set(id(i,k),quoted);
       }else missing.push({key:'unknown-'+item.id,i,k,category:'ride',day,label});
       continue;
     }

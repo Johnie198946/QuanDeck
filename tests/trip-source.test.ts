@@ -2,7 +2,9 @@ import assert from 'node:assert/strict';
 import {blankNote} from '../src/components/knowledge/noteDraft';
 import {suggestBrief,tripDateChange} from '../src/data/tripBrief';
 import {tripSource,tripMaterials} from '../src/data/tripSource';
-import {refinedIdea} from '../src/data/placeContinuity';
+import {currentVenues} from '../src/data/venueUpdate';
+import type {TripPlan} from '../src/data/tripPlan';
+import {findVenue,refinedIdea} from '../src/data/placeContinuity';
 import {studioContext,type Studio,type StudioPlace} from '../src/data/travelStudio';
 
 const work:Studio={seed:'写出分析框架',kind:'note',favorites:[],turns:[],clips:[],work:{
@@ -71,4 +73,31 @@ assert.equal(refinedIdea([update,{...update,turn:'c'}],original),undefined);
  const other='2028 年 4 月 2 日从成都到兰州，单人，4 天公共交通。想在河边等日落。';
  assert.equal(tripSource('',{...original,body:other}).idea,other);
  assert.equal(suggestBrief(tripSource('',original).idea).days,11);
+}
+
+{
+ // Same resort returned as an empty initial translation and as a planned
+ // visit. Reflect the planned key in chat, without exchanging evidence.
+ const name='Alpine汤泽滑雪场';
+ const idea={name,local:'ALPINE湯沢スキー場',region:'汤泽町',kind:'滑雪',turn:'a',at:'2026-01-01',key:'initial',
+   profile:{photos:[],address:'',ideaProof:null},point:{label:'ALPINE湯沢スキー場'},sources:[]} as unknown as StudioPlace;
+ const stop={...idea,key:'planned',local:name,turn:'b',at:'2026-01-02',region:'日本',kind:''};
+ const plan={days:[{items:[{journey:{mode:'visit',placeKey:'planned'}}]}]} as TripPlan;
+ const view=currentVenues(plan,[idea,stop]);
+ assert.equal(view.length,1);
+ assert.equal(view[0].key,'planned');
+ assert.deepEqual(view[0].rounds,['b','a']);
+ assert.equal(findVenue(view,idea)?.key,'planned');
+ assert.equal(findVenue(view,{...idea,turn:'unrelated'}),undefined);
+ assert.equal(stop.earlierIdea,undefined);
+ assert.equal(idea.key,'initial');
+ assert.equal(currentVenues(undefined,[idea,stop]).length,2);
+ assert.equal(currentVenues(plan,[idea,stop],[idea.key]).length,2);
+ for(const distinct of [
+    {...idea,local:'別のスキー場'}, {...idea,region:'日本'}, {...idea,point:{...idea.point,personalPin:true}},
+    {...idea,profile:{...idea.profile,address:'1-2-3'}}, {...idea,profile:{...idea.profile,booking:'予約'}},
+    {...idea,turn:'b'}, {...idea,point:{...idea.point,lat:36,lon:139}},
+    {...idea,sources:[['ref','other','https://example.org/other']]}
+ ] as StudioPlace[])assert.equal(currentVenues(plan,[stop,distinct]).length,2);
+ assert.equal(currentVenues(plan,[idea,stop,{...idea,key:'other'}]).length,3);
 }

@@ -167,14 +167,24 @@ export function readTracks(bytes,requests,withStations=false){
 // Some transfers are off the end of a named line or at a junction where
 // two valid paths exist. Station-level evidence is still useful without a
 // unique track. Refuse distant homonyms even if one line is more popular.
+// A confirmed JR connection may carry the exact N02 line name. Scope the
+// filter to map lookup only. Never infer a service or prefer the nearest town.
+function mapStationQuery(label){
+  if(typeof label!=='string'||label.length>44)return;
+  const via=label.match(/^(JR[一-鿿々ヶぁ-んァ-ヶー]{1,22}駅)（([一-鿿々ヶぁ-んァ-ヶー]{1,20}線)）$/u);
+  if(!via)return stationQuery(label);
+  const station=stationQuery(via[1]);
+  if(station?.company)return {...station,line:via[2]};
+}
 export function stationPosition(features,label){
-  const query=stationQuery(label);
+  const query=mapStationQuery(label);
   if(!query?.plain)return null;
   // JR can be part of the official name. Never remove it from a different
   // operator or silently choose one of several distant namesakes.
   const rows=features.filter(({properties:p})=>{
     const key=p.N02_005?.normalize('NFKC').replace(/\s/g,'');
-    return (!query.company||query.company.test(p.N02_004))&&(key===query.key||key===query.plain);
+    return (!query.line||query.line===p.N02_003)&&(!query.company||query.company.test(p.N02_004))&&
+      (key===query.key||key===query.plain);
   });
   if(!rows.length)return null;
   const positions=rows.map(s=>midpoint(s.geometry.coordinates));
@@ -221,7 +231,7 @@ function matchAsync(bytes,requests,signal,station){
 // is the same pinned national archive used for rail shapes.
 let pendingStation;
 export async function publicStationPosition(root,label){
-  if(!stationQuery(label))return null;
+  if(!mapStationQuery(label))return null;
   if(pendingStation)return pendingStation.label===label&&pendingStation.root===root?pendingStation.job:null;
   const stop=AbortSignal.timeout(24000);
   const job=dataset(root,stop).then(bytes=>matchAsync(bytes,[],stop,label))

@@ -61,7 +61,7 @@ function Ticket({leg,lookup}:{leg:Leg;lookup:(id:string)=>void}){
     </div>}
     {!!j.backup&&<p className="qds-meta">备选　{j.backup}</p>}
     <div className="qds-actions">
-      {url&&<a href={url} target="_blank" rel="noreferrer"><Icon name="map" size={14}/>看路线 <Icon name="external" size={12}/></a>}
+      {record?.changes?record.changes.map(p=><a key={p.url} href={p.url} target="_blank" rel="noreferrer">{p.label} <Icon name="external" size={12}/></a>):url&&<a href={url} target="_blank" rel="noreferrer"><Icon name="map" size={14}/>看路线 <Icon name="external" size={12}/></a>}
       {service?.url&&<a href={service.url} target="_blank" rel="noreferrer">时刻表 <Icon name="external" size={12}/></a>}
       <button type="button" className="qds-text" onClick={()=>lookup(item.id)}>比较方案 <Icon name="chevron-right" size={12}/></button>
     </div>

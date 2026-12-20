@@ -16,16 +16,58 @@ function touches(item:TripItem,prior:StudioPlace){
 function revisable(t:TripItem){
   return !t.timeLocked&&!t.confirmedBooking&&(t.journey?.mode==='visit'||t.journey?.mode==='walk');
 }
+// The first streamed idea may be a bare translation. Later, an itinerary
+// can supply the country as region and repeat the display name as the local
+// name. Reuse the scheduled card for that empty suggestion in this view
+// only. Never migrate facts, images, coordinates, bookings or saved keys.
+function localName(label:string) {
+  return label.normalize('NFKC').replace(/[\s・]/g,'').toLowerCase()
+    .replace(/スキー場$/,'滑雪场').replace(/滑雪場$/,'滑雪场')
+    .replace(/湯/g,'汤').replace(/[沢澤]/g,'泽').replace(/島/g,'岛')
+    .replace(/公園$/,'公园').replace(/博物館$/,'博物馆').replace(/水族館$/,'水族馆');
+}
+
+function linkedIdeas(places:StudioPlace[],reserved:Set<string>,scheduled:Set<string>) {
+  const groups=new Map<string,StudioPlace[]>();
+  for(const p of places){
+    const key=localName(p.name);
+    if(key.length<6||!/(滑雪场|公园|博物馆|水族馆)$/.test(key))continue;
+    const group=groups.get(key)||[];
+    group.push(p);groups.set(key,group);
+  }
+  const links=new Map<StudioPlace,StudioPlace>(),hide=new Set<StudioPlace>();
+  for(const [key,pair] of groups){
+    if(pair.length!==2)continue;
+    const stop=pair.find(p=>scheduled.has(p.key)),idea=pair.find(p=>!reserved.has(p.key));
+    if(!stop||!idea||idea.turn===stop.turn||idea.at>stop.at||idea.key===stop.key||
+        !/^(日本|Japan)$/i.test(stop.region)||stop.kind||stop.name!==stop.local||
+        !/[市町村区県县]$/.test(idea.region)||idea.name!==stop.name||
+        idea.name===idea.local||localName(idea.local)!==key)continue;
+    const {profile,point}=idea;
+    if(idea.sources.length||profile.photos.length||profile.links?.length||profile.booking||
+       profile.address||profile.ideaProof!==null||idea.pinLabel||point.lat!=null||
+       point.lon!=null||point.placeId||point.personalPin||stop.point.personalPin)continue;
+    const rounds=[...new Set([...(stop.rounds||[stop.turn]),...(idea.rounds||[idea.turn])])];
+    links.set(stop,{...stop,rounds,earlierIdea:{key:idea.key,turn:idea.turn}});
+    hide.add(idea);
+  }
+  return hide.size?places.filter(p=>!hide.has(p)).map(p=>links.get(p)||p):places;
+}
+
 // Keep the original result in conversation history and in any other days
 // that still use it, but not as a second address in the finished handbook.
 export function currentVenues(plan:TripPlan|undefined,places:StudioPlace[],keep:string[]=[]){
   if(!plan)return places;
-  const used=new Set(keep),retired=new Set<string>();
+  const used=new Set(keep),retired=new Set<string>(),scheduled=new Set<string>();
   for(const day of plan.days)for(const {journey} of day.items){
-    if(journey?.placeKey)used.add(journey.placeKey);
+    if(journey?.placeKey){
+      used.add(journey.placeKey);
+      if(journey.mode==='visit')scheduled.add(journey.placeKey);
+    }
     for(const key of journey?.priorVenues||[])retired.add(key);
   }
-  return retired.size?places.filter(p=>!retired.has(p.key)||used.has(p.key)):places;
+  const active=retired.size?places.filter(p=>!retired.has(p.key)||used.has(p.key)):places;
+  return scheduled.size?linkedIdeas(active,used,scheduled):active;
 }
 export function venueUpdates(plan:TripPlan|undefined,studio:Studio,places:StudioPlace[]){
   if(!plan)return [];

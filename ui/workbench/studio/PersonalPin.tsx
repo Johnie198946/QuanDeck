@@ -3,7 +3,7 @@ import {desktopHost} from '../../../src/integration/desktop';
 import {useEffect,useState} from 'react';
 import {DialogCloseButton,ModalDialog} from '../../../src/components/ui/ModalDialog';
 import type {GoogleNotePoint} from '../../../src/data/noteMap';
-import {nearestWalk,personalStops,pinMode,readPersonalPin,setPersonalPin,setStationPin,type StationRecord} from '../../../src/data/maps/personalPin';
+import {mapStationName,nearestWalk,personalStops,pinMode,readPersonalPin,setPersonalPin,setStationPin,type StationRecord} from '../../../src/data/maps/personalPin';
 import {setStudioPlan} from '../../../src/data/studioStore';
 import {pointUrl,travelDay} from '../../../src/data/travelStudio';
 import {message,useStudio} from './context';
@@ -17,15 +17,17 @@ export function PersonalPin({point,day,close}:{point:GoogleNotePoint;day:number;
   const plan=base.projectTripPlan;
   const items=personalStops(plan?.days[day]?.items||[],point);
   const rail=pinMode(items,point)==='rail';
+  const query=rail?mapStationName(point.label,items):point.label;
   const [station,found]=useState<StationRecord|null>();
   useEffect(()=>{
     if(!rail)return;
     let active=true;
     const lookup=desktopHost()?.railStationPoint;
-    if(lookup)void lookup(point.label).then(p=>{if(active)found(p?.label===point.label?p:null)},()=>{if(active)found(null)});
+    found(undefined);
+    if(lookup)void lookup(query).then(p=>{if(active)found(p?.label===query?{...p,label:point.label}:null)},()=>{if(active)found(null)});
     else found(null);
     return ()=>{active=false};
-  },[rail,point.label]);
+  },[rail,point.label,query]);
   const pair=rail?station:readPersonalPin(input);
   const near=pair&&nearestWalk(items,pair);
   const date=travelDay(plan?.schedule?.startDate,day);
@@ -45,6 +47,7 @@ export function PersonalPin({point,day,close}:{point:GoogleNotePoint;day:number;
     <form className="qds-dialog-scroll" id="qds-pin-form" onSubmit={e=>{e.preventDefault();if(pair)void submit()}}>
       <small>第 {day+1} 天　{date}</small><h3>{point.label}</h3>
       {rail?<div>
+        {query!==point.label&&<small>按 {query} 查站区</small>}
         {station?<strong>{station.lines.join(' · ')}</strong>:<p role="status">{station===null?'没有匹配到唯一站区，请按站名查看地图。':'正在核对日本国土交通省铁路资料…'}</p>}
         <p>按站区定位。具体站台、检票口和换乘时间请查看运营方信息。</p>
         <small><a href={railSource} target="_blank" rel="noreferrer">{railCredit} ↗</a> · <a href={railLicence} target="_blank" rel="noreferrer">CC BY 4.0</a></small>
