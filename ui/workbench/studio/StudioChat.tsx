@@ -7,6 +7,7 @@ import {channelNames,channelSwitch,turnChannel,type ChatChannel} from '../../../
 import {ChannelPicker} from './ChannelPicker';
 import {remainingReview} from '../../../src/data/tripReview';
 import {directionReading,routesToWorkspace} from '../../../src/data/chat/commands';
+import {Favorite} from './PlaceFavorite';
 import {findVenue} from '../../../src/data/placeContinuity';
 import {useWorkdeck} from '../../../src/state/WorkdeckContext';
 import {checkProposal} from '../../../src/data/tripBrief';
@@ -29,7 +30,7 @@ import {AgentLogo} from '../../../src/components/ui/AgentLogo';
 import {TOOL_LABELS,type ToolId} from '../../../src/integration/contracts';
 import {ResultMarkdown} from '../../../src/components/results/ResultDocument';
 import {editStudio,applyDraft,acceptItinerary,insertStudioCard,stopStudio,prepareTravelIdeas,type studioJob} from '../../../src/data/studioStore';
-import {dayHeading,dayBody,subjectCover,modeName,studioContext,planFromResult,resultPlaces,referenceSources,placeIdeaIntent,
+import {dayHeading,dayBody,discoveryOrder,subjectCover,modeName,studioContext,planFromResult,resultPlaces,referenceSources,placeIdeaIntent,
   draftDayLabel,previousIdeaPlaces,isPlaceRecommendation,type StudioPlace,type StudioTurn,type StudioMode,type StudioProgress,type StudioResult} from '../../../src/data/travelStudio';
 import {ReceiptFlightCards,TravelFlightList} from '../ReceiptFlightCards';
 import {FlightWebSearch} from '../FlightWebSearch';
@@ -90,13 +91,16 @@ export function StudioStatus({job,turn}:{job:NonNullable<Job>;turn?:StudioTurn})
 
 
 
-function Suggestions({matches,ideas}:{matches:StudioPlace[];ideas:boolean}){
+function Suggestions({matches,ideas,selectable=false}:{matches:StudioPlace[];ideas:boolean;selectable?:boolean}){
   const {open}=useStudio();
-  return matches.slice(0,3).map(p=><button type="button" key={p.key} onClick={()=>open(p)}>
+  return matches.slice(0,3).map(p=><div className="qds-suggestion" key={p.key}>
+    <button type="button" className="qds-spot" onClick={()=>open(p)}>
     <span className="qds-visual"><Picture photos={p.profile.photos} alt={p.name}/></span><span>{p.name}
       {ideas&&p.summary?<small className="qds-idea-play">{p.summary}</small>:<small>{p.kind}</small>}
     </span>
-  </button>);
+    </button>
+    {selectable&&<Favorite place={p} chat/>}
+  </div>);
 }
 
 function PreviousIdeas({question}:{question:string}){
@@ -111,10 +115,13 @@ function Responses({result,turn}:{result:StudioResult;turn:StudioTurn}){
   const s=result.shape;
   const ideas=isPlaceRecommendation(turn);
   const latest=ideas&&studio.turns.at(-1)?.id===result.requestId;
-  const matches=resultPlaces(result).map(place=>findVenue(places,place)||place);
+  const found=resultPlaces(result);
+  const options=turn.mode==='consult'||ideas?discoveryOrder(found,turn.question):found;
+  const matches=options.map(place=>findVenue(places,place)||place)
+    .filter((p,i,all)=>all.findIndex(x=>x.key===p.key)===i);
   return <>
     {matches.length>0&&<div className="qds-suggestions">
-      <Suggestions matches={matches} ideas={ideas}/>
+      <Suggestions matches={matches} ideas={ideas} selectable={studio.kind==='travel'&&!!(turn.result||turn.candidates)}/>
       {(!latest||matches.length>3)&&<button type="button" className="qds-text" onClick={()=>go('explore')}>看全部地点 <Icon name="arrow-right" size={14}/></button>}
       {latest&&<MoreIdeas/>}
     </div>}

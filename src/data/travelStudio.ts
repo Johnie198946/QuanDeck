@@ -647,10 +647,14 @@ export function discoveryOrder(places:StudioPlace[],intent:string){
     const transfer=/机场|機場|空港|航站|单轨|送迎|换乘|交通|车站|駅/.test(place.kind);
     const service=/酒店|住宿|民宿|旅馆|旅館/.test(place.kind);
     const explicit=!!place.name&&intent.includes(place.name)||!!place.local&&intent.includes(place.local);
+    // An explicit recommendation on the returned card should not lose a
+    // place in the first row just because its photos haven't arrived yet.
+    const suggested=/^(?:建议候选|优先推荐|推荐首选|首选|优先考虑)(?:[。！：，、·\s]|$)/u.test(place.summary?.trim()||'');
+    const priority=Number(explicit||suggested);
     const rank=(best?.score??0)+(explicit?14:0)-(transfer?5:0)-(service?1:0);
-    return {i,place,round:rounds.get(place.turn)!,rank};
+    return {i,place,round:rounds.get(place.turn)!,priority,rank};
   });
-  return ranked.sort((a,b)=>a.round-b.round||b.rank-a.rank||a.i-b.i).map(x=>x.place);
+  return ranked.sort((a,b)=>a.round-b.round||b.priority-a.priority||b.rank-a.rank||a.i-b.i).map(x=>x.place);
 }
 
 export function inspirationQuery(p:StudioPlace,seed:string){

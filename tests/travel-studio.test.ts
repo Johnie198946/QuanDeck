@@ -322,6 +322,11 @@ async function run(){
   assert.equal(nearbyPlaces(points[0],points,[points[1].key,points[2].key]).length,0);
   assert.equal(subjectCover(points,'想去摄影')?.place.key,points[2].key);
   assert.equal(discoveryOrder(points,'想去摄影')[0].key,points[2].key);
+  const pick={...points[1],summary:'建议候选。短程接驳可达。',profile:{...points[1].profile,photos:[]}};
+  const others=[points[2],points[0],{...points[2],key:'other'},pick];
+  assert.equal(discoveryOrder(others,'想去摄影')[0].key,pick.key);
+  assert.equal(discoveryOrder(others,points[2].name)[0].key,points[2].key);
+  assert.equal(discoveryOrder([{...points[2],turn:'new'},pick],'想去摄影')[0].turn,'new');
   const bridge={...points[2],name:'星川桥梁',kind:'摄影点',profile:{...points[2].profile,photos:[
     {...points[2].profile.photos[0],caption:'星川桥上列车 · 秋景',url:'https://example.org/autumn.jpg'},
     {...points[2].profile.photos[0],caption:'星川桥梁冬季实景',url:'https://example.org/cold.jpg'}]}};
