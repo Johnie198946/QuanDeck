@@ -149,18 +149,21 @@ export function dailyFacts(day, library, projects, canvasChanges, date, extra = 
       }
     }
     for (const plan of project.plans ?? []) {
+      if (plan.cancelled) continue;
       const ref = 'plan:' + p + ':' + plan.id;
       const title = plan.scheduleTitle || plan.title;
       for (const point of plan.progress ?? []) add(ref + ':progress:' + point.id, 'projects', point.at, title, point.text);
       add(ref + ':complete', 'projects', plan.completedAt, title, plan.outcomeText || '日程记录完成');
     }
     const ledger = project.collaboration;
-    for (const point of ledger?.checkpoints ?? [])
+    const removed = key => removedTaskScope(project, key);
+    for (const point of ledger?.checkpoints ?? []) if (!removed(point.key))
       add('checkpoint:' + p + ':' + point.id, 'projects', point.at, ledger.tasks[point.key]?.title ?? project.project.name,
         [...point.completed, point.note, ...(point.remaining ?? []).map(text => '待完成 ' + text)].filter(Boolean).join(' · '));
     const artifacts = new Map((ledger?.artifacts ?? []).map(item => [item.id, item]));
     const submitted = new Map((ledger?.submissions ?? []).map(item => [item.id, item]));
     for (const item of submitted.values()) {
+      if (removed(item.key)) continue;
       const result = artifacts.get(item.artifactId);
       if (result && result.key !== item.key) continue;
       add('submission:' + p + ':' + item.id, 'projects', item.at, result?.title ?? project.project.name,
@@ -168,6 +171,7 @@ export function dailyFacts(day, library, projects, canvasChanges, date, extra = 
           ...(item.nextSteps ?? []).map(text => '下一步 ' + text), clean(result?.body)].filter(Boolean).join(' · '));
     }
     for (const review of ledger?.reviews ?? []) {
+      if (removed(review.key)) continue;
       const submission = submitted.get(review.submissionId);
       const result = artifacts.get(submission?.artifactId);
       if (submission?.key !== review.key || (result && result.key !== review.key)) continue;
@@ -220,12 +224,50 @@ export function monthlyMetrics(usage, days, month) {
   });
 }
 
+// The immutable ledger remains available for audit. Its deleted entries must
+// not reappear as active work when a daily review is rebuilt.
+function removedTaskScope(project, key) {
+  const unit = project.collaboration?.tasks?.[key];
+  return !!(project.deletedTasks?.[unit?.taskId ?? key] || project.deletedWorkItems?.[key]);
+}
+
+export function removedProjectActivity(before, project) {
+  const id = project.project.id;
+  const refs = Object.keys(project.deletedTasks ?? {}).filter(key => !before.deletedTasks?.[key]).map(key => 'task:' + id + ':' + key);
+  const active = new Set(before.plans?.filter(plan => !plan.cancelled).map(plan => plan.id));
+  for (const plan of project.plans ?? []) if (plan.cancelled && active.has(plan.id)) refs.push('plan:' + id + ':' + plan.id);
+  for (const type of ['checkpoint','submission','review']) {
+    for (const item of project.collaboration?.[type + 's'] ?? []) {
+      if (removedTaskScope(project, item.key) && !removedTaskScope(before, item.key)) refs.push(type + ':' + id + ':' + item.id);
+    }
+  }
+  return refs;
+}
+
+export function removedNoteActivity(before, after) {
+  const current = new Map(after.map(note => [note.id, note]));
+  const refs = [];
+  for (const old of before) {
+    const note = current.get(old.id);
+    if (!note) continue; // Whole-note erasure already handles every owned source.
+    const todos = new Set(note.todos?.map(row => row.id));
+    for (const todo of old.todos ?? []) if (!todos.has(todo.id)) {
+      for (const prefix of ['note:', 'followup:', 'note-todo:', 'note-outcome:']) refs.push(prefix + old.id + ':' + todo.id);
+      for (const point of [...(todo.progress ?? []), ...(todo.followup?.progress ?? [])]) refs.push('note-progress:' + old.id + ':' + point.id);
+    }
+    const answers = new Set(note.expansions?.map(row => row.id));
+    for (const answer of old.expansions ?? []) if (!answers.has(answer.id)) refs.push('note-answer:' + old.id + ':' + answer.id);
+  }
+  return refs;
+}
+
 // A report can paraphrase a linked day or agenda entry. Recompute it when
 // a source is permanently removed, retaining unrelated daily groups.
-export function stripActivitySources(raw, prefixes) {
-  if (!raw || !prefixes.length) return raw;
+export function stripActivitySources(raw, prefixes, exact = []) {
+  if (!raw || !(prefixes.length || exact.length)) return raw;
   const state = JSON.parse(raw);
-  const match = ref => typeof ref === 'string' && prefixes.some(prefix => ref === prefix || ref.startsWith(prefix + ':'));
+  const ids = new Set(exact);
+  const match = ref => typeof ref === 'string' && (ids.has(ref) || prefixes.some(prefix => ref === prefix || ref.startsWith(prefix + ':')));
   let changed = false;
   for (const day of Object.values(state.days)) {
     const rows = day.rows.filter(row => !match(row.target) && !row.sources.some(source => match(source.ref) ||

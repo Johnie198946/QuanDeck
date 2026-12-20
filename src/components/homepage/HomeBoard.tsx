@@ -1,3 +1,5 @@
+import { HomeCardButton } from './HomeCardButton';
+import { boardDeletion } from '../../data/homeDeletion';
 import {TaskOwnerMark} from '../projects/TaskOwnerMark';
 import { motion } from 'motion/react';
 import { useHomeCompletion } from './HomeCompletion';
@@ -39,7 +41,7 @@ function BoardTile({card, open, projects, showProject}: {projects:Snapshot[];car
   const desktop = document.documentElement.dataset.workbench === 'desktop';
   const label = '查看任务 '+card.title;
   return <article data-home-card={desktop ? card.key : undefined} className="qhb-tile">
-    <button type="button" className="qr-tile-open" aria-label={label} aria-description={[boardCardStatus(card),card.ownerName,card.priority].filter(Boolean).join('，')} aria-haspopup={desktop ? "dialog" : undefined} onClick={open}/>
+    <HomeCardButton type="button" deletion={boardDeletion(card)} className="qr-tile-open" aria-label={label} aria-description={[boardCardStatus(card),card.ownerName,card.priority].filter(Boolean).join('，')} aria-haspopup={desktop ? "dialog" : undefined} onClick={open}/>
 
     <span className="qhb-context"><span className="qht-source" data-kind={source.kind}>{source.label}</span>{showProject && card.projectId && <span className="qhb-project-name" title={card.project}>{card.project}</span>}<TaskPriorityPill priority={card.priority}/></span>
     <strong>{card.title}</strong>
@@ -63,13 +65,13 @@ function ProjectBriefs({cards, digest, openCard}: {
       const update = cardTakeaway(card);
       return <motion.div key={card.key} className="qh-brief" {...rowMotion(row)}>
         {action && <HomeTaskCheck action={action} done={done} title={card.title} kind="任务"/>}
-        <button className="qh-brief-open" type="button" data-home-card={card.key} aria-label={'查看任务 '+card.title} aria-haspopup="dialog" onClick={()=>openCard(card)}>
+        <HomeCardButton deletion={boardDeletion(card)} className="qh-brief-open" type="button" data-home-card={card.key} aria-label={'查看任务 '+card.title} aria-haspopup="dialog" onClick={()=>openCard(card)}>
           <span><small>{card.project||'个人待办'}</small><em>{boardCardStatus(card)}</em></span>
           <strong><span className={action ? 'qh-check-title' : undefined}>{card.title}</span></strong>
           {update&&<p>{update.text}</p>}
           <span>{card.agentIds?.length?<TaskOwnerMark id={card.agentIds[0]} size={17}/>:<Icon name="user" size={15}/>}
             <small>{card.ownerName||'待分派'}</small><b>{update?'看结果':'看进展'}</b></span>
-        </button>
+        </HomeCardButton>
       </motion.div>;
     })}
     {!visible.length && !!cards.length && <p className="qhb-lane-empty">{digest==='done'?'还没有已完成的任务':'没有待处理的任务'}</p>}

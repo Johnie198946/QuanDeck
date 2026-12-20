@@ -1,3 +1,5 @@
+import { HomeCardButton } from './HomeCardButton';
+import { agendaDeletion, type HomeDeletion } from '../../data/homeDeletion';
 import {ReviewDatePicker} from '../../../ui/workbench/ReviewDatePicker';
 import { motion } from 'motion/react';
 import { useHomeCompletion } from './HomeCompletion';
@@ -65,19 +67,20 @@ function entryStatus(entry: AgendaEntry) {
   return entry.splitStatus ?? entry.taskUpdate?.status ?? (entry.cancelled ? '已取消' : entry.done ? '已完成' : '待办');
 }
 
-function RecordButton({title, label, at, time, status, onClick, path, checkable}: {
+function RecordButton({deletion, title, label, at, time, status, onClick, path, checkable}: {
+  deletion: HomeDeletion;
   checkable?: boolean;
   path?:string;
   title: string; label: string; at: number; time: string; status: string; onClick: () => void;
 }) {
   const id = useId();
-  return <button type="button" className="qh-record-row" title={title} aria-label={label + ' ' + title}
+  return <HomeCardButton deletion={deletion} type="button" className="qh-record-row" title={title} aria-label={label + ' ' + title}
     aria-describedby={id + '-time ' + id + '-status'} aria-haspopup="dialog" onClick={onClick}>
     <time id={id + '-time'} dateTime={new Date(at).toISOString()} className="qh-record-meta">{time}</time>
     <span className="qh-record-title"><span className="qh-agenda-title"><span className={checkable ? 'qh-check-title' : undefined}>{title}</span></span>{path && <small className="q-work-progress-path">{path}</small>}</span>
     <AgendaStatus label={status} id={id + '-status'}/>
     <Icon name="chevron-right" size={14} className="qh-record-chevron"/>
-  </button>;
+  </HomeCardButton>;
 }
 
 function dueTime(entry: AgendaEntry, zone:string) {
@@ -255,7 +258,7 @@ export function HomeSchedule({ compact,expand,review, showResults, setShowResult
       data-delay={lateDays >= 3 ? 'red' : lateDays >= 1 ? 'orange' : undefined}>
       {item.action ? <HomeTaskCheck action={item.action} done={entry.done} title={entry.title} kind="日程"/>
         : <span className="qh-record-mark" aria-hidden><Icon name={entry.cancelled ? 'x-circle' : entry.done ? 'check-circle' : 'calendar'} size={17}/></span>}
-      <RecordButton title={entry.title} label="查看日程" checkable={!!item.action} at={at} path={entry.subproject?entry.source:undefined}
+      <RecordButton deletion={agendaDeletion(entry)} title={entry.title} label="查看日程" checkable={!!item.action} at={at} path={entry.subproject?entry.source:undefined}
         time={entry.subproject && entry.timing==='immediate' && !entry.timeSource && !entry.done?'待安排':dayEnd ? '24:00' : timeInZone(at, zone)}
         status={label} onClick={() => setDetailKey(entry.key)}/>
     </motion.li>;
@@ -266,7 +269,7 @@ export function HomeSchedule({ compact,expand,review, showResults, setShowResult
     const key = agendaQuestionKey(q);
     return <motion.li key={key} {...rowMotion(row)} data-done={row.done||undefined} data-agenda-question={q.answerId}>
       <span className="qh-record-mark" aria-hidden><Icon name="message-question" size={17}/></span>
-      <RecordButton title={q.question} label="查看提问" at={row.at} time={timeInZone(row.at,zone)}
+      <RecordButton deletion={{kind:'question',title:q.question,question:q}} title={q.question} label="查看提问" at={row.at} time={timeInZone(row.at,zone)}
         status={row.done ? '已回答' : '等待回答'} onClick={() => setDetailKey(key)}/>
     </motion.li>;
   }

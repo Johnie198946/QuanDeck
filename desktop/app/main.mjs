@@ -8,7 +8,7 @@ import { macTrayMenu } from './macos-tray.mjs';
 import { measureStorage } from './storage-footprint.mjs';
 import { lookupFlightReferences } from './flight-booking.mjs';
 import {findGuidePhotos} from './guide-photos.mjs';
-import { activityReviewKey, createActivityReview, stripActivitySources } from './activity-review.mjs';
+import { activityReviewKey, createActivityReview, removedNoteActivity, removedProjectActivity, stripActivitySources } from './activity-review.mjs';
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 import { createClientInstallEvidence } from './client-install-evidence.mjs';
@@ -585,17 +585,37 @@ if (ownsInstance) app.whenReady().then(async () => {
         if (info.size !== file.size) throw new Error('附件内容与记录不一致');
       }
     }
+    const before = (name === 'deleteTask' || name === 'removePlan') && args[1] && store.readProject(args[1]);
     const result=await source[name](...args);
-    if (name==='deleteTask' && result.ok) {
+    if (before && (name === 'removePlan' || result.ok)) {
       try {
-        const snapshot=await source.getProjectSnapshot(args[1]);
-        const {pruneTaskWorkbenchLinks}=await import('./workdeck-core.mjs');
-        const library=readKnowledge();
-        if (snapshot && pruneTaskWorkbenchLinks(library,snapshot,args[0],args[2])) {
-          store.storage.setItem(knowledgeKey,JSON.stringify(library));
-          broadcast('knowledge-changed',null);
+        const { pruneTaskWorkbenchLinks } = await import('./workdeck-core.mjs');
+        // Read both stores after the final await. Do not overwrite an edit from another window.
+        const snapshot = store.readProject(args[1]);
+        if (!snapshot) return result;
+        let removed = [];
+        if (name === 'deleteTask') {
+          const projects = Object.values(store.storage.readProjectLibrary().library.projects);
+          const library = readKnowledge();
+          const previous = library.notes.map(({id,todos}) => ({id,todos}));
+          if (pruneTaskWorkbenchLinks(library, snapshot, args[0], args[2], projects)) {
+            store.storage.setItem(knowledgeKey, JSON.stringify(library));
+            broadcast('knowledge-changed', null);
+            agendaNotifier?.setNotes(library.notes);
+            removed = removedNoteActivity(previous, library.notes);
+            if (removed.length) refreshTodoProgress();
+          }
         }
-      } catch (error) {console.warn('Task removed; workbench references will be hidden by scope',error);}
+        const raw = store.storage.getItem(activityReviewKey);
+        const activity = stripActivitySources(raw, removedProjectActivity(before, snapshot), removed);
+        if (raw !== activity) {
+          store.storage.setItem(activityReviewKey, activity);
+          broadcast('activity-review-changed', null);
+        }
+      } catch (error) {
+        console.warn('Work removed; could not clean up all linked records',error);
+        broadcast('storage-error','已删除，部分关联记录暂未清理');
+      }
     }
     if(name==='createTaskWithAttachments' && result.ok && result.taskId && args[3]?.analyzeOnArrival && result.dispatchMode!=='joined')
       startIntake(args[2],result.taskId);
@@ -901,8 +921,9 @@ if (ownsInstance) app.whenReady().then(async () => {
     const previous = previousLibrary.notes;
     const noteSources = (library.deletedNoteIds ?? []).filter(id => !(previousLibrary.deletedNoteIds ?? []).includes(id))
       .flatMap(id => ['note:' + id, 'note-answer:' + id, 'note-todo:' + id, 'note-progress:' + id, 'note-record:' + id, 'note-outcome:' + id, 'followup:' + id, 'project-chat:' + id, 'canvas:' + id]);
-    const oldActivity = noteSources.length ? store.storage.getItem(activityReviewKey) : null;
-    const nextActivity = stripActivitySources(oldActivity, noteSources);
+    const removedRows = removedNoteActivity(previous, library.notes);
+    const oldActivity = noteSources.length || removedRows.length ? store.storage.getItem(activityReviewKey) : null;
+    const nextActivity = stripActivitySources(oldActivity, noteSources, removedRows);
     const linkedProjects = changedRecordProjects(previous,library.notes);
     for (const note of [...previous, ...library.notes]) {
       for (const quote of note.projectQuotes ?? []) linkedProjects.add(quote.projectId);
@@ -1769,6 +1790,10 @@ if (ownsInstance) app.whenReady().then(async () => {
         const retained=new Set(store.read('runtime.connections',[]).map(connection=>connection.connectionId));
         return service.pruneConnections([...connectionIds].filter(id=>!retained.has(id)),projectId);
       }});
+      broadcast('knowledge-changed',null);
+      broadcast('activity-review-changed',null);
+      try { agendaNotifier?.setNotes(readKnowledge().notes); }
+      catch { broadcast('storage-error','项目已删除，日程提醒暂未刷新'); }
       for(const [key,target]of sources)if(runIds.has(key.split(':')[0])&&!target.isDestroyed())target.close();
       return result;
     } finally {if(!store.isProjectErased(projectId))service.unblockProjectConnections(projectId);deletingProjects.delete(projectId);scheduleProjections();}

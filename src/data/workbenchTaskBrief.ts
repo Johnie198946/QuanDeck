@@ -1,4 +1,5 @@
 import {projectGoal} from './projectGoal';
+import {pruneTaskTodos} from './taskTodoDeletion';
 import {analysisNoteId} from './projectAnalysisIdentity';
 import {isDefaultAcceptanceCriterion} from './taskBriefFields';
 import { noteTaskIntake } from './noteTaskIntake';
@@ -25,7 +26,7 @@ import type { ChatNote } from './projectChatRecords';
 const noteFor = (library:KnowledgeLibrary,projectId:string) => library.notes.find(note =>
   !note.archivedAt && note.id===analysisNoteId(projectId)) as (ChatNote & {projectTaskBriefs?:BriefBook})|undefined;
 
-export function pruneTaskWorkbenchLinks(library:KnowledgeLibrary,snapshot:Snapshot,taskId:string,itemId?:string) {
+export function pruneTaskWorkbenchLinks(library:KnowledgeLibrary,snapshot:Snapshot,taskId:string,itemId?:string,projects?:Snapshot[]) {
   const project=snapshot.project.id, note=noteFor(library,project);
   const removed=(task:string,item?:string|null)=>task===taskId &&
     (!itemId ? !snapshot.tasks[taskId] : !!item && !snapshot.orchestrations?.[taskId]?.items[item]);
@@ -36,7 +37,8 @@ export function pruneTaskWorkbenchLinks(library:KnowledgeLibrary,snapshot:Snapsh
       return (!projectScoped || parts.shift()===project) && removed(parts[0],parts[1]);
     } catch {return false;}
   };
-  let changed=false;
+  const original = !itemId && removed(taskId) && snapshot.deletedTasks?.[taskId]?.task;
+  let changed = !!(original && projects && pruneTaskTodos(library, [original], projects));
   for (const key of Object.keys(library.taskWorkflowLinks??{})) if (removedScope(key,true)) {
     delete library.taskWorkflowLinks![key];
     changed=true;

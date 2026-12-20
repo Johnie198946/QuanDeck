@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { briefInput, briefLimit, readDailyBrief, composeDailyBrief, briefPages, composeBriefPages } from './app/daily-brief.mjs';
-import { createActivityReview, dailyFacts, monthlyMetrics, stripActivitySources, validateGroups } from './app/activity-review.mjs';
+import { createActivityReview, dailyFacts, monthlyMetrics, removedNoteActivity, removedProjectActivity, stripActivitySources, validateGroups } from './app/activity-review.mjs';
 
 const day = '2026-12-31', next = '2027-01-01';
 const offset = 8 * 3600_000;
@@ -752,4 +752,35 @@ test('a long list or an ungrounded mention is retried with explicit advice to us
     assert.equal(calls,2);
     assert.equal(result.topics[0].rows.length,30);
   }
+});
+
+test('deletion clears agenda and derived summaries by ID while preserving audit records and unrelated entries', () => {
+  const before = {
+    project:{id:'p',name:'画展'}, tasks:{t:{id:'t',title:'布展'}},
+    plans:[{id:'x',completedAt:noteAt,title:'布展'},{id:'y',completedAt:noteAt,title:'布展'}],
+    collaboration:{
+      tasks:{t:{taskId:'t',title:'布展'}},
+      checkpoints:[{key:'t',id:'c',at:noteAt,completed:['展厅']}],
+      submissions:[{key:'t',id:'s',at:noteAt}],reviews:[{key:'t',submissionId:'s',id:'r',at:noteAt,verdict:'accepted'}],
+    },
+  };
+  const after = structuredClone(before);
+  after.deletedTasks={t:{task:after.tasks.t}};
+  delete after.tasks.t;
+  after.plans[0].cancelled=true;
+  const prefixes=removedProjectActivity(before,after);
+  assert.deepEqual(prefixes,['task:p:t','plan:p:x','checkpoint:p:c','submission:p:s','review:p:r']);
+  assert.deepEqual(removedProjectActivity(after,after),[]);
+  assert.deepEqual(dailyFacts(day,{notes:[]},[after],[],localDate).map(f=>f.ref),['plan:p:y:complete']);
+  assert.equal(after.collaboration.reviews.length,1);
+  const removed=removedNoteActivity([{id:'n',todos:[{id:'t',progress:[{id:'progress'}]},{id:'t:2'}],expansions:[{id:'a'}]}],
+    [{id:'n',todos:[{id:'t:2'}],expansions:[]}]);
+  const refs=['task:p:t:start','plan:p:x:complete','checkpoint:p:c','note-todo:n:t','note-progress:n:progress','note-answer:n:a','note-outcome:n:t','note:n','task:q:t','note-todo:n:t:2'];
+  const rows=refs.map(ref=>({sources:[{ref,module:'notes'}]}));
+  const raw=JSON.stringify({days:{[day]:{date:day,rows,agenda:[{key:'note:n:t'},{key:'note:n:t:2'}],brief:{}}},reports:{'2026-12':{}}});
+  const saved=JSON.parse(stripActivitySources(raw,prefixes,removed));
+  assert.deepEqual(saved.days[day].rows,rows.slice(-3));
+  assert.deepEqual(saved.days[day].agenda,[{key:'note:n:t:2'}]);
+  assert.equal(saved.days[day].brief,undefined);
+  assert.deepEqual(saved.reports,{});
 });

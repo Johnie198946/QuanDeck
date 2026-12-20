@@ -1,0 +1,132 @@
+[data-home-deletable] {
+  -webkit-touch-callout: none;
+  user-select: none;
+  touch-action: manipulation;
+}
+.qh-delete-layer {
+  --qh-tile: color-mix(in srgb, var(--qr-surface, white) 95%, #25203d);
+  --qh-recess: color-mix(in srgb, var(--qr-surface, white) 89%, #31285e);
+  --qh-confirm: #ff5f2e;
+  --qh-size: 48px;
+  position: fixed;
+  z-index: 200;
+  pointer-events: none;
+  color: var(--qr-note, #706f6d);
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  container-type: size;
+}
+.qh-delete-mask {
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  background: linear-gradient(to left, var(--qr-surface, white) 0, #fffefaed 42px, transparent min(100%, 132px));
+  box-shadow:inset -1px 0 #50453e12;
+}
+.qh-delete-layer[data-open=true] .qh-delete-mask {
+  background: linear-gradient(to left, var(--qr-surface, white), #fffefbf2 min(62%, 128px), transparent min(100%, 228px));
+}
+.qh-delete-tools {
+  position: relative;
+  margin-inline-end: clamp(5px, 4cqw, 14px);
+  pointer-events: auto;
+}
+/* The next row can move under the pointer as soon as the write completes. */
+.qh-delete-layer:not([data-status=idle]) { pointer-events:auto }
+.qh-delete-layer:not([data-status=idle]) .qh-delete-tools { pointer-events:none }
+.qh-delete-button {
+  position: relative;
+  height: var(--qh-size);
+  background: var(--qh-tile);
+  border-radius: 16px;
+  box-shadow: inset 0 0 0 1px #4b445009, 0 1px 4px #3c35260d;
+}
+.qh-delete-trigger, .qh-delete-circle {
+  position: relative;
+  display: grid;
+  place-items: center;
+  padding: 0;
+  margin: 0;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+.qh-delete-trigger { width:48px; height:100%; z-index:1; border-radius:16px }
+.qh-delete-trigger:focus-visible, .qh-delete-circle:focus-visible {
+  outline: 2px solid var(--qr-muted, #666);
+  outline-offset: -2px;
+}
+.qh-delete-panel {
+  position: absolute;
+  inset-block: 0;
+  right: 0;
+  background: var(--qh-recess);
+  border-radius: 15px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.qh-delete-panel::before {
+  content: "";
+  position: absolute;
+  left: -5px;
+  background: inherit;
+  width: 6px;
+  height: 10px;
+  clip-path: polygon(100% 0, 0 50%, 100% 100%);
+}
+.qh-delete-button[data-state=closed] .qh-delete-panel { pointer-events:none }
+.qh-delete-option { display:flex }
+.qh-delete-circle {
+  width: 39px;
+  height: min(42px, var(--qh-size));
+  border-radius: 50%;
+}
+.qh-delete-circle::before {
+  content: "";
+  position: absolute;
+  width: 29px;
+  height: 29px;
+  border-radius: 50%;
+  background: var(--qh-tile);
+  box-shadow: 0 .5px 1px #0001, 0 1px 3px #0001, inset 0 .5px 0 #fffe;
+}
+.qh-delete-circle svg { position:relative }
+.qh-delete-circle:hover:enabled::before { background:var(--qr-surface, white) }
+.qh-delete-circle:disabled { opacity:.35; cursor:default }
+.qh-delete-tip {
+  position: absolute;
+  width: max-content;
+  max-width: var(--qh-tip-width);
+  bottom: calc(100% + 9px);
+  right: 0;
+  font: 400 12px/1.55 var(--qr-studio-font, sans-serif);
+  color: var(--qr-note,#666);
+  background: var(--qr-surface, white);
+  border-radius: 12px;
+  box-shadow: 0 4px 20px #4330231a, 0 0 0 1px #4330230e;
+  padding: 9px 12px;
+  overflow-wrap: anywhere;
+  text-align: start;
+}
+.qh-delete-tip strong {
+  display: block;
+  color: var(--qr-copy, #222);
+  font-size: 13px;
+  line-height: 1.5;
+  margin-bottom: 2px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.qh-delete-layer[data-below=true] .qh-delete-tip { top:calc(100% + 9px); bottom:auto }
+.qh-delete-tip[role=alert] { color:var(--qr-danger,#b23830) }
+@container (height < 54px) {
+  .qh-delete-tools { --qh-size: 40px; margin-inline-end:4px }
+}
+@container (width < 145px) {
+  .qh-delete-tools { margin-inline-end:2px; scale:.88; transform-origin:right }
+}
