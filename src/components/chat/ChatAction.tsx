@@ -140,8 +140,9 @@ export function ChatAction({request,close,change,saved,go,navigate,projects,loca
     onCreated={(taskId,projectId)=>saved({label:'任务已创建',target:{page:'projects',id:projectId,taskId}})} onClose={close}/>;
   if(tool==='progress')return <ProgressDialog projects={list} origin={{kind:'home'}} notes={data?.library.notes} initialText={call.text}
     initial={project?{projectId:project.project.id,taskId:call.taskId||''}:undefined} onDismiss={close}
-    onSaved={(projectId,taskId)=>saved({label:'进展已记录',target:{page:'projects',id:projectId,taskId}})}/>;
-  if(tool==='addSchedule')return <CreateScheduleDialog zone={localZone()} draft={{id,date:call.date||todayIn(),time:call.time||'',minutes:call.minutes}} seed={call.title} close={close}
+    onSaved={(projectId,taskId,slot)=>saved({label:'进展已记录',target:slot?{page:'home',key:slot.key,at:slot.at}:{page:'projects',id:projectId,taskId}})}/>;
+  if(tool==='addSchedule')return <CreateScheduleDialog initialProject={call.projectId} initialTask={call.projectId?call.taskId:undefined}
+    initialSub={call.taskId?project?.tasks[call.taskId]?.subprojectId:undefined} zone={localZone()} draft={{id,date:call.date||todayIn(),time:call.time||'',minutes:call.minutes}} seed={call.title} close={close}
     onSaved={(day,ref)=>saved({label:day+' · 已添加待办',target:{page:'home',key:'note:'+ref.noteId+':'+ref.todoId,at:new Date(day+'T12:00:00').getTime()}})}/>;
   if(tool==='flights'){
     const fields=receiptSearchFields(flightRequestDraft(call.text||''));

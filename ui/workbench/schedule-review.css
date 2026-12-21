@@ -127,11 +127,29 @@ html[data-workbench="desktop"] .qh-outcome-dialog footer button:not(.primary) {c
 }
 .qr-todo-fields :is(input,select) { min-width:0; width:100%; padding:8px 12px; font-weight:400; }
 .qr-todo-fields input::placeholder { color:var(--qr-muted); }
-.qr-todo-project small { color:var(--qr-muted); font-size:12px; font-weight:400; }
+.qr-link-fields{display:grid;gap:10px;grid-template-columns:minmax(0,1fr);margin-top:-4px}
+.qr-link-fields .qr-link-modes{display:flex;gap:3px;background:var(--qr-hover);padding:3px;border-radius:12px}
+.qr-schedule-composer .qr-link-modes>button{flex:1;display:flex;align-items:center;justify-content:center;font:520 13px/1.4 var(--font-sans);min-width:0;min-height:34px;color:var(--qr-muted);border:0;border-radius:9px;padding:5px 2px;white-space:nowrap}
+.qr-schedule-composer .qr-link-modes>button[aria-pressed=true]{background:var(--qr-surface);color:var(--qr-ink);box-shadow:0 1px 4px #0001;font-weight:620}
+.qr-schedule-composer .qr-link-modes>button:enabled:hover{color:var(--qr-ink)}
+.qr-schedule-composer .qr-todo-fields select{text-overflow:ellipsis}
+.qr-existing-slots{display:grid;gap:5px;max-height:128px;overflow:auto;background:var(--qr-hover);border-radius:10px;padding:10px 12px;font-size:12px}
+.qr-existing-slots>div{display:flex;align-items:center;gap:8px;min-width:0}
+.qr-existing-slots span{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-variant-numeric:tabular-nums}
+.qr-existing-slots button{font-size:12px;font-weight:580;color:var(--qr-ink);border:0;flex:none;padding:5px}
+.qr-existing-slots button:hover{text-decoration:underline}
+@media(max-width:385px){.qr-schedule-composer .qr-link-modes>button{font-size:12px}}
+.qr-short-target{display:none}
+@media(max-height:740px),(max-width:430px){
+  .qr-schedule-composer form>footer{flex-wrap:wrap}
+  .qr-schedule-composer footer .qr-short-target{display:block;flex:1 0 100%;font:500 12px/1.55 var(--font-sans);color:var(--qr-copy);overflow-wrap:anywhere;max-height:58px;overflow:auto}
+}
+.qr-link-fields>small { color:var(--qr-muted); font-size:12px; font-weight:400; }
 .qr-todo-linked {
   display:flex; align-items:center; gap:8px; color:var(--qr-copy);
   font-size:13px; line-height:20px; overflow-wrap:anywhere;
 }
+.qr-todo-linked small {display:block;color:var(--qr-muted);font-size:12px}
 .qr-todo-linked svg { flex:none; color:var(--qr-muted); }
 .qr-todo-when { display:grid; grid-template-columns:minmax(0,1.1fr) minmax(0,1fr); gap:10px 12px; }
 .qr-todo-picker > span { display:flex; align-items:center; justify-content:space-between; }
@@ -150,15 +168,26 @@ html[data-workbench="desktop"] .qh-outcome-dialog footer button:not(.primary) {c
   grid-column:1/-1; flex-wrap:wrap; padding:6px; border-radius:10px; background:var(--qr-subtle);
   color:var(--qr-copy); font-size:13px; white-space:nowrap;
 }
-.qr-time-span > div { flex:1 0 198px; gap:6px; }
+.qr-time-span > div { flex:1 0 max-content; gap:6px; }
 .qr-time-span strong { font-weight:550; font-variant-numeric:tabular-nums; }
 .qr-time-span button { display:grid; place-items:center; width:32px; height:32px; border-radius:8px; }
 .qr-time-span button:enabled:hover { background:var(--qr-line); }
-.qr-time-span select { flex:1 0 104px; padding-inline:10px; }
+.qr-time-span select { display:flex;align-items:center;justify-content:space-between;flex:1 0 104px;max-width:144px; padding-inline:10px; }
 .qr-time-span > span { padding-inline:10px; }
 @media (max-width:430px), (max-height:540px) {
   .qr-schedule-composer form { padding:16px; gap:14px; }
 }
-@media (max-width:389px) {
+@media (min-width:360px) and (max-width:389px) {
+  .qr-todo-when { grid-template-columns:minmax(0,1.13fr) minmax(0,1fr);column-gap:8px }
+  .qr-schedule-composer .qr-todo-picker > button {padding-inline:8px;gap:5px;font-size:13px}
+}
+@media (max-width:359px) {
   .qr-todo-when { grid-template-columns:minmax(0,1fr); }
+  .qr-time-span select { max-width:none }
+}
+@media (max-height:650px) {
+  .qr-schedule-composer form {padding:12px 16px 14px;gap:9px}
+  .qr-schedule-composer .qr-todo-fields {gap:10px}
+  .qr-schedule-composer .qr-link-fields {margin-top:0;gap:7px}
+  html[data-workbench=desktop] .qr-schedule-composer form>footer {row-gap:4px;padding-top:9px}
 }

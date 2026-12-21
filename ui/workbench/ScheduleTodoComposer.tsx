@@ -1,7 +1,12 @@
-import { useId, useLayoutEffect, useRef, useState } from 'react';
+import { useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import {adjustSlot, clockLabel, quarter} from '../../src/data/weekSchedule';
-import {registerProjectTodo} from '../../src/data/projectTodo';
+import {registerProjectTodo,scheduleAssociation,type ScheduleChoice} from '../../src/data/projectTodo';
+import {sameAssociation} from '../../src/data/noteTodos';
+import {subprojectOverview} from '../../src/data/projections/subprojects';
+import {progressOccurrences} from '../../src/data/projections/progressTargets';
+import {useKnowledgeLibrary} from '../../src/components/knowledge/useKnowledgeLibrary';
+import type {Snapshot} from '../../src/data/types';
 import {useWorkdeck} from '../../src/state/WorkdeckContext';
 import type {AgendaEntry} from '../../src/data/agendaSchedule';
 import {pathLabel,taskScope} from '../../src/data/projections/projectProgress';
@@ -11,24 +16,61 @@ import { dateInZone, instant, timeInZone } from '../../src/data/timeline';
 import { Icon } from '../../src/components/ui/Icon';
 import { ReviewDatePicker } from './ReviewDatePicker';
 import { ReviewTimePicker } from './ReviewTimePicker';
+import {WorkLinkPicker,projectOptions} from './WorkLinkPicker';
+import './progress-destination.css';
 import './schedule-review.css';
 
-export function ScheduleTodoComposer({ date, initial, seed, initialProject, allowProject, linked, defaultMinutes=0, durationLocked=false, defaultTime = '', allowAllDay = true, close, onSave }: {
-  date: string; initialProject?:string;
+type ScheduleDefaults={initialProject?:string;initialTask?:string;initialSub?:string;sourceNoteId?:string};
+function defaultMode(project?:Snapshot){
+  if(!project)return 'new';
+  const {groups,loose}=subprojectOverview(project);
+  return loose.length||groups.some(g=>g.tasks.length)?'existing':'new';
+}
+function PreviousAppointments({project,task,disabled,done}:{
+  project:Snapshot;task:string;disabled:boolean;done:()=>void;
+}){
+  const {library,ready,error}=useKnowledgeLibrary();
+  const [editing,select]=useState<AgendaEntry>();
+  const rows=useMemo(()=>progressOccurrences([project],library.notes).filter(o=>o.slot.taskId===task&&!o.entry.done),[project,library]);
+  if(!ready||error)return <small>{error||'读取已有安排…'}</small>;
+  if(!rows.length)return null;
+  return <section className="qr-existing-slots" aria-label="已有安排"><b>已有安排 · {rows.length}</b>
+    {rows.map(({entry,label})=><div key={entry.key}><span title={label}>{label}</span>
+      <button type="button" disabled={disabled} onClick={()=>select(entry)} aria-label={'调整原日程 · '+label}>调整原日程</button></div>)}
+    {editing&&<EditScheduleTodo entry={editing} close={()=>select(undefined)} onSaved={done}/>}
+  </section>;
+}
+
+export function ScheduleTodoComposer({ date, initial, seed, initialProject, initialTask, initialSub, independent, allowProject, linked, history, defaultMinutes=0, durationLocked=false, defaultTime = '', allowAllDay = true, close, onSave }: {
+  date: string; initialProject?:string;initialTask?:string;initialSub?:string;
+  independent?:boolean;
   initial?: {title: string; time: string}; seed?:string;
   defaultTime?: string; defaultMinutes?:number; durationLocked?:boolean;
   allowAllDay?: boolean;
   allowProject?: boolean;
-  linked?: {project:string;task?:string};
+  linked?: {project:string;subproject?:string;task?:string};history?:boolean;
   close: () => void;
-  onSave: (title: string, date: string, time: string, projectId?:string,minutes?:number) => Promise<void>;
+  onSave: (title: string, date: string, time: string, choice?:ScheduleChoice,minutes?:number) => Promise<void>;
 }) {
   const {projectSnapshots}=useWorkdeck();
   const projects=projectSnapshots.filter(row=>!row.project.deletedAt);
-  const [projectId,choose]=useState(projects.find(s=>s.project.id===initialProject)?.project.id||'');
+  const [projectId,choose]=useState(initialProject??'');
+  const project=projects.find(s=>s.project.id===projectId);
+  const [mode,chooseMode]=useState<ScheduleChoice['mode']>(()=>initialTask?'existing':independent?'project':defaultMode(project));
+  const [taskId,chooseTask]=useState(initialTask??'');
+  const [sub,chooseSub]=useState(initialSub??'');
+  const {groups,loose}=useMemo(()=>project?subprojectOverview(project):{groups:[],loose:[]},[project]);
+  const all=[{id:'',name:'直属任务',tasks:loose},...groups];
+  const grouped=all.filter(g=>g.tasks.length).length>1;
+  const rows=all.flatMap(g=>g.tasks);
+  const chosen=rows.find(t=>t.task.id===taskId);
+  const invalid=!!allowProject&&!!projectId&&(!project||(mode==='existing'?!chosen||chosen.task.subprojectId!==(sub||undefined):
+    !!sub&&!groups.some(g=>g.id===sub)));
+  const choice=allowProject&&projectId?{projectId,mode,subprojectId:sub||undefined,taskId:mode==='existing'?taskId:undefined}:undefined;
   const projectHint=useId();
   const owner=projects.find(s=>s.project.id===linked?.project);
   const task=linked?.task&&owner?.tasks[linked.task];
+  const group=linked?.subproject&&owner?.projectPlanning?.subprojects?.find(s=>s.id===linked.subproject);
   const heading = initial ? '编辑日程' : '新建待办';
   const dialog = useRef<HTMLDialogElement>(null);
   const titleInput = useRef<HTMLInputElement>(null);
@@ -50,9 +92,9 @@ export function ScheduleTodoComposer({ date, initial, seed, initialProject, allo
     return () => { el.close(); };
   }, []);
   async function save() {
-    if (locked.current || !title.trim() || !day || (!allowAllDay && !time)) return;
+    if (locked.current || invalid || !title.trim() || !day || (!allowAllDay && !time)) return;
     locked.current = true; setSaving(true); setError('');
-    try { await onSave(title.trim(), day, time,projectId||undefined,time?minutes:0); }
+    try { await onSave(title.trim(), day, time,choice,time?minutes:0); }
     catch (cause) { setError(cause instanceof Error ? cause.message : '待办未能保存，请重试。'); }
     finally { locked.current = false; setSaving(false); }
   }
@@ -99,20 +141,59 @@ export function ScheduleTodoComposer({ date, initial, seed, initialProject, allo
             </select>}
           </section>}
         </div>
-        {allowProject&&!!projects.length&&<label className="qr-todo-project">所属项目
-          <select aria-label="待办所属项目" aria-describedby={projectId?projectHint:undefined} value={projectId} disabled={saving} onChange={event=>choose(event.target.value)}>
-            <option value="">个人待办</option>
-            {projects.map(({project:p})=><option value={p.id} key={p.id}>{p.name}</option>)}
-          </select>{projectId&&<small id={projectHint} aria-live="polite">将在项目中新建一项由我负责的任务。已有任务请用任务旁的日历。</small>}
-        </label>}
-        {owner&&<div className="qr-todo-linked" role="group" aria-label="所属项目">
-          <Icon name="folder" size={15}/><span>{task?pathLabel(taskScope(owner,task)):owner.project.name}</span>
+        {allowProject&&(!!projects.length||projectId)&&<>
+          <div className="qd-slot-select"><span>所属项目</span>
+            <WorkLinkPicker label="待办所属项目" description={project?projectHint:undefined} icon="folder"
+              placeholder="项目已变化，请重新选择" search="搜索项目" value={projectId} disabled={saving}
+              items={[{id:'',title:'个人待办',icon:'pencil'},...projectOptions(projects)]}
+              onChange={id=>{
+                if(id===projectId)return;
+                choose(id);chooseTask('');chooseSub('');
+                const next=defaultMode(projects.find(s=>s.project.id===id));
+                chooseMode(independent&&next==='new'?'project':next);
+              }}/>
+          </div>
+          {project&&<section className="qr-link-fields">
+            <div role="group" className="qr-link-modes" aria-label="关联方式">
+              {([['existing','关联已有任务'],['new','新建项目任务'],['project','仅记项目日程']] as const).map(([value,label])=>
+                !(independent&&value==='new')&&<button type="button" key={value} disabled={saving||value==='existing'&&!rows.length}
+                  aria-pressed={mode===value} onClick={()=>{chooseMode(value);if(value==='existing'&&chosen)chooseSub(chosen.task.subprojectId??'')}}>{label}</button>)}
+            </div>
+            {mode==='existing'?<div className="qd-slot-select"><span>关联任务</span>
+              <WorkLinkPicker label="选择关联任务" icon="check-square" value={invalid?'':taskId} disabled={saving}
+                placeholder={taskId&&invalid?'任务有变化，请重新选择':'请选择项目内的任务'} search="搜索任务或子项目"
+                items={all.flatMap(g=>[...g.tasks].sort((a,b)=>Number(a.done)-Number(b.done)).map(({task:t,done})=>({
+                  id:t.id,group:grouped?g.name:undefined,title:t.title,
+                  detail:g.id?g.name:undefined,meta:done?'已完成':undefined
+                })))}
+                onChange={id=>{
+                  const selected=rows.find(t=>t.task.id===id)?.task;
+                  chooseTask(selected?.id??'');chooseSub(selected?.subprojectId??'');
+                  if(selected&&(!title.trim()||title===chosen?.task.title))setTitle(selected.title);
+                }}/>
+            </div>:!!(groups.length||sub)&&<div className="qd-slot-select"><span>子项目</span>
+              <WorkLinkPicker label="日程子项目" icon="folder" value={sub} disabled={saving} onChange={chooseSub}
+                search="搜索子项目" placeholder="子项目已变化，请重新选择"
+                items={[{id:'',title:'直属项目'},...groups.map(g=>({id:g.id,title:g.name}))]}/>
+            </div>}
+            <small id={projectHint} aria-live="polite">{mode==='new'?'将在项目中新建一项由我负责的任务。日程与任务同步完成。':
+              mode==='project'?'只加入项目日程，不增加任务数量。':
+              initial?'仅关联这次日程，完成日程不改变任务状态。':'新增一次安排，保留原排期。完成这次日程不改变任务状态。'}</small>
+            {!initial&&mode==='existing'&&chosen&&<PreviousAppointments project={project} task={chosen.task.id} disabled={saving} done={close}/>}
+          </section>}
+        </>}
+        {(linked||history)&&<div className="qr-todo-linked" role="group" aria-label="所属项目">
+          <Icon name="folder" size={15}/><span>{!linked?'个人日程':!owner||linked.task&&!task?'原关联已不可用':
+            task?pathLabel(taskScope(owner,task))+' / '+task.title:[owner.project.name,group&&group.name,'仅项目日程'].filter(Boolean).join(' / ')}
+            {history&&<small>已记录进展，保留原关联。</small>}</span>
         </div>}
       </div>
       {picker === 'date' && dateButton.current && <ReviewDatePicker title={heading} value={day} anchor={dateButton.current} onApply={setDay} onClose={() => setPicker(undefined)}/>}
       {picker === 'time' && timeButton.current && <ReviewTimePicker allowClear={allowAllDay} value={time} anchor={timeButton.current} onApply={setTime} onClose={() => setPicker(undefined)}/>}
       {error && <p role="alert">{error}</p>}
-      <footer><button type="button" disabled={saving} onClick={close}>取消</button><button type="submit" disabled={saving || !title.trim() || !day || (!allowAllDay && !time)}>{saving ? '保存中…' : initial ? '保存' : '创建待办'}</button></footer>
+      <footer>{project&&<span className="qr-short-target">{[project.project.name,groups.find(g=>g.id===sub)?.name,
+        mode==='existing'?chosen?.task.title||'请选择任务':mode==='new'?'新建任务':'仅项目日程'].filter(Boolean).join(' / ')}</span>}
+        <button type="button" disabled={saving} onClick={close}>取消</button><button type="submit" disabled={saving || invalid || !title.trim() || !day || (!allowAllDay && !time)}>{saving ? '保存中…' : initial ? '保存' : '创建待办'}</button></footer>
     </form>
   </dialog>, document.body);
 }
@@ -122,7 +203,8 @@ export function ScheduleTodoComposer({ date, initial, seed, initialProject, allo
 export function useScheduleCommands(zone:string){
   const {api,refreshProjects,toast}=useWorkdeck();
   return {
-    async revise(entry:AgendaEntry,title:string,day:string,time:string,projectId?:string,minutes=0){
+    async revise(entry:AgendaEntry,title:string,day:string,time:string,choice?:ScheduleChoice,minutes=0,changeLink=false){
+      const projectId=choice?.projectId;
       const date=scheduleDate(entry,zone);
       const initialTime=entry.dayEnd&&date!==dateInZone(entry.at,zone)?'':timeInZone(entry.at,zone);
       const timeChanged=day!==date||time!==initialTime;
@@ -131,10 +213,13 @@ export function useScheduleCommands(zone:string){
         ...(entry.end===undefined&&{reservation:{minutes,expected:entry.planReservation??entry.reservedMinutes??0}})};
       if(entry.linkedTask?.plan)await api.editAgendaPlan(entry.linkedTask.plan,edit,entry.linkedTask.project);
       else if('noteId' in entry){
-        await editScheduleTodo(entry.noteId,entry.todoId,edit);
-        if(projectId){
-          try{await registerProjectTodo(api,projectId,{noteId:entry.noteId,todoId:entry.todoId});}
-          catch(cause){toast('日程已更新。'+(cause instanceof Error?cause.message:'未能关联项目。'),'error');return;}
+        const ref={noteId:entry.noteId,todoId:entry.todoId};
+        const association=choice?await scheduleAssociation(api,choice,ref):undefined;
+        const link=changeLink&&!sameAssociation(association,entry.association)?{expected:entry.association,association}:undefined;
+        await editScheduleTodo(entry.noteId,entry.todoId,edit,link);
+        if(choice?.mode==='new'){
+          try{await registerProjectTodo(api,choice.projectId,ref,choice.subprojectId);}
+          catch(cause){throw Error('日程已更新。'+(cause instanceof Error?cause.message:'未能关联项目。'));}
         }
       }else await api.editAgendaPlan(entry.planId,edit,entry.projectId);
       if(entry.linkedTask?.plan||projectId||'planId' in entry)
@@ -142,10 +227,11 @@ export function useScheduleCommands(zone:string){
       toast('日程已保存');
       return timeChanged;
     },
-    async create(id:string,title:string,day:string,time:string,projectId?:string,minutes=0){
-      const ref=await createScheduleTodo(title,day,time,zone,id,minutes);
-      if(projectId){
-        try{await registerProjectTodo(api,projectId,ref);}
+    async create(id:string,title:string,day:string,time:string,choice?:ScheduleChoice,minutes=0,sourceNoteId?:string){
+      const association=choice?await scheduleAssociation(api,choice):undefined;
+      const ref=await createScheduleTodo(title,day,time,zone,id,minutes,{association,sourceNoteId});
+      if(choice?.mode==='new'){
+        try{await registerProjectTodo(api,choice.projectId,ref,choice.subprojectId);}
         catch(error){throw Error('待办已保存在日程里，可重试关联。'+(error instanceof Error?error.message:''));}
         await refreshProjects().catch(()=>toast('已保存，项目列表暂未刷新。','error'));
       }
@@ -164,30 +250,48 @@ export function EditScheduleTodo({entry,close,onMove,onSaved,proposed}:{
   const {revise}=useScheduleCommands(zone);
   const date=scheduleDate(entry,zone);
   const initialTime=entry.dayEnd&&date!==dateInZone(entry.at,zone)?'':timeInZone(entry.at,zone);
+  const changeable='noteId' in entry&&!entry.done&&!entry.followup&&!entry.linkedTask&&!entry.splitStatus;
+  const history=changeable&&!!entry.progress?.some(p=>!p.source);
+  const canLink=changeable&&!history;
+  const association=entry.association;
   return <ScheduleTodoComposer date={proposed?.date||date} initial={{title:entry.title,time:proposed?.time??initialTime}}
-    allowProject={'noteId' in entry&&!entry.done&&!entry.followup&&!entry.linkedTask&&!entry.splitStatus}
-    linked={entry.linkedTask??('projectId' in entry?{project:entry.projectId,task:entry.taskId}:undefined)}
+    allowProject={canLink} history={history} independent={!!association} initialProject={canLink?association?.projectId:undefined}
+    initialTask={association?.taskId} initialSub={association?.subprojectId}
+    linked={entry.linkedTask??(!canLink&&association?{project:association.projectId,task:association.taskId,subproject:association.subprojectId}:'projectId' in entry?{project:entry.projectId,task:entry.taskId}:undefined)}
     allowAllDay={entry.end===undefined} close={close}
     durationLocked={entry.end!==undefined} defaultMinutes={entry.end!==undefined?Math.round((entry.end-entry.at)/60000):entry.reservedMinutes??0}
-    onSave={async(title,day,time,projectId,minutes=0)=>{
-      const moved=await revise(entry,title,day,time,projectId,minutes);
+    onSave={async(title,day,time,choice,minutes=0)=>{
+      const moved=await revise(entry,title,day,time,choice,minutes,canLink);
       close();onSaved?.();if(moved)onMove?.(day);
     }}/>;
 }
 
-export function CreateScheduleDialog({draft,zone,seed,initialProject,close,onSaved}:{
-  draft:{date:string;time:string;minutes?:number;id:string};zone:string;seed?:string;initialProject?:string;close:()=>void;
+export function CreateScheduleDialog({draft,zone,seed,initialProject,initialTask,initialSub,sourceNoteId,close,onSaved}:ScheduleDefaults&{
+  draft:{date:string;time:string;minutes?:number;id:string};zone:string;seed?:string;close:()=>void;
   onSaved:(day:string,ref:{noteId:string;todoId:string})=>void;
 }){
   const {create}=useScheduleCommands(zone);
-  return <ScheduleTodoComposer initialProject={initialProject} date={draft.date} seed={seed} allowProject defaultMinutes={draft.minutes} defaultTime={draft.time} close={close} onSave={async (title,day,time,projectId,minutes)=>{
-      const ref=await create(draft.id,title,day,time,projectId,minutes);
+  return <ScheduleTodoComposer initialProject={initialProject} initialTask={initialTask} initialSub={initialSub} date={draft.date} seed={seed} allowProject defaultMinutes={draft.minutes} defaultTime={draft.time} close={close} onSave={async (title,day,time,choice,minutes)=>{
+      const ref=await create(draft.id,title,day,time,choice,minutes,sourceNoteId);
       onSaved(day,ref);close();
     }}/>;
 }
 
-export function NewScheduleTodo({ date, zone, onSaved }: {
-  date?: string; zone: string; onSaved: (day: string) => void;
+export function ProjectScheduleButton({project,taskId,subprojectId,sourceNoteId}:{
+  project:Snapshot;taskId?:string;subprojectId?:string;sourceNoteId?:string;
+}){
+  const {toast}=useWorkdeck();
+  const task=taskId?project.tasks[taskId]:undefined;
+  return <NewScheduleTodo zone={Intl.DateTimeFormat().resolvedOptions().timeZone} initialProject={project.project.id}
+    initialSub={task?.subprojectId??subprojectId} initialTask={taskId} seed={task?.title} sourceNoteId={sourceNoteId}
+    launcher={open=><button type="button" className={sourceNoteId?'qn-work-schedule':'q-work-progress-trigger'} data-from={sourceNoteId?'note':'project'} aria-haspopup="dialog"
+      aria-label={task?'写日程 · '+task.title:'写日程'} onClick={()=>open()}><Icon name="calendar-plus" size={15}/><span>写日程</span></button>}
+    onSaved={day=>toast('已加入 '+day+' 的日程')}/>;
+}
+
+export function NewScheduleTodo({ date, zone, onSaved, seed, launcher, ...defaults }: ScheduleDefaults&{
+  launcher?: (open:()=>void)=>React.ReactNode;
+  date?: string; zone: string; seed?:string; onSaved: (day: string) => void;
 }) {
   const [draft,setDraft] = useState<{date:string;time:string;minutes?:number;id:string}>();
   const trigger = useRef<HTMLButtonElement>(null);
@@ -200,9 +304,9 @@ export function NewScheduleTodo({ date, zone, onSaved }: {
     requestAnimationFrame(()=>trigger.current?.focus({preventScroll:true}));
   }
   return <>
-    <button ref={trigger} type="button" className="qr-schedule-add qr-primary-action" aria-label="添加日程" title="添加日程" aria-haspopup="dialog" aria-expanded={!!draft} onClick={open}>
-      <Icon name="plus" size={17}/><span>添加日程</span>
-    </button>
-    {draft && <CreateScheduleDialog zone={zone} draft={draft} close={close} onSaved={onSaved}/>}
+    {launcher?launcher(open):<button ref={trigger} type="button" className={seed!==undefined?'qds-action':'qr-schedule-add qr-primary-action'} aria-label={seed!==undefined?'新建待办':'添加日程'} title="添加日程" aria-haspopup="dialog" aria-expanded={!!draft} onClick={()=>open()}>
+      {seed!==undefined?<><Icon name="calendar-plus" size={16}/>待办</>:<><Icon name="plus" size={17}/><span>添加日程</span></>}
+    </button>}
+    {draft && <CreateScheduleDialog {...defaults} zone={zone} seed={seed} draft={draft} close={close} onSaved={onSaved}/>}
   </>;
 }

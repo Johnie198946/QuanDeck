@@ -1,5 +1,6 @@
 import {useState,useMemo,useEffect} from 'react';
 import {I,Modal} from './common';
+import {WorkLinkPicker,projectOptions} from '../WorkLinkPicker';
 import {scopeKey,type WorkScope,type WorkInfo,type WorkReference} from '../../../src/data/workNote';
 import {writingDirectory} from '../../../src/data/projections/workWriting';
 import {writingWeek} from '../../../src/data/projections/writingWeek';
@@ -88,8 +89,9 @@ export function Projects({current,references,close,save,skip}:{current:Membershi
    </div>
    {!mode&&(creating?<form className="stackBox" onSubmit={e=>{e.preventDefault();void run(add)}}>
     <input aria-label="新项目名称" autoFocus placeholder="项目名称" value={title} maxLength={80} onChange={e=>edit(e.target.value)}/>
-    <select value={parent} aria-label="上级项目" onChange={e=>under(e.target.value)}><option value="">创建独立项目</option>
-      {all.filter(p=>!p.group).map(p=><option key={p.id} value={p.scope.project}>{p.title}</option>)}</select>
+    <WorkLinkPicker value={parent} label="上级项目" onChange={under} disabled={busy} icon="folder"
+      placeholder="选择上级项目" search="搜索项目"
+      items={[{id:'',title:'创建独立项目'},...projectOptions(projects.filter(s=>!s.project.deletedAt))]}/>
     <div className="line"><button type="button" onClick={()=>create(false)}>取消</button><span className="grow"/><button className="primary" disabled={!title.trim()||busy}>创建并选中</button></div>
    </form>:<button className="hintAct" onClick={()=>create(true)}><I n="plus"/>新建项目或子项目</button>)}
  </Modal>

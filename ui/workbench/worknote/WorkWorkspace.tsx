@@ -28,6 +28,8 @@ import {Paper,focusBlock} from './Paper';
 import {useWriting} from './useWriting';
 import {Projects,message,type Membership} from './Projects';
 import {Organize,type OutputType} from './Organize';
+import {progressOccurrences} from '../../../src/data/projections/progressTargets';
+import {progressByTask,taskForTodo} from '../../../src/data/projections/projectProgress';
 import {WorkDialogs} from './WorkDialogs';
 import {NoteProgress,type ProgressDraft} from './NoteProgress';
 import {Publication} from './Publication';
@@ -43,6 +45,12 @@ export function WorkWorkspace({note,notes,openNote,back,formatting,progressId,op
  const {api,projectSnapshots,toast}=useWorkdeck();
  const prepareQuestion=useWorkspaceRequest();
  const dir=useMemo(()=>writingDirectory(projectSnapshots,notes.filter(m=>m.id!==note.id)),[projectSnapshots,notes,note.id]);
+ const occurrences=useMemo(()=>progressOccurrences(projectSnapshots,notes),[projectSnapshots,notes]);
+ const tasks=useMemo(()=>{
+   const lookup=taskForTodo(projectSnapshots,undefined,notes);
+   const updates=new Map(projectSnapshots.map(p=>[p.project.id,progressByTask(p,{notes,lookup,includeAgent:true})]));
+   return dir.tasks.map(t=>({...t,progress:updates.get(t.owner.project)?.get(t.task)??[]}));
+ },[dir,projectSnapshots,notes]);
  const studio=note.studio!,info=studio.work!,owner=dir.projects.find(p=>p.id===scopeKey(info.owner));
  const job=useSyncExternalStore(watchStudio,()=>studioJob(note.id));
  const w=useWriting(note),{paper,undo,redo,modify,locked}=w;
@@ -65,11 +73,12 @@ export function WorkWorkspace({note,notes,openNote,back,formatting,progressId,op
  const [format,formattingOpen]=useState(formatting.preferred||formatting.hasWork&&!info.pending&&!progressId);
  const [formatAt,locateFormat]=useState<number>();
  const [width,resize]=useState(0),[tab,sourceTab]=useState(false),[dialog,modal]=useState<DialogType>();
+ const [receipt,review]=useState<string>();
  const [links,values]=useState<WorkLink[]>([]),[cardText,describe]=useState('');
  const [pending,setPending]=useState<Offer>(),[waiting,notify]=useState('');
  const arrived=useRef(false),last=useRef(''),sent=useRef(0),guard=useRef(false),ref=useRef<HTMLDivElement>(null);
  const pinTurn=studio.turns.find(m=>m.id===info.pin&&m.result);
- const n:Note={id:note.id,paper,undo,redo,info,pending,owner:scopeKey(info.owner),project:info.owner,chat:studio.turns,tasks:dir.tasks,locked};
+ const n:Note={id:note.id,paper,undo,redo,info,pending,owner:scopeKey(info.owner),project:info.owner,chat:studio.turns,tasks,occurrences,locked};
  const alert=(e:unknown)=>toast(message(e),'error');
  function update(d:ChatDraft){
    write(d);
@@ -80,7 +89,10 @@ export function WorkWorkspace({note,notes,openNote,back,formatting,progressId,op
    if(draft.remarks?.length){toast('请先发送或移除标记');return}
    chooseOutput(paper.edition?.kind||'study');
  }
- function open(v:DialogType,seed?:string){if(v==='cards')describe(seed||draft.quote?.range||'');modal(v)}
+ function open(v:DialogType,seed?:string){
+   if(v==='cards')describe(seed||draft.quote?.range||'');
+   review(v==='tasks'?seed:undefined);modal(v);
+ }
  const source=(list:WorkLink[])=>{values(list);open('sources')};
  const returnChat=()=>{fullscreen(false);collapse(false);onChat(true)};
  const askFocus=()=>{side.chat();requestAnimationFrame(()=>document.getElementById('work-prompt')?.focus())};
@@ -163,11 +175,13 @@ export function WorkWorkspace({note,notes,openNote,back,formatting,progressId,op
  useLayoutEffect(()=>{
    if(progressId&&!arrived.current){
      arrived.current=true;
-     const source=Object.entries(info.deliveries||{}).find(([,d])=>!d.cancelled&&d.updates.some(x=>progressId.endsWith(':'+x.key)));
+     const source=Object.entries(info.deliveries||{}).find(([,d])=>!d.cancelled&&d.updates.some(x=>progressId===x.key||progressId.endsWith(':'+x.key)));
      if(source){
-       const anchor=paper.adopted[source[0]]?.find(id=>paper.blocks.some(b=>b.id===id));
+       const quote=source[1].quote;
+       const original=quote&&paper.blocks.find(b=>b.id===quote.id&&b.text===quote.before);
+       const anchor=original?.id??paper.adopted[source[0]]?.find(id=>paper.blocks.some(b=>b.id===id));
        if(anchor){point(anchor);go(anchor)}
-       else open('tasks');
+       else open('tasks',source[0]);
      }
    }else if(!info.pending&&!studio.turns.length&&cursor)focusBlock(cursor,false);
  },[note.id]);
@@ -221,6 +235,7 @@ export function WorkWorkspace({note,notes,openNote,back,formatting,progressId,op
  async function saveProgress(entry:ProgressEntry){
    if(!progress||locked)return;
    const offer=manualProgress(entry,info.owner,progress.quote);
+   if(!format&&!progress.quote)offer.to=markAt(paper,cursor);
    await w.apply(offer,ids=>{
      if(progress.source&&currentDraft.current===progress.source)
        update(progress.quote?{...progress.source,quote:undefined,action:undefined}:{text:''});
@@ -335,10 +350,10 @@ export function WorkWorkspace({note,notes,openNote,back,formatting,progressId,op
    </div>
   </div>
   {(dialog==='project'||dialog==='references')&&<Projects current={info} references={dialog==='references'} close={close} save={saveProject} skip={note.id}/>}
-  <WorkDialogs dialog={dialog} openTask={openTask&&((project,task)=>leave(()=>{close();openTask(project,task)}))} n={n} close={close} open={open} links={links} go={go} roll={roll} saved={note} retry={id=>void w.exclusive(()=>w.sync(id))}
+  <WorkDialogs key={dialog==='tasks'?receipt??'tasks':'general'} receipt={receipt} dialog={dialog} openTask={openTask&&((project,task)=>leave(()=>{close();openTask(project,task)}))} n={n} close={close} open={open} links={links} go={go} roll={roll} saved={note} retry={id=>void w.exclusive(()=>w.sync(id))}
    cancelDelivery={id=>void changeWork(note.id,v=>{const d=v.deliveries?.[id];if(d&&!d.done)d.cancelled=true}).catch(alert)}
-   withdraw={all=>{close();void w.roll(false,all)}} format={()=>leave(()=>{close();formattingOpen(true)})} suggest={task=>{close();record({text:'',task})}}/>
-  {progress&&<NoteProgress notes={notes} directory={dir} initial={progress} title={paper.title} owner={info.owner} close={()=>record(undefined)} save={saveProgress}/>}
+   withdraw={all=>{close();void w.roll(false,all)}} format={()=>leave(()=>{close();formattingOpen(true)})} suggest={seed=>{close();record({text:'',...seed})}}/>
+  {progress&&<NoteProgress notes={notes} noteId={note.id} directory={{...dir,tasks}} rows={occurrences} initial={progress} title={paper.title} owner={info.owner} close={()=>record(undefined)} save={saveProgress}/>}
   </div>
   {publication&&<Publication note={publication} project={owner?.group||owner?.title} close={()=>previewFile(undefined)}/>}
   {output&&<Organize kind={output} note={note} clips={output==='travel'&&!usesPriorMaterial(travelQuestion??draft.text)?[]:undefined}

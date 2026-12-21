@@ -3,7 +3,10 @@ import {useWorkdeck} from '../../src/state/WorkdeckContext';
 import {Icon} from '../../src/components/ui/Icon';
 import {HomeTaskDialog} from '../../src/components/homepage/HomeTaskDialog';
 import {useScheduleClock} from '../../src/components/schedule/useScheduleClock';
-import {ProgressButton} from './ProjectProgress';
+import type {OpenCollectionNote} from './ProjectSpaceCollection';
+import {ProjectScheduleButton} from './ScheduleTodoComposer';
+import {ProgressButton,ProgressDialog} from './ProjectProgress';
+import type {ProgressSlot} from '../../src/data/projections/progressTargets';
 import {managementOverview,managementAgenda,managementFileKey} from '../../src/data/projections/projectManagement';
 import {visibleCollection} from '../../src/data/collectionChoices';
 import {outcomeGuideSources} from '../../src/data/outcomeGuide';
@@ -21,17 +24,18 @@ import {ProjectMaterialActions} from './ProjectMaterialActions';
 import {ProjectTrackingPanel,type TrackingView} from './ProjectTrackingPanel';
 import './project-management.css';
 
-export function ProjectManagementView({snapshot,library,materials,onTask,onMaterial,children,controls,organize,onPlan,onShowPanel,management,choices}:{
-  snapshot:Snapshot;library:KnowledgeLibrary;materials:Map<string,ProjectCollectionItem>;
+export function ProjectManagementView({onOpenNote,snapshot,library,materials,onTask,onMaterial,children,controls,organize,onPlan,onShowPanel,management,choices}:{
+  onOpenNote?:OpenCollectionNote;snapshot:Snapshot;library:KnowledgeLibrary;materials:Map<string,ProjectCollectionItem>;
   onTask?:(taskId:string)=>void;onMaterial?:(id:string)=>void;onPlan?:()=>void;
   onShowPanel?:()=>void;children:((openLog:(id:string)=>void)=>ReactNode)|null;controls:ReactNode;organize:ReactNode;choices:ReactNode;management:boolean;
 }){
   const {project}=snapshot;
+  const [recording,record]=useState<ProgressSlot>();
   const {toast}=useWorkdeck();
   const note=projectTripNote(library,project.id);
   const report=note?.projectOutcome??note?.projectOutcomeDraft;
   const model=useMemo(()=>managementOverview(snapshot,library),[snapshot,library]);
-  const {info,rows}=model;
+  const {info,rows,appointments}=model;
   const clock=useScheduleClock();
   const agenda=useMemo(()=>managementAgenda(model,project.timeZone||'Asia/Shanghai',clock),[model,project.timeZone,clock]);
   const input=useMemo(()=>report&&!report.manual?outcomeGuideSources(snapshot,library):undefined,[snapshot,library,report]);
@@ -89,7 +93,8 @@ export function ProjectManagementView({snapshot,library,materials,onTask,onMater
       <div className="qpm-controls">{controls}</div>
       <div className="qpm-actions">
         <button type="button" onClick={browse} disabled={busy}><Icon name="attachment" size={16}/>{busy?'正在上传…':'添加资料'}</button>
-        <ProgressButton projects={[snapshot]} origin={{kind:'project'}} notes={library.notes}/>
+        <ProjectScheduleButton project={snapshot}/>
+        <ProgressButton onOpenNote={onOpenNote} projects={[snapshot]} origin={{kind:'project'}} notes={library.notes}/>
         <button type="button" onClick={()=>create(true)}><Icon name="plus" size={16}/>新建任务</button>
         {organize}
       </div>
@@ -115,6 +120,12 @@ export function ProjectManagementView({snapshot,library,materials,onTask,onMater
           <button type="button" className="qpm-small-panel" onClick={()=>openPanel('work')}>项目进度 <Icon name="chevron-down" size={13}/></button>
         </div>
         {choices}
+        {!!appointments.length&&<details className="qpm-changes qpm-appointments">
+          <summary>项目日程 · {appointments.length} 次</summary>
+          {appointments.map(o=><button key={o.slot.key} onClick={()=>record(o.slot)} type="button">
+            <Icon name="calendar" size={14}/><span>{o.entry.subproject&&o.entry.subproject+' · '}{o.label}{o.entry.done?' · 已完成':''}</span>
+            <small>{o.entry.progress?.filter(p=>!p.source).length||0} 条进展</small><Icon name="chevron-right" size={13}/></button>)}
+        </details>}
         {!!recheck.length&&<div className="qpm-recheck" role="status">
           <strong>{recheck.length} 项交付需重新核对</strong>
           <p>条件或依据有变化。请在任务中复核，原交付仍可查阅。</p>
@@ -203,6 +214,8 @@ export function ProjectManagementView({snapshot,library,materials,onTask,onMater
           onLog={entry=>edit({entry})}/>
       </aside>
     </div>
+    {recording&&<ProgressDialog onOpenNote={onOpenNote} projects={[snapshot]} notes={library.notes} origin={{kind:'project'}}
+      initial={{projectId:project.id,taskId:'',slot:recording}} onDismiss={()=>record(undefined)}/>}
     {adding&&<HomeTaskDialog projects={[snapshot]} initialProject={project.id} projectLocked onCreated={openTask} onClose={()=>create(false)}/>}
     {log&&<ProjectLogDialog snapshot={snapshot} agenda={agenda} entry={log.entry} onClose={()=>edit(undefined)}/>}
   </div>;

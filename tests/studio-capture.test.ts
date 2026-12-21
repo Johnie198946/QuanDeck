@@ -107,6 +107,7 @@ assert.throws(()=>captureSchedule('明天26:30核稿',now),/核对/);
  assert.equal(readPaper(saved).blocks[0].turn,delivery);
  assert.deepEqual(saved.studio!.turns,[]);
  const partial={
+   addPlanProgress:api.addPlanProgress.bind(api),
    listProjects:api.listProjects.bind(api),collaborate:api.collaborate.bind(api),
    addTaskInput:((...args:Parameters<typeof api.addTaskInput>)=>args[0]===second?
      Promise.resolve({ok:false,message:'离线'}):api.addTaskInput(...args)),

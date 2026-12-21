@@ -89,7 +89,7 @@ try {
 
   await choose('2026-12-02').click();
   await edit('设计讨论');
-  assert.equal(await editor.getByRole('group',{name:'所属项目'}).innerText(),'日程编辑项目');
+  assert.equal(await editor.getByRole('group',{name:'所属项目'}).innerText(),'日程编辑项目 / 设计讨论');
   assert.equal(await editor.getByLabel('待办所属项目').count(),0);
   await editor.getByLabel('日程标题').fill('不会保存');
   await editor.getByRole('button',{name:'取消'}).click();

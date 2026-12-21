@@ -1,5 +1,5 @@
 import { HomeDeleteProvider } from './HomeCardButton';
-import type { OpenNoteSource } from '../projects/NoteDispatchTrail';
+import type {OpenCollectionNote} from '../../../ui/workbench/ProjectSpaceCollection';
 import { useEffect, useRef, useState } from 'react';
 import type { Snapshot } from '../../data/types';
 import {travelStage} from '../../data/travelStudio';
@@ -37,7 +37,7 @@ interface Props {
   projects: Snapshot[];
   onOpenProject: (id: string) => void;
   onOpenIdea: (id: string) => void;
-  onOpenNoteTodo: OpenNoteSource;
+  onOpenNoteTodo: OpenCollectionNote;
   onOpenQuestion: (noteId:string,answerId:string)=>void;
   onOpenBoardTask: (projectId: string, taskId: string, itemId?: string, resultId?: string) => void;
   onOpenMonitor: (id: string) => void;

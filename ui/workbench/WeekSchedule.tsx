@@ -6,7 +6,8 @@ import {adjustSlot,calendarActivity,calendarConflicts,calendarPreview,calendarPr
   wallMinute,weekStart,type CalendarTrack,type CalendarBlock,type ScheduleFilter} from '../../src/data/weekSchedule';
 import {Icon} from '../../src/components/ui/Icon';
 import {useWorkdeck} from '../../src/state/WorkdeckContext';
-import {EditScheduleTodo,useScheduleCommands} from './ScheduleTodoComposer';
+import {WorkLinkPicker,projectOptions} from './WorkLinkPicker';
+import {CreateScheduleDialog,EditScheduleTodo,useScheduleCommands} from './ScheduleTodoComposer';
 import './week-schedule.css';
 
 type Props={
@@ -39,6 +40,7 @@ function ScheduleBoard({date,zone,now,entries,detail,select,close}:Props&{close:
   const activeField=useRef<HTMLInputElement>(null),drag=useRef<Drag>(undefined);
   const [day,go]=useState(date),[weekly,week]=useState(false),[filter,choose]=useState<ScheduleFilter>('all');
   const [picked,pick]=useState<Selection>(),[editing,edit]=useState<AgendaEntry>();
+  const [linking,link]=useState(false);
   const [error,issue]=useState(''),[busy,wait]=useState(false);
   const [hour,measure]=useState(96),[focus,jump]=useState<number>();
   const lock=useRef(false),lastConflict=useRef('');
@@ -140,10 +142,11 @@ function ScheduleBoard({date,zone,now,entries,detail,select,close}:Props&{close:
     if(!changed){clear();return}
     const {title,start,date,minutes,projectId,entry}=picked;
     if(!title.trim()){activeField.current?.focus();issue('请输入日程名称');return}
+    if(!entry&&projectId){link(true);return}
     wait(true);lock.current=true;issue('');
     try{
       if(entry)await commands.revise(entry,title.trim(),date,clockLabel(start),undefined,minutes);
-      else {await commands.create(picked.id,title.trim(),date,clockLabel(start),projectId,minutes);toast('已加入日程')}
+      else {await commands.create(picked.id,title.trim(),date,clockLabel(start),undefined,minutes);toast('已加入日程')}
       select(date);go(date);pick(undefined);choose('all');
       if(day!==date)jump(start);else reveal(picked.row,start,start+minutes);
     }catch(e){issue(e instanceof Error?e.message:'未能保存，请再试一次。')}
@@ -155,7 +158,7 @@ function ScheduleBoard({date,zone,now,entries,detail,select,close}:Props&{close:
   return <dialog className="qtimeboard" style={{'--rows-height':height+'px'} as React.CSSProperties} ref={dialog} aria-labelledby={id}
     onCancel={e=>{if(e.target===e.currentTarget){e.preventDefault();if(!busy)discard()}}}
     onKeyDown={e=>{
-      if(busy||editing||!picked||e.target instanceof HTMLSelectElement||e.target instanceof HTMLInputElement&&!e.altKey)return;
+      if(busy||editing||linking||!picked||e.target instanceof Element&&e.target.closest('.qd-link-picker')||e.target instanceof HTMLInputElement&&!e.altKey)return;
       if(e.key==='ArrowRight'||e.key==='ArrowLeft'){
         e.preventDefault();adjust(e.key==='ArrowRight'?1:-1,e.shiftKey);
       }
@@ -279,14 +282,14 @@ function ScheduleBoard({date,zone,now,entries,detail,select,close}:Props&{close:
         <input key={picked.id} ref={activeField} className="qs-raised" aria-label="日程名称" disabled={busy} maxLength={280}
           value={picked.title} onChange={e=>{issue('');pick({...picked,title:e.target.value})}} placeholder="新建待办"
           onKeyDown={e=>{if(e.key==='Enter'&&!e.nativeEvent.isComposing){e.preventDefault();void save()}}}/>
-        {!picked.entry&&!!projects.length&&<select aria-label="待办所属项目" disabled={busy} value={picked.projectId||''}
-          onChange={e=>{
-            const projectId=e.target.value||undefined,row=weekly?picked.row:projectId?'project:'+projectId:'personal';
+        {!picked.entry&&!!projects.length&&<WorkLinkPicker label="待办所属项目" icon="folder" disabled={busy}
+          placeholder="项目已变化" value={picked.projectId||''} search="搜索项目"
+          items={[{id:'',title:'个人日程',icon:'pencil'},...projectOptions(projectSnapshots.filter(s=>!s.project.deletedAt))]}
+          onChange={id=>{
+            const projectId=id||undefined,row=weekly?picked.row:projectId?'project:'+projectId:'personal';
             pick({...picked,projectId,row});
             reveal(row,picked.start,picked.start+picked.minutes);
-          }}>
-          <option value="">个人日程</option>{projects.map(p=><option key={p.id} value={p.id}>{p.name}</option>)}
-        </select>}
+          }}/>}
         <div className="qs-description"><span>{weekly?md(picked.date):selectedRow.name} · {stamp(picked)}</span>
           <small data-alert={!!overlaps}>{overlaps?'与「'+overlaps.entry.title+'」重叠':'← → 移动 15 分钟'+(picked.entry?.end===undefined?'　Shift 调整时长':'')+' · 输入时加按 Alt'}</small></div>
         {picked.entry&&!changed&&<>
@@ -294,12 +297,15 @@ function ScheduleBoard({date,zone,now,entries,detail,select,close}:Props&{close:
           <button disabled={busy} onClick={()=>{edit(picked.entry);clear()}}>编辑日程</button>
         </>}
         <button disabled={busy} aria-label="取消选择" title={picked.entry?"取消选择":"丢弃这条新待办"} onClick={clear}><Icon name={picked.entry?"close":"trash"} size={16}/></button>
-        <button className="qs-raised" disabled={busy} onClick={()=>void save()}>{busy?'保存中':'完成'}</button>
+        <button className="qs-raised" disabled={busy} onClick={()=>void save()}>{busy?'保存中':!picked.entry&&picked.projectId?'选择关联':'完成'}</button>
       </>:<>
         <span>拖选空白时段添加待办，拖动日程调整时间</span>
         {conflict.length>0&&<><strong>{conflict.length} 项时间重叠</strong><button className="qs-raised" onClick={nextConflict}>检查冲突</button></>}
       </>}
     </footer>
+    {linking&&picked&&<CreateScheduleDialog zone={zone} initialProject={picked.projectId} seed={picked.title}
+      draft={{id:picked.id,date:picked.date,time:clockLabel(picked.start),minutes:picked.minutes}}
+      close={()=>link(false)} onSaved={date=>{clear();select(date);go(date);choose('all');toast('已加入日程')}}/>}
     {editing&&<EditScheduleTodo entry={editing} close={()=>edit(undefined)} onMove={date=>{navigate(date);select(date)}}/>}
   </dialog>
 }

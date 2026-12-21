@@ -1,10 +1,13 @@
-import {useState} from 'react';
+import {useMemo,useState} from 'react';
 import {createPortal} from 'react-dom';
 import {ScheduleOutcomeDialog} from '../../src/components/homepage/ScheduleOutcomeDialog';
 import {ScheduleProgressLog} from '../../src/components/homepage/ScheduleProgressLog';
 import {DialogCloseButton,ModalDialog} from '../../src/components/ui/ModalDialog';
 import {Icon} from '../../src/components/ui/Icon';
-import {addNoteTodoProgress} from '../../src/data/knowledgeStore';
+import {recordProgress} from '../../src/data/progressCommands';
+import {progressOccurrences,whenLabel,type ProgressSlot} from '../../src/data/projections/progressTargets';
+import {useWorkdeck} from '../../src/state/WorkdeckContext';
+import {ProgressDialog} from './ProjectProgress';
 import {makeSelection,type KnowledgeNote,type NoteSelection} from '../../src/data/knowledgeNotes';
 import {noteDueLabel,type NoteTodo} from '../../src/data/noteTodos';
 import {scheduleNoteDate} from '../../src/data/projections/noteWork';
@@ -25,7 +28,10 @@ type Props=AgendaActions & {
 export function NoteWorkAgenda({note,body,todos,projects,linked,onRecall,onEdit,onComplete,prepare,collapse}:Props){
   const [hiding,toggleDone]=useState(collapse);
   const [justFinished,keepVisible]=useState('');
-  const [chosen,choose]=useState<{id:string;completed?:string}>();
+  const {api}=useWorkdeck();
+  const rows=useMemo(()=>new Map(progressOccurrences(projects,[note])
+    .filter(o=>o.slot.noteId===note.id).map(o=>[o.slot.todoId!,o])),[note,projects]);
+  const [chosen,choose]=useState<{id:string;completed?:string;slot:ProgressSlot;movedTo?:number}>();
   const [error,fail]=useState('');
   const [busy,wait]=useState(false);
   const completed=todos.filter(todo=>todo.completedAt).length;
@@ -36,14 +42,21 @@ export function NoteWorkAgenda({note,body,todos,projects,linked,onRecall,onEdit,
   // Project-backed schedules write through their tasks. A follow-up must
   // keep its own receipt flow, even when the original reminder is checked.
   const independent=(todo:NoteTodo)=>!linked(todo.id)&&!todo.follows&&(!todo.followup||!!todo.followup.receivedAt);
-  const target=todos.find(todo=>todo.id===chosen?.id&&todo.completedAt===chosen.completed&&independent(todo));
+  const target=todos.find(todo=>todo.id===chosen?.id&&todo.completedAt===chosen.completed);
+  const current=target&&rows.get(target.id);
+  // Only accept a new time confirmed in this editor. A different owner or an
+  // external edit still has to pass the original slot checks when saving.
+  const slot=chosen?.movedTo&&current?.slot.at===chosen.movedTo?
+    {...chosen.slot,at:chosen.movedTo,dayEnd:current.slot.dayEnd}:chosen?.slot;
   const close=()=>choose(undefined);
   async function open(todo:NoteTodo){
     if(busy)return;
     wait(true);fail('');
     try{
+      const slot=rows.get(todo.id)?.slot;
+      if(!slot)throw Error('日程归属有变化，请重新打开。');
       if(!await prepare())throw Error('请先保存笔记。');
-      choose({id:todo.id,completed:todo.completedAt});
+      choose({id:todo.id,completed:todo.completedAt,slot});
     }catch(reason){fail(reason instanceof Error?reason.message:'日程已变化，请重试。');}
     finally{wait(false);}
   }
@@ -55,9 +68,10 @@ export function NoteWorkAgenda({note,body,todos,projects,linked,onRecall,onEdit,
         const {time,date}=noteDueLabel(todo);
         const label=todo.scheduleTitle||todo.text;
         const line=lines[todo.lineIndex];
-        const last=todo.progress?.at(-1);
+        const occurrence=rows.get(todo.id);
+        const last=occurrence?.entry.progress?.filter(p=>!p.source).at(-1)??todo.progress?.at(-1);
         const summary=todo.outcome?.text||last?.text;
-        const action=todo.completedAt?todo.outcome?'编辑结果':'记结果':'写进展';
+        const action=todo.completedAt&&independent(todo)?todo.outcome?'编辑结果':'记结果':'写进展';
         return <div className="qn-work-slot" key={todo.id} data-done={!!todo.completedAt}>
           <input type="checkbox" checked={!!todo.completedAt} aria-label={'完成日程 · '+label}
             onChange={e=>{keepVisible(e.target.checked?todo.id:'');onComplete(todo.id,e.target.checked);}}/>
@@ -67,23 +81,29 @@ export function NoteWorkAgenda({note,body,todos,projects,linked,onRecall,onEdit,
             const start=lines.slice(0,todo.lineIndex).reduce((n,s)=>n+s.length+1,0);
             onRecall(makeSelection(body,start,start+line.length));
           }}>{label}</button>
-          {independent(todo)&&<button type="button" className="qn-work-log-open" disabled={busy}
+          {occurrence&&(independent(todo)||linked(todo.id)&&occurrence.task)&&<button type="button" className="qn-work-log-open" disabled={busy}
             aria-label={action+' · '+label} aria-haspopup="dialog" onClick={()=>void open(todo)}>{action}</button>}
+          {occurrence?.slot.projectId&&<p className="qn-work-log-line">{occurrence.path}</p>}
           {summary&&<p className="qn-work-log-line" title={summary}>{resultExcerpt(summary,110)}</p>}
         </div>;
       })}
 
-    {target&&createPortal(target.completedAt?
+    {target&&slot&&createPortal(linked(target.id)&&slot.taskId&&slot.projectId?
+      <ProgressDialog origin={{kind:'note',noteId:note.id}} projects={projects} notes={[note]} prepare={prepare}
+        initial={{projectId:slot.projectId,taskId:slot.taskId,slot}} onDismiss={close}/>:target.completedAt?
       <ScheduleOutcomeDialog noteId={note.id} todo={target} projects={projects} onClose={close}/>:
       <ModalDialog className="qa-progress qn-work-log" aria-label="日程进展" initialFocus="textarea" onDismiss={close}>
-        <header><div><small>日程进展 · {noteDueLabel(target).time}</small>
+        <header><div><small>{current?.path||'日程进展'} · {whenLabel(slot)}</small>
           <h2>{target.scheduleTitle||target.text}</h2></div>
           <DialogCloseButton label="关闭日程进展" onClick={close}/>
         </header>
         <ScheduleProgressLog startWriting sourceNote={note} entryKey={'note:'+note.id+':'+target.id} done={false}
           records={target.progress} date={noteDueLabel(target).date} dueAt={Date.parse(target.dueAt)}
           experienceSource={{title:target.scheduleTitle||target.text,noteId:note.id}}
-          submit={(id,text,move)=>addNoteTodoProgress(note.id,target.id,id,text,move)}/>
+          submit={async(id,text,move)=>{
+            await recordProgress(api,{id,text,move,slot,origin:{kind:'note',noteId:note.id}});
+            if(move)choose(prev=>prev===chosen&&prev?{...prev,movedTo:Date.parse(move.dueAt)}:prev);
+          }}/>
       </ModalDialog>,document.body)}
     {error&&<p role="alert">{error}</p>}
   </section>;

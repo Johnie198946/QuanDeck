@@ -1,3 +1,4 @@
+import {pickWorkLink} from './fixtures/pick-work-link.mjs';
 import assert from 'node:assert/strict';
 
 const {chromium} = await import(process.env.QUANDECK_PLAYWRIGHT_MODULE || 'playwright');
@@ -29,7 +30,7 @@ try {
       const pickers = [...node.querySelectorAll('button[aria-haspopup=dialog]')];
       const actions = [...node.querySelectorAll('footer button')];
       const fieldSize = pickers.map(el => [rect(el).width,rect(el).height,rect(el.parentElement).width]);
-      const fits = [...pickers,...actions,...node.querySelectorAll('select')].every(el =>
+      const fits = [...pickers,...actions,...node.querySelectorAll('select,button[aria-haspopup=listbox]')].every(el =>
         el.scrollWidth <= el.clientWidth+1 && el.scrollHeight <= el.clientHeight+1);
       const [cancel,submit] = actions.map(rect);
       return {fieldSize, fits, pickerCount:pickers.length, fieldHeight:input.height,
@@ -80,11 +81,11 @@ try {
   await page.keyboard.press('ArrowRight');
   await dialog.getByText('23:55 – 次日 07:55',{exact:true}).waitFor();
   assert(await button('推后 15 分钟').isDisabled());
-  await dialog.getByLabel('待办所属项目').selectOption({index:1});
+  await pickWorkLink(dialog,'待办所属项目','冬季展览策划');
   await dialog.getByText(/将在项目中新建一项由我负责的任务/).waitFor();
-  await dialog.getByLabel('待办所属项目').selectOption('');
+  await pickWorkLink(dialog,'待办所属项目','个人待办');
   assert.equal(await dialog.getByText(/将在项目中新建/).count(),0);
-  await dialog.getByLabel('待办所属项目').selectOption({index:1});
+  await pickWorkLink(dialog,'待办所属项目','冬季展览策划');
   for (const width of [1440,1024,768,430,390,375,320]) await checkLayout(width,640);
   await checkLayout(768,360);
   await button('取消',dialog).click();

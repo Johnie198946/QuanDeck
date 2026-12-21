@@ -24,14 +24,14 @@ export type WorkQuote={id:string;range:string;start:number;end:number;before:str
 export type WorkRemark={quote:WorkQuote;comment:string};
 export type SuggestedChange=WorkRemark&{text:string;explanation?:string;skip?:boolean};
 export type WorkPlace={after:string;label:string;replace?:WorkQuote;existing?:WorkBlock};
-export type WorkUpdate={text:string;task:string;selected:boolean;state?:string;version?:number;reason?:string;key:string};
+export type WorkUpdate={schedule?:import('./projections/progressTargets').ProgressSlot;text:string;task:string;selected:boolean;state?:string;version?:number;reason?:string;key:string};
 export type WorkOffer={id:string;data:WorkBlock;additional?:WorkBlock[];to:WorkPlace;alternative?:WorkPlace;
  changes?:SuggestedChange[];edition?:Edition&{title:string;revision:number};fromBody?:WorkQuote;parts?:WorkUpdate[];owner?:string;matched?:string;alsoBody?:boolean;sync?:boolean;retryOnly?:boolean};
 export type WorkSelection={action:WorkAction;remarks?:WorkRemark[];lens?:StudyLens;revision?:number;cursor?:string;quote?:WorkQuote;anchor?:import('./knowledgeNotes').NoteSelection;owner?:string;refs:string[];base?:WorkBlock;offer?:WorkOffer};
 export type WorkInfo={
  sourceNote?:{id:string;revision:number;title:string;links?:WorkLink[]};edition?:Edition;owner?:WorkScope;refs:WorkReference[];pin?:string;
  ids?:string[];bodyRevision?:number;adopted?:Record<string,string[]>;pending?:string;travelQuestion?:string;
- deliveries?:Record<string,{updates:WorkUpdate[];done?:boolean;cancelled?:boolean}>;
+ deliveries?:Record<string,{updates:WorkUpdate[];quote?:WorkQuote;done?:boolean;cancelled?:boolean}>;
 };
 export type WorkAnswer={
  verifiedImages?:number;

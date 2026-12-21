@@ -197,7 +197,7 @@ function NoteEditor({ embedded = false, note, library, onOpenWorkspaceSource, pr
   }, [initialAnswerId, note.body, note.expansions]);
   const [followUpTarget,followUp]=useState<NoteExpansion>();
   const [collectionNotice,notice]=useState<{ids:string[];previous:string[]}>();
-  const [agendaReceipt,setAgendaReceipt] = useState<{text:string}>();
+  const [agendaReceipt,setAgendaReceipt] = useState<{text:string;todoId?:string}>();
   useEffect(()=>{
     if (!agendaReceipt) return;
     const timer = window.setTimeout(()=>setAgendaReceipt(undefined),6500);
@@ -491,7 +491,7 @@ function NoteEditor({ embedded = false, note, library, onOpenWorkspaceSource, pr
     const {date,time} = noteDueLabel(todo);
     const [year,month,day] = date.split('-').map(Number);
     const prefix = year === new Date().getFullYear() ? '' : year+'年';
-    setAgendaReceipt({text:'已加入日程 · '+prefix+month+'月'+day+'日 '+time});
+    setAgendaReceipt({todoId:todo.id,text:'已加入日程 · '+prefix+month+'月'+day+'日 '+time});
   });
   async function prepareDispatch(selection: NoteSelection, capturedBody: string, {line, passageText}: {line?: string; passageText?: string} = {}) {
     let stored: KnowledgeNote | undefined;
@@ -523,7 +523,7 @@ function NoteEditor({ embedded = false, note, library, onOpenWorkspaceSource, pr
     }
     const storedLine = storedAt === undefined ? undefined : stored.body.slice(0,storedAt).split('\n').length - 1;
     const todoId = storedLine !== undefined && quote === stored.body.split('\n')[storedLine]
-      ? stored.todos?.find(todo => !todo.follows && todo.lineIndex === storedLine)?.id : undefined;
+      ? stored.todos?.find(todo => !todo.follows && !todo.association && todo.lineIndex === storedLine)?.id : undefined;
     setDispatchReceipt(undefined);
     // Use the visible draft's item boundaries when concurrent text could not be saved.
     const pictureNote = localDraft ? {...stored,body,todos:undefined,attachments:[
@@ -742,7 +742,7 @@ function NoteEditor({ embedded = false, note, library, onOpenWorkspaceSource, pr
           <div className="qd-note-meta-row"><small className="qd-note-save-state"
             title={issue || (view.dirty && !view.saving && !agendaReceipt?.text ? '停止输入 30 秒后自动保存' : undefined)}
             data-state={issue?"error":view.saving||view.dirty?"pending":"saved"} role="status">
-            {issue || agendaReceipt?.text || (view.saving ? '正在保存…' : view.dirty ? (readingLayout ? '编辑中' : '正在编辑，停顿 30 秒后保存') : saved ? (document.documentElement.dataset.workbench === 'desktop' ? '已保存' : '已保存 · ' + editedAt(saved.updatedAt)) : '新笔记')}
+            {issue || (!readingLayout&&agendaReceipt?.text) || (view.saving ? '正在保存…' : view.dirty ? (readingLayout ? '编辑中' : '正在编辑，停顿 30 秒后保存') : saved ? (document.documentElement.dataset.workbench === 'desktop' ? '已保存' : '已保存 · ' + editedAt(saved.updatedAt)) : '新笔记')}
           </small>
           </div>
           {!readingLayout && currentTask && <div className="qd-note-task-links" role="group" aria-label="关联任务">
@@ -798,7 +798,7 @@ function NoteEditor({ embedded = false, note, library, onOpenWorkspaceSource, pr
         if(!current)throw Error('请先保存笔记。');
         const entry=scheduleEntries([current],projects).find(row=>'noteId' in row&&row.noteId===current.id&&row.todoId===id);
         if(!entry||entry.cancelled)throw Error('待办已变化，请重新选择。');
-        editTodo(entry);
+        setAgendaReceipt(undefined);editTodo(entry);
       });
   const completeSchedule=(id:string,completed:boolean)=>{
         const link=shared.resolve(note.id,id);
@@ -838,6 +838,8 @@ function NoteEditor({ embedded = false, note, library, onOpenWorkspaceSource, pr
         }
       })}/>
     {fileNotice && <p className="qd-writer-brush-hint" role="status">{fileNotice}</p>}
+    {readingLayout&&agendaReceipt&&<div role="status" className="qd-writer-brush-hint qd-note-calendar-receipt">{agendaReceipt.text}
+      {agendaReceipt.todoId&&<button type="button" onClick={()=>editSchedule(agendaReceipt.todoId!)}>关联项目或任务</button>}</div>}
     {editingTodo&&<EditScheduleTodo entry={editingTodo} close={()=>editTodo(undefined)}/>}
     {disposal&&<TaskDispositionDialog snapshot={disposal.snapshot} taskId={disposal.task.id}
       action="discard" onClose={()=>chooseDisposal(undefined)}/>}

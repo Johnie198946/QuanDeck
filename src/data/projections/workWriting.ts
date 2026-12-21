@@ -85,8 +85,9 @@ function covers(original:string,parts:string[]){
 export function combineUpdates(list:WorkUpdate[],original:string):WorkUpdate[]{
  const groups=new Map<string,WorkUpdate[]>();
  for(const x of list){
-   const group=groups.get(x.task)||[];
-   group.push(x);groups.set(x.task,group);
+   const key=JSON.stringify([x.task,x.schedule?.key]);
+   const group=groups.get(key)||[];
+   group.push(x);groups.set(key,group);
  }
  return [...groups.values()].map(group=>{
    const first=group[0];

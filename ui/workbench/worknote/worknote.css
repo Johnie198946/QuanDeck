@@ -248,16 +248,21 @@ tr:hover td:not(:focus-within){background:#fcfbf9}
 .excerpt.quote button{margin:7px 0 0 -8px;color:var(--brand);font-size:13px}
 .excerpt small{display:block;margin-top:9px}
 .excerpt .caption{color:var(--green);font-size:13px;margin-bottom:6px}
-.excerpt .goLog{margin-left:auto}
+.excerpt .goLog{max-width:100%;margin:6px 0 0 -5px;white-space:normal;text-align:left;line-height:1.55}
+.excerpt .goLog span{min-width:0;overflow-wrap:anywhere}
+.excerpt .goLog svg{flex:none}
+.excerpt .goLog:hover{color:var(--ink)}
+.receiptHead{margin-bottom:14px}
 .draft .excerpt{font-size:15px}
 .progressCheck{border-top:1px solid var(--line);padding-top:13px;margin-top:14px}
 .progressCheck .choices{gap:16px;flex-wrap:wrap;row-gap:6px;margin-bottom:12px}
 .choices label,.choiceLine{display:flex;align-items:center;gap:6px;cursor:pointer}
 .choices small{margin-left:auto}
-.taskReview{display:flex;align-items:flex-end;gap:12px;flex-wrap:wrap}
-.taskReview label{color:var(--muted);font-size:12px;flex:1;min-width:115px}
-.taskReview label:first-child{flex:3;min-width:min(210px,100%)}
-.taskReview select,.inputGroup select,.inputGroup input{display:block;background:#faf9f8;border:1px solid #e6e4e1;border-radius:9px;width:100%;min-width:0;padding:7px;font-size:13.5px;color:var(--ink);margin-top:5px;min-height:37px;text-overflow:ellipsis}
+.taskReview{display:flex;align-items:center;justify-content:space-between;gap:6px 12px;flex-wrap:wrap;margin-top:12px}
+.taskReview>span{color:var(--muted);font-size:13px}
+.taskReview .seg{flex:1 1 min(250px,100%);max-width:380px}
+.taskReview .seg button{padding-inline:4px;min-width:0;white-space:normal;min-height:34px}
+.inputGroup select,.inputGroup input{display:block;background:#faf9f8;border:1px solid #e6e4e1;border-radius:9px;width:100%;min-width:0;padding:7px;font-size:13.5px;color:var(--ink);margin-top:5px;min-height:37px;text-overflow:ellipsis}
 .target{color:#646a67;font-size:12.5px;display:flex;align-items:center;gap:6px;margin-top:9px}
 .warn{color:var(--brand)}
 .asset .fullPreview{min-height:0;width:100%;border-radius:12px;background:#f6f2eb;padding:0;overflow:hidden;position:relative;cursor:zoom-in}
@@ -317,19 +322,43 @@ dialog>.modalBody{display:block;width:100%;overflow:auto;min-height:0;padding:20
  display:block;width:100%;resize:vertical;padding:12px 14px;line-height:1.65;font-size:15px;
  min-height:100px;max-height:30dvh;border:1px solid var(--line);border-radius:12px;field-sizing:content
 }
-.noteProgress .q-progress-editor>textarea:focus{border-color:var(--muted)}
-.noteProgress .q-progress-editor>textarea:read-only{background:var(--soft)}
+.noteProgress .q-progress-editor>textarea:focus{border-color:var(--ink);outline:1px solid var(--ink);outline-offset:-2px;box-shadow:none}
+.noteProgress .q-progress-editor>textarea:read-only{background:var(--soft);min-height:52px;max-height:18dvh}
 .noteProgress .tree{max-height:clamp(130px,30dvh,290px);overflow:auto;overscroll-behavior:contain}
 .noteProgress .tree button>small{flex:none}
 .noteProgress .tree button>span:not(.grow){flex-shrink:1;overflow-wrap:anywhere}
 .noteProgress .tree button:focus-visible{outline-offset:-2px}
-.noteProgress .chosenTasks{display:grid;gap:6px;margin-top:8px}
-.noteProgress .chosenTasks button{white-space:normal;text-align:left;justify-content:space-between;font-size:13px;background:var(--soft)}
-.noteProgress .chosenTasks button span{min-width:0}
-.noteProgress .chosenTasks button svg{flex:none}
-.noteProgress .q-progress-editor footer{margin-top:16px;display:flex;align-items:center;justify-content:flex-end;flex-wrap:wrap;gap:8px}
-.noteProgress button.q-work-progress-submit{font-size:13px;background:var(--ink);color:white;border-radius:20px;min-height:36px;padding-inline:16px}
-.noteProgress button.q-work-progress-submit:hover:enabled{color:white;background:var(--qr-copy)}
+.noteProgress .destinationHead{display:flex;align-items:center;justify-content:space-between;gap:10px;margin:16px 0 9px;font-size:13px}
+.noteProgress button.addLink{color:var(--ink);font-weight:520;font-size:13px;margin:-4px -6px -4px auto;min-height:30px;gap:4px;padding:4px 6px}
+.noteProgress .destinationTools{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.noteProgress .destinationTools>button{display:flex;gap:9px;padding:8px 11px;min-height:40px;border-radius:10px;border:1px solid var(--line);justify-content:flex-start;font-weight:450}
+.noteProgress .destinationTools>button svg{color:var(--muted)}
+.noteProgress .destinationTools>button svg:last-child{margin-left:auto}
+.noteProgress .destinationTools>button[aria-expanded=true] svg:last-child{rotate:180deg}
+.noteProgress .destinationTools>button[aria-expanded=true]{border-color:var(--muted)}
+.noteProgress .destinationTools .qd-link-trigger[data-empty]:enabled{color:var(--ink)}
+.noteProgress .tree .rankLabel{margin:5px 0 0;padding:0 10px 3px;font-weight:550}
+.noteProgress .chosenTasks{display:grid;gap:9px;margin:0 0 10px;grid-template-columns:minmax(0,1fr)}
+.noteProgress .chosenTasks section{display:grid;grid-template-columns:minmax(0,1fr);gap:9px;background:var(--soft);border-radius:12px;padding:12px}
+.noteProgress .chosenTasks section>div:first-child{display:flex;align-items:center;gap:9px}
+.noteProgress .chosenTasks section>div:first-child>svg{color:var(--muted);margin:2px 0 auto}
+.noteProgress .chosenTasks section>div:first-child>span{flex:1;min-width:0;line-height:1.5}
+.noteProgress .chosenTasks section>div:first-child small{display:block;margin-top:2px}
+.noteProgress button.removeLink{align-self:flex-start;padding:4px;width:28px;min-height:28px;color:var(--muted);margin:-3px -4px 0 0}
+.noteProgress .fixedScope{border-top:1px solid var(--line);padding-top:7px}
+.noteProgress .choiceLine{margin:8px 0 0;font-size:13px}
+.noteProgress .choiceLine input{margin:0}
+.noteProgress .choiceLine,.noteProgress h3{display:flex;align-items:center;gap:8px}
+.noteProgress h3{color:var(--muted);font-size:13px;font-weight:500}
+.noteProgress h3 svg{flex:none}
+@media(max-width:400px){
+ .noteProgress .workFilter .find{flex-basis:128px;padding-inline:9px}
+ .noteProgress .workFilter .find input{min-width:0;width:100%}
+ .noteProgress .workFilter button{padding-inline:7px;font-size:12px}
+ .noteProgress .destinationTools{gap:6px}
+ .noteProgress .destinationTools>button,.noteProgress .destinationTools .qd-link-picker button.qd-link-trigger{padding-inline:8px;gap:5px;font-size:13px}
+ .noteProgress .destinationTools .qd-link-trigger:disabled>svg:last-child{display:none}
+}
 .noteProgress [role=alert]{margin-top:12px;flex-wrap:wrap}
 .find:focus-within,.cardInput:focus,.boxLabel textarea:focus,.stackBox input:focus{border-color:#ab8d77;box-shadow:0 0 0 3px var(--blush)}
 .tree{display:flex;flex-direction:column;gap:2px}
@@ -600,11 +629,10 @@ dialog>footer button{font-size:12px;padding-inline:7px}
 .creditLine a{display:inline-flex;align-items:center;gap:4px;color:var(--muted)}
 .creditLine small:last-child:not(:first-child){margin-left:auto}
 .progressCheck section{margin-top:8px}
-.taskReview label,.taskReview select{min-width:0;max-width:100%;overflow:hidden;text-overflow:ellipsis}
-.taskReview select,.inputGroup select{display:flex;align-items:center;justify-content:space-between;width:100%}
-.taskReview label{flex-basis:125px}
-.taskReview label:first-child{flex-basis:min(250px,100%)}
-.progressCheck .target{white-space:normal;overflow-wrap:anywhere}
+.inputGroup select{display:flex;align-items:center;justify-content:space-between;width:100%}
+.stackBox.taskStack .line{flex-wrap:wrap;row-gap:0}
+.taskStack .line button{margin-top:0}
+.logged .logScope{display:block;color:var(--muted);font:400 12px/1.5 var(--font)}
 .stackBox.taskStack{display:grid;gap:9px;margin-block:10px}
 .taskStack>.line{flex-wrap:wrap}
 .logged{border-left:2px solid var(--green);padding-left:12px;text-align:left}

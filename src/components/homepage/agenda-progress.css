@@ -11,6 +11,7 @@
 .qa-progress .q-progress-page>header span.qa-current-title {color:var(--qr-copy);font-weight:615}
 .qa-progress .q-progress-page:has(.q-progress-body[data-reading])>header span.qa-breadcrumb,
 .qa-progress .q-progress-page:not(:has(.q-progress-body[data-reading]))>header span.qa-current-title {display:none}
+.qa-progress .q-work-progress-tasks button small{flex:none;margin-left:auto;color:var(--qr-muted);font-variant-numeric:tabular-nums;font-size:12px}
 .qa-progress .qa-group-name,.qa-progress .qa-group-short {display:none}
 @media(min-width:761px) {
   .qh-agenda-dialog.qa-progress:has(.qh-reading-replies) {

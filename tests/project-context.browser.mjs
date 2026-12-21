@@ -1,3 +1,4 @@
+import {pickWorkLink} from './fixtures/pick-work-link.mjs';
 import assert from 'node:assert/strict';
 import {mkdir} from 'node:fs/promises';
 import {join} from 'node:path';
@@ -68,7 +69,8 @@ try{
   const open=async()=>{
     await page.reload();
     await button('写项目进展',page.getByRole('region',{name:'日程',exact:true})).click();
-    await progress.getByLabel('进展所属项目').selectOption(ids.projectId);
+    await pickWorkLink(progress,'进展所属项目','算力预算');
+    await progress.locator('.q-work-progress-tasks button').filter({hasText:ids.taskTitle}).first().click();
     await progress.locator('.q-work-progress-history').getByText('购买 12 个月',{exact:true}).waitFor();
   };
   await open();

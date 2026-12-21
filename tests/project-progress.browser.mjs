@@ -1,3 +1,4 @@
+import {pickWorkLink} from './fixtures/pick-work-link.mjs';
 import assert from 'node:assert/strict';
 import {mkdir} from 'node:fs/promises';
 import {join} from 'node:path';
@@ -57,7 +58,7 @@ try{
   await page.reload();
   const agenda=page.getByRole('region',{name:'日程',exact:true});
   await btn('写项目进展',agenda).click();
-  await progress.getByLabel('进展所属项目').selectOption(projectId);
+  await pickWorkLink(progress,'进展所属项目',name);
   await btn(/竞争分析/,progress).click();
   await btn(/^内部洞察/,progress).click();
   await btn('下一步',progress).click();
@@ -96,7 +97,11 @@ try{
   await close();
   await btn('查看日程 内部洞察',agenda).click();
   const detail=page.locator('dialog.qh-agenda-dialog:modal');
-  await detail.getByText(fromHome,{exact:true}).first().waitFor();
+  const activity=detail.locator('details.qh-task-activity');
+  assert.equal(await activity.evaluate(node=>node.open),false);
+  await activity.locator('summary').click();
+  await activity.getByText(fromHome,{exact:true}).first().waitFor();
+  await activity.locator('summary').click();
   await btn('写进展',detail).click();
   await detail.getByRole('textbox',{name:'进展内容'}).fill(fromSchedule);
   await btn('保存进展',detail).click();
@@ -108,7 +113,10 @@ try{
   await shot('day');
   await timeline.getByText(fromSchedule,{exact:true}).click();
   await progress.getByRole('textbox',{name:'写项目进展'}).waitFor();
-  assert.match(await progress.locator('textarea').getAttribute('placeholder'),/内部洞察/);
+  await progress.getByRole('heading',{name:'内部洞察',exact:true}).waitFor();
+  assert.match(await progress.locator('textarea').getAttribute('placeholder'),/本次日程/);
+  assert.match(await btn('具体日程',progress).innerText(),/\d{4}-\d\d-\d\d/);
+  assert.equal(await progress.getByText(fromHome,{exact:true}).count(),0);
   await close();
   await btn('查看当天项目进展',agenda).click();
   await btn('帮你记').click();
@@ -116,7 +124,9 @@ try{
   await btn('更多操作 · 内部洞察').click();
   await btn('写进展 · 内部洞察').click();
   await progress.getByRole('button',{name:'本篇关联',pressed:true}).waitFor();
-  assert.equal(await progress.getByLabel('进展所属项目').locator('option').count(),1);
+  await btn('进展所属项目',progress).click();
+  assert.equal(await progress.getByRole('listbox',{name:'进展所属项目'}).getByRole('option').count(),1);
+  await page.keyboard.press('Escape');
   const scene=await progress.locator('.q-progress-trail').getAttribute('data-scene');
   await btn(/竞争分析/,progress).click();
   await progress.locator('.q-work-progress-history').getByText(fromHome,{exact:true}).waitFor();

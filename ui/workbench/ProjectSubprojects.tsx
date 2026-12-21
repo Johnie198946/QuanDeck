@@ -4,7 +4,9 @@ import {OutlineInbox,useOutlineReview,useTaskAgents} from '../../src/components/
 import {ReviewSplitTasks} from './ReviewSplitTasks';
 import {startableSplit,startSubprojectTasks} from '../../src/data/startSubprojectTasks';
 import {ProgressButton} from './ProjectProgress';
-import {progressByTask} from '../../src/data/projections/projectProgress';
+import {ProjectScheduleButton} from './ScheduleTodoComposer';
+import type {KnowledgeNote} from '../../src/data/knowledgeNotes';
+import {progressByTask,taskForTodo} from '../../src/data/projections/projectProgress';
 import {useEffect,useMemo,useRef,useState} from 'react';
 import {Icon} from '../../src/components/ui/Icon';
 import {useWorkdeck} from '../../src/state/WorkdeckContext';
@@ -14,12 +16,12 @@ import {subprojectOverview} from '../../src/data/projections/subprojects';
 import type {OpenCollectionNote} from './ProjectSpaceCollection';
 import './subprojects.css';
 
-type Props={snapshot:Snapshot;initial?:string;openTask:(id:string)=>void;openNote:OpenCollectionNote};
+type Props={snapshot:Snapshot;notes?:KnowledgeNote[];initial?:string;openTask:(id:string)=>void;openNote:OpenCollectionNote};
 type Row=ReturnType<typeof subprojectOverview>['loose'][number];
 type EditInput<T=SubprojectEdit>=T extends SubprojectEdit?Omit<T,'kind'|'expectedRevision'>:never;
 type Draft={mode:'add'|'rename'|'task';value:string;scope?:string;id?:string;goal?:string;agentId?:string;version?:number};
 
-export function ProjectSubprojects({snapshot,initial,openTask,openNote}:Props) {
+export function ProjectSubprojects({snapshot,initial,openTask,openNote,notes}:Props) {
   const {api,refreshProjects,toast}=useWorkdeck();
   const {groups,loose}=useMemo(()=>subprojectOverview(snapshot),[snapshot]);
   const [selected,select]=useState(()=>initial?.startsWith('task:')?snapshot.tasks[initial.slice(5)]?.subprojectId:initial);
@@ -39,7 +41,7 @@ export function ProjectSubprojects({snapshot,initial,openTask,openNote}:Props) {
     });
     return ()=>cancelAnimationFrame(frame);
   },[initial]);
-  const activity=useMemo(()=>progressByTask(snapshot,{includeAgent:true}),[snapshot]);
+  const activity=useMemo(()=>progressByTask(snapshot,{includeAgent:true,notes,lookup:taskForTodo([snapshot],undefined,notes)}),[snapshot,notes]);
   const projectId=snapshot.project.id;
   const {runtime,available}=useTaskAgents(snapshot);
   const {start}=useOutlineReview();
@@ -123,7 +125,7 @@ export function ProjectSubprojects({snapshot,initial,openTask,openNote}:Props) {
     const {task,source,done,owner,personal,label,state,goal}=row;
     const planned=task.plannedAgentId;
     const latest=activity.get(task.id)?.[0];
-    const progressNote=latest?.origin==='note'&&latest.noteId?{noteId:latest.noteId,progressId:latest.id}:undefined;
+    const progressNote=(latest?.origin==='note'||latest?.progressOrigin?.kind==='note')&&latest.noteId?{noteId:latest.noteId,progressId:latest.id}:undefined;
     const agent=snapshot.agents.find(agent=>agent.id===planned)?.name||planned||'Agent';
     return <li key={task.id} data-target={initial==='task:'+task.id} data-done={done} className="qsub-row">
       {picking?<input type="checkbox" aria-label={'选择 '+task.title} disabled={busy||!startableSplit(snapshot,task.id)}
@@ -137,7 +139,8 @@ export function ProjectSubprojects({snapshot,initial,openTask,openNote}:Props) {
         <span>{owner==='agent'?<TaskOwnerMark snapshot={snapshot} task={task} withName/>:owner==='me'?'我':'待分配'}<b>·</b>{label}{goal && goal!==task.title && <small title={goal}>{goal}</small>}</span>
       </button>
       <div className="qsub-actions">
-        {!manage && <ProgressButton projects={[snapshot]} origin={{kind:'project'}} initial={{projectId,taskId:task.id}}/>}
+        {!manage&&!picking&&!done&&<ProjectScheduleButton project={snapshot} taskId={task.id}/>}
+        {!manage && <ProgressButton notes={notes} onOpenNote={openNote} projects={[snapshot]} origin={{kind:'project'}} initial={{projectId,taskId:task.id}}/>}
         {progressNote&&<button type="button" onClick={()=>openNote(progressNote)} title="打开最新进展对应的笔记">
           <Icon name="pencil" size={13}/>进展笔记</button>}
         {source && <button type="button" onClick={()=>openNote(source.noteId,source.todoId,source.lineIndex,source.selection?.quote,source.selection)}>

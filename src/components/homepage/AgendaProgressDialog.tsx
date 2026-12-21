@@ -14,15 +14,18 @@ type Props={
   select:(key:string)=>void;onClose:()=>void;children:ReactNode;
   experience?:{projectId?:string;sourceId?:string;text:string};
 };
+function projectOf(row:AgendaEntry){
+  return row.linkedTask?.project??row.association?.projectId??('projectId' in row?row.projectId:undefined);
+}
 function sourceKey(row:AgendaEntry){
-  if(row.linkedTask)return JSON.stringify([row.linkedTask.project,row.subproject]);
-  return 'noteId' in row?'note:'+row.noteId:JSON.stringify([row.projectId,row.subproject]);
+  const project=projectOf(row);
+  return !project&&'noteId' in row?'note:'+row.noteId:JSON.stringify([project,row.subproject]);
 }
 // Use identity to group only consecutive subprojects. A slash in a personal
 // note title is ordinary text. Keep the complete source as the accessible name.
 function sourceLabels(groups: AgendaEntry[][]) {
   const roots = groups.map(([row]) => {
-    const project = row.linkedTask?.project ?? ('projectId' in row ? row.projectId : undefined);
+    const project = projectOf(row);
     const suffix = row.subproject && ' / ' + row.subproject;
     const title = suffix && row.source.endsWith(suffix) ? row.source.slice(0, -suffix.length) : row.source;
     return { project, title, sub: suffix && title !== row.source ? row.subproject : undefined };
@@ -46,7 +49,7 @@ export function AgendaProgressDialog({entry,rows,date,project,select,onClose,exp
   }
   const selected=sourceKey(entry);
   const labels=sourceLabels([...sources.values()]);
-  const taskId=entry.linkedTask?.task??('taskId' in entry?entry.taskId:undefined);
+  const taskId=entry.linkedTask?.task??entry.association?.taskId??('taskId' in entry?entry.taskId:undefined);
   const all=[...sources.values()].flat().filter(row=>!row.cancelled);
   useLayoutEffect(()=>{
     const active=tree.current?.querySelector<HTMLButtonElement>('.q-work-progress-tasks button[aria-pressed=true]');
@@ -81,6 +84,7 @@ export function AgendaProgressDialog({entry,rows,date,project,select,onClose,exp
                 onClick={()=>select(row.key)}>
                 <i aria-hidden="true" data-done={row.done}>{row.done && <Icon name="check" size={10}/>}</i>
                 <span>{row.title}</span>
+                {items.length>1&&<small aria-hidden="true">{row.dayEnd?'全天':new Date(row.at).toLocaleTimeString('zh-CN',{hour:'2-digit',minute:'2-digit',hourCycle:'h23'})}</small>}
               </button>)}
             </div>}
           </div>)}

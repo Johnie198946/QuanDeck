@@ -65,7 +65,7 @@ export function reportSources({projects,library,archive,today,zone}:WorkspaceDat
   // Attribute pending work to its creation, a recorded update or a due date inside the
   // report window. A later deadline does not move an unrelated backlog into this week.
   if((q.kind==='summary'||q.kind==='reference')&&todos.size){
-    const lookup=taskForTodo(projects,legacyNoteSources(projects,notes));
+    const lookup=taskForTodo(projects,legacyNoteSources(projects,notes),notes);
     for(const n of notes)for(const t of n.todos||[]){
       const date=(at?:string)=>localDay(at,zone);
       const inPeriod=(at?:string)=>date(at)>=start&&date(at)<=end;
@@ -73,7 +73,7 @@ export function reportSources({projects,library,archive,today,zone}:WorkspaceDat
       const point=t.progress?.filter(p=>inPeriod(p.at)).sort((a,b)=>Date.parse(b.at)-Date.parse(a.at))[0];
       const at=point?.at||(inPeriod(t.createdAt)?t.createdAt:inPeriod(t.dueAt)?t.dueAt:'');
       if(!at||!t.text.trim())continue;
-      const owner=lookup(n.id,t.id),project=owner?.project||owners.get(n.id);
+      const owner=lookup(n.id,t.id),project=owner?.project||t.association?.projectId||owners.get(n.id);
       const s=project?byProject.get(project):undefined,task=owner?.task;
       if(project&&!s||task&&(!s?.tasks[task]||s.deletedTasks?.[task]||s.collaboration?.tasks[task]?.archived))continue;
       const dueDate=date(t.dueAt);

@@ -1,4 +1,5 @@
 import {installNoteBridge} from './note-dispatch-fixture.mjs';
+import {pickWorkLink} from './fixtures/pick-work-link.mjs';
 import assert from 'node:assert/strict';
 import path from 'node:path';
 import { mkdir } from 'node:fs/promises';
@@ -19,6 +20,19 @@ const customTag = '只用两行中文作答';
 const body = '周末研讨。'+action+'\n\n'+next+'\n\n'+hidden+'。';
 const errors = [];
 page.on('pageerror',e=>errors.push(e.message));
+async function switchLibraryNote(page,name) {
+  const library=page.locator('.qds-start:not(.compact)');
+  if(!await library.isVisible()){
+    const back=page.getByRole('button',{name:'返回笔记库',exact:true});
+    if(await back.isVisible())await back.click();
+    else await page.getByRole('navigation',{name:'主导航'}).getByRole('button',{name:'帮你记',exact:true}).click();
+  }
+  const note=page.getByRole('button',{name}).first();
+  const all=page.locator('.qr-ink-main').getByRole('button',{name:'笔记库',exact:true});
+  await note.or(all).first().waitFor();
+  if(!await note.isVisible())await all.click();
+  await note.click();
+}
 async function openNote(page, {withProject = true, profileKind, projectName = '关西旅行'} = {}) {
   await page.addInitScript(({body,method,feature,numberedRequest,extraSelection})=>{
     const at='2026-11-25T01:00:00.000Z';
@@ -130,7 +144,8 @@ async function checkConflictDispatch() {
       await dialog.waitFor().catch(async error => {
         throw Error(error.message+'\n'+await testPage.locator('.qd-note-save-state').innerText());
       });
-      await dialog.getByText(/本机草稿/).first().waitFor();
+      await testPage.getByText('核对保存冲突',{exact:true}).waitFor();
+      assert.ok(!(await dialog.innerText()).includes(privateLine));
       assert.equal(await dialog.locator('.qd-handoff-source > strong').innerText(),quote);
     };
     const state = () => testPage.evaluate(async () => {
@@ -213,9 +228,7 @@ async function checkIntakeAndRecall() {
     },quote);
     const dialog=testPage.getByRole('dialog',{name:'发送到帮你管'});
     const openPlane=async()=>{
-      const back=testPage.getByRole('button',{name:'返回笔记库',exact:true});
-      if(await back.isVisible()) await back.click();
-      await testPage.getByRole('button',{name:/展柜交互需求/}).first().click();
+      await switchLibraryNote(testPage,/展柜交互需求/);
       const line=testPage.getByRole('textbox',{name:'笔记正文'}).getByText(quote,{exact:true});
       await line.click({clickCount:3});
       await testPage.getByRole('button',{name:'发送选段到帮你管'}).click();
@@ -335,6 +348,7 @@ async function checkResultContinuation({single = false} = {}) {
       };
       return [result.id,second.id];
     });
+    await tab.locator('.qds-header').getByRole('button',{name:'更多',exact:true}).click();
     const receiptButton=tab.getByRole('button',{name:/查看任务回复与成果/}).first();
     await receiptButton.click();
     const priorReceipt=tab.getByRole('dialog',{name:/未读动态|任务动态/});
@@ -548,7 +562,7 @@ async function checkCopiedAnswerSelection() {
     assert.ok(!full.includes('\\*'),'the transfer has no stray Markdown escapes');
 
     // Replacing the original text must leave the answer available for copying.
-    await tab.getByRole('tab',{name:'工作',exact:true}).click();
+    await tab.getByRole('tab',{name:'批注与任务',exact:true}).click();
     const link=tab.locator('.qn-work-row[data-comment-kind=question] .qn-work-open').filter({hasText:'如何改进日程'});
     if(await link.getAttribute('aria-expanded')!=='true')await link.click();
     const message=card;
@@ -621,7 +635,7 @@ async function checkNoteLinks() {
     await drag();
     const plane = tab.getByRole('button',{name:'发送选段到帮你管'});
     await plane.waitFor();
-    assert.equal(await plane.innerText(),'发任务');
+    assert.equal(await plane.getAttribute('aria-label'),'发送选段到帮你管');
     assert.equal(await plane.locator('svg').count(),1);
     assert.equal(await plane.getAttribute('aria-keyshortcuts'),null);
     assert.equal(await plane.getAttribute('title'),'发给帮你管');
@@ -647,6 +661,7 @@ async function checkNoteLinks() {
         if(!overdue.ok)throw Error(overdue.message);
       }
     },longTitle);
+    await tab.locator('.qds-header').getByRole('button',{name:'更多',exact:true}).click();
     await tab.locator('.qr-reply-trigger').click();
     await tab.locator('.qr-reply-inbox').getByRole('button',{name:/全部记录/}).click();
     const records=tab.locator('.qr-message-list .qnr-record[data-kind="提醒"]');
@@ -723,7 +738,7 @@ try {
   await drag();
   assert.match(await page.evaluate(()=>getSelection().toString()),/比较京都[\s\S]*换乘时间。/);
   const sendPassage = page.getByRole('button',{name:'发送选段到帮你管'});
-  assert.equal(await sendPassage.innerText(), '发任务', 'the action matches the work panel label');
+  assert.equal(await sendPassage.getAttribute('aria-label'), '发送选段到帮你管');
   assert.equal(await sendPassage.getAttribute('title'), '发给帮你管');
   await sendPassage.click();
   const dialog=page.getByRole('dialog',{name:'发送到帮你管'});
@@ -753,17 +768,13 @@ try {
   assert.equal(data.calls.length,1);
   const task=Object.values(data.tasks)[0];
   assert.equal(task.inputs[0].noteSource.selection.quote,action+'\n\n'+next);
-  const switchNote=async name=>{
-    const back=page.getByRole('button',{name:'返回笔记库',exact:true});
-    if(await back.isVisible()) await back.click();
-    await page.getByRole('button',{name}).first().click();
-  };
+  const switchNote=name=>switchLibraryNote(page,name);
   await receipt(page).getByRole('button',{name:'关闭发送回执'}).click();
   await switchNote(/换乘核对/);
   const linkedTask = page.locator('.qn-work-row[data-comment-kind=task] .qn-work-open');
   assert.equal(await linkedTask.count(),0, 'the other note has no link to this task');
   await switchNote(/关西路线研讨/);
-  await page.getByRole('tab',{name:'工作',exact:true}).click();
+  await page.getByRole('tab',{name:'批注与任务',exact:true}).click();
   await linkedTask.click();
   const showTask=page.getByRole('article',{name:'笔记任务进度'}).getByRole('button',{name:'查看任务'});
   if(await showTask.isVisible())await showTask.click();
@@ -872,13 +883,21 @@ try {
   await page.reload();
   await page.getByRole('navigation',{name:'主导航'}).getByRole('button',{name:'帮你记',exact:true}).click();
   await switchNote(/关西路线研讨/);
-  await page.getByRole('tab',{name:'工作',exact:true}).click();
+  await page.getByRole('tab',{name:'批注与任务',exact:true}).click();
   const attached=page.locator('.qn-work-row[data-comment-kind=task]');
   await attached.first().waitFor();
   assert.equal(await attached.count(),2,'the quote retains the original and new project tasks');
-  await page.locator('.q-work-progress-trigger:visible').first().click();
+  const actions=attached.locator('button[aria-label^="更多操作 · "]').first();
+  await actions.click();
+  await attached.locator('button[aria-label^="写日程 · "]:visible').first().click();
+  const schedule=page.getByRole('dialog',{name:'新建待办'});
+  await schedule.getByRole('button',{name:'选择关联任务'}).waitFor();
+  assert.ok((await schedule.getByRole('button',{name:'待办所属项目'}).innerText()).trim());
+  await schedule.getByRole('button',{name:'取消',exact:true}).click();
+  await attached.locator('.q-work-progress-trigger:visible').first().click();
   const progressDialog=page.getByRole('dialog',{name:'项目进展'});
-  await progressDialog.getByLabel('进展所属项目').selectOption({label:projectName});
+  await pickWorkLink(progressDialog,'进展所属项目',projectName);
+  await progressDialog.locator('.q-work-progress-tasks button').filter({hasText:savedTask.title}).first().click();
   await progressDialog.getByRole('heading',{name:savedTask.title,exact:true}).waitFor();
   await progressDialog.getByRole('button',{name:'关闭项目进展'}).click();
   assert.equal(await page.evaluate(()=>window.noteDispatchCalls.length),0,'opening after reload does not start another run');
@@ -1077,7 +1096,6 @@ try {
     return snapshots.some(snapshot=>Object.values(snapshot.tasks).some(task=>task.inputs?.some(input=>input.text===text)));
   },'请加上托运行李限制。');
   await savedOnlyPage.locator('dialog.qps-task-drawer').getByRole('button',{name:'关闭任务面板'}).click();
-  await savedOnlyPage.getByRole('button',{name:'返回笔记库',exact:true}).click();
   console.log('PASS note feedback included in the Agent prompt and opens the same task feedback composer.');
   assert.deepEqual(savedRun.choices,[]);
   assert.equal(savedRun.snapshot.project.workspacePath,'/isolated/managed/'+savedOnly);
@@ -1090,7 +1108,7 @@ try {
     const projects=await store.listProjects();
     await store.switchProject(projects.find(entry=>entry.project.name==='关西旅行').project.id);
   });
-  await savedOnlyPage.getByRole('button',{name:/编辑器反馈/}).first().click();
+  await switchLibraryNote(savedOnlyPage,/编辑器反馈/);
   const anotherNote = savedOnlyPage.getByRole('textbox',{name:'笔记正文'}).getByText(feature,{exact:true});
   await anotherNote.click({clickCount:3});
   await savedOnlyPage.getByRole('button',{name:'发送选段到帮你管'}).click();
@@ -1103,8 +1121,7 @@ try {
   const featurePage=await browser.newPage({viewport:{width:1380,height:880}});
   await openNote(featurePage,{projectName:'帮你记页面优化',profileKind:'application'});
   await featurePage.evaluate(()=>{window.chosenWorkspace='/isolated/materials';});
-  await featurePage.getByRole('button',{name:'返回笔记库',exact:true}).click();
-  await featurePage.getByRole('button',{name:/编辑器反馈/}).first().click();
+  await switchLibraryNote(featurePage,/编辑器反馈/);
   const featureText=featurePage.getByRole('textbox',{name:'笔记正文'}).getByText(feature,{exact:true});
   await featureText.click();
   await featurePage.keyboard.press('Meta+a');
@@ -1167,8 +1184,7 @@ try {
   for (const includeAppendix of [false,true]) {
     const documentPage=await browser.newPage();
     await openNote(documentPage,{profileKind:'application'});
-    await documentPage.getByRole('button',{name:'返回笔记库',exact:true}).click();
-    await documentPage.getByRole('button',{name:/资料整理/}).first().click();
+    await switchLibraryNote(documentPage,/资料整理/);
     const reportLine=documentPage.getByRole('textbox',{name:'笔记正文'}).getByText('请整理预算表。',{exact:false}).last();
     await reportLine.scrollIntoViewIfNeeded();
     await reportLine.evaluate(el=>{
@@ -1205,8 +1221,7 @@ try {
   console.log('Passed: selected note document bytes forwarded on the default workspace, unrelated file left out.');
   const picturePage=await browser.newPage({viewport:{width:1380,height:880}});
   await openNote(picturePage);
-  await picturePage.getByRole('button',{name:'返回笔记库',exact:true}).click();
-  await picturePage.getByRole('button',{name:/图片反馈/}).first().click();
+  await switchLibraryNote(picturePage,/图片反馈/);
   const pickPicture=async()=>{
     const line=picturePage.getByRole('textbox',{name:'笔记正文'}).locator('li[data-note-line="2"]').filter({hasText:'描述本条的配图'});
     await line.scrollIntoViewIfNeeded();
@@ -1254,8 +1269,7 @@ try {
   console.log('Passed: selected item 14, excluded one of its two pictures, sent no neighbor images, and reused the same task and picture after retry and repeat.');
   const captionPage=await browser.newPage({viewport:{width:1380,height:880}});
   await openNote(captionPage);
-  await captionPage.getByRole('button',{name:'返回笔记库',exact:true}).click();
-  await captionPage.getByRole('button',{name:/普通配图说明/}).first().click();
+  await switchLibraryNote(captionPage,/普通配图说明/);
   const captionText='如图对应帮你管的成果，我想继续开发';
   const caption=captionPage.getByRole('textbox',{name:'笔记正文'}).getByText(captionText,{exact:true});
   await caption.click({clickCount:3});
@@ -1277,8 +1291,7 @@ try {
   const numberedPage=await browser.newPage({viewport:{width:1380,height:880}});
   numberedPage.on('pageerror',e=>errors.push(e.message));
   await openNote(numberedPage);
-  await numberedPage.getByRole('button',{name:'返回笔记库',exact:true}).click();
-  await numberedPage.getByRole('button',{name:/编号反馈/}).first().click();
+  await switchLibraryNote(numberedPage,/编号反馈/);
   const item=numberedPage.getByRole('textbox',{name:'笔记正文'}).getByText(numberedRequest,{exact:true});
   await item.click({clickCount:3});
   await numberedPage.getByRole('button',{name:'发送选段到帮你管'}).click();
@@ -1307,8 +1320,7 @@ try {
   if(process.env.QUANDECK_UI_NOTE_SELECTION) {
     const sourcePage=await browser.newPage();
     await openNote(sourcePage);
-    await sourcePage.getByRole('button',{name:'返回笔记库',exact:true}).click();
-    await sourcePage.getByRole('button',{name:/隔离选段/}).first().click();
+    await switchLibraryNote(sourcePage,/隔离选段/);
     await sourcePage.getByRole('textbox',{name:'笔记正文'}).click();
     await sourcePage.keyboard.press('Meta+a');
     await sourcePage.getByRole('button',{name:'发送选段到帮你管'}).click();

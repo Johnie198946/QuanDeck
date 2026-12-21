@@ -92,7 +92,7 @@ export type CalendarTrack=Omit<ScheduleRow,'blocks'>&{
   key:string;name:string;project?:string;
   blocks:(CalendarBlock&{stack:number})[];
 };
-export const calendarProject=(row:AgendaEntry)=>row.linkedTask?.project||('projectId' in row?row.projectId:undefined);
+export const calendarProject=(row:AgendaEntry)=>row.linkedTask?.project||row.association?.projectId||('projectId' in row?row.projectId:undefined);
 
 // Compute real conflicts across projects before filtering. The visual stacking
 // is local to each intersecting group, not the whole row. A reminder has a

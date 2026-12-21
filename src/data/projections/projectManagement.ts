@@ -4,7 +4,8 @@ import type {KnowledgeLibrary} from '../knowledgeNotes';
 import type {Snapshot,OutputAttachment} from '../types';
 import {businessTasks} from '../businessTasks';
 import {homeBoardCards,boardStates} from './homeBoardData';
-import {progressByTask,taskForTodo} from './projectProgress';
+import {progressOccurrences} from './progressTargets';
+import {associationScope,progressByTask,taskForTodo} from './projectProgress';
 import {taskCloseouts} from '../taskCloseout';
 import {projectProfile} from '../projectUnderstanding';
 import {noteDefaultDelivery,noteReplyDelivery} from '../noteRequirement';
@@ -43,13 +44,14 @@ export function managementOverview(snapshot:Snapshot,library:KnowledgeLibrary){
     refs.get(ref.noteId)!.add(ref.todoId);
   }
   const notes=library.notes.flatMap(note=>{
-    const ids=refs.get(note.id);
-    if(!ids||note.archivedAt||library.deletedNoteIds?.includes(note.id))return [];
-    const allowed=new Set(ids);
+    if(note.archivedAt||library.deletedNoteIds?.includes(note.id))return [];
+    const allowed=new Set(refs.get(note.id));
+    for(const todo of note.todos??[])if(todo.association?.projectId===project.id&&associationScope([snapshot],todo.association))allowed.add(todo.id);
+    if(!allowed.size)return [];
     for(const todo of note.todos??[])if(todo.follows&&allowed.has(todo.follows.parentId))allowed.add(todo.id);
     return [{...note,todos:note.todos?.filter(t=>allowed.has(t.id))}];
   });
-  const assigned=taskForTodo([snapshot]);
+  const assigned=taskForTodo([snapshot],undefined,notes);
   const progress=progressByTask(snapshot,{notes,lookup:assigned,includeAgent:true});
   const byId=new Map(tasks.map(t=>[t.id,t]));
   const closeouts=taskCloseouts(snapshot);
@@ -105,6 +107,8 @@ export function managementOverview(snapshot:Snapshot,library:KnowledgeLibrary){
       milestone:!!lane?.milestone,owner:card.ownerName,group:card.subproject,latest,
       due:deadline,at:[card.at,latest?.at??''].sort().at(-1)!,needsAttention,evidence}];
   });
+  const appointments=progressOccurrences([snapshot],notes)
+    .filter(o=>o.slot.projectId===project.id&&!o.slot.taskId&&o.entry.association);
   const done=rows.filter(r=>r.state==='done').length;
   const groups=new Map<string,{name:string;done:number;total:number}>();
   for(const row of rows){
@@ -122,13 +126,19 @@ export function managementOverview(snapshot:Snapshot,library:KnowledgeLibrary){
   const sources=[
     {title:'项目目标与范围',status:'项目概况',at:project.createdAt??'',taskId:undefined,files:projectFiles,body:JSON.stringify(info)},
     ...rows.map(row=>({...(row.taskId?{}:{id:row.key}),title:row.title,status:row.status,at:row.at,taskId:row.taskId,files:row.files,body:JSON.stringify(row.evidence)})),
+    ...appointments.map(({slot,entry})=>{
+      const updates=(entry.progress??[]).filter(p=>!p.source).slice(-5).map(p=>({at:p.at,text:p.text.slice(0,520),next:p.nextStep}));
+      return {id:slot.key,title:slot.title,status:entry.done?'日程已完成':'项目日程',taskId:undefined,
+        at:entry.completedAt??updates.at(-1)?.at??new Date(slot.at).toISOString(),files:[],
+        body:JSON.stringify({group:entry.subproject,deadline:new Date(slot.at).toISOString(),updates})};
+    }),
     ...log.map(({id,kind,subject,taskId,impact,action,owner,due,resolution,at})=>{
       const task=taskId?byId.get(taskId):undefined;
       return {logId:id,title:logKinds[kind]+' · '+subject,status:resolution?'已处理':'待跟进',at,taskId:task?.id,
         files:[],body:JSON.stringify({impact,action,owner,due,resolution,task:task?.title})};
     }),
   ];
-  return {info,log,groups:[...groups.values()],rows,projectFiles,sources};
+  return {info,log,groups:[...groups.values()],rows,appointments,projectFiles,sources};
 }
 export type ManagementOverview=ReturnType<typeof managementOverview>;
 

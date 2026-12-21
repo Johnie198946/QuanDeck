@@ -29,6 +29,7 @@ import {collectionTripSource,isTripMaterial,getProjectSpaceCollection} from './p
 import {ProjectSpaceMilestones} from './ProjectSpaceMilestones';
 import {HomeProjects,useTaskBoardData} from '../../src/components/homepage/HomeProjects';
 import {ProjectSpaceAttention} from './ProjectSpaceAttention';
+import {ProjectScheduleButton} from './ScheduleTodoComposer';
 import {ProgressButton} from './ProjectProgress';
 import './project-space.css';
 
@@ -132,6 +133,8 @@ export function ProjectSpace({snapshot,requested,initialSubproject,reminders,onH
     });
   }
   function openTask(taskId:string,itemId?:string){selectTask({taskId,itemId});}
+  const writing=<><ProjectScheduleButton project={snapshot}/>
+    <ProgressButton onOpenNote={onOpenNote} projects={[snapshot]} notes={library.notes} origin={{kind:'project'}}/></>;
   const title=<header className="qspace-short"><h1>{project.name}</h1>
     {!!tasks.length&&<span>已完成 {done} / {tasks.length} 项任务</span>}
     {!!project.deadline&&<span>{project.deadline.slice(0,10)} 截止</span>}
@@ -163,11 +166,11 @@ export function ProjectSpace({snapshot,requested,initialSubproject,reminders,onH
           </div>}
       </header>
       <div className="qspace-inner">
-        {view==='documents'&&(ready?<ProjectLibrary name={project.name} documents={documents} notes={library.notes}
+        {view==='documents'&&(ready?<ProjectLibrary actions={writing} name={project.name} documents={documents} notes={library.notes}
           open={onOpenNote} tasks={()=>choose('overview')} progress={tasks.length?'任务进度 '+done+' / '+tasks.length:'安排任务'}/>:<p role="status">正在打开项目…</p>)}
         {view==='overview'&&<>
-          <div className="qspace-plan-title">{title}<ProgressButton projects={projects} notes={library.notes} origin={{kind:'project'}}/></div>
-          <ProjectSubprojects key={initialSubproject} snapshot={snapshot} initial={initialSubproject} openTask={openTask} openNote={onOpenNote}/>
+          <div className="qspace-plan-title">{title}<div className="qspace-tools">{writing}</div></div>
+          <ProjectSubprojects notes={library.notes} key={initialSubproject} snapshot={snapshot} initial={initialSubproject} openTask={openTask} openNote={onOpenNote}/>
           <div className="qspace-columns">
             <ProjectSpaceAttention snapshot={snapshot} reminders={reminders} onHandle={onHandleReminder} onOpenTask={openTask}/>
             <section className="qh-panel-projects" aria-label="任务进展">
@@ -209,7 +212,7 @@ export function ProjectSpace({snapshot,requested,initialSubproject,reminders,onH
             placement="project" heading={title} mapButtonHost={mapButtonHost} onOpenWorkflow={openTask} onOpenMaterial={id=>choose('collection',id)}/>
         </section>}
         {ready&&!trip&&<Activity mode={view==='guide'?'visible':'hidden'}>
-          <ProjectSpaceGuide canOrganize hasDocuments={hasDocuments} template={template} snapshot={snapshot} onOpenWorkflow={openTask}
+          <ProjectSpaceGuide onOpenNote={onOpenNote} canOrganize hasDocuments={hasDocuments} template={template} snapshot={snapshot} onOpenWorkflow={openTask}
             onPlan={()=>choose('overview')} onShowPanel={()=>setFocus(false)} onOpenMaterial={id=>choose('collection',id)}/>
         </Activity>}
         {creating&&<HomeTaskDialog projects={projects} initialProject={project.id} projectLocked onCreated={openTask} onClose={()=>setCreating(false)}/>}

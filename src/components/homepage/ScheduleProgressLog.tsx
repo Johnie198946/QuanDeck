@@ -39,9 +39,10 @@ export function clearProgressDraft(key: string, id: string) {
   if (progressDraft(key)?.id === id) localStorage.removeItem(draftKey(key));
 }
 
-export function ScheduleProgressLog({ startWriting=false,entryKey,sourceNote, experienceSource, date, records = [], submit, dueAt, deadline = dueAt, done, renderResult, completedAction, markComplete }: {
+export function ScheduleProgressLog({ startWriting=false,entryKey,sourceNote,resolveNote,openNote, experienceSource, date, records = [], submit, dueAt, deadline = dueAt, done, renderResult, completedAction, markComplete }: {
   startWriting?:boolean;
   sourceNote?:KnowledgeNote;
+  resolveNote?:(id:string)=>KnowledgeNote|undefined;openNote?:(noteId:string,progressId:string)=>void;
   experienceSource: {title:string; projectId?:string; noteId?:string; taskId?:string};
   entryKey: string; date: string; records?: AgendaProgress[];
   dueAt: number; deadline?: number; done: boolean;
@@ -74,8 +75,9 @@ export function ScheduleProgressLog({ startWriting=false,entryKey,sourceNote, ex
   const currentInstruction=(value:string)=>classifyExperienceIntent(value,{title:experienceSource.title})
     .filter(part=>part.kind==='once').map(part=>part.text).join('。');
   const locked = useRef(false);
-  const latest = records.at(-1);
-  const lastManual = records.filter(row => !row.source).at(-1);
+  const personal=records.filter(row=>!row.source);
+  const activity=records.filter(row=>!!row.source);
+  const latest=personal.at(-1),lastManual=latest;
   const [closing,setClosing] = useState(!review && !!initial && completionDraft);
   const [changedAt,setChangedAt] = useState(() => new Date(initial?.writtenAt ?? Date.now()));
   const [override,setOverride] = useState<string | undefined>(initial?.override);
@@ -89,7 +91,7 @@ export function ScheduleProgressLog({ startWriting=false,entryKey,sourceNote, ex
     setClosing(false);
   }
   function finish() {
-    hideResult(); setText(''); setEditing(false); requestId.current = undefined;
+    hideResult(); setText(''); setOverride(undefined); setEditing(false); requestId.current = undefined;
   }
 
   function chooseTime(value?: string) {
@@ -123,7 +125,7 @@ export function ScheduleProgressLog({ startWriting=false,entryKey,sourceNote, ex
       if (!previous) {
         void remember(id,value);
         if (progressDraft(entryKey)?.id === id) localStorage.removeItem(draftKey(entryKey));
-        setText(''); setEditing(false); requestId.current = undefined; requestAnimationFrame(()=>trigger.current?.focus());
+        finish(); requestAnimationFrame(()=>trigger.current?.focus());
       }
     } catch (cause) { setError(cause instanceof Error ? cause.message : '进展未能保存，请重试'); }
     finally { locked.current = false; setBusy(false); }
@@ -208,17 +210,26 @@ export function ScheduleProgressLog({ startWriting=false,entryKey,sourceNote, ex
     {error && <small role="alert">{error}</small>}
     {latest && <section className="q-work-progress-history">
       <div className="q-progress-tabs">
-        <span>{history?'进展记录':'最新进展'}</span>
-        <button type="button" aria-label={'全部 '+records.length+' 条'} aria-controls={historyId} aria-expanded={history}
-          onClick={()=>setHistory(!history)}>全部 {records.length} 条 <Icon name="chevron-down" size={12}/></button>
+        <span>本次进展</span>
+        <button type="button" aria-label={'全部 '+personal.length+' 条'} aria-controls={historyId} aria-expanded={history}
+          onClick={()=>setHistory(!history)}>全部 {personal.length} 条 <Icon name="chevron-down" size={12}/></button>
       </div>
-      <ol id={historyId} aria-label="进展记录">{(history?[...records].reverse():[latest]).map(record =>
-        <ProgressEvent key={record.id} at={record.at} text={record.text} note={sourceNote}
-          label={record.source?receiptLabel[record.source]:'我'} origin={record.source||'home'}
+      <ol id={historyId} aria-label="进展记录">{(history?[...personal].reverse():[latest]).map(record =>
+        <ProgressEvent key={record.id} at={record.at} text={record.text}
+          note={record.progressOrigin?.noteId?resolveNote?.(record.progressOrigin.noteId):sourceNote}
+          openNote={openNote&&record.progressOrigin?.kind==='note'&&record.progressOrigin.noteId?id=>openNote(id,record.id):undefined}
+          label={record.progressOrigin?.kind==='note'?'帮你记':record.progressOrigin?.kind==='project'?'帮你管':'我'} origin={record.source||'home'}
           icon={record.source==='progress'?'folder':record.source?'ask-ai':'pencil'}>
+          {record.nextStep&&<small className="q-progress-follow">下一步 · {record.nextStep}</small>}
           {rescheduleAction(record)}
         </ProgressEvent>
       )}</ol>
     </section>}
+    {!!activity.length&&<details className="q-work-progress-history qh-task-activity">
+      <summary>任务动态 · {activity.length} 条</summary>
+      <ol aria-label="任务动态">{[...activity].reverse().map(record=>
+        <ProgressEvent key={record.id} at={record.at} text={record.text} label={receiptLabel[record.source!]}
+          origin={record.source!} icon={record.source==='progress'?'folder':'ask-ai'} note={sourceNote}/>)}</ol>
+    </details>}
   </div>;
 }

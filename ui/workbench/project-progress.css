@@ -37,12 +37,11 @@ dialog.q-work-progress-dialog::backdrop {background:rgb(0 0 0 / 47%)}
 .q-progress-page>header {display:flex;align-items:center;justify-content:space-between;gap:8px;padding:16px 17px 0 28px}
 .q-progress-page>header span {font-size:13px;color:var(--muted);display:flex;align-items:center;gap:7px;overflow-wrap:anywhere}
 .q-progress-page>header span svg {flex:none}
-.q-progress-page>header button,.q-progress-unavailable button {display:grid;place-items:center;width:34px;height:34px;flex:none}
+.q-progress-page>header button {display:grid;place-items:center;width:34px;height:34px;flex:none}
 .q-progress-select {max-width:100%;width:fit-content;position:relative;display:flex;align-items:center;gap:8px;border-radius:6px;margin:0 0 9px}
-.q-progress-select:focus-within {outline:2px solid var(--ink);outline-offset:3px}
-.q-progress-select strong {min-width:0;display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:21px;line-height:1.35;letter-spacing:-.5px;font-weight:675}
+.q-progress-select .qd-link-picker button.qd-link-trigger{background:transparent;border:0;padding:2px 0;min-height:34px}
+.q-progress-select .qd-link-trigger .qd-link-name{font-size:21px;line-height:1.35;letter-spacing:-.5px;font-weight:675}
 .q-progress-select svg,.q-progress-tree svg {flex:none}
-.q-progress-select select {appearance:none;outline:none;position:absolute;inset:0;width:100%;height:100%;opacity:0;color:black}
 .q-progress-count {color:var(--muted);display:flex;align-items:center;gap:12px;font-variant-numeric:tabular-nums;font-size:12px}
 .q-progress-count>div {flex:1;height:5px;display:flex;gap:3px;border-radius:4px;overflow:hidden}
 /* Keep the track and the steps separate. A minifier can otherwise wrap the
@@ -126,6 +125,9 @@ dialog.q-work-progress-dialog::backdrop {background:rgb(0 0 0 / 47%)}
 .q-work-progress-history>ol>li>div {min-width:0}
 .q-work-progress-history>ol>li>div>.qd-progress-article {margin-top:7px}
 .q-work-progress-history>ol>li>div>.qd-progress-article .qd-answer-content>ol {overflow:visible;max-height:none}
+.q-work-progress-history button.q-progress-source{display:inline-flex;align-items:center;gap:5px;border:0;background:none;text-align:left;white-space:normal;overflow-wrap:anywhere;color:var(--qr-muted);font:500 12.5px/1.5 var(--font-sans);padding:5px 0;margin-top:3px;cursor:pointer}
+.q-work-progress-history button.q-progress-source:hover{color:var(--qr-ink);text-decoration:underline}
+.q-work-progress-history button.q-progress-source svg{flex:none}
 .q-progress-follow {margin-top:5px;display:flex;gap:6px;font-size:13px;line-height:1.55;color:#686868;overflow-wrap:anywhere}
 .q-progress-follow svg {flex:none;margin-top:3px}
 .q-progress-empty {margin:17px 0 0;color:var(--muted);align-items:center}
@@ -149,9 +151,19 @@ dialog.q-work-progress-dialog::backdrop {background:rgb(0 0 0 / 47%)}
 .q-work-progress-dialog .q-work-progress-discard {position:sticky;bottom:0;display:flex;align-items:center;justify-content:flex-end;gap:8px;background:#fff8ec;padding:12px 20px;margin:0;color:#694719;border-top:1px solid #efe4cd}
 .q-work-progress-discard button {border-radius:23px;padding:7px 12px;background:white;border:1px solid #ddd8cc}
 .q-work-progress-discard button:last-child {color:#a43018}
-.q-progress-unavailable {padding:24px}
-.q-progress-unavailable button {float:right}
-.q-progress-unavailable p {clear:both;margin-top:12px}
+.q-progress-layout[data-empty] {grid-template-columns:minmax(0,1fr);height:min(510px,calc(100dvh - 40px))}
+.q-work-progress-dialog:has(.q-progress-layout[data-empty]){max-width:540px}
+.q-progress-project .q-by-slot{margin:0 13px 10px}
+.q-progress-project .q-by-slot .qd-link-trigger[data-empty]{color:var(--link-ink);font-size:13px}
+.q-progress-assignment{display:grid;flex:none;gap:7px;margin:0 0 14px;grid-template-columns:minmax(0,1fr)}
+.q-progress-welcome{display:grid;gap:6px;margin:8px 0 18px}
+.q-progress-welcome h2{font-size:23px;font-weight:650;line-height:1.45;overflow-wrap:anywhere}
+.q-progress-welcome p{font-size:14px;color:var(--muted);line-height:1.65}
+.q-progress-body>.q-progress-tabs{margin-top:16px;flex:none}
+.qh-task-activity summary{cursor:pointer;font-size:13px;color:var(--qr-muted);padding:6px 0}
+.qh-reading-tools>.qd-link-summary{width:100%;margin-bottom:5px}
+.q-progress-project:has(.q-by-slot) .q-progress-overview{padding-bottom:14px}
+.q-progress-body .q-progress-follow{overflow-wrap:anywhere}
 @media(max-width:1020px) {
   .q-work-progress-trigger[data-from=note] span {display:none}
   .q-work-progress-trigger[data-from=note] {padding:8px}
@@ -168,7 +180,7 @@ dialog.q-work-progress-dialog::backdrop {background:rgb(0 0 0 / 47%)}
   .q-progress-project {border-right:0;border-bottom:1px solid var(--rule);position:relative}
   .q-progress-overview {padding:18px 18px 12px}
   .q-progress-select {margin:0 0 8px;max-width:calc(100% - 42px)}
-  .q-progress-select strong {font-size:19px}
+  .q-progress-select .qd-link-trigger .qd-link-name {font-size:19px}
   .q-progress-trail {display:none}
   .q-progress-project .q-work-progress-filter {position:absolute;right:45px;top:9px;margin:0;padding:8px;border:0;border-radius:20px;font-size:12px}
   .q-progress-tree {padding:12px 0 10px;max-height:170px;display:flex;gap:6px;overflow:auto;flex-wrap:wrap}

@@ -25,7 +25,7 @@ dialog.qtimeboard[open]{
 }
 .qtimeboard :is(header,.qs-options,footer) button:enabled:hover{background-color:var(--qr-hover)}
 .qtimeboard .qs-date{gap:2px}
-.qtimeboard .qs-raised,.qtimeboard footer select{border:1px solid var(--edge);background:var(--qr-surface);padding:0 16px;box-shadow:0 1px 2px #0000000a}
+.qtimeboard .qs-raised{border:1px solid var(--edge);background:var(--qr-surface);padding:0 16px;box-shadow:0 1px 2px #0000000a}
 .qtimeboard header button.qs-new{background:linear-gradient(#303030,#131313);padding-inline:16px;color:#fff;box-shadow:inset 0 1px 1px #ffffff30,0 1px 3px #0002}
 .qtimeboard header button.qs-new:hover{filter:brightness(1.3)}
 .qtimeboard .qs-options{height:48px;border-bottom:1px solid var(--edge);font-size:13px;color:var(--dim)}
@@ -76,8 +76,11 @@ dialog.qtimeboard[open]{
 .qtimeboard >footer{min-height:60px;border-top:1px solid var(--edge);background:color-mix(in srgb,var(--qr-hover) 54%,var(--qr-surface));font-size:13px;gap:8px}
 .qtimeboard>footer>span{margin-right:auto;color:var(--dim)}
 .qtimeboard>footer strong,.qtimeboard .qs-error,.qtimeboard [data-alert=true]{font-weight:450;color:oklch(.53 .195 26)}
-.qtimeboard>footer input,.qtimeboard>footer select{height:32px;min-width:0;max-width:24%;padding:0 9px}
-.qtimeboard>footer input{width:348px}
+.qtimeboard>footer>input{height:32px;min-width:0;max-width:24%;padding:0 9px}
+.qtimeboard>footer>input{width:348px}
+.qtimeboard>footer>.qd-link-picker{max-width:25%}
+.qtimeboard>footer .qd-link-picker button.qd-link-trigger{height:auto;min-height:32px;padding:5px 10px;font-size:13px}
+.qtimeboard>footer .qd-link-trigger .qd-link-name{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .qtimeboard>footer button.qs-raised{min-width:68px}
 .qtimeboard>.qs-grid[data-more=true]{mask-image:linear-gradient(black calc(100% - 32px),transparent)}
 .qtimeboard>footer .qs-description{flex:1;display:grid;min-width:0;gap:1px}
@@ -90,7 +93,7 @@ dialog.qtimeboard[open]{
  .qtimeboard .qs-title h2{font-size:16px}
  .qtimeboard .qs-lane{padding-inline:7px}
  .qtimeboard .qs-description{flex-basis:170px}
- .qtimeboard>footer input{max-width:48%}
+ .qtimeboard>footer>input,.qtimeboard>footer>.qd-link-picker{max-width:48%}
 }
 @media(max-width:560px){
  dialog.qtimeboard[open]{--lane:119px}

@@ -28,20 +28,22 @@ export function ProgressEditor({value,change,save,submit,placeholder,label,busy,
     <textarea ref={field} autoFocus={autoFocus} aria-label={label} value={value} placeholder={placeholder}
       rows={2} disabled={busy} readOnly={readOnly} maxLength={2000} onChange={e=>change(e.target.value)}/>
     {children}
-    <footer>{actions}
+    {(actions||submit)&&<footer>{actions}
       {submit && <button type="submit" className="q-work-progress-submit qr-primary-action" disabled={blocked}
         title={submit+'（⌘ / Ctrl + Enter）'}>{submit}</button>}
-    </footer>
+    </footer>}
   </form>;
 }
 
-type EventProps={at:string;label:string;origin:string;icon:IconName;text:string;note?:KnowledgeNote;runId?:string;children?:ReactNode};
-export function ProgressEvent({at,label,origin,icon,text,runId,note,children}:EventProps){
+type EventProps={openNote?:(id:string)=>void;at:string;label:string;origin:string;icon:IconName;text:string;note?:KnowledgeNote;runId?:string;children?:ReactNode};
+export function ProgressEvent({openNote,at,label,origin,icon,text,runId,note,children}:EventProps){
   return <li data-origin={origin}>
     <i><Icon name={icon} size={14}/></i>
     <div><div className="q-progress-event"><b>{label}</b>
       {Number.isFinite(Date.parse(at)) && <time dateTime={at}>{stamp.format(new Date(at))}</time>}</div>
       <ProgressBody text={text} runId={runId} note={note}/>{children}
+      {openNote&&note&&!note.archivedAt&&<button className="q-progress-source" type="button" onClick={()=>openNote(note.id)}>
+        <Icon name="document" size={13}/>来自《{note.title||'未命名笔记'}》<Icon name="arrow-right" size={13}/></button>}
     </div>
   </li>;
 }

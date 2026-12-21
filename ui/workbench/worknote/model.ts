@@ -8,6 +8,7 @@ export type {WorkProject as Project} from '../../../src/data/projections/workWri
 
 export type Entry={paper:Paper;title:string;time:string;field:string;delivery?:string};
 export type Note={
+ occurrences:import('../../../src/data/projections/progressTargets').Occurrence[];
  id:string;owner:string;project?:WorkScope;paper:Paper;info:WorkInfo;pending?:WorkOffer;
  undo:Entry[];redo:Entry[];chat:StudioTurn[];tasks:WorkTarget[];locked:boolean;
 };

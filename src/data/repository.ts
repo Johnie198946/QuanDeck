@@ -1,6 +1,7 @@
 import {editOutline} from './projectOutlines';
 import {planningFromTodo,todoFromPlanning,todoReminder} from './linkedTodoSchedule';
 import {matchesDayEnd} from './noteTodoDue';
+import {planRoots} from './projections/projectProgress';
 import {isDiscarded,matchesInterruptedDispatch, type TaskEndTarget} from './taskClosure';
 import {sealProjectCreation,recordProjectEdit} from './projectOrigins';
 import { projectTodoProgress, todoLinksChanged } from './projectTodoMemory';
@@ -19,7 +20,7 @@ import { reviewDependencyState } from './reviewDependency';
 import { rereadAcceptanceEvidence, type EvidenceFileReader } from './evidencePreflight';
 import { normalizeResultContinuation } from './resultContinuation';
 import { sourceOwner, taskSourceDirectory } from './taskSourceDirectory';
-import { checkProgressCorrection, checkProgressMove, type ProgressMove, type ClosingProgress, appendScheduleProgress, relatedScheduleIds } from './scheduleProgress';
+import { checkProgressCorrection, checkProgressMove, type ProgressMove, type ProgressWrite, withdrawProgress, type ClosingProgress, appendScheduleProgress, relatedScheduleIds } from './scheduleProgress';
 import { registerNoteWork, type NoteDispatchRegistration } from "./noteWorkSharing";
 import { validNoteDispatch, type NoteDispatchSettings, type NoteLogicStep } from "./noteDispatchLogic";
 import { noteRequirement } from './noteRequirement';
@@ -238,7 +239,7 @@ export interface WorkdeckDataSource {
   addPlan(plan: Omit<PlanItem, "id" | "actual">, projectId?: string): Promise<string>;
   editAgendaPlan(planId: string, edit: ScheduleEdit, projectId?: string): Promise<void>;
   completePlanFollowup(planId: string, completed: boolean, projectId?: string, result?: string, progress?: ClosingProgress): Promise<void>;
-  addPlanProgress(planId: string, id: string, text: string, projectId?: string, move?: ProgressMove): Promise<void>;
+  addPlanProgress(planId: string, id: string, text: string, projectId?: string, move?: ProgressMove, write?:ProgressWrite): Promise<void>;
   removePlan(planId: string, projectId?: string): Promise<void>;
   setPlanTimer(planId: string, running: boolean, projectId?: string): Promise<void>;
   applyPlanMoves(moves: PlanMove[]): Promise<void>;
@@ -1899,15 +1900,25 @@ export class SampleWorkdeckDataSource implements WorkdeckDataSource {
     });
   }
 
-  async addPlanProgress(planId: string, id: string, text: string, _projectId?: string, move?: ProgressMove) {
+  async addPlanProgress(planId: string, id: string, text: string, _projectId?: string, move?: ProgressMove, write?:ProgressWrite) {
     this.update(d => {
       const plan = d.plans.find(item => item.id === planId);
       if (!plan || plan.cancelled) throw new Error('日程不存在或已取消');
-      const start = move ? taskScheduleAt(d,plan) : 0;
+      const start = move || write ? taskScheduleAt(d,plan) : 0;
       const duration = plan.follows ? 0 : plan.minutes * 60_000;
       if (move?.correctsProgressId !== undefined) checkProgressCorrection(plan.progress, move, start + duration, id);
       const previous = plan.progress?.find(p => p.id === id);
-      const record = appendScheduleProgress(plan, id, text);
+      if(write&&(!previous||write.withdraw)){
+        if(write.expectedAt!==undefined&&write.expectedAt!==start)throw Error('这条日程已改期，请重新选择。');
+        if(write.expectedTask!==undefined){
+          const owner=planRoots(d)(plan)?.taskId;
+          if((owner??null)!==write.expectedTask || owner && (d.collaboration?.tasks[owner]?.archived || isDiscarded(d.tasks[owner]?.manualClosure)))
+            throw Error('日程归属已变化，请重新选择。');
+        }
+        if(write.withdraw)return withdrawProgress(plan,id,text,write,!!plan.completedAt||
+          d.plans.some(p=>p.follows?.parentId===plan.id&&p.follows.progressId===id&&!p.cancelled));
+      }
+      const record = appendScheduleProgress(plan, id, text, move?.fromSaved?undefined:write);
       if (move && (!previous || (move.fromSaved && !record.scheduledFor && !record.keptTime))) {
         if (planFinished(plan, d)) throw Error('这条日程已完成');
         if (move.fromSaved && plan.progress?.at(-1)?.id !== id) throw Error('已有更新的进展，请核对后改期');
@@ -3714,9 +3725,9 @@ export class LocalWorkdeckDataSource {
     if (!this.library.projects[projectId] || this.library.projects[projectId].project.deletedAt) throw Error('项目不存在');
     return this.engine(projectId).completePlanFollowup(planId, completed, projectId, result, progress);
   }
-  async addPlanProgress(planId: string, id: string, text: string, projectId = this.library.activeProjectId ?? '', move?: ProgressMove) {
+  async addPlanProgress(planId: string, id: string, text: string, projectId = this.library.activeProjectId ?? '', move?: ProgressMove, write?:ProgressWrite) {
     if (!this.library.projects[projectId] || this.library.projects[projectId].project.deletedAt) throw new Error('项目不存在');
-    return this.engine(projectId).addPlanProgress(planId, id, text, projectId, move);
+    return this.engine(projectId).addPlanProgress(planId, id, text, projectId, move, write);
   }
   async removePlan(planId: string, projectId = this.library.activeProjectId ?? '') {
     if (!this.library.projects[projectId]) throw new Error("项目不存在");

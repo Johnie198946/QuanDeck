@@ -1,0 +1,6 @@
+.qd-progress-destination{display:grid;gap:12px;min-width:0;grid-template-columns:minmax(0,1fr)}
+.qd-slot-select{display:grid;gap:6px;min-width:0;grid-template-columns:minmax(0,1fr);font:550 13px/1.5 var(--font-sans);color:var(--qr-ink,#20201f)}
+.qd-slot-select>span{overflow-wrap:anywhere}
+.qd-link-summary{display:flex;align-items:flex-start;gap:7px;color:var(--qr-secondary,#656361);font:450 12.5px/1.55 var(--font-sans);overflow-wrap:anywhere;min-width:0}
+.qd-link-summary svg{flex:none;margin-top:2px}
+.qd-link-summary[data-warning=true]{color:var(--brand,#a04d24)}

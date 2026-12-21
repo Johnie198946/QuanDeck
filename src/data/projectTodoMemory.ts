@@ -1,3 +1,4 @@
+import {isDiscarded} from './taskClosure';
 import { taskForTodo } from './projections/projectProgress';
 import type { ProjectLibrary } from './projectStorage';
 import type { KnowledgeNote } from './knowledgeNotes';
@@ -7,9 +8,14 @@ import type { Snapshot } from './types';
 function bindings(snapshot?:Snapshot) {
   if (!snapshot || snapshot.project.deletedAt) return '';
   const refs:string[][]=[];
-  for(const task of Object.values(snapshot.tasks)) for(const input of task.inputs??[]) {
-    const ref=input.noteSource;
-    if(ref?.todoId)refs.push([task.id,ref.noteId,ref.todoId]);
+  for(const task of Object.values(snapshot.tasks)){
+    if(snapshot.deletedTasks?.[task.id]||snapshot.collaboration?.tasks[task.id]?.archived||isDiscarded(task.manualClosure))continue;
+    // A project can also be referenced from an appointment with no task input.
+    refs.push([task.id]);
+    for(const input of task.inputs??[]){
+      const ref=input.noteSource;
+      if(ref?.todoId)refs.push([task.id,ref.noteId,ref.todoId]);
+    }
   }
   return refs.length ? JSON.stringify(refs) : '';
 }
@@ -25,7 +31,7 @@ export function todoLinksChanged(before:ProjectLibrary,after:ProjectLibrary) {
  * projects access to its progress. Recompute on binding or note changes only. */
 export function projectTodoProgress(library:ProjectLibrary, notes:KnowledgeNote[]) {
   const projects=Object.values(library.projects);
-  const find=taskForTodo(projects);
+  const find=taskForTodo(projects,undefined,notes);
   const updates=new Map<string,TodoUpdate[]>();
   for(const note of notes) {
     if(note.archivedAt)continue;

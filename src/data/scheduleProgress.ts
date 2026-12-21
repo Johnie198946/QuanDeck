@@ -1,9 +1,26 @@
+import type { TaskProgressOrigin } from './types';
 import { normalizeTimeText, noteTodoTime } from './noteTodoDue';
 
 export type FollowupSource = { parentId: string; progressId: string; legacy?: true };
 export { relatedScheduleIds } from '../../desktop/app/schedule-cleanup.mjs';
 
+export type ProgressWrite = {
+  progressOrigin?: TaskProgressOrigin;
+  nextStep?: string;
+  expectedAt?: number;
+  expectedTask?: string | null;
+  expectedAssociation?: import('./noteTodos').ScheduleAssociation | null;
+  withdraw?: boolean;
+};
+
+function validOrigin(origin:TaskProgressOrigin) {
+  return origin && (origin.kind==='note' ? typeof origin.noteId==='string' && !!origin.noteId.trim() && origin.noteId.length<=256 :
+    (origin.kind==='project'||origin.kind==='home') && origin.noteId===undefined);
+}
+
 export interface ScheduleProgress {
+  progressOrigin?: TaskProgressOrigin;
+  nextStep?: string;
   id: string;
   at: string;
   text: string;
@@ -18,22 +35,40 @@ export function isScheduleProgress(value: unknown): value is ScheduleProgress {
   const entry = value as Partial<ScheduleProgress>;
   return typeof entry.id === 'string' && !!entry.id && typeof entry.at === 'string' &&
     Number.isFinite(Date.parse(entry.at)) && typeof entry.text === 'string' && !!entry.text.trim() &&
+    (entry.progressOrigin===undefined || validOrigin(entry.progressOrigin)) &&
+    (entry.nextStep===undefined || typeof entry.nextStep==='string' && entry.nextStep.length<=240) &&
     (entry.scheduledFor === undefined || typeof entry.scheduledFor === 'string' && Number.isFinite(Date.parse(entry.scheduledFor))) &&
     (entry.keptTime === undefined || entry.keptTime === true) &&
     (entry.correctsProgressId === undefined || typeof entry.correctsProgressId === 'string');
 }
 
+export function sameProgress(record:ScheduleProgress,text:string,write:ProgressWrite) {
+  return record.text===text.trim() && record.progressOrigin?.kind===write.progressOrigin?.kind &&
+    record.progressOrigin?.noteId===write.progressOrigin?.noteId && record.nextStep===(write.nextStep?.trim()||undefined);
+}
+
+export function withdrawProgress(target:{progress?:ScheduleProgress[]},id:string,text:string,write:ProgressWrite,inUse:boolean){
+  const point=target.progress?.at(-1);
+  if(write.progressOrigin?.kind!=='note'||point?.id!==id||!point.keptTime||point.scheduledFor||
+    point.correctsProgressId||inUse||!sameProgress(point,text,write))throw Error('日程已有其他记录或变化，请打开原日程核对。');
+  target.progress!.pop();
+}
+
 /** A retry with the same ID should keep the first timestamp. */
-export function appendScheduleProgress(target: { progress?: ScheduleProgress[] }, id: string, text: string) {
+export function appendScheduleProgress(target: { progress?: ScheduleProgress[] }, id: string, text: string, write?:ProgressWrite) {
   if (typeof id !== 'string' || !id.trim() || id.length > 100) throw new Error('记录标识无效');
   if (typeof text !== 'string' || !text.trim() || text.trim().length > 2000) throw new Error('请填写 1 到 2000 字的进展');
+  if(write?.progressOrigin!==undefined&&!validOrigin(write.progressOrigin))throw Error('进展来源无效');
+  if(write?.nextStep!==undefined && (typeof write.nextStep!=='string'||write.nextStep.length>240))throw Error('下一步最多填写 240 字');
   const value = text.trim();
   const existing = target.progress?.find(row => row.id === id);
   if (existing) {
-    if (existing.text !== value) throw new Error('这条记录已保存，请重新添加');
+    if (existing.text !== value || write && !sameProgress(existing,value,write)) throw new Error('这条记录已保存，请重新添加');
     return existing;
   }
   const record: ScheduleProgress = {id, text:value, at:new Date().toISOString()};
+  if(write?.progressOrigin)record.progressOrigin={...write.progressOrigin};
+  if(write?.nextStep?.trim())record.nextStep=write.nextStep.trim();
   (target.progress ??= []).push(record);
   return record;
 }

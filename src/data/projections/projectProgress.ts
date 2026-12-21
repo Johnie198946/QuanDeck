@@ -1,3 +1,6 @@
+import {taskScheduleAt} from '../agentScheduleTime';
+import type {ScheduleAssociation} from '../noteTodos';
+import {isBusinessTask} from '../projectWorkflow';
 import {visibleWork} from './visibleWork';
 import {isDiscarded} from '../taskClosure';
 import {sourceReplies} from '../noteReceipts';
@@ -7,6 +10,7 @@ import type {ScheduleProgress} from '../scheduleProgress';
 import {agentScheduleProgress} from '../agentScheduleProgress';
 
 export type ProgressPoint = ScheduleProgress & {
+  occurrence?:{at:number;dayEnd?:boolean;title:string;planId?:string;noteId?:string;todoId?:string};
   origin:TaskProgressOrigin['kind']|'schedule'|'agent'|'todo';
   noteId?:string;nextStep?:string;runId?:string;
 };
@@ -37,8 +41,23 @@ export function planRoots(snapshot:Snapshot){
   };
 }
 
+/** Keep independent appointments out of task ownership and its completion policy. */
+export function associationScope(projects:Snapshot[],ref?:ScheduleAssociation){
+  if(!ref)return;
+  const snapshot=projects.find(p=>!p.project.deletedAt&&p.project.id===ref.projectId);
+  if(!snapshot)return;
+  if(ref.taskId){
+    const task=snapshot.tasks[ref.taskId];
+    if(!task||snapshot.deletedTasks?.[task.id]||!isBusinessTask(snapshot,task.id)||isDiscarded(task.manualClosure))return;
+    return taskScope(snapshot,task);
+  }
+  const group=snapshot.projectPlanning?.subprojects?.find(row=>row.id===ref.subprojectId);
+  if(ref.subprojectId&&!group)return;
+  return {project:snapshot.project.id,projectName:snapshot.project.name,subproject:group?.id,subprojectName:group?.name};
+}
+
 /** Never fan a single note checkbox out to every task in a breakdown. */
-export function taskForTodo(projects:Snapshot[],legacy?:ReadonlyMap<string,{noteId:string;todoId?:string}>){
+export function taskForTodo(projects:Snapshot[],legacy?:ReadonlyMap<string,{noteId:string;todoId?:string}>,notes:KnowledgeNote[]=[]){
   const refs=new Map<string,TaskScope|null>();
   for(const project of projects){
     if(project.project.deletedAt)continue;
@@ -53,6 +72,12 @@ export function taskForTodo(projects:Snapshot[],legacy?:ReadonlyMap<string,{note
         else if(previous && (previous.project!==project.project.id || previous.task!==task.id))refs.set(key,null);
       }
     }
+  }
+  for(const note of notes)for(const todo of note.todos??[]){
+    if(!todo.association||note.archivedAt)continue;
+    const key=JSON.stringify([note.id,todo.id]);
+    const scope=associationScope(projects,todo.association);
+    refs.set(key,!refs.has(key)&&scope&&'task' in scope?scope:null);
   }
   return (note:string,todo:string)=>refs.get(JSON.stringify([note,todo]))??undefined;
 }
@@ -112,7 +137,13 @@ export function progressByTask(snapshot:Snapshot,options?:{
   for(const plan of snapshot.plans){
     if(!plan.progress?.length)continue;
     const taskId=root(plan)?.taskId;
-    if(taskId)for(const point of plan.progress)add(taskId,{...point,origin:'schedule'});
+    if(!taskId)continue;
+    let occurrence:ProgressPoint['occurrence'];
+    try{
+      const at=taskScheduleAt(snapshot,plan);
+      occurrence={planId:plan.id,at,dayEnd:Date.parse(plan.scheduleDayEndAt??'')===at,title:plan.scheduleTitle??plan.title};
+    }catch{/* Keep history readable even when an old clock is invalid. */}
+    for(const point of plan.progress)add(taskId,{...point,origin:'schedule',noteId:point.progressOrigin?.noteId,occurrence});
   }
   for(const task of Object.values(snapshot.tasks)) {
     for(const point of writtenProgress(task))add(task.id,point);
@@ -127,7 +158,8 @@ export function progressByTask(snapshot:Snapshot,options?:{
     for(const todo of note.todos??[]){
       const scope=options.lookup(note.id,todo.id);
       if(scope?.project!==snapshot.project.id)continue;
-      for(const point of todo.progress??[])add(scope.task,{...point,origin:'todo',noteId:note.id});
+      for(const point of todo.progress??[])add(scope.task,{...point,origin:'todo',noteId:point.progressOrigin?.noteId??(point.progressOrigin?undefined:note.id),
+        occurrence:{noteId:note.id,todoId:todo.id,at:Date.parse(todo.dueAt),dayEnd:todo.dayEnd,title:todo.scheduleTitle??todo.text}});
     }
   }
   for(const [id,points] of index){

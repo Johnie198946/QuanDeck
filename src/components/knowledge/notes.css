@@ -58,6 +58,8 @@ html:has(.qd-note-sticky-header) { scroll-padding-block-start: var(--qd-note-hea
 .qd-writer-strikeThrough { text-decoration: line-through; }
 .qd-writer-redo { transform: scaleX(-1); }
 .qd-writer-content[data-format-brush=true] { cursor: crosshair; }
+.qd-note-calendar-receipt { display:flex;align-items:center;flex-wrap:wrap;gap:6px 12px;background:var(--qr-hover); }
+.qd-note-calendar-receipt button { color:var(--qr-ink);font-weight:560;border:0;background:none;text-decoration:underline;text-underline-offset:3px;cursor:pointer; }
 .qd-writer-brush-hint { margin: 0; padding: 6px var(--sheet-margin); font-size: var(--qd-type-meta, 13px); color: var(--qd-knowledge-blue); }
 .qd-writer-link { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 12px 24px; border-bottom: 1px solid var(--qd-knowledge-line); }
 .qd-writer-link input { flex: 1; min-width: 0; padding: 6px 10px; border: 1px solid var(--qd-knowledge-line); border-radius: 5px; }

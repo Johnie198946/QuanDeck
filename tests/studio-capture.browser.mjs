@@ -1,3 +1,4 @@
+import {pickWorkLink} from './fixtures/pick-work-link.mjs';
 import assert from 'node:assert/strict';
 import {readTravelReceipt} from '../desktop/app/travel-receipt.mjs';
 
@@ -66,9 +67,13 @@ try{
   await input.waitFor();
   await page.evaluate(async({first,second,task})=>{
     const {localDataSource:api}=await import('/src/data/repository.ts');
+    const {noteTaskKey}=await import('/src/data/noteTaskSource.ts');
     for(const name of [first,second]){
       const {projectId}=await api.createProject({name});
-      await api.createTaskWithAttachments(task,[],projectId);
+      const noteId='print-brief';
+      await api.createTaskWithAttachments(task,[],projectId,name===first?{
+        title:'样稿校对',key:noteTaskKey(noteId,0,task),noteSource:{noteId,lineIndex:0},organization:{personal:true,expectedRevision:0}
+      }:undefined);
     }
   },{first,second,task});
   await page.clock.setFixedTime(new Date('2032-09-13T10:00:00+08:00'));
@@ -143,6 +148,7 @@ try{
   await quote.getByLabel('搜索项目或任务').fill(second);
   await quote.getByLabel('搜索项目或任务').press('Enter');
   await choose(quote,secondPath);
+  assert.ok(await button('同步到 2 项任务',quote).evaluate(e=>e.getBoundingClientRect().bottom<=innerHeight));
   await shot('targets',quote);
   await button('同步到 2 项任务',quote).click();
   await quote.waitFor({state:'hidden'});
@@ -295,7 +301,17 @@ try{
     assert.ok(await picker.evaluate(e=>getComputedStyle(e).display==='flex'&&e.clientWidth>120&&e.scrollWidth<=e.clientWidth+1));
     await shot('legacy-'+width);
   }
-  await picker.selectOption({label:firstPath});
+  await pickWorkLink(preview,'对应任务',first);
+  const state=preview.getByRole('group',{name:'更新状态'});
+  assert.equal(await button('只记进展',state).getAttribute('aria-pressed'),'true');
+  await button('进行中',state).click();
+  assert.equal(await button('进行中',state).getAttribute('aria-pressed'),'true');
+  await pickWorkLink(preview,'对应任务',second);
+  assert.equal(await state.count(),0);
+  await pickWorkLink(preview,'对应任务',first);
+  assert.equal(await button('只记进展',state).getAttribute('aria-pressed'),'true');
+  await shot('preview-linked',preview);
+  await shot('status',preview.locator('.progressCheck'));
   assert.equal(await preview.getByLabel('同步项目任务').isChecked(),true);
   assert.equal(await button('写入并同步',preview).isDisabled(),false);
   console.log('Legacy preview, nonoverlapping reply controls and optional task picker passed');
@@ -322,6 +338,7 @@ try{
         node.scrollWidth<=node.clientWidth+1&&(!node.matches('button')||node.scrollHeight<=node.clientHeight+1)
       )),String(width));
   }
+  assert.ok(await button('写入笔记并同步 1 项',progress).evaluate(e=>e.getBoundingClientRect().bottom<=innerHeight));
   await shot('long-targets',progress);
   await button('取消',progress).click();
   assert.equal(await input.inputValue(),'写进展：已核对场地');

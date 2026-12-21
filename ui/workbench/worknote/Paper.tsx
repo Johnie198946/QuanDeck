@@ -7,7 +7,25 @@ import {useSidebar} from '../studio/StudioInspector';
 import {ResultMarkdown} from '../../../src/components/results/ResultDocument';
 import {rangeOffset,useRemarkMarks} from './Remarks';
 import type {WorkRemark} from '../../../src/data/workNote';
+import {NewScheduleTodo} from '../ScheduleTodoComposer';
 import {Preview,Result} from './result';
+import {occurrenceLabel,slotLabel} from '../../../src/data/projections/progressTargets';
+import {pathFor} from '../../../src/data/projections/workWriting';
+
+function savedTarget(n:Note,id?:string){
+ const receipt=id&&n.info.deliveries?.[id];
+ if(!receipt||!receipt.done||receipt.cancelled||!receipt.updates.length)return;
+ const options=receipt.updates.map(x=>{
+   if(x.schedule){
+     const row=n.occurrences.find(o=>o.slot.key===x.schedule!.key&&o.task===x.task&&o.slot.projectId===x.schedule!.projectId);
+     return row?occurrenceLabel(row):slotLabel(x.schedule)+' · 原关联已变化';
+   }
+   const task=n.tasks.find(t=>t.key===x.task);
+   return task?pathFor(task)+' · 整项任务':'原任务不可用';
+ });
+ return {scope:options.length>1?'查看本次关联':receipt.updates[0].schedule?'查看关联日程':'查看任务',
+   text:options.length>1?'已关联 '+options.length+' 处':options[0],title:options.join('\n')};
+}
 type Props={sourceNote?:()=>void;annotate:(q:Quote)=>void;marks?:WorkRemark[];format:(at?:number)=>void;n:Note;all:Project[];cursor:string;setCursor:(s:string)=>void;open:(v:DialogType,seed?:string)=>void;peek:(ids:WorkLink[])=>void;pending:(o?:Offer)=>void;apply:()=>void;edit:(b:Block,label?:string)=>void;title:(t:string)=>void;add:(b:Block,split?:number,end?:number)=>void;remove:(b:Block)=>void;quote:(q?:Quote)=>void;roll:(redo:boolean)=>void;toggle:()=>void;solo:boolean;go:(id:string)=>void;suggest:(s:string,k?:string,q?:Quote)=>void;message:(s:string)=>void;sourceTab:boolean;switchSource:(s:boolean)=>void;selectRef:(p:WorkReference)=>void};
 export function focusBlock(id:string,start=true){
  const node=document.querySelector<HTMLElement>('[data-focus="'+id+'"]');
@@ -107,6 +125,9 @@ export function Paper(props:Props){
  <span className="grow"/>
  {sel&&!sourceTab?<button className="accentBtn" onMouseDown={e=>e.preventDefault()} onClick={()=>carry()}><I n="message" size={14}/>带选段追问</button>:
  <button className="progressBtn" aria-label="快速写进展" onClick={()=>props.suggest('写进展')}><I n="pencil" size={15}/>写进展</button>}
+ <NewScheduleTodo zone={Intl.DateTimeFormat().resolvedOptions().timeZone} sourceNoteId={n.id} initialProject={n.project?.project} initialSub={n.project?.sub}
+   launcher={launch=><button className="progressBtn" aria-label="写日程" aria-haspopup="dialog" disabled={n.locked} onClick={()=>launch()}><I n="calendar-plus" size={15}/>写日程</button>}
+   onSaved={()=>open('tasks')}/>
  <button className="taskBtn" onClick={()=>open('tasks')}><I n="check-square" size={15}/>项目任务{!!n.tasks.filter(t=>t.progress.some(x=>x.noteId===n.id)).length&&<b>{n.tasks.filter(t=>t.progress.some(x=>x.noteId===n.id)).length}</b>}</button></header>
  <div className="pageScroll scroll" ref={scroller} onScroll={locate} key={String(sourceTab)}>
  {sourceTab?<article className="paper sources"><h1>来源与参考</h1>
@@ -151,7 +172,7 @@ export function Paper(props:Props){
  if(e.key==='Backspace'&&!b.text&&blocks.length>1){e.preventDefault();props.remove(b);const prev=blocks[j-1];if(prev)requestAnimationFrame(()=>focusBlock(prev.id,false))}
  if(e.key==='/'&&!b.text){e.preventDefault();show('insert')}
  }}/>:
- <Result data={b} change={next=>edit(next)} source={peek} openLog={b.turn&&n.info.deliveries?.[b.turn]?.done?()=>open('tasks'):undefined}/>}
+ <Result data={b} change={next=>edit(next)} source={peek} log={b.type==='progress'?savedTarget(n,b.turn):undefined} openLog={()=>open('tasks',b.turn)}/>}
  {sel?.id===b.id&&<div className="selectionActions" style={floatStyle} onMouseDown={e=>e.preventDefault()}>
    <button aria-label="标记选段" onClick={()=>{props.annotate(sel);mark(undefined);getSelection()?.removeAllRanges()}}><I n="ask-ai" size={14}/>标记</button>
    <button aria-label="给选段加批注" onClick={()=>annotate(sel)}><I n="pencil" size={14}/>批注</button>

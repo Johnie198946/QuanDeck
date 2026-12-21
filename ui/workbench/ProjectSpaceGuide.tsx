@@ -3,6 +3,7 @@ import {guidePlaces,placeOverview} from '../../src/data/projections/guidePlaces'
 import {GuidePlaces} from './GuidePlaces';
 import {GuidePhotoPicker} from './GuidePhotoPicker';
 import {OutcomeSwitch} from './OutcomeSwitch';
+import type {OpenCollectionNote} from './ProjectSpaceCollection';
 import {ProjectManagementView} from './ProjectManagementView';
 import {ProjectChoices} from '../../src/components/projects/ProjectChoices';
 import {projectGoal} from '../../src/data/projectGoal';
@@ -39,6 +40,7 @@ const modes=[{id:'article',label:'图文',icon:'list-bullets'},{id:'web',label:'
 export { projectGuideSummary } from './projectSpaceGuideData';
 
 interface Props {
+  onOpenNote?:OpenCollectionNote;
   canOrganize?:boolean;
   onPlan?:()=>void;
   onShowPanel?:()=>void;
@@ -59,7 +61,7 @@ interface Props {
 
 export function ProjectSpaceGuide(props:Props) {return <Guide key={props.snapshot.project.id} {...props}/>;}
 
-function Guide({hasDocuments,canOrganize,onPlan,onShowPanel,template,snapshot,onOpenWorkflow,onOpenMaterial,onEditDay,onConfirmRoute,onFlight,onRetryDay,tripPlan,splitDayId,onChooseEdition,onLocate}:Props) {
+function Guide({onOpenNote,hasDocuments,canOrganize,onPlan,onShowPanel,template,snapshot,onOpenWorkflow,onOpenMaterial,onEditDay,onConfirmRoute,onFlight,onRetryDay,tripPlan,splitDayId,onChooseEdition,onLocate}:Props) {
   const [webVersion,view]=useState<string>();
   const [brokenCovers,fallback]=useState<Set<string>>(()=>new Set());
   const [versionId,setVersionId]=useState<string>(),[choosing,setChoosing]=useState(false);
@@ -130,7 +132,7 @@ function Guide({hasDocuments,canOrganize,onPlan,onShowPanel,template,snapshot,on
     {error&&<p role="alert">{error}</p>}
     {web&&<div className="qgp-actions">{picker}{mode}{versionSelect}{organize}</div>}
     {preview}
-    <div hidden={web}><ProjectManagementView snapshot={snapshot} library={library} materials={materials} onShowPanel={onShowPanel}
+    <div hidden={web}><ProjectManagementView onOpenNote={onOpenNote} snapshot={snapshot} library={library} materials={materials} onShowPanel={onShowPanel}
       controls={web?null:<>{picker}{mode}{versionSelect}</>} choices={choices} management={liveManagement} onPlan={onPlan}
       organize={web?null:organize} onMaterial={onOpenMaterial} onTask={onOpenWorkflow}>
       {chapters.length>0?onLog=>chapters.map((chapter,index)=>

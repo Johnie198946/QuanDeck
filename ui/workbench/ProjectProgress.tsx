@@ -1,8 +1,13 @@
+import type {OpenCollectionNote} from './ProjectSpaceCollection';
 import {TaskOwnerMark} from '../../src/components/projects/TaskOwnerMark';
 import {TaskDispositionButton} from '../../src/components/projects/TaskDispositionButton';
 import {projectCoverId,useNoteCover} from './coverStore';
 import {analysisNoteId} from '../../src/data/projectAnalysisIdentity';
-import {readKnowledge} from '../../src/data/knowledgeStore';
+import {useKnowledgeLibrary} from '../../src/components/knowledge/useKnowledgeLibrary';
+import {recordProgress} from '../../src/data/progressCommands';
+import {WorkLinkPicker,projectOptions} from './WorkLinkPicker';
+import {progressOccurrences,occurrenceLabel,whenLabel,sameSlot,type Occurrence,type ProgressSlot} from '../../src/data/projections/progressTargets';
+import {OccurrenceSelect,fromNote,scheduleOptions} from './ProgressDestination';
 import {ProgressTrail} from './ProgressTrail';
 import {ProgressCount,ProgressEditor,ProgressEvent} from '../../src/components/projects/ProgressControls';
 import {ProjectMemoryButton} from '../../src/components/projects/ProjectMemoryDialog';
@@ -25,10 +30,10 @@ import './project-progress.css';
 
 const labels={home:'首页',note:'帮你记',project:'帮你管',schedule:'日程',agent:'Agent',todo:'笔记待办'};
 const emptyNotes:KnowledgeNote[]=[];
-type Target={projectId:string;taskId:string};
+type Target={projectId:string;taskId:string;slot?:ProgressSlot;group?:string};
 type Props={
   projects:Snapshot[];origin:TaskProgressOrigin;notes?:KnowledgeNote[];initial?:Target;
-  date?:string;prepare?:()=>Promise<unknown>;onDismiss:()=>void;initialText?:string;onSaved?:(projectId:string,taskId:string)=>void;
+  date?:string;prepare?:()=>Promise<unknown>;onDismiss:()=>void;initialText?:string;onOpenNote?:OpenCollectionNote;onSaved?:(projectId:string,taskId:string,slot?:ProgressSlot)=>void;
 };
 type Row=ReturnType<typeof subprojectOverview>['loose'][number];
 
@@ -44,18 +49,17 @@ function entries(project:Snapshot,opts:Pick<Props,'origin'|'notes'>,lookup:Retur
   }
   return {project,groups:all,updates,linked};
 }
-export function ProgressDialog({projects,origin,initial,notes:attached,date,prepare,onDismiss,initialText,onSaved}:Props){
-  // The project directory can open this dialog before a notebook is mounted.
-  const [restored,setRestored]=useState(emptyNotes);
-  useEffect(()=>{
-    if(attached)return;
-    let current=true;
-    void readKnowledge().then(data=>{if(current)setRestored(data.notes);}).catch(()=>{});
-    return ()=>{current=false;};
-  },[attached]);
-  const notes=attached??restored;
+export function ProgressDialog({projects,origin,initial,notes:attached,date,prepare,onDismiss,initialText,onSaved,onOpenNote}:Props){
+  const {library,ready}=useKnowledgeLibrary();
+  const notes=ready?library.notes:attached??emptyNotes;
+  const {api,refreshProjects,toast,projectSnapshots}=useWorkdeck();
+  // Resolve a note split across projects before restricting the project picker.
+  const all=useMemo(()=>origin.kind==='project'?
+    [...projects,...projectSnapshots.filter(p=>!projects.some(s=>s.project.id===p.project.id))]:projects,
+    [origin.kind,projects,projectSnapshots]);
+  const occurrences=useMemo(()=>progressOccurrences(all,notes).filter(o=>
+    origin.kind!=='project'||projects.some(p=>p.project.id===o.slot.projectId)),[all,projects,notes,origin.kind]);
   const [showNext,filterNext]=useState(false);
-  const {api,refreshProjects,toast}=useWorkdeck();
   const pending=useRef(false);
   const [saving,setSaving]=useState(false);
   const [issue,setIssue]=useState('');
@@ -71,16 +75,22 @@ export function ProgressDialog({projects,origin,initial,notes:attached,date,prep
   const input=useRef<HTMLTextAreaElement>(null);
   const [drafts,setDrafts]=useState<Record<string,{id:string;text:string;next?:string}>>({});
   const [target,change]=useState<Target|undefined>(initial);
+  const [fromHere,filterHere]=useState(false);
   const options=useMemo(()=>{
-    const lookup=taskForTodo(projects);
-    return projects.filter(s=>!s.project.deletedAt).map(s=>entries(s,{notes,origin},lookup)).filter(o=>o.groups.length);
-  },[projects,notes,origin.kind,origin.noteId]);
+    const lookup=taskForTodo(all,undefined,notes);
+    const list=projects.filter(s=>!s.project.deletedAt).map(s=>entries(s,{notes,origin},lookup));
+    for(const row of list){
+      if(origin.noteId)for(const [id,points] of row.updates)if(points.some(p=>p.noteId===origin.noteId))row.linked.add(id);
+      for(const o of occurrences)if(o.slot.projectId===row.project.project.id&&o.slot.taskId&&fromNote(o,origin.noteId))row.linked.add(o.slot.taskId);
+    }
+    return list.filter(o=>o.groups.length||occurrences.some(row=>row.slot.projectId===o.project.project.id));
+  },[all,projects,notes,origin.kind,origin.noteId,occurrences]);
   const related=!!origin.noteId && options.some(row=>row.linked.size);
   const scoped=related && onlyRelated;
   const choices=scoped?options.filter(row=>row.linked.size):options;
   const selected=choices.find(row=>row.project.project.id===target?.projectId)??choices[0];
   const snapshot=selected?.project;
-  const projectId=snapshot?.project.id;
+  const projectId=snapshot?.project.id??'';
   const coverId=useMemo(()=>{
     if(!projectId)return;
     const id=analysisNoteId(projectId);
@@ -88,28 +98,47 @@ export function ProgressDialog({projects,origin,initial,notes:attached,date,prep
   },[projectId,notes]);
   const cover=useNoteCover(coverId);
   const groups=selected?.groups.map(g=>({...g,tasks:scoped?g.tasks.filter(row=>selected.linked.has(row.task.id)):g.tasks})).filter(g=>g.tasks.length)??[];
-  const group=groups.find(g=>g.tasks.some(row=>row.task.id===target?.taskId))??groups[0];
-  const active=group?.tasks.find(row=>row.task.id===target?.taskId)??group?.tasks.find(t=>!t.done)??group?.tasks[0];
-  const taskId=active?.task.id;
-  const key=JSON.stringify([projectId,taskId]);
+  const group=groups.find(g=>g.tasks.some(row=>row.task.id===target?.taskId))??groups.find(g=>g.id===target?.group)??groups[0];
+  const active=projectId===target?.projectId?group?.tasks.find(row=>row.task.id===target?.taskId):undefined;
+  const taskId=active?.task.id??'';
+  const slot=target?.slot;
+  const occurrence=slot&&occurrences.find(o=>sameSlot(o.slot,slot));
+  const stale=!!slot&&!occurrence;
+  const key=JSON.stringify([target?.projectId,taskId,slot?.key]);
+  const calendar=useMemo(()=>scoped?occurrences.filter(o=>fromNote(o,origin.noteId)||options.some(c=>
+    c.project.project.id===o.slot.projectId&&!!o.slot.taskId&&c.linked.has(o.slot.taskId))):occurrences,
+    [occurrences,scoped,origin.noteId,options]);
+  const dates=useMemo(()=>scheduleOptions(calendar,true,origin.noteId),[calendar,origin.noteId]);
+  const slots=useMemo(()=>active?occurrences.filter(o=>o.slot.projectId===projectId&&o.slot.taskId===taskId):
+    target?.projectId?calendar.filter(o=>o.slot.projectId===target.projectId):calendar,
+    [active,occurrences,projectId,taskId,calendar,target?.projectId]);
+  const hasTarget=!!active||!!occurrence;
   const seed=useRef(initialText);
   useEffect(()=>{
-    if(!seed.current||!taskId||!projectId)return;
+    if(!seed.current||!hasTarget)return;
     const text=seed.current;seed.current=undefined;
     const id=crypto.randomUUID();
     setDrafts(prev=>prev[key]?prev:{...prev,[key]:{id,text}});
-  },[key,taskId,projectId]);
+  },[key,hasTarget]);
   const draft=drafts[key],value=draft?.text??'';
-  const history=selected?.updates.get(taskId)??[];
+  const updates=selected?.updates.get(taskId)??[];
+  const log:ProgressPoint[]=slot?(occurrence?.entry.progress??[]).filter(p=>!p.source).map(p=>({...p,
+    noteId:p.progressOrigin?.noteId,origin:slot.planId?'schedule' as const:'todo' as const})).reverse():updates;
+  const history=fromHere&&origin.noteId?log.filter(p=>p.noteId===origin.noteId):log;
   const nextSteps=history.filter(row=>row.nextStep);
   const onlyNext=showNext && nextSteps.length>0;
   const unsaved=Object.values(drafts).some(item=>item.text.trim()||item.next?.trim());
-  function switchTo(id:string,task=''){
-    filterNext(false);
+  function switchTo(id:string,task='',slot?:ProgressSlot,group?:string){
+    filterNext(false);filterHere(false);
     setConfirm(undefined);setReason('');
-    change({projectId:id,taskId:task});
+    change({projectId:id,taskId:task,slot,group});
     setIssue('');
     setDiscard(false);
+  }
+  function chooseOccurrence(o?:Occurrence){
+    if(o?.slot.taskId&&!options.some(row=>row.project.project.id===o.slot.projectId&&row.linked.has(o.slot.taskId!)))setRelated(false);
+    if(o)switchTo(o.slot.projectId??'',o.slot.taskId??'',o.slot);
+    else switchTo(projectId??'',taskId);
   }
   function dismiss(){
     if(pending.current)return;
@@ -117,18 +146,17 @@ export function ProgressDialog({projects,origin,initial,notes:attached,date,prep
     else onDismiss();
   }
   async function post(){
-    if(!draft || !value.trim() || pending.current || !active || !projectId)return;
+    if(!draft || !value.trim() || pending.current || stale || (!slot&&(!active||!projectId)))return;
     setIssue('');setSaving(true);pending.current=true;
     try{
       if(prepare && !(await prepare()))throw Error('请先保存笔记，再记录进展。');
-      const result=await api.addTaskInput(projectId,taskId,value,draft.id,[],{personal:true,progressOrigin:origin,
-        expectedTaskVersion:active.state?.version,nextStep:draft.next?.trim()||undefined});
-      if(!result.ok)throw Error(result.message||'进展暂时未保存。');
+      await recordProgress(api,{id:draft.id,text:value,origin,nextStep:draft.next?.trim()||undefined,
+        ...(slot?{slot}:{projectId:projectId!,taskId,version:active?.state?.version})});
       setDrafts(prev=>{const next={...prev};delete next[key];return next;});
-      switchTo(projectId,taskId);
-      toast('已记录到「'+active.task.title+'」');
+      filterNext(false);
+      toast('已记录到 '+(occurrence?occurrenceLabel(occurrence):snapshot?.project.name+' / '+active?.task.title));
       try{await refreshProjects();}catch{setIssue('已保存进展，请重新打开项目查看最新记录。');}
-      onSaved?.(projectId,taskId);
+      onSaved?.(slot?.projectId??(slot?'':projectId!),taskId,slot);
     }catch(error){setIssue(error instanceof Error?error.message:'进展暂时未保存。');}
     finally{pending.current=false;setSaving(false);}
   }
@@ -159,7 +187,7 @@ export function ProgressDialog({projects,origin,initial,notes:attached,date,prep
   }
   const state=active?.done?'done':active?.state?.status;
   const memoryStatus=useMemo(()=>{
-    if(!snapshot || !taskId || active.personal)return;
+    if(!snapshot || !taskId || active?.personal)return;
     return projectWorkFacts(snapshot,deriveLedger(snapshot,[taskId])).get(taskId)?.label;
   },[snapshot,taskId,active?.personal]);
   const currentStatus=memoryStatus??(state==='paused'?'已暂停':state==='blocked'?'待协作':active?.label==='待推进'&&history.length?'有进展':active?.label);
@@ -168,32 +196,36 @@ export function ProgressDialog({projects,origin,initial,notes:attached,date,prep
   ] as const;
   const close=<DialogCloseButton label="关闭项目进展" onClick={dismiss} disabled={saving}/>;
   return <ModalDialog className="q-work-progress-dialog" aria-label="项目进展" busy={saving||timeBusy} onDismiss={scheduling?returnFromSchedule:dismiss} initialFocus="textarea">
-    {active && snapshot ? <div className="q-progress-layout" data-extended={history.some(p=>p.text.length>=180 || p.text.split('\n',5).length>=4) || groups.some(g=>g.tasks.some(row=>(selected?.updates.get(row.task.id)?.length??0)>=3)) || undefined}>
-      <div className="q-progress-project" inert={scheduling!==undefined}>
+    {<div className="q-progress-layout" data-empty={!snapshot||undefined} data-extended={history.some(p=>p.text.length>=180 || p.text.split('\n',5).length>=4) || groups.some(g=>g.tasks.some(row=>(selected?.updates.get(row.task.id)?.length??0)>=3)) || undefined}>
+      {snapshot&&<div className="q-progress-project" inert={scheduling!==undefined}>
         <div className="q-progress-overview">
-          <div className="q-progress-eyebrow">项目进展<ProjectMemoryButton snapshot={snapshot} taskId={taskId}/></div>
-          <label className="q-progress-select">
-            {cover && <img className="q-progress-cover" alt="" src={cover}/>}
-            <strong title={snapshot.project.name}>{snapshot.project.name}</strong>
-            <Icon name="chevron-down" size={16}/>
-            <select aria-label="进展所属项目" value={projectId} disabled={saving} onChange={e=>switchTo(e.target.value)}>
-              {choices.map(({project:{project}})=><option value={project.id} key={project.id}>{project.name}</option>)}
-            </select>
-          </label>
+          <div className="q-progress-eyebrow">{occurrence&&!occurrence.slot.projectId?'浏览项目':'项目进展'}{active&&<ProjectMemoryButton snapshot={snapshot} taskId={taskId}/>}</div>
+          <div className="q-progress-select">
+            <WorkLinkPicker label="进展所属项目" icon="folder" placeholder="选择项目" search="搜索项目"
+              heading={cover?<img className="q-progress-cover" alt="" src={cover}/>:undefined}
+              items={projectOptions(choices.map(o=>o.project))} value={projectId??''}
+              disabled={saving} onChange={id=>switchTo(id)}/>
+          </div>
           <ProgressCount done={done} total={total} scoped={!!scoped}/>
         </div>
+        {!!dates.length&&<div className="q-by-slot">
+          <WorkLinkPicker label="从日程选择" icon="calendar" placeholder="从日程选择" search="搜索日期、日程、项目或任务"
+            value="" items={dates} disabled={saving} onChange={key=>chooseOccurrence(calendar.find(o=>o.slot.key===key))}/>
+        </div>}
         <div className="q-progress-tree" role="group" aria-label="进展所属子项目">
           {groups.map(g=><div key={g.id} data-selected={group===g}>
             <button type="button" className="q-progress-branch" aria-pressed={group===g} disabled={saving}
-              onClick={()=>{if(group!==g)switchTo(projectId,(g.tasks.find(t=>!t.done)??g.tasks[0]).task.id);}}>
+              onClick={()=>{if(group!==g)switchTo(projectId,'',undefined,g.id);}}>
               <Icon name={group===g?'chevron-down':'chevron-right'} size={15}/>
               <span>{g.name}</span>
               <small>{g.tasks.filter(t=>t.done).length}/{g.tasks.length}</small>
             </button>
             {g===group && <div className="q-work-progress-tasks" role="group" aria-label="选择进展任务">
               {group.tasks.map((row:Row)=>{
-                const local=drafts[JSON.stringify([projectId,row.task.id])];
-                const touched=!!(local?.text.trim() || local?.next?.trim());
+                const touched=Object.entries(drafts).some(([k,d])=>{
+                  const [p,t]=JSON.parse(k);
+                  return p===projectId&&t===row.task.id&&(d.text.trim()||d.next?.trim());
+                });
                 return <button type="button" key={row.task.id} disabled={saving} aria-pressed={row===active}
                   title={row.task.title} onClick={()=>switchTo(projectId,row.task.id)}>
                   <i aria-hidden="true" data-running={row.state?.status==='running'} data-done={row.done}>
@@ -209,20 +241,20 @@ export function ProgressDialog({projects,origin,initial,notes:attached,date,prep
           disabled={saving} onClick={()=>{setRelated(!scoped);if(!scoped&&!selected.linked.has(taskId))switchTo('');}}>
           <Icon name="link" size={14}/>只看本篇关联<i/></button>}
         <ProgressTrail done={done} total={total}/>
-      </div>
+      </div>}
       {scheduling && <TaskScheduleDialog embedded initialDate={scheduling} initialProjectId={projectId} initialTaskId={taskId}
         onBusy={setTimeBusy} onClose={returnFromSchedule}/>}
       <div className="q-progress-page" ref={panel} hidden={!!scheduling}>
-        <header><span><Icon name="folder" size={15}/>{group.name}</span>{close}</header>
+        <header><span><Icon name="folder" size={15}/>{active?pathLabel(taskScope(snapshot!,active.task)):occurrence?.path??'记录进展'}</span>{close}</header>
         <div className="q-progress-body" key={key}>
-          <h2>{active.task.title}</h2>
+          {active&&snapshot?<><h2>{active.task.title}</h2>
           <div className="q-progress-byline">
             <span className="q-progress-status" data-state={currentStatus==='有进展'?'recorded':state}><i/>{currentStatus}</span>
             <span><TaskOwnerMark task={active.task} snapshot={snapshot} agent={active.owner==='agent'} withName/></span>
-            {!active.done&&!active.personal&&<TaskDispositionButton snapshot={snapshot} taskId={taskId} action="complete" disabled={saving}/>}
-            {!active.done && <TaskScheduleButton progress openEditor={schedule} taskId={taskId} projectId={projectId} date={date}/>}
+            {!slot&&!active.done&&!active.personal&&<TaskDispositionButton snapshot={snapshot} taskId={taskId} action="complete" disabled={saving}/>}
+            {!slot&&!active.done && <TaskScheduleButton progress openEditor={schedule} taskId={taskId} projectId={projectId} date={date}/>}
           </div>
-          {active.personal&&<div className="q-progress-states" role="group" aria-label="修改任务状态">
+          {!slot&&active.personal&&<div className="q-progress-states" role="group" aria-label="修改任务状态">
             {active.done?<button type="button" disabled={saving} data-state="running" onClick={()=>void setStatus('reopen')}>
               <Icon name="play" size={16}/>重新开启</button>:states.map(([id,label,icon])=><button
                 key={id} type="button" data-state={id} aria-pressed={id===state} disabled={saving}
@@ -241,9 +273,17 @@ export function ProgressDialog({projects,origin,initial,notes:attached,date,prep
               {confirm==='blocked'?'记录阻碍':'确认完成'}</button>
           </div>}
           {state==='blocked'&&active.state?.blockReason&&<p className="q-progress-reason">{active.state.blockReason}</p>}
-          <ProgressEditor label="写项目进展" field={input} value={value} busy={saving}
-            submit={saving&&!updating?'记录中…':'记录进展'} save={()=>void post()} change={text=>editDraft({text})}
-            placeholder={active.done?'补充这项任务的复盘…':'记录'+(active.task.title.length<=14?'「'+active.task.title+'」的':'')+'新进展…'}
+          </>:<div className="q-progress-welcome">
+            <h2>{occurrence?.slot.title??'选择记录位置'}</h2>
+            {!occurrence&&<p>{snapshot?'选择一项任务，或直接指定一次日程。':'从日程里选择要补充进展的那一次安排。'}</p>}
+          </div>}
+          <div className="q-progress-assignment">
+            <OccurrenceSelect rows={slots} global={!active} timeOnly={!active&&!!occurrence} scope={!active&&!occurrence&&target?.projectId&&snapshot?snapshot.project.name:undefined} noteId={origin.noteId} disabled={saving} value={slot} choose={chooseOccurrence}/>
+            {stale&&<span role="alert">原日程已变化，请重新选择。</span>}
+          </div>
+          {hasTarget&&<><ProgressEditor label="写项目进展" field={input} value={value} busy={saving} disabled={stale}
+            submit={saving&&!updating?'记录中…':slot?'记录到本次日程':'记录进展'} save={()=>void post()} change={text=>editDraft({text})}
+            placeholder={slot?'补充本次日程的进展…':active?.done?'补充这项任务的复盘…':'记录'+(active&&active.task.title.length<=14?'「'+active.task.title+'」的':'')+'新进展…'}
             actions={next===undefined ? <button type="button" disabled={saving} className="q-progress-add" onClick={()=>editDraft({next:''})}>
                 <Icon name="plus" size={15}/>下一步</button> : <small>一起记入工作汇报</small>}>
             {next!==undefined && <label className="q-progress-next"><Icon name="arrow-right" size={15}/>
@@ -253,23 +293,33 @@ export function ProgressDialog({projects,origin,initial,notes:attached,date,prep
             </label>}
           </ProgressEditor>
           {issue && <p role="alert">{issue}</p>}
+          {origin.noteId&&<div className="q-progress-tabs" role="group" aria-label="来源筛选">
+            <button type="button" aria-pressed={!fromHere} onClick={()=>filterHere(false)}>{slot?'本次进展':'任务全部进展'}</button>
+            <button type="button" aria-pressed={fromHere} onClick={()=>filterHere(true)}>来自本文</button></div>}
           <section className="q-work-progress-history" aria-label="进展记录">
             <div className="q-progress-tabs" role="group" aria-label="浏览进展">
               <button type="button" aria-pressed={!onlyNext} onClick={()=>filterNext(false)}>进展记录 <small>{history.length}</small></button>
               {nextSteps.length>0 && <button type="button" aria-pressed={onlyNext} onClick={()=>filterNext(true)}>下一步 <small>{nextSteps.length}</small></button>}
             </div>
             {history.length ? <ol key={onlyNext?'next':history[0]?.id}>{(onlyNext?nextSteps:history).map((event:ProgressPoint)=>
-              <ProgressEvent key={event.id} at={event.at} label={labels[event.origin]} origin={event.origin}
+              <ProgressEvent key={event.id} at={event.at} label={labels[event.progressOrigin?.kind??event.origin]} origin={event.origin}
+                openNote={onOpenNote&&(event.origin==='note'||event.progressOrigin?.kind==='note')?id=>{
+                  if(saving)return;
+                  if(unsaved){setIssue('请先保存草稿，再打开来源笔记。');return}
+                  const ref=event.occurrence??slot;
+                  onDismiss();onOpenNote({noteId:id,progressId:event.id},ref?.noteId===id?ref.todoId:undefined);
+                }:undefined}
                 icon={event.origin==='agent'?'ask-ai':event.origin==='schedule'?'calendar':
                   event.origin==='home'?'home':event.origin==='project'?'folder':event.origin==='todo'?'check-square':'pencil'}
                 text={onlyNext?event.nextStep!:event.text} runId={event.runId}
                 note={event.noteId?notes.find(note=>note.id===event.noteId && !note.archivedAt):undefined}>
+                {event.occurrence&&<small className="q-progress-follow"><Icon name="calendar" size={14}/>{whenLabel(event.occurrence)}{event.occurrence.title!==active?.task.title?' · '+event.occurrence.title:''}</small>}
                 {!onlyNext && event.nextStep && <small className="q-progress-follow"><Icon name="arrow-right" size={14}/>{event.nextStep}</small>}
               </ProgressEvent>)}</ol> : <div className="q-progress-empty"><Icon name="pencil" size={16}/><p>记下第一条进展，写工作汇报时就能回顾。</p></div>}
-          </section>
+          </section></>}
         </div>
       </div>
-    </div> : <div className="q-progress-unavailable"><strong>项目进展</strong>{close}<p>暂时没有可记录的任务。可以先从笔记选段创建任务。</p></div>}
+    </div>}
     {discard && <div className="q-work-progress-discard" role="alert">还有未保存的进展。
       <button type="button" onClick={()=>setDiscard(false)}>继续写</button>
       <button type="button" onClick={onDismiss}>放弃草稿</button></div>}
@@ -281,7 +331,8 @@ export function ProgressButton(props:Omit<Props,'onDismiss'>){
   const {projects,origin,initial}=props;
   const enabled=useMemo(()=>projects.some(project=>!project.project.deletedAt && Object.keys(project.tasks).some(id=>
     !project.collaboration?.tasks[id]?.archived && isBusinessTask(project,id))),[projects]);
-  if(!enabled && !open)return null;
+  if(!enabled&&!open&&!props.notes?.some(n=>!n.archivedAt&&n.todos?.some(t=>origin.kind!=='project'||projects.some(s=>s.project.id===t.association?.projectId)))&&
+    !projects.some(p=>p.plans.some(plan=>!plan.cancelled)))return null;
   return <>
     <button type="button" className="q-work-progress-trigger" data-from={origin.kind} aria-haspopup="dialog"
       aria-label={initial?'写进展 · '+projects.find(s=>s.project.id===initial.projectId)?.tasks[initial.taskId]?.title:'写项目进展'}
@@ -293,14 +344,26 @@ export function ProgressButton(props:Omit<Props,'onDismiss'>){
 }
 
 /** Keep the day summary cheap. Pre-group records once per snapshot or calendar change. */
-export function ProjectDay({projects,notes,date,zone}:{projects:Snapshot[];notes:KnowledgeNote[];date:string;zone:string}){
+export function ProjectDay({projects,notes,date,zone,onOpenNote}:{onOpenNote?:OpenCollectionNote;projects:Snapshot[];notes:KnowledgeNote[];date:string;zone:string}){
   const [expandedDay,setExpandedDay]=useState<string>();
   const [target,setTarget]=useState<Target>();
   const expanded=expandedDay===date;
   const day=useMemo(()=>{
-    const lookup=taskForTodo(projects);
+    const lookup=taskForTodo(projects,undefined,notes);
     const [from,until]=dayBounds(date,zone);
     const points:(Target & {key:string;time:number;source:string;name:string;text:string})[]=[];
+    const calendar=progressOccurrences(projects,notes);
+    const byPlan=new Map(calendar.filter(o=>o.slot.planId).map(o=>[JSON.stringify([o.slot.projectId,o.slot.planId]),o.slot]));
+    const byTodo=new Map(calendar.filter(o=>o.slot.noteId).map(o=>[JSON.stringify([o.slot.noteId,o.slot.todoId]),o.slot]));
+    for(const {slot,entry,path} of calendar){
+      if(!slot.projectId||slot.taskId)continue;
+      for(const p of entry.progress??[]){
+        const time=Date.parse(p.at);
+        if(p.source||!Number.isFinite(time)||time<from||time>=until)continue;
+        points.push({time,projectId:slot.projectId,taskId:'',slot,key:JSON.stringify([slot.key,p.id]),
+          source:labels[p.progressOrigin?.kind??'schedule'],name:path+' · '+slot.title+' · '+whenLabel(slot,zone),text:memoryExcerpt(p.text,150)});
+      }
+    }
     let available=false;
     for(const snapshot of projects){
       if(snapshot.project.deletedAt)continue;
@@ -313,14 +376,18 @@ export function ProjectDay({projects,notes,date,zone}:{projects:Snapshot[];notes
         for(const item of items){
           const time=Date.parse(item.at);
           if(!Number.isFinite(time) || time<from||time>=until)continue;
-          points.push({time,projectId:snapshot.project.id,taskId:id,key:JSON.stringify([snapshot.project.id,id,item.id]),
-            source:labels[item.origin],name:pathLabel(taskScope(snapshot,task))+' · '+task.title,text:memoryExcerpt(item.text,150)});
+          const ref=item.occurrence;
+          const slot=ref?.planId?byPlan.get(JSON.stringify([snapshot.project.id,ref.planId])):
+            ref?.todoId?byTodo.get(JSON.stringify([ref.noteId,ref.todoId])):undefined;
+          points.push({time,projectId:snapshot.project.id,taskId:id,slot,key:JSON.stringify([snapshot.project.id,id,item.id]),
+            source:labels[item.progressOrigin?.kind??item.origin],name:pathLabel(taskScope(snapshot,task))+' · '+task.title+
+              (slot?' · '+whenLabel(slot,zone)+(slot.title===task.title?'':' · '+slot.title):''),text:memoryExcerpt(item.text,150)});
         }
       }
     }
     return {available,points:points.sort((a,b)=>b.time-a.time)};
   },[projects,notes,date,zone]);
-  if(!day.available)return null;
+  if(!day.available&&!notes.some(n=>!n.archivedAt&&n.todos?.length)&&!projects.some(s=>s.plans.length))return null;
   const latest=day.points[0];
   return <section aria-label="当天项目进展">
     <div className="q-work-progress-home">
@@ -329,18 +396,18 @@ export function ProjectDay({projects,notes,date,zone}:{projects:Snapshot[];notes
         <strong>项目进展 · {day.points.length}<Icon name={expanded?'chevron-down':'chevron-right'} size={14}/></strong>
         {!expanded && <small title={latest.name+' · '+latest.text}>{latest.name} · {latest.text}</small>}
       </button> : <strong>项目进展</strong>}
-      <ProgressButton projects={projects} notes={notes} origin={{kind:'home'}} date={date}/>
+      <ProgressButton onOpenNote={onOpenNote} projects={projects} notes={notes} origin={{kind:'home'}} date={date}/>
     </div>
     {expanded && latest && <ol className="q-day-progress-list" aria-label="进展时间线">
       {day.points.map(point=><li key={point.key}>
-        <button type="button" onClick={()=>setTarget({projectId:point.projectId,taskId:point.taskId})}>
+        <button type="button" onClick={()=>setTarget({projectId:point.projectId,taskId:point.taskId,slot:point.slot})}>
           <time dateTime={new Date(point.time).toISOString()}>{timeInZone(point.time,zone)}</time>
           <span><small>{point.name} · {point.source}</small><span>{point.text}</span></span>
           <Icon name="chevron-right" size={14}/>
         </button>
       </li>)}
     </ol>}
-    {target && createPortal(<ProgressDialog projects={projects} notes={notes} origin={{kind:'home'}} date={date}
+    {target && createPortal(<ProgressDialog onOpenNote={onOpenNote} projects={projects} notes={notes} origin={{kind:'home'}} date={date}
       initial={target} onDismiss={()=>setTarget(undefined)}/>,document.body)}
   </section>;
 }

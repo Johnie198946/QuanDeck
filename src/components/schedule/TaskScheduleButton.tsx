@@ -1,3 +1,5 @@
+import {WorkLinkPicker,projectOptions} from '../../../ui/workbench/WorkLinkPicker';
+import {isDiscarded} from '../../data/taskClosure';
 import { ModalDialog } from '../ui/ModalDialog';
 import { businessTasks } from '../../data/businessTasks';
 import { useId, useState } from 'react';
@@ -35,11 +37,12 @@ export function TaskScheduleDialog({ initialTaskId, initialItemId, initialProjec
   initialTaskId?: string; initialItemId?: string; initialProjectId: string; initialDate: string; onClose: () => void;
 }) {
   const { snap, projectSnapshots, api, refreshProjects, toast } = useWorkdeck();
-  const projects = [...projectSnapshots.filter(s => s.project.id !== snap.project.id), snap];
+  const projects = [...projectSnapshots.filter(s => !s.project.deletedAt&&s.project.id !== snap.project.id), snap];
   const [projectId,setProjectId] = useState(initialProjectId);
   const source = projects.find(s => s.project.id === projectId) ?? snap;
   const titleId = useId();
-  const [taskId,setTaskId] = useState(initialTaskId ?? businessTasks(source)[0]?.id ?? '');
+  const options=businessTasks(source).filter(t=>!isDiscarded(t.manualClosure)&&!source.collaboration?.tasks[t.id]?.archived);
+  const [taskId,setTaskId] = useState(initialTaskId ?? '');
   const [itemId,setItemId] = useState(initialItemId ?? '');
   const [date,setDate] = useState(initialDate);
   const bound = !itemId && source.plans.find(plan=>!plan.cancelled && plan.taskId===taskId && plan.id===source.tasks[taskId]?.schedulePlanId);
@@ -49,7 +52,7 @@ export function TaskScheduleDialog({ initialTaskId, initialItemId, initialProjec
   const [kind,setKind] = useState<PlanItem['kind']>(existing?.kind ?? 'flexible');
   const [busy,setLocalBusy] = useState(false);
   const setBusy=(value:boolean)=>{setLocalBusy(value);onBusy?.(value);}; const [error,setError] = useState('');
-  const task = source.tasks[taskId]; const orchestration = source.orchestrations?.[taskId];
+  const task = options.find(t=>t.id===taskId); const orchestration = source.orchestrations?.[taskId];
   const item = itemId ? orchestration?.items[itemId] : undefined;
   const changeScope = (nextProject: string,nextTask: string,nextItem: string,nextDate=date) => {
     setProjectId(nextProject);setTaskId(nextTask);setItemId(nextItem);setDate(nextDate);setError('');
@@ -73,7 +76,6 @@ export function TaskScheduleDialog({ initialTaskId, initialItemId, initialProjec
     try{await api.removePlan(existing.id,projectId);await refreshProjects();toast('已取消安排，任务和实际记录保留');onClose();}
     catch(e){setError(e instanceof Error?e.message:'取消失败');}finally{setBusy(false);}
   };
-  const group=source.projectPlanning?.subprojects?.find(row=>row.id===task?.subprojectId);
   const label=existing?'调整日程':'安排到日程';
   const end=/^\d\d:\d\d$/.test(start) && minutes>0 ? Number(start.slice(0,2))*60+Number(start.slice(3))+minutes : undefined;
   const until=end===undefined || !Number.isInteger(end) || minutes>1440?'':(end>=1440?'次日 ':'')+String(Math.floor(end/60)%24).padStart(2,'0')+':'+String(end%60).padStart(2,'0');
@@ -85,25 +87,16 @@ export function TaskScheduleDialog({ initialTaskId, initialItemId, initialProjec
     </header>
     <div className="qd-when-body">
       <div className="qd-when-path">
-        <label><Icon name="folder" size={15}/><strong>{source.project.name}</strong><Icon name="chevron-down" size={13}/>
-          <select aria-label="日程项目" value={projectId} disabled={busy} onChange={e=>{
-            const p=projects.find(s=>s.project.id===e.target.value)!;changeScope(p.project.id,businessTasks(p)[0]?.id??'','');
-          }}>{projects.map(s=><option key={s.project.id} value={s.project.id}>{s.project.name}</option>)}</select>
-        </label>
-        <Icon name="chevron-right" size={13}/>
-        <label><strong>{task?.title||'选择任务'}</strong><Icon name="chevron-down" size={13}/>
-          <select aria-label="关联任务" value={taskId} onChange={e=>changeScope(projectId,e.target.value,'')} disabled={busy} required>
-            <option value="" disabled>选择任务</option>{businessTasks(source).map(candidate=><option key={candidate.id} value={candidate.id}>{candidate.title}</option>)}
-          </select>
-        </label>
-        {orchestration && orchestration.itemOrder.length>0 && <label><strong>{item?.title??'整个任务'}</strong><Icon name="chevron-down" size={13}/>
-          <select aria-label="安排范围" value={itemId} onChange={e=>changeScope(projectId,taskId,e.target.value)} disabled={busy}>
-            <option value="">整个任务</option>{orchestration.itemOrder.map(id=>orchestration.items[id]).filter(Boolean).map(w=>
-              <option key={w.id} value={w.id}>{pathOf(orchestration,w.id).map(p=>p.title).join(' / ')}</option>)}
-          </select>
-        </label>}
+        <WorkLinkPicker icon="folder" label="日程项目" value={projectId} disabled={busy} items={projectOptions(projects)}
+          search="搜索项目" placeholder="请选择项目" onChange={id=>changeScope(id,'','')}/>
+        <WorkLinkPicker icon="check-square" label="关联任务" value={taskId} onChange={id=>changeScope(projectId,id,'')} disabled={busy}
+          search="搜索任务或子项目" placeholder="选择任务" items={options.map(t=>({id:t.id,title:t.title,
+            detail:source.projectPlanning?.subprojects?.find(row=>row.id===t.subprojectId)?.name}))}/>
+        {orchestration && orchestration.itemOrder.length>0 && <WorkLinkPicker icon="list-bullets" label="安排范围"
+          value={itemId} onChange={id=>changeScope(projectId,taskId,id)} disabled={busy} search="搜索子任务" placeholder="选择范围"
+          items={[{id:'',title:'整个任务'},...orchestration.itemOrder.map(id=>orchestration.items[id]).filter(Boolean).map(w=>({
+            id:w.id,title:w.title,detail:pathOf(orchestration,w.id).slice(0,-1).map(p=>p.title).join(' / ')}))]}/>}
       </div>
-      {group && <small className="qd-when-group">{group.name}</small>}
       <ScheduleDateField inline label="日程日期" value={date} today={source.date} disabled={busy}
         onChange={value=>changeScope(projectId,taskId,itemId,value)}/>
       <div className="qd-when-timing">
@@ -121,9 +114,10 @@ export function TaskScheduleDialog({ initialTaskId, initialItemId, initialProjec
           onClick={()=>setMinutes(n)} key={n}>{n} 分钟</button>)}
       </div>
       <p className="qd-when-help">{kind==='flexible'?'整理日程时可预览调整，确认后才会移动。':'整理日程时会保留这个时段。'}</p>
+      {bound&&bound.timing!=='immediate'&&<p className="qd-when-help">将调整原安排 · {bound.date??source.date} {bound.start}，不新增日程。</p>}
       {existing && !bound && <p className="qd-when-help">修改当天安排。选择其他日期可以另加一天。</p>}
       {error && <p role="alert">{error}</p>}
-      {!task && <p role="status">请先在项目中添加任务。</p>}
+      {!task && <p role="status">{options.length?'请选择要安排的任务。':'请先在项目中添加任务。'}</p>}
     </div>
     <footer>{existing && <button type="button" className="qd-when-remove" disabled={busy} onClick={()=>void cancelPlan()}>取消此安排</button>}
       <button type="button" disabled={busy} onClick={onClose}>返回</button>

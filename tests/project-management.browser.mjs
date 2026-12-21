@@ -1,3 +1,4 @@
+import {pickWorkLink} from './fixtures/pick-work-link.mjs';
 import assert from 'node:assert/strict';
 import {mkdir} from 'node:fs/promises';
 import {join} from 'node:path';
@@ -56,7 +57,7 @@ try{
   await btn('添加日程').click();
   const dialog=page.getByRole('dialog',{name:'新建待办'});
   await dialog.getByLabel('待办内容').fill(task);
-  await dialog.getByLabel('待办所属项目').selectOption({label:project});
+  await pickWorkLink(dialog,'待办所属项目',project);
   await shot('home');
   await btn('创建待办',dialog).click();
   await btn('查看日程 '+task).click();

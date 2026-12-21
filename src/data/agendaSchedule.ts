@@ -1,7 +1,7 @@
 import { visibleWork } from './projections/visibleWork';
 import {linkedTasks} from './projections/taskLinks';
 import {needsSplitReview} from './splitReview';
-import {planRoots,pathLabel,taskForTodo,taskScope,writtenProgress} from './projections/projectProgress';
+import {associationScope,planRoots,pathLabel,taskForTodo,taskScope,writtenProgress} from './projections/projectProgress';
 import { isAgentTaskPlan, taskScheduleAt, taskReminder, type AgentReminder } from './agentScheduleTime';
 import { noteDueEndsDay } from './noteTodos';
 import type { KnowledgeNote } from './knowledgeNotes';
@@ -14,6 +14,9 @@ import { currentReceiptRepair } from './automaticReceiptRepair';
 
 export type AgendaEntry = {
   key: string;
+  association?:import('./noteTodos').ScheduleAssociation;
+  sourceNoteId?:string;
+  unavailable?:true;
   linkedTask?:{project:string;task:string;plan?:string};
   splitStatus?:string;
   title: string;
@@ -91,8 +94,11 @@ export function scheduleEntries(notes: KnowledgeNote[], projects: Snapshot[]): A
       if (dayEnd) dayEndNotes.set(key,at);
       const link=!todo.follows?links.resolve(note.id,todo.id):undefined;
       if(link?.archived)continue;
+      const scope=associationScope(projects,todo.association);
+      const independent=scope&&'task' in scope?projects.find(p=>p.project.id===scope.project)?.tasks[scope.task]:undefined;
       const appointment=link?.appointment;
       const single=link?.single;
+      const origin=scope??(single?taskScope(single.snapshot,single.task):undefined);
       const join=appointment&&single&&Date.parse(appointment.reminder?.at??'')===at?appointment.id:undefined;
       if(join&&single)matched.set(JSON.stringify([single.snapshot.project.id,join]),key);
       const legacy = todo.followup;
@@ -103,10 +109,14 @@ export function scheduleEntries(notes: KnowledgeNote[], projects: Snapshot[]): A
       entries.push({ ...(dayEnd && {dayEnd:true}), key, noteId: note.id, todoId: todo.id, ...(todo.reservedMinutes&&{reservedMinutes:todo.reservedMinutes}),
         ...(todo.follows && {followup: true, linkedId: todo.id, progressId: todo.follows.progressId,
           parentKey: (todo.follows.legacy ? 'followup:' : 'note:') + note.id + ':' + todo.follows.parentId}),
-        title: todo.scheduleTitle ?? todo.text, source: note.title || '未命名笔记', at, done:link?link.done:!!todo.completedAt, completedAt:link?link.completedAt:todo.completedAt,
+        title: todo.scheduleTitle ?? todo.text, source: origin?[origin.projectName,origin.subprojectName].filter(Boolean).join(' / '):note.title || '未命名笔记',
+        ...(origin?.subprojectName&&{subproject:origin.subprojectName}),
+        ...(todo.association&&{association:todo.association,...((!scope||link)&&{unavailable:true as const})}),
+        ...(todo.sourceNoteId&&{sourceNoteId:todo.sourceNoteId}),
+        at, done:link?link.done:!!todo.completedAt, completedAt:link?link.completedAt:todo.completedAt,
         ...(link?.single?{linkedTask:{project:link.single.snapshot.project.id,task:link.single.task.id,plan:join},
           taskUpdate:{status:link.status,text:link.single.task.manualClosure?.note??'',artifactId:link.single.artifactId}}:link?{splitStatus:link.status}:{}),
-        progress: mergeScheduleProgress(todo.progress,[...history,...links.progress(note.id,todo.id).map(({at,text,id})=>({at,text,id,source:'progress' as const}))]) });
+        progress: mergeScheduleProgress(todo.progress,[...history,...(independent&&!link?writtenProgress(independent):links.progress(note.id,todo.id)).map(({at,text,id,nextStep})=>({at,text,id,nextStep,source:'progress' as const}))]) });
     }
   }
   for (const project of projects) {

@@ -1,7 +1,7 @@
 import { visibleWork } from './projections/visibleWork';
 import {isDiscarded} from './taskClosure';
 import {legacyNoteSources} from './noteTaskSource';
-import {planRoots,taskForTodo,taskScope,replyProgress} from './projections/projectProgress';
+import {associationScope,planRoots,taskForTodo,taskScope,replyProgress} from './projections/projectProgress';
 import type { ActivityReview } from './activityReview';
 import type { CollaborationRun, CollaborationRunStatus } from './collaboration';
 import type { KnowledgeNote } from './knowledgeNotes';
@@ -94,7 +94,7 @@ function collectProjectFacts(snapshot: Snapshot, add: Add, until: number, zone: 
     const source = parent.taskId ? taskFields(parent.taskId, parent.workItemId)
       : { ...projectFields, title: plan.title };
     recordStart(source, 'plan-started:' + plan.id, plan.manualStartedAt);
-    for (const progress of plan.progress ?? []) add(source, 'plan-progress:' + plan.id + ':' + progress.id, 'progress', progress.at, progress.text,{progressSource:'schedule'});
+    for (const progress of plan.progress ?? []) add(source, 'plan-progress:' + plan.id + ':' + progress.id, 'progress', progress.at, progress.text,{progressSource:'schedule',...(progress.progressOrigin?.noteId&&{note:progress.progressOrigin.noteId}),...(progress.nextStep&&{nextSteps:[progress.nextStep]})});
     add(source, 'plan-milestone:' + plan.id, 'milestone', plan.completedAt, plan.outcomeText || '已完成日程事项');
   }
   for (const [key, cursor] of Object.entries(snapshot.timeline?.cursors ?? {})) {
@@ -304,7 +304,7 @@ export function weeklyWorkFacts(projects: Snapshot[], notes: KnowledgeNote[], ar
       add({...taskScope(snapshot,task),title:task.title},reply.id,'progress',reply.at,reply.text,{action:'reply',progressSource:'agent'});
     }
   }
-  const lookup=taskForTodo(projects,legacy);
+  const lookup=taskForTodo(projects,legacy,notes);
   for (const note of notes) {
     if (note.archivedAt || 'projectAnalysisChat' in note) continue;
     const source = { title: note.title, note: note.id };
@@ -314,9 +314,9 @@ export function weeklyWorkFacts(projects: Snapshot[], notes: KnowledgeNote[], ar
       });
     }
     for (const todo of note.todos ?? []) {
-      const owner=lookup(note.id,todo.id);
+      const owner=lookup(note.id,todo.id)??(!todo.association?.taskId?associationScope(projects,todo.association):undefined);
       for (const progress of todo.progress ?? []) add({ ...source, title: todo.text }, 'note-todo:' + note.id + ':' + progress.id,
-        'progress', progress.at, progress.text,{todoId:todo.id,...(owner&&{...owner,progressSource:'todo'})});
+        'progress', progress.at, progress.text,{todoId:todo.id,...(progress.nextStep&&{nextSteps:[progress.nextStep]}),...(owner&&{...owner,progressSource:'todo'})});
       add({ ...source, title: todo.text }, 'note-todo-done:' + note.id + ':' + todo.id, 'todoCompleted', todo.completedAt, '笔记待办已完成',{...owner,todoId:todo.id});
     }
   }

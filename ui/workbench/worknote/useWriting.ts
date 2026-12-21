@@ -2,7 +2,8 @@ import {useEffect,useRef,useState} from 'react';
 import {useWorkdeck} from '../../../src/state/WorkdeckContext';
 import type {KnowledgeNote} from '../../../src/data/knowledgeNotes';
 import {adopt,readPaper,type Paper} from '../../../src/data/workPaper';
-import {scopeKey} from '../../../src/data/workNote';
+import {whenLabel,slotLabel} from '../../../src/data/projections/progressTargets';
+import {taskKey,scopeKey} from '../../../src/data/workNote';
 import {checkDelivery,deliverWriting,saveWriting,syncItems,withdrawWriting} from '../../../src/data/workStore';
 import {message} from './Projects';
 import type {Entry,Offer} from './model';
@@ -11,7 +12,7 @@ function snapshot(paper:Paper,title:string,field:string,delivery?:string):Entry{
  return {paper,title,field,time:new Date().toLocaleTimeString('zh-CN',{hour:'2-digit',minute:'2-digit'}),delivery};
 }
 export function useWriting(note:KnowledgeNote){
- const {api,refreshProjects,toast}=useWorkdeck();
+ const {api,projectSnapshots,refreshProjects,toast}=useWorkdeck();
  const [paper,display]=useState(()=>readPaper(note)),[undo,remember]=useState<Entry[]>([]),[redo,future]=useState<Entry[]>([]);
  const [status,show]=useState('已存本机'),[fault,warn]=useState(''),[locked,toggle]=useState(false);
  const busy=useRef(false),source=useRef(note),current=useRef(paper),visit=useRef(crypto.randomUUID());
@@ -73,8 +74,13 @@ export function useWriting(note:KnowledgeNote){
  async function sync(id:string){
    try{
      source.current=await deliverWriting(api,note.id,id);
-     toast('已同步到项目任务');
-   }catch(e){toast('进展已留在笔记，任务同步未完成。'+message(e),'error')}
+     const rows=source.current.studio!.work!.deliveries![id].updates;
+     const x=rows[0];
+     const p=projectSnapshots.find(s=>s.project.id===x.schedule?.projectId||Object.keys(s.tasks).some(k=>taskKey(s.project.id,k)===x.task));
+     const task=p&&Object.values(p.tasks).find(t=>taskKey(p.project.id,t.id)===x.task);
+     const path=[p?.project.name,task?.title,x.schedule&&(task?.title===x.schedule.title?whenLabel(x.schedule):slotLabel(x.schedule))].filter(Boolean).join(' / ');
+     toast(rows.length>1?'已同步 '+rows.length+' 条进展':'已记录到 '+(path||'所选目标'));
+   }catch(e){toast('进展已留在笔记，同步未完成。'+message(e),'error')}
    finally{await refreshProjects()}
  }
  function apply(o:Offer,done:(ids:string[])=>void,options:{onError?:(e:unknown)=>void;flushLayout?:()=>Promise<KnowledgeNote|undefined>}={}){
@@ -111,7 +117,7 @@ export function useWriting(note:KnowledgeNote){
      const reverse=snapshot(old,entry.title,'');
      if(forward){remember(u=>[reverse,...u]);future(v=>v.slice(1))}
      else{future(v=>[reverse,...v]);remember(u=>u.slice(1))}
-     toast((forward?'已重做 · ':'已撤销 · ')+entry.title+(withProgress?'，已撤回任务进展':''));
+     toast((forward?'已重做 · ':'已撤销 · ')+entry.title+(withProgress?'，已撤回进展':''));
    });
  }
  return {paper,undo,redo,current,source,status,fault,locked,modifiedAt:typing,modify,flush,apply,roll,exclusive,sync};

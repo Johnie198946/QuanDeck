@@ -3,10 +3,10 @@ import {BrandDots,Btn,Editable,I} from './common';
 import {Changes} from './Remarks';
 import {Media} from './Media';
 import {SavedSentence} from '../../../src/components/knowledge/SentenceMaker';
-import {inScope,pathFor} from '../../../src/data/projections/workWriting';
+import {checkDestination,ProgressDestination} from '../ProgressDestination';
 import {type WorkLink,type Block,type Note,type Offer} from './model';
 import {markAt} from '../../../src/data/workPaper';
-type Props={data:Block;change:(b:Block)=>void;source:(k:WorkLink[])=>void;preview?:boolean;openLog?:()=>void};
+type Props={data:Block;change:(b:Block)=>void;source:(k:WorkLink[])=>void;preview?:boolean;log?:{scope:string;text:string;title:string};openLog?:()=>void};
 function List({data:b,change}:Props){
  const items=b.items||[],flow=b.type==='flow';const [edit,start]=useState(false);
  const patch=(i:number,s:string)=>change({...b,items:items.map((p,j)=>i===j?s:p)});
@@ -29,7 +29,7 @@ function List({data:b,change}:Props){
  </div>{edit&&<button className="subtle" disabled={items.length>=14} onClick={()=>change({...b,items:[...items,flow?'新节点':'新待办']})}><I n="plus"/>{flow?'新增节点':'新增待办'}</button>}</div>
 }
 export function Result(props:Props){
- const {data:b,change,preview,source,openLog}=props;
+ const {data:b,change,preview,source,log,openLog}=props;
  const update=(text:string)=>change({...b,text});
  const [extra,expand]=useState(false);
  const [row,pick]=useState(1),[full,expandAll]=useState(false);
@@ -58,17 +58,20 @@ export function Result(props:Props){
  </div>
  }
  return <div className={'excerpt '+b.type}>
- {b.type==='progress'&&<div className="line caption"><I n="clock" size={14}/>进展记录{openLog&&<button className="goLog" onClick={openLog}>查看任务 <I n="arrow-right" size={13}/></button>}</div>}
- <Editable text={b.text} name={preview?'建议文字':'正文内容'} write={update} placeholder="输入正文…"/>{b.origin&&<small>摘自《{b.origin}》</small>}</div>
+ {b.type==='progress'&&<div className="line caption"><I n="clock" size={14}/>进展记录</div>}
+ <Editable text={b.text} name={preview?'建议文字':'正文内容'} write={update} placeholder="输入正文…"/>{b.origin&&<small>摘自《{b.origin}》</small>}
+ {log&&<button type="button" className="goLog" aria-label={log.scope} aria-describedby={'saved-'+b.id} title={log.title} onClick={openLog}>
+   <I n="link" size={14}/><span id={'saved-'+b.id}>{log.text}</span><I n="arrow-right" size={13}/>
+ </button>}</div>
 }
 function ProgressReview({offer:o,change,note}:{offer:Offer;change:(a:Offer)=>void;note:Note}){
  const body=o.fromBody?<span className="already"><I n="check" size={14}/>原句已在正文</span>:<label><input type="checkbox" aria-label="写入正文" checked={o.alsoBody!==false} onChange={e=>change({...o,alsoBody:e.target.checked})}/>写入正文</label>;
  if(o.owner!==note.owner||o.matched!==o.data.text)return <div className="progressCheck"><div className="choices">{body}<span className="grow"/>
    <button className="accentBtn" onClick={()=>change({...o,owner:note.owner,matched:o.data.text,sync:true,
-     parts:[{key:crypto.randomUUID(),text:o.data.text,task:'',selected:true}]})} disabled={!o.data.text.trim()||!note.tasks.length}>重新选择任务</button>
-   </div><small>进展或所属项目有变，重新选择后可同步任务。</small></div>;
+     parts:[{key:crypto.randomUUID(),text:o.data.text,task:'',selected:true}]})} disabled={!o.data.text.trim()||!note.tasks.length&&!note.occurrences.length}>重新选择关联</button>
+   </div><small>进展或所属项目有变，请重新选择任务或日程。</small></div>;
  const parts=o.parts||[],single=parts.length===1;
- const options=[...note.tasks].sort((a,b)=>Number(inScope(b,note.project))-Number(inScope(a,note.project))||Number(a.done)-Number(b.done));
+ const options=note.tasks;
  const selected=parts.filter(x=>x.selected);
  const patch=(i:number,field:Partial<typeof parts[number]>)=>{
    const updated=parts.map((x,j)=>i===j?{...x,...field}:x);
@@ -76,26 +79,26 @@ function ProgressReview({offer:o,change,note}:{offer:Offer;change:(a:Offer)=>voi
  };
  return <div className="progressCheck">
    <div className="choices">{body}<span className="grow"/>
-   {single?<label><input type="checkbox" aria-label="同步项目任务" disabled={!options.length&&!o.sync} checked={!!o.sync} onChange={e=>patch(0,{selected:e.target.checked,state:undefined})}/>同步项目任务</label>:<small>已选 {selected.length} / {parts.length} 项同步</small>}</div>
+   {single?<label><input type="checkbox" aria-label="同步项目任务" checked={!!o.sync} onChange={e=>patch(0,{selected:e.target.checked,state:undefined})}/>同步进展</label>:<small>已选 {selected.length} / {parts.length} 项同步</small>}</div>
    {parts.map((x,i)=>{
-     const t=options.find(t=>t.key===x.task),outside=t&&!inScope(t,note.project),stale=t&&t.version!==x.version;
+    const t=options.find(t=>t.key===x.task);
     return <section key={x.key}>
      {!single&&<label className="choiceLine"><input type="checkbox" aria-label={'同步 '+x.text} checked={x.selected} onChange={e=>patch(i,{selected:e.target.checked,state:undefined})}/>{x.text}</label>}
-     {x.selected&&<div className="taskReview">
-      <label>对应任务<select aria-label={single?'对应任务':'第'+(i+1)+'条对应任务'} value={stale?'':t?.key||''} onChange={e=>{
-       const choice=options.find(v=>v.key===e.target.value);
-       patch(i,{task:choice?.key||'',version:choice?.version,reason:'',state:undefined});
-      }}><option value="">请选择任务</option>{options.map(v=><option value={v.key} key={v.key}>{pathFor(v)}</option>)}</select></label>
-      {t&&!stale&&<label>状态 · {t.status}<select aria-label={single?'更新状态':'第'+(i+1)+'条状态'} value={x.state||''} disabled={!x.selected||!t.personal||t.done}
-       onChange={e=>patch(i,{state:e.target.value||undefined})}><option value="">只记进展</option><option value="running">进行中</option><option value="done">确认完成</option></select></label>}
+     {x.selected&&<ProgressDestination tasks={options} rows={note.occurrences} value={x} owner={note.project} noteId={note.id}
+       prefix={single?'':'第'+(i+1)+'条'} change={v=>patch(i,v)} disabled={note.locked}/>}
+     {x.selected&&t&&!x.schedule&&t.personal&&!t.done&&<div className="taskReview">
+      <span>任务状态 · {t.status}</span>
+      <div className="seg" role="group" aria-label={single?'更新状态':'第'+(i+1)+'条状态'}>
+       {([['','只记进展'],['running','进行中'],['done','确认完成']] as const).map(([state,text])=>
+         <button key={state} type="button" disabled={note.locked} aria-pressed={(x.state||'')===state}
+           onClick={()=>patch(i,{state:state||undefined})}>{text}</button>)}
+      </div>
      </div>}
-     {x.selected&&x.task&&(!t||stale)&&<small role="alert">原任务有变化，请重新选择。</small>}
-     {t&&<div className={'target '+(outside?'warn':'')}><I n="folder" size={14}/>{outside?'其他项目 · ':''}{[t.project,t.group,t.title].filter(Boolean).join(' / ')}{!x.selected?' · 不会同步':''}</div>}
      {x.reason&&t&&<small>{x.reason}</small>}
     </section>
    })}
-   {!options.length&&<small>当前没有可回填任务。可以先写进正文。</small>}
-   {selected.length!==new Set(selected.map(x=>x.task)).size&&<small>同一任务的已选内容会合成一条进展。</small>}
+   {!options.length&&!note.occurrences.length&&<small>当前没有可关联的任务或日程。可以先写进正文。</small>}
+   {selected.length!==new Set(selected.map(x=>JSON.stringify([x.task,x.schedule?.key]))).size&&<small>同一目标的已选内容会合成一条进展。</small>}
  </div>
 }
 export function Preview({n,cursor,change,source,close,apply}:{n:Note;cursor:string;change:(o:Offer)=>void;source:(ids:WorkLink[])=>void;close:()=>void;apply:()=>void}){
@@ -107,7 +110,7 @@ export function Preview({n,cursor,change,source,close,apply}:{n:Note;cursor:stri
  const targets=[...(previous?[previous]:[]),...(cursor?[markAt(n.paper,cursor)]:[]),...h.map(v=>markAt(n.paper,v.id,true)),markAt(n.paper)];
  if(!targets.some(t=>t.label===o.to.label&&t.after===o.to.after))targets.unshift(o.to);
  const index=targets.findIndex(t=>t.label===o.to.label&&t.after===o.to.after);
- const progress=b.type==='progress', label=o.edition?'采用整篇初稿':o.to.existing?'更新原表':o.to.replace?'替换选段':progress?o.sync?(o.alsoBody===false?'同步进展':'写入并同步'):o.alsoBody===false?'同步进展':'写入进展':o.additional?.length?'插入 '+(o.additional.length+1)+' 项内容':b.gallery?.length?'插入 '+b.gallery.length+' 张图':'插入正文';
+ const progress=b.type==='progress', label=o.edition?'采用整篇初稿':o.to.existing?'更新原表':o.to.replace?'替换选段':progress?o.sync?(o.alsoBody===false?'同步进展':'写入并同步'):o.alsoBody===false?'同步进展':'只写正文':o.additional?.length?'插入 '+(o.additional.length+1)+' 项内容':b.gallery?.length?'插入 '+b.gallery.length+' 张图':'插入正文';
  return <section id="pending" aria-label="原位预览" className={'draft'+(o.edition?' editionPreview':'')} key={o.id}>
  <header><span className="flag"><I n="ask-ai" size={15}/>{o.edition?o.to.label+' · '+[b,...o.additional||[]].filter(x=>x.type==='h').length+' 节':o.to.existing?'待更新':o.to.replace?'待替换':o.alsoBody===false?'待同步':'待插入'}</span>
  {!o.edition&&o.alsoBody!==false&&<label className="plainSelect" title="更改写入位置">{o.to.label}<I n="chevron-down" size={14}/>
@@ -117,7 +120,7 @@ export function Preview({n,cursor,change,source,close,apply}:{n:Note;cursor:stri
  <Result preview data={b} source={source} change={data=>change({...o,data,sync:data.type==='progress'&&data.text!==o.matched?false:o.sync})}/>
  {o.additional?.map((a,i)=><section className="moreFlow" data-kind={a.type} key={a.id}><Result preview data={a} source={source} change={data=>change({...o,additional:o.additional?.map(el=>el.id===a.id?data:el)})}/><button className="flat" aria-label={'从初稿移除第 '+(i+2)+' 项'} title="从初稿移除这项" onClick={()=>change({...o,additional:o.additional?.filter((_,j)=>j!==i)})}><I n="minus" size={14}/>{!o.edition&&'移除这张'}</button></section>)}
  {progress&&<ProgressReview note={n} offer={o} change={change}/>}</div>
- <footer><small>{o.edition?'将替换整篇，原文保存在版本记录':o.to.existing?'换个位置可另插一张':progress?o.fromBody?'只同步到所选任务':o.sync?'将保留原有记录':'不会更新项目任务':b.type==='matrix'?'点单元格即可改字':b.type==='flow'?'节点可改名和调序':b.type==='photo'||b.type==='illustration'?(b.images?.length||0)<2?'可以先改图注再插入':(b.gallery?.length||0)>1?'按编号顺序插入，点右上角可加选':'点缩略图换图，点右上角可多选':'确认前不会改动原文'}</small><span className="grow"/>
- <button className="flat" onClick={close}>{o.alsoBody===false?'暂不同步':o.to.existing?'保留原表':'暂不插入'}</button><button className="primary" onClick={apply} disabled={n.locked||!!b.gallery&&!b.gallery.length||progress&&(o.sync&&(!o.parts?.some(x=>x.selected)||o.parts.some(x=>x.selected&&!n.tasks.some(t=>t.key===x.task&&t.version===x.version)))||!o.sync&&o.alsoBody===false)||!b.text.trim()&&['p','progress','quote'].includes(b.type)}><I n="check" size={15}/>{n.locked?'正在保存…':label}</button></footer>
+ <footer><small>{o.edition?'将替换整篇，原文保存在版本记录':o.to.existing?'换个位置可另插一张':progress?o.fromBody?'保留原句，只同步到选中目标':o.sync?'按以上归属记录进展':'仅写入本篇笔记':b.type==='matrix'?'点单元格即可改字':b.type==='flow'?'节点可改名和调序':b.type==='photo'||b.type==='illustration'?(b.images?.length||0)<2?'可以先改图注再插入':(b.gallery?.length||0)>1?'按编号顺序插入，点右上角可加选':'点缩略图换图，点右上角可多选':'确认前不会改动原文'}</small><span className="grow"/>
+ <button className="flat" onClick={close}>{o.alsoBody===false?'暂不同步':o.to.existing?'保留原表':'暂不插入'}</button><button className="primary" onClick={apply} disabled={n.locked||!!b.gallery&&!b.gallery.length||progress&&(o.sync&&(!o.parts?.some(x=>x.selected)||o.parts.some(x=>x.selected&&!!checkDestination(x,n.tasks,n.occurrences)))||!o.sync&&o.alsoBody===false)||!b.text.trim()&&['p','progress','quote'].includes(b.type)}><I n="check" size={15}/>{n.locked?'正在保存…':label}</button></footer>
  </section>
 }

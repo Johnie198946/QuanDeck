@@ -190,7 +190,7 @@ export function StudioStart({open,dispatch,onNotes,notes}:{open:(id:string)=>voi
     if(!delivery)return;
     try{
       await deliverWriting(api,note.id,delivery);
-      toast('已同步到 '+entry.targets.length+' 项任务');
+      toast('已同步 '+(entry.targets.length+(entry.appointments?.length??0))+' 条进展');
     }catch(e){toast('笔记已保存，可在「项目任务」中继续同步。'+(e instanceof Error?e.message:''),'error')}
     await refreshProjects().catch(()=>toast('请重新打开项目查看最新进展。','error'));
   }
@@ -234,7 +234,7 @@ export function StudioStart({open,dispatch,onNotes,notes}:{open:(id:string)=>voi
       </div>
     </div>
     {appointment&&<CreateScheduleDialog zone={Intl.DateTimeFormat().resolvedOptions().timeZone} draft={appointment}
-      initialProject={work.owner?.project} seed={appointment.title} close={()=>schedule(undefined)} onSaved={()=>{reset();toast('已加入日程')}}/>}
+      initialProject={work.owner?.project} initialSub={work.owner?.sub} seed={appointment.title} close={()=>schedule(undefined)} onSaved={()=>{reset();toast('已加入日程')}}/>}
     {progress&&<div className="qd-writing"><NoteProgress notes={notes} initial={progress} title={progress.title} owner={work.owner}
       save={saveProgress} close={()=>record(undefined)}/></div>}
     {!compact&&<div className="qdw-setup"><button type="button" onClick={()=>show('owner')} aria-label={'所属项目'+(name?' · '+name:'')}>

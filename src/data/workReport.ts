@@ -1,6 +1,6 @@
 import { visibleWork } from './projections/visibleWork';
 import {isDiscarded} from './taskClosure';
-import {planRoots,taskForTodo,taskScope,replyProgress} from './projections/projectProgress';
+import {associationScope,planRoots,taskForTodo,taskScope,replyProgress} from './projections/projectProgress';
 import { dateInZone, dayBounds, nextDate } from './timeline';
 import type { Snapshot } from './types';
 import { legacyNoteSources } from './noteTaskSource';
@@ -105,7 +105,7 @@ export function workReport(projects: Snapshot[], notes: KnowledgeNote[], archive
       const task=snapshot.tasks[root.taskId];
       const source={date:'',title:task.title,...taskScope(snapshot,task),item:root.workItemId};
       for(const point of plan.progress??[])add({...source,id:project+':plan-progress:'+plan.id+':'+point.id,
-        kind:'progress',progressSource:'schedule',detail:point.text},point.at);
+        kind:'progress',progressSource:'schedule',detail:point.text,...(point.progressOrigin?.noteId&&{note:point.progressOrigin.noteId}),...(point.nextStep&&{nextSteps:[point.nextStep]})},point.at);
       if(plan.completedAt && plan.outcomeText?.trim())add({...source,id:project+':plan-finish:'+plan.id,
         kind:'progress',progressSource:'schedule',detail:plan.outcomeText},plan.completedAt);
     }
@@ -163,7 +163,7 @@ export function workReport(projects: Snapshot[], notes: KnowledgeNote[], archive
       }
     }
   }
-  const lookup=taskForTodo(projects,legacy);
+  const lookup=taskForTodo(projects,legacy,notes);
   for (const note of notes) {
     if (note.archivedAt || 'projectAnalysisChat' in note) continue;
     const source = { date: '', title: note.title, note: note.id };
@@ -172,9 +172,9 @@ export function workReport(projects: Snapshot[], notes: KnowledgeNote[], archive
       if (detail) add({ ...source, id: 'note:' + note.id + ':' + change.at + ':' + index, kind: 'note', detail: detail.slice(0, 650) }, change.at);
     }
     for (const todo of note.todos ?? []) {
-      const owner=lookup(note.id,todo.id);
+      const owner=lookup(note.id,todo.id)??(!todo.association?.taskId?associationScope(projects,todo.association):undefined);
       for (const point of todo.progress ?? []) add({ ...source,...owner,...(owner&&{progressSource:'todo' as const}), id: 'todo:' + note.id + ':' + point.id, title: todo.text, todoId: todo.id,
-        kind: 'progress', detail: point.text }, point.at);
+        kind: 'progress', detail: point.text,...(point.nextStep&&{nextSteps:[point.nextStep]}) }, point.at);
       if (todo.completedAt) add({ ...source,...owner, id: 'todo:' + note.id + ':' + todo.id, title: todo.text, todoId: todo.id, kind: 'done', detail: '日程待办已完成' }, todo.completedAt);
     }
   }

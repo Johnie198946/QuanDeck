@@ -26,6 +26,7 @@ import {NoteWorkStart,type WorkActions} from './NoteWorkStart';
 import {TaskDispositionButton} from '../../src/components/projects/TaskDispositionButton';
 import {writtenProgress} from '../../src/data/projections/projectProgress';
 import {ProgressButton} from './ProjectProgress';
+import {ProjectScheduleButton} from './ScheduleTodoComposer';
 import {ProgressTrail} from './ProgressTrail';
 import {useReadingDetail} from './ReadingDetailContext';
 import {EmptyAnnotations,useSidebar} from './studio/StudioInspector';
@@ -245,7 +246,6 @@ function WorkProject({group:{snapshot,rows},dispatched,note,body,onOpen,onNew,on
   const reading=useReadingDetail()!;
   const {work}=reading;
   const [editHost,attach]=useState<HTMLSpanElement|null>(null);
-  const project=useMemo(()=>[snapshot],[snapshot]);
   const [picks,pick]=useState<WorkText[]>([]);
   const [loading,load]=useState(''),[error,fail]=useState('');
   const request=useRef(0);
@@ -407,7 +407,8 @@ function WorkProject({group:{snapshot,rows},dispatched,note,body,onOpen,onNew,on
           {row.done&&material&&edited&&<button type="button" onClick={()=>createFromNote([material])}
             title="用你的修改版新建任务，原任务保持完成">用这版再做</button>}
           {!row.done&&<TaskDispositionButton action="complete" snapshot={snapshot} taskId={taskId}/>}
-          <ProgressButton projects={project} origin={{kind:'note',noteId:note.id}} initial={{projectId,taskId}} prepare={prepare}/>
+          {!row.done&&<ProjectScheduleButton project={snapshot} taskId={taskId} sourceNoteId={note.id}/>}
+          <ProgressButton projects={work.projects} origin={{kind:'note',noteId:note.id}} initial={{projectId,taskId}} prepare={prepare}/>
         </div>}
       </div>;
     })}

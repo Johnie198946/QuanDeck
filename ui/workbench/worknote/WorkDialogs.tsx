@@ -1,4 +1,10 @@
-import {inScope,type WorkTarget} from '../../../src/data/projections/workWriting';
+import {useState} from 'react';
+import {fromNote} from '../ProgressDestination';
+import {EditScheduleTodo,NewScheduleTodo} from '../ScheduleTodoComposer';
+import {whenLabel,slotLabel} from '../../../src/data/projections/progressTargets';
+import type {AgendaEntry} from '../../../src/data/agendaSchedule';
+import type {ProgressDraft} from './NoteProgress';
+import {inScope} from '../../../src/data/projections/workWriting';
 import {paperText} from '../../../src/data/workPaper';
 import {readableDocument} from '../../../src/data/documentText';
 import {editStudio} from '../../../src/data/studioStore';
@@ -12,13 +18,16 @@ import type {Note,WorkLink} from './model';
 
 type DialogProps={
  openTask?:(project:string,task:string)=>void;
- dialog?:DialogType;n:Note;close:()=>void;open:(m:DialogType)=>void;links:WorkLink[];go:(id:string)=>void;
+ receipt?:string;dialog?:DialogType;n:Note;close:()=>void;open:(m:DialogType)=>void;links:WorkLink[];go:(id:string)=>void;
  roll:(redo:boolean)=>void;withdraw:(tasks:boolean)=>void;saved:KnowledgeNote;format:()=>void;
- retry:(id:string)=>void;cancelDelivery:(id:string)=>void;suggest:(task?:WorkTarget)=>void;
+ retry:(id:string)=>void;cancelDelivery:(id:string)=>void;suggest:(s:Omit<ProgressDraft,'text'>)=>void;
 };
-export function WorkDialogs({dialog,openTask,n,close,open,links,go,roll,withdraw,saved,format,retry,cancelDelivery,suggest}:DialogProps){
+export function WorkDialogs({dialog,receipt,openTask,n,close,open,links,go,roll,withdraw,saved,format,retry,cancelDelivery,suggest}:DialogProps){
  const {toast}=useWorkdeck();
  const side=useSidebar();
+ const [all,show]=useState(false);
+ const [editing,edit]=useState<AgendaEntry>();
+ const zone=Intl.DateTimeFormat().resolvedOptions().timeZone;
  if(!dialog)return null;
  if(dialog==='sources')return <Modal title="资料出处" onClose={close}>
    <SourceList ids={links}/>
@@ -31,20 +40,55 @@ export function WorkDialogs({dialog,openTask,n,close,open,links,go,roll,withdraw
    {!n.paper.blocks.some(b=>b.type==='h')&&<p className="helper">将段落设为 H1 至 H6 标题，就能从这里跳转。</p>}
  </div></Modal>;
  if(dialog==='tasks'){
-   const associated=n.tasks.filter(t=>t.progress.some(p=>p.noteId===n.id));
-   const options=[...associated,...n.tasks.filter(t=>!associated.includes(t)&&inScope(t,n.project))];
+   const focus=receipt?n.info.deliveries?.[receipt]?.updates:undefined;
+   const slots=n.occurrences.filter(o=>focus?focus.some(x=>x.schedule?.key===o.slot.key&&x.task===o.task&&x.schedule.projectId===o.slot.projectId):fromNote(o,n.id));
+   const associated=n.tasks.filter(t=>t.progress.some(p=>p.noteId===n.id)||slots.some(o=>o.task===t.key));
+   const locate=(id:string)=>{
+     const entry=Object.entries(n.info.deliveries||{}).find(([,d])=>!d.cancelled&&d.updates.some(x=>id===x.key||id.endsWith(':'+x.key)));
+     if(!entry)return;
+     const quote=entry[1].quote;
+     const anchor=quote?n.paper.blocks.find(b=>b.id===quote.id&&b.text===quote.before)?.id:
+       n.paper.adopted[entry[0]]?.find(key=>n.paper.blocks.some(b=>b.id===key));
+     if(anchor)return <button className="flat" onClick={()=>{close();go(anchor)}}>定位原文<I n="arrow-right" size={13}/></button>;
+   };
+   const options=focus?n.tasks.filter(t=>focus.some(x=>x.task===t.key)):[...associated,...n.tasks.filter(t=>!associated.includes(t)&&inScope(t,n.project))];
    const retries=Object.entries(n.info.deliveries||{}).filter(([,v])=>!v.done&&!v.cancelled);
-   return <Modal title="项目任务" onClose={close} foot={<><button onClick={()=>open('project')}><I n="folder"/>选择项目</button><span className="grow"/><button className="primary" onClick={()=>suggest()}><I n="pencil" size={15}/>写进展</button></>}>
-    {retries.map(([id,v])=><div className="stackBox" key={id}><b>同步未完成</b>
-     {v.updates.map(x=><p key={x.key}>{x.text} · {n.tasks.find(t=>t.key===x.task)?.title||'任务不可用'}</p>)}
+   return <Modal title="项目任务" onClose={close} foot={<><button onClick={()=>open('project')}><I n="folder"/>选择项目</button><span className="grow"/><NewScheduleTodo zone={zone} sourceNoteId={n.id} initialProject={n.project?.project} initialSub={n.project?.sub}
+      launcher={launch=><button disabled={n.locked} onClick={()=>launch()}><I n="calendar-plus"/>写日程</button>} onSaved={()=>{}}/>
+      <button className="primary" onClick={()=>suggest({})}><I n="pencil" size={15}/>写进展</button></>}>
+    {focus&&<div className="line receiptHead"><b>本次关联 · {focus.length} 处</b><span className="grow"/>
+      <button className="flat" onClick={()=>open('tasks')}>查看全部关联<I n="arrow-right" size={13}/></button></div>}
+    {!focus&&retries.map(([id,v])=><div className="stackBox" key={id}><b>同步未完成</b>
+     {v.updates.map(x=><p key={x.key}>{x.text} · {x.schedule?slotLabel(x.schedule):n.tasks.find(t=>t.key===x.task)?.title||'任务不可用'}</p>)}
      <small>已写入的进展会保留，重试不会重复添加。</small>
      <div className="line"><button disabled={n.locked} onClick={()=>cancelDelivery(id)}>停止重试</button><button className="primary" disabled={n.locked} onClick={()=>retry(id)}>继续同步</button></div></div>)}
-    {!options.length&&!retries.length&&<p className="helper">这里会显示所属项目的任务，以及从本文回填过的进展。</p>}
+    {!!slots.length&&<section aria-label="本篇日程"><b>本篇日程 · {slots.length}</b>
+      {slots.map(o=><div className="stackBox taskStack" key={o.slot.key}>
+        <small>{o.path}</small><b>{o.task&&o.path.endsWith(' / '+o.slot.title)?whenLabel(o.slot):o.label}{o.entry.done?' · 已完成':''}</b>
+        {!o.task&&o.entry.progress?.filter(p=>!p.source).map(p=><div className="logged" key={p.id}>
+          <small>{p.progressOrigin?.noteId===n.id?'来自本文 · ':''}{new Date(p.at).toLocaleString('zh-CN')}</small>
+          <p>{p.text}</p>{locate(p.id)}</div>)}
+        <div className="line"><button className="hintAct" onClick={()=>suggest({task:n.tasks.find(t=>t.key===o.task),schedule:o.slot})}>记本次进展</button>
+          {!o.entry.done&&<button className="flat" onClick={()=>edit(o.entry)}>编辑日程</button>}</div>
+      </div>)}
+      {editing&&<EditScheduleTodo entry={editing} close={()=>edit(undefined)}/>}
+    </section>}
+    {!!options.length&&<div className="seg" role="group" aria-label="进展范围">
+      <button aria-pressed={!all} onClick={()=>show(false)}>来自本文</button><button aria-pressed={all} onClick={()=>show(true)}>任务全部进展</button>
+    </div>}
+    {focus?.some(x=>x.schedule?!slots.some(o=>o.slot.key===x.schedule!.key):!options.some(t=>t.key===x.task))&&
+      <p className="helper">部分原关联已变化或不可用。已写入笔记的内容会保留。</p>}
+    {!focus&&!slots.length&&!options.length&&!retries.length&&<p className="helper">选择项目可查看任务，也可以直接写日程或记录进展。</p>}
     {options.map(t=><section key={t.key} className="stackBox taskStack">
       <div className="line"><I n="folder"/><small>{[t.project,t.group].filter(Boolean).join(' / ')}</small><span className="grow"/><small>{t.status}</small></div>
       <b>{t.title}</b>
-      {t.progress.filter(p=>p.noteId===n.id).map(p=><div className="logged" key={p.id}><small><I n="check" size={12}/> 来自本文 · {new Date(p.at).toLocaleString('zh-CN')}</small><p>{p.text}</p></div>)}
-      <div className="line"><button className="hintAct" onClick={()=>suggest(t)}><I n="pencil" size={14}/>补充进展</button>
+      {t.progress.filter(p=>all||p.noteId===n.id).map(p=><div className="logged" key={p.id}>
+        <small>{p.noteId===n.id?'来自本文 · ':''}{new Date(p.at).toLocaleString('zh-CN')}</small>
+        <p>{p.text}</p>{p.nextStep&&<p>下一步 · {p.nextStep}</p>}
+        <span className="logScope">{p.occurrence?whenLabel(p.occurrence)+(p.occurrence.title!==t.title?' · '+p.occurrence.title:''):'整项任务'}</span>{locate(p.id)}</div>)}
+      <div className="line"><button className="hintAct" onClick={()=>suggest({task:t})}><I n="pencil" size={14}/>补充进展</button>
+       <NewScheduleTodo zone={zone} sourceNoteId={n.id} initialProject={t.owner.project} initialTask={t.task} initialSub={t.owner.sub} seed={t.title}
+        launcher={launch=><button className="hintAct" onClick={()=>launch()}><I n="calendar-plus" size={14}/>安排日程</button>} onSaved={()=>{}}/>
        {openTask&&<button className="hintAct" onClick={()=>openTask(t.owner.project,t.task)}>打开项目任务<I n="external" size={14}/></button>}</div>
     </section>)}
    </Modal>
@@ -60,7 +104,7 @@ export function WorkDialogs({dialog,openTask,n,close,open,links,go,roll,withdraw
    const both=receipt&&receipt.done&&receipt.updates.length===1&&!receipt.updates[0].state;
    return <Modal title="撤销这次写入" onClose={close} foot={<><button onClick={close}>取消</button><span className="grow"/>
     <button onClick={()=>withdraw(false)}>只撤销正文</button>{both&&<button className="primary" onClick={()=>withdraw(true)}>一并撤回进展</button>}</>}>
-     <p>{both?'任务里也记录了这条进展。只有它仍为该任务最新记录时，才能一起撤回。':'这次同步涉及多条进展、状态更新或尚未完成。只撤销正文会保留任务中的记录。'}</p>
+     <p>{both?'这条进展已同步。只有它仍是目标任务或日程的最新记录时，才能一起撤回。':'这次同步涉及多条进展、状态更新或尚未完成。只撤销正文会保留已同步的记录。'}</p>
    </Modal>
  }
  if(dialog==='more')return <Modal title="笔记操作" onClose={close}>

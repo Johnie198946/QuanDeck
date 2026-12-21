@@ -135,7 +135,7 @@ export function homeBoardCards(projects: Snapshot[], notes: KnowledgeNote[], leg
   const cards: BoardCard[] = [];
   const byNote = new Map(notes.map(note => [note.id, note]));
   const represented = new Set<string>();
-  const ownerOf=taskForTodo(projects,legacy);
+  const ownerOf=taskForTodo(projects,legacy,notes);
   const links=linkedTasks(projects,legacy);
   for (const snapshot of projects) {
     const register = projectRegister(snapshot, now);
@@ -152,7 +152,7 @@ export function homeBoardCards(projects: Snapshot[], notes: KnowledgeNote[], leg
         const note = ref && byNote.get(ref.noteId);
         const origin = /^来自笔记《([^\n]*)》\n([\s\S]*)$/.exec(input.text);
         const todo = ref?.todoId ? note?.todos?.find(item => item.id === ref.todoId)
-          : note?.todos?.find(item => item.lineIndex === ref?.lineIndex && item.text === origin?.[2]);
+          : note?.todos?.find(item => !item.association && item.lineIndex === ref?.lineIndex && item.text === origin?.[2]);
         if (note && todo) {
           const owner=ownerOf(note.id,todo.id);
           if(owner?.project===projectId && owner.task===task.id)represented.add(noteKey(note.id,todo.id));
@@ -230,7 +230,9 @@ export function homeBoardCards(projects: Snapshot[], notes: KnowledgeNote[], leg
   for (const note of notes) {
     for (const todo of note.todos ?? []) {
       const key = noteKey(note.id,todo.id);
-      if (represented.has(key)||links.resolve(note.id,todo.id)) continue;
+      // Project-only meetings belong to the calendar. Task appointments are
+      // appended to their existing card below. Neither creates another task.
+      if (todo.association||represented.has(key)||links.resolve(note.id,todo.id)) continue;
       const progress = todo.progress ?? [];
       const outcome = todo.outcome;
       const noteResult = outcome && {at:outcome.at,text:outcome.text || outcome.files?.map(f=>f.name).join('、') || outcome.url || ''};
@@ -253,9 +255,11 @@ export function homeBoardCards(projects: Snapshot[], notes: KnowledgeNote[], leg
     }
   }
   for (const entry of scheduleEntries(notes, projects)) {
-    const parent = 'noteId' in entry ? byNoteTodo.get(noteKey(entry.noteId, entry.todoId))
+    const target=entry.association;
+    const owner=target?.taskId&&!entry.unavailable?byTask.get(JSON.stringify([target.projectId,target.taskId])):undefined;
+    const parent = owner??('noteId' in entry ? byNoteTodo.get(noteKey(entry.noteId,entry.todoId))
       : entry.taskId ? byTask.get(JSON.stringify([entry.projectId, entry.taskId]))
-      : byKey.get(JSON.stringify([entry.projectId, 'plan', entry.planId]));
+      : byKey.get(JSON.stringify([entry.projectId, 'plan', entry.planId])));
     if (parent) {
       (parent.schedule ??= []).push(entry);
       if(entry.linkedTask?.task===parent.taskId&&entry.linkedTask?.project===parent.projectId&&entry.timeSource==='manual'&&entry.timing==='immediate')
