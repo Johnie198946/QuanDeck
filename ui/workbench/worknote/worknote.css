@@ -307,6 +307,30 @@ dialog>.modalBody{display:block;width:100%;overflow:auto;min-height:0;padding:20
 .find,.cardInput,.boxLabel textarea,.stackBox input,.stackBox select,.inputGroup{padding:9px 12px;border:1px solid #dfddd9;border-radius:11px;background:white;line-height:1.6}
 .find{display:flex;align-items:center;gap:7px;color:var(--muted);margin-bottom:10px}
 .find input{flex:1;color:var(--ink)}
+.workFilter{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:12px 0 8px}
+.workFilter .find{margin:0;min-width:0;flex:1 1 160px}
+.workFilter button{font-size:13px;color:var(--muted);border:1px solid var(--line);min-height:38px}
+.workFilter button[aria-pressed=true]{color:var(--brand);background:var(--blush);border-color:currentColor}
+.noteProgress h3{margin-bottom:12px;font-size:15px}
+.noteProgress fieldset{border:0;padding:0;min-width:0;margin:0}
+.noteProgress .q-progress-editor>textarea{
+ display:block;width:100%;resize:vertical;padding:12px 14px;line-height:1.65;font-size:15px;
+ min-height:100px;max-height:30dvh;border:1px solid var(--line);border-radius:12px;field-sizing:content
+}
+.noteProgress .q-progress-editor>textarea:focus{border-color:var(--muted)}
+.noteProgress .q-progress-editor>textarea:read-only{background:var(--soft)}
+.noteProgress .tree{max-height:clamp(130px,30dvh,290px);overflow:auto;overscroll-behavior:contain}
+.noteProgress .tree button>small{flex:none}
+.noteProgress .tree button>span:not(.grow){flex-shrink:1;overflow-wrap:anywhere}
+.noteProgress .tree button:focus-visible{outline-offset:-2px}
+.noteProgress .chosenTasks{display:grid;gap:6px;margin-top:8px}
+.noteProgress .chosenTasks button{white-space:normal;text-align:left;justify-content:space-between;font-size:13px;background:var(--soft)}
+.noteProgress .chosenTasks button span{min-width:0}
+.noteProgress .chosenTasks button svg{flex:none}
+.noteProgress .q-progress-editor footer{margin-top:16px;display:flex;align-items:center;justify-content:flex-end;flex-wrap:wrap;gap:8px}
+.noteProgress button.q-work-progress-submit{font-size:13px;background:var(--ink);color:white;border-radius:20px;min-height:36px;padding-inline:16px}
+.noteProgress button.q-work-progress-submit:hover:enabled{color:white;background:var(--qr-copy)}
+.noteProgress [role=alert]{margin-top:12px;flex-wrap:wrap}
 .find:focus-within,.cardInput:focus,.boxLabel textarea:focus,.stackBox input:focus{border-color:#ab8d77;box-shadow:0 0 0 3px var(--blush)}
 .tree{display:flex;flex-direction:column;gap:2px}
 .tree button{width:100%;justify-content:flex-start;gap:10px;padding:9px 10px;text-align:left;font-weight:480;white-space:normal;min-height:40px;flex-wrap:nowrap}
@@ -537,8 +561,9 @@ dialog>footer button{font-size:12px;padding-inline:7px}
 .authorRow{display:flex;align-items:center;gap:6px;margin-bottom:5px}
 .authorRow .qds-author{display:flex;align-items:center;gap:7px;font-size:13px;margin:0}
 .qds-process{font-size:12px;color:var(--muted)}
-.workActions{display:flex;gap:3px;margin:6px 0 -5px -6px;color:var(--muted);align-items:center}
-.workActions button{width:26px;min-height:26px;height:26px;padding:2px}
+.workActions{display:flex;flex-wrap:wrap;gap:3px;margin:6px 0 0;color:var(--muted);align-items:center}
+.workActions button:not(.qds-save-reply){width:26px;min-height:26px;height:26px;padding:2px}
+.workActions .qds-save-reply{flex:none;width:max-content}
 .workLive{display:grid;gap:7px;padding:5px 0;font-size:13px;color:var(--muted)}
 .workIssue{font-size:14px;color:#975332}
 .say{white-space:normal;margin-top:6px}
@@ -576,9 +601,14 @@ dialog>footer button{font-size:12px;padding-inline:7px}
 .creditLine small:last-child:not(:first-child){margin-left:auto}
 .progressCheck section{margin-top:8px}
 .taskReview label,.taskReview select{min-width:0;max-width:100%;overflow:hidden;text-overflow:ellipsis}
-.taskReview select{width:100%}
+.taskReview select,.inputGroup select{display:flex;align-items:center;justify-content:space-between;width:100%}
+.taskReview label{flex-basis:125px}
+.taskReview label:first-child{flex-basis:min(250px,100%)}
+.progressCheck .target{white-space:normal;overflow-wrap:anywhere}
 .stackBox.taskStack{display:grid;gap:9px;margin-block:10px}
+.taskStack>.line{flex-wrap:wrap}
 .logged{border-left:2px solid var(--green);padding-left:12px;text-align:left}
+.logged>small{display:flex;align-items:center;gap:5px}
 .logged p,.samplePaper{white-space:pre-wrap;overflow-wrap:anywhere}
 .tree button.snippet{height:auto;white-space:normal;align-items:start;text-align:left;padding:10px 10px 12px 28px}
 .tree button.snippet small{display:block;line-height:1.6;font-weight:400;white-space:pre-wrap;overflow-wrap:anywhere;text-overflow:clip}

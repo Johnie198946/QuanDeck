@@ -1,7 +1,26 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {fixedPicture,pexelsPhoto,publishedPhoto} from './app/card-pictures.mjs';
-import {desiredPhotos,workGuide} from './app/worknote-agent.mjs';
+import {desiredPhotos,workGuide,workReply} from './app/worknote-agent.mjs';
+
+test('a progress answer with no match is final, but a malformed payload can still be repaired',async()=>{
+ for(const updates of [[],undefined,'invalid']){
+   const repair=updates==='invalid';
+   const stages=[],requests=[];
+   const valid={answer:'没有对应的任务。',updates:[]};
+   const answer=await workReply({action:'progress',stats:[],report:stage=>stages.push(stage),guard:()=>{},
+     request:{mode:'note',noteId:'n',requestId:'q',revision:1},
+     ask:async guide=>{
+       requests.push(guide);
+       return {answer:JSON.stringify(requests.length===1?{...valid,updates}:valid)};
+     },
+     parseWorkAnswer:v=>({...v,updates:Array.isArray(v.updates)?v.updates:[],blocks:[],links:[]})});
+   assert.equal(requests.length,repair?2:1);
+   assert.equal(stages.includes('rechecking'),repair);
+   assert.equal(answer.shape.answer,valid.answer);
+   assert.deepEqual(answer.work.updates,[]);
+ }
+});
 
 test('photo references must bind a single image to a single public original',()=>{
  const photo='https://www.pexels.com/photo/seeds-123456/';

@@ -137,7 +137,7 @@ export function ProductHome({ onNotes, onProjects,agendaVisit,request, reportOpe
           setSelection(undefined);
         }
       }}>
-      {desktop&&!expanded&&<StudioStart open={onOpenIdea} onNotes={onNotes} dispatch={(seed,project)=>setTaskDialog({seed,project})}/>}
+      {desktop&&!expanded&&<StudioStart notes={notes} open={onOpenIdea} onNotes={onNotes} dispatch={(seed,project)=>setTaskDialog({seed,project})}/>}
       {!desktop && !expanded && recap}
       <HomeDeleteProvider>
       <HomeCompletionProvider projects={projects} notes={notes} showBriefs={!expanded}>

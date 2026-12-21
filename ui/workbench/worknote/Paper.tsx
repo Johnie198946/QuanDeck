@@ -97,7 +97,7 @@ export function Paper(props:Props){
  <Btn i="undo2" label="撤销" size={15} disabled={!n.undo.length} run={()=>props.roll(false)}/><Btn i="redo" label="重做" size={15} disabled={!n.redo.length} run={()=>props.roll(true)}/>
  <Btn i="toc" label="文档目录" run={()=>open('toc')} size={17}/>
  </div>;
- const pendingBlock=n.pending&&<Preview n={n} retry={()=>props.suggest("写进展",n.pending!.data.text,n.pending?.fromBody)} cursor={cursor} change={pending} source={peek} close={()=>pending()} apply={apply}/>;
+ const pendingBlock=n.pending&&<Preview n={n} cursor={cursor} change={pending} source={peek} close={()=>pending()} apply={apply}/>;
  const urls=[...new Map([...n.info.sourceNote?.links||[],...n.chat.flatMap(m=>m.result?.work?.links||[]),...blocks.flatMap(b=>b.sources||[])].map(l=>[l.url,l])).values()];
  const savingAt=n.pending?.to.after;
  const paperFocus=(b:Block)=>{setCursor(b.id);if(sel&&sel.id!==b.id)mark(undefined)};
@@ -118,7 +118,7 @@ export function Paper(props:Props){
  <h3>公开资料</h3>{!urls.length?<p>在左侧请助手查资料后，出处会留在这里。</p>:<SourceList ids={urls}/>}
  {blocks.flatMap(b=>b.images||[]).map((v,i)=>v.photo?<div key={i} className="line extraLink"><a href={v.photo.page} target="_blank" rel="noreferrer">{v.title} · {v.photo.credit||hostOf(v.photo.page)} <I n="external"/></a></div>:null)}
  {blocks.filter(b=>b.type==='quote'&&b.origin).map(b=><div key={b.id} className="line extraLink">{b.origin}</div>)}
- </article>:<><article className="paper" onPointerUp={e=>{if(!(e.target as Element).closest('button,.selectionActions,.blockGrip,.tools,.draft'))selection()}} onKeyUp={e=>{if(e.shiftKey)selection()}}
+ </article>:<><article className="paper" onPointerUp={e=>{if(!(e.target as Element).closest('button,.selectionActions,.blockGrip,.tools,.draft'))selection()}} onKeyUp={e=>{if(e.shiftKey||(e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='a')selection()}}
   onKeyDown={e=>{
     if((e.metaKey||e.ctrlKey)&&e.shiftKey&&!e.altKey&&e.key.toLowerCase()==='m'&&!e.nativeEvent.isComposing&&!e.defaultPrevented){
       e.preventDefault();

@@ -186,25 +186,23 @@ export function CreateScheduleDialog({draft,zone,seed,initialProject,close,onSav
     }}/>;
 }
 
-export function NewScheduleTodo({ date, zone, onSaved, seed, launcher,initialProject }: {
-  initialProject?:string;
-  launcher?: (open:(slot?:{date:string;time:string;minutes:number})=>void)=>React.ReactNode;
-  date?: string; zone: string; seed?:string; onSaved: (day: string) => void;
+export function NewScheduleTodo({ date, zone, onSaved }: {
+  date?: string; zone: string; onSaved: (day: string) => void;
 }) {
   const [draft,setDraft] = useState<{date:string;time:string;minutes?:number;id:string}>();
   const trigger = useRef<HTMLButtonElement>(null);
-  function open(slot?:{date:string;time:string;minutes:number}) {
+  function open() {
     const now = Date.now();
-    setDraft({id:crypto.randomUUID(),date:date ?? dateInZone(now,zone),time:timeInZone(now,zone),...slot});
+    setDraft({id:crypto.randomUUID(),date:date ?? dateInZone(now,zone),time:timeInZone(now,zone)});
   }
   function close() {
     setDraft(undefined);
     requestAnimationFrame(()=>trigger.current?.focus({preventScroll:true}));
   }
   return <>
-    {launcher?launcher(open):<button ref={trigger} type="button" className={seed!==undefined?'qds-action':'qr-schedule-add qr-primary-action'} aria-label={seed!==undefined?'新建待办':'添加日程'} title="添加日程" aria-haspopup="dialog" aria-expanded={!!draft} onClick={()=>open()}>
-      {seed!==undefined?<><Icon name="calendar-plus" size={16}/>待办</>:<><Icon name="plus" size={17}/><span>添加日程</span></>}
-    </button>}
-    {draft && <CreateScheduleDialog initialProject={initialProject} zone={zone} seed={seed} draft={draft} close={close} onSaved={onSaved}/>}
+    <button ref={trigger} type="button" className="qr-schedule-add qr-primary-action" aria-label="添加日程" title="添加日程" aria-haspopup="dialog" aria-expanded={!!draft} onClick={open}>
+      <Icon name="plus" size={17}/><span>添加日程</span>
+    </button>
+    {draft && <CreateScheduleDialog zone={zone} draft={draft} close={close} onSaved={onSaved}/>}
   </>;
 }

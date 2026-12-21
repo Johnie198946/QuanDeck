@@ -18,15 +18,15 @@ export function ProgressCount({done,total,scoped=false,label}:{done:number;total
  * keys. Both compose progress with the same form and keyboard behaviour. */
 type EditorProps = {
   value:string;change:(text:string)=>void;save:()=>void;label:string;placeholder:string;submit:string;
-  busy:boolean; disabled?:boolean;id?:string;field?:Ref<HTMLTextAreaElement>;autoFocus?:boolean;
+  busy:boolean; disabled?:boolean;id?:string;field?:Ref<HTMLTextAreaElement>;autoFocus?:boolean;readOnly?:boolean;
   children?:ReactNode;actions?:ReactNode;
 };
-export function ProgressEditor({value,change,save,submit,placeholder,label,busy,disabled,id,field,autoFocus,children,actions}:EditorProps){
+export function ProgressEditor({value,change,save,submit,placeholder,label,busy,disabled,id,field,autoFocus,readOnly,children,actions}:EditorProps){
   const blocked=!!disabled||busy||!value.trim();
   return <form className="q-progress-editor" id={id} onSubmit={e=>{e.preventDefault();if(!blocked)save();}}
     onKeyDown={e=>{if(e.key==='Enter' && !e.nativeEvent.isComposing && (e.metaKey||e.ctrlKey)){e.preventDefault();if(!blocked)save();}}}>
     <textarea ref={field} autoFocus={autoFocus} aria-label={label} value={value} placeholder={placeholder}
-      rows={2} disabled={busy} maxLength={2000} onChange={e=>change(e.target.value)}/>
+      rows={2} disabled={busy} readOnly={readOnly} maxLength={2000} onChange={e=>change(e.target.value)}/>
     {children}
     <footer>{actions}
       {submit && <button type="submit" className="q-work-progress-submit qr-primary-action" disabled={blocked}

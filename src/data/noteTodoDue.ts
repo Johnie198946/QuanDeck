@@ -80,7 +80,7 @@ const CLOCK_PERIOD = PERIOD + '|(?<![最提])早|(?<![最迟])晚';
 const hourAndMinutes = String.raw`(?::\s*(\d+)|(?:点钟?|时(?!间|候))\s*(?:(半|[13]刻钟?)|(\d+)(?:分(?:钟)?)?)?|(?!\d)(?=\s*${MERIDIEM}))`;
 const clockPattern = new RegExp(
   String.raw`(?<![\d第])(?:(${CLOCK_PERIOD})\s*)?(?:(${MERIDIEM})\s*)?(\d{1,2})\s*${hourAndMinutes}\s*(${MERIDIEM})?` +
-  '(?![子评心滴水]|建议|意见|要求|区别|原因|好处|问题|注意事项)', 'i'
+  '(?![子心滴水]|评(?!审)|建议|意见|要求|区别|原因|好处|问题|注意事项)', 'i'
 );
 const shortClockPattern = new RegExp(
   String.raw`(?:(${CLOCK_PERIOD})|(${MERIDIEM}))\s*(\d{1,2}|[〇零一二两三四五六七八九十]+)(?=\s*(?:$|[，。；,;]|前|整|完成|开会|提交|交付))`, 'i'

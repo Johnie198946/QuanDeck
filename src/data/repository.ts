@@ -1229,7 +1229,7 @@ export class SampleWorkdeckDataSource implements WorkdeckDataSource {
     if(origin!==undefined && (!origin || !options.personal || options.itemId || files.length || !content || content.length>2000 ||
       !['home','note','project'].includes(origin.kind) ||
       (origin.kind==='note' ? typeof origin.noteId!=='string' || !origin.noteId.trim() || origin.noteId.length>256 : origin.noteId!==undefined) ||
-      taskId.startsWith('planning:') || this.state.collaboration?.tasks[taskId]?.archived))
+      taskId.startsWith('planning:') || this.state.collaboration?.tasks[taskId]?.archived || isDiscarded(this.state.tasks[taskId].manualClosure)))
       return {ok:false,message:'请选择可记录的任务，进展限 1 到 2000 字。'};
     const progressOrigin=origin && (origin.kind==='note'?{kind:origin.kind,noteId:origin.noteId}:{kind:origin.kind});
     let materialRefs:string[]|undefined;

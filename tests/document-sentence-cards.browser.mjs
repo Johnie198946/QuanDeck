@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import {recordDirectly} from './fixtures/existing-conversation.mjs';
 
 const { chromium } = await import(process.env.QUANDECK_PLAYWRIGHT_MODULE || 'playwright');
 const origin = process.env.QUANDECK_UI_URL || 'http://127.0.0.1:4389';
@@ -42,7 +43,8 @@ try {
   await page
     .locator('textarea[data-slot=prompt-box-input]')
     .fill([note, ...headings, todo, metric, '文末'].join('\n\n'));
-  await page.locator('.qds-direct').click();
+  await recordDirectly(page.locator('.qds-start:not(.compact)'));
+  await button('排版与插入').click();
   await writer.waitFor();
   const bar = page.locator('.qd-writer-bar');
   const list = page.locator('.qdh-menu:popover-open');
@@ -73,6 +75,7 @@ try {
   await button('准备手套', writer).click();
   await writer.getByText('1 / 3', { exact: true }).waitFor();
   await reopen();
+  await button('排版与插入').click();
   assert.equal(await button('准备手套', writer).getAttribute('aria-pressed'), 'true');
   assert.deepEqual(await writer.locator('h1,h2,h3,h4,h5,h6').allInnerTexts(), headings);
   await button('编辑待办清单卡片', writer).click();
@@ -81,7 +84,23 @@ try {
   await writer.getByText('1 / 4', { exact: true }).waitFor();
   assert.equal(await button('准备手套', writer).getAttribute('aria-pressed'), 'true');
   assert.equal(await button('买便当', writer).getAttribute('aria-pressed'), 'false');
-  await button('一起梳理').click();
+  await button('完成',page.locator('.qds-format-pane')).click();
+  await writer.waitFor({state:'hidden'});
+  // The document toolbar and plain text editor are now in the travel
+  // workspace. Use the saved text and edited card as a completed guide.
+  await button('首页').click();
+  await page.evaluate(async title=>{
+    const {readKnowledge}=await import('/src/data/knowledgeStore.ts');
+    const {editStudio}=await import('/src/data/studioStore.ts');
+    const saved=(await readKnowledge()).notes.find(n=>n.title===title);
+    await editStudio(saved.id,({title,body},studio)=>{
+      studio.kind='travel';
+      studio.generated={title,body};
+    });
+  },note);
+  await page.reload();
+  await button('帮你记').click();
+  await button(note).click();
   await document.locator('.qsentence-card').waitFor();
   await select(document, metric);
   const shelf = page.locator('.qds-shelf');

@@ -133,6 +133,9 @@ export function makeOffer(input:WorkInput,result:WorkAnswer,turnId:string):WorkO
    const text=quote?.range||question.trim();
    if(text.length>2000)throw Error('请分次记录，每次最多 2000 字。');
    const data=newBlock('progress',text),parts=matchUpdates(result.updates,text,options,input.scope);
+   // Manual recording has its own local editor. An assistant suggestion is
+   // actionable only when it refers to an actual task in this request.
+   if(!parts.some(part=>part.task))return;
    return {id:turnId,data,parts,owner,fromBody:quote,matched:text,sync:parts.some(p=>p.selected),alsoBody:!quote,
      to:recommend(paper,data,question,cursor,quote,result.section)};
  }

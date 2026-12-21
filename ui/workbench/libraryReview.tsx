@@ -127,7 +127,7 @@ export function LibraryReview({ indexRequested,projects,onDesk,entries, onCreate
   const createButton = <button type="button" className="qr-new-note qr-primary-action" onClick={onCreate}><Icon name="plus" size={16}/>新建笔记</button>;
   if(showStart)return <section className="qr-library-page qr-record-page" aria-label="帮你记" ref={index}>
     <div className="qr-ink-main">
-      <StudioStart open={onOpen}/>
+      <StudioStart notes={entries.map(e=>e.note)} open={onOpen}/>
       {onDesk&&<div className="qr-ink-entries">
         <button type="button" onClick={()=>onDesk('schedule')}><Icon name="calendar" size={17}/><strong>日程待办</strong>
           <small>{Number(today.slice(5,7))} 月 {Number(today.slice(8))} 日{daily.length?' · '+daily.filter(v=>v.entry.done).length+'/'+daily.length:''}</small><Icon name="chevron-right" size={14}/></button>

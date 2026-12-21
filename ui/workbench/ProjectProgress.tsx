@@ -121,7 +121,8 @@ export function ProgressDialog({projects,origin,initial,notes:attached,date,prep
     setIssue('');setSaving(true);pending.current=true;
     try{
       if(prepare && !(await prepare()))throw Error('请先保存笔记，再记录进展。');
-      const result=await api.addTaskInput(projectId,taskId,value,draft.id,[],{personal:true,progressOrigin:origin,nextStep:draft.next?.trim()||undefined});
+      const result=await api.addTaskInput(projectId,taskId,value,draft.id,[],{personal:true,progressOrigin:origin,
+        expectedTaskVersion:active.state?.version,nextStep:draft.next?.trim()||undefined});
       if(!result.ok)throw Error(result.message||'进展暂时未保存。');
       setDrafts(prev=>{const next={...prev};delete next[key];return next;});
       switchTo(projectId,taskId);

@@ -33,7 +33,6 @@
 }
 .qds-start .qds-prompt button.qds-action:where(:hover,:focus-visible){background:var(--qr-subtle);color:var(--qr-copy)}
 .qds-start .qds-prompt button.qds-attach{width:36px;padding:0;background:#f4f4f3;border-radius:50%;flex:none;color:var(--qr-copy)}
-.qds-start .qds-prompt .qds-direct{margin-left:auto}
 .qds-start .qds-prompt button.qds-attach:hover{background:#ececea}
 .qds-start .qds-prompt .qr-primary-action{
   min-height:38px;padding:0 15px 0 17px;gap:10px;font-size:14px;font-weight:540;line-height:1;color:white;background:#1a1a19;
@@ -109,7 +108,7 @@ dialog.qds-add-source[open]{width:min(430px,93vw);padding:22px}
  .qds-start:not(.compact) .qds-prompt textarea{font-size:16px;min-height:70px;padding:0 5px}
  .qds-start:not(.compact) .qds-prompt button.qds-action:not(.qds-attach){font-size:13px}
  .qds-quill{width:41px}
- .qds-start:not(.compact) :is(.qds-direct,.qds-put)>svg:first-child{display:none}
+ .qds-start:not(.compact) .qds-put>svg:first-child{display:none}
  .qds-inspire-prompt{gap:5px;overflow-x:auto;overscroll-behavior-x:contain;scrollbar-width:thin;white-space:nowrap;flex-wrap:nowrap}
  .qds-inspire-prompt button{font-size:12px;flex:none;padding:6px 9px}
  .qds-start-options{margin-top:15px}
@@ -127,10 +126,6 @@ dialog.qds-add-source[open]{width:min(430px,93vw);padding:22px}
 }
 
 .qds-start:not(.compact) .qds-actions .qsentence-trigger{margin-inline-start:auto;flex:none}
-.qds-start:not(.compact) .qds-prompt .qsentence-trigger+.qds-direct{margin-left:0}
-@container(max-width:680px){
-
-}
 @media(max-width:690px){
  .qds-start:not(.compact) .qds-prompt .qds-actions{flex-wrap:wrap}
 
@@ -149,3 +144,20 @@ dialog.qds-add-source[open]{width:min(430px,93vw);padding:22px}
 .qds-capture-tools .qds-inline-owner{display:inline-flex;align-items:center;flex:none;gap:6px;max-width:108px;color:var(--qr-secondary,#68635f);background:#f6f5f4;border:none;border-radius:20px;padding:8px;cursor:pointer}
 .qds-capture-tools .qds-inline-owner span{font-size:12px;line-height:1.35;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
 .qds-capture-tools .qds-inline-owner:hover{background:#eee9e3;color:#a34820}
+.qds-capture-action{display:inline-flex;align-items:stretch;flex:none;background:var(--qr-copy);color:white;border-radius:22px}
+.qds-start .qds-prompt .qds-capture-action .qr-primary-action{min-width:90px;padding-inline:15px 10px;white-space:nowrap;border-radius:22px 0 0 22px;background:transparent}
+.qds-capture-switch{position:relative;display:grid;place-items:center;width:32px;border-radius:0 22px 22px 0}
+.qds-capture-switch::before{content:'';height:15px;width:1px;background:currentColor;opacity:.32;position:absolute;left:0}
+.qds-capture-switch select{position:absolute;inset:0;width:100%;height:100%;opacity:0;cursor:pointer}
+.qds-capture-switch:focus-within{outline:2px solid var(--qr-copper);outline-offset:2px}
+.qds-capture-switch:hover,.qds-start .qds-prompt .qds-capture-action .qr-primary-action:hover:enabled{background:color-mix(in srgb,var(--qr-copy) 88%,white)}
+.qds-start.compact .qds-prompt textarea{min-width:140px}
+@container (max-width:1040px){
+ .qds-start.compact .qds-prompt{flex-wrap:wrap;row-gap:10px}
+ .qds-start.compact .qds-actions{margin-inline-start:auto}
+}
+@container (max-width:610px){
+ .qds-start.compact .qds-prompt textarea{flex-basis:100%;order:2}
+ .qds-start.compact .qds-capture-tools{margin-inline-start:auto}
+ .qds-start.compact .qds-prompt .qds-actions{order:3;justify-content:space-between}
+}

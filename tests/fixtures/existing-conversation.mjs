@@ -2,6 +2,10 @@ import assert from 'node:assert/strict';
 
 // Reach an existing note conversation through 帮你记. The home capture is unrelated.
 const title='交流验证';
+export async function recordDirectly(library){
+  await library.getByLabel('更改本次操作').selectOption('record');
+  await library.getByRole('button',{name:'记下',exact:true}).click();
+}
 export function conversation(page){
   const nav=page.locator('.qd-product-navigation > nav');
   const chat=page.locator('.qds-work .assistant:visible').first();
@@ -15,7 +19,7 @@ export function conversation(page){
     if(!await library.isVisible()&&await page.locator('.qds-work').isVisible())await notes.click();
     if(create){
       await library.getByLabel('写下想法').fill(title);
-      await library.getByRole('button',{name:'直接记下',exact:true}).click();
+      await recordDirectly(library);
     }else{
       const tile=page.getByRole('button',{name:title,exact:true}).first();
       const all=page.locator('.qr-ink-main').getByRole('button',{name:'笔记库',exact:true});

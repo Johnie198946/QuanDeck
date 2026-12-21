@@ -45,7 +45,7 @@ function tripBriefRequest(s:string){
   return severalDays&&wants||newTrip.test(s)&&(undecided||wants)||undecided&&wants;
 }
 const reuseTool=/^(?:请|帮我)*(?:用|按|根据)刚才的(?:参考|建议|回答|记录)(?:来)?(规划旅行|做成卡片)[。！]?$/u;
-function toolFor(s:string):Tool|undefined{
+export function toolFor(s:string):Tool|undefined{
   // Ignore verbs embedded in quoted note, project and task names.
   s=s.replace(/[「《“"][^」》”"\n]+[」》”"]/gu,'《标题》');
   const reuse=s.match(reuseTool);

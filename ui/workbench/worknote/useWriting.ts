@@ -65,10 +65,10 @@ export function useWriting(note:KnowledgeNote){
    }
    typing.current={field,time:now};future([]);mark(next);
  }
- async function exclusive(action:()=>Promise<void>){
+ async function exclusive(action:()=>Promise<void>,onError?:(e:unknown)=>void){
    if(busy.current)return;
    busy.current=true;toggle(true);
-   try{await action()}catch(error){toast(message(error),'error')}finally{busy.current=false;toggle(false)}
+   try{await action()}catch(error){if(onError)onError(error);else toast(message(error),'error')}finally{busy.current=false;toggle(false)}
  }
  async function sync(id:string){
    try{
@@ -77,9 +77,12 @@ export function useWriting(note:KnowledgeNote){
    }catch(e){toast('进展已留在笔记，任务同步未完成。'+message(e),'error')}
    finally{await refreshProjects()}
  }
- function apply(o:Offer,done:(ids:string[])=>void){
+ function apply(o:Offer,done:(ids:string[])=>void,options:{onError?:(e:unknown)=>void;flushLayout?:()=>Promise<KnowledgeNote|undefined>}={}){
    return exclusive(async()=>{
-     const saved=await flush(),before=current.current;
+     const layout=await options.flushLayout?.();
+     const draft=await flush();
+     const saved=layout&&layout.revision>draft.revision?layout:draft;
+     const before=saved===draft?current.current:readPaper(saved);
      const upcoming=adopt(before,o);
      const updates=syncItems(o,scopeKey(saved.studio?.work?.owner));
      await checkDelivery(api,updates,note.id);
@@ -90,7 +93,7 @@ export function useWriting(note:KnowledgeNote){
      done(upcoming.adopted[o.id]);
      if(updates.length)await sync(o.id);
      else toast(o.to.existing?'已更新原表，可撤销':o.to.replace?'已替换选段，可撤销':'已写入正文，可直接修改');
-   });
+   },options.onError);
  }
  function roll(forward=false,withProgress=false){
    const entry=(forward?redo:undo)[0];

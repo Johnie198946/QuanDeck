@@ -16,7 +16,8 @@ const guide={
  management:publication+'按交付物和里程碑组织项目执行方案。矩阵列出里程碑、交付物、责任、依赖和验收标准。用流程图展示关键路径，用清单标记下一步。任务状态以当前项目快照为准。未给人名或期限就写待确认，不要编造承诺。',
  review:'对用户给出的选词标记逐条修订。只给 answer、changes 和实际参考的 sources。changes 必须对应全部标记，每项 {index:标记的原数字编号,text:"替换所选文字的单段纯文本",explanation:"修改理由或待核实项"}。不要带未选的上下文、编辑说明、换行或排版代码。事实修正优先核对公开原文。不足以支持时保留原句并解释。',
  research:'查阅实际公开资料，优先官方原文，逐项给出可核对的来源、关键发现和局限。用户要表格时给出表格，否则用清楚的短段落回答。'+matrix,
- table:matrix+' 必须返回表格。遇到资料缺口写待核实。',photo,illustration,flow,progress,
+ table:matrix+' 必须返回表格。遇到资料缺口写待核实。',photo,illustration,flow,
+ progress:progress+' 没有可匹配的任务时返回空数组 updates:[]，在 answer 里简短说明。',
  list:'将要做的事整理为 {type:"checklist",title,items:["一项任务",…]}，保留原始人名、时间和条件。',
  rewrite:'给出可直接替换所选文字的单段文本 {type:"p",text}，不重复相邻段落，也不添加修改说明。',
  draft:'按用户要求起草可插入正文的章节，分成标题 {type:"h",level:2,title} 和自然段 {type:"p",text}。'+matrix,
@@ -104,7 +105,8 @@ export async function workReply({action,ask,stats,report,signal,guard,parseWorkA
  const valid=()=>!!work&&(
   editionActions.has(action)?work.blocks.some(b=>b.type==='h')&&work.blocks.some(b=>b.type==='p')&&work.blocks.some(b=>['flow','matrix','checklist','illustration'].includes(b.type)):
   action==='review'?work.changes?.length:
-  action==='progress'?work.updates.length:
+  // Updates are optional. A valid answer without suggestions is final.
+  action==='progress'?work.updates.length||!!work.answer&&(data?.updates===undefined||Array.isArray(data.updates)&&!data.updates.length):
   // A structured response with no usable photos is retried by resolvePhotos.
   action==='illustration'||action==='flow'?work.blocks.some(b=>b.type===action):
   action==='table'?work.blocks.some(b=>b.type==='matrix'):true);

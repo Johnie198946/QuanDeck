@@ -1,7 +1,7 @@
 import {noteChanges,type KnowledgeNote} from '../knowledgeNotes';
 import {readingTextChanges} from '../noteTextEdits';
 import {readableDocument,documentSpans} from '../documentText';
-import type {WorkDirectory} from './workWriting';
+import {taskReference,type WorkDirectory} from './workWriting';
 import {scopeKey,type WorkReference} from '../workNote';
 
 type RevisionPair={before:string;after:string};
@@ -61,8 +61,17 @@ function reduced(before:string,after:string){
 }
 export function changedRefs(note:KnowledgeNote,dir?:WorkDirectory){
   if(!dir)return [];
+  const refs=note.studio?.work?.refs??[];
+  if(!refs.length)return [];
   const current=new Map(dir.projects.flatMap(p=>p.materials.map(r=>[r.key,r] as const)));
-  return (note.studio?.work?.refs??[]).flatMap(ref=>{
+  // The default directory only presents the latest item. A newer update
+  // doesn't invalidate an explicitly cited older piece of evidence.
+  const missing=new Set(refs.filter(r=>!current.has(r.key)).map(r=>r.key));
+  if(missing.size)for(const task of dir.tasks)for(const point of task.progress){
+    const key=JSON.stringify([scopeKey(task.owner),point.id]);
+    if(missing.has(key))current.set(key,taskReference(task,point));
+  }
+  return refs.flatMap(ref=>{
     const latest=current.get(ref.key);
     return latest?.text===ref.text&&latest.label===ref.label&&latest.title===ref.title?[]:[{ref,latest}];
   });

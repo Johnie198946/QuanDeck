@@ -12,7 +12,8 @@ import {useWorkdeck} from '../../../src/state/WorkdeckContext';
 import type {KnowledgeNote} from '../../../src/data/knowledgeNotes';
 import {editStudio,studioJob,submitStudio,watchStudio} from '../../../src/data/studioStore';
 import {markAt,readWorkBlock} from '../../../src/data/workPaper';
-import {changeWork} from '../../../src/data/workStore';
+import {changeWork,manualProgress,type ProgressEntry} from '../../../src/data/workStore';
+import {progressCommand,progressText} from '../../../src/data/studioCapture';
 import {generalReview,validateRemarks} from '../../../src/data/workEditions';
 import {scopeKey,type WorkAction} from '../../../src/data/workNote';
 import {requestWork,turnOffer} from '../../../src/data/workRequest';
@@ -28,6 +29,7 @@ import {useWriting} from './useWriting';
 import {Projects,message,type Membership} from './Projects';
 import {Organize,type OutputType} from './Organize';
 import {WorkDialogs} from './WorkDialogs';
+import {NoteProgress,type ProgressDraft} from './NoteProgress';
 import {Publication} from './Publication';
 import './worknote.css';
 
@@ -50,6 +52,7 @@ export function WorkWorkspace({note,notes,openNote,back,formatting,progressId,op
  const travelQuestion=info.travelQuestion;
  const output=travelQuestion?'travel':chosenOutput;
  const [draft,write]=useState<ChatDraft>(()=>draftFor(key));
+ const [progress,record]=useState<(ProgressDraft&{source?:ChatDraft})>();
  const [cursor,point]=useState(paper.blocks.at(-1)?.id||'');
  const [focus,fullscreen]=useState(false),[solo,collapse]=useState(false),[showChat,onChat]=useState(!!job||!!draft.remarks?.length);
  const narrow=useMemo(()=>matchMedia('(max-width:800px)'),[]);
@@ -152,7 +155,7 @@ export function WorkWorkspace({note,notes,openNote,back,formatting,progressId,op
    const turn=studio.turns.find(m=>m.id===id),o=turn&&turnOffer(turn,paper);
    if(!o)return;
    last.current=id;
-   if(format||progressId&&!arrived.current||focus||solo||dialog||tab||sent.current<w.modifiedAt.current.time||!!pending&&pending.id!==o.id){
+   if(format||progressId&&!arrived.current||focus||solo||dialog||progress||tab||sent.current<w.modifiedAt.current.time||!!pending&&pending.id!==o.id){
      notify(id);return;
    }
    setPending(o);go('pending');
@@ -215,8 +218,19 @@ export function WorkWorkspace({note,notes,openNote,back,formatting,progressId,op
    update({text:draft.text,remarks:v});side.chat();
    requestAnimationFrame(()=>document.getElementById('qd-remark-'+(v.length-1))?.focus());
  }
+ async function saveProgress(entry:ProgressEntry){
+   if(!progress||locked)return;
+   const offer=manualProgress(entry,info.owner,progress.quote);
+   await w.apply(offer,ids=>{
+     if(progress.source&&currentDraft.current===progress.source)
+       update(progress.quote?{...progress.source,quote:undefined,action:undefined}:{text:''});
+     record(undefined);
+     if(format)formattingOpen(false);
+     if(ids.length){point(ids[0]);revealBlock(ids[0])}
+   },{onError:e=>{throw e},flushLayout:format?formatting.flush:undefined});
+ }
  function suggest(s:string,k?:string,q?:Quote){
-   if(s==='写进展'){update({text:k??draft.text,action:'progress',quote:q});askFocus();return}
+   if(s==='写进展'||s==='把这段记为进展'){record({text:k||'',quote:q});return}
    if(q){void send({text:s,quote:q});return}
    update({...draft,action:k as WorkAction});askFocus();
  }
@@ -224,6 +238,10 @@ export function WorkWorkspace({note,notes,openNote,back,formatting,progressId,op
    const question=d.text.trim()||(d.remarks?.length?generalReview:'');
    if(guard.current||locked||job||!question)return;
    const conversational=!d.remarks?.length&&!d.quote&&!d.action&&!reference;
+   if(!reference&&!d.remarks?.length&&!d.direct&&!d.channel&&(d.action==='progress'&&d===draft||
+     conversational&&progressCommand(question))){
+     record({text:progressText(d.text),quote:d.quote,source:d});return;
+   }
    const next=conversational&&!d.direct&&channelSwitch(question);
    if(next){update({text:'',channel:next==='auto'?undefined:next});askFocus();return}
    guard.current=true;
@@ -303,7 +321,11 @@ export function WorkWorkspace({note,notes,openNote,back,formatting,progressId,op
     {focus&&pinTurn&&<Pinned m={pinTurn} exit={returnChat} unpin={()=>void patch({pin:undefined}).catch(alert)} link={source}/>}
     <Chat hidden={focus||solo} n={n} suggested={studioRoute(draft.text,studio).channel} organize={organize} go={go} draft={draft} update={update} hide={()=>collapse(true)} open={open} link={source} preview={preview} locate={locate} job={job} send={send}
      pin={pin=>{void patch({pin}).catch(alert);fullscreen(true);onChat(false);sourceTab(false)}}
-     pick={action=>{if(draft.remarks?.length){toast('请先发送或移除标记');return}update({...draft,action,channel:undefined,direct:undefined});askFocus()}}
+     pick={action=>{
+       if(draft.remarks?.length){toast('请先发送或移除标记');return}
+       if(action==='progress'){record({text:progressText(draft.text),quote:draft.quote,source:draft});return}
+       update({...draft,action,channel:undefined,direct:undefined});askFocus();
+     }}
      omit={key=>void saveProject({owner:info.owner,refs:info.refs.filter(a=>a.key!==key)}).catch(alert)}/>
     {!focus&&!solo&&<div className="resizer" role="separator" aria-label="调整对话宽度" aria-orientation="vertical" tabIndex={0} aria-valuemin={280} aria-valuemax={620} aria-valuenow={width||382} onKeyDown={e=>{if(e.key.startsWith('Arrow')){e.preventDefault();resize(Math.max(280,Math.min(620,(width||382)+(e.key==='ArrowLeft'?-25:25))))}}} onDoubleClick={()=>resize(0)}
      onPointerDown={e=>{e.preventDefault();e.currentTarget.setPointerCapture(e.pointerId)}} onPointerMove={e=>{if(e.currentTarget.hasPointerCapture(e.pointerId))resize(Math.max(280,Math.min(innerWidth*.48,620,e.clientX-e.currentTarget.parentElement!.getBoundingClientRect().x)))}}/>}
@@ -315,7 +337,8 @@ export function WorkWorkspace({note,notes,openNote,back,formatting,progressId,op
   {(dialog==='project'||dialog==='references')&&<Projects current={info} references={dialog==='references'} close={close} save={saveProject} skip={note.id}/>}
   <WorkDialogs dialog={dialog} openTask={openTask&&((project,task)=>leave(()=>{close();openTask(project,task)}))} n={n} close={close} open={open} links={links} go={go} roll={roll} saved={note} retry={id=>void w.exclusive(()=>w.sync(id))}
    cancelDelivery={id=>void changeWork(note.id,v=>{const d=v.deliveries?.[id];if(d&&!d.done)d.cancelled=true}).catch(alert)}
-   withdraw={all=>{close();void w.roll(false,all)}} format={()=>leave(()=>{close();formattingOpen(true)})} suggest={s=>{close();suggest('写进展',s)}}/>
+   withdraw={all=>{close();void w.roll(false,all)}} format={()=>leave(()=>{close();formattingOpen(true)})} suggest={task=>{close();record({text:'',task})}}/>
+  {progress&&<NoteProgress notes={notes} directory={dir} initial={progress} title={paper.title} owner={info.owner} close={()=>record(undefined)} save={saveProgress}/>}
   </div>
   {publication&&<Publication note={publication} project={owner?.group||owner?.title} close={()=>previewFile(undefined)}/>}
   {output&&<Organize kind={output} note={note} clips={output==='travel'&&!usesPriorMaterial(travelQuestion??draft.text)?[]:undefined}

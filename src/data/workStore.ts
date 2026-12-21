@@ -1,11 +1,42 @@
-import {editStudio} from './studioStore';
+import {createStudio,editStudio} from './studioStore';
+import type {Studio} from './travelStudio';
 import {updateNote,type KnowledgeNote} from './knowledgeNotes';
-import {scopeKey,type WorkInfo,type WorkOffer,type WorkUpdate} from './workNote';
+import {newBlock,scopeKey,type WorkInfo,type WorkOffer,type WorkQuote,type WorkScope,type WorkUpdate} from './workNote';
 import {paperText,stampPaper,type Paper} from './workPaper';
 import {combineUpdates,writingDirectory,type WorkTarget} from './projections/workWriting';
 import type {WorkdeckDataSource} from './repository';
 
 type Source=Pick<WorkdeckDataSource,'listProjects'|'addTaskInput'|'collaborate'>;
+export type ProgressEntry={text:string;targets:WorkTarget[]};
+
+/** A manual entry has no Agent turn. Preserve the chosen identities, their
+ * versions and the author's exact paragraph through the existing delivery log. */
+export function manualProgress({text,targets}:ProgressEntry,owner?:WorkScope,quote?:WorkQuote):WorkOffer{
+ text=text.trim();
+ if(!text||text.length>2000)throw Error('进展限 1 到 2000 字。');
+ if(quote&&(quote.range.trim()!==text||!targets.length))throw Error('请选择要同步原句的任务。');
+ const parts=targets.map(t=>({text,task:t.key,version:t.version,selected:true,key:crypto.randomUUID()}));
+ return {id:crypto.randomUUID(),data:newBlock('progress',text),owner:scopeKey(owner),matched:text,
+   to:{label:'文末',after:''},parts,sync:!!parts.length,alsoBody:!quote,fromBody:quote};
+}
+
+/** Persist the source and all selected targets together before the first project
+ * write. A restart or partial failure resumes from this note, never a new one. */
+export async function captureProgress(api:Source,blank:KnowledgeNote,entry:ProgressEntry,title:string,
+ membership:Pick<WorkInfo,'owner'|'refs'>,clips:Studio['clips']){
+ const offer=manualProgress(entry,membership.owner);
+ const updates=syncItems(offer,scopeKey(membership.owner));
+ const info:WorkInfo={owner:membership.owner,refs:membership.refs};
+ if(updates.length){
+   await checkDelivery(api,updates,blank.id);
+   info.deliveries={[offer.id]:{updates}};
+   info.adopted={[offer.id]:[offer.data.id]};
+ }
+ const progressTitle=title|| (entry.targets.length===1?entry.targets[0].title.slice(0,52)+' · 进展':
+   new Intl.DateTimeFormat('zh-CN',{month:'long',day:'numeric'}).format(new Date(blank.createdAt))+'工作进展');
+ const note=await createStudio(blank,offer.data.text,false,{progressTitle,block:{...offer.data,turn:offer.id}},undefined,clips,undefined,info);
+ return {note,delivery:updates.length?offer.id:undefined};
+}
 export const syncItems=(o:WorkOffer,owner:string)=>{
  if(o.data.type!=='progress'||!o.sync)return [];
  if(owner!==o.owner||o.matched!==o.data.text)throw Error('进展或项目已经更改。请重新识别再同步。');

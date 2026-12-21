@@ -200,7 +200,10 @@ export function adopt(p:Paper,o:WorkOffer):Paper{
        if(blocks.some(b=>b.id===a.id))a.id=crypto.randomUUID();
        ids.push(a.id);
      }
-     blocks.splice(i+1,0,...add);
+     // The blank editor has one caret host. A first progress entry occupies
+     // that space, without prepending a phantom empty paragraph.
+     if(o.data.type==='progress'&&blocks.length===1&&blocks[0].type==='p'&&!blocks[0].text)blocks.splice(0,1,...add);
+     else blocks.splice(i+1,0,...add);
    }
  }else if(o.fromBody)ids.push(o.fromBody.id);
  paperText(blocks);

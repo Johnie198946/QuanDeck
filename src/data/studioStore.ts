@@ -5,11 +5,11 @@ import {cardMarkdown,sentenceBlock,type SentenceFields} from './sentenceCards';
 import {hasSecret} from './chat/privacy';
 import {isLocalOnly} from './chat/commands';
 import {channelEdition,editionChannel,mentionsLastAnswer,requestedChannel,type ChatChannel} from './chat/channels';
-import {readPaper,stampPaper} from './workPaper';
+import {markdown,readPaper,stampPaper} from './workPaper';
 import {makeOffer,type WorkInput} from './workRequest';
 import {acceptsLastDraft,itineraryAction,sameTripOwner,sameTripRequest,tripOwner} from './tripContinuity';
 import {checkReference,referenceContext,type NoteReference} from './noteDiscussion';
-import type {WorkAction,WorkInfo} from './workNote';
+import type {WorkAction,WorkInfo,WorkBlock} from './workNote';
 import {publicImageLink} from './outcomePictures';
 import {desktopHost} from '../integration/desktop';
 import {watchNoteProgress} from '../integration/assistantQuestions';
@@ -25,6 +25,7 @@ import {adoptedPhotoPass,appendIdeaPhotos,canFinishInBackground,placePreview,wit
 import {studioFlightInput} from './studioFlights';
 import {withFlightHistory} from './studioFlightHistory';
 import {decidedRoute} from './studioIntents';
+import {captureHeading} from './studioCapture';
 import {detachedTime} from './guideRecovery';
 import {rescheduleDay,reviewDay,fixedReason,type ShiftOptions} from './dayReflow';
 import {scheduleEntry,rideConflict,invalidateService,plannedVisits,availableTime,routeArrival} from './studioSchedule';
@@ -91,22 +92,23 @@ export async function stopStudio(noteId:string,request?:string){
   if(job.controller)job.controller.abort();
   else await desktopHost()?.stopAssistant?.(job.id);
 }
-export async function createStudio(blank:KnowledgeNote,text:string,travel:boolean,record=false,format?:Studio['format'],clips:Studio['clips']=[],card?:SentenceFields,work?:WorkInfo,trip?:TripBrief,original?:KnowledgeNote){
+type Recording=boolean|'capture'|{progressTitle:string;block:WorkBlock};
+export async function createStudio(blank:KnowledgeNote,text:string,travel:boolean,record:Recording=false,format?:Studio['format'],clips:Studio['clips']=[],card?:SentenceFields,work?:WorkInfo,trip?:TripBrief,original?:KnowledgeNote){
   const seed=text.trim();
   if(!seed||seed.length>6000)throw Error('请输入 1 至 6000 字。');
   const first=seed.split('\n')[0].trim();
   // Promote only a standalone title. Keep the complete input in studio.seed.
   const series=seed.split(/\r?\n/);
-  const titleLine=record&&!card&&series.length>1&&first.length<=60&&
-    (/^#\s+\S/.test(first)||(!/[。！？；…：:,.，!?]$/.test(first)&&/(?:策划|计划|策略|备忘|洞察|分析|报告|汇报|笔记|方案|复盘|记录|纪要|手册|提案|总结|大纲|行程|清单|进展|提纲|安排|规范|设计|日程)$/.test(first)));
+  const progress=typeof record==='object'?record:undefined;
+  const titleLine=record&&!progress&&!card&&(series.length>1||record==='capture')&&captureHeading(seed);
   const name=trip?[trip.destination,trip.days?trip.days+' 天旅行计划':'旅行计划'].join(' · '):card?.design?.title&&(!seed.includes('\n')||first.length>36)?card.design.title:titleLine?first.replace(/^#\s+/,''):first;
-  const initial=titleLine?series.slice(1).join('\n').replace(/^\n+/,''):seed;
+  const initial=progress?markdown(progress.block):titleLine?series.slice(1).join('\n').replace(/^\n+/,''):seed;
   const copy=record&&original&&work?.sourceNote?.id===original.id?original:undefined;
   const body=copy?copy.body:record?[card?cardMarkdown(sentenceBlock(card)):initial,...clips.map(c=>[c.title,c.url,c.body].filter(Boolean).join('\n'))].join('\n\n'):seed;
   if(body.length>50000)throw Error('卡片和素材超过笔记长度，请缩短后再试。');
   const draft=record?{manual:true,fromExisting:true}:{};
   const planning=trip?{trip:checkedBrief(trip),planning:true,...trip.start&&trip.days&&{dates:{start:trip.start,days:trip.days}}}:{};
-  const note:KnowledgeNote={...blank,body,title:copy?copy.title.slice(0,52)+' · '+(format||'新稿'):name.slice(0,titleLine?60:36),studio:{...newStudio(seed,travel&&!record),format,clips,...draft,...planning,
+  const note:KnowledgeNote={...blank,body,title:progress?.progressTitle||(copy?copy.title.slice(0,52)+' · '+(format||'新稿'):name.slice(0,titleLine?60:36)),studio:{...newStudio(seed,travel&&!record),format,clips,...draft,...planning,
     ...record||work?{work:work||{refs:[]}}:{}}};
   if(!trip&&note.studio?.work)stampPaper(note.studio.work,readPaper(note),note.revision);
   await mutateKnowledge(library=>{

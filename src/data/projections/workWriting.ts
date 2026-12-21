@@ -13,6 +13,11 @@ export type WorkTarget={
 export type WorkProject={id:string;title:string;group:string;scope:WorkScope;materials:WorkReference[]};
 export type WorkDirectory={projects:WorkProject[];tasks:WorkTarget[]};
 function excerpt(t:string,n=540){return t.trim().replace(/(?:data|file|attachment|blob):[^\s)]+/g,'').slice(0,n)}
+export function taskReference(t:WorkTarget,point?:WorkTarget['progress'][number]):WorkReference{
+ return {key:JSON.stringify([scopeKey(t.owner),point?.id||t.task]),project:t.owner.project,
+   title:[t.project,t.group].filter(Boolean).join(' / '),label:point?t.title:'任务 · '+t.title,
+   text:excerpt(point?.text??t.goal),stamp:point?.at||String(t.version||0)};
+}
 export function writingDirectory(snapshots:Snapshot[],notes:KnowledgeNote[]):WorkDirectory{
  const projects:WorkProject[]=[],tasks:WorkTarget[]=[];
  for(const s of snapshots){
@@ -41,11 +46,12 @@ export function writingDirectory(snapshots:Snapshot[],notes:KnowledgeNote[]):Wor
        const {task,state,label,personal,done}=row;
        const progress=writtenProgress(task);
        const last=progress.at(-1);
-       if(last)add(last.id,task.title,last.text,last.at);
        const goal=String(row.goal||task.title);
-       add(task.id,'任务 · '+task.title,goal,String(state?.version||0));
-       tasks.push({key:taskKey(project,task.id),task:task.id,owner:scope,title:task.title,project:s.project.name,group:g.id?g.name:'',
-         status:label,version:state?.version,personal,done,progress,goal});
+       const target={key:taskKey(project,task.id),task:task.id,owner:scope,title:task.title,project:s.project.name,group:g.id?g.name:'',
+         status:label,version:state?.version,personal,done,progress,goal};
+       tasks.push(target);
+       const entries=last?[taskReference(target,last),taskReference(target)]:[taskReference(target)];
+       materials.push(...entries.filter(entry=>entry.text));
      }
      projects.push({id,title,group,scope,materials});
    }

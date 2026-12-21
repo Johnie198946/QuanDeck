@@ -1,4 +1,4 @@
-import {inScope,pathFor} from '../../../src/data/projections/workWriting';
+import {inScope,type WorkTarget} from '../../../src/data/projections/workWriting';
 import {paperText} from '../../../src/data/workPaper';
 import {readableDocument} from '../../../src/data/documentText';
 import {editStudio} from '../../../src/data/studioStore';
@@ -14,7 +14,7 @@ type DialogProps={
  openTask?:(project:string,task:string)=>void;
  dialog?:DialogType;n:Note;close:()=>void;open:(m:DialogType)=>void;links:WorkLink[];go:(id:string)=>void;
  roll:(redo:boolean)=>void;withdraw:(tasks:boolean)=>void;saved:KnowledgeNote;format:()=>void;
- retry:(id:string)=>void;cancelDelivery:(id:string)=>void;suggest:(s:string)=>void;
+ retry:(id:string)=>void;cancelDelivery:(id:string)=>void;suggest:(task?:WorkTarget)=>void;
 };
 export function WorkDialogs({dialog,openTask,n,close,open,links,go,roll,withdraw,saved,format,retry,cancelDelivery,suggest}:DialogProps){
  const {toast}=useWorkdeck();
@@ -34,7 +34,7 @@ export function WorkDialogs({dialog,openTask,n,close,open,links,go,roll,withdraw
    const associated=n.tasks.filter(t=>t.progress.some(p=>p.noteId===n.id));
    const options=[...associated,...n.tasks.filter(t=>!associated.includes(t)&&inScope(t,n.project))];
    const retries=Object.entries(n.info.deliveries||{}).filter(([,v])=>!v.done&&!v.cancelled);
-   return <Modal title="项目任务" onClose={close} foot={<><button onClick={()=>open('project')}><I n="folder"/>选择项目</button><span className="grow"/><button className="primary" onClick={()=>suggest('')}><I n="pencil" size={15}/>写进展</button></>}>
+   return <Modal title="项目任务" onClose={close} foot={<><button onClick={()=>open('project')}><I n="folder"/>选择项目</button><span className="grow"/><button className="primary" onClick={()=>suggest()}><I n="pencil" size={15}/>写进展</button></>}>
     {retries.map(([id,v])=><div className="stackBox" key={id}><b>同步未完成</b>
      {v.updates.map(x=><p key={x.key}>{x.text} · {n.tasks.find(t=>t.key===x.task)?.title||'任务不可用'}</p>)}
      <small>已写入的进展会保留，重试不会重复添加。</small>
@@ -44,7 +44,7 @@ export function WorkDialogs({dialog,openTask,n,close,open,links,go,roll,withdraw
       <div className="line"><I n="folder"/><small>{[t.project,t.group].filter(Boolean).join(' / ')}</small><span className="grow"/><small>{t.status}</small></div>
       <b>{t.title}</b>
       {t.progress.filter(p=>p.noteId===n.id).map(p=><div className="logged" key={p.id}><small><I n="check" size={12}/> 来自本文 · {new Date(p.at).toLocaleString('zh-CN')}</small><p>{p.text}</p></div>)}
-      <div className="line"><button className="hintAct" onClick={()=>suggest(pathFor(t)+'，')}><I n="pencil" size={14}/>补充进展</button>
+      <div className="line"><button className="hintAct" onClick={()=>suggest(t)}><I n="pencil" size={14}/>补充进展</button>
        {openTask&&<button className="hintAct" onClick={()=>openTask(t.owner.project,t.task)}>打开项目任务<I n="external" size={14}/></button>}</div>
     </section>)}
    </Modal>

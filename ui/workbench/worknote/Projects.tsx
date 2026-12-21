@@ -2,6 +2,7 @@ import {useState,useMemo,useEffect} from 'react';
 import {I,Modal} from './common';
 import {scopeKey,type WorkScope,type WorkInfo,type WorkReference} from '../../../src/data/workNote';
 import {writingDirectory} from '../../../src/data/projections/workWriting';
+import {writingWeek} from '../../../src/data/projections/writingWeek';
 import {readKnowledge} from '../../../src/data/knowledgeStore';
 import type {KnowledgeNote} from '../../../src/data/knowledgeNotes';
 import {useWorkdeck} from '../../../src/state/WorkdeckContext';
@@ -19,9 +20,12 @@ export function Projects({current,references,close,save,skip}:{current:Membershi
    let live=true;void Promise.all([api.listProjects(),readKnowledge()]).then(([s,lib])=>{if(live){update(s);setNotes(lib.notes.filter(x=>x.id!==skip))}}).catch(e=>{if(live)warn(message(e))});
    return ()=>{live=false};
  },[api,skip]);
- const all=useMemo(()=>writingDirectory(projects,notes).projects,[projects,notes]);
+ const [lastWeek,filterWeek]=useState(false);
+ const directory=useMemo(()=>writingDirectory(projects,notes),[projects,notes]);
+ const week=useMemo(()=>lastWeek?writingWeek(directory,projects,notes):undefined,[lastWeek,directory,projects,notes]);
+ const all=directory.projects;
  const match=query.trim().toLowerCase();
- const visible=all.filter(p=>[p.title,p.group,...mode?p.materials.flatMap(m=>[m.label,m.text]):[]].join(' ').toLowerCase().includes(match));
+ const visible=(week?.projects||all).filter(p=>(!week||!mode||p.materials.length)&&[p.title,p.group,...mode?p.materials.flatMap(m=>[m.label,m.text]):[]].join(' ').toLowerCase().includes(match));
  const toggle=(ref:WorkReference)=>{
    if(refs.some(r=>r.key===ref.key))setRefs(refs.filter(r=>r.key!==ref.key));
    else if(refs.length>=6)warn('每次最多选择 6 份摘录。');
@@ -49,7 +53,7 @@ export function Projects({current,references,close,save,skip}:{current:Membershi
      if(!sub)throw Error('请刷新后选择新建的子项目。');
      scope={project:parent,sub:sub.id};
    }
-   await refreshProjects();update(await api.listProjects());select(scope);edit('');create(false);search('');
+   await refreshProjects();update(await api.listProjects());select(scope);edit('');create(false);search('');filterWeek(false);
  }
  return <Modal title="项目与参考资料" onClose={()=>!busy&&close()} foot={<><small>{mode?'已选 '+refs.length+' 份材料':'归属和参考资料分别保存'}</small><span className="grow"/><button onClick={close} disabled={busy}>取消</button>
    <button className="primary" disabled={busy||creating} onClick={()=>void run(async()=>{await save({owner,refs});close()})}>确认</button></>}>
@@ -59,9 +63,11 @@ export function Projects({current,references,close,save,skip}:{current:Membershi
    <p className="helper">{mode?'只带入选中的摘录，保留笔记原来的归属。已发送的对话不会随移除而删除。':'把这篇笔记放进一个项目、子项目，或先保存为个人笔记。'}</p>
    {error&&<p className="warn" role="alert">{error}</p>}
    {mode&&!!refs.length&&<div className="included">{refs.map(r=><button key={r.key} onClick={()=>toggle(r)} title={'移除 '+r.label}><span>{r.label}</span><I n="close" size={12}/></button>)}</div>}
-   <label className="find"><I n="search"/><input placeholder={mode?'搜索项目或摘录':'搜索项目或子项目'} value={query} aria-label="搜索项目" onChange={e=>search(e.target.value)}/></label>
+   <div className="workFilter"><label className="find"><I n="search"/><input placeholder={mode?'搜索项目或摘录':'搜索项目或子项目'} value={query} aria-label="搜索项目" onChange={e=>search(e.target.value)}/></label>
+    <button type="button" aria-pressed={lastWeek} onClick={()=>{filterWeek(!lastWeek);browse('')}}>上周有记录</button></div>
+   {week&&<small>{week.start} 至 {week.end}</small>}
    <div className="tree">
-    {!mode&&!query&&<button aria-pressed={!owner} onClick={()=>select(undefined)}><I n="user"/>个人笔记<span className="grow"/>{!owner&&<I n="check"/>}</button>}
+    {!mode&&!query&&!week&&<button aria-pressed={!owner} onClick={()=>select(undefined)}><I n="user"/>个人笔记<span className="grow"/>{!owner&&<I n="check"/>}</button>}
     {visible.map(p=>{
       const open=active===p.id||!!query&&visible.length===1;
       const chosen=scopeKey(owner)===p.id;
@@ -78,7 +84,7 @@ export function Projects({current,references,close,save,skip}:{current:Membershi
        })}
       </div>;
     })}
-    {!visible.length&&<p className="helper">没有匹配的项目。</p>}
+    {!visible.length&&<p className="helper">{week?'上周没有匹配记录，可取消筛选查看全部项目。':'没有匹配的项目。'}</p>}
    </div>
    {!mode&&(creating?<form className="stackBox" onSubmit={e=>{e.preventDefault();void run(add)}}>
     <input aria-label="新项目名称" autoFocus placeholder="项目名称" value={title} maxLength={80} onChange={e=>edit(e.target.value)}/>
