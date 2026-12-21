@@ -5,7 +5,7 @@ export interface AgentProfileRecord extends ConnectionInput { scope?: 'applicati
 export function reusableAgentProfiles(value: unknown) {
   const records: AgentProfileRecord[] = Array.isArray(value) ? value.filter(record => record && Object.prototype.hasOwnProperty.call(TOOL_LABELS, record.tool) && typeof record.projectPath === 'string' && (!record.agentId || typeof record.agentId === 'string')) : [];
   const profiles: AgentProfileRecord[] = [], conflicts: string[] = [];
-  const signature = (record: AgentProfileRecord) => JSON.stringify([record.tool, record.binary || '', record.nodePath || '', record.provider || '', record.model || '', record.dshModelSource?.profile || '', record.dshModelSource?.revision || '']);
+  const signature = (record: AgentProfileRecord) => JSON.stringify([record.tool, record.binary || '', record.nodePath || '', !!record.codexSystemProxy, record.provider || '', record.model || '', record.dshModelSource?.profile || '', record.dshModelSource?.revision || '']);
   for (const id of new Set(records.map(record => record.agentId || record.tool))) {
     const group = records.filter(record => (record.agentId || record.tool) === id);
     const explicit = group.filter(record => record.scope === 'application');

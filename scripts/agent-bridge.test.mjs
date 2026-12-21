@@ -43,6 +43,23 @@ function fixture(overrides = {}) {
   return { service, opened, calls };
 }
 
+test('the Mac proxy setting is scoped to one verified Codex connection and accepts no arbitrary values', async()=>{
+  let saved;
+  const {service}=fixture({saveConnections:rows=>{saved=rows}});
+  const input={tool:'codex',projectPath:'/work'};
+  try{
+    const direct=await service.test(input);
+    const system=await service.test({...input,codexSystemProxy:true});
+    assert.notEqual(direct.connectionId,system.connectionId);
+    assert.equal((await service.test(input)).connectionId,direct.connectionId);
+    assert.equal(system.codexSystemProxy,true);
+    assert.equal(saved.find(c=>c.connectionId===system.connectionId).codexSystemProxy,true);
+    assert.equal(saved.find(c=>c.connectionId===direct.connectionId).codexSystemProxy,undefined);
+    await assert.rejects(service.test({...input,codexSystemProxy:'custom'}),/系统代理/);
+    await assert.rejects(service.test({...input,tool:'dsh',codexSystemProxy:true}),/系统代理/);
+  }finally{await service.runtime.close()}
+});
+
 test("detect installation/version without login secrets", async () => {
   const { service } = fixture(); const result = await service.tools();
   assert.equal(result.tools[0].version, "0.161.0");

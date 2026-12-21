@@ -1,6 +1,31 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { codexThreadUrl, openCodexDesktop } from './codex-source.mjs';
+import { codexThreadUrl, openCodexDesktop, preferredCodex } from './codex-source.mjs';
+test('automatic selection prefers a newer signed local App Server and ignores unavailable or incompatible copies',async()=>{
+  const cli='/bin/codex', bundle='/fake/Codex.app/Contents/Resources/codex';
+  const seen=[];
+  const run=async (outside,inside,help='--stdio')=>{
+    seen.length=0;
+    return preferredCodex(outside ? cli : null,async (binary,args)=>{
+      seen.push([binary,...args]);
+      if(args.join(' ')==='app-server --help')return {stdout:binary===cli?'--stdio':help};
+      assert.deepEqual(args,['--version']);
+      return {stdout:'codex-cli '+(binary===cli?outside:inside)};
+    },{platform:'darwin',apps:['fake','unsigned'],bundledEntry:async app=>{
+      if(app==='unsigned')throw Error('bad signature');
+      return bundle;
+    }});
+  };
+  assert.equal(await run('0.99.0','0.100.0-alpha.1'),bundle);
+  assert.ok(seen.every(([binary])=>binary===cli||binary===bundle));
+  assert.equal(await run('0.100.0','0.100.0-alpha.1'),cli);
+  assert.equal(await run('0.100.0','0.100.0'),cli);
+  assert.equal(await run('0.100.0','0.101.0','no protocol'),cli);
+  assert.equal(await run(null,'0.100.0'),bundle);
+  assert.equal(await run(null,'0.100.0','no protocol'),null);
+  assert.equal(await preferredCodex(cli,()=>assert.fail(),{platform:'win32'}),cli);
+});
+
 const ID = '019a7d11-6213-7110-9279-000000000001';
 const info = { CFBundleIdentifier: 'com.openai.codex', CFBundleExecutable: 'ChatGPT', CFBundleURLTypes: [{ CFBundleURLSchemes: ['codex'] }] };
 test('native URL is exact and cannot contain prompt, path or shell arguments', () => {

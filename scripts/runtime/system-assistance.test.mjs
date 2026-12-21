@@ -44,6 +44,20 @@ test('system timeout has explicit unknown acceptance and never resends the same 
   assert.equal(driver.listRuns().length, 0);
  } finally { await driver.close(); }
 });
+test('an acknowledged connectivity retry gets bounded grace without dispatching a second hello',async()=>{
+ const driver=createRuntimeDriver({getConnection:()=>connection});
+ try {
+  const request={...input,kind:'connectivity',waitForReconnect:true,prompt:'RETRY_TIMEOUT',timeoutMs:1000};
+  const pending=driver.assist(request);
+  const repeated=driver.assist(request);
+  const [a,b]=await Promise.allSettled([pending,repeated]);
+  assert.equal(a.status,'rejected');
+  assert.equal(a.reason.code,'SYSTEM_TIMEOUT');
+  assert.equal(a.reason.retryGraceUsed,true);
+  assert.equal(a.reason.acceptance,'unknown');
+  assert.equal(a.reason,b.reason);
+ } finally {await driver.close();}
+});
 test('closing driver cancels system inference promptly instead of waiting for the request timeout',async()=>{
  const driver=createRuntimeDriver({getConnection:()=>connection});const pending=driver.assist({...input,prompt:'TIMEOUT',timeoutMs:90000}).catch(error=>error);await new Promise(resolve=>setTimeout(resolve,60));const start=Date.now();await driver.close();const result=await pending;assert.equal(result.code,'SYSTEM_INTERRUPTED');assert(Date.now()-start<1500);assert.equal(driver.listRuns().length,0);
 });

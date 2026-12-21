@@ -120,8 +120,14 @@ test('retesting an existing DSH project with source defaults clears old override
  }
 });
 
-const { diagnoseConnection, connectionDiagnosticReport } = require(path.join(dir, 'src/integration/connectionDiagnostics.js'));
+const { codexProgramLabel, diagnoseConnection, connectionDiagnosticReport } = require(path.join(dir, 'src/integration/connectionDiagnostics.js'));
 test('connection diagnostics distinguish SDK startup, model reply and local service failures',()=>{
+ assert.equal(codexProgramLabel('/Applications/ChatGPT.app/Contents/Resources/codex-cli/bin/codex','1.4.0'),'ChatGPT 内置 Codex · 1.4.0');
+ assert.equal(codexProgramLabel('/bin/codex'),'独立 Codex 程序');
+ assert.equal(diagnoseConnection('reply','读取 Codex 模型列表超时','codex').code,'CODEX_CATALOG_TIMEOUT');
+ assert.equal(diagnoseConnection('reply','暂时无法核对 Codex 模型列表','codex').code,'CODEX_UNVERIFIED');
+ assert.equal(diagnoseConnection('reply','不支持所选推理强度','codex').code,'CODEX_EFFORT');
+ assert.equal(diagnoseConnection('reply','当前 Codex 连接缺少所选模型，无法确认唯一的默认模型','codex').code,'MODEL_UNAVAILABLE');
  assert.equal(diagnoseConnection('handshake',new Error('无法读取 DSH 的默认模型'),'dsh').code,'SDK_MODEL');
  assert.equal(diagnoseConnection('handshake',new Error('此命令行包装器不能安全接收任务参数'),'dsh').code,'CLI_LAUNCHER');
  assert.equal(diagnoseConnection('reply',new Error('未连通，回复超时，请稍后重试'),'dsh').stage,'reply');

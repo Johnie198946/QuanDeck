@@ -17,6 +17,32 @@ function bufferedChannel(name) {
     return () => listeners.delete(listener);
   };
 }
+// A one-shot responder is bound to its own transferred port. No generic
+// renderer IPC, source tokens or native handles are exposed to React.
+let showQuestion;
+ipcRenderer.on('agent-question',(event,question)=>{
+  const port=event.ports[0];
+  if(!port)return;
+  const listener=showQuestion;
+  if(!listener){port.close();return}
+  let active=true;
+  const close=()=>{
+    if(!active)return;
+    active=false;
+    if(listener===showQuestion)listener({id:question.id,closed:true});
+    port.close();
+  };
+  const reply=result=>{
+    if(!active||listener!==showQuestion)return;
+    try{port.postMessage(result)}finally{close()}
+  };
+  port.onmessage=close;
+  port.onmessageerror=close;
+  port.addEventListener('close',close);
+  port.start();
+  try{listener(question,reply)}catch{close()}
+});
+
 // Only the request that asked for a studio plan receives a photo check.
 // Never hand a page the transferred port or general access to ipcRenderer.
 const studioChecks=new Map();
@@ -203,6 +229,10 @@ contextBridge.exposeInMainWorld('quandeckDesktop', {
   compareTaskAgents: input => ipcRenderer.invoke('task-compare:run', input),
   command: (name, args) => ipcRenderer.invoke('command', name, args),
   onProjectChanges: callback => on('snapshot-invalidated', callback),
+  onAgentQuestion: listener=>{
+    showQuestion=listener;
+    return ()=>{if(showQuestion===listener)showQuestion=undefined};
+  },
   onStorageError: callback => on('storage-error', callback), onSnapshot: callback => on('snapshot', callback), onNavigate, onTrayAction, onExternalCollect,
   ...(process.platform === 'darwin' && {
     externalSelectionAccessibility: prompt => ipcRenderer.invoke('selection-toolbar-accessibility',prompt),

@@ -6,12 +6,12 @@ import { createRuntimeDriver } from './driver.mjs';
 
 // A silent App Server peer: after an answer it deliberately emits no progress event.
 // This reproduces the native UI bug that ordinary fast-finishing fixtures conceal.
-async function harness({relay=false, failure, expectFailure=false, modelProvider, onModelFallback}={}) {
+async function harness({relay=false, failure, expectFailure=false, modelProvider, reasoningEffort, catalogEntry, onModelFallback}={}) {
   const writes = [];
   let child, onAnswer;
   const driver = createRuntimeDriver({
     onModelFallback,
-    ...(relay && {getCodexBrowserMode: ()=>'ego-lite',findEgoBrowser:()=>{ throw Error('Unexpected browser selection'); }}),
+    ...(relay && {markdownContext:async()=>{throw Error('unrequested vault read')},getCodexBrowserMode: ()=>'ego-lite',findEgoBrowser:()=>{ throw Error('Unexpected browser selection'); }}),
     getConnection: () => ({ connectionId: 'connection', tool: 'codex', binary: '/test/codex', projectPath: '/test/project', model: 'legacy-pin' }),
     spawnProcess() {
       child = new EventEmitter();
@@ -31,8 +31,8 @@ async function harness({relay=false, failure, expectFailure=false, modelProvider
         if (message.method === 'initialize') send({ id: message.id, result: {} });
         if (message.method === 'config/read') send({ id: message.id, result: { config: {} } });
         if (message.method === 'account/read') send({ id: message.id, result: { account: {type:'chatgpt'} } });
-        if (message.method === 'model/list') send({ id: message.id, result: { data: [{model:'fixture-model', isDefault:true}] } });
-        if (message.method === 'thread/start') send({ id: message.id, result: { thread: { id: 'thread' }, model:'agent-model', modelProvider } });
+        if (message.method === 'model/list') send({ id: message.id, result: { data: [catalogEntry ?? {model:'fixture-model', isDefault:true}] } });
+        if (message.method === 'thread/start') send({ id: message.id, result: { thread: { id: 'thread' }, model:'agent-model', modelProvider, reasoningEffort } });
         if (message.method === 'turn/start') {
           send({ id: message.id, result: { turn: { id: 'turn' } } });
           send({ method: 'turn/started', params: { threadId: 'thread', turn: { id: 'turn' } } });
@@ -112,6 +112,23 @@ test('an unavailable openai model uses only the account default, records its sou
   } finally {await h.close();}
 });
 
+test('the fallback task emits exactly one turn with compatible effort, original prompt and explicit notice', async t=>{
+  const previous=process.env.OPENAI_BASE_URL;
+  delete process.env.OPENAI_BASE_URL;
+  t.after(()=>{if(previous!==undefined)process.env.OPENAI_BASE_URL=previous});
+  const notices=[];
+  const h=await harness({relay:true,modelProvider:'openai',reasoningEffort:'persistent',onModelFallback:m=>notices.push(m),
+    catalogEntry:{model:'alt',isDefault:true,supportedReasoningEfforts:[{reasoningEffort:'low'}],defaultReasoningEffort:'low'}});
+  try {
+    const turns=h.writes.filter(m=>m.method==='turn/start');
+    assert.equal(turns.length,1);
+    assert.equal(turns[0].params.effort,'low');
+    assert.equal(turns[0].params.model,'alt');
+    assert.deepEqual(turns[0].params.input,[{type:'text',text:'Create the requested guide'}]);
+    assert.match(notices[0],/agent-model.*alt.*low/);
+  } finally {await h.close();}
+});
+
 test('two spaced account server rejections and stable missing model stop before submitting the task', async t => {
   const previous=process.env.OPENAI_BASE_URL;
   delete process.env.OPENAI_BASE_URL;
@@ -172,6 +189,8 @@ test('a note relay forwards the original prompt and resumes only the live reques
   try {
     const turns = () => h.writes.filter(message => message.method === 'turn/start');
     assert.equal(turns()[0].params.input[0].text, 'Create the requested guide');
+    assert.deepEqual(h.writes.find(message=>message.method==='thread/start').params,{cwd:'/test/project'});
+    assert.deepEqual(Object.keys(turns()[0].params).sort(),['input','threadId']);
     h.send({method:'item/completed',params:{threadId:'thread',item:{type:'agentMessage',id:'message',text:'浏览器可能会提示是否允许定位。'}}});
     assert.equal(h.read().status,'running');
     assert.ok(!h.read().events.some(event=>event.request));

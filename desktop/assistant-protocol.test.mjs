@@ -1,6 +1,30 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { questionRequest, questionAnswer, askWorkspaceChat, createAssistantRequests } from './app/assistant-protocol.mjs';
+import { EventEmitter } from 'node:events';
+import { askOnPort, questionRequest, questionAnswer, askWorkspaceChat, createAssistantRequests } from './app/assistant-protocol.mjs';
+
+test('interactive replies are bound to one transferred port and expire on cancellation or renderer close',async()=>{
+  function channel(){
+    const host=Object.assign(new EventEmitter(),{start(){},close(){this.closed=true},postMessage(data){this.last=data}});
+    return {port1:host,port2:{close(){this.closed=true}}};
+  }
+  const delivered=[];
+  const send=(question,port)=>delivered.push({question,port});
+  const controller=new AbortController();
+  const a=channel(),b=channel(),c=channel();
+  const first=askOnPort(a,send,{tool:'codex'},controller.signal);
+  const second=askOnPort(b,send,{tool:'claude'});
+  const third=askOnPort(c,send,{tool:'dsh'});
+  assert.equal(delivered[0].port,a.port2);
+  assert.notEqual(delivered[0].question.id,delivered[1].question.id);
+  controller.abort();
+  a.port1.emit('message',{data:'late'});
+  b.port1.emit('message',{data:'chosen'});
+  b.port1.emit('message',{data:'duplicate'});
+  c.port1.emit('close');
+  assert.deepEqual(await Promise.all([first,second,third]),[undefined,'chosen',undefined]);
+  for(const {port1} of [a,b,c]){assert.ok(port1.closed);assert.deepEqual(port1.last,{closed:true})}
+});
 
 const base = {
   requestId:'00000000-1111-4222-a333-444444444444', projectId:'p',

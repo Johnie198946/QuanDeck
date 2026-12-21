@@ -29,6 +29,33 @@ const day=(name='海边',events=[event('09:15','10:15')])=>({name,base:'镇上',
 const link='https://example.org/park';
 const base={answer:'乘公交到观景台',title:'周末安排',start:'2030-04-02',days:[day()],sources:[['s1','官网',link]]};
 
+test('direct chat sends the complete original message once, without a synthetic selection, project or travel contract',async()=>{
+  const text='  看看这句话。\n\n第二行照发  ', request={...input('note',text),direct:true};
+  const answer=JSON.stringify({answer:'任意',route:'travel',document:'无意修改',places:[['a','港口']],detail:'长'.repeat(6400)});
+  const sent=[],events=[];
+  const config=deps((req,emit)=>{
+    sent.push(req);
+    emit({stage:'accepted',sentPrompt:req.prompt});
+    emit({stage:'responding',text:'正在准备'});
+    return success(req,answer);
+  },{trip:true,projectMemory:'never include me',progress:e=>events.push(e),photos:assert.fail,evidence:assert.fail});
+  const reply=await composeStudio(request,config);
+  assert.equal(sent.length,1);
+  assert.equal(sent[0].agentRelay,true);
+  assert.equal(sent[0].prompt,text);
+  assert.equal(sent[0].outputSchema,undefined);
+  assert.equal(sent[0].noteThread.channel,'direct');
+  assert.equal(reply.shape.answer,answer);
+  assert.equal(reply.shape.document,'');
+  assert.deepEqual(reply.shape.places,[]);
+  assert.ok(events.some(e=>e.sent?.text===text));
+  assert.ok(events.some(e=>e.text==='正在准备'));
+  for(const extra of [{channel:'travel'},{work:{action:'talk'}},{context:'extra'},{interpret:{scope:'note'}},{mode:'plan'},{workspace:{}},{pictures:[]}]){
+    await assert.rejects(composeStudio({...request,...extra},config),/直接对话/);
+  }
+  assert.equal(sent.length,1);
+});
+
 test('typed discovery after tickets streams the original first pick, without a classification turn',async()=>{
   const q={...input('ideas','老港的晨光落在哪里最美？'),interpret:{scope:'trip',previous:'flights'}};
   const picks=[['钟楼码头','看旧船卸货','港区','码头','Clock Pier']];

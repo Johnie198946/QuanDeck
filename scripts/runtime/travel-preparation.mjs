@@ -3,10 +3,18 @@ import {tmpdir} from 'node:os';
 import path from 'node:path';
 import {codexSessionModel} from './codex-model.mjs';
 
-export async function startTravelSession(rpc,cwd){
+async function openThread(rpc,cwd){
   const session=await rpc.call('thread/start',{cwd,ephemeral:true});
   if(!session.thread?.id)throw Object.assign(Error('未能建立旅行会话。'),{code:'SYSTEM_RECEIPT_INVALID'});
+  return session;
+}
+
+async function checkedSession(rpc,cwd,session){
   return {threadId:session.thread.id,...await codexSessionModel(rpc,cwd,session)};
+}
+
+export async function startTravelSession(rpc,cwd){
+  return checkedSession(rpc,cwd,await openThread(rpc,cwd));
 }
 
 // One empty, short-lived Codex thread per desktop client. There is deliberately
@@ -46,11 +54,13 @@ export function createTravelPreparation({initializeRuntime,commandInvocation,spa
       onNotification:(method,params)=>{
         if(entry.active)entry.owner.onNotification(method,params);
         // Ignore startup notifications. A later account switch invalidates the unused thread.
-        else if(method==='account/login/completed'||(method==='account/updated'&&entry.opened))discard(entry);
+        else if(method==='account/login/completed'||(entry.opened&&(method==='account/updated'||method==='config/changed')))discard(entry);
       },
     });
     if(entry.disposed)return;
-    const session=await startTravelSession(rpc,cwd);
+    // Defer model/account verification until claim. No cached choice can
+    // authorize a later turn, and a failed preflight cannot trigger a resend.
+    const session=await openThread(rpc,cwd);
     entry.opened=true;
     if(!rpc.closed&&!entry.disposed)return session;
   }
@@ -85,7 +95,7 @@ export function createTravelPreparation({initializeRuntime,commandInvocation,spa
           return;
         }
         entry.active=true;
-        return session;
+        return checkedSession(entry.rpc,entry.cwd,session);
       }};
     },
     async close(){discard(idle);await Promise.allSettled([...closing])},

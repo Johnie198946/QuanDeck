@@ -39,6 +39,11 @@ export function incidentMetadata(error) {
   }
   return { ...(status !== undefined ? { status } : {}), ...(code ? { code } : {}) };
 }
+export function unsupportedEffort(error) {
+  const raw = [error?.message ?? error, error?.additionalDetails, error?.data?.param, error?.error?.param]
+    .filter(value => typeof value === 'string').join(' ');
+  return /reasoning[._ ]effort|推理强度/i.test(raw) && /unsupported[_ ]value|not supported|invalid[_ ]value|不支持/i.test(raw);
+}
 export function unavailableModel(error) {
   return [error?.message ?? error, error?.code, error?.additionalDetails, error?.data?.code, error?.error?.code]
     .some(detail => typeof detail === 'string' && /model.{0,140}(?:not[ _-](?:found|supported)|not_in_accessible_catalog)|unknown model|模型.*(?:不可用|不存在)/i.test(detail));
@@ -56,13 +61,15 @@ export function classifyIncident(error, forcedCode) {
     : /quota|insufficient.*(credit|balance|fund)|credit.*(exhaust|insufficient)|billing|额度|余额|欠费/i.test(raw) ? 'quota'
     : /unauthori[sz]ed|\bunauthenticated\b|not[\s_-]+authenticated|invalid.*(api.?key|token)|authentication[\s_-]*(error|failed|failure|required)|(?:access|refresh|auth|bearer|session)[\s_-]+token(?:[\s_-]+(?:has|is))?[\s_-]+(?:expired|revoked)|(?:expired|revoked)[\s_-]+(?:access|refresh|auth|bearer|session)[\s_-]+token|not.?logged|\b(?:401|403)\b|登录|凭据/i.test(raw) ? 'login'
     : /rate.?limit|too many requests|429/i.test(raw) ? 'rate_limit'
-    : unavailableModel(error) || /model.*unavailable|503|502/i.test(raw) ? 'model'
+    : unsupportedEffort(error) || unavailableModel(error) || /model.*unavailable|503|502/i.test(raw) ? 'model'
     : /ECONN|ENOTFOUND|ETIMEDOUT|EAI_AGAIN|network|socket|reconnecting|request timed out|fetch failed|connect.*(failed|timeout)|网络|连接.*(中断|超时)/i.test(raw) ? 'network'
     : /项目目录无法访问|项目文件夹/.test(raw) ? 'project'
     : /ENOENT|not found|无法启动|找不到.*(程序|CLI)/i.test(raw) ? 'installation'
     : /目录|directory|EACCES/i.test(raw) ? 'project'
     : /进程.*退出|process.*exit|连接已关闭/i.test(raw) ? 'process'
     : /protocol|协议|版本|SDK|Provider|Model ID/i.test(raw) ? 'protocol' : 'unknown');
+  if (code === 'model' && unsupportedEffort(error))
+    return { code, title:'模型不支持当前推理强度', message:'请检查所连接的 Codex 版本和模型推理设置。', action:'检查模型' };
   const [title, message, action] = issues[code] || issues.unknown;
   return { code, title, message, action };
 }

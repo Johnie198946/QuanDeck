@@ -1,5 +1,5 @@
 import {itineraryAction,tripCollection} from './tripContinuity';
-import {channelFormat,intentText,namedDraft,previousChannel,requestedChannel,turnChannel,wantsDocument,type ChatChannel} from './chat/channels';
+import {channelFormat,intentText,namedDraft,previousChannel,requestedChannel,turnChannel,usesPriorMaterial,wantsDocument,type ChatChannel} from './chat/channels';
 import {referenceIntent,refersToSavedItems,relativeTripReference,summaryIntent} from './chat/query';
 import {isFlightQuery} from './receiptFlightResults';
 import {hasSecret} from './chat/privacy';
@@ -35,6 +35,14 @@ export function startsTrip(text:string,selected?:ChatChannel){
   const destination=destinationRequest.exec(intent);
   return selected?selected==='travel':!!destination&&/^我?$/u.test(intent.slice(0,destination.index))||
     planIntent(intent,true)||hasFlightParameters(intent)&&travelIntent(intent);
+}
+
+/** Plain chat owns one provider turn. Quoted passages, project references,
+ * existing manuscripts and a chosen deliverable retain their context. */
+export function plainStudioChat(text:string,studio?:Studio,route=studioRoute(text,studio)){
+  return route.mode==='note'&&!route.channel&&!studio?.work&&!studio?.clips.length&&
+    !studio?.fromExisting&&!studio?.generated&&(!studio?.format||studio.format==='灵感笔记')&&
+    !usesPriorMaterial(text)&&!/(?:附件|素材|笔记|正文|选段|这篇|行程|帮我记|这段|文档|文章|草稿|上文)/u.test(text);
 }
 
 // The draft suggestion is not a decision. Only explicit choices and structured

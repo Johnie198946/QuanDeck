@@ -9,7 +9,7 @@ const idea=(requestId,channel='travel-ideas')=>({
   prompt:'打开山顶花园，沿小径赏花',timeoutMs:5000,
 });
 
-function fixture({pause,failFirst=false,current,burst}={}){
+function fixture({pause,failFirst=false,current,burst,catalog}={}){
   let connection={connectionId:'current',tool:'codex',model:'obsolete'};
   let nativeModel='chosen';
   const clients=[];
@@ -26,8 +26,11 @@ function fixture({pause,failFirst=false,current,burst}={}){
             options.onNotification('account/updated',{authMode:'chatgpt'});
             if(pause){pause.started.resolve();await pause.ready.promise}
             if(failFirst&&id==='empty-0')throw Error('unavailable');
-            return {thread:{id},model:nativeModel,reasoningEffort:current};
+            return {thread:{id},model:nativeModel,reasoningEffort:current,...catalog&&{modelProvider:'openai'}};
           }
+          if(method==='model/list'&&catalog)return {data:catalog};
+          if(method==='config/read'&&catalog)return {config:{}};
+          if(method==='account/read'&&catalog)return {account:{type:'chatgpt'}};
           if(method==='turn/start'){
             for(const delta of burst?.chunks??['首选'])options.onNotification('item/agentMessage/delta',{threadId:id,itemId:'one',delta});
             if(burst){burst.started.resolve();await burst.ready.promise}
@@ -162,13 +165,14 @@ test('pasting during startup claims the pending thread even on startup account n
 
 test('an expired, changed, failed or closed preparation falls back before sending exactly once',async t=>{
   t.mock.timers.enable({apis:['setTimeout']});
-  for(const condition of ['expired','model','account','failed','closed']){
+  for(const condition of ['expired','model','account','config','failed','closed']){
     const f=fixture({failFirst:condition==='failed'});
     try{
       await f.prepareTravelIdeas('current');
       if(condition==='expired')t.mock.timers.tick(46000);
       if(condition==='model')f.change();
       if(condition==='account')f.clients[0].options.onNotification('account/updated',{});
+      if(condition==='config')f.clients[0].options.onNotification('config/changed',{});
       if(condition==='closed')await f.clients[0].close();
       const result=await f.assist(idea(condition));
       assert.equal(result.sourceSessionId,'empty-1',condition);
@@ -176,6 +180,20 @@ test('an expired, changed, failed or closed preparation falls back before sendin
       assert.equal(f.turns().length,1);
     }finally{await f.shutdown()}
   }
+});
+
+test('a prepared empty thread verifies the live catalog when claimed and never retries a user turn',async t=>{
+  if(process.env.OPENAI_BASE_URL)return t.skip('custom provider');
+  const catalog=[{model:'chosen'}],f=fixture({catalog});
+  try{
+    await f.prepareTravelIdeas('current');
+    assert.deepEqual(f.clients[0].calls.map(c=>c.method),['thread/start']);
+    catalog[0].model='other';
+    await assert.rejects(f.assist(idea('unavailable')),{code:'CODEX_MODEL_UNAVAILABLE',acceptance:'rejected'});
+    assert.equal(f.turns().length,0);
+    assert.equal(f.clients.length,1);
+    assert.ok(f.clients[0].closed);
+  }finally{await f.shutdown()}
 });
 
 test('cancellation, project removal and exit release idle and pending processes without any turn',async()=>{

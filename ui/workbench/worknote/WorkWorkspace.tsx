@@ -1,3 +1,4 @@
+import {isLocalOnly} from '../../../src/data/chat/commands';
 import {writingSources} from '../../../src/state/workspaceChat';
 import {useWorkspaceRequest} from '../../../src/components/chat/WorkspaceAssistant';
 import {startsTrip,studioIntent,studioRoute} from '../../../src/data/studioIntents';
@@ -69,7 +70,7 @@ export function WorkWorkspace({note,notes,openNote,back,formatting,progressId,op
  const alert=(e:unknown)=>toast(message(e),'error');
  function update(d:ChatDraft){
    write(d);
-   try{if(d.text||d.action||d.channel||d.quote||d.remarks?.length)sessionStorage.setItem(key,JSON.stringify(d));else sessionStorage.removeItem(key)}catch{/* Keep editing in memory. */}
+   try{if(d.text||d.action||d.channel||d.direct||d.quote||d.remarks?.length)sessionStorage.setItem(key,JSON.stringify(d));else sessionStorage.removeItem(key)}catch{/* Keep editing in memory. */}
  }
  const close=()=>modal(undefined);
  function organize(){
@@ -223,12 +224,19 @@ export function WorkWorkspace({note,notes,openNote,back,formatting,progressId,op
    const question=d.text.trim()||(d.remarks?.length?generalReview:'');
    if(guard.current||locked||job||!question)return;
    const conversational=!d.remarks?.length&&!d.quote&&!d.action&&!reference;
-   const next=conversational&&channelSwitch(question);
+   const next=conversational&&!d.direct&&channelSwitch(question);
    if(next){update({text:'',channel:next==='auto'?undefined:next});askFocus();return}
    guard.current=true;
    try{
      const formatted=format?await formatting.flush():undefined;
      const saved=formatted||await w.flush();
+     if(conversational&&d.direct===true&&!isLocalOnly(question)){
+       sent.current=Date.now();notify('');side.chat();
+       await submitStudio(saved,'note',d.text,undefined,undefined,{direct:true,onSaved:()=>{
+         if(currentDraft.current===d)update({text:''});
+       }});
+       return;
+     }
      const q=d.quote;
      if(q&&!w.current.current.blocks.some(b=>b.id===q.id&&b.text===q.before))throw Error('原选段已改动，请重新选择。');
      if(reference)checkReference(saved,reference);
@@ -295,7 +303,7 @@ export function WorkWorkspace({note,notes,openNote,back,formatting,progressId,op
     {focus&&pinTurn&&<Pinned m={pinTurn} exit={returnChat} unpin={()=>void patch({pin:undefined}).catch(alert)} link={source}/>}
     <Chat hidden={focus||solo} n={n} suggested={studioRoute(draft.text,studio).channel} organize={organize} go={go} draft={draft} update={update} hide={()=>collapse(true)} open={open} link={source} preview={preview} locate={locate} job={job} send={send}
      pin={pin=>{void patch({pin}).catch(alert);fullscreen(true);onChat(false);sourceTab(false)}}
-     pick={action=>{if(draft.remarks?.length){toast('请先发送或移除标记');return}update({...draft,action,channel:undefined});askFocus()}}
+     pick={action=>{if(draft.remarks?.length){toast('请先发送或移除标记');return}update({...draft,action,channel:undefined,direct:undefined});askFocus()}}
      omit={key=>void saveProject({owner:info.owner,refs:info.refs.filter(a=>a.key!==key)}).catch(alert)}/>
     {!focus&&!solo&&<div className="resizer" role="separator" aria-label="调整对话宽度" aria-orientation="vertical" tabIndex={0} aria-valuemin={280} aria-valuemax={620} aria-valuenow={width||382} onKeyDown={e=>{if(e.key.startsWith('Arrow')){e.preventDefault();resize(Math.max(280,Math.min(620,(width||382)+(e.key==='ArrowLeft'?-25:25))))}}} onDoubleClick={()=>resize(0)}
      onPointerDown={e=>{e.preventDefault();e.currentTarget.setPointerCapture(e.pointerId)}} onPointerMove={e=>{if(e.currentTarget.hasPointerCapture(e.pointerId))resize(Math.max(280,Math.min(innerWidth*.48,620,e.clientX-e.currentTarget.parentElement!.getBoundingClientRect().x)))}}/>}

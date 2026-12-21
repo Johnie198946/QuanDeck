@@ -15,7 +15,7 @@ import { AgentSetupGuide, CopyCommand } from "./AgentSetupGuide";
 import { DshWebSetup } from "./DshWebSetup";
 import { ConnectionDiagnostic } from "./ConnectionDiagnostic";
 import { DshModelReuse } from "./DshModelReuse";
-import { diagnoseConnection, type ConnectionDiagnosis, type ConnectionStage } from "../../integration/connectionDiagnostics";
+import { codexProgramLabel, diagnoseConnection, type ConnectionDiagnosis, type ConnectionStage } from "../../integration/connectionDiagnostics";
 import { useWorkdeck } from "../../state/WorkdeckContext";
 import { Icon } from "../ui/Icon";
 import "../../integration/connection.css";
@@ -37,6 +37,7 @@ export function AgentConnectionSetup({ onClose, initialConfig, initialCustom = f
   const [tab, setTab] = useState<"guide" | "connect">(initialConfig || initialCustom || initialAgent || initialTool ? "connect" : "guide");
   const [projectPath, setProjectPath] = useState(() => initialConfig?.projectPath ?? getConfiguredAgents().find((entry) => entry.tool === (initialTool ?? "codex") && !entry.agentId)?.projectPath ?? "");
   const [binary, setBinary] = useState(() => initialConfig?.binary ?? getConfiguredAgents().find((entry) => entry.tool === (initialTool ?? "codex") && !entry.agentId)?.binary ?? "");
+  const [systemProxy, setSystemProxy] = useState(() => (initialConfig ?? getConfiguredAgents().find(entry => entry.tool === "codex" && !entry.agentId))?.codexSystemProxy === true);
   const [nodePath, setNodePath] = useState(initialConfig?.nodePath ?? "");
   const [modelNote, setModelNote] = useState("");
   const [modelScope, setModelScope] = useState(0);
@@ -54,6 +55,8 @@ export function AgentConnectionSetup({ onClose, initialConfig, initialCustom = f
   const selected = tools.find((item) => item.tool === guideId);
   const host = desktopHost();
 
+  const macCodex = guideId === "codex" && (host ? host.platform === "darwin" : os === "mac");
+  const network = macCodex && systemProxy ? {codexSystemProxy:true} : {};
   const oneClick = workBuddy && !custom && !!host?.connectWorkBuddy;
   const [workBuddyStage, setWorkBuddyStage] = useState<WorkBuddyConnectionStage | null>(null);
   const workBuddyActive = useRef(false);
@@ -119,7 +122,7 @@ export function AgentConnectionSetup({ onClose, initialConfig, initialCustom = f
     setPending("test"); setError(""); setResult(null); setDiagnosis(null); setTestStage(stage); setTestVersion(detectedVersion ?? null);
     try {
       saveGatewaySettings(settings);
-      const input: ConnectionInput = { tool: guideId as ToolId, ...(custom ? { displayName: displayName.trim(), agentId: profileAgentId } : {}), projectPath: projectPath.trim(), ...(binary.trim() ? { binary:binary.trim() } : {}), ...(nodePath.trim() ? { nodePath:nodePath.trim() } : {}), ...(guideId === "dsh" && (sourceOverride ?? dshModelSource) ? { dshModelSource:sourceOverride ?? dshModelSource } : {}) };
+      const input: ConnectionInput = { tool: guideId as ToolId, ...network, ...(custom ? { displayName: displayName.trim(), agentId: profileAgentId } : {}), projectPath: projectPath.trim(), ...(binary.trim() ? { binary:binary.trim() } : {}), ...(nodePath.trim() ? { nodePath:nodePath.trim() } : {}), ...(guideId === "dsh" && (sourceOverride ?? dshModelSource) ? { dshModelSource:sourceOverride ?? dshModelSource } : {}) };
       const response = { ...input, ...await gateway.testConnection(input) };
       if (current !== generation.current) return false;
       setTestVersion(response.cliVersion ?? response.desktopVersion ?? detectedVersion ?? null);
@@ -181,7 +184,7 @@ export function AgentConnectionSetup({ onClose, initialConfig, initialCustom = f
     setPending("save");
     setError("");
     try {
-      await persistAgentConfiguration(api, { tool: guideId as ToolId, ...(custom ? { displayName: displayName.trim(), agentId: profileAgentId } : {}), projectPath, binary:binary.trim() || undefined, nodePath:nodePath.trim() || undefined, dshModelSource: guideId === "dsh" ? dshModelSource : undefined }, result, {applicationDefault:true});
+      await persistAgentConfiguration(api, { tool: guideId as ToolId, ...network, ...(custom ? { displayName: displayName.trim(), agentId: profileAgentId } : {}), projectPath, binary:binary.trim() || undefined, nodePath:nodePath.trim() || undefined, dshModelSource: guideId === "dsh" ? dshModelSource : undefined }, result, {applicationDefault:true});
       toast(`${custom ? displayName.trim() : guide.name} 应用配置已保存，所有项目的下一次新执行或讨论都会使用`);
       if (current === generation.current) onClose();
     } catch (error) {
@@ -193,7 +196,7 @@ export function AgentConnectionSetup({ onClose, initialConfig, initialCustom = f
   const selectTool = (id: GuideId) => {
     invalidate(); setGuideId(id); setCustom(false); setDisplayName(""); setProfileAgentId(undefined); setTab(id === "dsh" && host ? "connect" : "guide");
     const previous = getConfiguredAgents().find((entry) => entry.tool === id && !entry.agentId);
-    if (!host) setProjectPath(previous?.projectPath ?? ""); setBinary(previous?.binary ?? ""); setNodePath(previous?.nodePath ?? ""); setDshModelSource(id === "dsh" ? previous?.dshModelSource : undefined);
+    if (!host) setProjectPath(previous?.projectPath ?? ""); setBinary(previous?.binary ?? ""); setNodePath(previous?.nodePath ?? ""); setSystemProxy(previous?.codexSystemProxy === true); setDshModelSource(id === "dsh" ? previous?.dshModelSource : undefined);
   };
   const platformIsWindows = workBuddy && host ? host.platform === "win32" : os === "windows";
   const absolutePath = platformIsWindows ? /^[a-zA-Z]:[\\/]|^\\\\/.test(projectPath.trim()) : projectPath.trim().startsWith("/");
@@ -235,11 +238,21 @@ export function AgentConnectionSetup({ onClose, initialConfig, initialCustom = f
             </section>}
             {!quickDsh && <section><h3>连接这台电脑</h3>{host ? <p className="qd-connection-note">桌面版自动启动本地服务，配对信息由应用管理。</p> : <><details className="qd-connection-help"><summary>网页版如何启动本地服务？</summary><p>在 QuanDeck 源码目录打开终端，运行下面的命令并保持窗口开启。将终端显示的配对码填入此处。</p><CopyCommand command="pnpm bridge" /></details><label>服务地址<input value={settings.baseUrl} onChange={(e) => { invalidate(); setTools([]); setSettings({ ...settings, baseUrl: e.target.value }); }} placeholder="http://127.0.0.1:4175" /></label><label>配对码<input type="password" autoComplete="off" spellCheck={false} value={settings.token} onChange={(e) => { invalidate(); setTools([]); setSettings({ ...settings, token: e.target.value }); }} placeholder="粘贴本次启动的配对码" /></label></>}
               <button type="button" className="qd-btn" onClick={() => void detect()} disabled={!!pending || !settings.token.trim()}>{pending === "detect" || pending === "host" ? "正在检测…" : "检测本机工具"}</button>
-              {selected && <p className="qd-detection-status" role="status"><Icon name={selected.installed ? "check-circle" : "alert"} size={15} />{selected.installed ? `${guide.name} 已安装${selected.version ? ` · ${selected.version}` : ""}` : `未识别到可用的 ${guide.name} 程序`}</p>}
+              {selected && <p className="qd-detection-status" role="status"><Icon name={selected.installed ? "check-circle" : "alert"} size={15} />{selected.installed ? guideId === 'codex' ? '自动检测到 ' + codexProgramLabel(selected.binary, selected.version) : `${guide.name} 已安装${selected.version ? ` · ${selected.version}` : ""}` : `未识别到可用的 ${guide.name} 程序`}</p>}
               {selected && !selected.installed && <p className="qd-connection-note">{selected.note} {guideId === "dsh" && <>如果使用企业 Web 界面，请选择上方“企业 Web 版”。</>}</p>}
             </section>}
             <ProgramOptions className={quickDsh ? "qd-connection-help" : undefined}>{quickDsh && <summary>手动设置程序或模型</summary>}
             {workBuddy ? <p className="qd-connection-note">{guide.connection}</p> : <section>{!quickDsh && <h3>选择 Agent 程序</h3>}{guideId === "dsh" && (!quickDsh || os === "windows") && <DshDesktopHelp os={os} />}<label>程序路径 <span className="qd-field-optional">{custom ? "自定义连接必填" : "留空自动寻找"}</span><div className="qd-project-picker"><input value={binary} disabled={!!pending} onChange={e => { invalidate(); setBinary(e.target.value); }} placeholder={selected?.binary ?? (os === "windows" ? "C:\\路径\\dsh.cmd 或 lib\\bin.js" : "/opt/homebrew/bin/dsh 或 lib/bin.js")} spellCheck={false} />{host && <button type="button" className="qd-btn" disabled={!!pending} onClick={() => void pickExecutable()}>选择程序</button>}</div></label><p className="qd-connection-note">填写可执行文件或 JavaScript 入口的完整路径，不是命令。自动检测失败时，也可以手动选择已安装的程序。{guideId === "dsh" && " 选择 dsh.cmd 或实际 CLI 入口；Desktop 版会使用它自带的运行环境，不需要填写 Node。"}</p>{shellEntry && <p className="qd-connection-error" role="alert">这是命令执行终端，不是 Agent 程序。请选择工具本身的 CLI 入口；企业 DSH 请查看“企业 Web 版”。</p>}
+              {guideId === "codex" && <p className="qd-connection-note">
+                本次连接使用{codexProgramLabel(binary.trim() || selected?.binary, testVersion ?? (!binary.trim() || selected?.binary === binary.trim() ? selected?.version : undefined))}。
+                {selected?.binary && binary.trim() && binary.trim() !== selected.binary && <>
+                  指定路径优先，切换后需重新测试并保存。
+                  <button type="button" className="qd-link" disabled={!!pending} title={selected.binary} onClick={() => { invalidate(); setBinary(selected.binary!); setNodePath(""); }}>改用自动检测的程序</button>
+                </>}
+              </p>}
+              {macCodex && <><label>Codex 网络连接<select disabled={!!pending} value={systemProxy?"system":"default"} onChange={e=>{invalidate();setSystemProxy(e.target.value==="system")}}>
+                <option value="default">沿用 Codex 设置</option><option value="system">跟随 macOS 系统代理</option>
+              </select></label><p className="qd-connection-note">如果已登录但经常重连或等待回复超时，可以选择系统代理后测试。仅作用于这条连接，需当前 Codex 支持。</p></>}
               <details className="qd-node-settings" open={javascriptEntry || !!nodePath}><summary>Node.js 路径</summary><label>Node 可执行文件<div className="qd-project-picker"><input value={nodePath} disabled={!!pending} onChange={e => { invalidate(); setNodePath(e.target.value); }} placeholder={os === "windows" ? "C:\\Program Files\\nodejs\\node.exe" : "/opt/homebrew/bin/node"} spellCheck={false}/>{host && <button type="button" className="qd-btn" disabled={!!pending} onClick={() => void pickExecutable(true)}>选择 Node</button>}</div></label><p className="qd-connection-note">CLI 使用 .js / .mjs 入口时可指定 Node；留空使用系统 Node。</p>{nodeShell && <p className="qd-connection-error" role="alert">这里需要 Node.js 程序路径，不是 PowerShell 或其他终端。</p>}</details>
             </section>}
             <section><h3>验证 Agent 连接</h3>{host ? <p className="qd-connection-note">使用应用的空白验证目录检查连接，不读取你的项目文件。新项目只需选择自己的文件夹。</p> : <><label>验证用文件夹<div className="qd-project-picker"><input value={projectPath} disabled={!!pending} onChange={(e) => { invalidate(); setProjectPath(e.target.value); }} placeholder={os === "windows" ? "C:\\Users\\你的用户名\\Projects\\my-app" : "/Users/你的用户名/Projects/my-app"} spellCheck={false} /></div></label><p className="qd-connection-note">只用于验证连接；新项目在创建时选择自己的文件夹。</p></>}

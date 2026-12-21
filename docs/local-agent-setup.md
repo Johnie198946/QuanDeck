@@ -18,7 +18,11 @@
 
 先安装 Node.js，再运行 `npm install -g @openai/codex`。运行 `codex login` 完成登录，使用 `codex --version` 确认安装。需要 Windows 沙箱和权限配置时，继续参考官方 Windows 指南。[Codex CLI](https://developers.openai.com/codex/cli/) · [Windows 指南](https://developers.openai.com/codex/windows)
 
-型号和推理强度在 Codex 里设置。如果 Codex 返回的原型号不在完整清单中，且能确认是 ChatGPT 账户和唯一的账户默认型号，QuanDeck 会使用 Codex 标记的默认型号，并说明来源。无法确认时保留原选择。自定义服务和 API 密钥连接沿用原设置。
+macOS 上可留空「程序路径」。QuanDeck 在当前命令行程序和通过签名校验的 ChatGPT、Codex 应用内置程序中，优先检测较新的兼容版本。填写路径会固定使用该程序。请核对显示的来源和版本，点击「测试连接」，等到模型确实回复再保存。若 Mac 已配置系统代理，且默认设置经常重连或等待超时，可将「Codex 网络连接」改为「跟随 macOS 系统代理」后再测。该选择只用于此连接，需要程序支持。
+
+型号和推理强度在 Codex 里设置。原型号缺失时，只有核实标准服务、ChatGPT 账户和完整列表中的唯一可见默认型号，才使用该默认型号。必要时沿用该型号声明的默认推理强度。列表超时、账户不明或强度不兼容时会提示哪一步未通过。自定义服务和 API 密钥连接沿用原设置。应用不会因核验失败重复提交用户请求。
+
+在「帮你记」或笔记对话左下角点「自动」，可为本轮选择「直接对话（只发原话）」。它沿用本篇笔记的直接对话，保留文字与空格。若需更新旅行卡片或生成文稿，请使用对应操作，以便 Agent 收到必要资料和返回格式。回复后在「整理过程」可查看本轮实际发送的文字。预览只在当前窗口临时保留。
 
 ![Codex Windows 配置说明](../public/tutorial/guide-codex-windows.png)
 

@@ -34,7 +34,7 @@ import { createCanvasWorkflowRunner } from './canvas-workflow.mjs';
 import { createCanvasMethodRunner, readGoogleMethod } from './canvas-method.mjs';
 import { createMethodImporter } from './method-import.mjs';
 import { createInspirationExtractor } from './inspiration-extractor.mjs';
-import { configuredAnalysisConnection, isAnalysisReceipt, createAssistantRequests, askWorkspaceChat, workspaceSourceGuard } from './assistant-protocol.mjs';
+import { configuredAnalysisConnection, isAnalysisReceipt, createAssistantRequests, askOnPort, askWorkspaceChat, workspaceSourceGuard } from './assistant-protocol.mjs';
 import { createKnowledgeGraphGenerator, scheduleKnowledgeReviews } from './knowledge-graph-agent.mjs';
 import { shareKnowledgeNote } from './knowledge-sharing.mjs';
 import { createProjectOutcomeOrganizer } from './project-outcome.mjs';
@@ -60,6 +60,7 @@ import { createProjectionPreparer } from './projection-worker.mjs';
 import { preparedProjectionAdapter, storageDigest, createCoalescedDrain } from './storage-maintenance.mjs';
 import { createAgentApprovalSettings } from './runtime/agent-approval-settings.mjs';
 import { createContextAccess } from './runtime/context-access.mjs';
+import { openCodexDesktop, codexThreadUrl } from './runtime/codex-source.mjs';
 import { projectConnectionForRun } from './project-connection.mjs';
 
 protocol.registerSchemesAsPrivileged([{ scheme: 'quandeck', privileges: { standard: true, secure: true, supportFetchAPI: true, corsEnabled: true } }]);
@@ -1284,13 +1285,38 @@ if (ownsInstance) app.whenReady().then(async () => {
     return savedProjectDiscussion(snapshot, readKnowledge().notes);
   }
   const assistantRequests = createAssistantRequests();
-  async function askAgentPermission({tool, summary, choices}, signal) {
+  const interactionFor = event => (data,signal) => showAgentRequest(data,signal,event);
+  const askAgentPermission = interactionFor();
+  async function showAgentRequest({tool, summary, choices, questions, unsupported, sourceSessionId}, signal,event) {
     signal?.throwIfAborted();
+    if(event)requireTrusted(event);
+    const owner=event?BrowserWindow.fromWebContents(event.sender):window;
+    if(!owner||owner.isDestroyed())return;
+    if(unsupported){
+      if(tool!=='codex')return;
+      let canOpen=false;
+      if(process.platform==='darwin'){
+        try{canOpen=!!codexThreadUrl(sourceSessionId)}catch{/* Never open an unrecognized thread. */}
+      }
+      const selection=await dialog.showMessageBox(owner,{type:'info',title:'Codex 需要你处理',
+        message:'这个交互需要在 Codex 中处理。',detail:'QuanDeck 暂时无法展示这个请求。请在原会话中核对，当前没有提交回答或授权。',
+        buttons:canOpen?['关闭','打开 Codex 原会话']:['关闭'],defaultId:0,cancelId:0,noLink:true,signal});
+      if(canOpen&&selection.response===1&&!signal?.aborted&&!owner.isDestroyed()){
+        const opened=await openCodexDesktop(sourceSessionId).catch(()=>false);
+        if(!opened&&!owner.isDestroyed()&&!signal?.aborted)
+          await dialog.showMessageBox(owner,{type:'info',message:'无法自动打开 Codex，请在源程序中查看原会话。',buttons:['知道了'],signal});
+      }
+      return;
+    }
+    if(questions)return askOnPort(new electron.MessageChannelMain(),(question,port)=>{
+      if(!owner.webContents.getURL().startsWith('quandeck://app/'))throw Error('页面来源无效');
+      owner.webContents.postMessage('agent-question',question,[port]);
+    },{tool,questions},signal);
     const cancelId = choices.findIndex(choice=>choice.scope==='cancel' || choice.scope==='deny');
     const buttons=choices.map(item=>item.label);
     if (cancelId < 0) buttons.push('取消');
     const cancel=cancelId < 0 ? buttons.length-1 : cancelId;
-    const result = await dialog.showMessageBox(BrowserWindow.getFocusedWindow() || window, {
+    const result = await dialog.showMessageBox(owner, {
       type:'question', title:'Agent 请求授权', message:tool+' 请求授权',
       detail:[summary,...choices.map(item=>item.rule && item.label+'\n'+item.rule)].filter(Boolean).join('\n\n'),
       buttons,defaultId:cancel,cancelId:cancel,noLink:true,signal,
@@ -1325,6 +1351,7 @@ if (ownsInstance) app.whenReady().then(async () => {
   });
   ipcMain.handle('project-chat:ask', (event, input) => {
     requireTrusted(event);
+    const askAgentPermission=interactionFor(event);
     if (maintenanceActive) throw Error('正在维护数据，请稍后重试。');
     const {projectId, requestId} = input;
     const progress = update => {
@@ -1391,6 +1418,7 @@ if (ownsInstance) app.whenReady().then(async () => {
   }
   ipcMain.handle('knowledge-sentence-card', (event,input) => {
     requireTrusted(event);
+    const askAgentPermission=interactionFor(event);
     if(maintenanceActive)throw Error('正在维护数据，请稍后重试。');
     return assistantRequests.run(event.sender.id,input?.requestId,async signal=>{
       const [{composeSentence},{reusableAgentProfiles,readCardDesign,readCardMedia}]=await Promise.all([
@@ -1418,6 +1446,7 @@ if (ownsInstance) app.whenReady().then(async () => {
   });
   ipcMain.handle('workspace-chat', (event,input) => {
     requireTrusted(event);
+    const askAgentPermission=interactionFor(event);
     if(maintenanceActive)throw Error('正在维护数据，请稍后重试。');
     return assistantRequests.run(event.sender.id,input?.requestId,async signal=>{
       const {reusableAgentProfiles}=await import('./workdeck-core.mjs');
@@ -1460,6 +1489,7 @@ if (ownsInstance) app.whenReady().then(async () => {
   });
   ipcMain.handle('knowledge-studio', (event,input) => {
     requireTrusted(event);
+    const askAgentPermission=interactionFor(event);
     if(maintenanceActive)throw Error('正在维护数据，请稍后重试。');
     return assistantRequests.run(event.sender.id,input?.requestId,async signal=>{
       const [{composeStudio},{reusableAgentProfiles,parseWorkAnswer,readCardMedia,readAgentTravelReply,itineraryBrief}]=await Promise.all([
@@ -1469,7 +1499,7 @@ if (ownsInstance) app.whenReady().then(async () => {
       check?.();
       const readTrip=()=>readKnowledge().notes.find(n=>n.id===input.noteId&&!n.archivedAt);
       const note=readTrip(),studio=note?.studio;
-      const trip=studio?.kind==='travel'&&!input.work&&!input.channel&&['ideas','consult','plan','explore','note'].includes(input.mode);
+      const trip=input.direct!==true&&studio?.kind==='travel'&&!input.work&&!input.channel&&['ideas','consult','plan','explore','note'].includes(input.mode);
       if(input.planBrief?.resumeDays!==undefined){
         // Rebuild the continuation from the committed note at admission.
         // Never ask the next agent to use a stale renderer's day list.
@@ -1520,6 +1550,7 @@ if (ownsInstance) app.whenReady().then(async () => {
   });
   ipcMain.handle('knowledge-expand', async (event, input) => {
     requireTrusted(event);
+    const askAgentPermission=interactionFor(event);
     if (maintenanceActive) throw new Error('正在维护数据，请稍后重试');
     const configured = store.read('quandeck.configured-agents.v1', []);
     const connections = service.exportConnections();

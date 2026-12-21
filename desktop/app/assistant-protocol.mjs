@@ -1,4 +1,4 @@
-import { createHash } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import { isDeepStrictEqual } from 'node:util';
 import {workspaceGuides} from './chat-channels.mjs';
 
@@ -54,6 +54,30 @@ export function questionAnswer(request, receipt, followUp = false) {
 }
 
 export const isQuestionRequestId = id => typeof id === 'string' && /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i.test(id);
+
+// One reply channel per native question, transferred only to the originating
+// window. A renderer reload, cancellation or source resolution ends it.
+export function askOnPort({port1:host,port2:renderer},send,question,signal){
+  return new Promise(resolve=>{
+    let settled=false;
+    const end=answer=>{
+      if(settled)return;
+      settled=true;
+      signal?.removeEventListener('abort',cancel);
+      try{host.postMessage({closed:true})}catch{}
+      host.close();
+      resolve(answer);
+    };
+    const cancel=()=>end(undefined);
+    host.once('close',cancel);
+    host.once('message',event=>end(event.data));
+    host.start();
+    if(signal?.aborted){renderer.close();cancel();return}
+    signal?.addEventListener('abort',cancel,{once:true});
+    try {send({...question,id:randomUUID()},renderer)}
+    catch {renderer.close();cancel()}
+  });
+}
 
 // The requester can cancel only an invocation that its own desktop window admitted.
 // Keep the IPC receipt coupled to the settled operation, including provider cleanup.

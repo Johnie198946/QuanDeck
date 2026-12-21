@@ -1,4 +1,4 @@
-import { codexSessionModel, accountDefaultNotice } from './codex-model.mjs';
+import { codexSessionModel, codexTurnOptions, accountDefaultNotice } from './codex-model.mjs';
 import { prepareTaskWorktree, sameGitPath, taskWorktreeInstructions, verifyTaskWorktree } from './task-worktree.mjs';
 import { codexApprovalPolicy, checkCodexApprovalReceipt } from './codex-approval-mode.mjs';
 import { approvalChoices, chooseApproval, publicApprovalChoices } from './approval-options.mjs';
@@ -157,6 +157,10 @@ export async function initializeRuntime(connection, options = {}) {
     if (modelConfig && ['provider', 'model', 'reasoningEffort'].some(key => dshDefaults[key] !== modelConfig[key])) throw new Error('DSH 模型快照未在 SDK 配置中生效，请重新选择模型来源并测试连接');
   }
   const overrides = connection.tool === 'codex' ? Object.entries(options.configOverrides ?? {}).flatMap(([key, value]) => ['-c', `${key}=${JSON.stringify(value)}`]) : [];
+  // The chosen Mac profile can ask Codex itself to honor system network
+  // settings. No proxy URI, credentials or environment variables are copied.
+  if (connection.tool==='codex' && connection.codexSystemProxy===true && process.platform==='darwin')
+    overrides.push('--enable','respect_system_proxy');
   const invocation = await runtimeInvocation(connection, connection.tool === 'hermes' ? ['acp'] : connection.tool === 'dsh' ? ['sdk', ...await modelPatches(), ...(options.dshPatch ? ['--patch', options.dshPatch] : [])] : [...overrides, 'app-server', '--stdio'], options.commandInvocation);
   const rpc = createRpcProcess(invocation, { ...options, cwd: connection.projectPath });
   options.onClient?.(rpc);
@@ -471,7 +475,7 @@ export function createRuntimeDriver({ markdownContext, getConnection, getCodexAp
     run.stopping = false; run.stoppedConfirmed = false;
     let rpc;
     run.browserMode = run.connection.tool === 'codex' && !run.input.relay ? getCodexBrowserMode() : 'auto';
-    const mode = approvalModeFor(run.connection.tool);
+    const mode = run.input.relay && run.connection.tool==='codex' ? undefined : approvalModeFor(run.connection.tool);
     try { rpc = await initializeRuntime(run.connection, { commandInvocation, spawnProcess, modelConfigDirectory, approvalMode: mode, resuming: resume, onNotification: (m, p) => notification(run, m, p), onRequest: message => serverRequest(run, message), onExit: error => { if (!run.stopping) emit(run, { status: 'failed', error: safeError(error) }); } }); }
     catch (error) { if (error.protocol) { run.protocol = error.protocol; persist(); } throw error; }
     run.rpc = rpc;
@@ -501,18 +505,18 @@ export function createRuntimeDriver({ markdownContext, getConnection, getCodexAp
         response = await rpc.call(resume ? 'thread/resume' : 'thread/start', {
           ...(resume ? { threadId: run.sessionId } : {}),
           cwd: run.connection.projectPath,
-          ...(isCodex ? codexApprovalPolicy(mode) : {}),
+          ...(isCodex && !run.input.relay ? codexApprovalPolicy(mode) : {}),
         });
         if (!response?.thread?.id) throw Error('Agent 未返回真实会话标识');
         if (resume && response.thread.id !== run.sessionId)
           throw ownershipError('SOURCE_SESSION_MISMATCH：恢复回执不是原执行的源会话');
         assertSourceOwner(run, response.thread.id);
         if (isCodex) {
-          checkCodexApprovalReceipt(mode, response);
+          if(!run.input.relay)checkCodexApprovalReceipt(mode, response);
           const selected = await codexSessionModel(rpc,run.connection.projectPath,response);
           run.effectiveModel = selected.effectiveModel;
           run.modelSource = selected.modelSource;
-          run.accountDefault = selected.modelSource ? selected.effectiveModel : undefined;
+          run.codexSelection = selected;
           run.codexApprovalMode = mode;
           run.supportsApprovalSwitch = mode === 'manual' && response.sandbox?.type === 'workspaceWrite' &&
             response.approvalsReviewer === 'user' && response.approvalPolicy === 'on-request';
@@ -538,17 +542,17 @@ export function createRuntimeDriver({ markdownContext, getConnection, getCodexAp
     // ordinary direct-message limit and reject oversized packets without truncating.
     const maxChars = run.input.collaboration ? 4 * 1024 * 1024 : 100000;
     if (message.length > maxChars) throw new Error(run.input.relay ? '消息超过当前 Agent 连接的传输容量' : '任务及完整项目记忆超过本次传输容量，未发送');
-    if (run.agentApprovalMode !== approvalModeFor(run.connection.tool) || (run.connection.tool === 'codex' && !run.input.relay && run.browserMode !== getCodexBrowserMode())) {
+    if (!(run.input.relay && run.connection.tool==='codex') && (run.agentApprovalMode !== approvalModeFor(run.connection.tool) || (run.connection.tool === 'codex' && run.browserMode !== getCodexBrowserMode()))) {
       if (!run.turnEnded || run.requests.size) throw new Error('工具设置已更新，本轮结束后继续即可使用新设置。');
       await stopProcess(run);
       await attach(run, true);
     }
     if (beforeSend) await beforeSend();
     emit(run, { message: { id: randomUUID(), role, text: typeof userText === 'string' && message.startsWith(userText + '\n\n') ? userText : message } });
-    message = discussionTurnMessage(run.input, message);
+    if (!run.input.relay) message = discussionTurnMessage(run.input, message);
     // Preserve the original dispatch identity, transcript and complete ledger.
     // Only the agent-bound turn sees relevant excerpts from the selected vault.
-    if(markdownContext && role==='user'){
+    if(!run.input.relay && markdownContext && role==='user'){
       const excerpt=await markdownContext([run.input.title,userText||message].filter(Boolean).join('\n'));
       if(excerpt && message.length+excerpt.length+2<=maxChars)message=excerpt+'\n\n'+message;
     }
@@ -595,13 +599,14 @@ export function createRuntimeDriver({ markdownContext, getConnection, getCodexAp
         });
       });
     }
-    const model = run.accountDefault;
-    run.accountDefault = undefined;
-    const result = await run.rpc.call('turn/start', { threadId: run.sessionId, ...(model && {model}), input: [{ type: 'text', text: message }, ...images.map(image=>({type:'image',url:image.url}))] });
+    const {configuredModel} = run.codexSelection ?? {};
+    const options = codexTurnOptions(run.codexSelection);
+    run.codexSelection = undefined;
+    const result = await run.rpc.call('turn/start', { threadId: run.sessionId, ...options, input: [{ type: 'text', text: message }, ...images.map(image=>({type:'image',url:image.url}))] });
     if (!result?.turn?.id) throw new Error('源端没有返回本轮执行标识，受理结果未知。');
     run.turnId = result.turn.id;
-    if(model){
-      emit(run,{notice:accountDefaultNotice(model,onModelFallback)},false);
+    if(options.model){
+      emit(run,{notice:accountDefaultNotice(options.model,onModelFallback,options.effort,configuredModel)},false);
     }
     return result;
   };

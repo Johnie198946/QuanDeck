@@ -42,7 +42,7 @@ export function createProjectWorkspacePreparer({ records, profiles, testConnecti
       if (resolveAgentId && resolveAgentId !== id) continue;
       try {
         const input = { tool: record.tool, projectPath: canonical };
-        for (const key of ['agentId', 'displayName', 'binary', 'nodePath', 'provider', 'model', 'dshModelSource']) if (record[key] !== undefined) input[key] = record[key];
+        for (const key of ['agentId', 'displayName', 'binary', 'nodePath', 'provider', 'model', 'dshModelSource', 'codexSystemProxy']) if (record[key] !== undefined) input[key] = record[key];
         const profileRevision = createHash('sha256').update(JSON.stringify(input)).digest('hex');
         // A project binding is only a transport cache. Every new operation resolves the current app profile.
         const cached = bindings[id];
@@ -54,6 +54,7 @@ export function createProjectWorkspacePreparer({ records, profiles, testConnecti
         // desktop launcher to the verified standalone executable.
         const checkedFields = input.tool === 'workbuddy' ? ['nodePath', 'provider', 'model'] : ['binary', 'nodePath', 'provider', 'model'];
         for (const key of checkedFields) if (input[key] && receipt[key] !== undefined && receipt[key] !== input[key]) throw new Error('连接参数与应用配置不匹配');
+        if (!!input.codexSystemProxy !== !!receipt.codexSystemProxy) throw new Error('网络设置与应用配置不匹配');
         if (JSON.stringify(input.dshModelSource ?? null) !== JSON.stringify(receipt.dshModelSource ?? null)) throw new Error('模型来源与应用配置不匹配');
         if (!receipt.capabilities || Object.values(receipt.capabilities).some(value => typeof value !== 'boolean')) throw new Error('连接能力回执无效');
         if (receipt.status !== 'ready' && !receipt.discussionOpen) throw new Error(receipt.note || '连接未就绪');

@@ -75,6 +75,10 @@
 .qds-author b{font-weight:600}.qds-process{flex:1;font-size:12px;color:var(--qr-note)}
 .qds-process summary{display:inline-flex;align-items:center;gap:3px}
 .qds-process[open] svg{rotate:180deg}
+.qds-process,.qds-process section,.qds-sent{min-width:0;overflow-wrap:anywhere}
+.qds-sent{font-size:12px;color:var(--qr-note)}
+.qds-sent summary{cursor:pointer}
+.qds-sent pre{white-space:pre-wrap;overflow-wrap:anywhere;font:inherit;max-height:16rem;overflow:auto;padding:8px;background:var(--qr-surface);color:var(--qr-ink);border-radius:8px}
 .qds-process div{padding:8px 10px;background:var(--qr-canvas);border-radius:12px;display:grid;margin-top:6px}
 .qds-work :is(.qds-answer,.qds-stream) :is(.qd-result-prose,.qd-result-prose>p,.qd-markdown-paragraph,li,table),.qds-stream,.qds-interrupted p{font-size:15px;line-height:1.8;color:var(--qr-copy);font-weight:415;letter-spacing:.01em}
 .qds-chat .qds-receipt{margin-top:12px;padding:11px;grid-template-columns:77px minmax(0,1fr);align-items:stretch;gap:13px;background:var(--qr-surface);border-color:#e4e3e1;border-radius:17px;min-height:147px;box-shadow:0 3px 14px #19191909}

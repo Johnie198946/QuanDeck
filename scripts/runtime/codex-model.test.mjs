@@ -1,13 +1,13 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import {codexSessionModel} from './codex-model.mjs';
+import {codexSessionModel,codexTurnOptions} from './codex-model.mjs';
 import {createSystemAssistant} from './system-assistance.mjs';
 
 const original = {modelProvider:'openai',model:'native',reasoningEffort:'high'};
 const native = {effectiveModel:'native'};
 const standard = {model:'account',isDefault:true};
 const missing = {data:[{model:'first'},standard]};
-const selected = {effectiveModel:'account',modelSource:'codex-account-default'};
+const selected = {configuredModel:'native',effectiveModel:'account',modelSource:'codex-account-default'};
 
 function fixture({config={},type='chatgpt',pages=[missing],fail}={}) {
   const calls=[];
@@ -44,7 +44,10 @@ test('only an unambiguous ChatGPT account default may replace an unavailable nat
   }
 });
 
-test('an empty, partial, looping or ambiguous catalog and discovery failures never select another model',async()=>{
+test('an empty, partial, looping or ambiguous catalog and discovery failures stop before sending',async t=>{
+  const previous=process.env.OPENAI_BASE_URL;
+  delete process.env.OPENAI_BASE_URL;
+  t.after(()=>{if(previous!==undefined)process.env.OPENAI_BASE_URL=previous});
   for(const args of [
     {pages:[{}]},{pages:[{data:[]}]},{pages:[{data:[{model:'other'}]}]},
     {pages:[{data:[standard,{}]}]},{pages:[{data:[standard,{model:'second',isDefault:true}]}]},
@@ -54,8 +57,10 @@ test('an empty, partial, looping or ambiguous catalog and discovery failures nev
     {fail:'model/list'},{fail:'config/read'},{fail:'account/read'},
   ]){
     const rpc=fixture(args);
-    assert.deepEqual(await codexSessionModel(rpc,'/work',original),native);
-    assert.ok(rpc.calls.length<=(args.fail==='account/read'?5:3));
+    await assert.rejects(codexSessionModel(rpc,'/work',original),e=>e.codexPreflight && /尚未发送/.test(e.message) &&
+      (args.fail!=='model/list' || /模型列表超时/.test(e.message)));
+    assert.ok(rpc.calls.filter(x=>x==='account/read').length<=2);
+    assert.ok(!rpc.calls.includes('turn/start'));
   }
 });
 
@@ -68,7 +73,7 @@ test('a transient account read gets at most one metadata recheck before sending,
       let accounts=0, catalogs=0;
       const base=fixture();
       const rpc={async call(method,params,timeout){
-        assert.ok(timeout>0&&timeout<=8000);
+        assert.ok(timeout>0&&timeout<=5000);
         if(method==='account/read'){
           assert.equal(params.refreshToken,false);
           if(++accounts===1){
@@ -83,14 +88,16 @@ test('a transient account read gets at most one metadata recheck before sending,
         }
         return base.call(method,params);
       }};
-      assert.deepEqual(await codexSessionModel(rpc,'/work',original),final==='chatgpt'?selected:native);
-      assert.equal(accounts,2);
-      assert.equal(catalogs,final&&final!=='apiKey'?2:1);
+      const selection=codexSessionModel(rpc,'/work',original);
+      if(final===null || final==='changed')await assert.rejects(selection,/尚未发送/);
+      else assert.deepEqual(await selection,final==='chatgpt'?selected:native);
+      assert.equal(accounts,final==='listed'?1:2);
+      assert.equal(catalogs,2);
     }
   }
 });
 
-test('an unsupported account API or a changed catalog never blocks the native model',async t=>{
+test('a refreshed catalog listing the original restores the native selection before any submission',async t=>{
   const previous=process.env.OPENAI_BASE_URL;
   delete process.env.OPENAI_BASE_URL;
   t.after(()=>{if(previous!==undefined)process.env.OPENAI_BASE_URL=previous});
@@ -103,7 +110,7 @@ test('an unsupported account API or a changed catalog never blocks the native mo
       return base.call(method,params);
     }};
     assert.deepEqual(await codexSessionModel(rpc,'/work',original),native);
-    assert.equal(catalogs,rpcCode===-32601?1:2);
+    assert.equal(catalogs,2);
   }
 });
 
@@ -123,11 +130,43 @@ test('old servers, custom endpoints and non-ChatGPT accounts keep their own rout
     assert.deepEqual(await codexSessionModel(rpc,'/work',original,config),native);
     assert.deepEqual(rpc.calls,[]);
   }
-  for(const type of ['apiKey','other',null])assert.deepEqual(await codexSessionModel(fixture({type}),'/work',original),native);
+  for(const type of ['apiKey','other'])assert.deepEqual(await codexSessionModel(fixture({type}),'/work',original),native);
   process.env.OPENAI_BASE_URL='https://example.invalid';
   const rpc=fixture();
   assert.deepEqual(await codexSessionModel(rpc,'/work',original),native);
   assert.deepEqual(rpc.calls,[]);
+});
+
+test('a verified fallback adapts only a proven incompatible effort to a supported default',async t=>{
+  const previous=process.env.OPENAI_BASE_URL;
+  delete process.env.OPENAI_BASE_URL;
+  t.after(()=>{if(previous!==undefined)process.env.OPENAI_BASE_URL=previous});
+  const levels={supportedReasoningEfforts:[{reasoningEffort:'low'},{reasoningEffort:'high'}],defaultReasoningEffort:'low'};
+  const choose=(entry,effort='persistent')=>codexSessionModel(fixture({pages:[{data:[entry]}]}),'/work',{...original,reasoningEffort:effort});
+  assert.deepEqual(codexTurnOptions(await choose({...standard,...levels})),{model:'account',effort:'low'});
+  assert.deepEqual(codexTurnOptions(await choose({...standard,...levels},'high')),{model:'account'});
+  assert.deepEqual(codexTurnOptions(await choose({...standard,...levels,model:'native'},'low')),{});
+  assert.deepEqual(codexTurnOptions(await choose(standard)),{model:'account'});
+  for (const entry of [{...standard,...levels,model:'native'}, {...standard,...levels,defaultReasoningEffort:'invalid'}])
+    await assert.rejects(choose(entry),{code:'CODEX_EFFORT_UNSUPPORTED',codexPreflight:true});
+});
+
+test('legacy method absence is distinct from an interrupted account recheck or expired login', async t=>{
+  const previous=process.env.OPENAI_BASE_URL;
+  delete process.env.OPENAI_BASE_URL;
+  t.after(()=>{if(previous!==undefined)process.env.OPENAI_BASE_URL=previous});
+  const unavailable=()=>{throw Object.assign(Error('unsupported'),{rpcCode:-32601})};
+  assert.deepEqual(await codexSessionModel({call:unavailable},'/work',original),native);
+  let pages=0;
+  const base=fixture({fail:'account/read'});
+  await assert.rejects(codexSessionModel({call(method,params){
+    if(method==='model/list'&&++pages===2)return unavailable();
+    return base.call(method,params);
+  }},'/work',original),{codexPreflight:true});
+  await assert.rejects(codexSessionModel({call(method,params){
+    if(method==='account/read')return {account:null,requiresOpenaiAuth:true};
+    return base.call(method,params);
+  }},'/work',original),{incident:'login'});
 });
 
 test('a prepared session is silent until claimed and only the account exception adds a model to a single turn',async t=>{

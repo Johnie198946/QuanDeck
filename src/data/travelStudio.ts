@@ -25,6 +25,7 @@ export type StudioIntent={scope:'trip'|'travel'|'note'|'work';previous?:AnswerRo
 export type StudioDecision=Pick<StudioResult,'requestId'|'noteId'|'revision'|'sourceIds'|'stats'>&
   {route:AnswerRoute;draft:boolean;reuse:boolean};
 export interface StudioRequest {
+  direct?:boolean;
   interpret?:StudioIntent;
   expandIdeas?:{seen:[string,string,string][]};
   planBrief?:ReturnType<typeof import('./itineraryDraft').itineraryBrief>;
@@ -38,6 +39,7 @@ export interface StudioRequest {
 }
 export interface IdeaAlbumRequest {requestId:string;noteId:string;turnId:string;placeId:string}
 export interface StudioProgress {
+  sent?:{id:string;text:string;images:number};
   batchesReady?:boolean;
   planning?:import('./itineraryDraft').PlanningProgress;
   draftDays?:StudioShape['days'];
@@ -153,7 +155,7 @@ export interface StudioResult {
   work?:import('./workNote').WorkAnswer;
   budget?:{prices:QuotedExpense[];passes:RailPass[];missing:Expense[]};
   mode:StudioMode; requestId:string; noteId:string; revision:number; at:string; sourceIds:string[];
-  stats:{provider:string;model:string;modelSource?:'codex-account-default';conversation:string;requestId:string;policy:string}[];
+  stats:{provider:string;model:string;modelSource?:'codex-account-default';configuredModel?:string;fallbackEffort?:string;conversation:string;requestId:string;policy:string}[];
   raw:string; shape:StudioShape; unstructured?:boolean;
   review?:{issues:TravelIssue[];left:TravelIssue[];changed:number[];done:boolean;reason?:string;reply?:string};
   ground?:{
@@ -168,6 +170,7 @@ export interface StudioResult {
   };
 }
 export interface StudioTurn {
+  direct?:boolean;
   interpret?:StudioIntent; resolved?:boolean; reuse?:boolean;
   tripOwner?:string;
   expansion?:boolean;

@@ -11,6 +11,12 @@ export const CONNECTION_STAGE_LABELS: Record<ConnectionStage, string> = {
   host: '连接本机服务', handshake: '启动 CLI / SDK', reply: '等待模型回复',
 };
 
+export function codexProgramLabel(binary?:string, version?:string|null) {
+  const app = binary?.match(/\/(ChatGPT|Codex)\.app\/Contents\/Resources\/(?:codex-cli\/bin\/)?codex$/)?.[1];
+  const source = app ? app + ' 内置 Codex' : binary ? '独立 Codex 程序' : '自动查找 Codex';
+  return version ? source + ' · ' + version : source;
+}
+
 /** Never return source stderr, configuration text, paths, tokens, or arbitrary errors. */
 export function diagnoseConnection(stage: ConnectionStage, cause: unknown, tool: ToolId): ConnectionDiagnosis {
   const message = cause instanceof Error ? cause.message : typeof cause === 'string' ? cause : '';
@@ -29,8 +35,14 @@ export function diagnoseConnection(stage: ConnectionStage, cause: unknown, tool:
     return result('CONNECTION_BUSY', '原连接仍有任务在使用', '先结束并归档关联会话，等待后台分析完成，再更换模型配置。');
   if (/保存失败|未保存|界面缓存|连接已被修改|项目连接已发生变化/.test(message))
     return result('CONNECTION_STORAGE', '连接保存未完成或界面需要刷新', '请重新打开 QuanDeck 核对当前连接。模型检测通过不代表配置已保存；不要重复派发任务。');
-  if (tool === 'codex' && /model.not.found|model_not_in_accessible_catalog|model.*not supported|当前 Codex 账户的可用模型清单|所选模型暂时无法使用|模型.*不可用/i.test(message))
-    return result('MODEL_UNAVAILABLE', 'Agent 当前使用的模型不可用', '请在源 Agent 中检查账户和模型设置，再测试连接。', 'reply');
+  if (tool === 'codex' && /Codex 模型列表超时/.test(message))
+    return result('CODEX_CATALOG_TIMEOUT', '读取 Codex 模型列表超时，尚未试发', '检查连接使用的程序版本和网络，稍后重新测试。', 'reply');
+  if (tool === 'codex' && /无法核对 Codex 模型列表|无法核验 Codex 账户/.test(message))
+    return result('CODEX_UNVERIFIED', '暂时无法核验账户或模型列表，尚未试发', '稍后重新测试连接。若仍失败，请核对 Codex 登录和程序路径。', 'reply');
+  if (tool === 'codex' && /推理强度|reasoning[._ ]effort/i.test(message))
+    return result('CODEX_EFFORT', '该模型不支持当前推理强度', '核对程序版本，或在 Codex 里选择该模型支持的推理强度后再测试。', 'reply');
+  if (tool === 'codex' && /缺少所选模型|不支持所选模型|model.not.found|model_not_in_accessible_catalog|model.*not supported|当前 Codex 账户的可用模型清单|所选模型暂时无法使用|模型.*不可用/i.test(message))
+    return result('MODEL_UNAVAILABLE', 'Agent 当前使用的模型不可用', '核对 Codex 实际程序版本，并检查源 Agent 的账户和模型设置后再测试。', 'reply');
   if (/needs_login|请先在.*登录/.test(message))
     return result('SIGN_IN', 'Agent 尚未登录', '先用当前系统账户登录源 Agent，再回来测试。');
   if (/来源配置已变化|重新检查并选择模型来源/.test(message))
@@ -54,7 +66,7 @@ export function diagnoseConnection(stage: ConnectionStage, cause: unknown, tool:
   if (tool === 'codex' && /workspace routing discovery timed out/i.test(message))
     return result('CODEX_WORKSPACE_TIMEOUT', 'Codex 查询账户工作区超时', 'CLI 已启动，尚未取得账户工作区信息。请检查 Codex 的网络连接后重试。', 'handshake');
   if (tool === 'codex' && stage === 'reply' && /已受理.*超时/.test(message))
-    return result('MODEL_REPLY_TIMEOUT', 'Codex 已受理，等待模型回复超时', '稍后可重新测试。此次检测没有创建项目任务。', 'reply');
+    return result('MODEL_REPLY_TIMEOUT', 'Codex 已受理，等待模型回复超时', '检查 Codex 的网络连接。若 Mac 已设置系统代理，可选择跟随系统代理后重新测试。', 'reply');
   if (/超时|timed? ?out|timeout/i.test(message))
     return result('TIMEOUT', stage === 'reply' ? 'SDK 已启动，模型回复超时' : '启动 CLI / SDK 超时', stage === 'reply' ? '在源 Agent 检查网络与模型可用性，再重新测试。' : '先在新终端确认 CLI 能正常显示版本，再检查工作目录和本机服务。');
   if (stage === 'reply')

@@ -10,3 +10,15 @@
 .qd-delegate-approval{display:grid;justify-items:start;gap:6px;margin:12px 0}.qd-delegate-approval small{max-width:52ch;line-height:1.6;color:var(--rt-muted,var(--qd-muted))}
 .qd-permission-link { display: flex; align-items: center; flex-wrap: wrap; gap: 8px 12px; padding: 8px 0; font-size: var(--qd-type-meta, 13px); }
 .qd-permission-link .qd-btn { min-height: 32px; }
+
+.qd-agent-question{margin:auto;padding:22px;width:min(500px,92vw);max-height:82vh;overflow:auto;background:var(--qr-surface);color:var(--qr-ink);border:1px solid var(--qr-line);border-radius:18px}
+.qd-agent-question::backdrop{background:rgb(0 0 0 / .24)}
+.qd-agent-question [data-qd-dismiss]{float:right}
+.qd-agent-question .qd-runtime-request{padding:0;margin:0 0 12px;border:0;background:transparent;overflow-wrap:anywhere}
+.qd-agent-question .qd-runtime-request h2{font-size:16px;margin:0 0 14px}
+.qd-agent-question fieldset{min-width:0;padding:0;margin:0 0 16px;border:0}
+.qd-agent-question legend{font-size:14px;font-weight:600;margin-bottom:8px}
+.qd-agent-question .qd-runtime-option{display:flex;gap:8px;align-items:baseline;padding:7px 0}
+.qd-agent-question small{display:block;color:var(--qr-note)}
+.qd-agent-question textarea,.qd-agent-question input[type=password]{width:100%;padding:10px;border:1px solid var(--qr-line);border-radius:10px;margin-top:6px}
+.qd-agent-question .qd-runtime-request button.primary{padding:8px 14px;border-radius:20px;background:var(--qr-ink);color:var(--qr-surface)}

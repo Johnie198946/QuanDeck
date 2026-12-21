@@ -25,6 +25,8 @@ export interface ConnectionInput {
   /** Absolute executable or JavaScript entry path. Omit to resolve the installed CLI. */
   binary?: string;
   nodePath?: string;
+  /** Mac only. Ask the native Codex process to use the existing system proxy. */
+  codexSystemProxy?: boolean;
   dshModelSource?: DshModelSource;
   /** Optional legacy overrides. New connections use the source tool configuration. */
   provider?: string;

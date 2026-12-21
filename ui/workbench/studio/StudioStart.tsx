@@ -7,10 +7,10 @@ import {Icon} from '../../../src/components/ui/Icon';
 import {useWorkdeck} from '../../../src/state/WorkdeckContext';
 import {writingSources} from '../../../src/state/workspaceChat';
 import {useWorkspaceRequest} from '../../../src/components/chat/WorkspaceAssistant';
-import {workspaceIntent} from '../../../src/data/chat/commands';
+import {isLocalOnly,workspaceIntent} from '../../../src/data/chat/commands';
 import {hasSecret} from '../../../src/data/chat/privacy';
 import {blankNote} from '../../../src/components/knowledge/noteDraft';
-import {startsTrip,studioIntent,studioIntents as options,studioRoute} from '../../../src/data/studioIntents';
+import {plainStudioChat,startsTrip,studioIntent,studioIntents as options,studioRoute} from '../../../src/data/studioIntents';
 import {channelEdition,channelSwitch,isChannel,type ChatChannel} from '../../../src/data/chat/channels';
 import {ChannelPicker} from './ChannelPicker';
 import {ensureTripProject} from '../../../src/data/tripProject';
@@ -34,7 +34,7 @@ import './composer.css';
 
 const organized=options.flatMap(({output},i)=>output?[i]:[]);
 const prompts=['想找一条冬天能拍雪景的铁路线','日本，想慢慢玩三天','分析开户用时变化'];
-type Draft={tool?:WritingTool;channel?:ChatChannel;intent:number;text:string;clips:Clip[];work?:Membership};
+type Draft={tool?:WritingTool;direct?:boolean;channel?:ChatChannel;intent:number;text:string;clips:Clip[];work?:Membership};
 function readDraft(key:string):Draft{
   try{
     const raw=JSON.parse(sessionStorage.getItem(key)||'null');
@@ -62,23 +62,24 @@ export function StudioStart({open,dispatch,onNotes}:{open:(id:string)=>void;onNo
   const name=project?.projectPlanning?.subprojects?.find(g=>g.id===work.owner?.sub)?.name||project?.project.name;
   const value=text.trim(),auto=studioRoute(value);
   const route=auto&&draft.channel?studioRoute(value,undefined,draft.channel):auto;
-  const travel=intent===2||(intent===-1&&route?.channel==='travel'&&(compact||startsTrip(value,draft.channel)));
+  const raw=!compact&&draft.direct===true&&intent===-1&&!draft.tool&&!clips.length;
+  const travel=intent===2||!raw&&(intent===-1&&route?.channel==='travel'&&(compact||startsTrip(value,draft.channel)));
   function edit(patch:Partial<Draft>){
     const next={...draft,...patch};
     update(next);
     try{
-      if(next.text||next.clips.length||next.intent!==-1||next.work||next.tool||next.channel)sessionStorage.setItem(key,JSON.stringify(next));
+      if(next.text||next.direct||next.clips.length||next.intent!==-1||next.work||next.tool||next.channel)sessionStorage.setItem(key,JSON.stringify(next));
       else sessionStorage.removeItem(key);
       cache(true);
     }catch{cache(false)}
   }
-  const reset=()=>edit({text:'',intent:-1,clips:[],work:undefined,tool:undefined,channel:undefined});
-  const choose=(i:number)=>{edit({intent:i===intent?-1:i,tool:undefined,channel:undefined});menu.current?.hidePopover();field.current?.focus()};
+  const reset=()=>edit({text:'',intent:-1,clips:[],work:undefined,tool:undefined,channel:undefined,direct:undefined});
+  const choose=(i:number)=>{edit({intent:i===intent?-1:i,tool:undefined,channel:undefined,direct:undefined});menu.current?.hidePopover();field.current?.focus()};
   async function start(mode:StudioMode|'record',i=intent,trip?:TripBrief,selection?:Membership,idea?:string){
     const prompt=(idea??value).trim();
     const sending=(!compact||travel)&&mode!=='record';
     if(sending&&hasSecret(prompt)){toast('内容可能包含凭据，请先移除后再发送。','error');return}
-    const lookup=!compact&&sending&&workspaceIntent(prompt,'note',false,undefined,false,draft.channel);
+    const lookup=(!raw||isLocalOnly(prompt))&&!compact&&sending&&workspaceIntent(prompt,'note',false,undefined,false,draft.channel);
     const reading=lookup&&(lookup.localOnly||i===-1&&!draft.tool&&!trip&&mode!=='write');
     const kind=options[i]?.output;
     if(!reading&&mode!=='record'&&!draft.tool&&kind&&kind!=='travel'){
@@ -100,6 +101,14 @@ export function StudioStart({open,dispatch,onNotes}:{open:(id:string)=>void;onNo
         reset();open(note.id);return;
       }
       const direct=mode==='record';
+      const plain=!direct&&!trip&&!selection&&!compact&&i===-1&&!draft.tool&&!clips.length&&
+        (raw||!draft.work&&!draft.channel&&plainStudioChat(question,undefined,route)&&!writingSources(api,question,undefined));
+      if(plain){
+        const note=await createStudio(blankNote(),question,false,false,undefined,clips,undefined,draft.work);
+        void submitStudio(note,'note',text,undefined,undefined,{direct:true}).catch(e=>toast(e.message,'error'));
+        reset();open(note.id);
+        return;
+      }
       // Reuse the editor's existing edition flow. An automatic draft needs no new project.
       // The compact capture has no channel picker. Let the same Agent handle
       // an undecided first message. An explicit trip keeps its direct first batch.
@@ -135,6 +144,7 @@ export function StudioStart({open,dispatch,onNotes}:{open:(id:string)=>void;onNo
     finally{busy(false);lock.current=false}
   }
   const together=()=>{
+    if(raw)return void start('note');
     const next=!compact&&intent===-1&&!draft.tool&&channelSwitch(value);
     if(next){edit({text:'',channel:next==='auto'?undefined:next});field.current?.focus();return}
     return intent>0?void start(intent===2?'ideas':'note'):draft.tool?void start('note'):asksForCard(value)?
@@ -145,16 +155,16 @@ export function StudioStart({open,dispatch,onNotes}:{open:(id:string)=>void;onNo
     {!compact&&<h1><span className="qds-quill"><InkArt/></span>今天想记点什么？</h1>}
     <div className="qds-prompt" data-slot="prompt-box">
       {compact&&<button type="button" className="qds-home-notes" aria-label="打开帮你记" onClick={onNotes}><InkArt/>帮你记</button>}
-      <div className="qds-capture-tools">{compact&&<button type="button" title={name||'选择所属项目'} aria-label={'所属项目'+(name?' · '+name:'')} className="qds-inline-owner" onClick={()=>show('owner')}><Icon name="folder" size={15}/>{name&&<span>{name}</span>}</button>}<WritingTools pick={tool=>{edit({tool,intent:-1,channel:undefined});field.current?.focus()}}/>
+      <div className="qds-capture-tools">{compact&&<button type="button" title={name||'选择所属项目'} aria-label={'所属项目'+(name?' · '+name:'')} className="qds-inline-owner" onClick={()=>show('owner')}><Icon name="folder" size={15}/>{name&&<span>{name}</span>}</button>}<WritingTools pick={tool=>{edit({tool,intent:-1,channel:undefined,direct:undefined});field.current?.focus()}}/>
         {!compact&&auto&&intent===-1&&!draft.tool&&<ChannelPicker selected={draft.channel} suggested={auto.channel}
-          pick={channel=>{edit({channel});field.current?.focus()}}/>}
+          direct={raw} canDirect={!clips.length} pick={(channel,direct)=>{edit({channel,direct});field.current?.focus()}}/>}
         {draft.tool&&<button className="qds-text" type="button" onClick={()=>edit({tool:undefined})}>{toolNames[draft.tool]}<Icon name="close" size={12}/></button>}
       </div>
       <PromptField hints={intent<0 ? compact?['帮我把想法整理成一篇笔记…','把今天要做的事排进日程…']:['给我一份旅行计划，想慢慢逛几天…','帮我把零散的进展整理成汇报…']:undefined} ref={field} rows={1} maxLength={6000} value={text} aria-label="写下想法" disabled={pending}
         onChange={e=>edit({text:e.target.value})} onKeyDown={e=>{
           if(e.key==='Enter' && !e.shiftKey && !e.nativeEvent.isComposing && e.keyCode!==229){e.preventDefault();if(!e.repeat)together()}
         }}
-        placeholder={options[intent]?.placeholder||(compact?'写下想法，或交代一件事…':'写下一闪而过的想法，或告诉我你想做什么…')}/>
+        placeholder={raw?'只发原话，不附加笔记或格式要求…':options[intent]?.placeholder||(compact?'写下想法，或交代一件事…':'写下一闪而过的想法，或告诉我你想做什么…')}/>
       <div className="qds-actions">
         {!compact&&<button type="button" className="qds-action qds-attach" onClick={()=>attach(true)} aria-label="添加素材" title="添加素材">
           <Icon name="plus" size={19}/></button>}

@@ -120,9 +120,10 @@ export function matchingTools(input:string){
 export type ConversationArea='note'|'project'|'task';
 export const capabilities=/^(?:你(?:都)?能做什么|你(?:有|能用)哪些功能|全部功能|列出(?:所有|全部)?功能|查看全部功能)[?？。]?$/u;
 const localPrefix=/^(?:\/本机\s+|(?:请|这次|这轮|本次)?(?:仅|只)(?:用|使用|查|在)?本机(?:模式|记录|数据|处理|回答|查询)?[\s，,：:。]*)/u;
+export function isLocalOnly(text:string){return localPrefix.test(text.trim())}
 export function requiresLocalHandling(text:string){
   const value=text.trim();
-  return localPrefix.test(value)||hasSecret(value)||!!settingsFor(value).length||capabilities.test(value);
+  return isLocalOnly(value)||hasSecret(value)||!!settingsFor(value).length||capabilities.test(value);
 }
 function keepNativeRequest(text:string){
   const instruction=text.replace(/[「《“"][^」》”"\n]+[」》”"]/gu,' ');

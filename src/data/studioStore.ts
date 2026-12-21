@@ -3,6 +3,7 @@ import {bookingRow,recommendationDays,rideOptions} from './tripBookings';
 import {currentVenues} from './venueUpdate';
 import {cardMarkdown,sentenceBlock,type SentenceFields} from './sentenceCards';
 import {hasSecret} from './chat/privacy';
+import {isLocalOnly} from './chat/commands';
 import {channelEdition,editionChannel,mentionsLastAnswer,requestedChannel,type ChatChannel} from './chat/channels';
 import {readPaper,stampPaper} from './workPaper';
 import {makeOffer,type WorkInput} from './workRequest';
@@ -50,6 +51,13 @@ const gone='原笔记已移除，请返回笔记库。';
 type Job={id:string;progress:StudioProgress;controller?:AbortController;cancelled?:boolean;background?:boolean};
 // One foreground conversation per note. Once a batch's places are saved its
 // sources and photos can finish independently of any newer conversation.
+// Keep previews out of note storage, backups and project exports. The owner,
+// turn and actual provider request must all match before a preview can open.
+type SentPreview={note:string;turn:string;source:string;text:string;images:number};
+const sentTexts=new Map<string,SentPreview>();
+const sentKey=(note:string,turn:string,request:string)=>JSON.stringify([note,turn,request]);
+export const sentStudioText=(note:string,turn:string,request:string)=>sentTexts.get(sentKey(note,turn,request));
+export const sentStudioPreviews=(note:string,turn:string)=>[...sentTexts.values()].filter(item=>item.note===note&&item.turn===turn);
 const running=new Map<string,readonly Job[]>();
 const listeners=new Set<()=>void>();
 export const watchStudio=(cb:()=>void)=>{listeners.add(cb);return ()=>{listeners.delete(cb)}};
@@ -765,6 +773,7 @@ export function expandingIdeas(note:KnowledgeNote){
   return studioJobs(note.id)?.some(j=>!j.cancelled&&j.progress.batchesReady===false&&note.studio?.turns.some(t=>t.id===j.id&&t.expansion));
 }
 export interface StudioSubmission {
+  direct?:boolean;
   expandIdeas?:boolean;
   resumePlan?:string;
   onFirstTrip?:(saved:KnowledgeNote)=>Promise<void>;
@@ -779,8 +788,14 @@ export async function submitStudio(note:KnowledgeNote,mode:StudioMode,question:s
   const reference=submission?.reference;
   const resume=submission?.resumePlan;
   const id=note.id,requestId=resume??crypto.randomUUID(),host=desktopHost();
-  const user=question.trim();
-  if(!user||user.length>6000)throw Error('请输入 1 至 6000 字。');
+  const direct=submission?.direct===true;
+  if(direct&&(mode!=='note'||resume||work||pictures||reference||submission.channel||submission.workspace||submission.interpret||submission.sources||
+    submission.bookingFor||submission.expandIdeas||submission.onFirstTrip||submission.prepareWork||submission.reuse!==undefined))
+    throw Error('直接对话只发送本轮文字，请移除附加操作。');
+  const user=direct?question:question.trim();
+  if(direct&&isLocalOnly(user))throw Error('这条消息要求仅在本机处理，已停止发送。');
+  if(direct&&hasSecret(user))throw Error('内容可能包含凭据，请先移除后再发送。');
+  if(!user.trim()||user.length>6000)throw Error('请输入 1 至 6000 字。');
   if(studioJob(id))throw Error('这篇笔记还有一条回复正在生成。');
   if(resume&&(mode!=='plan'||work||reference||pictures||submission?.workspace||submission?.interpret||
     studioJobs(id)?.some(j=>j.id===resume)||!resumablePlan(note,resume)))throw Error('请从当前行程继续排。');
@@ -809,7 +824,7 @@ export async function submitStudio(note:KnowledgeNote,mode:StudioMode,question:s
     ...submission?.bookingFor&&{bookingFor:submission.bookingFor},
     basedOnPlan:mode==='plan'||mode==='ideas'||submission?.bookingFor?note.projectTripPlan?.revision??0:undefined,
     basedOnBrief:['plan','ideas','flights','consult'].includes(mode)?note.studio?.briefRevision||0:undefined});
-  const initial:StudioTurn={id:requestId,question:query&&hasSecret(user)?'已隐藏可能包含凭据的消息':user,...query&&{workspace:query.scope},
+  const initial:StudioTurn={id:requestId,...direct&&{direct:true},question:query&&hasSecret(user)?'已隐藏可能包含凭据的消息':user,...query&&{workspace:query.scope},
     at:now(),imageCount:pictures?.length,reference,interpret,reuse:submission?.reuse,resolved:submission?.reuse!==undefined||undefined,...fields()};
   const checkWork=(s:Studio)=>{
     if(work&&(!s.work||JSON.stringify(s.work.owner)!==JSON.stringify(work.scope)||JSON.stringify(s.work.refs.map(r=>r.key))!==JSON.stringify(work.selection.refs)))throw Error('项目或参考资料已经改变，请核对后重新发送。');
@@ -836,6 +851,14 @@ export async function submitStudio(note:KnowledgeNote,mode:StudioMode,question:s
   const off=host&&watchNoteProgress(host,requestId,e=>{
     const job=ownJob();
     if(!job||e.noteId!==id||!e.studio||job.cancelled)return;
+    if(e.studio.sent){
+      const {id:source,text,images}=e.studio.sent;
+      if(typeof text==='string'&&text.length<=200000){
+        sentTexts.set(sentKey(id,requestId,source),{note:id,turn:requestId,source,text,images});
+        if(sentTexts.size>32)sentTexts.delete(sentTexts.keys().next().value!);
+      }
+      return;
+    }
     publish({...job,progress:{...job.progress,...e.studio}});
     // Overlap the next empty connection with the rest of this batch. This
     // doesn't reserve a job, start a turn, or block More on photos or sources.
@@ -911,7 +934,7 @@ export async function submitStudio(note:KnowledgeNote,mode:StudioMode,question:s
     const compose=host.composeStudio;
     const run=async(input:Pick<StudioRequest,'expandIdeas'|'interpret'|'context'|'channel'|'pictures'|'work'|'workspace'|'flight'|'previousFlightId'|'planBrief'>)=>{
       if(stopped())throw Error('已停止');
-      const reply=await compose({mode,question:user,noteId:id,revision:saved.revision,requestId,...input},links=>probeStudioLinks(links,stopped));
+      const reply=await compose({mode,question:user,noteId:id,revision:saved.revision,requestId,...direct&&{direct:true},...input},links=>probeStudioLinks(links,stopped));
       if(stopped())throw Error('已停止');
       if(reply.noteId!==id||reply.revision!==saved.revision||reply.requestId!==requestId||
         !reply.sourceIds.includes(id+'@'+saved.revision)||'mode' in reply&&reply.mode!==mode)throw Error('回复没有匹配到这篇笔记，请重试。');
@@ -919,7 +942,7 @@ export async function submitStudio(note:KnowledgeNote,mode:StudioMode,question:s
     };
     const execute=async()=>{
       const workspace=tickets?undefined:await submission?.sources?.(id);
-      const background=tickets??{context:context??work?.context??studioContext(saved,mode,profile,user,initial.reuse)};
+      const background=direct?{}:tickets??{context:context??work?.context??studioContext(saved,mode,profile,user,initial.reuse)};
       const reply=await run({channel:profile,...workspace&&{workspace},...background,
         ...initial.expansion&&saved.studio&&{expandIdeas:{
           seen:studioPlaces(saved.studio).slice(0,240).map(p=>[p.name,p.region,p.local] as [string,string,string])}},

@@ -46,6 +46,7 @@ export async function persistAgentConfiguration(api: Pick<WorkdeckDataSource, "r
   for (const key of ["binary", "nodePath", "provider", "model"] as const) {
     if (input[key]?.trim() && tested[key] !== input[key]!.trim()) throw new Error("连接参数已变化，请重新测试后保存");
   }
+  if (!!input.codexSystemProxy !== !!tested.codexSystemProxy) throw new Error("网络设置已变化，请重新测试后保存");
   if (JSON.stringify(input.dshModelSource ?? null) !== JSON.stringify(tested.dshModelSource ?? null)) throw new Error("模型来源已变化，请重新测试后保存");
   if (tested.status === "ready" && tested.capabilities.dispatch && !options?.applicationDefault && !api.bindRuntimeConnection) throw new Error("请使用桌面版连接本地执行服务");
   const dispatchable = tested.status === "ready" && tested.capabilities.dispatch;

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import {channelSwitch,requestedChannel,workspaceChannels,type ChatChannel} from '../src/data/chat/channels';
-import {localCommand,routesToWorkspace} from '../src/data/chat/commands';
+import {isLocalOnly,localCommand,routesToWorkspace} from '../src/data/chat/commands';
 import {chatQuery,referenceIntent} from '../src/data/chat/query';
 import {agentInput,localReply} from '../src/data/chat/responses';
 import {createEmptySnapshot} from '../src/data/projectStorage';
@@ -8,7 +8,7 @@ import {ensureCollaboration} from '../src/data/collaboration';
 import {emptyKnowledge,type KnowledgeNote} from '../src/data/knowledgeNotes';
 import {readWorkspace} from '../src/data/projections/chatRead';
 import type {WorkspaceData} from '../src/data/projections/chatSources';
-import {decidedRoute,startsTrip,studioIntent,studioRoute,usesCurrentTrip} from '../src/data/studioIntents';
+import {decidedRoute,plainStudioChat,startsTrip,studioIntent,studioRoute,usesCurrentTrip} from '../src/data/studioIntents';
 import {studioContext,isPlaceRecommendation,moreIdeasQuestion,type Studio,type StudioMode,type StudioTurn,type StudioResult} from '../src/data/travelStudio';
 
 const today='2028-05-05',at=today+'T04:00:00Z';
@@ -22,6 +22,15 @@ const ideas=answered('ideas','看看古城','古城散步');
 ideas.result!.shape.area='白塔古城';
 const booking={...trip,turns:[ideas,answered('flights','看看机票','从哪里出发？')]};
 const linked={...booking,work:{refs:[]},favorites:['garden']};
+assert.ok(isLocalOnly('  仅本机，今天有哪些任务？'));
+assert.ok(isLocalOnly('/本机 查看全部功能'));
+assert.ok(!isLocalOnly('请解释“仅本机”的含义'));
+assert.ok(plainStudioChat('你好，想聊聊你的看法'));
+assert.ok(!plainStudioChat('结合这篇笔记说说想法'));
+assert.ok(!plainStudioChat('帮我规划旅行'));
+assert.ok(!plainStudioChat('写一份研究报告'));
+assert.ok(!plainStudioChat('你好',study));
+assert.ok(!plainStudioChat('我的安排',linked));
 const interpret=(text:string,studio:Studio=linked,manual?:ChatChannel)=>studioIntent(text,studio,studioRoute(text,studio,manual),manual);
 for(const text of ['在港口偷半日闲，最该往哪儿钻','这个航司的生意经行得通吗','谁做第一棒，下一棒由谁接','给投资人一段能听明白的话','两天旅行能带走哪些难忘的印象？']){
   assert.deepEqual(interpret(text),{scope:'trip',previous:'flights'});

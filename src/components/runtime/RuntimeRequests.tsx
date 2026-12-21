@@ -71,10 +71,12 @@ function RuntimeRequestForm({ request, runId, tool, busy, onControl, compact, in
       <div className="qd-runtime-actions">{permissionOptions.filter(option => ['deny', 'cancel'].includes(option.scope)).map(option => <button key={option.id} type="button" disabled={busy} onClick={() => void respond(option)}>{option.label}</button>)}</div>
     </> : <>
       {questions.map(question => {
-        const multi = (question as { multiSelect?: boolean }).multiSelect;
+        const multi = question.multiSelect;
         return <fieldset key={question.id} disabled={busy}><legend>{question.question || question.title || question.header}</legend>
-          {question.options?.map(option => <label className="qd-runtime-option" key={option.label}><input type={multi ? 'checkbox' : 'radio'} name={`${fieldGroup}:${question.id}`} checked={answers[question.id]?.selected.includes(option.label) || false} onChange={event => setAnswers(old => ({ ...old, [question.id]: { text: multi ? old[question.id]?.text ?? '' : '', selected: multi ? event.target.checked ? [...(old[question.id]?.selected ?? []), option.label] : (old[question.id]?.selected ?? []).filter(v => v !== option.label) : [option.label] } }))} /><span>{option.label}{option.description && <small>{option.description}</small>}</span></label>)}
-          <textarea aria-label={`${question.question || question.header}：补充回答`} placeholder="也可以自己填写回答" rows={2} value={answers[question.id]?.text ?? ''} onChange={event => setAnswers(old => ({ ...old, [question.id]: { selected: multi ? old[question.id]?.selected ?? [] : [], text: event.target.value } }))} />
+          {question.options?.map(option => <label className="qd-runtime-option" key={option.label}><input type={multi ? 'checkbox' : 'radio'} name={`${fieldGroup}:${question.id}`} checked={answers[question.id]?.selected.includes(option.label) || false} onChange={event => setAnswers(old => ({ ...old, [question.id]: { text: multi ? old[question.id]?.text ?? '' : '', selected: multi ? event.target.checked ? [...(old[question.id]?.selected ?? []), option.label] : (old[question.id]?.selected ?? []).filter(v => v !== option.label) : [option.label] } }))} /><span>{option.label}{option.isDestructive&&<strong> · 有破坏性的操作</strong>}{option.description && <small>{option.description}</small>}</span></label>)}
+          {question.isSecret?<input type="password" autoComplete="off" aria-label={question.question||question.header}
+            value={answers[question.id]?.text??''} onChange={event=>setAnswers(old=>({...old,[question.id]:{selected:[],text:event.target.value}}))}/>:
+          <textarea aria-label={`${question.question || question.header}：补充回答`} placeholder="也可以自己填写回答" rows={2} value={answers[question.id]?.text ?? ''} onChange={event => setAnswers(old => ({ ...old, [question.id]: { selected: multi ? old[question.id]?.selected ?? [] : [], text: event.target.value } }))} />}
         </fieldset>;
       })}
       {error && <p className="qd-runtime-error" role="alert">{error}</p>}

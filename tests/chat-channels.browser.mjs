@@ -47,7 +47,7 @@ try{
           if(localStorage.getItem(key)!==before)return false;
           localStorage.setItem(key,after);return true;
         },
-        onNoteAnswerProgress:()=>()=>{},
+        onNoteAnswerProgress:callback=>{window.progress=callback;return ()=>{window.progress=undefined}},
         composeStudio:async input=>{
           const {noteId,revision,requestId,mode,channel}=input;
           if(input.interpret&&window.choice){
@@ -58,6 +58,9 @@ try{
             return {noteId,revision,requestId,...choice,sourceIds:[noteId+'@'+revision],stats:[{provider:'codex'}]};
           }
           window.sent.push(input);
+          if(input.direct&&window.rejectNext){window.rejectNext=false;throw Error('模型尚未核验，尚未发送。')}
+          if(input.direct)window.progress?.({requestId,noteId,studio:{stage:'accepted',sent:{id:requestId,text:input.question,images:0}}});
+          if(input.direct&&window.dropReply){window.dropReply=false;throw Error('请求已提交，连接中断。')}
           const shape=structuredClone(mode==='ideas'?places:base);
           if(mode==='write')shape.document=channel==='research'?'研究正文标记':'汇报正文标记';
           if(channel==='management')shape.answer='项目答复标记';
@@ -67,7 +70,7 @@ try{
             {id:crypto.randomUUID(),type:'p',text:channel==='research'?'研究正文标记':'汇报正文标记'}
           ]:[]};
           return {noteId,revision,requestId,mode,at:new Date().toISOString(),shape,work,raw:'test',
-            sourceIds:[noteId+'@'+revision],stats:[{provider:'codex'}]};
+            sourceIds:[noteId+'@'+revision],stats:[{provider:'codex',requestId,model:'synthetic-default'}]};
         }
       };
     },{key,base:readTravelReceipt({answer:'供你参考',title:'试印小结'}),
@@ -411,8 +414,76 @@ try{
       assert.equal(await page.evaluate(()=>window.historyRequests.length),0);
       assert.equal(await page.evaluate(()=>window.decisions.at(-1).interpret.previous),'flights');
     }
+    // A direct draft, including one that looks like a workspace command, must
+    // not run interpretation, write an itinerary or send synthetic context.
+    await page.reload();
+    await nav.getByRole('button',{name:'帮你记',exact:true}).click();
+    await capture.waitFor();
+    await install();
+    if(home)await picker.selectOption('direct');
+    const raw=home?'  请写一份旅行报告\n请原样保留「标题」  ':'  你好，想聊聊你的看法  ';
+    await capture.fill(raw);
+    await capture.press('Enter');
+    const firstRaw=await wait(0);
+    assert.equal(firstRaw.direct,true);
+    assert.equal(firstRaw.mode,'note');
+    assert.equal(firstRaw.question,raw);
+    assert.equal(firstRaw.interpret??firstRaw.channel??firstRaw.context??firstRaw.work??firstRaw.workspace,undefined);
+    assert.equal((await read()).studio.turns[0].direct,true);
+    assert.equal((await read()).projectTripPlan,undefined);
+    assert.equal((await read()).studio.kind,'note');
+    assert.equal(await page.evaluate(()=>window.historyRequests.length+window.decisions.length),0);
+    const protectedBooking=await page.evaluate(async k=>{
+      const note=JSON.parse(localStorage.getItem(k)).notes[0];
+      const {submitStudio}=await import('/src/data/studioStore.ts');
+      try{await submitStudio(note,'note','预订',undefined,undefined,{direct:true,bookingFor:{category:'transport',day:0}})}
+      catch(e){return e.message}
+    },key);
+    assert.match(protectedBooking,/直接对话/);
+    assert.equal((await requests()).length,1);
+    const receipt=page.locator('.qds-author > .qds-process').last();
+    await receipt.locator(':scope > summary').click();
+    await receipt.getByText('查看本次发送内容',{exact:true}).click();
+    assert.equal(await receipt.locator('pre').textContent(),raw);
+    await receipt.locator(':scope > summary').click();
+    const follow=page.getByLabel('继续梳理',{exact:true});
+    await picker.selectOption('direct');
+    const retryText='  请查机票，保留空格  ';
+    await page.evaluate(()=>window.rejectNext=true);
+    await follow.fill(retryText);await follow.press('Enter');
+    await page.waitForFunction(k=>JSON.parse(localStorage.getItem(k)).notes[0].studio.turns[1]?.error,key);
+    assert.equal(await page.locator('.qds-interrupted details').count(),0);
+    await button('重试').last().click();
+    const secondRaw=await wait(2);
+    assert.equal(secondRaw.direct,true);
+    assert.equal(secondRaw.question,retryText);
+    assert.equal(secondRaw.context,undefined);
+    assert.equal((await requests()).length,3);
+    assert.equal((await read()).projectTripPlan,undefined);
+    await picker.selectOption('direct');
+    await follow.fill('仅本机，查看之前的旅行记录');await follow.press('Enter');
+    await page.waitForFunction(k=>JSON.parse(localStorage.getItem(k)).notes[0].studio.turns[3]?.result,key);
+    assert.ok((await read()).studio.turns[3].workspace.localOnly);
+    assert.equal((await requests()).length,3);
+    assert.equal(await page.evaluate(()=>window.historyRequests.length),0);
+    await page.evaluate(()=>window.dropReply=true);
+    await picker.selectOption('direct');
+    await follow.fill('  已提交的原话  ');await follow.press('Enter');
+    await page.waitForFunction(k=>JSON.parse(localStorage.getItem(k)).notes[0].studio.turns[4]?.error,key);
+    const failed=page.locator('.qds-interrupted').last();
+    await failed.getByText('查看本次发送内容',{exact:true}).click();
+    assert.equal(await failed.locator('pre').textContent(),'  已提交的原话  ');
+    assert.equal((await requests()).length,4);
+    await page.reload();
+    await nav.waitFor();
+    assert.ok((await read()).studio.turns[0].direct);
+    assert.equal(await page.evaluate(async k=>{
+      const note=JSON.parse(localStorage.getItem(k)).notes[0],id=note.studio.turns[0].id;
+      const {sentStudioText}=await import('/src/data/studioStore.ts');
+      return !!sentStudioText(note.id,id,id);
+    },key),false);
     await page.close();
   }
   assert.deepEqual(errors,[]);
-  console.log('Chat channels: both captures, keyboard and pointer, responsive widths, scoped prompts, retry after a switch, saved note and reload passed');
+  console.log('Chat channels: direct relay, local-only override, ephemeral receipt, both captures, keyboard and pointer, responsive widths, scoped prompts, retry after a switch, saved note and reload passed');
 }finally{await browser.close()}

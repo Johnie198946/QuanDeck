@@ -6,7 +6,7 @@ Runtime always executes the selected tool locally. No remote QuanDeck server and
 
 | Scope | Source of execution settings |
 |---|---|
-| Codex | Start and resume without a model, provider, transport or effort override. When the native model is absent from the complete catalog including hidden entries, only a confirmed stock ChatGPT account with one visible `isDefault` may supply a replacement on the first turn. Show its origin and record `codex-account-default`. Never replay the request on a provider error. |
+| Codex | Inherit source settings. Only a missing model in the complete catalog and an authenticated stock ChatGPT connection with one visible default can trigger `codex-account-default`. Record both model IDs and any compatible default reasoning effort required by the replacement. An incompatible native effort, ambiguous catalog or failed verification stops submission. Never replay an admitted turn. |
 | Claude Code, Hermes and WorkBuddy | Inherit the source model and reasoning settings. Use the selected connection and its supported permission workflow. |
 | DSH | Read the SDK default or a source profile the user explicitly chose. Forward the required SDK fields unchanged. |
 | User requests | Supply the user text, scoped context, requested format and optional browser guidance. The source handles tool calls and approval requests. Project tasks keep the chosen workspace and configured approval mode. Automatic connection failover requires an enabled policy and a confirmed pre-start failure. |
@@ -30,6 +30,14 @@ Connections preserve absolute CLI path, optional Node path, and project director
 The official dump composes bundle, profile, then home patches and leaves `!!js` expressions unevaluated. QuanDeck does not evaluate expressions, select the first available model, or copy credentials. Missing, ambiguous, disabled, or dynamic default selections direct the user back to DSH configuration. Dump output and command/parser diagnostics are never included in errors or persisted. DSH uses the `sdk` profile: settings confined to `web` or `desktop` are not automatically SDK settings. The shared `$DSH_HOME/cordis.patch.yml` is applied after profile settings. The `/v1/connections/test` handshake alone establishes only SDK initialization. The UI then calls `/v1/connections/probe` and requires a successful isolated model reply before showing connected.
 
 Verified npm `.cmd` wrappers are resolved to the official JS entry and executed without a shell; explicit Node paths work outside GUI PATH. Unknown wrappers are not allowed to carry task arguments.
+
+## Interactive relay
+
+The macOS detector compares the first command-line program with compatible executables in signed OpenAI app bundles. An explicit path wins. The optional system proxy feature applies only to the selected connection. The CLI starts the App Server over stdio. Metadata checks can retry once within 12 seconds. A prepared travel thread verifies the model when claimed.
+
+Direct note questions use a dedicated binding and pass the original text without context or a response template. Structured actions retain their display contract. Agent questions are correlated with the source turn and answered on a one-shot port in the originating window. They never grant tool permissions. The source's own approval requests stay separate. Background analysis keeps its isolation.
+
+A small pool can hold three idle, completed Codex conversations for 90 seconds each. A live client is reused only for the same binding, connection, account digest, program and configuration state, and file/tool scope. No running turn or pending approval may enter the pool. Cancellation, deletion and shutdown release owned resources.
 
 ## Driver
 
@@ -97,7 +105,7 @@ Protocol peers under fixtures are test-only and excluded from desktop packaging.
 
 ## Background connectivity and native source opening
 
-`POST /v1/connections/test` validates the CLI/protocol and records the source connection. It is not evidence that inference works. `POST /v1/connections/probe` accepts `{ connectionId, tool, requestId }` and sends one isolated `hello` request, expecting a completed `{"reply":"hello"}` response. Only that completed response returns `connected`; a handshake, partial output, tool request, provider error, or timeout returns `failed`. The UI displays only the short result and supports re-testing saved connections. For hello only, Codex uses low reasoning effort rather than inheriting a long-running default. A 60-second deadline bounds inference; a connection's concurrent probes share one call and request IDs cache the same result instead of charging again on replay.
+`POST /v1/connections/test` validates the program and protocol. `POST /v1/connections/probe` sends a single isolated hello. Only the completed expected reply counts as a successful probe. Concurrent probes share the same call, and a request ID reuses its receipt. A Codex transport retry before any model output can extend the normal 60-second wait once, by up to 60 seconds. A timeout after acceptance is distinct from a failed metadata check. Neither result is a task receipt.
 
 Probes and system title/classification/summary requests never enter `Runtime.listRuns()` or business task/event persistence. Codex uses ephemeral read-only sessions with tools, hooks, MCP, project instructions and other capabilities disabled. Claude uses non-persistent SDK sessions with empty tool/settings/MCP sets. DSH rc.2 and SDK requests use an invocation-only `--patch`: parse the source's composed `sdk --dump-config`, disable every plugin except an explicit set of model/credential/core services, clear startup agents, disable session persistence, project instructions, and settings/config-editor services (including automatic legacy settings migration), and reset the tool registry to native with no tool producers. Before launch, the patched dump must confirm that policy. The 0600 patch contains no copied source configuration/credentials, lives in an empty temporary directory, and is deleted after process shutdown. Unsupported nested/custom plugin layouts fail closed. Routes that require an old settings service rather than the composed plugin configuration must first be configured/migrated in DSH; the probe never performs that migration. DSH model and provider defaults remain owned by DSH. Protocol fixtures validate rc.2 isolation, cleanup and failure behavior; they are not a live vendor-model certification.
 

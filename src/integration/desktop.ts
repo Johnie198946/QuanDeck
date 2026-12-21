@@ -141,6 +141,7 @@ export interface DesktopHost extends AssistantQuestionBridge, MapBridge {
   analyzeProject?(input: import('../data/projectAnalysis').ProjectAnalysisInput): Promise<import('../data/projectAnalysis').ProjectAnalysis>;
   compareTaskAgents?(input: TaskAgentComparisonInput): Promise<{ alternatives: TaskAgentAlternative[] }>;
   command(name: string, args: unknown[]): Promise<unknown>;
+  onAgentQuestion?(listener:(question:{id:string;closed:true}|{id:string;closed?:false;tool:string;questions:NonNullable<RuntimeRequest['questions']>},reply?:(answer?:unknown)=>void)=>void):()=>void;
   onStorageError(listener: (message: string) => void): () => void;
   onSnapshot(listener: (snapshot: Snapshot) => void): () => void;
   onProjectChanges?(listener: (change: { activeProjectId: string }) => void): () => void;
@@ -199,5 +200,5 @@ export interface RuntimeRunView {
   request?: RuntimeRequest;
 }
 export interface RuntimePermissionOption { id: string; label: string; scope: 'once'|'turn'|'session'|'rule'|'deny'|'cancel'; description: string; rule?: string; detailLabel?: string }
-export interface RuntimeRequest { canDelegateToAI?: boolean; token?: string; permissionOptions?: RuntimePermissionOption[]; permissionSource?: string; details?: string; targetSessionId?: string; id: string; kind: string; prompt: string; options?: unknown[]; questions?: { id: string; header?: string; question?: string; title?: string; options?: { label: string; description?: string }[] }[] }
+export interface RuntimeRequest { canDelegateToAI?: boolean; token?: string; permissionOptions?: RuntimePermissionOption[]; permissionSource?: string; details?: string; targetSessionId?: string; id: string; kind: string; prompt: string; options?: unknown[]; questions?: { id: string; header?: string; question?: string; title?: string; multiSelect?:boolean; isSecret?:boolean; options?: { label: string; description?: string; isDestructive?:boolean }[] }[] }
 export const desktopHost = () => (window as Window & { quandeckDesktop?: DesktopHost }).quandeckDesktop;

@@ -7,11 +7,11 @@ import {MessageText} from './MessageSelection';
 import {tripCollection} from '../../../src/data/tripContinuity';
 import {referenceContext} from '../../../src/data/noteDiscussion';
 import {useWorkspaceRequest} from '../../../src/components/chat/WorkspaceAssistant';
-import {studioIntent,studioRoute,usesCurrentTrip} from '../../../src/data/studioIntents';
+import {plainStudioChat,studioIntent,studioRoute,usesCurrentTrip} from '../../../src/data/studioIntents';
 import {channelNames,channelSwitch,turnChannel,type ChatChannel} from '../../../src/data/chat/channels';
 import {ChannelPicker} from './ChannelPicker';
 import {remainingReview} from '../../../src/data/tripReview';
-import {directionReading,routesToWorkspace} from '../../../src/data/chat/commands';
+import {directionReading,isLocalOnly,routesToWorkspace} from '../../../src/data/chat/commands';
 import {Favorite} from './PlaceFavorite';
 import {findVenue} from '../../../src/data/placeContinuity';
 import {useWorkdeck} from '../../../src/state/WorkdeckContext';
@@ -34,7 +34,7 @@ import {Icon} from '../../../src/components/ui/Icon';
 import {AgentLogo} from '../../../src/components/ui/AgentLogo';
 import {TOOL_LABELS,type ToolId} from '../../../src/integration/contracts';
 import {ResultMarkdown} from '../../../src/components/results/ResultDocument';
-import {editStudio,applyDraft,acceptItinerary,insertStudioCard,stopStudio,prepareTravelIdeas,type studioJob} from '../../../src/data/studioStore';
+import {sentStudioPreviews,sentStudioText,editStudio,applyDraft,acceptItinerary,insertStudioCard,stopStudio,prepareTravelIdeas,type studioJob} from '../../../src/data/studioStore';
 import {dayHeading,dayBody,discoveryOrder,subjectCover,modeName,studioContext,planFromResult,resultPlaces,referenceSources,placeIdeaIntent,
   draftDayLabel,previousIdeaPlaces,isPlaceRecommendation,type StudioPlace,type StudioTurn,type StudioMode,type StudioProgress,type StudioResult} from '../../../src/data/travelStudio';
 import {ReceiptFlightCards,TravelFlightList} from '../ReceiptFlightCards';
@@ -56,6 +56,14 @@ export const progressLabel:Record<StudioProgress['stage'],string>={
 const presentation:Record<StudioMode,string>={
   ideas:'地点与玩法',consult:'旅行咨询',flights:'航班选择',plan:'逐日方案',explore:'实景照片',pictures:'读图',write:'可编辑草稿',note:'直接答复',
 };
+function SentContent({sent,index,count}:{sent:NonNullable<ReturnType<typeof sentStudioText>>;index:number;count:number}){
+  return <details className="qds-sent"><summary>查看本次发送内容{count>1?'（第 '+(index+1)+' 次）':''}</summary>
+    <pre tabIndex={0}>{sent.text}</pre>{sent.images>0&&<span>另附 {sent.images} 张图片</span>}</details>;
+}
+export function InterruptedContent({noteId,turnId}:{noteId:string;turnId:string}){
+  const received=sentStudioPreviews(noteId,turnId);
+  return <>{received.map((sent,index)=><SentContent key={sent.source} sent={sent} index={index} count={received.length}/>)}</>;
+}
 export function Author({name,turn}:{name?:string;turn?:StudioTurn}){
   name=name||(turn?.workspace||turn?.acceptedDraftId?'本机':undefined);
   const title=name&&Object.prototype.hasOwnProperty.call(TOOL_LABELS,name)?TOOL_LABELS[name as ToolId]:name;
@@ -66,13 +74,21 @@ export function Author({name,turn}:{name?:string;turn?:StudioTurn}){
     {turn?.result&&<details className="qds-process">
       <summary>整理过程 <Icon name="chevron-down" size={11}/></summary>
       <div><span>{new Date(turn.at).toLocaleTimeString('zh-CN')}　收到想法</span>
+        {turn.direct&&<span>直接对话 · 只发送本轮原话</span>}
         {channel&&<span>本轮频道　{channelNames[channel]}</span>}
         {(turn.resolved||turn.interpret)&&<span>Agent 按本轮意图选择　{turn.work?.offer?.edition?'整篇预览':presentation[turn.mode]}</span>}
         {turn.result.shape.sources.length>0&&<span>返回 {turn.result.shape.sources.length} 个来源</span>}
         {turn.result.review?.done&&<span>已核对日程，调整 {turn.result.review.changed.length} 天</span>}
         {turn.result.shape.profiles.length>0&&<span>为 {turn.result.shape.profiles.filter(p=>p.photos.length).length} 处地点找到照片</span>}
-        {[...new Set(turn.result.stats.filter(s=>s.modelSource==='codex-account-default'&&s.model).map(s=>s.model))]
-          .map(model=><span key={model}>原型号不可用，使用 Codex 账户默认模型 {model}</span>)}
+        {turn.result.stats.map((entry,index)=>{
+          const sent=sentStudioText(turn.result!.noteId,turn.id,entry.requestId);
+          const fallback=entry.modelSource==='codex-account-default';
+          return <section key={entry.requestId+index}>
+            {entry.model&&<span>{fallback?(entry.configuredModel||'原型号')+' 未列出，改用 Codex 账户默认模型 ':''}{entry.model}
+              {entry.fallbackEffort&&' · 默认推理强度 '+entry.fallbackEffort}</span>}
+            {sent&&<SentContent sent={sent} index={index} count={turn.result!.stats.length}/>}
+          </section>;
+        })}
         <span>{turn.result.stats.length} 次 Agent 请求 · {turn.filledDays?'已填入前 '+turn.filledDays+' 天':turn.applied?'已写入':'已保留回复'}</span></div>
     </details>}
   </div>;
@@ -298,6 +314,7 @@ function Reply({turn,live}:{turn:StudioTurn;live?:Job}){
     }
     // Repair an older reply that treated a directions question as history.
     // Local requests, workspace follow-ups and selected text keep their scope.
+    if(turn.direct){ask('note',turn.question,undefined,{direct:true});return}
     const scope=turn.workspace;
     const direction=studio.kind==='travel'&&turn.mode==='note'&&scope&&!scope.localOnly&&!scope.parent&&
       !turn.reference&&!turn.channel&&directionReading(turn.question)!==turn.question&&
@@ -379,6 +396,7 @@ function Reply({turn,live}:{turn:StudioTurn;live?:Job}){
       {turn.candidates?.planning&&<PlanProgress paused saved={turn.candidates} filled={filled}/>}
       {turn.mode!=='plan'&&turn.candidates&&<Responses result={turn.candidates} turn={turn}/>}
       <p>{turn.error||'上次整理中断，原话已保留。'}</p>
+      <InterruptedContent noteId={note.id} turnId={turn.id}/>
       {turn.imageCount?<button className="qds-action" type="button" onClick={()=>go('traffic')}>重新选择图片</button>:
         <button type="button" className="qds-action" disabled={busy} onClick={retry}>{resume?'从第 '+(resume.shape.days.length+1)+' 天继续排':'重试'}<Icon name="refresh" size={14}/></button>}</div>}
     {review&&<Draft turn={turn} close={()=>show(false)}/>}
@@ -389,7 +407,9 @@ export function StudioChat({hidden,job,close,quote,clear}:{hidden:boolean;job:Jo
   const [text,change]=useState('');
   const {api,projectSnapshots}=useWorkdeck();
   const [tool,choose]=useState<'research'|'photo'>();
-  const [channel,pick]=useState<ChatChannel>();
+  const [channel,setChannel]=useState<ChatChannel>();
+  const [direct,setDirect]=useState(false);
+  const pick=(value?:ChatChannel,raw=false)=>{setChannel(value);setDirect(raw)};
   const [card,make]=useState<'card'|'flow'>();
   const [progress,write]=useState(false);
   const side=useSidebar();
@@ -399,7 +419,7 @@ export function StudioChat({hidden,job,close,quote,clear}:{hidden:boolean;job:Jo
   const prepareQuestion=useWorkspaceRequest();
   const auto=studioRoute(text,studio);
   const route=channel?studioRoute(text,studio,channel):auto;
-  const travel=route.channel==='travel',busy=!!job;
+  const travel=!direct&&route.channel==='travel',busy=!!job;
   const {thread,latest,jump}=useReplyScroll(studio.turns.at(-1)?.id,hidden||!!side?.selected);
   useEffect(()=>{
     if(studio.kind==='travel'&&!hidden&&!busy)prepareTravelIdeas();
@@ -412,7 +432,15 @@ export function StudioChat({hidden,job,close,quote,clear}:{hidden:boolean;job:Jo
       choice==='plan'?'结合我的想法和已选地点给出逐日行程建议，核对路线、费用和衔接。':
       choice==='explore'?'根据我想玩的，找 6 个值得去的地点，带上真实照片和玩法。':'');
     if(!q||busy){field.current?.focus();return}
-    const next=!action&&!tool&&!quote&&!reference&&channelSwitch(q);
+    const onlyText=!action&&!tool&&!quote&&!reference;
+    const replyDirect=()=>{
+      latest();
+      ask('note',text,undefined,{direct:true,onSaved:()=>{
+        change(current=>current===text?'':current);pick(undefined);
+      }});
+    };
+    if(onlyText&&direct&&!isLocalOnly(q))return replyDirect();
+    const next=onlyText&&channelSwitch(q);
     if(next){pick(next==='auto'?undefined:next);change('');field.current?.focus();return}
     const currentTrip=usesCurrentTrip(studio,q,choice);
     let workspace;
@@ -421,13 +449,15 @@ export function StudioChat({hidden,job,close,quote,clear}:{hidden:boolean;job:Jo
         parent:studio.turns.at(-1)?.id,channel,context:referenceContext(quote,reference),
         explicitOnly:!!action||!!tool||!!reference||currentTrip});
     }catch(error){notify(message(error),true);return}
+    const sources=currentTrip?undefined:writingSources(api,text,studio.work?.owner?.project||note.specProjectId);
+    if(onlyText&&!channel&&!workspace&&!sources&&plainStudioChat(q,studio,route))return replyDirect();
     const prefix=tool==='photo'?'找真实配图和原始链接，附照片来历与简要说明。':tool==='research'?'请查找相关资料，核实出处，列出原文链接。':'';
     const content=[quote&&'引用正文「'+quote+'」',prefix,q].filter(Boolean).join('\n');
     if(content.length>6000){notify('引用和问题合计请控制在 6000 字以内。',true);return}
     latest();
     const interpret=!action&&!tool&&!quote&&!reference&&!workspace?studioIntent(q,studio,route,channel):undefined;
     ask(workspace?'note':choice,content,undefined,{reference,workspace,interpret,channel:tool||action||reference||quote?undefined:route.channel,
-      sources:currentTrip?undefined:writingSources(api,text,studio.work?.owner?.project||note.specProjectId),onSaved:()=>{
+      sources,onSaved:()=>{
       change(current=>current===text?'':current);
       side?.attach(current=>current===reference?undefined:current);
       clear();choose(undefined);pick(undefined);
@@ -456,7 +486,7 @@ export function StudioChat({hidden,job,close,quote,clear}:{hidden:boolean;job:Jo
           pick(undefined);choose(action);field.current?.focus();
         }}/>
       {!tool&&!reference&&!side?.selected&&<ChannelPicker selected={channel} suggested={auto.channel}
-        pick={value=>{pick(value);field.current?.focus()}}/>}
+        direct={direct} canDirect={!quote} pick={(value,raw)=>{pick(value,raw);field.current?.focus()}}/>}
       {tool&&<button type="button" className="qds-text" onClick={()=>{choose(undefined);field.current?.focus()}}>{toolNames[tool]}<Icon name="close" size={13}/></button>}
       {jump}
     </div>
@@ -473,7 +503,7 @@ export function StudioChat({hidden,job,close,quote,clear}:{hidden:boolean;job:Jo
       {quote&&<button type="button" className="qds-quote" onClick={clear} aria-label="移除选段">{quote.slice(0,60)} <Icon name="close" size={13}/></button>}
       <PromptField hints={tool||quote||reference||side?.selected?undefined:['把这一段整理成清单…','还想补充哪些细节？']} ref={field} value={text}
         onFocus={prepare} onChange={e=>{change(e.target.value);prepare()}} rows={1} maxLength={6000}
-        placeholder={tool==='photo'?'你想找什么样的配图？':tool==='research'?'想查哪方面的资料？':reference?.kind==='annotation'?'围绕这条批注，问问 Agent…':reference?.kind==='message'?'围绕这段对话追问…':reference?'想怎么修改这段原文？':side?.selected?'直接提问，或选中正文带到对话…':'选一段修改，或补充新想法…'} aria-label="继续梳理"
+        placeholder={direct&&!quote&&!reference?'只发原话，沿用本篇直接对话…':tool==='photo'?'你想找什么样的配图？':tool==='research'?'想查哪方面的资料？':reference?.kind==='annotation'?'围绕这条批注，问问 Agent…':reference?.kind==='message'?'围绕这段对话追问…':reference?'想怎么修改这段原文？':side?.selected?'直接提问，或选中正文带到对话…':'选一段修改，或补充新想法…'} aria-label="继续梳理"
         onKeyDown={e=>{if(e.key==='Enter'&&!e.shiftKey&&!e.nativeEvent.isComposing&&e.keyCode!==229){e.preventDefault();if(!e.repeat)send()}}}/>
       <div className="qds-actions">
         <button type="button" className="qds-icon" aria-label="添加素材" title="添加素材" onClick={addMaterial}><Icon name="plus" size={17}/></button>

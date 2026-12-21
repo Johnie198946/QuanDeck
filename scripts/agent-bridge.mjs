@@ -15,7 +15,7 @@ import { probeDshVersion } from "./runtime/dshVersion.mjs";
 import { classifyIncident, redactDiagnostic, defaultFallbackPolicy } from "./runtime/health.mjs";
 import { resolveDshDesktopCommand } from "./runtime/dshDesktop.mjs";
 import { createDshModelSources } from "./runtime/dsh-model-source.mjs";
-import { openCodexDesktop } from './runtime/codex-source.mjs';
+import { openCodexDesktop, preferredCodex } from './runtime/codex-source.mjs';
 import { detectWorkBuddy, openWorkBuddy, probeWorkBuddy, workBuddyInvocation } from "./runtime/workbuddy.mjs";
 const exec = promisify(execFile);
 const TOOLS = { codex: ["codex"], claude: ["claude"], cursor: ["agent", "cursor-agent"], opencode: ["opencode"], dsh: ["dsh", "deepseek-harness"], hermes: ["hermes"], workbuddy: [] };
@@ -66,7 +66,7 @@ export function toolBinaryCandidates(tool, { platform = process.platform, env = 
   }
   return candidates;
 }
-const missingCLINote = tool => `未在 PATH 或标准安装目录找到 ${tool === 'dsh' ? 'DSH' : tool} CLI。可手动选择实际程序；${tool === 'dsh' ? '企业 Web GUI 可能独立托管，此结果不代表未安装。PowerShell 不是 DSH 入口。' : '此检测不涵盖独立桌面或 Web 版。'}`;
+const missingCLINote = tool => `未在 PATH 或标准安装目录找到 ${tool === 'dsh' ? 'DSH' : tool} CLI。可手动选择实际程序；${tool === 'dsh' ? '企业 Web GUI 可能独立托管，此结果不代表未安装。PowerShell 不是 DSH 入口。' : tool === 'codex' ? '也可选择支持 App Server 的 Codex 程序。' : '此检测不涵盖独立桌面或 Web 版。'}`;
 
 
 /** Bypass the npm .cmd wrapper; arbitrary prompts must never pass through cmd.exe. */
@@ -165,15 +165,17 @@ async function executeCLI(binary, args, options) {
 }
 export async function findBinary(tool, options = {}) {
   const platform = options.platform || process.platform;
+  let primary = null;
   for (const candidate of toolBinaryCandidates(tool, options)) {
     try {
       await access(candidate, platform === 'win32' ? 0 : 1);
       if (!(await stat(candidate)).isFile()) continue;
       requireAgentExecutable(await realpath(candidate));
-      return candidate;
+      primary = candidate;
+      break;
     } catch {}
   }
-  return null;
+  return tool === 'codex' ? preferredCodex(primary,executeCLI,options) : primary;
 }
 export async function validDirectory(value) {
   if (typeof value !== "string" || !path.isAbsolute(value) || /[\0\r\n]/.test(value)) throw new Error("请选择有效的绝对项目目录");
@@ -475,7 +477,7 @@ export function createBridgeService(deps = {}) {
     requireAgentExecutable(await realpath(input.binary));
     return input.binary;
   }
-  const identity = c => createHash('sha256').update(JSON.stringify([c.tool, c.tool === 'workbuddy' ? undefined : c.binary, c.projectPath, c.nodePath || '', c.provider || '', c.model || '', c.sessionRoot || '', ...(c.agentId && !(c.tool === 'workbuddy' && c.agentId === 'workbuddy') ? [c.agentId] : []), ...(c.dshModelConfig ? [c.dshModelConfig.digest, c.dshModelSource] : [])])).digest('hex').slice(0, 32);
+  const identity = c => createHash('sha256').update(JSON.stringify([c.tool, c.tool === 'workbuddy' ? undefined : c.binary, c.projectPath, c.nodePath || '', c.provider || '', c.model || '', c.sessionRoot || '', ...(c.codexSystemProxy ? ['respect-system-proxy'] : []), ...(c.agentId && !(c.tool === 'workbuddy' && c.agentId === 'workbuddy') ? [c.agentId] : []), ...(c.dshModelConfig ? [c.dshModelConfig.digest, c.dshModelSource] : [])])).digest('hex').slice(0, 32);
   async function remember(connection,operationEpoch,projectId) {
     if(projectId && blockedConnectionProjects.has(projectId))throw Error('项目正在删除，此次连接检测未保存');
     const connectionId = identity(connection), previous = connections.get(connectionId);
@@ -624,6 +626,8 @@ export function createBridgeService(deps = {}) {
     async test(input) {
       if(input.projectId && blockedConnectionProjects.has(input.projectId))throw Error('项目正在删除，未开始连接检测');
       const operationEpoch=registryEpoch;
+      if (input.codexSystemProxy !== undefined && (input.tool !== 'codex' || platform !== 'darwin' || typeof input.codexSystemProxy !== 'boolean'))
+        throw new Error('系统代理选项仅适用于 Mac 版 Codex。');
       if (input.dshModelSource !== undefined && input.tool !== 'dsh') throw new Error('只有 DSH 支持复用模型配置。');
       if (input.dshModelConfig !== undefined) throw new Error('请从检测到的模型来源中选择配置。');
       if (!Object.hasOwn(TOOLS, input.tool)) throw new Error("不支持的工具");
@@ -690,7 +694,7 @@ export function createBridgeService(deps = {}) {
         const connectionId = await remember({ ...profile, tool: input.tool, binary, projectPath, canResume: false },operationEpoch,input.projectId);
         return { ...result, connectionId, discussionOpen: ["darwin", "win32"].includes(platform), note: "可在本机终端开始讨论；任务与结果自动同步待接入" };
       }
-      const connection = { tool: input.tool, binary, projectPath, nodePath: input.nodePath };
+      const connection = { tool: input.tool, binary, projectPath, nodePath: input.nodePath, ...(input.codexSystemProxy && {codexSystemProxy:true}) };
       // Connection tests check login. Only the Agent's reply can identify its model.
       const deadline = Date.now() + 25000;
       const remaining = ceiling => Math.max(1, Math.min(ceiling, deadline - Date.now()));
@@ -720,8 +724,8 @@ export function createBridgeService(deps = {}) {
           if (canResume && platform === "win32" && isBatch(binary)) canResume = Boolean(await resolveWindowsCodex(binary));
         } catch {}
       }
-      const connectionId = await remember({ ...profile, tool: input.tool, binary, projectPath, canResume, nodePath: input.nodePath },operationEpoch,input.projectId);
-      return { ...result, connectionId, discussionOpen: ["darwin", "win32"].includes(platform), status: "ready", binary, capabilities: { observe: true, dispatch: true, resume: true, sourceOpen: true, usage: true, subAgents: true, permissions: true }, note: 'Codex App Server 已响应。可以试发一条消息来验证模型回复。' };
+      const connectionId = await remember({ ...profile, ...connection, canResume },operationEpoch,input.projectId);
+      return { ...result, ...connection, connectionId, discussionOpen: ["darwin", "win32"].includes(platform), status: "ready", capabilities: { observe: true, dispatch: true, resume: true, sourceOpen: true, usage: true, subAgents: true, permissions: true }, note: 'Codex App Server 已响应。可以试发一条消息来验证模型回复。' };
     },
     probe(input) {
       const connection=connections.get(input.connectionId);
@@ -742,9 +746,9 @@ export function createBridgeService(deps = {}) {
             await probeWorkBuddy(connection, { spawnProcess: deps.spawnProcess });
             return finish('WorkBuddy 已回复测试消息', 'connected');
           }
-          const receipt=await runtime.assist({requestId:input.requestId,connectionId:input.connectionId,tool:connection.tool,projectId:'connection-test',kind:'connectivity',prompt:'hello. Reply with exactly {"reply":"hello"}. Do not call tools or perform any other work.',outputSchema:{type:'object',properties:{reply:{type:'string',const:'hello'}},required:['reply'],additionalProperties:false},timeoutMs:60000});
+          const receipt=await runtime.assist({requestId:input.requestId,connectionId:input.connectionId,tool:connection.tool,projectId:'connection-test',kind:'connectivity',prompt:'hello. Reply with exactly {"reply":"hello"}. Do not call tools or perform any other work.',outputSchema:{type:'object',properties:{reply:{type:'string',const:'hello'}},required:['reply'],additionalProperties:false},timeoutMs:60000,waitForReconnect:connection.tool==='codex'});
           if(receipt.output?.reply!=='hello' || Object.keys(receipt.output).length!==1) return finish('模型已回复，但内容未通过校验');
-          return finish(receipt.effectiveModel ? `${receipt.modelSource?'Codex 账户默认模型 ':''}${receipt.effectiveModel} 已回复测试消息` : '模型已回复测试消息', 'connected');
+          return finish(receipt.effectiveModel ? `${receipt.configuredModel ? receipt.configuredModel+" 未列出，改用 " : ""}${receipt.modelSource?'Codex 账户默认模型 ':''}${receipt.effectiveModel}${receipt.fallbackEffort ? '（默认推理强度 '+receipt.fallbackEffort+'）' : ''} 已回复测试消息` : '模型已回复测试消息', 'connected');
         } catch(error) {
           if (connection.tool === 'workbuddy') {
             const issue = classifyIncident(error);
@@ -753,7 +757,10 @@ export function createBridgeService(deps = {}) {
             return finish(redactDiagnostic(error));
           }
           if (connection.tool === 'codex') {
-            if (error?.code === 'SYSTEM_TIMEOUT') return finish(error.modelAcknowledged ? 'Codex 已受理，等待模型回复超时' : '等待 Codex 受理试发超时');
+            if (error?.codexPreflight || (error?.incident === 'model' && error.code === 'SYSTEM_PROVIDER_FAILED')) return finish(error.message);
+            if (error?.code === 'SYSTEM_TIMEOUT') return finish(error.modelAcknowledged
+              ? error.modelRetried ? 'Codex 已受理，网络重连后等待模型回复超时' : 'Codex 已受理，等待模型回复超时'
+              : '等待 Codex 受理试发超时');
             if (['SYSTEM_OUTPUT_SCHEMA_REJECTED', 'INVALID_AI_RESPONSE'].includes(error?.code)) return finish('试发消息的回复格式未通过校验');
             if (error?.code === 'SYSTEM_ADAPTER_UNSUPPORTED') return finish('Codex 未通过试发所需的隔离检查，请检查 CLI 版本与配置');
             const issue = classifyIncident(error, error?.incident === 'unknown' ? undefined : error?.incident);
