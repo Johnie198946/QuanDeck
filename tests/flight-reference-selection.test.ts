@@ -2,6 +2,10 @@ import assert from 'node:assert/strict';
 import {readAgentFlightCard, type ReceiptFlightResults} from '../src/data/receiptFlightResults';
 import {matchingReturns,quoteLabel,quoteProvider,selectReference} from '../ui/workbench/flightReferenceSelection';
 import {boundFromOffer,readFlightItinerary,savedFlightFields} from '../ui/workbench/flightItinerary';
+import {storedSearchResults} from '../src/data/flightSearchContext';
+import {referenceLabel} from '../src/data/flightReferenceFare';
+import {fareScope,flightChoice} from '../src/data/flightChoices';
+import {cardEvidence,flightEvidence} from '../src/data/projections/chatCards';
 
 const fields={from:'AAA',to:'BBB'};
 const date='2027-04-01',returnDate='2027-04-12';
@@ -27,6 +31,54 @@ const parsed=readAgentFlightCard({...one,kind:'flights',returnDate,offers:[paire
   {...paired,flightNumber:'QA13',departure:'22:00'}]})!;
 const result={...parsed,directOnly:true};
 const sourceUrl='https://www.google.com.hk/travel/flights/search?tfs=fixture';
+{
+  const referenceFare={price:32900,currency:'JPY',priceBasis:'往返 · 网页展示价',sourceUrl:'https://example.org/fares'};
+  const tentative={...paired,price:undefined,currency:undefined,priceBasis:undefined,referenceFare};
+  const card={...one,kind:'flights',returnDate,adults:2,cabin:1,offers:[tentative]};
+  const read=readAgentFlightCard(card)!;
+  assert.deepEqual(read.offers[0].referenceFare,referenceFare);
+  assert.equal(read.offers[0].price,undefined);
+  assert.equal(fareScope(read.offers[0],read),undefined);
+  assert.equal(selectReference({...read,directOnly:true},read.offers[0],fields),undefined);
+  assert.equal(flightChoice([read],'price'),undefined);
+  assert.equal(referenceLabel(referenceFare),'往返参考价');
+  for(const currency of ['CNY','JPY']){
+    const amount={...referenceFare,price:'¥32,900',currency};
+    const cardRow=readAgentFlightCard({...card,offers:[{...tentative,referenceFare:amount}]})!.offers[0];
+    assert.equal(cardRow.referenceFare?.currency,currency);
+    assert.equal(cardRow.referenceFare?.price,32900);
+    assert.equal(cardRow.price,undefined);
+  }
+  assert.equal(quoteProvider('https://www.kayak.co.jp/flights/AAA-BBB'),'KAYAK');
+  const search={...fields,date,end:returnDate,adults:'2',cabin:'1',flightReference:JSON.stringify(read)};
+  const restored=storedSearchResults(search)!;
+  assert.deepEqual(restored.offers[0].referenceFare,referenceFare);
+  assert.equal(storedSearchResults({...search,adults:'1'}),undefined);
+  assert.match(cardEvidence([read]),/参考价.*JPY.*32900/);
+  const saved=savedFlightFields({version:1,outbound:boundFromOffer(selected.offer),quote:{
+    sources:[{url:referenceFare.sourceUrl,label:'测试'}],notes:[],caveats:[],referenceFare}});
+  assert.equal(saved.price,'');
+  assert.equal(readFlightItinerary(saved)?.fare,undefined);
+  assert.deepEqual(readFlightItinerary(saved)?.quote?.referenceFare,referenceFare);
+  assert.match(flightEvidence(saved),/参考价.*JPY.*32900/);
+  for(const patch of [{price:0},{price:-1},{price:Infinity},{currency:'¥'},{currency:''},{priceBasis:'补差价'},
+    {price:'12,34'},{price:'¥32,900',currency:'USD'},{price:'JPY 32,900',currency:'CNY'},{price:'32,900〜45,000'},
+    {priceBasis:'日历起价'},{priceBasis:'优惠金额'},{sourceUrl:'https://localhost/private'},{sourceUrl:'javascript:alert(1)'}]){
+    assert.equal(readAgentFlightCard({...card,offers:[{...tentative,referenceFare:{...referenceFare,...patch}}]})?.offers[0].referenceFare,undefined);
+  }
+  const legacy=readAgentFlightCard({...card,offers:[{...paired,priceBasis:'每人往返参考价'}]})!;
+  assert.equal(legacy.offers[0].price,undefined);
+  assert.equal(legacy.offers[0].referenceFare?.price,350);
+  const partial=readAgentFlightCard({...card,offers:[{...paired,priceBasis:'每人往返参考价',segments:selected.offer.segments,returnSegments:[]}]})!;
+  assert.equal(partial.offers[0].referenceFare?.priceBasis,'每人往返 · 返程未选');
+  for(const priceBasis of ['往返补差价','往返日历起价','单程折扣金额']){
+    const adjustment=readAgentFlightCard({...card,offers:[{...paired,priceBasis}]})!.offers[0];
+    assert.equal(adjustment.price,undefined);
+    assert.equal(adjustment.referenceFare,undefined);
+  }
+  assert.deepEqual(readAgentFlightCard(legacy)?.offers[0].referenceFare,legacy.offers[0].referenceFare);
+  assert.equal(readAgentFlightCard({...card,offers:[{...paired,referenceFare}]})?.offers[0].referenceFare,undefined);
+}
 assert.equal(quoteProvider(sourceUrl),'Google Flights');
 const minimum={...row,price:undefined,currency:'HKD',startingPrice:220,priceBasis:'2 人往返起价',sourceUrl};
 const draft={...one,kind:'flights',adults:2,returnDate,offers:[minimum]};

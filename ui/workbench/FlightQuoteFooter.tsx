@@ -1,5 +1,6 @@
 import type {ReactNode} from 'react';
 import {Icon} from '../../src/components/ui/Icon';
+import {referenceLabel} from '../../src/data/flightReferenceFare';
 import {fareText,flightCabins,type ItinerarySnapshot,type FlightQuoteInfo} from './flightItinerary';
 
 export const quotePrice=(price:number,currency:string)=>currency==='CNY'
@@ -8,13 +9,14 @@ export const quotePrice=(price:number,currency:string)=>currency==='CNY'
 export function FlightQuoteFooter({fields,quote,fare,children}:{
   fields:Record<string,string>;quote:FlightQuoteInfo;fare?:ItinerarySnapshot['fare'];children?:ReactNode;
 }) {
+  const amount=fare||quote.referenceFare;
   const conditions=[fields.adults && fields.adults+' 成人',flightCabins[Number(fields.cabin)-1],
-    typeof fare?.priceBasis==='string' && fare.priceBasis].filter(Boolean);
+    !fare&&quote.referenceFare?referenceLabel(quote.referenceFare):typeof fare?.priceBasis==='string'?fare.priceBasis:undefined].filter(Boolean);
   const details=[quote.conditions,...quote.notes,...quote.caveats].filter(Boolean);
   return <div className="qft-quote">
     <div className="qft-price-row">
       <div>
-        <div className="qft-total"><strong>{fare?quotePrice(fare.price,fare.currency):'价格待核对'}</strong>
+        <div className="qft-total"><strong>{amount?quotePrice(amount.price,amount.currency):'价格待核对'}</strong>
           <span>{fields.collectionStatus==='saved'?'已收藏 · ':''}未预订</span>
         </div>
         <div>{conditions.join(' · ')}</div>

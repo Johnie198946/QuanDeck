@@ -96,6 +96,9 @@ assert.deepEqual(search('查询机票').from,[]);
 const shape=ask('查机票').result!.shape;
 shape.flightCards=[{kind:'flights',from:'ABC',to:'DEF',offers:[{airline:'测试航空',flightNumber:'QA104',price:600,currency:'HKD'}]}];
 assert.ok(hasStudioFlights(shape));
+assert.ok(hasStudioFlights({...shape,flightCards:[{kind:'flights',offers:[],references:[
+  {route:'ABC ⇄ DEF',fare:'JPY 12300 起',sourceUrl:'https://example.org/fares'}]}]}));
+assert.ok(!hasStudioFlights({...shape,flights:[],flightCards:[{kind:'flights',offers:[],references:[]}]}));
 assert.match(cardEvidence(shape.flightCards),/历史候选航班.*QA104.*HKD.*600/);
 assert.ok(hasStudioFlights({...shape,flightCards:undefined,flights:[['测试航空','QA112']]}));
 console.log('Studio flight context, corrections, handoff and historical ticket reading passed.');
@@ -153,6 +156,28 @@ console.log('Studio flight context, corrections, handoff and historical ticket r
   assert.equal(withFlightHistory(restored,note.id),restored);
   assert.equal(withFlightHistory(studio,'unrelated'),studio);
   assert.equal(JSON.stringify(studio),before);
+  const priced={...offer,price:22222,currency:'JPY',priceBasis:'往返参考价'};
+  const replaceRaw=(offers:unknown[])=>{
+    result.raw=[result.shape.answer,'\x60\x60\x60quandeck-travel',JSON.stringify({version:1,cards:[{...route,offers}]}),'\x60\x60\x60'].join('\n');
+  };
+  replaceRaw([priced]);
+  const recovered=withFlightHistory(studio,note.id).turns.at(-1)!.result!.shape.flightCards![0].offers[0];
+  assert.equal(recovered.price,undefined);
+  assert.equal(recovered.referenceFare?.price,22222);
+  assert.match(recovered.referenceFare?.priceBasis||'',/历史.*返程未选/);
+  result.shape.flightCards=view.flightCards;
+  const beforeAmount=JSON.stringify(studio);
+  const withAmount=withFlightHistory(studio,note.id);
+  assert.deepEqual(withAmount.turns.at(-1)!.result!.shape.flightCards![0].offers[0].referenceFare,recovered.referenceFare);
+  assert.equal(withFlightHistory(withAmount,note.id),withAmount);
+  assert.equal(JSON.stringify(studio),beforeAmount);
+  for(const options of [[priced,priced],[{...priced,sourceUrl:'https://example.org/different'}],
+    [{...priced,segments:[{...leg,number:'QB0123'}]}],[{...priced,priceBasis:'往返补差价'}]]){
+    replaceRaw(options);
+    assert.equal(withFlightHistory(studio,note.id),studio);
+  }
+  delete result.shape.flightCards;
+  replaceRaw([priced]);
   result.shape.answer='不同的回复';
   assert.equal(withFlightHistory(studio,note.id),studio);
 }

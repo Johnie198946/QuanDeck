@@ -126,18 +126,18 @@ export function FlightSearch({fields,save,reference,chooseReference,initialSelec
   const cabinName = cabins[cabin-1];
   const offers=publicReturns.map(choice=>choice.returning!);
   const referenceRows=step==='search' && visibleReference ? visibleReference.offers : undefined;
-  const currencies=[...new Set((referenceRows||offers).map(o=>o.currency).filter((unit):unit is string=>!!unit))];
+  const currencies=[...new Set((referenceRows?.map(o=>o.currency||o.referenceFare?.currency)??offers.map(o=>o.currency)).filter((unit):unit is string=>!!unit))];
   const currencyScope=currencies.includes(currencyFilter)?currencyFilter:currencies.length===1?currencies[0]:'';
   // Money from different currencies or different party sizes cannot be compared numerically.
   const priceScopes=referenceRows?.filter(o=>o.price&&o.currency===currencyScope).map(row=>fareScope(row,visibleReference!))||[];
   const priceComparable=!!currencyScope&&(referenceRows?priceScopes.length>0&&priceScopes.every(Boolean)&&
     new Set(priceScopes).size===1:adults===1);
-  type Criteria={stops?:number;price?:number;currency?:string;departure?:string;durationMinutes?:number;minutes?:number;via?:string};
+  type Criteria={referenceFare?:{currency:string};stops?:number;price?:number;currency?:string;departure?:string;durationMinutes?:number;minutes?:number;via?:string};
   function applyFilters<T extends Criteria>(rows:T[]) {
     const minutes=(row:T)=>row.durationMinutes??row.minutes??Infinity;
     return rows.filter(row=>{
       const departure=row.departure?.match(/(?:^|[ T])(\d{1,2}:\d{2})/)?.[1].padStart(5,'0');
-      return (!direct || (row.stops===0 && !row.via)) && (!currencyScope || currencies.length===1 || row.currency===currencyScope)
+      return (!direct || (row.stops===0 && !row.via)) && (!currencyScope || currencies.length===1 || (row.currency||row.referenceFare?.currency)===currencyScope)
         && (!priceComparable || !priceLimit || (row.price!==undefined && row.price<=Number(priceLimit)))
         && (!timeAfter || (!!departure && departure>=timeAfter)) && (!maximumMinutes || minutes(row)<=Number(maximumMinutes)*60);
     }).sort((a,b)=>sort==='minutes'?minutes(a)-minutes(b):sort==='price' && priceComparable?(a.price??Infinity)-(b.price??Infinity):0);
@@ -273,9 +273,9 @@ export function FlightSearch({fields,save,reference,chooseReference,initialSelec
         <select aria-label="航班排序" value={sort==='price'&&!priceComparable?'best':sort} onChange={e=>setSort(e.target.value)}><option value="best">综合排序</option><option value="price" disabled={!priceComparable}>价格从低到高</option><option value="minutes">用时最短</option></select></div>
       </header>
       {advice&&<FlightAdvice choice={advice}/>}
-      {referenceRows&&visibleReference?.checkedAt&&<small className="qfc-quote-time">{referenceRows.some(o=>o.price)?'查价于 ':'时刻核对于 '}{new Intl.DateTimeFormat('zh-CN',{month:'numeric',day:'numeric',hour:'2-digit',minute:'2-digit'}).format(new Date(visibleReference.checkedAt))}</small>}
-      {!shownRows.length&&<p>{(referenceRows||offers).length?'没有符合当前筛选的航班。':'当前条件没有搜到航班。'}</p>}
-      {shownReferences&&visibleReference ? shownReferences.length>0&&<ReceiptFlightOptions result={{...visibleReference,offers:shownReferences.slice(0,maxRows)}} pick={selectQuote} choose={chooseReference}
+      {referenceRows&&visibleReference?.checkedAt&&<small className="qfc-quote-time">{referenceRows.some(o=>o.price||o.startingPrice||o.referenceFare)||visibleReference.references?.length?'查价于 ':'时刻核对于 '}{new Intl.DateTimeFormat('zh-CN',{month:'numeric',day:'numeric',hour:'2-digit',minute:'2-digit'}).format(new Date(visibleReference.checkedAt))}</small>}
+      {!shownRows.length&&!visibleReference?.references?.length&&<p>{(referenceRows||offers).length?'没有符合当前筛选的航班。':'当前条件没有搜到航班。'}</p>}
+      {shownReferences&&visibleReference ? (shownReferences.length>0||!!visibleReference.references?.length)&&<ReceiptFlightOptions result={{...visibleReference,offers:shownReferences.slice(0,maxRows)}} pick={selectQuote} choose={chooseReference}
         tagFor={o=>advice?.pick===o?'推荐':lowest!==undefined && o.price===lowest?'最低价':undefined}/> :
       <div className="qd-flight-results">{filtered.slice(0,maxRows).map((offer,index)=><FlightRow key={offer.id+'-'+index} offer={offer} bound="返程"
         tag={lowest!==undefined&&offer.price===lowest?'最低价':undefined} price="往返"

@@ -153,9 +153,15 @@ async function browse(task,query,url,outbound,label,started,alternate){
         const minutes=60*Number(duration.match(/(\d+)小時/)?.[1]||0)+Number(duration.match(/(\d+)分/)?.[1]||0);
         const stops=info.querySelector('[data-testid="stopInfoText"]');
         const stop=stops?.innerText.trim();
-        const price=row.querySelector('.select-area-price')?.ariaLabel?.match(/^(來回|單程)價格為HK\$([\d,]+(?:\.\d+)?)$/);
+        const field=row.querySelector('.select-area-price');
+        const price=field?.ariaLabel?.match(/^(來回|單程)價格為HK\$([\d,]+(?:\.\d+)?)$/);
+        // Some result rows only have a rendered amount. Do not read the
+        // entire card: discounts, surcharges and other offers also live there.
+        const display=!price&&field?.offsetWidth&&!/[+＋−-]|差價|補差|折扣|節省/.test(field.ariaLabel||'')&&
+          field.innerText?.trim().match(/^HK\$\s*(\d{1,3}(?:,\d{3})+|\d+)(?:\.(\d{1,2}))?$/);
         return [{index,from:port(first),to:port(last),carrier,airline:airline?.innerText.trim().slice(0,90),
-          departure:at(first),arrival:at(last),minutes,stop,round:price?.[1]==='來回',
+          departure:at(first),arrival:at(last),minutes,stop,round:price?price[1]==='來回':undefined,
+          ...display&&{displayPrice:Number(display[0].replace(/[^\d.]/g,''))},
           total:price?Number(price[2].replaceAll(',','')):undefined}];
       });
     },{adults:query.adults,cabin:query.cabin,earlier});
@@ -314,8 +320,18 @@ function bound(row,from,to,date,nonstop,google=false){
   return {stops:0,segments:[{from:row.from,to:row.to,airline:row.airline.slice(0,90),...logo,number,departure:row.departure,arrival:row.arrival}]};
 }
 
-// A displayed per-person price, a supplement and a calendar minimum are all
-// different from the accessible total on the exact itinerary row.
+// A departure's list price can help with budgeting even if the return
+// hasn't been selected. Never transfer it to an actual, different pair.
+function listReference(query,row,paired,sourceUrl){
+  if(row.round!=null&&row.round!==!!query.returnDate)return;
+  const amount=row.displayPrice??(row.round&&!paired?row.total:undefined);
+  if(!Number.isFinite(amount)||amount<=0)return;
+  const priceBasis=query.returnDate&&!paired
+    ?'往返 · '+(query.returnHours?'返程不限时段':'返程未选')
+    :(paired?'往返':'单程')+' · 网页展示价';
+  return {price:amount,currency:'HKD',priceBasis,sourceUrl};
+}
+
 export function flightCards(query,rows,returns,checkedAt,provider=farePage){
   const sourceUrl=provider(query),groups=new Map();
   const duration=value=>Number.isInteger(value)&&value>0&&value<2880?value:undefined;
@@ -341,14 +357,17 @@ export function flightCards(query,rows,returns,checkedAt,provider=farePage){
       // An all-day minimum can depend on a return outside the requested hours.
       const starting=!price&&!scheduled&&query.returnDate&&!query.returnHours&&provider===googleFarePage&&row.round&&
         Number.isFinite(row.total)&&row.total>0;
+      const offerUrl=back&&provider===googleFarePage?googleFarePage(query,row):source;
+      const referenceFare=!scheduled&&!quoted&&!starting&&listReference(query,price||row,!!back,offerUrl);
       groups.get(key).offers.push({airline:row.airline.slice(0,90),flightNumber:leg.segments?.map(s=>s.number).join(' / '),
         departure,arrival,...leg,durationMinutes:duration(row.minutes),
         ...provider===googleFarePage&&row.airlineLogo&&{airlineLogo:row.airlineLogo},
         ...back&&{returnSegments:back.segments,returnDurationMinutes:duration(price.minutes)},
         ...!price&&{priceBasis:scheduled?'计划时刻 · 余票待核实':'仅核实去程时刻'},
+        ...referenceFare&&{referenceFare},
         ...starting&&{startingPrice:row.total,currency:'HKD',priceBasis:query.adults+' 人往返起价'},
         ...quoted&&{price:price.total,currency:'HKD',priceBasis:query.adults+' 人'+(back?'往返':'单程')+'总价'},
-        sourceUrl:back&&provider===googleFarePage?googleFarePage(query,row):source});
+        sourceUrl:offerUrl});
     }
   });
   return [...groups.values()];
@@ -406,7 +425,7 @@ function pairedCards(query,list,schedules,firstBatch,[main,alternate]){
     if(!existing)combined.push(extra);
     if(!details.get(existing)?.returns?.length)details.set(existing||extra,extra);
   }
-  const ready=combined.filter(row=>details.get(row)?.number||details.get(row)?.returns?.length||!query.returnDate&&row.total);
+  const ready=combined.filter(row=>details.get(row)?.number||details.get(row)?.returns?.length||row.total||row.displayPrice);
   const options=departures([...ready,...schedules,...combined]);
   const rows=options.map(row=>{
     const detail=details.get(row);
@@ -435,7 +454,8 @@ function combineOptions(first,more){
   const result=[];
   const all=[...first,...more];
   const choices=all.flatMap(card=>card.offers.map(row=>({card,row}))).sort((a,b)=>
-    Number(!!b.row.price)-Number(!!a.row.price)||Number(!!b.row.startingPrice)-Number(!!a.row.startingPrice));
+    Number(!!b.row.price)-Number(!!a.row.price)||Number(!!b.row.startingPrice)-Number(!!a.row.startingPrice)||
+    Number(!!b.row.referenceFare)-Number(!!a.row.referenceFare));
   for(const {card,row} of choices){
     const key=card.from+card.to;
     if(!groups.has(key)){
@@ -455,6 +475,7 @@ function combineOptions(first,more){
 function priceSummary(cards){
   const offers=cards.flatMap(c=>c.offers);
   const n=offers.filter(o=>o.price).length;
+  if(offers.some(o=>o.referenceFare))return (n?'已核对 '+n+' 个总价。':'')+'参考价来自网页列表，实际金额以选定航班后的报价为准。';
   if(offers.some(o=>o.startingPrice))return n?'已核对 '+n+' 个往返总价，标「起」的班次还需确认返程。':'仅查到去程对应的往返起价，具体返程待核对。';
   if(cards.some(c=>c.returnDate&&c.offers.some(o=>!o.returnSegments)))return n?'未配到返程的班次只显示去程时刻。':'只核实了去程时刻，未查到符合条件的往返报价。';
   return offers.length===1?'仅查到一个符合条件的方案。':'';
@@ -469,7 +490,7 @@ async function pricedSearch(query,load,notify){
   async function readList(target,outbound,details=false){
     const hours=outbound?query.returnHours:query.departureHours;
     const page=await load(target,details,details?hours:undefined);
-    const all=googleRows(query,page,outbound);
+    const all=googleRows(query,page,outbound,true);
     const rows=all.filter(row=>inDepartureWindow(row.departure,hours));
     // A valid first list may contain only early flights. Recheck that same
     // page once when interactive, before falling back to another source.
@@ -479,7 +500,7 @@ async function pricedSearch(query,load,notify){
   const rows=await readList(url);
   if(!rows.length)return;
   const order=(a,b)=>query.rank==='early'?a.departure.localeCompare(b.departure):
-    query.rank==='late'?b.departure.localeCompare(a.departure):a.total-b.total;
+    query.rank==='late'?b.departure.localeCompare(a.departure):(a.total??a.displayPrice)-(b.total??b.displayPrice);
   const list=departures(rows.sort(order));
   function emit(){
     const ordered=[...returns.keys(),...list.filter(r=>!returns.has(r))];
@@ -497,7 +518,17 @@ async function pricedSearch(query,load,notify){
       (!a.number||!b.number||a.number===b.number);
     for(const row of options){
       const matches=details.filter(r=>same(r,row));
-      if(matches.length===1&&matches[0].number)Object.assign(row,matches[0]);
+      if(matches.length===1){
+        const current=matches[0];
+        if(current.number)Object.assign(row,current);
+        if(current.total){
+          row.total=current.total;
+          delete row.displayPrice;
+        }else if(current.displayPrice){
+          row.displayPrice=current.displayPrice;
+          delete row.total;
+        }
+      }
     }
     if(!outbound)for(const row of details){
       if(!options.some(r=>same(r,row)))options.push(row);
@@ -518,7 +549,8 @@ async function pricedSearch(query,load,notify){
       const matches=await readList(target,outbound);
       if(!matches.length)continue;
       const byTime=query.rank==='return-early'||query.rank==='return-late';
-      matches.sort((a,b)=>byTime?(query.rank==='return-early'?1:-1)*a.departure.localeCompare(b.departure):a.total-b.total);
+      matches.sort((a,b)=>byTime?(query.rank==='return-early'?1:-1)*a.departure.localeCompare(b.departure):
+        (a.total??a.displayPrice)-(b.total??b.displayPrice));
       const choices=departures(matches,2);
       returns.set(outbound,choices);
       cards=emit();

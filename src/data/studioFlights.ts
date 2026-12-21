@@ -243,5 +243,5 @@ export function studioFlightInput(note:KnowledgeNote,question:string,requestId:s
 }
 
 export function hasStudioFlights(shape:StudioShape){
-  return !!(shape.flightCards?.some(card=>card.offers.length)||shape.flights.length);
+  return !!(shape.flightCards?.some(card=>card.offers.length||card.references?.length)||shape.flights.length);
 }

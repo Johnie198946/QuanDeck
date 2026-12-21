@@ -10,6 +10,7 @@ export function quoteProvider(url:string) {
   if((host==='google.com'||host==='google.com.hk') && parsed.pathname.startsWith('/travel/flights'))return 'Google Flights';
   if(host==='ctrip.com'||host.endsWith('.ctrip.com'))return '携程';
   if(host==='trip.com'||host.endsWith('.trip.com'))return 'Trip.com';
+  if(/^kayak\.(?:com|co\.jp|com\.hk|co\.uk|com\.tw|cn)$/.test(host))return 'KAYAK';
   return host;
 }
 export function quoteLabel(fare:SourcedFare,adults:number) {
@@ -26,7 +27,7 @@ function fromSegments(segments:FlightSegment[]|undefined,from:string,to:string,d
 }
 export function selectReference(result:ReceiptFlightResults, row:ReceiptFlightOption, fields:Pick<FlightQuery,'from'|'to'>):ReferenceSelection|undefined {
   const date=result.date,{from,to}=fields;
-  if(row.startingPrice || !date || !/^[A-Z]{3}$/.test(from) || !/^[A-Z]{3}$/.test(to) || from===to)return;
+  if(row.startingPrice || row.referenceFare || !date || !/^[A-Z]{3}$/.test(from) || !/^[A-Z]{3}$/.test(to) || from===to)return;
   const quotes=[{price:row.price,currency:row.currency,sourceUrl:row.sourceUrl||result.sourceUrl,priceBasis:row.priceBasis},...(row.otherQuotes||[])];
   const fares:SourcedFare[]=[];
   for(const quote of quotes) {

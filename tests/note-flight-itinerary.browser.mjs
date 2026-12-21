@@ -91,9 +91,10 @@ try{
        await new Promise(resolve=>{window.finishQuotes=resolve});
      }
      const offer={airline:'回归测试航司',departure:'08:00',arrival:'13:00',arrivalDayOffset:0,stops:0,sourceUrl:'https://example.org/fare'};
-     return {message:'查到 **两个班次**，其中一个暂缺价格。',card:{kind:'flights',...query,offers:[
+     return {message:'查到 **两个班次**，其中一个提供参考价。',card:{kind:'flights',...query,offers:[
        {...offer,flightNumber:'QA501',currency:'HKD',price:1234},
-       {...offer,flightNumber:'QA502',departure:'14:00',arrival:'19:00'},
+       {...offer,flightNumber:'QA502',departure:'14:00',arrival:'19:00',
+         referenceFare:{price:32850,currency:'JPY',priceBasis:'每人单程',sourceUrl:'https://example.org/departures'}},
      ]}};
    }};
  });
@@ -124,7 +125,13 @@ try{
  await modal.getByText('两个班次',{exact:true}).waitFor();
  assert.equal(await modal.locator('.qd-flight-row').count(),2);
  assert.match(await modal.innerText(),/QA502/);
- assert.match(await modal.innerText(),/价格待核对/);
+ const referenceRow=modal.locator('.qd-flight-row').filter({hasText:'QA502'});
+ assert.match(await referenceRow.innerText(),/JPY 32,850.*每人单程参考价/s);
+ assert.doesNotMatch(await referenceRow.innerText(),/价格待核对|最低价/);
+ await referenceRow.locator('summary').press('Enter');
+ assert.equal(await referenceRow.getByRole('button',{name:'选这班'}).count(),0);
+ assert.equal(await referenceRow.getByRole('link').getAttribute('href'),'https://example.org/departures');
+ await referenceRow.locator('summary').click();
  assert.doesNotMatch(await modal.innerText(),/上一轮查询结果|两位旅客/);
  const expected={from:'HKG',to:'KIX',date:travelDate,adults:1,cabin:1,nonstop:false};
  assert.deepEqual(await page.evaluate(()=>JSON.parse(JSON.stringify(window.flightQueries))),[expected,{...expected,adults:2},expected]);
@@ -142,6 +149,7 @@ try{
  const savedSearch=page.locator('.qd-writer-content').getByRole('region',{name:'查航班',exact:true});
  await savedSearch.getByText('两个班次',{exact:true}).waitFor();
  assert.equal(await savedSearch.locator('.qd-flight-row').count(),2);
+ assert.match(await savedSearch.innerText(),/JPY 32,850.*参考价/s);
  await savedSearch.getByRole('button',{name:'查航班',exact:true}).click();
  assert.equal(await modal.getByLabel('出发机场',{exact:true}).inputValue(),'HKG');
  await modal.getByText('两个班次',{exact:true}).waitFor();

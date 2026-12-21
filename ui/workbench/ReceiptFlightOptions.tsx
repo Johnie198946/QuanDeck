@@ -2,6 +2,8 @@ import {selectReference,quoteProvider as sourceName,type ReferenceSelection} fro
 import type {FlightReceipt} from '../../src/data/receiptFlightCollection';
 import {SaveProjectFlight} from './SaveProjectFlight';
 import {FlightOptionRow} from './FlightOptionRow';
+import {FlightPriceReferences} from './FlightPriceReferences';
+import {referenceLabel} from '../../src/data/flightReferenceFare';
 import {FlightSegments} from './FlightSegments';
 import {durationText,fareText} from './flightItinerary';
 import type {ReceiptFlightOption,ReceiptFlightResults} from '../../src/data/receiptFlightResults';
@@ -11,6 +13,7 @@ type Fields=Record<string,string>;
 function offerPrice(row:ReceiptFlightOption){
   if(row.currency&&row.price!==undefined)return fareText(row.price,row.currency);
   if(row.currency&&row.startingPrice)return fareText(row.startingPrice,row.currency)+' 起';
+  if(row.referenceFare)return fareText(row.referenceFare.price,row.referenceFare.currency);
   return '价格待核对';
 }
 const clockTime=(v?:string)=>v?.match(/\b(\d{1,2}:\d{2})|T(\d{2}:\d{2})/)?.[0].replace(/^T/,'').padStart(5,'0');
@@ -41,7 +44,7 @@ function partialMaterial(result:ReceiptFlightResults,row:ReceiptFlightOption) {
   const offset=offerDayOffset(row);
   const times=[row.departure||'起飞时间待核对',row.arrival||'到达时间待核对'].join(' → ')+
     (offset && !row.arrival?.includes('-')?' ('+(offset>0?'+':'')+offset+' 天)':'');
-  const source=row.sourceUrl||result.sourceUrl;
+  const source=row.referenceFare?.sourceUrl||row.sourceUrl||result.sourceUrl;
   const body=[
     carrier,
     result.date && '查询出发日 '+result.date,
@@ -51,7 +54,7 @@ function partialMaterial(result:ReceiptFlightResults,row:ReceiptFlightOption) {
     row.durationMinutes && durationText(row.durationMinutes),
     row.stops===0 && !row.via?'直飞':row.stops?row.stops+' 次中转':undefined,row.via,
     offerPrice(row),
-    row.priceBasis,row.additionalPrice,source,
+    row.referenceFare?referenceLabel(row.referenceFare):row.priceBasis,row.additionalPrice,source,
     ...(row.otherQuotes||[]).map(q=>[fareText(q.price,q.currency),q.priceBasis,q.sourceUrl].filter(Boolean).join(' · ')),
     result.checkedAt && '查价时间 '+result.checkedAt,
   ].filter(Boolean).join('\n');
@@ -65,7 +68,6 @@ export function FlightAdvice({choice}:{choice:FlightChoice}){
 export function ReceiptFlightOptions({result,receipt,choose,pick,tagFor}:{result:ReceiptFlightResults;receipt?:FlightReceipt;choose?:(fields:Fields)=>void;pick?:(selection:ReferenceSelection)=>void;tagFor?:(row:ReceiptFlightOption)=>string|undefined}){
   const fields=receiptSearchFields(result),route=[fields.from||result.from,fields.to||result.to].filter(Boolean).join('–');
   const rows=result.offers;
-  if(!rows.length && result.references?.length)return null;
   return <div className="qfc-agent-list">
     {rows.map((o,i)=>{
       const from=clockTime(o.departure),to=clockTime(o.arrival),date=o.departure&&o.departure.length>10?o.departure.slice(0,10):result.date;
@@ -78,10 +80,11 @@ export function ReceiptFlightOptions({result,receipt,choose,pick,tagFor}:{result
         carriers:o.returnSegments,carrier:[back.airline,o.returnSegments.map(s=>s.number).filter(Boolean).join(' / ')].filter(Boolean).join(' · '),
         stops:o.returnSegments.length===1?'直飞':(o.returnSegments.length-1)+' 次中转',
       }:undefined;
-      const source=o.sourceUrl||result.sourceUrl,manual=choose&&manualFields(fields,o);
+      const ref=o.referenceFare;
+      const source=ref?.sourceUrl||o.sourceUrl||result.sourceUrl,manual=choose&&manualFields(fields,o);
       const selection=pick && selectReference(result,o,{from:fields.from,to:fields.to});
       const carrier=o.airline.replace(/\s*等航司$/,'');
-      const basis=o.startingPrice?o.priceBasis?.replace('往返起价','往返'):o.priceBasis;
+      const basis=ref?referenceLabel(ref):o.startingPrice?o.priceBasis?.replace('往返起价','往返'):o.priceBasis;
       return <FlightOptionRow key={[o.airline,o.departure,o.arrival,i].join('|')} tag={tagFor?.(o)} carriers={o.segments?.length?o.segments:[{airline:carrier,number:o.flightNumber||''}]} offeredLogo={o.airlineLogo}
         actions={receipt?.projectId && receipt.taskId && <div className="qfc-agent-actions">
           <small>{date||'日期待核对'}{source?' · '+sourceName(source):''}</small>
@@ -90,18 +93,20 @@ export function ReceiptFlightOptions({result,receipt,choose,pick,tagFor}:{result
         date={date?date.slice(5).replace('-','/'): '日期待核对'} bound="出发航班" times={from||to?(from||'待查')+'–'+(to||'待查'):'时间待核对'} returning={returning}
         dayOffset={offerDayOffset(o)} carrier={[o.airline,o.flightNumber].filter(Boolean).join(' · ')} duration={o.durationMinutes?durationText(o.durationMinutes):'时长待核对'}
         route={outbound} stops={o.stops===0&&!o.via?'直飞':o.stops!==undefined&&o.stops>0?o.stops+' 次中转':o.via?'转机':'经停待核对'}
-        via={o.via==='转机'?undefined:o.via} price={offerPrice(o)} priceBasis={source && (o.price!==undefined||o.startingPrice) ? [basis,sourceName(source)].filter(Boolean).join(' · ') : o.additionalPrice||basis||'参考价'}>
+        via={o.via==='转机'?undefined:o.via} price={offerPrice(o)} priceBasis={source && (o.price!==undefined||o.startingPrice||ref) ? [basis,sourceName(source)].filter(Boolean).join(' · ') : o.additionalPrice||basis||'参考价'}>
         {o.segments && <FlightSegments segments={o.segments}/>}
         {o.returnSegments && <FlightSegments segments={o.returnSegments}/>}
         <div className="qfc-agent-detail">
           {!o.segments && <span>{date||'日期待核对'}{route?' · '+route:''} · 机场当地时间</span>}
-          {o.priceBasis&&<span>{o.priceBasis}</span>}
+          {ref?<span>{basis}，实际价格以预订页为准。</span>:o.priceBasis&&<span>{o.priceBasis}</span>}
           {source&&<a href={source} target="_blank" rel="noreferrer">{sourceName(source)} · 查看来源 ↗</a>}
           {o.otherQuotes?.map(quote=><a key={quote.sourceUrl} href={quote.sourceUrl} target="_blank" rel="noreferrer">{sourceName(quote.sourceUrl)} · {fareText(quote.price,quote.currency)} ↗</a>)}
           {selection?<button type="button" className="qd-flight-primary" onClick={()=>pick?.(selection)}>选这班</button>:manual&&<button type="button" className="qfc-light" onClick={()=>choose?.(manual)}>核对并加入行程</button>}
         </div>
       </FlightOptionRow>;
     })}
-    {!rows.length&&<p className="qfc-agent-empty">{result.queryText?'暂未识别出完整航段，可查看下方原文。':result.directOnly?'这次回复没有可核实的直飞航班。':'这次回复没有列出可核实的航班。'}</p>}
+    {result.references?.length?<FlightPriceReferences receipt={receipt} rows={result.references.map(r=>({
+      ...r,queryDate:result.date,queryReturnDate:result.returnDate
+    }))}/>:!rows.length&&<p className="qfc-agent-empty">{result.queryText?'暂未识别出完整航段，可查看下方原文。':result.directOnly?'这次回复没有可核实的直飞航班。':'这次回复没有列出可核实的航班。'}</p>}
   </div>;
 }

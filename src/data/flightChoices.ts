@@ -20,7 +20,7 @@ const key=(o:Row)=>[o.departure,o.arrival,o.flightNumber||o.airline,
 // passenger, currency, cabin and journey basis. Missing prices stay missing.
 export function fareScope(row:Row,card:Card){
   const basis=row.priceBasis?.trim();
-  if(row.startingPrice||!row.currency||!(row.price&&Number.isFinite(row.price)&&row.price>0)||!basis||
+  if(row.startingPrice||row.referenceFare||!row.currency||!(row.price&&Number.isFinite(row.price)&&row.price>0)||!basis||
     /补差|差价|估算|估计|预估|起价|起售|参考区间|estimate|starting|from\s/i.test(basis)||
     (!!card.returnDate!==!!row.returnSegments?.length)||
     (!!card.returnDate!==/往返|来回|round[ -]?trip|return fare/i.test(basis)))return;
@@ -63,7 +63,7 @@ export function displayFlights(card:Card,pick?:Row){
   if(new Set(fares.map(f=>f.scope)).size===1){
     fares.sort((a,b)=>a.row.price!-b.row.price!||Number(a.repeat)-Number(b.repeat));
   }
-  return [...first,...fares.map(f=>f.row).filter(r=>r!==pick),...pending.filter(r=>r!==pick)];
+  return [...first,...fares.map(f=>f.row).filter(r=>r!==pick),...pending.filter(r=>r!==pick).sort((a,b)=>Number(!!b.referenceFare||!!b.startingPrice)-Number(!!a.referenceFare||!!a.startingPrice))];
 }
 
 export function flightChoice(cards:readonly Card[],preference?:FlightPreference):FlightChoice|undefined {
@@ -85,7 +85,7 @@ export function flightChoice(cards:readonly Card[],preference?:FlightPreference)
   });
   if(groups.size!==1||rows.length<2)return;
   const whole=rows.filter(r=>r.complete);
-  if(whole.length<2&&rows.some(r=>r.row.startingPrice))return;
+  if(whole.length<2&&rows.some(r=>r.row.startingPrice||r.row.referenceFare))return;
   if(!preference&&whole.length===1&&whole[0].scope&&whole[0].row.returnSegments?.length){
     const pick=whole[0].row;
     const back=pick.returnSegments!;

@@ -4,6 +4,7 @@ import type { GoogleNotePoint, GoogleNoteRoute } from '../noteMap';
 import { projectNoteReceipts } from '../noteReceipts';
 import { analysisNoteId } from '../projectAnalysisIdentity';
 import type { ChatNote } from '../projectChatRecords';
+import {referenceLabel} from '../flightReferenceFare';
 import {readFlightItinerary} from '../savedFlight';
 import { receiptNarrative } from '../receiptNarrative';
 import { taskResultEntries } from '../resultPresentation';
@@ -120,11 +121,12 @@ export function savedFlights(note:ChatNote|undefined,projectId:string) {
     const ticket=readFlightItinerary(flight);
     if(!ticket)return;
     const {outbound,returning,fare}=ticket;
+    const display=fare||ticket.quote?.referenceFare;
     const segments=[...outbound.segments,...returning?.segments??[]];
     const title=[outbound,returning].flatMap(bound=>bound?[bound.segments[0].from+' → '+bound.segments.at(-1)!.to]:[]).join(' · ');
     const text=[
       ...segments.map(s=>[s.airline,s.number,s.departure.replace('T',' '),s.from,'→',s.arrival.replace('T',' '),s.to].join(' ')),
-      [fare ? fare.currency+' '+fare.price : '价格待核对',fare?.priceBasis,'已收藏 · 未预订'].filter(Boolean).join(' · '),
+      [display?display.currency+' '+display.price:'价格待核对',fare?fare.priceBasis:ticket.quote?.referenceFare&&referenceLabel(ticket.quote.referenceFare),'已收藏 · 未预订'].filter(Boolean).join(' · '),
     ].join('\n');
     items.set(id,{id:'flight:'+id,sourceId:id,source:'project',title,text,flight,
       taskId:flight.sourceTaskId,noteId:note.id,at:flight.collectedAt || note.updatedAt});

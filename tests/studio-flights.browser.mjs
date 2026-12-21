@@ -63,7 +63,7 @@ try{
               departure:q.date+'T22:30',arrival:'2035-12-31T00:30',minutes:180,round:true,total:1200};
             const inbound={...out,from:'BKK',to:'HKG',number:'HX7101',departure:q.returnDate+'T14:00',
               arrival:q.returnDate+'T18:00',total:2190};
-            const transfer={...out,airline:'Fixture Air',number:undefined,stop:'1 stop',via:'AAA',
+            const transfer={...out,airline:'Fixture Air',number:undefined,stop:'1 stop',via:'AAA',total:1450,
               airlineLogo:'https://www.gstatic.com/flights/airline_logos/70px/HU.png'};
             const cards=flightCards(q,[out,transfer],[[{...inbound,departure:q.returnDate+'T06:00',total:1200},inbound]],
               new Date().toISOString(),googleFarePage);
@@ -141,7 +141,10 @@ try{
     round:true,adults:2,cabin:1,nonstop:true});
   const arrived=performance.now();
   releaseList();
-  await chat.locator('.qfc-inline-preview').getByText('仅核实去程时刻').first().waitFor();
+  const firstPreview=chat.locator('.qfc-inline-preview .qd-flight-row').first();
+  await firstPreview.getByText('HKD 400',{exact:true}).waitFor();
+  assert.match(await firstPreview.innerText(),/往返参考价.*返程未选.*Trip\.com/s);
+  assert.equal(await firstPreview.getByRole('button',{name:'选这班'}).count(),0);
   await page.evaluate(()=>new Promise(done=>requestAnimationFrame(()=>requestAnimationFrame(()=>done()))));
   console.log('Fixture results ready to first painted card (ms)',Math.round(performance.now()-arrived));
   assert.doesNotMatch(await chat.innerText(),/正在查找旅行资料|2,400/);
@@ -266,6 +269,8 @@ try{
   assert.equal(requests.at(-1).flight.returnDate,'2036-01-06');
   assert.match(await latest.innerText(),/14:00–18:00.*HKD 2,190/s);
   assert.doesNotMatch(await latest.innerText(),/1,200|06:00/);
+  assert.match(await latest.locator('.qd-flight-row').filter({hasText:'Fixture Air'}).innerText(),/1,450.*参考价.*返程不限时段/s);
+  assert.doesNotMatch(await latest.locator('.qd-flight-row').filter({hasText:'HX7101'}).innerText(),/1,450|返程不限时段/);
   const logo=latest.locator('.qd-flight-row').filter({hasText:'Fixture Air'}).locator('img.qfc-airline-logo:visible').first();
   await logo.waitFor();
   assert.ok(await logo.evaluate(async el=>{await el.decode();return el.naturalWidth>0&&!el.src.startsWith('https:')}));
@@ -318,6 +323,28 @@ try{
   await latest.getByText('查看完整回复和表格').press('Enter');
   await latest.locator('table:visible').waitFor();
   assert.equal((await read()).studio.turns.at(-1).result.shape.flightCards,undefined);
+  // A route minimum is useful even without an itinerary. It has its own
+  // section and may not be promoted to a selectable row on reopen.
+  await page.evaluate(key=>{
+    const lib=JSON.parse(localStorage.getItem(key));
+    const r=lib.notes[0].studio.turns.at(-1).result;
+    r.raw=r.shape.answer='仅查到航线起价。';
+    r.shape.flightCards=[{kind:'flights',from:'HKG',to:'BKK',offers:[],references:[
+      {route:'HKG ⇄ BKK',fare:'JPY 32,900 起',sourceUrl:'https://example.org/fares'}]}];
+    localStorage.setItem(key,JSON.stringify(lib));
+  },key);
+  await page.reload();
+  await nav.waitFor();
+  if(!await chat.isVisible()){
+    await notes.click();
+    if(!await chat.isVisible())await page.getByText(saved.title,{exact:true}).first().click();
+  }
+  const reference=latest.getByRole('region',{name:'参考票价'});
+  await reference.waitFor();
+  assert.match(await reference.innerText(),/JPY 32,900 起/);
+  assert.equal(await latest.locator('.qd-flight-row').count(),0);
+  assert.equal(await latest.getByRole('button',{name:'选这班'}).count(),0);
+  await checkWidth();
   assert.equal(requests.length,count);
   assert.deepEqual(errors,[]);
   console.log('Travel chat and ticket cards passed, including progress, selection, booking, traffic, cancellation and reopen.');

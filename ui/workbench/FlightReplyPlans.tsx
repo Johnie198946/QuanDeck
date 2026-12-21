@@ -1,5 +1,6 @@
 import {useEffect,useRef,useState,type ReactNode} from 'react';
 import {completeFlightOffer} from '../../src/data/flightReplyFormats';
+import {referenceLabel} from '../../src/data/flightReferenceFare';
 import type {FlightReplyPresentation} from '../../src/data/flightReplyPresentation';
 import type {TravelReply} from '../../src/data/noteFlightReferences';
 import type {ReceiptFlightResults} from '../../src/data/receiptFlightResults';
@@ -21,8 +22,8 @@ export type ReplyPlan=Plan & {reference?:ReceiptFlightResults;onSave?:(fields:Fi
 export function flightPlansFromOffers(result:ReceiptFlightResults,offset:number,onSave?:ReplyPlan['onSave']):ReplyPlan[] {
   const complete=result.offers.filter(row=>completeFlightOffer(result,row));
   return complete.map((row,i)=>{
-    const source=row.sourceUrl || result.sourceUrl;
-    const sources=source?[{url:source,label:quoteProvider(source)+(row.price!==undefined?'报价':'时刻表')}]:[];
+    const source=row.referenceFare?.sourceUrl || row.sourceUrl || result.sourceUrl;
+    const sources=source?[{url:source,label:quoteProvider(source)+(row.referenceFare?'参考价':row.price!==undefined?'报价':'时刻表')}]:[];
     for(const q of row.otherQuotes||[])sources.push({url:q.sourceUrl,label:quoteProvider(q.sourceUrl)+' '+quotePrice(q.price,q.currency)});
     return {title:'方案 '+(offset+i+1),reference:result,onSave,sources,notes:row.additionalPrice?[row.additionalPrice]:[],result:{...result,offers:[row]}};
   });
@@ -35,7 +36,7 @@ function planFields({result,sources,notes,legFares}:Plan,{caveats,conditions}:Fl
     returning:row.returnSegments?.length?{segments:row.returnSegments,minutes:row.returnDurationMinutes}:undefined,
     fare:row.price!==undefined && row.currency?{price:row.price,currency:row.currency,priceBasis:row.priceBasis,
       provider:source?quoteProvider(source):'Agent',name:'查询报价',sourceUrl:source,baggage:[],checkedAt:result.checkedAt}:undefined,
-    quote:{sources,legFares,notes,caveats,conditions,direct:row.stops===0 && !row.via},
+    quote:{sources,legFares,notes,caveats,conditions,referenceFare:row.referenceFare,direct:row.stops===0 && !row.via},
   },{...receiptSearchFields(result),source:'航班报价'});
 }
 
@@ -77,6 +78,7 @@ function bounds(plan:Plan){
 // ticket, quote and collection action as in the side-by-side comparison.
 function ScheduleRow({plan,children}:{plan:Plan;children:ReactNode}){
   const offer=plan.result.offers[0];
+  const amount=offer.referenceFare||offer;
   const [expanded,setExpanded]=useState(false);
   return <details className="qfp-schedule-row" onToggle={e=>setExpanded(e.currentTarget.open)}>
     <summary>
@@ -97,8 +99,8 @@ function ScheduleRow({plan,children}:{plan:Plan;children:ReactNode}){
         })}
       </span>
       <span className="qfp-cost">
-        <b>{offer.price!==undefined && offer.currency?quotePrice(offer.price,offer.currency):'价格待核对'}</b>
-        {offer.priceBasis&&<small>{offer.priceBasis}</small>}
+        <b>{amount.price!==undefined && amount.currency?quotePrice(amount.price,amount.currency):'价格待核对'}</b>
+        {offer.referenceFare?<small>{referenceLabel(offer.referenceFare)}</small>:offer.priceBasis&&<small>{offer.priceBasis}</small>}
         {otherDate(plan)&&<small className="qfc-reference-mismatch">其他日期</small>}
       </span>
       <Icon name="chevron-down" size={14}/>

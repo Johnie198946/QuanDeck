@@ -1,9 +1,11 @@
 import {safeDiscussionUrl} from './discussion';
+import {readReferenceFare,type FlightQuote} from './flightReferenceFare';
 import type {FlightFare, FlightSegment} from '../integration/desktop';
 
 export type SavedBound = {segments:FlightSegment[]; minutes?:number; airlineLogo?:string};
 export type FlightQuoteInfo = {
   sources:{label:string;url:string}[];
+  referenceFare?:FlightQuote;
   legFares?:string[];
   notes:string[];
   caveats:string[];
@@ -13,7 +15,9 @@ export type FlightQuoteInfo = {
 function readQuote(value?:FlightQuoteInfo):FlightQuoteInfo|undefined {
   if(!value || !Array.isArray(value.sources))return;
   const lines=(items:unknown)=>Array.isArray(items)?items.filter((line):line is string=>typeof line==='string'):[];
+  const referenceFare=readReferenceFare(value.referenceFare);
   return {
+    ...referenceFare&&{referenceFare},
     sources:value.sources.flatMap(item=>{
       const url=safeDiscussionUrl(item?.url);
       return url && typeof item.label==='string'?[{label:item.label,url}]:[];
@@ -54,6 +58,7 @@ export function savedFlightEvidence(fields:Record<string,string>) {
     fare:fare && {price:fare.price,currency:fare.currency,priceBasis:fare.priceBasis,provider:fare.provider,
       baggage:fare.baggage,sourceUrl:fare.sourceUrl,checkedAt:fare.checkedAt},
     quote:quote && {legFares:quote.legFares,sources:quote.sources,conditions:quote.conditions,
+      ...quote.referenceFare&&{referenceFare:quote.referenceFare},
       notes:quote.notes.slice(0,5),caveats:quote.caveats.slice(0,5),direct:quote.direct},
   };
 }

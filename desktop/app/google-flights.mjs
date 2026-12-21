@@ -154,14 +154,14 @@ function connection(row,option,label){
 // A return page is tied to that selected flight by its public URL *and*
 // by the summary displayed above the reversed leg. Its own price is the
 // total for the pair. Never add two fares or use the calendar minimum.
-export function googleRows(query,doc,outbound){
+export function googleRows(query,doc,outbound,allowReference=false){
   const {form,rows}=doc||{};
   const {from,to,date,returnDate,adults,cabin}=query;
   const round=!!returnDate;
   if(!form||!Array.isArray(rows)||!Array.isArray(form.controls)||
     !form.controls.includes(round?'Round trip':'One way')||
     !form.controls.includes(['Economy','Premium economy','Business','First'][cabin-1])||
-    form.adults!==String(adults)||form.fees!==String(adults)||
+    form.adults!==String(adults)||(form.fees!==String(adults)&&!(allowReference&&form.fees==null))||
     !airportSet(form.from,from)||!airportSet(form.to,to)||form.depart!==short.format(Date.parse(date))||
     (round?form.back!==short.format(Date.parse(returnDate)):!!form.back)||
     form.returning!==!!outbound||outbound&&(!round||form.selected!==outbound.from+'–'+outbound.to))return [];
@@ -189,7 +189,10 @@ export function googleRows(query,doc,outbound){
     const number=/^(?!\d\d)[A-Z0-9]{2}\d{1,4}[A-Z]?$/.test(row.number)&&
       (!carrier||row.number.startsWith(carrier))?row.number:undefined;
     const airlineLogo=carrier?'https://www.gstatic.com/flights/airline_logos/70px/'+carrier+'.png':undefined;
-    const option={from:start,to:end,airline:info[3],carrier,airlineLogo,departure,arrival,minutes,total,round};
+    // The list sometimes renders before its tax/party footnote. Keep the
+    // visible amount separate until that footnote confirms the total.
+    const amount=form.fees==null?{displayPrice:total}:{total};
+    const option={from:start,to:end,airline:info[3],carrier,airlineLogo,departure,arrival,minutes,...amount,round};
     if(label.includes('. 1 stop flight with ')){
       if(query.nonstop||!label.includes('Layover (1 of 1)')||!/^[A-Z]{3}$/.test(row.via)||
         [start,end].includes(row.via))continue;

@@ -58,7 +58,7 @@ export function ReceiptFlightCards({result,receipt,onSave,inline=false,savedQuer
     {extra>0&&<button className="qfc-expand" type="button" aria-expanded={expanded} onClick={()=>setExpanded(open=>!open)}>
       {expanded?'收起航班':'再看 '+extra+' 个方案'}</button>}
     {(inline&&savedQuery||result.checkedAt)&&<small className="qfc-saved-query">{[savedQuery?'已保存的查询':'',
-      result.checkedAt?(result.offers.some(o=>o.price||o.startingPrice)?'查价于 ':'时刻核对于 ')+new Date(result.checkedAt).toLocaleString('zh-CN'):undefined].filter(Boolean).join(' · ')}</small>}
+      result.checkedAt?(result.offers.some(o=>o.price||o.startingPrice||o.referenceFare)||result.references?.length?'查价于 ':'时刻核对于 ')+new Date(result.checkedAt).toLocaleString('zh-CN'):undefined].filter(Boolean).join(' · ')}</small>}
     {!inline && canOpen && <button className="qfc-light" type="button" onClick={()=>setPage({})}>{extra?'筛选与排序':result.offers.length>3?'查看全部 '+result.offers.length+' 个航班':'查看航班'}</button>}
     {page&&<CheckFlightDialog fields={page.manual??fields} onSave={onSave}
       initialManual={Boolean(page.manual)} initialSelection={page.selection} reference={result} onClose={()=>setPage(undefined)}/>}

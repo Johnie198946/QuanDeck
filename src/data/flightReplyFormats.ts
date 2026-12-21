@@ -115,7 +115,7 @@ export function combineReplyPlans<T extends FlightReplyPlan>(cards:T[],text:Flig
   const merged=cards.map(plan=>{
     const found=matches.get(itineraryKey(plan));
     const row=plan.result.offers[0];
-    if(row.price!==undefined || found?.length!==1)return plan;
+    if(row.price!==undefined || row.referenceFare || found?.length!==1)return plan;
     const quote=found[0],fare=quote.result.offers[0];
     if(fare.price===undefined || !fare.currency || (['adults','cabin'] as const).some(k=>
       plan.result[k] && quote.result[k] && plan.result[k]!==quote.result[k]))return plan;

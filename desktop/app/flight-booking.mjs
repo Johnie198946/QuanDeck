@@ -30,6 +30,18 @@ function publicSource(link) {
   try { return publicKnowledgeUrl(link, {agentReference:true}).href; } catch { return; }
 }
 
+// Only a price displayed by a source for this candidate may be kept here.
+// Keep it separate from every selectable price and its comparison terms.
+export function displayedFare(value) {
+  const {price,currency,priceBasis,sourceUrl}=value||{};
+  const url=publicSource(sourceUrl);
+  if(!url||!Number.isFinite(price)||price<=0||price>999999999||typeof currency!=='string'||
+    !/^[A-Z]{3}$/.test(currency)||currency==='XXX'||currency==='TBD'||
+    priceBasis!=null&&(typeof priceBasis!=='string'||priceBasis.length>60)||
+    /差价|差額|差额|补差|補差|优惠|折扣|节省|另加|加价|日历|日曆|航线起价|全站|参考区间|discount|surcharge|calendar|save\b/i.test(priceBasis||''))return;
+  return {price,currency,priceBasis:priceBasis||'网页展示价',sourceUrl:url};
+}
+
 function matchingCard(card, query) {
   // Agent replies may include the airport name alongside its code, e.g. 香港 (HKG).
   const matchesAirport = (value, expected) => !value || value.toUpperCase().match(/\b[A-Z]{3}\b/g)?.includes(expected);
@@ -54,6 +66,14 @@ function flightOption(offer, card, query) {
 
   const row = {...offer};
   row.sourceUrl = publicSource(offer.sourceUrl) || publicSource(card.sourceUrl);
+  if (row.referenceFare) {
+    const ref=displayedFare(row.referenceFare);
+    if (offer.price>0 || !ref) delete row.referenceFare;
+    else {
+      row.referenceFare=ref;
+      row.sourceUrl ||= ref.sourceUrl;
+    }
+  }
   if (!row.sourceUrl || !(offer.price > 0)) {
     delete row.price;
     delete row.currency;
@@ -87,8 +107,9 @@ function mergeOffers(rows) {
     const index = offers.findIndex(row => sameFlight(row,offer));
     if (index < 0) { offers.push(offer); continue; }
     const prior = offers[index];
-    const preferNew = offer.price !== undefined && (prior.price === undefined ||
-      offer.currency === prior.currency && offer.price < prior.price);
+    const preferNew = offer.price !== undefined ? prior.price === undefined ||
+      offer.currency === prior.currency && offer.price < prior.price :
+      prior.price === undefined && !prior.referenceFare && !!offer.referenceFare;
     const [chosen, other] = preferNew ? [offer,prior] : [prior,offer];
     const updated = {...chosen};
     if (!updated.flightNumber && other.flightNumber) updated.flightNumber = other.flightNumber;
@@ -125,7 +146,7 @@ export async function lookupFlightReferences(query, {connection, assist, flightC
     '请查询 ' + date + ' 从 ' + from + ' 到 ' + to + ' 的航班，' + itinerary + '，' +
       adults + ' 位成人，' + cabins[cabin - 1] + (nonstop ? '，仅直飞。' : '，经停不限。'),
     '直接回答查询结果和可以核对的来源。无法核对时说明原因，班次、余票和价格分别说明核实情况。界面会先展示卡片，再展示正文。正文无需重复制表或指示卡片位置。',
-    '优先用 Ego Lite 查看对应日期的航司或订票网站。尽量列出 3–6 个不同去程，覆盖不同航司和时段。往返只给同一方案的配对总价。只有一班时说明覆盖范围，不补造其他班次。',
+    '优先用 Ego Lite 查看对应日期的航司或订票网站。尽量列出 3–6 个不同去程，覆盖不同航司和时段。往返总价仅限同一方案，未核实总价时保留对应班次的网页参考价。只有一班时说明覆盖范围，不补造其他班次。',
     '有航班候选时在正文末尾附一个 quandeck-travel Markdown 围栏，JSON 结构为 {"version":1,"cards":[...]}。卡片按本次机场代码、日期、人数和舱等填写。',
     flightCardSchema,
   ].join('\n');
@@ -148,9 +169,14 @@ export async function lookupFlightReferences(query, {connection, assist, flightC
 export function matchingFlights(cards,criteria) {
   const {from,to,date,returnDate,adults,cabin,nonstop}=criteria;
   const offers = [];
+  const references = [];
   const checkedTimes = new Set();
   for (const card of cards) {
     if (!matchingCard(card, criteria)) continue;
+    for(const ref of card.references||[]){
+      const sourceUrl=publicSource(ref.sourceUrl||card.sourceUrl);
+      if(sourceUrl&&ref.route&&ref.fare)references.push({...ref,sourceUrl});
+    }
     for (const offer of card.offers) {
       const row = flightOption(offer, card, criteria);
       if (!row) continue;
@@ -158,7 +184,8 @@ export function matchingFlights(cards,criteria) {
       offers.push(row);
     }
   }
-  if (!offers.length) return {};
+  if (!offers.length&&!references.length) return {};
   const checkedAt = checkedTimes.size === 1 ? [...checkedTimes][0] : undefined;
-  return {card:{kind:'flights', from, to, date, returnDate, adults, cabin, directOnly:nonstop, checkedAt, offers:mergeOffers(offers)}};
+  return {card:{kind:'flights', from, to, date, returnDate, adults, cabin, directOnly:nonstop, checkedAt,
+    offers:mergeOffers(offers),...references.length&&{references}}};
 }

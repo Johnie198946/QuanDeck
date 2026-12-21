@@ -17,6 +17,20 @@ const numbered={...departure,number:'QA123'};
 const [out]=googleRows(q,{form,rows:[numbered]});
 const marked=data=>({stderr:'[ready]\nQUANDECK_PRICES '+JSON.stringify(data)+'\n'});
 
+test('a late tax footnote is optional for display only, never for the verified fare',()=>{
+  const doc={form:{...form,fees:undefined},rows:[numbered]};
+  const [row]=googleRows(q,doc,undefined,true);
+  assert.equal(row.total,undefined);
+  assert.equal(row.displayPrice,1280);
+  const ref=flightCards(q,[row],undefined,undefined,googleFarePage)[0].offers[0];
+  assert.equal(ref.referenceFare.price,1280);
+  assert.equal(ref.startingPrice,undefined);
+  assert.equal(ref.price,undefined);
+  assert.deepEqual(googleRows(q,{...doc,form:{...doc.form,fees:'1'}},undefined,true),[]);
+  assert.deepEqual(googleRows(q,{...doc,form:{...doc.form,adults:'1'}},undefined,true),[]);
+  assert.deepEqual(googleRows(q,{...doc,rows:[{...numbered,price:'HK$1,279'}]},undefined,true),[]);
+});
+
 test('public search URL carries the requested party and a precise departing flight without a shopping session',()=>{
   const clean=new URL(googleFarePage({...q,notes:'private words',token:'do not include'}));
   assert.equal(clean.origin+clean.pathname,'https://www.google.com.hk/travel/flights/search');

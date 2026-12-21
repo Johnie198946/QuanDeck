@@ -7,6 +7,19 @@ const reply = '已查到当天的班次，价格还需要确认。';
 const candidate = {airline:'Fixture Air', flightNumber:'XX 31', departure:'09:10', arrival:'13:20', stops:0};
 const source = 'https://example.org/flights';
 
+test('public list references remain display-only, including alternatives without an exact party total',async()=>{
+  const referenceFare={price:32100,currency:'JPY',sourceUrl:source,priceBasis:'每人单程'};
+  const from=offers=>lookupFlightReferences(query,fixture([{kind:'flights',...query,offers}]));
+  const result=await from([candidate,{...candidate,referenceFare}]);
+  assert.deepEqual(result.card.offers[0].referenceFare,referenceFare);
+  assert.equal(result.card.offers[0].price,undefined);
+  const confirmed=await from([{...candidate,referenceFare},{...candidate,price:41000,currency:'JPY',sourceUrl:source}]);
+  assert.equal(confirmed.card.offers[0].price,41000);
+  assert.equal(confirmed.card.offers[0].referenceFare,undefined);
+  const invalid=await from([{...candidate,referenceFare:{...referenceFare,sourceUrl:'https://localhost/private'}}]);
+  assert.equal(invalid.card.offers[0].referenceFare,undefined);
+});
+
 function fixture(cards, tool = 'codex') {
   const requests = [];
   return {

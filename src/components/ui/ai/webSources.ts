@@ -27,6 +27,7 @@ export function flightSourceRows(card?:import('../../../data/receiptFlightResult
   }
   for (const offer of card.offers) {
     const title=[offer.airline,offer.flightNumber].filter(Boolean).join(' ');
+    add(title,offer.referenceFare?.sourceUrl);
     add(title,offer.sourceUrl);
     for (const quote of offer.otherQuotes??[]) add(title,quote.sourceUrl);
   }

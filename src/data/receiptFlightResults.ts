@@ -1,14 +1,17 @@
 import {safeDiscussionUrl} from './discussion';
+import {invalidFareBasis,readReferenceFare,unpairedBasis,type FlightQuote} from './flightReferenceFare';
 
 import type {FlightSegment} from '../integration/desktop';
 
-export interface FlightQuote {price:number;currency:string;sourceUrl:string;priceBasis?:string}
+export type {FlightQuote} from './flightReferenceFare';
 export interface ReceiptFlightOption {
   otherQuotes?:FlightQuote[]; segments?:FlightSegment[];returnSegments?:FlightSegment[];returnDurationMinutes?:number;
   airline:string; flightNumber?:string; departure?:string; arrival?:string; arrivalDayOffset?:number;
   durationMinutes?:number; stops?:number; via?:string; price?:number; currency?:string;
   /** A departure-specific minimum for this party, never a selectable paired fare. */
   startingPrice?:number;
+  /** A source's displayed amount. Never use it as the itinerary's price. */
+  referenceFare?:FlightQuote;
   priceBasis?:string; additionalPrice?:string; sourceUrl?:string; airlineLogo?:string;
 }
 export type AgentFlightOffer=ReceiptFlightOption;
@@ -94,23 +97,29 @@ function readSegments(value:unknown):FlightSegment[]|undefined {
   }
   return legs;
 }
-function referenceOption(item:unknown,round=false):ReceiptFlightOption|undefined {
+function referenceOption(item:unknown,round=false,cardUrl?:string):ReceiptFlightOption|undefined {
   if(!obj(item))return;
   const segments=readSegments(item.segments),returnSegments=readSegments(item.returnSegments);
   // The original flight prompt used [] to mean "return not found". Accept
   // that spelling only alongside a valid outbound. Never salvage a broken leg.
   const emptyReturn=Array.isArray(item.returnSegments)&&!item.returnSegments.length&&!!segments;
   if((item.segments!==undefined&&!segments)||(item.returnSegments!==undefined&&!returnSegments&&!emptyReturn))return;
+  const source=str(item.sourceUrl,2000)??cardUrl;
+  const basis=str(item.priceBasis,60);
+  const indicative=typeof item.price==='string'||!!basis&&(invalidFareBasis(basis)||/参考|预估|估算|估计|展示价|估价|estimate|indicative/i.test(basis));
+  const referenceFare=readReferenceFare(item.referenceFare??(indicative||round&&emptyReturn?item:undefined),source);
+  if(referenceFare&&round&&!returnSegments)referenceFare.priceBasis=unpairedBasis(referenceFare.priceBasis);
   if(round&&emptyReturn){
     return {airline:segments[0].airline,flightNumber:segments[0].number,segments,
       departure:segments[0].departure,arrival:segments.at(-1)!.arrival,stops:segments.length-1,
       durationMinutes:integer(item.durationMinutes,1),priceBasis:'仅核实去程时刻',
+      ...referenceFare&&{referenceFare},
       sourceUrl:safeDiscussionUrl(str(item.sourceUrl,2000))??undefined};
   }
   const airline=str(item.airline)||segments?.[0]?.airline||returnSegments?.[0]?.airline,flightNumber=str(item.flightNumber,16)||segments?.[0]?.number||returnSegments?.[0]?.number;
   if(!airline&&!flightNumber)return;
   const currency=str(item.currency,3)?.toUpperCase();
-  const quoted=typeof item.price==='number' && Number.isFinite(item.price) && item.price>=0 && currency && /^[A-Z]{3}$/.test(currency);
+  const quoted=!indicative&&typeof item.price==='number' && Number.isFinite(item.price) && item.price>=0 && currency && /^[A-Z]{3}$/.test(currency);
   const startingPrice=!quoted&&!returnSegments&&currency&&/^[A-Z]{3}$/.test(currency)&&
     str(item.priceBasis,30)?.includes('往返起价')?integer(item.startingPrice,1,999999999):undefined;
   const otherQuotes:FlightQuote[]=(Array.isArray(item.otherQuotes)?item.otherQuotes:[]).slice(0,12).flatMap(quote=>{
@@ -121,6 +130,7 @@ function referenceOption(item:unknown,round=false):ReceiptFlightOption|undefined
   return {airline:flightCarrier(airline,flightNumber),flightNumber,...(segments&&{segments}),...(returnSegments&&{returnSegments,returnDurationMinutes:integer(item.returnDurationMinutes,1)}),...(otherQuotes.length && {otherQuotes}),departure:segments?.[0]?.departure||timing(item.departure),arrival:segments?.at(-1)?.arrival||timing(item.arrival),
     arrivalDayOffset:integer(item.arrivalDayOffset,-2,7),durationMinutes:integer(item.durationMinutes,1),
     stops:segments || returnSegments ? Math.max(segments?.length??1,returnSegments?.length??1)-1 : integer(item.stops,0,20),via:str(item.via),price:quoted?item.price as number:undefined,currency:quoted?currency:undefined,
+    ...!quoted&&!startingPrice&&referenceFare&&{referenceFare},
     ...(startingPrice&&{startingPrice,currency}),priceBasis:str(item.priceBasis,30),additionalPrice:str(item.additionalPrice,50),sourceUrl:safeDiscussionUrl(str(item.sourceUrl,2000))??undefined,airlineLogo:str(item.airlineLogo,2000)};
 }
 function priceReference(row:unknown):FlightPriceReference[] {
@@ -152,7 +162,7 @@ export function readAgentFlightCard(raw:unknown):AgentFlightCard|undefined {
   const references=Array.isArray(raw.references)?raw.references.flatMap(priceReference):[];
   const rows=raw.offers===undefined && references.length ? [] : raw.offers;
   if(!Array.isArray(rows))return;
-  const offers=rows.map(row=>referenceOption(row,!!raw.returnDate)).filter((item):item is AgentFlightOffer=>!!item);
+  const offers=rows.map(row=>referenceOption(row,!!raw.returnDate,str(raw.sourceUrl,2000))).filter((item):item is AgentFlightOffer=>!!item);
   if(rows.length&&!offers.length&&!references.length)return;
   const date=isoDate(raw.date), end=isoDate(raw.returnDate);
   // An Agent may describe a direct flight at the offer level. The arrival

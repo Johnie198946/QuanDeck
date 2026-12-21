@@ -8,7 +8,7 @@ import {egoFlights,farePage,flightCards} from './app/ego-flights.mjs';
 import {lookupFlightReferences} from './app/flight-booking.mjs';
 import {composeStudio} from './app/travel-studio.mjs';
 import {outputGuide} from './app/travel-contract.mjs';
-import {flightGuide} from './app/travel-flights.mjs';
+import {composeFlights,flightGuide} from './app/travel-flights.mjs';
 
 const date='2035-12-30',returnDate='2036-01-05';
 const query={from:['AAA'],to:['BBB','CCC'],date,returnDate,adults:2,nonstop:true,cabin:1};
@@ -22,6 +22,90 @@ const search=(overrides={})=>({mode:'flights',requestId:randomUUID(),noteId:rand
 const unexpected=()=>assert.fail('no general travel work should be started');
 const host=(extras={})=>({current:()=>true,signal:new AbortController().signal,findBrowser:async()=>'ego-browser',
   assist:unexpected,photos:unexpected,evidence:unexpected,shuttles:unexpected,locate:unexpected,...extras});
+
+test('a fare shown beside a departure survives without a paired return, without pricing another itinerary',()=>{
+  const preview=flightCards(query,[first])[0].offers[0];
+  assert.deepEqual(preview.referenceFare,{price:1111,currency:'HKD',priceBasis:'往返 · 返程未选',sourceUrl:farePage(query)});
+  assert.equal(preview.price,undefined);
+  assert.equal(cards[0].offers[0].referenceFare,undefined);
+  const timed=flightCards({...query,returnHours:[12,18]},[first])[0].offers[0];
+  assert.match(timed.referenceFare.priceBasis,/返程不限时段/);
+  assert.equal(timed.price,undefined);
+  assert.equal(timed.startingPrice,undefined);
+  const loose={...back,round:undefined,total:undefined,displayPrice:630};
+  const pair=flightCards(query,[first],[[loose]])[0].offers[0];
+  assert.equal(pair.referenceFare.price,630);
+  assert.equal(pair.referenceFare.priceBasis,'往返 · 网页展示价');
+  assert.equal(pair.price,undefined);
+  for(const change of [{round:false},{total:-2},{total:undefined},{total:Infinity}]){
+    assert.equal(flightCards(query,[{...first,...change}])[0].offers[0].referenceFare,undefined);
+  }
+  assert.equal(flightCards(query,[first],[[{...back,round:false}]])[0].offers[0].referenceFare,undefined);
+});
+
+test('the generated fare reader accepts only a single visible local amount within its own price field',async()=>{
+  const journey={...query,to:['BBB'],returnDate:undefined};
+  const priceField={offsetWidth:1};
+  const time=(at,port)=>({dataset:{testid:at.replace('T',' ')},closest:()=>({innerText:port})});
+  const info={offsetWidth:1,querySelectorAll:sel=>sel==='img'?[]:[time(first.departure,'AAA'),time(first.arrival,'BBB')],
+    querySelector:sel=>({innerText:sel.includes('stopInfoText')?'直航':sel.includes('Duration')?'2小時15分':'测试航司'})};
+  const row={querySelector:sel=>sel==='.select-area-price'?priceField:info,querySelectorAll:()=>[info],innerText:'HK$99'};
+  const document={querySelectorAll:s=>s==='.f-info-content'?[row]:[{ariaLabel:'2位成人, 經濟艙',offsetWidth:1}]};
+  const page={waitForFunction:async()=>{},evaluate:(reader,input)=>runInNewContext('('+reader+')(input)',{
+    document,location:new URL(farePage(journey)),input})};
+  const marked=(key,v)=>({stdout:key+' '+JSON.stringify(v)});
+  const run=async(_,[,,code])=>{
+    if(code.includes('QUANDECK_PRICES'))return marked('QUANDECK_PRICES',null);
+    if(code.includes('QUANDECK_SCHEDULE'))return marked('QUANDECK_SCHEDULE',{primary:'p1',documents:[]});
+    if(code.includes('QUANDECK_DETAILS'))return marked('QUANDECK_DETAILS',[]);
+    if(code.includes('QUANDECK_FLIGHTS')){
+      const logs=[];
+      const task={page:()=>page};
+      await runInNewContext('(async()=>{'+code+'})()',{useTaskSpace:async()=>task,console:{log:s=>logs.push(s)},URL});
+      return {stdout:logs.join('\n')};
+    }
+    return {};
+  };
+  for(const [text,expected,width=1] of [['HK$1,305',1305],['HK$ 123.50',123.5],['+HK$30'],['HK$1,305\nHK$1,710'],['¥1,200'],['HK$1200',undefined,0]]){
+    Object.assign(priceField,{innerText:text,offsetWidth:width});
+    const result=await egoFlights(journey,{binary:'ego-browser',run});
+    const offer=result.cards[0].offers[0];
+    assert.equal(offer.referenceFare?.price,expected);
+    assert.equal(offer.price,undefined);
+  }
+});
+
+test('assisted results retain local currency, incomplete party terms and route-only prices without mixing them',async()=>{
+  const base=cards[0], exact=base.offers[0], url='https://example.org/fares';
+  const referenceFare={price:32654,priceBasis:'往返 · 网页展示价',currency:'JPY',sourceUrl:url};
+  const refs=[{route:'AAA ⇄ BBB',fare:'JPY 23200 起',sourceUrl:url}];
+  const run=async offers=>composeFlights(search({assisted:true}),{
+    connection:{connectionId:'example',tool:'codex'},guard:()=>{},progress:()=>{},ask:async guide=>{
+      assert.match(guide,/referenceFare/);assert.match(guide,/JPY/);
+      return {answer:'test'};
+    },readAgentTravelReply:()=>({reply:'仅供参考',travelCards:[
+      {...base,offers,references:refs},{...base,adults:1,offers:[exact]},{...base,offers:[],references:[{...refs[0],sourceUrl:'https://localhost/test'}]}
+    ]})});
+  for(const [row,expected] of [
+    [{...exact,price:undefined,currency:undefined,referenceFare},32654],
+    [{...exact,priceBasis:'2 人往返预估'},2034],
+    [{...exact,priceBasis:'往返'},2034],
+    [{...exact,priceBasis:undefined},2034],
+    [{...exact,priceBasis:'往返补差价'},undefined],
+    [{...exact,priceBasis:'单程'},undefined],
+  ]){
+    const {shape}=await run([row]);
+    assert.equal(shape.flightCards.length,1);
+    const [offer]=shape.flightCards[0].offers;
+    assert.equal(offer.price,undefined);
+    assert.equal(offer.referenceFare?.price,expected);
+    assert.deepEqual(shape.flightCards[0].references,refs);
+    assert.ok(shape.sources.some(s=>s[2]===url));
+  }
+  const routeOnly=(await run([])).shape.flightCards[0];
+  assert.deepEqual(routeOnly.references,refs);
+  assert.deepEqual(routeOnly.offers,[]);
+});
 
 test('one exact availability link includes dates, passengers, cabin and airport constraints only',()=>{
   const url=new URL(farePage({...query,from:['HND'],to:['DMK'],cabin:3,context:'unrelated'}));

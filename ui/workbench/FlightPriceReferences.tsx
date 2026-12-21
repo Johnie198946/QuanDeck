@@ -1,5 +1,5 @@
 import {safeDiscussionUrl} from '../../src/data/discussion';
-import type {TravelReply} from '../../src/data/noteFlightReferences';
+import type {FlightReceipt} from '../../src/data/receiptFlightCollection';
 import type {FlightPriceReference} from '../../src/data/receiptFlightResults';
 import {SaveProjectFlight,SaveProjectFlightScope} from './SaveProjectFlight';
 import {quoteProvider} from './flightReferenceSelection';
@@ -39,7 +39,7 @@ function referenceMeta(row:FlightReferenceRow) {
   return {detail,airline,when,other};
 }
 
-function ReferenceRow({item,receipt}:{item:FlightReferenceRow;receipt:TravelReply}) {
+function ReferenceRow({item,receipt}:{item:FlightReferenceRow;receipt?:FlightReceipt}) {
   const {detail,airline,when,other}=referenceMeta(item);
   const url=safeDiscussionUrl(item.sourceUrl);
   const summary=<>
@@ -53,7 +53,7 @@ function ReferenceRow({item,receipt}:{item:FlightReferenceRow;receipt:TravelRepl
     </span>
     <span className="qfc-offer-price"><strong>{item.fare}</strong></span>
   </>;
-  const canSave=receipt.projectId&&receipt.taskId;
+  const canSave=receipt?.projectId&&receipt.taskId;
   if(!detail&&!url&&!canSave)return <div className="qfc-fare-reference"><div className="qfc-reference-summary">{summary}</div></div>;
   return <details className="qfc-fare-reference">
     <summary className="qfc-reference-summary">{summary}</summary>
@@ -67,7 +67,7 @@ function ReferenceRow({item,receipt}:{item:FlightReferenceRow;receipt:TravelRepl
   </details>;
 }
 
-export function FlightPriceReferences({rows,receipt}:{rows:FlightReferenceRow[];receipt:TravelReply}) {
+export function FlightPriceReferences({rows,receipt}:{rows:FlightReferenceRow[];receipt?:FlightReceipt}) {
   if(!rows.length)return null;
   const matching:FlightReferenceRow[]=[],others:FlightReferenceRow[]=[];
   for(const row of rows)(referenceMeta(row).other?others:matching).push(row);
