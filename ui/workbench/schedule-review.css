@@ -89,22 +89,6 @@ html[data-workbench="desktop"] .qh-outcome-dialog details>summary {color:var(--q
 html[data-workbench="desktop"] .qh-outcome-dialog::backdrop,.qr-schedule-composer::backdrop {background:#21232240;}
 html[data-workbench="desktop"] .qh-outcome-dialog footer button:not(.primary) {color:var(--qa-ink);background:var(--qa-fill);border-color:var(--qa-line);border-radius:16px;}
 
-.qr-schedule-composer {
-  margin:auto;padding:0;width:min(390px,calc(100vw - 28px));max-height:calc(100dvh - 32px);
-  border:1px solid var(--qa-line);border-radius:18px;background:white;box-shadow:0 14px 55px #2123221c;
-}
-.qr-schedule-composer form {padding:21px;display:grid;gap:15px;}
-.qr-schedule-composer header,.qr-schedule-composer footer {display:flex;align-items:center;justify-content:space-between;gap:8px;}
-.qr-schedule-composer h2 {font-size:20px;font-weight:650;}
-.qr-schedule-composer header button {display:grid;place-items:center;width:30px;height:30px;border-radius:50%;background:var(--qa-fill);color:var(--qa-ink);}
-.qr-schedule-composer label {display:grid;gap:5px;font-size:12px;color:var(--qa-dim);min-width:0;}
-.qr-schedule-composer form>div {display:grid;grid-template-columns:1.2fr 1fr;gap:10px;}
-.qr-schedule-composer input {width:100%;min-width:0;font-size:14px;padding:8px 9px;border:1px solid var(--qa-line);border-radius:9px;color:var(--qa-ink);background:white;}
-.qr-schedule-composer footer {justify-content:flex-end;}
-.qr-schedule-composer footer button {padding:7px 14px;border-radius:20px;font-size:13px;}
-.qr-schedule-composer button[type=submit] {background:var(--qa-ink);color:white;}
-.qr-schedule-composer button:disabled {opacity:.48;}
-.qr-schedule-composer [role=alert] {color:#963b2c;font-size:13px;}
 @media(max-width:640px) {
   .qd-home-shell .qh-panel.qr-agenda {padding:15px var(--qr-panel-inset,12px);}
   .qr-agenda .qh-week {gap:1px;}
@@ -120,13 +104,61 @@ html[data-workbench="desktop"] .qh-outcome-dialog footer button:not(.primary) {c
 .qr-agenda .qh-log-actions .qr-saved-plan-result { order: 1; flex-basis: 100%; min-width: 0; margin-block: 3px 2px; white-space: pre-wrap; overflow-wrap: anywhere; }
 .qr-agenda .qh-log-actions .qr-result-action:focus-visible { outline: 2px solid var(--qa-ink); outline-offset: 2px; }
 
-.qr-schedule-composer .qr-todo-project {display:grid;gap:7px}
-.qr-todo-project select{min-width:0;width:100%;height:39px;padding:0 12px;border:1px solid var(--qr-line);border-radius:12px;color:var(--qr-ink);font:inherit;background:var(--qr-surface)}
-.qr-todo-project small{color:var(--qr-success,#286144);font-size:12px;font-weight:400}
-
-.qr-time-span,.qr-time-span>div,.qr-time-span button { display:flex; align-items:center; justify-content:space-between; gap:6px; }
-.qr-time-span { padding:6px; background:var(--qr-subtle); color:var(--qr-copy); border-radius:10px; font-size:12px; }
-.qr-time-span strong { font-size:13px; font-weight:550; font-variant-numeric:tabular-nums; }
-.qr-time-span button { justify-content:center; width:24px; height:28px; border-radius:7px; }
-.qr-time-span button:hover { background:var(--qr-line); }
-.qr-time-span select { background:white; border:1px solid var(--qr-line); padding:4px 6px; border-radius:7px; color:var(--qr-copy); }
+/* Keep the actions visible when only the fields need to scroll. */
+.qr-schedule-composer { padding:0; }
+.qr-schedule-composer form {
+  display:flex; flex-direction:column; gap:18px; padding:24px;
+  max-height:calc(100dvh - 34px);
+}
+.qr-schedule-composer :is(header,footer) { display:flex; align-items:center; justify-content:space-between; gap:8px; }
+.qr-schedule-composer footer { justify-content:flex-end; }
+.qr-schedule-composer footer > button { flex:none; white-space:nowrap; }
+.qr-schedule-composer footer > button[type=submit] { min-width:96px; }
+.qr-schedule-composer button:disabled { opacity:.48; }
+.qr-schedule-composer [role=alert] { color:var(--qr-danger); font-size:13px; overflow-wrap:anywhere; }
+.qr-todo-fields {
+  display:grid; grid-template-columns:minmax(0,1fr); gap:16px;
+  overflow:auto; overscroll-behavior:contain; scrollbar-width:thin;
+  /* Leave room for focus rings inside the scrollport. */
+  margin:-4px; padding:4px; scroll-padding:4px;
+}
+.qr-todo-fields label,.qr-todo-picker {
+  display:grid; grid-template-columns:minmax(0,1fr); gap:6px; line-height:20px;
+}
+.qr-todo-fields :is(input,select) { min-width:0; width:100%; padding:8px 12px; font-weight:400; }
+.qr-todo-fields input::placeholder { color:var(--qr-muted); }
+.qr-todo-project small { color:var(--qr-muted); font-size:12px; font-weight:400; }
+.qr-todo-linked {
+  display:flex; align-items:center; gap:8px; color:var(--qr-copy);
+  font-size:13px; line-height:20px; overflow-wrap:anywhere;
+}
+.qr-todo-linked svg { flex:none; color:var(--qr-muted); }
+.qr-todo-when { display:grid; grid-template-columns:minmax(0,1.1fr) minmax(0,1fr); gap:10px 12px; }
+.qr-todo-picker > span { display:flex; align-items:center; justify-content:space-between; }
+.qr-todo-all-day {
+  color:var(--qr-muted); font-size:12px; font-weight:400; line-height:24px; margin-block:-2px; border-radius:4px;
+}
+.qr-todo-all-day:hover:enabled { text-decoration:underline; color:var(--qr-ink); }
+.qr-todo-picker > button {
+  width:100%; min-width:0; display:flex; align-items:center; gap:8px; padding:6px 12px;
+  text-align:start; font-variant-numeric:tabular-nums; white-space:nowrap;
+}
+.qr-todo-picker > button svg { flex:none; color:var(--qr-muted); }
+.qr-todo-picker > button svg:last-child { margin-inline-start:auto; }
+.qr-time-span,.qr-time-span > div { display:flex; align-items:center; justify-content:space-between; gap:8px; }
+.qr-time-span {
+  grid-column:1/-1; flex-wrap:wrap; padding:6px; border-radius:10px; background:var(--qr-subtle);
+  color:var(--qr-copy); font-size:13px; white-space:nowrap;
+}
+.qr-time-span > div { flex:1 0 198px; gap:6px; }
+.qr-time-span strong { font-weight:550; font-variant-numeric:tabular-nums; }
+.qr-time-span button { display:grid; place-items:center; width:32px; height:32px; border-radius:8px; }
+.qr-time-span button:enabled:hover { background:var(--qr-line); }
+.qr-time-span select { flex:1 0 104px; padding-inline:10px; }
+.qr-time-span > span { padding-inline:10px; }
+@media (max-width:430px), (max-height:540px) {
+  .qr-schedule-composer form { padding:16px; gap:14px; }
+}
+@media (max-width:389px) {
+  .qr-todo-when { grid-template-columns:minmax(0,1fr); }
+}

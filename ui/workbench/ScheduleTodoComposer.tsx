@@ -1,8 +1,10 @@
-import { useEffect, useRef, useState } from 'react';
-import {adjustSlot, clockLabel} from '../../src/data/weekSchedule';
+import { useId, useLayoutEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
+import {adjustSlot, clockLabel, quarter} from '../../src/data/weekSchedule';
 import {registerProjectTodo} from '../../src/data/projectTodo';
 import {useWorkdeck} from '../../src/state/WorkdeckContext';
 import type {AgendaEntry} from '../../src/data/agendaSchedule';
+import {pathLabel,taskScope} from '../../src/data/projections/projectProgress';
 import {scheduleDate} from '../../src/data/scheduleOccurrence';
 import { createScheduleTodo, editScheduleTodo } from '../../src/data/knowledgeStore';
 import { dateInZone, instant, timeInZone } from '../../src/data/timeline';
@@ -11,34 +13,40 @@ import { ReviewDatePicker } from './ReviewDatePicker';
 import { ReviewTimePicker } from './ReviewTimePicker';
 import './schedule-review.css';
 
-export function ScheduleTodoComposer({ date, initial, seed, initialProject, allowProject, defaultMinutes=0, durationLocked=false, defaultTime = '', allowAllDay = true, close, onSave }: {
+export function ScheduleTodoComposer({ date, initial, seed, initialProject, allowProject, linked, defaultMinutes=0, durationLocked=false, defaultTime = '', allowAllDay = true, close, onSave }: {
   date: string; initialProject?:string;
   initial?: {title: string; time: string}; seed?:string;
   defaultTime?: string; defaultMinutes?:number; durationLocked?:boolean;
   allowAllDay?: boolean;
   allowProject?: boolean;
+  linked?: {project:string;task?:string};
   close: () => void;
   onSave: (title: string, date: string, time: string, projectId?:string,minutes?:number) => Promise<void>;
 }) {
   const {projectSnapshots}=useWorkdeck();
   const projects=projectSnapshots.filter(row=>!row.project.deletedAt);
   const [projectId,choose]=useState(projects.find(s=>s.project.id===initialProject)?.project.id||'');
+  const projectHint=useId();
+  const owner=projects.find(s=>s.project.id===linked?.project);
+  const task=linked?.task&&owner?.tasks[linked.task];
   const heading = initial ? '编辑日程' : '新建待办';
   const dialog = useRef<HTMLDialogElement>(null);
+  const titleInput = useRef<HTMLInputElement>(null);
   const dateButton = useRef<HTMLButtonElement>(null), timeButton = useRef<HTMLButtonElement>(null);
   const [picker, setPicker] = useState<'date' | 'time'>();
   const [title,setTitle] = useState(initial?.title ?? seed ?? ''), [day,setDay] = useState(date), [time,setTime] = useState(initial?.time ?? defaultTime);
   const [minutes,setMinutes] = useState(defaultMinutes);
   const [h,m]=time.split(':').map(Number), start=h*60+m;
   function step(direction:-1|1, resize=false){
-    const next=adjustSlot(start,minutes,direction,resize);
+    const next=adjustSlot(start,minutes,direction,resize,'overnight');
     setTime(clockLabel(next.start)); setMinutes(next.minutes);
   }
   const [error,setError] = useState(''), [saving,setSaving] = useState(false);
   const locked = useRef(false);
-  useEffect(() => {
+  useLayoutEffect(() => {
     const el = dialog.current!;
     el.showModal();
+    titleInput.current?.focus({preventScroll:true});
     return () => { el.close(); };
   }, []);
   async function save() {
@@ -48,7 +56,8 @@ export function ScheduleTodoComposer({ date, initial, seed, initialProject, allo
     catch (cause) { setError(cause instanceof Error ? cause.message : '待办未能保存，请重试。'); }
     finally { locked.current = false; setSaving(false); }
   }
-  return <dialog ref={dialog} className="qr-schedule-composer" aria-label={heading}
+  // Keep the form outside the toolbar, note or chat that launched it, like its pickers.
+  return createPortal(<dialog ref={dialog} className="qr-schedule-composer" aria-label={heading}
     onCancel={e=>{if(e.target!==e.currentTarget)return; e.preventDefault(); if (!locked.current) close();}}
     onClick={e=>{
       if(e.target!==e.currentTarget || locked.current)return;
@@ -57,44 +66,55 @@ export function ScheduleTodoComposer({ date, initial, seed, initialProject, allo
     }}>
     <form onSubmit={e=>{e.preventDefault(); void save();}}>
       <header><h2>{heading}</h2><button data-qd-dismiss aria-label={'关闭'+heading} type="button" disabled={saving} onClick={close}><Icon name="close" size={17}/></button></header>
-      <label>{initial ? '日程标题' : '待办内容'}<input autoFocus required value={title} placeholder="需要做什么？" onChange={e=>setTitle(e.target.value)}/></label>
-      <div>
-        <div className="qr-todo-picker"><span>日期</span>
-          <button type="button" ref={dateButton} disabled={saving} aria-label={'选择待办日期，'+day} aria-haspopup="dialog" aria-expanded={picker === 'date'} onClick={() => setPicker('date')}>
-            <Icon name="calendar" size={14}/><span>{day.replace(/-/g,'/')}</span><Icon name="chevron-down" size={12}/>
-          </button>
+      <div className="qr-todo-fields">
+        <label>{initial ? '日程标题' : '待办内容'}<input ref={titleInput} required readOnly={saving} value={title} placeholder="需要做什么？" onChange={e=>setTitle(e.target.value)}/></label>
+        <div className="qr-todo-when">
+          <div className="qr-todo-picker"><span>日期</span>
+            <button type="button" ref={dateButton} disabled={saving} aria-label={'选择待办日期，'+day} aria-haspopup="dialog" aria-expanded={picker === 'date'} onClick={() => setPicker('date')}>
+              <Icon name="calendar" size={16}/><span>{day.replace(/-/g,'/')}</span><Icon name="chevron-down" size={14}/>
+            </button>
+          </div>
+          <div className="qr-todo-picker">
+            <span>{allowAllDay ? '时间' : '开始时间'}
+              {allowAllDay && time && <button className="qr-todo-all-day" type="button" disabled={saving} onClick={()=>{
+                setTime('');
+                timeButton.current?.focus({preventScroll:true});
+              }}>设为全天</button>}
+            </span>
+            <button type="button" ref={timeButton} disabled={saving} aria-label={'选择待办时间，'+(time || '全天')} aria-haspopup="dialog" aria-expanded={picker === 'time'} onClick={() => setPicker('time')}>
+              <Icon name="clock" size={16}/><span>{time || '全天'}</span><Icon name="chevron-down" size={14}/>
+            </button>
+          </div>
+          {time&&<section className="qr-time-span" aria-label="调整时段" onKeyDown={event=>{
+            if(!['ArrowLeft','ArrowRight'].includes(event.key)||event.target instanceof HTMLSelectElement||event.shiftKey&&durationLocked)return;
+            event.preventDefault();step(event.key==='ArrowRight'?1:-1,event.shiftKey);
+          }}>
+            <div>
+              <button aria-label="提前 15 分钟" title="提前 15 分钟" type="button" disabled={saving||start<quarter} onClick={()=>step(-1)}><Icon name="chevron-left" size={15}/></button>
+              <strong aria-live="polite">{time}{minutes>0?' – '+(start+minutes>1440?'次日 ':'')+clockLabel(start+minutes>1440?(start+minutes)%1440:start+minutes):' 提醒'}</strong>
+              <button aria-label="推后 15 分钟" title="推后 15 分钟" type="button" disabled={saving||start+quarter>=1440} onClick={()=>step(1)}><Icon name="chevron-right" size={15}/></button>
+            </div>
+            {durationLocked?<span>{minutes} 分钟</span>:<select aria-label="日历预留时长" disabled={saving} value={minutes} onChange={event=>setMinutes(Number(event.target.value))}>
+              {Array.from(new Set([0,15,30,45,60,90,120,180,240,360,480,minutes])).sort((a,b)=>a-b).map(n=><option key={n} value={n}>{n?n+' 分钟':'仅提醒'}</option>)}
+            </select>}
+          </section>}
         </div>
-        <div className="qr-todo-picker"><span>{allowAllDay ? '时间（可选）' : '开始时间'}</span>
-          <button type="button" ref={timeButton} disabled={saving} aria-label={'选择待办时间，'+(time || '全天')} aria-haspopup="dialog" aria-expanded={picker === 'time'} onClick={() => setPicker('time')}>
-            <Icon name="clock" size={14}/><span>{time || '全天'}</span><Icon name="chevron-down" size={12}/>
-          </button>
-        </div>
+        {allowProject&&!!projects.length&&<label className="qr-todo-project">所属项目
+          <select aria-label="待办所属项目" aria-describedby={projectId?projectHint:undefined} value={projectId} disabled={saving} onChange={event=>choose(event.target.value)}>
+            <option value="">个人待办</option>
+            {projects.map(({project:p})=><option value={p.id} key={p.id}>{p.name}</option>)}
+          </select>{projectId&&<small id={projectHint} aria-live="polite">将在项目中新建一项由我负责的任务。已有任务请用任务旁的日历。</small>}
+        </label>}
+        {owner&&<div className="qr-todo-linked" role="group" aria-label="所属项目">
+          <Icon name="folder" size={15}/><span>{task?pathLabel(taskScope(owner,task)):owner.project.name}</span>
+        </div>}
       </div>
-      {time&&<section className="qr-time-span" aria-label="调整时段" onKeyDown={event=>{
-        if(!['ArrowLeft','ArrowRight'].includes(event.key)||event.target instanceof HTMLSelectElement||event.shiftKey&&durationLocked)return;
-        event.preventDefault();step(event.key==='ArrowRight'?1:-1,event.shiftKey);
-      }}>
-        <div>
-          <button aria-label="提前 15 分钟" type="button" disabled={saving||start<=0} onClick={()=>step(-1)}><Icon name="chevron-left" size={15}/></button>
-          <strong>{time}{minutes>0?' – '+(start+minutes>1440?'次日 ':'')+clockLabel(start+minutes>1440?(start+minutes)%1440:start+minutes):' 提醒'}</strong>
-          <button aria-label="推后 15 分钟" type="button" disabled={saving||start+Math.max(minutes,1)>=1440} onClick={()=>step(1)}><Icon name="chevron-right" size={15}/></button>
-        </div>
-        {durationLocked?<span>{minutes} 分钟</span>:<select aria-label="日历预留时长" disabled={saving} value={minutes} onChange={event=>setMinutes(Number(event.target.value))}>
-          {Array.from(new Set([0,15,30,45,60,90,120,180,240,360,480,minutes])).sort((a,b)=>a-b).map(n=><option key={n} value={n}>{n?n+' 分钟':'仅提醒'}</option>)}
-        </select>}
-      </section>}
-      {allowProject&&!!projects.length&&<label className="qr-todo-project">所属项目
-        <select aria-label="待办所属项目" value={projectId} disabled={saving} onChange={event=>choose(event.target.value)}>
-          <option value="">个人待办</option>
-          {projects.map(({project:p})=><option value={p.id} key={p.id}>{p.name}</option>)}
-        </select>{projectId&&<small>同步到项目台账和帮你记，由我负责。</small>}
-      </label>}
       {picker === 'date' && dateButton.current && <ReviewDatePicker title={heading} value={day} anchor={dateButton.current} onApply={setDay} onClose={() => setPicker(undefined)}/>}
       {picker === 'time' && timeButton.current && <ReviewTimePicker allowClear={allowAllDay} value={time} anchor={timeButton.current} onApply={setTime} onClose={() => setPicker(undefined)}/>}
       {error && <p role="alert">{error}</p>}
       <footer><button type="button" disabled={saving} onClick={close}>取消</button><button type="submit" disabled={saving || !title.trim() || !day || (!allowAllDay && !time)}>{saving ? '保存中…' : initial ? '保存' : '创建待办'}</button></footer>
     </form>
-  </dialog>;
+  </dialog>, document.body);
 }
 
 /** The day grid, week grid and full form use identical commands, expected
@@ -146,6 +166,7 @@ export function EditScheduleTodo({entry,close,onMove,onSaved,proposed}:{
   const initialTime=entry.dayEnd&&date!==dateInZone(entry.at,zone)?'':timeInZone(entry.at,zone);
   return <ScheduleTodoComposer date={proposed?.date||date} initial={{title:entry.title,time:proposed?.time??initialTime}}
     allowProject={'noteId' in entry&&!entry.done&&!entry.followup&&!entry.linkedTask&&!entry.splitStatus}
+    linked={entry.linkedTask??('projectId' in entry?{project:entry.projectId,task:entry.taskId}:undefined)}
     allowAllDay={entry.end===undefined} close={close}
     durationLocked={entry.end!==undefined} defaultMinutes={entry.end!==undefined?Math.round((entry.end-entry.at)/60000):entry.reservedMinutes??0}
     onSave={async(title,day,time,projectId,minutes=0)=>{

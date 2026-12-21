@@ -16,6 +16,12 @@ assert.deepEqual(slotBetween(1425,1485),{start:1425,minutes:15});
 assert.deepEqual(adjustSlot(825,60,1,false),{start:840,minutes:60});
 assert.deepEqual(adjustSlot(825,60,-1,true),{start:825,minutes:45});
 assert.deepEqual(adjustSlot(1390,50,1,true),{start:1390,minutes:50});
+assert.deepEqual(adjustSlot(1435,480,-1,false,'overnight'),{start:1420,minutes:480});
+assert.deepEqual(adjustSlot(1420,480,1,false,'overnight'),{start:1435,minutes:480});
+assert.deepEqual(adjustSlot(1435,480,1,false,'overnight'),{start:1435,minutes:480});
+assert.deepEqual(adjustSlot(5,0,-1,false,'overnight'),{start:5,minutes:0});
+assert.deepEqual(adjustSlot(1435,480,1,true,'overnight'),{start:1435,minutes:495});
+assert.deepEqual(adjustSlot(1435,1440,1,true,'overnight'),{start:1435,minutes:1440});
 const week=scheduleWeek([
   slot('A','2027-02-05T12:15','2027-02-05T13:30'),
   slot('B','2027-02-05T13:15','2027-02-05T14:15'),

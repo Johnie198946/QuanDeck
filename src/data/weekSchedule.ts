@@ -17,9 +17,17 @@ export function slotBetween(anchor:number,cursor:number){
   const start=Math.max(0,Math.min(1425,Math.min(anchor,cursor)));
   return {start,minutes:Math.max(quarter,Math.min(1440,Math.max(anchor,cursor))-start)};
 }
-export function adjustSlot(start:number,minutes:number,direction:-1|1,resize:boolean){
-  if(resize)return {start,minutes:Math.min(1440-start,Math.max(quarter,minutes+direction*quarter))};
-  return {start:Math.max(0,Math.min(1440-(minutes||1),start+direction*quarter)),minutes};
+// The grid fits the whole block in its row. The form only anchors the start
+// to the selected day and can reserve up to 24 hours across midnight.
+export function adjustSlot(start:number,minutes:number,direction:-1|1,resize:boolean,range:'same-day'|'overnight'='same-day'){
+  const delta=direction*quarter;
+  if(resize){
+    const limit=range==='overnight'?1440:1440-start;
+    return {start,minutes:Math.min(limit,Math.max(quarter,minutes+delta))};
+  }
+  const next=start+delta;
+  if(range==='overnight')return {start:next<0||next>=1440?start:next,minutes};
+  return {start:Math.max(0,Math.min(1440-(minutes||1),next)),minutes};
 }
 
 // Titles are wider than a pin or a short reservation. Reserve enough room

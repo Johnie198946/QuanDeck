@@ -29,10 +29,10 @@ html[data-workbench=desktop] .qd-product-shell.qd-home-shell .qd-product-home:ha
     display:flex;align-items:center;gap:9px;font-size:18px;font-weight:650;letter-spacing:normal;line-height:1.4;margin:0;padding:0;color:var(--qr-copy);white-space:nowrap
   }
   .qh-home-heading-row svg,.qh-project-notes h2 svg{flex:none}
-  .qh-home-heading-row .qh-home-controls button:not(.qh-home-add)>svg{width:17px;height:17px}
+  .qh-home-heading-row .qh-home-controls > button:not(.qh-home-add)>svg{width:17px;height:17px}
   .qh-agenda-datebar{margin:0;padding:0;flex:none}
   .qh-home-heading-row .qh-home-controls{display:flex;margin-left:auto;gap:8px;align-items:center;flex:none}
-  .qh-home-heading-row .qh-home-controls button{
+  .qh-home-heading-row .qh-home-controls > button{
     display:inline-flex;gap:6px;align-items:center;justify-content:center;min-height:31px;height:31px;width:31px;
     min-width:31px;padding:0;border-radius:50%;border:1px solid var(--qr-hairline)
   }
