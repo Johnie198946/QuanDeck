@@ -9,6 +9,10 @@ test('legacy Codex grant is preserved only for Codex; settings are written per s
     ['codex','full'],['workbuddy','manual'],['claude','manual'],['hermes','manual'],['dsh','manual'],
   ]);
   assert.equal(rows.size, 1);
+  assert.equal(settings.selected('codex'),'full');
+  assert.equal(settings.selected('claude'),undefined);
+  settings.set('claude','manual');
+  assert.equal(settings.selected('claude'),'manual');
   settings.set('workbuddy','ai');
   assert.equal(settings.get('codex'), 'full');
   assert.equal(settings.get('claude'), 'manual');
@@ -17,6 +21,7 @@ test('legacy Codex grant is preserved only for Codex; settings are written per s
   assert.throws(() => settings.set('workbuddy','yes'), /不支持/);
   rows.set('runtime.workbuddyApprovalMode', 'bad');
   assert.equal(settings.get('workbuddy'), 'manual');
+  assert.equal(settings.selected('workbuddy'),'manual');
 });
 
 test('advanced modes require the selected source permission mode; older manual clients stay compatible', () => {

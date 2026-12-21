@@ -9,14 +9,18 @@ const adapters = new Map([
 const storeKey = tool => tool === 'codex' ? 'runtime.codexApprovalMode' : 'runtime.' + tool + 'ApprovalMode';
 
 export function createAgentApprovalSettings(store) {
-  const get = tool => {
+  // An untouched relay inherits the provider's own defaults. A saved manual
+  // choice, including a change back from full access, must be sent explicitly.
+  const selected = tool => {
     const modes = adapters.get(tool);
-    if (!modes) return 'manual';
-    const stored = store.read(storeKey(tool), 'manual');
+    if (!modes) return;
+    const stored = store.read(storeKey(tool), undefined);
+    if (stored === undefined) return;
     return modes.includes(stored) ? stored : 'manual';
   };
+  const get = tool => selected(tool) ?? 'manual';
   return {
-    get,
+    get, selected,
     list: () => Array.from(adapters, ([tool, modes]) => ({ tool, mode: get(tool), supportedModes: [...modes] })),
     set(tool, mode) {
       if (!adapters.get(tool)?.includes(mode)) throw new Error('这个 Agent 不支持所选的工具授权方式。');

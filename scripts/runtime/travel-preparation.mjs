@@ -2,9 +2,10 @@ import {mkdtemp,rm} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import path from 'node:path';
 import {codexSessionModel} from './codex-model.mjs';
+import {openCodexThread} from './codex-approval-mode.mjs';
 
-async function openThread(rpc,cwd){
-  const session=await rpc.call('thread/start',{cwd,ephemeral:true});
+async function openThread(rpc,cwd,mode){
+  const session=await openCodexThread(rpc,'thread/start',{cwd,ephemeral:true},mode);
   if(!session.thread?.id)throw Object.assign(Error('未能建立旅行会话。'),{code:'SYSTEM_RECEIPT_INVALID'});
   return session;
 }
@@ -13,8 +14,8 @@ async function checkedSession(rpc,cwd,session){
   return {threadId:session.thread.id,...await codexSessionModel(rpc,cwd,session)};
 }
 
-export async function startTravelSession(rpc,cwd){
-  return checkedSession(rpc,cwd,await openThread(rpc,cwd));
+export async function startTravelSession(rpc,cwd,mode){
+  return checkedSession(rpc,cwd,await openThread(rpc,cwd,mode));
 }
 
 // One empty, short-lived Codex thread per desktop client. There is deliberately
@@ -86,7 +87,7 @@ export function createTravelPreparation({initializeRuntime,commandInvocation,spa
       // The normal request now owns cancellation, callbacks and cleanup.
       idle=undefined;
       clearTimeout(entry.timer);
-      return {cwd:entry.cwd,async connect(owner){
+      return {cwd:entry.cwd,async connect(owner,mode){
         entry.owner=owner;
         if(entry.rpc)owner.onClient(entry.rpc);
         const session=await entry.ready;
@@ -95,6 +96,9 @@ export function createTravelPreparation({initializeRuntime,commandInvocation,spa
           return;
         }
         entry.active=true;
+        // The idle thread was created without a grant. Keep its ready process
+        // but open a verified session only after the user sends a request.
+        if(mode !== undefined)return startTravelSession(entry.rpc,entry.cwd,mode);
         return checkedSession(entry.rpc,entry.cwd,session);
       }};
     },

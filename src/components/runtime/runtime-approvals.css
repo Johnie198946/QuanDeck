@@ -22,3 +22,17 @@
 .qd-agent-question small{display:block;color:var(--qr-note)}
 .qd-agent-question textarea,.qd-agent-question input[type=password]{width:100%;padding:10px;border:1px solid var(--qr-line);border-radius:10px;margin-top:6px}
 .qd-agent-question .qd-runtime-request button.primary{padding:8px 14px;border-radius:20px;background:var(--qr-ink);color:var(--qr-surface)}
+
+.qd-agent-approval[open]{display:flex;flex-direction:column;gap:16px;width:min(620px,94vw);max-height:88dvh;overflow:hidden}
+.qd-agent-approval header,.qd-agent-approval h2,.qd-agent-approval footer{display:flex;align-items:center;gap:8px}
+.qd-agent-approval header{justify-content:space-between}
+.qd-agent-approval [data-qd-dismiss]{width:28px;height:28px;border-radius:50%;display:grid;place-items:center}
+.qd-agent-approval [data-qd-dismiss]:hover{background:var(--qd-hover)}
+.qd-agent-approval h2{font-size:16px;font-weight:600;margin:0}
+.qd-agent-approval-body{min-height:0;overflow:auto;overscroll-behavior:contain;overflow-wrap:anywhere;line-height:1.6;font-size:14px}
+.qd-agent-approval-body p{margin:0;white-space:pre-wrap;user-select:text}
+.qd-agent-approval-body details{margin-top:10px;font-size:13px}
+.qd-agent-approval-body summary{cursor:pointer;color:var(--qr-note)}
+.qd-agent-approval-body pre{white-space:pre-wrap;overflow-wrap:anywhere;user-select:text;max-height:32dvh;overflow:auto;margin:8px 0 0;padding:12px;border-radius:8px;border:1px solid var(--qr-line);font-size:12px;line-height:1.55}
+.qd-agent-approval footer{flex-wrap:wrap;flex-shrink:0;max-height:36dvh;overflow:auto;justify-content:flex-end}
+.qd-agent-approval footer .qd-btn{max-width:100%;height:auto;min-height:34px;white-space:normal;padding:6px 12px}

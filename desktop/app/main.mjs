@@ -59,6 +59,7 @@ import { prepareTaskFiles, prepareContextFiles } from './task-attachments.mjs';
 import { createProjectionPreparer } from './projection-worker.mjs';
 import { preparedProjectionAdapter, storageDigest, createCoalescedDrain } from './storage-maintenance.mjs';
 import { createAgentApprovalSettings } from './runtime/agent-approval-settings.mjs';
+import { publicApprovalChoices } from './runtime/approval-options.mjs';
 import { createContextAccess } from './runtime/context-access.mjs';
 import { openCodexDesktop, codexThreadUrl } from './runtime/codex-source.mjs';
 import { projectConnectionForRun } from './project-connection.mjs';
@@ -474,7 +475,7 @@ if (ownsInstance) app.whenReady().then(async () => {
   for (const key of store.read('runtime.notifiedIncidents', [])) notified.add(key);
   const token = randomBytes(32).toString('hex');
   const approvalSettings = createAgentApprovalSettings(store);
-  const getCodexApprovalMode = () => approvalSettings.get('codex');
+  const getCodexApprovalMode = () => approvalSettings.selected('codex');
   const getCodexBrowserMode = () => store.read('runtime.codexBrowserMode', 'auto');
   // Keep this machine's opt-in separate from transferable workspace backups.
   const vaultConfig=path.join(app.getPath('userData'),'local-markdown-v1.json');
@@ -511,7 +512,7 @@ if (ownsInstance) app.whenReady().then(async () => {
     if (mode === 'ego-lite' && !await findBinary('ego-browser')) throw new Error('未找到 ego-browser，请先安装 ego-lite。');
     store.write('runtime.codexBrowserMode', mode);
   });
-  handle('codex-approval-read', getCodexApprovalMode);
+  handle('codex-approval-read', () => approvalSettings.get('codex'));
   handle('codex-approval-save', mode => approvalSettings.set('codex', mode));
   handle('agent-approval-read', approvalSettings.list);
   handle('permission-runs-pending', () => service.runtime.listPendingPermissionRuns());
@@ -1308,21 +1309,18 @@ if (ownsInstance) app.whenReady().then(async () => {
       }
       return;
     }
-    if(questions)return askOnPort(new electron.MessageChannelMain(),(question,port)=>{
+    // Native message boxes grow with long commands and can push all buttons
+    // off screen. The originating window already owns a cancellable prompt queue.
+    const request=questions ? {tool,questions} : {tool,permission:{summary,choices:publicApprovalChoices(choices)}};
+    const result=await askOnPort(new electron.MessageChannelMain(),(question,port)=>{
       if(!owner.webContents.getURL().startsWith('quandeck://app/'))throw Error('页面来源无效');
       owner.webContents.postMessage('agent-question',question,[port]);
-    },{tool,questions},signal);
-    const cancelId = choices.findIndex(choice=>choice.scope==='cancel' || choice.scope==='deny');
-    const buttons=choices.map(item=>item.label);
-    if (cancelId < 0) buttons.push('取消');
-    const cancel=cancelId < 0 ? buttons.length-1 : cancelId;
-    const result = await dialog.showMessageBox(owner, {
-      type:'question', title:'Agent 请求授权', message:tool+' 请求授权',
-      detail:[summary,...choices.map(item=>item.rule && item.label+'\n'+item.rule)].filter(Boolean).join('\n\n'),
-      buttons,defaultId:cancel,cancelId:cancel,noLink:true,signal,
-    });
+    },request,signal);
     signal?.throwIfAborted();
-    return result.response;
+    if(questions)return result;
+    if(Number.isInteger(result) && result>=0 && result<choices.length)return result;
+    // Escape and window close can never select a grant.
+    return choices.findIndex(choice=>choice.scope==='cancel' || choice.scope==='deny');
   }
   ipcMain.handle('assistant-stop', (event, id) => {
     requireTrusted(event);

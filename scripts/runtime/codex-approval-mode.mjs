@@ -15,15 +15,31 @@ export function codexApprovalPolicy(mode) {
 
 export function checkCodexApprovalReceipt(mode, response) {
   const policy = codexApprovalPolicy(mode);
-  const sandbox = response.sandbox?.type;
-  const reviewer = response.approvalsReviewer;
+  const sandbox = response?.sandbox?.type;
+  const reviewer = response?.approvalsReviewer;
   // Pre-reviewer clients omitted receipt fields. Only the historical manual
   // configuration is compatible with their original handshake.
-  if (mode === 'manual' && (!sandbox || sandbox === 'workspaceWrite' || sandbox === 'readOnly') &&
+  if (mode === 'manual' && response && (!sandbox || sandbox === 'workspaceWrite' || sandbox === 'readOnly') &&
       (!reviewer || reviewer === 'user') && (!response.approvalPolicy || response.approvalPolicy === 'on-request')) return;
-  if (response.approvalPolicy === policy.approvalPolicy && (
+  if (response?.approvalPolicy === policy.approvalPolicy && (
     mode === 'ai' && ['auto_review', 'guardian_subagent'].includes(reviewer) && sandbox === 'workspaceWrite' ||
     mode === 'full' && sandbox === 'dangerFullAccess'
   )) return;
-  throw new Error('Codex 未确认所选工具授权方式。请检查本机 Codex 版本和托管权限，或在「设置 → 本地 Agent」切换为人工审批后重试。');
+  throw Object.assign(new Error('Codex 未确认所选工具授权方式，本次内容未发送。请检查本机 Codex 版本和托管权限，或在「设置 → 工具授权」切换为人工逐次审批后重试。'), {codexPreflight:true});
+}
+
+// Apply an explicit host choice at the provider boundary. Even in full mode
+// a live source request still needs its own response from the user.
+export async function openCodexThread(rpc, method, params, mode) {
+  if (mode === undefined) return rpc.call(method, params);
+  let session;
+  try {
+    session = await rpc.call(method, {...params, ...codexApprovalPolicy(mode)});
+  } catch (error) {
+    if (/unknown (field|variant).*(approval|reviewer|sandbox|auto_review|danger.full.access)|unsupported.*reviewer/i.test(error.message))
+      throw Object.assign(new Error('本机 Codex 不支持所选工具授权方式，本次内容未发送。请更新 Codex，或在「设置 → 工具授权」选择人工逐次审批。'), {codexPreflight:true});
+    throw error;
+  }
+  checkCodexApprovalReceipt(mode, session);
+  return session;
 }

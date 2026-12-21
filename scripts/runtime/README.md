@@ -37,7 +37,9 @@ The macOS detector compares the first command-line program with compatible execu
 
 Direct note questions use a dedicated binding and pass the original text without context or a response template. Structured actions retain their display contract. Agent questions are correlated with the source turn and answered on a one-shot port in the originating window. They never grant tool permissions. The source's own approval requests stay separate. Background analysis keeps its isolation.
 
-A small pool can hold three idle, completed Codex conversations for 90 seconds each. A live client is reused only for the same binding, connection, account digest, program and configuration state, and file/tool scope. No running turn or pending approval may enter the pool. Cancellation, deletion and shutdown release owned resources.
+An explicit desktop Codex approval choice applies on both thread start and resume for user-directed notes, project chats and task relays. The driver checks the provider receipt before sending the turn. An untouched relay keeps native defaults. The idle travel process opens a fresh, verified thread at claim time for an explicit setting. Live provider questions and approvals always require an individual response.
+
+A small pool can hold three idle, completed Codex conversations for 90 seconds each. A live client is reused only for the same binding, connection, account digest, program and configuration state, approval mode and file/tool scope. No running turn or pending approval may enter the pool. Cancellation, deletion and shutdown release owned resources.
 
 ## Driver
 

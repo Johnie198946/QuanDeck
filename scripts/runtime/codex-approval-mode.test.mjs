@@ -4,7 +4,8 @@ import assert from 'node:assert/strict';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createRuntimeDriver } from './driver.mjs';
-import { checkCodexApprovalReceipt, codexApprovalPolicy } from './codex-approval-mode.mjs';
+import { createAgentApprovalSettings } from './agent-approval-settings.mjs';
+import { checkCodexApprovalReceipt, codexApprovalPolicy, openCodexThread } from './codex-approval-mode.mjs';
 
 const binary = fileURLToPath(new URL('./fixtures/protocol-peer.mjs', import.meta.url));
 const input = { dispatchId: 'dispatch', connectionId: 'local', projectId: 'p', taskId: 't', agentId: 'codex', prompt: 'report-approval-policy' };
@@ -13,11 +14,12 @@ const expected = {
   ai: ['on-request', 'auto_review', 'workspaceWrite'],
   full: ['never', 'user', 'dangerFullAccess'],
 };
-function createDriver(getCodexApprovalMode, scenario) {
+function createDriver(getCodexApprovalMode, scenario, markdownContext) {
+  const connection={connectionId:'local',tool:'codex',projectPath:path.dirname(binary),binary,nodePath:process.execPath};
   return createRuntimeDriver({
-    getConnection: () => ({ connectionId:'local', tool:'codex', projectPath:path.dirname(binary), binary, nodePath:process.execPath }),
+    getConnection: () => connection,
     spawnProcess:(cmd,args,options)=>spawn(cmd,args,{...options,env:{...options.env,...scenario&&{QUANDECK_TEST_SCENARIO:scenario}}}),
-    getCodexApprovalMode,
+    getCodexApprovalMode, markdownContext,
   });
 }
 async function waitFor(read) {
@@ -32,6 +34,97 @@ function assertPolicy(record, mode) {
   const receipt = JSON.parse(record.lastReply);
   assert.deepEqual([receipt.approvalPolicy, receipt.approvalsReviewer, receipt.sandbox.type], expected[mode]);
 }
+
+const note = {connectionId:'local', tool:'codex', projectId:'personal-knowledge', kind:'note-question',
+  agentRelay:true, noteThread:{noteId:'note',selectionSession:true,channel:'studio-briefing'},
+  prompt:input.prompt, timeoutMs:5000};
+
+test('the saved Codex selection reaches briefing, direct, workspace, project and prepared note turns', async () => {
+  const rows=new Map([['runtime.codexApprovalMode','full']]);
+  const settings=createAgentApprovalSettings({read:key=>rows.get(key),write:(key,value)=>rows.set(key,value)});
+  const driver=createDriver(()=>settings.selected('codex'));
+  try {
+    const ask=async (requestId,extra={},mode='full')=>{
+      const result=await driver.assist({...note,requestId,...extra,approvalMode:'full',codexApprovalMode:'full'});
+      assertPolicy({lastReply:result.output.answer},mode);
+      return result.sourceSessionId;
+    };
+    const id=await ask('briefing');
+    await ask('workspace',{workspaceChat:true});
+    await ask('direct',{noteThread:{...note.noteThread,channel:'direct'}});
+    await ask('chat',{kind:'project-chat',projectId:'project'});
+    await driver.prepareTravelIdeas('local');
+    await ask('ideas',{noteThread:{...note.noteThread,channel:'travel-ideas'}});
+    const background=await driver.assist({...note,requestId:'background',
+      noteThread:{...note.noteThread,channel:'idea-sources'}});
+    assert.equal(JSON.parse(background.output.answer).approvalPolicy,undefined);
+    for(const mode of ['manual','ai','full']){
+      settings.set('codex',mode);
+      assert.equal(await ask('resume-'+mode,{},mode),id);
+    }
+  } finally { await driver.close(); }
+});
+
+test('relay dispatch and follow-ups honor only host settings, including a return to manual', async () => {
+  let mode='full';
+  const driver=createDriver(()=>mode);
+  try {
+    const run=await driver.run({...input,relay:true,codexApprovalMode:'manual'});
+    const read=()=>driver.read(run.runId);
+    await waitFor(()=>read().events.some(e=>e.turnCompleted));
+    assertPolicy(read(),mode);
+    for(const next of ['manual','ai','full']){
+      mode=next;
+      const previous=read().sequence;
+      await driver.control(run.runId,'reply',{prompt:input.prompt,approvalMode:'full'});
+      await waitFor(()=>read().events.some(e=>e.sequence>previous && e.turnCompleted));
+      assert.equal(read().sessionId,run.sessionId);
+      assertPolicy(read(),next);
+    }
+  } finally { await driver.close(); }
+});
+
+test('a missing automatic approval receipt rejects the original relay before sending any prompt',async()=>{
+  for(const mode of ['ai','full']){
+    const driver=createDriver(()=>mode,'unconfirmed-approval');
+    try{
+      await assert.rejects(driver.assist({...note,requestId:'blocked'}),error=>
+        /未确认所选工具授权/.test(error.message) && error.acceptance==='rejected' && error.actualTokens===0);
+      await assert.rejects(driver.run({...input,relay:true}),/未确认所选工具授权/);
+    }finally{await driver.close()}
+  }
+});
+
+test('a downgrade while preparing task context is rejected before recording or sending a turn',async()=>{
+  let mode='full';
+  const driver=createDriver(()=>mode,undefined,async()=>{mode='manual'});
+  try{
+    await assert.rejects(driver.run(input),{notSent:true,rejected:true});
+    const [run]=driver.listRuns();
+    assert.equal(run.acceptance,'rejected');
+    assert.equal(run.events.some(event=>event.message||event.turnCompleted),false);
+  }finally{await driver.close()}
+});
+
+test('a source permission request still reaches the user in full mode',async()=>{
+  const driver=createDriver(()=>'full');
+  try{
+    const run=await driver.run({...input,relay:true,prompt:'permission'});
+    const read=()=>driver.read(run.runId);
+    const request=await waitFor(()=>read().events.find(e=>e.request?.kind==='permission')?.request);
+    assert.equal(read().status,'waiting_permission');
+    assert.equal(read().events.some(e=>e.requestResolved===request.id),false);
+    await driver.control(run.runId,'reply',{requestId:request.id,requestToken:request.token,decision:'rejected'});
+    await waitFor(()=>read().events.some(e=>e.turnCompleted));
+  }finally{await driver.close()}
+});
+
+test('an unsupported reviewer reports the setting before trying a new thread',async()=>{
+  const rpc={call:async()=>{throw Error('unknown field approvalsReviewer')}};
+  await assert.rejects(openCodexThread(rpc,'thread/resume',{},'full'),
+    err=>err.codexPreflight===true && /设置 → 工具授权/.test(err.message));
+  await assert.rejects(openCodexThread(rpc,'thread/start',{},undefined),/unknown field/);
+});
 
 test('host selection controls native permissions across start, next turn, and paused resume', async () => {
   let mode = 'manual';

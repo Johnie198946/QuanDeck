@@ -23,6 +23,10 @@ export type RuntimeAttachmentPreview = RuntimeAttachment & { truncated?: boolean
   { kind: 'html'; html: string }
 );
 export type CodexApprovalMode = 'manual' | 'ai' | 'full';
+export type AgentInteraction = {id:string;closed?:false;tool:string} & (
+  {questions:NonNullable<RuntimeRequest['questions']>} |
+  {permission:{summary:string;choices:(Pick<RuntimePermissionOption,'scope'|'label'|'rule'|'detailLabel'> & {description?:string})[]}}
+);
 export interface AgentApprovalSetting { tool: string; mode: CodexApprovalMode; supportedModes: CodexApprovalMode[] }
 export interface TaskAgentComparisonInput {
   projectId: string; taskId: string; itemId?: string; specId: string; expectedSpecRevision: number; agentIds: string[];
@@ -141,7 +145,7 @@ export interface DesktopHost extends AssistantQuestionBridge, MapBridge {
   analyzeProject?(input: import('../data/projectAnalysis').ProjectAnalysisInput): Promise<import('../data/projectAnalysis').ProjectAnalysis>;
   compareTaskAgents?(input: TaskAgentComparisonInput): Promise<{ alternatives: TaskAgentAlternative[] }>;
   command(name: string, args: unknown[]): Promise<unknown>;
-  onAgentQuestion?(listener:(question:{id:string;closed:true}|{id:string;closed?:false;tool:string;questions:NonNullable<RuntimeRequest['questions']>},reply?:(answer?:unknown)=>void)=>void):()=>void;
+  onAgentQuestion?(listener:(question:{id:string;closed:true}|AgentInteraction,reply?:(answer?:unknown)=>void)=>void):()=>void;
   onStorageError(listener: (message: string) => void): () => void;
   onSnapshot(listener: (snapshot: Snapshot) => void): () => void;
   onProjectChanges?(listener: (change: { activeProjectId: string }) => void): () => void;

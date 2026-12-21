@@ -1,4 +1,5 @@
 import { createCodexConversations } from './codex-conversations.mjs';
+import { openCodexThread } from './codex-approval-mode.mjs';
 import { providerQuestions, providerAnswer } from './agent-questions.mjs';
 import { approvalChoices } from './approval-options.mjs';
 import { codexSessionModel, codexTurnOptions, accountDefaultNotice } from './codex-model.mjs';
@@ -99,7 +100,7 @@ export async function probeCodexSystemConnection(connection, { initializeRuntime
   } finally { await rpc?.close(connection.tool === 'dsh' ? 'shutdown' : undefined); await rm(cwd, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 }); }
 }
 
-export function createSystemAssistant({ markdownContext, getConnection, initializeRuntime, runtimeInvocation, commandInvocation, spawnProcess, sdk: providedSdk, modelConfigDirectory, onModelFallback, initialNoteThreads, saveNoteThreads } = {}) {
+export function createSystemAssistant({ markdownContext, getConnection, getCodexApprovalMode = () => undefined, initializeRuntime, runtimeInvocation, commandInvocation, spawnProcess, sdk: providedSdk, modelConfigDirectory, onModelFallback, initialNoteThreads, saveNoteThreads } = {}) {
   const requests = new Map(), active = new Map(), blockedProjects = new Set();
   const travel = createTravelPreparation({initializeRuntime,commandInvocation,spawnProcess,getConnection});
   const cleanups = new Set();
@@ -205,6 +206,10 @@ export function createSystemAssistant({ markdownContext, getConnection, initiali
     if (!input.requestId || !input.projectId || (!quickStructured && !plainAnswer && !isVisualReview && !['classify','summary','title','connectivity','integration'].includes(input.kind)) || typeof input.prompt !== 'string' || !input.prompt.trim() || (!plainAnswer && (!input.outputSchema || typeof input.outputSchema !== 'object'))) throw preflight('SYSTEM_REQUEST_INVALID', '系统请求范围、正文或输出契约无效');
     if (!Number.isSafeInteger(input.timeoutMs) || input.timeoutMs < 1000 || input.timeoutMs > 120000) throw error('SYSTEM_REQUEST_INVALID', '系统超时无效');
     const thread = input.kind === 'note-question' && input.noteThread?.noteId ? input.noteThread : null;
+    // Only a user-directed relay can inherit the desktop preference. Never
+    // consult a prompt, note binding or project payload for permission.
+    const userCodex = relay && original.tool === 'codex' && thread?.channel !== 'idea-sources';
+    const approvalMode = userCodex ? getCodexApprovalMode() : undefined;
     const selectedKey = selectionKey(input);
     // Concurrent questions receive the same scoped prompt but must not resume,
     // replace, or clean up the primary provider session while it is still in use.
@@ -696,13 +701,13 @@ export function createSystemAssistant({ markdownContext, getConnection, initiali
           }
         },
       };
-      const warm = prepared && await prepared.connect(handlers);
+      const warm = prepared && await prepared.connect(handlers,approvalMode);
       // The one-use thread is empty and has the Agent's settings. Either a
       // recommendation or one itinerary segment can claim it exactly once.
       abort.signal.throwIfAborted();
       if(!warm&&relay&&chatKey&&original.binary){
         codexEntry=await conversations.acquire({key:chatKey,original,cwd,resumeId,projectId:input.projectId,
-          scope:[fileScope,files?.tools],handlers,signal:abort.signal,connect:async callbacks=>{
+          scope:[fileScope,files?.tools,approvalMode],handlers,signal:abort.signal,connect:async callbacks=>{
             // An invalidated idle instance has already released this directory.
             await mkdir(cwd,{recursive:true,mode:0o700});
             abort.signal.throwIfAborted();
@@ -721,12 +726,12 @@ export function createSystemAssistant({ markdownContext, getConnection, initiali
       }else if(!warm)rpc=await initializeRuntime(connection, handlers);
       abort.signal.throwIfAborted();
       const open = relay ? async () => {
-        if (quickIdeas || presentation || dayDraft) return startTravelSession(rpc,cwd);
+        if (quickIdeas || presentation || dayDraft) return startTravelSession(rpc,cwd,approvalMode);
         if(codexEntry?.session && resumeId===codexEntry.threadId)
           return {threadId:resumeId,...await codexSessionModel(rpc,cwd,codexEntry.session)};
-        const session = await rpc.call(resumeId ? 'thread/resume' : 'thread/start',{
+        const session = await openCodexThread(rpc,resumeId ? 'thread/resume' : 'thread/start',{
           cwd,...(resumeId && {threadId:resumeId}),...(files && {dynamicTools:files.tools}),
-        });
+        },approvalMode);
         const threadId = session.thread?.id;
         if (!threadId || (resumeId && threadId!==resumeId)) throw error('SYSTEM_RECEIPT_INVALID','未恢复当前 Agent 会话。');
         if(codexEntry){
@@ -755,6 +760,8 @@ export function createSystemAssistant({ markdownContext, getConnection, initiali
       sourceSessionId = threadId;
       const prompt = await preparePrompt();
       if(codexEntry?.invalid)throw error('CODEX_ACCOUNT_CHANGED','Codex 账户或配置已变化，本次尚未发送。请重新测试连接。',{codexPreflight:true});
+      if(userCodex && approvalMode !== getCodexApprovalMode())
+        throw preflight('CODEX_APPROVAL_CHANGED','工具授权方式已更改，本次内容未发送。请重新发送。');
       attemptedModel = true;
       const started = await rpc.call('turn/start', {
         threadId, ...codexTurnOptions({modelSource,effectiveModel,fallbackEffort}),

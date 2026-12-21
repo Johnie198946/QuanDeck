@@ -7,10 +7,10 @@ import {setTimeout as delay} from 'node:timers/promises';
 import {createSystemAssistant} from './system-assistance.mjs';
 import {createCodexConversations} from './codex-conversations.mjs';
 
-function fixture(){
+function fixture({getCodexApprovalMode,markdownContext}={}){
   let connection={connectionId:'configured',binary:process.execPath,tool:'codex'},identity='one',model='native',n=0,bindings=[];
   const clients=[],turns=[];
-  const service=createSystemAssistant({getConnection:()=>connection,saveNoteThreads:rows=>{bindings=structuredClone(rows)},
+  const service=createSystemAssistant({getConnection:()=>connection,getCodexApprovalMode,markdownContext,saveNoteThreads:rows=>{bindings=structuredClone(rows)},
     initializeRuntime:async(_,handlers)=>{
       let thread,sequence=0;
       const notify=handlers.onNotification;
@@ -19,7 +19,9 @@ function fixture(){
         if(method==='account/read')return {account:identity?{type:'chatgpt',accountId:identity}:null};
         if(method==='thread/start'||method==='thread/resume'){
           thread=params.threadId??'session-'+(++n);
-          return {thread:{id:thread},model,modelProvider:'openai'};
+          client.policy=params;
+          return {thread:{id:thread},model,modelProvider:'openai',approvalPolicy:params.approvalPolicy,
+            approvalsReviewer:params.approvalsReviewer,sandbox:{type:params.sandbox==='danger-full-access'?'dangerFullAccess':'workspaceWrite'}};
         }
         if(method==='model/list'){client.checks=(client.checks??0)+1;return {data:[{model}]}}
         if(method!=='turn/start')throw Error('unexpected '+method);
@@ -46,6 +48,44 @@ function fixture(){
   return {service,clients,turns,ask,read,bindings:()=>bindings,account:value=>identity=value,
     configure:()=>{connection={...connection}},model:value=>model=value};
 }
+
+test('changing the desktop mode drops an idle client but resumes the original note with the new settings',async()=>{
+  let mode='full';
+  const f=fixture({getCodexApprovalMode:()=>mode});
+  try{
+    const first=await f.ask('start');
+    assert.equal(f.clients[0].policy.sandbox,'danger-full-access');
+    await f.ask('same');
+    assert.equal(f.clients.length,1);
+    for(const next of ['manual','ai','full']){
+      const previous=f.clients.at(-1);
+      mode=next;
+      const result=await f.ask('next-'+next);
+      assert.equal(result.sourceSessionId,first.sourceSessionId);
+      assert.ok(previous.closed);
+      const {threadId,sandbox,approvalsReviewer}=f.clients.at(-1).policy;
+      assert.equal(threadId,first.sourceSessionId);
+      assert.equal(sandbox,next==='full'?'danger-full-access':'workspace-write');
+      assert.equal(approvalsReviewer,next==='ai'?'auto_review':'user');
+    }
+    assert.equal(f.turns.length,5);
+    assert.equal(f.bindings().length,1);
+  }finally{await f.service.close()}
+});
+
+test('a downgrade during prompt preparation never sends the note with an earlier grant',async()=>{
+  let mode='full';
+  const f=fixture({getCodexApprovalMode:()=>mode,markdownContext:async()=>{mode='manual'}});
+  try{
+    await assert.rejects(f.ask('downgrade','a','studio-briefing'),{code:'CODEX_APPROVAL_CHANGED',acceptance:'rejected'});
+    assert.ok(f.clients[0].closed);
+    assert.equal(f.turns.length,0);
+    assert.equal(f.bindings().length,0);
+    await f.ask('resend','a','studio-briefing');
+    assert.equal(f.turns.length,1);
+    assert.equal(f.clients[1].policy.sandbox,'workspace-write');
+  }finally{await f.service.close()}
+});
 
 test('bound direct turns share only a healthy verified process, with fresh model checks and per-turn usage',async()=>{
   const f=fixture();

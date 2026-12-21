@@ -41,7 +41,7 @@ export function AgentApprovalSettings({ configuredTools }: { configuredTools: st
       else if (row.tool === 'codex' && host?.setCodexApprovalMode) await host.setCodexApprovalMode(mode);
       else throw Error('unavailable');
       setSettings(rows => rows.map(item => item.tool === row.tool ? { ...item, mode } : item));
-      setMessage('已保存，从该 Agent 的下一轮任务生效。');
+      setMessage('已保存，从下一轮生效。正在等待的请求仍需单独处理。');
     } catch { setMessage('未能保存授权方式，请重试。'); }
     finally { setSaving(false); }
   }
@@ -56,7 +56,7 @@ export function AgentApprovalSettings({ configuredTools }: { configuredTools: st
     </div>
     {row && <fieldset className="qd-codex-approval" disabled={saving}>
       <legend><span className="qd-setting-agent"><AgentLogo agent={approvalIdentity(row.tool)} size={18} />{approvalIdentity(row.tool).name} 工具授权</span></legend>
-      <p>此设置适用于本机各项目中的同一款 Agent。</p>
+      <p>{row.tool==='codex'?'适用于本机的笔记提问、项目对话和派给 Codex 的任务。':'此设置适用于本机各项目中的同一款 Agent。'}</p>
       {row.supportedModes.map(mode => <label key={mode}>
         <input type="radio" checked={row.mode === mode} name={id} value={mode} onChange={() => void save(mode)} />
         <span><strong>{modes[mode][0]}</strong><small>{modes[mode][1]}</small></span>

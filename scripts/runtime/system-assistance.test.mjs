@@ -10,7 +10,7 @@ const connection={connectionId:'first',tool:'codex',binary,nodePath:process.exec
 const schema={type:'object',properties:{schemaVersion:{const:'quandeck.ai.classify.v1'},binding:{properties:{requestId:{const:'system1'},projectId:{const:'new-project'},sourceSeq:{const:0},inputId:{const:'input1'}}}}};
 const input={requestId:'system1',projectId:'new-project',connectionId:'first',tool:'codex',kind:'classify',prompt:'Only analyze explicit input',outputSchema:schema,maxTokens:2000,timeoutMs:2000};
 test('system Codex runs in an empty isolated new session, separate from business runs and events',async()=>{
- const events=[],driver=createRuntimeDriver({getConnection:()=>connection,onEvent:event=>events.push(event)});
+ const events=[],driver=createRuntimeDriver({getConnection:()=>connection,getCodexApprovalMode:()=>assert.fail('background analysis read a user grant'),onEvent:event=>events.push(event)});
  try{const [a,b]=await Promise.all([driver.assist(input),driver.assist(input)]);assert.equal(a.sourceSessionId,b.sourceSessionId);assert.equal(a.projectId,'new-project');assert.equal(a.actualTokens,23);assert.equal(a.contextPolicy,'new-isolated-session');assert.equal(a.toolPolicy,'read-only-isolated');assert.deepEqual(driver.listRuns(),[]);assert.deepEqual(events,[]);await assert.rejects(driver.assist({...input,prompt:'changed'}),/不能复用/);const next=await driver.assist({...input,requestId:'system2'});assert.notEqual(a.sourceSessionId,next.sourceSessionId);}finally{await driver.close();}
 });
 test('integration review uses the same isolated system adapter and cannot become a business run', async () => {

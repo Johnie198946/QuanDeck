@@ -1,6 +1,6 @@
 import { codexSessionModel, codexTurnOptions, accountDefaultNotice } from './codex-model.mjs';
 import { prepareTaskWorktree, sameGitPath, taskWorktreeInstructions, verifyTaskWorktree } from './task-worktree.mjs';
-import { codexApprovalPolicy, checkCodexApprovalReceipt } from './codex-approval-mode.mjs';
+import { openCodexThread } from './codex-approval-mode.mjs';
 import { approvalChoices, chooseApproval, publicApprovalChoices } from './approval-options.mjs';
 import { discussionTurnMessage } from './discussion-style.mjs';
 /** Real newline JSON-RPC runtimes. No task progress is inferred from elapsed time. */
@@ -183,8 +183,9 @@ export async function initializeRuntime(connection, options = {}) {
   } catch (error) { await rpc.close(); throw error; }
 }
 
-export function createRuntimeDriver({ markdownContext, getConnection, getCodexApprovalMode = () => 'manual', getAgentApprovalMode = () => 'manual', getCodexBrowserMode = () => 'auto', findEgoBrowser = async () => null, commandInvocation, spawnProcess, onEvent, onReplyPreview, onModelFallback, initialRuns = [], saveRuns, initialNoteThreads, saveNoteThreads, onPersistenceError, initialBlockedProjectIds = [], systemSdk, modelConfigDirectory, beforeStart, fallbackConnections = () => [], now = () => Date.now(), stallAfterMs = 180000, monitorEveryMs = 15000 } = {}) {
-  const approvalModeFor = tool => tool === 'codex' ? getCodexApprovalMode() : getAgentApprovalMode(tool);
+export function createRuntimeDriver({ markdownContext, getConnection, getCodexApprovalMode = () => undefined, getAgentApprovalMode = () => 'manual', getCodexBrowserMode = () => 'auto', findEgoBrowser = async () => null, commandInvocation, spawnProcess, onEvent, onReplyPreview, onModelFallback, initialRuns = [], saveRuns, initialNoteThreads, saveNoteThreads, onPersistenceError, initialBlockedProjectIds = [], systemSdk, modelConfigDirectory, beforeStart, fallbackConnections = () => [], now = () => Date.now(), stallAfterMs = 180000, monitorEveryMs = 15000 } = {}) {
+  const approvalModeFor = run => run.connection.tool === 'codex'
+    ? getCodexApprovalMode() ?? (run.input.relay ? undefined : 'manual') : getAgentApprovalMode(run.connection.tool);
   const runs = new Map(), listeners = new Set(), dispatches = new Map(), admissions = new Map(), blockedProjects = new Set(initialBlockedProjectIds), transitions = new Set();
   const assertProjectOpen = projectId => { if (blockedProjects.has(projectId)) throw Object.assign(new Error("项目正在删除，未启动新的执行"), {rejected:true}); };
   // A task can have several execution receipts. Only its latest admitted attempt may operate the source thread.
@@ -195,7 +196,7 @@ export function createRuntimeDriver({ markdownContext, getConnection, getCodexAp
     const owner = sourceOwner(run.connection, sessionId);
     if (owner && owner !== run) throw ownershipError('SOURCE_SESSION_OWNED：源会话已有其他执行记录，请打开当前任务');
   };
-  const system = createSystemAssistant({ markdownContext, getConnection, commandInvocation, spawnProcess, initializeRuntime, runtimeInvocation, sdk: systemSdk, modelConfigDirectory, onModelFallback, initialNoteThreads, saveNoteThreads });
+  const system = createSystemAssistant({ markdownContext, getConnection, getCodexApprovalMode, commandInvocation, spawnProcess, initializeRuntime, runtimeInvocation, sdk: systemSdk, modelConfigDirectory, onModelFallback, initialNoteThreads, saveNoteThreads });
   for(const id of blockedProjects)system.blockProject(id);
   const snapshot = run => ({ ...run.input, runId: run.runId, sessionId: run.sessionId, connectionId: run.connection.connectionId, projectPath: run.taskWorkspace?.directory ?? run.connection.projectPath, ...(run.taskWorkspace ? {taskWorkspace:run.taskWorkspace} : {}), protocol: run.protocol ?? run.connection.protocol, controls: runtimeControls(run), status: run.status, acceptedAt: run.acceptedAt, acceptance: run.acceptance, tool: run.connection.tool, provider: run.effectiveProvider, model: run.effectiveModel, ...(run.modelSource && {modelSource:run.modelSource}), sequence: run.sequence, events: run.events, tokens: run.tokens, ...(run.threadTokenBase !== undefined ? {threadTokenBase:run.threadTokenBase} : {}), ...(run.threadTokenTotal !== undefined ? {threadTokenTotal:run.threadTokenTotal} : {}), lastReply: run.lastReply, resumePending: !!run.resumePending, health: run.health, fallback: run.fallback, originalConnectionId: run.input.originalConnectionId, stoppedConfirmed: !!run.stoppedConfirmed });
   let persistenceError = null, persistenceWrite = Promise.resolve();
@@ -475,7 +476,7 @@ export function createRuntimeDriver({ markdownContext, getConnection, getCodexAp
     run.stopping = false; run.stoppedConfirmed = false;
     let rpc;
     run.browserMode = run.connection.tool === 'codex' && !run.input.relay ? getCodexBrowserMode() : 'auto';
-    const mode = run.input.relay && run.connection.tool==='codex' ? undefined : approvalModeFor(run.connection.tool);
+    const mode = approvalModeFor(run);
     try { rpc = await initializeRuntime(run.connection, { commandInvocation, spawnProcess, modelConfigDirectory, approvalMode: mode, resuming: resume, onNotification: (m, p) => notification(run, m, p), onRequest: message => serverRequest(run, message), onExit: error => { if (!run.stopping) emit(run, { status: 'failed', error: safeError(error) }); } }); }
     catch (error) { if (error.protocol) { run.protocol = error.protocol; persist(); } throw error; }
     run.rpc = rpc;
@@ -502,17 +503,17 @@ export function createRuntimeDriver({ markdownContext, getConnection, getCodexAp
       try {
         if (expectedApprovalMode && mode !== expectedApprovalMode) throw Error('审批方式已变更，任务已暂停。');
         // A model reported by an earlier run is evidence, never a routing instruction.
-        response = await rpc.call(resume ? 'thread/resume' : 'thread/start', {
+        const method = resume ? 'thread/resume' : 'thread/start';
+        const params = {
           ...(resume ? { threadId: run.sessionId } : {}),
           cwd: run.connection.projectPath,
-          ...(isCodex && !run.input.relay ? codexApprovalPolicy(mode) : {}),
-        });
+        };
+        response = isCodex ? await openCodexThread(rpc, method, params, mode) : await rpc.call(method, params);
         if (!response?.thread?.id) throw Error('Agent 未返回真实会话标识');
         if (resume && response.thread.id !== run.sessionId)
           throw ownershipError('SOURCE_SESSION_MISMATCH：恢复回执不是原执行的源会话');
         assertSourceOwner(run, response.thread.id);
         if (isCodex) {
-          if(!run.input.relay)checkCodexApprovalReceipt(mode, response);
           const selected = await codexSessionModel(rpc,run.connection.projectPath,response);
           run.effectiveModel = selected.effectiveModel;
           run.modelSource = selected.modelSource;
@@ -526,8 +527,6 @@ export function createRuntimeDriver({ markdownContext, getConnection, getCodexAp
         await stopProcess(run);
         if (resume && /(?:thread|session|rollout).*not found|no rollout found|unknown (?:thread|session)|找不到.*会话/i.test(error.message))
           throw new Error('原 Agent 会话已找不到，请在原工具中核对会话记录。');
-        if (isCodex && /unknown (field|variant)|unsupported.*reviewer/i.test(error.message))
-          throw new Error('本机 Codex 未支持所选工具授权方式。请更新 Codex，或在「设置 → 本地 Agent」选择人工审批。');
         throw error;
       }
       run.sessionId = response.thread.id;
@@ -542,13 +541,14 @@ export function createRuntimeDriver({ markdownContext, getConnection, getCodexAp
     // ordinary direct-message limit and reject oversized packets without truncating.
     const maxChars = run.input.collaboration ? 4 * 1024 * 1024 : 100000;
     if (message.length > maxChars) throw new Error(run.input.relay ? '消息超过当前 Agent 连接的传输容量' : '任务及完整项目记忆超过本次传输容量，未发送');
-    if (!(run.input.relay && run.connection.tool==='codex') && (run.agentApprovalMode !== approvalModeFor(run.connection.tool) || (run.connection.tool === 'codex' && run.browserMode !== getCodexBrowserMode()))) {
-      if (!run.turnEnded || run.requests.size) throw new Error('工具设置已更新，本轮结束后继续即可使用新设置。');
+    if (run.agentApprovalMode !== approvalModeFor(run) ||
+        (run.connection.tool === 'codex' && !run.input.relay && run.browserMode !== getCodexBrowserMode())) {
+      if (!run.turnEnded || run.requests.size) throw Object.assign(new Error('工具设置已更新，本次内容未发送。请在本轮结束后重试。'),{notSent:true});
       await stopProcess(run);
       await attach(run, true);
     }
     if (beforeSend) await beforeSend();
-    emit(run, { message: { id: randomUUID(), role, text: typeof userText === 'string' && message.startsWith(userText + '\n\n') ? userText : message } });
+    const displayed = typeof userText === 'string' && message.startsWith(userText + '\n\n') ? userText : message;
     if (!run.input.relay) message = discussionTurnMessage(run.input, message);
     // Preserve the original dispatch identity, transcript and complete ledger.
     // Only the agent-bound turn sees relevant excerpts from the selected vault.
@@ -564,6 +564,11 @@ export function createRuntimeDriver({ markdownContext, getConnection, getCodexAp
         : '本次指定的 ego-lite 未在本机找到。若任务需要浏览网页，请说明浏览器不可用和未核实的信息。';
       message = browserInstructions + ' 浏览器不可用或访问失败时说明具体原因。仅需解释或讨论时直接回答。\n\n' + message;
     }
+    // Preferences may change while restoring a session or loading context.
+    // Do not record a sent message or use a previous grant in that case.
+    if (run.connection.tool === 'codex' && run.agentApprovalMode !== approvalModeFor(run))
+      throw Object.assign(new Error('工具授权方式已更改，本次内容未发送。请重新发送。'), {notSent:true});
+    emit(run, { message: { id: randomUUID(), role, text: displayed } });
     run.turnEnded = false;
     if (run.connection.tool === 'dsh') {
       const result = await run.rpc.call('session/prompt', { sessionId: run.sessionId, contentBlocks: [{ type: 'text', text: message }] });
@@ -853,6 +858,7 @@ export function createRuntimeDriver({ markdownContext, getConnection, getCodexAp
           run.acceptance = 'acknowledged'; run.acceptedAt = new Date().toISOString();
           if (run.fallback) emit(run, { fallback: run.fallback, fallbackAccepted: true }, false);
         } catch (error) {
+          if (error.notSent) run.acceptance = 'rejected';
           try { await stopProcess(run); } catch (stopError) { error = new Error('源端尚未确认停止，受理结果未知，请查看原会话，暂不重派'); run.acceptance = 'unknown'; }
           emit(run, { status: 'failed', error: safeError(error), incidentCode: error.incidentCode });
           error.rejected = run.acceptance === 'rejected'; throw error;
@@ -970,7 +976,7 @@ export function createRuntimeDriver({ markdownContext, getConnection, getCodexAp
           }, referenceCorrection ? 'system' : 'user');
           if (referenceCorrection && typeof payload.referenceIssueId === 'string') emit(run,{referenceCorrectionAck:payload.referenceIssueId});
         } catch (error) {
-          if (error.sourceRejected || persistenceError) run.resumePending = false;
+          if (error.sourceRejected || error.notSent || persistenceError) run.resumePending = false;
           persist();
           if (run.resumePending) throw Error(unknownResume);
           throw error;
