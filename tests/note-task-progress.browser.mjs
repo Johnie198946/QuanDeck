@@ -39,10 +39,10 @@ try {
     await page.reload();
     await notes.click();
     await page.getByRole('button',{name:title,exact:true}).click();
-    await page.getByRole('tab',{name:'工作',exact:true}).click();
+    await page.getByRole('tab',{name:'批注与任务',exact:true}).click();
     await page.locator('.qn-work-row[data-comment-kind=task] .qn-work-open').first().click();
   }
-  const panel=page.getByRole('tabpanel',{name:'工作'});
+  const panel=page.getByRole('tabpanel',{name:'批注与任务'});
   const task=panel.getByRole('article',{name:'笔记任务进度'});
   const progress=task.getByRole('progressbar');
   await openNote();
@@ -54,7 +54,7 @@ try {
   await dialog.getByRole('tab',{name:'进展记录'}).waitFor();
   await page.keyboard.press('Escape');
   await dialog.waitFor({state:'detached'});
-  assert.equal(await page.getByRole('tab',{name:'工作',exact:true}).getAttribute('aria-selected'),'true');
+  assert.equal(await page.getByRole('tab',{name:'批注与任务',exact:true}).getAttribute('aria-selected'),'true');
   await progress.waitFor();
   assert.match(await task.innerText(),/已受理/);
   assert.ok(await task.locator('time').getAttribute('datetime'));
@@ -74,9 +74,8 @@ try {
   },projectId);
   await task.getByText('本轮已完成 2/5 步').waitFor();
   assert.equal(await progress.getAttribute('aria-valuenow'),'2');
-  const workTab=page.getByRole('tab',{name:'工作',exact:true});
   const work=page.locator('.qn-work');
-  await workTab.click();
+  await panel.locator('.qn-work-open[aria-expanded=true]').click();
   const steps=work.getByRole('button',{name:'本轮已完成 2/5 步'});
   await steps.waitFor();
   assert.doesNotMatch(await work.innerText(),/正在比较两个出发地|暂无回复|尚未派发/);
@@ -132,7 +131,7 @@ try {
     });
   },projectId);
   await task.getByText(/等待你的回复/).waitFor();
-  await workTab.click();
+  await panel.locator('.qn-work-open[aria-expanded=true]').click();
   await work.getByText('等待你的回复',{exact:true}).waitFor();
   await work.getByRole('button',{name:'处理请求'}).click();
   await task.waitFor();

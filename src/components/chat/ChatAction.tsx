@@ -131,7 +131,7 @@ export function ChatAction({request,close,change,saved,go,navigate,projects,loca
   }
   if(tool==='project'||tool==='editProject')return <ProjectDialog projectId={tool==='editProject'?call.projectId:undefined}
     requestId={id} initialName={call.title} initialGoal={call.text} initialDeadline={call.deadline} initialOwner={call.ownerName} onClose={close}
-    onSaved={(created,projectId)=>saved({label:created?'项目已创建':'项目设置已保存',target:projectId?{page:'tool',tool:'planning',projectId}:{page:'tool',tool:'projects'}})}/>;
+    onSaved={(created,projectId)=>saved({label:created?'项目已创建。要关联会话，请在笔记里选择所属项目。':'项目设置已保存',target:projectId?{page:'tool',tool:'planning',projectId}:{page:'tool',tool:'projects'}})}/>;
   if(tool==='memory'&&project)return <ProjectMemoryDialog snapshot={project} onClose={close}/>;
   if((tool==='unpin'||tool==='pin')&&project)return <Review title={toolLabels[tool]} close={close} confirm={toolLabels[tool]}
     run={async()=>saved(await setProjectPin(api,project.project.id,tool==='pin',pins.includes(project.project.id)))}>

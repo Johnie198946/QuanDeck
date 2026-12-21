@@ -1,4 +1,5 @@
 import { deletedKey } from './projections/visibleWork';
+import { agendaBrief,agendaSections } from './projections/projectAgendaMemory';
 import {needsSplitReview} from './splitReview';
 import { projectWorkFacts, memoryExcerpt, type ProjectWorkFact } from './projectMemoryFacts';
 import { projectProfile } from './projectUnderstanding';
@@ -215,6 +216,7 @@ export function buildProjectBrief(snapshot: Snapshot, ledger = deriveLedger(snap
   const counts = { total: rows.length, leafCount: leaves.length, completed: leaves.filter(row => (row.status === 'done' || work.get(row.key)?.state==='query_complete') && !needsMemoryReview(row)).length,
     running: rows.filter(row => row.status === 'running').length, review: rows.filter(row => row.status === 'in_review').length, blocked: rows.filter(row => row.status !== 'cancelled' && (row.status === 'blocked' || needsMemoryReview(row))).length };
   const facts = { ...memory, project: { ...memory.project, goal:briefText(memory.project.goal,800), background: briefText(memory.project.background, 800) },
+    agendaProgress:agendaBrief(snapshot),
     constraints: memory.constraints.slice(0, 8).map(item => ({ ...item, text: briefText(item.text) })),
     entries: memory.entries.sort((a,b) => order.get(a.key)! - order.get(b.key)!).map(row => ({ ...row, schedule: dates.get(row.key)?.label, goal: briefText(row.goal), criteria: [],
       content: undefined, nextSteps: row.nextSteps.slice(0, 2).map(step => briefText(step)), summary: briefText(row.summary),
@@ -234,6 +236,7 @@ export function renderProjectBriefDocument(memory: ReturnType<typeof buildProjec
     '## 已经确定什么\n' + list(memory.constraints.map(item => `${item.text}（${item.kind} · v${item.revision} · 来源 ${item.id}）`)),
     '## 当前规范\n' + (memory.projectSpec ? `已发布 v${memory.projectSpec.version}；完整正文见项目成果地图中的规范。来源 ${memory.projectSpec.versionId}。` : '尚未发布项目规范，不能把候选当作正式要求。'),
     `## 现在到哪\n末级任务已完成：${memory.counts.completed}/${memory.counts.leafCount}\n进行中 ${memory.counts.running} · 待验收 ${memory.counts.review} · 阻塞/需复核 ${memory.counts.blocked}`,
+    ...agendaSections(memory.agendaProgress),
     '## 接下来做什么',
     ...(memory.entries.length ? memory.entries.map(row => `### ${row.title}\n${row.label}${row.stale ? ' · 需复核' : ''} · 负责人：${row.owner}${row.schedule ? ' · ' + row.schedule : ''}\n${row.summary}\n${row.handoff ? `交付：${row.handoff.reviewStatus === 'accepted' ? '已验收' : row.handoff.reviewStatus === 'needs_changes' ? '待修改' : '候选，尚未验收'}${row.contentOrigin === 'derived' ? '；摘要来自正文节选，交接仍需核对' : ''}\n` : ''}${list(row.nextSteps)}\n来源：任务 ${row.key}${row.handoff ? ' · 交接 ' + row.handoff.id : ' · 当前任务状态'}`) : [memory.coverage.taskTotal ? '当前没有待推进任务。可查看成果或记录复盘；历史交接保留在“任务台账”中。' : '尚无任务。可以直接添加下一步行动，无需先与 Agent 聊天。']),
     '## 去哪里查\n在“协作黑板”查看当前分工，在“任务台账”查看任务来源和交接记录。完整要求见“方向与规范”，交付结果见成果地图。',

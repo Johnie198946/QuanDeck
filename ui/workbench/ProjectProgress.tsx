@@ -199,7 +199,9 @@ export function ProgressDialog({projects,origin,initial,notes:attached,date,prep
     {<div className="q-progress-layout" data-empty={!snapshot||undefined} data-extended={history.some(p=>p.text.length>=180 || p.text.split('\n',5).length>=4) || groups.some(g=>g.tasks.some(row=>(selected?.updates.get(row.task.id)?.length??0)>=3)) || undefined}>
       {snapshot&&<div className="q-progress-project" inert={scheduling!==undefined}>
         <div className="q-progress-overview">
-          <div className="q-progress-eyebrow">{occurrence&&!occurrence.slot.projectId?'浏览项目':'项目进展'}{active&&<ProjectMemoryButton snapshot={snapshot} taskId={taskId}/>}</div>
+          <div className="q-progress-eyebrow">{occurrence&&!occurrence.slot.projectId?'浏览项目':'项目进展'}
+            {(!slot||occurrence?.slot.projectId===projectId)&&<ProjectMemoryButton snapshot={snapshot} taskId={active?.task.id}/>}
+          </div>
           <div className="q-progress-select">
             <WorkLinkPicker label="进展所属项目" icon="folder" placeholder="选择项目" search="搜索项目"
               heading={cover?<img className="q-progress-cover" alt="" src={cover}/>:undefined}

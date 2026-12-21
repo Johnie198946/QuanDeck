@@ -122,7 +122,7 @@ export function WorkWorkspace({note,notes,openNote,back,formatting,progressId,op
    chooseOutput(undefined);
  }
  const saveProject=async(v:Membership)=>{
-   const flushed=await w.flush();const saved=await linkStudioProject(flushed,v);w.source.current=saved;
+   const flushed=await w.flush();const saved=await linkStudioProject(flushed,v,studio);w.source.current=saved;
    if(pending?.data.type==='progress'&&scopeKey(v.owner)!==n.owner)setPending({...pending,sync:false});
  };
  const storePreview=(o:Offer,visible:boolean)=>editStudio(note.id,(_,s)=>{
@@ -377,7 +377,7 @@ export function WorkWorkspace({note,notes,openNote,back,formatting,progressId,op
       if(arrangement.draft===currentDraft.current)update({text:''});
       arrange(undefined);
     }}/>}
-  {(dialog==='project'||dialog==='references')&&<Projects current={info} references={dialog==='references'} close={close} save={saveProject} skip={note.id}/>}
+  {(dialog==='project'||dialog==='references')&&<Projects current={info} conversation={studio} references={dialog==='references'} close={close} save={saveProject} skip={note.id}/>}
   <WorkDialogs key={dialog==='tasks'?receipt??'tasks':'general'} receipt={receipt} dialog={dialog} openTask={openTask&&((project,task)=>leave(()=>{close();openTask(project,task)}))} n={n} close={close} open={open} links={links} go={go} roll={roll} saved={note} retry={id=>void w.exclusive(()=>w.sync(id))}
    cancelDelivery={id=>void changeWork(note.id,v=>{const d=v.deliveries?.[id];if(d&&!d.done)d.cancelled=true}).catch(alert)}
    withdraw={all=>{close();void w.roll(false,all)}} format={()=>leave(()=>{close();formattingOpen(true)})} suggest={seed=>{close();record({text:'',...seed})}}/>

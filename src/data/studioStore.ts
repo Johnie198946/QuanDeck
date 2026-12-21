@@ -11,7 +11,7 @@ import {acceptsLastDraft,itineraryAction,sameTripOwner,sameTripRequest,tripOwner
 import {checkReference,referenceContext,type NoteReference} from './noteDiscussion';
 import {scopeKey,type WorkAction,type WorkInfo,type WorkBlock} from './workNote';
 import {switchWorkBinding} from './workProduction';
-import {bindConversation,turnScope} from './projections/conversationMemory';
+import {bindConversation,conversationInputs,turnScope} from './projections/conversationMemory';
 import {publicImageLink} from './outcomePictures';
 import {desktopHost} from '../integration/desktop';
 import {watchNoteProgress} from '../integration/assistantQuestions';
@@ -294,8 +294,18 @@ export function stageIntake(note:KnowledgeNote,intake:NonNullable<WorkInfo['inta
     s.work!.intake=intake;
   });
 }
-export function linkStudioProject(note:KnowledgeNote,work:Membership){
-  return editStudio(note.id,(_,s)=>changeMembership(note,s,work));
+export function linkStudioProject(note:KnowledgeNote,work:Membership,preview=note.studio){
+  return editStudio(note.id,(_,s)=>{
+    // Saving the editor before linking may have refreshed the note after
+    // the picker opened. Never include a new answer without review.
+    if(s.kind==='note'&&work.owner&&scopeKey(work.owner)!==scopeKey(s.work?.owner)){
+      const expected=preview?conversationInputs(preview,work.owner):[];
+      if(scopeKey(preview?.work?.owner)!==scopeKey(s.work?.owner)||
+        JSON.stringify(expected)!==JSON.stringify(conversationInputs(s,work.owner)))
+        throw Error('会话内容或归属已变化，请重新打开后核对。');
+    }
+    changeMembership(note,s,work);
+  });
 }
 function saveBrief(note:KnowledgeNote,s:Studio,info:TripBrief){
   if((note.studio?.briefRevision??0)!==(s.briefRevision??0))throw Error('旅行条件已有更新，请核对后再修改。');

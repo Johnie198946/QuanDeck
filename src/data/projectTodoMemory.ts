@@ -1,8 +1,9 @@
 import {isDiscarded} from './taskClosure';
-import { taskForTodo } from './projections/projectProgress';
+import {noteDueEndsDay,type NoteTodo} from './noteTodos';
+import { ownerForTodo } from './projections/projectProgress';
 import type { ProjectLibrary } from './projectStorage';
 import type { KnowledgeNote } from './knowledgeNotes';
-import type { TodoUpdate } from './projectMemoryFacts';
+import {projectUpdates,type TodoUpdate} from './projectMemoryFacts';
 import type { Snapshot } from './types';
 
 function bindings(snapshot?:Snapshot) {
@@ -17,7 +18,8 @@ function bindings(snapshot?:Snapshot) {
       if(ref?.todoId)refs.push([task.id,ref.noteId,ref.todoId]);
     }
   }
-  return refs.length ? JSON.stringify(refs) : '';
+  // A project and its groups can own appointments before they own tasks.
+  return JSON.stringify([snapshot.projectPlanning?.subprojects?.map(g=>g.id),refs]);
 }
 
 export function todoLinksChanged(before:ProjectLibrary,after:ProjectLibrary) {
@@ -27,11 +29,21 @@ export function todoLinksChanged(before:ProjectLibrary,after:ProjectLibrary) {
   });
 }
 
+/** Only copy the chosen appointment, never the containing note or its other todos. */
+export function todoEvidence(note:KnowledgeNote,todo:NoteTodo,taskId?:string):TodoUpdate[]{
+  const due=Date.parse(todo.dueAt);
+  const schedule=Number.isFinite(due)?{scheduledAt:new Date(due).toISOString(),dayEnd:noteDueEndsDay(todo,note.updatedAt)||undefined}:{};
+  return projectUpdates<TodoUpdate>((todo.progress??[]).map(({id,at,text,nextStep,correctsProgressId})=>({
+    id,at,text,nextStep:todo.completedAt?undefined:nextStep,correctsProgressId,origin:'todo',todoId:todo.id,noteId:note.id,
+    ...(todo.association&&{association:todo.association}),...schedule,
+    ...(taskId?{taskId}:{title:todo.scheduleTitle??todo.text,done:!!todo.completedAt}),
+  })));
+}
+
 /** Resolve globally before projecting. An ambiguous checkbox cannot grant two
  * projects access to its progress. Recompute on binding or note changes only. */
-export function projectTodoProgress(library:ProjectLibrary, notes:KnowledgeNote[]) {
-  const projects=Object.values(library.projects);
-  const find=taskForTodo(projects,undefined,notes);
+export function projectTodoUpdates(projects:Snapshot[], notes:KnowledgeNote[]) {
+  const find=ownerForTodo(projects,undefined,notes);
   const updates=new Map<string,TodoUpdate[]>();
   for(const note of notes) {
     if(note.archivedAt)continue;
@@ -40,11 +52,16 @@ export function projectTodoProgress(library:ProjectLibrary, notes:KnowledgeNote[
       const owner=find(note.id,todo.id);
       if(!owner)continue;
       const entries=updates.get(owner.project)??[];
-      for(const {id,at,text,correctsProgressId} of todo.progress)
-        entries.push({id,at,text,correctsProgressId,origin:'todo',taskId:owner.task,todoId:todo.id,noteId:note.id});
-      updates.set(owner.project,entries);
+      entries.push(...todoEvidence(note,todo,'task' in owner?owner.task:undefined));
+      if(entries.length)updates.set(owner.project,entries);
     }
   }
+  return updates;
+}
+
+export function projectTodoProgress(library:ProjectLibrary, notes:KnowledgeNote[]) {
+  const projects=Object.values(library.projects);
+  const updates=projectTodoUpdates(projects,notes);
   let changed=false;
   for(const snapshot of projects) {
     const project=snapshot.project;

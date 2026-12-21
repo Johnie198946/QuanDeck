@@ -39,20 +39,28 @@ function support(query:ProgressChange,point:Recent,age:number,zone:string){
   return {score,reason,excerpt:prior.clause};
 }
 
+/** Both Home and project recall compare dates at the time of each message.
+ * A later read must not move a promise into a different calendar week. */
+export function continuationMatcher(text:string,change:ProgressChange['change'],clock?:ContinuityClock){
+  const now=clock?.now??Date.now(),zone=clock?.zone??Intl.DateTimeFormat().resolvedOptions().timeZone;
+  const query=progressChange(text,change,dateInZone(now,zone));
+  return (point:Recent)=>{
+    const age=now-point.at;
+    if(Number.isFinite(age)&&age>=0&&age<=7*dayMs)return support(query,point,age,zone);
+  };
+}
+
 /** Score all eligible recent updates before limiting the visible list. The
  * scheduled date is deliberately not used as a proxy for a promised date. */
 export function continuingProgress(choices:ProgressChoice[],text:string,change:ProgressChange['change'],
   owner?:WorkScope,clock?:ContinuityClock){
-  const now=clock?.now??Date.now(),zone=clock?.zone??Intl.DateTimeFormat().resolvedOptions().timeZone;
-  const query=progressChange(text,change,dateInZone(now,zone));
+  const matchPoint=continuationMatcher(text,change,clock);
   const matches:{choice:ProgressChoice;score:number;at:number}[]=[];
   for(const row of choices){
     const point=row.recent;
     if(!point||row.task?.done||row.agenda?.done)continue;
-    const age=now-point.at;
-    if(!Number.isFinite(age)||age<0||age>7*dayMs)continue;
     if(owner&&(point.scope?.project!==owner.project||owner.sub&&point.scope.sub!==owner.sub))continue;
-    const match=support(query,point,age,zone);
+    const match=matchPoint(point);
     if(!match)continue;
     const {score,reason,excerpt:evidenceText}=match;
     matches.push({choice:{...row,reason,evidenceText},score,at:point.at});

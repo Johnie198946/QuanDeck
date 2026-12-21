@@ -3,7 +3,7 @@ import {linkedTasks} from './projections/taskLinks';
 import {needsSplitReview} from './splitReview';
 import {associationScope,planRoots,pathLabel,taskForTodo,taskScope,writtenProgress} from './projections/projectProgress';
 import { isAgentTaskPlan, taskScheduleAt, taskReminder, type AgentReminder } from './agentScheduleTime';
-import { noteDueEndsDay } from './noteTodos';
+import { canFilePersonalProgress,noteDueEndsDay } from './noteTodos';
 import type { KnowledgeNote } from './knowledgeNotes';
 import { agentScheduleProgress, mergeScheduleProgress, type AgendaProgress } from './agentScheduleProgress';
 import { dateInZone, dayBounds, instant, planFinished, timeInZone } from './timeline';
@@ -15,6 +15,7 @@ import { currentReceiptRepair } from './automaticReceiptRepair';
 export type AgendaEntry = {
   key: string;
   association?:import('./noteTodos').ScheduleAssociation;
+  canFileProgress?:true;
   sourceNoteId?:string;
   unavailable?:true;
   linkedTask?:{project:string;task:string;plan?:string};
@@ -113,6 +114,7 @@ export function scheduleEntries(notes: KnowledgeNote[], projects: Snapshot[]): A
         ...(origin?.subprojectName&&{subproject:origin.subprojectName}),
         ...(todo.association&&{association:todo.association,...((!scope||link)&&{unavailable:true as const})}),
         ...(todo.sourceNoteId&&{sourceNoteId:todo.sourceNoteId}),
+        ...(!link&&!note.archivedAt&&canFilePersonalProgress(todo)&&{canFileProgress:true as const}),
         at, done:link?link.done:!!todo.completedAt, completedAt:link?link.completedAt:todo.completedAt,
         ...(link?.single?{linkedTask:{project:link.single.snapshot.project.id,task:link.single.task.id,plan:join},
           taskUpdate:{status:link.status,text:link.single.task.manualClosure?.note??'',artifactId:link.single.artifactId}}:link?{splitStatus:link.status}:{}),

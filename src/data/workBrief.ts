@@ -1,4 +1,4 @@
-import {intentText,requestedChannel,wantsDocument,type ChatChannel} from './chat/channels';
+import {dispatchRequest,intentText,projectWithGoal,requestedChannel,wantsDocument,type ChatChannel} from './chat/channels';
 import {noChange} from './chat/settings';
 import {hasSecret,isLocalOnly} from './chat/privacy';
 import {noteTodoTime} from './noteTodoDue';
@@ -9,7 +9,10 @@ import type {Studio} from './travelStudio';
 import type {WorkJob} from './workIntake';
 
 const report=/汇报|简报|述职|路演|周报|月报|年报|复盘会|汇演|工作总结|进度报告|进展报告/u;
-const delegate=/(?:派发|分派|分配|派给|分给|交给|指派|派工|派单|派任务|拆分|分解|拆解|管理起来|纳入管理|跟踪管理|安排分工|分工并|拆成|(?:新?建|建立|创建)(?:个|一个|一组)?(?:项目|任务)|加到帮你管)/u;
+// A single create command has its own local review. A batch, an explicit
+// assignment or a deliverable still needs the work breakdown.
+const delegate=/(?:派发|分派|分配|派给|分给|交给|指派|派工|派单|派任务|拆分|分解|拆解|管理起来|纳入管理|跟踪管理|安排分工|分工并|拆成|加到帮你管)/u;
+const assignments=/(?:新?建|建立|创建|新增|添加)(?:(?:一组|一批|多[项个]|[两二三四五六七八九\d]+[项个])(?:项目|任务)|(?:个|一个|一项)?(?:项目|任务)[\s\S]*(?:负责|跟进人|执行人|分工|安排日程|(?:和|并|再|及)(?:新建|创建|安排)?任务))/u;
 const workSignal=/任务|项目|派工|指派|分工|帮你管|负责人|执行人|管理起来|跟踪管理|纳入管理|(?:派给|交给|分给).{0,12}(?:Agent|Codex|Claude|执行|负责|跟进)/iu;
 const doing=/(?:帮我|请|我要|我需要|让你|打算|计划|准备|安排|下周|明天|后天|周[一二三四五六日天]|做一|写一|起草|生成|分工|定于|负责|主讲|交付)/u;
 const role=/^(?:再请|请|让|由|安排|然后|其中|另外|最后|再|还有|并由|交给|分给|派给|指派给)?\s*([\p{Script=Han}]{1,6}?|[a-zA-Z][\w.-]{1,24})\s*(?:来|将|要|会|主要)?\s*(负责|代表|主讲|统筹|协调|跟进|承担|准备|汇报|介绍|讲解|讲|处理|提交|提供|整理|对接|演示|撰写|完成|做|写)\s*(.+)$/u;
@@ -37,8 +40,10 @@ export function suggestsWork(input:string){
   if(!raw||raw.startsWith('/')||advice.test(raw)||isLocalOnly(raw)||hasSecret(raw)||
     /^(?:帮我)?(?:记下|记录一下|写进展|写日程|提醒我|翻译|改写|润色|解释|转述)|^(?:昨天|上周|昨日|此前|已经|已完成|已提交)/u.test(raw))return false;
   const text=intentText(raw);
+  if(projectWithGoal.test(text))return false;
+  if(dispatchRequest.test(text)&&/任务/u.test(text)&&!/[，,。；;\n].*\S|拆分|拆解|拆成|分工|一批|一组|分别|各自|新建|创建/u.test(text))return false;
   if(!text||noChange.test(text)||/^(?:请)?(?:问|查询|查看|列出|分析一下)|(?:已经|已)(?:派发|分配|安排|完成|交给|提交)|(?:派发|分配|安排|交给|汇报)了/u.test(text))return false;
-  if(delegate.test(text)&&workSignal.test(text)&&!/(?:任务管理|项目管理|派发|分工)(?:功能|原理|流程|方案|工具|系统|软件|介绍)/u.test(text))return true;
+  if((delegate.test(text)&&workSignal.test(text)||assignments.test(text))&&!/(?:任务管理|项目管理|派发|分工)(?:功能|原理|流程|方案|工具|系统|软件|介绍)/u.test(text))return true;
   // A requested final deliverable needs a brief and a proof, even when the
   // author has not named a team. Leave quick drafts and code discussions alone.
   if(requestedEdition(raw)&&/(?:html|markdown|\.md\b|演示稿|成稿|成品|正式版|汇报材料|述职材料|提交给|交付给|给领导|向领导|给客户|董事会)/iu.test(text)&&

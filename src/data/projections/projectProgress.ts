@@ -57,19 +57,19 @@ export function associationScope(projects:Snapshot[],ref?:ScheduleAssociation){
 }
 
 /** Never fan a single note checkbox out to every task in a breakdown. */
-export function taskForTodo(projects:Snapshot[],legacy?:ReadonlyMap<string,{noteId:string;todoId?:string}>,notes:KnowledgeNote[]=[]){
-  const refs=new Map<string,TaskScope|null>();
+export function ownerForTodo(projects:Snapshot[],legacy?:ReadonlyMap<string,{noteId:string;todoId?:string}>,notes:KnowledgeNote[]=[]){
+  const refs=new Map<string,NonNullable<ReturnType<typeof associationScope>>|null>();
   for(const project of projects){
     if(project.project.deletedAt)continue;
     for(const task of Object.values(project.tasks)){
-      if(task.id.startsWith('planning:')||project.collaboration?.tasks[task.id]?.archived||isDiscarded(task.manualClosure))continue;
+      if(task.id.startsWith('planning:')||project.deletedTasks?.[task.id]||project.collaboration?.tasks[task.id]?.archived||isDiscarded(task.manualClosure))continue;
       for(const input of task.inputs??[]){
         const ref=input.noteSource??legacy?.get(input.id);
         if(!ref?.todoId)continue;
         const key=JSON.stringify([ref.noteId,ref.todoId]);
         const previous=refs.get(key);
         if(previous===undefined)refs.set(key,taskScope(project,task));
-        else if(previous && (previous.project!==project.project.id || previous.task!==task.id))refs.set(key,null);
+        else if(previous && (!('task' in previous)||previous.project!==project.project.id||previous.task!==task.id))refs.set(key,null);
       }
     }
   }
@@ -77,9 +77,17 @@ export function taskForTodo(projects:Snapshot[],legacy?:ReadonlyMap<string,{note
     if(!todo.association||note.archivedAt)continue;
     const key=JSON.stringify([note.id,todo.id]);
     const scope=associationScope(projects,todo.association);
-    refs.set(key,!refs.has(key)&&scope&&'task' in scope?scope:null);
+    refs.set(key,!refs.has(key)&&scope?scope:null);
   }
   return (note:string,todo:string)=>refs.get(JSON.stringify([note,todo]))??undefined;
+}
+
+export function taskForTodo(projects:Snapshot[],legacy?:ReadonlyMap<string,{noteId:string;todoId?:string}>,notes:KnowledgeNote[]=[]){
+  const find=ownerForTodo(projects,legacy,notes);
+  return (note:string,todo:string)=>{
+    const scope=find(note,todo);
+    return scope&&'task' in scope?scope:undefined;
+  };
 }
 
 export function writtenProgress(task:Task):ProgressPoint[]{

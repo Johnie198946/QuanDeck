@@ -166,6 +166,7 @@ export function syncNotebookMemory(snapshot, notes, projectDiscussionRecords, mu
 // Note typing and cover edits do not invalidate task progress.
 export function changedTodoProgress(before,after) {
   const progress=notes=>JSON.stringify(notes.flatMap(note=>note.archivedAt ? [] :
-    (note.todos??[]).flatMap(todo=>todo.progress?.length ? [[note.id,todo.id,todo.progress]] : [])));
+    (note.todos??[]).flatMap(todo=>todo.progress?.length ? [[note.id,todo.id,todo.association,todo.dueAt,todo.dayEnd,
+      todo.scheduleTitle??todo.text,!!todo.completedAt,todo.progress]] : [])));
   return progress(before)!==progress(after);
 }

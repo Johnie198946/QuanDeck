@@ -4,7 +4,7 @@ import { createHash, randomUUID } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import { createRuntimeDriver } from '../scripts/runtime/driver.mjs';
 import { createAssistantRequests } from './app/assistant-protocol.mjs';
-import { projectResearchPrompt, projectEvidenceReceipt, relayProjectChat } from './app/note-project-research.mjs';
+import { projectResearchPrompt, projectEvidenceReceipt, relayProjectChat, studioMemoryPacket, travelMemoryPacket } from './app/note-project-research.mjs';
 
 test('note relay sends the complete recorded memory once and never inserts source excerpts', () => {
   const ledger = {project:{name:'Demo'}, tasks: Array.from({length:27}, (_,i) => ({key: 't'+i, title: 'requirement-'+i}))};
@@ -294,6 +294,10 @@ test('progress memory sync ignores unrelated edits and clears archived or unboun
   assert.equal(changedTodoProgress(before,[]),true);
   assert.equal(changedTodoProgress(before,[{id:'note',todos:[{...todo,id:'other'}]}]),true);
   assert.equal(changedTodoProgress(before,[{id:'note',todos:[{...todo,progress:[{id:'p',text:'更正'}]}]}]),true);
+  for(const change of [{association:{projectId:'p'}},{dueAt:'2031-04-01T09:00:00Z'},{dayEnd:true},
+    {scheduleTitle:'新日程标题'},{completedAt:'2031-04-01T08:55:00Z'}]){
+    assert.equal(changedTodoProgress(before,[{id:'note',todos:[{...todo,...change}]}]),true);
+  }
   const p={id:'p',goalSource:'selection',description:'https://github.com/org/example'};
   assert.equal(projectMemoryLocations({project:p})?.repositoryUrl,undefined);
 });
@@ -316,6 +320,38 @@ test('a moved or withdrawn collection refreshes both affected ledgers, not unrel
   assert.equal(snapshot.project.notebookMemory.projectPlan.total,1);
   refresh([]); assert.equal(writes,2);
   assert.equal(snapshot.project.notebookMemory,undefined);
+});
+
+test('a project follow-up combines scoped conversation and calendar facts without promoting guesses',()=>{
+  const sub='hall',owner={project:'p',sub},at='2031-04-09T00:30:00.000Z',scheduledAt='2031-04-09T02:00:00.000Z';
+  const tasks=Array.from({length:26},(_,i)=>({key:'job-'+i,title:'任务 '+i,subproject:{id:sub}}));
+  const text='负责人现在有空了，可以演示了';
+  const discussion={id:'p',ledger:{project:{id:'p',name:'布展'},subprojects:[{id:sub,name:'主厅'},{id:'other',name:'别组'}],
+    tasks:[...tasks,{key:'outside',title:'别组任务',subproject:{id:'other'}}],
+    notebook:{conversations:[{noteId:'n',turnId:'r',sub,at,request:text,suggestion:'可以试试录屏',review:true}]}},
+    blackboard:{tasks:[],confirmedDecisions:[{taskKey:'job-25',text:'保留原预约'}]},
+    recentProgress:[
+      {sub,at,title:'展柜灯光',text,scheduledAt,scheduled:'2031-04-09 10:00',source:{todo:'one'},done:false,
+        sameRequest:{noteId:'n',turnId:'r'},prior:{at,text:'请等负责人确认时间'},raw:'隐藏的调试内容'},
+      {sub,at,task:'job-25',title:'任务 25',text:'补充到场记录',done:true,nextStep:'已撤销的后续安排',review:true},
+      {sub,at,task:'outside',text:'误传的其他任务'},{sub:'other',at,text:'其他厅进展'},
+      {sub,at,task:'gone',text:'已经移除的任务'},
+    ]};
+  const raw=JSON.stringify(discussion);
+  const packet=studioMemoryPacket(discussion,owner,'new');
+  const facts=JSON.parse(packet.slice(packet.indexOf('\n')+1));
+  assert.equal(facts.近期进展.length,2);
+  assert.equal(facts.近期进展[0].预约时刻,scheduledAt);
+  assert.equal(facts.近期进展[0].记录时间,at);
+  assert.equal(facts.近期进展[1].待核对,true);
+  assert.equal(facts.关联会话[0].用户原话见进展,1);
+  assert.equal(packet.split(text).length,2);
+  assert.match(packet,/请等负责人确认时间/);
+  assert.match(packet,/未确认建议.*可以试试录屏/);
+  assert.match(packet,/保留原预约/);
+  assert.doesNotMatch(packet,/隐藏的调试|误传的|其他厅|已经移除|已撤销的|别组/);
+  assert.doesNotMatch(travelMemoryPacket(discussion,owner,'trip'),/近期进展|负责人现在|录屏|补充到场/);
+  assert.equal(JSON.stringify(discussion),raw);
 });
 
 test('ordinary chat changes, requirement updates and receipt deletion refresh notebook memory',()=>{

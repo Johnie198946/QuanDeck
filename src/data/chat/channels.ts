@@ -38,6 +38,12 @@ function namedChannel(text:string):ChatChannel|undefined{
   if(trip.test(text))return 'travel';
 }
 
+// The same explicit commands must survive both the intake and chat routers.
+export const dispatchRequest=/(?:派发|派给|交给|安排给|派工|分派).{0,18}(?:Agent|智能体|Codex|Claude)|(?:派发|执行|继续执行)(?:这个|这条|已有的)?任务/iu;
+export const newProject=/(?:新建|建|创建|新增|添加|建立)(?:一个|个|我的)?(?:新)?项目(?!任务|进展|资料|计划|台账|成员)/u;
+export const projectWithGoal=new RegExp('^(?:请|帮我|请你|给我|麻烦|我想|我要|先|再|\\s)*'+newProject.source+
+  /[^，,。；;\n]*[，,。；;\n]\s*(?:目标|用来|内容|希望)(?:是|为|[：:]|\s)/u.source,'u');
+
 /** Read the requested output before subject words such as 旅游 or 机票.
  * Quoted material, a rejected format and the old half of “把 X 改成 Y” are not commands. */
 export function intentText(text:string){

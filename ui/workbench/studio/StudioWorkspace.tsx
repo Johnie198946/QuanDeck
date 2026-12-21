@@ -341,7 +341,7 @@ function StudioContent({note,notes,back,formatting,openNote}:Tools&{notes:Knowle
       </div>
       {arrangement&&<WorkArrangementDialog request={arrangement.request} existing={arrangement.source}
         close={()=>setArrangement(undefined)} opened={()=>setArrangement(undefined)}/>}
-      {projects&&<div className="qd-writing"><Projects current={studio.work||{refs:[]}} skip={note.id} close={()=>chooseProject(false)} save={async scope=>{const source=format?await formatting.flush():note;if(source)await linkStudioProject(source,scope);notice('已保存项目与参考资料')}}/></div>}
+      {projects&&<div className="qd-writing"><Projects current={studio.work||{refs:[]}} conversation={studio} skip={note.id} close={()=>chooseProject(false)} save={async scope=>{const source=format?await formatting.flush():note;if(source)await linkStudioProject(source,scope,studio);notice('已保存项目与参考资料')}}/></div>}
       {trip&&<TripSetup editing membership={studio.work} noteId={note.id} seed={studio.seed} initial={tripBrief(studio,plan)} close={()=>configure(false)}
         save={async (value,scope)=>{await updateBrief(note,value,scope);notice('已保存旅行条件，后续建议会沿用')}}/>}
       {finishing&&(diff?<ReconcileGuide remember={restore} close={()=>prepare(false)}/>:<FinishGuide close={()=>prepare(false)}/>)}

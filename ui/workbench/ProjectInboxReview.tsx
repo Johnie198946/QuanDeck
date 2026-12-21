@@ -5,7 +5,7 @@ import { useMemo, useState } from 'react';
 import { Icon } from '../../src/components/ui/Icon';
 import {ProgressTrail} from './ProgressTrail';
 import {useTaskBoardData} from '../../src/components/homepage/HomeProjects';
-import { DeleteProjectButton } from '../../src/components/projects/ProjectLifecycle';
+import { ArchivedProjectsDialog, DeleteProjectButton } from '../../src/components/projects/ProjectLifecycle';
 import { useKnowledgeLibrary } from '../../src/components/knowledge/useKnowledgeLibrary';
 import { ProjectGuideCoverDialog } from './ProjectGuideCoverDialog';
 import type { GuideCoverSettings } from '../../src/data/knowledgeNotes';
@@ -55,6 +55,7 @@ export function ProjectInboxIndex({ projects, reminders, onOpen, onCreate }: {
   const pins=preferences.pinnedOutcomes;
   const {cards}=useTaskBoardData(projects,library.notes);
   const [query,search]=useState(''),[attention,filter]=useState(false);
+  const [archive,showArchive]=useState(false);
   const rows = useMemo(() => {
     const notes = new Map(library.notes.filter(note=>!note.archivedAt).map(note => [note.id, note]));
     const counts=new Map<string,{done:number;total:number}>();
@@ -85,7 +86,12 @@ export function ProjectInboxIndex({ projects, reminders, onOpen, onCreate }: {
     return readableNoteLines(prose).find(line=>line!==title)??'';
   },[lead]);
   return <>
-    <DirectoryHeader title="项目空间" icon="check-square"><button type="button" className="qr-primary-action qr-inbox-create" aria-label="创建项目" onClick={()=>onCreate()}><Icon name="plus" size={14}/>新建项目</button></DirectoryHeader>
+    <DirectoryHeader title="项目空间" icon="check-square">
+      <button type="button" className="qd-icon-btn" title="已归档项目" aria-label="已归档项目" aria-haspopup="dialog"
+        onClick={()=>showArchive(true)}><Icon name="box" size={16}/></button>
+      <button type="button" className="qr-primary-action qr-inbox-create" aria-label="创建项目" onClick={()=>onCreate()}><Icon name="plus" size={14}/>新建项目</button>
+    </DirectoryHeader>
+    {archive&&<ArchivedProjectsDialog onClose={()=>showArchive(false)}/>}
     <section className="qr-inbox-directory qspace-directory" aria-label="项目空间目录">
       {rows.length ? <>
         {rows.length>1&&<div className="qdir-tools">

@@ -91,7 +91,8 @@ export function StudioStart({open,dispatch,onNotes,notes,onAgenda}:{open:(id:str
     const prompt=(idea??value).trim();
     const sending=mode!=='record';
     if(sending&&hasSecret(prompt)){toast('内容可能包含凭据，请先移除后再发送。','error');return}
-    const lookup=(!raw&&draft.action!=='ask'||isLocalOnly(prompt))&&!compact&&sending&&workspaceIntent(prompt,'note',false,undefined,false,draft.channel);
+    const creating=primary==='project'||primary==='task';
+    const lookup=(!raw&&draft.action!=='ask'||isLocalOnly(prompt))&&(!compact||creating)&&sending&&workspaceIntent(prompt,'note',false,undefined,false,draft.channel);
     const reading=lookup&&(lookup.localOnly||i===-1&&!draft.tool&&!trip&&mode!=='write');
     const kind=options[i]?.output;
     if(!reading&&mode!=='record'&&!draft.tool&&kind&&kind!=='travel'){
@@ -174,10 +175,12 @@ export function StudioStart({open,dispatch,onNotes,notes,onAgenda}:{open:(id:str
     let cached:ReturnType<typeof progressSuggestions>|undefined;
     return ()=>cached??=progressSuggestions(notes,projectSnapshots);
   },[notes,projectSnapshots]);
-  const inferred=automatic?homeAction(value,route,()=>index().choices):'ask';
+  const action=automatic?homeAction(value,route,()=>index().choices):'ask';
+  const inferred=clips.length&&(action==='project'||action==='task')?'manage':action;
   const primary=draft.tool==='progress'?'progress':draft.tool?'ask':draft.action||inferred;
   function capture(action:CaptureAction){
     if(lock.current)return;
+    if(action==='project'||action==='task')return void start('note');
     if(action==='manage'){
       if(!value){field.current?.focus();return}
       arrange(true);return;

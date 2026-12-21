@@ -453,7 +453,7 @@ export function createDurableOutbox(db, { clock = Date.now } = {}) {
 
 // The file contract stays compatible with v1 readers. The writer revision
 // separately invalidates cached views without touching the canonical project.
-const memoryWriter = 3;
+const memoryWriter = 4;
 export function refreshLegacyProjectViews(db) {
   db.prepare(`UPDATE outbox SET state='pending',receipt=NULL
     WHERE kind='project.projection' AND state='done' AND owner IS NULL

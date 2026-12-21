@@ -7,7 +7,7 @@ import {startsFlightRequest,isFlightQuery} from '../receiptFlightResults';
 import {noteFormats} from '../studioIntents';
 import {answerDraft} from './drafts';
 import {hasSecret,localPrefix,isLocalOnly} from './privacy';
-import {intentText,requestedChannel,usesPriorMaterial,wantsDocument,type ChatChannel} from './channels';
+import {dispatchRequest,intentText,newProject,projectWithGoal,requestedChannel,usesPriorMaterial,wantsDocument,type ChatChannel} from './channels';
 
 const launch=/^(?:帮我|请问|请你?|给我|麻烦|替我|我要|我想|可以|能不能|能否|一下|\s)*(?:打开|带我去|跳转到|进入|切换到|转到|前往|调出|启动|去看|去|查看一下)/u;
 const bodyStart=(s:string)=>s.replace(/^(?:[：:\s，,]|叫做?|名为|题为|内容是|标题是|为|一下|一个|一条|一篇)+/u,'').trim();
@@ -30,7 +30,6 @@ export const projectTools:Tool[]=['editProject','memory','discussion','materials
 export const noteTools:Tool[]=['viewNote','deleteNote','append','rename','star','unstar','collect','tripDates','tripIdea'];
 const editSchedule=/改[一改下]*日程|调整日程|编辑日程|改期待办|修改待办|(?:待办|日程|提醒).{0,40}(?:推迟|延后|提前|改到|移到|换到|改成|改为|改期)/u;
 const addSchedule=/提醒我|(?:帮我|给我)(?:明天|后天|今天|周[一二三四五六日]|下周).{0,16}提醒|(?:建|新增|创建|添加|加个|安排|设置|设定|定个|写入|加入|加到|放到|记到|排[进入到]).{0,18}(?:待办|提醒|日程|日历)|^(?:待办|日程|提醒)[：:]/u;
-const newProject=/(?:新建|建|创建|新增|添加|建立)(?:一个|个|我的)?(?:新)?项目(?!任务|进展|资料|计划|台账|成员)/u;
 const newTask=/(?:新建|创建|添加|新增|建|派发|发|派|布置)(?:一个|个|一项|条|一条)?(?:项目|新|个人)?任务/u;
 const newNote=/(?:新建|创建|添加|新增|建|写)(?:一篇|个|条|一条|一份|一个)?(?:工作|新|灵感|工作汇报|研究报告)?笔记|(?:新建|创建|写|做|准备)(?:一篇|一份|个|一个)?研究报告|(?:保存|存|记|写)(?:到|进|入)帮你记(?:里面|里|中)?|(?:保存|存|记|写|整理)(?:为|成|到|入)(?:一篇|新)?(?:灵感|工作汇报|研究报告)?笔记|^(?:请|帮我|麻烦)*(?:记下灵感|记下|记一下|记录一下|记一条|记录[：:])/u;
 const updating=/(?:记录|新增|追加|填写|写|更新|同步|补充)(?:一下|一条|任务|工作|项目|我的)?进展/u;
@@ -48,6 +47,7 @@ const reuseTool=/^(?:请|帮我)*(?:用|按|根据)刚才的(?:参考|建议|回
 export function toolFor(s:string):Tool|undefined{
   // Ignore verbs embedded in quoted note, project and task names.
   s=s.replace(/[「《“"][^」》”"\n]+[」》”"]/gu,'《标题》');
+  if(projectWithGoal.test(s)&&!noChange.test(s))return 'project';
   const reuse=s.match(reuseTool);
   if(reuse)return reuse[1]==='规划旅行'?'travel':'card';
   if(launch.test(s)){
@@ -72,7 +72,7 @@ export function toolFor(s:string):Tool|undefined{
   if(/(?:把|将|标记).{0,35}(?:待办|日程).{0,30}(?:完成|勾掉)|(?:完成|勾选|勾掉)(?:这条|这项|这个|一下)?(?:日程|待办)/.test(s)&&!/(?:已经|已完成的|有哪些|多少|[？?]$)/.test(s))return 'finishSchedule';
   // Dispatch needs an agent or a task target. A handoff described in a draft
   // is not itself a request to run a task.
-  if(/(?:派发|派给|交给|安排给|派工|分派).{0,18}(?:Agent|智能体|Codex|Claude)|(?:派发|执行|继续执行)(?:这个|这条|已有的)?任务/iu.test(s))return 'dispatch';
+  if(dispatchRequest.test(s))return 'dispatch';
   if(/任务.{0,45}(?:设|改|标记|标)(?:为|成)已完成/.test(s))return 'taskDetail';
   if(/(?:关闭|完成|重开|重新打开|验收|修改|编辑|查看详情|归档|退回|删除|恢复|跟进|审核|更换负责人)(?:这个|这项|这个项目的)?任务(?!排期|进展)|任务.{0,36}(?:修改为|改为完成|标为完成|标记为完成|标记完成|重新打开|重开|退回|验收|修改交付|更换负责人)/u.test(s)&&!/已完成|完成了|完成的|未完成|哪些|多少|是否|如何|怎么|总结|[?？]$/.test(s))return 'taskDetail';
   if(editSchedule.test(s))return 'editSchedule';
@@ -262,7 +262,9 @@ export function localCommand(text:string,origin:Origin|undefined,previous?:ChatT
     }
   }
   if(tool==='project'){
-    const [name,goal]=after(newProject).split(/[，,。；;\n](?:目标|用来|内容|希望)?(?:是|为)?[：:\s]*/);
+    const command=newProject.exec(text);
+    const body=command?bodyStart(text.slice(command.index+command[0].length)):'';
+    const [name,goal]=body.split(/[，,。；;\n]\s*(?:目标|用来|内容|希望)?(?:是|为)?[：:\s]*([\s\S]*)/u);
     call.title=quoted(name)[0]||strip(name);
     call.text=goal;
   }

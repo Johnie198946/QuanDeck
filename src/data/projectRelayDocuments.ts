@@ -1,10 +1,12 @@
 import {projectLedgerTable,renderLedgerTable} from './projectLedgerTable';
 import {closureLabel} from './taskClosure';
+import {agendaRows,agendaSections} from './projections/projectAgendaMemory';
 import type { buildProjectRelayMemory } from './projectRelayMemory';
 
 type Memory = ReturnType<typeof buildProjectRelayMemory>;
 
 const ledgerSections: Record<string, string> = {
+  agendaProgress:'日程进展',
   automatic:'自动整理与来源',dimensions:'业务字段与指标', fieldsHistory:'业务字段修订', outputLinks:'输入输出对应关系', useHistory:'人工核对记录',
   origins:'项目建档与版本', subprojects:'子项目', recentNoteReplies: '最近的笔记任务回复', project: '项目资料', members: '协作成员', tasks: '任务要求', pastRequirements: '历史要求',
   humanRequirements: '要求与约束', humanPreferences: '用户偏好', sharedDecisions: '共同决策',
@@ -39,6 +41,7 @@ export function projectRelayDocuments({ledger, blackboard}: Memory,table=project
     grouped.set(label, lines);
   }
   const board = ['# ' + ledger.project.name + ' · 协作黑板',
+    ...agendaSections(agendaRows(ledger.agendaProgress??[],ledger.subprojects,ledger.project.timeZone)),
     ...[...grouped].map(([label,lines]) => '## ' + label + '\n\n' + lines.join('\n\n'))];
   const {tasks: _tasks, ...otherItems} = blackboard;
   const boardSections: Record<string, string> = {openDecisions:'待定事项', confirmedDecisions:'已确认的要求与决定', chosenOptions:'已选方案'};

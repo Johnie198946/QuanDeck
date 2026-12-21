@@ -121,7 +121,7 @@ export function Organize({kind:initial,autoCreate=false,note,text='',clips,scope
      }
      const dir=writingDirectory(await api.listProjects(),[]);
      if(work.owner&&!dir.projects.some(p=>p.id===scopeKey(work.owner)))throw Error('项目已有变化，请重新选择。');
-     const linked=original&&!copy?await linkStudioProject(original,work):await create(active,work,original);
+     const linked=original&&!copy?await linkStudioProject(original,work,note?.studio):await create(active,work,original);
      const saved=await saveProductionBrief(linked,brief);
      const question=more.trim()||guidance[active];
      const input=requestWork(saved,dir,question,active,undefined,undefined,undefined,undefined,{lens,guided:!more.trim()});
@@ -158,6 +158,7 @@ export function Organize({kind:initial,autoCreate=false,note,text='',clips,scope
        <button disabled={busy} onClick={()=>selectProject(true)} type="button" aria-label="选择成稿项目"><Icon name="folder" size={15}/><span>{auto?'新建项目':selected}</span><Icon name="chevron-down" size={12}/></button>
        {auto?<input aria-label="新项目名称" value={projectName} onChange={e=>rename(e.target.value)} maxLength={56} placeholder="新项目名称" disabled={busy}/>:!!tasks.length&&kind!=='study'?<small>已完成 {tasks.filter(t=>t.done).length} / {tasks.length} 项任务</small>:null}
      </div>
+     {auto&&!copy&&note?.studio?.kind==='note'&&!!note.studio.turns.length&&<small>起草时，新项目可引用本次会话摘要。原项目的对话不会转入。</small>}
      {!copy&&!note?.studio?.work?.intake&&<button type="button" className="qdw-organize-split" disabled={busy} onClick={()=>void submit(true)}>
        <Icon name="check-square" size={15}/>拆成任务并安排日程<Icon name="chevron-right" size={13}/>
      </button>}
@@ -165,6 +166,6 @@ export function Organize({kind:initial,autoCreate=false,note,text='',clips,scope
    </div>
    <footer><small>{copy?'保留原篇，单独编辑新稿':'先改文案，确认后预览成品'}</small><button type="button" disabled={busy} onClick={()=>void submit()}>{busy?'准备中…':'起草'+editionNames[kind]}<Icon name="arrow-right" size={15}/></button></footer>
  </ModalDialog>
- {choose&&<div className="qd-writing"><Projects current={membership||{refs:[]}} skip={note?.id} close={()=>selectProject(false)} save={v=>{assign(v);remember(prev=>prev&&{...prev,link:v});automatic(false);selectProject(false)}}/></div>}
+ {choose&&<div className="qd-writing"><Projects current={membership||{refs:[]}} conversation={copy?undefined:note?.studio} skip={note?.id} close={()=>selectProject(false)} save={v=>{assign(v);remember(prev=>prev&&{...prev,link:v});automatic(false);selectProject(false)}}/></div>}
  </>,document.body);
 }

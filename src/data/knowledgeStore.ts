@@ -6,7 +6,7 @@ import type { OutputAttachment } from './types';
 import { validateTaskAttachments } from './taskAttachments';
 import { checkProgressCorrection, checkProgressMove, type ProgressMove, type ProgressWrite, withdrawProgress, type ClosingProgress, appendScheduleProgress, relatedScheduleIds } from './scheduleProgress';
 import { matchesDayEnd, resolveNoteTodoDue } from './noteTodoDue';
-import { outcomeUrl, todoLineText, type NoteTodo, validAssociation, sameAssociation, type ScheduleAssociation } from './noteTodos';
+import { canFilePersonalProgress, outcomeUrl, todoLineText, type NoteTodo, validAssociation, sameAssociation, type ScheduleAssociation } from './noteTodos';
 import { checkSlot, checkScheduleEdit, type ScheduleEdit } from './scheduleEdit';
 import { instant } from './timeline';
 import { desktopHost } from '../integration/desktop';
@@ -228,12 +228,19 @@ export async function addNoteTodo(noteId: string, lineIndex: number, expectedBod
   return saved;
 }
 
-export async function editScheduleTodo(noteId: string, todoId: string, edit: ScheduleEdit, link?:{expected?:ScheduleAssociation;association?:ScheduleAssociation}) {
+export async function editScheduleTodo(noteId: string, todoId: string, edit: ScheduleEdit, link?:{
+  expected?:ScheduleAssociation;association?:ScheduleAssociation;expectedProgress?:NoteTodo['progress'];
+}) {
   await mutateKnowledge(library => {
-    const todo = library.notes.find(note => note.id === noteId)?.todos?.find(item => item.id === todoId);
+    const note=library.notes.find(note=>note.id===noteId&&!note.archivedAt);
+    const todo=note?.todos?.find(item=>item.id===todoId);
     if (!todo) throw Error('原笔记中的这条待办已移除');
     if(link){
-      if(!sameAssociation(todo.association,link.expected)||todo.completedAt||todo.follows||todo.progress?.length||todo.outcome||
+      // A stale form must never share a record that was not in its preview.
+      if((todo.progress?.length||link.expectedProgress)&&(!link.association||!canFilePersonalProgress(todo)||
+        JSON.stringify(todo.progress)!==JSON.stringify(link.expectedProgress)))
+        throw Error('日程进展或归属已变化，请重新打开后核对。');
+      if(!sameAssociation(todo.association,link.expected)||todo.completedAt||todo.follows||todo.outcome||
         link.association&&!validAssociation(link.association))throw Error('日程或归属已变化，请重新选择。');
       if(link.association)todo.association=link.association;
       else delete todo.association;

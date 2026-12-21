@@ -3,7 +3,7 @@ import {blankNote} from '../src/components/knowledge/noteDraft';
 import {createStudio,editStudio,linkStudioProject} from '../src/data/studioStore';
 import {readKnowledge} from '../src/data/knowledgeStore';
 import {LocalWorkdeckDataSource} from '../src/data/repository';
-import {mergeConversations,projectConversations,selectConversations} from '../src/data/projections/conversationMemory';
+import {conversationInputs,mergeConversations,projectConversations,selectConversations} from '../src/data/projections/conversationMemory';
 import {projectDiscussionRecords,projectDispatchRecords} from '../src/data/projectRelayMemory';
 import {savedProjectDiscussion} from '../src/data/projectBriefAgentInput';
 import {requestWork} from '../src/data/workRequest';
@@ -41,6 +41,7 @@ function turn(question:string,answer='建议复核版本',extra:Partial<StudioTu
   });
   const current=async()=>(await readKnowledge()).notes;
   const one=projectConversations(project,await current());
+  assert.equal(conversationInputs(note.studio!,owner).length,1);
   assert.equal(one.length,1);
   assert.equal(one[0].noteId,note.id);
   assert.equal(one[0].suggestion,'先确认预算');
@@ -53,9 +54,13 @@ function turn(question:string,answer='建议复核版本',extra:Partial<StudioTu
   });
   assert.equal(projectConversations(project,await current()).length,1);
   const second=(await api.createProject({name:'展览二组'})).projectId!;
+  assert.equal(conversationInputs(recent.studio!,{project:second}).length,4);
+  assert.equal(conversationInputs(note.studio!,{project:second}).length,0);
+  assert.equal(conversationInputs(recent.studio!).length,0);
   const later=await linkStudioProject(recent,{owner:{project:second},refs:[]});
   const scope=projectConversations(second,await current());
   assert.equal(scope.length,3);
+  assert.equal(conversationInputs(later.studio!).length,4);
   assert.equal(scope.filter(r=>r.review).length,2);
   assert.ok(scope.every(r=>r.noteId===later.id));
   // Existing project. Re-linking neither duplicates history nor rewrites confirmed facts.
@@ -81,10 +86,18 @@ function turn(question:string,answer='建议复核版本',extra:Partial<StudioTu
   const dir=writingDirectory(await api.listProjects(),[]);
   assert.doesNotMatch(requestWork(moved,dir,'继续').context,/容纳 300 人/);
   const personal=await linkStudioProject(moved,{refs:[]});
+  assert.equal(conversationInputs(personal.studio!,{project:second}).length,0);
+  assert.equal(conversationInputs(personal.studio!,owner).length,1);
   await linkStudioProject(personal,{owner:{project:second},refs:[]});
   assert.ok(!projectConversations(second,await current()).some(r=>r.noteId===filed.id));
   assert.equal(projectConversations(project,[{...note,archivedAt:new Date().toISOString()}]).length,0);
   assert.equal(projectConversations(project,[]).length,0);
+  const draft=await createStudio(blankNote(),'并发关联',false);
+  const preview=await editStudio(draft.id,(_,s)=>s.turns.push(turn('轮椅入口在北面')));
+  const changed=await editStudio(draft.id,(_,s)=>s.turns[0].question='轮椅入口在东面');
+  await assert.rejects(linkStudioProject(preview,membership),/会话内容或归属已变化/);
+  await assert.rejects(linkStudioProject(changed,membership,preview.studio),/会话内容或归属已变化/);
+  assert.ok(!projectConversations(project,await current()).some(r=>r.noteId===draft.id));
   const all=Array.from({length:70},(_,i)=>({noteId:'a',turnId:'r'+i,at:String(1000+i),
     request:i===0?'巡回展览的场地预算需要单独核实':'例会记录 '+i}));
   const compressed=selectConversations(mergeConversations(all),{query:'巡回展览的场地预算'});

@@ -11,6 +11,8 @@ import {exportLedgerView,projectLedgerTable,renderLedgerTable} from '../../data/
 import {LedgerTable} from './ProjectLedgerTable';
 import {projectWorkFacts} from '../../data/projectMemoryFacts';
 import {saveProjectDocument} from '../../integration/projectDocuments';
+import {previewProjectMemory} from '../../data/projectBriefAgentInput';
+import {useKnowledgeLibrary} from '../knowledge/useKnowledgeLibrary';
 import {useWorkdeck} from '../../state/WorkdeckContext';
 import {ProjectExperienceDirectory} from '../../../ui/workbench/ExperienceDirectory';
 import {DialogCloseButton,ModalDialog} from '../ui/ModalDialog';
@@ -42,7 +44,10 @@ export function ProjectMemoryDialog({snapshot:initial,taskId,onClose}:{snapshot:
     return [...all.values()].filter(next=>!next.project.deletedAt);
   },[initial,snap,projectSnapshots]);
   const [scope,setScope]=useState(initial.project.id);
-  const snapshot=projects.find(p=>p.project.id===scope)??initial;
+  const {library,ready}=useKnowledgeLibrary();
+  const current=projects.find(p=>p.project.id===scope)??initial;
+  const snapshot=useMemo(()=>ready?previewProjectMemory(current,projects,library.notes):current,
+    [ready,current,projects,library.notes]);
   const [view,setView]=useState<View>('tasks');
   const [sheet,setSheet]=useState<Section>();
   const [query,setQuery]=useState('');
@@ -151,6 +156,18 @@ export function ProjectMemoryDialog({snapshot:initial,taskId,onClose}:{snapshot:
           })}
           {!brief.entries.length && <p className="qm-ctx-muted">{brief.counts.total?'当前任务都已处理。':'从笔记或项目库创建任务后，分工会显示在这里。'}</p>}
         </section>
+        {!!brief.agendaProgress.length&&<section className="qm-ctx-section" aria-label="日程进展">
+          <h3>日程进展</h3>
+          {brief.agendaProgress.map(p=><details key={p.key}>
+            <summary className="qm-ctx-line"><span>
+              {(p.group||p.schedule)&&<span className="qm-ctx-kicker">{[p.group,p.schedule].filter(Boolean).join(' · ')}</span>}
+              <strong>{p.title}</strong><span className="qm-ctx-summary">{p.text}</span>
+            </span><span className="qm-ctx-badge">{p.done?'日程已完成':'待办'}</span><Icon name="chevron-down" size={15}/></summary>
+            {p.nextStep&&<p className="qm-ctx-muted">下一步　{p.nextStep}</p>}
+            <p className="qm-ctx-muted">记录于 {new Date(p.at).toLocaleString('zh-CN')}</p>
+            {p.prior&&<p className="qm-ctx-muted">此前　{p.prior.text}</p>}
+          </details>)}
+        </section>}
         {!!completed.length && <section className="qm-ctx-section"><h3>最近完成</h3>
           {completed.slice(0,3).map(item=><button type="button" key={item.key} className="qm-ctx-line" onClick={()=>showTask(item.key)}>
             <span><strong>{item.title}</strong><span className="qm-ctx-summary">{facts.get(item.key)?.reply?.excerpt || item.handoff?.record.content.summary}</span></span>

@@ -2,9 +2,11 @@ import {Icon} from '../../../src/components/ui/Icon';
 import {PromptButton} from '../../../src/components/ui/ai/PromptButton';
 import type {CaptureAction} from '../../../src/data/studioCapture';
 
-const labels={record:'记下',schedule:'写日程',progress:'写进展',manage:'安排工作',ask:'一起梳理'} as const;
-const hints={record:'直接保存到笔记',schedule:'核对日期和时间',progress:'记录进展，可选日程或项目任务',manage:'核对项目、分工与日程',ask:'交给 Agent 处理'};
-const actions=Object.keys(labels) as CaptureAction[];
+const labels={record:'记下',schedule:'写日程',progress:'写进展',manage:'安排工作',ask:'一起梳理',project:'新建项目',task:'新建任务'} as const;
+const hints={record:'直接保存到笔记',schedule:'核对日期和时间',progress:'记录进展，可选日程或项目任务',manage:'核对项目、分工与日程',ask:'交给 Agent 处理',
+  project:'核对项目名称和目标',task:'核对所属项目和任务内容'};
+// A recognized command changes the one primary label, never the manual menu.
+const actions:CaptureAction[]=['record','schedule','progress','manage','ask'];
 
 /** The single visible action matches Enter. Changing a mistaken prediction
  * is local to this draft and cannot itself send or save anything. */

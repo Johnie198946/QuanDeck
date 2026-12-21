@@ -2,8 +2,8 @@ import assert from 'node:assert/strict';
 import { mkdir } from 'node:fs/promises';
 import { pathToFileURL } from 'node:url';
 
-const { chromium } = await import(process.env.PLAYWRIGHT_MODULE ? pathToFileURL(process.env.PLAYWRIGHT_MODULE).href : 'playwright');
-const origin = process.env.PREVIEW_URL ?? 'http://127.0.0.1:4173';
+const { chromium } = await import(process.env.QUANDECK_PLAYWRIGHT_MODULE || (process.env.PLAYWRIGHT_MODULE ? pathToFileURL(process.env.PLAYWRIGHT_MODULE).href : 'playwright'));
+const origin = process.env.QUANDECK_UI_URL ?? process.env.PREVIEW_URL ?? 'http://127.0.0.1:4173';
 const browser = await chromium.launch({ headless:true, channel:'chrome' });
 try {
   const page = await browser.newPage({ viewport:{width:1440, height:960} });
@@ -55,7 +55,14 @@ try {
 
   const enter = async () => {
     await page.reload();
-    await page.getByRole('button', {name:'方向方案',exact:true}).filter({visible:true}).first().click();
+    // The classic direction workspace is reachable through the classic project
+    // tools. Desktop conversation memory has a separate end-to-end test.
+    await page.getByRole('button',{name:'帮你管',exact:true}).waitFor();
+    await page.evaluate(()=>{delete document.documentElement.dataset.workbench});
+    await page.getByRole('button',{name:'帮你管',exact:true}).click();
+    await page.getByRole('navigation',{name:'快速进入项目'}).getByRole('button',{name:project.name,exact:true}).click();
+    await page.getByRole('button',{name:'更多项目操作'}).click();
+    await page.getByRole('button',{name:'项目方向',exact:true}).click();
     await page.getByRole('form', {name:'方案意见'}).waitFor();
   };
   await enter();

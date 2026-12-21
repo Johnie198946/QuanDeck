@@ -5,13 +5,15 @@ import {I,Modal} from './common';
 import {WorkLinkPicker,projectOptions} from '../WorkLinkPicker';
 import {scopeKey,type WorkScope,type WorkReference} from '../../../src/data/workNote';
 import {writingDirectory} from '../../../src/data/projections/workWriting';
+import {conversationInputs} from '../../../src/data/projections/conversationMemory';
+import type {Studio} from '../../../src/data/travelStudio';
 import {writingWeek} from '../../../src/data/projections/writingWeek';
 import {readKnowledge} from '../../../src/data/knowledgeStore';
 import type {KnowledgeNote} from '../../../src/data/knowledgeNotes';
 import {useWorkdeck} from '../../../src/state/WorkdeckContext';
 
 export const message=(e:unknown)=>e instanceof Error?e.message:String(e);
-export function Projects({current,references,close,save,skip}:{current:Membership;references?:boolean;skip?:string;close:()=>void;save:(v:Membership)=>Promise<void>|void}){
+export function Projects({current,references,close,save,skip,conversation}:{current:Membership;references?:boolean;skip?:string;conversation?:Studio;close:()=>void;save:(v:Membership)=>Promise<void>|void}){
  const {api,projectSnapshots,refreshProjects}=useWorkdeck();
  const [owner,select]=useState<WorkScope|undefined>(current.owner),[refs,setRefs]=useState(current.refs);
  const [mode,tab]=useState(!!references),[query,search]=useState(''),[active,browse]=useState('');
@@ -23,6 +25,13 @@ export function Projects({current,references,close,save,skip}:{current:Membershi
    return ()=>{live=false};
  },[api,skip]);
  const [lastWeek,filterWeek]=useState(false);
+ const count=useMemo(()=>conversation&&owner&&!mode?conversationInputs(conversation,owner).length:0,[conversation,owner,mode]);
+ const changed=scopeKey(current.owner)!==scopeKey(owner);
+ const hint=mode?'只带入选中的摘录，保留笔记原来的归属。已发送的对话不会随移除而删除。':
+   !changed||conversation?.kind!=='note'?'把这篇笔记放进一个项目、子项目，或先保存为个人笔记。':
+   !owner?'改为个人笔记后，原项目将不再引用本次会话摘要。已发送的消息保持原样。':
+   (count?'确认后，项目可从 '+count+' 轮问答中提取你的要求，助手建议会标为未确认。':'确认后，后续对话将使用这个项目的记忆。')+
+     (current.owner?'原项目的对话不会转入。':'');
  const directory=useMemo(()=>writingDirectory(projects,notes),[projects,notes]);
  const week=useMemo(()=>lastWeek?writingWeek(directory,projects,notes):undefined,[lastWeek,directory,projects,notes]);
  const all=directory.projects;
@@ -62,7 +71,7 @@ export function Projects({current,references,close,save,skip}:{current:Membershi
    <div className="seg" role="group" aria-label="项目与参考" data-segment-control="">
     <button aria-pressed={!mode} onClick={()=>{tab(false);search('')}}>所属项目</button>
     <button aria-pressed={mode} onClick={()=>{tab(true);search('');create(false)}}>参考项目{refs.length?' · '+refs.length:''}</button></div>
-   <p className="helper">{mode?'只带入选中的摘录，保留笔记原来的归属。已发送的对话不会随移除而删除。':'把这篇笔记放进一个项目、子项目，或先保存为个人笔记。'}</p>
+   <p className="helper" aria-live="polite">{hint}</p>
    {error&&<p className="warn" role="alert">{error}</p>}
    {mode&&!!refs.length&&<div className="included">{refs.map(r=><button key={r.key} onClick={()=>toggle(r)} title={'移除 '+r.label}><span>{r.label}</span><I n="close" size={12}/></button>)}</div>}
    <div className="workFilter"><label className="find"><I n="search"/><input placeholder={mode?'搜索项目或摘录':'搜索项目或子项目'} value={query} aria-label="搜索项目" onChange={e=>search(e.target.value)}/></label>

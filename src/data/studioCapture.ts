@@ -9,7 +9,7 @@ import type {Studio} from './travelStudio';
 import {relatedProgress,type ProgressChoice} from './projections/progressSuggestions';
 import {continuationSignal} from './progressSemantics';
 
-export type CaptureAction='record'|'schedule'|'progress'|'ask'|'manage';
+export type CaptureAction='record'|'schedule'|'progress'|'ask'|'manage'|'project'|'task';
 
 // Only the initial capture can promote a heading. A question, an instruction
 // and a statement of work already done must keep their original wording.
@@ -77,6 +77,12 @@ export function homeAction(text:string,route:StudioRoute,choices:Candidates=[]):
   if(recordPrefix.test(value))return 'record';
   if(!intent||noChange.test(intent)||value.startsWith('/')||/^我的(?:日程|待办|项目进展)$/u.test(value))return 'ask';
   if(route.channel!=='travel'&&suggestsWork(value))return 'manage';
+  // A named single creation must reach the same confirmation as a chat
+  // command, even if its title ends in “规划” or mentions a calendar date.
+  if(/^(?:请|帮我|请你|给我|麻烦|我想|我要|先|再)*(?:(?:在|给).{0,48}?)?(?:新?建|建立|创建|新增|添加)/u.test(intent)){
+    const tool=toolFor(value);
+    if(tool==='project'||tool==='task')return tool;
+  }
   if(/日程|日历|待办|提醒/.test(intent)&&toolFor(value)==='addSchedule')return 'schedule';
   if(fact.test(value)&&!furtherRequest.test(intent)&&!instruction.test(intent))return 'progress';
   if(route.channel==='travel'||route.mode!=='note')return 'ask';

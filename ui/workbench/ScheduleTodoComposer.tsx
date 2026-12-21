@@ -41,14 +41,14 @@ function PreviousAppointments({project,task,disabled,done}:{
   </section>;
 }
 
-export function ScheduleTodoComposer({ date, initial, seed, initialProject, initialTask, initialSub, independent, allowProject, linked, history, defaultMinutes=0, durationLocked=false, defaultTime = '', allowAllDay = true, close, onSave }: {
+export function ScheduleTodoComposer({ date, initial, seed, initialProject, initialTask, initialSub, independent, allowProject, linked, history, personalProgress, defaultMinutes=0, durationLocked=false, defaultTime = '', allowAllDay = true, close, onSave }: {
   date: string; initialProject?:string;initialTask?:string;initialSub?:string;
   independent?:boolean;
   initial?: {title: string; time: string}; seed?:string;
   defaultTime?: string; defaultMinutes?:number; durationLocked?:boolean;
   allowAllDay?: boolean;
   allowProject?: boolean;
-  linked?: {project:string;subproject?:string;task?:string};history?:boolean;
+  linked?: {project:string;subproject?:string;task?:string};history?:boolean;personalProgress?:number;
   close: () => void;
   onSave: (title: string, date: string, time: string, choice?:ScheduleChoice,minutes?:number) => Promise<void>;
 }) {
@@ -150,7 +150,7 @@ export function ScheduleTodoComposer({ date, initial, seed, initialProject, init
                 if(id===projectId)return;
                 choose(id);chooseTask('');chooseSub('');
                 const next=defaultMode(projects.find(s=>s.project.id===id));
-                chooseMode(independent&&next==='new'?'project':next);
+                chooseMode(personalProgress||independent&&next==='new'?'project':next);
               }}/>
           </div>
           {project&&<section className="qr-link-fields">
@@ -178,7 +178,8 @@ export function ScheduleTodoComposer({ date, initial, seed, initialProject, init
             </div>}
             <small id={projectHint} aria-live="polite">{mode==='new'?'将在项目中新建一项由我负责的任务。日程与任务同步完成。':
               mode==='project'?'只加入项目日程，不增加任务数量。':
-              initial?'仅关联这次日程，完成日程不改变任务状态。':'新增一次安排，保留原排期。完成这次日程不改变任务状态。'}</small>
+              initial?'仅关联这次日程，完成日程不改变任务状态。':'新增一次安排，保留原排期。完成这次日程不改变任务状态。'}
+              {!!personalProgress&&<>保存后，本日程已有的 {personalProgress} 条进展会随日程归入此项目，其他待办仍留在原处。</>}</small>
             {!initial&&mode==='existing'&&chosen&&<PreviousAppointments project={project} task={chosen.task.id} disabled={saving} done={close}/>}
           </section>}
         </>}
@@ -193,7 +194,7 @@ export function ScheduleTodoComposer({ date, initial, seed, initialProject, init
       {error && <p role="alert">{error}</p>}
       <footer>{project&&<span className="qr-short-target">{[project.project.name,groups.find(g=>g.id===sub)?.name,
         mode==='existing'?chosen?.task.title||'请选择任务':mode==='new'?'新建任务':'仅项目日程'].filter(Boolean).join(' / ')}</span>}
-        <button type="button" disabled={saving} onClick={close}>取消</button><button type="submit" disabled={saving || invalid || !title.trim() || !day || (!allowAllDay && !time)}>{saving ? '保存中…' : initial ? '保存' : '创建待办'}</button></footer>
+        <button type="button" disabled={saving} onClick={close}>取消</button><button type="submit" disabled={saving || invalid || !title.trim() || !day || (!allowAllDay && !time)}>{saving ? '保存中…' : personalProgress&&project ? '保存并关联' : initial ? '保存' : '创建待办'}</button></footer>
     </form>
   </dialog>, document.body);
 }
@@ -215,7 +216,8 @@ export function useScheduleCommands(zone:string){
       else if('noteId' in entry){
         const ref={noteId:entry.noteId,todoId:entry.todoId};
         const association=choice?await scheduleAssociation(api,choice,ref):undefined;
-        const link=changeLink&&!sameAssociation(association,entry.association)?{expected:entry.association,association}:undefined;
+        const link=changeLink&&!sameAssociation(association,entry.association)?{expected:entry.association,association,
+          ...(entry.canFileProgress&&{expectedProgress:entry.progress})}:undefined;
         await editScheduleTodo(entry.noteId,entry.todoId,edit,link);
         if(choice?.mode==='new'){
           try{await registerProjectTodo(api,choice.projectId,ref,choice.subprojectId);}
@@ -252,10 +254,11 @@ export function EditScheduleTodo({entry,close,onMove,onSaved,proposed}:{
   const initialTime=entry.dayEnd&&date!==dateInZone(entry.at,zone)?'':timeInZone(entry.at,zone);
   const changeable='noteId' in entry&&!entry.done&&!entry.followup&&!entry.linkedTask&&!entry.splitStatus;
   const history=changeable&&!!entry.progress?.some(p=>!p.source);
-  const canLink=changeable&&!history;
+  const personal=changeable&&entry.canFileProgress?entry.progress?.length:undefined;
+  const canLink=changeable&&(!history||!!personal);
   const association=entry.association;
   return <ScheduleTodoComposer date={proposed?.date||date} initial={{title:entry.title,time:proposed?.time??initialTime}}
-    allowProject={canLink} history={history} independent={!!association} initialProject={canLink?association?.projectId:undefined}
+    allowProject={canLink} history={history&&!personal} personalProgress={personal} independent={!!association||!!personal} initialProject={canLink?association?.projectId:undefined}
     initialTask={association?.taskId} initialSub={association?.subprojectId}
     linked={entry.linkedTask??(!canLink&&association?{project:association.projectId,task:association.taskId,subproject:association.subprojectId}:'projectId' in entry?{project:entry.projectId,task:entry.taskId}:undefined)}
     allowAllDay={entry.end===undefined} close={close}

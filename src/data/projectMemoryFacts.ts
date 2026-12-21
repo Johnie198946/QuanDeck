@@ -1,5 +1,8 @@
 import type { LedgerRow } from './collaboration';
-import type { Snapshot } from './types';
+import type { PlanItem,Snapshot } from './types';
+import {taskScheduleAt} from './agentScheduleTime';
+import {clean,hasSecret,isLocalOnly} from './chat/privacy';
+import type { ScheduleAssociation } from './noteTodos';
 import { currentRelayReply, noteQueryOutcome, relayTaskProgress, replyIncludesNoteInput } from './relayReply';
 import { planRoots, writtenProgress, type ProgressPoint } from './projections/projectProgress';
 import { currentChangeRequest } from './deliveryReview';
@@ -26,8 +29,21 @@ export const workActions:Record<string,string> = {
   ready:'start_work',updated:'continue_work',reply_pending:'confirm_reply',reply_confirmed:'check_remaining_work',
 };
 
-export type MemoryProgress = Pick<ProgressPoint,'id'|'at'|'text'|'origin'|'nextStep'|'noteId'|'correctsProgressId'> & {planId?:string;todoId?:string};
-export type TodoUpdate = MemoryProgress & {taskId:string;todoId:string};
+export type MemoryProgress = Pick<ProgressPoint,'id'|'at'|'text'|'origin'|'nextStep'|'noteId'|'correctsProgressId'> & {
+  planId?:string;todoId?:string;
+  /** Calendar instant, distinct from the instant the user recorded the update. */
+  scheduledAt?:string;dayEnd?:boolean;
+};
+export type TodoUpdate = MemoryProgress & {todoId:string;association?:ScheduleAssociation} & (
+  {taskId:string;title?:never;done?:never}|{taskId?:never;title:string;done:boolean}
+);
+export function calendarInstant(snapshot:Snapshot,plan:PlanItem){
+  if(plan.timing==='immediate'&&(!plan.reminder||plan.reminder.source==='default'))return;
+  try{
+    const at=taskScheduleAt(snapshot,plan);
+    if(Number.isFinite(at))return {scheduledAt:new Date(at).toISOString(),dayEnd:Date.parse(plan.scheduleDayEndAt??'')===at||undefined};
+  }catch{ /* A damaged legacy time must not turn the progress timestamp into a deadline. */ }
+}
 // Progress ids are local to the originating schedule item or note checkbox.
 // A correction in one stream must never hide an entry in another.
 export function progressIdentity(point:MemoryProgress,id=point.id) {
@@ -36,6 +52,30 @@ export function progressIdentity(point:MemoryProgress,id=point.id) {
 export function supersededProgress(points:MemoryProgress[]) {
   const keys=new Set(points.flatMap(p=>p.correctsProgressId?[progressIdentity(p,p.correctsProgressId)]:[]));
   return (point:MemoryProgress)=>keys.has(progressIdentity(point));
+}
+
+/** A progress link shares a single statement, never a local command or a
+ * credential. A hidden correction must still invalidate what it corrected. */
+export function projectUpdates<T extends MemoryProgress&{title?:string}>(points:T[]):T[]{
+  const visible:T[]=[],hidden:string[]=[];
+  const safe=(s?:string)=>s&&!isLocalOnly(s)&&!hasSecret(s)?clean(s):undefined;
+  for(const point of points){
+    const text=safe(point.text),title=safe(point.title);
+    if(!text||point.title!==undefined&&!title){
+      if(point.correctsProgressId)hidden.push(progressIdentity(point,point.correctsProgressId));
+      continue;
+    }
+    const nextStep=safe(point.nextStep);
+    visible.push({...point,text,...(title&&{title}),nextStep});
+  }
+  if(!hidden.length)return visible;
+  const byKey=new Map(visible.map(p=>[progressIdentity(p),p]));
+  for(const key of hidden){
+    const point=byKey.get(key);
+    byKey.delete(key);
+    if(point?.correctsProgressId)hidden.push(progressIdentity(point,point.correctsProgressId));
+  }
+  return [...byKey.values()];
 }
 const liveRun = new Set(['queued','running','waiting_input','waiting_permission','paused']);
 
@@ -54,7 +94,7 @@ export function projectWorkFacts(snapshot:Snapshot, rows:LedgerRow[], todos=snap
   for(const plan of snapshot.plans) {
     if (plan.cancelled) continue;
     const root=resolve(plan);
-    if(!root?.taskId)continue;
+    if(!root?.taskId||root.cancelled)continue;
     const key=root.workItemId ? root.taskId+'::'+root.workItemId : root.taskId;
     if(!byKey.has(key))continue;
     if(!plan.completedAt && plan.timing!=='immediate'){
@@ -62,12 +102,15 @@ export function projectWorkFacts(snapshot:Snapshot, rows:LedgerRow[], todos=snap
       list.push({id:plan.id,date:plan.date??snapshot.date,start:plan.start,minutes:plan.minutes??0,kind:plan.kind});
       schedules.set(key,list);
     }
-    for(const {id,at,text,correctsProgressId} of plan.progress??[])
-      add(key,{id,at,text,correctsProgressId,planId:plan.id,origin:'schedule'});
+    const schedule=plan.progress?.length?calendarInstant(snapshot,plan):undefined;
+    for(const {id,at,text,nextStep,correctsProgressId} of plan.progress??[])
+      add(key,{id,at,text,nextStep:plan.completedAt?undefined:nextStep,correctsProgressId,planId:plan.id,origin:'schedule',...schedule});
   }
-  for (const {taskId,todoId,...point} of todos??[]) {
-    if (snapshot.tasks[taskId]?.inputs?.some(i=>i.noteSource?.noteId===point.noteId && i.noteSource?.todoId===todoId))
-      add(taskId,{...point,todoId});
+  for (const {taskId,todoId,association,...point} of todos??[]) {
+    if (!taskId||!snapshot.tasks[taskId])continue;
+    const current=association ? association.projectId===snapshot.project.id&&association.taskId===taskId :
+      snapshot.tasks[taskId].inputs?.some(i=>i.noteSource?.noteId===point.noteId && i.noteSource?.todoId===todoId);
+    if(current)add(taskId,{...point,todoId});
   }
   const reviews=new Map(snapshot.collaboration?.reviews.map(item=>[item.submissionId,item]));
   const groups=new Map(snapshot.projectPlanning?.subprojects?.map(group=>[group.id,group.name]));
@@ -76,7 +119,7 @@ export function projectWorkFacts(snapshot:Snapshot, rows:LedgerRow[], todos=snap
     const task=snapshot.tasks[row.taskId];
     const root= !row.workItemId && task;
     if(root)for(const point of writtenProgress(root))add(row.key,point);
-    const updates=[...new Map((progress.get(row.key)??[]).map(point=>[progressIdentity(point),point])).values()]
+    const updates=projectUpdates([...new Map((progress.get(row.key)??[]).map(point=>[progressIdentity(point),point])).values()])
       .sort((a,b)=>Date.parse(b.at)-Date.parse(a.at)||a.id.localeCompare(b.id));
     const corrected=supersededProgress(updates);
     const latest=updates.find(point=>!corrected(point));

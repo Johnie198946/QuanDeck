@@ -158,6 +158,35 @@ async function run(){
     id:pair.note.studio!.work!.deliveries![pair.delivery!].updates.find(x=>!x.task)!.key,text:'联合检查',withdraw:true}));
   await recordProgress(api,{slot:moved,origin,id:'latest-note',text:'最后一条',withdraw:true});
   assert.equal((await rows()).find(o=>o.slot.key===slot.key)?.entry.progress?.length,1);
+  const delivered=(await rows()).find(o=>o.slot.key===slot.key)!.entry;
+  await assert.rejects(editScheduleTodo(slot.noteId!,'mine',unchanged,
+    {association,expectedProgress:delivered.progress}),/重新打开/);
+  await createScheduleTodo('个人记录转项目',day,'17:00',zone,'first-file');
+  const current=async()=>(await rows()).find(o=>o.slot.todoId==='first-file')!;
+  const source=(await current()).slot;
+  const append=(id:string)=>recordProgress(api,{slot:source,id,origin:{kind:'home'},text:'核实安排 '+id});
+  await append('one');
+  const preview=(await current()).entry;
+  assert('canFileProgress' in preview&&preview.canFileProgress);
+  const edit={expectedAt:source.at,expectedTitle:source.title,at:source.at,title:source.title,dayEnd:false,timeChanged:false};
+  const file=(progress?:typeof preview.progress)=>editScheduleTodo(source.noteId!,'first-file',edit,
+    {association:scope,expectedProgress:progress});
+  await assert.rejects(file(),/重新打开/);
+  await append('two');
+  await assert.rejects(file(preview.progress),/重新打开/);
+  assert.equal((await current()).slot.projectId,undefined);
+  const confirmed=(await current()).entry.progress;
+  assert.equal(confirmed?.length,2);
+  await file(confirmed);
+  const filed=await current();
+  assert.equal(filed.slot.projectId,projectId);
+  assert.equal(filed.slot.taskId,undefined);
+  assert.equal(filed.slot.at,source.at);
+  assert.deepEqual(filed.entry.progress,confirmed);
+  await assert.rejects(file(confirmed));
+  for(const next of [{projectId:other},undefined])await assert.rejects(
+    editScheduleTodo(source.noteId!,'first-file',edit,{expected:scope,association:next,expectedProgress:confirmed}),/重新打开/);
+  assert.equal((await current()).slot.projectId,projectId);
   await api.removePlan(first.planId,projectId);
   await assert.rejects(recordProgress(api,{slot:first,origin,id:'cancelled',text}),/取消/);
   await assert.rejects(scheduleAssociation(api,{projectId:other,taskId,mode:'existing'}));

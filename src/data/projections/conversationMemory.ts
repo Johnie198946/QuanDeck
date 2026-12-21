@@ -38,6 +38,21 @@ function extract(t:StudioTurn){
 export function turnScope(t:StudioTurn,studio:Studio){
   return t.memoryScope??t.work?.owner??scopeKey(studio.work?.owner);
 }
+
+// Preview and persisted reads use the same eligible turns. A new binding
+// claims unassigned turns only. Count input turns before merging duplicates.
+export function conversationInputs(studio:Studio,owner=studio.work?.owner){
+  const target=scopeKey(owner);
+  if(!target||studio.kind!=='note'||studio.work?.intake?.pending)return [];
+  const changing=target!==scopeKey(studio.work?.owner);
+  return studio.turns.flatMap(t=>{
+    if(t.memoryOmitted||t.direct&&t.memoryScope===undefined)return [];
+    if((turnScope(t,studio)||(changing?target:''))!==target)return [];
+    const entry=extract(t);
+    return entry?[entry]:[];
+  });
+}
+
 // The note command stamps lineage only. Summary generation, writeback and
 // retrieval run on saved records. A move never reassigns previous project turns.
 export function bindConversation(studio:Studio,owner?:WorkScope){
@@ -58,8 +73,10 @@ function frame(text:string){
   const key=base.replace(variables,'#').replace(/(?:定在|改成|改到|改为|安排在|定于|调整到|为|是|[:：])(?=#)/gu,'');
   return {key,value:JSON.stringify(base.match(variables)||[])};
 }
-export function mergeConversations(rows:ConversationEntry[],confirmed:string[]=[]){
-  const seen=new Map<string,ConversationEntry>(),variants=new Map<string,Set<string>>();
+/** Compare like statements only. Reuse the same date, number and assignment
+ * frames for reports and conversation excerpts, without merging storage. */
+export function constraintReview(rows:{request:string;sub?:string}[],confirmed:string[]=[]){
+  const variants=new Map<string,Set<string>>();
   function collect(text:string,sub?:string){
     const {key,value}=frame(text);
     if(!key.includes('#')||key.length<3)return;
@@ -67,6 +84,20 @@ export function mergeConversations(rows:ConversationEntry[],confirmed:string[]=[
     group.add(value);variants.set(k,group);
   }
   for(const text of confirmed)collect(text);
+  for(const row of rows)collect(row.request,row.sub);
+  return (text:string,sub?:string)=>{
+    const {key,value}=frame(text);
+    const groups=[variants.get(JSON.stringify([sub,key])),variants.get(JSON.stringify([undefined,key]))];
+    return groups.some(g=>g&&(g.size>1||!g.has(value)));
+  };
+}
+
+export function sameStatement(a:string,b:string){
+  return !a.includes('…')&&!b.includes('…')&&fold(a)===fold(b);
+}
+
+export function mergeConversations(rows:ConversationEntry[],confirmed:string[]=[]){
+  const seen=new Map<string,ConversationEntry>();
   const sorted=[...rows].sort((a,b)=>b.at.localeCompare(a.at)||a.turnId.localeCompare(b.turnId));
   for(const row of sorted){
     const key=JSON.stringify([row.sub,fold(row.request)]);
@@ -76,13 +107,10 @@ export function mergeConversations(rows:ConversationEntry[],confirmed:string[]=[
       continue;
     }
     seen.set(key,{...row});
-    collect(row.request,row.sub);
   }
-  return [...seen.values()].map(row=>{
-    const {key,value}=frame(row.request);
-    const groups=[variants.get(JSON.stringify([row.sub,key])),variants.get(JSON.stringify([undefined,key]))];
-    return groups.some(g=>g&&(g.size>1||!g.has(value)))?{...row,review:true}:row;
-  });
+  const selected=[...seen.values()];
+  const review=constraintReview(selected,confirmed);
+  return selected.map(row=>review(row.request,row.sub)?{...row,review:true}:row);
 }
 
 // Keep confirmed requirements and delivery receipts separate from dialogue.
@@ -128,11 +156,7 @@ export function projectConversations(id:string,notes:KnowledgeNote[],snapshot?:S
       if(raw&&!isLocalOnly(raw)&&!hasSecret(raw))rows.push({noteId:n.id,sub:owner.sub,turnId:'intake',at:source.at,
         request:excerpt(raw,360),...related});
     }
-    for(const t of s.turns){
-      if(t.memoryOmitted||turnScope(t,s)!==scopeKey(owner)||t.direct&&t.memoryScope===undefined)continue;
-      const entry=extract(t);
-      if(entry)rows.push({...entry,noteId:n.id,...related,...owner.sub&&{sub:owner.sub}});
-    }
+    for(const entry of conversationInputs(s))rows.push({...entry,noteId:n.id,...related,...owner.sub&&{sub:owner.sub}});
   }
   const decisions=snapshot?.collaboration?.decisions??[];
   const confirmed=[...new Map(decisions.map(d=>[d.decisionId,d])).values()].filter(d=>d.authority==='confirmed'&&!d.taskKey).map(d=>d.text);

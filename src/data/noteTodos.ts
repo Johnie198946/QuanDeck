@@ -57,6 +57,14 @@ export interface NoteTodo {
   completedAt?: string;
 }
 
+/** First filing of a standalone personal appointment. A note delivery belongs
+ * to its original targets and cannot be redirected by editing the calendar. */
+export function canFilePersonalProgress(todo:NoteTodo){
+  return !!todo.scheduleLine&&!todo.association&&!todo.sourceNoteId&&!todo.follows&&!todo.followup&&
+    !todo.completedAt&&!todo.outcome&&!!todo.progress?.length&&
+    todo.progress.every(p=>!p.progressOrigin||p.progressOrigin.kind==='home');
+}
+
 /** Legacy notes have no date-display flag. Recover it only from words that resolve to
  * the stored instant. A later manual date selection takes precedence over the title. */
 export function noteDueEndsDay(todo: NoteTodo, noteUpdatedAt?: string) {
