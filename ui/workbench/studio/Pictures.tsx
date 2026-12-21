@@ -1,4 +1,4 @@
-import {coverList} from '../../../src/data/placePreview';
+import {canFindCover} from '../../../src/data/placePreview';
 import {PlaceIllustration} from './PlaceIllustration';
 import {guidePhotos,usePlaceCover,type ViewPhoto} from './placeCovers';
 import {useStudio} from './context';
@@ -21,7 +21,7 @@ export function useGuide(place:StudioPlace,enabled=true,first?:string){
   const point=recommendationPoint(place);
   const key=JSON.stringify([place.key,point.label,point.address,point.matchNames,point.placeId,point.lat,point.lon,point.openSource,generation,attempt]);
   // Reuse an already displayed cover while the full album is loading.
-  const {cover,online,repair}=usePlaceCover(place,true,true);
+  const {cover,online,repair}=usePlaceCover(note.id,place,true,true);
   useEffect(()=>{
     if(!online||!enabled&&!attempt)return;
     let live=true;
@@ -35,7 +35,7 @@ export function useGuide(place:StudioPlace,enabled=true,first?:string){
   const photos:ViewPhoto[]=[];
   const matched=guidePhotos(place,guide);
   const google=matched.filter(p=>p.google);
-  for(const p of [...google,google.length?undefined:cover?.google,...place.profile.photos,cover?.wiki,...matched]){
+  for(const p of [...google,google.length?undefined:cover?.google,...place.profile.photos,cover?.wiki,cover?.preview,...matched]){
     if(!p||photos.some(x=>x.url===p.url))continue;
     photos.push(p);
     if(photos.length>=8)break;
@@ -47,11 +47,11 @@ export function useGuide(place:StudioPlace,enabled=true,first?:string){
     issue:online?result?.issue||cover?.issue:'已离线，联网后自动重试。',retry:()=>{
       retry(i=>i+1);
       const turn=studio.turns.find(t=>t.id===place.turn);
-      if(online&&!turn?.stopped&&coverList(turn?.result??turn?.candidates))repair(note.id,true);
+      if(online&&canFindCover(turn))repair(true);
     }};
 }
 
-export function PlaceCover({place,children,count,compact}:{place:StudioPlace;children?:ReactNode;count?:boolean;compact?:boolean}){
+export function PlaceCover({place,children,count,compact}:{place:StudioPlace;children?:ReactNode;count?:boolean;compact?:boolean|'slot'}){
   const {note,studio,jobs}=useStudio();
   const node=useRef<HTMLSpanElement>(null);
   const [visible,show]=useState(false);
@@ -66,20 +66,20 @@ export function PlaceCover({place,children,count,compact}:{place:StudioPlace;chi
   },[visible]);
   const turn=studio.turns.find(t=>t.id===place.turn);
   const lookup=jobs?.find(j=>j.id===place.turn);
-  const enabled=visible&&!lookup?.cancelled&&!turn?.stopped&&!turn?.dismissed&&!place.point.personalPin;
-  const {key,cover,online,fail,repair}=usePlaceCover(place,enabled);
+  const enabled=!lookup?.cancelled&&!turn?.stopped&&!turn?.dismissed&&!place.point.personalPin;
+  const {key,cover,online,fail,repair}=usePlaceCover(note.id,place,enabled,!visible);
   const [broken,skip]=useState<string[]>([]);
   const [ready,showMap]=useState('');
   useEffect(()=>{if(online)skip([])},[place.key,online]);
   const google=cover?.google;
   const local=place.profile.photos.filter(p=>!broken.includes(p.url));
-  const backup=local[0]||cover?.wiki;
-  const missing=enabled&&online&&!google&&!backup&&coverList(turn?.result??turn?.candidates);
+  const backup=local[0]||cover?.wiki||cover?.preview;
+  const missing=visible&&enabled&&online&&!google&&!backup&&canFindCover(turn);
   const delay=cover?.searching&&!cover.issue?800:0;
   useEffect(()=>{
     if(!missing||!cover)return;
     // Neither the source pass nor a slow Maps frame owns this deadline.
-    const timer=setTimeout(()=>repair(note.id),delay);
+    const timer=setTimeout(()=>repair(),delay);
     return ()=>clearTimeout(timer);
   },[note.id,place.turn,key,place.profile.id,missing,!!cover,cover?.recheck,delay]);
   const active=!!google&&ready===google.url;
@@ -95,7 +95,7 @@ export function PlaceCover({place,children,count,compact}:{place:StudioPlace;chi
     {!compact&&credit}
     {!compact&&children}
   </span>;
-  return compact?<>{visual}<span>{children}{credit}</span></>:visual;
+  return compact?<>{visual}<span className={compact==='slot'?'qds-slot-title':undefined}>{children}{credit}</span></>:visual;
 }
 
 // The same verified cover can appear in chat and in the grid. Share the

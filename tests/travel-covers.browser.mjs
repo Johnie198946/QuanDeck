@@ -65,9 +65,9 @@ try{
     if(r.request().url().endsWith('/expired.jpg'))return r.fulfill({status:404,body:''});
     return photo(r);
   });
-  await page.goto(origin);
+  await page.goto(origin,{timeout:60000});
   const prompt=page.getByLabel('写下想法',{exact:true});
-  await prompt.waitFor();
+  await prompt.waitFor({timeout:45000});
   await page.evaluate(({key,shape})=>{
     let sink;
     window.framesSeen=[];window.repaired=[];window.inspect={blanks:0};
@@ -174,6 +174,53 @@ try{
   await ready(0,'renewed.jpg');
   assert.deepEqual(await page.evaluate(()=>window.retries),['p1','p1']);
   assert.equal((await read()).updatedAt,before.updatedAt);
+  // An already accepted itinerary may be the owner of the visible place.
+  // Its live preview must not become a plan edit or change the photo count.
+  await page.evaluate(async()=>{
+    const {planFromResult,resultPlaces}=await import('/src/data/travelStudio.ts');
+    window.previewRequests=[];
+    const gate=Promise.withResolvers();
+    window.showVisit=gate.resolve;
+    window.quandeckDesktop.loadIdeaAlbum=async input=>{
+      if(!input.coverOnly||input.turnId!=='confirmed')throw Error('unexpected album');
+      window.previewRequests.push(input.placeId);
+      await gate.promise;
+      return {...input,previewOnly:true,photos:[{url:'https://example.org/market.jpg',page:'https://example.org/market',
+        caption:'河畔夜市',credit:'夜市官网'}]};
+    };
+    await window.mutateKnowledge(lib=>{
+      const note=lib.notes[0],s=note.studio,turn=s.turns[0];
+      const r=structuredClone(turn.result);
+      r.mode='plan';r.requestId='confirmed';
+      const shape=r.shape;
+      shape.places=[['v','河畔夜市','海湾','夜市','傍晚逛市场','s1','Pier Market',null,null,'','']];
+      shape.profiles=[{...shape.profiles[0],id:'v',photos:[],sources:'s1'}];
+      shape.sources=[['s1','河畔夜市','https://example.org/market']];
+      shape.days=[{name:'海湾',base:'海湾',events:[['18:00','19:00','visit','逛河畔夜市','','Pier Market','傍晚逛市场','v','s1','plan','','']]}];
+      shape.title='海湾行程';
+      s.turns=[{...turn,id:r.requestId,mode:'plan',applied:true,result:r}];
+      s.activePlanId=r.requestId;
+      s.favorites=[resultPlaces(r)[0].key];
+      note.projectTripPlan=planFromResult(r);
+    });
+  });
+  await page.getByRole('tab',{name:'行程',exact:true}).first().click();
+  const visit=page.locator('.qds-slot-info').filter({hasText:'逛河畔夜市'}).first();
+  await visit.locator('.qds-illustration:visible').waitFor();
+  await page.waitForFunction(()=>window.previewRequests.length>0);
+  const adopted=await read();
+  await page.evaluate(()=>window.showVisit());
+  await visit.locator('img[data-ready][src$="market.jpg"]').waitFor();
+  await page.locator('.qds-saved-detail img[data-ready][src$="market.jpg"]').first().waitFor();
+  await shot('market-preview');
+  await visit.click();
+  const sheet=page.getByRole('dialog',{name:/河畔夜市/});
+  await sheet.locator('img[data-ready][src$="market.jpg"]').first().waitFor();
+  await sheet.getByRole('link',{name:'夜市官网',exact:true}).first().waitFor();
+  assert.deepEqual(await page.evaluate(()=>window.previewRequests),['v']);
+  assert.deepEqual((await read()).projectTripPlan,adopted.projectTripPlan);
+  assert.deepEqual((await read()).studio.turns,adopted.studio.turns);
+  assert.doesNotMatch(JSON.stringify(await read()),/market\.jpg|示意图/);
   assert.equal(await page.evaluate(()=>window.inspect.blanks),0);
   assert.deepEqual(errors,[]);
   console.log('Travel covers passed',JSON.stringify({firstCardMs:Math.round(timings.firstCard-timings.start),

@@ -6,6 +6,24 @@ const hotel=['p1','海湾杉木酒店','海湾·南岸','酒店','私人需求',
 const listing={title:'The Cedar Hotel, Portbury – rooms and photos',
   page:'https://www.agoda.com/the-cedar-hotel/hotel/portbury.html',url:'https://pix.agoda.net/hotelImages/23/cedar.jpg?s=960x560'};
 
+test('a mixed-script market needs its own publication or an attested distinctive name, never an adjacent branch or a stock library',()=>{
+  const row=['m','海湾夜市','南岸','夜市','','s1','Bay Market Pier 9'];
+  const item={title:'Bay Market Pier 9 in Southbank',page:'https://visitsouth.example.org/bay-market-pier-9',url:'https://visitsouth.example.org/pier.jpg'};
+  assert.deepEqual(browserCovers(row,[item]),[]);
+  assert.deepEqual(browserCovers(row,[item],[],['https://visitsouth.example.org/bay-market-pier-2']),[]);
+  assert.equal(browserCovers(row,[item],[],[item.page+'/'])[0].page,item.page);
+  for(const title of ['海湾夜市 南岸','Bay Market Pier 2','Bay Market Pier 9 closes','Bay Market Pier 9 stock photos'])
+    assert.deepEqual(browserCovers(row,[{...item,title}],[],[item.page]),[]);
+  const temple=['v','山中寺','南岸','寺庙','','s1','Pale Mountain Sanctuary'];
+  const article='https://visitsouth.example.org/pale-mountain-sanctuary';
+  const photo={title:'Pale Mountain Sanctuary, Southbank',page:'https://city.example.com/pale-mountain-sanctuary-southbank',url:'https://city.example.com/temple.jpg'};
+  assert.equal(browserCovers(temple,[photo],[],[article]).length,1);
+  assert.equal(browserCovers(temple,[{...photo,page:'https://city.example.com/highlights'}],[],[article]).length,0);
+  assert.equal(browserCovers(temple,[{...photo,page:'https://www.dreamstime.com/pale-mountain-sanctuary',
+    url:'https://thumbs.dreamstime.com/temple.jpg'}],[],[article]).length,0);
+  assert.equal(new Set(coverQueries(temple)).size,3);
+});
+
 test('browser lookup considers only public venue and area, ignores trip text and protects non-public places',()=>{
   const queries=coverQueries(hotel);
   assert.ok(queries.length<=3);

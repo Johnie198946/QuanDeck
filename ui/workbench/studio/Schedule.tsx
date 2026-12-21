@@ -7,7 +7,8 @@ import {Icon,type IconName} from '../../../src/components/ui/Icon';
 import {newTripItem,type TripDay,type TripItem} from '../../../src/data/tripPlan';
 import {tripPhotos,modeName,travelDay,daySubject} from '../../../src/data/travelStudio';
 import {directions,legNotice,visitWindow} from '../../../src/data/maps/studioRoute';
-import {Picture} from './Pictures';
+import {Picture,PlaceCover} from './Pictures';
+import {albumVenue} from '../../../src/data/reviewAlbumTargets';
 import {useStudio} from './context';
 import {PlanPrompt,ChangedDates,glyph,DayMap,DayAdvice,Evidence} from './Journey';
 import {BudgetButton} from './Budget';
@@ -102,18 +103,25 @@ function AgendaItem({item,index,reading,previous,next}:{item:TripItem;index:numb
   const url=reading&&directions(item);
   const [details,toggle]=useState(false);
   const leg=move&&trip.from&&trip.to?trip.from+' → '+trip.to:item.title;
+  // An activity-specific photo, even an intentionally filtered one, owns
+  // this slot. Only empty, named visits can borrow a live place preview.
+  const preview=place&&trip?.mode==='visit'&&!place.profile.photos.length&&albumVenue(place)&&
+    !item.map?.from?.personalPin&&!item.map?.to?.personalPin&&!item.confirmedBooking&&
+    !/^(?:同址)?机动时间$|换乘缓冲|值机|出境|入境|提取行李|登机口/.test(item.title);
+  const title=<><b>{leg}</b>
+    <small>{move?[item.title,trip.basis==='plan'?'建议时段':trip.basis==='dated'?'有日期来源':'参考时刻'].join(' · '):text||place?.summary}</small>
+    {reading&&quote?.fare&&<small className="qds-slot-cost">{quote.fare}</small>}</>;
   return <>
     {notice&&<div className={'qds-slot-gap '+(notice.risk?'qds-risk':'qds-meta')}>{notice.text}</div>}
     {detour&&<div className="qds-slot-gap qds-risk">{detour}</div>}
     <div className="qds-slot" data-transport={move||undefined} data-stop={item.id}>
       <button type="button" className="qds-slot-info" onClick={()=>move?chooseLeg(item.id,index):place?open(place):arrange(item,index)}>
         <time>{when[0]}<small>{when[1]}</small></time>
-        {place&&photos.length?<span className="qds-visual"><Picture photos={photos} alt={move?place.name+' · 到达处':place.name}/></span>:
-          <span className="qds-mode" data-color={colorFor(item)}><Icon name={iconFor(item)} size={17}/></span>}
-        <span className="qds-slot-title"><b>{leg}</b>
-          <small>{move?[item.title,trip.basis==='plan'?'建议时段':trip.basis==='dated'?'有日期来源':'参考时刻'].join(' · '):text||place?.summary}</small>
-          {reading&&quote?.fare&&<small className="qds-slot-cost">{quote.fare}</small>}
-        </span>
+        {preview?<PlaceCover place={place} compact="slot">{title}</PlaceCover>:<>
+          {place&&photos.length?<span className="qds-visual"><Picture photos={photos} alt={move?place.name+' · 到达处':place.name}/></span>:
+            <span className="qds-mode" data-color={colorFor(item)}><Icon name={iconFor(item)} size={17}/></span>}
+          <span className="qds-slot-title">{title}</span>
+        </>}
       </button>
       {reading?<button type="button" className="qds-icon" aria-expanded={details} title="安排详情与依据" aria-label={'展开或收起 '+item.title+' 详情'} onClick={()=>toggle(!details)}>
         <Icon name="chevron-down" size={16}/></button>:

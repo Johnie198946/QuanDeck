@@ -22,7 +22,7 @@ export function coverQueries(row){
   const queries=[
     images+encodeURIComponent(words(detailed?words(subject,region):short,'photos')),
     alternate+encodeURIComponent(short),
-    images+encodeURIComponent(words(subject,keyword||region,'photos')),
+    images+encodeURIComponent(words(mixed&&!keyword?name:subject,keyword||region,'photos')),
   ];
   return [...new Set(queries)];
 }
@@ -37,6 +37,7 @@ const partnerHosts=[
   ['tripadvisor.com',['tripadvisor.com']],
 ];
 const within=(host,domain)=>host===domain||host.endsWith('.'+domain);
+const catalog=/(\.|^)(?:dreamstime|alamy|shutterstock|istockphoto|gettyimages|depositphotos|freepik|adobestock|stock\.adobe|123rf)\.[a-z.]+$/i;
 function attributed(page,file){
   const host=page.hostname.replace(/^www\./,'');
   if(within(file.hostname,host))return true;
@@ -45,26 +46,34 @@ function attributed(page,file){
 
 // Require the result's own title, publisher and original image. A query
 // echo, an unrelated thumbnail or a name in an article list cannot qualify.
-export function browserCovers(row,rows,known=[]){
+export function browserCovers(row,rows,known=[],sources=[]){
   if(!coverQueries(row)||!Array.isArray(rows))return [];
   const [,name,region,kind,,,local]=row;
   const city=fold(region.split(/[·・，,]/)[0]);
   const names=[local,name].filter(identity).map(fold).filter(label=>label.length>=3&&label!==city);
+  // Only a page already linked to this exact place can attest the foreign
+  // spelling. Do not infer a translation of a city from a search result.
+  const articles=new Set(sources.map(publicLink).filter(Boolean).map(s=>s.replace(/\/$/,'')));
+  const localName=identity(local)?fold(local):'';
+  const distinctive=new Set(localName.split(' ').filter(w=>w.length>=3&&!/^(?:the|night|market|city|old|town|grand|park|central|street|hotel|temple|station|restaurant|resort|mall|beach|airport|palace|plaza|fairs)$/.test(w))).size>=3;
+  const attested=distinctive&&[...articles].some(s=>{
+    try{return has(fold(decodeURIComponent(new URL(s).pathname)),localName)}catch{return false}
+  });
   const matches=[];
   for(const result of rows.slice(0,24)){
     if(typeof result?.title!=='string'||result.title.length>300||
-       /(?:\b(?:top|best|nearby|near|versus|vs|logo|map|render|illustration|poster|drawing|floor plan)\b|周边|附近|排行|示意|地图|效果图|攻略合集)/i.test(result.title))continue;
+       /(?:\b(?:top|best|nearby|near|versus|vs|logo|map|render|illustration|poster|drawing|floor plan|stock|royalty.free|closed|closure|closes|relocated|fire|shuts down)\b|周边|附近|排行|示意|地图|效果图|攻略合集|闭店|停业|閉業|閉店|移転)/i.test(result.title))continue;
     const link=publicLink(result.page),photo=publicLink(result.url);
     if(!link||!photo)continue;
     const page=new URL(link),file=new URL(photo);
-    if(page.search||!attributed(page,file)||/\.(?:webp|png|jpe?g|pdf)$/i.test(page.pathname)||
+    if(page.search||catalog.test(page.hostname)||!attributed(page,file)||/\.(?:webp|png|jpe?g|pdf)$/i.test(page.pathname)||
        !/\.(?:jpe?g|png|webp)$/i.test(file.pathname)||/(\.|^)(?:bing\.com|bing\.net|gstatic\.com|googleusercontent\.com|wikimedia\.org|wikipedia\.org|facebook\.com|youtube\.com)$/i.test(file.hostname)||
        [...file.searchParams].some(([k,v])=>!/^(?:w|h|s|q|quality|width|height)$/i.test(k)||!/^\d{1,4}(?:x\d{1,4})?$/.test(v)))continue;
     let path,image;
     try{path=fold(decodeURIComponent(page.pathname));image=fold(decodeURIComponent(file.pathname))}catch{continue}
     const title=fold(result.title);
     const label=names.find(n=>has(title,n));
-    if(!label)continue;
+    if(!label||/\d/.test(localName)&&label!==localName)continue;
     // Do not trade one branch for another. For cross-script names without
     // a literal city, require the entire distinctive local name on the
     // hotel's own listing AND in the publisher's photo filename.
@@ -77,8 +86,12 @@ export function browserCovers(row,rows,known=[]){
       label.split(' ').filter(word=>word.length>=3&&!/^(?:the|hotel|inn|hostel|grand|resort|spa|city|suites|palace|river|park)$/.test(word)).length>=2&&
       title.startsWith(label+' ')&&has(path,label)&&has(image,label)&&/\bhotel\b|酒店|旅馆/iu.test(title)&&
       /住宿|旅馆|酒店|旅店|民宿|客栈|hotel|resort/i.test(kind)&&/\p{Script=Han}/u.test(city);
-    if(!fullName&&!citySuffix&&!property)continue;
-    matches.push({url:photo,page:link,caption:name,credit:page.hostname});
+    const linked=articles.has(link.replace(/\/$/,''));
+    const specific=label===localName&&has(path,label)&&!/\p{Script=Han}/u.test(label)&&
+      /\p{Script=Han}/u.test(city)&&(linked||attested&&title.startsWith(label+' '));
+    if(!fullName&&!citySuffix&&!property&&!specific)continue;
+    const candidate={url:photo,page:link,caption:name,credit:page.hostname};
+    if(linked)matches.unshift(candidate);else matches.push(candidate);
   }
   return pictureCandidates(subjectPhotos(matches,row),known);
 }
@@ -131,7 +144,7 @@ export function createCoverSearch({BrowserWindow,session}){
     });
     return browser;
   }
-  async function read(row,queries,known,signal,verify){
+  async function read(row,queries,known,signal,verify,sources){
     signal.throwIfAborted();
     const win=new BrowserWindow({show:false,skipTaskbar:true,webPreferences:{
       session:sandbox??=init(),sandbox:true,nodeIntegration:false,contextIsolation:true,images:false,
@@ -151,7 +164,7 @@ export function createCoverSearch({BrowserWindow,session}){
           list=await win.webContents.executeJavaScriptInIsolatedWorld(1,[{code}]);
         }catch{continue}
         finally{clearTimeout(timer)}
-        const candidates=browserCovers(row,list,known);
+        const candidates=browserCovers(row,list,known,sources);
         if(!candidates.length)continue;
         if(!verify)return candidates;
         const usable=await verify(candidates,signal);
@@ -166,16 +179,16 @@ export function createCoverSearch({BrowserWindow,session}){
   // A large saved collection must not create one browser per tile.
   function next(){
     while(count<3&&pending.length){
-      const {row,query,known,signal,verify,resolve}=pending.shift();
+      const {row,query,known,signal,verify,sources,resolve}=pending.shift();
       if(signal.aborted){resolve([]);continue}
       count++;
-      read(row,query,known,AbortSignal.any([signal,AbortSignal.timeout(9000)]),verify).catch(()=>[]).then(resolve)
+      read(row,query,known,AbortSignal.any([signal,AbortSignal.timeout(9000)]),verify,sources).catch(()=>[]).then(resolve)
         .finally(()=>{count--;next()});
     }
   }
-  return (row,signal,known=[],verify)=>{
+  return (row,signal,known=[],verify,sources=[])=>{
     const query=coverQueries(row);
     if(!query||signal.aborted)return Promise.resolve([]);
-    return new Promise(resolve=>{pending.push({row,query,known,signal,verify,resolve});next()});
+    return new Promise(resolve=>{pending.push({row,query,known,signal,verify,sources,resolve});next()});
   };
 }

@@ -1,6 +1,7 @@
 import {createHash} from 'node:crypto';
 import {gallery,coverAlternatives,regionalCovers} from './travel-evidence.mjs';
 import {subjectPhotos} from './travel-albums.mjs';
+import {coverQueries} from './travel-cover-browser.mjs';
 import {publicName} from './travel-locations.mjs';
 import {readTravelReceipt,publicLink} from './travel-receipt.mjs';
 import {galleryLead,galleryPage,pagePhotos,pictureCandidates,travelPicture,pool,
@@ -127,15 +128,23 @@ function selected(input,readNote){
   const result=turn?.result??turn?.candidates;
   const row=result?.shape.places.find(p=>p[0]===placeId);
   const profile=result?.shape.profiles.find(p=>p.id===placeId);
-  if(!row||!profile||input.coverOnly===true&&(turn.stopped||turn.dismissed)||note.archivedAt||note.id!==noteId||!(result.mode==='ideas'||result.coverOnly&&['consult','explore'].includes(result.mode))||turn.mode!==result.mode||result.noteId!==noteId||
+  const list=result?.mode==='ideas'||result?.coverOnly&&['consult','explore'].includes(result.mode);
+  // A saved itinerary may display a cover without importing a gallery
+  // into the approved receipt. Only use the original public place row.
+  const preview=!list&&input.coverOnly===true&&note?.studio?.kind==='travel'&&turn?.result&&
+    !turn.work&&!turn.reference&&['plan','consult','explore'].includes(result.mode);
+  if(!row||!profile||note.archivedAt||note.id!==noteId||turn.mode!==result.mode||result.noteId!==noteId||
+     (input.coverOnly===true&&(turn.stopped||turn.dismissed))||(!list&&(!preview||!coverQueries(row)))||
      result.requestId!==turnId||!result.sourceIds?.includes(noteId+'@'+result.revision))throw Error('地点已更改或移除。');
-  const key=JSON.stringify([result.revision,row[1],row[2],row[6]]);
-  return {result,row,profile,key};
+  const refs=new Set([row[5],profile.sources].join(',').split(',').filter(Boolean));
+  const sources=(result.shape.sources??[]).filter(s=>refs.has(s[0])).map(s=>s[2]);
+  const key=JSON.stringify([result.mode,!!preview,result.revision,row[1],row[2],row[3],row[6],profile.address,sources]);
+  return {result,row,profile,key,preview,sources};
 }
 
 // Race a small number of distinct publisher images. Only a positive
 // renderer decode comes back to the receipt. A search hit alone never does.
-async function browserLead(row,known,signal,search,probe){
+async function browserLead(row,known,signal,search,probe,sources){
   if(!search||!probe)return;
   const photos=await search(row,signal,known,async (found,reading)=>{
     const candidates=pictureCandidates(subjectPhotos(found,row),known);
@@ -151,13 +160,13 @@ async function browserLead(row,known,signal,search,probe){
       }));
     }catch{return []}
     finally{winner.abort()}
-  }).catch(()=>[]);
+  },sources).catch(()=>[]);
   if(!signal.aborted&&photos.length)return {id:row[0],photos};
 }
 
 export async function loadIdeaAlbum(input,{signal,readNote,probe,nativeImage,searchCovers,lookup=gallery,collect=gatherGalleries,cover=gatherIdeaCovers}){
   signal.throwIfAborted();
-  const {result,row,profile,key}=selected(input,readNote);
+  const {result,row,profile,key,preview,sources}=selected(input,readNote);
   const shape=readTravelReceipt({places:[row],profiles:[profile],sources:result.shape.sources,start:result.shape.start});
   const item=shape.profiles[0];
   if(!item||item.id!==input.placeId)throw Error('地点无效。');
@@ -171,7 +180,7 @@ export async function loadIdeaAlbum(input,{signal,readNote,probe,nativeImage,sea
   signal.throwIfAborted();
   let album;
   if(single){
-    album=await browserLead(row,known,stop,searchCovers,probe);
+    album=await browserLead(row,known,stop,searchCovers,probe,sources);
     if(!album&&!stop.aborted)[album]=await cover(shape,media,stop,undefined,{known,probe,nativeImage});
   }else{
     [album]=await collect(shape,media,stop,undefined,{
@@ -187,8 +196,8 @@ export async function loadIdeaAlbum(input,{signal,readNote,probe,nativeImage,sea
   }
   signal.throwIfAborted();
   const current=selected(input,readNote);
-  if(current.key!==key||profile.address&&current.profile.address&&profile.address!==current.profile.address)throw Error('地点已更改或移除。');
+  if(current.key!==key)throw Error('地点已更改或移除。');
   const photos=pictureCandidates(item.photos,current.result.shape.profiles.flatMap(p=>p.photos))
     .slice(0,single?1:Math.max(0,8-current.profile.photos.length));
-  return {requestId:input.requestId,noteId:input.noteId,turnId:input.turnId,placeId:input.placeId,photos};
+  return {requestId:input.requestId,noteId:input.noteId,turnId:input.turnId,placeId:input.placeId,photos,...preview&&{previewOnly:true}};
 }

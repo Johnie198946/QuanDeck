@@ -23,7 +23,7 @@ export function guidePhotos(place:StudioPlace,guide?:PlaceGuide){
   return photos;
 }
 
-type Cover={google?:ViewPhoto;wiki?:ViewPhoto;searching:boolean;repairing?:boolean;recheck?:boolean;issue?:string};
+type Cover={google?:ViewPhoto;wiki?:ViewPhoto;preview?:ViewPhoto;searching:boolean;repairing?:boolean;recheck?:boolean;issue?:string};
 type Listener=(cover:Cover)=>void;
 
 // A live subscription, shared by chat, tiles and the open sheet. Never save
@@ -70,7 +70,7 @@ function startCover(place:StudioPlace,point:GoogleNotePoint){
   // Both can start at once. Only independently verified points may be
   // sent to the public image provider. Never reuse a Google coordinate.
   function start(){
-    if(signal.aborted)return;
+    if(signal.aborted||!listeners.size)return;
     void search();
     const {label,lat,lon}=point;
     if(host?.notePlaceGuide&&!place.profile.photos.length&&point.openSource&&!point.placeId&&!point.personalPin&&
@@ -85,13 +85,13 @@ function startCover(place:StudioPlace,point:GoogleNotePoint){
     subscribe(receive:Listener){listeners.add(receive);receive(state)},
     repair(noteId:string,target:StudioPlace,manual=false){
       const id=JSON.stringify([noteId,target.turn,target.profile.id,target.profile.photos.map(p=>p.url),state.recheck]);
-      if(signal.aborted||state.google||state.wiki||!manual&&repairs.has(id))return;
+      if(signal.aborted||state.google||state.wiki||state.preview||!manual&&repairs.has(id))return;
       const work=openIdeaAlbum(noteId,target,signal);
       if(!work)return;
       repairs.add(id);
       publish({repairing:true});
-      void work.catch(()=>{}).then(()=>{
-        publish({repairing:false});
+      void work.catch(()=>undefined).then(preview=>{
+        publish({repairing:false,...preview&&{preview}});
         // Wake mounted consumers only once. They recheck their latest
         // profile, so a late working cover cancels the next search.
         if(!signal.aborted&&!state.google&&!state.wiki&&!state.recheck&&!manual&&recheck===undefined)
@@ -101,16 +101,17 @@ function startCover(place:StudioPlace,point:GoogleNotePoint){
     fail(url:string){
       if(state.google?.url===url)recover('地点照片暂时无法加载。');
       if(state.wiki?.url===url)publish({wiki:undefined});
+      if(state.preview?.url===url)publish({preview:undefined});
     },
     close(){window.clearTimeout(timer);window.clearTimeout(recheck);controller.abort()},
   };
 }
 
-export function usePlaceCover(place:StudioPlace,enabled:boolean,existingOnly=false){
+export function usePlaceCover(noteId:string,place:StudioPlace,enabled:boolean,existingOnly=false){
   const generation=useSyncExternalStore(subscribeNoteMapGeneration,noteMapGeneration);
   const online=useOnline();
   const point=recommendationPoint(place);
-  const key=JSON.stringify([generation,place.key,point.label,point.address,point.matchNames,point.placeId,
+  const key=JSON.stringify([generation,noteId,place.key,point.label,point.address,point.matchNames,point.placeId,
     point.lat,point.lon,point.openSource,point.personalPin]);
   const [result,set]=useState<{key:string;cover:Cover}>();
   const cover=result?.key===key?result.cover:undefined;
@@ -123,9 +124,13 @@ export function usePlaceCover(place:StudioPlace,enabled:boolean,existingOnly=fal
     entry.subscribe(receive);
     return ()=>{
       entry.listeners.delete(receive);
-      if(!entry.listeners.size){entry.close();active.delete(key)}
+      // A tab switch unmounts the old row before subscribing the new
+      // one. Let the new view take over in this same React commit.
+      if(!entry.listeners.size)queueMicrotask(()=>{
+        if(!entry.listeners.size&&active.get(key)===entry){entry.close();active.delete(key)}
+      });
     };
   },[key,subscribed,existingOnly]);
   return {key,cover,online,fail:(url:string)=>active.get(key)?.fail(url),
-    repair:(noteId:string,manual=false)=>active.get(key)?.repair(noteId,place,manual)};
+    repair:(manual=false)=>active.get(key)?.repair(noteId,place,manual)};
 }

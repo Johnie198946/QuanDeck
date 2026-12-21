@@ -29,7 +29,7 @@ export function AlbumReview({suggest=false}:{suggest?:boolean}){
     if(findingAlbums(studio,jobs,missing,request.question))return <InlineAiStatus state="researching" label="正在查找行程实景"/>;
     return <div className="qds-review-strip"><button type="button" disabled={busy}
       onClick={()=>ask('explore',request.question)}>
-      <Icon name="picture" size={16}/><span>行程中有 {count} 处还没有实景</span>
+      <Icon name="picture" size={16}/><span>行程中有 {count} 处尚未保存实景照片</span>
       <b>{request.label}</b><Icon name="chevron-right" size={14}/></button></div>;
   }
   const close=()=>{if(!saving){choose(null);report('')}};
