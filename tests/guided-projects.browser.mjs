@@ -167,6 +167,12 @@ try{
   assert.equal(requests[2].answer,refinement);
   assert.equal(requests[0].source,paragraph);
   await button(/三分钟演示/,group).click();await current.waitFor();
+  const board=page.getByRole('region',{name:'任务进展',exact:true});
+  assert.equal(await board.count(),0,'one scope at a time');
+  await button(/全部任务/,group).click();
+  await board.waitFor();
+  await button(/三分钟演示/,group).click();
+  await current.waitFor();
   if(!fixture){
     const card=current.locator('.qsub-read').first();
     assert.equal(await card.locator('.qd-agent-logo img').count(),1);
@@ -208,6 +214,7 @@ try{
   assert.equal(started.states.filter(([,state])=>state==='running').length,4);
   await screenshot('started');
   if(!fixture){
+    await button('管理',project).click();
     const discard=button('废止任务 · 彩排三分钟演示',current);
     await discard.click();
     const confirmation=page.getByRole('dialog',{name:'废止任务？'});
@@ -216,6 +223,7 @@ try{
     await discard.click();
     await button('确认废止',confirmation).click();
     await discard.waitFor({state:'detached'});
+    await button('完成管理',project).click();
     const dropped=await snapshot();
     assert.deepEqual([dropped.board.length,dropped.agenda.length,dropped.tasks],[8,8,9]);
     assert.equal(dropped.states.find(([title])=>title==='彩排三分钟演示')[1],'cancelled');
@@ -227,7 +235,10 @@ try{
   });
   await button('回到笔记',current).click();
   await editor.getByText(paragraph,{exact:true}).waitFor();
-  await page.getByText(/三分钟演示的首稿已完成/).first().waitFor();
+  const summary=page.getByRole('region',{name:'本篇任务'});
+  await summary.getByText(/三分钟演示的首稿已完成/).waitFor();
+  await button('去验收',summary).waitFor();
+  assert.equal(await summary.getByRole('article').count(),1);
   await screenshot('answer');
   assert.deepEqual(errors,[]);
   console.log('PASS',fixture?'recorded assistant':'synthetic planner','clarify, refine, save and reload, both deep links, edit and archive, batch 4, two transports, return to note');

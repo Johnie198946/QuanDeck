@@ -2,7 +2,8 @@ import {OutlineCenter} from './components/projects/OutlineReview';
 import {useExperienceLearning} from './state/useExperienceLearning';
 import { readNoteAnswerHref } from './data/noteAnswerHref';
 import { taskKey } from './data/collaboration';
-import { selectTaskResultReview, SelectedResultDialog, type ResultReviewSelection } from '../ui/workbench/ResultReviewEntry';
+import { resultReceiptId } from './data/noteReceipts';
+import { selectResultReview, selectTaskResultReview, SelectedResultDialog, type ResultReviewSelection } from '../ui/workbench/ResultReviewEntry';
 import { useActivityUsage } from './integration/activityUsage';
 import { flushSync as flushPreviewNavigation } from 'react-dom';
 import { ReviewRail } from '../ui/workbench/DrawerReview';
@@ -30,7 +31,7 @@ import { MergeFxLayer } from './components/journal/MergeFx';
 import { Workspace } from './components/workspace/Workspace';
 import { QuanDeckMark } from './components/brand/QuanDeckLogo';
 import { switchMethodBoard } from './data/methodBoards';
-import { mutateKnowledge } from './data/knowledgeStore';
+import { markNoteReceiptsRead, mutateKnowledge } from './data/knowledgeStore';
 import type { WorkspaceTarget } from './data/workspaceQuestion';
 import type { NoteSelection } from './data/knowledgeNotes';
 import { NotesPage, IdeasPage, SearchPage } from './components/knowledge/KnowledgePages';
@@ -419,6 +420,19 @@ function Workbench() {
     if (alert && (alert.kind==='permission' || alert.kind==='decision')) {
       inspectReminder(alert.id);
       return;
+    }
+    if(row.reviewArtifact){
+      const snapshot=projects.find(p=>p.project.id===row.projectId&&!p.project.deletedAt);
+      const selection=snapshot&&selectResultReview({snapshot,taskId:row.taskId,artifactId:row.reviewArtifact});
+      if(selection){
+        setResultReview(selection);
+        if(row.originNoteId&&row.entry?.artifactId===row.reviewArtifact){
+          const id=resultReceiptId(row.projectId,row.taskId,row.entry.record);
+          void markNoteReceiptsRead(row.originNoteId,[id]).catch(()=>toast('已读标记未保存。','error'));
+        }
+        return;
+      }
+      toast('这版成果已变化，请核对任务里的最新版本。','info');
     }
     const recordId=row.entry?.record.id;
     const version=recordId?.startsWith('artifact:') ? recordId : row.entry?.artifactId ?? recordId ?? row.resultId;

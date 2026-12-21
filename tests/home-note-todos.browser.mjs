@@ -73,7 +73,7 @@ try {
   await page.clock.setFixedTime(new Date('2026-11-26T09:05:00+08:00'));
   await page.goto(origin);
   await nav('帮你记').click();
-  await page.getByRole('button', { name: /^(新建|新建笔记)$/ }).first().click();
+  await page.getByRole('button', {name:'新建空白笔记',exact:true}).click();
   await title.fill(noteName);
   await body.focus();
   for (const [index, line] of [...lines, '查一下车站的行李寄存位置'].entries()) {
@@ -112,8 +112,8 @@ try {
   await send.click();
   await modal.getByRole('button', { name: '仅保存任务', exact: true }).click();
   await modal.waitFor({state:'hidden'});
-  await page.getByTitle('打开任务「'+lines[1]+'」',{exact:true})
-    .or(page.locator('.qd-note-send-receipt').getByRole('button',{name:'打开任务继续反馈',exact:true})).first().click();
+  const sent=page.getByRole('region',{name:'本篇任务'}).getByRole('article');
+  await sent.getByRole('button',{name:'打开任务继续反馈 · '+lines[1],exact:true}).click();
   await page.getByRole('dialog').first().waitFor();
   await page.keyboard.press('Escape');
   await page.getByRole('navigation', { name: '主导航' }).getByRole('button', { name: '帮你管' }).waitFor();
@@ -300,8 +300,8 @@ try {
   // A new todo with no time inherits the usual eight hours, even when that falls after midnight.
   await page.clock.setFixedTime(new Date('2026-11-26T23:40:00+08:00'));
   await nav('帮你记').click();
-  await page.getByRole('button',{name:'返回笔记库'}).click();
-  await page.getByRole('button',{name:/^(新建|新建笔记)$/}).first().click();
+  await page.getByRole('button',{name:'笔记库',exact:true}).click();
+  await page.getByRole('button',{name:'新建笔记',exact:true}).click();
   await title.fill('寄件备忘');
   const overnight='准备寄件纸箱';
   await body.fill(overnight);

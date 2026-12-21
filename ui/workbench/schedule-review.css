@@ -191,3 +191,10 @@ html[data-workbench="desktop"] .qh-outcome-dialog footer button:not(.primary) {c
   .qr-schedule-composer .qr-link-fields {margin-top:0;gap:7px}
   html[data-workbench=desktop] .qr-schedule-composer form>footer {row-gap:4px;padding-top:9px}
 }
+
+.qr-schedule-composer .qr-todo-linked .qr-change-link {
+  flex:none;margin-inline-start:auto;padding:4px 6px;font-size:var(--qr-task-caption);
+  font-weight:500;color:var(--qr-copy);border:0;background:transparent;cursor:pointer;
+}
+.qr-schedule-composer .qr-change-link:hover {text-decoration:underline}
+.qr-schedule-composer footer .qr-add-slot {margin-inline-end:auto}

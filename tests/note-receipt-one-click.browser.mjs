@@ -17,7 +17,7 @@ async function createPage(options = {}) {
   page.on('pageerror', error => errors.push(error.message));
   await page.route('**/*', route => new URL(route.request().url()).origin === new URL(url).origin ? route.continue() : route.abort());
   await seedNoteAgentSession(page, { received: true, ...options });
-  await page.goto(url);
+  await page.goto(url,{timeout:30000});
   await page.waitForFunction(() => !!window.inboxTest?.taskId);
   return page;
 }
@@ -25,8 +25,9 @@ async function createPage(options = {}) {
 async function openReceipt(page) {
   await page.getByRole('navigation', { name: '主导航' }).getByRole('button', { name: '帮你记', exact: true }).click();
   await page.getByRole('button',{name:'旅行准备',exact:true}).click();
-  const work=page.getByRole('tabpanel',{name:'工作',exact:true});
-  if(!await work.isVisible())await page.getByRole('tab',{name:'工作',exact:true}).click();
+  if(page.viewportSize().width<=840)await page.getByRole('button',{name:'批注与对话',exact:true}).click();
+  const work=page.getByRole('tabpanel',{name:'批注与任务',exact:true});
+  if(!await work.isVisible())await page.getByRole('tab',{name:'批注与任务',exact:true}).click();
   const row=work.locator('.qn-work-row[data-comment-kind=task]').first();
   if(await row.locator('.qn-work-open').getAttribute('aria-expanded')!=='true')await row.locator('.qn-work-open').click();
   const receipt=page.locator('dialog.qps-task-drawer[open]');

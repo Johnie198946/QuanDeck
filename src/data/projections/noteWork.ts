@@ -5,7 +5,7 @@ import {hashText} from '../contentHash';
 import {isCommentReceipt, projectNoteReceipts, type NoteReceipt, type ReceiptAnchor} from '../noteReceipts';
 import {receiptNarrative} from '../receiptNarrative';
 import {isDiscarded} from '../taskClosure';
-import {taskCloseouts} from '../taskCloseout';
+import {reviewableArtifact,taskCloseouts} from '../taskCloseout';
 import {taskDisplayTitle} from '../taskDisplayTitle';
 import type {Snapshot} from '../types';
 import type {ProjectCollectionItem} from './projectSpaceCollection';
@@ -22,6 +22,7 @@ export interface NoteWorkRow {
   status:string;
   done:boolean;
   attention:boolean;
+  reviewArtifact?:string;
   anchor:ReceiptAnchor;
   latest?:NoteReceipt;
   request?:NoteReceipt;
@@ -117,7 +118,7 @@ export function noteWorkGroups(note:KnowledgeNote, projects:Snapshot[], anchors:
         (item.query&&!item.query.confirmed)||item.relay?.state==='reply_pending'||
         snapshot.collaboration?.tasks[item.key]?.status==='blocked'||snapshot.collaboration?.tasks[item.key]?.status==='failed'));
       const status=!done&&request?request.title.split(' · ')[0]:!done&&root.settled?'子任务未完成':root.label;
-      rows.push({taskId,title,anchor,latest,request:done?undefined:request,replies:replies.size,done,attention,status,files:latest&&runDocuments(latest),material:latest&&textMaterial(note,latest,title)});
+      rows.push({taskId,title,anchor,latest,request:done?undefined:request,replies:replies.size,done,attention,status,reviewArtifact:reviewableArtifact(state),files:latest&&runDocuments(latest),material:latest&&textMaterial(note,latest,title)});
     }
     rows.sort((a,b)=>Number(b.attention)-Number(a.attention)||Number(a.done)-Number(b.done)||
       a.anchor.lineIndex-b.anchor.lineIndex);

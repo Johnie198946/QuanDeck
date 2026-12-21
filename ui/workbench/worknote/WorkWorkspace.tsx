@@ -317,7 +317,7 @@ export function WorkWorkspace({note,notes,openNote,back,formatting,progressId,op
  const leave=(fn:()=>void)=>void w.exclusive(async()=>{if(format)await formatting.flush();await w.flush();if(pending)await storePreview(pending,true);fn()});
  const currentDraft=useRef(draft);
  useLayoutEffect(()=>{currentDraft.current=draft},[draft]);
- const side=useNoteSidebar({note,editing:format,folded:focus||solo||compact&&!showChat,
+ const side=useNoteSidebar({formatting,note,editing:format,folded:focus||solo||compact&&!showChat,
    revealEditor:compact?()=>onChat(false):undefined,
    reveal:returnChat,edit:()=>leave(()=>formattingOpen(true)),empty:!formatting.hasWork,
    startInChat:!formatting.hasWork||!!job||!!info.pending||!!progressId||!!draft.remarks?.length||!!draft.quote||!!draft.action||!!draft.text.trim()});
@@ -374,6 +374,7 @@ export function WorkWorkspace({note,notes,openNote,back,formatting,progressId,op
   {arrangement&&<WorkArrangementDialog existing={arrangement.source} request={arrangement.request} preset={plan?.brief}
     close={()=>arrange(undefined)} opened={saved=>{
       w.source.current=saved;
+      side.chat();
       if(arrangement.draft===currentDraft.current)update({text:''});
       arrange(undefined);
     }}/>}

@@ -176,3 +176,8 @@ export function progressByTask(snapshot:Snapshot,options?:{
   }
   return index;
 }
+
+export function taskDeadline(snapshot:Snapshot,task:Task){
+  const due=snapshot.projectPlanning?.tasks[task.id]?.end||task.due?.date;
+  return due&&[due,task.due?.date===due&&task.due.precision==='time'&&task.due.time].filter(Boolean).join(' ');
+}

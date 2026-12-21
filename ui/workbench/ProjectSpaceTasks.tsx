@@ -1,3 +1,4 @@
+import {pathLabel,taskScope} from '../../src/data/projections/projectProgress';
 import {TaskDispositionButton} from '../../src/components/projects/TaskDispositionButton';
 import {SaveTaskToLibrary} from '../../src/components/settings/MarkdownVaultSettings';
 import { DeleteWorkButton } from '../../src/components/projects/DeleteWorkButton';
@@ -547,7 +548,7 @@ export function ProjectSpaceTaskDrawer({ snapshot, branch, run, onClose,cover,in
     <header className="qps-task-drawer-head" role="region" aria-label="任务详情">
       <div className="qps-task-location qd-detail-titlebar">
         <button data-qd-dismiss type="button" autoFocus onClick={onClose} aria-label="关闭任务面板"><Icon name="close" size={18}/></button>
-        <span>{snapshot.project.name}{branch.parentTitle && ' / '+branch.parentTitle}</span>
+        <span>{pathLabel(taskScope(snapshot,task))}{branch.parentTitle && ' / '+branch.parentTitle}</span>
       </div>
       <div className="qps-task-title-line">
         <h2 id={title}>{branch.title}</h2>

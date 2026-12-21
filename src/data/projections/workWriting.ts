@@ -4,7 +4,7 @@ import {scopeKey,taskKey,type WorkReference,type WorkScope,type WorkUpdate} from
 import {analysisNoteId} from '../projectAnalysisIdentity';
 import {readableDocument} from '../documentText';
 import {subprojectOverview} from './subprojects';
-import {writtenProgress} from './projectProgress';
+import {taskDeadline,writtenProgress} from './projectProgress';
 import {dateInZone,timeInZone} from '../timeline';
 import {taskScheduleAt} from '../agentScheduleTime';
 
@@ -55,9 +55,8 @@ export function writingDirectory(snapshots:Snapshot[],notes:KnowledgeNote[]):Wor
        const source=task.workIntake&&task.inputs?.find(i=>i.noteSource)?.noteSource;
        const plan=task.schedulePlanId?plans.get(task.schedulePlanId):undefined;
        const scheduled=plan&&(plan.timing==='scheduled'||plan.reminder?.source==='manual')?taskScheduleAt(s,plan):undefined;
-       const due=s.projectPlanning?.tasks[task.id]?.end||task.due?.date;
        const deadline=scheduled!==undefined&&Number.isFinite(scheduled)?dateInZone(scheduled,zone)+' '+timeInZone(scheduled,zone):
-         due&&[due,task.due?.date===due&&task.due.precision==='time'&&task.due.time].filter(Boolean).join(' ');
+         taskDeadline(s,task);
        const target={deadline,arrangement:source&&{note:source.noteId,index:task.workIntake!.index},key:taskKey(project,task.id),task:task.id,owner:scope,title:task.title,project:s.project.name,group:g.id?g.name:'',
          status:label,version:state?.version,personal,done,progress,goal};
        tasks.push(target);

@@ -170,20 +170,20 @@ export function ProjectSpace({snapshot,requested,initialSubproject,reminders,onH
           open={onOpenNote} tasks={()=>choose('overview')} progress={tasks.length?'任务进度 '+done+' / '+tasks.length:'安排任务'}/>:<p role="status">正在打开项目…</p>)}
         {view==='overview'&&<>
           <div className="qspace-plan-title">{title}<div className="qspace-tools">{writing}</div></div>
-          <ProjectSubprojects notes={library.notes} key={initialSubproject} snapshot={snapshot} initial={initialSubproject} openTask={openTask} openNote={onOpenNote}/>
-          <div className="qspace-columns">
+          <ProjectSubprojects notes={library.notes} key={initialSubproject} snapshot={snapshot} initial={initialSubproject} openTask={openTask} openNote={onOpenNote}>
+          {all=><div className="qspace-columns">
             <ProjectSpaceAttention snapshot={snapshot} reminders={reminders} onHandle={onHandleReminder} onOpenTask={openTask}/>
-            <section className="qh-panel-projects" aria-label="任务进展">
+            {all&&<section className="qh-panel-projects" aria-label="任务进展">
               <HomeProjects {...boardData} heading={<h2><Icon name="check-square" size={20}/>任务进展</h2>}
                 onCreateTask={()=>setCreating(true)} onOpenNote={onOpenNote} onOpenMonitor={onHandleReminder}
                 onOpenSchedule={onOpenSchedule} onOpenProject={()=>choose('guide')}
                 onOpenBoardTask={(_projectId,taskId,childId,resultId)=>resultId?onOpenWorkflow(taskId,childId,resultId):openTask(taskId,childId)}/>
-            </section>
-            <ProjectSpaceMilestones cover={cover} snapshot={snapshot} branches={branches} onOpen={key=>{
+            </section>}
+            {all&&<ProjectSpaceMilestones cover={cover} snapshot={snapshot} branches={branches} onOpen={key=>{
               const branch=branches.find(row=>row.key===key);
               if(branch)openTask(branch.taskId,branch.itemId);
-            }}/>
-            {!!items.length&&<section className="qspace-recent-section">
+            }}/>}
+            {all&&!!items.length&&<section className="qspace-recent-section">
               <CollectionPreviewHeader section title="最近收藏" onPreview={mode=>choose('collection',undefined,undefined,mode)}>
                 <button className="qsc-header-action" type="button" onClick={()=>choose('collection',undefined,undefined,'cards')}>查看全部</button>
               </CollectionPreviewHeader>
@@ -201,7 +201,8 @@ export function ProjectSpace({snapshot,requested,initialSubproject,reminders,onH
                 })
               }</ul>
             </section>}
-          </div>
+          </div>}
+          </ProjectSubprojects>
         </>}
         {view==='collection'&&<ProjectSpaceCollection snapshot={snapshot} initialItemId={itemId} initialMode={location.preview} title="资料收藏" onOpenNote={onOpenNote} onOpenTask={openTask}
           onOpenTrip={destination=>choose('guide',undefined,destination)}/>}

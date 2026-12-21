@@ -169,7 +169,7 @@
 .qps-receipt-pop p,.qps-receipt-pop time {font-size:11px;}
 .qps-receipt-pop time {display:block;color:#626770;}
 .qps-task-drawer-head {padding-block:14px 12px;}
-.qps-task-drawer-head h2 {font-family:var(--font-sans,system-ui);font-size:var(--qd-directory-title-size,26px);font-weight:680;letter-spacing:-.025em;}
+.qps-task-drawer-head h2 {font-family:var(--qr-studio-font);font-size:clamp(18px,2vw,22px);font-weight:600;letter-spacing:normal;}
 
 .qps-task-issue { flex:none; margin:0 clamp(18px,4vw,30px) 12px; padding:12px 14px; border:1px solid #ecd7a9; border-radius:12px; background:#fff8e8; color:#684616; font-size:13px; line-height:1.5; }
 .qps-task-issue p { margin:4px 0; overflow-wrap:anywhere; max-height:20dvh; overflow:auto; }

@@ -197,7 +197,18 @@
 
 html[data-workbench=desktop] .qpa-conversation-column .qbr-summary :is(th,td):last-child { width: 98px; }
 
-.qpc-execution-step > time {margin-inline-start:8px;white-space:nowrap;font-size:11px;font-variant-numeric:tabular-nums}
+.qpc-execution-step > time {margin-inline-start:8px;white-space:nowrap;font-size:var(--qr-task-caption);font-variant-numeric:tabular-nums;color:var(--qr-muted)}
+.qpc-task-updates {display:grid;gap:7px;padding:14px 16px;border:1px solid var(--qr-hairline);border-radius:14px;font:400 var(--qr-task-body)/1.6 var(--qr-studio-font)}
+.qpc-task-updates ol {margin:0;padding:0;list-style:none}
+.qpc-task-actions,.qpc-task-history {display:flex;align-items:baseline;justify-content:space-between;gap:6px 12px;flex-wrap:wrap}
+.qpc-task-actions button,.qpc-task-history button {display:inline-flex;align-items:center;gap:4px;text-align:start;min-height:28px}
+.qpc-task-actions button:first-child {font-size:var(--qr-task-title);font-weight:600;overflow-wrap:anywhere}
+.qpc-task-updates svg {flex:none}
+.qpc-task-updates :is(summary,button):hover {text-decoration:underline;text-underline-offset:3px}
+.qpc-task-updates :is(summary,.q-work-progress-trigger,[role=status]:not(strong)),.qpc-task small {color:var(--qr-muted);font:500 var(--qr-task-caption)/1.5 var(--qr-studio-font)}
+.qpc-task-history summary {cursor:pointer}
+.qpc-task-history details[open] {flex-basis:100%}
+.qpc-task-history li {margin-top:6px}
 
 .qpc-continuation-options {display:grid;gap:6px;max-height:240px;overflow:auto;margin-block:12px}
 .qpc-continuation-options label {display:flex;align-items:center;gap:9px;padding:8px;border:1px solid var(--qd-line-soft);border-radius:8px;overflow-wrap:anywhere}

@@ -24,9 +24,10 @@ const writer=page.getByRole('textbox',{name:'笔记正文'});
 const tabList=page.getByRole('tablist',{name:'笔记侧栏'});
 const note=()=>page.evaluate(key=>JSON.parse(localStorage.getItem(key)).notes[0],key);
 const open=async()=>{
-  await page.reload();
+  await page.reload({timeout:30000});
   await button('帮你记').click();
   await button(title).click();
+  await tabList.getByRole('tab',{name:'批注与任务'}).click();
   await work.waitFor();
   assert.deepEqual(await tabList.getByRole('tab').allTextContents(),['批注与任务','对话']);
   assert.equal(await work.locator('.qr-context-switch,.qn-work-tools,.qr-context-map').count(),0);
@@ -46,7 +47,7 @@ const select=async text=>writer.evaluate((node,text)=>{
   throw Error('Expected passage missing');
 },text);
 try{
-  await page.goto(url);
+  await page.goto(url,{timeout:30000});
   await button('帮你记').waitFor();
   const ids=await page.evaluate(async({body,title,line,key})=>{
     const {makeSelection}=await import('/src/data/knowledgeNotes.ts');

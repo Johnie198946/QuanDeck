@@ -27,7 +27,7 @@ interface ReadingContext {
     groups:import('../../src/data/projections/noteWork').NoteWorkGroup[];
     note:import('../../src/data/knowledgeNotes').KnowledgeNote;body:string;active:boolean;collapse:(restore?:boolean)=>void;
   };
-  runningTasks?:ReturnType<typeof import('../../src/components/knowledge/NoteTaskProgress').noteTaskProgress>;
+  runningTasks?:ReturnType<typeof import('../../src/data/projections/noteTaskProgress').noteTaskProgress>;
   insertCommentAnswer:(id:string)=>Promise<void>;
   setCommentRoutes:(routes:DocumentMapRoute[])=>void;
   configurePlace:(source:HTMLElement)=>void; commitPlace:()=>Promise<unknown>; updates:number; taskReplies?:import('./NoteReplyInbox').ReplyInbox; headerPlace?:{label:string;open:(source:HTMLElement)=>void;editable:boolean}; files:OutputAttachment[]; current?:ReadingView;

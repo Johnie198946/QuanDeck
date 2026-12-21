@@ -2,6 +2,9 @@ import {useLayoutEffect,useRef} from 'react';
 import {useState,type ReactNode} from 'react';
 import {useWorkdeck} from '../../../src/state/WorkdeckContext';
 import type {KnowledgeNote} from '../../../src/data/knowledgeNotes';
+import type {OpenNoteReceipt} from '../../../src/components/knowledge/NoteReceiptMarks';
+import type {noteChatActivity} from '../../../src/data/projections/chatTasks';
+import type {taskAppointments} from '../../../src/data/projections/progressTargets';
 import {EditingControls} from './StudioInspector';
 import {Icon} from '../../../src/components/ui/Icon';
 
@@ -10,6 +13,8 @@ export interface FormatSource{
   flush:()=>Promise<KnowledgeNote|undefined>;
   preferred:boolean;
   hasWork:boolean;
+  activity?:ReturnType<typeof noteChatActivity>&{appointments?:ReturnType<typeof taskAppointments>};
+  openReceipt:OpenNoteReceipt;
 }
 export function FormatPane({source,done,at}:{source:FormatSource;done:()=>void;at?:number}){
   const pane=useRef<HTMLElement>(null);

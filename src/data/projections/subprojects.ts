@@ -1,6 +1,6 @@
 import {isDiscarded} from '../taskClosure';
 import {businessTasks,visibleSubprojects} from '../businessTasks';
-import {taskCloseouts} from '../taskCloseout';
+import {reviewableArtifact,taskCloseouts} from '../taskCloseout';
 import type {Snapshot} from '../types';
 
 /** One projection for the directory and the project. Children remain ordinary
@@ -20,7 +20,7 @@ export function subprojectOverview(snapshot:Snapshot) {
       !state?.dependencies.length && !result.root.query && state?.status!=='cancelled';
     const running=state?.status==='running'||result.root.relay?.state==='running'||result.root.relay?.state==='queued';
     const label=result.done?'已完成':result.root.label;
-    return [{task,source,owner,personal,state,running,done:result.done,label,goal:result.root.goal}];
+    return [{task,source,owner,personal,state,running,done:result.done,label,goal:result.root.goal,reviewArtifact:reviewableArtifact(result)}];
   });
   return {
     groups:groups.map(group=>{

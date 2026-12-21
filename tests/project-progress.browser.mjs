@@ -121,8 +121,9 @@ try{
   await btn('查看当天项目进展',agenda).click();
   await btn('帮你记').click();
   await btn('升级进展手记').click();
-  await btn('更多操作 · 内部洞察').click();
-  await btn('写进展 · 内部洞察').click();
+  const todayTask=page.getByRole('region',{name:'本篇任务'}).getByRole('article',{name:'任务 · 内部洞察'});
+  await todayTask.getByText('下一步 · 汇总两位售前的访谈要点',{exact:true}).waitFor();
+  await btn('写进展 · 内部洞察',todayTask).click();
   await progress.getByRole('button',{name:'本篇关联',pressed:true}).waitFor();
   await btn('进展所属项目',progress).click();
   assert.equal(await progress.getByRole('listbox',{name:'进展所属项目'}).getByRole('option').count(),1);

@@ -10,6 +10,9 @@ import { useWorkdeck } from '../../src/state/WorkdeckContext';
 import { ConfirmDialog } from '../../src/components/ui/ConfirmDialog';
 import type { RuntimeCommands } from '../../src/data/runtimeContracts';
 import { asksToContinueTask, planTaskContinuation, resolveTaskContinuation } from './taskChatContinuation';
+import { taskAppointments } from '../../src/data/projections/progressTargets';
+import { taskKey as projectTaskKey } from '../../src/data/workNote';
+import { ProjectScheduleButton } from './ScheduleTodoComposer';
 import { sessionProgress } from '../../src/data/executionProgress';
 import { taskKey } from '../../src/data/collaboration';
 import { asksAboutTrip } from '../../src/data/tripChatContext';
@@ -60,6 +63,7 @@ export interface ProjectAnalysisChatProps {
   onStopGeneration?: () => void;
   branches?: ProjectBranch[];
   starting?: Record<string,{taskId:string;itemId?:string}>;
+  created?: string[];
   travelOpen?: boolean;
   onOpenCollection?: (entry:CollectedReply,trigger:HTMLButtonElement)=>void;
 }
@@ -80,7 +84,7 @@ function UserMessage({children,sourceId,quote,project,materials}:{children:React
   </ChatUserMessage>;
 }
 
-export function ProjectAnalysisChat({ snapshot, ready, generation, onStopGeneration, branches:projectBranches, onStartAnalysis, onEditAnalysis, onUseTask, onOpenTask, onApplyRevision, onOpenCollection, travelOpen=false, starting }:ProjectAnalysisChatProps) {
+export function ProjectAnalysisChat({ snapshot, ready, generation, onStopGeneration, branches:projectBranches, onStartAnalysis, onEditAnalysis, onUseTask, onOpenTask, onApplyRevision, onOpenCollection, travelOpen=false, starting, created }:ProjectAnalysisChatProps) {
   const {api,refreshProjects}=useWorkdeck();
   const prepareQuestion=useWorkspaceRequest();
   const [experienceReceipt,setExperienceReceipt]=useState<{id:string;label:string}>();
@@ -128,20 +132,26 @@ export function ProjectAnalysisChat({ snapshot, ready, generation, onStopGenerat
   for(const session of Object.values(snapshot.sessions)) {
     const rt=session.runtime;
     if(!rt || rt.projectId!==id || rt.purpose!=='execution' || session.linkedAsHistory ||
+      snapshot.tasks[rt.taskId]?.manualClosure || snapshot.collaboration?.tasks[taskKey(rt.taskId,rt.workItemId)]?.archived ||
       !snapshot.tasks[rt.taskId] || rt.workItemId && !snapshot.orchestrations?.[rt.taskId]?.items[rt.workItemId])continue;
     const key=taskKey(rt.taskId,rt.workItemId);
     const previous=executionSessions.get(key);
-    if(!previous || previous.runtime!.context.capturedAt<=rt.context.capturedAt)executionSessions.set(key,session);
+    if(!previous || (previous.runtime?.context?.capturedAt??previous.startedAt??'')<=(rt.context?.capturedAt??session.startedAt??''))executionSessions.set(key,session);
   }
   const liveExecutions=[...executionSessions.entries()].flatMap(([key,session])=>{
     const view=sessionView(session);
-    if(!['submitting','acknowledged','running','waiting_reply','waiting_permission'].includes(view))return [];
+    if(session.runtime?.stoppedConfirmed||session.runtime?.disconnected||!['submitting','acknowledged','running','waiting_reply','waiting_permission'].includes(view))return [];
     const progress=sessionProgress(session);
-    return progress && !deliveries.some(({entry})=>entry.sessionId===session.id)
+    const accepted=session.runtime?.acceptedAt??session.startedAt??'';
+    return progress && !deliveries.some(({entry,at})=>entry.sessionId===session.id&&at>=accepted)
       ? [{key,session,progress}] : [];
   });
   const admissions=Object.entries(starting??{}).filter(([key])=>!liveExecutions.some(row=>row.key===key));
-  const progressTick=JSON.stringify([admissions.map(([key])=>key),liveExecutions.map(({session,progress})=>
+  const saved=branches.filter(b=>!b.itemId&&!b.started&&created?.includes(b.taskId)&&
+    !admissions.some(([,row])=>row.taskId===b.taskId)&&!liveExecutions.some(({session})=>session.runtime?.taskId===b.taskId));
+  const needSlots=!!(saved.length||liveExecutions.length);
+  const appointments=useMemo(()=>needSlots?taskAppointments([snapshot],library.notes):undefined,[snapshot,library.notes,needSlots]);
+  const progressTick=JSON.stringify([saved.map(row=>row.key),admissions.map(([key])=>key),liveExecutions.map(({session,progress})=>
     [session.id,session.runtime?.progressUpdates?.at(-1)?.id,progress.label,progress.stage,progress.amount])]);
   const tasks=useMemo(()=>chatTaskLines(body),[body]);
   const originalRequest=useMemo(()=>note && readAnalysisCard(note)?.record?.request,[note]);
@@ -357,7 +367,7 @@ export function ProjectAnalysisChat({ snapshot, ready, generation, onStopGenerat
         if(selection && !selection.isCollapsed && selection.rangeCount && selection.getRangeAt(0).intersectsNode(e.currentTarget))return;
         if(found)onOpenTask(found.id);else runSuggestion(task,e.currentTarget);
       }}>
-      <span>{task.text}</span><Icon name={found?'chevron-right':'plane'} size={14}/></button>;
+      <span>{task.text}</span>{found&&<small>{branches.find(b=>b.taskId===found.id&&!b.itemId)?.status}</small>}<Icon name={found?'chevron-right':'plane'} size={14}/></button>;
   }
   function savedBody() {
     // Keep writer line indices. In the task section replace source lines with actionable titles.
@@ -450,7 +460,7 @@ export function ProjectAnalysisChat({ snapshot, ready, generation, onStopGenerat
       {originalRequest && !guide.some(t=>t.question===originalRequest) && <UserMessage project={id} sourceId={noteId+'/request'}>{originalRequest}</UserMessage>}
       {note && (body.trim() || note.changes?.some(c=>c.field==='正文' && c.before) || note.history.some(v=>v.body)) ?
         <Assistant sourceId={note.id} revision={note.revision}><ChatAnalysisDocument note={note} onEdit={onEditAnalysis}>{savedBody()}</ChatAnalysisDocument></Assistant> :
-        !generation && !Object.values(snapshot.tasks).some(task=>task.noteIntakeRequested) && <Assistant><h2 className="qpc-welcome">从哪里开始这个项目？</h2>
+        !generation && !needSlots && !admissions.length && !Object.values(snapshot.tasks).some(task=>task.noteIntakeRequested) && <Assistant><h2 className="qpc-welcome">从哪里开始这个项目？</h2>
           {projectGoal(snapshot.project).goal && <p className="qpc-description">{projectGoal(snapshot.project).goal}</p>}
           <button type="button" className="qr-primary-action" disabled={!ready||busy} onClick={()=>onStartAnalysis(guide[guide.length-1]?.question)}>{guide.length?'继续项目引导':'开始分析'}<Icon name="arrow-right" size={14}/></button>
         </Assistant>}
@@ -481,23 +491,42 @@ export function ProjectAnalysisChat({ snapshot, ready, generation, onStopGenerat
           <ol>{(intakeStages.current.get(task.id)?.steps ?? ['等待载入笔记和附件']).map((stage,index)=><li key={index}>{stage}</li>)}</ol>
         </section>
       </Assistant></div>)}
+      {!!saved.length&&<div className="qpc-turn"><Assistant>
+        <section className="qpc-task-updates" aria-label="刚保存的任务">
+          <strong role="status">已保存 {saved.length} 项任务</strong>
+          {saved.map(row=><div className="qpc-task-actions" key={row.key}>
+            <button type="button" onClick={()=>onOpenTask(row.taskId)}>{row.title}<Icon name="chevron-right" size={14}/></button>
+            <ProjectScheduleButton project={snapshot} taskId={row.taskId} appointments={appointments?.get(projectTaskKey(id,row.taskId))}/>
+          </div>)}
+        </section>
+      </Assistant></div>}
       {admissions.map(([key,{taskId,itemId}])=>{
         const task=itemId?snapshot.orchestrations?.[taskId]?.items[itemId]:snapshot.tasks[taskId];
         return task&&<div className="qpc-turn" key={'dispatch:'+key}><Assistant>
           <section className="qpc-intake-stages" role="status"><strong>正在准备执行「{task.title}」</strong></section>
         </Assistant></div>;
       })}
-      {liveExecutions.map(({session,progress})=><div className="qpc-turn" key={'execution:'+session.id}><Assistant>
-        <section className="qpc-intake-stages" aria-label={'执行进展：'+session.title} aria-live="polite" aria-relevant="additions text">
-          <strong>{progress.label}「{session.title}」</strong>
-          {!!session.runtime?.progressUpdates?.length?<ol>{session.runtime.progressUpdates.map(step=>
-            <li key={step.id} className="qpc-execution-step">
-              <span>{[step.stage||step.label,step.amount].filter(Boolean).join(' · ')}</span>
-              {Number.isFinite(Date.parse(step.at))&&<time dateTime={step.at}>{executionTime.format(Date.parse(step.at))}</time>}
-            </li>)}</ol>:
-            (progress.stage||progress.amount)&&<p>{[progress.stage,progress.amount].filter(Boolean).join(' · ')}</p>}
-        </section>
-      </Assistant></div>)}
+      {liveExecutions.map(({session,progress})=>{
+        const {taskId,workItemId,progressUpdates:steps=[]}=session.runtime!;
+        const updates=steps.map(step=><li key={step.id} className="qpc-execution-step">
+          <span>{[step.stage||step.label,step.amount].filter(Boolean).join(' · ')}</span>
+          {Number.isFinite(Date.parse(step.at))&&<time dateTime={step.at}>{executionTime.format(Date.parse(step.at))}</time>}
+        </li>);
+        return <div className="qpc-turn" key={'execution:'+session.id}><Assistant>
+          <section className="qpc-task-updates" aria-label={'执行进展：'+session.title}>
+            <div className="qpc-task-actions">
+              <button type="button" onClick={()=>onOpenTask(taskId,workItemId)} title="查看任务进度">{session.title}<Icon name="chevron-right" size={14}/></button>
+              <span role="status">{progress.label}</span>
+            </div>
+            <div aria-live="polite">{updates.length?<ol>{updates.at(-1)}</ol>:
+              (progress.stage||progress.amount)&&<p>{[progress.stage,progress.amount].filter(Boolean).join(' · ')}</p>}</div>
+            <div className="qpc-task-history">
+              {updates.length>1&&<details><summary>此前 {updates.length-1} 条进展</summary><ol>{updates.slice(0,-1)}</ol></details>}
+              {!workItemId&&<ProjectScheduleButton project={snapshot} taskId={taskId} appointments={appointments?.get(projectTaskKey(id,taskId))}/>}
+            </div>
+          </section>
+        </Assistant></div>;
+      })}
       {generation}
     </div>
     {draft.trim() ? <ExperienceHint host={input} text={draft} projectId={id}/>

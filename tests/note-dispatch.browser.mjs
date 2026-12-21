@@ -242,6 +242,9 @@ async function checkIntakeAndRecall() {
     await dialog.getByRole('button',{name:'取消',exact:true}).click();
     await testPage.evaluate(({source,material})=>window.addRecallFixture('prototype',source,'测试展柜原型',material+'可用键盘返回导览。'),{source,material});
     const projects=()=>testPage.evaluate(()=>window.noteDispatchStore.listProjects());
+    // Keep the cancellation snapshot stable while the isolated five-second
+    // background summary timer would otherwise write its own job receipt.
+    await testPage.evaluate(()=>window.noteDispatchRuntime.stopIntelligence());
     const originalProjects=await projects();
     const readReceipt=()=>testPage.evaluate(()=>JSON.parse(localStorage.getItem('quandeck.personal-knowledge.v1')).notes.find(n=>n.id==='prototype'));
     const originalReceipt=await readReceipt();
@@ -890,7 +893,8 @@ try {
   const actions=attached.locator('button[aria-label^="更多操作 · "]').first();
   await actions.click();
   await attached.locator('button[aria-label^="写日程 · "]:visible').first().click();
-  const schedule=page.getByRole('dialog',{name:'新建待办'});
+  const schedule=page.getByRole('dialog',{name:'安排日程'});
+  await schedule.getByRole('button',{name:'更改关联任务'}).click();
   await schedule.getByRole('button',{name:'选择关联任务'}).waitFor();
   assert.ok((await schedule.getByRole('button',{name:'待办所属项目'}).innerText()).trim());
   await schedule.getByRole('button',{name:'取消',exact:true}).click();

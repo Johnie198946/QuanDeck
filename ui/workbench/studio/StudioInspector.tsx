@@ -3,6 +3,8 @@ import type {KnowledgeNote,NoteSelection} from '../../../src/data/knowledgeNotes
 import type {NoteReference} from '../../../src/data/noteDiscussion';
 import type {StudioTurn} from '../../../src/data/travelStudio';
 import {Icon} from '../../../src/components/ui/Icon';
+import type {NoteSendReceipt} from '../../../src/components/knowledge/NoteTaskDialog';
+import type {FormatSource} from './FormatPane';
 import type {WorkTarget} from '../ReadingDetailContext';
 import {WorkAnnotation} from '../WorkAnnotation';
 import {MessageSelection} from './MessageSelection';
@@ -14,16 +16,31 @@ export const EditingControls=createContext<ReactNode>(null);
 // The editor owns the work list, the existing Chat owns the composer. Give the
 // list a real place next to Chat history so neither covers the other or remounts.
 type SidebarOptions={
+  formatting:FormatSource;
   note:KnowledgeNote; editing:boolean; folded:boolean; empty:boolean; startInChat:boolean;
   reveal:()=>void; edit:()=>void; revealEditor?:()=>void;
 };
-export function useNoteSidebar({note,editing,folded,reveal,edit,empty,startInChat,revealEditor}:SidebarOptions){
+export function useNoteSidebar({formatting,note,editing,folded,reveal,edit,empty,startInChat,revealEditor}:SidebarOptions){
   const id=useId();
   const travel=note.studio?.kind==='travel';
   const [host,mount]=useState<HTMLDivElement|null>(null);
   const [actions,mountActions]=useState<HTMLDivElement|null>(null);
   const options=useNoteOptions(revealEditor);
-  const [list,show]=useState(!startInChat);
+  const activity=formatting.activity;
+  const [startOnList]=useState(!startInChat);
+  const [list,show]=useState<boolean>();
+  const [sent,announce]=useState<NoteSendReceipt>();
+  // Acknowledgement copy is temporary. The task is projected from the ledger
+  // independently of this timer, including after leaving the editor.
+  useEffect(()=>{
+    if(!sent)return;
+    const timer=window.setTimeout(()=>announce(undefined),12000);
+    return ()=>window.clearTimeout(timer);
+  },[sent]);
+  function dispatched(receipt:NoteSendReceipt){
+    announce(receipt);
+    chat();
+  }
   const [request,requestWork]=useState<WorkTarget>();
   const [reference,attach]=useState<NoteReference>();
   const field=useRef<HTMLTextAreaElement>(null);
@@ -47,8 +64,9 @@ export function useNoteSidebar({note,editing,folded,reveal,edit,empty,startInCha
     chat();
     requestAnimationFrame(()=>field.current?.focus({preventScroll:true}));
   }
-  const selected=(travel||editing||empty)&&list;
-  return {id,travel,note,host,mount,actions,mountActions,options,field,request,requestWork,reference,attach,
+  const selected=(travel||editing||empty)&&(list??(startOnList&&!activity?.rows.length));
+  return {activity,openReceipt:formatting.openReceipt,prepare:editing?formatting.flush:undefined,
+    hasTasks:!!(sent||activity?.rows.length),sent,dispatched,announce,id,travel,note,host,mount,actions,mountActions,options,field,request,requestWork,reference,attach,
     selected,editing,visible:selected&&!folded,work,chat,cite,locate};
 }
 
@@ -131,7 +149,8 @@ export function NoteSidebarHead({extra,close,busy}:{extra:ReactNode;close:ReactN
           <Icon name={side.travel?"pencil":"check-square"} size={16}/>{side.travel?'批注'+(side.note.annotations?.length?' · '+side.note.annotations.length:''):'批注与任务'}</button>
         <button type="button" role="tab" id={id+'-tab-chat'} aria-controls={id+'-chat'}
           tabIndex={selected?-1:0} aria-selected={!selected} onClick={side.chat}>
-          <Icon name="message" size={16}/>对话{busy&&<i title="正在回答" aria-label="正在回答"/>}</button>
+          <Icon name="message" size={16}/>对话{busy?<i title="正在回答" aria-label="正在回答"/>:
+            selected&&side.activity?.rows.some(row=>row.attention||row.unread)&&<i title="任务有更新" aria-hidden="true"/>}</button>
       </div>
       <div className="qds-side-action" ref={side.mountActions} hidden={!selected}>
         {selected&&!side.editing&&<button type="button" className="qn-work-add-note" aria-label="添加批注"

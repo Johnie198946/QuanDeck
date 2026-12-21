@@ -19,6 +19,7 @@ import {WebSearch} from '../../../src/components/ui/ai/WebSearch';
 import {ResultMarkdown} from '../../../src/components/results/ResultDocument';
 import {Author,InterruptedContent} from '../studio/StudioChat';
 import {MessageText} from '../studio/MessageSelection';
+import {ChatTasks} from '../studio/ChatTasks';
 import {NoteSidebarHead,ReferencePreview,SaveReply,useSidebar} from '../studio/StudioInspector';
 import type {NoteReference} from '../../../src/data/noteDiscussion';
 import {BrandDots,Btn,I,type DialogType} from './common';
@@ -105,7 +106,7 @@ export function Chat(p:Inputs){
   <NoteSidebarHead busy={!!job} close={<Btn i="panel" label="收起侧栏" run={p.hide} cls="fold-chat"/>}
    extra={<button className="slim" onClick={()=>open('references')}><I n="attachment" size={15}/>参考项目{!!scope.length&&<b className="num">{scope.length}</b>}</button>}/>
   <div ref={thread} className="chatHistory scroll" role="tabpanel" id={side.id+'-chat'} aria-labelledby={side.id+'-tab-chat'} hidden={side.selected} tabIndex={-1}><div>
-   {!n.chat.length&&<div className="zero"><span className="emptyIcon"><I n="message" size={20}/></span>
+   {!n.chat.length&&!side.hasTasks&&<div className="zero"><span className="emptyIcon"><I n="message" size={20}/></span>
     {needs?<><b>{needs.goal||'先准备材料，再一起改文案'}</b>
       <p>{[needs.audience&&'面向'+needs.audience,needs.format==='html'?'HTML 网页':'Markdown 文档'].filter(Boolean).join(' · ')}</p>
       <p>{n.info.intake?'从上方任务逐项补进展或起草小节。':''}也可以在这里补充事实，等材料齐了再起草整篇。</p>
@@ -113,6 +114,7 @@ export function Chat(p:Inputs){
     <div className="emptyActions"><button onClick={()=>p.pick('research')}><I n="globe" size={15}/>查找资料</button>
      <button onClick={()=>open('references')}><I n="attachment" size={15}/>引用其他项目</button></div></div>}
    {n.chat.map((m,i)=><Turn p={p} m={m} key={m.id} last={i===n.chat.length-1}/>)}
+   {side.hasTasks&&<ChatTasks latest={latest}/>}
   </div></div>
   <div className="promptArea">
    <div className="qds-work-tools"><WritingTools pick={p.pick}/>

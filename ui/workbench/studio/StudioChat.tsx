@@ -54,6 +54,7 @@ import {useStudio,message} from './context';
 import {useMemo} from 'react';
 import {budgetFor} from '../../../src/data/studioBudget';
 import {ComposeAs,Mark} from './StudioTools';
+import {ChatTasks} from './ChatTasks';
 import {NoteSidebarHead,ReferencePreview,SaveReply,useSidebar} from './StudioInspector';
 
 type Job=ReturnType<typeof studioJob>;
@@ -513,7 +514,8 @@ export function StudioChat({notes,hidden,job,close,quote,clear,manage}:{manage:(
         <Icon name="message" size={14}/>原笔记 · {[note.expansions.length?note.expansions.length+' 轮问答':'',note.records?.length?note.records.length+' 条摘录':''].filter(Boolean).join('、')} <Icon name="chevron-right" size={13}/>
       </button>}
       {studio.turns.map(t=><Reply key={t.id} turn={t} live={jobs?.find(j=>j.id===t.id)}/>)}
-      {!studio.turns.length&&<div className="qds-empty"><p>继续说说想法，或选中正文里的一段来提问。</p></div>}
+      {side?.hasTasks&&<ChatTasks latest={latest}/>}
+      {!studio.turns.length&&!side?.hasTasks&&<div className="qds-empty"><p>继续说说想法，或选中正文里的一段来提问。</p></div>}
     </div></div>
     <div className="qds-quick-tools">
       {side?.selected&&<button type="button" className="qds-open-chat" onClick={side.chat}>

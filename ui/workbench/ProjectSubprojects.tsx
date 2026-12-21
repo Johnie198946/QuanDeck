@@ -7,7 +7,10 @@ import {ProgressButton} from './ProjectProgress';
 import {ProjectScheduleButton} from './ScheduleTodoComposer';
 import type {KnowledgeNote} from '../../src/data/knowledgeNotes';
 import {progressByTask,taskForTodo} from '../../src/data/projections/projectProgress';
-import {useEffect,useMemo,useRef,useState} from 'react';
+import {useEffect,useMemo,useRef,useState,type ReactNode} from 'react';
+import {taskKey} from '../../src/data/workNote';
+import {taskAppointments} from '../../src/data/projections/progressTargets';
+import {SelectedResultDialog,selectResultReview,type ResultReviewSelection} from './ResultReviewEntry';
 import {Icon} from '../../src/components/ui/Icon';
 import {useWorkdeck} from '../../src/state/WorkdeckContext';
 import type {Snapshot} from '../../src/data/types';
@@ -16,12 +19,12 @@ import {subprojectOverview} from '../../src/data/projections/subprojects';
 import type {OpenCollectionNote} from './ProjectSpaceCollection';
 import './subprojects.css';
 
-type Props={snapshot:Snapshot;notes?:KnowledgeNote[];initial?:string;openTask:(id:string)=>void;openNote:OpenCollectionNote};
+type Props={children:(all:boolean)=>ReactNode;snapshot:Snapshot;notes?:KnowledgeNote[];initial?:string;openTask:(id:string)=>void;openNote:OpenCollectionNote};
 type Row=ReturnType<typeof subprojectOverview>['loose'][number];
 type EditInput<T=SubprojectEdit>=T extends SubprojectEdit?Omit<T,'kind'|'expectedRevision'>:never;
 type Draft={mode:'add'|'rename'|'task';value:string;scope?:string;id?:string;goal?:string;agentId?:string;version?:number};
 
-export function ProjectSubprojects({snapshot,initial,openTask,openNote,notes}:Props) {
+export function ProjectSubprojects({snapshot,initial,openTask,openNote,notes,children}:Props) {
   const {api,refreshProjects,toast}=useWorkdeck();
   const {groups,loose}=useMemo(()=>subprojectOverview(snapshot),[snapshot]);
   const [selected,select]=useState(()=>initial?.startsWith('task:')?snapshot.tasks[initial.slice(5)]?.subprojectId:initial);
@@ -30,7 +33,12 @@ export function ProjectSubprojects({snapshot,initial,openTask,openNote,notes}:Pr
   const [busy,setBusy]=useState(false);
   const [error,setError]=useState('');
   const pending=useRef(false);
-  const current=groups.find(group=>group.id===selected||'name:'+group.name===selected)??groups[0];
+  const current=groups.find(group=>group.id===selected||'name:'+group.name===selected);
+  const [review,inspect]=useState<ResultReviewSelection>();
+  const appointments=useMemo(()=>current?taskAppointments([snapshot],notes??[]):undefined,[snapshot,notes,current]);
+  function switchGroup(id?:string){
+    select(id);edit(undefined);remove(undefined);setError('');setManage(false);pick(false);check([]);setBatch('');
+  }
   const anchor=useRef<HTMLElement>(null);
   useEffect(()=>{
     if(!initial)return;
@@ -122,6 +130,7 @@ export function ProjectSubprojects({snapshot,initial,openTask,openNote,notes}:Pr
     </form>;
   }
   function renderRow(row:Row) {
+    if(!current)return null;
     const {task,source,done,owner,personal,label,state,goal}=row;
     const planned=task.plannedAgentId;
     const latest=activity.get(task.id)?.[0];
@@ -133,23 +142,27 @@ export function ProjectSubprojects({snapshot,initial,openTask,openNote,notes}:Pr
         personal?<button type="button" className="qsub-mark" role="checkbox" aria-checked={done} aria-label={task.title}
         disabled={busy} onClick={()=>progress(row,done?'reopen':'done')}>{done&&<Icon name="check" size={14}/>}</button>
         :done?<Icon name="check" size={16}/>:<Icon name={owner==='agent'?'plane':'user'} size={16}/>}
-      <button type="button" className="qsub-read" onClick={()=>openTask(task.id)}>
+      <button type="button" className="qsub-read" title={goal&&goal!==task.title?goal:undefined} onClick={()=>openTask(task.id)}>
         <strong>{task.title}</strong>
         {latest && <span className="q-work-progress-last" title={latest.text}><small>{latest.text}</small></span>}
-        <span>{owner==='agent'?<TaskOwnerMark snapshot={snapshot} task={task} withName/>:owner==='me'?'我':'待分配'}<b>·</b>{label}{goal && goal!==task.title && <small title={goal}>{goal}</small>}</span>
+        <span>{owner==='agent'?<TaskOwnerMark snapshot={snapshot} task={task} withName/>:owner==='me'?'我':'待分配'}<b>·</b>{label}</span>
       </button>
       <div className="qsub-actions">
-        {!manage&&!picking&&!done&&<ProjectScheduleButton project={snapshot} taskId={task.id}/>}
-        {!manage && <ProgressButton notes={notes} onOpenNote={openNote} projects={[snapshot]} origin={{kind:'project'}} initial={{projectId,taskId:task.id}}/>}
-        {progressNote&&<button type="button" onClick={()=>openNote(progressNote)} title="打开最新进展对应的笔记">
+        {!manage&&!picking&&!done&&<ProjectScheduleButton project={snapshot} taskId={task.id} appointments={appointments?.get(taskKey(projectId,task.id))}/>}
+        {!manage&&!picking&&row.reviewArtifact&&<button className="qsub-action qsub-primary" type="button" aria-haspopup="dialog" onClick={()=>{
+          const selection=selectResultReview({snapshot,taskId:task.id,artifactId:row.reviewArtifact});
+          if(selection)inspect(selection);else openTask(task.id);
+        }}>去验收<Icon name="arrow-right" size={14}/></button>}
+        {!manage&&!picking&&!row.reviewArtifact&&<ProgressButton notes={notes} onOpenNote={openNote} projects={[snapshot]} origin={{kind:'project'}} initial={{projectId,taskId:task.id}}/>}
+        {!manage&&!picking&&progressNote&&<button type="button" onClick={()=>openNote(progressNote)} title="打开最新进展对应的笔记">
           <Icon name="pencil" size={13}/>进展笔记</button>}
-        {source && <button type="button" onClick={()=>openNote(source.noteId,source.todoId,source.lineIndex,source.selection?.quote,source.selection)}>
+        {!manage&&!picking&&source&&<button type="button" onClick={()=>openNote(source.noteId,source.todoId,source.lineIndex,source.selection?.quote,source.selection)}>
           <Icon name="bookmark" size={13}/>{progressNote?'任务来源':'回到笔记'}</button>}
         {!picking && !manage && personal && !done && <button type="button" className="qsub-action" disabled={busy} onClick={()=>progress(row,state?.status==='running'?'paused':'running')}>
           {state?.status==='running'?'暂停':state?.status==='paused'?'继续':'开始'}</button>}
         {!picking && !manage && !done && owner==='agent' && planned && !task.sessionIds.length && !state?.activeRunId && runtime.dispatchProjectTask &&
           <button type="button" className="qsub-action" disabled={busy} onClick={()=>void perform(()=>runtime.dispatchProjectTask!(projectId,task.id,planned))}><TaskOwnerMark snapshot={snapshot} id={planned} size={15}/>交给 {agent}</button>}
-        {!picking&&!manage&&!done&&<TaskDispositionButton snapshot={snapshot} taskId={task.id} disabled={busy}/>}
+        {manage&&!done&&<TaskDispositionButton snapshot={snapshot} taskId={task.id} disabled={busy}/>}
         {manage && state && startableSplit(snapshot,task.id) && <>
           <button disabled={busy} aria-label={'编辑 '+task.title} type="button" onClick={()=>edit({mode:'task',scope:current.id,id:task.id,version:state.version,value:task.title,goal,agentId:planned})}><Icon name="pencil" size={14}/>编辑</button>
           {removing===task.id?<><button disabled={busy} type="button" onClick={()=>remove(undefined)}>取消</button>
@@ -165,7 +178,9 @@ export function ProjectSubprojects({snapshot,initial,openTask,openNote,notes}:Pr
       </div>
     </li>;
   }
-  return <section ref={anchor} aria-label="子项目" className="qsub">
+  const total=loose.length+groups.reduce((n,g)=>n+g.total,0);
+  const completed=loose.filter(row=>row.done).length+groups.reduce((n,g)=>n+g.done,0);
+  return <><section ref={anchor} aria-label="子项目" className="qsub">
     <header>
       <h2><Icon name="folder" size={19}/>子项目 {groups.length>0&&<small>{groups.length}</small>}</h2>
       <button type="button" disabled={busy} onClick={()=>start(snapshot)}><Icon name="ask-ai" size={15}/>拆子项目</button>
@@ -174,15 +189,15 @@ export function ProjectSubprojects({snapshot,initial,openTask,openNote,notes}:Pr
     <OutlineInbox projects={[snapshot]}/>
     <ReviewSplitTasks snapshot={snapshot} openNote={openNote}/>
     {draft?.mode==='add' && input()}
-    {current && <>
-      <div className="qsub-list" role="group" aria-label="选择子项目">
-        {groups.map(g=><button type="button" key={g.id} aria-pressed={current.id===g.id} disabled={busy}
-          onClick={()=>{select(g.id);edit(undefined);remove(undefined);setError('');setManage(false);pick(false);check([]);setBatch('');}}>
+    {!!groups.length&&<div className="qsub-list" role="group" aria-label="选择子项目">
+      {[{id:undefined,name:'全部任务',total,done:completed,running:0},...groups].map(g=>
+        <button type="button" key={g.id??'all'} aria-pressed={current?.id===g.id} disabled={busy} onClick={()=>switchGroup(g.id)}>
           <strong>{g.name}</strong>
-          <span>{g.done} / {g.total} 已完成{g.running>0 && <small>{g.running} 进行中</small>}</span>
+          <span>{g.done} / {g.total} 已完成{g.running>0&&<small>{g.running} 进行中</small>}</span>
           <i><i style={{width:(g.total?100*g.done/g.total:0)+'%'}}/></i>
         </button>)}
-      </div>
+    </div>}
+    {current&&<>
       <header className="qsub-current">
         <h3>{current.name}<small>{current.total} 项任务</small></h3>
         {!manage && (picking||ready.length>1) && <button disabled={busy} type="button"
@@ -207,5 +222,8 @@ export function ProjectSubprojects({snapshot,initial,openTask,openNote,notes}:Pr
       {current.total>0?<ul aria-label={current.name+'的任务'}>{current.tasks.map(renderRow)}</ul>:<p>添加任务并选择负责人，或在「管理」里移入已有任务。</p>}
     </>}
     {error&&<p role="alert">{error}</p>}
-  </section>;
+  </section>
+  {children(!current)}
+  {review&&<SelectedResultDialog snapshot={snapshot} selection={review} close={()=>inspect(undefined)} onOpenSource={()=>openTask(review.taskId)}/>}
+  </>;
 }

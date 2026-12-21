@@ -17,6 +17,13 @@ import { emptyKnowledge, KNOWLEDGE_FILES, KNOWLEDGE_STORAGE_KEY, locateSelection
 const changed = 'quandeck:personal-knowledge';
 let mutationTail: Promise<void> = Promise.resolve();
 
+export function markNoteReceiptsRead(noteId:string,ids:string[]){
+  return mutateKnowledge(library=>{
+    const note=library.notes.find(n=>n.id===noteId);
+    if(note)note.readReceiptIds=[...new Set([...(note.readReceiptIds??[]),...ids])];
+  });
+}
+
 export async function readKnowledge() {
   const host = desktopHost();
   if (host?.readKnowledge) return parseKnowledge(await host.readKnowledge());

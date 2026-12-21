@@ -14,6 +14,10 @@ export interface CloseoutEntry {
 }
 export interface TaskCloseout { root: CloseoutEntry; children: CloseoutEntry[]; quiet: boolean; done: boolean; }
 
+export function reviewableArtifact(state?:TaskCloseout){
+  return state?.root.pending&&!state.root.needsUpdate?state.root.artifactId:undefined;
+}
+
 const labels: Record<CollaborationTask['status'],string> = {
   draft:'草稿',ready:'待推进',running:'进行中',blocked:'等待条件',paused:'已暂停',in_review:'待验收',done:'已记录完成',failed:'执行失败',cancelled:'已取消',
 };

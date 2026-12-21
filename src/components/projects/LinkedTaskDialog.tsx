@@ -1,6 +1,6 @@
 import { resultReceiptId } from '../../data/noteReceipts';
 import { interruptedDispatch } from '../../data/taskClosure';
-import { mutateKnowledge } from '../../data/knowledgeStore';
+import { markNoteReceiptsRead } from '../../data/knowledgeStore';
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { ProjectSpaceTaskDrawer } from '../../../ui/workbench/ProjectSpaceTasks';
 import { buildProjectBranches } from '../../data/projections/projectBranches';
@@ -42,10 +42,7 @@ export function LinkedTaskDialog({target,projects,onClose,onAttention,onOpenNote
     onArtifact={setArtifact} onReadResult={record=>{
       if(!scope.originNoteId)return;
       const id=resultReceiptId(scope.projectId,scope.taskId,record);
-      void mutateKnowledge(library=>{
-        const note=library.notes.find(n=>n.id===scope.originNoteId);
-        if(note && !note.readReceiptIds?.includes(id))note.readReceiptIds=[...(note.readReceiptIds??[]),id];
-      }).catch(()=>toast('已读标记未保存。','error'));
+      void markNoteReceiptsRead(scope.originNoteId,[id]).catch(()=>toast('已读标记未保存。','error'));
     }}
     resultId={scope.resultId} inlinePermissions onShowTask={()=>setScope({projectId:scope.projectId,taskId:scope.taskId})}
     onOpenNote={(...args)=>{onClose();onOpenNote(...args);}} onAttention={id=>{onClose();onAttention(id);}}/>;

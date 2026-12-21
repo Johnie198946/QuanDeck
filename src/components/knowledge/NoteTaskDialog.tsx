@@ -58,7 +58,7 @@ function readPreference(key:string): SendPreference | undefined {
   } catch { /* Storage can be unavailable in private browsing. */ }
 }
 
-export interface NoteSendReceipt { projectId:string; taskId:string; message:string; acknowledged?:boolean; openGroup?:boolean }
+export interface NoteSendReceipt { projectId:string; taskId:string; message:string; acknowledged?:boolean; openGroup?:boolean; linked?:boolean }
 const lastDestinationKey = 'quandeck.note-dispatch.last-destination.v1';
 
 export function NoteTaskDialog({ source, onDispatched, onOpenTask, onClose }: { source: NoteTaskSource; onDispatched?: (receipt:NoteSendReceipt) => void; onOpenTask: (task: { projectId:string; taskId:string }) => void; onClose: () => void }) {
@@ -379,7 +379,7 @@ export function NoteTaskDialog({ source, onDispatched, onOpenTask, onClose }: { 
       } else if (result.ok && !agentId) { try { localStorage.removeItem(preferenceKey); } catch { /* optional local preference */ } }
       const message = result.message || '请打开任务查看当前进展。';
       if (result.ok && (analyzeOnArrival || result.dispatchMode !== 'conflict')) {
-        let acknowledgement = agentId ? agentLabel + ' 已受理，结果会回到这条笔记。' : '仅保存任务，尚未派发。';
+        let acknowledgement = agentId ? '任务已保存，等待执行回执。' : '仅保存任务，尚未派发。';
         if (agentId && (result.deferred || result.dispatchMode === 'split' || result.dispatchMode === 'joined' || result.dispatchMode === 'existing')) acknowledgement = message;
         if (analyzeOnArrival) acknowledgement = scheduleLater ? '已安排任务，正在准备项目分析。' : '任务已保存，项目分析会出现在帮你管。';
         if (manual) acknowledgement='已记到帮你管，由我完成。';
@@ -388,8 +388,10 @@ export function NoteTaskDialog({ source, onDispatched, onOpenTask, onClose }: { 
           const projects = await api.listProjects().catch(() => []);
           const session = projects.find(project=>project.project.id===id)?.sessions[result.sessionId];
           acknowledged = session?.taskId===result.taskId && session.dispatchPhase==='acknowledged';
+          if(acknowledged&&!['existing','joined','split'].includes(result.dispatchMode??''))
+            acknowledgement=agentLabel+' 已受理，结果会回到这条笔记。';
         }
-        if (onDispatched) onDispatched({projectId:id,taskId:result.taskId,message:acknowledgement,acknowledged,openGroup:manual && !!scopeName.trim()});
+        if (onDispatched) onDispatched({projectId:id,taskId:result.taskId,message:acknowledgement,acknowledged,linked:result.dispatchMode==='existing'||result.dispatchMode==='joined',openGroup:manual && !!scopeName.trim()});
         else { toast(acknowledgement); onClose(); }
       } else {
         setSent({projectId:id,taskId:result.taskId,title:result.ok ? '需要确认分工' : '派发需要处理',

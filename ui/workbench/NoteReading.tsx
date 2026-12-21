@@ -15,7 +15,7 @@ import { FormatGlyph, attachmentFormat } from './collectionPresentation';
 import { memo, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import type { KnowledgeNote, NoteChange } from '../../src/data/knowledgeNotes';
 import { KNOWLEDGE_FILES } from '../../src/data/knowledgeNotes';
-import { mutateKnowledge } from '../../src/data/knowledgeStore';
+import { markNoteReceiptsRead } from '../../src/data/knowledgeStore';
 import { readNoteFilePreview } from '../../src/data/noteFilePreview';
 import { downloadOutputFile, fileSize } from '../../src/data/outputFiles';
 import { isCommentReceipt, isUnreadReceipt, type ReceiptAnchor } from '../../src/data/noteReceipts';
@@ -23,7 +23,7 @@ import type { OutputAttachment, Snapshot } from '../../src/data/types';
 import { DocumentContents } from './DocumentContents';
 import { Icon } from '../../src/components/ui/Icon';
 import { PreviewBody } from '../../src/components/runtime/AttachmentPreview';
-import {noteTaskProgress} from '../../src/components/knowledge/NoteTaskProgress';
+import {noteTaskProgress} from '../../src/data/projections/noteTaskProgress';
 import { NoteReceiptDetails } from '../../src/components/knowledge/NoteReceiptDetails';
 import type { OpenNoteReceipt } from '../../src/components/knowledge/NoteReceiptMarks';
 import type { ScheduleProgress } from '../../src/data/scheduleProgress';
@@ -88,7 +88,9 @@ export function NoteReading({embedded=false,work,workRequest,discussionProjectId
   const returnOnClose=useRef<{focus?:HTMLElement|null;offset?:number}|null>(null);
   const panel=useRef<HTMLDivElement>(null);
   const [target,selectWork]=useState<WorkTarget>();
-  const groups=useMemo(()=>noteWorkGroups(note,projects,anchors),[note,projects,anchors]);
+  const side=useSidebar();
+  const activity=side?.activity;
+  const groups=useMemo(()=>activity?.groups??noteWorkGroups(note,projects,anchors),[activity,note,projects,anchors]);
   const index=useMemo(()=>noteWorkThreads(note,body,work.answers,anchors,groups,work.ideaRuns),[note,body,work.answers,anchors,groups,work.ideaRuns]);
   const thread=target&&index.byId.get(target.id);
   const turn=target?.exact?thread?.turns.find(t=>t.id===target.id):thread?.latest;
@@ -106,7 +108,6 @@ export function NoteReading({embedded=false,work,workRequest,discussionProjectId
   const returnToWork=useRef<HTMLElement|null>(null);
   const [shownReceipt,setShownReceipt]=useState<string>();
   const main=useRef<HTMLDivElement>(null),root=useRef<HTMLDivElement>(null);
-  const side=useSidebar();
   const workVisible=!embedded||!!side?.visible;
   const focusMode=useWritingMode(main);
   const trigger=useRef<HTMLElement|null>(null);
@@ -218,7 +219,7 @@ export function NoteReading({embedded=false,work,workRequest,discussionProjectId
     open:(source:HTMLElement)=>showContext('map',source),
   } : undefined;
   const showingGuide=!!mapView?.place && mapView.presentation!=='map';
-  const runningTasks=useMemo(()=>noteTaskProgress(note.id,anchors,projects),[note.id,anchors,projects]);
+  const runningTasks=useMemo(()=>activity?.running??noteTaskProgress(note.id,anchors,projects),[activity,note.id,anchors,projects]);
   const hasDetail=!!turn||pendingQuestion||target?.id.startsWith('idea:')||target?.id==='new'||target?.id==='annotation'||
     runningTasks.some(t=>target?.id==='progress:'+t.key||target?.id===workTaskKey(t.project.project.id,t.taskId));
   const workDay=scheduleNoteDate(note.id);
@@ -350,10 +351,7 @@ export function NoteReading({embedded=false,work,workRequest,discussionProjectId
   function markReceiptRead(receiptId:string) {
     if (note.readReceiptIds?.includes(receiptId)) return;
     setReceiptError('');
-    void mutateKnowledge(library=>{
-      const saved=library.notes.find(n=>n.id===note.id);
-      if(saved)saved.readReceiptIds=[...new Set([...(saved.readReceiptIds??[]),receiptId])];
-    }).catch(()=>setReceiptError('已读标记未保存。'));
+    void markNoteReceiptsRead(note.id,[receiptId]).catch(()=>setReceiptError('已读标记未保存。'));
   }
   const returnOnToolClose=useRef<{saved:typeof caret.current;previous:HTMLElement|null}|null>(null);
   function close(){

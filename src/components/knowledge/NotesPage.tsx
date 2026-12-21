@@ -2,6 +2,8 @@ import {AnswerSources} from './AnswerSources';
 import {EditScheduleTodo} from '../../../ui/workbench/ScheduleTodoComposer';
 import {scheduleEntries,type AgendaEntry} from '../../data/agendaSchedule';
 import {TaskDispositionDialog} from '../projects/TaskDispositionButton';
+import {noteChatActivity} from '../../data/projections/chatTasks';
+import {taskAppointments} from '../../data/projections/progressTargets';
 import {linkedTasks as taskIndex,canReopenTask,type LinkedTask} from '../../data/projections/taskLinks';
 import {TaskOwnerMark} from '../projects/TaskOwnerMark';
 import {ProjectChoices} from '../projects/ProjectChoices';
@@ -205,7 +207,10 @@ function NoteEditor({ embedded = false, note, library, onOpenWorkspaceSource, pr
   },[agendaReceipt]);
   const [taskSource, setTaskSource] = useState<NoteTaskSource>();
   const ideaRuns=useMemo(()=>ideaRunsForNote(projects,note.id),[projects,note.id]);
-  const [dispatchReceipt,setDispatchReceipt] = useState<NoteSendReceipt>();
+  const [floatingReceipt,setFloatingReceipt] = useState<NoteSendReceipt>();
+  const chatSide=embedded&&side&&!side.travel?side:undefined;
+  const dispatchReceipt=chatSide?.sent??floatingReceipt;
+  const setDispatchReceipt=chatSide?.announce??setFloatingReceipt;
   const [lastTask,setLastTask] = useState<{projectId:string; taskId:string}>();
   const shared=useMemo(()=>taskIndex(projects),[projects]);
   const [workPassage,recallWork]=useState<NoteSelection>();
@@ -238,10 +243,10 @@ function NoteEditor({ embedded = false, note, library, onOpenWorkspaceSource, pr
   const showProjects = new Set(taskLinks.map(task => task.projectId)).size > 1;
 
   useEffect(() => {
-    if (!dispatchReceipt) return;
-    const timer = window.setTimeout(() => setDispatchReceipt(undefined), 12000);
+    if (!floatingReceipt) return;
+    const timer = window.setTimeout(() => setFloatingReceipt(undefined), 12000);
     return () => window.clearTimeout(timer);
-  }, [dispatchReceipt]);
+  }, [floatingReceipt]);
   function taskLink(task: (typeof taskLinks)[number]) {
     return <button className="qd-linked-note-task" type="button" aria-current={task === currentTask ? 'true' : undefined}
       title={'打开任务「'+task.title+'」'} onClick={event => {
@@ -916,10 +921,11 @@ function NoteEditor({ embedded = false, note, library, onOpenWorkspaceSource, pr
     {taskSource && <NoteTaskDialog source={taskSource} onOpenTask={onOpenReceipt} onClose={() => setTaskSource(undefined)}
       onDispatched={receipt => {
         taskSource.fromWork?.onSaved();
-        setTaskSource(undefined);setLastTask(receipt);setDispatchReceipt(receipt);
-        if(readingLayout)showList();
+        setTaskSource(undefined);setLastTask(receipt);
+        if(chatSide)chatSide.dispatched(receipt);
+        else {setFloatingReceipt(receipt);if(readingLayout)showList();}
       }} />}
-    {dispatchReceipt && <div className="qd-note-send-receipt" role="status">
+    {!chatSide && dispatchReceipt && <div className="qd-note-send-receipt qd-floating-receipt" role="status">
       <span data-acknowledged={dispatchReceipt.acknowledged || undefined}>{dispatchReceipt.message}{dispatchReceipt.acknowledged && <span className="qd-note-ack" role="img" aria-label="已收到受理回执" title="已收到受理回执"><Icon name="check" size={12}/></span>}</span>
       <button type="button" onClick={() => onOpenReceipt(dispatchReceipt)}>{dispatchReceipt.openGroup?'查看子项目':'打开任务继续反馈'}</button>
       <button data-qd-dismiss type="button" aria-label="关闭发送回执" onClick={()=>setDispatchReceipt(undefined)}><Icon name="close" size={14}/></button>
@@ -1279,6 +1285,11 @@ export function NotesWorkspace({ onDesk,noteIndex, library, onOpenWorkspaceSourc
     window.scrollTo(0, 0);
   }
   const unified=reviewLayout&&!isAnalysisNoteId(chosen.id)&&!isProjectWorkingNote(chosen);
+  const activity=useMemo(()=>{
+    if(!unified||!inEditor||chosen.studio?.kind==='travel')return;
+    const data=noteChatActivity(chosen,projects,receipts.get(chosen.id)??[]);
+    return {...data,appointments:data.rows.length?taskAppointments(projects,library.notes,today.getTime()):undefined};
+  },[unified,inEditor,chosen,projects,receipts,library.notes,today]);
   const noteEditor=<NoteEditor embedded={unified} initialAnswerId={sourceNote?.noteId === chosen.id ? sourceNote.answerId : chosen.id === target ? answerId : undefined} answerPassage={sourceNote?.noteId === chosen.id ? answerPassage : undefined} library={library} onOpenWorkspaceSource={onOpenWorkspaceSource} projects={projects} key={chosen.id} linkedTasks={tasksByNote.get(chosen.id)} receiptAnchors={receipts.get(chosen.id)} onOpenReceipt={onOpenReceipt} selection={sourceNote?.noteId === chosen.id && !sourceNote.answerId ? sourceNote.selection : chosen.id === target ? selection : undefined} targetTodo={chosen.id === target ? todoId : undefined} targetLine={chosen.id === target ? lineIndex : undefined} quote={chosen.id === target ? quote : undefined} note={chosen} isSaved={saved.has(chosen.id)}
     initialDraft={staged?.note.id===chosen.id?staged.draft:undefined} onSaved={setLatest}/>;
   const preferred=!chosen.studio||!saved.has(chosen.id)||!!sourceNote||
@@ -1304,7 +1315,7 @@ export function NotesWorkspace({ onDesk,noteIndex, library, onOpenWorkspaceSourc
     /> : unified ?
       <StudioWorkspace key={chosen.id} openNote={openFromLibrary} progressId={chosen.id===target?progressId:undefined}
         openTask={(id,taskId)=>onOpenWorkspaceSource({page:'projects',id,taskId})} notes={library.notes} note={inStudio(chosen)} back={()=>showLibrary(new CustomEvent('return',{detail:chosen.id}))}
-        formatting={{pane:noteEditor,preferred,hasWork,flush:()=>flushDraft(noteDraftSession(chosen,saved.has(chosen.id)),true)}}/> :
+        formatting={{pane:noteEditor,preferred,hasWork,activity,openReceipt:onOpenReceipt,flush:()=>flushDraft(noteDraftSession(chosen,saved.has(chosen.id)),true)}}/> :
       <div className={'qd-knowledge-split qd-notebook' + (reviewLayout ? ' qr-library-editor' : '')}>
       {reviewLayout ? null : <aside className="qd-knowledge-list" aria-label="笔记列表">
         <header className="qd-notes-list-actions">

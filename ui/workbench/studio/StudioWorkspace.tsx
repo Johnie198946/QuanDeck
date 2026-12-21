@@ -162,7 +162,7 @@ function StudioContent({note,notes,back,formatting,openNote}:Tools&{notes:Knowle
       (first.candidates||first.result)?.shape.places.length)go('ideas');
     wasTravel.current=travel;
   },[travel,studio,tab,edit,plan,note.body,go]);
-  const side=useNoteSidebar({note,editing:format&&tab==='body',folded,reveal:openChat,edit:openEdit,
+  const side=useNoteSidebar({formatting,note,editing:format&&tab==='body',folded,reveal:openChat,edit:openEdit,
     revealEditor:compact?()=>hide(true):undefined,
     empty:!formatting.hasWork&&tab==='body',startInChat:!!job||travel||!formatting.hasWork});
   const ask=(mode:StudioMode,q:string,pics?:string[],submission?:StudioSubmission)=>{

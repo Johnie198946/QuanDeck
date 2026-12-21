@@ -1,0 +1,107 @@
+/* The same task update belongs to both conversation layouts. Leave room for
+   the editor when the split view is narrow or the OS uses larger text. */
+.qd-chat-tasks {
+  container:task-updates / inline-size;
+  min-width:0;
+  margin-block:8px 4px;
+  color:var(--qr-copy);
+  font:400 var(--qr-task-body)/1.55 var(--qr-studio-font);
+  letter-spacing:normal;
+}
+.qd-chat-tasks:not(:first-child) {margin-top:22px}
+.qds-work .qd-chat-task {
+  display:grid;
+  grid-template-columns:minmax(0,1fr);
+  gap:6px;
+  padding:14px 16px 11px;
+  border:1px solid var(--qr-hairline);
+  border-radius:14px;
+  background:var(--qr-surface);
+  overflow-wrap:anywhere;
+  color:var(--qr-copy);
+  letter-spacing:normal;
+}
+.qd-chat-task-meta,.qd-chat-task-who,.qd-chat-task-state,.qd-chat-task-actions {
+  display:flex;
+  min-width:0;
+  align-items:center;
+  gap:6px;
+  font:500 var(--qr-task-caption)/1.5 var(--qr-studio-font);
+  color:var(--qr-muted);
+}
+.qd-chat-task-meta {gap:8px;flex-wrap:wrap}
+.qd-chat-task-who {color:var(--qr-copy);font-weight:600}
+.qd-chat-task-who>svg,.qd-chat-path>svg {flex:none}
+.qd-chat-task-state {margin-inline-start:auto;text-align:end}
+.qd-chat-task-state i {height:6px;width:6px;flex:none;border-radius:50%;background:var(--qr-sienna)}
+.qd-chat-task[data-state=attention] .qd-chat-task-state {color:var(--qr-copper);font-weight:600}
+.qd-chat-task[data-state=done] .qd-chat-task-state {color:var(--qr-success)}
+.qds-work .qd-chat-task > button,.qds-work .qd-chat-task-meta button,.qds-work .qd-chat-task-actions>button,.qds-work .qd-chat-tasks .qd-chat-more {
+  display:inline-flex;align-items:center;justify-content:flex-start;gap:6px;
+  min-width:0;max-width:100%;min-height:28px;
+  padding:0;border:0;border-radius:7px;
+  background:none;color:var(--qr-muted);
+  text-align:start;font:500 var(--qr-task-caption)/1.5 var(--qr-studio-font);
+  cursor:pointer;
+}
+.qds-work .qd-chat-task .qd-chat-task-title {
+  display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;
+  min-height:0;justify-self:start;white-space:normal;
+  font:600 var(--qr-task-title)/1.5 var(--qr-studio-font);color:var(--qr-copy);
+}
+.qds-work .qd-chat-task .qd-chat-path {justify-self:start;min-height:24px;gap:4px;margin-top:-4px;font-weight:400}
+.qd-chat-path span {white-space:nowrap;text-overflow:ellipsis;overflow:hidden}
+.qds-work .qd-chat-task .qd-chat-task-preview {
+  display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;
+  margin:2px 0 4px;
+  font:400 var(--qr-task-body)/1.6 var(--qr-studio-font);color:var(--qr-copy);
+}
+.qd-chat-reply {max-height:min(42dvh,360px);overflow:auto;overscroll-behavior:contain;white-space:normal;padding:4px 2px}
+.qd-chat-task .qd-activity-reply {min-width:0;max-width:100%}
+.qd-chat-task-actions .q-work-progress-trigger[data-from=note] span {display:inline}
+.qd-chat-task-actions .qr-reply-actions {margin-inline-start:auto}
+.qd-chat-task-actions {gap:5px 8px;margin-top:4px;flex-wrap:wrap;font-variant-numeric:tabular-nums}
+.qds-work .qd-chat-task-actions .qn-work-schedule {padding:2px 6px;margin-inline-start:-6px;white-space:normal}
+.qds-work .qd-chat-task-actions :is(.qd-chat-next,.q-work-progress-trigger) {
+  margin-inline-start:auto;min-height:30px;padding:3px 8px;margin-inline-end:-6px;
+  color:var(--qr-copy);font-weight:600;
+}
+.qds-work .qd-chat-task :is(.qd-chat-task-title,.qd-chat-dismiss,.qd-chat-path,.qn-work-schedule,.qd-chat-next,.q-work-progress-trigger):where(:hover,:focus-visible),.qds-work .qd-chat-tasks .qd-chat-more:hover {color:var(--qr-ink);background:var(--qr-hover)}
+.qds-work .qd-chat-task :is(.qd-chat-path,.qd-chat-task-title):hover {color:var(--qr-ink);background:transparent;text-decoration:underline;text-underline-offset:3px}
+.qds-work .qd-chat-task-actions .qd-chat-next[data-primary] {color:var(--qr-surface);background:var(--qr-ink);padding-inline:12px;margin-inline-end:0}
+.qds-work .qd-chat-task-actions .qd-chat-next[data-primary]:hover {background:var(--qr-copy)}
+.qds-work .qd-chat-task .qd-chat-dismiss {justify-content:center;min-height:26px;width:26px;margin:-3px -6px -3px -3px}
+.qds-work .qd-chat-tasks .qd-chat-more {width:100%;padding:5px 0;min-height:36px;margin-bottom:6px}
+.qd-chat-more span {color:var(--qr-copper)}
+.qd-chat-more svg:last-child {margin-inline-start:auto}
+.qd-chat-more[aria-expanded=true] svg:last-child,.qd-chat-next[aria-expanded=true] svg,.qd-chat-fold {rotate:180deg}
+.qd-chat-other:not([hidden]) {display:grid;gap:10px;margin-bottom:10px}
+.qd-chat-other[hidden] {display:none}
+.qds-work .qd-chat-task.qd-chat-ack {display:flex;align-items:center;flex-wrap:wrap;font-size:var(--qr-task-caption)}
+.qds-work :is(.qd-chat-task,.qd-chat-tasks) button:focus-visible {outline:2px solid var(--qr-ink);outline-offset:3px}
+@container task-updates (max-width:300px) {
+  .qds-work .qd-chat-task {padding:11px 12px 9px;gap:5px}
+  .qd-chat-task-meta {gap:6px}
+  .qd-chat-task-state {max-width:100%;white-space:normal}
+  .qd-chat-deadline {order:1;flex-basis:100%}
+}
+
+.qd-chat-linked {font-size:var(--qr-task-caption);color:var(--qr-muted)}
+.qd-chat-other:not([hidden]) {
+  max-height:180px;overflow:auto;gap:0;overscroll-behavior:contain;
+  border-block:1px solid var(--qr-hairline);
+}
+.qds-work .qd-chat-other button {
+  display:grid;grid-template-columns:minmax(0,1fr) auto;gap:12px;padding:8px;align-items:center;
+  text-align:left;cursor:pointer;border-radius:8px;font:500 var(--qr-task-body)/1.5 var(--qr-studio-font);
+}
+.qds-work .qd-chat-other button:hover {background:var(--qr-hover)}
+.qd-chat-other button>span:first-child,.qd-chat-other small,.qd-chat-compact b {
+  display:block;min-width:0;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;
+}
+.qd-chat-other small,.qd-chat-other button>span:last-child {font-size:var(--qr-task-caption);font-weight:400;color:var(--qr-muted)}
+.qd-chat-other button>span[data-attention] {color:var(--qr-copper)}
+.qds-work .qd-chat-tasks .qd-chat-compact {white-space:nowrap}
+.qd-chat-compact b {margin-right:auto;font-weight:500;color:var(--qr-copy)}
+.qd-chat-compact svg {flex:none}
+.qd-chat-compact svg:last-child {margin-left:0}

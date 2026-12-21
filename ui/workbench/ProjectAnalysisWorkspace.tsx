@@ -302,7 +302,7 @@ export function ProjectAnalysisWorkspace({projectId, onBack, renderEditor, onOpe
         </AnalysisHeaderTarget.Provider>
       </div>
       <div className="qpa-conversation-pane" hidden={editingNote}>
-        <ProjectAnalysisChat key={projectId} snapshot={snap} branches={branches} ready={ready} starting={starting} onStartAnalysis={startAnalysis}
+        <ProjectAnalysisChat key={projectId} snapshot={snap} branches={branches} ready={ready} starting={starting} created={arrival?.taskIds} onStartAnalysis={startAnalysis}
           travelOpen={collection!==undefined && travelOpen}
           onOpenCollection={(entry,trigger)=>{collectionTrigger.current=trigger;setCollectionDraft(entry);}}
           onEditAnalysis={()=>setEditingNote(true)} onOpenTask={(id,itemId)=>{

@@ -4,9 +4,9 @@ import type {KnowledgeLibrary} from '../knowledgeNotes';
 import type {Snapshot,OutputAttachment} from '../types';
 import {businessTasks} from '../businessTasks';
 import {homeBoardCards,boardStates} from './homeBoardData';
-import {progressOccurrences} from './progressTargets';
+import {appointmentsByTask,progressOccurrences} from './progressTargets';
 import {associationScope,progressByTask,taskForTodo} from './projectProgress';
-import {taskCloseouts} from '../taskCloseout';
+import {reviewableArtifact,taskCloseouts} from '../taskCloseout';
 import {projectProfile} from '../projectUnderstanding';
 import {noteDefaultDelivery,noteReplyDelivery} from '../noteRequirement';
 import {taskDependencyReady} from '../collaboration';
@@ -102,13 +102,14 @@ export function managementOverview(snapshot:Snapshot,library:KnowledgeLibrary){
       remaining:state?.root.remaining,block:record?.blockReason,manualClosure:task?.manualClosure,
       children:card.steps.map(s=>({title:s.title,state:s.state})),outcome:state?.root.needsUpdate?undefined:card.noteResult?.text,
     };
-    const reviewArtifact=state?.root.pending&&!state.root.needsUpdate&&!task?.manualClosure?state.root.artifactId:undefined;
+    const reviewArtifact=reviewableArtifact(state);
     return [{key:card.key,title:card.title,result,reviewArtifact,taskId:task?.id,files,status,state:card.state,
       milestone:!!lane?.milestone,owner:card.ownerName,group:card.subproject,latest,
       due:deadline,at:[card.at,latest?.at??''].sort().at(-1)!,needsAttention,evidence}];
   });
-  const appointments=progressOccurrences([snapshot],notes)
-    .filter(o=>o.slot.projectId===project.id&&!o.slot.taskId&&o.entry.association);
+  const occurrences=progressOccurrences([snapshot],notes);
+  const byTask=appointmentsByTask(occurrences);
+  const appointments=occurrences.filter(o=>o.slot.projectId===project.id&&!o.slot.taskId&&o.entry.association);
   const done=rows.filter(r=>r.state==='done').length;
   const groups=new Map<string,{name:string;done:number;total:number}>();
   for(const row of rows){
@@ -138,7 +139,7 @@ export function managementOverview(snapshot:Snapshot,library:KnowledgeLibrary){
         files:[],body:JSON.stringify({impact,action,owner,due,resolution,task:task?.title})};
     }),
   ];
-  return {info,log,groups:[...groups.values()],rows,appointments,projectFiles,sources};
+  return {info,log,groups:[...groups.values()],rows,appointments,byTask,projectFiles,sources};
 }
 export type ManagementOverview=ReturnType<typeof managementOverview>;
 

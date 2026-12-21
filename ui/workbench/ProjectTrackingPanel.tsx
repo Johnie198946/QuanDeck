@@ -15,6 +15,9 @@ import type {Snapshot} from '../../src/data/types';
 import {OutcomeSwitch} from './OutcomeSwitch';
 import {SelectedResultDialog,selectResultReview,type ResultReviewSelection} from './ResultReviewEntry';
 import {ProjectMaterialActions} from './ProjectMaterialActions';
+import {ProjectScheduleButton} from './ScheduleTodoComposer';
+import {taskKey} from '../../src/data/workNote';
+import {taskDeadline} from '../../src/data/projections/projectProgress';
 import {ProjectSpacePlanning} from './ProjectSpacePlanning';
 import {logIcons} from './ProjectLogDialog';
 
@@ -82,8 +85,10 @@ export function ProjectTrackingPanel({snapshot,agenda,model,view,show,onTask,onP
             <TaskOwnerMark snapshot={snapshot} task={r.taskId?snapshot.tasks[r.taskId]:undefined} agent={r.owner!=='我'&&r.owner!=='待分派'} size={14}/>
             {r.owner}{r.group&&<span>{r.group}</span>}
             {r.taskId&&branches.has(r.taskId)?<button type="button" aria-label={'排期与里程碑 · '+r.title}
-              title="修改日期、优先级和里程碑" onClick={()=>plan(r.taskId)}><Icon name="calendar" size={13}/>
-              {r.date?r.date.slice(5).replace('-','/'):'排期'}</button>:r.date&&<span>{r.date}</span>}
+              title="修改日期、优先级和里程碑" onClick={()=>plan(r.taskId)}><Icon name="pin" size={13}/>
+              {r.date&&taskDeadline(snapshot,snapshot.tasks[r.taskId])?r.date.slice(5).replace('-','/')+' 截止':'排期'}</button>:r.date&&<span>{r.date}</span>}
+            {r.taskId&&r.open&&<ProjectScheduleButton project={snapshot} taskId={r.taskId}
+              appointments={model.byTask.get(taskKey(snapshot.project.id,r.taskId))}/>}
             {r.milestone&&<strong>里程碑</strong>}
             {r.evidence.priority&&<span>{r.evidence.priority}</span>}
           </div>

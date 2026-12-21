@@ -14,17 +14,17 @@ import { useReadingDetail } from '../../../ui/workbench/ReadingDetailContext';
 import { useEffect, useLayoutEffect, useRef, useState, type RefObject } from 'react';
 import type { Snapshot } from '../../data/types';
 import { NoteReceiptDetails } from './NoteReceiptDetails';
-import { noteTaskProgress } from './NoteTaskProgress';
+import { noteTaskProgress } from '../../data/projections/noteTaskProgress';
 import { ActiveProgress } from '../ui/ActiveProgress';
 import { createPortal } from 'react-dom';
 import {ReadingAnswerMessage} from '../../../ui/workbench/ReadingUpdateEntry';
 import { isCommentReceipt, isUnreadReceipt, receiptSelection, unreadReceiptCount, type NoteReceipt, type ReceiptAnchor } from '../../data/noteReceipts';
-import { mutateKnowledge } from '../../data/knowledgeStore';
+import { markNoteReceiptsRead } from '../../data/knowledgeStore';
 import { resolveNoteRange } from './noteSelectionRange';
 import { Icon } from '../ui/Icon';
 import './note-receipts.css';
 
-export type OpenNoteReceipt = (row:Pick<NoteReceipt,'projectId'|'taskId'|'itemId'|'resultId'|'attentionId'|'entry'> & {openGroup?:boolean;originNoteId?:string}) => void;
+export type OpenNoteReceipt = (row:Pick<NoteReceipt,'projectId'|'taskId'|'itemId'|'resultId'|'attentionId'|'entry'> & {openGroup?:boolean;originNoteId?:string;reviewArtifact?:string}) => void;
 interface Props {
   projects: Snapshot[];
   sheet: RefObject<HTMLElement | null>;
@@ -356,10 +356,7 @@ export function NoteReceiptMarks({projects,sheet,body,indexed,noteId,anchors=noA
   async function acknowledge(ids:string[]) {
     try {
       setError('');
-      await mutateKnowledge(library=>{
-        const note=library.notes.find(n=>n.id===noteId);
-        if(note)note.readReceiptIds=[...new Set([...(note.readReceiptIds ?? []),...ids])];
-      });
+      await markNoteReceiptsRead(noteId,ids);
     }catch{setError('已读标记未保存。');}
   }
 

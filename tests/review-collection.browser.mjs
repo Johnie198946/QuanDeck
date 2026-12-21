@@ -269,7 +269,10 @@ try{
     });
   });
   await execution.getByText('核对图例出处 · 本轮已完成 1/2 步',{exact:true}).waitFor();
-  assert.equal(await execution.locator('li').count(),2);
+  assert.equal(await execution.locator('li:visible').count(),1);
+  await execution.getByText('此前 1 条进展',{exact:true}).click();
+  assert.equal(await execution.locator('li:visible').count(),2);
+  await execution.getByRole('button',{name:/写日程|管理日程|调整日程/}).waitFor();
   await page.evaluate(async()=>{
     const {localDataSource}=await import('/src/data/repository.ts');
     const board=(await localDataSource.listProjects()).find(project=>project.project.name==='交付体验项目');
