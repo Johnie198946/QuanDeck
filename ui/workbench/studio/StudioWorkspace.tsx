@@ -201,11 +201,11 @@ function StudioContent({note,back,formatting,openNote}:Tools){
     if(seenPlan.current===studio.activePlanId)return;
     seenPlan.current=studio.activePlanId;
     if(!filled)return;
-    notice('已填入 '+(filled.filledDays??plan!.days.length)+' 天行程，可在行程页撤销');
+    notice('已写入行程，可在行程页撤销');
     if(['ideas','explore','saved','schedule'].includes(tab)&&!edit&&!picker&&!sheet){
       selectDay(0);go('schedule');
     }
-  },[studio.activePlanId,filled,notice,plan,tab,edit,picker,sheet,selectDay,go]);
+  },[studio.activePlanId,filled,notice,tab,edit,picker,sheet,selectDay,go]);
   const name=note.title||'未命名笔记';
   const latest=[...studio.turns].reverse().find(t=>t.applied);
   const items=travel?[...travelTabs,...(completed||studio.generated||studio.fromExisting||tab==='body'?['body' as const]:[]),

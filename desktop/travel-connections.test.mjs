@@ -31,6 +31,17 @@ test('shared terminals use the operator from explicit directions without disclos
   rail[6]='选停靠机场的京急上行列车。';
   assert.equal(dest(resolve(null)),'羽田空港第3ターミナル(京急)');
 });
+test('a saved landmark keeps its ticket check when the place also has a generic category',()=>{
+  const row=['10:00','10:50','visit','参观山海寺','','山海寺','参观','p1'];
+  const shape={start:day,places:[['p1','山海寺','海湾','景点']],days:[{events:[row]}]};
+  const tasks=budgetTasks(shape,{});
+  assert.deepEqual(tasks.map(t=>[t.key,t.category,t.label]),[['d1_1','ticket','山海寺']]);
+  assert.deepEqual(readBudget({},tasks,{}).prices,[]);
+  row[5]=shape.places[0][1]='山海寺路';
+  assert.deepEqual(budgetTasks(shape,{}),[]);
+  row[5]=shape.places[0][1]='古庙（正门）';
+  assert.equal(budgetTasks(shape,{})[0].category,'ticket');
+});
 test('platform entry for photography is priced separately from a ride',()=>{
   const row=['10:00','10:50','visit','拍火车','東駅','東駅','核对进站条件','','','reference','入站费用待查',''];
   const shape={start:day,places:[],profiles:[],sources:[],days:[{events:[row]}]};

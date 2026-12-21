@@ -89,7 +89,7 @@ export function budgetTasks(shape,ground,{total=shape.days.length,flexible=false
         add(i,k,mode==='flight'?'flight':'ride',a+' → '+b,[row[0],row[1],mode,title,fare].join(' '),{mode,refs:refs(shape,ids)});
       }else if(mode==='visit'&&((admission.test(title+' '+fare)&&tariff.test(fare))||
         !housekeeping.test(title)&&(paidVisit.test(title+' '+fare)||
-          /[寺庙](?:[（(]|$)|寺庙|宫殿|王宫|古迹|遗址|水族馆/.test([b,shape.places?.find(p=>p[0]===pid)?.[3]].filter(Boolean).join(' ')))||
+          [b,shape.places?.find(p=>p[0]===pid)?.[3]].some(s=>s&&/[寺庙](?:[（(]|$)|寺庙|宫殿|王宫|古迹|遗址|水族馆/.test(s)))||
         stationTicket.test(title+' '+fare)&&!/无需|不需|免费|不入站|不进站|站外拍摄|已含/.test(fare))){
         // Ask for the guest rate as part of the overnight stay. Only an
         // explicitly separate bath, tax or other service gets another line.

@@ -5,7 +5,7 @@ import {projectTripNote} from '../src/data/projections/projectSpaceCollection';
 import {itineraryBrief,resumablePlan} from '../src/data/itineraryDraft';
 import {checkProposal,nextProposal} from '../src/data/tripBrief';
 import {fillingItinerary,newStudio,publishGuide,submitStudio,undoFilledItinerary} from '../src/data/studioStore';
-import {planResult,type StudioProgress,type StudioRequest,type StudioResult} from '../src/data/travelStudio';
+import {dateNotice,guideHeader,planResult,type StudioProgress,type StudioRequest,type StudioResult} from '../src/data/travelStudio';
 import {newTripDay,newTripItem,type TripPlan} from '../src/data/tripPlan';
 
 // Exercise the actual note writer, including a lost compare-and-swap, using
@@ -90,6 +90,12 @@ async function run(){
   assert.deepEqual(one.days.map(d=>d.id),initial.projectTripPlan.days.map(d=>d.id));
   assert.equal(one.preface,initial.projectTripPlan.preface);
   assert.deepEqual(one.ideas,initial.projectTripPlan.ideas);
+  const draft=planResult(read().studio!)!;
+  assert.equal(dateNotice(one,draft),'');
+  assert.equal(guideHeader(one,draft).notice,'');
+  assert.ok(dateNotice({...one,schedule:{...one.schedule!,startDate:'2031-01-02'}},draft));
+  assert.ok(dateNotice({...one,days:one.days.slice(0,1)},draft));
+  assert.ok(dateNotice(one,{...draft,planning:undefined}));
   assert.equal(fillingItinerary(read()),true);
   await assert.rejects(publishGuide(read()),/编排/);
   assert.deepEqual(projectTripNote(library(),'bay')?.projectTripPlan,one);

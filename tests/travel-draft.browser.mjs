@@ -18,8 +18,8 @@ const day=n=>({n,events:[['09:00','10:30','visit',names[n-1],'',names[n-1],'跟�
     ['14:40','16:00','visit','渔港散步','','渔港码头','看渔船归港',''],
   ]:[]],name:n===1?'山顶与渔港':n+' 号游览区',base:'海湾'});
 const gate=()=>Promise.withResolvers();
-const errors=[],jobs=[];
-try{
+async function checkTrip(start){
+  const errors=[],jobs=[];
   const page=await browser.newPage({viewport:{width:1440,height:962},locale:'zh-CN'});
   page.setDefaultTimeout(11000);
   page.on('pageerror',e=>errors.push(e.message));
@@ -88,7 +88,7 @@ try{
     };
   },{k:key,clean});
   await mount();
-  await prompt.fill('我想去海湾玩四天');
+  await prompt.fill('我想去海湾玩四天'+(start?'，2031年1月1日至4日':''));
   await prompt.press('Enter');
   assert.equal(await page.getByRole('dialog',{name:'旅行条件'}).count(),0);
   for(const name of names)await button('想去 · '+name).first().click();
@@ -121,6 +121,7 @@ try{
   const item=one.projectTripPlan.days[0].items[0];
   assert.deepEqual(counts(one),[5,0,0,0]);
   assert.equal(one.projectTripPlan.schedule.dayCount,4);
+  assert.equal(one.projectTripPlan.schedule.startDate,start);
   assert.equal(one.studio.activePlanId,jobs[0].id);
   assert.equal(item.title,names[0]);
   assert.equal(one.body,initial.body);
@@ -130,6 +131,8 @@ try{
   await first.getByText('正在排第 2 天',{exact:true}).waitFor();
   assert.match(await first.innerText(),/已填入 1 \/ 4 天/);
   assert.equal(await button('生成文档').count(),0);
+  assert.equal(await page.getByText(/行程已调整为/).count(),0);
+  assert.equal(await button('按新日期复核').count(),0);
   assert.equal(await schedule.locator('button,.qds-plan-draft').count(),0);
   assert.equal(await page.locator('#qds-article .qds-plan-draft').count(),0);
   assert.equal(await page.locator('.qds-agenda [data-stop]').count(),5);
@@ -171,7 +174,7 @@ try{
   await resume.waitFor();
   await page.reload();
   await page.getByRole('navigation',{name:'主导航'}).getByRole('button',{name:'帮你记',exact:true}).click();
-  await page.getByText(started.title,{exact:true}).first().click();
+  await button(started.title).click();
   await mount(false);
   if(!await resume.isVisible()&&await button('对话').first().isVisible())await button('对话').first().click();
   assert.deepEqual((await read()).projectTripPlan,started.projectTripPlan);
@@ -238,7 +241,7 @@ try{
   await button('采用到行程').click();
   const accepted=await waitNote(n=>n.studio.turns.at(-1)?.applied);
   assert.deepEqual(accepted.projectTripPlan.days.map(d=>d.items[0].title),names);
-  assert.equal(accepted.projectTripPlan.schedule.startDate,undefined);
+  assert.equal(accepted.projectTripPlan.schedule.startDate,start);
   retry.checks.resolve();
   const checked=await waitNote(n=>n.studio.turns.at(-1).result?.planning);
   assert.deepEqual(checked.projectTripPlan,accepted.projectTripPlan);
@@ -250,5 +253,10 @@ try{
   assert.deepEqual(reopened.projectTripPlan,accepted.projectTripPlan);
   assert.deepEqual(reopened.studio.favorites,initial.studio.favorites);
   assert.deepEqual(errors,[]);
-  console.log('Travel draft: chat-only progress, incremental plan, project/calendar/table sync, stable IDs, undo, stop, retry, preview, adoption, costs and reload passed');
+  await page.close();
+  console.log('Travel draft',start||'flexible','chat-only progress, incremental plan, project/calendar/table sync, stable IDs, undo, stop, retry, preview, adoption, costs and reload passed');
+}
+try{
+  await checkTrip();
+  await checkTrip('2031-01-01');
 }finally{await browser.close()}

@@ -534,7 +534,9 @@ export function dayBody(day:TripDay,i:number,start?:string,ledger?:ReturnType<ty
 export function dateNotice(plan:TripPlan,result?:StudioResult){
   if(!result||!plan.schedule?.startDate)return '';
   const date=plan.schedule.startDate;
-  if(date===result.shape.start&&plan.days.length===result.shape.days.length)return '';
+  // A saved prefix already owns the full trip window, including empty days.
+  const duration=result.planning?.total??result.shape.days.length;
+  if(date===result.shape.start&&plan.days.length===duration)return '';
   return '行程已调整为 '+date+' 至 '+travelDay(date,plan.days.length-1)+'。原方案的班次、营业日和预约时间需要重新核对。';
 }
 export function travelStage({studio,projectTripPlan}:Pick<KnowledgeNote,'studio'|'projectTripPlan'>){
