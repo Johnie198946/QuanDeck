@@ -46,8 +46,8 @@ export const projectWithGoal=new RegExp('^(?:请|帮我|请你|给我|麻烦|我
 
 /** Read the requested output before subject words such as 旅游 or 机票.
  * Quoted material, a rejected format and the old half of “把 X 改成 Y” are not commands. */
-export function intentText(text:string){
-  return text.trim().normalize('NFKC').replace(/[《「“‘"][^》」”’"\n]{1,160}[》」”’"]/gu,' ')
+export function intentText(text:string,quote=' '){
+  return text.trim().normalize('NFKC').replace(/[《「“‘"][^》」”’"\n]{1,160}[》」”’"]/gu,quote)
     .replace(/(?:不要|不用|无需|别(?:再|查|做|写|看|给|找|推荐|生成)|不生成|不做|不想|先不|暂不|不需要)[^,。;!?\n]{0,32}?(?=,|。|;|!|\?|只|改成|换成|而是|$)/gu,'')
     .replace(/^[,\s。;!?]+/u,'');
 }

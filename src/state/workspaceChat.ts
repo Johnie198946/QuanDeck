@@ -1,6 +1,6 @@
 import {readKnowledge} from '../data/knowledgeStore';
 import {workspaceExperiences} from '../data/experienceStore';
-import {chatQuery,localZone,todayIn,summaryIntent,referenceIntent} from '../data/chat/query';
+import {chatQuery,localZone,todayIn,summaryIntent,referenceIntent,projectFollowUp} from '../data/chat/query';
 import {requestedChannel,usesPriorMaterial,wantsDocument,type ChatChannel} from '../data/chat/channels';
 import {visibleWorkspace,localDay,type WorkspaceData} from '../data/projections/chatSources';
 import {getScope,readWorkspace,searchWords} from '../data/projections/chatRead';
@@ -87,6 +87,7 @@ function requestScope(input:TurnInput,data:WorkspaceData,previous?:ChatTurn){
     return {...existing?.query,kind:existing?.query?.kind||'general' as const,text:existing?.query?.text||text,focus:focus.map(r=>r.id)};
   }
   const q=chatQuery(text,data.today,existing?.query);
+  if(input.localOnly&&origin?.projectId&&projectFollowUp(text))q.projectIds=[origin.projectId];
   if(q.kind==='management'&&origin?.projectId&&!/全部项目|各个项目|所有项目|跨项目|哪些项目/.test(text))
     q.projectIds=[origin.projectId];
   if(origin?.taskId&&origin.projectId&&/(?:这[个项条]|当[前下]|该|本)(?:子)?任务/.test(text)){
@@ -108,7 +109,7 @@ function requestScope(input:TurnInput,data:WorkspaceData,previous?:ChatTurn){
 // Only the user's instruction can request a lookup, never a reference or saved document.
 export function writingSources(api:WorkdeckDataSource,question:string,projectId?:string){
   const text=question.trim();
-  if(!text||requiresLocalHandling(text)||/不要(?:参考|使用|读取)|不参考|只用(?:本篇|当前|选段)/.test(text))return;
+  if(!text||requiresLocalHandling(text)||projectId&&projectFollowUp(text)||/不要(?:参考|使用|读取)|不参考|只用(?:本篇|当前|选段)/.test(text))return;
   const summary=summaryIntent(text)&&/本[周月年]|今[天日年月]|上[周月年]|最近|这[周月]|过[去往]|跨项目|记录|日报|周报|月报|年报/.test(text);
   const historical=referenceIntent(text)&&/以前|之前|历史|上次|往[年月]|过[往去]|以往|去过|曾经|做过|我记过|已保存|跨项目|我的记录|去[年月]/.test(text);
   const project=requestedChannel(text)==='management'&&
@@ -169,18 +170,25 @@ export async function answerWorkspace(ctx:ChatContext,input:TurnInput):Promise<C
     return reply;
   }
   const command=!input.page&&!input.focus?.length?localCommand(text,origin,previous,input.now):undefined;
+  const scoped=origin?.projectId&&projectFollowUp(input.text);
+  if(scoped&&!input.localOnly&&!input.page&&!input.focus?.length&&!command)
+    throw Error('项目追问的资料范围已变化，请从当前项目重新提问。');
   stage?.('读取最新记录');
   const data=await currentWorkspace(ctx.api,input.now);
   signal.throwIfAborted();
   const call=command&&bindCall(command,text,origin,data);
   const source=call&&sourceRequest(text,call);
+  // Preserve an explicit command's confirmation even when the implied
+  // historical material belongs to the project conversation.
+  if(scoped&&source&&call)return {...commandReply(call),requested:call};
   if(call&&!source)return {...commandReply(call),requested:call};
   // A “use past trips to write a report” command narrows the lookup to past
   // trips. Keep the original requested output when choosing its answer guide.
   const scope=requestScope({...input,text:source||text},data,previous);
   const channel=input.channel||(!scope.parts&&wantsDocument(text)?requestedChannel(text):undefined);
   const query=channel&&!input.page?{...scope,channel}:scope;
-  const reply=await readAndAnswer(data,query,ctx,{...input,text});
+  // Keep the explicit /chat instruction visible to the host's scope check.
+  const reply=await readAndAnswer(data,query,ctx,{...input,text:input.text.trim()});
   const result=attachDraft(reply,call);
   // “根据历史记录写一份研究报告” asks for a reply in this conversation.
   // A suggested destination is never an instruction to open a save dialog.
@@ -235,6 +243,7 @@ async function readAndAnswer(data:WorkspaceData,query:Query,ctx:ChatContext,inpu
         await readExtras(fresh,host,query,signal);
         const verified=await read(query,fresh);
         const current=agentInput(fresh,verified,text,id,prior,canLookup);
+        if(request.originProjectId)current.originProjectId=request.originProjectId;
         if(request.agentConnectionId)current.agentConnectionId=request.agentConnectionId;
         if(request.context)current.context=request.context;
         if(JSON.stringify(verified)!==JSON.stringify(reading)||

@@ -32,7 +32,7 @@ export function workspaceConversation(context:()=>ChatContext|Promise<ChatContex
     const last=previous?.reply;
     const open=text.trim().match(/^(?:请|帮我)*(?:打开|前往|跳转到|查看原文)\s*(?:第\s*)?(\d{1,3})\s*(?:条|个|篇)?(?:来源|原文|记录)[。！]?$/u);
     const more=!!last?.query&&/^(?:请|帮我)*(?:继续查看来源|继续看(?:其余|其他)(?:的)?(?:来源|记录)|下一页(?:来源)?)[。！]?$/u.test(text.trim());
-    const intent=workspaceIntent(text,area,false,previous,recent?.local,channel);
+    const intent=workspaceIntent(text,area,false,previous,recent?.local,channel,origin.projectId);
     const sourceFollow=!!last&&/第\s*[一二三四五六七八九十\d]+\s*(?:条|份|个)来源/.test(text);
     const routed=!!(intent||last&&open||more||sourceFollow);
     if(!retry&&!routed)return;

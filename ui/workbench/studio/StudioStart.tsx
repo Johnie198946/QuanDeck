@@ -92,7 +92,7 @@ export function StudioStart({open,dispatch,onNotes,notes,onAgenda}:{open:(id:str
     const sending=mode!=='record';
     if(sending&&hasSecret(prompt)){toast('内容可能包含凭据，请先移除后再发送。','error');return}
     const creating=primary==='project'||primary==='task';
-    const lookup=(!raw&&draft.action!=='ask'||isLocalOnly(prompt))&&(!compact||creating)&&sending&&workspaceIntent(prompt,'note',false,undefined,false,draft.channel);
+    const lookup=(!raw&&draft.action!=='ask'||isLocalOnly(prompt))&&(!compact||creating)&&sending&&workspaceIntent(prompt,'note',false,undefined,false,draft.channel,draft.work?.owner?.project);
     const reading=lookup&&(lookup.localOnly||i===-1&&!draft.tool&&!trip&&mode!=='write');
     const kind=options[i]?.output;
     if(!reading&&mode!=='record'&&!draft.tool&&kind&&kind!=='travel'){
@@ -131,7 +131,7 @@ export function StudioStart({open,dispatch,onNotes,notes,onAgenda}:{open:(id:str
       // an undecided first message. An explicit trip keeps its direct first batch.
       const undecided=!naturalTrip&&!route?.channel&&!clips.length;
       const interpret=(!compact||undecided)&&!direct&&!trip&&i===-1&&!draft.tool&&route?
-        studioIntent(question,undefined,route,draft.channel):undefined;
+        studioIntent(question,undefined,route,draft.channel,draft.work?.owner?.project):undefined;
       const membership=naturalTrip?draft.work:selection??(direct||(mode==='note'||interpret)&&!!(draft.work||draft.tool)?work:undefined);
       const format=options[i]?.kind??(!direct&&!draft.tool&&!interpret?route?.format:undefined);
       let note=await createStudio(blankNote(),question,!!trip||naturalTrip,direct?'capture':false,

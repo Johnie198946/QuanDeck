@@ -1,4 +1,4 @@
-// A local-only peer copied into a unique temporary profile by project-folders.native.
+// A local-only peer copied into a unique temporary profile by the native project tests.
 // Only the synthetic protocol turn may write, and only below that temporary root.
 import {randomUUID} from 'node:crypto';
 import {writeFileSync, realpathSync} from 'node:fs';
@@ -25,6 +25,22 @@ readline.createInterface({input:process.stdin}).on('line',line=>{
   } else if (message.method==='turn/start') {
     reply({turn:{id:'test-turn'}});
     const prompt=p.input[0].text;
+    if (path.basename(root).startsWith('qd-native-recall-')) {
+      // Retain presence flags only. Never persist a model request or its content.
+      const seen={
+        route:prompt.includes('其余只选类型'),linked:prompt.includes('当前项目记忆'),
+        one:prompt.includes('入口要留出三米过道'),two:prompt.includes('出口需要一条无障碍通道'),
+        follow:prompt.includes('这次还要留意'),fresh:prompt.includes('开馆前还应检查'),
+        latest:prompt.includes('馆长有空了'),private:prompt.includes('私用水壶'),prior:prompt.includes('灯架已经就位'),
+        tentative:prompt.includes('未确认建议'),timeline:prompt.includes('日程时间'),
+      };
+      writeFileSync(path.join(root,'observations.jsonl'),JSON.stringify(seen)+'\n',{flag:'a'});
+      const text=JSON.stringify(seen.route?{route:'note',draft:false,reuse:false}:
+        {answer:seen.linked?'本轮核对结束':'优先留出人员通行空间。'});
+      send({method:'item/completed',params:{threadId:id,item:{type:'agentMessage',id:'result',text}}});
+      send({method:'turn/completed',params:{threadId:id,turn:{id:'test-turn',status:'completed'}}});
+      return;
+    }
     const name=prompt.match(/请生成 HTML 汇报（([一二三四五六])）/u)?.[1];
     const inside=path.basename(root).startsWith('qd-native-folder-') && cwd===process.cwd() &&
       (!p.cwd||p.cwd===cwd) && realpathSync(cwd).startsWith(root+path.sep) && !cwd.includes('Downloads');

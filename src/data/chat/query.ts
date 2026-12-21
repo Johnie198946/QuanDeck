@@ -3,7 +3,7 @@ import {normalizeTimeText, noteTodoTime} from '../noteTodoDue';
 import {dateInZone, nextDate, timeInZone} from '../timeline';
 import {reportRange} from '../workReport';
 import type {Period,Query,ReadKind} from './catalog';
-import {requestedChannel,usesLastAnswer,wantsDocument} from './channels';
+import {intentText,requestedChannel,usesLastAnswer,wantsDocument} from './channels';
 
 // A bare directional verb does not grant access to history. Require a
 // reference to past material or a period, independent of the route or mode of travel.
@@ -13,6 +13,22 @@ const summary=/周报|月报|日报|年报|季报|干过什么|工作(?:总结|�
 export const referenceIntent=(s:string)=>past.test(s)||/工作参考|新(?:的)?(?:工作|项目|方案|任务|行程).{0,12}(?:参考|建议|风格|启发)|参考.{0,12}(?:方案|案例|记录|项目|做法|笔记|资料|旅行|行程|出行|攻略)/u.test(s)||/(?:旅行|出行|行程)参考/u.test(s);
 export const summaryIntent=(s:string)=>summary.test(s)&& !/(?:总结|汇报).{0,3}(?:模板|怎么写|格式|范文)/u.test(s);
 export const travelIntent=(s:string)=>trip.test(s);
+// A time reference is not a request to read the whole workspace. Both chat
+// routing and optional writing references use the same rule, before retrieval.
+// Only the current instruction may widen the scope, never a quoted passage.
+export function projectFollowUp(text:string){
+  // Workspace routing can also match an excerpt or a negated instruction.
+  // They can narrow a request but cannot grant access to another source.
+  if(!referenceIntent(text)&&!/(?:上周|昨天|前几天|上轮|前面|前几次|最近|刚才).{0,12}(?:要求|决定|约定|结论|进展|反馈|讨论|对话|说过|安排)/u.test(text))return false;
+  const s=intentText(text.replace(/\uFFFC/gu,' '),'\uFFFC');
+  if(/^\/(?:chat|工作台)\s/iu.test(s)||/跨项目|全局|工作台|帮你找|笔记库|知识库|收件箱|收藏夹|个人批注|本机记录|来源编号|第\s*[一二三四五六七八九十\d]+\s*(?:条|份|个)来源/u.test(s))return false;
+  if(/(?:我的|所有|全部|各个|别的|其他|其它|类似|不同|另一个|多个|已保存)的?(?:项目|笔记|记录|日程|待办|任务|工作|周报|月报|汇报|对话|资料|附件)/u.test(s))return false;
+  if(/(?:过往|以往|往年|去年|以前|历史)的?(?:项目(?!要求|进展|约定|目标|讨论)|笔记|工作记录|周报|月报|附件)/u.test(s))return false;
+  if(/(?:项目|笔记|任务)\s*\uFFFC|\uFFFC\s*(?:项目|笔记|任务)/u.test(s)&&/(?:查找|查询|搜索|参考|对比|结合|检索|根据)/u.test(s))return false;
+  if(/(?:搜索|查找|查询|检索|搜一下|查看|找找|看看).{0,12}(?:笔记|文件|附件|修改历史|版本|日程表|工作记录)/u.test(s))return false;
+  if(/去过|住过|(?:以前|去年|上次|上回|之前|过往|历史|以往)(?:我|我们)?去|(?:旅行|行程|酒店|航班|出差|出行)记录/u.test(s))return false;
+  return true;
+}
 export const quoted=(s:string)=>Array.from(s.matchAll(/[《「“"]([^》」”"\n]{1,120})[》」”"]/gu),m=>m[1].trim()).filter(Boolean);
 /** A name contained in a longer matched title is not a second target. Keep genuinely ambiguous matches. */
 export function namedRows<T>(rows:T[],label:(row:T)=>string,text:string){

@@ -29,6 +29,7 @@ export { projectAnalysisSchema, readProjectAnalysis } from './projectAnalysis';
 
 export { savedTaskBriefInput } from './taskBrief';
 export { savedProjectBriefInput, savedProjectDiscussion } from './projectBriefAgentInput';
+export { projectFollowUp } from './chat/query';
 export { reconcileRecapRows } from './dailyRecap';
 export { reportNoteEdits } from './knowledgeNotes';
 export { attachDirectNoteReply } from './directNoteReply';

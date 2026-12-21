@@ -2,7 +2,7 @@ import {requestedEdition} from './workBrief';
 import {itineraryAction,tripCollection} from './tripContinuity';
 import {singleStopRequest} from './tripOperations';
 import {editionChannel,channelFormat,intentText,namedDraft,previousChannel,requestedChannel,turnChannel,usesPriorMaterial,wantsDocument,type ChatChannel} from './chat/channels';
-import {referenceIntent,refersToSavedItems,relativeTripReference,summaryIntent} from './chat/query';
+import {projectFollowUp,referenceIntent,refersToSavedItems,relativeTripReference,summaryIntent} from './chat/query';
 import {isFlightQuery} from './receiptFlightResults';
 import {hasSecret} from './chat/privacy';
 import {hasFlightParameters,isTripFlightSearch} from './studioFlights';
@@ -49,13 +49,18 @@ export function plainStudioChat(text:string,studio?:Studio,route=studioRoute(tex
 
 // The draft suggestion is not a decision. Only explicit choices and structured
 // operations skip the model. Never send prior replies or workspace records to it.
-export function studioIntent(text:string,studio:Studio|undefined,route:StudioRoute,selected?:ChatChannel):StudioIntent|undefined{
+export function studioIntent(text:string,studio:Studio|undefined,route:StudioRoute,selected?:ChatChannel,
+  projectId=studio?.work?.owner?.project):StudioIntent|undefined{
   if(selected&&selected!=='travel'||hasSecret(text)||route.mode==='plan'&&(itineraryAction(text,studio?.kind==='travel')||planIntent(intentText(text),true))||
     route.mode==='flights'&&hasFlightParameters(text)||
     route.mode==='write'&&(namedDraft(text,route.channel)||requestedEdition(text,selected)))return;
   // Once the author chose the delivery workflow, ordinary follow-ups already
   // have an editor, action and scope. Do not classify the same job again.
-  if(studio?.kind==='note'&&(studio.work?.production||studio.work?.intake)&&route.mode==='note'&&!selected&&!route.channel)return;
+  if(route.mode==='note'&&!selected&&studio?.kind!=='travel'){
+    if(!route.channel&&(studio?.work?.production||studio?.work?.intake))return;
+    // At Home the user can select a project before the note exists.
+    if(projectId&&projectFollowUp(text)&&!requestedChannel(text))return;
+  }
   const last=studio&&[...studio.turns].reverse().find(t=>!t.workspace&&!t.error&&!t.stopped&&(t.result||t.candidates));
   const channel=last?turnChannel(last):undefined;
   const previous=channel==='travel'?last?.mode==='pictures'?'consult':last?.mode:channel;

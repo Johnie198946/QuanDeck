@@ -95,6 +95,17 @@ try{
     response=request=>advanced(request);
     const verified=await ask('根据以前的项目给我一些工作参考');
     check(verified.provider==='test'&&verified.answer.includes('核对完成'),'unchanged sources survive a background revision');
+    const linked={...origin,projectId:'show'},followText='结合之前的要求，这次还要留意哪几件事？';
+    const beforeFollow=calls.length;
+    for(const text of [followText,'参考上次的反馈，帮我重新安排演示。','结合之前的酒店要求，住哪里合适？']){
+      check(!fresh()({area,origin:linked,text})&&!writingSources(ctx.api,text,'show'),
+        'no global conversation or additional writing lookup for '+text);
+    }
+    const refused=await ask(followText,{origin:linked}).then(()=>false,e=>e.message.includes('资料范围'));
+    check(refused&&calls.length===beforeFollow,'a stale renderer cannot send unrelated sources for a project follow-up');
+    const broader=await ask('根据以前的项目给我一些工作参考',{origin:linked});
+    check(broader.provider==='test'&&broader.answer.includes('核对完成')&&calls.at(-1).originProjectId==='show',
+      'an explicit lookup keeps the originating project when rechecking the request');
     response=request=>advanced(request,true);
     const changed=await ask('根据以前的项目给我一些工作参考').then(()=>false,e=>e.message.includes('资料已更新'));
     check(changed,'changed project sources rejected on reread');

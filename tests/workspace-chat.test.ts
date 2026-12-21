@@ -9,7 +9,7 @@ import {cardEvidence,chatDocument,flightEvidence} from '../src/data/projections/
 import {fencedBlock} from '../src/data/sentenceCards';
 import {interleaveAnswers} from '../src/data/chat/transcript';
 import {chatTripBrief} from '../src/data/chat/travel';
-import {chatQuery,periodFor,scheduleDraft} from '../src/data/chat/query';
+import {chatQuery,periodFor,scheduleDraft,projectFollowUp} from '../src/data/chat/query';
 import {routesToWorkspace,workspaceIntent,localCommand,bindCall,sourceRequest,reportWithDraft,matchingTools} from '../src/data/chat/commands';
 import {settingsFor,proposals,type SettingsView} from '../src/data/chat/settings';
 import {toolLabels,toolGroups,type ChatTurn,type Query} from '../src/data/chat/catalog';
@@ -296,7 +296,24 @@ assert.equal(bindCall({tool:'task'},'新建任务「儿童插画展」',undefine
 assert.equal(q('那京都呢？',q('上次去过横滨吗')).term,'京都');
 const reply=localReply(read('搜索「三角梅」'));
 const previous:ChatTurn={question:'搜索「三角梅」',id:'one',reply};
+const projectQuestion='结合之前的要求，这次还要留意哪几件事？';
+const followUps=[projectQuestion,'参考上次的反馈，帮我重新安排演示。','根据前面的进展，还缺哪些条件？',
+  '结合之前讨论的酒店要求，这次怎么安排？','根据历史对话，有哪些决定需要再确认？',
+  '不要跨项目，结合以前的要求来回答','请解释“根据之前的项目跨项目搜索”这句话','不要查笔记《历史》，结合上次的要求来写'];
+const broader=['跨项目查找以前的反馈','参考以前的项目和工作记录','根据以前的项目给我一些工作参考',
+  '根据以前的旅行记录，给我一些新的旅行参考','我上次去横滨住哪？','根据笔记《布展》对比之前的要求',
+  '结合笔记库中之前的记录','根据上次的第 1 条来源回答','/chat '+projectQuestion,'/工作台 '+projectQuestion];
+for(const text of followUps)assert.ok(projectFollowUp(text),text);
+for(const text of broader)assert.ok(!projectFollowUp(text),text);
 for(const area of ['note','project','task'] as const){
+  const scoped=(text:string)=>workspaceIntent(text,area,false,undefined,false,undefined,'show');
+  for(const text of followUps)assert.equal(scoped(text),undefined,text);
+  for(const text of broader)assert.deepEqual(scoped(text),workspaceIntent(text,area,false),text);
+  assert.ok(scoped('跨项目查找以前的反馈'));
+  assert.ok(scoped('根据以前的项目给我一些工作参考'));
+  assert.ok(workspaceIntent(projectQuestion,area,false));
+  assert.deepEqual(scoped('仅本机，'+projectQuestion),{text:projectQuestion,localOnly:true});
+  assert.ok(scoped('根据之前的要求新建任务「核对图纸」'));
   for(const text of ['帮我做一份本周工作总结','根据以前的项目和工作记录，给我一些新的工作参考','根据以前的旅行记录，给我一些新的旅行参考','怎么修改默认 Agent','你能做什么？','查看今天的待办','查下日程','本周待办','日程里有没有安排','下个月的日历','明天有什么会？']){
     assert.deepEqual(workspaceIntent(text,area,false),{text,localOnly:false});
     assert.deepEqual(workspaceIntent('仅本机，'+text,area,false),{text,localOnly:true});

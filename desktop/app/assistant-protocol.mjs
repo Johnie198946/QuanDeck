@@ -147,13 +147,16 @@ export function workspaceSourceGuard(input,{signal,readKnowledge,project}){
   };
   return current;
 }
-export async function askWorkspaceChat(input,{connection,signal,readKnowledge,project,askAgentPermission,assist,progress}) {
+export async function askWorkspaceChat(input,{connection,signal,readKnowledge,project,projectFollowUp,askAgentPermission,assist,progress}) {
   signal.throwIfAborted();
   if(!connection)return undefined;
   if(!isQuestionRequestId(input?.requestId)||!string(input.question,24000)||!input.question.trim()||
     !string(input.date,20)||!string(input.summary,2000)||input.context!==undefined&&!string(input.context,12000)||
     !list(input.history,8,s=>string(s,2500))||!list(input.tools,120,s=>string(s,100)))
     throw Error('本轮参考资料无效，请缩小范围后重试。');
+  // A stale workspace route must never send a project follow-up with device-wide evidence.
+  if(input.originProjectId&&projectFollowUp?.(input.question))
+    throw Error('项目追问的资料范围已变化，请从当前项目重新提问。');
   const current=workspaceSourceGuard(input,{signal,readKnowledge,project});
   current();
   const prompt=[

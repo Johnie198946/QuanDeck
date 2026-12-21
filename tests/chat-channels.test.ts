@@ -32,6 +32,13 @@ assert.ok(!plainStudioChat('写一份研究报告'));
 assert.ok(!plainStudioChat('你好',study));
 assert.ok(!plainStudioChat('我的安排',linked));
 const interpret=(text:string,studio:Studio=linked,manual?:ChatChannel)=>studioIntent(text,studio,studioRoute(text,studio,manual),manual);
+const inProject={...study,work:{refs:[],owner:{project:'show'}}};
+const priorRequirements='结合之前的要求，这次还要留意哪几件事？';
+assert.equal(interpret(priorRequirements,inProject),undefined);
+assert.equal(studioIntent(priorRequirements,undefined,studioRoute(priorRequirements),undefined,'show'),undefined);
+assert.equal(studioIntent(priorRequirements,undefined,studioRoute(priorRequirements))?.scope,'note');
+assert.equal(interpret(priorRequirements,study)?.scope,'note');
+assert.equal(interpret(priorRequirements,{...linked,work:inProject.work})?.scope,'trip');
 for(const text of ['在港口偷半日闲，最该往哪儿钻','这个航司的生意经行得通吗','谁做第一棒，下一棒由谁接','给投资人一段能听明白的话','两天旅行能带走哪些难忘的印象？']){
   assert.deepEqual(interpret(text),{scope:'trip',previous:'flights'});
 }

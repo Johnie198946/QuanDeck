@@ -1,7 +1,7 @@
 import {toolLabels,toolGroups,type Tool,type ToolCall,type Origin,type ChatTurn,type Query} from './catalog';
 import {reportRange} from '../workReport';
 import {settingsFor,noChange} from './settings';
-import {namedRows,periodFor,todayIn,quoted,referenceIntent,summaryIntent,scheduleDraft,classify,continuesQuery} from './query';
+import {namedRows,periodFor,todayIn,quoted,referenceIntent,summaryIntent,scheduleDraft,classify,continuesQuery,projectFollowUp} from './query';
 import {chatBranches,type WorkspaceData} from '../projections/chatSources';
 import {startsFlightRequest,isFlightQuery} from '../receiptFlightResults';
 import {noteFormats} from '../studioIntents';
@@ -131,11 +131,12 @@ function keepNativeRequest(text:string){
   if(/(?:改成|改为|替换为|翻译成|翻译为|写成|调整|改一下|删去|去掉|补充|完善|修改|更新|优化|移动|增加|插入).{0,20}(?:布局|标题样式|字号|颜色|配色|版式|标点|原文|选段|措辞|字体|行距|表格|背景图|配图|引用格式|脚注|组件|图标|文案|截图|代码|这段|这页|这一版|交付物|上一版)/u.test(instruction))return true;
   return /^(?:请|帮我|再|继续|先)*(?:按|根据|照着)(?:这些|刚才的|我的|所选|这条)?(?:批注|修改意见|截图|标注|反馈|评审意见).{0,32}(?:调整|修改|重新|补充|完善)/u.test(instruction);
 }
-export function workspaceIntent(text:string,area:ConversationArea,selected:boolean,previous?:ChatTurn,wasLocal=false,channel?:ChatChannel){
+export function workspaceIntent(text:string,area:ConversationArea,selected:boolean,previous?:ChatTurn,wasLocal=false,channel?:ChatChannel,projectId?:string){
   const raw=text.trim(),question=raw.replace(localPrefix,'').trim();
   const local=raw!==question;
   if(!local&&!selected&&!hasSecret(raw)&&!/^\/(?:chat|工作台)\s/iu.test(raw)&&keepNativeRequest(raw))return;
   const follow=!!previous?.reply?.query&&continuesQuery(question);
+  if(projectId&&!selected&&!local&&!(follow&&wasLocal)&&!requiresLocalHandling(raw)&&projectFollowUp(question)&&!toolFor(question))return;
   if(local||selected||follow||routesToWorkspace(question,area,channel))return {text:question||'查看全部功能',localOnly:local||wasLocal&&(selected||follow)};
 }
 // Only for classification. A traveller asking how to get there is not

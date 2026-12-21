@@ -77,6 +77,15 @@ function workspaceOptions(){
       output:{answer:'合同已确认 [1]。'},
     })};
 }
+test('a stale workspace request cannot widen project follow-ups to other records',async()=>{
+  const options=workspaceOptions(),seen=[];
+  const ask=question=>askWorkspaceChat({...workspaceInput,originProjectId:'origin-project',question},
+    {...options,projectFollowUp:text=>text==='结合之前的要求继续',assist:req=>{seen.push(req.projectId);return options.assist(req)}});
+  await assert.rejects(ask('结合之前的要求继续'),/资料范围/);
+  assert.deepEqual(seen,[]);
+  await ask('跨项目查找以前的反馈');
+  assert.deepEqual(seen,['origin-project']);
+});
 test('workspace file ownership follows a live origin, never the project mentioned in reference material',async()=>{
   const options=workspaceOptions();
   const calls=[];

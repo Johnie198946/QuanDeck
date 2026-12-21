@@ -1505,13 +1505,13 @@ if (ownsInstance) app.whenReady().then(async () => {
     const askAgentPermission=interactionFor(event);
     if(maintenanceActive)throw Error('正在维护数据，请稍后重试。');
     return assistantRequests.run(event.sender.id,input?.requestId,async signal=>{
-      const {reusableAgentProfiles}=await import('./workdeck-core.mjs');
+      const {reusableAgentProfiles,projectFollowUp}=await import('./workdeck-core.mjs');
       const configured=store.read('quandeck.configured-agents.v1',[]);
       const profiles=reusableAgentProfiles(configured).profiles;
       const connection=input?.agentConnectionId===undefined?
         configuredAnalysisConnection(profiles,service.exportConnections(),store.defaultAgentId()||undefined):
         configuredAnalysisConnection(profiles.filter(p=>p.connectionId===input.agentConnectionId),service.exportConnections());
-      return askWorkspaceChat(input,{connection,signal,askAgentPermission,readKnowledge,
+      return askWorkspaceChat(input,{connection,signal,askAgentPermission,readKnowledge,projectFollowUp,
         project:id=>store.readProject(id),
         assist:(request,progress,options)=>service.runtime.assist(request,progress,options),
         progress:stage=>{
@@ -1549,7 +1549,7 @@ if (ownsInstance) app.whenReady().then(async () => {
     const askAgentPermission=interactionFor(event);
     if(maintenanceActive)throw Error('正在维护数据，请稍后重试。');
     return assistantRequests.run(event.sender.id,input?.requestId,async signal=>{
-      const [{composeStudio},{reusableAgentProfiles,parseWorkAnswer,readCardMedia,readAgentTravelReply,itineraryBrief,operationContext,tripOperationContext,readAlternatives,attachDirectNoteReply}]=await Promise.all([
+      const [{composeStudio},{reusableAgentProfiles,parseWorkAnswer,readCardMedia,readAgentTravelReply,itineraryBrief,operationContext,tripOperationContext,readAlternatives,attachDirectNoteReply,projectFollowUp}]=await Promise.all([
         import('./travel-studio.mjs'),import('./workdeck-core.mjs')]);
       const connection=studioConnection(reusableAgentProfiles);
       const check=input?.workspace&&workspaceSourceGuard(input.workspace,{signal,readKnowledge,project:id=>store.readProject(id)});
@@ -1585,6 +1585,8 @@ if (ownsInstance) app.whenReady().then(async () => {
           throw Error('会话或所属项目已有变化，请从最新笔记重新发送。');
       }
       const scopeRevision=studio?.membershipRevision??0;
+      if(owner&&input.workspace&&projectFollowUp(input.question))
+        throw Error('项目追问不能附加工作台记录，请从当前项目重新提问。');
       const briefRevision=studio?.briefRevision??0;
       const checkOwner=()=>{
         if(!trip&&!writing)return;
