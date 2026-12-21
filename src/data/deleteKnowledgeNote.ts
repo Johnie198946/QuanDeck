@@ -49,7 +49,9 @@ export function generatedAndOutcomeFileIds(note:KnowledgeLibrary['notes'][number
     return artwork?.noteId === note.id && artwork.file?.id ? atlasFileIds(artwork) : [];
   });
   const manual = Object.values(note.routeCards ?? {}).flatMap(({artwork}) => artwork.noteId === note.id ? atlasFileIds(artwork) : []);
-  return [...outcomeFileIds(note), ...art, ...manual];
+  const work=note.studio?.work;
+  const archives=[work,...work?.priorBindings??[]].flatMap(binding=>binding?.production?.editions?.map(e=>e.file.id)??[]);
+  return [...outcomeFileIds(note), ...art, ...manual,...archives];
 }
 
 function noteOwnedFileIds(note:KnowledgeLibrary['notes'][number]) {

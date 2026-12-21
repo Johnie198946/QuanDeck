@@ -1,6 +1,8 @@
 import {useState,useEffect,useMemo} from 'react';
 import {createPortal} from 'react-dom';
 import {ModalDialog,DialogCloseButton} from '../../../src/components/ui/ModalDialog';
+import {currentApproval,currentProduction} from '../../../src/data/workProduction';
+import {ProductionPreview,type ProductionReview} from './ProductionPreview';
 import {readPaper} from '../../../src/data/workPaper';
 import {workPublication} from '../../../src/data/workPublication';
 import {collectImages} from '../../../src/data/exportImages';
@@ -21,20 +23,24 @@ function save(note:KnowledgeNote,extension:'md'|'html',text:string){
 
 // The preview and the file share the same saved snapshot. No script, account
 // configuration or notes referenced only in the prompt appear in the output.
-export function Publication({note,project,close}:{note:KnowledgeNote;project?:string;close:()=>void}){
+export function Publication({note,project,close,review}:{note:KnowledgeNote;project?:string;close:()=>void;review?:ProductionReview}){
+ const approval=currentApproval(note),managed=currentProduction(note.studio?.work);
+ const stable=useMemo(()=>approval?{...note,updatedAt:approval.at}:note,[note,approval]);
  const urls=useMemo(()=>picturesIn(readPaper(note).blocks),[note]);
  const [images,setImages]=useState<Map<string,string>>(),[narrow,setNarrow]=useState(false);
  useEffect(()=>{
    const load=desktopHost()?.travelPicture,handle=new AbortController();
    setImages(undefined);
-   if(load)void collectImages(urls,{signal:handle.signal,count:24,limit:22_000_000,read:load,full:true})
+   if(load)void collectImages(urls,{signal:handle.signal,count:24,limit:managed?14_000_000:22_000_000,read:load,full:true})
      .then(map=>{if(!handle.signal.aborted)setImages(map)});
    else setImages(new Map());
    return ()=>handle.abort();
  },[urls]);
- const html=useMemo(()=>workPublication(note,{project,images}),[note,images,project]);
+ const html=useMemo(()=>managed&&!approval?'':workPublication(stable,{project:approval?.project||project,images}),[stable,images,project,managed,approval]);
  const status=!urls.length?'含正文和图表':!images?'正在读取配图':images.size===urls.length?'已嵌入 '+urls.length+' 张配图':
      '已嵌入 '+images.size+' 张，其余 '+(urls.length-images.size)+' 张需联网';
+ if(managed&&approval&&review)return <ProductionPreview note={note} html={html} markdown={exportStudio(stable,'md')}
+   ready={managed.brief.format==='md'||!urls.length||!!images} status={status} close={close} review={review}/>;
  return createPortal(<ModalDialog className="qdw-publication" aria-label="成稿预览" onDismiss={close} dismissOnBackdrop>
    <header>
      <strong>成稿预览</strong>

@@ -106,8 +106,14 @@ try{
     await picker.selectOption('');
     assert.deepEqual(await requests(),[]);
     if(!home)await decide('research');
-    if(home)await capture.press('Enter');
-    else await button('一起梳理').click();
+    if(home){
+      await capture.press('Enter');
+      const needs=page.getByRole('dialog',{name:'整理成',exact:true});
+      await needs.getByLabel('主要给谁看？').waitFor();
+      assert.equal(await needs.getByLabel('成稿要求').inputValue(),question);
+      assert.deepEqual(await requests(),[]);
+      await needs.getByRole('button',{name:'起草研究报告'}).click();
+    }else await button('一起梳理').click();
     const first=await wait(0);
     assert.equal(first.question,question);
     assert.equal(first.channel,'research');

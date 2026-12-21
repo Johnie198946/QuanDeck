@@ -1,3 +1,4 @@
+import {suggestsWork} from './workBrief';
 import {scheduleDraft} from './chat/query';
 import {toolFor} from './chat/commands';
 import {intentText} from './chat/channels';
@@ -8,7 +9,7 @@ import type {Studio} from './travelStudio';
 import {relatedProgress,type ProgressChoice} from './projections/progressSuggestions';
 import {continuationSignal} from './progressSemantics';
 
-export type CaptureAction='record'|'schedule'|'progress'|'ask';
+export type CaptureAction='record'|'schedule'|'progress'|'ask'|'manage';
 
 // Only the initial capture can promote a heading. A question, an instruction
 // and a statement of work already done must keep their original wording.
@@ -75,6 +76,7 @@ export function homeAction(text:string,route:StudioRoute,choices:Candidates=[]):
   if(schedulePrefix.test(value))return 'schedule';
   if(recordPrefix.test(value))return 'record';
   if(!intent||noChange.test(intent)||value.startsWith('/')||/^我的(?:日程|待办|项目进展)$/u.test(value))return 'ask';
+  if(route.channel!=='travel'&&suggestsWork(value))return 'manage';
   if(/日程|日历|待办|提醒/.test(intent)&&toolFor(value)==='addSchedule')return 'schedule';
   if(fact.test(value)&&!furtherRequest.test(intent)&&!instruction.test(intent))return 'progress';
   if(route.channel==='travel'||route.mode!=='note')return 'ask';

@@ -1,4 +1,5 @@
 import {useRef} from 'react';
+import {currentProduction} from '../../../src/data/workProduction';
 import {useReplyScroll} from '../studio/useReplyScroll';
 import {ChannelPicker} from '../studio/ChannelPicker';
 import type {ChatChannel} from '../../../src/data/chat/channels';
@@ -25,7 +26,7 @@ import {type Note,type Offer,type Quote,type WorkLink,blockName} from './model';
 import {WritingTools} from './WritingTools';
 import {Visual} from './Media';
 
-export type ChatDraft={text:string;direct?:boolean;retry?:string;channel?:ChatChannel;remarks?:WorkRemark[];lens?:StudyLens;action?:WorkAction;quote?:Quote;decision?:{reuse:boolean}};
+export type ChatDraft={text:string;guided?:boolean;feedback?:string;direct?:boolean;retry?:string;channel?:ChatChannel;remarks?:WorkRemark[];lens?:StudyLens;action?:WorkAction;quote?:Quote;decision?:{reuse:boolean}};
 type Inputs={
  suggested?:ChatChannel;
  n:Note;organize:()=>void;go:(id:string)=>void;draft:ChatDraft;update:(d:ChatDraft)=>void;hide:()=>void;pin:(id?:string)=>void;
@@ -69,6 +70,9 @@ function Turn({p,m,last}:{p:Inputs;m:StudioTurn;last:boolean}){
     <span className="grow"/>{reply&&<Btn i="pin" label="专注时固定这条回复" cls="xs" pressed={n.info.pin===m.id} run={()=>p.pin(m.id)} size={15}/>}</div>
    {live?<div className="workLive" aria-live="polite">
     {search&&!live.cancelled?<WebSearch searching startedAt={m.at} defaultOpen label={progress?.photoCount?label+' · 已载入 '+progress.photoCount+' 张':label} rows={progress?.preview?.shape.sources}/>:<InlineAiStatus state={action==='talk'?'thinking':'writing'} label={live.cancelled?'正在停止':label} latticeAt={m.at}/>}
+    {!live.cancelled&&progress?.text&&<div className="say qd-live-message">
+      {progress.text}{!!progress.outline?.length&&<small>已收到章节 · {progress.outline.join(' / ')}</small>}
+    </div>}
    </div>:reply?<>{!!info?.links.length&&<button className="refs" onClick={()=>p.link(info.links)}><BrandDots links={info.links}/>{info.links.length} 个来源<I n="chevron-right" size={12}/></button>}
     {!!refs.length&&<small className="usedScope">参考了 {refs.join('、')}</small>}
     <div className="say"><MessageText role="answer" id={m.id}><StreamingResponse text={text} active={typing}><ResultMarkdown text={typing?streamingMarkdownPreview(text):text}/></StreamingResponse></MessageText></div>
@@ -84,7 +88,7 @@ function Turn({p,m,last}:{p:Inputs;m:StudioTurn;last:boolean}){
     {!typing&&last&&action==='research'&&!!info?.links.length&&<button className="follow" onClick={()=>p.pick('table')}><I n="table" size={14}/>整理成对比表</button>}
    </>:<><p className="workIssue">{m.error==='系统分析未成功完成'?'Agent 这次没有完成回复，正文已保留。可点下方「重新生成」重试。':m.error||'上次请求未完成，原话已保留。'}</p><InterruptedContent noteId={n.id} turnId={m.id}/></>}
    {!live&&!typing&&<div className="workActions"><SaveReply turn={m}/>{reply&&<CopyAction value={()=>answer}/>}<RetryAction disabled={!!job||n.locked} onRetry={()=>p.send({text:m.question,retry:m.workspace?m.id:undefined,
-     direct:m.direct,action:m.interpret||m.direct?undefined:action,decision:m.resolved?{reuse:!!m.reuse}:undefined,channel:m.channel,quote:m.work?.quote,remarks:m.work?.remarks,lens:m.work?.lens},m.reference)}/></div>}
+     guided:m.work?.guided,feedback:m.work?.feedback,direct:m.direct,action:m.interpret||m.direct?undefined:action,decision:m.resolved?{reuse:!!m.reuse}:undefined,channel:m.channel,quote:m.work?.quote,remarks:m.work?.remarks,lens:m.work?.lens},m.reference)}/></div>}
   </article>
  </>;
 }
@@ -94,6 +98,7 @@ export function Chat(p:Inputs){
  const {n,job,draft,update,open}=p,scope=n.info.refs,{action,text,quote}=draft;
  const {thread,latest,jump}=useReplyScroll(n.chat.at(-1)?.id,p.hidden||side.selected);
  const hasMarks=!!draft.remarks?.length;
+ const needs=currentProduction(n.info)?.brief;
  const ready=hasMarks?draft.remarks!.every(r=>r.comment.trim()):!!text.trim();
  const submit=()=>{if(!job&&ready&&!n.locked){latest();p.send(draft,side.reference)}};
  return <aside className="assistant" aria-label="批注与对话" hidden={p.hidden}>
@@ -101,7 +106,10 @@ export function Chat(p:Inputs){
    extra={<button className="slim" onClick={()=>open('references')}><I n="attachment" size={15}/>参考项目{!!scope.length&&<b className="num">{scope.length}</b>}</button>}/>
   <div ref={thread} className="chatHistory scroll" role="tabpanel" id={side.id+'-chat'} aria-labelledby={side.id+'-tab-chat'} hidden={side.selected} tabIndex={-1}><div>
    {!n.chat.length&&<div className="zero"><span className="emptyIcon"><I n="message" size={20}/></span>
-    <b>接着这篇笔记，一起梳理</b><p>你可以先写正文。需要资料、配图或流程图时，随时在这里问。</p>
+    {needs?<><b>{needs.goal||'先准备材料，再一起改文案'}</b>
+      <p>{[needs.audience&&'面向'+needs.audience,needs.format==='html'?'HTML 网页':'Markdown 文档'].filter(Boolean).join(' · ')}</p>
+      <p>{n.info.intake?'从上方任务逐项补进展或起草小节。':''}也可以在这里补充事实，等材料齐了再起草整篇。</p>
+    </>:<><b>接着这篇笔记，一起梳理</b><p>你可以先写正文。需要资料、配图或流程图时，随时在这里问。</p></>}
     <div className="emptyActions"><button onClick={()=>p.pick('research')}><I n="globe" size={15}/>查找资料</button>
      <button onClick={()=>open('references')}><I n="attachment" size={15}/>引用其他项目</button></div></div>}
    {n.chat.map((m,i)=><Turn p={p} m={m} key={m.id} last={i===n.chat.length-1}/>)}

@@ -15,7 +15,7 @@ function fixture(options={}) {
     changedOutcomeProjects:(before,after)=>Object.keys(after.clips).filter(id=>before.clips[id]!==after.clips[id]),
     outcomeGuideSources:(snapshot,library)=>{
       const sourceKey=[snapshot.result,library.clips[snapshot.project.id]].join('/');
-      return {attachments:options.attachments,sources:sourceKey==='/'?[]:[sourceKey],sourceKey};
+      return {attachments:options.attachments,sources:sourceKey==='/'?[]:[sourceKey],sourceKey,...options.automaticInputs?.(snapshot,library)};
     },
     outcomeGuideRequest:(_,input,excerpts)=>({prompt:excerpts?JSON.stringify(excerpts):input.sourceKey}),
     readOutcomeGuide:(output,id,input)=>({id,body:output,sourceKey:input.sourceKey}),
@@ -55,6 +55,27 @@ function fixture(options={}) {
     result(value,id='one'){projects.set(id,{...projects.get(id),result:value});refresh();},
   };
 }
+
+test('Intake alone never starts a background draft or restart job, and progress still does',async()=>{
+  let saved;
+  const f=fixture({savePending:ids=>{saved=ids},automaticInputs:({result})=>({
+    automaticKey:result==='progress'?'new':'base',awaitingEvidence:result==='plan'
+  })});
+  f.result('plan');
+  await f.flush();
+  assert.equal(f.requests.length,0);
+  f.result('more-jobs');
+  await f.flush();
+  assert.equal(f.requests.length,0);
+  f.result('progress');
+  await f.flush();
+  assert.equal(f.requests.length,1);
+  f.requests[0].finish();
+  await tick();
+  f.result('plan','two');
+  f.worker.stop();
+  assert.deepEqual(saved,[]);
+});
 
 test('Baseline, irrelevant edits and coalesced changes call only the affected project once',async()=>{
   const f=fixture();

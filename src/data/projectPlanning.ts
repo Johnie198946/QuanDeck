@@ -51,6 +51,7 @@ export function taskConfirmationHoldsSchedule(snapshot:Snapshot,taskId:string) {
 }
 
 export type PlanningEdit =
+  | import('./workIntake').WorkIntakeEdit
   | import('./projectLog').ProjectLogEdit
   | import('./projectOutlines').OutlineEdit
   | import('./subprojects').SubprojectEdit

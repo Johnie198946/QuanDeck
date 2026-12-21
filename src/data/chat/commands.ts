@@ -6,7 +6,7 @@ import {chatBranches,type WorkspaceData} from '../projections/chatSources';
 import {startsFlightRequest,isFlightQuery} from '../receiptFlightResults';
 import {noteFormats} from '../studioIntents';
 import {answerDraft} from './drafts';
-import {hasSecret} from './privacy';
+import {hasSecret,localPrefix,isLocalOnly} from './privacy';
 import {intentText,requestedChannel,usesPriorMaterial,wantsDocument,type ChatChannel} from './channels';
 
 const launch=/^(?:帮我|请问|请你?|给我|麻烦|替我|我要|我想|可以|能不能|能否|一下|\s)*(?:打开|带我去|跳转到|进入|切换到|转到|前往|调出|启动|去看|去|查看一下)/u;
@@ -119,8 +119,7 @@ export function matchingTools(input:string){
 }
 export type ConversationArea='note'|'project'|'task';
 export const capabilities=/^(?:你(?:都)?能做什么|你(?:有|能用)哪些功能|全部功能|列出(?:所有|全部)?功能|查看全部功能)[?？。]?$/u;
-const localPrefix=/^(?:\/本机\s+|(?:请|这次|这轮|本次)?(?:仅|只)(?:用|使用|查|在)?本机(?:模式|记录|数据|处理|回答|查询)?[\s，,：:。]*)/u;
-export function isLocalOnly(text:string){return localPrefix.test(text.trim())}
+export {isLocalOnly} from './privacy';
 export function requiresLocalHandling(text:string){
   const value=text.trim();
   return isLocalOnly(value)||hasSecret(value)||!!settingsFor(value).length||capabilities.test(value);

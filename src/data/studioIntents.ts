@@ -1,6 +1,7 @@
+import {requestedEdition} from './workBrief';
 import {itineraryAction,tripCollection} from './tripContinuity';
 import {singleStopRequest} from './tripOperations';
-import {channelFormat,intentText,namedDraft,previousChannel,requestedChannel,turnChannel,usesPriorMaterial,wantsDocument,type ChatChannel} from './chat/channels';
+import {editionChannel,channelFormat,intentText,namedDraft,previousChannel,requestedChannel,turnChannel,usesPriorMaterial,wantsDocument,type ChatChannel} from './chat/channels';
 import {referenceIntent,refersToSavedItems,relativeTripReference,summaryIntent} from './chat/query';
 import {isFlightQuery} from './receiptFlightResults';
 import {hasSecret} from './chat/privacy';
@@ -51,7 +52,10 @@ export function plainStudioChat(text:string,studio?:Studio,route=studioRoute(tex
 export function studioIntent(text:string,studio:Studio|undefined,route:StudioRoute,selected?:ChatChannel):StudioIntent|undefined{
   if(selected&&selected!=='travel'||hasSecret(text)||route.mode==='plan'&&(itineraryAction(text,studio?.kind==='travel')||planIntent(intentText(text),true))||
     route.mode==='flights'&&hasFlightParameters(text)||
-    route.mode==='write'&&namedDraft(text,route.channel))return;
+    route.mode==='write'&&(namedDraft(text,route.channel)||requestedEdition(text,selected)))return;
+  // Once the author chose the delivery workflow, ordinary follow-ups already
+  // have an editor, action and scope. Do not classify the same job again.
+  if(studio?.kind==='note'&&(studio.work?.production||studio.work?.intake)&&route.mode==='note'&&!selected&&!route.channel)return;
   const last=studio&&[...studio.turns].reverse().find(t=>!t.workspace&&!t.error&&!t.stopped&&(t.result||t.candidates));
   const channel=last?turnChannel(last):undefined;
   const previous=channel==='travel'?last?.mode==='pictures'?'consult':last?.mode:channel;
@@ -77,7 +81,8 @@ export function decidedRoute(choice:StudioDecision,intent:StudioIntent):StudioRo
 // command retain their own contracts. The trip setup screen always starts with ideas.
 export function studioRoute(text:string,studio?:Studio,selected?:ChatChannel):StudioRoute{
   const intent=intentText(text);
-  const current=selected||requestedChannel(text)||(summaryIntent(intent)?'briefing':undefined);
+  const edition=requestedEdition(text,selected);
+  const current=selected||editionChannel(edition)||requestedChannel(text)||(summaryIntent(intent)?'briefing':undefined);
   if(!current&&/翻译|润色|改写|校对|去掉|去除|排版/.test(intent)&&!travelIntent(intent))return {mode:'note'};
   const request=intent.replace(/^(?:请|帮我)?(?:切换?[到为回]|换[到成回]|改[成为]|转[为到])(?:旅行规划|旅行计划|旅行)(?:频道|模式)?[,\s]*/u,'');
   if(studio?.kind==='travel'&&(!current||current==='travel')&&singleStopRequest(text))
@@ -102,5 +107,5 @@ export function studioRoute(text:string,studio?:Studio,selected?:ChatChannel):St
     return {channel,mode};
   }
   const format=channelFormat(channel);
-  return {channel,format,mode:format&&wantsDocument(text)?'write':'note'};
+  return {channel,format,mode:format&&(edition||wantsDocument(text))?'write':'note'};
 }

@@ -15,3 +15,12 @@
 .qdw-publication iframe{display:block;width:100%;height:100%;border:none;margin:0 auto}
 .qdw-publication iframe.narrow{width:min(390px,100%)}
 @media(max-width:850px){.qd-writing .previewPublication span,.qdw-publication>header span{display:none}.qdw-publication>header strong{margin-right:auto}}
+.qdw-proof>footer{padding:12px 18px;border-top:1px solid var(--qr-line);display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:10px}
+.qdw-proof>footer>div:last-child{display:flex;flex-wrap:wrap;align-items:center;justify-content:flex-end;gap:8px;margin-left:auto}
+.qdw-proof>footer>div:last-child>button{border-radius:30px;font-size:14px;min-height:36px;padding:6px 14px;cursor:pointer}
+.qdw-proof>footer>div:last-child>button:not(.qr-primary-action){background:var(--qr-hover);color:var(--qr-ink)}
+.qdw-proof>footer [role=alert]{flex-basis:100%;margin:0;color:var(--qr-accent)}
+.qdw-proof .qd-html-reader{display:flex;flex-direction:column;min-height:0;height:100%}
+.qdw-proof .qd-html-reader>.qd-html-viewport{height:auto;min-height:0;flex:1;background:var(--qr-surface,#fff)}
+.qdw-proof .qd-html-reader>.qd-html-viewport .qd-html-document{max-height:none;width:100%;height:100%;border:0}
+.qdw-proof-content>p{padding:20px}

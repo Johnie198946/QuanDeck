@@ -2,8 +2,8 @@ import {Icon} from '../../../src/components/ui/Icon';
 import {PromptButton} from '../../../src/components/ui/ai/PromptButton';
 import type {CaptureAction} from '../../../src/data/studioCapture';
 
-const labels={record:'记下',schedule:'写日程',progress:'写进展',ask:'一起梳理'} as const;
-const hints={record:'直接保存到笔记',schedule:'核对日期和时间',progress:'记录进展，可选日程或项目任务',ask:'交给 Agent 处理'};
+const labels={record:'记下',schedule:'写日程',progress:'写进展',manage:'安排工作',ask:'一起梳理'} as const;
+const hints={record:'直接保存到笔记',schedule:'核对日期和时间',progress:'记录进展，可选日程或项目任务',manage:'核对项目、分工与日程',ask:'交给 Agent 处理'};
 const actions=Object.keys(labels) as CaptureAction[];
 
 /** The single visible action matches Enter. Changing a mistaken prediction
@@ -24,7 +24,7 @@ export function CaptureButton({inferred,choice,tool,busy,pick,submit}:{
       <select aria-label="更改本次操作" value={choice||''} disabled={busy}
         onChange={e=>pick(e.target.value as CaptureAction||undefined)}>
         <option value="">自动识别（{labels[inferred]}）</option>
-        {actions.map(key=><option key={key} value={key}>{labels[key]} · {key==='ask'?'交给 Agent':'不调用 Agent'}</option>)}
+        {actions.map(key=><option key={key} value={key}>{labels[key]} · {key==='ask'?'交给 Agent':key==='manage'?'先核对分工':'不调用 Agent'}</option>)}
       </select>
     </label>
   </div>;

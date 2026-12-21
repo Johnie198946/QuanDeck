@@ -1,7 +1,9 @@
 import {useState,useMemo,useEffect} from 'react';
+import type {Membership} from '../../../src/data/studioStore';
+export type {Membership} from '../../../src/data/studioStore';
 import {I,Modal} from './common';
 import {WorkLinkPicker,projectOptions} from '../WorkLinkPicker';
-import {scopeKey,type WorkScope,type WorkInfo,type WorkReference} from '../../../src/data/workNote';
+import {scopeKey,type WorkScope,type WorkReference} from '../../../src/data/workNote';
 import {writingDirectory} from '../../../src/data/projections/workWriting';
 import {writingWeek} from '../../../src/data/projections/writingWeek';
 import {readKnowledge} from '../../../src/data/knowledgeStore';
@@ -9,7 +11,6 @@ import type {KnowledgeNote} from '../../../src/data/knowledgeNotes';
 import {useWorkdeck} from '../../../src/state/WorkdeckContext';
 
 export const message=(e:unknown)=>e instanceof Error?e.message:String(e);
-export type Membership=Pick<WorkInfo,'owner'|'refs'>;
 export function Projects({current,references,close,save,skip}:{current:Membership;references?:boolean;skip?:string;close:()=>void;save:(v:Membership)=>Promise<void>|void}){
  const {api,projectSnapshots,refreshProjects}=useWorkdeck();
  const [owner,select]=useState<WorkScope|undefined>(current.owner),[refs,setRefs]=useState(current.refs);

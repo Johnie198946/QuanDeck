@@ -23,7 +23,7 @@ import { createRunWorkflow } from './run-workflow.mjs';
 import { createProjectFileAccess } from './note-project-source.mjs';
 import { planNoteSubprojects, createNoteTaskAnalyzer, intakeAttachments, previewIntakeImage, selectTaskIntakeSource } from './note-task-intake.mjs';
 import { projectResearchPrompt, relayProjectChat } from './note-project-research.mjs';
-import {travelMemoryPacket} from './note-project-research.mjs';
+import {travelMemoryPacket,studioMemoryPacket} from './note-project-research.mjs';
 import { changedTodoProgress, changedRecordProjects, changedAnalysisNotes, projectMemoryLocations, readSelectedGitOrigin, syncNotebookMemory } from './project-memory-sync.mjs';
 import { relayNoteQuestion } from './knowledge-source.mjs';
 import { createTaskWebPreview } from './task-web-preview.mjs';
@@ -1275,7 +1275,7 @@ if (ownsInstance) app.whenReady().then(async () => {
     });
     knowledgeReviews.changed();
   }
-  async function readQuestionProject(projectId) {
+  async function readQuestionProject(projectId,focus) {
     if (maintenanceActive || deletingProjects.has(projectId)) throw Error('项目正在维护，请稍后再试。');
     const snapshot = await (await ensureCore()).getProjectSnapshot(projectId);
     if (snapshot?.project.id !== projectId || snapshot.project.deletedAt) return;
@@ -1283,7 +1283,7 @@ if (ownsInstance) app.whenReady().then(async () => {
     if (maintenanceActive || deletingProjects.has(projectId) || !store.hasLiveProject(projectId)) {
       throw Error('项目已移除或正在维护。');
     }
-    return savedProjectDiscussion(snapshot, readKnowledge().notes);
+    return savedProjectDiscussion(snapshot, readKnowledge().notes,undefined,typeof focus==='object'?focus:undefined);
   }
   const assistantRequests = createAssistantRequests();
   const interactionFor = event => (data,signal) => showAgentRequest(data,signal,event);
@@ -1517,24 +1517,32 @@ if (ownsInstance) app.whenReady().then(async () => {
           throw Error('请从原来的旅行对话继续排。');
         input={...input,planBrief:itineraryBrief(note,undefined,input.requestId)};
       }
-      const owner=trip?studio.work?.owner:undefined;
+      const writing=studio?.kind==='note'&&!input.direct&&['note','write'].includes(input.mode);
+      const owner=trip||writing?studio.work?.owner:undefined;
+      if(writing&&owner){
+        const turn=studio.turns.find(t=>t.id===input.requestId);
+        if(!turn||turn.question!==input.question||turn.stopped||turn.result||turn.direct||
+          turn.memoryScope!==JSON.stringify([owner.project,owner.sub||'']))
+          throw Error('会话或所属项目已有变化，请从最新笔记重新发送。');
+      }
       const scopeRevision=studio?.membershipRevision??0;
       const briefRevision=studio?.briefRevision??0;
       const checkOwner=()=>{
-        if(!trip)return;
+        if(!trip&&!writing)return;
         const latest=readTrip(),current=latest?.studio;
         if(focused&&latest?.projectTripPlan?.revision!==note.projectTripPlan?.revision)
           throw Error('行程已更新，请按最新安排重新核对。');
-        if(current?.kind!=='travel'||current.work?.owner?.project!==owner?.project||current.work?.owner?.sub!==owner?.sub||
+        if(current?.kind!==studio.kind||current.work?.owner?.project!==owner?.project||current.work?.owner?.sub!==owner?.sub||
           (current.membershipRevision??0)!==scopeRevision||(current.briefRevision??0)!==briefRevision||
           owner?.sub&&!store.readProject(owner.project)?.projectPlanning?.subprojects?.some(s=>s.id===owner.sub)||
           owner&&(!store.hasLiveProject(owner.project)||deletingProjects.has(owner.project)))
-          throw Error('旅行的关联项目已变化，请重新发送。');
+          throw Error(trip?'旅行的关联项目已变化，请重新发送。':'笔记的关联项目已变化，请重新发送。');
       };
-      const projectMemory=owner&&!focused?travelMemoryPacket(await readQuestionProject(owner.project),owner,input.noteId):undefined;
+      const projectMemory=owner&&!focused&&!input.interpret?
+        (trip?travelMemoryPacket:studioMemoryPacket)(await readQuestionProject(owner.project,writing?{noteId:note.id,sub:owner.sub,query:input.question}:undefined),owner,input.noteId):undefined;
       checkOwner();
       const result=await composeStudio(input,{connection,signal,askAgentPermission,nativeImage,parseWorkAnswer,readCardMedia,railCache:app.getPath('userData'),
-        trip,projectMemory,readAlternatives,
+        trip,projectMemory,readAlternatives,scopedWriting:writing&&!!(owner||scopeRevision||studio.work?.intake||studio.work?.production),
         findBrowser:()=>findBinary('ego-browser'),readAgentTravelReply,
         previousFlights:(noteId,turnId)=>readKnowledge().notes.find(n=>n.id===noteId&&!n.archivedAt)?.studio
           ?.turns.find(t=>t.id===turnId&&t.mode==='flights'&&!t.stopped&&!t.dismissed)?.result?.shape.flightCards,
@@ -1549,7 +1557,7 @@ if (ownsInstance) app.whenReady().then(async () => {
           return service.runtime.assist(request,progress,options);
         },
         progress:studio=>{
-          if(trip&&studio.preview){try{checkOwner()}catch{return}}
+          if((trip||writing)&&studio.preview){try{checkOwner()}catch{return}}
           if(!event.sender.isDestroyed()) event.sender.send('knowledge-answer-progress',{
             noteId:input.noteId,requestId:input.requestId,stage:'responding',studio
           });

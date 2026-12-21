@@ -27,6 +27,7 @@ import {captureHeading,captureSchedule,homeAction,progressText,type CaptureActio
 import {appendSelectedProgress,captureProgress,deliverWriting,type ProgressEntry} from '../../../src/data/workStore';
 import {progressSuggestions} from '../../../src/data/projections/progressSuggestions';
 import {NoteProgress} from '../worknote/NoteProgress';
+import {WorkArrangementDialog} from '../worknote/WorkArrangementDialog';
 import {CaptureButton} from './CaptureButton';
 import {InkArt} from './InkArt';
 import {AddMaterial,type Clip} from './AddMaterial';
@@ -46,7 +47,7 @@ function readDraft(key:string):Draft{
     if(typeof raw?.text==='string'&&Array.isArray(raw.clips)&&raw.clips.every((m:Clip)=>typeof m?.body==='string'&&typeof m?.title==='string'&&typeof m.url==='string')&&
       (raw.channel===undefined||isChannel(raw.channel))&&
       Number.isInteger(raw.intent)&&raw.intent>=-1&&raw.intent<options.length){
-      if(!['record','schedule','progress','ask'].includes(raw.action))delete raw.action;
+      if(!['record','schedule','progress','manage','ask'].includes(raw.action))delete raw.action;
       return raw;
     }
   }catch{/* Session storage may be disabled. */}
@@ -58,6 +59,7 @@ export function StudioStart({open,dispatch,onNotes,notes,onAgenda}:{open:(id:str
   const [setup,configure]=useState<TripBrief>();
   const [card,makeCard]=useState(false);
   const [appointment,schedule]=useState<ReturnType<typeof captureSchedule>&{id:string}>();
+  const [arranging,arrange]=useState(false);
   const [progress,record]=useState<{text:string;title?:string}>();
   const key='quandeck.pending-capture.v1.'+(compact?'home':'notes');
   const [draft,update]=useState<Draft>(()=>readDraft(key));
@@ -95,6 +97,11 @@ export function StudioStart({open,dispatch,onNotes,notes,onAgenda}:{open:(id:str
     if(!reading&&mode!=='record'&&!draft.tool&&kind&&kind!=='travel'){
       menu.current?.hidePopover();chooseOutput(kind);return;
     }
+    const deliverable=!reading&&!trip&&!draft.tool&&i===-1&&mode==='write'&&channelEdition(route?.channel);
+    if(deliverable){
+      if(!prompt){field.current?.focus();return}
+      menu.current?.hidePopover();chooseOutput(deliverable);return;
+    }
     const naturalTrip=!reading&&compact&&i===-1&&travel&&!draft.tool&&!trip&&mode!=='record';
     if(!naturalTrip&&!reading&&mode!=='record'&&!draft.tool&&(i===2||i===-1&&travel)&&!trip){
       menu.current?.hidePopover();configure(suggestBrief(value));return;
@@ -115,20 +122,18 @@ export function StudioStart({open,dispatch,onNotes,notes,onAgenda}:{open:(id:str
         (raw||!draft.work&&!draft.channel&&plainStudioChat(question,undefined,route)&&!writingSources(api,question,undefined));
       if(plain){
         const note=await createStudio(blankNote(),question,false,false,undefined,clips,undefined,draft.work);
-        void submitStudio(note,'note',text,undefined,undefined,{direct:true}).catch(e=>toast(e.message,'error'));
+        void submitStudio(note,'note',text,undefined,undefined,{direct:true,explicitDirect:raw}).catch(e=>toast(e.message,'error'));
         reset();open(note.id);
         return;
       }
-      // Reuse the editor's existing edition flow. An automatic draft needs no new project.
       // The compact capture has no channel picker. Let the same Agent handle
       // an undecided first message. An explicit trip keeps its direct first batch.
       const undecided=!naturalTrip&&!route?.channel&&!clips.length;
       const interpret=(!compact||undecided)&&!direct&&!trip&&i===-1&&!draft.tool&&route?
         studioIntent(question,undefined,route,draft.channel):undefined;
-      const edition=!interpret&&i===-1&&mode==='write'&&!draft.tool?channelEdition(route?.channel):undefined;
-      const membership=naturalTrip?draft.work:selection??(direct||edition||(mode==='note'||interpret)&&!!(draft.work||draft.tool)?work:undefined);
-      const format=options[i]?.kind??((!compact||naturalTrip)&&!direct&&!draft.tool&&!interpret?route?.format:undefined);
-      let note=await createStudio(blankNote(),question,!!trip||naturalTrip,direct?'capture':!!edition,
+      const membership=naturalTrip?draft.work:selection??(direct||(mode==='note'||interpret)&&!!(draft.work||draft.tool)?work:undefined);
+      const format=options[i]?.kind??(!direct&&!draft.tool&&!interpret?route?.format:undefined);
+      let note=await createStudio(blankNote(),question,!!trip||naturalTrip,direct?'capture':false,
         format==='旅行手册'?undefined:format,clips,undefined,membership,trip);
       if(naturalTrip){
         try{note=await ensureTripProject(note,api,refreshProjects)}
@@ -138,11 +143,11 @@ export function StudioStart({open,dispatch,onNotes,notes,onAgenda}:{open:(id:str
       open(note.id);
       if(!direct){
         const dir=membership&&!trip&&!naturalTrip?writingDirectory(projectSnapshots,[]):undefined;
-        const input=dir?requestWork(note,dir,question,edition??draft.tool):undefined;
-        const channel=(!compact||naturalTrip)&&i===-1&&!draft.tool?route?.channel:undefined;
+        const input=dir?requestWork(note,dir,question,draft.tool):undefined;
+        const channel=i===-1&&!draft.tool?route?.channel:undefined;
         const flight=(trip||naturalTrip)&&mode==='ideas'&&note.studio&&isTripFlightSearch(note.studio,question);
         const sources=compact?undefined:writingSources(api,question,membership?.owner?.project);
-        void submitStudio(note,flight?'flights':edition?'note':mode,question,undefined,input,{channel,sources,interpret,
+        void submitStudio(note,flight?'flights':mode,question,undefined,input,{channel,sources,interpret,
           prepareWork:dir?(action,channel,reuse)=>requestWork(note,dir,question,action,undefined,undefined,undefined,undefined,
             {channel,decision:{reuse}}):undefined,
           onFirstTrip:interpret&&!membership?async saved=>{
@@ -158,7 +163,7 @@ export function StudioStart({open,dispatch,onNotes,notes,onAgenda}:{open:(id:str
     const next=!compact&&intent===-1&&!draft.tool&&channelSwitch(value);
     if(next){edit({text:'',channel:next==='auto'?undefined:next});field.current?.focus();return}
     return intent>0?void start(intent===2?'ideas':'note'):draft.tool?void start('note'):asksForCard(value)?
-    makeCard(true):void start(travel?route?.mode==='plan'?'plan':'ideas':!compact&&intent===-1&&route?route.mode:'note');
+    makeCard(true):void start(travel?route?.mode==='plan'?'plan':'ideas':intent===-1&&route?route.mode:'note');
   };
   const materials=clips.map(c=>[c.url,c.body].filter(Boolean).join('\n'));
   const payload=[value,...materials].filter(Boolean).join('\n');
@@ -173,6 +178,10 @@ export function StudioStart({open,dispatch,onNotes,notes,onAgenda}:{open:(id:str
   const primary=draft.tool==='progress'?'progress':draft.tool?'ask':draft.action||inferred;
   function capture(action:CaptureAction){
     if(lock.current)return;
+    if(action==='manage'){
+      if(!value){field.current?.focus();return}
+      arrange(true);return;
+    }
     if(action==='record')return void start('record');
     if(action==='schedule'){
       try{
@@ -241,7 +250,7 @@ export function StudioStart({open,dispatch,onNotes,notes,onAgenda}:{open:(id:str
         {compact?<FoldActions icon="plus" label="快捷操作" compact disabled={pending} actions={[
           {label:'附件',icon:'attachment',run:()=>attach(true)},
           {label:'待办',icon:'calendar-plus',run:()=>capture('schedule')},
-          {label:'发任务',icon:'send',run:()=>dispatch(payload,work.owner?.project)},
+          {label:'发任务',icon:'send',run:()=>inferred==='manage'?capture('manage'):dispatch(payload,work.owner?.project)},
           {label:'记下',icon:'pencil',run:()=>capture('record')},
         ]}/>:<CardButton open={()=>makeCard(true)} disabled={pending}/>}
         <CaptureButton inferred={inferred} choice={draft.tool?primary:draft.action} busy={pending}
@@ -249,6 +258,8 @@ export function StudioStart({open,dispatch,onNotes,notes,onAgenda}:{open:(id:str
           pick={action=>{edit({action,tool:undefined});field.current?.focus()}}/>
       </div>
     </div>
+    {arranging&&<WorkArrangementDialog request={value} current={work} clips={clips} close={()=>arrange(false)}
+      discuss={()=>{arrange(false);void start('note')}} opened={saved=>{arrange(false);reset();open(saved.id)}}/>}
     {appointment&&<CreateScheduleDialog zone={Intl.DateTimeFormat().resolvedOptions().timeZone} draft={appointment}
       initialProject={work.owner?.project} initialSub={work.owner?.sub} seed={appointment.title} close={()=>schedule(undefined)} onSaved={()=>{reset();toast('已加入日程')}}/>}
     {progress&&<div className="qd-writing"><NoteProgress notes={notes} initial={progress} title={progress.title} owner={work.owner}
@@ -265,7 +276,7 @@ export function StudioStart({open,dispatch,onNotes,notes,onAgenda}:{open:(id:str
         onClick={()=>choose(i)}><InkArt index={i===4?1:i+1}/><span><b>{options[i].label}</b><small>{options[i].hint}</small></span><Icon name="diagonal-arrow" size={15}/></button>)}
     </nav>
     <div className="qds-inspire-prompt">试试看{prompts.map(s=><button type="button" key={s} onClick={()=>{edit({text:s,intent:-1});field.current?.focus()}}>{s}<Icon name="diagonal-arrow" size={13}/></button>)}</div></>}
-    {output&&<Organize kind={output} scope={draft.work} clips={clips} text={value} close={()=>chooseOutput(undefined)} openNote={open} sent={reset}/>}
+    {output&&<Organize kind={output} autoCreate={!!options[intent]?.output} scope={draft.work} clips={clips} text={value} close={()=>chooseOutput(undefined)} openNote={open} sent={reset}/>}
     {setup&&<TripSetup initial={setup} seed={value} membership={draft.work} close={()=>configure(undefined)} save={(trip,scope,idea)=>start('ideas',2,trip,scope,idea)}/>}
     {card&&<SentenceMaker initial={value} autoStart={!!value} example={travel?'day':'measure'}
       context={[...work.refs.map(r=>r.text),...clips.map(c=>[c.title,c.url,c.body].filter(Boolean).join('\n'))].join('\n\n').slice(0,4000)}

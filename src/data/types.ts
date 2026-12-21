@@ -132,6 +132,8 @@ export interface Task {
   /** Set by a user decision. Older splits had no confirmation step. */
   splitApproval?:{at:string;outlineId?:string};
   plannedAgentId?:string;
+  /** A reviewed group of tasks from the same note, in the original order. */
+  workIntake?:{fingerprint:string;index:number};
   personalChecklist?:boolean;
   outcomeNoteTemplate?: import("./outcomeNoteTemplate").OutcomeNoteTemplate;
   personalRecords?: TaskActivityNote[];

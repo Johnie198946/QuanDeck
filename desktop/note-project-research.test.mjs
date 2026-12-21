@@ -317,3 +317,31 @@ test('a moved or withdrawn collection refreshes both affected ledgers, not unrel
   refresh([]); assert.equal(writes,2);
   assert.equal(snapshot.project.notebookMemory,undefined);
 });
+
+test('ordinary chat changes, requirement updates and receipt deletion refresh notebook memory',()=>{
+  const owned={id:'n',studio:{kind:'note',turns:[],work:{owner:{project:'p'}}}};
+  const answered=structuredClone(owned);
+  answered.studio.turns.push({id:'1',question:'核实口径',result:{shape:{answer:'待确认'}}});
+  const approved=structuredClone(answered);
+  approved.studio.work.production={version:1,scope:'project',brief:{format:'html',goal:'商定展期'}};
+  const archived=structuredClone(approved);
+  archived.studio.work.production.editions=[{revision:3,at:'2031-01-03',scope:'project',format:'html'}];
+  for(const [a,b] of [[owned,answered],[answered,approved],[approved,archived],[archived,{...archived,archivedAt:'2031-01-04'}]])
+    assert.deepEqual([...changedRecordProjects([a],[b])],['p']);
+  const moved=structuredClone(archived);
+  moved.studio.work.owner.project='q';
+  assert.deepEqual([...changedRecordProjects([archived],[moved])].sort(),['p','q']);
+  const snapshot={project:{id:'p'}};
+  let count=0;
+  const sync=(rows)=>syncNotebookMemory(snapshot,[],()=>({quotes:[],discussions:[],...rows}),(id,edit)=>{
+    assert.equal(id,'p');count++;edit(snapshot);
+  });
+  const conversations=[{request:'一次用户要求'}],deliverables=[{goal:'商定展期'}];
+  sync({conversations});sync({conversations});
+  assert.equal(count,1);
+  sync({deliverables});
+  assert.deepEqual(snapshot.project.notebookMemory.deliverables,deliverables);
+  sync({});
+  assert.equal(snapshot.project.notebookMemory,undefined);
+  assert.equal(count,3);
+});

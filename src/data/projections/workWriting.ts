@@ -5,9 +5,12 @@ import {analysisNoteId} from '../projectAnalysisIdentity';
 import {readableDocument} from '../documentText';
 import {subprojectOverview} from './subprojects';
 import {writtenProgress} from './projectProgress';
+import {dateInZone,timeInZone} from '../timeline';
+import {taskScheduleAt} from '../agentScheduleTime';
 
 export type WorkTarget={
  key:string;task:string;title:string;owner:WorkScope;group:string;project:string;status:string;version?:number;
+ arrangement?:{note:string;index:number};deadline?:string;
  personal:boolean;done:boolean;progress:ReturnType<typeof writtenProgress>;goal:string;
 };
 export type WorkProject={id:string;title:string;group:string;scope:WorkScope;materials:WorkReference[]};
@@ -24,6 +27,8 @@ export function writingDirectory(snapshots:Snapshot[],notes:KnowledgeNote[]):Wor
    if(s.project.deletedAt)continue;
    const {groups,loose}=subprojectOverview(s);
    const project=s.project.id;
+   const plans=new Map(s.plans.filter(p=>!p.cancelled).map(p=>[p.id,p]));
+   const zone=s.project.timeZone||'Asia/Shanghai';
    for(const g of [{name:s.project.name,id:'',tasks:loose},...groups]){
      const scope={project,sub:g.id||undefined};
      const group=g.id?s.project.name:'';
@@ -47,7 +52,13 @@ export function writingDirectory(snapshots:Snapshot[],notes:KnowledgeNote[]):Wor
        const progress=writtenProgress(task);
        const last=progress.at(-1);
        const goal=String(row.goal||task.title);
-       const target={key:taskKey(project,task.id),task:task.id,owner:scope,title:task.title,project:s.project.name,group:g.id?g.name:'',
+       const source=task.workIntake&&task.inputs?.find(i=>i.noteSource)?.noteSource;
+       const plan=task.schedulePlanId?plans.get(task.schedulePlanId):undefined;
+       const scheduled=plan&&(plan.timing==='scheduled'||plan.reminder?.source==='manual')?taskScheduleAt(s,plan):undefined;
+       const due=s.projectPlanning?.tasks[task.id]?.end||task.due?.date;
+       const deadline=scheduled!==undefined&&Number.isFinite(scheduled)?dateInZone(scheduled,zone)+' '+timeInZone(scheduled,zone):
+         due&&[due,task.due?.date===due&&task.due.precision==='time'&&task.due.time].filter(Boolean).join(' ');
+       const target={deadline,arrangement:source&&{note:source.noteId,index:task.workIntake!.index},key:taskKey(project,task.id),task:task.id,owner:scope,title:task.title,project:s.project.name,group:g.id?g.name:'',
          status:label,version:state?.version,personal,done,progress,goal};
        tasks.push(target);
        const entries=last?[taskReference(target,last),taskReference(target)]:[taskReference(target)];
@@ -57,6 +68,12 @@ export function writingDirectory(snapshots:Snapshot[],notes:KnowledgeNote[]):Wor
    }
  }
  return {projects,tasks};
+}
+export function arrangedTasks(info:NonNullable<NonNullable<KnowledgeNote['studio']>['work']>,noteId:string,tasks:WorkTarget[]){
+ const intake=info.intake;
+ if(!intake||intake.project!==info.owner?.project)return [];
+ return tasks.filter(t=>inScope(t,info.owner)&&(t.arrangement?.note===noteId||intake.linked.includes(t.task)))
+   .sort((a,b)=>(a.arrangement?.index??100)-(b.arrangement?.index??100));
 }
 export const inScope=(task:WorkTarget,owner?:WorkScope)=>!!owner&&owner.project===task.owner.project&&(!owner.sub||task.owner.sub===owner.sub);
 export const pathFor=(t:WorkTarget)=>[t.project,t.group,t.title].filter(Boolean).join(' / ');

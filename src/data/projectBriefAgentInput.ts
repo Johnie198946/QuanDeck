@@ -1,3 +1,4 @@
+import {selectDeliverables,type ConversationFocus} from './projections/conversationMemory';
 import { homeBoardCards } from './projections/homeBoardData';
 import { buildProjectBriefs } from './projections/projectBriefs';
 import type { KnowledgeNote } from './knowledgeNotes';
@@ -24,10 +25,11 @@ export function savedProjectBriefInput(snapshot: Snapshot, notes: KnowledgeNote[
   return briefInsightInput(snapshot.project.id, savedBrief(snapshot, notes)?.evidence ?? []);
 }
 
-/** Match the ordinary task relay. The current question does not choose which project memories survive. */
-export function savedProjectDiscussion(snapshot: Snapshot, notes: KnowledgeNote[], _query?: string) {
+/** The question ranks a transient view only. It never rewrites the saved project index. */
+export function savedProjectDiscussion(snapshot: Snapshot, notes: KnowledgeNote[], _query?: string, focus?:ConversationFocus) {
   const {id,name} = snapshot.project;
-  const notebook = projectDiscussionRecords(id, notes, snapshot);
+  const notebook = projectDiscussionRecords(id, notes, snapshot, focus);
+  if(focus&&notebook.deliverables)notebook.deliverables=selectDeliverables(notebook.deliverables,focus);
   const memory = buildProjectRelayMemory(snapshot,id,notebook);
   const liveNoteIds = new Set(notes.filter(note => !note.archivedAt).map(note => note.id));
   const sourceNoteIds = [...new Set([
@@ -36,6 +38,8 @@ export function savedProjectDiscussion(snapshot: Snapshot, notes: KnowledgeNote[
     ...(notebook.projectPlan?.sourceNoteIds ?? []),
     ...(notebook.savedFlights ?? []).flatMap(row=>row.noteId ? [row.noteId] : []),
     ...(notebook.analysis ? [notebook.analysis.noteId] : []),
+    ...(notebook.deliverables??[]).map(row=>row.noteId),
+    ...(notebook.conversations??[]).map(row=>row.noteId),
     ...(notebook.chat ?? []).map(row => row.noteId),
     ...notebook.quotes.map(row => row.noteId),
     ...notebook.discussions.flatMap(row => [row.noteId, ...(row.attachmentRefs ?? []).map(ref => ref.noteId),

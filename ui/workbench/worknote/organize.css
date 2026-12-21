@@ -37,6 +37,7 @@
  & :is(.qdw-existing,.qdw-organization) span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
  & :is(.qdw-existing,.qdw-organization) svg{flex:none}
  & .qdw-organization button{max-width:78%;background:#f6f5f3;border-radius:9px;padding:7px 10px;flex-shrink:1}
+ & .qdw-organize-split{font-size:13px;justify-self:start;align-items:center;gap:6px;color:var(--green);padding:4px 0}
  & .qdw-organization small{white-space:nowrap}
  & textarea,& input:not([type=checkbox]){border:1px solid #e5e3e0;border-radius:12px;padding:10px 12px;resize:vertical;width:100%;min-width:0}
  & input:not([type=checkbox]){padding-block:6px;flex:1;border-radius:9px}

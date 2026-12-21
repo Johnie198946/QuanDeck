@@ -1631,3 +1631,37 @@ test('day advice, a chosen option, external facts, transport and galleries keep 
   assert.equal(facts.alternatives,undefined);
   assert.ok(facts.shape.sources.length);
 });
+
+test('writing sends one scoped copy request and accepts text before optional illustrations',async()=>{
+  const {studioMemoryPacket}=await import('./app/note-project-research.mjs');
+  const owner={project:'show',sub:'primary'};
+  const discussion={id:'show',ledger:{project:{id:'show',name:'下一届',workspace:'/local-only'},
+    subprojects:[{id:'primary',name:'公开演示'},{id:'other',name:'未选'}],
+    tasks:[{key:'1',title:'核实发布时间',subproject:{id:'primary'}},{key:'2',title:'别组任务',subproject:{id:'other'}}],
+    notebook:{quotes:[],chat:[{status:'answered',question:'问预算',answer:'还未确认'},{status:'pending',answer:'暂存答复'}],
+      conversations:[{request:'按三批推进',suggestion:'可以考虑合并',review:true},{sub:'other',request:'跨组讨论'}],
+      deliverables:[{sub:'primary',goal:'确定开放节奏',format:'html',archived:{revision:1}},{sub:'other',goal:'另一份材料'}]}},
+    blackboard:{tasks:[],confirmedDecisions:[{text:'保留三批'},{taskKey:'2',text:'别组决定'}]}};
+  const memory=studioMemoryPacket(discussion,owner,'report');
+  for(const expected of ['按三批推进','未确认建议','待核对','确定开放节奏','保留三批','问预算','核实发布时间'])assert.ok(memory.includes(expected),expected);
+  assert.doesNotMatch(memory,/local-only|别组|跨组|暂存答复|另一份材料/);
+  assert.throws(()=>studioMemoryPacket(discussion,{project:'detached'},'report'));
+  for(const action of ['briefing','management','study']){
+    const request={...input('note','帮我写一份进展汇报 HTML'),work:{action},context:'五分钟，先说明当前卡点'};
+    const data={answer:'有一处尚待确认。',blocks:[{type:'h',title:'演示排期'},{type:'p',text:'发布日期待确认。'}]};
+    const calls=[],events=[];
+    const answer=await composeStudio(request,deps(async(req,tick)=>{
+      calls.push(req);
+      tick({text:JSON.stringify(data)});tick({text:JSON.stringify(data)});
+      return success(req,data);
+    },{progress:e=>events.push(e),scopedWriting:true,projectMemory:memory,
+      parseWorkAnswer:v=>({...v,links:[],updates:[],used:[]})}));
+    assert.equal(calls.length,1);
+    assert.equal(calls[0].noteThread.scopedWriting,true);
+    for(const expected of [request.question,'五分钟','保留三批','无需另写页面源码'])assert.ok(calls[0].prompt.includes(expected),expected);
+    assert.equal(events.filter(e=>e.outline?.[0]==='演示排期').length,1);
+    assert.equal(events.some(e=>e.stage==='rechecking'),false);
+    assert.equal(answer.work.issue,undefined);
+    assert.equal(answer.work.blocks.length,2);
+  }
+});

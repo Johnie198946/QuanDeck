@@ -1,4 +1,5 @@
 import {editOutline} from './projectOutlines';
+import {registerIntake} from './workIntake';
 import {planningFromTodo,todoFromPlanning,todoReminder} from './linkedTodoSchedule';
 import {matchesDayEnd} from './noteTodoDue';
 import {planRoots} from './projections/projectProgress';
@@ -1045,6 +1046,10 @@ export class SampleWorkdeckDataSource implements WorkdeckDataSource {
         continue;
       }
       if (task.manualClosure || task.completion || record?.archived || record?.status === 'cancelled' || record?.status === 'done') continue;
+      // A confirmed responsibility without a date is not an appointment.
+      // A later explicit deadline or execution still uses the normal calendar.
+      if (task.workIntake && !task.due && !draft.projectPlanning?.tasks[task.id]?.end &&
+          !task.sessionIds.length && !task.scheduleDispatch && !task.firstExecutionAt) continue;
       if (!task.splitApproval && !task.personalChecklist && task.owner !== 'agent' && record?.owner !== 'agent' && !task.inputs?.some(input=>input.noteSource) &&
           !task.sessionIds.some(id=>draft.sessions[id]?.runtime?.purpose==='execution' && !draft.sessions[id]?.linkedAsHistory)) continue;
       const prior=plans.find(plan=>!plan.cancelled) ?? plans.find(plan=>plan.cancelled);
@@ -3646,6 +3651,10 @@ export class LocalWorkdeckDataSource {
           const entry=recordProjectLog(snapshot,edit,eventId,new Date().toISOString());
           key=entry.taskId;
           detail=(edit.operation==='resolve'?'已处理':edit.operation==='reopen'?'重新跟进':'记录')+logKinds[entry.kind];
+        } else if (edit.kind==='work-intake') {
+          detail=registerIntake(snapshot,edit,this.trusted?.progressNotes);
+          planning=snapshot.projectPlanning!;
+          c=ensureCollaboration(snapshot);
         } else if (edit.kind==='subproject'||edit.kind==='outline') {
           detail=edit.kind==='outline'?editOutline(snapshot,edit):editSubproject(snapshot,edit,eventId);
           planning=snapshot.projectPlanning!;

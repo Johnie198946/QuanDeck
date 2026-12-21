@@ -9,6 +9,7 @@ import {currentOperation,operationNames,writtenOptions} from '../../../src/data/
 import {TripChoices} from './TripChoices';
 import {referenceContext} from '../../../src/data/noteDiscussion';
 import {useWorkspaceRequest} from '../../../src/components/chat/WorkspaceAssistant';
+import {suggestsWork} from '../../../src/data/workBrief';
 import {plainStudioChat,studioIntent,studioRoute,usesCurrentTrip} from '../../../src/data/studioIntents';
 import {channelNames,channelSwitch,turnChannel,type ChatChannel} from '../../../src/data/chat/channels';
 import {ChannelPicker} from './ChannelPicker';
@@ -332,7 +333,7 @@ function Reply({turn,live}:{turn:StudioTurn;live?:Job}){
     }
     // Repair an older reply that treated a directions question as history.
     // Local requests, workspace follow-ups and selected text keep their scope.
-    if(turn.direct){ask('note',turn.question,undefined,{direct:true});return}
+    if(turn.direct){ask('note',turn.question,undefined,{direct:true,explicitDirect:turn.memoryOmitted||turn.memoryScope===undefined});return}
     const scope=turn.workspace;
     const direction=studio.kind==='travel'&&turn.mode==='note'&&scope&&!scope.localOnly&&!scope.parent&&
       !turn.reference&&!turn.channel&&directionReading(turn.question)!==turn.question&&
@@ -423,7 +424,7 @@ function Reply({turn,live}:{turn:StudioTurn;live?:Job}){
     {review&&<Draft turn={turn} close={()=>show(false)}/>}
   </article>;
 }
-export function StudioChat({notes,hidden,job,close,quote,clear}:{notes:KnowledgeNote[];hidden:boolean;job:Job;close:()=>void;quote:string;clear:()=>void}){
+export function StudioChat({notes,hidden,job,close,quote,clear,manage}:{manage:(q:string)=>void;notes:KnowledgeNote[];hidden:boolean;job:Job;close:()=>void;quote:string;clear:()=>void}){
   const {studio,ask,go,notify,note,addMaterial,jobs}=useStudio();
   const [text,change]=useState('');
   const {api,projectSnapshots,refreshProjects,toast}=useWorkdeck();
@@ -464,12 +465,13 @@ export function StudioChat({notes,hidden,job,close,quote,clear}:{notes:Knowledge
     const onlyText=!action&&!tool&&!quote&&!reference;
     const replyDirect=()=>{
       latest();
-      ask('note',text,undefined,{direct:true,onSaved:()=>{
+      ask('note',text,undefined,{direct:true,explicitDirect:direct,onSaved:()=>{
         change(current=>current===text?'':current);pick(undefined);
       }});
     };
     if(onlyText&&direct&&!isLocalOnly(q))return replyDirect();
     if(onlyText&&!direct&&!channel&&studio.kind==='note'&&progressCommand(q)){openProgress();return}
+    if(onlyText&&!direct&&!channel&&studio.kind==='note'&&!isLocalOnly(q)&&suggestsWork(q)){manage(q);return}
     const next=onlyText&&channelSwitch(q);
     if(next){pick(next==='auto'?undefined:next);change('');field.current?.focus();return}
     const currentTrip=usesCurrentTrip(studio,q,choice);

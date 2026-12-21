@@ -11,13 +11,17 @@ export const studyModes:Record<StudyLens,{name:string;detail:string;method:strin
 };
 export const isEdition=(a?:WorkAction):a is EditionKind=>!!a&&Object.prototype.hasOwnProperty.call(editionNames,a);
 export const generalReview='请逐条核对我的标记，给出原位修改建议。';
-export function editionContext(action:WorkAction,lens:StudyLens|undefined,tasks:WorkTarget[],owner?:WorkScope){
- if(!isEdition(action))return '';
+export function editionContext(action:WorkAction,lens:StudyLens|undefined,tasks:WorkTarget[],owner?:WorkScope,related:WorkTarget[]=[]){
+ if(!isEdition(action)&&!related.length)return '';
  const selected=owner?tasks.filter(t=>inScope(t,owner)):[];
  const mode=action==='study'?studyModes[lens||'insight']:undefined;
- const statuses=selected.slice(0,14).map(t=>[t.group,t.title.slice(0,70),t.status,t.progress.at(-1)?.text?.slice(0,100)]);
+ const links=related.filter(t=>inScope(t,owner));
+ const ordered=isEdition(action)?[...new Set([...links,...selected])]:links;
+ const statuses=ordered.slice(0,Math.max(14,links.length)).map(t=>[t.group,t.title.slice(0,100),t.status,t.deadline||'未排期',t.progress.at(-1)?.text?.slice(0,100)]);
  return [mode&&('分析方法 '+mode.name+'。'+mode.method),
-   action!=='study'&&owner&&('所属项目任务快照，共 '+selected.length+' 项，已完成 '+selected.filter(t=>t.done).length+' 项。以下最多列前 14 项，字段为分组、任务、状态、最近进展 '+JSON.stringify(statuses))
+   (action!=='study'||links.length>0)&&owner&&('所属项目任务快照，共 '+selected.length+' 项，已完成 '+selected.filter(t=>t.done).length+' 项。'+
+     (links.length?'前 '+links.length+' 项关联当前工作。责任分工不代表已通知他人。':'')+
+     '以下列出 '+statuses.length+' 项，字段为分组、任务、状态、排期、最近进展 '+JSON.stringify(statuses))
  ].filter(Boolean).join('\n');
 }
 

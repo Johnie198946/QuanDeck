@@ -370,3 +370,22 @@ test('local route illustrations are decoded as passive SVG images', () => {
   assert.deepEqual(Buffer.from(result.bytes),svg);
   assert.throws(()=>parseAttachment(Buffer.from('<html>unrelated</html>'),'路线示意图.svg'), /内容无效/);
 });
+
+test('a production archive can be read only through its owning note and verified file',async()=>{
+  const {knowledgeAttachment,previewKnowledgeAttachment}=await import('./app/attachment-preview.mjs');
+  const {createHash}=await import('node:crypto');
+  for(const format of ['md','html']){
+    const bytes=Buffer.from(format==='md'?'# 确认过的文案':'<h1>确认过的文案</h1>');
+    const file={id:'written',name:'材料-v1.'+format,size:bytes.length,sha256:createHash('sha256').update(bytes).digest('hex')};
+    const saved={id:'owned',studio:{work:{production:{editions:[{id:file.id,format,file}]}}}};
+    const library={notes:[{id:'other'},saved]};
+    const deps={readLibrary:()=>library,readBytes:async()=>bytes};
+    assert.equal(knowledgeAttachment(library,undefined,file.id),file);
+    const preview=await previewKnowledgeAttachment(deps,'owned',file.id);
+    assert.equal(preview.html??preview.text,bytes.toString());
+    await assert.rejects(previewKnowledgeAttachment(deps,'other',file.id),/未找到/);
+    await assert.rejects(previewKnowledgeAttachment({...deps,readBytes:async()=>Buffer.alloc(bytes.length)},'owned',file.id),/校验失败/);
+    saved.studio.work.production.editions.length=0;
+    assert.equal(knowledgeAttachment(library,undefined,file.id)==null,true);
+  }
+});

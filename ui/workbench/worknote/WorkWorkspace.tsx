@@ -1,3 +1,8 @@
+import {currentProduction} from '../../../src/data/workProduction';
+import {ProductionBar} from './ProductionBar';
+import {WorkTracking} from './WorkTracking';
+import {WorkArrangementDialog} from './WorkArrangementDialog';
+import {suggestsWork} from '../../../src/data/workBrief';
 import {isLocalOnly} from '../../../src/data/chat/commands';
 import {writingSources} from '../../../src/state/workspaceChat';
 import {useWorkspaceRequest} from '../../../src/components/chat/WorkspaceAssistant';
@@ -10,7 +15,7 @@ import {checkReference,referenceContext,type NoteReference} from '../../../src/d
 import {useEffect,useLayoutEffect,useMemo,useRef,useState,useSyncExternalStore,type CSSProperties} from 'react';
 import {useWorkdeck} from '../../../src/state/WorkdeckContext';
 import type {KnowledgeNote} from '../../../src/data/knowledgeNotes';
-import {editStudio,studioJob,submitStudio,watchStudio} from '../../../src/data/studioStore';
+import {editStudio,linkStudioProject,studioJob,submitStudio,watchStudio} from '../../../src/data/studioStore';
 import {markAt,readWorkBlock} from '../../../src/data/workPaper';
 import {changeWork,manualProgress,type ProgressEntry} from '../../../src/data/workStore';
 import {progressCommand,progressText} from '../../../src/data/studioCapture';
@@ -52,6 +57,7 @@ export function WorkWorkspace({note,notes,openNote,back,formatting,progressId,op
    return dir.tasks.map(t=>({...t,progress:updates.get(t.owner.project)?.get(t.task)??[]}));
  },[dir,projectSnapshots,notes]);
  const studio=note.studio!,info=studio.work!,owner=dir.projects.find(p=>p.id===scopeKey(info.owner));
+ const plan=currentProduction(info);
  const job=useSyncExternalStore(watchStudio,()=>studioJob(note.id));
  const w=useWriting(note),{paper,undo,redo,modify,locked}=w;
  const key='work.draft.'+note.id;
@@ -60,6 +66,7 @@ export function WorkWorkspace({note,notes,openNote,back,formatting,progressId,op
  const travelQuestion=info.travelQuestion;
  const output=travelQuestion?'travel':chosenOutput;
  const [draft,write]=useState<ChatDraft>(()=>draftFor(key));
+ const [arrangement,arrange]=useState<{request:string;source:KnowledgeNote;draft?:ChatDraft}>();
  const [progress,record]=useState<(ProgressDraft&{source?:ChatDraft})>();
  const [cursor,point]=useState(paper.blocks.at(-1)?.id||'');
  const [focus,fullscreen]=useState(false),[solo,collapse]=useState(false),[showChat,onChat]=useState(!!job||!!draft.remarks?.length);
@@ -70,7 +77,7 @@ export function WorkWorkspace({note,notes,openNote,back,formatting,progressId,op
    narrow.addEventListener('change',update);
    return ()=>narrow.removeEventListener('change',update);
  },[narrow,note.id]);
- const [format,formattingOpen]=useState(formatting.preferred||formatting.hasWork&&!info.pending&&!progressId);
+ const [format,formattingOpen]=useState(!plan&&(formatting.preferred||formatting.hasWork&&!info.pending&&!progressId));
  const [formatAt,locateFormat]=useState<number>();
  const [width,resize]=useState(0),[tab,sourceTab]=useState(false),[dialog,modal]=useState<DialogType>();
  const [receipt,review]=useState<string>();
@@ -115,7 +122,7 @@ export function WorkWorkspace({note,notes,openNote,back,formatting,progressId,op
    chooseOutput(undefined);
  }
  const saveProject=async(v:Membership)=>{
-   await w.flush();const saved=await patch(v);w.source.current=saved;
+   const flushed=await w.flush();const saved=await linkStudioProject(flushed,v);w.source.current=saved;
    if(pending?.data.type==='progress'&&scopeKey(v.owner)!==n.owner)setPending({...pending,sync:false});
  };
  const storePreview=(o:Offer,visible:boolean)=>editStudio(note.id,(_,s)=>{
@@ -263,9 +270,12 @@ export function WorkWorkspace({note,notes,openNote,back,formatting,progressId,op
    try{
      const formatted=format?await formatting.flush():undefined;
      const saved=formatted||await w.flush();
+     if(conversational&&!d.direct&&!d.channel&&!d.retry&&!info.intake&&!isLocalOnly(question)&&suggestsWork(question)){
+       arrange({request:question,source:saved,draft:d});return;
+     }
      if(conversational&&d.direct===true&&!isLocalOnly(question)){
        sent.current=Date.now();notify('');side.chat();
-       await submitStudio(saved,'note',d.text,undefined,undefined,{direct:true,onSaved:()=>{
+       await submitStudio(saved,'note',d.text,undefined,undefined,{direct:true,explicitDirect:true,onSaved:()=>{
          if(currentDraft.current===d)update({text:''});
        }});
        return;
@@ -280,16 +290,19 @@ export function WorkWorkspace({note,notes,openNote,back,formatting,progressId,op
      const route=conversational?studioRoute(question,saved.studio,d.channel):undefined;
      if(!workspace&&route?.channel==='travel'&&startsTrip(question,d.channel)){chooseOutput('travel');return}
      const channel=route?.channel??(d.action?d.channel:undefined);
+     const full=!workspace&&!plan&&!pending&&route?.mode==='write'&&channelEdition(channel);
+     if(full&&!d.retry){chooseOutput(full);return}
      const action=workspace?'talk':route?.mode==='write'?channelEdition(channel):d.action;
      const table=pending?.data.type==='matrix'?pending.data:undefined;
      const paper=formatted&&formatted.revision!==note.revision?undefined:w.current.current;
-     const input=requestWork(saved,dir,question,action,cursor,q,paper,table,{remarks:d.remarks,lens:d.lens,channel,preview:pending,decision:d.decision});
+     const input=requestWork(saved,{...dir,tasks},question,action,cursor,q,paper,table,{remarks:d.remarks,lens:d.lens,channel,preview:pending,decision:d.decision,feedback:d.feedback,guided:d.guided});
      const interpret=route&&!workspace&&!d.lens?
        studioIntent(question,saved.studio,route,d.channel):undefined;
      if(!workspace&&pending){await storePreview(pending,false);setPending(undefined);pendingRef.current=undefined}
      sent.current=Date.now();notify('');side.chat();
+     if(plan&&format)formattingOpen(false);
      await submitStudio(saved,'note',input.question,undefined,input,{workspace,reference,channel,interpret,reuse:d.decision?.reuse,
-       prepareWork:(action,channel,reuse)=>requestWork(saved,dir,question,action,cursor,undefined,paper,table,
+       prepareWork:(action,channel,reuse)=>requestWork(saved,{...dir,tasks},question,action,cursor,undefined,paper,table,
          {channel,preview:pending,decision:{reuse}}),
        sources:writingSources(api,d.text,info.owner?.project),onSaved:()=>{
        if(d===draft){
@@ -317,6 +330,11 @@ export function WorkWorkspace({note,notes,openNote,back,formatting,progressId,op
     <I n="chevron-right" size={13}/>
     <button className="breadcrumb" title={owner?.group||owner?.title||'选择所属项目'} onClick={()=>open('project')}><I n="folder"/><span>{owner?.group||owner?.title||'个人笔记'}</span><I n="chevron-down" size={13}/></button>
     <span className="grow"/>
+    <WorkTracking note={note} tasks={tasks} disabled={!!job||locked||!!pending}
+      openTask={openTask&&((project,task)=>leave(()=>openTask(project,task)))}
+      arrange={()=>leave(()=>arrange({request:info.intake?.pending?.request||draft.text.trim()||studio.seed||note.title,source:w.source.current}))}
+      organize={()=>chooseOutput('briefing')} record={task=>record({text:'',task})}
+      ask={d=>{returnChat();void send(d)}}/>
     {waiting&&<button className="received" onClick={showNew}><I n="message" size={14}/>查看新回复</button>}
     {!!retries.length&&<button className="received" onClick={()=>open('tasks')}>核对同步 · {retries.length}</button>}
     <button className="slim" aria-haspopup="dialog" disabled={!!job||locked} onClick={organize}><I n="ask-ai" size={15}/>整理成<I n="chevron-down" size={13}/></button>
@@ -324,12 +342,16 @@ export function WorkWorkspace({note,notes,openNote,back,formatting,progressId,op
       flush={()=>format?formatting.flush():w.flush()} refresh={refs=>saveProject({owner:info.owner,refs})}
       ask={(text,quote)=>void send({text,action:quote?'rewrite':'draft',quote})}/>
     <small className="saved"><I n={w.fault?'alert':w.status==='保存中'?'clock':'check'} size={14}/>{w.status}</small>
-    <button type="button" aria-label="成稿预览与导出" title="预览成稿，导出 HTML 或 Markdown" className="slim previewPublication" disabled={locked}
-     onClick={()=>{void (async()=>previewFile((format&&await formatting.flush())||await w.flush()))().catch(alert)}}><I n="box" size={15}/><span>成稿预览</span></button>
+    {!plan&&<button type="button" aria-label="成稿预览与导出" title="预览成稿，导出 HTML 或 Markdown" className="slim previewPublication" disabled={locked}
+     onClick={()=>{void (async()=>previewFile((format&&await formatting.flush())||await w.flush()))().catch(alert)}}><I n="box" size={15}/><span>成稿预览</span></button>}
     <Btn i="history" label="版本记录" run={()=>open('history')}/>
     <Btn i={focus?'contract':'expand'} label={focus?'退出专注':'专注写作'} run={()=>{fullscreen(!focus);onChat(false)}} size={17}/>
     <Btn ref={side.options.anchor} i="options" label="更多操作" run={()=>open('more')}/>
    </header>
+   {plan&&!focus&&<ProductionBar note={note} project={owner?.group||owner?.title} disabled={locked||!!job||!!draft.remarks?.length}
+     pending={!!pending} flush={async()=>(format&&await formatting.flush())||await w.flush()}
+     changed={saved=>{w.source.current=saved}} ask={d=>{returnChat();void send(d)}} preview={previewFile}
+     showReview={()=>{if(waiting)showNew();else go('pending');onChat(false)}}/>}
    {w.fault&&<div className="workError" role="alert">{w.fault}<button onClick={()=>void w.flush().catch(alert)}>重新保存</button></div>}
    {!focus&&<div className="mobileTabs"><button aria-pressed={showChat&&!solo} onClick={returnChat}>批注与对话</button><button aria-pressed={!showChat||solo} onClick={()=>onChat(false)}>正文{n.pending&&' · 待插入'}</button></div>}
    <div className="workspace">
@@ -349,13 +371,19 @@ export function WorkWorkspace({note,notes,openNote,back,formatting,progressId,op
      toggle={()=>collapse(false)} solo={solo&&!focus} go={go} suggest={suggest} message={s=>toast(s)} sourceTab={tab} switchSource={sourceTab} selectRef={refQuote}/>}
    </div>
   </div>
+  {arrangement&&<WorkArrangementDialog existing={arrangement.source} request={arrangement.request} preset={plan?.brief}
+    close={()=>arrange(undefined)} opened={saved=>{
+      w.source.current=saved;
+      if(arrangement.draft===currentDraft.current)update({text:''});
+      arrange(undefined);
+    }}/>}
   {(dialog==='project'||dialog==='references')&&<Projects current={info} references={dialog==='references'} close={close} save={saveProject} skip={note.id}/>}
   <WorkDialogs key={dialog==='tasks'?receipt??'tasks':'general'} receipt={receipt} dialog={dialog} openTask={openTask&&((project,task)=>leave(()=>{close();openTask(project,task)}))} n={n} close={close} open={open} links={links} go={go} roll={roll} saved={note} retry={id=>void w.exclusive(()=>w.sync(id))}
    cancelDelivery={id=>void changeWork(note.id,v=>{const d=v.deliveries?.[id];if(d&&!d.done)d.cancelled=true}).catch(alert)}
    withdraw={all=>{close();void w.roll(false,all)}} format={()=>leave(()=>{close();formattingOpen(true)})} suggest={seed=>{close();record({text:'',...seed})}}/>
   {progress&&<NoteProgress notes={notes} noteId={note.id} directory={{...dir,tasks}} rows={occurrences} initial={progress} title={paper.title} owner={info.owner} close={()=>record(undefined)} save={saveProgress}/>}
   </div>
-  {publication&&<Publication note={publication} project={owner?.group||owner?.title} close={()=>previewFile(undefined)}/>}
+  {publication&&<Publication note={publication} review={{changed:saved=>{w.source.current=saved},ask:d=>{returnChat();void send(d)}}} project={owner?.group||owner?.title} close={()=>previewFile(undefined)}/>}
   {output&&<Organize kind={output} note={note} clips={output==='travel'&&!usesPriorMaterial(travelQuestion??draft.text)?[]:undefined}
     scope={info} text={travelQuestion??draft.text} close={()=>{
       if(travelQuestion&&!currentDraft.current.text)update({text:travelQuestion});

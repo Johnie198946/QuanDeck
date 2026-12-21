@@ -106,7 +106,18 @@ export function changedRecordProjects(before,after) {
   const collect=notes=>{
     const records=new Map();
     for(const note of notes) {
-      if(note.archivedAt || !note.records?.length)continue;
+      if(note.archivedAt)continue;
+      const owner=note.studio?.kind==='note'&&note.studio.work?.owner?.project;
+      if(owner){
+        if(!records.has(owner))records.set(owner,[]);
+        const {production,intake}=note.studio.work;
+        records.get(owner).push([note.id,note.studio.work.owner,intake?.linked,intake?.origin?.request||note.studio.seed,
+          production?.version,production?.scope,production?.brief,production?.editions?.map(e=>[e.scope,e.at,e.revision,e.format,e.briefVersion]),note.studio.work.intake?.origin,!!note.studio.work.intake?.pending,
+          (note.studio.turns||[]).map(t=>[t.id,t.at,t.mode,!!t.reference,!!t.workspace,t.work?.owner,t.work?.refs,t.work?.action,!!t.work?.guided,!!t.work?.remarks?.length,!!t.work?.feedback,t.imageCount,!!t.direct,
+            t.memoryScope,t.memoryOmitted,t.question,t.result?.at,
+            t.result?.work?.answer,t.result?.shape?.answer,t.result?.work?.issue,t.feedback,!!t.error,!!t.stopped,!!t.dismissed])]);
+      }
+      if(!note.records?.length)continue;
       const ids=new Set(note.records.map(record=>record.project?.id).filter(Boolean));
       for(const id of ids){
         if(!records.has(id))records.set(id,[]);
@@ -144,7 +155,7 @@ export function changedAnalysisNotes(before, after) {
 export function syncNotebookMemory(snapshot, notes, projectDiscussionRecords, mutate) {
   const {id, notebookMemory} = snapshot.project;
   const records = projectDiscussionRecords(id, notes, snapshot);
-  const next = records.quotes.length || records.discussions.length || records.chat?.length || records.analysis || records.savedFlights?.length || records.projectPlan || records.taskIntakes?.length || records.todoUpdates?.length ? records : undefined;
+  const next = records.deliverables?.length || records.conversations?.length || records.quotes.length || records.discussions.length || records.chat?.length || records.analysis || records.savedFlights?.length || records.projectPlan || records.taskIntakes?.length || records.todoUpdates?.length ? records : undefined;
   if (JSON.stringify(notebookMemory) === JSON.stringify(next)) return;
   mutate(id, draft => {
     if (next) draft.project.notebookMemory = next;

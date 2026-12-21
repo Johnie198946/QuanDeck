@@ -22,6 +22,11 @@ import {Transit} from './Journey';
 import {Schedule,Calendar} from './Schedule';
 import {Budget} from './Budget';
 import {MapPage} from './MapPage';
+import {WorkArrangementDialog} from '../worknote/WorkArrangementDialog';
+import {initialWork} from '../../../src/data/workBrief';
+import {requestWork} from '../../../src/data/workRequest';
+import {channelEdition} from '../../../src/data/chat/channels';
+import {writingDirectory} from '../../../src/data/projections/workWriting';
 import {StudioChat,Draft} from './StudioChat';
 import {NoteSidebar,useNoteSidebar} from './StudioInspector';
 import type {StudioSubmission} from '../../../src/data/studioStore';
@@ -35,7 +40,7 @@ import {TripMedia} from './TripMedia';
 import {PlanEditor} from './PlanEditor';
 import {DayPreview} from './TripChoices';
 import {Document,Sources,ExportDocument,TextEditor} from './Document';
-import {Organize} from '../worknote/Organize';
+import {Organize,type OutputType} from '../worknote/Organize';
 import {WorkWorkspace} from '../worknote/WorkWorkspace';
 import './studio.css';
 import './workspace.css';
@@ -54,10 +59,15 @@ export function StudioWorkspace(props:Tools&{notes:KnowledgeNote[]}){
   return <StudioContent {...props}/>;
 }
 function StudioContent({note,notes,back,formatting,openNote}:Tools&{notes:KnowledgeNote[]}){
-  const [output,chooseOutput]=useState<{text?:string;sent?:()=>void}>();
+  const [output,chooseOutput]=useState<{kind?:OutputType;text?:string;sent?:()=>void}>();
   const studio=note.studio!,plan=note.projectTripPlan;
   const travel=studio.kind==='travel',result=planResult(studio);
   const {api,toast,projectSnapshots,refreshProjects}=useWorkdeck();
+  const [arrangement,setArrangement]=useState<{request:string;source:KnowledgeNote}>();
+  const initial=initialWork(studio);
+  function manage(request:string){
+    void (async()=>{const source=format?await formatting.flush():note;if(source)setArrangement({request,source})})().catch(e=>notice(message(e),true));
+  }
   const [projects,chooseProject]=useState(false);
   const owner=studio.work?.owner;
   const parent=projectSnapshots.find(p=>p.project.id===owner?.project);
@@ -164,7 +174,13 @@ function StudioContent({note,notes,back,formatting,openNote}:Tools&{notes:Knowle
         try{target=await ensureTripProject(target,api,refreshProjects)}
         catch{notice('暂未关联项目，本次仅使用这篇旅行笔记。',true)}
       }
-      await submitStudio(target,mode,q,pics,undefined,submission);
+      const edition=!travel&&mode==='write'&&/html|markdown|\.md\b|网页演示|离线网页/iu.test(q)&&!submission?.interpret&&!submission?.workspace&&!submission?.reference&&channelEdition(submission?.channel);
+      if(edition&&!pics?.length){chooseOutput({kind:edition,text:q});return}
+      if(edition){
+        const linked=await linkStudioProject(target,{refs:[]});
+        const input=requestWork(linked,writingDirectory(projectSnapshots,[]),q,edition);
+        await submitStudio(linked,'note',q,pics,input,submission);
+      }else await submitStudio(target,mode,q,pics,undefined,submission);
     })().catch(e=>notice(message(e),true));
   };
   const resolved=useMemo(()=>currentVenues(note.projectTripPlan,studioPlaces(studio),studio.favorites),[studio,note.projectTripPlan]);
@@ -236,7 +252,7 @@ function StudioContent({note,notes,back,formatting,openNote}:Tools&{notes:Knowle
     previewDay:(id:string,index:number)=>previewDay({id,index}),
     arrange:(item:TripItem,day?:number,slot?:string,prefill?:import('../../../src/data/tripOperations').TimeDraft)=>arrange({item,day,slot,prefill}),dates:()=>arrange({}),notify:notice};
   return <ReceiptNote.Provider value={note}><StudioContext.Provider value={tools}><NoteSidebar.Provider value={side}>
-    {output&&<Organize kind="study" note={note} text={output.text} close={()=>chooseOutput(undefined)} openNote={openNote} sent={output.sent}
+    {output&&<Organize kind={output.kind||'study'} note={note} text={output.text} close={()=>chooseOutput(undefined)} openNote={openNote} sent={output.sent}
       flush={format?async()=>(await formatting.flush())||note:undefined}/>}
     <section ref={panel} className="qds-work" aria-label="一起梳理与笔记" data-focus={focus||undefined} data-folded={folded||undefined} data-compact={compact||undefined}
       onKeyDown={e=>{
@@ -249,8 +265,10 @@ function StudioContent({note,notes,back,formatting,openNote}:Tools&{notes:Knowle
         <button className="qds-text" type="button" onClick={back}>帮你记</button>
         <Icon name="chevron-right" size={12}/>
         <button className="qds-name" type="button" onClick={()=>travel&&!completed?configure(true):openEdit()} title={name}>{name}<Icon name="chevron-down" size={12}/></button>
-        {travel&&<button className="qds-text qds-trip-owner" type="button" aria-label={'所属项目'+(project?' · '+project:'')} title={project||'关联项目'} onClick={()=>chooseProject(true)}>
-          <Icon name="folder" size={14}/><span>{project||'关联项目'}</span></button>}
+        <button disabled={!travel&&!!job} className="qds-text qds-trip-owner" type="button" aria-label={'所属项目'+(project?' · '+project:'')} title={project||'关联项目'} onClick={()=>chooseProject(true)}>
+          <Icon name="folder" size={14}/><span>{project||'关联项目'}</span></button>
+        {!travel&&<button type="button" disabled={!!job} className="qds-text" onClick={()=>manage(initial||studio.seed||note.title)}>
+          <Icon name="check-square" size={14}/>安排工作</button>}
         {!travel&&<DocumentImpact note={note} busy={!!job} flush={format?formatting.flush:async()=>note} ask={text=>ask('note',text)}/>}
         <span className="qds-state"><Icon name="check" size={13}/>{job?'已保存提问':'已存本机'}</span>
         <button type="button" className="qds-icon" title="成稿记录" aria-label="成稿记录" onClick={()=>history(true)}><Mark name="history" size={17}/></button>
@@ -269,7 +287,7 @@ function StudioContent({note,notes,back,formatting,openNote}:Tools&{notes:Knowle
         <button type="button" aria-pressed={folded} onClick={()=>hide(true)}><Mark name="body" size={14}/>{tabs[tab]}</button>
       </div>}
       <div className="qds-desk" style={{'--qds-part':width+'%'} as React.CSSProperties}>
-        <StudioChat notes={notes} hidden={folded} job={job} close={toggleChat} quote={quote} clear={()=>setQuote('')}/>
+        <StudioChat manage={manage} notes={notes} hidden={folded} job={job} close={toggleChat} quote={quote} clear={()=>setQuote('')}/>
         {!compact&&!folded&&<div className="qds-resize" role="separator" aria-label="调整对话宽度" title="拖动调整宽度，双击恢复"
           aria-orientation="vertical" aria-valuemin={25} aria-valuemax={60} aria-valuenow={Math.round(width)} tabIndex={0}
           onKeyDown={e=>{
@@ -321,7 +339,9 @@ function StudioContent({note,notes,back,formatting,openNote}:Tools&{notes:Knowle
           </div>
         </div>
       </div>
-      {projects&&<div className="qd-writing"><Projects current={studio.work||{refs:[]}} skip={note.id} close={()=>chooseProject(false)} save={async scope=>{await linkStudioProject(note,scope);notice('已保存项目与参考资料')}}/></div>}
+      {arrangement&&<WorkArrangementDialog request={arrangement.request} existing={arrangement.source}
+        close={()=>setArrangement(undefined)} opened={()=>setArrangement(undefined)}/>}
+      {projects&&<div className="qd-writing"><Projects current={studio.work||{refs:[]}} skip={note.id} close={()=>chooseProject(false)} save={async scope=>{const source=format?await formatting.flush():note;if(source)await linkStudioProject(source,scope);notice('已保存项目与参考资料')}}/></div>}
       {trip&&<TripSetup editing membership={studio.work} noteId={note.id} seed={studio.seed} initial={tripBrief(studio,plan)} close={()=>configure(false)}
         save={async (value,scope)=>{await updateBrief(note,value,scope);notice('已保存旅行条件，后续建议会沿用')}}/>}
       {finishing&&(diff?<ReconcileGuide remember={restore} close={()=>prepare(false)}/>:<FinishGuide close={()=>prepare(false)}/>)}

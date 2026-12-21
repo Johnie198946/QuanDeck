@@ -159,6 +159,18 @@ macOS 与 Windows 的选段工具栏通过 AX 或 UI Automation 观察前台应�
 
 [项目台账与交接](project-ledger.md) 给出字段、空值、存储与交接示例。
 
+### 关联会话的记忆
+
+| 入口 | 写入和读取 |
+| --- | --- |
+| 在项目里开始 | 发言保存当时的项目和子项目。主进程从已保存的笔记核对归属，并把同范围内的已有记忆用于这次对话。 |
+| 普通会话后新建项目 | `linkStudioProject` 为尚未归属的普通轮次标明来源。项目以已有记录生成第一份摘要，不要求用户再选一次聊天内容。 |
+| 普通会话后加入已有项目 | 与原项目会话按范围和规范化的要求去重，保留任务关联及引文来源。相同表述中的数字、日期或明确的负责人冲突标为待核对。项目目标、任务状态、已确认决定和正式验收沿用台账。 |
+
+- 原始会话只在笔记中编辑。`projections/conversationMemory` 在本机按原句摘取请求和关键约束，单列未确认的建议。失败、取消、本机专用、明确的直接发送、敏感内容、跨项目参考或私有批注不进入会话摘要。关联和回填不新增模型调用。
+- `projectDiscussionRecords` 的 `conversations` 按范围保留最多 48 条，`deliverables` 只带材料要求和最近归档记录。桌面端在来源变更与启动时重建 `project.notebookMemory`。解绑、改挂、移除笔记都刷新原项目。原范围的分工与批注在笔记里独立保留，重新关联时恢复。
+- 后续对话从最新笔记和项目快照重建 `studioMemoryPacket`。从仍关联且符合范围的原始记录中，优先取最近轮次、关联任务和当前问题命中的内容，最多 12 条。早期要求即使已离开 48 条常用摘要仍可按问题召回。任务通过 `agentProjectRecords` 按派发范围取最多 32 条。受项目范围约束的会话使用独立 Agent 请求，不续用前一范围的会话。请求发出前和返回后都核对归属。历史陈述、助手建议和归档文件均不能批准执行。
+
 - 建项在 repository 的创建事务封存 creationRecord。projectOrigins 读取初版、历史及当前资料，projectLedgerTable 生成界面与导出共用的 taskRegister。修订由 save_ledger_fields 写入 ledgerFields，verify_ledger_use 写入 verifiedUses。主进程校验项目归属、修订顺序与追加事实。读取历史项目不运行批量回填。
 - 任务派发、续问与执行上下文通过 dispatchProjectMemory 记录 projectInputPin。ledgerMappings 只关联当前项目、同一任务、相符执行及当时已送达的输入，ledgerCoverage 为版本化来源建立反查索引。传递证据、用户核对、回执确认及正式验收分别计算。
 - 桌面材料目录统一使用工作区的 attachments 子目录。verifyProjectAttachment 与 revealProjectAttachment 只接受项目与附件编号，主进程从登记记录解析并校验原件。浏览器用已有本地 Blob 存储。外部报告路径不授予读取权限。
@@ -334,6 +346,10 @@ Codex 从原生型号和推理强度开始。预热的旅行会话在交接时�
 - 地点通过 `placeContinuity` 关联各轮资料。`dayReflow` 会同 `visitWindow`、`visitTransfer` 等检查改时、移动地点、固定时刻和步行余量。地图、日历、每日正文、`tripRows` 和导出读同一份有效行程。按天补价由 `dailyCosts` 处理。行程图集和工作笔记共用 `exportImages`，仅接受公开图片读取器返回的栅格数据，限制并发、图片数和重复嵌入后的总长度。
 
 ### 工作笔记的正文、对话与进展
+
+- 首页和既有对话通过 `workBrief` 在本机识别交付目标、分工和明确时间。先核对材料需求，允许修改工作主题、所属项目、子项目、任务和日期。只有明确选了 Agent 并确认派发才启动相应任务。未排期的分工不会因为创建时间而出现在当天日程。
+- `workArrangement` 先保存笔记中的待同步安排，再经 `updateProjectPlanning` 的 `work-intake` 在同一项目事务内建立子项目、任务及截止时间。笔记编号和内容指纹用于核对回执。中断重试补齐关联，不重复建项或派发。已有任务只登记引用。变更任务进度沿用 `recordProgress`，分工视图和文案上下文都从同一任务目录读取。
+- `workProductionStore` 将材料需求、确认、批注和归档保存在原工作笔记。任务状态只通过项目命令更新。用户采用或编辑的正文、待核对建议和成品版本分别保存，详情见[成果笔记模板与出版协议](outcome-note-contract.md)。
 
 - `studioCapture.homeAction` 只决定首页与笔记库新建入口的主操作。识别标题、明确记录、日程和进展时，无需先请求 Agent。日程复用 `toolFor`、`noteTodoTime` 和 `scheduleDraft`，确认后由 `useScheduleCommands` 创建。提问、生成、旅行和明确选中的写作工具继续使用原流程。对话中只有明确的进展指令走本机记录，保留用户选定的频道和直接对话。
 - 转述反馈、受阻或预估时间时，`projections/progressSuggestions` 按需读取 `progressOccurrences` 和可见任务目录。按标题及最近三条手写进展的有限片段匹配。任务历史来自 `progressByTask`，排除 Agent 回执、个人备忘和归档笔记。已完成、取消或失效的日程不自动推荐，关联到任务的镜像归并到同一项。推荐结果仅在本机供选择，不写入项目记忆或 Agent 上下文。

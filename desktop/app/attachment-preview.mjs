@@ -254,6 +254,13 @@ export function knowledgeAttachment(library, ownerId, fileId) {
     if (ownerId && note.id !== ownerId) continue;
     const file = note.attachments?.find(item => item.id === fileId);
     if (file) return file;
+    // A confirmed edition is an immutable, note-owned attachment. Keep it
+    // distinct from source material, which may be sent with later requests.
+    const work = note.studio?.work;
+    const archive = [work,...work?.priorBindings??[]].flatMap(binding => binding?.production?.editions ?? [])
+      .find(e => e.id === fileId && e.file?.id === fileId);
+    if (archive && (archive.format === 'html' || archive.format === 'md') && archive.file.name?.endsWith('.' + archive.format))
+      return archive.file;
     const routeArt = Object.values(note.routeCards ?? {}).map(card => card?.artwork);
     const plan = note.projectTripPlan;
     if (plan) {

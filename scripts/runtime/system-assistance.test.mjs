@@ -891,3 +891,24 @@ test('travel consultation relays only public status updates and requires a separ
   assert.doesNotMatch(JSON.stringify(events),/内部记录|参数|其他旅行/);
   await assert.rejects(run('',[]));
 });
+
+test('project-bound writing uses the current projection without resuming another note scope or adding vault excerpts',async()=>{
+  let reads=0;
+  const driver=createRuntimeDriver({getConnection:()=>connection,markdownContext:async()=>{reads++;return 'UNRELATED'}});
+  const send=(id,scope)=>driver.assist({...note,requestId:id,agentRelay:true,
+    noteThread:{noteId:'writing-ownership',channel:'studio-briefing',selectionSession:true,scopedWriting:scope}},undefined,{
+    askAgentPermission:async({choices})=>choices.findIndex(c=>c.scope==='deny')});
+  try{
+    const before=await send('personal-writing',false);
+    const prior=reads;
+    const one=await send('project-writing',true);
+    const two=await send('moved-writing',true);
+    assert.equal(reads,prior);
+    assert.notEqual(one.sourceSessionId,before.sourceSessionId);
+    assert.notEqual(two.sourceSessionId,one.sourceSessionId);
+    for(const answer of [one,two]){
+      assert.equal(answer.contextPolicy,'new-agent-session');
+      assert.equal(answer.toolPolicy,'agent-defaults');
+    }
+  }finally{await driver.close()}
+});

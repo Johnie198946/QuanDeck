@@ -153,6 +153,16 @@ export function ProjectMemoryDialog({snapshot:initial,taskId,onClose}:{snapshot:
           {completed.slice(0,3).map(item=><button type="button" key={item.key} className="qm-ctx-line" onClick={()=>showTask(item.key)}>
             <span><strong>{item.title}</strong><span className="qm-ctx-summary">{facts.get(item.key)?.reply?.excerpt || item.handoff?.record.content.summary}</span></span>
             <span className="qm-ctx-badge" data-state="done">{facts.get(item.key)?.label}</span><Icon name="chevron-right" size={15}/></button>)}</section>}
+        {!!project.notebookMemory?.conversations?.length&&<section className="qm-ctx-section">
+          <h3>关联会话 · {project.notebookMemory.conversations.length}</h3>
+          {project.notebookMemory.conversations.map(row=><details key={row.noteId+':'+row.turnId}>
+            <summary className="qm-ctx-line"><span>
+              <strong>{row.review?'待核对 · ':''}{row.request}</strong>
+              <small className="qm-ctx-summary">{snapshot.projectPlanning?.subprojects?.find(s=>s.id===row.sub)?.name||project.name} · {new Date(row.at).toLocaleString()}</small>
+            </span><Icon name="chevron-down" size={15}/></summary>
+            <p className="qm-ctx-muted">{row.suggestion?'未确认建议 · '+row.suggestion:'本轮只保留了用户要求。'}</p>
+          </details>)}
+        </section>}
         <button type="button" className="qm-ctx-jump" onClick={()=>change('tasks')}>查看全部任务交接 <Icon name="arrow-right" size={15}/></button>
         {brief.coverage.actionableTotal>brief.entries.length && <p className="qm-ctx-muted">简报列出 {brief.coverage.taskIncluded}/{brief.coverage.actionableTotal} 项待推进或需核对任务。全部 {brief.coverage.taskTotal} 项任务的完整交接可按需查阅。</p>}
       </div>}

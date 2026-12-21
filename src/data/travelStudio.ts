@@ -173,6 +173,8 @@ export interface StudioResult {
   };
 }
 export interface StudioTurn {
+  /** Captured at admission, or by an explicit import of a personal conversation. */
+  memoryScope?:string; memoryOmitted?:boolean;
   operation?:import('./tripOperations').TripOperation;
   direct?:boolean;
   interpret?:StudioIntent; resolved?:boolean; reuse?:boolean;

@@ -5,7 +5,7 @@ import {needsSplitReview} from './splitReview';
 
 export function startableSplit(s:Snapshot,id:string) {
   const task=s.tasks[id],state=s.collaboration?.tasks[id];
-  if(!task?.subprojectId || !state || state.archived || state.status!=='ready'||state.activeRunId||
+  if(!task||(!task.subprojectId&&!task.workIntake) || !state || state.archived || state.status!=='ready'||state.activeRunId||
     state.dependencies.length||state.latestSubmissionId||state.acceptedArtifactId||task.sessionIds.length||
     task.manualClosure||task.completion||task.firstExecutionAt||task.scheduleDispatch||task.noteWork||
     s.orchestrations?.[task.id]||needsSplitReview(s,task))return;

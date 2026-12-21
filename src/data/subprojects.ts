@@ -94,14 +94,14 @@ export function placeTask(snapshot:Snapshot,task:Task,settings:NoteOrganization)
   if(settings.personal)task.personalChecklist=true;
 }
 
-function createItem(snapshot:Snapshot,name:string,spec:SubprojectTask,request:string) {
-  const scope=scopeOf(snapshot,name);
+export function createProjectItem(snapshot:Snapshot,name:string|undefined,spec:SubprojectTask,request:string) {
+  const scope=name===undefined?undefined:scopeOf(snapshot,name);
   const created=applyCollaboration(snapshot,{type:'create_task',projectId:snapshot.project.id,idempotencyKey:request,
     payload:{title:spec.title,goal:spec.goal,owner:spec.owner,...(spec.criteria&&{criteria:spec.criteria})}},{kind:'human'});
   if(!created.ok || !created.resourceId)throw Error(created.message || '未能创建子任务。');
   const task=snapshot.tasks[created.resourceId];
   if(!task)throw Error('该任务已移除，请核对项目。');
-  task.subprojectId=scope.id;
+  if(scope)task.subprojectId=scope.id;
   if(spec.deliverable||spec.criteria)task.brief={background:spec.goal,plan:'',deliverable:spec.deliverable??'',criteria:spec.criteria??[]};
   if(spec.owner==='me')task.personalChecklist=true;
   return task;
@@ -140,7 +140,7 @@ export function editSubproject(snapshot:Snapshot,edit:SubprojectEdit,eventId:str
       const title=line(edit.task,'任务名称',160);
       const agent=edit.agentId===undefined?undefined:line(edit.agentId,'执行者',180);
       const goal=edit.goal===undefined?title:line(edit.goal,'完成条件',1800);
-      const created=createItem(snapshot,name,{title,goal,owner:agent?'agent':'me'},eventId);
+      const created=createProjectItem(snapshot,name,{title,goal,owner:agent?'agent':'me'},eventId);
       if(agent)created.plannedAgentId=agent;
       return '在「'+name+'」添加任务 '+title;
     }
@@ -184,7 +184,7 @@ export function createSplitTasks(snapshot:Snapshot,origin:Pick<NoteTaskOrigin,'k
   const approvedAt=new Date().toISOString();
   for(const group of plan.groups)for(const spec of group.tasks) {
     const key='plan-'+hashText(JSON.stringify([request,group.name,spec.title]));
-    const task=createItem(snapshot,group.name,spec,key);
+    const task=createProjectItem(snapshot,group.name,spec,key);
     task.breakdownKey=request;
     task.splitApproval={at:approvedAt,outlineId};
     if(spec.owner==='agent')task.plannedAgentId=agentId;

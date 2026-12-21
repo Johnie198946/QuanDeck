@@ -27,8 +27,13 @@ export type WorkPlace={after:string;label:string;replace?:WorkQuote;existing?:Wo
 export type WorkUpdate={schedule?:import('./projections/progressTargets').ProgressSlot;text:string;task:string;selected:boolean;state?:string;version?:number;reason?:string;key:string};
 export type WorkOffer={id:string;data:WorkBlock;additional?:WorkBlock[];to:WorkPlace;alternative?:WorkPlace;
  changes?:SuggestedChange[];edition?:Edition&{title:string;revision:number};fromBody?:WorkQuote;parts?:WorkUpdate[];owner?:string;matched?:string;alsoBody?:boolean;sync?:boolean;retryOnly?:boolean};
-export type WorkSelection={action:WorkAction;remarks?:WorkRemark[];lens?:StudyLens;revision?:number;cursor?:string;quote?:WorkQuote;anchor?:import('./knowledgeNotes').NoteSelection;owner?:string;refs:string[];base?:WorkBlock;offer?:WorkOffer};
-export type WorkInfo={
+export type WorkSelection={action:WorkAction;guided?:boolean;feedback?:string;remarks?:WorkRemark[];lens?:StudyLens;revision?:number;cursor?:string;quote?:WorkQuote;anchor?:import('./knowledgeNotes').NoteSelection;owner?:string;refs:string[];base?:WorkBlock;offer?:WorkOffer};
+export type WorkBinding={
+ production?:import('./workProduction').WorkProduction;
+ intake?:import('./workIntake').WorkArrangement;
+};
+export type WorkInfo=WorkBinding&{
+ priorBindings?:(WorkBinding&{scope:string})[];
  sourceNote?:{id:string;revision:number;title:string;links?:WorkLink[]};edition?:Edition;owner?:WorkScope;refs:WorkReference[];pin?:string;
  ids?:string[];bodyRevision?:number;adopted?:Record<string,string[]>;pending?:string;travelQuestion?:string;
  deliveries?:Record<string,{updates:WorkUpdate[];quote?:WorkQuote;done?:boolean;cancelled?:boolean}>;

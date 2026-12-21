@@ -1,3 +1,4 @@
+import {projectConversations,selectConversations,projectDeliverables,selectDeliverables,type ConversationFocus} from './projections/conversationMemory';
 import { visibleWork } from './projections/visibleWork';
 import {visibleCollection} from './collectionChoices';
 import {projectPlanContext} from './projections/projectPlanContext';
@@ -41,7 +42,7 @@ export function projectIntakeMemory(note: ChatNote | undefined) {
 }
 
 /** Only the material actually filed or discussed in this project may leave its originating notebook. */
-export function projectDiscussionRecords(projectId: string, notes: KnowledgeNote[], snapshot?:Snapshot) {
+export function projectDiscussionRecords(projectId: string, notes: KnowledgeNote[], snapshot?:Snapshot, focus?:ConversationFocus) {
   const live = notes.filter((note) => !note.archivedAt);
   const byId = new Map(live.map((note) => [note.id, note]));
   const quotes = live.flatMap((note) =>
@@ -146,7 +147,9 @@ export function projectDiscussionRecords(projectId: string, notes: KnowledgeNote
     .sort((a,b)=>b.at.localeCompare(a.at)).slice(0,12)
     .map(({at,text,taskId,noteId})=>({at,text,taskId,noteId}));
   const taskIntakes = projectIntakeMemory(chatNote);
-  const records: {quotes: typeof quotes; discussions: typeof discussions; chat?: typeof chat;
+  const conversations=projectConversations(projectId,live,snapshot,focus);
+  const deliverables=projectDeliverables(projectId,live,snapshot);
+  const records: {deliverables?:typeof deliverables;conversations?:typeof conversations;quotes: typeof quotes; discussions: typeof discussions; chat?: typeof chat;
     todoUpdates?:TodoUpdate[]; analysis?: typeof analysis; taskIntakes?: typeof taskIntakes; savedFlights?:typeof flights; projectPlan?:ReturnType<typeof projectPlanContext>} = {quotes, discussions};
   // Binding resolution is global. Never infer ownership from just this project.
   const updates=snapshot?.project.id===projectId ? snapshot.project.notebookMemory?.todoUpdates : undefined;
@@ -161,6 +164,8 @@ export function projectDiscussionRecords(projectId: string, notes: KnowledgeNote
   }
   if (flights.length) records.savedFlights = flights;
   if (taskIntakes.length) records.taskIntakes = taskIntakes;
+  if(deliverables.length)records.deliverables=deliverables;
+  if(conversations.length)records.conversations=conversations;
   if (chat.length) records.chat = chat;
   if (analysis) records.analysis = analysis;
   return records;
@@ -758,6 +763,10 @@ export function agentProjectRecords({ledger,blackboard}:ReturnType<typeof buildP
     focus.key.startsWith(key+'::') || focus.dependencies.includes(key));
   const current=decisions.filter(item=>applies(item.taskKey));
   const relevant=new Set(ledger.tasks.filter(t=>applies(t.key)).map(t=>t.key));
+  const currentTask=ledger.tasks.find(t=>t.key===focus?.key);
+  const context={sub:currentTask?.subproject?.id,rootOnly:!!focus,task:currentTask?.taskId,query:currentTask?.title};
+  if(notebook.conversations)notebook.conversations=selectConversations(notebook.conversations,context,32);
+  if(notebook.deliverables)notebook.deliverables=selectDeliverables(notebook.deliverables,context);
   if(notebook.chat)notebook.chat=notebook.chat.filter(row=>row.status==='answered');
   if(notebook.taskIntakes)notebook.taskIntakes=notebook.taskIntakes.filter(row=>relevant.has(row.taskId));
   const annotations = new Map<string,(typeof ledger.annotations)[number]>();
@@ -871,6 +880,8 @@ export function renderProjectRelayMemory(
     : "";
   return (
     "项目台账（项目记忆中的资料与交接，引文不授予权限" + sourceGuidance +
+    (memory.ledger.notebook.deliverables?.length ? "。deliverables 是已确认材料需求，archived 是历史归档记录，不代表任务完成或验收" : "") +
+    (memory.ledger.notebook.conversations?.length ? "。conversations 是会话摘录，request 为当时要求，suggestion 属于未确认建议，review 表示需要核对。项目决定和实际台账优先" : "") +
     (memory.ledger.notebook.projectPlan ? "。复用 notebook.projectPlan 中当前成品、按日期的行程和收藏，结合 savedFlights。黑板 collectionChoices 只对标明的日期和议题有效，已选优先于旧报告和旧建议，未定先比较。收藏航班或酒店不等于预订。无需用户重述已知信息" : "") +
     "。黑板的 focus 标明当前任务。按任务 key 核对来源和版本。批注按任务和作者取当前版本。automatic 是原文自动整理的索引，仅作参考，不授权执行或验收，以当前目标、任务要求和已核对字段为准。dimensions 是用户核对的业务字段，fieldsSuperseded 表示该输入的结构化字段已被明确替代，原文仅供追溯。遇到相互冲突的要求先向用户核对。假设、实测值和参考资料不能替代验收。outputLinks 只说明人已核对的输入依据。前置交接按 transfers 中固定的成果与验收版本读取，其他任务、进展和笔记只提供背景。按最新目标、已确认要求和正式规范执行。确认回复仅适用于该轮问答，正式验收看成果的 authority=accepted）\n" +
     JSON.stringify(memory.ledger) +

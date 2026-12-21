@@ -9,7 +9,9 @@ import {markdown,readPaper,stampPaper} from './workPaper';
 import {makeOffer,type WorkInput} from './workRequest';
 import {acceptsLastDraft,itineraryAction,sameTripOwner,sameTripRequest,tripOwner} from './tripContinuity';
 import {checkReference,referenceContext,type NoteReference} from './noteDiscussion';
-import type {WorkAction,WorkInfo,WorkBlock} from './workNote';
+import {scopeKey,type WorkAction,type WorkInfo,type WorkBlock} from './workNote';
+import {switchWorkBinding} from './workProduction';
+import {bindConversation,turnScope} from './projections/conversationMemory';
 import {publicImageLink} from './outcomePictures';
 import {desktopHost} from '../integration/desktop';
 import {watchNoteProgress} from '../integration/assistantQuestions';
@@ -106,11 +108,11 @@ export async function createStudio(blank:KnowledgeNote,text:string,travel:boolea
   const name=trip?[trip.destination,trip.days?trip.days+' 天旅行计划':'旅行计划'].join(' · '):card?.design?.title&&(!seed.includes('\n')||first.length>36)?card.design.title:titleLine?first.replace(/^#\s+/,''):first;
   const initial=progress?markdown(progress.block):titleLine?series.slice(1).join('\n').replace(/^\n+/,''):seed;
   const copy=record&&original&&work?.sourceNote?.id===original.id?original:undefined;
-  const body=copy?copy.body:record?[card?cardMarkdown(sentenceBlock(card)):initial,...clips.map(c=>[c.title,c.url,c.body].filter(Boolean).join('\n'))].join('\n\n'):seed;
+  const body=copy?copy.body:work?.intake?.pending?.brief?'':record?[card?cardMarkdown(sentenceBlock(card)):initial,...clips.map(c=>[c.title,c.url,c.body].filter(Boolean).join('\n'))].join('\n\n'):seed;
   if(body.length>50000)throw Error('卡片和素材超过笔记长度，请缩短后再试。');
   const draft=record?{manual:true,fromExisting:true}:{};
   const planning=trip?{trip:checkedBrief(trip),planning:true,...trip.start&&trip.days&&{dates:{start:trip.start,days:trip.days}}}:{};
-  const note:KnowledgeNote={...blank,body,title:progress?.progressTitle||(copy?copy.title.slice(0,52)+' · '+(format||'新稿'):name.slice(0,titleLine?60:36)),studio:{...newStudio(seed,travel&&!record),format,clips,...draft,...planning,
+  const note:KnowledgeNote={...blank,body,title:work?.intake?.pending?.title||progress?.progressTitle||(copy?copy.title.slice(0,52)+' · '+(format||'新稿'):name.slice(0,titleLine?60:36)),studio:{...newStudio(seed,travel&&!record),format,clips,...draft,...planning,
     ...record||work?{work:work||{refs:[]}}:{}}};
   if(!trip&&note.studio?.work)stampPaper(note.studio.work,readPaper(note),note.revision);
   await mutateKnowledge(library=>{
@@ -260,16 +262,37 @@ export function undoDraft(note:KnowledgeNote){
     studio.manual=turn.previous.manual;
   });
 }
-type Membership=Pick<WorkInfo,'owner'|'refs'>;
+export type Membership=Pick<WorkInfo,'owner'|'refs'>;
 function changeMembership(note:KnowledgeNote,s:Studio,work?:Membership){
   if(!work)return;
   const scope=(x?:WorkInfo)=>JSON.stringify([x?.owner,x?.refs||[]]);
   if(scope(note.studio?.work)!==scope(s.work))throw Error('项目或参考资料已有修改，请重开后再选择。');
+  if(s.work?.intake?.pending&&JSON.stringify(s.work.owner)!==JSON.stringify(work.owner))throw Error('请先处理未同步的工作安排。');
   const initial=!s.work;
-  if(s.kind==='travel'&&s.work&&JSON.stringify(s.work.owner)!==JSON.stringify(work.owner))
-    s.membershipRevision=(s.membershipRevision??0)+1;
+  if(scopeKey(s.work?.owner)!==scopeKey(work.owner)){
+    if(s.kind==='note'){
+      if(studioJob(note.id))throw Error('请等本轮结束或停止后再变更所属项目。');
+      bindConversation(s,work.owner);
+      if(s.work)switchWorkBinding(s.work,work.owner);
+    }
+    if(s.kind==='note'||s.work)s.membershipRevision=(s.membershipRevision??0)+1;
+  }
   s.work={...s.work,owner:work.owner,refs:work.refs};
   if(initial&&s.kind==='note')stampPaper(s.work,readPaper(note),note.revision);
+}
+export function stageIntake(note:KnowledgeNote,intake:NonNullable<WorkInfo['intake']>,refs:WorkInfo['refs']){
+  const batch=intake.pending!;
+  return editStudio(note.id,(current,s)=>{
+    if(current.revision!==note.revision||s.kind!=='note'||studioJob(note.id)||s.work?.pending||
+       s.work?.intake&&!s.work.intake.pending||JSON.stringify(note.studio?.work?.intake)!==JSON.stringify(s.work?.intake))
+      throw Error('笔记或工作安排已有变化，请重新打开核对。');
+    if(s.work?.production?.approval?.marks.length)throw Error('请先处理成品批注。');
+    if(batch.newGroup)intake.unboundTurns=s.work?.intake?.unboundTurns??s.turns.filter(t=>!t.memoryOmitted&&!turnScope(t,s)).map(t=>t.id);
+    changeMembership(note,s,{owner:{project:batch.project,sub:batch.sub},refs});
+    if(s.work?.intake&&!s.work.intake.pending)throw Error('这篇笔记在所属项目已有分工，请先查看原任务。');
+    if(s.work?.production?.approval?.marks.length)throw Error('目标项目仍有成品批注，请先处理。');
+    s.work!.intake=intake;
+  });
 }
 export function linkStudioProject(note:KnowledgeNote,work:Membership){
   return editStudio(note.id,(_,s)=>changeMembership(note,s,work));
@@ -785,6 +808,7 @@ export function expandingIdeas(note:KnowledgeNote){
   return studioJobs(note.id)?.some(j=>!j.cancelled&&j.progress.batchesReady===false&&note.studio?.turns.some(t=>t.id===j.id&&t.expansion));
 }
 export interface StudioSubmission {
+  explicitDirect?:boolean;
   operation?:TripOperation;
   direct?:boolean;
   expandIdeas?:boolean;
@@ -843,9 +867,13 @@ export async function submitStudio(note:KnowledgeNote,mode:StudioMode,question:s
     ...submission?.bookingFor&&{bookingFor:submission.bookingFor},
     basedOnPlan:mode==='plan'||mode==='ideas'||submission?.bookingFor||operation?note.projectTripPlan?.revision??0:undefined,
     basedOnBrief:['plan','ideas','flights','consult'].includes(mode)?note.studio?.briefRevision||0:undefined});
-  const initial:StudioTurn={id:requestId,...direct&&{direct:true},question:query&&hasSecret(user)?'已隐藏可能包含凭据的消息':user,...query&&{workspace:query.scope},
+  const initial:StudioTurn={id:requestId,...direct&&{direct:true},
+    ...note.studio?.kind==='note'&&{memoryScope:scopeKey(note.studio.work?.owner),
+      ...direct&&(submission?.explicitDirect||note.studio.work?.owner)&&{memoryOmitted:true}},question:query&&hasSecret(user)?'已隐藏可能包含凭据的消息':user,...query&&{workspace:query.scope},
     at:now(),imageCount:pictures?.length,reference,interpret,reuse:submission?.reuse,resolved:submission?.reuse!==undefined||undefined,...fields()};
   const checkWork=(s:Studio)=>{
+    if(s.kind==='note'&&scopeKey(s.work?.owner)!==scopeKey(note.studio?.work?.owner))
+      throw Error('所属项目已有变化，请重新发送。');
     if(work&&(!s.work||JSON.stringify(s.work.owner)!==JSON.stringify(work.scope)||JSON.stringify(s.work.refs.map(r=>r.key))!==JSON.stringify(work.selection.refs)))throw Error('项目或参考资料已经改变，请核对后重新发送。');
   };
   const setKind=(s:Studio)=>{

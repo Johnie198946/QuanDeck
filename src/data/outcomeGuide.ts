@@ -133,8 +133,24 @@ export function outcomeGuideSources(snapshot:Snapshot,library:KnowledgeLibrary) 
   const stored=library.notes.find(note=>note.id===ownerId && !note.archivedAt)?.projectBriefing;
   const {audience,innovation}=briefingPreferences(snapshot.project,stored);
   const briefing=!fixedTemplate || fixedTemplate==='briefing' ? briefingInstructions(audience,innovation) : undefined;
-  const sourceKey=hashText(JSON.stringify(['outcome-v6',snapshot.project.id,snapshot.project.name,projectGoal(snapshot.project).goal,template,fixedTemplate,materials,results,trip,pictures,briefing,...(ledger.length?[ledger]:[]),...(choices.length?[choices]:[])]));
-  return {template,fixedTemplate,sources,revisions,attachments,sourceKey,trip,pictures,briefing,choices,pending,stamps:review.stamps,preferences:{audience,innovation}};
+  const keyFor=(rows:typeof ledger)=>hashText(JSON.stringify(['outcome-v6',snapshot.project.id,snapshot.project.name,projectGoal(snapshot.project).goal,template,fixedTemplate,materials,results,trip,pictures,briefing,...(rows.length?[rows]:[]),...(choices.length?[choices]:[])]));
+  const sourceKey=keyFor(ledger);
+  // New assignments are visible on the board and in manual reports immediately.
+  // Only a real source change should start a second, background writing request.
+  let automaticKey=sourceKey,awaitingEvidence=false;
+  if(management){
+    const untouched=new Set(management.rows.flatMap(r=>r.taskId&&snapshot.tasks[r.taskId]?.workIntake&&
+      r.state==='pending'&&!r.latest&&!r.result&&!r.files.length&&!r.evidence.outcome?[r.taskId]:[]));
+    const {info}=management;
+    if(untouched.size){
+      const rows=ledger.filter(row=>!row.taskId||!untouched.has(row.taskId)||'logId' in row);
+      rows[0]={...rows[0],body:JSON.stringify({...info,total:info.total-untouched.size})};
+      automaticKey=keyFor(rows);
+    }
+    awaitingEvidence=ledger.length===1+untouched.size&&!results.length&&!materials.length&&!management.projectFiles.length&&
+      !info.goal&&!info.background&&!info.confirmed&&!info.deadline&&!choices.length;
+  }
+  return {template,fixedTemplate,sources,revisions,attachments,sourceKey,automaticKey,awaitingEvidence,trip,pictures,briefing,choices,pending,stamps:review.stamps,preferences:{audience,innovation}};
 }
 
 export function outcomeGuideRequest(project:Snapshot['project'],input:ReturnType<typeof outcomeGuideSources>,excerpts?:{sourceId:string;name:string;status:string;text?:string}[]){

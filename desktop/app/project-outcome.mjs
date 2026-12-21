@@ -53,6 +53,13 @@ export function createProjectOutcomeOrganizer({
     projects=next;
   }
 
+  const automaticKey=input=>input.automaticKey??input.sourceKey;
+  function needsAutomaticUpdate(job,input,library){
+    if(input.awaitingEvidence||!input.sources.length)return false;
+    const previous=job.key??(job.before&&automaticKey(domain.outcomeGuideSources(job.before,library)));
+    return previous!==automaticKey(input);
+  }
+
   function knowledgeChanged(previous,latest) {
     if(stopped || !automatic)return;
     for(const id of domain.changedOutcomeProjects(previous,latest,owners,projects)){
@@ -61,7 +68,7 @@ export function createProjectOutcomeOrganizer({
       if(job?.key){enqueue(id);continue;}
       const snapshot=job?.before??projects?.get(id)??readProject(id);
       if(!snapshot)continue;
-      const key=domain.outcomeGuideSources(snapshot,previous).sourceKey;
+      const key=automaticKey(domain.outcomeGuideSources(snapshot,previous));
       if(job)job.key=key;
       enqueue(id,{key});
     }
@@ -101,8 +108,7 @@ export function createProjectOutcomeOrganizer({
     if(note?.projectOutcome?.sourceKey===input.sourceKey && (!needsReview || job)&&!retryFiles)return note.projectOutcome;
     if(job){
       if(failed.get(id)===input.sourceKey)return;
-      const previous=job.key??(job.before && domain.outcomeGuideSources(job.before,library).sourceKey);
-      if(previous===input.sourceKey)return;
+      if(!needsAutomaticUpdate(job,input,library))return;
     }
     const selected=connection();
     if(!selected){
@@ -190,9 +196,8 @@ export function createProjectOutcomeOrganizer({
           for(const [id,job] of pending){
             const snapshot=readProject(id);
             if(!snapshot || snapshot.project.deletedAt)continue;
-            const previous=job.key??(job.before && domain.outcomeGuideSources(job.before,library).sourceKey);
             const input=domain.outcomeGuideSources(snapshot,library);
-            if(input.sources.length && input.sourceKey!==previous)ids.add(id);
+            if(needsAutomaticUpdate(job,input,library))ids.add(id);
           }
           savePending([...ids]);
         }catch(error){console.warn('未能记录待整理项目',error.message);}
