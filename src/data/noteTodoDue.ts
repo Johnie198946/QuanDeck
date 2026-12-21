@@ -74,6 +74,14 @@ function calendarDay(text: string, now: Date) {
   }
 }
 
+/** Resolve a mentioned day against the writer's calendar day. Unlike a new
+ * reminder, an undated statement has no default deadline. */
+export function mentionedDay(input: string, writtenOn: string) {
+  const day = calendarDay(normalizeTimeText(input), new Date(writtenOn+'T12:00:00'))?.date;
+  if (!day) return;
+  return [day.getFullYear(), String(day.getMonth()+1).padStart(2,'0'), String(day.getDate()).padStart(2,'0')].join('-');
+}
+
 const PERIOD = '凌晨|午夜|半夜|清晨|早晨|早上|上午|一早|正午|午间|中午|午后|下午|傍晚|深夜|夜间|夜里|晚上|[今明昨][早晚]';
 const MERIDIEM = '[ap]\\.?m\\.?(?![a-z])';
 const CLOCK_PERIOD = PERIOD + '|(?<![最提])早|(?<![最迟])晚';

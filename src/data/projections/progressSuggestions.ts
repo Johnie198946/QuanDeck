@@ -9,11 +9,15 @@ import {previousWritingWeek} from './writingWeek';
 import {progressOccurrences,type Occurrence} from './progressTargets';
 import {inScope,pathFor,writingDirectory,type WorkDirectory,type WorkTarget} from './workWriting';
 import {visibleWork} from './visibleWork';
+import {continuationSignal,continuationSubject} from '../progressSemantics';
+import {continuingProgress,type ContinuityClock} from './progressContinuity';
 
 type Destination={task:WorkTarget;agenda?:never}|{agenda:AgendaEntry;task?:never};
 export type ProgressChoice=Destination&{
   key:string;label:string;title:string;detail:string;last?:string;
   subject:string;history:string;
+  recent?:{at:number;text:string;scope?:WorkScope};
+  reason?:string;evidenceText?:string;
 };
 
 const normalize=(s:string)=>s.normalize('NFKC').toLowerCase().trim();
@@ -61,12 +65,17 @@ function matchWords(words:string[]){
 }
 
 const excerpt=(points:{text:string}[])=>points.slice(-3).map(v=>v.text.slice(0,240)).join(' ');
-function choice(target:Destination,detail:string,points:{text:string}[],alias=''):ProgressChoice{
+function choice(target:Destination,detail:string,points:{text:string;at:string;nextStep?:string}[],alias='',scope?:WorkScope):ProgressChoice{
   const item=target.task??target.agenda;
-  const last=points.at(-1)?.text;
+  const point=points.at(-1);
   const label=target.task?pathFor(target.task):item.title+' · '+detail;
-  return {...target,key:item.key,label,title:item.title,detail,last,
-    subject:topics(item.title+' '+alias),history:topics(excerpt(points))};
+  // Pronoun-only follow-ups don't need a keyword index. Normalize at most
+  // once per record and only if a named search actually reads the field.
+  let subject:string|undefined,history:string|undefined;
+  return {...target,key:item.key,label,title:item.title,detail,last:point?.text,
+    recent:point&&{at:Date.parse(point.at),text:[point.text.slice(-240),point.nextStep].filter(Boolean).join('。'),scope:target.task?.owner??scope},
+    get subject(){return subject??=topics(item.title+' '+alias)},
+    get history(){return history??=topics(excerpt(points))}};
 }
 
 type Context={directory?:WorkDirectory;calendar?:Occurrence[];now?:number;zone?:string};
@@ -82,7 +91,7 @@ export function progressSuggestions(notes:KnowledgeNote[],projects:Snapshot[],co
   const lastWeek=new Set<string>(),keywords=new Map<string,string>();
   const today=dateInZone(now,zone);
   const weekday='日一二三四五六';
-  for(const {entry,task} of calendar){
+  for(const {entry,task,slot} of calendar){
     const written=entry.progress?.filter(p=>!p.source)??[];
     if(written.some(p=>Date.parse(p.at)>=from&&Date.parse(p.at)<until))lastWeek.add(entry.key);
     if(written.length)keywords.set(entry.key,excerpt(written));
@@ -97,7 +106,7 @@ export function progressSuggestions(notes:KnowledgeNote[],projects:Snapshot[],co
     const clock=entry.dayEnd?'全天':timeInZone(entry.at,zone);
     const detail=day+' 周'+weekday[new Date(date).getUTCDay()]+' '+clock+
       (entry.source==='日程待办 · '+date?'':' · '+entry.source);
-    choices.push(choice({agenda:entry},detail,written));
+    choices.push(choice({agenda:entry},detail,written,'',slot.projectId?{project:slot.projectId,sub:slot.subprojectId}:undefined));
   }
   choices.sort((a,b)=>Math.abs(a.agenda!.at-now)-Math.abs(b.agenda!.at-now));
   const lookup=directory.tasks.length?taskForTodo(projects,undefined,notes):undefined;
@@ -114,9 +123,10 @@ export function progressSuggestions(notes:KnowledgeNote[],projects:Snapshot[],co
 
 // Only bounded excerpts of explicitly written progress participate. Neither
 // the index nor its matches are model context, write commands or saved links.
-export function relatedProgress(choices:ProgressChoice[],text:string,owner?:WorkScope){
-  const words=wordsOf(text);
-  if(!words.length)return [];
+export function relatedProgress(choices:ProgressChoice[],text:string,owner?:WorkScope,clock?:ContinuityClock){
+  const signal=continuationSignal(text);
+  const words=wordsOf(signal?continuationSubject(text,signal):text);
+  if(!words.length)return signal?continuingProgress(choices,text,signal,owner,clock):[];
   const match=matchWords(words);
   const scores:{choice:ProgressChoice;score:number}[]=[];
   for(const choice of choices){

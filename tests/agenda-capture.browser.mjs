@@ -132,6 +132,36 @@ try{
   assert.deepEqual(await snapshot(),after);
   console.log('Single standalone item, explicit selection, cancel, guarded double click, detail and reload passed');
 
+  const continuation='馆长周四下午有时间了，可以给他看了';
+  await propose(continuation,'写进展');
+  await input.press('Enter');
+  await candidate.waitFor();
+  assert.ok((await candidate.innerText()).includes('与上次预计的日期一致'));
+  assert.ok((await candidate.innerText()).includes('我预计周四才能给馆长看'));
+  assert.equal(await candidate.locator('.lastProgress').getAttribute('title'),update);
+  assert.equal(await append.count(),0);
+  await shot('continuation',progress);
+  await candidate.press('Enter');
+  assert.deepEqual(await snapshot(),after);
+  await append.dblclick();
+  await record.getByText(continuation,{exact:true}).waitFor();
+  await close();
+  await page.reload();await install();
+  const resumed=await snapshot();
+  assert.deepEqual(resumed.progress.map(v=>v.text),[first,update,continuation]);
+  assert.equal(resumed.id,before.id);
+  assert.ok(resumed.progress[2].keptTime&&!resumed.progress[2].scheduledFor);
+  await propose('对方同意了','写进展');
+  await primary.click();
+  await button('从日程选择',progress).waitFor();
+  assert.equal(await candidates.count(),0);
+  await page.keyboard.press('Escape');
+  await progress.waitFor({state:'hidden'});
+  assert.equal(await input.inputValue(),'对方同意了');
+  await input.fill('');
+  assert.deepEqual(await snapshot(),resumed);
+  console.log('Pronoun follow-up survived reload, one confirmed append and no rescheduling');
+
   await button('打开帮你记').click();
   const library=page.locator('.qds-start:not(.compact)');
   const field=library.getByLabel('写下想法',{exact:true});
@@ -142,7 +172,7 @@ try{
   await progress.getByLabel('进展内容').press('Control+Enter');
   await progress.waitFor({state:'hidden'});
   assert.equal(await field.inputValue(),'');
-  assert.deepEqual((await snapshot()).progress.map(v=>v.text),[first,update,linked]);
+  assert.deepEqual((await snapshot()).progress.map(v=>v.text),[first,update,continuation,linked]);
   await button('首页',page.getByRole('navigation',{name:'主导航'})).click();
   await propose('写进展：确认了展位','写进展');
   await primary.click();

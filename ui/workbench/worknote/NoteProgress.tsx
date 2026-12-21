@@ -122,14 +122,19 @@ export function NoteProgress({initial,owner,title,close,save,notes,directory,row
           {suggesting?<div className="suggestions">
             <p className="helper">可能相关，选择要更新的日程或任务</p>
             <div className="tree" role="group" aria-label="相关日程和任务">
-              {matches.map(row=><button type="button" key={row.key} aria-label={row.label}
+              {matches.map((row,i)=>{
+                const excerpt=row.evidenceText??row.last;
+                const full=excerpt&&row.last?.includes(excerpt)?row.last:excerpt;
+                const description=formId+'-evidence-'+i;
+                return <button type="button" key={row.key} aria-label={row.label} aria-describedby={excerpt?description:undefined}
                 onClick={()=>row.task?toggle(row.task):chooseSchedule(row.agenda.key,true)}>
                 <I n={row.task?'check-square':'calendar'} size={17}/>
                 <span>{row.title}<small>{row.detail}</small>
-                  {row.last&&<small className="lastProgress" title={row.last}>上次进展 · {row.last.slice(0,100)}</small>}
+                  {excerpt&&<small id={description} className="lastProgress" title={full}>{row.reason??'上次进展'} · {excerpt.slice(0,100)}</small>}
                 </span>
                 <I n="chevron-right" size={15}/>
-              </button>)}
+              </button>;
+              })}
             </div>
             <button type="button" className="flat" onClick={()=>showAll(true)}>查看全部日程和任务<I n="chevron-right" size={14}/></button>
           </div>:<div className="destinationHead"><b>关联到</b>

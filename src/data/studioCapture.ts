@@ -6,6 +6,7 @@ import {normalizeTimeText,noteTodoTime} from './noteTodoDue';
 import {studioRoute,type StudioRoute} from './studioIntents';
 import type {Studio} from './travelStudio';
 import {relatedProgress,type ProgressChoice} from './projections/progressSuggestions';
+import {continuationSignal} from './progressSemantics';
 
 export type CaptureAction='record'|'schedule'|'progress'|'ask';
 
@@ -32,7 +33,7 @@ const schedulePrefix=/^(?:(?:请)?帮我|请|我想)?(?:写|记|记录)(?:一个
 const arrange=/^(?:(?:请)?帮我|请|给我|我想)?安排(?:一下)?\s*/u;
 const recordPrefix=/^(?:(?:请)?帮我|请)?(?:记下|记一下|记录一下|随手记[：:]|记录[：:])/u;
 const fact=/^(?:今天|今日|昨天|昨日|刚刚|本周|上周)?(?:我|我们)?(?:已(?:经)?(?:完成|确认|提交|整理|发出|跟进|交付|核对|更新|对齐)|(?:完成|确认|提交|整理|跟进|交付|核对|更新|对齐)了)/u;
-const furtherRequest=/帮我|帮忙|请你|告诉我|查一下|查询|搜索|推荐|制定|整理成|生成|分析一下|想知道|有空|有会|有哪些|多少|列出|总结一下/u;
+const furtherRequest=/帮我|帮忙|请你|告诉我|查一下|查询|搜索|推荐|制定|整理成|生成|分析一下|想知道|有空(?![了啦])|有会|有哪些|多少|列出|总结一下/u;
 const instruction=/(?:^|[,。;!\n]\s*)(?:请|麻烦|帮|给我|为我|能不能|我想|我要|替我|你|根据|结合|基于|参考|用|把|整理|总结|分析|设计|起草|写一|做一|做成|规划|制定|列出|(?:来)?看看|查看|查下|查查|搜索|翻译|润色|改写|复盘|提醒|通知|新增|新建|修改|删除|取消|改到|推迟|提前)|给(?:我|出)?(?:个|些|点|一份)?建议|有什么建议|该怎么办|想想办法|能不能|能帮|可不可以/u;
 /** A follow-up often describes a conversation, a dependency and an estimate.
  * A date by itself cannot turn that into an appointment or authorize a move. */
@@ -40,6 +41,9 @@ const change=/已(?:经|于|发|交|到|定|收|联|通|转|改|做|约|在|安�
 type Candidates=ProgressChoice[]|(()=>ProgressChoice[]);
 function followUp(text:string,raw:string,choices:Candidates){
   if(text.length>2000||instruction.test(text)||furtherRequest.test(text))return false;
+  // A change of availability or a reply is a statement. Defer resolving
+  // who or what it refers to until the user actually opens the picker.
+  if(continuationSignal(text))return !/[,。;!\n]\s*(?:安排|约(?:个|一)|预订|发给|给我|查查|能不能)/u.test(text);
   const feedback=/反馈|回复|答复|转告|通知|提到|表示|希望|要求|想看|让(?:我|我们)|说(?:了|要|可以|得|还|想|会|让|[上本下]?(?:周|星期)|[今明后]天)/u.test(text);
   const forecast=/预计|估计|预估|有望|最快|最早|最晚|暂定|打算|才能|来得及|来不及/u.test(text);
   const delay=/卡在|卡住|受阻|还[没未在]|尚未|暂时|暂缓|等(?:到|待)|但是|只能|没法|无法|有变|推迟了|延期了|赶不上|来不了|才到/u.test(text);
