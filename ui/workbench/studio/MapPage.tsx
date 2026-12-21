@@ -113,6 +113,10 @@ export function MapPage({located,origin,single,keys,subset}:{located?:StudioPlac
   const timing=multiple?(options[0].day===options.at(-1)?.day?date(options[0].day)+'　'+
     (options[0].item.visitTime?.start||'')+' · ':'' )+options.length+' 项安排':undefined;
   const unlocated=target&&unknown.includes(target);
+  const cardLabel=target&&<><strong>{target.place?.name||target.point.label}</strong><small>
+    {unlocated&&target.point.kind!=='公交站区'?'坐标待核 · ':null}
+    {target.point.kind==='公交站区'?'站区参考 · 上车方向和站台待核实':timing||target.when||<>{target.day!==undefined?date(target.day)+'　'+(target.item?.visitTime?.start||'')+' · ':''}
+    {target.place?.pinLabel||target.place?.kind||target.item?.title||target.point.kind}</>}</small></>;
   const guidance=steps.length?<button type="button" className="qds-walk-link" onClick={()=>guide(true)} aria-haspopup="dialog">
     看步行指引 <Icon name="chevron-right" size={13}/></button>:null;
   const allWalk=walkUrl&&<a className="qds-whole-walk" target="_blank" rel="noreferrer" href={walkUrl}>Google 地图 · 全程步行 <Icon name="external" size={13}/></a>;
@@ -187,11 +191,8 @@ export function MapPage({located,origin,single,keys,subset}:{located?:StudioPlac
       if(e.key==='ArrowRight'||e.key==='ArrowLeft'){e.preventDefault();step(e.key==='ArrowRight'?1:-1)}
     }}>
       <button className="qds-card-link" type="button" onClick={()=>target.place?open(target.place):edit()}>
-        {target.place?<PlaceCover key={target.place.key} place={target.place} publicOnly/>:<span className="qds-mode"><Icon name="map-pin" size={20}/></span>}
-        <span><strong>{target.place?.name||target.point.label}</strong><small>
-          {unlocated&&target.point.kind!=='公交站区'?'坐标待核 · ':null}
-          {target.point.kind==='公交站区'?'站区参考 · 上车方向和站台待核实':timing||target.when||<>{target.day!==undefined?date(target.day)+'　'+(target.item?.visitTime?.start||'')+' · ':''}
-          {target.place?.pinLabel||target.place?.kind||target.item?.title||target.point.kind}</>}</small></span>
+        {target.place?<PlaceCover key={target.place.key} place={target.place} compact>{cardLabel}</PlaceCover>:
+          <><span className="qds-mode"><Icon name="map-pin" size={20}/></span><span>{cardLabel}</span></>}
       </button>
       {entries.length>1&&<div className="qds-pager">
         <button type="button" className="qds-icon" aria-label="上一站" onClick={()=>step(-1)}><Icon name="chevron-left" size={14}/></button>{current+1}/{entries.length}

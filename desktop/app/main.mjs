@@ -1,6 +1,7 @@
 import {createSharedPreview} from './shared-preview.mjs';
 import {createMarkdownVault} from './markdown-vault.mjs';
 import { registerMapService } from './map-service.mjs';
+import {createCoverSearch} from './travel-cover-browser.mjs';
 import { cancelMacCover, chooseMacCover } from './mac-cover-panel.mjs';
 import { boundSelectionToolbar, macSelectionHelper, observeExternalSelection, selectionToolbarState, toolbarSize } from './selection-toolbar.mjs';
 import { captureExternalSelection, collectAccelerator, readCopiedContent } from './external-collect.mjs';
@@ -1519,12 +1520,13 @@ if (ownsInstance) app.whenReady().then(async () => {
       });
     });
   });
+  const searchCovers=createCoverSearch({BrowserWindow,session:electron.session});
   ipcMain.handle('knowledge-idea-album', (event,input) => {
     requireTrusted(event);
     if(maintenanceActive)throw Error('正在维护数据，请稍后重试。');
     return assistantRequests.run(event.sender.id,input?.requestId,async signal=>{
       const {loadIdeaAlbum}=await import('./travel-idea-photos.mjs');
-      return loadIdeaAlbum(input,{signal,probe:photoProbe(event,input.requestId,signal),
+      return loadIdeaAlbum(input,{signal,nativeImage,searchCovers,probe:photoProbe(event,input.requestId,signal),
         readNote:id=>!deletedNoteQuestions.has(id)&&readKnowledge().notes.find(n=>n.id===id&&!n.archivedAt)});
     });
   });

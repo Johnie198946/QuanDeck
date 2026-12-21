@@ -9,6 +9,7 @@ import {galleryLead,galleryPage,pagePhotos,pictureCandidates,travelPicture,pool,
 const bounded=(signal,ms)=>AbortSignal.any([signal,AbortSignal.timeout(ms)]);
 
 async function displayCover(probe,url,page,signal){
+  if(signal.aborted)return false;
   const stop=bounded(signal,8000);
   const cancelled=Promise.withResolvers();
   const end=()=>cancelled.resolve();
@@ -126,39 +127,68 @@ function selected(input,readNote){
   const result=turn?.result??turn?.candidates;
   const row=result?.shape.places.find(p=>p[0]===placeId);
   const profile=result?.shape.profiles.find(p=>p.id===placeId);
-  if(!row||!profile||note.archivedAt||note.id!==noteId||!(result.mode==='ideas'||result.coverOnly&&['consult','explore'].includes(result.mode))||turn.mode!==result.mode||result.noteId!==noteId||
+  if(!row||!profile||input.coverOnly===true&&(turn.stopped||turn.dismissed)||note.archivedAt||note.id!==noteId||!(result.mode==='ideas'||result.coverOnly&&['consult','explore'].includes(result.mode))||turn.mode!==result.mode||result.noteId!==noteId||
      result.requestId!==turnId||!result.sourceIds?.includes(noteId+'@'+result.revision))throw Error('地点已更改或移除。');
   const key=JSON.stringify([result.revision,row[1],row[2],row[6]]);
   return {result,row,profile,key};
 }
 
-export async function loadIdeaAlbum(input,{signal,readNote,probe,lookup=gallery,collect=gatherGalleries}){
+// Race a small number of distinct publisher images. Only a positive
+// renderer decode comes back to the receipt. A search hit alone never does.
+async function browserLead(row,known,signal,search,probe){
+  if(!search||!probe)return;
+  const photos=await search(row,signal,known,async (found,reading)=>{
+    const candidates=pictureCandidates(subjectPhotos(found,row),known);
+    const sites=new Set();
+    const leads=candidates.filter(p=>!sites.has(p.credit)&&sites.add(p.credit));
+    const choices=[...leads,...candidates.filter(p=>!leads.includes(p))].slice(0,3);
+    const winner=new AbortController();
+    const stop=bounded(AbortSignal.any([reading,winner.signal]),4200);
+    try{
+      return await Promise.any(choices.map(async photo=>{
+        if(!await displayCover(probe,photo.url,photo.page,stop))throw Error('图片不可用');
+        return [photo];
+      }));
+    }catch{return []}
+    finally{winner.abort()}
+  }).catch(()=>[]);
+  if(!signal.aborted&&photos.length)return {id:row[0],photos};
+}
+
+export async function loadIdeaAlbum(input,{signal,readNote,probe,nativeImage,searchCovers,lookup=gallery,collect=gatherGalleries,cover=gatherIdeaCovers}){
   signal.throwIfAborted();
   const {result,row,profile,key}=selected(input,readNote);
   const shape=readTravelReceipt({places:[row],profiles:[profile],sources:result.shape.sources,start:result.shape.start});
   const item=shape.profiles[0];
   if(!item||item.id!==input.placeId)throw Error('地点无效。');
-  const stop=bounded(signal,24000);
+  const single=input.coverOnly===true;
+  const stop=bounded(signal,single?13000:24000);
   const known=result.shape.profiles.flatMap(p=>p.photos);
   const existing=item.photos.length;
   item.photos=[];
   const match=result.ground?.media?.find(m=>m.id===item.id);
-  const media=match?[match]:await lookup(shape.places,bounded(stop,5000)).catch(()=>[]);
+  const media=match?[match]:single?[]:await lookup(shape.places,bounded(stop,5000)).catch(()=>[]);
   signal.throwIfAborted();
-  const [album]=await collect(shape,media,stop,undefined,{
-    perPlace:Math.max(0,8-existing),rank:rows=>pictureCandidates(rows,known)
-  });
+  let album;
+  if(single){
+    album=await browserLead(row,known,stop,searchCovers,probe);
+    if(!album&&!stop.aborted)[album]=await cover(shape,media,stop,undefined,{known,probe,nativeImage});
+  }else{
+    [album]=await collect(shape,media,stop,undefined,{
+      perPlace:Math.max(0,8-existing),rank:rows=>pictureCandidates(rows,known)
+    });
+  }
   signal.throwIfAborted();
   if(album?.id===item.id){
     item.photos=pictureCandidates(album.photos,known);
     item.candidates=pictureCandidates(album.candidates??[],[...known,...item.photos]);
-    if(item.photos.length+existing<5&&!stop.aborted)await checkCandidates([item],probe,new Map());
+    if(!single&&item.photos.length+existing<5&&!stop.aborted)await checkCandidates([item],probe,new Map());
     separateAlbums(shape);
   }
   signal.throwIfAborted();
   const current=selected(input,readNote);
-  if(current.key!==key)throw Error('地点已更改或移除。');
+  if(current.key!==key||profile.address&&current.profile.address&&profile.address!==current.profile.address)throw Error('地点已更改或移除。');
   const photos=pictureCandidates(item.photos,current.result.shape.profiles.flatMap(p=>p.photos))
-    .slice(0,Math.max(0,8-current.profile.photos.length));
+    .slice(0,single?1:Math.max(0,8-current.profile.photos.length));
   return {requestId:input.requestId,noteId:input.noteId,turnId:input.turnId,placeId:input.placeId,photos};
 }

@@ -5,6 +5,7 @@ import {placeCheckKey,updateTravelSnapshots,type GuideCheck} from '../../src/dat
 import {useOnline} from '../../src/components/layout/useOnline';
 import {Icon} from '../../src/components/ui/Icon';
 import {desktopHost, type PlaceGuide} from '../../src/integration/desktop';
+import {noteMapGeneration} from './map/noteMapSession';
 import {readGoogleNoteGuide} from './map/searchGoogleNotePlaces';
 import {providerMapUrl,type ReadingPlace} from '../../src/data/maps/readingPlace';
 import {PlaceWebEvidence} from './PlaceWebEvidence';
@@ -78,9 +79,10 @@ function supplement(google:PlaceGuide|undefined,wiki:PlaceGuide):PlaceGuide {
     access:wiki.access,accessSource:wiki.accessSource,items:wiki.items};
 }
 
-function guideIssue(error:unknown) {
+export function guideIssue(error:unknown) {
   const reason=error instanceof Error?error.message:'';
-  if(/加载地图|解锁|无法读取已保存的 Google 地图密钥/.test(reason))return {message:'请在设置的地图服务中授权 QuanDeck 访问地图密钥。'};
+  if(/配置 Google 地图|保存 Google Maps API Key/.test(reason))return {message:'可以在设置的地图服务中配置 Google 地图。'};
+  if(/加载地图|解锁|无法读取.*地图密钥|地图密钥格式/.test(reason))return {message:'请在设置的地图服务中授权 QuanDeck 访问地图密钥。'};
   if(/未启用 Places API/.test(reason))return {message:'当前地图密钥未启用 Places API (New)。'};
   if(/未授权查询地点详情/.test(reason))return {message:'Google 未授权查询地点详情，请检查地图密钥的网站及 API 限制。'};
   if(/额度已用完/.test(reason))return {message:'Google 地点详情查询额度已用完，请稍后重试。'};
@@ -93,8 +95,8 @@ function guideIssue(error:unknown) {
 
 const pendingGuides=new Map<string,Promise<GuideCheck>>();
 
-export function loadGuide(place:ReadingPlace,noteId:string|undefined,coverOnly=false,source:'auto'|'public'|'google'='auto') {
-  const key=placeCheckKey(place), identity=JSON.stringify([noteId,key,place.matchNames,place.openSource,coverOnly,source]);
+export function loadGuide(place:ReadingPlace,noteId?:string) {
+  const key=placeCheckKey(place), identity=JSON.stringify([noteId,key,place.matchNames,place.openSource,noteMapGeneration()]);
   const active=pendingGuides.get(identity);
   if(active)return active;
   const work=(async()=>{
@@ -103,40 +105,16 @@ export function loadGuide(place:ReadingPlace,noteId:string|undefined,coverOnly=f
     const point={label,placeId,address,lat,lon,matchNames};
     let guide:PlaceGuide|undefined;
     let issue:GuideCheck['issue'];
-    const google=async()=>{
-      if(!host?.googleNoteMapFrame||source==='public')return;
-      try {return await readGoogleNoteGuide(route=>host.googleNoteMapFrame!(route),point,AbortSignal.timeout(16000),coverOnly);}
+    if(host?.googleNoteMapFrame){
+      try {guide=await readGoogleNoteGuide(route=>host.googleNoteMapFrame!(route),point,AbortSignal.timeout(16000));}
       catch(error){issue=guideIssue(error)}
-    };
-    if(coverOnly&&source!=='google'&&host?.notePlaceGuide&&place.openSource&&!place.placeId&&!place.personalPin&&
-        Number.isFinite(lat)&&Number.isFinite(lon)){
-      // Old saved landmarks often have an independent geotag but no photo.
-      // Give its public lead a head start. Neither a slow map provider nor a
-      // slow encyclopedia should delay a successful match from the other one.
-      const wiki=host.notePlaceGuide({label,lat,lon,wikiOnly:true,coverOnly:true}).catch(()=>undefined);
-      if(source==='public'||!host.googleNoteMapFrame)guide=await wiki;
-      else{
-        let timer:number|undefined;
-        guide=await Promise.race([wiki,new Promise<undefined>(resolve=>{timer=window.setTimeout(resolve,900)})]);
-        window.clearTimeout(timer);
-        if(!guide?.photos.length){
-          const maps=google();
-          guide=await Promise.race([wiki,maps]);
-          if(!guide?.photos.length){
-            const [lead,matched]=await Promise.all([wiki,maps]);
-            guide=lead?.photos.length?lead:matched;
-          }
-        }
-      }
-    }else{
-      guide=await google();
     }
-    if(!coverOnly && host?.notePlaceGuide && !(guide?.summary && guide.photos.length>=3)) {
+    if(host?.notePlaceGuide && !(guide?.summary && guide.photos.length>=3)) {
       const wiki=await host.notePlaceGuide({...point,lat:guide?.lat??lat,lon:guide?.lon??lon,wikiOnly:!!host.googleNoteMapFrame}).catch(()=>undefined);
       if(wiki)guide=supplement(guide,wiki);
     }
     if(!guide && !issue)issue=guideIssue(undefined);
-    if(!coverOnly && noteId && host?.compareKnowledge){
+    if(noteId && host?.compareKnowledge){
       try {
         await updateTravelSnapshots(noteId,snapshots=>{
           const guides=snapshots.guides??={};

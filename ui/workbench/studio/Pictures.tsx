@@ -1,47 +1,58 @@
 import {coverList} from '../../../src/data/placePreview';
+import {PlaceIllustration} from './PlaceIllustration';
+import {guidePhotos,usePlaceCover,type ViewPhoto} from './placeCovers';
 import {useStudio} from './context';
 import {sceneHint} from '../../../src/data/placeContinuity';
 import {useEffect,useRef,useState,useSyncExternalStore,type ReactNode} from 'react';
 import {Icon} from '../../../src/components/ui/Icon';
 import {desktopHost} from '../../../src/integration/desktop';
 import {publicImageLink} from '../../../src/data/outcomePictures';
-import {pointUrl,recommendationPoint,type TravelPhotoRef,type StudioPlace} from '../../../src/data/travelStudio';
+import {recommendationPoint,type StudioPlace} from '../../../src/data/travelStudio';
 import {noteMapGeneration,subscribeNoteMapGeneration} from '../map/noteMapSession';
 import type {PlaceGuide} from '../../../src/data/noteMap';
 import {loadGuide} from '../PlaceGuidePanel';
 
-export type ViewPhoto=TravelPhotoRef & {authors?:PlaceGuide['photos'][number]['authors'];google?:boolean;cached?:boolean};
-export function useGuide(place:StudioPlace|undefined,enabled=true,coverOnly=false,broken:string[]=[],publicCover=false){
+export type {ViewPhoto} from './placeCovers';
+export function useGuide(place:StudioPlace,enabled=true,first?:string){
+  const {note,studio}=useStudio();
   const [resolved,receive]=useState<{key:string;guide?:PlaceGuide;issue?:string}>();
   const [attempt,retry]=useState(0);
   const generation=useSyncExternalStore(subscribeNoteMapGeneration,noteMapGeneration);
-  const point=place&&recommendationPoint(place);
-  const source=publicCover?'public':broken.some(url=>/^https:\/\/(?:upload|thumb)\.wikimedia\.org\//i.test(url))?'google':'auto';
-  const key=JSON.stringify([place?.key,point?.label,point?.address,point?.matchNames,point?.placeId,point?.lat,point?.lon,point?.openSource,coverOnly,source,generation,attempt]);
+  const point=recommendationPoint(place);
+  const key=JSON.stringify([place.key,point.label,point.address,point.matchNames,point.placeId,point.lat,point.lon,point.openSource,generation,attempt]);
+  // Reuse an already displayed cover while the full album is loading.
+  const {cover,online,repair}=usePlaceCover(place,true,true);
   useEffect(()=>{
-    if(!enabled||!point)return;
+    if(!online||!enabled&&!attempt)return;
     let live=true;
-    void loadGuide(point,undefined,coverOnly,source).then(r=>{
+    void loadGuide(point).then(r=>{
       if(live)receive({key,guide:r.guide,issue:r.issue?.message});
     },()=>{if(live)receive({key})});
     return ()=>{live=false};
-  },[enabled,key]);
-  const guide=resolved?.key===key&&(!coverOnly||enabled)?resolved.guide:undefined;
-  const photos:ViewPhoto[]=(place?.profile.photos||[]).filter(p=>!broken.includes(p.url));
-  if(guide)for(const p of coverOnly?guide.photos.slice(0,1):guide.photos){
-    if(photos.length>=8||photos.some(x=>x.url===p.url||x.page===p.source&&!p.authors)||!publicImageLink(p.url))continue;
-    const google=!!p.authors||new URL(p.url).hostname.endsWith('.googleusercontent.com');
-    const page=p.source||(google?guide.map||point&&pointUrl(point):guide.summarySource);
-    if(page&&!broken.includes(p.url))photos.push({url:p.url,page,credit:p.credit,authors:p.authors,google,caption:place?.name||guide.title});
+  },[online,enabled,key]);
+  const result=resolved?.key===key?resolved:undefined;
+  const guide=result?.guide;
+  const photos:ViewPhoto[]=[];
+  const matched=guidePhotos(place,guide);
+  const google=matched.filter(p=>p.google);
+  for(const p of [...google,google.length?undefined:cover?.google,...place.profile.photos,cover?.wiki,...matched]){
+    if(!p||photos.some(x=>x.url===p.url))continue;
+    photos.push(p);
+    if(photos.length>=8)break;
   }
-  return {guide,photos,loading:enabled&&!!place&&resolved?.key!==key,issue:resolved?.key===key?resolved.issue:undefined,retry:()=>retry(i=>i+1)};
+  // Loading Maps must not displace a photo the reader explicitly opened.
+  const chosen=place.profile.photos.find(p=>p.url===first);
+  if(chosen&&!photos.some(p=>p.url===first))photos.splice(7,1,chosen);
+  return {guide,photos,loading:online&&!!(cover?.searching||cover?.repairing||(enabled||attempt)&&!result),
+    issue:online?result?.issue||cover?.issue:'已离线，联网后自动重试。',retry:()=>{
+      retry(i=>i+1);
+      const turn=studio.turns.find(t=>t.id===place.turn);
+      if(online&&!turn?.stopped&&coverList(turn?.result??turn?.candidates))repair(note.id,true);
+    }};
 }
 
-// Wait briefly for the native cache. If a language lookup or the source
-// pass stalls, the map provider may already have a verified single cover.
-// Chat and the list share the in-flight lookup via loadGuide.
-export function PlaceCover({place,children,count,publicOnly=false}:{place:StudioPlace;children?:ReactNode;count?:boolean;publicOnly?:boolean}){
-  const {studio,jobs}=useStudio();
+export function PlaceCover({place,children,count,compact}:{place:StudioPlace;children?:ReactNode;count?:boolean;compact?:boolean}){
+  const {note,studio,jobs}=useStudio();
   const node=useRef<HTMLSpanElement>(null);
   const [visible,show]=useState(false);
   useEffect(()=>{
@@ -55,27 +66,36 @@ export function PlaceCover({place,children,count,publicOnly=false}:{place:Studio
   },[visible]);
   const turn=studio.turns.find(t=>t.id===place.turn);
   const lookup=jobs?.find(j=>j.id===place.turn);
-  const list=turn?.mode==='ideas'||coverList(turn?.result??turn?.candidates);
-  const [broken,fail]=useState<string[]>([]);
-  const missing=place.profile.photos.every(p=>broken.includes(p.url));
-  const finding=!!(list&&missing&&lookup&&!lookup.cancelled&&!lookup.progress.coversReady);
-  const key=place.turn+'|'+place.key;
-  const [slow,rescue]=useState<string>();
+  const enabled=visible&&!lookup?.cancelled&&!turn?.stopped&&!turn?.dismissed&&!place.point.personalPin;
+  const {key,cover,online,fail,repair}=usePlaceCover(place,enabled);
+  const [broken,skip]=useState<string[]>([]);
+  const [ready,showMap]=useState('');
+  useEffect(()=>{if(online)skip([])},[place.key,online]);
+  const google=cover?.google;
+  const local=place.profile.photos.filter(p=>!broken.includes(p.url));
+  const backup=local[0]||cover?.wiki;
+  const missing=enabled&&online&&!google&&!backup&&coverList(turn?.result??turn?.candidates);
+  const delay=cover?.searching&&!cover.issue?800:0;
   useEffect(()=>{
-    if(!finding||!visible)return;
-    const timer=setTimeout(()=>rescue(key),1400);
+    if(!missing||!cover)return;
+    // Neither the source pass nor a slow Maps frame owns this deadline.
+    const timer=setTimeout(()=>repair(note.id),delay);
     return ()=>clearTimeout(timer);
-  },[key,visible,finding]);
-  const enabled=visible&&missing&&(!finding||slow===key)&&!lookup?.cancelled&&!turn?.stopped;
-  const fallback=publicOnly||broken.some(url=>/^https:\/\/[\w.-]+\.googleusercontent\.com\//i.test(url));
-  const {photos,loading}=useGuide(place,enabled,true,broken,fallback);
-  const waiting=!photos.length&&(loading||finding);
-  return <span ref={node} className={'qds-visual'+(waiting?' qds-wave':'')}>
-    {waiting?<span role="status" className="qds-photo-search">正在找实景</span>:
-      <Picture photos={photos} alt={place.name} onFail={url=>fail(old=>old.includes(url)?old:[...old,url])}/>}
-    {count&&photos.length>1&&<small><Icon name="picture" size={12}/>{photos.length}</small>}
-    {children}
+  },[note.id,place.turn,key,place.profile.id,missing,!!cover,cover?.recheck,delay]);
+  const active=!!google&&ready===google.url;
+  const credit=active&&<span className="qds-photo-credit"><span translate="no">Google Maps</span>
+    {google.authors?.map(a=><span key={a.name+a.url}>{a.name}</span>)}</span>;
+  const visual=<span ref={node} className="qds-visual" data-place-cover="" data-map-photo={active||undefined}>
+    <PlaceIllustration place={place}/>
+    {!active&&backup&&<SourceImage key={backup.url} photo={backup} alt={place.name} cover={visible}
+      fail={()=>{fail(backup.url);skip(old=>old.includes(backup.url)?old:[...old,backup.url])}}/>}
+    {google&&<SourceImage key={google.url} photo={google} alt={place.name} cover onReady={()=>showMap(google.url)}
+      fail={()=>{showMap('');fail(google.url)}}/>}
+    {count&&local.length>1&&!active&&<small><Icon name="picture" size={12}/>{local.length}</small>}
+    {!compact&&credit}
+    {!compact&&children}
   </span>;
+  return compact?<>{visual}<span>{children}{credit}</span></>:visual;
 }
 
 // The same verified cover can appear in chat and in the grid. Share the
@@ -91,7 +111,9 @@ function thumbnail(url:string){
     return task;
   }
 }
-function SourceImage({photo,alt,full,fail}:{photo:ViewPhoto;alt:string;full?:boolean;fail:()=>void}){
+function SourceImage({photo,alt,full,fail,cover,onReady}:{photo:ViewPhoto;alt:string;full?:boolean;fail:()=>void;cover?:boolean;onReady?:()=>void}){
+  const failure=useRef(fail);
+  failure.current=fail;
   const [rescue,load]=useState<string|undefined>(()=>photo.cached&&!full?undefined:'');
   const [ready,show]=useState(false);
   const url=publicImageLink(photo.url);
@@ -104,18 +126,20 @@ function SourceImage({photo,alt,full,fail}:{photo:ViewPhoto;alt:string;full?:boo
     else load('');
     return ()=>{live=false};
   },[url,rescue]);
+  useEffect(()=>{
+    if(!cover||ready)return;
+    const timer=setTimeout(()=>failure.current(),6000);
+    return ()=>clearTimeout(timer);
+  },[url,ready,cover]);
   if(!url||rescue===undefined)return null;
-  return <><img loading={full?'eager':'lazy'} decoding="async" referrerPolicy="no-referrer" alt={alt}
+  return <img loading={full||cover?'eager':'lazy'} decoding="async" referrerPolicy="no-referrer" alt={alt}
     src={rescue||url} data-ready={ready||undefined} onLoad={e=>{
-      if(e.currentTarget.naturalWidth<150||e.currentTarget.naturalHeight<96)fail();else show(true);
+      if(e.currentTarget.naturalWidth<150||e.currentTarget.naturalHeight<96)fail();else {show(true);onReady?.()}
     }} onError={()=>{
       const host=desktopHost();
       if(rescue||photo.google||photo.cached&&!full||!host?.travelPicture){fail();return}
       void host.travelPicture(url,full).then(data=>data?load(data):fail(),fail);
-    }}/>
-    {photo.google&&ready&&!full&&<span className="qds-photo-credit"><span translate="no">Google Maps</span>
-      {photo.authors?.map(a=><span key={a.name+a.url}>{a.name}</span>)}</span>}
-  </>;
+    }}/>;
 }
 export function Picture({photos,alt,full,onFail}:{photos:ViewPhoto[];alt:string;full?:boolean;onFail?:(url:string)=>void}){
   const [bad,skip]=useState<string[]>([]);
@@ -127,10 +151,12 @@ export function Picture({photos,alt,full,onFail}:{photos:ViewPhoto[];alt:string;
     </span>;
 }
 export function Gallery({place,photos,loading,first,intent="",issue,retry}:{intent?:string;place:StudioPlace;photos:ViewPhoto[];loading:boolean;first?:string;issue?:string;retry?:()=>void}){
-  const [cursor,pick]=useState(Math.max(0,photos.findIndex(x=>x.url===first))),[failed,drop]=useState<string[]>([]),[large,enlarge]=useState(!!first);
-  const list=photos.filter(p=>!failed.includes(p.url)),n=Math.min(cursor,Math.max(0,list.length-1));
+  const [selected,select]=useState(first),[failed,drop]=useState<string[]>([]),[large,enlarge]=useState(!!first);
+  const list=photos.filter(p=>!failed.includes(p.url)),n=Math.max(0,list.findIndex(p=>p.url===selected));
+  const pick=(index:number)=>select(list[index]?.url);
   const active=list[n],step=(inc:number)=>pick((n+inc+list.length)%list.length);
-  if(!active)return <div className={'qds-empty-gallery'+(loading?' qds-wave':'')}><Icon name="picture" size={23}/>
+  if(!active)return <div className="qds-empty-gallery">
+    <span className="qds-visual"><PlaceIllustration place={place}/></span>
     {loading?'正在找现场照片':photos.length?'照片加载失败':issue||'暂未找到可核实的实景照片'}
     {!loading&&(retry||photos.length>0)&&<button type="button" className="qds-action" onClick={()=>{drop([]);pick(0);retry?.()}}>重试</button>}
     {!loading&&place.sources[0]&&<a className="qds-action" rel="noreferrer" target="_blank" href={place.sources[0][2]}>查看来源<Icon name="external" size={12}/></a>}
@@ -142,6 +168,7 @@ export function Gallery({place,photos,loading,first,intent="",issue,retry}:{inte
   }}>
     <div className="qds-stage" data-mosaic={mosaic||undefined}>
       <button type="button" className="qds-shot" aria-label={large?'缩小照片':'放大照片'} onClick={()=>enlarge(!large)}>
+        <PlaceIllustration place={place}/>
         <Picture photos={[active]} full alt={active.caption||place.name} onFail={s=>drop(prev=>[...prev,s])}/>
       </button>
       {mosaic&&[1,2,3,4].map(offset=>{

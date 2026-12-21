@@ -54,13 +54,13 @@ try{
           localStorage.setItem(key,after);return true;
         },
         onNoteAnswerProgress:handler=>{sink=handler;return ()=>{sink=undefined}},
-        googleNoteMapFrame:async route=>{window.frames.push(route);throw Error('No key in the test profile')},
+        googleNoteMapFrame:async route=>{window.frames.push(route);throw Error('请先在「我的设置 → 地图服务」配置 Google 地图。')},
         notePlaceGuide:async place=>{window.guides.push(place)},
         travelPicture:async url=>{
           window.thumbnails.push(url);
           return 'data:image/svg+xml,'+encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="480" height="320"><rect width="480" height="320" fill="#a4c8b3"/></svg>');
         },
-        loadIdeaAlbum:input=>new Promise(resolve=>{
+        loadIdeaAlbum:input=>input.coverOnly?Promise.resolve({...input,photos:[]}):new Promise(resolve=>{
           const index=window.albums.push(input)-1;
           albumJobs.push(()=>resolve({...input,photos:[1,2,3,4].map(i=>({url:'https://example.org/detail-'+index+'-'+i+'.jpg',
             page:'https://example.org/park'+index,caption:'图 '+i,credit:'公园'}))}));
@@ -143,7 +143,10 @@ try{
     await page.locator('.qds-progress .qds-suggestions').waitFor();
     assert.equal(await page.locator('.qds-progress .qds-idea-play').first().innerText(),'待核实 · 傍晚沿岸散步');
     await page.locator('.qds-ideas .qds-tile').nth(2).waitFor();
-    assert.deepEqual(await page.evaluate(()=>[window.albums,window.frames,window.guides]),[[],[],[]]);
+    await page.waitForFunction(()=>window.frames.some(f=>f.coverOnly));
+    assert.deepEqual(await page.evaluate(()=>[window.albums,window.guides]),[[],[]]);
+    assert.equal(await page.locator('.qds-ideas .qds-tile .qds-illustration:visible').count(),3);
+    assert.equal(await page.locator('.qds-progress .qds-suggestion .qds-illustration:visible').count(),3);
     assert.equal(await page.locator('.qds-ideas .qds-tile img').count(),0);
     assert.equal((await read()).studio.turns[0].candidates.shape.sources.length,0);
     await page.locator('.qds-ideas').getByRole('button',{name:'想去 · 海湾公园'}).click();

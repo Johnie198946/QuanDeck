@@ -31,10 +31,15 @@ export function withOpenedAlbums(next:StudioResult,previous?:StudioResult){
   if(!coverList(next)||!previous||!coverList(previous)||previous.requestId!==next.requestId||
     previous.noteId!==next.noteId||previous.revision!==next.revision)return next;
   for(const p of previous.shape.profiles){
-    if(!p.albumLoaded)continue;
+    if(!p.photos.length)continue;
     const row=previous.shape.places.find(r=>r[0]===p.id);
-    if(row&&next.shape.places.some(r=>r[0]===p.id&&r[1]===row[1]&&r[2]===row[2]&&r[6]===row[6]))
-      appendIdeaPhotos(next,p.id,p.photos);
+    const current=next.shape.profiles.find(n=>n.id===p.id);
+    if(!row||!current||current.address&&p.address&&current.address!==p.address||
+       !next.shape.places.some(r=>r[0]===p.id&&r[1]===row[1]&&r[2]===row[2]&&r[6]===row[6]))continue;
+    if(p.albumLoaded)appendIdeaPhotos(next,p.id,p.photos);
+    // Keep a repaired public lead across a late receipt without turning
+    // that single thumbnail into a completed album.
+    else if(!current.photos.length)appendIdeaPhotos(next,p.id,p.photos,true);
   }
   return next;
 }

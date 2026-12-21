@@ -136,7 +136,8 @@ export async function runNoteMap(queryJourney, referenceJourney, getPlaceGuide, 
     sessionReady = true;
     const {from,to,mode} = noteMap;
     const request = async (url,mask,body) => {
-      const res = await fetch(url, {method:body?'POST':'GET',credentials:'omit',referrerPolicy:'strict-origin',signal:AbortSignal.timeout(noteMap.guide ? 7500 : 15000),
+      const timeout=noteMap.coverOnly?(mask==='photoUri'?2200:4200):noteMap.guide?7500:15000;
+      const res = await fetch(url, {method:body?'POST':'GET',credentials:'omit',referrerPolicy:'strict-origin',signal:AbortSignal.timeout(timeout),
         headers:{'Content-Type':'application/json','X-Goog-Api-Key':key,'X-Goog-FieldMask':mask},body:JSON.stringify(body)});
       if (!res.ok && noteMap.guide) {
         if (res.status === 429) throw Error('Google 地点详情查询额度已用完，请稍后重试。');
@@ -153,7 +154,8 @@ export async function runNoteMap(queryJourney, referenceJourney, getPlaceGuide, 
     };
     if (noteMap.guide) {
       try {
-        const guide = await getPlaceGuide(from, request, matchPlace, noteMap.coverOnly);
+        const checkCover = url => loadedImage(url,2500).then(img=>img.naturalWidth>=150&&img.naturalHeight>=96,()=>false);
+        const guide = await getPlaceGuide(from, request, matchPlace, noteMap.coverOnly, checkCover);
         parent.postMessage(guide ? {guide} : {guideError:'Google Maps 暂未匹配到这个地点。'}, 'quandeck://app');
       } catch (error) {
         parent.postMessage({guideError:error.name === 'TimeoutError' ? 'Google 地点详情查询超时。' : error.message}, 'quandeck://app');
@@ -291,11 +293,11 @@ export async function runNoteMap(queryJourney, referenceJourney, getPlaceGuide, 
         container.append(entry);
       }
     }
-    function loadedImage(url) {
+    function loadedImage(url,wait=8000) {
       return new Promise((resolve,reject)=>{
         const img=document.createElement('img');
         img.alt='';img.referrerPolicy='no-referrer';
-        const timeout=window.setTimeout(()=>reject(Error('地点照片加载超时')),8000);
+        const timeout=window.setTimeout(()=>{img.removeAttribute('src');reject(Error('地点照片加载超时'))},wait);
         img.onload=()=>{window.clearTimeout(timeout);resolve(img);};
         img.onerror=()=>{window.clearTimeout(timeout);reject(Error('地点照片不可用'));};
         img.src=url;

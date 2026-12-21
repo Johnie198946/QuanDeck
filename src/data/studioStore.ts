@@ -778,26 +778,49 @@ function decodePhoto(url:string):Promise<boolean> {
 }
 
 const pendingAlbums=new Map<string,Promise<void>>();
-export function openIdeaAlbum(noteId:string,place:StudioPlace){
+export function openIdeaAlbum(noteId:string,place:StudioPlace,coverSignal?:AbortSignal){
   const host=desktopHost();
-  if(!host?.loadIdeaAlbum||place.profile.albumLoaded||place.profile.photos.length>=8)return;
+  const coverOnly=!!coverSignal;
+  if(coverSignal?.aborted)return;
+  if(!host?.loadIdeaAlbum||!coverOnly&&(place.profile.albumLoaded||place.profile.photos.length>=8))return;
   const turnId=place.turn,placeId=place.profile.id;
-  const key=JSON.stringify([noteId,turnId,placeId]);
+  const key=JSON.stringify([noteId,turnId,placeId,place.key,place.profile.address,coverOnly]);
   const prior=pendingAlbums.get(key);
   if(prior)return prior;
   const requestId=crypto.randomUUID();
-  const task=host.loadIdeaAlbum({requestId,noteId,turnId,placeId},links=>probeStudioLinks(links,()=>false))
+  const cancel=()=>{
+    pendingAlbums.delete(key);
+    void host.stopAssistant?.(requestId).catch(()=>{});
+  };
+  coverSignal?.addEventListener('abort',cancel,{once:true});
+  const task=host.loadIdeaAlbum({requestId,noteId,turnId,placeId,...coverOnly&&{coverOnly}},links=>probeStudioLinks(links,()=>!!coverSignal?.aborted))
     .then(async reply=>{
-      if(reply.requestId!==requestId||reply.noteId!==noteId||reply.turnId!==turnId||reply.placeId!==placeId||!reply.photos.length)return;
-      await editStudio(noteId,(_,studio)=>{
+      if(coverSignal?.aborted||reply.requestId!==requestId||reply.noteId!==noteId||reply.turnId!==turnId||reply.placeId!==placeId||!reply.photos.length)return;
+      const merge=(studio:Studio)=>{
         const turn=studio.turns.find(t=>t.id===turnId);
         const result=turn?.result??turn?.candidates;
         const row=result?.shape.places.find(r=>r[0]===placeId);
         if(!result||result.noteId!==noteId||result.requestId!==turnId||!row||row[1]!==place.name||
            (row[2]||result.shape.area)!==place.region||(row[6]||row[1])!==place.local)throw Error('地点已更改或移除。');
-        appendIdeaPhotos(result,placeId,reply.photos);
-      });
-    }).finally(()=>pendingAlbums.delete(key));
+        if(coverOnly){
+          const profile=result.shape.profiles.find(p=>p.id===placeId);
+          if(coverSignal?.aborted||turn?.stopped||turn?.dismissed||!profile||
+             profile.address&&place.profile.address&&profile.address!==place.profile.address||
+             profile.photos.some(p=>!place.profile.photos.some(q=>q.url===p.url)))return;
+        }
+        appendIdeaPhotos(result,placeId,reply.photos,coverOnly);
+      };
+      if(coverOnly){
+        // A background cover must not change note order or trigger a plan edit.
+        await mutateKnowledge(lib=>{
+          const studio=lib.notes.find(n=>n.id===noteId&&!n.archivedAt)?.studio;
+          if(studio)merge(studio);
+        },noteId);
+      }else await editStudio(noteId,(_,studio)=>merge(studio));
+    }).finally(()=>{
+      coverSignal?.removeEventListener('abort',cancel);
+      if(pendingAlbums.get(key)===task)pendingAlbums.delete(key);
+    });
   pendingAlbums.set(key,task);
   return task;
 }

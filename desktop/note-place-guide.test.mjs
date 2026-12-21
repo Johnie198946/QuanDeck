@@ -199,3 +199,60 @@ test('a directions endpoint qualifier cannot borrow coordinates from a different
   const guide=await load({label:'Harbour Museum, Westport',wikiOnly:true});
   assert.deepEqual([guide.lat,guide.lon],[40,50]);
 });
+
+test('a cover requires a decodable image, tries at most three real references and keeps the correct credits',async()=>{
+  const names=['broken','tiny','good','extra'],opened=[];
+  const request=async url=>url.includes('/media?')?{photoUri:'https://lh3.googleusercontent.com/'+url.split('/').at(-2)}:{
+    places:[{displayName:{text:'Cedar Inn'},photos:names.map(displayName=>({
+      name:'places/site/photos/'+displayName,authorAttributions:[{displayName}]}))}]};
+  const get=accept=>googlePlaceGuide({label:'Cedar Inn'},request,matchGooglePlace,true,async url=>{
+    opened.push(new URL(url).pathname);return url.endsWith(accept);
+  });
+  assert.equal((await get('good')).photos[0].credit,'good');
+  assert.deepEqual(opened,['/broken','/tiny','/good']);
+  opened.length=0;
+  assert.equal((await get('extra')).photosUnavailable,true);
+  assert.deepEqual(opened,['/broken','/tiny','/good']);
+  let attempts=0;
+  await assert.rejects(googlePlaceGuide({label:'Cedar Inn'},async url=>{
+    if(url.includes('/media?')){attempts++;throw Error('Google 地点详情查询额度已用完。')}
+    return request(url);
+  },matchGooglePlace,true),/额度已用完/);
+  assert.equal(attempts,1);
+});
+
+test('a lodging suffix must be an independently confirmed exact city, never a partial venue or branch',async()=>{
+  const place={label:'The Cedar Hotel Portbury',address:'海湾 The Cedar Hotel Portbury'};
+  const entry={displayName:{text:'The Cedar'},primaryType:'hotel',
+    addressComponents:[{longText:'Portbury',types:['locality']}]};
+  const guide=await googlePlaceGuide(place,async (url,fields)=>{
+    assert.match(fields,/places.primaryType,places.addressComponents/);
+    return {places:[entry]};
+  },matchGooglePlace,true);
+  assert.equal(guide.title,'The Cedar');
+  const local={...entry,displayName:{text:'Cedar Hotel'}};
+  assert.equal(matchGooglePlace(place,[local]),local);
+  assert.equal(matchGooglePlace(place,[entry,local]),undefined);
+  assert.equal(matchGooglePlace({...place,label:'The Cedar Hotel Riverside Portbury'},[entry]),undefined);
+  assert.equal(matchGooglePlace({...place,label:'The Grand Hotel Portbury'},[{...entry,displayName:{text:'The Grand'}}]),undefined);
+  assert.equal(matchGooglePlace(place,[entry,entry]),undefined);
+  assert.equal(matchGooglePlace(place,[{...entry,primaryType:'restaurant'}]),undefined);
+  assert.equal(matchGooglePlace(place,[{...entry,addressComponents:[{longText:'Portbury',types:['route']}]}]),undefined);
+  assert.equal(matchGooglePlace(place,[{...entry,addressComponents:[{longText:'Woodbury',types:['locality']}]}]),undefined);
+  assert.equal(matchGooglePlace({...place,lat:15,lon:100},[{...entry,location:{latitude:17,longitude:100}}]),undefined);
+});
+
+test('a missed local spelling tries one translated exact name in the same region, never an ambiguous match',async()=>{
+  const place={label:'Sunrise Suites',address:'海湾区 Sunrise Suites',matchNames:['晨光旅馆','其他名称']};
+  const requests=[];
+  const entry={displayName:{text:'晨光旅馆'}};
+  const guide=await googlePlaceGuide(place,async (url,fields,body)=>{
+    requests.push([body.textQuery,body.languageCode]);
+    return {places:[body.languageCode==='en'?{displayName:{text:'Sunrise Suites Airport'}}:entry]};
+  },matchGooglePlace,true);
+  assert.deepEqual(requests,[['海湾区 Sunrise Suites','en'],['海湾区 晨光旅馆','zh-CN']]);
+  assert.equal(guide.title,'晨光旅馆');
+  let count=0;
+  assert.equal(await googlePlaceGuide(place,async()=>{count++;return {places:[entry,entry]}},matchGooglePlace,true),undefined);
+  assert.equal(count,1);
+});

@@ -1665,3 +1665,53 @@ test('writing sends one scoped copy request and accepts text before optional ill
     assert.equal(answer.work.blocks.length,2);
   }
 });
+
+test('repairing a saved recommendation requests one cover by identity, never a full album, and respects stop',async()=>{
+  const {noteId,requestId:turnId,revision}=input('ideas');
+  const request={requestId:randomUUID(),turnId,noteId,placeId:'v1',coverOnly:true};
+  const shape=readTravelReceipt({...base,places:[place,['v2','海湾公园']],profiles:[{id:'v1'},{id:'v2',photos:[pic(3)]}]});
+  const result={mode:'ideas',shape,requestId:turnId,revision,noteId,sourceIds:[noteId+'@'+revision]};
+  const turn={id:turnId,mode:'ideas',result};
+  const opts={signal:new AbortController().signal,readNote:()=>({id:noteId,studio:{turns:[turn]}}),
+    collect:()=>assert.fail('unexpected full album'),probe:()=>assert.fail('unexpected full album probe'),
+    lookup:()=>assert.fail('unexpected album lookup'),
+    cover:async (subset,media,signal,progress,{known})=>{
+      assert.deepEqual(subset.places.map(row=>row[0]),['v1']);
+      assert.equal(known.length,1);
+      return [{id:'v1',photos:[pic(3),pic(2),pic(4)]}];
+    }};
+  const reply=await loadIdeaAlbum(request,opts);
+  assert.deepEqual(reply.photos,[pic(2)]);
+  assert.equal(shape.profiles[0].photos.length,0);
+  await assert.rejects(loadIdeaAlbum(request,{...opts,cover:async()=>{turn.stopped=true;return []}}),/移除/);
+  await assert.rejects(loadIdeaAlbum(request,opts),/移除/);
+});
+
+test('a browser cover uses the first decodable publisher and never waits for a stalled sibling or a full album',async()=>{
+  const {noteId,requestId:turnId,revision}=input('ideas');
+  const request={requestId:randomUUID(),turnId,noteId,placeId:'v1',coverOnly:true};
+  const shape=readTravelReceipt({...base,places:[place],profiles:[{id:'v1'}]});
+  const result={mode:'ideas',shape,requestId:turnId,revision,noteId,sourceIds:[noteId+'@'+revision]};
+  const turn={id:turnId,mode:'ideas',candidates:result};
+  const images=[1,2,3,4].map(i=>({...pic(i),credit:'host'+i}));
+  const probes=[];
+  const options={
+    signal:AbortSignal.timeout(2500),readNote:()=>({id:noteId,studio:{turns:[turn]}}),
+    searchCovers:async(row,signal,known,verify)=>{
+      assert.equal(row[0],place[0]);
+      return verify(images,signal);
+    },
+    probe:async ([[src]])=>{
+      probes.push(src);
+      if(src===images[0].url)return new Promise(()=>{});
+      return [src===images[2].url];
+    },
+    collect:()=>assert.fail('unexpected full album'),cover:()=>assert.fail('unexpected fallback'),
+  };
+  assert.deepEqual((await loadIdeaAlbum(request,options)).photos,[images[2]]);
+  assert.deepEqual(probes,images.slice(0,3).map(p=>p.url));
+  await assert.rejects(loadIdeaAlbum(request,{...options,probe:async()=>{
+    turn.candidates={...result,revision:revision+1,sourceIds:[noteId+'@'+(revision+1)]};
+    return [true];
+  }}),/移除/);
+});

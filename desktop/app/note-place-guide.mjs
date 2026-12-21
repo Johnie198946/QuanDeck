@@ -152,6 +152,22 @@ export function matchGooglePlace(place, candidates) {
       // A generic label followed by its city is not a distinctive business name.
       return (parts.length === 1 || distinctive.size > 0) && (!known || metres < 550);
     }
+    // Some recommendations append "Hotel City" to the property's actual
+    // name. Only accept that suffix when Google confirms both the lodging
+    // type and that exact locality. Never drop a branch or a neighbourhood.
+    const hotelName=name[0]==='the'?name.slice(1):name;
+    const requested=anchor[0]==='the'?anchor.slice(1):anchor;
+    if (/^(?:hotel|lodging|resort_hotel|extended_stay_hotel)$/.test(candidate.primaryType) &&
+        (!known || metres < 550) && name.length >= 2 && hotelName.length < requested.length &&
+        hotelName.every((word,i)=>requested[i]===word) &&
+        hotelName.some(word=>word.length>=4 && !filler.has(word) && /[a-z]/.test(word))) {
+      const suffix=requested.slice(hotelName.length);
+      if(suffix[0]==='hotel' && !hotelName.includes('hotel'))suffix.shift();
+      const city=suffix.join(' ');
+      if(city && anchor.includes('hotel') && candidate.addressComponents?.some(part=>
+          part.types?.some(type=>['locality','administrative_area_level_1'].includes(type)) &&
+          words(part.longText).join(' ')===city))return true;
+    }
     // Changing qualifiers after a distinctive name is common when venues rebrand.
     // Require the whole old name prefix and only qualifiers already present in the saved label.
     if (distinctive.size < 2 || name.length <= anchor.length ||
@@ -166,7 +182,7 @@ export function matchGooglePlace(place, candidates) {
 }
 
 // This function also runs inside the trusted loopback document used by browser-restricted Maps keys.
-export async function googlePlaceGuide(place, request, matchPlace = matchGooglePlace, coverOnly=false) {
+export async function googlePlaceGuide(place, request, matchPlace = matchGooglePlace, coverOnly=false, checkCover) {
   const fields = coverOnly ? ['id','displayName','location','formattedAddress','googleMapsUri','photos','attributions'] :
     ['id', 'displayName', 'location', 'formattedAddress', 'primaryTypeDisplayName', 'websiteUri',
     'googleMapsUri', 'internationalPhoneNumber', 'regularOpeningHours.weekdayDescriptions', 'editorialSummary',
@@ -183,16 +199,28 @@ export async function googlePlaceGuide(place, request, matchPlace = matchGoogleP
   if (place.placeId) {
     record = await request(base + 'places/' + encodeURIComponent(place.placeId) + '?languageCode=zh-CN', fields.join(','));
   } else {
+    if (/\bhotel\s+\w/i.test(place.label)) fields.push('primaryType','addressComponents');
     const hasCoordinates = Number.isFinite(place.lat) && Number.isFinite(place.lon);
-    const body = {
-      textQuery: place.address?.toLowerCase().includes(place.label.toLowerCase()) ? place.address : [place.label, place.address].filter(Boolean).join(' '),
-      languageCode: /\p{Script=Thai}/u.test(place.label)?'th':/[\p{Script=Hiragana}\p{Script=Katakana}]/u.test(place.label)?'ja':
-        /\p{Script=Han}/u.test(place.label) ? 'zh-CN' : 'en',
-      pageSize: 3,
+    const language = name => /\p{Script=Thai}/u.test(name)?'th':/[\p{Script=Hiragana}\p{Script=Katakana}]/u.test(name)?'ja':
+      /\p{Script=Han}/u.test(name) ? 'zh-CN' : 'en';
+    const search = async label => {
+      const address = place.address?.replace(place.label,()=>label);
+      const body = {
+        textQuery: address?.toLowerCase().includes(label.toLowerCase()) ? address : [label,address].filter(Boolean).join(' '),
+        languageCode: language(label), pageSize: 3,
+      };
+      if (hasCoordinates) body.locationBias = {circle: {center: {latitude: place.lat, longitude: place.lon}, radius: 1000}};
+      const results = await request(base + 'places:searchText', fields.map(f => 'places.' + f).join(','), body);
+      return results.places ?? [];
     };
-    if (hasCoordinates) body.locationBias = {circle: {center: {latitude: place.lat, longitude: place.lon}, radius: 1000}};
-    const results = await request(base + 'places:searchText', fields.map(f => 'places.' + f).join(','), body);
-    record = matchPlace(place, results.places ?? []);
+    const results = await search(place.label);
+    record = matchPlace(place, results);
+    // A translated name can miss the local listing. Keep the original match
+    // and distance checks, and never resolve an ambiguous branch by retrying.
+    if (!record && !results.some(candidate => matchPlace(place,[candidate]))) {
+      const alias = place.matchNames?.find(name => language(name)!==language(place.label));
+      if (alias) record = matchPlace(place,await search(alias));
+    }
   }
   if (!record?.displayName?.text||place.placeId&&record.id&&record.id!==place.placeId) return;
   const map = link(record.googleMapsUri);
@@ -201,10 +229,12 @@ export async function googlePlaceGuide(place, request, matchPlace = matchGoogleP
   const references = new Map();
   for (const photo of record.photos ?? []) {
     if (/^places\/[\w-]+\/photos\/[\w-]+$/.test(photo?.name)) references.set(photo.name, photo);
-    if (references.size === (coverOnly ? 2 : 10)) break;
+    if (references.size === (coverOnly ? 3 : 10)) break;
   }
   async function resolvePhoto(photo){
-    const media = await request(base + photo.name + '/media?maxWidthPx='+(coverOnly?600:1200)+'&skipHttpRedirect=true', 'photoUri').catch(() => undefined);
+    const media = await request(base + photo.name + '/media?maxWidthPx='+(coverOnly?600:1200)+'&skipHttpRedirect=true', 'photoUri').catch(error => {
+      if (coverOnly && /未授权|未启用|额度已用完/.test(error?.message)) throw error;
+    });
     const url = link(media?.photoUri);
     if (!url || !/^https:\/\/[\w.-]+\.googleusercontent\.com\//.test(url)) return;
     const authors = (photo.authorAttributions ?? []).filter(a => a.displayName).map(a => ({
@@ -214,11 +244,11 @@ export async function googlePlaceGuide(place, request, matchPlace = matchGoogleP
   }
   let photos=[];
   if(coverOnly){
-    // Normally one media request. Only try the second reference if the
-    // first one has expired or returned no usable URI.
+    // A valid media URL may still return an error, a tiny placeholder or
+    // unreadable bytes. Resolve the next reference only on a real failure.
     for(const ref of references.values()){
       const photo=await resolvePhoto(ref);
-      if(photo){photos.push(photo);break}
+      if(photo&&(!checkCover||await checkCover(photo.url))){photos.push(photo);break}
     }
   }else photos=(await Promise.all(Array.from(references.values(),resolvePhoto))).filter(Boolean);
   return {

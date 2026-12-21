@@ -5,7 +5,7 @@ import {relatedViewpoints} from '../../../src/data/placeContinuity';
 import {plannedVisits} from '../../../src/data/studioSchedule';
 import {travelDay,type StudioPlace} from '../../../src/data/travelStudio';
 import type {TripDay} from '../../../src/data/tripPlan';
-import {Picture} from './Pictures';
+import {PlaceCover} from './Pictures';
 import {message,useStudio} from './context';
 
 const format='application/x-quandeck-trip-favorite';
@@ -74,8 +74,9 @@ function FavoriteRow({p,days,start,drop}:{p:StudioPlace;days:TripDay[];start?:st
     onDragStart={e=>drop.start(e,p.key)} onDragEnd={drop.end}>
     <Icon name="grip" size={15}/>
     <button type="button" className="qds-saved-detail" onClick={()=>open(p)} aria-label={'查看'+p.name} title={p.name}>
-      <span className="qds-visual">{p.profile.photos.length?<Picture photos={p.profile.photos} alt={p.name}/>:<Icon name="map-pin" size={17}/>}</span>
-      <span><strong>{p.name}</strong><small data-planned={!!scheduled||undefined}>{scheduled||label}</small></span>
+      <PlaceCover place={p} compact>
+        <strong>{p.name}</strong><small data-planned={!!scheduled||undefined}>{scheduled||label}</small>
+      </PlaceCover>
     </button>
     {nearby?<button type="button" className="qds-assign" title={'查看'+nearby.target.name+'的安排'} aria-label={'查看'+p.name+'已排的机位'}
       onClick={()=>arrange(nearby.item,nearby.day)}><Icon name="calendar" size={15}/></button>:

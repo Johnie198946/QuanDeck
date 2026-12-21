@@ -35,7 +35,7 @@ export function PlaceTile({place,choose}:{place:StudioPlace;choose?:{label:strin
         {day>=0&&<b>{date?compactDate(date,day):'第 '+(day+1)+' 天'} {pass?'途经':camera?.label||'已排'}</b>}
       </PlaceCover>
       <strong>{place.name}</strong>
-      <span className="qds-meta">{[sceneHint(place.profile.photos[0],studio.seed),place.region,place.kind].filter(Boolean).join(' · ')}</span>
+      <span className="qds-meta">{[place.region,place.kind].filter(Boolean).join(' · ')}</span>
       {fit&&<span className="qds-fit">{fit.label&&<em>{fit.label}</em>}{fit.reason}</span>}
       <span className="qds-summary">{place.summary||place.profile.play||place.profile.intro}</span>
     </button>
@@ -145,7 +145,8 @@ export function PlaceSheet({initial,close,photo}:{initial:StudioPlace;close:()=>
     return ()=>{live=false};
   },[note.id,ideas,place.turn,p.id]);
   const cameras=scheduled?[]:relatedViewpoints(plan,places,place);
-  const {photos,guide,loading,issue,retry}=useGuide(place,p.photos.length<5||!p.address);
+  const first=initial.key===place.key?photo:undefined;
+  const {photos,guide,loading,issue,retry}=useGuide(place,p.photos.length<5||!p.address,first);
   const more=nearbyPlaces(place,places,stack.map(s=>s.place.key));
   const box=useRef<HTMLDivElement>(null);
   useLayoutEffect(()=>{if(box.current)box.current.scrollTop=current.top},[current]);
@@ -163,7 +164,7 @@ export function PlaceSheet({initial,close,photo}:{initial:StudioPlace;close:()=>
     <header>{stack.length>1&&<button type="button" className="qds-action" onClick={back}><Icon name="chevron-left" size={16}/>返回</button>}
       <strong>{place.name}</strong><Favorite place={place}/><DialogCloseButton label="关闭详情" onClick={close}/></header>
     <div className="qds-dialog-scroll" ref={box} key={place.key}>
-      <Gallery intent={studio.seed} key={place.key} first={initial.key===place.key?photo:undefined} place={place} photos={photos} loading={fetching||loading} issue={issue} retry={retry}/>
+      <Gallery intent={studio.seed} key={place.key} first={first} place={place} photos={photos} loading={fetching||loading} issue={issue} retry={retry}/>
       <div className="qds-desc">
         <span className="qds-meta">{[place.region,place.kind,place.local!==place.name?place.local:''].filter(Boolean).join(' · ')}</span>
         <a href={pointUrl(personal||place.point)} target="_blank" rel="noreferrer" className="qds-address"><Icon name="map-pin" size={15}/>{[personal&&'我的坐标',address,place.pinLabel&&'定位点 · '+place.pinLabel].filter(Boolean).join('　')||'在 Google 地图查看位置'}<Icon name="external" size={12}/></a>

@@ -38,7 +38,7 @@ export interface StudioRequest {
   mode:StudioMode; requestId:string; noteId:string; revision:number;
   question:string; context?:string; pictures?:string[];
 }
-export interface IdeaAlbumRequest {requestId:string;noteId:string;turnId:string;placeId:string}
+export interface IdeaAlbumRequest {requestId:string;noteId:string;turnId:string;placeId:string;coverOnly?:boolean}
 export interface StudioProgress {
   update?:string;
   sent?:{id:string;text:string;images:number};

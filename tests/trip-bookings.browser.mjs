@@ -8,6 +8,7 @@ const key='quandeck.personal-knowledge.v1';
 const browser=await chromium.launch({channel:'chrome',headless:true});
 const page=await browser.newPage({viewport:{width:1440,height:868},locale:'zh-CN'});
 const requests=[],errors=[];
+let noLighthouse=false;
 page.setDefaultTimeout(11000);
 page.on('pageerror',e=>errors.push(e.message));
 const shot=async name=>{if(process.env.QUANDECK_UI_OUTPUT)await page.screenshot({path:process.env.QUANDECK_UI_OUTPUT+'/booking-'+name+'.png',animations:'disabled'})};
@@ -76,6 +77,8 @@ try{
   await page.route('**/__location?*',route=>{
     const q=new URL(route.request().url()).searchParams;
     const label=q.get('label');
+    if(noLighthouse&&label==='Bay Lighthouse'&&q.get('kind')==='guide')
+      return route.fulfill({contentType:'text/html',body:'<script>parent.postMessage({guideError:"Google Maps 暂未匹配到这个地点。"},"*")</script>'});
     const pins=Array.from({length:Number(q.get('n'))},(_,i)=>[112+i*.01,22+i*.01]);
     const messages=q.get('kind')==='guide'?[{guide:{title:label,summaryProvider:'Google Maps',items:[],
       photos:[{url:'https://lh3.googleusercontent.com/'+encodeURIComponent(label),credit:'示例摄影者',authors:[{name:'示例摄影者'}],source:'https://maps.google.com/'}]}}]:
@@ -100,8 +103,8 @@ try{
   await fixtures();
   await start.fill('我想去海湾');await start.press('Enter');
   await right.locator('.qds-tile img[data-ready]').nth(1).waitFor();
-  await button(right,'查看海湾灯塔').locator('img[data-ready][src*="wikimedia.org"]').waitFor();
-  assert.equal(await page.evaluate(()=>window.framesSeen.some(r=>r.purpose==='guide'&&r.from.label==='Bay Lighthouse')),false);
+  await button(right,'查看海湾灯塔').locator('img[data-ready][src*="googleusercontent.com"]').waitFor();
+  assert.equal(await page.evaluate(()=>window.framesSeen.filter(r=>r.purpose==='guide'&&r.coverOnly&&r.from.label==='Bay Lighthouse').length),1);
   await button(right,'想去 · 海湾灯塔').click();
   await button(right,'想去 · 新港公园').click();
   await page.waitForFunction(k=>JSON.parse(localStorage.getItem(k)).notes[0].studio.favorites.length===2,key);
@@ -213,6 +216,7 @@ try{
   },key);
   assert.deepEqual(mirrored.days,savedNote.projectTripPlan.days);
   assert.doesNotMatch(JSON.stringify(savedNote),/googleusercontent\.com|示例摄影者/);
+  noLighthouse=true;
   await page.reload();
   await page.getByRole('navigation',{name:'主导航'}).waitFor();
   await fixtures();
