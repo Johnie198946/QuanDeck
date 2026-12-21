@@ -110,6 +110,8 @@ try{
   const updates=page.getByRole('region',{name:'本篇任务'});
   await updates.getByRole('button',{name:/全部任务.*3/}).waitFor();
   assert.equal(await updates.getByRole('article').count(),1);
+  await updates.getByText('我跟进',{exact:true}).waitFor();
+  assert.equal(await updates.getByText('我负责',{exact:true}).count(),0,'colleague contributions are followed up locally');
   assert.equal((await sent()).length,0);
   await button(/查看工作分工/).click();
   await dialog('分工与日程').getByText(/林青/).first().waitFor();

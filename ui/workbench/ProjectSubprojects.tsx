@@ -1,4 +1,4 @@
-import {TaskOwnerMark} from '../../src/components/projects/TaskOwnerMark';
+import {personalOwnerLabel,TaskOwnerMark} from '../../src/components/projects/TaskOwnerMark';
 import {TaskDispositionButton} from '../../src/components/projects/TaskDispositionButton';
 import {OutlineInbox,useOutlineReview,useTaskAgents} from '../../src/components/projects/OutlineReview';
 import {ReviewSplitTasks} from './ReviewSplitTasks';
@@ -145,7 +145,7 @@ export function ProjectSubprojects({snapshot,initial,openTask,openNote,notes,chi
       <button type="button" className="qsub-read" title={goal&&goal!==task.title?goal:undefined} onClick={()=>openTask(task.id)}>
         <strong>{task.title}</strong>
         {latest && <span className="q-work-progress-last" title={latest.text}><small>{latest.text}</small></span>}
-        <span>{owner==='agent'?<TaskOwnerMark snapshot={snapshot} task={task} withName/>:owner==='me'?'我':'待分配'}<b>·</b>{label}</span>
+        <span>{owner==='agent'?<TaskOwnerMark snapshot={snapshot} task={task} withName/>:owner==='me'?personalOwnerLabel(task):'待分配'}<b>·</b>{label}</span>
       </button>
       <div className="qsub-actions">
         {!manage&&!picking&&!done&&<ProjectScheduleButton project={snapshot} taskId={task.id} appointments={appointments?.get(taskKey(projectId,task.id))}/>}
