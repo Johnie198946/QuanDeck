@@ -3,6 +3,18 @@ import {publicImageLink} from './publicImageLink';
 
 export const coverList=(result?:StudioResult)=>result?.mode==='ideas'||!!result?.coverOnly;
 
+// A completed travel answer may show a live thumbnail without becoming
+// an editable recommendation album or changing the accepted itinerary.
+export function canFindCover(turn?:StudioTurn){
+  if(!turn||turn.stopped||turn.dismissed||turn.work||turn.reference)return false;
+  return coverList(turn.result??turn.candidates)||!!turn.result&&['plan','consult','explore'].includes(turn.result.mode);
+}
+export function publicCover(photo:TravelPhotoRef){
+  const url=publicImageLink(photo.url);
+  const page=publicImageLink(photo.page);
+  return url&&page&&url!==page&&!/(?:^|\.)googleusercontent\.com$/.test(new URL(url).hostname)?url:undefined;
+}
+
 // Preserve the list cover and reject temporary display URLs. A cover and
 // a detail photo may use different thumbnail sizes of the same file.
 export function appendIdeaPhotos(result:StudioResult,id:string,photos:TravelPhotoRef[],cover=false){
@@ -12,9 +24,8 @@ export function appendIdeaPhotos(result:StudioResult,id:string,photos:TravelPhot
   const seen=new Set(result.shape.profiles.flatMap(p=>p.photos.map(pic=>key(pic.url))));
   for(const photo of photos){
     if(!cover&&profile.photos.length>=8)break;
-    const url=publicImageLink(photo.url);
-    if(!url||!publicImageLink(photo.page)||url===photo.page||seen.has(key(url))||
-       /(?:^|\.)googleusercontent\.com$/.test(new URL(url).hostname))continue;
+    const url=publicCover(photo);
+    if(!url||seen.has(key(url)))continue;
     if(cover){
       profile.photos=[photo,...profile.photos].slice(0,8);
       return;

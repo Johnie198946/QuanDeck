@@ -1687,6 +1687,35 @@ test('repairing a saved recommendation requests one cover by identity, never a f
   await assert.rejects(loadIdeaAlbum(request,opts),/移除/);
 });
 
+test('saved public visits can borrow a preview only, bound to their own published page and current identity',async()=>{
+  for(const mode of ['plan','explore','consult']){
+    const {noteId,requestId:turnId,revision}=input(mode);
+    const request={requestId:randomUUID(),turnId,noteId,placeId:'v1',coverOnly:true};
+    const row=['v1','河畔夜市','海湾','夜市','','s1','Riverside Night Market'];
+    const shape=readTravelReceipt({...base,places:[row],profiles:[{id:'v1'}],
+      sources:[...base.sources,['s2','他处','https://example.org/another']]});
+    const result={mode,shape,requestId:turnId,revision,noteId,sourceIds:[noteId+'@'+revision]};
+    const turn={id:turnId,mode,result};
+    const note={id:noteId,studio:{kind:'travel',activePlanId:turnId,turns:[turn]}};
+    const before=structuredClone(note);
+    let calls=0;
+    const opts={signal:AbortSignal.timeout(2000),readNote:()=>note,
+      searchCovers:async(place,signal,known,verify,sources)=>{
+        calls++;
+        assert.deepEqual(sources,[link]);
+        return verify([pic(1)],signal);
+      },probe:async()=>[true],collect:()=>assert.fail('unexpected gallery'),cover:()=>assert.fail('unexpected fallback')};
+    const reply=await loadIdeaAlbum(request,opts);
+    assert.equal(reply.previewOnly,true);
+    assert.deepEqual(reply.photos,[pic(1)]);
+    assert.deepEqual(note,before);
+    await assert.rejects(loadIdeaAlbum({...request,coverOnly:false},opts),/移除/);
+    await assert.rejects(loadIdeaAlbum(request,{...opts,probe:async()=>{shape.sources[0][2]=link+'/changed';return [true]}}),/移除/);
+    shape.places[0][1]='我的住处';
+    await assert.rejects(loadIdeaAlbum(request,opts),/移除/);
+    assert.equal(calls,2);
+  }
+});
 test('a browser cover uses the first decodable publisher and never waits for a stalled sibling or a full album',async()=>{
   const {noteId,requestId:turnId,revision}=input('ideas');
   const request={requestId:randomUUID(),turnId,noteId,placeId:'v1',coverOnly:true};

@@ -23,7 +23,7 @@ import {newTripDay,type TripPlan,type TripItem} from './tripPlan';
 import {checkProposal,checkedBrief,preserveStops,type TripBrief} from './tripBrief';
 import {period,tripWindow} from './tripBrief';
 import {checkedDraft,itineraryBrief,resumablePlan} from './itineraryDraft';
-import {adoptedPhotoPass,appendIdeaPhotos,canFinishInBackground,placePreview,withOpenedAlbums} from './placePreview';
+import {adoptedPhotoPass,appendIdeaPhotos,canFinishInBackground,placePreview,publicCover,withOpenedAlbums} from './placePreview';
 import {studioFlightInput} from './studioFlights';
 import {withFlightHistory} from './studioFlightHistory';
 import {decidedRoute} from './studioIntents';
@@ -37,7 +37,7 @@ import {settledPlan} from './maps/settledPlan';
 import {captureVisitAdvice} from './visitAdvice';
 import {checkedService} from './studioBudget';
 import {clockMinutes,manualBody,guideHeader,documentAppendix,studioContext,planFromResult,planResult,placeItem,rideItem,studioPlaces,
-  type Studio,type StudioTurn,type StudioMode,type StudioProgress,type StudioResult,type StudioPlace,type StudioIntent,type StudioRequest} from './travelStudio';
+  type Studio,type StudioTurn,type StudioMode,type StudioProgress,type StudioResult,type StudioPlace,type TravelPhotoRef,type StudioIntent,type StudioRequest} from './travelStudio';
 
 // The bridge receives no draft or note ID. Sending never waits on this hint.
 let nextPreparation=0;
@@ -787,7 +787,7 @@ function decodePhoto(url:string):Promise<boolean> {
   });
 }
 
-const pendingAlbums=new Map<string,Promise<void>>();
+const pendingAlbums=new Map<string,Promise<TravelPhotoRef|undefined>>();
 export function openIdeaAlbum(noteId:string,place:StudioPlace,coverSignal?:AbortSignal){
   const host=desktopHost();
   const coverOnly=!!coverSignal;
@@ -806,6 +806,10 @@ export function openIdeaAlbum(noteId:string,place:StudioPlace,coverSignal?:Abort
   const task=host.loadIdeaAlbum({requestId,noteId,turnId,placeId,...coverOnly&&{coverOnly}},links=>probeStudioLinks(links,()=>!!coverSignal?.aborted))
     .then(async reply=>{
       if(coverSignal?.aborted||reply.requestId!==requestId||reply.noteId!==noteId||reply.turnId!==turnId||reply.placeId!==placeId||!reply.photos.length)return;
+      if(reply.previewOnly){
+        const photo=reply.photos[0];
+        return coverOnly&&publicCover(photo)?photo:undefined;
+      }
       const merge=(studio:Studio)=>{
         const turn=studio.turns.find(t=>t.id===turnId);
         const result=turn?.result??turn?.candidates;
