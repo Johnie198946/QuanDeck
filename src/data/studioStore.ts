@@ -12,11 +12,12 @@ import {desktopHost} from '../integration/desktop';
 import {watchNoteProgress} from '../integration/assistantQuestions';
 import {mutateKnowledge} from './knowledgeStore';
 import {saveOutputFile} from './outputFiles';
-import {KNOWLEDGE_FILES,updateNote,type KnowledgeNote} from './knowledgeNotes';
+import {KNOWLEDGE_FILES,updateNote,type KnowledgeLibrary,type KnowledgeNote} from './knowledgeNotes';
+import {projectTripNote} from './projections/projectSpaceCollection';
 import {newTripDay,type TripPlan,type TripItem} from './tripPlan';
 import {checkProposal,checkedBrief,preserveStops,type TripBrief} from './tripBrief';
 import {period,tripWindow} from './tripBrief';
-import {checkedDraft,itineraryBrief} from './itineraryDraft';
+import {checkedDraft,itineraryBrief,resumablePlan} from './itineraryDraft';
 import {adoptedPhotoPass,appendIdeaPhotos,canFinishInBackground,placePreview,withOpenedAlbums} from './placePreview';
 import {studioFlightInput} from './studioFlights';
 import {withFlightHistory} from './studioFlightHistory';
@@ -52,6 +53,10 @@ const listeners=new Set<()=>void>();
 export const watchStudio=(cb:()=>void)=>{listeners.add(cb);return ()=>{listeners.delete(cb)}};
 export const studioJobs=(noteId:string)=>running.get(noteId);
 export const studioJob=(noteId:string)=>studioJobs(noteId)?.find(job=>!job.background);
+export function fillingItinerary(note:KnowledgeNote){
+  const id=note.studio?.activePlanId;
+  return !!id&&studioJob(note.id)?.id===id&&!!note.studio?.turns.find(t=>t.id===id)?.filledDays;
+}
 function announce(id:string,request:string,job?:Job){
   const rows=studioJobs(id)??[];
   const next=rows.filter(row=>row.id!==request);
@@ -113,7 +118,7 @@ export function inStudio(note:KnowledgeNote):KnowledgeNote{
   const trip=!!note.projectTripPlan;
   return {...note,studio:{...newStudio(note.body||note.title,trip),manual:true,fromExisting:true}};
 }
-type StudioEdit=(note:KnowledgeNote,studio:Studio)=>void;
+type StudioEdit=(note:KnowledgeNote,studio:Studio,library:KnowledgeLibrary)=>void;
 export async function editStudio(id:string,edit:StudioEdit){
   const saved=await mutateKnowledge(lib=>{
     const note=lib.notes.find(n=>n.id===id&&!n.archivedAt);
@@ -121,7 +126,7 @@ export async function editStudio(id:string,edit:StudioEdit){
     note.studio??=inStudio(note).studio!;
     // Apply the edit to the same map the traveller saw, including late rail evidence.
     if(note.projectTripPlan&&note.studio.activePlanId)note.projectTripPlan=settledPlan(note.projectTripPlan,planResult(note.studio));
-    edit(note,note.studio);
+    edit(note,note.studio,lib);
     if(note.projectTripPlan&&note.studio.activePlanId)note.projectTripPlan=settledPlan(note.projectTripPlan,planResult(note.studio));
     note.updatedAt=now();
   },id);
@@ -285,8 +290,8 @@ function checkVersion(current:KnowledgeNote,note:KnowledgeNote){
     current.studio?.activePlanId!==note.studio?.activePlanId||current.studio?.planning!==note.studio?.planning)
     throw Error('行程或正文已有修改，请核对后重试。');
 }
-// Explicit and automatic adoption share the same plan writer. A complete
-// itinerary is editable immediately. Publication remains a separate action.
+// Manual adoption requires a complete proposal. Both paths write to the
+// editable plan, leaving publication as a separate action.
 export function acceptItinerary(note:KnowledgeNote,id:string){
   return editStudio(note.id,(current,s)=>{
     checkVersion(current,note);
@@ -304,14 +309,28 @@ export function acceptItinerary(note:KnowledgeNote,id:string){
     installItinerary(current,s,t,proposal);
   });
 }
-function installItinerary(current:KnowledgeNote,s:Studio,t:StudioTurn,proposal:StudioResult){
+function installItinerary(current:KnowledgeNote,s:Studio,t:StudioTurn,proposal:StudioResult,fill=false){
     const prior=current.projectTripPlan;
-    const next=planFromResult(proposal,prior,s);
+    const next=planFromResult(proposal,prior,s,t.filledDays);
     preserveStops(prior,proposal,next);
-    if(prior&&s.activePlanId&&current.title!==s.turns.find(o=>o.id===s.activePlanId)?.result?.shape.title)next.title=current.title;
-    t.previous={title:current.title,body:current.body,manual:!canSync(current),appendixSize:s.generated?.appendixSize};
-    t.previousDates=s.dates;t.previousPlanning=s.planning;
-    t.priorPlan=prior;t.planRevision=next.revision;
+    if(!t.filledDays){
+      t.previous={title:current.title,body:current.body,manual:!canSync(current),appendixSize:s.generated?.appendixSize};
+      t.priorPlan=prior;
+      t.previousDates=s.dates;
+      t.previousPlanning=s.planning;
+    }
+    if(fill&&proposal.planning){
+      const count=next.days.length,total=proposal.planning.total;
+      // Reserve the entire trip window once. Missing days have no activities,
+      // and later receipts keep every existing day ID and accepted item.
+      for(let i=count;i<total;i++)next.days.push(prior?.days[i]??newTripDay());
+      next.schedule={...next.schedule!,...prior?.schedule,startDate:proposal.shape.start||undefined,dayCount:total};
+      next.title=prior?.title||current.title||next.title;
+      if(prior?.preface)next.preface=prior.preface;
+      if(prior?.hiddenSourceIds)next.hiddenSourceIds=prior.hiddenSourceIds;
+      if(count<total)t.filledDays=count;else delete t.filledDays;
+    }else if(prior&&s.activePlanId&&current.title!==s.turns.find(o=>o.id===s.activePlanId)?.result?.shape.title)next.title=current.title;
+    t.planRevision=next.revision;
     t.applied=true;
     delete s.lastAdjustment;
     s.activePlanId=t.id;s.planning=true;s.dates=undefined;
@@ -321,34 +340,48 @@ function installItinerary(current:KnowledgeNote,s:Studio,t:StudioTurn,proposal:S
 
 // Bind the user's permission to this turn and this exact snapshot. Rechecks,
 // retries and late photos must never reapply a plan the author has undone.
-function fillEmptyItinerary(current:KnowledgeNote,s:Studio,t:StudioTurn,initial:KnowledgeNote){
+function fillEmptyItinerary(current:KnowledgeNote,s:Studio,t:StudioTurn,initial:KnowledgeNote,library:KnowledgeLibrary){
   const proposal=t.result??t.candidates;
-  const plan=current.projectTripPlan;
-  if(!t.fillItinerary||t.applied||t.dismissed||t.stopped||s.turns.at(-1)?.id!==t.id||
-    !proposal?.planning||proposal.unstructured||proposal.shape.days.length!==proposal.planning.total||
+  const plan=current.projectTripPlan,filled=t.filledDays??0;
+  if(!t.fillItinerary||t.applied&&!filled||t.dismissed||t.stopped||t.error||s.turns.at(-1)?.id!==t.id||
+    !proposal?.planning||proposal.unstructured||proposal.shape.days.length<=filled||
+    proposal.mode!=='plan'||proposal.requestId!==t.id||proposal.noteId!==current.id||proposal.revision!==current.revision||
+    !proposal.sourceIds.includes(current.id+'@'+current.revision)||!filled&&proposal.planning.scheduled||proposal.planning.fixed||
     current.revision!==initial.revision||current.body!==initial.body||current.title!==initial.title||
-    plan?.days.some(d=>d.items.length)||s.generated||s.activePlanId||s.localGuide||
-    checkProposal(s,plan,{...t,result:proposal}))return;
+    s.generated||s.localGuide||checkProposal(s,plan,{...t,result:proposal},'fill'))return;
+  const project=s.work?.owner?.project;
+  if(project){
+    const owner=projectTripNote(library,project);
+    if(owner?.projectTripPlan&&owner.projectTripPlan!==plan)return;
+  }
+  const {total}=proposal.planning;
+  if(filled){
+    if(!t.applied||!plan||s.activePlanId!==t.id||!s.planning||t.planRevision!==plan.revision||
+       plan.days.length!==total||(plan.schedule?.startDate??'')!==proposal.shape.start)return;
+  }else if(s.activePlanId||plan?.revision!==initial.projectTripPlan?.revision)return;
+  if(plan?.days.slice(filled).some(d=>d.items.length||d.title||d.allowance||d.advice||d.routeCard)||
+     plan?.schedule?.startDate&&plan.schedule.startDate!==proposal.shape.start||
+     plan?.schedule?.dayCount&&plan.schedule.dayCount!==total)return;
   if(s.favorites.length){
     const chosen=new Set(t.selectedKeys);
     const visits=new Set(proposal.shape.days.flatMap(d=>d.events.filter(e=>e[2]==='visit').map(e=>e[7])));
     if(proposal.planning.selected!==chosen.size||
-        !proposal.shape.places.slice(0,chosen.size).some(p=>visits.has(p[0])))return;
+        proposal.shape.days.length===total&&!proposal.shape.places.slice(0,chosen.size).some(p=>visits.has(p[0])))return;
   }
-  installItinerary(current,s,t,proposal);
+  installItinerary(current,s,t,proposal,true);
   return true;
 }
 
-function applyLastDraft(current:KnowledgeNote,s:Studio,initial:StudioTurn,note:KnowledgeNote){
+function applyLastDraft(current:KnowledgeNote,s:Studio,initial:StudioTurn,note:KnowledgeNote,library:KnowledgeLibrary){
   const last=s.turns.at(-1),shown=note.studio?.turns.at(-1);
   if(!initial.fillItinerary||!acceptsLastDraft(initial.question)||last?.mode!=='plan'||last.id!==shown?.id||
      last.error||last.reference||last.work||last.workspace||!last.selectedKeys||!last.tripOwner)return false;
   const preview=last.result??last.candidates;
-  if(!preview||preview.revision!==current.revision||
+  if(!preview||preview.shape.days.length!==preview.planning?.total||preview.revision!==current.revision||
     JSON.stringify(preview.shape.days)!==JSON.stringify((shown?.result??shown?.candidates)?.shape.days))return false;
   const prior=last.fillItinerary;
   last.fillItinerary=true;
-  if(!fillEmptyItinerary(current,s,last,note)){
+  if(!fillEmptyItinerary(current,s,last,note,library)){
     last.fillItinerary=prior;
     return false;
   }
@@ -371,6 +404,7 @@ export function undoFilledItinerary(note:KnowledgeNote){
     current.projectTripPlan=t.priorPlan&&{...t.priorPlan,revision:t.planRevision!+1};
     s.activePlanId=undefined;s.planning=t.previousPlanning;s.dates=t.previousDates;
     t.applied=false;t.fillItinerary=false;t.basedOnPlan=current.projectTripPlan?.revision??0;
+    delete t.filledDays;
   });
 }
 export const linkedGuide=(note:KnowledgeNote)=>!!note.projectTripPlan&&!note.studio?.planning&&
@@ -391,6 +425,7 @@ export function reconnectGuide(note:KnowledgeNote,keepDuration:boolean,options:S
 export function publishGuide(note:KnowledgeNote,keepOld=false){
   return editStudio(note.id,(current,s)=>{
     checkVersion(current,note);
+    if(fillingItinerary(current))throw Error('行程还在编排中。请等排完，或先停止再生成文档。');
     const plan=current.projectTripPlan;
     if(!plan?.days.some(d=>d.items.length))throw Error('请先把地点或交通加入行程。');
     if(linkedGuide(current))return;
@@ -702,6 +737,7 @@ export function expandingIdeas(note:KnowledgeNote){
 }
 export interface StudioSubmission {
   expandIdeas?:boolean;
+  resumePlan?:string;
   onFirstTrip?:(saved:KnowledgeNote)=>Promise<void>;
   workspace?:import('../state/assistantThread').WorkspaceRequest;
   interpret?:StudioIntent; reuse?:boolean;
@@ -711,10 +747,13 @@ export interface StudioSubmission {
 }
 export async function submitStudio(note:KnowledgeNote,mode:StudioMode,question:string,pictures?:string[],work?:WorkInput,submission?:StudioSubmission):Promise<void>{
   const reference=submission?.reference;
-  const id=note.id,requestId=crypto.randomUUID(),host=desktopHost();
+  const resume=submission?.resumePlan;
+  const id=note.id,requestId=resume??crypto.randomUUID(),host=desktopHost();
   const user=question.trim();
   if(!user||user.length>6000)throw Error('请输入 1 至 6000 字。');
   if(studioJob(id))throw Error('这篇笔记还有一条回复正在生成。');
+  if(resume&&(mode!=='plan'||work||reference||pictures||submission?.workspace||submission?.interpret||
+    studioJobs(id)?.some(j=>j.id===resume)||!resumablePlan(note,resume)))throw Error('请从当前行程继续排。');
   if(reference)checkReference(note,reference);
   const hint=!reference&&!pictures&&!submission?.workspace&&!submission?.sources?submission?.interpret:undefined;
   const interpret:StudioIntent|undefined=work?
@@ -775,12 +814,12 @@ export async function submitStudio(note:KnowledgeNote,mode:StudioMode,question:s
     const partial=placePreview(e.studio,initial,id,note.revision);
     if(partial)progressSaved=progressSaved.then(async()=>{
       if(stopped())return;
-      const saved=await editStudio(id,(current,s)=>{
+      const saved=await editStudio(id,(current,s,library)=>{
         const turn=s.turns.find(v=>v.id===requestId);
         if(turn&&!turn.error&&!turn.result&&!stopped()&&sameTripRequest(s,turn)){
           if(turn.interpret&&partial.mode==='ideas'&&partial.shape.places.length)setKind(s);
           turn.candidates=withOpenedAlbums(checkedDraft(turn,partial),turn.candidates);
-          fillEmptyItinerary(current,s,turn,note);
+          fillEmptyItinerary(current,s,turn,note,library);
         }
       });
       await linkNewTrip(saved);
@@ -790,16 +829,23 @@ export async function submitStudio(note:KnowledgeNote,mode:StudioMode,question:s
     }).catch(()=>{ /* the final receipt is still saved and validated below */ });
   });
   try{
-    let saved=await editStudio(id,(current,s)=>{
+    let saved=await editStudio(id,(current,s,library)=>{
       if(current.revision!==note.revision)throw Error('正文已更新，请从最新版本继续。');
       if(!sameTripRequest(s,initial))throw Error('旅行条件或归属已变化，请重新发送。');
       if(reference)checkReference(current,reference);
       checkWork(s);
       if(!interpret)setKind(s);
       if(mode==='plan'){
+        if(resume){
+          const prior=s.turns.at(-1);
+          if(!prior||prior.question!==user||!resumablePlan(current,resume))throw Error('行程已变化，请核对后再排。');
+          delete prior.stopped;
+          delete prior.error;
+          return;
+        }
         initial.selectedKeys=[...s.favorites];
         initial.basedOnPlan=current.projectTripPlan?.revision??0;
-        if(applyLastDraft(current,s,initial,note))return;
+        if(applyLastDraft(current,s,initial,note,library))return;
       }
       s.turns.push({...initial});
     });
@@ -841,7 +887,7 @@ export async function submitStudio(note:KnowledgeNote,mode:StudioMode,question:s
       const reply=await run({channel:profile,...workspace&&{workspace},...background,
         ...initial.expansion&&saved.studio&&{expandIdeas:{
           seen:studioPlaces(saved.studio).slice(0,240).map(p=>[p.name,p.region,p.local] as [string,string,string])}},
-        ...mode==='plan'&&!work&&{planBrief:itineraryBrief(saved,context)},pictures,work:work&&{action:work.selection.action}});
+        ...mode==='plan'&&!work&&{planBrief:itineraryBrief(saved,context,resume)},pictures,work:work&&{action:work.selection.action}});
       if('route' in reply)throw Error('本次回复没有完成，请重试。');
       return reply;
     };
@@ -892,7 +938,7 @@ export async function submitStudio(note:KnowledgeNote,mode:StudioMode,question:s
     }else result=await execute();
     await verifyStudioPictures(result,stopped);
     await progressSaved;
-    const finalNote=await editStudio(id,(current,s)=>{
+    const finalNote=await editStudio(id,(current,s,library)=>{
       const turn=s.turns.find(t=>t.id===requestId);
       if(!turn||turn.result||stopped())throw Error('本次整理已停止。');
       if(!sameTripRequest(s,turn))throw Error('旅行条件或归属已变化，请在当前项目重新提问。');
@@ -904,9 +950,12 @@ export async function submitStudio(note:KnowledgeNote,mode:StudioMode,question:s
           delete turn.interpret;
         }
       }
-      turn.result=withOpenedAlbums(checkedDraft(turn,result),turn.candidates);
+      const checked=checkedDraft(turn,result);
+      if(turn.filledDays&&checked===turn.candidates&&checked.shape.days.length===turn.filledDays)
+        throw Error('后续回复与已填入的行程不一致，请核对后继续。');
+      turn.result=withOpenedAlbums(checked,turn.candidates);
       delete turn.candidates;
-      fillEmptyItinerary(current,s,turn,note);
+      fillEmptyItinerary(current,s,turn,note,library);
       if(work&&turn.work&&s.work){
         if(result.work){
           const offer=makeOffer(work,result.work,turn.id);
@@ -948,7 +997,7 @@ export async function submitStudio(note:KnowledgeNote,mode:StudioMode,question:s
           draft.shape.check.push(cancelled?'已停止后台核对，未核实的班次和费用请另行确认。':'部分核对未完成，请确认班次和费用。');
           t.result=draft;delete t.candidates;
         }else{
-          t.error=(cancelled?'已停止。':message.slice(0,180)+' ')+'已保留前 '+draft.shape.days.length+' 天的草稿。';
+          t.error=cancelled?'已停止。':message.slice(0,180);
           t.stopped=cancelled;
         }
       }else if(t?.applied&&t.candidates&&!t.result){

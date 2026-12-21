@@ -123,18 +123,27 @@ export function tripBrief(studio:Studio,plan?:TripPlan){
 }
 
 export const nextProposal=(studio:Studio)=>{
-  const t=[...studio.turns].reverse().find(t=>t.mode==='plan'&&!t.applied&&!t.dismissed&&!t.stopped&&
-    (t.result??t.candidates)?.shape.days.length);
-  return t?.result?t:t&&{...t,result:t.candidates};
+  // A stopped or incomplete run must not bring an old, undone offer back to
+  // the top of the itinerary. Past proposals remain accessible in chat.
+  const t=[...studio.turns].reverse().find(t=>t.mode==='plan');
+  const result=t?.result??t?.candidates;
+  if(!t||t.applied||t.dismissed||t.stopped||!result?.shape.days.length||
+    result.planning&&result.shape.days.length!==result.planning.total)return;
+  return t.result?t:{...t,result};
 };
-export function checkProposal(studio:Studio,plan:TripPlan|undefined,turn:StudioTurn){
+// Only the writer of a new itinerary may accept a validated prefix. A preview
+// or an explicit replacement still needs the entire proposed trip.
+export function checkProposal(studio:Studio,plan:TripPlan|undefined,turn:StudioTurn,action:'adopt'|'fill'='adopt'){
   if(!sameTripOwner(studio,turn))return '关联项目已变化，请在当前项目重新排。';
   if(turn.selectedKeys&&JSON.stringify(turn.selectedKeys)!==JSON.stringify(studio.favorites))return '想去清单已更改，请按最新收藏重新排。';
   const r=turn.result,s=r?.shape;
-  if(r?.planning&&r.shape.days.length!==r.planning.total)
+  const total=r?.planning?.total??s?.days.length??0;
+  if(r?.planning&&(!Number.isInteger(total)||total<1||total>60||r.shape.days.length>total))return '请核对行程天数。';
+  if(action==='adopt'&&r?.planning&&r.shape.days.length!==total)
     return '已排好 '+r.shape.days.length+' / '+r.planning.total+' 天，全部排好后可采用。';
   if(!s?.days.length||s.days.some(d=>!d.events.length)||r?.review?.left.some(q=>q.level>=40))return '行程仍有空白或衔接问题，请先请 Agent 补齐。';
-  if(turn.basedOnPlan!=null&&turn.basedOnPlan!==(plan?.revision??0)||turn.basedOnBrief!==undefined&&turn.basedOnBrief!==(studio.briefRevision||0))
+  const revision=action==='fill'&&turn.filledDays?turn.planRevision:turn.basedOnPlan;
+  if(revision!=null&&revision!==(plan?.revision??0)||turn.basedOnBrief!==undefined&&turn.basedOnBrief!==(studio.briefRevision||0))
     return '你已经修改过行程或旅行条件。请基于当前版本重新梳理。';
   for(const [index,day] of s.days.entries()){
     let previous=0;
@@ -145,8 +154,8 @@ export function checkProposal(studio:Studio,plan:TripPlan|undefined,turn:StudioT
       previous=to;
     }
   }
-  const expected=studio.trip;
-  if(expected?.days&&s.days.length!==expected.days)return '当前计划是 '+expected.days+' 天，建议稿有 '+s.days.length+' 天。请核对天数。';
+  const expected=action==='fill'?tripBrief(studio,plan):studio.trip;
+  if(expected?.days&&total!==expected.days)return '当前计划是 '+expected.days+' 天，建议稿有 '+total+' 天。请核对天数。';
   if(expected?.start&&expected.start!==s.start)return '出发日期与选择不符。请先核实日期。';
   const missing=retainedStops(plan,r!).filter(x=>!x.match);
   if(missing.length)return '新建议会变更已确认或锁定的安排（'+missing.map(x=>x.item.title).join('、')+'）。请先核对。';

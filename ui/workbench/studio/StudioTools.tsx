@@ -40,7 +40,7 @@ export function Choices({name,trigger,options,up=false,button='qds-text',noteToo
   </div>;
 }
 export function ComposeAs({send,label='整理成',seed,sent}:{seed?:string;sent?:()=>void;send?:(mode:StudioMode)=>void;label?:string}){
-  const {ask,busy,studio,plan,finish,brief,organize}=useStudio();
+  const {ask,busy,studio,canFinish,finish,brief,organize}=useStudio();
   const items:[StudioMode,string,IconName,string][]=[
     ['plan','建议日程','map','请结合我的想法和已选地点，给一版可调整的逐日建议，核对路线、费用和换乘。'],
     ['explore','探索地点','map-pin','按我的旅行偏好，找 6 个值得去的地点，附实景照片和具体玩法。']
@@ -48,7 +48,7 @@ export function ComposeAs({send,label='整理成',seed,sent}:{seed?:string;sent?
   if(studio.kind==='travel'){
     const options:Choice[]=items.reverse().map(([mode,name,icon,q])=>({name,icon,disabled:busy,run:()=>send?send(mode):ask(mode,q)}));
     options.unshift({icon:'calendar',name:'调整旅行条件',run:brief});
-    if(plan?.days.some(d=>d.items.length))options.push({icon:'document',name:studio.planning||!studio.generated?'生成文档':'查看文档',run:finish});
+    if(canFinish)options.push({icon:'document',name:studio.planning||!studio.generated?'生成文档':'查看文档',run:finish});
     return <Choices name="旅行工具" up={!!send} trigger={<><Icon name="map" size={14}/>旅行工具<Icon name="chevron-down" size={12}/></>} options={options}/>;
   }
   return <button type="button" className="qds-text" onClick={()=>organize(seed,sent)} disabled={busy} aria-haspopup="dialog">{send?<Mark name="body" size={14}/>:<Mark name="spark" size={14}/>}{label}<Icon name="chevron-down" size={12}/></button>;

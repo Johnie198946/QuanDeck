@@ -11,6 +11,7 @@ export { exportCollaboration, buildContextPackage, taskKey } from './collaborati
 export { noteStayHistory, noteTravelCardInstructions, flightCardSchema, noteBrowserPrompt, noteContextGuide } from './noteTravelContext';
 export { receiptFlightResults } from './receiptFlightResults';
 export { readAgentTravelReply } from './agentTravelCards';
+export { itineraryBrief } from './itineraryDraft';
 export { readContextEvidence } from './contextEvidence';
 
 export { listSpecAttachmentCandidates, recordSpecAttachmentImport } from "./specAttachments";

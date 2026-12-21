@@ -9,7 +9,6 @@ import {nextProposal,tripBrief,tripDateChange} from '../../../src/data/tripBrief
 import {orderedIdeas} from '../../../src/data/placePreview';
 import {visitWindow} from '../../../src/data/maps/studioRoute';
 import {useStudio,message} from './context';
-import {PlanProgress} from './PlanProgress';
 import {FlightReplies} from './StudioChat';
 import {hasStudioFlights} from '../../../src/data/studioFlights';
 import {PlaceTile} from './Explore';
@@ -20,19 +19,16 @@ import {tripChecks} from '../../../src/data/studioConnections';
 
 import {SuggestRoute} from './SuggestRoute';
 export function Proposal(){
-  const {studio,preview,jobs}=useStudio();
-  const latest=[...studio.turns].reverse().find(t=>t.mode==='plan'&&!t.applied&&!t.stopped&&!t.dismissed);
-  const current=jobs?.find(j=>j.id===latest?.id&&!j.cancelled&&j.progress.planning);
+  const {studio,preview}=useStudio();
   const turn=nextProposal(studio);
   const proposal=turn?.result;
-  const partial=proposal?.planning&&proposal.shape.days.length<proposal.planning.total;
-  return <>
-    {current&&<PlanProgress progress={current.progress} saved={latest?.candidates}/>}
-    {turn&&proposal&&(!current||turn.id===latest?.id)&&<button type="button" className="qds-proposal" onClick={()=>preview(turn)}>
-      <Mark name="spark"/><span>查看 {proposal.shape.days.length} 天行程建议</span>
-      <small>{partial?'草稿':current?'可先采用':'待你选择'}</small><Icon name="chevron-right" size={14}/>
-    </button>}
-  </>;
+  // Live drafts and partial previews belong to chat. The itinerary only
+  // offers a review action when a complete proposal still needs a decision.
+  if(!turn||!proposal)return null;
+  return <button type="button" className="qds-proposal" onClick={()=>preview(turn)}>
+    <Mark name="spark"/><span>查看 {proposal.shape.days.length} 天行程建议</span>
+    <small>待你选择</small><Icon name="chevron-right" size={14}/>
+  </button>;
 }
 
 export function Ideas(){

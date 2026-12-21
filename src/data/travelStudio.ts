@@ -167,6 +167,8 @@ export interface StudioTurn {
   expansion?:boolean;
   tripDestination?:string;
   fillItinerary?:boolean; acceptedDraftId?:string;
+  /** Number of days already written by this turn, only while the plan is incomplete. */
+  filledDays?:number;
   selectedKeys?:string[];
   previousDates?:Studio['dates'];
   previousPlanning?:boolean;
@@ -470,7 +472,7 @@ export function journeyItem(e:JourneyRow,result:StudioResult,i:number,k:number,p
     ...(minutes>0&&{visitTime:{start,minutes}}),journey:{mode,from,to,turn:result.requestId,placeKey:target?.key,basis,end,fare,backup,
       original:[i,k],sources:referenceSources(result.shape.sources,refs)}};
 }
-export function planFromResult(result:StudioResult,previous?:TripPlan,studio?:Studio):TripPlan{
+export function planFromResult(result:StudioResult,previous?:TripPlan,studio?:Studio,keepDays=0):TripPlan{
   const {shape}=result,places=resultPlaces(result);
   const index=studio?.turns.findIndex(t=>t.id===result.requestId)??-1;
   if(studio&&index>0){
@@ -480,15 +482,21 @@ export function planFromResult(result:StudioResult,previous?:TripPlan,studio?:St
       if(earlier){p.key=earlier.key;p.point=withVerifiedPoint(p,earlier)}
     }
   }
-  const days=shape.days.map(({name,events,...advice},i)=>({
-    id:previous?.days[i]?.id||crypto.randomUUID(),title:name,advice,items:events.map((row,k)=>journeyItem(row,result,i,k,places))
-  }));
+  const days=shape.days.map(({name,events,...advice},i)=>{
+    const existing=previous?.days[i];
+    if(existing&&i<keepDays)return existing;
+    return {id:existing?.id||crypto.randomUUID(),title:name,advice,items:events.map((row,k)=>journeyItem(row,result,i,k,places))};
+  });
   return {revision:(previous?.revision??0)+1,title:shape.title,ideas:previous?.ideas??[],days,
     schedule:{startDate:shape.start||undefined,dayCount:days.length,automaticIds:[],heldIdeaIds:[]}};
 }
 function storedPlan(studio:Studio){
   const turn=studio.turns.find(t=>t.id===studio.activePlanId);
-  return turn?.result??turn?.candidates;
+  const result=turn?.result??turn?.candidates;
+  // When the author has intervened, a longer suggestion is review-only.
+  // Its prices, alternate services and summary do not describe the plan.
+  if(turn?.filledDays&&result?.shape.days.length!==turn.filledDays)return;
+  return result;
 }
 // Normalize only presentation. Keep stored Agent text for source review and
 // keep identity checks for album and route ownership on the stored turn.

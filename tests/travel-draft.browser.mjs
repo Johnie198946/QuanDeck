@@ -6,11 +6,17 @@ const {chromium}=await import(process.env.QUANDECK_PLAYWRIGHT_MODULE||'playwrigh
 const browser=await chromium.launch({channel:'chrome',headless:true});
 const origin=process.env.QUANDECK_UI_URL||'http://127.0.0.1:4173';
 const key='quandeck.personal-knowledge.v1';
-const names=['山顶公园','海边博物馆','湖畔美术馆'];
+const names=['山顶公园','海边博物馆','湖畔美术馆','海湾灯塔'];
 const reply=(req,data)=>({projectId:req.projectId,requestId:req.requestId,connectionId:req.connectionId,
   tool:'codex',contextPolicy:'new-agent-session',toolPolicy:'agent-defaults',sourceSessionId:'fixture',
   output:{answer:JSON.stringify(data)}});
-const day=n=>({n,events:[['09:00','10:30','visit',names[n-1],'',names[n-1],'跟着小径漫步','p'+n]],name:n+' 号游览区',base:'海湾'});
+const day=n=>({n,events:[['09:00','10:30','visit',names[n-1],'',names[n-1],'跟着小径漫步','p'+n],
+  ...n===1?[
+    ['10:45','11:05','walk','步行至市集',names[0],'海湾市集','沿坡道下山',''],
+    ['11:20','12:30','visit','逛海湾市集','','海湾市集','在市集吃午餐',''],
+    ['14:00','14:20','walk','前往码头','海湾市集','渔港码头','沿海滨小道步行',''],
+    ['14:40','16:00','visit','渔港散步','','渔港码头','看渔船归港',''],
+  ]:[]],name:n===1?'山顶与渔港':n+' 号游览区',base:'海湾'});
 const gate=()=>Promise.withResolvers();
 const errors=[],jobs=[];
 try{
@@ -26,7 +32,7 @@ try{
     throw Error('Timed out reading the staged note');
   };
   await page.exposeFunction('stopFixture',id=>{
-    const job=jobs.find(j=>j.id===id);
+    const job=jobs.findLast(j=>j.id===id);
     job.controller.abort();
     for(const value of [job.first,job.next,job.checks])value.resolve();
   });
@@ -49,14 +55,14 @@ try{
         const channel=req.noteThread.channel;
         job.calls.push(channel);
         if(channel==='itinerary-draft'){
-          if(++count===1){
+          if(++count===1&&!input.planBrief.resumeDays){
             emit({text:JSON.stringify({days:[day(1)]}).split(',"name"')[0]});
             await job.first.promise;
             return reply(req,{days:[day(1)],answer:'先去山顶。'});
           }
-          emit({text:JSON.stringify({days:[day(2),day(3)]}).split(',"name":"3')[0]});
+          emit({text:JSON.stringify({days:[day(2)]}).split(',"name"')[0]});
           await job.next.promise;
-          return reply(req,{days:[day(2),day(3)],answer:'接着去两座场馆。'});
+          return reply(req,{days:[day(2),day(3),day(4)],answer:'接着去两座场馆和灯塔。'});
         }
         await job.checks.promise;
         if(channel==='idea-sources')return reply(req,{profiles:[]});
@@ -68,8 +74,8 @@ try{
   await page.goto(origin);
   const prompt=page.getByLabel('写下想法',{exact:true});
   await prompt.waitFor();
-  await page.evaluate(k=>{
-    if(window.quandeckDesktop||JSON.parse(localStorage.getItem(k))?.notes?.length)throw Error('Clean browser required');
+  const mount=(clean=true)=>page.evaluate(({k,clean})=>{
+    if(window.quandeckDesktop||clean&&JSON.parse(localStorage.getItem(k))?.notes?.length)throw Error('Clean browser required');
     window.quandeckDesktop={
       readKnowledge:async()=>localStorage.getItem(k),
       compareKnowledge:async(before,after)=>{
@@ -80,21 +86,119 @@ try{
       stopAssistant:id=>window.stopFixture(id),
       composeStudio:input=>window.composeFixture(input),
     };
-  },key);
-  await prompt.fill('我想去海湾玩三天');
+  },{k:key,clean});
+  await mount();
+  await prompt.fill('我想去海湾玩四天');
   await prompt.press('Enter');
   assert.equal(await page.getByRole('dialog',{name:'旅行条件'}).count(),0);
   for(const name of names)await button('想去 · '+name).first().click();
-  const initial=await waitNote(n=>n.studio.favorites.length===3);
-  const invoke=button('让 Agent 建议');
-  await invoke.click();
-  const first=page.locator('.qds-ideas .qds-plan-draft');
+  const initial=await waitNote(n=>n.studio.favorites.length===names.length);
+  const tab=name=>page.getByRole('tab',{name,exact:true});
+  const first=page.locator('.qds-chat .qds-progress .qds-plan-draft');
+  const schedule=page.locator('.qds-schedule-proposal');
+  const shot=async name=>{if(process.env.QUANDECK_UI_OUTPUT)await page.screenshot({
+    path:process.env.QUANDECK_UI_OUTPUT+'/'+name+'.png',animations:'disabled'})};
+  const counts=n=>n.projectTripPlan.days.map(d=>d.items.length);
+  const snapshot=()=>page.evaluate(async k=>{
+    const {readTripPlan}=await import('/ui/workbench/tripPlanStore.ts');
+    const {tripRows}=await import('/src/data/studioTable.ts');
+    const library=JSON.parse(localStorage.getItem(k)),n=library.notes[0];
+    const p=readTripPlan(library,n.studio.work.owner.project,'海湾');
+    return {ids:p.days.flatMap(d=>d.items.map(t=>t.id)),table:tripRows(n).rows.map(r=>r.item.id)};
+  },key);
+  // Start from the empty calendar. Only bound receipts may change the plan.
+  await tab('行程').click();
+  await button('让 Agent 排行程').click();
   await first.locator('time').first().waitFor();
   assert.match(await first.innerText(),/山顶公园/);
   assert.deepEqual(jobs[0].input.planBrief.places.map(p=>p[1]),names);
   assert.equal((await read()).studio.turns.at(-1).candidates,undefined);
+  assert.equal((await read()).projectTripPlan,undefined);
+  assert.equal(await page.locator('.qds-plan-draft').count(),1);
   jobs[0].first.resolve();
-  await page.locator('.qds-ideas .qds-proposed-day').nth(2).waitFor();
+  const one=await waitNote(n=>n.studio.turns.at(-1).filledDays===1);
+  const ids=one.projectTripPlan.days.map(d=>d.id);
+  const item=one.projectTripPlan.days[0].items[0];
+  assert.deepEqual(counts(one),[5,0,0,0]);
+  assert.equal(one.projectTripPlan.schedule.dayCount,4);
+  assert.equal(one.studio.activePlanId,jobs[0].id);
+  assert.equal(item.title,names[0]);
+  assert.equal(one.body,initial.body);
+  const visits=one.projectTripPlan.days[0].items.map(t=>t.id);
+  assert.deepEqual(await snapshot(),{ids:visits,table:visits});
+  await page.getByText('4 天 · 已安排 5 项',{exact:true}).waitFor();
+  await first.getByText('正在排第 2 天',{exact:true}).waitFor();
+  assert.match(await first.innerText(),/已填入 1 \/ 4 天/);
+  assert.equal(await button('生成文档').count(),0);
+  assert.equal(await schedule.locator('button,.qds-plan-draft').count(),0);
+  assert.equal(await page.locator('#qds-article .qds-plan-draft').count(),0);
+  assert.equal(await page.locator('.qds-agenda [data-stop]').count(),5);
+  await shot('day-one');
+  await tab('日历').click();
+  await page.locator('.qds-block').filter({hasText:names[0]}).first().waitFor();
+  assert.equal(await page.locator('.qds-block').count(),5);
+  await tab('地图').click();
+  await tab('行程').click();
+  jobs[0].next.resolve();
+  const full=await waitNote(n=>n.projectTripPlan?.days[3]?.items.length===1);
+  assert.deepEqual(counts(full),[5,1,1,1]);
+  assert.deepEqual(full.projectTripPlan.days.map(d=>d.id),ids);
+  assert.deepEqual(full.projectTripPlan.days[0],one.projectTripPlan.days[0]);
+  assert.equal(full.projectTripPlan.revision,one.projectTripPlan.revision+1);
+  assert.equal(full.studio.turns.at(-1).filledDays,undefined);
+  assert.equal(full.studio.turns.at(-1).priorPlan,undefined);
+  assert.equal(jobs[0].calls.filter(c=>c==='itinerary-draft').length,2);
+  await button('停止核对').waitFor();
+  await button('生成文档').waitFor();
+  await shot('all-days');
+  jobs[0].checks.resolve();
+  const reviewed=await waitNote(n=>n.studio.turns.at(-1).result?.planning);
+  assert.deepEqual(reviewed.projectTripPlan,full.projectTripPlan);
+  assert.equal(reviewed.studio.turns.at(-1).result.budget.prices[0].low,10);
+  await button('撤销填入').click();
+  await waitNote(n=>!n.projectTripPlan);
+  assert.deepEqual(await snapshot(),{ids:[],table:[]});
+  // A stopped, unchanged automatic plan continues on the next day with
+  // the original turn and undo point, without sending day one again.
+  const field=page.getByLabel('继续梳理',{exact:true});
+  await field.fill('按收藏生成行程');
+  await field.press('Enter');
+  await first.locator('time').first().waitFor();
+  jobs.at(-1).first.resolve();
+  const started=await waitNote(n=>n.studio.turns.at(-1).filledDays===1);
+  await button('停止生成').click();
+  const resume=button('从第 2 天继续排');
+  await resume.waitFor();
+  await page.reload();
+  await page.getByRole('navigation',{name:'主导航'}).getByRole('button',{name:'帮你记',exact:true}).click();
+  await page.getByText(started.title,{exact:true}).first().click();
+  await mount(false);
+  if(!await resume.isVisible()&&await button('对话').first().isVisible())await button('对话').first().click();
+  assert.deepEqual((await read()).projectTripPlan,started.projectTripPlan);
+  await resume.focus();
+  await page.keyboard.press('Enter');
+  await first.getByText(names[1],{exact:true}).waitFor();
+  const continued=jobs.at(-1);
+  assert.equal(continued.id,started.studio.activePlanId);
+  assert.equal(continued.input.planBrief.resumeDays.length,1);
+  continued.next.resolve();
+  await button('停止核对').waitFor();
+  continued.checks.resolve();
+  const resumed=await waitNote(n=>n.studio.turns.at(-1).result?.planning);
+  assert.equal(continued.calls.filter(c=>c==='itinerary-draft').length,1);
+  const requests=resumed.studio.turns.at(-1).result.stats.map(s=>s.requestId);
+  assert.ok(requests.includes(continued.id));
+  assert.equal(requests.length,new Set(requests).size);
+  assert.equal(resumed.studio.turns.length,started.studio.turns.length);
+  assert.deepEqual(resumed.projectTripPlan.days[0],started.projectTripPlan.days[0]);
+  assert.deepEqual(counts(resumed),[5,1,1,1]);
+  await button('撤销填入').click();
+  await waitNote(n=>!n.projectTripPlan);
+  // Review-only requests keep preview, stop, keyboard and retry semantics.
+  await button('旅行工具').click();
+  await button('建议日程').click();
+  await first.locator('time').first().waitFor();
+  jobs.at(-1).first.resolve();
   await waitNote(n=>n.studio.turns.at(-1).candidates?.shape.days.length===1);
   await button('停止生成').click();
   await page.locator('.qds-interrupted').waitFor();
@@ -104,8 +208,9 @@ try{
   assert.equal(await page.locator('.qds-ideas .qds-proposal').count(),0);
   await button('重试').last().click();
   await first.locator('time').first().waitFor();
-  jobs[1].first.resolve();
-  const suggestion=page.locator('.qds-ideas .qds-proposal');
+  const retry=jobs.at(-1);
+  retry.first.resolve();
+  const suggestion=page.locator('.qds-chat .qds-progress .qds-proposal');
   await suggestion.waitFor();
   await suggestion.focus();
   await page.keyboard.press('Enter');
@@ -113,29 +218,28 @@ try{
   await draft.waitFor();
   assert.equal(await draft.locator('.qds-proposed-day').count(),1);
   assert.equal(await button('采用到行程').count(),0);
-  assert.equal(await draft.locator('time').count(),1);
-  jobs[1].next.resolve();
-  await draft.locator('.qds-proposed-day').nth(2).waitFor();
-  assert.equal(await draft.locator('.qds-proposed-day').count(),3);
+  assert.equal(await draft.locator('time').count(),5);
+  retry.next.resolve();
+  await draft.locator('.qds-proposed-day').nth(3).waitFor();
+  assert.equal(await draft.locator('.qds-proposed-day').count(),4);
   await button('采用到行程').waitFor();
-  assert.ok(!jobs[1].controller.signal.aborted);
-  assert.equal(jobs[1].calls.filter(c=>c==='itinerary-draft').length,2);
-  assert.ok(jobs[1].calls.includes('idea-sources')&&jobs[1].calls.includes('itinerary-check'));
+  assert.ok(!retry.controller.signal.aborted);
+  assert.equal(retry.calls.filter(c=>c==='itinerary-draft').length,2);
+  assert.ok(retry.calls.includes('idea-sources')&&retry.calls.includes('itinerary-check'));
   assert.ok(!(await read()).projectTripPlan);
   await page.keyboard.press('Escape');
   await draft.waitFor({state:'hidden'});
   assert.equal(await suggestion.evaluate(el=>el===document.activeElement),true);
   await page.getByRole('tab',{name:'行程',exact:true}).click();
-  const schedule=page.locator('.qds-schedule-proposal');
-  await schedule.locator('.qds-draft-days').waitFor();
-  await schedule.locator('summary').nth(1).click();
-  await schedule.getByText(names[1],{exact:true}).first().waitFor();
+  assert.equal(await schedule.locator('.qds-draft-days').count(),0);
   await schedule.locator('.qds-proposal').click();
+  await draft.locator('summary').nth(1).click();
+  await draft.getByText(names[1],{exact:true}).first().waitFor();
   await button('采用到行程').click();
   const accepted=await waitNote(n=>n.studio.turns.at(-1)?.applied);
   assert.deepEqual(accepted.projectTripPlan.days.map(d=>d.items[0].title),names);
   assert.equal(accepted.projectTripPlan.schedule.startDate,undefined);
-  jobs[1].checks.resolve();
+  retry.checks.resolve();
   const checked=await waitNote(n=>n.studio.turns.at(-1).result?.planning);
   assert.deepEqual(checked.projectTripPlan,accepted.projectTripPlan);
   assert.deepEqual(checked.studio.favorites,initial.studio.favorites);
@@ -146,5 +250,5 @@ try{
   assert.deepEqual(reopened.projectTripPlan,accepted.projectTripPlan);
   assert.deepEqual(reopened.studio.favorites,initial.studio.favorites);
   assert.deepEqual(errors,[]);
-  console.log('Travel draft: live row, partial save, stop, retry, keyboard preview, day list, adoption before checks, cost match and reload passed');
+  console.log('Travel draft: chat-only progress, incremental plan, project/calendar/table sync, stable IDs, undo, stop, retry, preview, adoption, costs and reload passed');
 }finally{await browser.close()}

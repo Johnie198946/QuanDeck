@@ -266,7 +266,7 @@ try{
       assert.equal(await page.evaluate(()=>window.requests[5].mode),'ideas');
       await page.evaluate(()=>window.finish());
       await page.locator('.qds-answer').nth(5).waitFor();
-      await button('让 Agent 建议').click();
+      await button('让 Agent 排行程').click();
       await page.waitForFunction(()=>window.requests.length===7);
       const next=await page.evaluate(()=>window.requests[6]);
       assert.equal(next.mode,'plan');

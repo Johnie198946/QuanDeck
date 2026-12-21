@@ -11,6 +11,7 @@ import {useStudio} from './context';
 import {PlanPrompt,ChangedDates,glyph,DayMap,DayAdvice,Evidence} from './Journey';
 import {BudgetButton} from './Budget';
 import {TravelDates} from './TravelDates';
+import {SuggestRoute} from './SuggestRoute';
 import {TravelStrip} from './TravelStrip';
 import {ScheduleFavorites,useFavoriteDrops,type DayTarget} from './ScheduleFavorites';
 
@@ -188,7 +189,7 @@ export function AgendaDays({reading=false,rows,target}:{reading?:boolean;rows?:T
   </>;
 }
 export function Schedule(){
-  const {note,range,plan,day,go,legId,arrange,foldDay,brief,ask,busy}=useStudio();
+  const {note,range,plan,day,go,legId,arrange,foldDay,brief,canFinish}=useStudio();
   const drop=useFavoriteDrops();
   // Opening the tab does not write an empty plan or invalidate a pending proposal.
   const days=useAgendaDays();
@@ -207,7 +208,7 @@ export function Schedule(){
     <div className="qds-heading"><h2>{plan?.title||note.title}</h2><div className="qds-actions">
       <button type="button" className="qds-icon" aria-label="看地图" onClick={()=>go('map')}><Icon name="map" size={16}/></button>
       <button type="button" className="qds-action" onClick={()=>arrange(newTripItem(),day)}><Icon name="plus" size={14}/>加一站</button>
-      {!count&&<button type="button" className="qds-action" disabled={busy} onClick={()=>ask('plan','沿用对话和我想去的地方，先给出逐日路线和交通建议，供我选择。')}>让 Agent 建议</button>}</div></div>
+      {!count&&<SuggestRoute/>}</div></div>
     <div className="qds-actions qds-facts">
       <DateRange soft/>
       <button type="button" className="qds-text" onClick={brief}>{plan||range.days?days.length+' 天':'天数待定'} · 已安排 {count} 项<Icon name="chevron-down" size={11}/></button>
@@ -217,7 +218,7 @@ export function Schedule(){
     <ChangedDates/>
     <VenueReview/>
     <RouteReview/>
-    <AlbumReview suggest/>
+    <AlbumReview suggest={canFinish}/>
     <div className="qds-run" data-dragging={!!drop.moving||undefined}>
       <ScheduleFavorites days={days} drop={drop}/>
       <div><TravelStrip/>

@@ -1,4 +1,5 @@
 import {coverList} from '../../../src/data/placePreview';
+import {proposalPrompt} from './SuggestRoute';
 import {centerNewRow} from './IdeaBatch';
 import {materialLabel} from '../../../src/data/materialLabel';
 import {visitPin} from '../../../src/data/maps/personalPin';
@@ -103,7 +104,7 @@ export function Explore({saved=false,memory}:{saved?:boolean;memory:ExploreState
       <button type="button" className="qds-icon" aria-label="筛选已找到的地点" aria-pressed={narrow} onClick={()=>{show(!narrow);find('')}}><Icon name="search" size={15}/></button>
       <button type="button" className="qds-icon" aria-label={rows?'图片视图':'列表视图'} onClick={()=>layout(!rows)}><Icon name={rows?'picture':'list-bullets'} size={15}/></button>
       </>}
-      {saved&&(active.length?<button type="button" className="qr-primary-action" disabled={busy} onClick={()=>ask('plan','根据最新想法和已选地点排好每天的路线、交通和住宿，整理成完整手册。')}>排行程<Icon name="arrow-right" size={15}/></button>:
+      {saved&&(active.length?<button type="button" className="qr-primary-action" disabled={busy} onClick={()=>ask('plan',proposalPrompt)}>排行程<Icon name="arrow-right" size={15}/></button>:
         <button type="button" className="qds-btn" onClick={()=>go('explore')}><Icon name="map-pin" size={14}/>去探索</button>)}
     </div>
     <div className="qds-grid" ref={grid} data-rows={rows||undefined}>{list.map(place=><PlaceTile key={place.key} place={place}/>)}

@@ -1462,20 +1462,27 @@ if (ownsInstance) app.whenReady().then(async () => {
     requireTrusted(event);
     if(maintenanceActive)throw Error('正在维护数据，请稍后重试。');
     return assistantRequests.run(event.sender.id,input?.requestId,async signal=>{
-      const [{composeStudio},{reusableAgentProfiles,parseWorkAnswer,readCardMedia,readAgentTravelReply}]=await Promise.all([
+      const [{composeStudio},{reusableAgentProfiles,parseWorkAnswer,readCardMedia,readAgentTravelReply,itineraryBrief}]=await Promise.all([
         import('./travel-studio.mjs'),import('./workdeck-core.mjs')]);
       const connection=studioConnection(reusableAgentProfiles);
       const check=input?.workspace&&workspaceSourceGuard(input.workspace,{signal,readKnowledge,project:id=>store.readProject(id)});
       check?.();
-      const readTrip=()=>readKnowledge().notes.find(n=>n.id===input.noteId&&!n.archivedAt)?.studio;
-      const studio=readTrip();
+      const readTrip=()=>readKnowledge().notes.find(n=>n.id===input.noteId&&!n.archivedAt);
+      const note=readTrip(),studio=note?.studio;
       const trip=studio?.kind==='travel'&&!input.work&&!input.channel&&['ideas','consult','plan','explore','note'].includes(input.mode);
+      if(input.planBrief?.resumeDays!==undefined){
+        // Rebuild the continuation from the committed note at admission.
+        // Never ask the next agent to use a stale renderer's day list.
+        if(!trip||input.mode!=='plan'||input.workspace||studio.turns.at(-1)?.question!==input.question)
+          throw Error('请从原来的旅行对话继续排。');
+        input={...input,planBrief:itineraryBrief(note,undefined,input.requestId)};
+      }
       const owner=trip?studio.work?.owner:undefined;
       const scopeRevision=studio?.membershipRevision??0;
       const briefRevision=studio?.briefRevision??0;
       const checkOwner=()=>{
         if(!trip)return;
-        const current=readTrip();
+        const current=readTrip()?.studio;
         if(current?.kind!=='travel'||current.work?.owner?.project!==owner?.project||current.work?.owner?.sub!==owner?.sub||
           (current.membershipRevision??0)!==scopeRevision||(current.briefRevision??0)!==briefRevision||
           owner?.sub&&!store.readProject(owner.project)?.projectPlanning?.subprojects?.some(s=>s.id===owner.sub)||

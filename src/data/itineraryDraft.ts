@@ -1,4 +1,4 @@
-import {tripMemory} from './tripContinuity';
+import {sameTripRequest,tripMemory} from './tripContinuity';
 import {tripBrief} from './tripBrief';
 import {clockLabel,clockMinutes} from './travelTime';
 import {studioPlaces,type TravelSource,type TravelPlaceRow} from './travelStudio';
@@ -14,9 +14,25 @@ export interface PlanningProgress {
   corrections?:import('./checkedSegments').SegmentReview[];
 }
 
+// A stopped generation can reuse its own committed days. A new question,
+// changed scope, or a manual edit must start with a fresh proposal instead.
+export function resumablePlan(note:KnowledgeNote,id:string){
+  const {studio:s,projectTripPlan:plan}=note;
+  const t=s?.turns.at(-1),r=t?.candidates;
+  if(!s||s.kind!=='travel'||!plan||!s.planning||s.generated||s.localGuide||s.activePlanId!==id||
+     !t||t.id!==id||t.mode!=='plan'||!t.applied||!t.fillItinerary||!t.filledDays||t.result||t.dismissed||
+     !sameTripRequest(s,t)||t.planRevision!==plan.revision||t.previous?.body!==note.body||t.previous.title!==note.title||
+     JSON.stringify(t.selectedKeys)!==JSON.stringify(s.favorites)||!r?.planning||r.requestId!==t.id||
+     r.mode!=='plan'||r.noteId!==note.id||r.revision!==note.revision||
+     !r.sourceIds.includes(note.id+'@'+note.revision)||r.shape.days.length!==t.filledDays||
+     t.filledDays>=plan.days.length||r.planning.total!==plan.days.length||
+     (plan.schedule?.startDate??'')!==r.shape.start)return;
+  return r;
+}
+
 // Scope the first model call to this trip. Never send the album, map cache,
 // full note body or an unrelated conversation along with the selected stops.
-export function itineraryBrief(note:KnowledgeNote,reference?:string){
+export function itineraryBrief(note:KnowledgeNote,reference?:string,resume?:string){
   const {studio,projectTripPlan:plan}=note;
   if(!studio)return;
   const trip=tripBrief(studio,plan);
@@ -42,7 +58,9 @@ export function itineraryBrief(note:KnowledgeNote,reference?:string){
   const notes=[!studio.format&&studio.seed.slice(0,950),plan?.preface?.slice(0,480),tripMemory(studio),
     ...studio.work?.refs.slice(0,6).map(r=>[r.title,r.label,r.text].join(' · ').slice(0,360))??[],
     ...studio.clips.slice(-4).map(c=>[c.title,c.body].join(' ').slice(0,200))].filter(Boolean).join('\n').slice(0,8000);
-  return {trip,places,profiles,sources,scheduled,notes:reference||notes};
+  const prior=resume?resumablePlan(note,resume):undefined;
+  if(resume&&!prior)throw Error('行程已更改，请核对后再排。');
+  return {trip,places,profiles,sources,scheduled,notes:reference||notes,...prior&&{resumeDays:prior.shape.days}};
 }
 
 export {checkedDraft} from './checkedSegments';

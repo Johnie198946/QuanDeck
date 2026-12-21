@@ -41,11 +41,30 @@ function sameStop(a:JourneyRow|undefined,b:JourneyRow|undefined){
 // services and offer verified alternatives for the same stops, without
 // counting an unchosen alternative as the traveller's service or fare.
 export function checkedDraft(turn:StudioTurn,incoming:StudioResult):StudioResult{
-  const prior=turn.candidates,update=completeAnswer(incoming);
-  if(!turn.applied||!prior?.planning||!update.planning)return update;
+  const prior=turn.candidates;
+  let update=completeAnswer(incoming);
+  if(!turn.applied||!prior?.planning)return update;
+  const planning=update.planning;
+  if(!planning)return prior;
   if(prior.requestId!==update.requestId||turn.id!==update.requestId||prior.noteId!==update.noteId||
      prior.revision!==update.revision||prior.mode!=='plan'||update.mode!=='plan')return prior;
   const shape=prior.shape,next=update.shape;
+  // Appending a bound segment is not a route correction. Never let a replay
+  // shorten the receipt, move its dates or change a day already written.
+  if(turn.fillItinerary){
+    if(prior.planning.total!==planning.total||next.days.length<shape.days.length||
+      next.days.length>planning.total)return prior;
+    // A resumed run uses new provider request IDs. Preserve the earlier
+    // receipts exactly once, including after another stop and resume.
+    const ids=new Set(update.stats.map(s=>s.requestId));
+    const earlier=prior.stats.filter(s=>!ids.has(s.requestId));
+    if(earlier.length)update={...update,stats:[...earlier,...update.stats]};
+    if(turn.filledDays){
+      if(shape.start!==next.start||shape.days.slice(0,turn.filledDays).some((day,i)=>
+        day.name!==next.days[i].name||day.tip!==next.days[i].tip||dayKey(day)!==dayKey(next.days[i])))return prior;
+      return update;
+    }
+  }
   const datesUnchanged=shape.start===next.start&&shape.days.length===next.days.length;
   const corrections:SegmentReview[]=[];
   shape.days.forEach((d,i)=>{
@@ -94,7 +113,7 @@ export function checkedDraft(turn:StudioTurn,incoming:StudioResult):StudioResult
   const review=prior.review||update.review;
   const priorIssues=prior.review?.left||update.review?.issues||[];
   const remaining=[...priorIssues.filter(p=>changed.has(p.day-1)),...(update.review?.left||priorIssues).filter(p=>!changed.has(p.day-1))];
-  const checked={...update,planning:{...update.planning,omitted:prior.planning?.omitted,corrections,route:'partial' as const,costs:'partial' as const},
+  const checked={...update,planning:{...planning,omitted:prior.planning.omitted,corrections,route:'partial' as const,costs:'partial' as const},
     shape:{...shape,...withReferences(shape,next),check},
     review:review&&{...review,done:false,left:remaining,changed:review.changed.filter(d=>!changed.has(d-1)),
       reply:update.review?.reply,reason:warning},

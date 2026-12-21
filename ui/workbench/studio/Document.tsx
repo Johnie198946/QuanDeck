@@ -21,7 +21,6 @@ import {Picture} from './Pictures';
 import {useStudio,message} from './context';
 import {Choices,Mark} from './StudioTools';
 import {newTripItem} from '../../../src/data/tripPlan';
-import {PlanProgress} from './PlanProgress';
 import {StudioStatus} from './StudioChat';
 import {PaperText} from './PaperText';
 import {BudgetButton} from './Budget';
@@ -64,7 +63,6 @@ function Outline({job,trip}:{job:NonNullable<Job>;trip:boolean}){
     photoCount?photoCount+' 张照片':''].filter(Boolean);
   const activePhotos=stage==='supplement'?job.progress.albumSearch:undefined;
   const thumbnails=activePhotos&&shape?shape.profiles.filter(p=>p.photos.length).slice(0,3):[];
-  if(job.progress.planning)return <PlanProgress progress={job.progress} saved={turn?.candidates}/>;
   return <div className="qds-outline" aria-busy="true">
     <div className="qds-draft-progress">
       <StudioStatus job={job} turn={turn}/>
@@ -102,7 +100,8 @@ export function Document({job,edit,quote,undo}:{job:Job;edit:(component?:string)
   const linked=linkedGuide(note);
   const tools=useDocumentEdits(linked,undo);
   const {selection}=tools;
-  const firstPlan=!!job&&!ready&&!studio.manual&&!studio.generated&&studio.turns.some(t=>t.id===job.id&&t.mode==='plan');
+  const composing=!!job&&!ready&&!studio.manual&&!studio.generated&&!job.progress.planning;
+  const firstPlan=composing&&studio.turns.some(t=>t.id===job.id&&t.mode==='plan');
   const preview=firstPlan?job?.progress.preview?.shape:undefined;
   const draftLabel=firstPlan&&job?draftDayLabel(job.progress):'';
   const docHead=<div className="qds-paper-head">
@@ -144,7 +143,7 @@ export function Document({job,edit,quote,undo}:{job:Job;edit:(component?:string)
         quote(selection.slice(0,2200));tools.clear();
       }}><Icon name="reply" size={14}/>带选段追问</button>
     </div>}
-    {job&&!ready&&!studio.manual&&!studio.generated?<Outline job={job} trip={firstPlan}/>:
+    {composing?<Outline job={job} trip={firstPlan}/>:
       ready&&plan?<>{changed?<div className="qds-advice"><p>{changed}</p><button type="button" className="qds-action" disabled={busy} onClick={()=>ask('plan','按已选的新日期逐日复核时刻、换乘和预约条件。保留我自己添加或调整过的安排。')}>按新日期复核</button></div>:!guide&&<TravelStrip/>}
       {(lead||(!guide&&linked&&!changed))&&<p className="qds-lead">{!guide&&linked?<PaperText label="行程导语" field="preface" value={lead??''}/>:lead}</p>}
       {guide&&!changed&&<TravelStrip/>}

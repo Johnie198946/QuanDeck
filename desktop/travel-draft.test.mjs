@@ -218,6 +218,46 @@ test('invalid or mismatched later receipts cannot replace a bound first day or c
   }
 });
 
+test('the first receipt includes timing conflicts but no missing-day error while later days are pending',async()=>{
+  const input=brief(3),seen=[];
+  const first=day(1);
+  first.events.push(['09:30','10:40','walk','沿江步行','白塔公园','河口','','']);
+  const job=composeStudio(input,opts(async req=>{
+    if(req.noteThread.channel!=='itinerary-draft')return success(req,{profiles:[],prices:[]});
+    return success(req,{days:[req.requestId===input.requestId?first:day(3)]});
+  },{progress:p=>{if(p.preview)seen.push(p.preview)}}));
+  await assert.rejects(job,/第 2 天/);
+  assert.deepEqual(seen[0].review.left.map(q=>q.kind),['overlap']);
+  assert.equal(seen[0].review.left[0].day,1);
+});
+
+test('resume from committed days carries the last stop forward without another draft of day one',async()=>{
+  const input=brief(3),prompts=[];
+  const existing=day(1);
+  input.planBrief.scheduled=[[1,...existing.events[0].slice(0,6),'手排']];
+  input.planBrief.resumeDays=[existing];
+  const result=await composeStudio(input,opts(async req=>{
+    if(req.noteThread.channel!=='itinerary-draft')return success(req,{profiles:[],prices:[]});
+    prompts.push(req.prompt);
+    return success(req,{days:[day(2),day(3)]});
+  }));
+  assert.equal(prompts.length,1);
+  assert.match(prompts[0],/这次只排第 2 至 3 天/);
+  assert.match(prompts[0],/"上段夜宿":"河口镇"/);
+  assert.match(prompts[0],/"还未排入的收藏":\["p2"\]/);
+  assert.deepEqual(result.shape.days.map(d=>d.name),[1,2,3].map(n=>day(n).name));
+  for(const bad of [[],[day(2)],[day(1),day(2)],null]){
+    input.planBrief.resumeDays=bad;
+    await assert.rejects(composeStudio(input,opts(async()=>assert.fail('invalid resume reached the agent'))),/行程有变化/);
+  }
+  input.planBrief.resumeDays=[existing];
+  input.planBrief.scheduled[0][7]='已确认';
+  await assert.rejects(composeStudio(input,opts(async()=>assert.fail('booked day is protected'))),/行程有变化/);
+  existing.events.push(visit(1));
+  input.planBrief.scheduled=existing.events.map(e=>[1,...e.slice(0,6),'手排']);
+  await assert.rejects(composeStudio(input,opts(async()=>assert.fail('overlapping saved day'))),/行程有变化/);
+});
+
 test('stop after one day cancels the next model, costs and page lookup together without publishing late data',async()=>{
   const ac=new AbortController(),seen=[],saved=[];
   let drafts=0;

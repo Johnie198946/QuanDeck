@@ -1,6 +1,7 @@
 import {arrivalLabel} from '../../../src/data/travelTime';
 import {completeAnswer} from '../../../src/data/segmentSummary';
 import {PlanChecks,PlanProgress} from './PlanProgress';
+import {resumablePlan} from '../../../src/data/itineraryDraft';
 import {writingSources} from '../../../src/state/workspaceChat';
 import {MessageText} from './MessageSelection';
 import {tripCollection} from '../../../src/data/tripContinuity';
@@ -71,7 +72,7 @@ export function Author({name,turn}:{name?:string;turn?:StudioTurn}){
         {turn.result.shape.profiles.length>0&&<span>为 {turn.result.shape.profiles.filter(p=>p.photos.length).length} 处地点找到照片</span>}
         {[...new Set(turn.result.stats.filter(s=>s.modelSource==='codex-account-default'&&s.model).map(s=>s.model))]
           .map(model=><span key={model}>原型号不可用，使用 Codex 账户默认模型 {model}</span>)}
-        <span>{turn.result.stats.length} 次 Agent 请求 · {turn.applied?'已写入':'已保留回复'}</span></div>
+        <span>{turn.result.stats.length} 次 Agent 请求 · {turn.filledDays?'已填入前 '+turn.filledDays+' 天':turn.applied?'已写入':'已保留回复'}</span></div>
     </details>}
   </div>;
 }
@@ -221,6 +222,7 @@ export function Draft({turn:opened,close}:{turn:StudioTurn;close:()=>void}){
     <header><strong>{s.title||'预览新稿'}</strong><DialogCloseButton label="返回" onClick={close}/></header>
     <div className="qds-dialog-scroll">
       {!travel&&s.document?<><details><summary>对照当前正文</summary><ResultMarkdown text={note.body}/></details><ResultMarkdown text={s.document}/></>:<>
+        {!!turn.filledDays&&turn.filledDays<s.days.length&&<p className="qds-meta">本轮只填入了前 {turn.filledDays} 天。以下是完整建议，后续安排未写入。</p>}
         <p>{s.answer}</p>
         {r.planning&&<PlanChecks value={running?.progress.planning||r.planning} live={!!running} answer={s.answer}/>}
         {r.planning&&running&&<p className="qds-meta">当前时段为建议。采用后，后台核对不会替你改动日程。</p>}
@@ -252,7 +254,9 @@ export function Draft({turn:opened,close}:{turn:StudioTurn;close:()=>void}){
       </>}
     </div>
     <footer><button type="button" className="qds-action" onClick={close}>{travel&&!previous?'先不采用':'保留当前稿'}</button>
-      {turn.applied?<span className="qds-meta">历史版本</span>:valid?<button type="button" disabled={pending||stale} className="qr-primary-action" onClick={()=>{
+      {turn.filledDays&&turn.filledDays<s.days.length?<button type="button" className="qds-action" disabled={busy}
+        onClick={()=>{close();ask('plan','按当前行程和旅行条件，保留已有安排，为其余日期提供建议。')}}>按当前行程重新建议</button>:
+        turn.applied?<span className="qds-meta">历史版本</span>:valid?<button type="button" disabled={pending||stale} className="qr-primary-action" onClick={()=>{
         if(previous&&!confirm)replace(true);else void apply();
       }}>{stale?'请重新核对':travel?confirm?'确认替换日程':previous?'改用新日程':'采用到行程':'替换正文'}</button>:
         <button type="button" className="qds-action" disabled={busy} onClick={()=>{close();ask(turn.mode,turn.question+'\n结合最新条件和当前安排重新检查。'+issue)}}>重新梳理</button>}</footer>
@@ -276,9 +280,16 @@ function Reply({turn,live}:{turn:StudioTurn;live?:Job}){
   const flightSearch=turn.mode==='flights'&&!!p?.flightSummary&&!live?.cancelled;
   const active=turn.applied&&(turn.mode==='plan'?studio.activePlanId===turn.id:
     [...studio.turns].reverse().find(t=>t.applied)?.id===turn.id);
+  const filled=active&&turn.fillItinerary?turn.filledDays??turn.candidates?.shape.days.length:undefined;
+  const pendingDays=!!turn.filledDays&&!!s&&s.days.length>turn.filledDays;
+  const replyText=<MessageText role="answer" id={turn.id}><StreamingResponse text={display} active={typing}>
+    <ResultMarkdown text={typing?streamingMarkdownPreview(display):display}/>
+  </StreamingResponse></MessageText>;
+  const resume=!live&&turn.filledDays&&resumablePlan(note,turn.id);
   const prepareQuestion=useWorkspaceRequest();
   // Older versions saved both setup and typed discovery as consultations.
   const retry=()=>{
+    if(resume){ask('plan',turn.question,undefined,{resumePlan:turn.id});return}
     // Repair an older reply that treated a directions question as history.
     // Local requests, workspace follow-ups and selected text keep their scope.
     const scope=turn.workspace;
@@ -304,7 +315,7 @@ function Reply({turn,live}:{turn:StudioTurn;live?:Job}){
     <div className="qds-me">{turn.reference&&<ReferencePreview value={turn.reference}/>}{!!turn.imageCount&&<small>时刻表 · {turn.imageCount} 张</small>}<MessageText role="question" id={turn.id}>{turn.question}</MessageText></div>
     {live&&p?.planning&&!receipt?<div className="qds-progress">
       <Author name={p.provider}/>
-      <PlanProgress compact progress={p} saved={turn.candidates} paused={live.cancelled}/>
+      <PlanProgress compact progress={p} saved={turn.candidates} paused={live.cancelled} filled={filled}/>
       {turn.candidates&&!turn.applied&&!turn.dismissed&&!live.cancelled&&<button type="button" className="qds-proposal"
         onClick={()=>preview({...turn,result:turn.candidates})}>查看 {turn.candidates.shape.days.length} 天建议<Icon name="chevron-right" size={14}/></button>}
       {live.background&&<button type="button" className="qds-text" disabled={live.cancelled}
@@ -333,18 +344,20 @@ function Reply({turn,live}:{turn:StudioTurn;live?:Job}){
     </div>:receipt&&s?<div className="qds-answer" data-fresh={fresh.current||undefined}>
       <Author name={receipt.stats[0]?.provider??(receipt.mode==='flights'&&s.flightCards?.length?'Ego Lite':undefined)} turn={turn}/>
       {s.flightCards?.length?<FlightWebSearch rows={s.sources} cards={s.flightCards}/>:<WebSearch rows={s.sources}/>}
-      <MessageText role="answer" id={turn.id}><StreamingResponse text={display} active={typing}>
-        <ResultMarkdown text={typing?streamingMarkdownPreview(display):display}/>
-      </StreamingResponse></MessageText>
+      {pendingDays?<><p>本轮只填入了前 {turn.filledDays} 天。后续安排保留为建议，当前行程不变。</p>
+        <details className="qds-sources"><summary>查看建议说明和核对进度</summary>
+          {replyText}{receipt.planning&&<PlanChecks value={receipt.planning}/>}
+        </details></>:replyText}
       {!typing&&<>
-      {receipt.planning&&<PlanChecks value={receipt.planning}/>}
+      {!pendingDays&&receipt.planning&&<PlanChecks value={receipt.planning}/>}
       {receipt.unstructured&&<p className="qds-meta">已保留原回复，这次未生成结构化卡片。</p>}
-      {doc?<button type="button" className="qds-receipt" onClick={()=>active?go(turn.mode==='plan'&&studio.planning?'schedule':'body'):show(true)}>
+      {doc?<button type="button" className="qds-receipt" onClick={()=>active&&!pendingDays?go(turn.mode==='plan'&&studio.planning?'schedule':'body'):show(true)}>
         <span className="qds-visual" data-trip={!!s.days.length}>
           <span className="qds-page"><Icon name={s.days.length?'map':'box'} size={14}/><strong>{s.title||note.title}</strong><i/><i/><i/></span>
         </span>
         <span><small>{s.days.length?'行程建议 · '+s.days.length+' 天 · '+s.days.reduce((n,d)=>n+d.events.length,0)+' 项活动':'可编辑文档'}</small>
-          <b>{s.title||note.title}</b><span className="qds-brief">{s.answer||s.document?.slice(0,88)}</span><em>{active?turn.mode==='plan'&&studio.planning?'查看行程':'打开正文':turn.applied?'回看这版':s.days.length?'查看并选择':'预览新稿'} <Icon name="external" size={12}/></em></span>
+          <b>{s.title||note.title}</b>{!pendingDays&&<span className="qds-brief">{s.answer||s.document?.slice(0,88)}</span>}
+          <em>{pendingDays?'查看建议':active?turn.mode==='plan'&&studio.planning?'查看行程':'打开正文':turn.applied?'回看这版':s.days.length?'查看并选择':'预览新稿'} <Icon name="external" size={12}/></em></span>
       </button>:<Responses result={receipt} turn={turn}/>}
       {!doc&&!!remainingReview(receipt).length&&<button className="qds-text qds-risk" type="button" onClick={()=>go('sources')}><Icon name="alert" size={13}/>{remainingReview(receipt).length} 项需核对</button>}
       {!doc&&!!s.check.length&&<details className="qds-sources"><summary>还需确认</summary>{s.check.map((x,i)=><p key={i}>{x}</p>)}</details>}
@@ -357,11 +370,11 @@ function Reply({turn,live}:{turn:StudioTurn;live?:Job}){
       </div>
       </>}
     </div>:<div className="qds-interrupted">
-      {turn.candidates?.planning&&<PlanProgress paused saved={turn.candidates}/>}
+      {turn.candidates?.planning&&<PlanProgress paused saved={turn.candidates} filled={filled}/>}
       {turn.mode!=='plan'&&turn.candidates&&<Responses result={turn.candidates} turn={turn}/>}
       <p>{turn.error||'上次整理中断，原话已保留。'}</p>
       {turn.imageCount?<button className="qds-action" type="button" onClick={()=>go('traffic')}>重新选择图片</button>:
-        <button type="button" className="qds-action" disabled={busy} onClick={retry}>重试<Icon name="refresh" size={14}/></button>}</div>}
+        <button type="button" className="qds-action" disabled={busy} onClick={retry}>{resume?'从第 '+(resume.shape.days.length+1)+' 天继续排':'重试'}<Icon name="refresh" size={14}/></button>}</div>}
     {review&&<Draft turn={turn} close={()=>show(false)}/>}
   </article>;
 }

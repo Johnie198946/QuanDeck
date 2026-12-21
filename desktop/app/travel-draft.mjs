@@ -219,11 +219,33 @@ function append(shape,days){
   }
 }
 
+// Resume only a contiguous prefix that matches the saved schedule. Rebuild
+// public place IDs from the trip inventory as on the original draft. Never
+// copy generated evidence, prices or provider state out of the old request.
+function restoreDays(material,days){
+  const {shape,planning,scheduled}=material;
+  const mismatch=()=>{throw Error('已排的行程有变化，请核对后重新排。')};
+  if(!Array.isArray(days)||!days.length||days.length>=planning.total||!days.every(usable))mismatch();
+  let cursor=0;
+  for(const [i,day] of days.entries()){
+    let end='';
+    for(const event of day.events){
+      const row=scheduled[cursor++];
+      if(row?.[0]!==i+1||row[7]!=='手排'||event[0]<end||event.length<6||
+        !event.slice(0,6).every((v,k)=>line(v)===row[k+1]))mismatch();
+      end=event[1];
+    }
+  }
+  if(cursor!==scheduled.length)mismatch();
+  append(shape,days);
+}
+
 export async function draftItinerary(input,deps){
   const {report,guard,ask,stats,intent}=deps;
   const {noteId,revision,requestId}=input;
   const material=inventory(input,intent);
   const {planning,shape}=material;
+  if(input.planBrief.resumeDays!==undefined)restoreDays(material,input.planBrief.resumeDays);
   const result={mode:'plan',requestId,noteId,revision,at:new Date().toISOString(),stats,shape,planning,raw:''};
   const total=planning.total;
   const publish=(stage,save=false,extra={})=>{
@@ -246,8 +268,9 @@ export async function draftItinerary(input,deps){
   };
   publish('searching');
   const checks=planChecks(result,{...deps,publish,days:total,reconnectVisits});
+  if(shape.days.length)checks.start();
   const replies=[],retried=new Set();
-  for(let first=1;first<=total;){
+  for(let first=shape.days.length+1;first<=total;){
     const last=first===1?1:Math.min(first+4,total);
     let shown='';
     const stream=text=>{
@@ -302,12 +325,12 @@ export async function draftItinerary(input,deps){
     shape.answer=[shape.answer,line(parsed.answer,600)].filter(Boolean).join('\n').slice(0,6000);
     first+=batch.length;
     const complete=first>total;
-    if(complete){
-      // Surface structural issues before the reader can adopt the schedule.
-      // Timetable and provider lookups may still be running at this point.
-      const issues=planAudit(shape,intent,{},planning);
-      result.review={issues,left:issues,changed:[],done:false};
-    }
+    // A saved prefix may become editable immediately. Report local timing
+    // conflicts now, but do not fail a partial trip for missing future days.
+    // Keep the full draft available for the normal route repair pass.
+    const issues=planAudit(shape,intent,{},planning).filter(issue=>complete||
+      ['empty','start','time','overlap'].includes(issue.kind));
+    result.review={issues,left:issues,changed:[],done:false};
     // Each persisted segment is built exclusively from a bound final reply.
     // Start checks after publishing day one. Subsequent model requests never
     // wait for those jobs (or any photos).
