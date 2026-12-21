@@ -24,14 +24,15 @@ export function workspaceGuides(channels,adaptPresentation=false){
   return selected.join('\n');
 }
 
-// Only presentation is delegated. No raw prompt, tool, source, note id or change
-// to the workspace can be supplied by the model.
+// The Agent can describe a proposed edit, never supply a command, tool,
+// record ID, source or authorization. Resolution belongs to the saved trip.
 const trip={ideas:'选去处',flights:'查选航班或排序',consult:'交通费用及旅行核查',plan:'逐日编排',explore:'找实景图'};
 const writing={research:'证据论证',briefing:'向人汇报',management:'分工期限依赖',note:'普通问答编辑'};
 const routes={...trip,...writing};
 export function intentGuide(hint,mode,ideaFormat){
-  const {scope,previous}=hint??{};
+  const {scope,previous,itinerary}=hint??{};
   if(!['travel','trip','note','work'].includes(scope)||mode!==(scope==='work'?'note':'ideas')||
+    itinerary!==undefined&&(itinerary!==true||!['travel','trip'].includes(scope))||
     previous!==undefined&&(typeof previous!=='string'||!Object.hasOwn(routes,previous)))throw Error('本轮对话范围无效。');
   const choices=Object.entries(scope==='travel'?trip:routes)
     .filter(([key])=>mode!=='ideas'||key!=='ideas').map(([key,label])=>key+'='+label).join('，');
@@ -40,13 +41,33 @@ export function intentGuide(hint,mode,ideaFormat){
     mode==='ideas'&&('选去处'+(scope==='note'?'':'或仅点名目的地')+'先用已有知识直接给当地3处新地点草稿，按需减少。点名单处只讲该处。资料核对和实景图由后台另办。'),
     mode==='ideas'&&ideaFormat,
     '其余只选类型，资料后补。{"route":"类型"}。'+choices+'。',
+    itinerary&&'先区分操作与查证。旅行咨询回 {"route":"consult","operation":{"kind":"review"}}。核对现有安排、算冲突、对比多套排法用 review。若还要求查外部事实用 facts，查实际交通班次用 transport，补地点照片用 photos。可加 day（从1起）。材料里的旧问题不代表本轮要求。',
+    itinerary&&'只需在已有行程新增、移动单站，或修改时长，回 {"route":"consult","operation":{"kind":"adjust","target":"原话里的活动名","day":1,"start":"13:00","minutes":60}}。仅提取本轮明说的字段，日期用 date YYYY-MM-DD，提前或推迟用 shift 有符号分钟代替 start，明确新增才给 add:true。省略未指定的字段。系统检查衔接并预填，用户确认后保存。整趟逐日编排才用 plan。',
     scope!=='travel'&&'写作必填两个布尔值，draft 表示要可交付的成稿，reuse 表示需上次答复。',
     scope==='note'&&'独立常识或闲聊回{"answer":"简答"}。',
     '仅类型不明回{"ask":"澄清问题"}。',
   ].filter(Boolean).join('\n');
 }
 
-export function readIntent(text,{scope},mode){
+export function validOperation(op,itinerary=false,selected=false){
+  if(!op||typeof op!=='object'||Array.isArray(op)||
+    op.day!==undefined&&(!Number.isInteger(op.day)||op.day<1||op.day>99))return false;
+  const keys=Object.keys(op);
+  if(selected&&['facts','photos'].includes(op.kind)&&op.placeOnly===true)return keys.every(k=>k==='kind'||k==='placeOnly');
+  if(selected&&op.kind==='option')return keys.every(k=>['kind','source','index','day'].includes(k))&&
+    typeof op.source==='string'&&!!op.source&&op.source.length<=128&&Number.isInteger(op.index)&&op.index>=0&&op.index<6;
+  if(['review','facts','transport','photos'].includes(op.kind))return keys.every(k=>k==='kind'||k==='day');
+  if(!itinerary||op.kind!=='adjust'||typeof op.target!=='string'||!op.target.trim()||op.target.length>180||
+    !keys.every(k=>['kind','target','day','date','start','minutes','shift','add'].includes(k)))return false;
+  return (op.add===undefined||typeof op.add==='boolean')&&
+    (op.date===undefined||typeof op.date==='string'&&/^\d{4}-\d\d-\d\d$/.test(op.date)&&
+      Number.isFinite(Date.parse(op.date))&&new Date(op.date).toISOString().startsWith(op.date))&&
+    (op.start===undefined||typeof op.start==='string'&&/^(?:[01]\d|2[0-3]):[0-5]\d$/.test(op.start))&&
+    (op.minutes===undefined||Number.isInteger(op.minutes)&&op.minutes>=1&&op.minutes<1440)&&
+    (op.shift===undefined||!op.start&&Number.isInteger(op.shift)&&Math.abs(op.shift)<1440);
+}
+
+export function readIntent(text,{scope,itinerary},mode){
   const invalid=()=>{throw Error('未能确认本轮回答方式，请重试或选择频道。')};
   let value;
   const raw=String(text).trim();
@@ -54,12 +75,13 @@ export function readIntent(text,{scope},mode){
   if(!value||typeof value!=='object'||Array.isArray(value))invalid();
   const keys=Object.keys(value);
   if(mode==='ideas'&&Array.isArray(value.picks)&&value.picks.length&&keys.every(k=>['picks','area','answer'].includes(k)))return {picks:value};
-  const {route,draft,reuse,ask,answer}=value;
+  const {route,draft,reuse,ask,answer,operation}=value;
   if(keys.length===1&&typeof ask==='string'&&ask.trim()&&ask.length<=250)return {answer:ask.trim()};
   if(keys.length===1&&scope==='note'&&typeof answer==='string'&&answer.trim()&&answer.length<=1200)return {answer:answer.trim()};
   if(typeof route!=='string'||!Object.hasOwn(scope==='travel'?trip:routes,route)||mode==='ideas'&&route==='ideas'||
-    !keys.every(k=>['route','draft','reuse'].includes(k))||
+    !keys.every(k=>['route','draft','reuse','operation'].includes(k))||
+    operation!==undefined&&(route!=='consult'||!['travel','trip'].includes(scope)||!validOperation(operation,itinerary))||
     draft!==undefined&&(typeof draft!=='boolean'||draft&&!Object.hasOwn(writing,route))||
     reuse!==undefined&&typeof reuse!=='boolean')invalid();
-  return {route,draft:!!draft,reuse:!!reuse};
+  return {route,draft:!!draft,reuse:!!reuse,...operation&&{operation}};
 }

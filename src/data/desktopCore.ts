@@ -12,6 +12,8 @@ export { noteStayHistory, noteTravelCardInstructions, flightCardSchema, noteBrow
 export { receiptFlightResults } from './receiptFlightResults';
 export { readAgentTravelReply } from './agentTravelCards';
 export { itineraryBrief } from './itineraryDraft';
+export {operationContext,tripOperationContext} from './tripOperations';
+export {readAlternatives} from './tripAlternatives';
 export { readContextEvidence } from './contextEvidence';
 
 export { listSpecAttachmentCandidates, recordSpecAttachmentImport } from "./specAttachments";

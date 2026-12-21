@@ -25,6 +25,8 @@ import {adoptedPhotoPass,appendIdeaPhotos,canFinishInBackground,placePreview,wit
 import {studioFlightInput} from './studioFlights';
 import {withFlightHistory} from './studioFlightHistory';
 import {decidedRoute} from './studioIntents';
+import {changeReceipt,currentOperation,operationContext,singleStopRequest,tripOperationContext,type TripOperation} from './tripOperations';
+import {previewAlternative} from './tripAlternatives';
 import {captureHeading} from './studioCapture';
 import {detachedTime} from './guideRecovery';
 import {rescheduleDay,reviewDay,fixedReason,type ShiftOptions} from './dayReflow';
@@ -601,6 +603,14 @@ export function scheduleItem(note:KnowledgeNote,item:TripItem,day:number,start:s
     }
   },dates);
 }
+export function acceptAlternative(note:KnowledgeNote,turnId:string,index:number){
+  return setStudioPlan(note,(plan,studio)=>{
+    const {target,day,binding}=previewAlternative({...note,studio,projectTripPlan:plan},turnId,index);
+    if(binding!==previewAlternative(note,turnId,index).binding)throw Error('方案或地点已更新，请重新预览改动。');
+    rememberAdjustment(plan,studio,day,'');
+    plan.days[day]=target;
+  });
+}
 export function undoScheduleEdit(note:KnowledgeNote,before:KnowledgeNote){
   const prior=before.projectTripPlan;
   if(!prior||note.id!==before.id||prior.revision+1!==note.projectTripPlan?.revision)throw Error('已保留最近一次修改，无法覆盖下一版行程。');
@@ -775,6 +785,7 @@ export function expandingIdeas(note:KnowledgeNote){
   return studioJobs(note.id)?.some(j=>!j.cancelled&&j.progress.batchesReady===false&&note.studio?.turns.some(t=>t.id===j.id&&t.expansion));
 }
 export interface StudioSubmission {
+  operation?:TripOperation;
   direct?:boolean;
   expandIdeas?:boolean;
   resumePlan?:string;
@@ -791,6 +802,11 @@ export async function submitStudio(note:KnowledgeNote,mode:StudioMode,question:s
   const resume=submission?.resumePlan;
   const id=note.id,requestId=resume??crypto.randomUUID(),host=desktopHost();
   const direct=submission?.direct===true;
+  let operation=submission?.operation;
+  if(operation&&(direct||mode!=='consult'||note.studio?.kind!=='travel'||work||reference||pictures||
+    submission?.workspace||submission?.sources||submission?.interpret||submission?.channel||resume||
+    submission?.bookingFor&&!(submission.bookingFor.category==='transport'&&operation.kind==='transport')))
+    throw Error('请在原来的旅行对话中选择操作。');
   if(direct&&(mode!=='note'||resume||work||pictures||reference||submission.channel||submission.workspace||submission.interpret||submission.sources||
     submission.bookingFor||submission.expandIdeas||submission.onFirstTrip||submission.prepareWork||submission.reuse!==undefined))
     throw Error('直接对话只发送本轮文字，请移除附加操作。');
@@ -805,7 +821,8 @@ export async function submitStudio(note:KnowledgeNote,mode:StudioMode,question:s
   const hint=!reference&&!pictures&&!submission?.workspace&&!submission?.sources?submission?.interpret:undefined;
   const interpret:StudioIntent|undefined=work?
     hint&&submission?.prepareWork&&(editionChannel(work.selection.action)||['talk','draft','research'].includes(work.selection.action))?
-      {...hint,scope:'work'}:undefined:hint;
+      {...hint,scope:'work'}:undefined:hint&&{scope:hint.scope,previous:hint.previous,
+        ...note.studio?.kind==='travel'&&note.projectTripPlan?.days.length&&['trip','travel'].includes(hint.scope)&&{itinerary:true}};
   if(interpret)mode=interpret.scope==='work'?'note':'ideas';
   const writing=mode==='note'||mode==='write';
   const channel=writing?(editionChannel(work?.selection.action)??submission?.channel??(work?.selection.action==='research'?'research':
@@ -818,13 +835,13 @@ export async function submitStudio(note:KnowledgeNote,mode:StudioMode,question:s
   const query=submission?.workspace;
   const controller=query?new AbortController():undefined;
   publish({id:requestId,progress:{stage:'searching'},controller});
-  const fields=()=>({mode,channel:profile,work:work?.selection,flight:tickets?.flight,
+  const fields=()=>({mode,channel:profile,work:work?.selection,flight:tickets?.flight,...operation&&{operation},
     ...note.studio?.kind==='travel'&&{tripOwner:tripOwner(note.studio),tripDestination:note.studio.trip?.destination},
     ...mode==='ideas'&&submission?.expandIdeas&&!reference&&!work&&!query&&{expansion:true},
     ...mode==='plan'&&{selectedKeys:[...note.studio?.favorites??[]],
       fillItinerary:!reference&&!work&&!query&&itineraryAction(user,note.studio?.kind==='travel')==='fill'},
     ...submission?.bookingFor&&{bookingFor:submission.bookingFor},
-    basedOnPlan:mode==='plan'||mode==='ideas'||submission?.bookingFor?note.projectTripPlan?.revision??0:undefined,
+    basedOnPlan:mode==='plan'||mode==='ideas'||submission?.bookingFor||operation?note.projectTripPlan?.revision??0:undefined,
     basedOnBrief:['plan','ideas','flights','consult'].includes(mode)?note.studio?.briefRevision||0:undefined});
   const initial:StudioTurn={id:requestId,...direct&&{direct:true},question:query&&hasSecret(user)?'已隐藏可能包含凭据的消息':user,...query&&{workspace:query.scope},
     at:now(),imageCount:pictures?.length,reference,interpret,reuse:submission?.reuse,resolved:submission?.reuse!==undefined||undefined,...fields()};
@@ -888,7 +905,7 @@ export async function submitStudio(note:KnowledgeNote,mode:StudioMode,question:s
     let saved=await editStudio(id,(current,s,library)=>{
       if(current.revision!==note.revision)throw Error('正文已更新，请从最新版本继续。');
       if(!sameTripRequest(s,initial))throw Error('旅行条件或归属已变化，请重新发送。');
-      if(initial.bookingFor&&(current.projectTripPlan?.revision??0)!==initial.basedOnPlan)throw Error('行程已更新，请重新选择时段。');
+      if((initial.bookingFor||initial.operation||interpret?.itinerary)&&(current.projectTripPlan?.revision??0)!==initial.basedOnPlan)throw Error('行程已更新，请重新选择时段。');
       if(reference)checkReference(current,reference);
       checkWork(s);
       if(!interpret)setKind(s);
@@ -931,10 +948,10 @@ export async function submitStudio(note:KnowledgeNote,mode:StudioMode,question:s
       });
       return;
     }
-    if(!host?.composeStudio)throw Error('请在新版 QuanDeck 桌面端连接 Agent 后重试。');
     if(stopped())throw Error('已停止');
-    const compose=host.composeStudio;
-    const run=async(input:Pick<StudioRequest,'expandIdeas'|'interpret'|'context'|'channel'|'pictures'|'work'|'workspace'|'flight'|'previousFlightId'|'planBrief'>)=>{
+    const compose=host?.composeStudio;
+    const run=async(input:Pick<StudioRequest,'operation'|'expandIdeas'|'interpret'|'context'|'channel'|'pictures'|'work'|'workspace'|'flight'|'previousFlightId'|'planBrief'>)=>{
+      if(!compose)throw Error('请在新版 QuanDeck 桌面端连接 Agent 后重试。');
       if(stopped())throw Error('已停止');
       const reply=await compose({mode,question:user,noteId:id,revision:saved.revision,requestId,...direct&&{direct:true},...input},links=>probeStudioLinks(links,stopped));
       if(stopped())throw Error('已停止');
@@ -942,9 +959,11 @@ export async function submitStudio(note:KnowledgeNote,mode:StudioMode,question:s
         !reply.sourceIds.includes(id+'@'+saved.revision)||'mode' in reply&&reply.mode!==mode)throw Error('回复没有匹配到这篇笔记，请重试。');
       return reply;
     };
-    const execute=async()=>{
+    const execute=async(raw?:string)=>{
+      if(operation?.kind==='adjust')return changeReceipt(saved,initial,[],raw);
       const workspace=tickets?undefined:await submission?.sources?.(id);
-      const background=direct?{}:tickets??{context:context??work?.context??studioContext(saved,mode,profile,user,initial.reuse)};
+      const background=direct?{}:operation?{operation,context:tripOperationContext(saved,initial)}:
+        tickets??{context:context??work?.context??studioContext(saved,mode,profile,user,initial.reuse)};
       const reply=await run({channel:profile,...workspace&&{workspace},...background,
         ...initial.expansion&&saved.studio&&{expandIdeas:{
           seen:studioPlaces(saved.studio).slice(0,240).map(p=>[p.name,p.region,p.local] as [string,string,string])}},
@@ -954,7 +973,8 @@ export async function submitStudio(note:KnowledgeNote,mode:StudioMode,question:s
     };
     let result:StudioResult;
     if(interpret){
-      const reply=await run({interpret,context:interpret.scope==='trip'||interpret.scope==='travel'?studioContext(saved,'ideas'):undefined});
+      const reply=await run({interpret,context:interpret.scope==='trip'||interpret.scope==='travel'?
+        operationContext(saved,initial)??studioContext(saved,'ideas',undefined,user):undefined});
       if('route' in reply){
         const route=decidedRoute(reply,interpret);
         const transfer=!!work&&route.channel==='travel';
@@ -966,6 +986,15 @@ export async function submitStudio(note:KnowledgeNote,mode:StudioMode,question:s
           work=submission!.prepareWork!(action,route.channel,reuse);
         }
         mode=work?'note':route.mode;
+        if(reply.operation&&(mode!=='consult'||work||!['travel','trip'].includes(interpret.scope)||
+          reply.operation.kind==='option'||reply.operation.kind==='adjust'&&!interpret.itinerary))
+          throw Error('本轮旅行操作与当前行程不匹配。');
+        if(mode==='consult'&&interpret.itinerary&&!work){
+          // Older providers can still return only the presentation channel.
+          // Keep a single existing-plan adjustment on the bounded contract.
+          operation=reply.operation??(singleStopRequest(user)&&!/班次|时刻表|车次|营业|票价|实景|照片|来源|网上|官网/u.test(user)?
+            {kind:'review'}:undefined);
+        }
         profile=route.channel==='travel'?undefined:route.channel;
         tickets=mode==='flights'?studioFlightInput(saved,user,requestId):undefined;
         Object.assign(initial,fields(),{resolved:true,reuse,interpret:undefined});
@@ -990,7 +1019,7 @@ export async function submitStudio(note:KnowledgeNote,mode:StudioMode,question:s
         if(stopped())throw Error('已停止');
         if(transfer)return;
         publish({id:requestId,progress:{stage:'searching'}});
-        result=await execute();
+        result=await execute(reply.raw);
         result.stats=[...reply.stats,...result.stats];
       }else{
         result=reply;
@@ -1003,6 +1032,7 @@ export async function submitStudio(note:KnowledgeNote,mode:StudioMode,question:s
       const turn=s.turns.find(t=>t.id===requestId);
       if(!turn||turn.result||stopped())throw Error('本次整理已停止。');
       if(!sameTripRequest(s,turn))throw Error('旅行条件或归属已变化，请在当前项目重新提问。');
+      if(turn.operation&&!currentOperation(current,turn))throw Error('行程已更新，请按最新安排重新核对。');
       if(interpret&&turn.interpret){
         Object.assign(turn,fields());
         if(result.mode==='ideas'&&result.shape.places.length){

@@ -2,7 +2,7 @@ import {applyChange,manualTrainSearch,sameRequest,transferSearch,type ChangeRide
 import {onward} from './studioConnections';
 import {type WalkChoice,type WalkOptions,transferChoices,walkingLeg,walkingSlot} from './visitTransfer';
 import {captureVisitAdvice} from './visitAdvice';
-import {visitLinks} from './visitLinks';
+import {visitDetour,visitLinks} from './visitLinks';
 import {checkWindow} from './visitWindow';
 import type {KnowledgeNote} from './knowledgeNotes';
 import type {TripItem,TripPlan} from './tripPlan';
@@ -23,7 +23,7 @@ export function previousAdjustment(note:KnowledgeNote):KnowledgeNote|undefined{
 }
 
 type Shift={id:string;title:string;from:string;to:string;end:string;margin:number;minutes:number;prior:number};
-export type ShiftOptions=WalkOptions&{service?:ChangeRide;departure?:ChangeRide;moveMeal?:boolean;keepPhotoWindow?:boolean;keepGateTime?:boolean;shortenWait?:boolean;extendMeal?:boolean;laterWalk?:boolean;earlierWalk?:boolean};
+export type ShiftOptions=WalkOptions&{insertBefore?:string;service?:ChangeRide;departure?:ChangeRide;moveMeal?:boolean;keepPhotoWindow?:boolean;keepGateTime?:boolean;shortenWait?:boolean;extendMeal?:boolean;laterWalk?:boolean;earlierWalk?:boolean};
 export type DayReview={
   shifts:Shift[];issues:string[];notes:string[];spare?:number;checked:number;fixed?:string;
   transfer?:MissedRide;change?:ChangeRide;service?:ChangeRide;
@@ -56,6 +56,8 @@ const begin=(i:TripItem)=>clockMinutes(i.visitTime!.start);
 const finish=(i:TripItem)=>begin(i)+i.visitTime!.minutes;
 const label=(i:TripItem)=>i.visitTime!.start+' '+i.title;
 const reference=(i:TripItem)=>/\d{1,2}[:：]\d{2}/.test(i.body)||i.journey?.mode&&i.journey.mode!=='visit';
+const isVisit=(item:TripItem)=>!item.flight&&(!item.journey||item.journey.mode==='visit');
+const visitGap=10;
 
 // Analyse the whole day using the original order. Moving a leg past two later
 // stops must not quietly swap their order. Existing breaks absorb the delay.
@@ -105,7 +107,18 @@ export function reviewDay(plan:TripPlan|undefined,item:TripItem,day:number,start
   const unknown=entries.filter(t=>t.id!==item.id&&!timed(t));
   if(unknown.length)notes.push(unknown.map(t=>t.title).join('、')+' 缺少时间，需单独核对。');
   const byOrder=!!old&&timed(old)&&keepOrder;
-  const split=known.filter(t=>begin(t)<(byOrder?begin(old!):at)).length;
+  let split=known.filter(t=>begin(t)<(byOrder?begin(old!):at)).length;
+  // An explicit insertion may defer ONE overlapping, flexible visit. Bind
+  // it to the reviewed row, never to a replacement at the same position.
+  if(options.insertBefore){
+    const row=known[split-1];
+    if(byOrder||!row||row.id!==options.insertBefore||finish(row)<=at||fixedReason(row)||
+      !isVisit(row)||!isVisit(moving)||fixedReason(moving))issues.push('原来的安排已变化，请重新选择时段。');
+    else {
+      split--;
+      notes.push('两站间预留 '+visitGap+' 分钟，实际路程待核。');
+    }
+  }
   const before=known.slice(0,split),after=known.slice(split);
   review.checked=known.length+1;
   if(byOrder&&old?.journey?.mode==='visit'&&old.journey.placeKey!==moving.journey?.placeKey){
@@ -193,7 +206,7 @@ export function reviewDay(plan:TripPlan|undefined,item:TripItem,day:number,start
   let previous:TripItem=moving;
   let ripple=changed;
   for(const [idx,row] of after.entries()){
-    const margin=boardingMargin(previous,row);
+    const margin=row.id===options.insertBefore?visitGap:boardingMargin(previous,row);
     const earliest=finish(previous)+margin;
     if(!ripple||earliest<=begin(row)){
       if(ripple){review.spare=begin(row)-earliest;review.fixed=label(row)}
@@ -267,6 +280,8 @@ export function reviewDay(plan:TripPlan|undefined,item:TripItem,day:number,start
   // between adjacent rows alone cannot see a walk, lunch and boarding buffer.
   const source=plan?.days[day];
   if(source&&changed&&!issues.length){
+    const detour=visitDetour(before.at(-1),moving,after[0]);
+    if(detour)notes.unshift(detour);
     const items=[...before,moving,...after].map(t=>{
       const edit=shifts.find(v=>v.id===t.id);
       return edit?{...t,visitTime:{...t.visitTime!,start:edit.to,minutes:edit.minutes}}:t;
@@ -286,6 +301,51 @@ export function reviewDay(plan:TripPlan|undefined,item:TripItem,day:number,start
   if(review.provisional?.length)notes.unshift(review.provisional.length+' 段公交按预计乘车时段顺延，班次待核实。');
   if(shifts.length)notes.push('路线、日历和手册会同步更新。交通报价与开放时间需重新核对。');
   return review;
+}
+
+export type TimeChoice={start:string;minutes:number;insertBefore?:string;shifts:DayReview['shifts']};
+
+// The editor and conversational draft offer the same choices. Try the
+// requested time first, then the closest gaps that leave every other row
+// untouched. A gap is not evidence of travel time or opening hours.
+export function dayChoices(plan:TripPlan,item:TripItem,day:number,start:string,minutes:number,keepOrder=true,options:ShiftOptions={}){
+  const target=plan.days[day],at=clockMinutes(start),choices:TimeChoice[]=[];
+  const prior=plan.days.flatMap(d=>d.items).find(t=>t.id===item.id);
+  if(!target||!Number.isInteger(at)||!Number.isInteger(minutes)||minutes<1||at+minutes>=1440||
+    prior&&fixedReason(prior)||fixedReason(item)||!isVisit(item)||options.service||options.departure)return choices;
+  const rows=target.items.filter(t=>t.id!==item.id&&timed(t)).sort((a,b)=>begin(a)-begin(b));
+  const push=(n:number,insertBefore?:string)=>{
+    const time=clockLabel(n);
+    if(choices.some(c=>c.start===time)||prior?.visitTime?.start===time&&prior.visitTime.minutes===minutes&&target.items.includes(prior))return;
+    const review=reviewDay(plan,item,day,time,minutes,keepOrder,{...options,insertBefore});
+    if(review.issues.length||n!==at&&review.shifts.length)return;
+    const shifts=new Map(review.shifts.map(s=>[s.id,s]));
+    if(rows.some(r=>{
+      const shift=shifts.get(r.id);
+      const from=shift?clockMinutes(shift.to):begin(r),to=shift?clockMinutes(shift.end):finish(r);
+      return from<n+minutes&&to>n;
+    }))return;
+    choices.push({start:time,minutes,...insertBefore&&{insertBefore},shifts:review.shifts});
+  };
+  push(at);
+  if(!choices.length&&(!prior||!keepOrder||!target.items.includes(prior))){
+    const hit=rows.filter(r=>begin(r)<at&&finish(r)>at).at(-1);
+    if(hit)push(at,hit.id);
+  }
+  if(choices.length&&!choices[0].shifts.length)return choices;
+  const gaps:number[]=[];
+  let free=Math.min(at,9*60);
+  for(let i=0;i<=rows.length;i++){
+    const row=rows[i];
+    const end=row?begin(row)-Math.max(visitGap,boardingMargin(item,row)):Math.min(1439,Math.max(at+minutes,21*60));
+    if(free+minutes<=end)gaps.push(Math.max(free,Math.min(at,end-minutes)));
+    if(row)free=Math.max(free,finish(row)+Math.max(visitGap,boardingMargin(row,item)));
+  }
+  for(const n of gaps.sort((a,b)=>Math.abs(a-at)-Math.abs(b-at)||b-a)){
+    if(choices.length>=2)break;
+    push(n);
+  }
+  return choices;
 }
 
 // The caller holds a revision-checked plan. Recompute from it rather than

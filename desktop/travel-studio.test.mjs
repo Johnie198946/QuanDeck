@@ -1567,3 +1567,67 @@ test('temple honorifics preserve the place identity, unlike another branch or to
   assert.equal(sameGallerySubject('Wat Arun Hotel','Wat Arun','曼谷'),false);
   assert.equal(sameGallerySubject('Wat Arun Ratchawararam','Wat Pho','曼谷'),false);
 });
+
+test('an existing trip can classify an edit in one call without inheriting a research or write contract',async()=>{
+  const route={route:'consult',operation:{kind:'adjust',day:1,target:'水岸花园',shift:20}};
+  const q={...input('ideas','把第一天水岸花园推迟20分钟'),interpret:{scope:'trip',itinerary:true},context:'第一天 09:00 水岸花园'};
+  const calls=[];
+  const alone=deps(req=>{calls.push(req);return success(req,route)},
+    {trip:true,evidence:assert.fail,photos:assert.fail,lookup:assert.fail});
+  const reply=await composeStudio(q,alone);
+  assert.equal(calls.length,1);
+  assert.match(calls[0].prompt,/操作与查证/);
+  assert.doesNotMatch(calls[0].prompt,/不同角度|温泉|换乘方案|多角度|5 至 8 张/);
+  assert.deepEqual(reply.operation,route.operation);
+  assert.equal(reply.raw,JSON.stringify(route));
+  assert.equal(reply.requestId,q.requestId);
+  for(const replacement of [{route:'plan'}, {operation:{...route.operation,id:'untrusted'}},
+    {operation:{...route.operation,day:0}},{operation:{...route.operation,start:'09:10'}},
+    {operation:{kind:'option',index:1,source:'other'}},{operation:{...route.operation,date:'2031-02-29'}}]){
+    await assert.rejects(composeStudio(q,deps(req=>success(req,{...route,...replacement}),{trip:true})),/回答方式/);
+  }
+  await assert.rejects(composeStudio({...q,interpret:{scope:'trip'}},alone),/回答方式/);
+  await assert.rejects(composeStudio({...input(),operation:route.operation},alone),/旅行操作/);
+});
+
+test('day advice, a chosen option, external facts, transport and galleries keep distinct output and downstream work',async()=>{
+  for(const kind of ['review','option','facts','transport']){
+    const query={...input('consult','按当前第一天核对'),operation:{kind,day:1,...kind==='option'&&{source:'source',index:0}},context:'#1 09:00 园区'};
+    const calls=[],updates=[],alternative={day:1,title:'上午出发',changes:[{row:1,start:'10:00',end:'11:00'}]};
+    const config=deps((req,emit)=>{
+      calls.push(req);emit({stage:'responding',commentary:'正在核对第一天'});
+      emit({text:'{"answer":"查看第一天","sources":[["s1","官网","https://example.org/park"]]'});
+      return success(req,{...base,alternatives:[alternative],places:[['p1','其他地点']],profiles:[{}],
+        legs:[event('10:20','10:50','bus','海湾巴士')],document:'不能自动改正文'});
+    },{trip:true,progress:e=>updates.push(e),projectMemory:'不相关的其他任务',readAlternatives:a=>a,
+      evidence:assert.fail,photos:assert.fail,lookup:assert.fail,locate:assert.fail,shuttles:assert.fail});
+    const r=await composeStudio(query,config);
+    assert.equal(calls.length,1);
+    assert.ok(updates.some(v=>v.update==='正在核对第一天'));
+    assert.match(calls[0].prompt,/水?园区/);
+    assert.doesNotMatch(calls[0].prompt,/不相关的其他任务|温泉|查找每个具体地点|多角度|实景图|albums|profiles/);
+    assert.equal(calls[0].noteThread.channel,'travel-consult');
+    assert.equal(r.shape.days.length+r.shape.profiles.length+r.shape.places.length,0);
+    assert.equal(r.shape.document,'');
+    assert.equal(r.shape.legs.length,kind==='transport'?1:0);
+    assert.deepEqual(r.alternatives,[alternative]);
+    if(kind==='review'||kind==='option'){
+      assert.equal(r.shape.sources.length,0);
+      assert.ok(!updates.some(e=>e.sources?.length));
+      assert.doesNotMatch(calls[0].prompt,/查找|运营方|实际查|亲自核对|搜索/);
+    }else assert.equal(r.shape.sources.length,1);
+    for(const invalid of [{mode:'plan'},{channel:'travel'},{direct:true},{pictures:[]},{workspace:{}},{work:{}}]){
+      await assert.rejects(composeStudio({...query,...invalid},config),/旅行操作/);
+    }
+    assert.equal(calls.length,1);
+  }
+  assert.doesNotMatch(outputGuide('consult','2031-06-01','检查时间'),/查找每个具体地点/);
+  assert.match(outputGuide('consult','2031-06-01','补查', {kind:'photos'}),/查找每个具体地点/);
+  const facts=await composeStudio({...input('consult','查开放时间与费用'),operation:{kind:'facts',placeOnly:true}},
+    deps(req=>{
+      assert.doesNotMatch(req.prompt,/实景|相册|照片|alternatives|班次比价/);
+      return success(req,{...base,alternatives:[{}]});
+    },{trip:true,evidence:assert.fail,photos:assert.fail,lookup:assert.fail,readAlternatives:assert.fail}));
+  assert.equal(facts.alternatives,undefined);
+  assert.ok(facts.shape.sources.length);
+});

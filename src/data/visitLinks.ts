@@ -24,6 +24,19 @@ export function fillBookingSlot(item:TripItem,place:StudioPlace){
 const normalized=(s?:string)=>s?.normalize('NFKC').toLowerCase().replace(/\s+/g,'')||'';
 const equal=(a?:string,b?:string)=>!!a&&normalized(a)===normalized(b);
 
+// A visit can fit on the clock while the scheduled ride still goes directly
+// to the neighbouring stop. Only flag a known endpoint, never infer a route.
+export function visitDetour(before:TripItem|undefined,visit:TripItem,after:TripItem|undefined){
+  if(!before||!after||visit.flight||visit.journey&&visit.journey.mode!=='visit'||!visit.title.trim())return;
+  const matches=(point?:string,row?:TripItem)=>!!row&&(!row.journey||row.journey.mode==='visit')&&
+    [row.journey?.to,row.title,row.map?.from?.label].some(s=>equal(point,s));
+  const incoming=before.journey,outgoing=after.journey;
+  if(incoming&&incoming.mode!=='visit'&&matches(incoming.to,after)&&!matches(incoming.to,visit))
+    return '上一段仍到「'+incoming.to+'」，请核对往返「'+visit.title+'」的路程。';
+  if(outgoing&&outgoing.mode!=='visit'&&matches(outgoing.from,before)&&!matches(outgoing.from,visit))
+    return '下一段仍从「'+outgoing.from+'」出发，请核对往返「'+visit.title+'」的路程。';
+}
+
 // Show the same changes to the user before adopting them. A link is eligible
 // only when the old endpoint matches exactly. Never move a scheduled service.
 export function visitLinks(day:TripDay|undefined,visit:TripItem,keepOrder=true,includeMeal=false){

@@ -1,0 +1,96 @@
+/* Keep decision controls local to trip adjustments. Other answers and
+   confirmation dialogs keep their existing typography and layout. */
+.qds-trip-choices,.qds-time-choices {
+  display:grid;
+  gap:10px;
+  margin-block:14px;
+  min-width:0;
+  grid-template-columns:minmax(0,1fr);
+}
+.qds-trip-choices>section,.qds-time-choices>button {
+  border:1px solid var(--qr-line);
+  border-radius:14px;
+  background:var(--qr-surface);
+  padding:14px 16px;
+  text-align:left;
+  color:var(--qr-copy);
+}
+.qds-trip-choices>section>header,.qds-time-choices>button,.qds-diff-title,
+.qds-plan-editor .qds-impact>header {
+  display:flex;
+  align-items:center;
+  justify-content:space-between;
+  min-width:0;
+  gap:12px;
+}
+.qds-trip-choices header strong,.qds-diff-title strong {
+  font-size:16px;
+  line-height:1.45;
+  font-weight:650;
+  min-width:0;
+  overflow-wrap:anywhere;
+}
+.qds-trip-choices header button {flex:none}
+.qds-trip-choices header .qr-primary-action {gap:2px;padding-inline:14px 10px}
+.qds-trip-choices>section>small,.qds-trip-choices strong small {display:block;font-size:12px;line-height:1.6;color:var(--qr-muted);font-weight:500}
+.qds-quoted-choice,.qds-trip-choices .qds-option-times {margin-top:8px;line-height:1.65;font-size:14px;overflow-wrap:anywhere}
+.qds-quoted-choice p {color:var(--qr-copy)}
+.qds-quoted-choice time {font-weight:600;margin-inline-end:5px}
+.qds-quoted-choice details {margin-top:6px}
+.qds-quoted-choice summary {font-size:13px;color:var(--qr-muted);cursor:pointer;font-weight:550;line-height:30px}
+.qds-quoted-choice summary:hover {color:var(--qr-ink)}
+.qds-quoted-choice details p {margin-block:5px}
+.qds-trip-choices time,.qds-day-diff time,.qds-time-choices time {
+  font-variant-numeric:tabular-nums;
+  white-space:nowrap;
+}
+.qds-option-times {display:grid;gap:5px}
+.qds-option-times p {display:flex;gap:4px 14px;flex-wrap:wrap}
+.qds-option-times p span {flex:1 1 88px}
+.qds-option-times time {font-weight:600}
+.qds-option-times small {color:var(--qr-muted);font-size:13px}
+.qds-time-choices>button {padding:12px 14px}
+.qds-time-choices>button:enabled:hover,.qds-time-choices>button:focus-visible {border-color:var(--qr-ink)}
+.qds-time-choices>button>span:first-child {display:grid;gap:2px;min-width:0}
+.qds-time-choices>button time {font-size:17px;font-weight:650;line-height:1.4;color:var(--qr-ink)}
+.qds-time-choices>button small {display:block;font-size:13px;line-height:1.5;color:var(--qr-muted)}
+:is(.qds-work,.qds-modal) .qds-time-choices .qds-action {gap:1px;flex:none;padding-inline:13px 8px}
+.qds-plan-editor .qds-schedule-grid:has(>.qds-impact) {row-gap:18px}
+.qds-plan-editor .qds-schedule-grid>.qds-impact {grid-column:1/-1;min-width:0;overflow-wrap:anywhere;margin-top:0}
+.qds-plan-editor .qds-impact[data-conflict] {padding:12px 0 0;gap:6px;border-radius:0;border-top:1px solid var(--qr-line);background:transparent}
+.qds-plan-editor .qds-impact>header {font-size:13px;color:var(--qr-muted)}
+.qds-plan-editor .qds-impact>header strong {font-size:16px;font-weight:650;color:var(--qr-warning)}
+.qds-plan-editor .qds-impact[data-conflict] p.qds-risk {padding:9px 12px;border-radius:10px;background:var(--qr-cream)}
+.qds-plan-editor .qds-time-choices {margin:4px 0 0;gap:10px;grid-template-columns:repeat(auto-fit,minmax(min(100%,265px),1fr))}
+.qds-plan-editor .qds-time-choices>button {padding:9px 12px}
+.qds-plan-editor .qds-impact[data-conflict]>.qds-text {justify-self:start;color:var(--qr-copy);padding-inline:0}
+dialog.qds-modal.qds-day-diff[open]{width:min(94vw,640px)}
+.qds-diff-title {margin-block:2px 20px;flex-wrap:wrap;gap:5px 12px}
+.qds-diff-title time {color:var(--qr-muted);font-size:13px}
+.qds-day-diff table {width:100%;border-collapse:collapse;table-layout:fixed;text-align:left}
+.qds-day-diff th,.qds-day-diff td {overflow-wrap:anywhere;vertical-align:middle;padding:12px}
+.qds-day-diff th {font-weight:600;color:var(--qr-muted);background:var(--qr-subtle);font-size:13px;padding-block:8px}
+.qds-day-diff th:first-child {border-radius:10px 0 0 10px}
+.qds-day-diff th:last-child {border-radius:0 10px 10px 0}
+.qds-day-diff :is(th,td):nth-child(2) {width:36px;padding-inline:8px;color:var(--qr-muted)}
+.qds-day-diff td {font-size:14px;line-height:1.5;border-bottom:1px solid var(--qr-hairline)}
+.qds-day-diff td:first-child {color:var(--qr-muted)}
+.qds-day-diff td:first-child>span {color:var(--qr-success);font-weight:550}
+.qds-day-diff td time {display:block}
+.qds-day-diff td:last-child time {font-weight:650;font-size:16px}
+.qds-day-diff th:last-child,.qds-day-diff td:last-child {color:var(--qr-copy)}
+.qds-day-diff details {margin-block:12px}
+.qds-day-diff summary {line-height:32px;font-weight:550}
+.qds-day-diff details p {margin-block:6px}
+.qds-day-diff details time {margin-right:14px}
+.qds-day-diff .qds-dialog-scroll>p {margin-top:12px}
+@container talk (max-width:370px){
+  .qds-trip-choices>section,.qds-time-choices>button {padding:12px}
+  .qds-trip-choices header strong {font-size:15px}
+}
+@media(max-width:500px){
+  .qds-day-diff :is(th,td) {padding-inline:4px;font-size:13px}
+  .qds-day-diff td:last-child time {font-size:14px}
+  .qds-day-diff :is(th,td):nth-child(2) {width:24px;padding-inline:4px}
+  .qds-day-diff footer {flex-wrap:wrap}
+}

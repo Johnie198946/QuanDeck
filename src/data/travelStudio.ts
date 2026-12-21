@@ -1,6 +1,6 @@
 import {tripWindow} from './tripBrief';
 import {venueCategory} from './tripBookings';
-import {tripMemory,sameTripOwner,ideaItinerary} from './tripContinuity';
+import {priorEditorChange,tripMemory,sameTripOwner,ideaItinerary} from './tripContinuity';
 import {currentReminder} from './tripReminders';
 import {suspectWalkSources} from './maps/walkEvidence';
 import {completeAnswer,currentChecks,itineraryLead} from './segmentSummary';
@@ -21,10 +21,11 @@ import {usableOpenPoint,usableTripPoint,railSource} from './maps/publicTrip';
 
 export type StudioMode='note'|'write'|'ideas'|'consult'|'plan'|'explore'|'pictures'|'flights';
 type AnswerRoute=Exclude<ChatChannel,'travel'>|Exclude<StudioMode,'write'|'pictures'>;
-export type StudioIntent={scope:'trip'|'travel'|'note'|'work';previous?:AnswerRoute};
+export type StudioIntent={scope:'trip'|'travel'|'note'|'work';previous?:AnswerRoute;itinerary?:boolean};
 export type StudioDecision=Pick<StudioResult,'requestId'|'noteId'|'revision'|'sourceIds'|'stats'>&
-  {route:AnswerRoute;draft:boolean;reuse:boolean};
+  {route:AnswerRoute;draft:boolean;reuse:boolean;operation?:import('./tripOperations').TripOperation;raw?:string};
 export interface StudioRequest {
+  operation?:import('./tripOperations').TripOperation;
   direct?:boolean;
   interpret?:StudioIntent;
   expandIdeas?:{seen:[string,string,string][]};
@@ -39,6 +40,7 @@ export interface StudioRequest {
 }
 export interface IdeaAlbumRequest {requestId:string;noteId:string;turnId:string;placeId:string}
 export interface StudioProgress {
+  update?:string;
   sent?:{id:string;text:string;images:number};
   batchesReady?:boolean;
   planning?:import('./itineraryDraft').PlanningProgress;
@@ -149,6 +151,7 @@ export type Expense={key:string;i:number;k:number;day:string;category:VisitCost|
 export type QuotedExpense=Expense&{low:number;high:number;unit:'person'|'car'|'room';currency:string;note:string;source:string};
 export type RailPass={name:string;length:number;cost:number;currency:string;source:string;detail:string;rides:[number,number][]};
 export interface StudioResult {
+  alternatives?:import('./tripAlternatives').DayAlternative[];
   batches?:{requestId:string;ids:string[];failed?:boolean}[];
   coverOnly?:boolean;
   planning?:import('./itineraryDraft').PlanningProgress;
@@ -170,6 +173,7 @@ export interface StudioResult {
   };
 }
 export interface StudioTurn {
+  operation?:import('./tripOperations').TripOperation;
   direct?:boolean;
   interpret?:StudioIntent; resolved?:boolean; reuse?:boolean;
   tripOwner?:string;
@@ -666,7 +670,7 @@ export function studioContext(note:KnowledgeNote,mode?:StudioMode,channel?:ChatC
   const references=!separate&&studio.work?.refs.length&&'用户选定的项目参考材料：'+studio.work.refs.slice(0,6).map(r=>one([r.title,r.label,r.text].join(' · '),360)).join('\n');
   if(mode==='ideas'){
     // The current question already travels verbatim in the request.
-    const earlier=studio.turns.slice(0,-1).filter(t=>sameTripOwner(studio,t)&&matchesBrief(studio,t)&&!t.workspace&&!t.reference&&!t.channel&&!t.work&&t.mode!=='plan'&&t.mode!=='flights'&&
+    const earlier=studio.turns.slice(0,-1).filter(t=>!t.operation&&!priorEditorChange(t)&&sameTripOwner(studio,t)&&matchesBrief(studio,t)&&!t.workspace&&!t.reference&&!t.channel&&!t.work&&t.mode!=='plan'&&t.mode!=='flights'&&
       (!t.error&&!t.stopped||t.mode==='ideas'&&t.candidates));
     const prior=earlier.filter(t=>!isPlaceRecommendation(t)&&t.question!==head&&!logistics.test(t.question)).slice(-3);
     // “More” can arrive while the latest batch still has only saved candidates.
@@ -722,6 +726,7 @@ export function studioContext(note:KnowledgeNote,mode?:StudioMode,channel?:ChatC
     (!travel||!t.reference&&!t.work&&!t.stopped&&!t.dismissed&&matchesBrief(studio,t))&&(t.result||canFinishInBackground(t)));
   const completed=replies.filter(t=>{
     if(reuse&&t===replies.at(-1))return true;
+    if(travel&&(t.operation||priorEditorChange(t)))return false;
     const kind=turnChannel(t);
     return writing?kind===channel||!kind&&!separate:!travel||!kind||kind==='travel';
   }).slice(-8);

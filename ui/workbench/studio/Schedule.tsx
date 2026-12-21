@@ -1,4 +1,5 @@
 import {pendingArrival} from '../../../src/data/travelTime';
+import {visitDetour} from '../../../src/data/visitLinks';
 import {AlbumReview,RouteReview} from './PlanReview';
 import {VenueReview} from './VenueReview';
 import {useLayoutEffect,useMemo,useRef,useState} from 'react';
@@ -89,19 +90,21 @@ export function Calendar(){
     })}</div>
   </section>;
 }
-function AgendaItem({item,index,reading,previous}:{item:TripItem;index:number;reading:boolean;previous?:TripItem}){
+function AgendaItem({item,index,reading,previous,next}:{item:TripItem;index:number;reading:boolean;previous?:TripItem;next?:TripItem}){
   const {chooseLeg,places,arrange,open,entries}=useStudio();
   const trip=item.journey,move=trip&&trip.mode!=='visit';
   const place=places.find(p=>p.key===trip?.placeKey);
   const photos=tripPhotos(place,item);
   const when=visitWindow(item).split('–');
   const quote=entries.get(item),notice=reading&&legNotice(item,previous);
+  const detour=visitDetour(previous,item,next);
   const text=quote?.body??item.body;
   const url=reading&&directions(item);
   const [details,toggle]=useState(false);
   const leg=move&&trip.from&&trip.to?trip.from+' → '+trip.to:item.title;
   return <>
     {notice&&<div className={'qds-slot-gap '+(notice.risk?'qds-risk':'qds-meta')}>{notice.text}</div>}
+    {detour&&<div className="qds-slot-gap qds-risk">{detour}</div>}
     <div className="qds-slot" data-transport={move||undefined} data-stop={item.id}>
       <button type="button" className="qds-slot-info" onClick={()=>move?chooseLeg(item.id,index):place?open(place):arrange(item,index)}>
         <time>{when[0]}<small>{when[1]}</small></time>
@@ -134,7 +137,7 @@ function AgendaDay({d,i,reading,target}:{d:TripDay;i:number;reading:boolean;targ
   const date=dateLabel(iso,i),label=reading?'guide':'schedule',key=label+'/'+d.id;
   const [map,toggle]=useState(false);
   const closed=closedDays.has(key);
-  const content=<>{d.items.map((item,k)=><AgendaItem key={item.id} item={item} index={i} reading={reading} previous={d.items[k-1]}/>)}
+  const content=<>{d.items.map((item,k)=><AgendaItem key={item.id} item={item} index={i} reading={reading} previous={d.items[k-1]} next={d.items[k+1]}/>)}
     {!d.items.length&&<button type="button" className={reading?'qds-action':'qds-empty-day'} onClick={()=>arrange(newTripItem(),i)}>
       {!reading&&<Icon name="plus" size={14}/>}添加第一站{!reading&&!!studio.favorites.length&&'，或拖入想去的地点'}</button>}
   </>;

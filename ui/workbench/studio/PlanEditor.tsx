@@ -12,7 +12,9 @@ import {Icon} from '../../../src/components/ui/Icon';
 import {ModalDialog,DialogCloseButton} from '../../../src/components/ui/ModalDialog';
 import {dateInZone} from '../../../src/data/timeline';
 import {tripPhotos,travelDay,clockLabel,clockMinutes,modeName,type JourneyMode} from '../../../src/data/travelStudio';
-import {reviewDay} from '../../../src/data/dayReflow';
+import {dayChoices,reviewDay,type ShiftOptions} from '../../../src/data/dayReflow';
+import type {TimeDraft} from '../../../src/data/tripOperations';
+import {TimeChoices} from './TripChoices';
 import {availableTime,plannedVisits,routeArrival,reviseRide,priorRideTime} from '../../../src/data/studioSchedule';
 import {scheduleItem,setStudioPlan,removeItem} from '../../../src/data/studioStore';
 import type {KnowledgeNote} from '../../../src/data/knowledgeNotes';
@@ -23,7 +25,7 @@ import {useStudio,message} from './context';
 
 const localToday=()=>dateInZone(Date.now(),Intl.DateTimeFormat().resolvedOptions().timeZone);
 const span=(start:string,day:string)=>Math.round((Date.parse(day)-Date.parse(start))/86400000);
-type EditorProps={item?:TripItem;initialDay?:number;slot?:string;close:()=>void;applied:(previous?:KnowledgeNote)=>void};
+type EditorProps={item?:TripItem;initialDay?:number;slot?:string;prefill?:TimeDraft;close:()=>void;applied:(previous?:KnowledgeNote)=>void};
 export function PlanEditor(props:EditorProps){
   const {note,day,places,studio}=useStudio();
   const [opened]=useState(note);
@@ -45,6 +47,7 @@ export function PlanEditor(props:EditorProps){
   const [selected,pick]=useState<typeof visits[number]|undefined>(()=>visits.find(v=>v.item.id===props.item?.id)||
     visits.find(v=>v.day===(props.initialDay??day))||visits[0]);
   const direct=visits.some(v=>v.item.id===props.item?.id);
+  if(props.prefill)return <EntryForm {...props} base={opened}/>;
   if(slots&&!visits.length){
     const row=slots.available.find(r=>r.item.id===slot);
     return <EntryForm key={slot||'new'} {...props} base={opened} filling={!!row} item={row?fillBookingSlot(row.item,slots.place):props.item} initialDay={row?.day??props.initialDay}>
@@ -71,7 +74,7 @@ export function PlanEditor(props:EditorProps){
     </div>
   </EntryForm>;
 }
-function EntryForm({item,initialDay,close,applied,children,base,filling}:EditorProps&{children?:ReactNode;base:KnowledgeNote;filling?:boolean}){
+function EntryForm({item,initialDay,close,applied,children,base,filling,prefill}:EditorProps&{children?:ReactNode;base:KnowledgeNote;filling?:boolean}){
   const {places,selectDay,notify,ask,busy,day:currentDay}=useStudio();
   const plan=base.projectTripPlan;
   const {range,entries}=useStudio();
@@ -82,10 +85,10 @@ function EntryForm({item,initialDay,close,applied,children,base,filling}:EditorP
   const [count,days]=useState(range.days||1);
   const [day,select]=useState(initialDay??currentDay);
   const [train,chooseTrain]=useState<ChangeRide>();
-  const [minutes,setDuration]=useState(item?.visitTime?.minutes||60);
-  const [manual,writeTime]=useState<string>();
+  const [minutes,setDuration]=useState(prefill?.minutes||item?.visitTime?.minutes||60);
+  const [manual,writeTime]=useState<string|undefined>(prefill?.start);
   const [arrivalInput,writeArrival]=useState<string>();
-  const setTime=(v?:string)=>{chooseTrain(undefined);writeTime(v);writeArrival(undefined)};
+  const setTime=(v?:string)=>{chooseTrain(undefined);writeTime(v);writeArrival(undefined);if(options.insertBefore)adjust({})};
   const [removing,confirm]=useState(false);
   const priorItem=plan?.days[day]?.items.find(t=>t.id===item?.id);
   const proposal=item?.journey?.bookingOption!=null&&item.journey.turn!==priorItem?.journey?.turn;
@@ -126,7 +129,7 @@ function EntryForm({item,initialDay,close,applied,children,base,filling}:EditorP
   const previousFare=quote||candidate?.journey?.priorFare;
   const [costType,setCostType]=useState<ReturnType<typeof manualVisitCost>>();
   const kind=costType||previousFare?.category||(candidate?manualVisitCost({...candidate,title}):'ticket');
-  const [options,adjust]=useState({});
+  const [options,adjust]=useState<ShiftOptions>({insertBefore:prefill?.insertBefore});
   const changedList=useRef<HTMLDivElement>(null);
   const [fare,price]=useState<string>(),[currency,money]=useState(previousFare?.currency||'JPY');
   const [unit,basis]=useState(previousFare?.unit||'person');
@@ -165,9 +168,11 @@ function EntryForm({item,initialDay,close,applied,children,base,filling}:EditorP
   const prior=inherited?priorRideTime(plan,day,mode,origin,target):undefined;
   const changesTime=!!item&&(!editing||filling||proposal||item.visitTime?.start!==time||duration!==item.visitTime?.minutes||
     day!==(initialDay??currentDay)||reset);
-  const impact=candidate?reviewDay(base.projectTripPlan,{...candidate,title,body,timeLocked:locked,
-    journey:ride?{...ride,mode,from:origin,to:target}:candidate.journey},day,time,duration,keepOrder,{...options,service}):undefined;
+  const draft=candidate&&{...candidate,title,body,timeLocked:locked,
+    journey:ride?{...ride,mode,from:origin,to:target}:candidate.journey};
+  const impact=draft?reviewDay(plan,draft,day,time,duration,keepOrder,{...options,service}):undefined;
   const conflicts=impact?.issues.length||0,shifted=impact?.shifts.length||0;
+  const choices=plan&&draft&&conflicts&&!invalidEnd?dayChoices(plan,draft,day,time,duration,keepOrder,{...options,service}):[];
   const tight=impact?.boardingGap!=null;
   const remove=async()=>{
     if(!item||saving)return;
@@ -217,17 +222,6 @@ function EntryForm({item,initialDay,close,applied,children,base,filling}:EditorP
         {!setting&&plan&&<p className="qds-meta">第 {day+1} 天　{plan.days[day]?.title} · {plan.days[day]?.items.length||0} 项安排</p>}
           {query&&<LaterTrain key={searchKey(query)} direct query={query} value={service}
             onChange={choice=>{chooseTrain(choice);adjust({});warn('')}}/>}
-          {impact&&changesTime&&time&&!invalidEnd&&<div className="qds-impact" ref={changedList} tabIndex={-1} role="region" aria-label="当天衔接" aria-live="polite">
-            <strong>当天衔接 · 检查 {impact.checked} 项</strong>
-            {impact.issues.map((t,i)=><p key={i} className="qds-risk">{t}</p>)}
-            {conflicts>0&&duration>0&&until<1440&&<button type="button" className="qds-text" disabled={busy}
-              onClick={()=>{close();ask('consult','我想把 '+(date||'第 '+(day+1)+' 天')+' 的「'+title+'」改到 '+time+'–'+clockLabel(until)+'。'+
-                impact.issues.join(' ')+' 请核对当天所有衔接，保留已订和锁定的安排，给我可选方案和能查到的班次来源。')}}>请 Agent 查替代方案</button>}
-            {!conflicts&&(impact.fixed?<p>{impact.fixed} 起保持原时间。{impact.spare?'此前还有 '+impact.spare+' 分钟余量。':'前后安排紧接，请留意时间。'}</p>:
-              !shifted&&<p>其余安排无需顺延。</p>)}
-            {impact.notes.map((t,i)=><p key={i}>{t}</p>)}
-            <ShiftDetails review={impact} options={options} change={adjust}/>
-          </div>}
       </div>
       <div className="qds-fields">
         {(setting||!first)&&<><strong>{start?start+' 至 '+end:setting?'请选择出发日':'暂不定日期，按第几天安排'}</strong>
@@ -257,7 +251,7 @@ function EntryForm({item,initialDay,close,applied,children,base,filling}:EditorP
           <div className="qds-pair">
             <PlanClock label="开始时间" value={service?.offer.dep??inputTime} change={moveStart}/>
             {ride?<PlanClock label="到达时间" value={pending?'':service?.offer.arr??arrivalInput??(until<1440&&duration>0?clockLabel(until):'')} change={moveEnd} disabled={!time}/>:
-            <label>停留（分钟）<input aria-label="停留分钟" type="number" min={1} max={1439} value={duration||''} onChange={e=>{warn('');setDuration(+e.target.value)}}/></label>}
+            <label>停留（分钟）<input aria-label="停留分钟" type="number" min={1} max={1439} value={duration||''} onChange={e=>{warn('');if(options.insertBefore)adjust({});setDuration(+e.target.value)}}/></label>}
           </div>
           {editing&&ride&&<div className="qds-offset" role="group" aria-label="调整出发时间">
             <span>{pending?'抵达时间待核':'用时 '+duration+' 分钟'}</span>
@@ -302,6 +296,19 @@ function EntryForm({item,initialDay,close,applied,children,base,filling}:EditorP
         </>}
         {setting&&<p className="qds-meta">选择出发日与天数。更改日期后，原有班次需按新日期复核。</p>}
       </div>
+      {impact&&changesTime&&time&&!invalidEnd&&<div className="qds-impact" data-conflict={conflicts>0||undefined} ref={changedList} tabIndex={-1} role="region" aria-label="当天衔接" aria-live="polite">
+        {conflicts?<header><strong>时间冲突</strong><span>已检查当天 {impact.checked} 项</span></header>:<strong>当天衔接 · 检查 {impact.checked} 项</strong>}
+        {impact.issues.map((t,i)=><p key={i} className="qds-risk">{t}</p>)}
+        {!!choices.length&&<TimeChoices choices={choices} action="选用" disabled={saving}
+          onPick={choice=>{moveStart(choice.start);adjust({...options,insertBefore:choice.insertBefore});changedList.current?.focus()}}/>}
+        {!!conflicts&&duration>0&&until<1440&&plan?.days[day]&&!!title.trim()&&<button type="button" className="qds-text" disabled={busy||saving}
+          onClick={()=>{close();ask('consult','在第 '+(day+1)+' 天安排「'+title+'」'+time+'–'+clockLabel(until)+'。请按当前行程给出可选调整方案。',
+            undefined,{operation:{kind:'review',day:day+1}})}}>请 Agent 比较调整方案</button>}
+        {!conflicts&&(impact.fixed?<p>{impact.fixed} 起保持原时间。{impact.spare?'此前还有 '+impact.spare+' 分钟余量。':'前后安排紧接，请留意时间。'}</p>:
+          !shifted&&<p>其余安排无需顺延。</p>)}
+        {impact.notes.map((t,i)=><p key={i}>{t}</p>)}
+        <ShiftDetails review={impact} options={options} change={adjust}/>
+      </div>}
     </div>
     <footer>
       {issue?<span role="alert" className="qds-risk">{issue}</span>:<button className="qds-action" type="button" onClick={close}>取消</button>}

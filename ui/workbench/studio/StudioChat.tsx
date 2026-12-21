@@ -4,7 +4,9 @@ import {PlanChecks,PlanProgress} from './PlanProgress';
 import {resumablePlan} from '../../../src/data/itineraryDraft';
 import {writingSources} from '../../../src/state/workspaceChat';
 import {MessageText} from './MessageSelection';
-import {tripCollection} from '../../../src/data/tripContinuity';
+import {tripCollection,priorEditorChange,sameTripRequest} from '../../../src/data/tripContinuity';
+import {currentOperation,operationNames,writtenOptions} from '../../../src/data/tripOperations';
+import {TripChoices} from './TripChoices';
 import {referenceContext} from '../../../src/data/noteDiscussion';
 import {useWorkspaceRequest} from '../../../src/components/chat/WorkspaceAssistant';
 import {plainStudioChat,studioIntent,studioRoute,usesCurrentTrip} from '../../../src/data/studioIntents';
@@ -65,7 +67,7 @@ export function InterruptedContent({noteId,turnId}:{noteId:string;turnId:string}
   return <>{received.map((sent,index)=><SentContent key={sent.source} sent={sent} index={index} count={received.length}/>)}</>;
 }
 export function Author({name,turn}:{name?:string;turn?:StudioTurn}){
-  name=name||(turn?.workspace||turn?.acceptedDraftId?'本机':undefined);
+  name=name||(turn?.workspace||turn?.acceptedDraftId||turn?.operation?.kind==='adjust'?'本机':undefined);
   const title=name&&Object.prototype.hasOwnProperty.call(TOOL_LABELS,name)?TOOL_LABELS[name as ToolId]:name;
   const channel=turn&&turnChannel(turn);
   return <div className="qds-author">
@@ -76,6 +78,7 @@ export function Author({name,turn}:{name?:string;turn?:StudioTurn}){
       <div><span>{new Date(turn.at).toLocaleTimeString('zh-CN')}　收到想法</span>
         {turn.direct&&<span>直接对话 · 只发送本轮原话</span>}
         {channel&&<span>本轮频道　{channelNames[channel]}</span>}
+        {turn.operation&&<span>本轮操作　{operationNames[turn.operation.kind]}</span>}
         {(turn.resolved||turn.interpret)&&<span>Agent 按本轮意图选择　{turn.work?.offer?.edition?'整篇预览':presentation[turn.mode]}</span>}
         {turn.result.shape.sources.length>0&&<span>返回 {turn.result.shape.sources.length} 个来源</span>}
         {turn.result.review?.done&&<span>已核对日程，调整 {turn.result.review.changed.length} 天</span>}
@@ -104,7 +107,7 @@ function studioActivity(job:NonNullable<Job>,turn?:StudioTurn) {
   const showingIdeas=turn?.mode==='ideas'&&!!p.ideas?.length;
   const looking=travel&&!suggesting&&!showingIdeas&&!waiting&&!job.background&&['searching','photos','costs','supplement'].includes(p.stage);
   const label=turn?.mode==='flights'?(p.flightCards?.length?(p.flightCards[0].returnDate?'正在核对返程和总价':'正在核对航班号'):p.provider==='Ego Lite'?'正在用 Ego Lite 查航班':'正在核对航班条件'):
-    suggesting&&turn?.interpret&&!showingIdeas?'正在梳理':suggesting?'正在推荐地点和玩法':waiting?'正在处理旅行问题':job.background?(p.coversReady?'正在核对地点资料':'正在找封面和资料'):
+    suggesting&&turn?.interpret&&!showingIdeas?'正在梳理':suggesting?'正在推荐地点和玩法':waiting&&turn?.operation?'正在'+operationNames[turn.operation.kind]:waiting?'正在处理旅行问题':job.background?(p.coversReady?'正在核对地点资料':'正在找封面和资料'):
     p.stage==='searching'&&travel?'正在查找旅行资料':progressLabel[p.stage];
   const ready=job.background&&turn?.candidates?.shape.places.length;
   const detail=ready&&turn?.mode==='ideas'?ready+' 处可先选':p.stage==='rechecking'&&p.reviewCount?p.reviewCount+' 项':
@@ -291,6 +294,8 @@ function Reply({turn,live}:{turn:StudioTurn;live?:Job}){
   const display=useVisibleReply(answer,!!receipt&&fresh.current&&!received.current&&turn.mode!=='flights'&&!receipt.planning);
   const typing=display!==answer;
   const doc=!!s&&(!!s.document||!!s.days.length);
+  const written=!doc&&s&&note.projectTripPlan&&sameTripRequest(studio,turn)&&(!turn.operation||currentOperation(note,turn))?writtenOptions(turn):[];
+  const checks=s?.check.filter(text=>!written.some(o=>o.original===text));
   const flightSearch=turn.mode==='flights'&&!!p?.flightSummary&&!live?.cancelled;
   const active=turn.applied&&(turn.mode==='plan'?studio.activePlanId===turn.id:
     [...studio.turns].reverse().find(t=>t.applied)?.id===turn.id);
@@ -309,8 +314,16 @@ function Reply({turn,live}:{turn:StudioTurn;live?:Job}){
         (turn.basedOnBrief??0)!==(studio.briefRevision??0)){
         notify('行程或条件已变化，请在预订中按新安排重新推荐。',true);return;
       }
-      ask(turn.bookingFor.category==='transport'?'consult':'ideas',turn.question,undefined,{bookingFor:turn.bookingFor});
+      const operation=turn.bookingFor.category==='transport'?{kind:'transport' as const,day:note.projectTripPlan?turn.bookingFor.day+1:undefined}:undefined;
+      ask(turn.bookingFor.category==='transport'?'consult':'ideas',turn.question,undefined,{bookingFor:turn.bookingFor,operation});
       return;
+    }
+    const prior=priorEditorChange(turn);
+    if(turn.operation||prior){
+      if(!sameTripRequest(studio,turn)||turn.operation&&!currentOperation(note,turn)){
+        notify('旅行条件或行程已更新，请按最新安排重新提问。',true);return;
+      }
+      ask('consult',prior?'按当前行程重算「'+prior.target+'」的可选时段。':turn.question,undefined,{operation:turn.operation??prior});return;
     }
     // Repair an older reply that treated a directions question as history.
     // Local requests, workspace follow-ups and selected text keep their scope.
@@ -349,6 +362,7 @@ function Reply({turn,live}:{turn:StudioTurn;live?:Job}){
         <WebSearch startedAt={turn.at} rows={p.preview?.shape.sources??p.sources} searching={activity?.looking} defaultOpen={activity?.looking}
           label={activity?.looking?[activity.label,activity.detail].filter(Boolean).join(' · '):undefined}/>}
       {flightSearch&&!!p.flightCards?.length&&<TravelFlightList cards={p.flightCards} inline/>}
+      {p.update&&!p.text&&!live.cancelled&&<p className="qds-meta" role="status">{p.update}</p>}
       {p.text&&<StreamingResponse text={p.text} className="qds-stream" active={!live.cancelled&&!live.background}><ResultMarkdown text={streamingMarkdownPreview(p.text)}/></StreamingResponse>}
       {turn.mode==='ideas'&&p.stage==='searching'&&!p.text&&!p.ideas?.length&&!turn.candidates&&!live.cancelled&&<PreviousIdeas question={turn.question}/>}
       {live.background&&turn.mode==='plan'?
@@ -374,6 +388,7 @@ function Reply({turn,live}:{turn:StudioTurn;live?:Job}){
       {!typing&&<>
       {!pendingDays&&receipt.planning&&<PlanChecks value={receipt.planning}/>}
       {receipt.unstructured&&<p className="qds-meta">已保留原回复，这次未生成结构化卡片。</p>}
+      {!doc&&turn.mode==='consult'&&<TripChoices turn={turn}/>}
       {doc?<button type="button" className="qds-receipt" onClick={()=>active&&!pendingDays?go(turn.mode==='plan'&&studio.planning?'schedule':'body'):show(true)}>
         <span className="qds-visual" data-trip={!!s.days.length}>
           <span className="qds-page"><Icon name={s.days.length?'map':'box'} size={14}/><strong>{s.title||note.title}</strong><i/><i/><i/></span>
@@ -381,9 +396,10 @@ function Reply({turn,live}:{turn:StudioTurn;live?:Job}){
         <span><small>{s.days.length?'行程建议 · '+s.days.length+' 天 · '+s.days.reduce((n,d)=>n+d.events.length,0)+' 项活动':'可编辑文档'}</small>
           <b>{s.title||note.title}</b>{!pendingDays&&<span className="qds-brief">{s.answer||s.document?.slice(0,88)}</span>}
           <em>{pendingDays?'查看建议':active?turn.mode==='plan'&&studio.planning?'查看行程':'打开正文':turn.applied?'回看这版':s.days.length?'查看并选择':'预览新稿'} <Icon name="external" size={12}/></em></span>
-      </button>:<Responses result={receipt} turn={turn}/>}
+      </button>:written.length&&(s.places.length||s.legs.length)?<details className="qds-sources">
+        <summary>参考地点与交通</summary><Responses result={receipt} turn={turn}/></details>:<Responses result={receipt} turn={turn}/>}
       {!doc&&!!remainingReview(receipt).length&&<button className="qds-text qds-risk" type="button" onClick={()=>go('sources')}><Icon name="alert" size={13}/>{remainingReview(receipt).length} 项需核对</button>}
-      {!doc&&!!s.check.length&&<details className="qds-sources"><summary>还需确认</summary>{s.check.map((x,i)=><p key={i}>{x}</p>)}</details>}
+      {!doc&&!!checks?.length&&<details className="qds-sources"><summary>还需确认</summary>{checks.map((x,i)=><p key={i}>{x}</p>)}</details>}
       <div className="qds-reply-tools" data-slot="streaming-response-actions">
         <SaveReply turn={turn}/>
         <CopyAction value={()=>s.answer}/>

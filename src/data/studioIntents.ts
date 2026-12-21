@@ -1,4 +1,5 @@
 import {itineraryAction,tripCollection} from './tripContinuity';
+import {singleStopRequest} from './tripOperations';
 import {channelFormat,intentText,namedDraft,previousChannel,requestedChannel,turnChannel,usesPriorMaterial,wantsDocument,type ChatChannel} from './chat/channels';
 import {referenceIntent,refersToSavedItems,relativeTripReference,summaryIntent} from './chat/query';
 import {isFlightQuery} from './receiptFlightResults';
@@ -21,7 +22,7 @@ export type StudioRoute={channel?:ChatChannel;mode:StudioMode;format?:Studio['fo
 
 export function usesCurrentTrip(studio:Studio,text:string,mode?:StudioMode){
   if(studio.kind!=='travel')return false;
-  if(tripCollection(text)||mode==='plan'&&itineraryAction(text,true))return true;
+  if(tripCollection(text)||mode==='plan'&&itineraryAction(text,true)||singleStopRequest(text))return true;
   // A possible ticket search belongs to this conversation unless a
   // historical lookup was requested. It can still resolve to another topic.
   if(mode==='flights'&&!referenceIntent(text))return true;
@@ -79,6 +80,8 @@ export function studioRoute(text:string,studio?:Studio,selected?:ChatChannel):St
   const current=selected||requestedChannel(text)||(summaryIntent(intent)?'briefing':undefined);
   if(!current&&/翻译|润色|改写|校对|去掉|去除|排版/.test(intent)&&!travelIntent(intent))return {mode:'note'};
   const request=intent.replace(/^(?:请|帮我)?(?:切换?[到为回]|换[到成回]|改[成为]|转[为到])(?:旅行规划|旅行计划|旅行)(?:频道|模式)?[,\s]*/u,'');
+  if(studio?.kind==='travel'&&(!current||current==='travel')&&singleStopRequest(text))
+    return {channel:'travel',mode:'consult'};
   const discovery=placeIdeaIntent(request)&&!/结论|论据|观点|汇报|数据|来源|证据|文稿|进度|项目|风险|任务|建议呢|标题|竞品/.test(request);
   // A ticket follow-up can be just a passenger count. Keep the flight handler's
   // own rules and send the unmodified question, including cabin and stop limits.

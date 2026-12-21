@@ -223,7 +223,7 @@ export function Transit(){
         <button type="button" key={m} aria-pressed={method===m} onClick={()=>choose(m)}>{modeName[m]}</button>)}</div>
       {start&&(method==='bus'||method==='train')&&<span className="qds-meta">计划 {start} 出发。打开地图后，把「立即出发」换为行程日期和当地时间。</span>}
       <div className="qds-actions">{url&&<a href={url} rel="noreferrer" target="_blank">在 Google 搜索<Icon name="external" size={13}/></a>}
-        <button type="button" className="qr-primary-action" disabled={!url||busy} onClick={()=>ask('consult',question||'结合当前日程查 '+origin+' 到 '+target+' 的'+modeName[method]+'方案。核对时刻表、换乘、错过后的替代路线，列出适用日期和来源。')}>帮我查衔接</button>
+        <button type="button" className="qr-primary-action" disabled={!url||busy} onClick={()=>ask('consult',question||'结合当前日程查 '+origin+' 到 '+target+' 的'+modeName[method]+'方案。核对时刻表、换乘、错过后的替代路线，列出适用日期和来源。',undefined,{operation:{kind:'transport',day:planned?current.day+1:undefined},...planned&&{bookingFor:{category:'transport',item:first.id,day:current.day}}})}>帮我查衔接</button>
       </div>
     </div>
     {plan&&current&&planned&&<section className="qds-transport-day qds-selected-leg" aria-label="这段的前后安排">

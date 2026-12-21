@@ -1,6 +1,6 @@
 import type {Studio,StudioPlace,StudioTurn} from './travelStudio';
 import type {TripPlan} from './tripPlan';
-import {timeWindow,travelDay} from './travelTime';
+import {clockMinutes,timeWindow,travelDay} from './travelTime';
 import {hasSecret} from './chat/privacy';
 
 // Collection words alone never expand a travel conversation to every project.
@@ -36,11 +36,21 @@ export function sameTripRequest(s:Studio,t:StudioTurn){
   return sameTripOwner(s,t)&&(t.basedOnBrief===undefined||t.basedOnBrief===(s.briefRevision??0));
 }
 
+// Older editor versions synthesized a source request even for a time edit.
+// Only the complete legacy template on a saved, unresolved consultation is
+// eligible. Never strip a source request from newly entered free text.
+export function priorEditorChange(turn:StudioTurn):import('./tripOperations').TripChange|undefined{
+  if(turn.mode!=='consult'||turn.operation||turn.resolved||turn.interpret||turn.workspace||turn.reference||turn.bookingFor||turn.work||turn.channel)return;
+  const m=turn.question.match(/^我想把 (?:(\d{4}-\d\d-\d\d)|第 (\d{1,2}) 天) 的「([^」\n]{1,180})」改到 (\d\d:\d\d)–(\d\d:\d\d)。.+ 请核对当天所有衔接，保留已订和锁定的安排，给我可选方案和能查到的班次来源。$/u);
+  if(!m||!(clockMinutes(m[5])>clockMinutes(m[4])))return;
+  return {kind:'adjust',target:m[3],...m[1]?{date:m[1]}:{day:Number(m[2])},start:m[4],minutes:clockMinutes(m[5])-clockMinutes(m[4])};
+}
+
 // These are the traveller's words, not an inferred preference profile. Retain
 // early constraints even after many batches of “more”. No assistant text,
 // selections, private annotations, workspace history or prior destination.
 export function tripTurns(studio:Studio){
-  return studio.turns.filter(t=>sameTripOwner(studio,t)&&!t.workspace&&!t.reference&&!t.work&&!t.dismissed&&!t.stopped&&
+  return studio.turns.filter(t=>sameTripOwner(studio,t)&&!t.operation&&!priorEditorChange(t)&&!t.workspace&&!t.reference&&!t.work&&!t.dismissed&&!t.stopped&&
     !t.error&&(!t.channel||t.channel==='travel')&&t.mode!=='write'&&t.mode!=='pictures'&&t.mode!=='explore'&&
     t.mode!=='flights'&&(!studio.fromExisting||t.mode!=='note')&&
     ((t.basedOnBrief??0)===(studio.briefRevision??0)||t.tripDestination&&t.tripDestination===studio.trip?.destination||
@@ -49,6 +59,14 @@ export function tripTurns(studio:Studio){
 }
 const preference=/想|喜欢|偏好|感兴趣|爱|希望|想要|想看|想吃|想逛|必去|一定|优先|也要|还要|更爱|偏爱|为主|改成|保留|取消|不[想去看吃要用]|别[去排忘]|避免|只[去要看逛吃住]|少走|慢|休息|预算|自理|同行|带着|亲子|忌口|过敏|不耐受|素食|清真|吃素|不辣|无障碍|人均|每晚|安静|口味|allerg|vegetarian|vegan|halal/i;
 const condense=(s:string,n=180)=>s.trim().replace(/\s+/g,' ').slice(0,n);
+
+export function mentionsTripDay(question:string,index:number,date:string){
+  const n=index+1;
+  const digit='零一二三四五六七八九';
+  const written=n<10?digit[n]:(n>=20?digit[Math.floor(n/10)]:'')+'十'+(n%10?digit[n%10]:'');
+  return new RegExp('(?:第\\s*(?:'+n+'|'+written+')\\s*天|\\bD'+n+'(?!\\d))','i').test(question.normalize('NFKC'))||
+    !!date&&question.includes(date);
+}
 
 // Supply useful proximity and timing anchors even in the short intent turn.
 // Omit bodies, raw provider output, contact details, addresses and booking IDs.
@@ -60,7 +78,7 @@ export function ideaItinerary(plan:TripPlan|undefined,places:StudioPlace[],quest
     if(!d.items.length)return [];
     const date=travelDay(plan.schedule?.startDate,i);
     const day='D'+(i+1);
-    const focus=new RegExp('(?:第\\s*'+(i+1)+'\\s*天|\\b'+day+'(?!\\d))','i').test(question)||!!date&&question.includes(date);
+    const focus=mentionsTripDay(question,i,date);
     const header=[day,date,clean(d.title),clean(d.advice?.base)].filter(Boolean).join(' ');
     const items=d.items.flatMap(t=>{
       const j=t.journey,p=j?.placeKey&&byKey.get(j.placeKey);

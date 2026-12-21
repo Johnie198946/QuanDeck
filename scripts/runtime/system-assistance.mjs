@@ -657,7 +657,16 @@ export function createSystemAssistant({ markdownContext, getConnection, initiali
             modelProgress();
           }
           if (method === 'item/agentMessage/delta') previewAnswer(params.itemId, params.delta);
-          if (method === 'item/completed' && params.item?.type === 'agentMessage') { reply = params.item.text ?? ''; modelMessage(params.item.id ?? 'codex-reply', reply); previewAnswer(params.item.id ?? 'codex-reply', reply, true); }
+          if (method === 'item/completed' && params.item?.type === 'agentMessage') {
+            if (relay && thread?.channel==='travel-consult' && params.item.phase==='commentary') {
+              // Only explicit public status messages. Never forward reasoning,
+              // tool arguments or transcripts, or accept a status as a receipt.
+              const text=params.item.text;
+              if (!closed && typeof text==='string' && text.trim()) noteProgress?.({stage:'responding',commentary:text.trim().slice(0,240)});
+              return;
+            }
+            reply = params.item.text ?? ''; modelMessage(params.item.id ?? 'codex-reply', reply); previewAnswer(params.item.id ?? 'codex-reply', reply, true);
+          }
           if (method === 'thread/tokenUsage/updated') {
             const total=params.tokenUsage?.total?.totalTokens;
             if(Number.isSafeInteger(total)&&total>=0){

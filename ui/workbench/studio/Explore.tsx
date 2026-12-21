@@ -184,7 +184,8 @@ export function PlaceSheet({initial,close,photo}:{initial:StudioPlace;close:()=>
         <div className="qds-actions qds-links">
           <a href={search(place,'social')} target="_blank" rel="noreferrer">小红书照片 <Icon name="external" size={11}/></a>
           <a href={search(place,'image')} target="_blank" rel="noreferrer">Google 图片 <Icon name="external" size={11}/></a>
-          <button type="button" disabled={busy} onClick={()=>{close();ask('consult','请进一步核对 '+place.region+' '+place.local+' 的游玩和预约细节、官网开放时间与费用。沿用原地点的当地名称、地区、地址与机位，补充 5 至 8 张不同角度的实景照片，优先找对应季节的观光协会和运营方相册，注明出处和拍摄时间。')}}>补查资料</button>
+          <button type="button" disabled={busy} onClick={()=>{close();ask('consult','请查 '+place.region+' '+(place.local||place.name)+' 的开放时间、费用和预约条件，注明出处。',undefined,{operation:{kind:'facts',placeOnly:true}})}}>查开放时间与费用</button>
+          <button type="button" disabled={busy} onClick={()=>{close();ask('consult','请进一步核对 '+place.region+' '+(place.local||place.name)+' 的游玩和预约细节、官网开放时间与费用。沿用原地点的当地名称、地区、地址与机位，补充 5 至 8 张不同角度的实景照片，优先找对应季节的观光协会和运营方相册，注明出处和拍摄时间。',undefined,{operation:{kind:'photos',placeOnly:true}})}}>补查资料与实景</button>
           {p.links.map(([title,url])=><a key={url} href={url} target="_blank" rel="noreferrer">{title} ↗</a>)}
         </div>
         {place.sources.length>0&&<details className="qds-sources"><summary>{place.sources.length} 个来源 · {new Date(place.at).toLocaleDateString('zh-CN')}</summary>

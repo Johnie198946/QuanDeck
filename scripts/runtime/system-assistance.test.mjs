@@ -861,3 +861,33 @@ test('workspace Chat rereads selected evidence with fresh provider sessions, for
     assert.deepEqual(driver.listRuns(),[]);
   }finally{await driver.close()}
 });
+
+test('travel consultation relays only public status updates and requires a separate final answer',async()=>{
+  const run=async(final,progress)=>{
+    const agent=createSystemAssistant({getConnection:()=>connection,initializeRuntime:async(_, {onNotification})=>({
+      async call(method){
+        if(method==='thread/start')return {thread:{id:'only'}};
+        if(method==='turn/start'){
+          const emit=(item,threadId='only')=>onNotification('item/completed',{threadId,item});
+          emit({id:'r',type:'reasoning',text:'内部记录'});
+          emit({id:'t',type:'mcpToolCall',text:'参数'});
+          emit({id:'f',type:'agentMessage',phase:'commentary',text:'其他旅行'},'different');
+          emit({id:'c',type:'agentMessage',phase:'commentary',text:'正在对照已订时段。'});
+          if(final)emit({id:'a',type:'agentMessage',phase:'final_answer',text:final});
+          onNotification('turn/completed',{threadId:'only',turn:{status:'completed'}});
+          return {turn:{id:'fixture'}};
+        }
+        throw new Error(method);
+      },async close(){},
+    })});
+    try{return await agent.assist({...note,agentRelay:true,projectId:'personal-knowledge',
+      noteThread:{noteId:'trip',channel:'travel-consult',selectionSession:true}},e=>progress.push(e))}
+    finally{await agent.close()}
+  };
+  const events=[];
+  const result=await run('两种调整方式',events);
+  assert.equal(result.output.answer,'两种调整方式');
+  assert.deepEqual(events.filter(e=>e.commentary).map(e=>e.commentary),['正在对照已订时段。']);
+  assert.doesNotMatch(JSON.stringify(events),/内部记录|参数|其他旅行/);
+  await assert.rejects(run('',[]));
+});

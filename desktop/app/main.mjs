@@ -1492,7 +1492,7 @@ if (ownsInstance) app.whenReady().then(async () => {
     const askAgentPermission=interactionFor(event);
     if(maintenanceActive)throw Error('正在维护数据，请稍后重试。');
     return assistantRequests.run(event.sender.id,input?.requestId,async signal=>{
-      const [{composeStudio},{reusableAgentProfiles,parseWorkAnswer,readCardMedia,readAgentTravelReply,itineraryBrief}]=await Promise.all([
+      const [{composeStudio},{reusableAgentProfiles,parseWorkAnswer,readCardMedia,readAgentTravelReply,itineraryBrief,operationContext,tripOperationContext,readAlternatives}]=await Promise.all([
         import('./travel-studio.mjs'),import('./workdeck-core.mjs')]);
       const connection=studioConnection(reusableAgentProfiles);
       const check=input?.workspace&&workspaceSourceGuard(input.workspace,{signal,readKnowledge,project:id=>store.readProject(id)});
@@ -1500,6 +1500,18 @@ if (ownsInstance) app.whenReady().then(async () => {
       const readTrip=()=>readKnowledge().notes.find(n=>n.id===input.noteId&&!n.archivedAt);
       const note=readTrip(),studio=note?.studio;
       const trip=input.direct!==true&&studio?.kind==='travel'&&!input.work&&!input.channel&&['ideas','consult','plan','explore','note'].includes(input.mode);
+      let focused=false;
+      if(input.operation!==undefined||input.interpret?.itinerary){
+        const turn=studio?.turns.find(t=>t.id===input.requestId);
+        if(!trip||!turn||turn.mode!==input.mode||turn.stopped||turn.result||turn.question!==input.question||
+          input.workspace||input.pictures||input.flight||input.planBrief||input.expandIdeas||
+          JSON.stringify(input.operation)!==JSON.stringify(turn.operation)||
+          JSON.stringify(input.interpret)!==JSON.stringify(turn.interpret)||
+          turn.basedOnPlan!==(note.projectTripPlan?.revision??0))
+          throw Error('旅行操作与当前行程不匹配，请重新选择。');
+        const context=input.operation?tripOperationContext(note,turn):operationContext(note,turn);
+        if(context!==undefined){input={...input,context};focused=true}
+      }
       if(input.planBrief?.resumeDays!==undefined){
         // Rebuild the continuation from the committed note at admission.
         // Never ask the next agent to use a stale renderer's day list.
@@ -1512,17 +1524,19 @@ if (ownsInstance) app.whenReady().then(async () => {
       const briefRevision=studio?.briefRevision??0;
       const checkOwner=()=>{
         if(!trip)return;
-        const current=readTrip()?.studio;
+        const latest=readTrip(),current=latest?.studio;
+        if(focused&&latest?.projectTripPlan?.revision!==note.projectTripPlan?.revision)
+          throw Error('行程已更新，请按最新安排重新核对。');
         if(current?.kind!=='travel'||current.work?.owner?.project!==owner?.project||current.work?.owner?.sub!==owner?.sub||
           (current.membershipRevision??0)!==scopeRevision||(current.briefRevision??0)!==briefRevision||
           owner?.sub&&!store.readProject(owner.project)?.projectPlanning?.subprojects?.some(s=>s.id===owner.sub)||
           owner&&(!store.hasLiveProject(owner.project)||deletingProjects.has(owner.project)))
           throw Error('旅行的关联项目已变化，请重新发送。');
       };
-      const projectMemory=owner?travelMemoryPacket(await readQuestionProject(owner.project),owner,input.noteId):undefined;
+      const projectMemory=owner&&!focused?travelMemoryPacket(await readQuestionProject(owner.project),owner,input.noteId):undefined;
       checkOwner();
       const result=await composeStudio(input,{connection,signal,askAgentPermission,nativeImage,parseWorkAnswer,readCardMedia,railCache:app.getPath('userData'),
-        trip,projectMemory,
+        trip,projectMemory,readAlternatives,
         findBrowser:()=>findBinary('ego-browser'),readAgentTravelReply,
         previousFlights:(noteId,turnId)=>readKnowledge().notes.find(n=>n.id===noteId&&!n.archivedAt)?.studio
           ?.turns.find(t=>t.id===turnId&&t.mode==='flights'&&!t.stopped&&!t.dismissed)?.result?.shape.flightCards,

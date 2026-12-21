@@ -71,7 +71,7 @@ function Transport({rows,memory}:{rows:BookingRow[];memory:BookingView}){
   const request=()=>{const detail=plan&&selected&&connectionQuestion(plan.days,selected.item.id,travelDay(start,selected.day),selected.item.journey!.mode);
     memory.slot=selected?.item.id;memory.service='transport';
     ask('consult',detail?detail+'\n推荐合适的交通方案，列出可选班次和运营方购票入口。':bookingRequest('transport',start,selected),
-      undefined,{bookingFor:{category:'transport',item:selected?.item.id,day:target}})};
+      undefined,{operation:{kind:'transport',day:plan?target+1:undefined},bookingFor:{category:'transport',item:selected?.item.id,day:target}})};
   const draft=search?studioFlightInput(note,'查航班','').flight:undefined;
   return <>
     <div className="qds-heading"><h3>交通与航班</h3>

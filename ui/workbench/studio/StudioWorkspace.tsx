@@ -33,12 +33,14 @@ import {Ideas,FinishGuide,Proposal} from './Planning';
 import {Bookings,type BookingView} from './Bookings';
 import {TripMedia} from './TripMedia';
 import {PlanEditor} from './PlanEditor';
+import {DayPreview} from './TripChoices';
 import {Document,Sources,ExportDocument,TextEditor} from './Document';
 import {Organize} from '../worknote/Organize';
 import {WorkWorkspace} from '../worknote/WorkWorkspace';
 import './studio.css';
 import './workspace.css';
 import './itinerary.css';
+import './trip-choices.css';
 
 const glyph:Record<Tab,IconName>={ideas:'bulb',bookings:'bed',media:'picture',body:'box',traffic:'train',guide:'bookmark',schedule:'list-bullets',explore:'map-pin',
   saved:'star',calendar:'calendar',map:'map',inspire:'picture',sources:'link'};
@@ -125,7 +127,8 @@ function StudioContent({note,back,formatting,openNote}:Tools){
   const [mapKeys,setMapKeys]=useState<string[]>();
   const bookingView=useRef<BookingView>({});
   const [mapOrigin,remember]=useState<Tab>('schedule'),[single,mapScope]=useState(false);
-  const [picker,arrange]=useState<{item?:TripItem;day?:number;slot?:string}>();
+  const [picker,arrange]=useState<{item?:TripItem;day?:number;slot?:string;prefill?:import('../../../src/data/tripOperations').TimeDraft}>();
+  const [proposal,previewDay]=useState<{id:string;index:number}>();
   const [quote,setQuote]=useState('');
   const main=useRef<HTMLDivElement>(null),nav=useRef<HTMLElement>(null);
   const pending=useRef(job?.id);
@@ -230,7 +233,8 @@ function StudioContent({note,back,formatting,openNote}:Tools){
     mapPlaces:(group:StudioPlace[])=>{setMapKeys(group.map(p=>p.key));locate(undefined);mapScope(false);go('map')},
     organize:(text?:string,sent?:()=>void)=>chooseOutput({text,sent}),
     brief:()=>configure(true),canFinish,finish,preview:viewDraft,budget:()=>estimate(true),addMaterial:()=>adding(true),mapDay:(i:number)=>{selectDay(i);mapScope(true);go('map')},open:enter,locate:(p:StudioPlace)=>{locate(p);go('map')},
-    arrange:(item:TripItem,day?:number,slot?:string)=>arrange({item,day,slot}),dates:()=>arrange({}),notify:notice};
+    previewDay:(id:string,index:number)=>previewDay({id,index}),
+    arrange:(item:TripItem,day?:number,slot?:string,prefill?:import('../../../src/data/tripOperations').TimeDraft)=>arrange({item,day,slot,prefill}),dates:()=>arrange({}),notify:notice};
   return <ReceiptNote.Provider value={note}><StudioContext.Provider value={tools}><NoteSidebar.Provider value={side}>
     {output&&<Organize kind="study" note={note} text={output.text} close={()=>chooseOutput(undefined)} openNote={openNote} sent={output.sent}
       flush={format?async()=>(await formatting.flush())||note:undefined}/>}
@@ -326,9 +330,10 @@ function StudioContent({note,back,formatting,openNote}:Tools){
       {past&&<History choose={t=>{history(false);viewDraft(t)}} close={()=>history(false)}/>}
       {viewing&&<Draft turn={viewing} close={()=>viewDraft(undefined)}/>}
       {edit&&<TextEditor append={typeof edit==='string'?edit:undefined} close={()=>editing(false)}/>}
+      {proposal&&<DayPreview {...proposal} close={()=>previewDay(undefined)}/>}
       {download&&<ExportDocument close={()=>saveAs(false)}/>}
       {sheet&&<PlaceSheet initial={sheet.p} photo={sheet.photo} close={()=>view(undefined)}/>}
-      {picker&&<PlanEditor item={picker.item} initialDay={picker.day} slot={picker.slot} close={()=>arrange(undefined)} applied={previous=>{restore(previous);arrange(undefined);view(undefined);if(!picker.item||tab==='ideas')go('schedule')}}/>}
+      {picker&&<PlanEditor item={picker.item} initialDay={picker.day} slot={picker.slot} prefill={picker.prefill} close={()=>arrange(undefined)} applied={previous=>{restore(previous);arrange(undefined);view(undefined);if(!picker.item||picker.prefill||tab==='ideas')go('schedule')}}/>}
     </section>
   </NoteSidebar.Provider></StudioContext.Provider></ReceiptNote.Provider>;
 }

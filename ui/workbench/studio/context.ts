@@ -20,7 +20,8 @@ export interface StudioTools {
   jobs?:ReturnType<typeof import('../../../src/data/studioStore').studioJobs>;
   open:(place:StudioPlace,photo?:string)=>void;locate:(p:StudioPlace)=>void;
   mapPlaces:(places:StudioPlace[])=>void;
-  arrange:(item:TripItem,day?:number,slot?:string)=>void;dates:()=>void;
+  arrange:(item:TripItem,day?:number,slot?:string,prefill?:import('../../../src/data/tripOperations').TimeDraft)=>void;dates:()=>void;
+  previewDay:(id:string,index:number)=>void;
   notify:(msg:string,error?:boolean)=>void;
 }
 export const StudioContext=createContext<StudioTools|undefined>(undefined);
