@@ -1,4 +1,6 @@
 import type {Studio,StudioPlace,StudioTurn} from './travelStudio';
+import type {TripPlan} from './tripPlan';
+import {timeWindow,travelDay} from './travelTime';
 import {hasSecret} from './chat/privacy';
 
 // Collection words alone never expand a travel conversation to every project.
@@ -45,8 +47,53 @@ export function tripTurns(studio:Studio){
       !studio.trip&&!!studio.dates)&&!!(t.result||t.candidates)&&
     !hasSecret(t.question)&&!outsideTrip(t.question)&&!/^再推荐(?:\s*\d+\s*处|一批)没看过的地点|^(更多|换一批|还有吗)[？?。!！]*$/u.test(t.question));
 }
-const preference=/想|喜欢|偏好|感兴趣|爱|希望|想要|想看|想吃|想逛|必去|一定|优先|也要|还要|更爱|偏爱|为主|改成|保留|取消|不[想去看吃要用]|别[去排忘]|避免|只[去要看逛]|少走|慢|休息|预算|自理|同行|带着|亲子/;
+const preference=/想|喜欢|偏好|感兴趣|爱|希望|想要|想看|想吃|想逛|必去|一定|优先|也要|还要|更爱|偏爱|为主|改成|保留|取消|不[想去看吃要用]|别[去排忘]|避免|只[去要看逛吃住]|少走|慢|休息|预算|自理|同行|带着|亲子|忌口|过敏|不耐受|素食|清真|吃素|不辣|无障碍|人均|每晚|安静|口味|allerg|vegetarian|vegan|halal/i;
 const condense=(s:string,n=180)=>s.trim().replace(/\s+/g,' ').slice(0,n);
+
+// Supply useful proximity and timing anchors even in the short intent turn.
+// Omit bodies, raw provider output, contact details, addresses and booking IDs.
+export function ideaItinerary(plan:TripPlan|undefined,places:StudioPlace[],question:string){
+  if(!plan?.days.some(d=>d.items.length))return '';
+  const clean=(s?:string)=>s&&!hasSecret(s)&&!/@|https?:|(?:\d[- ]?){7}/i.test(s)?condense(s,36):'';
+  const byKey=new Map(places.map(p=>[p.key,p]));
+  const rows=plan.days.flatMap((d,i)=>{
+    if(!d.items.length)return [];
+    const date=travelDay(plan.schedule?.startDate,i);
+    const day='D'+(i+1);
+    const focus=new RegExp('(?:第\\s*'+(i+1)+'\\s*天|\\b'+day+'(?!\\d))','i').test(question)||!!date&&question.includes(date);
+    const header=[day,date,clean(d.title),clean(d.advice?.base)].filter(Boolean).join(' ');
+    const items=d.items.flatMap(t=>{
+      const j=t.journey,p=j?.placeKey&&byKey.get(j.placeKey);
+      const ride=j&&j.mode!=='visit';
+      const title=clean(t.title);
+      const anchor=ride?[clean(j.from),clean(j.to)].filter(Boolean).join('→'):
+        p?[clean(p.region),clean(p.name)].filter(Boolean).join(' '):clean(j?.to);
+      const fixed=t.confirmedBooking?'已订':t.timeLocked?'锁定':'';
+      const place=anchor&&title!==anchor?anchor:'';
+      if(!title&&!place&&!fixed)return [];
+      const label=[timeWindow(t,''),title,place,fixed].filter(Boolean).join(' ');
+      const priority=fixed||t.category==='food'||t.category==='stay'||ride&&['train','flight','boat','bus'].includes(j.mode);
+      return [{label,priority}];
+    });
+    return [{header,items,focus}];
+  });
+  // Share a bounded budget across long trips. Prefer a requested day and
+  // keep the selected anchors in visit order, including the return day.
+  const quota=Math.floor(3450/(rows.length+rows.filter(r=>r.focus).length*3));
+  return '本篇行程（仅供选址，空档不等于可订）：\n'+rows.map(({header,items,focus})=>{
+    const limit=focus?quota*4:quota;
+    const chosen=new Set<number>();
+    let size=header.length;
+    const add=(i:number)=>{
+      const cost=items[i].label.length+3;
+      if(size+cost>limit||chosen.has(i))return;
+      chosen.add(i);size+=cost;
+    };
+    items.forEach((x,i)=>{if(x.priority)add(i)});
+    items.forEach((_,i)=>add(i));
+    return [header,...items.filter((_,i)=>chosen.has(i)).map(x=>x.label)].join(' · ').slice(0,limit);
+  }).join('\n');
+}
 export function tripMemory(studio:Studio,places:StudioPlace[]=[]){
   const turns=tripTurns(studio);
   const texts=[...new Set(turns.map(t=>condense(t.question)).filter(s=>s!==studio.seed))];
@@ -59,7 +106,7 @@ export function tripMemory(studio:Studio,places:StudioPlace[]=[]){
     prior.length&&'本次旅行中用户先后补充的条件与偏好（原话摘录，冲突时以后说的为准）：\n'+prior.join('\n'),
     chosen.length&&'本次已收藏：'+chosen.map(p=>p.name).join('、').slice(0,800),
     recent.length&&'近期已展示的类型：'+recent.join('、').slice(0,300),
-    '本轮原话才是当前请求。补充一种爱好不等于取消其他偏好；仅在明确取消或限定时收窄。推荐时兼顾各项兴趣，优先补足尚未覆盖的类型，避免连续几批都是同类。日期、出发地和同行人未定也能先给具体玩法。'
+    '本轮原话才是当前请求。补充一种爱好不等于取消其他偏好；仅在明确取消或限定时收窄。指定餐饮、住宿等类别时只在该类内选，更多沿用最近一次类别和范围。泛问时兼顾各项兴趣，优先补足尚未覆盖的类型，避免连续几批都是同类。日期、出发地和同行人未定也能先给具体玩法。'
   ].filter(Boolean).join('\n');
 }
 

@@ -2,7 +2,7 @@ import {arrivalLabel} from '../../../src/data/travelTime';
 import {currentReminder} from '../../../src/data/tripReminders';
 import {useState,useMemo,useRef} from 'react';
 import {Icon,type IconName} from '../../../src/components/ui/Icon';
-import {newTripItem,type TripItem,type TripDay} from '../../../src/data/tripPlan';
+import {newRide,newTripItem,type TripItem,type TripDay} from '../../../src/data/tripPlan';
 import {tripPhotos,dateNotice,dayHeading,modeName,travelDay,journeyMode,type JourneyMode} from '../../../src/data/travelStudio';
 import {dailyJourney,legNotice,transitUrl,directions,travelConnections,connectionQuestion,visitWindow} from '../../../src/data/maps/studioRoute';
 import {travelMapsUrl} from '../../../src/data/travelRoute';
@@ -163,7 +163,7 @@ export function Transit(){
     requestAnimationFrame(()=>heading.current?.scrollIntoView({block:'nearest'}));
   };
   function add(){
-    arrange({...newTripItem(),category:'transport',journey:{mode:'train',from:'',to:'',fare:'',turn:'',end:'',backup:'',basis:'plan',sources:[]}},day);
+    arrange(newRide(),day);
   }
   const when=(item:TripItem,i:number)=>[travelDay(plan?.schedule?.startDate,i)||'第 '+(i+1)+' 天',item.visitTime?.start].filter(Boolean).join(' ');
   function chooseRoute(id:string,focus=false){

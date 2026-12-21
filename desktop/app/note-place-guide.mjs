@@ -23,6 +23,11 @@ function titles(label) {
   return [...new Set(names)];
 }
 
+// Use the same narrow equivalence as the album reader. A restaurant or
+// hotel branch suffix must never be discarded to obtain a brand photo.
+export const galleryName=name=>name.toLowerCase().replaceAll('_',' ').replace(
+  /^(wat\s+.+?)\s+(?:ratchawararam|ratchaworawihan|ratchawaramahawihan)(?:\s+ratchawaramahawihan)?$/,'$1');
+
 async function wikiPage(get,place,site=wiki) {
   const names=titles(place.label);
   const data=await get(api(site,{titles:names.join('|'),redirects:'1',converttitles:'1',variant:'zh-cn',
@@ -30,7 +35,12 @@ async function wikiPage(get,place,site=wiki) {
   const page=data.query?.pages?.find(p=>{
     if (p.missing || !p.extract || 'disambiguation' in (p.pageprops??{}))return false;
     // A specific branch can redirect to the brand, with photos of unrelated stores.
-    if(data.query?.redirects?.some(r=>r.to===p.title&&r.from!==r.to&&r.from?.includes(r.to)))return false;
+    if(data.query?.redirects?.some(r=>r.to===p.title&&r.from!==r.to&&r.from?.includes(r.to))){
+      const c=p.coordinates?.[0];
+      if(!c || !Number.isFinite(place.lat) || !Number.isFinite(place.lon) ||
+        galleryName(place.label)!==galleryName(p.title) || !p.extract.toLowerCase().startsWith(place.label.toLowerCase()) ||
+        Math.hypot(c.lat-place.lat,(c.lon-place.lon)*Math.cos(place.lat*Math.PI/180))>.005)return false;
+    }
     const parts=place.label.split(/[,，]/).map(v=>v.trim()).filter(Boolean);
     const c=p.coordinates?.[0];
     if(parts.length>1 && !Number.isFinite(place.lat)) {
@@ -110,7 +120,7 @@ function wikiContent(page) {
 
 // Used by both the map pin and its detail card, including in the isolated browser frame.
 export function matchGooglePlace(place, candidates) {
-  const words = value => (value || '').normalize('NFKC').toLowerCase().match(/[\p{L}\p{N}]+/gu) ?? [];
+  const words = value => (value || '').normalize('NFKC').toLowerCase().match(/[\p{L}\p{N}][\p{L}\p{M}\p{N}]*/gu) ?? [];
   const parts = place.label.split(/[,，]/);
   const label = words(place.label);
   const anchor = words(parts[0]);
@@ -125,6 +135,10 @@ export function matchGooglePlace(place, candidates) {
   }
   const address = words(place.address);
   const known = Number.isFinite(place.lat) && Number.isFinite(place.lon);
+  for(const alt of place.matchNames??[]){
+    const full=words(alt);
+    if(full.some(w=>w.length>1&&!filler.has(w)))aliases.push(full.join(' '));
+  }
   function distance(candidate) {
     if (!Number.isFinite(candidate.location?.latitude) || !Number.isFinite(candidate.location?.longitude)) return Infinity;
     const longitude = (candidate.location.longitude - place.lon + 540) % 360 - 180;
@@ -172,23 +186,24 @@ export async function googlePlaceGuide(place, request, matchPlace = matchGoogleP
     const hasCoordinates = Number.isFinite(place.lat) && Number.isFinite(place.lon);
     const body = {
       textQuery: place.address?.toLowerCase().includes(place.label.toLowerCase()) ? place.address : [place.label, place.address].filter(Boolean).join(' '),
-      languageCode: /\p{Script=Han}/u.test(place.label) ? 'zh-CN' : 'en',
+      languageCode: /\p{Script=Thai}/u.test(place.label)?'th':/[\p{Script=Hiragana}\p{Script=Katakana}]/u.test(place.label)?'ja':
+        /\p{Script=Han}/u.test(place.label) ? 'zh-CN' : 'en',
       pageSize: 3,
     };
     if (hasCoordinates) body.locationBias = {circle: {center: {latitude: place.lat, longitude: place.lon}, radius: 1000}};
     const results = await request(base + 'places:searchText', fields.map(f => 'places.' + f).join(','), body);
     record = matchPlace(place, results.places ?? []);
   }
-  if (!record?.displayName?.text) return;
+  if (!record?.displayName?.text||place.placeId&&record.id&&record.id!==place.placeId) return;
   const map = link(record.googleMapsUri);
   // Place Photos returns up to ten references per place. Resolve them independently:
   // an expired reference does not invalidate the other pictures or the place details.
   const references = new Map();
   for (const photo of record.photos ?? []) {
     if (/^places\/[\w-]+\/photos\/[\w-]+$/.test(photo?.name)) references.set(photo.name, photo);
-    if (references.size === (coverOnly ? 1 : 10)) break;
+    if (references.size === (coverOnly ? 2 : 10)) break;
   }
-  const mediaPhotos = await Promise.all(Array.from(references.values(), async photo => {
+  async function resolvePhoto(photo){
     const media = await request(base + photo.name + '/media?maxWidthPx='+(coverOnly?600:1200)+'&skipHttpRedirect=true', 'photoUri').catch(() => undefined);
     const url = link(media?.photoUri);
     if (!url || !/^https:\/\/[\w.-]+\.googleusercontent\.com\//.test(url)) return;
@@ -196,8 +211,16 @@ export async function googlePlaceGuide(place, request, matchPlace = matchGoogleP
       name: a.displayName, url: link(a.uri), avatar: link(a.photoUri),
     }));
     return {url, authors, credit: authors.map(a => a.name).join('、') || 'Google Maps', source: link(photo.googleMapsUri) ?? map};
-  }));
-  const photos = mediaPhotos.filter(Boolean);
+  }
+  let photos=[];
+  if(coverOnly){
+    // Normally one media request. Only try the second reference if the
+    // first one has expired or returned no usable URI.
+    for(const ref of references.values()){
+      const photo=await resolvePhoto(ref);
+      if(photo){photos.push(photo);break}
+    }
+  }else photos=(await Promise.all(Array.from(references.values(),resolvePhoto))).filter(Boolean);
   return {
     title: record.displayName.text, lat: record.location?.latitude, lon: record.location?.longitude,
     category: record.primaryTypeDisplayName?.text, address: record.formattedAddress ?? place.address,
@@ -231,8 +254,19 @@ export function createPlaceGuide(fetcher,getKey=async()=>undefined) {
       const google = await fetchGoogle().catch(() => undefined);
       if (google) return google;
     }
-    let page=await wikiPage(get,place).catch(()=>undefined) ??
-      (/^[a-z]/i.test(place.label)?await wikiPage(get,place,'https://en.wikipedia.org').catch(()=>undefined):undefined);
+    const primary=place.coverOnly&&/^[a-z]/i.test(place.label)?'https://en.wikipedia.org':wiki;
+    let page=await wikiPage(get,place,primary).catch(()=>undefined) ??
+      (!place.coverOnly&&/^[a-z]/i.test(place.label)?await wikiPage(get,place,'https://en.wikipedia.org').catch(()=>undefined):undefined);
+    if(place.coverOnly){
+      const c=page?.coordinates?.[0],img=page?.thumbnail?.source;
+      if(!c||!/\.(?:jpe?g|webp|png)$/i.test(page.pageimage)||/logo|flag|icon|diagram|render|(?:^|[_\s-])map\b|示意图|标志/i.test(page.pageimage)||
+        !/^https:\/\/(?:thumb|upload)\.wikimedia\.org\/wikipedia\/commons\//.test(img)||
+        !Number.isFinite(place.lat)||!Number.isFinite(place.lon)||
+        Math.hypot(c.lat-place.lat,(c.lon-place.lon)*Math.cos(place.lat*Math.PI/180))>.005)
+        throw Error('暂未找到与这个地点匹配的实景。');
+      return {title:page.title,items:[],photos:[{url:img,credit:'Wikimedia Commons · 图片署名与许可',
+        source:article('https://commons.wikimedia.org','File:'+page.pageimage)}]};
+    }
     const id=page?.pageprops?.wikibase_item;
     const metadata=await placeMetadata(get,id).catch(()=>undefined);
     const c=page?.coordinates?.[0];
@@ -268,7 +302,7 @@ export function createPlaceGuide(fetcher,getKey=async()=>undefined) {
   return async input=>{
     const label=text(input?.label);
     if(!label || label.length>240 || label.includes('|'))throw Error('地点名称无效。');
-    const place={label,wikiOnly:input.wikiOnly===true,address:text(input.address).slice(0,350),placeId:/^[\w-]{1,256}$/.test(input.placeId??'')?input.placeId:undefined,
+    const place={label,wikiOnly:input.wikiOnly===true,coverOnly:input.coverOnly===true&&input.wikiOnly===true,address:text(input.address).slice(0,350),placeId:/^[\w-]{1,256}$/.test(input.placeId??'')?input.placeId:undefined,
       lat:Number.isFinite(input.lat)?input.lat:undefined,lon:Number.isFinite(input.lon)?input.lon:undefined};
     const k=JSON.stringify(place),old=cache.get(k);
     if(old && old.until>Date.now())return old.promise;

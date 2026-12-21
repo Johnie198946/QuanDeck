@@ -271,7 +271,19 @@ test('sequence cards reuse one styled base, retire old paths and reject stale or
   pins[4].onclick();
   assert.equal(messages.at(-1).stop,4);
   assert.equal(messages.at(-1).routeToken,'hotels');
+  const picks=[{label:'新港',kind:'attraction',matchNames:['New Pier'],lat:10,lon:20},
+    {label:'蓝海',kind:'restaurant',glyph:'fork-knife',matchNames:[],lat:10.001,lon:20}];
+  send({replaceRoute:{from:picks[0],stops:picks,mode:'transit',showSequence:true,legs:[]},routeToken:'ideas'});
+  await new Promise(resolve=>setImmediate(resolve));
+  const current=marks.filter(node=>!node.removed);
+  assert.equal(current.length,2);
+  assert.equal(live().length,0);
+  assert.equal(maps.length,1);
+  current[1].onclick();
+  assert.equal(messages.at(-1).routeToken,'ideas');
+  assert.equal(messages.at(-1).stop,1);
   send({replaceRoute,routeToken:'back-to-route'});
+  assert.ok(current.every(pin=>pin.removed));
   assert.ok(pins.every(pin=>pin.removed));
   assert.equal(live().length,1);
   assert.deepEqual(requests,['/session'],'coordinates avoid unnecessary Places and thumbnail lookups');

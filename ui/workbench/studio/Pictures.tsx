@@ -1,44 +1,63 @@
 import {coverList} from '../../../src/data/placePreview';
 import {useStudio} from './context';
 import {sceneHint} from '../../../src/data/placeContinuity';
-import {useEffect,useState} from 'react';
+import {useEffect,useRef,useState,useSyncExternalStore,type ReactNode} from 'react';
 import {Icon} from '../../../src/components/ui/Icon';
 import {desktopHost} from '../../../src/integration/desktop';
 import {publicImageLink} from '../../../src/data/outcomePictures';
-import type {TravelPhotoRef,StudioPlace} from '../../../src/data/travelStudio';
+import {pointUrl,recommendationPoint,type TravelPhotoRef,type StudioPlace} from '../../../src/data/travelStudio';
+import {noteMapGeneration,subscribeNoteMapGeneration} from '../map/noteMapSession';
 import type {PlaceGuide} from '../../../src/data/noteMap';
 import {loadGuide} from '../PlaceGuidePanel';
 
 export type ViewPhoto=TravelPhotoRef & {authors?:PlaceGuide['photos'][number]['authors'];google?:boolean;cached?:boolean};
-export function useGuide(place:StudioPlace|undefined,enabled=true,coverOnly=false){
-  const [resolved,receive]=useState<{key:string;guide?:PlaceGuide}>();
-  const key=JSON.stringify([place?.turn,place?.key,coverOnly]);
+export function useGuide(place:StudioPlace|undefined,enabled=true,coverOnly=false,broken:string[]=[],publicCover=false){
+  const [resolved,receive]=useState<{key:string;guide?:PlaceGuide;issue?:string}>();
+  const [attempt,retry]=useState(0);
+  const generation=useSyncExternalStore(subscribeNoteMapGeneration,noteMapGeneration);
+  const point=place&&recommendationPoint(place);
+  const source=publicCover?'public':broken.some(url=>/^https:\/\/(?:upload|thumb)\.wikimedia\.org\//i.test(url))?'google':'auto';
+  const key=JSON.stringify([place?.key,point?.label,point?.address,point?.matchNames,point?.placeId,point?.lat,point?.lon,point?.openSource,coverOnly,source,generation,attempt]);
   useEffect(()=>{
-    if(!enabled||!place)return;
+    if(!enabled||!point)return;
     let live=true;
-    void loadGuide(place.point,undefined,coverOnly).then(r=>{if(live)receive({key,guide:r.guide})},()=>{if(live)receive({key})});
+    void loadGuide(point,undefined,coverOnly,source).then(r=>{
+      if(live)receive({key,guide:r.guide,issue:r.issue?.message});
+    },()=>{if(live)receive({key})});
     return ()=>{live=false};
   },[enabled,key]);
   const guide=resolved?.key===key&&(!coverOnly||enabled)?resolved.guide:undefined;
-  const photos:ViewPhoto[]=[...(place?.profile.photos||[])];
+  const photos:ViewPhoto[]=(place?.profile.photos||[]).filter(p=>!broken.includes(p.url));
   if(guide)for(const p of coverOnly?guide.photos.slice(0,1):guide.photos){
     if(photos.length>=8||photos.some(x=>x.url===p.url||x.page===p.source&&!p.authors)||!publicImageLink(p.url))continue;
-    const page=p.source||guide.map||guide.summarySource;
-    if(page)photos.push({url:p.url,page,credit:p.credit,authors:p.authors,google:!!p.authors||guide.summaryProvider==='Google Maps',caption:place?.name||guide.title});
+    const google=!!p.authors||new URL(p.url).hostname.endsWith('.googleusercontent.com');
+    const page=p.source||(google?guide.map||point&&pointUrl(point):guide.summarySource);
+    if(page&&!broken.includes(p.url))photos.push({url:p.url,page,credit:p.credit,authors:p.authors,google,caption:place?.name||guide.title});
   }
-  return {guide,photos,loading:enabled&&!!place&&resolved?.key!==key};
+  return {guide,photos,loading:enabled&&!!place&&resolved?.key!==key,issue:resolved?.key===key?resolved.issue:undefined,retry:()=>retry(i=>i+1)};
 }
 
 // Wait briefly for the native cache. If a language lookup or the source
 // pass stalls, the map provider may already have a verified single cover.
 // Chat and the list share the in-flight lookup via loadGuide.
-export function usePlaceCover(place:StudioPlace,visible=true){
+export function PlaceCover({place,children,count,publicOnly=false}:{place:StudioPlace;children?:ReactNode;count?:boolean;publicOnly?:boolean}){
   const {studio,jobs}=useStudio();
+  const node=useRef<HTMLSpanElement>(null);
+  const [visible,show]=useState(false);
+  useEffect(()=>{
+    if(!node.current||visible)return;
+    if(typeof IntersectionObserver==='undefined'){show(true);return}
+    const observer=new IntersectionObserver(([entry])=>{
+      if(entry.isIntersecting){show(true);observer.disconnect()}
+    },{rootMargin:'80px'});
+    observer.observe(node.current);
+    return ()=>observer.disconnect();
+  },[visible]);
   const turn=studio.turns.find(t=>t.id===place.turn);
   const lookup=jobs?.find(j=>j.id===place.turn);
   const list=turn?.mode==='ideas'||coverList(turn?.result??turn?.candidates);
-  const [broken,fail]=useState<string>();
-  const missing=!place.profile.photos.length||place.profile.photos.every(p=>p.url===broken);
+  const [broken,fail]=useState<string[]>([]);
+  const missing=place.profile.photos.every(p=>broken.includes(p.url));
   const finding=!!(list&&missing&&lookup&&!lookup.cancelled&&!lookup.progress.coversReady);
   const key=place.turn+'|'+place.key;
   const [slow,rescue]=useState<string>();
@@ -48,8 +67,15 @@ export function usePlaceCover(place:StudioPlace,visible=true){
     return ()=>clearTimeout(timer);
   },[key,visible,finding]);
   const enabled=visible&&missing&&(!finding||slow===key)&&!lookup?.cancelled&&!turn?.stopped;
-  const {photos,loading}=useGuide(place,enabled,list);
-  return {photos,loading:loading||finding,fail};
+  const fallback=publicOnly||broken.some(url=>/^https:\/\/[\w.-]+\.googleusercontent\.com\//i.test(url));
+  const {photos,loading}=useGuide(place,enabled,true,broken,fallback);
+  const waiting=!photos.length&&(loading||finding);
+  return <span ref={node} className={'qds-visual'+(waiting?' qds-wave':'')}>
+    {waiting?<span role="status" className="qds-photo-search">正在找实景</span>:
+      <Picture photos={photos} alt={place.name} onFail={url=>fail(old=>old.includes(url)?old:[...old,url])}/>}
+    {count&&photos.length>1&&<small><Icon name="picture" size={12}/>{photos.length}</small>}
+    {children}
+  </span>;
 }
 
 // The same verified cover can appear in chat and in the grid. Share the
@@ -79,14 +105,17 @@ function SourceImage({photo,alt,full,fail}:{photo:ViewPhoto;alt:string;full?:boo
     return ()=>{live=false};
   },[url,rescue]);
   if(!url||rescue===undefined)return null;
-  return <img loading={full?'eager':'lazy'} decoding="async" referrerPolicy="no-referrer" alt={alt}
+  return <><img loading={full?'eager':'lazy'} decoding="async" referrerPolicy="no-referrer" alt={alt}
     src={rescue||url} data-ready={ready||undefined} onLoad={e=>{
       if(e.currentTarget.naturalWidth<150||e.currentTarget.naturalHeight<96)fail();else show(true);
     }} onError={()=>{
       const host=desktopHost();
       if(rescue||photo.google||photo.cached&&!full||!host?.travelPicture){fail();return}
-      void host.travelPicture(url,full).then(load,fail);
-    }}/>;
+      void host.travelPicture(url,full).then(data=>data?load(data):fail(),fail);
+    }}/>
+    {photo.google&&ready&&!full&&<span className="qds-photo-credit"><span translate="no">Google Maps</span>
+      {photo.authors?.map(a=><span key={a.name+a.url}>{a.name}</span>)}</span>}
+  </>;
 }
 export function Picture({photos,alt,full,onFail}:{photos:ViewPhoto[];alt:string;full?:boolean;onFail?:(url:string)=>void}){
   const [bad,skip]=useState<string[]>([]);
@@ -97,16 +126,16 @@ export function Picture({photos,alt,full,onFail}:{photos:ViewPhoto[];alt:string;
       <Icon name="picture" size={27}/><span aria-hidden="true">{photos.length?'照片加载失败':'暂无实景'}</span>
     </span>;
 }
-export function Gallery({place,photos,loading,first,intent=""}:{intent?:string;place:StudioPlace;photos:ViewPhoto[];loading:boolean;first?:string}){
+export function Gallery({place,photos,loading,first,intent="",issue,retry}:{intent?:string;place:StudioPlace;photos:ViewPhoto[];loading:boolean;first?:string;issue?:string;retry?:()=>void}){
   const [cursor,pick]=useState(Math.max(0,photos.findIndex(x=>x.url===first))),[failed,drop]=useState<string[]>([]),[large,enlarge]=useState(!!first);
   const list=photos.filter(p=>!failed.includes(p.url)),n=Math.min(cursor,Math.max(0,list.length-1));
   const active=list[n],step=(inc:number)=>pick((n+inc+list.length)%list.length);
   if(!active)return <div className={'qds-empty-gallery'+(loading?' qds-wave':'')}><Icon name="picture" size={23}/>
-    {loading?'正在找现场照片':photos.length?'照片加载失败':'暂未找到可核实的实景照片'}
-    {!loading&&photos.length>0&&<button type="button" className="qds-action" onClick={()=>{drop([]);pick(0)}}>重试</button>}
+    {loading?'正在找现场照片':photos.length?'照片加载失败':issue||'暂未找到可核实的实景照片'}
+    {!loading&&(retry||photos.length>0)&&<button type="button" className="qds-action" onClick={()=>{drop([]);pick(0);retry?.()}}>重试</button>}
     {!loading&&place.sources[0]&&<a className="qds-action" rel="noreferrer" target="_blank" href={place.sources[0][2]}>查看来源<Icon name="external" size={12}/></a>}
   </div>;
-  const mosaic=!large&&list.length>=5;
+  const mosaic=!large&&list.length>=5&&!list.some(p=>p.google);
   return <figure className="qds-gallery" data-large={large||undefined} onKeyDown={e=>{
     if(e.key==='ArrowRight'||e.key==='ArrowLeft'){e.preventDefault();step(e.key==='ArrowRight'?1:-1)}
     if(e.key==='Escape'&&large){e.preventDefault();e.stopPropagation();enlarge(false)}
@@ -126,13 +155,13 @@ export function Gallery({place,photos,loading,first,intent=""}:{intent?:string;p
       <button type="button" className="qds-round next" aria-label="下一张照片" onClick={()=>step(1)}><Icon name="chevron-right" size={16}/></button></>}
       <span>{mosaic?<><Icon name="picture" size={13}/>{list.length} 张照片</>:<>{n+1} / {list.length}</>}</span>
     </div>
-    {list.length>1&&!mosaic&&<div className="qds-strip">{list.map((p,i)=><button type="button" key={p.url} aria-label={'第 '+(i+1)+' 张 · '+p.caption}
+    {list.length>1&&!mosaic&&!list.some(p=>p.google)&&<div className="qds-strip">{list.map((p,i)=><button type="button" key={p.url} aria-label={'第 '+(i+1)+' 张 · '+p.caption}
       aria-pressed={n===i} onClick={()=>pick(i)}><Picture photos={[p]} alt="" onFail={s=>drop(prev=>[...prev,s])}/></button>)}</div>}
     <figcaption><span>{[sceneHint(active,intent),mosaic||active.caption===place.name?'':active.caption].filter(Boolean).join(' · ')}</span>
       {loading&&list.length<8&&<span role="status">正在加载更多照片…</span>}
       {mosaic?<button type="button" onClick={()=>enlarge(true)}>查看照片与出处 <Icon name="chevron-right" size={12}/></button>:null}
       {active.authors?.length?active.authors.map(a=><a key={a.name+a.url} href={a.url||active.page} rel="noreferrer" target="_blank">{a.name}</a>):null}
-      <a target="_blank" rel="noreferrer" href={active.page}>{active.google?'Google Maps':active.credit||'图片来源'} <Icon name="external" size={11}/></a>
+      <a target="_blank" rel="noreferrer" translate={active.google?'no':undefined} href={active.page}>{active.google?'Google Maps':active.credit||'图片来源'} <Icon name="external" size={11}/></a>
       {active.license&&<a href={active.license} target="_blank" rel="noreferrer">{active.lic||'许可'}</a>}
     </figcaption>
   </figure>;

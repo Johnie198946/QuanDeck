@@ -29,7 +29,8 @@ import {Attach,Choices,ComposeAs,History,Mark} from './StudioTools';
 import {FormatPane,type FormatSource} from './FormatPane';
 import {Projects} from '../worknote/Projects';
 import {TripSetup} from './TripSetup';
-import {Ideas,Bookings,FinishGuide,Proposal} from './Planning';
+import {Ideas,FinishGuide,Proposal} from './Planning';
+import {Bookings,type BookingView} from './Bookings';
 import {TripMedia} from './TripMedia';
 import {PlanEditor} from './PlanEditor';
 import {Document,Sources,ExportDocument,TextEditor} from './Document';
@@ -121,8 +122,10 @@ function StudioContent({note,back,formatting,openNote}:Tools){
   const openEdit=()=>{if(!travel){go('body');formattingOpen(true)}else editing(true)};
   const [sheet,view]=useState<{p:StudioPlace;photo?:string}>();
   const [located,locate]=useState<StudioPlace>();
+  const [mapKeys,setMapKeys]=useState<string[]>();
+  const bookingView=useRef<BookingView>({});
   const [mapOrigin,remember]=useState<Tab>('schedule'),[single,mapScope]=useState(false);
-  const [picker,arrange]=useState<{item?:TripItem;day?:number}>();
+  const [picker,arrange]=useState<{item?:TripItem;day?:number;slot?:string}>();
   const [quote,setQuote]=useState('');
   const main=useRef<HTMLDivElement>(null),nav=useRef<HTMLElement>(null);
   const pending=useRef(job?.id);
@@ -131,7 +134,7 @@ function StudioContent({note,back,formatting,openNote}:Tools){
   const go=useCallback((next:Tab)=>{
     if(main.current)savedPositions.current[tab]=main.current.scrollTop;
     previousDay.current[tab]=day;
-    if(next!=='map'){locate(undefined);mapScope(false)}else if(tab!=='map')remember(tab);
+    if(next!=='map'){locate(undefined);mapScope(false);setMapKeys(undefined)}else if(tab!=='map')remember(tab);
     show(next);
     hide(compact||manualCollapse.current);
   },[tab,compact,day]);
@@ -224,9 +227,10 @@ function StudioContent({note,back,formatting,openNote}:Tools){
   const table=useMemo(()=>tripRows(note),[note]);
   const entries=useMemo(()=>byItem(table),[table]);
   const tools={note,studio,range,closedDays,foldDay,plan,result,places,entries,ledger:table.ledger,go,tab,day,selectDay,legId,chooseLeg,busy:!!job,job,jobs,ask,
+    mapPlaces:(group:StudioPlace[])=>{setMapKeys(group.map(p=>p.key));locate(undefined);mapScope(false);go('map')},
     organize:(text?:string,sent?:()=>void)=>chooseOutput({text,sent}),
     brief:()=>configure(true),canFinish,finish,preview:viewDraft,budget:()=>estimate(true),addMaterial:()=>adding(true),mapDay:(i:number)=>{selectDay(i);mapScope(true);go('map')},open:enter,locate:(p:StudioPlace)=>{locate(p);go('map')},
-    arrange:(item:TripItem,day?:number)=>arrange({item,day}),dates:()=>arrange({}),notify:notice};
+    arrange:(item:TripItem,day?:number,slot?:string)=>arrange({item,day,slot}),dates:()=>arrange({}),notify:notice};
   return <ReceiptNote.Provider value={note}><StudioContext.Provider value={tools}><NoteSidebar.Provider value={side}>
     {output&&<Organize kind="study" note={note} text={output.text} close={()=>chooseOutput(undefined)} openNote={openNote} sent={output.sent}
       flush={format?async()=>(await formatting.flush())||note:undefined}/>}
@@ -306,10 +310,10 @@ function StudioContent({note,back,formatting,openNote}:Tools){
               <button type="button" className="qds-action" onClick={finish}>查看影响</button>
             </div>}
             {travel&&tab==='schedule'&&<div className="qds-schedule-proposal"><Proposal/></div>}
-            {tab==='body'&&format&&!travel?<FormatPane source={formatting} done={()=>formattingOpen(false)}/>:tab==='ideas'?<Ideas/>:tab==='media'?<TripMedia/>:tab==='bookings'?<Bookings/>:tab==='body'||tab==='guide'?<Document key={tab} job={job} undo={undo} edit={part=>part?editing(part):openEdit()}
+            {tab==='body'&&format&&!travel?<FormatPane source={formatting} done={()=>formattingOpen(false)}/>:tab==='ideas'?<Ideas/>:tab==='media'?<TripMedia/>:tab==='bookings'?<Bookings memory={bookingView.current}/>:tab==='body'||tab==='guide'?<Document key={tab} job={job} undo={undo} edit={part=>part?editing(part):openEdit()}
               quote={v=>{setQuote(v);side.chat()}}/>:tab==='explore'||tab==='saved'?<Explore key={tab} memory={filters.current[tab]} saved={tab==='saved'}/>:
               tab==='inspire'?<Inspiration memory={ideaFilter.current}/>:tab==='calendar'?<Calendar/>:tab==='traffic'?<Transit/>:
-              tab==='schedule'?<Schedule/>:tab==='map'?<MapPage key={located?.key||String(single)} located={located} origin={mapOrigin} single={single} keys={mapOrigin==='explore'||mapOrigin==='saved'?filters.current[mapOrigin].keys:undefined}/>:<Sources append={value=>editing('\n\n'+value)}/>}
+              tab==='schedule'?<Schedule/>:tab==='map'?<MapPage key={located?.key||JSON.stringify(mapKeys)||String(single)} located={located} origin={mapOrigin} single={single} subset={!!mapKeys} keys={mapKeys??(mapOrigin==='explore'||mapOrigin==='saved'?filters.current[mapOrigin].keys:undefined)}/>:<Sources append={value=>editing('\n\n'+value)}/>}
           </div>
         </div>
       </div>
@@ -324,7 +328,7 @@ function StudioContent({note,back,formatting,openNote}:Tools){
       {edit&&<TextEditor append={typeof edit==='string'?edit:undefined} close={()=>editing(false)}/>}
       {download&&<ExportDocument close={()=>saveAs(false)}/>}
       {sheet&&<PlaceSheet initial={sheet.p} photo={sheet.photo} close={()=>view(undefined)}/>}
-      {picker&&<PlanEditor item={picker.item} initialDay={picker.day} close={()=>arrange(undefined)} applied={previous=>{restore(previous);arrange(undefined);view(undefined);if(!picker.item||tab==='ideas')go('schedule')}}/>}
+      {picker&&<PlanEditor item={picker.item} initialDay={picker.day} slot={picker.slot} close={()=>arrange(undefined)} applied={previous=>{restore(previous);arrange(undefined);view(undefined);if(!picker.item||tab==='ideas')go('schedule')}}/>}
     </section>
   </NoteSidebar.Provider></StudioContext.Provider></ReceiptNote.Provider>;
 }

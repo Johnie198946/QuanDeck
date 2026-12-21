@@ -2,7 +2,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {ideaFormat,outputGuide} from './app/travel-contract.mjs';
 import {findIdeaSources,readIdeas,attachIdeaArticles} from './app/travel-ideas.mjs';
-import {commonsDerivative,pagePhotos,pictureCandidates} from './app/travel-gallery.mjs';
+import {commonsDerivative,pagePhotos,pictureCandidates,reservationLink} from './app/travel-gallery.mjs';
+import {previewIdeas} from './app/travel-receipt.mjs';
 import {gatherIdeaCovers,ideaRegions} from './app/travel-idea-photos.mjs';
 import {regionalCovers} from './app/travel-evidence.mjs';
 import {namedCovers} from './app/travel-albums.mjs';
@@ -21,6 +22,45 @@ const answer=profiles=>async guide=>{
   assert.match(guide,/Blue Quay/);
   return {answer:JSON.stringify({profiles})};
 };
+test('a recommendation preserves its private reason while a checked merchant supplies the reservation action',async()=>{
+  const why='私人活动后喜欢清淡素食';
+  const food=[row[0],row[1],row[2],'餐厅',row[4],why,'D2 12:30'];
+  const draft={picks:[food,['大桥','拍照','银港','桥','Bridge','可以步行','D3 22:99'],['小岛','散步','银港','岛','Island']]};
+  const shape=readIdeas(draft);
+  assert.equal(previewIdeas(JSON.stringify(draft)).ideas.length,3);
+  assert.equal(shape.profiles[2].fit,undefined);
+  assert.deepEqual(shape.profiles[1].fit,{reason:'可以步行'});
+  const site='https://blue-quay.example.org/welcome';
+  const anchor='<a href="/tables"><span>Book a table</span></a>';
+  const check=review(async()=>({...doc(quote+anchor),page:site}));
+  await findIdeaSources(shape,answer([{...item,url:site,booking:'https://unrelated.example/'}]),check);
+  const profile=shape.profiles[0];
+  assert.deepEqual(profile.fit,{reason:why,day:2,start:'12:30'});
+  assert.ok(profile.ideaProof.matched);
+  assert.deepEqual(profile.reservation,{source:site,url:'https://blue-quay.example.org/tables'});
+  assert.equal(shape.sources.find(s=>s[0]===profile.ideaProof.source)[2],profile.reservation.source);
+  for(const article of [doc(quote+anchor),{...doc('A different venue'+anchor),page:site},
+    {...doc(quote+anchor,'Another branch'),page:site},null]){
+    const wrong=readIdeas({picks:[food]});
+    await findIdeaSources(wrong,answer([{...item,url:site}]),review(async()=>article));
+    assert.equal(wrong.profiles[0].reservation,undefined);
+  }
+});
+test('booking actions cannot come from advertisements, generic guides, different services or ambiguous buttons',()=>{
+  const page='https://bluequay.example.org/guide';
+  const find=(html,kind='餐厅',source=page)=>reservationLink({html,page:source},kind,[row[4]]);
+  const table='<a href="/tables">订座</a>',room='<a href="/rooms">订房</a>';
+  assert.equal(find(table+room)?.url,'https://bluequay.example.org/tables');
+  assert.equal(find(table+room,'酒店')?.url,'https://bluequay.example.org/rooms');
+  assert.equal(find(table,'码头'),undefined);
+  assert.equal(find(table,'餐厅',url),undefined);
+  for(const html of ['<script>'+table+'</script>','<!--'+table+'-->','<footer>'+table+'</footer>',
+      '<a href="/tables" rel="sponsored">订座</a>',table+'<a href="/other">订座</a>',
+      ...['#book','javascript:void(0)','/pay?next=other','/book?session=test','//other.example.org/x',
+        '/redirect/now','/checkout','/book#private'].map(u=>'<a href="'+u+'">Book now</a>')]){
+    assert.equal(find(html),undefined,html);
+  }
+});
 test('a matching passage corrects the same row and share text, without sending the activity',async()=>{
   const shape=fresh(),before=structuredClone(shape.places[0]);
   const done=Promise.withResolvers();

@@ -19,7 +19,8 @@ export interface StudioTools {
   job?:ReturnType<typeof import('../../../src/data/studioStore').studioJob>;
   jobs?:ReturnType<typeof import('../../../src/data/studioStore').studioJobs>;
   open:(place:StudioPlace,photo?:string)=>void;locate:(p:StudioPlace)=>void;
-  arrange:(item:TripItem,day?:number)=>void;dates:()=>void;
+  mapPlaces:(places:StudioPlace[])=>void;
+  arrange:(item:TripItem,day?:number,slot?:string)=>void;dates:()=>void;
   notify:(msg:string,error?:boolean)=>void;
 }
 export const StudioContext=createContext<StudioTools|undefined>(undefined);

@@ -1,6 +1,7 @@
 import {budgetNote} from '../../../src/data/budgetNote';
 import {expenseType,manualVisitCost} from '../../../src/data/studioBudget';
-import {replaceVisit} from '../../../src/data/visitLinks';
+import {fillBookingSlot,replaceVisit} from '../../../src/data/visitLinks';
+import {bookingMoment,bookingRows,placeFit,placeService} from '../../../src/data/tripBookings';
 import {PlanClock} from './PlanClock';
 import {enteredClock,pendingArrival} from '../../../src/data/travelTime';
 import {LaterTrain} from './LaterTrain';
@@ -22,18 +23,44 @@ import {useStudio,message} from './context';
 
 const localToday=()=>dateInZone(Date.now(),Intl.DateTimeFormat().resolvedOptions().timeZone);
 const span=(start:string,day:string)=>Math.round((Date.parse(day)-Date.parse(start))/86400000);
-type EditorProps={item?:TripItem;initialDay?:number;close:()=>void;applied:(previous?:KnowledgeNote)=>void};
+type EditorProps={item?:TripItem;initialDay?:number;slot?:string;close:()=>void;applied:(previous?:KnowledgeNote)=>void};
 export function PlanEditor(props:EditorProps){
-  const {plan,day}=useStudio();
-  const [snapshot]=useState(plan);
+  const {note,day,places,studio}=useStudio();
+  const [opened]=useState(note);
+  const snapshot=opened.projectTripPlan;
+  const [slots]=useState(()=>{
+    const item=props.item,j=item?.journey;
+    if(!item||!snapshot||j?.mode!=='visit'||!j.placeKey||snapshot.days.some(d=>d.items.some(t=>t.id===item.id)))return;
+    const place=places.find(p=>p.key===j.placeKey);
+    const category=place&&placeService(place);
+    if(!category||!place)return;
+    const available=bookingRows(snapshot,places).filter(r=>r.category===category&&r.needsChoice&&!r.item.timeLocked);
+    if(!available.length)return;
+    const fit=placeFit(place,studio,snapshot);
+    const suggested=available.find(r=>r.item.id===fit?.slot);
+    return {place,available,initial:props.slot??suggested?.item.id??''};
+  });
+  const [slot,chooseSlot]=useState(slots?.initial);
   const visits=plannedVisits(snapshot,props.item?.journey?.mode==='visit'?props.item.journey.placeKey:undefined);
   const [selected,pick]=useState<typeof visits[number]|undefined>(()=>visits.find(v=>v.item.id===props.item?.id)||
     visits.find(v=>v.day===(props.initialDay??day))||visits[0]);
   const direct=visits.some(v=>v.item.id===props.item?.id);
-  if(!visits.length||direct)return <EntryForm {...props}/>;
+  if(slots&&!visits.length){
+    const row=slots.available.find(r=>r.item.id===slot);
+    return <EntryForm key={slot||'new'} {...props} base={opened} filling={!!row} item={row?fillBookingSlot(row.item,slots.place):props.item} initialDay={row?.day??props.initialDay}>
+      <label className="qds-book-slot">安排到
+        <select aria-label="使用原行程时段" value={slot} onChange={e=>chooseSlot(e.target.value)}>
+          {slots.available.map(r=><option key={r.item.id} value={r.item.id}>{bookingMoment(r,snapshot?.schedule?.startDate)} · {r.item.title}</option>)}
+          <option value="">另加一项</option>
+        </select>
+      </label>
+      {row&&<p className="qds-meta">将「{row.item.title}」换成「{slots.place.name}」，沿用原时段。{row.item.journey?.personalFare&&'原金额请重新核对。'}</p>}
+    </EntryForm>;
+  }
+  if(!visits.length||direct)return <EntryForm {...props} base={opened}/>;
   const last=visits.at(-1)!.day;
   const repeat=day>last?day:Math.min(last+1,(snapshot?.days.length||1)-1);
-  return <EntryForm key={selected?.item.id||'new'} {...props} item={selected?.item??props.item} initialDay={selected?.day??props.initialDay??repeat}>
+  return <EntryForm key={selected?.item.id||'new'} {...props} base={opened} item={selected?.item??props.item} initialDay={selected?.day??props.initialDay??repeat}>
     <div className="qds-pills qds-visits" role="group" aria-label="同一地点的安排">
       {visits.map(v=>{
         const date=travelDay(snapshot?.schedule?.startDate,v.day);
@@ -44,8 +71,9 @@ export function PlanEditor(props:EditorProps){
     </div>
   </EntryForm>;
 }
-function EntryForm({item,initialDay,close,applied,children}:EditorProps&{children?:ReactNode}){
-  const {note,plan,places,selectDay,notify,ask,busy,day:currentDay}=useStudio();
+function EntryForm({item,initialDay,close,applied,children,base,filling}:EditorProps&{children?:ReactNode;base:KnowledgeNote;filling?:boolean}){
+  const {places,selectDay,notify,ask,busy,day:currentDay}=useStudio();
+  const plan=base.projectTripPlan;
   const {range,entries}=useStudio();
   const first=range.start;
   const today=localToday();
@@ -59,11 +87,12 @@ function EntryForm({item,initialDay,close,applied,children}:EditorProps&{childre
   const [arrivalInput,writeArrival]=useState<string>();
   const setTime=(v?:string)=>{chooseTrain(undefined);writeTime(v);writeArrival(undefined)};
   const [removing,confirm]=useState(false);
-  const [base]=useState(note);
+  const priorItem=plan?.days[day]?.items.find(t=>t.id===item?.id);
+  const proposal=item?.journey?.bookingOption!=null&&item.journey.turn!==priorItem?.journey?.turn;
   const pass=item?.journey?.mode==='visit'&&!plannedVisits(plan,item.journey.placeKey).length?
     routeArrival(plan,item.journey.placeKey,day):undefined;
   const arrival=pass?.day===day?pass.at:'';
-  const inputTime=manual??(plan?.days[day]?.items.find(t=>t.id===item?.id)?.visitTime?.start||arrival||availableTime(plan?.days[day],item,minutes));
+  const inputTime=manual??((proposal?item.visitTime?.start:priorItem?.visitTime?.start)||arrival||availableTime(plan?.days[day],item,minutes));
   const requested=enteredClock(inputTime);
   const [locked,lock]=useState(!!item?.timeLocked),[keepOrder,order]=useState(true);
   const [addressChecked,checkAddress]=useState(false);
@@ -134,7 +163,7 @@ function EntryForm({item,initialDay,close,applied,children}:EditorProps&{childre
   const inherited=editing&&ride&&mode!==ride.mode&&duration===item?.visitTime?.minutes&&
     arrivalInput===undefined&&!service&&!invalidEnd;
   const prior=inherited?priorRideTime(plan,day,mode,origin,target):undefined;
-  const changesTime=!!item&&(!editing||item.visitTime?.start!==time||duration!==item.visitTime?.minutes||
+  const changesTime=!!item&&(!editing||filling||proposal||item.visitTime?.start!==time||duration!==item.visitTime?.minutes||
     day!==(initialDay??currentDay)||reset);
   const impact=candidate?reviewDay(base.projectTripPlan,{...candidate,title,body,timeLocked:locked,
     journey:ride?{...ride,mode,from:origin,to:target}:candidate.journey},day,time,duration,keepOrder,{...options,service}):undefined;
@@ -207,7 +236,8 @@ function EntryForm({item,initialDay,close,applied,children}:EditorProps&{childre
           </select></label>}
           <label>行程天数<input type="number" min={1} max={60} value={count||''} onChange={e=>days(Number(e.target.value))}/></label></>}
         {item&&<>
-          {!ride&&item.journey&&editing&&places.length>0&&<label className="qds-place-choice">关联地点
+          {proposal&&<p className="qds-meta">{priorItem?'将替换「'+priorItem.title+'」。':''}请先确认班次和衔接，保存后可在行程中调整时间。</p>}
+          {!filling&&!ride&&item.journey&&editing&&places.length>0&&<label className="qds-place-choice">关联地点
             <select aria-label="关联地点" value={placeKey} disabled={item.confirmedBooking||item.timeLocked&&locked} onChange={e=>changePlace(e.target.value)}>
               {!places.some(p=>p.key===item.journey?.placeKey)&&<option value={item.journey.placeKey||''} disabled>{item.journey.to||'从本次旅行中选择'}</option>}
               {places.map(p=><option key={p.key} value={p.key}>{p.name} · {p.region||p.local}</option>)}
@@ -279,7 +309,7 @@ function EntryForm({item,initialDay,close,applied,children}:EditorProps&{childre
         const el=changedList.current;
         el?.focus({preventScroll:true});el?.scrollIntoView({block:'start',behavior:matchMedia('(prefers-reduced-motion: reduce)').matches?'auto':'smooth'});
       }}>{conflicts?'核对 '+conflicts+' 处冲突':tight?'上车仅余 '+impact.boardingGap+' 分钟':'查看调整明细'}<Icon name="chevron-down" size={14}/></button>}
-      {editing&&<button type="button" className="qds-text qds-risk" disabled={saving} onClick={()=>void remove()}>{removing?'确认移除':'从日程移除'}</button>}
+      {editing&&!proposal&&!filling&&<button type="button" className="qds-text qds-risk" disabled={saving} onClick={()=>void remove()}>{removing?'确认移除':'从日程移除'}</button>}
       <button type="button" className="qr-primary-action" disabled={saving||!count||count>60||!setting&&count<=day||setting&&!start||!setting&&(invalidEnd||!time||!(duration>0)||until>=1440||!!conflicts||!!ride&&(!origin.trim()||!target.trim()))} onClick={()=>void update()}>{setting?'保存日期':shifted&&!conflicts?'保存并调整 '+shifted+' 项':editing?'保存调整':'加入行程'}</button>
     </footer>
   </ModalDialog>;

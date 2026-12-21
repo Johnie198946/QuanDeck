@@ -53,6 +53,29 @@ test('typed discovery after tickets streams the original first pick, without a c
   assert.equal(result.shape.days.length,0);
 });
 
+test('both the typed idea route and booking picker use the itinerary without copying it into source lookups',async()=>{
+  for(const interpret of [undefined,{scope:'trip',previous:'plan'}]){
+    const context='D2 12:30 午餐 14:00 蓝帆车站\n偏好清淡素食';
+    const q={...input('ideas','按照我的行程，给我餐饮推荐'),context,interpret};
+    const answer=['海风食堂','点汤面','银港','餐厅','Sea Breeze Kitchen','蓝帆车站附近，适合清淡素食','D2 12:30'];
+    let checked=false;
+    const reply=await composeStudio(q,deps(req=>{
+      if(req.noteThread.channel==='idea-sources'){
+        checked=true;
+        assert.doesNotMatch(req.prompt,/清淡素食|蓝帆车站|12:30/);
+        assert.match(req.prompt,/Sea Breeze Kitchen/);
+        return success(req,{profiles:[]});
+      }
+      assert.match(req.prompt,/清淡素食/);
+      assert.match(req.prompt,/D2 12:30 午餐/);
+      assert.match(req.prompt,/顺路或偏好理由/);
+      return success(req,{picks:[answer],answer:'下一站出发前可用餐。',area:'银港'});
+    }));
+    assert.ok(checked);
+    assert.deepEqual(reply.shape.profiles[0].fit,{day:2,start:'12:30',reason:answer[5]});
+    assert.deepEqual(reply.shape.days,[]);
+  }
+});
 test('interpretation may select a contract, never tools, local scope or an arbitrary prompt',async()=>{
   const q={...input('ideas','让几个人接力做完这个展览'),interpret:{scope:'trip',previous:'flights'}};
   const decide=(value,req=q)=>composeStudio(req,deps(r=>success(r,value),{photos:assert.fail,evidence:assert.fail}));

@@ -7,6 +7,8 @@ export function noteMapRequest(input,glyphs=travelSymbols) {
   const stop = raw => {
     if (!raw || typeof raw.label !== 'string' || !raw.label.trim() || raw.label.length > 500) throw Error('地点名称无效。');
     const result = { label: raw.label.trim() };
+    if (Array.isArray(raw.matchNames)) result.matchNames=raw.matchNames.slice(0,3).filter(v=>
+      typeof v==='string' && v.trim().length>=2 && v.length<=120 && !/[@\n\r<>]|https?:/i.test(v));
     if (typeof raw.address === 'string') result.address = raw.address.slice(0, 500);
     if (typeof raw.placeId === 'string' && /^[\w-]{1,256}$/.test(raw.placeId)) result.placeId = raw.placeId;
     if (Number.isFinite(raw.lat) && Math.abs(raw.lat) <= 90 && Number.isFinite(raw.lon) && Math.abs(raw.lon) <= 180) {
@@ -250,7 +252,8 @@ export async function runNoteMap(queryJourney, referenceJourney, getPlaceGuide, 
     async function findPlace(place) {
       const known=Number.isFinite(place.lat) ? {lat:place.lat,lng:place.lon} : undefined;
       const fields='id,displayName,location,formattedAddress'+(noteMap.showSequence?'':',photos');
-      const languageCode=/[\p{Script=Han}]/u.test(place.label)?'zh-CN':'en';
+      const languageCode=/\p{Script=Thai}/u.test(place.label)?'th':/[\p{Script=Hiragana}\p{Script=Katakana}]/u.test(place.label)?'ja':
+        /[\p{Script=Han}]/u.test(place.label)?'zh-CN':'en';
       let candidates;
       try {
         if(place.placeId){
@@ -264,7 +267,7 @@ export async function runNoteMap(queryJourney, referenceJourney, getPlaceGuide, 
         }
       } catch {candidates=[];}
       const trusted=place.placeId ? candidates[0] : matchPlace(place,candidates);
-      const match=trusted ?? (place.kind==='hotel'?undefined:candidates[0]);
+      const match=trusted ?? (place.kind==='hotel'||place.matchNames?undefined:candidates[0]);
       const location=match?.location;
       const providerPosition=Number.isFinite(location?.latitude) && Number.isFinite(location?.longitude)
         ? {lat:location.latitude,lng:location.longitude}:undefined;
@@ -273,7 +276,7 @@ export async function runNoteMap(queryJourney, referenceJourney, getPlaceGuide, 
       // A provider ID identifies the plotted point only when its location supplied
       // that point, or the match also agrees with the saved coordinates.
       if(position)return {position,markerId:(known ? trusted : match)?.id,photos:trusted?.photos?.filter(photoName)};
-      if(!noteMap.visual)return geocode(place);
+      if(!noteMap.visual&&!place.matchNames)return geocode(place);
     }
     function photoCredits(photo,container) {
       for(const credit of photo?.authorAttributions ?? []) {
@@ -428,8 +431,10 @@ export async function runNoteMap(queryJourney, referenceJourney, getPlaceGuide, 
         if(typeof routeToken!=='string'||!/^[a-z0-9-]{1,80}$/i.test(routeToken)||routeToken===tokenForLayer)return;
         let next;
         try {next=normalize(replaceRoute,symbols);}catch{return;}
-        const stays=next.legs?.length===0 && !next.to && next.stops?.every(stop=>stop.kind==='hotel');
-        if(!next.showSequence || next.nativeJourneys || !next.stops?.length || (!next.legs?.length && !stays))return;
+        // An explicit empty leg list is a collection of independent pins
+        // (e.g. a batch of ideas or all days), never a request for directions.
+        const pinsOnly=next.legs?.length===0 && !next.to;
+        if(!next.showSequence || next.nativeJourneys || !next.stops?.length || (!next.legs?.length && !pinsOnly))return;
         retire();
         tokenForLayer=routeToken;
         void paint(next,routeToken).catch(()=>{

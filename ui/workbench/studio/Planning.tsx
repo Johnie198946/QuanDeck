@@ -2,18 +2,14 @@ import {useState} from 'react';
 import {Icon} from '../../../src/components/ui/Icon';
 import {DialogCloseButton,ModalDialog} from '../../../src/components/ui/ModalDialog';
 import {ResultMarkdown} from '../../../src/components/results/ResultDocument';
-import {newTripItem} from '../../../src/data/tripPlan';
-import {dayHeading,travelDay} from '../../../src/data/travelStudio';
-import {confirmBooking,publishGuide,canSync} from '../../../src/data/studioStore';
+import {recommendedPlaces} from '../../../src/data/tripBookings';
+import {dayHeading} from '../../../src/data/travelStudio';
+import {publishGuide,canSync} from '../../../src/data/studioStore';
 import {nextProposal,tripBrief,tripDateChange} from '../../../src/data/tripBrief';
 import {orderedIdeas} from '../../../src/data/placePreview';
-import {visitWindow} from '../../../src/data/maps/studioRoute';
 import {useStudio,message} from './context';
-import {FlightReplies} from './StudioChat';
-import {hasStudioFlights} from '../../../src/data/studioFlights';
 import {PlaceTile} from './Explore';
 import {MoreIdeas,IdeaText} from './IdeaBatch';
-import {iconFor} from './Schedule';
 import {Mark} from './StudioTools';
 import {tripChecks} from '../../../src/data/studioConnections';
 
@@ -32,11 +28,14 @@ export function Proposal(){
 }
 
 export function Ideas(){
-  const {places,studio,plan,go,brief,ask,busy,addMaterial,job,jobs}=useStudio();
+  const {places,studio,plan,go,brief,ask,busy,addMaterial,job,jobs,mapPlaces}=useStudio();
   const setup=tripBrief(studio,plan);
   const change=studio.trip&&tripDateChange(studio.seed,setup);
   const saved=places.filter(p=>studio.favorites.includes(p.key));
-  const more=orderedIdeas(studio,places).filter(p=>!studio.favorites.includes(p.key));
+  const {batch,latest:round}=recommendedPlaces(studio,places);
+  const fresh=plan?.days.some(d=>d.items.length)&&round&&!round.expansion&&
+    studio.turns.indexOf(round)>studio.turns.findIndex(t=>t.id===studio.activePlanId)?batch.filter(p=>!studio.favorites.includes(p.key)):[];
+  const more=orderedIdeas(studio,places).filter(p=>!studio.favorites.includes(p.key)&&!fresh.includes(p));
   const title=setup.destination||'我的旅行';
   const latest=studio.turns.at(-1);
   const ideas=latest?.mode==='ideas'&&latest.id===job?.id;
@@ -66,7 +65,13 @@ export function Ideas(){
       {latest?.mode==='plan'?'正在核对已选地点和旅行条件…':
         latest?.candidates?'可以先选想去的地点，实景图会陆续补齐。':'正在核对资料与地点…'}</div>}
     <Proposal/>
-    {saved.length>0&&<>
+    {!!fresh.length&&<section aria-label="最新推荐">
+      <div className="qds-heading"><h3>这次推荐 · {fresh.length}</h3>
+        <button className="qds-text" type="button" onClick={()=>mapPlaces(batch)}><Icon name="map" size={15}/>在地图上看</button>
+      </div>
+      <div className="qds-grid">{fresh.map(p=><PlaceTile key={p.key} place={p}/>)}</div>
+    </section>}
+    {!!saved.length&&<>
       <div className="qds-heading"><h3>想去 · {saved.length}</h3>
         <button className="qds-text" type="button" onClick={()=>go('saved')}>查看全部<Icon name="chevron-right" size={13}/></button>
       </div>
@@ -86,37 +91,6 @@ export function Ideas(){
         '正在找封面和资料，可以先收藏或排行程。':'正在核对地点资料。点开卡片可查看更多照片。'}
     </div>}
     {studio.pendingCards?.map((card,i)=><ResultMarkdown documentBody text={card} key={i}/>)}
-  </section>;
-}
-
-export function Bookings(){
-  const {note,studio,plan,go,arrange,notify}=useStudio();
-  const [working,save]=useState(false);
-  const flights=studio.turns.flatMap(t=>t.result&&hasStudioFlights(t.result.shape)?[t.result]:[]).reverse();
-  const rows=plan?.days.flatMap((d,i)=>d.items.filter(t=>t.confirmedBooking||t.flight||t.category==='stay'||t.category==='food'||
-    t.journey&&['flight','train','bus','boat'].includes(t.journey.mode)||/预订|酒店|旅馆|旅店|预约|住宿/.test(t.title)).map(t=>({i,t})))||[];
-  async function toggle(id:string,value:boolean){
-    if(working)return;
-    save(true);
-    try{await confirmBooking(note,id,value);notify(value?'这项预订已标记，重排时会保留时间':'已取消本地标记')}
-    catch(e){notify(message(e),true)}finally{save(false)}
-  }
-  return <section className="qds-pad qds-bookings">
-    <div className="qds-heading"><h2>预订</h2>
-      <button type="button" className="qds-action" onClick={()=>arrange({...newTripItem(),category:'stay'})}><Icon name="plus" size={14}/>登记住宿</button>
-    </div>
-    <p className="qds-meta">在这里记录已订的行程。标记只用于规划，不会下单或取消订单。</p>
-    {!rows.length&&<div className="qds-empty"><h3>还没有需要确认的安排</h3><button type="button" className="qds-action" onClick={()=>go('schedule')}>去排行程</button></div>}
-    {rows.map(({i,t})=><div className="qds-booking" key={t.id}>
-      <button type="button" onClick={()=>arrange(t,i)}><Icon name={iconFor(t)} size={19}/>
-        <span><small>{travelDay(plan?.schedule?.startDate,i)||'第 '+(i+1)+' 天'}　{visitWindow(t)}</small>
-          <b>{t.title}</b>{t.journey?.fare&&<small>{t.journey.fare}</small>}</span></button>
-      <button type="button" disabled={working} aria-pressed={!!t.confirmedBooking} className="qds-action" onClick={()=>void toggle(t.id,!t.confirmedBooking)}>
-        {t.confirmedBooking?<><Icon name="check" size={13}/>已确认</>:'标记已订'}</button>
-    </div>)}
-    <div className="qds-heading"><h3>交通与航班</h3><button type="button" className="qds-text" onClick={()=>go('traffic')}>核对交通<Icon name="chevron-right" size={13}/></button></div>
-    {flights.map(r=><FlightReplies key={r.requestId} result={r}/>)}
-    {!flights.length&&<p className="qds-meta">在对话中说出出发地、目的地和日期，这里会收集查到的航班。</p>}
   </section>;
 }
 

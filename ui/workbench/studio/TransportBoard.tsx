@@ -13,7 +13,7 @@ import {BudgetButton} from './Budget';
 import {useStudio,message} from './context';
 
 type Leg=ReturnType<typeof travelConnections>['legs'][number];
-function Ticket({leg,lookup}:{leg:Leg;lookup:(id:string)=>void}){
+export function Ticket({leg,lookup}:{leg:Leg;lookup:(id:string)=>void}){
   const {plan,result,note,notify,arrange,legId,entries}=useStudio();
   const record=entries.get(leg.item),quote=record?.price,link=record?.connection;
   const {day,item,before,after}=leg;

@@ -39,7 +39,8 @@ import {dayHeading,dayBody,discoveryOrder,subjectCover,modeName,studioContext,pl
   draftDayLabel,previousIdeaPlaces,isPlaceRecommendation,type StudioPlace,type StudioTurn,type StudioMode,type StudioProgress,type StudioResult} from '../../../src/data/travelStudio';
 import {ReceiptFlightCards,TravelFlightList} from '../ReceiptFlightCards';
 import {FlightWebSearch} from '../FlightWebSearch';
-import {Picture,usePlaceCover} from './Pictures';
+import {Picture,PlaceCover} from './Pictures';
+import {currentRecommendation,placeFit} from '../../../src/data/tripBookings';
 import {MoreIdeas,IdeaText} from './IdeaBatch';
 import {useStudio,message} from './context';
 import {useMemo} from 'react';
@@ -89,7 +90,8 @@ function studioActivity(job:NonNullable<Job>,turn?:StudioTurn) {
   const label=turn?.mode==='flights'?(p.flightCards?.length?(p.flightCards[0].returnDate?'正在核对返程和总价':'正在核对航班号'):p.provider==='Ego Lite'?'正在用 Ego Lite 查航班':'正在核对航班条件'):
     suggesting&&turn?.interpret&&!showingIdeas?'正在梳理':suggesting?'正在推荐地点和玩法':waiting?'正在处理旅行问题':job.background?(p.coversReady?'正在核对地点资料':'正在找封面和资料'):
     p.stage==='searching'&&travel?'正在查找旅行资料':progressLabel[p.stage];
-  const detail=p.stage==='rechecking'&&p.reviewCount?p.reviewCount+' 项':
+  const ready=job.background&&turn?.candidates?.shape.places.length;
+  const detail=ready&&turn?.mode==='ideas'?ready+' 处可先选':p.stage==='rechecking'&&p.reviewCount?p.reviewCount+' 项':
     p.stage==='photos'&&p.photoCount?p.photoCount+' 张':p.stage==='supplement'&&p.missing?p.missing+' 处':undefined;
   const state=looking?'researching':p.stage!=='searching'?'analyzing':p.text?'writing':'thinking';
   return {looking:looking&&!job.cancelled,label:state==='writing'?'正在撰写':label,detail,state} as const;
@@ -102,20 +104,15 @@ export function StudioStatus({job,turn}:{job:NonNullable<Job>;turn?:StudioTurn})
 
 
 
-function SuggestionCover({place}:{place:StudioPlace}){
-  const {studio}=useStudio();
-  const {photos,loading,fail}=usePlaceCover(place,studio.turns.at(-1)?.id===place.turn);
-  return <span className={'qds-visual'+(loading?' qds-wave':'')}>
-    <Picture photos={photos} alt={place.name} onFail={fail}/>
-  </span>;
-}
 function Suggestions({matches,ideas}:{matches:StudioPlace[];ideas:boolean}){
-  const {open}=useStudio();
-  return matches.slice(0,3).map(p=><button type="button" key={p.key} onClick={()=>open(p)}>
-    <SuggestionCover place={p}/><span>{p.name}
-      {ideas&&p.summary?<small className="qds-idea-play">{p.summary}</small>:<small>{p.kind}</small>}
+  const {open,studio,plan}=useStudio();
+  return matches.slice(0,3).map(p=>{
+    const fit=ideas&&placeFit(p,studio,plan);
+    return <button type="button" key={p.key} onClick={()=>open(p)}>
+    <PlaceCover place={p}/><span>{p.name}
+      {ideas&&p.summary?<small className="qds-idea-play">{fit?[fit.label,fit.reason].filter(Boolean).join(' · '):p.summary}</small>:<small>{p.kind}</small>}
     </span>
-  </button>);
+  </button>});
 }
 
 // Keep the contact sheet in charge of selection. The same place renderer
@@ -135,7 +132,7 @@ function PreviousIdeas({question}:{question:string}){
 }
 
 function Responses({result,turn}:{result:StudioResult;turn:StudioTurn}){
-  const {go,places,studio}=useStudio();
+  const {go,places,studio,mapPlaces}=useStudio();
   const s=result.shape;
   const ideas=isPlaceRecommendation(turn);
   const latest=ideas&&studio.turns.at(-1)?.id===result.requestId;
@@ -146,6 +143,7 @@ function Responses({result,turn}:{result:StudioResult;turn:StudioTurn}){
   return <>
     {matches.length>0&&<div className="qds-suggestions">
       <SavedSuggestions matches={matches} ideas={ideas} selectable={studio.kind==='travel'&&!!(turn.result||turn.candidates)}/>
+      {studio.kind==='travel'&&ideas&&<button type="button" className="qds-text" onClick={()=>mapPlaces(matches)}><Icon name="map" size={14}/>在地图上看这 {matches.length} 处</button>}
       {(!latest||matches.length>3)&&<button type="button" className="qds-text" onClick={()=>go('explore')}>看全部地点 <Icon name="arrow-right" size={14}/></button>}
       {latest&&<MoreIdeas/>}
     </div>}
@@ -290,6 +288,14 @@ function Reply({turn,live}:{turn:StudioTurn;live?:Job}){
   // Older versions saved both setup and typed discovery as consultations.
   const retry=()=>{
     if(resume){ask('plan',turn.question,undefined,{resumePlan:turn.id});return}
+    if(turn.bookingFor){
+      if(!currentRecommendation(studio,turn)||turn.basedOnPlan!==(note.projectTripPlan?.revision??0)||
+        (turn.basedOnBrief??0)!==(studio.briefRevision??0)){
+        notify('行程或条件已变化，请在预订中按新安排重新推荐。',true);return;
+      }
+      ask(turn.bookingFor.category==='transport'?'consult':'ideas',turn.question,undefined,{bookingFor:turn.bookingFor});
+      return;
+    }
     // Repair an older reply that treated a directions question as history.
     // Local requests, workspace follow-ups and selected text keep their scope.
     const scope=turn.workspace;

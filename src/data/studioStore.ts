@@ -1,4 +1,6 @@
 import {relatedViewpoints} from './placeContinuity';
+import {bookingRow,recommendationDays,rideOptions} from './tripBookings';
+import {currentVenues} from './venueUpdate';
 import {cardMarkdown,sentenceBlock,type SentenceFields} from './sentenceCards';
 import {hasSecret} from './chat/privacy';
 import {channelEdition,editionChannel,mentionsLastAnswer,requestedChannel,type ChatChannel} from './chat/channels';
@@ -28,7 +30,7 @@ import {scheduleEntry,rideConflict,invalidateService,plannedVisits,availableTime
 import {settledPlan} from './maps/settledPlan';
 import {captureVisitAdvice} from './visitAdvice';
 import {checkedService} from './studioBudget';
-import {clockMinutes,manualBody,guideHeader,documentAppendix,studioContext,planFromResult,planResult,placeItem,studioPlaces,
+import {clockMinutes,manualBody,guideHeader,documentAppendix,studioContext,planFromResult,planResult,placeItem,rideItem,studioPlaces,
   type Studio,type StudioTurn,type StudioMode,type StudioProgress,type StudioResult,type StudioPlace,type StudioIntent,type StudioRequest} from './travelStudio';
 
 // The bridge receives no draft or note ID. Sending never waits on this hint.
@@ -558,12 +560,34 @@ export function scheduleFavorite(note:KnowledgeNote,key:string,day:number){
 }
 export function scheduleItem(note:KnowledgeNote,item:TripItem,day:number,start:string,duration:number,dates?:{start:string;days:number},explicitFare=false,move?:{keepOrder:boolean}&ShiftOptions){
   return setStudioPlan(note,(plan,s)=>{
+    const ride=item.journey;
+    const prior=plan.days.flatMap(d=>d.items).find(t=>t.id===item.id);
+    const choosing=ride?.bookingOption!=null&&(ride.turn!==prior?.journey?.turn||ride.bookingOption!==prior.journey.bookingOption);
+    let verified:TripItem['journey'];
+    if(choosing){
+      const turn=s.turns.find(t=>t.id===ride.turn);
+      const proposal=turn&&rideOptions(s,plan,turn).find(v=>v.index===ride.bookingOption);
+      if(!proposal||proposal.day!==day||proposal.old?.id!==prior?.id||proposal.leg[0]!==start||
+        clockMinutes(proposal.leg[1])-clockMinutes(start)!==duration||proposal.leg[2]!==ride.mode||
+        proposal.leg[4]!==ride.from||proposal.leg[5]!==ride.to)
+        throw Error('方案、路段或时间已变化，请核对后重新选择。');
+      verified=rideItem(proposal).journey;
+    }
     if(!dates&&note.projectTripPlan&&move)rememberAdjustment(plan,s,day,item.id);
     if(move)rescheduleDay(plan,item,day,start,duration,explicitFare,move.keepOrder,move);
     else {
       const refresh=plan.days.filter((d,i)=>i===day||d.items.some(row=>row.id===item.id)).map(captureVisitAdvice);
       scheduleEntry(plan,item,day,start,duration,explicitFare);
       refresh.forEach(update=>update());
+    }
+    if(verified){
+      const saved=plan.days[day].items.find(t=>t.id===item.id);
+      if(!saved?.journey||saved.visitTime?.start!==start||saved.visitTime.minutes!==duration)
+        throw Error('实际时段与方案不符，请重新核对。');
+      // Reflow clears the old time-bound evidence. Keep only the new
+      // source and fare the traveller just reviewed.
+      Object.assign(saved.journey,{bookingOption:verified.bookingOption,basis:verified.basis,backup:verified.backup,
+        sources:verified.sources,...!explicitFare&&{fare:verified.fare}});
     }
   },dates);
 }
@@ -637,9 +661,14 @@ export function replaceRide(note:KnowledgeNote,id:string,day:number,dep:string,a
   });
 }
 export function confirmBooking(note:KnowledgeNote,id:string,confirmed:boolean){
-  return setStudioPlan(note,plan=>{
-    const item=plan.days.flatMap(d=>d.items).find(t=>t.id===id);
+  return setStudioPlan(note,(plan,studio)=>{
+    const day=plan.days.findIndex(d=>d.items.some(t=>t.id===id));
+    const item=plan.days[day]?.items.find(t=>t.id===id);
     if(!item)throw Error('这项安排已更改，请查看最新日程。');
+    if(confirmed){
+      const row=bookingRow(item,day,currentVenues(plan,studioPlaces(studio),studio.favorites));
+      if(!row||row.needsChoice)throw Error('请先选定具体的预订项目。');
+    }
     if(confirmed)item.confirmedBooking=true;else delete item.confirmedBooking;
   });
 }
@@ -741,6 +770,7 @@ export interface StudioSubmission {
   onFirstTrip?:(saved:KnowledgeNote)=>Promise<void>;
   workspace?:import('../state/assistantThread').WorkspaceRequest;
   interpret?:StudioIntent; reuse?:boolean;
+  bookingFor?:StudioTurn['bookingFor'];
   prepareWork?:(action:WorkAction,channel:ChatChannel|undefined,reuse:boolean)=>WorkInput;
   channel?:ChatChannel; reference?:NoteReference; onSaved?:()=>void;
   sources?:(noteId:string)=>Promise<import('./travelStudio').StudioRequest['workspace']>;
@@ -776,7 +806,8 @@ export async function submitStudio(note:KnowledgeNote,mode:StudioMode,question:s
     ...mode==='ideas'&&submission?.expandIdeas&&!reference&&!work&&!query&&{expansion:true},
     ...mode==='plan'&&{selectedKeys:[...note.studio?.favorites??[]],
       fillItinerary:!reference&&!work&&!query&&itineraryAction(user,note.studio?.kind==='travel')==='fill'},
-    basedOnPlan:mode==='plan'?note.projectTripPlan?.revision??0:undefined,
+    ...submission?.bookingFor&&{bookingFor:submission.bookingFor},
+    basedOnPlan:mode==='plan'||mode==='ideas'||submission?.bookingFor?note.projectTripPlan?.revision??0:undefined,
     basedOnBrief:['plan','ideas','flights','consult'].includes(mode)?note.studio?.briefRevision||0:undefined});
   const initial:StudioTurn={id:requestId,question:query&&hasSecret(user)?'已隐藏可能包含凭据的消息':user,...query&&{workspace:query.scope},
     at:now(),imageCount:pictures?.length,reference,interpret,reuse:submission?.reuse,resolved:submission?.reuse!==undefined||undefined,...fields()};
@@ -832,9 +863,14 @@ export async function submitStudio(note:KnowledgeNote,mode:StudioMode,question:s
     let saved=await editStudio(id,(current,s,library)=>{
       if(current.revision!==note.revision)throw Error('正文已更新，请从最新版本继续。');
       if(!sameTripRequest(s,initial))throw Error('旅行条件或归属已变化，请重新发送。');
+      if(initial.bookingFor&&(current.projectTripPlan?.revision??0)!==initial.basedOnPlan)throw Error('行程已更新，请重新选择时段。');
       if(reference)checkReference(current,reference);
       checkWork(s);
       if(!interpret)setKind(s);
+      if(mode==='ideas'){
+        initial.basedOnPlan=current.projectTripPlan?.revision??0;
+        initial.recommendationDays=recommendationDays(current.projectTripPlan);
+      }
       if(mode==='plan'){
         if(resume){
           const prior=s.turns.at(-1);

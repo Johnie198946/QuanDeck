@@ -4,7 +4,7 @@ import {regularPage,laterServices} from './travel-departures.mjs';
 import {bathArticle,usefulImage,describeScene,completeNamedPhotos,namedCovers,assortedPhotos} from './travel-albums.mjs';
 import {datedRailSearch,pricePublishedServices} from './travel-connections.mjs';
 import {publicName,publicStops} from './travel-locations.mjs';
-import {depictedPhotos} from './note-place-guide.mjs';
+import {depictedPhotos,galleryName} from './note-place-guide.mjs';
 import {seasonFiles,snowPattern} from './travel-season.mjs';
 const home='https://timetables.jreast.co.jp',ua='QuanDeck (https://github.com/Johnie198946/QuanDeck)';
 const refs=new Map();
@@ -64,8 +64,7 @@ function regionalTitle(local,region,candidates){
 export function sameGallerySubject(query,canonical,region=''){
  // Wikipedia often redirects the full royal designation of Thai temples
  // to their short title. Strip the honorific only, never a branch or city.
- const key=v=>jp(v).toLowerCase().replaceAll('_',' ').replace(
-  /^(wat\s+.+?)\s+(?:ratchawararam|ratchaworawihan|ratchawaramahawihan)(?:\s+ratchawaramahawihan)?$/,'$1').replace(/[\s・-]/g,'');
+ const key=v=>galleryName(jp(v)).replace(/[\s・-]/g,'');
  return !!key(query)&&(key(query)===key(canonical)||!!regionalTitle(query,region,[canonical]));
 }
 async function disambiguate(all,places,matched,signal){

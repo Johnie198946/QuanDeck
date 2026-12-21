@@ -1,5 +1,6 @@
 import {tripWindow} from './tripBrief';
-import {tripMemory,sameTripOwner} from './tripContinuity';
+import {venueCategory} from './tripBookings';
+import {tripMemory,sameTripOwner,ideaItinerary} from './tripContinuity';
 import {currentReminder} from './tripReminders';
 import {suspectWalkSources} from './maps/walkEvidence';
 import {completeAnswer,currentChecks,itineraryLead} from './segmentSummary';
@@ -16,7 +17,7 @@ import {clockMinutes,travelDay,timeWindow,arrivalLabel,pendingArrival,travelRema
 export {clockLabel,clockMinutes,travelDay} from './travelTime';
 import {budgetFor,expenseMatches,money,priceBasis,expenseType} from './studioBudget';
 import {travelMapsUrl} from './travelRoute';
-import {usableOpenPoint,railSource} from './maps/publicTrip';
+import {usableOpenPoint,usableTripPoint,railSource} from './maps/publicTrip';
 
 export type StudioMode='note'|'write'|'ideas'|'consult'|'plan'|'explore'|'pictures'|'flights';
 type AnswerRoute=Exclude<ChatChannel,'travel'>|Exclude<StudioMode,'write'|'pictures'>;
@@ -100,6 +101,9 @@ export function publicHours(p:TravelProfile){
   return period+(p.hours.includes(h.start)&&p.hours.includes(h.end)&&!/[。；]|清[掃扫]|不同|有异|休[館馆]|维护|最[晚后]/.test(p.hours)?'':p.hours);
 }
 export interface TravelProfile {
+  fit?:{reason:string;day?:number;start?:string};
+  aliases?:string[];
+  reservation?:{url:string;source:string};
   /** A provisional idea has null proof. Older receipts have no such field. */
   ideaProof?:{source:string;quote:string;matched:boolean}|null;
   admission?:AdmissionWindow;
@@ -116,6 +120,8 @@ export interface JourneyDetail {
   personalFare?:{amount:number;currency:string;unit:'person'|'car'|'room';category?:VisitCost};
   priorFare?:{amount:number;currency:string;unit:'person'|'car'|'room';category?:VisitCost};
   chosenService?:boolean;
+  /** Index in the selected reply's independent travel alternatives. */
+  bookingOption?:number;
   replacement?:{day:string;from:string;to:string;offer:RailOffer};
   customDetail?:boolean; customTitle?:boolean; pendingArrival?:boolean;
   basis:TimeBasis; fare:string; backup:string; sources:TravelSource[]; original?:[number,number];
@@ -166,6 +172,8 @@ export interface StudioTurn {
   tripOwner?:string;
   expansion?:boolean;
   tripDestination?:string;
+  bookingFor?:{category:import('./tripBookings').Service;item?:string;day:number};
+  recommendationDays?:string[];
   fillItinerary?:boolean; acceptedDraftId?:string;
   /** Number of days already written by this turn, only while the plan is incomplete. */
   filledDays?:number;
@@ -198,6 +206,9 @@ export interface Studio {
 export type StudioPlace={
   // Only the live itinerary projection can identify an earlier empty card.
   earlierIdea?:{key:string;turn:string};
+  /** The original advice can outlive the photo or itinerary response displaying it. */
+  fitTurn?:string;
+  suggested?:boolean;
   key:string; name:string; local:string; region:string; kind:string; summary:string;
   pinLabel?:string; tripMonth?:number; profile:TravelProfile; point:GoogleNotePoint; sources:TravelSource[]; turn:string; at:string; rounds?:string[];
 };
@@ -252,6 +263,21 @@ export function isPlaceRecommendation(turn:StudioTurn){
     (placeIdeaIntent(turn.question)||!!s.area&&s.places.some(p=>!!p[4]));
 }
 export const pointUrl=(point:GoogleNotePoint)=>travelMapsUrl(point);
+// Use identical names for the map and the lead photo, without handing the
+// provider a recommendation, personal preference, or the rest of the note.
+export function recommendationPoint(place:StudioPlace):GoogleNotePoint{
+  const {point,name,local,profile}=place;
+  const aliases=profile.ideaProof?.matched?profile.aliases??[]:[];
+  const matchNames=[...new Set([local,name,...point.matchNames??[],...aliases])].filter(n=>n&&n!==point.label&&
+    n.length>=2&&n.length<=120&&!/[@\n\r<>]|https?:|(?:\d[- ]?){7}/i.test(n)).slice(0,3);
+  // Coordinates on an old suggestion can be estimates. Consult Places by
+  // name instead of anchoring the pin or photo to those unverified numbers.
+  if(!usableTripPoint(point)){
+    const {lat,lon,...search}=point;
+    return {...search,matchNames};
+  }
+  return {...point,matchNames};
+}
 export const journeyMode=(mode:JourneyMode)=>mode==='walk'?'walking':mode==='car'?'driving':mode==='bike'?'bicycling':'transit';
 export function referenceSources(source:TravelSource[],refs:string){
   const ids=new Set(refs.split(','));
@@ -317,11 +343,13 @@ export function resultPlaces(result:StudioResult):StudioPlace[] {
     const venue=open?.venue&&fold(open.matched)===fold(local||name)&&!!profile.address&&
       referenceSources(shape.sources,profile.sources+','+refs).some(v=>v[2]===open.reference);
     const point:GoogleNotePoint={...(venue&&{venueRecord:true}),label:local||name,address:profile.address||[region,local||name].join(' ').trim(),kind,
+      ...(geo?.matched&&geo.matched!==(local||name)&&!building&&{matchNames:[geo.matched]}),
       ...(coords&&{lon:coords[0],lat:coords[1],openSource:open?.reference||geo?.geo||geo?.reference||building?.reference})};
     const key=fold(local||name)+'|'+fold(region||shape.area);
     const pinLabel=building?'按建筑定位 · '+building.label:open?.matched&&/ビューポイント|展望台|摄影点|拍摄点|観景台|观景点|viewpoint/i.test(open.matched)&&
       fold(open.matched)!==fold(local||name)?open.matched:undefined;
     return [{key,name,local:local||name,region:region||shape.area,kind,summary,profile,point,pinLabel,
+      ...['ideas','consult','explore'].includes(result.mode)&&{suggested:true},
       sources:referenceSources(shape.sources,profile.sources||refs),turn:requestId,at}];
   });
 }
@@ -366,6 +394,10 @@ export function studioPlaces(studio:Studio):StudioPlace[] {
             unique.set(update.key,update);
           }
           if(fold(update.name)===fold(update.local))update.name=place.name;
+          if(!update.profile.fit&&place.profile.fit){
+            update.profile={...update.profile,fit:place.profile.fit};
+            update.fitTurn=place.turn;
+          }
           update.rounds=[...(update.rounds??[update.turn]),place.turn];
           continue;
         }
@@ -391,6 +423,13 @@ export function studioPlaces(studio:Studio):StudioPlace[] {
         const linked=new Set<string>();
         const links=[...(prev.profile.links||[]),...(place.profile.links||[])].filter(([,url])=>!linked.has(url)&&linked.add(url)).slice(0,6);
         prev.profile={...prev.profile,photos,links};
+        if(!prev.profile.fit&&place.profile.fit){
+          prev.profile.fit=place.profile.fit;
+          prev.fitTurn=place.turn;
+        }
+        if(!prev.profile.reservation&&place.profile.reservation&&
+          (sharedAddress(prev,place)||prev.sources.some(s=>s[2]===place.profile.reservation?.source)))
+          prev.profile.reservation=place.profile.reservation;
         for(const key of ['address','intro','history','play','season','hours','fee','transport','booking','tips'] as const)
           prev.profile[key] ||= place.profile[key];
         prev.sources=[...prev.sources,...place.sources.filter(p=>!prev.sources.some(s=>s[2]===p[2]))];
@@ -426,13 +465,13 @@ export function nearbyPlaces(place:StudioPlace,places:StudioPlace[],history:stri
 function activityType(kind:string,title:string):TripItem['category']{
   if(/早餐|晚餐|午餐|用餐|吃饭|午饭|晚饭|美食|小吃|料理/.test(title))return 'food';
   if(/取景|拍摄|摄影|购物|观景|打卡|逛街/.test(title))return 'activity';
-  const text=kind+' '+title;
-  return /车站|铁路|公交|机场|交通|駅/.test(kind)?'transport':/餐|美食|小吃|料理|咖啡|午饭|晚饭/.test(text)?'food':
-    /酒店|住宿|旅馆|旅館|民宿|入住|飯店/.test(text)?'stay':'activity';
+  return /车站|铁路|公交|机场|交通|駅/.test(kind)?'transport':
+    venueCategory(kind,title)??(/入住/.test(title)?'stay':'activity');
 }
 export function placeItem(p:StudioPlace):TripItem{
+  const point=p.suggested?recommendationPoint(p):p.point;
   return {id:crypto.randomUUID(),title:p.name,body:p.summary||p.profile.play||'',images:p.profile.photos.map(t=>({url:t.url,name:t.caption})),
-    category:activityType(p.kind,p.name),map:{from:p.point,stops:[p.point],mode:'walking'},
+    category:activityType(p.kind,p.name),map:{from:point,stops:[point],mode:'walking'},
     journey:{mode:'visit',from:'',to:p.local,turn:p.turn,placeKey:p.key,basis:'plan',end:'',fare:p.profile.fee,backup:'',sources:p.sources}};
 }
 const placeFor=(name:string,places:StudioPlace[])=>places.find(p=>[p.local,p.name].some(label=>fold(label)===fold(name)));
@@ -471,6 +510,16 @@ export function journeyItem(e:JourneyRow,result:StudioResult,i:number,k:number,p
     images:target?.profile.photos.map(t=>({url:t.url,name:t.caption}))??[],map,
     ...(minutes>0&&{visitTime:{start,minutes}}),journey:{mode,from,to,turn:result.requestId,placeKey:target?.key,basis,end,fare,backup,
       original:[i,k],sources:referenceSources(result.shape.sources,refs)}};
+}
+export function rideItem({leg,index,old,result}:import('./tripBookings').RideOption){
+  // Alternatives are not rows in a daily timetable. They cannot inherit a
+  // timetable's index, fare or geometry from another request.
+  const item=journeyItem(leg,result,-1,index);
+  if(old)item.id=old.id;
+  const j=item.journey!;
+  delete j.original;
+  j.bookingOption=index;
+  return item;
 }
 export function planFromResult(result:StudioResult,previous?:TripPlan,studio?:Studio,keepDays=0):TripPlan{
   const {shape}=result,places=resultPlaces(result);
@@ -623,7 +672,9 @@ export function studioContext(note:KnowledgeNote,mode?:StudioMode,channel?:ChatC
     const area=(last?.result??last?.candidates)?.shape.area;
     const focus=batches.find(t=>!anotherBatch(t.question.trim()));
     return [brief,head&&head!==studio.turns.at(-1)?.question&&'最初想法：'+one(head,950),
-      tripMemory(studio,all),...prior.map(t=>'此前提问：'+one(t.question,160)),
+      ideaItinerary(plan,all,question||studio.turns.at(-1)?.question||''),tripMemory(studio,all),
+      '推荐地点时，餐饮和住宿给具体分店及当地地图常用名。优先满足明确忌口、预算和偏好，结合前后站及空档，避开已订和赶车时段。逐项说明取舍，不虚构偏好、距离、营业或余位。建议时段填原行程的日序和开始时间，无法对应留空。',
+      ...prior.map(t=>'此前提问：'+one(t.question,160)),
       focus&&focus.question!==head&&'上次想看：'+one(focus.question,160),
       area&&'上次推荐范围：'+one(area,95),seen,
       (references||clips)&&'以下仅是参考资料。以本次旅行条件为准，不将资料日期、地点视为出行安排。',references,clips].filter(Boolean).join('\n').slice(0,12000);

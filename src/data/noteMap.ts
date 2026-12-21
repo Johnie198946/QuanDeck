@@ -2,6 +2,8 @@ import type {TravelMode, TravelPhoto} from './travelRoute';
 
 export interface GoogleNotePoint {
   label: string;
+  /** Other exact names of this recommendation. Do not pick a fuzzy first hit. */
+  matchNames?:string[];
   address?: string;
   lat?: number;
   lon?: number;

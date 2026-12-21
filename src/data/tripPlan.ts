@@ -76,6 +76,9 @@ export type TripTarget = 'ideas' | 'days' | 'replace-days' | {dayId:string};
 export function newTripItem(title=''):TripItem {
   return {id:crypto.randomUUID(),title,body:'',images:[]};
 }
+export function newRide():TripItem{
+  return {...newTripItem(),category:'transport',journey:{mode:'train',from:'',to:'',fare:'',turn:'',end:'',backup:'',basis:'plan',sources:[]}};
+}
 export function newTripDay(title=''):TripDay {
   return {id:crypto.randomUUID(),title,items:[]};
 }

@@ -15,33 +15,35 @@ import {plannedVisits,routeArrival} from '../../../src/data/studioSchedule';
 import {publicHours,discoveryOrder,inspirationQuery,subjectCover,nearbyPlaces,placeItem,pointUrl,travelDay,type StudioPlace} from '../../../src/data/travelStudio';
 import {editStudio,openIdeaAlbum} from '../../../src/data/studioStore';
 import {Favorite} from './PlaceFavorite';
+import {placeFit,placeService} from '../../../src/data/tripBookings';
 import {Mark} from './StudioTools';
 import {compactDate} from './Schedule';
-import {Gallery,Picture,useGuide,usePlaceCover} from './Pictures';
+import {Gallery,Picture,PlaceCover,useGuide} from './Pictures';
 import {useStudio,message} from './context';
 
-export function PlaceTile({place}:{place:StudioPlace}){
+export function PlaceTile({place,choose}:{place:StudioPlace;choose?:{label:string;act:()=>void}}){
   const {open,arrange,plan,studio,places}=useStudio();
-  const {photos,loading,fail}=usePlaceCover(place);
   const visit=plannedVisits(plan,place.key)[0];
+  const fit=placeFit(place,studio,plan);
   const pass=!visit?routeArrival(plan,place.key):undefined;
   const camera=!visit&&!pass&&studio.favorites.includes(place.key)?relatedViewpoints(plan,places,place)[0]:undefined;
   const day=visit?.day??pass?.day??camera?.day??-1;
   const date=day>=0?travelDay(plan?.schedule?.startDate,day):'';
   return <article className="qds-tile" data-idea-key={place.key}>
     <button type="button" className="qds-tile-open" aria-label={'查看'+place.name} onClick={()=>open(place)}>
-      <span className={'qds-visual'+(loading?' qds-wave':'')}>
-        <Picture photos={photos} alt={place.name} onFail={fail}/>
-        {photos.length>1&&<small><Icon name="picture" size={12}/>{photos.length}</small>}
+      <PlaceCover place={place} count>
         {day>=0&&<b>{date?compactDate(date,day):'第 '+(day+1)+' 天'} {pass?'途经':camera?.label||'已排'}</b>}
-      </span>
+      </PlaceCover>
       <strong>{place.name}</strong>
-      <span className="qds-meta">{[sceneHint(photos[0],studio.seed),place.region,place.kind].filter(Boolean).join(' · ')}</span>
+      <span className="qds-meta">{[sceneHint(place.profile.photos[0],studio.seed),place.region,place.kind].filter(Boolean).join(' · ')}</span>
+      {fit&&<span className="qds-fit">{fit.label&&<em>{fit.label}</em>}{fit.reason}</span>}
       <span className="qds-summary">{place.summary||place.profile.play||place.profile.intro}</span>
     </button>
     <Favorite place={place}/>
-    <button type="button" className="qds-round qds-add" aria-label={(pass?'添加停留 · ':camera?'查看已排机位 · ':visit?'调整安排':'安排')+place.name}
-      onClick={()=>camera?arrange(camera.item,camera.day):arrange(placeItem(place),pass?.day)}><Icon name={visit||camera?'calendar':'plus'} size={15}/></button>
+    {choose?<button type="button" className="qds-action qds-pick" aria-label={choose.label+' · '+place.name} onClick={choose.act}>
+      {choose.label}<Icon name="chevron-right" size={13}/></button>:
+      <button type="button" className="qds-round qds-add" aria-label={(pass?'添加停留 · ':camera?'查看已排机位 · ':visit?'调整安排':'安排')+place.name}
+        onClick={()=>camera?arrange(camera.item,camera.day):arrange(placeItem(place),pass?.day??fit?.day)}><Icon name={visit||camera?'calendar':'plus'} size={15}/></button>}
   </article>;
 }
 
@@ -143,12 +145,13 @@ export function PlaceSheet({initial,close,photo}:{initial:StudioPlace;close:()=>
     return ()=>{live=false};
   },[note.id,ideas,place.turn,p.id]);
   const cameras=scheduled?[]:relatedViewpoints(plan,places,place);
-  const {photos,guide,loading}=useGuide(place,p.photos.length<5||!p.address);
+  const {photos,guide,loading,issue,retry}=useGuide(place,p.photos.length<5||!p.address);
   const more=nearbyPlaces(place,places,stack.map(s=>s.place.key));
   const box=useRef<HTMLDivElement>(null);
   useLayoutEffect(()=>{if(box.current)box.current.scrollTop=current.top},[current]);
   const back=()=>stack.length>1?set(prev=>prev.slice(0,-1)):close();
-  const restaurant=/餐|料理|美食|咖啡/.test(place.kind),hotel=/酒店|旅馆|住宿|飯店/.test(place.kind),station=/车站|站点|駅/.test(place.kind);
+  const service=placeService(place),restaurant=service==='food',hotel=service==='stay',station=/车站|站点|駅/.test(place.kind);
+  const fit=placeFit(place,studio,plan);
   const address=p.address||guide?.address;
   const personal=visitPin(plan,place.point);
   const feeTitle=restaurant?'人均参考':hotel?'住宿参考':station?'票价':'门票与费用';
@@ -160,13 +163,14 @@ export function PlaceSheet({initial,close,photo}:{initial:StudioPlace;close:()=>
     <header>{stack.length>1&&<button type="button" className="qds-action" onClick={back}><Icon name="chevron-left" size={16}/>返回</button>}
       <strong>{place.name}</strong><Favorite place={place}/><DialogCloseButton label="关闭详情" onClick={close}/></header>
     <div className="qds-dialog-scroll" ref={box} key={place.key}>
-      <Gallery intent={studio.seed} key={place.key} first={initial.key===place.key?photo:undefined} place={place} photos={photos} loading={fetching||loading}/>
+      <Gallery intent={studio.seed} key={place.key} first={initial.key===place.key?photo:undefined} place={place} photos={photos} loading={fetching||loading} issue={issue} retry={retry}/>
       <div className="qds-desc">
         <span className="qds-meta">{[place.region,place.kind,place.local!==place.name?place.local:''].filter(Boolean).join(' · ')}</span>
         <a href={pointUrl(personal||place.point)} target="_blank" rel="noreferrer" className="qds-address"><Icon name="map-pin" size={15}/>{[personal&&'我的坐标',address,place.pinLabel&&'定位点 · '+place.pinLabel].filter(Boolean).join('　')||'在 Google 地图查看位置'}<Icon name="external" size={12}/></a>
         {cameras.map(v=><button key={v.item.id} type="button" className="qds-action" onClick={()=>arrange(v.item,v.day)}>
           <Icon name="calendar" size={15}/>第 {v.day+1} 天 · {cameras.length>1&&v.item.visitTime?.start&&v.item.visitTime.start+' '}{v.item.title} <Icon name="chevron-right" size={14}/>
         </button>)}
+        {fit&&<><h3>推荐理由{fit.label&&' · '+fit.label}</h3><p>{fit.reason}</p></>}
         {play&&<><h3>{playTitle}</h3><p>{play}</p></>}
         {proof&&article&&<details className="qds-sources">
           <summary>{proof.matched?'玩法依据 · 已对照原文':'玩法依据 · 原文待复核'}</summary>
@@ -190,13 +194,13 @@ export function PlaceSheet({initial,close,photo}:{initial:StudioPlace;close:()=>
           {more.map(({place:q,km})=><button type="button" key={q.key} onClick={()=>{
             const top=box.current?.scrollTop||0;
             set(prev=>[...prev.slice(0,-1),{place,top},{place:q,top:0}]);
-          }}><span className="qds-visual"><Picture photos={q.profile.photos} alt={q.name}/></span>
+          }}><PlaceCover place={q}/>
             <b>{q.name}</b><small>直线约 {km>=1?km.toFixed(1)+' km':Math.round(km*1000)+' m'}</small></button>)}
         </div></>}
       </div>
     </div>
     <footer><button type="button" className="qds-action" onClick={()=>{close();locate(place)}}><Icon name="map" size={16}/>地图定位</button>
-      <button type="button" className="qr-primary-action" onClick={()=>arrange(placeItem(place),pass?.day)}><Icon name={scheduled?'pencil':'plus'} size={16}/>{scheduled?'调整安排':pass?'添加停留':cameras.length?'另排一次':'安排到哪天'}</button></footer>
+      <button type="button" className="qr-primary-action" onClick={()=>arrange(placeItem(place),pass?.day??fit?.day)}><Icon name={scheduled?'pencil':'plus'} size={16}/>{scheduled?'调整安排':pass?'添加停留':cameras.length?'另排一次':'安排到哪天'}</button></footer>
   </ModalDialog>;
 }
 

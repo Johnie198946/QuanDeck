@@ -7,6 +7,20 @@ export function replaceVisit(item:TripItem,place:StudioPlace):TripItem{
  return {...replacement,id:item.id,visitTime:item.visitTime,timeLocked:item.timeLocked,
   confirmedBooking:item.confirmedBooking,journey:{...replacement.journey!,from:place.local}};
 }
+
+// Keep personal annotations, but a budget for an unnamed lunch or lodging
+// is not a price quoted by the newly chosen venue.
+export function fillBookingSlot(item:TripItem,place:StudioPlace){
+  if(item.confirmedBooking||item.timeLocked)throw Error('请先解除预订或时间锁定。');
+  const next=replaceVisit(item,place);
+  if(item.body&&(!item.journey?.turn||item.journey.customDetail)){
+    next.body=item.body;
+    next.journey!.customDetail=true;
+  }
+  const previous=item.journey?.personalFare??item.journey?.priorFare;
+  if(previous)next.journey!.priorFare={...previous};
+  return next;
+}
 const normalized=(s?:string)=>s?.normalize('NFKC').toLowerCase().replace(/\s+/g,'')||'';
 const equal=(a?:string,b?:string)=>!!a&&normalized(a)===normalized(b);
 

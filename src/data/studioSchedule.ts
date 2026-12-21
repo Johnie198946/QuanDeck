@@ -141,7 +141,7 @@ export function invalidateService(item:TripItem,keepVisitPrice=false){
       if(!j.customDetail)item.body='班次和换乘待核。';
     }
   }
-  j.basis='plan';delete j.original;delete j.personalFare;delete j.chosenService;delete j.replacement;
+  j.basis='plan';delete j.original;delete j.personalFare;delete j.chosenService;delete j.replacement;delete j.bookingOption;
   if(keep)j.personalFare=keep;
   if(j.mode!=='visit'){
     if(j.fare)j.fare='调整后需重新询价';

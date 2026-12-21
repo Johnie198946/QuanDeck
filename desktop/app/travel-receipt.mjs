@@ -42,7 +42,7 @@ function previewPicks(rest) {
   while(ideas.length<3&&rest.startsWith('[')){
     const fields=[];
     rest=rest.slice(1).trimStart();
-    for(let i=0;i<5;i++){
+    for(let i=0;i<7;i++){
       const match=token.exec(rest);
       if(!match)break;
       fields.push(JSON.parse('"'+match[1]+'"').replace(/[\uD800-\uDBFF]$/,''));

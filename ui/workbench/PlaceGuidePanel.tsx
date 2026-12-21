@@ -93,19 +93,43 @@ function guideIssue(error:unknown) {
 
 const pendingGuides=new Map<string,Promise<GuideCheck>>();
 
-export function loadGuide(place:ReadingPlace,noteId:string|undefined,coverOnly=false) {
-  const key=placeCheckKey(place), identity=JSON.stringify([noteId,key,coverOnly]);
+export function loadGuide(place:ReadingPlace,noteId:string|undefined,coverOnly=false,source:'auto'|'public'|'google'='auto') {
+  const key=placeCheckKey(place), identity=JSON.stringify([noteId,key,place.matchNames,place.openSource,coverOnly,source]);
   const active=pendingGuides.get(identity);
   if(active)return active;
   const work=(async()=>{
     const host=desktopHost();
-    const {label,placeId,address,lat,lon}=place;
-    const point={label,placeId,address,lat,lon};
+    const {label,placeId,address,lat,lon,matchNames}=place;
+    const point={label,placeId,address,lat,lon,matchNames};
     let guide:PlaceGuide|undefined;
     let issue:GuideCheck['issue'];
-    if(host?.googleNoteMapFrame) {
-      try {guide=await readGoogleNoteGuide(route=>host.googleNoteMapFrame!(route),point,AbortSignal.timeout(16000),coverOnly);}
-      catch(error){issue=guideIssue(error);}
+    const google=async()=>{
+      if(!host?.googleNoteMapFrame||source==='public')return;
+      try {return await readGoogleNoteGuide(route=>host.googleNoteMapFrame!(route),point,AbortSignal.timeout(16000),coverOnly);}
+      catch(error){issue=guideIssue(error)}
+    };
+    if(coverOnly&&source!=='google'&&host?.notePlaceGuide&&place.openSource&&!place.placeId&&!place.personalPin&&
+        Number.isFinite(lat)&&Number.isFinite(lon)){
+      // Old saved landmarks often have an independent geotag but no photo.
+      // Give its public lead a head start. Neither a slow map provider nor a
+      // slow encyclopedia should delay a successful match from the other one.
+      const wiki=host.notePlaceGuide({label,lat,lon,wikiOnly:true,coverOnly:true}).catch(()=>undefined);
+      if(source==='public'||!host.googleNoteMapFrame)guide=await wiki;
+      else{
+        let timer:number|undefined;
+        guide=await Promise.race([wiki,new Promise<undefined>(resolve=>{timer=window.setTimeout(resolve,900)})]);
+        window.clearTimeout(timer);
+        if(!guide?.photos.length){
+          const maps=google();
+          guide=await Promise.race([wiki,maps]);
+          if(!guide?.photos.length){
+            const [lead,matched]=await Promise.all([wiki,maps]);
+            guide=lead?.photos.length?lead:matched;
+          }
+        }
+      }
+    }else{
+      guide=await google();
     }
     if(!coverOnly && host?.notePlaceGuide && !(guide?.summary && guide.photos.length>=3)) {
       const wiki=await host.notePlaceGuide({...point,lat:guide?.lat??lat,lon:guide?.lon??lon,wikiOnly:!!host.googleNoteMapFrame}).catch(()=>undefined);

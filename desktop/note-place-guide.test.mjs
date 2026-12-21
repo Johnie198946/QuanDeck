@@ -112,6 +112,47 @@ test('the list fallback requests one thumbnail without triggering a full Google 
   assert.match(media[0],/photo_1\/media\?maxWidthPx=600/);
   assert.deepEqual(guide.photos.map(p=>p.credit),['Photographer 1']);
 });
+test('existing ideas retry one expired reference and keep every contributor on the matched Thai place',async()=>{
+  const from={label:'ร้านตัวอย่าง',address:'เมืองตัวอย่าง',matchNames:['示例小馆','https://unused.example','x']};
+  const query=noteMapRequest({mode:'walking',from,purpose:'guide',coverOnly:true});
+  assert.deepEqual(query.from.matchNames,['示例小馆']);
+  const entry={displayName:{text:'示例小馆'},photos:[1,2,3].map(i=>({name:'places/store/photos/p'+i,
+    authorAttributions:[{displayName:'A'},{displayName:'B'}]}))};
+  const media=[];
+  const guide=await googlePlaceGuide(query.from,async (url,fields,body)=>{
+    if(body){
+      assert.equal(body.languageCode,'th');
+      assert.equal(body.textQuery,from.label+' '+from.address);
+      return {places:[entry]};
+    }
+    media.push(url);
+    if(media.length===1)throw Error('expired');
+    return {photoUri:'https://lh3.googleusercontent.com/cover'};
+  },matchGooglePlace,true);
+  assert.equal(media.length,2);
+  assert.deepEqual(guide.photos.map(p=>p.credit),['A、B']);
+  assert.equal(matchGooglePlace(query.from,[entry,entry]),undefined);
+  assert.equal(matchGooglePlace(query.from,[{displayName:{text:'示例小馆机场分店'}}]),undefined);
+  assert.equal(matchGooglePlace(query.from,[{displayName:{text:from.label.replace('้','')}}]),undefined);
+  assert.equal(matchGooglePlace({...query.from,lat:15,lon:100},[{...entry,location:{latitude:17,longitude:100}}]),undefined);
+});
+test('public covers require a geotag and a matching lead for abbreviated temple names, never a branch redirect',async()=>{
+  const label='Wat Sample Ratchawararam Ratchawaramahawihan';
+  const place={label,wikiOnly:true,coverOnly:true,lat:15,lon:100};
+  const page={title:'Wat Sample',pageimage:'Example.jpg',extract:label+' is a temple.',
+    thumbnail:{source:'https://upload.wikimedia.org/wikipedia/commons/a/ab/Example.jpg'},coordinates:[{lat:15.0001,lon:100}]};
+  const guide=(input,overrides={})=>createPlaceGuide(async raw=>{
+    assert.equal(new URL(raw).hostname,'en.wikipedia.org');
+    const record={...page,...overrides};
+    return Response.json({query:{redirects:[{from:input.label,to:record.title}],pages:[record]}});
+  })(input);
+  const hit=await guide(place);
+  assert.equal(hit.photos[0].url,page.thumbnail.source);
+  assert.match(hit.photos[0].source,/commons\.wikimedia\.org\/wiki\/File%3AExample.jpg/);
+  for(const bad of [{coordinates:[]},{coordinates:[{lat:15.1,lon:100}]},{extract:'A different branch.'},
+    {thumbnail:{source:'https://photos.example.org/photo.jpg'}}])await assert.rejects(guide(place,bad));
+  await assert.rejects(guide({...place,label:'Blue Store Central'},{title:'Blue Store',extract:'Blue Store Central is a branch.'}));
+});
 test('one failed photo does not hide the remaining Google gallery or its individual credits', async()=>{
   const media=[];
   const references=Array.from({length:12},(_,i)=>({name:'places/Site_id/photos/photo_'+i,

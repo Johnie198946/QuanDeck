@@ -19,6 +19,39 @@ function photoKey(src) {
 }
 const attrs = tag=>Object.fromEntries([...tag.matchAll(/([\w:-]+)\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'<>]+))/g)]
   .map(m=>[m[1].toLowerCase(),plain(m[2]||m[3]||m[4])]));
+// Only a single, explicitly labelled reservation anchor on the matched
+// venue page can be offered as an action. No guessing paths or form posts.
+export function reservationLink({html,page}={},kind='',names=[]){
+  if(!html||!publicLink(page))return;
+  const dining=eatery.test(kind)||/甜品|甜点|茶馆|小吃|美食|烘焙|bistro|bakery|dining/i.test(kind);
+  if(!dining&&!/住宿|旅馆|酒店|旅館|ホテル|宾馆|民宿|客栈|度假村|hotel|inn|ryokan|resort/i.test(kind))return;
+  const origin=new URL(page).origin;
+  const identity=names.map(normalize).filter(name=>name.length>=3);
+  const subject=raw=>identity.includes(normalize(raw));
+  const merchant=new URL(page).hostname.split('.').some(subject);
+  const links=new Set();
+  const content=html.replace(/<!--[\s\S]*?-->|<(script|style|template|aside|footer)\b[^>]*>[\s\S]*?<\/\1>/gi,'');
+  const site=merchant||[...content.matchAll(/<meta\b[^>]{1,2048}>/gi)].some(([tag])=>{
+    const meta=attrs(tag);
+    return meta.property==='og:site_name'&&subject(meta.content);
+  });
+  for(const [,tag,body] of content.matchAll(/<a\b([^>]{1,2048})>([\s\S]{1,800}?)<\/a\s*>/gi)){
+    const a=attrs(tag);
+    const label=plain(body)||a['aria-label']||a.title;
+    if(!label||! /^(?:book(?: now| (?:a |your )?(?:table|room|stay))?|reserve(?: now| (?:a |your )?(?:table|room|stay))?|(?:table |room )?reservations?|make a reservation|(?:在线|立即|前往)?(?:预订|预定|订座|订房|预约|預訂|訂位|訂房|預約)|ご予約|宿泊予約|席を予約|จองโต๊ะ|จองห้องพัก)$/i.test(label))continue;
+    if((dining?/room|stay|订房|訂房|宿泊|ห้องพัก/i:/table|订座|訂位|席を|โต๊ะ/i).test(label))continue;
+    if(!a.href||a.href.includes('#')||a.href.includes('?')||/\bsponsored\b/i.test(a.rel||''))continue;
+    const url=absolute(a.href,page);
+    if(!url||url===page)continue;
+    const dest=new URL(url);
+    if(dest.origin!==origin||dest.pathname==='/'||/(?:redirect|outbound|checkout|payment|cancel|logout|%2f|%3a)/i.test(dest.pathname))continue;
+    let path;
+    try{path=decodeURIComponent(dest.pathname)}catch{continue}
+    if(!site&&!path.split('/').some(subject))continue;
+    links.add(url);
+  }
+  if(links.size===1)return {url:[...links][0],source:page};
+}
 // A guide can show only the sign at the trailhead. Follow the publisher's
 // own conditions / gallery page and one matching seasonal archive, never a
 // generic image-search result or a link carrying query parameters.
