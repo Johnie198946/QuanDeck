@@ -132,6 +132,12 @@ WorkReports 的日报由 dailyWorkReport 汇总公开回复、个人进展、交
 
 常规动作沿用 `src/index.css` 的 `.qd-btn` 主操作、次操作及小尺寸变体。纯图标按钮使用原生 button 并给出可读名称，工具栏选择状态使用 `aria-pressed`，展开控件使用 `aria-expanded`。统一的图标式关闭入口是 `DialogCloseButton`，它提供 `type="button"`、`data-qd-dismiss` 和命名，由宿主传入关闭语义、尺寸及原样式。现有动画接入 `src/components/ui/pressMotion.ts`。
 
+## 项目文件夹的入口
+
+「我的设置 → 数据管理」复用设置行展示项目文件夹。路径按钮打开父目录，选择按钮调用系统选择器。取消保持原设置，错误留在本行。项目设置和笔记派工通过 `useProjectFolder` 读取同一项目的实际路径，区分默认目录和手选的任务工作目录。选择、打开和重选均支持键盘。
+
+桌面导出统一调用 `saveProjectDocument`，传项目 ID、文档标题、格式和正文，主进程返回实际路径。保存失败时保留可重试的内容并显示原因。浏览器预览保留标准下载行为。交互回归见 `tests/project-folders.native.mjs` 和 `tests/work-arrangement.browser.mjs`。
+
 ## 弹窗与编辑
 
 笔记和项目对话中的工具授权由发起窗口的 `AgentQuestions` 排队展示。请求说明、命令和规则作为纯文本展示，长内容放入可展开的滚动区域，操作按钮与详情分开。初始焦点落在关闭按钮，Esc 和关闭均不授予权限。源端撤销某条请求时只移除对应的弹窗或排队项。回归见 `tests/agent-approval.browser.mjs`。

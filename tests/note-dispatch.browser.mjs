@@ -1013,7 +1013,7 @@ try {
     await profileDialog.getByText(method,{exact:false}).waitFor();
     const dispatch=profileDialog.getByRole('button',{name:'创建并发送',exact:true});
     const directory=profileDialog.getByRole('group',{name:'工作文件夹'});
-    await directory.getByText('自动创建空文件夹').waitFor();
+    await directory.getByText('按项目名自动创建文件夹').waitFor();
     assert.equal(await directory.getByRole('checkbox',{name:'本次要修改已有产品源码'}).count(),0);
     if (profileKind==='application') await profilePage.screenshot({path:path.join(output,'new-project.png'),animations:'disabled'});
     // Existing source directories can still be chosen explicitly before the first dispatch.

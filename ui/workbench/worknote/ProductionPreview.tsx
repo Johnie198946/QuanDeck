@@ -13,6 +13,8 @@ import {readPaper} from '../../../src/data/workPaper';
 import {generalReview} from '../../../src/data/workEditions';
 import type {ChatDraft} from './Chat';
 import {message} from './Projects';
+import {desktopHost} from '../../../src/integration/desktop';
+import {saveProjectDocument} from '../../../src/integration/projectDocuments';
 
 export type ProductionReview={changed:(note:KnowledgeNote)=>void;ask:(value:ChatDraft)=>void};
 export function ProductionPreview({note,html,markdown,ready,status,close,review}:{
@@ -42,9 +44,20 @@ export function ProductionPreview({note,html,markdown,ready,status,close,review}
     else review.ask({action:'talk',decision:{reuse:false},text:'请逐条分析刚才的成品批注，给出修改意见和理由。引用可能跨段或涉及图表，请先定位并核对。',feedback:proof.id});
   });
   const finish=()=>void run(async()=>{
-    const saved=await archiveCopy(api,copy,text);
+    let name = '';
+    const saved=await archiveCopy(api,copy,text,file=>{name=file.name;});
     review.changed(saved);close();
-    toast('已归档到本篇笔记，可在归档版本中下载。');
+    if(!name || !desktopHost()?.saveProjectDocument) {
+      toast('已归档到本篇笔记，可在归档版本中下载。');
+      return;
+    }
+    try {
+      const path=await saveProjectDocument({projectId:saved.studio?.work?.owner?.project,
+        title:name.slice(0,name.lastIndexOf('.')),format:plan.brief.format,text});
+      toast('已归档并保存到 '+path);
+    }catch(error){
+      toast('笔记已归档，文件副本保存失败。'+message(error)+' 可从归档版本重新下载。','error');
+    }
   });
   return createPortal(<ModalDialog className="qdw-publication qdw-proof" aria-label="成品校对" busy={busy} onDismiss={close}>
     <HtmlAnnotationContext.Provider value={{marks,add:annotate,remove:annotate,readOnly:busy||!ready}}>

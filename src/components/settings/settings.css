@@ -31,6 +31,11 @@
 .qd-setting-feedback { overflow-wrap: anywhere; }
 .qd-setting-row { display: flex; align-items: center; gap: 16px; min-height: 72px; padding: 16px 0; border-bottom: 1px solid var(--qd-line-soft); }
 .qd-setting-row > :first-child { flex: 1; min-width: 0; }
+.qd-project-folders { margin-bottom:16px; }
+.qd-project-folders .qd-folder-path { display:inline-flex; align-items:center; max-width:100%; gap:6px; margin-top:8px; text-align:left; }
+.qd-folder-path span { overflow-wrap:anywhere; user-select:text; }
+.qd-folder-path svg { flex:none; }
+.qd-project-folders p[role="alert"] { color:var(--qd-error); }
 .qd-setting-row strong, .qd-setting-row > span { font-size: var(--qd-type-meta, 13px); font-weight: 500; }
 .qd-setting-row .qd-btn { flex-shrink: 0; font-size: var(--qd-type-caption, 12px); }
 .qd-setting-intro { align-items: flex-start; padding-top: 0; }

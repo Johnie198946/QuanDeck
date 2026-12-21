@@ -100,7 +100,9 @@ export async function probeCodexSystemConnection(connection, { initializeRuntime
   } finally { await rpc?.close(connection.tool === 'dsh' ? 'shutdown' : undefined); await rm(cwd, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 }); }
 }
 
-export function createSystemAssistant({ markdownContext, getConnection, getCodexApprovalMode = () => undefined, initializeRuntime, runtimeInvocation, commandInvocation, spawnProcess, sdk: providedSdk, modelConfigDirectory, onModelFallback, initialNoteThreads, saveNoteThreads } = {}) {
+export const projectFileInstructions = 'QuanDeck 文件保存设置：若本次需要生成 HTML 汇报或其他文件，请直接保存在当前工作目录（.）中，配套资源也放在这里。禁止在系统下载目录（Downloads）创建文件夹或写入文件。遇到保存问题请说明原因，不要自行改换位置。';
+
+export function createSystemAssistant({ getConversationDirectory, markdownContext, getConnection, getCodexApprovalMode = () => undefined, initializeRuntime, runtimeInvocation, commandInvocation, spawnProcess, sdk: providedSdk, modelConfigDirectory, onModelFallback, initialNoteThreads, saveNoteThreads } = {}) {
   const requests = new Map(), active = new Map(), blockedProjects = new Set();
   const travel = createTravelPreparation({initializeRuntime,commandInvocation,spawnProcess,getConnection});
   const cleanups = new Set();
@@ -112,7 +114,7 @@ export function createSystemAssistant({ markdownContext, getConnection, getCodex
     if (liveDsh.get(key) !== entry) return;
     liveDsh.delete(key);
     const pending = {projectId:entry.projectId, promise:entry.rpc.close('shutdown')
-      .finally(() => rm(entry.cwd, {recursive:true,force:true,maxRetries:5,retryDelay:100}))};
+      .finally(entry.cleanup)};
     cleanups.add(pending);
     pending.promise.finally(()=>cleanups.delete(pending)).catch(()=>{});
     return pending.promise;
@@ -166,7 +168,6 @@ export function createSystemAssistant({ markdownContext, getConnection, getCodex
     const research = input.projectResearch === true && (plainAnswer || input.kind === 'integration');
     const files = research && input.tool === 'codex' && input.projectId === projectFiles?.projectId ? projectFiles : undefined;
     const fileAccess = {available:!!files, files:[], listCalls:0};
-    const fileScope = files && createHash('sha256').update(JSON.stringify([files.directory,files.tools])).digest('hex');
     const noteLinks = selection && Array.isArray(input.noteLinks)
       ? input.noteLinks.slice(0, 12).map(agentWebUrl).filter(Boolean) : [];
     const codexWeb = input.tool === 'codex' && (agentSearch || noteLinks.length > 0);
@@ -214,6 +215,13 @@ export function createSystemAssistant({ markdownContext, getConnection, getCodex
     // Concurrent questions receive the same scoped prompt but must not resume,
     // replace, or clean up the primary provider session while it is still in use.
     const chatKey = isChat ? projectChatKey(input) : parallelSelection ? undefined : selectedKey;
+    // Resolve only on the trusted desktop side, after request validation.
+    // Background jobs, probes and one-off travel lookups keep isolated scratch space.
+    const output = relay && getConversationDirectory && (!standalone(input) || input.workspaceChat || input.noteThread?.scopedWriting === true)
+      ? await getConversationDirectory(input) : undefined;
+    userSignal?.throwIfAborted();
+    const fileScope = (files || output) && createHash('sha256')
+      .update(JSON.stringify([files?.directory,files?.tools,...(output ? [output] : [])])).digest('hex');
     const binding = chatKey && noteThreads.get(chatKey);
     // A new directory or changed tool schema must not reopen the old thread,
     // even after a cold start. Keep the prior binding until a new turn is accepted.
@@ -235,20 +243,26 @@ export function createSystemAssistant({ markdownContext, getConnection, getCodex
     if (resumable) { noteThreads.delete(thread.parentRequestId); saveBindings(); }
     let resumeId = savedChat?.sourceSessionId ?? (resumable ? previous.sourceSessionId : undefined);
     let replayed = !!thread?.history && !resumeId && !scopeChanged;
-    // Claude and DSH scope persisted conversations to their working location. Use a stable,
-    // isolated name, never the user's repository, and clean its temporary files between turns.
+    // Provider threads are scoped to the resolved directory as well as their note.
     const workspaceId = savedChat?.workspaceId ?? (chatKey ? randomUUID() : undefined);
     const base = modelConfigDirectory ? path.dirname(modelConfigDirectory) : tmpdir();
-    const travelRequest = relay && selection && input.projectId==='personal-knowledge' &&
+    const travelRequest = !output && relay && selection && input.projectId==='personal-knowledge' &&
       !resumeId && !files && !images && !input.workspaceChat && original.tool==='codex';
     const quickIdeas = travelRequest && thread?.channel==='travel-ideas';
     const presentation = travelRequest && thread?.channel==='studio-intent';
     const dayDraft = travelRequest && thread?.channel==='itinerary-draft';
     const prepared = (quickIdeas || dayDraft) && travel.take(original);
-    const cwd = chatKey ? path.join(base,(isChat ? 'quandeck-project-chat-' : 'quandeck-note-selection-') + workspaceId) :
-      prepared?.cwd ?? await mkdtemp(path.join(tmpdir(), 'quandeck-system-ai-'));
-    if (chatKey) await mkdir(cwd, {recursive:true, mode:0o700});
-    if (shuttingDown || blockedProjects.has(input.projectId) || sourceNoteIds.some(id=>deletedNotes.has(id))) { await rm(cwd, {recursive:true,force:true}); throw error('SYSTEM_INTERRUPTED', '应用正在退出，系统任务已停止'); }
+    // Cleanup captures ONLY an internally allocated scratch path. Neither the
+    // pool nor any cancellation/exit handler may remove a project directory.
+    const scratch = output ? undefined : chatKey
+      ? path.join(base,(isChat ? 'quandeck-project-chat-' : 'quandeck-note-selection-') + workspaceId)
+      : prepared?.cwd ?? await mkdtemp(path.join(tmpdir(), 'quandeck-system-ai-'));
+    const cleanupDirectory = async () => {
+      if (scratch) await rm(scratch, {recursive:true,force:true,maxRetries:5,retryDelay:100});
+    };
+    const cwd = output ?? scratch;
+    if (chatKey && scratch) await mkdir(scratch, {recursive:true, mode:0o700});
+    if (shuttingDown || blockedProjects.has(input.projectId) || sourceNoteIds.some(id=>deletedNotes.has(id))) { await cleanupDirectory(); throw error('SYSTEM_INTERRUPTED', '应用正在退出，系统任务已停止'); }
     const connection = { ...original, projectPath: cwd };
     let restoredProject = false, codexEntry, accountChanged=false, received=false;
     let tokenBase=0,threadTokens;
@@ -294,6 +308,7 @@ export function createSystemAssistant({ markdownContext, getConnection, getCodex
         abort.signal.throwIfAborted();
         if(excerpt)text=excerpt+'\n\n'+text;
       }
+      if (output) text = projectFileInstructions + '\n\n' + text;
       sentPrompt = text;
       return text;
     };
@@ -468,7 +483,11 @@ export function createSystemAssistant({ markdownContext, getConnection, getCodex
         const completed = new Promise((resolve, fail) => { settle=resolve; reject=fail; });
         completed.catch(()=>{});
         sourceSessionId = resumeId || `quandeck-system-${randomUUID()}`;
-        const cached = chatKey && liveDsh.get(chatKey);
+        let cached = chatKey && liveDsh.get(chatKey);
+        if (cached && (scopeChanged || cached.cwd !== cwd)) {
+          await closeDsh(chatKey,cached);
+          cached = undefined;
+        }
         const handlers = {
           onRequest: request => { if(relay) return void requestApproval(request).catch(reject); rpc?.reject(request.id, '系统请求禁止工具与权限操作'); const failure=error('SYSTEM_TOOL_POLICY','系统请求不允许工具操作'); reject(failure); stop(failure); },
           onExit: () => { if(!closed) reject(error('SYSTEM_PROVIDER_FAILED','系统请求源进程中断')); },
@@ -495,7 +514,7 @@ export function createSystemAssistant({ markdownContext, getConnection, getCodex
         } else {
           const prepared = relay ? {} : await prepareDshSystem(original, cwd, systemPrompt, {runtimeInvocation, commandInvocation, signal:abort.signal, modelConfigDirectory, persistent:!!chatKey});
           abort.signal.throwIfAborted();
-          const entry = {projectId:input.projectId, sessionId:sourceSessionId, cwd, handlers};
+          const entry = {projectId:input.projectId, sessionId:sourceSessionId, cwd, cleanup:cleanupDirectory, handlers};
           rpc = await initializeRuntime(connection, {commandInvocation, spawnProcess, modelConfigDirectory,
             resuming:!chatKey && !!resumeId, dshPatch:prepared.patchPath, dshDefaults:prepared.defaults,
             onClient:client=>{rpc=client;if(abort.signal.aborted) void client.close('shutdown').catch(()=>{});},
@@ -706,10 +725,10 @@ export function createSystemAssistant({ markdownContext, getConnection, getCodex
       // recommendation or one itinerary segment can claim it exactly once.
       abort.signal.throwIfAborted();
       if(!warm&&relay&&chatKey&&original.binary){
-        codexEntry=await conversations.acquire({key:chatKey,original,cwd,resumeId,projectId:input.projectId,
+        codexEntry=await conversations.acquire({key:chatKey,original,cwd,cleanup:cleanupDirectory,resumeId,projectId:input.projectId,
           scope:[fileScope,files?.tools,approvalMode],handlers,signal:abort.signal,connect:async callbacks=>{
             // An invalidated idle instance has already released this directory.
-            await mkdir(cwd,{recursive:true,mode:0o700});
+            if (scratch) await mkdir(scratch,{recursive:true,mode:0o700});
             abort.signal.throwIfAborted();
             return initializeRuntime(connection,callbacks);
           }});
@@ -834,7 +853,7 @@ export function createSystemAssistant({ markdownContext, getConnection, getCodex
         const cleanup = async () => {
           if (dshEntry && liveDsh.get(chatKey) === dshEntry) return closeDsh(chatKey,dshEntry);
           try { await rpc?.close(connection.tool === 'dsh' ? 'shutdown' : undefined); }
-          finally { await rm(cwd, {recursive:true,force:true,maxRetries:5,retryDelay:100}); }
+          finally { await cleanupDirectory(); }
         };
         if (input.kind === 'note-question' && !selectedKey && completedModel) {
           const pending = {projectId:input.projectId, promise:cleanup()};

@@ -135,6 +135,8 @@ export interface DesktopHost extends AssistantQuestionBridge, MapBridge {
   discussionDirectory?(projectId: string, action: 'read'|'choose'|'clear'): Promise<string | null>;
   markdownVault?(action:'choose'|'status'|'refresh'|'disconnect'|'automatic'|'path'|'preview',value?:boolean|string|{path:string;automatic:boolean}):Promise<VaultStatus>;
   saveMarkdownTask?(projectId:string,taskId:string,itemId?:string):Promise<{saved:number;existing:number}>;
+  projectFolder?(action:'status'|'choose'|'open',projectId?:string):Promise<{root:string;custom:boolean;directory?:string;automatic?:boolean}|null>;
+  saveProjectDocument?(input:import('./projectDocuments').ProjectDocument):Promise<string>;
   chooseDirectory(): Promise<string | null>;
   cancelNoteCover?(): Promise<void>;
   chooseNoteCover?(): Promise<{name:string; type:string; bytes:Uint8Array<ArrayBuffer>} | null>;

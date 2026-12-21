@@ -22,8 +22,12 @@ const home=page.locator('.qds-start.compact'),input=home.getByLabel('写下想�
 const install=async()=>{
   await page.evaluate(({key,base})=>{
     if(window.quandeckDesktop)throw Error('Use an isolated test profile');
-    window.sent=[];window.copies=[];
+    window.sent=[];window.copies=[];window.projectFiles=[];
     window.quandeckDesktop={
+      saveProjectDocument:async input=>{
+        window.projectFiles.push(input);
+        return '/fixture/'+input.title+'.'+input.format;
+      },
       readKnowledge:async()=>localStorage.getItem(key),
       compareKnowledge:async(before,after)=>{
         if(localStorage.getItem(key)!==before)return false;
@@ -150,6 +154,11 @@ try{
   assert.match(file.name,/\.html$/);
   const work=(await notes())[0].studio.work;
   assert.equal(work.production.editions[0].tasks.length,3);
+  const exported=await page.evaluate(()=>window.projectFiles);
+  assert.equal(exported.length,1);
+  assert.equal(exported[0].projectId,work.owner.project);
+  assert.equal(exported[0].text,file.text);
+  assert.equal(exported[0].title+'.'+exported[0].format,file.name);
   assert.equal(work.production.feedback.length,1);
   await button('批注记录').click();
   await dialog('成品批注记录').getByText(/请改成联调已经开始/).waitFor();

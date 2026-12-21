@@ -169,7 +169,14 @@ export async function askWorkspaceChat(input,{connection,signal,readKnowledge,pr
     '本轮来源 '+JSON.stringify(input.records.map((text,i)=>[i+1,text])),
     '用户本次原话',input.question,
   ].filter(Boolean).join('\n\n');
-  const request={...questionRequest({kind:'note-question',projectId:'personal-knowledge',connection,
+  // Only an explicit originating project sets the working directory. Mentioned
+  // projects and records in a cross-project search do not grant it ownership.
+  const origin=input.originProjectId;
+  if(origin!==undefined){
+    const owner=string(origin,500)&&origin&&project(origin)?.project;
+    if(!owner||owner.id!==origin||owner.deletedAt)throw Error('发起对话的项目已移除，请重新选择。');
+  }
+  const request={...questionRequest({kind:'note-question',projectId:origin??'personal-knowledge',connection,
     requestId:input.requestId,prompt,agentRelay:true,noteThread:{noteId:'workspace-'+input.requestId,
       selectionSession:true,sourceNoteIds:input.notes.map(n=>n.id)}}),workspaceChat:true};
   progress?.('accepted');

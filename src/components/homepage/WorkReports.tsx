@@ -5,7 +5,7 @@ import {deliveryReview, reviewProjects, showsProgress, taskCount, visibleReportR
 import {ClaimDetail, type OpenEvidence} from './ReportClaim';
 import {NoteExcerpt} from '../knowledge/NoteExcerpt';
 import {useReportBrief} from './useReportBrief';
-import {downloadReport} from './downloadReport';
+import {saveProjectDocument} from '../../integration/projectDocuments';
 import {dailyNextSteps, reviewHtml} from './reviewExport';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { KnowledgeNote } from '../../data/knowledgeNotes';
@@ -59,7 +59,7 @@ function loadDraft(key: string): Draft {
 function escapeHtml(text: string) {
   return text.replace(/[&<>"']/g, value => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[value]!);
 }
-function exportReport(title: string, range: string, draft: Draft, facts: ReportFact[], includeSources: boolean, charts: string, review: string) {
+function monthlyReportHtml(title: string, range: string, draft: Draft, facts: ReportFact[], includeSources: boolean, charts: string, review: string) {
   const html = '<!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>' +
     escapeHtml(title) + '</title><style>body{color:#111111;margin:48px auto;padding:0 22px;max-width:780px;font:16px/1.7 system-ui}h2{border-top:1px solid #ddd;padding-top:16px}p{white-space:pre-wrap;overflow-wrap:anywhere}.qr-report-chart{margin:12px 0;border:1px solid #ddd;padding:10px 16px;border-radius:10px}.qr-report-bar{display:grid;grid-template-columns:1fr 2fr auto;gap:10px}.qr-report-bar meter{width:100%}.qr-report-distribution{display:flex;align-items:center;gap:16px}.qr-report-donut{display:grid;place-items:center;width:80px;height:80px;border-radius:50%;flex:none}.qr-report-donut::before{content:"";width:55px;height:55px;background:white;border-radius:50%}.qr-report-fish{width:100%;font-size:15px}@media print{article,.qr-report-chart{break-inside:avoid}.qr-report-donut{print-color-adjust:exact}}</style><h1>' +
     escapeHtml(title) + '</h1><p>' + escapeHtml(range) + '</p>' +
@@ -71,7 +71,7 @@ function exportReport(title: string, range: string, draft: Draft, facts: ReportF
         '</strong><p>' + row.date + ' · ' + kindLabels[row.kind] + (row.version ? ' · v' + row.version : '') +
         (includeSources && row.detail ? '\n' + escapeHtml(row.detail) : '') + '</p></article>').join('') : '';
     }).join('') + (charts ? '<h2>数据图表</h2>' + charts : '') + '</html>';
-  downloadReport(title, html);
+  return html;
 }
 
 interface Props {
@@ -237,6 +237,8 @@ function ReportBody({ storageId, chatDraft, period, title, range, start, end, th
   const [editing, edit] = useState(!!incoming&&!draft.finalizedAt);
   const [share, setShare] = useState(false);
   const [exportNames, setExportNames] = useState(false);
+  const [exporting, setExporting] = useState(false);
+  const [savedPath, setSavedPath] = useState('');
   const [error, setError] = useState('');
   const chartSection = useRef<HTMLElement>(null);
   const rows = useMemo(() => {
@@ -342,6 +344,7 @@ function ReportBody({ storageId, chatDraft, period, title, range, start, end, th
       </div>
     <article role="tabpanel" aria-labelledby={'qr-tab-' + period} id="qr-report-panel" className="qr-report-panel">
     {error && <p role="alert">{error}</p>}
+    {savedPath && <p role="status">已保存到 {savedPath}</p>}
     {delta&&delta.total>0&&<details className="qr-report-delta">
       <summary>定稿后有 {delta.total} 条变化<span>{[delta.added.length?'新增 '+delta.added.length:'',delta.changed.length?'更新 '+delta.changed.length:'',delta.removed?'不可用 '+delta.removed:''].filter(Boolean).join(' · ')}</span></summary>
       {[...delta.added,...delta.changed].slice(0,12).map(f=><button type="button" key={f.id} onClick={e=>showRecords([f],e.currentTarget)}>
@@ -352,31 +355,40 @@ function ReportBody({ storageId, chatDraft, period, title, range, start, end, th
         if(save({...draft,finalizedAt:undefined,factIds:undefined,weeklyThrough:undefined})){setShare(false);edit(true)}
       }}><Icon name="pencil" size={14}/>按最新记录修订</button>
     </details>}
-    {share && <form className="qr-report-export" aria-label="HTML 导出选项" onSubmit={event => {
+    {share && <form className="qr-report-export" aria-label="HTML 导出选项" onSubmit={async event => {
       event.preventDefault();
+      if (exporting) return;
       const options = new FormData(event.currentTarget);
+      let html: string;
       if (daily) {
-        downloadReport(title + ' ' + range, dailyReportHtml(range, daily, dayDraft, options.has('sources'),
-          reviewHtml(period, projects, claims, escapeHtml)));
+        html = dailyReportHtml(range, daily, dayDraft, options.has('sources'),
+          reviewHtml(period, projects, claims, escapeHtml));
       } else if (weekly) {
         const includedCards = weekly.cards.filter(card => draft.weeklyFeedback?.[card.kind] !== 'ignored');
-        downloadReport(title + ' ' + range, weeklyReportHtml(range, reportEnd, end,
+        html = weeklyReportHtml(range, reportEnd, end,
           { ...draft, summary: options.has('behavior') ? summary : draft.summary },
           { ...weekly, cards: includedCards }, rows, {
             names: options.has('names'), behavior: options.has('behavior'), excerpts: options.has('sources'),
-          }, options.has('names') && options.has('behavior') ? reviewHtml(period, projects, claims, escapeHtml, shifts) : ''));
+          }, options.has('names') && options.has('behavior') ? reviewHtml(period, projects, claims, escapeHtml, shifts) : '');
       } else {
         const charts = [...(chartSection.current?.querySelectorAll('.qr-report-chart') ?? [])].map(chart => chart.outerHTML).join('');
-        exportReport(title + ' ' + range, range, { ...draft, summary }, rows, options.has('sources'), charts, reviewHtml(period, projects, claims, escapeHtml));
+        html = monthlyReportHtml(title + ' ' + range, range, { ...draft, summary }, rows, options.has('sources'), charts, reviewHtml(period, projects, claims, escapeHtml));
       }
-      setShare(false);
+      const first = admitted[0]?.project;
+      const projectId = first && admitted.every(row => row.project === first) ? first : undefined;
+      setExporting(true); setSavedPath(''); setError('');
+      try {
+        setSavedPath(await saveProjectDocument({title:title+' '+range,format:'html',text:html,projectId}));
+        setShare(false);
+      } catch (reason) { setError(reason instanceof Error ? reason.message : '汇报保存失败。'); }
+      finally { setExporting(false); }
     }}>
       {weekly && <>
         <label><input type="checkbox" name="names" checked={exportNames} onChange={event => setExportNames(event.currentTarget.checked)}/> 包含项目、任务名称和汇报正文</label>
         <label><input type="checkbox" name="behavior"/> 包含行为图表与建议</label>
       </>}
       <label><input type="checkbox" name="sources" disabled={!!weekly && !exportNames}/> 包含证据摘录</label>
-      <button type="submit">下载报告</button>
+      <button type="submit" disabled={exporting}>下载报告</button>
     </form>}
     {editing && !draft.finalizedAt && <form className="qr-report-editor" onSubmit={event => {
       event.preventDefault();

@@ -1,7 +1,7 @@
 .qow-browser{overflow:hidden;border-radius:18px;border:1px solid var(--qs-line);background:var(--qs-surface);box-shadow:0 6px 24px #19261508}
 .qow-browser>header{display:flex;align-items:center;padding:12px 18px;gap:9px;color:var(--qs-muted);background:var(--qs-soft)}
 .qow-browser>header strong{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:13px;font-weight:510}
-.qow-browser>header a{margin-left:auto;text-decoration:none;font-size:13px;font-weight:610;white-space:nowrap;color:var(--qs-ink)}
+.qow-browser>header button{cursor:pointer;margin-left:auto;text-decoration:none;font-size:13px;font-weight:610;white-space:nowrap;color:var(--qs-ink)}
 .qow-browser>.qd-html-reader{display:grid;align-items:center;grid-template-columns:1fr auto}
 .qow-browser .qd-html-tools{border:0;padding:4px 10px;grid-column:1}
 .qow-browser .qd-html-tools button{border-radius:99px;padding:6px 10px}

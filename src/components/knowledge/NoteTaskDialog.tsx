@@ -6,6 +6,7 @@ import { MethodSuggestions } from '../../../ui/workbench/MethodSuggestions';
 import { deliverCanvasMaterials } from '../../data/canvasTaskMaterials';
 import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import { createPortal } from 'react-dom';
+import { useProjectFolder } from '../settings/ProjectFolderSettings';
 import { NoteDispatchDirectory } from './NoteDispatchDirectory';
 import { NoteResultContinuation, useNoteContinuation } from './NoteResultContinuation';
 import { dispatchSourceKey, type NoteSourceRef } from '../../data/noteTaskSource';
@@ -152,7 +153,9 @@ export function NoteTaskDialog({ source, onDispatched, onOpenTask, onClose }: { 
   const missingAgent = !available.size;
   const [directory, setDirectory] = useState('');
   const connectedDirectory = target?.runtimeConnections?.[agentId]?.projectPath;
-  const assignedDirectory = target?.project.workspacePath || connectedDirectory;
+  const projectFolder = useProjectFolder(target?.project.id);
+  const assignedDirectory = projectFolder?.location?.automatic ? projectFolder.location.directory :
+    projectFolder?.issue ? undefined : target?.project.workspacePath || connectedDirectory;
   const canSelectDirectory = !!agentId && !!host?.chooseDirectory;
   const folderScope = useRef('');
   folderScope.current = JSON.stringify([projectId,agentId]);
@@ -420,7 +423,7 @@ export function NoteTaskDialog({ source, onDispatched, onOpenTask, onClose }: { 
   }
 
   const directoryField = agentId && (canSelectDirectory || effectiveDirectory) && <NoteDispatchDirectory
-          folder={effectiveDirectory} custom={!!directory} canChoose={canSelectDirectory} creating={creating}
+          folder={effectiveDirectory || projectFolder?.issue || ''} custom={!!directory} canChoose={canSelectDirectory} creating={creating}
           busy={busy} reset={()=>{setDirectory('');}} choose={async()=>{
             const scope=folderScope.current;
             try { const folder=await host?.chooseDirectory(); if (folder && scope===folderScope.current) { setDirectory(folder); setError(''); } }

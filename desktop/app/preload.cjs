@@ -247,6 +247,8 @@ contextBridge.exposeInMainWorld('quandeckDesktop', {
   chooseNoteCover: () => ipcRenderer.invoke('note-cover:choose'),
   markdownVault: (action,value)=>ipcRenderer.invoke('markdown-vault',action,value),
   saveMarkdownTask: (project,task,item)=>ipcRenderer.invoke('markdown-save-task',project,task,item),
+  projectFolder: (action, projectId) => ipcRenderer.invoke('project-folder', action, projectId),
+  saveProjectDocument: input => ipcRenderer.invoke('project-document-save', input),
   chooseDirectory: () => ipcRenderer.invoke('directory'), chooseExecutable: () => ipcRenderer.invoke('executable'),
   savePreference: (key, value) => ipcRenderer.invoke('preference', key, value),
   chooseRunAttachments: id => ipcRenderer.invoke('run-attachment-choose', id),

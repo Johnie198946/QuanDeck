@@ -77,6 +77,19 @@ function workspaceOptions(){
       output:{answer:'合同已确认 [1]。'},
     })};
 }
+test('workspace file ownership follows a live origin, never the project mentioned in reference material',async()=>{
+  const options=workspaceOptions();
+  const calls=[];
+  const ask=originProjectId=>askWorkspaceChat({...workspaceInput,originProjectId},{...options,
+    project:id=>id==='removed'?undefined:options.project(id),
+    assist:request=>{calls.push(request.projectId);return options.assist(request);}});
+  await ask(undefined);
+  await ask('origin-project');
+  await assert.rejects(ask('removed'),/项目已移除/);
+  await assert.rejects(ask(42),/项目已移除/);
+  assert.deepEqual(calls,['personal-knowledge','origin-project']);
+});
+
 test('workspace turns pass user text and source authorization through, and return only a matched reply',async()=>{
   const options=workspaceOptions(),assist=options.assist,stages=[];
   const result=await askWorkspaceChat({...workspaceInput,tool:'other',prompt:'wrong',connectionId:'fake',agentRelay:false},{

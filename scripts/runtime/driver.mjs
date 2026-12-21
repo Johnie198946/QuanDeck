@@ -10,7 +10,7 @@ import { StringDecoder } from 'node:string_decoder';
 import { scanDshSessions, scanCodexSessions } from './discovery.mjs';
 import { createClaudeRuntime, scanClaudeSessions } from './claude.mjs';
 import { createWorkBuddyRuntime, workBuddyInvocation } from './workbuddy.mjs';
-import { createSystemAssistant } from './system-assistance.mjs';
+import { createSystemAssistant, projectFileInstructions } from './system-assistance.mjs';
 import { probeDshVersion } from './dshVersion.mjs';
 import { classifyIncident, incidentMetadata, redactDiagnostic } from './health.mjs';
 import { resolveDshDefaults } from './dshDefaults.mjs';
@@ -183,7 +183,7 @@ export async function initializeRuntime(connection, options = {}) {
   } catch (error) { await rpc.close(); throw error; }
 }
 
-export function createRuntimeDriver({ markdownContext, getConnection, getCodexApprovalMode = () => undefined, getAgentApprovalMode = () => 'manual', getCodexBrowserMode = () => 'auto', findEgoBrowser = async () => null, commandInvocation, spawnProcess, onEvent, onReplyPreview, onModelFallback, initialRuns = [], saveRuns, initialNoteThreads, saveNoteThreads, onPersistenceError, initialBlockedProjectIds = [], systemSdk, modelConfigDirectory, beforeStart, fallbackConnections = () => [], now = () => Date.now(), stallAfterMs = 180000, monitorEveryMs = 15000 } = {}) {
+export function createRuntimeDriver({ getConversationDirectory, markdownContext, getConnection, getCodexApprovalMode = () => undefined, getAgentApprovalMode = () => 'manual', getCodexBrowserMode = () => 'auto', findEgoBrowser = async () => null, commandInvocation, spawnProcess, onEvent, onReplyPreview, onModelFallback, initialRuns = [], saveRuns, initialNoteThreads, saveNoteThreads, onPersistenceError, initialBlockedProjectIds = [], systemSdk, modelConfigDirectory, beforeStart, fallbackConnections = () => [], now = () => Date.now(), stallAfterMs = 180000, monitorEveryMs = 15000 } = {}) {
   const approvalModeFor = run => run.connection.tool === 'codex'
     ? getCodexApprovalMode() ?? (run.input.relay ? undefined : 'manual') : getAgentApprovalMode(run.connection.tool);
   const runs = new Map(), listeners = new Set(), dispatches = new Map(), admissions = new Map(), blockedProjects = new Set(initialBlockedProjectIds), transitions = new Set();
@@ -196,7 +196,7 @@ export function createRuntimeDriver({ markdownContext, getConnection, getCodexAp
     const owner = sourceOwner(run.connection, sessionId);
     if (owner && owner !== run) throw ownershipError('SOURCE_SESSION_OWNED：源会话已有其他执行记录，请打开当前任务');
   };
-  const system = createSystemAssistant({ markdownContext, getConnection, getCodexApprovalMode, commandInvocation, spawnProcess, initializeRuntime, runtimeInvocation, sdk: systemSdk, modelConfigDirectory, onModelFallback, initialNoteThreads, saveNoteThreads });
+  const system = createSystemAssistant({ getConversationDirectory, markdownContext, getConnection, getCodexApprovalMode, commandInvocation, spawnProcess, initializeRuntime, runtimeInvocation, sdk: systemSdk, modelConfigDirectory, onModelFallback, initialNoteThreads, saveNoteThreads });
   for(const id of blockedProjects)system.blockProject(id);
   const snapshot = run => ({ ...run.input, runId: run.runId, sessionId: run.sessionId, connectionId: run.connection.connectionId, projectPath: run.taskWorkspace?.directory ?? run.connection.projectPath, ...(run.taskWorkspace ? {taskWorkspace:run.taskWorkspace} : {}), protocol: run.protocol ?? run.connection.protocol, controls: runtimeControls(run), status: run.status, acceptedAt: run.acceptedAt, acceptance: run.acceptance, tool: run.connection.tool, provider: run.effectiveProvider, model: run.effectiveModel, ...(run.modelSource && {modelSource:run.modelSource}), sequence: run.sequence, events: run.events, tokens: run.tokens, ...(run.threadTokenBase !== undefined ? {threadTokenBase:run.threadTokenBase} : {}), ...(run.threadTokenTotal !== undefined ? {threadTokenTotal:run.threadTokenTotal} : {}), lastReply: run.lastReply, resumePending: !!run.resumePending, health: run.health, fallback: run.fallback, originalConnectionId: run.input.originalConnectionId, stoppedConfirmed: !!run.stoppedConfirmed });
   let persistenceError = null, persistenceWrite = Promise.resolve();
@@ -550,6 +550,8 @@ export function createRuntimeDriver({ markdownContext, getConnection, getCodexAp
     if (beforeSend) await beforeSend();
     const displayed = typeof userText === 'string' && message.startsWith(userText + '\n\n') ? userText : message;
     if (!run.input.relay) message = discussionTurnMessage(run.input, message);
+    if (getConversationDirectory && run.input.relay && role === 'user')
+      message = projectFileInstructions + '\n\n' + message;
     // Preserve the original dispatch identity, transcript and complete ledger.
     // Only the agent-bound turn sees relevant excerpts from the selected vault.
     if(!run.input.relay && markdownContext && role==='user'){

@@ -11,6 +11,7 @@ import { desktopHost } from '../../integration/desktop';
 import { getConfiguredAgents } from '../../integration/configuredAgents';
 import { reusableAgentProfiles } from '../../integration/agentProfiles';
 import { ArchiveProjectButton, DeleteProjectButton } from './ProjectLifecycle';
+import { useProjectFolder } from '../settings/ProjectFolderSettings';
 import { DiscussionSourceDirectory } from './DiscussionSourceDirectory';
 import { ProjectMemoryButton } from './ProjectMemoryDialog';
 
@@ -30,6 +31,7 @@ export function ProjectDialog({ projectId, initialName, initialGoal, initialDead
   const [color, setColor] = useState(project?.color ?? colors[0].value);
   const host = desktopHost();
   const current = projectSnapshots.find(item => item.project.id === projectId) ?? (snap.project.id === projectId ? snap : undefined);
+  const folder = useProjectFolder(projectId);
   const fixedPath = project?.workspacePath ?? Object.values(current?.runtimeConnections ?? {})[0]?.projectPath;
   const [workspacePath, setWorkspacePath] = useState(fixedPath ?? '');
   const configured = reusableAgentProfiles(getConfiguredAgents());
@@ -42,7 +44,7 @@ export function ProjectDialog({ projectId, initialName, initialGoal, initialDead
       if(requestId&&(name.length>60||description.length>500||ownerName.length>40))throw Error('请将名称、目标和负责人分别控制在 60、500 和 40 字以内。');
       const input = { ...((!projectId||template!==project?.outcomeNoteTemplate)&&
         {outcomeNoteTemplate:template??suggestOutcomeTemplate(name,description)??(projectId?'notebook':undefined)}), name: name.trim(), ...(goalEdit && {description: description.trim(), goalSource:'human' as const,
-        ...(projectId && {expectedGoalRevision:goalEdit.revision})}), color, deadline, ownerName:ownerName.trim(), ...(host && workspacePath.trim() ? {workspacePath:workspacePath.trim()} : {}) };
+        ...(projectId && {expectedGoalRevision:goalEdit.revision})}), color, deadline, ownerName:ownerName.trim(), ...(host && !fixedPath && workspacePath.trim() ? {workspacePath:workspacePath.trim()} : {}) };
       const result = projectId ? await api.updateProject(projectId, input) : await api.createProject({...input,...requestId&&{requestId}});
       if (!result.ok) throw new Error(result.message || '项目保存失败');
       await refreshProjects(); if (result.message) toast(result.message); onSaved(!projectId,projectId||('projectId' in result?String(result.projectId||''):undefined)); onClose();
@@ -56,8 +58,20 @@ export function ProjectDialog({ projectId, initialName, initialGoal, initialDead
       <ProjectPurpose name={name} goal={description} value={template} onChange={setTemplate} disabled={busy}/>
       {projectId && <div><label htmlFor="qd-project-deadline">截止日期</label><input id="qd-project-deadline" type="date" value={deadline} onChange={event=>setDeadline(event.target.value)} /><label htmlFor="qd-project-owner">负责人</label><input id="qd-project-owner" value={ownerName} maxLength={40} onChange={event=>setOwnerName(event.target.value)} /></div>}
       {host && <section className="qd-project-workspace">
-        <label htmlFor="qd-project-directory">项目文件夹</label>
-        <div className="qd-project-directory"><input id="qd-project-directory" value={workspacePath} readOnly={!!fixedPath} disabled={busy} placeholder="选择本项目保存文件的位置" onChange={event => setWorkspacePath(event.target.value)} /><button type="button" className="qd-btn" disabled={busy || !!fixedPath} onClick={async()=>{try{const directory=await host.chooseDirectory();if(directory)setWorkspacePath(directory);}catch{setError('无法打开文件夹选择器，请填写完整路径');}}}>选择文件夹</button></div>
+        {folder?.location?.directory && <>
+          <label htmlFor="qd-files-directory">项目文件夹</label>
+          <div className="qd-project-directory">
+            <input id="qd-files-directory" readOnly value={folder.location.directory} title={folder.location.directory}/>
+            <button type="button" className="qd-btn" onClick={()=>void host.projectFolder?.('open',projectId)
+              .catch(()=>setError('无法打开项目文件夹，请到「我的设置 → 数据管理」检查保存位置。'))}>打开文件夹</button>
+          </div>
+        </>}
+        {folder?.issue && <p role="alert">{folder.issue}</p>}
+        <p>在「我的设置 → 数据管理」选择保存位置。项目改名后，新文件存入新名称的文件夹，旧文件保留在原处。</p>
+        {!(fixedPath && folder?.location?.automatic) && <>
+        <label htmlFor="qd-project-directory">任务工作目录</label>
+        <div className="qd-project-directory"><input id="qd-project-directory" value={workspacePath} readOnly={!!fixedPath} disabled={busy} placeholder="默认使用项目文件夹，可指定已有源码目录" onChange={event => setWorkspacePath(event.target.value)} /><button type="button" className="qd-btn" disabled={busy || !!fixedPath} onClick={async()=>{try{const directory=await host.chooseDirectory();if(directory)setWorkspacePath(directory);}catch{setError('无法打开文件夹选择器，请填写完整路径');}}}>选择文件夹</button></div>
+        </>}
         <p>{configured.profiles.length ? `复用已配置的 ${configured.profiles.map(profile=>profile.displayName || profile.tool).join('、')}，无需再次配置。` : '尚未设置应用 Agent，可先建立项目，再统一配置。'}</p>
         {configured.conflicts.length > 0 && <p role="status">部分 Agent 有多套旧配置，请在 Agent 设置中保存应用默认配置，完成后所有项目的新执行都会使用该配置。</p>}
         {project?.workspaceIssues?.length ? <div role="status"><p>项目已经保存，以下连接待恢复：</p><ul>{project.workspaceIssues.map(issue=><li key={issue}>{issue}</li>)}</ul><p>修改应用 Agent 配置后，下一次任务或讨论会自动重试连接。</p></div> : null}

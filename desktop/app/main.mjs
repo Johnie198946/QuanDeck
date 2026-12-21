@@ -14,7 +14,8 @@ import { promisify } from 'node:util';
 import { createClientInstallEvidence } from './client-install-evidence.mjs';
 import { createCriterionVisualReviewer } from './criterion-visual-review.mjs';
 import { deleteProjectPermanently } from './project-deletion.mjs';
-import { createProjectWorkspacePreparer, managedProjectWorkspace } from './project-workspace.mjs';
+import { createProjectWorkspacePreparer } from './project-workspace.mjs';
+import { createProjectFolders } from './project-folders.mjs';
 import { createResultContinuationFiles } from './result-continuation-files.mjs';
 import { createSpecAttachmentImporter } from './spec-attachment-import.mjs';
 import { createDeliveryFileVerifier, createManualDeliveryFileVerifier } from './delivery-file-verifier.mjs';
@@ -66,7 +67,7 @@ import { projectConnectionForRun } from './project-connection.mjs';
 
 protocol.registerSchemesAsPrivileged([{ scheme: 'quandeck', privileges: { standard: true, secure: true, supportFetchAPI: true, corsEnabled: true } }]);
 const directory = path.dirname(fileURLToPath(import.meta.url));
-let window, bridge, service, connection, store, core, corePromise, commandNames, tray, deriveActivity, scanTimer, contextAccess, prepareProjection, specAttachmentImport, resultFiles;
+let window, bridge, service, connection, store, projectFolders, core, corePromise, commandNames, tray, deriveActivity, scanTimer, contextAccess, prepareProjection, specAttachmentImport, resultFiles;
 const deletingProjects=new Set();
 let knowledgeReviews, mapService, outcomeOrganizer, markdownVault;
 const knowledgeKey = 'quandeck.personal-knowledge.v1';
@@ -295,7 +296,7 @@ async function ensureCore() {
       const context=module.buildContextPackage(structuredClone(snapshot),module.taskKey(input.taskId,input.workItemId),{reviewSubmissionId:input.reviewSubmissionId});
       return prepareContextFiles(store,snapshot,binding,input,context);
     } });
-    const localSource = new module.LocalWorkdeckDataSource({progressNotes:()=>readKnowledge().notes, readEvidenceAttachment:(projectId,id)=>store.attachment(projectId,id), managedWorkspace:projectId=>managedProjectWorkspace(app.getPath('userData'),projectId), verifyOutputAttachments:createManualDeliveryFileVerifier(store), storeProjectFile:(projectId,file)=>store.saveAttachment(projectId,file), removeProjectFile:(projectId,fileId)=>store.removeAttachment(projectId,fileId), prepareProjectWorkspace:createProjectWorkspacePreparer({records:()=>store.read('quandeck.configured-agents.v1', []), profiles:module.reusableAgentProfiles, testConnection:input=>service.test(input), projects:async()=>core.listProjects()})});
+    const localSource = new module.LocalWorkdeckDataSource({progressNotes:()=>readKnowledge().notes, readEvidenceAttachment:(projectId,id)=>store.attachment(projectId,id), managedWorkspace:projectFolders.directory, isManagedWorkspace:projectFolders.automatic, verifyOutputAttachments:createManualDeliveryFileVerifier(store), storeProjectFile:(projectId,file)=>store.saveAttachment(projectId,file), removeProjectFile:(projectId,fileId)=>store.removeAttachment(projectId,fileId), prepareProjectWorkspace:createProjectWorkspacePreparer({checkWorkspace:projectFolders.checkWorkspace, records:()=>store.read('quandeck.configured-agents.v1', []), profiles:module.reusableAgentProfiles, testConnection:input=>service.test(input), projects:async()=>core.listProjects()})});
     refreshTodoProgress=()=>localSource.refreshTodoProgress();
     core = module.createRuntimeDataSource(localSource, driver);
     refreshTodoProgress();
@@ -471,6 +472,11 @@ if (ownsInstance) app.whenReady().then(async () => {
     return net.fetch(pathToFileURL(target).href);
   });
   store = createLocalStore(path.join(app.getPath('userData'), 'workspace'));
+  projectFolders = createProjectFolders({
+    userData:app.getPath('userData'), downloads:app.getPath('downloads'), home:app.getPath('home'),
+    readProject:id=>!deletingProjects.has(id) && store.projectFolderOwner(id),
+  });
+  const liveProjectIds = () => store.projectIds().filter(id=>!deletingProjects.has(id) && store.hasLiveProject(id));
   runNotices = createRunNotices(projectId => store.readProject(projectId));
   for (const key of store.read('runtime.notifiedIncidents', [])) notified.add(key);
   const token = randomBytes(32).toString('hex');
@@ -499,7 +505,22 @@ if (ownsInstance) app.whenReady().then(async () => {
       return results;
     },notify:message=>broadcast('storage-error',message)
   });
-  service = createBridgeService({ markdownContext:query=>markdownVault.context(query), getCodexBrowserMode, onModelFallback:message=>broadcast('codex-model-notice',message), onReplyPreview:event=>broadcast('task-reply-preview',event), getCodexApprovalMode, getAgentApprovalMode: approvalSettings.get, openManagedRun: openRun, dshModelDirectory: path.join(app.getPath('userData'), 'dsh-models'), connections: store.read('runtime.connections', []), saveConnections: records => store.write('runtime.connections', records), initialRuns: store.read('runtime.runs', []), initialNoteThreads:store.read('runtime.note-thread-bindings', []), saveNoteThreads:rows=>store.write('runtime.note-thread-bindings',rows), initialBlockedProjectIds:store.erasedProjectIds(), saveRuns: records => store.write('runtime.runs', records), onPersistenceError: error => broadcast('storage-error', String(error.message || error)) });
+  service = createBridgeService({ getConversationDirectory: async request => {
+    if (maintenanceActive) throw Error('正在维护数据，请稍后重试。');
+    const id = request.projectId;
+    if (id !== 'personal-knowledge') return projectFolders.directory(id);
+    // References, the most recently open project and renderer-supplied paths
+    // cannot change the destination of an independent note.
+    const owner = () => {
+      if (request.workspaceChat) return id;
+      const note = readKnowledge().notes.find(item=>item.id===request.noteThread?.noteId && !item.archivedAt);
+      return note?.studio?.work?.owner?.project || note?.specProjectId || id;
+    };
+    const before = owner();
+    const directory = await projectFolders.directory(before);
+    if (owner() !== before) throw Error('笔记所属项目已改变，请重新发送。');
+    return directory;
+  }, markdownContext:query=>markdownVault.context(query), getCodexBrowserMode, onModelFallback:message=>broadcast('codex-model-notice',message), onReplyPreview:event=>broadcast('task-reply-preview',event), getCodexApprovalMode, getAgentApprovalMode: approvalSettings.get, openManagedRun: openRun, dshModelDirectory: path.join(app.getPath('userData'), 'dsh-models'), connections: store.read('runtime.connections', []), saveConnections: records => store.write('runtime.connections', records), initialRuns: store.read('runtime.runs', []), initialNoteThreads:store.read('runtime.note-thread-bindings', []), saveNoteThreads:rows=>store.write('runtime.note-thread-bindings',rows), initialBlockedProjectIds:store.erasedProjectIds(), saveRuns: records => store.write('runtime.runs', records), onPersistenceError: error => broadcast('storage-error', String(error.message || error)) });
   bridge = createBridgeServer({ token, origins: ['quandeck://app'], service });
   await new Promise((resolve, reject) => { bridge.once('error', reject); bridge.listen(0, '127.0.0.1', resolve); });
   connection = { baseUrl: `http://127.0.0.1:${bridge.address().port}`, token };
@@ -606,6 +627,13 @@ if (ownsInstance) app.whenReady().then(async () => {
     let result;
     try {
       result=await source[name](...args);
+      if (result?.ok && (name==='createProject' || name==='restoreProject' || name==='updateProject' && args[1]?.name)) {
+        // Project changes have committed. An offline volume must not lose a draft or
+        // cause a retry to create a second project. The next operation can retry.
+        const id = name==='createProject' ? result.projectId : args[0];
+        try { await projectFolders.directory(id); }
+        catch (error) { broadcast('storage-error',error.message); }
+      }
       if (before && (name === 'removePlan' || result.ok)) {
         try {
           const { pruneTaskWorkbenchLinks, projectDiscussionRecords } = await import('./workdeck-core.mjs');
@@ -707,6 +735,33 @@ if (ownsInstance) app.whenReady().then(async () => {
   ipcMain.handle('workbuddy-connect-cancel', event => {
     requireTrusted(event);
     if (workBuddySetup?.sender === event.sender) workBuddySetup.abort();
+  });
+  handle('project-folder', async (action, projectId) => {
+    if (maintenanceActive) throw Error('正在维护数据，请稍后重试。');
+    if (action === 'choose') {
+      const result = await dialog.showOpenDialog(BrowserWindow.getFocusedWindow() || window, {
+        properties:['openDirectory','createDirectory'],title:'选择项目文件的保存位置',buttonLabel:'选择此位置',
+      });
+      if (result.canceled || !result.filePaths[0]) return null;
+      if (maintenanceActive) throw Error('正在维护数据，请稍后重试。');
+      return projectFolders.choose(result.filePaths[0],liveProjectIds());
+    }
+    if (!['status','open'].includes(action)) throw Error('无法识别项目文件夹操作。');
+    const status = await projectFolders.status();
+    if (projectId !== undefined) {
+      const directory = await projectFolders.directory(projectId);
+      const snapshot = store.readProject(projectId);
+      const workspace = snapshot?.project.workspacePath ?? Object.values(snapshot?.runtimeConnections ?? {})[0]?.projectPath;
+      status.directory = directory;
+      status.automatic = await projectFolders.automatic(projectId,workspace);
+    }
+    if (action === 'open' && await shell.openPath(status.directory ?? await projectFolders.root()))
+      throw Error('无法打开文件夹，请检查保存位置和访问权限。');
+    return status;
+  });
+  handle('project-document-save', input => {
+    if (maintenanceActive) throw Error('正在维护数据，请稍后重试。');
+    return projectFolders.save(input);
   });
   handle('agent-setup-directory', () => { const directory=path.join(app.getPath('userData'),'agent-setup'); mkdirSync(directory,{recursive:true}); return directory; });
   handle('discussion-source-directory', async (projectId, action) => {
@@ -1790,8 +1845,27 @@ if (ownsInstance) app.whenReady().then(async () => {
     return store.removeAttachment(project, id);
   });
   handle('attachment-download', async (project, file) => {
-    if (project === knowledgeFiles && (!file || knowledgeAttachment(readKnowledge(), undefined, file.id)?.name !== file.name)) throw new Error('未找到笔记附件');
-    const result = await dialog.showSaveDialog(window, { defaultPath: path.basename(file.name), title: '保存附件' });
+    let destination = project;
+    if (project === knowledgeFiles) {
+      const library = readKnowledge();
+      if (!file || knowledgeAttachment(library, undefined, file.id)?.name !== file.name) throw new Error('未找到笔记附件');
+      for (const note of library.notes) {
+        const work = note.studio?.work;
+        const binding = [work,...(work?.priorBindings ?? [])].find(value =>
+          value?.production?.editions?.some(edition=>edition.file?.id===file.id));
+        let owner = binding?.owner?.project;
+        if (binding?.scope) {
+          // Past versions keep their original [project, subproject] scope after a note moves.
+          try { const scope = JSON.parse(binding.scope); if (Array.isArray(scope)) owner=scope[0]; }
+          catch { continue; }
+        }
+        if (typeof owner==='string' && owner && store.hasLiveProject(owner)) {
+          destination = owner;
+          break;
+        }
+      }
+    }
+    const result = await dialog.showSaveDialog(window, { defaultPath: path.join(await projectFolders.directory(destination), path.basename(file.name)), title: '保存附件' });
     if (result.canceled || !result.filePath) return false;
     await store.exportAttachment(project, file.id, result.filePath); return true;
   });
@@ -1989,12 +2063,19 @@ if (ownsInstance) app.whenReady().then(async () => {
     if (isMac) { tray.setToolTip('QuanDeck'); updateMacTray([]); }
     else tray.on('click', () => void showMain());
   }
+  // Legacy attachment blobs and full-workspace JSON have no single owning
+  // project. Keep their native Save As dialog away from automatic Downloads.
+  electron.session.defaultSession.on('will-download', (_event, item) => {
+    item.setSaveDialogOptions({defaultPath:path.join(app.getPath('documents'),path.basename(item.getFilename()))});
+  });
   electron.session.defaultSession.setPermissionRequestHandler((contents, permission, reply, details) => {
     const trusted = [...windows].some(w => w.webContents === contents) && details.requestingUrl.startsWith('quandeck://app/');
     reply(trusted && (permission === 'clipboard-sanitized-write' ||
       (details.isMainFrame && (permission === 'fullscreen' || (permission === 'geolocation' && process.platform !== 'darwin')))));
   });
   await createWindow();
+  // Existing projects also receive folders on upgrade, without starting any Agent.
+  if (!smokeTest) void projectFolders.prepare(liveProjectIds()).catch(error=>broadcast('storage-error',error.message));
   if (process.platform === 'darwin') {
     handle('selection-toolbar-accessibility', prompt => electron.systemPreferences.isTrustedAccessibilityClient(prompt === true));
   }

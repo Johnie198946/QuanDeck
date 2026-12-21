@@ -1,5 +1,5 @@
 import {createHash} from 'node:crypto';
-import {stat,rm} from 'node:fs/promises';
+import {stat} from 'node:fs/promises';
 import {homedir} from 'node:os';
 import path from 'node:path';
 
@@ -34,12 +34,12 @@ export function createCodexConversations({idleMs=90000,capacity=3}={}){
     idle.delete(entry.key);
     clearTimeout(entry.timer);
     const pending=entry.rpc.close()
-      .finally(()=>rm(entry.cwd,{recursive:true,force:true,maxRetries:5,retryDelay:100}));
+      .finally(entry.cleanup);
     closing.set(entry.key,pending);
     pending.finally(()=>{if(closing.get(entry.key)===pending)closing.delete(entry.key)}).catch(()=>{});
     return pending;
   }
-  async function acquire({key,original,scope,projectId,cwd,resumeId,handlers,connect,signal}){
+  async function acquire({key,original,scope,projectId,cwd,cleanup,resumeId,handlers,connect,signal}){
     const cached=idle.get(key);
     let version;
     if(cached){
@@ -58,7 +58,7 @@ export function createCodexConversations({idleMs=90000,capacity=3}={}){
     }
     await closing.get(key);
     signal.throwIfAborted();
-    const entry={key,original,projectId,cwd,handlers};
+    const entry={key,original,projectId,cwd,cleanup,handlers};
     entry.version=version??await revision(original,scope).catch(()=>undefined);
     signal.throwIfAborted();
     const rpc=entry.rpc=await connect({

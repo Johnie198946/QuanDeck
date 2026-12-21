@@ -70,7 +70,8 @@ export function reopenCopy(note:KnowledgeNote){
   });
 }
 
-export async function archiveCopy(api:Pick<WorkdeckDataSource,'listProjects'>,note:KnowledgeNote,contents:string){
+export async function archiveCopy(api:Pick<WorkdeckDataSource,'listProjects'>,note:KnowledgeNote,contents:string,
+  created?:(file:import('./types').OutputAttachment)=>void){
   const info=note.studio?.work,plan=currentProduction(info),proof=currentApproval(note);
   if(!plan||!info||!proof||proof.marks.length||!contents.trim())throw Error('请处理批注并确认成品后归档。');
   if(plan.editions?.some(e=>e.approvalId===proof.id))return note;
@@ -100,7 +101,9 @@ export async function archiveCopy(api:Pick<WorkdeckDataSource,'listProjects'>,no
       (active.editions??=[]).push({id:file.id,at:new Date().toISOString(),scope:active.scope,revision:current.revision,
         title:current.title,format,file,tasks,approvalId:latest.id,briefVersion:latest.briefVersion});
     });
+    // Only the writer that won the archive transaction may export its copy.
     if(!saved.studio?.work?.production?.editions?.some(e=>e.id===file.id))await release();
+    else created?.(file);
     return saved;
   }catch(error){
     await release();

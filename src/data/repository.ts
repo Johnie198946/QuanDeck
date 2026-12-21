@@ -3154,7 +3154,7 @@ export class LocalWorkdeckDataSource {
   private listeners = new Set<(snapshot: Snapshot) => void>();
   private readError: Error | null = null;
 
-  constructor(private readonly trusted?:{progressNotes?:()=>import('./knowledgeNotes').KnowledgeNote[];priorityPending?:(projectId:string)=>void;managedWorkspace?:(projectId:string)=>Promise<string>; verifyOutputAttachments?:OutputAttachmentVerifier; readEvidenceAttachment?:EvidenceFileReader; storeProjectFile?:(projectId:string, file:ProjectFileInput)=>Promise<OutputAttachment>; removeProjectFile?:(projectId:string, fileId:string)=>Promise<void>; prepareProjectWorkspace?:(path:string, existing?:Snapshot['runtimeConnections'], projectId?:string, resolveAgentId?:string)=>Promise<{workspacePath:string;bindings:NonNullable<Snapshot['runtimeConnections']>;issues:string[]}>}) {
+  constructor(private readonly trusted?:{progressNotes?:()=>import('./knowledgeNotes').KnowledgeNote[];priorityPending?:(projectId:string)=>void;managedWorkspace?:(projectId:string)=>Promise<string>; isManagedWorkspace?:(projectId:string,directory:string)=>Promise<boolean>; verifyOutputAttachments?:OutputAttachmentVerifier; readEvidenceAttachment?:EvidenceFileReader; storeProjectFile?:(projectId:string, file:ProjectFileInput)=>Promise<OutputAttachment>; removeProjectFile?:(projectId:string, fileId:string)=>Promise<void>; prepareProjectWorkspace?:(path:string, existing?:Snapshot['runtimeConnections'], projectId?:string, resolveAgentId?:string)=>Promise<{workspacePath:string;bindings:NonNullable<Snapshot['runtimeConnections']>;issues:string[]}>}) {
     try {
       this.library = readProjectLibrary();
       let migrated = false;
@@ -3479,26 +3479,37 @@ export class LocalWorkdeckDataSource {
     // Browser/test hosts retain their explicitly supplied transport. Native always injects the resolver.
     if(!this.trusted?.prepareProjectWorkspace)return previous?{ok:true,binding:structuredClone(previous)}:{ok:false,message:'请先配置应用 Agent'};
     const paths=[...new Set(Object.values(project.runtimeConnections??{}).map(binding=>binding.projectPath))];
-    let workspacePath=project.project.workspacePath ?? (paths.length===1?paths[0]:undefined);
-    if (!workspacePath && !paths.length && this.trusted.managedWorkspace) {
-      workspacePath = await this.trusted.managedWorkspace(projectId);
+    const previousPath=project.project.workspacePath ?? (paths.length===1?paths[0]:undefined);
+    const managed = this.trusted.managedWorkspace && (!previousPath && !paths.length ||
+      previousPath && await this.trusted.isManagedWorkspace?.(projectId,previousPath))
+      ? this.trusted.managedWorkspace : undefined;
+    const workspacePath = managed ? await managed(projectId) : previousPath;
+    if (workspacePath && !previousPath) {
       const reserved = await this.updateProject(projectId, {workspacePath});
       if (!reserved.ok) return reserved;
     }
+    const changing = !!previousPath && workspacePath !== previousPath;
     if(!workspacePath)return {ok:false,message:'请在项目设置中选择文件夹'};
     const normalize=(path:string)=>/^[a-z]:/i.test(path)?path.replace(/\\/g,'/').replace(/\/+$/,'').toLowerCase():path.replace(/\/+$/,'');
     const collision=Object.values(this.library.projects).find(value=>value.project.id!==projectId && !value.project.deletedAt && [value.project.workspacePath,...Object.values(value.runtimeConnections??{}).map(binding=>binding.projectPath)].some(path=>path && normalize(path)===normalize(workspacePath)));
     if(collision)return {ok:false,message:'项目文件夹与其他项目冲突，请在项目设置中核对'};
-    const prepared=await this.trusted.prepareProjectWorkspace(workspacePath,project.runtimeConnections,projectId,agentId);
+    const cached=changing ? {} : this.library.projects[projectId]?.runtimeConnections;
+    const prepared=await this.trusted.prepareProjectWorkspace(workspacePath,cached,projectId,agentId);
     if(prepared.issues.length)return {ok:false,message:prepared.issues.join('；')};
     const binding=prepared.bindings[agentId];
-    if(!binding || binding.projectPath!==workspacePath)return {ok:false,message:'Agent 返回的项目目录不匹配，未启动任务'};
+    if(!binding || prepared.workspacePath!==workspacePath || binding.projectPath!==workspacePath)
+      return {ok:false,message:'Agent 返回的项目目录不匹配，未启动任务'};
+    // A picker or rename can finish while the application Agent is connecting.
+    if(managed && await managed(projectId)!==workspacePath)return {ok:false,message:'项目目录已变化，请重试'};
     const current=this.library.projects[projectId];
     if(!current || current.project.deletedAt)return {ok:false,message:'项目已不存在'};
     const currentPaths=[...new Set(Object.values(current.runtimeConnections??{}).map(value=>value.projectPath))];
     const currentPath=current.project.workspacePath ?? (currentPaths.length===1?currentPaths[0]:undefined);
-    if(currentPath!==workspacePath)return {ok:false,message:'项目目录已变化，请重试'};
-    if(JSON.stringify(current.runtimeConnections?.[agentId])!==JSON.stringify(binding))this.mutateRuntimeProject(projectId,d=>{
+    const rotate=changing && currentPath===previousPath;
+    if(!rotate && currentPath!==workspacePath)return {ok:false,message:'项目目录已变化，请重试'};
+    if(rotate || JSON.stringify(current.runtimeConnections?.[agentId])!==JSON.stringify(binding))this.mutateRuntimeProject(projectId,d=>{
+      // Only rotate a registry-managed directory after a successful handshake.
+      if(rotate){d.project.workspacePath=workspacePath;d.runtimeConnections={};}
       d.runtimeConnections??={};d.runtimeConnections[agentId]=structuredClone(binding);
       // Existing sessions own immutable runtime.connection snapshots and are never rebound here.
       const agent=d.agents.find(value=>value.id===agentId);if(agent){agent.connection='healthy';agent.connectionNote='使用应用 Agent 配置';}

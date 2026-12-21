@@ -16,6 +16,7 @@ import {editStudio,writeStudioText,linkedGuide,saveGuideText,type studioJob} fro
 import {guideHeader,draftDayLabel,draftRailLabel,planFromResult,subjectCover,dayHeading,daySubject,travelDay,type StudioResult} from '../../../src/data/travelStudio';
 import {collectImages} from '../../../src/data/exportImages';
 import {desktopHost} from '../../../src/integration/desktop';
+import {saveProjectDocument} from '../../../src/integration/projectDocuments';
 import {exportStudio,tripImageUrls,tripPhotoLimit} from '../../../src/data/studioExport';
 import {Picture} from './Pictures';
 import {useStudio,message} from './context';
@@ -281,15 +282,17 @@ export function ExportDocument({close}:{close:()=>void}){
         progress:(done,total)=>update('正在准备实景 · '+done+' / '+total)});
       if(token.signal.aborted)return;
       const left=count-images.size;
-      save('html',images);
-      notify('网页已嵌入 '+images.size+' 张实景'+(left?'，另有 '+left+' 张需联网查看':'，导航与原文需联网'));
+      await save('html',images,'网页已嵌入 '+images.size+' 张实景'+(left?'，另有 '+left+' 张需联网查看':'，导航与原文需联网'));
     }catch(e){if(!token.signal.aborted){stop();notify(message(e),true)}}
   }
-  function save(format:'csv'|'html'|'md',images?:Map<string,string>){
-    const body=exportStudio(note,format,images);
-    const href=URL.createObjectURL(new Blob([body],{type:'text/'+(format==='md'?'markdown':format)+';charset=utf-8'}));
-    const a=document.createElement('a');a.download=(note.title||'笔记').replace(/[\\/:*?"<>|]/g,'_').slice(0,90)+'.'+format;
-    a.href=href;a.click();setTimeout(()=>URL.revokeObjectURL(href),45000);close();
+  async function save(format:'csv'|'html'|'md',images?:Map<string,string>,summary?:string){
+    try {
+      update('正在保存…');
+      const path=await saveProjectDocument({projectId:note.studio?.work?.owner?.project,title:note.title||'笔记',
+        format,text:exportStudio(note,format,images)});
+      if(path||summary)notify([summary,path&&'已保存到 '+path].filter(Boolean).join(' · '));
+      close();
+    }catch(e){stop();notify(message(e),true);}
   }
   return <ModalDialog className="qds-modal qds-export" aria-label="导出笔记" onDismiss={close} dismissOnBackdrop>
     <header><strong>导出笔记</strong><DialogCloseButton label="关闭" onClick={close}/></header>

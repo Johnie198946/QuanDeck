@@ -9,23 +9,26 @@ import {collectImages} from '../../../src/data/exportImages';
 import {picturesIn} from '../../../src/data/publicationBlocks';
 import {exportStudio} from '../../../src/data/studioExport';
 import {desktopHost} from '../../../src/integration/desktop';
+import {saveProjectDocument} from '../../../src/integration/projectDocuments';
 import type {KnowledgeNote} from '../../../src/data/knowledgeNotes';
 import {I} from './common';
 import './publication.css';
-
-function save(note:KnowledgeNote,extension:'md'|'html',text:string){
- const a=document.createElement('a');
- a.href=URL.createObjectURL(new Blob([text],{type:'text/'+(extension==='md'?'markdown':'html')+';charset=utf-8'}));
- a.download=(note.title||'笔记').replace(/[\\/:*?"<>|]/g,'_').slice(0,90)+'.'+extension;
- a.click();
- setTimeout(()=>URL.revokeObjectURL(a.href),45000);
-}
 
 // The preview and the file share the same saved snapshot. No script, account
 // configuration or notes referenced only in the prompt appear in the output.
 export function Publication({note,project,close,review}:{note:KnowledgeNote;project?:string;close:()=>void;review?:ProductionReview}){
  const approval=currentApproval(note),managed=currentProduction(note.studio?.work);
  const stable=useMemo(()=>approval?{...note,updatedAt:approval.at}:note,[note,approval]);
+ const [notice,notify]=useState(''),[issue,fail]=useState(''),[busy,saving]=useState(false);
+ async function save(format:'md'|'html',text:string){
+   if(busy)return;
+   saving(true);fail('');notify('');
+   try{
+     const path=await saveProjectDocument({title:note.title||'笔记',format,text,projectId:note.studio?.work?.owner?.project});
+     if(path)notify('已保存到 '+path);
+   }catch(error){fail(error instanceof Error?error.message:'保存失败。');}
+   finally{saving(false);}
+ }
  const urls=useMemo(()=>picturesIn(readPaper(note).blocks),[note]);
  const [images,setImages]=useState<Map<string,string>>(),[narrow,setNarrow]=useState(false);
  useEffect(()=>{
@@ -46,10 +49,11 @@ export function Publication({note,project,close,review}:{note:KnowledgeNote;proj
      <strong>成稿预览</strong>
      <span role="status">{status}</span>
      <button type="button" aria-pressed={narrow} onClick={()=>setNarrow(!narrow)}>{narrow?'宽屏':'窄屏'}</button>
-     <button type="button" onClick={()=>save(note,'md',exportStudio(note,'md'))}>Markdown</button>
-     <button type="button" className="exportHTML" onClick={()=>save(note,'html',html)}><I n="box" size={15}/>导出 HTML</button>
+     <button type="button" disabled={busy} onClick={()=>void save('md',exportStudio(note,'md'))}>Markdown</button>
+     <button type="button" className="exportHTML" disabled={busy} onClick={()=>void save('html',html)}><I n="box" size={15}/>导出 HTML</button>
      <DialogCloseButton label="返回编辑" onClick={close}/>
    </header>
+   {(issue||notice)&&<p role={issue?'alert':'status'}>{issue||notice}</p>}
    <div><iframe title="网页成稿" className={narrow?'narrow':''} sandbox="allow-popups allow-popups-to-escape-sandbox" referrerPolicy="no-referrer" srcDoc={html}/></div>
  </ModalDialog>,document.body);
 }

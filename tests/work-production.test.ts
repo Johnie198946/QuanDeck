@@ -122,10 +122,14 @@ Object.defineProperty(globalThis,'window',{value:Object.assign(new EventTarget()
   assert.match(feedback.context,/核实日期/);
   const approved=await approveCopy(reopened);
   const v1='<html><body>版本一</body></html>';
-  const [archived]=await Promise.all([archiveCopy(api,approved,v1),archiveCopy(api,approved,v1)]);
+  const copies:string[]=[];
+  const created=(file:{name:string})=>{copies.push(file.name);};
+  const [archived]=await Promise.all([archiveCopy(api,approved,v1,created),archiveCopy(api,approved,v1,created)]);
+  assert.equal(copies.length,1);assert.match(copies[0],/-v1\.html$/);
   assert.equal(productionStep(archived),'archived');
   assert.equal(files.size,1);
-  assert.equal((await archiveCopy(api,archived,v1)).id,archived.id);
+  assert.equal((await archiveCopy(api,archived,v1,created)).id,archived.id);
+  assert.equal(copies.length,1);
   const v2=await saveProductionBrief(await reopenCopy(archived),{...brief,format:'md'});
   const next=await archiveCopy(api,await approveCopy(v2),'# 版本二');
   const versions=next.studio!.work!.production!.editions!;

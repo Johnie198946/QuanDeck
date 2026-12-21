@@ -220,6 +220,7 @@ async function readAndAnswer(data:WorkspaceData,query:Query,ctx:ChatContext,inpu
       const canLookup=!step&&!query.focus?.length&&!query.term&&['search','reference','travel','general','notes','files'].includes(query.kind);
       stage?.(input.origin?.agentConnectionId?'正在请所选 Agent 协助':'正在请默认 Agent 协助');
       const request=agentInput(data,reading,text,id,prior,canLookup);
+      if(input.origin?.projectId)request.originProjectId=input.origin.projectId;
       if(input.origin?.agentConnectionId)request.agentConnectionId=input.origin.agentConnectionId;
       if(input.context)request.context=clamp(clean(input.context),12000);
       request.recheckSources=!step&&request.projects.length>0&&['summary','reference','travel','briefing','management'].includes(query.kind);

@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os';
 import { fileURLToPath } from 'node:url';
 import { createBridgeService } from '../scripts/agent-bridge.mjs';
 import path from 'node:path';
-import { createProjectWorkspacePreparer, managedProjectWorkspace } from './app/project-workspace.mjs';
+import { createProjectWorkspacePreparer } from './app/project-workspace.mjs';
 const capabilities={observe:true,dispatch:true,resume:true,usage:true,subAgents:false,sourceOpen:true,permissions:true};
 const profile={tool:'codex',projectPath:'/old',connectionId:'old',binary:'/bin/codex',model:'model-a',fallbackPolicy:{enabled:true},token:'never-copied'};
 const options=(extra={})=>({records:()=>[profile],profiles:records=>({profiles:records,conflicts:[]}),projects:async()=>[],directory:async value=>value,testConnection:async input=>({...input,connectionId:`connection:${input.projectPath}`,status:'ready',capabilities}),...extra});
@@ -83,15 +83,4 @@ test('a project based on a legacy DSH profile follows the SDK without pinning it
  assert.equal(result.provider,'fixture');
  assert.equal(result.model,'after');
  assert.equal(old.model,'legacy');
-});
-
-test('managed workspace is project-scoped, stable and never follows links to an external directory', async t=>{
- const root=await realpath(await mkdtemp(path.join(tmpdir(),'quandeck-managed-')));
- t.after(()=>rm(root,{recursive:true,force:true}));
- const [a,retry,b]=await Promise.all(['../../travel','../../travel','other'].map(id=>managedProjectWorkspace(root,id)));
- assert.equal(a,retry);
- assert.notEqual(a,b);
- assert.equal(path.dirname(a),path.join(root,'Agent Projects'));
- await rm(b,{recursive:true});await symlink(root,b,'dir');
- await assert.rejects(managedProjectWorkspace(root,'other'),/已被替换/);
 });

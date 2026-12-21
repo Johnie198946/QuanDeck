@@ -441,6 +441,7 @@ export function createLocalStore(directory) {
     },
     hasLiveProject: id => !!db.prepare("SELECT 1 FROM project_documents WHERE project=? AND json_extract(value,'$.project.deletedAt') IS NULL").get(id),
     projectIds: () => db.prepare('SELECT project FROM project_documents').all().map(row => row.project),
+    projectFolderOwner: id => db.prepare("SELECT json_extract(value,'$.project.id') AS id, json_extract(value,'$.project.name') AS name FROM project_documents WHERE project=? AND json_extract(value,'$.project.deletedAt') IS NULL").get(id),
     projectRevision: id => db.prepare('SELECT revision FROM project_documents WHERE project=?').get(id)?.revision,
     readProject: projectId => readStoredProject(db,projectId),
     defaultAgentId: () => db.prepare("SELECT json_extract(value,'$.defaultAgent') AS id FROM documents WHERE key=?").get(PROJECTS)?.id,

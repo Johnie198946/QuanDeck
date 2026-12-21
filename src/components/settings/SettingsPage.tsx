@@ -26,6 +26,7 @@ import { GoogleMapsSettings } from './GoogleMapsSettings';
 import { AgentApprovalSettings } from './AgentApprovalSettings';
 import { ExternalSelectionAccess } from './ExternalSelectionAccess';
 import { PendingPermissions } from './PendingPermissions';
+import { ProjectFolderSettings } from './ProjectFolderSettings';
 import { StorageFootprint } from './StorageFootprint';
 import { ProjectDataControls } from './ProjectDataControls';
 import { ProjectGovernanceControls } from './ProjectGovernanceControls';
@@ -276,6 +277,7 @@ export function SettingsPage({ embedded = false, initialSection="profile", permi
         </label>)}
       </>}
       {section === 'data' && <>
+        <ProjectFolderSettings/>
         {snap.project.id && <details><summary>项目历史设置</summary><ProjectGovernanceControls key={`governance:${snap.project.id}`}/></details>}
         <ProjectDataControls key={snap.project.id}/>
         {desktopHost()?.storageFootprint && <StorageFootprint host={desktopHost()!}/>}

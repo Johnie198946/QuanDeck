@@ -1,26 +1,9 @@
 import path from 'node:path';
 import { createHash } from 'node:crypto';
-import { mkdir, realpath, stat, lstat } from 'node:fs/promises';
-
-/** Allocate only below the app's private directory. Source repositories require an explicit choice. */
-export async function managedProjectWorkspace(userData, projectId) {
-  if (typeof projectId !== 'string' || !projectId) throw Error('项目不存在');
-  const root = await realpath(userData);
-  const parent = path.join(root, 'Agent Projects');
-  const id = createHash('sha256').update(projectId).digest('hex');
-  const folder = path.join(parent, id);
-  for (const location of [parent, folder]) {
-    try { await mkdir(location, { mode: 0o700 }); }
-    catch (error) { if (error.code !== 'EEXIST') throw error; }
-    if (!(await lstat(location)).isDirectory() || (await realpath(location)) !== location) {
-      throw Error('项目的专用文件夹已被替换，请在项目设置中选择文件夹');
-    }
-  }
-  return folder;
-}
+import { realpath, stat } from 'node:fs/promises';
 
 /** Validate a new project scope and reuse application settings. Handshake only: never probe, dispatch or copy policy. */
-export function createProjectWorkspacePreparer({ records, profiles, testConnection, projects, directory = async value => {
+export function createProjectWorkspacePreparer({ records, profiles, testConnection, projects, checkWorkspace, directory = async value => {
   if (typeof value !== 'string' || !path.isAbsolute(value) || /[\0\r\n]/.test(value)) throw new Error('请选择有效的项目文件夹');
   const canonical = await realpath(value);
   if (!(await stat(canonical)).isDirectory()) throw new Error('项目路径不是文件夹');
@@ -28,6 +11,7 @@ export function createProjectWorkspacePreparer({ records, profiles, testConnecti
 } }) {
   return async (workspacePath, existing = {}, projectId, resolveAgentId) => {
     const canonical = await directory(workspacePath);
+    if (checkWorkspace) await checkWorkspace(canonical);
     const normalize = value => process.platform === 'win32' ? value.toLowerCase() : value;
     // Existing-operation scopes are checked by the repository against immutable project directories.
     const collision = !resolveAgentId && (await projects()).find(snapshot => snapshot.project.id !== projectId && [snapshot.project.workspacePath, ...Object.values(snapshot.runtimeConnections ?? {}).map(binding => binding.projectPath)].some(value => value && normalize(value) === normalize(canonical)));

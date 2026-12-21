@@ -1,4 +1,6 @@
-import {useEffect,useMemo,useState} from 'react';
+import {useEffect,useState} from 'react';
+import {saveProjectDocument} from '../../src/integration/projectDocuments';
+import {useWorkdeck} from '../../src/state/WorkdeckContext';
 import {renderToStaticMarkup} from 'react-dom/server';
 import Markdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
@@ -145,6 +147,8 @@ async function buildPage({snapshot,library,note,versionId,places,chapters,title,
 
 export default function OutcomeWeb(props:Props){
   const [document,set]=useState(''),[error,fail]=useState('');
+  const [busy,saving]=useState(false);
+  const {toast}=useWorkdeck();
   const {snapshot,library,versionId,management,title,kind,date}=props;
   const chapters=JSON.stringify(props.chapters.map(c=>[c.id,c.title,c.text,c.pictureIds]));
   useEffect(()=>{
@@ -155,10 +159,17 @@ export default function OutcomeWeb(props:Props){
     }).catch(()=>{if(!controller.signal.aborted)fail('网页排版暂未完成，请切回图文查看。');});
     return ()=>controller.abort();
   },[snapshot,library,versionId,management,title,kind,date,chapters]);
-  const url=useMemo(()=>document?URL.createObjectURL(new Blob([document],{type:'text/html;charset=UTF-8'})):'',[document]);
-  useEffect(()=>()=>{if(url)URL.revokeObjectURL(url);},[url]);
+  async function save(){
+    if(busy||!document)return;
+    saving(true);
+    try {
+      const path=await saveProjectDocument({projectId:snapshot.project.id,title,format:'html',text:document});
+      if(path)toast('已保存到 '+path);
+    }catch(reason){toast(reason instanceof Error?reason.message:'网页保存失败。','error');}
+    finally{saving(false);}
+  }
   return <div className="qow-browser" aria-label="成果网页">
-    <header><Icon name="bookmark" size={15}/><strong>{title}</strong>{url&&<a href={url} download={title.replace(/[\\/:?*"<>|]/g,'-')+'.html'}>保存 HTML</a>}</header>
+    <header><Icon name="bookmark" size={15}/><strong>{title}</strong>{document&&<button type="button" disabled={busy} onClick={()=>void save()}>保存 HTML</button>}</header>
     {error?<p role="alert">{error}</p>:document?<HtmlPreview name={title} html={document} showSourcePhotos/>:<p role="status">正在排版…</p>}
   </div>;
 }

@@ -1,16 +1,16 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import {mkdtemp} from 'node:fs/promises';
+import {mkdtemp,readFile,writeFile,rm} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {setTimeout as delay} from 'node:timers/promises';
 import {createSystemAssistant} from './system-assistance.mjs';
 import {createCodexConversations} from './codex-conversations.mjs';
 
-function fixture({getCodexApprovalMode,markdownContext}={}){
+function fixture({getCodexApprovalMode,markdownContext,getConversationDirectory}={}){
   let connection={connectionId:'configured',binary:process.execPath,tool:'codex'},identity='one',model='native',n=0,bindings=[];
   const clients=[],turns=[];
-  const service=createSystemAssistant({getConnection:()=>connection,getCodexApprovalMode,markdownContext,saveNoteThreads:rows=>{bindings=structuredClone(rows)},
+  const service=createSystemAssistant({getConversationDirectory,getConnection:()=>connection,getCodexApprovalMode,markdownContext,saveNoteThreads:rows=>{bindings=structuredClone(rows)},
     initializeRuntime:async(_,handlers)=>{
       let thread,sequence=0;
       const notify=handlers.onNotification;
@@ -165,7 +165,9 @@ test('a bounded pool drops the oldest idle entry, then expires and cleans up the
   const entries=[];
   try {
     for(const key of ['a','b']){
-      const entry=await pool.acquire({key,original:{binary:process.execPath},projectId:'p',cwd:await mkdtemp(join(tmpdir(),'qd-pool-')),
+      const cwd=await mkdtemp(join(tmpdir(),'qd-pool-'));
+      const entry=await pool.acquire({key,original:{binary:process.execPath},projectId:'p',cwd,
+        cleanup:()=>rm(cwd,{recursive:true,force:true}),
         signal:new AbortController().signal,handlers:{},connect:async()=>({child:{},call:async()=>({account:{type:'chatgpt',accountId:key}}),
           async close(){this.closed=true}})});
       entry.session={model:'test'};entry.threadId=key;
@@ -175,4 +177,38 @@ test('a bounded pool drops the oldest idle entry, then expires and cleans up the
     await delay(100);
     assert.ok(entries[1].rpc.closed);
   }finally{await pool.close()}
+});
+
+test('project outputs survive session shutdown, cold paths never reuse an old cwd, tool permissions are unchanged', async t=>{
+  const first=await mkdtemp(join(tmpdir(),'qd-first-'));
+  const second=await mkdtemp(join(tmpdir(),'qd-second-'));
+  t.after(async()=>{for(const dir of [first,second])await rm(dir,{recursive:true,force:true})});
+  let directory=first;
+  const f=fixture({getCodexApprovalMode:()=> 'manual',getConversationDirectory:async()=>directory});
+  const html=join(first,'汇报.html');
+  await writeFile(html,'<h1>交付文件</h1>');
+  try{
+    const one=await f.ask('写一份 HTML 汇报','a','direct','p');
+    assert.equal(f.clients[0].policy.cwd,first);
+    assert.equal(f.clients[0].policy.sandbox,'workspace-write');
+    assert.match(f.turns[0].input[0].text,/当前工作目录.*Downloads/);
+    assert.ok(f.turns[0].input[0].text.endsWith('写一份 HTML 汇报'));
+    assert.equal((await f.ask('继续','a','direct','p')).sourceSessionId,one.sourceSessionId);
+    directory=second;
+    assert.notEqual((await f.ask('换目录','a','direct','p')).sourceSessionId,one.sourceSessionId);
+    assert.ok(f.clients[0].closed);
+    assert.equal(f.clients[1].policy.cwd,second);
+    assert.equal(await readFile(html,'utf8'),'<h1>交付文件</h1>');
+    await writeFile(join(second,'版本二.html'),'v2');
+    await f.service.assist({requestId:'single',projectId:'personal-knowledge',kind:'note-question',connectionId:'configured',
+      tool:'codex',agentRelay:true,prompt:'整理汇报',noteThread:{noteId:'b',selectionSession:true,scopedWriting:true},timeoutMs:2000});
+    assert.equal(f.clients.at(-1).policy.cwd,second);
+    assert.ok(f.clients.at(-1).closed);
+    await f.service.assist({requestId:'chat',projectId:'p',kind:'project-chat',connectionId:'configured',
+      tool:'codex',agentRelay:true,prompt:'项目对话',noteThread:{noteId:'project-analysis'},timeoutMs:2000});
+    assert.equal(f.clients.at(-1).policy.cwd,second);
+    f.service.forgetNote('a');
+  }finally{await f.service.close()}
+  assert.equal(await readFile(html,'utf8'),'<h1>交付文件</h1>');
+  assert.equal(await readFile(join(second,'版本二.html'),'utf8'),'v2');
 });

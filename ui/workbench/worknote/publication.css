@@ -11,6 +11,8 @@
 .qdw-publication>header button:is(:hover,[aria-pressed=true]){background:var(--qr-hover,#efeeeb)}
 .qdw-publication>header .exportHTML{background:var(--qr-ink,#1d1d1d);color:white;padding-inline:15px}
 .qdw-publication>header .exportHTML:hover{background:#3a3939}
+.qdw-publication>p{margin:0;padding:6px 18px;font-size:12px;overflow-wrap:anywhere;user-select:text}
+.qdw-publication>p[role=alert]{color:var(--qd-error)}
 .qdw-publication>div{flex:1;background:#e7e7e4;min-height:0}
 .qdw-publication iframe{display:block;width:100%;height:100%;border:none;margin:0 auto}
 .qdw-publication iframe.narrow{width:min(390px,100%)}

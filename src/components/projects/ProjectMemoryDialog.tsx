@@ -10,6 +10,7 @@ import {buildProjectRelayMemory} from '../../data/projectRelayMemory';
 import {exportLedgerView,projectLedgerTable,renderLedgerTable} from '../../data/projectLedgerTable';
 import {LedgerTable} from './ProjectLedgerTable';
 import {projectWorkFacts} from '../../data/projectMemoryFacts';
+import {saveProjectDocument} from '../../integration/projectDocuments';
 import {useWorkdeck} from '../../state/WorkdeckContext';
 import {ProjectExperienceDirectory} from '../../../ui/workbench/ExperienceDirectory';
 import {DialogCloseButton,ModalDialog} from '../ui/ModalDialog';
@@ -95,15 +96,16 @@ export function ProjectMemoryDialog({snapshot:initial,taskId,onClose}:{snapshot:
   }
   function showTask(key:string){change('tasks',key);}
   const editor={snapshot,setPending,setEditing,pending};
-  function download(json=false){
+  async function download(json=false){
     const current=view==='tasks' && !sheet && row;
     const text=json&&table?JSON.stringify(exportLedgerView(table),null,2):current?'# '+project.name+' · 任务交接\n\n'+renderTaskMemoryDetail(snapshot,current.key):
       table?'# '+project.name+'\n\n'+renderLedgerTable(table,false):renderProjectBriefDocument(brief);
-    const link=document.createElement('a'),url=URL.createObjectURL(new Blob([text],{type:json?'application/json':'text/markdown;charset=utf-8'}));
     const label=current?current.title+'-交接':table?'任务台账':'项目简报';
-    link.href=url;link.download=(project.name+'-'+label).replace(/[\\/:*?"<>|]/g,'-').slice(0,120)+(json?'.json':'.md');
-    link.click();setTimeout(()=>URL.revokeObjectURL(url),1000);
-    setMessage('已导出'+label);toggleDownload(false);
+    toggleDownload(false);
+    try {
+      const path=await saveProjectDocument({projectId:project.id,title:(project.name+'-'+label).slice(0,120),format:json?'json':'md',text});
+      setMessage(path?'已保存到 '+path:'已导出'+label);
+    } catch(error) { setMessage(error instanceof Error?error.message:'导出失败。'); }
   }
   return createPortal(<ModalDialog className={table&&(!row||!!sheet)?"qm-context qm-wide":"qm-context"} aria-labelledby={titleId} busy={pending}
       onDismiss={()=>downloadMenu?toggleDownload(false):discard?setDiscard(false):guard(onClose)}>

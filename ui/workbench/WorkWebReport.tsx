@@ -7,7 +7,7 @@ import {NoteExcerpt} from '../../src/components/knowledge/NoteExcerpt';
 import {HtmlPreview} from '../../src/components/runtime/HtmlPreview';
 import {DialogCloseButton,ModalDialog} from '../../src/components/ui/ModalDialog';
 import {Icon} from '../../src/components/ui/Icon';
-import {downloadReport} from '../../src/components/homepage/downloadReport';
+import {saveProjectDocument} from '../../src/integration/projectDocuments';
 import type {ProjectCollectionItem} from '../../src/data/projections/projectSpaceCollection';
 import './work-web-report.css';
 
@@ -97,9 +97,14 @@ export default function WorkWebReport({name,projectId,noteId,todos,prepare,items
   }
   return <ModalDialog busy={busy} aria-label="整理成网页" className="qn-web-report" onDismiss={()=>dirty?ask(true):onClose()} initialFocus="input">
     <header><h2>整理成网页</h2>
-      <button type="button" className="qr-primary-action" disabled={!ready||busy} onClick={()=>{
-        downloadReport(filename,html);
-        edit(false);
+      <button type="button" className="qr-primary-action" disabled={!ready||busy} onClick={async()=>{
+        saving(true);fail('');notify('');
+        try {
+          const path = await saveProjectDocument({projectId,title:filename,format:'html',text:html});
+          if (path) notify('已保存到 '+path);
+          edit(false);
+        } catch(reason) { fail(reason instanceof Error?reason.message:'网页保存失败，请重试。'); }
+        finally { saving(false); }
       }}>导出 HTML</button>
       <DialogCloseButton label="关闭网页预览" disabled={busy} onClick={()=>dirty?ask(true):onClose()}/>
     </header>

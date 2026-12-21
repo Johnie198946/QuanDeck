@@ -19,6 +19,7 @@ import { FigureCode } from '../runtime/FigureCode';
 import { DiscussionCanvas } from '../discussion/DiscussionCanvas';
 import { ReplyAttachment } from '../runtime/RichMessage';
 import { DiscussionChart } from '../runtime/DiscussionChart';
+import { saveProjectDocument } from '../../integration/projectDocuments';
 import { useWorkdeck } from '../../state/WorkdeckContext';
 import { MarkdownMessage, RichMessage } from '../runtime/RichMessage';
 import { EditOutputButton, OutputAssets } from '../outputs/OutputAssets';
@@ -102,7 +103,7 @@ function ResultBody({ text, runId, template, title }:ResultContentProps) {
 
 export function ResultDocument({ entry, taskId, onTask, statusLabel, allowEdit = true, publishedAttachment, reviewEntry,projectReview,sourceAction,template }: { template?:OutcomeNoteTemplate; entry: PresentedResult; taskId: string; onTask?: () => void; statusLabel?: string; allowEdit?: boolean; publishedAttachment?: PublishedAttachmentPreview; projectReview?:boolean; sourceAction?:()=>void; reviewEntry?: React.ReactNode }) {
   const resizeRef = useResultResize();
-  const { snap, openSourceSession, openAttemptSource } = useWorkdeck();
+  const { snap, openSourceSession, openAttemptSource, toast } = useWorkdeck();
   const { record, status, sessionId, runId } = entry;
   const bodyRunId = entry.inlineAttachments?.length ? undefined : runId;
   const previews = record.outputId ? (record.attachments ?? []).filter(isVisualDocument) : [];
@@ -112,10 +113,11 @@ export function ResultDocument({ entry, taskId, onTask, statusLabel, allowEdit =
   const immersive = !!htmlFile && template!=='research';
   const documents = previews.length > 0 && <div className="qd-delivery-previews">{previews.map((file) => <OutputPreview key={file.id} projectId={snap.project.id} outputId={record.outputId!} file={file} initialOpen={template!=='research' && file.id===preferred?.id} publishedAttachment={publishedAttachment} />)}</div>;
   const source = sourceAction ?? (() => sessionId ? openSourceSession(sessionId) : record.attemptId && openAttemptSource(taskId, record.attemptId));
-  const download = () => {
-    const url = URL.createObjectURL(new Blob([reportMarkdown(record)], { type: 'text/markdown;charset=utf-8' }));
-    const link = document.createElement('a'); link.href = url; link.download = `${record.title.replace(/[\\/:*?"<>|]/g, '_')}.md`; link.click();
-    setTimeout(() => URL.revokeObjectURL(url), 1000);
+  const download = async () => {
+    try {
+      const path=await saveProjectDocument({projectId:snap.project.id,title:record.title,format:'md',text:reportMarkdown(record)});
+      if(path)toast('已保存到 '+path);
+    } catch(reason) { toast(reason instanceof Error?reason.message:'导出失败。','error'); }
   };
   const scope=taskId && !projectReview && !snap.tasks[taskId]?.manualClosure ?
     resultAnnotationScope(snap.project.id,taskId,record.itemId,entry.artifactId ?? record.id) : undefined;
