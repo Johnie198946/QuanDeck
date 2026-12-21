@@ -67,7 +67,7 @@ export interface AssistantQuestionBridge {
   composeSentence?(input:import('../data/agentCard').CardQuery,check?:(links:[string,string][])=>Promise<(boolean|null)[]>):Promise<import('../data/agentCard').CardReply>;
   prepareTravelIdeas?():Promise<void>;
   composeStudio?(input:import('../data/travelStudio').StudioRequest,
-    check?:(links:[string,string][])=>Promise<(boolean|null)[]>):Promise<import('../data/travelStudio').StudioResult|import('../data/travelStudio').StudioDecision>;
+    check?:(links:[string,string][])=>Promise<(boolean|null)[]>):Promise<(import('../data/travelStudio').StudioResult & {savedDirect?:true})|import('../data/travelStudio').StudioDecision>;
   loadIdeaAlbum?(input:import('../data/travelStudio').IdeaAlbumRequest,
     check?:(links:[string,string][])=>Promise<(boolean|null)[]>):Promise<import('../data/travelStudio').IdeaAlbumRequest & {photos:import('../data/travelStudio').TravelPhotoRef[]}>;
   travelPicture?(url:string,full?:boolean):Promise<string>;

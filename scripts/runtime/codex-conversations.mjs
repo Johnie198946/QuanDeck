@@ -2,6 +2,7 @@ import {createHash} from 'node:crypto';
 import {stat} from 'node:fs/promises';
 import {homedir} from 'node:os';
 import path from 'node:path';
+import {classifyIncident} from './health.mjs';
 
 const digest=value=>createHash('sha256').update(JSON.stringify(value)).digest('hex');
 async function stamp(file){
@@ -17,12 +18,50 @@ async function revision(connection,scope){
   return digest([scope,await Promise.all([connection.binary,path.join(home,'config.toml'),path.join(home,'auth.json')].map(stamp))]);
 }
 
-async function account(rpc){
-  try{
-    const {account:a}=await rpc.call('account/read',{refreshToken:false},3000);
-    if(!['chatgpt','chatgptAuthTokens'].includes(a?.type)||!(a.accountId||a.email))return;
-    return digest([a.type,a.accountId,a.email,a.workspaceId,a.organizationId]);
-  }catch{/* Without a confirmed identity never retain a live process. */}
+// An idle miss already gets a new process. On a cold connection give workspace
+// discovery one more read, on this same client, before opening any thread.
+async function account(rpc,signal,{required=false,retry=false}={}){
+  let login=false,slow=false;
+  for(const timeout of retry?[8500,3500]:[3000]){
+    signal.throwIfAborted();
+    if(rpc.closed)break;
+    try{
+      const result=await rpc.call('account/read',{refreshToken:false},timeout);
+      const a=result?.account;
+      if(!a && result?.requiresOpenaiAuth===true){login=true;break}
+      if(a?.type && !['chatgpt','chatgptAuthTokens'].includes(a.type))break;
+      if(a?.type && [a.accountId,a.email].some(value=>typeof value==='string'&&value.trim()))
+        return digest([a.type,a.accountId,a.email,a.workspaceId,a.organizationId]);
+      if(!required)break;
+    }catch(error){
+      const issue=classifyIncident(error).code;
+      login=issue==='login';
+      slow=issue==='connection_timeout'||/超时|timed? ?out|ETIMEDOUT/i.test(error.message);
+      if(login || !(slow||issue==='network'||/workspace routing discovery failed/i.test(error.message)))break;
+    }
+  }
+  signal.throwIfAborted();
+  if(!required)return;
+  const message=login?'Codex 需要重新登录。请登录原账户后重试。':
+    slow?'读取 Codex 账户信息超时。请检查网络后重试。':'未能确认原对话的 Codex 账户。请确认已登录原账户后重试。';
+  throw Object.assign(Error(message+'本次消息未发送，原文已保留。'),{
+    code:login?'CODEX_LOGIN_REQUIRED':'CODEX_ACCOUNT_UNVERIFIED',codexPreflight:true,
+    incident:login?'login':slow?'connection_timeout':'unknown',
+  });
+}
+
+// A cold server can emit account/updated just after its first response.
+// The event is not proof of a switch, nor is the previous digest sufficient.
+export async function confirmCodexAccount(entry,signal){
+  if(entry.accountUpdated && entry.accountScope && !entry.invalid){
+    entry.accountUpdated=false;
+    const current=await account(entry.rpc,signal,{required:true});
+    if(current!==entry.accountScope || entry.accountUpdated)entry.invalid=true;
+  }
+  signal.throwIfAborted();
+  if(entry.invalid)throw Object.assign(Error('Codex 账户或配置已变化。本次消息未发送，请确认后重试。'),{
+    code:'CODEX_ACCOUNT_CHANGED',codexPreflight:true,
+  });
 }
 
 // Only idle, acknowledged conversations are pooled. Each claim removes its
@@ -39,14 +78,16 @@ export function createCodexConversations({idleMs=90000,capacity=3}={}){
     pending.finally(()=>{if(closing.get(entry.key)===pending)closing.delete(entry.key)}).catch(()=>{});
     return pending;
   }
-  async function acquire({key,original,scope,projectId,cwd,cleanup,resumeId,handlers,connect,signal}){
+  async function acquire({key,original,scope,projectId,cwd,cleanup,resumeId,requireAccount,handlers,connect,signal}){
     const cached=idle.get(key);
     let version;
     if(cached){
       clearTimeout(cached.timer);
       if(cached.original===original && cached.threadId===resumeId && cached.cwd===cwd && !cached.rpc.closed){
         version=await revision(original,scope).catch(()=>undefined);
-        const current=version===cached.version&&await account(cached.rpc);
+        let current;
+        try{current=version===cached.version&&await account(cached.rpc,signal)}
+        catch(error){await discard(cached);throw error}
         if(idle.get(key)===cached && !cached.rpc.closed && current && current===cached.accountScope){
           idle.delete(key);
           cached.handlers=handlers;
@@ -69,17 +110,22 @@ export function createCodexConversations({idleMs=90000,capacity=3}={}){
       onNotification:(method,params)=>{
         if(method==='account/login/completed'||method==='account/updated'||method==='config/changed'){
           if(!entry.handlers){discard(entry);return}
-          if(entry.accountScope)entry.invalid=true;
+          if(method==='account/updated')entry.accountUpdated=true;
+          else if(entry.rpc)entry.invalid=true;
         }
         if(!entry.handlers&&method==='turn/started'){discard(entry);return}
         entry.handlers?.onNotification(method,params);
       },
     });
-    if(rpc.child)entry.accountScope=await account(rpc);
+    if(rpc.child||requireAccount){
+      entry.accountUpdated=false;
+      entry.accountScope=await account(rpc,signal,{required:requireAccount,retry:true});
+      await confirmCodexAccount(entry,signal);
+    }
     return entry;
   }
   function park(entry){
-    if(!entry?.accountScope||!entry.version||!entry.session||entry.invalid||entry.rpc.closed||idle.has(entry.key))return false;
+    if(!entry?.accountScope||!entry.version||!entry.session||entry.invalid||entry.accountUpdated||entry.rpc.closed||idle.has(entry.key))return false;
     entry.handlers=undefined;
     idle.set(entry.key,entry);
     entry.timer=setTimeout(()=>discard(entry),idleMs);

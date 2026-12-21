@@ -311,6 +311,10 @@ function Reply({turn,live}:{turn:StudioTurn;live?:Job}){
     <ResultMarkdown text={typing?streamingMarkdownPreview(display):display}/>
   </StreamingResponse></MessageText>;
   const resume=!live&&turn.filledDays&&resumablePlan(note,turn.id);
+  const legacyAccountError=turn.error==='暂时无法核验原对话所属账户，尚未发送。请重新测试连接。';
+  const next=turn.direct&&(legacyAccountError||turn.error?.includes('本次消息未发送，原文已保留。'))
+    ?studio.turns[studio.turns.indexOf(turn)+1]:undefined;
+  const answered=next?.direct&&next.question===turn.question&&next.memoryScope===turn.memoryScope&&!!next.result;
   const prepareQuestion=useWorkspaceRequest();
   // Older versions saved both setup and typed discovery as consultations.
   const retry=()=>{
@@ -417,9 +421,11 @@ function Reply({turn,live}:{turn:StudioTurn;live?:Job}){
     </div>:<div className="qds-interrupted">
       {turn.candidates?.planning&&<PlanProgress paused saved={turn.candidates} filled={filled}/>}
       {turn.mode!=='plan'&&turn.candidates&&<Responses result={turn.candidates} turn={turn}/>}
-      <p>{turn.error||'上次整理中断，原话已保留。'}</p>
+      <p>{answered?'这次未发送。下方已有重试后的回复。':legacyAccountError
+        ?'上次未能确认 Codex 账户，消息未发送。点「重试」会重新核对账户并发送原话。'
+        :turn.error||'上次整理中断，原话已保留。'}</p>
       <InterruptedContent noteId={note.id} turnId={turn.id}/>
-      {turn.imageCount?<button className="qds-action" type="button" onClick={()=>go('traffic')}>重新选择图片</button>:
+      {answered?null:turn.imageCount?<button className="qds-action" type="button" onClick={()=>go('traffic')}>重新选择图片</button>:
         <button type="button" className="qds-action" disabled={busy} onClick={retry}>{resume?'从第 '+(resume.shape.days.length+1)+' 天继续排':'重试'}<Icon name="refresh" size={14}/></button>}</div>}
     {review&&<Draft turn={turn} close={()=>show(false)}/>}
   </article>;

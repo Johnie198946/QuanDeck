@@ -509,18 +509,18 @@ if (ownsInstance) app.whenReady().then(async () => {
   service = createBridgeService({ getConversationDirectory: async request => {
     if (maintenanceActive) throw Error('正在维护数据，请稍后重试。');
     const id = request.projectId;
-    if (id !== 'personal-knowledge') return projectFolders.directory(id);
+    if (id !== 'personal-knowledge') return {directory:await projectFolders.directory(id)};
     // References, the most recently open project and renderer-supplied paths
     // cannot change the destination of an independent note.
     const owner = () => {
       if (request.workspaceChat) return id;
       const note = readKnowledge().notes.find(item=>item.id===request.noteThread?.noteId && !item.archivedAt);
-      return note?.studio?.work?.owner?.project || note?.specProjectId || id;
+      return note && (note.studio?.work?.owner?.project || note.specProjectId || id);
     };
     const before = owner();
-    const directory = await projectFolders.directory(before);
+    const directory = await projectFolders.directory(before ?? id);
     if (owner() !== before) throw Error('笔记所属项目已改变，请重新发送。');
-    return directory;
+    return {directory, personalNote:before===id && !request.workspaceChat};
   }, markdownContext:query=>markdownVault.context(query), getCodexBrowserMode, onModelFallback:message=>broadcast('codex-model-notice',message), onReplyPreview:event=>broadcast('task-reply-preview',event), getCodexApprovalMode, getAgentApprovalMode: approvalSettings.get, openManagedRun: openRun, dshModelDirectory: path.join(app.getPath('userData'), 'dsh-models'), connections: store.read('runtime.connections', []), saveConnections: records => store.write('runtime.connections', records), initialRuns: store.read('runtime.runs', []), initialNoteThreads:store.read('runtime.note-thread-bindings', []), saveNoteThreads:rows=>store.write('runtime.note-thread-bindings',rows), initialBlockedProjectIds:store.erasedProjectIds(), saveRuns: records => store.write('runtime.runs', records), onPersistenceError: error => broadcast('storage-error', String(error.message || error)) });
   bridge = createBridgeServer({ token, origins: ['quandeck://app'], service });
   await new Promise((resolve, reject) => { bridge.once('error', reject); bridge.listen(0, '127.0.0.1', resolve); });
@@ -989,9 +989,10 @@ if (ownsInstance) app.whenReady().then(async () => {
     const { resolveNoteTodoDue } = await import('./workdeck-core.mjs');
     return resolveNoteTodoDue(text);
   });
-  handle('knowledge-compare', async (expected, value, reason) => {
+  const compareKnowledge = async (expected, value, reason, signal) => {
     const source = await ensureCore();
     const { projectDiscussionRecords } = await import('./workdeck-core.mjs');
+    signal?.throwIfAborted();
     if (maintenanceActive) throw new Error('正在维护数据，请稍后重试');
     if (store.storage.getItem(knowledgeKey) !== expected) return false;
     if (typeof value !== 'string' || Buffer.byteLength(value) > 25 * 1024 * 1024) throw new Error('笔记文本超过存储上限，请先导出');
@@ -1040,7 +1041,8 @@ if (ownsInstance) app.whenReady().then(async () => {
     if (reason !== 'manual-graph-links') knowledgeReviews?.changed();
     broadcast('knowledge-changed', null);
     return true;
-  });
+  };
+  handle('knowledge-compare', (expected,value,reason)=>compareKnowledge(expected,value,reason));
   handle('knowledge-attachment-preview', (noteId, fileId) => previewKnowledgeAttachment({
     readLibrary: readKnowledge, readBytes: id => store.attachment(knowledgeFiles, id),
     thumbnail: process.platform === 'darwin' ? async file => (await nativeImage.createThumbnailFromPath(file, { width: 900, height: 1000 })).toPNG() : undefined,
@@ -1547,7 +1549,7 @@ if (ownsInstance) app.whenReady().then(async () => {
     const askAgentPermission=interactionFor(event);
     if(maintenanceActive)throw Error('正在维护数据，请稍后重试。');
     return assistantRequests.run(event.sender.id,input?.requestId,async signal=>{
-      const [{composeStudio},{reusableAgentProfiles,parseWorkAnswer,readCardMedia,readAgentTravelReply,itineraryBrief,operationContext,tripOperationContext,readAlternatives}]=await Promise.all([
+      const [{composeStudio},{reusableAgentProfiles,parseWorkAnswer,readCardMedia,readAgentTravelReply,itineraryBrief,operationContext,tripOperationContext,readAlternatives,attachDirectNoteReply}]=await Promise.all([
         import('./travel-studio.mjs'),import('./workdeck-core.mjs')]);
       const connection=studioConnection(reusableAgentProfiles);
       const check=input?.workspace&&workspaceSourceGuard(input.workspace,{signal,readKnowledge,project:id=>store.readProject(id)});
@@ -1622,6 +1624,20 @@ if (ownsInstance) app.whenReady().then(async () => {
       });
       check?.();
       checkOwner();
+      // Persist a completed personal reply before handing it back to the window.
+      // A competing edit may change the library but must never replay the request.
+      if(input.direct===true&&studio?.kind==='note'&&!studio.work?.owner&&!note.specProjectId&&
+        studio.turns.some(t=>t.id===input.requestId&&t.direct&&t.question===input.question)){
+        for(let attempt=0;attempt<4;attempt++){
+          signal.throwIfAborted();
+          const before=store.storage.getItem(knowledgeKey);
+          const library=before&&JSON.parse(before);
+          if(!attachDirectNoteReply(library?.notes?.find(n=>n.id===input.noteId),input,result,note))
+            throw Error('原提问或笔记已更改，未写入本次回复。');
+          if(await compareKnowledge(before,JSON.stringify(library),undefined,signal))return {...result,savedDirect:true};
+        }
+        throw Error('其他窗口正在更新笔记，本次回复未保存。');
+      }
       return result;
     });
   });

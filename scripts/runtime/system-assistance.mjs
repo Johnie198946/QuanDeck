@@ -1,4 +1,4 @@
-import { createCodexConversations } from './codex-conversations.mjs';
+import { createCodexConversations, confirmCodexAccount } from './codex-conversations.mjs';
 import { openCodexThread } from './codex-approval-mode.mjs';
 import { providerQuestions, providerAnswer } from './agent-questions.mjs';
 import { approvalChoices } from './approval-options.mjs';
@@ -217,15 +217,22 @@ export function createSystemAssistant({ getConversationDirectory, markdownContex
     const chatKey = isChat ? projectChatKey(input) : parallelSelection ? undefined : selectedKey;
     // Resolve only on the trusted desktop side, after request validation.
     // Background jobs, probes and one-off travel lookups keep isolated scratch space.
-    const output = relay && getConversationDirectory && (!standalone(input) || input.workspaceChat || input.noteThread?.scopedWriting === true)
+    const destination = relay && getConversationDirectory && (!standalone(input) || input.workspaceChat || input.noteThread?.scopedWriting === true)
       ? await getConversationDirectory(input) : undefined;
+    const output = typeof destination==='string' ? destination : destination?.directory;
     userSignal?.throwIfAborted();
     const fileScope = (files || output) && createHash('sha256')
       .update(JSON.stringify([files?.directory,files?.tools,...(output ? [output] : [])])).digest('hex');
     const binding = chatKey && noteThreads.get(chatKey);
+    // Older personal direct chats used an app-owned scratch directory. Only
+    // the trusted desktop can attest that this is still an independent note.
+    const legacyDirect = output && destination.personalNote===true && input.projectId==='personal-knowledge' &&
+      selectedKey && thread?.channel==='direct' && original.tool==='codex' && original.binary && !files &&
+      binding?.fileScope===undefined && /^[a-f0-9]{64}$/.test(binding?.accountScope) &&
+      binding.sourceNoteIds.length===1 && binding.sourceNoteIds[0]===thread.noteId;
     // A new directory or changed tool schema must not reopen the old thread,
     // even after a cold start. Keep the prior binding until a new turn is accepted.
-    const scopeChanged = !!binding && (binding.noteId !== input.noteThread?.noteId || binding.fileScope !== fileScope);
+    const scopeChanged = !!binding && (binding.noteId !== input.noteThread?.noteId || (!legacyDirect && binding.fileScope !== fileScope));
     const savedChat = scopeChanged ? undefined : binding;
     if (selectedKey && savedChat && (!savedChat.selectionSession || savedChat.noteId !== thread.noteId ||
         savedChat.projectId !== input.projectId || savedChat.connectionId !== input.connectionId || savedChat.tool !== input.tool ||
@@ -261,7 +268,10 @@ export function createSystemAssistant({ getConversationDirectory, markdownContex
       if (scratch) await rm(scratch, {recursive:true,force:true,maxRetries:5,retryDelay:100});
     };
     const cwd = output ?? scratch;
-    if (chatKey && scratch) await mkdir(scratch, {recursive:true, mode:0o700});
+    // Pooled Codex clients create their scratch directory inside connect(),
+    // after any previous owner has finished removing that same directory.
+    const pooledCodex = relay && chatKey && original.tool==='codex' && original.binary;
+    if (chatKey && scratch && !pooledCodex) await mkdir(scratch, {recursive:true, mode:0o700});
     if (shuttingDown || blockedProjects.has(input.projectId) || sourceNoteIds.some(id=>deletedNotes.has(id))) { await cleanupDirectory(); throw error('SYSTEM_INTERRUPTED', '应用正在退出，系统任务已停止'); }
     const connection = { ...original, projectPath: cwd };
     let restoredProject = false, codexEntry, accountChanged=false, received=false;
@@ -724,8 +734,9 @@ export function createSystemAssistant({ getConversationDirectory, markdownContex
       // The one-use thread is empty and has the Agent's settings. Either a
       // recommendation or one itinerary segment can claim it exactly once.
       abort.signal.throwIfAborted();
-      if(!warm&&relay&&chatKey&&original.binary){
+      if(!warm&&pooledCodex){
         codexEntry=await conversations.acquire({key:chatKey,original,cwd,cleanup:cleanupDirectory,resumeId,projectId:input.projectId,
+          requireAccount:!!(resumeId && savedChat?.accountScope),
           scope:[fileScope,files?.tools,approvalMode],handlers,signal:abort.signal,connect:async callbacks=>{
             // An invalidated idle instance has already released this directory.
             if (scratch) await mkdir(scratch,{recursive:true,mode:0o700});
@@ -735,12 +746,23 @@ export function createSystemAssistant({ getConversationDirectory, markdownContex
         rpc=codexEntry.rpc;
         tokenBase=codexEntry.threadTokens??0;
         if (resumeId && savedChat?.accountScope && savedChat.accountScope!==codexEntry.accountScope) {
-          if(!codexEntry.accountScope)throw error('CODEX_ACCOUNT_UNVERIFIED','暂时无法核验原对话所属账户，尚未发送。请重新测试连接。',{codexPreflight:true});
           accountChanged=true;
           includesLegacy=false;
           resumeId=undefined;
           replayed=false;
           noteProgress?.({stage:'restoring'});
+        }
+        if(legacyDirect && resumeId){
+          const prior=await rpc.call('thread/read',{threadId:resumeId,includeTurns:false},8500).catch(()=>{
+            abort.signal.throwIfAborted();
+            throw preflight('CODEX_THREAD_UNVERIFIED','暂时无法读取 Codex 原会话。本次消息未发送，请稍后重试。');
+          });
+          const expected=path.join(base,'quandeck-note-selection-'+workspaceId);
+          // Codex can persist the new cwd on resume, even if the client exits
+          // before turn/start. Only this exact destination is safe to retry.
+          if(prior?.thread?.id!==resumeId || ![expected,cwd].includes(prior.thread.cwd))
+            throw preflight('CODEX_THREAD_UNVERIFIED','原对话的工作目录不匹配。本次消息未发送，请核对原会话。');
+          await confirmCodexAccount(codexEntry,abort.signal);
         }
       }else if(!warm)rpc=await initializeRuntime(connection, handlers);
       abort.signal.throwIfAborted();
@@ -753,6 +775,8 @@ export function createSystemAssistant({ getConversationDirectory, markdownContex
         },approvalMode);
         const threadId = session.thread?.id;
         if (!threadId || (resumeId && threadId!==resumeId)) throw error('SYSTEM_RECEIPT_INVALID','未恢复当前 Agent 会话。');
+        if(legacyDirect && resumeId && (session.cwd??session.thread.cwd)!==cwd)
+          throw preflight('CODEX_DIRECTORY_UNVERIFIED','Codex 未确认新的个人笔记目录，本次消息未发送。');
         if(codexEntry){
           const {model,modelProvider,reasoningEffort}=session;
           codexEntry.threadId=threadId;
@@ -762,7 +786,7 @@ export function createSystemAssistant({ getConversationDirectory, markdownContex
       } : () => prepareCodexSystemSession(rpc, cwd, (isChat || thread) ? { resume: resumeId } : undefined, systemPrompt, files?.tools, codexWeb);
       try { ({threadId,effectiveModel,configuredModel,modelSource,fallbackEffort} = warm || await open()); }
       catch (failure) {
-        if (!resumeId || abort.signal.aborted || failure.codexPreflight) throw failure;
+        if (!resumeId || abort.signal.aborted || failure.codexPreflight || legacyDirect) throw failure;
         if (chatKey) {
           if (!/(?:thread|session|rollout).*not found|no rollout found|unknown (?:thread|session)|找不到.*会话/i.test(failure.message)) throw failure;
           restoredProject = true;
@@ -778,7 +802,7 @@ export function createSystemAssistant({ getConversationDirectory, markdownContex
       abort.signal.throwIfAborted();
       sourceSessionId = threadId;
       const prompt = await preparePrompt();
-      if(codexEntry?.invalid)throw error('CODEX_ACCOUNT_CHANGED','Codex 账户或配置已变化，本次尚未发送。请重新测试连接。',{codexPreflight:true});
+      if(codexEntry)await confirmCodexAccount(codexEntry,abort.signal);
       if(userCodex && approvalMode !== getCodexApprovalMode())
         throw preflight('CODEX_APPROVAL_CHANGED','工具授权方式已更改，本次内容未发送。请重新发送。');
       attemptedModel = true;

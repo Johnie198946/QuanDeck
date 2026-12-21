@@ -1,26 +1,28 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import {mkdtemp,readFile,writeFile,rm} from 'node:fs/promises';
+import {access,mkdtemp,readFile,writeFile,rm,rmdir} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {setTimeout as delay} from 'node:timers/promises';
 import {createSystemAssistant} from './system-assistance.mjs';
 import {createCodexConversations} from './codex-conversations.mjs';
 
-function fixture({getCodexApprovalMode,markdownContext,getConversationDirectory}={}){
-  let connection={connectionId:'configured',binary:process.execPath,tool:'codex'},identity='one',model='native',n=0,bindings=[];
+function fixture({getCodexApprovalMode,markdownContext,getConversationDirectory,initialNoteThreads=[],onCall}={}){
+  let connection={connectionId:'configured',binary:process.execPath,tool:'codex'},identity='one',model='native',n=0,bindings=initialNoteThreads;
   const clients=[],turns=[];
-  const service=createSystemAssistant({getConversationDirectory,getConnection:()=>connection,getCodexApprovalMode,markdownContext,saveNoteThreads:rows=>{bindings=structuredClone(rows)},
+  const service=createSystemAssistant({initialNoteThreads,getConversationDirectory,getConnection:()=>connection,getCodexApprovalMode,markdownContext,saveNoteThreads:rows=>{bindings=structuredClone(rows)},
     initializeRuntime:async(_,handlers)=>{
       let thread,sequence=0;
       const notify=handlers.onNotification;
-      const client={child:{},notify,closed:false,async close(){this.closed=true},async call(method,params){
+      const client={child:{},notify,closed:false,async close(){this.closed=true},async call(method,params,timeout){
+        const override=await onCall?.({method,params,timeout,notify});
+        if(override!==undefined)return override;
         if(method==='config/read')return {config:{}};
         if(method==='account/read')return {account:identity?{type:'chatgpt',accountId:identity}:null};
         if(method==='thread/start'||method==='thread/resume'){
           thread=params.threadId??'session-'+(++n);
           client.policy=params;
-          return {thread:{id:thread},model,modelProvider:'openai',approvalPolicy:params.approvalPolicy,
+          return {thread:{id:thread},cwd:params.cwd,model,modelProvider:'openai',approvalPolicy:params.approvalPolicy,
             approvalsReviewer:params.approvalsReviewer,sandbox:{type:params.sandbox==='danger-full-access'?'dangerFullAccess':'workspaceWrite'}};
         }
         if(method==='model/list'){client.checks=(client.checks??0)+1;return {data:[{model}]}}
@@ -38,9 +40,9 @@ function fixture({getCodexApprovalMode,markdownContext,getConversationDirectory}
       return client;
     },
   });
-  const ask=(requestId,noteId='a',channel='direct',projectId='personal-knowledge')=>service.assist({
+  const ask=(requestId,noteId='a',channel='direct',projectId='personal-knowledge',signal)=>service.assist({
     requestId,projectId,kind:'note-question',...connection,agentRelay:true,prompt:requestId,
-    noteThread:{noteId,selectionSession:true,channel},timeoutMs:2000});
+    noteThread:{noteId,selectionSession:true,channel},timeoutMs:2000},undefined,{signal});
   const read=(requestId,directory,tools=[])=>service.assist({
     requestId,projectId:'p',kind:'note-question',...connection,agentRelay:true,prompt:requestId,projectResearch:true,
     noteThread:{noteId:'a',selectionSession:true,channel:'studio-research'},timeoutMs:2000},
@@ -134,6 +136,191 @@ test('an account event, a changed connection or a different signed-in user inval
     await assert.rejects(f.ask('unknown'),{code:'CODEX_ACCOUNT_UNVERIFIED',acceptance:'rejected'});
     assert.equal(f.turns.length,4);
   }finally{await f.service.close()}
+});
+
+test('an immediate follow-up waits for idle account cleanup before recreating its directory',async()=>{
+  const f=fixture();
+  let release,follow;
+  const closing=new Promise(resolve=>{release=resolve});
+  try{
+    const first=await f.ask('first');
+    const client=f.clients[0],directory=client.policy.cwd;
+    assert.equal(directory,join(tmpdir(),'quandeck-note-selection-'+f.bindings()[0][1].workspaceId));
+    client.close=async()=>{client.closed=true;await closing};
+    client.notify('account/updated',{});
+    // Hold the old process in shutdown with the directory already gone.
+    await rmdir(directory);
+    follow=f.ask('second');
+    await delay(30);
+    await assert.rejects(access(directory),{code:'ENOENT'});
+    release();
+    assert.equal((await follow).sourceSessionId,first.sourceSessionId);
+    await access(directory);
+    assert.equal(f.turns.length,2);
+  }finally{release();await follow?.catch(()=>{});await f.service.close()}
+});
+
+async function savedNote(){
+  const first=fixture();
+  try{
+    await first.ask('original');
+    return first.bindings();
+  }finally{await first.service.close()}
+}
+
+test('a cold follow-up recovers a slow or incomplete account read before resuming and sending exactly once',async()=>{
+  const initialNoteThreads=await savedNote();
+  for(const first of [Error('Agent 连接准备超时（account/read）'),Error('workspace routing discovery failed'),{account:null},{account:{type:'chatgpt'}}]){
+    const calls=[],timeouts=[];
+    const f=fixture({initialNoteThreads,onCall:({method,params,timeout})=>{
+      calls.push(method);
+      if(method!=='account/read')return;
+      assert.deepEqual(params,{refreshToken:false});
+      timeouts.push(timeout);
+      if(timeouts.length===1){
+        if(first instanceof Error)throw first;
+        return first;
+      }
+    }});
+    try{
+      const result=await f.ask('follow-up');
+      assert.equal(result.noteConversation,'resumed');
+      assert.equal(result.sourceSessionId,initialNoteThreads[0][1].sourceSessionId);
+      assert.deepEqual(calls.slice(0,3),['account/read','account/read','thread/resume']);
+      assert.equal(timeouts.length,2);
+      assert.ok(Math.max(...timeouts)>3000&&timeouts[0]+timeouts[1]<=12000);
+      assert.equal(f.turns.length,1);
+      assert.equal(f.turns[0].input[0].text,'follow-up');
+      assert.equal(f.bindings()[0][1].accountScope,initialNoteThreads[0][1].accountScope);
+    }finally{await f.service.close()}
+  }
+});
+
+test('cancelling an account read or losing a turn acknowledgement never sends the prompt twice',async()=>{
+  const initialNoteThreads=await savedNote();
+  for(const cancel of [true,false]){
+    const stop=new AbortController();
+    const calls=[];
+    const f=fixture({initialNoteThreads,onCall:({method})=>{
+      calls.push(method);
+      if(cancel&&method==='account/read'){
+        stop.abort(Error('cancelled'));
+        throw Error('workspace routing discovery failed');
+      }
+      if(method==='turn/start')throw Error('request timed out after dispatch');
+    }});
+    try{
+      await assert.rejects(f.ask('once','a','direct','personal-knowledge',stop.signal));
+      assert.equal(calls.filter(method=>method==='turn/start').length,cancel?0:1);
+      assert.equal(calls.filter(method=>method==='account/read').length,1);
+      assert.equal(f.clients.length,1);
+      assert.deepEqual(f.bindings(),initialNoteThreads);
+    }finally{await f.service.close()}
+  }
+});
+
+test('missing ownership or explicit sign-out keeps the original binding and never opens a thread',async()=>{
+  const initialNoteThreads=await savedNote();
+  for(const [problem,count,code] of [
+    [Error('Agent 连接准备超时（account/read）'),2,'CODEX_ACCOUNT_UNVERIFIED'],
+    [{account:null},2,'CODEX_ACCOUNT_UNVERIFIED'],
+    [{account:{type:'apiKey'}},1,'CODEX_ACCOUNT_UNVERIFIED'],
+    [{account:null,requiresOpenaiAuth:true},1,'CODEX_LOGIN_REQUIRED'],
+    [Object.assign(Error('private diagnostic'),{status:401}),1,'CODEX_LOGIN_REQUIRED'],
+  ]){
+    const calls=[];
+    const f=fixture({initialNoteThreads,onCall:({method})=>{
+      calls.push(method);
+      if(problem instanceof Error)throw problem;
+      return problem;
+    }});
+    try{
+      await assert.rejects(f.ask('hold'),err=>{
+        assert.equal(err.code,code);
+        assert.equal(err.acceptance,'rejected');
+        assert.equal(err.actualTokens,0);
+        assert.match(err.message,/未发送/);
+        assert.doesNotMatch(err.message,/private diagnostic|请重新测试连接/);
+        return true;
+      });
+      assert.deepEqual(calls,Array(count).fill('account/read'));
+      assert.deepEqual(f.bindings(),initialNoteThreads);
+      assert.ok(f.clients[0].closed);
+    }finally{await f.service.close()}
+  }
+});
+
+test('a late startup account notification must be confirmed before sending, with no second turn on changes',async()=>{
+  const initialNoteThreads=await savedNote();
+  for(const event of ['same','different','unknown','config/changed','account/login/completed']){
+    let reads=0;
+    const f=fixture({initialNoteThreads,onCall:({method,notify})=>{
+      if(method==='thread/resume')notify(event.includes('/')?event:'account/updated',{});
+      if(method==='account/read'&&++reads>1){
+        if(event==='different')return {account:{type:'chatgpt',accountId:'other'}};
+        if(event==='unknown')return {account:null};
+      }
+    }});
+    try{
+      if(event==='same'){
+        assert.equal((await f.ask('confirmed')).noteConversation,'resumed');
+        assert.equal(reads,2);
+        assert.equal(f.turns.length,1);
+      }else{
+        await assert.rejects(f.ask('hold'),{acceptance:'rejected'});
+        assert.equal(f.turns.length,0);
+        assert.deepEqual(f.bindings(),initialNoteThreads);
+      }
+    }finally{await f.service.close()}
+  }
+});
+
+test('only a verified personal direct thread from its own legacy scratch directory can move into the first output directory',async t=>{
+  const initialNoteThreads=await savedNote();
+  const original=initialNoteThreads[0][1];
+  const directory=await mkdtemp(join(tmpdir(),'qd-personal-'));
+  t.after(()=>rm(directory,{recursive:true,force:true}));
+  const old=join(tmpdir(),'quandeck-note-selection-'+original.workspaceId);
+  let migrated;
+  for(const scenario of ['same','interrupted','wrong-cwd','wrong-id','wrong-receipt','unverified','project','different-account','restart']){
+    const calls=[];
+    const binding=scenario==='restart'?migrated:initialNoteThreads;
+    const f=fixture({initialNoteThreads:binding,getConversationDirectory:async()=>({directory,personalNote:scenario!=='project'}),
+      onCall:({method,params})=>{
+        calls.push(method);
+        if(method==='thread/read'){
+          assert.deepEqual(params,{threadId:original.sourceSessionId,includeTurns:false});
+          const cwd=scenario==='interrupted'?directory:scenario==='wrong-cwd'?join(directory,'other'):old;
+          return {thread:{id:scenario==='wrong-id'?'other':params.threadId,cwd}};
+        }
+        if(method==='thread/resume'&&scenario==='wrong-receipt')return {thread:{id:params.threadId},cwd:old};
+      }});
+    try{
+      if(scenario==='unverified')f.account(null);
+      if(scenario==='different-account')f.account('other');
+      if(scenario.startsWith('wrong-')||scenario==='unverified'){
+        await assert.rejects(f.ask('hold'),{acceptance:'rejected'});
+        assert.equal(f.turns.length,0);
+        assert.deepEqual(f.bindings(),binding);
+        if(scenario!=='wrong-receipt')assert.ok(!calls.includes('thread/resume'));
+        if(scenario==='unverified')assert.ok(!calls.includes('thread/read'));
+      }else{
+        const result=await f.ask('follow-up');
+        const resume=['same','interrupted','restart'].includes(scenario);
+        assert.equal(result.noteConversation,resume?'resumed':'new',scenario);
+        assert.equal(calls.includes('thread/read'),resume&&scenario!=='restart');
+        assert.equal(calls.includes('thread/resume'),resume);
+        assert.equal(f.turns.length,1);
+        assert.equal(f.clients[0].policy.cwd,directory);
+        if(resume)assert.equal(f.turns[0].threadId,original.sourceSessionId);
+        if(scenario==='same'){
+          migrated=f.bindings();
+          assert.ok(migrated[0][1].fileScope);
+          assert.equal(migrated[0][1].accountScope,original.accountScope);
+        }
+      }
+    }finally{await f.service.close()}
+  }
 });
 
 test('a new directory or tool schema creates a fresh process and a fresh thread',async()=>{

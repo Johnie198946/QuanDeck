@@ -1087,6 +1087,7 @@ export async function submitStudio(note:KnowledgeNote,mode:StudioMode,question:s
         if(!reply.shape.places.length&&mode==='ideas')mode=result.mode='note';
       }
     }else result=await execute();
+    if(direct&&'savedDirect' in result&&result.savedDirect===true)return;
     await verifyStudioPictures(result,stopped);
     await progressSaved;
     const finalNote=await editStudio(id,(current,s,library)=>{

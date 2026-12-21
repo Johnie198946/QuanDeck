@@ -10,6 +10,7 @@ try{
   for(const home of [true,false]){
     const page=await browser.newPage({viewport:{width:1440,height:950},locale:'zh-CN',reducedMotion:'reduce'});
     page.setDefaultTimeout(9000);
+    page.setDefaultNavigationTimeout(60000);
     page.on('pageerror',e=>{errors.push(e.message);console.error(e.message)});
     await page.route('**/*',route=>new URL(route.request().url()).origin===url?route.continue():route.abort());
     const read=()=>page.evaluate(k=>JSON.parse(localStorage.getItem(k)).notes[0],key);
@@ -58,7 +59,7 @@ try{
             return {noteId,revision,requestId,...choice,sourceIds:[noteId+'@'+revision],stats:[{provider:'codex'}]};
           }
           window.sent.push(input);
-          if(input.direct&&window.rejectNext){window.rejectNext=false;throw Error('模型尚未核验，尚未发送。')}
+          if(input.direct&&window.rejectNext){window.rejectNext=false;throw Error('暂时无法核验原对话所属账户，尚未发送。请重新测试连接。')}
           if(input.direct)window.progress?.({requestId,noteId,studio:{stage:'accepted',sent:{id:requestId,text:input.question,images:0}}});
           if(input.direct&&window.dropReply){window.dropReply=false;throw Error('请求已提交，连接中断。')}
           const shape=structuredClone(mode==='ideas'?places:base);
@@ -459,8 +460,13 @@ try{
     await follow.fill(retryText);await follow.press('Enter');
     await page.waitForFunction(k=>JSON.parse(localStorage.getItem(k)).notes[0].studio.turns[1]?.error,key);
     assert.equal(await page.locator('.qds-interrupted details').count(),0);
+    await page.locator('.qds-interrupted').getByText(/重新核对账户并发送原话/).waitFor();
+    assert.match((await read()).studio.turns[1].error,/请重新测试连接/);
     await button('重试').last().click();
     const secondRaw=await wait(2);
+    await page.locator('.qds-interrupted').getByText(/下方已有重试后的回复/).waitFor();
+    assert.equal(await page.locator('.qds-interrupted').getByRole('button',{name:'重试'}).count(),0);
+    assert.match((await read()).studio.turns[1].error,/请重新测试连接/);
     assert.equal(secondRaw.direct,true);
     assert.equal(secondRaw.question,retryText);
     assert.equal(secondRaw.context,undefined);

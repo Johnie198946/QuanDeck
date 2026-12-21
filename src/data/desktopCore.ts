@@ -31,6 +31,7 @@ export { savedTaskBriefInput } from './taskBrief';
 export { savedProjectBriefInput, savedProjectDiscussion } from './projectBriefAgentInput';
 export { reconcileRecapRows } from './dailyRecap';
 export { reportNoteEdits } from './knowledgeNotes';
+export { attachDirectNoteReply } from './directNoteReply';
 export { dailyRecapEvidence } from './projections/dailyRecapEvidence';
 export { scheduleEntries } from './agendaSchedule';
 export { agendaReminders } from './agendaReminders';
