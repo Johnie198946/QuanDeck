@@ -122,6 +122,12 @@ test('interpretation may select a contract, never tools, local scope or an arbit
   for(const extra of [{interpret:{scope:'unknown'}},{interpret:{scope:'trip',previous:'toString'}},
     {channel:'briefing'},{work:{action:'draft'}},{workspace:{}},{flight:{}},{mode:'plan'},{mode:'flights'}])
     await assert.rejects(composeStudio({...q,...extra},deps(assert.fail)),/范围无效/);
+  const simple={...input('ideas','不清楚请只答未知'),interpret:{scope:'note'}};
+  const literal=await composeStudio(simple,deps(r=>success(r,'未知')));
+  assert.equal(literal.shape.answer,'未知');
+  for(const invalid of ['{"route":"delete"}','Prose {"route":"plan"}','<context>other</context>']){
+    await assert.rejects(composeStudio(simple,deps(r=>success(r,invalid))),/回答方式/);
+  }
   const prompt={...input('note'),interpret:{scope:'work'}};
   const clarification=await composeStudio(prompt,deps(r=>{
     assert.equal(r.noteThread.channel,'studio-intent');
@@ -1637,14 +1643,27 @@ test('writing sends one scoped copy request and accepts text before optional ill
   const owner={project:'show',sub:'primary'};
   const discussion={id:'show',ledger:{project:{id:'show',name:'下一届',workspace:'/local-only'},
     subprojects:[{id:'primary',name:'公开演示'},{id:'other',name:'未选'}],
-    tasks:[{key:'1',title:'核实发布时间',subproject:{id:'primary'}},{key:'2',title:'别组任务',subproject:{id:'other'}}],
+    tasks:[{key:'1',title:'核实发布时间',subproject:{id:'primary'},deadline:'2032-09-15 10:30',
+      schedule:[{date:'2032-09-15',start:'10:15',reminder:true,minutes:15}]},
+      {key:'2',title:'别组任务',subproject:{id:'other'},schedule:[{date:'2032-09-16',start:'07:46'}]}],
     notebook:{quotes:[],chat:[{status:'answered',question:'问预算',answer:'还未确认'},{status:'pending',answer:'暂存答复'}],
       conversations:[{request:'按三批推进',suggestion:'可以考虑合并',review:true},{sub:'other',request:'跨组讨论'}],
       deliverables:[{sub:'primary',goal:'确定开放节奏',format:'html',archived:{revision:1}},{sub:'other',goal:'另一份材料'}]}},
     blackboard:{tasks:[],confirmedDecisions:[{text:'保留三批'},{taskKey:'2',text:'别组决定'}]}};
+  const busy=structuredClone(discussion);
+  const featured='列出后续待核实的问题，费用由谁最终批准？';
+  busy.writingTasks={'1':{matched:true,answer:featured},'2':{matched:true,answer:'别组内容'}};
+  for(let n=0;n<25;n++){
+    const key='other-'+n;
+    busy.ledger.tasks.unshift({key,subproject:{id:'primary'},title:'其他任务'});
+    busy.writingTasks[key]={answer:'备选内容'.repeat(60)};
+  }
+  const scoped=studioMemoryPacket(busy,owner,'report');
+  assert.ok(scoped.includes(featured));
+  assert.doesNotMatch(scoped,/别组内容/);
   const memory=studioMemoryPacket(discussion,owner,'report');
-  for(const expected of ['按三批推进','未确认建议','待核对','确定开放节奏','保留三批','问预算','核实发布时间'])assert.ok(memory.includes(expected),expected);
-  assert.doesNotMatch(memory,/local-only|别组|跨组|暂存答复|另一份材料/);
+  for(const expected of ['按三批推进','未确认建议','待核对','确定开放节奏','保留三批','问预算','核实发布时间','2032-09-15 10:30','"提醒":"10:15"','"预留分钟":15'])assert.ok(memory.includes(expected),expected);
+  assert.doesNotMatch(memory,/local-only|别组|跨组|暂存答复|另一份材料|07:46/);
   assert.throws(()=>studioMemoryPacket(discussion,{project:'detached'},'report'));
   for(const action of ['briefing','management','study']){
     const request={...input('note','帮我写一份进展汇报 HTML'),work:{action},context:'五分钟，先说明当前卡点'};

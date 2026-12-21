@@ -173,6 +173,8 @@ export interface StudioResult {
   };
 }
 export interface StudioTurn {
+  /** Milliseconds since submit. Only renderer-observed events, never model estimates. */
+  timing?:{receivedMs:number;acceptedMs?:number;firstTextMs?:number};
   /** Captured at admission, or by an explicit import of a personal conversation. */
   memoryScope?:string; memoryOmitted?:boolean;
   operation?:import('./tripOperations').TripOperation;

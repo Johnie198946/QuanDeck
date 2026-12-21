@@ -6,6 +6,8 @@ import {isCommentReceipt, projectNoteReceipts, type NoteReceipt, type ReceiptAnc
 import {receiptNarrative} from '../receiptNarrative';
 import {isDiscarded} from '../taskClosure';
 import {reviewableArtifact,taskCloseouts} from '../taskCloseout';
+import {personalTask,taskActivity} from './subprojects';
+import {progressByTask,progressSummary,taskForTodo,type ProgressPoint} from './projectProgress';
 import {taskDisplayTitle} from '../taskDisplayTitle';
 import type {Snapshot} from '../types';
 import type {ProjectCollectionItem} from './projectSpaceCollection';
@@ -20,6 +22,9 @@ export interface NoteWorkRow {
   taskId:string;
   title:string;
   status:string;
+  personal?:boolean;
+  progress?:ProgressPoint;
+  taskNext?:ProgressPoint;
   done:boolean;
   attention:boolean;
   reviewArtifact?:string;
@@ -90,10 +95,12 @@ export function noteWorkGroups(note:KnowledgeNote, projects:Snapshot[], anchors:
   }
   const snapshots=new Map(projects.map(p=>[p.project.id,p]));
   const groups:NoteWorkGroup[]=[];
+  const lookup=note.todos?.length?taskForTodo(projects,undefined,[note]):undefined;
   for(const [projectId,tasks] of byProject){
     const snapshot=snapshots.get(projectId);
     if(!snapshot||snapshot.project.deletedAt)continue;
     const states=taskCloseouts(snapshot);
+    const updates=progressByTask(snapshot,{notes:[note],lookup});
     const rows:NoteWorkRow[]=[];
     for(const [taskId,sources] of tasks){
       const task=snapshot.tasks[taskId],state=states.get(taskId);
@@ -117,8 +124,12 @@ export function noteWorkGroups(note:KnowledgeNote, projects:Snapshot[], anchors:
       const attention=!done&&(!!request||[root,...children].some(item=>item.pending||item.returned||item.needsUpdate||
         (item.query&&!item.query.confirmed)||item.relay?.state==='reply_pending'||
         snapshot.collaboration?.tasks[item.key]?.status==='blocked'||snapshot.collaboration?.tasks[item.key]?.status==='failed'));
+      const {progress,taskNext}=progressSummary(updates.get(taskId));
+      const personal=personalTask(snapshot,task,state);
       const status=!done&&request?request.title.split(' · ')[0]:!done&&root.settled?'子任务未完成':root.label;
-      rows.push({taskId,title,anchor,latest,request:done?undefined:request,replies:replies.size,done,attention,status,reviewArtifact:reviewableArtifact(state),files:latest&&runDocuments(latest),material:latest&&textMaterial(note,latest,title)});
+      rows.push({taskId,title,anchor,latest,request:done?undefined:request,replies:replies.size,done,attention,personal,progress,taskNext,
+        status:taskActivity(status,personal,done,!!progress),reviewArtifact:reviewableArtifact(state),
+        files:latest&&runDocuments(latest),material:latest&&textMaterial(note,latest,title)});
     }
     rows.sort((a,b)=>Number(b.attention)-Number(a.attention)||Number(a.done)-Number(b.done)||
       a.anchor.lineIndex-b.anchor.lineIndex);

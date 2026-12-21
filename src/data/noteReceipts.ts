@@ -1,7 +1,7 @@
 import { needsSplitReview } from './splitReview';
 import { deliveryPresentation, deliverySlotEntry } from './deliveryPresentation';
 import { automaticReceiptRepair } from './automaticReceiptRepair';
-import { legacyNoteSources, type NoteSourceRef } from './noteTaskSource';
+import { intakeInputId,legacyNoteSources, type NoteSourceRef } from './noteTaskSource';
 import { locateSelection, makeSelection, type KnowledgeNote, type NoteSelection } from './knowledgeNotes';
 import { todoLineText } from './noteTodos';
 import { selectProductAttention } from './productAttention';
@@ -28,6 +28,7 @@ export function isCommentReceipt(row:NoteReceipt) {
 }
 
 export interface ReceiptAnchor {
+  arrangement?:boolean;
   sources?: {projectId:string; taskId:string; title:string; received:boolean}[];
   key: string; noteId: string; lineIndex: number; quote: string; selection?: NoteSelection; receipts: NoteReceipt[]; acknowledged?: {projectId:string;taskId:string};
 }
@@ -37,6 +38,7 @@ export interface NoteTaskLink {
 }
 
 export function receiptSelection(anchor: ReceiptAnchor, body: string): NoteSelection | undefined {
+  if (anchor.arrangement)return;
   if (anchor.selection) return locateSelection(body, anchor.selection) === undefined ? undefined : anchor.selection;
   // Older row-only transfers do not carry before/after context. Reconnect only a unique exact line.
   const lines = body.split('\n');
@@ -115,10 +117,11 @@ export function projectNoteActivity(projects: Snapshot[], notes: KnowledgeNote[]
         if (!ref || !known.has(ref.noteId)) continue;
         noteIds.add(ref.noteId);
         const quote = ref.selection?.quote || input.text.replace(/^来自笔记《[^\n]*》\n/,'');
-        const key = JSON.stringify([projectId, ref.noteId, ref.selection ?? ref.lineIndex, quote]);
+        const arrangement=!!task.workIntake&&input.id===intakeInputId(task.workIntake);
+        const key = JSON.stringify([projectId, ref.noteId, arrangement?input.id:ref.selection ?? ref.lineIndex, quote]);
         let anchor = byAnchor.get(key);
         if (!anchor) {
-          anchor = { key, noteId:ref.noteId, lineIndex:ref.lineIndex, selection:ref.selection, quote, receipts:[] };
+          anchor = { key, ...arrangement&&{arrangement}, noteId:ref.noteId, lineIndex:ref.lineIndex, selection:ref.selection, quote, receipts:[] };
           byAnchor.set(key, anchor);
         }
         const acknowledged = task.sessionIds.some(id=>{

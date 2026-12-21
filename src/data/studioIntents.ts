@@ -2,7 +2,7 @@ import {requestedEdition} from './workBrief';
 import {itineraryAction,tripCollection} from './tripContinuity';
 import {singleStopRequest} from './tripOperations';
 import {editionChannel,channelFormat,intentText,namedDraft,previousChannel,requestedChannel,turnChannel,usesPriorMaterial,wantsDocument,type ChatChannel} from './chat/channels';
-import {projectFollowUp,referenceIntent,refersToSavedItems,relativeTripReference,summaryIntent} from './chat/query';
+import {referenceIntent,refersToSavedItems,relativeTripReference,summaryIntent,asksProjectMemory,projectFollowUp} from './chat/query';
 import {isFlightQuery} from './receiptFlightResults';
 import {hasSecret} from './chat/privacy';
 import {hasFlightParameters,isTripFlightSearch} from './studioFlights';
@@ -54,6 +54,9 @@ export function studioIntent(text:string,studio:Studio|undefined,route:StudioRou
   if(selected&&selected!=='travel'||hasSecret(text)||route.mode==='plan'&&(itineraryAction(text,studio?.kind==='travel')||planIntent(intentText(text),true))||
     route.mode==='flights'&&hasFlightParameters(text)||
     route.mode==='write'&&(namedDraft(text,route.channel)||requestedEdition(text,selected)))return;
+  // A scoped recall already has a destination. The classifier has no
+  // access to that memory and would add an entire extra provider round.
+  if(projectId&&studio?.kind!=='travel'&&route.mode==='note'&&!selected&&asksProjectMemory(text))return;
   // Once the author chose the delivery workflow, ordinary follow-ups already
   // have an editor, action and scope. Do not classify the same job again.
   if(route.mode==='note'&&!selected&&studio?.kind!=='travel'){

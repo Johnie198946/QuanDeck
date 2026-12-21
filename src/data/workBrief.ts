@@ -103,6 +103,12 @@ function deadline(text:string,now:Date){
   const {date,time,invalid}=scheduleDraft(text,now);
   if(!invalid)return {date,time};
 }
+function assignmentTitle(who:string,verb:string,detail:string,reporting:boolean){
+  if(!reporting||verb!=='代表')return compact((who==='我'?'':who+' · ')+(verb==='负责'?'':verb)+detail,150);
+  const topic=detail.replace(/([a-z\d])(?=[\p{Script=Han}])/giu,'$1 ')
+    .replace(/(.+?)(?:汇报|介绍|讲解|讲|展示|说明|演示)(?:一下|下)?(?=.+)/u,'$1 · ');
+  return compact(who+' · '+topic,150);
+}
 export function workBrief(input:string,now=new Date(),chosen?:EditionKind){
   const text=intentText(input);
   const kind=chosen??requestedEdition(input);
@@ -116,7 +122,7 @@ export function workBrief(input:string,now=new Date(),chosen?:EditionKind){
     (lines(input)[0]||'').replace(/^(?:请帮我|请你|请|帮我|我想|我要|派发任务|安排分工|分配任务|创建任务|新建任务|任务)[：:\s]*/u,'')||subject,56);
   const jobs:WorkJob[]=[];
   for(const {who,verb,detail,line} of names){
-    const task=compact((who==='我'?'':who+' · ')+(verb==='负责'?'':verb)+detail,150);
+    const task=assignmentTitle(who,verb,detail,isReport);
     if(task&&!jobs.some(item=>item.title===task))jobs.push({title:task,due:deadline(line,now)});
   }
   const central=lines(text).filter(s=>!names.some(n=>n.line===s)&&!/开始于|发布于|数据截至|上线时间|去年|昨日|已完成|已于|上次/.test(s))

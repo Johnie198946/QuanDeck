@@ -7,7 +7,7 @@ import type {NoteReceipt} from '../../src/data/noteReceipts';
 import './reply-inbox.css';
 
 export type ReplyInbox = {
-  rows:{receipt:NoteReceipt;unread:boolean;line?:number;quote?:string}[];
+  rows:{receipt:NoteReceipt;unread:boolean;line?:number;quote?:string;arrangement?:boolean}[];
   locate:(id:string, source:HTMLElement)=>void;
   open:(source:HTMLElement)=>void;
 };
@@ -63,12 +63,12 @@ export function NoteReplyInbox({inbox}:{inbox:ReplyInbox}){
       <header><strong id={id}>{unseen.length?'未读动态':'任务动态'}</strong><span>{list.length}</span>
         <button type="button" aria-label="关闭任务动态" onClick={close}><Icon name="close" size={15}/></button>
       </header>
-      <ul>{list.map(({receipt,unread,line,quote})=>
+      <ul>{list.map(({receipt,unread,line,quote,arrangement})=>
         <li key={receipt.id}><button type="button" onClick={()=>read(receipt.id)} data-new={unread}>
           <small><span>{receipt.projectName} · {receipt.kind}</span>
             <time dateTime={receipt.at}>{Number.isFinite(Date.parse(receipt.at))?stamp.format(new Date(receipt.at)):''}</time></small>
           <strong>{excerpt(receipt.text || receipt.title || quote || receipt.kind)}</strong>
-          <em><Icon name={line===undefined?'inbox':'pencil'} size={12}/><span>{line===undefined?'原文位置已变化 · 查看记录':('第 '+(line+1)+' 行 · '+excerpt(quote || receipt.title))}</span></em>
+          <em><Icon name={line===undefined?'inbox':'pencil'} size={12}/><span>{arrangement?'工作分工 · 查看记录':line===undefined?'原文位置已变化 · 查看记录':('第 '+(line+1)+' 行 · '+excerpt(quote || receipt.title))}</span></em>
         </button></li>
       )}</ul>
       <footer><button type="button" onClick={()=>read()}>全部记录 <span>{inbox.rows.length}</span><Icon name="chevron-right" size={13}/></button></footer>

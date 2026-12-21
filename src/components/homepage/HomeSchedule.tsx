@@ -4,6 +4,7 @@ import {ReviewDatePicker} from '../../../ui/workbench/ReviewDatePicker';
 import { motion } from 'motion/react';
 import { useHomeCompletion } from './HomeCompletion';
 import { HomeTaskCheck, useCompletionOrder } from './HomeTaskCheck';
+import {taskDeadline} from '../../data/agentScheduleTime';
 import {scheduleNoteDate} from '../../data/projections/noteWork';
 import {TaskDispositionButton} from '../projects/TaskDispositionButton';
 import type {OpenCollectionNote} from '../../../ui/workbench/ProjectSpaceCollection';
@@ -254,7 +255,7 @@ export function HomeSchedule({ compact,expand,review, showResults, setShowResult
     action();
   }
   function renderEntry(item: Extract<(typeof agendaRows)[number], {kind:'entry'}>) {
-    const {entry, at, dayEnd} = item.row;
+    const {entry, at, dayEnd, created} = item.row;
     const lateDays = isToday && !entry.cancelled && !entry.done && !(entry.timing === 'immediate' && !entry.timeSource)
       ? overdueScheduleDays(entry.end ?? entry.at, now, zone) : 0;
     const status = entryStatus(entry);
@@ -264,7 +265,7 @@ export function HomeSchedule({ compact,expand,review, showResults, setShowResult
       {item.action ? <HomeTaskCheck action={item.action} done={entry.done} title={entry.title} kind="日程"/>
         : <span className="qh-record-mark" aria-hidden><Icon name={entry.cancelled ? 'x-circle' : entry.done ? 'check-circle' : 'calendar'} size={17}/></span>}
       <RecordButton deletion={agendaDeletion(entry)} title={entry.title} label="查看日程" checkable={!!item.action} at={at} path={entry.association||entry.subproject||entry.linkedTask?resolve(entry).path:undefined}
-        time={entry.subproject && entry.timing==='immediate' && !entry.timeSource && !entry.done?'待安排':dayEnd ? '24:00' : timeInZone(at, zone)}
+        time={created?'创建':entry.subproject && entry.timing==='immediate' && !entry.timeSource && !entry.done?'待安排':dayEnd ? '24:00' : timeInZone(at, zone)}
         status={label} onClick={() => setDetailKey(entry.key)}/>
     </motion.li>;
   }
@@ -309,6 +310,7 @@ export function HomeSchedule({ compact,expand,review, showResults, setShowResult
       exclude: 'noteId' in entry ? {noteId: entry.noteId, todoId: entry.todoId} : undefined,
     }) : [];
     const createdOnly = entry.timing === 'immediate' && !entry.timeSource;
+    const deadline=task&&project&&entry.timeSource!=='deadline'?taskDeadline(project,task):undefined;
     const completionDay = entry.done && at !== entry.at && at === Date.parse(entry.completedAt ?? '');
     const overdue = !createdOnly && isToday && !entry.done && !entry.cancelled && (entry.end ?? entry.at) <= now;
     const lateDays = overdue ? overdueScheduleDays(entry.end ?? entry.at, now, zone) : 0;
@@ -331,6 +333,8 @@ export function HomeSchedule({ compact,expand,review, showResults, setShowResult
                 ? '创建 · '+reminderLabels[entry.timeSource]+' '+scheduleDate(entry,zone)+' '+dueTime(entry,zone)
                 : reminderLabels[entry.timeSource]}</small>}
               {until !== undefined && <small>至 {until >= end ? '24:00' : timeInZone(until, zone)}</small>}
+              {!!entry.reservedMinutes && <small>预留 {entry.reservedMinutes} 分钟</small>}
+              {deadline && <small>任务截止 {deadline.display}</small>}
               {overdue && <small className={'qh-delay ' + (lateDays >= 3 ? 'qh-delay-red' : lateDays >= 1 ? 'qh-delay-orange' : '')}
                 title={'原定 ' + scheduleDate(entry, zone) + ' ' + dueTime(entry,zone)}>{lateDays ? '逾期 ' + lateDays + ' 天' : '已到时间'}</small>}
             </div>

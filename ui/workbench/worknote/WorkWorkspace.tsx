@@ -3,7 +3,8 @@ import {ProductionBar} from './ProductionBar';
 import {WorkTracking} from './WorkTracking';
 import {WorkArrangementDialog} from './WorkArrangementDialog';
 import {suggestsWork} from '../../../src/data/workBrief';
-import {isLocalOnly} from '../../../src/data/chat/commands';
+import {isLocalOnly,requiresLocalHandling} from '../../../src/data/chat/commands';
+import {asksProjectMemory} from '../../../src/data/chat/query';
 import {writingSources} from '../../../src/state/workspaceChat';
 import {useWorkspaceRequest} from '../../../src/components/chat/WorkspaceAssistant';
 import {startsTrip,studioIntent,studioRoute} from '../../../src/data/studioIntents';
@@ -34,7 +35,6 @@ import {useWriting} from './useWriting';
 import {Projects,message,type Membership} from './Projects';
 import {Organize,type OutputType} from './Organize';
 import {progressOccurrences} from '../../../src/data/projections/progressTargets';
-import {progressByTask,taskForTodo} from '../../../src/data/projections/projectProgress';
 import {WorkDialogs} from './WorkDialogs';
 import {NoteProgress,type ProgressDraft} from './NoteProgress';
 import {Publication} from './Publication';
@@ -49,13 +49,9 @@ function draftFor(key:string):ChatDraft{
 export function WorkWorkspace({note,notes,openNote,back,formatting,progressId,openTask}:Tools){
  const {api,projectSnapshots,toast}=useWorkdeck();
  const prepareQuestion=useWorkspaceRequest();
- const dir=useMemo(()=>writingDirectory(projectSnapshots,notes.filter(m=>m.id!==note.id)),[projectSnapshots,notes,note.id]);
+ const dir=useMemo(()=>writingDirectory(projectSnapshots,notes,note.id),[projectSnapshots,notes,note.id]);
  const occurrences=useMemo(()=>progressOccurrences(projectSnapshots,notes),[projectSnapshots,notes]);
- const tasks=useMemo(()=>{
-   const lookup=taskForTodo(projectSnapshots,undefined,notes);
-   const updates=new Map(projectSnapshots.map(p=>[p.project.id,progressByTask(p,{notes,lookup,includeAgent:true})]));
-   return dir.tasks.map(t=>({...t,progress:updates.get(t.owner.project)?.get(t.task)??[]}));
- },[dir,projectSnapshots,notes]);
+ const {tasks}=dir;
  const studio=note.studio!,info=studio.work!,owner=dir.projects.find(p=>p.id===scopeKey(info.owner));
  const plan=currentProduction(info);
  const job=useSyncExternalStore(watchStudio,()=>studioJob(note.id));
@@ -284,19 +280,20 @@ export function WorkWorkspace({note,notes,openNote,back,formatting,progressId,op
      if(q&&!w.current.current.blocks.some(b=>b.id===q.id&&b.text===q.before))throw Error('原选段已改动，请重新选择。');
      if(reference)checkReference(saved,reference);
      const context=referenceContext([q?.range,...info.refs.map(r=>r.title+' · '+r.text)].filter(Boolean).join('\n'),reference);
+     const recall=conversational&&!d.channel&&!d.retry&&!!info.owner&&!requiresLocalHandling(question)&&asksProjectMemory(question);
      const workspace=prepareQuestion({area:'note',text:d.text,context,channel:d.channel,retry:d.retry,
        retryScope:d.retry?saved.studio?.turns.find(turn=>turn.id===d.retry)?.workspace:undefined,parent:saved.studio?.turns.at(-1)?.id,
-       origin:{noteId:saved.id,projectId:info.owner?.project},explicitOnly:!!reference||!!pending||!!d.remarks?.length||!!d.lens||!!d.action&&d.action!=='talk'});
+       origin:{noteId:saved.id,projectId:info.owner?.project},explicitOnly:recall||!!reference||!!pending||!!d.remarks?.length||!!d.lens||!!d.action&&d.action!=='talk'});
      const route=conversational?studioRoute(question,saved.studio,d.channel):undefined;
      if(!workspace&&route?.channel==='travel'&&startsTrip(question,d.channel)){chooseOutput('travel');return}
      const channel=route?.channel??(d.action?d.channel:undefined);
      const full=!workspace&&!plan&&!pending&&route?.mode==='write'&&channelEdition(channel);
      if(full&&!d.retry){chooseOutput(full);return}
-     const action=workspace?'talk':route?.mode==='write'?channelEdition(channel):d.action;
+     const action=workspace||recall?'talk':route?.mode==='write'?channelEdition(channel):d.action;
      const table=pending?.data.type==='matrix'?pending.data:undefined;
      const paper=formatted&&formatted.revision!==note.revision?undefined:w.current.current;
-     const input=requestWork(saved,{...dir,tasks},question,action,cursor,q,paper,table,{remarks:d.remarks,lens:d.lens,channel,preview:pending,decision:d.decision,feedback:d.feedback,guided:d.guided});
-     const interpret=route&&!workspace&&!d.lens?
+     const input=requestWork(saved,{...dir,tasks},question,action,cursor,q,paper,table,{remarks:d.remarks,lens:d.lens,channel,preview:pending,decision:recall?{reuse:false}:d.decision,feedback:d.feedback,guided:d.guided});
+     const interpret=route&&!workspace&&!recall&&!d.lens?
        studioIntent(question,saved.studio,route,d.channel):undefined;
      if(!workspace&&pending){await storePreview(pending,false);setPending(undefined);pendingRef.current=undefined}
      sent.current=Date.now();notify('');side.chat();
@@ -348,7 +345,7 @@ export function WorkWorkspace({note,notes,openNote,back,formatting,progressId,op
     <Btn i={focus?'contract':'expand'} label={focus?'退出专注':'专注写作'} run={()=>{fullscreen(!focus);onChat(false)}} size={17}/>
     <Btn ref={side.options.anchor} i="options" label="更多操作" run={()=>open('more')}/>
    </header>
-   {plan&&!focus&&<ProductionBar note={note} project={owner?.group||owner?.title} disabled={locked||!!job||!!draft.remarks?.length}
+   {plan&&!focus&&<ProductionBar note={note} tasks={tasks} project={owner?.group||owner?.title} disabled={locked||!!job||!!draft.remarks?.length}
      pending={!!pending} flush={async()=>(format&&await formatting.flush())||await w.flush()}
      changed={saved=>{w.source.current=saved}} ask={d=>{returnChat();void send(d)}} preview={previewFile}
      showReview={()=>{if(waiting)showNew();else go('pending');onChat(false)}}/>}

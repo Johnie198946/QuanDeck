@@ -2,6 +2,7 @@ import {noteChanges,type KnowledgeNote} from '../knowledgeNotes';
 import {readingTextChanges} from '../noteTextEdits';
 import {readableDocument,documentSpans} from '../documentText';
 import {taskReference,type WorkDirectory} from './workWriting';
+import {writingExcerpt} from '../projectMemoryFacts';
 import {scopeKey,type WorkReference} from '../workNote';
 
 type RevisionPair={before:string;after:string};
@@ -109,7 +110,7 @@ export function revisionQuestion(note:KnowledgeNote,dir?:WorkDirectory,selection
     change,
     sections.length&&sections.join('、')+'里可能还保留了旧数值。',
     updatedTasks.length&&'请一并核对这些关联任务。\n'+updatedTasks.slice(0,6).map(t=>
-      '· '+[t.title,t.status,t.progress.at(-1)?.text?.slice(0,85)].filter(Boolean).join(' · ')).join('\n'),
+      '· '+[t.title,t.status,writingExcerpt(t.progress.at(-1)?.text,85)].filter(Boolean).join(' · ')).join('\n'),
     note.studio?.work?.refs.length&&'以当前选定的参考资料为准。',
     '帮我检查这次修改会影响哪些数据、表格、结论和后续任务。请注明对应小节和原因，给出修订建议。保留原文和来源，待核实的地方单独说明，先别更改任务状态。'
   ].filter(Boolean).join('\n').slice(0,4300);

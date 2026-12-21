@@ -4,7 +4,6 @@ import {scheduleDate} from '../scheduleOccurrence';
 import {dateInZone,timeInZone} from '../timeline';
 import type {Snapshot} from '../types';
 import type {WorkScope} from '../workNote';
-import {progressByTask,taskForTodo} from './projectProgress';
 import {previousWritingWeek} from './writingWeek';
 import {progressOccurrences,type Occurrence} from './progressTargets';
 import {inScope,pathFor,writingDirectory,type WorkDirectory,type WorkTarget} from './workWriting';
@@ -83,7 +82,7 @@ type Context={directory?:WorkDirectory;calendar?:Occurrence[];now?:number;zone?:
  * contributes evidence to its task, never a second delivery destination. */
 export function progressSuggestions(notes:KnowledgeNote[],projects:Snapshot[],context:Context={}){
   const {now=Date.now(),zone=Intl.DateTimeFormat().resolvedOptions().timeZone}=context;
-  const directory=context.directory??writingDirectory(projects.map(visibleWork),[]);
+  const directory=context.directory??writingDirectory(projects.map(visibleWork),[],undefined,notes);
   const calendar=context.calendar??progressOccurrences(projects,notes,now,zone);
   const choices:ProgressChoice[]=[];
   const linked=new Map<string,AgendaEntry[]>();
@@ -109,13 +108,11 @@ export function progressSuggestions(notes:KnowledgeNote[],projects:Snapshot[],co
     choices.push(choice({agenda:entry},detail,written,'',slot.projectId?{project:slot.projectId,sub:slot.subprojectId}:undefined));
   }
   choices.sort((a,b)=>Math.abs(a.agenda!.at-now)-Math.abs(b.agenda!.at-now));
-  const lookup=directory.tasks.length?taskForTodo(projects,undefined,notes):undefined;
-  const histories=new Map(projects.map(p=>[p.project.id,progressByTask(p,{notes,lookup})]));
   for(const task of directory.tasks){
     const mirrors=linked.get(task.key)??[];
     // Workspaces may include Agent receipts in their visible history. Only
     // manually authored entries can be evidence for a new capture.
-    const points=histories.get(task.owner.project)?.get(task.task)?.slice().reverse()??[];
+    const points=task.progress.filter(point=>point.origin!=='agent');
     choices.push(choice({task:{...task,progress:points}},[task.project,task.group].filter(Boolean).join(' / '),points,mirrors.map(m=>m.title).join(' ')));
   }
   return {directory,choices,calendar,lastWeek,keywords};

@@ -1,6 +1,6 @@
 import {readKnowledge} from '../data/knowledgeStore';
 import {workspaceExperiences} from '../data/experienceStore';
-import {chatQuery,localZone,todayIn,summaryIntent,referenceIntent,projectFollowUp} from '../data/chat/query';
+import {chatQuery,localZone,todayIn,summaryIntent,referenceIntent,refersToCurrentProject,projectFollowUp} from '../data/chat/query';
 import {requestedChannel,usesPriorMaterial,wantsDocument,type ChatChannel} from '../data/chat/channels';
 import {visibleWorkspace,localDay,type WorkspaceData} from '../data/projections/chatSources';
 import {getScope,readWorkspace,searchWords} from '../data/projections/chatRead';
@@ -93,7 +93,7 @@ function requestScope(input:TurnInput,data:WorkspaceData,previous?:ChatTurn){
   if(origin?.taskId&&origin.projectId&&/(?:这[个项条]|当[前下]|该|本)(?:子)?任务/.test(text)){
     Object.assign(q,{projectIds:[origin.projectId],taskId:origin.taskId,itemId:origin.itemId});
   }
-  if(/本项目|这个项目|当前项目|该项目|此项目/.test(text)){
+  if(refersToCurrentProject(text)){
     const id=origin?.projectId||existing?.query?.projectIds?.[0];
     if(!id||!origin?.projectId&&existing?.query?.projectIds?.length!==1)throw Error('请说明项目名称，或在项目对话中提问。');
     q.projectIds=[id];
@@ -113,7 +113,7 @@ export function writingSources(api:WorkdeckDataSource,question:string,projectId?
   const summary=summaryIntent(text)&&/本[周月年]|今[天日年月]|上[周月年]|最近|这[周月]|过[去往]|跨项目|记录|日报|周报|月报|年报/.test(text);
   const historical=referenceIntent(text)&&/以前|之前|历史|上次|往[年月]|过[往去]|以往|去过|曾经|做过|我记过|已保存|跨项目|我的记录|去[年月]/.test(text);
   const project=requestedChannel(text)==='management'&&
-    (/本项目|当前项目|这个项目|项目[「《“"]|跨项目|所有项目/.test(text)||projectId&&!wantsDocument(text)&&!usesPriorMaterial(text));
+    (refersToCurrentProject(text)||/项目[「《“"]|跨项目|所有项目/.test(text)||projectId&&!wantsDocument(text)&&!usesPriorMaterial(text));
   if(!summary&&!historical&&!project)return;
   return async(noteId:string)=>{
     const data=await currentWorkspace(api);

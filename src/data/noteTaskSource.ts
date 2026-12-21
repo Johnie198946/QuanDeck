@@ -3,7 +3,12 @@ import { hashText } from './contentHash';
 import { locateSelection, type KnowledgeNote, type ReceiptClipSource, type NoteExpansion, type NoteSelection } from './knowledgeNotes';
 import { noteRequirement } from './noteRequirement';
 import { todoLineText } from './noteTodos';
-import type { Snapshot } from './types';
+import type { Snapshot,Task } from './types';
+
+// An arrangement originates in the approved task list, before any paragraph exists.
+// Resolve historical intakes by their exact input identity, never by a title match.
+export const intakeInputId=(intake:NonNullable<Task['workIntake']>)=>'intake-'+intake.fingerprint+'-'+intake.index;
+export const intakeSource=(task:Task)=>task.workIntake?task.inputs?.find(i=>i.id===intakeInputId(task.workIntake!))?.noteSource:undefined;
 
 export interface AnswerSourceRef {
   id: string;

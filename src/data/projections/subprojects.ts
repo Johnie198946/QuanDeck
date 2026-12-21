@@ -1,7 +1,19 @@
 import {isDiscarded} from '../taskClosure';
 import {businessTasks,visibleSubprojects} from '../businessTasks';
-import {reviewableArtifact,taskCloseouts} from '../taskCloseout';
-import type {Snapshot} from '../types';
+import {reviewableArtifact,taskCloseouts,type TaskCloseout} from '../taskCloseout';
+import type {Snapshot,Task} from '../types';
+
+export function personalTask(snapshot:Snapshot,task:Task,result:TaskCloseout){
+  const state=snapshot.collaboration?.tasks[task.id];
+  return !!task.personalChecklist && (state?.owner??task.owner)==='me' && !task.sessionIds.length && !state?.activeRunId &&
+    !state?.latestSubmissionId && !state?.acceptedArtifactId && !result.children.length && !task.manualClosure &&
+    !state?.dependencies.length && !result.root.query && state?.status!=='cancelled';
+}
+
+// Evidence of progress does not formally close a task.
+export function taskActivity(status:string,personal:boolean,done:boolean,hasProgress:boolean){
+  return personal&&!done&&hasProgress&&status==='待推进'?'进行中':status;
+}
 
 /** One projection for the directory and the project. Children remain ordinary
  * tasks in the parent project. Pending review never counts as completion. */
@@ -15,12 +27,12 @@ export function subprojectOverview(snapshot:Snapshot) {
     const result=closeouts.get(task.id)!;
     const source=task.inputs?.find(input=>input.noteSource)?.noteSource;
     const owner=state?.owner??task.owner;
-    const personal=!!task.personalChecklist && owner==='me' && !task.sessionIds.length && !state?.activeRunId &&
-      !state?.latestSubmissionId && !state?.acceptedArtifactId && !result.children.length && !task.manualClosure &&
-      !state?.dependencies.length && !result.root.query && state?.status!=='cancelled';
+    const personal=personalTask(snapshot,task,result);
     const running=state?.status==='running'||result.root.relay?.state==='running'||result.root.relay?.state==='queued';
     const label=result.done?'已完成':result.root.label;
-    return [{task,source,owner,personal,state,running,done:result.done,label,goal:result.root.goal,reviewArtifact:reviewableArtifact(result)}];
+    const {query,relay,needsUpdate}=result.root;
+    const hasReply=!task.manualClosure&&!needsUpdate&&(!!query||relay?.state==='reply_pending'||relay?.state==='reply_confirmed');
+    return [{task,source,owner,personal,state,running,hasReply,done:result.done,label,goal:result.root.goal,reviewArtifact:reviewableArtifact(result)}];
   });
   return {
     groups:groups.map(group=>{

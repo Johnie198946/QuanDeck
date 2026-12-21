@@ -53,7 +53,7 @@ export const newStudio=(seed:string,travel:boolean):Studio=>({
 });
 const now=()=>new Date().toISOString();
 const gone='原笔记已移除，请返回笔记库。';
-type Job={id:string;progress:StudioProgress;controller?:AbortController;cancelled?:boolean;background?:boolean};
+type Job={id:string;progress:StudioProgress;accepted?:boolean;controller?:AbortController;cancelled?:boolean;background?:boolean};
 // One foreground conversation per note. Once a batch's places are saved its
 // sources and photos can finish independently of any newer conversation.
 // Keep previews out of note storage, backups and project exports. The owner,
@@ -863,6 +863,9 @@ export async function submitStudio(note:KnowledgeNote,mode:StudioMode,question:s
   const resume=submission?.resumePlan;
   const id=note.id,requestId=resume??crypto.randomUUID(),host=desktopHost();
   const direct=submission?.direct===true;
+  const started=performance.now();
+  const elapsed=()=>Math.max(0,Math.round(performance.now()-started));
+  let acceptedMs:number|undefined,firstTextMs:number|undefined;
   let operation=submission?.operation;
   if(operation&&(direct||mode!=='consult'||note.studio?.kind!=='travel'||work||reference||pictures||
     submission?.workspace||submission?.sources||submission?.interpret||submission?.channel||resume||
@@ -937,12 +940,17 @@ export async function submitStudio(note:KnowledgeNote,mode:StudioMode,question:s
     if(!job||e.noteId!==id||!e.studio||job.cancelled)return;
     if(e.studio.sent){
       const {id:source,text,images}=e.studio.sent;
+      if(note.studio?.kind==='note'){
+        acceptedMs??=elapsed();
+        if(!job.accepted)publish({...job,accepted:true});
+      }
       if(typeof text==='string'&&text.length<=200000){
         sentTexts.set(sentKey(id,requestId,source),{note:id,turn:requestId,source,text,images});
         if(sentTexts.size>32)sentTexts.delete(sentTexts.keys().next().value!);
       }
       return;
     }
+    if(e.studio.text?.trim())firstTextMs??=elapsed();
     publish({...job,progress:{...job.progress,...e.studio}});
     // Overlap the next empty connection with the rest of this batch. This
     // doesn't reserve a job, start a turn, or block More on photos or sources.
@@ -1092,6 +1100,9 @@ export async function submitStudio(note:KnowledgeNote,mode:StudioMode,question:s
       }
     }else result=await execute();
     if(direct&&'savedDirect' in result&&result.savedDirect===true)return;
+    // Include routing, waiting, any user authorization and provider retries.
+    // Capture before saving the answer so an unrelated storage delay stays separate.
+    const receivedMs=elapsed();
     await verifyStudioPictures(result,stopped);
     await progressSaved;
     const finalNote=await editStudio(id,(current,s,library)=>{
@@ -1111,6 +1122,11 @@ export async function submitStudio(note:KnowledgeNote,mode:StudioMode,question:s
       if(turn.filledDays&&checked===turn.candidates&&checked.shape.days.length===turn.filledDays)
         throw Error('后续回复与已填入的行程不一致，请核对后继续。');
       turn.result=withOpenedAlbums(checked,turn.candidates);
+      if(s.kind==='note'&&!resume&&result.stats.length){
+        turn.timing={receivedMs,
+          ...acceptedMs!==undefined&&acceptedMs<=receivedMs&&{acceptedMs},
+          ...firstTextMs!==undefined&&firstTextMs<=receivedMs&&{firstTextMs}};
+      }
       delete turn.candidates;
       fillEmptyItinerary(current,s,turn,note,library);
       if(work&&turn.work&&s.work){

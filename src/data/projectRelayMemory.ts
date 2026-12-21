@@ -13,6 +13,7 @@ import {savedFlights} from './projections/projectSpaceCollection';
 import {sourceReplies} from './noteReceipts';
 import {analysisNoteId} from './projectAnalysisIdentity';
 import { deriveLedger, taskDependencyReady } from "./collaboration";
+import { taskDeadline } from './agentScheduleTime';
 import { projectWorkFacts, supersededProgress, type TodoUpdate } from './projectMemoryFacts';
 import { projectMemoryNotes } from './projectMemoryNotes';
 import { redactRuntimeText } from "./runtimePresentation";
@@ -427,6 +428,7 @@ export function buildProjectRelayMemory(
       specRevision: row.specRevision,
       createdAt: root?.createdAt,
       due: root?.due?.rawText,
+      deadline:root?taskDeadline(snapshot,root)?.display:snapshot.projectPlanning?.tasks[row.key]?.end,
       sourceDirectory: original?.sourceDirectory?.path,
       inputs,
       archived: row.archived || undefined,

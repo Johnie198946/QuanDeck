@@ -1,6 +1,8 @@
 import type {KnowledgeNote} from '../knowledgeNotes';
 import {sameAssociation} from '../noteTodos';
-import {calendarInstant,progressIdentity,projectUpdates,supersededProgress,type MemoryProgress,type TodoUpdate} from '../projectMemoryFacts';
+import {newestProgress} from './projectProgress';
+import {calendarInstant} from '../agentScheduleTime';
+import {progressIdentity,projectUpdates,supersededProgress,type MemoryProgress,type TodoUpdate} from '../projectMemoryFacts';
 import {todoEvidence} from '../projectTodoMemory';
 import {planFinished} from '../timeline';
 import {whenLabel} from './progressTargets';
@@ -63,7 +65,7 @@ export function projectAgendaProgress(snapshot:Snapshot,updates:TodoUpdate[]=[])
       add({id,at,text,nextStep,correctsProgressId,origin:'schedule',planId:plan.id,
         title:plan.scheduleTitle??plan.title,done,...schedule});
   }
-  const ordered=projectUpdates([...points.values()]).sort((a,b)=>Date.parse(b.at)-Date.parse(a.at)||a.id.localeCompare(b.id));
+  const ordered=newestProgress(projectUpdates([...points.values()]));
   const replaced=supersededProgress(ordered);
   const seen=new Set<string>();
   return ordered.filter(p=>!replaced(p)).map(point=>{

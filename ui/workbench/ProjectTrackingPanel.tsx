@@ -17,7 +17,7 @@ import {SelectedResultDialog,selectResultReview,type ResultReviewSelection} from
 import {ProjectMaterialActions} from './ProjectMaterialActions';
 import {ProjectScheduleButton} from './ScheduleTodoComposer';
 import {taskKey} from '../../src/data/workNote';
-import {taskDeadline} from '../../src/data/projections/projectProgress';
+import {taskDeadline} from '../../src/data/agentScheduleTime';
 import {ProjectSpacePlanning} from './ProjectSpacePlanning';
 import {logIcons} from './ProjectLogDialog';
 
@@ -32,6 +32,10 @@ type Props={
 
 export function ProjectTrackingPanel({snapshot,agenda,model,view,show,onTask,onPlan,onCreate,onLog,browse,busy,files,attached,onMaterial}:Props){
   const {info,groups}=model;
+  function deadlineLabel(taskId:string){
+    const due=taskDeadline(snapshot,snapshot.tasks[taskId]);
+    return due?due.display+' 截止':'排期';
+  }
   const [filter,choose]=useState<'all'|'watch'|'milestone'|'done'>('all');
   const [group,scope]=useState('');
   const [planning,plan]=useState<string>();
@@ -86,7 +90,7 @@ export function ProjectTrackingPanel({snapshot,agenda,model,view,show,onTask,onP
             {r.owner==='我'&&r.taskId?personalOwnerLabel(snapshot.tasks[r.taskId]):r.owner}{r.group&&<span>{r.group}</span>}
             {r.taskId&&branches.has(r.taskId)?<button type="button" aria-label={'排期与里程碑 · '+r.title}
               title="修改日期、优先级和里程碑" onClick={()=>plan(r.taskId)}><Icon name="pin" size={13}/>
-              {r.date&&taskDeadline(snapshot,snapshot.tasks[r.taskId])?r.date.slice(5).replace('-','/')+' 截止':'排期'}</button>:r.date&&<span>{r.date}</span>}
+              {deadlineLabel(r.taskId)}</button>:r.date&&<span>{r.date}</span>}
             {r.taskId&&r.open&&<ProjectScheduleButton project={snapshot} taskId={r.taskId}
               appointments={model.byTask.get(taskKey(snapshot.project.id,r.taskId))}/>}
             {r.milestone&&<strong>里程碑</strong>}

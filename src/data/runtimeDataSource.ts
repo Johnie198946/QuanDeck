@@ -60,6 +60,7 @@ import { currentTaskRework } from './taskHandoff';
 import { sendResultReply } from './sendResultReply';
 import {readAgentTravelReply} from './agentTravelCards';
 import {stayTaskAdvice} from './maps/stayInfo';
+import {preparationContext} from './workProduction';
 import {noteDispatchGuide,noteTravelFollowup,noteStayHistory} from './noteTravelContext';
 import { partialDeliveryCanContinue, partialDeliveryRound, partialContinuationPrompt, reportsPartialDelivery } from './partialDelivery';
 import { configuredSystemAgent } from './systemAgent';
@@ -902,7 +903,7 @@ class RuntimeSource {
           JSON.stringify(sourceOwner(latest,taskId,itemId)) !== JSON.stringify(currentOwner))
         return {ok:false,message:'任务在发送前已更新，请重试'};
       const memory:Pick<CollaborationContext,'projectInputPin'>={};
-      const prompt = [...parts,dispatchProjectMemory(latest,memory,taskKey(taskId,itemId))].filter(Boolean).join('\n\n');
+      const prompt = [...parts,dispatchProjectMemory(latest,memory,taskKey(taskId,itemId)),preparationContext(latest,taskId,itemId)].filter(Boolean).join('\n\n');
       this.base.mutateRuntimeProject(projectId, d => {
         d.sessions[sessionId] = {id:sessionId,agentId,title,taskId,origin:'dispatch',dispatchId,dispatchPhase:'submitting',
           status:'pending',startedAt:null,lastActivity:at,tokens:null,step:null,rounds:[],subAgents:[],
@@ -1250,7 +1251,7 @@ class RuntimeSource {
       const travelGuide=noteSourceTask ? noteDispatchGuide(travelRequest,taskInputs.at(-1)?.at,d.project.timeZone)
         : purpose==='execution' && stayTaskAdvice(travelRequest);
       const projectMemory = dispatchProjectMemory(d, context);
-      prompt = [context.prompt, method.prompt, briefInput?.prompt, briefFiles, inputPrompt, noteSourceTask&&reference, continuation, continuationRequest && '用户在项目聊天中追加的续做要求（原文）\n' + continuationRequest, workbenchContract && workbenchCheckInstructions(workbenchContract), recalled, handoff?.brief, attachmentPrompt, instructions, travelGuide, references.length?'用户授权的跨项目资料索引（按需读取，引用时保留 sourceProjectId、artifactId、hash）：'+JSON.stringify(references)+(omittedGrants?`（另有 ${omittedGrants} 份可选资料未装入本次索引）`:'' ):'', (!directReply || context.sources.length || grants.length || context.projectIndexHash) && this.driver.contextAccess?.(binding,grants), !directReply && !resumeFrom && '执行能力：新建源会话；外部 CLI 的工具权限强隔离未验证；用量和额度由源 Agent 管理。'].filter(Boolean).join('\n\n');
+      prompt = [context.prompt, method.prompt, briefInput?.prompt, briefFiles, inputPrompt, noteSourceTask&&reference, continuation, continuationRequest && '用户在项目聊天中追加的续做要求（原文）\n' + continuationRequest, workbenchContract && workbenchCheckInstructions(workbenchContract), recalled, handoff?.brief, attachmentPrompt, instructions, travelGuide, noteSourceTask&&preparationContext(d,taskId,itemId), references.length?'用户授权的跨项目资料索引（按需读取，引用时保留 sourceProjectId、artifactId、hash）：'+JSON.stringify(references)+(omittedGrants?`（另有 ${omittedGrants} 份可选资料未装入本次索引）`:'' ):'', (!directReply || context.sources.length || grants.length || context.projectIndexHash) && this.driver.contextAccess?.(binding,grants), !directReply && !resumeFrom && '执行能力：新建源会话；外部 CLI 的工具权限强隔离未验证；用量和额度由源 Agent 管理。'].filter(Boolean).join('\n\n');
       // The retrieval allowance does not include the complete workbench brief,
       // the original user instructions, or owned attachment paths.
       const taskTokenBudget = briefInput ? 64000 : Math.min(64000, (context.tokenBudget ?? 6000) + 10000);

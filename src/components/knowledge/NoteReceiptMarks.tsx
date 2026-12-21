@@ -379,6 +379,8 @@ export function NoteReceiptMarks({projects,sheet,body,indexed,noteId,anchors=noA
     </button>;
   };
 
+  const detachedLabel=(group:ReceiptAnchor[])=>group.every(a=>a.arrangement)?'工作分工':
+    group.some(a=>a.arrangement)?'任务动态':'原文位置已变化';
   const showButton=(group:ReceiptAnchor[],y?:number,x?:number)=>{
     const records=uniqueReceipts(group);
     const count=unreadReceiptCount(group,read);
@@ -387,7 +389,7 @@ export function NoteReceiptMarks({projects,sheet,body,indexed,noteId,anchors=noA
     const first=records.find(isUnread) ?? records.find(row=>row.kind==='成果') ?? records[0];
     const label=records.length ? first.kind : ack ? '已受理' : '已发送';
     return <button type="button" className="qnr-pill" data-kind={label} style={y===undefined?undefined:{top:y,left:x}} data-unread={!!count}
-      aria-label={records.length ? (y===undefined?'原文位置已变化，':'')+'查看'+records.length+'条任务回执'+(count?'，'+count+'条未读':'') : (ack?'Agent 已受理':'已发到帮你管')+'，查看任务'} onClick={e=>{
+      aria-label={records.length ? (y===undefined?detachedLabel(group)+'，':'')+'查看'+records.length+'条任务回执'+(count?'，'+count+'条未读':'') : (ack?'Agent 已受理':'已发到帮你管')+'，查看任务'} onClick={e=>{
       if(!records.length){const task=ack ?? source;if(task)onOpen(task);return;}
       if(!reading){reveal(group);return;}
       if(isUnread(first))void acknowledge([first.id]);
@@ -441,7 +443,7 @@ export function NoteReceiptMarks({projects,sheet,body,indexed,noteId,anchors=noA
       </>,host,key);
     })}
     {!inWork&&!!pins.length && <div className="qnr-layer" aria-label="原文任务回执">{pins.map(pin=><span key={pin.anchors[0].key}>{pin.result ? showResultButton(pin) : showButton(pin.anchors,pin.y,pin.x)}</span>)}</div>}
-    {!!detached.length && <div className="qnr-detached"><span>原文位置已变化</span>{showButton(detached)}</div>}
+    {!!detached.length && <div className="qnr-detached"><span>{detachedLabel(detached)}</span>{showButton(detached)}</div>}
     {opened && createPortal(<dialog ref={dialog} className="qnr-dialog" aria-label="笔记任务回执" onCancel={()=>setOpened(undefined)}>
       <header className="qnr-dialog-head"><h2><Icon name="inbox" size={19}/>任务回执</h2><button data-qd-dismiss autoFocus type="button" className="qd-icon-btn" aria-label="关闭回执" onClick={()=>setOpened(undefined)}><Icon name="close" size={16}/></button></header>
       <details className="qnr-origin" open={group.some(anchor=>detached.includes(anchor)) || undefined}>

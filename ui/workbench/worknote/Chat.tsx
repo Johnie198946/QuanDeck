@@ -58,7 +58,8 @@ function Turn({p,m,last}:{p:Inputs;m:StudioTurn;last:boolean}){
  const fresh=useRef(!reply),text=useVisibleReply(answer,!!reply&&fresh.current);
  const typing=text!==answer;
  const progress=live?.progress,search=['research','photo','table','study'].includes(action);
- const label=progress?.stage==='rechecking'?action==='photo'?'正在补找照片':'正在复核结果':progress?.stage==='photos'?'正在核对原图':progress?.stage==='checking'?'正在核对结果':doing[action];
+ const label=progress?.stage==='rechecking'?action==='photo'?'正在补找照片':'正在复核结果':progress?.stage==='photos'?'正在核对原图':progress?.stage==='checking'?'正在核对结果':
+   live?.accepted&&!progress?.text&&!search?'已受理，等待回复':doing[action];
  const refs=m.work?.refs.flatMap((key,i)=>info?.used?.includes('R'+(i+1))?n.info.refs.filter(r=>r.key===key).map(v=>v.title+' · '+v.label):[])||[];
  const shown=previewing?n.pending!.data:b;
  const picture=shown?.images?.[shown.gallery?.[0]??0];

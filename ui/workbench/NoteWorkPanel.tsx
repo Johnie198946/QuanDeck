@@ -24,7 +24,6 @@ import {ProjectMaterialActions} from './ProjectMaterialActions';
 import {NoteWorkAgenda,type AgendaActions} from './NoteWorkAgenda';
 import {NoteWorkStart,type WorkActions} from './NoteWorkStart';
 import {TaskDispositionButton} from '../../src/components/projects/TaskDispositionButton';
-import {writtenProgress} from '../../src/data/projections/projectProgress';
 import {ProgressButton} from './ProjectProgress';
 import {ProjectScheduleButton} from './ScheduleTodoComposer';
 import {ProgressTrail} from './ProgressTrail';
@@ -313,7 +312,7 @@ function WorkProject({group:{snapshot,rows},dispatched,note,body,onOpen,onNew,on
       const live=liveRows.find(item=>item.pending)??liveRows.at(-1);
       const hasResult=current&&!!work.turn;
       const alert=row.request;
-      const progress=writtenProgress(snapshot.tasks[taskId]).sort((a,b)=>b.at.localeCompare(a.at))[0];
+      const progress=row.progress;
       const edited=latest&&note.receiptEdits?.[latest.id]!==undefined;
       const unread=latest&&isUnreadReceipt(latest,note.readReceiptIds);
       const chosen=picks.find(item=>item.taskId===taskId);
@@ -327,7 +326,7 @@ function WorkProject({group:{snapshot,rows},dispatched,note,body,onOpen,onNew,on
         alert?reading.readReceipt?.(alert,trigger):task(taskId);
       const state=live?.progress.label??row.status;
       const excerpt=material?resultExcerpt(material.text,100):!row.done&&!live&&!alert&&
-        (snapshot.tasks[taskId].sessionIds.length?'暂无回复':'尚未派发');
+        (row.personal?(progress?'我跟进':'我跟进 · 暂无进展'):snapshot.tasks[taskId].sessionIds.length?'暂无回复':'尚未派发');
       const preview=expanded||selecting?excerpt:progress?.nextStep?'下一步 · '+progress.nextStep:progress?.text||excerpt;
       const document=!selecting&&!current&&row.files?.length===1?row.files[0]:undefined;
       const label=canPick?'选用结果':latest?'查看'+latest.kind:'打开任务';
@@ -384,6 +383,7 @@ function WorkProject({group:{snapshot,rows},dispatched,note,body,onOpen,onNew,on
         {expanded&&progress&&<div className="qn-work-progress">
           <p><strong>进展</strong>{progress.text}</p>
           {progress.nextStep&&<p><strong>下一步</strong>{progress.nextStep}</p>}
+          {!row.done&&row.taskNext&&<p><strong>任务下一步</strong>{row.taskNext.nextStep}</p>}
         </div>}
         {!current&&peers.length>0&&peers.length<=20&&<button className="qn-work-peers" type="button"
           title="选用同一段原文派出的已完成结果，核对后补充到这个任务" onClick={()=>{
@@ -401,7 +401,7 @@ function WorkProject({group:{snapshot,rows},dispatched,note,body,onOpen,onNew,on
           </span>)}</div>}
         {(expanded||current&&!hasResult&&!live&&fromIdea(key))&&<div className="qn-work-actions" role="group" aria-label={title+' · 操作'}>
           {source?<button type="button" onClick={()=>onRecall(source)} aria-label={'定位原文 · '+title}>
-            <Icon name="marquee" size={14}/>原文</button>:<small title={row.anchor.quote}>原文已变</small>}
+            <Icon name="marquee" size={14}/>原文</button>:<small title={row.anchor.quote}>{row.anchor.arrangement?'工作分工':'原文已变'}</small>}
           <button type="button" onClick={()=>task(taskId)}>任务详情</button>
           {latest&&<button type="button" onClick={e=>reading?.readReceipt?.(latest,e.currentTarget)}>查看回执</button>}
           {row.done&&material&&edited&&<button type="button" onClick={()=>createFromNote([material])}

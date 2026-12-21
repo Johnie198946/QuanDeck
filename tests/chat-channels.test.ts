@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import {channelSwitch,requestedChannel,workspaceChannels,type ChatChannel} from '../src/data/chat/channels';
 import {isLocalOnly,localCommand,routesToWorkspace} from '../src/data/chat/commands';
-import {chatQuery,referenceIntent} from '../src/data/chat/query';
+import {asksProjectMemory,projectFollowUp,projectSubject,refersToCurrentProject,chatQuery,referenceIntent} from '../src/data/chat/query';
 import {agentInput,localReply} from '../src/data/chat/responses';
 import {createEmptySnapshot} from '../src/data/projectStorage';
 import {ensureCollaboration} from '../src/data/collaboration';
@@ -22,6 +22,26 @@ const ideas=answered('ideas','看看古城','古城散步');
 ideas.result!.shape.area='白塔古城';
 const booking={...trip,turns:[ideas,answered('flights','看看机票','从哪里出发？')]};
 const linked={...booking,work:{refs:[]},favorites:['garden']};
+const bound={...study,work:{owner:{project:'show',sub:'hall'},refs:[]}};
+for(const instruction of ['只读取关联项目的记忆，列出最晚核对日期。','根据当前项目记忆回答','所属子项目之前说过什么？','查查已绑定的项目的记忆']){
+  assert.ok(refersToCurrentProject(instruction),instruction);
+  assert.equal(projectSubject(instruction),undefined);
+  assert.ok(asksProjectMemory(instruction),instruction);
+  assert.ok(projectFollowUp(instruction),instruction);
+  assert.equal(studioIntent(instruction,undefined,studioRoute(instruction),undefined,'show'),undefined);
+  assert.equal(studioIntent(instruction,bound,studioRoute(instruction,bound)),undefined);
+}
+for(const instruction of ['请跨项目查找项目记忆','帮我打开当前项目记忆','更新当前项目记忆','查找「西区」项目的记忆','按所有项目记忆找答案','/工作台 查查当前项目记忆']){
+  assert.equal(asksProjectMemory(instruction),false,instruction);
+}
+assert.equal(projectSubject('「关联」项目的记忆'),'关联');
+for(const name of ['日本','成本','图书样本']){
+  assert.equal(projectSubject(name+'项目的记忆'),name);
+  assert.equal(refersToCurrentProject(name+'项目的记忆'),false);
+  assert.equal(asksProjectMemory(name+'项目记忆有哪些？'),false);
+}
+assert.equal(asksProjectMemory('根据当前项目记忆，展区简称是什么？'),true);
+assert.equal(asksProjectMemory('请帮我关联项目 西区，写入记忆'),false);
 assert.ok(isLocalOnly('  仅本机，今天有哪些任务？'));
 assert.ok(isLocalOnly('/本机 查看全部功能'));
 assert.ok(!isLocalOnly('请解释“仅本机”的含义'));

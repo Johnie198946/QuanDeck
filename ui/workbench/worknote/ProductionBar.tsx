@@ -1,4 +1,5 @@
 import {useState} from 'react';
+import {arrangedTasks,type WorkTarget} from '../../../src/data/projections/workWriting';
 import {useWorkdeck} from '../../../src/state/WorkdeckContext';
 import type {KnowledgeNote} from '../../../src/data/knowledgeNotes';
 import {currentProduction,productionLabels,productionStep,type ArchivedCopy} from '../../../src/data/workProduction';
@@ -10,14 +11,18 @@ import {message} from './Projects';
 import {ArchivedPreview} from './ArchivedPreview';
 
 type Props={
-  note:KnowledgeNote;project?:string;disabled:boolean;pending:boolean;
+  note:KnowledgeNote;tasks:WorkTarget[];project?:string;disabled:boolean;pending:boolean;
   flush:()=>Promise<KnowledgeNote>;changed:(note:KnowledgeNote)=>void;
   ask:(d:ChatDraft)=>void;preview:(note:KnowledgeNote)=>void;showReview:()=>void;
 };
-export function ProductionBar({note,project,disabled,pending,flush,changed,ask,preview,showReview}:Props){
+export function ProductionBar({note,tasks,project,disabled,pending,flush,changed,ask,preview,showReview}:Props){
   const {toast}=useWorkdeck();
   const info=note.studio!.work!,plan=currentProduction(info)!;
   const step=pending?'review':productionStep(note)!;
+  const linked=arrangedTasks(info,note.id,tasks);
+  const running=linked.filter(t=>t.running&&!t.done).length;
+  const replies=linked.filter(t=>t.reply&&!t.reply.confirmed).length;
+  const readiness=running?running+' 项仍在准备，可先起草':replies?replies+' 条建议待确认，可在任务中查看':'分工与材料准备好后起草';
   const [dialog,show]=useState<'needs'|'files'|'history'>();
   const [archive,setArchive]=useState<ArchivedCopy>();
   const [brief,edit]=useState(plan.brief);
@@ -55,13 +60,13 @@ export function ProductionBar({note,project,disabled,pending,flush,changed,ask,p
     <div className="qd-production-steps">
       <button type="button" disabled={blocked||reviewing||pending||stale} onClick={()=>{edit(plan.brief);show('needs')}}><I n="check" size={13}/>需求</button>
       <I n="chevron-right" size={12}/><strong>{productionLabels[step]}</strong>
-      {step!=='archived'&&<small>{step==='prepare'?'分工与材料准备好后起草':step==='edit'?'可直接修改或选词批注':step==='preview'?'可在成品上批注':stale?'批注保留在上一版':'采纳前保留原文'}</small>}
+      {step!=='archived'&&<small>{step==='prepare'?readiness:step==='edit'?'可直接修改或选词批注':step==='preview'?'可在成品上批注':stale?'批注保留在上一版':'采纳前保留原文'}</small>}
     </div>
     <span className="grow"/>
     {!!history.length&&<button type="button" disabled={busy} onClick={()=>show('history')}>批注记录</button>}
     {!!editions.length&&<button type="button" onClick={()=>show('files')}><I n="history" size={14}/>归档 {editions.length}</button>}
     {step==='edit'&&<button type="button" disabled={blocked} onClick={()=>ask({action:'talk',guided:true,decision:{reuse:false},
-      text:'请按当前材料需求审阅文案，逐条指出需要补证、删改或澄清的地方，并说明理由。先给意见。'})}>请 Agent 审稿</button>}
+      text:'请按当前材料需求审阅文案，优先列出最影响交付的补证、删改或澄清建议，每条附简短理由。最多五条，先给意见。'})}>请 Agent 审稿</button>}
     {reviewing&&<button type="button" disabled={blocked} onClick={revise}>继续修改</button>}
     <button type="button" disabled={blocked||step==='sync'} className="primary" onClick={primary}>
       {stale?'查看旧版批注':step==='prepare'?'起草文案':step==='review'?'查看建议':reviewing?'查看成品':'确认文案并预览'}<I n="chevron-right" size={14}/>

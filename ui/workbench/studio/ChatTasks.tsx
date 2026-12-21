@@ -70,10 +70,11 @@ function TaskUpdate({row,hold,fold}:{row:ChatTask;hold:()=>void;fold:()=>void}){
         {note.receiptEdits?.[full.id]!==undefined&&<small>以下是 Agent 的原始回复</small>}
         <ReceiptMessage row={full} project={snapshot}/>
       </div>:preview&&<p className="qd-chat-task-preview">{preview}</p>}
+    {!full&&row.taskNext&&<p className="qd-chat-task-preview">下一步 · {row.taskNext}</p>}
     {error&&<small role="alert">{error}</small>}
     <div className="qd-chat-task-actions">
       {!done&&<ProjectScheduleButton project={snapshot} taskId={task.id} sourceNoteId={note.id} appointments={slots}/>}
-      {!done&&!slots?.length&&row.deadline&&<span className="qd-chat-deadline">{row.deadline} 截止</span>}
+      {!done&&row.deadline&&<span className="qd-chat-deadline">{row.deadline} 截止</span>}
       {progress?<ProgressButton projects={[snapshot]} initial={target} origin={{kind:'note',noteId:note.id}} prepare={prepare}/>:
         !live?.pending&&<button type="button" className="qd-chat-next" data-primary={attention&&!full||undefined}
           ref={expandButton} aria-expanded={message?!!full:undefined} onClick={act}>

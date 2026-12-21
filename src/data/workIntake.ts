@@ -1,5 +1,6 @@
 import {checkedProductionBrief,productionRequirements,type ProductionBrief} from './workProduction';
 import {hasSecret,isLocalOnly} from './chat/privacy';
+import {intakeInputId} from './noteTaskSource';
 import {hashText} from './contentHash';
 import {createProjectItem} from './subprojects';
 import {optionalDate,setPlanningDeadline} from './projectPlanning';
@@ -97,7 +98,7 @@ export function registerIntake(snapshot:Snapshot,edit:WorkIntakeEdit,readNotes?:
   }
   if(matchingBatch(snapshot,noteId,batch))throw Error('这组任务已创建，请重新打开笔记核对。');
   batch.jobs.forEach(({title,agentId,due},index)=>{
-    const key='intake-'+fingerprint+'-'+index;
+    const key=intakeInputId({fingerprint,index});
     const task:Task=createProjectItem(snapshot,group,{owner:agentId?'agent':'me',title,goal:title},key);
     task.workIntake={fingerprint,index};
     if(agentId)task.plannedAgentId=agentId;

@@ -71,7 +71,16 @@ export function readIntent(text,{scope,itinerary},mode){
   const invalid=()=>{throw Error('未能确认本轮回答方式，请重试或选择频道。')};
   let value;
   const raw=String(text).trim();
-  try{value=JSON.parse(raw.match(/^\x60{3}(?:json)?\s*([\s\S]*?)\x60{3}$/iu)?.[1]??raw)}catch{invalid()}
+  try{value=JSON.parse(raw.match(/^\x60{3}(?:json)?\s*([\s\S]*?)\x60{3}$/iu)?.[1]??raw)}catch{
+    // A short literal answer (for example, an explicit “只答未知”) is not
+    // a route. Never interpret prose as an operation or accept malformed JSON.
+    if(raw.length<=1200&&raw&&!/[{}[\]\x60<>]/u.test(raw)&&!Object.hasOwn(routes,raw)){
+      if(scope==='note')return {answer:raw};
+      // The selector has not seen the bound project. Answer with its context.
+      if(scope==='work')return {route:'note',draft:false,reuse:false};
+    }
+    invalid();
+  }
   if(!value||typeof value!=='object'||Array.isArray(value))invalid();
   const keys=Object.keys(value);
   if(mode==='ideas'&&Array.isArray(value.picks)&&value.picks.length&&keys.every(k=>['picks','area','answer'].includes(k)))return {picks:value};

@@ -130,6 +130,41 @@ export function replyProgress(snapshot:Snapshot,legacy?:{has:(id:string)=>boolea
   return points;
 }
 
+type ProgressKey = Pick<ProgressPoint,'id'|'origin'|'noteId'|'correctsProgressId'|'occurrence'> & {planId?:string;todoId?:string};
+// A progress id belongs to one schedule entry or note checkbox. Keep both
+// occurrences even if a legacy import reused that id elsewhere.
+export function progressIdentity(point:ProgressKey,id=point.id) {
+  const at=point.occurrence;
+  return JSON.stringify([point.origin,at?.planId??point.planId,at?.noteId??point.noteId,at?.todoId??point.todoId,id]);
+}
+export function supersededProgress(points:ProgressKey[]) {
+  const keys=new Set(points.flatMap(p=>p.correctsProgressId?[progressIdentity(p,p.correctsProgressId)]:[]));
+  return (point:ProgressKey)=>keys.has(progressIdentity(point));
+}
+
+// Entries are appended. If two writes share a clock tick, the last one
+// still wins. UUIDs do not encode the order of user edits.
+export function newestProgress<T extends {at:string}>(appended:readonly T[]){
+  return [...appended].reverse().sort((a,b)=>Date.parse(b.at)-Date.parse(a.at));
+}
+
+/** The index is newest first. Writing reads the last still-current author update.
+ * Agent replies have a separate confirmation and acceptance lifecycle. */
+export function writingProgress(points:ProgressPoint[]=[]){
+  const entries=points.filter(p=>p.origin!=='agent'&&Number.isFinite(Date.parse(p.at))&&p.text.trim());
+  const replaced=supersededProgress(entries);
+  return entries.filter(p=>!replaced(p)).reverse();
+}
+
+// A meeting update advances the work, but does not replace the task's next
+// action. Only the latest task-level entry may supply that separate action.
+export function progressSummary(points?:ProgressPoint[]){
+  const history=writingProgress(points);
+  const progress=history.at(-1);
+  const next=progress?.occurrence&&!progress.nextStep?history.reverse().find(p=>!p.occurrence):undefined;
+  return {progress,taskNext:next?.nextStep?next:undefined};
+}
+
 /** One projection, no generated copies in notes, scheduled rows or reports. */
 export function progressByTask(snapshot:Snapshot,options?:{
   includeAgent?:boolean;notes?:KnowledgeNote[];lookup?:(note:string,todo:string)=>TaskScope|undefined;
@@ -171,13 +206,8 @@ export function progressByTask(snapshot:Snapshot,options?:{
     }
   }
   for(const [id,points] of index){
-    const unique=new Map(points.map(point=>[point.id,point]));
-    index.set(id,[...unique.values()].sort((a,b)=>Date.parse(b.at)-Date.parse(a.at)||a.id.localeCompare(b.id)));
+    const unique=new Map(points.map(point=>[progressIdentity(point),point]));
+    index.set(id,newestProgress([...unique.values()]));
   }
   return index;
-}
-
-export function taskDeadline(snapshot:Snapshot,task:Task){
-  const due=snapshot.projectPlanning?.tasks[task.id]?.end||task.due?.date;
-  return due&&[due,task.due?.date===due&&task.due.precision==='time'&&task.due.time].filter(Boolean).join(' ');
 }

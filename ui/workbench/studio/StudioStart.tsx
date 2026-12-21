@@ -6,7 +6,8 @@ import {Icon} from '../../../src/components/ui/Icon';
 import {useWorkdeck} from '../../../src/state/WorkdeckContext';
 import {writingSources} from '../../../src/state/workspaceChat';
 import {useWorkspaceRequest} from '../../../src/components/chat/WorkspaceAssistant';
-import {isLocalOnly,workspaceIntent} from '../../../src/data/chat/commands';
+import {isLocalOnly,requiresLocalHandling,workspaceIntent} from '../../../src/data/chat/commands';
+import {asksProjectMemory} from '../../../src/data/chat/query';
 import {hasSecret} from '../../../src/data/chat/privacy';
 import {blankNote} from '../../../src/components/knowledge/noteDraft';
 import type {KnowledgeNote} from '../../../src/data/knowledgeNotes';
@@ -92,7 +93,10 @@ export function StudioStart({open,dispatch,onNotes,notes,onAgenda}:{open:(id:str
     const sending=mode!=='record';
     if(sending&&hasSecret(prompt)){toast('内容可能包含凭据，请先移除后再发送。','error');return}
     const creating=primary==='project'||primary==='task';
-    const lookup=(!raw&&draft.action!=='ask'||isLocalOnly(prompt))&&(!compact||creating)&&sending&&workspaceIntent(prompt,'note',false,undefined,false,draft.channel,draft.work?.owner?.project);
+    const projectId=(selection??draft.work)?.owner?.project;
+    const recall=!creating&&mode==='note'&&i===-1&&!raw&&!draft.tool&&!draft.channel&&!trip&&!!projectId&&
+      !requiresLocalHandling(prompt)&&asksProjectMemory(prompt);
+    const lookup=!recall&&(!raw&&draft.action!=='ask'||isLocalOnly(prompt))&&(!compact||creating)&&sending&&workspaceIntent(prompt,'note',false,undefined,false,draft.channel,projectId);
     const reading=lookup&&(lookup.localOnly||i===-1&&!draft.tool&&!trip&&mode!=='write');
     const kind=options[i]?.output;
     if(!reading&&mode!=='record'&&!draft.tool&&kind&&kind!=='travel'){
@@ -130,8 +134,8 @@ export function StudioStart({open,dispatch,onNotes,notes,onAgenda}:{open:(id:str
       // The compact capture has no channel picker. Let the same Agent handle
       // an undecided first message. An explicit trip keeps its direct first batch.
       const undecided=!naturalTrip&&!route?.channel&&!clips.length;
-      const interpret=(!compact||undecided)&&!direct&&!trip&&i===-1&&!draft.tool&&route?
-        studioIntent(question,undefined,route,draft.channel,draft.work?.owner?.project):undefined;
+      const interpret=!recall&&(!compact||undecided)&&!direct&&!trip&&i===-1&&!draft.tool&&route?
+        studioIntent(question,undefined,route,draft.channel,projectId):undefined;
       const membership=naturalTrip?draft.work:selection??(direct||(mode==='note'||interpret)&&!!(draft.work||draft.tool)?work:undefined);
       const format=options[i]?.kind??(!direct&&!draft.tool&&!interpret?route?.format:undefined);
       let note=await createStudio(blankNote(),question,!!trip||naturalTrip,direct?'capture':false,
@@ -144,7 +148,8 @@ export function StudioStart({open,dispatch,onNotes,notes,onAgenda}:{open:(id:str
       open(note.id);
       if(!direct){
         const dir=membership&&!trip&&!naturalTrip?writingDirectory(projectSnapshots,[]):undefined;
-        const input=dir?requestWork(note,dir,question,draft.tool):undefined;
+        const input=dir?requestWork(note,dir,question,recall?'talk':draft.tool,undefined,undefined,undefined,undefined,
+          recall?{decision:{reuse:false}}:undefined):undefined;
         const channel=i===-1&&!draft.tool?route?.channel:undefined;
         const flight=(trip||naturalTrip)&&mode==='ideas'&&note.studio&&isTripFlightSearch(note.studio,question);
         const sources=compact?undefined:writingSources(api,question,membership?.owner?.project);

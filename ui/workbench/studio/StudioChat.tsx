@@ -73,6 +73,13 @@ export function InterruptedContent({noteId,turnId}:{noteId:string;turnId:string}
   const received=sentStudioPreviews(noteId,turnId);
   return <>{received.map((sent,index)=><SentContent key={sent.source} sent={sent} index={index} count={received.length}/>)}</>;
 }
+function TurnTiming({value}:{value:NonNullable<StudioTurn['timing']>}){
+  const seconds=(ms:number)=>ms<1000?ms+' 毫秒':(ms/1000).toFixed(1)+' 秒';
+  const {receivedMs,acceptedMs,firstTextMs}=value;
+  return <span>本轮用时 {seconds(receivedMs)}
+    {acceptedMs!==undefined&&' · '+seconds(acceptedMs)+' 后受理'}
+    {firstTextMs!==undefined&&' · '+seconds(firstTextMs)+' 后收到首段'}</span>;
+}
 export function Author({name,turn}:{name?:string;turn?:StudioTurn}){
   name=name||(turn?.workspace||turn?.acceptedDraftId||turn?.operation?.kind==='adjust'?'本机':undefined);
   const title=name&&Object.prototype.hasOwnProperty.call(TOOL_LABELS,name)?TOOL_LABELS[name as ToolId]:name;
@@ -83,6 +90,7 @@ export function Author({name,turn}:{name?:string;turn?:StudioTurn}){
     {turn?.result&&<details className="qds-process">
       <summary>整理过程 <Icon name="chevron-down" size={11}/></summary>
       <div><span>{new Date(turn.at).toLocaleTimeString('zh-CN')}　收到想法</span>
+        {turn.timing&&<TurnTiming value={turn.timing}/>}
         {turn.direct&&<span>直接对话 · 只发送本轮原话</span>}
         {channel&&<span>本轮频道　{channelNames[channel]}</span>}
         {turn.operation&&<span>本轮操作　{operationNames[turn.operation.kind]}</span>}

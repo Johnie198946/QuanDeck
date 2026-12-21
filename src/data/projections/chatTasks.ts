@@ -9,10 +9,12 @@ import type {Snapshot} from '../types';
 import {taskKey} from '../workNote';
 import {noteTaskProgress} from './noteTaskProgress';
 import {noteWorkGroups,type NoteWorkRow} from './noteWork';
-import {pathLabel,taskDeadline,taskScope,writtenProgress} from './projectProgress';
+import {pathLabel,taskScope,progressByTask,taskForTodo,progressSummary} from './projectProgress';
+import {personalTask,taskActivity} from './subprojects';
+import {taskDeadline} from '../agentScheduleTime';
 import {visibleWork} from './visibleWork';
 
-type Source=Pick<NoteWorkRow,'taskId'|'title'|'done'|'attention'|'latest'|'request'|'material'|'status'|'reviewArtifact'>;
+type Source=Pick<NoteWorkRow,'taskId'|'title'|'done'|'attention'|'latest'|'request'|'material'|'status'|'reviewArtifact'|'progress'|'taskNext'>;
 type Live=ReturnType<typeof noteTaskProgress>[number];
 
 function chatTask(note:KnowledgeNote,snapshot:Snapshot,row:Source,live?:Live){
@@ -20,7 +22,7 @@ function chatTask(note:KnowledgeNote,snapshot:Snapshot,row:Source,live?:Live){
   const task=snapshot.tasks[taskId],ledger=snapshot.collaboration?.tasks[taskId];
   const scope=taskScope(snapshot,task);
   const key=taskKey(scope.project,taskId);
-  const progress=writtenProgress(task).sort((a,b)=>b.at.localeCompare(a.at))[0];
+  const progress=row.progress;
   const scheduled=!!task.scheduleDispatch&&!task.sessionIds.length&&!done&&
     snapshot.plans.some(p=>p.id===task.schedulePlanId&&!p.cancelled&&p.timing==='scheduled');
   const needsInput=!done&&(!!live?.pending||!!request);
@@ -35,9 +37,11 @@ function chatTask(note:KnowledgeNote,snapshot:Snapshot,row:Source,live?:Live){
   const recent=progress&&!review&&(!latest||progress.at>latest.at)?progress:undefined;
   const excerpt=needsInput?request?.text:live?[live.progress.stage,live.progress.amount].filter(Boolean).join(' · '):
     review&&latest?.entry?.artifactId!==review?undefined:recent?(recent.nextStep?'下一步 · '+recent.nextStep:recent.text):row.material?.text||latest?.text;
+  const taskNext=recent&&!done&&!needsInput&&!live&&row.taskNext&&(!latest||row.taskNext.at>latest.at)?
+    row.taskNext.nextStep:undefined;
   const at=[task.createdAt,latest?.at,progress?.at,live?.at,request?.at].filter(Boolean).sort().at(-1)!;
   return {key,snapshot,task,scope,path:pathLabel(scope),title:row.title,at,status,attention,unread,done,personal,
-    request,latest,live,review,deadline:taskDeadline(snapshot,task),preview:excerpt?resultExcerpt(excerpt,140):''};
+    request,latest,live,review,taskNext,deadline:taskDeadline(snapshot,task)?.display,preview:excerpt?resultExcerpt(excerpt,140):''};
 }
 export type ChatTask=ReturnType<typeof chatTask>;
 
@@ -63,13 +67,16 @@ export function noteChatActivity(note:KnowledgeNote,projects:Snapshot[],anchors:
   if(project&&linked){
     const existing=new Set(rows.map(row=>row.key));
     const states=taskCloseouts(project);
+    const updates=progressByTask(project,{notes:[note],lookup:taskForTodo(sources,undefined,[note])});
     for(const id of new Set(linked.linked)){
       const task=project.tasks[id],state=states.get(id);
       if(!task||!state||existing.has(taskKey(linked.project,id))||!isBusinessTask(project,id)||
         (work?.owner?.sub&&work.owner.sub!==task.subprojectId)||isDiscarded(task.manualClosure)||
         project.collaboration?.tasks[id]?.archived||project.collaboration?.tasks[id]?.status==='cancelled')continue;
+      const {progress,taskNext}=progressSummary(updates.get(id));
+      const status=taskActivity(state.root.label,personalTask(project,task,state),state.done,!!progress);
       rows.push(chatTask(note,project,{taskId:id,title:taskDisplayTitle(task,[]),done:state.done,
-        status:state.root.label,reviewArtifact:reviewableArtifact(state),attention:state.root.pending||state.root.needsUpdate||state.root.returned}));
+        status,progress,taskNext,reviewArtifact:reviewableArtifact(state),attention:state.root.pending||state.root.needsUpdate||state.root.returned}));
     }
   }
   rows.sort((a,b)=>Number(b.attention)-Number(a.attention)||Number(a.done)-Number(b.done)||

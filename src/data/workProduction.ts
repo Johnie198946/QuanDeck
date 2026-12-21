@@ -1,8 +1,9 @@
 import type {HtmlAnnotation} from './htmlAnnotationFeedback';
 import type {KnowledgeNote} from './knowledgeNotes';
-import type {OutputAttachment} from './types';
+import type {OutputAttachment,Snapshot} from './types';
 import {scopeKey,type WorkScope,type EditionKind,type StudyLens,type WorkBlock,type WorkInfo,type WorkRemark} from './workNote';
 import {hasSecret} from './chat/privacy';
+import {intakeSource} from './noteTaskSource';
 import {hashText} from './contentHash';
 
 export type ProductionBrief={
@@ -40,6 +41,22 @@ export function productionRequirements(brief?:ProductionBrief){
   if(!brief)return '';
   return ['已确认的材料需求',brief.audience&&'读者 · '+brief.audience,brief.goal&&'目标 · '+brief.goal,
     brief.requirements&&'要求与素材 · '+brief.requirements].filter(Boolean).join('\n');
+}
+// An intake owns the preparation of one contribution. An existing task that
+// the author merely linked keeps its own deliverable and execution contract.
+export function preparationContext(snapshot:Snapshot,taskId:string,itemId?:string){
+  const task=snapshot.tasks[taskId];
+  if(itemId||!task?.workIntake)return '';
+  const source=intakeSource(task);
+  const brief=source&&snapshot.project.notebookMemory?.deliverables?.find(b=>b.noteId===source.noteId&&
+    (!b.sub||b.sub===task.subprojectId)&&b.tasks.includes(taskId));
+  if(!brief)return '';
+  return [
+    '本轮交付 · 只准备「'+task.title+'」这一项的素材，供作者合稿。',
+    '请在最终回复中直接给出一段可并入正文的短文案，再单列已有依据和待核实问题。缺少事实就标待确认，分工不代表已经联系了相关人员。',
+    '原话中的整份材料是背景。整稿由作者单独发起，文案确认后由 QuanDeck 排版、预览和归档'+
+      (brief.format==='md'?' Markdown':' HTML')+'。本轮无需制作文件、网页或另行验版。'
+  ].join('\n');
 }
 export function productionContext(brief?:ProductionBrief){
   if(!brief)return '';

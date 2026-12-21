@@ -1,18 +1,26 @@
 import type {KnowledgeNote} from '../knowledgeNotes';
 import type {Snapshot} from '../types';
 import {scopeKey,taskKey,type WorkReference,type WorkScope,type WorkUpdate} from '../workNote';
+import {intakeSource} from '../noteTaskSource';
 import {analysisNoteId} from '../projectAnalysisIdentity';
 import {readableDocument} from '../documentText';
-import {subprojectOverview} from './subprojects';
-import {taskDeadline,writtenProgress} from './projectProgress';
-import {dateInZone,timeInZone} from '../timeline';
-import {taskScheduleAt} from '../agentScheduleTime';
+import {subprojectOverview,taskActivity} from './subprojects';
+import {progressByTask,taskForTodo,writingProgress,type ProgressPoint} from './projectProgress';
+import {currentRelayReply} from '../relayReply';
+import {writingExcerpt} from '../projectMemoryFacts';
+import {taskDeadline,taskCalendarSlot} from '../agentScheduleTime';
 
 export type WorkTarget={
  key:string;task:string;title:string;owner:WorkScope;group:string;project:string;status:string;version?:number;
- arrangement?:{note:string;index:number};deadline?:string;
- personal:boolean;done:boolean;progress:ReturnType<typeof writtenProgress>;goal:string;
+ arrangement?:{note:string;index:number};deadline?:string;slot?:ReturnType<typeof taskCalendarSlot>;
+ history?:ProgressPoint[];running?:boolean;reply?:{confirmed:boolean;text:string};
+ personal:boolean;done:boolean;progress:ProgressPoint[];goal:string;
 };
+export const activityLabel=(t:WorkTarget)=>taskActivity(t.status,t.personal,t.done,!!t.progress.length);
+export function taskTimingLabel({deadline,slot}:Pick<WorkTarget,'deadline'|'slot'>){
+ return [deadline&&'截止 '+deadline,slot&&[(slot.reminder?'提醒':'日程'),slot.date,slot.start].filter(Boolean).join(' '),
+   slot&&slot.minutes>0&&'预留 '+slot.minutes+' 分钟'].filter(Boolean).join(' · ')||'未排期';
+}
 export type WorkProject={id:string;title:string;group:string;scope:WorkScope;materials:WorkReference[]};
 export type WorkDirectory={projects:WorkProject[];tasks:WorkTarget[]};
 function excerpt(t:string,n=540){return t.trim().replace(/(?:data|file|attachment|blob):[^\s)]+/g,'').slice(0,n)}
@@ -21,14 +29,16 @@ export function taskReference(t:WorkTarget,point?:WorkTarget['progress'][number]
    title:[t.project,t.group].filter(Boolean).join(' / '),label:point?t.title:'任务 · '+t.title,
    text:excerpt(point?.text??t.goal),stamp:point?.at||String(t.version||0)};
 }
-export function writingDirectory(snapshots:Snapshot[],notes:KnowledgeNote[]):WorkDirectory{
+export {writingProgress};
+export function writingDirectory(snapshots:Snapshot[],notes:KnowledgeNote[],excludeNoteId?:string,progressNotes=notes):WorkDirectory{
+ const lookup=progressNotes.length?taskForTodo(snapshots,undefined,progressNotes):undefined;
  const projects:WorkProject[]=[],tasks:WorkTarget[]=[];
  for(const s of snapshots){
    if(s.project.deletedAt)continue;
    const {groups,loose}=subprojectOverview(s);
+   const updates=progressByTask(s,{notes:progressNotes,lookup,includeAgent:!!excludeNoteId});
    const project=s.project.id;
    const plans=new Map(s.plans.filter(p=>!p.cancelled).map(p=>[p.id,p]));
-   const zone=s.project.timeZone||'Asia/Shanghai';
    for(const g of [{name:s.project.name,id:'',tasks:loose},...groups]){
      const scope={project,sub:g.id||undefined};
      const group=g.id?s.project.name:'';
@@ -41,7 +51,7 @@ export function writingDirectory(snapshots:Snapshot[],notes:KnowledgeNote[]):Wor
      }
      if(!g.id&&s.project.description)add('description','项目说明',s.project.description,s.project.id);
      for(const n of notes){
-       if(n.archivedAt)continue;
+       if(n.archivedAt||n.id===excludeNoteId)continue;
        if((!g.id&&n.id===analysisNoteId(project))||scopeKey(n.studio?.work?.owner)===id)
          add(n.id,n.title,readableDocument(n.body),String(n.revision));
        if(!g.id)for(const quote of n.projectQuotes||[])if(quote.projectId===project)add(quote.id,n.title,quote.text,quote.at);
@@ -49,16 +59,19 @@ export function writingDirectory(snapshots:Snapshot[],notes:KnowledgeNote[]):Wor
      }
      for(const row of g.tasks){
        const {task,state,label,personal,done}=row;
-       const progress=writtenProgress(task);
+       const history=updates.get(task.id);
+       const progress=writingProgress(history);
+       const answer=row.hasReply?currentRelayReply(s,task.id):undefined;
+       const text=writingExcerpt(answer?.round.reply,160);
+       const reply=answer&&text?{text,confirmed:answer.confirmed}:undefined;
        const last=progress.at(-1);
        const goal=String(row.goal||task.title);
-       const source=task.workIntake&&task.inputs?.find(i=>i.noteSource)?.noteSource;
+       const source=intakeSource(task);
        const plan=task.schedulePlanId?plans.get(task.schedulePlanId):undefined;
-       const scheduled=plan&&(plan.timing==='scheduled'||plan.reminder?.source==='manual')?taskScheduleAt(s,plan):undefined;
-       const deadline=scheduled!==undefined&&Number.isFinite(scheduled)?dateInZone(scheduled,zone)+' '+timeInZone(scheduled,zone):
-         taskDeadline(s,task);
-       const target={deadline,arrangement:source&&{note:source.noteId,index:task.workIntake!.index},key:taskKey(project,task.id),task:task.id,owner:scope,title:task.title,project:s.project.name,group:g.id?g.name:'',
-         status:label,version:state?.version,personal,done,progress,goal};
+       const slot=plan&&taskCalendarSlot(s,plan);
+       const deadline=taskDeadline(s,task)?.display;
+       const target={deadline,slot,reply,running:row.running,arrangement:source&&{note:source.noteId,index:task.workIntake!.index},key:taskKey(project,task.id),task:task.id,owner:scope,title:task.title,project:s.project.name,group:g.id?g.name:'',
+         status:label,version:state?.version,personal,done,progress,goal,...excludeNoteId&&{history}};
        tasks.push(target);
        const entries=last?[taskReference(target,last),taskReference(target)]:[taskReference(target)];
        materials.push(...entries.filter(entry=>entry.text));

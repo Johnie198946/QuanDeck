@@ -1,6 +1,6 @@
 import {useState} from 'react';
 import {I,Modal} from './common';
-import {arrangedTasks,type WorkTarget} from '../../../src/data/projections/workWriting';
+import {activityLabel,taskTimingLabel,arrangedTasks,type WorkTarget} from '../../../src/data/projections/workWriting';
 import {currentProduction,productionStep} from '../../../src/data/workProduction';
 import type {KnowledgeNote} from '../../../src/data/knowledgeNotes';
 import type {ChatDraft} from './Chat';
@@ -31,9 +31,10 @@ export function WorkTracking({note,tasks,disabled,arrange,openTask,ask,record,or
         <button type="button" className="qd-tracking-row" disabled={!openTask}
           onClick={()=>{view(false);openTask?.(t.owner.project,t.task)}}>
           <I n={t.done?'check-square':'calendar'} size={16}/>
-          <span><strong>{t.title}</strong><small>{[t.group,t.personal?'我跟进':'Agent',t.deadline||'未排期'].filter(Boolean).join(' · ')}</small>
-            {t.progress.at(-1)?.text&&<small>{t.progress.at(-1)?.text.slice(0,160)}</small>}
-          </span><small>{t.status}</small><I n="chevron-right" size={14}/>
+          <span><strong>{t.title}</strong><small>{[t.group,t.personal?'我跟进':'Agent',taskTimingLabel(t)].filter(Boolean).join(' · ')}</small>
+            {t.progress.at(-1)?.text&&<small>最新进展 · {t.progress.at(-1)?.text.slice(0,160)}</small>}
+            {t.reply&&<small>{t.reply.confirmed?'已确认回复':'待确认建议'} · {t.reply.text}</small>}
+          </span><small>{activityLabel(t)}</small><I n="chevron-right" size={14}/>
         </button>
         <div className="qd-tracking-actions">
           {!t.done&&<button type="button" disabled={disabled} onClick={()=>{view(false);record(t)}}>补充进展</button>}

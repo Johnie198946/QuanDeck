@@ -1,5 +1,6 @@
 import type {EditionKind,StudyLens,WorkAnswer,WorkBlock,WorkQuote,WorkRemark,SuggestedChange,WorkAction,WorkScope} from './workNote';
-import {inScope,type WorkTarget} from './projections/workWriting';
+import {writingExcerpt} from './projectMemoryFacts';
+import {activityLabel,taskTimingLabel,inScope,type WorkTarget} from './projections/workWriting';
 
 export const editionNames={study:'研究报告',briefing:'工作汇报',management:'项目管理'} as const;
 export const editionLabels:Record<EditionKind|'travel',string>={study:'做研究报告',travel:'规划旅行',briefing:'准备工作汇报',management:'项目管理'};
@@ -17,7 +18,7 @@ export function editionContext(action:WorkAction,lens:StudyLens|undefined,tasks:
  const mode=action==='study'?studyModes[lens||'insight']:undefined;
  const links=related.filter(t=>inScope(t,owner));
  const ordered=isEdition(action)?[...new Set([...links,...selected])]:links;
- const statuses=ordered.slice(0,Math.max(14,links.length)).map(t=>[t.group,t.title.slice(0,100),t.status,t.deadline||'未排期',t.progress.at(-1)?.text?.slice(0,100)]);
+ const statuses=ordered.slice(0,Math.max(14,links.length)).map(t=>[t.group,t.title.slice(0,100),activityLabel(t),taskTimingLabel(t),writingExcerpt(t.progress.at(-1)?.text,100)]);
  return [mode&&('分析方法 '+mode.name+'。'+mode.method),
    (action!=='study'||links.length>0)&&owner&&('所属项目任务快照，共 '+selected.length+' 项，已完成 '+selected.filter(t=>t.done).length+' 项。'+
      (links.length?'前 '+links.length+' 项关联当前工作。责任分工不代表已通知他人。':'')+

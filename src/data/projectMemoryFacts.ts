@@ -1,18 +1,26 @@
 import type { LedgerRow } from './collaboration';
-import type { PlanItem,Snapshot } from './types';
-import {taskScheduleAt} from './agentScheduleTime';
-import {clean,hasSecret,isLocalOnly} from './chat/privacy';
+import type { Snapshot } from './types';
+import {calendarInstant,taskCalendarSlot} from './agentScheduleTime';
 import type { ScheduleAssociation } from './noteTodos';
 import { currentRelayReply, noteQueryOutcome, relayTaskProgress, replyIncludesNoteInput } from './relayReply';
-import { planRoots, writtenProgress, type ProgressPoint } from './projections/projectProgress';
+import { newestProgress, planRoots, progressIdentity, supersededProgress, writtenProgress, type ProgressPoint } from './projections/projectProgress';
 import { currentChangeRequest } from './deliveryReview';
 import { hashText } from './contentHash';
 import { resultExcerpt } from './resultExcerpt';
+import {clean,hasSecret,isLocalOnly} from './chat/privacy';
 
-export function memoryExcerpt(value:string, max=220) {
+export function memoryExcerpt(value:string, max=220, scope:'opening'|'details'='opening') {
   const plain = value.replace(/^\s*\|.*\|\s*$/gm,'').replace(/(?:~~~|```)html\b[\s\S]*?(?:~~~|```)/gi,'')
     .replace(/<!doctype html\b[\s\S]*?<\/html>|<html\b[\s\S]*?<\/html>/gi,'').trim();
-  return plain ? resultExcerpt(plain,max) : value.trim() ? '查看原文中的图表或网页' : '';
+  return plain ? resultExcerpt(plain,max,scope) : value.trim() ? '查看原文中的图表或网页' : '';
+}
+
+/** Only the public part of a task update may travel to a different note.
+ * Do not recover a previous value when a later correction was withheld. */
+export function writingExcerpt(value:string|undefined,max=240,scope:'opening'|'details'='opening'){
+  if(!value||isLocalOnly(value)||hasSecret(value))return;
+  const text=clean(value);
+  return text?memoryExcerpt(text,max,scope):undefined;
 }
 
 export const workStateNames: Record<string,string> = {
@@ -37,22 +45,7 @@ export type MemoryProgress = Pick<ProgressPoint,'id'|'at'|'text'|'origin'|'nextS
 export type TodoUpdate = MemoryProgress & {todoId:string;association?:ScheduleAssociation} & (
   {taskId:string;title?:never;done?:never}|{taskId?:never;title:string;done:boolean}
 );
-export function calendarInstant(snapshot:Snapshot,plan:PlanItem){
-  if(plan.timing==='immediate'&&(!plan.reminder||plan.reminder.source==='default'))return;
-  try{
-    const at=taskScheduleAt(snapshot,plan);
-    if(Number.isFinite(at))return {scheduledAt:new Date(at).toISOString(),dayEnd:Date.parse(plan.scheduleDayEndAt??'')===at||undefined};
-  }catch{ /* A damaged legacy time must not turn the progress timestamp into a deadline. */ }
-}
-// Progress ids are local to the originating schedule item or note checkbox.
-// A correction in one stream must never hide an entry in another.
-export function progressIdentity(point:MemoryProgress,id=point.id) {
-  return JSON.stringify([point.origin,point.planId,point.noteId,point.todoId,id]);
-}
-export function supersededProgress(points:MemoryProgress[]) {
-  const keys=new Set(points.flatMap(p=>p.correctsProgressId?[progressIdentity(p,p.correctsProgressId)]:[]));
-  return (point:MemoryProgress)=>keys.has(progressIdentity(point));
-}
+export {progressIdentity,supersededProgress};
 
 /** A progress link shares a single statement, never a local command or a
  * credential. A hidden correction must still invalidate what it corrected. */
@@ -83,7 +76,7 @@ const liveRun = new Set(['queued','running','waiting_input','waiting_permission'
  * Keep work state, public progress, and formal acceptance independent. */
 export function projectWorkFacts(snapshot:Snapshot, rows:LedgerRow[], todos=snapshot.project.notebookMemory?.todoUpdates) {
   const progress = new Map<string,MemoryProgress[]>();
-  const schedules = new Map<string,{id:string;date:string;start:string;minutes:number;kind:string}[]>();
+  const schedules = new Map<string,NonNullable<ReturnType<typeof taskCalendarSlot>>[]>();
   const byKey = new Map(rows.map(row=>[row.key,row]));
   function add(key:string, point:MemoryProgress) {
     if(!byKey.has(key) || !Number.isFinite(Date.parse(point.at)) || !point.text.trim())return;
@@ -97,9 +90,10 @@ export function projectWorkFacts(snapshot:Snapshot, rows:LedgerRow[], todos=snap
     if(!root?.taskId||root.cancelled)continue;
     const key=root.workItemId ? root.taskId+'::'+root.workItemId : root.taskId;
     if(!byKey.has(key))continue;
-    if(!plan.completedAt && plan.timing!=='immediate'){
+    const slot=taskCalendarSlot(snapshot,plan);
+    if(slot){
       const list = schedules.get(key)??[];
-      list.push({id:plan.id,date:plan.date??snapshot.date,start:plan.start,minutes:plan.minutes??0,kind:plan.kind});
+      list.push(slot);
       schedules.set(key,list);
     }
     const schedule=plan.progress?.length?calendarInstant(snapshot,plan):undefined;
@@ -119,8 +113,8 @@ export function projectWorkFacts(snapshot:Snapshot, rows:LedgerRow[], todos=snap
     const task=snapshot.tasks[row.taskId];
     const root= !row.workItemId && task;
     if(root)for(const point of writtenProgress(root))add(row.key,point);
-    const updates=projectUpdates([...new Map((progress.get(row.key)??[]).map(point=>[progressIdentity(point),point])).values()])
-      .sort((a,b)=>Date.parse(b.at)-Date.parse(a.at)||a.id.localeCompare(b.id));
+    const unique=new Map((progress.get(row.key)??[]).map(point=>[progressIdentity(point),point]));
+    const updates=newestProgress(projectUpdates([...unique.values()]));
     const corrected=supersededProgress(updates);
     const latest=updates.find(point=>!corrected(point));
     const checkpoint=checkpoints.get(row.key);
@@ -148,7 +142,7 @@ export function projectWorkFacts(snapshot:Snapshot, rows:LedgerRow[], todos=snap
     const reply=answer && valid ? {
       at:answer.round.at, roundId:answer.round.id, runId:answer.session.runtime!.runId!, sessionId:answer.session.id,
       ...(source?.noteSource && {noteId:source.noteSource.noteId, inputId:source.id}),
-      confirmed:answer.confirmed, hash:hashText(answer.round.reply), excerpt:memoryExcerpt(answer.round.reply),
+      confirmed:answer.confirmed, hash:hashText(answer.round.reply), excerpt:writingExcerpt(answer.round.reply,420,'details')??'',
     }:undefined;
     const query=root && reply ? noteQueryOutcome(snapshot,row.taskId) : undefined;
     const queryDone=!!query?.confirmed;

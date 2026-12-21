@@ -6,7 +6,7 @@ import {startableSplit,startSubprojectTasks} from '../../src/data/startSubprojec
 import {ProgressButton} from './ProjectProgress';
 import {ProjectScheduleButton} from './ScheduleTodoComposer';
 import type {KnowledgeNote} from '../../src/data/knowledgeNotes';
-import {progressByTask,taskForTodo} from '../../src/data/projections/projectProgress';
+import {progressByTask,taskForTodo,writingProgress} from '../../src/data/projections/projectProgress';
 import {useEffect,useMemo,useRef,useState,type ReactNode} from 'react';
 import {taskKey} from '../../src/data/workNote';
 import {taskAppointments} from '../../src/data/projections/progressTargets';
@@ -15,7 +15,7 @@ import {Icon} from '../../src/components/ui/Icon';
 import {useWorkdeck} from '../../src/state/WorkdeckContext';
 import type {Snapshot} from '../../src/data/types';
 import type {SubprojectEdit} from '../../src/data/subprojects';
-import {subprojectOverview} from '../../src/data/projections/subprojects';
+import {subprojectOverview,taskActivity} from '../../src/data/projections/subprojects';
 import type {OpenCollectionNote} from './ProjectSpaceCollection';
 import './subprojects.css';
 
@@ -133,7 +133,8 @@ export function ProjectSubprojects({snapshot,initial,openTask,openNote,notes,chi
     if(!current)return null;
     const {task,source,done,owner,personal,label,state,goal}=row;
     const planned=task.plannedAgentId;
-    const latest=activity.get(task.id)?.[0];
+    const updates=activity.get(task.id);
+    const latest=updates?.[0];
     const progressNote=(latest?.origin==='note'||latest?.progressOrigin?.kind==='note')&&latest.noteId?{noteId:latest.noteId,progressId:latest.id}:undefined;
     const agent=snapshot.agents.find(agent=>agent.id===planned)?.name||planned||'Agent';
     return <li key={task.id} data-target={initial==='task:'+task.id} data-done={done} className="qsub-row">
@@ -145,7 +146,7 @@ export function ProjectSubprojects({snapshot,initial,openTask,openNote,notes,chi
       <button type="button" className="qsub-read" title={goal&&goal!==task.title?goal:undefined} onClick={()=>openTask(task.id)}>
         <strong>{task.title}</strong>
         {latest && <span className="q-work-progress-last" title={latest.text}><small>{latest.text}</small></span>}
-        <span>{owner==='agent'?<TaskOwnerMark snapshot={snapshot} task={task} withName/>:owner==='me'?personalOwnerLabel(task):'待分配'}<b>·</b>{label}</span>
+        <span>{owner==='agent'?<TaskOwnerMark snapshot={snapshot} task={task} withName/>:owner==='me'?personalOwnerLabel(task):'待分配'}<b>·</b>{taskActivity(label,personal,done,!!writingProgress(updates).length)}</span>
       </button>
       <div className="qsub-actions">
         {!manage&&!picking&&!done&&<ProjectScheduleButton project={snapshot} taskId={task.id} appointments={appointments?.get(taskKey(projectId,task.id))}/>}

@@ -100,7 +100,7 @@ export async function probeCodexSystemConnection(connection, { initializeRuntime
   } finally { await rpc?.close(connection.tool === 'dsh' ? 'shutdown' : undefined); await rm(cwd, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 }); }
 }
 
-export const projectFileInstructions = 'QuanDeck 文件保存设置：若本次需要生成 HTML 汇报或其他文件，请直接保存在当前工作目录（.）中，配套资源也放在这里。禁止在系统下载目录（Downloads）创建文件夹或写入文件。遇到保存问题请说明原因，不要自行改换位置。';
+export const projectFileInstructions = 'QuanDeck 文件保存设置：若当前步骤要求回复、文案或结构化内容，请按该步骤的格式返回，成品由客户端预览和归档。若本次需要生成 HTML 汇报或其他文件，请直接保存在当前工作目录（.）中，配套资源也放在这里。禁止在系统下载目录（Downloads）创建文件夹或写入文件。遇到保存问题请说明原因，不要自行改换位置。';
 
 export function createSystemAssistant({ getConversationDirectory, markdownContext, getConnection, getCodexApprovalMode = () => undefined, initializeRuntime, runtimeInvocation, commandInvocation, spawnProcess, sdk: providedSdk, modelConfigDirectory, onModelFallback, initialNoteThreads, saveNoteThreads } = {}) {
   const requests = new Map(), active = new Map(), blockedProjects = new Set();

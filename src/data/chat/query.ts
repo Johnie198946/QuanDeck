@@ -19,7 +19,7 @@ export const travelIntent=(s:string)=>trip.test(s);
 export function projectFollowUp(text:string){
   // Workspace routing can also match an excerpt or a negated instruction.
   // They can narrow a request but cannot grant access to another source.
-  if(!referenceIntent(text)&&!/(?:上周|昨天|前几天|上轮|前面|前几次|最近|刚才).{0,12}(?:要求|决定|约定|结论|进展|反馈|讨论|对话|说过|安排)/u.test(text))return false;
+  if(!asksProjectMemory(text)&&!referenceIntent(text)&&!/(?:上周|昨天|前几天|上轮|前面|前几次|最近|刚才).{0,12}(?:要求|决定|约定|结论|进展|反馈|讨论|对话|说过|安排)/u.test(text))return false;
   const s=intentText(text.replace(/\uFFFC/gu,' '),'\uFFFC');
   if(/^\/(?:chat|工作台)\s/iu.test(s)||/跨项目|全局|工作台|帮你找|笔记库|知识库|收件箱|收藏夹|个人批注|本机记录|来源编号|第\s*[一二三四五六七八九十\d]+\s*(?:条|份|个)来源/u.test(s))return false;
   if(/(?:我的|所有|全部|各个|别的|其他|其它|类似|不同|另一个|多个|已保存)的?(?:项目|笔记|记录|日程|待办|任务|工作|周报|月报|汇报|对话|资料|附件)/u.test(s))return false;
@@ -40,9 +40,23 @@ export function namedRows<T>(rows:T[],label:(row:T)=>string,text:string){
   return hits.filter(({name})=>literal.has(name)||!unique.some(s=>s.length>name.length&&s.includes(name))).map(v=>v.row);
 }
 /** A project named explicitly must not silently turn into a workspace-wide request. */
+// The current binding is a scope, never a literal name like “只读取关联”.
+// Explicitly quoted names still win, including names containing these words.
+const relativeProject=/(?:当前|这个|所属的?|(?:已)?(?:关联|绑定)的?|(?:^|[\s，,。:：]|读取?|根据|基于|参考|查看|查询|查查|核对|回顾|关于|总结|对|从|在|用|本次|请|的)(?:本|此|该))(?:子)?项目/u;
+export const refersToCurrentProject=(text:string)=>relativeProject.test(intentText(text));
+export function asksProjectMemory(text:string){
+  const s=intentText(text);
+  if(/^\/(?:chat|工作台)\s/iu.test(s)||/跨项目|全部项目|所有项目|其他项目|其它项目|项目\s*[「《“"]|[」》”"]\s*项目/u.test(text)||
+    /(?:新建|变更|删除|清空|忘记|写入|修改|更新|编辑|解除|取消|切换|移除|派发|创建|添加|设置|打开|新开)|^(?:帮我|请|给我|先)*(?:关联|绑定)(?:子)?项目(?:到|为|\s|$)/u.test(s)||
+    wantsDocument(text))return false;
+  return (relativeProject.test(s)||/(?:这篇|本篇|当前)(?:笔记|会话)(?:所属|关联)/u.test(s)||
+    /项目记忆/u.test(s)&&!projectSubject(text))&&
+    /记忆|记得|还记|已知|先前的约定|之前说过|当时约定/u.test(s);
+}
 export function projectSubject(text:string){
   const quotedName=text.match(/(?:项目\s*[《「“"]([^》」”"]+)[》」”"]|[《「“"]([^》」”"]+)[》」”"]\s*项目)/u);
   if(quotedName)return (quotedName[1]||quotedName[2]).trim();
+  if(refersToCurrentProject(text))return;
   const prefix=text.split('项目')[0];
   if(!prefix||prefix===text||/[《「“"、，,；;。]/.test(prefix))return;
   const name=prefix.replace(/^(?:请问|请你?|把|帮我|给我|替我|看看|查看|列出|使用|基于|用到|再根据|借鉴|对照|分析一下|查一下|查查|我想|我在|我们|我的?|关于|有关|查询|一下|根据|参考|结合|用|以前|上次|之前|历史|以往|过去|这次|总结|盘点|复盘|整理|回顾|梳理|分析|统计|这周|这月|本周|本月|今日|昨日|今天|昨天|今年|去年|上上?周|上个?月|[上下]?半年|(?:[上本这]个?|第?[一二三四1-4])季度|最近|近|[一二三四五六七八九十两\d]+个?(?:星期|天|周|月|年|日)|的|在|给|对|\s)+/u,'').trim();

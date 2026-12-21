@@ -1,3 +1,6 @@
+import {contextSearchTerms} from './collaboration';
+import {hashText} from './contentHash';
+import {writingExcerpt} from './projectMemoryFacts';
 import {selectDeliverables,type ConversationFocus} from './projections/conversationMemory';
 import {projectProgressRecall} from './projections/projectProgressRecall';
 import { homeBoardCards } from './projections/homeBoardData';
@@ -25,6 +28,36 @@ function savedBrief(snapshot: Snapshot, notes: KnowledgeNote[]) {
 
 export function savedProjectBriefInput(snapshot: Snapshot, notes: KnowledgeNote[]) {
   return briefInsightInput(snapshot.project.id, savedBrief(snapshot, notes)?.evidence ?? []);
+}
+
+// Only the version-filtered, public ledger can contribute material to another
+// note. Keep author progress, a returned suggestion and acceptance separate.
+function writingTasks(snapshot:Snapshot,records:ReturnType<typeof agentProjectRecords>,focus:ConversationFocus){
+  const {ledger}=records;
+  const terms=new Set(contextSearchTerms((focus.query||'').slice(0,600)));
+  const handoffs=new Map(ledger.handoffs.map(h=>[h.artifactId,h.content.summary]));
+  const accepted=new Map(ledger.artifacts.filter(a=>a.authority==='accepted')
+    .map(a=>[a.key,writingExcerpt(handoffs.get(a.id)||a.summary,320)]));
+  return Object.fromEntries(ledger.tasks.flatMap(t=>{
+    if(!('inputs' in t)||t.archived||focus.sub&&t.subproject?.id!==focus.sub)return [];
+    const reply=t.publicReply;
+    const matched=!!terms.size&&contextSearchTerms(t.title).some(x=>terms.has(x));
+    let answer=writingExcerpt(reply?.excerpt,matched?420:240);
+    // An explicit question may need the checklist after the overview. Only
+    // expand the exact visible revision, never an older or withheld round.
+    if(matched&&reply?.excerpt.endsWith('…')){
+      const session=snapshot.sessions[reply.sessionId];
+      const round=session?.taskId===t.taskId&&session?.runtime?.runId===reply.runId?
+        session.rounds.find(r=>r.id===reply.roundId&&r.at===reply.at):undefined;
+      const text=round&&hashText(round.reply)===reply.hash?writingExcerpt(round.reply,round.reply.length,'details'):undefined;
+      answer=text&&text.length>1200?text.slice(0,700)+' …（中段省略）… '+text.slice(-480):text;
+    }
+    return [[t.key,{
+      ...(matched&&{matched:true}),
+      ...(answer&&{answer,confirmed:!!reply?.confirmed}),
+      ...(t.accepted&&{accepted:accepted.get(t.key)}),
+    }]];
+  }));
 }
 
 /** Read-only preview. The browser has no native sync job. Resolve ownership
@@ -62,5 +95,6 @@ export function savedProjectDiscussion(snapshot: Snapshot, notes: KnowledgeNote[
     ...notebook.discussions.flatMap(row => [row.noteId, ...(row.attachmentRefs ?? []).map(ref => ref.noteId),
       ...(row.references ?? []).flatMap(ref => ref.kind === 'passage' ? [ref.noteId] : [])]),
   ])].filter(id => liveNoteIds.has(id));
-  return { id,name,...records,sourceNoteIds,...(recentProgress?.length&&{recentProgress}) };
+  return { id,name,...records,sourceNoteIds,...(recentProgress?.length&&{recentProgress}),
+    ...focus?.noteId&&{writingTasks:writingTasks(snapshot,records,focus)} };
 }

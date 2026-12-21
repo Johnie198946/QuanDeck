@@ -42,7 +42,7 @@ export function WorkDialogs({dialog,receipt,openTask,n,close,open,links,go,roll,
  if(dialog==='tasks'){
    const focus=receipt?n.info.deliveries?.[receipt]?.updates:undefined;
    const slots=n.occurrences.filter(o=>focus?focus.some(x=>x.schedule?.key===o.slot.key&&x.task===o.task&&x.schedule.projectId===o.slot.projectId):fromNote(o,n.id));
-   const associated=n.tasks.filter(t=>t.progress.some(p=>p.noteId===n.id)||slots.some(o=>o.task===t.key));
+   const associated=n.tasks.filter(t=>(t.history??t.progress).some(p=>p.noteId===n.id)||slots.some(o=>o.task===t.key));
    const locate=(id:string)=>{
      const entry=Object.entries(n.info.deliveries||{}).find(([,d])=>!d.cancelled&&d.updates.some(x=>id===x.key||id.endsWith(':'+x.key)));
      if(!entry)return;
@@ -82,8 +82,8 @@ export function WorkDialogs({dialog,receipt,openTask,n,close,open,links,go,roll,
     {options.map(t=><section key={t.key} className="stackBox taskStack">
       <div className="line"><I n="folder"/><small>{[t.project,t.group].filter(Boolean).join(' / ')}</small><span className="grow"/><small>{t.status}</small></div>
       <b>{t.title}</b>
-      {t.progress.filter(p=>all||p.noteId===n.id).map(p=><div className="logged" key={p.id}>
-        <small>{p.noteId===n.id?'来自本文 · ':''}{new Date(p.at).toLocaleString('zh-CN')}</small>
+      {(t.history??t.progress).filter(p=>all||p.noteId===n.id).map(p=><div className="logged" key={p.id}>
+        <small>{p.origin==='agent'?'Agent 回执 · ':p.noteId===n.id?'来自本文 · ':''}{new Date(p.at).toLocaleString('zh-CN')}</small>
         <p>{p.text}</p>{p.nextStep&&<p>下一步 · {p.nextStep}</p>}
         <span className="logScope">{p.occurrence?whenLabel(p.occurrence)+(p.occurrence.title!==t.title?' · '+p.occurrence.title:''):'整项任务'}</span>{locate(p.id)}</div>)}
       <div className="line"><button className="hintAct" onClick={()=>suggest({task:t})}><I n="pencil" size={14}/>补充进展</button>

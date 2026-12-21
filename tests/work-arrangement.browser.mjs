@@ -50,6 +50,8 @@ const install=async()=>{
         const {requestId,noteId,revision,mode,work}=input;
         const shape=structuredClone(base);
         const review=work?.action==='review';
+        window.tick?.({noteId,requestId,studio:{stage:'searching',sent:{id:requestId,text:'session-only-preview',images:0}}});
+        window.tick?.({noteId,requestId,studio:{stage:'searching',text:'开场建议'}});
         const result={title:shape.title,answer:review?'已给出一项局部修订。':'建议先说明当前进展。',links:[],updates:[],used:[],
           blocks:review?[]:[{id:crypto.randomUUID(),type:'h',text:'开放准备'},{id:crypto.randomUUID(),type:'p',text:'版本正在测试，发布日期待定。'}],
           ...review&&{changes:[{index:1,text:'联调已经开始',explanation:'说明可验证的阶段。'}]}};
@@ -121,6 +123,12 @@ try{
   await button('采用整篇初稿').waitFor();
   const requests=await sent();
   assert.equal(requests.length,1);
+  const timing=(await notes())[0].studio.turns[0].timing;
+  assert.ok(timing.acceptedMs>=0&&timing.firstTextMs>=timing.acceptedMs&&timing.receivedMs>=timing.firstTextMs);
+  assert.ok(!JSON.stringify(await notes()).includes('session-only-preview'));
+  await page.locator('.qds-process summary').first().click();
+  await page.getByText(/本轮用时.*受理.*收到首段/).first().waitFor();
+  await page.locator('.qds-process summary').first().click();
   assert.equal(requests[0].work.action,'briefing');assert.equal(requests[0].question,prompt);
   assert.match(requests[0].context,/五分钟/);assert.match(requests[0].context,/周然/);
   await shot('copy');
