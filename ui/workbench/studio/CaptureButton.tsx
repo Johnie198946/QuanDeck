@@ -3,7 +3,7 @@ import {PromptButton} from '../../../src/components/ui/ai/PromptButton';
 import type {CaptureAction} from '../../../src/data/studioCapture';
 
 const labels={record:'记下',schedule:'写日程',progress:'写进展',ask:'一起梳理'} as const;
-const hints={record:'直接保存到笔记',schedule:'核对日期和时间',progress:'记录进展，可选项目任务',ask:'交给 Agent 处理'};
+const hints={record:'直接保存到笔记',schedule:'核对日期和时间',progress:'记录进展，可选日程或项目任务',ask:'交给 Agent 处理'};
 const actions=Object.keys(labels) as CaptureAction[];
 
 /** The single visible action matches Enter. Changing a mistaken prediction

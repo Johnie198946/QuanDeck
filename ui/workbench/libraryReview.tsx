@@ -81,7 +81,8 @@ function LibraryCard({entry,badge,onOpen,onDelete,onError}:{
   </li>;
 }
 
-export function LibraryReview({ indexRequested,projects,onDesk,entries, onCreate, onOpen, onDelete, badge, returnId, mode, onMode, experience }: {
+export function LibraryReview({ indexRequested,projects,notes,onDesk,entries, onCreate, onOpen, onDelete, badge, returnId, mode, onMode, experience }: {
+  notes:KnowledgeNote[];
   indexRequested?:boolean;projects:Snapshot[];onDesk?:(view:'projects'|'schedule')=>void;
   mode: 'notes'|'experience'; onMode: (mode: 'notes'|'experience') => void; experience: (searchSlot: HTMLElement | null) => ReactNode;
   entries: Row[]; onCreate: () => void; onOpen: (id: string) => void;
@@ -93,7 +94,7 @@ export function LibraryReview({ indexRequested,projects,onDesk,entries, onCreate
   const [tab,select]=useState<typeof filters[number]>('全部');
   const [message,notify]=useState('');
   const clock=useScheduleClock(),zone=Intl.DateTimeFormat().resolvedOptions().timeZone,today=dateInZone(clock,zone);
-  const daily=useMemo(()=>occurrences(scheduleEntries(entries.map(e=>e.note),projects),today,today,zone),[entries,projects,today,zone]);
+  const daily=useMemo(()=>occurrences(scheduleEntries(notes,projects),today,today,zone),[notes,projects,today,zone]);
   const only=projects.filter(p=>!p.project.deletedAt);
   const showStart=mode==='notes'&&!all;
   useLayoutEffect(()=>{
@@ -127,7 +128,7 @@ export function LibraryReview({ indexRequested,projects,onDesk,entries, onCreate
   const createButton = <button type="button" className="qr-new-note qr-primary-action" onClick={onCreate}><Icon name="plus" size={16}/>新建笔记</button>;
   if(showStart)return <section className="qr-library-page qr-record-page" aria-label="帮你记" ref={index}>
     <div className="qr-ink-main">
-      <StudioStart notes={entries.map(e=>e.note)} open={onOpen}/>
+      <StudioStart notes={notes} open={onOpen}/>
       {onDesk&&<div className="qr-ink-entries">
         <button type="button" onClick={()=>onDesk('schedule')}><Icon name="calendar" size={17}/><strong>日程待办</strong>
           <small>{Number(today.slice(5,7))} 月 {Number(today.slice(8))} 日{daily.length?' · '+daily.filter(v=>v.entry.done).length+'/'+daily.length:''}</small><Icon name="chevron-right" size={14}/></button>

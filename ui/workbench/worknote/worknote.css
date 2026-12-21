@@ -328,9 +328,17 @@ dialog>.modalBody{display:block;width:100%;overflow:auto;min-height:0;padding:20
 .noteProgress .tree button>small{flex:none}
 .noteProgress .tree button>span:not(.grow){flex-shrink:1;overflow-wrap:anywhere}
 .noteProgress .tree button:focus-visible{outline-offset:-2px}
+.noteProgress .suggestions{margin-top:14px}
+.noteProgress .suggestions .tree{gap:6px;margin:7px 0 9px;max-height:clamp(154px,36dvh,334px)}
+.noteProgress .suggestions .tree button{background:var(--soft);flex:none;padding:11px 12px;font-size:14px}
+.noteProgress .suggestions .tree button:hover{background:var(--blush)}
+.noteProgress .suggestions .tree button>svg{flex:none;color:var(--brand)}
+.noteProgress .suggestions .tree button>span{flex:1}
+.noteProgress .suggestions .lastProgress{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;overflow-wrap:anywhere;color:var(--muted)}
 .noteProgress .destinationHead{display:flex;align-items:center;justify-content:space-between;gap:10px;margin:16px 0 9px;font-size:13px}
 .noteProgress button.addLink{color:var(--ink);font-weight:520;font-size:13px;margin:-4px -6px -4px auto;min-height:30px;gap:4px;padding:4px 6px}
 .noteProgress .destinationTools{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.noteProgress .destinationTools .qd-link-picker:only-child{grid-column:1/-1}
 .noteProgress .destinationTools>button{display:flex;gap:9px;padding:8px 11px;min-height:40px;border-radius:10px;border:1px solid var(--line);justify-content:flex-start;font-weight:450}
 .noteProgress .destinationTools>button svg{color:var(--muted)}
 .noteProgress .destinationTools>button svg:last-child{margin-left:auto}

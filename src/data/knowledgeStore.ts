@@ -259,6 +259,7 @@ export async function addNoteTodoProgress(noteId: string, todoId: string, id: st
     const previous = todo.progress?.find(p => p.id === id);
     if(write&&(!previous||write.withdraw)){
       if(library.notes.find(n=>n.id===noteId)?.archivedAt ||
+        write.expectedOpenTitle!==undefined&&(!!todo.completedAt||write.expectedOpenTitle!==(todo.scheduleTitle??todo.text)) ||
         write.expectedAt!==undefined&&write.expectedAt!==Date.parse(todo.dueAt) ||
         write.expectedAssociation!==undefined&&!sameAssociation(todo.association,write.expectedAssociation??undefined))
         throw Error('日程或归属已变化，请重新选择。');

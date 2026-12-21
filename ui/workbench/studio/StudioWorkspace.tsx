@@ -53,7 +53,7 @@ export function StudioWorkspace(props:Tools&{notes:KnowledgeNote[]}){
   if(props.note.studio?.kind==='note'&&props.note.studio.work)return <WorkWorkspace {...props}/>;
   return <StudioContent {...props}/>;
 }
-function StudioContent({note,back,formatting,openNote}:Tools){
+function StudioContent({note,notes,back,formatting,openNote}:Tools&{notes:KnowledgeNote[]}){
   const [output,chooseOutput]=useState<{text?:string;sent?:()=>void}>();
   const studio=note.studio!,plan=note.projectTripPlan;
   const travel=studio.kind==='travel',result=planResult(studio);
@@ -269,7 +269,7 @@ function StudioContent({note,back,formatting,openNote}:Tools){
         <button type="button" aria-pressed={folded} onClick={()=>hide(true)}><Mark name="body" size={14}/>{tabs[tab]}</button>
       </div>}
       <div className="qds-desk" style={{'--qds-part':width+'%'} as React.CSSProperties}>
-        <StudioChat hidden={folded} job={job} close={toggleChat} quote={quote} clear={()=>setQuote('')}/>
+        <StudioChat notes={notes} hidden={folded} job={job} close={toggleChat} quote={quote} clear={()=>setQuote('')}/>
         {!compact&&!folded&&<div className="qds-resize" role="separator" aria-label="调整对话宽度" title="拖动调整宽度，双击恢复"
           aria-orientation="vertical" aria-valuemin={25} aria-valuemax={60} aria-valuenow={Math.round(width)} tabIndex={0}
           onKeyDown={e=>{

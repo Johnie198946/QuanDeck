@@ -50,6 +50,8 @@ html[data-workbench=desktop] .qd-link-picker.qd-link-picker .qd-link-menu .qd-li
   display:grid;place-items:center;border-radius:6px;min-height:26px;width:26px;padding:0;cursor:pointer;
 }
 .qd-link-picker .qd-link-search button:hover{background:var(--qr-menu-hover)}
+.qd-link-picker .qd-link-search button.qd-link-filter{flex:none;width:auto;padding:0 7px;font-size:12px;white-space:nowrap;color:var(--link-muted)}
+.qd-link-picker .qd-link-search button.qd-link-filter[aria-pressed=true]{background:var(--link-ink);color:var(--link-fill)}
 .qd-link-menu [role=listbox]{scrollbar-width:thin;min-height:0;overscroll-behavior:contain;overflow:auto;padding:5px}
 .qd-link-menu .qd-link-group{color:var(--link-muted);padding:8px 10px 4px;font-size:12px;font-weight:550;overflow-wrap:anywhere}
 .qd-link-menu [role=option]{

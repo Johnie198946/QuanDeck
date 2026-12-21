@@ -67,18 +67,26 @@ try {
   const widths = [2560,1320,760,390];
   for (const width of widths) {
     await page.setViewportSize({width,height:900});
+    await page.evaluate(()=>new Promise(done=>requestAnimationFrame(()=>requestAnimationFrame(done))));
     for (const item of [task,answer,personal]) {
       assert(await item.evaluate(el=>el.scrollWidth<=el.clientWidth+1),'row overflows at '+width);
     }
     assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),'page overflows at '+width);
     const rows = agenda.getByRole('list',{name:'日程事项',exact:true}).getByRole('listitem');
     assert.equal(await rows.count(),3);
-    const boxes = await Promise.all((await rows.all()).map(row=>row.boundingBox()));
-    assert(boxes.every((box,i)=>i===0 || box.y >= boxes[i-1].y + boxes[i-1].height-1),'all items form one list');
+    // Measure all rows in one frame after the viewport change.
+    const boxes = await rows.evaluateAll(list=>list.map(item=>{
+      const {y,height}=item.getBoundingClientRect();
+      return {y,height};
+    }));
+    assert.equal(boxes.length,3);
+    assert(boxes.every((box,i)=>box.height>0 && (i===0 || box.y >= boxes[i-1].y + boxes[i-1].height-1)),
+      'all items form one list at '+width+' '+JSON.stringify(boxes));
     if(output) await agenda.screenshot({path:path.join(output,'agenda-'+width+'.png')});
   }
   await task.press('Enter');
-  await detail.getByText('最新进展',{exact:true}).waitFor();
+  await detail.getByText('本次进展',{exact:true}).waitFor();
+  await detail.getByRole('list',{name:'进展记录'}).getByText(longUpdate,{exact:true}).waitFor();
   const history = detail.getByRole('button',{name:'全部 1 条'});
   await history.press('Enter');
   const full = detail.getByRole('list',{name:'进展记录'}).getByText(longUpdate,{exact:true});

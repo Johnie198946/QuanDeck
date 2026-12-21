@@ -22,7 +22,7 @@ import type { ActivityReview } from '../../data/activityReview';
 import { CompletedScheduleAction } from '../../../ui/workbench/CompletedScheduleAction';
 import {WeekSchedule} from '../../../ui/workbench/WeekSchedule';
 import { NewScheduleTodo, EditScheduleTodo } from '../../../ui/workbench/ScheduleTodoComposer';
-import { useEffect, useId, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
+import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
 import type { KnowledgeNote } from '../../data/knowledgeNotes';
 import {recordProgress} from '../../data/progressCommands';
 import {occurrenceResolver,whenLabel} from '../../data/projections/progressTargets';
@@ -96,7 +96,7 @@ interface Props {
   setShowResults: (show: boolean) => void;
   inactive?: boolean;
   expandControl?: ReactNode;
-  focusRequest?: {key: string; at: number; nonce: number};
+  focusRequest?: {key: string; at: number; nonce: number; detail?:boolean};
   onScheduleFocused?: () => void;
   onOpenBoard?: (key: string) => void;
   notes: KnowledgeNote[];
@@ -160,12 +160,15 @@ export function HomeSchedule({ compact,expand,review, showResults, setShowResult
     setSelected(target === today ? undefined : target);
     setSpot({key: entry.key, nonce});
   }
-  useEffect(() => {
+  // Replace the picker with the detail before the next paint. A second
+  // click must not land on the action underneath the closed picker.
+  useLayoutEffect(() => {
     if (!focusRequest || lastRequest.current === focusRequest.nonce) return;
     const entry = entries.find(e => e.key === focusRequest.key || e.mirroredPlanKey === focusRequest.key);
     if (!entry) return;
     lastRequest.current = focusRequest.nonce;
     visit(entry, focusRequest.nonce, focusRequest.at);
+    if (focusRequest.detail) setDetailKey(entry.key);
     onScheduleFocused?.();
   }, [focusRequest, entries, today, onScheduleFocused]);
   useEffect(() => {

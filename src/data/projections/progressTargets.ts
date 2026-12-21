@@ -17,8 +17,8 @@ export function whenLabel(entry:{at:number;dayEnd?:boolean},zone=Intl.DateTimeFo
   const dayEnd=entry.dayEnd||undefined;
   return scheduleDate({at:entry.at,dayEnd},zone)+' '+(dayEnd?'全天':timeInZone(entry.at,zone));
 }
-export function slotLabel(slot:ProgressSlot){
-  return whenLabel(slot)+' · '+slot.title;
+export function slotLabel(slot:ProgressSlot,zone?:string){
+  return whenLabel(slot,zone)+' · '+slot.title;
 }
 export function occurrenceLabel(o:Occurrence){
   return o.path+' · '+(o.task&&o.path.endsWith(' / '+o.slot.title)?whenLabel(o.slot):o.label);
@@ -28,7 +28,7 @@ export function sameSlot(a:ProgressSlot,b:ProgressSlot){
     a.projectId===b.projectId&&a.subprojectId===b.subprojectId&&a.taskId===b.taskId&&
     a.noteId===b.noteId&&a.todoId===b.todoId&&a.planId===b.planId;
 }
-export function occurrenceResolver(projects:Snapshot[]){
+export function occurrenceResolver(projects:Snapshot[],zone=Intl.DateTimeFormat().resolvedOptions().timeZone){
   const index=new Map(projects.filter(s=>!s.project.deletedAt).map(s=>[s.project.id,s]));
   const roots=new Map<string,Map<string,string|undefined>>();
   return (entry:AgendaEntry):Occurrence=>{
@@ -48,12 +48,11 @@ export function occurrenceResolver(projects:Snapshot[]){
       entry.splitStatus?'原待办 · 已拆分为多项任务':'个人日程';
     const slot:ProgressSlot={key:entry.key,at:entry.at,dayEnd:entry.dayEnd,title:entry.title,projectId,subprojectId,taskId,planId,
       ...('noteId' in entry&&{noteId:entry.noteId,todoId:entry.todoId})};
-    return {slot,entry,path,task:projectId&&taskId?taskKey(projectId,taskId):'',label:slotLabel(slot)};
+    return {slot,entry,path,task:projectId&&taskId?taskKey(projectId,taskId):'',label:slotLabel(slot,zone)};
   };
 }
-export function progressOccurrences(projects:Snapshot[],notes:KnowledgeNote[]){
-  const resolve=occurrenceResolver(projects);
-  const now=Date.now();
+export function progressOccurrences(projects:Snapshot[],notes:KnowledgeNote[],now=Date.now(),zone?:string){
+  const resolve=occurrenceResolver(projects,zone);
   return scheduleEntries(notes.filter(n=>!n.archivedAt),projects)
     .filter(e=>!e.cancelled&&!e.unavailable&&!e.splitStatus&&(e.timing!=='immediate'||e.timeSource))
     .map(resolve).sort((a,b)=>Number(a.entry.done)-Number(b.entry.done)||

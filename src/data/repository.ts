@@ -1910,6 +1910,10 @@ export class SampleWorkdeckDataSource implements WorkdeckDataSource {
       const previous = plan.progress?.find(p => p.id === id);
       if(write&&(!previous||write.withdraw)){
         if(write.expectedAt!==undefined&&write.expectedAt!==start)throw Error('这条日程已改期，请重新选择。');
+        if(write.expectedOpenTitle!==undefined){
+          const entry=scheduleEntries([], [d]).find(row=>'planId' in row&&row.planId===planId);
+          if(!entry||entry.done||entry.title!==write.expectedOpenTitle)throw Error('日程或状态已变化，请重新选择。');
+        }
         if(write.expectedTask!==undefined){
           const owner=planRoots(d)(plan)?.taskId;
           if((owner??null)!==write.expectedTask || owner && (d.collaboration?.tasks[owner]?.archived || isDiscarded(d.tasks[owner]?.manualClosure)))

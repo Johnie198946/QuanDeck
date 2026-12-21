@@ -1,7 +1,7 @@
 import {asksForCard} from '../../../src/data/sentenceProjection';
 import {CardButton,SentenceMaker} from '../../../src/components/knowledge/SentenceMaker';
 import {PromptField} from '../../../src/components/ui/ai/PromptField';
-import {useState,useRef,useId} from 'react';
+import {useState,useRef,useId,useMemo} from 'react';
 import {Icon} from '../../../src/components/ui/Icon';
 import {useWorkdeck} from '../../../src/state/WorkdeckContext';
 import {writingSources} from '../../../src/state/workspaceChat';
@@ -24,7 +24,8 @@ import {suggestBrief,type TripBrief} from '../../../src/data/tripBrief';
 import type {StudioMode} from '../../../src/data/travelStudio';
 import {CreateScheduleDialog} from '../ScheduleTodoComposer';
 import {captureHeading,captureSchedule,homeAction,progressText,type CaptureAction} from '../../../src/data/studioCapture';
-import {captureProgress,deliverWriting,type ProgressEntry} from '../../../src/data/workStore';
+import {appendSelectedProgress,captureProgress,deliverWriting,type ProgressEntry} from '../../../src/data/workStore';
+import {progressSuggestions} from '../../../src/data/projections/progressSuggestions';
 import {NoteProgress} from '../worknote/NoteProgress';
 import {CaptureButton} from './CaptureButton';
 import {InkArt} from './InkArt';
@@ -51,7 +52,7 @@ function readDraft(key:string):Draft{
   }catch{/* Session storage may be disabled. */}
   return {text:'',intent:-1,clips:[]};
 }
-export function StudioStart({open,dispatch,onNotes,notes}:{open:(id:string)=>void;onNotes?:()=>void;dispatch?:(text:string,projectId?:string)=>void;notes:KnowledgeNote[]}){
+export function StudioStart({open,dispatch,onNotes,notes,onAgenda}:{open:(id:string)=>void;onNotes?:()=>void;onAgenda?:(key:string,at:number)=>void;dispatch?:(text:string,projectId?:string)=>void;notes:KnowledgeNote[]}){
   const compact=!!dispatch;
   const [output,chooseOutput]=useState<OutputType>();
   const [setup,configure]=useState<TripBrief>();
@@ -161,7 +162,14 @@ export function StudioStart({open,dispatch,onNotes,notes}:{open:(id:string)=>voi
   };
   const materials=clips.map(c=>[c.url,c.body].filter(Boolean).join('\n'));
   const payload=[value,...materials].filter(Boolean).join('\n');
-  const inferred=intent===-1&&!raw&&!draft.channel&&!asksForCard(value)?homeAction(value,route):'ask';
+  const automatic=intent===-1&&!raw&&!draft.channel&&!draft.tool&&!asksForCard(value);
+  // Build the local directory only for possible follow-ups and the open
+  // picker. Keep it until a note or project snapshot actually changes.
+  const index=useMemo(()=>{
+    let cached:ReturnType<typeof progressSuggestions>|undefined;
+    return ()=>cached??=progressSuggestions(notes,projectSnapshots);
+  },[notes,projectSnapshots]);
+  const inferred=automatic?homeAction(value,route,()=>index().choices):'ask';
   const primary=draft.tool==='progress'?'progress':draft.tool?'ask':draft.action||inferred;
   function capture(action:CaptureAction){
     if(lock.current)return;
@@ -184,7 +192,15 @@ export function StudioStart({open,dispatch,onNotes,notes}:{open:(id:string)=>voi
     }
     together();
   }
-  async function saveProgress(entry:ProgressEntry){
+  async function saveProgress(entry:ProgressEntry,id:string){
+    if(entry.alsoBody===false){
+      const {slot,title}=await appendSelectedProgress(api,entry,id);
+      if(slot?.projectId)await refreshProjects().catch(()=>toast('日程已保存，请重新打开查看。','error'));
+      record(undefined);reset();
+      if(slot)onAgenda?.(slot.key,slot.at);
+      toast('进展已追加到「'+title+'」');
+      return;
+    }
     const {note,delivery}=await captureProgress(api,blankNote(),entry,progress?.title||'',work,clips);
     record(undefined);reset();open(note.id);
     if(!delivery)return;
@@ -236,6 +252,7 @@ export function StudioStart({open,dispatch,onNotes,notes}:{open:(id:string)=>voi
     {appointment&&<CreateScheduleDialog zone={Intl.DateTimeFormat().resolvedOptions().timeZone} draft={appointment}
       initialProject={work.owner?.project} initialSub={work.owner?.sub} seed={appointment.title} close={()=>schedule(undefined)} onSaved={()=>{reset();toast('已加入日程')}}/>}
     {progress&&<div className="qd-writing"><NoteProgress notes={notes} initial={progress} title={progress.title} owner={work.owner}
+      index={index()} directSchedule={!progress.title&&!clips.length&&!work.refs.length&&!work.owner}
       save={saveProgress} close={()=>record(undefined)}/></div>}
     {!compact&&<div className="qdw-setup"><button type="button" onClick={()=>show('owner')} aria-label={'所属项目'+(name?' · '+name:'')}>
       <Icon name="folder" size={15}/><span>{name||'选择所属项目'}</span><Icon name="chevron-down" size={12}/></button>

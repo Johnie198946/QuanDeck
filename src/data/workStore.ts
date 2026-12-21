@@ -13,6 +13,22 @@ type Source=Pick<WorkdeckDataSource,'listProjects'|'addTaskInput'|'addPlanProgre
 export type AppointmentTarget={task?:WorkTarget;slot:ProgressSlot};
 export type ProgressEntry={text:string;targets:WorkTarget[];appointments?:AppointmentTarget[];alsoBody?:boolean};
 
+/** A direct append has one destination and no new document. Multiple
+ * destinations use the existing durable note and its delivery log. */
+export async function appendSelectedProgress(api:Source,entry:ProgressEntry,id:string,noteId?:string){
+ const {text,targets,appointments=[]}=entry;
+ if(entry.alsoBody!==false||targets.length+appointments.length!==1)throw Error('请核对进展的写入位置。');
+ const origin=noteId?{kind:'note' as const,noteId}:{kind:'home' as const};
+ const slot=appointments[0]?.slot;
+ if(slot){
+   await recordProgress(api,{id,text,origin,slot,requireOpen:true});
+   return {title:slot.title,slot};
+ }
+ const t=targets[0];
+ await recordProgress(api,{id,text,origin,projectId:t.owner.project,taskId:t.task,version:t.version});
+ return {title:t.title};
+}
+
 /** A manual entry has no Agent turn. Preserve the chosen identities, their
  * versions and the author's exact paragraph through the existing delivery log. */
 export function manualProgress({text,targets,appointments=[],alsoBody=true}:ProgressEntry,owner?:WorkScope,quote?:WorkQuote):WorkOffer{

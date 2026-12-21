@@ -88,15 +88,15 @@ export function ProductHome({ onNotes, onProjects,agendaVisit,request, reportOpe
   const boardData = useTaskBoardData(projects, notes, today);
   const expanded = selection === 'outcomes' ? 'schedule' : selection;
   const requestSequence = useRef(0);
-  const [focusRequest, setFocusRequest] = useState<{ key: string; at: number; nonce: number } | undefined>(initialSchedule);
+  const [focusRequest, setFocusRequest] = useState<{ key: string; at: number; nonce: number; detail?:boolean } | undefined>(initialSchedule);
   const [focusAgenda, setFocusAgenda] = useState<{ key: string; nonce: number }>();
   const openBoard = (key: string) => {
     setSelection('projects');
     setFocusAgenda({ key, nonce: ++requestSequence.current });
   };
-  const openSchedule = (key: string, at: number) => {
+  const openSchedule = (key: string, at: number, detail=false) => {
     setSelection(undefined);
-    setFocusRequest({ key, at, nonce: ++requestSequence.current });
+    setFocusRequest({ key, at, nonce: ++requestSequence.current,detail });
   };
 
   useEffect(() => {
@@ -137,7 +137,7 @@ export function ProductHome({ onNotes, onProjects,agendaVisit,request, reportOpe
           setSelection(undefined);
         }
       }}>
-      {desktop&&!expanded&&<StudioStart notes={notes} open={onOpenIdea} onNotes={onNotes} dispatch={(seed,project)=>setTaskDialog({seed,project})}/>}
+      {desktop&&!expanded&&<StudioStart notes={notes} open={onOpenIdea} onNotes={onNotes} onAgenda={(key,at)=>openSchedule(key,at,true)} dispatch={(seed,project)=>setTaskDialog({seed,project})}/>}
       {!desktop && !expanded && recap}
       <HomeDeleteProvider>
       <HomeCompletionProvider projects={projects} notes={notes} showBriefs={!expanded}>

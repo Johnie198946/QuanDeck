@@ -1294,7 +1294,7 @@ export function NotesWorkspace({ onDesk,noteIndex, library, onOpenWorkspaceSourc
       if(selected===deleting.id)setSelected(undefined);
       setDeleting(undefined);
     }}/>}
-    {reviewLayout && !inEditor ? <LibraryReview indexRequested={!!noteIndex} projects={projects} onDesk={onDesk}
+    {reviewLayout && !inEditor ? <LibraryReview indexRequested={!!noteIndex} projects={projects} notes={library.notes} onDesk={onDesk}
       mode={libraryMode} onMode={setLibraryMode} experience={searchSlot => <ExperienceDirectory projects={projects} searchSlot={searchSlot} state={directory} onChange={setDirectory}
         openSource={openSource} linkFor={sourceLink}/>}
       entries={allEntries} returnId={libraryMode === 'notes' ? returnId.current : undefined} onOpen={openFromLibrary}

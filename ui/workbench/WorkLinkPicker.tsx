@@ -22,23 +22,26 @@ type Props={
   label:string;value:string;items:LinkOption[];onChange:(value:string)=>void;
   placeholder:string;selectedText?:string;search:string;icon:IconName;disabled?:boolean;description?:string;
   heading?:ReactNode;
+  quickFilter?:{label:string;matches:(option:LinkOption)=>boolean};
 };
 
 /** Keep the picker in the dialog's focus order. The top layer frees the
  * results from its scrolling container without a portal to an inert body. */
-export function WorkLinkPicker({label,value,items,onChange,placeholder,selectedText,search,icon,disabled,description,heading}:Props){
+export function WorkLinkPicker({label,value,items,onChange,placeholder,selectedText,search,icon,disabled,description,heading,quickFilter}:Props){
   const id=useId(),button=useRef<HTMLButtonElement>(null),panel=useRef<HTMLDivElement>(null);
   const input=useRef<HTMLInputElement>(null),list=useRef<HTMLDivElement>(null);
   const [open,setOpen]=useState(false),[query,filter]=useState(''),[active,focus]=useState(0);
   const selected=items.find(o=>o.id===value);
+  const [limited,limit]=useState(false);
+  const visible=open&&limited&&quickFilter?items.filter(quickFilter.matches):items;
   const terms=query.trim().toLocaleLowerCase().split(/\s+/);
-  const options=!open||!query.trim()?items:items.filter(o=>{
+  const options=!open||!query.trim()?visible:visible.filter(o=>{
     const text=[o.title,o.detail,o.group,o.meta,o.keywords].filter(Boolean).join(' ').toLocaleLowerCase();
     return terms.every(term=>text.includes(term));
   });
   const index=Math.min(active,options.length-1);
   function begin(){
-    filter('');focus(Math.max(0,items.findIndex(o=>o.id===value)));setOpen(true);
+    limit(false);filter('');focus(Math.max(0,items.findIndex(o=>o.id===value)));setOpen(true);
   }
   function close(){
     setOpen(false);button.current?.focus({preventScroll:true});
@@ -106,7 +109,7 @@ export function WorkLinkPicker({label,value,items,onChange,placeholder,selectedT
     const bounds=box.getBoundingClientRect(),rect=item.getBoundingClientRect();
     if(rect.top<bounds.top)box.scrollTop-=bounds.top-rect.top;
     else if(rect.bottom>bounds.bottom)box.scrollTop+=rect.bottom-bounds.bottom;
-  },[open,index,query]);
+  },[open,index,query,limited]);
   return <div className="qd-link-picker" onBlur={e=>{
     if(!e.currentTarget.contains(e.relatedTarget))setOpen(false);
   }}>
@@ -131,6 +134,9 @@ export function WorkLinkPicker({label,value,items,onChange,placeholder,selectedT
           onChange={e=>{filter(e.target.value);focus(0)}}/>
         {query&&<button type="button" aria-label="清除搜索" onMouseDown={e=>e.preventDefault()}
           onClick={()=>{filter('');focus(0);input.current?.focus()}}><Icon name="close" size={14}/></button>}
+        {quickFilter&&<button type="button" className="qd-link-filter" aria-pressed={limited}
+          onKeyDown={e=>{if(e.key==='Enter')e.stopPropagation()}}
+          onClick={()=>{limit(!limited);focus(0);input.current?.focus({preventScroll:true})}}>{quickFilter.label}</button>}
       </div>
       <div role="listbox" ref={list} id={id} aria-label={label}>
         {options.map((o,i)=><div key={o.id}>

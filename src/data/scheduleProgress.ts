@@ -8,6 +8,8 @@ export type ProgressWrite = {
   progressOrigin?: TaskProgressOrigin;
   nextStep?: string;
   expectedAt?: number;
+  /** A quick capture must still target the open item the user picked. */
+  expectedOpenTitle?: string;
   expectedTask?: string | null;
   expectedAssociation?: import('./noteTodos').ScheduleAssociation | null;
   withdraw?: boolean;
