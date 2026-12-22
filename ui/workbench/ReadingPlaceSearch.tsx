@@ -117,7 +117,7 @@ export function ReadingPlaceSearch({places,onChoose,onDirty,initialQuery,picker=
     setMessage('');
     const search=region&&!trimmed.includes(region)&&trimmed.length<40?trimmed+' '+region:trimmed;
     return lookupPlaces(host,search,results=>{
-      setRemote(results.map(({thumbnail,...place})=>({
+      setRemote(results.map(({thumbnail,mapSummary:_,...place})=>({
         place, detail:place.address || 'Google Maps', origin:'online',
         ...(thumbnail && {photo:thumbnail}),
       })));

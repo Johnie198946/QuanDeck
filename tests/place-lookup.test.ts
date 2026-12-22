@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import {lookupPlaces} from '../src/integration/placeLookup';
+import {lookupPlaces,mapOverview} from '../src/integration/placeLookup';
 import type {PlaceSearchResult} from '../src/data/noteMap';
 import {setImmediate as flush, setTimeout as wait} from 'node:timers/promises';
 
@@ -90,6 +90,14 @@ async function exercise() {
     ...options,google:async()=>[{label:'大阪＋图片',url:'https://example.org/'}],
   }));
   assert.equal(labels.at(-1),'大阪＋图片');
+  const marker={label:'城门',lat:12.25,lon:45.6};
+  let count=0;
+  const sheet={searchEgoNotePlaces:async()=>{count++;return [{...marker,url:'https://example.org/',mapSummary:'临水的山门'}]}};
+  await new Promise<void>(resolve=>lookupPlaces(sheet,marker.label,()=>resolve(),()=>assert.fail(),options));
+  assert.equal(await mapOverview(sheet,marker,'海港'), '临水的山门');
+  assert.equal(await mapOverview(sheet,{...marker,lat:13},'海港'),undefined);
+  assert.equal(await mapOverview(sheet,{...marker,personalPin:true},'海港',true),undefined);
+  assert.equal(count,1);
 }
 const guard=setTimeout(()=>assert.fail('place lookup did not settle'),10_000);
 void exercise().then(()=>{

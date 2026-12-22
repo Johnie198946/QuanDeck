@@ -196,7 +196,10 @@ try {
     const address=document.querySelector('[data-item-id="address"]')?.innerText?.replace(/[\\uE000-\\uF8FF]/g,'').trim();
     if (location.pathname.includes('/maps/place/') || address) {
       const hero=document.querySelector('button[jsaction*="heroHeaderImage"], button[jsaction*="pane.placeHeroHeaderImage"]');
-      return {rows:[{label:document.querySelector('h1')?.textContent,address,url:location.href,image:photoIn(hero)}]};
+      // Only the editorial overview on the single-place sheet. Do not
+      // collect ratings, visitor reviews, ads or other businesses nearby.
+      const overview=document.querySelector('[role="main"] .y0K5Df .PYvSYb')?.innerText?.trim();
+      return {rows:[{label:document.querySelector('h1')?.textContent,address,url:location.href,image:photoIn(hero),overview}]};
     }
     return {rows,empty:/没有找到|未找到结果|no results|can.t find/i.test(document.body?.innerText ?? '')};
   });
@@ -232,6 +235,8 @@ try {
       return [{label:row.label.trim().slice(0,150),url:link.href,...(address && {address}),
         ...(Number.isFinite(lat)&&Number.isFinite(lon)&&Math.abs(lat)<=90&&Math.abs(lon)<=180&&{lat,lon}),
         ...(placeId && {placeId}),
+        ...(payload.rows.length===1&&point&&typeof row.overview==='string'&&row.overview.length<=300&&
+          !/[<>@\uE000-\uF8FF]|https?:/i.test(row.overview)&&{mapSummary:row.overview.trim()}),
         ...(typeof row.image==='string' && /^https:\/\/[\w.-]+\.googleusercontent\.com\/(?:p|gps-cs-s|grass-cs|places)\//.test(row.image) &&
           {thumbnail:{url:row.image,source:link.href,credit:'Google Maps'}})}];
     } catch { return []; }

@@ -291,7 +291,7 @@ export function recommendationPoint(place:StudioPlace):GoogleNotePoint{
     n.length>=2&&n.length<=120&&!/[@\n\r<>]|https?:|(?:\d[- ]?){7}/i.test(n)).slice(0,3);
   // Coordinates on an old suggestion can be estimates. Consult Places by
   // name instead of anchoring the pin or photo to those unverified numbers.
-  if(!usableTripPoint(point)){
+  if(!place.added&&!usableTripPoint(point)){
     const {lat,lon,...search}=point;
     return {...search,matchNames};
   }

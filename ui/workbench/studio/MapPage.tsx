@@ -57,7 +57,8 @@ export function MapPage({located,origin,single,keys,subset}:{located?:StudioPlac
         for(const row of options)if(!group.some(o=>o.item.id===row.item.id&&o.day===i))group.push(row);
         return;
       }
-      const place=places.find(p=>sameMapPlace(p.point,point));
+      const place=places.find(p=>p.key===item.journey?.placeKey&&sameMapPlace(p.point,point))??
+        places.find(p=>sameMapPlace(p.point,point));
       entries.push({day:i,point,item,place,options});
     };
     if(scope==='places'||scope==='picks'){
@@ -108,7 +109,10 @@ export function MapPage({located,origin,single,keys,subset}:{located?:StudioPlac
   plan?.days.forEach((_,i)=>buttons.push([i,compactDate(travelDay(plan.schedule?.startDate,i),i)]));
   const from=origin==='map'||origin==='body'&&plan&&!located&&!single?'schedule':origin;
   const pins=route&&note.travelSnapshots?.maps?.[hashText(mapRequest(route))]?.pins;
-  const unknown=entries.filter((e,i)=>!usableTripPoint(e.point)&&!e.point.placeId&&!pins?.[i]);
+  // The traveller picked a specific marker, even if Google omitted its ID.
+  // Do not convert it into an open-data point or a user-entered coordinate.
+  const selectedMarker=(row:Stop)=>row.place?.added&&row.point.lat!=null&&row.point.lon!=null;
+  const unknown=entries.filter((e,i)=>!usableTripPoint(e.point)&&!e.point.placeId&&!pins?.[i]&&!selectedMarker(e));
   const pending=pendingLocations(unknown.map(e=>e.point));
   const sequence=route&&typeof scope==='number'&&singlePinJourney(route)?stopSequence(route):[];
   const options=target?.options||[],multiple=options.length>1;

@@ -13,6 +13,8 @@ import {ModalDialog,DialogCloseButton} from '../../../src/components/ui/ModalDia
 import {Icon} from '../../../src/components/ui/Icon';
 import {plannedVisits,routeArrival} from '../../../src/data/studioSchedule';
 import {publicHours,discoveryOrder,inspirationQuery,subjectCover,nearbyPlaces,placeItem,pointUrl,travelDay,type StudioPlace} from '../../../src/data/travelStudio';
+import {desktopHost} from '../../../src/integration/desktop';
+import {mapOverview} from '../../../src/integration/placeLookup';
 import {StopNote} from './StopNote';
 import {editStudio,openIdeaAlbum} from '../../../src/data/studioStore';
 import {Favorite} from './PlaceFavorite';
@@ -156,6 +158,17 @@ export function PlaceSheet({initial,close,photo}:{initial:StudioPlace;close:()=>
   const cameras=scheduled?[]:relatedViewpoints(plan,places,place);
   const first=initial.key===place.key?photo:undefined;
   const {photos,guide,loading,issue,retry}=useGuide(place,p.photos.length<5||!p.address,first);
+  const [overview,showOverview]=useState<{key:string;text:string}>();
+  const {lat,lon,placeId}=place.point;
+  useEffect(()=>{
+    if(!place.added?.lookup||guide?.summary||p.intro||p.history)return;
+    let active=true;
+    void mapOverview(desktopHost(),place.point,place.region,!loading).then(text=>{
+      if(active&&text)showOverview({key:place.key,text});
+    }).catch(()=>{});
+    return ()=>{active=false};
+  },[place.key,place.region,lat,lon,placeId,guide?.summary,p.intro,p.history,loading]);
+  const excerpt=overview?.key===place.key?overview.text:undefined;
   const more=nearbyPlaces(place,places,stack.map(s=>s.place.key));
   const box=useRef<HTMLDivElement>(null);
   useLayoutEffect(()=>{if(box.current)box.current.scrollTop=current.top},[current]);
@@ -193,7 +206,10 @@ export function PlaceSheet({initial,close,photo}:{initial:StudioPlace;close:()=>
           <a href={article[2]} target="_blank" rel="noreferrer">{article[1]} ↗</a>
         </details>}
         {p.season&&<p><b>最佳时节　</b>{p.season}</p>}
-        {(p.intro||p.history||guide?.summary)&&<><h3>{p.history?'简介与由来':'关于这里'}</h3><p>{p.intro||guide?.summary}</p>{p.history&&<p>{p.history}</p>}</>}
+        {(p.intro||p.history||guide?.summary||excerpt)&&<><h3>{p.history?'简介与由来':'关于这里'}</h3>
+          <p>{p.intro||guide?.summary||excerpt}</p>{p.history&&<p>{p.history}</p>}
+          {!p.intro&&!p.history&&<a className="qds-meta" target="_blank" rel="noreferrer" href={guide?.summary&&guide.summarySource||pointUrl(place.point)}>
+            {guide?.summary&&guide.summaryProvider||'Google 地图'} ↗</a>}</>}
         <dl>{[[feeTitle,p.fee||'暂未核实'],['开放时间',publicHours(p)||guide?.hours?.join(' · ')||'暂未核实'],['交通',p.transport||guide?.access],['预约',p.booking],['提醒',p.tips]]
           .map(([k,v])=>v&&<div key={k}><dt>{k}</dt><dd>{v}</dd></div>)}</dl>
         <div className="qds-actions qds-links">

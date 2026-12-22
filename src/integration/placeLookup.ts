@@ -1,4 +1,4 @@
-import type {PlaceSearchResult} from '../data/noteMap';
+import type {GoogleNotePoint,PlaceSearchResult} from '../data/noteMap';
 import type {MapBridge} from './mapBridge';
 import {searchGoogleNotePlaces} from './googlePlacesFrame';
 
@@ -18,6 +18,23 @@ function browserSearch(host:MapBridge,key:string,query:string) {
     .finally(()=>requests.delete(key));
   requests.set(key,result);
   return result;
+}
+
+// Reuse the provider's editorial card, never a review or a same-name
+// branch. This text is only shown in the sheet, never stored on the trip.
+export async function mapOverview(host:MapBridge|undefined,point:GoogleNotePoint,region:string,refresh=false){
+  if(!host?.searchEgoNotePlaces||point.personalPin||point.openSource||point.lat==null||point.lon==null)return;
+  const matches=(v:PlaceSearchResult)=>v.label===point.label&&v.lat===point.lat&&v.lon===point.lon&&
+    (!point.placeId||!v.placeId||v.placeId===point.placeId);
+  for(const entry of recent.get(host)?.values()??[]){
+    const row=entry.until>Date.now()?entry.results.find(matches):undefined;
+    if(row?.mapSummary)return row.mapSummary;
+  }
+  if(!refresh)return;
+  const query=[point.label,region&&!point.label.includes(region)&&region].filter(Boolean).join(' ');
+  const key=query.normalize('NFKC').toLowerCase();
+  const rows=await browserSearch(host,key,query);
+  return rows.find(matches)?.mapSummary;
 }
 
 /** Start after IME composition. Show the first valid list and never substitute

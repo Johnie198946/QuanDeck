@@ -22,6 +22,8 @@ export interface GoogleNotePoint {
 
 /** A thumbnail is a temporary provider URL for this search, never saved in the itinerary. */
 export type PlaceSearchResult = GoogleNotePoint & {
+  /** Display-only editorial text. Kept in the same short-lived search cache. */
+  mapSummary?: string;
   url:string;
   thumbnail?:{url:string; credit:string; source:string};
 };
