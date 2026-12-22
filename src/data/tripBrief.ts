@@ -177,5 +177,36 @@ export function preserveStops(previous:TripPlan|undefined,result:StudioResult,ne
   for(const {item,match,i,k} of retainedStops(previous,result)){
     if(match)next.days[i].items[k]=structuredClone(item);
   }
+  // Notes belong to a specific stop, never to an array index or a chain name.
+  // Only carry them through an explicit replan for an unambiguous same-day visit.
+  for(const [i,day] of (previous?.days??[]).entries()){
+    const target=next.days[i];
+    if(!target)continue;
+    for(const item of day.items){
+      if(!item.travelerNote&&!item.userEdited||item.timeLocked||item.confirmedBooking)continue;
+      const old=item.journey,a=item.map?.from;
+      const matches=(t:typeof item)=>{
+        const fresh=t.journey,b=t.map?.from;
+        if(fresh?.mode!==old?.mode)return false;
+        if(old?.mode!=='visit')return t.title===item.title&&fresh?.from===old?.from&&fresh?.to===old?.to;
+        if(a?.placeId&&b?.placeId)return a.placeId===b.placeId;
+        if(a?.address&&b?.address&&a.address!==b.address)return false;
+        if(a?.lat!=null&&b?.lat!=null&&(a.lat!==b.lat||a.lon!==b.lon))return false;
+        return old.to&&fresh?.to?old.to===fresh.to:t.title===item.title;
+      };
+      const same=target.items.filter(matches);
+      if(same.length!==1||day.items.filter(matches).length!==1)continue;
+      const fresh=same[0];
+      if(fresh.timeLocked||fresh.confirmedBooking)continue;
+      if(item.travelerNote)fresh.travelerNote=item.travelerNote;
+      if(item.userEdited)fresh.userEdited=true;
+      if(old?.mode==='visit'&&old.placeKey?.startsWith('map:')&&fresh.journey&&item.map){
+        fresh.map=structuredClone(item.map);
+        fresh.journey.placeKey=old.placeKey;
+        fresh.journey.turn=old.turn;
+        fresh.journey.to=old.to;
+      }
+    }
+  }
   if(previous?.preface!=null)next.preface=previous.preface;
 }

@@ -1,3 +1,5 @@
+import {sharedStopNote} from './tripEdits';
+import {timeWindow} from './travelTime';
 import {stayAdvice} from './maps/stayInfo';
 import type { TripItem, TripPlan } from './tripPlan';
 
@@ -29,12 +31,12 @@ export function savedTripOutline(plan?: TripPlan): string {
   }
   function list(items: TripItem[]) {
     for (const item of items) {
-      const body = (item.body || '').slice(0, 600);
+      const body = [sharedStopNote(item),item.body].filter(Boolean).join(' ').slice(0, 600);
       const location = item.place;
       const coordinates = location && Number.isFinite(location.lat) && Number.isFinite(location.lon)
         ? ' (' + location.lat + ', ' + location.lon + ')' : '';
       const place = location ? ' · 地点：' + location.label + coordinates : '';
-      if (!add('- ' + (item.title || '') + place + (body ? '\n' + body : ''))) return false;
+      if (!add('- ' + (item.visitTime ? timeWindow(item)+' ' : '') + (item.title || '') + place + (body ? '\n' + body : ''))) return false;
     }
     return true;
   }

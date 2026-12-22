@@ -1177,7 +1177,7 @@ function ReceiptBadge({count}:{count:number}) {
   return count > 0 ? <span className="qnr-badge" aria-label={count+'条未读回执'}>{count>99?'99+':count}</span> : null;
 }
 
-export function NotesWorkspace({ onDesk,noteIndex, library, onOpenWorkspaceSource, target, progressId, answerId, todoId, lineIndex, quote, selection, initialDraft, error, projects, onOpenReceipt }: { onDesk?:(view:'projects'|'schedule')=>void; noteIndex?:boolean|'experience'; onOpenWorkspaceSource:(target:WorkspaceTarget)=>void; selection?: NoteSelection; projects: Snapshot[]; onOpenReceipt: OpenNoteReceipt; library: KnowledgeLibrary; target?: string | null; progressId?:string; answerId?: string; todoId?: string; lineIndex?: number; quote?: string; initialDraft?: NoteDraft; error?: string }) {
+export function NotesWorkspace({ tripSources,onDesk,noteIndex, library, onOpenWorkspaceSource, target, progressId, answerId, todoId, lineIndex, quote, selection, initialDraft, error, projects, onOpenReceipt }: { tripSources?:boolean; onDesk?:(view:'projects'|'schedule')=>void; noteIndex?:boolean|'experience'; onOpenWorkspaceSource:(target:WorkspaceTarget)=>void; selection?: NoteSelection; projects: Snapshot[]; onOpenReceipt: OpenNoteReceipt; library: KnowledgeLibrary; target?: string | null; progressId?:string; answerId?: string; todoId?: string; lineIndex?: number; quote?: string; initialDraft?: NoteDraft; error?: string }) {
   const [selected, setSelected] = useState<string | undefined>(target ?? undefined);
   const [libraryMode, setLibraryMode] = useState<'notes'|'experience'>(noteIndex==='experience'?'experience':'notes');
   useLayoutEffect(()=>{if(noteIndex==='experience')setLibraryMode('experience')},[noteIndex]);
@@ -1313,7 +1313,7 @@ export function NotesWorkspace({ onDesk,noteIndex, library, onOpenWorkspaceSourc
       badge={note => <ReceiptBadge count={unreadReceiptCount(receipts.get(note.id), note.readReceiptIds)+pendingOutlines(projects,note.id).length}/>}
       onCreate={() => { returnId.current = undefined; create(); window.scrollTo(0, 0); }}
     /> : unified ?
-      <StudioWorkspace key={chosen.id} openNote={openFromLibrary} progressId={chosen.id===target?progressId:undefined}
+      <StudioWorkspace tripSources={chosen.id===target&&tripSources} key={chosen.id} openNote={openFromLibrary} progressId={chosen.id===target?progressId:undefined}
         openTask={(id,taskId)=>onOpenWorkspaceSource({page:'projects',id,taskId})} notes={library.notes} note={inStudio(chosen)} back={()=>showLibrary(new CustomEvent('return',{detail:chosen.id}))}
         formatting={{pane:noteEditor,preferred,hasWork,activity,openReceipt:onOpenReceipt,flush:()=>flushDraft(noteDraftSession(chosen,saved.has(chosen.id)),true)}}/> :
       <div className={'qd-knowledge-split qd-notebook' + (reviewLayout ? ' qr-library-editor' : '')}>

@@ -131,6 +131,8 @@ dialog.qds-add-source[open]{width:min(430px,93vw);padding:22px}
 
 }
 
+.qds-trip-kind{display:inline-flex;align-items:center;gap:5px;white-space:nowrap;padding:6px 10px;border-radius:20px;background:color-mix(in srgb,var(--qr-sienna) 8%,var(--qr-surface));font-size:13px;color:var(--qr-sienna);font-weight:560}
+.qds-start.compact .qds-prompt[data-trip]:focus-within{border-color:color-mix(in srgb,var(--qr-sienna) 52%,var(--qr-line))}
 .qds-capture-tools {display:flex;align-items:center;gap:8px;min-width:0}
 .qds-start:not(.compact) .qds-capture-tools {margin:-8px 3px 8px}
 .qds-capture-tools>.qds-text {display:inline-flex;align-items:center;gap:6px;white-space:nowrap;font-size:13px;color:var(--qr-accent)}

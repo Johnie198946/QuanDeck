@@ -124,6 +124,20 @@ export async function gatherIdeaCovers(shape,media,signal,progress=()=>{},
 function selected(input,readNote){
   const {noteId,turnId,placeId}=input;
   const note=readNote(noteId);
+  if(typeof turnId==='string'&&turnId.startsWith('map:')){
+    const p=note?.studio?.userPlaces?.find(v=>v.turn===turnId&&v.key===turnId&&v.profile?.id===placeId);
+    // Rebuild a public query from the stored selection, never from renderer
+    // arguments, a private address, a note body, or pasted clipboard content.
+    if(note?.id!==noteId||note.archivedAt||note.studio?.kind!=='travel'||!p?.added?.lookup||p.added.hidden||
+       p.point?.personalPin||p.name!==p.point?.label||p.local!==p.name||!Array.isArray(p.profile.photos))
+      throw Error('地点已更改或移除。');
+    const row=[placeId,p.name,p.region,'地点','','',p.name,null,null,'',''];
+    if(!coverQueries(row))throw Error('请先核对公开地点和城市。');
+    const profile={id:placeId,photos:p.profile.photos};
+    const result={shape:{profiles:[profile],places:[row],sources:[],start:''}};
+    const key=JSON.stringify([turnId,row,p.point.placeId,p.point.lat,p.point.lon,p.profile.address]);
+    return {result,row,profile,key,preview:false,sources:[]};
+  }
   const turn=note?.studio?.turns.find(t=>t.id===turnId);
   const result=turn?.result??turn?.candidates;
   const row=result?.shape.places.find(p=>p[0]===placeId);

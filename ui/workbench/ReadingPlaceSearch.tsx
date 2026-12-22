@@ -1,3 +1,4 @@
+import {hasSecret} from '../../src/data/chat/privacy';
 import { InlineAiStatus } from '../../src/components/ui/ai/InlineAiStatus';
 import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react';
 import { Icon } from '../../src/components/ui/Icon';
@@ -21,9 +22,12 @@ export function PlaceThumb({place,resolve=false}:{place:ReadingPlace;resolve?:bo
   return <PlaceVisual place={place} resolve={resolve}/>;
 }
 
-export function ReadingPlaceSearch({places,onChoose,onDirty,initialQuery,picker=false,placesOnly=false}:{picker?:boolean;placesOnly?:boolean;places:ReadingPlace[];initialQuery?:string;onChoose:(p:ReadingPlace,query:string)=>void;onDirty:(yes:boolean,query:string)=>void}) {
+export function ReadingPlaceSearch({places,onChoose,onDirty,initialQuery,picker=false,placesOnly=false,region='',inputLabel='搜索地点或地址',openInitially=false}:{
+  picker?:boolean;placesOnly?:boolean;places:ReadingPlace[];initialQuery?:string;region?:string;inputLabel?:string;openInitially?:boolean;
+  onChoose:(p:ReadingPlace,query:string,origin:PlaceChoice['origin'])=>void;onDirty:(yes:boolean,query:string)=>void
+}) {
   const [query,setQuery]=useState(initialQuery??'');
-  const [open,setOpen]=useState(false);
+  const [open,setOpen]=useState(openInitially);
   const [highlight,setHighlight]=useState<string>();
   const [remote,setRemote]=useState<PlaceChoice[]>([]);
   const host = desktopHost();
@@ -106,9 +110,13 @@ export function ReadingPlaceSearch({places,onChoose,onDirty,initialQuery,picker=
   const canSearch=allowText && show;
   useEffect(()=>{
     if(!canSearch) {setLooking(false);return;}
+    if(picker&&(hasSecret(trimmed)||trimmed.length>160||/https?:|[\r\n]/i.test(trimmed))){
+      setLooking(false);setMessage('请只输入要查找的地点或地址。');return;
+    }
     setLooking(true);
     setMessage('');
-    return lookupPlaces(host,trimmed,results=>{
+    const search=region&&!trimmed.includes(region)&&trimmed.length<40?trimmed+' '+region:trimmed;
+    return lookupPlaces(host,search,results=>{
       setRemote(results.map(({thumbnail,...place})=>({
         place, detail:place.address || 'Google Maps', origin:'online',
         ...(thumbnail && {photo:thumbnail}),
@@ -118,8 +126,8 @@ export function ReadingPlaceSearch({places,onChoose,onDirty,initialQuery,picker=
     },error=>{
       setLooking(false);
       setMessage(picker?'暂时连不上地图，可以先记下地点名称。':error instanceof TypeError?'地点服务暂时无法连接。':error instanceof Error?error.message:'地点服务暂时无法连接。');
-    });
-  },[canSearch,host,trimmed,picker]);
+    },picker&&!!host?.searchEgoNotePlaces?{limit:19500}:undefined);
+  },[canSearch,host,trimmed,picker,region]);
   function keydown(event:KeyboardEvent<HTMLInputElement>) {
     if (composing || event.nativeEvent.isComposing || event.nativeEvent.keyCode===229) return;
     if (event.key==='Escape' && open) {
@@ -131,7 +139,10 @@ export function ReadingPlaceSearch({places,onChoose,onDirty,initialQuery,picker=
       else if (options.length) select((active+(event.key==='ArrowDown'?1:-1)+options.length)%options.length);
     } else if (event.key==='Enter') {
       event.preventDefault();event.stopPropagation();
-      if (show && current) onChoose(current.place,trimmed);
+      // Pressing Enter while the map is still loading must not silently
+      // turn the search into an unlocated activity.
+      if(picker&&looking&&current?.origin==='manual'&&!highlight)return;
+      if (show && current) onChoose(current.place,trimmed,current.origin);
       else setOpen(!!trimmed);
     }
   }
@@ -155,10 +166,10 @@ export function ReadingPlaceSearch({places,onChoose,onDirty,initialQuery,picker=
   return <div className="qr-place-search" ref={wrapper}>
     <div className="qr-place-query">
       {picker && <Icon name="search" size={17}/>}
-      <input ref={input} role="combobox" aria-label="搜索地点或地址" placeholder="地点、地址或地图链接"
+      <input ref={input} role="combobox" aria-label={inputLabel} placeholder="地点、地址或地图链接"
         value={query} autoComplete="off" enterKeyHint="search" aria-autocomplete="list" aria-expanded={show}
         aria-controls={show?id:undefined} aria-activedescendant={show&&current?id+'-'+active:undefined}
-        onChange={e=>edit(e.target.value)} onClick={()=>{if(trimmed && trimmed!==initialQuery)setOpen(true);}} onKeyDown={keydown}
+        onChange={e=>edit(e.target.value)} onClick={()=>{if(trimmed && (openInitially||trimmed!==initialQuery))setOpen(true);}} onKeyDown={keydown}
         onCompositionStart={()=>setComposing(true)} onCompositionEnd={event=>{
           const text=event.currentTarget.value;
           setComposing(false);
@@ -176,7 +187,7 @@ export function ReadingPlaceSearch({places,onChoose,onDirty,initialQuery,picker=
           const photo=photoFor(item);
           return <li key={optionKey(item)} role="option" id={id+'-'+i} aria-selected={active===i}
           onPointerMove={e=>{if(e.pointerType==='mouse') select(i);}}
-          onMouseDown={e=>e.preventDefault()} onClick={()=>onChoose(item.place,query.trim())}>
+          onMouseDown={e=>e.preventDefault()} onClick={()=>onChoose(item.place,query.trim(),item.origin)}>
           {photo ? <span className="qr-place-visual" data-visual-kind="photo" data-photo-provider={photo.url===item.photo?.url?'google':undefined}><img src={photo.url} alt={photo.caption} decoding="async" fetchPriority={i<2?'high':'auto'}
             referrerPolicy="no-referrer" onError={()=>setFailedPhotos(previous=>new Set(previous).add(photo.url))}/></span>
             : picker || placesOnly || item.origin==='online' && resolvedRemote!==remote ? <span className="qr-place-visual" aria-hidden="true"><Icon name={picker ? item.origin==='manual'?'plus':'map-pin' : 'pin'} size={19}/></span>

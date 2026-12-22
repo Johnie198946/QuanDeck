@@ -121,7 +121,7 @@ export function reviewDay(plan:TripPlan|undefined,item:TripItem,day:number,start
   }
   const before=known.slice(0,split),after=known.slice(split);
   review.checked=known.length+1;
-  if(byOrder&&old?.journey?.mode==='visit'&&old.journey.placeKey!==moving.journey?.placeKey){
+  if((!old||byOrder&&isVisit(old))&&moving.journey?.mode==='visit'&&old?.journey?.placeKey!==moving.journey.placeKey){
     review.crossings=transferChoices(moving,before.at(-1),after[0],options);
     if(review.crossings.some(c=>c.minutes!==0)){
       review.slot=walkingSlot(review.crossings,start,minutes);

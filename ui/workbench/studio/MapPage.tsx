@@ -1,3 +1,4 @@
+import {VisitRoute} from './VisitRoute';
 import {desktopHost} from '../../../src/integration/desktop';
 import {mayPin,personalStops,pinMode} from '../../../src/data/maps/personalPin';
 import {CheckStations,japanRail} from './CheckStations';
@@ -91,6 +92,8 @@ export function MapPage({located,origin,single,keys,subset}:{located?:StudioPlac
     e.options?.some(o=>o.item.journey?.placeKey===located.key)):-1;
   const current=Math.max(0,Math.min(entries.length-1,index??selected));
   const target=entries[current];
+  const items=typeof scope==='number'?plan?.days[scope]?.items:undefined;
+  const pos=items?.findIndex(t=>t.id===target?.item?.id)??-1;
   useLayoutEffect(()=>{
     const row=list.current?.querySelector<HTMLElement>('[aria-pressed=true]');
     if(row?.offsetWidth)row.scrollIntoView({block:'nearest'});
@@ -198,6 +201,7 @@ export function MapPage({located,origin,single,keys,subset}:{located?:StudioPlac
         <button type="button" className="qds-icon" aria-label="上一站" onClick={()=>step(-1)}><Icon name="chevron-left" size={14}/></button>{current+1}/{entries.length}
         <button type="button" className="qds-icon" aria-label="下一站" onClick={()=>step(1)}><Icon name="chevron-right" size={14}/></button>
       </div>}
+      {items&&pos>0&&<VisitRoute compact before={items[pos-1]} item={items[pos]}/>}
       {pinButton(target)}
       <button type="button" className="qr-primary-action" aria-label={multiple?'选择要调整的安排':target.item?'调整当天安排':'安排到日程'} onClick={edit} aria-haspopup={multiple?'dialog':undefined}><Icon name="calendar" size={14}/><span>{target.item?'改排':'安排'}</span></button>
     </div>}

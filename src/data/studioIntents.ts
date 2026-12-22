@@ -21,8 +21,10 @@ export const noteFormats=studioIntents.map(o=>o.kind).filter(kind=>kind!=='旅�
 const destinationRequest=/(?:想去|打算去|准备去|计划去|想逛逛)\s*(?!掉|除|重|查|找|写|做|处理|开会|上班|改|分析|研究|学习|参加|拜访|办|了解|试|听|读|问|购买|买|下载|设置|更新)[\p{L}\p{M}][\p{L}\p{M}· -]{1,27}(?:[，。！？,!?]|$)/u;
 export type StudioRoute={channel?:ChatChannel;mode:StudioMode;format?:Studio['format']};
 
+const asksTripEdit=(v:string)=>/(?:我的?刚(?:刚|才)?(?:加|改|写|标|换|排)|(?:这|那|上|下|每|前|后)(?:一)?站|(?:我的?|行程|地点|站点|那条|这条|游玩|旅行|添加的?|写的?)备注|(?:备注|手动安排|手排).{0,6}(?:什么|哪|有|时间|提醒|冲突|行程|记得|注意))/u.test(v);
 export function usesCurrentTrip(studio:Studio,text:string,mode?:StudioMode){
   if(studio.kind!=='travel')return false;
+  if(asksTripEdit(text)&&!referenceIntent(text))return true;
   if(tripCollection(text)||mode==='plan'&&itineraryAction(text,true)||singleStopRequest(text))return true;
   // A possible ticket search belongs to this conversation unless a
   // historical lookup was requested. It can still resolve to another topic.
@@ -42,6 +44,7 @@ export function startsTrip(text:string,selected?:ChatChannel){
 /** Plain chat owns one provider turn. Quoted passages, project references,
  * existing manuscripts and a chosen deliverable retain their context. */
 export function plainStudioChat(text:string,studio?:Studio,route=studioRoute(text,studio)){
+  if(studio?.kind==='travel'&&asksTripEdit(text))return false;
   return route.mode==='note'&&!route.channel&&!studio?.work&&!studio?.clips.length&&
     !studio?.fromExisting&&!studio?.generated&&(!studio?.format||studio.format==='灵感笔记')&&
     !usesPriorMaterial(text)&&!/(?:附件|素材|笔记|正文|选段|这篇|行程|帮我记|这段|文档|文章|草稿|上文)/u.test(text);
@@ -93,7 +96,7 @@ export function studioRoute(text:string,studio?:Studio,selected?:ChatChannel):St
   const current=selected||editionChannel(edition)||requestedChannel(text)||(summaryIntent(intent)?'briefing':undefined);
   if(!current&&/翻译|润色|改写|校对|去掉|去除|排版/.test(intent)&&!travelIntent(intent))return {mode:'note'};
   const request=intent.replace(/^(?:请|帮我)?(?:切换?[到为回]|换[到成回]|改[成为]|转[为到])(?:旅行规划|旅行计划|旅行)(?:频道|模式)?[,\s]*/u,'');
-  if(studio?.kind==='travel'&&(!current||current==='travel')&&singleStopRequest(text))
+  if(studio?.kind==='travel'&&(!current||current==='travel')&&(singleStopRequest(text)||asksTripEdit(text)&&!referenceIntent(text)&&!planIntent(request)))
     return {channel:'travel',mode:'consult'};
   const discovery=placeIdeaIntent(request)&&!/结论|论据|观点|汇报|数据|来源|证据|文稿|进度|项目|风险|任务|建议呢|标题|竞品/.test(request);
   // A ticket follow-up can be just a passenger count. Keep the flight handler's

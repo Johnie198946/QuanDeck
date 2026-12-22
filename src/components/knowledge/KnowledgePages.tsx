@@ -32,10 +32,10 @@ function useKnowledgeIndex() {
   return { ...state, index };
 }
 
-export function NotesPage({ onDesk,noteIndex, onOpenWorkspaceSource, noteId, progressId, answerId, todoId, lineIndex, quote, selection, initialDraft, projects, onOpenReceipt }: { onDesk?:(view:'projects'|'schedule')=>void; noteIndex?:boolean|'experience'; onOpenWorkspaceSource:(target:WorkspaceTarget)=>void; projects: Snapshot[]; onOpenReceipt: OpenNoteReceipt; selection?: NoteSelection; answerId?: string; progressId?:string; noteId?: string | null; todoId?: string; lineIndex?: number; quote?: string; initialDraft?: NoteDraft }) {
+export function NotesPage({ tripSources,onDesk,noteIndex, onOpenWorkspaceSource, noteId, progressId, answerId, todoId, lineIndex, quote, selection, initialDraft, projects, onOpenReceipt }: { tripSources?:boolean; onDesk?:(view:'projects'|'schedule')=>void; noteIndex?:boolean|'experience'; onOpenWorkspaceSource:(target:WorkspaceTarget)=>void; projects: Snapshot[]; onOpenReceipt: OpenNoteReceipt; selection?: NoteSelection; answerId?: string; progressId?:string; noteId?: string | null; todoId?: string; lineIndex?: number; quote?: string; initialDraft?: NoteDraft }) {
   const { library, error, ready } = useKnowledgeLibrary();
   return <main className="qd-knowledge-page">{ready
-    ? <NotesWorkspace onDesk={onDesk} noteIndex={noteIndex} onOpenWorkspaceSource={onOpenWorkspaceSource} library={library} target={noteId} progressId={progressId} answerId={answerId} todoId={todoId} lineIndex={lineIndex} quote={quote} selection={selection} initialDraft={initialDraft} error={error} projects={projects} onOpenReceipt={onOpenReceipt} />
+    ? <NotesWorkspace tripSources={tripSources} onDesk={onDesk} noteIndex={noteIndex} onOpenWorkspaceSource={onOpenWorkspaceSource} library={library} target={noteId} progressId={progressId} answerId={answerId} todoId={todoId} lineIndex={lineIndex} quote={quote} selection={selection} initialDraft={initialDraft} error={error} projects={projects} onOpenReceipt={onOpenReceipt} />
     : <p className="qd-knowledge-message" role="status">正在读取笔记…</p>}</main>;
 }
 

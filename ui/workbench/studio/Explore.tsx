@@ -13,6 +13,7 @@ import {ModalDialog,DialogCloseButton} from '../../../src/components/ui/ModalDia
 import {Icon} from '../../../src/components/ui/Icon';
 import {plannedVisits,routeArrival} from '../../../src/data/studioSchedule';
 import {publicHours,discoveryOrder,inspirationQuery,subjectCover,nearbyPlaces,placeItem,pointUrl,travelDay,type StudioPlace} from '../../../src/data/travelStudio';
+import {StopNote} from './StopNote';
 import {editStudio,openIdeaAlbum} from '../../../src/data/studioStore';
 import {Favorite} from './PlaceFavorite';
 import {placeFit,placeService} from '../../../src/data/tripBookings';
@@ -56,7 +57,14 @@ export function Explore({saved=false,memory}:{saved?:boolean;memory:ExploreState
   const [history,recall]=useState(false),[round,pick]=useState(memory.round||'');
   const rounds=[...studio.turns].reverse().filter(t=>t.result?.shape.places.length);
   const current=rounds.find(t=>t.id===round);
-  const ranked=useMemo(()=>discoveryOrder(places,current?.question||studio.seed),[places,current,studio.seed]);
+  const ranked=useMemo(()=>{
+    const originals=new Set(studio.collected?.filter(c=>!c.archived).map(c=>c.id));
+    const turns=new Set(studio.turns.filter(t=>t.originalId&&originals.has(t.originalId)).map(t=>t.id));
+    const keys=new Set(studio.collected?.flatMap(c=>c.archived?[]:c.placeKeys??[]));
+    const added=(p:StudioPlace)=>!!(p.added||keys.has(p.key)||turns.has(p.turn)||p.rounds?.some(t=>turns.has(t)));
+    return discoveryOrder(places,current?.question||studio.seed).sort((a,b)=>Number(added(b))-Number(added(a))||
+      (added(a)?b.at.localeCompare(a.at):0));
+  },[places,current,studio]);
   const active=saved?places.filter(p=>studio.favorites.includes(p.key)):current?ranked.filter(p=>p.turn===round||p.rounds?.includes(round)):ranked;
   const regions=[...new Set(active.map(p=>p.region).filter(Boolean))];
   const groups=regions.length>4?[...new Set(active.map(p=>p.kind).filter(Boolean))]:regions;
@@ -131,9 +139,10 @@ export function PlaceSheet({initial,close,photo}:{initial:StudioPlace;close:()=>
   const current=stack.at(-1)!;
   const place=places.find(p=>p.key===current.place.key)||current.place;
   const {profile:p}=place;
-  const scheduled=plannedVisits(plan,place.key).length>0;
+  const visits=plannedVisits(plan,place.key);
+  const scheduled=visits.length>0;
   const pass=scheduled?undefined:routeArrival(plan,place.key);
-  const ideas=studio.turns.some(t=>t.id===place.turn&&coverList(t.result??t.candidates));
+  const ideas=place.added?.lookup||studio.turns.some(t=>t.id===place.turn&&coverList(t.result??t.candidates));
   const [fetching,setFetching]=useState(false);
   useEffect(()=>{
     const work=ideas&&openIdeaAlbum(note.id,place);
@@ -168,6 +177,11 @@ export function PlaceSheet({initial,close,photo}:{initial:StudioPlace;close:()=>
       <div className="qds-desc">
         <span className="qds-meta">{[place.region,place.kind,place.local!==place.name?place.local:''].filter(Boolean).join(' · ')}</span>
         <a href={pointUrl(personal||place.point)} target="_blank" rel="noreferrer" className="qds-address"><Icon name="map-pin" size={15}/>{[personal&&'我的坐标',address,place.pinLabel&&'定位点 · '+place.pinLabel].filter(Boolean).join('　')||'在 Google 地图查看位置'}<Icon name="external" size={12}/></a>
+        {visits.map(v=><div className="qds-place-memo" key={v.item.id}>
+          <button type="button" className="qds-text" onClick={()=>arrange(v.item,v.day)}>
+            <Icon name="calendar" size={14}/>第 {v.day+1} 天　{v.item.visitTime?.start}<Icon name="chevron-right" size={12}/>
+          </button><StopNote item={v.item}/>
+        </div>)}
         {cameras.map(v=><button key={v.item.id} type="button" className="qds-action" onClick={()=>arrange(v.item,v.day)}>
           <Icon name="calendar" size={15}/>第 {v.day+1} 天 · {cameras.length>1&&v.item.visitTime?.start&&v.item.visitTime.start+' '}{v.item.title} <Icon name="chevron-right" size={14}/>
         </button>)}

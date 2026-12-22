@@ -1,3 +1,6 @@
+import {gapBefore} from '../../../src/data/tripEdits';
+import {VisitRoute} from './VisitRoute';
+import {StopNote} from './StopNote';
 import {pendingArrival} from '../../../src/data/travelTime';
 import {visitDetour} from '../../../src/data/visitLinks';
 import {AlbumReview,RouteReview} from './PlanReview';
@@ -6,7 +9,7 @@ import {useLayoutEffect,useMemo,useRef,useState} from 'react';
 import {Icon,type IconName} from '../../../src/components/ui/Icon';
 import {newTripItem,type TripDay,type TripItem} from '../../../src/data/tripPlan';
 import {tripPhotos,modeName,travelDay,daySubject} from '../../../src/data/travelStudio';
-import {directions,legNotice,visitWindow} from '../../../src/data/maps/studioRoute';
+import {betweenVisits,directions,legNotice,visitWindow} from '../../../src/data/maps/studioRoute';
 import {Picture,PlaceCover} from './Pictures';
 import {albumVenue} from '../../../src/data/reviewAlbumTargets';
 import {useStudio} from './context';
@@ -84,7 +87,7 @@ export function Calendar(){
           <button type="button" className="qds-icon" aria-label={'添加安排 · '+label} onClick={()=>arrange(newTripItem(),i)}><Icon name="plus" size={15}/></button></header>
         {d.items.map(item=><button type="button" key={item.id} className="qds-block" onClick={()=>arrange(item,i)} data-color={colorFor(item)}>
           <span><Icon name={iconFor(item)} size={13}/>{visitWindow(item)}</span>
-          <strong>{item.title}</strong><small>{item.journey&&item.journey.mode!=='visit'?modeName[item.journey.mode]+' · ':''}{pendingArrival(item)?'抵达待核':item.visitTime?item.visitTime.minutes+' 分钟':'安排时间'}</small>
+          <strong>{item.title}</strong><small>{item.journey&&item.journey.mode!=='visit'?modeName[item.journey.mode]+' · ':''}{pendingArrival(item)?'抵达待核':item.visitTime?item.visitTime.minutes+' 分钟':'安排时间'}</small>{item.travelerNote&&<small className="qds-calendar-note">{item.travelerNote}</small>}
         </button>)}
         {!d.items.length&&<button type="button" className="qds-text" onClick={()=>arrange(newTripItem(),i)}>添加安排</button>}
       </section>;
@@ -101,17 +104,26 @@ function AgendaItem({item,index,reading,previous,next}:{item:TripItem;index:numb
   const detour=visitDetour(previous,item,next);
   const text=quote?.body??item.body;
   const url=reading&&directions(item);
+  const approach=betweenVisits(previous,item);
+  const gap=!reading&&gapBefore(previous,item);
   const [details,toggle]=useState(false);
   const leg=move&&trip.from&&trip.to?trip.from+' → '+trip.to:item.title;
   // An activity-specific photo, even an intentionally filtered one, owns
   // this slot. Only empty, named visits can borrow a live place preview.
-  const preview=place&&trip?.mode==='visit'&&!place.profile.photos.length&&albumVenue(place)&&
+  const preview=place&&trip?.mode==='visit'&&!place.profile.photos.length&&(place.added?.lookup||albumVenue(place))&&
     !item.map?.from?.personalPin&&!item.map?.to?.personalPin&&!item.confirmedBooking&&
     !/^(?:同址)?机动时间$|换乘缓冲|值机|出境|入境|提取行李|登机口/.test(item.title);
   const title=<><b>{leg}</b>
-    <small>{move?[item.title,trip.basis==='plan'?'建议时段':trip.basis==='dated'?'有日期来源':'参考时刻'].join(' · '):text||place?.summary}</small>
+    <small>{move?[item.title,trip.basis==='plan'?'建议时段':trip.basis==='dated'?'有日期来源':'参考时刻'].join(' · '):text||place?.summary||place?.profile.address}</small>
     {reading&&quote?.fare&&<small className="qds-slot-cost">{quote.fare}</small>}</>;
   return <>
+    {(approach||gap)&&<div className="qds-between">
+      {gap&&<button type="button" className="qds-gap-add" title="在空档里加一站"
+        aria-label={'在 '+previous!.title+' 与 '+item.title+' 之间加一站'}
+        onClick={()=>arrange(newTripItem(),index,undefined,{start:gap.start,minutes:gap.minutes})}>
+        <Icon name="plus" size={13}/>空档 {gap.gap} 分钟</button>}
+      {approach&&<VisitRoute before={previous} item={item}/>}
+    </div>}
     {notice&&<div className={'qds-slot-gap '+(notice.risk?'qds-risk':'qds-meta')}>{notice.text}</div>}
     {detour&&<div className="qds-slot-gap qds-risk">{detour}</div>}
     <div className="qds-slot" data-transport={move||undefined} data-stop={item.id}>
@@ -123,9 +135,10 @@ function AgendaItem({item,index,reading,previous,next}:{item:TripItem;index:numb
           <span className="qds-slot-title">{title}</span>
         </>}
       </button>
+      <StopNote item={item} compact/>
       {reading?<button type="button" className="qds-icon" aria-expanded={details} title="安排详情与依据" aria-label={'展开或收起 '+item.title+' 详情'} onClick={()=>toggle(!details)}>
         <Icon name="chevron-down" size={16}/></button>:
-        <button type="button" className="qds-icon" title="调整日程" aria-label={'调整 '+item.title} onClick={()=>arrange(item,index)}><Icon name={move?'pencil':'calendar'} size={15}/></button>}
+        <button type="button" className="qds-icon" title="修改时间、地点和备注" aria-label={'调整 '+item.title} onClick={()=>arrange(item,index)}><Icon name="pencil" size={15}/></button>}
     </div>
     {reading&&details&&<div className="qds-slot-more">
       {text&&<p>{text}</p>}
@@ -200,7 +213,7 @@ export function AgendaDays({reading=false,rows,target}:{reading?:boolean;rows?:T
   </>;
 }
 export function Schedule(){
-  const {note,range,plan,day,go,legId,arrange,foldDay,brief,canFinish}=useStudio();
+  const {note,range,plan,day,mapDay,studio,legId,arrange,foldDay,brief,canFinish}=useStudio();
   const drop=useFavoriteDrops();
   // Opening the tab does not write an empty plan or invalidate a pending proposal.
   const days=useAgendaDays();
@@ -217,24 +230,23 @@ export function Schedule(){
   const count=days.reduce((n,d)=>n+d.items.length,0);
   return <section className="qds-pad qds-agenda" ref={root}>
     <div className="qds-heading"><h2>{plan?.title||note.title}</h2><div className="qds-actions">
-      <button type="button" className="qds-icon" aria-label="看地图" onClick={()=>go('map')}><Icon name="map" size={16}/></button>
+      <button type="button" className="qds-icon" aria-label="看地图" onClick={()=>mapDay(day)}><Icon name="map" size={16}/></button>
       <button type="button" className="qds-action" onClick={()=>arrange(newTripItem(),day)}><Icon name="plus" size={14}/>加一站</button>
       {!count&&<SuggestRoute/>}</div></div>
     <div className="qds-actions qds-facts">
       <DateRange soft/>
       <button type="button" className="qds-text" onClick={brief}>{plan||range.days?days.length+' 天':'天数待定'} · 已安排 {count} 项<Icon name="chevron-down" size={11}/></button>
       <BudgetButton/>
-      <button type="button" className="qds-text" onClick={()=>go('sources')}><Icon name="link" size={14}/>来源</button>
     </div>
     <ChangedDates/>
     <VenueReview/>
     <RouteReview/>
-    <AlbumReview suggest={canFinish}/>
     <div className="qds-run" data-dragging={!!drop.moving||undefined}>
-      <ScheduleFavorites days={days} drop={drop}/>
+      {(!!studio.favorites.length||!count)&&<ScheduleFavorites days={days} drop={drop}/>}
       <div><TravelStrip/>
         <AgendaDays rows={days} target={drop.target}/>
       </div>
     </div>
+    <AlbumReview suggest={canFinish}/>
   </section>;
 }

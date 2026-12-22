@@ -298,6 +298,7 @@ export function TripPlanner({snapshot,entry,pendingSource,onClose,onBack,initial
           <ItemLabel item={item} stops={tripCardStops(item)}/>
         </MediaRowButton>
         {expanded===item.id&&<div className="qtrip-detail">
+          {item.travelerNote&&<p className="qd-trip-memo">我的备注 · {item.travelerNote}</p>}
           {item.body&&(item.images.length>0?<div className="qd-result-prose"><ReactMarkdown skipHtml remarkPlugins={[remarkGfm]} rehypePlugins={embedded?[rehypeReplyPhotos]:undefined}
             components={{pre:FigureCode,img:()=>null,a:({href,children})=>href?<a href={href} target="_blank" rel="noreferrer">{children}</a>:<>{children}</>}}>{item.body}</ReactMarkdown></div>:<ResultContent text={item.body}/>)}
           {item.images.length>0&&<div className="qtrip-images">{item.images.map((img,i)=><figure key={img.file?.id??img.url??i}>{embedded && img.url?.startsWith('https://')

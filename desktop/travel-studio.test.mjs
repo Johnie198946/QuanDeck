@@ -1763,3 +1763,39 @@ test('a browser cover uses the first decodable publisher and never waits for a s
     return [true];
   }}),/移除/);
 });
+
+test('trip material recognition only receives a reviewed excerpt and a single optional image',async()=>{
+  const data='data:image/png;base64,iVBORw0KGgo=';
+  const q={...input('ideas','提取选段中的地点'),recognizeOriginal:true,context:'节选，钟楼码头可以看船',pictures:[data]};
+  const calls=[];
+  const options=deps(req=>{
+    calls.push(req);
+    return success(req,calls.length===1?{picks:[['钟楼码头','看船','港区','码头','Clock Pier']],area:'港区',answer:'看船'}:{profiles:[]});
+  },{trip:true,projectMemory:'private memory'});
+  const result=await composeStudio(q,options);
+  assert.match(calls[0].prompt,/钟楼码头可以看船/);
+  assert.match(calls[0].prompt,/无从确认时返回空/);
+  assert.doesNotMatch(calls[0].prompt,/private memory/);
+  assert.equal(calls[0].noteImages?.length,1);
+  assert.ok(!calls.slice(1).some(req=>req.noteImages?.length||req.prompt.includes('钟楼码头可以看船')));
+  assert.equal(result.shape.places[0][1],'钟楼码头');
+  assert.equal(result.shape.days.length,0);
+  await assert.rejects(composeStudio({...q,mode:'plan'},options),/素材/);
+  await assert.rejects(composeStudio({...q,pictures:[data,data]},options),/读图/);
+});
+
+test('trip map albums query a public name, without address or private notes, and recheck identity',async()=>{
+  const noteId=randomUUID(),turnId='map:'+randomUUID();
+  const request={requestId:randomUUID(),turnId,noteId,placeId:'m001',coverOnly:true};
+  const p={turn:turnId,key:turnId,name:'海湾古寺',local:'海湾古寺',point:{label:'海湾古寺'},region:'港区',
+    profile:{id:'m001',photos:[],address:'私人地址'},added:{lookup:true}};
+  const note={id:noteId,body:'私人安排',studio:{kind:'travel',userPlaces:[p],turns:[]}};
+  const opts={readNote:()=>note,signal:AbortSignal.timeout(3000),searchCovers:async(row,signal,known,verify,sources)=>{
+    assert.doesNotMatch(JSON.stringify(row),/私人/);assert.equal(row[1],p.name);assert.deepEqual(sources,[]);
+    return verify([pic(2)],signal);
+  },probe:async()=>[true],cover:assert.fail};
+  assert.deepEqual((await loadIdeaAlbum(request,opts)).photos,[pic(2)]);
+  await assert.rejects(loadIdeaAlbum(request,{...opts,probe:async()=>{p.added.hidden=true;return [true]}}),/移除/);
+  p.added.hidden=false;p.point.personalPin=true;
+  await assert.rejects(loadIdeaAlbum(request,opts),/移除/);
+});

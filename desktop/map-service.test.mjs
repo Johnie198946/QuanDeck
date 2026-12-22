@@ -5,6 +5,21 @@ import {tmpdir} from 'node:os';
 import path from 'node:path';
 import {registerMapService} from './app/map-service.mjs';
 import {noteMapRequest} from './app/note-google-map.mjs';
+import {lookupNoteMapDirections} from './app/note-map-directions.mjs';
+
+test('directions retain a ferry advisory and reject cards without identified endpoints',async()=>{
+  const card='  main "路线"\n    link [ref=10]\n      image "步行"\n      container\n        text "15 分钟"\n        text "900 米"\n        text "此路线含有轮渡。"';
+  const endpoints='  textbox "出发地 西门" [ref=2]\n  textbox "目的地 东岸" [ref=3]\n';
+  const input={origin:'10.2,11.4',destination:'东岸',mode:'walking',structured:true};
+  const lookup=snapshot=>lookupNoteMapDirections(input,{findBrowser:()=>'/browser',run:async()=>({
+    stdout:'QUANDECK_MAP_RESULT '+JSON.stringify({snapshot})
+  })});
+  const {summary,answer}=await lookup(endpoints+card);
+  assert.equal(summary.options[0].notice,'此路线含有轮渡。');
+  assert.equal(new URL(summary.sourceUrl).searchParams.get('origin'),input.origin);
+  assert.match(answer,/轮渡/);
+  await assert.rejects(lookup(card),/没有返回可用/);
+});
 
 test('both settings contracts rotate and clear the same key, passive Mac reads cannot unlock it', async t => {
   const profileDir = await mkdtemp(path.join(tmpdir(), 'quandeck-map-registry-'));

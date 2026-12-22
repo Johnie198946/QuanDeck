@@ -13,6 +13,7 @@ import {MoreIdeas,IdeaText} from './IdeaBatch';
 import {Mark} from './StudioTools';
 import {tripChecks} from '../../../src/data/studioConnections';
 
+import {TripOriginals} from './TripOriginals';
 import {SuggestRoute} from './SuggestRoute';
 export function Proposal(){
   const {studio,preview}=useStudio();
@@ -28,7 +29,7 @@ export function Proposal(){
 }
 
 export function Ideas(){
-  const {places,studio,plan,go,brief,ask,busy,addMaterial,job,jobs,mapPlaces}=useStudio();
+  const {places,studio,plan,go,brief,ask,busy,job,jobs,mapPlaces}=useStudio();
   const setup=tripBrief(studio,plan);
   const change=studio.trip&&tripDateChange(studio.seed,setup);
   const saved=places.filter(p=>studio.favorites.includes(p.key));
@@ -37,34 +38,37 @@ export function Ideas(){
     studio.turns.indexOf(round)>studio.turns.findIndex(t=>t.id===studio.activePlanId)?batch.filter(p=>!studio.favorites.includes(p.key)):[];
   const more=orderedIdeas(studio,places).filter(p=>!studio.favorites.includes(p.key)&&!fresh.includes(p));
   const title=setup.destination||'我的旅行';
+  const scheduled=plan?.days.some(d=>d.items.length);
+  const idea=studio.seed.replace(/^我?(想去|打算去|想逛逛|准备去|计划去)\s*/u,'').replace(/[。！!？?]+$/u,'').trim();
+  const original=change||idea!==title&&idea!==title+'玩';
   const latest=studio.turns.at(-1);
   const ideas=latest?.mode==='ideas'&&latest.id===job?.id;
   return <section className="qds-pad qds-ideas">
-    <div className="qds-heading"><h2>{title}</h2>
-      <button className="qds-action" type="button" onClick={brief}><Icon name="pencil" size={14}/>修改条件</button>
+    <div className="qds-heading qds-trip-start">
+      <div><h2>{title}</h2>
+        <div className="qds-pref"><button type="button" onClick={brief} title="修改条件" aria-label="修改条件"><Icon name="calendar" size={14}/>
+          {[setup.when,setup.days&&!setup.when?.includes(setup.days+' 天')?setup.days+' 天':'',setup.companions].filter(Boolean).join(' · ')||'添加日期与同行人'}
+          <Icon name="chevron-down" size={12}/></button></div>
+      </div>
+      <div className="qds-actions">
+        {scheduled?<button type="button" className="qr-primary-action" onClick={()=>go('schedule')}>查看行程<Icon name="arrow-right" size={14}/></button>:
+          !places.length?!busy&&<button type="button" className="qr-primary-action" onClick={()=>ask('ideas','结合我的想法推荐 3 处地点，每处一句玩法。')}><Icon name="map-pin" size={14}/>找好玩的地方</button>:
+          <>{!!saved.length&&<button type="button" className="qds-action" onClick={()=>go('schedule')}><Icon name="list-bullets" size={14}/>去排行程 · {saved.length}</button>}
+            {!nextProposal(studio)&&<SuggestRoute primary/>}</>}
+      </div>
     </div>
-    <div className="qds-pref">
-      <button type="button" onClick={brief}><Icon name="calendar" size={15}/>{setup.when||'日期待定'}{setup.days&&!setup.when?.includes(setup.days+' 天')?' · '+setup.days+' 天':''}</button>
-      <button type="button" onClick={brief}><Icon name="user" size={15}/>{setup.companions||'添加同行人'}</button>
-    </div>
-    <div className="qds-intent">
+    {original&&<div className="qds-intent">
       {change&&<div className="qds-intent-revision">
         <span>最初想法</span><span><Icon name="calendar" size={14}/>已调整
           <del>{change.before}</del><Icon name="arrow-right" size={13}/><strong>{change.after}</strong></span>
       </div>}
-      <p>{studio.seed}</p>
-      <div className="qds-actions">
-        {!places.length&&<button type="button" className="qr-primary-action" disabled={busy} onClick={()=>ask('ideas','结合我的想法推荐 3 处地点，每处一句玩法。')}><Icon name="map-pin" size={14}/>找好玩的地方</button>}
-        {!!saved.length&&<button type="button" className="qr-primary-action" onClick={()=>go('schedule')}><Icon name="list-bullets" size={14}/>去排行程 · {saved.length}</button>}
-        {!plan?.days.some(d=>d.items.length)&&!nextProposal(studio)&&<SuggestRoute/>}
-        <button type="button" className="qds-action" onClick={()=>go('inspire')}><Icon name="picture" size={14}/>找灵感</button>
-        <button type="button" className="qds-action" onClick={addMaterial}><Icon name="attachment" size={14}/>加素材</button>
-      </div>
-    </div>
+      {studio.seed.length>140?<details><summary>最初想法</summary><p>{studio.seed}</p></details>:<p>{studio.seed}</p>}
+    </div>}
     {busy&&!ideas&&!job?.progress.planning&&<div className="qds-gather" role="status"><span aria-hidden="true"/>
       {latest?.mode==='plan'?'正在核对已选地点和旅行条件…':
         latest?.candidates?'可以先选想去的地点，实景图会陆续补齐。':'正在核对资料与地点…'}</div>}
     <Proposal/>
+    <TripOriginals compact/>
     {!!fresh.length&&<section aria-label="最新推荐">
       <div className="qds-heading"><h3>这次推荐 · {fresh.length}</h3>
         <button className="qds-text" type="button" onClick={()=>mapPlaces(batch)}><Icon name="map" size={15}/>在地图上看</button>

@@ -1,3 +1,4 @@
+import {sharedStopNote} from '../tripEdits';
 import type {Source,Target} from '../chat/catalog';
 import type {TripPlan} from '../tripPlan';
 import type {TripBrief} from '../tripBrief';
@@ -70,7 +71,7 @@ export function addItinerary(plan:TripPlan,noteTitle:string,brief:TripBrief|unde
     const advice=day.advice;
     const title=join(plan.title||noteTitle,'第 '+(i+1)+' 天',day.title);
     const places=day.items.map(v=>join(v.visitTime?.start,v.title,v.visitTime?.minutes?v.visitTime.minutes+' 分钟':'',
-      v.body,flightEvidence(v.flight),v.confirmedBooking&&'用户已标记预订'));
+      sharedStopNote(v),v.body,flightEvidence(v.flight),v.confirmedBooking&&'用户已标记预订'));
     add('day:'+day.id,'trip',title,join(...places,advice?.base,advice?.food,advice?.tip)||'待安排',planned,
       {target,status:places.length?'原行程':'待安排'});
   }

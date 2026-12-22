@@ -27,7 +27,7 @@ import {scheduleDate,occurrences} from '../scheduleOccurrence';
 import {tripBrief} from '../tripBrief';
 import {addItinerary,savedLocations,visits,visitText} from './chatItinerary';
 import {dateInZone,timeInZone} from '../timeline';
-import {itineraryText,planResult,studioPlaces} from '../travelStudio';
+import {sharedItineraryText,planResult,sharedPlaces} from '../travelStudio';
 import {withTripReminders} from '../tripReminders';
 import {travelIntent} from '../chat/query';
 import type {Query,Source,Target} from '../chat/catalog';
@@ -87,9 +87,10 @@ export function noteSources(data:WorkspaceData,query:Query) {
     // for its own answer or for future reports. Preserve edits, clips and explicit reads.
     const questionOnly=studio?.turns[0]?.workspace&&note.body===studio.seed&&!query.notes?.includes(note.id)&&
       !query.focus?.includes(note.id+':body')&&query.kind!=='notes'&&query.kind!=='search';
-    if(!questionOnly&&(!analysis||note.body.trim()))add('body',analysis?'plan':'note',note.title,readableDocument(itineraryText(note)),note.noteDate,
+    if(!questionOnly&&(!analysis||note.body.trim()))add('body',analysis?'plan':'note',note.title,readableDocument(sharedItineraryText(note)),note.noteDate,
       {status:note.libraryStarred?'已收藏':undefined,travel:travel||travelIntent(note.body.slice(0,1500))||/"kind":"(?:flight|booking|route)"/.test(note.body)});
-    for(const file of note.attachments)add('file:'+file.id,'file',file.name,note.title,undefined,{fileOwner:'note',fileId:file.id});
+    const originals=new Set(studio?.collected?.map(source=>source.fileId));
+    for(const file of note.attachments)if(!originals.has(file.id))add('file:'+file.id,'file',file.name,note.title,undefined,{fileOwner:'note',fileId:file.id});
     for(const e of note.expansions){
       if(e.workspaceReply)continue;
       const edit=note.receiptEdits?.[e.id],cards=edit===undefined?cardEvidence(e.travelCards):'';
@@ -117,9 +118,9 @@ export function noteSources(data:WorkspaceData,query:Query) {
       const brief=studio.trip;
       if(brief)add('brief','trip',brief.destination,join(brief.when,brief.companions,studio.seed),note.createdAt,{travel:true,status:'原出行条件'});
       const turns=studio.turns.filter(t=>!t.workspace&&!t.stopped&&!t.dismissed);
-      if(turns.some(t=>t.result?.shape.places.length||t.candidates?.shape.places.length)){
+      if(studio.userPlaces?.length||turns.some(t=>t.result?.shape.places.length||t.candidates?.shape.places.length)){
         const scheduled=visits(plan);
-        for(const place of studioPlaces({...studio,turns})){
+        for(const place of sharedPlaces({...studio,turns},plan)){
           const p=place.profile;
           const saved=studio.favorites.includes(place.key),visit=scheduled(place.name);
           add('place:'+place.key,'place',place.name,join(visitText(visit),place.local,place.region,place.kind,place.summary,

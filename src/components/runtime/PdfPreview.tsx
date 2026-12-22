@@ -3,7 +3,8 @@ import { getDocument, GlobalWorkerOptions, type PDFDocumentProxy, type RenderTas
 import workerUrl from 'pdfjs-dist/build/pdf.worker.min.mjs?url';
 GlobalWorkerOptions.workerSrc = workerUrl;
 
-export default function PdfPreview({ bytes, name }: { bytes: Uint8Array; name: string }) {
+export type PreviewPage={page:number;text:string;canvas:HTMLCanvasElement};
+export default function PdfPreview({ bytes, name, onPage }: { bytes: Uint8Array; name: string; onPage?:(page?:PreviewPage)=>void }) {
   const [document, setDocument] = useState<PDFDocumentProxy | null>(null), [page, setPage] = useState(1), [error, setError] = useState(''), [rendering, setRendering] = useState(true), [pageText, setPageText] = useState('');
   const canvas = useRef<HTMLCanvasElement>(null);
   useEffect(() => {
@@ -27,5 +28,9 @@ export default function PdfPreview({ bytes, name }: { bytes: Uint8Array; name: s
     }).then(() => { if (active) setRendering(false); }).catch(reason => { if (active && reason?.name !== 'RenderingCancelledException') { setError('此页无法预览，请查看原文件。'); setRendering(false); } });
     return () => { active = false; render?.cancel(); };
   }, [document, page]);
+  useEffect(()=>{
+    if(!onPage)return;
+    onPage(!error&&!rendering&&canvas.current?{page,text:pageText,canvas:canvas.current}:undefined);
+  },[onPage,pageText,rendering,error,page]);
   return <div className="qd-attachment-pdf">{error ? <p role="alert">{error}</p> : <><div className="qd-attachment-pdf-controls"><button type="button" disabled={!document || page <= 1} onClick={() => setPage(value => value - 1)}>上一页</button><span role="status">{document ? `${page} / ${document.numPages} 页` : '正在读取 PDF…'}</span><button type="button" disabled={!document || page >= document.numPages} onClick={() => setPage(value => value + 1)}>下一页</button></div><canvas ref={canvas} aria-label={`${name}，第 ${page} 页`} aria-busy={rendering} role="img" />{pageText && <details className="qd-attachment-pdf-text"><summary>读取页面文字</summary><p>{pageText}</p></details>}</>}</div>;
 }

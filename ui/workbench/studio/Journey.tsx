@@ -1,6 +1,8 @@
+import {VisitRoute} from './VisitRoute';
+import {StopNote} from './StopNote';
 import {arrivalLabel} from '../../../src/data/travelTime';
 import {currentReminder} from '../../../src/data/tripReminders';
-import {useState,useMemo,useRef} from 'react';
+import {useState,useMemo,useRef,useLayoutEffect} from 'react';
 import {Icon,type IconName} from '../../../src/components/ui/Icon';
 import {newRide,newTripItem,type TripItem,type TripDay} from '../../../src/data/tripPlan';
 import {tripPhotos,dateNotice,dayHeading,modeName,travelDay,journeyMode,type JourneyMode} from '../../../src/data/travelStudio';
@@ -41,9 +43,21 @@ export function DayMap({day,index,embedded=false,active,onPick}:{day:TripDay;ind
   const route=useMemo(()=>dailyJourney(day.items,places),[day.items,places]);
   const cursor=active?(focused!=null&&route.visitIds[focused]===active?focused:route.stopByItem.get(active)):focused;
   const camera=cursor!=null&&cursor>=0?{point:route.stops[cursor],revision:cursor+1}:{revision:0};
-  const [hidden,collapse]=useState(false);
+  const [collapsed,collapse]=useState<boolean>();
+  const [wide,layout]=useState(false);
+  const frame=useRef<HTMLDivElement>(null);
+  useLayoutEffect(()=>{
+    const element=frame.current;
+    if(!embedded||!element?.parentElement)return;
+    const parent=element.parentElement;
+    const measure=()=>layout(element.clientWidth<parent.clientWidth*.78);
+    const observer=new ResizeObserver(measure);
+    observer.observe(parent);observer.observe(element);measure();
+    return ()=>observer.disconnect();
+  },[embedded]);
+  const hidden=collapsed??(embedded&&!wide);
   function pick(i:number){if(i<0)return;set(i);if(route.visitIds[i])onPick?.(route.visitIds[i]);}
-  return <div className="qds-daily" data-embedded={embedded||undefined}>
+  return <div className="qds-daily" ref={frame} data-embedded={embedded||undefined}>
     {embedded&&<div className="qds-section-head">
       <button type="button" className="qds-text" aria-expanded={!hidden} onClick={()=>collapse(!hidden)}>
         <Icon name="map" size={15}/>当天路线 <Icon name={hidden?'chevron-right':'chevron-down'} size={14}/></button>
@@ -103,8 +117,10 @@ function Row({item,prev,i,day,onFocus,active,traffic=false}:{item:TripItem;prev?
         {item.reviewTime&&<small className="qds-risk">时间有变，请复核原备注和费用</small>}
         {transit&&<span className="qds-leg">{modeName[j.mode]}　{[j.from,j.to].filter(Boolean).join(' → ')}</span>}
         {text&&<p>{text}</p>}
+        <StopNote item={item}/>
         {row?.fare&&<small>{row.fare}{row.price?.source&&<>　<a href={row.price.source} rel="noreferrer" target="_blank">费用依据 ↗</a></>}</small>}
         <div className="qds-actions">
+          <VisitRoute before={prev} item={item}/>
           {onFocus&&<button type="button" className="qds-text" aria-label={'地图定位 '+item.title} onClick={onFocus}><Icon name="map-pin" size={13}/>定位</button>}
           {row?.changes?row.changes.map(p=><a key={p.url} href={p.url} target="_blank" rel="noreferrer">{p.label} <Icon name="external" size={12}/></a>):url&&<a href={url} target="_blank" rel="noreferrer">{transit?(j.mode==='flight'?'搜航班':'查路线'):'地图'} <Icon name="external" size={12}/></a>}
           <button type="button" className="qds-text" onClick={()=>arrange(item,day)}><Icon name="pencil" size={13}/>调整</button>

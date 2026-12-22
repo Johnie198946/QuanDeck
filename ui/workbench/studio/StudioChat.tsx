@@ -246,7 +246,7 @@ export function Draft({turn:opened,close}:{turn:StudioTurn;close:()=>void}){
     try{
       if(stale)throw Error('原稿已有更新，请关闭后再核对。');
       if(travel)await acceptItinerary(r.planning?note:source,turn.id);else await applyDraft(source,turn.id);
-      close();go(travel?'schedule':'body');notify(travel?'已采用行程，可以逐项调整':'已写入正文，可撤销');
+      close();go(travel?'schedule':'body');if(!travel)notify('已写入正文，可撤销');
     }
     catch(e){notify(message(e),true)}finally{toggle(false)}
   }
@@ -259,7 +259,8 @@ export function Draft({turn:opened,close}:{turn:StudioTurn;close:()=>void}){
         {r.planning&&<PlanChecks value={running?.progress.planning||r.planning} live={!!running} answer={s.answer}/>}
         {r.planning&&running&&<p className="qds-meta">当前时段为建议。采用后，后台核对不会替你改动日程。</p>}
         {!turn.applied&&!!previous&&<details open><summary>当前 {current!.days.length} 天 · {previous} 项，采用后将替换日程</summary>
-          {current!.days.map((d,i)=><p className="qds-meta" key={d.id}>{dayHeading(d,i,current!.schedule?.startDate)}　{d.items.map(v=>[v.visitTime?.start,v.title].join(' ')).join(' · ')}</p>)}</details>}
+          {current!.days.some(d=>d.items.some(v=>v.travelerNote))&&<p className="qds-meta">仅保留当天能唯一匹配的原站备注。请核对改名、改天或被替换的站点。</p>}
+          {current!.days.map((d,i)=><p className="qds-meta" key={d.id}>{dayHeading(d,i,current!.schedule?.startDate)}　{d.items.map(v=>[v.visitTime?.start,v.title,v.travelerNote&&'（'+v.travelerNote+'）'].filter(Boolean).join(' ')).join(' · ')}</p>)}</details>}
         {issue&&<p role="alert" className="qds-risk">{issue}</p>}
         {[...warnings.urgent].map(v=><p key={v} className="qds-risk">{v}</p>)}
         {plan.days.map((d,i)=>{
@@ -327,6 +328,7 @@ function Reply({turn,live}:{turn:StudioTurn;live?:Job}){
   const prepareQuestion=useWorkspaceRequest();
   // Older versions saved both setup and typed discovery as consultations.
   const retry=()=>{
+    if(turn.originalId){go('sources');return}
     if(resume){ask('plan',turn.question,undefined,{resumePlan:turn.id});return}
     if(turn.bookingFor){
       if(!currentRecommendation(studio,turn)||turn.basedOnPlan!==(note.projectTripPlan?.revision??0)||
@@ -367,7 +369,7 @@ function Reply({turn,live}:{turn:StudioTurn;live?:Job}){
     if(t)t.feedback=t.feedback===v?undefined:v;
   }).catch(e=>notify(message(e),true));
   return <article className="qds-turn" id={side?side.id+'-reply-'+turn.id:undefined} tabIndex={side?-1:undefined}>
-    <div className="qds-me">{turn.reference&&<ReferencePreview value={turn.reference}/>}{!!turn.imageCount&&<small>时刻表 · {turn.imageCount} 张</small>}<MessageText role="question" id={turn.id}>{turn.question}</MessageText></div>
+    <div className="qds-me">{turn.reference&&<ReferencePreview value={turn.reference}/>}{!!turn.imageCount&&<small>{turn.originalId?'素材':'时刻表'} · {turn.imageCount} 张</small>}<MessageText role="question" id={turn.id}>{turn.question}</MessageText></div>
     {live&&p?.planning&&!receipt?<div className="qds-progress">
       <Author name={p.provider}/>
       <PlanProgress compact progress={p} saved={turn.candidates} paused={live.cancelled} filled={filled}/>
@@ -434,7 +436,7 @@ function Reply({turn,live}:{turn:StudioTurn;live?:Job}){
         ?'上次未能确认 Codex 账户，消息未发送。点「重试」会重新核对账户并发送原话。'
         :turn.error||'上次整理中断，原话已保留。'}</p>
       <InterruptedContent noteId={note.id} turnId={turn.id}/>
-      {answered?null:turn.imageCount?<button className="qds-action" type="button" onClick={()=>go('traffic')}>重新选择图片</button>:
+      {answered?null:turn.originalId?<button className="qds-action" type="button" onClick={()=>go('sources')}>重新选择素材</button>:turn.imageCount?<button className="qds-action" type="button" onClick={()=>go('traffic')}>重新选择图片</button>:
         <button type="button" className="qds-action" disabled={busy} onClick={retry}>{resume?'从第 '+(resume.shape.days.length+1)+' 天继续排':'重试'}<Icon name="refresh" size={14}/></button>}</div>}
     {review&&<Draft turn={turn} close={()=>show(false)}/>}
   </article>;
@@ -511,10 +513,11 @@ export function StudioChat({notes,hidden,job,close,quote,clear,manage}:{manage:(
     }});
   };
   useLayoutEffect(()=>{if(quote)field.current?.focus()},[quote]);
-  const materials=<button type="button" className="qds-text" onClick={()=>go('sources')}><Icon name="attachment" size={14}/>素材{studio.clips.length?' '+studio.clips.length:''}</button>;
+  const materialCount=studio.clips.length+(studio.collected?.filter(c=>!c.archived).length??0);
+  const materials=<button type="button" className="qds-text" onClick={()=>go('sources')}><Icon name="attachment" size={14}/>素材{materialCount?' '+materialCount:''}</button>;
   const collapse=<button type="button" className="qds-icon" onClick={close} aria-label={side?'收起侧栏':'收起一起梳理'} title="收起侧栏"><Mark name="panel" size={15}/></button>;
   return <aside className="qds-chat" aria-label={side&&!side.travel?'批注与对话':'一起梳理'} hidden={hidden}>
-    {side?<NoteSidebarHead extra={materials} close={collapse} busy={busy}/>:
+    {side?<NoteSidebarHead extra={studio.kind==='travel'?undefined:materials} close={collapse} busy={busy}/>:
       <div className="qds-chat-head"><Icon name="message" size={17}/><b>一起梳理</b>{materials}{collapse}</div>}
     <div className="qds-thread" ref={thread} tabIndex={-1} hidden={side?.selected} role={side?'tabpanel':undefined}
       id={side?side.id+'-chat':undefined} aria-labelledby={side?side.id+'-tab-chat':undefined}><div>
@@ -525,7 +528,7 @@ export function StudioChat({notes,hidden,job,close,quote,clear,manage}:{manage:(
       {side?.hasTasks&&<ChatTasks latest={latest}/>}
       {!studio.turns.length&&!side?.hasTasks&&<div className="qds-empty"><p>继续说说想法，或选中正文里的一段来提问。</p></div>}
     </div></div>
-    <div className="qds-quick-tools">
+    <div className="qds-quick-tools" data-idle={studio.kind==='travel'&&!text&&!tool&&!channel&&!direct&&!reference&&!quote&&!side?.selected||undefined}>
       {side?.selected&&<button type="button" className="qds-open-chat" onClick={side.chat}>
         <Icon name="message" size={15}/>{busy?'正在回答':studio.turns.length?'查看对话':'和 Agent 对话'}<Icon name="chevron-right" size={12}/></button>}
       <WritingTools pick={action=>{
@@ -558,9 +561,9 @@ export function StudioChat({notes,hidden,job,close,quote,clear,manage}:{manage:(
     <form className="qds-compose" data-slot="prompt-box" onSubmit={e=>{e.preventDefault();send()}}>
       {reference&&<ReferencePreview value={reference} remove={()=>side.attach(undefined)}/>}
       {quote&&<button type="button" className="qds-quote" onClick={clear} aria-label="移除选段">{quote.slice(0,60)} <Icon name="close" size={13}/></button>}
-      <PromptField hints={tool||quote||reference||side?.selected?undefined:['把这一段整理成清单…','还想补充哪些细节？']} ref={field} value={text}
+      <PromptField hints={tool||quote||reference||side?.selected?undefined:studio.kind==='travel'?['想去哪里，或要调整哪一站？','帮我看看当天的路线顺不顺…']:['把这一段整理成清单…','还想补充哪些细节？']} ref={field} value={text}
         onFocus={prepare} onChange={e=>{change(e.target.value);prepare()}} rows={1} maxLength={6000}
-        placeholder={direct&&!quote&&!reference?'只发原话，沿用本篇直接对话…':tool==='photo'?'你想找什么样的配图？':tool==='research'?'想查哪方面的资料？':reference?.kind==='annotation'?'围绕这条批注，问问 Agent…':reference?.kind==='message'?'围绕这段对话追问…':reference?'想怎么修改这段原文？':side?.selected?'直接提问，或选中正文带到对话…':'选一段修改，或补充新想法…'} aria-label="继续梳理"
+        placeholder={direct&&!quote&&!reference?'只发原话，沿用本篇直接对话…':tool==='photo'?'你想找什么样的配图？':tool==='research'?'想查哪方面的资料？':reference?.kind==='annotation'?'围绕这条批注，问问 Agent…':reference?.kind==='message'?'围绕这段对话追问…':reference?'想怎么修改这段原文？':side?.selected?'直接提问，或选中正文带到对话…':studio.kind==='travel'?'想去哪里，或要调整哪一站？':'选一段修改，或补充新想法…'} aria-label="继续梳理"
         onKeyDown={e=>{if(e.key==='Enter'&&!e.shiftKey&&!e.nativeEvent.isComposing&&e.keyCode!==229){e.preventDefault();if(!e.repeat)send()}}}/>
       <div className="qds-actions">
         <button type="button" className="qds-icon" aria-label="添加素材" title="添加素材" onClick={addMaterial}><Icon name="plus" size={17}/></button>

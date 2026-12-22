@@ -4,7 +4,7 @@ import {reviseRide} from './studioSchedule';
 
 export function replaceVisit(item:TripItem,place:StudioPlace):TripItem{
  const replacement=placeItem(place);
- return {...replacement,id:item.id,visitTime:item.visitTime,timeLocked:item.timeLocked,
+ return {...replacement,id:item.id,visitTime:item.visitTime,timeLocked:item.timeLocked,travelerNote:item.travelerNote,
   confirmedBooking:item.confirmedBooking,journey:{...replacement.journey!,from:place.local}};
 }
 
@@ -61,7 +61,7 @@ export function visitLinks(day:TripDay|undefined,visit:TripItem,keepOrder=true,i
        notes.push('「'+leg.title+'」仍在「'+oldName+'」，需要另留转场时间。');
        continue;
      }
-     const near={...visit,id:leg.id,title:leg.title,category:leg.category,visitTime:leg.visitTime,reviewTime:true,
+     const near={...visit,id:leg.id,travelerNote:leg.travelerNote,userEdited:leg.userEdited,title:leg.title,category:leg.category,visitTime:leg.visitTime,reviewTime:true,
        body:'调整至「'+j.to+'」附近用餐，餐厅和营业时间待确认。',
        journey:{...j,end:route.end,fare:'餐费待核',backup:'',personalFare:undefined,priorFare:undefined}};
      edits.set(leg.id,near);
@@ -74,7 +74,7 @@ export function visitLinks(day:TripDay|undefined,visit:TripItem,keepOrder=true,i
    if(equal(incoming?route.to:route.from,j.to))continue;
    if(keepOrder&&equal(from,to)&&route.mode==='walk'&&route.basis==='plan'&&!leg.timeLocked&&!leg.confirmedBooking&&
       !leg.routeAtlas&&!leg.routeDraft&&!route.personalFare&&!route.chosenService&&equal(incoming?route.to:route.from,oldName)){
-     edits.set(leg.id,{...visit,id:leg.id,title:'同址机动时间',visitTime:leg.visitTime,reviewTime:undefined,images:[],
+     edits.set(leg.id,{...visit,id:leg.id,travelerNote:leg.travelerNote,userEdited:leg.userEdited,title:'同址机动时间',visitTime:leg.visitTime,reviewTime:undefined,images:[],
        body:'前后安排已在同一地点，保留原步行时段供休息或等候。',
        journey:{...j,end:route.end,fare:'',backup:'',personalFare:undefined,priorFare:undefined}});
      notes.push('「'+leg.title+'」起终点相同，保留为机动时间。');

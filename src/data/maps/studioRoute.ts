@@ -198,6 +198,20 @@ export function transferDirections(item:TripItem){
   ];
 }
 
+// This is a navigation request, not a timetable or a confirmed mode.
+// Never bridge a missing stop or overwrite an explicit ride.
+export function visitRoute(before:TripItem|undefined,item:TripItem,selected?:GoogleNoteRoute['mode']):GoogleNoteRoute|undefined{
+  if(before?.journey?.mode!=='visit'||item.journey?.mode!=='visit'||!before.map||!item.map)return;
+  const from=before.map.from,to=item.map.from;
+  if(!validLabel(from)||!validLabel(to)||sameMapPlace(from,to))return;
+  const mode=selected??(shortWalk(from,to)?'walking':'transit');
+  return {from,to,stops:[from,to],showSequence:true,mode,legs:[{from:0,to:1,mode}]};
+}
+export function betweenVisits(before:TripItem|undefined,item:TripItem){
+  const route=visitRoute(before,item);
+  return route?travelMapsUrl(route.from,route.to,route.mode):undefined;
+}
+
 export function directions(item:TripItem){
   const j=item.journey;
   if(!j)return;

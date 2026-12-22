@@ -107,7 +107,9 @@ export function exportStudio(note:KnowledgeNote,format:'md'|'csv'|'html',images?
         (c?.alternate?'\n  - '+c.backup+cite(c.alternate.url):'');
     });
     const section=(name:string,lines:string[])=>lines.length?'## '+name+'\n'+lines.join('\n'):'';
-    return ['# '+title,readableDocument(itineraryText(note)),section('衔接与备选',handoffs),section('还需确认',alerts.map(x=>'- 第 '+x.day+' 天 · '+x.why)),
+    const approaches=rows.flatMap(r=>r.approach&&publicImageLink(r.approach)?
+      ['- 第 '+(r.i+1)+' 天 '+(r.time||'')+' '+r.name+' · 从上一站出发 <'+r.approach+'>']:[]);
+    return ['# '+title,readableDocument(itineraryText(note)),section('两站之间的路线',approaches),section('衔接与备选',handoffs),section('还需确认',alerts.map(x=>'- 第 '+x.day+' 天 · '+x.why)),
       section('费用依据',[railCoverage(ledger),...scenarios,...prices].filter(Boolean)),section('住宿试算',references),section('通票比较',comparison),section('待询价',waiting)].filter(Boolean).join('\n\n');
   }
   // An alternative cover can only use a photo still credited in the gallery.
@@ -153,7 +155,8 @@ export function exportStudio(note:KnowledgeNote,format:'md'|'csv'|'html',images?
       const basis=service?info.basis:j?.basis==='dated'?'日期有出处':j?.basis==='reference'?'参考时刻':'建议时段';
       const transit=service?[service.train||service.line,service.platform&&'出发站台 '+service.platform,service.out&&'到达站台 '+service.out].filter(Boolean).join(' · '):'';
       const transfer=legNotice(item,d.items[k-1]);
-      const paths=[position>=0?'<a href="#site'+position+'">地点详情</a>':'',
+      const approach=info?.approach;
+      const paths=[approach?link('从上一站出发 ↗',approach):'',position>=0?'<a href="#site'+position+'">地点详情</a>':'',
         ...(info?.changes?info.changes.map(p=>link(p.label+' ↗',p.url)):[href?link(j?.mode==='visit'?'打开地图 ↗':'查路线 ↗',href):'']),
         info?.photo&&!src&&publicImageLink(info.photo.url)?link('查看实景原图 ↗',info.photo.url):'',
         ...(info?.citations||j?.sources||[]).map(([,name,url])=>link(name||'来源',url))].filter(Boolean);
@@ -165,7 +168,7 @@ export function exportStudio(note:KnowledgeNote,format:'md'|'csv'|'html',images?
         '<b>'+esc(item.title)+'</b>'+para(transit)+
         (info?.connection?'<small class="'+(info.connection.slack<0||info.connection.tight?'risk':'')+'">'+esc(info.connection.text)+'</small>'+
           (info.connection.alternate?'<small>'+link(info.connection.backup+' ↗',info.connection.alternate.url)+'</small>':''):'')+
-        (j&&j.mode!=='visit'?para(modeName[j.mode]+'　'+[j.from,j.to].filter(Boolean).join(' → ')):'')+para(info?.body??item.body)+para(info?.caution)+
+        (j&&j.mode!=='visit'?para(modeName[j.mode]+'　'+[j.from,j.to].filter(Boolean).join(' → ')):'')+para(info?.body??item.body)+para(item.travelerNote?'我的备注 · '+item.travelerNote:'')+para(info?.caution)+
         (price?para(money(price)+' / '+priceBasis[price.unit]):para(info?.fare??j?.fare))+para(j?.backup?'备选 · '+j.backup:'')+'<div class="links">'+paths.join('')+'</div></div></section>';
     }).join('');
     const issues=alerts.filter(row=>row.day===i+1);

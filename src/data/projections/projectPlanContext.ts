@@ -1,3 +1,4 @@
+import {sharedStopNote} from '../tripEdits';
 import {hashText} from '../contentHash';
 import {choiceSummary,collectionReview,materialBasis,visibleCollection} from '../collectionChoices';
 import type {KnowledgeLibrary} from '../knowledgeNotes';
@@ -46,7 +47,7 @@ export function projectPlanContext(library:KnowledgeLibrary,snapshot:Snapshot|st
     const section=itineraryChapter(plan,index,travel);
     const view=chapter(note,section.id,section.title,section.text);
     const entries=day.items.filter(item=>!item.flight && (!item.sourceId||!plan.hiddenSourceIds?.includes(item.sourceId)))
-      .map(item=>[item.visitTime?.start,item.title,item.place?.label,item.body].filter(Boolean).join(' ')).filter(Boolean);
+      .map(item=>[item.visitTime?.start,item.title,item.place?.label,sharedStopNote(item),item.body].filter(Boolean).join(' ')).filter(Boolean);
     const title=view.edited?view.title:day.title;
     if(!entries.length&&!title&&!view.text.trim())return;
     return {day:index+1,date:dates.start?nextDate(dates.start,index):undefined,title,

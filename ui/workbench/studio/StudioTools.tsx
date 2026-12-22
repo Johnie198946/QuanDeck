@@ -6,6 +6,7 @@ import {DialogCloseButton,ModalDialog} from '../../../src/components/ui/ModalDia
 import {editStudio} from '../../../src/data/studioStore';
 import type {StudioMode,StudioTurn} from '../../../src/data/travelStudio';
 import {useStudio,message} from './context';
+import {TripCollector} from './TripOriginals';
 import {AddMaterial,type Clip} from './AddMaterial';
 import {NoteOptionsSlot,type NoteOptionsTarget} from '../NoteOptions';
 
@@ -83,5 +84,6 @@ export function Attach({close}:{close:()=>void}){
       close();notify('已添加到来源，下次提问时一同参考');
     }catch(e){notify(message(e),true)}
   }
+  if(studio.kind==='travel')return <TripCollector close={close}/>;
   return <AddMaterial existing={studio.clips} save={v=>void save(v)} close={close}/>;
 }

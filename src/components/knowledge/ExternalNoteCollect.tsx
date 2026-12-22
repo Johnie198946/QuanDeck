@@ -5,6 +5,7 @@ import type {ExternalCollectContent} from '../../integration/desktop';
 import {saveOutputFile,removeOutputFile} from '../../data/outputFiles';
 import { KNOWLEDGE_FILES, makeSelection, updateNote, type NoteSelection } from '../../data/knowledgeNotes';
 import { mutateKnowledge, readKnowledge } from '../../data/knowledgeStore';
+import { collectTripOriginal } from '../../data/studioStore';
 import { NoteGraphPicker } from './NoteGraphPicker';
 import { blankNote, flushDraft, noteDraftSession, syncSavedNote } from './noteDraft';
 import { useKnowledgeLibrary } from './useKnowledgeLibrary';
@@ -15,7 +16,7 @@ const eligible = (note: ReturnType<typeof blankNote>) =>
 export function ExternalNoteCollect({content, onClose, onCollected}: {
   content: ExternalCollectContent;
   onClose: () => void;
-  onCollected: (noteId: string, selection: NoteSelection) => void;
+  onCollected: (noteId: string, selection?: NoteSelection) => void;
 }) {
   const {library, ready, error: loadError} = useKnowledgeLibrary();
   const [error, setError] = useState('');
@@ -46,6 +47,12 @@ export function ExternalNoteCollect({content, onClose, onCollected}: {
       if (existing) {
         syncSavedNote(session, existing);
         await flushDraft(session, true);
+      }
+      if(existing?.studio?.kind==='travel'){
+        const saved=await collectTripOriginal(existing.id,{body:text,...image&&{file:new File([image],'收藏图片.png',{type:'image/png'})}});
+        syncSavedNote(session,saved);
+        onCollected(saved.id);
+        return;
       }
       // Clipboard text is literal source material. Escape syntax before storing
       // it in the Markdown body. Collecting does not authorize an Agent turn.

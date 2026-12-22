@@ -194,8 +194,12 @@ export function directPlace(text:string):{choice?:PlaceChoice; error?:string} {
     : apple ? url.searchParams.get('ll') || url.searchParams.get('coordinate') : marker?.slice(1).join(',') || (pairPattern.test(labelQuery) ? labelQuery : center?.slice(1).join(','));
   const point=raw ? coordinates(raw) : undefined;
   if (raw && !point) return {error:'链接中的经纬度无效。'};
-  const name=labelQuery && !pairPattern.test(labelQuery) ? labelQuery : (osm?'OpenStreetMap':apple?'Apple 地图':'Google 地图');
-  const place={label:name,url:url.href,...point};
+  const slug=google&&url.pathname.match(/^\/maps\/place\/([^/]+)/)?.[1];
+  let title='';
+  if(slug)try{title=decodeURIComponent(slug.replace(/\+/g,' '))}catch{}
+  const id=google&&url.searchParams.get('query_place_id');
+  const name=labelQuery && !pairPattern.test(labelQuery) ? labelQuery : title||(osm?'OpenStreetMap':apple?'Apple 地图':'Google 地图');
+  const place={label:name,url:url.href,...point,...id&&/^[\w-]{1,256}$/.test(id)&&{placeId:id}};
   return {choice:{place,detail:point ? describePlace({...point,label:''}) : '保留原始地图链接',origin:'direct'}};
 }
 export function manualPlace(query:string):PlaceChoice {

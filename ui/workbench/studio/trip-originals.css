@@ -1,0 +1,44 @@
+.qds-originals{container-type:inline-size;margin-bottom:28px}
+.qds-originals .qds-heading{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:16px}
+.qds-work .qds-originals .qds-heading :is(h2,h3){margin:0}
+.qds-originals .qds-heading .qr-primary-action{flex:none}
+.qds-original-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,222px),1fr));gap:14px}
+.qds-original-card{display:flex;flex-direction:column;align-items:stretch;padding:16px;gap:9px;min-width:0;border:1px solid var(--qr-line);border-radius:16px;background:var(--qr-surface)}
+.qds-original-card:focus-within,.qds-original-card:hover{border-color:var(--qr-muted)}
+.qds-original-open{display:grid;min-width:0;text-align:left;gap:7px;align-content:start;flex:1}
+.qds-original-open :is(strong,small){overflow-wrap:anywhere;overflow:hidden;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;line-height:1.55}
+.qds-original-open strong{font-weight:600;font-size:15px;color:var(--qr-ink)}
+.qds-original-open small{font-size:13px;color:var(--qr-copy);-webkit-line-clamp:3}
+.qds-original-open>span,.qds-original-link,.qds-drop-original{display:flex;align-items:center;gap:7px}
+.qds-original-open>span{font-size:12px;color:var(--qr-muted)}
+.qds-original-link{min-width:0;justify-content:space-between}
+.qds-original-card .qds-text{min-width:0;justify-content:flex-start;color:var(--qr-sienna);font-size:13px;text-align:left;padding-left:0}
+.qds-original-link .qds-text span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.qds-original-link button svg{flex:none}
+.qds-originals[data-compact] .qds-original-grid{display:flex;overflow-x:auto;gap:10px;padding:1px}
+.qds-originals[data-compact] .qds-original-card{min-width:min(220px,85%);width:32%;padding:13px 15px;gap:3px}
+.qds-originals[data-compact] .qds-heading{margin-top:18px;margin-bottom:10px}
+.qds-material-history{margin:18px 0;border-top:1px solid var(--qr-line);padding-top:18px}
+.qds-material-history>summary{cursor:pointer;color:var(--qr-muted);font-size:14px;font-weight:550;margin-bottom:15px}
+.qds-drop-original{width:100%;justify-content:center;gap:12px;color:var(--qr-copy);font-size:14px;background:var(--qr-hover);border:1px dashed var(--qr-line);border-radius:14px;min-height:65px;padding:15px}
+.qds-drop-original:hover{color:var(--qr-ink);border-color:var(--qr-muted)}
+.qds-originals .qds-drop-original{min-height:152px;font-size:16px;text-align:left;font-weight:560}
+.qds-drop-original small{display:block;font-size:13px;font-weight:400;color:var(--qr-muted);margin-top:6px;line-height:1.5}
+.qds-collect .qds-section-head{font-size:13px;overflow-wrap:anywhere;gap:12px}
+.qds-collect .qds-section-head span{min-width:0}
+.qds-collect form{min-width:0;overflow:auto}
+.qds-collect form [hidden]{display:none}
+.qds-collect [role=alert],.qds-original-reader [role=alert]{font-size:13px;color:var(--qr-sienna)}
+dialog.qds-original-reader[open]{width:min(590px,94vw);max-height:90dvh}
+.qds-original-reader .qds-dialog-scroll{display:flex;flex-direction:column;align-items:stretch;gap:14px;min-height:175px;font-size:14px;line-height:1.65;overflow-wrap:anywhere}
+.qds-original-reader .qds-dialog-scroll>*{flex:none}
+.qds-original-reader .qds-dialog-scroll>img{max-width:100%;max-height:48vh;object-fit:contain;align-self:center;border-radius:10px}
+.qds-original-reader .qds-dialog-scroll .qd-attachment-pdf{max-height:50vh;overflow:auto}
+.qds-original-reader .qd-attachment-pdf canvas{max-width:100%}
+.qds-original-reader .qds-dialog-scroll>a{color:var(--qr-sienna)}
+.qds-original-reader .qds-stop-search .qr-place-options{position:relative;max-height:32vh;overflow:auto}
+.qds-captured-text{color:var(--qr-copy);white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.75}
+.qds-original-reader .qds-dialog-scroll textarea,.qds-originals>input{width:100%;border:1px solid var(--qr-line);border-radius:11px;padding:11px 14px;font-size:14px;resize:vertical}
+.qds-originals>input{margin-bottom:18px}
+.qds-original-reader .qds-dialog-scroll small{font-size:12.5px;color:var(--qr-muted)}
+@container(max-width:410px){.qds-originals .qds-heading{align-items:flex-start;flex-wrap:wrap}.qds-originals .qds-heading h2{font-size:22px}}

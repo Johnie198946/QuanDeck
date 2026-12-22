@@ -1,4 +1,4 @@
-import type {Studio,StudioPlace,StudioProgress,StudioResult,StudioTurn,TravelPhotoRef} from './travelStudio';
+import type {Studio,StudioPlace,StudioProgress,StudioResult,StudioTurn,TravelPhotoRef,TravelProfile} from './travelStudio';
 import {publicImageLink} from './publicImageLink';
 
 export const coverList=(result?:StudioResult)=>result?.mode==='ideas'||!!result?.coverOnly;
@@ -20,8 +20,12 @@ export function publicCover(photo:TravelPhotoRef){
 export function appendIdeaPhotos(result:StudioResult,id:string,photos:TravelPhotoRef[],cover=false){
   const profile=result.shape.profiles.find(p=>p.id===id);
   if(!profile||!coverList(result))return;
+  appendPlacePhotos(profile,result.shape.profiles,photos,cover);
+}
+
+export function appendPlacePhotos(profile:TravelProfile,group:TravelProfile[],photos:TravelPhotoRef[],cover=false){
   const key=(url:string)=>url.replace(/\/thumb\/(.+?)\/\d+px-[^/]+$/,'/$1');
-  const seen=new Set(result.shape.profiles.flatMap(p=>p.photos.map(pic=>key(pic.url))));
+  const seen=new Set(group.flatMap(p=>p.photos.map(pic=>key(pic.url))));
   for(const photo of photos){
     if(!cover&&profile.photos.length>=8)break;
     const url=publicCover(photo);

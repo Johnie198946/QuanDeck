@@ -1,0 +1,45 @@
+import {useMemo,useState} from 'react';
+import {Icon} from '../../../src/components/ui/Icon';
+import {tripBrief} from '../../../src/data/tripBrief';
+import type {ReadingPlace} from '../../../src/data/maps/readingPlace';
+import {selectedPlace} from '../../../src/data/tripEdits';
+import type {StudioPlace} from '../../../src/data/travelStudio';
+import {ReadingPlaceSearch} from '../ReadingPlaceSearch';
+import {message,useStudio} from './context';
+import {hasSecret} from '../../../src/data/chat/privacy';
+
+type PickerProps={
+  initial?:string;label?:string;searchOnOpen?:boolean;
+  onName?:(value:string)=>void;
+  onChoose:(place:StudioPlace)=>void;
+  onText?:(text:string)=>void;
+};
+
+// Both the itinerary and a collected excerpt use the same local places,
+// official map lookup, keyboard navigation and stale-response guard.
+export function StopPlacePicker({initial='',onChoose,onName,onText,label,searchOnOpen=false}:PickerProps){
+  const {places,studio,plan}=useStudio();
+  const [seed]=useState(initial);
+  const [query,change]=useState(seed),[error,warn]=useState('');
+  const points=useMemo<ReadingPlace[]>(()=>places.map(p=>({...p.point,label:p.name,address:p.profile.address||p.point.address||p.region})),[places]);
+  const area=tripBrief(studio,plan).destination?.trim()||'';
+  const region=area.length<=40&&!hasSecret(area)&&/^[\p{L}\p{M}·\s-]+$/u.test(area)?area:'';
+  const saved=places.filter(p=>studio.favorites.includes(p.key));
+  const quick=(saved.length?saved:places).slice(0,4);
+  return <div className="qds-stop-search">
+    <ReadingPlaceSearch picker placesOnly={!onText} places={points} initialQuery={seed} region={region}
+      inputLabel={label} openInitially={searchOnOpen} onDirty={(_,value)=>{change(value);onName?.(value);warn('')}}
+      onChoose={(point,text,origin)=>{
+        if(origin==='manual'){onText?.(text);return}
+        const local=points.indexOf(point);
+        try{onChoose(local>=0?places[local]:selectedPlace(point,region,places,origin))}
+        catch(e){warn(message(e))}
+      }}/>
+    {error&&<div role="alert" className="qds-risk">{error}</div>}
+    {!query.trim()&&quick.length>0&&<div className="qds-stop-recent">
+      <span>{saved.length?'想去':'本次旅行'}</span>
+      {quick.map(p=><button type="button" key={p.key} className="qds-action" onClick={()=>onChoose(p)}
+        title={[p.name,p.profile.address||p.region].filter(Boolean).join(' · ')}><Icon name="map-pin" size={12}/><span>{p.name}</span></button>)}
+    </div>}
+  </div>;
+}

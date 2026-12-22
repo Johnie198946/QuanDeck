@@ -1558,6 +1558,15 @@ if (ownsInstance) app.whenReady().then(async () => {
       const note=readTrip(),studio=note?.studio;
       const trip=input.direct!==true&&studio?.kind==='travel'&&!input.work&&!input.channel&&['ideas','consult','plan','explore','note'].includes(input.mode);
       let focused=false;
+      if(input.recognizeOriginal){
+        const turn=studio?.turns.find(t=>t.id===input.requestId);
+        const record=turn?.originalId&&studio.collected?.find(c=>c.id===turn.originalId&&!c.archived);
+        if(!trip||input.mode!=='ideas'||!record||turn.mode!=='ideas'||turn.stopped||turn.result||
+          turn.question!==input.question||turn.imageCount!==input.pictures?.length||
+          (record.kind!=='pdf'&&(record.kind==='image')!==!!input.pictures?.length))
+          throw Error('素材已变化，请重新打开并确认。');
+        focused=true;
+      }
       if(input.operation!==undefined||input.interpret?.itinerary){
         const turn=studio?.turns.find(t=>t.id===input.requestId);
         if(!trip||!turn||turn.mode!==input.mode||turn.stopped||turn.result||turn.question!==input.question||

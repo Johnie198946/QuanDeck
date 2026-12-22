@@ -21,7 +21,7 @@ export interface MapBridge {
   notePlaceGuide?(place:GoogleNotePoint & {wikiOnly?:boolean;coverOnly?:boolean}):Promise<PlaceGuide>;
   openGoogleTransitPlanner?(input:{from:GoogleNotePoint;to:GoogleNotePoint;mode?:GoogleNoteMode}):Promise<void>;
   readGoogleAtlasSummary?(input:{origin:string;destination:string;originPlaceId?:string;destinationPlaceId?:string;mode:GoogleNoteMode}):Promise<{
-    options:{eta:string;length?:string;via?:string;rides?:{mode:'bus'|'rail'|'ferry';service:string}[]}[]; places:string[]; checkedAt:string; sourceUrl:string
+    options:{eta:string;length?:string;via?:string;notice?:string;rides?:{mode:'bus'|'rail'|'ferry';service:string}[]}[]; places:string[]; checkedAt:string; sourceUrl:string
   }>;
   noteRouteChoices?(input:JourneyQuery):Promise<JourneyReply>;
   googleNoteMapFrame?(input:GoogleNoteFrameRequest):Promise<string>;

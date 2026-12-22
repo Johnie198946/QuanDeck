@@ -21,15 +21,16 @@ export function useGuide(place:StudioPlace,enabled=true,first?:string){
   const point=recommendationPoint(place);
   const key=JSON.stringify([place.key,point.label,point.address,point.matchNames,point.placeId,point.lat,point.lon,point.openSource,generation,attempt]);
   // Reuse an already displayed cover while the full album is loading.
-  const {cover,online,repair}=usePlaceCover(note.id,place,true,true);
+  const lookup=!place.point.personalPin&&(!place.added||place.added.lookup||!!point.placeId);
+  const {cover,online,repair}=usePlaceCover(note.id,place,lookup,true);
   useEffect(()=>{
-    if(!online||!enabled&&!attempt)return;
+    if(!online||!lookup||!enabled&&!attempt)return;
     let live=true;
     void loadGuide(point).then(r=>{
       if(live)receive({key,guide:r.guide,issue:r.issue?.message});
     },()=>{if(live)receive({key})});
     return ()=>{live=false};
-  },[online,enabled,key]);
+  },[online,enabled,key,lookup]);
   const result=resolved?.key===key?resolved:undefined;
   const guide=result?.guide;
   const photos:ViewPhoto[]=[];
@@ -43,11 +44,11 @@ export function useGuide(place:StudioPlace,enabled=true,first?:string){
   // Loading Maps must not displace a photo the reader explicitly opened.
   const chosen=place.profile.photos.find(p=>p.url===first);
   if(chosen&&!photos.some(p=>p.url===first))photos.splice(7,1,chosen);
-  return {guide,photos,loading:online&&!!(cover?.searching||cover?.repairing||(enabled||attempt)&&!result),
-    issue:online?result?.issue||cover?.issue:'已离线，联网后自动重试。',retry:()=>{
+  return {guide,photos,loading:lookup&&online&&!!(cover?.searching||cover?.repairing||(enabled||attempt)&&!result),
+    issue:!lookup?undefined:online?result?.issue||cover?.issue:'已离线，联网后自动重试。',retry:()=>{
       retry(i=>i+1);
       const turn=studio.turns.find(t=>t.id===place.turn);
-      if(online&&canFindCover(turn))repair(true);
+      if(online&&(place.added?.lookup||canFindCover(turn)))repair(true);
     }};
 }
 
@@ -66,7 +67,7 @@ export function PlaceCover({place,children,count,compact}:{place:StudioPlace;chi
   },[visible]);
   const turn=studio.turns.find(t=>t.id===place.turn);
   const lookup=jobs?.find(j=>j.id===place.turn);
-  const enabled=!lookup?.cancelled&&!turn?.stopped&&!turn?.dismissed&&!place.point.personalPin;
+  const enabled=!lookup?.cancelled&&!turn?.stopped&&!turn?.dismissed&&!place.point.personalPin&&(!place.added||place.added.lookup);
   const {key,cover,online,fail,repair}=usePlaceCover(note.id,place,enabled,!visible);
   const [broken,skip]=useState<string[]>([]);
   const [ready,showMap]=useState('');
@@ -74,7 +75,7 @@ export function PlaceCover({place,children,count,compact}:{place:StudioPlace;chi
   const google=cover?.google;
   const local=place.profile.photos.filter(p=>!broken.includes(p.url));
   const backup=local[0]||cover?.wiki||cover?.preview;
-  const missing=visible&&enabled&&online&&!google&&!backup&&canFindCover(turn);
+  const missing=visible&&enabled&&online&&!google&&!backup&&(place.added?.lookup||canFindCover(turn));
   const delay=cover?.searching&&!cover.issue?800:0;
   useEffect(()=>{
     if(!missing||!cover)return;

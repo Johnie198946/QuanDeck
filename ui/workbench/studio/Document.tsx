@@ -10,6 +10,7 @@ import {budgetFor} from '../../../src/data/studioBudget';
 import {ModalDialog,DialogCloseButton} from '../../../src/components/ui/ModalDialog';
 import {ResultMarkdown} from '../../../src/components/results/ResultDocument';
 import {Icon} from '../../../src/components/ui/Icon';
+import {TripOriginals} from './TripOriginals';
 import {ChooseReference} from './AddMaterial';
 import {documentAppendix,planResult} from '../../../src/data/travelStudio';
 import {editStudio,writeStudioText,linkedGuide,saveGuideText,type studioJob} from '../../../src/data/studioStore';
@@ -100,6 +101,7 @@ export function Document({job,edit,quote,undo}:{job:Job;edit:(component?:string)
   const headline=guide&&plan?plan.title||note.title:note.title;
   const linked=linkedGuide(note);
   const tools=useDocumentEdits(linked,undo);
+  const [editing,showTools]=useState(false);
   const {selection}=tools;
   const composing=!!job&&!ready&&!studio.manual&&!studio.generated&&!job.progress.planning;
   const firstPlan=composing&&studio.turns.some(t=>t.id===job.id&&t.mode==='plan');
@@ -125,7 +127,9 @@ export function Document({job,edit,quote,undo}:{job:Job;edit:(component?:string)
     </button>}
     {docHead}
     {!guide&&!firstPlan&&<div className="qds-actions qds-shelf" role="toolbar" aria-label="文档工具栏">
-      {tools.controls}
+      {ready&&<button type="button" className="qds-text" aria-expanded={editing} onClick={()=>showTools(!editing)}>
+        <Icon name="pencil" size={14}/>编辑工具<Icon name={editing?'chevron-down':'chevron-right'} size={12}/></button>}
+      {(!ready||editing)&&<>{tools.controls}
       <Choices name="添加组件" trigger={<><Icon name="plus" size={14}/>添加组件</>} options={[
         ...(travel?[{name:'日程安排',icon:'calendar' as const,run:()=>arrange(newTripItem(),day)},{name:'探索地点',icon:'map-pin' as const,run:()=>go('explore')}]:[]),
         {name:'文本段落',icon:'pencil',run:()=>edit('\n\n')},
@@ -133,9 +137,11 @@ export function Document({job,edit,quote,undo}:{job:Job;edit:(component?:string)
         {name:'表格',icon:'table',run:()=>edit('\n\n| 项目 | 说明 |\n| --- | --- |\n|  |  |\n')}
       ]}/>
       <button type="button" className="qds-text" onClick={addMaterial}><Icon name="attachment" size={14}/>素材</button>
+      </>}
       {plan&&<BudgetButton/>}
-      <button type="button" className="qds-icon qds-edit-text" title="编辑正文" aria-label="编辑正文" onClick={()=>edit()}><Icon name="pencil" size={14}/></button>
-      <button type="button" className="qds-icon" title={tools.caption} aria-label={tools.caption} disabled={busy||!tools.undo} onClick={tools.undo}><Icon name="undo" size={16}/></button>
+      {(!ready||editing)&&<button type="button" className="qds-icon qds-edit-text" title="编辑正文" aria-label="编辑正文" onClick={()=>edit()}><Icon name="pencil" size={14}/></button>}
+      {(!ready||editing||tools.undo)&&<button type="button" className="qds-icon" title={tools.caption} aria-label={tools.caption} disabled={busy||!tools.undo} onClick={tools.undo}><Icon name="undo" size={16}/></button>}
+      {ready&&!editing&&<button type="button" className="qds-text qds-edit-text" onClick={()=>go('schedule')}><Icon name="list-bullets" size={14}/>调整行程</button>}
     </div>}
     {tools.dialogs}
     {selection&&<div className="qds-quote-btn">
@@ -155,8 +161,8 @@ export function Document({job,edit,quote,undo}:{job:Job;edit:(component?:string)
           }} title={d.title}>第 {i+1} 天</button>)}
         </div>
         {plan.days.map((d,i)=><section className="qds-chapter" key={d.id} id={'qds-chapter-'+d.id}>
-          <div className="qds-section-head"><h2>{linked?<>{dayHeading({...d,title:''},i,start)}　<PaperText field={{day:d.id}} source={d.title} value={daySubject(d.title,travelDay(start,i))} label={'第 '+(i+1)+' 天标题'}/></>:dayHeading(d,i,start)}</h2><button type="button" className="qds-text" onClick={()=>{selectDay(i);go('schedule')}}>
-            <Icon name="calendar" size={14}/>调整</button></div>
+          <div className="qds-section-head"><h2>{linked?<>{dayHeading({...d,title:''},i,start)}　<PaperText field={{day:d.id}} source={d.title} value={daySubject(d.title,travelDay(start,i))} label={'第 '+(i+1)+' 天标题'}/></>:dayHeading(d,i,start)}</h2><button type="button" className="qds-text" aria-label={'在第 '+(i+1)+' 天加一站'} onClick={()=>{selectDay(i);arrange(newTripItem(),i)}}>
+            <Icon name="plus" size={14}/>加一站</button></div>
           <div className="qds-chapter-grid"><DayMap day={d} index={i} embedded/><DayTimeline day={d} index={i}/></div>
         </section>)}
       </>}
@@ -178,9 +184,8 @@ export function Sources({append}:{append:(value:string)=>void}){
   const [adding,pick]=useState(false);
   const detach=(id:string)=>void editStudio(note.id,(_,s)=>{s.clips=s.clips.filter(c=>c.id!==id)}).then(
     ()=>notify('已从素材移除'),e=>notify(message(e),true));
-  return <section className="qds-pad qds-source-list">
-    <h2>来源与素材</h2>
-    <div className="qds-section-head"><h3>这篇笔记的素材</h3>
+  const history=<>
+    <div className="qds-section-head"><h3>{studio.kind==='travel'?'对话共享素材':'这篇笔记的素材'}</h3>
       <button type="button" className="qds-text" onClick={()=>pick(true)}><Icon name="plus" size={15}/>引用笔记</button></div>
     {studio.clips.map(c=>{
       const {heading}=materialLabel(c);
@@ -228,6 +233,9 @@ export function Sources({append}:{append:(value:string)=>void}){
         </>}</article>;
     })}
     <small>素材按添加时的版本保存。营业时间、班次与价格请在出发前核实。</small>
+  </>;
+  return <section className="qds-pad qds-source-list">
+    {studio.kind==='travel'?<><TripOriginals/><details className="qds-material-history"><summary>引用笔记与对话来源</summary>{history}</details></>:<><h2>来源与素材</h2>{history}</>}
   </section>;
 }
 

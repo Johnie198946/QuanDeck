@@ -14,6 +14,9 @@ export interface TripImage {
 export const visitCategories=['transport','activity','food','stay','other'] as const;
 export type VisitCategory=typeof visitCategories[number];
 export interface TripItem {
+  /** Kept apart from generated descriptions, tickets and opening-hour checks. */
+  travelerNote?:string;
+  userEdited?:true;
   /** A traveller's explicit constraint. Timetabled transport is always protected. */
   timeLocked?:boolean;
   confirmedBooking?:boolean;

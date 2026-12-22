@@ -183,6 +183,7 @@ export function StudioStart({open,dispatch,onNotes,notes,onAgenda}:{open:(id:str
   const action=automatic?homeAction(value,route,()=>index().choices):'ask';
   const inferred=clips.length&&(action==='project'||action==='task')?'manage':action;
   const primary=draft.tool==='progress'?'progress':draft.tool?'ask':draft.action||inferred;
+  const discovering=compact&&travel&&primary==='ask'&&!draft.tool&&!draft.action&&/^我?(?:想去|准备去|打算去|想逛逛)/.test(value);
   function capture(action:CaptureAction){
     if(lock.current)return;
     if(action==='project'||action==='task')return void start('note');
@@ -229,17 +230,17 @@ export function StudioStart({open,dispatch,onNotes,notes,onAgenda}:{open:(id:str
   }
   return <section className={'qds-start'+(compact?' compact':'')} aria-label="帮你记">
     {!compact&&<h1><span className="qds-quill"><InkArt/></span>今天想记点什么？</h1>}
-    <div className="qds-prompt" data-slot="prompt-box">
+    <div className="qds-prompt" data-slot="prompt-box" data-trip={discovering||undefined}>
       {compact&&<button type="button" className="qds-home-notes" aria-label="打开帮你记" onClick={onNotes}><InkArt/>帮你记</button>}
-      <div className="qds-capture-tools">{compact&&<button type="button" title={name||'选择所属项目'} aria-label={'所属项目'+(name?' · '+name:'')} className="qds-inline-owner" onClick={()=>show('owner')}><Icon name="folder" size={15}/>{name&&<span>{name}</span>}</button>}<WritingTools pick={tool=>{
+      <div className="qds-capture-tools">{compact&&<button type="button" title={name||'选择所属项目'} aria-label={'所属项目'+(name?' · '+name:'')} className="qds-inline-owner" onClick={()=>show('owner')}><Icon name="folder" size={15}/>{name&&<span>{name}</span>}</button>}{discovering?<span className="qds-trip-kind"><Icon name="map-pin" size={15}/>旅行</span>:<WritingTools pick={tool=>{
         if(tool==='progress'){capture('progress');return}
         edit({tool,intent:-1,channel:undefined,direct:undefined,action:undefined});field.current?.focus();
-      }}/>
+      }}/>}
         {!compact&&auto&&intent===-1&&!draft.tool&&<ChannelPicker selected={draft.channel} suggested={auto.channel}
           direct={raw} canDirect={!clips.length} pick={(channel,direct)=>{edit({channel,direct,action:undefined});field.current?.focus()}}/>}
         {draft.tool&&<button className="qds-text" type="button" onClick={()=>edit({tool:undefined})}>{toolNames[draft.tool]}<Icon name="close" size={12}/></button>}
       </div>
-      <PromptField hints={intent<0 ? compact?['写下笔记标题，或直接问 Agent…','明天下午三点开评审会…']:['给我一份旅行计划，想慢慢逛几天…','帮我把零散的进展整理成汇报…']:undefined} ref={field} rows={1} maxLength={6000} value={text} aria-label="写下想法" disabled={pending}
+      <PromptField hints={intent<0 ? compact?['写下笔记标题，或直接问 Agent…','我想去旅行，沿海边慢慢走几天…','明天下午三点开评审会…']:['给我一份旅行计划，想慢慢逛几天…','帮我把零散的进展整理成汇报…']:undefined} ref={field} rows={1} maxLength={6000} value={text} aria-label="写下想法" disabled={pending}
         onChange={e=>edit({text:e.target.value,...value&&!e.target.value.trim()&&{action:undefined}})} onKeyDown={e=>{
           if(e.key==='Enter' && !e.shiftKey && !e.nativeEvent.isComposing && e.keyCode!==229){e.preventDefault();if(!e.repeat)capture(primary)}
         }}
@@ -262,7 +263,7 @@ export function StudioStart({open,dispatch,onNotes,notes,onAgenda}:{open:(id:str
           {label:'记下',icon:'pencil',run:()=>capture('record')},
         ]}/>:<CardButton open={()=>makeCard(true)} disabled={pending}/>}
         <CaptureButton inferred={inferred} choice={draft.tool?primary:draft.action} busy={pending}
-          tool={draft.tool&&toolNames[draft.tool]} submit={()=>capture(primary)}
+          tool={discovering?'探索地点':draft.tool&&toolNames[draft.tool]} submit={()=>capture(primary)}
           pick={action=>{edit({action,tool:undefined});field.current?.focus()}}/>
       </div>
     </div>

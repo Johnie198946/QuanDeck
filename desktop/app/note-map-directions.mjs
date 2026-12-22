@@ -59,7 +59,8 @@ export function readDirectionsSnapshot(snapshot) {
     const viaIndex = text.findIndex(item => /^(?:途经|via)$/i.test(item));
     const via = viaIndex === -1 ? text.find(item => /^(?:途经\s*\S|via\s+\S)/i.test(item))?.replace(/^(?:途经|via)\s*/i, '') : text[viaIndex + 1];
     const tolls = text.find(item => /收费站|tolls?\b/i.test(item));
-    if (eta && (length || via || !routes.length)) routes.push({ eta, length, via, tolls });
+    const notice = text.find(item => /(?:含有|包含|搭乘|乘坐).*(?:轮渡|渡轮)|(?:includes|requires|has).*ferr(?:y|ies)/i.test(item));
+    if (eta && (length || via || !routes.length)) routes.push({ eta, length, via, tolls, ...notice&&{notice} });
   }
   return routes.slice(0, 3);
 }
@@ -86,12 +87,21 @@ function visibleTransitOptions() {
 }
 
 const browserScript = (url, withTransitOptions) => `
-const task = await taskSpace(${JSON.stringify('QuanDeck Maps ' + randomUUID())});
+const task = await (typeof createTaskSpace==='function'?createTaskSpace:taskSpace)(${JSON.stringify('QuanDeck Maps ' + randomUUID())});
 const page = task.page("p1");
 try {
   await page.goto(${JSON.stringify(url)}, {timeout: 20000});
   await page.waitForFunction(() => /(?:\\d\\s*(?:分钟|小时|公里|mins?|hours?|km|mi)|找不到路线|couldn.t find|no route)/i.test(document.body?.innerText ?? ""), undefined, {timeout: 20000}).catch(() => {});
-  const snapshot = await page.snapshot({scope:"full_page"});
+  // Maps may show a time in the mode selector while both endpoint fields
+  // are still empty. Only accept the card once the two labels also exist.
+  let snapshot;
+  for(let n=0;n<12;n++){
+    snapshot = await page.snapshot({scope:"full_page"});
+    if((snapshot.match(/textbox "(?:出发地|目的地|Starting point|Destination|Choose starting point|Choose destination)\\s+/gi)?.length>=2 &&
+        /main "(?:路线|Directions)"/i.test(snapshot) && /image "(?:驾车|步行|公共交通|骑行|骑车|Driving|Walking|Transit|Cycling|Bicycling)"/i.test(snapshot)) ||
+        /找不到路线|couldn.t find|no route/i.test(snapshot))break;
+    if(n<11)await new Promise(resolve=>setTimeout(resolve,300));
+  }
   console.log("QUANDECK_MAP_RESULT " + JSON.stringify({snapshot,transitOptions:${withTransitOptions?'await page.evaluate('+visibleTransitOptions.toString()+')':'[]'}}));
 } finally {
   await task.finish({keep:[]});
@@ -137,9 +147,9 @@ export async function lookupNoteMapDirections(request, { findBrowser, signal, ru
 
   const checkedAt = new Date().toISOString();
   const title = places.map(place => markdownText(place.split(',')[0])).join(' → ');
-  const summaries = routes.filter(item => mode === 'transit' || item.length).map(({eta, length, via, tolls}) =>
+  const summaries = routes.filter(item => mode === 'transit' || item.length).map(({eta, length, via, tolls, notice}) =>
     '- **' + markdownText(eta) + '**' + (length ? ' · **' + markdownText(length) + '**' : '') +
-    (via ? ' · 经 ' + markdownText(via) : '') + (tolls ? ' · ' + markdownText(tolls) : ''));
+    (via ? ' · 经 ' + markdownText(via) : '') + (tolls ? ' · ' + markdownText(tolls) : '') + (notice ? ' · ' + markdownText(notice) : ''));
   const answer = '**' + title + '**\n\nGoogle Maps ' + modes[mode] + '路线\n\n' + summaries.join('\n') +
     (mode === 'transit' && !routes[0].length ? '\n\nGoogle Maps 未显示公共交通全程距离。' : '') +
     '\n\n[在 Google Maps 打开路线](' + url.href + ')';
@@ -158,13 +168,17 @@ export async function lookupNoteMapPlaces(query, {findBrowser, run = exec}) {
   const url = new URL('https://www.google.com/maps/search/');
   url.search = new URLSearchParams({api:'1',query:query.trim()});
   const script = `
-const task = await taskSpace(${JSON.stringify('QuanDeck Place Search ' + randomUUID())});
+const task = await (typeof createTaskSpace==='function'?createTaskSpace:taskSpace)(${JSON.stringify('QuanDeck Place Search ' + randomUUID())});
 const page = task.page("p1");
 try {
-  await page.goto(${JSON.stringify(url.href)}, {timeout:4700,waitUntil:'domcontentloaded'});
+  await page.goto(${JSON.stringify(url.href)}, {timeout:8500,waitUntil:'domcontentloaded'});
   await page.waitForFunction(() => document.querySelector('a[aria-label][href*="/maps/place/"]') ||
     (document.querySelector('h1') && (location.pathname.includes('/maps/place/') || document.querySelector('[data-item-id="address"]'))) ||
     /没有找到|未找到结果|no results|can.t find/i.test(document.body?.innerText ?? ""), undefined, {timeout:3600}).catch(()=>{});
+  // A single-place sheet can load its heading before Maps replaces the
+  // search URL with a marker. Wait briefly for the precise pin, never /@.
+  if(await page.evaluate(()=>!!document.querySelector('h1')&&!document.querySelector('[role="feed"] a[aria-label][href*="/maps/place/"]')&&!location.pathname.includes('!3d')))
+    await page.waitForFunction(()=>location.pathname.includes('!3d')||!!document.querySelector('[role="feed"] a[aria-label][href*="/maps/place/"]'),undefined,{timeout:3600}).catch(()=>{});
   // A missing photo must not hold up the name, address or map link.
   const result = await page.evaluate(() => {
     const photoIn = root => [...(root?.querySelectorAll('img') ?? [])].flatMap(img=>[img.currentSrc,img.src])
@@ -191,7 +205,7 @@ try {
 `;
   let payload;
   try {
-    const {stdout,stderr}=await run(binary,['nodejs','-e',script],{timeout:9400,maxBuffer:512*1024,windowsHide:true});
+    const {stdout,stderr}=await run(binary,['nodejs','-e',script],{timeout:19100,maxBuffer:512*1024,windowsHide:true});
     const prefix='QUANDECK_PLACE_RESULT ';
     const line=[stdout,stderr].filter(Boolean).join('\n').split(/\r?\n/).map(line=>line.trim()).find(line=>line.startsWith(prefix));
     if (line) payload=JSON.parse(line.slice(prefix.length));
