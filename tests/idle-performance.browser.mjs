@@ -84,6 +84,35 @@ try {
   assert.equal(await cards.first().getAttribute('data-library-id'),'item-310');
   await search.fill('');
   await page.waitForFunction(n=>document.querySelectorAll('[data-library-id]').length===n,count);
+  // Passing rows should not mount and immediately discard complete control
+  // sets. Count DOM changes rather than depending on a particular frame rate.
+  await cards.nth(14).locator('..').locator('.qr-mark').waitFor();
+  const movement=await list.evaluate(async ul=>{
+    const frames=()=>new Promise(resolve=>requestAnimationFrame(resolve));
+    const height=ul.scrollHeight;
+    let inserted=0;
+    const observer=new MutationObserver(changes=>{
+      for(const change of changes)for(const node of change.addedNodes)
+        if(node.nodeType===1&&node.matches('button.qr-mark'))inserted++;
+    });
+    observer.observe(ul,{subtree:true,childList:true});
+    const step=Math.floor((height-innerHeight)/64);
+    for(let n=1;n<=48;n++){
+      window.scrollTo({top:step*n,behavior:'instant'});
+      await frames();
+    }
+    observer.disconnect();
+    const card=[...ul.querySelectorAll('[data-library-id]')].find(el=>{
+      const box=el.getBoundingClientRect();
+      return box.top>=0&&box.bottom<=innerHeight;
+    });
+    const cover=card?.querySelector('.qdir-picture');
+    return {inserted,top:scrollY,id:card?.dataset.libraryId,painted:!!cover&&cover.offsetHeight>0&&
+      (!!cover.querySelector('.qd-note-thumbnail')||getComputedStyle(cover,'::before').backgroundImage!=='none')};
+  });
+  assert.ok(movement.top>2000&&movement.id&&movement.painted,'cards keep their cover and position in motion');
+  assert.ok(movement.inserted<count/4,'avoid mounting controls on every passing row: '+movement.inserted);
+  await list.locator('[data-library-id="'+movement.id+'"]').locator('..').locator('.qr-mark').waitFor();
   for(const width of [1280,740,485]){
     await page.setViewportSize({width,height:760});
     await cards.first().scrollIntoViewIfNeeded();
