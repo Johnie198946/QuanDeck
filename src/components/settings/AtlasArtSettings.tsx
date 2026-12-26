@@ -3,6 +3,7 @@ import { desktopHost } from '../../integration/desktop';
 import type { AtlasArtStatus } from '../../integration/mapBridge';
 import { ConfirmDialog } from '../ui/ConfirmDialog';
 import { Icon } from '../ui/Icon';
+import { LoadingState } from '../ui/LoadingState';
 
 export function AtlasArtSettings() {
   const host = desktopHost();
@@ -40,7 +41,7 @@ export function AtlasArtSettings() {
   const invalid = draft.trim().length > 256;
   return <details className="qd-map-service">
     <summary><strong>路线插画</strong>
-      <small>{!status ? error ? '读取失败' : '正在读取…' : status.enabled ? 'AI 插画已启用' : '地形绘图'}</small>
+      <small>{!status ? error ? '读取失败' : <LoadingState size="inline">正在读取</LoadingState> : status.enabled ? 'AI 插画已启用' : '地形绘图'}</small>
       <Icon name="chevron-right" size={15}/></summary>
     {status && <form className="qd-profile-form" onSubmit={event => {
       event.preventDefault();

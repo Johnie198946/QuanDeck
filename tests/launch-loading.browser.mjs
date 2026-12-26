@@ -90,6 +90,37 @@ try {
   await shot(desktop, 'notes');
   await desktop.evaluate(() => window.openLibrary());
   await desktop.locator('.qd-notes-shell').first().waitFor();
+  await button(desktop,'首页').click();
+  const owner = desktop.locator('.qh-start').getByRole('button',{name:'所属项目',exact:true});
+  await owner.waitFor();
+  await desktop.evaluate(() => {
+    window.quandeckDesktop.readKnowledge = () => new Promise((resolve,reject) => {
+      window.finishReading = () => resolve(null);
+      window.failReading = () => reject(Error('项目资料暂时不可用'));
+    });
+  });
+  await owner.press('Enter');
+  const picker = desktop.getByRole('dialog',{name:'项目与参考资料'});
+  const pending = picker.locator('.qd-load-state');
+  const empty = picker.getByText('没有匹配的项目。');
+  await pending.filter({hasText:'正在读取项目'}).waitFor();
+  assert.equal(await empty.count(),0);
+  await picker.getByRole('button',{name:'参考项目'}).click();
+  await pending.filter({hasText:'正在读取参考资料'}).waitFor();
+  await picker.getByLabel('搜索项目').fill('测试资料');
+  assert.equal(await empty.count(),0);
+  await desktop.evaluate(() => window.failReading());
+  await picker.getByRole('alert').filter({hasText:'项目资料暂时不可用'}).waitFor();
+  assert.equal(await pending.count(),0);
+  assert.equal(await empty.count(),0);
+  await picker.getByRole('button',{name:'重新读取'}).press('Enter');
+  await pending.waitFor();
+  assert.equal(await picker.getByLabel('搜索项目').inputValue(),'测试资料');
+  await desktop.evaluate(() => window.finishReading());
+  await empty.waitFor();
+  assert.equal(await pending.count(),0);
+  await desktop.keyboard.press('Escape');
+  await picker.waitFor({state:'hidden'});
   await desktop.close();
 
   for (const reduced of ['system','preference']) {
