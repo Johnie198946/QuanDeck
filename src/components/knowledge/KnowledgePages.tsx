@@ -40,8 +40,8 @@ export function NotesPage({ tripSources,onDesk,noteIndex, onOpenWorkspaceSource,
     : <p className="qd-knowledge-message" role="status">正在读取笔记…</p>}</main>;
 }
 
-type OpenDoors = { onOpenNote: (id: string, todoId?: string, lineIndex?: number, quote?: string) => void; onOpenProject?: (id: string) => void };
-function useOpenSource({ onOpenNote, onOpenProject }: OpenDoors) {
+type OpenDoors = { onOpenTask?:(projectId:string,taskId:string,itemId?:string)=>void; onOpenNote: (id: string, todoId?: string, lineIndex?: number, quote?: string) => void; onOpenProject?: (id: string) => void };
+function useOpenSource({ onOpenNote, onOpenProject, onOpenTask }: OpenDoors) {
   const { snap, switchProject, openWorkspace, openProjectDirection, closeWorkspace, toast } = useWorkdeck();
   return async (source: KnowledgeSource) => {
     if (source.file) {
@@ -51,11 +51,16 @@ function useOpenSource({ onOpenNote, onOpenProject }: OpenDoors) {
     }
     if (source.noteId) { onOpenNote(source.noteId); return; }
     if (!source.projectId) return;
-    if (source.projectId !== snap.project.id && !await switchProject(source.projectId)) return;
     if (source.kind === 'project' || source.kind === 'decision' && !source.taskId) {
       onOpenProject?.(source.projectId);
       return;
     }
+    // Project and task hits keep the search context. Explicit plans, versions and files still deep-link.
+    if (source.kind==='task' && source.taskId && onOpenTask && !source.planId) {
+      onOpenTask(source.projectId,source.taskId,source.itemId);
+      return;
+    }
+    if (source.projectId !== snap.project.id && !await switchProject(source.projectId)) return;
     if (source.planId) {
       if (!source.taskId) await openProjectDirection(source.projectId);
       else openWorkspace(source.taskId, {
@@ -93,9 +98,9 @@ const resultIcons: Record<KnowledgeSource['kind'], IconName> = {
   artifact: 'box', file: 'link', decision: 'check-circle', memory: 'clock',
 };
 
-export function SearchPage({ initialQuery, focusSearch = false, onOpenNote, onOpenProject }: OpenDoors & { initialQuery?: string; focusSearch?: boolean }) {
+export function SearchPage({ initialQuery, focusSearch = false, onOpenNote, onOpenProject, onOpenTask }: OpenDoors & { initialQuery?: string; focusSearch?: boolean }) {
   const { error, index, ready } = useKnowledgeIndex();
-  const open = useOpenSource({ onOpenNote, onOpenProject });
+  const open = useOpenSource({ onOpenNote, onOpenProject, onOpenTask });
   const [value, setValue] = useState(initialQuery ?? '');
   const [query, setQuery] = useState(initialQuery?.trim() ?? '');
   const [max, setMax] = useState(24);

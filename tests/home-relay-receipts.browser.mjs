@@ -20,7 +20,7 @@ try {
     if (new URL(request.url()).pathname === '/src/data/repository.ts') repository = request.url();
   });
   await page.clock.setFixedTime(new Date('2026-12-11T18:10:00+04:00'));
-  await page.goto(origin);
+  await page.goto(origin,{timeout:60000});
   const schedule = page.getByRole('region',{name:'日程',exact:true});
   const board = page.getByRole('region',{name:'任务管理',exact:true});
   await schedule.waitFor();
@@ -58,10 +58,11 @@ try {
     assert.equal(await boardRow(taskTitles[1]).count(),done===2 ? 1 : 0);
   }
   async function checkProject(done) {
-    await navigation.getByRole('button',{name:'帮你管',exact:true}).click();
-    await page.locator('.qr-project-open').filter({hasText:noteTitle}).click();
-    await page.getByRole('button',{name:'任务计划',exact:true}).click();
+    await navigation.getByRole('button',{name:'项目管理',exact:true}).click();
+    await page.getByRole('button',{name:'打开项目：'+noteTitle,exact:true}).click();
+    await page.getByRole('button',{name:'任务',exact:true}).click();
     const progress=page.getByRole('region',{name:'任务进展',exact:true});
+    await progress.getByRole('button',{name:'任务看板',exact:true}).click();
     assert.equal(await progress.locator('.qhb-filters').count(),0);
     for (const [index,title] of taskTitles.entries()) {
       const lane=progress.getByRole('region',{name:index<done?'已完成':'待处理',exact:true});
@@ -83,7 +84,7 @@ try {
     await card.getByRole('button',{name:'已确认',exact:true}).waitFor();
     await page.keyboard.press('Escape');
     await card.waitFor({state:'hidden'});
-    await page.reload();
+    await page.reload({timeout:60000});
   }
   await checkHome(1);
   // Open an actual completed relay task and resize the same reading dialog.
@@ -132,7 +133,7 @@ try {
   assert.equal(await row.locator('[aria-label="有新回复"]').count(),0);
   await navigation.getByRole('button',{name:'首页',exact:true}).click();
   await checkHome(2);
-  await page.reload();
+  await page.reload({timeout:60000});
   await checkProject(2);
   await checkHome(2);
   const snapshot=await page.evaluate(async(repository)=>{

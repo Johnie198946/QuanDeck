@@ -165,7 +165,7 @@ export function ProductHome({ onNotes, onProjects,agendaVisit,request, reportOpe
             </button></h2>} expandControl={desktop && expandButton('projects', '任务管理')}
             onOpenMonitor={onOpenMonitor} taskFocus={taskFocus} focusAgenda={focusAgenda} onAgendaFocused={() => setFocusAgenda(undefined)} onOpenSchedule={openSchedule} {...boardData} onOpenNote={onOpenNoteTodo} onOpenBoardTask={onOpenBoardTask} onCreateTask={project=>setTaskDialog({project})} onOpenProject={onOpenProject} onCreateProject={onCreateProject} expanded={expanded === 'projects'}/>
         </section>}
-        {desktop&&!expanded&&<HomeProjectOutcomes onOpenNote={onOpenIdea} projects={projects} notes={notes} cards={boardData.cards} all={onProjects} onOpen={onOpenOutcome} onCreate={onCreateProject}/>}
+        {desktop&&!expanded&&<HomeProjectOutcomes projects={projects} notes={notes} cards={boardData.cards} all={onProjects} onOpen={onOpenOutcome} onCreate={onCreateProject}/>}
       </div>
       </HomeCompletionProvider>
       </HomeDeleteProvider>

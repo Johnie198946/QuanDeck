@@ -36,7 +36,8 @@ try{
   await page.route('**/*',route=>new URL(route.request().url()).origin===origin?route.continue():route.abort());
   await installNoteBridge(page,{projectName,multiTurn:true});
   await page.goto(origin);
-  await button('打开成果笔记：'+projectName).click();
+  await button('打开项目：'+projectName).click();
+  await button('成果笔记').click();
   // Exercise the actual bridge, file selection and commands. Only transport and
   // the native file store are replaced with isolated in-memory test doubles.
   await page.evaluate(()=>{

@@ -9,7 +9,9 @@ import type { DesktopHost } from '../../integration/desktop';
 import type { ProjectBranch } from './projectBranches';
 
 export function projectSpaceExecutionState(branch: ProjectBranch) {
-  const fallback = {running:false, label:branch.status};
+  // A written update moves a personal task forward without starting a live run.
+  const recorded=!branch.itemId&&(branch.status==='未开始'||branch.status==='待开始')&&branch.task.personalRecords?.some(r=>r.progressOrigin);
+  const fallback = {running:false, label:recorded?'进行中':branch.status};
   if (branch.task.manualClosure || branch.tone === 'done' || branch.tone === 'interrupted') return fallback;
   if (!branch.itemId && branch.task.parallel && !branch.task.parallel.merge) return fallback;
   const relay=branch.row.session;
@@ -42,7 +44,7 @@ export function projectSpaceExecutionState(branch: ProjectBranch) {
   }
   if (owner && ['paused','blocked','in_review','cancelled','done','failed'].includes(owner.status)) return fallback;
   const running = current?.status === 'running' || branch.status === '执行中' || branch.item?.status === 'running';
-  return {running,label:running?'执行中':branch.status};
+  return running?{running:true,label:'执行中'}:fallback;
 }
 
 export interface TaskStreamEvent {id:string;at:string;label:string;text:string}

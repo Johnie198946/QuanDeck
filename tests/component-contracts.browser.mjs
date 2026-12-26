@@ -49,20 +49,24 @@ try {
   await confirm.waitFor({ state: 'hidden' });
   assert.equal(await remove.evaluate(el => el === document.activeElement), true);
 
-  await nav.getByRole('button', { name: '帮你管', exact: true }).click();
+  await nav.getByRole('button', { name: '项目管理', exact: true }).click();
   const project = page.getByRole('button', { name: '打开项目：' + projectName });
   await project.waitFor();
-  assert.equal(await project.locator('.qdir-summary').innerText(), '目录摘要');
-  assert.equal(await project.locator('.qdir-picture').count(), 1);
+  assert.match(await project.getAttribute('title'),/目录摘要/);
+  assert.equal(await project.locator('.qdesk-folder,.qdesk-thumb').count(), 1);
   assert.equal(await project.locator('button').count(), 0);
-  const pin = page.getByRole('button', { name: '固定' + projectName, exact: true });
+  const menu=page.getByRole('button',{name:'更多操作：'+projectName});
+  await menu.click();
+  const pin = page.getByRole('button', { name: '固定项目', exact: true });
   await pin.click();
-  assert.equal(await page.getByRole('button', { name: '取消固定' + projectName }).getAttribute('aria-pressed'), 'true');
+  await menu.click();
+  assert.equal(await page.getByRole('button', { name: '取消固定' }).getAttribute('aria-pressed'), 'true');
+  await page.keyboard.press('Escape');
   await project.focus();
   await project.press('Enter');
   await project.waitFor({ state: 'hidden' });
   assert.deepEqual(errors, []);
-  console.log('PASS shared project/note cards, independent card actions, dialog dismissal, destructive-action focus and focus restoration.');
+  console.log('PASS distinct project and note entries, independent card actions, dialog dismissal, destructive-action focus and focus restoration.');
 } finally {
   await browser.close();
 }

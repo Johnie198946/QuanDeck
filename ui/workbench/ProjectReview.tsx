@@ -14,7 +14,7 @@ import marina from '../../src/assets/receipt-scenes/marina.webp';
 import river from '../../src/assets/route-landmarks/arashiyama.webp';
 import './project-review.css';
 
-const location = {home: '首页', note: '帮你记', project: '帮你管', schedule: '日程', todo: '笔记待办', status: '任务状态', agent: 'Agent 回复'};
+const location = {home: '首页', note: '帮你记', project: '项目管理', schedule: '日程', todo: '笔记待办', status: '任务状态', agent: 'Agent 回复'};
 type Props = {
   period: ReportPeriod; projects: ReviewProject[]; rows: ReportFact[]; open: OpenEvidence;
   claims: Claim[]; shifts: Shift<Claim>[]; agent: BriefState; summary: string; progressCount: number;

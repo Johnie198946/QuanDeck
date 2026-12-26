@@ -13,7 +13,7 @@ try {
   await page.goto(process.env.QUANDECK_UI_URL || 'http://127.0.0.1:4188');
   await page.getByRole('button', { name: '新建项目', exact: true }).first().click();
   await page.getByLabel('项目名称').fill('测试旅行项目');
-  await page.getByLabel('想完成什么').fill('隔离验证：任务输入、持久化和响应式布局');
+  await page.getByLabel('项目目标').fill('隔离验证：任务输入、持久化和响应式布局');
   await page.getByRole('button', { name: '创建项目', exact: true }).click();
   await page.getByRole('button', { name: '新任务', exact: true }).first().click();
   await page.getByPlaceholder('输入任务标题').fill('双城旅行攻略');

@@ -17,9 +17,10 @@ import {dayBounds,timeInZone} from '../../src/data/timeline';
 import {useEffect,useMemo,useRef,useState} from 'react';
 import {createPortal} from 'react-dom';
 import {useWorkdeck} from '../../src/state/WorkdeckContext';
-import type {Snapshot,TaskProgressOrigin} from '../../src/data/types';
+import {clearTaskInputDraft,newTaskInputDraft,readTaskInputDraft,storeTaskInputDraft} from '../../src/data/taskInput';
+import type {Snapshot,Task,TaskProgressOrigin} from '../../src/data/types';
 import type {KnowledgeNote} from '../../src/data/knowledgeNotes';
-import {pathLabel,taskScope,progressByTask,taskForTodo,type ProgressPoint} from '../../src/data/projections/projectProgress';
+import {pathLabel,taskScope,progressByTask,taskForTodo,writtenProgress,type ProgressPoint} from '../../src/data/projections/projectProgress';
 import {subprojectOverview} from '../../src/data/projections/subprojects';
 import {isBusinessTask} from '../../src/data/projectWorkflow';
 import {Icon} from '../../src/components/ui/Icon';
@@ -28,7 +29,7 @@ import {TaskScheduleButton,TaskScheduleDialog} from '../../src/components/schedu
 import './project-progress.css';
 
 
-const labels={home:'首页',note:'帮你记',project:'帮你管',schedule:'日程',agent:'Agent',todo:'笔记待办'};
+const labels={home:'首页',note:'帮你记',project:'项目管理',schedule:'日程',agent:'Agent',todo:'笔记待办'};
 const emptyNotes:KnowledgeNote[]=[];
 type Target={projectId:string;taskId:string;slot?:ProgressSlot;group?:string};
 type Props={
@@ -326,6 +327,61 @@ export function ProgressDialog({projects,origin,initial,notes:attached,date,prep
       <button type="button" onClick={()=>setDiscard(false)}>继续写</button>
       <button type="button" onClick={onDismiss}>放弃草稿</button></div>}
   </ModalDialog>;
+}
+
+/** The task drawer already fixes the destination. Keep a quick entry here
+ * and leave switching projects or selecting occurrences to ProgressDialog. */
+export function PersonalProgress({snapshot,task}:{snapshot:Snapshot;task:Task}){
+  const {api,refreshProjects,toast}=useWorkdeck();
+  const projectId=snapshot.project.id,taskId=task.id;
+  const key='quandeck.task-progress-draft.v1.'+JSON.stringify([projectId,taskId]);
+  const [draft,setDraft]=useState(()=>readTaskInputDraft(sessionStorage,key));
+  const [editing,setEditing]=useState(false),[saving,setSaving]=useState(false),[issue,setIssue]=useState('');
+  const trigger=useRef<HTMLButtonElement>(null),pending=useRef(false);
+  const records=writtenProgress(task).reverse();
+  const finish=()=>{
+    setEditing(false);
+    requestAnimationFrame(()=>trigger.current?.focus({preventScroll:true}));
+  };
+  function change(text:string){
+    const next=newTaskInputDraft(text);
+    setDraft(next);setIssue('');
+    try{storeTaskInputDraft(sessionStorage,key,next);}catch{setIssue('草稿暂时无法保留，请先记录进展。');}
+  }
+  async function save(){
+    if(pending.current||!draft.text.trim())return;
+    pending.current=true;setSaving(true);setIssue('');
+    try{
+      await recordProgress(api,{projectId,taskId,version:snapshot.collaboration?.tasks[taskId]?.version,
+        id:draft.id,text:draft.text.trim(),origin:{kind:'project'}});
+      setDraft(newTaskInputDraft());
+      try{clearTaskInputDraft(sessionStorage,key,draft);}catch{ /* The saved id also protects a retry. */ }
+      finish();
+      toast('已记录任务进展');
+      try{await refreshProjects();}catch{setIssue('进展已保存，请重新打开任务查看。');}
+    }catch(error){setIssue(error instanceof Error?error.message:'进展暂时未保存，请重试。');}
+    finally{setSaving(false);pending.current=false;}
+  }
+  return <section className="qps-manual-progress" aria-label="任务进展" onKeyDown={event=>{
+    if(editing&&event.key==='Escape'&&!event.nativeEvent.isComposing){
+      event.preventDefault();event.stopPropagation();if(!pending.current)finish();
+    }
+  }}>
+    {editing?<div className="qdesk-enter">
+      <ProgressEditor label="写项目进展" value={draft.text} change={change} busy={saving} save={()=>void save()} autoFocus
+        submit={saving?'记录中…':'记录进展'} placeholder="这项任务有什么新进展？"
+        actions={<button type="button" disabled={saving} onClick={finish}>收起</button>}/>
+    </div>:<button ref={trigger} type="button" className="q-work-progress-trigger" aria-label={'写进展 · '+task.title}
+      onClick={()=>setEditing(true)}><Icon name="pencil" size={16}/>{draft.text.trim()?'继续写进展':'写进展'}</button>}
+    {issue&&<p role="alert">{issue}</p>}
+    {records.length>0&&<details className="qps-manual-records" key={records[0].id} open>
+      <summary>进展记录 · {records.length}</summary>
+      <ol>{records.map(record=><li key={record.id}>
+        <time dateTime={record.at}>{new Date(record.at).toLocaleString('zh-CN',{month:'numeric',day:'numeric',hour:'2-digit',minute:'2-digit'})}</time>
+        <p>{record.text}</p>{record.nextStep&&<p>下一步　{record.nextStep}</p>}
+      </li>)}</ol>
+    </details>}
+  </section>;
 }
 
 export function ProgressButton(props:Omit<Props,'onDismiss'>){

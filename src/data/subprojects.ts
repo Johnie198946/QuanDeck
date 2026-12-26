@@ -198,5 +198,5 @@ export function createSplitTasks(snapshot:Snapshot,origin:Pick<NoteTaskOrigin,'k
     tasks.push(task.id);
   }
   return {ok:true,taskId:tasks[0],createdCount:tasks.length,groupCount:plan.groups.length,
-    message:'已在帮你管创建 '+plan.groups.length+' 个子项目、'+tasks.length+' 项任务。'};
+    message:'已在项目中创建 '+plan.groups.length+' 个子项目、'+tasks.length+' 项任务。'};
 }

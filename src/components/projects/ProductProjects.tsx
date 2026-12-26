@@ -65,7 +65,6 @@ function visibleTree(registers:Map<Snapshot,OverviewNode>,projects:Snapshot[],fo
 export interface ProjectBoardEntry { monitorArrival?:number; projectId: string; taskId?: string; itemId?: string; resultId?: string; attentionId?: string; inbox?: boolean }
 interface ProjectHubProps {
   noteActions: Pick<React.ComponentProps<typeof ProjectWorkingEditor>,'onOpenReceipt'|'onOpenWorkspaceSource'>;
-  onOpenAnalysis?:(projectId:string,groupId?:string)=>void;
   onProjectSchedule?:(key:string,at:number)=>void;
   boardEntry?: ProjectBoardEntry;
   initialProjectTools?: boolean;
@@ -79,29 +78,14 @@ interface ProjectHubProps {
 }
 export function ProjectHub(props: ProjectHubProps) {
   const entry=props.boardEntry;
-  const toolsOpen=document.documentElement.dataset.workbench !== 'desktop' && Boolean(props.initialProjectTools || (entry && !entry.inbox));
+  const toolsOpen=Boolean(props.initialProjectTools || (entry && !entry.inbox));
   const toolEntry=entry?.inbox ? undefined : entry;
-  const inboxTrigger = useRef<HTMLElement | null>(null);
-  function openInboxProject(id?: string,groupId?:string) {
-    if (document.documentElement.dataset.workbench === 'desktop') inboxTrigger.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
-    if(document.documentElement.dataset.workbench === 'desktop' && id && props.onOpenAnalysis){props.onOpenAnalysis(id,groupId);return;}
-    props.onShowTools(true, id);
-  }
-  function returnFromTools(show: boolean, id?: string) {
-    props.onShowTools(show, id);
-    if (show || !(document.documentElement.dataset.workbench === 'desktop')) return;
-    requestAnimationFrame(() => {
-      const trigger = inboxTrigger.current;
-      const fallback = document.querySelector<HTMLElement>('.qi-inbox .qr-inbox-create');
-      (trigger?.isConnected && trigger.checkVisibility() && trigger !== document.body ? trigger : fallback)?.focus({preventScroll: true});
-    });
-  }
   return <>
     <Activity mode={toolsOpen ? 'hidden' : 'visible'}>
-      <AgentInbox initial={entry?.inbox ? entry : undefined} onCreateProject={props.onCreateProject} onOpenNote={props.onOpenNote} onAttention={props.onAttention} onEditProject={props.onEditProject} onTools={openInboxProject}/>
+      <AgentInbox initial={entry?.inbox ? entry : undefined} onCreateProject={props.onCreateProject} onOpenNote={props.onOpenNote} onAttention={props.onAttention} onEditProject={props.onEditProject} onTools={id=>props.onShowTools(true,id)}/>
     </Activity>
     {toolsOpen && <>{!(document.documentElement.dataset.workbench === 'desktop') && <div className="qd-product-legacy-bar"><button type="button" className="qd-link" onClick={()=>props.onShowTools(false)}><Icon name="chevron-left" size={14}/>返回收件箱</button></div>}
-      <ProjectTools key={JSON.stringify(toolEntry)} {...props} onShowTools={returnFromTools} boardEntry={toolEntry}/></>}
+      <ProjectTools key={JSON.stringify(toolEntry)} {...props} boardEntry={toolEntry}/></>}
   </>;
 }
 

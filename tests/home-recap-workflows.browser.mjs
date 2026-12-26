@@ -73,7 +73,7 @@ try{
  await page.route('**/*',r=>new URL(r.request().url()).origin===origin?r.continue():r.abort());
  await at('08:10');
  await installNoteBridge(page,{projectName});
- await page.goto(origin);
+ await page.goto(origin,{timeout:60000});
  const schedule=page.getByRole('region',{name:'日程',exact:true});
  await schedule.waitFor();
  await page.evaluate(replies=>{
@@ -119,8 +119,8 @@ try{
  await at('11:01');
  await writeNote('星舟客户端开发',replies.dispatch.question);
  await select(replies.dispatch.question);
- await button('发送选段到帮你管').click();
- await button('发给 Codex',dialog('发送到帮你管')).click();
+ await button('发送选段到项目').click();
+ await button('发给 Codex',dialog('发送到项目')).click();
  await page.locator('.qd-note-send-receipt').first().waitFor();
  await at('11:07');
  await page.evaluate(async text=>{
@@ -128,11 +128,10 @@ try{
   await window.noteDispatchRuntime.flushRuntime();
  },replies.dispatch.answer);
  await at('13:28');
- await nav('帮你管').click();
+ await nav('项目管理').click();
  await button('打开项目：'+projectName).click();
  const target=page.getByRole('main',{name:'项目空间'});
- const pages=target.getByRole('navigation',{name:'项目空间页面'});
- await pages.getByRole('button',{name:/资料收藏/}).click();
+ await target.getByRole('button',{name:'资料收藏',exact:true}).click();
  await page.getByLabel('添加资料',{exact:true}).click();
  await button('文本').click();
  const add=dialog('添加文本');

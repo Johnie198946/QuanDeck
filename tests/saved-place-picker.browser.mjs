@@ -9,7 +9,7 @@ try {
   page.setDefaultTimeout(7000);
   const btn=(name,where=page)=>where.getByRole('button',{name,exact:typeof name==='string'}).first();
   await page.goto(origin);
-  await btn('帮你管').waitFor();
+  await btn('项目管理').waitFor();
   const saved='月白旅馆：云海温泉一带，露天浴池需核实。\n山亭：云海温泉附近，步行 8 分钟。\n山城旅店：在南山老街附近，位置便利。';
   await page.evaluate(async body=>{
     const {localDataSource:api}=await import('/src/data/repository.ts');
@@ -24,7 +24,7 @@ try {
     localStorage.setItem('quandeck.personal-knowledge.v1',JSON.stringify({schema:1,notes:[note,make('work','工作随记',''),archived],decisions:[]}));
   },saved);
   await page.reload();
-  await btn('帮你管').click();await btn('打开项目：海湾验证').click();await btn(/资料收藏/).click();
+  await btn('项目管理').click();await btn('打开项目：海湾验证').click();await btn(/资料收藏/).click();
   await btn('笔记预览').click();
   const reader=page.locator('.qsc-reader');
   await reader.getByRole('heading',{name:'3 家住宿备选'}).waitFor();

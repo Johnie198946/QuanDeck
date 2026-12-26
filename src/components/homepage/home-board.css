@@ -145,7 +145,7 @@
 @container (max-width: 620px) { .qh-task-record .qh-task-project { display: none; } }
 @container (max-width: 375px) { .qh-task-record .qh-task-date { display: none; } }
 
-html[data-workbench=desktop] dialog[data-home-record-modal] {
+html[data-workbench=desktop] dialog[data-home-record-modal]:not(.qps-task-drawer) {
   position: fixed;
   inset: 0;
   margin: auto;
@@ -158,9 +158,7 @@ html[data-workbench=desktop] dialog[data-home-record-modal] {
   box-shadow: 0 16px 64px rgb(0 0 0 / 14%);
   animation: none;
 }
-html[data-workbench=desktop] dialog.qps-task-drawer[data-home-record-modal] { height: min(80dvh, 740px); }
-html[data-workbench=desktop] dialog.qps-task-drawer[data-home-record-modal][data-wide] { width: min(1000px, calc(100vw - 32px)); }
-html[data-workbench=desktop] dialog[data-home-record-modal]::backdrop { background: rgb(0 0 0 / 30%); }
+html[data-workbench=desktop] dialog[data-home-record-modal]:not(.qps-task-drawer)::backdrop { background: rgb(0 0 0 / 30%); }
 .qh-task-record-actions { margin: 0 0 14px; font-size: 13px; }
 .qh-task-record-actions summary { width: fit-content; cursor: pointer; color: var(--qr-muted); }
 .qh-task-record-actions .qh-task-links, .qh-task-record-actions li {

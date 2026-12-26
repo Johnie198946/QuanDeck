@@ -23,7 +23,7 @@ try {
   await seedNoteAgentSession(page, {aiTitle});
   await page.goto(origin);
   const navigate = name => page.getByRole('navigation', { name: '主导航' }).getByRole('button', { name, exact: true }).click();
-  await navigate('帮你管');
+  await navigate('项目管理');
   const inbox = page.getByRole('main', { name: 'Agent 任务收件箱' });
   await inbox.getByText('还没有发给 Agent 的任务').waitFor();
   await navigate('帮你记');
@@ -48,8 +48,8 @@ try {
   await page.mouse.down();
   await page.mouse.move(points[1].x, points[1].y, { steps: 12 });
   await page.mouse.up();
-  await page.getByRole('button', { name: '发送选段到帮你管' }).click();
-  const send = page.getByRole('dialog', { name: '发送到帮你管' });
+  await page.getByRole('button', { name: '发送选段到项目' }).click();
+  const send = page.getByRole('dialog', { name: '发送到项目' });
   const submit = send.getByRole('button', { name: '发给 Codex', exact: true });
   await submit.waitFor();
   await page.screenshot({ path: path.join(output, 'send.png') });
@@ -65,7 +65,7 @@ try {
       throw Error('一次发送只能创建一个命名请求');
     return tasks[0].id;
   }, {aiTitle, quote});
-  await navigate('帮你管');
+  await navigate('项目管理');
   const task = inbox.getByRole('button').filter({ hasText: aiTitle });
   await task.waitFor();
   await page.screenshot({path:path.join(output, 'created-title.png')});
@@ -240,7 +240,7 @@ try {
   await originalReceipt.locator('.qnr-content').getByText(transfer, {exact:true}).waitFor();
   assert.equal(await originalReceipt.getByText(revised, {exact:true}).count(), 0);
   await receipt.getByRole('button', { name: '关闭回执' }).click();
-  await navigate('帮你管');
+  await navigate('项目管理');
   await task.click();
   await detail.getByText(revised, { exact: true }).filter({visible:true}).first().waitFor();
   // Reading a result from another project must keep the reply on the originating task.
@@ -250,7 +250,7 @@ try {
     return result.projectId;
   });
   await navigate('帮你记');
-  await navigate('帮你管');
+  await navigate('项目管理');
   await task.click();
   await propose.click();
   const deskReply = detail.getByRole('form', { name: '回复成果' });

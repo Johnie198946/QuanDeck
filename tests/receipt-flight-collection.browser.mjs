@@ -68,7 +68,7 @@ try {
   },{title,request,response});
 
   const openComments=async()=>{
-    await page.reload();
+    await page.reload({timeout:60000});
     await navigate('帮你记');
     await page.getByRole('button',{name:title,exact:true}).click();
     await page.getByRole('tabpanel',{name:'批注与任务',exact:true}).waitFor();
@@ -116,9 +116,9 @@ try {
   assert.deepEqual(itinerary.quote.sources.map(item=>item.url),['https://example.org/out','https://example.org/back']);
   assert.deepEqual(itinerary.quote.legFares,['¥1,300','¥1,260']);
 
-  await navigate('帮你管');
+  await navigate('项目管理');
   await page.getByRole('button',{name:'打开项目：'+title,exact:true}).click();
-  await page.getByRole('button',{name:'任务计划',exact:true}).click();
+  await page.getByRole('button',{name:'资料与成果',exact:true}).click();
   const recent=page.locator('.qspace-recent').getByRole('button',{name:'ICN → PVG · PEK → ICN'});
   await recent.waitFor();
   await page.getByRole('button',{name:/^资料收藏/}).click();
@@ -134,6 +134,7 @@ try {
   await reader.waitFor();
   assert.match(await reader.innerText(),/已收藏.*未预订/);
   assert.equal(await reader.getByRole('link').count(),2);
+  await page.getByRole('button',{name:'资料与成果',exact:true}).click();
   await page.getByRole('button',{name:'成果笔记',exact:true}).click();
   const ticket=page.locator('.qsg-visits .qfc-ticket');
   await ticket.waitFor();

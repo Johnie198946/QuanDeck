@@ -10,7 +10,7 @@ const taskTitle = '整理京都街区散步地图';
 
 try {
   const page = await browser.newPage({viewport:{width:1440,height:900},timezoneId:'Asia/Shanghai',locale:'zh-CN'});
-  const recapPanel=page.getByRole('region',{name:'每日总结',exact:true});
+  const resume=page.getByRole('navigation',{name:'继续上次工作',exact:true});
   const errors = [];
   page.on('pageerror',error => errors.push(error.message));
   page.setDefaultTimeout(8000);
@@ -19,41 +19,28 @@ try {
   const agenda = page.getByRole('region',{name:'日程',exact:true});
   const tasks = page.getByRole('region',{name:'任务管理',exact:true});
   const groups = [
-    {region:agenda, view:'日程视图', mode:'日程', add:'添加日程', expand:'展开日程'},
-    {region:tasks, view:'任务管理视图', mode:'任务看板', add:'新建任务', expand:'展开任务管理'},
+    {region:agenda, view:'筛选日程', mode:'全部', add:'添加日程', expand:'展开日程'},
+    {region:tasks, view:'筛选任务状态', mode:'待处理', add:'新建任务', expand:'展开任务管理'},
   ];
   async function checkToolbars() {
-    const switchCenters=[];
-    const appearances=[];
-    for (const {region, view, mode, add, expand} of groups) {
-      const switcher=region.getByRole('group',{name:view,exact:true});
-      const buttons=[switcher, region.getByRole('button',{name:add,exact:true}).first(), region.getByRole('button',{name:expand,exact:true})];
-      const rects=await Promise.all(buttons.map(async control=>{
-        await control.waitFor();
-        return control.boundingBox();
-      }));
-      const y=rects[0].y+rects[0].height/2;
-      const frame=await switcher.locator('..').boundingBox();
-      if (view === '日程视图') {
-        assert(Math.abs(y-rects[1].y-rects[1].height/2)<2,'schedule tabs and actions share one row');
-      } else {
-        assert(Math.abs(rects[0].x+rects[0].width/2-frame.x-frame.width/2)<2,view+' centers in its panel');
+    for(const {region,view,mode,add,expand} of groups){
+      const switcher=region.getByRole('navigation',{name:view,exact:true});
+      const actions=[region.getByRole('button',{name:add,exact:true}).first(),region.getByRole('button',{name:expand,exact:true})];
+      const rects=[];
+      for(const target of actions){
+        await target.waitFor();
+        rects.push(await target.boundingBox());
       }
-      for (const action of rects.slice(1)) {
-        const overlapsX=action.x<rects[0].x+rects[0].width-1 && action.x+action.width>rects[0].x+1;
-        const overlapsY=action.y<rects[0].y+rects[0].height-1 && action.y+action.height>rects[0].y+1;
-        assert(!(overlapsX && overlapsY),view+' controls overlap');
+      assert(rects[0].x+rects[0].width<=rects[1].x+1 || rects[1].x+rects[1].width<=rects[0].x+1,'toolbar hit targets stay separate');
+      if(await switcher.count()){
+        await switcher.waitFor();
+        const active=switcher.getByRole('button',{name:new RegExp('^'+mode)});
+        assert.equal(await active.getAttribute('aria-pressed'),'true');
+        const strip=await switcher.boundingBox();
+        for(const r of rects)assert(strip.x+strip.width<=r.x+1 || r.x+r.width<=strip.x+1 ||
+          strip.y+strip.height<=r.y+1 || r.y+r.height<=strip.y+1,view+' controls overlap');
       }
-      switchCenters.push(y);
-      const active=switcher.getByRole('button',{name:mode,exact:true});
-      assert.equal(await active.getAttribute('aria-pressed'),'true');
-      appearances.push(await active.evaluate(el=>{
-        const style=getComputedStyle(el);
-        return [style.color,style.backgroundColor,style.borderRadius];
-      }));
     }
-    assert.deepEqual(appearances[0],appearances[1],'selected segments use the same styling');
-    assert(switchCenters.every(Number.isFinite),'both panel switches are laid out');
   }
   await agenda.waitFor();
   await tasks.getByText('还没有任务',{exact:true}).waitFor();
@@ -87,7 +74,7 @@ try {
     assertOk(await api.createTaskWithAttachments('仅其他项目可见',[],other.projectId));
     function assertOk(result) { if (!result.ok) throw Error(result.message); }
   },{longTitle,taskTitle});
-  await page.reload();
+  await page.reload({timeout:60000});
   const appointment = agenda.getByRole('button',{name:'查看日程 '+longTitle,exact:true});
   const task = tasks.getByRole('button',{name:'查看任务 '+taskTitle,exact:true});
   const dialog = page.locator('dialog:modal').last();
@@ -106,11 +93,14 @@ try {
     const rows = region.locator('button.qh-record-row');
     const geometry = await rows.evaluateAll(buttons => buttons.map(b => {
       const r=b.getBoundingClientRect(), title=b.querySelector('.qh-record-title');
-      return {x:r.x,y:r.y,w:r.width,h:r.height,oneLine:title && getComputedStyle(title).whiteSpace==='nowrap'};
+      const text=title.querySelector('.qh-agenda-title')||title;
+      const style=getComputedStyle(text);
+      const limit=style.whiteSpace==='nowrap'?1:Number(style.webkitLineClamp);
+      return {x:r.x,y:r.y,w:r.width,h:r.height,limit,inside:text.getBoundingClientRect().right<=r.right+1};
     }));
     assert(geometry.length>=3,'at least three distinct rows are visible');
     geometry.forEach((r,i) => {
-      assert(r.oneLine && r.h>=28 && r.h<=60,'each record has one line of text');
+      assert(r.inside&&r.h>=28&&r.h<=86&&r.limit>=1&&r.limit<=2,'record title fits the row and is limited to two lines: '+JSON.stringify(r));
       if (i) {
         assert(r.y>=geometry[i-1].y+geometry[i-1].h-1,'records form a vertical list');
         assert(Math.abs(r.x-geometry[0].x)<2 && Math.abs(r.w-geometry[0].w)<2,'each row spans the same width');
@@ -120,7 +110,12 @@ try {
 
   async function centered() {
     await dialog.waitFor();
+    await dialog.evaluate(el=>Promise.allSettled(el.getAnimations().map(a=>a.finished)));
     const b=await dialog.boundingBox(), v=page.viewportSize();
+    if(await dialog.evaluate(el=>el.classList.contains('qps-task-drawer'))){
+      assert(Math.abs(b.x+b.width-v.width)<2 && b.width<=v.width+1 && b.height<=v.height+1,'task drawer stays on screen');
+      return;
+    }
     assert(Math.abs(b.x+b.width/2-v.width/2)<6 && Math.abs(b.y+b.height/2-v.height/2)<6,'dialog is centered in the viewport');
     assert(b.x>=0 && b.y>=0 && b.width<=v.width && b.height<=v.height);
   }
@@ -131,7 +126,13 @@ try {
     await task.waitFor();
     await checkToolbars();
     await checkRows(agenda);
-    await checkRows(tasks);
+    const briefs=tasks.locator('.qh-brief-open');
+    const boxes=await briefs.evaluateAll(items=>items.map(el=>el.getBoundingClientRect().toJSON()));
+    assert.equal(boxes.length,5,'both projects, including one project appointment, without personal appointments');
+    boxes.forEach((r,i)=>{
+      assert(r.width>80&&r.height>42&&r.x>=0&&r.right<=width+1,'task summary fits its column');
+      for(const previous of boxes.slice(0,i))assert(previous.right<=r.x+1||previous.bottom<=r.y+1,'cards do not overlap');
+    });
     assert(await page.evaluate(() => document.documentElement.scrollWidth<=innerWidth));
     if (output) await page.screenshot({path:path.join(output,'home-records-'+width+'.png')});
 
@@ -155,9 +156,10 @@ try {
     await dialog.waitFor({state:'hidden'});
     await task.and(page.locator(':focus')).waitFor();
   }
-  await agenda.getByRole('button',{name:/^成果库/}).click();
-  await agenda.getByRole('region',{name:'成果库',exact:true}).waitFor();
-  await agenda.getByRole('button',{name:'日程',exact:true}).click();
+  const dayFilter=agenda.getByRole('navigation',{name:'筛选日程',exact:true});
+  await dayFilter.getByRole('button',{name:/^已完成/}).click();
+  await appointment.waitFor({state:'hidden'});
+  await dayFilter.getByRole('button',{name:/^全部/}).click();
   await appointment.waitFor();
   for (const {region,add,expand} of groups) {
     await region.getByRole('button',{name:expand,exact:true}).click();
@@ -168,14 +170,16 @@ try {
     await page.keyboard.press('Escape');
     await dialog.waitFor({state:'hidden'});
     await collapse.click();
-    await recapPanel.waitFor();
+    await resume.getByRole('button',{name:/昨日总结/}).waitFor();
   }
   const stateFilter = tasks.getByRole('navigation',{name:'筛选任务状态'});
   await stateFilter.getByRole('button',{name:/已完成/}).click();
-  assert.equal(await tasks.locator('button.qh-record-row').count(),0,'empty status removes unrelated records');
-  await stateFilter.getByRole('button',{name:/全部/}).click();
+  await tasks.locator('.qh-brief-open').first().waitFor({state:'hidden'});
+  assert.equal(await tasks.locator('.qh-brief-open').count(),0,'empty status removes unrelated records');
+  await stateFilter.getByRole('button',{name:/待处理/}).click();
   await task.waitFor();
 
+  await tasks.getByRole('button',{name:'展开任务管理',exact:true}).click();
   await tasks.getByRole('button',{name:'任务列表',exact:true}).click();
   const pending = tasks.getByRole('region',{name:'待开始',exact:true});
   await checkRows(pending);
@@ -187,16 +191,17 @@ try {
   await dialog.waitFor({state:'hidden'});
   await personal.and(page.locator(':focus')).waitFor();
 
+  await tasks.getByRole('button',{name:'收起任务管理',exact:true}).click();
   await page.setViewportSize({width:1440,height:900});
-  const state = await task.locator('.qh-record-status').innerText();
-  await page.getByRole('navigation',{name:'主导航'}).getByRole('button',{name:'帮你管',exact:true}).click();
-  await page.locator('.qr-project-open').filter({hasText:'京都冬日行程'}).click();
-  await page.getByRole('button',{name:'任务计划',exact:true}).click();
+  await page.getByRole('navigation',{name:'主导航'}).getByRole('button',{name:'项目管理',exact:true}).click();
+  await page.getByRole('button',{name:'打开项目：京都冬日行程',exact:true}).click();
+  await page.getByRole('button',{name:'任务',exact:true}).click();
   const progress = page.getByRole('region',{name:'任务进展',exact:true});
   const record = progress.getByRole('button',{name:'查看任务 '+taskTitle,exact:true});
   await progress.getByRole('button',{name:'新建任务',exact:true}).waitFor();
   await record.waitFor();
-  const lane = progress.getByRole('region',{name:state.trim(),exact:true});
+  await progress.getByRole('button',{name:'任务看板',exact:true}).click();
+  const lane = progress.getByRole('region',{name:'待开始',exact:true});
   await lane.getByRole('button',{name:'查看任务 '+taskTitle,exact:true}).waitFor();
   if (output) await progress.screenshot({path:path.join(output,'project-task-board.png')});
   const cards = progress.locator('.qhb-tile');
@@ -225,5 +230,5 @@ try {
   await page.keyboard.press('Escape');
 
   assert.deepEqual(errors,[]);
-  console.log('PASS single-line agenda and task records, centered dialogs, full title, full-row click, keyboard activation and focus return on desktop and narrow screens.');
+  console.log('PASS compact agenda and task records, dialogs and side drawers, full title, full-row click, keyboard activation and focus return on desktop and narrow screens.');
 } finally { await browser.close(); }

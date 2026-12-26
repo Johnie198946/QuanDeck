@@ -23,11 +23,11 @@ try {
       createdAt:new Date(Date.UTC(2026,6,1,10,0,3-i)).toISOString(),project:{id:project.projectId,name}}));
     await mutateKnowledge(library=>library.notes.push(note));
   },{placeTitles,name});
-  await page.reload();
-  await nav.getByRole('button',{name:'帮你管',exact:true}).click();
+  await page.reload({timeout:60000});
+  await nav.getByRole('button',{name:'项目管理',exact:true}).click();
   await page.getByRole('button',{name:'打开项目：'+name,exact:true}).click();
   const project=page.getByRole('main',{name:'项目空间'});
-  const guide=project.getByRole('button',{name:'成果笔记',exact:true});
+  const guide=project.getByRole('button',{name:'行程攻略',exact:true});
   await guide.click();
   const planner=page.getByLabel('旅行攻略编辑器',{exact:true}).filter({visible:true});
   const third=planner.getByRole('button',{name:/第三站展馆.*详情/});
@@ -61,7 +61,8 @@ try {
   await waitUntilReachable(third,'a real wheel gesture over the embedded planner reveals the third idea');
   await third.click();
   await planner.getByText('我的收藏 第三站展馆',{exact:true}).waitFor();
-  await project.getByRole('button',{name:'任务计划',exact:true}).click();
+  await project.getByRole('button',{name:'任务',exact:true}).click();
+  await project.getByRole('button',{name:'资料与成果',exact:true}).click();
   await guide.click();
   const wanted=planner.getByRole('tab',{name:'想去',exact:true});
   await wanted.click();
@@ -84,6 +85,7 @@ try {
   await query.fill(name);
   await query.press('Enter');
   await page.getByRole('list',{name:'查找结果'}).getByRole('button').filter({has:page.getByText(name,{exact:true})}).click();
+  await project.getByRole('button',{name:'项目对话',exact:true}).click();
   await page.getByRole('button',{name:'打开项目收藏'}).click();
   await page.getByRole('tab',{name:'旅行攻略',exact:true}).click();
   await planner.getByRole('tab',{name:'想去',exact:true}).click();

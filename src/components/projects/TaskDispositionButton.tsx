@@ -9,17 +9,17 @@ import './task-disposition.css';
 
 type Target={snapshot:Snapshot;taskId:string;action:TaskDisposition;onSaved?:()=>void};
 const labels={complete:'完成任务',discard:'废止任务',reopen:'重新打开'};
-export function TaskDispositionButton({snapshot,taskId,action='discard',onSaved,disabled}:Omit<Target,'action'>&{
-  action?:TaskDisposition;disabled?:boolean;
+export function TaskDispositionButton({snapshot,taskId,action='discard',onSaved,disabled,compact=false}:Omit<Target,'action'>&{
+  action?:TaskDisposition;disabled?:boolean;compact?:boolean;
 }){
   const [target,review]=useState<Target>();
   const task=snapshot.tasks[taskId];
   if(!target&&!canSettleTask(snapshot,taskId,action))return null;
   const label=labels[action];
   return <>
-    <button type="button" disabled={disabled||!!target} className="qd-task-dispose" data-action={action}
+    <button type="button" disabled={disabled||!!target} className="qd-task-dispose" data-action={action} data-compact={compact||undefined}
       title={label} aria-haspopup="dialog" aria-label={label+' · '+task.title} onClick={()=>review({snapshot,taskId,action,onSaved})}>
-      <Icon name={action==='discard'?'x-circle':action==='reopen'?'reply':'check-circle'} size={14}/>{action==='discard'?'废止':label}
+      {compact?<Icon name="check" size={13}/>:<><Icon name={action==='discard'?'x-circle':action==='reopen'?'reply':'check-circle'} size={14}/>{action==='discard'?'废止':label}</>}
     </button>
     {target&&<TaskDispositionDialog {...target} onClose={()=>review(undefined)}/>}
   </>;

@@ -30,6 +30,7 @@ export function ProjectSubprojects({snapshot,initial,openTask,openNote,notes,chi
   const [selected,select]=useState(()=>initial?.startsWith('task:')?snapshot.tasks[initial.slice(5)]?.subprojectId:initial);
   const [draft,edit]=useState<Draft>();
   const [manage,setManage]=useState(false);
+  const [showActions,show]=useState(initial!==undefined);
   const [busy,setBusy]=useState(false);
   const [error,setError]=useState('');
   const pending=useRef(false);
@@ -183,9 +184,13 @@ export function ProjectSubprojects({snapshot,initial,openTask,openNote,notes,chi
   const completed=loose.filter(row=>row.done).length+groups.reduce((n,g)=>n+g.done,0);
   return <><section ref={anchor} aria-label="子项目" className="qsub">
     <header>
-      <h2><Icon name="folder" size={19}/>子项目 {groups.length>0&&<small>{groups.length}</small>}</h2>
+      {groups.length?<h2><Icon name="folder" size={19}/>子项目 <small>{groups.length}</small></h2>:
+        <button className="qsub-reveal" type="button" aria-expanded={showActions}
+          onClick={()=>show(!showActions)}><Icon name={showActions?'chevron-down':'chevron-right'} size={14}/>子项目</button>}
+      {(groups.length>0||showActions)&&<>
       <button type="button" disabled={busy} onClick={()=>start(snapshot)}><Icon name="ask-ai" size={15}/>拆子项目</button>
       <button type="button" disabled={busy} onClick={()=>edit({mode:'add',value:''})}><Icon name="plus" size={15}/>新建子项目</button>
+      </>}
     </header>
     <OutlineInbox projects={[snapshot]}/>
     <ReviewSplitTasks snapshot={snapshot} openNote={openNote}/>

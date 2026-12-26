@@ -33,4 +33,4 @@
 .qnf-footer button:disabled {background:#e8eae5;color:#6f736a}
 .qnf-error {font-size:13px;color:#ad342d;margin-top:10px}
 .qnf-dialog.qnf-creating {width:min(840px,calc(100vw - 32px))}
-.qnf-creating .qp-question-layout {min-height:min(420px,70dvh)}
+.qnf-creating .qp-quick form {margin-block:0 24px}

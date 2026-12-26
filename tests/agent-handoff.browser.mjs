@@ -25,10 +25,9 @@ async function check(agentCount) {
       const r=await runtime.createTaskWithAttachments(title,[],project.project.id);
       if (!r.ok) throw Error(r.message);
     },name);
-    await button(nav,'帮你管').click();
-    const entry=page.locator('.qr-project-open').filter({hasText:projectName});
-    if (await entry.isVisible()) await entry.click();
-    await button(page,'任务计划').click();
+    await button(nav,'项目管理').click();
+    await button(page,'打开项目：'+projectName).click();
+    await button(page.getByRole('navigation',{name:'项目空间页面'}),'任务').click();
     const progress=page.getByRole('region',{name:'任务进展',exact:true});
     await button(progress,'查看任务 '+name).click();
     const drawer=page.locator('dialog.qps-task-drawer');

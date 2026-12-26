@@ -74,10 +74,10 @@ try {
     }]});
     await saveTripPlan(projectId,name,trip);
   },{name,from,to});
-  await page.reload();
-  await nav.getByRole('button',{name:'帮你管',exact:true}).click();
+  await page.reload({timeout:60000});
+  await nav.getByRole('button',{name:'项目管理',exact:true}).click();
   await page.getByRole('button',{name:'打开项目：'+name,exact:true}).click();
-  await page.getByRole('button',{name:'成果笔记',exact:true}).click();
+  await page.getByRole('button',{name:'行程攻略',exact:true}).click();
 
   const editor = page.getByLabel('旅行攻略编辑器',{exact:true});
   const card = editor.getByRole('region',{name:'驾车路线',exact:true});

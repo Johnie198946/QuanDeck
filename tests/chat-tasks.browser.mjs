@@ -34,8 +34,8 @@ const appointments=()=>page.evaluate(async key=>{
 },key);
 async function dispatch(line,mode){
   await editor.getByText(line,{exact:true}).click({clickCount:3});
-  await button('发送选段到帮你管').click();
-  const form=dialog('发送到帮你管');
+  await button('发送选段到项目').click();
+  const form=dialog('发送到项目');
   if(mode==='仅保存任务')await form.getByLabel('交给谁').selectOption('');
   await button(mode,form).click();
   await form.waitFor({state:'detached'});

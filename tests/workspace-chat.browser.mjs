@@ -413,8 +413,8 @@ try{
     ['任务管理','[data-panel-focus=projects]'],['任务看板','button[aria-label=任务看板][aria-pressed=true]'],
     ['甘特图','button[aria-label=甘特图][aria-pressed=true]'],['昨日总结','.qh-return'],
     ['成果库','[data-panel-focus=schedule]'],['工作汇报','.qr-report'],
-    ['笔记库','.qr-library-page'],['我的项目','.qr-inbox-directory'],
-    ['收件箱','.qi-inbox'],['帮你想','main[aria-label="帮你想"]'],
+    ['笔记库','.qr-library-page'],['我的项目','.qdesk'],
+    ['收件箱','.qdesk-choices button[aria-pressed=true]:has-text("等我处理")'],['帮你想','main[aria-label="帮你想"]'],
     ['帮你盯','.qd-product-monitor'],['帮你找','.qd-knowledge-search'],
   ]){
     step('route '+label);await openTool(label);

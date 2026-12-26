@@ -35,7 +35,7 @@ export function useDockMotion() {
       let moving = false, growth = 0;
       for (const tile of tiles) {
         if (stepDock(tile, elapsed)) moving = true;
-        const { scale, inverse, shift, space } = dockTransform(tile.lift, tile.height);
+        const { scale, inverse, shift, space } = dockTransform(tile.lift * (tile.node.matches('nav button,.qd-rail-report,.qr-rail-new') ? .24 : 1), tile.height);
         const style = tile.node.style;
         style.setProperty('--dock-scale', String(scale));
         style.setProperty('--dock-reverse', String(inverse));

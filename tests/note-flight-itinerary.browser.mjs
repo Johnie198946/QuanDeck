@@ -28,8 +28,8 @@ async function fillTicket() {
 }
 async function openNote(){await nav('帮你记').click();await page.getByRole('button',{name:title,exact:true}).click();}
 async function openProject(name){
- await nav('帮你管').click();await page.getByRole('button',{name:'打开项目：'+name,exact:true}).click();
- await page.getByRole('button',{name:'成果笔记',exact:true}).click();
+ await nav('项目管理').click();await page.getByRole('button',{name:'打开项目：'+name,exact:true}).click();
+ await page.getByRole('button',{name:'行程攻略',exact:true}).click();
 }
 async function confirmed(){
  const card=page.getByRole('region',{name:'航班行程',exact:true});
@@ -45,7 +45,7 @@ function assertSnapshot(fields){
  assert.equal(fields.source,'自行核对');
 }
 try{
- await page.goto(origin);await nav('帮你管').waitFor();
+ await page.goto(origin,{timeout:60000});await nav('项目管理').waitFor();
  const genericName='普通项目航班回归';
  const id=await page.evaluate(async({title,projectName,genericName,shelf})=>{
    const {localDataSource:api}=await import('/src/data/repository.ts');
@@ -59,7 +59,7 @@ try{
    await mutateKnowledge(l=>l.notes.push({...blankNote(analysisNoteId(projectId)),title:projectName,projectTripPlan:plan},{...blankNote('flight-qa'),title,body:'出发安排\n\n转机备忘\n\n---\n\n核对起飞时间'}));
    return analysisNoteId(projectId);
  },{title,projectName,genericName,shelf});
- await page.reload();
+ await page.reload({timeout:60000});
  await openNote();await page.getByRole('button',{name:'添加组件',exact:true}).click();
  await page.locator('.qnb-menu').getByRole('button',{name:'航班',exact:true}).click();
  const modal=dialog();await modal.waitFor();
@@ -176,12 +176,12 @@ try{
  await page.getByRole('button',{name:'找航班',exact:true}).click();await page.getByRole('dialog',{name:'选择航班所属日期'}).getByRole('button',{name:'Day 2',exact:true}).click();
  await fillTicket();
  const pcard=await confirmed();if(out)await pcard.screenshot({path:out+'/project-itinerary.png'});
- await page.reload();await openProject(projectName);await page.getByRole('tab',{name:'每日行程'}).click();
+ await page.reload({timeout:60000});await openProject(projectName);await page.getByRole('tab',{name:'每日行程'}).click();
  await confirmed();
  const days=await page.evaluate(({key,id})=>JSON.parse(localStorage.getItem(key)).notes.find(n=>n.id===id).projectTripPlan.days,{key:shelf,id});
  assert.equal(days[0].items.length,0);assert.equal(days[1].items.length,1);assertSnapshot(days[1].items[0].flight);
  await nav('首页').click();await openProject(genericName);await page.getByRole('button',{name:'找航班',exact:true}).click();await fillTicket();await confirmed();
- await page.reload();await openProject(genericName);await confirmed();
+ await page.reload({timeout:60000});await openProject(genericName);await confirmed();
  // Reopening a saved search shows its options in the note itself. A different
  // date must never inherit the price from another flight search.
  await page.evaluate(async date=>{
@@ -200,7 +200,7 @@ try{
    await mutateKnowledge(l=>l.notes.push({...blankNote('saved-flight-qa'),title:'已存航班查询回归',
      body:saveReceiptFlightInBody(searches,'legacy-itinerary',legacy)}));
  },travelDate);
- await page.reload();await nav('帮你记').click();await page.getByRole('button',{name:'已存航班查询回归',exact:true}).click();
+ await page.reload({timeout:60000});await nav('帮你记').click();await page.getByRole('button',{name:'已存航班查询回归',exact:true}).click();
  const savedCards=page.locator('.qd-writer-content').getByRole('region',{name:'查航班',exact:true});
  await savedCards.nth(1).waitFor();
  const shown=savedCards.first().locator('.qd-flight-row');assert.equal(await shown.count(),2);

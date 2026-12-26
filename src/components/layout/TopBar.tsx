@@ -14,9 +14,9 @@ export type MainPage = 'home' | 'notes' | 'ideas' | 'projects' | 'monitor' | 'se
 
 const navigation: { page: MainPage; label: string; icon: IconName }[] = [
   { page: 'home', label: '首页', icon: 'home' },
+  { page: 'projects', label: '项目管理', icon: 'folder' },
   { page: 'notes', label: '帮你记', icon: 'pencil' },
   { page: 'ideas', label: '帮你想', icon: 'bulb' },
-  { page: 'projects', label: '帮你管', icon: 'check-square' },
   { page: 'monitor', label: '帮你盯', icon: 'clock' },
   { page: 'search', label: '帮你找', icon: 'search' },
 ];

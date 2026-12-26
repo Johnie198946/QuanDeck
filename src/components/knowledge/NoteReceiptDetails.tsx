@@ -258,11 +258,11 @@ export function NoteReceiptDetails({ row, expanded, unread, project, message, in
       {workingBody!==undefined && <details className="qnr-origin"><summary>查看 Agent 原文</summary><pre>{originalBody}</pre></details>}
       <CaptureReceiptSections.Provider value={collectible}>{row.entry && project ? selection && 'target' in selection ? <>{workingBody!==undefined && <div className="qnr-content"><ResultContent text={workingBody}/></div>}<TravelReceiptContent reply={row} body={workingBody ?? originalBody} edited={workingBody!==undefined && workingBody!==originalBody}>{null}</TravelReceiptContent><InlineResultReview snapshot={project} entry={row.entry} taskId={row.taskId}/></> : <NoteDelivery receipt={row} workingBody={workingBody} project={project} taskId={row.taskId} entry={row.entry} message={message} confirmResult onOpenTask={onOpen}/> : <ReceiptMessage row={row} project={project} workingBody={workingBody}/>}</CaptureReceiptSections.Provider>
       {canRespond && <ActivityReply key={row.id} session={requestSession} snapshot={project} onOpen={()=>onOpen(row)}
-        projectDialog confirmTask sourceLabel="在帮你管中查看请求"/>}
+        projectDialog confirmTask sourceLabel="在项目管理中查看请求"/>}
       {row.kind !== '成果' && <footer className="qnr-footer">
         {reply && project && status==='待确认' && <TaskReplyActions project={project} taskId={row.taskId} itemId={row.itemId} reply={reply} surface="receipt"/>}
         {(row.blockedSessionId || row.kind==='提醒') && <button className="qd-link qnr-source-link" type="button" onClick={() => onOpen(row)}>
-          {row.blockedSessionId ? '在帮你管中查看任务' : '处理提醒'} <Icon name="external" size={12}/>
+          {row.blockedSessionId ? '在项目管理中查看任务' : '处理提醒'} <Icon name="external" size={12}/>
         </button>}
       </footer>}
   </NoteResultCard>;

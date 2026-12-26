@@ -170,7 +170,7 @@ export function HomeBoard({projects,notes,cards,digest,mode,project,setProject,s
       {!desktop && <button type="button" className="qhb-new" onClick={()=>onCreateTask(projectFilter && projectFilter!=='personal' ? projectFilter : undefined)}><Icon name="plus" size={14}/>新建任务</button>}
     </div>}
     {digest?<ProjectBriefs cards={cards} digest={digest} openCard={openCard}/>:noMatches ? <div className="qhb-empty"><span>没有找到符合条件的任务</span><button type="button" onClick={reset}>清除筛选</button></div> :
-    mode==='list' ? <HomeWorkList cards={visible} projects={projects} showEmpty={!hasFilters} openCard={openCard} openProject={actions.onOpenProject} openStep={actions.onOpenBoardTask} createProject={onCreateProject}/> :
+    mode==='list' ? <HomeWorkList scoped={!!scopeProjectId} cards={visible} projects={projects} showEmpty={!hasFilters} openCard={openCard} openProject={actions.onOpenProject} openStep={actions.onOpenBoardTask} createProject={onCreateProject}/> :
     desktop && !expanded && !projectBoard ? <>
       <nav className="qh-task-status-filters" aria-label="筛选任务状态">
         <button type="button" aria-pressed={status==='all'} onClick={()=>setStatus('all')}>全部 <small>{visible.length}</small></button>

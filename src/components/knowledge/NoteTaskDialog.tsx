@@ -405,8 +405,8 @@ export function NoteTaskDialog({ source, onDispatched, onOpenTask, onClose }: { 
       if (result.ok && (analyzeOnArrival || result.dispatchMode !== 'conflict')) {
         let acknowledgement = agentId ? '任务已保存，等待执行回执。' : '仅保存任务，尚未派发。';
         if (agentId && (result.deferred || result.dispatchMode === 'split' || result.dispatchMode === 'joined' || result.dispatchMode === 'existing')) acknowledgement = message;
-        if (analyzeOnArrival) acknowledgement = scheduleLater ? '已安排任务，正在准备项目分析。' : '任务已保存，项目分析会出现在帮你管。';
-        if (manual) acknowledgement='已记到帮你管，由我完成。';
+        if (analyzeOnArrival) acknowledgement = scheduleLater ? '已安排任务，正在准备项目分析。' : '任务已保存，可在项目管理中查看分析。';
+        if (manual) acknowledgement='已加入项目，由我完成。';
         let acknowledged = false;
         if (agentId && !analyzeOnArrival && !result.deferred && 'sessionId' in result && typeof result.sessionId === 'string') {
           const projects = await api.listProjects().catch(() => []);
@@ -422,7 +422,7 @@ export function NoteTaskDialog({ source, onDispatched, onOpenTask, onClose }: { 
         setSent({projectId:id,taskId:result.taskId,title:result.ok ? '需要确认分工' : '派发需要处理',
           retryable:'retryable' in result && result.retryable === true,message});
       }
-      void refreshProjects().catch(() => toast('任务记录刷新失败，请重新打开帮你管查看。','error'));
+      void refreshProjects().catch(() => toast('任务记录刷新失败，请重新打开项目管理查看。','error'));
     } catch (cause) { dialog.current?.showModal(); setError(planning?outlineFailure(cause):cause instanceof Error ? cause.message : '未收到保存结果，请重试'); }
     finally { pending.current = false; setBusy(false); }
   }
@@ -536,7 +536,7 @@ export function NoteTaskDialog({ source, onDispatched, onOpenTask, onClose }: { 
       <header>
         {parallel&&!sent&&<button type="button" className="qd-parallel-dismiss" disabled={busy} aria-label={agentChoice===undefined?"恢复自动安排":"返回任务"} onClick={chooseSingle}>
           <Icon name="chevron-left" size={19}/></button>}
-        <h2 id="note-task-title">{sent?.title || (parallel?'并行分工':'发送到帮你管')}</h2>
+        <h2 id="note-task-title">{sent?.title || (parallel?'并行分工':'发送到项目')}</h2>
         <button data-qd-dismiss type="button" className="qd-icon-btn qd-mobile-close" disabled={busy} aria-label="关闭" onClick={onClose}><Icon name="close" size={18}/></button></header>
       <div className="qd-note-send-scroll">
       {(continuing||sent||parallel||compact)&&quote}
@@ -551,7 +551,7 @@ export function NoteTaskDialog({ source, onDispatched, onOpenTask, onClose }: { 
           </button>)}
         </div>}
         {!parallel && routing}
-        {planning && <small className="qd-method-hint">只拆本次内容。可以追问、改分工，确认后才加入帮你管。</small>}
+        {planning && <small className="qd-method-hint">只拆本次内容。可以追问、改分工，确认后才加入项目。</small>}
         {parallel && <>
           <ParallelPlanEditor agents={available} plan={parallel} change={setDraftPlan} busy={busy}/>
           <details className="qf-routing qf-routing-summary" open={creating||!projectId||undefined}>

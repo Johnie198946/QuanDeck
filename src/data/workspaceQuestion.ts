@@ -14,7 +14,7 @@ import { projectRegister, type ProjectRegisterNode } from './projections/project
 import { monitorActivity } from './monitorActivity';
 import type { Snapshot } from './types';
 
-export const areas = { notes:'帮你记', ideas:'帮你想', projects:'帮你管', monitor:'帮你盯', home:'首页', search:'帮你找' } as const;
+export const areas = { notes:'帮你记', ideas:'帮你想', projects:'项目管理', monitor:'帮你盯', home:'首页', search:'帮你找' } as const;
 export type WorkspaceArea = keyof typeof areas;
 export type WorkspaceTarget =
   | {page:'notes'; id:string; selection?:NoteSelection; todoId?:string; answerId?:string}
@@ -86,7 +86,7 @@ function requestedArea(question:string):WorkspaceArea|undefined {
   if (/首页|日程|甘特图|待办|今天.{0,9}(?:安排|要做|要忙|做什么)|成果库/u.test(question)) return 'home';
   if (/帮你想|画布|方法模[板版]|工作流模[板版]|灵感逻辑|我的灵感/u.test(question)) return 'ideas';
   if (/帮你记|我的笔记|我.{0,3}(?:写了|记了)几|笔记[里中]|多少(?:篇|条)笔记/u.test(question)) return 'notes';
-  if (/帮你管|我的项目|项目进展|项目.*(?:任务|进行|进度)|任务.*(?:进度|状态)|(?:我|有|查|哪些|多少).{0,7}(?:项目|任务)/u.test(question)) return 'projects';
+  if (/帮你管|项目管理|我的项目|项目进展|项目.*(?:任务|进行|进度)|任务.*(?:进度|状态)|(?:我|有|查|哪些|多少).{0,7}(?:项目|任务)/u.test(question)) return 'projects';
   if (/工作台|QuanDeck.*(?:查|记录)/iu.test(question)) return 'search';
 }
 

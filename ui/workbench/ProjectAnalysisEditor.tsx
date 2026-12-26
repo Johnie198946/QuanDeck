@@ -172,7 +172,7 @@ export const ProjectAnalysisEditor = forwardRef<ProjectAnalysisEditorHandle, Pro
       event.preventDefault(); event.stopPropagation(); showMenu(selected, selected, true);
     }}
     onPointerDownCapture={event => {
-      if (event.target instanceof Element && event.target.closest('button[aria-label="发送选段到帮你管"]')) {
+      if (event.target instanceof Element && event.target.closest('button[aria-label="发送选段到项目"]')) {
         pressedSelection.current = selection();
         event.preventDefault();
       }
@@ -182,7 +182,7 @@ export const ProjectAnalysisEditor = forwardRef<ProjectAnalysisEditorHandle, Pro
       if (heading && !event.ctrlKey && !event.metaKey && !event.shiftKey && (window.getSelection()?.isCollapsed ?? true)) {
         event.preventDefault(); event.stopPropagation(); startSection(heading); return;
       }
-      const plane = event.target instanceof Element && event.target.closest('button[aria-label="发送选段到帮你管"]');
+      const plane = event.target instanceof Element && event.target.closest('button[aria-label="发送选段到项目"]');
       if (!plane) return;
       event.preventDefault(); event.stopPropagation();
       const selected = selection() ?? pressedSelection.current;

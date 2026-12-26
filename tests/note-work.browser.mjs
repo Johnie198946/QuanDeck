@@ -325,7 +325,7 @@ try{
   await line.click();
   await page.keyboard.press('Meta+ArrowLeft');
   await page.keyboard.press('Meta+Shift+ArrowRight');
-  await button('发送选段到帮你管').click();
+  await button('发送选段到项目').click();
   const send=page.locator('dialog.qd-note-send');
   await send.waitFor();
   const project=send.locator('#qd-note-destination');

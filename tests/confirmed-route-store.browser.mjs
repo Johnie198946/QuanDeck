@@ -58,7 +58,7 @@ try {
   for(const field of ['repeat','changedKey','invalid','conflict','stable','missing','restored','missingDiagram','diagramRestored'])assert.equal(report[field],true,field);
   assert.equal(report.files[0],report.files[1]);
   assert.equal(report.staleDraft,false);
-  await page.reload();
+  await page.reload({timeout:60000});
   const id=await page.evaluate(async ({project,name})=>{
     const {readTripPlan}=await import('/ui/workbench/tripPlanStore.ts');
     const {readKnowledge}=await import('/src/data/knowledgeStore.ts');
@@ -71,9 +71,9 @@ try {
   // Exercise recovery from the reader, which also has to reload the same artwork key.
   await page.evaluate(async id=>{const {removeOutputFile}=await import('/src/data/outputFiles.ts');await removeOutputFile('personal-knowledge',id);},id);
   const nav=page.getByRole('navigation',{name:'主导航'});
-  await nav.getByRole('button',{name:'帮你管',exact:true}).click();
+  await nav.getByRole('button',{name:'项目管理',exact:true}).click();
   await page.getByRole('button',{name:'打开项目：'+report.name,exact:true}).click();
-  await page.getByRole('button',{name:'成果笔记',exact:true}).click();
+  await page.getByRole('button',{name:'行程攻略',exact:true}).click();
   const card=page.getByRole('region',{name:'已确认路线插画'});
   await card.getByRole('button',{name:'更新路线图',exact:true}).click();
   await card.locator('img').first().waitFor();

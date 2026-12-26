@@ -18,6 +18,7 @@ export const projectFileInputs = (files: File[]) =>
   Promise.all(files.map(async file => ({ name: file.name, type: file.type, bytes: await file.arrayBuffer() })));
 
 export interface CreationDraft extends ProjectIntake {
+  firstTask?:string;
   id: string;
   tasks: TaskDraft[];
   supplement: string;
@@ -66,11 +67,12 @@ export function clearProjectDraft(key: string) {
   return draftStorage('readwrite',store=>store.delete(key));
 }
 
-export async function projectDraftInput(draft: SavedProjectDraft, workspacePath?: string): Promise<ProjectInput> {
+export async function projectDraftInput(draft: SavedProjectDraft, workspacePath?: string, mode?: 'quick'): Promise<ProjectInput> {
   const background = [draft.context.trim(),draft.supplement.trim()].filter(Boolean).join('\n\n');
   if (background.length > 16000) throw Error('背景和补充合计最多 16000 字，请精简后重试。');
   if (draft.analysis && draft.needsUpdate) throw Error('请先更新需求理解，再创建项目。');
-  if (!draft.name.trim() || !draft.goal.trim()) throw Error('请填写项目名称和目标');
+  const quick=mode==='quick'&&!draft.analysis&&!draft.tasks.length;
+  if (!draft.name.trim() || !quick&&!draft.goal.trim()) throw Error(quick?'请填写项目名称':'请填写项目名称和目标');
   const labels = new Map(draft.tasks.map(task=>[task.key,task]));
   const included = (task:TaskDraft):boolean => task.include && (!task.parentKey || !!labels.get(task.parentKey) && included(labels.get(task.parentKey)!));
   const tasks = readPlanTasks(draft.tasks.filter(included).map(task=>{
@@ -78,12 +80,14 @@ export async function projectDraftInput(draft: SavedProjectDraft, workspacePath?
     return {...task,goal:task.goal?.trim()||task.title,criteria:criteria?.length?criteria:undefined,
       expected:task.expected.trim()||criteria?.[0]||task.title};
   })) ?? [];
+  const first=quick&&draft.firstTask?.trim();
+  if(first)tasks.push(...readPlanTasks([{key:'first',title:first,expected:first,owner:'me',deps:[]}])!);
   const analysis = draft.analysis;
   return {
     outcomeNoteTemplate:draft.template??suggestOutcomeTemplate(draft.name,draft.goal),
     name:draft.name.trim(),description:draft.goal.trim(),ownerName:draft.owner.trim(),deadline:draft.deadline,
     ...(workspacePath && {workspacePath}),
-    setup:{requestId:draft.id,tasks,background,backgroundParts:{context:draft.context.trim(),supplement:draft.supplement.trim()},files:await projectFileInputs(draft.files),
+    setup:{requestId:draft.id,...(quick&&{intake:'quick'}),tasks,background,backgroundParts:{context:draft.context.trim(),supplement:draft.supplement.trim()},files:await projectFileInputs(draft.files),
       ...(analysis && {understanding:{summary:analysis.summary,sourceId:analysis.sourceId,attachments:analysis.attachments ?? [],
         recommendations:(analysis.recommendations ?? []).filter(row=>!draft.omitted?.includes(row.id))}})},
   };

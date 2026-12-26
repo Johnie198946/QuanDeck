@@ -1,5 +1,5 @@
 import { useSurfaceChange } from '../ui/surfaceMotion';
-import {PlanIllustration} from './PlanIllustration';
+import {ProjectEmptyArt} from '../../../ui/workbench/ProjectSignals';
 import { useEffect, useLayoutEffect, useRef, useState, type DragEvent, type RefObject } from 'react';
 import { useWorkdeck } from '../../state/WorkdeckContext';
 import { desktopHost } from '../../integration/desktop';
@@ -57,7 +57,7 @@ export function ProjectCreatePage({onCancel,onCreated,dispatch,collectionNoteId}
   const backRef = dispatch?.backRef;
   const [ready,setReady] = useState(false);
   const [step,setStep] = useState<CreationStep>(1);
-  const prompt = useSurfaceChange<HTMLLabelElement>(step, 'step');
+  const steps = useSurfaceChange<HTMLFieldSetElement>(step, 'step');
   const [furthest,setFurthest] = useState<CreationStep>(1);
   const showStep = (next: CreationStep) => {
     setStep(next);
@@ -110,7 +110,7 @@ export function ProjectCreatePage({onCancel,onCreated,dispatch,collectionNoteId}
   },[ready,backRef]);
   useLayoutEffect(()=>{
     if (!ready) return;
-    const hasContent = draft.name || draft.goal || draft.deadline || draft.owner || draft.files.length || draft.tasks.length || draft.context || draft.supplement;
+    const hasContent = draft.name || draft.firstTask || draft.goal || draft.deadline || draft.owner || draft.files.length || draft.tasks.length || draft.context || draft.supplement;
     pendingDraft.current = hasContent || lastStored.current ? {...draft,step,furthest,selected,analysis,needsUpdate,omitted} : undefined;
   },[ready,draft,step,furthest,selected,analysis,needsUpdate,omitted]);
   useEffect(()=>{
@@ -127,7 +127,7 @@ export function ProjectCreatePage({onCancel,onCreated,dispatch,collectionNoteId}
   const update = <K extends keyof CreationDraft>(field: K,value: CreationDraft[K])=>{
     setDraft(prev=>({...prev,[field]:value}));
     setMessage('');
-    if (['name','goal','files','context','supplement','deadline'].includes(field)) {
+    if (['name','goal','files','context','supplement','deadline','firstTask'].includes(field)) {
       analysisSequence.current++;
       inflight.current=false; setAnalyzing(false); setError('');
       if (field==='supplement') setNeedsUpdate(true);
@@ -200,11 +200,11 @@ export function ProjectCreatePage({onCancel,onCreated,dispatch,collectionNoteId}
     if(lock.current || inflight.current) return;
     if (background.length > 16000) {setError('背景和补充合计最多 16000 字，请精简后重试。');setStep(1);return;}
     if (analysis && needsUpdate) {setError('请先更新需求理解，再创建项目。');setStep(2);return;}
-    if(!draft.name.trim()||!draft.goal.trim()) {setError('请填写项目名称和目标');setStep(1);return;}
+    if(!draft.name.trim()||!guided&&!draft.goal.trim()) {setError(guided?'请填写项目名称':'请填写项目名称和目标');setStep(1);return;}
     lock.current = true;
     setBusy(true);setError('');setCreationConflict(undefined);
     try {
-      const receipt = await api.createProject(await projectDraftInput({...draft,analysis,needsUpdate,omitted},dispatch?.workspacePath));
+      const receipt = await api.createProject(await projectDraftInput({...draft,analysis,needsUpdate,omitted},dispatch?.workspacePath,guided?'quick':undefined));
       if (receipt.conflictingProject) setCreationConflict(receipt.conflictingProject);
       if (!receipt.ok || !receipt.projectId) throw Error(receipt.message || '项目未能创建');
       created.current = true;
@@ -232,40 +232,55 @@ export function ProjectCreatePage({onCancel,onCreated,dispatch,collectionNoteId}
     } catch(cause) { setError(cause instanceof Error ? cause.message : '本次填写未能保存为草稿，请重试。'); }
     finally { lock.current=false;setBusy(false); }
   };
-  const backLabel = dispatch ? '返回笔记派工' : collectionNoteId ? '返回收藏项目选择' : '返回帮你管';
+  const backLabel = dispatch ? '返回笔记派工' : collectionNoteId ? '返回收藏项目选择' : '返回项目管理';
   const back = () => {
     if (dispatch) dispatch.onReturn({...draft,step,furthest,selected,analysis,needsUpdate,omitted});
     else onCancel();
   };
   if(!ready) return <main className="qp-create" aria-busy="true"><h1>新建项目</h1></main>;
   if (guided) {
-    const questions = [
-      {field:'name', title:'你的项目叫什么？', placeholder:'项目名称'},
-      {field:'goal', title:'你希望达成什么目标？', placeholder:'描述你想得到的结果'},
-      {field:'context', title:'还有什么需要提前了解？', placeholder:'背景、限制或已有资料（选填）'},
-    ] as const;
-    const question = questions[step - 1];
-    return <main className="qp-guided">
-      <header><button data-qd-dismiss type="button" onClick={back} disabled={isBusy} aria-label={backLabel}><Icon name="close" size={17}/></button><strong>新建项目</strong></header>
-      <div className="qp-question-layout"><form onSubmit={event=>{event.preventDefault();if(step===3)void create();else showStep(step===1?2:3);}}>
-        <div className="qp-question-progress" aria-label={'第 '+step+' 步，共 3 步'}>{questions.map((q,i)=><span key={q.field} data-filled={i<step}/>)}</div>
-        <label ref={prompt} key={question.field}><small>{step} / 3</small><h1>{question.title}</h1>
-          {step===1?<input autoFocus required maxLength={100} value={draft.name} placeholder={question.placeholder} onChange={e=>update('name',e.target.value)}/>:
-            <textarea autoFocus required={step===2} maxLength={step===3?16000:2000} value={draft[question.field]} placeholder={question.placeholder} onChange={e=>update(question.field,e.target.value)}/>}</label>
-        {step===3&&<>
-          <ProjectPurpose name={draft.name} goal={draft.goal} value={draft.template} onChange={v=>update('template',v)} disabled={isBusy}/>
-          <ProjectFiles value={draft} update={update} disabled={isBusy} onError={setError}/>
-        </>}
+    const advanced=!!(lastStored.current?.goal||lastStored.current?.context||lastStored.current?.files.length||lastStored.current?.template);
+    return <main className="qp-quick" aria-label="新建项目" onKeyDown={event=>{
+      if(event.key!=='Escape'||isBusy||event.defaultPrevented||event.nativeEvent.isComposing)return;
+      event.preventDefault();event.stopPropagation();back();
+    }}>
+      <button className="qp-quick-back" data-qd-dismiss type="button" onClick={back} disabled={isBusy} aria-label={backLabel}>
+        <Icon name="chevron-left" size={16}/>{collectionNoteId?'返回收藏':'项目管理'}</button>
+      <form onSubmit={event=>{event.preventDefault();void create()}}>
+        <header><h1>新建项目</h1><ProjectEmptyArt/></header>
+        <fieldset disabled={isBusy}>
+          <label className="qp-quick-field">项目名称
+            <input autoFocus required maxLength={80} value={draft.name} placeholder="例如，春季新品发布" onChange={e=>update('name',e.target.value)}/>
+          </label>
+          {!draft.tasks.length&&<label className="qp-quick-field"><span>第一项任务 <small>选填</small></span>
+            <input maxLength={200} value={draft.firstTask??''} placeholder="例如，确认发布会场地" onChange={e=>update('firstTask',e.target.value)}/>
+          </label>}
+          <details open={advanced||undefined}>
+            <summary><Icon name="chevron-right" size={14}/>项目目标、附件与更多选项</summary>
+            <div className="qp-quick-extra qdesk-enter">
+              <label className="qp-quick-field">项目目标
+                <textarea maxLength={2000} rows={2} value={draft.goal} placeholder="希望达成什么结果？" onChange={e=>update('goal',e.target.value)}/>
+              </label>
+              <label className="qp-quick-field">背景与限制
+                <textarea maxLength={16000} rows={2} value={draft.context} onChange={e=>update('context',e.target.value)}/>
+              </label>
+              <ProjectFiles value={draft} update={update} disabled={isBusy} onError={setError}/>
+              <ProjectPurpose name={draft.name} goal={draft.goal} value={draft.template} onChange={v=>update('template',v)} disabled={isBusy}/>
+            </div>
+          </details>
+        </fieldset>
         {error && <p role="alert">{error}</p>}
         {creationConflict && <ProjectConflictActions disabled={isBusy} onUse={()=>void usePreviouslyCreated()} onNew={()=>{update('id',crypto.randomUUID());setCreationConflict(undefined);setError('');}}/>}
-        <footer>{step>1 && <button type="button" disabled={isBusy} onClick={()=>showStep(step===3?2:1)}>上一步</button>}
-          <button type="submit" disabled={isBusy || step!==3 && !draft[question.field].trim()}>{step===3?'创建项目':'继续'}<Icon name="arrow-right" size={15}/></button></footer>
-      </form><div className={"qp-question-art step-"+step} aria-hidden="true"><PlanIllustration/></div></div></main>;
+        <footer>
+          <button className="qr-primary-action" type="submit" disabled={isBusy||!draft.name.trim()}>{isBusy?'正在创建…':'创建项目'}<Icon name="arrow-right" size={16}/></button>
+        </footer>
+      </form>
+    </main>;
   }
   return <main className="qp-create">
     <header className="qp-head"><button className="qp-icon" type="button" ref={backRef} aria-label={backLabel} title={backLabel} onClick={back} disabled={isBusy}><Icon name="chevron-left" size={19}/></button><h1 id="qp-create-heading">新建项目</h1></header>
     {dispatch && <p className="qp-return-note">确认创建后将返回笔记派工，你可以继续发送原选段。</p>}
-    <fieldset disabled={isBusy} className="qp-form-steps">
+    <fieldset ref={steps} disabled={isBusy} className="qp-form-steps">
       <section className="qp-panel qp-step">
         <button type="button" className="qp-step-title" onClick={()=>showStep(1)} aria-expanded={step===1}><span>1</span>创建项目{step!==1 && <small>{draft.name}</small>}<Icon name={step===1?"chevron-down":"chevron-right"} size={16}/></button>
         {step===1 && <div className="qp-form">

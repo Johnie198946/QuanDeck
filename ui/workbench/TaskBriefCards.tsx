@@ -1,4 +1,5 @@
 import {saveBriefPart} from '../../src/data/taskWorkspaceEditing';
+import {noteDefaultDelivery} from '../../src/data/noteRequirement';
 import {isDefaultAcceptanceCriterion} from '../../src/data/taskBriefFields';
 import { useWorkdeck } from '../../src/state/WorkdeckContext';
 import { taskKey } from '../../src/data/collaboration';
@@ -92,9 +93,9 @@ function BriefText({text}:{text:string}){
       <a href={url} target="_blank" rel="noopener noreferrer">{children}</a>:<>{children}</>;}}}>{formatBriefLists(text)}</ReactMarkdown></div>;
 }
 
-type EditProps={section:BriefSection;sectionLabel?:string;snapshot:Snapshot;owner:string;base:string;taskId:string;itemId?:string;inherited:MaterialFile[];part:BriefPart;
+type EditProps={simple?:boolean;section:BriefSection;sectionLabel?:string;snapshot:Snapshot;owner:string;base:string;taskId:string;itemId?:string;inherited:MaterialFile[];part:BriefPart;
   candidates:MaterialFile[];sources:BriefSource[];ready:boolean};
-function EditableCard({section,sectionLabel,snapshot,owner,base,taskId,itemId,inherited,part,candidates,sources,ready}:EditProps) {
+function EditableCard({simple,section,sectionLabel,snapshot,owner,base,taskId,itemId,inherited,part,candidates,sources,ready}:EditProps) {
   const project=snapshot.project.id,name=sectionLabel??names[section],focus=useRef<HTMLButtonElement>(null);
   const [draft,setDraft]=useState<BriefDraft>(),[error,setError]=useState(''),[saving,setSaving]=useState(false);
   const lock=useRef(false);
@@ -120,6 +121,12 @@ function EditableCard({section,sectionLabel,snapshot,owner,base,taskId,itemId,in
   }
   const begin=()=>{setError('');setDraft({text,files,refs,uploads:[],expected:part.version});};
   const background=section==='background';
+  if(simple&&background&&!draft&&part.text===undefined&&!files.length&&!refs.length&&
+    (!text.trim()||text.trim()===snapshot.tasks[taskId]?.title.trim())){
+    return <button ref={focus} className="qbc-add-context" type="button" disabled={!ready} onClick={begin}>
+      <Icon name="plus" size={16}/>补充任务说明和附件
+    </button>;
+  }
   return <TaskDetailCard label={background?'任务目标':section==='deliverable'?'预期成果':name} icon={background?'check-square':section==='deliverable'?'box':'list-numbers'} className="qbc-card qbg-card" data-brief-section={section}
     action={<button data-qd-dismiss={!!draft || undefined} className="qbc-edit" ref={focus} type="button" aria-label={(draft?'取消编辑':'编辑')+name}
       title={(draft?'取消编辑':'编辑')+name} disabled={!ready||saving} onClick={draft?finish:begin}><Icon name={draft?'close':'pencil'} size={14}/></button>}>
@@ -193,9 +200,9 @@ function CriteriaCard({snapshot,task,item,criteria,children,renderList}:{
   </TaskDetailCard>;
 }
 
-type Props={snapshot:Snapshot;task:Task;item?:WorkItem;row?:InboxRow;run?:AnalysisTaskRun;
+type Props={snapshot:Snapshot;task:Task;item?:WorkItem;row?:InboxRow;run?:AnalysisTaskRun;foldDefaults?:boolean;
   runs?:Readonly<Record<string,AnalysisTaskRun>>;renderCriteria?:(criteria:string[])=>ReactNode;children?:ReactNode};
-export function TaskBriefCards({snapshot,task,item,row,run,runs,children,renderCriteria}:Props) {
+export function TaskBriefCards({snapshot,task,item,row,run,runs,children,renderCriteria,foldDefaults}:Props) {
   const project=snapshot.project.id,owner=briefKey(task.id,item?.id);
   const {library,ready,error:readError}=useKnowledgeLibrary();
   const book=useMemo(()=>briefBook(library,project),[library,project]);
@@ -204,12 +211,20 @@ export function TaskBriefCards({snapshot,task,item,row,run,runs,children,renderC
   const all=useMemo(()=>briefSources(snapshot,runs),[snapshot,runs]);
   const sources=useMemo(()=>all.filter(s=>briefKey(s.ref.task,s.ref.item)!==owner),[all,owner]);
   const candidates=useMemo(()=>availableBriefFiles(snapshot,book,all),[snapshot,book,all]);
+  const criteria=original.criteria.filter(text=>!isDefaultAcceptanceCriterion(text));
+  const fold=foldDefaults&&!criteria.length&&!original.plan&&original.deliverable===noteDefaultDelivery&&
+    !book[owner]?.plan&&!book[owner]?.deliverable;
   const criteriaCard=<CriteriaCard key={owner} snapshot={snapshot} task={task} item={item}
-    criteria={original.criteria.filter(text=>!isDefaultAcceptanceCriterion(text))} renderList={renderCriteria}>{children}</CriteriaCard>;
+    criteria={criteria} renderList={renderCriteria}>{children}</CriteriaCard>;
+  function card(section:BriefSection){
+    return <EditableCard simple={foldDefaults} key={JSON.stringify([project,owner,section])} section={section} taskId={task.id} itemId={item?.id} snapshot={snapshot} owner={owner}
+      ready={ready&&!readError} base={original[section]} inherited={section==='background'?original.files:[]}
+      candidates={candidates} sources={sources} part={book[owner]?.[section]??blankPart}/>;
+  }
+  const extras=<>{card('deliverable')}{criteriaCard}{card('plan')}</>;
   return <div className="qat-info-cards qbc-cards">
     {readError&&<p role="alert">{readError}</p>}
-    {(['background','deliverable','criteria','plan'] as const).map(section=>section==='criteria'?criteriaCard:<EditableCard key={JSON.stringify([project,owner,section])} section={section} taskId={task.id} itemId={item?.id} snapshot={snapshot} owner={owner}
-      ready={ready&&!readError} base={original[section]} inherited={section==='background'?original.files:[]}
-      candidates={candidates} sources={sources} part={book[owner]?.[section]??blankPart}/>)}
+    {card('background')}
+    {fold?<details className="qbc-more"><summary><Icon name="chevron-right" size={14}/>补充预期成果与验收要求</summary>{extras}</details>:extras}
   </div>;
 }

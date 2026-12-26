@@ -19,7 +19,7 @@ const refinement='把演示 Demo 改名为三分钟演示，新增由 Agent 做�
 const screenshot=async name=>page.screenshot({path:join(out,name+'.png'),animations:'disabled'});
 const button=(name,root=page)=>root.getByRole('button',{name,exact:typeof name==='string'}).first();
 const editor=page.getByRole('textbox',{name:'笔记正文'});
-const dialog=page.getByRole('dialog',{name:'发送到帮你管'});
+const dialog=page.getByRole('dialog',{name:'发送到项目'});
 const current=page.getByRole('list',{name:'三分钟演示的任务'});
 const group=page.getByRole('group',{name:'选择子项目'});
 async function openNotes(){
@@ -36,7 +36,7 @@ async function send(text){
   });
   await page.mouse.move(box.left,box.y);await page.mouse.down();
   await page.mouse.move(box.right,box.y,{steps:14});await page.mouse.up();
-  await button('发送选段到帮你管').click();
+  await button('发送选段到项目').click();
   await dialog.waitFor();
 }
 

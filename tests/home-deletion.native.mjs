@@ -68,8 +68,8 @@ for (const restart of [false,true]) {
       await page.locator('[data-activity-control="nav.home"]').click();
       await page.locator('.qh-project-notes').waitFor();
     };
-    const project = name('打开成果笔记：春季画展');
-    const keep = name('打开成果笔记：保留项目');
+    const project = name('打开项目：春季画展');
+    const keep = name('打开项目：保留项目');
     if (!restart) {
       assert.equal((await command('listProjects')).length,0);
       const a = (await command('createProject',{name:'春季画展'})).projectId;

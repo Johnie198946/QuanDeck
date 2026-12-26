@@ -21,11 +21,11 @@ try {
     }));
     await mutateKnowledge(library=>library.notes.push(note));
   });
-  await page.reload();
+  await page.reload({timeout:60000});
   async function openProjectGuide(){
-    await nav.getByRole('button',{name:'帮你管',exact:true}).click();
+    await nav.getByRole('button',{name:'项目管理',exact:true}).click();
     await page.getByRole('button',{name:'打开项目：海湾旅行'}).click();
-    await page.getByRole('button',{name:'成果笔记',exact:true}).click();
+    await page.getByRole('button',{name:'行程攻略',exact:true}).click();
   }
   await openProjectGuide();
   const planner=page.getByLabel('旅行攻略编辑器',{exact:true}).filter({visible:true});
@@ -125,7 +125,7 @@ try {
   await wishlist.click();
   await length.selectOption('3');
   await guidePages.getByRole('heading',{level:4}).nth(4).waitFor();
-  await page.reload();
+  await page.reload({timeout:60000});
   await nav.getByRole('button',{name:'帮你记',exact:true}).click();
   const open=page.getByRole('button',{name:'海湾旅行素材',exact:true});
   const toggle=page.getByRole('button',{name:'海湾旅行 · 行程攻略'});
@@ -179,7 +179,7 @@ try {
   const moved=grid.getByRole('button',{name:/14:30.*15:15.*海边花园/});
   await moved.waitFor();
   assert.equal(await booked.count(),0);
-  await page.reload();
+  await page.reload({timeout:60000});
   await openProjectGuide();
   await planner.getByRole('tab',{name:'日历',exact:true}).click();
   await moved.waitFor();

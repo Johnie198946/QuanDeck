@@ -864,7 +864,7 @@ class RuntimeSource {
   private async dispatchInternal(taskId: string, agentId: string, itemId?: string, discussion?: DiscussionTarget, retryOf?: string, reviewSubmissionId?: string, projectId?: string, automatic?:{planId:string;version:number}, scheduled=false, workbenchBrief=false,reference?:string) {
     let snapshot = projectId ? (await this.base.listProjects()).find(p => p.project.id === projectId) : await this.base.load();
     if (!snapshot) return { ok: false, message: '项目不存在' };
-    if(needsSplitReview(snapshot,snapshot.tasks[taskId])) return {ok:false,message:'请先在帮你管核对这项历史拆分，再开始执行。'};
+    if(needsSplitReview(snapshot,snapshot.tasks[taskId])) return {ok:false,message:'请先在项目管理核对这项历史拆分，再开始执行。'};
     if(!this.driver.relayTasks&&!discussion&&!reviewSubmissionId&&prepareAssemblyForDispatch(structuredClone(snapshot),taskKey(taskId,itemId))){
       this.base.mutateRuntimeProject(snapshot.project.id,d=>{prepareAssemblyForDispatch(d,taskKey(taskId,itemId));});
       snapshot=(await this.base.listProjects()).find(p=>p.project.id===snapshot!.project.id)!;

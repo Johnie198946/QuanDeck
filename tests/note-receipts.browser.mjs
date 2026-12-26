@@ -180,7 +180,7 @@ try {
   await card('map').click();
   await openRow('请绘制换乘地图');
   await messages.getByText('模型暂不可用，请切换模型后重试。',{exact:true}).waitFor();
-  await messages.getByRole('button',{name:/处理提醒|在帮你管中查看任务/}).click();
+  await messages.getByRole('button',{name:/处理提醒|在项目管理中查看任务/}).click();
   await drawer.getByText(/请绘制换乘地图/).first().waitFor();
   await drawer.getByText(/模型暂不可用/).first().waitFor();
   assert.deepEqual(errors,[]);

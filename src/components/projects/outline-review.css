@@ -133,3 +133,11 @@ dialog.qo-dialog.qo-review.qo-clarify[open]{width:min(620px,calc(100vw - 24px))}
 .qo-basis details details > summary {display:list-item;list-style:disclosure-closed inside;font-size:12px}
 .qo-basis details details[open] > summary {list-style-type:disclosure-open}
 .qo-basis > details[open] + small {margin-top:12px}
+
+/* The two birds take different paths past the flag when a draft opens. */
+.qo-scope .qo-bird.is-near{translate:-11px 5px}
+.qo-scope .qo-bird.is-far{translate:-14px -4px}
+@media (prefers-reduced-motion:no-preference) {
+  html:not([data-motion=reduced]) .qo-scope .qo-bird{animation:qo-glide .65s var(--qd-arrive)}
+  @keyframes qo-glide{from{translate:0 0}}
+}

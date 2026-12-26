@@ -1,4 +1,5 @@
 import { HomeCardButton } from './HomeCardButton';
+import {countedProjectTask} from '../../data/projections/projectDesk';
 import type {BoardCard} from '../../data/projections/homeBoardData';
 import {useMemo} from 'react';
 import {usePreferences} from '../../state/preferences';
@@ -9,8 +10,8 @@ import type {KnowledgeNote} from '../../data/knowledgeNotes';
 import type {Snapshot} from '../../data/types';
 import {Icon} from '../ui/Icon';
 
-export function HomeProjectOutcomes({projects,notes,cards,all,onOpen,onOpenNote,onCreate}:{
-  cards:BoardCard[];onOpenNote:(id:string)=>void;all:()=>void;
+export function HomeProjectOutcomes({projects,notes,cards,all,onOpen,onCreate}:{
+  cards:BoardCard[];all:()=>void;
   projects:Snapshot[];notes:KnowledgeNote[];onOpen:(id:string)=>void;onCreate:()=>void;
 }){
   const {preferences:{pinnedOutcomes}}=usePreferences();
@@ -24,17 +25,17 @@ export function HomeProjectOutcomes({projects,notes,cards,all,onOpen,onOpenNote,
       const at=[latest?.at||'',project.createdAt??'',snapshot.collaboration?.events.at(-1)?.at??'',note?.updatedAt??''].sort().at(-1)!;
       const incoming=!note&&docs.length===1&&latest;
       const headline=docs.length>1?docs.length+' 份项目文档':incoming?incoming.title:currentOutcomeText(note)?.title;
-      return {project,at,headline,documents:docs.length,entry:incoming&&incoming.id,pinned:!!pinnedOutcomes?.includes(project.id)};
+      return {project,at,headline,documents:docs.length,pinned:!!pinnedOutcomes?.includes(project.id)};
     }).sort((a,b)=>Number(b.pinned)-Number(a.pinned)||b.at.localeCompare(a.at)).filter((r,index)=>r.pinned||index<4);
   },[projects,notes,pinnedOutcomes]);
-  return <section className="qh-project-notes qh-panel" aria-label="最近项目成果笔记">
+  return <section className="qh-project-notes qh-panel" aria-label="我的项目">
     <header><h2><Icon name="folder" size={19}/>我的项目</h2>
       <button type="button" onClick={all}>全部项目 <Icon name="chevron-right" size={15}/></button></header>
-    <div>{recent.map(({project,headline,pinned,entry,documents})=>{
-      const items=cards.filter(c=>c.projectId===project.id);
+    <div>{recent.map(({project,headline,pinned,documents})=>{
+      const items=cards.filter(c=>c.projectId===project.id&&countedProjectTask(c));
       const n=items.filter(c=>c.state==='done').length;
       return <HomeCardButton type="button" key={project.id} deletion={{kind:'project',projectId:project.id,title:project.name}}
-        aria-label={'打开成果笔记：'+project.name} title={[project.name,headline].filter(Boolean).join(' · ')} onClick={()=>entry?onOpenNote(entry):onOpen(project.id)}>
+        aria-label={'打开项目：'+project.name} title={[project.name,headline].filter(Boolean).join(' · ')} onClick={()=>onOpen(project.id)}>
         <i aria-hidden="true" className="qh-project-art qr-still-life"/>
         <strong>{pinned&&<Icon name="pin" size={13}/>}{project.name}</strong>
         <span>{documents?documents+' 份文档'+(items.length?' · ':''):''}{items.length?n+' / '+items.length+' 项完成':!documents?'暂无任务':''}</span>{!!items.length&&<progress max={items.length||1} value={n}/>}

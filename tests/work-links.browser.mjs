@@ -255,7 +255,7 @@ try{
   assert.deepEqual(verify,{tasks:2,sub:[sub],weekly:[[summary]]});
   console.log('PASS changing project clears namesake task, new task inherits subproject, meetings stay separate.');
   await page.evaluate(async id=>(await import('/src/data/repository.ts')).localDataSource.switchProject(id),seed.project);
-  await ready();await btn('帮你管').click();
+  await ready();await btn('项目管理').click();
   const enter=btn('打开项目：冬季展览').first();
   await enter.or(btn('成果笔记')).first().waitFor();
   if(await enter.isVisible())await enter.click();

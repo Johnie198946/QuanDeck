@@ -19,7 +19,7 @@ const personal='补一份客户访谈纪要';
 const screenshot=async name=>page.screenshot({path:join(out,'note-project-'+name+'.png')});
 const button=(name,root=page)=>root.getByRole('button',{name,exact:typeof name==='string'}).first();
 const editor=page.getByRole('textbox',{name:'笔记正文'});
-const dialog=page.getByRole('dialog',{name:'发送到帮你管'});
+const dialog=page.getByRole('dialog',{name:'发送到项目'});
 const current=page.getByRole('list',{name:'竞争分析的任务'});
 const group=page.getByRole('group',{name:'选择子项目'});
 async function openNotes(){
@@ -36,7 +36,7 @@ async function send(text){
   });
   await page.mouse.move(box.left,box.y);await page.mouse.down();
   await page.mouse.move(box.right,box.y,{steps:14});await page.mouse.up();
-  await button('发送选段到帮你管').click();
+  await button('发送选段到项目').click();
   await dialog.waitFor();
 }
 async function sharePost(url,title,cover=false){
@@ -122,7 +122,8 @@ try{
  assert.equal(await current.getByRole('listitem').count(),3);
  assert.equal(await page.evaluate(()=>window.noteDispatchCalls.length),0);
  await page.reload();
- await button('帮你管').click();
+ await button('项目管理').click();
+ await page.locator('.qdesk-groups').filter({hasText:'竞争分析'}).locator('summary').click();
  await button(/打开子项目 竞争分析，已完成 1 \/ 3/).waitFor();
  await screenshot('directory');
  await button(/打开子项目 竞争分析/).click();await current.waitFor();

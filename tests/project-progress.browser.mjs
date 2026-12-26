@@ -160,7 +160,8 @@ try{
   await page.setViewportSize({width:1440,height:890});
   await close();
   await page.reload();
-  await btn('帮你管').click();
+  await btn('项目管理').click();
+  await page.locator('.qdesk-groups').filter({hasText:'竞争分析'}).locator('summary').click();
   await btn(/打开子项目 竞争分析/).click();
   const area=page.getByRole('region',{name:'子项目',exact:true});
   await area.getByText(fromNote,{exact:true}).waitFor();

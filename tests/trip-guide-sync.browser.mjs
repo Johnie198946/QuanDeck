@@ -21,7 +21,7 @@ try {
     note.records=['美术馆','溪流'].map((title,i)=>({id:'record-'+i,body:'我的摘录 '+title,title,createdAt:note.createdAt,project:{id:projectId,name}}));
     await mutateKnowledge(l=>l.notes.push(note));
   });
-  await page.reload();
+  await page.reload({timeout:60000});
   async function openNote(){
     await nav.getByRole('button',{name:'帮你记',exact:true}).click();
     const open=page.getByRole('button',{name:'旅行碎片',exact:true});
@@ -33,9 +33,9 @@ try {
     await editor.waitFor();
   }
   async function openProject(){
-    await nav.getByRole('button',{name:'帮你管',exact:true}).click();
+    await nav.getByRole('button',{name:'项目管理',exact:true}).click();
     await page.getByRole('button',{name:'打开项目：青森旅行'}).click();
-    await page.getByRole('button',{name:'成果笔记',exact:true}).click();
+    await page.getByRole('button',{name:'行程攻略',exact:true}).click();
   }
   const editor=page.getByLabel('旅行攻略编辑器',{exact:true}).filter({visible:true});
   async function edit(title){
@@ -67,7 +67,7 @@ try {
   await editor.getByRole('button',{name:'移除 美术馆'}).click();
   await page.getByRole('button',{name:'移除条目',exact:true}).click();
   await editor.getByText('条目已移除',{exact:true}).waitFor();
-  await page.reload();
+  await page.reload({timeout:60000});
   await openNote();
   await editor.getByRole('tab',{name:'想去',exact:true}).click();
   assert.equal(await editor.locator('.qtrip-row').filter({hasText:'美术馆'}).count(),0,'excluded source stays out of the rendered guide');

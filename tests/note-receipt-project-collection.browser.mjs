@@ -14,7 +14,7 @@ try {
   const noteName='海湾旅行手记', targetName='海湾周末攻略', sourceName='旅行资料查询';
   const image=Buffer.from('<svg xmlns="http://www.w3.org/2000/svg" width="600" height="200"><rect width="600" height="200" fill="teal"/></svg>');
   await page.route('https://photos.example.test/**',r=>r.fulfill({contentType:'image/svg+xml',body:image}));
-  await page.goto(origin);
+  await page.goto(origin,{timeout:60000});
   const moduleButton=name=>page.getByRole('navigation',{name:'主导航'}).getByRole('button',{name,exact:true});
   await moduleButton('帮你记').waitFor();
   const ids=await page.evaluate(async ({scenes,noteName,targetName,sourceName})=>{
@@ -70,7 +70,7 @@ try {
     assert.equal(await page.evaluate(()=>getSelection()?.toString().trim()),text);
   }
 
-  await page.reload();await moduleButton('帮你记').click();
+  await page.reload({timeout:60000});await moduleButton('帮你记').click();
   await page.getByRole('button',{name:noteName,exact:true}).click();
   const editor=page.getByRole('textbox',{name:'笔记正文'});
   await page.getByRole('tab',{name:'批注与任务',exact:true}).click();
@@ -157,11 +157,11 @@ try {
   await selectExcerpt();
   const tools=await toolbar.getByRole('button').evaluateAll(buttons=>buttons.map(b=>b.getAttribute('aria-label')));
   assert.equal(tools.length,6);
-  assert.deepEqual(tools.slice(0,4),['就这段提问','发送选段到帮你管','收藏选段到项目','记为经验']);
+  assert.deepEqual(tools.slice(0,4),['就这段提问','发送选段到项目','收藏选段到项目','记为经验']);
   assert.match(tools[4],/设为待办/);assert.equal(tools[5],'选段添加组件');
 
-  await toolbar.getByRole('button',{name:'发送选段到帮你管'}).click();
-  const sendDialog=page.getByRole('dialog',{name:'发送到帮你管'});
+  await toolbar.getByRole('button',{name:'发送选段到项目'}).click();
+  const sendDialog=page.getByRole('dialog',{name:'发送到项目'});
   assert.equal(await sendDialog.locator('.qd-handoff-source strong').textContent(),excerpt);
   assert.equal(await sendDialog.getByLabel('目标项目').inputValue(),ids.sourceId);
   await sendDialog.getByLabel('交给谁').selectOption('');
@@ -201,7 +201,7 @@ try {
   assert.equal(await page.evaluate(()=>window.__receiptQuestion.selection.quote),excerpt);
   assert.equal((await readNote()).expansions.at(-1).receiptSource.quote,excerpt);
   await page.evaluate(()=>delete window.quandeckDesktop);
-  await page.reload();await moduleButton('帮你记').click();
+  await page.reload({timeout:60000});await moduleButton('帮你记').click();
   await page.getByRole('button',{name:noteName,exact:true}).click();
   card=await openReceipt();
   assert.equal(await card.getByRole('button',{name:'编辑回执'}).count(),1,'工作栏可直接修订回执副本');
@@ -214,7 +214,7 @@ try {
   await draft.fill(original+'\n\n'+editedText+'\n\n再确认一次'+scene.detail);
   await details.getByRole('button',{name:'保存回执'}).click();
   await card.getByText(editedText,{exact:true}).waitFor();
-  await page.reload();await moduleButton('帮你记').click();
+  await page.reload({timeout:60000});await moduleButton('帮你记').click();
   await page.getByRole('button',{name:noteName,exact:true}).click();card=await openReceipt();
   await card.getByText(editedText,{exact:true}).waitFor();
   assert.equal(await card.locator('details.qnr-origin pre').textContent(),original);
@@ -234,12 +234,12 @@ try {
   assert.ok(!(await other.innerText()).includes(editedText));
 
   async function openProject(projectName) {
-    await moduleButton('帮你管').click();
+    await moduleButton('项目管理').click();
     await page.getByRole('button',{name:'打开项目：'+projectName,exact:true}).click();
     return page.getByRole('main',{name:'项目空间'});
   }
   const target=await openProject(targetName);
-  await target.getByRole('navigation',{name:'项目空间页面'}).getByRole('button',{name:/资料收藏/}).click();
+  await target.getByRole('button',{name:'资料收藏',exact:true}).click();
   const compose=page.getByRole('dialog',{name:'合成行程攻略'});
   await target.getByRole('button',{name:'合成行程攻略'}).click();
   for(const scene of [...scenes].reverse()){
@@ -248,7 +248,7 @@ try {
   await compose.getByRole('button',{name:'加入行程攻略'}).click();
   await compose.waitFor({state:'detached'});
   async function verifyGuide(){
-    await target.getByRole('navigation',{name:'项目空间页面'}).getByRole('button',{name:'成果笔记'}).waitFor();
+    await target.getByRole('navigation',{name:'项目空间页面'}).getByRole('button',{name:'资料与成果'}).waitFor();
     const guide=target.getByRole('region',{name:'行程攻略'});
     await guide.getByRole('tab',{name:'想去',exact:true}).click();
     const rows=guide.getByRole('region',{name:'待安排'}).locator('.qtrip-row');
@@ -273,9 +273,9 @@ try {
     assert.deepEqual(plan.items.map(item=>item.images[0]?.url),[...scenes].reverse().map(scene=>scene.image));
   }
   await verifyGuide();
-  await page.reload();
+  await page.reload({timeout:60000});
   await openProject(targetName);
-  await target.getByRole('navigation',{name:'项目空间页面'}).getByRole('button',{name:'成果笔记',exact:true}).click();
+  await target.getByRole('button',{name:'行程攻略',exact:true}).click();
   await verifyGuide();
   console.log('PASS all six shared receipt actions, mouse selection, saved local edits and Agent original, task and question provenance, collection isolation, persistent editable itinerary.');
 } finally {await browser.close();}

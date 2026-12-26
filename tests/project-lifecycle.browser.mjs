@@ -18,8 +18,8 @@ page.setDefaultTimeout(11000);
 page.setDefaultNavigationTimeout(45000);
 try {
   await page.goto(url);
-  await btn('帮你管').click();
-  await page.getByRole('heading',{name:'创建第一个项目空间'}).waitFor();
+  await btn('项目管理').click();
+  await page.getByRole('heading',{name:'创建你的第一个项目'}).waitFor();
   const {open,field}=conversation(page);
   await open(true);
   await field.fill('新建项目「'+name+'」，目标是验证独立项目的业务记忆、可选归档和恢复');
@@ -54,8 +54,8 @@ try {
   await confirmation.getByRole('button', { name: '归档项目', exact: true }).click();
   await settings.waitFor({state:'hidden'});
   await page.reload();
-  await btn('帮你管').click();
-  await page.getByRole('heading',{name:'创建第一个项目空间'}).waitFor();
+  await btn('项目管理').click();
+  await page.getByRole('heading',{name:'创建你的第一个项目'}).waitFor();
   const picker=()=>btn('打开项目：'+name);
   assert.equal(await picker().count(),0);
   const archived=btn('已归档项目');
@@ -68,7 +68,7 @@ try {
   await archive.getByRole('button', { name: '关闭', exact: true }).click();
   await picker().waitFor();
   assert.equal(await archived.evaluate(el=>el===document.activeElement),true);
-  await picker().hover();
+  await btn('更多操作：'+name).click();
   await page.getByRole('button', { name: `删除项目 ${name}`, exact: true }).click();
   // A browser cannot silently fall back to the former soft-delete endpoint.
   await page.getByText('请在更新后的桌面版中删除项目', { exact: true }).waitFor();

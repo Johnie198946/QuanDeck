@@ -29,7 +29,7 @@ export interface ProductAttention {
   partialSessionId?: string;
 }
 
-/** Reminders counted beside 帮你管 and in its project spaces. */
+/** Reminders counted beside 项目管理 and in its project spaces. */
 export function requiresProjectResponse(row: ProductAttention) {
   return row.kind === 'permission' || row.kind === 'question' || row.kind === 'review' ||
     row.kind === 'decision' || row.kind === 'partial';

@@ -1,9 +1,11 @@
 import { useEffect, useRef, useState, type RefObject } from 'react';
 
-const defaultWidth = 780;
+const defaultWidth = 680;
 const limits = () => {
-  const available = Math.max(0, document.documentElement.clientWidth - 32);
-  return { min: Math.min(defaultWidth, available), max: Math.min(1180, available) };
+  const viewport = document.documentElement.clientWidth;
+  if(viewport<=defaultWidth)return {min:viewport,max:viewport};
+  const available=viewport-56;
+  return {min:Math.min(580,available),max:Math.min(1180,available)};
 };
 
 export function useTaskDrawerWidth() {
@@ -15,11 +17,10 @@ export function useTaskDrawerWidth() {
     return () => window.removeEventListener('resize', resize);
   }, []);
   const width = Math.min(bounds.max, Math.max(bounds.min, requested));
-  return { ...bounds, width, setWidth: setRequested };
+  return { ...bounds, width, defaultWidth:Math.min(bounds.max,defaultWidth), setWidth: setRequested };
 }
 
-export function TaskDrawerResize({ drawer, centered, min, max, width, setWidth, label = '调整任务抽屉宽度' }: {
-  centered?:boolean;
+export function TaskDrawerResize({ drawer, min, max, width, setWidth, label = '调整任务抽屉宽度' }: {
   min: number;
   max: number;
   width: number;
@@ -42,7 +43,7 @@ export function TaskDrawerResize({ drawer, centered, min, max, width, setWidth, 
     }}
     onPointerMove={event => {
       const from = drag.current;
-      if (from?.id === event.pointerId) setWidth(Math.round(Math.min(max, Math.max(min, from.width + (from.x - event.clientX) * (centered ? 2 : 1)))));
+      if (from?.id === event.pointerId) setWidth(Math.round(Math.min(max, Math.max(min, from.width + from.x - event.clientX))));
     }}
     onLostPointerCapture={() => { drag.current = undefined; }}
     onKeyDown={event => {

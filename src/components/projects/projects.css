@@ -16,11 +16,30 @@
 .qd-project-picker-menu footer { border-top:1px solid var(--qd-line-soft); margin-top:8px; padding-top:8px; display:grid; gap:4px; }
 .qd-project-picker-menu footer button { display:flex; align-items:center; gap:8px; padding:8px; font-size:12px; color:var(--qd-brand); }
 .qd-mobile-project { display:none; }
-.qd-project-dialog { padding:0; margin:auto; width:min(480px,calc(100vw - 32px)); max-height:calc(100dvh - 32px); overflow:auto; border:1px solid var(--qd-line); border-radius:12px; background:var(--qd-bg); color:var(--qd-text); box-shadow:0 24px 80px #1c262326; }
+.qd-project-dialog { padding:0; margin:auto; width:min(550px,calc(100vw - 28px)); max-height:calc(100dvh - 20px); overflow:hidden; border:1px solid var(--qd-line); border-radius:12px; background:var(--qd-bg); color:var(--qd-text); box-shadow:0 24px 80px #1c262326; }
 .qd-project-dialog::backdrop { background:#18251f35; }
-.qd-project-dialog form { padding:28px; }
-.qd-project-dialog header { display:flex; justify-content:space-between; align-items:flex-start; margin-bottom:28px; gap:16px; }
-.qd-project-dialog-icon { display:inline-flex; margin-bottom:12px; }
+.qd-project-dialog form {
+  --spacing-x:clamp(18px,4vw,30px);
+  display:flex;flex-direction:column;max-height:calc(100dvh - 24px);padding:0;
+}
+.qd-project-dialog header {
+  display:flex;align-items:center;justify-content:space-between;gap:16px;
+  padding:22px var(--spacing-x) 16px;flex:none;
+}
+.qd-project-dialog header>div{display:flex;align-items:center;gap:11px}
+.qd-project-dialog .qd-project-dialog-icon{display:inline-flex}
+.qd-project-dialog-icon .qdesk-folder{width:34px;height:34px}
+.qd-project-dialog .qd-project-body{
+  min-height:0;overflow:auto;padding:6px var(--spacing-x) 14px;overscroll-behavior:contain;
+}
+.qd-project-body .qp-purpose{margin:0 0 22px}
+.qd-project-fields{display:grid;grid-template-columns:1fr 1fr;gap:16px}
+.qd-project-fields>div{min-width:0}
+.qd-project-dialog .qd-project-fields input{min-width:0;min-height:43px}
+@media(max-width:420px){
+  .qd-project-fields{grid-template-columns:1fr;gap:0}
+  .qd-project-dialog header{padding-block:12px}
+}
 .qd-project-dialog h1 { font-size:22px; font-weight:600; }
 .qd-project-dialog label, .qd-project-dialog legend { display:block; font-size:12px; color:var(--qd-body); margin-bottom:8px; }
 .qd-project-dialog label small { margin-left:6px; font-size:11px; color:var(--qd-muted); }
@@ -30,7 +49,15 @@
 .qd-project-colors { display:flex; gap:12px; }
 .qd-project-colors button { width:28px; height:28px; border-radius:50%; display:grid; place-items:center; color:white; }
 .qd-project-colors button[aria-pressed=true] { outline:1px solid currentColor; outline-offset:3px; box-shadow:0 0 0 4px var(--qd-line); }
-.qd-project-dialog footer { display:flex; justify-content:flex-end; gap:12px; margin-top:28px; }
+.qd-project-dialog footer {
+  display:flex;flex:none;justify-content:flex-end;gap:12px;padding:15px var(--spacing-x) 19px;
+  border-top:1px solid var(--qr-line);
+}
+.qd-project-dialog footer .qd-btn{min-height:38px;padding-inline:18px}
+.qd-project-dialog form>.qd-project-form-error{margin:6px var(--spacing-x);max-height:20vh;overflow:auto}
+@media (max-height:550px){
+  .qd-project-dialog :is(header,footer){padding-block:8px}
+}
 .qd-project-form-error { margin-top:16px; font-size:12px; color:var(--qd-error); }
 @media(max-width:1100px) { .qd-topbar .qd-project-trigger { max-width:130px; } }
 @media(max-width:959px) {
@@ -40,7 +67,7 @@
   .qd-mobile-project .qd-project-trigger { max-width:calc(100vw - 120px); }
   .qd-mobile-project .qd-project-picker-menu { top:100%; }
 }
-@media(max-width:420px) { .qd-project-dialog form { padding:20px; } }
+@media(max-width:420px) { .qd-project-dialog form { --spacing-x:18px; } }
 .qd-plan-preview-dialog { margin:auto; max-height:calc(100dvh - 48px); width:min(680px,calc(100vw - 32px)); border:1px solid var(--qd-line); }
 .qd-plan-preview-dialog::backdrop { background:#18251f35; }
 .qd-plan-preview-dialog li { padding:6px 0; line-height:1.7; }
@@ -58,7 +85,7 @@
 .qd-project-agent-repair ul { padding:0; list-style:none; }
 .qd-project-agent-repair li { display:flex; flex-wrap:wrap; justify-content:space-between; gap:8px; align-items:center; padding:6px 0; }
 
-.qd-project-lifecycle { margin-top:24px; padding-top:20px; border-top:1px solid var(--qd-line-soft); display:grid; gap:20px; }
+.qd-project-lifecycle { margin-top:23px; padding-top:15px; border-top:1px solid var(--qd-line-soft); display:flex; align-items:center; justify-content:space-between; gap:10px; flex-wrap:wrap; }
 .qd-project-lifecycle > div { display:flex; align-items:center; justify-content:space-between; gap:12px; flex-wrap:wrap; }
 .qd-archived-projects ul { padding:0; list-style:none; }
 .qd-archived-projects li { display:flex; align-items:center; gap:16px; padding:16px 0; border-bottom:1px solid var(--qd-line-soft); }

@@ -69,7 +69,7 @@ try {
   });
   await page.reload();
   const task=byName('查看任务 校对展厅导览图');
-  const project=byName('打开成果笔记：春季画展');
+  const project=byName('打开项目：春季画展');
   const schedule=byName('查看日程 沟通布展方案');
   await task.waitFor();
   assert.equal(await schedule.count(),2);

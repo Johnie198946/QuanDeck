@@ -45,7 +45,6 @@ interface Props {
   onPlan?:()=>void;
   onShowPanel?:()=>void;
   template:OutcomeNoteTemplate;
-  hasDocuments?:boolean;
   snapshot:Snapshot;
   tripPlan?:TripPlan;
   splitDayId?:string;
@@ -61,7 +60,7 @@ interface Props {
 
 export function ProjectSpaceGuide(props:Props) {return <Guide key={props.snapshot.project.id} {...props}/>;}
 
-function Guide({onOpenNote,hasDocuments,canOrganize,onPlan,onShowPanel,template,snapshot,onOpenWorkflow,onOpenMaterial,onEditDay,onConfirmRoute,onFlight,onRetryDay,tripPlan,splitDayId,onChooseEdition,onLocate}:Props) {
+function Guide({onOpenNote,canOrganize,onPlan,onShowPanel,template,snapshot,onOpenWorkflow,onOpenMaterial,onEditDay,onConfirmRoute,onFlight,onRetryDay,tripPlan,splitDayId,onChooseEdition,onLocate}:Props) {
   const [webVersion,view]=useState<string>();
   const [brokenCovers,fallback]=useState<Set<string>>(()=>new Set());
   const [versionId,setVersionId]=useState<string>(),[choosing,setChoosing]=useState(false);
@@ -107,9 +106,9 @@ function Guide({onOpenNote,hasDocuments,canOrganize,onPlan,onShowPanel,template,
         {(travelPlan || outcome || currentTemplate==='briefing'||currentTemplate==='management') && acceptedEdition && <option value="accepted">已验收成果</option>}
         {publications.map(row=><option value={row.id} key={row.id}>{row.title} · v{row.version}</option>)}
       </select></label>;
-  const picker=canOrganize && !splitDayId && <TemplateSelect projectId={snapshot.project.id} template={currentTemplate} suggestManagement={!!onPlan&&!chosenEdition&&currentTemplate==='notebook'&&!travelPlan}
+  const picker=canOrganize && !splitDayId && <TemplateSelect projectId={snapshot.project.id} template={currentTemplate}
     onChange={()=>{setVersionId(undefined);onChooseEdition?.(false);}}/>;
-  const allowFlights=!travelPlan&&editionTemplate!=='briefing'&&(!hasDocuments||!!note?.projectFlights?.length||editionTemplate==='travel');
+  const allowFlights=!travelPlan&&editionTemplate!=='briefing'&&(!!note?.projectFlights?.length||editionTemplate==='travel');
   const flights=(allowFlights || !!note?.projectFlights?.length) && !versionId &&
     <ProjectNoteFlights project={snapshot.project} flights={note?.projectFlights}
       allowNew={allowFlights} onOpenWorkflow={onOpenWorkflow}/>;

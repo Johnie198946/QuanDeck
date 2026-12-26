@@ -9,6 +9,8 @@ import { flushSync as flushPreviewNavigation } from 'react-dom';
 import { ReviewRail } from '../ui/workbench/DrawerReview';
 import { ExternalNoteCollect } from './components/knowledge/ExternalNoteCollect';
 import {ProjectWorkingEditor} from './components/knowledge/NotesPage';
+import {ProjectInboxIndex} from '../ui/workbench/ProjectInboxReview';
+import {useProjectTransition} from '../ui/workbench/useProjectTransition';
 import {ProjectSpace} from '../ui/workbench/ProjectSpace';
 import { LinkedTaskDialog, type LinkedTask } from './components/projects/LinkedTaskDialog';
 import {ProjectAnalysisWorkspace} from '../ui/workbench/ProjectAnalysisWorkspace';
@@ -78,6 +80,7 @@ function Workbench() {
   const { snap, projectSnapshots, drag, setDrag, workspace, closeWorkspace, switchProject, toast, permissionSettingsTarget } = useWorkdeck();
 
   const navigationId=useRef(0);
+  const moveProject=useProjectTransition();
   const toolsOrigin=useRef<string>(undefined);
   const projectEnteredFromPage=useRef(false);
   const [page, setPage] = useState<MainPage>('home');
@@ -138,7 +141,7 @@ function Workbench() {
     }
     if(announcements.length) toast(announcements.join(' / '),'info',7000);
   },[projects,page,toast]);
-  const { visible: attention } = useProductAttention(projects);
+  const { visible: attention, now: attentionClock } = useProductAttention(projects);
   const projectReminders = useMemo(() => attention.filter(requiresProjectResponse), [attention]);
 
   const navigate = useCallback((next: MainPage) => {
@@ -236,7 +239,7 @@ function Workbench() {
 
   const openProject = async (projectId: string, view: ProjectView = 'hub',groupId?:string,tab?:'guide'|'collection'|'overview'|'documents') => {
     const request=++navigationId.current;
-    if (document.documentElement.dataset.workbench === 'desktop' && (view==='hub' || view==='tools')) view='analysis';
+    if (document.documentElement.dataset.workbench === 'desktop' && (view==='hub' || view==='tools')) view='space';
     if (view === 'hub') {
       drillInto('projects');
       setBoardEntry({projectId,inbox:true});
@@ -245,14 +248,19 @@ function Workbench() {
     }
     if (projectId !== snap.project.id && !await switchProject(projectId)) return;
     if (request !== navigationId.current) return;
-    closeWorkspace();
-    if(view==='analysis' || view==='space')projectEnteredFromPage.current=page!=='projects';
-    if (view==='analysis') toolsOrigin.current=undefined;
-    if (view!=='tools') setBoardEntry(undefined);
-    drillInto('projects');
-    setInitialSubproject(groupId);
-    setSpaceRequest(tab?{view:tab}:undefined);
-    setProjectView(view);
+    const enter=()=>{
+      if (request !== navigationId.current) return;
+      closeWorkspace();
+      if(view==='analysis' || view==='space')projectEnteredFromPage.current=page!=='projects';
+      if (view==='analysis') toolsOrigin.current=undefined;
+      if (view!=='tools') setBoardEntry(undefined);
+      drillInto('projects');
+      setInitialSubproject(groupId);
+      setSpaceRequest(tab?{view:tab}:undefined);
+      setProjectView(view);
+    };
+    if(page==='projects'&&projectView==='hub'&&view==='space'&&!tab&&groupId===undefined)moveProject(projectId,enter);
+    else enter();
   };
 
   function showTools(show:boolean, projectId?:string) {
@@ -321,7 +329,8 @@ function Workbench() {
   const route = workspace ? 'workspace'
     : activePage === 'projects' ? 'projects/' + projectView
     : activePage === 'home' && reportOpen ? 'report' : activePage;
-  const content = useSurfaceChange<HTMLDivElement>(route, 'page');
+  // The folder transition already captures both pages, so a second fade would dim its destination.
+  const content = useSurfaceChange<HTMLDivElement>(route, 'page', document.documentElement.hasAttribute('data-project-motion'));
   useActivityUsage(activePage);
   const [visitedNotes, setVisitedNotes] = useState(false);
   useEffect(() => { if (activePage === 'notes') setVisitedNotes(true); }, [activePage]);
@@ -365,12 +374,16 @@ function Workbench() {
       goBack();
       return;
     }
-    navigationId.current++;
-    setBoardEntry(undefined);
-    setProjectView('hub');
-    requestAnimationFrame(() => {
-      const row=document.querySelector<HTMLButtonElement>('.qr-project-open[data-project-id="'+CSS.escape(snap.project.id)+'"]');
-      (row ?? document.querySelector<HTMLButtonElement>('.qi-inbox .qr-inbox-create'))?.focus({preventScroll:true});
+    const request=++navigationId.current;
+    moveProject(snap.project.id,()=>{
+      if (request!==navigationId.current) return;
+      setBoardEntry(undefined);
+      setProjectView('hub');
+      requestAnimationFrame(() => {
+        if (request!==navigationId.current) return;
+        const row=document.querySelector<HTMLButtonElement>('.qdesk-name[data-project-id="'+CSS.escape(snap.project.id)+'"]');
+        (row ?? document.querySelector<HTMLButtonElement>('.qdesk .qr-inbox-create'))?.focus({preventScroll:true});
+      });
     });
   };
   const openBoard = async (id?: string, taskId?: string, itemId?: string, resultId?: string, attentionId?:string, fromNote=false,originNoteId?:string) => {
@@ -378,7 +391,7 @@ function Workbench() {
     const projectId = id || projects[0]?.project.id;
     if (!projectId) { createProject(); return; }
     if (!taskId) {
-      if (document.documentElement.dataset.workbench === 'desktop') return openProject(projectId,'analysis');
+      if (document.documentElement.dataset.workbench === 'desktop') return openProject(projectId,'space');
       if (projectId !== snap.project.id && !await switchProject(projectId)) return;
       if (request!==navigationId.current) return;
       toolsOrigin.current=undefined;
@@ -471,8 +484,16 @@ function Workbench() {
     setProjectView('create');
   };
 
-  const pageNames:Record<MainPage,string>={home:'首页',notes:'笔记',monitor:'提醒',ideas:'帮你想',projects:'任务列表',search:'搜索结果'};
+  const pageNames:Record<MainPage,string>={home:'首页',notes:'笔记',monitor:'提醒',ideas:'帮你想',projects:'项目管理',search:'搜索结果'};
   const previous=trail.at(-1);
+  const projectTrail=activePage==='projects'||previous?.page==='projects';
+  const readProjectNote: typeof openNote = (id,todoId,lineIndex,quote,selection,answerId,tripSources) => {
+    if (activePage!=='projects') return openNote(id,todoId,lineIndex,quote,selection,answerId,tripSources);
+    setSelectedNote({...(typeof id==='string'?{id}:{id:id.noteId,progressId:id.progressId}),
+      arrival:++navigationId.current,todoId,lineIndex,quote,selection,answerId,tripSources});
+    setNoteDraft(undefined);
+    drillInto('notes');
+  };
   const keep=(view:MainPage)=>page===view || trail.some(point=>point.page===view);
   const mode=(view:MainPage)=>page===view ? 'visible' as const : 'hidden' as const;
   const reviewDesign = document.documentElement.dataset.workbench === 'desktop';
@@ -531,10 +552,10 @@ function Workbench() {
     {externalExcerpt && <ExternalNoteCollect content={externalExcerpt} onClose={() => setExternalExcerpt(undefined)}
       onCollected={(id, selection) => {setExternalExcerpt(undefined); openNote(id,undefined,undefined,undefined,selection,undefined,!selection);}}/>}
     {linkedTask && <LinkedTaskDialog key={JSON.stringify(linkedTask)} target={linkedTask} projects={projects} onClose={()=>setLinkedTask(undefined)}
-      onOpenNote={openNote} onAttention={inspectReminder}/>}
+      onOpenNote={readProjectNote} onAttention={inspectReminder}/>}
     {resultReview && reviewProject && <SelectedResultDialog snapshot={reviewProject} selection={resultReview} close={()=>setResultReview(undefined)}/>}
     <a className="qd-skip-nav" href="#qd-page-content">跳到页面内容</a>
-    {reviewDesign ? <ReviewRail navigation={navigation} previousAction={activePage === 'projects' && previous && !workspace ? {label:'返回'+pageNames[previous.page], onClick:goBack} : undefined} onSearch={hideProductHeader ? openSearch : undefined} /> : navigation}
+    {reviewDesign ? <ReviewRail navigation={navigation} previousAction={projectTrail && previous && !workspace && !(activePage==='projects' && projectView==='space' && projectEnteredFromPage.current) ? {label:'返回'+pageNames[previous.page], onClick:goBack} : undefined} onSearch={hideProductHeader ? openSearch : undefined} /> : navigation}
     <div className="qd-product-main">
       {!hideProductHeader && <TopBar page={activePage} onSearch={openSearch} onMonitor={() => openMonitor()} attentionCount={attention.length}>
         {activePage === 'projects' && (projectView === 'create' ? '新建项目' : projectView === 'hub' && !workspace && (!boardEntry || boardEntry.inbox) ? null : snap.project.name || null)}
@@ -542,7 +563,7 @@ function Workbench() {
       <div ref={content} id="qd-page-content" tabIndex={-1}>
         {!online ? <div className="qd-product-offline" role="status">当前离线，仍可在本机编辑和保存笔记、灵感及任务。</div>
           : runtimeOffline && <div className="qd-product-offline" role="status">执行连接暂不可用。这里显示最近一次记录。</div>}
-        {previous && !workspace && !(reviewDesign && activePage === 'projects') && <div className="qd-product-legacy-bar"><button type="button" className="qd-link" onClick={goBack}><Icon name="chevron-left" size={14}/>返回{pageNames[previous.page]}</button></div>}
+        {previous && !workspace && !(reviewDesign && projectTrail) && <div className="qd-product-legacy-bar"><button type="button" className="qd-link" onClick={goBack}><Icon name="chevron-left" size={14}/>返回{pageNames[previous.page]}</button></div>}
         {(visitedNotes || activePage === 'notes') && <Activity mode={activePage === 'notes' ? 'visible' : 'hidden'}><PageRenderBoundary label="笔记" key={selectedNote?.arrival}><NotesPage tripSources={selectedNote?.tripSources} onDesk={view=>{if(view==='projects')openLibraryDestination('projects');else{navigate('home');visitAgenda(n=>n+1)}}} noteIndex={noteIndex} onOpenWorkspaceSource={openWorkspaceSource} noteId={selectedNote?.id} progressId={selectedNote?.progressId} answerId={selectedNote?.answerId} todoId={selectedNote?.todoId} lineIndex={selectedNote?.lineIndex} quote={selectedNote?.quote} selection={selectedNote?.selection} initialDraft={noteDraft} projects={projects} onOpenReceipt={openReceipt} /></PageRenderBoundary></Activity>}
         {workspace ? <Workspace /> : <>
           {keep('home') && <Activity mode={mode('home')}><PageRenderBoundary label="首页" key={homeRevision}><ProductHome request={homeRequest} onNotes={()=>openLibraryDestination('notes')} onProjects={()=>openLibraryDestination('projects')} agendaVisit={agendaVisit} reportOpen={reportOpen} onCloseReport={() => {
@@ -551,20 +572,25 @@ function Workbench() {
           }} taskFocus={homeTask} taskListRequested={taskListRequested} onTaskListOpened={taskListOpened} initialSchedule={sourceSchedule} onOpenBoardTask={openBoard} projects={projects} onOpenNoteTodo={openNote} onOpenQuestion={(noteId,answerId)=>openNote(noteId,undefined,undefined,undefined,undefined,answerId)} onOpenProject={id => void openProject(id)} onOpenOutcome={id=>void openProject(id,'space')} onOpenIdea={id => openNote(id)} onOpenMonitor={id=>id ? inspectReminder(id) : openMonitor()} onCreateProject={()=>createProject()} onWriteNote={writeNote} /></PageRenderBoundary></Activity>}
 
           {keep('ideas') && <Activity mode={mode('ideas')}><IdeasPage flow={selectedIdea?.flow} boardId={selectedIdea?.boardId} templateId={selectedIdea?.templateId} canvas={selectedIdea?.canvas} noteId={selectedIdea?.noteId} onOpenNote={openNote} /></Activity>}
-          {keep('search') && <Activity mode={mode('search')}><SearchPage key={search.revision} initialQuery={search.query} focusSearch onOpenNote={openNote} onOpenProject={id => void openProject(id)} /></Activity>}
+          {keep('search') && <Activity mode={mode('search')}><SearchPage onOpenTask={reviewDesign?openBoard:undefined} key={search.revision} initialQuery={search.query} focusSearch onOpenNote={openNote} onOpenProject={id => void openProject(id)} /></Activity>}
           {keep('monitor') && <Activity mode={mode('monitor')}><ProductMonitor onOpenSourceTask={openMonitoredTask} onOpenTask={openBoard} selectedAttentionId={selectedAttention} /></Activity>}
+          {reviewDesign && keep('projects') && <Activity mode={page==='projects' && projectView==='hub'?'visible':'hidden'}>
+            <ProjectInboxIndex projects={projects} reminders={projectReminders} now={attentionClock} inboxRequest={boardEntry?.inbox?boardEntry:undefined}
+              onOpen={(id,group)=>void openProject(id,'space',group)} onTask={openBoard} onAttention={inspectReminder}
+              onCreate={createProject} onEdit={setEditingProject} onNote={readProjectNote} onSchedule={openProjectSchedule}/>
+          </Activity>}
           {keep('projects') && <Activity mode={mode('projects')}>{projectView === 'create'
             ? <ProjectCreatePage onCancel={() => setProjectView('hub')} onCreated={id => void openProject(id,reviewDesign?'space':'hub')} />
             : projectView === 'space' && snap.project.id ? <ProjectSpace requested={spaceRequest} renderDiscussion={renderDiscussion} initialSubproject={initialSubproject} key={snap.project.id} snapshot={snap}
-                onBack={returnFromProject} reminders={projectReminders.filter(row=>row.projectId===snap.project.id)} onHandleReminder={inspectReminder}
-                onOpenSchedule={openProjectSchedule} onOpenNote={openNote} onOpenWorkflow={(taskId,itemId,resultId)=>void openBoard(snap.project.id,taskId,itemId,resultId)}/>
+                onBack={returnFromProject} now={attentionClock} onEdit={()=>setEditingProject(snap.project.id)} reminders={projectReminders.filter(row=>row.projectId===snap.project.id)} onHandleReminder={inspectReminder}
+                onOpenSchedule={openProjectSchedule} onOpenNote={readProjectNote} onOpenWorkflow={(taskId,itemId,resultId,attentionId)=>void openBoard(snap.project.id,taskId,itemId,resultId,attentionId)}/>
             : projectView === 'analysis' && snap.project.id ? renderDiscussion(returnFromProject)
               : projectView === 'results' && snap.project.id
               ? <ResultsGallery onNew={() => setProjectView('hub')} />
               : projectView === 'legacy' && snap.project.id
                 ? <><div className="qd-product-legacy-bar"><button className="qd-link" type="button" onClick={() => setProjectView('hub')}>返回项目</button><button className="qd-link" type="button" onClick={() => setScheduleOpen(true)}>查看日程</button></div><LegacyJournal key={snap.project.id} /></>
-                : <ProjectHub noteActions={{onOpenReceipt:openReceipt,onOpenWorkspaceSource:openWorkspaceSource}} onProjectSchedule={openProjectSchedule} initialProjectTools={projectView === 'tools'} onWriteNote={writeNote}
-                    onOpenAnalysis={(id,groupId)=>void openProject(id,'space',groupId)} onShowTools={showTools} onOpenNote={openNote} onAttention={inspectReminder} boardEntry={boardEntry?.inbox || boardEntry?.projectId === snap.project.id ? boardEntry : undefined} onCreateProject={createProject} onEditProject={setEditingProject} onOpenLegacyTasks={id => void openProject(id, 'legacy')} />}</Activity>}
+                : reviewDesign ? null : <ProjectHub noteActions={{onOpenReceipt:openReceipt,onOpenWorkspaceSource:openWorkspaceSource}} onProjectSchedule={openProjectSchedule} initialProjectTools={projectView === 'tools'} onWriteNote={writeNote}
+                    onShowTools={showTools} onOpenNote={openNote} onAttention={inspectReminder} boardEntry={boardEntry?.inbox || boardEntry?.projectId === snap.project.id ? boardEntry : undefined} onCreateProject={createProject} onEditProject={setEditingProject} onOpenLegacyTasks={id => void openProject(id, 'legacy')} />}</Activity>}
         </>}
       </div>
     </div>

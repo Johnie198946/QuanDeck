@@ -43,7 +43,7 @@ function CollectButton({input,saved}:{input:Props;saved?:string}) {
   return <>
     <button type="button" className={input.className??'qfc-light'} disabled={busy||!!saved}
       aria-label={input.compact && !busy && !saved?label:undefined}
-      title={saved?'已保存到帮你管 · '+destination:'收藏到帮你管 · '+destination+'，不会预订或锁价'}
+      title={saved?'已保存到项目 · '+destination:'收藏到项目 · '+destination+'，不会预订或锁价'}
       onClick={event=>{event.stopPropagation();void save();}}>
       <Icon name={saved?'check':'bookmark'} size={14}/>{busy?'收藏中…':saved?'已收藏':input.compact?'收藏':label}
     </button>

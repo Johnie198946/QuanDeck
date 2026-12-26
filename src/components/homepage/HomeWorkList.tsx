@@ -11,6 +11,7 @@ import { boardCardStatus, cardSource, type BoardCard } from '../../data/projecti
 
 interface Props {
   cards: BoardCard[];
+  scoped?:boolean;
   projects: Snapshot[];
   showEmpty: boolean;
   openCard: (card: BoardCard) => void;
@@ -26,9 +27,11 @@ function dateLabel(value?: string) {
   return Number.isFinite(date.getTime()) ? date.toLocaleString('zh-CN', {month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit'}) : '未定';
 }
 
-export function HomeWorkList({cards,projects,showEmpty,openCard,openProject,openStep,createProject}:Props) {
+export function HomeWorkList({cards,scoped,projects,showEmpty,openCard,openProject,openStep,createProject}:Props) {
   const [closed,setClosed] = useState<string[]>([]);
-  if (document.documentElement.dataset.workbench === 'desktop' && cards.length) return <TaskStatusList cards={cards} openCard={openCard}/>;
+  if (document.documentElement.dataset.workbench === 'desktop' && (cards.length||scoped)) return cards.length
+    ? <TaskStatusList cards={cards} openCard={openCard} scoped={scoped}/>
+    : <p className="qhb-empty">项目还没有任务</p>;
   const byProject = new Map<string,BoardCard[]>();
   for (const card of cards) {
     const id = card.projectId ?? '';

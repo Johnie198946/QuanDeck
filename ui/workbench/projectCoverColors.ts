@@ -9,6 +9,13 @@ export const projectCoverColors = [
   { name: '灰紫', value: '#8c7799' },
 ];
 
+/** Older projects have a single default blue. Keep a stable folder colour until a swatch is chosen. */
+export function projectFolderColor(id: string, color?: string){
+  const selected=projectCoverColors.find(item=>item.value===color?.toLowerCase());
+  const index=Array.from(id).reduce((value,c)=>(value*31+c.charCodeAt(0))>>>0,0)%projectCoverColors.length;
+  return (selected??projectCoverColors[index]).value;
+}
+
 export function nextCoverColor(projects: Snapshot[], preferred?: string) {
   const chosen = projectCoverColors.find(item => item.value === preferred);
   if (chosen) return chosen.value;

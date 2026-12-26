@@ -353,6 +353,20 @@ const REPLY_TEMPLATES = [
   () => "剩余部分已处理完毕，结果已写回源会话，等你确认是否收尾。",
 ];
 
+function newLocalTask(id: string, raw: string, createdAt: string): Task {
+  const match = raw.match(/\s(\d{1,3})\s?(m|min|分钟)$/i);
+  return {
+    id,
+    title: match ? raw.slice(0, match.index).trim() : raw.trim(),
+    estimate: match ? Number(match[1]) : undefined,
+    sessionIds: [],
+    owner: "me",
+    completion: null,
+    manualLock: false,
+    createdAt,
+  };
+}
+
 export class SampleWorkdeckDataSource implements WorkdeckDataSource {
   /** Trusted desktop business layer only; never exposed as a renderer IPC command. */
   mutateRuntime(mutator: (snapshot: Snapshot) => void) { this.update(mutator, true); }
@@ -840,17 +854,7 @@ export class SampleWorkdeckDataSource implements WorkdeckDataSource {
   }
 
   private newTask(id: string, raw: string, now: string): Task {
-    const match = raw.match(/\s(\d{1,3})\s?(m|min|分钟)$/i);
-    return {
-      id,
-      title: match ? raw.slice(0, match.index).trim() : raw.trim(),
-      estimate: match ? Number(match[1]) : undefined,
-      sessionIds: [],
-      owner: "me",
-      completion: null,
-      manualLock: false,
-      createdAt: this.mode === "local" ? new Date().toISOString() : now,
-    };
+    return newLocalTask(id,raw,this.mode === "local" ? new Date().toISOString() : now);
   }
 
   async updateText(blockId: string, text: string) {
@@ -3605,7 +3609,11 @@ export class LocalWorkdeckDataSource {
       tasks = readPlanTasks(input.setup?.tasks);
       if (input.setup?.background !== undefined && (typeof input.setup.background !== 'string' || input.setup.background.length > 16000))
         throw Error('项目背景最多 16000 字，请精简或改用附件');
-      if (input.setup && !input.description?.trim()) throw Error('请先填写项目目标');
+      if (input.setup?.intake==='quick') {
+        if (input.setup.understanding || input.setup.origin || (tasks?.length??0)>1 ||
+          tasks?.some(t=>t.owner!=='me'||t.parentKey||t.deps.length||t.criteria||t.goal||t.expected!==t.title))
+          throw Error('快速创建只能添加一项自己的任务');
+      } else if (input.setup && !input.description?.trim()) throw Error('请先填写项目目标');
       if (input.setup || (input.requestId && input.outcomeNoteTemplate)) creationFingerprint = await projectCreationFingerprint(input);
       if (input.setup?.understanding !== undefined) understanding = readConfirmedUnderstanding(input.setup.understanding, files);
     } catch (error) { return {ok:false,message:error instanceof Error ? error.message : '项目草稿无效'}; }
@@ -3626,7 +3634,16 @@ export class LocalWorkdeckDataSource {
     ensureCollaboration(snapshot);
     ensureIntelligence(snapshot);
     snapshot.collaboration!.events.push({id:uid('event'),sequence:++snapshot.collaboration!.sequence,type:'project_created',actor:'local-user',at:new Date().toISOString(),detail:'项目建立；所有者 local-user'});
-    if (input.setup) {
+    if (input.setup?.intake==='quick') {
+      // Commit the project and its first manual task together. Never approve a direction on the user's behalf.
+      if(tasks?.[0]){
+        const task=newLocalTask(uid('task'),tasks[0].title,snapshot.project.createdAt!);
+        task.titleRevision=1;
+        snapshot.tasks[task.id]=task;
+        snapshot.journal.blocks.unshift({id:uid('block'),kind:'task',taskId:task.id});
+        ensureCollaboration(snapshot);
+      }
+    } else if (input.setup) {
       const plan = snapshot.ideaPlans![ensureProjectDirection(snapshot)];
       if (typeof input.setup.background === 'string' && input.setup.background.trim()) plan.draft.sections.push({id:'s-references',title:'用户补充资料',kind:'body',lines:[{id:plan.id+'-references',text:input.setup.background.trim(),state:'fixed',userEdited:true}]});
       plan.drafts = tasks ?? [];

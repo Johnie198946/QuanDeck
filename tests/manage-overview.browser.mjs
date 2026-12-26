@@ -14,7 +14,7 @@ try {
   const errors=[];
   page.on('pageerror',error=>errors.push(error.message));
   await seedManagePrototype(page,origin);
-  await page.getByRole('navigation',{name:'主导航'}).getByRole('button',{name:'帮你管',exact:true}).click();
+  await page.getByRole('navigation',{name:'主导航'}).getByRole('button',{name:'项目管理',exact:true}).click();
   await openProjectTools(page);
   const rail=page.getByRole('complementary',{name:'我的项目'});
   const tabs=page.getByRole('navigation',{name:'项目页签'});

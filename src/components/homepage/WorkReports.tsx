@@ -23,7 +23,7 @@ import './work-reports.css';
 import { CopyDailyReport, DailyChecklist, DailyReportView, dailyReportHtml } from './DailyReport';
 
 const periodNames = { day: '日报', week: '周报', month: '月报' };
-const moduleNames = { home: '首页', notes: '帮你记', ideas: '帮你想', projects: '帮你管', search: '搜索', monitor: '帮你盯' };
+const moduleNames = { home: '首页', notes: '帮你记', ideas: '帮你想', projects: '项目管理', search: '搜索', monitor: '帮你盯' };
 const sections = [
   ['交付与验收', ['accepted', 'submission', 'done']],
   ['我的判断与要求', ['decision', 'request']],

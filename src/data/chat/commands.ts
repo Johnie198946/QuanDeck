@@ -23,7 +23,7 @@ const names: [Tool,RegExp][]=[
   ['progress',/写进展|项目进展|任务进展/],['inbox',/收件箱/],
   ['outcomes',/成果库|我的成果|日程成果/],['gantt',/甘特图/],['board',/看板/],['tasks',/任务管理|任务列表|全部任务/],
   ['schedule',/日程|日历|待办/],['travel',/规划旅行|旅行计划/],['card',/一句话成卡|做卡片/],
-  ['experiences',/经验|偏好库|方法库/],['notes',/帮你记|笔记库|笔记列表/],['projects',/帮你管|我的项目|项目列表/],
+  ['experiences',/经验|偏好库|方法库/],['notes',/帮你记|笔记库|笔记列表/],['projects',/帮你管|项目管理|我的项目|项目列表/],
   ['ideas',/帮你想|画布|工作流|思路/],['monitor',/帮你盯|执行监控/],['search',/帮你找|全局搜索/],['home',/首页|主页面/],
 ];
 export const projectTools:Tool[]=['editProject','memory','discussion','materials','planning','outcome','pin','unpin'];
@@ -94,7 +94,7 @@ export function toolFor(s:string):Tool|undefined{
   if(newNote.test(s))return 'note';
   if(/生成.{0,8}卡片|一句话成卡|做成卡片/.test(s))return 'card';
   if(newTrip.test(s)&&!referenceIntent(s))return 'travel';
-  if(/^(?:项目设置|项目记忆|任务计划|资料收藏|成果笔记|项目对话|工作汇报|任务管理|任务看板|甘特图|笔记库|首页|帮你记|帮你管|帮你盯|帮你想|帮你找|收件箱|我的日程)$/u.test(s))return names.find(([,pattern])=>pattern.test(s))?.[0];
+  if(/^(?:项目设置|项目记忆|任务计划|资料收藏|成果笔记|项目对话|工作汇报|任务管理|任务看板|甘特图|笔记库|首页|帮你记|帮你管|项目管理|帮你盯|帮你想|帮你找|收件箱|我的日程)$/u.test(s))return names.find(([,pattern])=>pattern.test(s))?.[0];
 }
 const aliases:Partial<Record<Tool,string>>={
   profile:'用户名 名字 头像 日志 动画',notifications:'桌面通知 免打扰',library:'Obsidian 索引 自动保存',

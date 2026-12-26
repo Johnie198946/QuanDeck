@@ -3,7 +3,7 @@ import type { ActivityReview, MonthlyActivityReport } from '../../data/activityR
 import { desktopHost } from '../../integration/desktop';
 import './activity-review.css';
 
-export const activityModuleNames = { home: '首页', notes: '帮你记', ideas: '帮你想', projects: '帮你管', search: '帮你找', monitor: '帮你盯' };
+export const activityModuleNames = { home: '首页', notes: '帮你记', ideas: '帮你想', projects: '项目管理', search: '帮你找', monitor: '帮你盯' };
 const actions: Record<string, string> = {
   edit: '编辑', add: '新建', remove: '删除', submit: '提交', open: '打开详情',
   picture: '插入图片', attachment: '插入附件', schedule: '新建日程', chat: '发送消息', run: '开始执行', other: '其他控件',

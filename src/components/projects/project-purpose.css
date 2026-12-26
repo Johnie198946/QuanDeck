@@ -7,9 +7,6 @@
 .qp-purpose .qp-purpose-options button:hover {background:var(--qr-hover)}
 .qp-purpose .qp-purpose-options button[aria-pressed=true] {background:var(--qr-ink);color:var(--qr-surface)}
 .qp-purpose .qp-purpose-options button:focus-visible {outline:2px solid var(--qr-info);outline-offset:2px}
-.qp-guided .qp-purpose{margin:16px 0}
-.qp-guided form:has(.qp-create-files) {overflow:auto;max-height:calc(100dvh - 100px);padding:4px 8px}
-.qp-guided .qp-create-files{margin-block:14px 0}
 
 .qp-purpose button.qp-purpose-auto {float:right;display:inline-flex;align-items:center;width:auto;min-height:26px;padding:3px 9px;margin-left:10px;border:1px solid var(--qr-line);border-radius:99px;background:var(--qr-surface);color:var(--qr-muted);font-size:12px;cursor:pointer}
 .qp-purpose button.qp-purpose-auto:is([aria-pressed=true],:hover){color:var(--qr-ink);background:var(--qr-hover)}

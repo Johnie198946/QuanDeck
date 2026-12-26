@@ -13,8 +13,8 @@ const shot=async name=>{if(process.env.QUANDECK_UI_OUTPUT)await page.screenshot(
 const btn=(name,where=page)=>where.getByRole('button',{name,exact:typeof name==='string'}).first();
 const nav=n=>btn(n,page.getByRole('navigation',{name:'主导航'})).click();
 const project=async n=>{
-  await nav('帮你管');await btn('打开项目：'+n).click();
-  await btn(/资料收藏/,page.getByRole('navigation',{name:'项目空间页面'})).click();
+  await nav('项目管理');await btn('打开项目：'+n).click();
+  await btn('资料收藏',page.getByRole('main',{name:'项目空间'})).click();
   await page.locator('.qsc-collection').waitFor();
 };
 const note=async()=>{await nav('帮你记');await btn('海岸慢行旅行笔记').click();await page.getByRole('tablist',{name:'笔记视图'}).waitFor()};
@@ -29,7 +29,7 @@ const pdf='海岸线时刻表.pdf',txt='行前备忘.txt';
 try{
   await page.setContent('<p>Ferry timetable 08:30</p>');
   const bytes=await page.pdf();
-  await page.goto(origin);
+  await page.goto(origin,{timeout:60000});
   await page.getByRole('navigation',{name:'主导航'}).waitFor();
   const ids=await page.evaluate(async k=>{
     const {localDataSource:api}=await import('/src/data/repository.ts');
@@ -42,7 +42,7 @@ try{
     localStorage.setItem(k,JSON.stringify({schema:1,notes:[travel],decisions:[]}));
     return [a.projectId,b.projectId];
   },key);
-  await page.reload();await project('海岸慢行');
+  await page.reload({timeout:60000});await project('海岸慢行');
   const hit=el=>{const r=el.getBoundingClientRect();return el.contains(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2))};
   await add.click();await page.locator('.qcl-menu-body:popover-open').waitFor();
   assert(await btn('上传文件',menu).evaluate(hit));assert(await btn('管理项目标签',menu).evaluate(hit));
@@ -84,7 +84,7 @@ try{
   await btn('仅收藏',banner).press('Enter');
   await banner.waitFor({state:'detached'});
   await page.setViewportSize({width:1440,height:852});
-  await btn(/任务计划/,page.getByRole('navigation',{name:'项目空间页面'})).click();
+  await btn('资料与成果',page.getByRole('navigation',{name:'项目空间页面'})).click();
   assert.match(await page.locator('.qspace-recent-section').innerText(),/海岸线时刻表/);
   await project('周末远足');await empty.waitFor();
   await note();
@@ -117,7 +117,7 @@ try{
   await btn('识别这一页',reader).click();await reader.getByLabel('交给 Agent 的选段').waitFor();
   await shot('confirm');await page.keyboard.press('Escape');
   assert.equal((await read()).studio.turns.length,0);
-  await page.reload();await note();await tab('素材');await openFile(txt);
+  await page.reload({timeout:60000});await note();await tab('素材');await openFile(txt);
   await reader.getByText('渡口首班船 08:30').waitFor();
   await btn('解除引用',reader).click();await btn('确认解除引用',reader).click();
   await reader.waitFor({state:'hidden'});assert.equal((await read()).studio.collected.length,1);

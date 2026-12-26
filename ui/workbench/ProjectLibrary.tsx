@@ -1,4 +1,3 @@
-import type {ReactNode} from 'react';
 import type {KnowledgeNote} from '../../src/data/knowledgeNotes';
 import type {projectWriting} from '../../src/data/projections/projectWriting';
 import {publicationArt} from '../../src/data/publicationArt';
@@ -36,17 +35,12 @@ function description(note:KnowledgeNote){
   return line.slice(0,220).replace(/\[([^\]]+)\]\([^)]+\)/g,'$1').replace(/[*_]/g,'');
 }
 
-export function ProjectLibrary({name,documents,notes,open,tasks,progress,actions}:{
-  name:string;documents:Documents;notes:KnowledgeNote[];open:(id:string)=>void;
-  tasks:()=>void;progress:string;actions:ReactNode;
+export function ProjectLibrary({documents,notes,open}:{
+  documents:Documents;notes:KnowledgeNote[];open:(id:string)=>void;
 }){
   const records=new Map(notes.map(n=>[n.id,n]));
   return <section className="qr-project-books" aria-label="关联的项目文档">
-    <header><div><span>项目文档 · {documents.length}</span><h1>{name}</h1></div>
-      <div className="qr-project-tools">{actions}
-        <button type="button" onClick={tasks}><Icon name="check-square" size={16}/>{progress}<Icon name="chevron-right" size={14}/></button>
-      </div>
-    </header>
+    <h2>项目文档 <small>{documents.length}</small></h2>
     <div>{documents.map(doc=>{
       const note=records.get(doc.id);
       if(!note)return null;

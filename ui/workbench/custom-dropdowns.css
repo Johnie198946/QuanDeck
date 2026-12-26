@@ -26,10 +26,10 @@ html[data-workbench=desktop] [data-qr-menu] button:enabled:is(:hover,:focus-visi
 html[data-workbench=desktop] [data-qr-menu] button:is([aria-pressed=true],[aria-selected=true],[aria-current=true]) { background: var(--qr-menu-selected,#eeeeeb); }
 html[data-workbench=desktop] [data-qr-menu] button:focus-visible { outline: 2px solid var(--qr-ink,#212322); outline-offset: -2px; }
 html[data-workbench=desktop] [data-qr-menu] button:disabled { opacity: .48; cursor: not-allowed; }
-html[data-workbench=desktop] [data-qr-menu=plain] :is(.qn-insert-item,.qp-quiet,.qp-btn,button[aria-label="发送此行到帮你管"]) > svg { display: none; }
+html[data-workbench=desktop] [data-qr-menu=plain] :is(.qn-insert-item,.qp-quiet,.qp-btn,button[aria-label="发送此行到项目"]) > svg { display: none; }
 html[data-workbench=desktop] :is(.qd-board-menu > [data-qr-menu],.qm-submit-options[data-qr-menu]) > button > svg { display: none; }
 html[data-workbench=desktop] [data-qr-menu=plain] .qn-insert-item span { flex: 1; }
-html[data-workbench=desktop] [data-qr-menu=plain] button[aria-label="发送此行到帮你管"]::after { content: "发送到帮你管"; }
+html[data-workbench=desktop] [data-qr-menu=plain] button[aria-label="发送此行到项目"]::after { content: "发送到项目"; }
 html[data-workbench=desktop] [data-qr-menu] :is(.qd-menu-title,.qi-menu-tools>small,header>strong,.qr-workspace-menu-body label) { color: var(--qr-muted,#626560); }
 html[data-workbench=desktop] [data-qr-menu] :is(.qd-menu-title,header,.qi-menu-tools>small) { padding: 5px var(--qr-menu-inset,12px); }
 html[data-workbench=desktop] [data-qr-menu] :is(footer,.qi-menu-tools,.qd-project-picker-list) { display: grid; gap: 0; border: 0; }

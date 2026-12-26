@@ -117,7 +117,7 @@ try {
 
   async function reopen() {
     await page.reload();
-    await page.getByRole('navigation', {name:'主导航'}).getByRole('button', {name:'帮你管', exact:true}).click();
+    await page.getByRole('navigation', {name:'主导航'}).getByRole('button', {name:'项目管理', exact:true}).click();
     await page.getByRole('button', {name:'打开项目：' + project.name}).click();
     await page.getByRole('button', {name:'成果笔记', exact:true}).click();
   }

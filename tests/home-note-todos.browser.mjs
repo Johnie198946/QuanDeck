@@ -20,7 +20,7 @@ const nav = name => page.getByRole('navigation', { name: '主导航' }).getByRol
 const body = page.getByRole('textbox', { name: '笔记正文' });
 const title = page.getByRole('textbox', { name: '笔记标题' });
 const add = page.getByRole('button', { name: /^to do · 设为待办 · 第 / });
-const send = page.getByRole('button', { name: '发送选段到帮你管', exact: true });
+const send = page.getByRole('button', { name: '发送选段到项目', exact: true });
 const schedule = page.getByRole('region', { name: '日程', exact: true });
 const noteName = '旅行准备';
 const midnightTodo = '今天24:00前提交车站示意图';
@@ -116,7 +116,7 @@ try {
   await sent.getByRole('button',{name:'打开任务继续反馈 · '+lines[1],exact:true}).click();
   await page.getByRole('dialog').first().waitFor();
   await page.keyboard.press('Escape');
-  await page.getByRole('navigation', { name: '主导航' }).getByRole('button', { name: '帮你管' }).waitFor();
+  await page.getByRole('navigation', { name: '主导航' }).getByRole('button', { name: '项目管理' }).waitFor();
   const storedProjects = await page.evaluate(() => Object.values(JSON.parse(localStorage.getItem('quandeck.projects.v1')).projects));
   const project = storedProjects.find(p => p.project.name === '关西旅行');
   assert.equal(Object.values(project.tasks).length, 1, '同一行重发没有生成重复任务');

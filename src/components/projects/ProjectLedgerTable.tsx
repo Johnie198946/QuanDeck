@@ -81,7 +81,7 @@ export function LedgerTable({table,snapshot,onOpen,query,onSearch,openSheet}:Pro
       <label><Icon name="search" size={15}/><input aria-label="查找任务或结论" type="search" value={query}
         onChange={e=>{onSearch(e.target.value);setOffset(0);}} placeholder="搜索任务、批注或材料"/></label>
     </div>
-    {scope==='待核对'&&<p className="qm-ctx-muted">这批旧版拆分尚未开始。可在帮你管的子项目区批量核对。</p>}
+    {scope==='待核对'&&<p className="qm-ctx-muted">这批旧版拆分尚未开始。可在项目的「任务」页批量核对。</p>}
     <table aria-label="任务台账明细">
       <thead><tr><th>任务 / 子项目</th><th>状态 / 负责人</th><th>批注</th><th>最新记录</th><th>交接</th></tr></thead>
       <tbody>{matches.slice(start,start+pageSize).map(({row,current,status,agent,refs,previous,following})=>

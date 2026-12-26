@@ -170,7 +170,7 @@ function InlineTaskReceipts({anchors, projects, includeDeliveries, latestId, rea
           {live.pending ? live.progress.label : <ActiveProgress name={task.title}
             value={live.progress.value} total={live.progress.total} text={live.progress.label}/>}
         </span> : (!task.received || !replies.length) && <span className="qnr-input-state"><Icon name={task.received?'check':'inbox'} size={13}/>
-          {task.received?'Agent 已接收任务信息':'已发到帮你管'}</span>}
+          {task.received?'Agent 已接收任务信息':'已发到项目'}</span>}
         {!!older.length && <button type="button" className="qnr-history" aria-expanded={showHistory} onClick={()=>{
           if(older.some(row=>row.id===expanded))setOpen({id:latest||'',latest});
           setHistory(prev=>({...prev,[key]:showHistory?undefined:latest}));
@@ -397,7 +397,7 @@ export function NoteReceiptMarks({projects,sheet,body,indexed,noteId,anchors=noA
     const first=records.find(isUnread) ?? records.find(row=>row.kind==='成果') ?? records[0];
     const label=records.length ? first.kind : ack ? '已受理' : '已发送';
     return <button type="button" className="qnr-pill" data-kind={label} style={y===undefined?undefined:{top:y,left:x}} data-unread={!!count}
-      aria-label={records.length ? (y===undefined?detachedLabel(group)+'，':'')+'查看'+records.length+'条任务回执'+(count?'，'+count+'条未读':'') : (ack?'Agent 已受理':'已发到帮你管')+'，查看任务'} onClick={e=>{
+      aria-label={records.length ? (y===undefined?detachedLabel(group)+'，':'')+'查看'+records.length+'条任务回执'+(count?'，'+count+'条未读':'') : (ack?'Agent 已受理':'已发到项目')+'，查看任务'} onClick={e=>{
       if(!records.length){const task=ack ?? source;if(task)onOpen(task);return;}
       if(!reading){reveal(group);return;}
       if(isUnread(first))void acknowledge([first.id]);

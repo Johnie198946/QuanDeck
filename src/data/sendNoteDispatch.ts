@@ -19,7 +19,7 @@ interface Input {
   origin: NoteTaskOrigin & {dispatch: NoteDispatchSettings};
 }
 
-/** Persist the source and claim before invoking the same project-scoped agent command used in 帮你管. */
+/** Persist the source and claim before invoking the same project-scoped agent command used in 项目管理. */
 export async function sendNoteDispatch(api: Source, {projectId, text, origin, retry, attachments = [], sourceDirectory,reference,parallel,mode}: Input) {
   if (parallel) {
     parallel=validateParallelPlan(parallel);
@@ -33,7 +33,7 @@ export async function sendNoteDispatch(api: Source, {projectId, text, origin, re
   const {taskId} = claimed;
   try {
     const snapshot = (await api.listProjects()).find(s => s.project.id === projectId);
-    if (!snapshot?.tasks[taskId]) return {...claimed, ok:false, message:'任务已保存，项目资料已变化，请在帮你管核对。'};
+    if (!snapshot?.tasks[taskId]) return {...claimed, ok:false, message:'任务已保存，项目资料已变化，请在项目管理核对。'};
     if (snapshot.tasks[taskId].manualClosure) return {...claimed, ok:false, message:'这项任务已结束。'};
     if (snapshot.tasks[taskId].parallel) return {...claimed,message:'这条笔记已有并行任务，请在原任务中查看分工。'};
     const prior = latestRootExecution(snapshot, taskId);

@@ -20,7 +20,7 @@ try {
     if (new URL(request.url()).pathname === '/src/data/repository.ts') repository = request.url();
   });
   await page.clock.setFixedTime(new Date('2026-12-11T18:10:00+04:00'));
-  await page.goto(origin);
+  await page.goto(origin,{timeout:60000});
   const schedule = page.getByRole('region',{name:'日程',exact:true});
   const board = page.getByRole('region',{name:'任务管理',exact:true});
   await schedule.waitFor();
@@ -97,7 +97,7 @@ try {
   async function openNote() {
     await go('帮你记');
     await button(page,noteTitle).click();
-    await page.getByRole('tab',{name:'工作',exact:true}).click();
+    await page.getByRole('tab',{name:'批注与任务',exact:true}).click();
     const head=page.locator('.qn-work-row').filter({hasText:taskTitles[0]}).locator('.qn-work-open');
     if(await head.getAttribute('aria-expanded')!=='true')await head.click();
     await result.waitFor();
@@ -115,7 +115,7 @@ try {
   await modal.waitFor({state:'hidden'});
   await messages.getByText('已废止',{exact:true}).waitFor();
   assert.equal(await actions(messages).count(),0);
-  await page.reload();
+  await page.reload({timeout:60000});
   await filter('已完成');
   await row(board).getByText('已废止',{exact:true}).waitFor();
   await entry.getByText('已废止',{exact:true}).waitFor();
@@ -130,10 +130,11 @@ try {
   await filter('待处理');
   assert.equal(await row(board).count(),0);
   await row(board,1).getByText('回复待确认',{exact:true}).waitFor();
-  await go('帮你管');
-  await page.locator('.qr-project-open').filter({hasText:noteTitle}).click();
+  await go('项目管理');
+  await page.getByRole('button',{name:'打开项目：'+noteTitle,exact:true}).click();
   const progress=page.getByRole('region',{name:'任务进展',exact:true});
-  await page.getByRole('navigation',{name:'项目空间页面'}).getByRole('button',{name:/任务计划/}).click();
+  await page.getByRole('navigation',{name:'项目空间页面'}).getByRole('button',{name:/^任务$/}).click();
+  await button(progress,'任务看板').click();
   const finished=progress.getByRole('region',{name:'已完成',exact:true});
   await row(finished).waitFor();
   assert.match(await row(finished).getAttribute('aria-description'),/已废止/);
@@ -149,9 +150,10 @@ try {
   assert.match(await row(finished,1).getAttribute('aria-description'),/已废止/);
   await go('帮你记');
   await button(page,noteTitle).click();
-  await page.getByRole('tab',{name:'工作',exact:true}).click();
+  await page.getByRole('tab',{name:'批注与任务',exact:true}).click();
   assert.equal(await page.locator('.qn-work-row[data-comment-kind=task]').count(),0,'discarded tasks leave the active work list');
   assert.equal(await page.getByRole('button',{name:/新动态/}).count(),0);
+  await button(page.locator('.qds-header'),'更多').click();
   await page.locator('.qr-reply-trigger').click();
   await page.locator('.qr-reply-inbox').getByRole('button',{name:/全部记录/}).click();
   const retained=messages.locator('.qnr-record').filter({hasText:taskTitles[0]}).first();

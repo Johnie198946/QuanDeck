@@ -1,7 +1,7 @@
 .qpm-view {color:var(--qr-ink);font-size:14px;line-height:1.6;overflow-wrap:anywhere}
 .qpm-view button:disabled {cursor:default}
 .qpm-view svg {flex:none}
-.qpm-toolbar,.qpm-controls,.qpm-actions,.qpm-actions>button,.qpm-turn-on,.qpm-edition,.qpm-edition>span,
+.qpm-toolbar,.qpm-controls,.qpm-actions,.qpm-actions>button,.qpm-edition,.qpm-edition>span,
 .qpm-meta,.qpm-meta span,.qpm-text-action,.qpm-next-task,.qpm-inline-item,.qpm-update>div,.qpm-update button,
 .qpm-row-top,.qpm-rail-header>div:first-child,.qpm-stats,.qpm-stats button,.qpm-who,.qpm-who button,.qpm-tags,
 .qpm-filters,.qpm-groups,.qpm-rail-foot,.qpm-log-add,.qpm-log-item button>span,.qpm-follow-link,
@@ -10,11 +10,11 @@
 .qpm-toolbar,.qpm-controls,.qpm-actions,.qpm-edition,.qpm-meta,.qpm-stats,.qpm-who,.qpm-tags,.qpm-filters,.qpm-groups {flex-wrap:wrap}
 .qpm-toolbar {margin:0 auto var(--qr-workspace-inset);row-gap:10px}
 .qpm-controls,.qpm-actions {gap:6px}
-.qpm-actions>button,.qpm-turn-on {border:1px solid var(--qr-line);border-radius:99px;min-height:34px;background:var(--qr-surface);padding:5px 12px;color:var(--qr-ink);font-weight:550;font-size:13px;line-height:1.4}
+.qpm-actions>button {border:1px solid var(--qr-line);border-radius:99px;min-height:34px;background:var(--qr-surface);padding:5px 12px;color:var(--qr-ink);font-weight:550;font-size:13px;line-height:1.4}
 .qpm-toolbar .qbr-picker {font-size:13px}
 .qpm-toolbar .qbr-picker select {height:34px}
-.qpm-actions>button:enabled:hover,.qpm-turn-on:hover,.qpm-filters button:hover,.qpm-groups button:hover,.qpm-inline-item:hover {background:var(--qr-hover)}
-.qpm-turn-on {color:var(--qr-copper)}
+.qpm-actions>button:enabled:hover,.qpm-filters button:hover,.qpm-groups button:hover,.qpm-inline-item:hover {background:var(--qr-hover)}
+
 .qpm-controls .qo-choice>button {padding-block:5px}
 .qpm-view>.qpm-toolbar .qsg-organize {margin:0;display:contents}
 .qpm-view .qsg-organize p {flex-basis:100%;font-size:12px;text-align:right;max-width:38em;margin:0;color:var(--qr-muted)}
@@ -185,7 +185,7 @@
   .qpm-paper {padding-inline:25px}
   .qpm-toolbar {gap:10px}
   .qpm-report .qsg-chapter-head {flex-wrap:wrap}
-  .qpm-actions>button,.qpm-turn-on {padding-inline:9px}
+  .qpm-actions>button {padding-inline:9px}
 }
 @container (max-width:815px) {
   .qpm-content {grid-template-columns:minmax(0,1fr)}
@@ -198,7 +198,7 @@
   .qpm-toolbar {flex-direction:column;align-items:stretch}
   .qpm-controls,.qpm-actions {min-width:0;max-width:100%}
   .qpm-actions {gap:5px;flex:1 0 auto}
-  .qpm-actions>button,.qpm-actions .qr-primary-action,.qpm-turn-on {font-size:12px;min-height:32px;gap:3px;padding-inline:9px}
+  .qpm-actions>button,.qpm-actions .qr-primary-action {font-size:12px;min-height:32px;gap:3px;padding-inline:9px}
   .qpm-toolbar .qbr-picker{font-size:12px}
   .qpm-paper {padding:22px 20px 28px}
   .qpm-edition {gap:7px}

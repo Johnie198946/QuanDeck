@@ -24,10 +24,9 @@ async function capture(target,name) {
   await target.screenshot({path:output+'/'+name+'.png',animations:'disabled'});
 }
 async function project() {
-  await button(nav,'帮你管').click();
-  const entry=page.locator('.qr-project-open').filter({hasText:projectName});
-  if(await entry.isVisible())await entry.click();
-  await button(page,'任务计划').click();
+  await button(nav,'项目管理').click();
+  await button(page,'打开项目：'+projectName).click();
+  await button(page.getByRole('navigation',{name:'项目空间页面'}),'任务').click();
   await progress.waitFor();
 }
 async function complete(index,text) {
@@ -50,7 +49,7 @@ async function openNote(){
   },action);
   await page.mouse.move(points[0],points[2]);await page.mouse.down();
   await page.mouse.move(points[1],points[2],{steps:10});await page.mouse.up();
-  await button(page,'发送选段到帮你管').click();
+  await button(page,'发送选段到项目').click();
 }
 try {
   await page.addInitScript(({noteTitle,action,secret})=>{

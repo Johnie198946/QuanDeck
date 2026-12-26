@@ -127,7 +127,7 @@ export function OutlineCenter({children,group,note}:{children:ReactNode;group:(p
       }}
       note={ref=>{open(undefined);note(ref);}} group={()=>{open(undefined);group(active.projectId);}}/>}
     {receipt&&<ModalDialog className="qo-dialog qo-small" aria-label="已确认拆分" onDismiss={()=>setReceipt(undefined)}>
-      <header><DialogCloseButton label="关闭" onClick={()=>setReceipt(undefined)}/><h2>已加入帮你管</h2></header>
+      <header><DialogCloseButton label="关闭" onClick={()=>setReceipt(undefined)}/><h2>已加入项目</h2></header>
       <div className="qo-done"><Icon name="check-square" size={26}/><strong>{receipt.groups} 个子项目 · {receipt.count} 项任务</strong>
         <p>已按你确认的内容写入「{receipt.snapshot.project.name}」任务台账。还没有开始执行。</p>
         <ProjectMemoryButton snapshot={receipt.snapshot} taskId={receipt.id} label="查看任务台账"/></div>

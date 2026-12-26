@@ -20,7 +20,10 @@ const project='城市声音展',title='开幕前，展厅还缺哪几件事？';
 const desk=page.locator('.qpm-view:visible');
 const rail=desk.locator('.qpm-side');
 const nav=page.getByRole('navigation',{name:'项目空间页面'});
-const projectOpen=()=>button('打开成果笔记：'+project).click();
+const projectOpen=async()=>{
+  await button('打开项目：'+project).click();
+  await button('继续阅读：'+title).click();
+};
 const file=(name,text)=>({name,mimeType:'text/plain',buffer:Buffer.from(text)});
 const upload=(name,text)=>desk.getByLabel('上传项目资料').setInputFiles(file(name,text));
 const read=()=>page.evaluate(async()=>{
@@ -41,8 +44,8 @@ const viewport=async(width,height)=>{
 try{
   await page.route('**/*',route=>new URL(route.request().url()).origin===url?route.continue():route.abort());
   await page.clock.setFixedTime(new Date('2027-03-10T10:00:00+08:00'));
-  await page.goto(url);
-  await button('帮你管').waitFor();
+  await page.goto(url,{timeout:60000});
+  await button('项目管理').waitFor();
   const ids=await page.evaluate(async({project,title})=>{
     const {localDataSource:api}=await import('/src/data/repository.ts');
     const {addProjectCollectionRecord}=await import('/ui/workbench/projectSpaceCollectionData.ts');
@@ -96,24 +99,30 @@ try{
     return {id,checkId,owner,first};
   },{project,title});
   await page.reload();
-  await button('打开成果笔记：'+project).waitFor();
-  await button('帮你管').click();
-  await page.getByRole('searchbox',{name:'搜索项目与成果'}).fill('展厅还缺');
+  await button('打开项目：'+project).waitFor();
+  await button('项目管理').click();
+  await page.getByRole('searchbox',{name:'搜索项目、任务与成果'}).fill('展厅还缺');
   await button('打开项目：'+project).waitFor();
   assert.equal(await button('打开项目：另一场展览').count(),0);
-  await page.getByRole('searchbox',{name:'搜索项目与成果'}).clear();
-  await button('固定'+project).click();
+  await page.getByRole('searchbox',{name:'搜索项目、任务与成果'}).clear();
+  await button('更多操作：'+project).click();
+  await button('固定项目').click();
+  await button('更多操作：'+project).click();
+  assert.equal(await button('取消固定').getAttribute('aria-pressed'),'true');
+  await page.keyboard.press('Escape');
+  await shot('directory');
+  await button('打开项目：'+project).click();
   const lead=button('继续阅读：'+title);
-  await lead.getByText('固定成果笔记').waitFor();
+  await lead.waitFor();
   assert.match(await lead.innerText(),/3 号厅音量复测/);
   assert.doesNotMatch(await lead.innerText(),/\[S\d+\]|\*\*/);
   await page.mouse.move(1,1);
-  await shot('directory');
+  await shot('project-overview');
   await lead.press('Enter');
   await desk.getByText(title,{exact:true}).waitFor();
   await button('首页').click();
   await page.reload();
-  await button('打开成果笔记：'+project).waitFor();
+  await button('打开项目：'+project).waitFor();
   await shot('home');
   await projectOpen();
   await desk.getByText(title,{exact:true}).waitFor();
@@ -138,8 +147,9 @@ try{
   const edit=desk.getByLabel('正文',{exact:true});
   const value=(await edit.inputValue())+'\n\n我的复核意见。';
   await edit.fill(value);
-  await button('任务计划',nav).click();
-  await button('成果笔记',nav).click();
+  await button('任务',nav).click();
+  await button('资料与成果',nav).click();
+  await button('成果笔记').click();
   assert.equal(await edit.inputValue(),value);
   await button('项目对话').click();
   await page.getByRole('region',{name:'项目对话消息'}).waitFor();
@@ -181,9 +191,10 @@ try{
   await button(/排期与里程碑 · 开幕/,rail).click();
   await shot('plan');
   await page.keyboard.press('Escape');
-  await button('任务计划',nav).click();
+  await button('任务',nav).click();
   await shot('board');
-  await button('成果笔记',nav).click();
+  await button('资料与成果',nav).click();
+  await button('成果笔记').click();
   await upload('现场调整.txt','西门仅作应急疏散，入口调整到南门。');
   const banner=desk.locator('.qpm-uploaded');
   await banner.waitFor();
@@ -245,8 +256,9 @@ try{
   for(const [w,h] of [[1920,1080],[1190,815],[890,780],[620,760],[390,760]])await viewport(w,h);
   await page.setViewportSize({width:1440,height:910});
   await button('首页').click();
-  await button('打开成果笔记：另一场展览').click();
-  await button('开启项目管理',desk).click();
+  await button('打开项目：另一场展览').click();
+  await button('成果笔记').click();
+  await desk.getByLabel('成果模板').selectOption('management');
   await desk.getByLabel('成果模板').evaluate(select=>select.value);
   await page.waitForFunction(()=>document.querySelector('.qpm-view select[aria-label="成果模板"]')?.value==='management');
   await button('写成果笔记',desk).click();
@@ -257,7 +269,9 @@ try{
   await desk.locator('form.qsg-editor').waitFor({state:'hidden'});
   await desk.locator('.qsg-spread').getByText('我写的计划',{exact:true}).waitFor();
   await page.reload();
-  await button('打开成果笔记：另一场展览').click();
+  await button('打开项目：另一场展览').click();
+  await button('资料与成果',nav).click();
+  await button('成果笔记').click();
   await desk.getByText('我写的计划',{exact:true}).waitFor();
   await page.evaluate(async()=>{
     const {LocalWorkdeckDataSource}=await import('/src/data/repository.ts');

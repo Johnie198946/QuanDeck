@@ -140,7 +140,7 @@ try {
     const handled = inboxRows([updated],undefined,{[blocker.id]:{action:'handled',at:Date.now()}}).find(row=>row.task.id===taskId);
     if (visible?.group !== 'attention' || handled?.group !== 'returned' || handled.problem ||
         handled.handledBlocker?.id !== blocker.id || handled.results.length !== visible.results.length)
-      throw Error('处理提醒后，帮你管仍显示阻塞或丢失了成果。');
+      throw Error('处理提醒后，项目管理仍显示阻塞或丢失了成果。');
     if (!blockedTaskSession(updated,item)) throw Error('Not a resumable blocker: '+JSON.stringify({
       issue:item.runtime.submissionIssue, purpose:item.runtime.purpose, source:item.source,
       origin:item.origin, phase:item.dispatchPhase, task:updated.collaboration.tasks[taskId]?.status,

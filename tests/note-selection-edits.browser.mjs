@@ -27,7 +27,7 @@ async function verify(kind) {
     localStorage.setItem(key, JSON.stringify({schema:1,notes:[note],decisions:[]}));
   },{body,title,key,answer,offset:prefix.length});
   const editor = page.getByRole('textbox',{name:'笔记正文'});
-  const send = page.getByRole('button',{name:'发送选段到帮你管'});
+  const send = page.getByRole('button',{name:'发送选段到项目'});
   async function open() {
     await page.goto(url);
     await page.getByRole('button',{name:'帮你记',exact:true}).click();
@@ -83,7 +83,7 @@ async function verify(kind) {
   assert.equal(await page.evaluate(()=>getSelection().toString().replace(/\s/gu,'')),first+second+request);
   if (process.env.QUANDECK_UI_OUTPUT) await page.screenshot({path:process.env.QUANDECK_UI_OUTPUT+'/selection-'+kind+'.png'});
   await send.click();
-  const dialog = page.getByRole('dialog',{name:'发送到帮你管'});
+  const dialog = page.getByRole('dialog',{name:'发送到项目'});
   await dialog.waitFor();
   const saved = await page.evaluate(key=>JSON.parse(localStorage.getItem(key)).notes[0].body,key);
   if (kind === 'legacy') assert.equal(saved,body,'opening the note does not rewrite old content');

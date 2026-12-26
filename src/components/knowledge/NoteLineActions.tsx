@@ -288,7 +288,7 @@ export function NoteLineActions({ content, seed, body, disabled, todos, targetTo
       const dateText = due?.date.slice(5), timeText = due?.time;
       const menuId = menuPrefix + '-' + index;
       const anchor = '--qd-todo-' + CSS.escape(menuId);
-      const sendButton = <button type="button" disabled={disabled} aria-label="发送此行到帮你管" title="发送到帮你管"
+      const sendButton = <button type="button" disabled={disabled} aria-label="发送此行到项目" title="发送到项目"
         onMouseDown={event => event.preventDefault()} onClick={async event => {
           event.currentTarget.closest<HTMLElement>('[popover]')?.hidePopover();
           setFailure(undefined);

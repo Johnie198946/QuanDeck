@@ -1,5 +1,3 @@
-import { ProjectInboxIndex } from "../../../ui/workbench/ProjectInboxReview";
-import { requiresProjectResponse } from '../../data/productAttention';
 import type { RuntimeCommands } from '../../data/runtimeContracts';
 import { currentReferenceFailure, referenceCorrectionRunning } from '../../data/resultReferenceRepair';
 import { useEffect, useId, useMemo, useRef, useState } from 'react';
@@ -54,7 +52,7 @@ interface Props {
   onCreateProject:(color?: string)=>void;
   onOpenNote:OpenNoteSource;
   onAttention:(id:string)=>void;
-  onTools:(projectId?:string,groupId?:string)=>void;
+  onTools:(projectId?:string)=>void;
   onEditProject?:(projectId:string)=>void;
 }
 
@@ -74,10 +72,9 @@ function InboxView({initial,onCreateProject,onOpenNote,onAttention,onTools,onEdi
   },[snap,projectSnapshots]);
   const [projectId,setProjectId]=useState(initial?.projectId ?? '');
   const [target,setTarget]=useState(initial);
-  const { state:reminders, now, visible:projectAttention } = useProductAttention(projects);
-  const desktop=document.documentElement.dataset.workbench==='desktop';
-  const rows=useMemo(()=>desktop ? [] : inboxRows(projects.filter(project=>!projectId || project.project.id===projectId),
-    target,reminders,now),[desktop,projects,projectId,target,reminders,now]);
+  const { state:reminders, now } = useProductAttention(projects);
+  const rows=useMemo(()=>inboxRows(projects.filter(project=>!projectId || project.project.id===projectId),
+    target,reminders,now),[projects,projectId,target,reminders,now]);
   const [filter,setFilter]=useState<InboxFilter>('all');
   const [opened,setOpened]=useState(initial?.taskId ? JSON.stringify([initial.projectId,initial.taskId]) : undefined);
   const rowRef=useRef<HTMLLIElement>(null);
@@ -111,11 +108,8 @@ function InboxView({initial,onCreateProject,onOpenNote,onAttention,onTools,onEdi
     return ()=>document.removeEventListener('pointerdown',outside);
   },[]);
 
-  if(desktop)return <main aria-label="Agent 任务收件箱" className="qi-inbox">
-    <ProjectInboxIndex reminders={projectAttention.filter(requiresProjectResponse)} projects={projects} onOpen={onTools} onCreate={onCreateProject}/>
-  </main>;
   return <main aria-label="Agent 任务收件箱" className="qi-inbox">
-    <header className="qi-head"><h1>帮你管</h1>
+    <header className="qi-head"><h1>项目管理</h1>
       <div className="qi-head-actions">
         <details ref={menu} className="qi-menu" onKeyDown={event=>{if(event.key==='Escape'){event.preventDefault();closeMenu(true);}}}
           onBlur={event=>{if(event.relatedTarget instanceof Node && !event.currentTarget.contains(event.relatedTarget)) closeMenu();}}>

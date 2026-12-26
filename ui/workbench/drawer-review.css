@@ -177,3 +177,38 @@
     html:not([data-motion=reduced]) .qr-library-rail [data-dock]::after {transition:opacity 100ms ease}
   }
 }
+
+/* Keep the workspace names readable without opening the drawer. */
+@media (min-width:601px){
+  .qd-product-shell:has(> .qr-library-rail){--qr-rail-width:78px}
+  .qd-product-shell .qr-library-rail :is(nav button,.qd-rail-report,.qr-rail-new){
+    flex-direction:column;gap:5px;width:64px;height:56px;border-radius:14px;
+  }
+  .qd-product-shell .qr-library-rail :is(nav button>span:nth-child(2),.qd-rail-report>span,.qr-rail-new>span){
+    display:block;white-space:nowrap;font:520 12px/1.35 var(--font-sans);
+  }
+  .qd-product-shell .qr-library-rail :is(nav button,.qd-rail-report,.qr-rail-new)[data-dock]::after{display:none}
+  .qr-library-rail .qd-nav-badge{top:1px;right:5px}
+  .qd-product-shell .qr-library-rail{gap:7px}
+}
+@media(min-width:601px) and (max-height:650px){
+  .qd-product-shell .qr-library-rail{gap:3px;padding-block:6px}
+  .qd-product-shell .qr-library-rail :is(nav button,.qd-rail-report,.qr-rail-new){height:47px;gap:2px}
+}
+@media(min-width:601px) and (max-height:530px){
+  .qd-product-shell .qr-library-rail{overflow-y:auto;scrollbar-width:none}
+}
+
+.qd-product-shell .qr-library-rail button.qr-project-origin-back{
+  display:inline-flex;align-items:center;justify-content:center;flex-direction:column;
+  width:64px;min-height:49px;height:auto;border-radius:12px;gap:4px;padding:5px 0;
+}
+.qd-product-shell .qr-library-rail button.qr-project-origin-back>span{
+  display:block;font:520 12px/1.35 var(--font-sans);white-space:nowrap;
+}
+.qd-product-shell .qr-library-rail .qr-project-origin-back[data-dock]::after{display:none}
+@media(max-width:600px){
+  .qd-product-shell .qr-library-rail:has(.qr-project-origin-back) .qd-product-brand{display:none}
+  .qd-product-shell .qr-library-rail button.qr-project-origin-back{flex:1;order:-1;min-width:32px;margin:0}
+  .qd-product-shell .qr-library-rail button.qr-project-origin-back>span{font-size:11px}
+}

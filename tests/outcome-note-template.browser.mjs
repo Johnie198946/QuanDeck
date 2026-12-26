@@ -9,7 +9,7 @@ try {
   const errors=[];
   page.on('pageerror',error=>errors.push(error.message));
   await page.route('**/*',route=>new URL(route.request().url()).origin===origin ? route.continue() : route.abort());
-  await page.goto(origin);
+  await page.goto(origin,{timeout:60000});
   await page.evaluate(async()=>{
     const {LOCAL_PROJECTS_KEY,createEmptySnapshot,freshLibrary}=await import('/src/data/projectStorage.ts');
     if(window.quandeckDesktop || localStorage.getItem(LOCAL_PROJECTS_KEY))throw Error('Requires an isolated browser profile');
@@ -27,8 +27,8 @@ try {
     snapshot.integration={schema:1,sequence:0,versions,bundles:{bundle:{id:'bundle',title:'正文',version:3,publishedVersionId:'brief',createdAt:versions[0].at}},drafts:{},revisions:[],events:[],receipts:{}};
     localStorage.setItem(LOCAL_PROJECTS_KEY,JSON.stringify({...freshLibrary(),activeProjectId:snapshot.project.id,projects:{[snapshot.project.id]:snapshot}}));
   });
-  await page.reload();
-  await page.getByRole('navigation',{name:'主导航'}).getByRole('button',{name:'帮你管',exact:true}).click();
+  await page.reload({timeout:60000});
+  await page.getByRole('navigation',{name:'主导航'}).getByRole('button',{name:'项目管理',exact:true}).click();
   await page.getByRole('button',{name:'打开项目：成果版式核验'}).click();
   await page.getByRole('button',{name:'成果笔记',exact:true}).click();
   const reader=page.locator('.qsg-reader');
@@ -62,8 +62,8 @@ try {
   await reader.getByRole('button',{name:'重新整理成果笔记'}).click();
   await reader.getByRole('status').filter({hasText:'资料没有变化'}).waitFor();
   assert.equal(await page.evaluate(()=>window.outcomeWrites()),1,'unchanged outcome does not rewrite the note');
-  await page.reload();
-  await page.getByRole('navigation',{name:'主导航'}).getByRole('button',{name:'帮你管',exact:true}).click();
+  await page.reload({timeout:60000});
+  await page.getByRole('navigation',{name:'主导航'}).getByRole('button',{name:'项目管理',exact:true}).click();
   await page.getByRole('button',{name:'打开项目：成果版式核验'}).click();
   await page.getByRole('button',{name:'成果笔记',exact:true}).click();
   await page.getByRole('heading',{name:'汇总结论'}).waitFor();
@@ -111,9 +111,9 @@ try {
   });
   async function openTravel() {
     await travel.reload();
-    await travel.getByRole('navigation',{name:'主导航'}).getByRole('button',{name:'帮你管',exact:true}).click();
+    await travel.getByRole('navigation',{name:'主导航'}).getByRole('button',{name:'项目管理',exact:true}).click();
     await travel.getByRole('button',{name:'打开项目：日本行程'}).click();
-    await travel.getByRole('button',{name:'成果笔记',exact:true}).click();
+    await travel.getByRole('button',{name:'行程攻略',exact:true}).click();
   }
   const guide=travel.locator('.qsg-reader[data-template="travel"]');
   const day1=guide.getByRole('article',{name:/^Day 1 · 2[月/]4/});

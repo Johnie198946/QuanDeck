@@ -27,8 +27,8 @@ async function verify(retryInDrawer) {
     const range=new Range();range.selectNodeContents(root);
     getSelection().removeAllRanges();getSelection().addRange(range);
   });
-  await button(page,'发送选段到帮你管').click();
-  const send=page.getByRole('dialog',{name:'发送到帮你管'});
+  await button(page,'发送选段到项目').click();
+  const send=page.getByRole('dialog',{name:'发送到项目'});
   await button(send,'发给 Codex').click();
   await button(page,'重试派发原任务').waitFor();
   const reason='读取 Codex 账户信息超时，任务尚未发送。请稍后重试。';

@@ -29,10 +29,10 @@ try {
       map:{from:hotel,to:museum,mode:'walking'}}]},newTripDay());
     await saveTripPlan(projectId,name,trip);
   },name);
-  await page.reload();
-  await nav.getByRole('button',{name:'帮你管',exact:true}).click();
+  await page.reload({timeout:60000});
+  await nav.getByRole('button',{name:'项目管理',exact:true}).click();
   await page.getByRole('button',{name:'打开项目：'+name,exact:true}).click();
-  await page.getByRole('button',{name:'成果笔记',exact:true}).click();
+  await page.getByRole('button',{name:'行程攻略',exact:true}).click();
   await page.getByRole('button',{name:'地图',exact:true}).click();
   const editor=page.getByLabel('旅行攻略编辑器',{exact:true});
   const strip=editor.getByRole('navigation',{name:'成果目录'});
@@ -80,8 +80,9 @@ try {
   await strip.getByRole('button',{name:'Day 2',exact:true}).click();
   assert.deepEqual(await options(),['1. 海湾酒店','2. 海湾博物馆']);
   // Start with a fresh reader so its first map uses the delayed desktop response.
-  await page.getByRole('button',{name:'任务计划',exact:true}).click();
-  await page.getByRole('button',{name:'成果笔记',exact:true}).click();
+  await page.getByRole('button',{name:'任务',exact:true}).click();
+  await page.getByRole('button',{name:'资料与成果',exact:true}).click();
+  await page.getByRole('button',{name:'行程攻略',exact:true}).click();
   await page.evaluate(()=>{
     window.tripMapRequests=0;
     // Keep the same note store when the delayed desktop bridge appears.
@@ -120,8 +121,9 @@ try {
   ],'reopening during initialization reuses the pending request');
   // Leaving the reader must preserve its pending request and single-use frame.
   const reopen=async()=>{
-    await page.getByRole('button',{name:'任务计划',exact:true}).click();
-    await page.getByRole('button',{name:'成果笔记',exact:true}).click();
+    await page.getByRole('button',{name:'任务',exact:true}).click();
+  await page.getByRole('button',{name:'资料与成果',exact:true}).click();
+    await page.getByRole('button',{name:'行程攻略',exact:true}).click();
     await toggle.click();
   };
   await reopen();

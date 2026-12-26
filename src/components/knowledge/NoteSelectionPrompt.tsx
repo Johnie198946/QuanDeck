@@ -152,7 +152,7 @@ export function NoteSelectionPrompt({onAnnotate,onDiscuss,defaultAgent,collectOn
       <button type="button" className="qd-passage-trigger" aria-label="就这段提问" title={onDiscuss?'就这段提问 · 可选项目和助手':'就这段提问'} aria-haspopup={onAnnotate?undefined:'dialog'}
         onMouseDown={event=>event.preventDefault()} onClick={()=>onPreviewOpen ? onPreviewOpen() : setOpen(true)}><Icon name={review&&!onDiscuss ? "message" : "ask-ai"} size={16}/>{review&&!onDiscuss&&<span>提问</span>}</button>
       {!onDiscuss&&annotate}
-      {!collectOnly && <button type="button" className="qd-passage-trigger qr-selection-task" title="发给帮你管" aria-label="发送选段到帮你管" disabled={busy} onMouseDown={event => event.preventDefault()} onClick={async () => {
+      {!collectOnly && <button type="button" className="qd-passage-trigger qr-selection-task" title="发送到项目" aria-label="发送选段到项目" disabled={busy} onMouseDown={event => event.preventDefault()} onClick={async () => {
         setSendFailure(undefined);
         const reason = await onSend();
         if (reason) setSendFailure({ passage, reason });

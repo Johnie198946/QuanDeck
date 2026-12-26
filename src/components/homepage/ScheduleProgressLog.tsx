@@ -218,7 +218,7 @@ export function ScheduleProgressLog({ startWriting=false,entryKey,sourceNote,res
         <ProgressEvent key={record.id} at={record.at} text={record.text}
           note={record.progressOrigin?.noteId?resolveNote?.(record.progressOrigin.noteId):sourceNote}
           openNote={openNote&&record.progressOrigin?.kind==='note'&&record.progressOrigin.noteId?id=>openNote(id,record.id):undefined}
-          label={record.progressOrigin?.kind==='note'?'帮你记':record.progressOrigin?.kind==='project'?'帮你管':'我'} origin={record.source||'home'}
+          label={record.progressOrigin?.kind==='note'?'帮你记':record.progressOrigin?.kind==='project'?'项目管理':'我'} origin={record.source||'home'}
           icon={record.source==='progress'?'folder':record.source?'ask-ai':'pencil'}>
           {record.nextStep&&<small className="q-progress-follow">下一步 · {record.nextStep}</small>}
           {rescheduleAction(record)}

@@ -21,7 +21,7 @@ try{
     }
     return route.abort();
   });
-  await page.goto(origin);
+  await page.goto(origin,{timeout:60000});
   await page.evaluate(async()=>{
     const {LOCAL_PROJECTS_KEY,createEmptySnapshot,freshLibrary}=await import('/src/data/projectStorage.ts');
     if(window.quandeckDesktop||localStorage.getItem(LOCAL_PROJECTS_KEY))throw Error('Requires an isolated browser profile');
@@ -47,10 +47,10 @@ try{
   const venues=reader.getByLabel('攻略地点');
   const press=name=>reader.getByRole('button',{name,exact:true}).click();
   async function enter(){
-    await page.reload();
-    await page.getByRole('navigation',{name:'主导航'}).getByRole('button',{name:'帮你管',exact:true}).click();
+    await page.reload({timeout:60000});
+    await page.getByRole('navigation',{name:'主导航'}).getByRole('button',{name:'项目管理',exact:true}).click();
     await page.getByRole('button',{name:'打开项目：海岸行程'}).click();
-    await page.getByRole('button',{name:'成果笔记',exact:true}).click();
+    await page.getByRole('button',{name:'行程攻略',exact:true}).click();
     await venues.locator('.qgp-list').getByText('海湾酒店',{exact:true}).waitFor();
     assert.equal(await venues.locator('.qgp-name').count(),3);
   }

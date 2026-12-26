@@ -1,3 +1,5 @@
+import {projectCoverColors as colors,projectFolderColor} from '../../../ui/workbench/projectCoverColors';
+import {ProjectFolder} from '../../../ui/workbench/ProjectSignals';
 import {ProjectPurpose} from './ProjectPurpose';
 import {suggestOutcomeTemplate} from '../../data/outcomeNoteTemplate';
 import { projectGoal } from '../../data/projectGoal';
@@ -15,7 +17,6 @@ import { useProjectFolder } from '../settings/ProjectFolderSettings';
 import { DiscussionSourceDirectory } from './DiscussionSourceDirectory';
 import { ProjectMemoryButton } from './ProjectMemoryDialog';
 
-const colors = [{value:'#ac4836',name:'陶红'},{value:'#5d8974',name:'松绿'},{value:'#5c7c9e',name:'雾蓝'},{value:'#b48d42',name:'麦金'},{value:'#8c7799',name:'灰紫'}];
 export function ProjectDialog({ projectId, initialName, initialGoal, initialDeadline, initialOwner, requestId, onClose, onSaved }: {
   projectId?:string;initialName?:string;initialGoal?:string;initialDeadline?:string;initialOwner?:string;requestId?:string;
   onClose:()=>void;onSaved:(created:boolean,id?:string)=>void;
@@ -29,6 +30,7 @@ export function ProjectDialog({ projectId, initialName, initialGoal, initialDead
   const [deadline,setDeadline]=useState(initialDeadline??project?.deadline??'');
   const [ownerName,setOwnerName]=useState(initialOwner??project?.ownerName??'');
   const [color, setColor] = useState(project?.color ?? colors[0].value);
+  const folderColor=projectId?projectFolderColor(projectId,color):color;
   const host = desktopHost();
   const current = projectSnapshots.find(item => item.project.id === projectId) ?? (snap.project.id === projectId ? snap : undefined);
   const folder = useProjectFolder(projectId);
@@ -52,11 +54,12 @@ export function ProjectDialog({ projectId, initialName, initialGoal, initialDead
   };
   return createPortal(<ModalDialog className="qd-project-dialog" aria-labelledby="qd-project-dialog-title" busy={busy} onDismiss={onClose}>
     <form onSubmit={submit}>
-      <header><div><span className="qd-project-dialog-icon" style={{color}}><Icon name="folder" size={24} /></span><h1 id="qd-project-dialog-title">{projectId ? '项目设置' : '开始一个新项目'}</h1></div><DialogCloseButton className="qd-icon-btn" label="关闭项目设置" size={19} disabled={busy} onClick={onClose}/></header>
-      <label htmlFor="qd-project-name">项目名称</label><input autoFocus id="qd-project-name" maxLength={60} placeholder="例如：芭提雅旅行" value={name} onChange={event => setName(event.target.value)} required />
-      <label htmlFor="qd-project-description">想完成什么 <small>选填</small></label><textarea id="qd-project-description" maxLength={500} rows={3} placeholder="写下目标，让任务围绕它展开" value={description} onChange={event => setGoalEdit({text:event.target.value,revision:goalEdit?.revision??project?.goalRevision??0})} />
+      <header><div><span className="qd-project-dialog-icon"><ProjectFolder id={projectId??name} color={folderColor}/></span><h1 id="qd-project-dialog-title">{projectId ? '项目设置' : '开始一个新项目'}</h1></div><DialogCloseButton className="qd-icon-btn" label="关闭项目设置" size={19} disabled={busy} onClick={onClose}/></header>
+      <div className="qd-project-body">
+      <label htmlFor="qd-project-name">项目名称</label><input autoFocus id="qd-project-name" maxLength={requestId?60:80} placeholder="例如，春季新品发布" value={name} onChange={event => setName(event.target.value)} required />
+      <label htmlFor="qd-project-description">项目目标 <small>选填</small></label><textarea id="qd-project-description" maxLength={requestId?500:2000} rows={2} placeholder="写下目标，让任务围绕它展开" value={description} onChange={event => setGoalEdit({text:event.target.value,revision:goalEdit?.revision??project?.goalRevision??0})} />
       <ProjectPurpose name={name} goal={description} value={template} onChange={setTemplate} disabled={busy}/>
-      {projectId && <div><label htmlFor="qd-project-deadline">截止日期</label><input id="qd-project-deadline" type="date" value={deadline} onChange={event=>setDeadline(event.target.value)} /><label htmlFor="qd-project-owner">负责人</label><input id="qd-project-owner" value={ownerName} maxLength={40} onChange={event=>setOwnerName(event.target.value)} /></div>}
+      {projectId && <div className="qd-project-fields"><div><label htmlFor="qd-project-deadline">截止日期</label><input id="qd-project-deadline" type="date" value={deadline} onChange={event=>setDeadline(event.target.value)} /></div><div><label htmlFor="qd-project-owner">负责人</label><input id="qd-project-owner" value={ownerName} maxLength={40} onChange={event=>setOwnerName(event.target.value)} /></div></div>}
       {host && <section className="qd-project-workspace">
         {folder?.location?.directory && <>
           <label htmlFor="qd-files-directory">项目文件夹</label>
@@ -77,8 +80,9 @@ export function ProjectDialog({ projectId, initialName, initialGoal, initialDead
         {project?.workspaceIssues?.length ? <div role="status"><p>项目已经保存，以下连接待恢复：</p><ul>{project.workspaceIssues.map(issue=><li key={issue}>{issue}</li>)}</ul><p>修改应用 Agent 配置后，下一次任务或讨论会自动重试连接。</p></div> : null}
       </section>}
       {projectId && <DiscussionSourceDirectory key={projectId} projectId={projectId}/>}
-      <fieldset><legend>项目颜色</legend><div className="qd-project-colors">{colors.map(item => <button type="button" key={item.value} aria-label={item.name} aria-pressed={color === item.value} style={{background:item.value}} onClick={() => setColor(item.value)}>{color === item.value && <Icon name="check" size={16} />}</button>)}</div></fieldset>
+      <fieldset><legend>项目颜色</legend><div className="qd-project-colors">{colors.map(item => <button type="button" key={item.value} aria-label={item.name} aria-pressed={folderColor === item.value} style={{background:item.value}} onClick={() => setColor(item.value)}>{folderColor === item.value && <Icon name="check" size={16} />}</button>)}</div></fieldset>
       {projectId && current && <section className="qd-project-lifecycle" aria-label="项目记忆与管理"><ProjectMemoryButton snapshot={current} /><div><ArchiveProjectButton projectId={projectId} title={project?.name ?? name} onArchived={onClose} /><DeleteProjectButton projectId={projectId} title={project?.name ?? name} label onDeleted={onClose} /></div></section>}
+      </div>
       {error && <p role="alert" className="qd-project-form-error">{error}</p>}
       <footer><button type="button" className="qd-btn ghost" disabled={busy} onClick={onClose}>取消</button><button type="submit" className="qd-btn primary" disabled={!name.trim() || busy}>{busy ? '保存中…' : projectId ? '保存修改' : '创建项目'}<Icon name="arrow-right" size={15} /></button></footer>
     </form>

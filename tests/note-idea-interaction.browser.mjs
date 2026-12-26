@@ -51,7 +51,7 @@ try {
   await selectText(prior.locator('[data-experience-answer="prior"]'),'小牧港');
   const toolbar=page.getByRole('group',{name:'选段操作',exact:true});
   await toolbar.getByRole('button',{name:'就这段提问',exact:true}).waitFor();
-  await toolbar.getByRole('button',{name:'发送选段到帮你管'}).waitFor();
+  await toolbar.getByRole('button',{name:'发送选段到项目'}).waitFor();
   await toolbar.getByRole('button',{name:'收藏选段到项目'}).waitFor();
   await toolbar.getByRole('button',{name:'记为经验'}).waitFor();
   await page.evaluate(key=>{

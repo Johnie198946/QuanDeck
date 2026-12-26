@@ -205,7 +205,7 @@ export function ProjectManagementView({onOpenNote,snapshot,library,materials,onT
               <strong>拖入项目文件，或点击添加</strong>
               <small>先收藏，再选择新建任务或补充到已有任务</small></button>
           </section>}
-          <p className="qpm-footnote">{management?'这里汇集项目记录。整理后，Agent 会标出变化、交付和待核对的来源。':'当前是通用笔记。开启项目管理后，整理时会一并核对任务、进展和资料原件。'}</p>
+          <p className="qpm-footnote">{management?'这里汇集项目记录。整理后，Agent 会标出变化、交付和待核对的来源。':'需要汇总任务和进度时，可将成果模板切换为「项目进展」。'}</p>
         </div>}
       </section>
       <aside ref={panel} className="qpm-side" aria-label="跟踪项目">

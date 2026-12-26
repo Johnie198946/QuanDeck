@@ -136,6 +136,8 @@ try {
   await press('Control+k');
   const field = page.getByRole('textbox', {name:'搜索项目、笔记、任务或成果'});
   await field.waitFor();
+  // Let the sampler register the navigation frame before measuring typing alone.
+  await page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));
   await clear();
   await field.pressSequentially('春日展览');
   await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
@@ -145,35 +147,29 @@ try {
   assert.equal(await field.inputValue(),'春日展览');
   console.log('PASS workflow cards, attention, search on submit without replay on typing');
 
-  await click('帮你管');
-  await click('创建项目');
-  const form = page.locator('.qp-question-layout form');
-  assert(await button('继续').isDisabled());
-  await form.locator('input').fill('春日展览');
-  await click('继续');
-  await saw('qd-change-step');
-  await form.locator('textarea').fill('筹备一场小型摄影展');
+  await click('项目管理');
   await clear();
-  await click('继续');
-  await saw('qp-arrived');
-  const art = page.locator('.qp-question-art.step-3');
-  const clearance = await art.evaluate(async element => {
-    await Promise.allSettled(element.getAnimations({subtree:true}).map(animation => animation.finished));
-    const bird = element.querySelector('.qo-bird.is-near').getBoundingClientRect();
-    const flag = element.querySelector('.qo-flag').getBoundingClientRect();
-    return bird.top - flag.bottom;
-  });
-  assert(clearance > 2, 'the approaching bird must stay clear of the flag');
-  await button('上一步').click();
-  assert.equal(await form.locator('textarea').inputValue(),'筹备一场小型摄影展');
-  await click('继续');
+  await click('新建项目');
+  const form = page.locator('.qp-quick form');
+  await saw('qdesk-file');
+  assert(await button('创建项目').isDisabled());
+  await form.getByLabel('项目名称').fill('春日展览');
+  const more = form.locator('summary');
+  await more.click();
+  await saw('qdesk-arrive', 'qp-quick-extra');
+  await form.getByLabel('项目目标').fill('筹备一场小型摄影展');
+  await more.click();
+  assert(!await form.getByLabel('项目目标').isVisible());
+  await more.click();
+  assert.equal(await form.getByLabel('项目目标').inputValue(),'筹备一场小型摄影展');
   await click('创建项目');
   await saw('qd-toast-check');
   await page.locator('.qspace').waitFor();
   await page.locator('.qd-toast').filter({hasText:'项目已创建'}).getByRole('button',{name:'关闭提示'}).click();
   await page.locator('.qd-toast').filter({hasText:'项目已创建'}).waitFor({state:'detached'});
-  await click('任务计划');
+  await click('任务');
   await saw('qd-change-page','qspace-inner');
+  await click('资料与成果');
   await page.getByRole('button', {name:/^资料收藏/}).first().click();
   await page.evaluate(() => window.dispatchEvent(new CustomEvent('quandeck:storage-error',{detail:'本地模拟错误'})));
   const error = page.locator('.qd-toast.tone-error');
@@ -253,13 +249,13 @@ try {
   await button('专注').waitFor();
   await page.locator('.qds-tabs').getByRole('tab',{name:'来源'}).click();
   await saw('qd-change-panel','qds-scroll');
-  await click('帮你管');
+  await click('项目管理');
   await page.getByRole('button',{name:/^(新建项目|创建项目)$/}).first().click();
   for (const width of [390,320]) {
     await page.setViewportSize({width, height:812});
     const bottomBar = await page.locator('.qr-library-rail').boundingBox();
-    const next = await button('继续').boundingBox();
-    assert(next.y+next.height <= bottomBar.y, 'continue button clears bottom navigation');
+    const next = await button('创建项目').boundingBox();
+    assert(next.y+next.height <= bottomBar.y, 'create project clears bottom navigation');
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth),true);
   }
   assert.deepEqual(errors, []);

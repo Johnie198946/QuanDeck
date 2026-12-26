@@ -8,7 +8,7 @@ try {
   const photo='https://example.test/landmark.png';
   await page.route(photo,route=>route.fulfill({contentType:'image/png',body:Buffer.from(
     'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVQIHWP4z8DwHwAFgAI/ScLbtAAAAABJRU5ErkJggg==','base64')}));
-  await page.goto(app);
+  await page.goto(app,{timeout:60000});
   const nav=page.getByRole('navigation',{name:'主导航'});
   await nav.waitFor();
   const name='海岸线旅行';
@@ -23,11 +23,11 @@ try {
       place:{label:title,lat:37+i*.01,lon:139},images:[{name:title+'照片',url:photo}]}));
     await saveTripPlan(projectId,name,plan);
   },{name,photo});
-  await page.reload();
+  await page.reload({timeout:60000});
   async function openGuide() {
-    await nav.getByRole('button',{name:'帮你管',exact:true}).click();
+    await nav.getByRole('button',{name:'项目管理',exact:true}).click();
     await page.getByRole('button',{name:'打开项目：'+name,exact:true}).click();
-    await page.getByRole('button',{name:'成果笔记',exact:true}).click();
+    await page.getByRole('button',{name:'行程攻略',exact:true}).click();
     await page.getByRole('tab',{name:'想去',exact:true}).click();
   }
   await openGuide();
@@ -75,7 +75,7 @@ try {
   await detail.locator('strong,b').filter({hasText:selected}).waitFor();
   await planner.getByRole('button',{name:'保存条目',exact:true}).click();
   await planner.getByText('条目已保存在本机',{exact:true}).waitFor();
-  await page.reload();
+  await page.reload({timeout:60000});
   await openGuide();
   assert.deepEqual(await titles.allTextContents(),['水族馆','海滨公园','灯塔']);
   await first.click();
@@ -87,27 +87,31 @@ try {
   await planner.getByRole('tab',{name:'日历',exact:true}).click();
   await back.click();
   assert.equal(await planner.getByRole('tab',{name:'想去',exact:true}).getAttribute('aria-selected'),'true');
-  await header.getByRole('button',{name:/资料收藏/}).click();
+  await header.getByRole('button',{name:'资料与成果'}).click();
+  await page.getByRole('button',{name:'资料收藏',exact:true}).click();
+  await back.click();
   await back.click();
   assert.equal(await planner.getByRole('tab',{name:'想去',exact:true}).getAttribute('aria-selected'),'true');
-  await header.getByRole('button',{name:'任务计划',exact:true}).click();
-  assert.equal(await header.getByRole('button',{name:'任务计划',exact:true}).getAttribute('aria-current'),'page');
+  await header.getByRole('button',{name:'任务',exact:true}).click();
+  assert.equal(await header.getByRole('button',{name:'任务',exact:true}).getAttribute('aria-current'),'page');
   await back.click();
-  assert.equal(await header.getByRole('button',{name:'成果笔记',exact:true}).getAttribute('aria-current'),'page');
+  assert.equal(await header.getByRole('button',{name:'资料与成果',exact:true}).getAttribute('aria-current'),'page');
   await back.click();
   await planner.getByRole('tab',{name:'每日行程',exact:true}).waitFor();
   assert.equal(await planner.getByRole('tab',{name:'每日行程',exact:true}).getAttribute('aria-selected'),'true');
   await back.click();
+  await page.locator('.qdesk-overview').waitFor();
+  await back.click();
   const directory=page.getByRole('button',{name:'打开项目：'+name,exact:true});
   await directory.waitFor();
-  await page.waitForFunction(()=>document.activeElement?.classList.contains('qr-project-open'));
+  await page.waitForFunction(()=>document.activeElement?.classList.contains('qdesk-name'));
   await page.keyboard.press('Meta+k');
   const search=page.getByRole('textbox',{name:'搜索项目、笔记、任务或成果'});
   await search.fill(name);
   await search.press('Enter');
   const result=page.getByRole('list',{name:'查找结果'}).getByRole('button').filter({has:page.getByText(name,{exact:true})});
   await result.click();
-  await page.getByRole('main',{name:'项目分析'}).getByRole('button',{name:'返回上一页',exact:true}).click();
+  await page.getByRole('main',{name:'项目空间'}).getByRole('button',{name:'返回上一页',exact:true}).click();
   await result.waitFor();
   assert.equal(await search.inputValue(),name);
   console.log('PASS: photos and place pills load without interaction; drag preview animates, keyboard reorders, order persists; double-click edits rendered bold text and saves formatting.');

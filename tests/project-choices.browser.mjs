@@ -105,7 +105,15 @@ try{
   assert.match(await old.innerText(),/3 月 5 日 08:20 抵达/);
   assert.match(await old.getByRole('region',{name:'需要确认的问题'}).innerText(),/请提供现有行程/);
   assert.equal(await old.locator('.qo-send').count(),0);
-  await fit(old,320);await fit(old,1440);await shot('outline');
+  await fit(old,320);await fit(old,1440);
+  const clearance=await old.locator('.qo-scope .qo-landscape').evaluate(async element=>{
+    await Promise.allSettled(element.getAnimations({subtree:true}).map(animation=>animation.finished));
+    const bird=element.querySelector('.qo-bird.is-near').getBoundingClientRect();
+    const flag=element.querySelector('.qo-flag').getBoundingClientRect();
+    return bird.top-flag.bottom;
+  });
+  assert(clearance>2,'the approaching bird must stay clear of the flag');
+  await shot('outline');
   const basis=old.locator('.qo-basis');
   await basis.locator('details > summary').first().click();
   await basis.getByText('春季旅行计划',{exact:true}).click();
@@ -131,7 +139,7 @@ try{
   assert.equal((await choice()).drafts,1);
   await shot('revised');
   await button('稍后继续',draft).click();
-  await page.reload();await button('帮你管').click();
+  await page.reload();await button('项目管理').click();
   await button('打开项目：'+projectName).click();
   await button(/^资料收藏/).click();
   const stored=page.locator('.qsc-collection .qchoice-flag');
@@ -144,7 +152,8 @@ try{
   await button('保留这些方案',compare).click();await compare.waitFor({state:'detached'});
   assert.equal((await choice()).keep,true);
   assert.equal((await choice()).count,3);
-  await button('成果笔记').click();
+  await button('资料与成果',page.getByRole('navigation',{name:'项目空间页面'})).click();
+  await button(/^(行程攻略|成果笔记)$/).click();
   const inReport=page.locator('.qsg-reader .qchoice-flag').first();
   await inReport.waitFor();
   assert.match(await inReport.innerText(),/并列保留/);

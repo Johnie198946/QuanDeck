@@ -150,7 +150,7 @@ export function editOutline(snapshot:Snapshot,edit:OutlineEdit):string {
     const source=validSource(edit.source);
     const id=outlineKey(projectId,source);
     if(planning.approvedOutlines?.some(row=>row.id===id)||Object.values(snapshot.tasks).some(t=>t.splitApproval?.outlineId===id))
-      throw Error('这份拆分已确认，请在帮你管调整原任务。');
+      throw Error('这份拆分已确认，请在项目管理调整原任务。');
     if(drafts.some(item=>item.id===id))throw Error('这份拆分已有草稿，请打开原草稿继续。');
     const response=readOutlineResponse(edit.response);
     drafts.push({...source,...response,id,projectId,version:1,updatedAt:at,history:[]});

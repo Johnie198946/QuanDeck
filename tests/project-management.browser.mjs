@@ -18,12 +18,13 @@ const change='核对后补上了两件缺少编号的展品，清单现在有 36
 const desk=page.locator('.qpm-view');
 const file=(name,text)=>({name,mimeType:'text/plain',buffer:Buffer.from(text)});
 async function open(){
-  await btn('帮你管').click();
+  await btn('项目管理').click();
   const enter=btn('打开项目：'+project);
-  await enter.or(btn('成果笔记')).first().waitFor();
-  if(await enter.isVisible())await enter.click();
+  await enter.click();
+  assert.equal(await btn('概览').getAttribute('aria-current'),'page');
+  await btn('成果笔记').click();
   await desk.waitFor();
-  assert.equal(await btn('成果笔记').getAttribute('aria-current'),'page');
+  assert.equal(await btn('资料与成果').getAttribute('aria-current'),'page');
 }
 const source=()=>page.evaluate(async()=>{
   const {LOCAL_PROJECTS_KEY}=await import('/src/data/projectStorage.ts');
@@ -36,16 +37,15 @@ const source=()=>page.evaluate(async()=>{
 });
 try{
   await page.route('**/*',route=>new URL(route.request().url()).origin===url?route.continue():route.abort());
-  await page.goto(url);
-  await btn('帮你管').click();
-  await btn('创建项目').click();
-  const setup=page.locator('.qp-guided');
-  await setup.getByPlaceholder('项目名称').fill(project);
-  await btn('继续',setup).click();
-  await setup.getByPlaceholder('描述你想得到的结果').fill('跟踪布展任务的进度，展前交付一份有来源的完整清单');
-  await btn('继续',setup).click();
+  await page.goto(url,{timeout:60000});
+  await btn('项目管理').click();
+  await btn('新建项目').click();
+  const setup=page.locator('.qp-quick');
+  await setup.getByLabel('项目名称').fill(project);
+  await setup.locator('summary').click();
+  await setup.getByLabel('项目目标',{exact:true}).fill('跟踪布展任务的进度，展前交付一份有来源的完整清单');
   await setup.getByText('根据目标推荐').waitFor();
-  assert.equal(await setup.locator('.qp-purpose strong').innerText(),'项目管理');
+  assert.equal(await setup.locator('.qp-purpose strong').innerText(),'项目进展');
   await setup.locator('input[type=file]').setInputFiles(file('策展需求.txt','六月十五日前按场馆交付展品清单。'));
   await shot('create');
   await btn('创建项目',setup).click();

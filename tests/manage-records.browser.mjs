@@ -6,7 +6,7 @@ import {seedManagePrototype} from './fixtures/manage-prototype.mjs';
 // Keep the historical reader assertions separate from the production desktop checks.
 async function openCompatibilityReader(page) {
   await page.evaluate(()=>{ delete document.documentElement.dataset.workbench; });
-  await page.getByRole('navigation',{name:'主导航'}).getByRole('button',{name:'帮你管'}).click();
+  await page.getByRole('navigation',{name:'主导航'}).getByRole('button',{name:'项目管理'}).click();
   await openProjectTools(page);
 }
 const {chromium}=await import(process.env.QUANDECK_PLAYWRIGHT_MODULE||'playwright');
@@ -38,7 +38,7 @@ try {
     if (!result.ok) throw Error(result.message);
   },ids);
   await page.reload();
-  await page.getByRole('navigation',{name:'主导航'}).getByRole('button',{name:'帮你管'}).click();
+  await page.getByRole('navigation',{name:'主导航'}).getByRole('button',{name:'项目管理'}).click();
   await page.getByRole('button',{name:'打开项目：TokenOps 海外演讲 PPT'}).click();
   await page.getByRole('button',{name:'查看任务 演讲准备',exact:true}).click();
   const dialog=page.getByRole('dialog');
@@ -147,7 +147,7 @@ try {
   },ids);
   await page.setViewportSize({width:1440,height:900});
   await page.reload();
-  await page.getByRole('navigation',{name:'主导航'}).getByRole('button',{name:'帮你管'}).click();
+  await page.getByRole('navigation',{name:'主导航'}).getByRole('button',{name:'项目管理'}).click();
   await page.getByRole('button',{name:'打开项目：TokenOps 海外演讲 PPT'}).click();
   await page.getByRole('button',{name:'查看任务 演讲准备',exact:true}).click();
   const detail=page.getByRole('dialog',{name:'演讲准备',exact:true});

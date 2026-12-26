@@ -35,7 +35,7 @@ export type Tool=keyof typeof toolLabels;
 export const toolGroups: {label:string; tools:Tool[]}[]=[
   {label:'首页',tools:['home','schedule','addSchedule','tasks','board','gantt','outcomes','recap','reports']},
   {label:'帮你记',tools:['notes','experiences','viewNote','note','append','rename','deleteNote','star','unstar','collect','card','flights','travel','tripDates','tripIdea']},
-  {label:'帮你管',tools:['projects','project','editProject','memory','discussion','materials','planning','outcome','pin','unpin','task','taskDetail','scheduleTask','dispatch','progress','inbox']},
+  {label:'项目管理',tools:['projects','project','editProject','memory','discussion','materials','planning','outcome','pin','unpin','task','taskDetail','scheduleTask','dispatch','progress','inbox']},
   {label:'更多',tools:['editSchedule','finishSchedule','undoSchedule','ideas','monitor','search']},
   {label:'设置',tools:settingsSections.map(s=>s.id)},
 ];

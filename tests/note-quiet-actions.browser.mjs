@@ -23,7 +23,7 @@ try {
   await page.getByRole('button',{name:'展览准备',exact:true}).click();
   const editor = page.getByRole('textbox', { name: '笔记正文' });
   const add = page.getByRole('button', { name: /^to do · 设为待办/ });
-  const send = page.getByRole('button', { name: '发送选段到帮你管' });
+  const send = page.getByRole('button', { name: '发送选段到项目' });
   const line = editor.getByText('准备观众提问', { exact: true });
   const existing = page.getByRole('checkbox', { name: /完成待办.*核对活动场地/ });
 
@@ -98,9 +98,9 @@ try {
   await page.mouse.move(target.x + target.width / 2, target.y + target.height / 2, {steps: 15});
   await page.mouse.down();
   await page.mouse.up();
-  await page.getByRole('dialog', {name:'发送到帮你管'}).waitFor();
+  await page.getByRole('dialog', {name:'发送到项目'}).waitFor();
   await page.keyboard.press('Escape');
-  await page.getByRole('dialog',{name:'发送到帮你管'}).waitFor({state:'hidden'});
+  await page.getByRole('dialog',{name:'发送到项目'}).waitFor({state:'hidden'});
   const measurements = [];
   const samples = [
     { name: '普通正文', width: 1260, zoom: 1, text: '傍晚到东门集合' },

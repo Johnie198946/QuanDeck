@@ -61,7 +61,7 @@ try{
         reply:{source:'desktop',text:'## 核对计划\n\n先检查正文，再检查附件。'}}]}));
   });
   await page.reload();
-  await nav.getByRole('button',{name:'帮你管',exact:true}).click();
+  await nav.getByRole('button',{name:'项目管理',exact:true}).click();
   await page.locator('.qr-project-table').getByText('等待分析完成',{exact:true}).waitFor();
   assert.equal(await page.locator('.qr-project-table').getByText('从纸飞机带来的原文片段',{exact:true}).count(),0);
   // The directory opens the project overview; the search result opens project analysis.
@@ -228,7 +228,7 @@ try{
     });
   });
   await page.reload();
-  await nav.getByRole('button',{name:'帮你管',exact:true}).click();
+  await nav.getByRole('button',{name:'项目管理',exact:true}).click();
   await page.locator('.qr-project-table').getByText('已分析的项目概述。',{exact:true}).waitFor();
   await page.screenshot({path:path.join(out,'overview-filled.png'),animations:'disabled'});
   await openAnalysis();
