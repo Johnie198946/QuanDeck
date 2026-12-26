@@ -2,6 +2,7 @@ import { projectResearchPrompt, projectEvidenceReceipt } from './note-project-re
 import { hasSelectedNotePictures, imageType, readNoteQuestionAttachments, requestsNoteImages } from './note-question-images.mjs';
 import { lookup as resolveDns } from 'node:dns/promises';
 import { request } from 'node:https';
+import { createBrotliDecompress, createGunzip, createInflate } from 'node:zlib';
 import { BlockList, isIP } from 'node:net';
 import { formatWorkspaceEvidence, storedMethodBoards } from './workspace-evidence.mjs';
 import limits from './question-limits.json' with { type:'json' };
@@ -53,7 +54,25 @@ export function waitForAddress(hostname, signal) {
     .finally(() => signal.removeEventListener('abort', abort));
 }
 
-export function getTextPage(url, addresses, signal, image = false, limit = maximum, headerOnly = false) {
+// Share sheets link to mobile documents. Request their public mobile layout
+// without cookies. Other knowledge readers keep the original request profile.
+const previewDecoders=new Map([['gzip',createGunzip],['br',createBrotliDecompress],['deflate',createInflate]]);
+function previewHeaders(image,preview){
+  const mobile='Mozilla/5.0 (Linux; Android 14; Mobile) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/144.0.0.0 Mobile Safari/537.36 QuanDeck/0.34';
+  return {Accept:image?'image/png,image/jpeg,image/gif,image/webp':preview?'text/html,application/xhtml+xml,text/plain,image/*;q=0.5':'text/html,text/plain',
+    'Accept-Encoding':'identity','User-Agent':preview?.mobile?mobile:'QuanDeck resource reader',
+    ...preview&&{'Accept-Language':'zh-CN,zh;q=0.9,en;q=0.7'},...image&&preview?.origin&&{Referer:preview.origin+'/'},
+  };
+}
+function readPreviewText(bytes,type){
+  const charset=/charset\s*=\s*["']?([\w-]+)/iu.exec(type)?.[1]??
+    /<meta\b[^>]{0,512}charset\s*=\s*["']?([\w-]+)/iu.exec(bytes.subarray(0,4096).toString('ascii'))?.[1];
+  if(charset&&/^(?:gbk|gb2312|gb18030|big5|shift_jis|windows-1252|iso-8859-1)$/iu.test(charset)){
+    try{return new TextDecoder(charset).decode(bytes)}catch{/* Default to UTF-8. */}
+  }
+  return bytes.toString('utf8');
+}
+export function getTextPage(url, addresses, signal, image = false, limit = maximum, headerOnly = false, preview) {
   return new Promise((resolve, reject) => {
     // Resolve once per hop. Pin the actual socket to those addresses and preserve TLS hostname validation.
     const get = request(url, {
@@ -62,7 +81,7 @@ export function getTextPage(url, addresses, signal, image = false, limit = maxim
         ? callback(null, addresses)
         : callback(null, addresses[0].address, addresses[0].family),
       signal,
-      headers: { Accept: image ? 'image/png,image/jpeg,image/gif,image/webp' : 'text/html,text/plain', 'Accept-Encoding': 'identity', 'User-Agent': 'QuanDeck resource reader' },
+      headers:previewHeaders(image,preview),
     }, response => {
       const status = response.statusCode;
       if (redirects.has(status) && typeof response.headers.location === 'string') {
@@ -72,29 +91,44 @@ export function getTextPage(url, addresses, signal, image = false, limit = maxim
       }
       const type = String(response.headers['content-type'] ?? '').toLowerCase();
       const encoding = String(response.headers['content-encoding'] ?? 'identity').toLowerCase();
-      const supported = image ? /^image\/(png|jpeg|gif|webp)$/i : /^text\/(html|plain)(?:;|$)/i;
-      if (status !== 200 || !supported.test(type) || encoding !== 'identity' || (!headerOnly && Number(response.headers['content-length'] ?? 0) > limit)) {
+      const picture=/^image\/(?:png|jpeg|gif|webp)(?:;|$)/i.test(type);
+      const asImage=image||!!preview&&picture;
+      const supported=asImage?picture||!!preview&&/^application\/octet-stream(?:;|$)/i.test(type):
+        /^text\/(?:html|plain)(?:;|$)/i.test(type)||!!preview&&/^application\/xhtml\+xml(?:;|$)/i.test(type);
+      const bounded=headerOnly&&!asImage;
+      const decoder=preview&&previewDecoders.get(encoding);
+      if (status !== 200 || !supported || (encoding!=='identity'&&typeof decoder!=='function') ||
+          (!bounded && Number(response.headers['content-length'] ?? 0) > limit)) {
         response.destroy();
         reject(new Error('来源暂不可读取，或正文格式不支持'));
         return;
       }
-      let size = 0;
-      const buffers = [];
-      response.on('data', bytes => {
-        if(headerOnly && !image && (size+bytes.length>=limit || bytes.includes('</head>'))){
+      let size=0,received=0;
+      const buffers=[];
+      const stream=decoder?decoder():response;
+      const fail=error=>{reject(error);stream.destroy();response.destroy();};
+      if(stream!==response){
+        response.on('error',fail);
+        response.on('data',bytes=>{received+=bytes.length;if(received>limit)fail(Error('来源压缩内容超过大小上限'));});
+        response.pipe(stream);
+      }
+      function finish(){
+        const bytes=Buffer.concat(buffers);
+        resolve(asImage?{type:type.split(';')[0],bytes}:{type,text:preview?readPreviewText(bytes,type):bytes.toString('utf8')});
+      }
+      stream.on('error',fail);
+      stream.on('data',bytes=>{
+        // The poster may live in a structured item after </head>. Keep a
+        // bounded prefix even for pages larger than the preview budget.
+        if(bounded&&(size+bytes.length>=limit||!preview&&bytes.includes('</head>'))){
           buffers.push(bytes.subarray(0,limit-size));
-          resolve({type,text:Buffer.concat(buffers).toString('utf8')});
-          response.destroy();return;
+          finish();stream.destroy();response.destroy();return;
         }
-        size += bytes.length;
-        if (size > limit) response.destroy(new Error('来源正文超过大小上限'));
+        size+=bytes.length;
+        if(size>limit)fail(Error('来源正文超过大小上限'));
         else buffers.push(bytes);
       });
-      response.on('error', reject);
-      response.on('end', () => {
-        const bytes = Buffer.concat(buffers);
-        resolve(image ? { type, bytes } : { type, text: bytes.toString('utf8') });
-      });
+      stream.on('end',finish);
     });
     get.on('error', reject);
     get.end();

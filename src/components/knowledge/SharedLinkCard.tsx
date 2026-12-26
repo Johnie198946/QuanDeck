@@ -1,7 +1,7 @@
 import {useEffect,useRef,useState} from 'react';
 import {desktopHost} from '../../integration/desktop';
 import {Icon} from '../ui/Icon';
-import {hasSharePreview,platformOf,readShare,type LinkPreview} from './sharedLinks';
+import {hasSharePreview,platformOf,readShare,watchShare,type LinkPreview} from './sharedLinks';
 import './shared-links.css';
 
 export function SharedLinkCard({href,label,select,analyze,compact=false}:{
@@ -18,7 +18,9 @@ export function SharedLinkCard({href,label,select,analyze,compact=false}:{
   useEffect(()=>{
     const node=ref.current;if(!node)return;
     let disposed=false;
-    const load=()=>void readShare(href).then(result=>{if(!disposed)setInfo(result);});
+    const receive=(result:LinkPreview)=>{if(!disposed){setInfo(result);fail(false)}};
+    const unsubscribe=watchShare(href,receive);
+    const load=()=>void readShare(href).then(receive);
     const observer=new IntersectionObserver(entries=>{if(entries.some(entry=>entry.isIntersecting)){observer.disconnect();load();}},{rootMargin:'400px'});
     if(hasSharePreview(href))load();else observer.observe(node);
     const change=()=>{
@@ -26,7 +28,7 @@ export function SharedLinkCard({href,label,select,analyze,compact=false}:{
       mark(!!s?.rangeCount&&!s.isCollapsed&&s.getRangeAt(0).intersectsNode(node));
     };
     if(select)document.addEventListener('selectionchange',change);
-    return ()=>{disposed=true;observer.disconnect();document.removeEventListener('selectionchange',change);};
+    return ()=>{disposed=true;unsubscribe();observer.disconnect();document.removeEventListener('selectionchange',change);};
   },[href,!!select]);
   useEffect(()=>{
     if(issue!=='链接已复制')return;
@@ -38,10 +40,10 @@ export function SharedLinkCard({href,label,select,analyze,compact=false}:{
   const original=label&&label!==href&&label!==address.hostname?label:'';
   const domain=address.hostname.replace(/^www\./iu,'');
   const title=info?.title||original||(domain===platform?domain+(address.pathname==='/'?'':address.pathname):platform+'分享');
-  const source=[info?.source,platform].filter((v,i,all)=>v&&all.indexOf(v)===i).join(' · ');
+  const source=[info?.source,platform,!info&&'正在读取封面'].filter((v,i,all)=>v&&all.indexOf(v)===i).join(' · ');
   const image=!failed&&info?.image&&/^data:image\/(png|jpeg|webp|gif);base64,/u.test(info.image)?info.image:undefined;
   const description=info?.description || (original&&original!==title?original:'');
-  return <span className="qn-share" ref={ref} role="group" aria-label={platform+'分享卡片'} data-selected={selected} data-poster={!!image&&!compact||undefined} data-compact={compact||undefined}
+  return <span className="qn-share" ref={ref} role="group" aria-busy={!info} aria-label={platform+'分享卡片'} data-selected={selected} data-poster={!!image&&!compact||undefined} data-compact={compact||undefined}
     onClick={event=>event.stopPropagation()}>
     <button type="button" className="qn-share-page" aria-label={'预览原文 '+title} title={[description,href].filter(Boolean).join('\n')}
       onClick={async()=>{

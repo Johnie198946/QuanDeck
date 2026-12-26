@@ -11,9 +11,10 @@
 .qn-share .qn-share-cover[data-site=微信]{background:color-mix(in srgb,var(--qr-forest) 8%,var(--qr-surface));color:var(--qr-forest)}
 .qn-share .qn-share-cover[data-site=小红书]{background:var(--qr-peach);color:var(--qr-danger)}
 .qn-share .qn-share-cover[data-site=抖音]{background:var(--qr-copy);color:var(--qr-surface)}
-.qn-share .qn-share-text {min-width:0;display:grid;gap:5px;padding-inline-end:12px}
+.qn-share .qn-share-text {min-width:0;display:grid;grid-template-columns:minmax(0,1fr);gap:5px;padding-inline-end:12px}
 .qn-share .qn-share-text>span,.qn-share-actions,.qn-share-actions button {display:flex;gap:5px;align-items:center;font-size:12px;color:var(--qr-note)}
-.qn-share .qn-share-text>span>span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.qn-share .qn-share-text>span{min-width:0}
+.qn-share .qn-share-text>span>span{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .qn-share .qn-share-text>span>svg{flex:none}
 .qn-share .qn-share-text strong {font-size:15px;color:var(--qr-copy);font-weight:570;overflow:hidden;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow-wrap:anywhere;line-height:1.45}
 .qn-share[data-poster]{width:264px}

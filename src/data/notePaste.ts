@@ -13,10 +13,70 @@ export function shareSite(value:string){
     if(!/^https?:$/u.test(url.protocol)||url.port||url.username||url.password||url.href.length>4096||
       !host.includes('.')||/^\d+\.\d+\.\d+\.\d+$/u.test(host)||/(?:^|\.)(?:local|localhost|internal|lan|test|invalid|onion)\.?$/iu.test(host))return;
     if(/^(?:mp|channels)\.weixin\.qq\.com$/iu.test(host))return '微信';
-    if(/(?:^|\.)(?:xhslink|xiaohongshu|rednote)\.com$/iu.test(host))return '小红书';
+    if(/(?:^|\.)(?:xhslink\.(?:com|cn)|(?:xiaohongshu|rednote)\.com)$/iu.test(host))return '小红书';
     if(/(?:^|\.)(?:douyin|iesdouyin)\.com$/iu.test(host))return '抖音';
     return host.replace(/^www\./iu,'');
   }catch{return}
+}
+
+const socialShare=new Set(['微信','小红书','抖音']);
+const pastedUrls=/https?:\/\/[^\s<>"'〔〕【】，。！？；、：（）\u200b\ufeff]+/giu;
+const shareText=(s:string)=>s.replace(/[\u200b\ufeff]/gu,'').replace(/\s+/gu,' ').trim();
+
+// Only peel off wrappers used by the share sheet. Leave paragraphs containing
+// links and selections with multiple destinations in the text editor.
+function shareCaption(site:string,copy:string){
+  let title=shareText(copy),source:string|undefined;
+  if(site==='小红书'){
+    title=title.replace(/(?:😆|😁|😄|🤩|😊|😎)\s*[A-Za-z0-9_-]{6,}\s*(?:😆|😁|😄|🤩|😊|😎)/gu,' ')
+      .replace(/[,，\s]*(?:复制(?:本条信息|链接|口令)?后?|打开[【〖]?小红书)[^。]{0,80}(?:小红书|打开|查看).*$/iu,'').trim();
+    const bracket=title.match(/^(?:\d{1,4}\s*)?【([\s\S]+)】[,\s，]*$/u);
+    const pc=(bracket?.[1]??title).replace(/\s*[|｜]\s*小红书(?:\s*-\s*你的生活兴趣社区)?$/u,'');
+    const split=pc.lastIndexOf(' - ');
+    if(split>0&&(bracket||pc!==title)&&pc.length-split<84){
+      title=pc.slice(0,split);source=pc.slice(split+3).trim();
+    }else title=pc;
+  }else if(site==='抖音'){
+    const work=title.match(/^(?:[^【]{0,100})【([^】]{1,80})的(?:作品|视频|图文)】\s*(.*)$/u);
+    if(work){source=work[1].trim();title=work[2]}
+    title=title.replace(/^(?:\d+\.\d+\s+)?(?:复制(?:此链接[，,]\s*)?打开抖音|打开抖音)[，,。\s]*(?:看看|直接观看)?/u,'')
+      .replace(/[,，\s]*复制此链接[，,]?\s*打开抖音.*$/u,'');
+  }
+  return {title:shareText(title).slice(0,180),source};
+}
+
+export function pastedShare(text:string,anchor?:{href?:string;label?:string;title?:string}){
+  if(text.length>8192)return;
+  const plain=text.trim().replace(/^[\u200b\ufeff]+|[\u200b\ufeff]+$/gu,'');
+  const md=plain.match(/^\[([^\]\r\n]*)\]\(\s*<?(https?:\/\/[^\s<>]+?)>?(?:\s+"[^"\r\n]*")?\s*\)$/iu);
+  const link=md?.[2]??plain.match(/^<(https?:\/\/[^<>\s]+)>$/iu)?.[1];
+  const found=link?[]:[...plain.matchAll(pastedUrls)];
+  if(found.length>1)return;
+  let address=link??found[0]?.[0];
+  if(!address&&/^www\.[^<>\s]+$/iu.test(plain))address='https://'+plain;
+  let copy=md&&md[1]!==address?md[1]:'';
+  if(!link&&found.length){
+    const raw=found[0][0];
+    address=raw.replace(/[.,;!]+$/u,'');
+    if(address.endsWith(')')&&!address.includes('('))address=address.replace(/\)+$/u,'');
+    if(address.endsWith(']')&&!address.includes('['))address=address.replace(/\]+$/u,'');
+    const before=plain.slice(0,found[0].index).trim();
+    const after=plain.slice(found[0].index!+raw.length).replace(/^[，。、；！\s]+/u,'').trim();
+    const site=shareSite(address);
+    if((before||after)&&(!site||!socialShare.has(site)||before.length+after.length>1600))return;
+    // Douyin and RedNote append a share code and instructions after the URL.
+    copy=site==='微信'?[before,after].filter(Boolean).join(' '):before||(/复制|打开|[:@/]/u.test(after)?'':after);
+  }
+  if(!address){
+    if(!anchor?.href||plain&&shareText(anchor.label??'')!==shareText(plain))return;
+    address=anchor.href;
+  }
+  const site=shareSite(address);
+  if(!site)return;
+  const url=new URL(socialShare.has(site)?address.replace(/^http:/iu,'https:'):address).href;
+  const heading=anchor?.title||anchor?.label||'';
+  const {title,source}=shareCaption(site,copy||(/^https?:\/\//iu.test(heading)?'':heading));
+  return {url,label:title||url,hint:{title,source}};
 }
 
 const labelText=(text:string)=>text.replace(/[[\]\\\r\n]/gu,' ').trim()||'图片';

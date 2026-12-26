@@ -289,11 +289,14 @@ export async function checkKnowledge(store, webContents) {
   await pasteScreenshot(chatTarget);
   await webContents.executeJavaScript(`(() => {
     const data=new DataTransfer();
+    const canvas=document.createElement('canvas');canvas.width=96;canvas.height=128;
+    const ctx=canvas.getContext('2d');ctx.fillStyle='#2260a0';ctx.fillRect(0,0,96,128);
     data.setData('text/plain','http://example.org/article');
+    data.setData('text/html','<a href="http://example.org/article" title="离线资料"><img src="'+canvas.toDataURL()+'"></a>');
     document.querySelector(${JSON.stringify(chatTarget)}).dispatchEvent(new ClipboardEvent('paste',{clipboardData:data,bubbles:true,cancelable:true}));
   })()`);
   await wait(()=>webContents.executeJavaScript(`!!document.querySelector('.qds-chat .qn-paste-thumb img')?.naturalWidth &&
-    !!document.querySelector('.qds-chat .qn-share[data-compact]')`),'对话同时预览粘贴图片和链接，未发送');
+    document.querySelector('.qds-chat .qn-share[data-compact] img')?.naturalWidth===96`),'对话同时预览粘贴图片和链接，未发送');
   await webContents.executeJavaScript(`document.querySelectorAll('.qds-chat .qn-paste-remove').forEach(button=>button.click())`);
   await wait(()=>webContents.executeJavaScript(`!document.querySelector('.qds-chat .qn-paste-tray')`),'清除粘贴草稿');
   await webContents.executeJavaScript(`(() => {

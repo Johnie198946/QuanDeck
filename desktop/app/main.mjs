@@ -1,4 +1,5 @@
-import {createSharedPreview} from './shared-preview.mjs';
+import {createSharedPreview,shareThumbnail} from './shared-preview.mjs';
+import {createRedNoteReader} from './share-browser.mjs';
 import {createMarkdownVault} from './markdown-vault.mjs';
 import { registerMapService } from './map-service.mjs';
 import {createCoverSearch} from './travel-cover-browser.mjs';
@@ -565,6 +566,7 @@ if (ownsInstance) app.whenReady().then(async () => {
   });
   const cacheFolder=path.join(app.getPath('userData'),'Cache','QuanDeckShared');
   const sharedPreview=createSharedPreview({
+    readRedNote:createRedNoteReader({BrowserWindow,session:electron.session}),
     read:key=>{try{return JSON.parse(readFileSync(path.join(cacheFolder,key+'.json'),'utf8'));}catch{return undefined;}},
     write:(key,value)=>{
       mkdirSync(cacheFolder,{recursive:true});
@@ -576,13 +578,7 @@ if (ownsInstance) app.whenReady().then(async () => {
         for(const {file} of times.sort((a,b)=>a.at-b.at).slice(0,-120))await unlink(path.join(cacheFolder,file));
       }).catch(()=>{});
     },
-    compress:bytes=>{
-      const picture=nativeImage.createFromBuffer(bytes);
-      if(picture.isEmpty())return;
-      const {width,height}=picture.getSize();
-      if(!width||!height)return;
-      return (Math.max(width,height)>640?picture.resize(width>height?{width:640}:{height:640}):picture).toJPEG(84);
-    },
+    compress:bytes=>shareThumbnail(nativeImage,bytes,BrowserWindow),
   });
   handle('note-shared-preview',sharedPreview);
   const openTaskWebPreview = createTaskWebPreview(BrowserWindow);

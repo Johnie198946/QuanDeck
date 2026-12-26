@@ -72,7 +72,7 @@ const install=()=>page.evaluate(({key,shape})=>{
     ctx.fillStyle=i===3?'#d0974c':'#407976';ctx.fillRect(100,404+i*40,v,17);
   }
   const image=canvas.toDataURL(),bytes=Uint8Array.from(atob(image.split(',')[1]),v=>v.charCodeAt(0));
-  window.fixture=bytes;window.asked=[];window.opened=[];
+  window.fixture=bytes;window.asked=[];window.opened=[];window.previewInputs=[];
   Object.defineProperty(navigator,'clipboard',{value:{writeText:async url=>{window.copyLink=url}}});
   window.quandeckDesktop={
     readKnowledge:async()=>localStorage.getItem(key),
@@ -80,8 +80,11 @@ const install=()=>page.evaluate(({key,shape})=>{
       if(localStorage.getItem(key)!==before)return false;
       localStorage.setItem(key,payload);return true;
     },
-    sharedPreview:async href=>{
+    sharedPreview:async(href,hint)=>{
+      window.previewInputs.push({href,hint});
       if(href.includes('blocked'))throw Error('Unavailable');
+      if(href.includes('xhslink')||href.includes('douyin'))return {platform:href.includes('xhslink')?'小红书':'抖音',image};
+      if(href.endsWith('/extended'))return {platform:'example.org',image,title:'季节变化',source:'海岸站每月观察专题报告（冬季篇） · 研究记录与公众服务'};
       const social=href.includes('weixin');
       return {platform:social?'微信':'example.org',image,source:social?'海岸观察站':'自然笔记',
         title:social?'冬日观鸟指南：沿海湿地里，哪些候鸟会留下来过冬？':'每月观察报告 · 冬季篇'};
@@ -134,7 +137,7 @@ try{
   assert.equal(await paste(input,{text:'一段普通文字 https://example.org/x 还有注释'}),false);
   assert.equal(await paste(input,{text:'https://example.org/one\nhttps://example.org/two'}),false);
   assert.equal(await paste(input,{text:'https://127.0.0.1/internal'}),false);
-  assert.equal(await paste(input,{text:wx}),true);
+  assert.equal(await paste(input,{text:'['+wx+']('+wx+')'}),true);
   await imageReady(tray.locator('img'));
   await paste(input,{text:wx});
   assert.equal(await tray.locator('.qn-share').count(),1);
@@ -146,6 +149,20 @@ try{
   await button('移除链接',tray).click();
   await tray.waitFor({state:'hidden'});assert.equal((await notes()).length,0);
   assert.equal(await page.evaluate(()=>Object.keys(sessionStorage).filter(k=>k.startsWith('picture-')).length),0);
+  const sample='https://xhslink.cn/o/synthetic';
+  await paste(input,{text:'17 【湿地的鸟 - 水岸日记 | 小红书 - 你的生活兴趣社区】 😆 abc12345 😆 '+sample});
+  await paste(input,{text:'2.14 复制打开抖音，看看【自然观察员的作品】迁徙时节 https://v.douyin.com/clip/ :8pm AB:/ 03/12'});
+  await paste(input,{text:'http://example.org/extended'});
+  await tray.getByText('湿地的鸟',{exact:true}).waitFor();
+  await tray.getByText('水岸日记 · 小红书',{exact:true}).waitFor();
+  await tray.getByText('自然观察员 · 抖音',{exact:true}).waitFor();
+  await tray.getByText('迁徙时节',{exact:true}).waitFor();
+  await tray.getByText('季节变化',{exact:true}).waitFor();
+  assert.equal(await tray.locator('.qn-share img').count(),3);
+  assert.ok(await page.evaluate(()=>window.previewInputs.some(entry=>entry.href==='https://example.org/extended')));
+  await checkLayout();
+  for(let i=0;i<3;i++)await button('移除链接',tray).first().click();
+  console.log('PASS native share text, public HTTP upgrade, Markdown and compact poster dimensions');
   await paste(input,{uri:'file:///clipboard.png'});await imageReady(tray.locator('.qn-paste-thumb img'));
   await button('移除图片 1',tray).click();
   await paste(input,{html:'<a href="https://example.org/blocked"><b>只复制了标题</b></a>'});
