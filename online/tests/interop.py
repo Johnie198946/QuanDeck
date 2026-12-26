@@ -11,14 +11,20 @@ import httpx
 from online.service import create_app
 
 SAMPLE = "Bearer " + "q" * 32
+OTHER = "Bearer " + "w" * 32
 
 
 def authority(request):
-    if request.headers.get("Authorization") != SAMPLE:
+    token = request.headers.get("Authorization")
+    if token not in (SAMPLE, OTHER):
         return httpx.Response(401)
     if request.url.path == "/api/v1/me/session":
         return httpx.Response(
-            200, json={"tenant_key": "fixture-tenant", "user_id": "reader"}
+            200,
+            json={
+                "tenant_key": "fixture-tenant",
+                "user_id": "reader" if token == SAMPLE else "guest",
+            },
         )
     if request.url.path == "/api/knowledge/search":
         return httpx.Response(
@@ -41,7 +47,9 @@ async def main():
             for line in sys.stdin:
                 payload = json.loads(line)
                 if payload.get("op") == "inspect":
-                    raw = Path(folder, "materials.sqlite").read_bytes()
+                    raw = b"".join(
+                        p.read_bytes() for p in Path(folder).glob("*.sqlite")
+                    )
                     for data in payload["absent"]:
                         assert data.encode("utf8") not in raw
                     print(

@@ -30,6 +30,8 @@ export function PlaceTile({place,choose}:{place:StudioPlace;choose?:{label:strin
   const {open,arrange,plan,studio,places}=useStudio();
   const visit=plannedVisits(plan,place.key)[0];
   const fit=placeFit(place,studio,plan);
+  const info=place.profile;
+  const showVisit=place.suggested&&!placeService(place)&&(info.ideaProof!==undefined||info.catalogAt||info.fee||info.hours);
   const pass=!visit?routeArrival(plan,place.key):undefined;
   const camera=!visit&&!pass&&studio.favorites.includes(place.key)?relatedViewpoints(plan,places,place)[0]:undefined;
   const day=visit?.day??pass?.day??camera?.day??-1;
@@ -41,8 +43,12 @@ export function PlaceTile({place,choose}:{place:StudioPlace;choose?:{label:strin
       </PlaceCover>
       <strong>{place.name}</strong>
       <span className="qds-meta">{[place.region,place.kind].filter(Boolean).join(' · ')}</span>
-      {fit&&<span className="qds-fit">{fit.label&&<em>{fit.label}</em>}{fit.reason}</span>}
+      {fit&&<span className="qds-fit">{(fit.label||showVisit)&&<em>{fit.label||'推荐理由'}</em>}{fit.reason}</span>}
       <span className="qds-summary">{place.summary||place.profile.play||place.profile.intro}</span>
+      {showVisit&&<span className="qds-visit">
+        <span><span>门票</span><span>{info.fee||'待核实'}</span></span>
+        <span><span>开放时间</span><span>{publicHours(info)||'待核实'}</span></span>
+      </span>}
     </button>
     <Favorite place={place}/>
     {choose?<button type="button" className="qds-action qds-pick" aria-label={choose.label+' · '+place.name} onClick={choose.act}>
@@ -225,7 +231,7 @@ export function PlaceSheet({initial,close,photo}:{initial:StudioPlace;close:()=>
           <button type="button" disabled={busy} onClick={()=>{close();ask('consult','请进一步核对 '+place.region+' '+(place.local||place.name)+' 的游玩和预约细节、官网开放时间与费用。沿用原地点的当地名称、地区、地址与机位，补充 5 至 8 张不同角度的实景照片，优先找对应季节的观光协会和运营方相册，注明出处和拍摄时间。',undefined,{operation:{kind:'photos',placeOnly:true}})}}>补查资料与实景</button>
           {p.links.map(([title,url])=><a key={url} href={url} target="_blank" rel="noreferrer">{title} ↗</a>)}
         </div>
-        {place.sources.length>0&&<details className="qds-sources"><summary>{place.sources.length} 个来源 · {new Date(place.at).toLocaleDateString('zh-CN')}</summary>
+        {place.sources.length>0&&<details className="qds-sources"><summary>{place.sources.length} 个来源 · {p.catalogAt?'地点库收录于 ':''}{new Date(p.catalogAt||place.at).toLocaleDateString('zh-CN')}</summary>
           {place.sources.map(([id,name,url])=><a key={url+id} target="_blank" rel="noreferrer" href={url}>{name||new URL(url).hostname} ↗</a>)}
         </details>}
         {more.length>0&&<><h3>可以顺路去</h3><div className="qds-near">

@@ -20,6 +20,7 @@ export function updateSummary(t:StudioTurn){
   if(t.error)return '未完成 · '+t.error;
   if(t.findings)return findingSummary(t.findings);
   const s=t.result?.shape;
+  if(t.result?.catalog?.reused&&!t.addedPlaces)return '已从共享地点库取回 '+t.result.catalog.reused+' 张卡片';
   if(t.addedPlaces!==undefined)return t.addedPlaces?'新增 '+t.addedPlaces+' 处地点':'这次没有新增地点';
   if(t.bookingFor?.category==='transport'&&s?.legs.length)return '收到 '+s.legs.length+' 段交通建议';
   return s?.check.length?s.check.length+' 项待确认':'查看核对结果';

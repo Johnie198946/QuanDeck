@@ -110,6 +110,8 @@ export function publicHours(p:TravelProfile){
   return period+(p.hours.includes(h.start)&&p.hours.includes(h.end)&&!/[。；]|清[掃扫]|不同|有异|休[館馆]|维护|最[晚后]/.test(p.hours)?'':p.hours);
 }
 export interface TravelProfile {
+  /** Original public snapshot date, independent of the current note's timestamp. */
+  catalogAt?:string;
   fit?:{reason:string;day?:number;start?:string};
   aliases?:string[];
   reservation?:{url:string;source:string};
@@ -156,6 +158,7 @@ export type Expense={key:string;i:number;k:number;day:string;category:VisitCost|
 export type QuotedExpense=Expense&{low:number;high:number;unit:'person'|'car'|'room';currency:string;note:string;source:string};
 export type RailPass={name:string;length:number;cost:number;currency:string;source:string;detail:string;rides:[number,number][]};
 export interface StudioResult {
+  catalog?:{reused:number;saved:number;offline?:'signed-out'|'connection'};
   /** Local view only. Never persisted on provider receipts. */
   byDay?:ReadonlyMap<number,StudioResult>;
   alternatives?:import('./tripAlternatives').DayAlternative[];

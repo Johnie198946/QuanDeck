@@ -71,7 +71,7 @@ export function createOnlineClient({devices,dialogs,project,openExternal,fetcher
     function active() {
       if(state!==session || state.controller.signal.aborted)throw signedOut();
     }
-    async function request(path,{method='GET',body,revision,anonymous=false}={},limit=384*1024) {
+    async function request(path,{method='GET',body,revision,anonymous=false,signal}={},limit=384*1024) {
       const headers={Accept:'application/json'};
       if(!anonymous) {
         if(!state.token)throw signedOut();
@@ -87,7 +87,7 @@ export function createOnlineClient({devices,dialogs,project,openExternal,fetcher
         try{
           response=await fetcher(platform+path,{method,body:payload,headers,cache:'no-store',credentials:'omit',
             referrerPolicy:'no-referrer',redirect:'error',
-            signal:AbortSignal.any([state.controller.signal,AbortSignal.timeout(transfer?90000:16000)])});
+            signal:AbortSignal.any([state.controller.signal,signal??AbortSignal.timeout(transfer?90000:16000)])});
           if(response.ok) data=await limited(response,limit);
           else await response.body?.cancel();
         }catch{
@@ -102,7 +102,7 @@ export function createOnlineClient({devices,dialogs,project,openExternal,fetcher
           if(response.status===401 && !anonymous)logout();
           if(response.status===428 && !anonymous){
             state.materials?.clear();
-            state.subject=state.materials=state.preview=state.terms=state.acceptId=undefined;
+            state.subject=state.materials=state.travel=state.preview=state.terms=state.acceptId=undefined;
           }
           const error=Error(errors[response.status]??'服务暂时不可用，请稍后重试。');
           error.status=response.status;
@@ -121,6 +121,18 @@ export function createOnlineClient({devices,dialogs,project,openExternal,fetcher
       active();
       state.subject=identity.subject;
       state.materials=createMaterialSession({subject:identity.subject,devices,dialogs,project,request,active});
+      // Capture this login, never the next one. Only native studio code can
+      // look up or contribute public cards, not the generic renderer command.
+      const travel=(path,body,signal)=>{
+        active();
+        if(!state.subject||state.travel!==catalog)throw signedOut();
+        return request(base+'/travel/'+path,{method:'POST',body,signal});
+      };
+      const catalog={
+        search:(keys,signal)=>travel('search',{keys},signal),
+        publish:(items,signal)=>travel('cards',{items},signal),
+      };
+      state.travel=catalog;
       return status();
     }
     try{
@@ -191,5 +203,5 @@ export function createOnlineClient({devices,dialogs,project,openExternal,fetcher
       throw error;
     }finally{running=false;}
   }
-  return {command,logout};
+  return {command,logout,travelCatalog:()=>session.travel};
 }

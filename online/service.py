@@ -16,6 +16,7 @@ from starlette.concurrency import run_in_threadpool
 
 from .discovery import cards, handoff, term
 from .materials import HEX_ID, MAX_BODY, Materials, Problem
+from .travel import TravelCatalog
 
 PREFIX = "/quandeck/v1"
 MAX_WIRE = 4 * ((MAX_BODY + 34) // 3) + 8192
@@ -109,12 +110,14 @@ async def authenticate(request):
 
 def create_app(directory=None, transport=None):
     store = Materials(Path(directory or "/state") / "materials.sqlite")
+    travel = TravelCatalog(Path(directory or "/state") / "travel.sqlite")
     version = os.environ.get("QD_RELEASE", "local")
     transfer = asyncio.Semaphore(1)
 
     @asynccontextmanager
     async def lifespan(app):
         await run_in_threadpool(store.initialize)
+        await run_in_threadpool(travel.initialize)
         async with httpx.AsyncClient(
             base_url=UPSTREAM,
             transport=transport,
@@ -156,6 +159,7 @@ def create_app(directory=None, transport=None):
     @app.get(PREFIX + "/health")
     async def health():
         await run_in_threadpool(store.ready)
+        await run_in_threadpool(travel.ready)
         return {"status": "ok", "release": version, "transactions": False}
 
     @app.get(PREFIX + "/session")
@@ -183,6 +187,17 @@ def create_app(directory=None, transport=None):
     async def preview(request: Request):
         await authenticate(request)
         return handoff(await read_json(request))
+
+    @app.post(PREFIX + "/travel/search")
+    async def travel_search(request: Request):
+        await authenticate(request)
+        return await run_in_threadpool(travel.search, await read_json(request))
+
+    @app.post(PREFIX + "/travel/cards")
+    async def travel_cards(request: Request):
+        # The authenticated subject never becomes an owner field or a lookup key.
+        await authenticate(request)
+        return await run_in_threadpool(travel.publish, await read_json(request, 65536))
 
     @app.get(PREFIX + "/materials")
     async def index(request: Request):

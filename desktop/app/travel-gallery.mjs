@@ -158,12 +158,15 @@ async function gatherViews(found,reads,month,page,signal){
 // fallback. Never generate a guessed file name from a size suffix.
 function responsiveImage(a) {
   const set=a['data-srcset']||a['data-lazy-srcset']||a.srcset||'';
-  const choices=set.split(/,\s*(?=\S)/,24).flatMap(part=>{
-    const hit=part.trim().match(/^(\S+)\s+(\d+(?:\.\d+)?)(w|x)$/i);
-    if(!hit||/^(?:data|blob):/i.test(hit[1]))return [];
+  // A CDN may include comma-separated transforms in a single image URL.
+  // Match a complete URL + density/width descriptor before consuming commas.
+  const choices=[];
+  for(const hit of set.matchAll(/(?:^|,)\s*(\S+)\s+(\d+(?:\.\d+)?)(w|x)\s*(?=,|$)/gi)){
+    if(/^(?:data|blob):/i.test(hit[1]))continue;
     const width=Number(hit[2])*(hit[3]==='x'?720:1);
-    return width>=240&&width<=4096?[{url:hit[1],width}]:[];
-  });
+    if(width>=240&&width<=4096)choices.push({url:hit[1],width});
+    if(choices.length>=24)break;
+  }
   return choices.sort((a,b)=>Math.abs(a.width-900)-Math.abs(b.width-900))[0]?.url;
 }
 
@@ -204,7 +207,7 @@ export function pagePhotos({html,page}={},place,aliases=[]) {
     const a=attrs(tag),alt=a.alt||a.title||'';
     if(parseInt(a.width)<200||parseInt(a.height)<120||reject.test([a.class,a.id,a.role].join(' ')))continue;
     const matched=relevant(alt);
-    if(!matched&&(!direct||/他の|周辺|related|recommend|foot|header|sidebar|pickup|广告|関連/i.test(tag)))continue;
+    if(!matched&&(!direct||/他の|周辺|related|recommend|foot|header|sidebar|pickup|广告|関連|vote[-_ ]?review|tiktok|social[-_ ]?media/i.test(tag)))continue;
     const src=a['data-src']||a['data-original']||a['data-lazy-src']||a['data-lazy']||a.src;
     if(!matched && alt && alt.length>8 && !/本堂|楼門|客室|外観|館内|風呂|境内|料理|雪景|ホーム|改札|ゲレンデ|部屋|露天|眺望|眺め|庭園|鳥居|観音|view|suite|entrance|room|interior|exterior/i.test(alt))continue;
     const best=responsiveImage(a)||responsive?.find(Boolean);

@@ -15,6 +15,7 @@ import httpx
 
 from online.materials import Materials, Problem
 from online.service import PREFIX, create_app
+from online.travel import CARD_AGE, FACT_AGE, PER_TOPIC, TravelCatalog
 
 A = "Bearer " + "a" * 32
 B = "Bearer " + "b" * 32
@@ -103,6 +104,8 @@ class Contract(unittest.IsolatedAsyncioTestCase):
             ("POST", "/inspiration"),
             ("POST", "/explore"),
             ("POST", "/booking/preview"),
+            ("POST", "/travel/search"),
+            ("POST", "/travel/cards"),
         ]:
             await self.ask(path, 401, method=verb, who=None)
         self.assertFalse(self.calls)
@@ -129,6 +132,166 @@ class Contract(unittest.IsolatedAsyncioTestCase):
         ]:
             self.override = lambda _, value=value: httpx.Response(200, json=value)
             await self.ask("/session", 403)
+
+    async def test_share_only_public_travel_cards(self):
+        key = "a" * 64
+        source = "https://www.example.org/guide/arch"
+        image = {
+            "url": source + ".jpg?w=700",
+            "page": source,
+            "credit": "Test Gallery",
+            "caption": "河畔古塔",
+            "license": "https://creativecommons.org/licenses/by/4.0/",
+            "lic": "CC BY 4.0",
+        }
+        place = {
+            "key": key,
+            "name": "河畔古塔",
+            "local": "Riverside Tower",
+            "region": "曼谷",
+            "kind": "古迹",
+            "reason": "塔尖保留了精细的雕刻。",
+            "play": "沿着河边步道欣赏塔尖。",
+            "fee": "成人 60 THB",
+            "hours": "08:00-17:00",
+            "photo": image,
+            "feeSource": source,
+            "hoursSource": source,
+            "source": source,
+        }
+
+        async def write(items, status=200, **kwargs):
+            return await self.ask(
+                "/travel/cards", status, method="POST", json={"items": items}, **kwargs
+            )
+
+        async def lookup(keys, status=200, **kwargs):
+            return await self.ask(
+                "/travel/search", status, method="POST", json={"keys": keys}, **kwargs
+            )
+
+        self.assertEqual(await lookup([key]), {"items": []})
+        await write([place], 403, headers={"Origin": "https://example.org"})
+        self.override = lambda _: httpx.Response(428)
+        await write([place], 428)
+        await lookup([key], 428)
+        self.override = None
+        await self.ask(
+            "/travel/cards", 413, method="POST", json={"items": ["x" * 65536]}
+        )
+        for invalid in [
+            [],
+            [key, key],
+            ["raw message"],
+            [None],
+            [str(i) * 64 for i in range(5)],
+        ]:
+            await lookup(invalid, 400)
+        for invalid in [[], [place] * 2, [place] * 7, [None]]:
+            await write(invalid, 400)
+        for change in [
+            {"account": "someone"},
+            {"kind": "private category"},
+            {"reason": "待核实的看点"},
+            {"question": "去哪里"},
+            {"raw": "text"},
+            {"notes": []},
+            {"owner": {}},
+            {"feeSource": ""},
+            {"fee": "待核实"},
+            {"play": "联系人 1234567890"},
+            {"reason": "参观后回到我家"},
+            {"name": "<a>bar</a>"},
+            {"region": ["bad"]},
+            {"source": "file:///private"},
+            {"source": "https://127.0.0.1/a"},
+            {"source": "http://intranet.local/foo"},
+            {"source": "https://library.example.org/profile/person"},
+            {"source": "https://guide.example.org/%70rivate/report"},
+            {"source": "https://name:pass@example.org"},
+            {"photo": {**image, "noteId": 1}},
+            {"photo": {**image, "lic": ""}},
+            {"photo": {**image, "url": source + "?token=test"}},
+            {"photo": {**image, "page": "https://example.org/search?q=abc"}},
+            {"photo": {**image, "credit": "someone@example.org"}},
+            {"photo": {**image, "url": source + "#private"}},
+        ]:
+            await write([place, {**place, "local": "Unrelated", **change}], 400)
+        self.assertEqual((await lookup([key]))["items"], [])
+        self.assertEqual(await write([place]), {"saved": 1})
+        self.assertEqual(await write([place], who=B), {"saved": 0})
+        for who in (B, C):
+            rows = (await lookup([key], who=who))["items"]
+            self.assertEqual(len(rows), 1)
+            self.assertGreater(rows[0].pop("recorded"), 0)
+            self.assertEqual(rows[0], place)
+        self.assertEqual(await lookup(["f" * 64]), {"items": []})
+        for request in self.calls:
+            self.assertEqual(request.url.path, "/api/v1/me/session")
+            self.assertFalse(request.content)
+
+    async def test_concurrent_travel_refresh_and_expiration(self):
+        key = "e" * 64
+        source = "https://guide.example.org/grounds"
+        place = {
+            "key": key,
+            "name": "古城公园",
+            "region": "大城",
+            "local": "",
+            "kind": "景点",
+            "reason": "城墙尚存砖雕",
+            "play": "沿城墙看砖雕",
+            "fee": "",
+            "hours": "",
+            "feeSource": "",
+            "hoursSource": "",
+            "source": source,
+            "photo": None,
+        }
+        at = 1800000000
+        db = TravelCatalog(self.state / "travel.sqlite", lambda: at)
+        db.initialize()
+
+        def put(**changes):
+            return db.publish({"items": [{**place, **changes}]})["saved"]
+
+        def rows():
+            return db.search({"keys": [key]})["items"]
+
+        self.assertEqual(put(), 1)
+        at += 60
+        async_calls = [
+            asyncio.to_thread(put, fee="免费", feeSource=source),
+            asyncio.to_thread(put, hours="09:00–17:00", hoursSource=source),
+        ]
+        self.assertEqual(await asyncio.gather(*async_calls), [1, 1])
+        self.assertEqual(put(reason="第二次试图替换内容"), 0)
+        self.assertEqual(len(rows()), 1)
+        record = rows()[0]
+        self.assertEqual(record["reason"], place["reason"])
+        self.assertEqual(record["fee"], "免费")
+        self.assertEqual(record["hours"], "09:00–17:00")
+        self.assertEqual(record["recorded"], at - 60)
+        at = record["recorded"] + FACT_AGE
+        for field in ("fee", "feeSource", "hours", "hoursSource"):
+            self.assertEqual(rows()[0][field], "")
+        self.assertEqual(put(fee="100 THB", feeSource=source), 1)
+        reopened = TravelCatalog(self.state / "travel.sqlite", lambda: at)
+        reopened.initialize()
+        self.assertEqual(reopened.search({"keys": [key]})["items"][0]["fee"], "100 THB")
+        at += CARD_AGE
+        self.assertEqual(rows(), [])
+        for i in range(PER_TOPIC + 2):
+            at += 1
+            self.assertEqual(put(name="古塔" + str(i)), 1)
+        self.assertEqual(len(rows()), 6)
+        with db.connection() as sql:
+            self.assertEqual(
+                sql.execute("SELECT COUNT(*) FROM places").fetchone()[0], PER_TOPIC
+            )
+        with patch("online.travel.CAPACITY", 5):
+            self.assertEqual(put(key="f" * 64), 1)
+            self.assertLessEqual(len(rows()), 4)
 
     async def test_write_isolation_and_deletion(self):
         data = envelope()

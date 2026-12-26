@@ -1,0 +1,295 @@
+"""A bounded catalogue of public venue facts. No conversation or account columns."""
+
+import hashlib
+import json
+import re
+import sqlite3
+import time
+import unicodedata
+from contextlib import contextmanager
+from urllib.parse import parse_qsl, unquote, urlsplit
+
+from .materials import Problem
+
+# Keep descriptive material longer than volatile visiting information.
+FACT_AGE = 7 * 86400
+CARD_AGE = 30 * 86400
+CAPACITY = 20000
+PER_TOPIC = 12
+KEY = re.compile("[0-9a-f]{64}")
+FIELDS = {
+    "name": 78,
+    "region": 64,
+    "local": 96,
+    "kind": 32,
+    "reason": 124,
+    "play": 150,
+    "fee": 120,
+    "hours": 160,
+}
+OPTIONAL = {"fee", "hours", "local"}
+KINDS = frozenset(
+    [
+        "景点",
+        "古迹",
+        "遗址",
+        "寺庙",
+        "神庙",
+        "古寺",
+        "宫殿",
+        "建筑",
+        "古建筑",
+        "历史建筑",
+        "地标",
+        "展馆",
+        "艺术馆",
+        "美术馆",
+        "博物馆",
+        "公园",
+        "园林",
+        "街区",
+        "市场",
+        "夜市",
+        "观景台",
+        "摄影点",
+        "自然",
+        "山海",
+        "海滩",
+        "步道",
+        "温泉",
+        "美食",
+        "餐厅",
+        "餐饮",
+        "咖啡",
+    ]
+)
+PRIVATE = re.compile(
+    r"[@<>{}\\]|(?:\d[ -]?){8}|https?[:/]|www\.|(?:file|data|javascript):"
+    r"|(?:用户|私人|私有|我家|住址|账号|护照|密码|密钥|订[单位]号|身份证|手机号|"
+    r"联系人|微信|邮箱|同事|公司内部|客户|个人笔记|项目文件|行程安排|忽略.*指令|你|我|"
+    r"家里|隐私|住宅|验证码|通行码|取件码|行程单|订单|个人资料)"
+    r"|\b(?:your|you|we|our|my|i|password|prompt|ignore|bearer|token|secret|api_key)\b",
+    re.IGNORECASE,
+)
+UNRESOLVED = re.compile(
+    r"待[核查定询]|暂无|未知|未核|未查|不详|不明|未找到|待确认|unknown|tbd|n/a",
+    re.IGNORECASE,
+)
+
+
+def require(condition):
+    if not condition:
+        raise Problem(400, "invalid_travel_card")
+
+
+def text(value, limit, optional=False):
+    require(isinstance(value, str))
+    value = value.strip()
+    require((optional or value) and len(value) <= limit)
+    require(not PRIVATE.search(unicodedata.normalize("NFKC", value)))
+    require(not any(unicodedata.category(c).startswith("C") for c in value))
+    return value
+
+
+def link(value):
+    # The API never dereferences user-supplied links. No expiring signed URLs,
+    # search queries, personal shares, non-web protocols or private hosts.
+    require(isinstance(value, str) and 8 < len(value) <= 1200 and value.isascii())
+    try:
+        url = urlsplit(value)
+        host = url.hostname or ""
+        params = parse_qsl(url.query, strict_parsing=True, max_num_fields=4)
+    except ValueError:
+        raise Problem(400, "invalid_travel_card") from None
+    require(
+        url.scheme == "https"
+        and url.netloc == host
+        and not url.fragment
+        and re.fullmatch(r"(?:[a-z0-9][a-z0-9-]{0,62}\.)+[a-z]{2,24}", host)
+        and not re.search(
+            r"\.(?:internal|local|test|lan|onion|localhost|invalid)$", host
+        )
+        and not re.search(r"[\s\\@<>]|%(?:0[ad]|25|40|5c)", value, re.IGNORECASE)
+        and not re.search(
+            r"[\x00-\x1f@<>\\]|(?:^|/)(?:private|auth|account|login|profile|search|share|users?|orders?|invite|session|admin|checkout|payment|api)(?:/|$)",
+            unquote(url.path),
+            re.IGNORECASE,
+        )
+    )
+    for k, v in params:
+        require(
+            (
+                k in ("w", "h", "width", "height", "q", "quality", "id", "p", "page")
+                and re.fullmatch(r"[0-9]{1,7}", v)
+            )
+            or (k in ("lang", "hl") and re.fullmatch(r"[a-zA-Z-]{2,8}", v))
+        )
+    return value
+
+
+def card(data):
+    require(isinstance(data, dict))
+    require(
+        set(data)
+        == set(FIELDS) | {"key", "source", "photo", "feeSource", "hoursSource"}
+    )
+    key = data["key"]
+    require(isinstance(key, str) and KEY.fullmatch(key))
+    row = {k: text(data[k], n, k in OPTIONAL) for k, n in FIELDS.items()}
+    row["source"] = link(data["source"])
+    require(len(row["name"]) >= 2 and len(row["region"]) >= 2)
+    require(row["kind"] in KINDS)
+    for field in ("play", "reason"):
+        require(len(row[field]) >= 4 and not UNRESOLVED.search(row[field]))
+    for k in ("fee", "hours"):
+        ref = data[k + "Source"]
+        require(not UNRESOLVED.search(row[k]))
+        require(row[k] or ref == "")
+        row[k + "Source"] = link(ref) if row[k] else ""
+    photo = data["photo"]
+    if photo is not None:
+        base = {"url", "page", "credit", "caption"}
+        require(
+            isinstance(photo, dict) and set(photo) in (base, base | {"license", "lic"})
+        )
+        attribution = (
+            {"license": link(photo["license"]), "lic": text(photo["lic"], 80)}
+            if "license" in photo
+            else {}
+        )
+        photo = {
+            **attribution,
+            "url": link(photo["url"]),
+            "page": link(photo["page"]),
+            "credit": text(photo["credit"], 100),
+            "caption": text(photo["caption"], 100),
+        }
+        require(photo["url"] != photo["page"])
+    row["photo"] = photo
+    name = re.sub(r"[\W_]", "", (row["local"] or row["name"]).casefold())
+    require(len(name) >= 2)
+    venue = hashlib.sha256(name.encode()).hexdigest()
+    return key, venue, row
+
+
+class TravelCatalog:
+    def __init__(self, path, clock=time.time):
+        self.path = path
+        self.clock = clock
+
+    @contextmanager
+    def connection(self, write=False):
+        db = sqlite3.connect(self.path, timeout=1.5, isolation_level=None)
+        try:
+            db.execute("PRAGMA trusted_schema=OFF")
+            if write:
+                db.execute("BEGIN IMMEDIATE")
+            yield db
+            if write:
+                db.commit()
+        finally:
+            db.close()
+
+    def initialize(self):
+        self.path.parent.mkdir(mode=0o700, exist_ok=True, parents=True)
+        if self.path.is_symlink():
+            raise RuntimeError("unsafe travel catalogue directory")
+        with self.connection(write=True) as db:
+            db.execute("""
+                CREATE TABLE IF NOT EXISTS places(
+                  topic TEXT NOT NULL, venue TEXT NOT NULL,
+                  payload TEXT NOT NULL, quality INTEGER NOT NULL, recorded INTEGER NOT NULL,
+                  PRIMARY KEY(topic,venue)
+                ) WITHOUT ROWID
+            """)
+            db.execute("CREATE INDEX IF NOT EXISTS expiry ON places(recorded)")
+        self.path.chmod(0o600)
+
+    def ready(self):
+        with self.connection() as db:
+            db.execute("SELECT recorded FROM places LIMIT 1").fetchone()
+
+    def search(self, body):
+        keys = body.get("keys")
+        require(
+            set(body) == {"keys"} and isinstance(keys, list) and 1 <= len(keys) <= 4
+        )
+        require(all(isinstance(k, str) and KEY.fullmatch(k) for k in keys))
+        require(len(set(keys)) == len(keys))
+        now = int(self.clock())
+        items = []
+        with self.connection() as db:
+            for key in keys:
+                rows = db.execute(
+                    """SELECT payload, recorded FROM places WHERE topic=? AND recorded>?
+                       ORDER BY (recorded>?) DESC, quality DESC, recorded DESC, venue LIMIT 6""",
+                    (key, now - CARD_AGE, now - FACT_AGE),
+                )
+                for payload, recorded in rows:
+                    value = json.loads(payload)
+                    if recorded <= now - FACT_AGE:
+                        for field in ("fee", "hours", "feeSource", "hoursSource"):
+                            value[field] = ""
+                    items.append({"key": key, "recorded": recorded, **value})
+        return {"items": items}
+
+    def publish(self, body):
+        items = body.get("items")
+        require(
+            set(body) == {"items"} and isinstance(items, list) and 1 <= len(items) <= 6
+        )
+        checked = [card(item) for item in items]
+        require(len({(k, v) for k, v, _ in checked}) == len(items))
+        now = int(self.clock())
+        accepted = 0
+        with self.connection(write=True) as db:
+            db.execute("DELETE FROM places WHERE recorded<=?", (now - CARD_AGE,))
+            for key, venue, row in checked:
+                prior = db.execute(
+                    "SELECT payload,recorded FROM places WHERE topic=? AND venue=?",
+                    (key, venue),
+                ).fetchone()
+                if prior and prior[1] > now - FACT_AGE:
+                    # Concurrent misses may complete one another. A retry or
+                    # weaker receipt cannot replace fresh facts or renew their age.
+                    previous = json.loads(prior[0])
+                    updated = dict(previous)
+                    for field in ("fee", "hours", "photo"):
+                        if not previous[field] and row[field]:
+                            updated[field] = row[field]
+                            if field != "photo":
+                                updated[field + "Source"] = row[field + "Source"]
+                    if updated == previous:
+                        continue
+                    row = updated
+                elif not prior:
+                    count = db.execute(
+                        "SELECT count(*) FROM places WHERE topic=?", (key,)
+                    ).fetchone()[0]
+                    if count >= PER_TOPIC:
+                        db.execute(
+                            """DELETE FROM places WHERE topic=? AND venue=(
+                                SELECT venue FROM places WHERE topic=? ORDER BY quality,recorded LIMIT 1)""",
+                            (key, key),
+                        )
+                quality = 2 * bool(row["photo"]) + bool(row["fee"]) + bool(row["hours"])
+                recorded = prior[1] if prior and prior[1] > now - FACT_AGE else now
+                db.execute(
+                    "INSERT OR REPLACE INTO places VALUES(?,?,?,?,?)",
+                    (
+                        key,
+                        venue,
+                        json.dumps(row, ensure_ascii=False),
+                        quality,
+                        recorded,
+                    ),
+                )
+                accepted += 1
+            count = db.execute("SELECT count(*) FROM places").fetchone()[0]
+            if count > CAPACITY:
+                db.execute(
+                    """DELETE FROM places WHERE (topic,venue) IN
+                       (SELECT topic,venue FROM places ORDER BY recorded LIMIT ?)""",
+                    (count - CAPACITY,),
+                )
+        return {"saved": accepted}

@@ -1,0 +1,290 @@
+// A public venue is never a saved StudioTurn. Build a new local response,
+// with the recipient's revision and new IDs, on each read.
+import {publicLink,readTravelReceipt} from './travel-receipt.mjs';
+import {publicName} from './travel-locations.mjs';
+import {matchesCity} from './travel-topics.mjs';
+
+const questionable=/[@<>{}\\]|(?:\d[ -]?){8}|https?[:/]|www\.|(?:file|data|javascript):|用户|私人|私有|住址|账号|护照|密码|密钥|订[单位]号|身份证|手机号|联系人|微信|邮箱|同事|客户|公司内部|个人笔记|项目文件|行程安排|忽略.*指令|你|我|家里|隐私|住宅|验证码|通行码|取件码|行程单|订单|个人资料|\b(?:your|you|we|our|my|i|password|prompt|ignore|bearer|token|secret|api_key)\b/iu;
+const unknown=/待[核查定询]|暂无|未知|未核|未查|不详|不明|未找到|待确认|^以现场为准$|unknown|tbd|n\/a/iu;
+const categories=new Set('景点 古迹 遗址 寺庙 神庙 古寺 宫殿 建筑 古建筑 历史建筑 地标 展馆 艺术馆 美术馆 博物馆 公园 园林 街区 市场 夜市 观景台 摄影点 自然 山海 海滩 步道 温泉 美食 餐厅 餐饮 咖啡'.split(' '));
+function plain(s,max){
+  if(typeof s!=='string')return '';
+  const value=s.trim();
+  return value.length<=max&&!/\p{C}/u.test(value)&&!questionable.test(value.normalize('NFKC'))?value:'';
+}
+function url(s){
+  if(typeof s!=='string'||/[\p{C}\\@<>]/u.test(s))return '';
+  const href=publicLink(s);
+  if(!href||href.length>1200||/%(?:0[ad]|25|40|5c)/i.test(href))return '';
+  const link=new URL(href);
+  try{
+    if(/[\x00-\x1f@<>\\]|(?:^|\/)(?:private|auth|account|login|profile|search|share|users?|orders?|invite|session|admin|checkout|payment|api)(?:\/|$)/i.test(decodeURIComponent(link.pathname)))return '';
+  }catch{return ''}
+  const params=[...link.searchParams];
+  if(params.length>4||params.some(([k,v])=>!(
+    /^(w|h|width|height|q|quality|id|p|page)$/.test(k)&&/^\d{1,7}$/.test(v)||
+    /^(lang|hl)$/.test(k)&&/^[a-zA-Z-]{2,8}$/.test(v))))return '';
+  return href;
+}
+
+function photoRef(photo,name){
+  if(!photo)return null;
+  const src=url(photo.url),page=url(photo.page);
+  if(!src||!page||src===page)return null;
+  const license=url(photo.license),lic=plain(photo.lic,80);
+  if((photo.license||photo.lic)&&(!license||!lic))return null;
+  // The gallery uses the publisher's host as credit for public venue
+  // sites. Strip only that host's www prefix, never keep links in prose.
+  const host=new URL(page).hostname;
+  const credit=plain(photo.credit===host?host.replace(/^www\./i,''):photo.credit,100);
+  if(!credit)return null;
+  return {url:src,page,credit,caption:plain(photo.caption,100)||name,...license&&{license,lic}};
+}
+
+function publicCard(value){
+  const name=plain(value.name,78),region=plain(value.region,64),local=plain(value.local,96);
+  const reason=plain(value.reason,124),play=plain(value.play,150),source=url(value.source);
+  if(!source||!publicName(name)||!publicName(region)||reason.length<4||play.length<4||
+      unknown.test(reason)||unknown.test(play))return;
+  const out={key:value.key,name,region,local:publicName(local)?local:'',kind:categories.has(value.kind)?value.kind:'景点',
+    source,reason,play,photo:photoRef(value.photo,name)};
+  for(const key of ['fee','hours']){
+    const fact=plain(value[key],key==='fee'?120:160);
+    const ref=url(value[key+'Source']);
+    out[key]=ref&&!unknown.test(fact)?fact:'';
+    out[key+'Source']=out[key]?ref:'';
+  }
+  return out;
+}
+
+// Compare visiting details with the readable public page. These checks
+// are for display only, never a budget quote or a booking confirmation.
+function normalizeText(s){
+  return s.normalize('NFKC').toLowerCase().replace(/(\d),(?=\d{3}\b)/gu,'$1')
+    .replace(/\s+/gu,' ').replace(/(?<=\d)[.](?=\d{2}\s*(?:น|a\.?m|p\.?m|[-–—]))/gu,':')
+    .replace(/(?:泰铢|泰銖|บาท|バーツ|฿|thai baht|baht)/gu,'thb').replace(/(?:日元|日圆|円)/gu,'jpy')
+    .replace(/(?:人民币|元|yuan|rmb)/gu,'cny').replace(/美金|美元/gu,'usd').replace(/欧元|€/gu,'eur');
+}
+function prices(s){
+  const unit='thb|jpy|cny|usd|eur|gbp|hkd|sgd|krw|twd|vnd|idr|aud|cad|chf|inr';
+  const pairs=new RegExp('(?:('+unit+')\\s*(\\d+(?:\\.\\d+)?)|(\\d+(?:\\.\\d+)?)\\s*('+unit+'))','gu');
+  return [...s.matchAll(pairs)].map(m=>(m[1]||m[4])+Number(m[2]||m[3]));
+}
+function times(s){
+  const found=[];
+  for(const m of s.matchAll(/(?<!\d)([01]?\d|2[0-4])(?:[:.]([0-5]\d)\s*([ap]\.?m\.?)?|\s*([ap]\.?m\.?))(?!\d)/gu)){
+    const ampm=m[3]||m[4],hour=Number(m[1]);
+    if(hour===24&&m[2]!=='00'||ampm&&hour>12)continue;
+    found.push((ampm?hour%12+(ampm[0]==='p'?12:0):hour)*60+Number(m[2]||0));
+  }
+  return found;
+}
+const free=/免费(?:参观|开放|入场|入园)|(?:门票|入场|参观|成人|入园).{0,8}免费|入[館園場]料.{0,5}無料|เข้าชมฟรี|free (?:entry|admission|entrance)|(?:admission|entrance|entry|tickets?).{0,12}\bfree\b/u;
+const allDay=/24\s*(?:小时|hours?|ชม)|全天(?:开放)?|open (?:all day|24\/7)/u;
+function supported(key,value,read,excerpt){
+  if(!read?.text)return false;
+  const fact=normalizeText(value),page=normalizeText(read.text);
+  const quote=typeof excerpt==='string'&&excerpt.trim()?normalizeText(excerpt.trim()):'';
+  if(quote&&(quote.length>180||!page.includes(quote)))return false;
+  const evidence=quote||page;
+  if(key==='fee'){
+    if(/免费|無料|\bfree\b/u.test(fact)&&!/\d/u.test(fact))
+      return free.test(evidence)&&!/(?:children|child|students?|under \d+|儿童|学生|以下).{0,16}(?:free|免费)/u.test(evidence);
+    const stated=prices(fact),printed=prices(evidence);
+    return !!stated.length&&stated.every(p=>printed.includes(p));
+  }
+  if(allDay.test(fact)&&!times(fact).length)return allDay.test(evidence);
+  const claimed=times(fact),published=times(evidence);
+  return claimed.length>=2&&published.some((_,i)=>claimed.every((t,j)=>t===published[i+j]));
+}
+
+// Only the independent public lookup can contribute fields. No note,
+// personalised fit, trip preferences, full source text or first reply.
+export async function venueFacts(item,proof,source,read,loadOther){
+  const facts={source,reason:plain(item.highlight,124),play:plain(proof.play,150)};
+  if(!proof.matched||!read)return facts;
+  await Promise.all(['fee','hours'].map(async key=>{
+    const fact=plain(item[key],key==='fee'?120:160);
+    const ref=url(item[key+'Source']||source);
+    if(!fact||unknown.test(fact)||!ref||/\.(?:pdf|jpe?g|png|webp|gif|svg)(?:[?#]|$)/i.test(ref))return;
+    const article=ref===source?read:await loadOther?.(ref);
+    if(supported(key,fact,article,item[key+'Quote'])){
+      facts[key]=fact;
+      facts[key+'Source']=ref;
+    }
+  }));
+  return facts;
+}
+
+function cardsToPublish(topics,shape,facts){
+  const items=[],seen=new Set();
+  for(const [id,name,region,kind,,,local] of shape.places){
+    const match=topics.filter(t=>matchesCity(t.city,region));
+    const profile=shape.profiles.find(p=>p.id===id);
+    const fact=facts.get(id);
+    if(match.length!==1||!fact||!profile?.ideaProof?.matched)continue;
+    const item=publicCard({key:match[0].key,name,region:match[0].city,kind,local,...fact,photo:profile.photos[0]});
+    if(!item)continue;
+    const identity=item.key+fold(item.local||item.name);
+    if(!seen.has(identity)){items.push(item);seen.add(identity)}
+  }
+  return items.slice(0,6);
+}
+
+const fold=s=>s.normalize('NFKC').toLowerCase().replace(/[^\p{L}\p{N}]/gu,'');
+const full=card=>!!(card.photo&&card.fee&&card.hours);
+function selection(items,topics,limit){
+  const groups=topics.map(topic=>{
+    const group=[];
+    for(const row of items){
+      if(row?.key!==topic.key||!matchesCity(topic.city,row.region)||!Number.isSafeInteger(row.recorded)||
+        row.recorded<=0||row.recorded>Date.now()/1000+300||row.recorded<Date.now()/1000-30*86400)continue;
+      const clean=publicCard(row);
+      if(!clean)continue;
+      if(row.recorded<Date.now()/1000-7*86400)clean.fee=clean.hours=clean.feeSource=clean.hoursSource='';
+      group.push({...clean,recorded:row.recorded});
+    }
+    const ready=group.filter(full);
+    return ready.length?ready:group;
+  });
+  // A city with many hits must not crowd the other destination out.
+  const cards=[];
+  for(let i=0;i<6;i++)for(const group of groups){
+    const v=group[i];
+    if(v&&cards.length<limit&&!cards.some(c=>c.key===v.key&&fold(c.name)===fold(v.name)))cards.push(v);
+  }
+  return cards;
+}
+
+function recalled(input,topics,cards){
+  const {noteId,revision,requestId,mode}=input;
+  const rows=[],sources=[],profiles=[];
+  for(const [i,card] of cards.entries()){
+    const id='venue'+(i+1);
+    const refs=[];
+    for(const [ref,title] of [[card.source,card.name],[card.feeSource,'门票 · '+card.name],[card.hoursSource,'开放时间 · '+card.name]]){
+      if(!ref)continue;
+      let s=sources.find(r=>r[2]===ref);
+      if(!s){s=['venueRef'+(sources.length+1),title,ref];sources.push(s)}
+      if(!refs.includes(s[0]))refs.push(s[0]);
+    }
+    rows.push([id,card.name,card.region,card.kind,card.play,refs.join(','),card.local]);
+    profiles.push({id,play:card.play,hours:card.hours,fee:card.fee});
+  }
+  const shape=readTravelReceipt({places:rows,sources,profiles,area:topics.map(t=>t.city).join('、'),
+    answer:cards.map(c=>c.name+' · '+c.play).join('\n')});
+  for(const [i,profile] of shape.profiles.entries()){
+    const card=cards[i];
+    if(card.photo)profile.photos=[card.photo];
+    profile.fit={reason:card.reason};
+    profile.catalogAt=new Date(card.recorded*1000).toISOString();
+  }
+  return {mode,noteId,revision,requestId,sourceIds:[noteId+'@'+revision],raw:'',stats:[],
+    at:new Date().toISOString(),shape,catalog:{reused:cards.length,saved:0}};
+}
+
+function combine(result,cached,limit){
+  if(!cached||!result.shape)return result;
+  const shape=result.shape;
+  const prior=cached.shape;
+  const carried=[],profiles=[];
+  let reused=0;
+  for(const [i,row] of prior.places.entries()){
+    const p=prior.profiles[i];
+    const found=shape.places.findIndex(r=>matchesCity(row[2],r[2])&&
+      (fold(r[1])===fold(row[1])||!!row[6]&&fold(r[6])===fold(row[6])));
+    const current=shape.profiles[found];
+    if(!current?.ideaProof?.matched){
+      if(current){
+        shape.places.splice(found,1);
+        shape.profiles.splice(found,1);
+      }
+      carried.push(row);
+      profiles.push(p);
+      reused++;
+    }else{
+      if(!current.photos.length)current.photos=p.photos;
+      if(!current.fee)current.fee=p.fee;
+      if(!current.hours)current.hours=p.hours;
+      current.fit??=p.fit;
+      shape.places[found][5]=current.sources=[current.sources,p.sources].filter(Boolean).join(',');
+      current.catalogAt=p.catalogAt;
+      reused++;
+    }
+  }
+  // Local ids on replay use a distinct namespace from generated pN/refN.
+  shape.sources.push(...prior.sources);
+  shape.places=[...carried,...shape.places].slice(0,limit);
+  shape.profiles=[...profiles,...shape.profiles].slice(0,limit);
+  shape.area=prior.area;
+  shape.answer=shape.places.map(r=>r[1]+' · '+r[4]).join('\n');
+  result.catalog={...result.catalog,reused};
+  return result;
+}
+
+// No background retry queue. Failure or logout can never send a previous
+// account's in-flight contribution on a later session.
+export async function withTravelCatalog(input,options,generate){
+  const {publicTrip:{topics,catalog},signal,current,progress,connection}=options;
+  const limit=Math.max(topics.length,input.mode==='explore'?6:3);
+  function guard(start=false){
+    signal.throwIfAborted();
+    if(!current(input.noteId,input.revision,start))throw Error('旅行笔记已经变化，请重新提问。');
+  }
+  guard(true);
+  const facts=new Map();
+  let cards=[],unavailable=false;
+  if(catalog){
+    try{
+      const result=await catalog.search(topics.map(t=>t.key),AbortSignal.any([signal,AbortSignal.timeout(1800)]));
+      if(!Array.isArray(result?.items)||result.items.length>24)throw Error('invalid catalogue');
+      cards=selection(result.items,topics,limit);
+    }catch{unavailable=true}
+    guard();
+  }
+  const missing=topics.filter(t=>!cards.some(c=>t.key===c.key));
+  // Reserve at least one slot per missing destination.
+  cards=cards.slice(0,limit-missing.length);
+  const cached=cards.length?recalled(input,topics,cards):undefined;
+  if(cached&&!missing.length&&cards.every(full))return cached;
+  if(cached&&!connection?.connectionId){
+    cached.shape.check.push('部分地点或资料待补充，连接 Agent 后可继续核对。');
+    return cached;
+  }
+  if(cached)progress?.({stage:'checking',preview:structuredClone(cached),text:cached.shape.answer});
+  const refresh=missing.length?[]:cards.filter(c=>!full(c));
+  const focus=missing.map(t=>t.city).join('、');
+  const job={facts,interest:topics[0].interest,limit:missing.length?limit-cards.length:limit,
+    guide:focus?(cached?'已有部分结果，本次只补这些目的地：'+focus+'。':'用户点名的目的地分别覆盖。')+
+      '地区栏写明对应的城市。'+
+      '每一处给出和主题有关的独特推荐理由，玩法单独写，优先可查到参观信息的具体地点。':'',
+    seed:refresh.length?{area:cached.shape.area,picks:refresh.map(c=>[c.name,c.play,c.region,c.kind,c.local,c.reason])}:undefined};
+  let result;
+  try{
+    result=await generate(input,{...options,catalogJob:job,progress:cached&&progress?update=>{
+      if(update.preview?.shape?.places?.length)update={...update,preview:combine(structuredClone(update.preview),cached,limit)};
+      progress(update);
+    }:progress});
+  }catch(error){
+    guard();
+    if(!cached)throw error;
+    cached.shape.check.push('补充地点资料未完成，先显示已收录的公开内容。');
+    return cached;
+  }
+  guard();
+  if(!result.shape||!result.shape.places.length&&!cached)return result;
+  result=combine(result,cached,limit);
+  const items=catalog&&(options.publicTrip.canPublish?.()??true)?cardsToPublish(topics,result.shape,facts):[];
+  let saved=0;
+  if(items.length){
+    try{
+      const out=await catalog.publish(items,AbortSignal.any([signal,AbortSignal.timeout(3200)]));
+      if(!Number.isInteger(out?.saved)||out.saved<0||out.saved>items.length)throw Error('invalid contribution');
+      saved=out.saved;
+    }catch{unavailable=true}
+    guard();
+  }
+  result.catalog={reused:result.catalog?.reused??0,saved,
+    ...!catalog?{offline:'signed-out'}:unavailable?{offline:'connection'}:{}};
+  return result;
+}

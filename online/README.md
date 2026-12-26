@@ -5,7 +5,7 @@
 ```text
 浏览器 ── HTTPS ──┐
 桌面主进程 ─ HTTPS ─┴─ Nginx ─┬─ 登录、协议、知识库 API ── Authen / 既有知识数据
-                              └─ QuanDeck API ── 独立 SQLite 密文存储
+                              └─ QuanDeck API ── 密文资料库和独立的公开地点库
                                       └─ 内网网关 ── 当前会话、授权检索
 ```
 
@@ -22,6 +22,8 @@
 | GET /health | 检查资料库可读、构建提交与交易关闭状态 | 依赖故障时检查容器健康、磁盘与当前版本 |
 | GET /session | 返回账号范围、文件上限和交易关闭状态 | 401 重新登录，403 检查权限，428 阅读并确认协议 |
 | POST /inspiration、/explore | 只接收 query，在原账号权限下查询知识，最多返回 4 或 12 条 | 权限或上游异常时不给出替代结果 |
+| POST /travel/search | 只接收 1 至 4 个城市与主题索引值，每项最多返回 6 张公开卡片 | 无匹配时返回空列表，登录无效时不返回资料 |
+| POST /travel/cards | 最多 6 张公开卡片，逐字段校验名称、类别、看点、玩法、图片署名、票价、时间与出处 | 不接受提问、账号、笔记、订单、签名网址或额外字段，整批非法时拒绝写入 |
 | POST /booking/preview | 只接收单程机场与日期，或城市、入住和离店日 | 只返回查询链接，不接受交易信息，不调用供应商 |
 | GET /materials | 仅列出当前账号未移除的文件版本与加密头 | 客户端解密文件名和项目名 |
 | PUT /materials/{id} | 提交 keyId、header、payload，首次 If-Match 为 "0" | 409 刷新，413 检查容量，507 检查磁盘 |
@@ -29,6 +31,12 @@
 | DELETE /materials/{id} | 按 If-Match 移除在线密文并记录新修订号 | 旧请求不能恢复已移除资料 |
 
 登录令牌只留在内存。服务器不持有文件密钥。文件使用随机 128 位标识，独立随机数加密头和载荷，头包含载荷摘要。文件和头的认证上下文包含账号、密钥标识、文件标识、版本与长度。服务器无法验证加密内容的真实性，校验由持钥客户端完成。服务端限制线格式、大小、版本、并发和容量。相同请求的重试沿用同一组密文，防止回包丢失造成重复提交。SQLite 使用单写事务，单进程部署。当前配额适合小规模单机使用，扩容前需规划存储、版本历史、备份和密钥轮换。
+
+### 共享旅行地点库
+
+`travel.sqlite` 单独存放公共资料。既有 `/materials` 仍按账号隔离，`/explore` 仍按知识库权限查询。普通地点推荐按城市和主题组合读取，目标是复用已核对过的公开信息。服务按主题和地点去重，重复请求不会重置原来的收录时间。相同卡片在 7 天内只补缺项。满 7 天后不再下发旧门票与开放时间，满 30 天后停止返回整张卡，下次写入清理过期记录。单主题最多 12 条，总量最多 20,000 条。
+
+公开资料由客户端核对，服务端严格限制字段、链接、大小和频率，不抓取上传的网址。来源与图像链接仍可能变化，票价和时段只用于旅行探索。资料索引可由已知城市与主题计算，不能用于保存私人数据。回滚时保留独立数据目录，不用旧快照覆盖后续写入。
 
 ## 服务器操作
 
@@ -52,7 +60,10 @@
 ```sh
 python3 -m unittest discover -s online/tests -v
 node online/tests/interop.mjs
-node --test desktop/online-client.test.mjs desktop/workspace-protection.test.mjs
+node online/tests/travel_interop.mjs
+# 另开本机开发服务器后，可用 QUANDECK_UI_URL 指定地址
+node online/tests/travel_interop.mjs --browser
+node --test desktop/travel-catalog.test.mjs desktop/online-client.test.mjs desktop/workspace-protection.test.mjs
 python3 online/tests/portal_check.py
 ```
 

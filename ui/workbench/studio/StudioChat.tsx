@@ -95,7 +95,11 @@ export function Author({name,turn}:{name?:string;turn?:StudioTurn}){
         {turn.direct&&<span>直接对话 · 只发送本轮原话</span>}
         {channel&&<span>本轮频道　{channelNames[channel]}</span>}
         {turn.operation&&<span>本轮操作　{operationNames[turn.operation.kind]}</span>}
-        {(turn.resolved||turn.interpret)&&<span>Agent 按本轮意图选择　{turn.work?.offer?.edition?'整篇预览':presentation[turn.mode]}</span>}
+        {!!turn.result.catalog?.reused&&<span>从共享地点库取回 {turn.result.catalog.reused} 张卡片</span>}
+        {!!turn.result.catalog?.saved&&<span>已向地点库补充 {turn.result.catalog.saved} 张公开卡片</span>}
+        {turn.result.catalog?.offline==='connection'&&<span>地点库连接未完成，本次回复保存在笔记中</span>}
+        {turn.result.catalog?.offline==='signed-out'&&<span>未登录在线服务，仅在本机保存本次推荐</span>}
+        {(turn.resolved||turn.interpret)&&!turn.result.catalog?.reused&&<span>Agent 按本轮意图选择　{turn.work?.offer?.edition?'整篇预览':presentation[turn.mode]}</span>}
         {turn.result.shape.sources.length>0&&<span>返回 {turn.result.shape.sources.length} 个来源</span>}
         {turn.result.review?.done&&<span>已核对日程，调整 {turn.result.review.changed.length} 天</span>}
         {turn.result.shape.profiles.length>0&&<span>为 {turn.result.shape.profiles.filter(p=>p.photos.length).length} 处地点找到照片</span>}
@@ -420,7 +424,7 @@ function Reply({turn,live}:{turn:StudioTurn;live?:Job}){
         <summary>{draftDayLabel(p)}</summary>
         {p.outline.map((v,i)=><p key={i}>{i+1}　{v}</p>)}</details>}
     </div>:receipt&&s?<div className="qds-answer" data-fresh={fresh.current||undefined}>
-      <Author name={receipt.stats[0]?.provider??(receipt.mode==='flights'&&s.flightCards?.length?'Ego Lite':undefined)} turn={turn}/>
+      <Author name={receipt.stats[0]?.provider??(receipt.catalog?.reused?'共享地点库':receipt.mode==='flights'&&s.flightCards?.length?'Ego Lite':undefined)} turn={turn}/>
       {s.flightCards?.length?<FlightWebSearch rows={s.sources} cards={s.flightCards}/>:<WebSearch rows={s.sources}/>}
       {pendingDays?<><p>本轮只填入了前 {turn.filledDays} 天。后续安排保留为建议，当前行程不变。</p>
         <details className="qds-sources"><summary>查看建议说明和核对进度</summary>

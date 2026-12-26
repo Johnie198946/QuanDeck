@@ -6,7 +6,7 @@ import { fileURLToPath } from 'node:url';
 
 export const POLICY_VERSION = 1;
 export const APP_FILES = new Set([
-  'online-client.mjs', 'online-materials.mjs',
+  'online-client.mjs', 'online-materials.mjs', 'travel-catalog.mjs', 'travel-topics.mjs',
   'device-keys.mjs', 'secure-envelope.mjs', 'protected-attachments.mjs', 'protected-backup.mjs',
   'workspace-protection.mjs', 'workspace-database.mjs',
   'chat-channels.mjs',

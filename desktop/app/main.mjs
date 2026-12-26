@@ -59,6 +59,7 @@ import { readFile, writeFile, readdir, realpath, stat, lstat, unlink, mkdtemp, r
 import { gatewayCall, createBridgeServer, createBridgeService, findBinary, connectWorkBuddy } from './agent-bridge.mjs';
 import { protectDraft } from './secure-envelope.mjs';
 import { createOnlineClient } from './online-client.mjs';
+import { travelRequest } from './travel-topics.mjs';
 import { createDeviceKeys } from './device-keys.mjs';
 import { openProtectedStore } from './workspace-protection.mjs';
 import { decodeApplePhoto, previewOwnedAttachment, knowledgeAttachment, previewKnowledgeAttachment, createAttachmentPreview, previewTaskAttachment, previewOutputAttachment, previewDiscussionAttachment, PREVIEW_EXTENSIONS } from './attachment-preview.mjs';
@@ -1670,7 +1671,13 @@ if (ownsInstance) app.whenReady().then(async () => {
       const projectMemory=owner&&!review&&!focused&&!input.interpret?
         (trip?travelMemoryPacket:studioMemoryPacket)(await readQuestionProject(owner.project,writing?{noteId:note.id,sub:owner.sub,query:input.question}:undefined),owner,input.noteId):undefined;
       checkOwner();
+      const topics=travelRequest(note,input);
       const result=await composeStudio(input,{connection,signal,askAgentPermission,nativeImage,parseWorkAnswer,readCardMedia,railCache:app.getPath('userData'),
+        publicTrip:topics&&{topics,catalog:online.travelCatalog(),canPublish:()=>{
+          checkOwner();
+          const latest=travelRequest(readTrip(),input);
+          return latest?.length===topics.length&&latest.every((t,i)=>t.key===topics[i].key);
+        }},
         readLibrary:readKnowledge,readAttachment:id=>store.attachment(knowledgeFiles,id),
         trip,projectMemory,impactCheck:!!review,readAlternatives,scopedWriting:writing&&!!(owner||scopeRevision||studio.work?.intake||studio.work?.production),
         findBrowser:()=>findBinary('ego-browser'),readAgentTravelReply,

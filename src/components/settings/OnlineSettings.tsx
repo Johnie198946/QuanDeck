@@ -94,6 +94,7 @@ export function OnlineSettings({projectId,projectName}:{projectId:string;project
   if(!request)return null;
   return <details className="qd-online" onToggle={event=>setOpen(event.currentTarget.open)}>
     <summary>在线服务与加密同步</summary>
+    <p>登录后，旅行推荐会先查共享地点库。其他用户可以复用有公开出处的地点、照片链接、推荐理由、玩法、门票和开放时间。提问原文、笔记和个人行程不会写入共享库。</p>
     {open && <>
       <div className="qd-setting-row">
         <div><strong>{status.signedIn?'已连接 · '+status.account:status.agreementRequired?'请确认用户协议':'登录在线服务'}</strong>
