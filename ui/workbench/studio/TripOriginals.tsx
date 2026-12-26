@@ -3,7 +3,8 @@ import {DialogCloseButton,ModalDialog} from '../../../src/components/ui/ModalDia
 import {Icon} from '../../../src/components/ui/Icon';
 import type {PreviewPage} from '../../../src/components/runtime/PdfPreview';
 import {KNOWLEDGE_FILES} from '../../../src/data/knowledgeNotes';
-import {downloadOutputFile,fileSize,readOutputPreview} from '../../../src/data/outputFiles';
+import {readNoteFilePreview} from '../../../src/data/noteFilePreview';
+import {downloadOutputFile,fileSize} from '../../../src/data/outputFiles';
 import {archiveTripOriginal,attachTripPlace,collectTripOriginal} from '../../../src/data/studioStore';
 import {attachedPlaces,recognitionContext,type TripOriginal} from '../../../src/data/tripMaterials';
 import {placeItem,type StudioPlace} from '../../../src/data/travelStudio';
@@ -70,7 +71,7 @@ function OriginalReader({source,close,mark}:{source:TripOriginal;close:()=>void;
   useEffect(()=>{
     alive.current=true;
     let active=true,local='';
-    if(file)void readOutputPreview(KNOWLEDGE_FILES,note.id,file).then(v=>{
+    if(file)void readNoteFilePreview(note.id,file).then(v=>{
       if(!active)return;
       if(v.kind==='image'){
         const blob=new Blob([new Uint8Array(v.bytes)],{type:v.mime});

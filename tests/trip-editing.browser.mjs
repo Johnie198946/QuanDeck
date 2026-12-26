@@ -56,7 +56,14 @@ try{
       travelPicture:async()=>'',
       saveAttachment:async(_,input)=>{const id=crypto.randomUUID();files.set(id,input);
         return {id,name:input.name,type:input.type,size:input.bytes.byteLength}},
-      previewOutputAttachment:async(_,__,id)=>{const f=files.get(id);return {kind:f.type==='application/pdf'?'pdf':'image',name:f.name,mime:f.type,bytes:new Uint8Array(f.bytes)}},
+      previewOutputAttachment:async()=>{throw Error('Trip materials are note attachments, not project outputs')},
+      previewKnowledgeAttachment:async(noteId,id)=>{
+        const f=files.get(id);
+        const note=JSON.parse(localStorage.getItem(key)).notes.find(n=>n.id===noteId);
+        if(!f||!note?.attachments.some(a=>a.id===id)||!note.studio.collected.some(c=>c.fileId===id))
+          throw Error('Missing attachment on the selected travel note');
+        return {kind:f.type==='application/pdf'?'pdf':'image',name:f.name,mime:f.type,bytes:new Uint8Array(f.bytes)};
+      },
       removeAttachment:async(_,id)=>files.delete(id),
       downloadAttachment:async(_,f)=>{window.savedName=files.get(f.id).name}
     };
