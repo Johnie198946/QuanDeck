@@ -1,4 +1,4 @@
-import { useId, useMemo } from 'react';
+import { useId, useMemo, type CSSProperties } from 'react';
 import { NODE_HEIGHT, NODE_WIDTH } from '../../src/data/inspirationCanvas';
 import type { KnowledgeLibrary } from '../../src/data/knowledgeNotes';
 import { createJapanTravelWorkflow } from '../../src/data/japanTravelWorkflow';
@@ -42,7 +42,8 @@ export function TaskWorkflowThumbnail({flow,library,expanded=false}:{flow:Workfl
       const sign=to.x>=from.x?1:-1;
       const start=from.x+sign*boxWidth/2,end=to.x-sign*boxWidth/2;
       const bend=Math.max(8,Math.abs(end-start)*.42)*sign;
-      return <path key={link.id} className="qtm-edge" d={`M${start},${from.y} C${start+bend},${from.y} ${end-bend},${to.y} ${end},${to.y}`} markerEnd={'url(#'+id+')'}/>;
+      return <path key={link.id} className="qtm-edge" pathLength="1"
+        style={{'--qtm-delay': Math.round(200 * from.x / width) + 'ms'} as CSSProperties} d={`M${start},${from.y} C${start+bend},${from.y} ${end-bend},${to.y} ${end},${to.y}`} markerEnd={'url(#'+id+')'}/>;
     })}
     {boxes.map(box=>{
       const text=Array.from(box.title);

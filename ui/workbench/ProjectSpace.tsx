@@ -1,3 +1,4 @@
+import {useSurfaceChange} from '../../src/components/ui/surfaceMotion';
 import {Activity,useEffect,useMemo,useRef,useState,type ReactNode} from 'react';
 import {ProjectMemoryButton} from '../../src/components/projects/ProjectMemoryDialog';
 import {previewTitle} from './previewText';
@@ -59,6 +60,7 @@ export function ProjectSpace({snapshot,requested,initialSubproject,reminders,onH
   const {project}=snapshot;
   const [location,setLocation]=useState<ProjectLocation>(requested??{view:initialSubproject!==undefined?'overview':'documents'});
   const {itemId,tripDestination}=location;
+  const contents=useSurfaceChange<HTMLDivElement>(location.view,'page');
   useEffect(()=>{
     if(requested){setLocation(requested);setFocus(false);}
     else if(initialSubproject!==undefined){setLocation({view:'overview'});setFocus(false);}
@@ -165,7 +167,7 @@ export function ProjectSpace({snapshot,requested,initialSubproject,reminders,onH
                 <Icon name="message" size={15}/><span>对话</span></button>}
           </div>}
       </header>
-      <div className="qspace-inner">
+      <div ref={contents} className="qspace-inner">
         {view==='documents'&&(ready?<ProjectLibrary actions={writing} name={project.name} documents={documents} notes={library.notes}
           open={onOpenNote} tasks={()=>choose('overview')} progress={tasks.length?'任务进度 '+done+' / '+tasks.length:'安排任务'}/>:<p role="status">正在打开项目…</p>)}
         {view==='overview'&&<>

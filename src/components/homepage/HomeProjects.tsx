@@ -1,4 +1,5 @@
 import { Icon } from '../ui/Icon';
+import { useSurfaceChange } from '../ui/surfaceMotion';
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { HomePanelToolbar } from './HomePanelToolbar';
 import { HomeBoard, type BoardProps } from './HomeBoard';
@@ -33,6 +34,7 @@ export function HomeProjects({ heading, expandControl, cards, initialView = 'boa
   const projectsOnly=digest?cards.filter(c=>c.projectId):cards;
   const done=projectsOnly.filter(c=>c.state==='done').length;
   const [mode, setMode] = useState<View>(initialView);
+  const results = useSurfaceChange<HTMLDivElement>(digest ? Number(completed) : views.findIndex(item => item.value === mode), 'panel');
   const [project,setProject]=useState('');
   const selectedProject=mode!=='gantt' && props.projects.some(p=>!p.project.deletedAt && p.project.id===project) ? project : undefined;
   useEffect(() => { if (focusAgenda || taskFocus) setMode('board'); }, [focusAgenda,taskFocus]);
@@ -45,7 +47,7 @@ export function HomeProjects({ heading, expandControl, cards, initialView = 'boa
         aria-label="新建任务" title="新建任务" aria-haspopup="dialog" onClick={() => props.onCreateTask(props.scopeProjectId || selectedProject)}>
         <Icon name="plus" size={16}/><span>新建任务</span>
       </button>} expand={expandControl}/>
-    <div className="qh-panel-scroll" id={props.scopeProjectId ? undefined : "home-projects-content"}>
+    <div ref={results} className="qh-panel-scroll" id={props.scopeProjectId ? undefined : "home-projects-content"}>
       {digest?<HomeBoard {...props} cards={projectsOnly} mode="board" digest={completed?'done':'open'} project="" setProject={setProject}/>:mode === 'gantt' ? <HomeProjectGantt {...props} cards={cards}/> : <HomeBoard {...props} cards={cards} mode={mode} project={project} setProject={setProject}/>}
     </div>
   </div>;

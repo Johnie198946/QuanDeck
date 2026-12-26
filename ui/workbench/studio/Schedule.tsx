@@ -1,3 +1,4 @@
+import { effectsReduced } from '../../../src/components/ui/useReducedEffects';
 import {PlanRecheck} from './TripUpdate';
 import {gapBefore} from '../../../src/data/tripEdits';
 import {VisitRoute} from './VisitRoute';
@@ -208,7 +209,7 @@ export function AgendaDays({reading=false,rows,target}:{reading?:boolean;rows?:T
       <button type="button" {...target?.(i)} aria-pressed={i===active} key={d.id} title={d.title} onClick={()=>{
         foldDay((reading?'guide/':'schedule/')+d.id,false);selectDay(i);mark(i);
         requestAnimationFrame(()=>document.getElementById((reading?'qds-chapter-':'qds-agenda-')+d.id)?.scrollIntoView({block:'start',
-          behavior:reading&&!matchMedia('(prefers-reduced-motion: reduce)').matches?'smooth':'instant'}));
+          behavior:reading&&!effectsReduced()?'smooth':'instant'}));
       }}>第 {i+1} 天</button>)}</TravelDates></div>
     {days.map((d,i)=><AgendaDay key={d.id} d={d} i={i} reading={reading} target={target}/>)}
   </>;

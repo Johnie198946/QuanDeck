@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from 'react';
 import type { Snapshot } from '../../data/types';
 import {travelStage} from '../../data/travelStudio';
 import { dateInZone } from '../../data/timeline';
+import { useSurfaceChange } from '../ui/surfaceMotion';
 import { Icon } from '../ui/Icon';
 import { useKnowledgeLibrary } from '../knowledge/useKnowledgeLibrary';
 import { useScheduleClock } from '../schedule/useScheduleClock';
@@ -87,6 +88,7 @@ export function ProductHome({ onNotes, onProjects,agendaVisit,request, reportOpe
   const today = dateInZone(clock, Intl.DateTimeFormat().resolvedOptions().timeZone);
   const boardData = useTaskBoardData(projects, notes, today);
   const expanded = selection === 'outcomes' ? 'schedule' : selection;
+  const modules = useSurfaceChange<HTMLDivElement>(expanded ?? 'split', 'page');
   const requestSequence = useRef(0);
   const [focusRequest, setFocusRequest] = useState<{ key: string; at: number; nonce: number; detail?:boolean } | undefined>(initialSchedule);
   const [focusAgenda, setFocusAgenda] = useState<{ key: string; nonce: number }>();
@@ -141,7 +143,7 @@ export function ProductHome({ onNotes, onProjects,agendaVisit,request, reportOpe
       {!desktop && !expanded && recap}
       <HomeDeleteProvider>
       <HomeCompletionProvider projects={projects} notes={notes} showBriefs={!expanded}>
-      <div className="qh-modules" data-panel-focus={desktop ? expanded ?? 'split' : undefined}>
+      <div ref={modules} className="qh-modules" data-panel-focus={desktop ? expanded ?? 'split' : undefined}>
         {(desktop || !expanded) && <HomeSchedule compact={desktop&&!expanded} expand={()=>setSelection('schedule')} review={review} onOpenBoard={openBoard} focusRequest={focusRequest}
           showResults={showResults} setShowResults={setShowResults} inactive={desktop && !!expanded && expanded !== 'schedule'}
           expandControl={desktop && expandButton('schedule',showResults ? '成果库' : '日程')}

@@ -232,6 +232,11 @@ export function SettingsPage({ embedded = false, initialSection="profile", permi
           <input id={`${id}-profile-name`} maxLength={40} value={name} onChange={event => { setName(event.target.value); setMessage(''); }} required />
           <div className="qd-settings-form-actions"><button className="qd-btn primary" type="submit" disabled={!name.trim() || name.trim() === preferences.name}>保存</button><span role="status">{message}</span></div>
         </form>
+        <label className="qd-setting-row qd-motion-setting">
+          <div><strong>减弱动态效果</strong><p id={`${id}-motion-help`}>开启后，页面和控件直接切换到新状态。关闭时跟随系统设置。</p></div>
+          <input type="checkbox" role="switch" aria-label="减弱动态效果" aria-describedby={`${id}-motion-help`} checked={preferences.reduceMotion}
+            onChange={event => update({reduceMotion: event.target.checked})}/>
+        </label>
         <div className="qd-motion-credits">
           <span>部分 AI 交互动效来自 <a href="https://rareui.com" target="_blank" rel="noreferrer">Rare UI</a></span>
           <details><summary>查看许可</summary><pre>{rareUiLicense}</pre></details>

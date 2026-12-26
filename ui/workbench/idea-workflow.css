@@ -75,6 +75,15 @@
   .qi-flow-card:is(:hover,:focus-within) .qi-flow-delete { opacity: 1; pointer-events: auto; }
 }
 .qi-flow-directory button:focus-visible { outline: 2px solid var(--qr-accent); outline-offset: 3px; }
+@container (max-width: 470px) {
+  .qi-flow-directory .qd-directory-header {
+    grid-template-columns: max-content minmax(0, 1fr) max-content;
+    column-gap: 4px;
+  }
+}
+@container (max-width: 320px) {
+  .qi-flow-directory .qi-template-link svg { display: none; }
+}
 @container (max-width: 610px) {
   .qi-flow-gallery:has(> :nth-child(2):last-child) { grid-template-columns: minmax(0, 1fr); }
   .qi-flow-shelves { margin-top: 18px; }
@@ -120,4 +129,28 @@
   .qi-workflow-page .qd-method-head.qd-centered-header {grid-template-columns:minmax(0,1fr) auto;}
   .qd-method-head .qd-header-center {grid-column:1/-1;grid-row:2;}
   .qd-method-head .qd-header-end {grid-column:2;grid-row:1;width:auto;}
+}
+
+/* A single gap travels in the direction of the real link. Keep the diagram
+   readable throughout, including on large boards with many crossings. */
+@keyframes qi-flow-trace {
+  from { stroke-dasharray: .9 .1; stroke-dashoffset: .9; }
+  45% { stroke-width: 2.6; }
+  to { stroke-dasharray: .9 .1; stroke-dashoffset: -.1; }
+}
+@keyframes qi-flow-arrow {
+  from { stroke-dashoffset: 23; }
+  to { stroke-dashoffset: 0; }
+}
+@media (prefers-reduced-motion: no-preference) {
+  html:not([data-motion=reduced]) .qi-flow-open:enabled:is(:hover, :focus-visible) {
+    & .qtm-edge {
+      animation: qi-flow-trace 430ms var(--qtm-delay, 0ms) ease-in-out;
+    }
+    & .qi-empty-board path {
+      stroke-dasharray: 23;
+      animation: qi-flow-arrow 330ms var(--qd-arrive) backwards;
+    }
+    & .qi-empty-board path:nth-child(2) { animation-delay: 100ms; }
+  }
 }

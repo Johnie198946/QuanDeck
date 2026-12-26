@@ -1,3 +1,4 @@
+import { effectsReduced } from '../../../src/components/ui/useReducedEffects';
 import {useLayoutEffect,useRef,useState,type ReactNode} from 'react';
 import {Icon} from '../../../src/components/ui/Icon';
 
@@ -36,7 +37,7 @@ export function TravelDates({active,children,paging=['查看更早的日期','�
   function more(by:number){
     const track=list.current!;
     track.scrollBy({left:by*Math.max(64,track.clientWidth-80),
-      behavior:matchMedia('(prefers-reduced-motion: reduce)').matches?'instant':'smooth'});
+      behavior:effectsReduced()?'instant':'smooth'});
   }
   return <>
     {!!edges&&<button type="button" className="qds-day-turn" disabled={!(edges&1)} aria-label={paging[0]}

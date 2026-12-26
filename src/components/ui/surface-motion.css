@@ -1,0 +1,133 @@
+/* A baseline for native UI. Specialised surfaces keep their own (unlayered)
+   movement. No transition waits for an animation in order to run a command. */
+@property --qd-date-pan {
+  syntax: '<length>';
+  inherits: true;
+  initial-value: 0px;
+}
+
+@layer base {
+  :root {
+    --qd-arrive: cubic-bezier(.18, .80, .27, 1);
+    --qd-settle: cubic-bezier(.24, 1.36, .42, 1);
+  }
+
+  @media (prefers-reduced-motion: no-preference) {
+    html[data-workbench="desktop"]:not([data-motion="reduced"]) {
+      /* Keep the shell, dock, current pointer target and focus ring stationary. */
+      & :where(button, summary, [role="button"], a[href]):not(:disabled, [aria-disabled="true"]) {
+        transition: background-color var(--qd-t-press), color var(--qd-t-press),
+          border-color var(--qd-t-press), box-shadow var(--qd-t-state);
+      }
+      & :where(input:not([type=checkbox], [type=radio], [type=range]), textarea, select) {
+        transition: border-color var(--qd-t-state), box-shadow var(--qd-t-state);
+      }
+
+      /* A board or note editor replaces the directory inside the same page. */
+      & :where(.qd-flow-workbench, .qds-work, .qr-library-editor, .qh-empty-day) {
+        transition: opacity var(--qd-t-state) ease-out;
+        @starting-style { opacity: .48; }
+      }
+
+      /* The native top layer handles focus, Escape and outside clicks. Starting
+         styles only apply on entry, including when a mounted dialog reopens. */
+      & dialog:modal:not(.qr-desk-drawer, .qr-search-panel, .qr-answer-panel, .qr-task-drawer,
+          .qr-runtime-choice, .qr-place-picker, .qn-tool-modal.is-calendar,
+          .qsentence-maker, .qsentence-add, .qo-dialog, .qd-visual-lightbox, .qps-task-drawer, .qdw-root dialog) {
+        transform-origin: var(--qd-dialog-origin, center);
+        transition: opacity var(--qd-t-state) ease-out,
+          scale var(--qd-t-expand) var(--qd-arrive), translate var(--qd-t-expand) var(--qd-arrive);
+        @starting-style {
+          opacity: 0;
+          scale: .978;
+          translate: 0 7px;
+        }
+        &::backdrop {
+          transition: opacity var(--qd-t-state) ease-out;
+          @starting-style { opacity: 0; }
+        }
+      }
+      & :where([popover]:popover-open:not([inert], .qr-task-return, .qdh-menu, .qr-project-options),
+          .qh-return, .qr-report-editor, .qr-report-export, .qd-external-selection-toolbar) {
+        transform-origin: 50% 0;
+        transition: opacity var(--qd-t-press) ease-out, scale var(--qd-t-state) var(--qd-arrive),
+          translate var(--qd-t-state) var(--qd-arrive);
+        @starting-style {
+          opacity: 0;
+          scale: .987;
+          translate: 0 -4px;
+        }
+      }
+      & [popover]:popover-open[data-qr-menu-side="above"] {
+        transform-origin: 50% 100%;
+        @starting-style { translate: 0 4px; }
+      }
+
+      /* Disclosure bodies keep their actual layout and native find-in-page
+         behaviour. Only in-flow groups interpolate height, never popup menus. */
+      & details::details-content {
+        transition: opacity var(--qd-t-state) ease-out;
+        opacity: 0;
+      }
+      & details[open]::details-content { opacity: 1; }
+      @supports (interpolate-size: allow-keywords) {
+        & details:where(.qh-recap-rest, .qh-reading-disclosure, .q-review-original, .q-review-more,
+            .qr-report-delta, .qd-connection-help, .qd-capabilities-details, .qd-vault-help,
+            .qd-motion-credits > details, .qd-runtime-brief, .qd-runtime-history, .qd-work-disclosure, .qnr-original-reply,
+            .qds-sources, .qds-process, .qds-other-legs, .qds-cost-day, .qds-refs, .qd-fare-breakdown,
+            .qpc-process-detail, .qd-map-criteria, .qd-result-text-details, .qpm-changes) {
+          &::details-content {
+            interpolate-size: allow-keywords;
+            block-size: 0;
+            overflow: clip;
+            overflow-clip-margin: 4px;
+            transition: block-size var(--qd-t-expand) var(--qd-arrive),
+              opacity var(--qd-t-state) ease-out, content-visibility var(--qd-t-expand) allow-discrete;
+          }
+          &[open]::details-content { block-size: auto; }
+        }
+      }
+
+      & :where(.qd-setting-feedback, .qd-settings-form-actions [role=status]):empty { opacity: 0; }
+      & :where(.qd-product-offline, .qd-setting-feedback, .qd-settings-form-actions [role=status],
+          .qd-dialog-error, .qs-error, .qd-delete-error, .qd-connection-diagnostic):not(:empty) {
+        transition: opacity var(--qd-t-state) ease-out, translate var(--qd-t-state) var(--qd-arrive);
+        @starting-style { opacity: .2; translate: 0 3px; }
+      }
+      & :where(.qh-week-day strong, .qr-ink-add > svg, .qh-create-project > svg,
+          .qh-home-add > svg, .qr-new-note > svg, .qh-week-step > svg,
+          .qh-resume > button > svg:last-child, .qd-media-row > svg:last-child, .qd-knowledge-hit > svg:last-child,
+          .qds-start-options > button > svg:last-child, .qds-inspire-prompt button > svg,
+          button > svg[data-qd-close-glyph]:only-child) {
+        transition: translate var(--qd-t-state) var(--qd-arrive), rotate var(--qd-t-expand) var(--qd-arrive),
+          scale var(--qd-t-expand) var(--qd-settle), background-color var(--qd-t-press), color var(--qd-t-press);
+      }
+      & :where(.qh-week-day > strong, .qr-month > h3, .qtimeboard .qs-title h2) {
+        transform: translateX(var(--qd-date-pan, 0px));
+      }
+      & .qh-week-day[aria-pressed=true] strong { scale: 1.075; }
+      & :where(.qr-mark, .qds-fave, .qpc-collect) > svg {
+        transition: scale var(--qd-t-panel) var(--qd-settle), rotate var(--qd-t-panel) var(--qd-settle),
+          fill var(--qd-t-state), color var(--qd-t-state);
+      }
+      & :where(.qr-mark, .qds-fave, .qpc-collect)[aria-pressed=true] > svg { scale: 1.1; }
+      & :where(.qr-mark, .qds-fave, .qpc-collect)[aria-pressed=false]:is(:hover,:focus-visible) > svg {
+        rotate: -9deg;
+      }
+      & button:not(:disabled, [aria-disabled=true]):is(:hover,:focus-visible) > svg[data-qd-close-glyph]:only-child {
+        rotate: 90deg;
+      }
+      & :where(.qr-ink-add, .qh-create-project, .qh-home-add, .qr-new-note):enabled:is(:hover,:focus-visible) > svg {
+        rotate: 90deg;
+      }
+      & :where(.qh-resume > button, .qd-media-row, .qd-knowledge-hit):enabled:is(:hover,:focus-visible) > svg:last-child {
+        translate: 3px 0;
+      }
+      & .qh-week-step:is(:hover,:focus-visible) > svg { translate: 2px 0; }
+      & .qh-week-step:has(+ .qh-week-step):is(:hover,:focus-visible) > svg { translate: -2px 0; }
+      & :where(.qds-start-options, .qds-inspire-prompt) > button:is(:hover,:focus-visible) > svg:last-child {
+        translate: 2px -2px;
+      }
+    }
+  }
+}

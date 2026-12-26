@@ -1,3 +1,4 @@
+import { useSurfaceChange } from '../ui/surfaceMotion';
 import {PlanIllustration} from './PlanIllustration';
 import { useEffect, useLayoutEffect, useRef, useState, type DragEvent, type RefObject } from 'react';
 import { useWorkdeck } from '../../state/WorkdeckContext';
@@ -56,6 +57,7 @@ export function ProjectCreatePage({onCancel,onCreated,dispatch,collectionNoteId}
   const backRef = dispatch?.backRef;
   const [ready,setReady] = useState(false);
   const [step,setStep] = useState<CreationStep>(1);
+  const prompt = useSurfaceChange<HTMLLabelElement>(step, 'step');
   const [furthest,setFurthest] = useState<CreationStep>(1);
   const showStep = (next: CreationStep) => {
     setStep(next);
@@ -247,7 +249,7 @@ export function ProjectCreatePage({onCancel,onCreated,dispatch,collectionNoteId}
       <header><button data-qd-dismiss type="button" onClick={back} disabled={isBusy} aria-label={backLabel}><Icon name="close" size={17}/></button><strong>新建项目</strong></header>
       <div className="qp-question-layout"><form onSubmit={event=>{event.preventDefault();if(step===3)void create();else showStep(step===1?2:3);}}>
         <div className="qp-question-progress" aria-label={'第 '+step+' 步，共 3 步'}>{questions.map((q,i)=><span key={q.field} data-filled={i<step}/>)}</div>
-        <label key={question.field}><small>{step} / 3</small><h1>{question.title}</h1>
+        <label ref={prompt} key={question.field}><small>{step} / 3</small><h1>{question.title}</h1>
           {step===1?<input autoFocus required maxLength={100} value={draft.name} placeholder={question.placeholder} onChange={e=>update('name',e.target.value)}/>:
             <textarea autoFocus required={step===2} maxLength={step===3?16000:2000} value={draft[question.field]} placeholder={question.placeholder} onChange={e=>update(question.field,e.target.value)}/>}</label>
         {step===3&&<>

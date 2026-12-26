@@ -1,3 +1,4 @@
+import { effectsReduced } from '../components/ui/useReducedEffects';
 import { visibleWork } from '../data/projections/visibleWork';
 import {
   createContext,
@@ -274,7 +275,7 @@ export function WorkdeckProvider({
       const node = nodes.current.get(taskId);
       node?.scrollIntoView({
         block: "center",
-        behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth",
+        behavior: effectsReduced() ? "auto" : "smooth",
       });
       node?.focus({ preventScroll: true });
     });
@@ -299,7 +300,7 @@ export function WorkdeckProvider({
       // 等“正在关联”渲染出来，再记录源行位置与快照
       await frame();
       await frame();
-      const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+      const reduced = effectsReduced();
       const el = document.querySelector<HTMLElement>(`[data-session-entry="${sessionId}"]`);
       const blocks = snapRef.current?.journal.blocks ?? [];
       const idx = blocks.findIndex((b) => b.kind === "session" && b.sessionId === sessionId);
@@ -426,7 +427,7 @@ export function WorkdeckProvider({
         const row = document.querySelector<HTMLElement>(`[data-work-row="${itemId}"]`);
         row?.scrollIntoView({
           block: "center",
-          behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth",
+          behavior: effectsReduced() ? "auto" : "smooth",
         });
         row?.focus({ preventScroll: true });
       }),

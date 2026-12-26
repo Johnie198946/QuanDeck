@@ -1,3 +1,4 @@
+import { effectsReduced } from '../ui/useReducedEffects';
 import {TaskChoiceRequests} from '../../../ui/workbench/TaskReviewPanel';
 import {reportState,reportRound} from '../../data/projections/projectTaskDeliveries';
 import {ResultReviewEntry} from '../../../ui/workbench/ResultReviewEntry';
@@ -110,7 +111,7 @@ export function DeliveryMap({ scope = {}, projectBrowser = false, taskFilter, pr
     if (matchMedia("(max-width: 760px)").matches)
       requestAnimationFrame(() => {
         reader.current?.scrollIntoView({
-          behavior: (matchMedia("(prefers-reduced-motion: reduce)").matches || reviewShelf && document.documentElement.dataset.motion==="reduced") ? "auto" : "smooth",
+          behavior: effectsReduced() ? "auto" : "smooth",
           block: "start",
         });
         reader.current?.focus({ preventScroll: true });

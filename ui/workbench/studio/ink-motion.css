@@ -1,0 +1,58 @@
+/* The tip follows the existing ink line at equal arc-length intervals. A
+   separate group keeps the pencil's original resting transform intact. */
+@keyframes qds-signature {
+  0%   { translate: -25.8px -4.6px; }
+  8%   { translate: -17.8px -9.3px; }
+  16%  { translate: -9.5px -12.9px; }
+  24%  { translate: -.6px -15.1px; }
+  32%  { translate: -3.4px -9.4px; }
+  40%  { translate: -11.4px -4.5px; }
+  48%  { translate: -19px .4px; }
+  56%  { translate: -19.8px 5px; }
+  64%  { translate: -11.3px 2.1px; }
+  72%  { translate: -2.5px -1.2px; }
+  80%  { translate: 6.2px -3.6px; animation-timing-function: var(--qd-arrive); }
+  100% { translate: 0 0; }
+}
+@keyframes qds-ink-trace { from { stroke-dashoffset: 1; } to { stroke-dashoffset: 0; } }
+@keyframes qds-pin-land {
+  0%, 100% { translate: 0 0; scale: 1; }
+  38% { translate: 0 -4px; scale: 1.04; }
+  70% { translate: 0 0; scale: 1.08 .9; }
+}
+@keyframes qds-pencil-write {
+  30% { translate: -4px 0; rotate: -6deg; }
+  60% { translate: 0 2px; rotate: 5deg; }
+}
+@keyframes qds-data-rise { from { scale: 1 .18; } }
+@keyframes qds-trace-route { from { stroke-dashoffset: 10; } }
+
+@media (prefers-reduced-motion: no-preference) {
+  html:not([data-motion=reduced]) {
+    & .qds-quill svg, & .qds-home-notes svg { overflow: visible; }
+    & :is(.qds-quill, .qds-home-notes:is(:hover, :focus-visible)) {
+      & .qds-ink-pen { animation: qds-signature 600ms linear; }
+      & .qds-ink-line, & .qds-ink-rule {
+        stroke-dasharray: 1;
+        animation: qds-ink-trace 480ms linear backwards;
+      }
+      & .qds-ink-rule { animation-duration: 210ms; animation-delay: 400ms; }
+    }
+    & .qds-start-options {
+      & .qds-ink-pin, & .qds-pencil, & .qds-ink-bars path {
+        transform-box: fill-box;
+        transform-origin: center bottom;
+      }
+      & .qds-ink-slice { transition: translate 280ms var(--qd-settle); }
+      & button:enabled:is(:hover, :focus-visible) {
+        & .qds-pencil { animation: qds-pencil-write 420ms ease-in-out; }
+        & .qds-ink-bars path { animation: qds-data-rise 280ms var(--qd-settle) backwards; }
+        & .qds-ink-bars path:nth-child(2) { animation-delay: 45ms; }
+        & .qds-ink-bars path:nth-child(3) { animation-delay: 90ms; }
+        & .qds-ink-route { animation: qds-trace-route 510ms ease-out; }
+        & .qds-ink-pin { animation: qds-pin-land 420ms ease-in-out; }
+        & .qds-ink-slice { translate: 2.5px -2.5px; }
+      }
+    }
+  }
+}

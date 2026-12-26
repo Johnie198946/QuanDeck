@@ -13,6 +13,7 @@ const actions = [
   "[role=menuitemradio]",
   "[role=option]",
   "[role=switch]",
+  "[role=checkbox]",
   "[role=radio]",
   "[role=tab]",
   ".qm-task-table tbody tr,.qmat-table tbody tr,.qbr-summary tbody tr",
@@ -26,7 +27,7 @@ const fixedOptions =
   "[data-qd-segment-option],[role=tablist] [role=tab],.qd-seg[role=radiogroup] [role=radio]";
 const dragHandles = ".qd-step-grip,.qd-grip,.qp-bar-edge,.qd-table-resize,.qd-table-resize-handle";
 const geometry =
-  ".qp-bar-body,[draggable=true],[data-drag-note],.qd-logic-port,.qd-planet-node,.qd-idea-wire";
+  ".qp-bar-body,.qs-space,.qs-bar,[draggable=true],[data-drag-note],.qd-logic-port,.qd-planet-node,.qd-idea-wire";
 type Point = { offset: number; value: number };
 type Effect = { animation: Animation; points: Point[]; depth: number; held: boolean; svg: boolean };
 type Press = {

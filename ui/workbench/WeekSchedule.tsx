@@ -1,3 +1,4 @@
+import { useSurfaceChange } from '../../src/components/ui/surfaceMotion';
 import {useId,useLayoutEffect,useMemo,useRef,useState} from 'react';
 import {createPortal} from 'react-dom';
 import type {AgendaEntry} from '../../src/data/agendaSchedule';
@@ -39,6 +40,7 @@ function ScheduleBoard({date,zone,now,entries,detail,select,close}:Props&{close:
   const dialog=useRef<HTMLDialogElement>(null),scroll=useRef<HTMLDivElement>(null),id=useId();
   const activeField=useRef<HTMLInputElement>(null),drag=useRef<Drag>(undefined);
   const [day,go]=useState(date),[weekly,week]=useState(false),[filter,choose]=useState<ScheduleFilter>('all');
+  const title = useSurfaceChange<HTMLHeadingElement>(day + (weekly ? '/week' : '/day'), 'week');
   const [picked,pick]=useState<Selection>(),[editing,edit]=useState<AgendaEntry>();
   const [linking,link]=useState(false);
   const [error,issue]=useState(''),[busy,wait]=useState(false);
@@ -164,7 +166,7 @@ function ScheduleBoard({date,zone,now,entries,detail,select,close}:Props&{close:
       }
     }}>
     <header inert={busy}>
-      <div className="qs-title"><h2 id={id}>{weekly?md(first)+' – '+md(rows[6].date):md(day)+' · '+weekName(day)}</h2>
+      <div className="qs-title"><h2 ref={title} id={id}>{weekly?md(first)+' – '+md(rows[6].date):md(day)+' · '+weekName(day)}</h2>
         <p>{visibleTotal} 项日程 · {weekly?'一周概览':projects.length+' 个项目'}</p></div>
       <div className="qs-switch" role="group" aria-label="日历视图" data-segment-control="">
         {['日','周'].map((s,i)=><button type="button" key={s} aria-label={s+'视图'} aria-pressed={weekly===!!i}

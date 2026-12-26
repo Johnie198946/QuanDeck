@@ -1,5 +1,6 @@
 import { useId, useLayoutEffect, useRef, useState, type KeyboardEvent } from 'react';
 import { createPortal } from 'react-dom';
+import { useSurfaceChange } from '../../src/components/ui/surfaceMotion';
 import { Icon } from '../../src/components/ui/Icon';
 import { dateDay, dayText } from '../../src/data/projectPlanning';
 import { dateInZone } from '../../src/data/timeline';
@@ -89,6 +90,7 @@ export function ReviewCalendarGrid({value,min,max,today,compact=true,busy=false,
   const grid=useRef<HTMLDivElement>(null);
   const [cursor,setCursor] = useState(value);
   const [month,setMonth] = useState(() => monthDays(value,0));
+  const calendar = useSurfaceChange<HTMLDivElement>(month, 'week');
   const months = compact ? [month] : [month, monthDays(month,1)];
   function focusDay(date: string) {
     const to = min && date<min ? min : max && date>max ? max : date;
@@ -115,7 +117,7 @@ export function ReviewCalendarGrid({value,min,max,today,compact=true,busy=false,
   }
   return (
     <div className="qr-date-body" ref={grid}>
-      <div className="qr-months">
+      <div ref={calendar} className="qr-months">
         {months.map(shownMonth => {
           const first=dateDay(shownMonth)!;
           const start=new Date(shownMonth+'T12:00:00Z').getUTCDay();

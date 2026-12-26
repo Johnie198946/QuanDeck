@@ -1,5 +1,6 @@
 import {rubberStops, type SegmentBox as Rect} from './rubberSegment';
 import {connectSegmentInput} from './segmentInput';
+import {revealSurface} from './surfaceMotion';
 import './segment-motion.css';
 
 // Active-record lists, calendars and independent switches also use aria-pressed.
@@ -40,6 +41,7 @@ interface TrackState {
   rect?: Rect;
   skin?: Skin;
   animation?: Animation;
+  panelAnimation?: Animation;
   disconnect?: () => void;
   released?: boolean;
 }
@@ -184,6 +186,7 @@ export function installSegmentMotion(doc: Document = document): () => void {
 
   function release(track: HTMLElement, state: TrackState) {
     state.animation?.cancel();
+    state.panelAnimation?.cancel();
     state.disconnect?.();
     resize.unobserve(track);
     owners.delete(track);
@@ -240,6 +243,10 @@ export function installSegmentMotion(doc: Document = document): () => void {
     observeOptions(track, state, buttons);
     const selections = buttons.filter(button => button.matches(activeOption));
     const selected = selections.length===1 ? selections[0] : undefined;
+    if (state.panelAnimation && (reduced() || selected !== state.selected || !track.offsetWidth)) {
+      state.panelAnimation.cancel();
+      state.panelAnimation = undefined;
+    }
     if (!selected || !track.offsetWidth || !track.offsetHeight || !selected.offsetWidth) {
       if (state.selected) delete state.selected.dataset.qdSegmentSelected;
       state.animation?.cancel();
@@ -256,6 +263,20 @@ export function installSegmentMotion(doc: Document = document): () => void {
 
     const changed = Boolean(state.selected && state.selected !== selected);
     const jump = state.selected ? buttons.indexOf(selected)-buttons.indexOf(state.selected) : 0;
+    // Follow the real tab selection, including arrow keys. A drag preview or
+    // a new render of the same option must not replay the content entrance.
+    if (changed && jump && !reduced() && selected.matches('[role=tab][aria-controls]')) {
+      const panel = doc.getElementById(selected.getAttribute('aria-controls')!);
+      if (panel?.matches('[role=tabpanel]:not([hidden])')) {
+        const animation = revealSurface(panel, 'panel', jump);
+        if (animation) {
+          state.panelAnimation = animation;
+          animation.onfinish = () => {
+            if (state.panelAnimation === animation) state.panelAnimation = undefined;
+          };
+        }
+      }
+    }
     if (!changed && track.dataset.qdSegmentHeld!==undefined) return;
     if (!state.skin || state.selected !== selected || restyle.has(track)) {
       if (state.selected) delete state.selected.dataset.qdSegmentSelected;

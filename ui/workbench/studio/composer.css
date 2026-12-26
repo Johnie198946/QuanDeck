@@ -62,10 +62,9 @@
 .qds-start-options>button:nth-child(2){background:#eff4ff;--mid:#46649b}
 .qds-start-options>button:nth-child(3){background:#fff1e7;--mid:#b4552a}
 .qds-start-options>button:nth-child(4){background:#f6f1fc;--mid:#8651aa}
-.qds-start-options>button>svg:first-child{width:clamp(36px,3.25vw,50px);height:auto;transition:transform .26s var(--qr-in)}
+.qds-start-options>button>svg:first-child{width:clamp(36px,3.25vw,50px);height:auto}
 .qds-start-options>button>svg:last-child{position:absolute;top:12px;right:11px;color:var(--mid);opacity:.76}
-.qds-start-options>button:is(:hover,[aria-pressed=true]){transform:translateY(-2px);box-shadow:0 0 0 1px color-mix(in srgb,var(--mid) 35%,transparent) inset}
-.qds-start-options>button:hover>svg:first-child{transform:rotate(-5deg) scale(1.09)}
+.qds-start-options>button:is(:hover,:focus-visible,[aria-pressed=true]){box-shadow:0 0 0 1px color-mix(in srgb,var(--mid) 35%,transparent) inset}
 .qds-start-options b,.qds-start-options small{display:block}
 .qds-start-options b{font-size:15px;font-weight:640;letter-spacing:-.14px}
 .qds-start-options small{font-size:12px;margin-top:5px;color:#65635f}

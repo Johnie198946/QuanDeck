@@ -1,3 +1,4 @@
+import {useSurfaceChange} from '../../../src/components/ui/surfaceMotion';
 import {ensureTripProject} from '../../../src/data/tripProject';
 import {currentVenues} from '../../../src/data/venueUpdate';
 import {DocumentImpact} from '../DocumentImpact';
@@ -162,6 +163,7 @@ function StudioContent({note,library,back,formatting,openNote,tripSources,tripRe
   const main=useRef<HTMLDivElement>(null),nav=useRef<HTMLElement>(null);
   const pending=useRef(job?.id);
   const folded=collapsed||focus;
+  const desk=useSurfaceChange<HTMLDivElement>(focus?'focus':folded?'paper':'split','page');
   const notice=useCallback((s:string,error=false)=>toast(s,error?'error':undefined),[toast]);
   const go=useCallback((next:Tab)=>{
     if(main.current)savedPositions.current[tab]=main.current.scrollTop;
@@ -311,7 +313,7 @@ function StudioContent({note,library,back,formatting,openNote,tripSources,tripRe
         <button type="button" aria-pressed={!folded} onClick={openChat}><Icon name="message" size={14}/>{travel?'对话':'批注与对话'}</button>
         <button type="button" aria-pressed={folded} onClick={()=>hide(true)}><Mark name="body" size={14}/>{travel&&tab==='sources'?'素材':tabs[tab]}</button>
       </div>}
-      <div className="qds-desk" style={{'--qds-part':width+'%'} as React.CSSProperties}>
+      <div ref={desk} className="qds-desk" style={{'--qds-part':width+'%'} as React.CSSProperties}>
         <StudioChat manage={manage} notes={notes} hidden={folded} job={job} close={toggleChat} quote={quote} clear={()=>setQuote('')}/>
         {!compact&&!folded&&<div className="qds-resize" role="separator" aria-label="调整对话宽度" title="拖动调整宽度，双击恢复"
           aria-orientation="vertical" aria-valuemin={25} aria-valuemax={60} aria-valuenow={Math.round(width)} tabIndex={0}

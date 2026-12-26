@@ -1,3 +1,4 @@
+import { useSurfaceChange } from '../../src/components/ui/surfaceMotion';
 import type {Snapshot} from '../../src/data/types';
 import {scheduleEntries} from '../../src/data/agendaSchedule';
 import {occurrences} from '../../src/data/scheduleOccurrence';
@@ -88,7 +89,6 @@ export function LibraryReview({ indexRequested,projects,notes,onDesk,entries, on
   entries: Row[]; onCreate: () => void; onOpen: (id: string) => void;
   onDelete: (note: KnowledgeNote) => void; badge: (note: KnowledgeNote) => ReactNode; returnId?: string;
 }) {
-  const index = useRef<HTMLElement>(null);
   const [all,openAll]=useState(!!indexRequested||!!returnId);
   const [query,search]=useState('');
   const [tab,select]=useState<typeof filters[number]>('全部');
@@ -97,6 +97,8 @@ export function LibraryReview({ indexRequested,projects,notes,onDesk,entries, on
   const daily=useMemo(()=>occurrences(scheduleEntries(notes,projects),today,today,zone),[notes,projects,today,zone]);
   const only=projects.filter(p=>!p.project.deletedAt);
   const showStart=mode==='notes'&&!all;
+  const index = useSurfaceChange<HTMLElement>(showStart ? 0 : mode === 'experience' ? 2 : 1, 'page');
+  const matchesList = useSurfaceChange<HTMLUListElement>(filters.indexOf(tab), 'panel');
   useLayoutEffect(()=>{
     openAll(!!indexRequested||!!returnId);
     const back=(event:Event)=>{if(!(event instanceof CustomEvent))openAll(!!indexRequested)};
@@ -166,7 +168,7 @@ export function LibraryReview({ indexRequested,projects,notes,onDesk,entries, on
         <label className="qr-filter-note"><Icon name="search" size={16}/><input value={query} type="search" aria-label="搜索笔记" onChange={e=>search(e.target.value)} placeholder="搜索标题、正文和对话"/></label>
       </div>
       {message&&<p role="alert">{message}</p>}
-      {hits.length?<ul className="qr-library-list qr-ink-cards qdir-cards" aria-label={tab+'笔记'}>{tiles(hits)}</ul>:
+      {hits.length?<ul ref={matchesList} className="qr-library-list qr-ink-cards qdir-cards" aria-label={tab+'笔记'}>{tiles(hits)}</ul>:
         <p role="status">{filter?'没有找到匹配的笔记':tab==='收藏'?'还没有收藏。点击封面上的书签，笔记就会出现在这里。':tab==='全部'?'还没有笔记':'还没有'+tab+'的笔记'}</p>}
     </div>
   </section>;

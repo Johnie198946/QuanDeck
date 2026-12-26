@@ -5,7 +5,7 @@ let media: MediaQueryList | undefined;
 let observer: MutationObserver | undefined;
 const subscribers = new Set<() => void>();
 const notify = () => subscribers.forEach(update => update());
-const reduced = () => typeof document === 'undefined' || document.documentElement.dataset.motion === 'reduced'
+export const effectsReduced = () => typeof document === 'undefined' || document.documentElement.dataset.motion === 'reduced'
   || (media ??= window.matchMedia('(prefers-reduced-motion: reduce)')).matches;
 
 function subscribe(update: () => void) {
@@ -26,5 +26,5 @@ function subscribe(update: () => void) {
 }
 
 export function useReducedEffects() {
-  return useSyncExternalStore(subscribe, reduced, () => true);
+  return useSyncExternalStore(subscribe, effectsReduced, () => true);
 }

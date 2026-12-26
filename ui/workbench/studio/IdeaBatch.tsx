@@ -1,3 +1,4 @@
+import { effectsReduced } from '../../../src/components/ui/useReducedEffects';
 import {useLayoutEffect,useRef} from 'react';
 import {Icon} from '../../../src/components/ui/Icon';
 import {moreIdeasQuestion} from '../../../src/data/travelStudio';
@@ -28,7 +29,7 @@ export function centerNewRow(element?:Element|null){
   if(!panel||!element)return;
   const item=element.getBoundingClientRect(),frame=panel.getBoundingClientRect();
   const delta=item.top-frame.top+(Math.min(item.height,frame.height)-frame.height)/2;
-  panel.scrollBy({top:delta,behavior:matchMedia('(prefers-reduced-motion: reduce)').matches?'instant':'smooth'});
+  panel.scrollBy({top:delta,behavior:effectsReduced()?'instant':'smooth'});
 }
 export function MoreIdeas(){
   const {note,studio,job,ask,places}=useStudio();

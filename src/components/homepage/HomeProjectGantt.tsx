@@ -1,3 +1,4 @@
+import { useSurfaceChange } from '../ui/surfaceMotion';
 import { TaskPriorityPill } from '../ui/TaskPriorityPill';
 import {useContext} from 'react';
 import {TaskProgressScope} from '../../../ui/workbench/taskProgressScope';
@@ -168,6 +169,7 @@ export function HomeProjectGantt({projects, notes, cards, today, onOpenBoardTask
     return [{...group,rows,count,completed}];
   }), [groups,daily,selectedDate,selectedDay,date,zone,statusFilter,dayAxis]);
   const scrollRegion = useRef<HTMLDivElement>(null);
+  const grid = useSurfaceChange<HTMLDivElement>(scale + '/' + offset + '/' + statusFilter, 'page');
   useEffect(() => {
     const region = scrollRegion.current;
     if (!daily || !region) return;
@@ -242,7 +244,7 @@ export function HomeProjectGantt({projects, notes, cards, today, onOpenBoardTask
     </div>
     <div className="qgt-key"><span><i aria-hidden="true"/>已排时段</span><span title="从创建待办到截止；已完成事项止于实际完成时间"><i aria-hidden="true"/>待办窗口</span></div>
     {!visibleGroups.length ? <p className="qhg-empty" role="status">{daily ? selectedDate+' 没有'+(statusFilter==='done'?'已完成的':statusFilter==='open'?'未完成的':'')+'任务。' : '没有符合条件的任务。'}</p> : <div ref={scrollRegion} className="qhg-scroll" role="region" aria-label="任务时间轴" tabIndex={0}>
-      <div className="qhg-grid" data-scale={scale} style={daily ? {'--hour-count':dayAxis.hours.length} as CSSProperties : undefined}>
+      <div ref={grid} className="qhg-grid" data-scale={scale} style={daily ? {'--hour-count':dayAxis.hours.length} as CSSProperties : undefined}>
         <div className="qhg-line qhg-head"><span>任务与日程</span>{daily ? <DayAxisHeader axis={dayAxis} now={now}/> : <div className={document.documentElement.dataset.workbench === 'desktop' ? 'qr-period-axis' : undefined}>{document.documentElement.dataset.workbench === 'desktop' && <div className="qr-month-axis">{columns.map((c,index)=>{
           const month=dayText(c.start).slice(0,7);
           if (index && dayText(columns[index-1].start).startsWith(month)) return null;

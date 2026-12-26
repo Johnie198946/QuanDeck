@@ -1,3 +1,4 @@
+import { effectsReduced } from '../../src/components/ui/useReducedEffects';
 import {useLayoutEffect, useRef, useState, type ReactNode} from 'react';
 import type {TripItem} from '../../src/data/tripPlan';
 
@@ -30,7 +31,7 @@ export function TripSortableRows({items,busy,expanded,onMove,children}:Props) {
 
   useLayoutEffect(()=>{
     if (!list.current || !previous.current.size) return;
-    const animate = !matchMedia('(prefers-reduced-motion: reduce)').matches;
+    const animate = !effectsReduced();
     for (const row of list.current.children) {
       const el = row as HTMLElement;
       const old = previous.current.get(el.dataset.tripRow!);

@@ -1,3 +1,4 @@
+import { effectsReduced } from '../../../src/components/ui/useReducedEffects';
 import {currentProduction} from '../../../src/data/workProduction';
 import {ProductionBar} from './ProductionBar';
 import {WorkTracking} from './WorkTracking';
@@ -106,8 +107,8 @@ export function WorkWorkspace({note,notes,openNote,back,formatting,progressId,op
    requestAnimationFrame(()=>{
      const el=id==='title'?ref.current?.querySelector('[data-focus="title"]'):document.getElementById(id==='pending'?id:'b'+id);
      if(!el)return;
-     el.scrollIntoView({behavior:matchMedia('(prefers-reduced-motion:reduce)').matches?'instant':'smooth',block:id==='pending'?'start':'center'});
-     if(!matchMedia('(prefers-reduced-motion:reduce)').matches)el.animate([{backgroundColor:'#fbebdc'},{backgroundColor:'transparent'}],{duration:850});
+     el.scrollIntoView({behavior:effectsReduced()?'instant':'smooth',block:id==='pending'?'start':'center'});
+     if(!effectsReduced())el.animate([{backgroundColor:'#fbebdc'},{backgroundColor:'transparent'}],{duration:850});
    });
  };
  const go=(id:string)=>{

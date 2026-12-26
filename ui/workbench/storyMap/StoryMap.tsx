@@ -1,3 +1,4 @@
+import { effectsReduced } from '../../../src/components/ui/useReducedEffects';
 import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type RefObject } from 'react';
 import type { StoryStop, StoryTheme } from '../../../src/data/storyMap';
 import { Icon } from '../../../src/components/ui/Icon';
@@ -97,8 +98,7 @@ function Traveler({ points, paths, index, layoutKey, reading, onTravel }: {
     const entry = current.key === '';
     const reflow = current.key !== layoutKey;
     current.key = layoutKey;
-    const reduced = matchMedia('(prefers-reduced-motion: reduce)');
-    if ((!entry && (reflow || current.step === index)) || reduced.matches) {
+    if ((!entry && (reflow || current.step === index)) || effectsReduced()) {
       arrive();
       return;
     }
@@ -152,7 +152,7 @@ function Traveler({ points, paths, index, layoutKey, reading, onTravel }: {
     stepAt(0);
     function walk(now: number) {
       const progress = Math.min(1, (now - start) / duration);
-      if (progress === 1 || reduced.matches) {
+      if (progress === 1 || effectsReduced()) {
         arrive();
         if (!entry) onTravel(points[index].y);
         return;
@@ -286,7 +286,7 @@ export default function StoryMap({ noteId, theme, title, stops, activeId, hovere
     if (pane.querySelector('[data-traveler][data-motion="walking"][data-following]')) return;
     const scale = pane.clientWidth / mapWidth;
     pane.scrollTo({top: (cameraY + offsetY - 18) * scale - pane.clientHeight / 2,
-      behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth'});
+      behavior: effectsReduced() ? 'instant' : 'smooth'});
   }, [cameraY, offsetY, portHeight]);
   useEffect(() => () => clearTimeout(leaveTimer.current), []);
   useEffect(() => { setDismissed(null); }, [hoveredId]);

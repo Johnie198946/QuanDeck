@@ -1,3 +1,4 @@
+import { effectsReduced } from '../../../src/components/ui/useReducedEffects';
 import {materialLabel} from '../../../src/data/materialLabel';
 import {tripChecks} from '../../../src/data/studioConnections';
 import {remainingReview} from '../../../src/data/tripReview';
@@ -158,7 +159,7 @@ export function Document({job,edit,quote,undo}:{job:Job;edit:(component?:string)
       {guide?<AgendaDays reading/>:<>
         <div className="qds-pills qds-jumps" aria-label="跳转到某一天">
           {plan.days.map((d,i)=><button type="button" aria-pressed={day===i} key={d.id} onClick={()=>{
-            selectDay(i);document.getElementById('qds-chapter-'+d.id)?.scrollIntoView({block:'start',behavior:matchMedia('(prefers-reduced-motion: reduce)').matches?'auto':'smooth'});
+            selectDay(i);document.getElementById('qds-chapter-'+d.id)?.scrollIntoView({block:'start',behavior:effectsReduced()?'auto':'smooth'});
           }} title={d.title}>第 {i+1} 天</button>)}
         </div>
         {plan.days.map((d,i)=><section className="qds-chapter" key={d.id} id={'qds-chapter-'+d.id}>

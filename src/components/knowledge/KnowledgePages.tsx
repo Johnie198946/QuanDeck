@@ -9,6 +9,7 @@ import {
 } from '../../data/knowledgeIndex';
 import { KNOWLEDGE_FILES } from '../../data/knowledgeNotes';
 import { downloadOutputFile } from '../../data/outputFiles';
+import { useSurfaceChange } from '../ui/surfaceMotion';
 import { Icon, type IconName } from '../ui/Icon';
 import type { Snapshot } from '../../data/types';
 import type { NoteSelection } from '../../data/knowledgeNotes';
@@ -99,6 +100,7 @@ export function SearchPage({ initialQuery, focusSearch = false, onOpenNote, onOp
   const [query, setQuery] = useState(initialQuery?.trim() ?? '');
   const [max, setMax] = useState(24);
 
+  const results = useSurfaceChange<HTMLDivElement>(query, 'page');
   const hits = useMemo(() => searchKnowledge(index, query, max + 1), [index, query, max]);
   const submit = (event: FormEvent) => { event.preventDefault(); setQuery(value.trim()); setMax(24); };
 
@@ -110,7 +112,7 @@ export function SearchPage({ initialQuery, focusSearch = false, onOpenNote, onOp
       {value && <button type="button" className="qd-icon-btn" aria-label="清空搜索" onClick={() => { setValue(''); setQuery(''); }}><Icon name="close" size={16}/></button>}
       <button type="submit" className="qd-btn primary">搜索</button>
     </form>
-    {!!query && <div className="qd-knowledge-hits" aria-live="polite">
+    {!!query && <div ref={results} className="qd-knowledge-hits" aria-live="polite">
       {error && <p role="alert">{error}</p>}
       {!ready && <p role="status">正在读取资料…</p>}
       {ready && !hits.length && <p className="qd-knowledge-empty">没有找到相关内容。试试更短的词。</p>}

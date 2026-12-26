@@ -229,6 +229,16 @@ ModalDialog 接收 `aria-label` 或 `aria-labelledby`，可通过 `aria-describe
 
 ## 导航、进展与 AI 反馈
 
+### 页面、控件与动效偏好
+
+- 页面、步骤、周历和筛选结果用 `useSurfaceChange`，传入实际选中的视图、日期或已提交的查询。首次挂载、输入中和同一视图的数据更新保持静止。切换过快时取消上一个动画。页面根节点、地图和甘特图网格保持原坐标，周历只移动日期文字。
+- `segmentMotion` 同步选中标记和 `aria-controls` 关联的可见页签面板。拖动预览时只移动标记，提交切换后再显示内容。横向选择沿左右方向过渡，设置栏沿上下方向过渡。参考 [Motion 页签示例](https://motion.dev/examples/react-smooth-tabs)。
+- 原生弹窗、菜单、折叠内容和焦点状态由 `surface-motion.css` 提供基础效果。专用抽屉、撤回动画和已有过渡的浮层沿用各自实现。打开时保留原焦点策略，按 Esc 或取消时立即交回焦点。参考 [Chrome 顶层元素过渡](https://developer.chrome.com/blog/entry-exit-animations)和[原生折叠内容](https://developer.chrome.com/blog/styling-details)。
+- 笔记和工作流的图形来自已有 SVG。描线和图标只在进入、悬停或键盘聚焦时播放一次。通知跟随原有消息标识和时限，退出时立即停止响应点击并从读屏顺序中移除。参考 [SVG 路径](https://motion.dev/examples/react-path-drawing)和[通知列表](https://motion.dev/examples/react-notifications-list)。
+- 「设置 → 个人资料 → 减弱动态效果」和系统偏好任意一项启用时，直接展示操作结果。React 组件用 `useReducedEffects`，滚动、地图和拖拽回调用 `effectsReduced()`。禁止用动画完成事件触发保存、派发或删除。相关场景由 `tests/client-motion.browser.mjs` 验证。参见 [W3C 交互动效说明](https://www.w3.org/WAI/WCAG22/Understanding/animation-from-interactions)。
+
+### 导航与反馈
+
 - 桌面左侧导航使用 `ReviewRail`。给图标按钮设置 `data-dock` 和可读的 `aria-label`，让路由控制 `aria-current`。指针只控制缩放和位移。用静止坐标计算距离，按图标增加的半高预留外边距，标签反向缩放。窄屏底栏、触摸操作和减少动态效果保留静态入口。
 - 展开后的工作台导航由 `WorkspaceDrawer` 管理。主栏目、工具、最近笔记、创建和底部设置统一使用 16 px 图标与 14 px 工作台字体。各行依次进入，悬停或键盘聚焦时只移动图标与文字，点击范围固定。关闭按钮旋转反馈，收起后的图标栏保留靠近放大和按下回弹。原生对话框在收起过渡结束后关闭，关闭动作只执行一次，Esc 和点空白处返回触发键。动效参考 [LeiBox 衬线侧栏](https://leibox.pantoria.cn/docs/animations/nav-serif-drawer)。
 - 单选页签使用 `segmentMotion`。首选 `role="tablist"` 及直属 `role="tab"`，其他互斥分组选用 `data-segment-control`。选中态由原视图管理。横排、单行且没有横向滚动的胶囊支持拖动，长列表保留触摸滚动。按钮跨行时缩短过渡。独立开关、日期格、多选和反馈不使用滑块。动效参考 [React Bits Rubber Segment](https://reactbits.dev/c/micro/rubber-segment)。

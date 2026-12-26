@@ -1,3 +1,4 @@
+import { useSurfaceChange } from '../ui/surfaceMotion';
 import { HomeCardButton } from './HomeCardButton';
 import { agendaDeletion, type HomeDeletion } from '../../data/homeDeletion';
 import {ReviewDatePicker} from '../../../ui/workbench/ReviewDatePicker';
@@ -207,6 +208,8 @@ export function HomeSchedule({ compact,expand,review, showResults, setShowResult
         review?.reports[day.slice(0, 7)]?.date === day };
     });
   }, [entries, date, today, zone, review, questions]);
+  const schedulePane = useSurfaceChange<HTMLDivElement>(Number(showResults), 'panel');
+  const weekStrip = useSurfaceChange<HTMLDivElement>(days[0].day, 'week');
   const rows = useMemo(() => occurrences(entries, date, today, zone), [entries, date, today, zone]);
   const dayQuestions = questions.flatMap(question => {
     const at = questionOnDay(question,date,zone);
@@ -231,6 +234,7 @@ export function HomeSchedule({ compact,expand,review, showResults, setShowResult
   const finished = rows.filter(({entry})=>entry.done).length + dayQuestions.filter(row=>row.done).length;
   const pending = rows.filter(({entry})=>!entry.done && !entry.cancelled).length + dayQuestions.filter(row=>!row.done).length;
   const view = compact ? filter : 'all';
+  const agendaList = useSurfaceChange<HTMLUListElement>(date + view, 'page');
   const {visible: listed, rowMotion} = useCompletionOrder(agendaRows, showResults || inactive ? undefined : date + view, row =>
     view === 'all' || (view === 'done' ? row.done : !row.done && (row.kind === 'question' || !row.row.entry.cancelled)));
   const select = (day: string) => {selectFilter('all');setSelected(day === today ? undefined : day)};
@@ -409,7 +413,7 @@ export function HomeSchedule({ compact,expand,review, showResults, setShowResult
         ? <><WeekSchedule date={date} zone={zone} entries={entries} now={now} select={day=>{setShowResults(false);select(day)}} detail={entry=>{visit(entry,performance.now(),entry.at);setDetailKey(entry.key)}}/><NewScheduleTodo date={selected} zone={zone} onSaved={day=>{setShowResults(false);select(day);}}/></>
         : !showResults && <button type="button" className="qh-write" onClick={onWriteNote}><Icon name="pencil" size={15}/>写笔记</button>}
       expand={expandControl}/>
-    <div className="qh-panel-scroll" id="home-schedule-content">
+    <div ref={schedulePane} className="qh-panel-scroll" id="home-schedule-content">
     {error && <p className="qh-schedule-error" role="alert">读取笔记待办失败。{error}</p>}
     {showResults ? <ScheduleOutcomes groups={resultGroups} notes={notes} projects={projects} zone={zone}
       onRecord={record} onOpenNote={onOpenNoteTodo} onOpenProject={onOpenProject} onOpenResult={onOpenResult}/> : <>
@@ -427,7 +431,7 @@ export function HomeSchedule({ compact,expand,review, showResults, setShowResult
         <button type="button" className="qh-week-step" aria-label="上一周" onClick={() => select(nextDate(date, -7))}><Icon name="chevron-left" size={17}/></button>
         <button type="button" className="qh-week-step" aria-label="下一周" onClick={() => select(nextDate(date, 7))}><Icon name="chevron-right" size={17}/></button>
       </div>
-      <div className="qh-week" role="group" aria-label="选择日程日期">
+      <div ref={weekStrip} className="qh-week" role="group" aria-label="选择日程日期">
         {days.map(({day, hasItems}, i) => <button type="button" className="qh-week-day" key={day} aria-pressed={date === day} aria-current={day === today ? 'date' : undefined}
           aria-label={day + (day === today ? ' 今天' : '') + (hasItems ? '，有日程' : '')} onClick={() => select(day)}>
           <span>{day === today ? '今天' : '周' + '一二三四五六日'[i]}</span><strong>{Number(day.slice(-2))}</strong>
@@ -449,7 +453,7 @@ export function HomeSchedule({ compact,expand,review, showResults, setShowResult
     {otherDrafts.length > 0 && <div className="qh-other-drafts">
       {otherDrafts.map(e => <button type="button" key={e.key} onClick={() => resumeDraft(e)}><Icon name="pencil" size={12}/>续写草稿 · {e.title}</button>)}
     </div>}
-    {listed.length ? <motion.ul layoutScroll className="qh-agenda-records" aria-label="日程事项">{listed.map(renderAgendaRow)}</motion.ul> : !ready ? <p role="status">正在读取日程…</p> : !error && <p className="qh-empty-day">{total?'没有符合条件的日程':'这一天没有日程'}</p>}
+    {listed.length ? <motion.ul ref={agendaList} layoutScroll className="qh-agenda-records" aria-label="日程事项">{listed.map(renderAgendaRow)}</motion.ul> : !ready ? <p role="status">正在读取日程…</p> : !error && <p className="qh-empty-day">{total?'没有符合条件的日程':'这一天没有日程'}</p>}
     {compact&&<footer className="qh-schedule-foot"><progress value={finished} max={total||1}/><span>{finished} / {total}</span>
       <button type="button" onClick={()=>dailyNote?onOpenNoteTodo(dailyNote.id):expand?.()}><Icon name="document" size={16}/>{dailyNote?'查看日程原文':'查看日程详情'} <Icon name="chevron-right" size={14}/></button></footer>}</>}
     {activeRow && renderDetails(activeRow)}

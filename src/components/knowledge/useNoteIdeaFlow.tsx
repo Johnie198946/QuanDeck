@@ -1,3 +1,4 @@
+import { effectsReduced } from '../ui/useReducedEffects';
 import {useEffect, useRef, useState, type RefObject} from 'react';
 import {connectIdea, emptyIdeaFlow, ideaInputs, type IdeaConnection, type IdeaInput, type IdeaPorts as PortSelection, type NoteIdeaFlow} from '../../data/noteIdeaFlow';
 import {mutateKnowledge} from '../../data/knowledgeStore';
@@ -86,7 +87,7 @@ export function useNoteIdeaFlow({noteId, body, flow, host, saveDraft, replaceBod
 
   const focusCard=(id:string)=>{
     const card=Array.from(host.current?.querySelectorAll<HTMLElement>('[data-idea-card]') ?? []).find(item=>item.dataset.ideaCard===id);
-    card?.scrollIntoView({block:'center',behavior:'smooth'});
+    card?.scrollIntoView({block:'center',behavior:effectsReduced()?'instant':'smooth'});
     card?.querySelector('textarea')?.focus({preventScroll:true});
   };
 

@@ -1,3 +1,4 @@
+import { effectsReduced } from '../ui/useReducedEffects';
 import type { IntegrationContent } from '../../data/resultIntegration';
 import { useWorkdeck } from '../../state/WorkdeckContext';
 import { Icon } from '../ui/Icon';
@@ -8,7 +9,7 @@ export function IntegrationReader({ content, version, at }: { content: Integrati
   const { snap, openSourceSession, openWorkspace, toast } = useWorkdeck();
   const copy = async (value: string) => { try { await navigator.clipboard.writeText(value); toast('已复制'); } catch { toast('复制失败，请选中文字复制', 'error'); } };
   const sectionId = (id: string) => `integration-section-${id}`;
-  const scrollTo = (id: string) => { const node = document.getElementById(id); const details = node?.closest('details'); if (details) details.open = true; node?.scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth', block: 'start' }); };
+  const scrollTo = (id: string) => { const node = document.getElementById(id); const details = node?.closest('details'); if (details) details.open = true; node?.scrollIntoView({ behavior: effectsReduced() ? 'auto' : 'smooth', block: 'start' }); };
   const used = new Set(content.sections.flatMap(section => section.sourceIds));
   const sectionRun = (sourceIds: string[]) => {
     const runs = sourceIds.map(id => {

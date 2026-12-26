@@ -1,3 +1,4 @@
+import { effectsReduced } from '../../../src/components/ui/useReducedEffects';
 import { LoadingDots } from '../../../src/components/ui/LoadingDots';
 import { useEffectEvent, useLayoutEffect, useRef, useState } from 'react';
 import * as L from 'leaflet';
@@ -132,7 +133,7 @@ export function PlaceMap({selected, stops, stopIndex, local, frameStops = false,
     const map = L.map(canvas.current, {
       zoomControl: false, attributionControl: false, zoomSnap: local ? 0 : 1, zoomDelta: local ? 0.5 : 1,
       minZoom: 2, maxZoom: local ? 20 : 19, maxBoundsViscosity: 1, scrollWheelZoom: false,
-      zoomAnimation: !window.matchMedia('(prefers-reduced-motion: reduce)').matches,
+      zoomAnimation: !effectsReduced(),
     });
     instance.current = map;
     setTileStatus(local ? 'ready' : 'loading');
@@ -240,7 +241,7 @@ export function PlaceMap({selected, stops, stopIndex, local, frameStops = false,
     if (initialSelection.current !== undefined && initialSelection.current !== key) {
       const map=instance.current;
       if(numbers&&map&&stopIndex>=0){
-        const animate=!window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+        const animate=!effectsReduced();
         map.setView([selected.lat,selected.lon],Math.max(14,map.getZoom()),{animate,duration:.26});
       }else map?.panTo([selected.lat,selected.lon], {animate:false});
     }
@@ -269,7 +270,7 @@ export function PlaceMap({selected, stops, stopIndex, local, frameStops = false,
       {numbers&&stops.length>1&&<button type="button" aria-label="查看全部站点" title="查看全部站点" onClick={()=>{
         const map=instance.current;
         if(map)map.fitBounds(withLineBounds(L.latLngBounds(stops.filter(hasPoint).map(s=>L.latLng(s.lat,s.lon))),paths),
-          {...routeInsets(map),maxZoom:17,animate:!window.matchMedia('(prefers-reduced-motion: reduce)').matches});
+          {...routeInsets(map),maxZoom:17,animate:!effectsReduced()});
       }}><Icon name="expand" size={15}/></button>}
       <button type="button" aria-label="回到选中地点" title="回到选中地点" onClick={()=>instance.current?.panTo([selected.lat,selected.lon],{animate:false})}><Icon name="pin" size={16}/></button>
       <button type="button" aria-label="放大地图" title="放大地图" disabled={limits.plus} onClick={()=>instance.current?.zoomIn()}><Icon name="plus" size={16}/></button>

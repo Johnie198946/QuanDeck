@@ -27,6 +27,7 @@ import { ScheduleSheet } from './components/schedule/ScheduleSheet';
 import { Journal } from './components/journal/Journal';
 import { Icon } from './components/ui/Icon';
 import { Toasts } from './components/ui/Toasts';
+import { useSurfaceChange } from './components/ui/surfaceMotion';
 import { MergeFxLayer } from './components/journal/MergeFx';
 import { Workspace } from './components/workspace/Workspace';
 import { QuanDeckMark } from './components/brand/QuanDeckLogo';
@@ -317,6 +318,10 @@ function Workbench() {
   }, [drag, setDrag]);
 
   const activePage = workspace ? 'projects' : page;
+  const route = workspace ? 'workspace'
+    : activePage === 'projects' ? 'projects/' + projectView
+    : activePage === 'home' && reportOpen ? 'report' : activePage;
+  const content = useSurfaceChange<HTMLDivElement>(route, 'page');
   useActivityUsage(activePage);
   const [visitedNotes, setVisitedNotes] = useState(false);
   useEffect(() => { if (activePage === 'notes') setVisitedNotes(true); }, [activePage]);
@@ -534,7 +539,7 @@ function Workbench() {
       {!hideProductHeader && <TopBar page={activePage} onSearch={openSearch} onMonitor={() => openMonitor()} attentionCount={attention.length}>
         {activePage === 'projects' && (projectView === 'create' ? '新建项目' : projectView === 'hub' && !workspace && (!boardEntry || boardEntry.inbox) ? null : snap.project.name || null)}
       </TopBar>}
-      <div id="qd-page-content" tabIndex={-1}>
+      <div ref={content} id="qd-page-content" tabIndex={-1}>
         {!online ? <div className="qd-product-offline" role="status">当前离线，仍可在本机编辑和保存笔记、灵感及任务。</div>
           : runtimeOffline && <div className="qd-product-offline" role="status">执行连接暂不可用。这里显示最近一次记录。</div>}
         {previous && !workspace && !(reviewDesign && activePage === 'projects') && <div className="qd-product-legacy-bar"><button type="button" className="qd-link" onClick={goBack}><Icon name="chevron-left" size={14}/>返回{pageNames[previous.page]}</button></div>}

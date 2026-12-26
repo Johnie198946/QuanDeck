@@ -2318,7 +2318,13 @@
   font-size: var(--qd-fs-aux);
   line-height: 1.5;
   box-shadow: var(--qd-shadow-pop);
-  animation: qd-pop var(--qd-t-state) var(--qd-ease);
+}
+@media (prefers-reduced-motion: no-preference) {
+  html:not([data-motion=reduced]) .qd-toast.tone-info > svg:first-child path {
+    stroke-dasharray: 22;
+    animation: qd-toast-check 245ms 65ms var(--qd-arrive) backwards;
+  }
+  @keyframes qd-toast-check { from { stroke-dashoffset: 22; } to { stroke-dashoffset: 0; } }
 }
 .qd-toast.tone-error svg {
   color: #f4a69d;

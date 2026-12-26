@@ -11,6 +11,7 @@ import { refreshWorkBuddyReceipt } from './integration/agentConnectionReplacemen
 import { gateway, saveGatewaySettings } from './integration/gateway';
 import { AgentQuestions } from './components/runtime/AgentQuestions';
 import { RuntimeConsole } from './components/runtime/RuntimeConsole';
+import { readPreferences } from './state/preferences';
 import { installPressMotion } from './components/ui/pressMotion';
 import { installSegmentMotion } from './components/ui/segmentMotion';
 
@@ -21,9 +22,19 @@ import '../ui/workbench/dropdown-review.css';
 import './components/layout/desktop-glass.css';
 import '../ui/workbench/component-surfaces.css';
 import '../ui/workbench/header-controls.css';
+import './components/ui/surface-motion.css';
 
 async function start() {
   document.documentElement.dataset.workbench = 'desktop';
+  const applyMotion = (event?: StorageEvent) => {
+    if (event?.key && event.key !== 'quandeck.preferences.v1') return;
+    document.documentElement.dataset.motion = readPreferences().reduceMotion ? 'reduced' : 'system';
+  };
+  applyMotion();
+  // The selection strip and the runtime console don't mount ProductNavigation.
+  window.addEventListener('storage', applyMotion);
+  const disposePress = installPressMotion();
+  import.meta.hot?.dispose(() => { disposePress(); window.removeEventListener('storage', applyMotion); });
   if (new URLSearchParams(location.search).has('selection-toolbar')) {
     document.documentElement.dataset.selectionToolbar = '';
     ReactDOM.createRoot(document.getElementById('root')!).render(<ExternalSelectionToolbar/>);
@@ -57,9 +68,9 @@ async function start() {
       }
     })();
   }
-  const disposePress = installPressMotion();
+  if (host) applyMotion();
   const disposeSegments = installSegmentMotion();
-  import.meta.hot?.dispose(() => { disposePress(); disposeSegments(); });
+  import.meta.hot?.dispose(disposeSegments);
   ReactDOM.createRoot(document.getElementById('root')!).render(<React.StrictMode>{host && <AgentQuestions/>}{run && host ? <RuntimeConsole runId={run} /> : <App />}</React.StrictMode>);
 }
 void start().catch(error => {

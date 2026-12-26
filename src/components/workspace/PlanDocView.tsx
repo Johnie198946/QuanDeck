@@ -1,3 +1,4 @@
+import { effectsReduced } from '../ui/useReducedEffects';
 import { useRef, useState } from 'react';
 import { countOpen, findLine } from '../../data/ideas';
 import { rootPlanOf } from '../../data/ideaEngine';
@@ -51,7 +52,7 @@ export function PlanDocView({ plan, documentVersion = 'draft', summaryShown = fa
   const select = (id: string) => {
     setActive(id);
     const element = document.getElementById(`direction-${plan.id}-${id}`);
-    element?.scrollIntoView({ block: 'start', behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth' });
+    element?.scrollIntoView({ block: 'start', behavior: effectsReduced() ? 'instant' : 'smooth' });
     element?.focus({ preventScroll: true });
   };
   const toDrafts = async () => {

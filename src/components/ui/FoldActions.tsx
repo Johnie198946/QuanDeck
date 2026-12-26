@@ -1,4 +1,5 @@
-import {motion, useReducedMotion} from 'motion/react';
+import {useReducedEffects} from './useReducedEffects';
+import {motion} from 'motion/react';
 import {useEffect, useId, useRef, useState} from 'react';
 import {Icon, type IconName} from './Icon';
 import './fold-actions.css';
@@ -14,7 +15,7 @@ const instant={duration:0};
 export function FoldActions({label,icon,actions,compact,disabled}:Props){
   const id=useId(),host=useRef<HTMLDivElement>(null),trigger=useRef<HTMLButtonElement>(null);
   const [open,toggle]=useState(false),[picked,pick]=useState('');
-  const reduce=!!useReducedMotion();
+  const reduce=useReducedEffects();
   const refs=useRef<(HTMLButtonElement|null)[]>([]);
   const next=useRef(-1);
   useEffect(()=>{
@@ -55,7 +56,7 @@ export function FoldActions({label,icon,actions,compact,disabled}:Props){
         const to=key==='Home'?0:key==='End'?n-1:i<0?(prev?n-1:0):(i+n+(prev?-1:1))%n;
         if(!open)expand(to);else refs.current[to]?.focus({preventScroll:true});
       }}>
-    <motion.button type="button" className="qd-fold-trigger" aria-label={label} title={label}
+    <motion.button data-qd-press="off" type="button" className="qd-fold-trigger" aria-label={label} title={label}
       aria-expanded={open} aria-controls={id} disabled={disabled} ref={trigger}
       whileTap={reduce?undefined:{scale:.94}} transition={press}
       onClick={e=>open?toggle(false):expand(e.detail===0?0:-1)}>
@@ -68,7 +69,7 @@ export function FoldActions({label,icon,actions,compact,disabled}:Props){
     </motion.button>
     <motion.div className="qd-fold-track" role="group" id={id} aria-label={label+'选项'} inert={!open}
       initial={false} animate={{width:open?actions.length*36+4:0}} transition={reduce?instant:{duration:.62,ease}}>
-      {actions.map((item,i)=><motion.button type="button" className="qd-fold-item" key={item.label}
+      {actions.map((item,i)=><motion.button data-qd-press="off" type="button" className="qd-fold-item" key={item.label}
         ref={b=>{refs.current[i]=b}} aria-label={item.label} title={item.label} disabled={!open||disabled}
         initial={false} animate={{x:open?0:-6,opacity:open?1:0,scale:open?1:.88}}
         transition={reduce?instant:{duration:open?.44:.3,ease,delay:open?.14+i*.07:0,scale:open?{...press,delay:.14+i*.07}:{duration:.24,ease}}}

@@ -1,3 +1,4 @@
+import { effectsReduced } from '../../src/components/ui/useReducedEffects';
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { flushSync } from 'react-dom';
 import { Icon } from '../../src/components/ui/Icon';
@@ -9,7 +10,6 @@ const tabs=[
 export type ProjectDetailTab=typeof tabs[number][0];
 export type ProjectSummaryTab='activity'|'plan'|'decisions';
 const indexOf=(id:ProjectDetailTab)=>tabs.findIndex(([key])=>id===key);
-const reduce=()=>matchMedia('(prefers-reduced-motion: reduce)').matches;
 export function ProjectDetailMotion({tab,select,header,children,narrow,showInfo}:{tab:ProjectDetailTab;select:(tab:ProjectDetailTab)=>void;
   header:ReactNode;children:ReactNode;narrow:boolean;showInfo:()=>void}) {
   const [collapsed,setCollapsed]=useState(false);
@@ -30,7 +30,7 @@ export function ProjectDetailMotion({tab,select,header,children,narrow,showInfo}
     const forward=indexOf(tab)>indexOf(previous.current);
     previous.current=tab;
     setCollapsed(true);
-    if(stage.current&&!transition.current&&!reduce()){
+    if(stage.current&&!transition.current&&!effectsReduced()){
       stage.current.animate([{opacity:.25,transform:'translateX('+(forward?'32px':'-32px')+')'},{opacity:1,transform:'translateX(0)'}],
         {duration:280,easing:'cubic-bezier(.16,1,.3,1)'});
     }
@@ -39,7 +39,7 @@ export function ProjectDetailMotion({tab,select,header,children,narrow,showInfo}
     stopTransition();
     setCollapsed(true);
     if(next===tab)return;
-    if(!document.startViewTransition||reduce()){select(next);return;}
+    if(!document.startViewTransition||effectsReduced()){select(next);return;}
     document.documentElement.dataset.qrProjectSlide=indexOf(next)>indexOf(tab)?'forward':'back';
     // Capture the two sides of this panel without duplicating its inputs or its project commands.
     const version=selectionVersion.current;

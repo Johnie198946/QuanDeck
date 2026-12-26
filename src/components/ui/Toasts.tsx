@@ -1,16 +1,14 @@
-import {useEffect,useState} from 'react';
-import { useWorkdeck } from "../../state/WorkdeckContext";
-import { Icon } from "./Icon";
+import {useEffect, useState} from 'react';
+import {AnimatePresence, motion, useIsPresent} from 'motion/react';
+import {useWorkdeck} from '../../state/WorkdeckContext';
+import {Icon} from './Icon';
+import {useReducedEffects} from './useReducedEffects';
+
+type Notice = {id: number; tone: 'error' | 'info'; message: string};
 
 export function Toasts({projectSpace=false}:{projectSpace?:boolean}) {
-  const { toasts } = useWorkdeck();
-  return (
-    <div className={'qd-toasts'+(projectSpace?' is-project-space':'')} role="status" aria-live="polite">
-      {toasts.map((t) => (
-        <ToastLine key={t.id} tone={t.tone} message={t.message} dismissible={projectSpace}/>
-      ))}
-    </div>
-  );
+  const {toasts} = useWorkdeck();
+  return <ToastStack items={toasts} corner={projectSpace}/>;
 }
 
 export function CornerToast({message}:{message:string}) {
@@ -19,17 +17,31 @@ export function CornerToast({message}:{message:string}) {
     const timer=window.setTimeout(()=>setVisible(false),6500);
     return ()=>window.clearTimeout(timer);
   },[]);
-  if(!visible)return null;
-  return <div className="qd-toasts is-project-space" role="status" aria-live="polite">
-    <ToastLine tone="info" message={message} dismissible/>
+  return <ToastStack items={visible ? [{id: 0, tone:'info', message}] : []} corner/>;
+}
+
+function ToastStack({items, corner}: {items: Notice[]; corner: boolean}) {
+  const reduced = useReducedEffects();
+  const [dismissed, setDismissed] = useState<number[]>([]);
+  const visible = items.filter(item => !dismissed.includes(item.id));
+  return <div className={'qd-toasts'+(corner?' is-project-space':'')} role="status" aria-live="polite">
+    <AnimatePresence>
+      {visible.map(item => <ToastLine key={item.id} item={item} reduced={reduced}
+        close={corner ? () => setDismissed(ids => [...ids.filter(id => items.some(t => t.id === id)), item.id]) : undefined}/>)}
+    </AnimatePresence>
   </div>;
 }
 
-function ToastLine({tone,message,dismissible}:{tone:'error'|'info';message:string;dismissible:boolean}) {
-  const [closed,setClosed]=useState(false);
-  if(closed)return null;
-  return <div className={'qd-toast tone-'+tone}>
-    <Icon name={tone==='error'?'alert':'check'} size={16}/><span>{message}</span>
-    {dismissible && <button data-qd-dismiss type="button" aria-label="关闭提示" onClick={()=>setClosed(true)}><Icon name="close" size={14}/></button>}
-  </div>;
+function ToastLine({item, reduced, close}: {item: Notice; reduced: boolean; close?: () => void}) {
+  const present = useIsPresent();
+  return <motion.div className={'qd-toast tone-'+item.tone}
+    inert={!present} aria-hidden={!present || undefined}
+    layout={reduced ? false : 'position'}
+    initial={reduced ? false : {opacity:0, y:9, scale:.98}}
+    animate={{opacity:1, y:0, scale:1}}
+    exit={{opacity:0, y:reduced ? 0 : -5, transition:{duration:reduced ? 0 : .13}}}
+    transition={{duration:reduced ? 0 : .22, ease:[.18,.8,.27,1]}}>
+    <Icon name={item.tone==='error'?'alert':'check'} size={16}/><span>{item.message}</span>
+    {close && <button data-qd-dismiss type="button" aria-label="关闭提示" onClick={close}><Icon name="close" size={14}/></button>}
+  </motion.div>;
 }

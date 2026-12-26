@@ -21,6 +21,12 @@ export function ModalDialog({
   useLayoutEffect(() => {
     const dialog = ref.current!;
     const opener = document.activeElement;
+    if (opener instanceof HTMLElement && opener !== document.body) {
+      const {left, top, width, height} = opener.getBoundingClientRect();
+      const origin = (value: number) => Math.round(Math.min(.95, Math.max(.05, value)) * 100) + '%';
+      if (width && height) dialog.style.setProperty('--qd-dialog-origin',
+        origin((left + width / 2) / innerWidth) + ' ' + origin((top + height / 2) / innerHeight));
+    }
     dialog.showModal();
     if (focusSelector.current) dialog.querySelector<HTMLElement>(focusSelector.current)?.focus({ preventScroll: true });
     return () => {

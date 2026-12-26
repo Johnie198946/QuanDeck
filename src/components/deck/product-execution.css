@@ -78,6 +78,14 @@
 .qd-product-monitor-attention > details { padding:14px 22px; border-top:1px solid var(--qd-line-soft); }
 .qd-monitor-clear { min-height:190px; display:grid; place-content:center; justify-items:center; gap:14px; text-align:center; padding:20px; }
 .qd-monitor-clear > svg { color:var(--qd-run); }
+@media (prefers-reduced-motion: no-preference) {
+  html:not([data-motion=reduced]) .qd-monitor-clear > svg {
+    & circle { stroke-dasharray: 54; animation: qd-monitor-circle 360ms var(--qd-arrive); }
+    & path { stroke-dasharray: 12; animation: qd-monitor-tick 215ms 140ms var(--qd-arrive) backwards; }
+  }
+  @keyframes qd-monitor-circle { from { stroke-dashoffset: 54; } }
+  @keyframes qd-monitor-tick { from { stroke-dashoffset: 12; } }
+}
 .qd-monitor-roster ul { display:grid; gap:6px; }
 .qd-monitor-roster li > button { display:flex; width:100%; align-items:center; gap:10px; text-align:left; border-radius:var(--qd-r); padding:8px; }
 .qd-monitor-roster li > button:hover { background:var(--qd-inset); }
