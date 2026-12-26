@@ -47,3 +47,6 @@ __pycache__/
 *.db
 *.db-*
 *.har
+*.qdkey
+*.wrapped
+.ruff_cache/

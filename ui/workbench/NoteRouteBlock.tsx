@@ -1,3 +1,4 @@
+import { sessionValues } from '../../src/integration/protectedStorage';
 import {queueUnownedNoteFiles} from '../../src/data/noteArtworkFiles';
 import {useEffect,useLayoutEffect,useRef,useState} from 'react';
 import {Icon} from '../../src/components/ui/Icon';
@@ -21,7 +22,7 @@ type Row={id:string;place?:AtlasStop;mode:AtlasMode;service?:string;query?:strin
 type Draft={version:string;rows:Row[];picker?:string};
 function recoverDraft(key:string,version:string):Draft|undefined {
   try {
-    const value=JSON.parse(sessionStorage.getItem(key) || 'null');
+    const value=JSON.parse(sessionValues.getItem(key) || 'null');
     if(value?.version===version && Array.isArray(value.rows) && value.rows.length>=2 &&
       new Set(value.rows.map((row:Row)=>row.id)).size===value.rows.length &&
       value.rows.every((row:Row)=>typeof row.id==='string' && Object.prototype.hasOwnProperty.call(atlasModeNames,row.mode) &&
@@ -74,7 +75,7 @@ export function NoteRouteBlock({noteId,blockId,versionId,title,onSave,onRemove}:
   useLayoutEffect(()=>{
     if(!editing || lock.current)return;
     const draft:Draft={version:versionId ?? '',rows,picker:picker?.id};
-    try{sessionStorage.setItem(draftKey,JSON.stringify(draft));}catch{/* The live draft remains editable. */}
+    try{sessionValues.setItem(draftKey,JSON.stringify(draft));}catch{/* The live draft remains editable. */}
   },[draftKey,editing,versionId,rows,picker]);
   function cancel(){
     clearDraft(draftKey);

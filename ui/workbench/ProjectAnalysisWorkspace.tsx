@@ -1,3 +1,4 @@
+import { sessionValues } from '../../src/integration/protectedStorage';
 import {collectMapPhoto} from '../../src/data/maps/tripCoverPhotos';
 import {flushSync} from 'react-dom';
 import {ProjectCollectionDrawer,type CollectedReply} from './ProjectCollectionDrawer';
@@ -113,7 +114,7 @@ export function ProjectAnalysisWorkspace({projectId, onBack, renderEditor, onOpe
 
   function updateBrief(value:Brief) {
     setBrief(value);
-    try{sessionStorage.setItem(storageKey,JSON.stringify(value));}catch{/* Still editable in memory. */}
+    try{sessionValues.setItem(storageKey,JSON.stringify(value));}catch{/* Still editable in memory. */}
   }
   const closeOutput=()=>{run.current++;void abort.current?.stop().catch(()=>{});setScreen('write');setError('');setText('');full.current='';evidence.current=undefined;};
   const [stopping,setStopping]=useState(false);

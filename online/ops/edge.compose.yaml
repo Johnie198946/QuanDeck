@@ -1,0 +1,95 @@
+# Compose 2.24.4+. Apply after the existing platform compose file.
+# The online runtime reuses an offline Python image, never the API's secrets,
+# dependencies, auth database, vault, host network or storage mounts.
+services:
+  taskboard:
+    profiles: [retired]
+  workflow-worker:
+    profiles: [retired]
+  planning-worker:
+    profiles: [retired]
+  agent-evaluation-worker:
+    profiles: [retired]
+  api:
+    command: ["uvicorn","--app-dir","/app","qd_knowledge:app","--host","0.0.0.0","--port","8000","--no-access-log","--no-server-header"]
+    env_file: [ "${QD_ROOT:-/opt/quandeck/current}/release.env" ]
+    volumes:
+      - ${QD_ROOT:-/opt/quandeck/current}/online/ops/knowledge_app.py:/app/qd_knowledge.py:ro
+    environment:
+      LEGACY_AGENT_SCHEDULE_ALLOWLIST: ""
+      PUBLICATION_AI_TOOLKIT_SCHEDULE_ID: ""
+      DEV_LOGIN_ENABLED: "false"
+      DEV_LOGIN_CODE: ""
+      DEV_LOGIN_PHONE: ""
+      DEV_LOGIN_USERNAME: ""
+      DEV_LOGIN_USER_ID: ""
+      DEV_LOGIN_ALLOWED_IP: ""
+      DEV_LOGIN_EXPIRES_AT: ""
+      TRAVEL_TEST_UNLIMITED_EXECUTION_IDS: ""
+      UVICORN_ACCESS_LOG: "false"
+  frontend:
+    depends_on: !override
+      api:
+        condition: service_healthy
+      quandeck:
+        condition: service_healthy
+    entrypoint: ["nginx","-g","daemon off;"]
+    command: []
+    networks: [default, qd_private]
+    ports: !override
+      - "80:80"
+      - "443:443"
+      - "127.0.0.1:9081:9081"
+    volumes:
+      - ${QD_ROOT:-/opt/quandeck/current}/online/ops/nginx.conf:/etc/nginx/nginx.conf:ro
+      - ${QD_ROOT:-/opt/quandeck/current}/online/web:/srv/portal:ro
+    healthcheck:
+      test: ["CMD","wget","--no-check-certificate","-q","-O","/dev/null","https://127.0.0.1:9081/"]
+      interval: 15s
+      timeout: 4s
+      retries: 3
+  quandeck:
+    image: ai-lab-platform-api:offline
+    pull_policy: never
+    user: "10001:10001"
+    working_dir: /srv
+    entrypoint: ["python","-I","-B","-m","uvicorn"]
+    command:
+      - "--app-dir"
+      - "/srv"
+      - "online.service:app"
+      - "--host"
+      - "0.0.0.0"
+      - "--port"
+      - "8100"
+      - "--no-access-log"
+      - "--no-proxy-headers"
+      - "--no-server-header"
+      - "--limit-concurrency"
+      - "24"
+    restart: unless-stopped
+    env_file: [ "${QD_ROOT:-/opt/quandeck/current}/release.env" ]
+    networks: [qd_private]
+    volumes:
+      - ${QD_ROOT:-/opt/quandeck/current}/online:/srv/online:ro
+      - ${QD_STATE:-/opt/quandeck/state}:/state:rw
+    tmpfs:
+      - /tmp:rw,noexec,nosuid,nodev,size=16m,uid=10001,gid=10001
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    pids_limit: 64
+    cpus: 1
+    mem_limit: 512m
+    logging:
+      driver: json-file
+      options: { max-size: "4m", max-file: "2" }
+    healthcheck:
+      test: ["CMD","python","-I","-c","import urllib.request as u; u.urlopen('http://127.0.0.1:8100/quandeck/v1/health', timeout=3).read()"]
+      interval: 10s
+      timeout: 4s
+      retries: 4
+      start_period: 15s
+networks:
+  qd_private:
+    internal: true

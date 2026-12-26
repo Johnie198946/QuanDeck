@@ -1,3 +1,4 @@
+import { localValues } from '../../integration/protectedStorage';
 import {atlasFileIds} from '../../data/maps/routeAtlasTypes';
 import type { OutputAttachment } from '../../data/types';
 import { hashText } from '../../data/contentHash';
@@ -58,7 +59,7 @@ export interface DraftSession {
 const sessions = new Map<string, DraftSession>();
 const parseDraft = (key: string): Draft | undefined => {
   try {
-    const raw = localStorage.getItem(key);
+    const raw = localValues.getItem(key);
     const draft = raw && JSON.parse(raw) as Draft;
     return draft && typeof draft.title === 'string' && typeof draft.body === 'string' && Array.isArray(draft.incoming) ? draft : undefined;
   } catch { return; }
@@ -144,7 +145,7 @@ function writeScratch(session: DraftSession) {
   try {
     if (session.view.dirty) {
       const { title, body, tableSizes, routeCards, incoming, baseRevision, editedAt, base, inherited, editVisit } = session.view;
-      localStorage.setItem(session.scratchKey, JSON.stringify({ title, body: withoutPendingFiles(body), tableSizes, routeCards, incoming, baseRevision, editedAt, base, inherited, editVisit }));
+      localValues.setItem(session.scratchKey, JSON.stringify({ title, body: withoutPendingFiles(body), tableSizes, routeCards, incoming, baseRevision, editedAt, base, inherited, editVisit }));
     } else {
       localStorage.removeItem(session.scratchKey);
       for (const { key, draft } of scratchEntries(session.noteId)) {

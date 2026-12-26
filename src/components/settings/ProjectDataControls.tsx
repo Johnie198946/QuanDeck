@@ -16,7 +16,7 @@ export function ProjectDataControls() {
   return <div className="qd-project-data" aria-busy={busy}>
     <h3>{snap.project.name}</h3>
     <div className="qd-setting-row"><div><strong>项目记忆</strong><p>项目背景、已定结论、任务交接与下一步</p></div><ProjectMemoryButton snapshot={snap} /></div>
-    {host?.exportProject&&<div className="qd-setting-row"><div><strong>更新本机交接文件</strong><p>新会话可以直接阅读当前项目记忆</p></div><button className="qd-btn ghost" disabled={busy} onClick={()=>void run(async()=>{await host.exportProject!(snap.project.id);setMessage('项目记忆已导出，后台自动维护');})}>导出</button></div>}
+    {host?.exportProject&&<div className="qd-setting-row"><div><strong>导出交接文件</strong><p>在项目文件夹生成可直接阅读的明文副本</p></div><button className="qd-btn ghost" disabled={busy} onClick={()=>void run(async()=>{await host.exportProject!(snap.project.id);setMessage('已导出当前项目记忆副本');})}>导出</button></div>}
     <div className="qd-setting-row"><div><strong>批量修订任务</strong><p>导出后仅修改目标和验收条件，再预览采用</p></div><button className="qd-btn ghost" disabled={busy} onClick={()=>void run(async()=>{
       const path=await saveProjectDocument({projectId:snap.project.id,title:'QuanDeck-'+snap.project.name+'-revisions',format:'json',text:await api.exportTaskRevisions(snap.project.id)});
       if(path)setMessage('已保存到 '+path);

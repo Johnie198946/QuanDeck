@@ -1,3 +1,4 @@
+import {localValues} from '../../integration/protectedStorage';
 import {desktopHost} from '../../integration/desktop';
 import {readGoogleNoteGuide} from '../../integration/googlePlacesFrame';
 import {routeStops,type GoogleNotePoint,type PlaceGuide} from '../noteMap';
@@ -41,7 +42,7 @@ const reusable=(photo:TripCoverPhoto)=>/^https:\/\/(?:upload|thumb)\.wikimedia\.
 function restore() {
   if(restored)return; restored=true;
   try {
-    const saved=JSON.parse(localStorage.getItem(prefix)||'[]') as [string,{photos:TripCoverPhoto[];until:number}][];
+    const saved=JSON.parse(localValues.getItem(prefix)||'[]') as [string,{photos:TripCoverPhoto[];until:number}][];
     for(const [key,value] of saved)if(value.until>Date.now()&&value.photos.every(p=>reusable(p)&&photographUrl(p.url)))cache.set(key,value);
   }catch{/* External storage may be unavailable. */}
 }
@@ -51,7 +52,7 @@ function remember() {
       const durable=photos.filter(reusable);
       return durable.length&&until>Date.now()?[[key,{photos:durable,until}]]:[];
     });
-    localStorage.setItem(prefix,JSON.stringify(saved.slice(-250)));
+    localValues.setItem(prefix,JSON.stringify(saved.slice(-250)));
   }catch{/* The in-memory collector still serves the open workspace. */}
 }
 export const subscribeTripPhotos=(notify:()=>void)=>{listeners.add(notify);return ()=>{listeners.delete(notify);};};

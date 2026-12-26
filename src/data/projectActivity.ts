@@ -1,3 +1,4 @@
+import {serviceUrl} from '../integration/serviceUrl';
 import { visibleWork } from './projections/visibleWork';
 import { referenceCorrectionRunning } from './resultReferenceRepair';
 import { partialDeliveryRound } from './partialDelivery';
@@ -168,9 +169,9 @@ export interface ProjectActivityBackend {
 }
 export function createHttpActivityBackend(baseUrl: string): ProjectActivityBackend {
   return { async getActivity(projectId, signal) {
-    const url = new URL(`${baseUrl.replace(/\/$/, "")}/v1/activity`, typeof location === "undefined" ? "http://localhost" : location.origin);
+    const url = new URL(`${serviceUrl(baseUrl)}/v1/activity`, typeof location === "undefined" ? "http://localhost" : location.origin);
     url.searchParams.set("projectId", projectId);
-    const response = await fetch(url, { signal, credentials: "include", headers: { Accept: "application/json" } });
+    const response = await fetch(url, { signal, credentials: "include", redirect:"error", cache:"no-store", referrerPolicy:"no-referrer", headers: { Accept: "application/json" } });
     if (!response.ok) throw new Error(`项目状态暂不可用（${response.status}）`);
     const value = await response.json() as ProjectActivity;
     if (value.projectId !== projectId || !Array.isArray(value.groups) || !Array.isArray(value.entries) || !value.counts || !Object.values(value.counts).every(n => Number.isInteger(n) && n >= 0)) throw new Error("项目状态响应格式不正确");

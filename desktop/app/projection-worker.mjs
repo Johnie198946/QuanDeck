@@ -1,14 +1,14 @@
 import { Worker, isMainThread, parentPort, workerData } from 'node:worker_threads';
-import { DatabaseSync } from 'node:sqlite';
+import {openWorkspace} from './workspace-database.mjs';
 import { prepareProjectionFiles, storageDigest } from './storage-maintenance.mjs';
 
 if (!isMainThread && workerData?.job === 'project-memory') {
   const { exportCollaboration } = await import('./workdeck-core.mjs');
   function readProject(project) {
-    const db = new DatabaseSync(workerData.file, {readOnly:true});
+    const db = openWorkspace(workerData.file, new Map(workerData.keys.map(([id,key])=>[id,Buffer.from(key)])), {readOnly:true});
     try {
       db.exec('PRAGMA busy_timeout=5000');
-      return db.prepare('SELECT value,revision FROM project_documents WHERE project=?').get(project);
+      return db.prepare('SELECT value,revision FROM readable_project_documents WHERE project=?').get(project);
     } finally {
       db.close();
     }
@@ -30,7 +30,7 @@ if (!isMainThread && workerData?.job === 'project-memory') {
   });
 }
 
-export function createProjectionPreparer(file) {
+export function createProjectionPreparer(file, keys = new Map()) {
   let current, timer, sequence = 0;
   const pending = new Map();
   function idle() {
@@ -44,7 +44,7 @@ export function createProjectionPreparer(file) {
     timer.unref();
   }
   function start() {
-    const worker = new Worker(new URL(import.meta.url), {workerData:{job:'project-memory', file}, execArgv:[]});
+    const worker = new Worker(new URL(import.meta.url), {workerData:{job:'project-memory', file, keys:[...keys]}, execArgv:[]});
     current = worker;
     const failed = error => {
       if (current !== worker) return;

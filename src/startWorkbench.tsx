@@ -1,3 +1,4 @@
+import { localValues, protectLegacyDrafts } from './integration/protectedStorage';
 import React from "react";
 import ReactDOM from "react-dom/client";
 import App from "./App";
@@ -26,13 +27,14 @@ export async function startWorkbench(applyMotion: () => void) {
   const host = desktopHost();
   if (host) {
     const keys = ['quandeck.projects.v1', 'quandeck.configured-agents.v1', 'quandeck.preferences.v1'];
-    const values = await host.bootstrap(Object.fromEntries(keys.map(key => [key, localStorage.getItem(key)])));
+    const values = await host.bootstrap(Object.fromEntries(keys.map(key => [key, localValues.getItem(key)])));
     // A successful desktop bootstrap has imported legacy browser data into the
     // authoritative backend. Never mirror the whole project archive in each window.
     for (const [key, value] of Object.entries(values)) {
       if (key === 'quandeck.projects.v1' || value === null) localStorage.removeItem(key);
-      else localStorage.setItem(key, value);
+      else localValues.setItem(key, value);
     }
+    protectLegacyDrafts();
     saveGatewaySettings(await host.getConnection());
     host.onStorageError(message => window.dispatchEvent(new CustomEvent('quandeck:storage-error', { detail: message })));
   }

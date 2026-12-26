@@ -1,3 +1,4 @@
+import { localValues } from '../integration/protectedStorage';
 import { useEffect, useState } from 'react';
 import { desktopHost } from '../integration/desktop';
 const key = 'quandeck.preferences.v1';
@@ -5,12 +6,12 @@ export type LogDensity = 'brief'|'standard'|'detailed';
 export interface Preferences { pinnedOutcomes?:string[]; name: string; compact: boolean; reduceMotion: boolean; logDensity: LogDensity; notifications: boolean; avatar?: string; alertImportant?: boolean; alertExceptions?: boolean; alertStalled?: boolean }
 const defaults: Preferences = { name: '我的工作台', compact: false, reduceMotion: false, logDensity:'brief', notifications:true };
 export function readPreferences(): Preferences {
-  try { const value={ ...defaults, ...JSON.parse(localStorage.getItem(key) || '{}') };if(!Array.isArray(value.pinnedOutcomes))delete value.pinnedOutcomes; if(!['brief','standard','detailed'].includes(value.logDensity))value.logDensity='brief'; if(typeof value.avatar !== 'string' || !/^data:image\/jpeg;base64,[a-zA-Z0-9+/=]+$/.test(value.avatar) || value.avatar.length > 150_000) delete value.avatar; return value; } catch { return defaults; }
+  try { const value={ ...defaults, ...JSON.parse(localValues.getItem(key) || '{}') };if(!Array.isArray(value.pinnedOutcomes))delete value.pinnedOutcomes; if(!['brief','standard','detailed'].includes(value.logDensity))value.logDensity='brief'; if(typeof value.avatar !== 'string' || !/^data:image\/jpeg;base64,[a-zA-Z0-9+/=]+$/.test(value.avatar) || value.avatar.length > 150_000) delete value.avatar; return value; } catch { return defaults; }
 }
 /** Confirm a reviewed change against the latest settings, including across desktop windows. */
 export async function saveReviewedPreferences(patch:Partial<Preferences>, expected:Partial<Preferences>){
   const apply=async()=>{
-    const raw=localStorage.getItem(key)??'{}', current=readPreferences();
+    const raw=localValues.getItem(key)??'{}', current=readPreferences();
     const conflict=()=>Error('设置已在别处更新，请重新核对。');
     for(const k of Object.keys(expected) as (keyof Preferences)[]){
       if(JSON.stringify(current[k])!==JSON.stringify(expected[k]))throw conflict();
@@ -20,8 +21,8 @@ export async function saveReviewedPreferences(patch:Partial<Preferences>, expect
     if(host?.comparePreference){
       if(!await host.comparePreference(key,raw,value))throw conflict();
     }else if(host)await host.savePreference(key,value);
-    if((localStorage.getItem(key)??'{}')!==raw)throw conflict();
-    localStorage.setItem(key,value);
+    if((localValues.getItem(key)??'{}')!==raw)throw conflict();
+    localValues.setItem(key,value);
     window.dispatchEvent(new Event('quandeck:preferences'));
   };
   if(globalThis.navigator?.locks)return navigator.locks.request(key,apply);
@@ -41,7 +42,7 @@ export function usePreferences() {
   }, [preferences]);
   function update(patch: Partial<Preferences>) {
     const next = { ...readPreferences(), ...patch };
-    localStorage.setItem(key, JSON.stringify(next));
+    localValues.setItem(key, JSON.stringify(next));
     void desktopHost()?.savePreference(key, JSON.stringify(next)).catch(error => window.dispatchEvent(new CustomEvent('quandeck:storage-error', { detail: error instanceof Error ? error.message : '设置未保存到本地文件' })));
     setPreferences(next);
     window.dispatchEvent(new Event('quandeck:preferences'));

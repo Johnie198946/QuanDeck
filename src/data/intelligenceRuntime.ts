@@ -1,3 +1,4 @@
+import { localValues } from '../integration/protectedStorage';
 import { createUsageAccounting, recordUsageReceipt } from './usageAccounting';
 import type { LocalWorkdeckDataSource } from './repository';
 import type { Snapshot } from './types';
@@ -8,7 +9,7 @@ import { beginIntelligenceJob, requestTaskTitleIn, finishTaskTitleJob, ensureInt
 
 export function systemConnection(snapshot: Snapshot): SystemConnection {
   let configured: unknown;
-  try { configured = JSON.parse(globalThis.localStorage?.getItem('quandeck.configured-agents.v1') ?? '[]'); } catch { throw new Error('SYSTEM_CONNECTION_MISSING：用户 Agent 配置无法读取，原文已保留'); }
+  try { configured = JSON.parse(localValues.getItem('quandeck.configured-agents.v1') ?? '[]'); } catch { throw new Error('SYSTEM_CONNECTION_MISSING：用户 Agent 配置无法读取，原文已保留'); }
   const agent = firstSystemAgent(snapshot, configured), first = Array.isArray(configured) ? configured[0] : undefined;
   if (!agent || !first || typeof first.connectionId !== 'string' || !first.connectionId || !['codex','claude','dsh','cursor','opencode'].includes(first.tool)) throw new Error('SYSTEM_CONNECTION_MISSING：请先连接用户 Agent 列表第一项；不会改用默认或第二项，原文已保留');
   // The trusted driver resolves this exact configured connection, then creates an isolated empty cwd.

@@ -1,3 +1,4 @@
+import { sessionValues } from '../../integration/protectedStorage';
 import {useLayoutEffect,useMemo,useRef,useState,type ReactNode} from 'react';
 import {hashText} from '../../data/contentHash';
 import {Icon} from '../ui/Icon';
@@ -17,12 +18,12 @@ export function ReceiptTextEdit({noteId,receiptId,original,working,children}:{
   const key=useMemo(()=>children&&'quandeck.receipt-edit.'+hashText(JSON.stringify([noteId,receiptId,original,working])),
     [!!children,noteId,receiptId,original,working]);
   function pending(){
-    if(key)try{return sessionStorage.getItem(key)??undefined;}catch{ /* Keep live edits in memory. */ }
+    if(key)try{return sessionValues.getItem(key)??undefined;}catch{ /* Keep live edits in memory. */ }
   }
   function remember(value?:string){
     if(key)try{
       if(value===undefined||value===(working??original))sessionStorage.removeItem(key);
-      else sessionStorage.setItem(key,value);
+      else sessionValues.setItem(key,value);
     }catch{ /* Editing and explicit save still work without web storage. */ }
   }
   useLayoutEffect(()=>{

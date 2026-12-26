@@ -1,0 +1,88 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="referrer" content="no-referrer">
+  <meta name="color-scheme" content="light">
+  <title>QuanDeck 知识库</title>
+  <link rel="stylesheet" href="/portal.css">
+  <script src="/portal.js" defer></script>
+</head>
+<body>
+  <header class="mast">
+    <div class="brand">
+      <svg width="27" height="27" viewBox="0 0 28 28" fill="none" aria-hidden="true">
+        <rect width="28" height="28" rx="7" fill="currentColor"/>
+        <path d="M5 7.5q5-.6 9 2 4-2.6 9-2v12q-5-.7-9 2-4-2.7-9-2zM14 10v11" stroke="#fff" stroke-width="1.6" stroke-linejoin="round"/>
+      </svg>
+      QuanDeck <span>知识库</span>
+    </div>
+    <button type="button" id="exit" hidden>退出登录</button>
+  </header>
+  <main>
+    <section id="signin" class="access" aria-labelledby="welcome">
+      <div class="cover" aria-hidden="true">
+        <svg viewBox="0 0 360 288" fill="none">
+          <path d="M14 205 173 130 345 200 183 280Z" fill="#d9e4ed"/>
+          <path d="M22 157 171 89 328 153V201L179 270 22 205Z" fill="#203e58"/>
+          <path d="M179 219 327 155V198L179 263Z" fill="#f8f5ed"/>
+          <path d="M192 225 318 170M192 232 318 177M192 239 318 184M192 246 318 191" stroke="#cbd1ce" stroke-width="1.5"/>
+          <path d="M22 157 174 90 329 151 180 222Z" fill="#345675"/>
+          <path d="m43 153 137 56 140-66-136-55Z" fill="#e4ebf5" stroke="#77899c" stroke-width="2"/>
+          <path d="M43 150V122L183 59 320 112V142L180 207Z" fill="#c0d1df"/>
+          <path d="M180 175 320 110V142L180 207Z" fill="#fafbfa"/>
+          <path d="M184 185 311 126M184 191 311 132M184 197 311 138" stroke="#c6d6de"/>
+          <path d="M43 121 183 57 320 111 180 177Z" fill="#e5eff7"/>
+          <path d="M217 172 240 161V193L229 190 217 204Z" fill="#e58952"/>
+          <path d="M49 102 175 156 301 96V108L175 169 49 115Z" fill="#183fae"/>
+          <path d="M52 102 176 157 299 96 179 47Z" fill="#2458ce"/>
+          <path d="M59 98V80Q132 94 175 148L291 92V74L179 30Z" fill="#ebf2ff"/>
+          <path d="M175 148Q133 101 59 82L172 29Q245 42 282 90Z" fill="#fff"/>
+          <path d="M175 148Q222 90 292 76L180 22Q107 46 67 95Z" fill="#e7eff9"/>
+          <path d="M175 148Q165 95 85 53L185 9Q251 34 282 91Z" fill="#fff"/>
+          <path d="M175 148 282 91M123 60 202 25M135 69 215 33M146 78 226 42M155 87 236 50" stroke="#adc3d7" stroke-width="2" stroke-linecap="round"/>
+          <path d="m42 184 26 11m7 3 39 16" stroke="#f8f5ed" stroke-width="3" stroke-linecap="round"/>
+        </svg>
+      </div>
+      <div class="credentials">
+        <h1 id="welcome">登录知识库</h1>
+        <p>使用已有账号的手机号，查找和阅读已授权的资料。</p>
+        <form id="login" method="post" autocomplete="off">
+          <label for="phone">中国大陆手机号</label>
+          <div class="field"><span>+86</span><input id="phone" type="tel" inputmode="numeric" placeholder="11 位手机号" pattern="1[3-9][0-9]{9}" maxlength="11" required></div>
+          <label for="code">短信验证码</label>
+          <div class="field"><input id="code" type="text" inputmode="numeric" autocomplete="one-time-code" placeholder="6 位验证码" maxlength="6" pattern="[0-9]{6}" required><button type="button" id="send">获取验证码</button></div>
+          <button class="primary wide" type="submit">登录</button>
+        </form>
+        <p class="small">首次登录可能创建账号。请阅读<button type="button" class="inline" id="agreement">服务协议</button>。</p>
+      </div>
+    </section>
+    <section id="pending" hidden>
+      <h1>阅读服务协议</h1>
+      <p>确认协议后可继续访问知识库。</p>
+      <button type="button" id="review">查看并确认</button>
+    </section>
+    <section id="library" hidden aria-labelledby="catalog">
+      <h1 id="catalog">查找资料</h1>
+      <form id="search" method="post" role="search">
+        <div class="field"><input type="search" id="query" aria-label="搜索知识库" autocomplete="off" maxlength="96" required placeholder="输入标题、关键词或实体名称"></div>
+        <button type="submit" class="primary">搜索</button>
+      </form>
+      <div class="tools"><h2 id="summary" tabindex="-1">知识库目录</h2><button id="all" type="button">查看目录</button></div>
+      <ol id="results"></ol>
+      <button type="button" id="more" hidden>显示更多</button>
+    </section>
+    <p role="status" aria-live="polite" id="message"></p>
+    <noscript>请启用 JavaScript 后登录。此页面不加载第三方脚本。</noscript>
+  </main>
+  <dialog id="document" aria-labelledby="heading">
+    <div class="tools"><h2 id="heading"></h2><button type="button" id="close" autofocus>关闭</button></div>
+    <article id="body" tabindex="0" aria-labelledby="heading"></article>
+    <div id="confirm" hidden>
+      <label><input type="checkbox" id="consent"> 我已阅读并同意上述协议</label>
+      <button type="button" class="primary" id="accept" disabled>确认并继续</button>
+    </div>
+  </dialog>
+</body>
+</html>

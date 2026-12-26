@@ -209,7 +209,7 @@ export function AgentConnectionSetup({ onClose, initialConfig, initialCustom = f
   const javascriptEntry = /\.[cm]?js$/i.test(binary.trim());
   const pickExecutable = async (node = false) => { try { const chosen = await host?.chooseExecutable(); if (chosen) { invalidate(); node ? setNodePath(chosen) : setBinary(chosen); } } catch { setError("无法打开文件选择器，请手动填写文件的完整路径。"); } };
   const binaryAbsolute = os === "windows" ? /^[a-zA-Z]:[\\/]|^\\\\/.test(binary.trim()) : binary.trim().startsWith("/");
-  const canTest = (!custom || !!displayName.trim() && binaryAbsolute) && !shellEntry && !nodeShell && absolutePath && !!settings.token.trim();
+  const canTest = (!custom || !!displayName.trim() && binaryAbsolute) && !shellEntry && !nodeShell && absolutePath && (settings.native || !!settings.token.trim());
 
   return createPortal(<dialog ref={dialog} className="qd-connection-dialog" aria-labelledby="qd-connect-title" onCancel={(e) => { e.preventDefault(); onClose(); }}>
     <header><div><h2 id="qd-connect-title">配置应用 Agent</h2><p>本机配置一次，所有项目共用。修改后对新执行与新讨论生效，进行中的会话保留原连接。</p></div><button data-qd-dismiss type="button" className="qd-icon-btn" aria-label="关闭连接设置" onClick={onClose}><Icon name="close" size={18} /></button></header>
@@ -236,8 +236,8 @@ export function AgentConnectionSetup({ onClose, initialConfig, initialCustom = f
               <p className="qd-connection-note">使用 DSH SDK 的默认设置试发一条简短消息。收到回复后自动保存，所有项目共用。</p>
               <button type="button" className="qd-btn primary" disabled={!!pending || !canTest} onClick={() => void test(undefined, true)}>{pending === "test" ? "正在测试连接…" : pending === "save" ? "正在保存…" : "一键连接并测试"}</button>
             </section>}
-            {!quickDsh && <section><h3>连接这台电脑</h3>{host ? <p className="qd-connection-note">桌面版自动启动本地服务，配对信息由应用管理。</p> : <><details className="qd-connection-help"><summary>网页版如何启动本地服务？</summary><p>在 QuanDeck 源码目录打开终端，运行下面的命令并保持窗口开启。将终端显示的配对码填入此处。</p><CopyCommand command="pnpm bridge" /></details><label>服务地址<input value={settings.baseUrl} onChange={(e) => { invalidate(); setTools([]); setSettings({ ...settings, baseUrl: e.target.value }); }} placeholder="http://127.0.0.1:4175" /></label><label>配对码<input type="password" autoComplete="off" spellCheck={false} value={settings.token} onChange={(e) => { invalidate(); setTools([]); setSettings({ ...settings, token: e.target.value }); }} placeholder="粘贴本次启动的配对码" /></label></>}
-              <button type="button" className="qd-btn" onClick={() => void detect()} disabled={!!pending || !settings.token.trim()}>{pending === "detect" || pending === "host" ? "正在检测…" : "检测本机工具"}</button>
+            {!quickDsh && <section><h3>连接这台电脑</h3>{host ? <p className="qd-connection-note">桌面版直接连接本机工具，无需填写配对码。</p> : <><details className="qd-connection-help"><summary>网页版如何启动本地服务？</summary><p>在 QuanDeck 源码目录打开终端，运行下面的命令并保持窗口开启。将终端显示的配对码填入此处。</p><CopyCommand command="pnpm bridge" /></details><label>服务地址<input value={settings.baseUrl} onChange={(e) => { invalidate(); setTools([]); setSettings({ ...settings, baseUrl: e.target.value }); }} placeholder="http://127.0.0.1:4175" /></label><label>配对码<input type="password" autoComplete="off" spellCheck={false} value={settings.token} onChange={(e) => { invalidate(); setTools([]); setSettings({ ...settings, token: e.target.value }); }} placeholder="粘贴本次启动的配对码" /></label></>}
+              <button type="button" className="qd-btn" onClick={() => void detect()} disabled={!!pending || (!settings.native && !settings.token.trim())}>{pending === "detect" || pending === "host" ? "正在检测…" : "检测本机工具"}</button>
               {selected && <p className="qd-detection-status" role="status"><Icon name={selected.installed ? "check-circle" : "alert"} size={15} />{selected.installed ? guideId === 'codex' ? '自动检测到 ' + codexProgramLabel(selected.binary, selected.version) : `${guide.name} 已安装${selected.version ? ` · ${selected.version}` : ""}` : `未识别到可用的 ${guide.name} 程序`}</p>}
               {selected && !selected.installed && <p className="qd-connection-note">{selected.note} {guideId === "dsh" && <>如果使用企业 Web 界面，请选择上方“企业 Web 版”。</>}</p>}
             </section>}
@@ -271,6 +271,6 @@ export function AgentConnectionSetup({ onClose, initialConfig, initialCustom = f
         </div>}
       </div>
     </div>
-    <footer><small>{host ? "应用配置长期保存在这台设备。重新登录或程序位置改变时才需修复。" : "项目配置保留在本机，配对码仅保留在当前标签页。"}</small><div><button data-qd-dismiss type="button" className="qd-btn ghost" onClick={onClose}>关闭</button>{!oneClick && tab === "connect" && !webDsh && (!quickDsh || result) && <button type="button" className="qd-btn primary" disabled={!connectionCanSave(result) || !!pending} onClick={save}>{pending === "save" ? "正在保存…" : "保存配置"}</button>}</div></footer>
+    <footer><small>{host ? "应用配置长期保存在这台设备。重新登录或程序位置改变时才需修复。" : "项目配置保留在本机，配对码会在刷新或关闭页面后失效。"}</small><div><button data-qd-dismiss type="button" className="qd-btn ghost" onClick={onClose}>关闭</button>{!oneClick && tab === "connect" && !webDsh && (!quickDsh || result) && <button type="button" className="qd-btn primary" disabled={!connectionCanSave(result) || !!pending} onClick={save}>{pending === "save" ? "正在保存…" : "保存配置"}</button>}</div></footer>
   </dialog>, document.body);
 }

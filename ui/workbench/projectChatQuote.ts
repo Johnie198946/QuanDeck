@@ -1,3 +1,4 @@
+import { sessionValues } from '../../src/integration/protectedStorage';
 import questionLimits from '../../desktop/app/question-limits.json';
 import type { ChatQuoteSource, ProjectChatQuote } from '../../src/data/projectChatRecords';
 export type { ChatQuoteSource, ProjectChatQuote } from '../../src/data/projectChatRecords';
@@ -8,7 +9,7 @@ export const quoteSourceLabel:Record<ChatQuoteSource,string>={
 
 export function readQuoteDraft(key:string):ProjectChatQuote|undefined {
   try {
-    const q=JSON.parse(sessionStorage.getItem(key) || 'null');
+    const q=JSON.parse(sessionValues.getItem(key) || 'null');
     if(q && typeof q.text==='string' && q.text.trim() && q.text.length<=questionLimits.quoteChars &&
        Object.prototype.hasOwnProperty.call(quoteSourceLabel,q.source) && typeof q.sourceId==='string' &&
        Number.isInteger(q.offset) && typeof q.before==='string' && typeof q.after==='string')return q;

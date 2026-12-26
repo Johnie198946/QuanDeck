@@ -1,10 +1,13 @@
+import {signManifest} from './protected-backup.mjs';
+import {seal,unseal,subkey} from './secure-envelope.mjs';
+import {protectAttachment,inspectProtected,withAttachmentFiles} from './protected-attachments.mjs';
 import { inspectAttachment, publishAttachment } from './attachment-stream.mjs';
 import { readStoredProjectLibrary, readStoredProject, PROJECT_PARTITIONS_FORMAT } from './project-partitions.mjs';
-import { existsSync, mkdirSync, openSync, readFileSync, writeFileSync, fsyncSync, closeSync, renameSync, copyFileSync, readdirSync, lstatSync, rmSync, linkSync, unlinkSync } from 'node:fs';
+import { existsSync, chmodSync, mkdirSync, openSync, readFileSync, writeFileSync, fsyncSync, closeSync, renameSync, copyFileSync, readdirSync, lstatSync, rmSync, linkSync, unlinkSync } from 'node:fs';
 import { open, copyFile, readFile, rm } from 'node:fs/promises';
 import path from 'node:path';
 import { randomUUID, createHash } from 'node:crypto';
-import { DatabaseSync } from 'node:sqlite';
+import {openWorkspace,protectedField,activeMaster} from './workspace-database.mjs';
 import { refreshLegacyProjectViews, createStorageMaintenance, createDurableOutbox, recoverWorkspaceMaintenance, storageDigest, fingerprintFile } from './storage-maintenance.mjs';
 
 const PROJECTS = 'quandeck.projects.v1';
@@ -164,8 +167,8 @@ function migrationCounts(raw) {
 }
 
 /** The application snapshot is canonical; facts are its transactional integrity index. */
-export function createLocalStore(directory) {
-  recoverWorkspaceMaintenance(directory);
+export function createLocalStore(directory, keys = new Map()) {
+  recoverWorkspaceMaintenance(directory, keys);
   mkdirSync(directory, { recursive: true, mode: 0o700 });
   const file = path.join(directory, 'workspace.sqlite'), legacy = path.join(directory, 'workspace.json');
   const isNew = !existsSync(file);
@@ -177,9 +180,9 @@ export function createLocalStore(directory) {
   const openingFile = imported ? `${file}.importing-${randomUUID()}` : file;
   let db, previousSchema = 0, upgradeBackup = null;
   try {
-    db = new DatabaseSync(openingFile);
+    db = openWorkspace(openingFile, keys);
     previousSchema = db.prepare('PRAGMA user_version').get().user_version;
-    if (previousSchema > 3) throw new Error('数据库来自更新版本，请使用对应版本打开');
+    if (previousSchema > 4) throw new Error('数据库来自更新版本，请使用对应版本打开');
     if (previousSchema === 1 || previousSchema === 2) {
       // Keep a consistent rollback database: older builds reject the partitioned schema.
       // VACUUM INTO includes committed pages even if a previous build used a WAL journal.
@@ -199,11 +202,15 @@ export function createLocalStore(directory) {
       );`);
     if (db.prepare('PRAGMA quick_check').get().quick_check !== 'ok') throw new Error('SQLite integrity check failed');
   } catch (error) { db?.close(); throw new Error(`本地数据库无法读取，原文件已保留：${file}`, { cause: error }); }
-  let get = db.prepare('SELECT value FROM documents WHERE key=?');
+  let get = db.prepare('SELECT value FROM readable_documents WHERE key=?');
   const upsertSql = 'INSERT INTO documents(key,value) VALUES(?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value,revision=documents.revision+1';
-  let upsert = db.prepare(upsertSql);
+  const prepareUpsert = () => {
+    const statement = db.prepare(upsertSql);
+    return {run:(key,value)=>statement.run(key,protectedField(db,value,'documents.value',key))};
+  };
+  let upsert = prepareUpsert();
   const library = () => readStoredProjectLibrary(db) ?? {schema:1,activeProjectId:null,projects:{},agents:[],defaultAgent:''};
-  let maintenance = createStorageMaintenance(directory, db, library, factsOf), outbox = createDurableOutbox(db);
+  let maintenance = createStorageMaintenance(directory, db, library, factsOf, keys), outbox = createDurableOutbox(db);
   // Per-project memoization never requires another project's snapshot or history.
   const indexedProjects = new Map();
   const memoByteLimit = 16 * 1024 * 1024;
@@ -222,36 +229,36 @@ export function createLocalStore(directory) {
   }
   function indexFacts(value, projects, memo) {
     const next = factsOf(value, { projects, memo });
-    const rows = [...projects].flatMap(id => db.prepare('SELECT project,collection,id,payload FROM immutable_facts WHERE project=?').all(id));
+    const rows = [...projects].flatMap(id => db.prepare('SELECT project,collection,id,payload FROM readable_immutable_facts WHERE project=?').all(id));
     const existing = new Set();
     for (const row of rows) {
       const key = JSON.stringify([row.project, row.collection, row.id]); existing.add(key);
       if (next.get(key)?.payload !== row.payload) throw new Error(`历史协作记录不可修改或移除：${row.collection}/${row.id}。请追加新版本。`);
     }
-    const bindings = db.prepare("SELECT project,payload FROM immutable_facts WHERE collection='executionLinks'").all()
+    const bindings = db.prepare("SELECT project,payload FROM readable_immutable_facts WHERE collection='executionLinks'").all()
       .map(row => [row.project, JSON.parse(row.payload)]);
     for (const row of next.values()) if (row.collection === 'executionLinks')
       bindings.push([row.project,JSON.parse(row.payload)]);
     validateSourceBindings(bindings);
     const insert = db.prepare('INSERT INTO immutable_facts(project,collection,id,payload,sha256) VALUES(?,?,?,?,?)');
-    for (const [key,row] of next) if (!existing.has(key)) insert.run(row.project,row.collection,row.id,row.payload,digest(row.payload));
+    for (const [key,row] of next) if (!existing.has(key)) insert.run(row.project,row.collection,row.id,protectedField(db,row.payload,'immutable_facts.payload',row.project,row.collection,row.id),digest(row.payload));
     return next;
   }
   function writeProjectChanges({metadata,projectIds,updates,removed=[],expectedRevision}, pendingMemo) {
     if(metadata?.schema!==1||metadata.projects!==undefined||!Array.isArray(metadata.agents)||!Array.isArray(projectIds)||projectIds.some(id=>typeof id!=='string'||!id)||new Set(projectIds).size!==projectIds.length||!updates||typeof updates!=='object'||Array.isArray(updates)||!Array.isArray(removed)||removed.some(id=>typeof id!=='string'||!id))throw Error('项目分区写入格式无效');
-    const current=db.prepare('SELECT value,revision FROM documents WHERE key=?').get(PROJECTS);
+    const current=db.prepare('SELECT value,revision FROM readable_documents WHERE key=?').get(PROJECTS);
     if(expectedRevision!==undefined&&expectedRevision!==(current?.revision??0))throw Error('项目目录已被其他连接更新，请重新读取后重试');
     maintenance.assertNotErased({projects:Object.fromEntries(projectIds.map(id=>[id,{}]))});
     const dataVersion=db.prepare('PRAGMA data_version').get().data_version;
     let changed=false;
     for(const [id,raw]of Object.entries(updates)) {
       if(!projectIds.includes(id)||typeof raw!=='string')throw Error('项目分区标识无效');
-      const prior=db.prepare('SELECT value,revision FROM project_documents WHERE project=?').get(id);
+      const prior=db.prepare('SELECT value,revision FROM readable_project_documents WHERE project=?').get(id);
       if(prior?.value===raw)continue;
       const snapshot=JSON.parse(raw),cached=indexedProjects.get(id);
       const memo=cached?.revision===prior?.revision&&cached?.dataVersion===dataVersion?cached.facts:undefined;
       const facts=indexFacts({schema:1,agents:[],projects:{[id]:snapshot}},new Set([id]),memo);
-      db.prepare('INSERT INTO project_documents(project,value) VALUES(?,?) ON CONFLICT(project) DO UPDATE SET value=excluded.value,revision=project_documents.revision+1').run(id,raw);
+      db.prepare('INSERT INTO project_documents(project,value) VALUES(?,?) ON CONFLICT(project) DO UPDATE SET value=excluded.value,revision=project_documents.revision+1').run(id,protectedField(db,raw,'project_documents.value',id));
       const hash=storageDigest(snapshot);outbox.enqueue({id:'projection-'+storageDigest({projectId:id,hash}),projectId:id,kind:'project.projection',payload:{hash}});
       // Include both strings retained by each fact, plus keys and map overhead.
       let bytes = 0;
@@ -266,10 +273,10 @@ export function createLocalStore(directory) {
     }
     for(const id of removed) {
       if(projectIds.includes(id))throw Error('项目删除列表与目录冲突');
-      if(db.prepare('SELECT 1 FROM immutable_facts WHERE project=? LIMIT 1').get(id))throw Error('历史协作记录不可修改或移除，请使用受控清除流程');
+      if(db.prepare('SELECT 1 FROM readable_immutable_facts WHERE project=? LIMIT 1').get(id))throw Error('历史协作记录不可修改或移除，请使用受控清除流程');
       changed=!!db.prepare('DELETE FROM project_documents WHERE project=?').run(id).changes||changed;pendingMemo.set(id,undefined);
     }
-    const physicalIds=db.prepare('SELECT project FROM project_documents').all().map(row=>row.project);
+    const physicalIds=db.prepare('SELECT project FROM readable_project_documents').all().map(row=>row.project);
     if(physicalIds.length!==projectIds.length||physicalIds.some(id=>!projectIds.includes(id)))throw Error('项目分区与目录不一致，未覆盖原数据');
     const catalog=JSON.stringify({...metadata,storage:PROJECT_PARTITIONS_FORMAT,projectIds});
     if(changed||catalog!==current?.value)upsert.run(PROJECTS,catalog);
@@ -282,12 +289,12 @@ export function createLocalStore(directory) {
         if(key!==PROJECTS){upsert.run(key,value);continue;}
         const full=JSON.parse(value);factsOf(full,{projects:new Set()});
         const {projects,...metadata}=full,projectIds=Object.keys(projects);
-        const existing=db.prepare('SELECT project FROM project_documents').all().map(row=>row.project);
+        const existing=db.prepare('SELECT project FROM readable_project_documents').all().map(row=>row.project);
         writeProjectChanges({metadata,projectIds,updates:Object.fromEntries(Object.entries(projects).map(([id,snapshot])=>[id,JSON.stringify(snapshot)])),removed:existing.filter(id=>!projectIds.includes(id))},pendingMemo);
       }
       if(migration) {
         const persisted=library(), before=migrationCounts(migration.before),after=migrationCounts(JSON.stringify(persisted));
-        after.immutableFacts=db.prepare('SELECT count(*) AS count FROM immutable_facts').get().count;
+        after.immutableFacts=db.prepare('SELECT count(*) AS count FROM readable_immutable_facts').get().count;
         if(canonical(before)!==canonical(after))throw Error('迁移前后项目数量或历史映射计数不一致，未采用迁移');
         const reports=JSON.parse(get.get(MIGRATIONS)?.value??'[]');reports.push({id:randomUUID(),completedAt:new Date().toISOString(),source:migration.source,fromSchema:migration.fromSchema,toSchema:3,before,after,countsVerified:true,backup:migration.backup??null,historicalUnknownsPreserved:true});upsert.run(MIGRATIONS,JSON.stringify(reports));
       }
@@ -301,7 +308,7 @@ export function createLocalStore(directory) {
     try {
       const before=readStoredProjectLibrary(db);
       if(before) {
-        const expected=factsOf(before), rows=db.prepare('SELECT project,collection,id,payload,sha256 FROM immutable_facts').all();
+        const expected=factsOf(before), rows=db.prepare('SELECT project,collection,id,payload,sha256 FROM readable_immutable_facts').all();
         if(rows.length!==expected.size||rows.some(row=>expected.get(JSON.stringify([row.project,row.collection,row.id]))?.payload!==row.payload||digest(row.payload)!==row.sha256))throw Error('迁移事实索引与项目记录不一致，原数据已保留');
         const {projects,...metadata}=before;
         for(const [id,snapshot]of Object.entries(projects))db.prepare('INSERT OR REPLACE INTO project_documents(project,value) VALUES(?,?)').run(id,JSON.stringify(snapshot));
@@ -318,10 +325,10 @@ export function createLocalStore(directory) {
       const backup = `${legacy}.pre-sqlite`;
       if (!existsSync(backup)) copyFileSync(legacy, backup);
       commit(Object.entries(imported), { source: 'legacy-json', fromSchema: null, before: imported[PROJECTS], backup });
-      db.close(); renameSync(openingFile, file); db = new DatabaseSync(file);
+      db.close(); renameSync(openingFile, file); db = openWorkspace(file, keys);
       db.exec('PRAGMA synchronous=FULL; PRAGMA foreign_keys=ON; PRAGMA busy_timeout=5000;');
-      get = db.prepare('SELECT value FROM documents WHERE key=?'); upsert = db.prepare(upsertSql);
-      maintenance = createStorageMaintenance(directory, db, library, factsOf); outbox = createDurableOutbox(db);
+      get = db.prepare('SELECT value FROM readable_documents WHERE key=?'); upsert = prepareUpsert();
+      maintenance = createStorageMaintenance(directory, db, library, factsOf, keys); outbox = createDurableOutbox(db);
     } catch (error) { try { db.close(); } catch {} rmSync(openingFile, { force: true }); throw error; }
   }
   refreshLegacyProjectViews(db);
@@ -331,7 +338,7 @@ export function createLocalStore(directory) {
     return experiencePrefix + part;
   }
   function readExperiencePart(part) {
-    const row = db.prepare('SELECT value,revision FROM documents WHERE key=?').get(experienceKey(part));
+    const row = db.prepare('SELECT value,revision FROM readable_documents WHERE key=?').get(experienceKey(part));
     return {version:row?.revision ?? 0, raw:row?.value ?? null};
   }
   function compareExperiencePart(part, expected, raw, sourceVersion) {
@@ -346,8 +353,8 @@ export function createLocalStore(directory) {
     db.exec('BEGIN IMMEDIATE');
     try {
       const projectId = part !== 'device' && part.slice(2);
-      if (projectId && (maintenance.erasedIds().has(projectId) || !db.prepare('SELECT 1 FROM project_documents WHERE project=?').get(projectId))) throw Error('经验所属项目已不可用');
-      const revision = k => db.prepare('SELECT revision FROM documents WHERE key=?').get(k)?.revision ?? 0;
+      if (projectId && (maintenance.erasedIds().has(projectId) || !db.prepare('SELECT 1 FROM readable_project_documents WHERE project=?').get(projectId))) throw Error('经验所属项目已不可用');
+      const revision = k => db.prepare('SELECT revision FROM readable_documents WHERE key=?').get(k)?.revision ?? 0;
       const matches = revision(key) === expected && (!part.startsWith('s:') || revision(experiencePrefix + 'p:' + projectId) === sourceVersion);
       if (matches) upsert.run(key,raw);
       db.exec('COMMIT');
@@ -358,20 +365,24 @@ export function createLocalStore(directory) {
     }
   }
   function experienceVersions() {
-    const rows = db.prepare('SELECT key,revision FROM documents WHERE key GLOB ?').all(experiencePrefix+'*');
+    const rows = db.prepare('SELECT key,revision FROM readable_documents WHERE key GLOB ?').all(experiencePrefix+'*');
     return Object.fromEntries(rows.map(row => [row.key.slice(experiencePrefix.length), row.revision]));
   }
   const storage = {
     getItem: key => {if(key!==PROJECTS)return get.get(key)?.value??null;const value=readStoredProjectLibrary(db);return value===undefined?null:JSON.stringify(value);},
-    readProjectLibrary: () => { db.exec('BEGIN');try { const result={library:library(),revision:db.prepare('SELECT revision FROM documents WHERE key=?').get(PROJECTS)?.revision??0};db.exec('COMMIT');return result; }catch(error){db.exec('ROLLBACK');throw error;} },
+    readProjectLibrary: () => { db.exec('BEGIN');try { const result={library:library(),revision:db.prepare('SELECT revision FROM readable_documents WHERE key=?').get(PROJECTS)?.revision??0};db.exec('COMMIT');return result; }catch(error){db.exec('ROLLBACK');throw error;} },
     writeProjectLibraryChanges: input => {db.exec('BEGIN IMMEDIATE');const pending=new Map();try{const revision=writeProjectChanges(input,pending);db.exec('COMMIT');updateFactMemos(pending);return revision;}catch(error){db.exec('ROLLBACK');throw error;}},
     setItem: (key, value) => { if (key === MIGRATIONS) throw new Error('迁移报告仅由系统追加'); if(key==='runtime.runs'){ const erased=maintenance.erasedIds();value=JSON.stringify(JSON.parse(value).filter(run=>!erased.has(run.projectId))); } commit([[key, String(value)]]); },
     removeItem: key => {
       if (key === MIGRATIONS) throw new Error('迁移报告仅由系统追加');
-      if (key === PROJECTS && db.prepare('SELECT 1 FROM immutable_facts LIMIT 1').get()) throw new Error('存在不可变协作历史，请使用受控数据清除流程');
+      if (key === PROJECTS && db.prepare('SELECT 1 FROM readable_immutable_facts LIMIT 1').get()) throw new Error('存在不可变协作历史，请使用受控数据清除流程');
       if(key===PROJECTS){db.exec('BEGIN IMMEDIATE');try{db.exec('DELETE FROM project_documents');db.prepare('DELETE FROM documents WHERE key=?').run(key);db.exec('COMMIT');indexedProjects.clear();}catch(error){db.exec('ROLLBACK');throw error;}}else db.prepare('DELETE FROM documents WHERE key=?').run(key);
     },
   };
+  const master = activeMaster(db);
+  const attachmentKey = master && subkey(master,'attachments');
+  const protect = (project,id,bytes) => attachmentKey ? seal(attachmentKey,[project,id],bytes,'QDA1') : bytes;
+  const reveal = (project,id,bytes) => attachmentKey ? unseal(attachmentKey,[project,id],bytes,'QDA1') : bytes;
   const safe = value => typeof value === 'string' && /^[\w-]{1,160}$/.test(value);
   const attachmentPath = (projectId, id) => {
     if (!safe(projectId) || !safe(id)) throw new Error('附件标识无效');
@@ -413,12 +424,21 @@ export function createLocalStore(directory) {
     const temp = path.join(directory, '.note-send-' + randomUUID() + '.tmp');
     const output = await open(temp, 'wx', 0o600);
     try {
-      const receipt = await inspectAttachment(source, file, output);
+      const identity = attachmentKey && (await inspectAttachment(source,file)).id;
+      const receipt = attachmentKey
+        ? await protectAttachment(source,{...file,id:identity},output,attachmentKey,projectId,identity)
+        : await inspectAttachment(source, file, output);
       await output.sync();
       const target = attachmentPath(projectId, receipt.id);
       allowed();
       ensureAttachmentParents(target);
-      await publishAttachment(temp, target, receipt);
+      if (attachmentKey) {
+        try { linkSync(temp,target); }
+        catch (error) {
+          if (error.code !== 'EEXIST') throw error;
+          await inspectProtected(existingAttachment(projectId,receipt.id),attachmentKey,projectId,receipt.id,null,receipt);
+        }
+      } else await publishAttachment(temp, target, receipt);
       allowed();
       return receipt;
     } finally { try { await output.close(); } finally { await rm(temp, {force:true}); } }
@@ -442,6 +462,13 @@ export function createLocalStore(directory) {
   return {
     storage, directory, file, watchDocument,
     attachmentFilePath:existingAttachment, importDispatchFile,
+    attachmentSize: (project,id)=>lstatSync(existingAttachment(project,id)).size - (attachmentKey ? 32 : 0),
+    withAttachmentFiles: (project,consumer)=>withAttachmentFiles(directory,attachmentKey,existingAttachment,project,consumer),
+    inspectAttachment: (project,file,output) => {
+      const source = existingAttachment(project,file.id);
+      return attachmentKey ? inspectProtected(source,attachmentKey,project,file.id,output,file) : inspectAttachment(source,file,output);
+    },
+    projectionKey: master && subkey(master,'projections'),
     get outbox() { return outbox; },
     get migrationReports() { return JSON.parse(get.get(MIGRATIONS)?.value ?? '[]'); },
     previewEraseProject: (projectId,options) => maintenance.previewErase(projectId,options),
@@ -450,17 +477,17 @@ export function createLocalStore(directory) {
     validateEraseProject: request => maintenance.validateErase(request),
     experienceVersions, readExperiencePart, compareExperiencePart,
     eraseProject: request => { indexedProjects.clear(); return maintenance.erase(request); },
-    discussionSourceDirectory: projectId => db.prepare('SELECT directory FROM discussion_source_directories WHERE project=?').get(projectId)?.directory,
+    discussionSourceDirectory: projectId => db.prepare('SELECT directory FROM readable_discussion_source_directories WHERE project=?').get(projectId)?.directory,
     setDiscussionSourceDirectory(projectId, directory) {
       if (!directory) db.prepare('DELETE FROM discussion_source_directories WHERE project=?').run(projectId);
-      else db.prepare('INSERT INTO discussion_source_directories(project,directory) VALUES(?,?) ON CONFLICT(project) DO UPDATE SET directory=excluded.directory').run(projectId,directory);
+      else db.prepare('INSERT INTO discussion_source_directories(project,directory) VALUES(?,?) ON CONFLICT(project) DO UPDATE SET directory=excluded.directory').run(projectId,protectedField(db,directory,'discussion_source_directories.directory',projectId));
     },
-    hasLiveProject: id => !!db.prepare("SELECT 1 FROM project_documents WHERE project=? AND json_extract(value,'$.project.deletedAt') IS NULL").get(id),
-    projectIds: () => db.prepare('SELECT project FROM project_documents').all().map(row => row.project),
-    projectFolderOwner: id => db.prepare("SELECT json_extract(value,'$.project.id') AS id, json_extract(value,'$.project.name') AS name FROM project_documents WHERE project=? AND json_extract(value,'$.project.deletedAt') IS NULL").get(id),
-    projectRevision: id => db.prepare('SELECT revision FROM project_documents WHERE project=?').get(id)?.revision,
+    hasLiveProject: id => !!db.prepare("SELECT 1 FROM readable_project_documents WHERE project=? AND json_extract(value,'$.project.deletedAt') IS NULL").get(id),
+    projectIds: () => db.prepare('SELECT project FROM readable_project_documents').all().map(row => row.project),
+    projectFolderOwner: id => db.prepare("SELECT json_extract(value,'$.project.id') AS id, json_extract(value,'$.project.name') AS name FROM readable_project_documents WHERE project=? AND json_extract(value,'$.project.deletedAt') IS NULL").get(id),
+    projectRevision: id => db.prepare('SELECT revision FROM readable_project_documents WHERE project=?').get(id)?.revision,
     readProject: projectId => readStoredProject(db,projectId),
-    defaultAgentId: () => db.prepare("SELECT json_extract(value,'$.defaultAgent') AS id FROM documents WHERE key=?").get(PROJECTS)?.id,
+    defaultAgentId: () => db.prepare("SELECT json_extract(value,'$.defaultAgent') AS id FROM readable_documents WHERE key=?").get(PROJECTS)?.id,
     prepareRestore: source => maintenance.prepareRestore(source),
     close() { db.close(); },
     read(key, fallback) { const value = storage.getItem(key); return value === null ? fallback : JSON.parse(value); },
@@ -487,16 +514,20 @@ export function createLocalStore(directory) {
       const files = [];
       try {
         db.prepare('VACUUM INTO ?').run(path.join(target, 'workspace.sqlite'));
+        chmodSync(path.join(target, 'workspace.sqlite'),0o600);
         const copy = (from, relative) => {
           const info = lstatSync(from);
           if (info.isSymbolicLink()) throw new Error('备份拒绝符号链接');
           if (info.isDirectory()) { mkdirSync(path.join(target, relative), { recursive: true, mode: 0o700 }); for (const name of readdirSync(from)) copy(path.join(from, name), path.join(relative, name)); }
-          else if (info.isFile()) copyFileSync(from, path.join(target, relative));
+          else if (info.isFile()) {
+            copyFileSync(from,path.join(target,relative));
+            chmodSync(path.join(target,relative),0o600);
+          }
         };
         if (existsSync(path.join(directory, 'attachments'))) copy(path.join(directory, 'attachments'), 'attachments');
         const scan = relative => { for (const name of readdirSync(path.join(target, relative))) { const next = path.join(relative, name), full = path.join(target, next); if (lstatSync(full).isDirectory()) scan(next); else { files.push({ path: next.split(path.sep).join('/'), ...fingerprintFile(full) }); } } };
         scan('');
-        writeFileSync(path.join(target, 'manifest.json'), JSON.stringify({ schema: 1, createdAt: new Date().toISOString(), storage: 'sqlite-document-v1', files }, null, 2) + '\n', { flag: 'wx', mode: 0o600 });
+        writeFileSync(path.join(target, 'manifest.json'), JSON.stringify(signManifest({ schema: 1, createdAt: new Date().toISOString(), storage: master ? 'sqlite-protected-v4' : 'sqlite-document-v1', files },master), null, 2) + '\n', { flag: 'wx', mode: 0o600 });
         maintenance.registerBackup(target);
         return { directory: target, files: files.length };
       } catch (error) { rmSync(target, { recursive: true, force: true }); throw error; }
@@ -508,10 +539,10 @@ export function createLocalStore(directory) {
       const id = input.contentAddressed === true ? 'delivery-' + digest(Buffer.concat([Buffer.from(String(input.name)+'\0'+String(input.type)+'\0'),bytes])) : randomUUID(), target = attachmentPath(projectId, id), temp = target + '.' + randomUUID() + '.tmp';
       ensureAttachmentParents(target);
       const fd = openSync(temp, 'wx', 0o600);
-      try { writeFileSync(fd, bytes); fsyncSync(fd); } finally { closeSync(fd); }
+      try { writeFileSync(fd, protect(projectId,id,bytes)); fsyncSync(fd); } finally { closeSync(fd); }
       try {
         if(input.contentAddressed === true){
-          try {linkSync(temp,target);}catch(error){if(error.code!=='EEXIST')throw error;const info=lstatSync(target);if(info.isSymbolicLink()||!info.isFile()||digest(readFileSync(target))!==digest(bytes))throw Error('固定附件已存在且内容不同，未覆盖');}
+          try {linkSync(temp,target);}catch(error){if(error.code!=='EEXIST')throw error;const info=lstatSync(target);if(info.isSymbolicLink()||!info.isFile()||digest(reveal(projectId,id,readFileSync(target)))!==digest(bytes))throw Error('固定附件已存在且内容不同，未覆盖');}
         } else renameSync(temp,target);
       } finally {if(existsSync(temp))unlinkSync(temp);}
       return { id, name: String(input.name).slice(0, 255), type: String(input.type || 'application/octet-stream'), size: bytes.length, sha256: digest(bytes) };
@@ -530,7 +561,8 @@ export function createLocalStore(directory) {
       try {
         let receipt;
         try {
-          receipt = await inspectAttachment(source, file, output);
+          receipt = attachmentKey ? await protectAttachment(source,file,output,attachmentKey,'personal-knowledge',id)
+            : await inspectAttachment(source, file, output);
           await output.sync();
         } finally { await output.close(); }
         renameSync(temp, target);
@@ -538,18 +570,19 @@ export function createLocalStore(directory) {
       } finally { await rm(temp, {force:true}); }
     },
     async attachment(projectId, id) {
-      return readFile(existingAttachment(projectId, id));
+      return reveal(projectId,id,await readFile(existingAttachment(projectId,id)));
     },
     registeredAttachmentPath(projectId, id) {
       return registeredAttachment(projectId, id).target;
     },
     async verifyProjectAttachment(projectId, id) {
       const {target, ref} = registeredAttachment(projectId, id);
-      const result = await inspectAttachment(target, ref);
+      const result = attachmentKey ? await inspectProtected(target,attachmentKey,projectId,id,null,ref) : await inspectAttachment(target,ref);
       return {sha256:result.sha256, verified:Boolean(ref.sha256 || id.startsWith('delivery-'))};
     },
     async exportAttachment(projectId, id, destination) {
-      return copyFile(existingAttachment(projectId, id), destination);
+      return withAttachmentFiles(directory,attachmentKey,existingAttachment,projectId,
+        async resolve=>copyFile(await resolve(id),destination));
     },
     async removeAttachment(projectId, id) {
       const target = attachmentPath(projectId, id);
@@ -563,7 +596,7 @@ export function createLocalStore(directory) {
       if (project?.project?.attachments?.some(file=>file.id===id) || project?.project?.creationRecord?.fileIds?.includes(id))
         throw new Error('此附件仍关联建项资料');
       if (targets.some(value => value.attachments?.some(file => file.id === id) || value.inputs?.some(input=>input.attachments?.some(file=>file.id===id)))) throw new Error('此附件仍关联任务，请先移除引用');
-      for (const row of db.prepare("SELECT payload FROM immutable_facts WHERE project=? AND collection IN ('artifacts','reviews')").all(projectId)) {
+      for (const row of db.prepare("SELECT payload FROM readable_immutable_facts WHERE project=? AND collection IN ('artifacts','reviews')").all(projectId)) {
         if (JSON.parse(row.payload).attachments?.some(file => file.id === id)) throw new Error('此附件已进入成果历史，请保留原版本并提交新版');
       }
       await rm(target, { force: true });

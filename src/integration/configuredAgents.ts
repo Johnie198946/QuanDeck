@@ -1,3 +1,4 @@
+import { localValues } from './protectedStorage';
 import { useEffect, useState } from "react";
 import type { WorkdeckDataSource, AgentRegistration } from "../data/repository";
 import type { Agent } from "../data/types";
@@ -26,7 +27,7 @@ const EVENT = "quandeck:agent-configured";
 const COLORS: Record<ToolId, string> = { codex: "#527f9e", claude: "#bd7856", cursor: "#6e6d8a", opencode: "#527b6b", dsh: "#526dc5", antigravity: "#3978d3", hermes: "#776356", workbuddy: "#527f9e" };
 export function getConfiguredAgents(): ConfiguredAgent[] {
   try {
-    const value: unknown = JSON.parse(localStorage.getItem(KEY) || "[]");
+    const value: unknown = JSON.parse(localValues.getItem(KEY) || "[]");
     return Array.isArray(value) ? value.filter((entry) => entry && typeof entry.id === "string" && Object.prototype.hasOwnProperty.call(TOOL_LABELS, entry.tool) && typeof entry.projectPath === "string") : [];
   } catch { return []; }
 }
@@ -70,7 +71,7 @@ export async function saveConfiguredAgent(input: ConnectionInput & { connectionI
   } else retained.push(record);
   const value = JSON.stringify(retained);
   await desktopHost()?.savePreference(KEY, value);
-  localStorage.setItem(KEY, value);
+  localValues.setItem(KEY, value);
   window.dispatchEvent(new Event(EVENT));
   return record;
 }
@@ -79,7 +80,7 @@ export async function removeConfiguredAgent(id: string) {
   const value = JSON.stringify(getConfiguredAgents().filter((entry) => previous ? (entry.agentId || entry.tool) !== (previous.agentId || previous.tool) : entry.id !== id));
   await desktopHost()?.savePreference(KEY, value);
   if (previous) removeTestedConnection(previous.tool, previous.projectPath, previous.connectionId);
-  localStorage.setItem(KEY, value);
+  localValues.setItem(KEY, value);
   window.dispatchEvent(new Event(EVENT));
 }
 export function testForConfig(config: ConfiguredAgent, tested: ConnectionTest[]) {

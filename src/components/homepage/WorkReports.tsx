@@ -1,3 +1,4 @@
+import { localValues } from '../../integration/protectedStorage';
 import {factStamp,reportChanges} from '../../data/reportChanges';
 import {ProjectReview} from '../../../ui/workbench/ProjectReview';
 import {bindReview, briefScope, isPlace, summarizeDay, type Brief, type Claim} from '../../data/reportBrief';
@@ -53,7 +54,7 @@ function isWeeklyFact(row: ReportFact): row is WeeklyFact { return 'weeklyKind' 
 function evidenceLabel(row: ReportFact) { return isWeeklyFact(row) ? weeklyFactLabels[row.weeklyKind] : kindLabels[row.kind]; }
 const emptyDraft = { summary: '', decisions: '', next: '' };
 function loadDraft(key: string): Draft {
-  try { return { ...emptyDraft, ...JSON.parse(localStorage.getItem(storeKey + key) ?? '{}') }; }
+  try { return { ...emptyDraft, ...JSON.parse(localValues.getItem(storeKey + key) ?? '{}') }; }
   catch { return emptyDraft; }
 }
 function escapeHtml(text: string) {
@@ -320,7 +321,7 @@ function ReportBody({ storageId, chatDraft, period, title, range, start, end, th
   const controlLabel: Record<string,string> = { edit:'编辑', add:'新建', remove:'删除', submit:'提交', open:'打开详情', picture:'插入图片',
     attachment:'附件', schedule:'日程', chat:'发消息', run:'开始执行', report:'工作汇报', accept:'确认验收', revision:'发送修改意见', brief:'保存任务要求', other:'其他控件' };
   function save(value: Draft) {
-    try { localStorage.setItem(storeKey + storageId, JSON.stringify(value)); setDraft(value); setError(''); return true; }
+    try { localValues.setItem(storeKey + storageId, JSON.stringify(value)); setDraft(value); setError(''); return true; }
     catch { setError('保存暂未完成，请重试。'); return false; }
   }
   const groups = sections.map(([heading, kinds], index) => ({

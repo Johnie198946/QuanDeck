@@ -1,3 +1,4 @@
+import { localValues } from '../integration/protectedStorage';
 import type { Agent, Snapshot } from './types';
 
 /** System AI follows the user's persisted configuration list, not catalog/default/star order. */
@@ -9,6 +10,6 @@ export function firstSystemAgent(snapshot: Snapshot, configured: unknown): Agent
   return snapshot.agents.find(agent => agent.id === agentId) ?? null;
 }
 export function configuredSystemAgent(snapshot: Snapshot): Agent | null {
-  try { return firstSystemAgent(snapshot, JSON.parse(globalThis.localStorage?.getItem('quandeck.configured-agents.v1') ?? '[]')); }
+  try { return firstSystemAgent(snapshot, JSON.parse(localValues.getItem('quandeck.configured-agents.v1') ?? '[]')); }
   catch { return null; }
 }

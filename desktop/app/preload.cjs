@@ -218,6 +218,9 @@ contextBridge.exposeInMainWorld('quandeckDesktop', {
   getWindowState: () => ipcRenderer.invoke('window-state'),
   toggleFullscreen: () => ipcRenderer.invoke('window-fullscreen'),
   onWindowState: callback => on('window-state', callback),
+  onlineCommand: action => ipcRenderer.invoke('online-command', action),
+  protectDraft: (operation,name,value) => ipcRenderer.sendSync('protect-draft', operation,name,value),
+  agentGateway: (route, input) => ipcRenderer.invoke('agent-gateway', route, input),
   getConnection: () => ipcRenderer.invoke('connection'),
   bootstrap: values => ipcRenderer.invoke('bootstrap', values),
   distillTaskBrief: (cardKey, projectId, revision) => ipcRenderer.invoke('task-brief:read', cardKey, projectId, revision),
@@ -285,5 +288,6 @@ contextBridge.exposeInMainWorld('quandeckDesktop', {
   previewEraseProject: project => ipcRenderer.invoke('project-erase-preview', project),
   eraseProject: request => ipcRenderer.invoke('project-erase', request),
   restoreWorkspace: () => ipcRenderer.invoke('workspace-restore'),
+  backupRecoveryKey: () => ipcRenderer.invoke('workspace-recovery-key'),
   backupWorkspace: () => ipcRenderer.invoke('workspace-backup'),
 });

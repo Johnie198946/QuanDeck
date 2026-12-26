@@ -1,3 +1,4 @@
+import { sessionValues } from '../../integration/protectedStorage';
 import {useFormQuestion} from '../chat/useFormQuestion';
 import {captureSpokenExperience} from '../../data/experienceEvidence';
 import { useId, useRef, useState } from 'react';
@@ -36,7 +37,7 @@ export function DirectionReply({ plan, scope, onScope }: { plan: IdeaPlan; scope
   const key = JSON.stringify(['quandeck.direction-draft', snap.project.id, plan.id, scope, discussionAgentId]);
   const [draft, setDraft] = useState<Draft>(() => {
     try {
-      const saved = JSON.parse(sessionStorage.getItem(key) ?? 'null');
+      const saved = JSON.parse(sessionValues.getItem(key) ?? 'null');
       if (typeof saved?.text === 'string' && typeof saved.messageId === 'string') return saved;
     } catch { /* The editor also works with in-memory drafts. */ }
     return rejectedDirectionDraft(scoped) ?? emptyDraft();
@@ -54,7 +55,7 @@ export function DirectionReply({ plan, scope, onScope }: { plan: IdeaPlan; scope
   const sending = useRef(false), id = useId();
   const remember = (value: Draft) => {
     setDraft(value);
-    try { if (value.text || sending.current) sessionStorage.setItem(key, JSON.stringify(value)); else sessionStorage.removeItem(key); } catch { /* Keep the current draft in memory. */ }
+    try { if (value.text || sending.current) sessionValues.setItem(key, JSON.stringify(value)); else sessionStorage.removeItem(key); } catch { /* Keep the current draft in memory. */ }
   };
   const waiting = active && ['pending', 'queued', 'running'].includes(active.status);
   const pendingRequest = active && pendingSessionStatus(active);

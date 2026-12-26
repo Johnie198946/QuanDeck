@@ -1,6 +1,6 @@
 # Agent 连接与回源接口
 
-前端 `gateway.ts` 是统一入口；`contracts.ts` 是 API v1 类型。“我的”页面或 Agent 名单的“配置 Agent”可检测本机工具、核对版本、填写项目目录、在后台发送一次 hello 并检查 Agent 的真实回复，前端只显示连通结果。已配置的连接也可在设置页再次测试。工具和项目目录在用户点击保存后写入 localStorage，重启后保留。配对码和检测记录只保留在当前标签页的 sessionStorage。工具测试成功不会把示例日记变为真实项目。
+前端 `gateway.ts` 是统一入口；`contracts.ts` 是 API v1 类型。“我的”页面或 Agent 名单的“配置 Agent”可检测本机工具、核对版本、填写项目目录、在后台发送一次 hello 并检查 Agent 的真实回复，前端只显示连通结果。已配置的连接也可在设置页再次测试。工具和项目目录在用户点击保存后写入 localStorage，重启后保留。浏览器配对码和检测记录仅保留在页面内存中。工具测试成功不会把示例日记变为真实项目。
 
 ## 本地启动
 
@@ -36,7 +36,7 @@ Claude Code 通过官方 SDK 执行，并通过 `claude --resume UUID` 回源。
 运行 `node --test scripts/agent-bridge.test.mjs` 验证协议路由、会话归属、子会话回退、命令参数引用、配对和 origin 限制。测试使用协议 fixtures 与模拟源端，不打开用户真实会话或进行付费推理。`scripts/runtime/connectivity.test.mjs` 覆盖往返、去重、隔离、超时与错误回复。
 
 
-带实际页面截图的用户教程见 [本地 Agent 配置教程](../../docs/local-agent-setup.md)。桌面宿主通过 `window.quandeckDesktop.getConnection()` 供给本次配对、`chooseDirectory()` 选择目录，`platform` 选择对应操作系统教程。
+带实际页面截图的用户教程见 [本地 Agent 配置教程](../../docs/local-agent-setup.md)。桌面宿主通过 `window.quandeckDesktop.getConnection()` 表明使用主进程内置连接，通过 agentGateway 执行固定操作、`chooseDirectory()` 选择目录，`platform` 选择对应操作系统教程。
 
 ### Configured Agent identity registration
 

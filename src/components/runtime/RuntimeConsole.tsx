@@ -1,3 +1,4 @@
+import { localValues } from '../../integration/protectedStorage';
 import {interleaveAnswers} from '../../data/chat/transcript';
 import {useRunQuestions,type RunMessage} from '../chat/useRunQuestions';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
@@ -27,8 +28,8 @@ export function RuntimeConsole({ runId }: { runId: string }) {
   const questions=useRunQuestions(host,runId);
   const [run, setRun] = useState<RuntimeRunView | null>(null), [error, setError] = useState(''), [busy, setBusy] = useState(false), [sourceNotice, setSourceNotice] = useState(''), [actionNotice, setActionNotice] = useState('');
   const draftKey = `quandeck.reply-draft.v1:${runId}`;
-  const [prompt, setPrompt] = useState(() => { try { return localStorage.getItem(draftKey) || ''; } catch { return ''; } });
-  const [files, setFiles] = useState<RuntimeAttachment[]>(() => { try { const value = JSON.parse(localStorage.getItem(draftKey + ':files') || '[]'); return Array.isArray(value) ? value.filter(file => typeof file?.name === 'string' && typeof file?.path === 'string') : []; } catch { return []; } }), [draftError, setDraftError] = useState(false);
+  const [prompt, setPrompt] = useState(() => { try { return localValues.getItem(draftKey) || ''; } catch { return ''; } });
+  const [files, setFiles] = useState<RuntimeAttachment[]>(() => { try { const value = JSON.parse(localValues.getItem(draftKey + ':files') || '[]'); return Array.isArray(value) ? value.filter(file => typeof file?.name === 'string' && typeof file?.path === 'string') : []; } catch { return []; } }), [draftError, setDraftError] = useState(false);
   const sending = useRef(false), refreshSequence = useRef(0);
   const refresh = useCallback(async () => {
     const sequence = ++refreshSequence.current;
@@ -37,7 +38,7 @@ export function RuntimeConsole({ runId }: { runId: string }) {
   }, [host, runId]);
   useEffect(() => { void refresh(); const stop = host.onRunEvent(event => { if (event.runId === runId) void refresh(); }); return () => { ++refreshSequence.current; stop(); }; }, [host, runId, refresh]);
   useEffect(() => host.onStorageError(setError), [host]);
-  useEffect(() => { try { localStorage.setItem(draftKey, prompt); localStorage.setItem(draftKey + ':files', JSON.stringify(files)); setDraftError(false); } catch { setDraftError(true); } }, [draftKey, prompt, files]);
+  useEffect(() => { try { localValues.setItem(draftKey, prompt); localValues.setItem(draftKey + ':files', JSON.stringify(files)); setDraftError(false); } catch { setDraftError(true); } }, [draftKey, prompt, files]);
   const requests = useMemo(() => {
     const pending = new Map<string, RuntimeRequest>();
     for (const event of run?.events ?? []) { if (['paused','failed','done','cancelled'].includes(event.status || '')) pending.clear(); if (event.request) pending.set(event.request.id, event.request); if (event.requestResolved) pending.delete(event.requestResolved); }

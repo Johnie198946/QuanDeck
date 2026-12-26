@@ -1,3 +1,4 @@
+import { sessionValues } from '../../src/integration/protectedStorage';
 import {useRef,useState} from 'react';
 import {createPortal} from 'react-dom';
 import {ConfirmDialog} from '../../src/components/ui/ConfirmDialog';
@@ -26,13 +27,13 @@ export function WorkAnnotation({selection,turnId,message,previous:initial,onDone
   const stale=anchor&&locateRevisionQuote(work.body,anchor)===undefined;
   const lock=useRef(false);
   const [text,write]=useState(()=>{
-    try{return sessionStorage.getItem(key)??seed;}catch{return seed;}
+    try{return sessionValues.getItem(key)??seed;}catch{return seed;}
   });
   const [removing,confirmRemove]=useState(false);
   const [busy,saving]=useState(false);
   const [error,fail]=useState('');
   function remember(value?:string){
-    try{if(value!==undefined)sessionStorage.setItem(key,value);else sessionStorage.removeItem(key);}catch{ /* In-memory editing still works. */ }
+    try{if(value!==undefined)sessionValues.setItem(key,value);else sessionStorage.removeItem(key);}catch{ /* In-memory editing still works. */ }
   }
   async function save(remove=false){
     if(lock.current||(remove?!previous:!text.trim()||text.length>6000))return;

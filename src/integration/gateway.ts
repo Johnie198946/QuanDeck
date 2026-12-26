@@ -1,24 +1,30 @@
 import { diagnoseConnection } from './connectionDiagnostics';
 import type { ConnectionInput, ConnectionTest, ConnectionProbe, DshModelInspection, ConnectionHealth, FallbackPolicy, ManagedConnection, GatewaySettings, InteractionRequest, InteractionResult, SourceOpenRequest, SourceOpenResult, ToolDetection, ToolId } from "./contracts";
-import type { RuntimeRunView } from "./desktop";
+import { desktopHost, type RuntimeRunView } from "./desktop";
 export type { SourceReference } from "./contracts";
 
 const KEY = "quandeck.gateway.session.v1";
 const DEFAULT: GatewaySettings = { baseUrl: "http://127.0.0.1:4175", token: "" };
 const CONNECTIONS_KEY = "quandeck.gateway.connections.v1";
-// The verified receipt cache is disposable; a renderer quota error must not
-// turn a durably saved connection into a reported failure or keep an old receipt.
-let volatileConnections: ConnectionTest[] | undefined;
+// Pairing credentials and cached probe receipts stay in this page's memory only.
+let active: GatewaySettings = DEFAULT;
+let volatileConnections: ConnectionTest[] = [];
+try { sessionStorage.removeItem(KEY); sessionStorage.removeItem(CONNECTIONS_KEY); } catch { /* No storage in this host. */ }
+let observedSession = false;
 function cacheConnections(connections: ConnectionTest[]) {
-  try { sessionStorage.setItem(CONNECTIONS_KEY, JSON.stringify(connections)); volatileConnections = undefined; }
-  catch { volatileConnections = connections; }
+  volatileConnections = connections;
+  // A non-secret sentinel lets "clear session" invalidate the in-memory receipts.
+  try { sessionStorage.setItem(CONNECTIONS_KEY, "active"); observedSession = true; }
+  catch { observedSession = false; }
 }
 export function getTestedConnections(): ConnectionTest[] {
-  if (volatileConnections) return volatileConnections;
   try {
-    const value: unknown = JSON.parse(sessionStorage.getItem(CONNECTIONS_KEY) || "[]");
-    return Array.isArray(value) ? value.filter((entry) => entry && typeof entry.tool === "string" && typeof entry.projectPath === "string" && entry.capabilities && typeof entry.capabilities === "object") : [];
-  } catch { return []; }
+    if (observedSession && sessionStorage.getItem(CONNECTIONS_KEY) !== "active") {
+      volatileConnections = [];
+      observedSession = false;
+    }
+  } catch { /* A storage quota error must not roll back a durable connection. */ }
+  return volatileConnections.slice();
 }
 export function saveTestedConnection(connection: ConnectionTest) {
   const previous = getTestedConnections();
@@ -41,7 +47,7 @@ export function removeTestedConnection(tool: ToolId, projectPath: string, connec
   window.dispatchEvent(new Event("quandeck:gateway-tested"));
 }
 export function getGatewaySettings(): GatewaySettings {
-  try { return { ...DEFAULT, ...JSON.parse(sessionStorage.getItem(KEY) || "{}") }; } catch { return { ...DEFAULT }; }
+  return { ...active };
 }
 export function validateGatewayUrl(value: string) {
   const u = new URL(value);
@@ -50,22 +56,31 @@ export function validateGatewayUrl(value: string) {
   return u.origin;
 }
 export function saveGatewaySettings(settings: GatewaySettings) {
-  const value = { baseUrl: validateGatewayUrl(settings.baseUrl), token: settings.token.trim() };
-  const previous = getGatewaySettings();
-  if (previous.baseUrl !== value.baseUrl || previous.token !== value.token) { volatileConnections = undefined; sessionStorage.removeItem(CONNECTIONS_KEY); }
-  sessionStorage.setItem(KEY, JSON.stringify(value));
+  const value = settings.native ? { native:true, baseUrl:'', token:'' } :
+    { baseUrl: validateGatewayUrl(settings.baseUrl), token: settings.token.trim() };
+  if (active.baseUrl !== value.baseUrl || active.token !== value.token) volatileConnections = [];
+  active = value;
   window.dispatchEvent(new Event("quandeck:gateway-settings"));
 }
 /** The provider is injectable for hosts with their own authenticated business backend. */
 export function createGateway(getSettings = getGatewaySettings, fetcher: typeof fetch = (input, init) => fetch(input, init)) {
   async function request<T>(path: string, body?: unknown, timeoutMs = 20000): Promise<T> {
     const settings = getSettings();
+    if (settings.native) {
+      const host = desktopHost();
+      if (!host?.agentGateway) throw Error('请重新打开桌面应用');
+      let timer: ReturnType<typeof setTimeout> | undefined;
+      try {
+        return await Promise.race([host.agentGateway(path, body) as Promise<T>,
+          new Promise<never>((_, reject) => {timer = setTimeout(() => reject(Error('连接超时，请重试')), timeoutMs);})]);
+      } finally { clearTimeout(timer); }
+    }
     if (!settings.token) throw new Error("请先在连接 Agent 中填写本地连接服务的配对码");
     const controller = new AbortController();
     const timeout = setTimeout(() => controller.abort(), timeoutMs);
     try {
       const response = await fetcher(`${validateGatewayUrl(settings.baseUrl)}${path}`, {
-        method: body === undefined ? "GET" : "POST", signal: controller.signal,
+        method: body === undefined ? "GET" : "POST", signal: controller.signal, redirect:"error", credentials:"omit", cache:"no-store",
         headers: { Authorization: `Bearer ${settings.token}`, ...(body === undefined ? {} : { "Content-Type": "application/json" }) },
         ...(body === undefined ? {} : { body: JSON.stringify(body) }),
       });

@@ -1,3 +1,4 @@
+import { localValues } from '../../integration/protectedStorage';
 import {captureSpokenExperience} from '../../data/experienceEvidence';
 import {classifyExperienceIntent} from '../../data/experienceIntent';
 import {ExperienceSavedNotice} from '../../../ui/workbench/ExperienceSavedNotice';
@@ -30,7 +31,7 @@ const draftKey = (key: string) => 'quandeck.agenda-progress-draft.v1.' + key;
 type Draft = {id: string; text: string; date: string; writtenAt?: number; override?: string};
 export function progressDraft(key: string): Draft | undefined {
   try {
-    const data = JSON.parse(localStorage.getItem(draftKey(key)) ?? 'null');
+    const data = JSON.parse(localValues.getItem(draftKey(key)) ?? 'null');
     if (data && typeof data.id === 'string' && typeof data.text === 'string' && typeof data.date === 'string' && data.text) return data;
   } catch { /* The current editor remains available when storage cannot be read. */ }
 }
@@ -97,14 +98,14 @@ export function ScheduleProgressLog({ startWriting=false,entryKey,sourceNote,res
   function chooseTime(value?: string) {
     setOverride(value);
     const draft = progressDraft(entryKey);
-    if (draft) try { localStorage.setItem(draftKey(entryKey),JSON.stringify({...draft, override:value})); }
+    if (draft) try { localValues.setItem(draftKey(entryKey),JSON.stringify({...draft, override:value})); }
     catch { setError('改期选择未能暂存。'); }
   }
   function change(value: string) {
     requestId.current = crypto.randomUUID();
     setText(value); setError(''); setPlanning(undefined); setChangedAt(new Date()); setOverride(undefined);
     try {
-      if (value) localStorage.setItem(draftKey(entryKey), JSON.stringify({id:requestId.current,text:value,date,writtenAt:Date.now()}));
+      if (value) localValues.setItem(draftKey(entryKey), JSON.stringify({id:requestId.current,text:value,date,writtenAt:Date.now()}));
       else localStorage.removeItem(draftKey(entryKey));
     } catch { setError('本机未能暂存草稿，请先保存进展再离开。'); }
   }

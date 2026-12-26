@@ -208,3 +208,15 @@ dialog.qd-settings-dialog {--qd-brand:#121212;--qd-brand-soft:#efefed;border-rad
 .qd-motion-credits :is(a,summary) {cursor:pointer;color:var(--qr-copper);text-underline-offset:3px}
 .qd-motion-credits a {text-decoration:underline}
 .qd-motion-credits pre {white-space:pre-wrap;overflow-wrap:anywhere;font:inherit;padding-block:8px}
+.qd-online { padding: 18px 0; border-bottom: 1px solid var(--qd-line-soft); overflow-wrap: anywhere; }
+.qd-online > summary { cursor: pointer; font-size: var(--qd-type-label,14px); font-weight: 600; }
+.qd-online fieldset { border: 0; min-inline-size: 0; margin: 0; padding: 0; }
+.qd-online .qd-profile-form { margin: 16px 0; }
+.qd-online .qd-profile-form label { width: min(100%, 340px); }
+.qd-online .qd-profile-form input { display: block; margin-top: 4px; }
+.qd-online .qd-settings-form-actions, .qd-online .qd-setting-row { flex-wrap: wrap; gap: 8px; }
+.qd-online .qd-settings-form-actions { margin: 12px 0; }
+.qd-online .qd-setting-row > div:first-child { flex: 1 1 170px; }
+.qd-online-terms { margin: 12px 0; max-height: 16rem; overflow: auto; background: var(--qd-inset); padding: 16px; border-radius: 8px; }
+.qd-online article { font-size: var(--qd-type-meta,13px); line-height: 1.65; }
+.qd-online article h4 { margin-top: 12px; }

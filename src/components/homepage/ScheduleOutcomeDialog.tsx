@@ -1,3 +1,4 @@
+import { localValues } from '../../integration/protectedStorage';
 import { OutcomeProjectPicker } from '../../../ui/workbench/OutcomeProjectPicker';
 import { useRef, useState, type ReactNode } from 'react';
 import { KNOWLEDGE_FILES } from '../../data/knowledgeNotes';
@@ -47,7 +48,7 @@ export function ScheduleOutcomeDialog(props: Props) {
     }
     const next = {...current.current, ...patch, revision:crypto.randomUUID()};
     try {
-      localStorage.setItem(key, JSON.stringify(next)); revision.current = next.revision;
+      localValues.setItem(key, JSON.stringify(next)); revision.current = next.revision;
       current.current = next; setDraft(next); setError(''); return true;
     } catch {
       if (!patch.files) {current.current = next; setDraft(next);}

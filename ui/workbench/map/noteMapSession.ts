@@ -1,3 +1,4 @@
+import { localValues } from '../../../src/integration/protectedStorage';
 import {hashText} from '../../../src/data/contentHash';
 import {createRoot, type Root} from 'react-dom/client';
 
@@ -13,7 +14,7 @@ const parked=new Map<string,MapSession>();
 const selectionKey='quandeck.note-map-selection.v1';
 const selected=new Map<string,string>();
 try {
-  const entries:unknown=JSON.parse(localStorage.getItem(selectionKey) ?? '[]');
+  const entries:unknown=JSON.parse(localValues.getItem(selectionKey) ?? '[]');
   if(Array.isArray(entries))for(const row of entries.slice(-64)){
     if(Array.isArray(row) && row.length===2 && row.every(value=>typeof value==='string' && /^[a-f0-9]{64}$/.test(value)))
       selected.set(row[0],row[1]);
@@ -21,7 +22,7 @@ try {
 } catch { /* Map selection still works in memory. */ }
 function saveSelections(){
   try {
-    if(selected.size)localStorage.setItem(selectionKey,JSON.stringify([...selected]));
+    if(selected.size)localValues.setItem(selectionKey,JSON.stringify([...selected]));
     else localStorage.removeItem(selectionKey);
   } catch { /* Local preferences may be disabled. */ }
 }

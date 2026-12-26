@@ -858,6 +858,34 @@ export function createBridgeService(deps = {}) {
   };
 }
 
+// Shared, fixed routes for the native host and the opt-in browser companion.
+// The desktop app never listens on TCP or passes pairing secrets to a page.
+export async function gatewayCall(service, route, input) {
+  try {
+    if (input === undefined) {
+      if (route === '/v1/connections') return service.listConnections();
+      if (route === '/v1/tools') return await service.tools();
+      if (route === '/v1/runtime/runs') return { runs: service.runtime.listRuns() };
+    } else {
+      if (!input || typeof input !== 'object' || Array.isArray(input) || JSON.stringify(input).length > 16384)
+        throw Error('连接请求格式无效或过大');
+      switch (route) {
+        case '/v1/connections/test': return await service.test(input);
+        case '/v1/connections/health': return await service.health(input);
+        case '/v1/connections/policy': return await service.policy(input);
+        case '/v1/connections/dsh-models': return await service.inspectDshModels(input);
+        case '/v1/connections/probe': return await service.probe(input);
+        case '/v1/discussions/open': return await service.discuss(input);
+        case '/v1/source/open': return await service.open(input);
+        case '/v1/interactions/respond':
+          if (!input.runId) throw Error('需要源执行会话 runId，不能对未知权限请求代为审批。');
+          return await service.runtime.control(input.runId, 'reply', input);
+      }
+    }
+    throw Error('接口不存在');
+  } catch (error) { throw Error(error instanceof Error ? redactDiagnostic(error) : '连接失败'); }
+}
+
 export function createBridgeServer({ token, origins, service = createBridgeService() }) {
   return http.createServer(async (req, res) => {
     const json = (status, data) => { res.writeHead(status, { "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store" }); res.end(JSON.stringify(data)); };
@@ -868,26 +896,22 @@ export function createBridgeServer({ token, origins, service = createBridgeServi
     const expected = Buffer.from(`Bearer ${token}`); const actual = Buffer.from(req.headers.authorization || "");
     if (expected.length !== actual.length || !timingSafeEqual(expected, actual)) { json(401, { error: "配对码不正确，请使用本次连接服务启动时显示的配对码" }); return; }
     try {
-      if (req.method === 'GET' && req.url === '/v1/connections') { json(200, service.listConnections()); return; }
-      if (req.method === "GET" && req.url === "/v1/tools") { json(200, await service.tools()); return; }
-      if (req.method === 'GET' && req.url === '/v1/runtime/runs') { json(200, { runs: service.runtime.listRuns() }); return; }
+      if (req.method === 'GET' && ['/v1/connections','/v1/tools','/v1/runtime/runs'].includes(req.url)) {
+        json(200, await gatewayCall(service, req.url)); return;
+      }
       if (req.method !== "POST") { json(404, { error: "接口不存在" }); return; }
       if (!String(req.headers["content-type"] || "").startsWith("application/json")) { json(415, { error: "需要 JSON 请求" }); return; }
       let body = "";
       for await (const chunk of req) { body += chunk; if (body.length > 16384) { json(413, { error: "请求过大" }); return; } }
       let input; try { input = JSON.parse(body); } catch { json(400, { error: "JSON 无效" }); return; }
       if (!input || typeof input !== "object" || Array.isArray(input)) { json(400, { error: "请求格式无效" }); return; }
-      if (req.url === "/v1/connections/test") json(200, await service.test(input));
-      else if (req.url === "/v1/connections/health") json(200, await service.health(input));
-      else if (req.url === "/v1/connections/policy") json(200, await service.policy(input));
-      else if (req.url === "/v1/connections/dsh-models") json(200, await service.inspectDshModels(input));
-      else if (req.url === "/v1/connections/probe") json(200, await service.probe(input));
-      else if (req.url === "/v1/discussions/open") json(200, await service.discuss(input));
-      else if (req.url === "/v1/source/open") json(200, await service.open(input));
+      if (['/v1/connections/test','/v1/connections/health','/v1/connections/policy','/v1/connections/dsh-models',
+           '/v1/connections/probe','/v1/discussions/open','/v1/source/open'].includes(req.url))
+        json(200, await gatewayCall(service, req.url, input));
       else if (req.url === "/v1/runtime/run") json(200, await service.runtime.run(input));
       else if (req.url === "/v1/runtime/control") json(200, await service.runtime.control(input.runId, input.action, input.payload));
       else if (req.url === "/v1/runtime/scan") json(200, await service.runtime.scan(input.connectionId));
-      else if (req.url === "/v1/interactions/respond" && input.runId) json(200, await service.runtime.control(input.runId, 'reply', input));
+      else if (req.url === "/v1/interactions/respond" && input.runId) json(200, await gatewayCall(service, req.url, input));
       else if (req.url === "/v1/interactions/respond") json(501, { error: "需要源执行会话 runId，不能对未知权限请求代为审批。" });
       else json(404, { error: "接口不存在" });
     } catch (error) { json(400, { error: error instanceof Error ? redactDiagnostic(error) : "连接失败" }); }

@@ -1,3 +1,4 @@
+import { readProtected } from '../../integration/protectedStorage';
 import {workReport,kindLabels,reportRange,reportDraftPrefix as draftPrefix,type ReportFact} from '../workReport';
 import {weeklyWorkFacts,weeklyFactLabels,type WeeklyFact} from '../weeklyWorkFacts';
 import {isAnalysisNoteId} from '../projectAnalysisIdentity';
@@ -111,7 +112,7 @@ export function savedReports(storage:Storage,includeDrafts=false):Source[]{
     const [period,date]=key.slice(draftPrefix.length).split(':');
     if(!['day','week','month'].includes(period)||!/^\d{4}-\d{2}-\d{2}$/.test(date))continue;
     let draft;
-    try{draft=JSON.parse(storage.getItem(key)||'null')}catch{continue}
+    try{draft=JSON.parse(readProtected(storage,key)||'null')}catch{continue}
     const form=period==='day'?'日报':period==='month'?'月报':'周报';
     const target:Target={page:'tool',tool:'reports',date,period:period==='day'||period==='month'?period:'week'};
     const bodyOf=(v:Record<string,unknown>)=>[v?.summary,v?.decisions,v?.next].filter(t=>typeof t==='string'&&t).join('\n');

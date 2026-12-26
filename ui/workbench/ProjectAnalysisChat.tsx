@@ -1,3 +1,4 @@
+import { sessionValues } from '../../src/integration/protectedStorage';
 import {PromptButton} from '../../src/components/ui/ai/PromptButton';
 import { InlineAiStatus } from '../../src/components/ui/ai/InlineAiStatus';
 import {projectGoal} from '../../src/data/projectGoal';
@@ -158,10 +159,10 @@ export function ProjectAnalysisChat({ snapshot, ready, generation, onStopGenerat
   const tasks=useMemo(()=>chatTaskLines(body),[body]);
   const originalRequest=useMemo(()=>note && readAnalysisCard(note)?.record?.request,[note]);
   const scratch='quandeck.preview.project-chat.draft.'+id;
-  const [draft,setDraft]=useState(()=>{try{return sessionStorage.getItem(scratch) || '';}catch{return '';}});
+  const [draft,setDraft]=useState(()=>{try{return sessionValues.getItem(scratch) || '';}catch{return '';}});
   const [quote,setQuote]=useState(()=>readQuoteDraft(scratch+'.quote'));
   const [scope,setScope]=useState<ChatScope | undefined>(()=>{try{
-    const value=JSON.parse(sessionStorage.getItem(scratch+'.scope') || 'null');
+    const value=JSON.parse(sessionValues.getItem(scratch+'.scope') || 'null');
     return value && typeof value.taskId==='string' ? value : undefined;
   }catch{return undefined;}});
   const currentBranch=scope && branches.find(b=>b.taskId===scope.taskId && b.itemId===scope.itemId);
@@ -170,7 +171,7 @@ export function ProjectAnalysisChat({ snapshot, ready, generation, onStopGenerat
   const [live,setLive]=useState<LiveReply>();
   function changeQuote(next?:ProjectChatQuote){
     setQuote(next);
-    try{if(next)sessionStorage.setItem(scratch+'.quote',JSON.stringify(next));else sessionStorage.removeItem(scratch+'.quote');}
+    try{if(next)sessionValues.setItem(scratch+'.quote',JSON.stringify(next));else sessionStorage.removeItem(scratch+'.quote');}
     catch { /* Keep this quote attached in memory. */ }
   }
   function clearDraftScope(){
@@ -208,7 +209,7 @@ export function ProjectAnalysisChat({ snapshot, ready, generation, onStopGenerat
   }
   function changeDraft(value:string) {
     setDraft(value);
-    try { if(value)sessionStorage.setItem(scratch,value);else sessionStorage.removeItem(scratch); }
+    try { if(value)sessionValues.setItem(scratch,value);else sessionStorage.removeItem(scratch); }
     catch { /* The current text remains in the composer. */ }
   }
   async function act(work:()=>void|Promise<void>) {

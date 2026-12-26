@@ -99,7 +99,7 @@ export interface InteractionRequest extends SourceReference {
   response: { kind: "reply"; text: string } | { kind: "permission"; decision: "allow_once" | "deny" };
 }
 export interface InteractionResult { acknowledged: boolean; eventId?: string; message: string }
-export interface GatewaySettings { baseUrl: string; token: string }
+export interface GatewaySettings { native?: boolean; baseUrl: string; token: string }
 
 export interface FallbackPolicy {
   mode: "ask" | "auto_before_start";
