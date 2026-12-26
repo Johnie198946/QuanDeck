@@ -1,4 +1,7 @@
 import { useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { acceptNotePaste } from '../../../src/components/knowledge/notePaste';
+import { pastedMarkdown } from '../../../src/data/notePaste';
+import type { PictureOwner } from '../../../src/components/knowledge/NoteMedia';
 import { HeadingMenu } from '../../../src/components/knowledge/HeadingMenu';
 import { CardButton, SavedSentence, SentenceMaker } from '../../../src/components/knowledge/SentenceMaker';
 import { Icon } from '../../../src/components/ui/Icon';
@@ -25,17 +28,22 @@ const caret = { part: 0, start: 0, end: 0 };
 
 export function BodyEditor({
   body,
+  note,
+  images,
   change,
   append,
   disabled,
   travel,
 }: {
   body: string;
+  note: PictureOwner;
+  images: Map<string,File>;
   change: (s: string) => void;
   append: boolean;
   disabled: boolean;
   travel: boolean;
 }) {
+  const owner={id:note.id,attachments:note.attachments,draftImages:images};
   const [mode, preview] = useState(false);
   const [issue, warn] = useState('');
   const [draft, pick] = useState<Draft>();
@@ -49,7 +57,7 @@ export function BodyEditor({
   const pieces = useMemo(
     () =>
       editableParts(body).map((part, i, parts) => {
-        if (part.card) return part;
+        if (part.card || part.media) return part;
         const raw = body.slice(part.start, part.end);
         const value = raw.slice(i ? (raw.match(/^\r?\n(?:\r?\n)?/)?.[0].length ?? 0) : 0);
         return { ...part, value: i === parts.length - 1 ? value : value.replace(/(?:\r?\n){1,2}$/, '') };
@@ -98,6 +106,24 @@ export function BodyEditor({
     const right = part === last || (!value && part !== 0) ? '' : '\n\n';
     const next = value ? left + value + right : part === 0 || part === last ? '' : '\n\n';
     return raw === next ? body : body.slice(0, start) + next + body.slice(end);
+  }
+  function paste(i:number,event:React.ClipboardEvent<HTMLTextAreaElement>){
+    const field=event.currentTarget;
+    const {selectionStart:start,selectionEnd:end,value}=field;
+    const selection={start,end};
+    // Keep ordinary text pastes inside fenced code, lists and tables intact.
+    try{protectRange(value,selection)}catch{return}
+    acceptNotePaste(event,input=>{
+      if(!field.isConnected||field.value!==value||field.disabled)throw Error('正文已变化，请重新粘贴。');
+      const pending=input.images.map(file=>({id:'draft-'+crypto.randomUUID(),name:file.name,file}));
+      const parts=pastedMarkdown(input.links,pending);
+      const before=[value.slice(0,start),input.text].filter(Boolean).join('\n\n');
+      const replacement=[before,...parts,value.slice(end)].filter(Boolean).join('\n\n');
+      const next=update(i,replacement);
+      if(next.length>50000)throw Error('正文最多 5 万字。');
+      pending.forEach(({id,file})=>images.set(id,file));
+      save(next,{part:i+2*parts.length,start:0,end:0});
+    },warn);
   }
   function setStyle(tag: TextStyle) {
     const { part, start, end } = current.current;
@@ -157,9 +183,20 @@ export function BodyEditor({
       {issue && <p role="alert">{issue}</p>}
       <div className="qdh-edit-body" ref={container} data-preview={mode || undefined}>
         {mode ? (
-          <ResultMarkdown text={body} documentBody />
+          <ResultMarkdown text={body} documentBody note={owner} />
         ) : (
           pieces.map((part, i) => {
+            if (part.media) {
+              const text=body.slice(part.start,part.end);
+              return <section className="qdh-media" key={i}>
+                <ResultMarkdown text={text} documentBody note={owner}/>
+                <button type="button" className="qds-icon" disabled={disabled} aria-label={text.startsWith('!')?'移除图片':'移除链接'}
+                  onClick={()=>{
+                    const at=partAt(i-1).value.length;
+                    save(body.slice(0,part.start)+body.slice(part.end),{part:i-1,start:at,end:at});
+                  }}><Icon name="close" size={15}/></button>
+              </section>;
+            }
             if (part.card) {
               const card = part.card;
               return (
@@ -194,6 +231,7 @@ export function BodyEditor({
                   record(i, e.target);
                   save(update(i, e.target.value), undefined, false);
                 }}
+                onPaste={e=>paste(i,e)}
                 onFocus={(e) => record(i, e.currentTarget)}
                 onSelect={(e) => record(i, e.currentTarget)}
               />

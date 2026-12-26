@@ -1,4 +1,5 @@
 import {randomUUID} from 'node:crypto';
+import {readStudioImages} from './note-question-images.mjs';
 import {draftItinerary} from './travel-draft.mjs';
 import {reviewRoute,estimatePlan} from './travel-plan-checks.mjs';
 import {channelGuide,intentGuide,readIntent,validOperation} from './chat-channels.mjs';
@@ -31,7 +32,7 @@ function preview(text) {
 
 // An agent reply remains a note reply. Reuse the selected provider, conversation,
 // approval callback, cancellation, source binding and receipt check on EVERY pass.
-export async function composeStudio(input,{connection,assist,signal,askAgentPermission,progress=()=>{},current,findBrowser,lookup,previousFlights,readAgentTravelReply,readAlternatives,
+export async function composeStudio(input,{connection,assist,signal,readLibrary,readAttachment,askAgentPermission,progress=()=>{},current,findBrowser,lookup,previousFlights,readAgentTravelReply,readAlternatives,
   trip=false,projectMemory,scopedWriting=false,railCache,nativeImage,parseWorkAnswer,readCardMedia,evidence=enrich,photos,page=galleryPage,locate=publicStops,probe,shuttles=enrichShuttles,reader=readPublicKnowledgeSource}) {
   const {mode,noteId,requestId,revision,question,context=''}=input || {};
   const operation=input?.operation;
@@ -78,11 +79,13 @@ export async function composeStudio(input,{connection,assist,signal,askAgentPerm
   // answer attached to its original turn but prevents automatic application.
   guard(true);
   const agentConnectionId=connection?.connectionId;
+  const pasted=input.imageIds===undefined?undefined:await readStudioImages(input,readLibrary?.(),readAttachment,connection?.tool);
   const pictures=shapePictures(input.pictures,connection?.tool);
   if (!original&&(mode==='pictures')!==!!pictures || pictures===null || original&&pictures&&pictures.length!==1) throw Error('读图需要已连接的 Codex 和最多 4 张有效 PNG、JPEG 或 WebP 图片。');
   const stats=[];
   const report=(stage,extra={})=>{if(!signal.aborted)progress({stage,provider:connection.tool,...extra})};
   async function ask(guide,images,stage='searching',id=requestId,photoOnly=false,stream){
+    if(pasted&&stage==='searching'&&id===requestId)images=pasted;
     guard();
     // A gallery job already contains the public name, source and prior angles.
     // Do not resubmit the whole private note for this focused follow-up.

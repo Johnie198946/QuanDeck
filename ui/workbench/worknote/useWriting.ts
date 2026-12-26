@@ -1,7 +1,8 @@
 import {useEffect,useRef,useState} from 'react';
 import {useWorkdeck} from '../../../src/state/WorkdeckContext';
 import type {KnowledgeNote} from '../../../src/data/knowledgeNotes';
-import {adopt,readPaper,type Paper} from '../../../src/data/workPaper';
+import {pastedMarkdown,withPastedImages,type ClipboardPaste} from '../../../src/data/notePaste';
+import {adopt,insertPaperMedia,readPaper,type Paper} from '../../../src/data/workPaper';
 import {whenLabel,slotLabel} from '../../../src/data/projections/progressTargets';
 import {taskKey,scopeKey} from '../../../src/data/workNote';
 import {checkDelivery,deliverWriting,saveWriting,syncItems,withdrawWriting} from '../../../src/data/workStore';
@@ -83,6 +84,24 @@ export function useWriting(note:KnowledgeNote){
    }catch(e){toast('进展已留在笔记，同步未完成。'+message(e),'error')}
    finally{await refreshProjects()}
  }
+ function paste(at:Parameters<typeof insertPaperMedia>[1],input:ClipboardPaste,done:(id:string)=>void){
+   if(busy.current){toast('正在保存，请稍后再粘贴。');return}
+   return exclusive(async()=>{
+     const saved=await flush(),before=current.current;
+     show('保存中');
+     const {next,focus,result}=await withPastedImages(input.images,async files=>{
+       const parts=pastedMarkdown(input.links,files);
+       if(input.text)parts.unshift(input.text);
+       const {next,focus}=insertPaperMedia(before,at,parts);
+       const result=await saveWriting(saved,next,crypto.randomUUID(),undefined,files);
+       return {next,focus,result};
+     });
+     source.current=result;current.current=next;display(next);warn('');show('已存本机');
+     typing.current={field:'',time:Date.now()};future([]);
+     remember(old=>[snapshot(before,input.images.length?'粘贴图片':'粘贴链接',''),...old.slice(0,23)]);
+     done(focus);
+   },error=>{if(!edited.current)show('已存本机');toast(message(error),'error')});
+ }
  function apply(o:Offer,done:(ids:string[])=>void,options:{onError?:(e:unknown)=>void;flushLayout?:()=>Promise<KnowledgeNote|undefined>}={}){
    return exclusive(async()=>{
      const layout=await options.flushLayout?.();
@@ -120,5 +139,5 @@ export function useWriting(note:KnowledgeNote){
      toast((forward?'已重做 · ':'已撤销 · ')+entry.title+(withProgress?'，已撤回进展':''));
    });
  }
- return {paper,undo,redo,current,source,status,fault,locked,modifiedAt:typing,modify,flush,apply,roll,exclusive,sync};
+ return {paper,undo,redo,current,source,status,fault,locked,modifiedAt:typing,modify,flush,paste,apply,roll,exclusive,sync};
 }

@@ -1,4 +1,7 @@
 import {useRef} from 'react';
+import {NoteMessageMedia,questionCaption,useNotePaste} from '../../../src/components/knowledge/NoteMedia';
+import type {NotePaste,TurnMedia} from '../../../src/data/notePaste';
+import {useWorkdeck} from '../../../src/state/WorkdeckContext';
 import {currentProduction} from '../../../src/data/workProduction';
 import {useReplyScroll} from '../studio/useReplyScroll';
 import {ChannelPicker} from '../studio/ChannelPicker';
@@ -26,12 +29,12 @@ import {BrandDots,Btn,I,type DialogType} from './common';
 import {type Note,type Offer,type Quote,type WorkLink,blockName} from './model';
 import {Visual} from './Media';
 
-export type ChatDraft={text:string;guided?:boolean;feedback?:string;direct?:boolean;retry?:string;channel?:ChatChannel;remarks?:WorkRemark[];lens?:StudyLens;action?:WorkAction;quote?:Quote;decision?:{reuse:boolean}};
+export type ChatDraft={text:string;media?:TurnMedia;guided?:boolean;feedback?:string;direct?:boolean;retry?:string;channel?:ChatChannel;remarks?:WorkRemark[];lens?:StudyLens;action?:WorkAction;quote?:Quote;decision?:{reuse:boolean}};
 type Inputs={
  suggested?:ChatChannel;
  n:Note;organize:()=>void;go:(id:string)=>void;draft:ChatDraft;update:(d:ChatDraft)=>void;hide:()=>void;pin:(id?:string)=>void;
  link:(l:WorkLink[])=>void;open:(m:DialogType)=>void;omit:(key:string)=>void;
- hidden:boolean;preview:(o:Offer)=>void;locate:(o:Offer)=>void;send:(draft:ChatDraft,reference?:NoteReference)=>void;
+ hidden:boolean;preview:(o:Offer)=>void;locate:(o:Offer)=>void;send:(draft:ChatDraft,reference?:NoteReference,paste?:NotePaste,clear?:()=>void)=>void;
  job:ReturnType<typeof studioJob>;pick:(a:'research'|'table'|'photo'|'illustration')=>void;
 };
 const brief:Record<WorkAction,string>={
@@ -65,7 +68,7 @@ function Turn({p,m,last}:{p:Inputs;m:StudioTurn;last:boolean}){
  const chosen=shown?.gallery?.length||0;
  const delivery=n.info.deliveries?.[m.id];
  return <>
-  <div className="userLine"><div className="bubble">{m.reference&&<ReferencePreview value={m.reference}/>}{m.work?.quote&&<small>「{m.work.quote.range}」</small>}{m.work?.remarks?.map((r,i)=><small key={i}><b>{i+1} · {r.quote.range}</b><br/>{r.comment}</small>)}<MessageText role="question" id={m.id}>{m.question}</MessageText></div></div>
+  <div className="userLine"><div className="bubble">{m.reference&&<ReferencePreview value={m.reference}/>}{m.work?.quote&&<small>「{m.work.quote.range}」</small>}{m.work?.remarks?.map((r,i)=><small key={i}><b>{i+1} · {r.quote.range}</b><br/>{r.comment}</small>)}<MessageText role="question" id={m.id}>{questionCaption(m.question,m.media)}</MessageText><NoteMessageMedia note={side.note} media={m.media}/></div></div>
   <article className="answer" tabIndex={-1} id={side.id+'-reply-'+m.id}>
    <div className="authorRow"><Author name={reply?.stats[0]?.provider||progress?.provider} turn={reply?{...m,applied:!!done}:undefined}/>
     <span className="grow"/>{reply&&<Btn i="pin" label="专注时固定这条回复" cls="xs" pressed={n.info.pin===m.id} run={()=>p.pin(m.id)} size={15}/>}</div>
@@ -88,7 +91,7 @@ function Turn({p,m,last}:{p:Inputs;m:StudioTurn;last:boolean}){
      <I n={done?'check-circle':previewing?'arrow-right':'chevron-right'} size={17}/></button>}
     {!typing&&last&&action==='research'&&!!info?.links.length&&<button className="follow" onClick={()=>p.pick('table')}><I n="table" size={14}/>整理成对比表</button>}
    </>:<><p className="workIssue">{m.error==='系统分析未成功完成'?'Agent 这次没有完成回复，正文已保留。可点下方「重新生成」重试。':m.error||'上次请求未完成，原话已保留。'}</p><InterruptedContent noteId={n.id} turnId={m.id}/></>}
-   {!live&&!typing&&<div className="workActions"><SaveReply turn={m}/>{reply&&<CopyAction value={()=>answer}/>}<RetryAction disabled={!!job||n.locked} onRetry={()=>p.send({text:m.question,retry:m.workspace?m.id:undefined,
+   {!live&&!typing&&<div className="workActions"><SaveReply turn={m}/>{reply&&<CopyAction value={()=>answer}/>}<RetryAction disabled={!!job||n.locked} onRetry={()=>p.send({text:m.question,media:m.media,retry:m.workspace?m.id:undefined,
      guided:m.work?.guided,feedback:m.work?.feedback,direct:m.direct,action:m.interpret||m.direct?undefined:action,decision:m.resolved?{reuse:!!m.reuse}:undefined,channel:m.channel,quote:m.work?.quote,remarks:m.work?.remarks,lens:m.work?.lens},m.reference)}/></div>}
   </article>
  </>;
@@ -98,10 +101,12 @@ export function Chat(p:Inputs){
  const side=useSidebar()!;
  const {n,job,draft,update,open}=p,scope=n.info.refs,{action,text,quote}=draft;
  const {thread,latest,jump}=useReplyScroll(n.chat.at(-1)?.id,p.hidden||side.selected);
+ const {toast}=useWorkdeck();
+ const pasted=useNotePaste(side.field,s=>toast(s,'error'));
  const hasMarks=!!draft.remarks?.length;
  const needs=currentProduction(n.info)?.brief;
- const ready=hasMarks?draft.remarks!.every(r=>r.comment.trim()):!!text.trim();
- const submit=()=>{if(!job&&ready&&!n.locked){latest();p.send(draft,side.reference)}};
+ const ready=hasMarks?draft.remarks!.every(r=>r.comment.trim()):!!text.trim()||pasted.has;
+ const submit=()=>{if(!job&&ready&&!n.locked){latest();p.send(draft,side.reference,pasted.draft,pasted.clear)}};
  return <aside className="assistant" aria-label="批注与对话" hidden={p.hidden}>
   <NoteSidebarHead busy={!!job} close={<Btn i="panel" label="收起侧栏" run={p.hide} cls="fold-chat"/>}
    extra={<button className="slim" onClick={()=>open('references')}><I n="attachment" size={15}/>参考项目{!!scope.length&&<b className="num">{scope.length}</b>}</button>}/>
@@ -131,11 +136,12 @@ export function Chat(p:Inputs){
       <button aria-pressed={action==='photo'} onClick={()=>p.pick('photo')}>找参考照片</button>
       <button aria-pressed={action==='illustration'} onClick={()=>p.pick('illustration')}>生成插画</button></div>}
     {hasMarks&&<Comments marks={draft.remarks!} go={p.go} blocks={n.paper.blocks} write={remarks=>update({...draft,remarks:remarks.length?remarks:undefined})}/>}
-    <PromptField ref={side.field} id="work-prompt" aria-label="向 Agent 提问" rows={2} maxLength={6000}
+    {pasted.tray}
+    <PromptField onPaste={pasted.paste} ref={side.field} id="work-prompt" aria-label="向 Agent 提问" rows={2} maxLength={6000}
      placeholder={hasMarks?'可补充整体要求，点发送统一修改…':action&&hints[action]||(side.reference?.kind==='annotation'?'围绕这条批注，问问 Agent…':side.reference?.kind==='message'?'围绕这段对话追问…':quote||side.reference?'说说这段想怎么改…':side.selected?'和 Agent 聊聊这篇笔记…':'找资料、改选段，或写一句进展…')} value={text}
      onChange={e=>update({...draft,text:e.target.value})} onKeyDown={e=>{if(e.key==='Enter'&&!e.shiftKey&&!e.nativeEvent.isComposing&&e.keyCode!==229){e.preventDefault();if(!e.repeat)submit()}}}/>
     <div className="composeTools"><Btn i="attachment" label="添加参考资料" run={()=>open('attachment')}/>
-     <button type="button" className="slim" disabled={n.locked||!!job} onClick={p.organize} aria-haspopup="dialog"><I n="document" size={14}/>整理成<I n="chevron-down" size={12}/></button>
+     {!pasted.has&&<button type="button" className="slim" disabled={n.locked||!!job} onClick={p.organize} aria-haspopup="dialog"><I n="document" size={14}/>整理成<I n="chevron-down" size={12}/></button>}
      <span className="grow"/><PromptButton className="send" stopping={!!job} aria-label={job?'停止生成':'发送'} disabled={job?job.cancelled:!ready||n.locked}
       onClick={()=>job?void stopStudio(n.id):submit()}/></div>
    </div>
@@ -145,9 +151,10 @@ export function Chat(p:Inputs){
 }
 
 export function Pinned({m,exit,unpin,link}:{m:StudioTurn;exit:()=>void;unpin:()=>void;link:Inputs['link']}){
+ const side=useSidebar()!;
  const b=m.work?.offer?.data,work=m.result?.work;
  return <aside className="pinned" aria-label="专注参考"><header className="bar"><I n="pin" size={15}/><strong>固定参考</strong><span className="grow"/><Btn i="panel" label="展开对话" run={exit}/><Btn i="close" label="取消固定" run={unpin}/></header>
-   <div className="pinBody scroll"><p className="question">{m.question}</p><ResultMarkdown text={work?.answer||m.result?.shape.answer||''}/>
+   <div className="pinBody scroll"><div className="question">{questionCaption(m.question,m.media)}<NoteMessageMedia note={side.note} media={m.media}/></div><ResultMarkdown text={work?.answer||m.result?.shape.answer||''}/>
     {b?.cells&&b.cells.slice(1).map((row,i)=><section key={i} className="pinItem"><b>{row[0]}</b>{row.slice(1).map((v,j)=><div key={j} className="pinPair"><small>{b.cells![0][j+1]}</small>{v}</div>)}</section>)}
     {b?.images?.map((v,i)=><Visual key={i} image={v}/>)}
     {b?.items?.map((v,i)=><p key={i}>{i+1} · {v}</p>)}

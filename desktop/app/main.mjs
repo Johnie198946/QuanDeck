@@ -4,7 +4,8 @@ import { registerMapService } from './map-service.mjs';
 import {createCoverSearch} from './travel-cover-browser.mjs';
 import { cancelMacCover, chooseMacCover } from './mac-cover-panel.mjs';
 import { boundSelectionToolbar, macSelectionHelper, observeExternalSelection, selectionToolbarState, toolbarSize } from './selection-toolbar.mjs';
-import { captureExternalSelection, collectAccelerator, readCopiedContent } from './external-collect.mjs';
+import { imageType } from './note-question-images.mjs';
+import { captureExternalSelection, collectAccelerator, readCopiedContent, readCopiedImage } from './external-collect.mjs';
 import { macTrayMenu } from './macos-tray.mjs';
 import { measureStorage } from './storage-footprint.mjs';
 import { lookupFlightReferences } from './flight-booking.mjs';
@@ -53,7 +54,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 import path from 'node:path';
 import os from 'node:os';
 import { mkdirSync, mkdtempSync, readFileSync, writeFileSync, renameSync } from 'node:fs';
-import { readFile, writeFile, readdir, realpath, stat, unlink, link, mkdtemp, rm } from 'node:fs/promises';
+import { readFile, writeFile, readdir, realpath, stat, lstat, unlink, link, mkdtemp, rm } from 'node:fs/promises';
 import { createBridgeServer, createBridgeService, findBinary, connectWorkBuddy } from './agent-bridge.mjs';
 import { createLocalStore } from './local-store.mjs';
 import { decodeApplePhoto, previewOwnedAttachment, knowledgeAttachment, previewKnowledgeAttachment, createAttachmentPreview, previewTaskAttachment, previewOutputAttachment, previewDiscussionAttachment, PREVIEW_EXTENSIONS } from './attachment-preview.mjs';
@@ -1556,6 +1557,8 @@ if (ownsInstance) app.whenReady().then(async () => {
       check?.();
       const readTrip=()=>readKnowledge().notes.find(n=>n.id===input.noteId&&!n.archivedAt);
       const note=readTrip(),studio=note?.studio;
+      if(studio?.turns.find(turn=>turn.id===input.requestId)?.media?.imageIds?.length&&!input.imageIds?.length)
+        throw Error('请重新附上本轮图片。');
       const trip=input.direct!==true&&studio?.kind==='travel'&&!input.work&&!input.channel&&['ideas','consult','plan','explore','note'].includes(input.mode);
       let focused=false;
       if(input.recognizeOriginal){
@@ -1612,6 +1615,7 @@ if (ownsInstance) app.whenReady().then(async () => {
         (trip?travelMemoryPacket:studioMemoryPacket)(await readQuestionProject(owner.project,writing?{noteId:note.id,sub:owner.sub,query:input.question}:undefined),owner,input.noteId):undefined;
       checkOwner();
       const result=await composeStudio(input,{connection,signal,askAgentPermission,nativeImage,parseWorkAnswer,readCardMedia,railCache:app.getPath('userData'),
+        readLibrary:readKnowledge,readAttachment:id=>store.attachment(knowledgeFiles,id),
         trip,projectMemory,readAlternatives,scopedWriting:writing&&!!(owner||scopeRevision||studio.work?.intake||studio.work?.production),
         findBrowser:()=>findBinary('ego-browser'),readAgentTravelReply,
         previousFlights:(noteId,turnId)=>readKnowledge().notes.find(n=>n.id===noteId&&!n.archivedAt)?.studio
@@ -1801,9 +1805,10 @@ if (ownsInstance) app.whenReady().then(async () => {
       throw new Error('AI 回复的来源与本次研究不一致');
     return readProjectAnalysis(response.output, response.sourceSessionId, true);
   });
-  ipcMain.handle('knowledge-paste-pictures', async event => {
+  ipcMain.handle('knowledge-paste-pictures', async (event,mode) => {
     requireTrusted(event);
-    if (maintenanceActive || process.platform !== 'darwin' || !BrowserWindow.fromWebContents(event.sender)?.isFocused()) return [];
+    const focused=()=>!maintenanceActive&&!event.sender.isDestroyed()&&BrowserWindow.fromWebContents(event.sender)?.isFocused();
+    if (!focused())return [];
     const script = `ObjC.import('AppKit');
       const items = $.NSPasteboard.generalPasteboard.pasteboardItems;
       const files = [];
@@ -1812,9 +1817,22 @@ if (ownsInstance) app.whenReady().then(async () => {
         if (typeof value === 'string') files.push(value);
       }
       JSON.stringify(files);`;
-    const {stdout} = await promisify(execFile)('/usr/bin/osascript', ['-l','JavaScript','-e',script], {timeout:5000,maxBuffer:262144});
-    const sources = JSON.parse(stdout);
+    const sources=process.platform==='darwin'?await promisify(execFile)('/usr/bin/osascript',
+      ['-l','JavaScript','-e',script],{timeout:5000,maxBuffer:262144}).then(({stdout})=>JSON.parse(stdout),()=>[]):[];
+    if(!focused())return [];
+    const draft=mode==='draft';
+    // Some apps expose a bitmap only to the native clipboard. Chromium's
+    // normal file paste takes priority and never reaches this fallback.
+    if(!sources.length){
+      const picture=await readCopiedImage(clipboard,nativeImage.createFromBuffer);
+      if(!focused())return [];
+      if(picture?.error)throw Error(picture.error);
+      if(!picture?.image)return [];
+      const file={name:'剪贴板图片.png',type:'image/png',bytes:picture.image};
+      return [draft?file:await store.saveAttachment(knowledgeFiles,file)];
+    }
     const saved = [];
+    let total=0;
     try {
       for (const url of new Set(sources)) {
         if (typeof url !== 'string' || !url.startsWith('file:')) continue;
@@ -1823,12 +1841,21 @@ if (ownsInstance) app.whenReady().then(async () => {
         const type = ({heic:'image/heic',heif:'image/heif',jpg:'image/jpeg',jpeg:'image/jpeg',
           png:'image/png',webp:'image/webp',gif:'image/gif'})[extension];
         if (typeof type !== 'string') continue;
-        const file = await stat(source);
-        if (file.isFile()) saved.push(await store.importNoteFile(source,file.size,type));
+        const file = await lstat(source);
+        if (!file.isFile())continue;
+        if(!draft){saved.push(await store.importNoteFile(source,file.size,type));continue}
+        // Drafts can be dismissed without ever writing a file to the library.
+        if(file.size>25*1024*1024||(total+=file.size)>50*1024*1024)throw Error('图片过大，请缩小或分批粘贴。');
+        const bytes=await readFile(source);
+        const apple=/^image\/hei[cf]$/.test(type);
+        if(bytes.length!==file.size||(apple?!/^ftyp(?:hei[cf]|mif1|heix|msf1)/.test(bytes.toString('ascii',4,12)):imageType(bytes)!==type))
+          throw Error('图片已变化或格式不匹配，请重新复制。');
+        if(!focused())return [];
+        saved.push({name:path.basename(source),type,bytes});
       }
       return saved;
     } catch (error) {
-      await Promise.allSettled(saved.map(file=>store.removeAttachment(knowledgeFiles,file.id)));
+      if(!draft)await Promise.allSettled(saved.map(file=>store.removeAttachment(knowledgeFiles,file.id)));
       throw error;
     }
   });

@@ -4,6 +4,7 @@ import {PlanChecks,PlanProgress} from './PlanProgress';
 import {resumablePlan} from '../../../src/data/itineraryDraft';
 import {writingSources} from '../../../src/state/workspaceChat';
 import {MessageText} from './MessageSelection';
+import {NoteMessageMedia,questionCaption,useNotePaste} from '../../../src/components/knowledge/NoteMedia';
 import {tripCollection,priorEditorChange,sameTripRequest} from '../../../src/data/tripContinuity';
 import {currentOperation,operationNames,writtenOptions} from '../../../src/data/tripOperations';
 import {TripChoices} from './TripChoices';
@@ -326,6 +327,9 @@ function Reply({turn,live}:{turn:StudioTurn;live?:Job}){
   const prepareQuestion=useWorkspaceRequest();
   // Older versions saved both setup and typed discovery as consultations.
   const retry=()=>{
+    if(turn.media){
+      ask('note',turn.question,undefined,{media:turn.media,reference:turn.reference,channel:turn.channel,direct:turn.direct,explicitDirect:turn.memoryOmitted});return;
+    }
     if(turn.originalId){go('sources');return}
     if(resume){ask('plan',turn.question,undefined,{resumePlan:turn.id});return}
     if(turn.bookingFor){
@@ -367,7 +371,7 @@ function Reply({turn,live}:{turn:StudioTurn;live?:Job}){
     if(t)t.feedback=t.feedback===v?undefined:v;
   }).catch(e=>notify(message(e),true));
   return <article className="qds-turn" id={side?side.id+'-reply-'+turn.id:undefined} tabIndex={side?-1:undefined}>
-    <div className="qds-me">{turn.reference&&<ReferencePreview value={turn.reference}/>}{!!turn.imageCount&&<small>{turn.originalId?'素材':'时刻表'} · {turn.imageCount} 张</small>}<MessageText role="question" id={turn.id}>{turn.question}</MessageText></div>
+    <div className="qds-me">{turn.reference&&<ReferencePreview value={turn.reference}/>}{!!turn.imageCount&&<small>{turn.originalId?'素材':'时刻表'} · {turn.imageCount} 张</small>}<MessageText role="question" id={turn.id}>{questionCaption(turn.question,turn.media)}</MessageText><NoteMessageMedia note={note} media={turn.media}/></div>
     {live&&p?.planning&&!receipt?<div className="qds-progress">
       <Author name={p.provider}/>
       <PlanProgress compact progress={p} saved={turn.candidates} paused={live.cancelled} filled={filled}/>
@@ -450,6 +454,7 @@ export function StudioChat({notes,hidden,job,close,quote,clear,manage}:{manage:(
   const side=useSidebar();
   const ownField=useRef<HTMLTextAreaElement>(null);
   const field=side?.field??ownField;
+  const pasted=useNotePaste(field,s=>notify(s,true));
   const reference=side?.reference;
   const prepareQuestion=useWorkspaceRequest();
   const auto=studioRoute(text,studio);
@@ -469,6 +474,19 @@ export function StudioChat({notes,hidden,job,close,quote,clear,manage}:{manage:(
   }
   const linked=()=>{change('');write(undefined)};
   const send=(action?:StudioMode)=>{
+    if(pasted.has){
+      if(busy)return;
+      const raw=direct&&!quote&&!reference;
+      const content=pasted.question(raw?text:[quote&&'引用正文「'+quote+'」',text.trim()].filter(Boolean).join('\n'));
+      latest();
+      ask('note',content,undefined,{paste:pasted.draft,reference,direct:raw,explicitDirect:raw,channel:raw?undefined:channel,
+        onSaved:()=>{
+          change(current=>current===text?'':current);pasted.clear();
+          side?.attach(current=>current===reference?undefined:current);
+          clear();pick(undefined);
+        }});
+      return;
+    }
     const choice=action||(reference?'note':
       quote&&(route.mode==='ideas'||route.mode==='flights')?'consult':route.mode);
     const q=text.trim()||(choice==='write'?'把对话和我的想法整理成一篇完整文档。':
@@ -543,15 +561,16 @@ export function StudioChat({notes,hidden,job,close,quote,clear,manage}:{manage:(
     <form className="qds-compose" data-slot="prompt-box" onSubmit={e=>{e.preventDefault();send()}}>
       {reference&&<ReferencePreview value={reference} remove={()=>side.attach(undefined)}/>}
       {quote&&<button type="button" className="qds-quote" onClick={clear} aria-label="移除选段">{quote.slice(0,60)} <Icon name="close" size={13}/></button>}
-      <PromptField hints={quote||reference||side?.selected?undefined:studio.kind==='travel'?['想去哪里，或要调整哪一站？','帮我看看当天的路线顺不顺…']:['把这一段整理成清单…','还想补充哪些细节？']} ref={field} value={text}
+      {pasted.tray}
+      <PromptField onPaste={pasted.paste} hints={quote||reference||side?.selected?undefined:studio.kind==='travel'?['想去哪里，或要调整哪一站？','帮我看看当天的路线顺不顺…']:['把这一段整理成清单…','还想补充哪些细节？']} ref={field} value={text}
         onFocus={prepare} onChange={e=>{change(e.target.value);prepare()}} rows={1} maxLength={6000}
         placeholder={direct&&!quote&&!reference?'只发原话，沿用本篇直接对话…':reference?.kind==='annotation'?'围绕这条批注，问问 Agent…':reference?.kind==='message'?'围绕这段对话追问…':reference?'想怎么修改这段原文？':side?.selected?'直接提问，或选中正文带到对话…':studio.kind==='travel'?'想去哪里，或要调整哪一站？':'选一段修改，或补充新想法…'} aria-label="继续梳理"
         onKeyDown={e=>{if(e.key==='Enter'&&!e.shiftKey&&!e.nativeEvent.isComposing&&e.keyCode!==229){e.preventDefault();if(!e.repeat)send()}}}/>
       <div className="qds-actions">
         <button type="button" className="qds-icon" aria-label="添加素材" title="添加素材" onClick={addMaterial}><Icon name="plus" size={17}/></button>
-        <ComposeAs send={send} seed={text} sent={()=>{change('');clear();pick(undefined)}}/>
+        {!pasted.has&&<ComposeAs send={send} seed={text} sent={()=>{change('');clear();pick(undefined)}}/>}
         <PromptButton type={busy?'button':'submit'} className="qr-primary-action" stopping={busy} size={17}
-          disabled={busy?job.cancelled:!text.trim()} aria-label={busy?'停止生成':'发送'} title={busy?'停止生成':undefined}
+          disabled={busy?job.cancelled:!text.trim()&&!pasted.has} aria-label={busy?'停止生成':'发送'} title={busy?'停止生成':undefined}
           onClick={busy?()=>void stopStudio(note.id).catch(e=>notify(message(e),true)):undefined}/>
       </div>
     </form>

@@ -187,6 +187,25 @@ function explicitFiles(refs, library) {
   return [...selected.values()];
 }
 
+// Resolve just the images attached to this specific, saved chat turn. Do not
+// infer pictures from the note body, other turns, or a renderer-supplied path.
+export async function readStudioImages(input, library, readAttachment, tool) {
+  const {imageIds, noteId, revision, requestId} = input;
+  const note = library?.notes.find(n => n.id === noteId && !n.archivedAt && n.revision === revision);
+  const turn = note?.studio?.turns.find(t => t.id === requestId);
+  if (input.mode !== 'note' || input.pictures || input.interpret || input.workspace || input.operation ||
+      !turn || turn.question !== input.question || turn.mode !== input.mode || turn.stopped || turn.error || turn.dismissed || turn.result ||
+      !!turn.direct !== !!input.direct || !Array.isArray(imageIds) || !imageIds.length || imageIds.length > maxAttachments ||
+      new Set(imageIds).size !== imageIds.length || JSON.stringify(turn.media?.imageIds) !== JSON.stringify(imageIds) ||
+      imageIds.some(id => typeof id !== 'string' || !note.attachments.some(file => file.id === id && /^image\/(?:png|jpeg|webp|gif|heic|heif)$/i.test(file.type)))) {
+    throw Error('图片或对话已变化，请重新选择。');
+  }
+  const attachmentRefs = imageIds.map(fileId => ({noteId, revision, fileId}));
+  const {images} = await readNoteQuestionAttachments({attachmentRefs}, library, readAttachment, tool);
+  if (images.length !== imageIds.length) throw Error('未能读取本轮图片，请重新选择。');
+  return images.map(image => image.url);
+}
+
 export async function readNoteQuestionAttachments(input, library, readAttachment, tool) {
   if (input.attachmentRefs !== undefined && !Array.isArray(input.attachmentRefs)) throw Error("所选笔记附件格式无效。");
   const explicit = !!input.attachmentRefs?.length;

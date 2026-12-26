@@ -47,7 +47,7 @@ export type ExternalCollectContent = {text:string} | {image:ArrayBuffer};
 export type VaultStatus={connected:boolean;suggested?:string;matches?:{file:string;text:string}[];folder?:string;count?:number;automatic?:boolean;scanning?:boolean;partial?:boolean;unavailable?:number;updatedAt?:number;issue?:string};
 export interface DesktopHost extends AssistantQuestionBridge, MapBridge {
   openTaskWebPreview?(url:string,modal?:boolean):Promise<void>;
-  sharedPreview?(url:string,hint?:{title?:string;cover?:string}):Promise<{platform:string;title?:string;description?:string;image?:string}>;
+  sharedPreview?(url:string,hint?:{title?:string;cover?:string}):Promise<{platform:string;source?:string;title?:string;description?:string;image?:string}>;
   lookupFlightReferences?(query: FlightQuery,progress?:(card:import('../data/agentTravelCards').AgentFlightCard)=>void):
     Promise<{card?:import('../data/agentTravelCards').AgentFlightCard; message?:string}>;
   resumeActivityReview?(): Promise<void>;
@@ -159,6 +159,7 @@ export interface DesktopHost extends AssistantQuestionBridge, MapBridge {
   onTrayAction?(listener: (action: 'quick-note' | 'all-tasks') => void): () => void;
   onNavigate(listener: (target: ({projectId: string; view?: "plan" | "tasks" | "results"} | {projectId?: string; view: "permissions"}) & { planId?: string; taskId?: string; itemId?: string; runId?: string; incidentId?: string }) => void): () => void;
   savePreference(key: string, value: string): Promise<void>;
+  readPastedPictures?(): Promise<{name:string;type:string;bytes:Uint8Array|ArrayBuffer}[]>;
   pasteKnowledgePictures?(): Promise<OutputAttachment[]>;
   importNoteFile?(file: File): Promise<OutputAttachment | null>;
   saveAttachment(projectId: string, file: { name: string; type: string; bytes: ArrayBuffer; contentAddressed?: boolean }): Promise<OutputAttachment>;

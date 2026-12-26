@@ -43,10 +43,43 @@ test('unsupported and restricted pages use only the user-supplied fallback; no p
   let requests=0;
   const get=createSharedPreview({resolve:async()=>[{address:'127.0.0.1',family:4}],fetchPage:async()=>{requests++;}});
   await assert.rejects(get('http://mp.weixin.qq.com/s/a'));
-  await assert.rejects(get('https://example.org'));
+  assert.equal((await get('https://example.org')).platform,'example.org');
+  for(const url of ['https://127.0.0.1','https://preview.local','https://example.org/?access_token=t',
+    'https://user:pass@example.org','https://example.org:5000','file:///tmp/article'])
+    await assert.rejects(get(url));
   const fallback=await get(host,{title:'选段',cover:'data:image/png;base64,'+png.toString('base64')});
   assert.equal(requests,0);assert.equal(fallback.title,'选段');assert.ok(fallback.image);
   const redirected=createSharedPreview({resolve,fetchPage:async()=>{requests++;return {redirect:'https://example.org'};}});
   assert.equal((await redirected(host,{title:'分享文案'})).title,'分享文案');
   assert.equal(requests,1);
+});
+
+test('public articles use the final page as the cover base, retaining the source and original host',async()=>{
+  const urls=[];
+  const get=createSharedPreview({resolve,fetchPage:async(url,addresses,_signal,image)=>{
+    urls.push(url.href);assert.deepEqual(addresses,await resolve());
+    if(image)return {bytes:png};
+    if(url.pathname==='/a')return {redirect:'https://reader.example.org/news/today'};
+    return {text:'<title>旧标题</title><meta property="og:title" content="每日观察">'+
+      '<meta name="author" content="小林"><meta property="og:image" content="cover.jpg">'};
+  }});
+  const result=await get('https://www.example.org/a#copy');
+  assert.equal(result.platform,'example.org');assert.equal(result.title,'每日观察');
+  assert.equal(result.source,'小林');
+  assert.equal(result.image,'data:image/png;base64,'+png.toString('base64'));
+  assert.deepEqual(urls,['https://www.example.org/a','https://reader.example.org/news/today','https://reader.example.org/news/cover.jpg']);
+  assert.equal(shareMetadata('<script>var nickname = "分享作者";</script>').source,'分享作者');
+  assert.equal(shareMetadata('<meta name="article:author" content="https://example.org/user"><meta property="og:site_name" content="读者">').source,'读者');
+});
+
+test('general previews check every redirect and cover, including mixed public/private DNS answers',async()=>{
+  for(const target of ['https://intranet.example.org/x','https://127.0.0.1/a','http://other.example.org/','https://other.example.org/?token=a']){
+    for(const image of [false,true]){
+      let requests=0;
+      const get=createSharedPreview({resolve:async host=>host==='intranet.example.org'?[...await resolve(),{address:'::1',family:6}]:resolve(),
+        fetchPage:async()=>{requests++;return image?{text:'<title>新闻</title><meta property="og:image" content="'+target+'">'}:{redirect:target}}});
+      const card=await get('https://example.org/article',{title:'剪贴板标题'});
+      assert.equal(requests,1);assert.equal(card.image,undefined);assert.equal(card.title,image?'新闻':'剪贴板标题');
+    }
+  }
 });

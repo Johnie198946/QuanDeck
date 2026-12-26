@@ -38,7 +38,7 @@ export interface StudioRequest {
   flight?:import('./studioFlights').FlightSearch;
   work?:import('./workNote').WorkRequest;
   mode:StudioMode; requestId:string; noteId:string; revision:number;
-  question:string; context?:string; pictures?:string[];
+  question:string; context?:string; pictures?:string[]; imageIds?:string[];
 }
 export interface IdeaAlbumRequest {requestId:string;noteId:string;turnId:string;placeId:string;coverOnly?:boolean}
 export interface StudioProgress {
@@ -175,6 +175,7 @@ export interface StudioResult {
   };
 }
 export interface StudioTurn {
+  media?:import('./notePaste').TurnMedia;
   originalId?:string;
   /** Milliseconds since submit. Only renderer-observed events, never model estimates. */
   timing?:{receivedMs:number;acceptedMs?:number;firstTextMs?:number};

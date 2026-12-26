@@ -10,8 +10,8 @@ const actions:CaptureAction[]=['record','schedule','progress','manage','ask'];
 
 /** The single visible action matches Enter. Changing a mistaken prediction
  * is local to this draft and cannot itself send or save anything. */
-export function CaptureButton({inferred,choice,discovering,busy,pick,submit}:{
-  inferred:CaptureAction;choice?:CaptureAction;discovering:boolean;busy:boolean;
+export function CaptureButton({inferred,choice,discovering,busy,pick,submit,media}:{
+  inferred:CaptureAction;choice?:CaptureAction;media?:boolean;discovering:boolean;busy:boolean;
   pick:(choice?:CaptureAction)=>void;submit:()=>void;
 }){
   const action=choice||inferred;
@@ -26,7 +26,7 @@ export function CaptureButton({inferred,choice,discovering,busy,pick,submit}:{
       <select aria-label="更改本次操作" value={choice||''} disabled={busy}
         onChange={e=>pick(e.target.value as CaptureAction||undefined)}>
         <option value="">自动识别（{labels[inferred]}）</option>
-        {actions.map(key=><option key={key} value={key}>{labels[key]} · {key==='ask'?'交给 Agent':key==='manage'?'先核对分工':'不调用 Agent'}</option>)}
+        {actions.filter(key=>!media||key==='record'||key==='ask').map(key=><option key={key} value={key}>{labels[key]} · {key==='ask'?'交给 Agent':key==='manage'?'先核对分工':'不调用 Agent'}</option>)}
       </select>
     </label>
   </div>;

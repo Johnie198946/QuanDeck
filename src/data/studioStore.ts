@@ -4,6 +4,7 @@ import {bookingRow,recommendationDays,rideOptions} from './tripBookings';
 import {currentVenues} from './venueUpdate';
 import {cardMarkdown,sentenceBlock,type SentenceFields} from './sentenceCards';
 import {hasSecret} from './chat/privacy';
+import {chatFiles,checkChatImages,pastedMarkdown,pasteQuestion,shareSite,turnMedia,withPastedImages,type NotePaste,type TurnMedia} from './notePaste';
 import {isLocalOnly} from './chat/commands';
 import {channelEdition,editionChannel,mentionsLastAnswer,requestedChannel,type ChatChannel} from './chat/channels';
 import {markdown,readPaper,stampPaper} from './workPaper';
@@ -19,6 +20,7 @@ import {watchNoteProgress} from '../integration/assistantQuestions';
 import {mutateKnowledge} from './knowledgeStore';
 import {saveOutputFile,removeOutputFile} from './outputFiles';
 import {newOriginal,linkOriginal,matchOriginal,recognitionContext,type TripCapture} from './tripMaterials';
+import type {OutputAttachment} from './types';
 import {KNOWLEDGE_FILES,updateNote,type KnowledgeLibrary,type KnowledgeNote} from './knowledgeNotes';
 import {projectTripNote} from './projections/projectSpaceCollection';
 import {newTripDay,type TripPlan,type TripItem} from './tripPlan';
@@ -99,8 +101,11 @@ export async function stopStudio(noteId:string,request?:string){
   else await desktopHost()?.stopAssistant?.(job.id);
 }
 type Recording=boolean|'capture'|{progressTitle:string;block:WorkBlock};
-export async function createStudio(blank:KnowledgeNote,text:string,travel:boolean,record:Recording=false,format?:Studio['format'],clips:Studio['clips']=[],card?:SentenceFields,work?:WorkInfo,trip?:TripBrief,original?:KnowledgeNote){
-  const seed=text.trim();
+export async function createStudio(blank:KnowledgeNote,text:string,travel:boolean,record:Recording=false,format?:Studio['format'],clips:Studio['clips']=[],card?:SentenceFields,work?:WorkInfo,trip?:TripBrief,original?:KnowledgeNote,media?:TurnMedia){
+  const links=media?.links??[];
+  const files=chatFiles(blank,media?.imageIds??[]);
+  const firstLink=links[0];
+  const seed=text.trim()||(firstLink?(firstLink.label===firstLink.url?shareSite(firstLink.url):firstLink.label):undefined)||(files.length?'图片笔记':'');
   if(!seed||seed.length>6000)throw Error('请输入 1 至 6000 字。');
   const first=seed.split('\n')[0].trim();
   // Promote only a standalone title. Keep the complete input in studio.seed.
@@ -110,7 +115,9 @@ export async function createStudio(blank:KnowledgeNote,text:string,travel:boolea
   const name=trip?[trip.destination,trip.days?trip.days+' 天旅行计划':'旅行计划'].join(' · '):card?.design?.title&&(!seed.includes('\n')||first.length>36)?card.design.title:titleLine?first.replace(/^#\s+/,''):first;
   const initial=progress?markdown(progress.block):titleLine?series.slice(1).join('\n').replace(/^\n+/,''):seed;
   const copy=record&&original&&work?.sourceNote?.id===original.id?original:undefined;
-  const body=copy?copy.body:work?.intake?.pending?.brief?'':record?[card?cardMarkdown(sentenceBlock(card)):initial,...clips.map(c=>[c.title,c.url,c.body].filter(Boolean).join('\n'))].join('\n\n'):seed;
+  const materials=clips.map(c=>[c.title,c.url,c.body].filter(Boolean).join('\n'));
+  const body=media?[text.trim()&&initial,...pastedMarkdown(links,files),...record?materials:[]].filter(Boolean).join('\n\n')+'\n\n':
+    copy?copy.body:work?.intake?.pending?.brief?'':record?[card?cardMarkdown(sentenceBlock(card)):initial,...materials].join('\n\n'):seed;
   if(body.length>50000)throw Error('卡片和素材超过笔记长度，请缩短后再试。');
   const draft=record?{manual:true,fromExisting:true}:{};
   const planning=trip?{trip:checkedBrief(trip),planning:true,...trip.start&&trip.days&&{dates:{start:trip.start,days:trip.days}}}:{};
@@ -123,6 +130,20 @@ export async function createStudio(blank:KnowledgeNote,text:string,travel:boolea
     library.notes.unshift(note);
   });
   return note;
+}
+export async function createPastedStudio(blank:KnowledgeNote,text:string,paste:NotePaste,record:boolean,clips:Studio['clips'],work?:WorkInfo){
+  const question=pasteQuestion(text,paste.links,paste.images.length);
+  if(!record){
+    checkChatImages(paste.images);
+    if(question.length>6000)throw Error('文字和链接合计最多 6000 字。');
+    if(isLocalOnly(question)||hasSecret(question))throw Error('这条消息仅适合本机保存，请选择「记下」。');
+  }
+  return withPastedImages(paste.images,async files=>{
+    const media=turnMedia(paste.links,files);
+    const note=await createStudio({...blank,attachments:files.map(file=>({...file,inline:true}))},text,false,
+      record?'capture':false,undefined,clips,undefined,work,undefined,undefined,media);
+    return {note,question,media};
+  });
 }
 // Opening an old note is read-only. Materialize its conversation metadata
 // inside the first explicit write, never in an effect on mount.
@@ -199,13 +220,14 @@ export async function startFromNote(note:KnowledgeNote,travel:boolean){
     if(current.studio.work)stampPaper(current.studio.work,readPaper(current),current.revision);
   },note.id);
 }
-function saveText(note:KnowledgeNote,title:string,body:string){
-  Object.assign(note,updateNote(note,{title,body},now()));
+function saveText(note:KnowledgeNote,title:string,body:string,files?:OutputAttachment[]){
+  const attachments=files?.length?[...note.attachments,...files.map(file=>({...file,inline:true}))]:undefined;
+  Object.assign(note,updateNote(note,{title,body,attachments},now()));
 }
-function saveLinked(note:KnowledgeNote,studio:Studio,title:string,base:string,extra=documentAppendix(studio)){
+function saveLinked(note:KnowledgeNote,studio:Studio,title:string,base:string,extra=documentAppendix(studio),files?:OutputAttachment[]){
   const body=[base,extra].filter(Boolean).join('\n\n');
   if(body.length>50000)throw Error('手册超过 5 万字。请先缩短补充内容，原有行程与文档已保留。');
-  saveText(note,title,body);
+  saveText(note,title,body,files);
   studio.generated={title:note.title,body,...extra&&{appendixSize:extra.length}};
 }
 export function writeStudioAppendix(note:KnowledgeNote,extra:string){
@@ -246,11 +268,11 @@ export function writePaperField(note:KnowledgeNote,field:PaperField,was:string,v
     }
   });
 }
-export function writeStudioText(note:KnowledgeNote,title:string,body:string,resume=false){
+export function writeStudioText(note:KnowledgeNote,title:string,body:string,resume=false,files?:OutputAttachment[]){
   if(note.title!==title&&note.body===body)return writePaperField(note,'title',note.title,title);
   return editStudio(note.id,(current,studio)=>{
     if(current.revision!==note.revision)throw Error('另一处刚修改了正文。已保留你的编辑，请核对当前版本。');
-    saveText(current,title,body);
+    saveText(current,title,body,files);
     studio.manual=!(resume&&(studio.generated?studio.generated.body===current.body&&studio.generated.title===current.title:current.body===studio.seed));
   });
 }
@@ -535,7 +557,7 @@ export async function addNoteMedia(note:KnowledgeNote,file:File){
     Object.assign(current,updateNote(current,{title:current.title,body:current.body,attachments:[...current.attachments,saved]},now()));
   });
 }
-export function saveGuideText(note:KnowledgeNote,title:string,lead:string,extra:string){
+export function saveGuideText(note:KnowledgeNote,title:string,lead:string,extra:string,files?:OutputAttachment[]){
   return editStudio(note.id,(current,s)=>{
     checkVersion(current,note);
     const plan=current.projectTripPlan;
@@ -547,7 +569,7 @@ export function saveGuideText(note:KnowledgeNote,title:string,lead:string,extra:
       if(editLead)plan.preface=lead;
       plan.revision++;
     }
-    saveLinked(current,s,plan.title,manualBody(plan,planResult(s)),extra.trimEnd());
+    saveLinked(current,s,plan.title,manualBody(plan,planResult(s)),extra.trimEnd(),files);
   });
 }
 export function setFavorite(id:string,key:string,value:boolean){
@@ -910,6 +932,8 @@ export function expandingIdeas(note:KnowledgeNote){
   return studioJobs(note.id)?.some(j=>!j.cancelled&&j.progress.batchesReady===false&&note.studio?.turns.some(t=>t.id===j.id&&t.expansion));
 }
 export interface StudioSubmission {
+  paste?:NotePaste;
+  media?:TurnMedia;
   original?:{id:string;excerpt:string};
   explicitDirect?:boolean;
   operation?:TripOperation;
@@ -927,6 +951,13 @@ export interface StudioSubmission {
 export async function submitStudio(note:KnowledgeNote,mode:StudioMode,question:string,pictures?:string[],work?:WorkInput,submission?:StudioSubmission):Promise<void>{
   const original=submission?.original;
   const reference=submission?.reference;
+  const {paste,media}=submission??{};
+  if(paste||media){
+    if(paste&&media||mode!=='note'||pictures||submission?.workspace||submission?.sources||
+       submission?.interpret||original||submission?.resumePlan)throw Error('请在本轮对话中发送图片或链接。');
+    if(isLocalOnly(question)||hasSecret(question))throw Error('这条消息仅适合本机保存，请检查内容。');
+    checkChatImages(paste?.images??chatFiles(note,media?.imageIds??[]));
+  }
   if(original&&(mode!=='ideas'||note.studio?.kind!=='travel'||reference||work||submission?.direct||submission?.interpret||
       submission?.operation||submission?.workspace||submission?.sources||submission?.expandIdeas||submission?.bookingFor||submission?.channel||
       !note.studio.collected?.some(c=>c.id===original.id&&!c.archived)))throw Error('请在原旅行的素材收集站中重新选择。');
@@ -1046,7 +1077,7 @@ export async function submitStudio(note:KnowledgeNote,mode:StudioMode,question:s
     }).catch(()=>{ /* the final receipt is still saved and validated below */ });
   });
   try{
-    let saved=await editStudio(id,(current,s,library)=>{
+    let saved=await withPastedImages(paste?.images??[],files=>editStudio(id,(current,s,library)=>{
       if(current.revision!==note.revision)throw Error('正文已更新，请从最新版本继续。');
       if(!sameTripRequest(s,initial))throw Error('旅行条件或归属已变化，请重新发送。');
       if((initial.bookingFor||initial.operation||interpret?.itinerary)&&(current.projectTripPlan?.revision??0)!==initial.basedOnPlan)throw Error('行程已更新，请重新选择时段。');
@@ -1069,8 +1100,14 @@ export async function submitStudio(note:KnowledgeNote,mode:StudioMode,question:s
         initial.basedOnPlan=current.projectTripPlan?.revision??0;
         if(applyLastDraft(current,s,initial,note,library))return;
       }
+      if(paste||media){
+        if(stopped())throw Error('已停止。');
+        if(media?.imageIds)chatFiles(current,media.imageIds);
+        initial.media=media??turnMedia(paste!.links,files);
+        current.attachments.push(...files);
+      }
       s.turns.push({...initial});
-    });
+    }));
     active=true;
     submission?.onSaved?.();
     if(saved.studio?.turns.some(t=>t.id===requestId&&t.acceptedDraftId))return;
@@ -1097,7 +1134,8 @@ export async function submitStudio(note:KnowledgeNote,mode:StudioMode,question:s
     const run=async(input:Pick<StudioRequest,'recognizeOriginal'|'operation'|'expandIdeas'|'interpret'|'context'|'channel'|'pictures'|'work'|'workspace'|'flight'|'previousFlightId'|'planBrief'>)=>{
       if(!compose)throw Error('请在新版 QuanDeck 桌面端连接 Agent 后重试。');
       if(stopped())throw Error('已停止');
-      const reply=await compose({mode,question:user,noteId:id,revision:saved.revision,requestId,...direct&&{direct:true},...input},links=>probeStudioLinks(links,stopped));
+      const reply=await compose({mode,question:user,noteId:id,revision:saved.revision,requestId,...direct&&{direct:true},
+        ...initial.media?.imageIds&&{imageIds:initial.media.imageIds},...input},links=>probeStudioLinks(links,stopped));
       if(stopped())throw Error('已停止');
       if(reply.noteId!==id||reply.revision!==saved.revision||reply.requestId!==requestId||
         !reply.sourceIds.includes(id+'@'+saved.revision)||'mode' in reply&&reply.mode!==mode)throw Error('回复没有匹配到这篇笔记，请重试。');

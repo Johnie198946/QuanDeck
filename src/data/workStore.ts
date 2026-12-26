@@ -1,5 +1,6 @@
 import {createStudio,editStudio} from './studioStore';
 import type {Studio} from './travelStudio';
+import type {OutputAttachment} from './types';
 import {checkOccurrence,recordProgress} from './progressCommands';
 import {readKnowledge} from './knowledgeStore';
 import type {ProgressSlot} from './projections/progressTargets';
@@ -95,7 +96,7 @@ export const changeWork=(id:string,mutate:(w:WorkInfo)=>void)=>editStudio(id,(_,
  if(!s.work)throw Error('这篇笔记已切换模式，请重新打开。');
  mutate(s.work);
 });
-export function saveWriting(note:KnowledgeNote,p:Paper,visit:string,offer?:WorkOffer){
+export function saveWriting(note:KnowledgeNote,p:Paper,visit:string,offer?:WorkOffer,files?:OutputAttachment[]){
  const body=paperText(p.blocks);
  return editStudio(note.id,(current,s)=>{
    if(current.revision!==note.revision||!s.work)throw Error('另一处已经修改了正文。本页保留了你的草稿，请复制后再重新打开。');
@@ -114,7 +115,8 @@ export function saveWriting(note:KnowledgeNote,p:Paper,visit:string,offer?:WorkO
      if(t?.work)t.work.offer=offer;
      if(info.pending===offer.id)delete info.pending;
    }
-   Object.assign(current,updateNote(current,{title:p.title,body,editVisit:visit},new Date().toISOString()));
+   const attachments=files?.length?[...current.attachments,...files.map(file=>({...file,inline:true}))]:undefined;
+   Object.assign(current,updateNote(current,{title:p.title,body,editVisit:visit,attachments},new Date().toISOString()));
    stampPaper(info,p,current.revision);
    s.manual=true;
  });

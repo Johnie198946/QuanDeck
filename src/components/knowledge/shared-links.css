@@ -1,22 +1,35 @@
-.qn-share {display:block;max-width:560px;border:1px solid var(--qd-line,#dee1de);border-radius:16px;overflow:hidden;background:white;text-align:left;line-height:1.45;container-type:inline-size;white-space:normal;color:#1c221e}
-.qn-share[data-selected=true]{border-color:#286548;box-shadow:0 0 0 2px #21684818}
-.qn-share .qn-share-page {display:grid;width:100%;grid-template-columns:108px minmax(0,1fr);align-items:center;padding:10px;gap:15px;text-align:left;cursor:pointer}
-.qn-share .qn-share-page:hover {background:#f8f9f7}
-.qn-share .qn-share-page>img,.qn-share .qn-share-cover{width:108px;height:92px;aspect-ratio:auto;object-fit:cover;display:grid;place-items:center;border-radius:10px;margin:0;float:none;background:#f0f2ef;color:#4e5e52}
-.qn-share .qn-share-cover[data-site=微信]{background:#e1f5e9;color:#1c8056}
-.qn-share .qn-share-cover[data-site=小红书]{background:#fff0ee;color:#bd3a37}
-.qn-share .qn-share-cover[data-site=抖音]{background:#212529;color:white}
-.qn-share-text {min-width:0;display:grid;gap:4px;padding-inline-end:6px}
-.qn-share .qn-share-text>span,.qn-share-actions,.qn-share-actions button {display:flex;gap:5px;align-items:center;font-size:12px;color:#60675e}
-.qn-share .qn-share-text strong,.qn-share .qn-share-text small {overflow:hidden;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow-wrap:anywhere;line-height:1.45}
-.qn-share .qn-share-text strong {font-size:15px;color:#181a19;font-weight:630}
-.qn-share .qn-share-text small {font-size:12px;color:#5f645f}
-.qn-share-actions {border-top:1px solid #eceeea;justify-content:flex-end;padding:6px 10px;gap:6px;flex-wrap:wrap}
-.qn-share-actions button {padding:6px 10px;border-radius:24px;font-weight:550}
-.qn-share-actions button:hover,.qn-share-actions button[aria-pressed=true] {background:#f3f5f2}
-.qn-share-actions button:last-child {color:#1d533f;background:#edf5ef}
-.qn-share-actions span {margin-right:auto}
-@container(max-width:360px){
-  .qn-share .qn-share-page {grid-template-columns:76px minmax(0,1fr);gap:10px}
-  .qn-share .qn-share-page>img,.qn-share .qn-share-cover{width:76px;height:80px}
+.qn-share {
+  position:relative;display:block;width:350px;max-width:100%;overflow:hidden;
+  border:1px solid var(--qr-hairline);border-radius:13px;background:var(--qr-subtle);
+  text-align:left;line-height:1.45;white-space:normal;color:var(--qr-copy)
 }
+.qn-share[data-selected=true]{border-color:var(--qr-forest);box-shadow:0 0 0 2px color-mix(in srgb,var(--qr-forest) 12%,transparent)}
+.qn-share .qn-share-page {display:grid;width:100%;grid-template-columns:54px minmax(0,1fr);align-items:center;padding:10px;gap:12px;text-align:left;cursor:pointer;color:inherit;border-radius:inherit}
+.qn-share .qn-share-page:hover {background:var(--qr-hover)}
+.qn-share .qn-share-page:focus-visible{outline-offset:-3px}
+.qn-share .qn-share-page>img,.qn-share .qn-share-cover{width:54px;height:54px;aspect-ratio:auto;object-fit:cover;display:grid;place-items:center;border-radius:8px;margin:0;float:none;background:var(--qr-surface);color:var(--qr-note)}
+.qn-share .qn-share-cover[data-site=微信]{background:color-mix(in srgb,var(--qr-forest) 8%,var(--qr-surface));color:var(--qr-forest)}
+.qn-share .qn-share-cover[data-site=小红书]{background:var(--qr-peach);color:var(--qr-danger)}
+.qn-share .qn-share-cover[data-site=抖音]{background:var(--qr-copy);color:var(--qr-surface)}
+.qn-share .qn-share-text {min-width:0;display:grid;gap:5px;padding-inline-end:12px}
+.qn-share .qn-share-text>span,.qn-share-actions,.qn-share-actions button {display:flex;gap:5px;align-items:center;font-size:12px;color:var(--qr-note)}
+.qn-share .qn-share-text>span>span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.qn-share .qn-share-text>span>svg{flex:none}
+.qn-share .qn-share-text strong {font-size:15px;color:var(--qr-copy);font-weight:570;overflow:hidden;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow-wrap:anywhere;line-height:1.45}
+.qn-share[data-poster]{width:264px}
+.qn-share[data-poster] .qn-share-page{grid-template-columns:minmax(0,1fr);gap:11px;padding:9px}
+.qn-share[data-poster] .qn-share-page>img{width:100%;height:auto;max-height:336px;object-fit:contain;object-position:center;background:var(--qr-surface);border-radius:7px}
+.qn-share[data-poster] .qn-share-text{padding:0 5px 4px;gap:9px}
+.qn-share[data-poster] .qn-share-text strong{font-size:16px}
+.qn-share[data-poster] .qn-share-text>span{font-size:13px}
+.qn-share .qn-share-copy{display:grid;place-items:center;position:absolute;top:6px;right:6px;width:27px;height:27px;opacity:0;color:var(--qr-muted);background:var(--qr-surface);border-radius:50%;box-shadow:0 1px 4px #0002}
+.qn-share:is(:hover,:focus-within) .qn-share-copy{opacity:1}
+.qn-share[data-compact]{width:232px;background:var(--qr-paper)}
+.qn-share[data-compact] .qn-share-page{padding:7px;gap:9px}
+.qn-share[data-compact] .qn-share-text strong{font-size:13px}
+.qn-share[data-compact] .qn-share-copy{display:none}
+.qn-share-actions {border-top:1px solid var(--qr-line);justify-content:flex-end;padding:6px;gap:4px;flex-wrap:wrap}
+.qn-share-actions button {padding:6px 9px;border-radius:24px;font-weight:550}
+.qn-share-actions button:hover,.qn-share-actions button[aria-pressed=true] {background:var(--qr-surface)}
+.qn-share-actions button:last-child {color:var(--qr-forest);background:color-mix(in srgb,var(--qr-forest) 7%,transparent)}
+.qn-share-actions span {margin-right:auto}

@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { captureExternalSelection, readCopiedContent } from './app/external-collect.mjs';
+import { captureExternalSelection, readCopiedContent, readCopiedImage } from './app/external-collect.mjs';
 
 test('desktop collection normalizes plain text without breaking spreadsheet cell boundaries', async () => {
   for (const [platform, command] of [['darwin','/QuanDeckSelectionToolbar'],['win32','powershell.exe']]) {
@@ -49,6 +49,14 @@ test('Mac toolbar passes the original selection identity to the native helper', 
     return {stdout:JSON.stringify('选段')};
   }, undefined, {helper:'/QuanDeckSelectionToolbar',anchor});
   assert.deepEqual(result,{text:'选段'});
+});
+
+test('paste fallback reads only clipboard images, without collecting accompanying text',async()=>{
+  const text={read:async()=>[{types:['text/plain']}],readText:()=>assert.fail('no text fallback on image paste')};
+  assert.equal(await readCopiedImage(text,()=>assert.fail()),undefined);
+  const jpeg={...text,read:async()=>[{types:['image/jpeg'],getType:async()=>new Blob([Uint8Array.of(1,2,3)])}]};
+  const result=await readCopiedImage(jpeg,()=>({isEmpty:()=>false,getSize:()=>({width:10,height:10}),toPNG:()=>Buffer.from([4,5,6])}));
+  assert.deepEqual([...new Uint8Array(result.image)],[4,5,6]);
 });
 
 test('a failed image read still allows collecting copied text', async () => {

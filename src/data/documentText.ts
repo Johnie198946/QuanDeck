@@ -38,13 +38,23 @@ export function documentSpans(body: string): DocumentSpan[] {
   else if (plain < body.length) spans.push({ start: plain, end: body.length });
   return spans;
 }
+// Keep pasted images and explicit preview cards as atomic rows in the
+// plain-text guide editor. Never reinterpret Markdown inside a code fence.
 export function editableParts(body: string) {
-  const parts: DocumentSpan[] = [];
+  const parts: (DocumentSpan & {media?:boolean})[] = [];
   let start = 0;
   for (const span of documentSpans(body)) {
-    if (!span.card) continue;
-    parts.push({ start, end: span.start }, span);
-    start = span.end;
+    if (span.card) {
+      parts.push({ start, end: span.start }, span);
+      start = span.end;
+    } else if (!span.code) {
+      const media=/^(?:!\[[^\]\n]*\]\(attachment:[\w-]+\)|\[[^\]\n]*\]\(<https?:\/\/[^<>\s]+> "预览卡片"\))[ \t]*$/gimu;
+      for (const match of body.slice(span.start,span.end).matchAll(media)) {
+        const at=span.start+match.index;
+        parts.push({start,end:at},{start:at,end:at+match[0].length,media:true});
+        start=at+match[0].length;
+      }
+    }
   }
   parts.push({ start, end: body.length });
   return parts;

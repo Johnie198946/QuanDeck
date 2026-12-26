@@ -261,6 +261,7 @@ contextBridge.exposeInMainWorld('quandeckDesktop', {
   previewTaskAttachment: (project, task, file, item) => ipcRenderer.invoke('task-attachment-preview', project, task, file, item),
   previewRunAttachment: (id, path) => ipcRenderer.invoke('run-attachment-preview', id, path),
   revealRunAttachment: (id, path) => ipcRenderer.invoke('run-attachment-reveal', id, path),
+  readPastedPictures: () => ipcRenderer.invoke('knowledge-paste-pictures','draft'),
   pasteKnowledgePictures: () => ipcRenderer.invoke('knowledge-paste-pictures'),
   importNoteFile: async file => {
     const source = webUtils.getPathForFile(file);

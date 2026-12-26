@@ -2,6 +2,7 @@ import {materialLabel} from '../../../src/data/materialLabel';
 import {tripChecks} from '../../../src/data/studioConnections';
 import {remainingReview} from '../../../src/data/tripReview';
 import {BodyEditor} from './BodyEditor';
+import {savePastedDraft} from '../../../src/data/notePaste';
 import {useDocumentEdits} from './useDocumentEdits';
 import {StreamingResponse} from '../../../src/components/ui/ai/StreamingResponse';
 import {useEffect,useState,useRef,useMemo} from 'react';
@@ -168,9 +169,9 @@ export function Document({job,edit,quote,undo}:{job:Job;edit:(component?:string)
       </>}
       {!changed&&!!s?.assumptions.length&&<details className="qds-sources"><summary>日期与住宿假设</summary>{s.assumptions.map((v,i)=><p key={i}>{v}</p>)}</details>}
       {!!checks.length&&<section className="qds-checks"><h2>出发前核对</h2>{checks.map((v,i)=><p key={i}>{v}</p>)}</section>}
-      {linked&&!!tools.body&&tools.provider(<ResultMarkdown documentBody text={tools.body}/>)}
+      {linked&&!!tools.body&&tools.provider(<ResultMarkdown documentBody note={note} text={tools.body}/>)}
     </>:<>
-      {note.body!==note.title&&tools.provider(<ResultMarkdown documentBody text={note.body}/>)}
+      {note.body!==note.title&&tools.provider(<ResultMarkdown documentBody note={note} text={note.body}/>)}
       {!!plan&&<div className="qds-actions"><button type="button" className="qds-action" onClick={()=>go('guide')}>看最新行程与地图 <Icon name="arrow-right" size={13}/></button></div>}
       {!busy&&!studio.generated&&<div className="qds-empty">
         <button type="button" className="qr-primary-action" onClick={()=>ask(travel?'plan':'write',travel?'请结合我的偏好和想去的地点，给出逐日路线建议，供我挑选。':'按上面的对话整理为完整文档。')}>{travel?'让 Agent 建议日程':'整理成文档'}<Icon name="arrow-right" size={14}/></button>
@@ -242,6 +243,7 @@ export function Sources({append}:{append:(value:string)=>void}){
 export function TextEditor({close,append}:{append?:string;close:()=>void}){
   const {note,notify}=useStudio();
   const [base]=useState(note);
+  const [images]=useState(()=>new Map<string,File>());
   const structured=linkedGuide(base),source=structured?documentAppendix(base.studio):base.body;
   const originalLead=guideHeader(base.projectTripPlan,base.studio&&planResult(base.studio)).lead;
   const [lead,intro]=useState(originalLead);
@@ -253,7 +255,8 @@ export function TextEditor({close,append}:{append?:string;close:()=>void}){
     if(saving)return;
     toggle(true);
     try{
-      if(dirty)await (structured?saveGuideText(base,title,lead,body):writeStudioText(base,title.trim()||'未命名笔记',body));
+      if(dirty)await savePastedDraft(body,images,(text,files)=>structured?
+        saveGuideText(base,title,lead,text,files):writeStudioText(base,title.trim()||'未命名笔记',text,false,files));
       close();if(dirty)notify('已保存正文');
     }catch(e){warn(message(e))}finally{toggle(false)}
   }
@@ -264,7 +267,7 @@ export function TextEditor({close,append}:{append?:string;close:()=>void}){
       <label>导语<textarea aria-label="导语" value={lead} rows={3} onChange={e=>{intro(e.target.value);leave(false)}}/></label>
       <small>每天的安排在行程卡上调整，保存后会同步到这里。下方是手册末尾的补充内容。</small>
     </div>}
-    <BodyEditor body={body} disabled={saving} travel={note.studio?.kind==='travel'} append={!!append} change={value=>{change(value);leave(false)}}/>
+    <BodyEditor body={body} note={base} images={images} disabled={saving} travel={note.studio?.kind==='travel'} append={!!append} change={value=>{change(value);leave(false)}}/>
     {issue&&<p role="alert">{issue}</p>}
     <footer>
       <button type="button" className="qds-text" onClick={cancel}>{confirm?'放弃修改':'取消'}</button>

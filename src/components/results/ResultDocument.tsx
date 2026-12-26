@@ -4,7 +4,10 @@ import type {OutcomeNoteTemplate} from '../../data/outcomeNoteTemplate';
 import {HtmlPreview} from '../runtime/HtmlPreview';
 import {standaloneHtml} from '../runtime/htmlAnnotation';
 import { useReplyMarkdownPlugins } from './receiptMarkdownSections';
-import { useContext, useMemo } from 'react';
+import { createContext, useContext, useMemo } from 'react';
+import {NoteImage,type PictureOwner} from '../knowledge/NoteMedia';
+import {isPreviewableNotePicture} from '../knowledge/NoteThumbnail';
+import {LinkCard} from '../knowledge/NoteInlineCards';
 import { ItineraryMention, ItineraryPlaceContext, itineraryPlaceMentions, type ItineraryPlaces } from './itineraryPlaceMentions';
 import { ReplyResourceImage, ReplyResourceLink, safeResourceUrl, TaskResourcePreviews } from './ReplyResourcePreview';
 import ReactMarkdown, { type Components } from 'react-markdown';
@@ -29,8 +32,17 @@ import { OutputPreview, isHtmlDocument, isVisualDocument, type PublishedAttachme
 import { useResultResize } from './useResultResize';
 import { ResultReply } from './ResultReply';
 
+const PictureNote=createContext<PictureOwner|undefined>(undefined);
+function notePicture(note:PictureOwner|undefined,src:string){
+  if(!note||!src.startsWith('attachment:'))return;
+  const id=src.slice('attachment:'.length);
+  return note.draftImages?.get(id)??note.attachments.find(f=>f.id===id&&isPreviewableNotePicture(f));
+}
 function ResultBodyImage({ src, alt }: { src?: string | Blob; alt?: string }) {
   const scope = useContext(OutputPictures);
+  const note=useContext(PictureNote);
+  const picture=typeof src==='string'&&notePicture(note,src);
+  if(note&&picture)return <NoteImage key={String(src)} noteId={note.id} file={picture}/>;
   const file = typeof src === 'string' && outputPicture(scope, src);
   if (scope && file) return <StoredPicture {...scope} file={file} alt={alt} inline />;
   return typeof src === 'string' && src ? <ReplyResourceImage key={src} src={src} alt={alt || ''} /> : <span>{alt || '图片'}（请从来源会话查看）</span>;
@@ -52,17 +64,20 @@ const resultComponents: Components = {
 };
 
 const documentComponents: Components = {...resultComponents,...documentParagraphs};
+const noteComponents: Components = {...documentComponents,
+  a: props=>props.href&&props.title==='预览卡片'?<LinkCard url={props.href} label={String(props.children)}/>:<ReplyResourceLink {...props}/>,
+};
 const itineraryComponents: Components = {...resultComponents, button: ItineraryMention};
 
-export function ResultMarkdown({ text, runId,documentBody }: { text: string; runId?: string;documentBody?:boolean }) {
+export function ResultMarkdown({ text, runId,documentBody,note }: { text: string; runId?: string;documentBody?:boolean;note?:PictureOwner }) {
   const scope = useContext(OutputPictures);
   const basePlugins=useReplyMarkdownPlugins(true);
   const stops=useContext(ItineraryPlaceContext)?.stops;
   const plugins=useMemo(()=>stops?.length ? [...basePlugins,itineraryPlaceMentions(stops)] : basePlugins,[basePlugins,stops]);
   if (runId) return <div className="qd-result-prose"><TaskResourcePreviews.Provider value><MarkdownMessage text={text} runId={runId} /></TaskResourcePreviews.Provider></div>;
-  return <div className="qd-result-prose"><ReactMarkdown remarkPlugins={[remarkGfm, remarkChineseLabels]} rehypePlugins={plugins} skipHtml
-    urlTransform={(value, key) => safeResourceUrl(value) || (key === 'src' && outputPicture(scope, value) ? value : '')}
-    components={documentBody?documentComponents:stops?.length ? itineraryComponents : resultComponents}>{text}</ReactMarkdown></div>;
+  return <PictureNote.Provider value={note}><div className="qd-result-prose"><ReactMarkdown remarkPlugins={[remarkGfm, remarkChineseLabels]} rehypePlugins={plugins} skipHtml
+    urlTransform={(value, key) => safeResourceUrl(value) || (key === 'src' && (notePicture(note,value)||outputPicture(scope, value)) ? value : '')}
+    components={note?noteComponents:documentBody?documentComponents:stops?.length ? itineraryComponents : resultComponents}>{text}</ReactMarkdown></div></PictureNote.Provider>;
 }
 
 interface ResultContentProps { text: string; runId?: string; template?:OutcomeNoteTemplate; title?:string; itineraryPlaces?:ItineraryPlaces }

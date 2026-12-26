@@ -14,3 +14,6 @@ dialog.qds-writing[open] .qdh-edit-body>textarea:last-child{flex-grow:1}
 dialog.qds-writing[open] .qdh-edit-body .qsentence-card{flex:none;margin:13px 0}
 .qds-writing .qdh-edit-body .qd-result-prose{font-size:16px;line-height:1.9}
 .qds-writing .qdh-edit-body .qd-result-prose>.qd-markdown-paragraph{margin-block:0 1em}
+.qds-writing .qdh-media{display:flex;align-items:flex-start;gap:8px;min-width:0;flex:none;margin:8px 0}
+.qds-writing .qdh-media .qd-result-prose{min-width:0}
+.qds-writing .qdh-media button.qds-icon{flex:none}

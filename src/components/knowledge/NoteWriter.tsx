@@ -1,4 +1,6 @@
-import {isShareCover,linkPassage,readShare,sharedPaste} from './sharedLinks';
+import {taskInputClipboardFiles} from '../../data/taskInput';
+import {linkPassage} from './sharedLinks';
+import {clipboardShare} from './notePaste';
 import { observeSelectionGesture } from '../ui/selectionGesture';
 import { receiptPassage } from './receiptPassage';
 import { answerEmphasis, noteBlankLines } from './answerEmphasis';
@@ -225,7 +227,7 @@ const NoteSource = memo(function NoteSource({ text, legacyRoutes, answerStarts }
 function ensureTrailingCaret(root: HTMLElement) {
   const last = root.lastElementChild;
   if (!last || root.lastChild !== last) return;
-  const media = '[data-note-figure],[data-qd-block],[data-note-file],[data-note-image],[data-note-remote-image],img';
+  const media = '[data-note-figure],[data-qd-block],[data-note-file],[data-note-link],[data-note-image],[data-note-remote-image],img';
   if (last.tagName !== 'HR' && !last.matches(media)) {
     if (!last.querySelector(media)) return;
     const copy = last.cloneNode(true) as HTMLElement;
@@ -816,11 +818,11 @@ export function NoteWriter({ unifiedToolbar, onCardSaved,onSendCard,revisionHist
     event.preventDefault();
     try {
       const clipboard=event.clipboardData;
-      const share=sharedPaste(clipboard.getData('text/plain')||clipboard.getData('text/uri-list'),clipboard.getData('text/html'));
-      if(share && (!clipboard.files.length || (clipboard.files.length===1 && isShareCover(clipboard.files[0])))){
+      const pictures=taskInputClipboardFiles(clipboard);
+      const share=clipboardShare(clipboard,pictures);
+      if(share){
         const s=window.getSelection();
         const range=s?.rangeCount && content.current?.contains(s.anchorNode)?s.getRangeAt(0).cloneRange():lastRange.current;
-        void readShare(share.url,share.hint,clipboard.files[0]);
         insertLinkCard(share.url,range,share.label);
         return;
       }
@@ -840,8 +842,12 @@ export function NoteWriter({ unifiedToolbar, onCardSaved,onSendCard,revisionHist
         capture(); return;
       }
     } catch (error) { setClipboardMessage(error instanceof Error ? error.message : '无法粘贴表格'); return; }
-    const files = Array.from(event.clipboardData.files);
-    if (files.length) { draftFiles(files, lastRange.current); return; }
+    const files = taskInputClipboardFiles(event.clipboardData);
+    if (files.length) {
+      const selection=getSelection();
+      const range=selection?.rangeCount&&content.current?.contains(selection.anchorNode)?selection.getRangeAt(0).cloneRange():lastRange.current;
+      draftFiles(files,range);return;
+    }
     const plain = event.clipboardData.getData('text/plain');
     const host = desktopHost();
     if ((!plain || plain.startsWith('file:')) && host?.pasteKnowledgePictures) {

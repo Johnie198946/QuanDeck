@@ -15,7 +15,8 @@ import {plainStudioChat,startsTrip,studioIntent,studioIntents as options,studioR
 import {channelEdition,channelSwitch,isChannel,type ChatChannel} from '../../../src/data/chat/channels';
 import {ChannelPicker} from './ChannelPicker';
 import {ensureTripProject} from '../../../src/data/tripProject';
-import {createStudio,submitStudio} from '../../../src/data/studioStore';
+import {useNotePaste} from '../../../src/components/knowledge/NoteMedia';
+import {createPastedStudio,createStudio,submitStudio} from '../../../src/data/studioStore';
 import {FoldActions} from '../../../src/components/ui/FoldActions';
 import {Organize,type OutputType} from '../worknote/Organize';
 import {isTripFlightSearch} from '../../../src/data/studioFlights';
@@ -70,6 +71,7 @@ export function StudioStart({open,dispatch,onNotes,notes,onAgenda}:{open:(id:str
   const field=useRef<HTMLTextAreaElement>(null),menu=useRef<HTMLDivElement>(null),menuId=useId();
   const lock=useRef(false);
   const {api,toast,projectSnapshots,refreshProjects}=useWorkdeck();
+  const pasted=useNotePaste(field,s=>toast(s,'error'));
   const prepare=useWorkspaceRequest();
   const [targets,show]=useState<'refs'|'owner'>();
   const work=draft.work||{refs:[]},project=projectSnapshots.find(p=>p.project.id===work.owner?.project);
@@ -182,11 +184,27 @@ export function StudioStart({open,dispatch,onNotes,notes,onAgenda}:{open:(id:str
     return ()=>cached??=progressSuggestions(notes,projectSnapshots);
   },[notes,projectSnapshots]);
   const action=automatic?homeAction(value,route,()=>index().choices):'ask';
-  const inferred=clips.length&&(action==='project'||action==='task')?'manage':action;
-  const primary=draft.action||inferred;
-  const discovering=compact&&travel&&primary==='ask'&&!draft.action&&/^我?(?:想去|准备去|打算去|想逛逛)/.test(value);
+  const inferred=pasted.has?(raw||draft.channel||value&&action!=='record'?'ask':'record'):clips.length&&(action==='project'||action==='task')?'manage':action;
+  const choice=!pasted.has||draft.action==='ask'||draft.action==='record'?draft.action:undefined;
+  const primary=choice||inferred;
+  const discovering=!pasted.has&&compact&&travel&&primary==='ask'&&!draft.action&&/^我?(?:想去|准备去|打算去|想逛逛)/.test(value);
+  async function captureMedia(record:boolean){
+    if(!pasted.draft||lock.current)return;
+    lock.current=true;busy(true);
+    try{
+      const {note,question,media}=await createPastedStudio(blankNote(),raw&&!record?text:value,pasted.draft,record,clips,draft.work);
+      reset();pasted.clear();open(note.id);
+      if(record)return;
+      const direct=raw||!draft.work&&!draft.channel&&!clips.length;
+      const input=!direct&&draft.work?requestWork(note,writingDirectory(projectSnapshots,[]),question,'talk'):undefined;
+      void submitStudio(note,'note',question,undefined,input,{media,direct,explicitDirect:raw,channel:direct?undefined:draft.channel})
+        .catch(error=>toast(error.message,'error'));
+    }catch(error){toast(error instanceof Error?error.message:'未能保存，请重试。','error')}
+    finally{lock.current=false;busy(false)}
+  }
   function capture(action:CaptureAction){
     if(lock.current)return;
+    if(pasted.has)return void captureMedia(action==='record');
     if(action==='project'||action==='task')return void start('note');
     if(action==='manage'){
       if(!value){field.current?.focus();return}
@@ -240,7 +258,8 @@ export function StudioStart({open,dispatch,onNotes,notes,onAgenda}:{open:(id:str
           <ChannelPicker selected={draft.channel} suggested={auto.channel}
             direct={raw} canDirect={!clips.length} pick={(channel,direct)=>{edit({channel,direct,action:undefined});field.current?.focus()}}/>}
       </div>}
-      <PromptField hints={intent<0 ? compact?['写下笔记标题，或直接问 Agent…','我想去旅行，沿海边慢慢走几天…','明天下午三点开评审会…']:['给我一份旅行计划，想慢慢逛几天…','帮我把零散的进展整理成汇报…']:undefined} ref={field} rows={1} maxLength={6000} value={text} aria-label="写下想法" disabled={pending}
+      {pasted.tray}
+      <PromptField onPaste={pasted.paste} hints={intent<0 ? compact?['写下笔记标题，或直接问 Agent…','我想去旅行，沿海边慢慢走几天…','明天下午三点开评审会…']:['给我一份旅行计划，想慢慢逛几天…','帮我把零散的进展整理成汇报…']:undefined} ref={field} rows={1} maxLength={6000} value={text} aria-label="写下想法" disabled={pending}
         onChange={e=>edit({text:e.target.value,...value&&!e.target.value.trim()&&{action:undefined}})} onKeyDown={e=>{
           if(e.key==='Enter' && !e.shiftKey && !e.nativeEvent.isComposing && e.keyCode!==229){e.preventDefault();if(!e.repeat)capture(primary)}
         }}
@@ -248,7 +267,7 @@ export function StudioStart({open,dispatch,onNotes,notes,onAgenda}:{open:(id:str
       <div className="qds-actions">
         {!compact&&<button type="button" className="qds-action qds-attach" onClick={()=>attach(true)} aria-label="添加素材" title="添加素材">
           <Icon name="plus" size={19}/></button>}
-        {!compact&&<><button type="button" className="qds-action qds-put" popoverTarget={menuId}>
+        {!compact&&!pasted.has&&<><button type="button" className="qds-action qds-put" popoverTarget={menuId}>
           <Icon name="grid" size={15}/>
           {options[intent]?.kind||'整理成'}<Icon name="chevron-down" size={13}/></button>
           <div className="qds-output-picker" id={menuId} ref={menu} popover="auto">
@@ -256,13 +275,13 @@ export function StudioStart({open,dispatch,onNotes,notes,onAgenda}:{open:(id:str
               <InkArt index={i===4?1:i+1}/>{options[i].label}</button>)}
           </div></>}
         {!saved&&<span role="status">暂存本页</span>}
-        {compact?<FoldActions icon="plus" label="快捷操作" compact disabled={pending} actions={[
+        {!pasted.has&&(compact?<FoldActions icon="plus" label="快捷操作" compact disabled={pending} actions={[
           {label:'附件',icon:'attachment',run:()=>attach(true)},
           {label:'待办',icon:'calendar-plus',run:()=>capture('schedule')},
           {label:'发任务',icon:'send',run:()=>inferred==='manage'?capture('manage'):dispatch(payload,work.owner?.project)},
           {label:'记下',icon:'pencil',run:()=>capture('record')},
-        ]}/>:<CardButton open={()=>makeCard(true)} disabled={pending}/>}
-        <CaptureButton inferred={inferred} choice={draft.action} busy={pending}
+        ]}/>:<CardButton open={()=>makeCard(true)} disabled={pending}/>)}
+        <CaptureButton inferred={inferred} choice={choice} media={pasted.has} busy={pending}
           discovering={discovering} submit={()=>capture(primary)}
           pick={action=>{edit({action});field.current?.focus()}}/>
       </div>
@@ -280,7 +299,7 @@ export function StudioStart({open,dispatch,onNotes,notes,onAgenda}:{open:(id:str
     {targets&&<div className="qd-writing"><Projects current={work} references={targets==='refs'} close={()=>show(undefined)} save={work=>edit({work})}/></div>}
     {!!clips.length&&<div className="qds-attached">{clips.map(c=><button type="button" key={c.id} title={'移除 '+c.title}
       onClick={()=>edit({clips:clips.filter(v=>v.id!==c.id)})}>{c.title}<Icon name="close" size={13}/></button>)}</div>}
-    {!compact&&<><nav className="qds-start-options" aria-label="笔记类型">
+    {!compact&&!pasted.has&&<><nav className="qds-start-options" aria-label="笔记类型">
       {organized.map(i=><button type="button" key={options[i].label} aria-pressed={i===intent}
         onClick={()=>choose(i)}><InkArt index={i===4?1:i+1}/><span><b>{options[i].label}</b><small>{options[i].hint}</small></span><Icon name="diagonal-arrow" size={15}/></button>)}
     </nav>

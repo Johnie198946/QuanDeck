@@ -1799,3 +1799,31 @@ test('trip map albums query a public name, without address or private notes, and
   p.added.hidden=false;p.point.personalPin=true;
   await assert.rejects(loadIdeaAlbum(request,opts),/移除/);
 });
+
+test('note paste attaches only the admitted originals in order, without mixing other turns, note images or trip timetables',async()=>{
+  const bytes=Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+y4eUAAAAASUVORK5CYII=','base64');
+  const data='data:image/png;base64,'+bytes.toString('base64');
+  for(const extra of [{direct:true},{},{work:{action:'talk'}}]){
+    const q={...input('note','请核对这两张图'),...extra,imageIds:['b','a']};
+    const turn={id:q.requestId,question:q.question,mode:'note',direct:q.direct,media:{imageIds:q.imageIds}};
+    const note={id:q.noteId,revision:q.revision,studio:{turns:[turn]},
+      attachments:['a','b','unrelated'].map(id=>({id,name:id+'.png',size:bytes.length,type:'image/png'}))};
+    const reads=[],sent=[];
+    const env=deps(req=>{sent.push(req);return success(req,{answer:'已核对'})},{
+      readLibrary:()=>({notes:[note]}),readAttachment:async id=>{reads.push(id);return bytes},
+      parseWorkAnswer:()=>({answer:'已核对',blocks:[],links:[],used:[]})
+    });
+    await composeStudio(q,env);
+    assert.deepEqual(reads,['b','a']);assert.equal(sent.length,1);assert.deepEqual(sent[0].noteImages,[data,data]);
+    if(q.direct)assert.equal(sent[0].prompt,q.question);
+    for(const change of [{revision:q.revision+1},{requestId:randomUUID()},{question:'另一个问题'},
+      {imageIds:['unrelated']},{imageIds:['a','a']},{imageIds:['a','b']},{imageIds:[]}]){
+      await assert.rejects(composeStudio({...q,...change},env),/图片或对话/);
+    }
+    await assert.rejects(composeStudio(q,{...env,connection:{...connection,tool:'other'}}),/Codex/);
+    await assert.rejects(composeStudio(q,{...env,readAttachment:async()=>Buffer.from('changed')}),/不一致/);
+    turn.stopped=true;
+    await assert.rejects(composeStudio(q,env),/图片或对话/);
+    assert.equal(sent.length,1);assert.deepEqual(reads,['b','a']);
+  }
+});

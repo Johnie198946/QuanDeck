@@ -1,6 +1,8 @@
 import React,{useEffect,useRef,useState} from 'react';
 import {I,Btn,hostOf,Editable,Cover,useCloseOutside,type DialogType} from './common';
 import {type Note,type Offer,type Quote,type Block,type Project,block,type WorkLink,type WorkReference} from './model';
+import {acceptNotePaste} from '../../../src/components/knowledge/notePaste';
+import type {ClipboardPaste} from '../../../src/data/notePaste';
 import {CardGlyph} from '../../../src/components/knowledge/SentenceCard';
 import {blockLine,formattedBlock,markdown,workQuoteSelection} from '../../../src/data/workPaper';
 import {useSidebar} from '../studio/StudioInspector';
@@ -26,7 +28,7 @@ function savedTarget(n:Note,id?:string){
  return {scope:options.length>1?'查看本次关联':receipt.updates[0].schedule?'查看关联日程':'查看任务',
    text:options.length>1?'已关联 '+options.length+' 处':options[0],title:options.join('\n')};
 }
-type Props={sourceNote?:()=>void;annotate:(q:Quote)=>void;marks?:WorkRemark[];format:(at?:number)=>void;n:Note;all:Project[];cursor:string;setCursor:(s:string)=>void;open:(v:DialogType,seed?:string)=>void;peek:(ids:WorkLink[])=>void;pending:(o?:Offer)=>void;apply:()=>void;edit:(b:Block,label?:string)=>void;title:(t:string)=>void;add:(b:Block,split?:number,end?:number)=>void;remove:(b:Block)=>void;quote:(q?:Quote)=>void;roll:(redo:boolean)=>void;toggle:()=>void;solo:boolean;go:(id:string)=>void;suggest:(s:string,k?:string,q?:Quote)=>void;message:(s:string)=>void;sourceTab:boolean;switchSource:(s:boolean)=>void;selectRef:(p:WorkReference)=>void};
+type Props={paste:(at:Pick<Quote,'id'|'before'|'start'|'end'>,input:ClipboardPaste)=>void;sourceNote?:()=>void;annotate:(q:Quote)=>void;marks?:WorkRemark[];format:(at?:number)=>void;n:Note;all:Project[];cursor:string;setCursor:(s:string)=>void;open:(v:DialogType,seed?:string)=>void;peek:(ids:WorkLink[])=>void;pending:(o?:Offer)=>void;apply:()=>void;edit:(b:Block,label?:string)=>void;title:(t:string)=>void;add:(b:Block,split?:number,end?:number)=>void;remove:(b:Block)=>void;quote:(q?:Quote)=>void;roll:(redo:boolean)=>void;toggle:()=>void;solo:boolean;go:(id:string)=>void;suggest:(s:string,k?:string,q?:Quote)=>void;message:(s:string)=>void;sourceTab:boolean;switchSource:(s:boolean)=>void;selectRef:(p:WorkReference)=>void};
 export function focusBlock(id:string,start=true){
  const node=document.querySelector<HTMLElement>('[data-focus="'+id+'"]');
  if(!node)return;
@@ -56,6 +58,22 @@ export function Paper(props:Props){
  const active=blocks.find(b=>b.id===cursor);
  const head=active?.type==='h'?'H'+active.level:'正文',headers=blocks.filter(b=>b.type==='h');
  const tab=(v:boolean)=>{switchSource(v);show('')};
+ function paste(event:React.ClipboardEvent<HTMLElement>){
+   const field=(event.target as Element).closest<HTMLElement>('.editable[data-focus]');
+   const b=field&&blocks.find(block=>block.id===field.dataset.focus);
+   const selection=getSelection();
+   if(!field||!b||b.code||!selection?.rangeCount)return;
+   const range=selection.getRangeAt(0);
+   if(!field.contains(range.commonAncestorContainer))return;
+   const pre=range.cloneRange();
+   pre.selectNodeContents(field);pre.setEnd(range.startContainer,range.startOffset);
+   const start=pre.toString().length,end=start+range.toString().length;
+   acceptNotePaste(event,input=>{
+     if(!field.isConnected)return;
+     if(b.text.slice(start,end)!==range.toString())throw Error('粘贴位置已变化，请重试。');
+     mark(undefined);props.paste({id:b.id,start,end,before:b.text},input);
+   },props.message);
+ }
  function selection(){
    const s=getSelection();if(!s?.rangeCount||s.isCollapsed)return mark(undefined);
    const r=s.getRangeAt(0);
@@ -152,7 +170,7 @@ export function Paper(props:Props){
  <Cover cls="watercolor"/>
  </header>
  {tools}
- <section className="bodyContent" aria-label="可编辑正文">
+ <section className="bodyContent" aria-label="可编辑正文" onPaste={paste} onBeforeInput={e=>{if(n.locked)e.preventDefault()}}>
  {blocks.map((b,j)=><React.Fragment key={b.id}>
  <div id={'b'+b.id} data-type={b.type} data-updating={n.pending?.to.existing?.id===b.id||undefined} className={'paragraph '+(b.type==='h'?'heading':b.type==='p'?'plain':'element')} onFocus={()=>paperFocus(b)}>
  <div className="blockGrip" data-pop=""><Btn i="grip" size={15} label={'段落操作 '+(j+1)} cls="xs" run={()=>{setCursor(b.id);setMenu(menu===b.id?'':b.id)}}/>
@@ -164,7 +182,7 @@ export function Paper(props:Props){
  {typing!==b.id&&formattedBlock(b)?<div data-focus={b.id} role="button" tabIndex={0} className="qdw-rich" title="编辑这一段" aria-label={'编辑已排版的第 '+(j+1)+' 段'}
    onClick={e=>{if((e.target as Element).closest('a,button,input')||!getSelection()?.isCollapsed)return;props.format(blockLine(blocks,j))}}
    onKeyDown={e=>{if(e.target===e.currentTarget&&(e.key==='Enter'||e.key===' ')){e.preventDefault();props.format(blockLine(blocks,j))}}}>
-   <ResultMarkdown documentBody text={markdown(b)}/></div>:
+   <ResultMarkdown documentBody note={side.note} text={markdown(b)}/></div>:
  b.type==='p'||b.type==='h'?<Editable start={()=>type(b.id)} done={()=>type('')} focusId={b.id} name={b.type==='h'?'小节标题 '+b.text:'正文段落 '+(j+1)} tag={b.type==='h'?'h'+(b.level||2):'p'} text={b.text} write={text=>{mark(undefined);edit({...b,text})}} placeholder={b.type==='h'?'新标题':'在这里写…'}
  keyboard={e=>{
  if(!b.code&&e.key==='Enter'&&!e.shiftKey&&!e.metaKey&&!e.ctrlKey){e.preventDefault();const s=window.getSelection();

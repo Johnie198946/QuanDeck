@@ -1,10 +1,11 @@
 import {useEffect,useRef,useState} from 'react';
 import {desktopHost} from '../../integration/desktop';
 import {Icon} from '../ui/Icon';
-import {platformOf,readShare,type LinkPreview} from './sharedLinks';
+import {hasSharePreview,platformOf,readShare,type LinkPreview} from './sharedLinks';
 import './shared-links.css';
 
-export function SharedLinkCard({href,label,select,analyze}:{
+export function SharedLinkCard({href,label,select,analyze,compact=false}:{
+  compact?:boolean;
   href:string;label:string;select?:()=>void;analyze?:()=>Promise<void>;
 }){
   const platform=platformOf(href);
@@ -19,20 +20,30 @@ export function SharedLinkCard({href,label,select,analyze}:{
     let disposed=false;
     const load=()=>void readShare(href).then(result=>{if(!disposed)setInfo(result);});
     const observer=new IntersectionObserver(entries=>{if(entries.some(entry=>entry.isIntersecting)){observer.disconnect();load();}},{rootMargin:'400px'});
-    observer.observe(node);
+    if(hasSharePreview(href))load();else observer.observe(node);
     const change=()=>{
       const s=window.getSelection();
       mark(!!s?.rangeCount&&!s.isCollapsed&&s.getRangeAt(0).intersectsNode(node));
     };
-    document.addEventListener('selectionchange',change);
+    if(select)document.addEventListener('selectionchange',change);
     return ()=>{disposed=true;observer.disconnect();document.removeEventListener('selectionchange',change);};
-  },[href]);
-  const original=label&&label!==href&&label!==new URL(href).hostname?label:'';
-  const title=info?.title||original||platform+'分享';
+  },[href,!!select]);
+  useEffect(()=>{
+    if(issue!=='链接已复制')return;
+    const timer=window.setTimeout(()=>showIssue(''),1800);
+    return ()=>window.clearTimeout(timer);
+  },[issue]);
+  if(!platform)return <span>{label}</span>;
+  const address=new URL(href);
+  const original=label&&label!==href&&label!==address.hostname?label:'';
+  const domain=address.hostname.replace(/^www\./iu,'');
+  const title=info?.title||original||(domain===platform?domain+(address.pathname==='/'?'':address.pathname):platform+'分享');
+  const source=[info?.source,platform].filter((v,i,all)=>v&&all.indexOf(v)===i).join(' · ');
+  const image=!failed&&info?.image&&/^data:image\/(png|jpeg|webp|gif);base64,/u.test(info.image)?info.image:undefined;
   const description=info?.description || (original&&original!==title?original:'');
-  return <span className="qn-share" ref={ref} role="group" aria-label={platform+'分享卡片'} data-selected={selected}
+  return <span className="qn-share" ref={ref} role="group" aria-label={platform+'分享卡片'} data-selected={selected} data-poster={!!image&&!compact||undefined} data-compact={compact||undefined}
     onClick={event=>event.stopPropagation()}>
-    <button type="button" className="qn-share-page" aria-label={'预览原文 '+title} title={href}
+    <button type="button" className="qn-share-page" aria-label={'预览原文 '+title} title={[description,href].filter(Boolean).join('\n')}
       onClick={async()=>{
         const host=desktopHost();showIssue('');
         try{
@@ -40,16 +51,20 @@ export function SharedLinkCard({href,label,select,analyze}:{
           else window.open(href,'_blank','noopener,noreferrer');
         }catch{showIssue('暂时打不开原文。');}
       }}>
-      {info?.image && !failed && /^data:image\/(png|jpeg|webp|gif);base64,/u.test(info.image)
-        ? <img src={info.image} alt="分享封面" onError={()=>fail(true)}/>
+      {image
+        ? <img src={image} alt="分享封面" onError={()=>fail(true)}/>
         : <span className="qn-share-cover" data-site={platform}><Icon name="link" size={24}/></span>}
-      <span className="qn-share-text"><span>{platform}<Icon name="external" size={12}/></span>
+      <span className="qn-share-text">
         <strong>{title}</strong>
-        <small>{description || (info?'点击查看原文':'正在读取分享内容…')}</small>
+        <span><Icon name="link" size={14}/><span>{source}</span></span>
       </span>
     </button>
+    <button type="button" className="qn-share-copy" title="复制链接" aria-label="复制链接" onClick={async()=>{
+      try{await navigator.clipboard.writeText(href);showIssue('链接已复制')}
+      catch{showIssue('未能复制链接。')}
+    }}><Icon name="copy" size={14}/></button>
     {(select||issue) && <span className="qn-share-actions">
-      {issue && <span role="status">{issue}<a href={href} target="_blank" rel="noopener noreferrer">在浏览器中打开</a></span>}
+      {issue && <span role="status">{issue}{issue==='暂时打不开原文。'&&<a href={href} target="_blank" rel="noopener noreferrer">在浏览器中打开</a>}</span>}
       {select && <button type="button" aria-pressed={selected} onClick={select}><Icon name="check-square" size={14}/>{selected?'已选中':'选中卡片'}</button>}
       {analyze && <button type="button" disabled={waiting} onClick={async()=>{
         busy(true);showIssue('');

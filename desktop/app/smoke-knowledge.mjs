@@ -272,14 +272,8 @@ export async function checkKnowledge(store, webContents) {
   webContents.sendInputEvent({ type: 'keyDown', keyCode: 'Escape' });
   webContents.sendInputEvent({ type: 'keyUp', keyCode: 'Escape' });
   await wait(() => webContents.executeJavaScript(`!document.querySelector('[aria-label="补充问题"]')`), '退出提问');
-  await webContents.executeJavaScript(`(() => {
-    const editor = document.querySelector('[aria-label="笔记正文"]');
-    editor.focus();
-    window.getSelection().selectAllChildren(editor);
-    window.getSelection().collapseToEnd();
-  })()`);
-  const pasteScreenshot = () => webContents.executeJavaScript(`(async () => {
-    const editor = document.querySelector('[contenteditable="true"][aria-label="笔记正文"]');
+  const pasteScreenshot = (target='[contenteditable="true"][aria-label="笔记正文"]') => webContents.executeJavaScript(`(async () => {
+    const editor = document.querySelector(${JSON.stringify(target)});
     const canvas = document.createElement('canvas');
     canvas.width = canvas.height = 4;
     const context = canvas.getContext('2d');
@@ -289,6 +283,24 @@ export async function checkKnowledge(store, webContents) {
     const clipboardData = new DataTransfer();
     clipboardData.items.add(new File([blob], 'example.png', {type:'image/png'}));
     editor.dispatchEvent(new ClipboardEvent('paste', {clipboardData, bubbles:true, cancelable:true}));
+  })()`);
+  // Exercise both draft previews offline, without reading the system clipboard.
+  const chatTarget='.qds-chat [aria-label="继续梳理"]';
+  await pasteScreenshot(chatTarget);
+  await webContents.executeJavaScript(`(() => {
+    const data=new DataTransfer();
+    data.setData('text/plain','http://example.org/article');
+    document.querySelector(${JSON.stringify(chatTarget)}).dispatchEvent(new ClipboardEvent('paste',{clipboardData:data,bubbles:true,cancelable:true}));
+  })()`);
+  await wait(()=>webContents.executeJavaScript(`!!document.querySelector('.qds-chat .qn-paste-thumb img')?.naturalWidth &&
+    !!document.querySelector('.qds-chat .qn-share[data-compact]')`),'对话同时预览粘贴图片和链接，未发送');
+  await webContents.executeJavaScript(`document.querySelectorAll('.qds-chat .qn-paste-remove').forEach(button=>button.click())`);
+  await wait(()=>webContents.executeJavaScript(`!document.querySelector('.qds-chat .qn-paste-tray')`),'清除粘贴草稿');
+  await webContents.executeJavaScript(`(() => {
+    const editor = document.querySelector('[aria-label="笔记正文"]');
+    editor.focus();
+    window.getSelection().selectAllChildren(editor);
+    window.getSelection().collapseToEnd();
   })()`);
   await pasteScreenshot();
   await wait(() => webContents.executeJavaScript(`!!document.querySelector('[contenteditable="true"][aria-label="笔记正文"] img')`), '正文显示截图');

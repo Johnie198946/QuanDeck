@@ -52,7 +52,7 @@ export async function captureExternalSelection(platform = process.platform, run 
   }
 }
 
-export async function readCopiedContent(clipboard, decodeImage) {
+export async function readCopiedImage(clipboard, decodeImage) {
   if (!clipboard) return;
   if (decodeImage) {
     try {
@@ -77,6 +77,12 @@ export async function readCopiedContent(clipboard, decodeImage) {
       }
     } catch { /* Other clipboard formats can still provide text. */ }
   }
+}
+
+export async function readCopiedContent(clipboard, decodeImage) {
+  if (!clipboard) return;
+  const picture=await readCopiedImage(clipboard,decodeImage);
+  if(picture)return picture;
   try {
     const text = (await clipboard.readText()).replace(/\r\n?/g,'\n').trim();
     if (text.length > max) return {error:'选段超过 '+max+' 字，请分段收藏。'};

@@ -56,6 +56,22 @@ export function markdown(b:WorkBlock){
  if(!readSentence(fence.split('\n')[1]))throw Error('这张卡片还不完整或过长，请调整后再存。');
  return fence;
 }
+// An inserted card is its own paragraph. Keep the original paragraph id
+// with the retained text so selections in other blocks stay addressable.
+export function insertPaperMedia(paper:Paper,at:Pick<WorkQuote,'id'|'before'|'start'|'end'>,parts:string[]){
+ const blocks=paper.blocks.slice(),index=blocks.findIndex(b=>b.id===at.id);
+ const old=blocks[index];
+ if(!old||old.code||old.type!=='p'&&old.type!=='h'||old.text!==at.before||
+    !parts.length||at.start<0||at.start>at.end||at.end>old.text.length)
+   throw Error('粘贴位置已变化，请重新选择。');
+ const left=old.text.slice(0,at.start),right=old.text.slice(at.end);
+ const tail=left?newBlock('p',right):{...old,text:right,gap:undefined};
+ const inserted=parts.map(text=>newBlock('p',text));
+ if(left)inserted.unshift({...old,text:left});
+ else inserted[0].gap=old.gap;
+ blocks.splice(index,1,...inserted,tail);
+ return {next:{...paper,blocks},focus:tail.id};
+}
 export function paperText(blocks:WorkBlock[]){
  const body=blocks.map((b,i)=>(i?b.gap||'\n\n':'')+markdown(b)).join('');
  if(body.length>50000)throw Error('正文已超过 5 万字，缩短后可重试。');
