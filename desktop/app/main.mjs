@@ -234,6 +234,20 @@ async function ensureCore() {
     const verifyDeliveryFiles = createDeliveryFileVerifier({ snapshot: async id => await core.getProjectSnapshot(id), readRun: id => service.runtime.read(id), store,
       decodeImageSize: bytes => nativeImage.createFromBuffer(bytes).getSize() });
     const driver = Object.assign(Object.create(service.runtime), { relayTasks: true, verifyDeliveryFiles,
+      dispatchProfiles() {
+        const {profiles}=module.reusableAgentProfiles(store.read('quandeck.configured-agents.v1',[]));
+        const connected=service.exportConnections();
+        return profiles.flatMap(profile=>{
+          const {agentId,tool,connectionId,capabilities}=profile;
+          const id=agentId || tool;
+          const live=connectionId && connected.find(c=>c.connectionId===connectionId && c.tool===tool && (c.agentId||c.tool)===id);
+          if (!live || capabilities?.dispatch===false || (tool==='workbuddy' && capabilities?.dispatch!==true))return [];
+          // Bind eligibility to this application profile, never a renderer label or a project cache.
+          const revision=createHash('sha256').update(JSON.stringify([id,tool,connectionId,profile.provider,
+            profile.model,profile.dshModelSource,profile.binary,profile.nodePath,profile.codexSystemProxy])).digest('hex');
+          return [{id,tool,connectionId,capabilities,profileRevision:revision}];
+        });
+      },
       verifyReviewScreenshots:async(projectId,files)=>{
         if(files.length>20)throw Error('最多可随验收发送 20 张截图。');
         for(const file of files){

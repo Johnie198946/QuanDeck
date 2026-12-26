@@ -137,6 +137,7 @@ export function parallelMemberPrompt(row:ParallelAssignment, index:number, count
   return [
     '你负责同一任务的第 '+(index+1)+' 份分工，共 '+count+' 份。以下是你的职责，后文为完整需求和项目背景。',
     row.instruction,
+    '只完成上述职责。完整要求用于核对约束和交付标准，其余部分由其他成员处理。不要重复执行其他分工、共用写入位置或代为发布。',
     '请交回本分工的结论、依据、产出位置和待核实项。其他成员独立执行，跨分工的操作和冲突请列出供汇总时核对。',
   ].join('\n');
 }

@@ -7,6 +7,9 @@
   dialog.wide {width:min(840px,calc(100vw - 32px))}
   fieldset {min-width:0;margin:0;border:0;padding:0}
   .qprep-title {display:flex;gap:8px;justify-content:space-between;align-items:center;min-height:32px}
+  .qprep-destination {display:flex;align-items:baseline;gap:4px 12px;flex-wrap:wrap;font-size:12px;margin:0 0 8px;line-height:1.55}
+  .qprep-destination strong {font-weight:550;color:var(--qr-ink);overflow-wrap:anywhere}
+  dialog>footer {flex-wrap:wrap}
   .qprep-scope {margin:0 0 8px;font-size:12px;line-height:1.55}
   .qprep-title label,.qprep-title h3 {font-size:14px;font-weight:620}
   .qprep-title button {font-size:13px;color:var(--brand)}

@@ -43,8 +43,25 @@ async function prepare(mode){
     if(!await button('交给 Agent').isVisible())await button(title).first().click();
     await button('交给 Agent').click();
     const edit=dialog('准备任务');
-    await edit.getByLabel('希望 Agent 交付什么？').fill(goal);
+    const objective=mode==='auto'?'调研会场的交通条件，评估活动预算，核对场地容量，汇总成一份建议':goal;
+    await edit.getByLabel('希望 Agent 交付什么？').fill(objective);
     await edit.locator('.qprep-options button').filter({hasText:chosen}).click();
+    if(mode==='auto'){
+      await edit.getByText(projectName,{exact:true}).waitFor();
+      await fit(edit);
+      assert.equal((await calls()).length,0);
+      await button('发送任务',edit).click();
+      await edit.waitFor({state:'detached'});
+      assert.equal(await page.locator('dialog.qd-handoff-dialog').count(),0);
+      await page.waitForFunction(()=>window.noteDispatchCalls.length===3);
+      const runs=await calls();
+      assert.equal(new Set(runs.map(c=>c.taskId)).size,1);
+      assert.equal(new Set(runs.map(c=>c.agentId)).size,3);
+      assert.ok(runs.every(c=>c.parallelGroupId&&c.prompt.includes(chosen)&&!c.prompt.includes(other)));
+      assert.deepEqual(errors,[]);
+      console.log('PASS one-click prepared task');
+      return;
+    }
     if(mode==='separate'){
       await button('分项安排',edit).click();
       const jobs=dialog('安排工作');
@@ -67,9 +84,9 @@ async function prepare(mode){
       assert.equal((await calls()).length,0);
       await button('确认并派发 2 项',jobs).click();
     }else{
-      await button('下一步 · 选择 Agent',edit).click();
+      await button('派发设置',edit).click();
       const handoff=page.locator('dialog.qd-handoff-dialog');
-      await button('并行分工',handoff).click();
+      await button('调整分工',handoff).click();
       await handoff.locator('.qf-agent[data-agent="codex"]').click();
       await handoff.getByLabel('分工 1 的要求').fill('比较空间布局');
       await handoff.locator('.qf-agent[data-agent="antigravity"]').click();
@@ -128,6 +145,7 @@ async function prepare(mode){
   }finally{await page.close()}
 }
 try{
+  await prepare('auto');
   await prepare('separate');
   await prepare('parallel');
 }finally{await browser.close()}

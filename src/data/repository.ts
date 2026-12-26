@@ -120,7 +120,7 @@ function sameAttachmentSelection(left: OutputAttachment[], right: OutputAttachme
 }
 
 export type TaskTitleSource = "requirement" | "manual";
-export interface NoteTaskOrigin { organization?:NoteOrganization; assignment?:{requirement:string}; analyzeOnArrival?:boolean; sourceDueAt?:string; sourceDayEnd?:boolean; schedule?:{date:string;start:string;minutes?:number}; noteFileIds?: string[]; canvasFileIds?: string[]; noteImageIds?: string[]; continuation?: import('./resultContinuation').ResultContinuationInput; key: string; title: string; sourceDirectory?: string; noteSource?: NoteSourceRef; dispatch?: NoteDispatchSettings; logic?: NoteLogicStep[]; customTags?: string[] }
+export interface NoteTaskOrigin { instruction?:string; organization?:NoteOrganization; assignment?:{requirement:string}; analyzeOnArrival?:boolean; sourceDueAt?:string; sourceDayEnd?:boolean; schedule?:{date:string;start:string;minutes?:number}; noteFileIds?: string[]; canvasFileIds?: string[]; noteImageIds?: string[]; continuation?: import('./resultContinuation').ResultContinuationInput; key: string; title: string; sourceDirectory?: string; noteSource?: NoteSourceRef; dispatch?: NoteDispatchSettings; logic?: NoteLogicStep[]; customTags?: string[] }
 
 export interface WorkdeckDataSource {
   previewDeliveryChange(projectId:string,input:DeliveryChangeInput):Promise<DeliveryChangeResult>;
@@ -1102,6 +1102,8 @@ export class SampleWorkdeckDataSource implements WorkdeckDataSource {
       }
       if (!/^note-[a-f0-9]{64}$/.test(fromNote.key) || typeof fromNote.title !== 'string') return { ok: false, message: '笔记来源无效' };
       if (fromNote.sourceDirectory !== undefined && (typeof fromNote.sourceDirectory !== "string" || !fromNote.sourceDirectory.trim() || fromNote.sourceDirectory.length > 4096 || fromNote.sourceDirectory.includes("\0"))) return {ok:false,message:"工作目录无效，请重新选择。"};
+      if (fromNote.instruction!==undefined && (!fromNote.dispatch || typeof fromNote.instruction!=='string' ||
+          fromNote.instruction.length>8000))return {ok:false,message:'请检查任务要求。'};
       if (fromNote.assignment && (!fromNote.dispatch || (!fromNote.noteSource?.selection&&!fromNote.noteSource?.prepared) || typeof fromNote.assignment.requirement!=='string' ||
           fromNote.assignment.requirement.length>8000)) return {ok:false,message:'任务要求无效，请重新打开后发送。'};
       const source = fromNote.noteSource;
@@ -1151,6 +1153,7 @@ export class SampleWorkdeckDataSource implements WorkdeckDataSource {
             const task = d.tasks[taskId];
             if (organization)placeTask(d,task,organization);
             if (origin.analyzeOnArrival) task.noteIntakeRequested = true;
+            if(origin.instruction?.trim())task.noteWork!.instruction=origin.instruction.trim();
             const assigned = task.noteWork!.units.join('\n');
             this.registerNoteRequirement(d, task, assigned, origin.noteSource);
             this.registerCreationTitle(d, task, assigned);
@@ -1201,7 +1204,13 @@ export class SampleWorkdeckDataSource implements WorkdeckDataSource {
         task.titleRevision = 1;
         ensureCollaboration(d).tasks[taskId].title = task.title;
       } else if (fromNote || titleSource === 'requirement') this.registerCreationTitle(d, task, request);
-      else if (titleSource === 'manual') task.titleRevision = 1;
+      else if (titleSource === 'manual') {
+        task.titleRevision = 1;
+        if(brief && (task.title.length>120 || /[\r\n]/u.test(task.title))) {
+          const full=Array.from(task.title.replace(/\s+/gu,' '));
+          task.title=full.length>120 ? full.slice(0,119).join('')+'…' : full.join('');
+        }
+      }
       if (brief?.criteria.length) {
         // This is the creation transaction. No run or review has bound the first specification yet.
         const collaboration=ensureCollaboration(d);

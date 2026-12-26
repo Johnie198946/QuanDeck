@@ -64,9 +64,10 @@ try {
   await page.goto(base);
   await openNote();
   const dialog=page.locator('dialog.qd-handoff-dialog');
-  await button(dialog,'并行分工').press('Enter');
-  await button(dialog,'切回单个 Agent').click();
-  await button(dialog,'并行分工').press('Enter');
+  assert.equal(await dialog.getByLabel('交给谁').inputValue(),'@auto');
+  await button(dialog,'调整分工').press('Enter');
+  await button(dialog,'恢复自动安排').click();
+  await button(dialog,'调整分工').press('Enter');
   const agent=(parent,id)=>parent.locator('.qf-agent[data-agent="'+id+'"]');
   const drag=async(from,to)=>{
     const a=await from.boundingBox(),b=await to.boundingBox();
@@ -170,11 +171,13 @@ try {
   },other);
   await project();
   await button(progress,'查看任务 '+other).click();
-  await button(drawer,'并行分工').press('Enter');
+  await button(drawer,'选择执行 Agent').press('Enter');
+  await button(drawer,'调整分工').press('Enter');
   await agent(drawer,'codex').waitFor();
   await button(drawer,'取消分工').click();
-  await page.waitForFunction(()=>document.activeElement?.textContent==='并行分工');
-  await button(drawer,'并行分工').click();
+  await page.waitForFunction(()=>document.activeElement?.classList.contains('qps-agent-trigger'));
+  await button(drawer,'选择执行 Agent').click();
+  await button(drawer,'调整分工').click();
   await page.waitForTimeout(350);
   await drag(drawer.locator('.qf-source'),agent(drawer,'claude').locator('.qf-lens'));
   assert.equal(await agent(drawer,'claude').getAttribute('data-state'),'selected');

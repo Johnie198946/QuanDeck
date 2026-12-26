@@ -128,6 +128,7 @@ export interface TaskActivityNote { progressOrigin?:TaskProgressOrigin;nextStep?
 export interface Task {
   /** A single task can have several scoped execution sessions and one parent reply. */
   parallel?:import('./parallelTask').ParallelTask;
+  routing?:import('./taskRouting').TaskRouting;
   /** Optional grouping inside the same project and ledger. */
   subprojectId?:string;
   breakdownKey?:string;

@@ -30,6 +30,7 @@ try{
   await wizard.getByRole('button',{name:'下一步'}).click();
   assert.ok(await wizard.getByRole('button',{name:'创建任务'}).isDisabled());
   await wizard.getByLabel('任务名称').fill('撰写交付页');
+  await wizard.getByRole('button',{name:'补充要求'}).click();
   await wizard.getByLabel('任务背景').fill('便于阅读成果');
   await wizard.getByLabel('方案',{exact:true}).fill('核对链接');
   await wizard.getByLabel('输出物').fill('交付页 HTML');

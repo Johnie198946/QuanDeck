@@ -152,6 +152,8 @@ function Team({snapshot,task,view,renderReply,related}:Scope & {view:View;relate
   const coordinator=snapshot.agents.find(a=>a.id===group.coordinatorId)?.name||group.coordinatorId;
   const memory=<div className="qd-team-references"><details className="qd-parallel-context">
     <summary><Icon name="folder" size={15}/>项目记忆 · {snapshot.project.name}<Icon name="chevron-down" size={14}/></summary>
+    {task.routing?.mode==='auto' && <p>自动安排 · {task.routing.reason}
+      {task.routing.planner && <> · {task.routing.planner.tool} 判断分工{task.routing.planner.actualTokens!=null && ' · '+task.routing.planner.actualTokens+' tokens'}</>}</p>}
     {rows.map(row=><MemoryReceipt key={row.member.id} snapshot={snapshot} task={task} name={row.name} sessionId={row.session?.id}/>)}
     {merge && <MemoryReceipt snapshot={snapshot} task={task} name="汇总" sessionId={merge.id}/>}
   </details>{related}</div>;
@@ -174,7 +176,7 @@ function Team({snapshot,task,view,renderReply,related}:Scope & {view:View;relate
     (merge.status==='running'||merge.status==='queued') && !merge.runtime?.disconnected;
   const flow=<>
     <ParallelFlow nodes={nodes} selected={selection} onSelect={i=>select(selection===i?undefined:i)}
-      collecting={collecting} title={collecting?'正在汇总':'并行分工'} detail={'已回复 '+sources.length+' / '+rows.length}/>
+      collecting={collecting} title={collecting?'正在汇总':task.routing?.mode==='auto'?'自动分工':'并行分工'} detail={'已回复 '+sources.length+' / '+rows.length}/>
     <div className="qf-advice">
       <span>{collecting ? coordinator+' 正在核对并整理结果' : group.merge ? coordinator+' 汇总' :
         ready ? '正在核对各份结果' : transferNotice || '点击头像查看分工与进展'}</span>
@@ -186,7 +188,7 @@ function Team({snapshot,task,view,renderReply,related}:Scope & {view:View;relate
   const attention=group.attention?.stamp===stamp && group.attention.message;
   return <section className="qd-parallel qd-parallel-progress" aria-label="并行分工进展">
     {frozen&&!collecting?<details className="qd-parallel-history"><summary>
-      <span className="qd-parallel-logos">{rows.map(({member})=>{
+      <span className="qd-parallel-logos">{rows.filter((row,i)=>rows.findIndex(r=>r.member.agentId===row.member.agentId)===i).map(({member})=>{
         const agent=snapshot.agents.find(a=>a.id===member.agentId);
         return agent && <AgentLogo agent={agent} size={18} key={member.id}/>;
       })}</span>

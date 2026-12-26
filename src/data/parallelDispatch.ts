@@ -1,6 +1,8 @@
 import {dispatchProjectMemory, type CollaborationContext} from './collaboration';
 import {adjustAssignments,projectOverlap,projectOverlapHint,reviewOutputs} from './parallelCoordination';
 import {connectRelayHistory,relayHandoff} from './relayHandoff';
+import {recordRoute,taskAgents,verifyTarget} from './taskAgentPool';
+import type {AgentPin,TaskRouting} from './taskRouting';
 import {canRetryDispatch} from './dispatchRecovery';
 import {parallelMemberPrompt,parallelMergePrompt,parallelScope,parallelTaskIssue,parallelView,validateParallelPlan,
   type ParallelCommand,type ParallelTask} from './parallelTask';
@@ -28,6 +30,8 @@ export function makeRelaySession({projectId,taskId,agentId,title,itemId,connecti
 }
 
 interface Dependencies {
+  routing?:TaskRouting;
+  target?:AgentPin;
   base:LocalWorkdeckDataSource;
   driver:RuntimeDriver;
   removing:()=>boolean;
@@ -202,7 +206,31 @@ export async function dispatchParallel(projectId:string,taskId:string,command:Pa
   base.mutateRuntimeProject(projectId,d=>{
     check(d,taskId,command);
     if (parallelScope(d,d.tasks[taskId])!==scope || deps.removing()) throw Error(changed);
-    if (replacing) connectRelayHistory(d,command.sessionId,sessions[0]);
+    const root=d.tasks[taskId];
+    if (starting) {
+      const route=deps.routing??recordRoute('manual',root,taskAgents(d,root,driver),'按手动分工执行');
+      if(deps.routing)for(const member of selected) {
+        const pin=route.pool.find(c=>c.id===member.agentId);
+        if(!pin)throw Error(changed);
+        verifyTarget(d,root,driver,pin);
+      }
+      root.routing=route;
+    }
+    if (deps.target) {
+      if(selected.length!==1 || selected[0].agentId!==deps.target.id)throw Error(changed);
+      verifyTarget(d,root,driver,deps.target);
+      if(replacing)sessions[0].runtime!.automaticHandoff=true;
+    }
+    if (replacing) {
+      connectRelayHistory(d,command.sessionId,sessions[0]);
+      if(root.routing?.pause?.sessionId===command.sessionId)delete root.routing.pause;
+      if(!deps.target && root.routing && command.kind==='handoff'){
+        // A manual decision can explicitly grant the newly selected target this task.
+        const pin=taskAgents(d,root,driver).find(a=>a.id===command.targetAgentId);
+        if(pin)root.routing.pool=[...root.routing.pool.filter(a=>a.id!==pin.id),{id:pin.id,profile:pin.profile}];
+      }
+    }
+    if(root.noteWork)root.noteWork.agentId=group.coordinatorId;
     d.tasks[taskId].parallel=group;
     for (const session of sessions) {
       d.sessions[session.id]=session;

@@ -78,6 +78,7 @@ export interface RuntimeAssistReceipt {
 }
 export interface RuntimeDriver {
   relayTasks?: boolean;
+  dispatchProfiles?(): import('./taskAgentPool').DispatchProfile[];
   readRelayBrief?(snapshot:Snapshot,taskId:string,itemId?:string): {text:string[];files:import("./types").OutputAttachment[]};
   onReviewError?(message:string):void;
   inspectParallelOutputs?(input:{projectId:string;taskId:string;groupId:string;memberId:string;runId:string;dispatchId:string}):Promise<{names:string[];incomplete:boolean}>;
@@ -163,7 +164,7 @@ export interface RuntimeExecutionMeta {
   /** True only after the driver has verified this owned execution stopped. */
   stoppedConfirmed?: boolean;
   /** A new execution carries a frozen handoff brief; it never reuses the predecessor's source ID. */
-  predecessorSessionId?: string; handedOffTo?: string;
+  predecessorSessionId?: string; handedOffTo?: string; automaticHandoff?: boolean;
   pendingHandoffSubmissionId?: string;
   fallback?: RuntimeFallbackReceipt & { fromAgentId: string; toAgentId: string };
   incident?: AgentIncident;
@@ -176,7 +177,7 @@ export interface RuntimeCommands {
   resolveProjectAgentConnection(projectId:string,agentId:string):Promise<{ok:boolean;message?:string;binding?:RuntimeConnectionBinding}>;
   bindRuntimeConnection(agentId: string, connection: RuntimeConnectionBinding, guard?: { projectId: string; expectedConnectionId: string }): Promise<{ ok: boolean; message?: string }>;
   runParallelTask(projectId:string, taskId:string, command:import('./parallelTask').ParallelCommand): Promise<{ok:boolean;message?:string;sessionId?:string;groupId?:string}>;
-  dispatchProjectTask(projectId: string, taskId: string, agentId: string, itemId?: string, workbenchBrief?:boolean,reference?:string): Promise<{ ok: boolean; message?: string; sessionId?: string }>;
+  dispatchProjectTask(projectId: string, taskId: string, agentId: string, itemId?: string, workbenchBrief?:boolean,reference?:string,mode?:import('./taskRouting').DispatchMode): Promise<{ ok: boolean; message?: string; sessionId?: string; groupId?:string }>;
   sendDirectionMessage(input: DirectionMessage): Promise<{ ok: boolean; message?: string; sessionId?: string; recovery?: 'retry' | 'reconcile' }>;
   startDiscussion(planId: string, agentId?: string, scope?: string, projectId?: string): Promise<{ ok: boolean; message?: string; sessionId?: string }>;
   startReview(submissionId: string, agentId?: string): Promise<{ ok: boolean; message?: string; sessionId?: string }>;
