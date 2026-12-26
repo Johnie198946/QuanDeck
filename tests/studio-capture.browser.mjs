@@ -180,7 +180,7 @@ try{
   await page.waitForFunction(k=>Object.values(JSON.parse(localStorage.getItem(k)).notes[0].studio.work.deliveries||{}).some(d=>d.done),key);
   assert.equal((await notes())[0].body,text);
   assert.deepEqual(await history(),{[first]:[text],[second]:[text],本周开幕:[]});
-  await page.locator('.taskBtn').click();
+  await button('任务与日程').click();await button('项目任务与进展').click();
   const ledger=dialog('项目任务');
   const stack=ledger.locator('.taskStack').filter({hasText:second});
   await stack.getByText(text,{exact:true}).waitFor();
@@ -198,7 +198,7 @@ try{
   await back();
   await page.reload();await install();
   await page.locator('.qh-resume button').filter({hasText:heading}).click();
-  await page.locator('.taskBtn').click();
+  await button('任务与日程').click();await button('项目任务与进展').click();
   await ledger.getByText(more,{exact:true}).waitFor();
   assert.equal(await ledger.getByText(text,{exact:true}).count(),2);
   await button('关闭',ledger).click();

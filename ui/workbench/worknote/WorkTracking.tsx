@@ -1,4 +1,6 @@
 import {I,Modal} from './common';
+import {NoteMenu} from './NoteMenu';
+import {NewScheduleTodo} from '../ScheduleTodoComposer';
 import {activityLabel,taskTimingLabel,workPreparation,type WorkTarget} from '../../../src/data/projections/workWriting';
 import {currentProduction,productionStep} from '../../../src/data/workProduction';
 import type {KnowledgeNote} from '../../../src/data/knowledgeNotes';
@@ -22,7 +24,8 @@ export function WorkDuringReply({rows,changed,track,locked,record}:{
   </div>;
 }
 
-export function WorkTracking({note,rows,updates,disabled,locked,show,view,arrange,openTask,ask,record,organize}:{
+export function WorkTracking({note,rows,updates,disabled,locked,show,view,arrange,openTask,ask,record,organize,open,log}:{
+  open:(dialog:'tasks'|'schedules')=>void;log:()=>void;
   locked:boolean;show:boolean;view:(show:boolean)=>void;
   note:KnowledgeNote;rows:WorkTarget[];updates:ReadonlySet<string>;disabled:boolean;arrange:()=>void;organize:()=>void;
   openTask?:(project:string,task:string)=>void;ask:(d:ChatDraft)=>void;record:(task:WorkTarget)=>void;
@@ -31,15 +34,27 @@ export function WorkTracking({note,rows,updates,disabled,locked,show,view,arrang
   const removed=updates.size-rows.filter(t=>updates.has(t.key)).length;
   const done=rows.filter(t=>t.done).length;
   const plan=currentProduction(info),step=productionStep(note);
-  if(!entry||entry.pending)return <button type="button" className="slim" aria-haspopup="dialog"
-    title="拆分多项任务，安排分工和时间" disabled={disabled} onClick={arrange}><I n="check-square" size={15}/>{entry?'核对未同步任务':'安排工作'}</button>;
-  if(entry.project!==info.owner?.project)return null;
+  const active=!!entry&&!entry.pending&&entry.project===info.owner?.project;
   return <>
-    <button type="button" className="slim" aria-label={'查看工作分工，已完成 '+done+' 项，共 '+rows.length+' 项'}
-      aria-haspopup="dialog" onClick={()=>view(true)}><I n="check-square" size={15}/>任务 {done}/{rows.length}</button>
-    {show&&<Modal title="分工与日程" onClose={()=>view(false)} foot={<>
+    <NewScheduleTodo zone={Intl.DateTimeFormat().resolvedOptions().timeZone} sourceNoteId={note.id} initialProject={info.owner?.project}
+      initialSub={info.owner?.sub} onSaved={()=>open('tasks')}
+      launcher={launch=><NoteMenu name="任务与日程" className="workMenu"
+        hint={active?'已完成 '+done+' 项，共 '+rows.length+' 项':'查看关联、安排工作与记录进展'}
+        label={<><I n="calendar" size={15}/><span>任务<span>与日程</span></span>{active&&<small>{done}/{rows.length}</small>}</>}>
+        {choose=><>
+          {active?<button type="button" aria-label={'查看工作分工，已完成 '+done+' 项，共 '+rows.length+' 项'}
+            onClick={()=>choose(()=>view(true))}><I n="check-square"/>查看分工<small>{done}/{rows.length}</small></button>:
+           (!entry||entry.pending)&&<button type="button" disabled={disabled} onClick={()=>choose(arrange)}>
+             <I n="check-square"/>{entry?'核对未同步任务':'安排工作'}</button>}
+          <button type="button" onClick={()=>choose(()=>open('schedules'))}><I n="link"/>关联任务与日程</button>
+          <button type="button" onClick={()=>choose(()=>open('tasks'))}><I n="history"/>项目任务与进展</button>
+          <hr/>
+          <button type="button" aria-label="快速写进展" onClick={()=>choose(log)}><I n="pencil"/>写进展</button>
+          <button type="button" disabled={locked} onClick={()=>choose(launch)}><I n="calendar-plus"/>写日程</button>
+        </>}
+      </NoteMenu>}/>
+    {active&&show&&<Modal title="分工与日程" onClose={()=>view(false)} foot={<>
       <small>已完成 {done} / {rows.length} 项</small><span className="grow"/>
-      <button type="button" onClick={()=>view(false)}>关闭</button>
       {!!rows.length&&!plan&&<button type="button" className="primary" disabled={disabled}
         onClick={()=>{view(false);organize()}}>准备材料</button>}
     </>}>

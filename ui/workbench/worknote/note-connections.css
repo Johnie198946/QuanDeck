@@ -25,7 +25,6 @@
   .qnc-main small[data-done=true] {color:var(--green)}
   .qnc-main>small {max-width:6.5em}
   .qnc-row .icon {padding:4px}
-  .top .qnc-schedules {color:var(--ink);font-size:13px}
 }
 .qnc-task-notes {display:flex;gap:6px;overflow-x:auto;max-width:100%;padding:3px 0}
 .qnc-task-notes button {display:flex;align-items:center;gap:5px;padding:4px 7px;color:var(--qr-secondary);font-size:13px;max-width:100%;min-width:0;flex:none;border-radius:8px}
@@ -36,38 +35,24 @@
 .qds-work .qds-header:has(.qnc-schedules) .qds-text {white-space:nowrap}
 .qds-work .qds-header:has(.qnc-schedules) .qds-trip-owner {padding:0 10px}
 @container qds (max-width:970px){
-  .qd-writing.qd-writing .top:has(.qnc-schedules) {padding-inline:7px;gap:3px}
-  .qd-writing.qd-writing .top:has(.qnc-schedules) button {padding-inline:5px;gap:4px}
-  .qd-writing.qd-writing .top:has(.qnc-schedules) .saved {display:none}
-  .qd-writing.qd-writing .top:has(.qnc-schedules) .breadcrumb {max-width:18cqw}
-}
-@container qds (max-width:970px){
   .qds-work .qds-header:has(.qnc-schedules) .qds-state {display:none}
   .qds-work .qds-header:has(.qnc-schedules) .qds-name {flex:1}
 }
 @container qds (max-width:790px){
-  .qds-work.qds-work .qds-header:has(.qnc-schedules),.qd-writing.qd-writing .top:has(.qnc-schedules) {
+  .qds-work.qds-work .qds-header:has(.qnc-schedules) {
     height:auto;min-height:48px;flex-wrap:wrap;padding:5px 9px;gap:2px 4px
   }
   .qds-work .qds-header:has(.qnc-schedules) .qds-trip-owner span {max-width:22vw}
   .qds-work .qds-header:has(.qnc-schedules) .qds-name {min-width:clamp(34px,14cqw,130px);max-width:40vw}
-  .qds-work .qds-header:has(.qnc-schedules)::after {content:"";order:1;flex-basis:100%;height:0}
   .qds-work .qds-header:has(.qnc-schedules) :is(.qnc-schedules,.qnc-arrange,.qd-impact-slot,.qnc-delegate) {order:2}
-  .qd-writing.qd-writing .top:has(.qnc-schedules) .breadcrumb {max-width:26cqw}
-  .qd-writing.qd-writing .top:has(.qnc-schedules)>.grow {display:block;flex:0 0 100%;height:0}
 }
 @container qds (max-width:540px){
-  .qds-work.qds-work .qds-header:has(.qnc-schedules),.qd-writing.qd-writing .top:has(.qnc-schedules) {
+  .qds-work.qds-work .qds-header:has(.qnc-schedules) {
     justify-content:space-between;gap:1px;padding-inline:8px
   }
-  .qd-writing.qd-writing .top:has(.qnc-schedules) .breadcrumb {flex:1 0 21cqw}
-  .qd-writing.qd-writing .top:has(.qnc-schedules) .breadcrumb span {text-align:left}
-  .qd-writing.qd-writing .top:has(.qnc-schedules) .qnc-delegate {padding-inline:6px}
   .qds-work .qds-header:has(.qnc-schedules) .qds-text {font-size:13px;gap:4px}
-  .qd-writing.qd-writing .top:has(.qnc-schedules) .icon {width:28px}
 }
 @container qds (max-width:365px){
-  .qds-work.qds-work .qds-header:has(.qnc-schedules) .qds-text:not(.qds-trip-owner) svg,
-  .qd-writing.qd-writing .top:has(.qnc-schedules) .slim:not(.previewPublication) svg:first-child {display:none}
+  .qds-work.qds-work .qds-header:has(.qnc-schedules) .qds-text:not(.qds-trip-owner) svg {display:none}
   .qds-work .qds-header:has(.qnc-schedules) .qds-trip-owner {padding:0 5px}
 }

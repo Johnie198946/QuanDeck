@@ -100,7 +100,7 @@ async function noteTools(kind){
     await channel.waitFor();
     const toolbar=page.getByRole('toolbar',{name:'文档工具栏'});
     for(const [name,mode] of [['找张照片','找照片'],['生成插画','生成插画'],['画流程图','流程图']]){
-      await button('添加组件',toolbar).click();
+      await button('插入 · 添加组件',toolbar).click();
       await button(name,toolbar).click();
       await expectFocus(field);
       await button('清除工具 '+mode).click();

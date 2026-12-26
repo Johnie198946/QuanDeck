@@ -39,7 +39,7 @@ export type ChatDraft={text:string;media?:TurnMedia;guided?:boolean;feedback?:st
 type Inputs={
  assignments:WorkTarget[];track:()=>void;changed:boolean;record:(task:WorkTarget)=>void;
  suggested?:ChatChannel;
- n:Note;organize:()=>void;go:(id:string)=>void;draft:ChatDraft;update:(d:ChatDraft)=>void;hide:()=>void;pin:(id?:string)=>void;
+ n:Note;go:(id:string)=>void;draft:ChatDraft;update:(d:ChatDraft)=>void;hide:()=>void;pin:(id?:string)=>void;
  link:(l:WorkLink[])=>void;open:(m:DialogType)=>void;omit:(key:string)=>void;
  hidden:boolean;preview:(o:Offer)=>void;locate:(o:Offer)=>void;send:(draft:ChatDraft,reference?:NoteReference,paste?:NotePaste,clear?:()=>void)=>void;
  job:ReturnType<typeof studioJob>;pick:(a:'research'|'table'|'photo'|'illustration')=>void;
@@ -140,10 +140,7 @@ export function Chat(p:Inputs){
    {side.hasTasks&&<ChatTasks latest={latest}/>}
   </div></div>
   <div className="promptArea">
-   <div className="qds-work-tools">
-    {!action&&!hasMarks&&!quote&&!side.reference&&!side.selected&&<ChannelPicker selected={draft.channel} suggested={p.suggested}
-      direct={draft.direct} pick={(channel,direct)=>{update({...draft,channel,direct});side.field.current?.focus()}}/>}
-    {jump}</div>
+   {jump&&<div className="qds-work-tools">{jump}</div>}
    <div className="composer" data-slot="prompt-box">
     {side.reference&&<ReferencePreview value={side.reference} remove={()=>side.attach(undefined)}/>}
     {(!!scope.length||quote||action)&&<div className="included">
@@ -162,11 +159,12 @@ export function Chat(p:Inputs){
        if(!job&&!n.locked&&e.target.value.trim()&&!isLocalOnly(e.target.value))prepareConversation(n.info.owner?.project);
      }} onKeyDown={e=>{if(e.key==='Enter'&&!e.shiftKey&&!e.nativeEvent.isComposing&&e.keyCode!==229){e.preventDefault();if(!e.repeat)submit()}}}/>
     <div className="composeTools"><Btn i="attachment" label="添加参考资料" run={()=>open('attachment')}/>
-     {!pasted.has&&<button type="button" className="slim" disabled={n.locked||!!job} onClick={p.organize} aria-haspopup="dialog"><I n="document" size={14}/>整理成<I n="chevron-down" size={12}/></button>}
+     {!action&&!hasMarks&&!quote&&!side.reference&&!side.selected&&<ChannelPicker selected={draft.channel} suggested={p.suggested}
+       direct={draft.direct} pick={(channel,direct)=>{update({...draft,channel,direct});side.field.current?.focus()}}/>}
      <span className="grow"/><PromptButton className="send" stopping={!!job} aria-label={job?'停止生成':'发送'} disabled={job?job.cancelled:!ready||n.locked}
       onClick={()=>job?void stopStudio(n.id):submit()}/></div>
    </div>
-   <small className="demoNote">{n.pending?'确认前不会改动正文':job?'整理中，仍可继续写作':'对话保存在这篇笔记里'}</small>
+   {(n.pending||job)&&<small className="demoNote">{n.pending?'确认前不会改动正文':'整理中，仍可继续写作'}</small>}
   </div>
  </aside>
 }

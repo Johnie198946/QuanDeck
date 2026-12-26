@@ -6,21 +6,23 @@ import {currentProduction,productionLabels,productionStep,type ArchivedCopy} fro
 import {approveCopy,reopenCopy,saveProductionBrief} from '../../../src/data/workProductionStore';
 import type {ChatDraft} from './Chat';
 import {I,Modal} from './common';
+import {NoteMenu} from './NoteMenu';
+import {editionNames} from '../../../src/data/workEditions';
 import {ProductionFields} from './ProductionFields';
 import {message} from './Projects';
 import {ArchivedPreview} from './ArchivedPreview';
 
 type Props={
-  note:KnowledgeNote;tasks:WorkTarget[];project?:string;disabled:boolean;pending:boolean;working:boolean;changedInputs:boolean;
+  note:KnowledgeNote;tasks:WorkTarget[];project?:string;disabled:boolean;pending:boolean;inlineReview:boolean;working:boolean;changedInputs:boolean;waiting:boolean;
   flush:()=>Promise<KnowledgeNote>;changed:(note:KnowledgeNote)=>void;
   ask:(d:ChatDraft)=>void;preview:(note:KnowledgeNote)=>void;showReview:()=>void;
 };
-export function ProductionBar({note,tasks,project,disabled,pending,working,changedInputs,flush,changed,ask,preview,showReview}:Props){
+export function ProductionBar({note,tasks,project,disabled,pending,inlineReview,working,changedInputs,waiting,flush,changed,ask,preview,showReview}:Props){
   const {toast}=useWorkdeck();
   const info=note.studio!.work!,plan=currentProduction(info)!;
   const step=pending?'review':productionStep(note)!;
   const {running,replies}=workPreparation(tasks);
-  const readiness=running?running+' 项仍在准备，可先起草':replies?replies+' 条建议待确认，可在任务中查看':'分工与材料准备好后起草';
+  const readiness=running?running+' 项准备中，可先起草':replies?replies+' 条建议待确认':'';
   const [dialog,show]=useState<'needs'|'files'|'history'>();
   const [archive,setArchive]=useState<ArchivedCopy>();
   const [brief,edit]=useState(plan.brief);
@@ -54,23 +56,44 @@ export function ProductionBar({note,tasks,project,disabled,pending,working,chang
       const approved=await approveCopy(saved,project);changed(approved);preview(approved);
     });
   }
-  return <div className="qd-production" aria-label="材料进度">
-    <div className="qd-production-steps">
-      <button type="button" disabled={blocked||reviewing||pending||stale} onClick={()=>{edit(plan.brief);show('needs')}}><I n="check" size={13}/>需求</button>
-      <I n="chevron-right" size={12}/><strong>{working?'等待回复':productionLabels[step]}</strong>
-      {step!=='archived'&&<small>{changedInputs?working?'新材料将在下一轮使用':'有更新，本稿依据发送时的材料':working?'可先离开，稍后从首页回来':step==='prepare'?readiness:step==='edit'?'可直接修改或选词批注':step==='preview'?'可在成品上批注':stale?'批注保留在上一版':'采纳前保留原文'}</small>}
-    </div>
-    <span className="grow"/>
-    {!!history.length&&<button type="button" disabled={busy} onClick={()=>show('history')}>批注记录</button>}
-    {!!editions.length&&<button type="button" onClick={()=>show('files')}><I n="history" size={14}/>归档 {editions.length}</button>}
-    {step==='edit'&&<button type="button" disabled={blocked} onClick={()=>ask({action:'talk',guided:true,decision:{reuse:false},
-      text:'请按当前材料需求审阅文案，优先列出最影响交付的补证、删改或澄清建议，每条附简短理由。最多五条，先给意见。'})}>请 Agent 审稿</button>}
-    {reviewing&&<button type="button" disabled={blocked} onClick={revise}>继续修改</button>}
-    <button type="button" disabled={blocked||step==='sync'} className="primary" onClick={primary}>
-      {stale?'查看旧版批注':step==='prepare'?'起草文案':step==='review'?'查看建议':reviewing?'查看成品':'确认文案并预览'}<I n="chevron-right" size={14}/>
-    </button>
+  const phase=step==='archived'?3:step==='preview'?2:step==='prepare'||step==='sync'?0:1;
+  const label=working?'等待回复':productionLabels[step];
+  const hint=changedInputs?working?'新材料将在下一轮使用':'材料有更新，当前稿件采用发送时的内容':
+    working?'可以先离开，稍后从首页回来':step==='prepare'?readiness:stale?'批注保留在上一版':'';
+  const needs=()=>{edit(plan.brief);show('needs')};
+  const canEdit=!blocked&&!pending&&!reviewing&&!stale;
+  const steps=['准备','文案','校对','归档'];
+  return <div className="qd-production" role="group" aria-label="材料进度">
+    {hint&&<small className={changedInputs?'materialChanged':''} title={hint}>{hint}</small>}
+    <NoteMenu name={'材料进度 · '+label} className="stageMenu" hint="查看材料需求、批注与归档"
+      label={<><span className="stageMark" aria-hidden="true">{steps.map((s,i)=>
+        <i key={s} data-state={i<phase?'past':i===phase?'now':undefined}/>)}</span>{label}</>}>
+      {choose=><>
+        <div className="briefSummary">
+          <strong>{editionNames[plan.brief.edition]} · {plan.brief.format==='html'?'HTML':'Markdown'}</strong>
+          <ol>{steps.map((s,i)=><li key={s} aria-current={i===phase?'step':undefined} data-past={i<phase||undefined}>{s}</li>)}</ol>
+          {plan.brief.audience&&<p>给{plan.brief.audience}</p>}
+          {plan.brief.goal&&<p>{plan.brief.goal}</p>}
+          {plan.brief.requirements&&<p>{plan.brief.requirements}</p>}
+          {hint&&<p className="briefHint">{hint}</p>}
+        </div>
+        {inlineReview&&<button type="button" onClick={()=>choose(showReview)}><I n="message"/>定位建议</button>}
+        {canEdit&&<button type="button" onClick={()=>choose(needs)}><I n="pencil"/>修改需求</button>}
+        {reviewing&&<button type="button" disabled={blocked} onClick={()=>choose(revise)}><I n="pencil"/>继续修改</button>}
+        {!!history.length&&<button type="button" disabled={busy} onClick={()=>choose(()=>show('history'))}><I n="message"/>批注记录</button>}
+        {!!editions.length&&<button type="button" onClick={()=>choose(()=>show('files'))}><I n="history"/>归档 {editions.length}</button>}
+      </>}
+    </NoteMenu>
+    {!working&&!waiting&&!inlineReview&&step!=='sync'&&<>
+      {step==='edit'&&<button type="button" aria-label="请 Agent 审稿" disabled={blocked} onClick={()=>ask({action:'talk',guided:true,decision:{reuse:false},
+        text:'请按当前材料需求审阅文案，优先列出最影响交付的补证、删改或澄清建议，每条附简短理由。最多五条，先给意见。'})}>请审稿</button>}
+      <button type="button" disabled={blocked} className={step==='review'?'jumpToReview':'primary'}
+        aria-label={step==='edit'?'确认文案并预览':undefined} onClick={primary}>
+        {stale?'查看旧版批注':step==='prepare'?'起草文案':step==='review'?'查看建议':reviewing?'查看成品':'确认并预览'}<I n="chevron-right" size={14}/>
+      </button>
+    </>}
     {dialog==='needs'&&<Modal title="材料需求" onClose={close} foot={<>
-      <button disabled={busy} onClick={close}>取消</button><button disabled={busy} className="primary"
+      <button disabled={busy} className="primary"
         onClick={()=>void action(async saved=>{changed(await saveProductionBrief(saved,brief));show(undefined)})}>保存需求</button>
     </>}><fieldset className="qd-arrange" disabled={busy}><ProductionFields value={brief} change={edit} choose={!info.edition}/></fieldset></Modal>}
     {dialog==='files'&&<Modal title="归档版本" onClose={close}>

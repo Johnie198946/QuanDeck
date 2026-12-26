@@ -127,10 +127,12 @@ export function WorkArrangementDialog({request,prepared,preset,existing,current,
   const next=()=>{
     try{checkedProductionBrief(needs);warn('');clarify(false)}catch(e){warn(message(e))}
   };
-  return <div className="qd-writing"><Modal wide title={pending?'核对未同步的工作':requirements?'明确材料需求':'安排工作'} onClose={()=>!busy&&close()} foot={<>
+  return <div className="qd-writing"><Modal wide lead={material&&!pending&&<span className="arrangeStep" aria-label={requirements?'第一步，共两步':'第二步，共两步'}>
+    <i data-active={requirements||undefined}>01</i><i data-active={!requirements||undefined}>02</i>
+  </span>} title={pending?'核对未同步的工作':requirements?'明确材料需求':'安排工作'} onClose={()=>!busy&&close()} foot={<>
     {discuss&&(!material||requirements)&&<button type="button" disabled={busy} onClick={discuss}>仅对话与写作</button>}
     {material&&!requirements&&!pending&&<button type="button" onClick={()=>clarify(true)}>上一步 · 材料需求</button>}
-    <span className="grow"/><button type="button" disabled={busy} onClick={close}>取消</button>
+    <span className="grow"/>
     {requirements?<button type="button" className="primary" onClick={next}>下一步 · 核对分工</button>:
     <button type="button" className="primary" disabled={busy||!project} onClick={()=>void save()}>
       {busy?'保存中…':agents?'确认并派发 '+agents+' 项':'确认保存'}</button>}</>}>
@@ -139,7 +141,7 @@ export function WorkArrangementDialog({request,prepared,preset,existing,current,
       {prepared&&<details className="qd-shared-material"><summary>查看共同材料 · {request.length.toLocaleString()} 字</summary>
         <p>{request}</p></details>}
       {requirements?<><ProductionFields value={needs} change={fill}/>
-        <p className="helper">先定需求和分工，再写文案。你确认文案后才排版成稿。</p>
+        <p className="helper">确认文案后再排版，预览时还可以批注。</p>
       </>:<>
       <div className="qd-arrange-scope">
         <div>所属项目<WorkLinkPicker value={project} label="所属项目" placeholder="选择或新建项目" search="搜索项目" icon="folder"
@@ -155,8 +157,9 @@ export function WorkArrangementDialog({request,prepared,preset,existing,current,
         {Array.from(counts,([id,n])=><span key={id}>{id?available.get(id)||'执行者不可用':'我跟进'} <strong>{n} 项</strong></span>)}
         {!!linked.length&&<span>仅关联 <strong>{linked.length} 项</strong></span>}
       </div>}
-      <p className="helper">涉及同事的任务默认由你跟进，不会给同事发消息。设置截止日期后可在日程查看。</p>
+      <p className="helper">同事的任务默认由你跟进，不会给同事发消息。填写截止日期后可在日程查看。</p>
       {jobs.map((job,i)=><div key={i} className="qd-arrange-row">
+        <span className="qd-row-number" aria-hidden="true">{String(i+1).padStart(2,'0')}</span>
         <input type="text" aria-label={'任务 '+(i+1)} value={job.title} maxLength={160} placeholder="要完成什么" onChange={e=>update(i,{title:e.target.value})}/>
         <select aria-label={'任务 '+(i+1)+' 执行者'} value={job.agentId||''} disabled={local} onChange={e=>update(i,{agentId:e.target.value||undefined})}>
           <option value="">我跟进</option>

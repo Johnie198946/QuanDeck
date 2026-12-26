@@ -32,6 +32,7 @@ async function open(){
 }
 async function links(){
   await button('任务与日程').press('Enter');
+  if(await page.locator('.workMenu').count())await button('关联任务与日程').press('Enter');
   await connections.getByLabel('搜索任务和日程').waitFor();
 }
 async function widths(prefix){

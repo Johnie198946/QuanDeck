@@ -62,8 +62,8 @@ try {
   await nav.waitFor().catch(async e=>{throw Error(e.message+' '+await page.locator('body').innerText());});
   await nav.getByRole('button',{name:'帮你记',exact:true}).click();
   await page.getByRole('button',{name:'GITEX',exact:true}).click();
-  const sidebar=page.getByRole('complementary',{name:'笔记工作与地图'});
-  await sidebar.getByRole('tab',{name:'工作',exact:true}).click();
+  const sidebar=page.locator('.qr-note-context');
+  await page.getByRole('tab',{name:'批注与任务',exact:true}).click();
   await sidebar.locator('.qn-work-row[data-comment-kind=task] .qn-work-open').first().click();
   const active=sidebar.locator('.qn-work-row[data-work-current]');
   assert.equal(await sidebar.locator('.qn-work-result').count(),1);

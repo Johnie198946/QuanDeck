@@ -57,8 +57,7 @@ try {
   assert.deepEqual(await marked(),['预订京都民宿']);
   await button('重做').click();
   assert.deepEqual(await marked(),['预订','民宿']);
-  await nav('首页').click();
-  await nav('帮你记').click();
+  await reopen();
   assert.deepEqual(await marked(),['预订','民宿']);
 
   // A mixed selection gets one consistent style, then toggles off in full.
@@ -89,7 +88,7 @@ try {
   assert.equal(await table.getByRole('columnheader').first().textContent(),'日期');
   await table.getByRole('columnheader').nth(1).click(); await page.keyboard.insertText('目的地');
   await table.getByRole('cell').nth(1).click(); await page.keyboard.insertText('京都');
-  await nav('首页').click(); await nav('帮你记').click();
+  await reopen();
   assert.equal(await table.getByRole('row').count(),3);
   assert.equal(await table.getByRole('columnheader').nth(1).textContent(),'目的地');
   assert.equal(await table.getByRole('cell').nth(1).textContent(),'京都');
@@ -108,6 +107,9 @@ try {
   async function reopen() {
     await nav('首页').click();
     await nav('帮你记').click();
+    const card=page.getByRole('button',{name:'京都行程安排',exact:true});
+    await editor.or(card).first().waitFor();
+    if(!await editor.isVisible())await card.click();
     await editor.waitFor();
   }
   const afterRule = editor.locator('hr + p').first();
