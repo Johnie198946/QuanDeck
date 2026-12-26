@@ -16,16 +16,28 @@ export function admissionVenue(place){
     !/餐厅|咖啡|饭店|酒店|车站|地铁|附近/.test(s)&&
     /(?:公园|植物园|动物园|水族馆|博物馆|美术馆)(?:$|[（(])|(?:博物馆|美术馆).{1,12}馆(?:区)?$/.test(s));
 }
+// A named garden can have seasonal admission even under a generic sightseeing
+// category. Leave those dates and rates to the independent price check.
+function gardenVenue(place,activity){
+  if(!place)return false;
+  const [,name,,kind='']=place;
+  if(/住宅|小区|幼[儿兒][园園]|[校家][园園]|(?:工业|产业|科技|软件|创意|创业|物流|办公)[园園]|酒店|餐厅|咖啡|饭店|住宿|商[场圈城业]|购物|车站|公交|地铁|附近|周边/.test(name+' '+kind))return false;
+  if(/(?:[园園]林|庭[园園]|御苑|\bgardens?)$/i.test(kind))return true;
+  const scenic=kind?/景点|景区|名胜|古迹|历史|游览|観光|attraction/i.test(kind):
+    /赏景|游览|观景|赏花|园林|假山|曲廊|游园|参观/.test(activity);
+  return scenic&&(/(?:.[园園]|[园園]林|御苑|\bgardens?)(?:$|[（(])/i.test(name)||
+    /(?:古典|皇家|江南|日式)[园園]林|入[园園]游览/.test(activity));
+}
 function visitTicket(shape,row){
   const [,,,title,,destination,detail,id,,,fare='']=row;
   if(housekeeping.test(title))return false;
   const visit=title+' '+detail;
-  if(/不入[内馆园场]|不进[入馆园]|只看外观|仅看外观|外观拍摄|门[口外]集合|门外拍照|仅路过|只在[馆园]外/.test(visit)&&
-    !/另购|停车费|寄存费|入[馆园]后|入内参观/.test(visit+' '+fare))return false;
+  const outside=/不入[内馆园園场]|不进[入馆园園]|只看外观|仅看外观|外观拍摄|门[口外]集合|门外拍照|仅路过|只在[馆园]外|[园園]外(?:拍照|散步|集合|打卡)|只逛商圈|仅在周边/.test(visit);
+  if(outside&&!/另购|停车费|寄存费|(?<![不未])入(?:[馆园園]后|[园園]游览|内参观)/.test(visit+' '+fare))return false;
   if(paidVisit.test(title+' '+fare))return true;
   const place=id&&shape.places?.find(p=>p[0]===id);
   if([destination,place?.[3]].some(s=>s&&/[寺庙](?:[（(]|$)|寺庙|宫殿|王宫|古迹|遗址|水族馆/.test(s)))return true;
-  return admissionVenue(place)&&(!destination||destination===place[1]||destination===place[6])&&
+  return (admissionVenue(place)||gardenVenue(place,visit))&&(!destination||destination===place[1]||destination===place[6])&&
     !/休息|休憩|更衣|同票|用餐|午餐|晚餐/.test(title);
 }
 const admission=/门票|入场|入馆|入浴|洗浴|温泉|泡汤|滑雪|游船|体验费|设施费|参观费|参拜|寄存|储物柜|停车|行李保管/;
@@ -117,7 +129,8 @@ export function budgetTasks(shape,ground,{total=shape.days.length,flexible=false
         const stay=!platform&&!bag&&ticketSpan(d.events,k);
         const window=stay&&stay.end!==row[1]?'含休息连续在场 '+stay.minutes+' 分钟，按完整时段核一张票':'';
         const venue=pid&&shape.places?.find(p=>p[0]===pid);
-        add(i,k,'ticket',(b||admissionVenue(venue)&&venue[1]||title)+(bag?' · 行李寄存':platform?' · 站台票':''),
+        const label=b||(admissionVenue(venue)||gardenVenue(venue,title+' '+row[6]))&&venue[1]||title;
+        add(i,k,'ticket',label+(bag?' · 行李寄存':platform?' · 站台票':''),
           [row[0],stay?.end||row[1],title,window,fare].filter(Boolean).join(' '),
           {...research(shape,b,pid,ids),...window&&{continuous:stay.minutes}});
       }

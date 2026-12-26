@@ -208,7 +208,7 @@ const special=/寄存|储物|行李保管|停车|站台|入浴|温泉|滑雪|游
 export function ordinaryAdmissions(tasks,intent){
   return !special.test(intent)&&tasks.every(t=>t.category==='ticket'&&!t.continuous&&!special.test(t.label+t.hint));
 }
-const conditional=/仅限|凭证|仅[对限]|每周|周[一二三四五六日末]|节假日|节日期间|淡季|旺季|限量|限免|另[付购收]|另外收费|专享|特定日期|仅当日|期间|例外|儿童|学生|老年|长者|居民|会员|持证|限定|のみ|に限り|曜日|祝日|期間|小人|子供|会員|別途|有料|除く|\b(?:only|except|seasonal|discount|until|extra charge|surcharge|free for|holidays?|weekends?|students?|children|seniors?|residents?|members?)\b/i;
+const conditional=/仅限|凭证|仅[对限]|每周|周[一二三四五六日末]|节假日|节日期间|淡季|旺季|限量|限免|另[付购收]|另外收费|专享|特定日期|指定日|仅当日|期间|例外|儿童|学生|老年|长者|居民|会员|持证|限定|のみ|に限り|曜日|祝日|期間|小人|子供|会員|別途|有料|除く|\b(?:only|except|seasonal|(?:peak|high|low) season|selected dates?|discount|until|extra charge|surcharge|free for|holidays?|weekends?|students?|children|seniors?|residents?|members?)\b/i;
 
 // Require the cited statement in the venue's own section. A second park
 // further down a city guide can have an identical "Tickets: Free" line.
@@ -217,12 +217,22 @@ const latin=s=>/^[a-z][a-z '’-]{3,}$/i.test(s);
 function locality(text,region,city){
   return text.includes(fold(region))||publicName(city)&&!latin(region)&&latin(city)&&text.includes(fold(city));
 }
+const districtHeading=/^(\p{Script=Han}{2,8}) (.+)$/u;
 function section(lines,index,name){
   for(let k=index;k>=0&&k>=index-7;k--){
     const line=lines[k];
-    if(line===name||line.endsWith(' ('+name+')')&&latin(line.split(' (')[0]))return true;
+    if(line===name||line.endsWith(' ('+name+')')&&latin(line.split(' (')[0]))
+      return !lines.some(other=>other.match(districtHeading)?.[2]===name);
     if(k===index)continue;
     if(conditional.test(line))return false;
+    // City guides may prefix a park heading with the district. Require the
+    // same district in the very next address, never just a name suffix.
+    const heading=line.match(districtHeading);
+    if(heading?.[2]===name){
+      const district=lines[k+1].match(/^地址:\s*(\p{Script=Han}{2,8}?)[区县市]/u);
+      return district?.[1]===heading[1]&&!lines.some(other=>other!==line&&
+        (other===name||other.match(districtHeading)?.[2]===name));
+    }
     if(line.includes(name)&&/\[photo[^\]]*\]$/i.test(line))continue;
     if(/^(?:地址|住所|开放时间|開園時間|交通|location|address|opening hours|getting there)\s*:/i.test(line))continue;
     // Other headings, prices, and conditional days break the association.
