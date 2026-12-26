@@ -3,7 +3,8 @@ import { windowUpdates } from './window-updates.mjs';
 import {createRedNoteReader} from './share-browser.mjs';
 import {createMarkdownVault} from './markdown-vault.mjs';
 import { registerMapService } from './map-service.mjs';
-import {createCoverSearch} from './travel-cover-browser.mjs';
+import {createCoverSearch,createVenueSearch} from './travel-cover-browser.mjs';
+import {createTurnCovers,loadIdeaAlbum} from './travel-idea-photos.mjs';
 import { cancelMacCover, chooseMacCover } from './mac-cover-panel.mjs';
 import { boundSelectionToolbar, macSelectionHelper, observeExternalSelection, selectionPanel, selectionToolbarState, toolbarSize } from './selection-toolbar.mjs';
 import { imageType } from './note-question-images.mjs';
@@ -1561,12 +1562,14 @@ if (ownsInstance) app.whenReady().then(async () => {
     });
   });
   const searchCovers=createCoverSearch({BrowserWindow,session:electron.session});
+  const searchVenues=createVenueSearch({BrowserWindow,session:electron.session});
+  const turnCovers=createTurnCovers();
   ipcMain.handle('knowledge-idea-album', (event,input) => {
     requireTrusted(event);
     if(maintenanceActive)throw Error('正在维护数据，请稍后重试。');
     return assistantRequests.run(event.sender.id,input?.requestId,async signal=>{
-      const {loadIdeaAlbum}=await import('./travel-idea-photos.mjs');
       return loadIdeaAlbum(input,{signal,nativeImage,searchCovers,probe:photoProbe(event,input.requestId,signal),
+        onCover:turnCovers.capture(event.sender.id,input),
         readNote:id=>!deletedNoteQuestions.has(id)&&readKnowledge().notes.find(n=>n.id===id&&!n.archivedAt)});
     });
   });
@@ -1681,8 +1684,10 @@ if (ownsInstance) app.whenReady().then(async () => {
         (trip?travelMemoryPacket:studioMemoryPacket)(await readQuestionProject(owner.project,writing?{noteId:note.id,sub:owner.sub,query:input.question}:undefined),owner,input.noteId):undefined;
       checkOwner();
       const topics=travelRequest(note,input);
-      const result=await composeStudio(input,{connection,signal,askAgentPermission,nativeImage,parseWorkAnswer,readCardMedia,railCache:app.getPath('userData'),
-        publicTrip:topics&&{topics,catalog:online.travelCatalog(),canPublish:()=>{
+      const catalog=topics&&online.travelCatalog();
+      const covers=catalog&&turnCovers.begin(event.sender.id,input);
+      const result=await composeStudio(input,{connection,signal,askAgentPermission,searchVenues,nativeImage,parseWorkAnswer,readCardMedia,railCache:app.getPath('userData'),
+        publicTrip:topics&&{topics,catalog,cover:covers?.read,canPublish:()=>{
           checkOwner();
           const latest=travelRequest(readTrip(),input);
           return latest?.length===topics.length&&latest.every((t,i)=>t.key===topics[i].key);
@@ -1709,7 +1714,7 @@ if (ownsInstance) app.whenReady().then(async () => {
             noteId:input.noteId,requestId:input.requestId,stage:'responding',studio
           });
         },
-      });
+      }).finally(()=>covers?.close());
       check?.();
       checkOwner();
       // Persist a completed personal reply before handing it back to the window.

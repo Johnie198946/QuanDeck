@@ -1,6 +1,6 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {coverQueries,browserCovers,createCoverSearch} from './app/travel-cover-browser.mjs';
+import {coverQueries,browserCovers,createCoverSearch,articleLinks,createVenueSearch} from './app/travel-cover-browser.mjs';
 
 const hotel=['p1','海湾杉木酒店','海湾·南岸','酒店','私人需求','s2','The Cedar Hotel Portbury','私人备注'];
 const listing={title:'The Cedar Hotel, Portbury – rooms and photos',
@@ -132,4 +132,35 @@ test('browser switches provider on a failed image and discards the broken URL ev
   assert.deepEqual(checked,[[listing.url],[second.url]]);
   assert.deepEqual(loads.map(url=>new URL(url).hostname),['www.bing.com','images.search.yahoo.com']);
   assert.equal(found[0].url,second.url);
+});
+
+test('article discovery reads only isolated search results and returns public candidates, never snippets or tracking links',async()=>{
+  const title='The Cedar Hotel Portbury';
+  const site='https://tourism.example.org/venue';
+  const links=[{title:'A different hotel',href:site+'/other'},...[
+    'https://127.0.0.1/venue','https://host.local/venue','https://example.org/user/joe',
+    'https://guide.example.org/visitor.pdf','https://example.org/a?code=123','https://www.bing.com/search?q=value',
+    'https://examples.org/path#has-id','https://public.example.org/login','https://www.bing.com/ck/a?u=a1'+Buffer.from(site).toString('base64url'),
+    site,'https://city.example.org/cedar',
+  ].map(href=>({title,href}))];
+  assert.deepEqual(articleLinks(hotel,links),['https://city.example.org/cedar',site]);
+  const hooks={},loads=[];
+  class BrowserWindow{
+    webContents={setWindowOpenHandler(){},executeJavaScriptInIsolatedWorld:async()=>links};
+    loadURL(url){loads.push(url)}
+    isDestroyed(){return false}
+    destroy(){}
+  }
+  const session={fromPartition:key=>{
+    assert.ok(!key.startsWith('persist:'));
+    return {setPermissionRequestHandler(){},setPermissionCheckHandler(){},on(){},
+      webRequest:{onBeforeRequest(f){hooks.before=f},onBeforeSendHeaders(){},onHeadersReceived(){}}};
+  }};
+  const search=createVenueSearch({BrowserWindow,session}),stop=new AbortController();
+  assert.deepEqual(await search(hotel,stop.signal),['https://city.example.org/cedar',site]);
+  assert.deepEqual(await search(['p1','我家','私人住址'],stop.signal),[]);
+  assert.equal(loads.length,1);
+  assert.doesNotMatch(decodeURIComponent(loads[0]),/私人|s2/);
+  for(const url of [loads[0],site,'https://www.bing.com/images/search?q=trip'])
+    hooks.before({url,method:'GET',resourceType:'mainFrame'},r=>assert.equal(r.cancel,url!==loads[0]));
 });

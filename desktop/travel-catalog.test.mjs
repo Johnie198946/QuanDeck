@@ -3,6 +3,7 @@ import test from 'node:test';
 import {travelTopics,travelRequest,matchesCity} from './app/travel-topics.mjs';
 import {venueFacts,withTravelCatalog} from './app/travel-catalog.mjs';
 import {pagePhotos} from './app/travel-gallery.mjs';
+import {createTurnCovers,loadIdeaAlbum} from './app/travel-idea-photos.mjs';
 import {readIdeas,findIdeaSources,addedIdeaPages} from './app/travel-ideas.mjs';
 
 const question='我想去曼谷和大城，看高棉风建筑';
@@ -76,7 +77,7 @@ test('a lookup needs a real eligible turn, not private attachments, calendar or 
 });
 
 test('a complete hit never requests an agent, rebinds to the current note and retains credit',async()=>{
-  const opts=options([record(0,{owner:'x',raw:'not returned'}),record(0,{name:'第二座古塔'}),record(1)]);
+  const opts=options([record(0,{owner:'x',raw:'not returned'}),record(0,{name:'第二座古塔',local:'Second Tower'}),record(1)]);
   opts.connection=undefined;
   const out=await withTravelCatalog(input,opts,forbidden);
   assert.deepEqual(out.sourceIds,['new-note@5']);
@@ -98,7 +99,7 @@ test('publisher host credit works with www and only a verified attribution survi
 });
 
 test('a partial hit leaves room for the missing city and only contributes confirmed public fields',async()=>{
-  const opts=options([record(),record(0,{name:'石刻塔'}),record(0,{name:'旧城古塔'})]);
+  const opts=options([record(),record(0,{name:'石刻塔',local:'Stone Tower'}),record(0,{name:'旧城古塔',local:'Old Town Spire'})]);
   const saved=[],updates=[];
   opts.progress=e=>{if(e.preview)updates.push(e.preview.shape.places.map(r=>r[2]))};
   opts.publicTrip.catalog.publish=async items=>{saved.push(...items);return {saved:items.length}};
@@ -227,4 +228,142 @@ test('a second source can verify admission, cannot replace the cover page, and m
   assert.equal(review.facts.get('p1').feeSource,item.feeSource);
   assert.deepEqual(shape.sources.map(s=>s[2]),[source,item.feeSource]);
   assert.deepEqual(addedIdeaPages(shape,shape.places).sources.map(s=>s[2]),[source]);
+});
+
+test('holiday discovery uses public country and season while dates, parties and opening checks stay private',()=>{
+  const base=travelTopics('我过年想去日本');
+  assert.equal(base?.length,1);
+  assert.deepEqual(base.map(t=>[t.city,t.interest]),[['日本','春节出游']]);
+  for(const q of ['春节想去日本','想去日本过年','我春节打算去日本旅行','农历新年去日本玩','日本过年去哪玩？'])
+    assert.deepEqual(travelTopics(q),base,q);
+  for(const q of ['我想去日本','想去日本看雪','过年去北海道','春节去泰国'])
+    assert.ok(travelTopics(q)?.length&&travelTopics(q)[0].key!==base[0].key,q);
+  for(const q of ['除夕当天去日本','春节日本景点门票','春节去日本带孩子','日本过年开放时间','我过年想去日本，看看笔记','我过年想去日本 7 天','日本春节酒店推荐'])
+    assert.equal(travelTopics(q),undefined,q);
+  for(const region of ['北海道札幌','小樽','北海道·札幌','日本','Hokkaido Otaru','Sapporo'])assert.ok(matchesCity('日本',region),region);
+  for(const region of ['曼谷','日本桥上海','泰国北海道','京都法国','unknown'])assert.equal(matchesCity('日本',region),false,region);
+});
+
+test('public parts of holiday picks keep their city and never serialize the travel brief',async()=>{
+  const q='我过年想去日本';
+  const req={...input,question:q};
+  const studio={kind:'travel',trip:{destination:'日本',when:'过年',companions:''},
+    turns:[{id:input.requestId,question:q,mode:'ideas'}]};
+  const keys=travelRequest({studio},req);
+  assert.deepEqual(keys,travelTopics(q));
+  for(const change of [{when:'12 月 30 日'},{when:'暑假'},{companions:'家人'},{destination:'泰国'}])
+    assert.equal(travelRequest({studio:{...studio,trip:{...studio.trip,...change}}},req),undefined);
+  const opts=options([]);
+  opts.publicTrip.topics=keys;
+  let sent;
+  opts.publicTrip.catalog.publish=async items=>{sent=items;return {saved:items.length}};
+  const out=await withTravelCatalog(req,opts,(_,o)=>fresh(record(0,{region:'北海道札幌',name:'银湾公园',local:'Silver Bay Park'}),o.catalogJob));
+  assert.equal(out.catalog.saved,1);
+  assert.equal(sent[0].region,'北海道·札幌');
+  assert.equal(sent[0].key,keys[0].key);
+  assert.doesNotMatch(JSON.stringify(sent),/我过年想去日本|私人|过年|春节|new-note/);
+  opts.publicTrip.catalog.search=async()=>({items:sent.map(c=>({...c,recorded:now()}))});
+  const b=await withTravelCatalog({...req,question:'春节去日本玩'},opts,forbidden);
+  assert.equal(b.catalog.reused,1);
+  assert.equal(b.shape.places[0][2],'北海道·札幌');
+});
+
+test('fresh checked public cards without uniform hours or admission avoid an immediate repeat',async()=>{
+  const noFee=record(0,{fee:'',feeSource:'',hours:'',hoursSource:''});
+  const opts=options([noFee,record(1)]);
+  const hit=await withTravelCatalog(input,opts,forbidden);
+  assert.equal(hit.catalog.reused,2);
+  assert.deepEqual(hit.stats,[]);
+  assert.equal(hit.shape.profiles[0].fee,'');
+  assert.equal(hit.shape.profiles[0].hours,'');
+  const aged=options([{...noFee,recorded:now()-86401},record(1)]);
+  const posts=[];
+  aged.publicTrip.catalog.publish=async items=>{posts.push(items);return {saved:1}};
+  const refreshed=await withTravelCatalog(input,aged,(_,o)=>{
+    assert.deepEqual(o.catalogJob.seed.picks.map(p=>p[0]),[noFee.name]);
+    return fresh(record(0,{name:'临河塔'}),o.catalogJob);
+  });
+  assert.equal(refreshed.catalog.saved,1);
+  assert.equal(posts[0][0].name,noFee.name);
+  assert.equal(posts[0][0].fee,record().fee);
+  await withTravelCatalog(input,aged,(_,o)=>fresh(noFee,o.catalogJob));
+  assert.equal(posts.length,1);
+});
+
+test('More continues the current public question and filters local seen places without uploading them',async()=>{
+  const q='再推荐一批没看过的地点，每处一句玩法。';
+  const seen=[[record().name,record().region,record().local],[record(1).name,record(1).region,record(1).local]];
+  const req={...input,question:q,expandIdeas:{seen}};
+  const first={id:'initial',mode:'ideas',question,result:{catalog:{reused:2}}};
+  const more={id:input.requestId,mode:'ideas',question:q,expansion:true,updateView:'ideas'};
+  const resolve=(turns,extra={})=>travelRequest({studio:{kind:'travel',turns,...extra}},req);
+  assert.deepEqual(resolve([first,more]),topics);
+  for(const init of [{result:{}},{reference:{}},{stopped:true},{workspace:{}},{basedOnBrief:3},{question:'附近哪里有酒吧'}])
+    assert.equal(resolve([{...first,...init},more]),undefined);
+  for(const extra of [{dates:{start:'2030-02-01'}},{collected:[{}]},{clips:[{}]},{trip:{days:5}}])
+    assert.equal(resolve([first,more],extra),undefined);
+  const opts=options([]);
+  opts.publicTrip.catalog.search=async keys=>{
+    assert.deepEqual(keys,topics.map(t=>t.key));
+    return {items:[record(),record(0,{name:'翻译不同的临河塔'}),record(1),record(1,{name:'钟楼',local:'Clock Tower'})]};
+  };
+  const out=await withTravelCatalog(req,opts,forbidden);
+  assert.deepEqual(out.shape.places.map(r=>r[1]),['钟楼']);
+  assert.equal(out.catalog.reused,1);
+  assert.deepEqual(out.stats,[]);
+  let posted;
+  const allSeen=options([record(),record(1)]);
+  allSeen.publicTrip.catalog.publish=async items=>{posted=items;return {saved:items.length}};
+  const contributed=await withTravelCatalog(req,allSeen,(_,o)=>fresh(record(1,{name:'古剧场',local:'Ancient Theatre'}),o.catalogJob));
+  assert.equal(contributed.catalog.saved,1);
+  assert.deepEqual(posted.map(c=>c.name),['古剧场']);
+  assert.doesNotMatch(JSON.stringify(posted),/私人|临河古塔|古城砖塔|River Tower|White Quay/);
+});
+
+test('Japanese free admission is bound to the full visitor fee line, not a service or a concession',async()=>{
+  const check=async(text,matched=true)=>venueFacts({highlight:'古建'}, {matched,play:'沿庭院步行'},source,{text});
+  for(const good of ['料金\n入場料、拝観料無料','拝観料：無料','料金\n入浴料　無料']){
+    assert.equal((await check(good)).fee,'免费');
+    assert.equal((await check(good,false)).fee,undefined);
+  }
+  for(const other of ['駐車場\n200台、無料','料金\n送迎バス無料','小学生以下\n入場料無料',
+    '料金\n入場料無料（こどものみ）','入場料は有料\n無料バス','入浴料\n幼児無料','料金\n有料','無料']){
+    assert.equal((await check(other)).fee,undefined);
+  }
+});
+
+test('a delayed native cover follows its exact turn, with no access to personal photos or later turns',async()=>{
+  const covers=createTurnCovers();
+  const grant=covers.begin(7,input);
+  const album={noteId:input.noteId,turnId:input.requestId,placeId:'p1',requestId:'album',coverOnly:true};
+  const opts=options([]);
+  const sent=[];
+  opts.publicTrip.cover=grant.read;
+  opts.publicTrip.catalog.publish=async items=>{sent.push(...items);return {saved:items.length}};
+  await withTravelCatalog(input,opts,async(_,o)=>{
+    const result=fresh(record(0,{photo:null}),o.catalogJob);
+    result.sourceIds=[input.noteId+'@'+input.revision];
+    const turn={id:input.requestId,mode:'ideas',candidates:structuredClone(result)};
+    const note={id:input.noteId,studio:{kind:'travel',turns:[turn]}};
+    assert.equal(covers.capture(8,album),undefined);
+    assert.equal(covers.capture(7,{...album,noteId:'elsewhere'}),undefined);
+    const row=result.shape.places[0];
+    await loadIdeaAlbum(album,{signal:opts.signal,readNote:()=>note,onCover:covers.capture(7,album),
+      cover:async()=>{
+        const shape=turn.candidates.shape;
+        shape.sources.push(['late','新资料','https://guide.example.org/second']);
+        shape.places[0][5]=shape.profiles[0].sources='ref1,late';
+        return [{id:'p1',photos:[photo]}];
+      }});
+    assert.equal(grant.read(row)?.url,photo.url);
+    assert.equal(grant.read(['p1','其他地点',...row.slice(2)]),undefined);
+    return result;
+  });
+  assert.equal(sent[0].photo.url,photo.url);
+  const late=covers.capture(7,album);
+  grant.close();
+  const next=covers.begin(7,input);
+  late(['p1','临河古塔','曼谷'],photo);
+  assert.equal(next.read(['p1','临河古塔','曼谷']),undefined);
+  next.close();
 });

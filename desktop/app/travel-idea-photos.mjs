@@ -152,7 +152,7 @@ function selected(input,readNote){
      result.requestId!==turnId||!result.sourceIds?.includes(noteId+'@'+result.revision))throw Error('地点已更改或移除。');
   const refs=new Set([row[5],profile.sources].join(',').split(',').filter(Boolean));
   const sources=(result.shape.sources??[]).filter(s=>refs.has(s[0])).map(s=>s[2]);
-  const key=JSON.stringify([result.mode,!!preview,result.revision,row[1],row[2],row[3],row[6],profile.address,sources]);
+  const key=JSON.stringify([result.mode,!!preview,result.revision,row[1],row[2],row[3],row[6],profile.address,input.coverOnly===true?null:sources]);
   return {result,row,profile,key,preview,sources};
 }
 
@@ -178,7 +178,35 @@ async function browserLead(row,known,signal,search,probe,sources){
   if(!signal.aborted&&photos.length)return {id:row[0],photos};
 }
 
-export async function loadIdeaAlbum(input,{signal,readNote,probe,nativeImage,searchCovers,lookup=gallery,collect=gatherGalleries,cover=gatherIdeaCovers}){
+// A tile can finish decoding in a separate album request before the public
+// article check ends. Accept only that native result, bound to this window,
+// turn and exact location. Never read a user-saved photo from the note.
+export function createTurnCovers(){
+  const active=new Map();
+  const key=(window,note,turn)=>JSON.stringify([window,note,turn]);
+  const subject=([id,name,region,kind,,,local])=>JSON.stringify([id,name,region,kind,local]);
+  return {
+    begin(window,{noteId,requestId}){
+      const id=key(window,noteId,requestId),photos=new Map();
+      active.set(id,photos);
+      return {
+        read:row=>photos.get(subject(row)),
+        close(){
+          if(active.get(id)===photos)active.delete(id);
+          photos.clear();
+        },
+      };
+    },
+    capture(window,{noteId,turnId}){
+      const photos=active.get(key(window,noteId,turnId));
+      if(photos)return (row,photo)=>{
+        if(active.get(key(window,noteId,turnId))===photos)photos.set(subject(row),photo);
+      };
+    },
+  };
+}
+
+export async function loadIdeaAlbum(input,{signal,readNote,probe,nativeImage,searchCovers,onCover,lookup=gallery,collect=gatherGalleries,cover=gatherIdeaCovers}){
   signal.throwIfAborted();
   const {result,row,profile,key,preview,sources}=selected(input,readNote);
   const shape=readTravelReceipt({places:[row],profiles:[profile],sources:result.shape.sources,start:result.shape.start});
@@ -210,8 +238,11 @@ export async function loadIdeaAlbum(input,{signal,readNote,probe,nativeImage,sea
   }
   signal.throwIfAborted();
   const current=selected(input,readNote);
-  if(current.key!==key)throw Error('地点已更改或移除。');
+  // An article can arrive during a cover decode. Keep the result if the
+  // subject and all original sources are still present on this exact turn.
+  if(current.key!==key||sources.some(s=>!current.sources.includes(s)))throw Error('地点已更改或移除。');
   const photos=pictureCandidates(item.photos,current.result.shape.profiles.flatMap(p=>p.photos))
     .slice(0,single?1:Math.max(0,8-current.profile.photos.length));
+  if(single&&!preview&&photos.length)onCover?.(row,photos[0]);
   return {requestId:input.requestId,noteId:input.noteId,turnId:input.turnId,placeId:input.placeId,photos,...preview&&{previewOnly:true}};
 }

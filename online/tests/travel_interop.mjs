@@ -36,7 +36,7 @@ const places=[
   ['白岸寺','午后去散步','大城府','古迹','White Quay Temple','私人行程偏好'],
 ];
 const page=i=>'https://guide.example.org/place-'+i;
-const photo=i=>({url:page(i)+'.jpg',page:page(i),caption:places[i][0],credit:'Fixture Guide'});
+const photo=(i,caption=places[i][0])=>({url:page(i)+'.jpg',page:page(i),caption,credit:'Fixture Guide'});
 const quoted='Walk around the brick towers in the courtyard';
 const details=i=>({id:'p'+(i+1),name:places[i][0],region:places[i][2],title:places[i][4],url:page(i),
   quote:quoted,play:'沿庭院绕行，观察砖塔。',highlight:'塔身保留了高棉式的层叠雕饰。',fee:'普通成人 60 THB',hours:'08:00–17:00',
@@ -79,11 +79,76 @@ async function ask(client,question,{mode='ideas',interpret,skipAgent=false,withA
   assert.equal(output.requestId,requestId);
   return output;
 }
+async function holiday(first,second){
+  const q='我过年想去日本';
+  const venues=[
+    ['白湾运河','沿岸散步','日本·小樽市','步道','White Bay Canal','私人偏好一'],
+    ['山顶公园','俯瞰雪景','日本·札幌市','公园','Hilltop Park','私人偏好二'],
+    ['白沙温泉','欣赏庭园','日本·札幌市','温泉','Silver Bath','私人偏好三'],
+    ['绿野塔','登塔远眺','日本·札幌市','地标','Green Field Tower','私人偏好四'],
+  ];
+  async function submit({note,input},index){
+    const topics=travelRequest(note,input);
+    assert.ok(topics?.length===1&&topics[0].city==='日本'&&topics[0].interest==='春节出游');
+    const more=!!input.expandIdeas;
+    if(more)assert.equal(input.expandIdeas.seen.length,3);
+    const rows=more?venues.slice(3):venues.slice(0,3);
+    const readOnly=index&&!more;
+    const connection=readOnly?undefined:{tool:'codex',connectionId:'synthetic'};
+    return composeStudio(input,{trip:true,signal:new AbortController().signal,current:()=>true,connection,
+      publicTrip:{topics,catalog:[first,second][index].travelCatalog(),canPublish:()=>!!travelRequest(note,input)},
+      async assist(req){
+        assert.ok(!readOnly,'the second person receives the three recent cards with no agent');
+        const channel=req.noteThread.channel;
+        calls.push(channel);
+        if(channel==='idea-sources')assert.doesNotMatch(req.prompt,/私人|想去日本/);
+        const answer=channel==='idea-sources'?{profiles:rows.map(([name,,region,,title],i)=>({
+          id:'p'+(i+1),name,region,title,quote:quoted,url:page(venues.indexOf(rows[i])),
+          play:'沿着庭院步行观景',highlight:'冬季庭园保留独特雪景',hours:'08:00–17:00',
+          fee:i===1?'成人 800 JPY':'',
+        }))}:{area:'日本',answer:'仅供本次笔记的答复',picks:rows};
+        return {projectId:req.projectId,requestId:req.requestId,connectionId:connection.connectionId,tool:'codex',
+          contextPolicy:'new-agent-session',toolPolicy:'agent-defaults',sourceSessionId:'synthetic-session',
+          output:{answer:JSON.stringify(answer)}};
+      },
+      page:async url=>({page:url,html:'<title>'+venues.find((_,i)=>page(i)===url)[4]+'</title><article>'+quoted+' · 800 円 08:00–17:00</article>'}),
+      evidence:async()=>({media:[],points:[]}),locate:async()=>[],
+      photos:async shape=>shape.places.map(([id,name])=>({id,photos:[photo(venues.findIndex(v=>v[0]===name),name)]})),
+    });
+  }
+  const {exercise}=await import('./travel_ui.mjs');
+  await exercise(q,submit,true);
+  assert.deepEqual(logs.map(v=>v.path.split('/').at(-1)),['search','cards','search','search','cards']);
+  const created=logs[1].body.items,added=logs.at(-1).body.items;
+  assert.equal(created.length,3);
+  assert.deepEqual(added.map(v=>v.name),['绿野塔']);
+  assert.equal(calls.filter(c=>c==='idea-sources').length,2);
+  const signal=new AbortController().signal;
+  const a=first.travelCatalog(),b=second.travelCatalog();
+  assert.equal((await b.publish(added,signal)).saved,0);
+  const fill={...created[0],fee:'成人 800 JPY',feeSource:created[0].source,
+    hours:'09:00–12:00',name:'另一种译名',local:'White-Bay Canal'};
+  assert.equal((await b.publish([fill],signal)).saved,1);
+  assert.equal((await b.publish([fill],signal)).saved,0);
+  const rows=(await a.search([added[0].key],signal)).items;
+  assert.equal(rows.length,4);
+  assert.ok(rows.some(r=>r.name==='绿野塔'));
+  const merged=rows.find(r=>r.name===created[0].name);
+  assert.equal(merged.fee,fill.fee);
+  assert.equal(merged.hours,'08:00–17:00');
+  assert.equal(merged.photo.url,created[0].photo.url);
+  const absent=[q,'春节去日本','私人','仅供本次笔记','synthetic-session','favorites','expandIdeas',first.session.account,second.session.account];
+  for(const word of absent)assert.ok(!JSON.stringify(logs).includes(word));
+  assert.ok((await call({op:'inspect',absent})).data.ok);
+  console.log('PASS · holiday A saves 3 → B reads 3 without agent → favorite stays local → More adds 1 → retry saves 0 → one missing fee filled without replacing hours → A reads 4');
+}
+
 try{
   const first=await signedIn('q'), second=await signedIn('w');
   assert.notEqual(first.session.account,second.session.account);
   const q='我想去曼谷和大城，看高棉风建筑';
-  if(process.argv.includes('--browser')){
+  if(process.argv.includes('--holiday'))await holiday(first,second);
+  else if(process.argv.includes('--browser')){
     const {exercise}=await import('./travel_ui.mjs');
     await exercise(q,(rendered,index)=>ask([first,second][index],rendered.input.question,
       {rendered,skipAgent:!!index,withAgent:!index}));

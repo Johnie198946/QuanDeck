@@ -7,6 +7,10 @@ const names=[
   ['大城','大城府','大城古都','阿育塔雅','阿瑜陀呀','阿育陀耶','阿瑜陀耶','阿尤塔亚','阿育他亚','阿瑜陀亚','phra nakhon si ayutthaya','ayutthaya','ayuthaya','พระนครศรีอยุธยา'],
   ['清迈','chiang mai'],['清莱','chiang rai'],['普吉','普吉岛','phuket'],['芭提雅','芭堤雅','pattaya'],
   ['京都','kyoto'],['东京','東京','tokyo'],['奈良','nara'],['大阪','osaka'],['北海道','hokkaido'],
+  ['札幌','sapporo'],['小樽','otaru'],['函馆','函館','hakodate'],['旭川','asahikawa'],['富良野','furano'],
+  ['横滨','横浜','yokohama'],['神户','神戸','kobe'],['福冈','福岡','fukuoka'],['冲绳','沖縄','okinawa'],
+  ['镰仓','鎌倉','kamakura'],['箱根','hakone'],['名古屋','nagoya'],['长野','長野','nagano'],
+  ['金泽','金沢','kanazawa'],['广岛','広島','hiroshima'],['富士山','mount fuji'],
   ['香港','hong kong'],['香港岛','港岛'],['北京','beijing'],['上海','shanghai'],['杭州','hangzhou'],
   ['巴黎','paris'],['伦敦','london'],['罗马','rome'],['新加坡','singapore'],['首尔','seoul'],
   ['素可泰','sukhothai'],['华欣','hua hin'],['甲米','krabi'],['武里南','buri ram','buriram'],
@@ -15,6 +19,7 @@ const names=[
 const aliases=names.flatMap(([name,...rest])=>[name,...rest].map(label=>[label,name]))
   .sort(([a],[b])=>b.length-a.length);
 const themes=[
+  ['lunar',/农历新年|農曆新年|春节(?:期间|假期)?|春節|过年|過年|lunar new year|chinese new year/giu],
   ['khmer',/(?:高棉|吴哥(?:窟)?|柬埔寨(?=式|风))(?:风格?|式|风情|时期|风格特色)?(?:的)?(?:(?:古代|古典|古)?(?:建筑群?|建築群?|寺庙|神庙|佛塔)|历史遗迹|遗址|遗迹|古迹|风格|文化)?|(?:khmer|angkor)(?:[- ]style)?(?: architecture| temples?| ruins?| sites?)?/giu],
   ['temple',/古寺|寺院|寺庙|佛寺|神社|寺廟|庙宇|神庙|temples?|shrines?/giu],
   ['heritage',/历史遗迹|古代遗址|历史古迹|历史遗址|历史建筑|古建筑群?|古迹|遗址|遗迹|古城|古都|文物|historic sites?|ruins?/giu],
@@ -33,24 +38,48 @@ const themes=[
 const interests={khmer:'高棉风格建筑',temple:'寺庙',heritage:'历史遗迹',modern:'现代建筑',
   architecture:'建筑',market:'夜市',food:'当地美食',museum:'博物馆',art:'艺术',sakura:'樱花',
   autumn:'红叶',snow:'雪景',onsen:'温泉',sea:'海滩',hiking:'徒步',night:'夜景',sunset:'日落',
-  rail:'铁路摄影',photo:'摄影',garden:'园林'};
+  rail:'铁路摄影',photo:'摄影',garden:'园林',lunar:'春节出游'};
 const countries=[
   [/泰国|\bthailand\b/iu,'曼谷 大城 清迈 清莱 普吉 芭提雅 素可泰 华欣 甲米 武里南'],
-  [/日本|\bjapan\b/iu,'京都 东京 奈良 大阪 北海道'],
+  [/日本|\bjapan\b/iu,'京都 东京 奈良 大阪 北海道 札幌 小樽 函馆 旭川 富良野 横滨 神户 福冈 冲绳 镰仓 箱根 名古屋 长野 金泽 广岛 富士山'],
   [/中国/u,'北京 上海 杭州 香港 香港岛 台北'],[/韩国/u,'首尔'],[/意大利/u,'罗马'],
   [/法国/u,'巴黎'],[/英国/u,'伦敦'],[/越南/u,'河内'],[/柬埔寨/u,'暹粒 金边'],
 ];
 const countryPrefix=/^(?:泰国|日本|中国|韩国|意大利|法国|英国|越南|柬埔寨|thailand|japan)(?=.{2})/iu;
 const clean=s=>s.normalize('NFKC').trim().toLowerCase().replace(/臺/g,'台').replace(/風/g,'风').replace(/國/g,'国');
 const canonical=label=>aliases.find(([alias])=>alias===label)?.[1]??label;
+// Only a closed set of countries can be used as broad discovery scopes.
+// Keep the public destination on the card, not a traveller's original wording.
+const broad=new Map([['日本','日本'],['japan','日本'],['泰国','泰国'],['thailand','泰国']]);
+export function catalogRegion(city,region){
+  if(typeof region!=='string')return;
+  if(!broad.has(city))return matchesCity(city,region)?city:undefined;
+  const value=clean(region).replace(/東京都/gu,'東京');
+  const allowed=countries.find(([pattern])=>pattern.test(city))[1].split(' ');
+  const hits=countries.filter(([pattern])=>pattern.test(value));
+  if(hits.some(([pattern])=>!pattern.test(city)))return;
+  const areas=[];
+  for(const [alias,canonical] of aliases){
+    if(areas.some(a=>a.city===canonical))continue;
+    const at=/[a-z]/.test(alias)?value.search(new RegExp('\\b'+alias+'\\b')):value.indexOf(alias);
+    if(at<0||canonical==='大城'&&/大城市|大城区|大城县/.test(value))continue;
+    if(!allowed.includes(canonical))return;
+    areas.push({city:canonical,at});
+  }
+  if(!areas.length)return hits.length?city:undefined;
+  return areas.sort((a,b)=>a.at-b.at).slice(0,2).map(a=>a.city).join('·');
+}
 const exclusions=/[\d@#:\/\\\n]|大城市|大城区|大城县|原文|笔记|项目|素材|攻略|行程|规划|推荐过|历史记录|收藏|刚才|附近|周边|更多|换一|另[外一]|补充|重[查新]|核[查实对]|最新|实时|今天|明天|下周|周末|暑假|寒假|时间|交通|路线|机票|酒店|住宿|票价|门票|预订|预算|免费|便宜|亲子|孩子|老人|朋友|家人|带着|同行|无障碍|过敏|避开|不要|不想|除[了外]|别去|不去|没有|私人|隐私|写一|翻译|分析|研究|报告|公司|住宅|房子|住处|家里|家中|办公室|公寓|姓名|电话|小区|住所|地址|客户|联系人|邻居|单位|校友|同学|老板|自己|见面|出差|返乡|文章|设计|[他她它]的|再来|again|instead|avoid|except|without|nearby/iu;
-const filler=/(?:我(?:们)?|帮忙|帮|请问|请|打算|计划|准备|希望|推荐|建议|给|想要?|这次|主要|喜欢|对|感兴趣|专门|着重|顺便|偏爱|偏好|比较|一去|一看|想了解|了解|为目的|方面|之旅|重点|最|特别|哪些|有什么|有啥|有哪些|哪里|哪儿|一些|几个|几处|什么|一下|看看|看一看|看下|看|欣赏|参观|游览|逛逛|游玩|玩玩|探索|体验|找找|找|旅行|旅游|卡片|值得|适合|可以|地方|地点|景点|打卡|去处|怎么玩|玩什么|游|玩|的|了|吧|呢|吗|呀|好玩|想法|风格|特色|为主|风|式|前往|去往|前去|去|到|在)|\b(?:i|we|want|would|like|love|to|go|visit|in|see|explore|things|do|places|for|please|suggest|recommend|sights?|where|can|the|of|and|thailand|japan)\b/giu;
+const filler=/(?:我(?:们)?|帮忙|帮|请问|请|打算|计划|准备|希望|推荐|建议|给|想要?|这次|主要|喜欢|对|感兴趣|专门|着重|顺便|偏爱|偏好|比较|一去|一看|想了解|了解|为目的|方面|之旅|重点|最|特别|哪些|有什么|有啥|有哪些|哪里|哪儿|哪玩|哪些地方|一些|几个|几处|什么|一下|看看|看一看|看下|看|欣赏|参观|游览|逛逛|游玩|玩玩|探索|体验|找找|找|旅行|旅游|卡片|值得|适合|可以|地方|地点|景点|打卡|去处|怎么玩|玩什么|游|玩|的|了|吧|呢|吗|呀|好玩|想法|风格|特色|为主|风|式|前往|去往|前去|去|到|在)|\b(?:i|we|want|would|like|love|to|go|visit|in|see|explore|things|do|places|for|please|suggest|recommend|sights?|where|can|the|of|and|thailand|japan)\b/giu;
 const countryNames=/(?:泰国|日本|中国|韩国|法国|意大利|英国|柬埔寨|越南)/gu;
 const separators=/[\s,、。.!?;·&+~…“”「」『』'’\-]+|以及|还有|和|与|及|跟|或|并|再/gu;
 
 function destinations(line) {
   // Parse unrestricted city names only inside a destination phrase. An
   // unfamiliar modifier elsewhere must force a miss, not disappear as noise.
+  const countryOnly=line.replace(/\b(?:thailand|japan)\b/giu,s=>broad.get(s))
+    .replace(filler,'').replace(separators,'');
+  if(broad.has(countryOnly))return [broad.get(countryOnly)];
   const found=[];
   let rest=line;
   for(const [alias,city] of aliases){
@@ -64,7 +93,11 @@ function destinations(line) {
   if(found.length){
     const unknown=rest.replace(countryNames,'').replace(filler,'').replace(separators,'');
     if(unknown)return;
-    const cities=found.sort((a,b)=>a.at-b.at).map(t=>t.city);
+    const cities=found.sort((a,b)=>a.at-b.at).filter((t,i)=>{
+      const next=found[i+1];
+      return !(t.city==='北海道'&&next&&/^(札幌|小樽|函馆|旭川|富良野)$/u.test(next.city)&&
+        !rest.slice(t.at,next.at).trim());
+    }).map(t=>t.city);
     const country=countries.filter(([re])=>re.test(rest));
     if(country.length&&cities.some(city=>!country.some(([,list])=>list.split(' ').includes(city))))return;
     return cities;
@@ -84,6 +117,7 @@ export function travelTopics(value){
   if(/推荐|想去|打算去|计划去|想看|景点|旅行/u.test(q))
     q=q.replace(/(?:请|给出|包括|包含|附上|带上|附|有|想要|请给)?(?:图片|照片|推荐理由|玩法|怎么玩|门票(?:价格)?|开放时间|开放时段)/gu,' ');
   if(!q||exclusions.test(q))return;
+  if(/(?:过年|春节|农历新年|過年|春節)/u.test(value)&&/开放|开门|休息|营业|涨价|门票|当日|当天|哪天|几号|除夕|初[一二三四五六七八九十]|期间能|闭馆|是否/u.test(value))return;
   const labels=[];
   for(const [name,pattern] of themes){
     const next=q.replace(pattern,' ');
@@ -101,6 +135,7 @@ export function travelTopics(value){
 
 export function matchesCity(city,region){
   if(typeof region!=='string'||city==='大城'&&/大城市|大城区|大城县/.test(region))return false;
+  if(broad.has(city))return !!catalogRegion(city,region);
   const value=clean(region);
   const country=countries.filter(([re])=>re.test(value));
   if(country.length&&names.some(([c])=>c===city)&&!country.some(([,list])=>list.split(' ').includes(city)))return false;
@@ -110,19 +145,33 @@ export function matchesCity(city,region){
 }
 
 // Derive eligibility from the committed turn and its real note, not an IPC
-// option. Private source work, follow-ups on saved plans and "more" stay local.
+// option. A More request may only continue an unambiguous public discovery
+// turn. Seen labels are used locally, never as lookup keys or contributions.
 export function travelRequest(note,input){
   const s=note?.studio;
   const turn=s?.turns.find(t=>t.id===input.requestId);
   if(!turn||turn.stopped||turn.dismissed||turn.result||turn.mode!==input.mode||turn.question!==input.question||
     !['ideas','explore'].includes(turn.mode)||s.kind!=='travel'&&input.interpret?.scope!=='note'||
     s.dates?.start||s.work?.refs?.length||s.clips?.length||s.collected?.length||note.projectTripPlan?.days?.length||
-    turn.reference||turn.expansion||turn.bookingFor||turn.workspace||turn.media||turn.originalId||turn.operation||
-    input.direct||input.workspace||input.imageIds||input.expandIdeas||input.pictures||input.recognizeOriginal||
+    turn.reference||turn.bookingFor||turn.workspace||turn.media||turn.originalId||turn.operation||
+    input.direct||input.workspace||input.imageIds||input.pictures||input.recognizeOriginal||
     input.channel||input.work||input.operation||input.flight||input.planBrief||input.interpret?.itinerary||
     input.interpret&&!['note','travel','trip'].includes(input.interpret.scope))return;
   if(s.trip?.start||s.trip?.days||s.trip?.companions&&!/^(?:待定|稍后确定|未定)$/.test(s.trip.companions))return;
-  const topics=travelTopics(turn.question);
+  let question=turn.question;
+  if(turn.expansion||input.expandIdeas){
+    if(!turn.expansion||turn.mode!=='ideas'||input.interpret||!Array.isArray(input.expandIdeas?.seen)||
+      turn.question!=='再推荐一批没看过的地点，每处一句玩法。'||
+      !input.expandIdeas.seen.length||s.turns.at(-1)!==turn||turn.updateView!=='ideas')return;
+    const base=s.turns.slice(0,-1).reverse().find(t=>!t.expansion);
+    if(!base?.result?.catalog||base.stopped||base.dismissed||base.reference||base.media||base.workspace||
+      base.operation||base.originalId||(base.basedOnBrief??0)!==(turn.basedOnBrief??0)||(base.basedOnPlan??0)!==(turn.basedOnPlan??0)||
+      !['ideas','explore'].includes(base.mode))return;
+    question=base.question;
+  }
+  const topics=travelTopics(question);
+  if(s.trip?.when&&!/^(待定|稍后确定|未定)$/u.test(s.trip.when)&&
+    !(/^(过年|春节|农历新年)$/u.test(s.trip.when)&&topics?.every(t=>t.interest.includes(interests.lunar))))return;
   if(!topics||s.trip?.destination&&!topics.every(t=>matchesCity(t.city,s.trip.destination)))return;
   return topics;
 }

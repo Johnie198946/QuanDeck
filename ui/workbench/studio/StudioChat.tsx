@@ -95,10 +95,6 @@ export function Author({name,turn}:{name?:string;turn?:StudioTurn}){
         {turn.direct&&<span>直接对话 · 只发送本轮原话</span>}
         {channel&&<span>本轮频道　{channelNames[channel]}</span>}
         {turn.operation&&<span>本轮操作　{operationNames[turn.operation.kind]}</span>}
-        {!!turn.result.catalog?.reused&&<span>从共享地点库取回 {turn.result.catalog.reused} 张卡片</span>}
-        {!!turn.result.catalog?.saved&&<span>已向地点库补充 {turn.result.catalog.saved} 张公开卡片</span>}
-        {turn.result.catalog?.offline==='connection'&&<span>地点库连接未完成，本次回复保存在笔记中</span>}
-        {turn.result.catalog?.offline==='signed-out'&&<span>未登录在线服务，仅在本机保存本次推荐</span>}
         {(turn.resolved||turn.interpret)&&!turn.result.catalog?.reused&&<span>Agent 按本轮意图选择　{turn.work?.offer?.edition?'整篇预览':presentation[turn.mode]}</span>}
         {turn.result.shape.sources.length>0&&<span>返回 {turn.result.shape.sources.length} 个来源</span>}
         {turn.result.review?.done&&<span>已核对日程，调整 {turn.result.review.changed.length} 天</span>}
@@ -107,6 +103,7 @@ export function Author({name,turn}:{name?:string;turn?:StudioTurn}){
           const sent=sentStudioText(turn.result!.noteId,turn.id,entry.requestId);
           const fallback=entry.modelSource==='codex-account-default';
           return <section key={(entry.requestId||turn.id)+':'+index}>
+            {entry.interrupted&&<span>已停止本次自动补查</span>}
             {entry.model&&<span>{fallback?(entry.configuredModel||'原型号')+' 未列出，改用 Codex 账户默认模型 ':''}{entry.model}
               {entry.fallbackEffort&&' · 默认推理强度 '+entry.fallbackEffort}</span>}
             {sent&&<SentContent sent={sent} index={index} count={turn.result!.stats.length}/>}
@@ -115,6 +112,19 @@ export function Author({name,turn}:{name?:string;turn?:StudioTurn}){
         <span>{turn.result.stats.length} 次 Agent 请求 · {turn.filledDays?'已填入前 '+turn.filledDays+' 天':turn.applied?'已写入':'已保留回复'}</span></div>
     </details>}
   </div>;
+}
+
+function CatalogStatus({result}:{result:NonNullable<StudioTurn['result']>}) {
+  const c=result.catalog;
+  const text=[
+    c?.reused&&'从共享地点库取回 '+c.reused+' 张卡片',
+    c?.saved&&'共享地点库已新增或补全 '+c.saved+' 张公开卡片',
+    c?.offline==='connection'&&'共享地点库连接未完成，回复已保存在笔记中',
+    c?.offline==='signed-out'&&'未登录在线服务，本次推荐仅存本机',
+    c&&!c.reused&&!c.saved&&!c.offline&&'本次未向共享地点库写入新资料',
+    result.reviewTimedOut&&'已结束自动核对，未确认的项目仍标为待核实',
+  ].filter(Boolean).join(' · ');
+  return text?<p className="qds-meta">{text}</p>:null;
 }
 
 const travelMode=(turn:StudioTurn)=>['ideas','explore','consult','plan'].includes(turn.mode);
@@ -130,7 +140,8 @@ function studioActivity(job:NonNullable<Job>,turn?:StudioTurn) {
     suggesting&&turn?.interpret&&!showingIdeas?'正在梳理':suggesting?'正在推荐地点和玩法':waiting&&turn?.operation?'正在'+operationNames[turn.operation.kind]:waiting?'正在处理旅行问题':job.background?(p.coversReady?'正在核对地点资料':'正在找封面和资料'):
     p.stage==='searching'&&travel?'正在查找旅行资料':progressLabel[p.stage];
   const ready=job.background&&turn?.candidates?.shape.places.length;
-  const detail=ready&&turn?.mode==='ideas'?ready+' 处可先选':p.stage==='rechecking'&&p.reviewCount?p.reviewCount+' 项':
+  const checked=ready&&turn?.candidates?.shape.profiles.filter(v=>v.catalogAt||v.ideaProof?.matched).length;
+  const detail=ready&&turn?.mode==='ideas'?(checked?'已核对 '+checked+'/'+ready+' 处':ready+' 处可先选'):p.stage==='rechecking'&&p.reviewCount?p.reviewCount+' 项':
     p.stage==='photos'&&p.photoCount?p.photoCount+' 张':p.stage==='supplement'&&p.missing?p.missing+' 处':undefined;
   const state=looking?'researching':p.stage!=='searching'?'analyzing':p.text?'writing':'thinking';
   const status=!travel&&studioWaitLabel(p);
@@ -444,6 +455,7 @@ function Reply({turn,live}:{turn:StudioTurn;live?:Job}){
           <em>{pendingDays?'查看建议':active?turn.mode==='plan'&&studio.planning?'查看行程':'打开正文':turn.applied?'回看这版':s.days.length?'查看并选择':'预览新稿'} <Icon name="external" size={12}/></em></span>
       </button>:written.length&&(s.places.length||s.legs.length)?<details className="qds-sources">
         <summary>参考地点与交通</summary><Responses result={receipt} turn={turn}/></details>:<Responses result={receipt} turn={turn}/>}
+      {(receipt.catalog||receipt.reviewTimedOut)&&<CatalogStatus result={receipt}/>}
       {!doc&&!!remainingReview(receipt).length&&<button className="qds-text qds-risk" type="button" onClick={()=>go('sources')}><Icon name="alert" size={13}/>{remainingReview(receipt).length} 项需核对</button>}
       {!doc&&!!checks?.length&&<details className="qds-sources"><summary>还需确认</summary>{checks.map((x,i)=><p key={i}>{x}</p>)}</details>}
       <div className="qds-reply-tools" data-slot="streaming-response-actions">

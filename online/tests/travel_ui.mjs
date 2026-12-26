@@ -2,7 +2,7 @@
 // a temporary server database and only synthetic photos and accounts.
 import assert from 'node:assert/strict';
 
-export async function exercise(question,ask){
+export async function exercise(question,ask,holiday=false){
   const {chromium}=await import(process.env.QUANDECK_PLAYWRIGHT_MODULE||'playwright');
   const browser=await chromium.launch({channel:'chrome',headless:true});
   const origin=process.env.QUANDECK_UI_URL||'http://127.0.0.1:4173';
@@ -15,7 +15,7 @@ export async function exercise(question,ask){
       page.on('pageerror',e=>{errors.push(e.message);console.error(e.message)});
       const shot=async name=>{
         if(process.env.QUANDECK_UI_OUTPUT)await page.screenshot({path:process.env.QUANDECK_UI_OUTPUT+
-          '/catalog-'+index+'-'+name+'.png',animations:'disabled'});
+          (holiday?'/holiday-':'/catalog-')+index+'-'+name+'.png',animations:'disabled'});
       };
       const read=()=>page.evaluate(k=>JSON.parse(localStorage.getItem(k))?.notes?.[0]?.studio?.turns,key);
       await page.route('**/*',r=>new URL(r.request().url()).origin===origin?r.continue():r.abort());
@@ -42,8 +42,44 @@ export async function exercise(question,ask){
         };
       },key);
       try{
-        await entry.fill(index?'我想去泰国大城府和曼谷，看高棉式古建筑':question);
+        await entry.fill(index?(holiday?'春节去日本，推荐几个景点':'我想去泰国大城府和曼谷，看高棉式古建筑'):question);
         await entry.press('Enter');
+        if(holiday){
+          const savedAt=i=>page.waitForFunction(({key,i})=>JSON.parse(localStorage.getItem(key))?.notes?.[0]?.studio?.turns[i]?.result,{key,i});
+          await savedAt(0);
+          const current=(await read())[0].result;
+          assert.equal(current.catalog[index?'reused':'saved'],3);
+          assert.ok(current.shape.profiles.every(p=>p.photos.length===1),'all three public images must survive the client round trip');
+          const label=index?'从共享地点库取回 3 张卡片':'共享地点库已新增或补全 3 张公开卡片';
+          await page.getByText(label,{exact:true}).first().waitFor();
+          const tiles=page.locator('.qds-ideas .qds-tile');
+          await tiles.nth(2).waitFor();
+          assert.equal(await tiles.count(),3);
+          for(const tile of await tiles.all())await tile.locator('img[data-ready]').first().waitFor();
+          if(index){
+            assert.deepEqual(current.stats,[]);
+            assert.doesNotMatch(JSON.stringify(current),/私人|仅供本次笔记/);
+            const fav=page.getByRole('button',{name:'想去 · 白湾运河',exact:true}).first();
+            await fav.press('Enter');
+            await page.getByRole('button',{name:'取消想去 · 白湾运河',exact:true}).first().waitFor();
+            await page.locator('.qds-more-ideas').first().click();
+            await savedAt(1);
+            const more=(await read())[1].result;
+            assert.equal(more.catalog.saved,1);
+            assert.deepEqual(more.shape.places.map(r=>r[1]),['绿野塔']);
+            await tiles.nth(3).waitFor();
+            assert.equal(await tiles.count(),4);
+          }
+          await shot('ideas');
+          await page.getByRole('tab',{name:'探索',exact:true}).click();
+          await page.locator('.qds-explore .qds-tile').nth(index?3:2).waitFor();
+          await shot('explore');
+          const saved=await read();
+          await page.reload({waitUntil:'domcontentloaded'});
+          await page.getByRole('navigation',{name:'主导航'}).waitFor();
+          assert.deepEqual(await read(),saved);
+          continue;
+        }
         const checkCards=async scope=>{
           const tiles=page.locator(scope+' .qds-tile');
           await tiles.nth(1).waitFor();

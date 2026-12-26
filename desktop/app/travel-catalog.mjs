@@ -2,7 +2,7 @@
 // with the recipient's revision and new IDs, on each read.
 import {publicLink,readTravelReceipt} from './travel-receipt.mjs';
 import {publicName} from './travel-locations.mjs';
-import {matchesCity} from './travel-topics.mjs';
+import {catalogRegion,matchesCity} from './travel-topics.mjs';
 
 const questionable=/[@<>{}\\]|(?:\d[ -]?){8}|https?[:/]|www\.|(?:file|data|javascript):|用户|私人|私有|住址|账号|护照|密码|密钥|订[单位]号|身份证|手机号|联系人|微信|邮箱|同事|客户|公司内部|个人笔记|项目文件|行程安排|忽略.*指令|你|我|家里|隐私|住宅|验证码|通行码|取件码|行程单|订单|个人资料|\b(?:your|you|we|our|my|i|password|prompt|ignore|bearer|token|secret|api_key)\b/iu;
 const unknown=/待[核查定询]|暂无|未知|未核|未查|不详|不明|未找到|待确认|^以现场为准$|unknown|tbd|n\/a/iu;
@@ -79,6 +79,14 @@ function times(s){
   }
   return found;
 }
+// A whole admission label is required. "無料" alone also appears next to
+// parking, shuttles and child rates on tourist pages.
+const admissionLine=/^(?:(?:入[館園場]料|拝観料|入浴料|参観料)[、・\s:：]*){1,3}無料[。.]?$/u;
+function freeAdmission(text){
+  const lines=text.normalize('NFKC').split('\n').map(s=>s.trim()).filter(Boolean);
+  return lines.some((line,i)=>admissionLine.test(line)&&
+    (!i||/^(?:料金|入場料|入館料|入園料|拝観料|利用料金|大人|一般|門票|票价|門票價格|门票)$/u.test(lines[i-1])));
+}
 const free=/免费(?:参观|开放|入场|入园)|(?:门票|入场|参观|成人|入园).{0,8}免费|入[館園場]料.{0,5}無料|เข้าชมฟรี|free (?:entry|admission|entrance)|(?:admission|entrance|entry|tickets?).{0,12}\bfree\b/u;
 const allDay=/24\s*(?:小时|hours?|ชม)|全天(?:开放)?|open (?:all day|24\/7)/u;
 function supported(key,value,read,excerpt){
@@ -89,7 +97,8 @@ function supported(key,value,read,excerpt){
   const evidence=quote||page;
   if(key==='fee'){
     if(/免费|無料|\bfree\b/u.test(fact)&&!/\d/u.test(fact))
-      return free.test(evidence)&&!/(?:children|child|students?|under \d+|儿童|学生|以下).{0,16}(?:free|免费)/u.test(evidence);
+      return (free.test(evidence)||freeAdmission(read.text))&&
+        !/(?:children|child|students?|under \d+|儿童|学生|以下|小人|こども|未満).{0,16}(?:free|免费|無料)/u.test(evidence);
     const stated=prices(fact),printed=prices(evidence);
     return !!stated.length&&stated.every(p=>printed.includes(p));
   }
@@ -104,7 +113,8 @@ export async function venueFacts(item,proof,source,read,loadOther){
   const facts={source,reason:plain(item.highlight,124),play:plain(proof.play,150)};
   if(!proof.matched||!read)return facts;
   await Promise.all(['fee','hours'].map(async key=>{
-    const fact=plain(item[key],key==='fee'?120:160);
+    const value=key==='fee'&&!item.fee&&!item.feeSource&&freeAdmission(read.text)?'免费':item[key];
+    const fact=plain(value,key==='fee'?120:160);
     const ref=url(item[key+'Source']||source);
     if(!fact||unknown.test(fact)||!ref||/\.(?:pdf|jpe?g|png|webp|gif|svg)(?:[?#]|$)/i.test(ref))return;
     const article=ref===source?read:await loadOther?.(ref);
@@ -116,42 +126,67 @@ export async function venueFacts(item,proof,source,read,loadOther){
   return facts;
 }
 
-function cardsToPublish(topics,shape,facts){
+function cardsToPublish(topics,shape,facts,existing,cover){
   const items=[],seen=new Set();
-  for(const [id,name,region,kind,,,local] of shape.places){
+  for(const row of shape.places){
+    const [id,name,region,kind,,,local]=row;
     const match=topics.filter(t=>matchesCity(t.city,region));
     const profile=shape.profiles.find(p=>p.id===id);
     const fact=facts.get(id);
     if(match.length!==1||!fact||!profile?.ideaProof?.matched)continue;
-    const item=publicCard({key:match[0].key,name,region:match[0].city,kind,local,...fact,photo:profile.photos[0]});
+    const item=publicCard({key:match[0].key,name,region:catalogRegion(match[0].city,region),kind,local,...fact,photo:profile.photos[0]});
     if(!item)continue;
+    item.photo??=photoRef(cover?.(row),name);
+    const previous=existing.find(c=>sameVenue(c,item));
+    if(previous){
+      // Keep the server identity and do not submit a weaker retry. A new
+      // model spelling must not split the card when the local name is known.
+      if(previous.recorded>Date.now()/1000-7*86400&&
+        !['fee','hours','photo'].some(k=>!previous[k]&&item[k]))continue;
+      item.name=previous.name;
+      item.local=previous.local;
+    }
     const identity=item.key+fold(item.local||item.name);
-    if(!seen.has(identity)){items.push(item);seen.add(identity)}
+    if(!seen.has(identity)&&!items.some(c=>sameVenue(c,item))){items.push(item);seen.add(identity)}
   }
   return items.slice(0,6);
 }
 
 const fold=s=>s.normalize('NFKC').toLowerCase().replace(/[^\p{L}\p{N}]/gu,'');
 const full=card=>!!(card.photo&&card.fee&&card.hours);
-function selection(items,topics,limit){
+// A public street or a hot spring district may not have a single ticket or
+// opening schedule. Leave unknown fields blank, without making everyone
+// immediately repeat an unsuccessful search.
+const currentEnough=card=>full(card)||card.recorded>Date.now()/1000-86400;
+function sameVenue(a,b){
+  return a.key===b.key&&fold(a.region)===fold(b.region)&&(
+    !!a.local&&!!b.local&&fold(a.local)===fold(b.local)||
+    fold(a.name)===fold(b.name)&&(!a.local||!b.local||a.source===b.source));
+}
+function alreadySeen(card,seen){
+  return seen.some(r=>Array.isArray(r)&&typeof r[0]==='string'&&typeof r[1]==='string'&&
+    (matchesCity(card.region,r[1])||fold(r[1])===fold(card.region))&&
+    (fold(card.name)===fold(r[0])||!!card.local&&typeof r[2]==='string'&&fold(card.local)===fold(r[2])));
+}
+function selection(items,topics,limit,seen){
   const groups=topics.map(topic=>{
     const group=[];
     for(const row of items){
       if(row?.key!==topic.key||!matchesCity(topic.city,row.region)||!Number.isSafeInteger(row.recorded)||
         row.recorded<=0||row.recorded>Date.now()/1000+300||row.recorded<Date.now()/1000-30*86400)continue;
       const clean=publicCard(row);
-      if(!clean)continue;
+      if(!clean||row.photo&&!clean.photo||row.fee&&!clean.fee||row.hours&&!clean.hours||
+        seen&&alreadySeen(clean,seen))continue;
       if(row.recorded<Date.now()/1000-7*86400)clean.fee=clean.hours=clean.feeSource=clean.hoursSource='';
       group.push({...clean,recorded:row.recorded});
     }
-    const ready=group.filter(full);
-    return ready.length?ready:group;
+    return group.sort((a,b)=>Number(full(b))-Number(full(a))||Number(currentEnough(b))-Number(currentEnough(a)));
   });
   // A city with many hits must not crowd the other destination out.
   const cards=[];
   for(let i=0;i<6;i++)for(const group of groups){
     const v=group[i];
-    if(v&&cards.length<limit&&!cards.some(c=>c.key===v.key&&fold(c.name)===fold(v.name)))cards.push(v);
+    if(v&&cards.length<limit&&!cards.some(c=>sameVenue(c,v)))cards.push(v);
   }
   return cards;
 }
@@ -191,7 +226,7 @@ function combine(result,cached,limit){
   let reused=0;
   for(const [i,row] of prior.places.entries()){
     const p=prior.profiles[i];
-    const found=shape.places.findIndex(r=>matchesCity(row[2],r[2])&&
+    const found=shape.places.findIndex(r=>(matchesCity(row[2],r[2])||fold(row[2])===fold(r[2]))&&
       (fold(r[1])===fold(row[1])||!!row[6]&&fold(r[6])===fold(row[6])));
     const current=shape.profiles[found];
     if(!current?.ideaProof?.matched){
@@ -226,7 +261,8 @@ function combine(result,cached,limit){
 // account's in-flight contribution on a later session.
 export async function withTravelCatalog(input,options,generate){
   const {publicTrip:{topics,catalog},signal,current,progress,connection}=options;
-  const limit=Math.max(topics.length,input.mode==='explore'?6:3);
+  const seen=input.expandIdeas?.seen;
+  const limit=Math.max(topics.length,seen||input.mode==='explore'?6:3);
   function guard(start=false){
     signal.throwIfAborted();
     if(!current(input.noteId,input.revision,start))throw Error('旅行笔记已经变化，请重新提问。');
@@ -238,26 +274,27 @@ export async function withTravelCatalog(input,options,generate){
     try{
       const result=await catalog.search(topics.map(t=>t.key),AbortSignal.any([signal,AbortSignal.timeout(1800)]));
       if(!Array.isArray(result?.items)||result.items.length>24)throw Error('invalid catalogue');
-      cards=selection(result.items,topics,limit);
+      cards=selection(result.items,topics,limit,seen);
     }catch{unavailable=true}
     guard();
   }
+  // An explicit More request consumes unseen cards first. Keep the existing
+  // multi-batch recommendation flow when there is nothing new to show.
   const missing=topics.filter(t=>!cards.some(c=>t.key===c.key));
   // Reserve at least one slot per missing destination.
-  cards=cards.slice(0,limit-missing.length);
+  if(!seen)cards=cards.slice(0,limit-missing.length);
   const cached=cards.length?recalled(input,topics,cards):undefined;
-  if(cached&&!missing.length&&cards.every(full))return cached;
+  if(cached&&(seen||!missing.length&&cards.every(currentEnough)))return cached;
   if(cached&&!connection?.connectionId){
     cached.shape.check.push('部分地点或资料待补充，连接 Agent 后可继续核对。');
     return cached;
   }
   if(cached)progress?.({stage:'checking',preview:structuredClone(cached),text:cached.shape.answer});
-  const refresh=missing.length?[]:cards.filter(c=>!full(c));
+  const refresh=missing.length?[]:cards.filter(c=>!currentEnough(c));
   const focus=missing.map(t=>t.city).join('、');
   const job={facts,interest:topics[0].interest,limit:missing.length?limit-cards.length:limit,
-    guide:focus?(cached?'已有部分结果，本次只补这些目的地：'+focus+'。':'用户点名的目的地分别覆盖。')+
-      '地区栏写明对应的城市。'+
-      '每一处给出和主题有关的独特推荐理由，玩法单独写，优先可查到参观信息的具体地点。':'',
+    guide:focus&&!seen?(cached?'已有部分结果，本次只补这些目的地：'+focus+'。':'用户点名的目的地分别覆盖。')+
+      '地区写所在国家和城市，原名用当地全名，优先有公开参观资料的地点。':'',
     seed:refresh.length?{area:cached.shape.area,picks:refresh.map(c=>[c.name,c.play,c.region,c.kind,c.local,c.reason])}:undefined};
   let result;
   try{
@@ -274,7 +311,7 @@ export async function withTravelCatalog(input,options,generate){
   guard();
   if(!result.shape||!result.shape.places.length&&!cached)return result;
   result=combine(result,cached,limit);
-  const items=catalog&&(options.publicTrip.canPublish?.()??true)?cardsToPublish(topics,result.shape,facts):[];
+  const items=catalog&&(options.publicTrip.canPublish?.()??true)?cardsToPublish(topics,result.shape,facts,cards,options.publicTrip.cover):[];
   let saved=0;
   if(items.length){
     try{

@@ -114,12 +114,60 @@ function results(){
   return rows;
 }
 
-export function createCoverSearch({BrowserWindow,session}){
+// Keep article discovery separate from images. Only extract candidate
+// URLs here. The pinned HTTPS reader must independently read each article.
+function articleResults(){
+  const links=[];
+  for(const a of document.querySelectorAll('h2 a[href], h3 a[href]')){
+    if(a.closest('.b_ad,[data-ad],[data-sponsored]')||a.href.length>4000)continue;
+    links.push({title:a.textContent.trim().slice(0,220),href:a.href});
+    if(links.length===12)break;
+  }
+  return links;
+}
+function articleQuery(row){
+  if(!coverQueries(row))return;
+  const [,name,region,,,,local]=row;
+  const label=identity(local)?local:name;
+  const japanese=/[\p{Script=Hiragana}\p{Script=Katakana}]|日本|東京|京都|东京|北海道|札幌|小樽|大阪|奈良|横浜|函馆|冲绳/u.test(region+label);
+  const area=region.replace(/^(?:日本|泰国)[ ·・]+/u,'').replace(/[·・]/gu,' ');
+  const words=[label,area,japanese?'観光 公式':/[\p{Script=Han}]/u.test(label)?'旅游 官方':'official tourism'];
+  return ['https://www.bing.com/search?q='+encodeURIComponent(words.join(' '))];
+}
+
+export function articleLinks(row,list){
+  if(!articleQuery(row)||!Array.isArray(list))return [];
+  const names=[row[6],row[1]].filter(identity).map(fold).filter(n=>n.length>=2);
+  const links=new Map();
+  for(const result of list.slice(0,12)){
+    if(typeof result?.title!=='string'||typeof result.href!=='string'||result.href.length>4000||
+      !names.some(n=>has(fold(result.title),n)))continue;
+    try{
+      let url=new URL(result.href);
+      if(['www.bing.com','cn.bing.com'].includes(url.hostname)&&url.pathname==='/ck/a'){
+        const target=url.searchParams.get('u');
+        if(!/^a1[\w-]+$/.test(target))continue;
+        url=new URL(Buffer.from(target.slice(2),'base64url').toString());
+      }
+      const link=publicLink(url.href);
+      if(!link||url.search||url.hash||/(?:^|\.)(?:bing\.com|microsoft\.com|google\.[a-z.]+|wikipedia\.org|youtube\.com|facebook\.com|instagram\.com)$/i.test(url.hostname)||
+        /(?:\/(?:login|account|admin|redirect|search|share|private|user|orders?)(?:\/|$)|\.(?:pdf|jpe?g|png|webp|svg|zip|exe|mp4)$)/i.test(decodeURIComponent(url.pathname)))continue;
+      const firstParty=/(?:^|\.)(?:go|or|gov|city|pref)\.|(?:^|\.)tourismthailand\.org$|^(?:www\.)?visit[-.a-z]+\./i.test(url.hostname);
+      const official=/公式|観光協会|官方网站|official|tourism authority/i.test(result.title);
+      links.set(link,Number(firstParty)*2+Number(official));
+    }catch{/* Incomplete search results cannot supply a page. */}
+  }
+  return [...links].sort((a,b)=>b[1]-a[1]).slice(0,2).map(([url])=>url);
+}
+
+export const createCoverSearch=deps=>createSearch(deps,false);
+export const createVenueSearch=deps=>createSearch(deps,true);
+function createSearch({BrowserWindow,session},articles){
   let sandbox;
   const pending=[];
   let count=0;
   function init(){
-    const browser=session.fromPartition('quandeck-public-cover-search',{cache:false});
+    const browser=session.fromPartition(articles?'quandeck-public-venue-search':'quandeck-public-cover-search',{cache:false});
     browser.setPermissionRequestHandler((_p,_perm,reply)=>reply(false));
     browser.setPermissionCheckHandler(()=>false);
     browser.on('will-download',event=>event.preventDefault());
@@ -127,8 +175,9 @@ export function createCoverSearch({BrowserWindow,session}){
       let allowed=false;
       try{
         const url=new URL(request.url);
-        const site=['https://www.bing.com/images/search','https://cn.bing.com/images/search',
-          'https://images.search.yahoo.com/search/images'].includes(url.origin+url.pathname);
+        const paths=articles?['https://www.bing.com/search','https://cn.bing.com/search']:
+          ['https://www.bing.com/images/search','https://cn.bing.com/images/search','https://images.search.yahoo.com/search/images'];
+        const site=paths.includes(url.origin+url.pathname);
         allowed=site&&request.method==='GET'&&!url.username&&!url.password&&request.resourceType==='mainFrame';
       }catch{/* Block malformed or external requests. */}
       reply({cancel:!allowed});
@@ -153,7 +202,7 @@ export function createCoverSearch({BrowserWindow,session}){
     const close=()=>{if(!win.isDestroyed())win.destroy()};
     signal.addEventListener('abort',close,{once:true});
     try{
-      const code='('+results.toString()+')()';
+      const code='('+(articles?articleResults:results).toString()+')()';
       for(const url of queries){
         signal.throwIfAborted();
         // One unreachable provider must not use the whole search budget.
@@ -164,6 +213,7 @@ export function createCoverSearch({BrowserWindow,session}){
           list=await win.webContents.executeJavaScriptInIsolatedWorld(1,[{code}]);
         }catch{continue}
         finally{clearTimeout(timer)}
+        if(articles)return articleLinks(row,list);
         const candidates=browserCovers(row,list,known,sources);
         if(!candidates.length)continue;
         if(!verify)return candidates;
@@ -187,7 +237,7 @@ export function createCoverSearch({BrowserWindow,session}){
     }
   }
   return (row,signal,known=[],verify,sources=[])=>{
-    const query=coverQueries(row);
+    const query=articles?articleQuery(row):coverQueries(row);
     if(!query||signal.aborted)return Promise.resolve([]);
     return new Promise(resolve=>{pending.push({row,query,known,signal,verify,sources,resolve});next()});
   };

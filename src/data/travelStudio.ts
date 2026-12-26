@@ -159,6 +159,7 @@ export type QuotedExpense=Expense&{low:number;high:number;unit:'person'|'car'|'r
 export type RailPass={name:string;length:number;cost:number;currency:string;source:string;detail:string;rides:[number,number][]};
 export interface StudioResult {
   catalog?:{reused:number;saved:number;offline?:'signed-out'|'connection'};
+  reviewTimedOut?:boolean;
   /** Local view only. Never persisted on provider receipts. */
   byDay?:ReadonlyMap<number,StudioResult>;
   alternatives?:import('./tripAlternatives').DayAlternative[];
@@ -168,7 +169,7 @@ export interface StudioResult {
   work?:import('./workNote').WorkAnswer;
   budget?:{prices:QuotedExpense[];passes:RailPass[];missing:Expense[]};
   mode:StudioMode; requestId:string; noteId:string; revision:number; at:string; sourceIds:string[];
-  stats:{provider:string;model:string;modelSource?:'codex-account-default';configuredModel?:string;fallbackEffort?:string;conversation:string;requestId:string;policy:string}[];
+  stats:{provider:string;model:string;modelSource?:'codex-account-default';configuredModel?:string;fallbackEffort?:string;conversation:string;requestId:string;policy:string;interrupted?:boolean}[];
   raw:string; shape:StudioShape; unstructured?:boolean;
   review?:{issues:TravelIssue[];left:TravelIssue[];changed:number[];done:boolean;reason?:string;reply?:string};
   ground?:{

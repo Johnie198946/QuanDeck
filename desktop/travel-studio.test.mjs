@@ -366,7 +366,11 @@ test('a direct idea is usable before source research, native photos and map pins
     const preview=Promise.withResolvers(),calls=[],events=[],reads=[];
     const run=composeStudio(q,deps(async(req,emit,opts)=>{
       calls.push(req);
-      assert.equal(opts.signal,controller.signal);
+      if(calls.length===1)assert.equal(opts.signal,controller.signal);
+      else{
+        assert.notEqual(opts.signal,controller.signal);
+        assert.equal(opts.signal.aborted,false);
+      }
       assert.equal(opts.askAgentPermission,approve);
       if(calls.length===1){
         const raw=JSON.stringify(quick);
@@ -1904,4 +1908,98 @@ test('note impact sends one scoped check and accepts advice without creating an 
   assert.ok(result.sourceIds.includes(request.noteId+'@'+request.revision));
   for(const conflict of [{work:{action:'draft'}},{mode:'write'},{direct:true},{interpret:{scope:'note'}},{context:''}])
     await assert.rejects(composeStudio({...request,...conflict},deps(assert.fail,{impactCheck:true})),/检查修改影响/);
+});
+
+test('the automatic source deadline starts after suggestions and detaches even a non-cooperative provider',async()=>{
+  const early=Promise.withResolvers(),late=Promise.withResolvers(),events=[];
+  const parent=new AbortController();
+  const picks=[['星光码头','沿湖散步','北町','公园','Starlight Quay']];
+  let sourceSignal;
+  const run=composeStudio(input('ideas'),deps(async(req,emit,options)=>{
+    if(req.noteThread.channel==='travel-ideas'){
+      await early.promise;
+      return success(req,{picks});
+    }
+    sourceSignal=options.signal;
+    emit({stage:'accepted'});
+    await late.promise;
+    emit({stage:'responding',text:'过时回执'});
+    return success(req,{profiles:[{id:'p1',name:picks[0][0],region:'北町',title:'无效回执',url:link}]});
+  },{signal:parent.signal,ideaReviewMs:35,progress:e=>events.push(e),
+    photos:async (shape,media,signal,report)=>{
+      report(1,'p1',pic(1));
+      return [{id:'p1',photos:[pic(1)]}];
+    }}));
+  await new Promise(resolve=>setTimeout(resolve,55));
+  assert.equal(sourceSignal,undefined);
+  early.resolve();
+  const result=await run;
+  assert.equal(result.reviewTimedOut,true);
+  assert.equal(result.stats.length,2);
+  assert.equal(result.stats[1].interrupted,true);
+  assert.equal(sourceSignal.aborted,true);
+  assert.equal(parent.signal.aborted,false);
+  assert.equal(result.shape.places.length,1);
+  assert.deepEqual(result.shape.profiles[0].photos,[pic(1)]);
+  assert.deepEqual(result.shape.sources,[]);
+  const before=structuredClone(result),count=events.length;
+  late.resolve();
+  await new Promise(resolve=>setImmediate(resolve));
+  assert.equal(events.length,count);
+  assert.deepEqual(result,before);
+});
+
+test('a stalled page cannot delay or invalidate a peer with independently checked facts',async()=>{
+  const slow=Promise.withResolvers(),matched=Promise.withResolvers();
+  const picks=[['暮色楼','看看江景','北町','古迹','Dusk Tower'],['银色塔','看看夕阳','北町','古迹','Silver Tower']];
+  const quote='Climb the stairs for a view of the river';
+  const profiles=picks.map(([name,,region,,title],i)=>({
+    id:'p'+(i+1),name,region,title,url:link+i,quote,highlight:'塔顶视野开阔',play:'沿台阶登高看河景',
+    fee:'成人 80 THB',hours:'08:00–16:00'
+  }));
+  let requestSignal;
+  const run=composeStudio(input('ideas'),deps(async(req,emit,options)=>{
+    if(req.noteThread.channel==='travel-ideas')return success(req,{picks});
+    requestSignal=options.signal;
+    assert.doesNotMatch(req.prompt,/每处都返回 photo|图集|backup|srcset/);
+    return success(req,{profiles});
+  },{ideaReviewMs:90,progress:e=>{
+    if(e.details&&e.preview?.shape.profiles[1].fee)matched.resolve(e.preview);
+  },page:async url=>{
+    const i=Number(url.at(-1));
+    if(i===0)await slow.promise;
+    return {page:url,html:'<title>'+profiles[i].title+'</title><main>'+quote+' 80 THB 08:00–16:00</main>'};
+  }}));
+  const first=await Promise.race([matched.promise,run]);
+  assert.ok(!first.reviewTimedOut);
+  assert.equal(first.shape.profiles[1].fee,profiles[1].fee);
+  assert.equal(first.shape.profiles[0].fee,'');
+  const result=await run;
+  assert.equal(result.reviewTimedOut,true);
+  assert.ok(requestSignal.aborted);
+  assert.ok(result.shape.profiles[1].ideaProof.matched);
+  assert.equal(result.shape.profiles[1].hours,profiles[1].hours);
+  assert.equal(result.shape.profiles[0].fee,'');
+  assert.equal(result.stats.length,2);
+  const before=structuredClone(result);
+  slow.resolve();
+  await new Promise(resolve=>setImmediate(resolve));
+  assert.deepEqual(result,before);
+});
+
+test('stop during an automatic place check still cancels the whole turn and prevents publication',async()=>{
+  const ready=Promise.withResolvers(),controller=new AbortController();
+  const picks=[['东塔','登塔','曼谷','古迹','East Tower']];
+  let sent=0;
+  const work=composeStudio(input('ideas'),deps(async(req,emit,{signal})=>{
+    if(req.noteThread.channel==='travel-ideas')return success(req,{picks});
+    ready.resolve(signal);
+    return new Promise(()=>{});
+  },{signal:controller.signal,ideaReviewMs:2000,publicTrip:{topics:[{city:'曼谷',key:'a'.repeat(64)}],
+    catalog:{search:async()=>({items:[]}),publish:async()=>{sent++;return {saved:1}}}}}));
+  const signal=await ready.promise;
+  controller.abort();
+  await assert.rejects(work,{name:'AbortError'});
+  assert.equal(signal.aborted,true);
+  assert.equal(sent,0);
 });
