@@ -38,6 +38,7 @@ function assertPolicy(record, mode) {
 const note = {connectionId:'local', tool:'codex', projectId:'personal-knowledge', kind:'note-question',
   agentRelay:true, noteThread:{noteId:'note',selectionSession:true,channel:'studio-briefing'},
   prompt:input.prompt, timeoutMs:5000};
+const sourceThread = {...note.noteThread,channel:'idea-sources'};
 
 test('the saved Codex selection reaches briefing, direct, workspace, project and prepared note turns', async () => {
   const rows=new Map([['runtime.codexApprovalMode','full']]);
@@ -54,15 +55,29 @@ test('the saved Codex selection reaches briefing, direct, workspace, project and
     await ask('direct',{noteThread:{...note.noteThread,channel:'direct'}});
     await ask('chat',{kind:'project-chat',projectId:'project'});
     await driver.prepareTravelIdeas('local');
-    await ask('ideas',{noteThread:{...note.noteThread,channel:'travel-ideas'}});
-    const background=await driver.assist({...note,requestId:'background',
-      noteThread:{...note.noteThread,channel:'idea-sources'}});
-    assert.equal(JSON.parse(background.output.answer).approvalPolicy,undefined);
+    const ideas=await ask('ideas',{noteThread:{...note.noteThread,channel:'travel-ideas'}});
+    const sources=await ask('idea-pages',{noteThread:sourceThread});
+    assert.notEqual(sources,ideas);
     for(const mode of ['manual','ai','full']){
       settings.set('codex',mode);
       assert.equal(await ask('resume-'+mode,{},mode),id);
+      const page=await ask('plan-pages-'+mode,{noteThread:sourceThread},mode);
+      assert.notEqual(page,sources);
     }
   } finally { await driver.close(); }
+});
+
+test('travel source checks cannot grant themselves access or send after an approval change',async()=>{
+  const lookup={...note,noteThread:sourceThread,approvalMode:'full',codexApprovalMode:'full'};
+  const modes=[];
+  const driver=createDriver(()=>modes.shift());
+  try{
+    const first=await driver.assist({...lookup,requestId:'untouched'});
+    assert.equal(JSON.parse(first.output.answer).approvalPolicy,undefined);
+    modes.push('full','manual');
+    await assert.rejects(driver.assist({...lookup,requestId:'changed'}),err=>
+      err.code==='CODEX_APPROVAL_CHANGED' && err.acceptance==='rejected' && err.actualTokens===0);
+  }finally{await driver.close()}
 });
 
 test('relay dispatch and follow-ups honor only host settings, including a return to manual', async () => {
@@ -90,6 +105,8 @@ test('a missing automatic approval receipt rejects the original relay before sen
     try{
       await assert.rejects(driver.assist({...note,requestId:'blocked'}),error=>
         /未确认所选工具授权/.test(error.message) && error.acceptance==='rejected' && error.actualTokens===0);
+      await assert.rejects(driver.assist({...note,requestId:'unverified-pages',noteThread:sourceThread}),error=>
+        /未确认所选工具授权/.test(error.message) && error.acceptance==='rejected' && error.actualTokens===0);
       await assert.rejects(driver.run({...input,relay:true}),/未确认所选工具授权/);
     }finally{await driver.close()}
   }
@@ -109,6 +126,11 @@ test('a downgrade while preparing task context is rejected before recording or s
 test('a source permission request still reaches the user in full mode',async()=>{
   const driver=createDriver(()=>'full');
   try{
+    let asked=0;
+    await driver.assist({...note,requestId:'page-permission',noteThread:sourceThread,prompt:'permission-scopes'},undefined,{
+      askAgentPermission:async({choices})=>{asked++;return choices.findIndex(choice=>choice.scope==='deny')},
+    });
+    assert.equal(asked,1);
     const run=await driver.run({...input,relay:true,prompt:'permission'});
     const read=()=>driver.read(run.runId);
     const request=await waitFor(()=>read().events.find(e=>e.request?.kind==='permission')?.request);

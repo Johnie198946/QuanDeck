@@ -230,6 +230,7 @@ test('only saved public names start at provider acceptance and cancellation cann
   },{signal:ac.signal,progress:p=>progress.push(p),reader:async url=>({url,title:'河口',text:'白塔公园\n门票：免费'})}));
   await tick();
   assert.deepEqual(requests.map(r=>r.noteThread.channel),['itinerary-draft','idea-sources']);
+  assert.ok(requests.every(req=>req.agentRelay===true && req.noteThread.selectionSession===true));
   assert.doesNotMatch(requests[1].prompt,/我的住处|未确认地点|新景点|上午游玩|两个人/);
   assert.equal(progress.some(p=>p.preview),false);
   ac.abort();

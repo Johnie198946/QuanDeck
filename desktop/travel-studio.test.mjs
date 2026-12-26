@@ -405,6 +405,7 @@ test('a direct idea is usable before source research, native photos and map pins
     assert.doesNotMatch(calls[0].prompt,/HTTPS|搜集|查找官网|来源链接|profiles|sources/);
     assert.match(calls[0].prompt,/用户私人偏好/);
     assert.equal(calls[1].noteThread.channel,'idea-sources');
+    assert.ok(calls.every(req=>req.agentRelay===true && req.noteThread.selectionSession===true));
     assert.match(calls[1].prompt,/星辰公园/);
     assert.doesNotMatch(calls[1].prompt,/用户私人偏好|夏天去哪儿|看星空/);
     assert.notEqual(calls[0].requestId,calls[1].requestId);

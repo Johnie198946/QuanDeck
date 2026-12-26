@@ -69,13 +69,17 @@ test('Claude system requests explicitly disable tools, settings, MCP and history
 });
 
 test('Codex selected link allows native browsing but blocks command execution in that same mode', async () => {
-  const driver = createRuntimeDriver({getConnection:()=>connection});
+  const driver = createRuntimeDriver({getConnection:()=>connection,getCodexApprovalMode:()=>assert.fail('isolated lookup read a user grant')});
   const question = {...input, kind:'note-question', prompt:'CHECK_NOTE_LINK',
     noteThread:{noteId:'note-with-link',selectionSession:true}, noteLinks:['https://github.com/octocat/Hello-World']};
   try {
     const answer = await driver.assist(question);
     assert.equal(answer.toolPolicy, 'native-web-search');
     assert.equal(answer.output.answer, 'native tool reply');
+    const isolated=await driver.assist({...question,requestId:'public-only',codexApprovalMode:'full',
+      noteThread:{...question.noteThread,channel:'idea-sources'}});
+    assert.equal(isolated.toolPolicy,'native-web-search');
+    assert.equal(isolated.contextPolicy,'new-isolated-session');
     await assert.rejects(driver.assist({...question, requestId:'forbidden-command', prompt:'CHECK_NOTE_LINK COMMAND'}), error=>error.code==='SYSTEM_TOOL_POLICY');
     await assert.rejects(driver.assist({...question, requestId:'plain-note', noteLinks:undefined}), error=>error.code==='SYSTEM_TOOL_POLICY');
     assert.deepEqual(driver.listRuns(), []);

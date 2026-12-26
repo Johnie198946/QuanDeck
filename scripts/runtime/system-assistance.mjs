@@ -208,9 +208,9 @@ export function createSystemAssistant({ getConversationDirectory, markdownContex
     if (!input.requestId || !input.projectId || (!quickStructured && !plainAnswer && !isVisualReview && !['classify','summary','title','connectivity','integration'].includes(input.kind)) || typeof input.prompt !== 'string' || !input.prompt.trim() || (!plainAnswer && (!input.outputSchema || typeof input.outputSchema !== 'object'))) throw preflight('SYSTEM_REQUEST_INVALID', '系统请求范围、正文或输出契约无效');
     if (!Number.isSafeInteger(input.timeoutMs) || input.timeoutMs < 1000 || input.timeoutMs > 120000) throw error('SYSTEM_REQUEST_INVALID', '系统超时无效');
     const thread = input.kind === 'note-question' && input.noteThread?.noteId ? input.noteThread : null;
-    // Only a user-directed relay can inherit the desktop preference. Never
-    // consult a prompt, note binding or project payload for permission.
-    const userCodex = relay && original.tool === 'codex' && thread?.channel !== 'idea-sources';
+    // Travel source checks use separate threads but belong to the same user
+    // relay. The desktop supplies the mode, never the channel or prompt.
+    const userCodex = relay && original.tool === 'codex';
     const approvalMode = userCodex ? getCodexApprovalMode() : undefined;
     const selectedKey = selectionKey(input);
     // Concurrent questions receive the same scoped prompt but must not resume,
