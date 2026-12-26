@@ -274,11 +274,15 @@
 
 .qspace[data-project-view="collection"] > .qspace-inner {width:100%;padding:0;}
 .qspace[data-project-view="collection"] .qsc-preview-toolbar {padding-inline:16px;}
+.qspace[data-project-view="collection"] .qsc-collection{--collection-inset:clamp(16px,3.5vw,54px)}
+.qspace[data-project-view="collection"] .qsc-collection>.qpm-uploaded{
+  width:calc(min(100%,1420px) - 2 * var(--collection-inset));margin:0 auto 16px;
+}
 .qspace[data-project-view="collection"] .qsc-preview-body {
   box-sizing:border-box;
   width:min(100%,1420px);
   margin-inline:auto;
-  padding:0 clamp(16px,3.5vw,54px) 64px;
+  padding:0 var(--collection-inset) 64px;
 }
 
 .qsc-preview-toolbar, .qsc-embedded-toolbar {
@@ -352,3 +356,23 @@
 
 .qsc-collection button.qsc-to-trip{color:var(--qr-copper);max-width:100%;min-height:28px}
 .qsc-to-trip>span{max-width:16em;white-space:nowrap;text-overflow:ellipsis;overflow:hidden}
+
+.qsc-collection .qpm-uploaded{padding:9px 10px 9px 15px;gap:6px;background:var(--qr-paper)}
+.qsc-collection .qpm-uploaded>span{color:var(--qr-copy);font-weight:550;white-space:nowrap}
+.qsc-collection .qpm-uploaded>span svg{color:var(--qr-success)}
+.qsc-collection .qpm-uploaded .qpm-material-actions{gap:2px}
+.qsc-collection .qpm-uploaded .qpm-material-actions>button,
+.qsc-collection .qpm-uploaded .qsc-keep{background:transparent;border:0;color:var(--qr-muted);padding:5px 9px;font-size:13px;font-weight:500}
+.qsc-collection .qpm-uploaded .qsc-keep{padding:0;min-width:32px;flex:none}
+.qsc-collection .qpm-uploaded .qpm-material-actions>button:hover,
+.qsc-collection .qpm-uploaded .qsc-keep:hover{background:var(--qr-hover);color:var(--qr-ink)}
+.qsc-collection .qpm-uploaded button.qsc-to-trip{background:var(--qr-ink);color:var(--qr-surface);font-weight:550;padding:5px 13px;min-height:32px}
+.qsc-collection .qpm-uploaded button.qsc-to-trip:hover{background:var(--qr-copy)}
+@container (max-width:700px){
+  .qsc-collection .qpm-uploaded{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:6px 4px}
+  .qsc-collection .qpm-uploaded .qsc-keep{grid-row:1;grid-column:2;justify-self:end}
+  .qsc-collection .qpm-uploaded .qpm-material-actions{margin-left:-8px}
+}
+@container (max-width:450px){
+  .qsc-collection .qpm-uploaded .qpm-material-actions,.qsc-collection .qpm-uploaded button.qsc-to-trip{grid-column:1/-1;justify-self:start}
+}

@@ -186,16 +186,25 @@ dialog.qds-modal.qds-stop-editor{width:min(440px,calc(100vw - 32px))}
 .qds-work .qds-explore .qds-scope{justify-content:start;gap:12px;min-height:29px;font-size:13px;margin:0 0 15px}
 .qds-scope>span{overflow:hidden;white-space:nowrap;text-overflow:ellipsis;min-width:0;color:var(--qr-muted)}
 .qds-work .qds-scope button{padding:2px 3px;min-height:29px;color:var(--qr-copy);flex:none;font-size:12px}
-.qds-scope button:last-child{margin-left:auto}
 .qds-rounds{margin-bottom:14px;max-height:218px;background:var(--qr-canvas);border-radius:15px;overflow:auto;padding:10px}
 .qds-rounds button{display:flex;align-items:center;justify-content:space-between;padding:8px 10px;border-radius:10px;width:100%;text-align:left}
 .qds-rounds :is(span,p){font-size:14px;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}.qds-rounds small{flex:none;margin-left:8px}
 .qds-rounds button:hover{background:var(--qr-hover)}
-.qds-filters{display:flex;align-items:center;gap:9px;justify-content:end}
-.qds-filters .qds-pills{flex:1;min-width:0;padding:0;gap:8px}
-.qds-work .qds-filters .qds-pills button{min-height:36px}
-.qds-work .qds-filters .qds-icon{background:var(--qr-hover);color:var(--qr-ink)}
-.qds-work .qds-filters input{width:min(26%,200px);padding:6px 12px;font-size:13px;border-radius:99px;border:1px solid var(--qds-line)}
+.qds-filters{display:flex;align-items:center;gap:5px;justify-content:end}
+.qds-filters .qds-pills{flex:1}
+.qds-work :is(.qds-filters,.qds-book-head) .qds-pills{gap:3px;padding:3px;margin-left:-3px}
+.qds-work :is(.qds-filters,.qds-book-head) .qds-pills button{min-height:32px;padding:5px 12px}
+.qds-work :is(.qds-filters,.qds-book-head) .qds-pills button[aria-pressed=false]{border-color:transparent;color:var(--qr-note)}
+.qds-work :is(.qds-filters,.qds-book-head) .qds-pills button[aria-pressed=false]:hover{color:var(--qr-ink)}
+.qds-total{font-size:12px;font-weight:400;font-variant-numeric:tabular-nums}
+.qds-work .qds-filters .qds-icon[aria-pressed=true]{background:var(--qr-hover);color:var(--qr-ink)}
+.qds-work .qds-filters input{width:min(32%,200px);padding:6px 12px;font-size:13px;border-radius:99px;border:1px solid var(--qds-line)}
+@container paper (max-width:670px){
+  .qds-work .qds-recheck-tools:has(.qds-filters){gap:5px;justify-content:flex-end}
+  .qds-work .qds-recheck-tools .qds-filters{display:contents}
+  .qds-filters .qds-pills{flex:1 0 100%}
+  .qds-work .qds-filters input{flex:1;width:70px}
+}
 .qds-explore .qds-grid{gap:24px 20px;margin:20px 0 0}
 .qds-explore .qds-grid:not([data-rows]) .qds-visual{aspect-ratio:1.65;border-radius:16px}
 .qds-explore .qds-tile-open .qds-visual b{top:auto;bottom:10px;left:10px;background:#fffffff5;color:#315842}

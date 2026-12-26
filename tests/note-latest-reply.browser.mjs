@@ -45,9 +45,9 @@ try {
   await page.keyboard.press('Escape');
   await pins.nth(order[0]).and(page.locator(':focus')).waitFor();
   await pins.nth(order[1]).click();
-  const original=result.locator('.qnr-original-reply:not([open]) summary');
-  if(await original.count())await original.first().click();
+  // A partial table with no parsed flight or price must be readable directly.
   await result.getByText(/第二次查询/).first().waitFor();
+  assert.equal(await result.locator('.qnr-original-reply,.qfc-agent-empty').count(),0);
   assert.equal(await result.getAttribute('data-clip-task'),latestTask);
   assert.equal(await second.getAttribute('aria-expanded'),'true');
   assert.equal(await result.getByRole('table').count(),1);
@@ -78,7 +78,8 @@ try {
   await work.getByRole('progressbar').waitFor();
   await work.getByText('上次回复',{exact:true}).waitFor();
   assert.equal(await work.getByText('最新回复',{exact:true}).count(),0);
-  if(await original.count())await original.first().click();
+  await result.getByText(/第二次查询/).first().waitFor();
+  assert.equal(await result.locator('.qnr-original-reply,.qfc-agent-empty').count(),0);
   assert.match(await result.innerText(),/第二次查询/);
   assert.equal(await result.getAttribute('data-clip-task'),latestTask);
   assert.equal(await result.count(),1);

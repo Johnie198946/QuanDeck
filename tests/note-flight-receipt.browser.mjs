@@ -54,6 +54,7 @@ try {
     await page.reload();
     await library.click();
     await page.getByRole('button',{name:title,exact:true}).click();
+    await page.getByRole('tab',{name:'批注与任务',exact:true}).click();
     await page.getByRole('tabpanel',{name:'批注与任务',exact:true}).waitFor();
     await page.locator('.qn-work-row[data-comment-kind=task] .qn-work-open').first().click();
   }
@@ -166,7 +167,9 @@ try {
   await full.waitFor();
   assert.match(await full.innerText(),/QA102/);
   assert.equal(await fallback.count(),0);
-  await answer.locator('.qnr-original-reply summary').first().click();
+  await original.click();
+  // The disclosure animates its content visibility. Check the visible text after opening.
+  await answer.locator('.qnr-original-reply[open]').getByText(/以上价格未锁定/).first().waitFor();
   assert.match(await answer.innerText(),/以上价格未锁定/);
 
   await setReply('以下为往返报价。',card);
@@ -233,6 +236,7 @@ try {
   await second.locator('.qft-quote summary').click();
   assert.match(await second.innerText(),/另购托运行李/);
   await original.click();
+  await answer.locator('.qnr-original-reply[open]').getByText(/很长的机票查询说明/).first().waitFor();
   assert.match(await answer.locator('.qnr-original-reply').innerText(),/很长的机票查询说明/);
   assert.match(await answer.locator('.qnr-original-reply').innerText(),/另一班晚班机/);
   await second.getByRole('button',{name:'收藏到成果笔记'}).click();

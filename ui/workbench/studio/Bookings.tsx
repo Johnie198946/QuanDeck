@@ -53,10 +53,12 @@ function RideChoice({option}:{option:RideOption}){
     </header>
     {change&&<p className="qds-check-caution">核对有差异 · {change}。下方为原方案。</p>}
     <div className="qds-axis-times"><div><b>{start}</b><span>{from}</span></div><div><i/></div><div><b>{end}</b><span>{to}</span></div></div>
-    {detail&&<p>{detail}</p>}
-    <p className="qds-leg-fare">{fare||'票价待核'}</p>
-    <div className="qds-actions">{referenceSources(option.result.shape.sources,refs).map(([id,title,url])=>
-      <a key={id} href={url} rel="noreferrer" target="_blank">{title} <Icon name="external" size={12}/></a>)}</div>
+    <footer className="qds-actions qds-ride-meta">
+      {detail&&<span>{detail}</span>}
+      {referenceSources(option.result.shape.sources,refs).map(([id,title,url])=>
+        <a key={id} href={url} rel="noreferrer" target="_blank">{title} <Icon name="external" size={12}/></a>)}
+      <span className="qds-leg-fare">{fare||'票价待核'}</span>
+    </footer>
   </article>;
 }
 
@@ -82,20 +84,25 @@ function Transport({rows,memory}:{rows:BookingRow[];memory:BookingView}){
   const draft=search?studioFlightInput(note,'查航班','').flight:undefined;
   return <>
     <div className="qds-heading"><h3>交通与航班</h3>
-      <button type="button" className="qds-action" onClick={()=>show(true)}><Icon name="plane" size={15}/>查航班</button>
+      <div className="qds-actions">
+        <button type="button" className="qds-text" onClick={()=>show(true)}><Icon name="plane" size={15}/>查航班</button>
+        <button type="button" className="qds-text" onClick={()=>go('traffic')}>核对交通<Icon name="chevron-right" size={13}/></button>
+      </div>
     </div>
     {draft&&<CheckFlightDialog fields={{date:draft.date||'',end:draft.returnDate||'',from:draft.from[0]||'',to:draft.to[0]||'',
       adults:String(draft.adults),cabin:String(draft.cabin)}} onClose={()=>show(false)}/>}
-    <div className="qds-actions qds-book-target">
+    <TripRecheck scope="transport" rows={rideChecks(options,start)}
+      feedback={<TripFeedback view="bookings" service="transport" target={selected?.item.id} day={target}
+        retained={prior?(reply?.result?'没有新的可选班次，':'')+'保留上次的方案':undefined}/>}>
+      <div className="qds-actions qds-book-target">
       {selected&&<select aria-label="选择交通段" value={selected.item.id} onChange={e=>{memory.slot=e.target.value;select(memory.slot)}}>
         {legs.map(r=><option key={r.item.id} value={r.item.id}>{bookingMoment(r,start)} · {r.item.journey?.from} → {r.item.journey?.to}</option>)}
       </select>}
-      <button type="button" className="qds-action" disabled={busy||selected?.item.timeLocked} onClick={request}><Icon name="search" size={14}/>{options.length?'重新推荐':'推荐交通'}</button>
-      <button type="button" className="qds-text" onClick={()=>go('traffic')}>核对交通<Icon name="chevron-right" size={13}/></button>
-    </div>
-    <TripFeedback view="bookings" service="transport" target={selected?.item.id} day={target}/>
-    {prior&&<p className="qds-meta">{reply?.result?'没有新的可选班次，':''}以下保留上次的方案。</p>}
-    <TripRecheck scope="transport" rows={rideChecks(options,start)}/>
+      <button type="button" className={options.length?'qds-action':'qr-primary-action'} disabled={busy||selected?.item.timeLocked} onClick={request}>
+        <Icon name="search" size={14}/>{options.length?'重新推荐':'推荐交通'}
+      </button>
+      </div>
+    </TripRecheck>
     {options.map(option=><RideChoice key={option.index} option={option}/>)}
     {selected?.item.timeLocked?<p className="qds-meta">这段时间已锁定，调整前请在行程中解锁。</p>:
       reply?.result&&!options.length&&selected?.needsChoice&&<p className="qds-meta">
@@ -150,19 +157,21 @@ export function Bookings({memory}:{memory:BookingView}){
     catch(e){notify(message(e),true)}finally{save(false)}
   }}/>;
   return <section className="qds-pad qds-bookings">
-    <div className="qds-heading"><h2>预订</h2>
+    <div className="qds-heading qds-book-head"><h2>预订</h2>
+      <div className="qds-pills" role="group" aria-label="预订类别">{sections.map(k=>
+        <button key={k} type="button" aria-pressed={k===service} onClick={()=>chooseService(k)}>
+          <Icon name={glyph[k]} size={15}/>{serviceNames[k]}</button>)}</div>
       <button type="button" className="qds-action" onClick={()=>arrange(service==='transport'?newRide():{...newTripItem(),category:service})}>
         <Icon name="plus" size={14}/>登记{serviceNames[service]}</button>
     </div>
-    <p className="qds-meta">选好方案后去外部平台预订。回来标记已订，行程会保留这个时段。</p>
-    <div className="qds-pills" role="group" aria-label="预订类别">{sections.map(k=>
-      <button key={k} type="button" aria-pressed={k===service} onClick={()=>chooseService(k)}>
-        <Icon name={glyph[k]} size={15}/>{serviceNames[k]}</button>)}</div>
+    <p className="qds-meta qds-book-tip">在外部平台预订后，标记「已订」即可保留行程时段。</p>
     {service==='transport'?<Transport rows={rows} memory={memory}/>:<>
       <div className="qds-heading"><h3>{serviceNames[service]}推荐</h3>
         {!!choices.length&&<button type="button" className="qds-text" onClick={()=>mapPlaces(choices)}><Icon name="map" size={14}/>在地图上看</button>}
       </div>
-      <div className="qds-actions qds-book-target">
+      <TripRecheck scope={service} rows={venueChecks(choices.slice(0,limit),service)}
+        feedback={<TripFeedback view="bookings" service={service} target={requestTarget?.item.id} day={requestTarget?.day??day}/>}>
+        <div className="qds-actions qds-book-target">
         {!!pending.length&&<select aria-label="选择待安排时段" value={target?.item.id??(slot===''?'':'auto')}
           onChange={e=>{memory.slot=e.target.value==='auto'?undefined:e.target.value;pick(memory.slot);more(3)}}>
           <option value="auto">按推荐时段</option>
@@ -173,9 +182,8 @@ export function Bookings({memory}:{memory:BookingView}){
           onClick={()=>{memory.service=service;more(3);ask('ideas',bookingRequest(service,start,requestTarget),undefined,
             {updateView:'bookings',bookingFor:{category:service,item:requestTarget?.item.id,day:requestTarget?.day??day}})}}>
           <Icon name="search" size={14}/>{choices.length?'再推荐几家':service==='stay'?'推荐住宿':'推荐餐厅'}</button>
-      </div>
-      <TripFeedback view="bookings" service={service} target={requestTarget?.item.id} day={requestTarget?.day??day}/>
-      <TripRecheck scope={service} rows={venueChecks(choices.slice(0,limit),service)}/>
+        </div>
+      </TripRecheck>
       {!!locked.length&&<p className="qds-meta">{locked.length} 个时段已锁定，替换前请在行程中解锁。</p>}
       {choices.length?<div className="qds-grid">{choices.slice(0,limit).map(p=>
         <PlaceTile key={p.key} place={p} choose={{label:'选这家',act:()=>select(p)}}/>)}</div>:

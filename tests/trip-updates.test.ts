@@ -3,7 +3,7 @@ import {emptyKnowledge,type KnowledgeLibrary,type KnowledgeNote} from '../src/da
 import {newStudio} from '../src/data/studioStore';
 import {tripOperationContext} from '../src/data/tripOperations';
 import {tripOwner} from '../src/data/tripContinuity';
-import {checkFocus,checkedRows,flightChecks,venueChecks,tripFindings,findingStatus,rideChecks} from '../src/data/tripRecheck';
+import {checkFocus,checkedRows,flightChecks,venueChecks,tripFindings,findingLead,findingSummary,findingStatus,rideChecks} from '../src/data/tripRecheck';
 import {tripUpdates,unreadTripCount} from '../src/data/projections/tripUpdates';
 import {studioPlaces,type StudioResult,type StudioTurn} from '../src/data/travelStudio';
 import {analysisNoteId} from '../src/data/projectAnalysisIdentity';
@@ -57,7 +57,13 @@ const receipt=(requestId:string):StudioResult=>({mode:'consult',noteId:'trip',re
   assert.equal(unreadTripCount(n),0);
   const retry={...t,id:'retry',result:undefined,findings:undefined};
   s.turns.push(retry);
-  assert.equal(findingStatus(tripFindings(n,retry,{...r,requestId:retry.id})[0]),'same');
+  const repeat=tripFindings(n,retry,{...r,requestId:retry.id});
+  assert.equal(findingStatus(repeat[0]),'same');
+  assert.match(findingLead(repeat),/08:00–17:00（原记录 08:00–16:00）/);
+  assert.doesNotMatch(findingLead(repeat),/→/);
+  assert.match(findingSummary(repeat),/2 项与上次一致/);
+  assert.match(findingSummary(t.findings),/1 项一致/);
+  assert.equal(findingLead([repeat[1]]),'');
   assert.ok(tripFindings(n,retry,{...receipt('retry'),raw:'查不到'}).every(f=>!f.value));
   result.shape.profiles[0].hours='新时间';
   assert.throws(()=>tripFindings(n,retry,receipt('retry')),/变化/);

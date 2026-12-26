@@ -1,7 +1,7 @@
 import {useId, useLayoutEffect, useRef, useState} from 'react';
 import {NoteOption,useNoteTrigger} from './NoteOptions';
 import {createPortal} from 'react-dom';
-import {Icon} from '../../src/components/ui/Icon';
+import {Icon,type IconName} from '../../src/components/ui/Icon';
 import {noteQuoteLabel} from '../../src/data/noteDispatchPictures';
 import type {NoteReceipt} from '../../src/data/noteReceipts';
 import './reply-inbox.css';
@@ -17,7 +17,7 @@ function excerpt(text:string){
     .replace(/(?:^|\n)\s*(?:#{1,6}|[>*+-])\s+/gu,' ').replace(/\*\*|__|~~/gu,'').replace(/\s+/gu,' ').trim();
 }
 
-export type ActivityItem={id:string;unread:boolean;at:string;heading:string;title:string;where:string;line?:number};
+export type ActivityItem={id:string;unread:boolean;at:string;heading:string;title:string;icon?:IconName;where?:string;line?:number};
 
 export function NoteReplyInbox({inbox}:{inbox:ReplyInbox}){
   const rows=inbox.rows.map(({receipt,unread,line,quote,arrangement,prepared})=>({
@@ -51,6 +51,12 @@ export function ActivityInbox({rows,locate,onAll,markRead}:{rows:ActivityItem[];
     window.addEventListener('resize',place);
     return ()=>{observer.disconnect();window.removeEventListener('resize',place);panel.close();};
   },[open]);
+  // Marking the last unread items removes the footer. Keep focus inside the dialog.
+  useLayoutEffect(()=>{
+    if(open&&travel&&!unseen.length&&popover.current&&!popover.current.contains(document.activeElement)){
+      popover.current.querySelector<HTMLButtonElement>('header button')?.focus();
+    }
+  },[open,travel,unseen.length]);
   const close=()=>{popover.current?.close();setOpen(false);};
   function read(receiptId?:string){
     close();
@@ -78,16 +84,19 @@ export function ActivityInbox({rows,locate,onAll,markRead}:{rows:ActivityItem[];
       </header>
       {!list.length&&<p className="qr-activity-empty">还没有动态。核对结果、素材识别和任务回复会出现在这里。</p>}
       <ul>{list.map(row=>
-        <li key={row.id}><button type="button" onClick={()=>read(row.id)} data-new={row.unread}>
-          <small><span>{row.heading}</span>
+        <li key={row.id}><button type="button" onClick={()=>read(row.id)} data-new={row.unread}
+          title={row.where||'回到这次对话'}>
+          <span className="qr-activity-icon" aria-hidden="true"><Icon name={row.icon??(row.line===undefined?'inbox':'pencil')} size={16}/></span>
+          <small>{row.unread&&<span className="sr-only">未读</span>}<span>{row.heading}</span>
             <time dateTime={row.at}>{Number.isFinite(Date.parse(row.at))?stamp.format(new Date(row.at)):''}</time></small>
           <strong>{excerpt(row.title)}</strong>
-          <em><Icon name={row.line===undefined?'inbox':'pencil'} size={12}/><span>{row.where}</span></em>
+          {row.where&&<em>{row.where}</em>}
+          <Icon name="chevron-right" size={13}/>
         </button></li>
       )}</ul>
       {onAll?<footer><button type="button" onClick={()=>read()}>全部记录 <span>{rows.length}</span><Icon name="chevron-right" size={13}/></button></footer>:
         !!unseen.length&&<footer className="qr-activity-actions">
-          <button type="button" onClick={()=>showAll(!all)}>{all?'未读动态':'全部记录'} <span>{all?unseen.length:rows.length}</span></button>
+          <button type="button" onClick={()=>{showAll(!all);popover.current?.querySelector('ul')?.scrollTo(0,0)}}>{all?'未读动态':'全部记录'} <span>{all?unseen.length:rows.length}</span></button>
           <button type="button" onClick={()=>markRead?.(unseen.map(row=>row.id))}>全部标为已读</button>
         </footer>}
     </dialog>,document.body)}

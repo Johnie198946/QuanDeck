@@ -102,7 +102,7 @@ export function Author({name,turn}:{name?:string;turn?:StudioTurn}){
         {turn.result.stats.map((entry,index)=>{
           const sent=sentStudioText(turn.result!.noteId,turn.id,entry.requestId);
           const fallback=entry.modelSource==='codex-account-default';
-          return <section key={entry.requestId+index}>
+          return <section key={(entry.requestId||turn.id)+':'+index}>
             {entry.model&&<span>{fallback?(entry.configuredModel||'原型号')+' 未列出，改用 Codex 账户默认模型 ':''}{entry.model}
               {entry.fallbackEffort&&' · 默认推理强度 '+entry.fallbackEffort}</span>}
             {sent&&<SentContent sent={sent} index={index} count={turn.result!.stats.length}/>}

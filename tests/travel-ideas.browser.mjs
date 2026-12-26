@@ -16,6 +16,9 @@ try{
     const page=await browser.newPage({viewport:{width:1512,height:945},locale:'zh-CN'});
     page.setDefaultTimeout(12000);
     page.on('pageerror',error=>{errors.push(error.message);console.error(error.message)});
+    page.on('console',msg=>{
+      if(msg.type()==='error'&&msg.text().includes('two children with the same key'))errors.push(msg.text());
+    });
     await page.route('**/*',route=>new URL(route.request().url()).origin===origin?route.continue():route.abort());
     await page.route('https://example.org/*.jpg',route=>route.fulfill({contentType:'image/svg+xml',
       body:'<svg xmlns="http://www.w3.org/2000/svg" width="400" height="280"><rect width="400" height="280" fill="#ccded8"/></svg>'}));

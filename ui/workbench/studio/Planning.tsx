@@ -14,6 +14,7 @@ import {Mark} from './StudioTools';
 import {tripChecks} from '../../../src/data/studioConnections';
 
 import {TripOriginals} from './TripOriginals';
+import {ProjectReferenceButton} from './TripProjectPicker';
 import {TripFeedback} from './TripUpdate';
 import {SuggestRoute} from './SuggestRoute';
 export function Proposal(){
@@ -49,9 +50,12 @@ export function Ideas(){
       <div><h2>{title}</h2>
         <div className="qds-pref"><button type="button" onClick={brief} title="修改条件" aria-label="修改条件"><Icon name="calendar" size={14}/>
           {[setup.when,setup.days&&!setup.when?.includes(setup.days+' 天')?setup.days+' 天':'',setup.companions].filter(Boolean).join(' · ')||'添加日期与同行人'}
-          <Icon name="chevron-down" size={12}/></button></div>
+          <Icon name="chevron-down" size={12}/></button>
+          <ProjectReferenceButton inline/>
+        </div>
       </div>
       <div className="qds-actions">
+        {!!places.length&&<MoreIdeas inHeader/>}
         {scheduled?<button type="button" className="qr-primary-action" onClick={()=>go('schedule')}>查看行程<Icon name="arrow-right" size={14}/></button>:
           !places.length?!busy&&<button type="button" className="qr-primary-action" onClick={()=>ask('ideas','结合我的想法推荐 3 处地点，每处一句玩法。',undefined,{updateView:'ideas'})}><Icon name="map-pin" size={14}/>找好玩的地方</button>:
           <>{!!saved.length&&<button type="button" className="qds-action" onClick={()=>go('schedule')}><Icon name="list-bullets" size={14}/>去排行程 · {saved.length}</button>}
@@ -89,9 +93,8 @@ export function Ideas(){
       </div>
       <div className="qds-grid">{more.map(p=><PlaceTile key={p.key} place={p}/>)}</div>
     </>}
-    {ideas&&<><div className="qds-gather" role="status"><span aria-hidden="true"/>
-      {job?.progress.text||'正在推荐地点和玩法…'}</div><IdeaText/></>}
-    {!!places.length&&<MoreIdeas/>}
+    {ideas&&<>{!latest?.updateView&&<div className="qds-gather" role="status"><span aria-hidden="true"/>
+      {job?.progress.text||'正在推荐地点和玩法…'}</div>}<IdeaText/></>}
     {!busy&&jobs?.some(j=>j.background&&!j.cancelled&&!j.progress.planning)&&<div className="qds-gather" role="status">
       <span aria-hidden="true"/>{jobs.some(j=>j.background&&!j.cancelled&&!j.progress.planning&&!j.progress.coversReady)?
         '正在找封面和资料，可以先收藏或排行程。':'正在核对地点资料。点开卡片可查看更多照片。'}

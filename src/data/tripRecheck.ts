@@ -71,12 +71,15 @@ export function turnFocus(t?:StudioTurn){
 }
 const normalize=(s:string)=>s.normalize('NFKC').replace(/[\s。]/gu,'').replace(/[~～—–至]/gu,'-');
 export const findingStatus=(f:Finding)=>!f.value?'pending':!f.before?'new':normalize(f.before)===normalize(f.value)?'same':'different';
+// A repeat can agree with the last check and still differ from the saved itinerary.
+export const differsFromRecord=(f:Finding)=>f.record!==undefined&&!!f.value&&normalize(f.record)!==normalize(f.value);
 export function findingLead(rows:Finding[]){
   const first=rows.find(f=>findingStatus(f)==='different')??rows.find(f=>findingStatus(f)==='new')??
-    rows.find(f=>f.record!==undefined&&f.value&&normalize(f.record)!==normalize(f.value));
+    rows.find(differsFromRecord);
   if(!first)return '';
-  const from=findingStatus(first)==='same'?first.record:first.before;
-  return first.name+' · '+first.field+' '+(from?from+' → ':'')+first.value;
+  const label=first.name+' · '+first.field+' ';
+  if(findingStatus(first)==='same')return label+first.value+'（原记录'+(first.record?' '+first.record:'为空')+'）';
+  return label+(first.before?first.before+' → ':'')+first.value;
 }
 // A time check must never change which recommendation is submitted by
 // either the chat or the booking card. Preserve the original time contract.
@@ -91,7 +94,8 @@ export function rideDifference(note:KnowledgeNote,v:RideOption){
 export function findingSummary(facts:Finding[]){
   const count=(key:ReturnType<typeof findingStatus>)=>facts.filter(f=>findingStatus(f)===key).length;
   const pending=count('pending'),added=count('new'),changed=count('different'),same=count('same');
-  return [changed&&changed+' 项有差异',added&&'补充 '+added+' 项',same&&same+' 项一致',pending&&pending+' 项待核实'].filter(Boolean).join(' · ')||'待核实';
+  const repeated=facts.every(f=>findingStatus(f)!=='same'||f.record!==undefined);
+  return [changed&&changed+' 项有差异',added&&'补充 '+added+' 项',same&&same+(repeated?' 项与上次一致':' 项一致'),pending&&pending+' 项待核实'].filter(Boolean).join(' · ')||'待核实';
 }
 
 // The source must survive the existing receipt reader. An unstructured reply,

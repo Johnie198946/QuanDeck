@@ -88,6 +88,7 @@ export function Explore({saved=false,memory}:{saved?:boolean;memory:ExploreState
   return <section className="qds-pad qds-explore">
     <div className="qds-heading"><h2>{saved?'想去清单':'探索目的地'}</h2>
       <div className="qds-actions">
+        {!saved&&<button className="qds-icon" type="button" title="查看来源" aria-label="查看来源" onClick={()=>go('sources')}><Icon name="link" size={16}/></button>}
         {!saved&&<button className="qds-icon" title="探索记录" aria-label="探索记录" type="button" aria-expanded={history}
           onClick={()=>recall(!history)}><Mark name="history" size={16}/></button>}
         <button type="button" className="qds-btn" disabled={!visible.length} onClick={()=>go('map')}><Icon name="map" size={15}/>看地图</button>
@@ -106,24 +107,24 @@ export function Explore({saved=false,memory}:{saved?:boolean;memory:ExploreState
       placeholder="说说想找的，比如拍车机位、小众温泉、少走路…" maxLength={2800}/>
       <button className="qr-primary-action" disabled={busy}>{searching?'查找中':'帮我找'}<Icon name="arrow-right" size={14}/></button>
     </form>}
-    {!saved&&<div className="qds-section-head qds-scope">
-      <button className="qds-text" type="button" onClick={()=>{reset();recall(false)}}><Icon name="chevron-left" size={12}/>{current?'全部探索':'全部地点'}</button>
-      <span>{current?.question||[active.length+' 处',rounds[0]?.result?.stats?.[0]?.provider].filter(Boolean).join(' · ')}</span>
-      <button className="qds-text" type="button" onClick={()=>go('sources')}>查看来源 <Icon name="chevron-right" size={12}/></button>
+    {!saved&&current&&<div className="qds-section-head qds-scope">
+      <button className="qds-text" type="button" onClick={()=>{reset();recall(false)}}><Icon name="chevron-left" size={12}/>全部探索</button>
+      <span>{current.question}</span>
     </div>}
-    <div className="qds-filters">
-      {active.length>0&&<><div className="qds-pills" role="group" aria-label="筛选地点">
-        {['',...groups].map(r=><button type="button" key={r} aria-pressed={group===r} onClick={()=>{choose(r);more(6)}}>{r||'全部'}</button>)}
+    <TripRecheck scope={saved?'saved':'explore'} rows={venueChecks(list,saved?'saved':'explore')}
+      feedback={!saved&&<TripFeedback view="explore"/>}>
+      {active.length>0&&<div className="qds-filters">
+      <div className="qds-pills" role="group" aria-label="筛选地点">
+        {['',...groups].map(r=><button type="button" key={r} aria-pressed={group===r} onClick={()=>{choose(r);more(6)}}
+          aria-label={r||'全部'} title={r||[active.length+' 处',rounds[0]?.result?.stats?.[0]?.provider].filter(Boolean).join(' · ')}>
+          {r||'全部'}{!r&&<span className="qds-total">{active.length}</span>}</button>)}
       </div>
       {narrow&&<input type="search" aria-label="在结果中找" placeholder="在结果中找" value={filter} autoFocus onChange={e=>find(e.target.value)}/>}
       <button type="button" className="qds-icon" aria-label="筛选已找到的地点" aria-pressed={narrow} onClick={()=>{show(!narrow);find('')}}><Icon name="search" size={15}/></button>
       <button type="button" className="qds-icon" aria-label={rows?'图片视图':'列表视图'} onClick={()=>layout(!rows)}><Icon name={rows?'picture':'list-bullets'} size={15}/></button>
-      </>}
-      {saved&&(active.length?<button type="button" className="qr-primary-action" disabled={busy} onClick={()=>ask('plan',proposalPrompt)}>排行程<Icon name="arrow-right" size={15}/></button>:
-        <button type="button" className="qds-btn" onClick={()=>go('explore')}><Icon name="map-pin" size={14}/>去探索</button>)}
-    </div>
-    {!saved&&<TripFeedback view="explore"/>}
-    <TripRecheck scope={saved?'saved':'explore'} rows={venueChecks(list,saved?'saved':'explore')}/>
+      {saved&&<button type="button" className="qr-primary-action" disabled={busy} onClick={()=>ask('plan',proposalPrompt)}>排行程<Icon name="arrow-right" size={15}/></button>}
+      </div>}
+    </TripRecheck>
     <div className="qds-grid" ref={grid} data-rows={rows||undefined}>{list.map(place=><PlaceTile key={place.key} place={place}/>)}
       {searching&&!saved&&!list.length&&Array.from({length:6},(_,i)=><div key={i} className="qds-skeleton"><div className="qds-wave"/><b/><span/></div>)}
     </div>
