@@ -11,27 +11,33 @@ export function MarkdownVaultSettings(){
   const [query,setQuery]=useState('');
   const [auto,automatic]=useState(true);
   const [busy,setBusy]=useState(false);
+  const [notice,setNotice]=useState('');
+  const [retry,setRetry]=useState(0);
   const [error,setError]=useState('');
   useEffect(()=>{
     let active=true;
+    setError('');
     void host?.markdownVault?.('status').then(s=>{if(active){setStatus(s);if(s.suggested)setPath(value=>value||s.suggested||'');}}).catch(()=>{if(active)setError('无法读取知识库设置。');});
     return ()=>{active=false;};
-  },[host]);
+  },[host,retry]);
   useEffect(()=>{
     if(!status?.scanning || busy || !host?.markdownVault)return;
     let active=true;
     const timer=setTimeout(()=>void host.markdownVault!('status').then(value=>{
-      if(active)setStatus(value);
+      if(active){setStatus(value);setError('');}
     }).catch(()=>{if(active)setError('无法读取索引进度，请稍后刷新。');}),1000);
     return ()=>{active=false;clearTimeout(timer);};
   },[status,busy,host]);
   async function change(action:'choose'|'refresh'|'disconnect'|'automatic'|'path'|'preview',value?:boolean|string|{path:string;automatic:boolean}){
     if(!host?.markdownVault||busy)return;
-    setError('');setBusy(true);
+    setError('');setNotice('');setBusy(true);
     try{
       const next=await host.markdownVault(action,value);
       setStatus(next);
-      if(action==='disconnect'){setQuery('');setPath('');}
+      if(action==='disconnect'){setQuery('');setPath('');automatic(status?.automatic ?? auto);setNotice('已断开，原文件保留在本机。');}
+      if(!next.issue && !next.scanning && action==='refresh')setNotice('索引已刷新。');
+      if(action==='automatic')setNotice(next.automatic?'已开启自动保存。':'已关闭自动保存。');
+      if((action==='choose'||action==='path')&&!next.connected)setNotice('已取消连接。');
       if(next.connected && next.folder)setPath(next.folder);
       if(next.folder!==status?.folder)setQuery('');
     }
@@ -44,18 +50,19 @@ export function MarkdownVaultSettings(){
     <div className="qd-vault-stamp"><ObsidianLogo size={43}/></div>
     <div><strong>{connected && folder?folder:'Obsidian'}</strong>
       <p>{connected?'Obsidian · 本地 Markdown':'也可以连接普通的 Markdown 文件夹'}</p></div>
-    <span className="qd-vault-state" data-active={!!connected && !status.issue}>{!host?.markdownVault?'桌面端可用':status?.issue?'需要检查':connected?status.scanning?'索引中':'已连接':status?'未连接':'正在检查'}</span>
+    <span className="qd-vault-state" data-active={!!connected && !status.issue}>{!host?.markdownVault?'桌面端可用':!status && error?'读取失败':status?.issue?'需要检查':connected?status.scanning?'索引中':'已连接':status?'未连接':'正在检查'}</span>
   </div>;
   if(!host?.markdownVault)return <div className="qd-vault-settings">{header}<p>请在桌面客户端连接本地知识库。</p></div>;
   return <div className="qd-vault-settings" aria-busy={busy}>
     {header}
+    {busy && <p role="status">正在处理…</p>}
     {!status && !error && <p role="status">正在检查本机连接…</p>}
-    {(status || error) && <>
+    {status && <>
     {!status?.connected && <form className="qd-vault-path" onSubmit={e=>{e.preventDefault();if(path.trim())void change('path',{path:path.trim(),automatic:auto});}}>
       <label htmlFor="vault-folder">{status?.suggested && path===status.suggested?'检测到已打开的 Obsidian 知识库':'知识库文件夹路径'}</label>
       <input id="vault-folder" aria-label="知识库路径" autoComplete="off" placeholder="粘贴 Obsidian 或 Markdown 文件夹的完整路径" spellCheck={false} value={path}
         disabled={busy} onChange={e=>setPath(e.target.value)}/>
-      <button className="qd-btn primary" type="submit"  disabled={busy||!path.trim()}>{busy?'连接中…':'连接知识库'}</button>
+      <button className="qd-btn primary" type="submit"  disabled={busy||!path.trim()}>连接知识库</button>
       <button type="button" disabled={busy} className="qd-vault-browse" onClick={()=>void change('choose',auto)}>
         <Icon name="folder" size={15}/>选择知识库文件夹</button>
     </form>}
@@ -66,10 +73,10 @@ export function MarkdownVaultSettings(){
       {!!status.unavailable && <p>{status.unavailable} 篇笔记还未下载到本机。下载后点「刷新索引」即可补入。</p>}
       {status.partial && <p>部分内容未索引。最多读取 12,000 篇，每篇读取前 96 KB，合计约 2,400 万字。</p>}
     </div>}
-    {status?.connected && <form className="qd-vault-path" onSubmit={e=>{e.preventDefault();if(query.trim())void change('preview',query.trim());}}>
+    {status?.connected && <form className="qd-vault-path" onSubmit={e=>{e.preventDefault();if(query.trim()&&!status.scanning)void change('preview',query.trim());}}>
       <label htmlFor="vault-keyword">试搜本地笔记</label>
       <input id="vault-keyword" value={query} maxLength={160} onChange={e=>{setQuery(e.target.value);setStatus({...status,matches:undefined});}}
-        placeholder="输入主题，在本机查看 Agent 能参考的内容" disabled={busy}/>
+        placeholder="搜索标题或正文，摘录仅在本机显示" disabled={busy}/>
       <button className="qd-btn ghost" disabled={!query.trim() || busy || status.scanning}>查看摘录</button>
       {status.matches && <div className="qd-vault-matches" aria-live="polite">
         {status.matches.length===0 && <p>没有匹配的笔记。可以换个关键词，或刷新索引。</p>}
@@ -86,7 +93,7 @@ export function MarkdownVaultSettings(){
         <p>新回复和已提交的文字成果写入 <b>QuanDeck / 任务成果</b>。历史成果可单独保存。</p>
       </div>
     <input type="checkbox" role="switch" aria-label="自动保存所有项目的新任务成果" disabled={busy} checked={status?.connected?!!status.automatic:auto}
-      onChange={e=>status?.connected?void change('automatic',e.target.checked):automatic(e.target.checked)}/></label>
+      onChange={e=>{if(status.connected)void change('automatic',e.target.checked);else {automatic(e.target.checked);setNotice('连接知识库后生效。');}}}/></label>
     </div>
     {connected && <div className="qd-vault-actions">
       <button type="button" disabled={busy} className="qd-btn ghost" onClick={()=>void change('refresh')}>刷新索引</button>
@@ -98,7 +105,10 @@ export function MarkdownVaultSettings(){
       <p>断开后停止检索和写入，保留已保存的文件和历史问答。</p>
     </details>
     </>}
-    {(status?.issue||error) && <p role="alert">{error||status?.issue}</p>}
+    {notice && <p className="qd-setting-feedback" role="status">{notice}</p>}
+    {(status?.issue||error) && <p role="alert">{error||status?.issue}
+      {!status && <button type="button" className="qd-link" onClick={()=>setRetry(n=>n+1)}>重新读取</button>}
+    </p>}
   </div>;
 }
 

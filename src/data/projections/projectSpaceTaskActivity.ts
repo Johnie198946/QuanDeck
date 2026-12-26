@@ -1,3 +1,4 @@
+import {parallelView} from '../parallelTask';
 import {readableHtmlFeedback} from '../htmlAnnotationFeedback';
 import type { RuntimeExecutionMeta } from '../runtimeContracts';
 import {noteTravelReplyFields,type NoteTravelReplyFields} from '../noteTravelContext';
@@ -37,10 +38,14 @@ function scopedSessions(snapshot:Snapshot, taskId:string, itemId?:string) {
 /** Evidence follows the exact saved ID, including earlier turns of a resumed session. */
 export function taskInputDeliveryState(snapshot:Snapshot,taskId:string,itemId:string|undefined,inputId:string) {
   let pending=false;
-  for (const session of scopedSessions(snapshot,taskId,itemId)) {
+  const task=snapshot.tasks[taskId];
+  const parallel=!itemId && task?.parallel ? parallelView(snapshot,task) : undefined;
+  const members=parallel?.rows.flatMap(row=>row.session?[row.session]:[])??[];
+  for (const session of [...scopedSessions(snapshot,taskId,itemId),...members]) {
     for (const turn of [...(session.previousTurns??[]),{runtime:session.runtime,dispatchPhase:session.dispatchPhase}]) {
       const rt=turn.runtime;
-      if (!rt || !ownedRuntime(rt,snapshot,taskId,itemId)) continue;
+      const slot=members.includes(session) && rt?.parallelGroupId===parallel?.group.id ? session.runtime?.workItemId : itemId;
+      if (!rt || !ownedRuntime(rt,snapshot,taskId,slot)) continue;
       const control=rt.controlDeliveries?.[(itemId?'item-input:':'input:')+inputId];
       const bound=rt.taskInputIds?.includes(inputId) || rt.blockedInputId===inputId;
       if (control?.status==='sent' || bound && (rt.acceptedAt || turn.dispatchPhase==='acknowledged')) return 'accepted';

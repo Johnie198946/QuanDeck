@@ -129,6 +129,22 @@ export function beginNoteEditVisit(session: DraftSession) {
     writeScratch(session);
   }
 }
+// Read only an existing editor session. Observing a note must not recover a
+// scratch draft, create a writer, or schedule a save.
+export function activeDraftText(noteId:string) {
+  const session=sessions.get(noteId);
+  if(!session)return;
+  return {
+    observe:session.observe,
+    get dirty(){return session.view.dirty},
+    read(revision:number){
+      const view=session.view;
+      if(!view.dirty)return;
+      if(view.conflict||view.baseRevision!==revision)return null;
+      return {title:noteDisplayTitle(view.title,view.body),body:view.body};
+    }
+  };
+}
 export function unsavedEditTime(noteId:string) {
   const view=sessions.get(noteId)?.view;
   return view?.dirty ? view.editedAt : undefined;

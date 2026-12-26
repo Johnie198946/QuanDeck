@@ -27,6 +27,8 @@ export function AgentConnectionSetup({ onClose, initialConfig, initialCustom = f
   const { api, toast } = useWorkdeck();
   const dialog = useRef<HTMLDialogElement>(null);
   const [settings, setSettings] = useState(getGatewaySettings);
+  const [hostIssue, setHostIssue] = useState(false);
+  const [retry, setRetry] = useState(0);
   const [tools, setTools] = useState<ToolDetection[]>([]);
   const [guideId, setGuideId] = useState<GuideId>(initialConfig?.tool ?? initialTool ?? "codex");
   const [custom, setCustom] = useState(initialCustom || !!initialConfig?.agentId);
@@ -72,6 +74,7 @@ export function AgentConnectionSetup({ onClose, initialConfig, initialCustom = f
     try {
       const receipt = await host.connectWorkBuddy();
       if (current !== generation.current) return;
+      setPending("save");
       await persistAgentConfiguration(api, { tool: "workbuddy", projectPath: receipt.projectPath }, receipt, { applicationDefault: true });
       saveTestedConnection(receipt);
       if (current === generation.current) {
@@ -83,7 +86,7 @@ export function AgentConnectionSetup({ onClose, initialConfig, initialCustom = f
     } finally {
       stopListening?.();
       workBuddyActive.current = false;
-      if (current === generation.current) setWorkBuddyStage(null);
+      if (current === generation.current) { setWorkBuddyStage(null); setPending(null); }
     }
   };
 
@@ -102,17 +105,30 @@ export function AgentConnectionSetup({ onClose, initialConfig, initialCustom = f
     dialog.current?.showModal();
     let active = true;
     if (autoConnectWorkBuddy && oneClick) queueMicrotask(() => { if (active) void connectOnce(); });
-    else if (host) {
-      setPending("host");
-      Promise.all([host.getConnection(), host.agentSetupDirectory?.()]).then(([connection, setupDirectory]) => {
-        if (!active) return;
-        setSettings(connection);
-        if (setupDirectory) setProjectPath(setupDirectory);
-        void detect(connection);
-      }).catch((e) => { if (active) { setDiagnosis(diagnoseConnection("host", e, guideId as ToolId)); setPending(null); } });
-    }
     return () => { active = false; generation.current++; if (workBuddyActive.current) void host?.cancelWorkBuddyConnection?.().catch(() => {}); dialog.current?.close(); trigger?.focus(); };
   }, []);
+  useEffect(() => {
+    if (!host || oneClick) return;
+    let active = true;
+    setPending("host");
+    setHostIssue(false);
+    setDiagnosis(null);
+    void (async () => {
+      try {
+        const [connection, directory] = await Promise.all([host.getConnection(), host.agentSetupDirectory?.()]);
+        if (!active) return;
+        if ((!connection.native && !connection.token?.trim()) || !directory?.trim()) throw Error("本机服务尚未准备好");
+        setSettings(connection);
+        setProjectPath(directory);
+        await detect(connection);
+      } catch {
+        if (!active) return;
+        setHostIssue(true);
+        setPending(null);
+      }
+    })();
+    return () => { active = false; };
+  }, [host, oneClick, retry]);
   const invalidate = () => { generation.current++; setModelScope(value => value + 1); activeTest.current = null; setDshModelSource(undefined); setPending(null); setResult(null); setError(""); setTestStage(null); setDiagnosis(null); setTestVersion(null); setModelNote(""); };
   const test = async (sourceOverride?: DshModelSource, saveOnSuccess = false): Promise<boolean> => {
     if (pending || activeTest.current !== null) return false;
@@ -125,6 +141,8 @@ export function AgentConnectionSetup({ onClose, initialConfig, initialCustom = f
       const input: ConnectionInput = { tool: guideId as ToolId, ...network, ...(custom ? { displayName: displayName.trim(), agentId: profileAgentId } : {}), projectPath: projectPath.trim(), ...(binary.trim() ? { binary:binary.trim() } : {}), ...(nodePath.trim() ? { nodePath:nodePath.trim() } : {}), ...(guideId === "dsh" && (sourceOverride ?? dshModelSource) ? { dshModelSource:sourceOverride ?? dshModelSource } : {}) };
       const response = { ...input, ...await gateway.testConnection(input) };
       if (current !== generation.current) return false;
+      if (response.tool !== input.tool || (response.agentId || response.tool) !== (input.agentId || input.tool))
+        throw Error("连接身份已变化，请重新检查配置。");
       setTestVersion(response.cliVersion ?? response.desktopVersion ?? detectedVersion ?? null);
       if (response.status === "ready" && !response.connectionId) throw new Error("SDK 未返回连接标识");
       if (response.status === "ready" && response.connectionId && testsModelReply(response.tool)) {
@@ -198,7 +216,7 @@ export function AgentConnectionSetup({ onClose, initialConfig, initialCustom = f
     const previous = getConfiguredAgents().find((entry) => entry.tool === id && !entry.agentId);
     if (!host) setProjectPath(previous?.projectPath ?? ""); setBinary(previous?.binary ?? ""); setNodePath(previous?.nodePath ?? ""); setSystemProxy(previous?.codexSystemProxy === true); setDshModelSource(id === "dsh" ? previous?.dshModelSource : undefined);
   };
-  const platformIsWindows = workBuddy && host ? host.platform === "win32" : os === "windows";
+  const platformIsWindows = host ? host.platform === "win32" : os === "windows";
   const absolutePath = platformIsWindows ? /^[a-zA-Z]:[\\/]|^\\\\/.test(projectPath.trim()) : projectPath.trim().startsWith("/");
   const webDsh = guideId === "dsh" && dshMode === "web";
   const quickDsh = guideId === "dsh" && !custom && !!host && !webDsh;
@@ -208,20 +226,25 @@ export function AgentConnectionSetup({ onClose, initialConfig, initialCustom = f
   const nodeShell = isShell(nodePath);
   const javascriptEntry = /\.[cm]?js$/i.test(binary.trim());
   const pickExecutable = async (node = false) => { try { const chosen = await host?.chooseExecutable(); if (chosen) { invalidate(); node ? setNodePath(chosen) : setBinary(chosen); } } catch { setError("无法打开文件选择器，请手动填写文件的完整路径。"); } };
-  const binaryAbsolute = os === "windows" ? /^[a-zA-Z]:[\\/]|^\\\\/.test(binary.trim()) : binary.trim().startsWith("/");
-  const canTest = (!custom || !!displayName.trim() && binaryAbsolute) && !shellEntry && !nodeShell && absolutePath && (settings.native || !!settings.token.trim());
+  const binaryAbsolute = platformIsWindows ? /^[a-zA-Z]:[\\/]|^\\\\/.test(binary.trim()) : binary.trim().startsWith("/");
+  const canTest = !hostIssue && (!custom || !!displayName.trim() && binaryAbsolute) && !shellEntry && !nodeShell && absolutePath && (settings.native || !!settings.token.trim());
 
-  return createPortal(<dialog ref={dialog} className="qd-connection-dialog" aria-labelledby="qd-connect-title" onCancel={(e) => { e.preventDefault(); onClose(); }}>
-    <header><div><h2 id="qd-connect-title">配置应用 Agent</h2><p>本机配置一次，所有项目共用。修改后对新执行与新讨论生效，进行中的会话保留原连接。</p></div><button data-qd-dismiss type="button" className="qd-icon-btn" aria-label="关闭连接设置" onClick={onClose}><Icon name="close" size={18} /></button></header>
+  return createPortal(<dialog ref={dialog} className="qd-connection-dialog" aria-labelledby="qd-connect-title" onCancel={(e) => { e.preventDefault(); if (pending !== "save") onClose(); }}>
+    <header><div><h2 id="qd-connect-title">配置应用 Agent</h2><p>本机配置一次，所有项目共用。修改后对新执行与新讨论生效，进行中的会话保留原连接。</p></div><button data-qd-dismiss type="button" className="qd-icon-btn" aria-label="关闭连接设置" disabled={pending === "save"} onClick={onClose}><Icon name="close" size={18} /></button></header>
     <div className="qd-setup-layout">
-      <nav className="qd-tool-list" aria-label="选择 Agent">{AGENT_GUIDES.map((entry) => <button key={entry.id} type="button" className={!custom && guideId === entry.id ? "is-selected" : ""} aria-current={!custom && guideId === entry.id ? "true" : undefined} disabled={pending === "save" || !!workBuddyStage} onClick={() => selectTool(entry.id)}><span className="qd-tool-identity"><AgentLogo tool={entry.id} agent={{id:entry.id,name:entry.name,color:"#555"}} size={21}/>{entry.name}</span></button>)}<button type="button" className={`qd-custom-connect-entry ${custom ? "is-selected" : ""}`} aria-current={custom ? "true" : undefined} disabled={!!pending} onClick={() => { invalidate(); setCustom(true); setProfileAgentId(`custom-${crypto.randomUUID()}`); setDisplayName(""); setGuideId("dsh"); setDshMode("cli"); setTab("connect"); setBinary(""); }}><span><Icon name="plus" size={14} /> 自定义连接</span><small>兼容工具 · 企业版本</small></button></nav>
+      <nav className="qd-tool-list" aria-label="选择 Agent">{AGENT_GUIDES.map((entry) => <button key={entry.id} type="button" className={!custom && guideId === entry.id ? "is-selected" : ""} aria-current={!custom && guideId === entry.id ? "true" : undefined} disabled={pending === "save" || pending === "host" || !!workBuddyStage} onClick={() => selectTool(entry.id)}><span className="qd-tool-identity"><AgentLogo tool={entry.id} agent={{id:entry.id,name:entry.name,color:"#555"}} size={21}/>{entry.name}</span></button>)}<button type="button" className={`qd-custom-connect-entry ${custom ? "is-selected" : ""}`} aria-current={custom ? "true" : undefined} disabled={!!pending || !!workBuddyStage} onClick={() => { invalidate(); setCustom(true); setNodePath(""); setSystemProxy(false); setProfileAgentId(`custom-${crypto.randomUUID()}`); setDisplayName(""); setGuideId("dsh"); setDshMode("cli"); setTab("connect"); setBinary(""); }}><span><Icon name="plus" size={14} /> 自定义连接</span><small>兼容工具 · 企业版本</small></button></nav>
       <div className="qd-setup-main">
         <div className="qd-setup-heading"><div><h3 className="qd-tool-identity">{!custom && <AgentLogo agent={{id:guide.id,name:guide.name,color:"#555"}} size={24} />}{custom ? "自定义连接" : guide.name}</h3><p>{custom ? "给兼容工具单独命名，验证后使用。" : webDsh ? "先确认企业版本的接入协议" : guide.description}</p></div><div className="qd-os-toggle" role="group" aria-label="教程操作系统"><button type="button" aria-pressed={os === "mac"} onClick={() => setOS("mac")}>macOS</button><button type="button" aria-pressed={os === "windows"} onClick={() => setOS("windows")}>Windows</button></div></div>
         {guideId === "dsh" && !custom && <div className="qd-dsh-mode" role="group" aria-label="DSH 接入方式"><button type="button" aria-pressed={dshMode === "cli"} disabled={!!pending} onClick={() => { invalidate(); setDshMode("cli"); }}>桌面版 / 命令行</button><button type="button" aria-pressed={dshMode === "web"} disabled={!!pending} onClick={() => { invalidate(); setDshMode("web"); }}>企业 Web 版</button></div>}
         {!oneClick && !webDsh && !custom && <div className="qd-setup-tabs" role="tablist" aria-label="配置步骤"><button type="button" role="tab" aria-selected={tab === "guide"} onClick={() => setTab("guide")}>安装与登录</button><button type="button" role="tab" aria-selected={tab === "connect"} onClick={() => setTab("connect")}>连接 Agent</button></div>}
+        {!oneClick && hostIssue && <p className="qd-connection-error" role="alert">
+          无法读取本机服务或验证目录，请重试或更新桌面版。
+          <button type="button" className="qd-link" onClick={() => setRetry(n => n+1)}>重新连接本机服务</button>
+        </p>}
         {oneClick ? <section className="qd-connection-result">
           <p>连接后，所有项目都可以使用 WorkBuddy。首次连接时，请在腾讯网页扫码授权。</p>
           <button type="button" className="qd-btn primary" disabled={!!workBuddyStage || !!pending} onClick={() => void connectOnce()}>连接 WorkBuddy</button>
+          {error && <p className="qd-connection-error" role="alert">{error}</p>}
           {workBuddyStage && <p role="status">{{
             installing: "正在准备 WorkBuddy…",
             checking: "正在验证连接…",
@@ -229,7 +252,7 @@ export function AgentConnectionSetup({ onClose, initialConfig, initialCustom = f
             waiting: "请在浏览器扫码。授权完成后会自动连接。",
           }[workBuddyStage]}</p>}
         </section> : webDsh ? <DshWebSetup onUseCLI={() => { invalidate(); setDshMode("cli"); setTab("connect"); }} /> : tab === "guide" ? <div role="tabpanel" aria-label="安装与登录"><AgentSetupGuide guide={guide} os={os} /><button type="button" className="qd-btn primary qd-setup-next" onClick={() => setTab("connect")}>已完成安装，连接 Agent <Icon name="arrow-right" size={14} /></button></div> : <div className="qd-connection-body" role="tabpanel" aria-label="连接 Agent">
-          {custom && <ConnectionProfileFields name={displayName} onName={value => { invalidate(); setDisplayName(value); }} tool={guideId as ToolId} onTool={value => { invalidate(); setGuideId(value); setBinary(""); }} disabled={!!pending} />}
+          {custom && <ConnectionProfileFields name={displayName} onName={value => { invalidate(); setDisplayName(value); }} tool={guideId as ToolId} onTool={value => { invalidate(); setGuideId(value); setBinary(""); setNodePath(""); setSystemProxy(false); }} disabled={!!pending} />}
 
             {quickDsh && <section>
               <h3>连接本机 DeepSeek Harness</h3>
@@ -237,7 +260,7 @@ export function AgentConnectionSetup({ onClose, initialConfig, initialCustom = f
               <button type="button" className="qd-btn primary" disabled={!!pending || !canTest} onClick={() => void test(undefined, true)}>{pending === "test" ? "正在测试连接…" : pending === "save" ? "正在保存…" : "一键连接并测试"}</button>
             </section>}
             {!quickDsh && <section><h3>连接这台电脑</h3>{host ? <p className="qd-connection-note">桌面版直接连接本机工具，无需填写配对码。</p> : <><details className="qd-connection-help"><summary>网页版如何启动本地服务？</summary><p>在 QuanDeck 源码目录打开终端，运行下面的命令并保持窗口开启。将终端显示的配对码填入此处。</p><CopyCommand command="pnpm bridge" /></details><label>服务地址<input value={settings.baseUrl} onChange={(e) => { invalidate(); setTools([]); setSettings({ ...settings, baseUrl: e.target.value }); }} placeholder="http://127.0.0.1:4175" /></label><label>配对码<input type="password" autoComplete="off" spellCheck={false} value={settings.token} onChange={(e) => { invalidate(); setTools([]); setSettings({ ...settings, token: e.target.value }); }} placeholder="粘贴本次启动的配对码" /></label></>}
-              <button type="button" className="qd-btn" onClick={() => void detect()} disabled={!!pending || (!settings.native && !settings.token.trim())}>{pending === "detect" || pending === "host" ? "正在检测…" : "检测本机工具"}</button>
+              <button type="button" className="qd-btn" onClick={() => void detect()} disabled={!!pending || hostIssue || (!settings.native && !settings.token.trim())}>{pending === "detect" || pending === "host" ? "正在检测…" : "检测本机工具"}</button>
               {selected && <p className="qd-detection-status" role="status"><Icon name={selected.installed ? "check-circle" : "alert"} size={15} />{selected.installed ? guideId === 'codex' ? '自动检测到 ' + codexProgramLabel(selected.binary, selected.version) : `${guide.name} 已安装${selected.version ? ` · ${selected.version}` : ""}` : `未识别到可用的 ${guide.name} 程序`}</p>}
               {selected && !selected.installed && <p className="qd-connection-note">{selected.note} {guideId === "dsh" && <>如果使用企业 Web 界面，请选择上方“企业 Web 版”。</>}</p>}
             </section>}
@@ -271,6 +294,6 @@ export function AgentConnectionSetup({ onClose, initialConfig, initialCustom = f
         </div>}
       </div>
     </div>
-    <footer><small>{host ? "应用配置长期保存在这台设备。重新登录或程序位置改变时才需修复。" : "项目配置保留在本机，配对码会在刷新或关闭页面后失效。"}</small><div><button data-qd-dismiss type="button" className="qd-btn ghost" onClick={onClose}>关闭</button>{!oneClick && tab === "connect" && !webDsh && (!quickDsh || result) && <button type="button" className="qd-btn primary" disabled={!connectionCanSave(result) || !!pending} onClick={save}>{pending === "save" ? "正在保存…" : "保存配置"}</button>}</div></footer>
+    <footer><small>{host ? "应用配置长期保存在这台设备。重新登录或程序位置改变时才需修复。" : "项目配置保留在本机，配对码会在刷新或关闭页面后失效。"}</small><div><button data-qd-dismiss type="button" className="qd-btn ghost" disabled={pending === "save"} onClick={onClose}>关闭</button>{!oneClick && tab === "connect" && !webDsh && (!quickDsh || result) && <button type="button" className="qd-btn primary" disabled={!connectionCanSave(result) || !!pending} onClick={save}>{pending === "save" ? "正在保存…" : "保存配置"}</button>}</div></footer>
   </dialog>, document.body);
 }

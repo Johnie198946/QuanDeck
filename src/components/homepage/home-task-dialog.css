@@ -24,3 +24,48 @@
 .qh-task-originals label input {width:auto;accent-color:var(--qr-ink)}
 .qh-task-originals span {flex:1;overflow-wrap:anywhere;font-size:13px}
 .qh-task-originals small {color:var(--qr-muted);font-size:12px}
+
+.qh-task-fields > * { min-width:0; }
+.qh-task-dialog .qh-task-goal {
+  display:grid;
+  grid-template-columns:minmax(0,1fr);
+  gap:12px;
+  padding:14px;
+  border:1px solid var(--qr-line,#dedfd8);
+  background:var(--qr-surface,#fff);
+  border-radius:16px;
+}
+.qh-task-dialog .qh-task-goal:focus-within { border-color:var(--qr-muted,#62645c); }
+.qh-task-dialog .qh-task-fields .qh-task-goal > textarea,
+html[data-workbench=desktop] .qh-task-dialog .qh-task-fields .qh-task-goal > textarea:focus-visible,
+html[data-workbench=desktop] .qh-task-dialog .qh-task-fields .qh-task-goal > textarea {
+  width:100%; min-height:74px; max-height:28vh; padding:0 2px;
+  color:var(--qr-ink,#212322); font-size:16px; line-height:1.55; font-weight:450;
+  background:none; border:0; box-shadow:none; outline:none; resize:vertical;
+}
+.qh-task-tools {display:flex; flex-wrap:wrap; gap:8px; align-items:center;}
+.qh-task-dialog .qh-task-tools button,
+.qh-task-dialog .qh-task-tools .qh-task-route,
+.qh-task-direct {
+  position:relative; display:inline-flex; align-items:center; gap:5px;
+  min-height:30px; padding:5px 10px; font-weight:500; font-size:13px;
+  background:var(--qr-canvas,#f4f5f2); color:var(--qr-ink,#212322);
+  border:0; border-radius:99px; min-width:0; max-width:100%; cursor:pointer;
+}
+.qh-task-direct,.qh-task-dialog .qh-task-tools button {color:var(--qr-muted,#62645c); background:none;}
+.qh-task-direct {cursor:default; padding-inline:2px;}
+.qh-task-dialog .qh-task-tools :is(button,.qh-task-route):hover {background:var(--qr-hover,#f2f2ef);}
+.qh-task-route span {max-width:230px; overflow:hidden; white-space:nowrap; text-overflow:ellipsis;}
+.qh-task-dialog .qh-task-route select {position:absolute; inset:0; width:100%; max-height:100%; opacity:0; cursor:pointer;}
+.qh-task-route:focus-within {outline:2px solid var(--qr-accent,#212322);outline-offset:2px;}
+.qh-task-dialog .qh-task-fields {scrollbar-gutter:stable both-edges;}
+.qh-task-dialog .qh-task-fields:has(.qh-task-goal) {padding-block:2px 20px;scrollbar-gutter:auto;}
+.qh-task-dialog:has([data-adjust]) {width:min(660px,calc(100vw - 32px));}
+.qh-task-dialog [data-adjust] .qh-task-goal textarea {min-height:48px;height:48px;}
+.qh-task-dialog footer {flex-wrap:wrap;}
+.qh-task-dialog footer > button:first-child:not(:last-child) {margin-inline-end:auto;}
+@media (max-width:460px) {
+  html[data-workbench=desktop] .qh-task-dialog footer {padding-inline:12px;gap:5px;}
+  html[data-workbench=desktop] .qh-task-dialog footer > button {padding-inline:10px;}
+  .qh-task-dialog .qh-task-fields {padding-inline:14px;}
+}

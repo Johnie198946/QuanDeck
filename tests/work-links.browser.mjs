@@ -61,12 +61,19 @@ try{
   await ready();
   await btn('帮你记').click();
   await btn(noteTitle).first().click();
+  const record=btn('任务与日程');
+  await record.press('ArrowDown');
+  await btn('快速写进展').waitFor();
+  await page.keyboard.press('Escape');
+  assert.ok(await record.evaluate(el=>document.activeElement===el));
+  await record.click();
   await btn('快速写进展').click();
   await manual.getByText('未选择时仅记在笔记').waitFor();
   await manual.getByLabel('进展内容').fill('只保留在笔记里');
   await btn('仅记在笔记',manual).click();
   await manual.waitFor({state:'detached'});
   await page.getByText('只保留在笔记里',{exact:true}).first().waitFor();
+  await record.click();
   await btn(/^项目任务/).first().click();
   await btn('补充进展',tasks).first().click();
   await btn('移除 冬季展览 / '+title,manual).waitFor();
@@ -103,6 +110,7 @@ try{
   await shot('from-note',tasks);
   await btn('定位原文',tasks).first().click();
   await tasks.waitFor({state:'detached'});
+  await record.click();
   await btn('写日程').first().click();
   assert.equal(await btn('待办所属项目',add).innerText(),'冬季展览');
   assert(await btn('创建待办',add).isDisabled());
@@ -159,7 +167,7 @@ try{
   await pickWorkLink(progress,'具体日程','整项任务');
   for(const value of ['第一场已签到',text,'本次已完成交接'])await progress.getByText(value,{exact:true}).waitFor();
   await progress.locator('.q-progress-source').filter({hasText:noteTitle}).first().click();
-  await btn(/^项目任务/).first().waitFor();
+  await record.waitFor();
   if(await tasks.isVisible())await btn('关闭',tasks).click();
   await btn('首页').click();
   await btn('添加日程').click();

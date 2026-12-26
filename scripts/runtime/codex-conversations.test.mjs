@@ -167,23 +167,29 @@ test('late startup notifications require matching accounts and never authorize a
   }
 });
 
-test('unused preparations expire, and shutdown waits for late initialization without opening a turn',async()=>{
+test('unused preparations expire, and shutdown waits for late initialization without opening a turn',async t=>{
+  // Directory stat is real I/O. Hold the expiry clock still until preparation
+  // completes, including on a busy host where stat alone can exceed 30 ms.
+  t.mock.timers.enable({apis:['setTimeout']});
   const pool=createCodexConversations({prepareMs:30});
   const original={tool:'codex',binary:process.execPath};
-  let closed=0,reads=0,start,release;
-  const rpc={async close(){await delay(5);closed++},async call(){reads++}};
+  let closingCount=0,closed=0,reads=0,start,release;
+  const rpc={async close(){closingCount++;await new Promise(resolve=>setImmediate(resolve));closed++},async call(){reads++}};
   const init={original,cwd:tmpdir(),projectId:'p',connect:async h=>{h.onClient(rpc);return rpc}};
   try{
     await pool.prepare({...init,original:{...original,tool:'claude'}});
     assert.equal(reads,0);
     await pool.prepare(init);
-    await delay(50);
+    t.mock.timers.tick(29);
+    assert.equal(closingCount,0);
+    t.mock.timers.tick(1);
+    assert.equal(closingCount,1);
     await pool.close();
     assert.equal(closed,1);
     assert.equal(reads,1);
     const entered=new Promise(resolve=>start=resolve),gate=new Promise(resolve=>release=resolve);
-    pool.prepare({...init,connect:async h=>{start();await gate;return init.connect(h)}});
-    await entered;
+    const ready=pool.prepare({...init,connect:async h=>{start();await gate;return init.connect(h)}});
+    assert.equal(await Promise.race([entered.then(()=>true),ready.then(()=>false)]),true,'late preparation did not enter connect');
     const closing=pool.close();
     release();
     await closing;

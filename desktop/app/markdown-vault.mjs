@@ -122,6 +122,28 @@ function retrieve(data,query) {
   return [...ranks.values()].filter(r=>r.direct||r.words.length>=2).sort((a,b)=>b.score-a.score || a.key.localeCompare(b.key)).slice(0,4);
 }
 
+// A deliberate local search can be a single word, number or two Han characters.
+// Keep the stricter relevance threshold for excerpts sent to Agents.
+async function previewMatches(data, query, active) {
+  const needle=normalize(query.trim());
+  if(!needle)return [];
+  const exact=[];
+  let processed=0;
+  for(const [key,doc] of data.docs){
+    if(!active())return [];
+    if(normalize(doc.title).includes(needle)||normalize(doc.text).includes(needle)){
+      exact.push({key,words:[needle]});
+      if(exact.length===4)break;
+    }
+    processed+=doc.text.length;
+    if(processed>=256000) {
+      await new Promise(resolve=>setImmediate(resolve));
+      processed=0;
+    }
+  }
+  return exact.length?exact:retrieve(data,query);
+}
+
 // Export only recorded task results. The renderer can select a folder and
 // identify an existing task but cannot supply a filename or arbitrary output.
 export function createMarkdownVault({read,write,readResults,notify=()=>{},clock=Date.now}) {
@@ -163,7 +185,7 @@ export function createMarkdownVault({read,write,readResults,notify=()=>{},clock=
     }
     return status();
   }
-  async function excerpts(query){
+  async function excerpts(query,preview=false){
     if(!config||typeof query!=='string'||!query.trim())return [];
     const version=generation;
     try{
@@ -172,8 +194,8 @@ export function createMarkdownVault({read,write,readResults,notify=()=>{},clock=
       if(!data||version!==generation)return [];
       const {root,pin}=config;
       const current=data;
-      const matches=retrieve(current,query);
-      if(!matches.length)return [];
+      const matches=preview?await previewMatches(current,query,()=>generation===version):retrieve(current,query);
+      if(!matches.length||version!==generation)return [];
       await directory(root,pin);
       const rows=[];
       for(const {key,words} of matches){
@@ -285,7 +307,7 @@ export function createMarkdownVault({read,write,readResults,notify=()=>{},clock=
   return {status,connect,disconnect,setAutomatic,context,refresh,schedule,
     async preview(query){
       if(!config||typeof query!=='string'||query.length>160)return [];
-      return (await excerpts(query)).map(row=>({file:row.出处,text:row.摘录.slice(0,400)}));
+      return (await excerpts(query,true)).map(row=>({file:row.出处,text:row.摘录.slice(0,400)}));
     },
     async flush(){clearTimeout(timer);timer=undefined;return enqueue();},
     async saveTask(projectId,taskId,itemId){

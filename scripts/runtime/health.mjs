@@ -59,10 +59,13 @@ export function classifyIncident(error, forcedCode) {
     return { code:'process', title:'WorkBuddy 已退出', message:'WorkBuddy 在交回结果前退出了。点任务标题右边的继续按钮，可以接着上次做。', action:'继续原会话' };
   if (!forcedCode && /thread [\w-]+ already has an active writer/i.test(raw))
     return { code:'process', title:'原会话正在使用', message:'原 Codex 会话已有执行者。等它结束后，可从任务抽屉继续同一会话。', action:'查看原会话' };
+  const diagnostic=[raw,error?.code,error?.type,error?.data?.code,error?.error?.code,error?.codexErrorInfo].join(' ');
   const code = forcedCode || ([401, 403].includes(metadata.status) || metadata.code ? 'login'
     : /Agent 连接准备超时/.test(raw) ? 'connection_timeout'
     : /受理.*未知|unknown.*accept/i.test(raw) ? 'unknown_acceptance'
-    : /quota|usage[ _-]?limit|insufficient.*(credit|balance|fund)|credit.*(exhaust|insufficient)|billing|额度|配额|用量(?:已达|上限)|余额|欠费/i.test([raw,error?.code,error?.type,error?.data?.code,error?.error?.code,error?.codexErrorInfo].join(' ')) ? 'quota'
+    : /insufficient[_ -]?quota|usage[_ -]?limit[_ -]?(?:exceeded|reached)|billing[_ -]?hard[_ -]?limit|insufficient.*(credit|balance|fund)/i.test(diagnostic) ? 'quota'
+    : /rate[ _-]?limit|too many requests|(?:requests?|tokens?|quota).{0,120}per[ _-]?(?:minute|second)|每(?:分钟|秒)|请求过于频繁|请求频率/i.test(diagnostic) ? 'rate_limit'
+    : /quota[_ -]?(?:exceeded|exhausted|depleted|reached|insufficient)|(?:exceed|exhaust|deplet)\w*.{0,48}quota|(?:hit|reached|exceeded|exhausted).{0,32}usage[ _-]?limit|credit.*(exhaust|insufficient|too low)|(?:额度|配额|用量|余额)(?:已经|已)?(?:达到?上限|不足|耗尽|用完|用尽|超限|上限)|欠费/i.test(diagnostic) ? 'quota'
     : /unauthori[sz]ed|\bunauthenticated\b|not[\s_-]+authenticated|invalid.*(api.?key|token)|authentication[\s_-]*(error|failed|failure|required)|(?:access|refresh|auth|bearer|session)[\s_-]+token(?:[\s_-]+(?:has|is))?[\s_-]+(?:expired|revoked)|(?:expired|revoked)[\s_-]+(?:access|refresh|auth|bearer|session)[\s_-]+token|not.?logged|\b(?:401|403)\b|登录|凭据/i.test(raw) ? 'login'
     : /rate.?limit|too many requests|429/i.test(raw) ? 'rate_limit'
     : unsupportedEffort(error) || unavailableModel(error) || /model.*unavailable|503|502/i.test(raw) ? 'model'

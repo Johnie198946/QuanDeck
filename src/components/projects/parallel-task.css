@@ -300,3 +300,8 @@ html dialog:is(.qd-note-send,.qps-task-drawer)[data-parallel=edit] :is(.qd-paral
 html dialog:is(.qd-note-send,.qps-task-drawer)[data-parallel=edit] :is(.qd-parallel-controls,form>footer) :is(.qd-btn.primary,.qr-primary-action):enabled:hover {background:var(--qr-surface);}
 html dialog[data-parallel=edit] :is(button,summary):focus-visible {outline:2px solid var(--qr-apricot);outline-offset:2px;}
 html dialog[data-parallel=edit] .qf-editor :is(button,summary):focus-visible {outline-color:var(--qr-ink);}
+
+.qf-transfer-receipt {
+  display:flex; align-items:center; gap:7px; margin:4px var(--qr-panel-inset) 10px;
+  color:var(--qr-muted); line-height:1.55; font-size:13px; overflow-wrap:anywhere;
+}

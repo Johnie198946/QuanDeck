@@ -32,6 +32,7 @@ async function open(){
 }
 async function links(){
   await button('任务与日程').press('Enter');
+  if(await page.locator('.workMenu').count())await button('关联任务与日程').press('Enter');
   await connections.getByLabel('搜索任务和日程').waitFor();
 }
 async function widths(prefix){
@@ -199,10 +200,10 @@ try{
   const content=await edit.locator('pre').innerText();
   for(const term of [goal,'华北客户','35%','用问题带出建议'])assert.ok(content.includes(term));
   assert.ok(!content.includes(privateLine)&&!content.includes('不要采用的口径'));
-  await button('下一步 · 选择 Agent',edit).click();
+  await button('派发设置',edit).click();
   await review.waitFor();await shot('confirm-390');
   await button('上一步',review).click();
-  await button('下一步 · 选择 Agent',edit).click();
+  await button('派发设置',edit).click();
   await review.waitFor();
   await page.setViewportSize({width:1440,height:868});
   assert.equal((await read()).calls,0);
@@ -229,8 +230,9 @@ try{
   assert.ok(await button('打开任务 '+goal).isVisible());
   await executor.fill('');await shot('receipt');
   await page.keyboard.press('Escape');
-  await button('交给 Agent').click();await button('下一步 · 选择 Agent',edit).click();
-  await button('发给 Codex',review).click();await review.waitFor({state:'detached'});
+  await button('交给 Agent').click();await button('发送任务',edit).click();
+  await edit.waitFor({state:'detached'});
+  assert.equal(await review.count(),0);
   assert.equal((await read()).calls,1);
   assert.equal((await read()).tasks.length,sent.tasks.length);
   assert.deepEqual(errors,[]);

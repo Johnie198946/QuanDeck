@@ -8,6 +8,7 @@ import type { OutputAttachment, Snapshot, Task } from "./types";
 
 export type NoteDispatchMode = "start" | "split" | "joined" | "existing" | "conflict";
 export interface NoteWork {
+  instruction?:string;
   independent?: boolean;
   recoveredStartInputId?: string;
   request: string;

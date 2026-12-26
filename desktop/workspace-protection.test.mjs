@@ -278,3 +278,44 @@ test('installation-specific folder registry migrates locally and never grants pa
   await assert.rejects(createProjectFolders({...config,devices:{readFolders:async()=>{throw Error();}}}).directory('p'));
   assert.deepEqual(readFileSync(file),before);
 });
+
+test('a large workspace verifies every database field including the final record',async t=>{
+  const {directory,open}=fixture(t);
+  const old=createLocalStore(directory);
+  const file=old.file;
+  old.close();
+  const raw=new DatabaseSync(file);
+  try {
+    raw.exec('BEGIN');
+    const insert=raw.prepare('INSERT INTO documents(key,value) VALUES(?,?)');
+    for (let i=0;i<2048;i++) insert.run('test.'+i,JSON.stringify([i,secret.repeat(12)]));
+    raw.exec('COMMIT');
+  } finally { raw.close(); }
+  const state=await open();
+  assert.deepEqual(state.store.read('test.2047'),[2047,secret.repeat(12)]);
+  state.store.close();
+  const {openWorkspace,verifyDatabase}=await import('./app/workspace-database.mjs');
+  const db=openWorkspace(file,state.keys);
+  try {
+    verifyDatabase(db);
+    db.exec("UPDATE documents SET value=(SELECT value FROM documents WHERE key='test.0') WHERE key='test.2047'");
+    assert.throws(()=>verifyDatabase(db));
+  } finally { db.close(); }
+});
+
+test('staged encrypted restore can be discarded before interrupting the live workspace',async t=>{
+  const {directory,open,backup}=fixture(t);
+  const state=await open();
+  state.store.write('draft',secret);
+  state.store.backup(backup);
+  state.store.write('draft','new draft');
+  const staged=await state.stageRestore(backup);
+  assert.equal(existsSync(directory+'.restore.json'),false);
+  staged.discard();
+  assert.throws(()=>staged.commit(),/已结束/);
+  assert.equal(state.store.read('draft'),'new draft');
+  assert.equal(existsSync(directory+'.restore.json'),false);
+  assert.equal(existsSync(directory+'.before-restore'),false);
+  state.store.close();
+  assert.equal((await open()).store.read('draft'),'new draft');
+});

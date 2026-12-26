@@ -21,7 +21,7 @@ import type {TaskQuestion} from '../../src/components/chat/useTaskQuestions';
 import {useFormQuestion} from '../../src/components/chat/useFormQuestion';
 import { submissionInputId } from '../../src/data/projections/projectSpaceTaskActivity';
 
-export function ProjectSpaceTaskComposer({branch,onSetup,pendingAgentChange,comment=false,suggestion,ask}:{branch:ProjectBranch;ask?:TaskQuestion;suggestion?:{label:string;text:string;quote?:string;icon:import('../../src/components/ui/Icon').IconName};comment?:boolean;pendingAgentChange?:boolean;onSetup?:(message:string)=>void}) {
+export function ProjectSpaceTaskComposer({branch,onSetup,pendingAgentChange,selectedAgent,comment=false,suggestion,ask}:{branch:ProjectBranch;ask?:TaskQuestion;suggestion?:{label:string;text:string;quote?:string;icon:import('../../src/components/ui/Icon').IconName};comment?:boolean;pendingAgentChange?:boolean;selectedAgent?:string;onSetup?:(message:string)=>void}) {
   const annotations=useHtmlAnnotations();
   const annotationText=htmlAnnotationFeedback(annotations?.marks);
   const {api,refreshProjects}=useWorkdeck(), {taskId,itemId,projectId}=branch;
@@ -91,7 +91,7 @@ export function ProjectSpaceTaskComposer({branch,onSetup,pendingAgentChange,comm
       if(send && suggestion?.quote && text.length>5000)throw Error('修改版和要求合计超过 5000 字，请缩短后再发。');
       if(send && annotationText && text.length>5000)throw Error('回复和所选批注共超过 5000 个字符，请缩短回复或移除部分批注。');
       if(send&&!annotationText&&!quoted&&!submitted.attachments?.length){
-        const agentId=branch.row.session?.agentId||branch.node.agentId||branch.item?.suggestedAgentId||
+        const agentId=branch.row.session?.agentId||selectedAgent||branch.node.agentId||branch.item?.suggestedAgentId||
           (!branch.item&&(branch.task.noteWork?.agentId||branch.task.scheduleDispatch?.agentId));
         const agentConnectionId=branch.row.session?.runtime?.connection?.connectionId||
           branch.row.snapshot.agents.find(a=>a.id===agentId)?.runtimeConnection?.connectionId;
@@ -116,7 +116,7 @@ export function ProjectSpaceTaskComposer({branch,onSetup,pendingAgentChange,comm
       saved=true;
       if(submitted.text.trim())void rememberInput(inputId,submitted.text);
       if(send){
-        await sendProjectSpaceTaskInput(api,projectId,taskId,itemId,inputId);
+        await sendProjectSpaceTaskInput(api,projectId,taskId,itemId,inputId,undefined,selectedAgent);
         delivered=true;
         for(const mark of annotations?.marks ?? [])annotations?.remove(mark.id);
       }

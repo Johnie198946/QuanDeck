@@ -269,7 +269,7 @@ export function WorkWorkspace({note,notes,openNote,back,formatting,progressId,op
    },{onError:e=>{throw e},flushLayout:format?formatting.flush:undefined});
  }
  function suggest(s:string,k?:string,q?:Quote){
-   if(s==='写进展'||s==='把这段记为进展'){record({text:k||'',quote:q});return}
+   if(s==='把这段记为进展'){record({text:k||'',quote:q});return}
    if(q){void send({text:s,quote:q});return}
    update({...draft,action:k as WorkAction});askFocus();
  }
@@ -355,43 +355,44 @@ export function WorkWorkspace({note,notes,openNote,back,formatting,progressId,op
  const sourceStamp=studio.turns.find(t=>t.id===(job?.id||info.pending))?.work?.assignmentStamp;
  const updates=useMemo(()=>assignmentChanges(sourceStamp,related),[sourceStamp,related]);
  const changed=updates.size>0;
+ const ownerName=owner?[owner.group,owner.title].filter(Boolean).join(' / '):'关联项目';
  const retries=locked?[]:Object.entries(info.deliveries||{}).filter(([,d])=>!d.done&&!d.cancelled);
  return <NoteSidebar.Provider value={side}><section className="qds-work qdw-root" aria-label="工作笔记" data-focus={focus||undefined}>
   <div ref={ref} className={'qd-writing app'+(focus?' zen':'')+(solo?' folded':'')+(showChat?' showChat':'')} style={{'--chat':width?width+'px':undefined} as CSSProperties}>
   <div className="work">
    <header className="top">
-    {focus?<Btn i="panel" label="退出专注并展开对话" run={returnChat}/>:<button className="crumb" onClick={()=>leave(back)}>帮你记</button>}
+    {focus?<Btn i="panel" label="退出专注并展开对话" run={returnChat}/>:<button className="crumb" aria-label="帮你记" title="返回帮你记" onClick={()=>leave(back)}><I n="chevron-left" size={16}/><span>帮你记</span></button>}
     <I n="chevron-right" size={13}/>
-    <button className="breadcrumb" aria-label={'所属项目'+(owner?' · '+owner.title:'')} title={owner?[owner.group,owner.title].filter(Boolean).join(' / '):'选择所属项目'} onClick={()=>open('project')}><I n="folder"/><span>{owner?.title||'关联项目'}</span><I n="chevron-down" size={13}/></button>
-    <button type="button" className="qnc-schedules" aria-haspopup="dialog" onClick={()=>open('schedules')}><I n="calendar" size={15}/>任务与日程</button>
-    <PrepareTask arrange={arrange} flush={format?formatting.flush:w.flush} disabled={locked||!!job}/>
-    <span className="grow"/>
-    <WorkTracking note={note} rows={related} updates={updates} disabled={!!job||locked||!!pending||!!info.pending}
+    <button className="breadcrumb projectName" aria-label={'所属项目'+(owner?' · '+ownerName:'')} title={owner?ownerName:'选择所属项目'} aria-haspopup="dialog" onClick={()=>open('project')}>
+     <I n="folder"/><span>{owner?.group&&<span className="ownerGroup">{owner.group} / </span>}{owner?.title||'关联项目'}</span><I n="chevron-down" size={13}/>
+    </button>
+    <WorkTracking open={open} log={()=>record({text:''})} note={note} rows={related} updates={updates} disabled={!!job||locked||!!pending||!!info.pending}
       locked={locked} show={tracking} view={track}
       openTask={openTask&&((project,task)=>leave(()=>openTask(project,task)))}
       arrange={()=>leave(()=>arrange({request:info.intake?.pending?.request||draft.text.trim()||w.source.current.title||studio.seed,source:w.source.current}))}
       organize={()=>chooseOutput('briefing')} record={recordTask}
       ask={d=>{returnChat();void send(d)}}/>
+    <PrepareTask arrange={arrange} flush={format?formatting.flush:w.flush} disabled={locked||!!job}/>
+    <DocumentImpact check={side.check} editing={side.editing}/>
+    <span className="grow"/>
+    <small className="saved" title={w.status}><I n={w.fault?'alert':w.status==='保存中'?'clock':'check'} size={14}/><span>{w.status}</span></small>
     {waiting&&<button className="received" onClick={showNew}><I n="message" size={14}/>查看新回复</button>}
     {!!retries.length&&<button className="received" onClick={()=>open('tasks')}>核对同步 · {retries.length}</button>}
-    <button className="slim" aria-haspopup="dialog" disabled={!!job||locked} onClick={organize}><I n="ask-ai" size={15}/>整理成<I n="chevron-down" size={13}/></button>
-    <DocumentImpact check={side.check}/>
-    <small className="saved"><I n={w.fault?'alert':w.status==='保存中'?'clock':'check'} size={14}/>{w.status}</small>
+    {!plan&&<button className="slim" aria-haspopup="dialog" disabled={!!job||locked} onClick={organize}><I n="ask-ai" size={15}/>整理成<I n="chevron-down" size={13}/></button>}
     {!plan&&<button type="button" aria-label="成稿预览与导出" title="预览成稿，导出 HTML 或 Markdown" className="slim previewPublication" disabled={locked}
      onClick={()=>{void (async()=>previewFile((format&&await formatting.flush())||await w.flush()))().catch(alert)}}><I n="box" size={15}/><span>成稿预览</span></button>}
-    <Btn i="history" label="版本记录" run={()=>open('history')}/>
+    {plan&&!focus&&<ProductionBar note={note} tasks={related} working={!!job} waiting={!!waiting} changedInputs={changed} project={owner?.group||owner?.title} disabled={locked||!!job||!!draft.remarks?.length}
+     pending={!!pending} inlineReview={!!pending&&!format&&!tab&&(!compact||!showChat||solo)} flush={async()=>(format&&await formatting.flush())||await w.flush()}
+     changed={saved=>{w.source.current=saved}} ask={d=>{returnChat();void send(d)}} preview={previewFile}
+     showReview={()=>{if(waiting)showNew();else go('pending');onChat(false)}}/>}
     <Btn i={focus?'contract':'expand'} label={focus?'退出专注':'专注写作'} run={()=>{fullscreen(!focus);onChat(false)}} size={17}/>
     <Btn ref={side.options.anchor} i="options" label="更多操作" run={()=>open('more')}/>
    </header>
-   {plan&&!focus&&<ProductionBar note={note} tasks={related} working={!!job} changedInputs={changed} project={owner?.group||owner?.title} disabled={locked||!!job||!!draft.remarks?.length}
-     pending={!!pending} flush={async()=>(format&&await formatting.flush())||await w.flush()}
-     changed={saved=>{w.source.current=saved}} ask={d=>{returnChat();void send(d)}} preview={previewFile}
-     showReview={()=>{if(waiting)showNew();else go('pending');onChat(false)}}/>}
    {w.fault&&<div className="workError" role="alert">{w.fault}<button onClick={()=>void w.flush().catch(alert)}>重新保存</button></div>}
-   {!focus&&<div className="mobileTabs"><button aria-pressed={showChat&&!solo} onClick={returnChat}>批注与对话</button><button aria-pressed={!showChat||solo} onClick={()=>onChat(false)}>正文{n.pending&&' · 待插入'}</button></div>}
+   {!focus&&(format||showChat&&!solo)&&<div className="mobileTabs"><button aria-pressed={showChat&&!solo} onClick={returnChat}>批注与对话</button><button aria-pressed={!showChat||solo} onClick={()=>onChat(false)}>正文{n.pending&&' · 待插入'}</button></div>}
    <div className="workspace">
     {focus&&pinTurn&&<Pinned m={pinTurn} exit={returnChat} unpin={()=>void patch({pin:undefined}).catch(alert)} link={source}/>}
-    <Chat hidden={focus||solo} n={n} assignments={related} record={recordTask} track={()=>track(true)} changed={changed} suggested={studioRoute(draft.text,studio).channel} organize={organize} go={go} draft={draft} update={update} hide={()=>collapse(true)} open={open} link={source} preview={preview} locate={locate} job={job} send={send}
+    <Chat hidden={focus||solo} n={n} assignments={related} record={recordTask} track={()=>track(true)} changed={changed} suggested={studioRoute(draft.text,studio).channel} go={go} draft={draft} update={update} hide={()=>collapse(true)} open={open} link={source} preview={preview} locate={locate} job={job} send={send}
      pin={pin=>{void patch({pin}).catch(alert);fullscreen(true);onChat(false);sourceTab(false)}}
      pick={action=>{
        if(draft.remarks?.length){toast('请先发送或移除标记');return}
@@ -400,10 +401,10 @@ export function WorkWorkspace({note,notes,openNote,back,formatting,progressId,op
      omit={key=>void saveProject({owner:info.owner,refs:info.refs.filter(a=>a.key!==key)}).catch(alert)}/>
     {!focus&&!solo&&<div className="resizer" role="separator" aria-label="调整对话宽度" aria-orientation="vertical" tabIndex={0} aria-valuemin={280} aria-valuemax={620} aria-valuenow={width||382} onKeyDown={e=>{if(e.key.startsWith('Arrow')){e.preventDefault();resize(Math.max(280,Math.min(620,(width||382)+(e.key==='ArrowLeft'?-25:25))))}}} onDoubleClick={()=>resize(0)}
      onPointerDown={e=>{e.preventDefault();e.currentTarget.setPointerCapture(e.pointerId)}} onPointerMove={e=>{if(e.currentTarget.hasPointerCapture(e.pointerId))resize(Math.max(280,Math.min(innerWidth*.48,620,e.clientX-e.currentTarget.parentElement!.getBoundingClientRect().x)))}}/>}
-    {format?<FormatPane source={formatting} at={formatAt} done={()=>{formattingOpen(false);locateFormat(undefined)}}/>:<Paper sourceNote={info.sourceNote&&notes.some(m=>m.id===info.sourceNote!.id)?()=>leave(()=>openNote(info.sourceNote!.id)):undefined} annotate={annotate} marks={draft.remarks||pending?.changes?.filter(m=>!m.skip)||(job?studio.turns.at(-1)?.work?.remarks:undefined)} format={at=>leave(()=>{locateFormat(at===undefined?undefined:{line:at});formattingOpen(true)})} n={n} all={dir.projects} cursor={cursor} setCursor={point} open={open} peek={source} pending={preview} apply={apply} edit={edit}
+    {format?<FormatPane source={formatting} at={formatAt} done={()=>{formattingOpen(false);locateFormat(undefined)}}/>:<Paper assignments={related} sourceNote={info.sourceNote&&notes.some(m=>m.id===info.sourceNote!.id)?()=>leave(()=>openNote(info.sourceNote!.id)):undefined} annotate={annotate} marks={draft.remarks||pending?.changes?.filter(m=>!m.skip)||(job?studio.turns.at(-1)?.work?.remarks:undefined)} format={at=>leave(()=>{locateFormat(at===undefined?undefined:{line:at});formattingOpen(true)})} n={n} cursor={cursor} setCursor={point} open={open} peek={source} pending={preview} apply={apply} edit={edit}
      paste={(at,input)=>void w.paste(at,input,id=>{point(id);requestAnimationFrame(()=>focusBlock(id))})}
-     title={t=>modify('title',p=>({...p,title:t}),'修改标题')} add={add} remove={remove} quote={q=>{if(draft.remarks?.length){toast('请先发送或移除标记');return}update({...draft,quote:q});askFocus()}} roll={roll}
-     toggle={()=>collapse(false)} solo={solo&&!focus} go={go} suggest={suggest} message={s=>toast(s)} sourceTab={tab} switchSource={sourceTab} selectRef={refQuote}/>}
+     title={t=>modify('title',p=>({...p,title:t}),'修改标题')} add={add} remove={remove} quote={q=>{if(draft.remarks?.length){toast('请先发送或移除标记');return}update({...draft,quote:q});askFocus()}}
+     toggle={compact?returnChat:()=>collapse(false)} solo={(compact||solo)&&!focus} go={go} suggest={suggest} message={s=>toast(s)} sourceTab={tab} switchSource={sourceTab} selectRef={refQuote}/>}
    </div>
   </div>
   {arrangement&&<WorkArrangementDialog prepared={arrangement.prepared} existing={arrangement.source} request={arrangement.request} preset={plan?.brief}
@@ -416,7 +417,8 @@ export function WorkWorkspace({note,notes,openNote,back,formatting,progressId,op
   {(dialog==='project'||dialog==='references'||dialog==='schedules')&&<Projects current={info} source={note} conversation={studio}
     schedules={dialog==='schedules'} navigate={target=>leave(()=>formatting.openDestination?.(target))}
     references={dialog==='references'} close={close} save={saveProject} skip={note.id}/>}
-  <WorkDialogs key={dialog==='tasks'?receipt??'tasks':'general'} receipt={receipt} dialog={dialog} openTask={openTask&&((project,task)=>leave(()=>{close();openTask(project,task)}))} n={n} close={close} open={open} links={links} go={go} roll={roll} saved={note} retry={id=>void w.exclusive(()=>w.sync(id))}
+  <WorkDialogs key={dialog==='tasks'?receipt??'tasks':'general'} receipt={receipt} dialog={dialog} openTask={openTask&&((project,task)=>leave(()=>{close();openTask(project,task)}))} n={n} close={close} open={open} links={links} go={go} roll={roll} saved={note}
+   organize={plan?()=>{close();organize()}:undefined} retry={id=>void w.exclusive(()=>w.sync(id))}
    cancelDelivery={id=>void changeWork(note.id,v=>{const d=v.deliveries?.[id];if(d&&!d.done)d.cancelled=true}).catch(alert)}
    withdraw={all=>{close();void w.roll(false,all)}} format={()=>leave(()=>{close();formattingOpen(true)})} suggest={seed=>{close();record({text:'',...seed})}}/>
   {progress&&<NoteProgress notes={notes} noteId={note.id} directory={{...dir,tasks}} rows={occurrences} initial={progress} linkOnly={progress.separate} separate={progress.separate} title={paper.title} owner={info.owner} close={()=>record(undefined)} save={saveProgress}/>}

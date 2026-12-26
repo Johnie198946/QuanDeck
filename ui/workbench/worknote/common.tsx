@@ -23,11 +23,11 @@ export function I({n,size=16}:{n:Key;size?:number}){
 export function Btn({i,label,run,cls='',disabled=false,pressed,size=17,children,ref}:{i:Key;label:string;run:()=>void;cls?:string;disabled?:boolean;pressed?:boolean;size?:number;children?:React.ReactNode;ref?:React.Ref<HTMLButtonElement>}){
  return <button ref={ref} className={(children?'':'icon ') +cls} type="button" title={label} aria-label={label} aria-pressed={pressed} disabled={disabled} onClick={run}><I n={i} size={size}/>{children}</button>
 }
-export function Modal({title,onClose,wide,children,foot}:{title:string;onClose:()=>void;wide?:boolean;children:React.ReactNode;foot?:React.ReactNode}){
+export function Modal({title,onClose,wide,children,foot,lead}:{title:string;lead?:React.ReactNode;onClose:()=>void;wide?:boolean;children:React.ReactNode;foot?:React.ReactNode}){
  const ref=useRef<HTMLDialogElement>(null);
  useLayoutEffect(()=>{const dlg=ref.current!,prev=document.activeElement;dlg.showModal();return()=>{dlg.close();if(prev instanceof HTMLElement&&prev.isConnected)prev.focus({preventScroll:true})}},[]);
  return <dialog ref={ref} aria-label={title} className={wide?'wide':''} onCancel={e=>{e.preventDefault();onClose()}} onClick={e=>{if(e.target===e.currentTarget){const r=ref.current!.getBoundingClientRect();if(e.clientX<r.x||e.clientX>r.right||e.clientY<r.y||e.clientY>r.bottom)onClose()}}}>
- <header><h2>{title}</h2><Btn i="close" label="关闭" run={onClose}/></header><div className="modalBody">{children}</div>{foot&&<footer>{foot}</footer>}</dialog>
+ <header>{lead}<h2>{title}</h2><Btn i="close" label="关闭" run={onClose}/></header><div className="modalBody">{children}</div>{foot&&<footer>{foot}</footer>}</dialog>
 }
 export function Editable({text,tag='div',name,write,start,done,cls='',single=false,placeholder,keyboard,focusId}:{text:string;tag?:string;name:string;write:(s:string)=>void;start?:()=>void;done?:()=>void;cls?:string;single?:boolean;placeholder?:string;keyboard?:(e:React.KeyboardEvent<HTMLElement>)=>void;focusId?:string}){
  const ref=useRef<HTMLElement>(null);

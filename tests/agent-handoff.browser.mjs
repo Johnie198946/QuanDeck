@@ -33,12 +33,14 @@ async function check(agentCount) {
     await button(progress,'查看任务 '+name).click();
     const drawer=page.locator('dialog.qps-task-drawer');
     await drawer.waitFor();
-    assert.equal(await button(drawer,'并行分工').count(),agentCount===1?0:1);
+    assert.equal(await button(drawer,'调整分工').count(),0);
     if (agentCount===1) {
       assert.equal(await button(drawer,'选择执行 Agent').count(),0);
       await drawer.screenshot({path:output+'/single.png'});
     } else {
-      await button(drawer,'并行分工').click();
+      assert.match(await button(drawer,'选择执行 Agent').innerText(),/自动安排/);
+      await button(drawer,'选择执行 Agent').click();
+      await button(drawer,'调整分工').click();
       assert.equal(await drawer.locator('.qf-agent').count(),2);
       assert.deepEqual(await drawer.locator('.qf-stage').evaluate(el=>el.getAnimations({subtree:true}).map(a=>a.playState)),[]);
       await drawer.screenshot({path:output+'/two.png'});
@@ -54,17 +56,19 @@ async function check(agentCount) {
       const [d]=await window.noteDispatchRuntime.listProjects();
       return Object.values(d.sessions).some(s=>s.status==='failed');
     });
-    await drawer.getByText(/额度/).first().waitFor();
+    if(agentCount===1)await drawer.getByText(/额度/).first().waitFor();
     const transfer=button(drawer,'让 Antigravity 接手');
     if(agentCount===1) {
       assert.equal(await transfer.count(),0);
       assert.equal(await drawer.locator('.qf-handoff').count(),0);
     } else {
-      await transfer.waitFor();
-      assert.equal(await drawer.getByLabel('选择接手 Agent').count(),0);
-      await drawer.screenshot({path:output+'/handoff.png'});
-      await transfer.press('Enter');
+      // No click, plan confirmation, or manual handoff.
       await page.waitForFunction(()=>window.noteDispatchCalls.length===2);
+      await drawer.locator('.qps-task-owner').filter({hasText:'Antigravity'}).first().waitFor();
+      assert.equal(await transfer.count(),0);
+      assert.equal(await drawer.getByLabel('选择接手 Agent').count(),0);
+      await drawer.getByText(/Antigravity 已自动接手/).first().waitFor();
+      await drawer.screenshot({path:output+'/handoff.png'});
       const [first,second]=await page.evaluate(()=>window.noteDispatchCalls);
       assert.equal(first.connectionId,'isolated');
       assert.equal(second.connectionId,'isolated-antigravity');
@@ -85,5 +89,5 @@ async function check(agentCount) {
 }
 try {
   await check(1);await check(2);
-  console.log('PASS one-agent direct start, reduced motion, stopped Codex handoff, one visible replacement.');
+  console.log('PASS one-agent direct start, reduced motion, automatic stopped Codex handoff, one visible replacement.');
 } finally {await browser.close();}

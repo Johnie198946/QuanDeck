@@ -1,3 +1,4 @@
+import {suggestedPlan,taskObjective} from '../../src/data/taskRouting';
 import {ParallelTaskPanel,ParallelTaskSetup} from '../../src/components/projects/ParallelTaskPanel';
 import {newParallelPlan} from '../../src/components/projects/ParallelPlanEditor';
 import {TaskHandoff} from '../../src/components/projects/TaskHandoff';
@@ -107,30 +108,40 @@ function TaskAgentIcon({agent}:{agent?:Agent}) {
     : <Icon name="user" size={16}/>;
 }
 
-function TaskAgentPicker({snapshot,branch,value,select,busy}:{snapshot:Snapshot;branch:ProjectBranch;
-  value:string;select:(agentId:string)=>void;busy:boolean}) {
+function TaskAgentPicker({snapshot,branch,value,select,busy,edit}:{snapshot:Snapshot;branch:ProjectBranch;
+  value:string;select:(agentId:string)=>void;busy:boolean;edit?:()=>void}) {
   const [open,setOpen]=useState(false);
   const trigger=useRef<HTMLButtonElement>(null);
   const panelId=useId();
   const current=executionAgent(snapshot,branch);
-  const agent=snapshot.agents.find(candidate=>candidate.id===(value || current));
   const { configured, tested } = useConfiguredAgents(snapshot.agents);
   const {available}=useTaskAgents(snapshot);
   const action=taskExecutionAction(snapshot,branch);
+  const effective=!value && action?.kind==='start' && available.size===1 ? [...available.keys()][0] : value||current;
+  const agent=snapshot.agents.find(candidate=>candidate.id===effective);
   if (available.size===1 && agent && available.has(agent.id)) return <span className="qps-task-owner" aria-label="执行 Agent"><TaskAgentIcon agent={agent}/>{agent.name}</span>;
   const canChange=action?.kind==='start' || !!taskHandoffAction(snapshot,branch);
   if (!snapshot.agents.length || (!agent && !canChange)) return <ProjectSpaceTaskOwner branch={branch}/>;
-  const hint=canChange ? '选择后，点击播放执行' : '当前仅可查看执行者';
+  const automatic=!!edit && !value;
+  const hint=edit ? '自动判断是否分工，也可指定执行者' : canChange ? '选择后，点击播放执行' : '当前仅可查看执行者';
   return <div className="qps-agent-picker">
     <button type="button" className="qps-agent-trigger qps-task-owner" ref={trigger}
       aria-label={canChange ? "选择执行 Agent" : "查看执行 Agent"} aria-describedby={open&&!busy?panelId:undefined}
       aria-expanded={open&&!busy} disabled={busy} onClick={()=>setOpen(!open)}>
-      <TaskAgentIcon agent={agent}/><span>{agent?.name || '选择 Agent'}</span><Icon name="chevron-down" size={12}/>
+      {automatic ? <><Icon name="merge" size={15}/><span>自动安排</span></> : <><TaskAgentIcon agent={agent}/><span>{agent?.name || '选择 Agent'}</span></>}<Icon name="chevron-down" size={12}/>
     </button>
     {open&&!busy && <div className="qps-agent-options">
       <p id={panelId}>{hint}</p>
+      {edit && <>
+        <button type="button" aria-pressed={automatic} onClick={()=>{select('');setOpen(false);trigger.current?.focus();}}>
+          <Icon name="merge" size={16}/><span className="qps-agent-option-name">自动安排</span>{automatic && <Icon name="check" size={13}/>}
+        </button>
+        <button type="button" aria-haspopup="dialog" onClick={()=>{setOpen(false);edit();}}>
+          <Icon name="grip" size={16}/><span className="qps-agent-option-name">调整分工</span><Icon name="chevron-right" size={13}/>
+        </button>
+      </>}
       {snapshot.agents.map(candidate=>{
-        const selected=candidate.id===agent?.id;
+        const selected=!automatic && candidate.id===agent?.id;
         const binding=taskConnection(snapshot,branch.taskId,candidate.id,branch.itemId);
         const profile = configured.find(record => (record.agentId || record.tool) === candidate.id);
         const receipt = profile && testForConfig(profile, tested);
@@ -138,7 +149,7 @@ function TaskAgentPicker({snapshot,branch,value,select,busy}:{snapshot:Snapshot;
         const unavailable = receipt?.status === 'needs_login' ? '需登录' : receipt?.discussionOpen ? '仅讨论' : '未连接';
         return <button type="button" key={candidate.id} aria-pressed={selected}
           disabled={!selected && (!canChange || !canDispatch)} onClick={()=>{
-          select(candidate.id===current?'':candidate.id);
+          select(!edit && candidate.id===current?'':candidate.id);
           setOpen(false);
           trigger.current?.focus({preventScroll:true});
         }}>
@@ -389,7 +400,7 @@ function TaskExecutionButton({snapshot,branch,agentChoice,onSetup,onExecuting,cl
       const result=next.kind==='handoff'
         ? await api.handoffSession(next.id,agentChoice,next.submissionId)
         : next.kind==='start'
-        ? await command.dispatchProjectTask!(snapshot.project.id,branch.taskId,agentChoice || next.id,branch.itemId)
+        ? await command.dispatchProjectTask!(snapshot.project.id,branch.taskId,agentChoice || next.id,branch.itemId,false,undefined,agentChoice?'single':'auto')
         : next.kind==='retry' ? await api.retryDispatch(next.id)
         : await command.controlSession!(next.id,next.kind);
       if (!result.ok) throw Error(result.message || '操作未成功。');
@@ -476,7 +487,7 @@ export function ProjectSpaceTaskDrawer({ snapshot, branch, run, onClose,cover,no
   const [agentChoice,setAgentChoice]=useState('');
   const [editingPlan,setEditingPlan]=useState(false);
   const [executing,setExecuting]=useState(false);
-  const selectedAgent=agentChoice===executionAgent(snapshot,branch)?'':agentChoice;
+  const selectedAgent=branch.started && agentChoice===executionAgent(snapshot,branch)?'':agentChoice;
   function setup(message:string,part?:string) {
     setSetupMessage(message);
     if (!part) return;
@@ -512,7 +523,6 @@ export function ProjectSpaceTaskDrawer({ snapshot, branch, run, onClose,cover,no
     resultSession.dispatchPhase!=='unknown' && !resultSession.runtime?.disconnected;
   const teamResult=team && currentRelayReply(snapshot,task.id);
   const pendingTeam=team && (!team.merge || collecting) && !task.manualClosure && !task.completion;
-  const planTrigger=useRef<HTMLButtonElement>(null);
   const mayPlan=(available.size>1 || !!plan) && !item && !team && !!runtime.runParallelTask && !needsSplitReview(snapshot,task) &&
     taskExecutionAction(snapshot,branch)?.kind==='start' && !parallelTaskIssue(snapshot,task,true);
   const editPlan=mayPlan && plan;
@@ -522,11 +532,17 @@ export function ProjectSpaceTaskDrawer({ snapshot, branch, run, onClose,cover,no
   };
   const closePlan=()=>{
     setPlan(undefined);
-    requestAnimationFrame(()=>planTrigger.current?.focus());
+    requestAnimationFrame(()=>dialog.current?.querySelector<HTMLButtonElement>('.qps-agent-trigger')?.focus());
   };
   const planning=planningTask(snapshot,task.id,item?.id), deadline=planning.end;
   const handoff=!team && taskHandoffAction(snapshot,branch);
   const canTransfer=handoff && row.session && row.session.status!=='running' && Array.from(available.keys()).some(id=>id!==row.session!.agentId);
+  const predecessor=row.session?.runtime?.predecessorSessionId;
+  const tookOver=!team && row.session?.runtime?.automaticHandoff && row.session.dispatchPhase==='acknowledged' &&
+    predecessor && snapshot.sessions[predecessor]?.runtime?.handedOffTo===row.session.id && snapshot.sessions[predecessor].agentId;
+  const transferIssue=task.routing?.pause?.sessionId===row.session?.id && task.routing?.pause?.message;
+  const takingOver=canTransfer && !transferIssue && quotaExhausted(row.session) && task.routing?.pool.length &&
+    !task.routing.handoffDisabled && !row.session?.runtime?.disconnected && ['failed','paused'].includes(row.session?.status??'');
   const switchTo=async(target:string)=>{
     if (!handoff || executing || !runtime.handoffSession) return;
     setExecuting(true);
@@ -617,13 +633,13 @@ export function ProjectSpaceTaskDrawer({ snapshot, branch, run, onClose,cover,no
         {(!pendingTeam||collecting) && !teamResult && !isDiscarded(task.manualClosure) && <TaskExecutionButton key={branch.key} snapshot={snapshot} branch={branch} agentChoice={selectedAgent} onExecuting={setExecuting} clearAgentChoice={()=>setAgentChoice('')} onSetup={setup}/>}
       </div>
       {(!team || moreTaskControls) && <div className="qps-task-facts qd-header-controls">{!team && <TaskStatus branch={branch}/>}{!team && <TaskAgentPicker key={branch.key} snapshot={snapshot} branch={branch} value={selectedAgent}
-        busy={executing} select={next=>{setAgentChoice(next);setSetupMessage('');}}/>}
-        {mayPlan && <button ref={planTrigger} type="button" disabled={executing} aria-haspopup="dialog"
-          onClick={()=>{
-            setSetupMessage('');
-            setPlan(newParallelPlan(available,selectedAgent || executionAgent(snapshot,branch) || defaultId));
-            requestAnimationFrame(()=>dialog.current?.querySelector<HTMLElement>('.qd-parallel-edit .qf-agent')?.focus({preventScroll:true}));
-          }}><Icon name="merge" size={14}/>并行分工</button>}
+        busy={executing} select={next=>{setAgentChoice(next);setSetupMessage('');}}
+        edit={mayPlan?()=>{
+          const lead=selectedAgent || executionAgent(snapshot,branch) || defaultId;
+          setSetupMessage('');
+          setPlan(suggestedPlan(available,lead,taskObjective(task))??newParallelPlan(available,lead));
+          requestAnimationFrame(()=>dialog.current?.querySelector<HTMLElement>('.qd-parallel-edit .qf-agent')?.focus({preventScroll:true}));
+        }:undefined}/>}
         <button type="button" aria-label={'编辑排期：'+branch.title} onClick={()=>setEditingPlan(true)}>
           <Icon name="calendar" size={13}/>{deadline ? deadline+' 截止' : '排期'}
         </button>
@@ -651,11 +667,17 @@ export function ProjectSpaceTaskDrawer({ snapshot, branch, run, onClose,cover,no
       <ul>{pendingReview.unresolved.map((item,i)=><li key={i}>{plainDeliveryIssue(item)}</li>)}</ul>
       {publicResearchStatus(snapshot,pendingReview) && <p>{publicResearchStatus(snapshot,pendingReview)}</p>}
     </details>}
-    {canTransfer && row.session && !hasRequest && <section className="qf-takeover">
+    {tookOver && !transferIssue && !task.manualClosure && !task.completion && !row.session?.failure && active===0 &&
+      <p className="qf-transfer-receipt" role="status"><Icon name="merge" size={14}/>
+        {snapshot.agents.find(a=>a.id===tookOver)?.name||tookOver} 额度用完，{snapshot.agents.find(a=>a.id===row.session?.agentId)?.name||'Agent'} 已自动接手
+      </p>}
+    {!!takingOver && !hasRequest && <p className="qps-task-issue" role="status">额度已用完，正在核对进度并寻找可接手的 Agent…</p>}
+    {canTransfer && !takingOver && row.session && !hasRequest && <section className="qf-takeover">
       <div><strong>{snapshot.agents.find(a=>a.id===row.session!.agentId)?.name||'Agent'} {quotaExhausted(row.session)?'额度已用完':'已中断'}</strong>
-        <p>接手时会带上原任务、公开进展和项目记忆。</p></div>
+        <p>{transferIssue||'接手时会带上原任务、公开进展和项目记忆。'}</p></div>
       <TaskHandoff agents={available} busy={executing} session={row.session} transfer={id=>void switchTo(id)}/>
     </section>}
+    {!canTransfer && transferIssue && !pendingTeam && <p role="status" className="qps-task-issue">{transferIssue}</p>}
     {!canTransfer && !pendingTeam && needsAttention && !pendingReview && !hasRequest && (active!==3 || rejectedEvidence) && <section className="qps-task-issue" role="status" aria-label="任务遇阻提示">
       <strong>{rejectedEvidence?'成果未入库':'任务需要处理'}</strong>
       <p>{issue && plainDeliveryIssue(rejectedEvidence ? issue.replace(/^成果未入库[：:]\s*/,'') : issue)}</p>
@@ -690,7 +712,7 @@ export function ProjectSpaceTaskDrawer({ snapshot, branch, run, onClose,cover,no
         </div>
       </article>}
     </div>
-    {active===0 && !pendingTeam && <HtmlAnnotationScope scope={composerScope} source={replySource && {sessionId:replySource.sessionId,runId:replySource.runId}}><ProjectSpaceTaskComposer key={branch.key} branch={branch} ask={ask} pendingAgentChange={!!selectedAgent || executing} onSetup={message=>{
+    {active===0 && !pendingTeam && <HtmlAnnotationScope scope={composerScope} source={replySource && {sessionId:replySource.sessionId,runId:replySource.runId}}><ProjectSpaceTaskComposer key={branch.key} branch={branch} ask={ask} selectedAgent={mayPlan ? selectedAgent : undefined} pendingAgentChange={!!selectedAgent && !mayPlan || executing} onSetup={message=>{
       const part=briefSetupPart(message);
       if (part) setup(message,part);
     }}/></HtmlAnnotationScope>}

@@ -21,7 +21,8 @@ export function createAgentApprovalSettings(store) {
   const get = tool => selected(tool) ?? 'manual';
   return {
     get, selected,
-    list: () => Array.from(adapters, ([tool, modes]) => ({ tool, mode: get(tool), supportedModes: [...modes] })),
+    list: () => Array.from(adapters, ([tool, modes]) => ({ tool, mode: get(tool), supportedModes: [...modes],
+      ...(tool === 'codex' && selected(tool) === undefined ? {inheritsSource: true} : {}) })),
     set(tool, mode) {
       if (!adapters.get(tool)?.includes(mode)) throw new Error('这个 Agent 不支持所选的工具授权方式。');
       store.write(storeKey(tool), mode);

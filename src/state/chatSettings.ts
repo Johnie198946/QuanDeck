@@ -53,7 +53,7 @@ export async function readSettings({host,snap:before,api}:Context,sections:Setti
     check('permissions',async()=>{
       const rows=await host?.getAgentApprovalSettings?.();
       const labels={ai:'AI 决策',full:'完全放开',manual:'人工逐次审批'};
-      if(rows?.length)details.permissions=rows.map(r=>r.tool+' '+labels[r.mode]).join('，')+'。'+details.permissions;
+      if(rows?.length)details.permissions=rows.map(r=>r.tool+' '+(r.inheritsSource?'对话沿用源端设置':labels[r.mode])).join('，')+'。'+details.permissions;
     }),
     check('data',async()=>{
       const s=await host?.storageFootprint?.();

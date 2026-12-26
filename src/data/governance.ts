@@ -80,17 +80,40 @@ export function revokeArtifactGrant(c: CollaborationState, actor: string, grantI
   if (!grant) deny('NOT_FOUND', '授权不存在');
   grant.version++; grant.revokedAt = new Date().toISOString();
 }
+/** Use the same revision, integrity and source checks in the picker and at commit time. */
+function approvedVersions(c: CollaborationState) {
+  const artifacts = new Map(c.artifacts.map(item => [item.id, item]));
+  const verified = new Map<string, boolean>();
+  const visiting = new Set<string>();
+  function fresh(id: string): boolean {
+    if (verified.has(id)) return verified.get(id)!;
+    const value = artifacts.get(id);
+    if (!value || visiting.has(id)) return false;
+    visiting.add(id);
+    const valid = !['stale', 'unknown'].includes(c.freshness[id]) &&
+      (!value.expiresAt || Date.parse(value.expiresAt) > Date.now()) &&
+      hashText(value.body) === value.hash && value.sourceIds.every(fresh);
+    visiting.delete(id);
+    verified.set(id, valid);
+    return valid;
+  }
+  return (id: string) => {
+    const artifact = artifacts.get(id);
+    if (!artifact || artifact.legacy) return;
+    const task = c.tasks[artifact.key];
+    if (task && !task.archived && !task.requiresRevalidation && task.status === 'done' &&
+        task.acceptedArtifactId === id && fresh(id)) return artifact;
+  };
+}
+export function grantableArtifacts(source: Snapshot) {
+  if (!source.collaboration || source.project.deletedAt) return [];
+  const approved = approvedVersions(source.collaboration);
+  return source.collaboration.artifacts.filter(item => approved(item.id) === item);
+}
 function approvedArtifact(source: Snapshot, artifactId: string) {
   if (source.project.deletedAt) deny('FORBIDDEN', '来源项目已删除');
-  const c = source.collaboration!, artifact = c.artifacts.find(a => a.id === artifactId);
-  const fresh = (id: string, seen = new Set<string>()): boolean => {
-    const value = c.artifacts.find(a => a.id === id);
-    if (!value || seen.has(id) || ['stale', 'unknown'].includes(c.freshness[id]) || hashText(value.body) !== value.hash || (value.expiresAt && Date.parse(value.expiresAt) <= Date.now())) return false;
-    return value.sourceIds.every(parent => fresh(parent, new Set([...seen, id])));
-  };
-  if (!artifact || artifact.legacy || !fresh(artifact.id)) deny('SOURCE_UNAVAILABLE', '成果不存在、完整性有误、已过期或未验收');
-  const task = c.tasks[artifact.key];
-  if (!task || task.archived || task.requiresRevalidation || task.status !== 'done' || task.acceptedArtifactId !== artifact.id) deny('SOURCE_UNAVAILABLE', '只能授权当前已验收且有效的成果版本');
+  const artifact = approvedVersions(source.collaboration!)(artifactId);
+  if (!artifact) deny('SOURCE_UNAVAILABLE', '只能授权当前已验收、来源有效且完整的成果版本');
   return artifact;
 }
 function liveRun(target: Snapshot, runId: string) {

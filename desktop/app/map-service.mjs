@@ -40,7 +40,10 @@ export function registerMapService(handle, {
   const saveGoogleKey = key => changeMapSettings(async () => {
     await mapsKey.save(key);
     await googleMapsPilot.close();
-    await mapsKey.authorizeAutomatic();
+    // Saving the encrypted key and granting automatic access are separate operations.
+    // If macOS denies the second one, report the saved key and let Settings offer retry.
+    try { await mapsKey.authorizeAutomatic(); }
+    catch { return {configured:configured(), automatic:false}; }
     return mapStatus();
   });
   handle('google-maps-save', saveGoogleKey);

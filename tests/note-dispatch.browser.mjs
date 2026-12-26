@@ -55,7 +55,7 @@ async function openNote(page, {withProject = true, profileKind, projectName = '�
   },{body,method,feature,numberedRequest,extraSelection:process.env.QUANDECK_UI_NOTE_SELECTION});
   await installNoteBridge(page,{withProject,profileKind,projectName});
   await page.goto(origin);
-  await page.getByRole('button',{name:'帮你记',exact:true}).click({timeout:6500}).catch(async e=>{throw Error((await page.locator('body').innerText()) + ' ' + errors.join(';') + ' '+e.message);});
+  await page.getByRole('navigation',{name:'主导航'}).getByRole('button',{name:'帮你记',exact:true}).click({timeout:15000}).catch(async e=>{throw Error((await page.locator('body').innerText()) + ' ' + errors.join(';') + ' '+e.message);});
   const editor=page.getByRole('textbox',{name:'笔记正文'});
   if (!await editor.getByText(next,{exact:true}).isVisible()) await page.getByRole('button',{name:/关西路线研讨/}).first().click();
   await editor.getByText(next,{exact:true}).waitFor();

@@ -85,7 +85,7 @@ export function PendingPermissions({ focusRunId }: { focusRunId?: string }) {
   }, [host]);
   useEffect(() => {
     if (!native) return;
-    const stop = host?.onRunEvent(() => { void refresh(); });
+    const stop = host?.onRunEvent?.(() => { void refresh(); });
     void refresh();
     return () => { ++sequence.current; stop?.(); };
   }, [host, native, refresh]);

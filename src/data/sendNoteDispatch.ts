@@ -9,6 +9,7 @@ import { instant } from './timeline';
 type Source = Pick<WorkdeckDataSource, 'createTaskWithAttachments' | 'listProjects'> & Partial<Pick<RuntimeCommands, 'dispatchProjectTask' | 'setTaskSourceDirectory' | 'runParallelTask'> & Pick<WorkdeckDataSource,'retryDispatch'>>;
 interface Input {
   parallel?:ParallelPlan;
+  mode?:import('./taskRouting').DispatchMode;
   retry?: boolean;
   reference?: string;
   attachments?: OutputAttachment[];
@@ -19,7 +20,7 @@ interface Input {
 }
 
 /** Persist the source and claim before invoking the same project-scoped agent command used in 帮你管. */
-export async function sendNoteDispatch(api: Source, {projectId, text, origin, retry, attachments = [], sourceDirectory,reference,parallel}: Input) {
+export async function sendNoteDispatch(api: Source, {projectId, text, origin, retry, attachments = [], sourceDirectory,reference,parallel,mode}: Input) {
   if (parallel) {
     parallel=validateParallelPlan(parallel);
     if (!api.runParallelTask || origin.schedule || origin.continuation || origin.analyzeOnArrival ||
@@ -82,11 +83,12 @@ export async function sendNoteDispatch(api: Source, {projectId, text, origin, re
       return {...claimed,...result,retryable:!result.ok && !result.groupId,message:result.message || '请在任务内核对各路进展。'};
     }
     if (origin.analyzeOnArrival && !origin.schedule) return {...claimed,message:'已创建任务并开始前期分析。'};
-    const sent = reference
+    const sent = mode ? await api.dispatchProjectTask!(projectId,taskId,agentId,undefined,false,reference,mode)
+      : reference
       ? await api.dispatchProjectTask!(projectId,taskId,agentId,undefined,false,reference)
       : await api.dispatchProjectTask!(projectId, taskId, agentId);
     const message = [claimed.dispatchMode === 'split' ? claimed.message : '', sent.ok ? (sent.message || '已派发给 Agent。') : '任务已保存。' + (sent.message || '连接失败，可在任务中重试。')].filter(Boolean).join(' ');
-    return {...claimed, ...sent, retryable: !sent.ok && await mayRetry(), message};
+    return {...claimed, ...sent, retryable: !sent.ok && !sent.groupId && await mayRetry(), message};
   } catch (error) {
     return {...claimed,ok:false,message:'任务已保存，请在任务中查看派发状态。' + (error instanceof Error ? error.message : '')};
   }

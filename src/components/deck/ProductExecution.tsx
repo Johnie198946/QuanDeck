@@ -136,7 +136,7 @@ export function ProductDispatchDock({ onManage }: { onManage?: () => void } = {}
       } else {
         const runtime = api as typeof api & Partial<RuntimeCommands>;
         const result = api.mode === 'live' && 'dispatchProjectTask' in runtime && typeof runtime.dispatchProjectTask === 'function'
-          ? await runtime.dispatchProjectTask(snap.project.id,task.id,id,item?.id)
+          ? await runtime.dispatchProjectTask(snap.project.id,task.id,id,item?.id,false,undefined,'single')
           : item ? await api.dispatchWork(task.id,item.id,id) : await api.dispatch(task.id,id);
         if (!result.ok) { setError(result.message || '未能发送，请检查连接后重试。'); return; }
         toast(result.message || '任务已发送');

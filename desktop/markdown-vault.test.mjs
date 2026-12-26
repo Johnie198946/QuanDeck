@@ -107,3 +107,21 @@ test('vault previews recheck a changed stamp without dropping a valid first matc
   await writeFile(file,'Archived 2.0');
   assert.deepEqual(await vault.preview('Orchid'),[]);
 });
+
+test('manual vault preview finds short literal queries without widening Agent retrieval',async t=>{
+  const {root,vault}=await fixture(t);
+  await writeFile(path.join(root,'行程.md'),'在山脚集合，带齐装备。编号 307。任务。');
+  await writeFile(path.join(root,'.hidden.md'),'山脚集合的隐藏资料');
+  await vault.connect(root,false);
+  for(const key of ['山脚','脚',' 307 ','任务','行程']){
+    const result=await vault.preview(key);
+    assert.deepEqual(result.map(r=>r.file),['行程.md']);
+    assert.match(result[0].text,/带齐装备/);
+  }
+  assert.deepEqual(await vault.preview('  '),[]);
+  assert.deepEqual(await vault.preview('山顶'),[]);
+  assert.equal(await vault.context('山脚'),'');
+  assert.match(await vault.context('山脚集合'),/带齐装备/);
+  await vault.disconnect();
+  assert.deepEqual(await vault.preview('山脚'),[]);
+});

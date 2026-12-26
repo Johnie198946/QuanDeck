@@ -299,16 +299,16 @@ function StudioContent({note,library,back,formatting,openNote,tripSources,tripRe
         {!travel&&<button type="button" disabled={!!job} className="qds-text qnc-arrange" title="拆分多项任务，安排分工和时间" onClick={()=>manage(initial||note.title||studio.seed)}>
           <Icon name="check-square" size={14}/>安排工作</button>}
         {!travel&&<PrepareTask arrange={setArrangement} disabled={!!job} flush={format?formatting.flush:async()=>note}/>}
-        {!travel&&<DocumentImpact check={side.check}/>}
+        {!travel&&<DocumentImpact check={side.check} editing={side.editing}/>}
         <span className="qds-state"><Icon name="check" size={13}/>{job?'已保存提问':'已存本机'}</span>
         {travel&&<TripInbox anchors={tripReceipts} open={formatting.openReceipt}/>}
-        <button type="button" className="qds-icon" title="成稿记录" aria-label="成稿记录" onClick={()=>history(true)}><Mark name="history" size={17}/></button>
-        <button className="qds-icon" type="button" aria-label="导出笔记" title="导出笔记" onClick={()=>saveAs(true)}><Mark name="download" size={17}/></button>
         <button className="qds-icon" type="button" onClick={()=>expand(!focus)} aria-pressed={focus}
           aria-label={focus?'退出专注':'专注'} title={focus?'退出专注':'专注'}><Icon name={focus?'contract':'expand'} size={17}/></button>
         <Choices name="更多" button="qds-icon" noteTools={!travel&&side.editing?side.options:undefined} trigger={<Mark name="more" size={17}/>} options={[
           ...travel?[{icon:'map-pin' as const,name:'调整旅行条件',run:()=>configure(true)}]:[],
           ...(travel&&!completed&&!studio.generated?[]:[{icon:'pencil' as const,name:'编辑正文',run:openEdit}]),
+          {icon:'clock',name:'成稿记录',run:()=>history(true)},
+          {icon:'box',name:'导出笔记',run:()=>saveAs(true)},
           {icon:'link',name:'来源与素材',run:()=>go('sources')},
           {icon:'message',name:travel?folded?'一起梳理':'收起对话':folded?'展开批注与对话':'收起侧栏',run:toggleChat}
         ]}/>

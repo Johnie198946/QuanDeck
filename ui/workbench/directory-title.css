@@ -30,7 +30,7 @@ html[data-workbench=desktop] .qd-product-shell .qr-library-page .qr-card-media .
 .qdir-tools .qd-directory-search {width:clamp(140px,21vw,245px);min-height:34px;box-sizing:border-box;}
 .qdir-tools .qd-directory-search input {width:100%;min-width:0;}
 html[data-workbench=desktop] .qd-product-shell :is(.qh-schedule-heading,.qr-report-page,.qspace-short) h1,
-html[data-workbench=desktop] :is(.qd-settings-dialog-header h1,.qd-settings-page-title) {
+html[data-workbench=desktop] .qd-settings-page-title {
   font-family:var(--font-sans,system-ui);
   font-size:var(--qd-directory-title-size);
   font-weight:var(--qd-directory-title-weight);

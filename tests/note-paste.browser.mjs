@@ -184,8 +184,8 @@ try{
   await paper.locator('.qn-share').nth(1).waitFor();
   const inserted=(await notes())[0];
   assert.match(inserted.body,/前半段\n\n.*example\.org.*\n\n后半段/u);assert.ok(!inserted.body.includes('选中'));
-  await button('撤销').click();await paper.getByText('前半段选中后半段',{exact:true}).waitFor();
-  await button('重做').click();await paper.getByText('后半段',{exact:true}).waitFor();
+  await button('更多操作').click();await button('撤销').click();await paper.getByText('前半段选中后半段',{exact:true}).waitFor();
+  await button('更多操作').click();await button('重做').click();await paper.getByText('后半段',{exact:true}).waitFor();
   await select(tail);await paste(tail,{count:1});
   await paper.locator('.qn-media-image').nth(1).waitFor();
   await imageReady(paper.locator('.qn-media-image').last().locator('img'));

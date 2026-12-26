@@ -140,3 +140,29 @@ test('published rail alignment respects service, coverage and direction',()=>{
   assert.ok(forward.length>20);assert.deepEqual(kyotoRailAlignment(b,a,'京阪本线'),[...forward].reverse());
   assert.deepEqual(kyotoRailAlignment(a,b,'叡山电铁'),[]);assert.deepEqual(kyotoRailAlignment([0,0],b,'京阪本线'),[]);
 });
+
+test('settings distinguish a system-provided illustration key from the one the user can clear', async t => {
+  const profileDir=mkdtempSync(join(tmpdir(),'qd-art-settings-'));
+  const previous=process.env.QUANDECK_ATLAS_OPENAI_KEY;
+  const handlers=new Map();
+  delete process.env.QUANDECK_ATLAS_OPENAI_KEY;
+  t.after(()=>{
+    if(previous===undefined)delete process.env.QUANDECK_ATLAS_OPENAI_KEY;
+    else process.env.QUANDECK_ATLAS_OPENAI_KEY=previous;
+    rmSync(profileDir,{recursive:true,force:true});
+  });
+  registerRouteArtService((name,handler)=>handlers.set(name,handler),{profileDir,safeStorage:{
+    isAsyncEncryptionAvailable:async()=>true,
+    encryptStringAsync:async value=>Buffer.from(value).reverse()
+  }});
+  const status=handlers.get('route-art-status'),configure=handlers.get('route-art-configure');
+  assert.deepEqual(status(),{enabled:false,external:false,stored:false});
+  await assert.rejects(configure(' '.repeat(260)));
+  assert.deepEqual(await configure('synthetic-illustration'),{enabled:true,external:false,stored:true});
+  await assert.rejects(configure(undefined));
+  process.env.QUANDECK_ATLAS_OPENAI_KEY='fixture-from-environment';
+  assert.deepEqual(status(),{enabled:true,external:true,stored:true});
+  assert.deepEqual(await configure(''),{enabled:true,external:true,stored:false});
+  delete process.env.QUANDECK_ATLAS_OPENAI_KEY;
+  assert.deepEqual(status(),{enabled:false,external:false,stored:false});
+});

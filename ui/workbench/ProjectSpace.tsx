@@ -218,7 +218,7 @@ export function ProjectSpace({snapshot,requested,initialSubproject,reminders,onH
           <ProjectSpaceGuide onOpenNote={onOpenNote} canOrganize hasDocuments={hasDocuments} template={template} snapshot={snapshot} onOpenWorkflow={openTask}
             onPlan={()=>choose('overview')} onShowPanel={()=>setFocus(false)} onOpenMaterial={id=>choose('collection',id)}/>
         </Activity>}
-        {creating&&<HomeTaskDialog projects={projects} initialProject={project.id} projectLocked onCreated={openTask} onClose={()=>setCreating(false)}/>}
+        {creating&&<HomeTaskDialog projects={projects} initialProject={project.id} projectLocked onCreated={taskId=>openTask(taskId)} onClose={()=>setCreating(false)}/>}
         {target&&snapshot.tasks[target.taskId]&&<LinkedTaskDialog key={JSON.stringify(target)} cover={cover} projects={projects}
           target={{projectId:project.id,...target}} onAttention={onHandleReminder} onOpenNote={onOpenNote} initialTab={0}
           onClose={()=>selectTask(undefined)}/>}

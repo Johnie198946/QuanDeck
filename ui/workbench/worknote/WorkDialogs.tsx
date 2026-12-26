@@ -20,10 +20,10 @@ import type {Note,WorkLink} from './model';
 type DialogProps={
  openTask?:(project:string,task:string)=>void;
  receipt?:string;dialog?:DialogType;n:Note;close:()=>void;open:(m:DialogType)=>void;links:WorkLink[];go:(id:string)=>void;
- roll:(redo:boolean)=>void;withdraw:(tasks:boolean)=>void;saved:KnowledgeNote;format:()=>void;
+ organize?:()=>void;roll:(redo:boolean)=>void;withdraw:(tasks:boolean)=>void;saved:KnowledgeNote;format:()=>void;
  retry:(id:string)=>void;cancelDelivery:(id:string)=>void;suggest:(s:Omit<ProgressDraft,'text'>)=>void;
 };
-export function WorkDialogs({dialog,receipt,openTask,n,close,open,links,go,roll,withdraw,saved,format,retry,cancelDelivery,suggest}:DialogProps){
+export function WorkDialogs({dialog,organize,receipt,openTask,n,close,open,links,go,roll,withdraw,saved,format,retry,cancelDelivery,suggest}:DialogProps){
  const {toast}=useWorkdeck();
  const side=useSidebar();
  const [all,show]=useState(false);
@@ -109,10 +109,14 @@ export function WorkDialogs({dialog,receipt,openTask,n,close,open,links,go,roll,
    </Modal>
  }
  if(dialog==='more')return <Modal title="笔记操作" onClose={close}>
-  <div className="tree">
-   <button onClick={()=>open('project')}><I n="folder"/>项目与参考资料</button>
+  <div className="tree noteMore">
+   {organize&&<button disabled={n.locked||side?.check.busy} onClick={organize}><I n="ask-ai"/>整理成</button>}
+   <button onClick={()=>open('history')}><I n="history"/>版本记录</button>
+   {!side?.editing&&!!(n.undo.length||n.redo.length)&&<div className="line">
+     <button disabled={!n.undo.length||n.locked} onClick={()=>{close();roll(false)}}><I n="undo2"/>撤销</button>
+     <button disabled={!n.redo.length||n.locked} onClick={()=>{close();roll(true)}}><I n="redo"/>重做</button>
+   </div>}
    <button onClick={()=>open('attachment')}><I n="attachment"/>添加素材</button>
-   <button onClick={()=>open('tasks')}><I n="check-square"/>项目任务与进展</button>
    <button onClick={format}><I n="pencil"/>正文排版与附件</button>
    <button onClick={async()=>{try{await navigator.clipboard.writeText(n.paper.title+'\n\n'+readableDocument(paperText(n.paper.blocks)));toast('已复制正文');close()}catch{toast('复制失败，请重新选择需要复制的内容。','error')}}}><I n="copy"/>复制正文</button>
    {saved.studio?.clips.map(c=><button key={c.id} onClick={()=>void editStudio(n.id,(_,s)=>{s.clips=s.clips.filter(v=>v.id!==c.id)}).catch(e=>toast(e.message,'error'))}><I n="close"/>移除素材 · {c.title}</button>)}

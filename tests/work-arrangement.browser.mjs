@@ -16,6 +16,77 @@ const shot=async name=>{
 };
 const button=(name,area=page)=>area.getByRole('button',{name,exact:typeof name==='string'});
 const dialog=name=>page.getByRole('dialog',{name,exact:true});
+// Count only the always-visible controls, never task rows, document content or open menus.
+async function checkControls(limit){
+  const host=page.locator('.qd-writing.app');
+  assert.equal(await host.locator('.projectName:visible').count(),1);
+  const count=await host.locator('.top button:visible, .paperArea>.bar button:visible').count();
+  assert.ok(count<=limit,'unexpected extra action in the writing header: '+count);
+  assert.equal(await button('整理成',host).count(),0);
+}
+async function checkNoteMenus(){
+  const info=page.getByLabel('起草前的分工');
+  await info.getByText('林青 · 研发案例',{exact:true}).waitFor();
+  assert.equal(await info.locator('li').count(),3);
+  await checkControls(12);
+  const body=page.getByLabel('正文段落 1',{exact:true});
+  await body.press('/');
+  const insert=button('插入 · 添加组件');
+  const menu=dialog('插入 · 添加组件');
+  await button('一句话成卡',menu).waitFor();
+  await page.keyboard.press('End');
+  assert.ok(await button('画流程图',menu).evaluate(el=>el===document.activeElement));
+  await page.keyboard.press('Escape');
+  assert.ok(await insert.evaluate(el=>el===document.activeElement));
+  await body.press('Alt+F10');
+  assert.ok(await insert.evaluate(el=>el===document.activeElement));
+  await button('更多操作').click();
+  const more=dialog('笔记操作');
+  for(const name of ['整理成','版本记录'])await button(name,more).waitFor();
+  assert.equal(await button('检查影响',more).count(),0);
+  await button('版本记录',more).click();
+  await dialog('版本记录').waitFor();
+  await page.keyboard.press('Escape');
+  await button('材料进度 · 准备材料').click();
+  const stage=dialog('材料进度 · 准备材料');
+  assert.match(await stage.innerText(),/用五分钟讲完/);
+  await page.keyboard.press('Escape');
+  assert.equal(await body.innerText(),'');
+}
+async function checkWritingWidths(){
+  for(const width of [1180,1040,981,940,860,801,768,500,390,360,320]){
+    await page.setViewportSize({width,height:730});
+    const header=page.locator('.qd-writing.app>.work>.top');
+    await page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));
+    const issues=await header.evaluate(el=>[el,document.querySelector('.paperArea>.bar')].flatMap(row=>{
+      if(!row||!row.offsetWidth)return ['missing'];
+      const b=row.getBoundingClientRect();
+      return [...row.querySelectorAll('button')].filter(x=>x.offsetWidth).filter(x=>{
+        const r=x.getBoundingClientRect();
+        return r.x<0||r.right>innerWidth+1||r.top<b.top-1||r.bottom>b.bottom+1||
+          !x.contains(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2));
+      }).map(x=>x.getAttribute('aria-label')||x.textContent);
+    }));
+    assert.deepEqual(issues,[],width+'px header');
+    if(width<=390){
+      const firstRow=await header.evaluate(el=>[...el.querySelectorAll('button')].filter(button=>
+        button.offsetWidth&&!button.closest('.qd-production')).map(button=>button.getBoundingClientRect().top));
+      assert.ok(Math.max(...firstRow)-Math.min(...firstRow)<8,width+'px tools must not create an extra row');
+    }
+    if(width===320||width===801){
+      for(const name of ['任务与日程','材料进度 · 修改文案','插入 · 添加组件']){
+        await button(name).click();
+        const panel=dialog(name);
+        await panel.waitFor();
+        const box=await panel.boundingBox();
+        assert.ok(box.x>=0&&box.x+box.width<=width+1&&box.y+box.height<=730);
+        await page.keyboard.press('Escape');
+        await panel.waitFor({state:'hidden'});
+      }
+    }
+  }
+  await page.setViewportSize({width:1440,height:925});
+}
 const notes=()=>page.evaluate(k=>JSON.parse(localStorage.getItem(k))?.notes||[],key);
 const sent=()=>page.evaluate(()=>window.sent);
 const home=page.locator('.qds-start.compact'),input=home.getByLabel('写下想法',{exact:true});
@@ -118,11 +189,14 @@ try{
   await updates.getByText('我跟进',{exact:true}).waitFor();
   assert.equal(await updates.getByText('我负责',{exact:true}).count(),0,'colleague contributions are followed up locally');
   assert.equal((await sent()).length,0);
+  await button('任务与日程').click();
   await button(/查看工作分工/).click();
   await dialog('分工与日程').getByText(/林青/).first().waitFor();
   await shot('status');
   await page.keyboard.press('Escape');
+  await checkNoteMenus();
   const before=(await notes())[0];
+  assert.equal(before.body,'');assert.equal((await sent()).length,0);
   await button('起草文案').click();
   await page.getByText('已受理，等待回复',{exact:true}).first().waitFor();
   await button(/^补进展 · 整体进展/).waitFor();
@@ -180,8 +254,15 @@ try{
   await page.locator('.qds-process summary').first().click();
   assert.equal(requests[0].work.action,'briefing');assert.equal(requests[0].question,prompt);
   assert.match(requests[0].context,/五分钟/);assert.match(requests[0].context,/周然/);
+  assert.equal(await button('查看建议').count(),0,'the suggestion is already in view');
+  await button('材料进度 · 核对建议').click();
+  await button('定位建议').click();
   await shot('copy');
   await button('采用整篇初稿').click();
+  await button('确认文案并预览').waitFor();
+  assert.equal(await page.getByLabel('起草前的分工').count(),0);
+  await checkControls(15);
+  await checkWritingWidths();
   await button('确认文案并预览').click();
   const proof=dialog('成品校对');
   const frame=proof.frameLocator('iframe.qd-html-document');
@@ -196,6 +277,7 @@ try{
   await proof.getByLabel('选段注释').fill('请改成联调已经开始');
   await button('加入回复',proof).click();
   await button('1 条批注',proof).click();
+  await page.mouse.move(10,10);
   await proof.getByText('请改成联调已经开始',{exact:true}).waitFor();
   await shot('annotations');
   await page.keyboard.press('Escape');
@@ -214,6 +296,7 @@ try{
   assert.equal(returned.body,waitingForEdit.body);
   await button('查看新回复').click();
   await button('应用 1 处修改').waitFor();
+  await button('任务与日程').click();
   await button(/查看工作分工/).click();
   await panel.locator('.qd-tracking-task').filter({hasText:'林青'}).getByText(/演示设备的数量/).waitFor();
   await page.keyboard.press('Escape');
@@ -224,7 +307,9 @@ try{
   await button('确认文案并预览').click();
   await frame.getByText('联调已经开始，发布日期待定。',{exact:true}).waitFor();
   await button('确认成品并归档').click();
-  await button('归档 1').waitFor();
+  const finished=button('材料进度 · 已归档');
+  await finished.waitFor();
+  await checkControls(14);
   await shot('finished');
   const file=await page.evaluate(()=>window.copies[0]);
   assert.match(file.text,/联调已经开始/);
@@ -238,6 +323,9 @@ try{
   assert.equal(exported[0].text,file.text);
   assert.equal(exported[0].title+'.'+exported[0].format,file.name);
   assert.equal(work.production.feedback.length,1);
+  await finished.click();
+  await button('归档 1').waitFor();
+  await shot('history-menu');
   await button('批注记录').click();
   await dialog('成品批注记录').getByText(/请改成联调已经开始/).waitFor();
   await page.keyboard.press('Escape');
@@ -248,8 +336,10 @@ try{
   assert.equal(await archive.getByText('标记选段').count(),0);
   await page.keyboard.press('Escape');
   assert.equal((await sent()).length,2);
+  await finished.click();
   await button('继续修改').click();
-  await button('需求').click();
+  await button('材料进度 · 修改文案').click();
+  await button('修改需求').click();
   const details=dialog('材料需求');
   await details.getByLabel('最终格式').selectOption('md');
   await button('保存需求',details).click();
@@ -257,7 +347,9 @@ try{
   await proof.getByText('Markdown · 成品校对',{exact:true}).waitFor();
   await frame.getByText(/联调已经开始/).waitFor();
   await button('确认成品并归档').click();
+  await finished.click();
   await button('归档 2').waitFor();
+  await page.keyboard.press('Escape');
   await button('查看成品').click();
   await archive.frameLocator('iframe.qd-html-document').getByText(/联调已经开始/).waitFor();
   await page.keyboard.press('Escape');

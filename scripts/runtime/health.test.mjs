@@ -14,6 +14,15 @@ const wait = async condition => { for (let i=0; i<100; i++) { if (condition()) r
 const ok = id => ({ connectionId:id, canStart:true });
 const bad = id => ({ connectionId:id, canStart:false, issue:{title:'找不到 Agent 程序',message:'找不到 Agent 程序'} });
 
+test('quota detection separates exhausted accounts from temporary limits and diagnostics',()=>{
+  for (const raw of ['Quota exceeded for requests per minute','429 rate limit on quota','超过每分钟请求配额'])
+    assert.equal(classifyIncident(raw).code,'rate_limit');
+  for (const raw of ['网络中断，读取额度失败','quota service timeout','not logged in, quota unavailable','账户额度即将用完'])
+    assert.notEqual(classifyIncident(raw).code,'quota');
+  for (const raw of ['You have exceeded your current quota.','可用额度不足','配额已耗尽','credit balance too low','usageLimitExceeded'])
+    assert.equal(classifyIncident(raw).code,'quota');
+});
+
 test('incident vocabulary is actionable without provider status codes or secrets', () => {
   for(const [error,code] of [['401 Unauthorized api_key=secret','login'],["You've hit your usage limit. Please try again later.",'quota'],[{code:'usage_limit_reached'},'quota'],[{codexErrorInfo:'usageLimitExceeded'},'quota'],['insufficient_quota 429','quota'],['429 too many requests','rate_limit'],['502 model unavailable','model'],[{code:'model_not_found'},'model'],[{message:'bad request',additionalDetails:'model is not supported'},'model'],['ECONNRESET','network'],['受理结果未知','unknown_acceptance']]) {
     const issue=classifyIncident(error); assert.equal(issue.code,code); assert.doesNotMatch(issue.message,/401|429|502|secret/);

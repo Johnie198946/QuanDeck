@@ -3,9 +3,13 @@ import type {Session, Snapshot} from './types';
 
 export function quotaExhausted(session?:Session) {
   const incident=session?.runtime?.incident;
-  if (incident?.status==='recovering') return false;
-  return (incident?.code==='quota' && incident.status==='open') ||
-    /(?:usage[ _-]?limit|insufficient_quota|quota exceeded|可用额度不足|额度(?:已)?(?:用完|耗尽|不足)|配额不足)/iu.test(session?.failure||'');
+  if (incident) return incident.code==='quota' && incident.kind==='failure' && incident.status==='open';
+  return quotaMessage(session?.failure||'');
+}
+
+export function quotaMessage(message:string){
+  if(/rate[ _-]?limit|too many requests|per (?:minute|second)|每(?:秒|分钟)|频率/iu.test(message))return false;
+  return /(?:usage[ _-]?limit[ _-]?(?:exceeded|reached)|(?:hit|reached|exceeded).{0,32}usage[ _-]?limit|insufficient_quota|quota (?:exceeded|exhausted)|可用额度不足|(?:额度|配额)(?:已)?(?:用完|用尽|耗尽|不足))/iu.test(message);
 }
 
 /** Follow only the public turns of this exact project, task and assignment. A new

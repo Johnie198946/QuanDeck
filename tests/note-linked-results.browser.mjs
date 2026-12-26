@@ -53,7 +53,7 @@ try {
   await page.getByRole('button',{name:'研究记录',exact:true}).click();
   const editor = page.getByRole('textbox',{name:'笔记正文'});
   const sidebar = page.locator('.qr-note-context');
-  const work = sidebar.getByRole('tab',{name:'工作',exact:true});
+  const work = page.getByRole('tab',{name:'批注与任务',exact:true});
   const followUp = '周末的入口也在北楼吗？';
   async function readTask() {
     return page.evaluate(({projectId,taskId,sessionId}) => {

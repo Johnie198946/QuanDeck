@@ -1,34 +1,46 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { desktopHost } from '../../integration/desktop';
 
 export function ExternalSelectionAccess() {
   const access = desktopHost()?.externalSelectionAccessibility;
   const [allowed, setAllowed] = useState<boolean>();
   const [error, setError] = useState(false);
+  const [prompted, setPrompted] = useState(false);
+  const [waiting, setWaiting] = useState(false);
+  const request = useRef(0);
+
+  async function check(prompt = false) {
+    if (!access) return;
+    const token = ++request.current;
+    if (prompt) setPrompted(true);
+    setWaiting(true);
+    try {
+      const value = await access(prompt);
+      if (token === request.current) { setAllowed(value); setError(false); }
+    } catch {
+      if (token === request.current) { setAllowed(undefined); setError(true); }
+    } finally {
+      if (token === request.current) setWaiting(false);
+    }
+  }
 
   useEffect(() => {
     if (!access) return;
-    let active = true;
-    const refresh = () => void access().then(value => {
-      if (active) { setAllowed(value); setError(false); }
-    }, () => {
-      if (active) setError(true);
-    });
+    const refresh = () => void check();
     refresh();
-    window.addEventListener('focus',refresh);
-    return () => { active = false; window.removeEventListener('focus',refresh); };
-  },[access]);
+    window.addEventListener('focus', refresh);
+    return () => { request.current++; window.removeEventListener('focus', refresh); };
+  }, [access]);
 
   if (!access) return null;
   return <div className="qd-setting-row">
     <div>
       <strong>端外选段收藏</strong>
-      <p>在「系统设置 → 隐私与安全性 → 辅助功能」开启 QuanDeck，选中文字后即可显示收藏按钮。</p>
-      <p role="status">{error ? '暂时无法读取权限状态' : allowed === undefined ? '正在检查辅助功能权限…' :
+      <p role={error ? 'alert' : 'status'}>{error ? '暂时无法读取权限状态' : allowed === undefined ? '正在检查辅助功能权限…' :
         allowed ? '辅助功能权限已开启' : '辅助功能权限未开启'}</p>
+      {allowed === false && <p>{prompted ? '如果没有弹窗，请手动在' : '在'}「系统设置 → 隐私与安全性 → 辅助功能」中开启 QuanDeck。</p>}
     </div>
-    {allowed !== true && <button type="button" className="qd-btn ghost" onClick={() => {
-      void access(true).then(value => { setAllowed(value); setError(false); }, () => setError(true));
-    }}>启用辅助功能</button>}
+    {allowed !== true && <button type="button" className="qd-btn ghost" disabled={waiting} onClick={() => void check(!error)}>
+      {error ? '重新检查' : '启用辅助功能'}</button>}
   </div>;
 }

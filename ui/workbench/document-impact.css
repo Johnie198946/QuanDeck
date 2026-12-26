@@ -1,9 +1,13 @@
+.qd-impact-slot {display:contents}
 .qds-work button.qd-impact-trigger {
   display:inline-flex;align-items:center;gap:6px;white-space:nowrap;flex:none;min-height:30px;
   color:var(--qr-ink);font:540 13px/1.5 var(--font-sans);background:transparent;
   border:0;padding:5px 9px;border-radius:8px;cursor:pointer
 }
-.qds-work button.qd-impact-trigger:enabled:hover {background:var(--qr-soft)}
+.qds-work button.qd-impact-trigger[data-quiet] {
+  width:32px;height:32px;padding:0;justify-content:center;color:var(--qr-muted)
+}
+.qds-work button.qd-impact-trigger:enabled:hover {background:var(--qr-soft);color:var(--qr-ink)}
 .qds-work button.qd-impact-trigger:disabled {color:var(--qr-muted);cursor:default}
 .qds-work .qd-impact-findings,.qds-work .qd-impact-stale {
   margin:8px 0 10px;font-size:13px;line-height:1.6;color:var(--qr-copy);overflow-wrap:anywhere
@@ -20,7 +24,10 @@
   max-width:100%;white-space:normal;overflow-wrap:anywhere
 }
 .qds-work .qd-impact-findings button:hover {text-decoration:underline}
-@media(max-width:900px){
-  .qds-work .qd-impact-trigger svg{display:none}
-  .qds-work button.qd-impact-trigger{padding-inline:5px}
+/* Keep the title and adjacent controls still as the indication changes.
+   Wide toolbars already have a flexible spacer. Compact ones use two rows. */
+@container qds (max-width:1120px){
+  .qd-impact-slot {display:flex;align-items:center;flex:0 0 68px}
+  .qds-work .qd-impact-trigger:not([data-quiet]) svg{display:none}
+  .qds-work button.qd-impact-trigger:not([data-quiet]){padding-inline:5px}
 }

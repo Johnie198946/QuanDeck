@@ -54,21 +54,28 @@ export function AnnotationTray({count,children,panelRef,onOpenChange}:{
   const localRef=useRef<HTMLDivElement>(null);
   const panel=panelRef ?? localRef;
   const [open,setOpen]=useState(false);
+  // A deliberate click keeps the list open when the pointer moves off the
+  // counter. A hover preview still disappears on pointer leave.
+  const pinned=useRef(false);
   return <div className="qd-annotation-tray"
     onPointerEnter={event=>{if(event.pointerType==='mouse')panel.current?.showPopover();}}
     onPointerLeave={event=>{
-      if(event.pointerType==='mouse' && !panel.current?.contains(document.activeElement))panel.current?.hidePopover();
+      if(event.pointerType==='mouse' && !pinned.current && !panel.current?.contains(document.activeElement))panel.current?.hidePopover();
     }}
     onBlur={event=>{
       if(event.relatedTarget && !event.currentTarget.contains(event.relatedTarget))panel.current?.hidePopover();
     }}>
     <button type="button" className="qd-annotation-count" style={{anchorName:anchor}} aria-expanded={open} aria-controls={id}
       onFocus={event=>{if(event.currentTarget.matches(':focus-visible'))panel.current?.showPopover();}}
-      onClick={()=>panel.current?.showPopover()}>
+      onClick={()=>{
+        if(pinned.current&&panel.current?.matches(':popover-open')){panel.current.hidePopover();return}
+        pinned.current=true;
+        panel.current?.showPopover();
+      }}>
       <Icon name="message" size={14}/>{count} 条批注
     </button>
     <div id={id} ref={panel} popover="auto" className="qd-annotation-details" style={{positionAnchor:anchor}}
-      onToggle={event=>{const visible=event.newState==='open';setOpen(visible);onOpenChange?.(visible);}}>
+      onToggle={event=>{const visible=event.newState==='open';if(!visible)pinned.current=false;setOpen(visible);onOpenChange?.(visible);}}>
       {children}
     </div>
   </div>;

@@ -235,12 +235,14 @@ export async function openProtectedStore(directory,devices,{afterReplace}={}) {
   const store = createLocalStore(directory,keys);
   const master = keys.get(id);
   if (!master || !store.projectionKey) {store.close();throw invalid();}
+  async function stageRestore(source) {
+    if (lstatSync(path.join(source,'manifest.json'),{throwIfNoEntry:false})?.isFile()) await loadFor(source);
+    return store.stageRestore(source);
+  }
   return {
     store, keys, id, existed,
     backupKey:()=>devices.exportKey('workspace',master),
-    async prepareRestore(source) {
-      await loadFor(source);
-      return store.prepareRestore(source);
-    },
+    stageRestore,
+    async prepareRestore(source) { return (await stageRestore(source)).commit(); },
   };
 }

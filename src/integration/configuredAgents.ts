@@ -4,7 +4,7 @@ import type { WorkdeckDataSource, AgentRegistration } from "../data/repository";
 import type { Agent } from "../data/types";
 import type { ConnectionInput, ConnectionTest, ToolId } from "./contracts";
 import type { RuntimeCommands, RuntimeConnectionBinding } from "../data/runtimeContracts";
-import { desktopHost } from "./desktop";
+import { commitPreference } from "./preferenceStorage";
 import { TOOL_LABELS } from "./contracts";
 import { applicationAgentProfileLabel, canAttemptAgentDispatch, reusableAgentProfiles } from './agentProfiles';
 import { getTestedConnections, removeTestedConnection } from "./gateway";
@@ -61,6 +61,7 @@ export async function persistAgentConfiguration(api: Pick<WorkdeckDataSource, "r
   return saveConfiguredAgent({ ...input, binary:tested.binary ?? input.binary, connectionId:tested.connectionId, capabilities:tested.capabilities, ...(options?.applicationDefault ? {scope:'application' as const} : {}) });
 }
 export async function saveConfiguredAgent(input: ConnectionInput & { connectionId?: string; scope?: 'application'; capabilities?: ConnectionTest['capabilities'] }) {
+  const expected = localValues.getItem(KEY) ?? "[]";
   const records = getConfiguredAgents();
   const existing = records.find((entry) => (entry.agentId || entry.tool) === (input.agentId || input.tool) && (input.scope === 'application' ? entry.scope === 'application' : entry.scope !== 'application' && entry.projectPath === input.projectPath.trim()));
   const record = { ...input, projectPath: input.projectPath.trim(), id: existing?.id ?? crypto.randomUUID(), configuredAt: new Date().toISOString() };
@@ -70,17 +71,22 @@ export async function saveConfiguredAgent(input: ConnectionInput & { connectionI
     retained.splice(index < 0 ? retained.length : index,0,record);
   } else retained.push(record);
   const value = JSON.stringify(retained);
-  await desktopHost()?.savePreference(KEY, value);
-  localValues.setItem(KEY, value);
+  await commitPreference(KEY, expected, value, "[]");
   window.dispatchEvent(new Event(EVENT));
   return record;
 }
-export async function removeConfiguredAgent(id: string) {
-  const previous = getConfiguredAgents().find((entry) => entry.id === id);
-  const value = JSON.stringify(getConfiguredAgents().filter((entry) => previous ? (entry.agentId || entry.tool) !== (previous.agentId || previous.tool) : entry.id !== id));
-  await desktopHost()?.savePreference(KEY, value);
-  if (previous) removeTestedConnection(previous.tool, previous.projectPath, previous.connectionId);
-  localValues.setItem(KEY, value);
+export async function removeConfiguredAgent(id: string, reviewed?: ConfiguredAgent) {
+  const expected = localValues.getItem(KEY) ?? "[]";
+  const records = getConfiguredAgents();
+  const previous = records.find(entry => entry.id === id);
+  if (!previous || (reviewed && JSON.stringify(previous) !== JSON.stringify(reviewed))) throw Error("配置已更新，请重新核对。");
+  const belongs = (entry: ConfiguredAgent) => (entry.agentId || entry.tool) === (previous.agentId || previous.tool);
+  const retained = records.filter(entry => !belongs(entry));
+  await commitPreference(KEY, expected, JSON.stringify(retained), "[]");
+  for (const entry of records.filter(belongs)) {
+    if (!retained.some(other => entry.connectionId ? entry.connectionId === other.connectionId : entry.tool === other.tool && entry.projectPath === other.projectPath))
+      removeTestedConnection(entry.tool, entry.projectPath, entry.connectionId);
+  }
   window.dispatchEvent(new Event(EVENT));
 }
 export function testForConfig(config: ConfiguredAgent, tested: ConnectionTest[]) {

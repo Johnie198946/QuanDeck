@@ -126,8 +126,9 @@ export function protectDatabase(file, master) {
 export function verifyDatabase(db) {
   if (!activeMaster(db)) return;
   for (const [name, def] of Object.entries(columns)) {
-    // Force authentication of every string without fetching the entire workspace into JS.
-    const sizes = def.private.map(column=>'length(CAST('+column+' AS BLOB))');
-    for (const _ of db.prepare('SELECT '+sizes.join(',')+' FROM readable_'+name).iterate()) { /* step */ }
+    // Authenticate every field, returning a single aggregate per table. Avoid holding
+    // a JS iterator across SQLite decryption callbacks and garbage collection.
+    const sizes = def.private.map(column=>'total(length(CAST('+column+' AS BLOB)))');
+    db.prepare('SELECT '+sizes.join(',')+' FROM readable_'+name).get();
   }
 }

@@ -1,15 +1,18 @@
 import React,{useEffect,useRef,useState} from 'react';
 import {I,Btn,hostOf,Editable,Cover,useCloseOutside,type DialogType} from './common';
-import {type Note,type Offer,type Quote,type Block,type Project,block,type WorkLink,type WorkReference} from './model';
+import {type Note,type Offer,type Quote,type Block,block,type WorkLink,type WorkReference} from './model';
 import {acceptNotePaste} from '../../../src/components/knowledge/notePaste';
 import type {ClipboardPaste} from '../../../src/data/notePaste';
 import {CardGlyph} from '../../../src/components/knowledge/SentenceCard';
+import {currentProduction} from '../../../src/data/workProduction';
+import {activityLabel,taskTimingLabel,type WorkTarget} from '../../../src/data/projections/workWriting';
+import {editionNames} from '../../../src/data/workEditions';
+import {NoteMenu} from './NoteMenu';
 import {blockLine,formattedBlock,markdown,workQuoteSelection} from '../../../src/data/workPaper';
 import {useSidebar} from '../studio/StudioInspector';
 import {ResultMarkdown} from '../../../src/components/results/ResultDocument';
 import {rangeOffset,useRemarkMarks} from './Remarks';
 import type {WorkRemark} from '../../../src/data/workNote';
-import {NewScheduleTodo} from '../ScheduleTodoComposer';
 import {Preview,Result} from './result';
 import {occurrenceLabel,slotLabel} from '../../../src/data/projections/progressTargets';
 import {pathFor} from '../../../src/data/projections/workWriting';
@@ -28,7 +31,7 @@ function savedTarget(n:Note,id?:string){
  return {scope:options.length>1?'查看本次关联':receipt.updates[0].schedule?'查看关联日程':'查看任务',
    text:options.length>1?'已关联 '+options.length+' 处':options[0],title:options.join('\n')};
 }
-type Props={paste:(at:Pick<Quote,'id'|'before'|'start'|'end'>,input:ClipboardPaste)=>void;sourceNote?:()=>void;annotate:(q:Quote)=>void;marks?:WorkRemark[];format:(at?:number)=>void;n:Note;all:Project[];cursor:string;setCursor:(s:string)=>void;open:(v:DialogType,seed?:string)=>void;peek:(ids:WorkLink[])=>void;pending:(o?:Offer)=>void;apply:()=>void;edit:(b:Block,label?:string)=>void;title:(t:string)=>void;add:(b:Block,split?:number,end?:number)=>void;remove:(b:Block)=>void;quote:(q?:Quote)=>void;roll:(redo:boolean)=>void;toggle:()=>void;solo:boolean;go:(id:string)=>void;suggest:(s:string,k?:string,q?:Quote)=>void;message:(s:string)=>void;sourceTab:boolean;switchSource:(s:boolean)=>void;selectRef:(p:WorkReference)=>void};
+type Props={assignments:WorkTarget[];paste:(at:Pick<Quote,'id'|'before'|'start'|'end'>,input:ClipboardPaste)=>void;sourceNote?:()=>void;annotate:(q:Quote)=>void;marks?:WorkRemark[];format:(at?:number)=>void;n:Note;cursor:string;setCursor:(s:string)=>void;open:(v:DialogType,seed?:string)=>void;peek:(ids:WorkLink[])=>void;pending:(o?:Offer)=>void;apply:()=>void;edit:(b:Block,label?:string)=>void;title:(t:string)=>void;add:(b:Block,split?:number,end?:number)=>void;remove:(b:Block)=>void;quote:(q?:Quote)=>void;toggle:()=>void;solo:boolean;go:(id:string)=>void;suggest:(s:string,k?:string,q?:Quote)=>void;message:(s:string)=>void;sourceTab:boolean;switchSource:(s:boolean)=>void;selectRef:(p:WorkReference)=>void};
 export function focusBlock(id:string,start=true){
  const node=document.querySelector<HTMLElement>('[data-focus="'+id+'"]');
  if(!node)return;
@@ -36,28 +39,43 @@ export function focusBlock(id:string,start=true){
  const s=getSelection();s?.removeAllRanges();s?.addRange(r);
  node.scrollIntoView({block:'nearest',behavior:'instant'})
 }
-function Heading({data,change,close}:{data?:Block;change:(level:number)=>void;close:()=>void}){
- useEffect(()=>{const key=(e:KeyboardEvent)=>{if(/^[0-6]$/.test(e.key)){e.preventDefault();change(Number(e.key))}else if(e.key==='Escape')close()};document.addEventListener('keydown',key);return()=>document.removeEventListener('keydown',key)},[data]);
- return <div className="popup headingPop">{['正文','一级标题','二级标题','三级标题','四级标题','五级标题','六级标题'].map((s,i)=><button key={i} aria-pressed={(data?.level||0)===i} onClick={()=>change(i)}><small>{i?'H'+i:'¶'}</small><span style={{fontSize:[14,19,17,16,15,14,13][i],fontWeight:i<4&&i?660:520}}>{s}</span><span className="grow"/>{(data?.level||0)===i&&<I n="check" size={14}/>}</button>)}</div>
-}
 export function SourceList({ids}:{ids:WorkLink[]}){
  return <div className="sourceList">{ids.map(({url,title,detail,checkedAt},i)=><a key={url+i} target="_blank" rel="noreferrer" href={url}><i>{i+1}</i><span><b>{title}</b><small>{hostOf(url)}{checkedAt&&' · 已读取原页'}{detail&&' · '+detail}</small></span><I n="external" size={15}/></a>)}</div>
 }
+// A reading aid for a blank page. It must never become part of the editable
+// text, an Agent request, a quote, a saved revision or an exported document.
+function Preparation({rows}:{rows:WorkTarget[]}){
+ const visible=rows.slice(0,4);
+ return <aside className="preparation" aria-label="起草前的分工">
+   <div><strong>本篇分工</strong><i/>{rows.length} 项任务</div>
+   <ol>{visible.map((task,index)=><li key={task.key} data-done={task.done||undefined}>
+     <span aria-hidden="true">{String(index+1).padStart(2,'0')}</span>
+     <b title={task.title}>{task.title}{!task.personal&&task.assignee&&<span> · {task.assignee}</span>}</b>
+     <small title={taskTimingLabel(task)}>{taskTimingLabel(task)}</small>
+     <em>{activityLabel(task)}</em>
+   </li>)}</ol>
+   {visible.length<rows.length&&<p>另有 {rows.length-visible.length} 项，点页头「任务」查看全部</p>}
+ </aside>;
+}
 export function Paper(props:Props){
  const side=useSidebar()!;
- const {n,all,open,peek,solo,go,edit,cursor,setCursor,pending,apply,sourceTab,switchSource}=props;
+ const {n,open,peek,solo,go,edit,cursor,setCursor,pending,apply,sourceTab,switchSource}=props;
  const {blocks}=n.paper;
  useRemarkMarks(blocks,props.marks||[],sourceTab);
  const [typing,type]=useState('');
- const owner=all.find(p=>p.id===n.owner);
- const [pop,show]=useState(''),[sel,mark]=useState<Quote>(),[tracking,track]=useState(''),[menu,setMenu]=useState('');
+ const plan=currentProduction(n.info);
+ const brief=plan?.brief;
+ const last=blocks.at(-1);
+ const blank=blocks.length===1&&last?.type==='p'&&!last.code&&!last.text.trim();
+ const insert=useRef<HTMLButtonElement>(null);
+ const [sel,mark]=useState<Quote>(),[tracking,track]=useState(''),[menu,setMenu]=useState('');
  const scroller=useRef<HTMLDivElement>(null);
  const [floatStyle,moveFloat]=useState<React.CSSProperties>({});
  useEffect(()=>{const hide=(e:KeyboardEvent)=>{if(e.key==='Escape')mark(undefined)};document.addEventListener('keydown',hide);return()=>document.removeEventListener('keydown',hide)},[]);
- useCloseOutside(()=>{show('');setMenu('')},!!pop||!!menu);
+ useCloseOutside(()=>setMenu(''),!!menu);
  const active=blocks.find(b=>b.id===cursor);
- const head=active?.type==='h'?'H'+active.level:'正文',headers=blocks.filter(b=>b.type==='h');
- const tab=(v:boolean)=>{switchSource(v);show('')};
+ const headers=blocks.filter(b=>b.type==='h');
+ const tab=(v:boolean)=>{switchSource(v);setMenu('')};
  function paste(event:React.ClipboardEvent<HTMLElement>){
    const field=(event.target as Element).closest<HTMLElement>('.editable[data-focus]');
    const b=field&&blocks.find(block=>block.id===field.dataset.focus);
@@ -86,7 +104,7 @@ export function Paper(props:Props){
    if(start<0)return mark(undefined);
    if(!s.toString().trim()||b.text.slice(start,end)!==s.toString())return mark(undefined);
    const bounds=(field.closest('.paragraph')||field).getBoundingClientRect(),rpos=r.getBoundingClientRect();
-   const limit=scroller.current?.querySelector('.tools')?.getBoundingClientRect().bottom||0;
+   const limit=scroller.current?.getBoundingClientRect().top||0;
    const bottom=scroller.current?.getBoundingClientRect().bottom||innerHeight;
    const top=rpos.top>=limit+50?rpos.top-bounds.y-44:Math.min(bottom-47,rpos.bottom+6)-bounds.y;
    moveFloat({top,left:Math.min(Math.max(rpos.x-bounds.x,0),Math.max(0,bounds.width-398))});
@@ -105,7 +123,7 @@ export function Paper(props:Props){
    }catch(error){props.message(error instanceof Error?error.message:'请先保存笔记。')}
  }
  function format(num:number){
-  show('');mark(undefined);
+  mark(undefined);
   const node=active&&['h','p'].includes(active.type)?active:blocks.find(b=>['h','p'].includes(b.type));
   if(node&&node.text.includes('\n')){props.format(blockLine(blocks,blocks.indexOf(node)));return}
   if(!node){props.add(block(num?'h':'p','',{level:num||undefined}));return}
@@ -120,18 +138,27 @@ export function Paper(props:Props){
  }
  useEffect(()=>{locate()},[n.id,sourceTab]);
  const promptSelection=(s:string)=>{if(!sel)return;const q=sel;mark(undefined); getSelection()?.removeAllRanges();props.suggest(s,undefined,q)};
- const tools=<div className="tools" role="toolbar" aria-label="文档工具栏" data-pop="">
-  <button className="format" onClick={()=>show(pop==='head'?'':'head')} title="段落与标题" aria-expanded={pop==='head'}>{head}<span>H1–H6</span><I n="chevron-down" size={13}/></button>
-  {pop==='head'&&<Heading data={active} change={format} close={()=>show('')}/>}
-  <i className="vline"/><button className="makeCard" onClick={()=>{if(sel)carry();open('cards',sel?.range)}}><CardGlyph/>一句话成卡</button>
-  <button type="button" aria-label="排版与插入" title="格式刷、加粗、斜体、列表、链接、表格与附件" onClick={()=>props.format(active?blockLine(blocks,blocks.indexOf(active)):undefined)}><I n="paragraph" size={15}/>排版</button>
-  <div className="relative"><button aria-expanded={pop==='insert'} onClick={()=>show(pop==='insert'?'':'insert')}><I n="plus" size={15}/>添加组件<I n="chevron-down" size={12}/></button>
-  {pop==='insert'&&<div className="popup">{([['p','paragraph','新段落'],['matrix','table','空白表格'],['checklist','check-square','待办清单'],['photo','picture','找张照片'],['illustration','paintbrush','生成插画'],['flow','flow','画流程图']] as const).map(([k,i,t])=><button key={k} onClick={()=>{
-   show('');if(k==='p')props.add(block('p',''));else if(k==='matrix')props.add(block(k,'新表格',{cells:[['项目','内容','备注'],['','',''],['','','']]}));else if(k==='checklist')props.add(block(k,'待办清单',{items:['新待办']}));else props.suggest(t,k)
-  }}><I n={i}/>{t}</button>)}</div>}</div>
- <span className="grow"/>
- <Btn i="undo2" label="撤销" size={15} disabled={!n.undo.length} run={()=>props.roll(false)}/><Btn i="redo" label="重做" size={15} disabled={!n.redo.length} run={()=>props.roll(true)}/>
- <Btn i="toc" label="文档目录" run={()=>open('toc')} size={17}/>
+ const tools=!sourceTab&&<div className="tools" role="toolbar" aria-label="文档工具栏">
+    <button type="button" aria-label="排版与插入" title="格式刷、加粗、斜体、列表、链接、表格与附件" onClick={()=>props.format(active?blockLine(blocks,blocks.indexOf(active)):undefined)}><I n="paragraph" size={15}/>排版</button>
+    <NoteMenu name="插入 · 添加组件" className="insertMenu" anchor={insert} shortcut={format} hint="插入组件或调整标题，空行按 / 打开"
+      label={<><I n="plus" size={15}/>插入</>}>
+      {choose=><>
+        <div className="headingChoices" role="group" aria-label="段落与标题">
+          {['正文','一级标题','二级标题','三级标题','四级标题','五级标题','六级标题'].map((name,i)=>
+            <button key={name} type="button" title={name+' · '+i} aria-label={name} aria-pressed={(active?.type==='h'?active.level:0)===i}
+              onClick={()=>choose(()=>format(i))}>{i?'H'+i:'正文'}</button>)}
+        </div>
+        <button type="button" className="makeCard" onClick={()=>choose(()=>{if(sel)carry();open('cards',sel?.range)})}><CardGlyph/>一句话成卡</button>
+        {([['p','paragraph','新段落'],['matrix','table','空白表格'],['checklist','check-square','待办清单'],['photo','picture','找张照片'],['illustration','paintbrush','生成插画'],['flow','flow','画流程图']] as const)
+          .map(([k,i,t])=><button type="button" key={k} onClick={()=>choose(()=>{
+            if(k==='p')props.add(block('p',''));
+            else if(k==='matrix')props.add(block(k,'新表格',{cells:[['项目','内容','备注'],['','',''],['','','']]}));
+            else if(k==='checklist')props.add(block(k,'待办清单',{items:['新待办']}));
+            else props.suggest(t,k);
+          })}><I n={i}/>{t}</button>)}
+      </>}
+    </NoteMenu>
+    {!!headers.length&&<Btn i="toc" label="文档目录" run={()=>open('toc')} size={17}/>}
  </div>;
  const pendingBlock=n.pending&&<Preview n={n} cursor={cursor} change={pending} source={peek} close={()=>pending()} apply={apply}/>;
  const urls=[...new Map([...n.info.sourceNote?.links||[],...n.chat.flatMap(m=>m.result?.work?.links||[]),...blocks.flatMap(b=>b.sources||[])].map(l=>[l.url,l])).values()];
@@ -141,12 +168,7 @@ export function Paper(props:Props){
  {solo&&<Btn i="panel" label="展开批注与对话" cls="restore" run={props.toggle}><span>批注与对话</span></Btn>}
  <div className="pageTabs"><button aria-pressed={!sourceTab} onClick={()=>tab(false)}><I n="document" size={15}/>正文</button><button aria-pressed={sourceTab} onClick={()=>tab(true)}><I n="link" size={15}/>来源</button><i style={{transform:'translateX('+(sourceTab?100:0)+'%)'}}/></div>
  <span className="grow"/>
- {sel&&!sourceTab?<button className="accentBtn" onMouseDown={e=>e.preventDefault()} onClick={()=>carry()}><I n="message" size={14}/>带选段追问</button>:
- <button className="progressBtn" aria-label="快速写进展" onClick={()=>props.suggest('写进展')}><I n="pencil" size={15}/>写进展</button>}
- <NewScheduleTodo zone={Intl.DateTimeFormat().resolvedOptions().timeZone} sourceNoteId={n.id} initialProject={n.project?.project} initialSub={n.project?.sub}
-   launcher={launch=><button className="progressBtn" aria-label="写日程" aria-haspopup="dialog" disabled={n.locked} onClick={()=>launch()}><I n="calendar-plus" size={15}/>写日程</button>}
-   onSaved={()=>open('tasks')}/>
- <button className="taskBtn" onClick={()=>open('tasks')}><I n="check-square" size={15}/>项目任务{!!n.tasks.filter(t=>t.progress.some(x=>x.noteId===n.id)).length&&<b>{n.tasks.filter(t=>t.progress.some(x=>x.noteId===n.id)).length}</b>}</button></header>
+ {tools}</header>
  <div className="pageScroll scroll" ref={scroller} onScroll={locate} key={String(sourceTab)}>
  {sourceTab?<article className="paper sources"><h1>来源与参考</h1>
  {n.info.sourceNote&&<><h3>从这篇笔记整理</h3><button className="hintAct" disabled={!props.sourceNote} onClick={props.sourceNote}>
@@ -157,7 +179,7 @@ export function Paper(props:Props){
  <h3>公开资料</h3>{!urls.length?<p>在左侧请助手查资料后，出处会留在这里。</p>:<SourceList ids={urls}/>}
  {blocks.flatMap(b=>b.images||[]).map((v,i)=>v.photo?<div key={i} className="line extraLink"><a href={v.photo.page} target="_blank" rel="noreferrer">{v.title} · {v.photo.credit||hostOf(v.photo.page)} <I n="external"/></a></div>:null)}
  {blocks.filter(b=>b.type==='quote'&&b.origin).map(b=><div key={b.id} className="line extraLink">{b.origin}</div>)}
- </article>:<><article className="paper" onPointerUp={e=>{if(!(e.target as Element).closest('button,.selectionActions,.blockGrip,.tools,.draft'))selection()}} onKeyUp={e=>{if(e.shiftKey||(e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='a')selection()}}
+ </article>:<><article className="paper" onPointerUp={e=>{if(!(e.target as Element).closest('button,.selectionActions,.blockGrip,.draft'))selection()}} onKeyUp={e=>{if(e.shiftKey||(e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='a')selection()}}
   onKeyDown={e=>{
     if((e.metaKey||e.ctrlKey)&&e.shiftKey&&!e.altKey&&e.key.toLowerCase()==='m'&&!e.nativeEvent.isComposing&&!e.defaultPrevented){
       e.preventDefault();
@@ -165,11 +187,14 @@ export function Paper(props:Props){
     }
   }}>
  <header className="pageLead">
- <div className="pageInfo"><button className="projectName" onClick={()=>open('project')}><I n="folder" size={15}/>{owner?(owner.group?'子项目 · ':'项目 · ')+owner.title:'个人笔记 · 选择项目'}<I n="chevron-down" size={12}/></button>
+ <div className="pageInfo">
+ {brief&&<div className="paperEdition">
+   <span>{editionNames[brief.edition]}</span><i/>{brief.format==='html'?'HTML':'Markdown'}
+   {brief.audience&&<small title={brief.audience}>{brief.audience}</small>}
+ </div>}
  <Editable tag="h1" cls="docName" text={n.paper.title} write={props.title} name="笔记标题" placeholder="无标题笔记" focusId="title" single/></div>
  <Cover cls="watercolor"/>
  </header>
- {tools}
  <section className="bodyContent" aria-label="可编辑正文" onPaste={paste} onBeforeInput={e=>{if(n.locked)e.preventDefault()}}>
  {blocks.map((b,j)=><React.Fragment key={b.id}>
  <div id={'b'+b.id} data-type={b.type} data-updating={n.pending?.to.existing?.id===b.id||undefined} className={'paragraph '+(b.type==='h'?'heading':b.type==='p'?'plain':'element')} onFocus={()=>paperFocus(b)}>
@@ -188,7 +213,8 @@ export function Paper(props:Props){
  if(!b.code&&e.key==='Enter'&&!e.shiftKey&&!e.metaKey&&!e.ctrlKey){e.preventDefault();const s=window.getSelection();
  if(s&&s.rangeCount){const r=s.getRangeAt(0),range=r.cloneRange();range.selectNodeContents(e.currentTarget);range.setEnd(r.startContainer,r.startOffset);const start=range.toString().length;props.add(block('p',''),start,start+r.toString().length)}}
  if(e.key==='Backspace'&&!b.text&&blocks.length>1){e.preventDefault();props.remove(b);const prev=blocks[j-1];if(prev)requestAnimationFrame(()=>focusBlock(prev.id,false))}
- if(e.key==='/'&&!b.text){e.preventDefault();show('insert')}
+ if(e.key==='/'&&!b.text){e.preventDefault();insert.current?.focus();insert.current?.click()}
+ if(e.altKey&&e.key==='F10'){e.preventDefault();insert.current?.focus()}
  }}/>:
  <Result data={b} change={next=>edit(next)} source={peek} log={b.type==='progress'?savedTarget(n,b.turn):undefined} openLog={()=>open('tasks',b.turn)}/>}
  {sel?.id===b.id&&<div className="selectionActions" style={floatStyle} onMouseDown={e=>e.preventDefault()}>
@@ -199,8 +225,10 @@ export function Paper(props:Props){
  </div>{savingAt===b.id&&pendingBlock}
  </React.Fragment>)}
  {(!savingAt||!blocks.some(x=>x.id===savingAt))&&pendingBlock}
- <button className="addLine" onClick={()=>props.add(block('p',''),-1)}><I n="plus" size={15}/>继续写</button>
- </section></article>
+ {(last?.type!=='p'||last.code||formattedBlock(last))&&<button className="addLine" onClick={()=>props.add(block('p',''),-1)}><I n="plus" size={15}/>继续写</button>}
+ </section>
+ {brief&&blank&&!n.pending&&!n.info.pending&&!!props.assignments.length&&<Preparation rows={props.assignments}/>}
+ </article>
  {!!headers.length&&<nav className="railToc" aria-label="小节导航"><button className="tocTop" onClick={()=>go('title')}><I n="toc" size={16}/><span>文档目录</span></button>{headers.map(h=><button key={h.id} className={h.id===tracking?'reading':''} onClick={()=>go(h.id)} title={h.text} style={{'--level':(h.level||2)-1} as React.CSSProperties}><i/><span>{h.text||'未命名小节'}</span></button>)}</nav>}</>}
  </div></main>
 }
