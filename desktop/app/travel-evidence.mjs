@@ -353,7 +353,27 @@ async function railCheck(leg,date,places,evidence,hols,signal){
  }
  return nearby
 }
-export async function enrich(shape,signal,progress=()=>{},winter=false,previousPoints=[],{placesOnly=false,onMedia}={}){
+// When the first day found no public media, run the full plan's second
+// attempt during drafting. The route, schedules and map points still use
+// the final days. The result is single-use and scoped to this request.
+export function itineraryGallery(signal,load=gallery){
+ let pending;
+ return async(places,stop,winter,moreDays)=>{
+   const key=JSON.stringify([winter,places]);
+   const next=pending;
+   pending=undefined;
+   stop.throwIfAborted();
+   if(!moreDays&&next?.key===key)return next.reply;
+   const media=await load(places,stop,winter);
+   if(moreDays&&!media.length&&!signal.aborted&&!stop.aborted&&places.length&&
+     places.every(p=>publicName(p[6]||p[1])&&publicName(p[2]))){
+     const retry=AbortSignal.any([signal,AbortSignal.timeout(24500)]);
+     pending={key,reply:load(places,retry,winter).catch(()=>[])};
+   }
+   return media;
+ };
+}
+export async function enrich(shape,signal,progress=()=>{},winter=false,previousPoints=[],{placesOnly=false,onMedia,loadGallery=gallery,moreDays=false}={}){
  const list=a=>Array.isArray(a)?a.filter(Boolean):[];
  const places=list(shape?.places).filter(Array.isArray),evidence=list(shape?.sources).filter(Array.isArray),days=list(shape?.days).slice(0,60);
  const date=(i)=>new Date(Date.parse(shape.start+'T12:00Z')+86400000*i).toISOString().slice(0,10);
@@ -361,7 +381,7 @@ export async function enrich(shape,signal,progress=()=>{},winter=false,previousP
  const busTask=placesOnly?undefined:operatorLookups(evidence.map(v=>v?.[2]),signal).then(v=>{out.bus=v.tables;out.ships=v.ships;if(v.tables.length||v.ships.length)progress('bus',v.tables.length+v.ships.length)}).catch(()=>{});
  winter=!!winter||snowPattern.test([shape.title,shape.answer,...days.map(d=>d.name)].join(" "));
  const mediaSignal=placesOnly?AbortSignal.any([signal,AbortSignal.timeout(5000)]):signal;
- const photoTask=gallery(places,mediaSignal,winter&&!placesOnly).then(v=>{out.media=v;progress('media',v.filter(p=>p.image).length)}).catch(()=>{});
+ const photoTask=loadGallery(places,mediaSignal,winter&&!placesOnly,moreDays).then(v=>{out.media=v;progress('media',v.filter(p=>p.image).length)}).catch(()=>{});
  const isJP=evidence.some(r=>/\.jreast\.co\.jp|\.go\.jp|\.or\.jp|\.lg\.jp/.test(r[2]))||/日本/.test(shape.area||'');
  // Both use the same disambiguated media. Album reads needn't wait for map pins.
  const pointsTask=photoTask.then(()=>{

@@ -44,7 +44,7 @@ async function checkTrip(start){
     jobs.push(job);
     let count=0,sent=Promise.resolve();
     const result=await composeStudio(input,{connection:{tool:'codex',connectionId:'test'},current:()=>true,
-      signal:job.controller.signal,shuttles:async()=>[],evidence:async()=>{
+      signal:job.controller.signal,reader:async()=>undefined,shuttles:async()=>[],evidence:async()=>{
         await job.checks.promise;
         return {media:[],windows:[],rail:[],holidays:[]};
       },progress:p=>{
@@ -54,7 +54,7 @@ async function checkTrip(start){
       assist:async (req,emit)=>{
         const channel=req.noteThread.channel;
         job.calls.push(channel);
-        emit({sentPrompt:'本轮合成资料'});
+        emit({stage:'accepted',sentPrompt:'本轮合成资料'});
         if(channel==='itinerary-draft'){
           if(++count===1&&!input.planBrief.resumeDays){
             emit({text:JSON.stringify({days:[day(1)]}).split(',"name"')[0]});
@@ -66,7 +66,10 @@ async function checkTrip(start){
           return reply(req,{days:[day(2),day(3),day(4)],answer:'接着去两座场馆和灯塔。'});
         }
         await job.checks.promise;
-        if(channel==='idea-sources')return reply(req,{profiles:[]});
+        if(channel==='idea-sources'){
+          const places=JSON.parse(req.prompt.split('\n').at(-1));
+          return reply(req,{profiles:places.map(p=>({...p,title:p.name+' 介绍',url:'https://example.org/place/'+p.id}))});
+        }
         return reply(req,{prices:[['d1_1',10,20,'CNY','person','公园门票','https://example.org/park']]});
       }});
     await sent;
@@ -157,9 +160,17 @@ async function checkTrip(start){
   await shot('all-days');
   jobs[0].checks.resolve();
   const reviewed=await waitNote(n=>n.studio.turns.at(-1).result?.planning);
-  const {acceptedMs,firstPreviewMs,firstDayMs,allDaysMs,receivedMs}=reviewed.studio.turns.at(-1).timing;
+  const {acceptedMs,firstPreviewMs,firstDayMs,allDaysMs,sourceReviewMs,costReviewMs,receivedMs}=reviewed.studio.turns.at(-1).timing;
   assert.ok(acceptedMs<=firstPreviewMs&&firstPreviewMs<=firstDayMs&&firstDayMs<=allDaysMs&&allDaysMs<=receivedMs);
   assert.match(await page.locator('.qds-process').filter({hasText:'后收到全程草稿'}).first().textContent(),/首日草稿/);
+  assert.ok(allDaysMs<=sourceReviewMs&&sourceReviewMs<=receivedMs);
+  assert.ok(allDaysMs<=costReviewMs&&costReviewMs<=receivedMs);
+  const timings=await page.locator('.qds-process').filter({hasText:'后收到全程草稿'}).first().textContent();
+  assert.match(timings,/来源核验结果/);
+  assert.match(timings,/费用核对结果/);
+  const result=reviewed.studio.turns.at(-1).result;
+  assert.equal(result.planning.sourced,result.shape.places.length);
+  assert.ok(result.shape.places.every(p=>result.shape.sources.some(s=>s[0]===p[5]&&s[2].endsWith('/'+p[0]))));
   assert.deepEqual(reviewed.projectTripPlan,full.projectTripPlan);
   assert.equal(reviewed.studio.turns.at(-1).result.budget.prices[0].low,10);
   await button('撤销填入').click();

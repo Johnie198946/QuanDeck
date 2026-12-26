@@ -94,7 +94,7 @@ function inventory(input,intent){
   const fixed=scheduled.filter(r=>r[7]==='已确认'||r[7]==='锁定');
   if(fixed.some(r=>r[0]>total))throw Error('已确认或锁定的项目超出这次天数，请先调整旅行条件。');
   const own=String(intent).normalize('NFKC').replace(/\s/g,'');
-  const selfManaged=own.match(/(?:住宿|餐食|餐饮|用餐|食宿|吃住)(?:和|与|、|及)?(?:住宿|餐食|餐饮|用餐)?(?:均|都)?(?:自理|自行安排)/g)?.join('')||'';
+  const selfManaged=own.match(/(?:住宿|餐食|餐饮|用餐|食宿|吃住)(?:和|与|、|及)?(?:住宿|餐食|餐饮|用餐)?(?:均|都)?(?:自理|自行安排|另有安排)/g)?.join('')||'';
   const planning={area,companions:line(t.companions),total,selected:b.places.length,
     ownStay:/住宿|食宿|吃住/.test(selfManaged),ownMeals:/餐|食宿|吃住/.test(selfManaged),
     picks:shape.places.slice(0,6).map(p=>p[1]),
@@ -258,6 +258,7 @@ export async function draftItinerary(input,deps){
     const update={planning:{...planning},expectedDays:total,...extra};
     if(save){
       const preview=structuredClone({...result,raw:''});
+      checks.merge(preview.shape,preview.ground?.media);
       if(preview.ground)delete preview.ground.tickets;
       if(preview.review)delete preview.review.reply;
       update.preview=preview;
@@ -266,8 +267,8 @@ export async function draftItinerary(input,deps){
     }
     report(stage,update);
   };
-  publish('searching');
   const checks=planChecks(result,{...deps,publish,days:total,reconnectVisits});
+  publish('searching');
   if(shape.days.length)checks.start();
   const replies=[],retried=new Set();
   for(let first=shape.days.length+1;first<=total;){
@@ -293,7 +294,14 @@ export async function draftItinerary(input,deps){
     const retry=retried.has(first);
     const prompt=guide(material,first,last)+(retry?
       '\n上一段回复未通过格式检查。只补本次范围，按指定天序，起止时间用 24 小时制 HH:MM。核对每一层括号，回复完整 JSON。':'');
-    const output=await ask(prompt,undefined,'searching',first===1&&!retry?requestId:randomUUID(),false,stream);
+    // Only the user's already selected public places can overlap day one.
+    // A draft fragment must never become a search term or a saved receipt.
+    const selected=first===1&&!retry&&planning.selected?()=>{
+      if(planning.sources!=='waiting'||shape.days.length)return;
+      checks.advance();
+      publish('searching');
+    }:undefined;
+    const output=await ask(prompt,undefined,'searching',first===1&&!retry?requestId:randomUUID(),false,stream,selected);
     guard();
     result.sourceIds??=output.sourceIds;
     replies.push(output.answer);
@@ -332,10 +340,11 @@ export async function draftItinerary(input,deps){
       ['empty','start','time','overlap'].includes(issue.kind));
     result.review={issues,left:issues,changed:[],done:false};
     // Each persisted segment is built exclusively from a bound final reply.
-    // Start checks after publishing day one. Subsequent model requests never
-    // wait for those jobs (or any photos).
+    // New venues, routes and charges need a validated day. Later segments
+    // never wait for those jobs (or any photos).
     publish(complete?'checking':'searching',true);
     if(shape.days.length===1)checks.start();
+    else if(!complete)checks.advance();
   }
   await checks.finish();
   guard();

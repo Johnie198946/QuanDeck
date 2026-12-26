@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import {blankNote} from '../src/components/knowledge/noteDraft';
-import {studioClock,studioWaitLabel} from '../src/data/studioProgress';
+import {studioClock,studioWaitLabel,timingLabel} from '../src/data/studioProgress';
 import {attachDirectNoteReply} from '../src/data/directNoteReply';
 import type {StudioRequest,StudioResult,StudioTurn} from '../src/data/travelStudio';
 
@@ -64,6 +64,19 @@ assert.deepEqual(tripClock.finish(),{acceptedMs:2,firstPreviewMs:5,firstDayMs:8,
 time+=7;tripClock.observe({stage:'checking',preview:{...preview,shape:{...preview.shape,days:[day,day]}}});
 time+=9;tripClock.observe({stage:'checking',planning,preview});
 assert.deepEqual(tripClock.finish(),{acceptedMs:2,firstPreviewMs:5,firstDayMs:8,allDaysMs:17,receivedMs:26});
+const full={...preview,shape:{...preview.shape,days:[day,day]}};
+time+=3;tripClock.observe({stage:'checking',preview:full,planning:{...planning,sources:'partial',costs:'running'}});
+assert.equal(tripClock.finish().sourceReviewMs,29);
+assert.equal(tripClock.finish().costReviewMs,undefined);
+time+=5;tripClock.observe({stage:'checking',preview:full,planning:{...planning,sources:'partial',costs:'done'}});
+assert.equal(tripClock.finish().costReviewMs,34);
+time++;tripClock.observe({stage:'checking',planning:{...planning,sources:'partial',costs:'running'}});
+assert.equal(tripClock.finish().costReviewMs,undefined);
+time+=2;tripClock.observe({stage:'checking',preview:full,planning:{...planning,sources:'partial',costs:'partial'}});
+assert.match(timingLabel(tripClock.finish()),/29 毫秒 后收到来源核验结果.*37 毫秒 后收到费用核对结果/);
+const noChecks=studioClock(()=>time);
+noChecks.observe({stage:'checking',preview:full,planning:{...planning,sources:'done',costs:'skipped'}});
+assert.doesNotMatch(timingLabel(noChecks.finish()),/来源核验|费用核对/);
 assert.equal(attachDirectNoteReply(edited,request,reply,admitted,timing),true);
 assert.deepEqual(edited.studio!.turns[1].timing,timing);
 assert.equal(edited.body,'输入期间的改动');

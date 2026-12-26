@@ -5,6 +5,7 @@ import {composeStudio} from './app/travel-studio.mjs';
 import {firstActivity,streamedDays} from './app/travel-draft.mjs';
 import {reconcileBudget,refreshSegmentQuotes} from './app/travel-plan-checks.mjs';
 import {readTravelReceipt} from './app/travel-receipt.mjs';
+import {itineraryGallery} from './app/travel-evidence.mjs';
 
 const connection={tool:'codex',connectionId:'chosen-connection',model:'chosen-model'};
 const brief=(days=3)=>({mode:'plan',requestId:randomUUID(),noteId:randomUUID(),revision:2,question:'按想去的地点安排行程',
@@ -17,7 +18,7 @@ const success=(req,value)=>({projectId:req.projectId,requestId:req.requestId,con
   output:{answer:typeof value==='string'?value:JSON.stringify(value)}});
 const empty=()=>({media:[],rail:[],holidays:[],windows:[],points:[]});
 const opts=(assist,other={})=>({connection,current:()=>true,assist,signal:new AbortController().signal,
-  shuttles:async()=>[],evidence:async()=>empty(),photos:async()=>{throw Error('no gallery in a day draft')},...other});
+  shuttles:async()=>[],reader:async()=>undefined,evidence:async()=>empty(),photos:async()=>{throw Error('no gallery in a day draft')},...other});
 const visit=(i=1)=>['09:00','10:00','visit',i===1?'白塔公园':i===2?'河口博物馆':'河岸散步','','', '看看河景',i<3?'p'+i:''];
 const day=n=>({n,events:[visit(n)],name:'河口第'+n+'日',base:'河口镇'});
 const defer=()=>{let resolve;const promise=new Promise(r=>{resolve=r});return {promise,resolve}};
@@ -56,6 +57,357 @@ test('source groups share at most two slots, with itinerary order preserved acro
   assert.deepEqual(shape.places.map(p=>p[1]),names);
   assert.equal(shape.profiles[9].tips,'提示9');
   assert.ok(!shape.places[6][5]);
+});
+
+test('a short trip checks each public stop independently, shows early pages and merges by identity',async()=>{
+  const input=brief(),blocking=defer(),other=defer(),progress=[],questions=[];
+  input.planBrief.places.push(['p3','河岸小径','河口','散步','看水']);
+  input.planBrief.notes='仅本轮的私人说明';
+  let drafts=0;
+  const job=composeStudio(input,opts(async req=>{
+    if(req.noteThread.channel==='itinerary-draft')return success(req,{days:++drafts===1?[day(1)]:[day(2),day(3)]});
+    if(req.noteThread.channel!=='idea-sources')return success(req,{prices:[]});
+    questions.push(req.prompt);
+    const hits=input.planBrief.places.filter(p=>req.prompt.includes(p[1]));
+    if(hits.length!==1)return success(req,{profiles:[]});
+    const [id,name,region]=hits[0];
+    if(id==='p1')await blocking.promise;
+    if(id==='p2')await other.promise;
+    return success(req,{profiles:[
+      {id,name,region,url:link+'/'+id,title:name,tips:'本页'+id},
+      {id:'extra',name:'陌生分店',region:'河口',title:'伪造',url:link+'/foreign'}
+    ]});
+  },{progress:p=>progress.push(p)}));
+  await tick();
+  assert.equal(questions.length,3);
+  assert.ok(questions.every(q=>!q.includes('私人说明')&&!q.includes('两个人')));
+  other.resolve();
+  await tick();
+  const early=progress.findLast(p=>p.preview).preview;
+  assert.equal(early.planning.sources,'running');
+  assert.equal(early.planning.sourced,2);
+  assert.ok(!early.shape.places[0][5]);
+  assert.deepEqual(early.shape.sources.map(s=>s[2]),[link+'/p2',link+'/p3']);
+  blocking.resolve();
+  const result=await job;
+  assert.deepEqual(result.shape.sources.map(s=>s[2]),['p1','p2','p3'].map(id=>link+'/'+id));
+  assert.equal(result.planning.sourced,3);
+  assert.equal(result.planning.sources,'done');
+  assert.equal(result.shape.profiles[0].tips,'本页p1');
+  assert.equal(early.shape.sources.length,2);
+});
+
+test('new venues start verification after each valid segment, before the final draft',async()=>{
+  const input=brief(8),last=defer(),calls=[];
+  input.planBrief.places=[];
+  let drafts=0;
+  const job=composeStudio(input,opts(async req=>{
+    if(req.noteThread.channel==='itinerary-draft'){
+      drafts++;
+      if(drafts===3)await last.promise;
+      const range=drafts===1?[1]:drafts===2?[2,3,4,5,6]:[7,8];
+      return success(req,{days:range.map(n=>({n,name:'河湾第'+n+'天',events:[['10:00','11:00','visit','散步','','河湾步道'+n]]}))});
+    }
+    if(req.noteThread.channel!=='idea-sources')return success(req,{prices:[]});
+    const rows=JSON.parse(req.prompt.split('\n').at(-1));
+    calls.push(rows.map(r=>r.name));
+    return success(req,{profiles:rows.map(r=>({...r,title:r.name,url:link+'/'+r.id}))});
+  }));
+  await tick();
+  const names=Array.from({length:8},(_,i)=>'河湾步道'+(i+1));
+  assert.equal(drafts,3);
+  assert.deepEqual(calls.flat(),names.slice(0,6));
+  last.resolve();
+  const result=await job;
+  assert.deepEqual(calls.flat(),names);
+  assert.equal(result.shape.sources.length,8);
+  assert.equal(result.planning.sources,'done');
+});
+
+const checkVisit=async({title='白塔公园',name='白塔公园',region='河口',url=link,dayOfTrip,details='散步',
+  noteId=randomUUID(),model=connection.model,accept=false,privateTip='',
+  fee=[0,'CNY','门票：免费'],text='河口游览指南\n白塔公园\n地址：水边街\n门票：免费',alias,city,read,ask,context=''}={})=>{
+  const input=brief(1),channels=[],prompts=[],reads=[];
+  input.noteId=noteId;
+  input.planBrief.profiles=[{id:'p1',tips:privateTip}];
+  input.context='最初想法：食宿自理 '+context;
+  input.planBrief.places.length=1;
+  if(dayOfTrip)input.planBrief.trip.start=dayOfTrip;
+  const result=await composeStudio(input,opts(async (req,emit)=>{
+    const channel=req.noteThread.channel;
+    channels.push(channel);
+    prompts.push(req.prompt);
+    if(accept&&channel==='itinerary-draft')emit({stage:'accepted',sentPrompt:'公开地点'});
+    if(channel==='itinerary-draft')return success(req,{days:[{n:1,name:'看白塔',events:[
+      ['09:00','10:00','visit',title,'','白塔公园',details,'p1']
+    ]}]});
+    if(channel==='idea-sources')return success(req,{profiles:[{id:'p1',name,region,title:'公园介绍',url,fee,alias,city}]});
+    return success(req,ask||{prices:[]});
+  },{connection:{...connection,model},reader:async(u,opts)=>{
+    reads.push(u);
+    if(read)return read(u,opts);
+    return {url:u,title:'参观信息',text};
+  }}));
+  return {result,channels,prompts,reads};
+};
+
+test('a public admission must match the actual section, price, currency and final visit',async()=>{
+  for(const info of [
+    {text:'河口\n别处花园\n门票：25元\n白塔公园\n地址：水边街\n门票：免费\n另一花园\n门票：20元'},
+    {text:"Estuary guide\nWhite Tower Park\nSpring at White Tower Park. [Photo/Editor]\nAddress: Central Rd\nTickets: Free\nOther Park\nTickets: Free",alias:'White Tower Park',city:'Estuary',fee:[0,'CNY','Tickets: Free']},
+    {text:'河口\n白塔公园\n成人票：18元',fee:[18,'CNY','成人票：18元']},
+    {text:'Estuary guide\nWest Lake (西湖)\nTicket price: Free\nWhite Tower Park (白塔公园)\nA river garden.\nTicket price: 18 yuan for adults\nGarden (花园)\nTicket price: 50 yuan for adults',
+      fee:[18,'CNY','Ticket price: 18 yuan for adults'],city:'Estuary',alias:'White Tower Park'},
+    {text:'河口文旅介绍\n如今的白塔公园经改建后，实行免费对外开放。',fee:[0,'CNY','实行免费对外开放']},
+    {text:'河口\n別の公園\n入園料：60元\n白塔公園\n白塔公園の花見。\n住所：北区\n入園料：無料\n別の庭園\n入園料：12元',fee:[0,'CNY','入園料：無料']},
+  ]){
+    const {result,channels,reads}=await checkVisit(info);
+    assert.deepEqual(channels,['itinerary-draft','idea-sources'],JSON.stringify(info));
+    assert.deepEqual(reads,[link]);
+    assert.equal(result.budget.prices[0].low,info.fee?.[0]||0);
+    assert.equal(result.budget.prices[0].source,link);
+    assert.match(result.budget.prices[0].note,/日期待核/);
+    assert.equal(result.planning.costs,'done');
+    assert.equal(result.planning.route,'partial');
+  }
+});
+
+test('the same note can revalidate a public card without reusing private data, changed pages or another agent',async()=>{
+  const noteId=randomUUID();
+  const first=await checkVisit({noteId,privateTip:'原行程个人备注',accept:true});
+  assert.deepEqual(first.channels,['itinerary-draft','idea-sources']);
+  const again=await checkVisit({noteId,privateTip:'新行程个人备注',accept:true});
+  assert.deepEqual(again.reads,[link]);
+  assert.deepEqual(again.channels,['itinerary-draft']);
+  assert.equal(again.result.shape.profiles[0].tips,'新行程个人备注');
+  assert.equal(again.result.budget.prices.length,1);
+  assert.notEqual(again.result.requestId,first.result.requestId);
+  assert.deepEqual((await checkVisit({noteId,model:'other-model'})).channels,first.channels);
+  assert.deepEqual((await checkVisit({noteId:randomUUID()})).channels,first.channels);
+  const changed=await checkVisit({noteId,text:'河口\n白塔公园\n成人票：12元',fee:[12,'CNY','成人票：12元']});
+  assert.deepEqual(changed.channels,first.channels);
+  assert.equal(changed.result.budget.prices[0].low,12);
+  const unavailable=await checkVisit({noteId,read:async()=>undefined});
+  assert.deepEqual(unavailable.channels,['itinerary-draft','idea-sources','itinerary-check']);
+  assert.equal(unavailable.result.planning.costs,'partial');
+  assert.equal(unavailable.result.budget.prices.length,0);
+});
+
+test('only saved public names start at provider acceptance and cancellation cannot publish or retain a speculative page',async()=>{
+  const input=brief(1),ac=new AbortController(),progress=[],requests=[];
+  input.planBrief.places[1][1]='我的住处';
+  const stop=defer();
+  const job=composeStudio(input,opts(async (req,emit)=>{
+    requests.push(req);
+    if(req.noteThread.channel==='itinerary-draft'){
+      emit({stage:'accepted',sentPrompt:'已发出'});
+      emit({stage:'accepted',sentPrompt:'重复通知'});
+      emit({text:'{"days":[{"n":1,"events":[["09:00","10:00","visit","未确认地点","","新景点"]'});
+      await stop.promise;
+      return success(req,{days:[day(1)]});
+    }
+    return success(req,{profiles:[{id:'p1',name:'白塔公园',region:'河口',title:'公开',url:link,fee:[0,'CNY','门票：免费']}]});
+  },{signal:ac.signal,progress:p=>progress.push(p),reader:async url=>({url,title:'河口',text:'白塔公园\n门票：免费'})}));
+  await tick();
+  assert.deepEqual(requests.map(r=>r.noteThread.channel),['itinerary-draft','idea-sources']);
+  assert.doesNotMatch(requests[1].prompt,/我的住处|未确认地点|新景点|上午游玩|两个人/);
+  assert.equal(progress.some(p=>p.preview),false);
+  ac.abort();
+  stop.resolve();
+  await assert.rejects(job,{name:'AbortError'});
+  assert.ok((await checkVisit({noteId:input.noteId})).channels.includes('idea-sources'));
+});
+
+test('refuse ambiguous, conditional or unrelated admissions and retain the normal quote path',async()=>{
+  for(const info of [
+    {text:'河口\n白塔公园\n门票：25元\n另一花园\n门票：免费'},
+    {text:'河口\n白塔公园\n门票：免费（限儿童）'},
+    {text:'河口\n白塔公园\n周三\n门票：免费'},
+    {text:'河口\n白塔公园\n门票：免费\n仅限活动期间'},
+    {text:'河口\n如今的白塔公园不再实行免费对外开放。',fee:[0,'CNY','实行免费对外开放']},
+    ...['西分园','内的展室','附近的灯塔','仅对儿童','经改建后，隔壁的花园','的一部分'].map(s=>({
+      text:'河口\n目前白塔公园'+s+'实行免费对外开放。',fee:[0,'CNY','实行免费对外开放'],
+    })),
+    {text:'河口\n白塔公园\n成人票：18元',fee:[18,'CNY','成人票：']},
+    {text:'河口\n白塔公园\n门票：免费\n儿童凭有效证件入场，成人凭票入场。'},
+    {text:'河口\n白塔公園\n入園料：12元\n別の公園\n入園料：無料',fee:[0,'CNY','入園料：無料']},
+    {text:'河口\n白塔公園\n入園料：無料\n日曜日のみ',fee:[0,'CNY','入園料：無料']},
+    {text:'河口\n白塔公园\nTicket price: 18 yuan for adults on weekends',fee:[18,'CNY','Ticket price: 18 yuan for adults']},
+    {text:'河口\n白塔公园西分园\n门票：免费'},
+    {text:'海口\n白塔公园\n门票：免费',city:'海口'},
+    {text:'河口\n白塔公园\n成人票：18元',fee:[16,'CNY','成人票：18元']},
+    {text:'河口\n白塔公园\n成人票：18元',fee:[18,'JPY','成人票：18元']},
+    {read:async()=>{throw Error('unavailable')}},
+    {read:async()=>({url:link+'/redirect',title:'河口',text:'白塔公园\n门票：免费'})},
+    {dayOfTrip:'2030-05-11'},{details:'夜场游船'},{title:'白塔公园 · 寄存'},{context:'两位学生买联票'},
+    {name:'南塔公园'},{region:'海口'},{url:'https://www.bing.com/search?q=park'},
+    {url:'https://localhost/account'},{url:link+'.png'},{fee:[0,'CNY','免费']},
+  ]){
+    const {result,channels}=await checkVisit(info);
+    assert.ok(channels.includes('itinerary-check'),JSON.stringify(info));
+    assert.equal(result.planning.costs,'partial');
+    assert.equal(result.budget.prices.length,0);
+    assert.equal(result.budget.missing.length,1);
+    if(info.name||info.region||info.url){
+      assert.equal(result.planning.sources,'partial');
+      assert.equal(result.shape.sources.length,0);
+    }
+  }
+});
+
+test('a fallback can use its own checked link as a lead without treating a conditional rate as a price',async()=>{
+  const {result,prompts}=await checkVisit({text:'河口\n白塔公园\n门票：免费（限学生）',
+    ask:{prices:[['d1_1',12,12,'CNY','person','成人参观，日期待核',link+'/price']]}});
+  assert.ok(prompts.at(-1).includes(link));
+  assert.match(prompts.at(-1),/门票价格公示.*必付.*leads/);
+  const dated=await checkVisit({dayOfTrip:'2030-05-11'});
+  assert.doesNotMatch(dated.prompts.at(-1),/普通成人入场参考价/);
+  assert.match(dated.prompts.at(-1),/2030-05-11/);
+  const group=await checkVisit({context:'两位学生买联票'});
+  assert.doesNotMatch(group.prompts.at(-1),/普通成人入场参考价/);
+  assert.equal(result.budget.prices[0].low,12);
+  assert.equal(result.budget.prices[0].source,link+'/price');
+  assert.equal(result.planning.sources,'done');
+});
+
+test('a past price page is only a lead for a new quote, never a saved rate for a different slot',async()=>{
+  const noteId=randomUUID();
+  const input={noteId,accept:true,text:'河口\n白塔公园\n门票：免费（限学生）'};
+  const first=await checkVisit({...input,ask:{prices:[['d1_1',12,12,'CNY','person','学生限定以外的普通票',link+'/tariff']]}});
+  assert.equal(first.result.budget.prices[0].low,12);
+  const next=await checkVisit({...input,details:'上午散步',ask:{prices:[]}});
+  assert.deepEqual(next.reads,[link]);
+  assert.deepEqual(next.channels,['itinerary-draft','itinerary-check']);
+  assert.ok(next.prompts.at(-1).includes(link+'/tariff'));
+  assert.doesNotMatch(next.prompts.at(-1),/学生限定以外的普通票/);
+  assert.deepEqual(next.result.budget.prices,[]);
+  assert.equal(next.result.planning.costs,'partial');
+  const changed=await checkVisit({...input,text:'河口\n白塔公园\n门票：详询入口'});
+  assert.doesNotMatch(changed.prompts.at(-1),/\/tariff/);
+});
+
+test('six venues use three pairs and a quote cannot replace a different verified ticket',async()=>{
+  const input=brief(1);
+  input.question='按顺序安排活动，食宿另有安排';
+  const names=['古桥','北湖公园','西岛公园','书街','河口博物馆主馆','河畔公园'];
+  input.planBrief.places=names.map((n,i)=>['p'+(i+1),n,'河口','景点','散步']);
+  const groups=[],quotes=[],read=[];
+  const result=await composeStudio(input,opts(async (req,emit)=>{
+    if(req.noteThread.channel==='itinerary-draft'){
+      emit({stage:'accepted',sentPrompt:'已发出'});
+      const time=i=>String(9+i).padStart(2,'0')+':00';
+      return success(req,{days:[{n:1,name:'河口一日',events:names.map((name,i)=>[
+        time(i),time(i+1),'visit',i===4?'文物赏鉴':'慢游','',name,'慢游','p'+(i+1)])}]});
+    }
+    if(req.noteThread.channel==='idea-sources'){
+      const rows=JSON.parse(req.prompt.split('\n').at(-1));
+      groups.push(rows.map(v=>v.id));
+      return success(req,{profiles:rows.map(r=>({...r,title:r.name,url:link+'/'+r.id,fee:[0,'CNY','门票：免费']}))});
+    }
+    quotes.push(req.prompt);
+    return success(req,{prices:[['d1_2',80,80,'CNY','person','不属于此批',link+'/wrong'],
+      ['d1_5',20,25,'CNY','person','特展',link+'/exhibition']]});
+  },{reader:async url=>{
+    const id=url.split('/').at(-1);
+    read.push(id);
+    return {url,title:'河口',text:names[+id.slice(1)-1]+'\n门票：免费'};
+  }}));
+  assert.deepEqual(groups,[['p1','p2'],['p3','p4'],['p5','p6']]);
+  assert.deepEqual(read.sort(),['p1','p2','p3','p4','p5','p6']);
+  assert.equal(quotes.length,1);
+  assert.match(quotes[0],/河口博物馆主馆/);
+  assert.doesNotMatch(quotes[0],/西岛公园|北湖公园|河畔公园/);
+  assert.deepEqual(result.budget.prices.map(t=>[t.key,t.low]),[['d1_2',0],['d1_3',0],['d1_5',20],['d1_6',0]]);
+  assert.equal(result.planning.costs,'done');
+  assert.equal(result.planning.sourced,6);
+  assert.ok(result.planning.ownStay&&result.planning.ownMeals);
+});
+
+test('a changed page in a group only reopens that place, even alongside a confirmed fee',async()=>{
+  const noteId=randomUUID(),names=['白塔公园','长堤古桥','河口码头','花园小巷'];
+  const run=async (changed='',fail=false)=>{
+    const input=brief(1),groups=[],reads=[];
+    input.noteId=noteId;
+    input.planBrief.places=names.map((name,i)=>['p'+(i+1),name,'河口','景点','散步']);
+    const result=await composeStudio(input,opts(async(req,emit)=>{
+      if(req.noteThread.channel==='itinerary-draft'){
+        emit({stage:'accepted',sentPrompt:'公开地点'});
+        await tick();
+        return success(req,{days:[day(1)]});
+      }
+      assert.equal(req.noteThread.channel,'idea-sources');
+      const rows=JSON.parse(req.prompt.split('\n').at(-1));
+      groups.push(rows.map(r=>r.id));
+      if(fail)throw Error('site unavailable');
+      if(changed==='p2')assert.doesNotMatch(req.prompt,/白塔公园|补查票价|fee/);
+      return success(req,{profiles:rows.map(r=>({...r,url:link+'/'+r.id,title:r.name,
+        fee:changed==='p1'?[20,'CNY','成人票：20元']:[0,'CNY','门票：免费']}))});
+    },{reader:async url=>{
+      const id=url.split('/').at(-1);
+      reads.push(id);
+      const name=names[+id.slice(1)-1];
+      const text=name+'\n'+(id===changed?'成人票：20元':'门票：免费');
+      return {url,title:'河口',text};
+    }}));
+    return {groups,reads,result};
+  };
+  const initial=await run();
+  assert.deepEqual(initial.groups,[['p1','p2'],['p3','p4']]);
+  const unchanged=await run();
+  assert.deepEqual(unchanged.groups,[]);
+  assert.deepEqual(unchanged.reads.sort(),['p1','p2','p3','p4']);
+  assert.equal(unchanged.result.budget.prices[0].low,0);
+  const failed=await run('p2',true);
+  assert.deepEqual(failed.groups,[['p2']]);
+  assert.equal(failed.result.planning.sourced,3);
+  assert.equal(failed.result.planning.sources,'partial');
+  assert.equal(failed.result.budget.prices[0].low,0);
+  const recovered=await run();
+  assert.deepEqual(recovered.groups,[['p2']]);
+  const changed=await run('p1');
+  assert.deepEqual(changed.groups,[['p1']]);
+  assert.equal(changed.result.budget.prices[0].low,20);
+  assert.equal(changed.result.planning.sourced,4);
+  assert.deepEqual(changed.result.shape.sources.map(s=>s[2]),names.map((_,i)=>link+'/p'+(i+1)));
+});
+
+test('an empty first lookup overlaps the next draft, never skipping or recycling another route check',async()=>{
+  const places=brief(2).planBrief.places;
+  for(const change of ['same','new region','new order','new season','cancel']){
+    const calls=[],gate=defer(),stop=new AbortController();
+    const media=itineraryGallery(stop.signal,async(rows,signal,winter)=>{
+      calls.push({rows,signal,winter});
+      if(calls.length===1)return [];
+      if(calls.length===2)await gate.promise;
+      return [{id:rows[0][0],region:rows[0][2],winter}];
+    });
+    assert.deepEqual(await media(places,stop.signal,false,true),[]);
+    assert.equal(calls.length,2);
+    const full=structuredClone(places);
+    if(change==='new region')full[0][2]='东港';
+    if(change==='new order')full.reverse();
+    if(change==='cancel'){
+      stop.abort();
+      assert.ok(calls[1].signal.aborted);
+      gate.resolve();
+      await assert.rejects(media(full,stop.signal,false,false),{name:'AbortError'});
+      continue;
+    }
+    const winter=change==='new season';
+    const resolved=media(full,stop.signal,winter,false);
+    gate.resolve();
+    assert.deepEqual(await resolved,[{id:full[0][0],region:full[0][2],winter}]);
+    assert.equal(calls.length,change==='same'?2:3);
+    await media(full,stop.signal,winter,false);
+    assert.equal(calls.length,change==='same'?3:4);
+  }
+  for(const [more,rows,first] of [[false,places,[]],[true,places,[{id:'p1'}]],[true,[['p1','我的住处','河口']],[]]]){
+    let calls=0;
+    const ac=new AbortController();
+    const media=itineraryGallery(ac.signal,async()=>{calls++;return first});
+    await media(rows,ac.signal,false,more);
+    assert.equal(calls,1);
+  }
 });
 
 test('stopping a busy itinerary does not admit queued source requests',async()=>{
@@ -309,20 +661,20 @@ test('resume from committed days carries the last stop forward without another d
   await assert.rejects(composeStudio(input,opts(async()=>assert.fail('overlapping saved day'))),/行程有变化/);
 });
 
-test('stop after one day cancels the next model, costs and page lookup together without publishing late data',async()=>{
+test('stop after one day cancels both page lookups, costs and the next draft without publishing late data',async()=>{
   const ac=new AbortController(),seen=[],saved=[];
   let drafts=0;
   const job=composeStudio(brief(4),opts(async (req,_,{signal})=>{
     if(req.noteThread.channel==='itinerary-draft'&&++drafts===1)return success(req,{days:[day(1)]});
-    seen.push(signal);
+    seen.push({signal,channel:req.noteThread.channel});
     await new Promise(resolve=>signal.addEventListener('abort',resolve,{once:true}));
     throw signal.reason;
   },{signal:ac.signal,progress:p=>{if(p.preview)saved.push(p.preview)}}));
   await tick();
-  assert.equal(seen.length,3);
+  assert.deepEqual(seen.map(s=>s.channel).sort(),['idea-sources','idea-sources','itinerary-check','itinerary-draft']);
   ac.abort();
   await assert.rejects(job,{name:'AbortError'});
-  assert.ok(seen.every(s=>s.aborted));
+  assert.ok(seen.every(s=>s.signal.aborted));
   assert.equal(saved.length,1);
   assert.deepEqual(saved[0].shape.days.map(d=>d.name),['河口第1日']);
 });
