@@ -26,7 +26,9 @@ function regular(file,dir=false) {
   return info;
 }
 function sync(file) {
-  const handle = openSync(file,'r');
+  // Windows FlushFileBuffers requires write access. All files synced here are
+  // newly staged private copies, never the live originals. Do not truncate them.
+  const handle = openSync(file,process.platform === 'win32' ? 'r+' : 'r');
   try { fsyncSync(handle); } finally { closeSync(handle); }
 }
 function syncDirectory(dir) {
