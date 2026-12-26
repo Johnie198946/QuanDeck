@@ -73,9 +73,15 @@ const normalize=(s:string)=>s.normalize('NFKC').replace(/[\s。]/gu,'').replace(
 export const findingStatus=(f:Finding)=>!f.value?'pending':!f.before?'new':normalize(f.before)===normalize(f.value)?'same':'different';
 // A repeat can agree with the last check and still differ from the saved itinerary.
 export const differsFromRecord=(f:Finding)=>f.record!==undefined&&!!f.value&&normalize(f.record)!==normalize(f.value);
+export function primaryFinding(rows:Finding[]){
+  return rows.find(f=>findingStatus(f)==='different')??rows.find(f=>findingStatus(f)==='new')??rows.find(differsFromRecord);
+}
+export function findingSource(turn:StudioTurn,f:Finding){
+  const sources=f.source&&turn.result?.shape.sources.filter(s=>s[0]===f.source);
+  return sources&&sources.length===1&&publicImageLink(sources[0][2])?sources[0]:undefined;
+}
 export function findingLead(rows:Finding[]){
-  const first=rows.find(f=>findingStatus(f)==='different')??rows.find(f=>findingStatus(f)==='new')??
-    rows.find(differsFromRecord);
+  const first=primaryFinding(rows);
   if(!first)return '';
   const label=first.name+' · '+first.field+' ';
   if(findingStatus(first)==='same')return label+first.value+'（原记录'+(first.record?' '+first.record:'为空')+'）';

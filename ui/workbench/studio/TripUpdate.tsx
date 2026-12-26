@@ -3,10 +3,10 @@ import {effectsReduced} from '../../../src/components/ui/useReducedEffects';
 import {Icon} from '../../../src/components/ui/Icon';
 import type {StudioTurn} from '../../../src/data/travelStudio';
 import {currentUpdate,tripUpdateId,updateSummary,updateTitle} from '../../../src/data/projections/tripUpdates';
-import {checkFocus,checkLimit,checkScopes,differsFromRecord,findingLead,findingStatus,findingSummary,turnFocus,type CheckRow,type CheckScope,type Finding} from '../../../src/data/tripRecheck';
+import {checkFocus,checkLimit,checkScopes,differsFromRecord,findingLead,findingSource,findingStatus,findingSummary,primaryFinding,turnFocus,type CheckRow,type CheckScope,type Finding} from '../../../src/data/tripRecheck';
 import {markNoteReceiptsRead} from '../../../src/data/knowledgeStore';
 import {studioWaitLabel} from '../../../src/data/studioProgress';
-import {publicImageLink} from '../../../src/data/publicImageLink';
+import {PlaceCheckResult,PlaceCheckWait,MatchingPlaces} from './PlaceCheckResult';
 import {useSidebar} from './StudioInspector';
 import {useStudio,message} from './context';
 import './trip-update.css';
@@ -28,34 +28,35 @@ function useReply(t?:StudioTurn){
   };
   return {read,locate:()=>{if(t){side?.locate(t.id);read()}}};
 }
-export function TripFindingList({turn}:{turn:StudioTurn}){
-  const rows=turn.findings;
+export function TripFindingList({turn,rows=turn.findings,compact=false}:{turn:StudioTurn;rows?:Finding[];compact?:boolean}){
   if(!rows?.length)return null;
   const aligned=(row:Finding)=>findingStatus(row)==='same'&&!differsFromRecord(row);
   const changes=rows.filter(row=>!aligned(row));
   const same=rows.filter(aligned);
-  if(!same.length||!changes.length)return <FindingGroup turn={turn} rows={rows}/>;
+  const matching=compact?<MatchingPlaces turn={turn} rows={same}/>:<FindingGroup turn={turn} rows={same}/>;
+  if(!changes.length)return matching;
+  if(!same.length)return <FindingGroup turn={turn} rows={changes} compareOriginal={compact}/>;
   return <>
-    <FindingGroup turn={turn} rows={changes}/>
+    <FindingGroup turn={turn} rows={changes} compareOriginal={compact}/>
     <details className="qds-aligned">
       <summary><Icon name="chevron-right" size={13}/>其余 {findingSummary(same)}</summary>
-      <FindingGroup turn={turn} rows={same}/>
+      {matching}
     </details>
   </>;
 }
 
-function FindingGroup({turn,rows}:{turn:StudioTurn;rows:Finding[]}){
+function FindingGroup({turn,rows,compareOriginal}:{turn:StudioTurn;rows:Finding[];compareOriginal?:boolean}){
   return <ul className="qds-differences" aria-label="逐项核对结果">
     {[...new Set(rows.map(r=>r.key))].map(key=>{
       const group=rows.filter(f=>f.key===key);
       return <li key={key}><b>{group[0].name}</b>{group.map(f=>{
         const status=findingStatus(f);
-        const source=f.source&&turn.result?.shape.sources.find(s=>s[0]===f.source&&publicImageLink(s[2]));
+        const source=findingSource(turn,f);
         return <div key={f.field} data-status={status}>
           <span>{f.field}</span>
           <span>{status==='different'&&<>{f.record!==undefined?'上次 ':''}{f.before} → </>}<strong>{f.value||'待核实'}</strong>
             {status==='new'?' · 新增':status==='pending'&&f.before?(f.record===undefined?' · 原记录 ':' · 上次核对 ')+f.before:
-              status==='same'&&differsFromRecord(f)?' · 原记录'+(f.record?' '+f.record:'为空'):''}</span>
+              status==='same'&&differsFromRecord(f)?(compareOriginal?' · 与上次一致，原记录':' · 原记录')+(f.record?' '+f.record:'为空'):''}</span>
           {source&&<a href={source[2]} target="_blank" rel="noreferrer" title={source[1]} aria-label={f.name+f.field+'来源 · '+source[1]}>来源 <Icon name="external" size={11}/></a>}
         </div>;
       })}</li>;
@@ -75,6 +76,8 @@ function useHighlight(t?:StudioTurn){
     const keys=new Set(t.findings?t.findings.filter(f=>['different','new'].includes(findingStatus(f))).map(f=>f.key):
       places.filter(p=>p.turn===t.id&&!p.earlierIdea&&!p.rounds?.some(id=>id!==t.id)).map(p=>p.key));
     const root=anchor.current?.closest('.qds-pad');
+    // Only a reply observed in flight can animate. Restored results stay still.
+    anchor.current?.querySelector('.qds-place-report')?.setAttribute('data-arrived','');
     root?.querySelectorAll<HTMLElement>('[data-idea-key],[data-ride-key]').forEach(el=>{
       if(!keys.has(el.dataset.ideaKey||el.dataset.rideKey||''))return;
       el.dataset.updated=t.findings?'change':'new';
@@ -104,7 +107,10 @@ export function TripRecheck({scope,rows,children,feedback}:{
   const label=checkScopes[scope];
   const count=(rows.length>checkLimit?'前 ':'')+focus.keys.length+(['transport','flights'].includes(scope)?' 班':' 处');
   const purpose=scope==='flights'?'出发和抵达时间':scope==='transport'?'时刻和公开票价':'地址、营业时间、费用和预约要求';
-  const lead=last?.findings&&findingLead(last.findings);
+  const places=scope==='explore'||scope==='saved';
+  const first=places&&last?.findings?primaryFinding(last.findings):undefined;
+  const lead=!places&&last?.findings&&findingLead(last.findings);
+  const waiting=running&&job&&studioWaitLabel(job.progress);
   const start=()=>ask('consult','核对所选'+label+'的'+purpose+'。列出差异和来源，无法确认就标记待核实。保留现有安排。',undefined,
     {operation:{kind:'facts',placeOnly:true,focus},updateView:scope==='explore'||scope==='saved'?'explore':'bookings'});
   if(!rows.length&&!children&&!feedback)return null;
@@ -120,12 +126,15 @@ export function TripRecheck({scope,rows,children,feedback}:{
       </button>}
     </div>
     {feedback}
-    {running?<div className="qds-check-wait" role="status">
-      {job&&studioWaitLabel(job.progress)||'正在查找公开来源，原记录保留'}
+    {running?places?<PlaceCheckWait text={waiting||'正在查找公开来源'} names={rows.slice(0,checkLimit).map(r=>r.name)} compact={!!last}/>:<div className="qds-check-wait" role="status">
+      {waiting||'正在查找公开来源，原记录保留'}
     </div>:turn?.error?<button type="button" className="qds-update-line" data-failed onClick={locate}>
       <Icon name="alert" size={14}/>核对未完成<span>查看原因</span><Icon name="chevron-right" size={13}/>
     </button>:null}
-    {last&&<div className="qds-check-result" data-tone={tone}>
+    {last&&places&&last.findings?.length?<PlaceCheckResult key={last.id} turn={last} first={first}
+      previous={last!==turn} read={read} reply={openResult} date={<UpdatedAt turn={last}/>}>
+      <TripFindingList turn={last} rows={last.findings.filter(f=>f!==first)} compact/>
+    </PlaceCheckResult>:last&&<div className="qds-check-result" data-tone={tone}>
       <details key={last.id} onToggle={e=>{if(e.target===e.currentTarget&&e.currentTarget.open)read()}}>
         <summary>
           <Icon name={tone==='same'?'check-circle':tone==='pending'?'clock':'list-bullets'} size={15}/>

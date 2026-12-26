@@ -1,0 +1,181 @@
+.qds-place-report,.qds-place-wait{
+  --result-accent:var(--qr-sienna);
+  --dial-paper:var(--qr-peach);
+  font-size:13px;line-height:1.5;color:var(--qr-copy);min-width:0;
+  border:1px solid var(--qr-hairline);border-radius:16px;background:var(--qr-surface)
+}
+.qds-place-report{
+  --report-inset:16px;
+  --report-reply:126px;
+  position:relative;box-shadow:0 2px 4px color-mix(in srgb,var(--qr-ink) 3%,transparent);
+  display:grid;grid-template-columns:minmax(0,1fr) var(--report-reply);
+  grid-template-rows:auto 42px auto
+}
+.qds-place-report[data-tone=same]{
+  --result-accent:var(--qr-success);--dial-paper:color-mix(in srgb,var(--qr-success) 7%,var(--qr-surface))
+}
+.qds-place-report[data-tone=pending]{--result-accent:var(--qr-warning);--dial-paper:var(--qr-cream)}
+.qds-report-face{
+  grid-column:1/-1;display:flex;align-items:center;gap:16px;padding:8px var(--report-inset);min-height:90px;
+  background:linear-gradient(98deg,color-mix(in srgb,var(--dial-paper) 78%,var(--qr-surface)),var(--qr-surface) 56%);
+  border-radius:inherit;border-bottom-left-radius:0;border-bottom-right-radius:0
+}
+.qds-dial{flex:none;width:94px;height:auto;display:block;color:var(--result-accent);overflow:visible}
+.qds-work .qds-report-play{display:block;flex:none;align-self:center;min-width:0;border-radius:12px}
+.qds-work .qds-report-play:is(:hover,:focus-visible){background:color-mix(in srgb,var(--qr-sienna) 6%,transparent)}
+.qds-dial-trail{opacity:.8}
+.qds-dial-hour,.qds-dial-minute{transform:rotate(var(--end));stroke:var(--qr-ink);stroke-width:3}
+.qds-dial-minute{stroke:currentColor;stroke-width:2}
+.qds-dial-compass{transform:rotate(35deg)}
+.qds-report-content{min-width:0;flex:1;display:grid;gap:4px}
+.qds-report-heading,.qds-place-report .qds-check-lead{display:flex;gap:3px 9px;flex-wrap:wrap;align-items:baseline}
+.qds-report-heading{color:var(--qr-copy);font-weight:600;font-size:15px;letter-spacing:-.01em}
+.qds-report-heading b{font-size:16px;font-weight:650}
+.qds-report-heading b+span{color:var(--qr-copper);font-size:14px;font-weight:550}
+.qds-report-heading small,.qds-report-detail,.qds-place-report .qds-check-lead{color:var(--qr-muted);font-weight:400;font-size:13px}
+.qds-place-report .qds-check-lead{font-variant-numeric:tabular-nums;line-height:1.5}
+.qds-place-report .qds-check-lead strong{color:var(--qr-copy);font-size:15px;font-weight:600}
+.qds-place-report .qds-check-lead[data-time] strong{font-size:18px;line-height:1.3;letter-spacing:.005em;white-space:nowrap}
+.qds-report-old{font-size:13px}
+.qds-report-new{min-width:0}
+.qds-check-lead[data-status=different] .qds-report-new>span{display:none}
+.qds-place-report .qds-check-lead[data-time] .qds-report-old{font-size:14px;white-space:nowrap}
+.qds-report-arrow{font-size:17px;line-height:1;color:var(--result-accent)}
+.qds-roll{display:inline-flex;overflow:hidden;vertical-align:bottom}
+.qds-roll span{position:relative}
+.qds-roll span::before{content:attr(data-before);position:absolute;bottom:100%;left:0}
+.qds-work .qds-report-source{
+  display:inline-flex;align-items:center;justify-content:center;gap:5px;max-width:26%;min-height:32px;
+  font-size:13px;color:var(--qr-copy);font-weight:520;text-decoration:none
+}
+.qds-report-source span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.qds-report-source svg{flex:none;color:var(--qr-muted)}
+.qds-report-source::before{content:'来源';flex:none;font-size:12px;color:var(--qr-muted);font-weight:400;margin-right:2px}
+.qds-work .qds-report-source:hover,.qds-report-source:hover svg{color:var(--result-accent)}
+.qds-report-source:hover span{text-decoration:underline;text-underline-offset:3px}
+.qds-report-fold{
+  grid-area:2/1/4/-1;min-width:0;position:relative;
+  --seam:color-mix(in srgb,var(--qr-ink) 14%,transparent)
+}
+.qds-report-fold::before{
+  content:'';position:absolute;pointer-events:none;top:0;inset-inline:var(--report-inset);
+  height:1px;background:repeating-linear-gradient(to right,var(--seam) 0 4px,transparent 4px 8px)
+}
+.qds-work .qds-report-fold>summary{
+  display:flex;gap:6px;align-items:center;list-style:none;min-height:42px;
+  color:var(--qr-muted);padding:6px 0 6px var(--report-inset);margin-right:var(--report-reply);
+  font-size:12.5px;font-weight:450;line-height:1.5;border-radius:10px
+}
+.qds-report-fold>summary::-webkit-details-marker{display:none}
+.qds-work .qds-report-fold>summary:focus-visible{outline:0}
+.qds-work .qds-report-fold>summary:focus-visible>span:first-child{outline:2px solid var(--qr-ink);outline-offset:3px;border-radius:3px}
+.qds-report-fold>summary>span:first-child{color:var(--qr-copy);font-weight:530}
+.qds-report-fold>summary:is(:hover,:focus-visible)>span:first-child{color:var(--result-accent)}
+.qds-report-fold>summary>svg{flex:none}
+.qds-report-fold[open]>summary>svg{transform:rotate(180deg)}
+.qds-report-safe{margin-left:auto;white-space:nowrap;padding-right:8px}
+.qds-work .qds-report-reply{
+  grid-area:2/2;z-index:1;justify-self:end;align-self:center;margin-right:6px;gap:7px;
+  color:var(--qr-muted);font-size:12px;font-variant-numeric:tabular-nums
+}
+.qds-work .qds-report-reply:hover{background:var(--qr-subtle);color:var(--qr-ink)}
+.qds-report-rows{padding:0 var(--report-inset) 12px}
+.qds-work .qds-report-rows .qds-differences li{padding-block:12px 8px}
+.qds-work .qds-report-rows .qds-differences li>div{padding:4px 0;font-size:13px;column-gap:14px}
+.qds-work .qds-report-rows .qds-differences b{font-size:14px;font-weight:600}
+.qds-work .qds-report-rows .qds-differences a{font-size:12px;text-decoration:none}
+.qds-work .qds-report-rows .qds-differences a:hover{text-decoration:underline}
+.qds-work .qds-report-matches{list-style:none;margin:0;padding:0}
+.qds-report-matches li{
+  display:grid;align-items:baseline;grid-template-columns:minmax(7em,20%) minmax(0,1fr) auto;
+  padding:11px 0;border-top:1px solid var(--qr-hairline);gap:6px 14px
+}
+.qds-report-matches b{font-weight:600}
+.qds-report-matches dl{display:flex;flex-wrap:wrap;gap:4px 16px;margin:0}
+.qds-report-matches dl>div{display:flex;align-items:baseline;gap:6px;min-width:0}
+.qds-report-matches dt{flex:none;color:var(--qr-muted);font-size:12px}
+.qds-report-matches dd{margin:0;min-width:0;overflow-wrap:anywhere;font-variant-numeric:tabular-nums}
+.qds-report-matches a{display:inline-flex;gap:4px;align-items:center;color:var(--qr-muted);font-size:12px;text-decoration:none}
+.qds-report-matches a:hover{color:var(--qr-copper);text-decoration:underline}
+.qds-report-matches dd a{min-width:24px;min-height:24px;justify-content:center;vertical-align:middle}
+.qds-place-wait{
+  display:grid;grid-template-columns:auto minmax(0,1fr);align-items:center;gap:0 16px;
+  padding:0 16px;background:linear-gradient(98deg,var(--dial-paper),var(--qr-surface) 56%)
+}
+.qds-place-wait .qds-dial{height:90px}
+.qds-place-wait b{font-size:15px;font-weight:600}
+.qds-place-wait span{margin-top:4px;display:block;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;color:var(--qr-muted)}
+.qds-wait-scope{
+  grid-column:1/-1;min-height:42px;padding-block:10px;color:var(--qr-muted);font-size:12.5px;
+  border-top:1px dashed var(--qr-line)
+}
+.qds-place-wait[data-compact]{border:0;background:transparent;padding:0;gap:6px}
+.qds-place-wait[data-compact] .qds-dial{width:47px;height:36px}
+.qds-place-wait[data-compact] b{font-size:13px;font-weight:500}
+@container paper (max-width:680px){
+  .qds-report-matches li{grid-template-columns:minmax(0,1fr) auto}
+  .qds-report-matches dl{grid-area:2/1/3/-1}
+  .qds-report-matches li>a{grid-area:1/2}
+  .qds-place-report{--report-inset:12px;--report-reply:42px}
+  .qds-work .qds-report-reply{margin-right:5px;width:32px;padding:0}
+  .qds-work .qds-report-reply time{display:none}
+  .qds-report-face{gap:10px;padding-block:10px}
+  .qds-report-face .qds-dial,.qds-place-wait .qds-dial{width:74px}
+  .qds-report-safe{display:none}
+  .qds-place-report .qds-check-lead{gap:2px 6px}
+}
+@container paper (max-width:540px){
+  .qds-report-face{display:grid;grid-template-columns:58px minmax(0,1fr);gap:3px 10px}
+  .qds-report-face .qds-dial{width:100%;grid-row:1;align-self:start}
+  .qds-work .qds-report-play{align-self:start}
+  .qds-report-content{grid-column:2;gap:3px}
+  .qds-work .qds-report-source{grid-column:2;justify-self:start;max-width:100%;min-height:28px}
+  .qds-report-heading,.qds-report-heading b{font-size:14px}
+  .qds-place-report .qds-check-lead[data-time] .qds-report-old{font-size:12px}
+  .qds-place-report .qds-check-lead[data-time] strong{font-size:15px}
+}
+@container paper (max-width:390px){
+  .qds-report-face{grid-template-columns:48px minmax(0,1fr);gap:4px 6px}
+  .qds-place-report .qds-check-lead{display:grid;grid-template-columns:minmax(0,1fr)}
+  .qds-place-report .qds-check-lead .qds-report-arrow{display:none}
+  .qds-check-lead[data-status=different] .qds-report-new>span{display:inline}
+  .qds-place-report .qds-report-new>span{font-size:12px}
+  .qds-work .qds-report-rows .qds-differences li>div{grid-template-columns:4.2em minmax(0,1fr);column-gap:5px}
+  .qds-report-rows .qds-differences a{grid-column:2}
+  .qds-place-wait{gap:0 6px;padding-inline:8px}
+  .qds-place-wait .qds-dial{width:44px}
+}
+@media (prefers-reduced-motion:no-preference){
+  html:not([data-motion=reduced]) .qds-place-wait .qds-dial-compass{animation:qds-dial-seek 2.2s ease-in-out infinite}
+  html:not([data-motion=reduced]) .qds-place-wait .qds-dial-trail path:first-child{animation:qds-route-trace 1.8s linear infinite}
+  html:not([data-motion=reduced]) .qds-place-report[data-arrived=""]{animation:qds-report-arrive .34s var(--qds-ease)}
+  html:not([data-motion=reduced]) .qds-place-report[data-arrived] .qds-dial-plane{animation:qds-dial-fly .85s .1s var(--qds-ease) both}
+  html:not([data-motion=reduced]) .qds-place-report[data-arrived] .qds-dial-mark{animation:qds-dial-stamp .53s .1s var(--qds-ease) both;transform-origin:14px 14px}
+  html:not([data-motion=reduced]) .qds-report-play:hover .qds-dial-plane{transform:translate(1px,-2px)}
+  html:not([data-motion=reduced]) .qds-place-report[data-arrived] .qds-dial-case{animation:qds-dial-print .53s var(--qds-ease) both}
+  html:not([data-motion=reduced]) .qds-place-report[data-arrived] :is(.qds-dial-hour,.qds-dial-minute){animation:qds-dial-shift .76s .1s cubic-bezier(.25,.7,.32,1.14) both}
+  html:not([data-motion=reduced]) .qds-place-report[data-arrived] .qds-roll span{animation:qds-digit-change .48s .21s var(--qds-ease) both}
+  html:not([data-motion=reduced]) .qds-place-report[data-arrived] .qds-roll~.qds-roll span{animation-delay:.29s}
+  html:not([data-motion=reduced]) .qds-place-report[data-arrived] .qds-report-arrow{animation:qds-compare-point .64s .08s var(--qds-ease) both}
+  html:not([data-motion=reduced]) .qds-report-fold>summary>svg{transition:transform .24s var(--qds-ease)}
+  html:not([data-motion=reduced]) .qds-report-source svg{transition:transform .24s var(--qds-ease)}
+  html:not([data-motion=reduced]) .qds-report-source:is(:hover,:focus-visible) svg{transform:translate(1.5px,-1.5px)}
+  html:not([data-motion=reduced]) .qds-report-fold[open] .qds-report-rows{animation:qds-findings-show .3s var(--qds-ease)}
+  @supports (interpolate-size:allow-keywords){
+    html:not([data-motion=reduced]) .qds-report-fold::details-content{
+      interpolate-size:allow-keywords;block-size:0;overflow:clip;
+      transition:block-size .29s var(--qds-ease),content-visibility .29s allow-discrete
+    }
+    html:not([data-motion=reduced]) .qds-report-fold[open]::details-content{block-size:auto}
+  }
+}
+@keyframes qds-dial-seek{0%,100%{transform:rotate(35deg)}36%{transform:rotate(-56deg)}72%{transform:rotate(103deg)}}
+@keyframes qds-route-trace{to{stroke-dashoffset:-30}}
+@keyframes qds-report-arrive{0%{opacity:.15;transform:translateY(-5px)}100%{opacity:1;transform:none}}
+@keyframes qds-dial-stamp{from{opacity:0;transform:scale(1.5) rotate(-18deg)}65%{transform:scale(.92)}to{opacity:1;transform:none}}
+@keyframes qds-dial-fly{0%{opacity:0;transform:translate(-22px,28px)}55%{opacity:1;transform:translate(2px,-3px)}100%{transform:none}}
+@keyframes qds-dial-print{0%{opacity:0;transform:rotate(-27deg) scale(1.24)}55%{opacity:1;transform:rotate(3deg) scale(.95)}100%{transform:none}}
+@keyframes qds-dial-shift{from{transform:rotate(var(--start))}to{transform:rotate(var(--end))}}
+@keyframes qds-digit-change{from{transform:translateY(100%)}to{transform:none}}
+@keyframes qds-compare-point{0%{opacity:0;transform:translateX(-6px)}55%{opacity:1;transform:translateX(3px)}100%{transform:none}}
+@keyframes qds-findings-show{from{opacity:.15;transform:translateY(-6px)}to{opacity:1;transform:none}}

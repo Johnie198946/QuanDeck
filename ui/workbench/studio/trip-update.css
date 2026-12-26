@@ -59,8 +59,13 @@
   html:not([data-motion=reduced]) .qds-check-wait::after{animation:qds-checking 1.6s var(--qds-ease) 3}
   .qds-work [data-updated="change"]{--found:var(--qr-sienna)}
   .qds-work [data-updated="new"]{--found:var(--qr-success)}
-  html:not([data-motion=reduced]) .qds-work :is([data-idea-key],[data-ride-key])[data-updated]{animation:qds-found-row 1.45s var(--qds-ease)}
+  /* A highlight must not replace and then restart the tile's entrance. */
+  html:not([data-motion=reduced]) .qds-work .qds-tile[data-updated]::after{
+    content:'';position:absolute;inset:-4px;border-radius:19px;pointer-events:none;--found-fill:transparent;
+    animation:qds-found-row 1.45s var(--qds-ease)
+  }
+  html:not([data-motion=reduced]) .qds-work :is([data-idea-key],[data-ride-key])[data-updated]:not(.qds-tile){animation:qds-found-row 1.45s var(--qds-ease)}
 }
 @keyframes qds-turn-check{to{transform:rotate(360deg)}}
 @keyframes qds-checking{from{transform:translateX(-100%)}to{transform:translateX(340%)}}
-@keyframes qds-found-row{0%,25%{box-shadow:0 0 0 1px color-mix(in srgb,var(--found) 46%,transparent);background-color:color-mix(in srgb,var(--found) 4%,var(--qr-surface))}100%{box-shadow:0 0 0 1px transparent}}
+@keyframes qds-found-row{0%,25%{box-shadow:0 0 0 1px color-mix(in srgb,var(--found) 46%,transparent);background-color:var(--found-fill,color-mix(in srgb,var(--found) 4%,var(--qr-surface)))}100%{box-shadow:0 0 0 1px transparent}}

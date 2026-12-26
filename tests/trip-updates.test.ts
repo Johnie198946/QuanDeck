@@ -3,7 +3,8 @@ import {emptyKnowledge,type KnowledgeLibrary,type KnowledgeNote} from '../src/da
 import {newStudio} from '../src/data/studioStore';
 import {tripOperationContext} from '../src/data/tripOperations';
 import {tripOwner} from '../src/data/tripContinuity';
-import {checkFocus,checkedRows,flightChecks,venueChecks,tripFindings,findingLead,findingSummary,findingStatus,rideChecks} from '../src/data/tripRecheck';
+import {checkFocus,checkedRows,flightChecks,venueChecks,tripFindings,findingLead,findingSummary,findingStatus,rideChecks,primaryFinding,findingSource} from '../src/data/tripRecheck';
+import {hoursChange,placeCheck} from '../src/data/projections/placeCheck';
 import {tripUpdates,unreadTripCount} from '../src/data/projections/tripUpdates';
 import {studioPlaces,type StudioResult,type StudioTurn} from '../src/data/travelStudio';
 import {analysisNoteId} from '../src/data/projectAnalysisIdentity';
@@ -52,6 +53,26 @@ const receipt=(requestId:string):StudioResult=>({mode:'consult',noteId:'trip',re
   assert.ok(t.findings.slice(3).every(f=>findingStatus(f)==='pending'));
   assert.equal(unreadTripCount(n),0);
   t.result=r;
+  const hours=t.findings[0];
+  const opening={...hours,value:'09:00–17:00'};
+  assert.equal(primaryFinding(t.findings),hours);
+  assert.equal(placeCheck(t,hours).title,'关门时间推迟 1 小时');
+  assert.deepEqual(hoursChange(opening),{from:480,to:540,text:'营业时间推迟 1 小时'});
+  assert.deepEqual(hoursChange({...opening,value:'8:30 至 16:00'}),{from:480,to:510,text:'开门时间推迟 30 分钟'});
+  assert.deepEqual(hoursChange({...opening,value:'08:00-14:40'}),{from:960,to:880,text:'关门时间提前 1 小时 20 分钟'});
+  for(const value of ['','未知','8:00～16:00','08:00 至 16:00','22:30–02:00','9:00–24:00','9:60–16:00','仅周六 09:00–17:00',
+    '10:00-12:00、13:00-14:00','09:00–15:00','08:00–08:00','10:00-14:00（节假日除外）']){
+    assert.equal(hoursChange({...opening,value}),undefined,value);
+  }
+  assert.equal(hoursChange({...opening,field:'费用'}),undefined);
+  assert.equal(placeCheck(t,{...opening,source:'bad'}).shift,undefined);
+  assert.equal(findingSource(t,{...opening,source:'bad'}),undefined);
+  assert.equal(findingSource({...t,result:{...r,shape:{...r.shape,sources:[...r.shape.sources,r.shape.sources[0]]}}},hours),undefined);
+  const expanded=placeCheck(t,{...opening,before:''});
+  assert.equal(expanded.title,'补充了营业时间');
+  assert.equal(expanded.shift,undefined);
+  assert.equal(placeCheck({...t,findings:t.findings.slice(2)}).tone,'pending');
+  assert.equal(placeCheck({...t,findings:[t.findings[1]]}).tone,'same');
   assert.equal(unreadTripCount(n),1);
   n.readReceiptIds=[tripUpdates(n)[0].id];
   assert.equal(unreadTripCount(n),0);
@@ -59,6 +80,10 @@ const receipt=(requestId:string):StudioResult=>({mode:'consult',noteId:'trip',re
   s.turns.push(retry);
   const repeat=tripFindings(n,retry,{...r,requestId:retry.id});
   assert.equal(findingStatus(repeat[0]),'same');
+  assert.equal(primaryFinding(repeat),repeat[0]);
+  assert.equal(placeCheck({...t,findings:repeat},repeat[0]).title,'营业时间与原记录不同');
+  assert.equal(placeCheck({...t,findings:repeat},repeat[0]).shift,undefined);
+  assert.equal(primaryFinding([repeat[1],repeat[0],hours]),hours);
   assert.match(findingLead(repeat),/08:00–17:00（原记录 08:00–16:00）/);
   assert.doesNotMatch(findingLead(repeat),/→/);
   assert.match(findingSummary(repeat),/2 项与上次一致/);
