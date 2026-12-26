@@ -36,7 +36,9 @@ try {
   const errors=[];
   page.on('pageerror',error=>errors.push(error.message));
   await page.goto(process.env.QUANDECK_UI_URL || 'http://127.0.0.1:4173');
-  const navigate=name=>page.getByRole('navigation',{name:'主导航'}).getByRole('button',{name,exact:true}).click();
+  const navigation=page.getByRole('navigation',{name:'主导航'});
+  await navigation.waitFor();
+  const navigate=name=>navigation.getByRole('button',{name,exact:true}).click();
   const {owner,projectId,taskId}=await page.evaluate(async ({title,request,response})=>{
     const {localDataSource:api}=await import('/src/data/repository.ts');
     const {analysisNoteId}=await import('/src/data/projectAnalysisIdentity.ts');
@@ -136,7 +138,7 @@ try {
   assert.match(await reader.innerText(),/已收藏.*未预订/);
   assert.equal(await reader.getByRole('link').count(),2);
   await page.getByRole('button',{name:'资料与成果',exact:true}).click();
-  await page.getByRole('button',{name:'成果笔记',exact:true}).click();
+  await page.getByRole('button',{name:'行程攻略',exact:true}).click();
   const ticket=page.locator('.qsg-visits .qfc-ticket');
   await ticket.waitFor();
   assert.match(await ticket.innerText(),/XY205/);
