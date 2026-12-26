@@ -9,7 +9,8 @@ export function PlanIllustration(){
       <path d="M16 53Q35 31 57 37M5 67H169M55 48V12M144 58V43M28 65V53"/>
       <path className="qo-flag" d="m56 12 20 6-20 6Z" fill="#e68155"/>
       <path d="m144 30-9 19h18ZM28 44l-7 13h14Z" fill="#548d78"/>
-      <path className="qo-birds" d="M78 24q4-1 6 3q2-5 6-4m48-11q4-1 6 3q2-5 6-4"/>
+      <path className="qo-bird is-near" d="M78 24q4-1 6 3q2-5 6-4"/>
+      <path className="qo-bird is-far" d="M138 12q4-1 6 3q2-5 6-4"/>
     </g>
   </svg>;
 }

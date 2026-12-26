@@ -118,11 +118,13 @@
         stroke-dashoffset: .67;
         transition: stroke-dashoffset 440ms ease-in-out;
       }
-      & .qo-birds { transition: translate .65s var(--qd-arrive); }
+      & .qo-bird { transition: translate .65s var(--qd-arrive); }
       &.step-2 .qo-trail { stroke-dashoffset: .33; }
-      &.step-2 .qo-birds { translate: -6px -2px; }
+      &.step-2 .qo-bird.is-near { translate: -5px 2px; }
+      &.step-2 .qo-bird.is-far { translate: -6px -2px; }
       &.step-3 .qo-trail { stroke-dashoffset: 0; }
-      &.step-3 .qo-birds { translate: -14px -4px; }
+      &.step-3 .qo-bird.is-near { translate: -11px 5px; }
+      &.step-3 .qo-bird.is-far { translate: -14px -4px; }
       &.step-3 .qo-flag {
         transform-box: fill-box;
         transform-origin: left center;

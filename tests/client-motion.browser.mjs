@@ -11,6 +11,12 @@ await context.addInitScript(() => {
   // Observe rendered frames instead of calling the production motion helpers.
   const seen = new WeakSet();
   window.framesSeen = [];
+  window.resetFrameLog = () => {
+    // A navigation can already be animating before the next sampling frame.
+    // Only count effects started after this interaction boundary.
+    for (const a of document.getAnimations()) seen.add(a);
+    window.framesSeen = [];
+  };
   function sample() {
     for (const a of document.getAnimations()) {
       if (seen.has(a) || !(a.effect?.getTiming().duration > 1)) continue;
@@ -33,7 +39,7 @@ const tab = name => page.getByRole('tab', {name, exact:true});
 const click = name => button(name).click();
 const press = key => page.keyboard.press(key);
 const focused = locator => locator.evaluate(node => node === document.activeElement);
-const clear = () => page.evaluate(() => {window.framesSeen = [];});
+const clear = () => page.evaluate(() => window.resetFrameLog());
 const frames = () => page.evaluate(() => window.framesSeen);
 async function saw(name, target = '') {
   await page.waitForFunction(([name, target]) => window.framesSeen.some(
@@ -132,6 +138,7 @@ try {
   await field.waitFor();
   await clear();
   await field.pressSequentially('春日展览');
+  await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
   assert.equal((await frames()).filter(f => f.name.startsWith('qd-change-')).length,0);
   await field.press('Enter');
   await saw('qd-change-page','qd-knowledge-hits');
@@ -149,6 +156,14 @@ try {
   await clear();
   await click('继续');
   await saw('qp-arrived');
+  const art = page.locator('.qp-question-art.step-3');
+  const clearance = await art.evaluate(async element => {
+    await Promise.allSettled(element.getAnimations({subtree:true}).map(animation => animation.finished));
+    const bird = element.querySelector('.qo-bird.is-near').getBoundingClientRect();
+    const flag = element.querySelector('.qo-flag').getBoundingClientRect();
+    return bird.top - flag.bottom;
+  });
+  assert(clearance > 2, 'the approaching bird must stay clear of the flag');
   await button('上一步').click();
   assert.equal(await form.locator('textarea').inputValue(),'筹备一场小型摄影展');
   await click('继续');
