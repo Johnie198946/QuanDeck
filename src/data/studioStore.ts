@@ -34,6 +34,7 @@ import {withFlightHistory} from './studioFlightHistory';
 import {decidedRoute} from './studioIntents';
 import {changeReceipt,currentOperation,operationContext,singleStopRequest,tripOperationContext,type TripOperation} from './tripOperations';
 import {previewAlternative} from './tripAlternatives';
+import {studioClock} from './studioProgress';
 import {captureHeading} from './studioCapture';
 import {detachedTime} from './guideRecovery';
 import {rescheduleDay,reviewDay,fixedReason,type ShiftOptions} from './dayReflow';
@@ -58,7 +59,7 @@ export const newStudio=(seed:string,travel:boolean):Studio=>({
 });
 const now=()=>new Date().toISOString();
 const gone='原笔记已移除，请返回笔记库。';
-type Job={id:string;progress:StudioProgress;accepted?:boolean;controller?:AbortController;cancelled?:boolean;background?:boolean};
+type Job={id:string;progress:StudioProgress;controller?:AbortController;cancelled?:boolean;background?:boolean};
 // One foreground conversation per note. Once a batch's places are saved its
 // sources and photos can finish independently of any newer conversation.
 // Keep previews out of note storage, backups and project exports. The owner,
@@ -69,6 +70,25 @@ const sentKey=(note:string,turn:string,request:string)=>JSON.stringify([note,tur
 export const sentStudioText=(note:string,turn:string,request:string)=>sentTexts.get(sentKey(note,turn,request));
 export const sentStudioPreviews=(note:string,turn:string)=>[...sentTexts.values()].filter(item=>item.note===note&&item.turn===turn);
 const running=new Map<string,readonly Job[]>();
+// Session-only pointers, never a second copy of a turn. The launcher reads
+// the result from the note and only a matching visit clears the pointer.
+let returns:ReadonlyMap<string,string>=new Map();
+export const studioReturns=()=>returns;
+function rememberTurn(note:string,turn:string){
+  const next=new Map(returns);
+  next.delete(note);
+  next.set(note,turn);
+  if(next.size>64)next.delete(next.keys().next().value!);
+  returns=next;
+}
+export function acknowledgeStudioTurn(note:KnowledgeNote){
+  const id=returns.get(note.id);
+  if(!id||!note.studio?.turns.some(t=>t.id===id&&(t.result||t.error||t.stopped)))return;
+  const next=new Map(returns);
+  next.delete(note.id);
+  returns=next;
+  for(const cb of listeners)cb();
+}
 const listeners=new Set<()=>void>();
 export const watchStudio=(cb:()=>void)=>{listeners.add(cb);return ()=>{listeners.delete(cb)}};
 export const studioJobs=(noteId:string)=>running.get(noteId);
@@ -983,9 +1003,7 @@ export async function submitStudio(note:KnowledgeNote,mode:StudioMode,question:s
   const resume=submission?.resumePlan;
   const id=note.id,requestId=resume??crypto.randomUUID(),host=desktopHost();
   const direct=submission?.direct===true;
-  const started=performance.now();
-  const elapsed=()=>Math.max(0,Math.round(performance.now()-started));
-  let acceptedMs:number|undefined,firstTextMs:number|undefined;
+  const clock=studioClock();
   let operation=submission?.operation;
   if(operation&&(direct||mode!=='consult'||note.studio?.kind!=='travel'||work||reference||pictures||
     submission?.workspace||submission?.sources||submission?.interpret||submission?.channel||resume||
@@ -1018,6 +1036,7 @@ export async function submitStudio(note:KnowledgeNote,mode:StudioMode,question:s
   const ownJob=()=>studioJobs(id)?.find(j=>j.id===requestId);
   const query=submission?.workspace;
   const controller=query?new AbortController():undefined;
+  if(note.studio?.kind==='note')rememberTurn(id,requestId);
   publish({id:requestId,progress:{stage:'searching'},controller});
   const fields=()=>({mode,channel:profile,work:work?.selection,flight:tickets?.flight,...operation&&{operation},
     ...note.studio?.kind==='travel'&&{tripOwner:tripOwner(note.studio),tripDestination:note.studio.trip?.destination},
@@ -1061,19 +1080,17 @@ export async function submitStudio(note:KnowledgeNote,mode:StudioMode,question:s
   const off=host&&watchNoteProgress(host,requestId,e=>{
     const job=ownJob();
     if(!job||e.noteId!==id||!e.studio||job.cancelled)return;
+    clock.observe(e.studio);
     if(e.studio.sent){
       const {id:source,text,images}=e.studio.sent;
-      if(note.studio?.kind==='note'){
-        acceptedMs??=elapsed();
-        if(!job.accepted)publish({...job,accepted:true});
-      }
       if(typeof text==='string'&&text.length<=200000){
         sentTexts.set(sentKey(id,requestId,source),{note:id,turn:requestId,source,text,images});
         if(sentTexts.size>32)sentTexts.delete(sentTexts.keys().next().value!);
       }
+      if(note.studio?.kind==='note')publish({...job,progress:{...job.progress,provider:e.studio.provider??job.progress.provider,
+        source:e.studio.source??job.progress.source??'accepted'}});
       return;
     }
-    if(e.studio.text?.trim())firstTextMs??=elapsed();
     publish({...job,progress:{...job.progress,...e.studio}});
     // Overlap the next empty connection with the rest of this batch. This
     // doesn't reserve a job, start a turn, or block More on photos or sources.
@@ -1172,7 +1189,8 @@ export async function submitStudio(note:KnowledgeNote,mode:StudioMode,question:s
       const reply=await run({channel:profile,...workspace&&{workspace},...background,
         ...initial.expansion&&saved.studio&&{expandIdeas:{
           seen:studioPlaces(saved.studio).slice(0,240).map(p=>[p.name,p.region,p.local] as [string,string,string])}},
-        ...mode==='plan'&&!work&&{planBrief:itineraryBrief(saved,context,resume)},pictures,work:work&&{action:work.selection.action}});
+        ...mode==='plan'&&!work&&{planBrief:itineraryBrief(saved,context,resume)},pictures,
+        work:work&&{action:work.selection.action,...work.selection.action==='talk'&&(work.selection.guided||work.selection.feedback)&&{adviceOnly:true}}});
       if('route' in reply)throw Error('本次回复没有完成，请重试。');
       return reply;
     };
@@ -1234,7 +1252,7 @@ export async function submitStudio(note:KnowledgeNote,mode:StudioMode,question:s
     if(direct&&'savedDirect' in result&&result.savedDirect===true)return;
     // Include routing, waiting, any user authorization and provider retries.
     // Capture before saving the answer so an unrelated storage delay stays separate.
-    const receivedMs=elapsed();
+    const timing=clock.finish();
     await verifyStudioPictures(result,stopped);
     await progressSaved;
     const finalNote=await editStudio(id,(current,s,library)=>{
@@ -1255,9 +1273,7 @@ export async function submitStudio(note:KnowledgeNote,mode:StudioMode,question:s
         throw Error('后续回复与已填入的行程不一致，请核对后继续。');
       turn.result=withOpenedAlbums(checked,turn.candidates);
       if(s.kind==='note'&&!resume&&result.stats.length){
-        turn.timing={receivedMs,
-          ...acceptedMs!==undefined&&acceptedMs<=receivedMs&&{acceptedMs},
-          ...firstTextMs!==undefined&&firstTextMs<=receivedMs&&{firstTextMs}};
+        turn.timing=timing;
       }
       delete turn.candidates;
       fillEmptyItinerary(current,s,turn,note,library);
@@ -1279,7 +1295,7 @@ export async function submitStudio(note:KnowledgeNote,mode:StudioMode,question:s
     await linkNewTrip(finalNote);
   }catch(ex){
     if(!active)throw ex;
-    const cancelled=stopped();
+    const cancelled=stopped(),timing=clock.finish();
     await progressSaved;
     const covers=ownJob()?.progress.covers;
     const message=ex instanceof Error?ex.message.replace(/^Error invoking remote method '[^']+': (?:Error: )?/,''):'未收到回复。';
@@ -1311,6 +1327,9 @@ export async function submitStudio(note:KnowledgeNote,mode:StudioMode,question:s
         const reason=mode==='ideas'?(cancelled?'已停止补充资料和实景图':'未能补齐资料和实景图'):(cancelled?'已停止补图':'未能补齐图片');
         t.error=t.candidates?reason+'，已找到的地点保留在想法中。':cancelled?'已停止，原话已保留。':message.slice(0,320);
         t.stopped=cancelled;
+        // An interrupted request has no receipt. Retain its measured wait
+        // only if the source actually acknowledged this submission.
+        if(s.kind==='note'&&!resume&&timing.acceptedMs!==undefined)t.timing=timing;
       }
     });
   }finally{

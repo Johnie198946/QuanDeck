@@ -13,7 +13,7 @@ import path from 'node:path';
 import { spawn } from 'node:child_process';
 import { prepareDshSystem } from './dsh-system.mjs';
 import { loadClaudeSdk, reportedClaudeTokens } from './claude.mjs';
-import { classifyIncident, unavailableModel, unsupportedEffort } from './health.mjs';
+import { classifyIncident, unavailableModel, unsupportedEffort, codexHttpsFallback } from './health.mjs';
 
 export const SYSTEM_CODEX_CONFIG = {
   'features.shell_tool': false, 'features.unified_exec': false, 'features.shell_snapshot': false,
@@ -318,7 +318,12 @@ export function createSystemAssistant({ getConversationDirectory, markdownContex
         abort.signal.throwIfAborted();
         if(excerpt)text=excerpt+'\n\n'+text;
       }
-      if (output) text = projectFileInstructions + '\n\n' + text;
+      if (output) {
+        const instructions=thread?.inApp===true && input.reportSentPrompt===true
+          ? '本轮交付应用内文案或意见。请直接返回所要求的 JSON，QuanDeck 负责排版、预览和归档，无需生成文件。'
+          : projectFileInstructions;
+        text = instructions + '\n\n' + text;
+      }
       sentPrompt = text;
       return text;
     };
@@ -329,7 +334,7 @@ export function createSystemAssistant({ getConversationDirectory, markdownContex
     // Only newly received model output/usage extends the owned request. Source status,
     // acknowledgements, heartbeats and retry notices are not evidence of progress.
     const noteProgress = (plainAnswer || isIntake || isOutcome) && typeof onProgress === 'function' ? onProgress : undefined;
-    let firstOutput = true, previewSentAt = 0, previewItem, rawPreview = '', ideaFlush;
+    let firstOutput = true, reconnecting = false, previewSentAt = 0, previewItem, rawPreview = '', previewFlush;
     let chatSaved = false, dshEntry;
     const bindConversation = () => {
       if (!chatKey || chatSaved) return;
@@ -351,27 +356,32 @@ export function createSystemAssistant({ getConversationDirectory, markdownContex
     };
     const modelProgress = () => {
       lastModelProgress = Date.now();
-      if (firstOutput && !closed) { firstOutput = false; noteProgress?.({ stage: 'responding' }); }
+      if ((firstOutput || reconnecting) && !closed) {
+        firstOutput = false;
+        reconnecting = false;
+        noteProgress?.({ stage: 'responding' });
+      }
     };
     const previewAnswer = (itemId, text, snapshot = false) => {
       if (!noteProgress || closed || typeof text !== 'string' || !text) return;
-      if (itemId !== previewItem) { previewItem = itemId; rawPreview = ''; }
+      if (itemId !== previewItem) { previewItem = itemId; rawPreview = ''; previewSentAt = 0; }
       rawPreview = snapshot ? text : rawPreview + text;
       const elapsed = Date.now() - previewSentAt;
-      // Several name fragments often arrive in a single burst. Flush its tail
-      // within a frame even when the next delta is hundreds of ms away.
-      const immediate = quickIdeas || presentation || (dayDraft && rawPreview.length <= 2048);
-      if (immediate && !snapshot && elapsed < 16) {
-        ideaFlush ??= setTimeout(() => {
-          ideaFlush = undefined;
+      // A burst may stop just after the JSON field name. Flush its tail even
+      // if no more deltas arrive. Only public answer streams may use this path.
+      const fast = quickIdeas || presentation || (dayDraft && rawPreview.length <= 2048);
+      const interval = fast || (thread && rawPreview.length<=1024) ? 16 : 100;
+      if (plainAnswer && !snapshot && elapsed < interval) {
+        previewFlush ??= setTimeout(() => {
+          previewFlush = undefined;
           if (closed || abort.signal.aborted || userSignal?.aborted) return;
           previewSentAt = Date.now();
           try { noteProgress({stage:'responding',text:rawPreview}); } catch (failure) { stop(failure); }
-        }, 16 - elapsed);
+        }, interval - elapsed);
         return;
       }
-      if (snapshot || immediate || ideaFlush || elapsed >= 100) {
-        if (ideaFlush) { clearTimeout(ideaFlush); ideaFlush = undefined; }
+      if (snapshot || plainAnswer || elapsed >= 100) {
+        if (previewFlush) { clearTimeout(previewFlush); previewFlush = undefined; }
         previewSentAt = Date.now();
         if (plainAnswer) noteProgress({stage:'responding',text:rawPreview});
         else if (isIntake) {
@@ -631,6 +641,7 @@ export function createSystemAssistant({ getConversationDirectory, markdownContex
         throw error('SYSTEM_PROVIDER_FAILED', '源端未返回系统分析结果');
       }
       let reply = '', threadId, settle, reject;
+      const statusItems=new Set();
       const completedReasoning = new Set();
       const projectTool = (tool, namespace) => !namespace && files?.tools.some(t=>t.name===tool);
       const answerTool = async request => {
@@ -690,13 +701,16 @@ export function createSystemAssistant({ getConversationDirectory, markdownContex
             completedReasoning.add(params.item.id);
             modelProgress();
           }
-          if (method === 'item/agentMessage/delta') previewAnswer(params.itemId, params.delta);
+          if (relay && thread && method === 'item/started' && params.item?.type==='agentMessage' && params.item.phase==='commentary' && params.item.id)
+            statusItems.add(params.item.id);
+          if (method === 'item/agentMessage/delta' && !statusItems.has(params.itemId)) previewAnswer(params.itemId, params.delta);
           if (method === 'item/completed' && params.item?.type === 'agentMessage') {
-            if (relay && thread?.channel==='travel-consult' && params.item.phase==='commentary') {
+            if (relay && thread && (params.item.phase==='commentary'||statusItems.has(params.item.id))) {
               // Only explicit public status messages. Never forward reasoning,
               // tool arguments or transcripts, or accept a status as a receipt.
               const text=params.item.text;
-              if (!closed && typeof text==='string' && text.trim()) noteProgress?.({stage:'responding',commentary:text.trim().slice(0,240)});
+              if (!closed && thread.channel==='travel-consult' && typeof text==='string' && text.trim())
+                noteProgress?.({stage:'responding',commentary:text.trim().slice(0,240)});
               return;
             }
             reply = params.item.text ?? ''; modelMessage(params.item.id ?? 'codex-reply', reply); previewAnswer(params.item.id ?? 'codex-reply', reply, true);
@@ -716,9 +730,12 @@ export function createSystemAssistant({ getConversationDirectory, markdownContex
               else reject(codexFailure(params.turn?.error, relay ? 'Codex 未完成本次对话，原文已保留。' : '系统分析未成功完成'));
             } catch (failure) { reject(failure); }
           }
+          const reporting=relay&&thread&&input.reportSentPrompt===true&&!closed;
+          if(reporting&&method==='warning'&&threadId&&params.threadId===threadId&&codexHttpsFallback(params.message))
+            noteProgress?.({stage:'reconnecting',transport:'https'});
           if (method === 'error' && params.willRetry) {
-            modelRetried = true;
-            if (!closed) noteProgress?.({ stage: 'reconnecting' });
+            modelRetried = reconnecting = true;
+            if (!closed) noteProgress?.({ stage:'reconnecting',...reporting&&{issue:classifyIncident(params.error).code} });
           }
           else if (method === 'error') {
             const { message, additionalDetails } = params.error ?? {};
@@ -861,7 +878,7 @@ export function createSystemAssistant({ getConversationDirectory, markdownContex
       throw Object.assign(failure, { requestId: input.requestId, actualTokens: attemptedModel ? actualTokens : 0, sourceSessionId, modelAcknowledged: !!acceptedAt, modelRetried, retryGraceUsed, modelProgressed: lastModelProgress !== null, lastModelProgressAt: lastModelProgress === null ? null : new Date(lastModelProgress).toISOString(), acceptance: !attemptedModel ? 'rejected' : completedModel ? 'acknowledged' : 'unknown' });
     } finally {
       userSignal?.removeEventListener('abort', cancelUserRequest);
-      clearTimeout(timer); clearTimeout(ideaFlush); closed = true; active.delete(input.requestId);
+      clearTimeout(timer); clearTimeout(previewFlush); closed = true; active.delete(input.requestId);
       const settled=interactions.size===0;
       for(const id of interactions.keys())resolveInteraction(id);
       const retain=settled && received && chatSaved && chatKey && noteThreads.get(chatKey)?.sourceSessionId===sourceSessionId && finishedNormally && !shuttingDown && !abort.signal.aborted &&

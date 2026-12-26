@@ -14,6 +14,12 @@
   transition:box-shadow .18s,border-color .18s;
 }
 .qds-prompt:focus-within{border-color:#b2b2af;box-shadow:0 5px 20px #19181113,0 2px 8px #19181108}
+.qds-start .qds-return{display:flex;flex-wrap:wrap;gap:4px 10px;margin-top:8px;max-height:108px;overflow:auto}
+.qds-start .qds-return button{display:inline-flex;align-items:center;gap:7px;max-width:100%;min-width:0;min-height:32px;border:0;border-radius:9px;background:var(--qr-subtle);padding:5px 9px;color:var(--qr-copy);font-size:13px;cursor:pointer}
+.qds-start .qds-return button:hover{background:var(--qr-hover)}
+.qds-start .qds-return span{min-width:0;max-width:24em;white-space:nowrap;text-overflow:ellipsis;overflow:hidden}
+.qds-start .qds-return b{font-weight:530;color:var(--qr-sienna);white-space:nowrap}
+.qds-start .qds-return svg{flex:none}
 .qds-start .qds-prompt textarea{
   display:block;outline:none;border:none;resize:none;width:100%;padding:0 8px;border-radius:0;overflow-y:auto;
   min-height:60px;max-height:180px;line-height:1.7;font-size:17px;font-weight:420;color:var(--qr-copy);box-shadow:none;background:none;

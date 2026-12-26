@@ -75,7 +75,15 @@ try {
   assert.match(await row('校对路线图').locator('time').getAttribute('datetime'),/^2026-11-26T02:30/);
   for (const width of [2560,900,390]) {
     await page.setViewportSize({width,height:width===2560?1380:900});
-    const boxes = await Promise.all((await items.all()).map(item=>item.boundingBox()));
+    // Measure all appointments in the same frame after the responsive layout
+    // settles. Separate browser calls can straddle a viewport change.
+    const boxes=await items.evaluateAll(async list=>{
+      await document.fonts.ready;
+      await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));
+      return list.map(el=>{const {y,height}=el.getBoundingClientRect();return {y,height}});
+    });
+    assert.equal(boxes.length,5);
+    assert(boxes.every(box=>box.height>0));
     assert(boxes.every((box,i)=>i===0 || box.y >= boxes[i-1].y + boxes[i-1].height-1),'all items form one column');
     await open('确认温泉旅馆');
     const latest=detail('确认温泉旅馆').getByText(longProgress,{exact:true});

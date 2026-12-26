@@ -19,7 +19,7 @@ try {
     localStorage.setItem('quandeck.configured-agents.v1',JSON.stringify(['codex','claude'].map((tool,i)=>({
       id:tool,connectionId:'test-'+tool,tool,displayName:i?'Claude':'Codex',projectPath:'/example',configuredAt:at
     }))));
-    const note={id:'parallel-answers',title:'大阪的第一天',body:'**从关西机场怎么去难波？**',createdAt:at,updatedAt:at,revision:1,attachments:[],history:[],expansions:[]};
+    const note={id:'parallel-answers',title:'大阪的第一天',body:'**从关西机场怎么去难波？**\n\n**难波的车站**',createdAt:at,updatedAt:at,revision:1,attachments:[],history:[],expansions:[]};
     localStorage.setItem(key,JSON.stringify({schema:1,decisions:[],notes:[note]}));
     return projectId;
   },key);
@@ -51,7 +51,7 @@ try {
       const sel=getSelection();sel.removeAllRanges();sel.addRange(range);
     });
   }
-  const drawer=page.getByRole('tabpanel',{name:'工作',exact:true});
+  const drawer=page.getByRole('tabpanel',{name:'批注与任务',exact:true});
   await editor.focus();
   await select(editor.locator('strong').first());
   await button(page,'就这段提问').click();
@@ -77,8 +77,10 @@ try {
   await favorite.waitFor({state:'detached'});
   const saved=()=>page.evaluate(key=>JSON.parse(localStorage.getItem(key)).notes[0],key);
   assert.equal((await saved()).records[0].body,'先去一楼的巴士站。');
-  await button(drawer,'提问').click();
-  await drawer.getByLabel('新问题').fill('下车后还要步行几分钟？');
+  await editor.focus();
+  await select(editor.locator('strong').last());
+  await button(page,'就这段提问').click();
+  await drawer.getByLabel('补充问题').fill('下车后还要步行几分钟？');
   await button(drawer,'选择回答者').click();
   await snap('answer-agents');
   await button(drawer,'Claude').click();

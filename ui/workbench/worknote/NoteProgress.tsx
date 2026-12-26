@@ -16,7 +16,7 @@ import {message} from './Projects';
 export type ProgressDraft={text:string;quote?:WorkQuote;task?:WorkTarget;schedule?:ProgressSlot};
 type Props={
   initial:ProgressDraft;owner?:WorkScope;title?:string;notes:KnowledgeNote[];directory?:WorkDirectory;
-  index?:ReturnType<typeof progressSuggestions>;directSchedule?:boolean;linkOnly?:boolean;
+  index?:ReturnType<typeof progressSuggestions>;directSchedule?:boolean;linkOnly?:boolean;separate?:boolean;
   noteId?:string;rows?:Occurrence[];close:()=>void;save:(entry:ProgressEntry,id:string)=>Promise<void>;
 };
 type Choice={task:WorkTarget;slot?:undefined}|AppointmentTarget;
@@ -25,7 +25,7 @@ const key=(v:Choice)=>v.slot?v.slot.key:v.task.key;
 /** The same editor for capture, a new paragraph or an existing passage.
  * Selection survives filtering. A schedule substitutes for a task destination,
  * so choosing a date never also sends a second record to its parent. */
-export function NoteProgress({initial,owner,title,close,save,notes,directory,rows,noteId,index,directSchedule,linkOnly}:Props){
+export function NoteProgress({initial,owner,title,close,save,notes,directory,rows,noteId,index,directSchedule,linkOnly,separate}:Props){
   const {projectSnapshots}=useWorkdeck();
   const formId=useId();
   const [adding,add]=useState(false);
@@ -116,7 +116,8 @@ export function NoteProgress({initial,owner,title,close,save,notes,directory,row
       <ProgressEditor label="进展内容" value={text} change={v=>{write(v);confirm(false);warn('')}}
         placeholder="这次有什么进展？" busy={busy} disabled={blocked} readOnly={!!quote} field={field}
         save={()=>void submit()} id={formId} submit="">
-        {quote&&<p className="helper">原句已在正文，只同步进展。</p>}
+        {separate?<p className="helper">只追加到所选任务或日程，保留正文。本轮回复不会自动更新。</p>:
+        quote&&<p className="helper">原句已在正文，只同步进展。</p>}
         {text.trim().length>2000&&<p role="alert" className="warn">进展最多 2000 字，请分段记录。</p>}
         <fieldset disabled={busy}>
           {suggesting?<div className="suggestions">

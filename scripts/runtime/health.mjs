@@ -48,6 +48,10 @@ export function unavailableModel(error) {
   return [error?.message ?? error, error?.code, error?.additionalDetails, error?.data?.code, error?.error?.code]
     .some(detail => typeof detail === 'string' && /model.{0,140}(?:not[ _-](?:found|supported)|not_in_accessible_catalog)|unknown model|模型.*(?:不可用|不存在)/i.test(detail));
 }
+// Codex can change transports after retrying. This warning is neither a
+// second model request nor evidence of a reply.
+export const codexHttpsFallback=message=>typeof message==='string'&&/^Falling back from WebSockets to HTTPS transport\b/i.test(message);
+
 export function classifyIncident(error, forcedCode) {
   const metadata = incidentMetadata(error);
   const raw = String(error?.message || error || '');

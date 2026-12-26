@@ -32,6 +32,7 @@ export { savedProjectBriefInput, savedProjectDiscussion } from './projectBriefAg
 export { projectFollowUp } from './chat/query';
 export { reconcileRecapRows } from './dailyRecap';
 export { reportNoteEdits } from './knowledgeNotes';
+export { studioClock } from './studioProgress';
 export { attachDirectNoteReply } from './directNoteReply';
 export { dailyRecapEvidence } from './projections/dailyRecapEvidence';
 export { scheduleEntries } from './agendaSchedule';

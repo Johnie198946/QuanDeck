@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import {blankNote} from '../src/components/knowledge/noteDraft';
+import {studioClock,studioWaitLabel} from '../src/data/studioProgress';
 import {attachDirectNoteReply} from '../src/data/directNoteReply';
 import type {StudioRequest,StudioResult,StudioTurn} from '../src/data/travelStudio';
 
@@ -29,7 +30,28 @@ assert.equal(attachDirectNoteReply({...note,studio:{...note.studio,membershipRev
 assert.equal(attachDirectNoteReply({...note,studio:{...note.studio,work:{owner:{project:'other'},refs:[]}}},request,reply,admitted),false);
 assert.deepEqual(note,admitted);
 const edited={...structuredClone(note),body:'输入期间的改动',revision:2};
-assert.equal(attachDirectNoteReply(edited,request,reply,admitted),true);
+// Both the desktop direct writer and the renderer persist only numeric offsets.
+let time=10;
+const timer=studioClock(()=>time);
+timer.observe({stage:'searching',source:'restoring'});
+time+=2;timer.observe({stage:'searching',sent:{id:'s',text:'only in memory',images:0}});
+time+=6;timer.observe({stage:'searching',source:'reconnecting'});
+time+=3;timer.observe({stage:'searching',source:'retrying'});
+time+=1;timer.observe({stage:'searching',source:'https'});
+assert.deepEqual(timer.finish(),{acceptedMs:2,retries:2,firstRetryMs:8,httpsMs:12,receivedMs:12});
+time+=1;timer.observe({stage:'searching',source:'responding'});
+time+=2;timer.observe({stage:'searching',source:'output'});
+time+=1;timer.observe({stage:'searching',text:'  ',outline:['目录']});
+time+=2;timer.observe({stage:'searching',excerpt:{kind:'draft',text:'仅预读'}});
+time+=8;timer.observe({stage:'checking',source:'accepted',text:'后续段落'});
+const timing=timer.finish();
+assert.deepEqual(timing,{acceptedMs:2,retries:2,firstRetryMs:8,httpsMs:12,firstActivityMs:13,firstOutputMs:15,firstTextMs:18,receivedMs:26});
+assert.match(studioWaitLabel({stage:'searching',source:'reconnecting',text:'已收到的部分'})!,/重连/);
+assert.equal(studioWaitLabel({stage:'searching',source:'output',text:'回复'}),undefined);
+assert.equal(studioWaitLabel({stage:'checking',source:'accepted'}),undefined);
+assert.deepEqual(studioClock(()=>42).finish(),{receivedMs:0});
+assert.equal(attachDirectNoteReply(edited,request,reply,admitted,timing),true);
+assert.deepEqual(edited.studio!.turns[1].timing,timing);
 assert.equal(edited.body,'输入期间的改动');
 assert.equal(edited.revision,2);
 assert.equal(edited.studio!.turns[1].result?.revision,1);

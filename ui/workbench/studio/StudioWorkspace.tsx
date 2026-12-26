@@ -14,7 +14,7 @@ import {planResult,studioPlaces,type StudioMode,type StudioPlace,type StudioTurn
 import {previousAdjustment} from '../../../src/data/dayReflow';
 import {withLiveCovers} from '../../../src/data/placePreview';
 import {tripBrief,tripWindow} from '../../../src/data/tripBrief';
-import {submitStudio,linkedGuide,updateBrief,linkStudioProject,undoFilledItinerary,undoScheduleEdit,watchStudio,studioJob,studioJobs,undoDraft,canSync,fillingItinerary} from '../../../src/data/studioStore';
+import {acknowledgeStudioTurn,submitStudio,linkedGuide,updateBrief,linkStudioProject,undoFilledItinerary,undoScheduleEdit,watchStudio,studioJob,studioJobs,undoDraft,canSync,fillingItinerary} from '../../../src/data/studioStore';
 import {byItem,tripRows} from '../../../src/data/studioTable';
 import {StudioContext,tabs,type Tab,message} from './context';
 import {Explore,Inspiration,PlaceSheet,type ExploreState} from './Explore';
@@ -56,6 +56,7 @@ const plain:Tab[]=['body','sources'];
 type Tools={tripSources?:boolean;openNote:(id:string)=>void;progressId?:string;openTask?:(project:string,task:string)=>void;note:KnowledgeNote;back:()=>void;formatting:FormatSource};
 
 export function StudioWorkspace(props:Tools&{notes:KnowledgeNote[]}){
+  useLayoutEffect(()=>acknowledgeStudioTurn(props.note),[props.note]);
   if(props.note.studio?.kind==='note'&&props.note.studio.work)return <WorkWorkspace {...props}/>;
   return <StudioContent {...props}/>;
 }

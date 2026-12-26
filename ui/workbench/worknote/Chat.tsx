@@ -1,4 +1,7 @@
-import {useRef} from 'react';
+import {useLayoutEffect,useRef} from 'react';
+import {studioWaitLabel} from '../../../src/data/studioProgress';
+import {WorkDuringReply} from './WorkTracking';
+import type {WorkTarget} from '../../../src/data/projections/workWriting';
 import {ImpactFindings} from '../DocumentImpact';
 import {NoteMessageMedia,questionCaption,useNotePaste} from '../../../src/components/knowledge/NoteMedia';
 import type {NotePaste,TurnMedia} from '../../../src/data/notePaste';
@@ -32,6 +35,7 @@ import {Visual} from './Media';
 
 export type ChatDraft={text:string;media?:TurnMedia;guided?:boolean;feedback?:string;direct?:boolean;retry?:string;channel?:ChatChannel;remarks?:WorkRemark[];lens?:StudyLens;action?:WorkAction;quote?:Quote;decision?:{reuse:boolean}};
 type Inputs={
+ assignments:WorkTarget[];track:()=>void;changed:boolean;record:(task:WorkTarget)=>void;
  suggested?:ChatChannel;
  n:Note;organize:()=>void;go:(id:string)=>void;draft:ChatDraft;update:(d:ChatDraft)=>void;hide:()=>void;pin:(id?:string)=>void;
  link:(l:WorkLink[])=>void;open:(m:DialogType)=>void;omit:(key:string)=>void;
@@ -58,11 +62,13 @@ function Turn({p,m,last}:{p:Inputs;m:StudioTurn;last:boolean}){
  const offer=turnOffer(m,n.paper),b=offer?.data,done=n.paper.adopted[m.id];
  const previewing=offer&&n.pending?.id===offer.id;
  const answer=info?.answer||reply?.shape.answer||'';
- const fresh=useRef(!reply),text=useVisibleReply(answer,!!reply&&fresh.current);
+ const received=useRef(!!reply);
+ useLayoutEffect(()=>{if(live?.progress.text||live?.progress.excerpt)received.current=true},[live?.progress.text,live?.progress.excerpt]);
+ const text=useVisibleReply(answer,!!reply&&!received.current);
  const typing=text!==answer;
  const progress=live?.progress,search=['research','photo','table','study'].includes(action);
- const label=m.impact?'正在检查修改影响':progress?.stage==='rechecking'?action==='photo'?'正在补找照片':'正在复核结果':progress?.stage==='photos'?'正在核对原图':progress?.stage==='checking'?'正在核对结果':
-   live?.accepted&&!progress?.text&&!search?'已受理，等待回复':doing[action];
+ const label=progress&&studioWaitLabel(progress)||(m.impact?'正在检查修改影响':progress?.stage==='rechecking'?action==='photo'?'正在补找照片':'正在复核结果':progress?.stage==='photos'?'正在核对原图':progress?.stage==='checking'?'正在核对结果':
+   doing[action]);
  const refs=m.work?.refs.flatMap((key,i)=>info?.used?.includes('R'+(i+1))?n.info.refs.filter(r=>r.key===key).map(v=>v.title+' · '+v.label):[])||[];
  const shown=previewing?n.pending!.data:b;
  const picture=shown?.images?.[shown.gallery?.[0]??0];
@@ -74,11 +80,17 @@ function Turn({p,m,last}:{p:Inputs;m:StudioTurn;last:boolean}){
    <div className="authorRow"><Author name={reply?.stats[0]?.provider||progress?.provider} turn={reply?{...m,applied:!!done}:undefined}/>
     <span className="grow"/>{reply&&<Btn i="pin" label="专注时固定这条回复" cls="xs" pressed={n.info.pin===m.id} run={()=>p.pin(m.id)} size={15}/>}</div>
    <ImpactFindings check={side.check} turn={m}/>
-   {live?<div className="workLive" aria-live="polite">
+   {live?<div className="workLive">
     {search&&!live.cancelled?<WebSearch searching startedAt={m.at} defaultOpen label={progress?.photoCount?label+' · 已载入 '+progress.photoCount+' 张':label} rows={progress?.preview?.shape.sources}/>:<InlineAiStatus state={action==='talk'?'thinking':'writing'} label={live.cancelled?'正在停止':label} latticeAt={m.at}/>}
-    {!live.cancelled&&progress?.text&&<div className="say qd-live-message">
-      {progress.text}{!!progress.outline?.length&&<small>已收到章节 · {progress.outline.join(' / ')}</small>}
-    </div>}
+    {!live.cancelled&&!m.direct&&!m.impact&&!!p.assignments.length&&
+      <WorkDuringReply rows={p.assignments} track={p.track} changed={p.changed} locked={n.locked} record={p.record}/>}
+    {!live.cancelled&&progress&&(progress.text||progress.excerpt||!!progress.outline?.length)&&
+      <div className="say qd-live-message">
+        {progress.text}
+        {progress.excerpt&&<div className="workExcerpt"><small>{progress.excerpt.kind==='change'?'改文预读':'正文预读'} · 待确认</small>
+          <p>{progress.excerpt.text}</p></div>}
+        {!!progress.outline?.length&&<small>已收到章节 · {progress.outline.join(' / ')}</small>}
+      </div>}
    </div>:reply?<>{!!info?.links.length&&<button className="refs" onClick={()=>p.link(info.links)}><BrandDots links={info.links}/>{info.links.length} 个来源<I n="chevron-right" size={12}/></button>}
     {!!refs.length&&<small className="usedScope">参考了 {refs.join('、')}</small>}
     <div className="say"><MessageText role="answer" id={m.id}><StreamingResponse text={text} active={typing}><ResultMarkdown text={typing?streamingMarkdownPreview(text):text}/></StreamingResponse></MessageText></div>
@@ -86,13 +98,15 @@ function Turn({p,m,last}:{p:Inputs;m:StudioTurn;last:boolean}){
     {!typing&&last&&info?.verifiedImages===0&&<button className="follow" onClick={()=>p.pick('photo')}><I n="picture" size={14}/>补找照片</button>}
     {!typing&&last&&action==='photo'&&info?.issue&&!offer&&!job&&<button className="follow" onClick={()=>p.pick('illustration')}><I n="picture" size={14}/>改用插画</button>}
     {info?.issue&&info.issue!==answer&&<small className="warn">{info.issue}</small>}
+    {!!offer&&p.changed&&m.id===n.info.pending&&!done&&<button type="button" className="workParallel" onClick={p.track} aria-haspopup="dialog">
+      <I n="alert" size={15}/>发送后分工或材料有更新，查看变化<I n="chevron-right" size={13}/></button>}
     {!typing&&offer&&b&&<button className={'artifact '+(previewing?'active':'')+(done?' complete':'')} onClick={()=>previewing||done?p.locate(offer):p.preview(offer)}>
      <span className="gly">{picture?<Visual image={picture}/>:<I n={b.type==='flow'?'flow':b.type==='matrix'?'table':b.type==='progress'?'check-square':'document'} size={21}/>}</span>
      <span className="desc"><strong>{offer.changes?offer.data.text:offer.edition?offer.edition.title:picture?picture.title+(chosen>1?' 等 '+chosen+' 张':''):['p','h','quote','progress'].includes(b.type)?blockName[b.type]:b.text}</strong>
       <small>{done?delivery&&!delivery.cancelled?delivery.done?'已同步 · 查看任务':n.locked?'正在同步…':'同步未完成，点击核对':'已写入 · 查看位置':previewing?'预览中 · '+n.pending!.to.label:'打开预览 · '+offer.to.label}</small></span>
      <I n={done?'check-circle':previewing?'arrow-right':'chevron-right'} size={17}/></button>}
     {!typing&&last&&action==='research'&&!!info?.links.length&&<button className="follow" onClick={()=>p.pick('table')}><I n="table" size={14}/>整理成对比表</button>}
-   </>:<><p className="workIssue">{m.error==='系统分析未成功完成'?'Agent 这次没有完成回复，正文已保留。可点下方「重新生成」重试。':m.error||'上次请求未完成，原话已保留。'}</p><InterruptedContent noteId={n.id} turnId={m.id}/></>}
+   </>:<><p className="workIssue">{m.error==='系统分析未成功完成'?'Agent 这次没有完成回复，正文已保留。可点下方「重新生成」重试。':m.error||'上次请求未完成，原话已保留。'}</p><InterruptedContent noteId={n.id} turn={m}/></>}
    {!live&&!typing&&<div className="workActions"><SaveReply turn={m}/>{reply&&<CopyAction value={()=>answer}/>}{(!m.impact||!reply)&&<RetryAction disabled={!!job||n.locked} onRetry={()=>m.impact?void side.check.run():p.send({text:m.question,media:m.media,retry:m.workspace?m.id:undefined,
      guided:m.work?.guided,feedback:m.work?.feedback,direct:m.direct,action:m.interpret||m.direct?undefined:action,decision:m.resolved?{reuse:!!m.reuse}:undefined,channel:m.channel,quote:m.work?.quote,remarks:m.work?.remarks,lens:m.work?.lens},m.reference)}/>}</div>}
   </article>

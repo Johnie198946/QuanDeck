@@ -1,3 +1,4 @@
+import {hashText} from '../contentHash';
 import type {KnowledgeNote} from '../knowledgeNotes';
 import type {Snapshot} from '../types';
 import {scopeKey,taskKey,type WorkReference,type WorkScope,type WorkUpdate} from '../workNote';
@@ -80,6 +81,34 @@ export function writingDirectory(snapshots:Snapshot[],notes:KnowledgeNote[],excl
    }
  }
  return {projects,tasks};
+}
+// These counts are independent facts. A suggestion, a scheduled slot and a
+// running job are not progress reports. Only offer direct entry for follow-ups
+// the user manages, with no existing evidence or pending hand-off.
+export function workPreparation(rows:WorkTarget[]){
+ const open=rows.filter(t=>!t.done);
+ return {
+   open:open.length,
+   dated:open.filter(t=>t.deadline||t.slot).length,
+   recorded:open.filter(t=>t.progress.length).length,
+   running:open.filter(t=>t.running).length,
+   replies:open.filter(t=>t.reply&&!t.reply.confirmed).length,
+   missing:open.find(t=>t.personal&&!t.progress.length&&!t.running&&!t.reply),
+ };
+}
+// Compare only the visible inputs for this assignment. Unrelated projects,
+// background run heartbeats and updates to the note itself must not warn.
+export function assignmentStamp(rows:WorkTarget[]){
+ return Object.fromEntries(rows.map(t=>[t.key,hashText(JSON.stringify([t.title,t.group,t.personal,t.done,t.running,
+   activityLabel(t),taskTimingLabel(t),t.progress.at(-1)?.id,t.progress.at(-1)?.text,t.reply?.text,t.reply?.confirmed]))]));
+}
+export function assignmentChanges(sent:Record<string,string>|undefined,rows:WorkTarget[]){
+ const changed=new Set<string>();
+ if(!sent)return changed;
+ const current=assignmentStamp(rows);
+ for(const key of [...Object.keys(sent),...Object.keys(current)])
+   if(sent[key]!==current[key])changed.add(key);
+ return changed;
 }
 export function arrangedTasks(info:NonNullable<NonNullable<KnowledgeNote['studio']>['work']>,noteId:string,tasks:WorkTarget[]){
  const intake=info.intake;

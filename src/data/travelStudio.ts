@@ -43,6 +43,8 @@ export interface StudioRequest {
 }
 export interface IdeaAlbumRequest {requestId:string;noteId:string;turnId:string;placeId:string;coverOnly?:boolean}
 export interface StudioProgress {
+  source?:'accepted'|'responding'|'restoring'|'reconnecting'|'retrying'|'https'|'output';
+  excerpt?:{kind:'draft'|'change';text:string};
   update?:string;
   sent?:{id:string;text:string;images:number};
   batchesReady?:boolean;
@@ -183,8 +185,8 @@ export interface StudioTurn {
   media?:import('./notePaste').TurnMedia;
   retainedOrigins?:Record<number,string>;
   originalId?:string;
-  /** Milliseconds since submit. Only renderer-observed events, never model estimates. */
-  timing?:{receivedMs:number;acceptedMs?:number;firstTextMs?:number};
+  /** From submission, or IPC admission for replies saved by the desktop host. */
+  timing?:import('./studioProgress').StudioTiming;
   /** Captured at admission, or by an explicit import of a personal conversation. */
   memoryScope?:string; memoryOmitted?:boolean;
   operation?:import('./tripOperations').TripOperation;

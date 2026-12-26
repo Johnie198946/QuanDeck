@@ -96,9 +96,11 @@ try{
  await button('确认创建 5 项任务',review).click();
  await button('查看子项目').click();
  await group.waitFor();
- assert.equal(await group.getByRole('button').count(),4);
+ await button(/全部任务/,group).waitFor();
+ assert.equal(await group.getByRole('button',{name:/定位|竞争分析|首批客户验证|演示视频/}).count(),4);
  const plans=await page.evaluate(()=>window.publishedPlans);
- assert.equal(plans.length,1);assert.equal(plans[0].instruction,order);assert.equal(plans[0].source,paragraph);
+ assert.equal(plans.length,1);assert.equal(plans[0].instruction.split('\n\n')[0],order);
+ assert.match(plans[0].instruction,/参考资料仅供核对[\s\S]*项目 · \d{4}-\d{2}-\d{2} · 产品发布/);assert.equal(plans[0].source,paragraph);
  await button(/竞争分析/,group).click();await current.waitFor();
  assert.equal(await current.getByRole('listitem').count(),2);
  assert.equal(await page.evaluate(()=>window.noteDispatchCalls.length),0);
@@ -116,7 +118,7 @@ try{
  await dialog.getByLabel('所属子项目').selectOption({label:'竞争分析'});
  await screenshot('personal');
  await button('加入个人待办',dialog).click();
- await button('查看子项目').click();await current.waitFor();
+ await button(/查看子项目 · 产品发布 \/ 竞争分析/).click();await current.waitFor();
  assert.equal(await current.getByRole('listitem').count(),3);
  assert.equal(await page.evaluate(()=>window.noteDispatchCalls.length),0);
  await page.reload();

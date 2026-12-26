@@ -2,7 +2,7 @@ import type {KnowledgeNote} from './knowledgeNotes';
 import type {StudioRequest,StudioResult} from './travelStudio';
 
 /** Only finish the admitted direct question. Never apply its answer to the document. */
-export function attachDirectNoteReply(note:KnowledgeNote|undefined,input:StudioRequest,result:StudioResult,admitted:KnowledgeNote){
+export function attachDirectNoteReply(note:KnowledgeNote|undefined,input:StudioRequest,result:StudioResult,admitted:KnowledgeNote,timing?:import('./studioProgress').StudioTiming){
   const studio=note?.studio;
   const original=admitted.studio?.turns.find(t=>t.id===input.requestId);
   // A newer body is allowed while waiting. The receipt belongs to the revision
@@ -21,6 +21,7 @@ export function attachDirectNoteReply(note:KnowledgeNote|undefined,input:StudioR
     turn.stopped||turn.error||turn.dismissed||turn.result||turn.candidates||
     turn.work||turn.reference||turn.workspace||turn.channel)return false;
   turn.result=result;
+  if(timing)turn.timing=timing;
   if(note.updatedAt<result.at)note.updatedAt=result.at;
   return true;
 }

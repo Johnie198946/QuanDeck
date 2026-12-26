@@ -12,7 +12,7 @@ import { createClaudeRuntime, scanClaudeSessions } from './claude.mjs';
 import { createWorkBuddyRuntime, workBuddyInvocation } from './workbuddy.mjs';
 import { createSystemAssistant, projectFileInstructions } from './system-assistance.mjs';
 import { probeDshVersion } from './dshVersion.mjs';
-import { classifyIncident, incidentMetadata, redactDiagnostic } from './health.mjs';
+import { classifyIncident, incidentMetadata, redactDiagnostic, codexHttpsFallback } from './health.mjs';
 import { resolveDshDefaults } from './dshDefaults.mjs';
 import { readDshModelConfig } from './dsh-model-source.mjs';
 
@@ -404,7 +404,7 @@ export function createRuntimeDriver({ getConversationDirectory, markdownContext,
       } else emit(run, {tokens:total});
     }
     // The CLI labels the HTTPS switch as a warning even when the turn subsequently succeeds.
-    if (method === 'warning' && target === run.sessionId && /^Falling back from WebSockets to HTTPS transport\b/i.test(params.message ?? '')) {
+    if (method === 'warning' && target === run.sessionId && codexHttpsFallback(params.message)) {
       emit(run, { notice: 'Codex 已切换为 HTTPS，正在等待模型回复。' }, false);
     }
     if (method === 'error') {

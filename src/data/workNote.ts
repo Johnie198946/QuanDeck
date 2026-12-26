@@ -27,7 +27,7 @@ export type WorkPlace={after:string;label:string;replace?:WorkQuote;existing?:Wo
 export type WorkUpdate={schedule?:import('./projections/progressTargets').ProgressSlot;text:string;task:string;selected:boolean;state?:string;version?:number;reason?:string;key:string};
 export type WorkOffer={id:string;data:WorkBlock;additional?:WorkBlock[];to:WorkPlace;alternative?:WorkPlace;
  changes?:SuggestedChange[];edition?:Edition&{title:string;revision:number};fromBody?:WorkQuote;parts?:WorkUpdate[];owner?:string;matched?:string;alsoBody?:boolean;sync?:boolean;retryOnly?:boolean};
-export type WorkSelection={action:WorkAction;guided?:boolean;feedback?:string;remarks?:WorkRemark[];lens?:StudyLens;revision?:number;cursor?:string;quote?:WorkQuote;anchor?:import('./knowledgeNotes').NoteSelection;owner?:string;refs:string[];base?:WorkBlock;offer?:WorkOffer};
+export type WorkSelection={action:WorkAction;assignmentStamp?:Record<string,string>;guided?:boolean;feedback?:string;remarks?:WorkRemark[];lens?:StudyLens;revision?:number;cursor?:string;quote?:WorkQuote;anchor?:import('./knowledgeNotes').NoteSelection;owner?:string;refs:string[];base?:WorkBlock;offer?:WorkOffer};
 export type WorkBinding={
  production?:import('./workProduction').WorkProduction;
  intake?:import('./workIntake').WorkArrangement;
@@ -44,7 +44,7 @@ export type WorkAnswer={
  updates:{text:string;match:string;reason?:string;state?:string;certain:boolean}[];
  issue?:string;
 };
-export type WorkRequest={action:WorkAction};
+export type WorkRequest={action:WorkAction;adviceOnly?:boolean};
 export const newBlock=(type:WorkKind,text:string,fields:Partial<WorkBlock>={}):WorkBlock=>({id:crypto.randomUUID(),type,text,...fields});
 export const scopeKey=(s?:WorkScope)=>s?JSON.stringify([s.project,s.sub||'']):'';
 export const taskKey=(project:string,task:string)=>JSON.stringify([project,task]);

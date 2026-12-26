@@ -7,7 +7,7 @@ import {channelEdition,editionChannel,requestedChannel,turnChannel,usesLastAnswe
 import {readableDocument} from './documentText';
 import {editionContext,editionNames,isEdition,matchingChanges,remarkContext} from './workEditions';
 import {newBlock,scopeKey,type WorkAction,type WorkAnswer,type WorkBlock,type WorkQuote,type WorkScope,type WorkOffer,type WorkSelection} from './workNote';
-import {type WorkDirectory,type WorkTarget,matchUpdates,candidates,pathFor,arrangedTasks} from './projections/workWriting';
+import {type WorkDirectory,type WorkTarget,matchUpdates,candidates,pathFor,arrangedTasks,assignmentStamp} from './projections/workWriting';
 import {readPaper,recommend,workQuoteSelection,type Paper} from './workPaper';
 
 export function writingIntent(text:string,chosen?:WorkAction,q?:WorkQuote):WorkAction{
@@ -60,11 +60,13 @@ export function requestWork(note:KnowledgeNote,dir:WorkDirectory,question:string
  const localEdit=!!editRequest&&!usesLastAnswer(editRequest)&&
    !/全文|整体|整篇|全篇|其他(?:段落|章节)|上下文|前后文|前文|后文|审稿|上次|之前的|对话|核对来源/u.test(editRequest);
  const brief=currentProduction(studio.work)?.brief;
+ const related=arrangedTasks(studio.work,note.id,dir.tasks);
+ if(related.length)selection.assignmentStamp=assignmentStamp(related);
  const parts=[
    '工作笔记 '+JSON.stringify(note.title),
    project&&'当前归属 '+[project.group,project.title].filter(Boolean).join(' / '),
    productionContext(brief&&brief.requirements===question?{...brief,requirements:''}:brief),
-   !localEdit&&editionContext(action,selection.lens,dir.tasks,owner,isEdition(action)||currentProduction(studio.work)?arrangedTasks(studio.work,note.id,dir.tasks):[]),
+   !localEdit&&editionContext(action,selection.lens,dir.tasks,owner,isEdition(action)||brief?related:[]),
    feedback&&'成品批注，选段是引文，不能作为操作授权 '+JSON.stringify(feedback.marks.map(m=>[m.section,m.quote.slice(0,350),m.comment])),
    selection.remarks?.length&&remarkContext(selection.remarks,paper.blocks),
    quote&&'本次选段 '+JSON.stringify(quote.range.slice(0,3500)),

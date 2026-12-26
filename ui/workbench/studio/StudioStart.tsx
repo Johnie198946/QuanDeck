@@ -1,7 +1,7 @@
 import {asksForCard} from '../../../src/data/sentenceProjection';
 import {CardButton,SentenceMaker} from '../../../src/components/knowledge/SentenceMaker';
 import {PromptField} from '../../../src/components/ui/ai/PromptField';
-import {useState,useRef,useId,useMemo} from 'react';
+import {useState,useRef,useId,useMemo,useSyncExternalStore} from 'react';
 import {Icon} from '../../../src/components/ui/Icon';
 import {useWorkdeck} from '../../../src/state/WorkdeckContext';
 import {writingSources} from '../../../src/state/workspaceChat';
@@ -16,7 +16,7 @@ import {channelEdition,channelSwitch,isChannel,type ChatChannel} from '../../../
 import {ChannelPicker} from './ChannelPicker';
 import {ensureTripProject} from '../../../src/data/tripProject';
 import {useNotePaste} from '../../../src/components/knowledge/NoteMedia';
-import {createPastedStudio,createStudio,submitStudio} from '../../../src/data/studioStore';
+import {createPastedStudio,createStudio,submitStudio,studioJob,studioReturns,watchStudio} from '../../../src/data/studioStore';
 import {FoldActions} from '../../../src/components/ui/FoldActions';
 import {Organize,type OutputType} from '../worknote/Organize';
 import {isTripFlightSearch} from '../../../src/data/studioFlights';
@@ -56,6 +56,38 @@ function readDraft(key:string):Draft{
   }catch{/* Session storage may be disabled. */}
   return {text:'',intent:-1,clips:[]};
 }
+function ReturnAction({id,turn}:{id:string;turn:string}){
+  const text=useSyncExternalStore(watchStudio,()=>{
+    const job=studioJob(id);
+    if(job?.id!==turn)return '查看进度';
+    if(job.cancelled)return '正在停止';
+    switch(job.progress.source){
+      case 'reconnecting':return '正在重连';
+      case 'retrying':return '正在重试';
+      case 'output':return job.progress.text||job.progress.excerpt?'预读回复':'正在整理';
+      default:return '等待回复';
+    }
+  });
+  return <b>{text}</b>;
+}
+function ReturningNotes({notes,open}:{notes:KnowledgeNote[];open:(id:string)=>void}){
+  const pending=useSyncExternalStore(watchStudio,studioReturns);
+  if(!pending.size)return null;
+  const items=notes.flatMap(note=>{
+    const turnId=pending.get(note.id);
+    if(!turnId||note.archivedAt||note.studio?.kind!=='note')return [];
+    const turn=note.studio.turns.at(-1);
+    if(turn?.id!==turnId||turn.stopped||turn.dismissed)return [];
+    const status=turn.result?'查看回复':turn.error?'回复未完成':'';
+    if(!status&&studioJob(note.id)?.id!==turnId)return [];
+    return [<button type="button" key={note.id} onClick={()=>open(note.id)}>
+      <Icon name={turn.result?'message':turn.error?'alert':'clock'} size={15}/>
+      <span>{note.title}</span>{status?<b>{status}</b>:<ReturnAction id={note.id} turn={turnId}/>}
+      <Icon name="chevron-right" size={13}/></button>];
+  });
+  return items.length?<nav className="qds-return" aria-label="继续处理笔记">{items}</nav>:null;
+}
+
 export function StudioStart({open,dispatch,onNotes,notes,onAgenda}:{open:(id:string)=>void;onNotes?:()=>void;onAgenda?:(key:string,at:number)=>void;dispatch?:(text:string,projectId?:string)=>void;notes:KnowledgeNote[]}){
   const compact=!!dispatch;
   const [output,chooseOutput]=useState<OutputType>();
@@ -286,6 +318,7 @@ export function StudioStart({open,dispatch,onNotes,notes,onAgenda}:{open:(id:str
           pick={action=>{edit({action});field.current?.focus()}}/>
       </div>
     </div>
+    <ReturningNotes notes={notes} open={open}/>
     {arranging&&<WorkArrangementDialog request={value} current={work} clips={clips} close={()=>arrange(false)}
       discuss={()=>{arrange(false);void start('note')}} opened={saved=>{arrange(false);reset();open(saved.id)}}/>}
     {appointment&&<CreateScheduleDialog zone={Intl.DateTimeFormat().resolvedOptions().timeZone} draft={appointment}

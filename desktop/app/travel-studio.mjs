@@ -1,4 +1,5 @@
 import {randomUUID} from 'node:crypto';
+import {previewWork,workReply} from './worknote-agent.mjs';
 import {readStudioImages} from './note-question-images.mjs';
 import {draftItinerary} from './travel-draft.mjs';
 import {reviewRoute,estimatePlan} from './travel-plan-checks.mjs';
@@ -118,16 +119,36 @@ export async function composeStudio(input,{connection,assist,signal,readLibrary,
         // A previous flight or itinerary session can contain a long research task.
         const channel=direct?'direct':references?'idea-sources':interpret?.scope==='note'||interpret?.scope==='work'?'studio-intent':
           draft?'itinerary-draft':progressive?'itinerary-check':ideas?'travel-ideas':mode==='flights'?'flights':writing?'studio-'+writing:trip?'travel-consult':undefined;
-        const outgoing={...request,reportSentPrompt:true,...(channel||scopedWriting)&&{noteThread:{...request.noteThread,...channel&&{channel},...scopedWriting&&{scopedWriting:true}}},...images?.length&&{noteImages:images}};
-        let receipt,lastPreview;
+        const inApp=!!input.work&&(input.work.adviceOnly===true||['briefing','management','study','review','draft','rewrite'].includes(input.work.action));
+        const outgoing={...request,reportSentPrompt:true,...(channel||scopedWriting||inApp)&&{
+          noteThread:{...request.noteThread,...channel&&{channel},...scopedWriting&&{scopedWriting:true},...inApp&&{inApp:true}}},
+          ...images?.length&&{noteImages:images}};
+        let receipt,lastPreview,source;
+        const observe=mode==='note'||mode==='write'||!!interpret&&!trip;
+        const signalSource=value=>{
+          if(!observe||source===value&&value!=='reconnecting'&&value!=='retrying')return;
+          source=value;
+          report(stage,{source});
+        };
         try{
           receipt=await assist(outgoing,
             e=>{
+              if(jobSignal.aborted)return;
               if(e?.sentPrompt!==undefined){
                 // The renderer keeps this only in memory. Never include a
                 // second copy of project context in a saved note or preview.
-                progress({stage,provider:connection.tool,sent:{id,text:e.sentPrompt,images:images?.length??0}});
+                if(observe&&(!source||source==='restoring'))source='accepted';
+                report(stage,{...source==='accepted'&&{source},sent:{id,text:e.sentPrompt,images:images?.length??0}});
                 return;
+              }
+              // Acknowledgement, source activity and displayable text are
+              // independent. Never forward a source payload as the status.
+              if(observe){
+                if(e?.stage==='reconnecting')signalSource(e.transport==='https'?'https':e.issue==='network'?'reconnecting':'retrying');
+                else if(e?.stage==='restoring')signalSource('restoring');
+                else if(e?.stage==='accepted'&&(!source||source==='restoring'))signalSource('accepted');
+                else if(!interpret&&typeof e?.text==='string'&&e.text.trim())signalSource('output');
+                else if(e?.stage==='responding'&&source!=='output')signalSource('responding');
               }
               if(direct){if(e?.text)report(stage,{text:e.text});return}
               if(stage==='searching'&&mode==='consult'&&e?.commentary){
@@ -138,10 +159,8 @@ export async function composeStudio(input,{connection,assist,signal,readLibrary,
               if(stage!=='searching')return report(stage);
               if(input.work){
                 if(typeof e?.text!=='string'||!e.text)return;
-                const partial=preview(e.text);
-                if(!partial.text)return;
-                partial.outline=[...e.text.matchAll(/"type"\s*:\s*"h"[^{}]{0,100}?"(?:title|text)"\s*:\s*"([^"\\\n]{1,100})"/gu)]
-                  .slice(0,8).map(row=>row[1]);
+                const partial=previewWork(e.text);
+                if(!partial)return;
                 const key=JSON.stringify(partial);
                 if(key!==lastPreview)report(stage,partial);
                 lastPreview=key;
@@ -196,7 +215,6 @@ export async function composeStudio(input,{connection,assist,signal,readLibrary,
   }
   if(mode==='flights')return composeFlights(input,{signal,guard,progress,ask,stats,connection,findBrowser,lookup,previousFlights,readAgentTravelReply,today:dayStr()});
   if(input.work){
-    const {workReply}=await import('./worknote-agent.mjs');
     return workReply({action:input.work.action,ask,stats,report,signal,guard,parseWorkAnswer,readCardMedia,
       nativeImage,cacheDir:railCache,request:input,reader});
   }

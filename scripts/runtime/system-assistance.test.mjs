@@ -912,3 +912,47 @@ test('project-bound writing uses the current projection without resuming another
     }
   }finally{await driver.close()}
 });
+
+test('studio flushes the tail of a public burst during a pause and resumes after a scoped retry',async()=>{
+  const events=[],turns=[];
+  const assistant=createSystemAssistant({getConnection:()=>connection,
+    getConversationDirectory:async()=>process.cwd(),
+    initializeRuntime:async(_, {onNotification})=>({
+      async call(method,params){
+        if(method==='thread/start')return {thread:{id:'one'}};
+        if(method!=='turn/start')throw Error(method);
+        turns.push(params.input[0].text);
+        const emit=(key,data)=>onNotification(key,{threadId:'one',turnId:'t',...data});
+        emit('turn/started',{turn:{id:'t'}});
+        emit('item/started',{item:{id:'progress',type:'agentMessage',phase:'commentary'}});
+        emit('item/agentMessage/delta',{itemId:'progress',delta:'仅在源会话显示'});
+        emit('item/completed',{item:{id:'progress',type:'agentMessage',phase:'commentary',text:'仅在源会话显示'}});
+        emit('error',{willRetry:true,error:{message:'request timed out: confidential provider text'}});
+        const message='Falling back from WebSockets to HTTPS transport. confidential transport detail';
+        emit('warning',{message,threadId:'unrelated'});
+        emit('warning',{message,turnId:'another'});
+        emit('warning',{message});
+        const delta=text=>emit('item/agentMessage/delta',{itemId:'a',delta:text});
+        delta('{"answer":"');
+        delta('已收到首段');
+        await new Promise(r=>setTimeout(r,70));
+        assert.ok(events.some(e=>e.text==='{"answer":"已收到首段'));
+        const text='{"answer":"已收到首段。"}';
+        emit('item/completed',{item:{type:'agentMessage',phase:'final_answer',id:'a',text}});
+        emit('turn/completed',{turn:{id:'t',status:'completed'}});
+        return {turn:{id:'t'}};
+      },async close(){}
+    })});
+  try{
+    const result=await assistant.assist({...note,agentRelay:true,reportSentPrompt:true,projectId:'personal-knowledge',
+      noteThread:{noteId:'writing',selectionSession:true,scopedWriting:true,inApp:true}},e=>events.push(e));
+    assert.equal(result.output.answer,'{"answer":"已收到首段。"}');
+    assert.equal(turns.length,1);
+    assert.ok(turns[0].endsWith(note.prompt));
+    assert.match(turns[0],/无需生成文件/);
+    assert.doesNotMatch(turns[0],/请直接保存在/);
+    assert.deepEqual(events.filter(e=>e.stage==='reconnecting'),[
+      {stage:'reconnecting',issue:'network'},{stage:'reconnecting',transport:'https'}]);
+    assert.doesNotMatch(JSON.stringify(events),/仅在源会话显示|confidential/);
+  }finally{await assistant.close()}
+});

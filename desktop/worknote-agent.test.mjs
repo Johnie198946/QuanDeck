@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {fixedPicture,pexelsPhoto,publishedPhoto} from './app/card-pictures.mjs';
-import {desiredPhotos,workGuide,workReply} from './app/worknote-agent.mjs';
+import {desiredPhotos,previewWork,workGuide,workReply} from './app/worknote-agent.mjs';
 
 test('a progress answer with no match is final, but a malformed payload can still be repaired',async()=>{
  for(const updates of [[],undefined,'invalid']){
@@ -59,4 +59,33 @@ test('observe author quantity and format without a generic tool instruction',()=
    assert.match(workGuide(kind),/当前工作笔记/);
  }
  assert.throws(()=>workGuide('unknown'),/无法识别这项操作/);
+});
+
+test('work previews read only supported display fields from the top-level JSON response',()=>{
+ assert.equal(previewWork('{"tools":[{"answer":"hidden","blocks":[{"type":"p","text":"private"}]}]}'),undefined);
+ assert.equal(previewWork('{"other":"escaped \\"answer\\":\\"hidden\\""}'),undefined);
+ assert.equal(previewWork('not a receipt {"answer":"no"}'),undefined);
+ assert.equal(previewWork('{"sources":[{"title":"not a heading","text":"hidden"}]}'),undefined);
+ assert.equal(previewWork('{"changes":[{"explanation":"private"}]}'),undefined);
+ assert.equal(previewWork('{"answer":{},"blocks":[null,{"type":"flow","text":"private"}]}'),undefined);
+ const bursts=JSON.stringify({answer:'本次, "目标"',blocks:[{type:'p',text:'先看交付。'},{type:'h',title:'计划'}],sources:[]});
+ for(let end=bursts.indexOf(',"blocks"');end<=bursts.length;end++){
+   const part=previewWork(bursts.slice(0,end));
+   assert.equal(part?.text,'本次, "目标"');
+   if(end>bursts.indexOf('。'))assert.equal(part?.excerpt?.text,'先看交付。');
+ }
+ assert.equal(previewWork('{"answer":"\\u5f00\\u59').text,'开');
+ assert.equal(previewWork('{"answer":"第一行\\n\\"进展\\" \\').text,'第一行\n"进展"');
+ const block=previewWork('{"blocks":[{"title":"章节","type":"h"},{"type":"p","text":"先收集反馈');
+ assert.deepEqual(block,{text:'',outline:['章节'],excerpt:{kind:'draft',text:'先收集反馈'}});
+ assert.equal(previewWork('{"changes":[{"index":1,"text":"直接说结果').excerpt.text,'直接说结果');
+ const text=JSON.stringify({answer:'一'.repeat(650),blocks:[{type:'p',text:'二'.repeat(650)}]});
+ const draft=previewWork('\x60\x60\x60json\n'+text+'\n\x60\x60\x60');
+ assert.equal(draft.text.length,600);
+ assert.equal(draft.excerpt.text.length,340);
+ assert.equal(previewWork('{"ignored":"'+'x'.repeat(24000)+'","answer":"late"}'),undefined);
+ assert.equal(previewWork('{"unknown":'+'['.repeat(18000)),undefined);
+ assert.match(workGuide('talk',true),/审稿意见/);
+ assert.doesNotMatch(workGuide('talk',true),/流程图|矩阵|blocks/);
+ assert.match(workGuide('talk'),/blocks/);
 });

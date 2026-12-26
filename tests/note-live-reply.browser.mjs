@@ -51,7 +51,7 @@ try {
   await page.reload();
   await notes.click();
   await page.getByRole('button',{name:title,exact:true}).click();
-  await page.getByRole('tab',{name:'工作',exact:true}).click();
+  await page.getByRole('tab',{name:'批注与任务',exact:true}).click();
   const editor=page.getByRole('textbox',{name:'笔记正文'});
   const scroller=page.locator('.qr-reading-main');
   const row=page.locator('.qn-work-row[data-comment-kind=task]');

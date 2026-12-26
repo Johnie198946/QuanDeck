@@ -601,7 +601,16 @@ dialog>footer button{font-size:12px;padding-inline:7px}
 .workActions{display:flex;flex-wrap:wrap;gap:3px;margin:6px 0 0;color:var(--muted);align-items:center}
 .workActions button:not(.qds-save-reply){width:26px;min-height:26px;height:26px;padding:2px}
 .workActions .qds-save-reply{flex:none;width:max-content}
-.workLive{display:grid;gap:7px;padding:5px 0;font-size:13px;color:var(--muted)}
+.workLive{display:grid;grid-template-columns:minmax(0,1fr);gap:7px;padding:5px 0;font-size:13px;color:var(--muted)}
+.answer button.workParallel{display:flex;align-items:center;gap:6px;font-size:13px;color:var(--brand);justify-self:start;white-space:normal;text-align:left;min-height:32px;max-width:100%}
+.qd-tracking-row .workUpdated{font-weight:600;color:var(--brand)}
+.workDuringReply{display:grid;grid-template-columns:minmax(0,1fr);gap:2px}
+.workDuringReply>span{line-height:1.6}
+.answer button.workMissing{display:flex;align-items:center;gap:10px;max-width:100%;min-height:32px;justify-self:start;text-align:left;font-size:13px}
+.workMissing span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.workMissing b{flex:none;font-weight:500;color:var(--brand)}
+.workLive .workExcerpt{margin:10px 0 4px;padding-left:12px;border-left:2px solid var(--line);overflow-wrap:anywhere}
+.workLive .workExcerpt p{margin:4px 0;white-space:pre-wrap}
 .workIssue{font-size:14px;color:#975332}
 .say{white-space:normal;margin-top:6px}
 .say p,.say li{font-size:var(--text);line-height:1.72;color:var(--ink)}

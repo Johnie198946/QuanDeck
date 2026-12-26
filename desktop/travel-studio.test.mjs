@@ -1800,6 +1800,34 @@ test('trip map albums query a public name, without address or private notes, and
   await assert.rejects(loadIdeaAlbum(request,opts),/移除/);
 });
 
+test('note signals carry no raw events and a preview never becomes a receipt',async()=>{
+ const events=[],calls=[];
+ const request={...input('note','核实开场白'),work:{action:'review'}};
+ const data={answer:'改成主动语态。',changes:[{index:1,text:'我们开始联调。'}]};
+ const answer=await composeStudio(request,deps(async(req,tick)=>{
+   calls.push(req);
+   tick({stage:'restoring',detail:'not-public'});
+   tick({stage:'accepted',sentPrompt:'in-memory preview'});
+   tick({stage:'accepted'});
+   tick({stage:'reconnecting',issue:'network',detail:'not-public'});
+   tick({stage:'reconnecting',transport:'https'});
+   tick({stage:'responding',commentary:'not-public'});
+   tick({stage:'responding',text:'{"changes":[{"index":1,"text":"第一版'});
+   tick({stage:'responding',text:'{"changes":[{"index":1,"text":"第一版'});
+   tick({stage:'responding',text:JSON.stringify(data)});
+   return success(req,data);
+ },{progress:e=>events.push(e),scopedWriting:true,
+   parseWorkAnswer:v=>({...v,links:[],blocks:[],updates:[],used:[]})}));
+ assert.equal(calls.length,1);
+ assert.equal(calls[0].noteThread.inApp,true);
+ assert.deepEqual(events.filter(e=>e.source).map(e=>e.source),['restoring','accepted','reconnecting','https','responding','output']);
+ assert.equal(events.filter(e=>e.sent).length,1);
+ assert.doesNotMatch(JSON.stringify(events),/not-public/);
+ assert.equal(events.filter(e=>e.excerpt?.text==='第一版').length,1);
+ assert.equal(answer.work.changes[0].text,data.changes[0].text);
+ assert.doesNotMatch(JSON.stringify(answer),/第一版|in-memory preview|not-public/);
+});
+
 test('note paste attaches only the admitted originals in order, without mixing other turns, note images or trip timetables',async()=>{
   const bytes=Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+y4eUAAAAASUVORK5CYII=','base64');
   const data='data:image/png;base64,'+bytes.toString('base64');

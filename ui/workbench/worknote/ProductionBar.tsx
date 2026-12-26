@@ -1,5 +1,5 @@
 import {useState} from 'react';
-import {arrangedTasks,type WorkTarget} from '../../../src/data/projections/workWriting';
+import {workPreparation,type WorkTarget} from '../../../src/data/projections/workWriting';
 import {useWorkdeck} from '../../../src/state/WorkdeckContext';
 import type {KnowledgeNote} from '../../../src/data/knowledgeNotes';
 import {currentProduction,productionLabels,productionStep,type ArchivedCopy} from '../../../src/data/workProduction';
@@ -11,17 +11,15 @@ import {message} from './Projects';
 import {ArchivedPreview} from './ArchivedPreview';
 
 type Props={
-  note:KnowledgeNote;tasks:WorkTarget[];project?:string;disabled:boolean;pending:boolean;
+  note:KnowledgeNote;tasks:WorkTarget[];project?:string;disabled:boolean;pending:boolean;working:boolean;changedInputs:boolean;
   flush:()=>Promise<KnowledgeNote>;changed:(note:KnowledgeNote)=>void;
   ask:(d:ChatDraft)=>void;preview:(note:KnowledgeNote)=>void;showReview:()=>void;
 };
-export function ProductionBar({note,tasks,project,disabled,pending,flush,changed,ask,preview,showReview}:Props){
+export function ProductionBar({note,tasks,project,disabled,pending,working,changedInputs,flush,changed,ask,preview,showReview}:Props){
   const {toast}=useWorkdeck();
   const info=note.studio!.work!,plan=currentProduction(info)!;
   const step=pending?'review':productionStep(note)!;
-  const linked=arrangedTasks(info,note.id,tasks);
-  const running=linked.filter(t=>t.running&&!t.done).length;
-  const replies=linked.filter(t=>t.reply&&!t.reply.confirmed).length;
+  const {running,replies}=workPreparation(tasks);
   const readiness=running?running+' 项仍在准备，可先起草':replies?replies+' 条建议待确认，可在任务中查看':'分工与材料准备好后起草';
   const [dialog,show]=useState<'needs'|'files'|'history'>();
   const [archive,setArchive]=useState<ArchivedCopy>();
@@ -59,8 +57,8 @@ export function ProductionBar({note,tasks,project,disabled,pending,flush,changed
   return <div className="qd-production" aria-label="材料进度">
     <div className="qd-production-steps">
       <button type="button" disabled={blocked||reviewing||pending||stale} onClick={()=>{edit(plan.brief);show('needs')}}><I n="check" size={13}/>需求</button>
-      <I n="chevron-right" size={12}/><strong>{productionLabels[step]}</strong>
-      {step!=='archived'&&<small>{step==='prepare'?readiness:step==='edit'?'可直接修改或选词批注':step==='preview'?'可在成品上批注':stale?'批注保留在上一版':'采纳前保留原文'}</small>}
+      <I n="chevron-right" size={12}/><strong>{working?'等待回复':productionLabels[step]}</strong>
+      {step!=='archived'&&<small>{changedInputs?working?'新材料将在下一轮使用':'有更新，本稿依据发送时的材料':working?'可先离开，稍后从首页回来':step==='prepare'?readiness:step==='edit'?'可直接修改或选词批注':step==='preview'?'可在成品上批注':stale?'批注保留在上一版':'采纳前保留原文'}</small>}
     </div>
     <span className="grow"/>
     {!!history.length&&<button type="button" disabled={busy} onClick={()=>show('history')}>批注记录</button>}

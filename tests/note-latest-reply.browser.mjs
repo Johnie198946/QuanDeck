@@ -16,7 +16,8 @@ try {
   await page.reload();
   await library.click();
   await page.getByRole('button',{name:title,exact:true}).click();
-  const work=page.getByRole('tabpanel',{name:'工作',exact:true});
+  await page.getByRole('tab',{name:'批注与任务',exact:true}).click();
+  const work=page.getByRole('tabpanel',{name:'批注与任务',exact:true});
   const editor=page.getByRole('textbox',{name:'笔记正文'});
   const rows=work.locator('.qn-work-row[data-comment-kind=task]');
   const pins=page.locator('.qn-comment-pin[data-comment-kind=task]');
@@ -72,6 +73,7 @@ try {
   await page.reload();
   await library.click();
   await page.getByRole('button',{name:title,exact:true}).click();
+  await page.getByRole('tab',{name:'批注与任务',exact:true}).click();
   await work.locator('.qn-work-running').first().press('Enter');
   await work.getByRole('progressbar').waitFor();
   await work.getByText('上次回复',{exact:true}).waitFor();

@@ -32,6 +32,7 @@ import {appendSelectedProgress} from '../../../src/data/workStore';
 import {PromptButton} from '../../../src/components/ui/ai/PromptButton';
 import {PromptField} from '../../../src/components/ui/ai/PromptField';
 import {CopyAction,RetryAction} from '../../../src/components/ui/ai/ResponseActions';
+import {studioWaitLabel} from '../../../src/data/studioProgress';
 import {StreamingResponse,useVisibleReply} from '../../../src/components/ui/ai/StreamingResponse';
 import {streamingMarkdownPreview} from '../../../src/components/ui/ai/streamPacing';
 import {InlineAiStatus} from '../../../src/components/ui/ai/InlineAiStatus';
@@ -70,16 +71,24 @@ function SentContent({sent,index,count}:{sent:NonNullable<ReturnType<typeof sent
   return <details className="qds-sent"><summary>查看本次发送内容{count>1?'（第 '+(index+1)+' 次）':''}</summary>
     <pre tabIndex={0}>{sent.text}</pre>{sent.images>0&&<span>另附 {sent.images} 张图片</span>}</details>;
 }
-export function InterruptedContent({noteId,turnId}:{noteId:string;turnId:string}){
-  const received=sentStudioPreviews(noteId,turnId);
-  return <>{received.map((sent,index)=><SentContent key={sent.source} sent={sent} index={index} count={received.length}/>)}</>;
+export function InterruptedContent({noteId,turn}:{noteId:string;turn:StudioTurn}){
+  const received=sentStudioPreviews(noteId,turn.id);
+  return <>{turn.timing&&<details className="qds-process">
+    <summary>查看等待时间 <Icon name="chevron-down" size={11}/></summary>
+    <div><TurnTiming value={turn.timing}/></div>
+  </details>}{received.map((sent,index)=><SentContent key={sent.source} sent={sent} index={index} count={received.length}/>)}</>;
 }
 function TurnTiming({value}:{value:NonNullable<StudioTurn['timing']>}){
   const seconds=(ms:number)=>ms<1000?ms+' 毫秒':(ms/1000).toFixed(1)+' 秒';
-  const {receivedMs,acceptedMs,firstTextMs}=value;
+  const {receivedMs,acceptedMs,firstActivityMs,firstOutputMs,firstTextMs,retries,firstRetryMs,httpsMs}=value;
   return <span>本轮用时 {seconds(receivedMs)}
     {acceptedMs!==undefined&&' · '+seconds(acceptedMs)+' 后受理'}
-    {firstTextMs!==undefined&&' · '+seconds(firstTextMs)+' 后收到首段'}</span>;
+    {firstRetryMs!==undefined&&' · '+seconds(firstRetryMs)+' 后首次重试'}
+    {httpsMs!==undefined&&' · '+seconds(httpsMs)+' 后切换为 HTTPS'}
+    {firstActivityMs!==undefined&&' · '+seconds(firstActivityMs)+' 后收到处理信号'}
+    {firstOutputMs!==undefined&&' · '+seconds(firstOutputMs)+' 后开始返回内容'}
+    {firstTextMs!==undefined&&' · '+seconds(firstTextMs)+' 后收到首段'}
+    {!!retries&&' · Agent 重试 '+retries+' 次'}</span>;
 }
 export function Author({name,turn}:{name?:string;turn?:StudioTurn}){
   name=name||(turn?.workspace||turn?.acceptedDraftId||turn?.operation?.kind==='adjust'?'本机':undefined);
@@ -129,7 +138,8 @@ function studioActivity(job:NonNullable<Job>,turn?:StudioTurn) {
   const detail=ready&&turn?.mode==='ideas'?ready+' 处可先选':p.stage==='rechecking'&&p.reviewCount?p.reviewCount+' 项':
     p.stage==='photos'&&p.photoCount?p.photoCount+' 张':p.stage==='supplement'&&p.missing?p.missing+' 处':undefined;
   const state=looking?'researching':p.stage!=='searching'?'analyzing':p.text?'writing':'thinking';
-  return {looking:looking&&!job.cancelled,label:state==='writing'?'正在撰写':label,detail,state} as const;
+  const status=!travel&&studioWaitLabel(p);
+  return {looking:looking&&!job.cancelled,label:status||(state==='writing'?'正在撰写':label),detail,state} as const;
 }
 export function StudioStatus({job,turn}:{job:NonNullable<Job>;turn?:StudioTurn}) {
   const {state,label,detail}=studioActivity(job,turn);
@@ -454,7 +464,7 @@ function Reply({turn,live}:{turn:StudioTurn;live?:Job}){
       <p>{answered?'这次未发送。下方已有重试后的回复。':legacyAccountError
         ?'上次未能确认 Codex 账户，消息未发送。点「重试」会重新核对账户并发送原话。'
         :turn.error||'上次整理中断，原话已保留。'}</p>
-      <InterruptedContent noteId={note.id} turnId={turn.id}/>
+      <InterruptedContent noteId={note.id} turn={turn}/>
       {answered?null:turn.originalId?<button className="qds-action" type="button" onClick={()=>go('sources')}>重新选择素材</button>:turn.imageCount?<button className="qds-action" type="button" onClick={()=>go('traffic')}>重新选择图片</button>:
         <button type="button" className="qds-action" disabled={busy} onClick={retry}>{resume?'从第 '+(resume.shape.days.length+1)+' 天继续排':'重试'}<Icon name="refresh" size={14}/></button>}</div>}
     {review&&<Draft turn={turn} close={()=>show(false)}/>}

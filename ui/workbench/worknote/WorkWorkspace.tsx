@@ -18,12 +18,12 @@ import {useWorkdeck} from '../../../src/state/WorkdeckContext';
 import type {KnowledgeNote} from '../../../src/data/knowledgeNotes';
 import {editStudio,linkStudioProject,studioJob,submitStudio,watchStudio} from '../../../src/data/studioStore';
 import {blockAtLine,markAt,readWorkBlock} from '../../../src/data/workPaper';
-import {changeWork,manualProgress,type ProgressEntry} from '../../../src/data/workStore';
+import {appendSelectedProgress,changeWork,manualProgress,type ProgressEntry} from '../../../src/data/workStore';
 import {progressCommand,progressText} from '../../../src/data/studioCapture';
 import {generalReview,validateRemarks} from '../../../src/data/workEditions';
 import {scopeKey,type WorkAction} from '../../../src/data/workNote';
 import {requestWork,turnOffer} from '../../../src/data/workRequest';
-import {writingDirectory} from '../../../src/data/projections/workWriting';
+import {arrangedTasks,assignmentChanges,writingDirectory} from '../../../src/data/projections/workWriting';
 import {readableDocument} from '../../../src/data/documentText';
 import {SentenceMaker} from '../../../src/components/knowledge/SentenceMaker';
 import {AddMaterial} from '../studio/AddMaterial';
@@ -48,7 +48,7 @@ function draftFor(key:string):ChatDraft{
  return {text:''};
 }
 export function WorkWorkspace({note,notes,openNote,back,formatting,progressId,openTask}:Tools){
- const {api,projectSnapshots,toast}=useWorkdeck();
+ const {api,projectSnapshots,refreshProjects,toast}=useWorkdeck();
  const prepareQuestion=useWorkspaceRequest();
  const dir=useMemo(()=>writingDirectory(projectSnapshots,notes,note.id),[projectSnapshots,notes,note.id]);
  const occurrences=useMemo(()=>progressOccurrences(projectSnapshots,notes),[projectSnapshots,notes]);
@@ -64,7 +64,8 @@ export function WorkWorkspace({note,notes,openNote,back,formatting,progressId,op
  const output=travelQuestion?'travel':chosenOutput;
  const [draft,write]=useState<ChatDraft>(()=>draftFor(key));
  const [arrangement,arrange]=useState<{request:string;source:KnowledgeNote;draft?:ChatDraft}>();
- const [progress,record]=useState<(ProgressDraft&{source?:ChatDraft})>();
+ const [tracking,track]=useState(false);
+ const [progress,setProgress]=useState<(ProgressDraft&{source?:ChatDraft;separate?:boolean})>();
  const [cursor,point]=useState(paper.blocks.at(-1)?.id||'');
  const [focus,fullscreen]=useState(false),[solo,collapse]=useState(false),[showChat,onChat]=useState(!!job||!!draft.remarks?.length);
  const narrow=useMemo(()=>matchMedia('(max-width:800px)'),[]);
@@ -236,14 +237,28 @@ export function WorkWorkspace({note,notes,openNote,back,formatting,progressId,op
    update({text:draft.text,remarks:v});side.chat();
    requestAnimationFrame(()=>document.getElementById('qd-remark-'+(v.length-1))?.focus());
  }
- async function saveProgress(entry:ProgressEntry){
+ function record(seed?:ProgressDraft&{source?:ChatDraft}){
+   // Freeze the destination mode at open. A reply can arrive under the dialog.
+   setProgress(seed&&{...seed,separate:!!(studioJob(note.id)||pending||info.pending)});
+ }
+ function finishProgress(){
+   if(progress?.source&&currentDraft.current===progress.source)
+     update(progress.quote?{...progress.source,quote:undefined,action:undefined}:{text:''});
+   record(undefined);
+ }
+ async function saveProgress(entry:ProgressEntry,id:string){
    if(!progress||locked)return;
+   if(progress.separate){
+     const {title}=await appendSelectedProgress(api,entry,id,note.id);
+     finishProgress();
+     toast('进展已追加到「'+title+'」，正文未改动');
+     await refreshProjects().catch(()=>toast('请重新打开项目查看最新进展。','error'));
+     return;
+   }
    const offer=manualProgress(entry,info.owner,progress.quote);
    if(!format&&!progress.quote)offer.to=markAt(paper,cursor);
    await w.apply(offer,ids=>{
-     if(progress.source&&currentDraft.current===progress.source)
-       update(progress.quote?{...progress.source,quote:undefined,action:undefined}:{text:''});
-     record(undefined);
+     finishProgress();
      if(format)formattingOpen(false);
      if(ids.length){point(ids[0]);revealBlock(ids[0])}
    },{onError:e=>{throw e},flushLayout:format?formatting.flush:undefined});
@@ -330,6 +345,11 @@ export function WorkWorkspace({note,notes,openNote,back,formatting,progressId,op
    revealEditor:compact?()=>onChat(false):undefined,
    reveal:returnChat,edit:()=>leave(()=>formattingOpen(true)),empty:!formatting.hasWork,
    startInChat:!formatting.hasWork||!!job||!!info.pending||!!progressId||!!draft.remarks?.length||!!draft.quote||!!draft.action||!!draft.text.trim()});
+ const related=useMemo(()=>arrangedTasks(info,note.id,tasks),[info,note.id,tasks]);
+ const recordTask=(task:typeof tasks[number])=>record({text:'',task});
+ const sourceStamp=studio.turns.find(t=>t.id===(job?.id||info.pending))?.work?.assignmentStamp;
+ const updates=useMemo(()=>assignmentChanges(sourceStamp,related),[sourceStamp,related]);
+ const changed=updates.size>0;
  const retries=locked?[]:Object.entries(info.deliveries||{}).filter(([,d])=>!d.done&&!d.cancelled);
  return <NoteSidebar.Provider value={side}><section className="qds-work qdw-root" aria-label="工作笔记" data-focus={focus||undefined}>
   <div ref={ref} className={'qd-writing app'+(focus?' zen':'')+(solo?' folded':'')+(showChat?' showChat':'')} style={{'--chat':width?width+'px':undefined} as CSSProperties}>
@@ -339,10 +359,11 @@ export function WorkWorkspace({note,notes,openNote,back,formatting,progressId,op
     <I n="chevron-right" size={13}/>
     <button className="breadcrumb" title={owner?.group||owner?.title||'选择所属项目'} onClick={()=>open('project')}><I n="folder"/><span>{owner?.group||owner?.title||'个人笔记'}</span><I n="chevron-down" size={13}/></button>
     <span className="grow"/>
-    <WorkTracking note={note} tasks={tasks} disabled={!!job||locked||!!pending}
+    <WorkTracking note={note} rows={related} updates={updates} disabled={!!job||locked||!!pending||!!info.pending}
+      locked={locked} show={tracking} view={track}
       openTask={openTask&&((project,task)=>leave(()=>openTask(project,task)))}
       arrange={()=>leave(()=>arrange({request:info.intake?.pending?.request||draft.text.trim()||studio.seed||note.title,source:w.source.current}))}
-      organize={()=>chooseOutput('briefing')} record={task=>record({text:'',task})}
+      organize={()=>chooseOutput('briefing')} record={recordTask}
       ask={d=>{returnChat();void send(d)}}/>
     {waiting&&<button className="received" onClick={showNew}><I n="message" size={14}/>查看新回复</button>}
     {!!retries.length&&<button className="received" onClick={()=>open('tasks')}>核对同步 · {retries.length}</button>}
@@ -355,7 +376,7 @@ export function WorkWorkspace({note,notes,openNote,back,formatting,progressId,op
     <Btn i={focus?'contract':'expand'} label={focus?'退出专注':'专注写作'} run={()=>{fullscreen(!focus);onChat(false)}} size={17}/>
     <Btn ref={side.options.anchor} i="options" label="更多操作" run={()=>open('more')}/>
    </header>
-   {plan&&!focus&&<ProductionBar note={note} tasks={tasks} project={owner?.group||owner?.title} disabled={locked||!!job||!!draft.remarks?.length}
+   {plan&&!focus&&<ProductionBar note={note} tasks={related} working={!!job} changedInputs={changed} project={owner?.group||owner?.title} disabled={locked||!!job||!!draft.remarks?.length}
      pending={!!pending} flush={async()=>(format&&await formatting.flush())||await w.flush()}
      changed={saved=>{w.source.current=saved}} ask={d=>{returnChat();void send(d)}} preview={previewFile}
      showReview={()=>{if(waiting)showNew();else go('pending');onChat(false)}}/>}
@@ -363,7 +384,7 @@ export function WorkWorkspace({note,notes,openNote,back,formatting,progressId,op
    {!focus&&<div className="mobileTabs"><button aria-pressed={showChat&&!solo} onClick={returnChat}>批注与对话</button><button aria-pressed={!showChat||solo} onClick={()=>onChat(false)}>正文{n.pending&&' · 待插入'}</button></div>}
    <div className="workspace">
     {focus&&pinTurn&&<Pinned m={pinTurn} exit={returnChat} unpin={()=>void patch({pin:undefined}).catch(alert)} link={source}/>}
-    <Chat hidden={focus||solo} n={n} suggested={studioRoute(draft.text,studio).channel} organize={organize} go={go} draft={draft} update={update} hide={()=>collapse(true)} open={open} link={source} preview={preview} locate={locate} job={job} send={send}
+    <Chat hidden={focus||solo} n={n} assignments={related} record={recordTask} track={()=>track(true)} changed={changed} suggested={studioRoute(draft.text,studio).channel} organize={organize} go={go} draft={draft} update={update} hide={()=>collapse(true)} open={open} link={source} preview={preview} locate={locate} job={job} send={send}
      pin={pin=>{void patch({pin}).catch(alert);fullscreen(true);onChat(false);sourceTab(false)}}
      pick={action=>{
        if(draft.remarks?.length){toast('请先发送或移除标记');return}
@@ -389,7 +410,7 @@ export function WorkWorkspace({note,notes,openNote,back,formatting,progressId,op
   <WorkDialogs key={dialog==='tasks'?receipt??'tasks':'general'} receipt={receipt} dialog={dialog} openTask={openTask&&((project,task)=>leave(()=>{close();openTask(project,task)}))} n={n} close={close} open={open} links={links} go={go} roll={roll} saved={note} retry={id=>void w.exclusive(()=>w.sync(id))}
    cancelDelivery={id=>void changeWork(note.id,v=>{const d=v.deliveries?.[id];if(d&&!d.done)d.cancelled=true}).catch(alert)}
    withdraw={all=>{close();void w.roll(false,all)}} format={()=>leave(()=>{close();formattingOpen(true)})} suggest={seed=>{close();record({text:'',...seed})}}/>
-  {progress&&<NoteProgress notes={notes} noteId={note.id} directory={{...dir,tasks}} rows={occurrences} initial={progress} title={paper.title} owner={info.owner} close={()=>record(undefined)} save={saveProgress}/>}
+  {progress&&<NoteProgress notes={notes} noteId={note.id} directory={{...dir,tasks}} rows={occurrences} initial={progress} linkOnly={progress.separate} separate={progress.separate} title={paper.title} owner={info.owner} close={()=>record(undefined)} save={saveProgress}/>}
   </div>
   {publication&&<Publication note={publication} review={{changed:saved=>{w.source.current=saved},ask:d=>{returnChat();void send(d)}}} project={owner?.group||owner?.title} close={()=>previewFile(undefined)}/>}
   {output&&<Organize kind={output} note={note} clips={output==='travel'&&!usesPriorMaterial(travelQuestion??draft.text)?[]:undefined}

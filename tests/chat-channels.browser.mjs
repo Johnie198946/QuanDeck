@@ -61,7 +61,11 @@ try{
           window.sent.push(input);
           if(input.direct&&window.rejectNext){window.rejectNext=false;throw Error('暂时无法核验原对话所属账户，尚未发送。请重新测试连接。')}
           if(input.direct)window.progress?.({requestId,noteId,studio:{stage:'accepted',sent:{id:requestId,text:input.question,images:0}}});
-          if(input.direct&&window.dropReply){window.dropReply=false;throw Error('请求已提交，连接中断。')}
+          if(input.direct&&window.dropReply){
+            window.dropReply=false;
+            window.progress?.({requestId,noteId,studio:{stage:'searching',source:'reconnecting'}});
+            throw Error('请求已提交，连接中断。')
+          }
           const shape=structuredClone(mode==='ideas'?places:base);
           if(mode==='write')shape.document=channel==='research'?'研究正文标记':'汇报正文标记';
           if(channel==='management')shape.answer='项目答复标记';
@@ -483,12 +487,19 @@ try{
     await follow.fill('  已提交的原话  ');await follow.press('Enter');
     await page.waitForFunction(k=>JSON.parse(localStorage.getItem(k)).notes[0].studio.turns[4]?.error,key);
     const failed=page.locator('.qds-interrupted').last();
+    await failed.getByText('查看等待时间',{exact:true}).click();
+    await failed.getByText(/本轮用时.*受理.*Agent 重试 1 次/).waitFor();
+    const interrupted=(await read()).studio.turns[4];
+    assert.ok(interrupted.timing.receivedMs>=interrupted.timing.firstRetryMs);
+    assert.equal(interrupted.timing.firstTextMs,undefined);
+    assert.equal(interrupted.result,undefined);
     await failed.getByText('查看本次发送内容',{exact:true}).click();
     assert.equal(await failed.locator('pre').textContent(),'  已提交的原话  ');
     assert.equal((await requests()).length,4);
     await page.reload();
     await nav.waitFor();
     assert.ok((await read()).studio.turns[0].direct);
+    assert.deepEqual((await read()).studio.turns[4].timing,interrupted.timing);
     assert.equal(await page.evaluate(async k=>{
       const note=JSON.parse(localStorage.getItem(k)).notes[0],id=note.studio.turns[0].id;
       const {sentStudioText}=await import('/src/data/studioStore.ts');

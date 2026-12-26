@@ -1550,8 +1550,9 @@ if (ownsInstance) app.whenReady().then(async () => {
     const askAgentPermission=interactionFor(event);
     if(maintenanceActive)throw Error('正在维护数据，请稍后重试。');
     return assistantRequests.run(event.sender.id,input?.requestId,async signal=>{
-      const [{composeStudio},{reusableAgentProfiles,parseWorkAnswer,readCardMedia,readAgentTravelReply,itineraryBrief,operationContext,tripOperationContext,readAlternatives,attachDirectNoteReply,projectFollowUp}]=await Promise.all([
+      const [{composeStudio},{reusableAgentProfiles,parseWorkAnswer,readCardMedia,readAgentTravelReply,itineraryBrief,operationContext,tripOperationContext,readAlternatives,attachDirectNoteReply,studioClock,projectFollowUp}]=await Promise.all([
         import('./travel-studio.mjs'),import('./workdeck-core.mjs')]);
+      const directClock=input.direct===true?studioClock():undefined;
       const connection=studioConnection(reusableAgentProfiles);
       const check=input?.workspace&&workspaceSourceGuard(input.workspace,{signal,readKnowledge,project:id=>store.readProject(id)});
       check?.();
@@ -1635,6 +1636,7 @@ if (ownsInstance) app.whenReady().then(async () => {
           return service.runtime.assist(request,progress,options);
         },
         progress:studio=>{
+          directClock?.observe(studio);
           if((trip||writing)&&studio.preview){try{checkOwner()}catch{return}}
           if(!event.sender.isDestroyed()) event.sender.send('knowledge-answer-progress',{
             noteId:input.noteId,requestId:input.requestId,stage:'responding',studio
@@ -1647,11 +1649,12 @@ if (ownsInstance) app.whenReady().then(async () => {
       // A competing edit may change the library but must never replay the request.
       if(input.direct===true&&studio?.kind==='note'&&!studio.work?.owner&&!note.specProjectId&&
         studio.turns.some(t=>t.id===input.requestId&&t.direct&&t.question===input.question)){
+        const timing=directClock.finish();
         for(let attempt=0;attempt<4;attempt++){
           signal.throwIfAborted();
           const before=store.storage.getItem(knowledgeKey);
           const library=before&&JSON.parse(before);
-          if(!attachDirectNoteReply(library?.notes?.find(n=>n.id===input.noteId),input,result,note))
+          if(!attachDirectNoteReply(library?.notes?.find(n=>n.id===input.noteId),input,result,note,timing))
             throw Error('原提问或笔记已更改，未写入本次回复。');
           if(await compareKnowledge(before,JSON.stringify(library),undefined,signal))return {...result,savedDirect:true};
         }

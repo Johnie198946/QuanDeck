@@ -9,7 +9,7 @@ import {workBrief,suggestedScope,requestedEdition,suggestsWork} from '../src/dat
 import {localCommand} from '../src/data/chat/commands';
 import {prepareArrangement,syncArrangement,dispatchArrangement} from '../src/data/workArrangement';
 import {intakeTasks,checkBatch} from '../src/data/workIntake';
-import {writingDirectory,arrangedTasks,writingProgress} from '../src/data/projections/workWriting';
+import {writingDirectory,arrangedTasks,writingProgress,assignmentStamp,assignmentChanges,workPreparation} from '../src/data/projections/workWriting';
 import {requestWork} from '../src/data/workRequest';
 import {projectNoteReceipts,receiptSelection} from '../src/data/noteReceipts';
 import {taskDeadline,taskCalendarSlot} from '../src/data/agentScheduleTime';
@@ -199,6 +199,23 @@ assert.equal(timed.jobs.filter(j=>j.due).length,1);
   assert.match(input.context,/林青/);assert.match(input.context,/2032-09-15 10:30/);
   assert.equal(input.question,request);
   assert.equal(input.selection.action,'briefing');
+  const linkedRows=arrangedTasks(saved.studio!.work!,saved.id,dir.tasks);
+  const stamp=input.selection.assignmentStamp;
+  assert.deepEqual(stamp,assignmentStamp(linkedRows));
+  const first=linkedRows[0],rest=linkedRows.slice(1);
+  assert.equal(assignmentChanges(stamp,[...rest,{...first,version:998}]).size,0);
+  assert.equal(assignmentChanges(undefined,linkedRows).size,0);
+  assert.deepEqual([...assignmentChanges(stamp,rest)],[first.key]);
+  assert.deepEqual([...assignmentChanges(assignmentStamp(rest),linkedRows)],[first.key]);
+  const incoming={id:'new',text:'范围待定',origin:'schedule' as const,at};
+  for(const change of [{title:'变更分工'},{deadline:'2032-09-16 12:30'},{progress:[incoming]},
+    {reply:{confirmed:false,text:'待评建议'}},{reply:{confirmed:true,text:'待评建议'}}])
+    assert.deepEqual([...assignmentChanges(stamp,[{...first,...change},...rest])],[first.key]);
+  const follow={...first,personal:true,running:false,done:false,progress:[],reply:undefined};
+  const facts=workPreparation([{...follow,done:true},{...follow,running:true},{...follow,personal:false},
+    {...follow,progress:[incoming]},{...follow,reply:{text:'待评建议',confirmed:false}},follow]);
+  assert.equal(facts.recorded,1);assert.equal(facts.replies,1);assert.equal(facts.running,1);
+  assert.equal(facts.open,5);assert.equal(facts.missing,follow);
   assert.throws(()=>checkBatch(snapshot,batch),/项目计划已变化/);
   assert.throws(()=>checkBatch(snapshot,{...batch,newGroup:undefined,sub,expectedRevision:snapshot.projectPlanning!.revision}),/已有任务/);
   const known={...batch,newGroup:undefined,sub,linked:[tasks[0].id],jobs:[],expectedRevision:await revision()};
