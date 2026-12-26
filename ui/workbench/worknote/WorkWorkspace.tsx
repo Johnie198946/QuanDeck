@@ -44,13 +44,13 @@ import {NoteProgress,type ProgressDraft} from './NoteProgress';
 import {Publication} from './Publication';
 import './worknote.css';
 
-type Tools={backLabel?:string;openNote:(id:string)=>void;progressId?:string;openTask?:(project:string,task:string)=>void;note:KnowledgeNote;back:()=>void;formatting:FormatSource;notes:KnowledgeNote[]};
+type Tools={backLabel?:string;openNote:(id:string)=>void;progressId?:string;note:KnowledgeNote;back:()=>void;formatting:FormatSource;notes:KnowledgeNote[]};
 
 function draftFor(key:string):ChatDraft{
  try{const d=JSON.parse(sessionValues.getItem(key)||'null');if(typeof d?.text==='string'&&(d.channel===undefined||isChannel(d.channel)))return d}catch{/* Private session. */}
  return {text:''};
 }
-export function WorkWorkspace({note,notes,openNote,back,backLabel,formatting,progressId,openTask}:Tools){
+export function WorkWorkspace({note,notes,openNote,back,backLabel,formatting,progressId}:Tools){
  const {api,projectSnapshots,refreshProjects,toast}=useWorkdeck();
  const prepareQuestion=useWorkspaceRequest();
  const dir=useMemo(()=>writingDirectory(projectSnapshots,notes,note.id),[projectSnapshots,notes,note.id]);
@@ -368,7 +368,7 @@ export function WorkWorkspace({note,notes,openNote,back,backLabel,formatting,pro
     </button>
     <WorkTracking open={open} log={()=>record({text:''})} note={note} rows={related} updates={updates} disabled={!!job||locked||!!pending||!!info.pending}
       locked={locked} show={tracking} view={track}
-      openTask={openTask&&((project,task)=>leave(()=>openTask(project,task)))}
+      openTask={(projectId,taskId)=>formatting.openReceipt({projectId,taskId,originNoteId:note.id})}
       arrange={()=>leave(()=>arrange({request:info.intake?.pending?.request||draft.text.trim()||w.source.current.title||studio.seed,source:w.source.current}))}
       organize={()=>chooseOutput('briefing')} record={recordTask}
       ask={d=>{returnChat();void send(d)}}/>
@@ -417,7 +417,7 @@ export function WorkWorkspace({note,notes,openNote,back,backLabel,formatting,pro
   {(dialog==='project'||dialog==='references'||dialog==='schedules')&&<Projects current={info} source={note} conversation={studio}
     schedules={dialog==='schedules'} navigate={target=>leave(()=>formatting.openDestination?.(target))}
     references={dialog==='references'} close={close} save={saveProject} skip={note.id}/>}
-  <WorkDialogs key={dialog==='tasks'?receipt??'tasks':'general'} receipt={receipt} dialog={dialog} openTask={openTask&&((project,task)=>leave(()=>{close();openTask(project,task)}))} n={n} close={close} open={open} links={links} go={go} roll={roll} saved={note}
+  <WorkDialogs key={dialog==='tasks'?receipt??'tasks':'general'} receipt={receipt} dialog={dialog} openTask={(projectId,taskId)=>leave(()=>{close();formatting.openReceipt({projectId,taskId,originNoteId:note.id})})} n={n} close={close} open={open} links={links} go={go} roll={roll} saved={note}
    organize={plan?()=>{close();organize()}:undefined} retry={id=>void w.exclusive(()=>w.sync(id))}
    cancelDelivery={id=>void changeWork(note.id,v=>{const d=v.deliveries?.[id];if(d&&!d.done)d.cancelled=true}).catch(alert)}
    withdraw={all=>{close();void w.roll(false,all)}} format={()=>leave(()=>{close();formattingOpen(true)})} suggest={seed=>{close();record({text:'',...seed})}}/>

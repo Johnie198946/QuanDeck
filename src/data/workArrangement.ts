@@ -27,7 +27,7 @@ export async function prepareArrangement(api:Source,{blank,existing,prepared,bat
   const current=await activeProject(api,batch.project);
   if(existing?.studio?.work?.production?.approval?.marks.length)throw Error('请先回到文案处理成品批注，再安排工作。');
   if(existing?.studio?.work?.intake?.pending&&matchingBatch(current,existing.id,existing.studio.work.intake.pending))return existing;
-  checkBatch(current,batch);
+  checkBatch(current,batch,existing?.id);
   const intake:WorkArrangement={project:batch.project,linked:batch.linked,edition,pending:batch};
   const info={owner:{project:batch.project,sub:batch.sub},refs,intake};
   return existing?stageIntake(existing,intake,refs,prepared):
@@ -46,7 +46,7 @@ export async function syncArrangement(api:Source,note:KnowledgeNote){
   let tasks=matchingBatch(snapshot,note.id,batch);
   const replayed=!!tasks;
   if(!replayed){
-    checkBatch(snapshot,batch);
+    checkBatch(snapshot,batch,note.id);
     const active=(await readKnowledge()).notes.find(n=>n.id===note.id&&!n.archivedAt);
     if(active?.revision!==note.revision||!same(active.studio?.work?.intake?.pending))throw Error('笔记有变化，请重新核对。');
     if(batch.jobs.length){

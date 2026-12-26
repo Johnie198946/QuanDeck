@@ -1,4 +1,6 @@
 import {editOutline} from './projectOutlines';
+import {visibleSubprojects} from './businessTasks';
+import {destinationGroup,existingAssignment,explicitTasks,preparedGoal} from './noteTaskIdentity';
 import {registerIntake} from './workIntake';
 import {planningFromTodo,todoFromPlanning,todoReminder} from './linkedTodoSchedule';
 import {matchesDayEnd} from './noteTodoDue';
@@ -120,7 +122,8 @@ function sameAttachmentSelection(left: OutputAttachment[], right: OutputAttachme
 }
 
 export type TaskTitleSource = "requirement" | "manual";
-export interface NoteTaskOrigin { instruction?:string; organization?:NoteOrganization; assignment?:{requirement:string}; analyzeOnArrival?:boolean; sourceDueAt?:string; sourceDayEnd?:boolean; schedule?:{date:string;start:string;minutes?:number}; noteFileIds?: string[]; canvasFileIds?: string[]; noteImageIds?: string[]; continuation?: import('./resultContinuation').ResultContinuationInput; key: string; title: string; sourceDirectory?: string; noteSource?: NoteSourceRef; dispatch?: NoteDispatchSettings; logic?: NoteLogicStep[]; customTags?: string[] }
+export type TaskPlacement={subprojectId:string;expectedRevision:number};
+export interface NoteTaskOrigin { preparedGoal?:string; instruction?:string; organization?:NoteOrganization; assignment?:{requirement:string}; analyzeOnArrival?:boolean; sourceDueAt?:string; sourceDayEnd?:boolean; schedule?:{date:string;start:string;minutes?:number}; noteFileIds?: string[]; canvasFileIds?: string[]; noteImageIds?: string[]; continuation?: import('./resultContinuation').ResultContinuationInput; key: string; title: string; sourceDirectory?: string; noteSource?: NoteSourceRef; dispatch?: NoteDispatchSettings; logic?: NoteLogicStep[]; customTags?: string[] }
 
 export interface WorkdeckDataSource {
   previewDeliveryChange(projectId:string,input:DeliveryChangeInput):Promise<DeliveryChangeResult>;
@@ -175,7 +178,7 @@ export interface WorkdeckDataSource {
   saveTaskBrief(projectId: string, taskId: string, fields: TaskBriefFields, expected?: TaskBriefFields): Promise<void>;
   updateTaskTitle(taskId: string, title: string): Promise<void>;
   addTaskInput(projectId: string, taskId: string, text: string, inputId: string, attachments?: OutputAttachment[], options?: TaskInputOptions): Promise<CommandResult>;
-  createTaskWithAttachments(text: string, attachments: OutputAttachment[], projectId: string, fromNote?: NoteTaskOrigin, titleSource?: TaskTitleSource, fields?: TaskBriefFields): Promise<NoteDispatchRegistration>;
+  createTaskWithAttachments(text: string, attachments: OutputAttachment[], projectId: string, fromNote?: NoteTaskOrigin, titleSource?: TaskTitleSource, fields?: TaskBriefFields, placement?:TaskPlacement): Promise<NoteDispatchRegistration>;
   setTaskAttachments(projectId: string, taskId: string, attachments: OutputAttachment[], workItemId?: string, expectedIds?: string[]): Promise<CommandResult>;
   convertTextToTask(blockId: string): Promise<string>;
 
@@ -1082,18 +1085,22 @@ export class SampleWorkdeckDataSource implements WorkdeckDataSource {
     task.schedulePlanId = plan.id;
   }
 
-  async createTaskWithAttachments(text: string, attachments: OutputAttachment[], projectId: string, fromNote?: NoteTaskOrigin, titleSource?: TaskTitleSource, fields?: TaskBriefFields): Promise<NoteDispatchRegistration> {
+  async createTaskWithAttachments(text: string, attachments: OutputAttachment[], projectId: string, fromNote?: NoteTaskOrigin, titleSource?: TaskTitleSource, fields?: TaskBriefFields, placement?:TaskPlacement, linked?:ReadonlySet<string>): Promise<NoteDispatchRegistration> {
     if (projectId !== this.state.project.id || !text.trim()) return { ok: false, message: '项目或任务内容无效' };
     const validated = validateTaskAttachments(attachments), taskId = uid('task');
     const brief = fields && readTaskBriefFields(fields);
     if(brief?.materialRequestId&&!fromNote){
       const prior=Object.values(this.state.tasks).find(task=>task.brief?.materialRequestId===brief.materialRequestId);
       if(prior){
-        const same=prior.originalTitle===briefOriginal(text.trim(),brief)&&
+        const same=prior.subprojectId===placement?.subprojectId&&prior.originalTitle===briefOriginal(text.trim(),brief)&&
           JSON.stringify(prior.brief)===JSON.stringify(brief)&&JSON.stringify(prior.attachments??[])===JSON.stringify(validated);
         return same?{ok:true,taskId:prior.id}:{ok:false,message:'这次创建已保存，请在任务列表确认。'};
       }
     }
+    if(placement!==undefined && (fromNote || !placement || this.state.project.deletedAt ||
+        placement.expectedRevision!==this.state.projectPlanning?.revision ||
+        !visibleSubprojects(this.state).some(group=>group.id===placement.subprojectId)))
+      return {ok:false,message:'子项目已变化，请重新选择任务所属的子项目。'};
     if (fromNote) {
       if (fromNote.sourceDueAt!==undefined && (!fromNote.noteSource?.todoId || !noteReminder(fromNote.noteSource.noteId,fromNote.noteSource.todoId,fromNote.sourceDueAt)))
         return {ok:false,message:'来源待办时间无效，请重新打开笔记。'};
@@ -1143,6 +1150,9 @@ export class SampleWorkdeckDataSource implements WorkdeckDataSource {
           checkOrganization(this.state,organization);
         } catch(error){return {ok:false,message:error instanceof Error?error.message:'保存子项目失败。'};}
       }
+      const goal=source?.prepared?preparedGoal(text,fromNote.preparedGoal):'';
+      const sub=destinationGroup(this.state,organization?.name);
+      const match=goal&&source?existingAssignment(this.state,goal,{noteId:source.noteId,sub,linked}):undefined;
       if (fromNote.dispatch) {
         const origin = { ...fromNote, dispatch:fromNote.dispatch };
         let result: NoteDispatchRegistration = {ok:false};
@@ -1152,9 +1162,10 @@ export class SampleWorkdeckDataSource implements WorkdeckDataSource {
             d.tasks[taskId]=task;
             d.journal.blocks.unshift({id:uid('block'),kind:'task',taskId});
             return task;
-          }, validated);
+          }, validated,match);
           if (result.taskId === taskId) {
             const task = d.tasks[taskId];
+            if (goal)task.noteGoal=goal;
             if (organization)placeTask(d,task,organization);
             if (origin.analyzeOnArrival) task.noteIntakeRequested = true;
             if(origin.instruction?.trim())task.noteWork!.instruction=origin.instruction.trim();
@@ -1172,8 +1183,10 @@ export class SampleWorkdeckDataSource implements WorkdeckDataSource {
         });
         return result;
       }
+      if(match)return match;
       const noteKey = fromNote.key;
       for (const task of Object.values(this.state.tasks)) {
+        if (source?.prepared&&(goal||task.subprojectId!==sub))continue; // Older requests without a goal still match by their original key.
         if (organization?.personal && (!task.personalChecklist || task.breakdownKey)) continue;
         if(organization?.name && this.state.projectPlanning?.subprojects?.find(row=>row.id===task.subprojectId)?.name!==organization.name.trim())continue;
         if(organization?.personal && !organization.name && task.subprojectId)continue;
@@ -1194,10 +1207,15 @@ export class SampleWorkdeckDataSource implements WorkdeckDataSource {
       const request = fromNote?.organization?.personalGoal ?? fromNote?.continuation?.requirement ?? text;
       const task = this.newTask(taskId, request, d.now);
       task.attachments = validated;
+      if (placement) {
+        task.subprojectId=placement.subprojectId;
+        d.projectPlanning!.revision++;
+      }
       if (brief) {
         task.brief = brief;
         task.originalTitle = briefOriginal(text.trim(),brief);
       }
+      if (fromNote?.noteSource?.prepared)task.noteGoal=preparedGoal(text,fromNote.preparedGoal);
       if (fromNote?.organization)placeTask(d,task,fromNote.organization);
       if (fromNote?.analyzeOnArrival && fromNote.noteSource) task.noteIntakeRequested = true;
       if (fromNote) task.inputs = [{ id: fromNote.key, at: task.createdAt, ...(fromNote.continuation && {continuation:fromNote.continuation}), ...(fromNote.noteImageIds && {noteImageIds:fromNote.noteImageIds}), ...(validated.length && {attachments:structuredClone(validated)}), ...(fromNote.customTags?.length && {noteCustomTags:[...fromNote.customTags]}), ...(fromNote.logic?.length && {noteLogic:structuredClone(fromNote.logic)}), ...(fromNote.noteSource && { noteSource: {...fromNote.noteSource} }), text: '来自笔记《' + (fromNote.title || '未命名') + '》\n' + text }];
@@ -3108,10 +3126,13 @@ export class LocalWorkdeckDataSource {
   async resolveSuggestion(id:string,decision:'accepted'|'rejected',projectId=this.library.activeProjectId??''):Promise<IntelligenceResult>{if(!this.library.projects[projectId])return {ok:false,message:'项目不存在'};return this.engine(projectId).resolveSuggestion(id,decision);}
   async refreshProjectSummary(projectId=this.library.activeProjectId??''):Promise<IntelligenceResult>{if(!this.library.projects[projectId])return {ok:false,message:'项目不存在'};return this.engine(projectId).refreshProjectSummary();}
 
-  async createTaskWithAttachments(text: string, attachments: OutputAttachment[], projectId: string, fromNote?: NoteTaskOrigin, titleSource?: TaskTitleSource, fields?: TaskBriefFields) {
+  async createTaskWithAttachments(text: string, attachments: OutputAttachment[], projectId: string, fromNote?: NoteTaskOrigin, titleSource?: TaskTitleSource, fields?: TaskBriefFields, placement?:TaskPlacement) {
     if (this.readError) throw this.readError;
     if (!this.library.projects[projectId]) return { ok: false, message: '项目不存在' };
-    return this.engine(projectId).createTaskWithAttachments(text, attachments, projectId, fromNote, titleSource, fields);
+    const source=fromNote?.noteSource;
+    const note=source?.prepared?this.trusted?.progressNotes?.().find(n=>n.id===source.noteId&&!n.archivedAt):undefined;
+    return this.engine(projectId).createTaskWithAttachments(text, attachments, projectId, fromNote, titleSource, fields, placement,
+      note?explicitTasks(note,projectId):undefined);
   }
   async setTaskAttachments(projectId: string, taskId: string, attachments: OutputAttachment[], workItemId?: string, expectedIds?: string[]) {
     if (this.readError) throw this.readError;

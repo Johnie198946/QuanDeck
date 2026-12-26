@@ -1,3 +1,4 @@
+import {intakeSource} from '../noteTaskSource';
 import {contextSearchTerms} from '../collaboration';
 import {clean,hasSecret,isLocalOnly} from '../chat/privacy';
 import type {KnowledgeNote} from '../knowledgeNotes';
@@ -126,7 +127,7 @@ export function projectDeliverables(id:string,notes:KnowledgeNote[],snapshot?:Sn
     const last=plan.editions?.filter(e=>e.scope===plan.scope).at(-1);
     const tasks=snapshot?Object.values(snapshot.tasks).filter(task=>!snapshot.deletedTasks?.[task.id]&&
       !snapshot.collaboration?.tasks[task.id]?.archived&&(!owner.sub||task.subprojectId===owner.sub)&&
-      (info?.intake?.linked.includes(task.id)||task.workIntake&&task.inputs?.some(i=>i.noteSource?.noteId===note.id))).map(t=>t.id):[];
+      (info?.intake?.linked.includes(task.id)||intakeSource(task)?.noteId===note.id)).map(t=>t.id):[];
     return [{noteId:note.id,sub:owner.sub,version:plan.version,edition,format,
       audience:excerpt(audience,100),goal:excerpt(goal,200),requirements:excerpt(requirements,350),tasks,
       ...last&&{archived:{at:last.at,revision:last.revision,format:last.format,briefVersion:last.briefVersion}}}];
@@ -149,7 +150,7 @@ export function projectConversations(id:string,notes:KnowledgeNote[],snapshot?:S
     const source=intake?.origin?.scope===scopeKey(owner)?intake.origin:undefined;
     const assigned=source&&snapshot?Object.values(snapshot.tasks).filter(t=>
       !snapshot.deletedTasks?.[t.id]&&!snapshot.collaboration?.tasks[t.id]?.archived&&
-      (!owner.sub||t.subprojectId===owner.sub)&&(intake?.linked.includes(t.id)||t.workIntake&&t.inputs?.some(input=>input.noteSource?.noteId===n.id))).map(t=>t.id):[];
+      (!owner.sub||t.subprojectId===owner.sub)&&(intake?.linked.includes(t.id)||intakeSource(t)?.noteId===n.id)).map(t=>t.id):[];
     const related=assigned.length?{tasks:assigned}:{};
     if(source){
       const raw=source.request||s.seed;

@@ -1,3 +1,6 @@
+import {visibleSubprojects} from '../../data/businessTasks';
+import {TaskComposer,ExecutionPicker} from '../projects/TaskComposer';
+import {ExistingTasks,useExistingTasks} from '../projects/TaskEntry';
 import {prepareTaskMaterials,type ProjectTaskSource} from '../../data/projectTaskMaterials';
 import {newParallelPlan,parallelPlanIssue,ParallelPlanEditor} from '../projects/ParallelPlanEditor';
 import {parallelScope,type ParallelPlan} from '../../data/parallelTask';
@@ -14,8 +17,8 @@ import {compactTaskExcerpt,readTaskBriefFields} from '../../data/taskBriefFields
 import {DialogCloseButton, ModalDialog} from '../ui/ModalDialog';
 import './home-task-dialog.css';
 
-export function HomeTaskDialog({projects,initialProject,projectLocked=false,materials,initialPlan='',initialTitle='',fromAgent,onCreated,onClose}:{
-  projects:Snapshot[];initialProject?:string;projectLocked?:boolean;
+export function HomeTaskDialog({projects,initialProject,projectLocked=false,materials,initialPlan='',initialTitle='',fromAgent,onCreated,onOpenTask,onClose}:{
+  projects:Snapshot[];initialProject?:string;projectLocked?:boolean;onOpenTask?:(project:string,task:string)=>void;
   materials?:ProjectTaskSource[];initialPlan?:string;initialTitle?:string;fromAgent?:boolean;onCreated?:(taskId:string,project:string,executed?:boolean)=>void;onClose:()=>void;
 }) {
   const {api,refreshProjects,toast}=useWorkdeck();
@@ -28,6 +31,7 @@ export function HomeTaskDialog({projects,initialProject,projectLocked=false,mate
   const requestId=useRef(crypto.randomUUID());
   const pending=useRef(false);
   const [project,setProject]=useState(initialProject ?? (projects.length ? '' : 'new'));
+  const [sub,setSub]=useState('');
   const [goal,describe]=useState('');
   const [template,chooseTemplate]=useState<OutcomeNoteTemplate>();
   const [projectName,setProjectName]=useState('');
@@ -44,7 +48,10 @@ export function HomeTaskDialog({projects,initialProject,projectLocked=false,mate
   const [busy,setBusy]=useState(false);
   useEffect(()=>{(step===1 ? projectFocus.current : titleFocus.current)?.focus();},[step]);
   const chosen=projects.find(row=>row.project.id===project && !row.project.deletedAt);
-  const canContinue=!!(chosen || created || project==='new' && projectName.trim());
+  const groups=chosen?.projectPlanning?.subprojects?.length?visibleSubprojects(chosen):[];
+  const group=groups.find(row=>row.id===sub);
+  const existing=useExistingTasks(step===2&&onOpenTask?chosen:undefined,title,sub||undefined);
+  const canContinue=(!sub||!!group)&&!!(chosen || created || project==='new' && projectName.trim());
   const {available,defaultId,runtime}=useTaskAgents(chosen);
   const mayExecute=!!defaultId && !materials?.length && !fromAgent;
   const canAdjust=mayExecute && available.size>1 && !!runtime.runParallelTask;
@@ -77,7 +84,8 @@ export function HomeTaskDialog({projects,initialProject,projectLocked=false,mate
         id=result.projectId;setCreated(id);
       }
       const attachments=materials?.length?await prepareTaskMaterials(api,id,materials,includeFiles):[];
-      const result=await api.createTaskWithAttachments(title.trim(),attachments,id,undefined,'manual',brief);
+      const placement=group&&{subprojectId:group.id,expectedRevision:chosen!.projectPlanning!.revision};
+      const result=await api.createTaskWithAttachments(title.trim(),attachments,id,undefined,'manual',brief,placement);
       if(!result.ok || !result.taskId)throw Error(result.message || '任务创建失败。');
       if(execute && mayExecute && runtime.dispatchProjectTask){
         // A delivery problem must never send the user back through creation.
@@ -101,13 +109,21 @@ export function HomeTaskDialog({projects,initialProject,projectLocked=false,mate
     }catch(cause){setError(cause instanceof Error ? cause.message : '创建失败，请重试。');}
     finally{pending.current=false;setBusy(false);setSending(false);}
   }
+  const owner=chosen?.project.name||projectName;
   return <ModalDialog className="qh-task-dialog" aria-labelledby="qh-new-task-title" onDismiss={onClose} busy={busy}>
-    <form data-fixed-project={projectLocked || undefined} data-adjust={plan ? true : undefined} onSubmit={event=>{event.preventDefault();if(step===1){if(canContinue)setStep(2);}else void submit(mayExecute);}}>
-      <header><div><h2 id="qh-new-task-title">新建任务</h2><p>{step===1?'选择任务所属项目':chosen?.project.name || projectName}</p></div>
-        <DialogCloseButton className="qh-task-close" label="关闭" disabled={busy} onClick={onClose}/></header>
-      {!projectLocked && <ol className="qh-task-steps" aria-label="创建步骤"><li aria-current={step===1?'step':undefined}>关联项目</li><li aria-current={step===2?'step':undefined}>填写任务</li></ol>}
+    <form data-adjust={plan ? true : undefined} onSubmit={event=>{event.preventDefault();if(step===1){if(canContinue)setStep(2);}else void submit(mayExecute);}}>
+      <header>
+        <h2 id="qh-new-task-title">新建任务</h2>
+        {step===2&&(projectLocked||created?
+          <span className="qh-task-target" title={owner}><Icon name="folder" size={15}/><span>{owner}</span></span>:
+          <button type="button" className="qh-task-target" aria-label={'更换项目 · '+owner} title={'更换项目 · '+owner}
+            disabled={busy} onClick={()=>{setError('');setStep(1)}}>
+            <Icon name="folder" size={15}/><span>{owner}</span><Icon name="chevron-down" size={13}/>
+          </button>)}
+        <DialogCloseButton className="qh-task-close" label="关闭" disabled={busy} onClick={onClose}/>
+      </header>
       {step===1 ? <div className="qh-task-fields">
-        <label>项目<select ref={projectFocus} value={project} disabled={!!created} onChange={event=>{setProject(event.currentTarget.value);changeRoute('');}} required>
+        <label>项目<select ref={projectFocus} value={project} disabled={!!created} onChange={event=>{setProject(event.currentTarget.value);setSub('');changeRoute('');}} required>
           <option value="">请选择项目</option>
           {projects.filter(row=>!row.project.deletedAt).map(row=><option key={row.project.id} value={row.project.id}>{row.project.name}</option>)}
           <option value="new">＋ 新建项目</option>
@@ -118,25 +134,27 @@ export function HomeTaskDialog({projects,initialProject,projectLocked=false,mate
           <ProjectPurpose name={projectName} goal={goal} value={template} onChange={chooseTemplate} disabled={!!created}/>
         </>}
       </div> : <div className="qh-task-fields">
-        <section className="qh-task-goal">
+        <TaskComposer tools={<>
+          {(groups.length>0||sub)&&<label className="qh-task-route">
+            <Icon name="folder" size={15}/><span>{group?.name||(sub?'重新选择子项目':'直接放入项目')}</span><Icon name="chevron-down" size={13}/>
+            <select aria-label="所属子项目" value={sub} disabled={busy} onChange={e=>{setSub(e.target.value);setError('')}}>
+              <option value="">直接放入项目</option>
+              {sub&&!group&&<option value={sub} disabled>原子项目已移除</option>}
+              {groups.map(g=><option key={g.id} value={g.id}>{g.name}</option>)}
+            </select>
+          </label>}
+          {mayExecute&&<ExecutionPicker available={available} agentId={chosenAgent} canAdjust={canAdjust} adjusting={!!plan} busy={busy} change={changeRoute}/>}
+          <button type="button" onClick={()=>showMore(!more)} aria-expanded={more} disabled={busy}>
+            <Icon name={more?'chevron-down':'plus'} size={14}/>{more?'收起要求':'补充要求'}</button>
+        </>}>
           <textarea ref={titleFocus} aria-label="任务名称" placeholder="写下你想完成的事…" value={title} rows={3} required
             disabled={busy} maxLength={6000} onChange={event=>setTitle(event.currentTarget.value)}
             onKeyDown={event=>{if(event.key==='Enter' && (event.metaKey||event.ctrlKey) && !event.nativeEvent.isComposing){
               event.preventDefault();event.currentTarget.form?.requestSubmit();
             }}}/>
-          <div className="qh-task-tools">
-            {mayExecute && (canAdjust || draft ? <label className="qh-task-route">
-              <Icon name="merge" size={15}/><span>{plan?'手动分工':chosenAgent ? available.get(chosenAgent)||'连接已变化' : '自动安排'}</span>
-              <Icon name="chevron-down" size={13}/>
-              <select aria-label="执行方式" value={plan?'@adjust':chosenAgent} disabled={busy} onChange={e=>changeRoute(e.target.value)}>
-                <option value="">自动安排</option><option value="@adjust">调整分工…</option>
-                {Array.from(available,([id,name])=><option key={id} value={id}>{name}</option>)}
-              </select>
-            </label> : <span className="qh-task-direct">{available.get(defaultId)}</span>)}
-            <button type="button" onClick={()=>showMore(!more)} aria-expanded={more} disabled={busy}>
-              <Icon name={more?'chevron-down':'plus'} size={14}/>{more?'收起要求':'补充要求'}</button>
-          </div>
-        </section>
+        </TaskComposer>
+        {onOpenTask&&<ExistingTasks rows={existing} busy={busy} hint="已有相同名称或目标。可打开原任务，或单独创建。"
+          open={id=>{onClose();onOpenTask(project,id)}}/>}
         {plan && <ParallelPlanEditor agents={available} plan={plan} change={setDraft} busy={busy}/>}
         {more && <>
         {compact&&<p role="status">已将 {materials?.length} 份资料的节选放入任务背景。创建前可以编辑，原文仍在项目里。</p>}
@@ -151,7 +169,7 @@ export function HomeTaskDialog({projects,initialProject,projectLocked=false,mate
         </>}
       </div>}
       {(error||planIssue) && <p className="qh-task-error" role="alert">{error||planIssue}</p>}
-      <footer><button type="button" disabled={busy} onClick={projectLocked || step===1 ? onClose : ()=>{setError('');setStep(1);}}>{projectLocked || step===1?'取消':'上一步'}</button>
+      <footer>
         {step===2 && mayExecute && <button type="button" disabled={busy||!canContinue||!title.trim()} onClick={()=>void submit()}>仅创建</button>}
         <button type="submit" disabled={busy || !canContinue || step===2 && (!title.trim() || !!planIssue)}
           title={step===2 && mayExecute ? (available.size>1?'自动决定分工，完成后交付一份结果':'交给 '+available.get(defaultId)):undefined}>

@@ -216,7 +216,7 @@ export function ProjectManagementView({onOpenNote,snapshot,library,materials,onT
     </div>
     {recording&&<ProgressDialog onOpenNote={onOpenNote} projects={[snapshot]} notes={library.notes} origin={{kind:'project'}}
       initial={{projectId:project.id,taskId:'',slot:recording}} onDismiss={()=>record(undefined)}/>}
-    {adding&&<HomeTaskDialog projects={[snapshot]} initialProject={project.id} projectLocked onCreated={openTask} onClose={()=>create(false)}/>}
+    {adding&&<HomeTaskDialog projects={[snapshot]} initialProject={project.id} projectLocked onOpenTask={onTask&&((_,id)=>openTask(id))} onCreated={openTask} onClose={()=>create(false)}/>}
     {log&&<ProjectLogDialog snapshot={snapshot} agenda={agenda} entry={log.entry} onClose={()=>edit(undefined)}/>}
   </div>;
 }

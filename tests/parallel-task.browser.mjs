@@ -64,9 +64,11 @@ try {
   await openNote();
   const dialog=page.locator('dialog.qd-handoff-dialog');
   assert.equal(await dialog.getByLabel('交给谁').inputValue(),'@auto');
-  await button(dialog,'调整分工').press('Enter');
+  await dialog.getByLabel('交给谁').selectOption('@adjust');
   await button(dialog,'恢复自动安排').click();
-  await button(dialog,'调整分工').press('Enter');
+  assert.equal(await dialog.getByLabel('交给谁').inputValue(),'@auto');
+  await dialog.getByLabel('交给谁').selectOption('@adjust');
+  await dialog.locator('.qf-agent[data-state=selected]').first().waitFor();
   const agent=(parent,id)=>parent.locator('.qf-agent[data-agent="'+id+'"]');
   const drag=async(from,to)=>{
     const a=await from.boundingBox(),b=await to.boundingBox();

@@ -1333,7 +1333,7 @@ export function NotesWorkspace({ backAction, tripSources,onDesk,noteIndex, libra
       onCreate={() => { returnId.current = undefined; create(); window.scrollTo(0, 0); }}
     /> : unified ?
       <StudioWorkspace backLabel={sourceBack?.label} tripReceipts={receipts.get(chosen.id)} tripSources={chosen.id===target&&tripSources} key={chosen.id} openNote={openFromLibrary} progressId={chosen.id===target?progressId:undefined}
-        openTask={(id,taskId)=>onOpenWorkspaceSource({page:'projects',id,taskId})} library={library} note={inStudio(chosen)} back={sourceBack?.onClick??(()=>showLibrary(new CustomEvent('return',{detail:chosen.id})))}
+        library={library} note={inStudio(chosen)} back={sourceBack?.onClick??(()=>showLibrary(new CustomEvent('return',{detail:chosen.id})))}
         formatting={{openDestination:onOpenWorkspaceSource,pane:noteEditor,preferred,hasWork,activity,openReceipt:onOpenReceipt,flush:()=>flushDraft(noteDraftSession(chosen,saved.has(chosen.id)),true)}}/> :
       <div className={'qd-knowledge-split qd-notebook' + (reviewLayout ? ' qr-library-editor' : '')}>
       {reviewLayout ? null : <aside className="qd-knowledge-list" aria-label="笔记列表">

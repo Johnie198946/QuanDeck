@@ -28,6 +28,15 @@ async function checkNoteMenus(){
   const info=page.getByLabel('起草前的分工');
   await info.getByText('林青 · 研发案例',{exact:true}).waitFor();
   assert.equal(await info.locator('li').count(),3);
+  const item=button(/林青 · 研发案例/,info);
+  assert.match(await item.innerText(),/我跟进/);
+  assert.equal(await item.evaluate(b=>getComputedStyle(b).display),'grid');
+  await item.press('Enter');
+  const drawer=page.locator('dialog.qps-task-drawer');
+  await drawer.getByText(/林青 · 研发案例/).first().waitFor();
+  await shot('open-original');
+  await page.keyboard.press('Escape');
+  await drawer.waitFor({state:'hidden'});
   await checkControls(12);
   const body=page.getByLabel('正文段落 1',{exact:true});
   await body.press('/');

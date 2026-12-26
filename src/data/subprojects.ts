@@ -1,3 +1,4 @@
+import {foldName as fold} from './noteTaskIdentity';
 import {applyCollaboration} from './collaboration';
 import {hashText} from './contentHash';
 import type {NoteTaskOrigin} from './repository';
@@ -20,7 +21,7 @@ export type SubprojectEdit={kind:'subproject';expectedRevision:number} & (
   {action:'assign';taskId:string;expectedVersion:number;agentId?:string} |
   {action:'move';taskId:string;id?:string} | {action:'remove';id:string});
 
-const fold=(title:string)=>title.normalize('NFKC').trim().toLowerCase().replace(/\s+/gu,' ');
+
 function line(input:unknown,label:string,max:number) {
   if(typeof input!=='string' || !input.trim() || input.trim().length>max || /[\x00-\x08\x0b\x0c\x0e-\x1f]/u.test(input))throw Error(label+'需要填写 1 到 '+max+' 个字。');
   return input.trim();

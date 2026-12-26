@@ -86,14 +86,14 @@ html[data-workbench=desktop] dialog:is(.qr-schedule-composer,.qh-task-dialog,.qp
   background:var(--qr-surface); color:var(--qr-ink); border:1px solid var(--qr-line); border-radius:18px;
   box-shadow:0 18px 64px rgb(32 37 35 / 18%); overscroll-behavior:contain;
 }
-html[data-workbench=desktop] dialog:is(.qr-schedule-composer,.qh-task-dialog,.qpa-new-collection,.qd-delete-task-dialog,.qd-settings-dialog)::backdrop {
+html[data-workbench=desktop] dialog:is(.qr-schedule-composer,.qpa-new-collection,.qd-delete-task-dialog,.qd-settings-dialog)::backdrop {
   background:rgb(0 0 0 / 55%);
 }
+html[data-workbench=desktop] dialog:is(.qd-note-send,.qh-task-dialog)::backdrop { background:rgb(29 27 24 / 24%); backdrop-filter:blur(3px); }
 html[data-workbench=desktop] .qr-schedule-composer { width:min(432px,100%); }
 html[data-workbench=desktop] .qpa-new-collection > header { padding:18px 54px 14px 22px; text-align:start; border-bottom-color:var(--qr-line); }
 html[data-workbench=desktop] .qr-schedule-composer header h2,
-html[data-workbench=desktop] .qpa-new-collection > header h2,
-html[data-workbench=desktop] .qh-task-dialog h2 { color:var(--qr-ink); font-size:21px; font-weight:650; line-height:1.35; }
+html[data-workbench=desktop] .qpa-new-collection > header h2 { color:var(--qr-ink); font-size:21px; font-weight:650; line-height:1.35; }
 html[data-workbench=desktop] :is(.qr-schedule-composer,.qpa-new-collection,.qh-task-dialog) label,
 html[data-workbench=desktop] .qr-todo-picker > span {
   color:var(--qr-ink); font-size:13px; font-weight:550;
@@ -111,7 +111,8 @@ html[data-workbench=desktop] .qr-schedule-composer .qr-todo-fields :is(input:not
 html[data-workbench=desktop] .qr-schedule-composer .qr-todo-fields :is(input:not([role=combobox]),select,button[aria-haspopup]):enabled:hover {
   border-color:var(--qr-muted);
 }
-html[data-workbench=desktop] :is(.qr-schedule-composer,.qpa-new-collection,.qh-task-dialog) header button:not(.primary),
+html[data-workbench=desktop] .qh-task-dialog header .qh-task-close,
+html[data-workbench=desktop] :is(.qr-schedule-composer,.qpa-new-collection) header button:not(.primary),
 html[data-workbench=desktop] .qd-delete-task-dialog .qd-delete-dialog-close {
   display:grid; place-items:center; width:32px; height:32px; min-height:32px;
   padding:0; border:0; border-radius:50%; color:var(--qr-muted); background:var(--qr-canvas);

@@ -1,3 +1,5 @@
+import {noteTaskStatus} from '../../src/data/projections/noteTaskProgress';
+import {parallelAssignee} from '../../src/data/projections/subprojects';
 import { LoadingState } from '../../src/components/ui/LoadingState';
 import {lazy,Suspense,useEffect,useLayoutEffect,useMemo,useRef,useState,type ReactNode} from 'react';
 import {RemovedAnswers} from '../../src/components/knowledge/AnswerDelete';
@@ -326,9 +328,8 @@ function WorkProject({group:{snapshot,rows},dispatched,note,body,onOpen,onNew,on
         reading.open({kind:'work',id:key},trigger):
         alert?reading.readReceipt?.(alert,trigger):task(taskId);
       const team=snapshot.tasks[taskId].parallel;
-      const contributors=team && !team.merge && !row.done && team.members.map(member=>
-        snapshot.agents.find(agent=>agent.id===member.agentId)?.name||member.agentId).join('、');
-      const state=live?.progress.label??row.status;
+      const contributors=team && !team.merge && !row.done && parallelAssignee(snapshot,snapshot.tasks[taskId],false);
+      const state=noteTaskStatus(snapshot.tasks[taskId],live,row.status);
       const excerpt=material?resultExcerpt(material.text,100):contributors || !row.done&&!live&&!alert&&
         (row.personal?(progress?'我跟进':'我跟进 · 暂无进展'):snapshot.tasks[taskId].sessionIds.length?'暂无回复':'尚未派发');
       const preview=expanded||selecting?excerpt:progress?.nextStep?'下一步 · '+progress.nextStep:progress?.text||excerpt;
@@ -381,7 +382,7 @@ function WorkProject({group:{snapshot,rows},dispatched,note,body,onOpen,onNew,on
           id=>reading.open({kind:'work',id}),new Set(),card,true)}
         {hasResult&&<NoteWorkResult row={row} editHost={editHost}/>}
         {!selecting&&(!current||!live)&&(live||alert)&&<button type="button" className="qn-work-running" onClick={e=>openLive(e.currentTarget)}>
-          {live?.pending?'处理请求':live?live.progress.amount||'查看执行进度':alert?.blockedSessionId?'查看待补充内容':'处理请求'}
+          {live?.pending?'处理请求':live?(!team&&live.progress.amount)||'查看执行进度':alert?.blockedSessionId?'查看待补充内容':'处理请求'}
           <Icon name="arrow-right" size={13}/>
         </button>}
         {expanded&&progress&&<div className="qn-work-progress">

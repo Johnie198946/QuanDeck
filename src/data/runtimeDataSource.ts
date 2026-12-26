@@ -305,7 +305,8 @@ class RuntimeSource {
   async createTaskWithAttachments(...args: Parameters<WorkdeckDataSource['createTaskWithAttachments']>) {
     const result = await this.base.createTaskWithAttachments(...args);
     const [, , projectId, fromNote, titleSource] = args;
-    if (!this.driver.relayTasks && result.ok && result.taskId && !fromNote?.organization?.personal && (fromNote || titleSource === 'requirement')) {
+    if (!this.driver.relayTasks && result.ok && result.taskId && result.dispatchMode!=='joined' &&
+        result.dispatchMode!=='conflict' && result.dispatchMode!=='existing' && !fromNote?.organization?.personal && (fromNote || titleSource === 'requirement')) {
       await this.intelligence.finishCreationTitle(projectId, result.taskId);
     }
     return result;

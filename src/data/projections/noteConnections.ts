@@ -1,3 +1,5 @@
+import {explicitTasks} from '../noteTaskIdentity';
+export {explicitTasks};
 import type {KnowledgeNote} from '../knowledgeNotes';
 import type {Snapshot,Task} from '../types';
 import {scopeKey,taskKey,type WorkScope} from '../workNote';
@@ -24,15 +26,6 @@ export function scheduleNotes(notes:KnowledgeNote[],row:Occurrence){
   const key=connectionId(scheduleConnection(row));
   return notes.filter(n=>!n.archivedAt&&n.id!==row.slot.noteId&&n.id!==row.entry.sourceNoteId&&
     n.relatedWork?.some(link=>link.kind==='schedule'&&connectionId(link)===key));
-}
-
-export function explicitTasks(note:KnowledgeNote,project:string){
-  const info=note.studio?.work;
-  const prior=info?.intake;
-  const keys=new Set((note.relatedWork??[]).flatMap(link=>link.kind==='task'&&link.project===project?[link.task]:[]));
-  if(prior&&!prior.pending&&prior.project===project&&info?.owner?.project===project)
-    for(const id of prior.linked)keys.add(id);
-  return keys;
 }
 
 export function taskNotes(notes:KnowledgeNote[],project:string,task:Task){

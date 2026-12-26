@@ -1,3 +1,4 @@
+import {destinationGroup,openBusinessTask} from './noteTaskIdentity';
 import {isDiscarded} from './taskClosure';
 import { latestRootExecution } from './dispatchRecovery';
 import { hashText } from "./contentHash";
@@ -306,6 +307,7 @@ export function registerNoteWork(
   origin: LinkedOrigin,
   create: (title: string) => Task,
   files: OutputAttachment[] = [],
+  match?:NoteDispatchRegistration,
 ): NoteDispatchRegistration {
   const logicKey = scopeSignature(origin.dispatch.logic, files, origin.dispatch.customTags,origin.continuation,origin.noteImageIds);
   const directory = directoryKey(origin.sourceDirectory);
@@ -313,13 +315,19 @@ export function registerNoteWork(
     ? [origin.key,origin.dispatch.agentId,origin.assignment.requirement.trim(),logicKey,directory,origin.schedule]
     : directory ? [origin.key,logicKey,directory] : [origin.key,logicKey]));
   const effectiveDirectory = directory ?? projectDirectory(s, origin.dispatch.agentId);
+  const sub=destinationGroup(s,origin.organization?.name);
   const tasks = Object.values(s.tasks).filter(task => workDirectory(s, task) === effectiveDirectory &&
+    (!(origin.assignment||origin.noteSource?.prepared)||task.subprojectId===sub) &&
+    (!origin.noteSource?.prepared||openBusinessTask(s,task)) &&
     (!isDiscarded(task.manualClosure)||!origin.noteSource?.todoId||task.inputs?.some(input=>
       input.noteSource?.noteId===origin.noteSource?.noteId&&input.noteSource?.todoId===origin.noteSource?.todoId)));
   const started = tasks.find((task) => task.noteWork?.request === request && (!origin.analyzeOnArrival || task.noteIntakeRequested));
   const prior = s.noteWorkChanges?.find(
     (change) => change.request === request && tasks.some(task => task.id === change.taskId),
   );
+  // Preserve explicit retry of the very same dispatch. Other entry points
+  // must never overwrite the original owner, materials, plan or parallel group.
+  if (match&&(!started||match.taskId!==started.id))return match;
   if (started)
     return {
       ok: true,

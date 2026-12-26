@@ -51,7 +51,7 @@ html[data-workbench="desktop"] {
     border: 1px solid var(--qd-line); border-radius: 17px; background: #fff;
     box-shadow: 0 14px 45px #24282224;
   }
-  :is(.qhb-dialog,.qd-project-dialog,.qd-task-attachments-dialog,.qd-product-dispatch-dialog,.qd-note-send)::backdrop { background: #24282248; }
+  :is(.qhb-dialog,.qd-project-dialog,.qd-task-attachments-dialog,.qd-product-dispatch-dialog)::backdrop { background: #24282248; }
   .qhb-dialog {
     width: min(628px,calc(100vw - 20px));
     > header { border-color: var(--qd-line-soft); padding: 18px clamp(15px,2.5vw,26px) 13px; }

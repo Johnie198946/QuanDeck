@@ -7,7 +7,7 @@ import {reviewableArtifact,taskCloseouts} from '../taskCloseout';
 import {taskDisplayTitle} from '../taskDisplayTitle';
 import type {Snapshot} from '../types';
 import {taskKey} from '../workNote';
-import {noteTaskProgress} from './noteTaskProgress';
+import {noteTaskProgress,noteTaskStatus} from './noteTaskProgress';
 import {noteWorkGroups,type NoteWorkRow} from './noteWork';
 import {pathLabel,taskScope,progressByTask,taskForTodo,progressSummary} from './projectProgress';
 import {personalTask,taskActivity} from './subprojects';
@@ -34,9 +34,9 @@ function chatTask(note:KnowledgeNote,snapshot:Snapshot,row:Source,live?:Live){
     !task.workIntake&&!task.splitApproval&&!task.noteIntakeRequested&&task.inputs?.some(input=>input.noteSource?.noteId===note.id);
   const personal=!saved&&(ledger?.owner??task.owner)==='me'&&!task.scheduleDispatch&&!task.plannedAgentId&&
     !!(task.personalChecklist||task.workIntake||task.owner==='me');
-  const status=live?.progress.label??(scheduled?'待定时派发':saved?'已保存，未派发':row.status);
+  const status=noteTaskStatus(task,live,scheduled?'待定时派发':saved?'已保存，未派发':row.status);
   const recent=progress&&!review&&(!latest||progress.at>latest.at)?progress:undefined;
-  const excerpt=needsInput?request?.text:live?[live.progress.stage,live.progress.amount].filter(Boolean).join(' · '):
+  const excerpt=needsInput?request?.text:live?task.parallel?undefined:[live.progress.stage,live.progress.amount].filter(Boolean).join(' · '):
     review&&latest?.entry?.artifactId!==review?undefined:recent?(recent.nextStep?'下一步 · '+recent.nextStep:recent.text):row.material?.text||latest?.text;
   const taskNext=recent&&!done&&!needsInput&&!live&&row.taskNext&&(!latest||row.taskNext.at>latest.at)?
     row.taskNext.nextStep:undefined;

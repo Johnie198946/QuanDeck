@@ -1,6 +1,7 @@
 import {checkedProductionBrief,productionRequirements,type ProductionBrief} from './workProduction';
 import {hasSecret,isLocalOnly} from './chat/privacy';
-import {intakeInputId} from './noteTaskSource';
+import {foldName as fold,taskMatches} from './noteTaskIdentity';
+import {intakeInputId,intakeSource} from './noteTaskSource';
 import {hashText} from './contentHash';
 import {createProjectItem} from './subprojects';
 import {optionalDate,setPlanningDeadline} from './projectPlanning';
@@ -25,10 +26,10 @@ export type WorkArrangement={
 export const intakeFingerprint=(noteId:string,batch:WorkBatch)=>hashText(JSON.stringify(
   [noteId,batch.project,batch.sub,batch.newGroup,batch.request,batch.title,batch.linked,batch.brief?checkedProductionBrief(batch.brief):undefined,
     batch.jobs.map(j=>[j.title,j.agentId,j.due?.date,j.due?.time])]));
-const fold=(s:string)=>s.normalize('NFKC').trim().replace(/\s+/g,' ').toLowerCase();
+
 const valid=(s:unknown,length:number):s is string=>typeof s==='string'&&!!s.trim()&&s.length<=length&&!/[\x00-\x08\x0b\x0c\x0e-\x1f]/u.test(s);
 export function intakeTasks(snapshot:Snapshot,noteId:string){
-  return Object.values(snapshot.tasks).filter(task=>task.workIntake&&task.inputs?.some(i=>i.noteSource?.noteId===noteId))
+  return Object.values(snapshot.tasks).filter(task=>intakeSource(task)?.noteId===noteId)
     .sort((a,b)=>a.workIntake!.index-b.workIntake!.index);
 }
 
@@ -39,7 +40,7 @@ export function checkWorkContent(fields:string[]){
   if(fields.some(isLocalOnly))throw Error('仅本机内容不写入项目，请另行填写可以用于分工的要求。');
 }
 
-export function checkBatch(snapshot:Snapshot,batch:WorkBatch){
+export function checkBatch(snapshot:Snapshot,batch:WorkBatch,noteId?:string){
   const {project,sub,newGroup,jobs,linked,request,title}=batch;
   if(batch.brief)checkedProductionBrief(batch.brief);
   if(project!==snapshot.project.id||snapshot.project.deletedAt||!valid(title,100)||!valid(request,6000)||
@@ -66,8 +67,7 @@ export function checkBatch(snapshot:Snapshot,batch:WorkBatch){
     const name=fold(item.title);
     if(names.has(name))throw Error('任务名称重复，请合并或更名。');
     names.add(name);
-    if(!newGroup&&Object.values(snapshot.tasks).some(t=>t.subprojectId===sub&&fold(t.title)===name&&
-       !t.completion&&!t.manualClosure&&isBusinessTask(snapshot,t.id)&&!['done','cancelled'].includes(snapshot.collaboration?.tasks[t.id]?.status||'')))
+    if(!newGroup&&taskMatches(snapshot,item.title,{sub,noteId},true).length)
       throw Error('已有任务「'+item.title+'」，可改为关联已有任务。');
   }
   checkWorkContent([title,request,newGroup||'',...jobs.map(j=>j.title)]);
@@ -86,7 +86,7 @@ export function matchingBatch(snapshot:Snapshot,noteId:string,batch:WorkBatch){
 /** Only called inside updateProjectPlanning's atomic project transaction. */
 export function registerIntake(snapshot:Snapshot,edit:WorkIntakeEdit,readNotes?:()=>KnowledgeNote[]){
   const {noteId,batch}=edit;
-  const group=checkBatch(snapshot,batch);
+  const group=checkBatch(snapshot,batch,noteId);
   if(!valid(noteId,240)||!batch.jobs.length||edit.expectedRevision!==batch.expectedRevision)
     throw Error('工作安排与原笔记不一致。');
   const fingerprint=intakeFingerprint(noteId,batch);
@@ -101,6 +101,7 @@ export function registerIntake(snapshot:Snapshot,edit:WorkIntakeEdit,readNotes?:
     const key=intakeInputId({fingerprint,index});
     const task:Task=createProjectItem(snapshot,group,{owner:agentId?'agent':'me',title,goal:title},key);
     task.workIntake={fingerprint,index};
+    task.noteGoal=title.trim();
     if(agentId)task.plannedAgentId=agentId;
     task.inputs=[{id:key,at:task.createdAt,noteSource:{noteId,lineIndex:0},
       text:['本任务范围 · '+title,'来自笔记《'+batch.title+'》，以下整体需求供参考',batch.request,productionRequirements(batch.brief)].filter(Boolean).join('\n')}];

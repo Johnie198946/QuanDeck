@@ -17,11 +17,16 @@ export function taskActivity(status:string,personal:boolean,done:boolean,hasProg
 
 /** Resolve the executor recorded on the task. Never infer an Agent from the
  * project default, a discussion participant or the writer of the note. */
-function taskAssignee(s:Snapshot,task:Task,owner:string|undefined,done:boolean) {
-  if(task.parallel?.members.length)return task.parallel.members.map(({agentId})=>{
+export function parallelAssignee(s:Snapshot,task:Task,showCoordinator=true) {
+  return task.parallel?.members.map(({agentId})=>{
     const name=s.agents.find(agent=>agent.id===agentId)?.name||agentId;
-    return name+(task.parallel?.coordinatorId===agentId?'（汇总）':'');
+    return name+(showCoordinator&&task.parallel?.coordinatorId===agentId?'（汇总）':'');
   }).join('、');
+}
+
+function taskAssignee(s:Snapshot,task:Task,owner:string|undefined,done:boolean) {
+  const team=parallelAssignee(s,task);
+  if(team)return team;
   if(owner==='me')return '我跟进';
   const session=task.sessionIds.map(id=>s.sessions[id]).filter(row=>row?.origin==='dispatch').at(-1);
   const id=session?.agentId||task.noteWork?.agentId||task.plannedAgentId||task.scheduleDispatch?.agentId;

@@ -137,6 +137,8 @@ export interface Task {
   plannedAgentId?:string;
   /** A reviewed group of tasks from the same note, in the original order. */
   workIntake?:{fingerprint:string;index:number};
+  /** Original approved goal. Never replaced by a generated display name. */
+  noteGoal?:string;
   personalChecklist?:boolean;
   outcomeNoteTemplate?: import("./outcomeNoteTemplate").OutcomeNoteTemplate;
   personalRecords?: TaskActivityNote[];

@@ -18,7 +18,7 @@
 
 .qd-note-project-intake { display:grid; justify-items:stretch; gap:10px; padding-bottom:14px; border-bottom:1px solid var(--qd-line-soft); margin-bottom:14px; font-size:13px; }
 .qd-note-project-intake > button { justify-self:start; }
-.qd-note-send-route.is-new { grid-template-columns:1fr; }
+.qd-note-send-route.is-new,.qd-note-send-route[data-existing] { grid-template-columns:1fr; }
 .qd-note-send.qd-note-project-wizard { width:min(960px,calc(100vw - 32px)); padding:0; }
 @media (max-width:380px) { .qp-intake-meta { grid-template-columns:minmax(0,1fr); } }
 
@@ -212,7 +212,8 @@ html dialog.qd-note-send.qd-dispatch[data-single][open] {
   width:min(532px,100vw - 24px);padding:0;overflow:hidden;
 }
 html dialog.qd-note-send.qd-dispatch[data-single]>form {min-width:0;min-height:0;max-height:calc(100dvh - 32px);width:100%;}
-html dialog.qd-note-send.qd-dispatch[data-single] .qd-mobile-close {display:inline-flex;}
+html dialog.qd-note-send.qd-dispatch[data-single] > form > header {justify-content:space-between; padding:14px 18px 14px 23px;}
+html dialog.qd-note-send.qd-dispatch[data-single] .qd-mobile-close {display:inline-flex; position:static; background:var(--qr-canvas);}
 html dialog.qd-note-send.qd-dispatch[data-single] .qd-handoff-source {
   background:none;margin:0 0 14px;display:grid;gap:6px;max-height:145px;overflow:auto;
 }

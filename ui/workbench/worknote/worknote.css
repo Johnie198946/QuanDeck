@@ -214,22 +214,12 @@ input[type=checkbox]{width:16px;height:16px;accent-color:var(--ink)}
 .pageLead{border-bottom:1px solid var(--line)}
 .preparation{margin:clamp(28px,5cqw,60px) 0 0;color:var(--muted);font-size:13px;line-height:1.55;font-variant-numeric:tabular-nums}
 .preparation>div{display:flex;align-items:center;gap:12px;font-size:12px}
-.preparation strong{color:var(--brand);font-size:13px;font-weight:580}
+.preparation>div strong{color:var(--brand);font-size:13px;font-weight:580}
 .preparation i{flex:1;height:1px;background:var(--line)}
 .preparation ol{list-style:none;padding:0;margin:8px 0}
-.preparation li{display:grid;grid-template-columns:2ch minmax(0,1fr) auto auto;gap:clamp(9px,2.1cqw,24px);align-items:baseline;padding:14px 0;border-bottom:1px dashed var(--line)}
-.preparation li>span{color:var(--brand);font-size:12px}
-.preparation b{font-weight:520;font-size:15px;color:var(--ink)}
-.preparation b span{color:var(--muted);font-size:13px;font-weight:430}
-.preparation b,.preparation small{overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
-.preparation small{max-width:32cqw}
-.preparation em{font-size:12px;font-style:normal}
-.preparation [data-done] em{color:var(--green)}
-@container writer (max-width:545px){
- .preparation li{grid-template-columns:2ch minmax(0,1fr) auto;row-gap:2px;padding:10px 0}
- .preparation small{grid-column:2/-1;grid-row:2;max-width:100%}
- .preparation em{grid-column:3;grid-row:1}
-}
+.preparation li{border-bottom:1px dashed var(--line)}
+.preparation .qd-entry-mark{color:var(--brand)}
+.preparation .qd-entry-text strong,.preparation .qd-entry-text small{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .editable{outline:none;white-space:pre-wrap;overflow-wrap:anywhere;word-break:normal;cursor:text;min-width:0;caret-color:var(--brand);text-align:start;transition:background .2s}
 .editable:empty:before{content:attr(data-placeholder);color:#a39f99;pointer-events:none;font-weight:400}
 .docName[contenteditable]{text-wrap:balance;overflow-wrap:anywhere}
@@ -684,7 +674,6 @@ dialog>footer button{font-size:12px;padding-inline:7px}
 .workActions .qds-save-reply{flex:none;width:max-content}
 .workLive{display:grid;grid-template-columns:minmax(0,1fr);gap:7px;padding:5px 0;font-size:13px;color:var(--muted)}
 .answer button.workParallel{display:flex;align-items:center;gap:6px;font-size:13px;color:var(--brand);justify-self:start;white-space:normal;text-align:left;min-height:32px;max-width:100%}
-.qd-tracking-row .workUpdated{font-weight:600;color:var(--brand)}
 .workDuringReply{display:grid;grid-template-columns:minmax(0,1fr);gap:2px}
 .workDuringReply>span{line-height:1.6}
 .answer button.workMissing{display:flex;align-items:center;gap:10px;max-width:100%;min-height:32px;justify-self:start;text-align:left;font-size:13px}

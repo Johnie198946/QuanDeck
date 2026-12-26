@@ -205,6 +205,6 @@ export function ProductHome({ onManageAgents, onNotes, onProjects,agendaVisit,re
       </nav>}
     </div>
     {taskDialog && <HomeTaskDialog projects={projects} initialProject={taskDialog.project} initialTitle={taskDialog.seed?.split('\n')[0].slice(0,80)}
-      initialPlan={taskDialog.seed} onCreated={(id,project,executed)=>{if(executed)onOpenBoardTask(project,id);}} onClose={()=>setTaskDialog(undefined)}/>}
+      initialPlan={taskDialog.seed} onOpenTask={onOpenBoardTask} onCreated={(id,project,executed)=>{if(executed)onOpenBoardTask(project,id);}} onClose={()=>setTaskDialog(undefined)}/>}
   </main>;
 }

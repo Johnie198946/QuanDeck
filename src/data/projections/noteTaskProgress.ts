@@ -2,7 +2,13 @@ import {pendingSessionStatus, sessionView} from '../derive';
 import {sessionProgress} from '../executionProgress';
 import type {ReceiptAnchor} from '../noteReceipts';
 import {replyIncludesNoteInput} from '../relayReply';
-import type {Snapshot} from '../types';
+import type {Snapshot,Task} from '../types';
+
+// An individual run cannot stand in for a parallel task's aggregate status.
+// Actionable requests still take precedence, including a held team member.
+export function noteTaskStatus(task:Task,live:ReturnType<typeof noteTaskProgress>[number]|undefined,status:string){
+  return live&&(!task.parallel||live.pending)?live.progress.label:status;
+}
 
 // A task can have several source notes, anchors and earlier runs. Show only
 // current executions that actually received an input belonging to this note.

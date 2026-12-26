@@ -328,6 +328,6 @@ export function ProjectInboxIndex({projects,reminders,now,inboxRequest,onOpen,on
     {risk&&<ProjectRiskDialog snapshot={risk} close={()=>setRisk(undefined)}/>}
     {archive&&<ArchivedProjectsDialog onClose={()=>showArchive(false)}/>}
     {adding!==undefined&&<HomeTaskDialog projects={projects} initialProject={adding||undefined} projectLocked={!!adding}
-      onCreated={(task,id)=>onTask(id,task)} onClose={()=>add(undefined)}/>}
+      onOpenTask={onTask} onCreated={(task,id)=>onTask(id,task)} onClose={()=>add(undefined)}/>}
   </main>;
 }

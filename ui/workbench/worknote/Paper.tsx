@@ -5,7 +5,8 @@ import {acceptNotePaste} from '../../../src/components/knowledge/notePaste';
 import type {ClipboardPaste} from '../../../src/data/notePaste';
 import {CardGlyph} from '../../../src/components/knowledge/SentenceCard';
 import {currentProduction} from '../../../src/data/workProduction';
-import {activityLabel,taskTimingLabel,type WorkTarget} from '../../../src/data/projections/workWriting';
+import {TaskEntry} from '../../../src/components/projects/TaskEntry';
+import type {WorkTarget} from '../../../src/data/projections/workWriting';
 import {editionNames} from '../../../src/data/workEditions';
 import {NoteMenu} from './NoteMenu';
 import {blockLine,formattedBlock,markdown,workQuoteSelection} from '../../../src/data/workPaper';
@@ -45,14 +46,14 @@ export function SourceList({ids}:{ids:WorkLink[]}){
 // A reading aid for a blank page. It must never become part of the editable
 // text, an Agent request, a quote, a saved revision or an exported document.
 function Preparation({rows}:{rows:WorkTarget[]}){
+ const side=useSidebar()!;
  const visible=rows.slice(0,4);
  return <aside className="preparation" aria-label="起草前的分工">
    <div><strong>本篇分工</strong><i/>{rows.length} 项任务</div>
    <ol>{visible.map((task,index)=><li key={task.key} data-done={task.done||undefined}>
-     <span aria-hidden="true">{String(index+1).padStart(2,'0')}</span>
-     <b title={task.title}>{task.title}{!task.personal&&task.assignee&&<span> · {task.assignee}</span>}</b>
-     <small title={taskTimingLabel(task)}>{taskTimingLabel(task)}</small>
-     <em>{activityLabel(task)}</em>
+     <TaskEntry row={task} index={index} onSelect={row=>side.openReceipt({
+       projectId:row.owner.project,taskId:row.task,originNoteId:side.note.id,
+     })}/>
    </li>)}</ol>
    {visible.length<rows.length&&<p>另有 {rows.length-visible.length} 项，点页头「任务」查看全部</p>}
  </aside>;

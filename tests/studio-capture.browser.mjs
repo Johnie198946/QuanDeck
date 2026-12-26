@@ -201,7 +201,12 @@ try{
   await button('任务与日程').click();await button('项目任务与进展').click();
   await ledger.getByText(more,{exact:true}).waitFor();
   assert.equal(await ledger.getByText(text,{exact:true}).count(),2);
-  await button('关闭',ledger).click();
+  await stack.locator('.qd-task-entry').press('Enter');
+  const taskDetail=page.locator('dialog.qps-task-drawer');
+  await taskDetail.waitFor();
+  assert.ok((await taskDetail.innerText()).includes(second));
+  await page.keyboard.press('Escape');
+  await taskDetail.waitFor({state:'hidden'});
   await back();
   console.log('Last week, scoped references, exact selected passage, task links and reload passed');
   const appointment='明天下午三点开评审会，持续1小时';

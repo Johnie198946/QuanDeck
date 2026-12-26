@@ -7,10 +7,15 @@
   dialog.wide {width:min(840px,calc(100vw - 32px))}
   fieldset {min-width:0;margin:0;border:0;padding:0}
   .qprep-title {display:flex;gap:8px;justify-content:space-between;align-items:center;min-height:32px}
-  .qprep-destination {display:flex;align-items:baseline;gap:4px 12px;flex-wrap:wrap;font-size:12px;margin:0 0 8px;line-height:1.55}
-  .qprep-destination strong {font-weight:550;color:var(--qr-ink);overflow-wrap:anywhere}
+  .qh-task-goal {margin-top:8px;gap:6px;padding:12px}
+  .qh-task-goal textarea {min-height:56px;border:0;box-shadow:none;padding:0 2px;margin:0}
+  .qh-task-tools {gap:4px}
+  .qh-task-tools .qprep-project {color:var(--qr-ink);max-width:min(100%,280px);background:var(--qr-canvas,#f5f5f3)}
+  .qprep-project span {overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}
+  .qprep-project svg {flex-shrink:0}
+  .qh-task-goal .qprep-preview {padding:6px;background:none;max-height:44vh;overflow:auto}
   dialog>footer {flex-wrap:wrap}
-  .qprep-scope {margin:0 0 8px;font-size:12px;line-height:1.55}
+  .qprep-scope {margin:8px 2px 0;font-size:12px;line-height:1.55}
   .qprep-title label,.qprep-title h3 {font-size:14px;font-weight:620}
   .qprep-title button {font-size:13px;color:var(--brand)}
   textarea {display:block;padding:11px 13px;resize:vertical;width:100%;border:1px solid var(--line);border-radius:11px;line-height:1.6;margin:6px 0 0}
@@ -48,6 +53,11 @@
    .qprep-columns {grid-template-columns:1fr;gap:10px;margin-top:10px}
    .qprep-columns section+section {border-left:0;padding-left:0}
    .qprep-title {flex-wrap:wrap}
+   .qh-task-goal {padding:9px}
+   .qh-task-goal .qh-task-tools {gap:3px}
+   .qh-task-goal .qh-task-tools :is(button,.qh-task-route) {padding-inline:6px;gap:3px;font-size:12px}
+   .qh-task-goal .qh-task-tools .qprep-project {max-width:116px}
+   .qh-task-goal .qh-task-route span {max-width:94px}
    .qprep-stack {max-height:18vh}
    .qprep-options {max-height:28vh}
    .qprep-title small {font-size:11px}

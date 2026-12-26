@@ -1,4 +1,6 @@
 import {useMemo,useRef,useState} from 'react';
+import {TaskComposer,ExecutionPicker} from '../../../src/components/projects/TaskComposer';
+import {ExistingTasks,useExistingTasks} from '../../../src/components/projects/TaskEntry';
 import {useTaskAgents} from '../../../src/components/projects/OutlineReview';
 import {dispatchSourceKey} from '../../../src/data/noteTaskSource';
 import {sendNoteDispatch} from '../../../src/data/sendNoteDispatch';
@@ -18,9 +20,9 @@ import './prepare-task.css';
 const hint={idea:'希望保留的判断、角度或想法',method:'希望怎么分析，采用什么步骤或口径',data:'数字、出处、链接或需要核实的事实'};
 const message=(e:unknown)=>e instanceof Error?e.message:String(e);
 
-type Next='save'|'send'|'arrange';
+type Next='save'|'send'|'arrange'|'parallel';
 type Assignment={source:KnowledgeNote;request:string;prepared:true};
-function PrepareDialog({note,close,saved}:{note:KnowledgeNote;close:()=>void;saved:(source:KnowledgeNote,next:Next)=>void}){
+function PrepareDialog({note,close,saved}:{note:KnowledgeNote;close:()=>void;saved:(source:KnowledgeNote,next:Next,agentId?:string)=>void}){
   const [value,set]=useState<TaskPreparation>(()=>note.taskPreparation??emptyPreparation());
   const {snap,projectSnapshots,refreshProjects,toast}=useWorkdeck();
   const side=useSidebar()!;
@@ -33,6 +35,8 @@ function PrepareDialog({note,close,saved}:{note:KnowledgeNote;close:()=>void;sav
   const sub=target?.projectPlanning?.subprojects?.find(g=>g.id===owner?.sub);
   const {defaultId,available,runtime}=useTaskAgents(target);
   const direct=target&&defaultId&&(!owner?.sub||sub);
+  const [agentId,chooseAgent]=useState('');
+  const existing=useExistingTasks(!owner?.sub||sub?target:undefined,value.goal,sub?.id,note);
   const pending=useRef(false);
   const savedDraft=useRef(note);
   const [kind,select]=useState<MaterialKind>('idea');
@@ -63,9 +67,19 @@ function PrepareDialog({note,close,saved}:{note:KnowledgeNote;close:()=>void;sav
   function change(edit:Partial<TaskPreparation>){
     set({...value,...edit});issue('');confirm(false);
   }
+  async function openOriginal(taskId:string){
+    if(!target||busy||pending.current)return;
+    wait(true);issue('');
+    try{
+      if(dirty)await savePreparation(savedDraft.current,value,false);
+      close();
+      side.openReceipt({projectId:target.project.id,taskId,originNoteId:note.id});
+    }catch(e){issue(message(e));wait(false)}
+  }
   // This is an explicit send gesture. Opening or restoring a draft never dispatches it.
   async function dispatch(){
-    if(!direct||!target||pending.current||busy)return;
+    if(!direct||!target||pending.current||busy||existing.length)return;
+    if(agentId&&!available.has(agentId)){issue('所选连接已变化，请重新选择执行方式。');return}
     pending.current=true;wait(true);issue('');
     try{
       const savedNote=await savePreparation(savedDraft.current,value,true);
@@ -80,13 +94,17 @@ function PrepareDialog({note,close,saved}:{note:KnowledgeNote;close:()=>void;sav
       const live=library.notes.find(n=>n.id===savedNote.id&&!library.deletedNoteIds?.includes(n.id));
       verifyPreparedSource(live,savedNote.revision,text,scopeKey(owner),value.goal);
       const noteSource={noteId:savedNote.id,lineIndex:0,prepared:true as const};
-      const result=await sendNoteDispatch(runtime,{projectId,text,origin:{
-        title:savedNote.title,noteSource,key:dispatchSourceKey(noteSource,text,'line'),instruction,
-        assignment:{requirement:instruction},dispatch:{agentId:defaultId,logic:[],customTags:[]},
+      const result=await sendNoteDispatch(runtime,{projectId,text,...agentId&&{mode:'single' as const},origin:{
+        title:savedNote.title,noteSource,key:dispatchSourceKey(noteSource,text,'line'),instruction,preparedGoal:instruction,
+        assignment:{requirement:instruction},dispatch:{agentId:agentId||defaultId,logic:[],customTags:[]},
         ...(sub&&{organization:{expectedRevision:current.projectPlanning?.revision??0,name:sub.name}}),
       }});
       if(!result.ok||!result.taskId||result.dispatchMode==='conflict')throw Error(result.message||'请打开派发设置核对原任务。');
-      const linked=result.dispatchMode==='existing'||result.dispatchMode==='joined';
+      if(result.dispatchMode==='joined'){
+        await refreshProjects();
+        issue(result.message||'原任务已存在，请打开原任务。');wait(false);return;
+      }
+      const linked=result.dispatchMode==='existing';
       close();
       side.dispatched({projectId,taskId:result.taskId,linked,message:result.message||'任务已记录，进展会回到这条笔记。'});
       void refreshProjects().catch(()=>toast('请重新打开项目管理查看最新进展。','error'));
@@ -97,7 +115,7 @@ function PrepareDialog({note,close,saved}:{note:KnowledgeNote;close:()=>void;sav
     if(busy||pending.current)return;
     if(next==='arrange'&&count>6000){issue('分项安排最多带入 6,000 字，请精简材料或改为单项派发。');return}
     wait(true);issue('');
-    try{saved(await savePreparation(savedDraft.current,value,next!=='save'),next)}
+    try{saved(await savePreparation(savedDraft.current,value,next!=='save'),next,agentId||undefined)}
     catch(e){issue(message(e));wait(false)}
   }
   function dismiss(){
@@ -130,11 +148,9 @@ function PrepareDialog({note,close,saved}:{note:KnowledgeNote;close:()=>void;sav
       <small aria-live="polite">{value.excerpts.length} 段摘录 · {count.toLocaleString()} 字</small>}
     {!closing&&<span className="grow"/>}
     <button type="button" onClick={()=>void save('save')} disabled={busy}>保存草稿</button>
-    {!closing&&!note.studio?.work?.intake&&<button type="button" onClick={()=>void save('arrange')}
-      title="使用本次材料，逐项指定执行者与日期" disabled={busy||!value.goal.trim()}>分项安排</button>}
-    {!closing&&<button type="button" className={direct?'':'primary'} onClick={()=>void save('send')}
-      disabled={busy||!value.goal.trim()}>{direct?'派发设置':'选择项目与设置'}</button>}
-    {!closing&&direct&&<button type="button" className="primary" onClick={()=>void dispatch()}
+    {!closing&&!direct&&<button type="button" className="primary" onClick={()=>void save('send')}
+      disabled={busy||!value.goal.trim()}>选择项目与设置</button>}
+    {!closing&&direct&&!existing.length&&<button type="button" className="primary" onClick={()=>void dispatch()}
       disabled={busy||!value.goal.trim()}>{pending.current?'正在发送…':'发送任务'}<I n="plane" size={14}/></button>}
   </>;
   return <div className="qd-writing qprep"><Modal wide title="准备任务" onClose={dismiss} foot={foot}>
@@ -142,13 +158,22 @@ function PrepareDialog({note,close,saved}:{note:KnowledgeNote;close:()=>void;sav
       <label htmlFor="qprep-goal">希望 Agent 交付什么？</label>
       <button type="button" onClick={()=>show(!preview)} aria-pressed={preview} disabled={busy}><I n={preview?'pencil':'document'} size={14}/>{preview?'继续编辑':'预览任务'}</button>
     </div>
-    {direct&&target?<p className="helper qprep-destination">
-      <strong>{target.project.name}{sub?' / '+sub.name:''}</strong>
-      <span>{available.size===1?available.get(defaultId):'自动安排'} · 仅发送目标和选中的材料</span>
-    </p>:<p className="helper qprep-scope">只发送目标和选中的材料。Agent 会结合项目背景完成任务。</p>}
-    {preview?<pre className="qprep-preview">{preparationText(value)}</pre>:<fieldset disabled={busy}>
-      <textarea id="qprep-goal" placeholder="例如，整理成一页行动计划，标出负责人、日期和待核实项" value={value.goal}
-        autoFocus maxLength={1000} rows={2} onChange={e=>change({goal:e.target.value})}/>
+    <TaskComposer tools={<>
+      {direct&&target&&<button type="button" className="qprep-project" aria-label="派发设置" title="更换项目、排期或添加附件"
+        onClick={()=>void save('send')} disabled={busy||!value.goal.trim()}><I n="folder" size={14}/>
+        <span>{target.project.name}{sub?' / '+sub.name:''}</span><I n="chevron-down" size={12}/></button>}
+      {direct&&!existing.length&&<ExecutionPicker available={available} agentId={agentId} canAdjust={available.size>1&&!!runtime.runParallelTask}
+        busy={busy} allowPlan={!!value.goal.trim()} change={next=>next==='@adjust'?void save('parallel'):chooseAgent(next)}/>}
+      {!note.studio?.work?.intake&&<button type="button" onClick={()=>void save('arrange')}
+        title="拆成独立任务，分别安排执行者和日期" disabled={busy||!value.goal.trim()}><I n="plus" size={14}/>分项安排</button>}
+    </>}>
+      {preview?<pre className="qprep-preview">{preparationText(value)}</pre>:
+        <textarea id="qprep-goal" disabled={busy} placeholder="例如，整理成一页行动计划，标出负责人、日期和待核实项" value={value.goal}
+          autoFocus maxLength={1000} rows={2} onChange={e=>change({goal:e.target.value})}/>}
+    </TaskComposer>
+    {existing.length?<ExistingTasks rows={existing} hint="本篇已有这项任务。修改会保留在草稿里，补充材料请打开原任务。" busy={busy} open={id=>void openOriginal(id)}/>:
+      <p className="helper qprep-scope">{note.studio?.work?.intake?'仅发送目标和选中的材料。':'发送一项任务，交付一份结果。需要分别跟进或排期时，选「分项安排」。'}</p>}
+    {!preview&&<fieldset disabled={busy}>
       <div className="qprep-columns">
         <section aria-label="整理任务材料">
           <div className="seg" role="group" aria-label="材料分类" data-segment-control="">
@@ -223,9 +248,9 @@ export function PrepareTask({flush,disabled,arrange}:{flush:()=>Promise<Knowledg
   return <>
     <button type="button" className="qds-text qnc-delegate" aria-label="交给 Agent" disabled={busy||disabled} aria-haspopup="dialog"
       title={side.note.taskPreparation?'继续准备已保存的任务草稿':'整理想法、方法和数据，确认后派发'} onClick={()=>void begin()}><I n="plane" size={15}/><span>交给 Agent</span></button>
-    {source?<NoteTaskDialog source={source} onClose={()=>review(undefined)} onOpenTask={target=>{review(undefined);edit(undefined);side.openReceipt(target)}}
+    {source?<NoteTaskDialog source={source} onClose={()=>review(undefined)} onOpenTask={target=>{review(undefined);edit(undefined);side.openReceipt({...target,originNoteId:side.note.id})}}
       onDispatched={receipt=>{review(undefined);edit(undefined);side.dispatched(receipt)}}/>:
-      note&&createPortal(<PrepareDialog note={note} close={()=>edit(undefined)} saved={(next,send)=>{
+      note&&createPortal(<PrepareDialog note={note} close={()=>edit(undefined)} saved={(next,send,agentId)=>{
         if(send==='save'){edit(undefined);toast('已保存任务草稿');return}
         const draft=next.taskPreparation!,owner=next.studio?.work?.owner;
         if(send==='arrange'){
@@ -234,7 +259,7 @@ export function PrepareTask({flush,disabled,arrange}:{flush:()=>Promise<Knowledg
         const candidates=new Set(side.activity?.rows.map(row=>row.snapshot.project.id));
         edit(next);
         review({noteId:next.id,noteTitle:next.title,lineIndex:0,prepared:true,text:preparationText(draft),
-          preparation:{goal:draft.goal,revision:next.revision,scope:scopeKey(owner),project:owner?.project??(candidates.size===1?[...candidates][0]:undefined),sub:owner?.sub}});
+          preparation:{goal:draft.goal,agentId,parallel:send==='parallel',revision:next.revision,scope:scopeKey(owner),project:owner?.project??(candidates.size===1?[...candidates][0]:undefined),sub:owner?.sub}});
       }}/>,document.body)}
   </>;
 }

@@ -62,6 +62,106 @@ async function prepare(mode){
       console.log('PASS one-click prepared task');
       return;
     }
+    if(mode==='single'||mode==='reuse'){
+      const snapshot=()=>page.evaluate(async()=>Object.values((await window.noteDispatchStore.load()).tasks));
+      const before=(await snapshot()).length;
+      const chooseJobs=async()=>{
+        await button('分项安排',edit).click();
+        const jobs=dialog('安排工作');
+        await jobs.waitFor();
+        await pickWorkLink(jobs,'所属项目',projectName);
+        return jobs;
+      };
+      if(mode==='single'){
+        await edit.getByLabel('执行方式').selectOption('antigravity');
+        await button('发送任务',edit).click();
+      }else{
+        const jobs=await chooseJobs();
+        await jobs.getByLabel('任务 1 执行者').selectOption('antigravity');
+        await button('确认并派发 1 项',jobs).click();
+      }
+      await page.waitForFunction(()=>window.noteDispatchCalls.length===1);
+      const [run]=await calls();
+      assert.equal(run.agentId,'antigravity');
+      assert.equal((await snapshot()).length,before+1);
+      await button('交给 Agent').click();
+      const original=button(/打开原任务/,edit);
+      await original.waitFor();
+      assert.equal(await button('发送任务',edit).count(),0);
+      assert.match(await original.innerText(),/Antigravity/);
+      await fit(edit);
+      if(mode==='single'){
+        const jobs=await chooseJobs();
+        const link=button(/关联原任务/,jobs);
+        await link.waitFor();
+        assert.equal(await jobs.getByLabel('任务 1 执行者').count(),0);
+        await shot('link-original');
+        await link.click();
+        assert.equal(await jobs.locator('.qd-arrange-row').count(),0);
+        await button('确认保存',jobs).click();
+        await jobs.waitFor({state:'detached'});
+        const info=await page.evaluate(()=>JSON.parse(localStorage.getItem('quandeck.personal-knowledge.v1')).notes.find(n=>n.id==='day-record').studio.work.intake);
+        assert.deepEqual(info.linked,[run.taskId]);
+      }else{
+        await button('派发设置',edit).click();
+        const review=dialog('发送到项目');
+        await button(/打开原任务/,review).waitFor();
+        await shot('settings-reuse');
+        await button('新建子项目',review).click();
+        await review.getByLabel('新子项目名称').fill('第二会场');
+        assert.equal(await button(/打开原任务/,review).count(),0);
+        await button('上一步',review).click();
+        await original.press('Enter');
+        const drawer=page.locator('dialog.qps-task-drawer');
+        await drawer.waitFor();
+        await page.keyboard.press('Escape');await drawer.waitFor({state:'hidden'});
+        const scope=await page.evaluate(async()=>{
+          const api=window.noteDispatchStore;
+          const s=await api.load();
+          const result=await api.updateProjectPlanning(s.project.id,{kind:'subproject',action:'add',name:'第二会场',expectedRevision:s.projectPlanning?.revision??0});
+          if(!result.ok)throw Error(result.message);
+          return (await api.load()).projectPlanning.subprojects.find(g=>g.name==='第二会场').id;
+        });
+        await button('首页',nav).click();
+        const board=page.getByRole('region',{name:'任务管理',exact:true});
+        await button('新建任务',board).click();
+        const create=dialog('新建任务');
+        await create.getByRole('combobox').selectOption({label:projectName});
+        await button('下一步',create).click();
+        await create.getByLabel('任务名称').fill(goal);
+        await button(/打开原任务/,create).waitFor();
+        await button('更换项目 · '+projectName,create).click();
+        await button('下一步',create).click();
+        assert.equal(await create.getByLabel('任务名称').inputValue(),goal);
+        await shot('home-existing');
+        await page.setViewportSize({width:390,height:760});
+        await shot('home-existing-390');
+        assert.ok(await create.evaluate(el=>el.scrollWidth<=el.clientWidth+1));
+        await page.setViewportSize({width:1440,height:920});
+        const group=create.getByLabel('所属子项目');
+        await group.selectOption(scope);
+        assert.equal(await button(/打开原任务/,create).count(),0);
+        await group.selectOption('');
+        await button(/打开原任务/,create).click();
+        await drawer.waitFor();
+        assert.equal((await snapshot()).length,before+1);
+        await page.keyboard.press('Escape');
+        await drawer.waitFor({state:'hidden'});
+        await button('新建任务',board).click();
+        await create.getByRole('combobox').selectOption({label:projectName});
+        await button('下一步',create).click();
+        await create.getByLabel('任务名称').fill(goal);
+        await group.selectOption(scope);
+        await button('仅创建',create).click();
+        await create.waitFor({state:'hidden'});
+        assert.equal((await snapshot()).filter(t=>t.title===goal&&t.subprojectId===scope).length,1);
+      }
+      assert.equal((await calls()).length,1);
+      assert.equal((await snapshot()).length,before+(mode==='reuse'?2:1));
+      assert.deepEqual(errors,[]);
+      console.log('PASS reuse original task',mode);
+      return;
+    }
     if(mode==='separate'){
       await button('分项安排',edit).click();
       const jobs=dialog('安排工作');
@@ -84,9 +184,8 @@ async function prepare(mode){
       assert.equal((await calls()).length,0);
       await button('确认并派发 2 项',jobs).click();
     }else{
-      await button('派发设置',edit).click();
+      await edit.getByLabel('执行方式').selectOption('@adjust');
       const handoff=page.locator('dialog.qd-handoff-dialog');
-      await button('调整分工',handoff).click();
       await handoff.locator('.qf-agent[data-agent="codex"]').click();
       await handoff.getByLabel('分工 1 的要求').fill('比较空间布局');
       await handoff.locator('.qf-agent[data-agent="antigravity"]').click();
@@ -148,4 +247,6 @@ try{
   await prepare('auto');
   await prepare('separate');
   await prepare('parallel');
+  await prepare('single');
+  await prepare('reuse');
 }finally{await browser.close()}

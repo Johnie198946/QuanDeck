@@ -56,15 +56,22 @@ try {
   const tile=title=>board.getByRole('button',{name:'查看任务 '+title,exact:true});
   const dialog=page.getByRole('dialog',{name:/./});
   const nav=page.getByRole('navigation',{name:'主导航'});
-  const home=async()=>{await nav.getByRole('button',{name:'首页',exact:true}).click();await board.getByRole('button',{name:'任务看板',exact:true}).click();};
+  const expand=async()=>{
+    const open=board.getByRole('button',{name:'展开任务管理'});
+    const cards=board.getByRole('button',{name:'任务看板',exact:true});
+    await open.or(cards).first().waitFor();
+    if(await open.isVisible())await open.click();
+    await cards.click();
+  };
+  const home=async()=>{await nav.getByRole('button',{name:'首页',exact:true}).click();await expand();};
   assert.equal(await board.getByRole('button',{name:'项目简报',exact:true}).count(),0);
   assert.equal(await board.getByRole('region',{name:'等我处理',exact:true}).count(),0);
   await tile('整理展签文案').waitFor();
   assert.match(await tile('整理展签文案').innerText(),/待验收/);
-  await board.getByRole('button',{name:'待验收 1'}).click();
+  await board.getByRole('button',{name:'等我回应 1'}).click();
   await tile('整理展签文案').waitFor();
   assert.equal(await tile('确认摄影授权').count(),0);
-  await board.getByRole('button',{name:'全部 6'}).click();
+  await expand();
   await board.getByRole('button',{name:'任务列表',exact:true}).click();
   const worklist=board;
   await worklist.getByRole('region',{name:'待开始',exact:true}).getByRole('button',{name:'查看任务 询问无障碍入口'}).waitFor();
@@ -77,7 +84,6 @@ try {
   await dialog.getByRole('heading',{name:'确认摄影授权',exact:true}).waitFor();
   await page.keyboard.press('Escape');
   await board.getByRole('button',{name:'任务看板',exact:true}).click();
-  await board.getByRole('button',{name:'展开任务管理'}).click();
   const evidence=async()=>{await dialog.getByRole('heading',{name:'最初的想法与补充'}).waitFor();};
   await tile('整理展签文案').waitFor();
   assert.equal(await board.getByRole('region',{name:'进行中',exact:true}).getByText('确认河边的集合点',{exact:true}).count(),1);
@@ -86,9 +92,9 @@ try {
   await board.screenshot({path:path.join(output,'home-project-board.png')});
   await page.screenshot({path:path.join(output,'home-with-board.png'),fullPage:true});
   await tile('确认摄影授权').click();
-  await dialog.getByRole('tab',{name:'目标与验收',selected:true}).waitFor();
+  await dialog.getByRole('tabpanel',{name:'目标与验收'}).waitFor();
   assert.equal(await dialog.getByRole('tab',{name:'进展记录'}).count(),0,'before execution the task opens on its brief');
-  await dialog.getByLabel('任务目标',{exact:true}).getByText('确认摄影授权',{exact:true}).waitFor();
+  await dialog.getByRole('article',{name:'任务验收标准'}).waitFor();
   await dialog.getByRole('heading',{name:'确认摄影授权',exact:true}).waitFor();
   assert.equal(await page.getByRole('main',{name:'Agent 任务收件箱'}).count(),0,'manual task stays on the home board');
   await dialog.getByRole('button',{name:'关闭任务面板'}).click();
@@ -121,7 +127,6 @@ try {
   await dialog.getByLabel('交给谁').selectOption('');
   await dialog.getByRole('button',{name:'仅保存任务',exact:true}).click();
   await dialog.waitFor({state:'hidden'});
-  await board.getByRole('button',{name:'展开任务管理'}).click();
   await board.getByLabel('看板项目').selectOption(ids.other);
   await tile('确认河边的集合点').waitFor();
   await board.getByLabel('看板项目').selectOption('personal');
@@ -144,7 +149,7 @@ try {
     });
   });
   await page.reload();
-  await board.getByRole('button',{name:'任务看板',exact:true}).click();
+  await expand();
   assert.equal(await tile('确认南门的集合点').count(),0);
   await tile('确认河边的集合点').click();
   await dialog.locator('summary').filter({hasText:'关联信息'}).click();
@@ -154,7 +159,6 @@ try {
   await dialog.getByRole('button',{name:'打开原笔记'}).click();
   assert.equal(await page.getByRole('textbox',{name:'笔记标题'}).inputValue(),'出行草稿 · 第二版');
   await home();
-  await board.getByRole('button',{name:'展开任务管理'}).click();
   await board.getByLabel('看板项目').selectOption(ids.project);
   await board.getByRole('button',{name:'新建任务',exact:true}).click();
   const wizard=page.getByRole('dialog',{name:'新建任务'});
@@ -190,7 +194,7 @@ try {
   await schedule.locator('[data-agenda-key="note:field-notes:chase"][data-located]').waitFor();
 
 
-  await board.getByRole('button',{name:'任务看板',exact:true}).click();
+  await expand();
   await page.setViewportSize({width:390,height:844});
   assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
   await board.screenshot({path:path.join(output,'home-board-mobile.png')});

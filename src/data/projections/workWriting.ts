@@ -2,7 +2,7 @@ import {hashText} from '../contentHash';
 import type {KnowledgeNote} from '../knowledgeNotes';
 import type {Snapshot} from '../types';
 import {scopeKey,taskKey,type WorkReference,type WorkScope,type WorkUpdate} from '../workNote';
-import {intakeSource} from '../noteTaskSource';
+import {primaryAssignment} from '../noteTaskIdentity';
 import {analysisNoteId} from '../projectAnalysisIdentity';
 import {readableDocument} from '../documentText';
 import {subprojectOverview,taskActivity} from './subprojects';
@@ -13,7 +13,7 @@ import {taskDeadline,taskCalendarSlot} from '../agentScheduleTime';
 
 export type WorkTarget={
  key:string;task:string;title:string;owner:WorkScope;group:string;project:string;status:string;version?:number;
- arrangement?:{note:string;index:number};deadline?:string;slot?:ReturnType<typeof taskCalendarSlot>;
+ assignmentNote?:string;arrangement?:{note:string;index:number};deadline?:string;slot?:ReturnType<typeof taskCalendarSlot>;
  assignee?:string;changeReason?:string;history?:ProgressPoint[];running?:boolean;reply?:{confirmed:boolean;text:string};
  personal:boolean;done:boolean;progress:ProgressPoint[];goal:string;
 };
@@ -67,11 +67,11 @@ export function writingDirectory(snapshots:Snapshot[],notes:KnowledgeNote[],excl
        const reply=answer&&text?{text,confirmed:answer.confirmed}:undefined;
        const last=progress.at(-1);
        const goal=String(row.goal||task.title);
-       const source=intakeSource(task);
+       const source=primaryAssignment(task)?.noteSource;
        const plan=task.schedulePlanId?plans.get(task.schedulePlanId):undefined;
        const slot=plan&&taskCalendarSlot(s,plan);
        const deadline=taskDeadline(s,task)?.display;
-       const target={deadline,slot,reply,assignee:row.assignee,changeReason:row.changeReason,running:row.running,arrangement:source&&{note:source.noteId,index:task.workIntake!.index},key:taskKey(project,task.id),task:task.id,owner:scope,title:task.title,project:s.project.name,group:g.id?g.name:'',
+       const target={deadline,slot,reply,assignee:row.assignee,changeReason:row.changeReason,running:row.running,assignmentNote:source?.noteId,arrangement:source&&task.workIntake&&{note:source.noteId,index:task.workIntake.index},key:taskKey(project,task.id),task:task.id,owner:scope,title:task.title,project:s.project.name,group:g.id?g.name:'',
          status:label,version:state?.version,personal,done,progress,goal,...excludeNoteId&&{history}};
        tasks.push(target);
        const entries=last?[taskReference(target,last),taskReference(target)]:[taskReference(target)];

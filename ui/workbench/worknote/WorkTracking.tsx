@@ -1,7 +1,8 @@
 import {I,Modal} from './common';
 import {NoteMenu} from './NoteMenu';
 import {NewScheduleTodo} from '../ScheduleTodoComposer';
-import {activityLabel,taskTimingLabel,workPreparation,type WorkTarget} from '../../../src/data/projections/workWriting';
+import {TaskEntry} from '../../../src/components/projects/TaskEntry';
+import {workPreparation,type WorkTarget} from '../../../src/data/projections/workWriting';
 import {currentProduction,productionStep} from '../../../src/data/workProduction';
 import type {KnowledgeNote} from '../../../src/data/knowledgeNotes';
 import type {ChatDraft} from './Chat';
@@ -61,15 +62,12 @@ export function WorkTracking({note,rows,updates,disabled,locked,show,view,arrang
       {removed>0&&<p className="helper">发送后有 {removed} 项已移出本次分工。</p>}
       {!rows.length&&<p className="helper">当前项目中没有可查看的关联任务。</p>}
       {rows.map(t=><div key={t.key} className="qd-tracking-task">
-        <button type="button" className="qd-tracking-row" disabled={!openTask}
-          onClick={()=>{view(false);openTask?.(t.owner.project,t.task)}}>
-          <I n={t.done?'check-square':'calendar'} size={16}/>
-          <span>{updates.has(t.key)&&<small className="workUpdated">发送后有更新</small>}<strong>{t.title}</strong><small>{[t.group,t.assignee,taskTimingLabel(t)].filter(Boolean).join(' · ')}</small>
+        <TaskEntry row={t} updated={updates.has(t.key)} disabled={!openTask}
+          onSelect={()=>{view(false);openTask?.(t.owner.project,t.task)}}>
             {t.changeReason&&<small>退回原因 · {t.changeReason.slice(0,160)}</small>}
             {t.progress.at(-1)?.text&&<small>最新进展 · {t.progress.at(-1)?.text.slice(0,160)}</small>}
             {t.reply&&<small>{t.reply.confirmed?'已确认回复':'待确认建议'} · {t.reply.text}</small>}
-          </span><small>{activityLabel(t)}</small><I n="chevron-right" size={14}/>
-        </button>
+        </TaskEntry>
         <div className="qd-tracking-actions">
           {!t.done&&<button type="button" disabled={locked} onClick={()=>{view(false);record(t)}}>补充进展</button>}
           {plan&&(step==='prepare'||step==='edit')&&<button type="button" disabled={disabled} onClick={()=>{

@@ -61,7 +61,7 @@ const glyph:Record<Tab,IconName>={ideas:'bulb',bookings:'bed',media:'picture',bo
 const travelTabs:Tab[]=['ideas','explore','schedule','map','calendar','bookings','sources'];
 const secondary:Tab[]=['saved','traffic','inspire','media','guide'];
 const plain:Tab[]=['body','sources'];
-type Tools={backLabel?:string;tripReceipts?:ReceiptAnchor[];tripSources?:boolean;openNote:(id:string)=>void;progressId?:string;openTask?:(project:string,task:string)=>void;note:KnowledgeNote;back:()=>void;formatting:FormatSource};
+type Tools={backLabel?:string;tripReceipts?:ReceiptAnchor[];tripSources?:boolean;openNote:(id:string)=>void;progressId?:string;note:KnowledgeNote;back:()=>void;formatting:FormatSource};
 
 export function StudioWorkspace(props:Tools&{library:KnowledgeLibrary}){
   useLayoutEffect(()=>acknowledgeStudioTurn(props.note),[props.note]);

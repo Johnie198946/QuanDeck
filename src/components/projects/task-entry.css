@@ -1,0 +1,34 @@
+.qd-existing-tasks {
+  display:grid; min-width:0; gap:3px; margin:6px 0;
+  container-type:inline-size;
+}
+.qd-existing-tasks > p {
+  margin:0; font-size:12px; line-height:1.55; color:var(--qr-secondary,#656361);
+}
+:is(.qd-writing,.qh-task-dialog,.qd-note-send) button.qd-task-entry[type="button"] {
+  display:grid; grid-template-columns:auto minmax(0,1fr) auto auto auto;
+  gap:10px; align-items:center; width:100%; max-width:100%; min-width:0;
+  padding:12px 8px; margin:0; text-align:left; white-space:normal;
+  border:0; border-radius:10px; color:var(--qr-ink,#20201f); background:transparent;
+  font:inherit; line-height:1.45; cursor:pointer;
+}
+:is(.qd-writing,.qh-task-dialog,.qd-note-send) button.qd-task-entry[type="button"]:not(:has(.qd-entry-action)) {grid-template-columns:auto minmax(0,1fr) auto auto}
+:is(.qd-writing,.qh-task-dialog,.qd-note-send) button.qd-task-entry[type="button"]:enabled:is(:hover,:focus-visible) {background:var(--qr-hover,#f6f5f3); scale:1}
+button.qd-task-entry:focus-visible {outline:2px solid var(--qr-ink,#20201f);outline-offset:1px}
+.qd-task-entry .qd-entry-mark,.qd-task-entry > svg {color:var(--qr-muted,#777570)}
+.qd-task-entry .qd-entry-mark {display:flex;font-size:12px;font-variant-numeric:tabular-nums}
+.qd-task-entry .qd-entry-text {display:grid;gap:4px;min-width:0}
+button.qd-task-entry .qd-entry-text strong {font-size:14px;font-weight:560;color:inherit;overflow-wrap:anywhere}
+.qd-task-entry .qd-entry-text small {font-size:12px;font-weight:430;color:var(--qr-secondary,#686561);overflow-wrap:anywhere}
+.qd-task-entry .qd-entry-state,.qd-task-entry .qd-entry-action {font-size:12px;font-weight:500;white-space:nowrap}
+.qd-task-entry .qd-entry-state {display:flex;align-items:center;gap:6px;color:var(--qr-secondary,#686561)}
+.qd-task-entry .qd-entry-state::before {content:"";width:5px;height:5px;border-radius:50%;background:currentColor;opacity:.52}
+.qd-task-entry[data-tone=running] .qd-entry-state,.qd-task-entry[data-tone=done] .qd-entry-state {color:var(--qr-green,#32664c)}
+.qd-task-entry[data-tone] .qd-entry-state::before {opacity:1}
+.qd-task-entry .qd-entry-text .qd-entry-change,.qd-task-entry .qd-entry-action,.qd-task-entry[data-tone=attention] .qd-entry-state {color:var(--brand,#ad4f25)}
+:is(.qd-writing,.qh-task-dialog,.qd-note-send) .qd-existing-tasks button.qd-task-entry[type="button"] {background:var(--qr-canvas,#f8f7f5)}
+@container (max-width:450px){
+  :is(.qd-writing,.qh-task-dialog,.qd-note-send) button.qd-task-entry[type="button"] {column-gap:6px;row-gap:3px;padding:9px 5px}
+  .qd-task-entry:has(.qd-entry-action) .qd-entry-state {grid-column:2/-1;grid-row:2}
+  .qd-task-entry .qd-entry-state::before {display:none}
+}

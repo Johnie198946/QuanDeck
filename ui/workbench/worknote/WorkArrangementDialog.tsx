@@ -1,4 +1,6 @@
-import {useMemo,useRef,useState} from 'react';
+import {Fragment,useMemo,useRef,useState} from 'react';
+import {TaskEntry,taskContext} from '../../../src/components/projects/TaskEntry';
+import {foldName,taskMatches} from '../../../src/data/noteTaskIdentity';
 import {useTaskAgents} from '../../../src/components/projects/OutlineReview';
 import {blankNote} from '../../../src/components/knowledge/noteDraft';
 import {useWorkdeck} from '../../../src/state/WorkdeckContext';
@@ -61,11 +63,24 @@ export function WorkArrangementDialog({request,prepared,preset,existing,current,
   const target=projects.find(s=>s.project.id===project);
   const {available,runtime}=useTaskAgents(target);
   const local=isLocalOnly(request)||hasSecret(request);
-  const agents=jobs.filter(j=>j.agentId).length;
-  const counts=new Map<string,number>();
-  for(const {agentId=''} of jobs)counts.set(agentId,(counts.get(agentId)||0)+1);
   const zone=target?.project.timeZone||Intl.DateTimeFormat().resolvedOptions().timeZone;
   const options=useMemo(()=>target?writingDirectory([target],[]).tasks.filter(t=>!sub||t.owner.sub===sub):[],[target,sub]);
+  // Do not intercept an outbox replay after the project already accepted it.
+  const matches=useMemo(()=>jobs.map(job=>{
+    if(!target||sub===fresh||pending)return [];
+    const ids=new Set(taskMatches(target,job.title,{sub:sub||undefined,noteId:existing?.id},true).map(t=>t.id));
+    return options.filter(row=>ids.has(row.task));
+  }),[jobs,target,sub,pending,existing?.id,options]);
+  const unassigned=jobs.filter((_,i)=>!matches[i].length);
+  const duplicate=unassigned.length!==jobs.length;
+  const agents=unassigned.filter(j=>j.agentId).length;
+  const counts=new Map<string,number>();
+  for(const {agentId=''} of unassigned)counts.set(agentId,(counts.get(agentId)||0)+1);
+  function useOriginal(i:number,id:string){
+    set(jobs.filter((_,n)=>n!==i));
+    if(!linked.includes(id))link([...linked,id]);
+    warn('');
+  }
   function update(i:number,patch:Partial<WorkJob>){
     set(jobs.map((row,index)=>index===i?{...row,...patch}:row));
   }
@@ -74,7 +89,7 @@ export function WorkArrangementDialog({request,prepared,preset,existing,current,
     if(id!==project)set(jobs.map(({agentId,...job})=>job));
   }
   async function save(){
-    if(admission.current)return;
+    if(admission.current||duplicate)return;
     admission.current=true;wait(true);warn('');
     let saved:KnowledgeNote|undefined,presented=false;
     try{
@@ -87,7 +102,7 @@ export function WorkArrangementDialog({request,prepared,preset,existing,current,
       if(jobs.some(j=>j.agentId&&!available.has(j.agentId)))throw Error('请核对执行者，或先选择自己跟进。');
       const confirmed=material?checkedProductionBrief(needs):undefined;
       if(jobs.length+linked.length>16)throw Error('每次最多安排 16 项任务。');
-      if(new Set(jobs.map(j=>j.title.normalize('NFKC').trim().replace(/\s+/gu,' ').toLowerCase())).size!==jobs.length)
+      if(new Set(jobs.map(j=>foldName(j.title))).size!==jobs.length)
         throw Error('任务名称重复，请合并或更名。');
       let snapshot=target;
       if(project===fresh){
@@ -134,7 +149,7 @@ export function WorkArrangementDialog({request,prepared,preset,existing,current,
     {material&&!requirements&&!pending&&<button type="button" onClick={()=>clarify(true)}>上一步 · 材料需求</button>}
     <span className="grow"/>
     {requirements?<button type="button" className="primary" onClick={next}>下一步 · 核对分工</button>:
-    <button type="button" className="primary" disabled={busy||!project} onClick={()=>void save()}>
+    <button type="button" className="primary" disabled={busy||!project||duplicate} onClick={()=>void save()}>
       {busy?'保存中…':agents?'确认并派发 '+agents+' 项':'确认保存'}</button>}</>}>
     <fieldset disabled={busy} className="qd-arrange">
       <label>工作主题<input type="text" value={title} maxLength={100} onChange={e=>edit(e.target.value)}/></label>
@@ -157,22 +172,32 @@ export function WorkArrangementDialog({request,prepared,preset,existing,current,
         {Array.from(counts,([id,n])=><span key={id}>{id?available.get(id)||'执行者不可用':'我跟进'} <strong>{n} 项</strong></span>)}
         {!!linked.length&&<span>仅关联 <strong>{linked.length} 项</strong></span>}
       </div>}
-      <p className="helper">同事的任务默认由你跟进，不会给同事发消息。填写截止日期后可在日程查看。</p>
-      {jobs.map((job,i)=><div key={i} className="qd-arrange-row">
+      <p className="helper">每项任务单独跟进，截止日期同步到日程。选「我跟进」不会给同事发消息。</p>
+      {jobs.map((job,i)=><Fragment key={i}><div className="qd-arrange-row" data-existing={!!matches[i].length||undefined}>
         <span className="qd-row-number" aria-hidden="true">{String(i+1).padStart(2,'0')}</span>
         <input type="text" aria-label={'任务 '+(i+1)} value={job.title} maxLength={160} placeholder="要完成什么" onChange={e=>update(i,{title:e.target.value})}/>
-        <select aria-label={'任务 '+(i+1)+' 执行者'} value={job.agentId||''} disabled={local} onChange={e=>update(i,{agentId:e.target.value||undefined})}>
+        {!matches[i].length&&<><select aria-label={'任务 '+(i+1)+' 执行者'} value={job.agentId||''} disabled={local} onChange={e=>update(i,{agentId:e.target.value||undefined})}>
           <option value="">我跟进</option>
           {[...available].map(([id,label])=><option key={id} value={id}>{'派给 '+label}</option>)}
         </select>
-        <JobDate job={job} index={i+1} zone={zone} change={due=>update(i,{due})}/>
+        <JobDate job={job} index={i+1} zone={zone} change={due=>update(i,{due})}/></>}
         <button type="button" className="icon" aria-label={'移除任务 '+(i+1)} onClick={()=>set(jobs.filter((_,n)=>n!==i))}><I n="close" size={14}/></button>
-      </div>)}
-      {linked.map(id=><div className="line" key={id}><I n="link"/><span className="grow">{options.find(t=>t.task===id)?.title||'任务已变化'}</span>
-        <small>仅关联</small><button type="button" aria-label="取消关联" onClick={()=>link(linked.filter(t=>t!==id))}><I n="close"/></button></div>)}
+      </div>
+      {!!matches[i].length&&<section className="qd-existing-tasks" aria-label={'任务 '+(i+1)+' 的已有任务'}>
+        <p role="status">关联后沿用原任务的执行者和排期，不再派发。独立任务请另写目标。</p>
+        {matches[i].map(row=><TaskEntry key={row.key} row={row}
+          action={linked.includes(row.task)?'仅保留原任务':'关联原任务'} onSelect={()=>useOriginal(i,row.task)}/>)}
+      </section>}
+      </Fragment>)}
+      {linked.map(id=>{
+        const row=options.find(t=>t.task===id);
+        return <div className="line qd-arranged-link" key={id}><I n="link"/>
+          <span className="grow">{row?.title||'任务已变化'}{row&&<small>{taskContext(row)}</small>}</span>
+          <small>仅关联</small><button type="button" aria-label="取消关联" onClick={()=>link(linked.filter(t=>t!==id))}><I n="close"/></button></div>;
+      })}
       <div className="line"><button type="button" disabled={!canAdd} onClick={()=>set([...jobs,{title:''}])}><I n="plus"/>添加任务</button>
         {!!options.length&&<WorkLinkPicker value="" label="关联已有任务" placeholder="关联已有任务" search="搜索任务" disabled={!canAdd}
-          items={options.filter(t=>!linked.includes(t.task)).map(t=>({id:t.task,title:t.title,detail:[t.group,t.status].filter(Boolean).join(' · ')}))}
+          items={options.filter(t=>!linked.includes(t.task)).map(t=>({id:t.task,title:t.title,detail:[taskContext(t),t.status].join(' · ')}))}
           onChange={id=>link([...linked,id])} icon="link"/>}</div>
       {!pending&&!local&&<label className="line qd-arrange-draft">
         <input type="checkbox" checked={material} onChange={e=>{include(e.target.checked);clarify(e.target.checked)}}/>

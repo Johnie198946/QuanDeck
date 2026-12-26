@@ -1,4 +1,5 @@
 import type {Snapshot,Task} from '../../data/types';
+import {parallelAssignee} from '../../data/projections/subprojects';
 import {AgentLogo} from '../ui/AgentLogo';
 import {Icon} from '../ui/Icon';
 
@@ -11,6 +12,9 @@ export function personalOwnerLabel(task?:Task,ordinary='我'){
 export function TaskOwnerMark({snapshot,task,id,withName=false,size=16,agent=true}:{
   snapshot?:Snapshot;task?:Task;id?:string;withName?:boolean;size?:number;agent?:boolean;
 }){
+  const team=snapshot&&task&&parallelAssignee(snapshot,task);
+  if(team&&agent&&(!id||withName))return <><Icon name="merge" size={size}/>
+    {withName?<span title={team}>{team}</span>:<span className="qd-visually-hidden">{team}</span>}</>;
   const latest=task?.sessionIds.map(key=>snapshot?.sessions[key]).filter(row=>row?.origin==='dispatch').at(-1);
   const assigned=id || latest?.agentId || task?.noteWork?.agentId || task?.plannedAgentId || task?.scheduleDispatch?.agentId;
   if(!agent||!assigned)return <><Icon name={agent?'ask-ai':'user'} size={size}/>{withName&&(agent?'Agent':personalOwnerLabel(task,'我负责'))}</>;

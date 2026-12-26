@@ -19,6 +19,10 @@
   & .qd-arrange-counts{display:flex;flex-wrap:wrap;gap:4px 14px;color:var(--muted);font-size:13px;overflow-wrap:anywhere}
   & .qd-arrange-counts strong{color:var(--ink);font-weight:590;white-space:nowrap}
   & .qd-arrange-row{display:grid;grid-template-columns:22px minmax(0,1fr) 110px auto 32px;gap:5px;align-items:center}
+  & .qd-arrange-row[data-existing]{grid-template-columns:22px minmax(0,1fr) 32px}
+  & .qd-arrange-row[data-existing] input{grid-column:2}
+  & .qd-arranged-link .grow{min-width:0;overflow-wrap:anywhere}
+  & .qd-arranged-link small{display:block;font-size:12px;color:var(--muted)}
   & .qd-row-number{color:var(--brand);font-variant-numeric:tabular-nums;font-size:12px}
   & .qd-arrange-row input[type=text]:not(:focus-visible),& .qd-arrange-row select:not(:focus-visible){background:var(--soft);border-color:transparent}
   & .qd-arrange-row input[type=text]:hover,& .qd-arrange-row select:hover{border-color:var(--line)}
@@ -33,9 +37,6 @@
     & .qd-arrange-scope{grid-template-columns:minmax(0,1fr)}
   }
 }
-.qd-writing.qd-writing button.qd-tracking-row{width:100%;padding:13px 7px;gap:10px;display:flex;text-align:left;white-space:normal}
-.qd-writing .qd-tracking-row span{display:grid;flex:1;gap:5px;font-size:14px}
-.qd-writing .qd-tracking-row small{font-size:13px;white-space:normal}
 .qd-writing .qd-tracking-task+.qd-tracking-task{border-top:1px solid var(--line);margin-top:10px}
 .qd-writing .qd-tracking-actions{display:flex;gap:8px;justify-content:flex-end}
 .qd-writing .qd-tracking-actions button{color:var(--green);font-size:13px}

@@ -264,7 +264,7 @@ export function ProjectSpace({snapshot,now,onEdit,requested,initialSubproject,re
           <ProjectSpaceGuide onOpenNote={onOpenNote} canOrganize template={template} snapshot={snapshot} onOpenWorkflow={openTask}
             onPlan={()=>choose('overview')} onShowPanel={()=>setFocus(false)} onOpenMaterial={id=>choose('collection',id)}/>
         </Activity>}
-        {creating&&<HomeTaskDialog projects={projects} initialProject={project.id} projectLocked onCreated={id=>openTask(id)} onClose={()=>setCreating(false)}/>}
+        {creating&&<HomeTaskDialog projects={projects} initialProject={project.id} projectLocked onOpenTask={(_,id)=>openTask(id)} onCreated={id=>openTask(id)} onClose={()=>setCreating(false)}/>}
       </div>
     </main>
     </Activity>

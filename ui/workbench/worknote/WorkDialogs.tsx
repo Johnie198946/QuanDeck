@@ -1,3 +1,4 @@
+import {TaskEntry} from '../../../src/components/projects/TaskEntry';
 import {useState} from 'react';
 import {fromNote} from '../ProgressDestination';
 import {EditScheduleTodo,NewScheduleTodo} from '../ScheduleTodoComposer';
@@ -18,7 +19,7 @@ import {Modal,I,type DialogType} from './common';
 import type {Note,WorkLink} from './model';
 
 type DialogProps={
- openTask?:(project:string,task:string)=>void;
+ openTask:(project:string,task:string)=>void;
  receipt?:string;dialog?:DialogType;n:Note;close:()=>void;open:(m:DialogType)=>void;links:WorkLink[];go:(id:string)=>void;
  organize?:()=>void;roll:(redo:boolean)=>void;withdraw:(tasks:boolean)=>void;saved:KnowledgeNote;format:()=>void;
  retry:(id:string)=>void;cancelDelivery:(id:string)=>void;suggest:(s:Omit<ProgressDraft,'text'>)=>void;
@@ -43,7 +44,7 @@ export function WorkDialogs({dialog,organize,receipt,openTask,n,close,open,links
  if(dialog==='tasks'){
    const focus=receipt?n.info.deliveries?.[receipt]?.updates:undefined;
    const slots=n.occurrences.filter(o=>focus?focus.some(x=>x.schedule?.key===o.slot.key&&x.task===o.task&&x.schedule.projectId===o.slot.projectId):fromNote(o,n.id));
-   const associated=n.tasks.filter(t=>explicitTasks(saved,t.owner.project).has(t.task)||(t.history??t.progress).some(p=>p.noteId===n.id)||slots.some(o=>o.task===t.key));
+   const associated=n.tasks.filter(t=>t.assignmentNote===n.id||explicitTasks(saved,t.owner.project).has(t.task)||(t.history??t.progress).some(p=>p.noteId===n.id)||slots.some(o=>o.task===t.key));
    const locate=(id:string)=>{
      const entry=Object.entries(n.info.deliveries||{}).find(([,d])=>!d.cancelled&&d.updates.some(x=>id===x.key||id.endsWith(':'+x.key)));
      if(!entry)return;
@@ -81,8 +82,8 @@ export function WorkDialogs({dialog,organize,receipt,openTask,n,close,open,links
       <p className="helper">部分原关联已变化或不可用。已写入笔记的内容会保留。</p>}
     {!focus&&!slots.length&&!options.length&&!retries.length&&<p className="helper">选择项目可查看任务，也可以直接写日程或记录进展。</p>}
     {options.map(t=><section key={t.key} className="stackBox taskStack">
-      <div className="line"><I n="folder"/><small>{[t.project,t.group].filter(Boolean).join(' / ')}</small><span className="grow"/><small>{t.status}</small></div>
-      <b>{t.title}</b>
+      <div className="line"><I n="folder"/><small>{t.project}</small></div>
+      <TaskEntry row={t} onSelect={row=>openTask(row.owner.project,row.task)}/>
       {(t.history??t.progress).filter(p=>all||p.noteId===n.id).map(p=><div className="logged" key={p.id}>
         <small>{p.origin==='agent'?'Agent 回执 · ':p.noteId===n.id?'来自本文 · ':''}{new Date(p.at).toLocaleString('zh-CN')}</small>
         <p>{p.text}</p>{p.nextStep&&<p>下一步 · {p.nextStep}</p>}
@@ -90,7 +91,7 @@ export function WorkDialogs({dialog,organize,receipt,openTask,n,close,open,links
       <div className="line"><button className="hintAct" onClick={()=>suggest({task:t})}><I n="pencil" size={14}/>补充进展</button>
        <NewScheduleTodo zone={zone} sourceNoteId={n.id} initialProject={t.owner.project} initialTask={t.task} initialSub={t.owner.sub} seed={t.title}
         launcher={launch=><button className="hintAct" onClick={()=>launch()}><I n="calendar-plus" size={14}/>安排日程</button>} onSaved={()=>{}}/>
-       {openTask&&<button className="hintAct" onClick={()=>openTask(t.owner.project,t.task)}>打开项目任务<I n="external" size={14}/></button>}</div>
+      </div>
     </section>)}
    </Modal>
  }

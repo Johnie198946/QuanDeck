@@ -1,12 +1,16 @@
 .qh-task-dialog { color: #212322; background: #fff; border: 1px solid #dedfd8; border-radius: 20px; width: min(520px,calc(100vw - 32px)); max-height: calc(100dvh - 36px); margin: auto; padding: 0; box-shadow: 0 16px 42px #21232230; }
-.qh-task-dialog::backdrop { background: #20231f57; }
-.qh-task-dialog form { display: grid; grid-template-rows: auto auto minmax(0,1fr) auto auto; max-height: calc(100dvh - 38px); }
+.qh-task-dialog form { display: grid; grid-template-rows: auto minmax(0,1fr) auto auto; max-height: calc(100dvh - 38px); }
 .qh-task-dialog header, .qh-task-dialog footer { display: flex; align-items: start; justify-content: space-between; padding: 20px 24px; }
-.qh-task-dialog h2 { margin: 0; font-size: 22px; font-weight: 700; }
-.qh-task-dialog header p { margin: 4px 0 0; color: #63655d; overflow-wrap: anywhere; }
-.qh-task-steps { display: flex; gap: 8px; padding: 0 24px 12px; margin: 0; list-style: none; color: #62645c; font-size: 13px; }
-.qh-task-steps li { padding: 5px 10px; border-radius: 999px; }
-.qh-task-steps [aria-current] { background: #eeefe9; color: #212322; font-weight: 650; }
+.qh-task-dialog header {align-items:center; gap:12px; padding:14px 18px 14px 23px;}
+.qh-task-dialog h2 {flex:none; margin:0; font-size:18px; font-weight:650;}
+.qh-task-dialog .qh-task-close {flex:none; margin-inline-start:auto;}
+.qh-task-dialog header .qh-task-target {
+  display:inline-flex; align-items:center; gap:6px; min-width:0; max-width:68%;
+  padding:5px 10px; border:0; border-radius:99px; font-size:13px; font-weight:500; color:var(--qr-secondary);
+}
+.qh-task-target svg {flex:none}
+.qh-task-target span {text-overflow:ellipsis; overflow:hidden; white-space:nowrap}
+.qh-task-dialog header button.qh-task-target {background:var(--qr-canvas);color:var(--qr-ink);}
 .qh-task-fields { display: grid; gap: 12px; overflow: auto; padding: 4px 24px 14px; }
 .qh-task-fields label { display: grid; gap: 5px; font-weight: 600; }
 .qh-task-fields :is(input,select,textarea) { width: 100%; min-width: 0; padding: 8px 10px; background: #fff; color: #212322; border: 1px solid #d9dbd2; border-radius: 9px; font-weight: 400; }
@@ -17,8 +21,6 @@
 .qh-task-dialog button:disabled { opacity: .5; cursor: default; }
 .qh-task-error { color: #a42e23; padding: 0 24px 8px; margin: 0; }
 
-.qh-task-dialog form[data-fixed-project] { grid-template-rows: auto minmax(0,1fr) auto auto; }
-
 .qh-task-originals {display:grid;gap:6px;background:var(--qr-canvas);padding:12px;border-radius:12px}
 .qh-task-originals :is(div,label) {display:flex;gap:8px;align-items:center;min-width:0}
 .qh-task-originals label input {width:auto;accent-color:var(--qr-ink)}
@@ -26,44 +28,12 @@
 .qh-task-originals small {color:var(--qr-muted);font-size:12px}
 
 .qh-task-fields > * { min-width:0; }
-.qh-task-dialog .qh-task-goal {
-  display:grid;
-  grid-template-columns:minmax(0,1fr);
-  gap:12px;
-  padding:14px;
-  border:1px solid var(--qr-line,#dedfd8);
-  background:var(--qr-surface,#fff);
-  border-radius:16px;
-}
-.qh-task-dialog .qh-task-goal:focus-within { border-color:var(--qr-muted,#62645c); }
-.qh-task-dialog .qh-task-fields .qh-task-goal > textarea,
-html[data-workbench=desktop] .qh-task-dialog .qh-task-fields .qh-task-goal > textarea:focus-visible,
-html[data-workbench=desktop] .qh-task-dialog .qh-task-fields .qh-task-goal > textarea {
-  width:100%; min-height:74px; max-height:28vh; padding:0 2px;
-  color:var(--qr-ink,#212322); font-size:16px; line-height:1.55; font-weight:450;
-  background:none; border:0; box-shadow:none; outline:none; resize:vertical;
-}
-.qh-task-tools {display:flex; flex-wrap:wrap; gap:8px; align-items:center;}
-.qh-task-dialog .qh-task-tools button,
-.qh-task-dialog .qh-task-tools .qh-task-route,
-.qh-task-direct {
-  position:relative; display:inline-flex; align-items:center; gap:5px;
-  min-height:30px; padding:5px 10px; font-weight:500; font-size:13px;
-  background:var(--qr-canvas,#f4f5f2); color:var(--qr-ink,#212322);
-  border:0; border-radius:99px; min-width:0; max-width:100%; cursor:pointer;
-}
-.qh-task-direct,.qh-task-dialog .qh-task-tools button {color:var(--qr-muted,#62645c); background:none;}
-.qh-task-direct {cursor:default; padding-inline:2px;}
-.qh-task-dialog .qh-task-tools :is(button,.qh-task-route):hover {background:var(--qr-hover,#f2f2ef);}
-.qh-task-route span {max-width:230px; overflow:hidden; white-space:nowrap; text-overflow:ellipsis;}
-.qh-task-dialog .qh-task-route select {position:absolute; inset:0; width:100%; max-height:100%; opacity:0; cursor:pointer;}
-.qh-task-route:focus-within {outline:2px solid var(--qr-accent,#212322);outline-offset:2px;}
 .qh-task-dialog .qh-task-fields {scrollbar-gutter:stable both-edges;}
 .qh-task-dialog .qh-task-fields:has(.qh-task-goal) {padding-block:2px 20px;scrollbar-gutter:auto;}
 .qh-task-dialog:has([data-adjust]) {width:min(660px,calc(100vw - 32px));}
 .qh-task-dialog [data-adjust] .qh-task-goal textarea {min-height:48px;height:48px;}
 .qh-task-dialog footer {flex-wrap:wrap;}
-.qh-task-dialog footer > button:first-child:not(:last-child) {margin-inline-end:auto;}
+.qh-task-dialog footer button[type=button] {border-color:transparent;}
 @media (max-width:460px) {
   html[data-workbench=desktop] .qh-task-dialog footer {padding-inline:12px;gap:5px;}
   html[data-workbench=desktop] .qh-task-dialog footer > button {padding-inline:10px;}
