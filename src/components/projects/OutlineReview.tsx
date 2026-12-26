@@ -1,3 +1,4 @@
+import { localValues } from '../../integration/protectedStorage';
 import {AgentLogo} from '../ui/AgentLogo';
 import {ProjectMemoryButton} from './ProjectMemoryDialog';
 import {PlanIllustration} from './PlanIllustration';
@@ -142,7 +143,7 @@ function NewOutline({snapshot,close}:{snapshot:Snapshot;close:()=>void}){
   const {propose}=useOutlineReview();
   const key='quandeck.new-outline.'+snapshot.project.id;
   const [text,setText]=useState(()=>{
-    try{return localStorage.getItem(key)??projectProfile(snapshot).goal??'';}catch{return projectProfile(snapshot).goal||'';}
+    try{return localValues.getItem(key)??projectProfile(snapshot).goal??'';}catch{return projectProfile(snapshot).goal||'';}
   });
   const [agent,setAgent]=useState('');
   const [busy,wait]=useState(false);
@@ -151,7 +152,7 @@ function NewOutline({snapshot,close}:{snapshot:Snapshot;close:()=>void}){
     <header><DialogCloseButton label="关闭" onClick={close} disabled={busy}/><h2>拆子项目</h2></header>
     <div className="qo-body"><h3>{snapshot.project.name}</h3>
       <textarea rows={4} value={text} aria-label="本次目标" maxLength={8000} disabled={busy}
-        placeholder="这次想完成什么？" onChange={e=>{setText(e.target.value);try{localStorage.setItem(key,e.target.value);}catch{fail('无法在本机暂存，请先保留填写内容。');}}}/>
+        placeholder="这次想完成什么？" onChange={e=>{setText(e.target.value);try{localValues.setItem(key,e.target.value);}catch{fail('无法在本机暂存，请先保留填写内容。');}}}/>
       <label>规划助手{(agent||defaultId)&&<AgentLogo size={20} agent={snapshot.agents.find(a=>a.id===(agent||defaultId))??{id:agent||defaultId,name:available.get(agent||defaultId)||'Agent',color:'#64748b'}}/>}<select value={agent||defaultId} disabled={busy} onChange={e=>setAgent(e.target.value)}>
         {Array.from(available,([key,label])=><option key={key} value={key}>{label}</option>)}</select></label>
       {!available.size&&<p>请先在设置中连接 Agent。</p>}{error&&<p role="alert">{error}</p>}

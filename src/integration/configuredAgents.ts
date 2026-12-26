@@ -1,3 +1,4 @@
+import { localValues } from './protectedStorage';
 import { useEffect, useState } from "react";
 import type { WorkdeckDataSource, AgentRegistration } from "../data/repository";
 import type { Agent } from "../data/types";
@@ -26,7 +27,7 @@ const EVENT = "quandeck:agent-configured";
 const COLORS: Record<ToolId, string> = { codex: "#527f9e", claude: "#bd7856", cursor: "#6e6d8a", opencode: "#527b6b", dsh: "#526dc5", antigravity: "#3978d3", hermes: "#776356", workbuddy: "#527f9e" };
 export function getConfiguredAgents(): ConfiguredAgent[] {
   try {
-    const value: unknown = JSON.parse(localStorage.getItem(KEY) || "[]");
+    const value: unknown = JSON.parse(localValues.getItem(KEY) || "[]");
     return Array.isArray(value) ? value.filter((entry) => entry && typeof entry.id === "string" && Object.prototype.hasOwnProperty.call(TOOL_LABELS, entry.tool) && typeof entry.projectPath === "string") : [];
   } catch { return []; }
 }
@@ -60,7 +61,7 @@ export async function persistAgentConfiguration(api: Pick<WorkdeckDataSource, "r
   return saveConfiguredAgent({ ...input, binary:tested.binary ?? input.binary, connectionId:tested.connectionId, capabilities:tested.capabilities, ...(options?.applicationDefault ? {scope:'application' as const} : {}) });
 }
 export async function saveConfiguredAgent(input: ConnectionInput & { connectionId?: string; scope?: 'application'; capabilities?: ConnectionTest['capabilities'] }) {
-  const expected = localStorage.getItem(KEY) ?? "[]";
+  const expected = localValues.getItem(KEY) ?? "[]";
   const records = getConfiguredAgents();
   const existing = records.find((entry) => (entry.agentId || entry.tool) === (input.agentId || input.tool) && (input.scope === 'application' ? entry.scope === 'application' : entry.scope !== 'application' && entry.projectPath === input.projectPath.trim()));
   const record = { ...input, projectPath: input.projectPath.trim(), id: existing?.id ?? crypto.randomUUID(), configuredAt: new Date().toISOString() };
@@ -75,7 +76,7 @@ export async function saveConfiguredAgent(input: ConnectionInput & { connectionI
   return record;
 }
 export async function removeConfiguredAgent(id: string, reviewed?: ConfiguredAgent) {
-  const expected = localStorage.getItem(KEY) ?? "[]";
+  const expected = localValues.getItem(KEY) ?? "[]";
   const records = getConfiguredAgents();
   const previous = records.find(entry => entry.id === id);
   if (!previous || (reviewed && JSON.stringify(previous) !== JSON.stringify(reviewed))) throw Error("配置已更新，请重新核对。");

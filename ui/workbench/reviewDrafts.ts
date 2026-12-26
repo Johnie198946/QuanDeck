@@ -1,18 +1,19 @@
+import { localValues, sessionValues } from '../../src/integration/protectedStorage';
 // Keep draft edits synchronous so closing the desktop window right after typing
 // cannot outrun a pending write. Recover a draft opened by an older renderer.
 export const reviewDrafts = {
   getItem(key:string): string | null {
-    const current=localStorage.getItem(key);
+    const current=localValues.getItem(key);
     if(current!==null)return current;
-    const previous=sessionStorage.getItem(key);
+    const previous=sessionValues.getItem(key);
     if(previous!==null){
-      localStorage.setItem(key,previous);
+      localValues.setItem(key,previous);
       sessionStorage.removeItem(key);
     }
     return previous;
   },
   setItem(key:string,value:string) {
-    localStorage.setItem(key,value);
+    localValues.setItem(key,value);
     sessionStorage.removeItem(key);
   },
   removeItem(key:string) {

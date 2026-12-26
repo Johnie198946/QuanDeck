@@ -1,3 +1,4 @@
+import { sessionValues } from '../../src/integration/protectedStorage';
 import type { ProjectAssistantRequest } from './projectAssistantRequest';
 import { desktopHost } from '../../src/integration/desktop';
 import type { ProjectAnalysis } from '../../src/data/projectAnalysis';
@@ -39,7 +40,7 @@ export async function generateBrief(projectId: string, name: string, brief: Brie
 
 export function readBrief(key: string): Brief {
   try {
-    const saved = JSON.parse(sessionStorage.getItem(key) || 'null');
+    const saved = JSON.parse(sessionValues.getItem(key) || 'null');
     if (saved && [saved.background,saved.goal,saved.criteria].every(value => typeof value==='string')) return saved;
   } catch { /* The editor also works with in-memory inputs. */ }
   return {...emptyBrief};

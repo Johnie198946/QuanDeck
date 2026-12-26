@@ -48,11 +48,12 @@ async function launch() {
         return {canceled:false,filePaths:[choice]};
       };
       dialog.showSaveDialog=async(_,options)=>{
-        if(options.title!=='导出项目和个人笔记')throw Error('Unexpected export');
+        if(options.title!=='导出项目和个人笔记（未加密的 JSON 文件）')throw Error('Unexpected export');
         return control.cancel?{canceled:true}:{canceled:false,filePath:control.exportPath};
       };
       dialog.showMessageBox=async(_,opts)=>{
         if(opts.title==='保留上次恢复前的数据')return {response:1};
+        if(opts.message==='导出可直接阅读的项目记忆？' && opts.detail.includes('未加密'))return {response:control.confirm?1:0};
         if(opts.title==='恢复工作台')return {response:control.confirm?1:0};
         if(opts.buttons?.[0]==='连接知识库')return {response:control.confirm?0:1};
         return {response:opts.cancelId??0};
@@ -222,8 +223,9 @@ const now=new Date().toISOString();
     await shown('登山计划');
     assert.deepEqual((await command('listProjects')).map(p=>p.project.id),[kept]);
     await summary('当前项目');
+    await set({confirm:true});
     await click('导出');
-    await shown('项目记忆已导出');
+    await shown('已导出当前版本，请妥善保管副本。');
     await click('导出修订文件');
     await shown('已保存到');
     await click('导出 JSON');
@@ -237,9 +239,12 @@ const now=new Date().toISOString();
     const [folder]=await readdir(dirs.backup);
     const backup=join(dirs.backup,folder);
     const manifest=JSON.parse(await readFile(join(backup,'manifest.json'),'utf8'));
+    assert.equal(manifest.storage,'sqlite-protected-v4');
+    assert.match(manifest.authentication,/^[a-f0-9]{64}$/);
     assert(manifest.files.some(f=>f.path==='workspace.sqlite'));
     for(const file of manifest.files) {
       const bytes=await readFile(join(backup,file.path));
+      assert(!bytes.includes('登山笔记')&&!bytes.includes('登山计划'));
       assert.equal(bytes.length,file.size);
       assert.equal(createHash('sha256').update(bytes).digest('hex'),file.sha256);
     }

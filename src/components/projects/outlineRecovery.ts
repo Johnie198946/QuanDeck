@@ -1,3 +1,4 @@
+import { localValues } from '../../integration/protectedStorage';
 import {useLayoutEffect,useState} from 'react';
 import {readOutlineContent,type OutlineContent,type ProjectOutline} from '../../data/projectOutlines';
 
@@ -7,7 +8,7 @@ const keyOf=(draft:ProjectOutline)=>prefix+JSON.stringify([draft.projectId,draft
 function restore(draft:ProjectOutline) {
   const content=readOutlineContent(draft);
   try{
-    const data=JSON.parse(localStorage.getItem(keyOf(draft))??'null');
+    const data=JSON.parse(localValues.getItem(keyOf(draft))??'null');
     // A work in progress can have empty fields. Never restore source, approval,
     // questions or AI history from this cache. Validate the plan again on save.
     if(data && typeof data.answer==='string' && data.answer.length<=4000 &&
@@ -34,7 +35,7 @@ export function useOutlineRecovery(draft:ProjectOutline) {
   const key=keyOf(draft);
   useLayoutEffect(()=>{
     try{
-      if(pending)localStorage.setItem(key,JSON.stringify({answer,groups:content.groups,summary:content.summary??draft.understanding}));
+      if(pending)localValues.setItem(key,JSON.stringify({answer,groups:content.groups,summary:content.summary??draft.understanding}));
       else localStorage.removeItem(key);
       setFailed(false);
     }catch{setFailed(pending);}

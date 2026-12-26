@@ -1,3 +1,4 @@
+import { readProtected, writeProtected } from '../integration/protectedStorage';
 import type { OutputAttachment, Session, Snapshot } from './types';
 import { validateTaskAttachments } from './taskAttachments';
 import { taskKey, taskDependencyReady } from './collaboration';
@@ -25,20 +26,20 @@ const parseDraft = (raw: string): TaskInputDraft | undefined => {
 };
 export function readTaskInputDraft(storage: DraftStorage, key: string): TaskInputDraft {
   let raw: string | null;
-  try { raw = storage.getItem(key); } catch { return newTaskInputDraft(); }
+  try { raw = readProtected(storage,key); } catch { return newTaskInputDraft(); }
   if (raw === null) return newTaskInputDraft();
   const existing = parseDraft(raw);
   if (existing) return existing;
   const migrated = newTaskInputDraft(raw);
-  try { storage.setItem(key, JSON.stringify(migrated)); } catch { /* Keep an editable in-memory draft when storage is unavailable. */ }
+  try { writeProtected(storage,key, JSON.stringify(migrated)); } catch { /* Keep an editable in-memory draft when storage is unavailable. */ }
   return migrated;
 }
 export function storeTaskInputDraft(storage: DraftStorage, key: string, draft: TaskInputDraft): void {
-  if (draft.text || draft.attachments?.length) storage.setItem(key, JSON.stringify(draft)); else storage.removeItem(key);
+  if (draft.text || draft.attachments?.length) writeProtected(storage,key, JSON.stringify(draft)); else storage.removeItem(key);
 }
 /** A delayed receipt owns only the exact version that was submitted, even after remount. */
 export function clearTaskInputDraft(storage: DraftStorage, key: string, submitted: TaskInputDraft): boolean {
-  const raw = storage.getItem(key), current = raw === null ? undefined : parseDraft(raw);
+  const raw = readProtected(storage,key), current = raw === null ? undefined : parseDraft(raw);
   if (!current || !sameTaskInputDraft(current, submitted)) return false;
   storage.removeItem(key);
   return true;

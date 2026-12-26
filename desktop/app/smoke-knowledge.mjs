@@ -659,7 +659,7 @@ export async function checkKnowledge(store, webContents) {
     const project = store.projectIds().find(id => store.hasLiveProject(id));
     if (!project) throw Error('未找到隔离测试项目');
     const copied = await webContents.executeJavaScript(`window.quandeckDesktop.copyCanvasFile(...${JSON.stringify([savedNote.id, workbook.id, project])})`);
-    const fromDisk = fingerprintFile(store.attachmentFilePath(project, copied.id));
+    const fromDisk = await store.inspectAttachment(project,copied);
     if (copied.name !== name || copied.size !== expected.size || copied.sha256 !== expected.sha256 ||
       fromDisk.size !== expected.size || fromDisk.sha256 !== expected.sha256) throw Error('笔记到项目的工作簿副本与原件不一致');
     transferredWorkbook = { size:copied.size, sha256:fromDisk.sha256 };

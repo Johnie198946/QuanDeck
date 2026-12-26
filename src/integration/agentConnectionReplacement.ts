@@ -1,3 +1,4 @@
+import { localValues } from './protectedStorage';
 import type { WorkdeckDataSource } from '../data/repository';
 import type { RuntimeCommands, RuntimeConnectionBinding } from '../data/runtimeContracts';
 import type { ConnectionInput, ConnectionTest } from './contracts';
@@ -23,7 +24,7 @@ const currentConfig = (config: ConfiguredAgent) => {
 /** Compare-and-swap preferences, then publish to the renderer only after durable save. */
 async function saveReplacement(config: ConfiguredAgent, next: ConfiguredAgent) {
   currentConfig(config);
-  const expected = localStorage.getItem(CONFIGURED_AGENTS_KEY) ?? '[]';
+  const expected = localValues.getItem(CONFIGURED_AGENTS_KEY) ?? '[]';
   const value = JSON.stringify(getConfiguredAgents().map(item => item.id === config.id ? next : item));
   await commitPreference(CONFIGURED_AGENTS_KEY, expected, value, '[]');
   window.dispatchEvent(new Event('quandeck:agent-configured'));

@@ -1,3 +1,4 @@
+import { sessionValues } from '../../integration/protectedStorage';
 import {PromptButton} from '../ui/ai/PromptButton';
 import {PromptField} from '../ui/ai/PromptField';
 import {prepareConversation} from '../../integration/assistantQuestions';
@@ -203,10 +204,10 @@ function sendOnEnter(event: ReactKeyboardEvent<HTMLTextAreaElement>) {
 export function NoteFollowUp({initialQuestion='',chatKey,selectedQuote,independent,onDraft,answer,projects,onDismiss,onAsk,previewComposer,busy}:{initialQuestion?:string;selectedQuote?:string;chatKey?:string;previewComposer?:boolean;independent?:boolean;onDraft?:(hasText:boolean)=>void;answer:Pick<NoteExpansion,'question'|'agentConnectionId'|'discussionProjectId'>;projects:DiscussionProject[];onDismiss:()=>void;onAsk:(question:string,materials:QuestionMaterials,onSaved?:()=>void)=>void; busy?:boolean}){
   const ref=useRef<HTMLDialogElement>(null);
   const key=chatKey&&'quandeck.note-chat.'+chatKey;
-  const [question,setValue]=useState(()=>{try{return key&&sessionStorage.getItem(key)||initialQuestion;}catch{return initialQuestion;}});
+  const [question,setValue]=useState(()=>{try{return key&&sessionValues.getItem(key)||initialQuestion;}catch{return initialQuestion;}});
   function setQuestion(value:string){
     setValue(value);
-    if(key)try{if(value)sessionStorage.setItem(key,value);else sessionStorage.removeItem(key);}catch{ /* Keep the live draft if storage is unavailable. */ }
+    if(key)try{if(value)sessionValues.setItem(key,value);else sessionStorage.removeItem(key);}catch{ /* Keep the live draft if storage is unavailable. */ }
   }
   const annotations=useHtmlAnnotations();
   const {materials,picker,unavailableProject,projectId}=useQuestionContext(projects,answer.discussionProjectId,answer.agentConnectionId);

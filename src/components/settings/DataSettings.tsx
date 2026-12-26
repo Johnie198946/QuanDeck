@@ -4,12 +4,14 @@ import { desktopHost } from '../../integration/desktop';
 import { saveProjectDocument } from '../../integration/projectDocuments';
 import { useWorkdeck } from '../../state/WorkdeckContext';
 import { ConfirmDialog } from '../ui/ConfirmDialog';
+import { OnlineSettings } from './OnlineSettings';
 import { ProjectDataControls } from './ProjectDataControls';
 import { ProjectFolderSettings } from './ProjectFolderSettings';
 import { StorageFootprint } from './StorageFootprint';
 
-type Action = 'export' | 'backup' | 'restore' | 'clean';
+type Action = 'recovery' | 'export' | 'backup' | 'restore' | 'clean';
 const failures = {
+  recovery: '密钥未保存，请选择新的文件名或位置。',
   export: '导出失败，请检查保存位置和文件扩展名。',
   backup: '备份失败，请检查文件夹权限和磁盘空间。',
   restore: '恢复未完成，请检查备份目录和校验清单。',
@@ -30,7 +32,9 @@ export function DataSettings() {
     setNotice(undefined);
     try {
       let message: string;
-      if (action === 'backup' && host?.backupWorkspace) {
+      if (action === 'recovery' && host?.backupRecoveryKey) {
+        message = await host.backupRecoveryKey() ? '恢复密钥已另存。请与备份分开保管。' : '已取消另存';
+      } else if (action === 'backup' && host?.backupWorkspace) {
         const result = await host.backupWorkspace();
         message = result ? '已备份 ' + result.files + ' 个文件和校验清单至 ' + result.directory : '已取消备份';
       } else if (action === 'restore' && host?.restoreWorkspace) {
@@ -71,13 +75,18 @@ export function DataSettings() {
   }
 
   return <>
+    {host?.backupRecoveryKey && <div className="qd-setting-row">
+      <div><strong>本机记录与附件已加密</strong><p>系统保管本机密钥。请单独保存恢复密钥，以便换机或系统钥匙串不可用时恢复备份。</p>{feedback('recovery')}</div>
+      <button type="button" className="qd-btn ghost" disabled={!!busy} onClick={() => void run('recovery')}>另存恢复密钥</button>
+    </div>}
+    <OnlineSettings key={snap.project.id} projectId={snap.project.id} projectName={snap.project.name}/>
     <ProjectFolderSettings/>
     <div className="qd-setting-row">
-      <div><strong>导出项目和个人笔记</strong><p>仅含记录和附件清单。恢复工作区请使用完整备份。</p>{feedback('export')}</div>
+      <div><strong>导出项目和个人笔记</strong><p>JSON 文件包含明文记录和附件清单。恢复工作区请使用完整备份。</p>{feedback('export')}</div>
       <button type="button" className="qd-btn ghost" disabled={!!busy} onClick={() => void run('export')}>{busy === 'export' ? '导出中…' : '导出 JSON'}</button>
     </div>
     {host?.backupWorkspace && <div className="qd-setting-row">
-      <div><strong>备份整个工作区</strong><p>包含数据库、项目与笔记附件和文件校验清单。</p>{feedback('backup')}</div>
+      <div><strong>备份整个工作区</strong><p>包含加密的记录和附件，以及校验清单。换机需要相应的恢复密钥。</p>{feedback('backup')}</div>
       <button type="button" className="qd-btn ghost" disabled={!!busy} onClick={() => void run('backup')}>{busy === 'backup' ? '备份中…' : '选择备份位置'}</button>
     </div>}
     {host?.restoreWorkspace && <div className="qd-setting-row">

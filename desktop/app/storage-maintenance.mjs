@@ -1,12 +1,14 @@
+import {signManifest,checkManifest} from './protected-backup.mjs';
+import {seal,unseal,subkey} from './secure-envelope.mjs';
 import { pruneTaskTodos, pruneWorkReferences } from './schedule-cleanup.mjs';
 import { activityReviewKey, projectActivityPrefixes, removedNoteActivity, stripActivitySources } from './activity-review.mjs';
 import { connectionIdsIn, removableProjectConnections } from './project-connection-cleanup.mjs';
 import { readStoredProjectLibrary, PROJECT_PARTITIONS_FORMAT } from './project-partitions.mjs';
-import { existsSync, mkdirSync, readFileSync, writeFileSync, renameSync, readdirSync, lstatSync, rmSync, copyFileSync, openSync, readSync, fsyncSync, closeSync, constants, chmodSync } from 'node:fs';
+import { existsSync, mkdtempSync, mkdirSync, readFileSync, writeFileSync, renameSync, readdirSync, lstatSync, rmSync, copyFileSync, openSync, readSync, fsyncSync, closeSync, constants, chmodSync } from 'node:fs';
 import { rename, unlink, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { createHash, randomUUID } from 'node:crypto';
-import { DatabaseSync } from 'node:sqlite';
+import {installViews,openWorkspace,verifyDatabase,protectedField,activeMaster,workspaceKeyId} from './workspace-database.mjs';
 
 export const PROJECTS_KEY = 'quandeck.projects.v1';
 /** Coalesce overlapping drains while preserving requests made during a batch. */
@@ -43,7 +45,7 @@ const safe = value => typeof value === 'string' && /^[\w-]{1,160}$/.test(value);
 const atomic = (file, value) => {
   mkdirSync(path.dirname(file), { recursive: true, mode: 0o700 });
   const temporary = file + '.' + randomUUID() + '.tmp', fd = openSync(temporary, 'wx', 0o600);
-  try { writeFileSync(fd, typeof value === 'string' ? value : JSON.stringify(value, null, 2)); fsyncSync(fd); } finally { closeSync(fd); }
+  try { writeFileSync(fd, typeof value === 'string' || Buffer.isBuffer(value) ? value : JSON.stringify(value, null, 2)); fsyncSync(fd); } finally { closeSync(fd); }
   renameSync(temporary, file);
 };
 const readJSON = (file, fallback) => existsSync(file) ? JSON.parse(readFileSync(file, 'utf8')) : fallback;
@@ -133,31 +135,31 @@ function retainedWorkbench(knowledge, activity, ids, projects, reminders) {
   return { knowledge:retained, activity:stripActivitySources(activity, projectActivityPrefixes(ids), removed), reminders };
 }
 function eraseDatabase(db, ids, records=[]) {
-  const libraryRow = db.prepare('SELECT value FROM documents WHERE key=?').get(PROJECTS_KEY);
+  const libraryRow = db.prepare('SELECT value FROM readable_documents WHERE key=?').get(PROJECTS_KEY);
   const present = libraryRow ? JSON.parse(libraryRow.value) : {};
-  const knowledge = db.prepare('SELECT value FROM documents WHERE key=?').get(knowledgeKey)?.value;
+  const knowledge = db.prepare('SELECT value FROM readable_documents WHERE key=?').get(knowledgeKey)?.value;
   const source = readStoredProjectLibrary(db);
-  const threads = db.prepare('SELECT value FROM documents WHERE key=?').get(threadsKey)?.value;
+  const threads = db.prepare('SELECT value FROM readable_documents WHERE key=?').get(threadsKey)?.value;
   const retainedThreads = removeProjectThreads(threads, ids);
-  const activity = db.prepare('SELECT value FROM documents WHERE key=?').get(activityReviewKey)?.value;
-  const reminders = db.prepare('SELECT value FROM documents WHERE key=?').get(reminderKey)?.value;
+  const activity = db.prepare('SELECT value FROM readable_documents WHERE key=?').get(activityReviewKey)?.value;
+  const reminders = db.prepare('SELECT value FROM readable_documents WHERE key=?').get(reminderKey)?.value;
   const { knowledge:retainedKnowledge, activity:retainedActivity, reminders:retainedReminders } = retainedWorkbench(knowledge, activity, ids, source?.projects, reminders);
-  const runRow = db.prepare("SELECT value FROM documents WHERE key='runtime.runs'").get();
-  const connectionRow=db.prepare("SELECT value FROM documents WHERE key='runtime.connections'").get();
-  const profiles=db.prepare("SELECT value FROM documents WHERE key='quandeck.configured-agents.v1'").get();
+  const runRow = db.prepare("SELECT value FROM readable_documents WHERE key='runtime.runs'").get();
+  const connectionRow=db.prepare("SELECT value FROM readable_documents WHERE key='runtime.connections'").get();
+  const profiles=db.prepare("SELECT value FROM readable_documents WHERE key='quandeck.configured-agents.v1'").get();
   const removeConnections=new Set(removableProjectConnections({library:source,runs:runRow?JSON.parse(runRow.value):[],profiles:profiles?JSON.parse(profiles.value):[],connections:connectionRow?JSON.parse(connectionRow.value):[],projectIds:ids,candidates:records.flatMap(record=>record.connectionIds??[]),preserve:records.flatMap(record=>record.preservedRuns??[]).filter(run=>!ids.includes(run.projectId)).map(run=>run.connectionId)}));
   const filteredConnections=connectionRow?JSON.parse(connectionRow.value).filter(connection=>!removeConnections.has(connection.connectionId)):[];
   const experienceKeys = ownedExperienceKeys(ids);
-  if (!experienceKeys.some(key=>db.prepare('SELECT 1 FROM documents WHERE key=?').get(key)) && reminders === retainedReminders && activity === retainedActivity && threads === retainedThreads && knowledge === retainedKnowledge && !ids.some(id => (present.projectIds ?? Object.keys(present.projects ?? {})).includes(id)) && !ids.some(id => db.prepare('SELECT 1 FROM immutable_facts WHERE project=? LIMIT 1').get(id)) && !(runRow && JSON.parse(runRow.value).some(run=>ids.includes(run.projectId))) && !(connectionRow && filteredConnections.length!==JSON.parse(connectionRow.value).length)) return;
+  if (!experienceKeys.some(key=>db.prepare('SELECT 1 FROM readable_documents WHERE key=?').get(key)) && reminders === retainedReminders && activity === retainedActivity && threads === retainedThreads && knowledge === retainedKnowledge && !ids.some(id => (present.projectIds ?? Object.keys(present.projects ?? {})).includes(id)) && !ids.some(id => db.prepare('SELECT 1 FROM readable_immutable_facts WHERE project=? LIMIT 1').get(id)) && !(runRow && JSON.parse(runRow.value).some(run=>ids.includes(run.projectId))) && !(connectionRow && filteredConnections.length!==JSON.parse(connectionRow.value).length)) return;
   db.exec('PRAGMA secure_delete=ON; BEGIN IMMEDIATE');
   try {
     db.exec('DROP TRIGGER IF EXISTS immutable_facts_delete');
     for (const key of experienceKeys) db.prepare('DELETE FROM documents WHERE key=?').run(key);
     for (const id of ids) db.prepare('DELETE FROM immutable_facts WHERE project=?').run(id);
-    if (reminders !== retainedReminders) db.prepare('UPDATE documents SET value=?,revision=revision+1 WHERE key=?').run(retainedReminders,reminderKey);
-    if (activity !== retainedActivity) db.prepare('UPDATE documents SET value=?,revision=revision+1 WHERE key=?').run(retainedActivity,activityReviewKey);
-    if (threads !== retainedThreads) db.prepare('UPDATE documents SET value=?,revision=revision+1 WHERE key=?').run(retainedThreads,threadsKey);
-    if (knowledge !== retainedKnowledge) db.prepare('UPDATE documents SET value=?,revision=revision+1 WHERE key=?').run(retainedKnowledge,knowledgeKey);
+    if (reminders !== retainedReminders) db.prepare("UPDATE documents SET value=qd_seal(?,'documents.value',key),revision=revision+1 WHERE key=?").run(retainedReminders,reminderKey);
+    if (activity !== retainedActivity) db.prepare("UPDATE documents SET value=qd_seal(?,'documents.value',key),revision=revision+1 WHERE key=?").run(retainedActivity,activityReviewKey);
+    if (threads !== retainedThreads) db.prepare("UPDATE documents SET value=qd_seal(?,'documents.value',key),revision=revision+1 WHERE key=?").run(retainedThreads,threadsKey);
+    if (knowledge !== retainedKnowledge) db.prepare("UPDATE documents SET value=qd_seal(?,'documents.value',key),revision=revision+1 WHERE key=?").run(retainedKnowledge,knowledgeKey);
     if (libraryRow) {
       const library = JSON.parse(libraryRow.value);
       if(library.storage===PROJECT_PARTITIONS_FORMAT){
@@ -168,29 +170,48 @@ function eraseDatabase(db, ids, records=[]) {
         for (const id of ids) delete library.projects[id];
         if (ids.includes(library.activeProjectId)) library.activeProjectId = Object.keys(library.projects)[0] ?? null;
       }
-      db.prepare('UPDATE documents SET value=?,revision=revision+1 WHERE key=?').run(JSON.stringify(library), PROJECTS_KEY);
+      db.prepare("UPDATE documents SET value=qd_seal(?,'documents.value',key),revision=revision+1 WHERE key=?").run(JSON.stringify(library), PROJECTS_KEY);
     }
     // Runtime copies contain prompts and model replies; remove their project-bound rows too.
-    const runs = db.prepare('SELECT value FROM documents WHERE key=?').get('runtime.runs');
-    if(connectionRow)db.prepare('UPDATE documents SET value=?,revision=revision+1 WHERE key=?').run(JSON.stringify(filteredConnections),'runtime.connections');
-    if (runs) db.prepare('UPDATE documents SET value=?,revision=revision+1 WHERE key=?').run(JSON.stringify(JSON.parse(runs.value).filter(run => !ids.includes(run.projectId))), 'runtime.runs');
+    const runs = db.prepare('SELECT value FROM readable_documents WHERE key=?').get('runtime.runs');
+    if(connectionRow)db.prepare("UPDATE documents SET value=qd_seal(?,'documents.value',key),revision=revision+1 WHERE key=?").run(JSON.stringify(filteredConnections),'runtime.connections');
+    if (runs) db.prepare("UPDATE documents SET value=qd_seal(?,'documents.value',key),revision=revision+1 WHERE key=?").run(JSON.stringify(JSON.parse(runs.value).filter(run => !ids.includes(run.projectId))), 'runtime.runs');
     const hasOutbox = db.prepare("SELECT 1 FROM sqlite_master WHERE type='table' AND name='outbox'").get();
     if (hasOutbox) for (const id of ids) db.prepare('DELETE FROM outbox WHERE project=?').run(id);
     db.exec("CREATE TRIGGER immutable_facts_delete BEFORE DELETE ON immutable_facts BEGIN SELECT RAISE(ABORT, 'immutable fact'); END; COMMIT;");
   } catch (error) { db.exec('ROLLBACK'); throw error; }
   db.exec('VACUUM');
 }
-function scrubDirectory(directory, ids, records=[]) {
+function scrubDirectory(directory, ids, records=[], keys) {
   const file = path.join(directory, 'workspace.sqlite');
-  if (existsSync(file)) { const db = new DatabaseSync(file); try { eraseDatabase(db, ids,records); } finally { db.close(); } }
+  if (existsSync(file)) { const db = openWorkspace(file, keys); try { eraseDatabase(db, ids,records); } finally { db.close(); } }
   for (const id of ids) for (const category of ['attachments', 'projections']) rmSync(path.join(directory, category, id), { recursive: true, force: true });
-  scrubMigrationCopies(directory, ids,records);
+  scrubMigrationCopies(directory, ids,records, keys);
 }
-function scrubMigrationCopies(directory, ids, records=[]) {
+function scrubMigrationCopies(directory, ids, records=[], keys) {
   for (const name of readdirSync(directory)) {
+    if (!/^workspace\.json($|\.)|^workspace\.sqlite\.(?:pre-|importing-)/.test(name) || /-(wal|shm)$/.test(name)) continue;
     const file = path.join(directory,name);
+    const master = keys?.get(workspaceKeyId(path.join(directory,'workspace.sqlite')));
+    if (!master) {
+      scrubHistoryFile(file,name,ids,records,keys);
+      continue;
+    }
+    const key = subkey(master,'history');
+    const temp = mkdtempSync(path.join(directory,'.history-'));
+    try {
+      const scratch = path.join(temp,name);
+      const original = unseal(key,[name],readFileSync(file),'QDH1');
+      writeFileSync(scratch,original,{mode:0o600,flag:'wx'});
+      scrubHistoryFile(scratch,name,ids,records,keys);
+      const cleaned = readFileSync(scratch);
+      if (!original.equals(cleaned)) atomic(file,seal(key,[name],cleaned,'QDH1'));
+    } finally { rmSync(temp,{recursive:true,force:true}); }
+  }
+}
+function scrubHistoryFile(file,name,ids,records,keys) {
     if (/^workspace\.sqlite\.(pre-|importing-)/.test(name) && !/-(wal|shm)$/.test(name)) {
-      const copy = new DatabaseSync(file); try { eraseDatabase(copy,ids,records); } finally { copy.close(); }
+      const copy = openWorkspace(file, keys); try { eraseDatabase(copy,ids,records); } finally { copy.close(); }
     } else if (/^workspace\.json($|\.)/.test(name)) {
       const documents=readJSON(file,{}), raw=documents[PROJECTS_KEY];
       const library=raw && JSON.parse(raw);
@@ -205,7 +226,6 @@ function scrubMigrationCopies(directory, ids, records=[]) {
       if(documents['runtime.runs'])documents['runtime.runs']=JSON.stringify(JSON.parse(documents['runtime.runs']).filter(run=>!ids.includes(run.projectId)));
       atomic(file,documents);
     }
-  }
 }
 function managedRoots(snapshot) {
   return [...new Set([snapshot.project?.workspacePath,...Object.values(snapshot.runtimeConnections??{}).map(connection=>connection.projectPath)].filter(root=>typeof root==='string'&&path.isAbsolute(root)))];
@@ -219,16 +239,16 @@ function cleanManagedCopies(records,{validateOnly=false}={}) {
     if(existsSync(target)){assertRealTree(target);if(!validateOnly)rmSync(target,{recursive:true,force:true});}
   }
 }
-function backupWitness(directory, ids, records=[]) {
-  const check=new DatabaseSync(path.join(directory,'workspace.sqlite'),{readOnly:true});
+function backupWitness(directory, ids, records=[], keys) {
+  const check=openWorkspace(path.join(directory,'workspace.sqlite'),keys,{readOnly:true});
   try {
     const library=readStoredProjectLibrary(check), projects=Object.fromEntries(Object.entries(library?.projects??{}).filter(([id])=>!ids.includes(id)));
-    const rawDocuments=check.prepare('SELECT key,value FROM documents ORDER BY key').all(),raw=Object.fromEntries(rawDocuments.map(row=>[row.key,row.value]));
+    const rawDocuments=check.prepare('SELECT key,value FROM readable_documents ORDER BY key').all(),raw=Object.fromEntries(rawDocuments.map(row=>[row.key,row.value]));
     const remove=new Set(removableProjectConnections({library,runs:JSON.parse(raw['runtime.runs']??'[]'),profiles:JSON.parse(raw['quandeck.configured-agents.v1']??'[]'),connections:JSON.parse(raw['runtime.connections']??'[]'),projectIds:ids,candidates:records.flatMap(record=>record.connectionIds??[]),preserve:records.flatMap(record=>record.preservedRuns??[]).filter(run=>!ids.includes(run.projectId)).map(run=>run.connectionId)}));
     const removedExperienceKeys=new Set(ownedExperienceKeys(ids));
     const retained = retainedWorkbench(raw[knowledgeKey], raw[activityReviewKey], ids, library?.projects, raw[reminderKey]);
     const documents=rawDocuments.filter(row=>row.key!==PROJECTS_KEY && !removedExperienceKeys.has(row.key)).map(row=>row.key===reminderKey ? {...row,value:retained.reminders} : row.key===activityReviewKey ? {...row,value:retained.activity} : row.key===threadsKey ? {...row,value:removeProjectThreads(row.value,ids)} : row.key===knowledgeKey ? {...row,value:retained.knowledge} : row.key==='runtime.connections'?{...row,value:JSON.stringify(JSON.parse(row.value).filter(connection=>!remove.has(connection.connectionId)))}:row.key==='runtime.runs'?{...row,value:JSON.stringify(JSON.parse(row.value).filter(run=>!ids.includes(run.projectId)))}:row);
-    const facts=check.prepare('SELECT project,collection,id,payload,sha256 FROM immutable_facts ORDER BY project,collection,id').all().filter(row=>!ids.includes(row.project));
+    const facts=check.prepare('SELECT project,collection,id,payload,sha256 FROM readable_immutable_facts ORDER BY project,collection,id').all().filter(row=>!ids.includes(row.project));
     return hash({library:library?{...library,projects,activeProjectId:null}:null,documents,facts});
   } finally {check.close();}
 }
@@ -242,16 +262,16 @@ function validateBackupFiles(backup, manifest) {
     if(copy.size!==entry.size||copy.sha256!==entry.sha256)throw Error('备份完整性检查失败，未重新签名：'+entry.path);
   }
 }
-function validateErasureBackups(control,ids,records=[]) {
+function validateErasureBackups(control,ids,records=[],keys) {
   for(const backup of readJSON(control.backups,[])) {
     if(!existsSync(backup.directory)||backup.projectIds&&!backup.projectIds.some(id=>ids.includes(id)))continue;
     const file=path.join(backup.directory,'manifest.json'),bytes=readFileSync(file);
     if(![backup.manifestHash,backup.pendingManifestHash].includes(hash(bytes)))throw Error('备份已变化，未删除项目');
     assertRealTree(backup.directory);validateBackupFiles(backup,JSON.parse(bytes));
-    if(backup.scrubWitness && backupWitness(backup.directory,backup.scrubPendingIds,backup.scrubRecords??records)!==backup.scrubWitness)throw Error('备份中的其他项目已变化，未删除项目');
+    if(backup.scrubWitness && backupWitness(backup.directory,backup.scrubPendingIds,backup.scrubRecords??records,keys)!==backup.scrubWitness)throw Error('备份中的其他项目已变化，未删除项目');
   }
 }
-function scrubBackups(control, erased) {
+function scrubBackups(control, erased, keys) {
   let backups=readJSON(control.backups,[]);
   const ids=erased.map(item=>item.projectId);
   for(let index=0;index<backups.length;index++) {
@@ -264,18 +284,20 @@ function scrubBackups(control, erased) {
     if(erased.some(item=>item.scope!=='project' && (!backup.projectIds || backup.projectIds.includes(item.projectId)))) { rmSync(backup.directory,{recursive:true});backups.splice(index--,1);continue; }
     const manifest=JSON.parse(bytes);assertRealTree(backup.directory);
     validateBackupFiles(backup,manifest);
+    checkManifest(manifest,keys?.get(manifest.keyId));
     const selected=backup.scrubPendingIds??ids;
     const scrubRecords=backup.scrubRecords??erased;
-    const witness=backupWitness(backup.directory,selected,scrubRecords);
+    const witness=backupWitness(backup.directory,selected,scrubRecords,keys);
     if(backup.scrubWitness && backup.scrubWitness!==witness)throw Error('备份中的其他项目已变化，未覆盖或重新签名');
     backup.scrubPendingIds=selected;backup.scrubWitness=witness;backup.scrubRecords=scrubRecords;atomic(control.backups,backups);
-    scrubDirectory(backup.directory,selected,scrubRecords);
-    if(backupWitness(backup.directory,selected,scrubRecords)!==witness)throw Error('备份清理影响了其他项目，停止提交');
+    scrubDirectory(backup.directory,selected,scrubRecords,keys);
+    if(backupWitness(backup.directory,selected,scrubRecords,keys)!==witness)throw Error('备份清理影响了其他项目，停止提交');
     manifest.files=manifest.files.filter(entry=>existsSync(path.join(backup.directory,entry.path))).map(entry=>{
       if(path.isAbsolute(entry.path)||entry.path.split(/[\\/]/).some(part=>part==='..'))throw Error('备份文件路径无效');
       return {...entry,...fingerprintFile(path.join(backup.directory,entry.path))};
     });
-    const rewritten=JSON.stringify(manifest,null,2)+'\n';
+    if (manifest.keyId && !keys?.has(manifest.keyId)) throw Error('缺少此备份的恢复密钥，不能更新清单');
+    const rewritten=JSON.stringify(signManifest(manifest,keys?.get(manifest.keyId)),null,2)+'\n';
     // Either hash is authorized while the manifest replacement is in flight.
     // Replaying after a crash re-scrubs the SQLite transaction idempotently.
     backup.pendingManifestHash=hash(rewritten);atomic(control.backups,backups);
@@ -286,7 +308,7 @@ function scrubBackups(control, erased) {
   atomic(control.backups,backups);
 }
 /** Called before opening the live database. A journal makes every rename restartable. */
-export function recoverWorkspaceMaintenance(directory) {
+export function recoverWorkspaceMaintenance(directory, keys) {
   const control = controlFiles(directory), journal = readJSON(control.restore, null);
   if (journal) {
     const prefix = path.resolve(directory) + '.restore-';
@@ -304,14 +326,28 @@ export function recoverWorkspaceMaintenance(directory) {
   const erased = readJSON(control.erasures, { schema: 1, projects: [] }).projects;
   if (!erased.length) return;
   const ids = erased.map(x => x.projectId);
-  if (existsSync(directory)) scrubDirectory(directory, ids,erased);
+  if (existsSync(directory)) scrubDirectory(directory, ids,erased,keys);
   const previous = directory + '.before-restore';
-  if (existsSync(previous)) scrubDirectory(previous, ids,erased);
+  if (existsSync(previous)) scrubDirectory(previous, ids,erased,keys);
   cleanManagedCopies(erased);
-  scrubBackups(control,erased);
+  scrubBackups(control,erased,keys);
   if(erased.some(record=>record.managedRoots?.length))atomic(control.erasures,{schema:1,projects:erased.map(({managedRoots,...record})=>record)});
 }
-export function createStorageMaintenance(directory, db, getLibrary, collectFacts) {
+// Read the key identifier from the manifest. SQLite should only open a
+// verified private copy, never the selected external database directly.
+export function readBackupManifest(source) {
+  const index = path.join(source,'manifest.json');
+  if (!lstatSync(source,{throwIfNoEntry:false})?.isDirectory()) throw Error('备份清单无效，请选择含 manifest.json 的 QuanDeck 备份目录。');
+  const info = lstatSync(index,{throwIfNoEntry:false});
+  if (!info?.isFile() || info.size > 64 * 1024 * 1024) throw Error('备份清单无效，请选择含 manifest.json 的 QuanDeck 备份目录。');
+  let manifest;
+  try { manifest = readJSON(index,null); }
+  catch { throw Error('备份清单无法读取，请检查文件和读取权限。'); }
+  if (manifest?.schema !== 1 || !Array.isArray(manifest.files) || !manifest.files.some(x => x?.path === 'workspace.sqlite')) throw Error('备份清单无效');
+  return manifest;
+}
+
+export function createStorageMaintenance(directory, db, getLibrary, collectFacts, keys) {
   const control = controlFiles(directory), previews = new Map();
   const erasedIds = () => new Set(readJSON(control.erasures, { schema: 1, projects: [] }).projects.map(x => x.projectId));
   const validateErase = ({ token, confirmation } = {}) => {
@@ -354,16 +390,16 @@ export function createStorageMaintenance(directory, db, getLibrary, collectFacts
       const plan = validateErase({ token, confirmation });
       const ledger = readJSON(control.erasures, { schema: 1, projects: [] });
       const originals=getLibrary().projects;
-      if(plan.scope==='project')validateErasureBackups(control,plan.affectedProjectIds);
+      if(plan.scope==='project')validateErasureBackups(control,plan.affectedProjectIds,[],keys);
       cleanManagedCopies(plan.affectedProjectIds.map(projectId=>({projectId,managedRoots:managedRoots(originals[projectId])})),{validateOnly:true});
       for (const projectId of plan.affectedProjectIds) if (!ledger.projects.some(x => x.projectId === projectId)) ledger.projects.push({ projectId, erasedAt: new Date().toISOString(), receiptId: randomUUID(), scope:plan.scope, managedRoots:managedRoots(originals[projectId]), connectionIds:[...connectionIdsIn(originals[projectId])], preservedRuns:plan.preservedRuns });
       // Tombstone first; a crash at every later step will replay this erasure on startup.
       atomic(control.erasures, ledger);
       eraseDatabase(db, plan.affectedProjectIds,ledger.projects);
       for (const id of plan.affectedProjectIds) for (const category of ['attachments', 'projections']) rmSync(path.join(directory, category, id), { recursive: true, force: true });
-      scrubMigrationCopies(directory,plan.affectedProjectIds,ledger.projects);
+      scrubMigrationCopies(directory,plan.affectedProjectIds,ledger.projects,keys);
       cleanManagedCopies(ledger.projects);
-      scrubBackups(control,ledger.projects);
+      scrubBackups(control,ledger.projects,keys);
       ledger.projects=ledger.projects.map(({managedRoots,...record})=>record);atomic(control.erasures,ledger);previews.delete(token);
       return { erasedProjectIds: plan.affectedProjectIds, restartRequired: plan.scope!=='project', externalCopies: '无法清除用户自行复制、云盘或 Agent 自身保存的副本。' };
     },
@@ -377,13 +413,9 @@ export function createStorageMaintenance(directory, db, getLibrary, collectFacts
       };
       checkSlot();
       source = path.resolve(source);
-      const index = path.join(source, 'manifest.json');
-      // A mistaken selection (e.g. Home) must not walk the user's entire tree.
-      if (!lstatSync(source, {throwIfNoEntry:false})?.isDirectory() || !lstatSync(index, {throwIfNoEntry:false})?.isFile()) throw Error('备份清单无效，请选择含 manifest.json 的 QuanDeck 备份目录。');
-      let manifest;
-      try { manifest = readJSON(index, null); }
-      catch { throw Error('备份清单无法读取，请检查文件和读取权限。'); }
-      if (manifest?.schema !== 1 || !Array.isArray(manifest.files) || !manifest.files.some(x => x?.path === 'workspace.sqlite')) throw Error('备份清单无效');
+      const manifest = readBackupManifest(source);
+      try { checkManifest(manifest,keys?.get(manifest.keyId)); }
+      catch { throw Error('备份完整性检查失败：密钥不匹配或清单已更改。'); }
       assertRealTree(source);
       const stage = directory + '.restore-' + randomUUID();
       try {
@@ -397,24 +429,26 @@ export function createStorageMaintenance(directory, db, getLibrary, collectFacts
           const verified = fingerprintFile(target);
           if (verified.size !== file.size || verified.sha256 !== file.sha256) throw new Error('备份完整性检查失败：' + file.path);
         }
-        const check = new DatabaseSync(path.join(stage, 'workspace.sqlite'));
+        const check = openWorkspace(path.join(stage, 'workspace.sqlite'),keys);
         try {
-          if (check.prepare('PRAGMA quick_check').get().quick_check !== 'ok' || check.prepare('PRAGMA user_version').get().user_version > 3) throw new Error('备份数据库不可用');
-          const row = check.prepare('SELECT value FROM documents WHERE key=?').get(PROJECTS_KEY);
+          if (check.prepare('PRAGMA quick_check').get().quick_check !== 'ok' || check.prepare('PRAGMA user_version').get().user_version > 4) throw new Error('备份数据库不可用');
+          checkManifest(manifest,activeMaster(check));
+          verifyDatabase(check);
+          const row = check.prepare('SELECT value FROM readable_documents WHERE key=?').get(PROJECTS_KEY);
           if (row) {
             const library = readStoredProjectLibrary(check); if (library.schema !== 1 || !library.projects || !Array.isArray(library.agents)) throw new Error('备份项目数据无效');
             const expected = collectFacts?.(library);
             if (expected) {
-              const rows = check.prepare('SELECT * FROM immutable_facts').all();
+              const rows = check.prepare('SELECT * FROM readable_immutable_facts').all();
               if (rows.length !== expected.size || rows.some(f => expected.get(JSON.stringify([f.project, f.collection, f.id]))?.payload !== f.payload || hash(f.payload) !== f.sha256)) throw new Error('备份事实索引与项目记录不一致');
             }
           }
           if (check.prepare("SELECT 1 FROM sqlite_master WHERE type='table' AND name='outbox'").get()) check.exec("UPDATE outbox SET state='unknown', owner=NULL, lease_until=0 WHERE state='delivering'");
           // Restored work never resumes automatically. Tool side effects must be reconciled.
-          const runs = check.prepare("SELECT value FROM documents WHERE key='runtime.runs'").get();
-          if (runs) check.prepare("UPDATE documents SET value=? WHERE key='runtime.runs'").run(JSON.stringify(JSON.parse(runs.value).map(run => ['done','completed','failed','cancelled','stopped'].includes(run.status) ? run : { ...run, status: 'paused', restoreReconciliationRequired: true })));
+          const runs = check.prepare("SELECT value FROM readable_documents WHERE key='runtime.runs'").get();
+          if (runs) check.prepare("UPDATE documents SET value=qd_seal(?,'documents.value',key) WHERE key='runtime.runs'").run(JSON.stringify(JSON.parse(runs.value).map(run => ['done','completed','failed','cancelled','stopped'].includes(run.status) ? run : { ...run, status: 'paused', restoreReconciliationRequired: true })));
         } finally { check.close(); }
-        const ids = [...erasedIds()]; if (ids.length) scrubDirectory(stage, ids,readJSON(control.erasures,{projects:[]}).projects);
+        const ids = [...erasedIds()]; if (ids.length) scrubDirectory(stage, ids,readJSON(control.erasures,{projects:[]}).projects,keys);
         let state = 'ready';
         const discard = () => {
           if (state !== 'ready') return;
@@ -440,17 +474,18 @@ export function createStorageMaintenance(directory, db, getLibrary, collectFacts
 
 /** Internal projection delivery: reconcile interrupted file writes before retrying. */
 export function createDurableOutbox(db, { clock = Date.now } = {}) {
+  installViews(db);
   db.exec(`CREATE TABLE IF NOT EXISTS outbox (id TEXT PRIMARY KEY, project TEXT NOT NULL, kind TEXT NOT NULL, payload TEXT NOT NULL, fingerprint TEXT NOT NULL, state TEXT NOT NULL, epoch INTEGER NOT NULL DEFAULT 0, owner TEXT, lease_until INTEGER NOT NULL DEFAULT 0, attempts INTEGER NOT NULL DEFAULT 0, receipt TEXT, error TEXT);`);
-  const read = id => { const row = db.prepare('SELECT * FROM outbox WHERE id=?').get(id); return row ? { ...row, payload: JSON.parse(row.payload), receipt: row.receipt ? JSON.parse(row.receipt) : null } : null; };
+  const read = id => { const row = db.prepare('SELECT * FROM readable_outbox WHERE id=?').get(id); return row ? { ...row, payload: JSON.parse(row.payload), receipt: row.receipt ? JSON.parse(row.receipt) : null } : null; };
   return {
     read,
-    list: () => db.prepare('SELECT * FROM outbox ORDER BY rowid').all().map(x => read(x.id)),
+    list: () => db.prepare('SELECT id FROM outbox ORDER BY rowid').all().map(x => read(x.id)),
     pending: kind => db.prepare("SELECT id FROM outbox WHERE kind=? AND state != 'done' ORDER BY rowid").all(kind).map(x => read(x.id)),
     enqueue({ id, projectId, kind, payload }) {
       if (!safe(id) || !safe(projectId) || typeof kind !== 'string' || kind.length > 100) throw new Error('投递请求无效');
       const fingerprint = hash({ projectId, kind, payload }), prior = read(id);
       if (prior) { if (prior.fingerprint !== fingerprint) throw new Error('幂等键已用于其他内容'); return prior; }
-      db.prepare("INSERT INTO outbox(id,project,kind,payload,fingerprint,state) VALUES(?,?,?,?,?,'pending')").run(id, projectId, kind, JSON.stringify(payload), fingerprint);
+      db.prepare("INSERT INTO outbox(id,project,kind,payload,fingerprint,state) VALUES(?,?,?,?,?,'pending')").run(id, projectId, kind, protectedField(db,JSON.stringify(payload),'outbox.payload',id,projectId,kind), fingerprint);
       // These are rebuildable views, not business facts or external effects. Keep
       // only the newest queued view; never discard a claimed/uncertain delivery.
       if (kind === 'project.projection') db.prepare("DELETE FROM outbox WHERE project=? AND kind='project.projection' AND id!=? AND state IN ('pending','done')").run(projectId, id);
@@ -474,8 +509,8 @@ export function createDurableOutbox(db, { clock = Date.now } = {}) {
           else if (observed?.state !== 'not_found' || adapter.idempotent !== true) throw new Error('文件投递结果仍未知，需要核对');
         }
         if (result === undefined) { fence(); await fault?.('before_execute'); result = await adapter.execute(item, { epoch, fence, idempotencyKey: item.id }); await fault?.('after_execute'); fence(); }
-        db.prepare("UPDATE outbox SET state='done',receipt=?,error=NULL,owner=NULL,lease_until=0 WHERE id=? AND epoch=? AND owner=?").run(JSON.stringify(result ?? null), id, epoch, owner);
-      } catch (error) { db.prepare("UPDATE outbox SET state='unknown',error=?,owner=NULL,lease_until=0 WHERE id=? AND epoch=? AND owner=?").run(String(error.message).slice(0, 2000), id, epoch, owner); }
+        db.prepare("UPDATE outbox SET state='done',receipt=qd_seal(?,'outbox.receipt',id,project,kind),error=NULL,owner=NULL,lease_until=0 WHERE id=? AND epoch=? AND owner=?").run(JSON.stringify(result ?? null), id, epoch, owner);
+      } catch (error) { db.prepare("UPDATE outbox SET state='unknown',error=qd_seal(?,'outbox.error',id,project,kind),owner=NULL,lease_until=0 WHERE id=? AND epoch=? AND owner=?").run(String(error.message).slice(0, 2000), id, epoch, owner); }
       return read(id);
     },
   };
@@ -486,10 +521,10 @@ export function createDurableOutbox(db, { clock = Date.now } = {}) {
 const memoryWriter = 4;
 export function refreshLegacyProjectViews(db) {
   db.prepare(`UPDATE outbox SET state='pending',receipt=NULL
-    WHERE kind='project.projection' AND state='done' AND owner IS NULL
+    WHERE id IN (SELECT id FROM readable_outbox WHERE kind='project.projection' AND state='done' AND owner IS NULL
       AND json_valid(receipt) AND json_extract(receipt,'$.projectionSchema')='quandeck.project-memory.v1'
       AND coalesce(json_extract(receipt,'$.writerRevision'),1) < ?
-      AND EXISTS(SELECT 1 FROM project_documents p WHERE p.project=outbox.project)`).run(memoryWriter);
+      AND EXISTS(SELECT 1 FROM project_documents p WHERE p.project=readable_outbox.project))`).run(memoryWriter);
 }
 
 export function prepareProjectionFiles(exported) {
@@ -519,10 +554,15 @@ export function projectionAdapter(directory, readSnapshot, exportSnapshot) {
 export function preparedProjectionAdapter(store, item, result) {
   const current = candidate => result && candidate.project === item.project && candidate.payload.hash === result.hash &&
     store.projectRevision(candidate.project) === result.revision;
-  return projectionPublisher(store.directory, current, () => result.prepared);
+  return projectionPublisher(store.directory, current, () => result.prepared,store.projectionKey);
 }
 
-function projectionPublisher(directory, current, prepare) {
+function projectionPublisher(directory, current, prepare, key) {
+  const scope = file => path.relative(directory,file).split(path.sep);
+  const storeBody = (file,body) => key ? seal(key,scope(file),Buffer.from(body)) : body;
+  const readBody = file => key ? unseal(key,scope(file),readFileSync(file)) : readFileSync(file);
+  const readIndex = file => existsSync(file) ? JSON.parse(readBody(file).toString('utf8')) : null;
+  const writeIndex = (file,value) => atomic(file,storeBody(file,JSON.stringify(value,null,2)));
   const defaultFiles = ['project-memory.md', 'ledger.md', 'blackboard.md', 'project-memory.json'];
   const paths = item => {
     if (!safe(item.project) || !/^[a-f0-9]{64}$/.test(item.payload.hash)) throw new Error('投影标识无效');
@@ -530,20 +570,20 @@ function projectionPublisher(directory, current, prepare) {
   };
   const validReceipt = (generation, contentHash, files) => {
     try {
-      const receipt = readJSON(path.join(generation, 'receipt.json'), null);
+      const receipt = readIndex(path.join(generation, 'receipt.json'));
       if (receipt?.writerRevision !== memoryWriter || receipt.projectionSchema !== 'quandeck.project-memory.v1' || receipt.identity !== 'business-content-v1' ||
           receipt.contentHash !== contentHash || receipt.generation !== generation || receipt.projectId !== path.basename(path.dirname(generation)) ||
           !Array.isArray(receipt.files) || receipt.files.length !== defaultFiles.length ||
           defaultFiles.some(name => !receipt.files.includes(name)) || existsSync(path.join(generation, 'export.json'))) return null;
       for (const name of defaultFiles) if (!existsSync(path.join(generation, name)) ||
-          hash(readFileSync(path.join(generation, name))) !== hash(files[name]) || receipt.hashes?.[name] !== hash(files[name])) return null;
+          hash(readBody(path.join(generation, name))) !== hash(files[name]) || receipt.hashes?.[name] !== hash(files[name])) return null;
       return receipt;
     } catch { return null; }
   };
   const publish = (item, root, receipt, fence) => {
     fence(); if (!current(item)) throw new Error('项目已删除或投影来源已变化');
-    let prior; try { prior = readJSON(path.join(root, 'current.json'), null); } catch { /* repair a damaged derived pointer */ }
-    if (JSON.stringify(prior) !== JSON.stringify(receipt)) atomic(path.join(root, 'current.json'), receipt);
+    let prior; try { prior = readIndex(path.join(root, 'current.json')); } catch { /* repair a damaged derived pointer */ }
+    if (JSON.stringify(prior) !== JSON.stringify(receipt)) writeIndex(path.join(root, 'current.json'), receipt);
   };
   return {
     idempotent: true,
@@ -568,13 +608,13 @@ function projectionPublisher(directory, current, prepare) {
       const prior = validReceipt(generation, contentHash, files);
       if (prior) { publish(item, root, prior, fence); return prior; }
       mkdirSync(generation, { recursive: true, mode: 0o700 });
-      for (const [name, body] of Object.entries(files)) atomic(path.join(generation, name), body);
+      for (const [name, body] of Object.entries(files)) atomic(path.join(generation, name), storeBody(path.join(generation,name),body));
       const receipt = { projectionSchema: 'quandeck.project-memory.v1', writerRevision: memoryWriter, identity: 'business-content-v1', contentHash,
         sourceHash: item.payload.hash, projectId: item.project, generation, generatedAt: new Date().toISOString(),
         files: Object.keys(files), hashes: Object.fromEntries(Object.entries(files).map(([name, body]) => [name, hash(body)])) };
       // Old generated audit exports are rebuildable diagnostics, never the default memory entry.
       rmSync(path.join(generation, 'export.json'), { force: true });
-      atomic(path.join(generation, 'receipt.json'), receipt); publish(item, root, receipt, fence);
+      writeIndex(path.join(generation, 'receipt.json'), receipt); publish(item, root, receipt, fence);
       // Keep current + one previous view for readers already holding the old path.
       // Legacy audit exports are generated data and are removed on first rebuild.
       const recent = readdirSync(root).filter(name => /^[a-f0-9]{64}$/.test(name) && name !== contentHash);

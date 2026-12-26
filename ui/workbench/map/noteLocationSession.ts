@@ -1,3 +1,4 @@
+import { sessionValues } from '../../../src/integration/protectedStorage';
 import { noteMarkdownSections } from '../../../src/data/maps/noteMarkdownSections';
 import { bodyMapLinks, parseItinerary, linkedPlace, type ReadingLocation, type ReadingPlace } from '../../../src/data/maps/readingPlace';
 
@@ -6,12 +7,12 @@ function stopKey(place: ReadingPlace) { return JSON.stringify([place.label,place
 export function rememberReadingLocation(noteId: string, location: ReadingLocation) {
   if (!location.place) return;
   try {
-    sessionStorage.setItem(recentPlacePrefix+noteId, JSON.stringify({id: location.itinerary?.id, stop: stopKey(location.place), url: location.place.url}));
+    sessionValues.setItem(recentPlacePrefix+noteId, JSON.stringify({id: location.itinerary?.id, stop: stopKey(location.place), url: location.place.url}));
   } catch { /* The Markdown still carries the complete itinerary when storage is unavailable. */ }
 }
 export function preferredReadingLocation(noteId: string, body: string): ReadingLocation {
   let recent: {id?:string;stop?:string;url?:string} | undefined;
-  try { recent = JSON.parse(sessionStorage.getItem(recentPlacePrefix+noteId) ?? 'null'); } catch { /* Start at the first place. */ }
+  try { recent = JSON.parse(sessionValues.getItem(recentPlacePrefix+noteId) ?? 'null'); } catch { /* Start at the first place. */ }
   let first: ReadingLocation | undefined;
   const prose=body.includes('quandeck-route') ? Array.from(noteMarkdownSections(body)).filter(section=>section.kind==='text').map(section=>section.text).join('\n') : body;
   for (const {url:raw,label} of bodyMapLinks(prose)) {

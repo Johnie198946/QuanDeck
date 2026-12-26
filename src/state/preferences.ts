@@ -1,3 +1,4 @@
+import { localValues } from '../integration/protectedStorage';
 import { useEffect, useState } from 'react';
 import { desktopHost } from '../integration/desktop';
 import { commitPreference } from '../integration/preferenceStorage';
@@ -6,7 +7,7 @@ export type LogDensity = 'brief'|'standard'|'detailed';
 export interface Preferences { pinnedOutcomes?:string[]; name: string; compact: boolean; reduceMotion: boolean; logDensity: LogDensity; notifications: boolean; avatar?: string; alertImportant?: boolean; alertExceptions?: boolean; alertStalled?: boolean }
 const defaults: Preferences = { name: '我的工作台', compact: false, reduceMotion: false, logDensity:'brief', notifications:true };
 export function readPreferences(): Preferences {
-  try { const value={ ...defaults, ...JSON.parse(localStorage.getItem(key) || '{}') };if (typeof value.name !== 'string' || !value.name.trim()) value.name = defaults.name;
+  try { const value={ ...defaults, ...JSON.parse(localValues.getItem(key) || '{}') };if (typeof value.name !== 'string' || !value.name.trim()) value.name = defaults.name;
     for (const k of ['compact','reduceMotion','notifications','alertImportant','alertExceptions','alertStalled'] as const) {
       if (typeof value[k] !== 'boolean') value[k] = defaults[k];
     }
@@ -15,7 +16,7 @@ export function readPreferences(): Preferences {
 /** Confirm a reviewed change against the latest settings, including across desktop windows. */
 export async function saveReviewedPreferences(patch:Partial<Preferences>, expected:Partial<Preferences>){
   const apply=async()=>{
-    const raw=localStorage.getItem(key)??'{}', current=readPreferences();
+    const raw=localValues.getItem(key)??'{}', current=readPreferences();
     const conflict=()=>Error('设置已在别处更新，请重新核对。');
     for(const k of Object.keys(expected) as (keyof Preferences)[]){
       if(JSON.stringify(current[k])!==JSON.stringify(expected[k]))throw conflict();
@@ -41,7 +42,7 @@ export function usePreferences() {
   }, [preferences]);
   function update(patch: Partial<Preferences>) {
     const next = { ...readPreferences(), ...patch };
-    localStorage.setItem(key, JSON.stringify(next));
+    localValues.setItem(key, JSON.stringify(next));
     void desktopHost()?.savePreference(key, JSON.stringify(next)).catch(error => window.dispatchEvent(new CustomEvent('quandeck:storage-error', { detail: error instanceof Error ? error.message : '设置未保存到本地文件' })));
     setPreferences(next);
     window.dispatchEvent(new Event('quandeck:preferences'));

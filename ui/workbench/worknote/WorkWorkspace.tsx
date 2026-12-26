@@ -1,3 +1,4 @@
+import { sessionValues } from '../../../src/integration/protectedStorage';
 import { effectsReduced } from '../../../src/components/ui/useReducedEffects';
 import {currentProduction} from '../../../src/data/workProduction';
 import {ProductionBar} from './ProductionBar';
@@ -46,7 +47,7 @@ import './worknote.css';
 type Tools={backLabel?:string;openNote:(id:string)=>void;progressId?:string;openTask?:(project:string,task:string)=>void;note:KnowledgeNote;back:()=>void;formatting:FormatSource;notes:KnowledgeNote[]};
 
 function draftFor(key:string):ChatDraft{
- try{const d=JSON.parse(sessionStorage.getItem(key)||'null');if(typeof d?.text==='string'&&(d.channel===undefined||isChannel(d.channel)))return d}catch{/* Private session. */}
+ try{const d=JSON.parse(sessionValues.getItem(key)||'null');if(typeof d?.text==='string'&&(d.channel===undefined||isChannel(d.channel)))return d}catch{/* Private session. */}
  return {text:''};
 }
 export function WorkWorkspace({note,notes,openNote,back,backLabel,formatting,progressId,openTask}:Tools){
@@ -89,7 +90,7 @@ export function WorkWorkspace({note,notes,openNote,back,backLabel,formatting,pro
  const alert=(e:unknown)=>toast(message(e),'error');
  function update(d:ChatDraft){
    write(d);
-   try{if(d.text||d.action||d.channel||d.direct||d.quote||d.remarks?.length)sessionStorage.setItem(key,JSON.stringify(d));else sessionStorage.removeItem(key)}catch{/* Keep editing in memory. */}
+   try{if(d.text||d.action||d.channel||d.direct||d.quote||d.remarks?.length)sessionValues.setItem(key,JSON.stringify(d));else sessionStorage.removeItem(key)}catch{/* Keep editing in memory. */}
  }
  const close=()=>modal(undefined);
  function organize(){

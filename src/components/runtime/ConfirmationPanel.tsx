@@ -1,3 +1,4 @@
+import { localValues } from '../../integration/protectedStorage';
 import { useEffect, useState } from 'react';
 import { confirmationMessage, newConfirmationDraft, type ConfirmationDraft, type DiscussionResponse } from '../../data/discussionPresentation';
 import { Icon } from '../ui/Icon';
@@ -8,13 +9,13 @@ export function ConfirmationPanel({ runId, messageId, value, disabled, onSend }:
   const key = `quandeck.confirmation-draft.v1:${runId}:${messageId}`;
   const [draft, setDraft] = useState<ConfirmationDraft>(() => {
     try {
-      const stored = JSON.parse(localStorage.getItem(key) || 'null');
+      const stored = JSON.parse(localValues.getItem(key) || 'null');
       if (stored && Array.isArray(stored.selected) && stored.selected.every((v: unknown) => Number.isInteger(v)) && Array.isArray(stored.proposals) && stored.proposals.length === value.proposals.length && stored.proposals.every((v: unknown) => typeof v === 'string') && Array.isArray(stored.answers) && stored.answers.length === value.questions.length && stored.answers.every((v: unknown) => typeof v === 'string') && typeof stored.extra === 'string') return stored;
     } catch { /* A missing/invalid draft cannot pre-confirm anything. */ }
     return newConfirmationDraft(value);
   });
   const [storageError, setStorageError] = useState(false);
-  useEffect(() => { try { localStorage.setItem(key, JSON.stringify(draft)); setStorageError(false); } catch { setStorageError(true); } }, [key, draft]);
+  useEffect(() => { try { localValues.setItem(key, JSON.stringify(draft)); setStorageError(false); } catch { setStorageError(true); } }, [key, draft]);
   const message = confirmationMessage(value, draft);
   const confirmedInformation = [...new Set(draft.selected)].filter(i => Number.isInteger(i) && i >= 0 && i < value.proposals.length).map(i => draft.proposals[i]?.trim()).filter(Boolean);
   value.questions.forEach((question, i) => { if (draft.answers[i]?.trim()) confirmedInformation.push(`${question}：${draft.answers[i].trim()}`); });

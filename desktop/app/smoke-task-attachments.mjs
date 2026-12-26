@@ -5,7 +5,7 @@ import { prepareTaskFiles } from './task-attachments.mjs';
 import { createLocalStore } from './local-store.mjs';
 
 /** Real preload IPC upload and SQLite metadata, isolated installer user data only. */
-export async function checkTaskAttachments(core, store, webContents) {
+export async function checkTaskAttachments(core, store, webContents, keys) {
   const require = (value, message) => { if (!value) throw new Error('Task attachment smoke: ' + message); };
   const wait = async predicate => {
     for (let attempt = 0; attempt < 100; attempt++) { if (await predicate()) return; await new Promise(resolve => setTimeout(resolve, 100)); }
@@ -28,7 +28,9 @@ export async function checkTaskAttachments(core, store, webContents) {
   await wait(() => webContents.executeJavaScript(`document.body.innerText.includes('核对任务资料')`));
   await webContents.executeJavaScript(`Array.from(document.querySelectorAll('button')).find(button => button.textContent.trim() === '附件 1')?.click()`);
   await wait(() => webContents.executeJavaScript(`document.querySelector('dialog[open] .qd-task-attachment-download')?.textContent.includes('任务资料.txt')`));
-  const reopened = createLocalStore(store.directory);
+  const atRest = await readFile(store.attachmentFilePath(id, uploaded.id));
+  require(!atRest.includes('installer attachment bytes'), 'attachment encrypted on disk');
+  const reopened = createLocalStore(store.directory, keys);
   try {
     require(reopened.read('quandeck.projects.v1').projects[id].tasks[created.taskId].attachments[0].id === uploaded.id, 'SQLite reopened metadata');
     require((await reopened.attachment(id, uploaded.id)).toString() === 'installer attachment bytes', 'reopened attachment bytes');

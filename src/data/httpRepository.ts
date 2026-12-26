@@ -1,3 +1,4 @@
+import {serviceUrl} from '../integration/serviceUrl';
 import {HTTP_COMMANDS} from './commands';
 import type { WorkdeckDataSource } from "./repository";
 import type { Snapshot } from "./types";
@@ -7,7 +8,7 @@ export interface CommandEnvelope<T = unknown> { result: T; revision: number; sna
 
 /** Same business interface as the sample store. The backend owns state and acknowledgements. */
 export function createHttpDataSource(baseUrl: string): WorkdeckDataSource & { navigateToDate(date: string): Promise<void> } {
-  const base = baseUrl.replace(/\/$/, "");
+  const base = serviceUrl(baseUrl);
   const listeners = new Set<(snapshot: Snapshot) => void>();
   let revision = -1;
   let current: Snapshot | null = null;
@@ -34,7 +35,7 @@ export function createHttpDataSource(baseUrl: string): WorkdeckDataSource & { na
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), 15000);
     try {
-      const response = await fetch(`${base}/v1/${path}`, { credentials: "include", ...init, signal: controller.signal });
+      const response = await fetch(`${base}/v1/${path}`, { credentials: "include", ...init, redirect:"error", cache:"no-store", referrerPolicy:"no-referrer", signal: controller.signal });
       if (!response.ok) throw new Error(`工作台服务请求失败（${response.status}）`);
       return await response.json();
     } finally { clearTimeout(timer); }

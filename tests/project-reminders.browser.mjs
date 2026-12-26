@@ -42,8 +42,22 @@ try{
   await button('打开项目：印刷').waitFor();
   assert.equal(await button('打开项目：布展复盘').count(),0);
   const queue=page.getByRole('region',{name:'等我处理'});
-  await button('下一项待处理',queue).click();
-  await button('上一项待处理',queue).click();
+  const next=button('下一项待处理',queue),prev=button('上一项待处理',queue);
+  const checkPreview=async()=>{
+    const title=await queue.getByRole('heading',{level:3}).innerText();
+    assert.match(await queue.innerText(),new RegExp(title+'的验收记录。'));
+    return title;
+  };
+  const first=await checkPreview();
+  assert.ok((await queue.boundingBox()).height<112);
+  await next.click();
+  assert.notEqual(await checkPreview(),first);
+  assert.equal(await next.getAttribute('aria-disabled'),'true');
+  await next.press('ArrowLeft');
+  assert.equal(await checkPreview(),first);
+  assert.equal(await next.evaluate(n=>n.matches(':focus')),true);
+  await next.press('End');await prev.click();
+  assert.equal(await checkPreview(),first);
   assert.match(await page.locator('.qdesk-row').filter({hasText:'展厅准备'}).innerText(),/待验收/);
   await button('打开项目：展厅准备').press('Enter');
   const review=page.getByRole('dialog',{name:'验收成果'});

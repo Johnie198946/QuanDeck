@@ -46,7 +46,7 @@ async function availableName(stem, create) {
 // This registry belongs to this installation. Restoring a project backup must
 // never authorize a path on a different machine. Never adopt an existing folder
 // based on its name alone, even for a deleted or renamed project.
-export function createProjectFolders({userData, downloads, home, readProject}) {
+export function createProjectFolders({userData, downloads, home, readProject, devices}) {
   const config = path.join(userData, 'project-folders-v1.json');
   const defaultRoot = path.join(userData, '项目文件');
   let queue = Promise.resolve();
@@ -57,8 +57,13 @@ export function createProjectFolders({userData, downloads, home, readProject}) {
   }
   async function read() {
     try {
-      const state = JSON.parse(await readFile(config, 'utf8'));
+      const info = await lstat(config);
+      if (!info.isFile() || info.nlink!==1) throw Error(locationError);
+      const raw=await readFile(config);
+      const sealed=raw.subarray(0,4).toString()==='QDF1';
+      const state=JSON.parse(sealed ? await devices.readFolders(raw) : raw.toString('utf8'));
       if (state.version !== 1 || !path.isAbsolute(state.root) || !Array.isArray(state.entries)) throw Error(locationError);
+      if (devices && !sealed) await persist(state);
       return state;
     } catch (e) {
       if (e.code === 'ENOENT') return {version:1, root:defaultRoot, entries:[]};
@@ -67,7 +72,8 @@ export function createProjectFolders({userData, downloads, home, readProject}) {
   }
   async function persist(state) {
     const temporary = config + '.' + randomUUID();
-    await writeFile(temporary, JSON.stringify(state), {flag:'wx', mode:0o600});
+    const json=JSON.stringify(state);
+    await writeFile(temporary, devices ? await devices.protectFolders(json) : json, {flag:'wx', mode:0o600});
     try { await rename(temporary, config); }
     catch (error) { await unlink(temporary).catch(()=>{}); throw error; }
   }

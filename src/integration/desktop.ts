@@ -127,6 +127,9 @@ export interface DesktopHost extends AssistantQuestionBridge, MapBridge {
   toggleFullscreen?(): Promise<void>;
   onWindowState?(listener: (state: DesktopWindowState) => void): () => void;
   platform: string;
+  onlineCommand?(action:import('./online').OnlineAction):Promise<import('./online').OnlineResult>;
+  protectDraft?(operation:'seal'|'open', name:string, value:string):string|null;
+  agentGateway?(route:string, input?:unknown): Promise<unknown>;
   getConnection(): Promise<GatewaySettings>;
   agentSetupDirectory?(): Promise<string>;
   connectWorkBuddy?(): Promise<import("./contracts").ConnectionTest>;
@@ -182,6 +185,7 @@ export interface DesktopHost extends AssistantQuestionBridge, MapBridge {
   clearHttpCache(): Promise<void>;
   cleanInstallers(): Promise<{ removed: string[]; freedBytes: number; skipped?: number }>;
   exportWorkspaceJson?(): Promise<string | null>;
+  backupRecoveryKey?():Promise<boolean>;
   backupWorkspace(): Promise<{ directory: string; files: number } | null>;
 }
 type WorkspaceDestination=import('../data/workspaceQuestion').WorkspaceTarget|import('../data/chat/catalog').ToolCall;

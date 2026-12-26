@@ -1,3 +1,4 @@
+import { sessionValues } from '../../../src/integration/protectedStorage';
 import {asksForCard} from '../../../src/data/sentenceProjection';
 import {prepareConversation} from '../../../src/integration/assistantQuestions';
 import {CardButton,SentenceMaker} from '../../../src/components/knowledge/SentenceMaker';
@@ -46,7 +47,7 @@ const prompts=['想找一条冬天能拍雪景的铁路线','日本，想慢慢�
 type Draft={action?:CaptureAction;direct?:boolean;channel?:ChatChannel;intent:number;text:string;clips:Clip[];work?:Membership};
 function readDraft(key:string):Draft{
   try{
-    const raw=JSON.parse(sessionStorage.getItem(key)||'null');
+    const raw=JSON.parse(sessionValues.getItem(key)||'null');
     if(typeof raw?.text==='string'&&Array.isArray(raw.clips)&&raw.clips.every((m:Clip)=>typeof m?.body==='string'&&typeof m?.title==='string'&&typeof m.url==='string')&&
       (raw.channel===undefined||isChannel(raw.channel))&&
       Number.isInteger(raw.intent)&&raw.intent>=-1&&raw.intent<options.length){
@@ -120,7 +121,7 @@ export function StudioStart({open,dispatch,onNotes,notes,onAgenda}:{open:(id:str
     const next={...draft,...patch};
     update(next);
     try{
-      if(next.text||next.direct||next.clips.length||next.intent!==-1||next.work||next.channel||next.action)sessionStorage.setItem(key,JSON.stringify(next));
+      if(next.text||next.direct||next.clips.length||next.intent!==-1||next.work||next.channel||next.action)sessionValues.setItem(key,JSON.stringify(next));
       else sessionStorage.removeItem(key);
       cache(true);
     }catch{cache(false)}

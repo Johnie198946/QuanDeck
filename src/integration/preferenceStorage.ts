@@ -1,9 +1,10 @@
+import { localValues } from './protectedStorage';
 import { desktopHost } from './desktop';
 
 /** Commit against the reviewed revision, then publish the same bytes to other windows. */
 export async function commitPreference(key: string, expected: string, value: string, empty: string) {
   const host = desktopHost();
-  const current = () => localStorage.getItem(key) ?? empty;
+  const current = () => localValues.getItem(key) ?? empty;
   const conflict = () => Error('设置已在别处更新，请重新核对。');
   if (current() !== expected) throw conflict();
   if (host?.comparePreference) {
@@ -16,7 +17,7 @@ export async function commitPreference(key: string, expected: string, value: str
     // Some hosts publish directly to the shared renderer store.
     if (current() === value) return;
     if (current() !== expected) throw conflict();
-    localStorage.setItem(key, value);
+    localValues.setItem(key, value);
   } catch (error) {
     if (!host) throw error;
     // A quota failure must not leave a previously saved preference out of sync.

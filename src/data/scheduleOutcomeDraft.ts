@@ -1,3 +1,4 @@
+import { localValues } from '../integration/protectedStorage';
 import type { OutputAttachment } from './types';
 
 export type OutcomeDraft = {
@@ -11,7 +12,7 @@ export function outcomeDraftKey(entry: string, mode = 'record') {
 }
 export function readOutcomeDraft(key: string): OutcomeDraft | undefined {
   try {
-    const value = JSON.parse(localStorage.getItem(key) ?? 'null');
+    const value = JSON.parse(localValues.getItem(key) ?? 'null');
     if (value && ['text','url','projectId','purpose'].every(k => typeof value[k] === 'string') &&
         Array.isArray(value.files)) return value;
   } catch { /* The editor can still open when the local cache is unavailable. */ }

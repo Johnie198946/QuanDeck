@@ -1,3 +1,4 @@
+import { localValues } from '../integration/protectedStorage';
 import { dateInZone, instant, timeInZone } from './timeline';
 import type { PlanItem, Snapshot, Task } from './types';
 
@@ -31,7 +32,7 @@ export function noteReminder(noteId:string,todoId:string,dueAt:unknown): AgentRe
 export function historicalNoteReminders() {
   const reminders=new Map<string,AgentReminder>();
   try {
-    const library=JSON.parse(globalThis.localStorage?.getItem('quandeck.personal-knowledge.v1') ?? 'null');
+    const library=JSON.parse(localValues.getItem('quandeck.personal-knowledge.v1') ?? 'null');
     for (const note of Array.isArray(library?.notes) ? library.notes : []) {
       if (!note?.id || !Array.isArray(note.todos) || library.deletedNoteIds?.includes(note.id)) continue;
       for (const todo of note.todos) {

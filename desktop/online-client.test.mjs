@@ -1,0 +1,202 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import path from 'node:path';
+import os from 'node:os';
+import fs from 'node:fs/promises';
+import {randomBytes} from 'node:crypto';
+import {createOnlineClient} from './app/online-client.mjs';
+import {encryptMaterial,openMaterial,maxBytes} from './app/online-materials.mjs';
+import {keyId} from './app/secure-envelope.mjs';
+
+const subject='a'.repeat(64), other='b'.repeat(64);
+const marker='private document / 测试文件 918032';
+const bytes=Buffer.from(marker);
+const project='Sample project';
+const name='demo-report.txt';
+const login={op:'login',phone:'13800000000',code:'000000'};
+const send={op:'upload',projectId:'demo'};
+const response=(body,status=200)=>new Response(JSON.stringify(body),{status,headers:{'Content-Type':'application/json'}});
+const terms={title:'Sample terms',version:'1',sections:[{title:'Terms',clauses:['Test only']}]};
+const token=randomBytes(32).toString('base64url');
+
+test('material encryption binds owner, identity, revision, header and bytes',()=>{
+  const master=randomBytes(32);
+  const sealed=encryptMaterial(master,subject,{name,project,bytes});
+  const second=encryptMaterial(master,subject,{name,project,bytes:Buffer.alloc(bytes.length)},sealed.id);
+  const opened=openMaterial(master,subject,sealed,true);
+  assert.equal(opened.name,name);
+  assert.equal(opened.project,project);
+  assert.deepEqual(opened.bytes,bytes);
+  assert.ok(!JSON.stringify(sealed).includes(name));
+  assert.throws(()=>openMaterial(master,other,sealed,true));
+  assert.throws(()=>openMaterial(randomBytes(32),subject,sealed));
+  for(const change of [{header:second.header},{payload:second.payload},{size:0},{revision:2},{id:'1'.repeat(32)},
+    {payload:sealed.payload+'!'},{keyId:'b'.repeat(32)}]) {
+    assert.throws(()=>openMaterial(master,subject,{...sealed,...change},true));
+  }
+  assert.throws(()=>encryptMaterial(master,subject,{name:'../a.txt',project,bytes}));
+  assert.throws(()=>encryptMaterial(master,subject,{name:'auth.json',project,bytes}));
+});
+
+async function harness(t){
+  const root=await fs.mkdtemp(path.join(os.tmpdir(),'qd-online-'));
+  const settings={
+    root,selected:path.join(root,name),destination:path.join(root,'copy.txt'),requests:[],saved:[],items:[],
+    account:subject,opened:[],consent:true,failAck:false,allowBackup:true,confirm:1,requestAgreement:false,
+    async issue(url,options){
+      const {pathname,origin}=new URL(url);
+      assert.equal(origin,'https://www.t-react.com');
+      assert.equal(options.redirect,'error');
+      assert.equal(options.credentials,'omit');
+      const body=options.body && JSON.parse(options.body);
+      this.requests.push({pathname,body,method:options.method});
+      if(pathname.startsWith('/api/v1/auth/')){
+        assert.equal(options.headers.Authorization,undefined);
+        return response({success:true,access_token:token});
+      }
+      if(pathname==='/api/v1/legal/agreement')return response(terms);
+      assert.equal(options.headers.Authorization,'Bearer '+token);
+      if(pathname.endsWith('agreement-acceptance')){
+        assert.equal(body.agreement_version,'1'); this.requestAgreement=false;
+        return response({accepted:true});
+      }
+      if(this.expired)return response({},401);
+      if(this.requestAgreement)return response({},428);
+      if(pathname.endsWith('/session'))return response({subject:this.account,transactions:false,maxBytes});
+      if(pathname.endsWith('/inspiration'))return response({source:'knowledge',items:[{title:'Sample',excerpt:'Text',question:'Question?'}]});
+      if(pathname.endsWith('/booking/preview'))return response({transactions:false,mode:'search_only',url:this.url});
+      if(pathname.endsWith('/materials'))return response({items:this.items.map(({payload,...row})=>row)});
+      const id=pathname.split('/').at(-1), row=this.items.find(item=>item.id===id);
+      if(options.method==='PUT'){
+        const base=Number(JSON.parse(options.headers['If-Match']));
+        this.saved.push(body);
+        if(row?.header===body.header)return response(row);
+        if((row?.revision??0)!==base)return response({},409);
+        const stored={id,...body,size:Buffer.from(body.payload,'base64').length-32,revision:base+1};
+        this.items=this.items.filter(item=>item.id!==id).concat(stored);
+        if(this.failAck){this.failAck=false;throw TypeError('lost reply');}
+        return response(stored);
+      }
+      if(options.method==='DELETE'){
+        assert.equal(options.headers['If-Match'],'"'+row.revision+'"');
+        this.items=this.items.filter(item=>item.id!==id);
+        return response({deleted:true,revision:row.revision+1});
+      }
+      if(row)return response(row);
+      return response({},404);
+    },
+  };
+  await fs.writeFile(settings.selected,bytes);
+  t.after(()=>fs.rm(root,{recursive:true,force:true,maxRetries:4}));
+  const client=()=>createOnlineClient({
+    fetcher:(...args)=>settings.issue(...args),
+    dialogs:{
+      showOpenDialog:async()=>({filePaths:[settings.selected]}),
+      showSaveDialog:async()=>({filePath:settings.destination}),
+      showMessageBox:async()=>({response:settings.confirm}),
+    },
+    devices:{
+      generate:async()=>randomBytes(32),
+      exportKey:async(owner,key)=>{
+        if(!settings.allowBackup)return false;
+        settings.recovery={owner,key:Buffer.from(key)}; return true;
+      },
+      unlock:async(owner,id)=>{
+        if(settings.recovery.owner!==owner||keyId(settings.recovery.key)!==id)throw Error('wrong account');
+        return Buffer.from(settings.recovery.key);
+      },
+    },
+    project:async id=>{assert.equal(id,'demo');return {name:project,root};},
+    openExternal:async target=>settings.opened.push(target),
+  }).command;
+  return {settings,client,command:client()};
+}
+
+test('lost acknowledgement retries exactly once, independent device restores, CAS protects writes and deletes',async t=>{
+  const {settings:s,command,client}=await harness(t);
+  assert.equal((await command({op:'status'})).signedIn,false);
+  assert.equal(s.requests.length,0);
+  assert.equal((await command(login)).signedIn,true);
+  s.failAck=true;
+  await command(send);
+  assert.equal(s.items.length,1);
+  assert.equal(s.saved.length,2);
+  assert.deepEqual(s.saved[0],s.saved[1]);
+  for(const hidden of [name,project,s.root,marker,s.recovery.key.toString('base64')])assert.ok(!JSON.stringify(s.saved).includes(hidden));
+  const {files:[v1]}=await command({op:'list'});
+  const next=client();
+  await next(login);
+  assert.deepEqual((await next({op:'list'})).files,[v1]);
+  const request={op:'download',projectId:'demo',id:v1.id,revision:1};
+  await next(request);
+  assert.deepEqual(await fs.readFile(s.destination),bytes);
+  await assert.rejects(next(request),/已存在/);
+  await command({...send,id:v1.id,revision:1});
+  await assert.rejects(next({...send,id:v1.id,revision:1}),/已变化/);
+  await assert.rejects(next(request),/已变化/);
+  assert.equal((await next({op:'list'})).files[0].revision,2);
+  s.confirm=0;
+  assert.equal((await next({op:'remove',id:v1.id,revision:2})).canceled,true);
+  s.confirm=1;
+  await next({op:'remove',id:v1.id,revision:2});
+  assert.equal(s.items.length,0);
+  assert.deepEqual(await fs.readFile(s.selected),bytes);
+  await next({op:'logout'});
+  await assert.rejects(next({op:'list'}),/重新登录/);
+});
+
+test('no preflight upload, no recovery file upload, no path supplied by renderer, no modified download',async t=>{
+  const {settings:s,command}=await harness(t);
+  await command(login);
+  s.allowBackup=false;
+  assert.ok((await command(send)).canceled);
+  assert.equal(s.saved.length,0);
+  s.allowBackup=true;
+  for(const blocked of ['hidden.qdkey','credentials.json','service.pem','.env.txt','photo.png.exe','CON.txt']) {
+    s.selected=path.join(s.root,blocked);
+    await assert.rejects(command(send),/请选择/);
+  }
+  s.selected=path.join(s.root,name);
+  await fs.writeFile(s.selected,JSON.stringify({format:'quandeck.recovery.v1'}));
+  await assert.rejects(command(send),/请选择/);
+  assert.equal(s.saved.length,0);
+  await fs.writeFile(s.selected,bytes);
+  await command({...send,filePath:'arbitrary path'});
+  const row=s.items[0],previous=row.payload;
+  row.payload=row.payload.slice(0,22)+'A!'+row.payload.slice(24);
+  const read={op:'download',projectId:'demo',id:row.id,revision:1};
+  await assert.rejects(command(read),/校验/);
+  await assert.rejects(fs.stat(s.destination));
+  row.payload=previous;
+  s.destination=path.join(s.root,'..','outside-'+row.id+'.txt');
+  await assert.rejects(command(read),/请选择/);
+});
+
+test('sign-in and agreement are explicit, expiry clears the session and booking permits only user-opened search',async t=>{
+  const {settings:s,command}=await harness(t);
+  s.requestAgreement=true;
+  const account=await command(login);
+  assert.ok(account.agreementRequired && !account.signedIn);
+  assert.ok(!JSON.stringify(account).includes(token));
+  assert.deepEqual((await command({op:'terms'})).terms,terms);
+  await assert.rejects(command({op:'accept',version:'1'}));
+  assert.ok(!s.requests.some(r=>r.pathname.endsWith('agreement-acceptance')));
+  assert.equal((await command({op:'accept',version:'1',consent:true})).signedIn,true);
+  const search={op:'inspiration',query:'example',filePath:'ignore'};
+  assert.equal((await command(search)).cards[0].title,'Sample');
+  assert.deepEqual(s.requests.at(-1).body,{query:'example'});
+  const trip={op:'preview',kind:'flight',from:'HKG',to:'LHR',date:'2027-04-20',card:'omit'};
+  for(const url of ['http://www.google.com/travel/flights?q=abc','https://example.org/travel/flights?q=abc','https://www.google.com/pay?q=abc']){
+    s.url=url; await assert.rejects(command(trip));
+  }
+  s.url='https://www.google.com/travel/flights?q=example';
+  const result=await command(trip);
+  assert.equal(s.opened.length,0);
+  assert.ok(!('card' in s.requests.at(-1).body));
+  await command({op:'openPreview',ref:result.preview.ref});
+  assert.deepEqual(s.opened,[s.url]);
+  await assert.rejects(command({op:'openPreview',ref:result.preview.ref}));
+  s.expired=true;
+  await assert.rejects(command(search),/登录/);
+  assert.equal((await command({op:'status'})).signedIn,false);
+});

@@ -41,10 +41,10 @@ export function ProjectDataControls() {
       <ProjectMemoryButton snapshot={snap} label="查看记忆" />
     </div>
     {host?.exportProject && <div className="qd-setting-row">
-      <div><strong>更新本机交接文件</strong><p>供新会话读取项目记忆。</p></div>
+      <div><strong>导出交接文件</strong><p>在项目文件夹生成可直接阅读的明文副本。</p></div>
       <button type="button" className="qd-btn ghost" disabled={busy} onClick={() => void run(async () => {
         await host.exportProject!(project.id);
-        return '项目记忆已导出，后台自动维护。';
+        return '已导出当前版本，请妥善保管副本。';
       })}>导出</button>
     </div>}
     <div className="qd-setting-row">

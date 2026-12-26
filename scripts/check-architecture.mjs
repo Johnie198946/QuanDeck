@@ -74,8 +74,8 @@ for (const file of nativeFiles) {
     const channel = node.arguments[0];
     if (call === 'contextBridge.exposeInMainWorld' && channel?.text === 'quandeckDesktop') bridgeMembers(node.arguments[1]);
     if (!channel || !ts.isStringLiteral(channel)) return;
-    if (call === 'ipcRenderer.invoke') invoked.add(channel.text);
-    if (call === 'handle' || call === 'ipcMain.handle') {
+    if (call === 'ipcRenderer.invoke' || call === 'ipcRenderer.sendSync') invoked.add(channel.text);
+    if (call === 'handle' || call === 'ipcMain.handle' || call === 'ipcMain.on') {
       if (registered.has(channel.text)) failures.push('Duplicate IPC handler: ' + channel.text);
       registered.add(channel.text);
     }

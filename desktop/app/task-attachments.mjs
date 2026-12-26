@@ -58,7 +58,9 @@ export async function prepareTaskFiles(store, snapshot, connection, input, froze
       const temp = path.join(parent, '.upload-' + randomUUID() + '.tmp');
       const handle = await open(temp, 'wx', 0o600);
       try {
-        const receipt = await inspectAttachment(source, file, handle);
+        const receipt = store.inspectAttachment
+          ? await store.inspectAttachment(input.projectId,file,handle)
+          : await inspectAttachment(source,file,handle);
         await handle.sync();
         assertPresent();
         await publishAttachment(temp, target, receipt);

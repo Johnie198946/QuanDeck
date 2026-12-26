@@ -1,3 +1,4 @@
+import { localValues } from '../integration/protectedStorage';
 import { createMaterialRecall, recallMaterials } from './materialRecall';
 import { KNOWLEDGE_STORAGE_KEY, parseKnowledge, type KnowledgeNote } from './knowledgeNotes';
 import { taskKey } from './collaboration';
@@ -48,7 +49,7 @@ function projectMatches(snapshot: Snapshot, taskId: string, itemId?: string) {
   const query=taskMaterialQuery(snapshot,taskId,itemId);
   if (!query.text) return [];
   try {
-    const saved=globalThis.localStorage?.getItem(KNOWLEDGE_STORAGE_KEY);
+    const saved=localValues.getItem(KNOWLEDGE_STORAGE_KEY);
     if (!saved) return [];
     const ranked=recallMaterials(parseKnowledge(saved).notes,{...query,filedOnly:true},Infinity);
     return ranked.filter((m,index)=>index<3 || m.reason==='已用于这个任务');
@@ -57,7 +58,7 @@ function projectMatches(snapshot: Snapshot, taskId: string, itemId?: string) {
 
 /** Only a receipt explicitly attached to this task can deliver a local file to an agent. */
 export function projectReceiptFiles(snapshot:Snapshot,taskId:string,itemId?:string):OutputAttachment[] {
-  const raw=globalThis.localStorage?.getItem(KNOWLEDGE_STORAGE_KEY);
+  const raw=localValues.getItem(KNOWLEDGE_STORAGE_KEY);
   if (!raw) return [];
   let notes:KnowledgeNote[];
   try { notes=parseKnowledge(raw).notes; } catch { return []; }

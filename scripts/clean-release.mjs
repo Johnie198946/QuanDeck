@@ -6,6 +6,9 @@ import { fileURLToPath } from 'node:url';
 
 export const POLICY_VERSION = 1;
 export const APP_FILES = new Set([
+  'online-client.mjs', 'online-materials.mjs',
+  'device-keys.mjs', 'secure-envelope.mjs', 'protected-attachments.mjs', 'protected-backup.mjs',
+  'workspace-protection.mjs', 'workspace-database.mjs',
   'chat-channels.mjs',
   'package.json', 'package-lock.json', 'main.mjs', 'preload.cjs', 'agent-bridge.mjs', 'workdeck-core.mjs',
   'sentence-agent.mjs', 'card-pictures.mjs', 'worknote-agent.mjs', 'travel-contract.mjs', 'travel-itinerary.mjs', 'travel-draft.mjs', 'travel-plan-checks.mjs', 'travel-plan-sources.mjs', 'travel-flights.mjs', 'ego-flights.mjs', 'google-flights.mjs', 'flight-schedules.mjs', 'travel-ideas.mjs', 'travel-idea-photos.mjs', 'travel-cover-browser.mjs', 'travel-track.mjs', 'rail-stop-name.mjs', 'travel-albums.mjs', 'travel-admission.mjs', 'travel-connections.mjs', 'travel-departures.mjs', 'travel-budget.mjs', 'travel-room-rates.mjs', 'travel-evidence.mjs', 'travel-review.mjs', 'travel-review-sources.mjs', 'travel-season.mjs', 'travel-shuttle.mjs', 'travel-sight.mjs', 'travel-window.mjs', 'travel-studio.mjs', 'travel-locations.mjs', 'travel-directory.mjs', 'travel-gallery.mjs', 'travel-receipt.mjs',
@@ -18,7 +21,7 @@ const APP_DIRS = new Set(['dist', 'runtime', 'node_modules']);
 const MEDIA = /\.(png|jpe?g|webp|gif|ico|icns|mp4|mov|mp3|wav|pdf|zip)$/i;
 const TEXT = /\.(?:[cm]?[jt]sx?|json|md|html|css|svg|ya?ml|toml|txt|py|ps1|sh|cjs|lock)$/i;
 const privatePath = /(?:^|\/)(?:ops\/change-manifests|docs\/validation|output|private-artifacts|userData|workspace-state|\.codex|\.claude|\.ssh|\.aws)(?:\/|$)|\.(?:sqlite(?:3)?|db)(?:$|[.-])|\.(?:har|log)$/i;
-const credentialPath = /(?:^|\/)(?:\.env(?!\.example$)(?:\.|$)|credentials(?:\.json)?$|auth\.json$|runtime\.connections(?:\.json)?$|id_(?:rsa|ed25519)$)|\.(?:pem|p12|pfx|key)$/i;
+const credentialPath = /(?:^|\/)(?:\.env(?!\.example$)(?:\.|$)|credentials(?:\.json)?$|auth\.json$|runtime\.connections(?:\.json)?$|id_(?:rsa|ed25519)$)|\.(?:pem|p12|pfx|key|qdkey|wrapped)$/i;
 const placeholderUser = /^(?:你的用户名|用户名|username|user|test|tester|demo|example|fixture|runner|runneradmin|alice|bob|\$\{?[^}]*\}?)$/i;
 const sha256 = bytes => createHash('sha256').update(bytes).digest('hex');
 export function isApplicationPathAllowed(relative) {
@@ -28,6 +31,7 @@ export function isApplicationPathAllowed(relative) {
 }
 export function contentViolations(text) {
   const reasons = [];
+  if (/"format"\s*:\s*"quandeck\.recovery\.v1"/.test(text) && /"value"\s*:\s*"[A-Za-z0-9+/]{43}="/.test(text)) reasons.push('recovery-key');
   const home = /(?:\/Users\/|\/home\/|[A-Z]:[\\/]+Users[\\/]+)([^\s/\\<>`"']+)/g;
   if ([...text.matchAll(home)].some(match => !placeholderUser.test(match[1]))) reasons.push('personal-home-path');
   if (/-----BEGIN (?:RSA |EC |OPENSSH )?PRIVATE KEY-----|\bgh[pousr]_[A-Za-z0-9]{30,}|\bgithub_pat_[A-Za-z0-9_]{50,}|\bsk-(?:proj-)?[A-Za-z0-9_-]{32,}|\bAKIA[A-Z0-9]{16}\b/.test(text)) reasons.push('credential-material');

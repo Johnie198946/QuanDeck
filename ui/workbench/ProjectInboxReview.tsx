@@ -7,6 +7,7 @@ import {projectFacts,byProjectOrder,type ProjectOrder,type ProjectFacts} from '.
 import {ProjectHealth,ProjectRiskDialog} from './ProjectHealth';
 import {deskDue,deskStep,projectDesk,type ProjectStep,type ProjectDesk} from '../../src/data/projections/projectDesk';
 import {compareProductAttention,type ProductAttention} from '../../src/data/productAttention';
+import {responsePreview} from '../../src/data/projections/projectBriefs';
 import {redactRuntimeText} from '../../src/data/runtimePresentation';
 import {Icon} from '../../src/components/ui/Icon';
 import {useTaskBoardData} from '../../src/components/homepage/HomeProjects';
@@ -132,21 +133,41 @@ function ResponseQueue({items,open,handle}:{items:{desk:ProjectDesk;alert:Produc
   const {desk,alert}=items[i];
   const current=desk.steps.find(s=>s.card.taskId===alert.taskId&&alert.taskId);
   const title=current?.card.title||alert.title;
-  const detail=redactRuntimeText(alert.detail);
-  return <section className="qdesk-response" aria-label="等我处理">
-    <div className="qdesk-queue-title"><h2><span/>{alert.label||'等我处理'}</h2>
-      {items.length>1&&<div>
-        <button type="button" aria-label="上一项待处理" disabled={!i} onClick={()=>select(items[i-1].alert.id)}><Icon name="chevron-left" size={14}/></button>
-        <span>{i+1} / {items.length}</span>
-        <button type="button" aria-label="下一项待处理" disabled={i===items.length-1} onClick={()=>select(items[i+1].alert.id)}><Icon name="chevron-right" size={14}/></button>
-      </div>}
-    </div>
-    <div className="qdesk-feature">
-      <div key={alert.id} className="qdesk-enter" aria-live="polite">
-        <h3>{title}</h3>{detail&&detail!==title&&<p>{detail}</p>}
-        <button type="button" className="qdesk-source" onClick={()=>open(desk.project.id)}><Icon name="folder" size={14}/>{desk.project.name}</button>
+  // A parent task can have more than one pending submission. Only the matching
+  // alert may use a preview. All other rows stay on their own public excerpt.
+  const preview=current?.card.attention?.id===alert.id?responsePreview(current.card):undefined;
+  const detail=redactRuntimeText(preview||alert.detail);
+  function show(index:number){
+    if(items[index])select(items[index].alert.id);
+  }
+  return <section className="qdesk-response" data-kind={alert.kind} aria-label="等我处理">
+    <div className="qdesk-feature" aria-live="polite" aria-atomic="true">
+      <div key={alert.id} className="qdesk-enter">
+        <div className="qdesk-queue-title">
+          <h2><span/>{alert.label||'等我处理'}</h2>
+          <h3 title={title}>{title}</h3>
+        </div>
+        <div className="qdesk-context">
+          <button type="button" className="qdesk-source" onClick={()=>open(desk.project.id)} title={desk.project.name}>
+            <Icon name="folder" size={14}/><span>{desk.project.name}</span>
+          </button>
+          {detail&&detail!==title&&<p title={detail}>{detail}</p>}
+        </div>
       </div>
-      <button type="button" className="qr-primary-action" onClick={()=>handle(alert)}>{alert.action||'查看并处理'}<Icon name="arrow-right" size={15}/></button>
+    </div>
+    <div className="qdesk-reply">
+      {items.length>1&&<div className="qdesk-pager" role="group" aria-label="切换待处理事项" onKeyDown={event=>{
+        if(event.metaKey||event.ctrlKey||event.altKey||event.shiftKey)return;
+        const index=({ArrowLeft:i-1,ArrowRight:i+1,Home:0,End:items.length-1} as Record<string,number>)[event.key];
+        if(index==null)return;
+        event.preventDefault();
+        show(index);
+      }}>
+        <button type="button" aria-label="上一项待处理" aria-disabled={!i} onClick={()=>show(i-1)}><Icon name="chevron-left" size={15}/></button>
+        <span>{i+1} / {items.length}</span>
+        <button type="button" aria-label="下一项待处理" aria-disabled={i===items.length-1} onClick={()=>show(i+1)}><Icon name="chevron-right" size={15}/></button>
+      </div>}
+      <button type="button" className="qdesk-resolve" onClick={()=>handle(alert)}>{alert.action||'查看并处理'}<Icon name="arrow-right" size={15}/></button>
     </div>
   </section>;
 }

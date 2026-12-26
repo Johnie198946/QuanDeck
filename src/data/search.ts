@@ -1,3 +1,4 @@
+import {serviceUrl} from '../integration/serviceUrl';
 import { visibleWork } from './projections/visibleWork';
 import type { Snapshot } from "./types";
 import { buildTaskMemoryIndex } from './taskMemory';
@@ -151,13 +152,13 @@ export function createLocalSearchBackend(getSnapshot: () => Snapshot): SearchBac
 }
 export function createHttpSearchBackend(baseUrl: string): SearchBackend {
   return { async search(request, options) {
-    const url = new URL(`${baseUrl.replace(/\/$/, "")}/v1/search`, typeof location === "undefined" ? "http://localhost" : location.origin);
+    const url = new URL(`${serviceUrl(baseUrl)}/v1/search`, typeof location === "undefined" ? "http://localhost" : location.origin);
     url.searchParams.set("projectId", request.projectId);
     url.searchParams.set("q", request.query);
     url.searchParams.set("limit", String(request.limit ?? 12));
     if (request.cursor) url.searchParams.set("cursor", request.cursor);
     if (request.kinds?.length) url.searchParams.set("kinds", request.kinds.join(","));
-    const response = await fetch(url, { signal: options?.signal, credentials: "include", headers: { Accept: "application/json" } });
+    const response = await fetch(url, { signal: options?.signal, credentials: "include", redirect:"error", cache:"no-store", referrerPolicy:"no-referrer", headers: { Accept: "application/json" } });
     if (!response.ok) throw new Error(`搜索暂不可用（${response.status}）`);
     const body: unknown = await response.json();
     if (!isSearchResponse(body)) throw new Error("搜索响应格式不正确");

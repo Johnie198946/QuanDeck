@@ -1,3 +1,4 @@
+import { localValues } from '../integration/protectedStorage';
 import { removeTodoRows } from './taskTodoDeletion';
 import { collectMapPhoto } from './maps/tripCoverPhotos';
 import { applyNoteAction } from './noteActions';
@@ -28,7 +29,7 @@ export async function readKnowledge() {
   const host = desktopHost();
   if (host?.readKnowledge) return parseKnowledge(await host.readKnowledge());
   if (!globalThis.localStorage) return emptyKnowledge();
-  return parseKnowledge(localStorage.getItem(KNOWLEDGE_STORAGE_KEY));
+  return parseKnowledge(localValues.getItem(KNOWLEDGE_STORAGE_KEY));
 }
 
 /** Keep the chosen paragraph as dated evidence. Later note edits do not rewrite the quote. */
@@ -120,7 +121,7 @@ export function mutateKnowledge(
     const host = desktopHost();
     if (host && (!host.readKnowledge || !host.compareKnowledge)) throw new Error('桌面版暂未提供笔记存储');
     for (let attempt = 0; attempt < 4; attempt++) {
-      const before = host?.readKnowledge ? await host.readKnowledge() : localStorage.getItem(KNOWLEDGE_STORAGE_KEY);
+      const before = host?.readKnowledge ? await host.readKnowledge() : localValues.getItem(KNOWLEDGE_STORAGE_KEY);
       const library = parseKnowledge(before);
       const previousManagedFiles=library.notes.flatMap(generatedAndOutcomeFileIds);
       const edited=modifiedNoteId ? library.notes.find(note=>note.id===modifiedNoteId) : undefined;
@@ -137,7 +138,7 @@ export function mutateKnowledge(
       if (host?.compareKnowledge) {
         if (!await host.compareKnowledge(before, payload, reason)) continue;
       } else {
-        localStorage.setItem(KNOWLEDGE_STORAGE_KEY, payload);
+        localValues.setItem(KNOWLEDGE_STORAGE_KEY, payload);
       }
       // The desktop broadcasts a successful compare to every window, including
       // this one. A second local event invalidates the same in-flight IPC read.
@@ -226,9 +227,9 @@ export async function addNoteTodo(noteId: string, lineIndex: number, expectedBod
       const drafts=(id:string)=>[outcomeDraftKey(key(id),prefix==='note:'?'record':'receive'),'quandeck.agenda-progress-draft.v1.'+key(id)];
       const destinations=drafts(saved.id);
       drafts(replaceArchivedId).forEach((from,index)=>{
-        const draft=localStorage.getItem(from);
-        if(draft&&!localStorage.getItem(destinations[index])){
-          localStorage.setItem(destinations[index],draft);
+        const draft=localValues.getItem(from);
+        if(draft&&!localValues.getItem(destinations[index])){
+          localValues.setItem(destinations[index],draft);
           localStorage.removeItem(from);
         }
       });
