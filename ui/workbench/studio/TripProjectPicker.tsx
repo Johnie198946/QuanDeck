@@ -42,8 +42,9 @@ export function TripProjectPicker({close,done}:{close:()=>void;done:()=>void}){
       {!candidates.size?<p>还没有可引用的资料。可在项目「资料收藏」中添加文字、网页、图片、PDF 或文本文件。</p>:
         !rows.length?<p>没有匹配的项目资料。</p>:rows.map(([key,row])=>{
           const linked=alreadyCollected(note,row);
-          return <label key={key} className="qds-project-entry">
-            <input type="checkbox" aria-label={row.title} checked={!!linked||chosen.has(key)} disabled={saving||!!linked}
+          const checked=!!linked||chosen.has(key), disabled=saving||!!linked;
+          return <label key={key} className="qds-project-entry" data-state={disabled?'disabled':checked?'selected':undefined}>
+            <input type="checkbox" aria-label={row.title} checked={checked} disabled={disabled}
               onChange={()=>{const next=new Map(chosen);if(!next.delete(key))next.set(key,row.ref);choose(next);warn('')}}/>
             <Icon name={row.kind==='image'?'picture':row.kind==='link'?'link':'document'} size={17}/>
             <span><strong>{row.title}</strong><small>{row.file?[row.file.name.split('.').at(-1)?.toUpperCase(),fileSize(row.file.size),

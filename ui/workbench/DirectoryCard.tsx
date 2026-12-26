@@ -3,7 +3,7 @@ import type { ButtonHTMLAttributes, ReactNode } from 'react';
 type DirectoryCardProps = Omit<ButtonHTMLAttributes<HTMLButtonElement>, 'children' | 'type'> & {
   heading: ReactNode;
   picture: ReactNode;
-  summary: string;
+  summary?: string;
   metadata: ReactNode;
   summaryId?: string;
   pictureClassName?: string;
@@ -16,7 +16,7 @@ export function DirectoryCard({
   return <button {...button} type="button" className={['qdir-open', 'qd-directory-card', className].filter(Boolean).join(' ')}>
     <span className={['qdir-picture', pictureClassName].filter(Boolean).join(' ')} aria-hidden="true">{picture}</span>
     <strong className="qr-project-name">{heading}</strong>
-    <span className="qdir-summary" id={summaryId}>{summary}</span>
+    {summary !== undefined && <span className="qdir-summary" id={summaryId}>{summary}</span>}
     <span className="qdir-meta">{metadata}</span>
   </button>;
 }

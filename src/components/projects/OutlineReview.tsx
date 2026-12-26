@@ -4,7 +4,7 @@ import {PlanIllustration} from './PlanIllustration';
 import {outlineFailure,useOutlineRecovery} from './outlineRecovery';
 import {ProjectChoices} from './ProjectChoices';
 import {useKnowledgeLibrary} from '../knowledge/useKnowledgeLibrary';
-import {planningContext} from '../../data/projectOutlines';
+import {pendingOutlines,planningContext} from '../../data/projectOutlines';
 import {monthDay} from '../../data/stayChoices';
 import {itineraryDisplayText} from '../../data/maps/itineraryText';
 import {createContext,useContext,useState,useRef,useMemo,type ReactNode} from 'react';
@@ -59,11 +59,6 @@ export function useOutlineReview(){
   const context=useContext(Reviews);
   if(!context)throw Error('拆分入口尚未准备好。');
   return context;
-}
-export function pendingOutlines(projects:Snapshot[],noteId?:string){
-  return projects.flatMap(row=>row.project.deletedAt?[]:row.projectPlanning?.outlines??[])
-    .filter(draft=>!noteId||draft.origin?.noteSource?.noteId===noteId)
-    .sort((a,b)=>b.updatedAt.localeCompare(a.updatedAt));
 }
 export function OutlineInbox({projects,noteId}:{projects:Snapshot[];noteId?:string}){
   const {open}=useOutlineReview();

@@ -67,17 +67,23 @@ export function blankNote(id: string = crypto.randomUUID()): KnowledgeNote {
   const at = new Date().toISOString();
   return { id, title: '未命名', body: '', createdAt: at, updatedAt: at, revision: 1, attachments: [], expansions: [], history: [] };
 }
-function scratchEntries(id?: string) {
+function scratchNoteId(key: string) {
+  return key.slice(prefix.length).split('.')[0];
+}
+function scratchEntries(id?: string, excluded?: ReadonlySet<string>) {
   try {
-    return Object.keys(localStorage).filter(key => key.startsWith(id ? prefix + id + '.' : prefix))
+    const start = id ? prefix + id + '.' : prefix;
+    return Object.keys(localStorage).filter(key => key.startsWith(start) && !excluded?.has(scratchNoteId(key)))
       .flatMap(key => { const draft = parseDraft(key); return draft ? [{ key, draft }] : []; })
       .sort((a, b) => b.draft.editedAt.localeCompare(a.draft.editedAt));
   } catch { return []; }
 }
 export function unpublishedNotes(saved: ReadonlySet<string>) {
+  // The directory only needs drafts without a saved note. Opening a note
+  // still checks every writer's version for recovery and conflict handling.
   const seen = new Set(saved);
-  return scratchEntries().flatMap(({ key, draft }) => {
-    const id = key.slice(prefix.length).split('.')[0];
+  return scratchEntries(undefined, saved).flatMap(({ key, draft }) => {
+    const id = scratchNoteId(key);
     if (seen.has(id)) return [];
     seen.add(id);
     return [{ ...blankNote(id), title: noteDisplayTitle(draft.title, draft.body), updatedAt: draft.editedAt }];

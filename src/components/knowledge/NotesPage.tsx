@@ -7,7 +7,8 @@ import {taskAppointments} from '../../data/projections/progressTargets';
 import {linkedTasks as taskIndex,canReopenTask,type LinkedTask} from '../../data/projections/taskLinks';
 import {TaskOwnerMark} from '../projects/TaskOwnerMark';
 import {ProjectChoices} from '../projects/ProjectChoices';
-import {OutlineInbox,pendingOutlines} from '../projects/OutlineReview';
+import {OutlineInbox} from '../projects/OutlineReview';
+import {pendingOutlineCounts} from '../../data/projectOutlines';
 import {ProgressButton} from '../../../ui/workbench/ProjectProgress';
 import {AnswerCollection, AnswerBookmark} from './AnswerBookmark';
 import {AnswerDelete} from './AnswerDelete';
@@ -1237,8 +1238,12 @@ export function NotesWorkspace({ tripSources,onDesk,noteIndex, library, onOpenWo
   // don't need to merge every draft, sort the library or format its dates.
   const opened = reviewLayout && selected ? saved.get(selected) : undefined;
   const visible = opened ? [] : [...saved.values(), ...unpublishedNotes(new Set([...saved.keys(),...deletionIds]))]
-    .sort((a, b) => (unsavedEditTime(b.id) ?? b.updatedAt).localeCompare(unsavedEditTime(a.id) ?? a.updatedAt));
-  const chosen = opened ?? visible.find(note => note.id === selected) ?? (staged && !deletionIds.has(staged.note.id) && selected === staged.note.id ? staged.note : visible[0]) ?? firstSheet;
+    .map(note => {
+      const draftAt = unsavedEditTime(note.id);
+      return { note, draftAt, at: draftAt ?? note.updatedAt };
+    })
+    .sort((a, b) => b.at.localeCompare(a.at));
+  const chosen = opened ?? visible.find(row => row.note.id === selected)?.note ?? (staged && !deletionIds.has(staged.note.id) && selected === staged.note.id ? staged.note : visible[0]?.note) ?? firstSheet;
   const create = () => {
     setLibraryMode('notes');
     setSourceNote(undefined);
@@ -1249,14 +1254,14 @@ export function NotesWorkspace({ tripSources,onDesk,noteIndex, library, onOpenWo
   };
 
   const query = filter.trim().toLocaleLowerCase();
-  const allEntries = visible.filter(note=>!isProjectWorkingNote(note) && !isAnalysisNoteId(note.id)).map(note => {
-      const draftAt=unsavedEditTime(note.id), at=draftAt ?? note.updatedAt;
-      return {note,draftAt,at,...listDate(at,today,yesterday)};
-    });
+  const allEntries = visible.filter(({note})=>!isProjectWorkingNote(note) && !isAnalysisNoteId(note.id))
+    .map(row=>({...row,...listDate(row.at,today,yesterday)}));
   const entries = !query ? allEntries : allEntries.filter(({note}) => note.title.toLocaleLowerCase().includes(query) ||
     note.body.toLocaleLowerCase().includes(query));
   const returnId = useRef<string | undefined>(undefined);
   const inEditor = !!selected && chosen.id === selected;
+  const showDirectory = reviewLayout && !inEditor && libraryMode === 'notes';
+  const outlineCounts = useMemo(() => showDirectory ? pendingOutlineCounts(projects) : undefined, [projects, showDirectory]);
   const showLibrary = useCallback((event?: Event) => {
     if (event instanceof CustomEvent && typeof event.detail === 'string') returnId.current = event.detail;
     else {returnId.current=undefined;setLibraryMode(event instanceof CustomEvent&&event.detail?.mode==='experience'?'experience':'notes')}
@@ -1322,7 +1327,7 @@ export function NotesWorkspace({ tripSources,onDesk,noteIndex, library, onOpenWo
         openSource={openSource} linkFor={sourceLink}/>}
       entries={allEntries} returnId={libraryMode === 'notes' ? returnId.current : undefined} onOpen={openFromLibrary}
       onDelete={setDeleting}
-      badge={note => <ReceiptBadge count={unreadTripCount(note)+unreadReceiptCount(receipts.get(note.id), note.readReceiptIds)+pendingOutlines(projects,note.id).length}/>}
+      badge={note => <ReceiptBadge count={unreadTripCount(note)+unreadReceiptCount(receipts.get(note.id), note.readReceiptIds)+(outlineCounts?.get(note.id)??0)}/>}
       onCreate={() => { returnId.current = undefined; create(); window.scrollTo(0, 0); }}
     /> : unified ?
       <StudioWorkspace tripReceipts={receipts.get(chosen.id)} tripSources={chosen.id===target&&tripSources} key={chosen.id} openNote={openFromLibrary} progressId={chosen.id===target?progressId:undefined}
