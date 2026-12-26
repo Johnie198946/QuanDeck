@@ -46,6 +46,17 @@ function photoRef(photo,name){
   return {url:src,page,credit,caption:plain(photo.caption,100)||name,...license&&{license,lic}};
 }
 
+// Only for a photo extracted from a matched venue page. Some publishers
+// use a bare Unix timestamp to version a static image. The unversioned URL
+// is a new candidate and must itself be displayed before it can be shared.
+export function venuePhotoCandidate(photo,name){
+  if(!photo)return;
+  const clean=photo.url.replace(/(\.(?:jpe?g|png|webp|avif))\?1\d{9}(?:\d{3})?$/i,'$1');
+  // pagePhotos may fall back to the local display label. The catalog
+  // caption must use the name independently present in the public text.
+  return photoRef({...photo,url:clean,caption:name},name);
+}
+
 function publicCard(value){
   const name=plain(value.name,78),region=plain(value.region,64),local=plain(value.local,96);
   const reason=plain(value.reason,124),play=plain(value.play,150),source=url(value.source);
@@ -185,7 +196,7 @@ function selection(items,topics,limit,seen){
       if(row.recorded<Date.now()/1000-7*86400)clean.fee=clean.hours=clean.feeSource=clean.hoursSource='';
       group.push({...clean,recorded:row.recorded});
     }
-    return group.sort((a,b)=>Number(full(b))-Number(full(a))||Number(currentEnough(b))-Number(currentEnough(a)));
+    return group.sort((a,b)=>Number(full(b))-Number(full(a))||Number(currentEnough(b))-Number(currentEnough(a))||Number(!!b.photo)-Number(!!a.photo));
   });
   // A city with many hits must not crowd the other destination out.
   const cards=[];
@@ -288,13 +299,17 @@ export async function withTravelCatalog(input,options,generate){
   // Reserve at least one slot per missing destination.
   if(!seen)cards=cards.slice(0,limit-missing.length);
   const cached=cards.length?recalled(input,topics,cards):undefined;
-  if(cached&&(seen||!missing.length&&cards.every(currentEnough)))return cached;
+  // A fresh text-only card can answer a general request, but it does
+  // not satisfy a request that explicitly asks for photos.
+  const needsPhoto=input.dialogue&&/照片|相片|图片|实景图|配图/u.test(input.question);
+  const satisfied=c=>currentEnough(c)&&(!needsPhoto||!!c.photo);
+  if(cached&&(seen||!missing.length&&cards.every(satisfied)))return cached;
   if(cached&&!connection?.connectionId){
     cached.shape.check.push('部分地点或资料待补充，连接 Agent 后可继续核对。');
     return cached;
   }
   if(cached)progress?.({stage:'checking',preview:structuredClone(cached),text:cached.shape.answer});
-  const refresh=missing.length?[]:cards.filter(c=>!currentEnough(c));
+  const refresh=missing.length&&!input.dialogue?[]:cards.filter(c=>!satisfied(c));
   const focus=missing.map(t=>t.city).join('、');
   const job={facts,interest:topics[0].interest,limit:missing.length?limit-cards.length:limit,
     guide:focus&&!seen?(cached?'已有部分结果，本次只补这些目的地：'+focus+'。':'用户点名的目的地分别覆盖。')+
@@ -303,9 +318,10 @@ export async function withTravelCatalog(input,options,generate){
   if(input.dialogue){
     // Supply only the public gaps. The provider owns the conversation,
     // including any clarification and all research for those gaps.
-    job.guide=missing.length&&cached?'已展示其他地区的公开卡片，尚缺'+focus+'的资料。':
-      refresh.length?'已展示地点有些资料过期或不全。'+JSON.stringify(refresh.map(c=>[c.name,c.region,
-        ['photo','fee','hours'].filter(k=>!c[k])])):'';
+    const gaps=refresh.map(c=>[c.name,c.region,
+      (currentEnough(c)?['photo']:['photo','fee','hours']).filter(k=>!c[k])]);
+    job.guide=[missing.length&&cached&&'已展示其他地区的公开卡片，尚缺'+focus+'的资料。',
+      gaps.length&&'已展示地点中仍缺的资料为'+JSON.stringify(gaps)+'。'].filter(Boolean).join('');
     job.contribute=!!catalog;
   }
   let result;

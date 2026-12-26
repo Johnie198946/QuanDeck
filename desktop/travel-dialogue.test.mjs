@@ -4,7 +4,8 @@ import {randomUUID} from 'node:crypto';
 import {createSystemAssistant} from '../scripts/runtime/system-assistance.mjs';
 import {asyncQuestions,asyncAnswers,codexQuestionConfig,providerAnswer} from '../scripts/runtime/agent-questions.mjs';
 import {composeStudio} from './app/travel-studio.mjs';
-import {dialogueShape,dialoguePreview} from './app/travel-dialogue.mjs';
+import {dialogueShape,dialoguePreview,checkDialogueAttachments} from './app/travel-dialogue.mjs';
+import {venuePhotoCandidate} from './app/travel-catalog.mjs';
 import {travelTopics} from './app/travel-topics.mjs';
 
 const connection={tool:'codex',connectionId:'sample'};
@@ -230,6 +231,84 @@ test('public trip miss, a single dialogue, verified public contribution, a later
   assert.equal(hit.stats.length,0);
   assert.deepEqual(order,['catalog','agent','page','decode','publish','catalog']);
   assert.equal(wire.calls.filter(x=>x.method==='turn/start').length,1);
+});
+
+test('an explicit photo request uses a text hit immediately, fills just its missing cover once and then reuses it',async t=>{
+  const q=city+'，带实景图',topics=travelTopics(q),events=[],saved=[];
+  assert.deepEqual(topics,travelTopics(city));
+  const recent={...sample(),fee:'',feeSource:'',photo:null};
+  const catalog={async search(){return {items:[recent]}},async publish(items){
+    saved.push(...items);
+    recent.photo=items[0].photo;
+    return {saved:items.length};
+  }};
+  const wire=transport(t,({finish})=>{
+    assert.equal(events[0].preview.shape.places[0][1],recent.name);
+    finish(reply('这张照片可以看到砖纹。',attraction));
+  });
+  const deps=options({publicTrip:{topics,catalog},assist:wire.assist,progress:e=>events.push(e),
+    page:async()=>article,probe:async()=>[true]});
+  const ordinary=await composeStudio(query({question:city}),deps);
+  assert.equal(ordinary.stats.length,0);
+  const first=await composeStudio(query({question:q}),deps);
+  assert.equal(first.catalog.reused,1);
+  assert.equal(first.catalog.saved,1);
+  assert.equal(saved[0].photo.url,photo[0]);
+  const sent=wire.calls.find(c=>c.method==='turn/start').params.input[0].text;
+  assert.ok(sent.includes(JSON.stringify([[recent.name,recent.region,['photo']]])));
+  const second=await composeStudio(query({question:q}),deps);
+  assert.equal(second.stats.length,0);
+  assert.equal(second.shape.profiles[0].photos[0].url,photo[0]);
+  assert.equal(wire.calls.filter(c=>c.method==='turn/start').length,1);
+  assert.equal(saved.length,1);
+});
+
+test('a slow photo or page cannot discard another place’s decoded cover, or update a finished turn',async t=>{
+  t.mock.timers.enable({apis:['setTimeout']});
+  const names=['临河古塔','绿岸古塔','云山古塔','远峰古塔'];
+  const data={places:[],profiles:[],sources:[]},pages=new Map();
+  for(const [index,name] of names.entries()){
+    const id='p'+index,ref='s'+index,href=page+'/'+index;
+    const image=href+'.jpg'+(index===0?'?1772610649':'');
+    const phrase='沿着步道欣赏'+name;
+    data.places.push([id,name,'曼谷','古迹',phrase,ref]);
+    data.sources.push([ref,name,href]);
+    data.profiles.push({id,quote:phrase,play:phrase,photos:[[image,href,'私人标题','私人署名']]});
+    pages.set(href,{page:href,html:'<title>'+name+'</title><main><p>'+phrase+'</p><img src="'+image+'" alt="'+name+'"></main>'});
+  }
+  const attachments=[],result={shape:dialogueShape(reply('看看这些地方',data),attachments)};
+  const job={contribute:true,facts:new Map()},calls=[];
+  const image=Promise.withResolvers(),source=Promise.withResolvers();
+  const running=checkDialogueAttachments(result,attachments,{job,signal:new AbortController().signal,report(){},
+    page:async url=>url===page+'/3'?source.promise:pages.get(url),
+    probe:async links=>{
+      calls.push(links);
+      if(links[0][1]===page+'/1')return image.promise;
+      return [true];
+    }});
+  await new Promise(resolve=>setImmediate(resolve));
+  assert.deepEqual(calls,[0,1,2].map(i=>[[page+'/'+i+'.jpg',page+'/'+i]]));
+  t.mock.timers.tick(3000);
+  await running;
+  assert.deepEqual(result.shape.profiles.map(p=>p.photos.length),[1,0,1,0]);
+  assert.equal(result.shape.profiles[0].photos[0].url,page+'/0.jpg');
+  assert.doesNotMatch(JSON.stringify(result.shape.profiles[0].photos),/私人|1772610649/);
+  const saved=structuredClone({job,result});
+  image.resolve([true]);source.resolve(pages.get(page+'/3'));
+  await new Promise(resolve=>setImmediate(resolve));
+  assert.deepEqual({job,result},saved);
+});
+
+test('only a bare timestamp on a public static image is stripped before a catalog probe',()=>{
+  const ref={page,url:photo[0],caption:'临河古塔',credit:'tour.example.org'};
+  const candidate=url=>venuePhotoCandidate({...ref,url},'临河古塔')?.url;
+  for(const suffix of ['?1772610649','?1772610649000'])assert.equal(candidate(ref.url+suffix),ref.url);
+  assert.equal(venuePhotoCandidate({...ref,caption:'本地备注'},'River Tower').caption,'River Tower');
+  assert.equal(candidate(ref.url+'?w=800'),ref.url+'?w=800');
+  for(const bad of ['?token=1772610649','?1772610649&token=secret','?v=1772610649','?1772610649=','?123','?ref=42'])
+    assert.equal(candidate(ref.url+bad),undefined);
+  assert.equal(candidate(page+'?1772610649'),undefined);
+  assert.equal(candidate('https://tour.example.org/private/v.jpg?1772610649'),undefined);
 });
 
 test('never publish a clarification, a mismatched quote, a private page, a repeated profile, or after logout',async t=>{

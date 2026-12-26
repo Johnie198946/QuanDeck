@@ -115,7 +115,7 @@ export function travelTopics(value){
   // A broad discovery request can name the card fields. Date-specific
   // opening and pricing questions still use the normal live lookup.
   if(/推荐|想去|打算去|计划去|想看|景点|旅行/u.test(q))
-    q=q.replace(/(?:请|给出|包括|包含|附上|带上|附|有|想要|请给)?(?:图片|照片|推荐理由|玩法|怎么玩|门票(?:价格)?|开放时间|开放时段)/gu,' ');
+    q=q.replace(/(?:请|给出|包括|包含|附上|带上|配上|附带|带|附|有|想要|请给)?(?:实景照片|实景图|图片|照片|相片|配图|推荐理由|玩法|怎么玩|门票(?:价格)?|开放时间|开放时段)/gu,' ');
   if(!q||exclusions.test(q))return;
   if(/(?:过年|春节|农历新年|過年|春節)/u.test(value)&&/开放|开门|休息|营业|涨价|门票|当日|当天|哪天|几号|除夕|初[一二三四五六七八九十]|期间能|闭馆|是否/u.test(value))return;
   const labels=[];

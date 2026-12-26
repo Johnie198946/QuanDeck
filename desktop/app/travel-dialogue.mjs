@@ -1,6 +1,6 @@
 import {publicName} from './travel-locations.mjs';
 import {readableKnowledgeText} from './knowledge-source.mjs';
-import {publicVenuePage,venueFacts} from './travel-catalog.mjs';
+import {publicVenuePage,venueFacts,venuePhotoCandidate} from './travel-catalog.mjs';
 import {attachIdeaSource,readIdeas,reviewSource} from './travel-ideas.mjs';
 import {readTravelReceipt,previewIdeas} from './travel-receipt.mjs';
 import {pictureCandidates,separateAlbums,pagePhotos,pool,checkCandidates} from './travel-gallery.mjs';
@@ -107,7 +107,17 @@ export async function checkDialogueAttachments(result,attachments,{job,signal,pa
   const budget=new AbortController();
   const stop=AbortSignal.any([signal,budget.signal]);
   const pages=new Map();
-  const published=new Map();
+  const checks=new Map();
+  const verify=(profile,photo)=>{
+    if(!probe||!photo||checks.has(photo.url))return;
+    // Each provenance check has its own reply port. Keep the decoded
+    // covers even when another page or image outlives the shared deadline.
+    const entry={id:profile.id,photos:[],candidates:[photo]};
+    const check=checkCandidates([entry],async links=>probe(links,stop),new Map()).then(()=>{
+      if(!stop.aborted&&entry.photos.length)profile.photos=entry.photos;
+    });
+    checks.set(photo.url,check);
+  };
   const work=async()=>{
     await pool(pending,4,stop,async a=>{
       const {href,row,profile,ref,quote,play,highlight,fee,hours}=a;
@@ -135,22 +145,19 @@ export async function checkDialogueAttachments(result,attachments,{job,signal,pa
       }
       // This is the same conversational turn and can contain private input.
       // Only verbatim public snippets may enter the shared text fields.
-      const facts=await venueFacts({highlight:supported(highlight)?highlight:proof.quote,
+      const publicQuote=supported(proof.quote)?proof.quote:'';
+      const facts=await venueFacts({highlight:supported(highlight)?highlight:publicQuote,
         fee:supported(fee)?fee:'',hours:supported(hours)?hours:''},
-        {...proof,play:supported(play)?play:proof.quote},href,read);
+        {...proof,play:supported(play)?play:publicQuote},href,read);
       if(stop.aborted)return;
       row[4]=profile.play=proof.play;
       profile.ideaProof={source:ref,quote:proof.quote,matched:true};
       for(const key of ['fee','hours'])if(facts[key])profile[key]=facts[key];
       if(onPage.length)profile.photoLinks=[...links,...pictureCandidates(onPage,links)].slice(0,8);
       job.facts.set(row[0],{...facts,name,local:supported(row[6])?row[6]:''});
-      if(selected)published.set(profile.id,selected);
+      verify(profile,venuePhotoCandidate(selected,name));
     });
-    if(stop.aborted||!published.size||!probe)return;
-    const checks=[...published].map(([id,photo])=>({id,photos:[],candidates:[photo]}));
-    await checkCandidates(checks,links=>probe(links,stop),new Map());
-    if(stop.aborted)return;
-    for(const p of checks)if(p.photos.length)shape.profiles.find(v=>v.id===p.id).photos=p.photos;
+    await Promise.all(checks.values());
   };
   // Never let a slow publisher or a missing display acknowledgement hold
   // the conversation open. A late callback has no access to another turn.
