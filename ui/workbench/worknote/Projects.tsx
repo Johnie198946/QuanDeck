@@ -13,6 +13,7 @@ import {writingWeek} from '../../../src/data/projections/writingWeek';
 import {readKnowledge} from '../../../src/data/knowledgeStore';
 import type {KnowledgeNote} from '../../../src/data/knowledgeNotes';
 import {useWorkdeck} from '../../../src/state/WorkdeckContext';
+import {LoadingState} from '../../../src/components/ui/LoadingState';
 
 export const message=(e:unknown)=>e instanceof Error?e.message:String(e);
 export function Projects({current,references,close,save,skip,conversation,source,schedules,navigate}:{
@@ -24,14 +25,19 @@ export function Projects({current,references,close,save,skip,conversation,source
  const [showLinks,viewLinks]=useState(!!schedules);
  const [links,updateLinks]=useState(source?.relatedWork??[]);
  const [ready,loaded]=useState(false);
+ const [readError,setReadError]=useState(''),[retry,reload]=useState(0);
  const [mode,tab]=useState(!!references),[query,search]=useState(''),[active,browse]=useState('');
  const [creating,create]=useState(false),[title,edit]=useState(''),[parent,under]=useState('');
  const [busy,saving]=useState(false),[error,warn]=useState(''),[notes,setNotes]=useState<KnowledgeNote[]>([]);
  const [projects,update]=useState(projectSnapshots);
  useEffect(()=>{
-   let live=true;void Promise.all([api.listProjects(),readKnowledge()]).then(([s,lib])=>{if(live){update(s);setNotes(lib.notes);loaded(true)}}).catch(e=>{if(live)warn(message(e))});
+   let live=true;
+   loaded(false);setReadError('');
+   void Promise.all([api.listProjects(),readKnowledge()]).then(([s,lib])=>{
+     if(live){update(s);setNotes(lib.notes);loaded(true)}
+   }).catch(e=>{if(live)setReadError(message(e)||'无法读取项目与参考资料。')});
    return ()=>{live=false};
- },[api,skip]);
+ },[api,skip,retry]);
  const [lastWeek,filterWeek]=useState(false);
  const count=useMemo(()=>conversation&&owner&&!mode?conversationInputs(conversation,owner).length:0,[conversation,owner,mode]);
  const changed=scopeKey(current.owner)!==scopeKey(owner);
@@ -96,8 +102,9 @@ export function Projects({current,references,close,save,skip,conversation,source
     <button aria-pressed={mode} onClick={()=>{viewLinks(false);tab(true);search('');create(false)}}>参考项目{refs.length?' · '+refs.length:''}</button></div>
    <p className="helper" aria-live="polite">{showLinks?dirty?'确认保存后即可打开原记录。关联不会派发任务或发送正文。':'点标题打开原记录。新增关联只保存链接，不会派发任务或发送正文。':hint}</p>
    {error&&<p className="warn" role="alert">{error}</p>}
+   {readError&&<p className="warn" role="alert">{readError} <button type="button" onClick={()=>reload(n=>n+1)}>重新读取</button></p>}
    {source&&showLinks?(ready?<NoteConnections rows={choices} owner={owner} links={links} initial={source.relatedWork??[]} noteId={source.id}
-      created={day=>{close();toast('已加入 '+day+' 的日程')}} change={updateLinks} open={visit} chooseOwner={prefer}/>:!error&&<p role="status">正在读取任务与日程…</p>):<>
+      created={day=>{close();toast('已加入 '+day+' 的日程')}} change={updateLinks} open={visit} chooseOwner={prefer}/>:!readError&&<LoadingState>正在读取任务与日程</LoadingState>):<>
    {!mode&&!query&&!week&&!creating&&source&&<RelatedProjects rows={choices.filter(row=>row.intrinsic||links.some(l=>connectionId(l)===row.id))} owner={owner} chooseOwner={prefer}/>}
    {!mode&&source&&changed&&selected&&<p className="helper" role="status">整篇笔记将出现在「{[selected.group,selected.title].filter(Boolean).join(' / ')}」的项目文档中。原有待办归属不变。</p>}
    {!mode&&source&&owner&&visit&&all.some(p=>p.id===scopeKey(owner))&&<button type="button" className="hintAct" onClick={()=>visit({page:'projects',id:owner.project,documents:true})}><I n="folder"/>打开所属项目 <I n="arrow-right" size={14}/></button>}
@@ -107,7 +114,8 @@ export function Projects({current,references,close,save,skip,conversation,source
    {week&&<small>{week.start} 至 {week.end}</small>}
    <div className="tree">
     {!mode&&!query&&!week&&<button aria-pressed={!owner} onClick={()=>select(undefined)}><I n="user"/>个人笔记<span className="grow"/>{!owner&&<I n="check"/>}</button>}
-    {visible.map(p=>{
+    {!ready&&!readError&&<LoadingState size="inline">{mode?'正在读取参考资料':'正在读取项目'}</LoadingState>}
+    {(!mode||ready)&&visible.map(p=>{
       const open=active===p.id||!!query&&visible.length===1;
       const chosen=scopeKey(owner)===p.id;
       return <div key={p.id}>
@@ -123,7 +131,7 @@ export function Projects({current,references,close,save,skip,conversation,source
        })}
       </div>;
     })}
-    {!visible.length&&<p className="helper">{week?'上周没有匹配记录，可取消筛选查看全部项目。':'没有匹配的项目。'}</p>}
+    {ready&&!visible.length&&<p className="helper">{week?'上周没有匹配记录，可取消筛选查看全部项目。':'没有匹配的项目。'}</p>}
    </div>
    {!mode&&(creating?<form className="stackBox" onSubmit={e=>{e.preventDefault();void run(add)}}>
     <input aria-label="新项目名称" autoFocus placeholder="项目名称" value={title} maxLength={80} onChange={e=>edit(e.target.value)}/>
