@@ -1,4 +1,17 @@
 /* A single set of task fields for the project, today's work and the board. */
+/* Keep the project views in one scrollport, including when the offline banner is visible.
+   The compact navigation is already inset by the shared bottom rail. */
+.qd-projects-shell:has(#qd-page-content[data-project-surface]){height:100dvh;min-height:0;grid-template-rows:minmax(0,1fr)}
+.qd-projects-shell:has(#qd-page-content[data-project-surface])>.qd-product-main{min-height:0}
+.qd-projects-shell #qd-page-content[data-project-surface]{
+  display:flex;flex-direction:column;min-height:0;height:calc(100dvh - var(--qr-bar-height,0px))
+}
+#qd-page-content[data-project-surface]>.qd-product-offline{flex:none}
+#qd-page-content[data-project-surface]>:is(.qspace,.qdesk){min-height:0;flex:1;scroll-padding-block:60px 18px}
+#qd-page-content[data-project-surface] .qpf-trigger{scroll-margin-block-start:48px}
+@media(max-width:720px){
+  #qd-page-content[data-project-surface]>.qspace{scroll-padding-top:92px}
+}
 .qpw-section,.qpw{min-width:0}
 .qpw{container:work / inline-size;color:var(--qr-copy);font:14px/1.55 var(--qr-studio-font)}
 .qpw-nav{position:sticky;top:0;z-index:5;background:var(--qr-surface);display:flex;align-items:center;gap:clamp(16px,2.4cqi,36px);border-bottom:1px solid var(--qr-line);margin:14px 0 22px}

@@ -560,7 +560,8 @@ function Workbench() {
       {!hideProductHeader && <TopBar page={activePage} onSearch={openSearch} onMonitor={() => openMonitor()} attentionCount={attention.length}>
         {activePage === 'projects' && (projectView === 'create' ? '新建项目' : projectView === 'hub' && !workspace && (!boardEntry || boardEntry.inbox) ? null : snap.project.name || null)}
       </TopBar>}
-      <div ref={content} id="qd-page-content" tabIndex={-1}>
+      <div ref={content} id="qd-page-content" tabIndex={-1}
+        data-project-surface={reviewDesign&&activePage==='projects'&&!workspace&&(projectView==='space'||projectView==='hub')?projectView:undefined}>
         {!online ? <div className="qd-product-offline" role="status">当前离线，仍可在本机编辑和保存笔记、灵感及任务。</div>
           : runtimeOffline && <div className="qd-product-offline" role="status">执行连接暂不可用。这里显示最近一次记录。</div>}
         {previous && !workspace && !(reviewDesign && projectTrail) && <div className="qd-product-legacy-bar"><button type="button" className="qd-link" onClick={goBack}><Icon name="chevron-left" size={14}/>返回{pageNames[previous.page]}</button></div>}

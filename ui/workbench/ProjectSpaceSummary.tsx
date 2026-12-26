@@ -31,7 +31,7 @@ function SummaryFolder({project,cover,complete,documents,materials,resources,gui
       aria-label="打开项目文件夹" title="项目文件夹">
       <ProjectFolder id={project.id} color={project.color} cover={cover} complete={complete}/>
     </button>
-    <div popover="auto" ref={popover} id={id} className="qpf-reasons qpf-library" onToggle={e=>show(e.newState==='open')}>
+    <div popover="auto" ref={popover} id={id} className="qpf-reasons qpf-library" onBeforeToggle={e=>show(e.newState==='open')}>
       <strong>项目文件夹</strong>
       {documents.slice(0,3).map(doc=><button type="button" key={doc.id} onClick={()=>go(()=>read(doc.id))}>
         <Icon name="document" size={16}/><span>{doc.title}</span>

@@ -177,11 +177,16 @@ export function ProjectInboxIndex({projects,reminders,now,inboxRequest,onOpen,on
   const {preferences,update}=usePreferences();
   const pins=preferences.pinnedOutcomes;
   const {cards}=useTaskBoardData(projects,library.notes);
+  const page=useRef<HTMLElement>(null);
   const [view,showView]=useState<IndexView>('directory');
+  function switchView(next:IndexView){
+    page.current?.scrollTo({top:0});
+    showView(next);
+  }
   const surface=useSurfaceChange<HTMLDivElement>(view,'page');
   const [query,search]=useState(''),[filter,choose]=useState('all');
   useEffect(()=>{
-    if(inboxRequest){showView('directory');search('');choose('response');}
+    if(inboxRequest){switchView('directory');search('');choose('response');}
   },[inboxRequest]);
   const [risk,setRisk]=useState<Snapshot>();
   const [order,sort]=useState<ProjectOrder>('recent');
@@ -236,13 +241,13 @@ export function ProjectInboxIndex({projects,reminders,now,inboxRequest,onOpen,on
   }
   const create=<button type="button" className="qr-primary-action qr-inbox-create" onClick={onCreate}>
     <Icon name="plus" size={16}/>新建项目</button>;
-  return <main className="qdesk" aria-label="项目管理" data-index-view={view}>
+  return <main ref={page} className="qdesk" aria-label="项目管理" data-index-view={view}>
     <div className="qdesk-canvas">
       <header className="qdesk-heading"><h1>项目管理</h1><div>
         <button type="button" className="qdesk-archive" aria-label="已归档项目" title="已归档项目" onClick={()=>showArchive(true)}>
           <Icon name="box" size={18}/></button>{!!rows.length&&create}
       </div></header>
-      {!!rows.length&&<ManagementTabs active={view} choose={showView}/>}
+      {!!rows.length&&<ManagementTabs active={view} choose={switchView}/>}
       <div ref={surface}>
       {!rows.length?<section className="qdesk-empty">
         <ProjectEmptyArt/><h2>创建你的第一个项目</h2>

@@ -168,7 +168,9 @@ try{
   await click('打开项目文件夹',overview);
   await page.locator('.qpf-library:popover-open').waitFor();await shot('03-folder');
   await page.keyboard.press('Escape');
-  assert.equal(await button('打开项目文件夹',overview).getAttribute('aria-expanded'),'false');
+  await page.locator('.qpf-library:popover-open').waitFor({state:'hidden'});
+  await overview.locator('.qpf-trigger[aria-expanded="false"]').waitFor();
+  assert.equal(await button('打开项目文件夹',overview).evaluate(n=>n.matches(':focus')),true);
   await click('任务',inner);
   await button('查看任务 '+first,space).waitFor();
   await click('任务操作 · '+free,space);await click('移动到子项目',page.locator(':popover-open'));
@@ -181,11 +183,16 @@ try{
   await dates.getByLabel('排期前置任务').selectOption(ids.a);
   await click('保存排期',dates);await dates.waitFor({state:'hidden'});
   assert.equal((await read(ids)).booking.scheduleAfter[ids.b],ids.a);
-  await space.evaluate(node=>{node.scrollTop=node.scrollHeight});
-  await settle();
-  const top=await space.locator('.qspace-top').boundingBox();
-  console.log('Title bar after scrolling',top.y);
+  await page.setViewportSize({width:1150,height:550});
   await space.evaluate(node=>{node.scrollTop=0});
+  await settle();await page.mouse.move(650,420);await page.mouse.wheel(0,325);
+  await page.waitForFunction(()=>document.querySelector('.qspace')?.scrollTop>80);
+  const top=await space.locator('.qspace-top').boundingBox();
+  assert.ok(top.y>=0&&top.y<2);
+  assert.equal(await page.evaluate(()=>window.scrollY),0);
+  await shot('04a-scroll');
+  await space.evaluate(node=>{node.scrollTop=0});
+  await page.setViewportSize({width:1440,height:900});
   await shot('04-tasks');
   await click('时间线',inner);
   await space.locator('.qpt-links g').first().waitFor({state:'attached'});await shot('05-timeline');
@@ -306,9 +313,17 @@ try{
   assert.equal(await main.locator('.qpf-portfolio').getAttribute('data-layout'),'list');
   assert.equal(await main.locator('.qdesk-row').count(),8);
   await shot('10-list');
+  await page.mouse.move(530,525);await page.mouse.wheel(0,370);
+  await page.waitForFunction(()=>document.querySelector('.qdesk')?.scrollTop>100);
+  assert.equal(await page.evaluate(()=>window.scrollY),0);
+  assert.ok(Math.abs((await nav.boundingBox()).y)<2);
+  await click('我的今天',nav);await settle();
+  assert.equal(await main.evaluate(node=>node.scrollTop),0);
+  await click('项目总览',nav);await settle();
   for(const width of [1440,1100,1030,950,940,930,920,910,860,650,390,320]){
     await page.setViewportSize({width,height:820});
     await noSpill(main);
+    assert.ok(await page.evaluate(()=>document.documentElement.scrollHeight<=innerHeight+1));
     await click('文件夹视图',main);await noSpill(main);
     await click('列表视图',main);
   }
