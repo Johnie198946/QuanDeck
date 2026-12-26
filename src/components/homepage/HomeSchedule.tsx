@@ -29,6 +29,7 @@ import type { KnowledgeNote } from '../../data/knowledgeNotes';
 import {recordProgress} from '../../data/progressCommands';
 import {occurrenceResolver,whenLabel} from '../../data/projections/progressTargets';
 import { dateInZone, dayBounds, nextDate, timeInZone } from '../../data/timeline';
+import { useScheduleClock } from '../schedule/useScheduleClock';
 import type { Snapshot } from '../../data/types';
 import { useWorkdeck } from '../../state/WorkdeckContext';
 import { Icon } from '../ui/Icon';
@@ -105,14 +106,13 @@ interface Props {
   projects: Snapshot[];
   ready: boolean;
   error: string;
-  now: number;
   onWriteNote: () => void;
   onOpenProject: (id: string) => void;
   onOpenResult: (projectId: string, taskId: string, itemId?: string, resultId?: string) => void;
   onOpenNoteTodo: OpenCollectionNote;
 }
 
-export function HomeSchedule({ compact,expand,review, showResults, setShowResults, inactive, expandControl, notes, projects, ready, error, now, onWriteNote, onOpenProject, onOpenNoteTodo, onOpenResult, focusRequest, onScheduleFocused, onOpenBoard }: Props) {
+export function HomeSchedule({ compact,expand,review, showResults, setShowResults, inactive, expandControl, notes, projects, ready, error, onWriteNote, onOpenProject, onOpenNoteTodo, onOpenResult, focusRequest, onScheduleFocused, onOpenBoard }: Props) {
   const { api, refreshProjects, toast } = useWorkdeck();
   const [filter,selectFilter]=useState<'all'|'open'|'done'>('all');
   const [detailKey, setDetailKey] = useState<string>();
@@ -121,11 +121,6 @@ export function HomeSchedule({ compact,expand,review, showResults, setShowResult
   const [selected, setSelected] = useState<string>();
   const [calendarAnchor,openCalendar]=useState<HTMLButtonElement>();
   const zone = Intl.DateTimeFormat().resolvedOptions().timeZone;
-  const today = dateInZone(now, zone);
-  const date = selected ?? today;
-  const isToday = date === today;
-  const dailyNote=notes.find(note=>!note.archivedAt&&scheduleNoteDate(note.id)===date);
-  const [start, end] = dayBounds(date, zone);
   const entries = useMemo(() => {
     const scheduled = scheduleEntries(notes, projects);
     const progress = new Map<string, NonNullable<AgendaEntry['progress']>>();
@@ -143,6 +138,13 @@ export function HomeSchedule({ compact,expand,review, showResults, setShowResult
         .sort((a,b)=>Date.parse(a.at)-Date.parse(b.at)) };
     });
   }, [notes, projects, review]);
+  const deadlines = useMemo(() => entries.flatMap(row => row.done || row.cancelled ? [] : [row.end ?? row.at]), [entries]);
+  const now = useScheduleClock(zone, deadlines);
+  const today = dateInZone(now, zone);
+  const date = selected ?? today;
+  const isToday = date === today;
+  const dailyNote=notes.find(note=>!note.archivedAt&&scheduleNoteDate(note.id)===date);
+  const [start, end] = dayBounds(date, zone);
   const readingDetail = detailKey !== undefined;
   const findMaterials = useMemo(() => readingDetail ? createMaterialRecall(notes, projects.map(p => p.project)) : undefined, [readingDetail, notes, projects]);
   const resultGroups = useMemo(() => scheduleOutcomeGroups(entries,notes,projects), [entries,notes,projects]);
@@ -410,7 +412,7 @@ export function HomeSchedule({ compact,expand,review, showResults, setShowResult
       views={[{value:'agenda',label:'日程'}, {value:'results',label:'成果库',count:resultCount}]}
       value={showResults ? 'results' : 'agenda'} select={view => setShowResults(view === 'results')}
       add={document.documentElement.dataset.workbench === 'desktop'
-        ? <><WeekSchedule date={date} zone={zone} entries={entries} now={now} select={day=>{setShowResults(false);select(day)}} detail={entry=>{visit(entry,performance.now(),entry.at);setDetailKey(entry.key)}}/><NewScheduleTodo date={selected} zone={zone} onSaved={day=>{setShowResults(false);select(day);}}/></>
+        ? <><WeekSchedule date={date} zone={zone} entries={entries} select={day=>{setShowResults(false);select(day)}} detail={entry=>{visit(entry,performance.now(),entry.at);setDetailKey(entry.key)}}/><NewScheduleTodo date={selected} zone={zone} onSaved={day=>{setShowResults(false);select(day);}}/></>
         : !showResults && <button type="button" className="qh-write" onClick={onWriteNote}><Icon name="pencil" size={15}/>写笔记</button>}
       expand={expandControl}/>
     <div ref={schedulePane} className="qh-panel-scroll" id="home-schedule-content">

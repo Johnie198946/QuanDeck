@@ -93,7 +93,7 @@ export function InlineAttachmentPreview({ runId, noteFile, attachment, featured 
       </>}
     </button>
     {open && createPortal(<dialog ref={dialog} id={id} className={folio ? 'qd-inline-attachment-dialog is-folio' : 'qd-inline-attachment-dialog'} aria-label={`附件：${attachment.name}`} onCancel={event => { event.preventDefault(); setOpen(false); }} onClose={() => setOpen(false)}>
-      <header><strong>{data?.name || attachment.name}</strong>
+      <header data-document-views={markdown ? '' : undefined}><strong>{data?.name || attachment.name}</strong>
         <span className={folio ? 'qr-folio-actions' : undefined}>
           {markdown&&<span className="qr-itinerary-views" role="group" aria-label="文档视图">
             <button type="button" aria-pressed={view!=='source'} onClick={()=>setView('diagram')}>正文</button>

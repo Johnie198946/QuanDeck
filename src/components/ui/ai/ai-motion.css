@@ -18,6 +18,17 @@
 .qd-ai-status [data-slot=ai-status-detail] {flex:none;font-weight:400;font-size:var(--qd-type-meta,12px);font-variant-numeric:tabular-nums}
 .qd-ai-shimmer {
   --ai-status-ink:var(--qr-note,#706f6d);--ai-status-shine:var(--qr-sienna,#aa5028);
-  background-clip:text;-webkit-background-clip:text;color:transparent;
+  color:var(--ai-status-ink);
 }
-@media(forced-colors:active){.qd-ai-shimmer {background-image:none!important;color:CanvasText}}
+@media (prefers-reduced-motion:no-preference) and (forced-colors:none) {
+  html:not([data-motion=reduced]) .qd-ai-shimmer {
+    animation:qd-status-sweep 1.6s linear 2;
+    background-clip:text;-webkit-background-clip:text;
+    background-size:250% 100%;
+  }
+  @keyframes qd-status-sweep {
+    from,to {color:transparent;background-image:linear-gradient(90deg,var(--ai-status-ink) 40%,var(--ai-status-shine) 50%,var(--ai-status-ink) 60%)}
+    from {background-position:100% 0}
+    to {background-position:0% 0}
+  }
+}

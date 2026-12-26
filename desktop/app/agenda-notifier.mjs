@@ -52,6 +52,9 @@ export function createAgendaNotifier({ projectEntries, evaluate, readLedger, wri
           ledger = retained;
         }
       }
+      // Preference changes, resume and writes all call check(). Only keep
+      // the clock-change fallback while there is a reminder to deliver.
+      if (!allowed || (nextAt === Infinity && !Object.keys(ledger).length)) return;
     } catch (error) { onError(error); }
     wake = timer(check, delay);
     wake.unref?.();

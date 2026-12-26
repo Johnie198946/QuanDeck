@@ -1,30 +1,30 @@
-import {useEffect, useState, type CSSProperties} from 'react';
-import {formatElapsed, latticeDelays, period} from './latticeTiming';
+import {useEffect, useMemo, useRef, useState, type CSSProperties} from 'react';
+import {useVisibleClock} from '../useVisibleClock';
+import {viewportObserver} from '../viewport';
+import {formatElapsed, latticeCycles, latticeDelays, period} from './latticeTiming';
 import './lattice-loader.css';
 
 export function LatticeLoader({start}: {start: number}) {
-  const [delays] = useState(() => latticeDelays(start, Date.now()));
+  const {delays,cycles} = useMemo(() => {
+    const now = Date.now();
+    return { delays:latticeDelays(start,now), cycles:latticeCycles(start,now) };
+  },[start]);
   return <span className="qd-lattice" aria-hidden="true"
-    style={{'--qd-orbit-period': period + 'ms'} as CSSProperties}>
+    style={{'--qd-orbit-period': period + 'ms','--qd-orbit-cycles':cycles} as CSSProperties}>
     {delays.map((delay, index) => <i key={index} style={delay === null ? undefined : {
       animationDelay: delay + 'ms',
     }}/>)}
   </span>;
 }
 
+const observeClock=viewportObserver('80px');
 export function ElapsedTime({start}: {start: number}) {
-  const [now, setNow] = useState(Date.now);
-  useEffect(() => {
-    if (!Number.isFinite(start)) return;
-    let id: number;
-    const update = () => {
-      const time = Date.now();
-      setNow(time);
-      id = window.setTimeout(update, 1000 - Math.max(0, time - start) % 1000);
-    };
-    update();
-    return () => window.clearTimeout(id);
-  }, [start]);
+  const [near,setNear]=useState(false);
+  const ref=useRef<HTMLTimeElement>(null);
+  useEffect(()=>{
+    if(ref.current)return observeClock(ref.current,setNear);
+  },[start]);
+  const now=useVisibleClock(1000,near,start);
   if (!Number.isFinite(start)) return null;
-  return <time className="qd-lattice-clock" aria-hidden="true">{formatElapsed(start, now)}</time>;
+  return <time ref={ref} className="qd-lattice-clock" aria-hidden="true">{formatElapsed(start, near?now:Date.now())}</time>;
 }

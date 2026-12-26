@@ -127,7 +127,7 @@ export function ProjectInboxIndex({ projects, reminders, onOpen, onCreate }: {
               </button>)}
             </div>}
             <DirectoryCoverEditor project={project} coverId={coverId} settings={settings} disabled={!ready}/>
-            <div className="qdir-actions">
+            <div className="qdir-actions" data-pinned={pinned||undefined}>
               <button type="button" aria-label={(pinned?'取消固定':'固定')+project.name} aria-pressed={pinned}
                 title={pinned?'取消首页固定':'固定到首页成果笔记'} onClick={()=>update({pinnedOutcomes:pinned?
                   pins?.filter(id=>id!==project.id):[project.id,...(pins??[])]})}><Icon name="pin" size={14}/></button>

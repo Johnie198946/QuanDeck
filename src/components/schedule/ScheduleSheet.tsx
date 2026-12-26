@@ -1,7 +1,7 @@
 import { TaskIcon } from "../ui/TaskIcon";
 import { useEffect, useRef, useState } from 'react';
 import { scheduleDayView, scheduleDuration as formatDuration, latestExecutionDay, initialScheduleDate } from '../../data/scheduleHistory';
-import { useScheduleClock } from './useScheduleClock';
+import { useVisibleClock } from '../ui/useVisibleClock';
 import { useWorkdeck } from '../../state/WorkdeckContext';
 import { Icon } from '../ui/Icon';
 import { dailySchedule, dayChartRange, pendingScheduleTasks } from '../../data/dailySchedule';
@@ -16,17 +16,22 @@ import './schedule-layout.css';
 export function ScheduleSheet({ open, onClose, initialDate }: { open: boolean; onClose: () => void; initialDate?: string }) {
   const { snap, projectSnapshots, api, refreshProjects, switchProject, locateTask, selectWork, closeWorkspace, toast } = useWorkdeck();
   const dialog=useRef<HTMLDialogElement>(null);
-  const clock=useScheduleClock(open), current=scheduleDayView(snap,null,clock);
-  const [selectedDate,setDate]=useState<string|null>(null); const date=selectedDate??current.date; const [project,setProject]=useState('all'); const [busy,setBusy]=useState('');
-  const sources=[...projectSnapshots.filter(s=>s.project.id!==snap.project.id),snap].filter(s=>project==='all'||s.project.id===project);
-  const day=dailySchedule(sources,date);
-  const pending=date===current.date?pendingScheduleTasks(sources,date):[];
-  const latest=sources.map(latestExecutionDay).filter((value):value is string=>!!value).sort().at(-1);
+  const [selectedDate,setDate]=useState<string|null>(null);
+  const [project,setProject]=useState('all');
+  const [busy,setBusy]=useState('');
+  const clock=useVisibleClock(60000,open);
   useEffect(()=>{
     const node=dialog.current;if(!open){node?.close();return;}
     const trigger=document.activeElement as HTMLElement|null;setDate(initialScheduleDate(snap,initialDate,Date.now()));node?.showModal();
     return()=>{node?.close();trigger?.focus();};
   },[open]);
+  if (!open) return null;
+  const current=scheduleDayView(snap,null,clock);
+  const date=selectedDate??current.date;
+  const sources=[...projectSnapshots.filter(s=>s.project.id!==snap.project.id),snap].filter(s=>project==='all'||s.project.id===project);
+  const day=dailySchedule(sources,date);
+  const pending=date===current.date?pendingScheduleTasks(sources,date):[];
+  const latest=sources.map(latestExecutionDay).filter((value):value is string=>!!value).sort().at(-1);
   const navigate=async(projectId:string,taskId:string,itemId?:string)=>{
     if(projectId!==snap.project.id && !await switchProject(projectId))return;
     onClose();closeWorkspace();requestAnimationFrame(()=>requestAnimationFrame(()=>{locateTask(taskId);if(itemId)selectWork(taskId,itemId);}));

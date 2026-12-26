@@ -86,7 +86,7 @@ dialog.qd-output-preview.is-expanded{width:calc(100vw - 32px);max-width:none;hei
 
 .qd-html-mark-send {transform:rotate(-90deg);}
 
-.qd-inline-attachment-dialog>header>span:has([aria-label="文档视图"]){display:flex;align-items:center;gap:16px}
+.qd-inline-attachment-dialog>header[data-document-views]>span{display:flex;align-items:center;gap:16px}
 .qd-inline-attachment-dialog .qr-itinerary-views[aria-label="文档视图"]{display:flex;gap:3px;padding:3px;background:var(--qr-selected,#f2f2f2);border-radius:30px}
 .qd-inline-attachment-dialog [aria-label="文档视图"] button{padding:5px 12px;border-radius:18px;color:var(--qr-ink,#111);white-space:nowrap}
 .qd-inline-attachment-dialog [aria-label="文档视图"] button[aria-pressed=true]{color:var(--qr-surface,#fff);background:var(--qr-ink,#111)}
@@ -98,4 +98,4 @@ dialog.qd-output-preview.is-expanded{width:calc(100vw - 32px);max-width:none;hei
 .qd-attachment-paper .qn-note-excerpt :is(th,td){vertical-align:top;min-width:6em;padding:10px 12px;font-size:14px;border:0;border-bottom:1px solid var(--qr-line,#ddd)}
 .qd-attachment-paper .qn-note-excerpt th{background:var(--qr-canvas,#fafafa)}
 .qd-attachment-paper .qn-note-excerpt li+li{margin-top:6px}
-@media(max-width:520px){.qd-inline-attachment-dialog>header:has([aria-label="文档视图"]){flex-wrap:wrap;gap:8px}}
+@media(max-width:520px){.qd-inline-attachment-dialog>header[data-document-views]{flex-wrap:wrap;gap:8px}}

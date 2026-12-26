@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useVisibleClock } from '../ui/useVisibleClock';
 import type { RuntimeRunView } from '../../integration/desktop';
 import { runtimeProgress, durationLabel } from '../../data/runtimePresentation';
 import { executionStage } from '../../data/executionProgress';
@@ -6,8 +6,7 @@ import { ProgressIndicator } from '../journal/RunProgress';
 
 /** Source activity and elapsed wall time; an unknown total remains indeterminate. */
 export function RuntimeProgress({ run, agentName, showIndicator = true }: { run: RuntimeRunView; agentName: string; showIndicator?: boolean }) {
-  const [now, setNow] = useState(Date.now());
-  useEffect(() => { const timer = window.setInterval(() => setNow(Date.now()), 1000); return () => window.clearInterval(timer); }, []);
+  const now=useVisibleClock(1000,run.status==='running'||run.status==='queued');
   const activity = runtimeProgress(run, now);
   if (!activity.progress || !showIndicator && !activity.recent.length) return null;
   return <section className="qd-runtime-progress" aria-label="本轮进度">

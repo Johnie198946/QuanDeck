@@ -120,7 +120,7 @@ dialog.qds-modal.qds-trip-setup[open] {width:min(508px,calc(100vw - 28px));borde
 
 .qds-gather{margin:14px 0;display:flex;gap:9px;align-items:center;font-size:13px;color:var(--muted,#62625e)}
 .qds-gather span{width:12px;height:12px;border:2px solid #dbd8d3;border-top-color:var(--accent,#ac4820);border-radius:50%}
-@media(prefers-reduced-motion:no-preference){.qds-gather span{animation:qds-gathering .9s linear infinite}}
+@media(prefers-reduced-motion:no-preference){.qds-gather span{animation:qds-gathering .9s linear 4}}
 @keyframes qds-gathering{to{transform:rotate(1turn)}}
 
 .qds-plan-editor .qds-impact{margin-top:14px;gap:5px;padding:12px 14px}

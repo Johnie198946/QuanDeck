@@ -1,6 +1,94 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {boundSelectionToolbar, selectionToolbarState} from './app/selection-toolbar.mjs';
+import {boundSelectionToolbar, selectionPanel, selectionToolbarState} from './app/selection-toolbar.mjs';
+
+function panels() {
+  const opened = [], shown = [], errors = [], timers = new Set();
+  let resets = 0;
+  const panel = selectionPanel({
+    address: 'local-toolbar',
+    create() {
+      const load = Promise.withResolvers();
+      const win = {
+        load, hidden: 0, destroyed: false,
+        loadURL(url) { assert.equal(url, 'local-toolbar'); return load.promise; },
+        once(name, close) { assert.equal(name, 'closed'); this.close = close; },
+        hide() { this.hidden++; },
+        isDestroyed() { return this.destroyed; },
+        destroy() { assert.equal(this.destroyed, false); this.destroyed = true; this.close(); },
+      };
+      opened.push(win);
+      return win;
+    },
+    present(win, anchor) { assert.ok(!win.destroyed); shown.push(anchor); },
+    schedule(fn, ms) { assert.equal(ms, 90_000); timers.add(fn); return fn; },
+    cancel(fn) { timers.delete(fn); },
+    reset() { resets++; },
+    warn(error) { errors.push(error.message); },
+  });
+  return {panel, opened, shown, errors, timers, resets: () => resets};
+}
+
+test('the selection renderer is lazy, reusable, and released after inactivity', async () => {
+  const {panel,opened,shown,timers,resets} = panels();
+  panel.hide();
+  assert.equal(opened.length, 0);
+  const first = panel.show('first');
+  assert.equal(panel.current(), undefined);
+  panel.hide();
+  await panel.show('second');
+  assert.equal(opened.length, 1);
+  opened[0].load.resolve();
+  await first;
+  assert.equal(panel.current(), opened[0]);
+  assert.deepEqual(shown, ['second']);
+  panel.hide();
+  assert.equal(timers.size, 1);
+  await panel.show('third');
+  assert.equal(timers.size, 0);
+  assert.deepEqual(shown, ['second', 'third']);
+  panel.hide();
+  Array.from(timers)[0]();
+  assert.ok(opened[0].destroyed);
+  assert.equal(resets(), 0);
+  assert.equal(panel.current(), undefined);
+  const again = panel.show('fourth');
+  opened[1].load.resolve();
+  await again;
+  assert.deepEqual(shown, ['second','third','fourth']);
+  panel.dispose();
+  assert.ok(opened[1].destroyed);
+  assert.equal(timers.size, 0);
+});
+
+test('no late show after a selection clears, a failed load, a closed panel or shutdown', async () => {
+  const {panel,opened,shown,errors,timers,resets} = panels();
+  const cleared = panel.show('cleared');
+  panel.hide();
+  opened[0].load.resolve();
+  await cleared;
+  opened[0].destroy();
+  assert.equal(timers.size, 0);
+  assert.equal(resets(), 1);
+  const failed = panel.show('failed');
+  opened[1].load.reject(new Error('offline'));
+  await failed;
+  assert.deepEqual(errors, ['offline']);
+  assert.equal(resets(), 2);
+  const expired = panel.show('expired');
+  panel.hide();
+  Array.from(timers)[0]();
+  const pending = panel.show('pending');
+  opened[2].load.resolve();
+  await expired;
+  panel.dispose();
+  opened[3].load.resolve();
+  await pending;
+  await panel.show('after quit');
+  assert.equal(opened.length, 4);
+  assert.deepEqual(shown, []);
+  assert.equal(timers.size, 0);
+});
 
 test('external toolbar waits for a stable released selection and resists stale clicks', () => {
   let scheduled;

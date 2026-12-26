@@ -7,12 +7,13 @@ import {adjustSlot,calendarActivity,calendarConflicts,calendarPreview,calendarPr
   wallMinute,weekStart,type CalendarTrack,type CalendarBlock,type ScheduleFilter} from '../../src/data/weekSchedule';
 import {Icon} from '../../src/components/ui/Icon';
 import {useWorkdeck} from '../../src/state/WorkdeckContext';
+import {useVisibleClock} from '../../src/components/ui/useVisibleClock';
 import {WorkLinkPicker,projectOptions} from './WorkLinkPicker';
 import {CreateScheduleDialog,EditScheduleTodo,useScheduleCommands} from './ScheduleTodoComposer';
 import './week-schedule.css';
 
 type Props={
-  entries:AgendaEntry[];zone:string;now:number;date:string;
+  entries:AgendaEntry[];zone:string;date:string;
   select:(date:string)=>void;detail:(entry:AgendaEntry)=>void;
 };
 type Selection={
@@ -36,7 +37,8 @@ export function WeekSchedule(props:Props){
   </>;
 }
 
-function ScheduleBoard({date,zone,now,entries,detail,select,close}:Props&{close:()=>void}){
+function ScheduleBoard({date,zone,entries,detail,select,close}:Props&{close:()=>void}){
+  const now=useVisibleClock(60000);
   const dialog=useRef<HTMLDialogElement>(null),scroll=useRef<HTMLDivElement>(null),id=useId();
   const activeField=useRef<HTMLInputElement>(null),drag=useRef<Drag>(undefined);
   const [day,go]=useState(date),[weekly,week]=useState(false),[filter,choose]=useState<ScheduleFilter>('all');

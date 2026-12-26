@@ -4,7 +4,7 @@ import {createMarkdownVault} from './markdown-vault.mjs';
 import { registerMapService } from './map-service.mjs';
 import {createCoverSearch} from './travel-cover-browser.mjs';
 import { cancelMacCover, chooseMacCover } from './mac-cover-panel.mjs';
-import { boundSelectionToolbar, macSelectionHelper, observeExternalSelection, selectionToolbarState, toolbarSize } from './selection-toolbar.mjs';
+import { boundSelectionToolbar, macSelectionHelper, observeExternalSelection, selectionPanel, selectionToolbarState, toolbarSize } from './selection-toolbar.mjs';
 import { imageType } from './note-question-images.mjs';
 import { captureExternalSelection, collectAccelerator, readCopiedContent, readCopiedImage } from './external-collect.mjs';
 import { macTrayMenu } from './macos-tray.mjs';
@@ -654,6 +654,7 @@ if (ownsInstance) app.whenReady().then(async () => {
           const activity = stripActivitySources(raw, removedProjectActivity(before, snapshot), removed);
           if (raw !== activity) {
             store.storage.setItem(activityReviewKey, activity);
+            activityReview?.invalidate();
             broadcast('activity-review-changed', null);
           }
           if (updatedNotes) {
@@ -1005,10 +1006,6 @@ if (ownsInstance) app.whenReady().then(async () => {
     const oldActivity = noteSources.length || removedRows.length ? store.storage.getItem(activityReviewKey) : null;
     const nextActivity = stripActivitySources(oldActivity, noteSources, removedRows);
     const linkedProjects = changedRecordProjects(previous,library.notes);
-    for (const note of [...previous, ...library.notes]) {
-      for (const quote of note.projectQuotes ?? []) linkedProjects.add(quote.projectId);
-      for (const answer of note.expansions ?? []) if (answer.discussionProjectId) linkedProjects.add(answer.discussionProjectId);
-    }
     const changedChats = changedAnalysisNotes(previous, library.notes);
     if (changedChats.size) for (const id of store.projectIds()) {
       if (changedChats.has('project-analysis-' + createHash('sha256').update(id).digest('hex'))) linkedProjects.add(id);
@@ -1017,6 +1014,7 @@ if (ownsInstance) app.whenReady().then(async () => {
     if(changedTodoProgress(previous,library.notes))refreshTodoProgress();
     if (oldActivity !== nextActivity) {
       store.storage.setItem(activityReviewKey, nextActivity);
+      activityReview?.invalidate();
       broadcast('activity-review-changed', null);
     }
     try { outcomeOrganizer?.knowledgeChanged(previousLibrary, library); }
@@ -2056,6 +2054,7 @@ if (ownsInstance) app.whenReady().then(async () => {
         const retained=new Set(store.read('runtime.connections',[]).map(connection=>connection.connectionId));
         return service.pruneConnections([...connectionIds].filter(id=>!retained.has(id)),projectId);
       }});
+      activityReview?.invalidate();
       broadcast('knowledge-changed',null);
       broadcast('activity-review-changed',null);
       for(const [key,target]of sources)if(runIds.has(key.split(':')[0])&&!target.isDestroyed())target.close();
@@ -2163,20 +2162,24 @@ if (ownsInstance) app.whenReady().then(async () => {
   }
   if (!smokeTest && ['darwin','win32'].includes(process.platform)) {
     let capturing = false;
-    let toolbarReady = false;
-    let toolbar;
     const address = 'quandeck://app/?selection-toolbar=1';
     const {screen} = electron;
-    const selection = selectionToolbarState({
-      pointingAtToolbar: () => {
-        if (quitting || !toolbarReady || toolbar.isDestroyed() || !toolbar.isVisible()) return false;
-        const {x,y,width,height} = toolbar.getBounds();
-        const at = screen.getCursorScreenPoint();
-        return at.x >= x && at.x < x+width && at.y >= y && at.y < y+height;
+    const panel = selectionPanel({
+      address,
+      reset: () => selection.reset(),
+      warn: error => console.warn('Selection toolbar unavailable:', error.message),
+      create() {
+        const toolbar = new BrowserWindow({...toolbarSize, show:false, frame:false, transparent:true,
+          ...(process.platform === 'darwin' ? {type:'panel',acceptFirstMouse:true} : {}),
+          focusable:false, alwaysOnTop:true, skipTaskbar:true, resizable:false, movable:false, hasShadow:false,
+          fullscreenable:false, webPreferences:{preload:path.join(directory,'preload.cjs'),contextIsolation:true,nodeIntegration:false,sandbox:true}});
+        toolbar.webContents.setWindowOpenHandler(() => ({action:'deny'}));
+        toolbar.webContents.on('will-navigate',event => event.preventDefault());
+        if (process.platform === 'darwin') toolbar.setVisibleOnAllWorkspaces(true,{visibleOnFullScreen:true,skipTransformProcessType:true});
+        return toolbar;
       },
-      hide: () => { if (!quitting && toolbarReady && !toolbar.isDestroyed()) toolbar.hide(); },
-      show: anchor => {
-        if (quitting || capturing || !toolbarReady || toolbar.isDestroyed()) return;
+      present(toolbar, anchor) {
+        if (quitting || capturing) return;
         const pointer = screen.getCursorScreenPoint();
         const raw = Number.isFinite(anchor.x) && Number.isFinite(anchor.y)
           ? {x:Math.round(anchor.x),y:Math.round(anchor.y)} : undefined;
@@ -2188,17 +2191,21 @@ if (ownsInstance) app.whenReady().then(async () => {
         toolbar.showInactive();
       },
     });
-    toolbar = new BrowserWindow({...toolbarSize, show:false, frame:false, transparent:true,
-      ...(process.platform === 'darwin' ? {type:'panel',acceptFirstMouse:true} : {}),
-      focusable:false, alwaysOnTop:true, skipTaskbar:true, resizable:false, movable:false, hasShadow:false,
-      fullscreenable:false, webPreferences:{preload:path.join(directory,'preload.cjs'),contextIsolation:true,nodeIntegration:false,sandbox:true}});
-    toolbar.webContents.setWindowOpenHandler(() => ({action:'deny'}));
-    toolbar.webContents.on('will-navigate',event => event.preventDefault());
-    if (process.platform === 'darwin') toolbar.setVisibleOnAllWorkspaces(true,{visibleOnFullScreen:true,skipTransformProcessType:true});
+    const selection = selectionToolbarState({
+      pointingAtToolbar: () => {
+        const toolbar = panel.current();
+        if (quitting || !toolbar?.isVisible()) return false;
+        const {x,y,width,height} = toolbar.getBounds();
+        const at = screen.getCursorScreenPoint();
+        return at.x >= x && at.x < x+width && at.y >= y && at.y < y+height;
+      },
+      hide: panel.hide,
+      show: anchor => { if (!quitting && !capturing) void panel.show(anchor); },
+    });
     const capture = async anchor => {
       if (capturing || quitting) return;
       capturing = true;
-      if (!toolbar.isDestroyed()) toolbar.hide();
+      if (!anchor) selection.reset();
       try {
         const helper = process.platform === 'darwin' ? macSelectionHelper(app.getPath('exe')) : undefined;
         const content = await captureExternalSelection(process.platform, undefined, clipboard, {helper,anchor,decodeImage:nativeImage.createFromBuffer});
@@ -2208,29 +2215,22 @@ if (ownsInstance) app.whenReady().then(async () => {
       } finally { capturing = false; }
     };
     ipcMain.handle('selection-toolbar-collect',event => {
-      if (quitting || !toolbarReady || toolbar.isDestroyed()) return;
+      const toolbar = panel.current();
+      if (quitting || !toolbar) return;
       if (event.sender !== toolbar.webContents || event.senderFrame !== event.sender.mainFrame || event.senderFrame.url !== address)
         throw new Error('页面来源无效');
       const anchor = toolbar.isVisible() && selection.collect();
       if (anchor) void capture(anchor);
     });
-    let stopObserving;
-    const stopSelection = () => {
-      toolbarReady = false;
-      selection.dispose();
-      stopObserving?.();
-      stopObserving = undefined;
-    };
-    toolbar.once('closed', stopSelection);
-    void toolbar.loadURL(address).then(() => {
-      if (quitting || toolbar.isDestroyed()) return;
-      toolbarReady = true;
-      stopObserving = observeExternalSelection({directory,executable:app.getPath('exe'),onSelection:update => selection.update(update)});
-    }).catch(error => console.warn('Selection toolbar unavailable:',error.message));
+    const stopObserving = observeExternalSelection({directory,executable:app.getPath('exe'),onSelection:update => {
+      if (!quitting && (!capturing || !update.id || update.down)) selection.update(update);
+    }});
     const registered = electron.globalShortcut.register(collectAccelerator,() => void capture());
     if (!registered) console.warn('Unable to register the external collection shortcut');
     app.once('before-quit', () => {
-      stopSelection();
+      selection.dispose();
+      stopObserving();
+      panel.dispose();
       if (registered) electron.globalShortcut.unregister(collectAccelerator);
     });
   }

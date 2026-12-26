@@ -23,11 +23,12 @@ function nextBreak(block: HTMLElement, selected: Range) {
 // never picks up the answers. Reserve their space underneath the referenced paragraph.
 export function useNoteAnnotations(shell: RefObject<HTMLElement | null>, body: string, items?: Pick<NoteExpansion,'id'|'selection'>[]) {
   useLayoutEffect(() => {
+    if (!items?.length) return;
     const sheet = shell.current;
     const editor = sheet?.querySelector<HTMLElement>('.qd-writer-content');
     const source = sheet?.querySelector<HTMLElement>('[data-note-source]');
     const cards = Array.from(sheet?.querySelectorAll<HTMLElement>('[data-answer-id]') ?? []);
-    if (!sheet || !editor || !source || !items?.length || !cards.length) return;
+    if (!sheet || !editor || !source || !cards.length) return;
     const byId = new Map(cards.map(card => [card.dataset.answerId, card]));
     const blocks = new Map<HTMLElement, HTMLElement[]>();
     const colors: Range[][] = [[], []];

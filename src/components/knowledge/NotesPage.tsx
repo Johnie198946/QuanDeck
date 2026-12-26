@@ -73,6 +73,7 @@ import type { OutputAttachment } from '../../data/types';
 import { Icon } from '../ui/Icon';
 import { useNoteAnnotations } from './useNoteAnnotations';
 import { useHomeClock } from '../homepage/homeClock';
+import { useVisibleClock } from '../ui/useVisibleClock';
 import { NoteWriter, plainNoteBody, type WriterHandle } from './NoteWriter';
 import { beginNoteEditVisit, blankNote, discardNoteDraft, noteDraftFiles, editDraft, flushDraft, noteDraftSession, syncSavedNote, unpublishedNotes, uploadNoteFiles, type DraftSession } from './noteDraft';
 import { NoteDraftConflictError, saveReviewedDraft, unsavedEditTime } from './noteDraft';
@@ -1214,7 +1215,7 @@ export function NotesWorkspace({ tripSources,onDesk,noteIndex, library, onOpenWo
   const [filter, setFilter] = useState('');
   const [searchOpen, setSearchOpen] = useState(false);
   const filterField = useRef<HTMLInputElement>(null);
-  const today = useHomeClock();
+  const today = useHomeClock(projects);
   const {receipts, tasksByNote} = useMemo(() => projectNoteActivity(projects,library.notes,today.getTime()),[projects,library.notes,today]);
   const yesterday = new Date(today);
   yesterday.setDate(yesterday.getDate() - 1);
@@ -1226,10 +1227,18 @@ export function NotesWorkspace({ tripSources,onDesk,noteIndex, library, onOpenWo
     setSelected(note.id);
     setStaged({ note, draft: initialDraft });
   }, [initialDraft]);
-  const saved = new Map(library.notes.map(note => [note.id, note]));
-  if (latest && !deletionIds.has(latest.id) && !saved.has(latest.id)) saved.set(latest.id, latest);
-  const visible = [...saved.values(), ...unpublishedNotes(new Set([...saved.keys(),...deletionIds]))].sort((a, b) => (unsavedEditTime(b.id) ?? b.updatedAt).localeCompare(unsavedEditTime(a.id) ?? a.updatedAt));
-  const chosen = visible.find(note => note.id === selected) ?? (staged && !deletionIds.has(staged.note.id) && selected === staged.note.id ? staged.note : visible[0]) ?? firstSheet;
+  const saved = useMemo(() => {
+    const notes = new Map(library.notes.map(note => [note.id, note]));
+    if (latest && !deletionIds.has(latest.id) && !notes.has(latest.id)) notes.set(latest.id, latest);
+    return notes;
+  },[library.notes, latest, deletionIds]);
+  const reviewLayout = document.documentElement.dataset.workbench === 'desktop';
+  // The desktop editor replaces the directory. Updates to an open saved note
+  // don't need to merge every draft, sort the library or format its dates.
+  const opened = reviewLayout && selected ? saved.get(selected) : undefined;
+  const visible = opened ? [] : [...saved.values(), ...unpublishedNotes(new Set([...saved.keys(),...deletionIds]))]
+    .sort((a, b) => (unsavedEditTime(b.id) ?? b.updatedAt).localeCompare(unsavedEditTime(a.id) ?? a.updatedAt));
+  const chosen = opened ?? visible.find(note => note.id === selected) ?? (staged && !deletionIds.has(staged.note.id) && selected === staged.note.id ? staged.note : visible[0]) ?? firstSheet;
   const create = () => {
     setLibraryMode('notes');
     setSourceNote(undefined);
@@ -1244,8 +1253,7 @@ export function NotesWorkspace({ tripSources,onDesk,noteIndex, library, onOpenWo
       const draftAt=unsavedEditTime(note.id), at=draftAt ?? note.updatedAt;
       return {note,draftAt,at,...listDate(at,today,yesterday)};
     });
-  const reviewLayout = document.documentElement.dataset.workbench === 'desktop';
-  const entries = allEntries.filter(({note}) => !query || note.title.toLocaleLowerCase().includes(query) ||
+  const entries = !query ? allEntries : allEntries.filter(({note}) => note.title.toLocaleLowerCase().includes(query) ||
     note.body.toLocaleLowerCase().includes(query));
   const returnId = useRef<string | undefined>(undefined);
   const inEditor = !!selected && chosen.id === selected;
@@ -1286,11 +1294,14 @@ export function NotesWorkspace({ tripSources,onDesk,noteIndex, library, onOpenWo
     window.scrollTo(0, 0);
   }
   const unified=reviewLayout&&!isAnalysisNoteId(chosen.id)&&!isProjectWorkingNote(chosen);
-  const activity=useMemo(()=>{
+  const chatActivity=useMemo(()=>{
     if(!unified||!inEditor||chosen.studio?.kind==='travel')return;
-    const data=noteChatActivity(chosen,projects,receipts.get(chosen.id)??[]);
-    return {...data,appointments:data.rows.length?taskAppointments(projects,library.notes,today.getTime()):undefined};
-  },[unified,inEditor,chosen,projects,receipts,library.notes,today]);
+    return noteChatActivity(chosen,projects,receipts.get(chosen.id)??[]);
+  },[unified,inEditor,chosen,projects,receipts]);
+  const minute=useVisibleClock(60000,!!chatActivity?.rows.length);
+  const activity=useMemo(()=>chatActivity && {...chatActivity,
+    appointments:chatActivity.rows.length?taskAppointments(projects,library.notes,minute):undefined},
+  [chatActivity,projects,library.notes,minute]);
   const noteEditor=<NoteEditor embedded={unified} initialAnswerId={sourceNote?.noteId === chosen.id ? sourceNote.answerId : chosen.id === target ? answerId : undefined} answerPassage={sourceNote?.noteId === chosen.id ? answerPassage : undefined} library={library} onOpenWorkspaceSource={onOpenWorkspaceSource} projects={projects} key={chosen.id} linkedTasks={tasksByNote.get(chosen.id)} receiptAnchors={receipts.get(chosen.id)} onOpenReceipt={onOpenReceipt} selection={sourceNote?.noteId === chosen.id && !sourceNote.answerId ? sourceNote.selection : chosen.id === target ? selection : undefined} targetTodo={chosen.id === target ? todoId : undefined} targetLine={chosen.id === target ? lineIndex : undefined} quote={chosen.id === target ? quote : undefined} note={chosen} isSaved={saved.has(chosen.id)}
     initialDraft={staged?.note.id===chosen.id?staged.draft:undefined} onSaved={setLatest}/>;
   const preferred=!chosen.studio||!saved.has(chosen.id)||!!sourceNote||

@@ -8,7 +8,7 @@ import {previewTitle} from './previewText';
 import './list-review.css';
 import './ink-library.css';
 import './project-inbox-review.css';
-import { useId, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { useDeferredValue, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import type { KnowledgeNote } from '../../src/data/knowledgeNotes';
 import {studioPlaces,subjectCover,travelStage} from '../../src/data/travelStudio';
 import {setLibraryFavorite} from '../../src/data/knowledgeStore';
@@ -17,6 +17,7 @@ import {Picture} from './studio/Pictures';
 import {StudioStart} from './studio/StudioStart';
 import { NoteThumbnail } from '../../src/components/knowledge/NoteThumbnail';
 import { Icon } from '../../src/components/ui/Icon';
+import { viewportObserver } from '../../src/components/ui/viewport';
 import { cardText, readableNoteLines } from './libraryText';
 import { DirectoryCard } from './DirectoryCard';
 import { NoteCoverPicker } from './NoteCoverPicker';
@@ -41,10 +42,21 @@ function tripDates(plan:KnowledgeNote['projectTripPlan']) {
   return (dates?dates+' · ':'')+plan.days.length+' 天';
 }
 
-function LibraryCard({entry,badge,onOpen,onDelete,onError}:{
-  entry:Row;badge:ReactNode;onOpen:(id:string)=>void;onDelete:(note:KnowledgeNote)=>void;onError:(error:string)=>void;
+const observeRow=viewportObserver('800px');
+function LibraryCard({entry,eager,badge,onOpen,onDelete,onError}:{
+  entry:Row;eager:boolean;badge:(note:KnowledgeNote)=>ReactNode;onOpen:(id:string)=>void;onDelete:(note:KnowledgeNote)=>void;onError:(error:string)=>void;
 }) {
+  // Keep the actual button and card dimensions for keyboard navigation,
+  // scroll restoration and find-in-page. Only build nearby previews/controls.
+  const row=useRef<HTMLLIElement>(null);
+  const [near,setNear]=useState(false);
+  const [focused,setFocused]=useState(false);
+  const [picking,setPicking]=useState(false);
   const [busy,working]=useState(false);
+  useEffect(()=>{
+    if(!eager&&row.current)return observeRow(row.current,setNear);
+  },[eager]);
+  const detailed=eager||near||focused||picking||busy;
   const marked=entry.note.libraryStarred===true;
   async function mark(){
     working(true);onError('');
@@ -54,31 +66,36 @@ function LibraryCard({entry,badge,onOpen,onDelete,onError}:{
   }
   const {note,at,label}=entry;
   const description = useId();
-  const photo=useMemo(()=>!note.coverId&&note.studio?.kind==='travel'&&!note.body.includes('](attachment:')
-    ?subjectCover(studioPlaces(note.studio),note.studio.seed)?.photo:undefined,[note.coverId,note.studio,note.body]);
-  const lines=useMemo(()=>readableNoteLines(note.body),[note.body]);
+  const photo=useMemo(()=>detailed&&!note.coverId&&note.studio?.kind==='travel'&&!note.body.includes('](attachment:')
+    ?subjectCover(studioPlaces(note.studio),note.studio.seed)?.photo:undefined,[detailed,note.coverId,note.studio,note.body]);
+  const summary=useMemo(()=>detailed?cardText(readableNoteLines(note.body).join(' '),100):'',[detailed,note.body]);
   const title=note.title.trim()||'未命名';
-  const summary=cardText(lines.join(' '),100);
   const ink=note.studio?.kind==='travel'?'trip':note.studio?.format==='工作汇报'?'office':note.studio?.format==='研究报告'?'study':'note';
-  const travel=ink==='trip'?note.projectTripPlan:undefined;
+  const travel=detailed&&ink==='trip'?note.projectTripPlan:undefined;
   const dates=tripDates(travel);
   const start=travelDay(travel?.schedule?.startDate,0);
   const glyph=ink==='trip'?'map':ink==='study'?'chart':ink==='office'?'list-bullets':'pencil';
-  const kind=travelStage(note)||(isDraft(entry)?'梳理中':note.studio?.format||'笔记');
-  return <li className="qr-library-row" data-art={ink}>
+  const kind=detailed&&(travelStage(note)||(isDraft(entry)?'梳理中':note.studio?.format||'笔记'));
+  return <li className="qr-library-row" data-art={ink} ref={row}
+    onFocusCapture={()=>setFocused(true)} onBlurCapture={event=>{
+      if(!event.currentTarget.contains(event.relatedTarget))setFocused(false);
+    }}>
     <DirectoryCard className="qr-library-link" data-library-id={note.id} onClick={()=>onOpen(note.id)}
-      aria-label={title} title={title} aria-describedby={description+' '+description+'-receipts'} heading={<><Icon name={glyph} size={16}/><span className="qr-recent-title">{previewTitle(title)}</span></>}
-      pictureClassName="qr-card-media" picture={<>{photo?<span aria-hidden="true" className="qd-note-thumbnail has-picture">
+      aria-label={title} title={title} aria-describedby={detailed?description+' '+description+'-receipts':undefined}
+      heading={<>{detailed&&<Icon name={glyph} size={16}/>}<span className="qr-recent-title">{detailed?previewTitle(title):title}</span></>}
+      pictureClassName="qr-card-media" picture={detailed&&<>{photo?<span aria-hidden="true" className="qd-note-thumbnail has-picture">
         <Picture photos={[photo]} alt=""/></span>:<NoteThumbnail note={note}/>}
         {travel&&<span className="qr-ink-pass"><Icon name={start?'calendar':'map'} size={13}/>{kind==='旅行手册'&&start?start.slice(5).replace('-','/')+' 出发':kind}</span>}</>}
       summaryId={description} summary={summary}
-      metadata={<>{dates?<span className="qr-recent-dates" title={label}>{entry.draftAt && '草稿 · '}{dates}</span>:<time dateTime={at}>{kind} · {label}</time>}<span id={description+'-receipts'}>{badge}</span></>}
+      metadata={detailed?<>{dates?<span className="qr-recent-dates" title={label}>{entry.draftAt && '草稿 · '}{dates}</span>:<time dateTime={at}>{kind} · {label}</time>}<span id={description+'-receipts'}>{badge(note)}</span></>:label}
     />
+    {detailed&&<>
     <button type="button" className="qr-mark" disabled={busy} aria-pressed={marked} title={marked?'取消收藏':'收藏笔记'}
       aria-label={(marked?'取消收藏':'收藏笔记')+'「'+title+'」'} onClick={mark}><Icon name="bookmark" size={16}/></button>
-    <NoteCoverPicker noteId={note.id} title={title} original={note.coverId}/>
+    <NoteCoverPicker noteId={note.id} title={title} original={note.coverId} onOpenChange={setPicking}/>
     <button type="button" className="qr-library-delete" aria-label={'删除笔记「'+title+'」'} title="删除笔记"
       onClick={()=>onDelete(note)}><Icon name="trash" size={15}/></button>
+    </>}
   </li>;
 }
 
@@ -94,11 +111,11 @@ export function LibraryReview({ indexRequested,projects,notes,onDesk,entries, on
   const [tab,select]=useState<typeof filters[number]>('全部');
   const [message,notify]=useState('');
   const clock=useScheduleClock(),zone=Intl.DateTimeFormat().resolvedOptions().timeZone,today=dateInZone(clock,zone);
-  const daily=useMemo(()=>occurrences(scheduleEntries(notes,projects),today,today,zone),[notes,projects,today,zone]);
-  const only=projects.filter(p=>!p.project.deletedAt);
   const showStart=mode==='notes'&&!all;
   const index = useSurfaceChange<HTMLElement>(showStart ? 0 : mode === 'experience' ? 2 : 1, 'page');
   const matchesList = useSurfaceChange<HTMLUListElement>(filters.indexOf(tab), 'panel');
+  const showDesk=showStart&&!!onDesk;
+  const daily=useMemo(()=>showDesk?occurrences(scheduleEntries(notes,projects),today,today,zone):[],[showDesk,notes,projects,today,zone]);
   useLayoutEffect(()=>{
     openAll(!!indexRequested||!!returnId);
     const back=(event:Event)=>{if(!(event instanceof CustomEvent))openAll(!!indexRequested)};
@@ -110,14 +127,21 @@ export function LibraryReview({ indexRequested,projects,notes,onDesk,entries, on
     window.scrollTo(0,0);
     requestAnimationFrame(()=>index.current?.querySelector<HTMLElement>(next?'.qr-new-note':'.qds-prompt textarea')?.focus({preventScroll:true}));
   }
-  const filter=query.trim().toLocaleLowerCase();
-  const matches=!filter?entries:entries.filter(({note:n})=>[n.title,n.body,...n.studio?.turns.map(t=>t.question+' '+(t.result?.shape.answer||''))||[]]
-    .some(s=>s.toLocaleLowerCase().includes(filter)));
+  const filter=useDeferredValue(query.trim().toLocaleLowerCase());
   const restoreId = useRef(returnId);
   const [searchSlot, setSearchSlot] = useState<HTMLSpanElement | null>(null);
-  const hits=matches.filter(entry=>tab==='全部'||(tab==='收藏'?entry.note.libraryStarred===true:isDraft(entry)===(tab==='梳理中')));
-  const tiles=(rows:Row[])=>rows.map(entry=><LibraryCard key={entry.note.id} entry={entry} badge={badge(entry.note)}
-    onError={notify} onOpen={onOpen} onDelete={onDelete}/>);
+  const tiles=useMemo(()=>{
+    if(mode!=='notes')return [];
+    // NotesPage already sorted by draft time or last edit, most recent first.
+    const rows=showStart?entries.slice(0,6):entries.filter(entry=>{
+      const n=entry.note;
+      if(tab==='收藏'?!n.libraryStarred:tab!=='全部'&&isDraft(entry)!==(tab==='梳理中'))return false;
+      return !filter||n.title.toLocaleLowerCase().includes(filter)||n.body.toLocaleLowerCase().includes(filter)||
+        n.studio?.turns.some(t=>(t.question+' '+(t.result?.shape.answer||'')).toLocaleLowerCase().includes(filter));
+    });
+    return rows.map((entry,i)=><LibraryCard key={entry.note.id} entry={entry} eager={i<12} badge={badge}
+      onError={notify} onOpen={onOpen} onDelete={onDelete}/>);
+  },[entries,showStart,mode,tab,filter,badge,onOpen,onDelete]);
   useLayoutEffect(() => {
     const id = restoreId.current;
     if (!id || mode !== 'notes') return;
@@ -134,12 +158,12 @@ export function LibraryReview({ indexRequested,projects,notes,onDesk,entries, on
       {onDesk&&<div className="qr-ink-entries">
         <button type="button" onClick={()=>onDesk('schedule')}><Icon name="calendar" size={17}/><strong>日程待办</strong>
           <small>{Number(today.slice(5,7))} 月 {Number(today.slice(8))} 日{daily.length?' · '+daily.filter(v=>v.entry.done).length+'/'+daily.length:''}</small><Icon name="chevron-right" size={14}/></button>
-        <button type="button" onClick={()=>onDesk('projects')}><Icon name="folder" size={17}/><strong>项目成果</strong><small>{only.length} 个项目</small><Icon name="chevron-right" size={14}/></button>
+        <button type="button" onClick={()=>onDesk('projects')}><Icon name="folder" size={17}/><strong>项目成果</strong><small>{projects.filter(p=>!p.project.deletedAt).length} 个项目</small><Icon name="chevron-right" size={14}/></button>
       </div>}
       <header><h2>{entries.length?'继续上次的想法':'从一篇笔记开始'}</h2>
         <button type="button" onClick={()=>changeView(true)}>笔记库 <Icon name="chevron-right" size={15}/></button></header>
       <ul className="qr-ink-cards qdir-cards">
-        {tiles([...entries].sort((a,b)=>b.at.localeCompare(a.at)).slice(0,6))}
+        {tiles}
         {!entries.length&&<li><button type="button" className="qr-ink-add" onClick={onCreate}><Icon name="plus" size={20}/>新建空白笔记</button></li>}
       </ul>
       {message&&<p role="alert">{message}</p>}
@@ -168,7 +192,7 @@ export function LibraryReview({ indexRequested,projects,notes,onDesk,entries, on
         <label className="qr-filter-note"><Icon name="search" size={16}/><input value={query} type="search" aria-label="搜索笔记" onChange={e=>search(e.target.value)} placeholder="搜索标题、正文和对话"/></label>
       </div>
       {message&&<p role="alert">{message}</p>}
-      {hits.length?<ul ref={matchesList} className="qr-library-list qr-ink-cards qdir-cards" aria-label={tab+'笔记'}>{tiles(hits)}</ul>:
+      {tiles.length?<ul ref={matchesList} className="qr-library-list qr-ink-cards qdir-cards" aria-label={tab+'笔记'}>{tiles}</ul>:
         <p role="status">{filter?'没有找到匹配的笔记':tab==='收藏'?'还没有收藏。点击封面上的书签，笔记就会出现在这里。':tab==='全部'?'还没有笔记':'还没有'+tab+'的笔记'}</p>}
     </div>
   </section>;

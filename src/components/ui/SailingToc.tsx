@@ -85,7 +85,7 @@ export function SailingToc({entries,active,choose}:{
         <rect width="40" height="100%" fill={`url(#${id})`}/>
       </svg>
       <span ref={vessel}>
-        <svg viewBox="0 0 40 40" width="40" height="40" fill="none" stroke="currentColor"
+        <svg key={active} viewBox="0 0 40 40" width="40" height="40" fill="none" stroke="currentColor"
           strokeWidth="1.35" strokeLinecap="round" strokeLinejoin="round">
           <path d="M19 29V6l6 2-6 2" fill="var(--qr-sienna,#ae5127)"/>
           <path d="M16 11C15 16 11 22 6 25q5-2 10-1z" fill="var(--qr-surface,#fff)"/>

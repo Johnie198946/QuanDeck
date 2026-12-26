@@ -1,7 +1,7 @@
 // Adapted from Rare UI (https://rareui.com) for QuanDeck.
 // Copyright (c) 2026 Swami Malode. See RARE-UI-LICENSE.txt.
 import {hasSecret} from '../../../data/chat/privacy';
-import {AnimatePresence, motion, type Transition, type Variants} from 'motion/react';
+import {motion} from 'motion/react';
 import {useEffect, useImperativeHandle, useLayoutEffect, useRef, useState, type CSSProperties, type ComponentProps} from 'react';
 import {useReducedEffects} from '../useReducedEffects';
 import {replyWordEnds} from './streamPacing';
@@ -11,18 +11,11 @@ const PLACEHOLDER_MS = 3200
 // past this many words the text fades as one block instead of flying word by word
 const MAX_WORDS = 80
 
-const SWAP: Transition = { type: 'spring', duration: 0.45, bounce: 0.15 }
 const GROW_MS = 400
 
 const LIFT = [0.32, 0.72, 0, 1] as const
 // the words rise toward the thread above the box, where the sent message lands
 const RISE = 32
-
-const swapVariants: Variants = {
-    enter: { y: 6, opacity: 0, filter: 'blur(4px)' },
-    center: { y: 0, opacity: 1, filter: 'blur(0px)' },
-    exit: { y: -6, opacity: 0, filter: 'blur(4px)' },
-}
 
 type Props=ComponentProps<'textarea'> & {hints?:readonly string[];grow?:boolean};
 type Layer={box:CSSProperties;copy:CSSProperties};
@@ -89,7 +82,9 @@ export function PromptField({ref,hints,placeholder,value,grow=true,onFocus,onBlu
   const [ghost,show]=useState<ReturnType<typeof fly>>();
   const pending=useRef<ReturnType<typeof fly>|undefined>(undefined);
   const text=typeof value==='string'?value:'';
-  const rotating=!!hints?.length && !reduced && !text && !focused && !field.disabled && !!placeholder;
+  const hintCount=!reduced && !text && !focused && !field.disabled && placeholder ? hints?.length ?? 0 : 0;
+  const hint=hintCount && index ? hints?.[index-1] : undefined;
+  const showingHint=!!hint;
   const measured=useRef(false);
   useLayoutEffect(()=>{
     const el=input.current;
@@ -116,19 +111,47 @@ export function PromptField({ref,hints,placeholder,value,grow=true,onFocus,onBlu
   },[grow]);
   useLayoutEffect(()=>{
     const el=input.current;
-    if (!el||!rotating) return;
+    if (!el||!showingHint) return;
     const update=()=>place(measure(el));
     update();
     const observer=new ResizeObserver(update);
     observer.observe(el);
     if (el.parentElement) observer.observe(el.parentElement);
     return ()=>observer.disconnect();
-  },[rotating,placeholder]);
+  },[showingHint,placeholder]);
   useEffect(()=>{
-    if(!rotating) return;
-    const timer=window.setInterval(()=>{if(!document.hidden && input.current?.offsetWidth)rotate(i=>i+1);},PLACEHOLDER_MS);
-    return ()=>window.clearInterval(timer);
-  },[rotating]);
+    const el=input.current;
+    rotate(0);
+    if(!el || !hintCount) return;
+    // Show each suggestion once, then leave the native placeholder at rest.
+    // A covered, scrolled-away or inactive composer does no animation work.
+    let near=false, step=0, timer:number|undefined;
+    const events=new AbortController();
+    const observer=new IntersectionObserver(([entry])=>{
+      near=entry.isIntersecting;
+      schedule();
+    });
+    function stop(){
+      clearTimeout(timer);
+      events.abort();
+      observer.disconnect();
+    }
+    function schedule(){
+      clearTimeout(timer);
+      if(events.signal.aborted || !near || document.hidden || !document.hasFocus())return;
+      timer=window.setTimeout(()=>{
+        if(++step>hintCount){rotate(0);stop();return;}
+        rotate(step);
+        schedule();
+      },PLACEHOLDER_MS);
+    }
+    const {signal}=events;
+    window.addEventListener('focus',schedule,{signal});
+    window.addEventListener('blur',schedule,{signal});
+    document.addEventListener('visibilitychange',schedule,{signal});
+    observer.observe(el);
+    return stop;
+  },[hintCount,placeholder]);
   function remember() {
     const el=input.current;
     if(!el||!el.value.trim()||reduced||el.disabled||!el.offsetWidth||hasSecret(el.value)) return;
@@ -146,10 +169,9 @@ export function PromptField({ref,hints,placeholder,value,grow=true,onFocus,onBlu
     parent.addEventListener('submit',submit,true);
     return ()=>{parent.removeEventListener('click',press,true);parent.removeEventListener('submit',submit,true);};
   },[reduced]);
-  const hint=rotating && hints && layer ? [placeholder,...hints][index%(hints.length+1)] : undefined;
   return <>
     <textarea {...field} ref={input} data-slot="prompt-box-input" value={value} placeholder={placeholder}
-      data-hint={hint?true:undefined}
+      data-hint={hint && layer && !ghost ? true:undefined}
       onInput={e=>{pending.current=undefined;field.onInput?.(e)}}
       onFocus={e=>{focus(true);onFocus?.(e)}}
       onBlur={e=>{focus(false);onBlur?.(e)}}
@@ -159,11 +181,7 @@ export function PromptField({ref,hints,placeholder,value,grow=true,onFocus,onBlu
       }}/>
     {hint && layer && !ghost && <span className="qd-prompt-overlay qd-prompt-hint" aria-hidden style={layer.box}>
       <span className="qd-prompt-ink" style={layer.copy}>
-        <AnimatePresence initial={false}>
-          <motion.span key={hint} variants={swapVariants} initial="enter" animate="center" exit="exit" transition={SWAP}>
-            {hint}
-          </motion.span>
-        </AnimatePresence>
+        <span key={hint}>{hint}</span>
       </span>
     </span>}
     {ghost && !reduced && <PromptFlight ghost={ghost} done={()=>show(undefined)}/>}

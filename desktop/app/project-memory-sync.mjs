@@ -103,15 +103,32 @@ export function projectMemoryLocations(snapshot,sourceDirectory,gitOrigin) {
 // Text edits outside a clipping must not rescan every collection on each save.
 // Legacy clippings can recover formatting from expansions on their source note.
 export function changedRecordProjects(before,after) {
+  // An answer may cite a different note. A removed attachment, archived
+  // source or pruned historical version must refresh its owning project too.
+  const dependents=new Map();
   const collect=notes=>{
     const records=new Map();
+    const add=(id,record)=>{
+      if(!records.has(id))records.set(id,[]);
+      records.get(id).push(record);
+    };
     for(const note of notes) {
       if(note.archivedAt)continue;
+      for(const quote of note.projectQuotes??[])add(quote.projectId,['quote',note.id,note.title,quote]);
+      for(const answer of note.expansions??[]){
+        const project=answer.discussionProjectId;
+        if(!project)continue;
+        add(project,['discussion',note.id,answer]);
+        for(const ref of [...answer.memoryRefs??[],...answer.attachmentRefs??[]]){
+          if(!ref.noteId)continue;
+          if(!dependents.has(ref.noteId))dependents.set(ref.noteId,new Set());
+          dependents.get(ref.noteId).add(project);
+        }
+      }
       const owner=note.studio?.kind==='note'&&note.studio.work?.owner?.project;
       if(owner){
-        if(!records.has(owner))records.set(owner,[]);
         const {production,intake}=note.studio.work;
-        records.get(owner).push([note.id,note.studio.work.owner,intake?.linked,intake?.origin?.request||note.studio.seed,
+        add(owner,[note.id,note.studio.work.owner,intake?.linked,intake?.origin?.request||note.studio.seed,
           production?.version,production?.scope,production?.brief,production?.editions?.map(e=>[e.scope,e.at,e.revision,e.format,e.briefVersion]),note.studio.work.intake?.origin,!!note.studio.work.intake?.pending,
           (note.studio.turns||[]).map(t=>[t.id,t.at,t.mode,!!t.reference,!!t.workspace,t.work?.owner,t.work?.refs,t.work?.action,!!t.work?.guided,!!t.work?.remarks?.length,!!t.work?.feedback,t.imageCount,!!t.direct,
             t.memoryScope,t.memoryOmitted,t.question,t.result?.at,
@@ -120,16 +137,29 @@ export function changedRecordProjects(before,after) {
       if(!note.records?.length)continue;
       const ids=new Set(note.records.map(record=>record.project?.id).filter(Boolean));
       for(const id of ids){
-        if(!records.has(id))records.set(id,[]);
         const selected=note.records.filter(record=>record.project?.id===id);
         const restore=selected.some(record=>!record.answerSnapshot && !record.receiptSource && record.origin!=='project');
-        records.get(id).push([note.id,selected,restore?note.expansions:undefined]);
+        add(id,[note.id,selected,restore?note.expansions:undefined]);
       }
     }
     return records;
   };
   const previous=collect(before), next=collect(after);
-  return new Set([...previous.keys(),...next.keys()].filter(id=>JSON.stringify(previous.get(id))!==JSON.stringify(next.get(id))));
+  const changed=new Set();
+  for(const id of new Set([...previous.keys(),...next.keys()])){
+    if(JSON.stringify(previous.get(id))!==JSON.stringify(next.get(id)))changed.add(id);
+  }
+  if(dependents.size){
+    const sources=notes=>new Map(notes.filter(n=>!n.archivedAt&&dependents.has(n.id)).map(n=>[n.id,n]));
+    const old=sources(before),current=sources(after);
+    for(const [id,owners] of dependents){
+      const a=old.get(id),b=current.get(id);
+      if(a===b||a&&b&&a.revision===b.revision&&a.body===b.body&&
+        JSON.stringify(a.history)===JSON.stringify(b.history)&&JSON.stringify(a.attachments)===JSON.stringify(b.attachments))continue;
+      for(const owner of owners)changed.add(owner);
+    }
+  }
+  return changed;
 }
 
 // Limit projection writes to the owner of an edited or removed project analysis.

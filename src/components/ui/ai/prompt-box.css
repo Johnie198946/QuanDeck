@@ -21,8 +21,10 @@ button[data-slot="prompt-box-button"] .qd-ai-liquid>svg {
 .qd-ai-send-icon>span {grid-area:1/1}
 .qd-ai-stop {display:block;background:currentColor;width:11px;height:11px;border-radius:2.5px}
 @media(prefers-reduced-motion:no-preference) {
+  html:not([data-motion=reduced]) .qd-prompt-hint .qd-prompt-ink>span {animation:qd-prompt-hint-in .28s ease-out}
   html:not([data-motion=reduced]) button[data-slot=prompt-box-button]:active:enabled {scale:.92}
   html:not([data-motion=reduced]) button[data-slot=prompt-box-button] {transition:scale .23s cubic-bezier(.22,.95,.4,1.5),background-color .2s}
   html:not([data-motion=reduced]) [data-slot=prompt-box]:focus-within {animation:qd-ai-focus .55s ease-out}
 }
+@keyframes qd-prompt-hint-in {from{opacity:0;transform:translateY(5px)}}
 @keyframes qd-ai-focus {from{outline:3px solid color-mix(in srgb,var(--qr-sienna,#aa5028) 16%,transparent)}to{outline:0 solid transparent}}

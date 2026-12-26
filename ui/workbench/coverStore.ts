@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { desktopHost } from '../../src/integration/desktop';
-import { readKnowledge } from '../../src/data/knowledgeStore';
+import { subscribeKnowledge } from '../../src/components/knowledge/useKnowledgeLibrary';
 
 export interface CoverChoice { id: string; url: string }
 const builtins = Object.entries(import.meta.glob<string>('./covers/*.webp', {eager:true, import:'default', query:'?url'}))
@@ -8,9 +8,10 @@ const builtins = Object.entries(import.meta.glob<string>('./covers/*.webp', {eag
   .map(([path,url]) => ({id:path.split('/').pop()!.replace('.webp',''),url}));
 let album: Promise<CoverChoice[]> | undefined;
 
-export function useCoverAlbum() {
+export function useCoverAlbum(enabled = true) {
   const [choices, setChoices] = useState(builtins);
   useEffect(() => {
+    if (!enabled) return;
     let active = true;
     const host = desktopHost();
     if (host?.readCoverAlbum) {
@@ -19,21 +20,21 @@ export function useCoverAlbum() {
       void album.then(items => { if (active) setChoices(items); });
     }
     return () => { active = false; };
-  }, []);
+  }, [enabled]);
   return choices;
 }
 
 export function useNoteCover(id?: string) {
-  const choices = useCoverAlbum();
+  const choices = useCoverAlbum(!!id);
   const current = choices.find(choice => choice.id === id)?.url;
   const [restored, setRestored] = useState<CoverChoice>();
   useEffect(() => {
-    let active = true;
-    if (id && !current) void readKnowledge().then(library => {
+    if (!id || current) return;
+    return subscribeKnowledge(({library}) => {
       const url = library.coverImages?.[id];
-      if (active && url?.startsWith('data:image/webp;base64,')) setRestored({id,url});
-    }).catch(() => {});
-    return () => { active = false; };
+      setRestored(previous => !url?.startsWith('data:image/webp;base64,') ? undefined :
+        previous?.id === id && previous.url === url ? previous : {id,url});
+    });
   }, [id, current]);
   return current ?? (id && restored?.id === id ? restored.url : undefined);
 }

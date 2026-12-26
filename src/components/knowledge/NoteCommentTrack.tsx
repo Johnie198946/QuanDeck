@@ -43,6 +43,11 @@ export function NoteCommentTrack({sheet,indexed,body,reading}:{
   const selectRef=useRef(activate);
   useLayoutEffect(()=>{selectRef.current=activate;});
   useEffect(()=>{
+    if(!indexed || !markers.some(item=>item.adopted || item.selection)){
+      ranges.current.clear();
+      setPins(previous=>previous.length?[]:previous);
+      return;
+    }
     const root=sheet.current,editor=root?.querySelector<HTMLElement>('.qd-writer-content'),seed=root?.querySelector<HTMLElement>('[data-note-source]');
     if(!root || !editor || !seed)return;
     let frame=0,dirty=true;
@@ -55,7 +60,7 @@ export function NoteCommentTrack({sheet,indexed,body,reading}:{
         ranges.current.clear();
         inline.clear();
         const colors:Range[][]=paints.map(()=>[]);
-        if(indexed)for(const item of markers){
+        for(const item of markers){
           const selection=item.adopted ?? item.selection;
           if(!selection||locateRevisionQuote(body,selection)===undefined)continue;
           const range=resolveNoteRange(editor,seed,body,selection);

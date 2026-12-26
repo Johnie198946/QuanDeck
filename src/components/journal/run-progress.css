@@ -4,7 +4,7 @@
 .qd-execution-progress .qd-progress-track{flex:auto;width:100%;height:6px;min-height:6px;border-radius:4px;overflow:hidden;background:var(--qd-line-soft)}
 .qd-execution-progress .qd-seg-cell{height:6px}
 .qd-execution-progress .qd-progress-fill{background:var(--agent)}
-.qd-execution-progress.is-flowing .qd-progress-band,.qd-execution-progress.is-flowing .qd-seg-cell.is-current::after{content:'';position:absolute;inset:0 auto 0 0;width:32%;background:var(--agent);opacity:.7;border-radius:4px;animation:qd-flow-band 2.2s linear infinite}
+.qd-execution-progress.is-flowing .qd-progress-band,.qd-execution-progress.is-flowing .qd-seg-cell.is-current::after{content:'';position:absolute;inset:0 auto 0 0;width:32%;background:var(--agent);opacity:.7;border-radius:4px;animation:qd-flow-band 2.2s linear 2}
 .qd-execution-progress.is-flowing .qd-seg-cell.is-current::after{width:45%;animation-name:qd-flow}
 .qd-execution-progress.is-paused .qd-execution-progress-heading{color:var(--qd-wait)}
 .qd-execution-progress.is-stopped .qd-execution-progress-heading{color:var(--qd-error)}

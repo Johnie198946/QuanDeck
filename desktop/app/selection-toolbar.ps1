@@ -6,6 +6,14 @@ Add-Type -Namespace QuanDeck -Name SelectionWindow -MemberDefinition @'
 public static extern short GetAsyncKeyState(int key);
 [System.Runtime.InteropServices.DllImport("user32.dll")]
 public static extern bool SetProcessDPIAware();
+[System.Runtime.InteropServices.DllImport("user32.dll")]
+public static extern System.IntPtr GetForegroundWindow();
+[System.Runtime.InteropServices.DllImport("user32.dll")]
+private static extern uint GetWindowThreadProcessId(System.IntPtr window, out uint process);
+public static bool IsOwnerWindow(System.IntPtr window, uint owner) {
+    uint process;
+    return window == System.IntPtr.Zero || (GetWindowThreadProcessId(window, out process) != 0 && process == owner);
+}
 [System.Runtime.InteropServices.StructLayout(System.Runtime.InteropServices.LayoutKind.Sequential)]
 public struct LastInput { public uint size; public uint tick; }
 [System.Runtime.InteropServices.DllImport("user32.dll")]
@@ -24,6 +32,9 @@ $end = [System.Windows.Automation.Text.TextPatternRangeEndpoint]::End
 
 function Get-SelectionState {
     $state = [ordered]@{ down = [QuanDeck.SelectionWindow]::GetAsyncKeyState(1) -lt 0 }
+    # No released selection can be used while dragging. Avoid cross-process
+    # UI Automation calls until the source has a stable range.
+    if ($state.down) { return $state }
     $element = [System.Windows.Automation.AutomationElement]::FocusedElement
     if (!$element -or $element.Current.ProcessId -eq $Owner -or $element.Current.IsPassword) { return $state }
     for ($depth = 0; $element -and $depth -lt 5; $depth++) {
@@ -75,14 +86,29 @@ $revision = 0
 $previous = ''
 $parent = Get-Process -Id $Owner -ErrorAction SilentlyContinue
 $lastInput = $null
+$lastWindow = $null
 $tail = 0
 while ($parent -and !$parent.HasExited) {
+    $window = [QuanDeck.SelectionWindow]::GetForegroundWindow()
+    $changed = $window -ne $lastWindow
+    if ($changed) {
+        $lastWindow = $window
+        $internal = [QuanDeck.SelectionWindow]::IsOwnerWindow($window, $Owner)
+    }
+    if ($internal) {
+        if ($previous -ne '{"down":false}') {
+            $previous = '{"down":false}'
+            [Console]::WriteLine($previous)
+        }
+        [void]$parent.WaitForExit(500)
+        continue
+    }
     $tick = [QuanDeck.SelectionWindow]::LastInputTick()
-    if ($tick -ne $lastInput) {
+    if ($changed -or $tick -ne $lastInput) {
         $lastInput = $tick
         $tail = 3
     } elseif ($tail -le 0) {
-        Start-Sleep -Milliseconds 300
+        [void]$parent.WaitForExit(300)
         continue
     }
     $tail--
@@ -92,5 +118,5 @@ while ($parent -and !$parent.HasExited) {
         [Console]::WriteLine($line)
         $previous = $line
     }
-    Start-Sleep -Milliseconds 100
+    [void]$parent.WaitForExit(100)
 }

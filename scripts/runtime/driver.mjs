@@ -185,6 +185,24 @@ export function createRuntimeDriver({ getConversationDirectory, markdownContext,
   const approvalModeFor = run => run.connection.tool === 'codex'
     ? getCodexApprovalMode() ?? (run.input.relay ? undefined : 'manual') : getAgentApprovalMode(run.connection.tool);
   const runs = new Map(), listeners = new Set(), dispatches = new Map(), admissions = new Map(), blockedProjects = new Set(initialBlockedProjectIds), transitions = new Set();
+  // History and runs waiting for a human cannot stall. Only a live RPC
+  // in a runnable state needs a health clock, shared by all such runs.
+  const monitored = new Set();
+  let healthTimer, closing = false;
+  function updateMonitor(run) {
+    const eligible = !closing && !run.stopping && run.rpc && !run.rpc.closed && !run.requests.size &&
+      (run.status === 'queued' || run.status === 'running') && runs.get(run.runId) === run;
+    if (eligible) monitored.add(run);
+    else monitored.delete(run);
+    if (!monitored.size && healthTimer) {
+      clearInterval(healthTimer);
+      healthTimer = undefined;
+    } else if (monitored.size && !healthTimer && monitorEveryMs > 0) {
+      healthTimer = setInterval(inspectHealth, monitorEveryMs);
+      healthTimer.unref?.();
+    }
+    return eligible;
+  }
   const assertProjectOpen = projectId => { if (blockedProjects.has(projectId)) throw Object.assign(new Error("项目正在删除，未启动新的执行"), {rejected:true}); };
   // A task can have several execution receipts. Only its latest admitted attempt may operate the source thread.
   const sourceOwner = (connection, sessionId) => [...runs.values()].reverse().find(run =>
@@ -238,6 +256,7 @@ export function createRuntimeDriver({ getConversationDirectory, markdownContext,
       fields = { ...fields, error: issue.message, diagnostic: safeError(fields.error), incident };
     }
     if (fields.status) run.status = fields.status;
+    if (fields.status || fields.request || fields.requestResolved) updateMonitor(run);
     // A provider payload cannot choose the trusted connection/run identity or cursor.
     const event = { ...fields, id: randomUUID(), sequence: ++run.sequence, at: new Date().toISOString(), runId: run.runId, sessionId: run.sessionId, stoppedConfirmed: run.stoppedConfirmed === true };
     run.events.push(event); if (run.events.length > 5000) run.events.shift();
@@ -253,6 +272,7 @@ export function createRuntimeDriver({ getConversationDirectory, markdownContext,
   const stopProcess = async run => {
     const hadLiveProcess = !!run.rpc;
     run.stopping = true;
+    updateMonitor(run);
     for (const [id, request] of run.requests) {
       try {
         if (request.method === 'session/request_permission') run.rpc?.reply(request.wireId, {outcome: {outcome: 'cancelled'}});
@@ -494,6 +514,7 @@ export function createRuntimeDriver({ getConversationDirectory, markdownContext,
     catch (error) { if (error.protocol) { run.protocol = error.protocol; persist(); } throw error; }
     run.rpc = rpc;
     run.protocol = rpc.protocol;
+    updateMonitor(run);
     if (run.connection.tool === 'dsh') {
       run.effectiveModel = rpc.sourceModel.model;
       run.effectiveProvider = rpc.sourceModel.provider;
@@ -755,9 +776,9 @@ export function createRuntimeDriver({ getConversationDirectory, markdownContext,
     return snapshot(run);
   };
   for (const record of initialRuns) recover(record);
-  const inspectHealth = () => {
-    for (const run of runs.values()) {
-      if (!['running', 'queued'].includes(run.status) || !run.rpc || run.rpc.closed || run.stopping || run.requests.size) continue;
+  function inspectHealth() {
+    for (const run of monitored) {
+      if (!updateMonitor(run)) continue;
       const last = Date.parse(run.health?.lastActivityAt || run.acceptedAt || '');
       const incidentStatus = run.health?.incident?.status;
       if (run.health?.incident?.kind === 'attention' && (incidentStatus === 'recovering' || incidentStatus === 'open') && last > Date.parse(run.health.incident.detectedAt)) {
@@ -769,9 +790,7 @@ export function createRuntimeDriver({ getConversationDirectory, markdownContext,
       run.health.incident = incident;
       emit(run, { incident }, false);
     }
-  };
-  const healthTimer = monitorEveryMs > 0 ? setInterval(inspectHealth, monitorEveryMs) : null;
-  healthTimer?.unref();
+  }
   return {
     inspectHealth,
     async inspectParallelOutputs({projectId,taskId,groupId,memberId,runId,dispatchId}) {
@@ -812,7 +831,7 @@ export function createRuntimeDriver({ getConversationDirectory, markdownContext,
     forgetProject(projectId) {
       const selected = [...runs.values()].filter(run => run.input.projectId === projectId);
       if (selected.some(run => admissions.has(run.input.dispatchId) || run.stoppedConfirmed !== true)) throw Error('仍有未停止的执行，不能移除运行记录');
-      for (const run of selected) { runs.delete(run.runId); dispatches.delete(run.input.dispatchId); }
+      for (const run of selected) { runs.delete(run.runId); updateMonitor(run); dispatches.delete(run.input.dispatchId); }
       system.forgetProject(projectId); persist();
     },
     subscribe(listener) { listeners.add(listener); return () => listeners.delete(listener); },
@@ -1056,7 +1075,10 @@ export function createRuntimeDriver({ getConversationDirectory, markdownContext,
       } finally {if(starting)transitions.delete(runId);}
     },
     async close() {
+      closing = true;
       clearInterval(healthTimer);
+      healthTimer = undefined;
+      monitored.clear();
       await system.close();
       await Promise.all([...runs.values()].map(async run => {
         const lastStatus = run.events.findLast(event => event.status);

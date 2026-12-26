@@ -58,7 +58,7 @@ export function PromptButton({stopping=false,glyph='send',size=18,children,...bu
       transition={charging?{duration:LEVEL_MS/1000,ease:'linear'}:{duration:.23,ease:'easeOut'}}>
       <motion.svg viewBox="0 0 72 6" preserveAspectRatio="none"
         animate={charging?{x:['0%','-50%']}:{x:'0%'}}
-        transition={charging?{duration:1.6,ease:'linear',repeat:Infinity}:INSTANT}>
+        transition={charging?{duration:1.6,ease:'linear',repeat:1}:INSTANT}>
         <path d="M0 3 Q4.5 0.5 9 3 T18 3 T27 3 T36 3 T45 3 T54 3 T63 3 T72 3 V6 H0 Z" fill="currentColor"/>
       </motion.svg>
     </motion.span>}
@@ -68,7 +68,7 @@ export function PromptButton({stopping=false,glyph='send',size=18,children,...bu
         <motion.span key={stopping?'stop':glyph} variants={iconVariants} initial="enter" animate="center" exit="exit"
           transition={reduced?INSTANT:SWAP}>
           {stopping?<motion.span className="qd-ai-stop" animate={reduced?undefined:{scale:[1,.8,1]}}
-            transition={{duration:1.8,ease:'easeInOut',repeat:Infinity}}/>:<Icon name={glyph} size={size}/>}
+            transition={{duration:1.8,ease:'easeInOut',repeat:1}}/>:<Icon name={glyph} size={size}/>}
         </motion.span>
       </AnimatePresence>
     </span>

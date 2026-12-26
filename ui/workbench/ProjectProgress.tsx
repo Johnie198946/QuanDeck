@@ -256,7 +256,7 @@ export function ProgressDialog({projects,origin,initial,notes:attached,date,prep
             {!slot&&!active.done&&!active.personal&&<TaskDispositionButton snapshot={snapshot} taskId={taskId} action="complete" disabled={saving}/>}
             {!slot&&!active.done && <TaskScheduleButton progress openEditor={schedule} taskId={taskId} projectId={projectId} date={date}/>}
           </div>
-          {!slot&&active.personal&&<div className="q-progress-states" role="group" aria-label="修改任务状态">
+          {!slot&&active.personal&&<div className="q-progress-states" data-options={!active.done||undefined} role="group" aria-label="修改任务状态">
             {active.done?<button type="button" disabled={saving} data-state="running" onClick={()=>void setStatus('reopen')}>
               <Icon name="play" size={16}/>重新开启</button>:states.map(([id,label,icon])=><button
                 key={id} type="button" data-state={id} aria-pressed={id===state} disabled={saving}

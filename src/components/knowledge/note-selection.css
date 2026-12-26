@@ -35,10 +35,13 @@ html[data-selection-toolbar], html[data-selection-toolbar] body {
   background: transparent;
   overflow: hidden;
   min-width: 0;
+  margin: 0;
+  font-family: -apple-system, system-ui, "PingFang SC", "Microsoft YaHei", sans-serif;
 }
+.qd-external-selection-toolbar * { box-sizing: border-box; }
 .qd-external-selection-toolbar {
   height: 56px;
   display: grid;
   place-items: center;
 }
-.qd-external-selection-toolbar .qd-passage-trigger { white-space: nowrap; }
+.qd-external-selection-toolbar .qd-passage-trigger { border: 0; font-family: inherit; cursor: pointer; white-space: nowrap; }

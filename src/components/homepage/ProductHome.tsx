@@ -147,7 +147,7 @@ export function ProductHome({ onNotes, onProjects,agendaVisit,request, reportOpe
         {(desktop || !expanded) && <HomeSchedule compact={desktop&&!expanded} expand={()=>setSelection('schedule')} review={review} onOpenBoard={openBoard} focusRequest={focusRequest}
           showResults={showResults} setShowResults={setShowResults} inactive={desktop && !!expanded && expanded !== 'schedule'}
           expandControl={desktop && expandButton('schedule',showResults ? '成果库' : '日程')}
-          onScheduleFocused={() => setFocusRequest(undefined)} notes={notes} projects={projects} ready={ready} error={error} now={clock}
+          onScheduleFocused={() => setFocusRequest(undefined)} notes={notes} projects={projects} ready={ready} error={error}
           onWriteNote={onWriteNote} onOpenProject={onOpenProject} onOpenNoteTodo={onOpenNoteTodo} onOpenResult={onOpenBoardTask}/>}
         {(desktop || !expanded || expanded === 'projects') && <section className="qh-panel qh-panel-projects" aria-label="任务管理"
           inert={desktop && !!expanded && expanded !== 'projects'}>

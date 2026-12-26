@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import {formatElapsed,latticeDelays,period} from '../src/components/ui/ai/latticeTiming';
+import {formatElapsed,latticeCycles,latticeDelays,period} from '../src/components/ui/ai/latticeTiming';
 import {rubberDestination,rubberDrag,rubberStops} from '../src/components/ui/rubberSegment';
 import {readingIndex,sailingPeriod,sailX} from '../src/components/ui/sailingPath';
 
@@ -10,6 +10,10 @@ assert.equal(formatElapsed(start,start+605000),'10:05');
 assert.equal(formatElapsed(start,0),'0:00');
 assert.equal(formatElapsed(NaN,start),'');
 const steps=latticeDelays(start,start);
+assert.equal(latticeCycles(start,start),6);
+assert.equal(latticeCycles(start,start+2*period+90),4);
+assert.equal(latticeCycles(start,start+60000),0);
+assert.equal(latticeCycles(NaN,start),0);
 assert.equal(steps[4],null);
 assert.deepEqual([0,1,2,5,8,7,6,3].map(i=>steps[i]),[-864,-756,-648,-540,-432,-324,-216,-108]);
 assert.deepEqual(latticeDelays(start,start+65),latticeDelays(start,start+65+period*100));

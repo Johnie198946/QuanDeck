@@ -251,12 +251,12 @@ export function removedNoteActivity(before, after) {
     const note = current.get(old.id);
     // An empty generated day note can disappear along with its last appointment.
     if (!note) refs.push('note:' + old.id);
-    const todos = new Set(note?.todos?.map(row => row.id));
+    const todos = old.todos?.length && new Set(note?.todos?.map(row => row.id));
     for (const todo of old.todos ?? []) if (!todos.has(todo.id)) {
       for (const prefix of ['note:', 'followup:', 'note-todo:', 'note-outcome:']) refs.push(prefix + old.id + ':' + todo.id);
       for (const point of [...(todo.progress ?? []), ...(todo.followup?.progress ?? [])]) refs.push('note-progress:' + old.id + ':' + point.id);
     }
-    const answers = new Set(note?.expansions?.map(row => row.id));
+    const answers = old.expansions?.length && new Set(note?.expansions?.map(row => row.id));
     for (const answer of old.expansions ?? []) if (!answers.has(answer.id)) refs.push('note-answer:' + old.id + ':' + answer.id);
   }
   return refs;
@@ -311,15 +311,19 @@ export function createActivityReview({ store, readLibrary, boards, projects, ent
   let running, stopped = false, wakeRequested = false, waitingForNetwork = false;
   const offlineReason = '等待联网后自动总结';
   const agentReason = '等待连接 Agent 后自动归纳';
-  const read = () => store.read(activityReviewKey, { start: initial, days: {}, reports: {}, usage: {}, canvas: {} });
+  const empty = () => ({ start: initial, days: {}, reports: {}, usage: {}, canvas: {} });
+  const read = () => store.read(activityReviewKey, empty());
   // Initialize the cursor even when there has been no click before the first midnight.
-  const existing = read();
+  const saved = store.read(activityReviewKey, null);
+  const existing = saved ?? empty();
+  let migrated = !saved || existing.start > initial;
   // Older installs may have initialized the cursor today before their first review.
   if (existing.start > initial) existing.start = initial;
   // Only migrate yesterday. Keep old details available offline, but withhold
   // the superseded paragraph until the corrected sources have been grouped.
   const previous = existing.days[initial];
   if (previous?.recapVersion === 3 && !previous.rebuild) {
+    migrated = true;
     // V3 already has the right dated rows. Only multi-page summaries
     // could have missed a decision elsewhere in the same project.
     if (previous.rows.length > 16 && previous.brief) {
@@ -329,6 +333,7 @@ export function createActivityReview({ store, readLibrary, boards, projects, ent
     }
     previous.recapVersion = recapVersion;
   } else if (previous?.rows.length && (previous.recapVersion ?? 0) < recapVersion) {
+    migrated = true;
     previous.briefPending = true;
     // Some legacy imports contain only detached groups, with no underlying
     // records to rebuild. Keep those groups until there is source evidence.
@@ -336,7 +341,12 @@ export function createActivityReview({ store, readLibrary, boards, projects, ent
     previous.rebuild = !!previous.brief || !!previous.briefRefs || previous.rows.some(row =>
       row.sources.some(s => !s.ref.startsWith('note:') || sourceNotes.has(s.ref)));
   }
-  store.write(activityReviewKey, existing);
+  if (migrated) store.write(activityReviewKey, existing);
+  let settled, revision = 0;
+  function invalidate() {
+    revision++;
+    settled = undefined;
+  }
   let retryAt = 0;
   let retryReason = '';
   let retryDay;
@@ -370,9 +380,7 @@ export function createActivityReview({ store, readLibrary, boards, projects, ent
   }
   function knowledgeChanged(before, after) {
     const old = new Map(boards(before).map(board => [board.id, board]));
-    const state = read(), at = new Date(now()).toISOString(), day = dayAt(now());
-    const rows = state.canvas[day] ??= {};
-    let dirty = false;
+    let state;
     for (const board of boards(after)) {
       const previous = old.get(board.id);
       const prior = new Map(previous?.board.nodes.map(node => [node.noteId, node]));
@@ -384,6 +392,9 @@ export function createActivityReview({ store, readLibrary, boards, projects, ent
       });
       if (!changedNodes.length && previous?.title === board.title && nodes.length === prior.size &&
           digest(links) === digest(previous?.board.links ?? [])) continue;
+      state ??= read();
+      const moment = now(), at = new Date(moment).toISOString();
+      const rows = state.canvas[dayAt(moment)] ??= {};
       const ref = 'canvas:' + board.id;
       const details = changedNodes.map(node => [
         node.displayTitle || node.idea?.title || node.methodCall?.title,
@@ -392,9 +403,8 @@ export function createActivityReview({ store, readLibrary, boards, projects, ent
       if (previous?.board.links.length !== links.length) details.push('流程连线更新为 ' + links.length + ' 条');
       if (prior.size > nodes.length) details.push('移除 ' + (prior.size - nodes.length) + ' 个步骤');
       rows[ref] = { ref, at, title: board.title, detail: clean([rows[ref]?.detail, ...details].filter(Boolean).join('\n'), 1800) || '更新画布' };
-      dirty = true;
     }
-    if (dirty) store.write(activityReviewKey, state);
+    if (state) store.write(activityReviewKey, state);
   }
   async function ask(prompt, outputSchema) {
     if (stopped || !enabled()) throw Error('归纳暂停');
@@ -582,9 +592,11 @@ export function createActivityReview({ store, readLibrary, boards, projects, ent
     changed();
   }
   async function run() {
-    const moment = now(), today = dayAt(moment);
+    const moment = now(), localZone = zone(), today = dateInZone(moment, localZone);
     if (stopped || !enabled()) return;
     if (moment < retryAt && dayAt(retryAt - 5 * 60_000) === today && !(waitingForNetwork && online())) return;
+    const sourceRevision = revision;
+    settled = undefined;
     waitingForNetwork = false;
     let state = read();
     const yesterday = yesterdayOf(today);
@@ -633,6 +645,8 @@ export function createActivityReview({ store, readLibrary, boards, projects, ent
     }
     retryAt = 0;
     if (retryReason) { retryReason = ''; changed(); }
+    if (!stopped && enabled() && sourceRevision === revision && localZone === zone() && dayAt(now()) === today)
+      settled = { today, zone: localZone };
   }
   function check() {
     if (running || stopped) return running;
@@ -669,9 +683,15 @@ export function createActivityReview({ store, readLibrary, boards, projects, ent
     midnightTimer.unref();
   }
   scheduleMidnight();
-  // Retain the light polling fallback for timezone changes and a sleeping renderer.
-  const timer = setInterval(check, 30_000);
+  // A missed midnight or a new zone still needs a check. Don't deserialize the
+  // archive and walk the complete history twice a minute after a successful run.
+  const timer = setInterval(() => {
+    if (stopped || running || !enabled()) return;
+    const localZone = zone();
+    if (settled?.zone === localZone && settled.today === dateInZone(now(), localZone)) return;
+    void check();
+  }, 30_000);
   timer.unref();
-  return { check, reconnect, stop() { stopped = true; clearInterval(timer); clearTimeout(midnightTimer); },
+  return { check, reconnect, invalidate, stop() { stopped = true; clearInterval(timer); clearTimeout(midnightTimer); },
     record, published, knowledgeChanged, reportBrief: ({prompt, schema}) => ask(prompt, schema) };
 }

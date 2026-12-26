@@ -106,6 +106,6 @@
 .qnb-card .qnb-send-status {display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin:8px 0 0;color:var(--qd-muted,#62665d);font-size:12px;}
 .qnb-card .qnb-send-status[role=alert] {color:#8b3924;}
 .qnb-card form button:disabled {opacity:.45;cursor:default;}
-.qnb-sending {width:12px;height:12px;border-radius:50%;border:2px solid #cbd5d0;border-top-color:#326959;animation:qnb-send-turn .8s linear infinite;}
+.qnb-sending {width:12px;height:12px;border-radius:50%;border:2px solid #cbd5d0;border-top-color:#326959;animation:qnb-send-turn .8s linear 5;}
 @keyframes qnb-send-turn {to {transform:rotate(1turn);}}
 @media(prefers-reduced-motion:reduce){.qnb-sending {animation:none;}}

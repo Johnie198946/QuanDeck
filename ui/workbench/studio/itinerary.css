@@ -348,7 +348,7 @@ dialog.qds-modal.qds-stop-editor{width:min(440px,calc(100vw - 32px))}
 .qds-atlas .qd-public-trip .qr-map-zoom{top:17px;right:18px;border-radius:24px;gap:3px;border:0;padding:4px;box-shadow:0 2px 8px #34383015,0 9px 27px #3438300c}
 .qds-atlas .qr-map-zoom>button:first-child{order:4;margin:0}
 .qds-atlas .qr-map-zoom>button:first-child:after{display:none}
-.qds-atlas .qr-map-zoom:has([aria-label="查看全部站点"])>button[aria-label="回到选中地点"]{display:none}
+.qds-atlas .qr-map-zoom[data-fit-stops]>button[aria-label="回到选中地点"]{display:none}
 .qds-atlas .qr-map-zoom>button{border-radius:30px}
 .qds-atlas .qr-map-canvas .qr-map-marker[hidden]{display:none}
 .qds-atlas .qr-map-canvas .qr-map-marker::before,.qds-atlas .qr-map-canvas .qr-map-marker::after{
@@ -443,7 +443,7 @@ dialog.qds-modal.qds-stop-editor{width:min(440px,calc(100vw - 32px))}
 .qds-unmapped .qds-walk-link{background:white;border:1px solid var(--qr-line)}
 .qds-unmapped ol{list-style:none;padding:0;margin:0}
 .qds-unmapped li{gap:4px;background:white;border:1px solid var(--qr-line);border-radius:17px;margin-bottom:10px;position:relative}
-.qds-unmapped li:has([aria-pressed=true]){border-color:#242522}
+.qds-unmapped li[data-selected]{border-color:#242522}
 .qds-unmapped li button{min-width:0;flex:1;text-align:left;gap:16px;padding:15px}
 .qds-unmapped li b{width:28px;height:28px;flex:none;display:grid;place-items:center;border-radius:50%;background:#eeefec;font-size:12px}
 .qds-unmapped li [aria-pressed=true] b{background:#232422;color:white}

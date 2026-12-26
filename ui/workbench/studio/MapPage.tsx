@@ -155,7 +155,7 @@ export function MapPage({located,origin,single,keys,subset}:{located?:StudioPlac
           <button type="button" onClick={()=>toggleRaw(true)}>查看底图 <Icon name="map" size={14}/></button>
         </header>
         <p>位置待核，可按名称查找。{allWalk}{guidance}</p>
-        <ol>{entries.map(({point,place,when,item},i)=><li key={i}>
+        <ol>{entries.map(({point,place,when,item},i)=><li key={i} data-selected={i===current||undefined}>
           <button type="button" aria-pressed={i===current} onClick={()=>focus(i)}>
             <b>{i+1}</b>
             <span><strong>{point.label}</strong><small>{when||place?.kind||item?.title||point.kind}</small></span>

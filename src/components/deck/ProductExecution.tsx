@@ -5,14 +5,14 @@ import {markKey,targetFor,type ReviewTarget} from '../../../ui/workbench/monitor
 import type {ProductAttention} from '../../data/productAttention';
 import type {Snapshot} from '../../data/types';
 import { BlockedTaskMaterials } from './BlockedTaskMaterials';
-import { useEffect, useMemo, useRef, useState, type DragEvent } from 'react';
+import { useEffect, useMemo, useRef, useState, useSyncExternalStore, type DragEvent } from 'react';
 import type { Agent } from '../../data/types';
 import { monitorActivity } from '../../data/monitorActivity';
 import { taskKey } from '../../data/collaboration';
 import { executionProgress, executionStage } from '../../data/executionProgress';
 import { planningTask } from '../../data/projectPlanning';
 import { deriveProjectActivity } from '../../data/projectActivity';
-import { PRODUCT_REMINDERS_CHANGED, productReminderHidden, readProductReminderActions, selectProductAttention, updateProductReminder } from '../../data/productAttention';
+import { productReminderSnapshot, watchProductReminders, productReminderHidden, readProductReminderActions, selectProductAttention, updateProductReminder } from '../../data/productAttention';
 import type { RuntimeCommands } from '../../data/runtimeContracts';
 import { resultExcerpt } from '../../data/resultExcerpt';
 import { canAttemptAgentDispatch } from '../../integration/agentProfiles';
@@ -20,6 +20,7 @@ import { testForConfig, useConfiguredAgents } from '../../integration/configured
 import { desktopHost } from '../../integration/desktop';
 import { useWorkdeck } from '../../state/WorkdeckContext';
 import { ProgressIndicator } from '../journal/RunProgress';
+import { useScheduleClock } from '../schedule/useScheduleClock';
 import { TaskOutputButton } from '../outputs/OutputDialog';
 import { AgentLogo } from '../ui/AgentLogo';
 import { ConfirmDialog } from '../ui/ConfirmDialog';
@@ -43,15 +44,11 @@ export function startProductTaskDrag(event: DragEvent, target: ProductTaskTarget
 }
 
 export function useProductAttention(projects: Parameters<typeof selectProductAttention>[0]) {
-  const [state, setState] = useState(readProductReminderActions);
-  const [now, setNow] = useState(Date.now);
-  useEffect(() => {
-    const update = () => { setState(readProductReminderActions()); setNow(Date.now()); };
-    const timer = window.setInterval(update, 60000);
-    window.addEventListener(PRODUCT_REMINDERS_CHANGED, update);
-    window.addEventListener('storage', update);
-    return () => { window.clearInterval(timer); window.removeEventListener(PRODUCT_REMINDERS_CHANGED, update); window.removeEventListener('storage', update); };
-  }, []);
+  const raw = useSyncExternalStore(watchProductReminders, productReminderSnapshot, productReminderSnapshot);
+  const state = useMemo(() => readProductReminderActions(raw), [raw]);
+  const deadlines = useMemo(() => Object.values(state).flatMap(mark =>
+    mark?.action === 'later' && mark.until ? [mark.until] : []), [state]);
+  const now = useScheduleClock(projects, deadlines);
   return useMemo(() => {
     const all = selectProductAttention(projects, now);
     return { visible: all.filter(row => !productReminderHidden(row, state, now)), hidden: all.filter(row => productReminderHidden(row, state, now)), state, now };

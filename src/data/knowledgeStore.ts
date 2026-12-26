@@ -100,7 +100,7 @@ export async function unfileNoteQuote(noteId: string, filingId: string) {
 }
 
 export function onKnowledgeChange(handler: () => void) {
-  const storage = (event: StorageEvent) => { if (event.key === KNOWLEDGE_STORAGE_KEY) handler(); };
+  const storage = (event: StorageEvent) => { if (event.key === null || event.key === KNOWLEDGE_STORAGE_KEY) handler(); };
   const offDesktop = desktopHost()?.onKnowledgeChange?.(handler);
   window.addEventListener(changed, handler);
   window.addEventListener('storage', storage);
@@ -139,7 +139,9 @@ export function mutateKnowledge(
       } else {
         localStorage.setItem(KNOWLEDGE_STORAGE_KEY, payload);
       }
-      window.dispatchEvent(new Event(changed));
+      // The desktop broadcasts a successful compare to every window, including
+      // this one. A second local event invalidates the same in-flight IPC read.
+      if (!host?.onKnowledgeChange) window.dispatchEvent(new Event(changed));
       return library;
     }
     throw new Error('笔记刚从另一个窗口更新，请重试');

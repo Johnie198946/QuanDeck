@@ -150,7 +150,7 @@
 .qpc-intake-stages { padding: 12px 0; }
 .qpc-intake-stages ol { padding-inline-start: 1.4em; margin-top: 8px; color: var(--qd-muted); }
 .qat-intake-loading { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
-.qat-intake-skeleton { width: 100%; height: 88px; border-radius: 12px; background: linear-gradient(105deg,#e9ebe680,#fff9,#e9ebe680); background-size: 260% 100%; animation: qat-skeleton 1.5s linear infinite; }
+.qat-intake-skeleton { width: 100%; height: 88px; border-radius: 12px; background: linear-gradient(105deg,#e9ebe680,#fff9,#e9ebe680); background-size: 260% 100%; animation: qat-skeleton 1.5s linear 2; }
 @keyframes qat-skeleton { to { background-position: -160% 0; } }
 @media (prefers-reduced-motion: reduce) { .qat-intake-skeleton { animation: none; } }
 .qpc-brief-card { display: grid; gap: 10px; margin: 12px 0; padding: 14px 16px; border: 1px solid var(--qd-line-soft); border-radius: 12px; background: var(--qd-bg-soft); overflow-wrap: anywhere; }

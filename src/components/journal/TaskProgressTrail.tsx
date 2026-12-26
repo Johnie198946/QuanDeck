@@ -1,12 +1,12 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useMemo } from 'react';
+import { useVisibleClock } from '../ui/useVisibleClock';
 import { taskProgressTrail, type ProgressScope } from '../../data/taskProgressTrail';
 import type { Snapshot } from '../../data/types';
 import './task-progress-trail.css';
 
 export function TaskProgressTrail({ snapshot, scope = {}, compact = false }: { snapshot: Snapshot; scope?: ProgressScope; compact?: boolean }) {
   const trail = useMemo(() => taskProgressTrail(snapshot, scope), [snapshot, scope.taskId, scope.workItemId]);
-  const [now, setNow] = useState(Date.now());
-  useEffect(() => { if (!trail.latest) return; const timer = window.setInterval(() => setNow(Date.now()), 15000); return () => window.clearInterval(timer); }, [trail.latest]);
+  const now=useVisibleClock(60000,!!trail.latest,Date.parse(trail.latest ?? ''));
   const ago = trail.latest ? Math.max(0, Math.floor((now - Date.parse(trail.latest)) / 60000)) : null;
   const stamp = (at: string) => new Date(at).toLocaleString('zh-CN', { timeZone: snapshot.project.timeZone || undefined, month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' });
   const counts = [trail.running && `${trail.running} 项推进中`, trail.attention && `${trail.attention} 项需要处理`, trail.blocked && `${trail.blocked} 项等待条件`, trail.candidateSlots && `${trail.candidateSlots} 格已有候选`, trail.standaloneCandidates && `${trail.standaloneCandidates} 份单项候选可核对`, trail.changesRequested && `${trail.changesRequested} 格待修改`, trail.stale && `${trail.stale} 格需更新`, trail.totalSlots && `${trail.missing} 格待补齐`].filter(Boolean).join(' · ');

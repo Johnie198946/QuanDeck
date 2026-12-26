@@ -577,10 +577,10 @@
   border-radius: 50%;
   border: 1.5px solid var(--qd-line);
   border-top-color: var(--qd-body);
-  animation: qd-spin 900ms linear infinite;
+  animation: qd-spin 900ms linear 4;
 }
 .qd-spin {
-  animation: qd-spin 900ms linear infinite;
+  animation: qd-spin 900ms linear 4;
 }
 
 .qd-agent {
@@ -3306,8 +3306,7 @@
   );
   left: 0;
   /* 只动 transform（合成层），不每帧触发布局 */
-  will-change: transform;
-  animation: qd-flow 1.8s linear infinite;
+  animation: qd-flow 1.8s linear 2;
 }
 .qd-progress.is-flowing .qd-progress-band {
   width: 32%;

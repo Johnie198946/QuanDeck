@@ -7,12 +7,13 @@
 .qd-ai-status:has(.qd-lattice) {gap:9px;min-height:24px}
 .qd-lattice-clock {
   flex:none;font:500 12px/1.6 var(--font-sans);font-variant-numeric:tabular-nums;
+  contain:layout paint style;min-width:calc(4ch + 16px);text-align:center;
   padding:1px 8px;border-radius:99px;color:var(--qr-muted,#676360);
   background:color-mix(in srgb,currentColor 8%,transparent);white-space:nowrap;
 }
 @media(prefers-reduced-motion:no-preference) {
   html:not([data-motion=reduced]) .qd-lattice>i:not(:nth-child(5)) {
-    animation:qd-orbit var(--qd-orbit-period) ease-in-out infinite;
+    animation:qd-orbit var(--qd-orbit-period) ease-in-out var(--qd-orbit-cycles, 0);
   }
 }
 @keyframes qd-orbit {

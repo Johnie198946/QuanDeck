@@ -6,6 +6,67 @@ import path from 'node:path';
 export const selectionDelay = 500;
 export const toolbarSize = {width:156, height:56};
 
+// A transparent BrowserWindow still owns a full renderer. Start it on the
+// first stable selection, reuse it across a burst, and retire it after idle.
+export function selectionPanel({create, address, present, reset, warn, schedule = setTimeout, cancel = clearTimeout}) {
+  let panel, requested, release;
+  let ready = false, stopped = false;
+  function current() {
+    return ready && panel && !panel.isDestroyed() ? panel : undefined;
+  }
+  function retire() {
+    cancel(release);
+    release = requested = undefined;
+    const closing = panel;
+    panel = undefined;
+    ready = false;
+    if (closing && !closing.isDestroyed()) closing.destroy();
+  }
+  async function show(anchor) {
+    if (stopped) return;
+    cancel(release);
+    release = undefined;
+    requested = anchor;
+    let opening = panel;
+    try {
+      if (current()) {
+        present(panel, anchor);
+        return;
+      }
+      if (panel) return; // The first load will use the most recent request.
+      opening = panel = create();
+      opening.once('closed', () => {
+        if (opening !== panel) return;
+        retire();
+        reset();
+      });
+      await opening.loadURL(address);
+      if (opening !== panel || opening.isDestroyed()) return;
+      ready = true;
+      if (requested) present(opening, requested);
+    } catch (error) {
+      if (opening !== panel || stopped) return;
+      retire();
+      reset();
+      warn(error);
+    }
+  }
+  return {
+    show, current,
+    hide() {
+      requested = undefined;
+      current()?.hide();
+      if (!panel || release !== undefined) return;
+      release = schedule(retire, 90_000);
+      release.unref?.();
+    },
+    dispose() {
+      stopped = true;
+      retire();
+    },
+  };
+}
+
 // The observer reports geometry and identity only. Text is copied only after
 // the person presses Collect while the source still owns keyboard focus.
 export const macSelectionHelper = executable => path.join(path.dirname(executable),'QuanDeckSelectionToolbar');

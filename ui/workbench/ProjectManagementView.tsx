@@ -36,7 +36,7 @@ export function ProjectManagementView({onOpenNote,snapshot,library,materials,onT
   const report=note?.projectOutcome??note?.projectOutcomeDraft;
   const model=useMemo(()=>managementOverview(snapshot,library),[snapshot,library]);
   const {info,rows,appointments}=model;
-  const clock=useScheduleClock();
+  const clock=useScheduleClock(project.timeZone||'Asia/Shanghai');
   const agenda=useMemo(()=>managementAgenda(model,project.timeZone||'Asia/Shanghai',clock),[model,project.timeZone,clock]);
   const input=useMemo(()=>report&&!report.manual?outcomeGuideSources(snapshot,library):undefined,[snapshot,library,report]);
   const stale=!!input&&report?.sourceKey!==input.sourceKey;

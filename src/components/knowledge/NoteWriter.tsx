@@ -178,7 +178,48 @@ function markdown(node: Node): string {
     default: return content();
   }
 }
-export const writerBody = (editor: HTMLElement) => markdown(editor).replace(/\n{3,}/g, '\n\n').trim();
+const normalizeBody = (body: string) => body.replace(/\n{3,}/g, '\n\n').trim();
+export const writerBody = (editor: HTMLElement) => normalizeBody(markdown(editor));
+
+/** A long document can contain thousands of inline runs. Reuse only unchanged
+ * paragraphs and headings. Native undo, IME and paste can replace arbitrary
+ * nodes, including before a MutationObserver has delivered its callback. */
+export function observeWriterBody(editor: HTMLDivElement) {
+  const blocks = new WeakMap<Node, string>();
+  function invalidate(changes: MutationRecord[]) {
+    for (const change of changes) {
+      let block = change.target;
+      if (block === editor) {
+        // A reinserted paragraph could have been edited while detached.
+        change.addedNodes.forEach(node => blocks.delete(node));
+        continue;
+      }
+      while (block.parentNode && block.parentNode !== editor) block = block.parentNode;
+      blocks.delete(block);
+    }
+  }
+  const observer = new MutationObserver(invalidate);
+  observer.observe(editor, {childList:true, subtree:true, characterData:true, attributes:true});
+  function readBlock(node: Node) {
+    const cached = blocks.get(node);
+    if (cached !== undefined) return cached;
+    const value = markdown(node);
+    // A checkbox's checked property can change without a DOM mutation.
+    if (node instanceof HTMLElement && /^(?:P|H[1-6])$/.test(node.tagName) && !node.querySelector('input')) {
+      blocks.set(node, value);
+    }
+    return value;
+  }
+  return {
+    editor,
+    read() {
+      invalidate(observer.takeRecords());
+      return normalizeBody(Array.from(editor.childNodes, readBlock).reduce(joinMarkdown, ''));
+    },
+    disconnect: () => observer.disconnect(),
+  };
+}
+
 export const plainNoteBody = (value: string) => readableDocument(value)
   .replace(/(?<=[*~])<!-- -->(?=[*~])/gu, '')
   .replace(/\[([^\]]*)\]\(<(https?:\/\/[^>]+)> "预览卡片"\)/g, '$1（$2）')
@@ -298,6 +339,11 @@ export function NoteWriter({ unifiedToolbar, onCardSaved,onSendCard,revisionHist
   }, []);
   const initialFocus = useRef(focusOnMount);
   const seed = useRef<HTMLDivElement>(null);
+  const paragraphs = useRef<ReturnType<typeof observeWriterBody> | undefined>(undefined);
+  useLayoutEffect(() => () => {
+    paragraphs.current?.disconnect();
+    paragraphs.current = undefined;
+  }, []);
   const lastSizes = useRef<NoteTableSizes | undefined>(undefined);
   const lastBody = useRef<string | undefined>(undefined);
   const lastRange = useRef<Range | undefined>(undefined);
@@ -540,12 +586,16 @@ export function NoteWriter({ unifiedToolbar, onCardSaved,onSendCard,revisionHist
   function capture(notify = true) {
     if (!content.current) return;
     // Native redo may restore the original insertion, including its temporary id.
-    for (const inline of content.current.querySelectorAll<HTMLElement>('[data-note-file^="pending-"],[data-note-image^="pending-"]')) {
+    if (uploadedIds.size) for (const inline of content.current.querySelectorAll<HTMLElement>('[data-note-file^="pending-"],[data-note-image^="pending-"]')) {
       const key = inline.dataset.noteFile ? 'noteFile' : 'noteImage';
       const id = uploadedIds.get(inline.dataset[key]!);
       if (id) inline.dataset[key] = id;
     }
-    const body = writerBody(content.current);
+    if (paragraphs.current?.editor !== content.current) {
+      paragraphs.current?.disconnect();
+      paragraphs.current = content.current.childElementCount >= 64 ? observeWriterBody(content.current) : undefined;
+    }
+    const body = paragraphs.current?.read() ?? writerBody(content.current);
     const sizes = documentTableSizes(content.current);
     if (body === lastBody.current && sameTableSizes(lastSizes.current,sizes)) return;
     lastBody.current = body;

@@ -15,13 +15,9 @@ const WAVE_PATH = 'M3 19C4.11 16.3 5.06 16.3 6.17 19C7.27 21.7 8.22 21.7 9.33 19
 const WAVE_X = [3, 3.05, 3.18, 3.42, 3.78, 4.42, 5.26, 5.83, 6.29, 6.84, 7.76, 8.67, 9.22, 9.68, 10.25, 11.09, 11.72, 12.09, 12.33, 12.46, 12.5]
 const WAVE_Y = [19, 18.88, 18.58, 18.1, 17.51, 17, 17.36, 18.25, 19.29, 20.33, 21.02, 20.32, 19.27, 18.24, 17.35, 17, 17.52, 18.11, 18.6, 18.9, 19]
 const WAVE_PROGRESS = [0, 0.007, 0.028, 0.061, 0.104, 0.156, 0.216, 0.282, 0.352, 0.425, 0.5, 0.575, 0.648, 0.718, 0.784, 0.844, 0.896, 0.939, 0.972, 0.993, 1]
-const DRAW_END = 0.7
-const HOLD_END = 0.85
 const SCRIBBLE: Transition = {
-    duration: 2.4,
+    duration: 1.7,
     ease: 'linear',
-    repeat: Infinity,
-    times: [...WAVE_PROGRESS.map((_, i) => (i / (WAVE_PROGRESS.length - 1)) * DRAW_END), HOLD_END, 1],
 }
 const TWINKLE_PATH = 'M18 2Q18.4 4.6 21 5Q18.4 5.4 18 8Q17.6 5.4 15 5Q17.6 4.6 18 2Z'
 
@@ -41,9 +37,6 @@ const iconVariants: Variants = {
     exit: { scale: 0.5, opacity: 0, rotate: 30, filter: 'blur(4px)' },
 }
 
-// the highlight sits mid gradient and the size leaves room either side, so each sweep starts off screen
-const SHIMMER = 'linear-gradient(90deg, var(--ai-status-ink) 40%, var(--ai-status-shine) 50%, var(--ai-status-ink) 60%)'
-
 const STROKE = {
     fill: 'none',
     stroke: 'currentColor',
@@ -51,7 +44,9 @@ const STROKE = {
     strokeLinejoin: 'round',
 } as const
 
-const LOOP = { repeat: Infinity, ease: 'easeInOut' } as const
+// Highlight each new phase, then leave its label and elapsed clock readable
+// without a continuous animation frame loop during a long provider wait.
+const LOOP = { repeat: 1, ease: 'easeInOut' } as const
 
 
 type Props = {
@@ -125,7 +120,7 @@ export function AiStatusIcon({ state }: AiStatusIconProps) {
                 <svg viewBox="0 0 24 24" width={18} height={18} aria-hidden="true">
                     <motion.g
                         animate={reduced ? undefined : { x: [0, 2, 0, -2, 0], y: [-2, 0, 2, 0, -2] }}
-                        transition={loop({ duration: 2, repeat: Infinity, ease: 'linear' })}
+                        transition={loop({ duration: 2, repeat: 1, ease: 'linear' })}
                     >
                         <circle {...STROKE} cx={10.5} cy={10.5} r={5.5} strokeWidth={2.25} />
                         <path {...STROKE} d="M14.75 14.75L19 19" strokeWidth={2.5} />
@@ -161,7 +156,7 @@ export function AiStatusIcon({ state }: AiStatusIconProps) {
                             // spacing past the path's end stops the dash pattern repeating as a dot at the far end
                             style={{ pathSpacing: 2 }}
                             initial={false}
-                            animate={reduced ? { pathLength: 1 } : { pathLength: [...WAVE_PROGRESS, 1, 1], opacity: [...WAVE_PROGRESS.map(() => 1), 1, 0] }}
+                            animate={reduced ? { pathLength: 1 } : { pathLength: WAVE_PROGRESS }}
                             transition={loop(SCRIBBLE)}
                         />
                         <motion.g
@@ -169,7 +164,7 @@ export function AiStatusIcon({ state }: AiStatusIconProps) {
                             animate={
                                 reduced
                                     ? { x: WAVE_X.at(-1), y: WAVE_Y.at(-1) }
-                                    : { x: [...WAVE_X, WAVE_X.at(-1)!, WAVE_X[0]], y: [...WAVE_Y, WAVE_Y.at(-1)!, WAVE_Y[0]] }
+                                    : { x: WAVE_X, y: WAVE_Y }
                             }
                             transition={loop(SCRIBBLE)}
                         >
@@ -208,18 +203,5 @@ export function AiStatusIcon({ state }: AiStatusIconProps) {
 }
 
 export function Shimmer({ reduced, children }: { reduced: boolean; children: ReactNode }) {
-    if (reduced) {
-        return <span>{children}</span>
-    }
-    return (
-        <motion.span
-            className="qd-ai-shimmer"
-            style={{ backgroundImage: SHIMMER, backgroundSize: '250% 100%' }}
-            initial={{ backgroundPosition: '100% 0' }}
-            animate={{ backgroundPosition: '0% 0' }}
-            transition={{ duration: 1.6, ease: 'linear', repeat: Infinity }}
-        >
-            {children}
-        </motion.span>
-    )
+    return <span className={reduced ? undefined : 'qd-ai-shimmer'}>{children}</span>
 }

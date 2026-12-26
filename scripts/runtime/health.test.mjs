@@ -91,6 +91,38 @@ test('fallback keeps original dispatch identity after restart without a second p
     await assert.rejects(restored.run({...requested,prompt:'different task'}),/IDEMPOTENCY_CONFLICT/);
   }finally{await restored.close();}
 });
+test('health polling is shared by live runs and stops while awaiting input or paused',async t=>{
+  const armed=new Set(), interval=49_121;
+  const start=globalThis.setInterval, cancel=globalThis.clearInterval;
+  t.mock.method(globalThis,'setInterval',(fn,ms,...args)=>{
+    const id=start(fn,ms,...args);
+    if(ms===interval) armed.add(id);
+    return id;
+  });
+  t.mock.method(globalThis,'clearInterval',id=>{armed.delete(id);cancel(id)});
+  const d=createRuntimeDriver({getConnection:()=>base,commandInvocation,monitorEveryMs:interval});
+  try {
+    assert.equal(armed.size,0);
+    const first=await d.run(input);
+    await wait(()=>d.read(first.runId).status==='running');
+    assert.equal(armed.size,1);
+    const next=await d.run({...input,dispatchId:'second',taskId:'other'});
+    await wait(()=>d.read(next.runId).status==='running');
+    assert.equal(armed.size,1);
+    await d.control(first.runId,'stop');
+    assert.equal(armed.size,1);
+    await d.control(next.runId,'stop');
+    assert.equal(armed.size,0);
+    await d.control(first.runId,'resume',{prompt:'permission'});
+    await wait(()=>d.read(first.runId).status==='waiting_permission');
+    assert.equal(armed.size,0);
+    await d.control(next.runId,'resume',{prompt:'silent'});
+    await wait(()=>d.read(next.runId).status==='running');
+    assert.equal(armed.size,1);
+  } finally {await d.close();}
+  assert.equal(armed.size,0);
+});
+
 test('silence becomes attention once; no failure, fake progress, retry or fallback; activity resolves',async()=>{
   let clock=Date.now();
   const d=createRuntimeDriver({getConnection:()=>base,commandInvocation,now:()=>clock,stallAfterMs:100,monitorEveryMs:0});

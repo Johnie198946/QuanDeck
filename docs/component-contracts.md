@@ -227,6 +227,13 @@ ModalDialog 接收 `aria-label` 或 `aria-labelledby`，可通过 `aria-describe
 - `sentence` 沿用笔记结构化组件的存储格式，保存原句、版式和勾选状态。可选的 `design` 和 `media` 分别存储生成内容和已核对的图片引用，不在正文保存二进制。编辑正文时把卡片与可写文本分开。手册把手写补充区长度保存在生成版本，修改日期和排程时保留这一区域。修订不一致时阻止覆盖。对话上下文和导出读取可读文本，保留代码示例与原始答复。
 - 通过 `tests/agent-card.test.ts`、`desktop/sentence-agent.test.mjs`、`tests/document-sentence-cards.test.ts`、`tests/travel-studio.test.ts` 和 `tests/document-sentence-cards.browser.mjs` 校验标题、卡片、日程同步及跨视图重开。
 
+## 空闲、输入与反馈
+
+- 输入框依次展示一轮提示后保留默认文案。聚焦输入、窗口失焦、移出可见区域或隐藏页面时停止切换。等待点阵与扫光仅在开始阶段播放，执行状态、经过时间和停止按钮持续可用。窗口可见但失焦时，耗时标签最多每五秒刷新一次，恢复焦点时立即对时。
+- 笔记库保留全部检索内容、列表行、标题与键盘入口。靠近视口再加载预览和操作，保留已聚焦、正在操作或打开弹窗的行。按原笔记 ID 恢复阅读位置。
+- 长文复用未改动的段落和标题。输入、粘贴、撤销及节点移位后，在读取正文前处理待送达的 DOM 变动。带复选框的段落重新读取实时状态。没有批注或回执时，跳过对应的定位与高亮测量。
+- 回归用例见 `tests/idle-performance.browser.mjs`、`tests/agent-wait-performance.browser.mjs` 和 `tests/note-writer-performance.browser.mjs`。
+
 ## 导航、进展与 AI 反馈
 
 ### 页面、控件与动效偏好

@@ -266,7 +266,7 @@ export function PlaceMap({selected, stops, stopIndex, local, frameStops = false,
   return <>
     <div ref={canvas} className="qr-map-canvas" data-frame-stops={frameStops || undefined} role="group" aria-label={selected.label+'周边地图'}/>
     {tileStatus !== 'ready' && <span role="status" className="qr-map-unavailable">{tileStatus === 'loading' ? <><LoadingDots/>正在载入地图底图…</> : '底图暂时无法载入，地点仍可查看'}</span>}
-    <div className="qr-map-zoom" role="group" aria-label="地图工具">
+    <div className="qr-map-zoom" data-fit-stops={numbers&&stops.length>1||undefined} role="group" aria-label="地图工具">
       {numbers&&stops.length>1&&<button type="button" aria-label="查看全部站点" title="查看全部站点" onClick={()=>{
         const map=instance.current;
         if(map)map.fitBounds(withLineBounds(L.latLngBounds(stops.filter(hasPoint).map(s=>L.latLng(s.lat,s.lon))),paths),

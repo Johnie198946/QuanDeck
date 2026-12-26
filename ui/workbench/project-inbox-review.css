@@ -184,4 +184,4 @@ html[data-workbench=desktop] .qd-projects-shell .qi-inbox .qr-project-open:focus
 .qdir-no-result {display:grid;gap:12px;justify-items:center;padding:44px 14px;font-size:14px;color:var(--qr-muted)}
 .qdir-no-result button {cursor:pointer;color:var(--qr-ink);font-weight:550}
 .qspace-directory .qdir-actions button[aria-pressed=true] {background:var(--qr-ink);color:var(--qr-surface);opacity:1}
-.qspace-directory .qdir-actions:has([aria-pressed=true]) {opacity:1}
+.qspace-directory .qdir-actions[data-pinned] {opacity:1}

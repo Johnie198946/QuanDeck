@@ -10,12 +10,12 @@ import './note-cover.css';
 
 type CoverPickerProps = { noteId:string; title:string; original?:string; prepare?:()=>Promise<KnowledgeNote|undefined> };
 
-export function NoteCoverPicker({header, cover, ...props}: CoverPickerProps & {header?:boolean; cover?:string}) {
+export function NoteCoverPicker({header, cover, onOpenChange, ...props}: CoverPickerProps & {header?:boolean; cover?:string; onOpenChange?:(open:boolean)=>void}) {
   const [open, setOpen] = useState(false);
   const trigger = useRef<HTMLButtonElement>(null);
   const button = <button type="button" className={header ? 'qd-note-thumbnail qr-header-cover' : 'qr-cover-trigger'}
     ref={trigger} aria-label={'更换「'+props.title+'」的封面'} title="更换封面" aria-haspopup="dialog"
-    aria-expanded={open} onClick={() => setOpen(true)}>
+    aria-expanded={open} onClick={() => {setOpen(true);onOpenChange?.(true)}}>
     {header && cover ? <img src={cover} alt=""/> : <Icon name={header ? 'pencil' : 'picture'} size={16}/>}
   </button>;
   return <>
@@ -24,7 +24,7 @@ export function NoteCoverPicker({header, cover, ...props}: CoverPickerProps & {h
       const seed=await props.prepare?.();
       await saveNoteCover(props.noteId,props.original,choice,seed);
     }} onClose={() => {
-      setOpen(false); trigger.current?.focus({preventScroll:true});
+      setOpen(false); onOpenChange?.(false); trigger.current?.focus({preventScroll:true});
     }}/>}
   </>;
 }

@@ -191,6 +191,10 @@ var previous: Data?
 var delayed: DispatchWorkItem?
 var observer: AXObserver?
 var observedPID: pid_t = 0
+var mouse: Any?
+var fallback: Timer?
+var paused = Set<Notification.Name>()
+var lastInspection: TimeInterval = 0
 func emit(_ state: [String: Any]) {
     if let data = try? JSONSerialization.data(withJSONObject: state, options: .sortedKeys), data != previous {
         previous = data
@@ -199,23 +203,67 @@ func emit(_ state: [String: Any]) {
     }
 }
 func inspect(after delay: TimeInterval = 0.08) {
+    guard fallback != nil else { return }
     delayed?.cancel()
-    let work = DispatchWorkItem { emit(report()) }
+    let work = DispatchWorkItem {
+        delayed = nil
+        lastInspection = ProcessInfo.processInfo.systemUptime
+        emit(report())
+    }
     delayed = work
     DispatchQueue.main.asyncAfter(deadline: .now() + delay, execute: work)
 }
+func stopInput() {
+    delayed?.cancel()
+    delayed = nil
+    fallback?.invalidate()
+    fallback = nil
+    if let mouse { NSEvent.removeMonitor(mouse) }
+    mouse = nil
+}
+func startInput() {
+    guard fallback == nil else { return }
+    mouse = NSEvent.addGlobalMonitorForEvents(matching:[.leftMouseDown,.leftMouseUp,.rightMouseUp]) { event in
+        if event.type == .leftMouseDown {
+            delayed?.cancel()
+            delayed = nil
+            emit(["down":true])
+        } else {
+            observeFocus()
+            inspect()
+        }
+    }
+    // Keyboard selection in some readers does not publish an AX notification.
+    // Use elapsed time only. Skip events already covered by a notification.
+    fallback = Timer.scheduledTimer(withTimeInterval: 0.8, repeats: true) { _ in
+        guard delayed == nil else { return }
+        let age = min(CGEventSource.secondsSinceLastEventType(.combinedSessionState,eventType:.keyUp),
+                      mouse == nil ? CGEventSource.secondsSinceLastEventType(.combinedSessionState,eventType:.leftMouseUp) : .infinity)
+        if age <= 1, age < ProcessInfo.processInfo.systemUptime - lastInspection {
+            observeFocus()
+            inspect()
+        }
+    }
+    fallback?.tolerance = 0.12
+}
 func observeFocus() {
     let pid = frontmostPID()
-    if observedPID == pid, observer != nil { return }
+    let external = paused.isEmpty && pid > 0 && pid != ownPID && AXIsProcessTrusted()
+    if external, observedPID == pid, observer != nil { return }
     if let old = observer {
         CFRunLoopRemoveSource(CFRunLoopGetMain(), AXObserverGetRunLoopSource(old), .commonModes)
         observer = nil
     }
     observedPID = pid
-    guard pid > 0, pid != ownPID, AXIsProcessTrusted() else { return }
+    guard external else {
+        stopInput()
+        emit(["down":false])
+        return
+    }
+    startInput()
     var created: AXObserver?
     guard AXObserverCreate(pid, { _, _, _, _ in
-        if NSEvent.pressedMouseButtons & 1 == 0 { inspect() }
+        if NSEvent.pressedMouseButtons & 1 == 0 { inspect(after: 0.15) }
     }, &created) == .success, let created else { return }
     let app = AXUIElementCreateApplication(pid)
     AXUIElementSetMessagingTimeout(app, 0.15)
@@ -232,26 +280,24 @@ let activation = NSWorkspace.shared.notificationCenter.addObserver(
     observeFocus()
     inspect()
 }
-let mouse = NSEvent.addGlobalMonitorForEvents(matching:[.leftMouseDown,.leftMouseUp,.rightMouseUp]) { event in
-    if event.type == .leftMouseDown {
-        delayed?.cancel()
-        emit(["down":true])
-    } else {
-        observeFocus()
-        inspect()
+for (pause, resume) in [(NSWorkspace.screensDidSleepNotification, NSWorkspace.screensDidWakeNotification),
+                        (NSWorkspace.willSleepNotification, NSWorkspace.didWakeNotification),
+                        (NSWorkspace.sessionDidResignActiveNotification, NSWorkspace.sessionDidBecomeActiveNotification)] {
+    for name in [pause, resume] {
+        _ = NSWorkspace.shared.notificationCenter.addObserver(forName: name, object: nil, queue: .main) { _ in
+            if name == pause { paused.insert(pause) } else { paused.remove(pause) }
+            observeFocus()
+            inspect()
+        }
     }
 }
-// Some applications don't implement AX notifications, e.g. keyboard-based
-// PDF selections. Check time since input, never the keys or their contents.
-let fallback = Timer.scheduledTimer(withTimeInterval: 0.8, repeats: true) { timer in
-    guard getppid() > 1 else { exit(0) }
-    if CGEventSource.secondsSinceLastEventType(.combinedSessionState,eventType:.keyUp) <= 1.0 ||
-        (mouse == nil && CGEventSource.secondsSinceLastEventType(.combinedSessionState,eventType:.leftMouseUp) <= 1.0) {
-        observeFocus()
-        inspect()
-    }
-}
-fallback.tolerance = 0.12
+// Parent lifetime is independent of input and display sleep.
+let parent = getppid()
+guard parent > 1 else { exit(0) }
+let parentExit = DispatchSource.makeProcessSource(identifier: parent, eventMask: .exit, queue: .main)
+parentExit.setEventHandler { exit(0) }
+parentExit.resume()
+guard getppid() == parent else { exit(0) }
 observeFocus()
 inspect()
 RunLoop.main.run()

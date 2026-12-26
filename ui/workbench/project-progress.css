@@ -78,11 +78,11 @@ dialog.q-work-progress-dialog::backdrop {background:rgb(0 0 0 / 47%)}
 .q-progress-byline>button {border-radius:0;border-left:1px solid var(--rule)}
 .q-progress-states,.q-progress-confirm {display:flex;flex-wrap:wrap;align-items:center;gap:5px;margin:0 0 16px}
 .q-progress-states button,.q-progress-confirm button {display:inline-flex;align-items:center;justify-content:center;gap:4px;font-size:12px;font-weight:570;min-height:32px;padding:6px 10px;border-radius:99px;background:var(--qr-surface);border:1px solid var(--qr-line)}
-.q-progress-states:has([aria-pressed]) {display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:7px}
+.q-progress-states[data-options] {display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:7px}
 .q-progress-states button {--state-color:var(--qr-muted)}
 .q-progress-states button[aria-pressed] {position:relative;flex-direction:column;min-height:62px;gap:5px;padding:6px 2px;border-radius:12px}
 .q-progress-states button[aria-pressed=true] .q-progress-active {position:absolute;top:4px;right:4px;border-radius:50%;padding:1px;background:var(--state-color);color:white}
-@media(max-width:450px){.q-progress-states:has([aria-pressed]){gap:4px}.q-progress-states button[aria-pressed=true] .q-progress-active{top:3px;right:2px}}
+@media(max-width:450px){.q-progress-states[data-options]{gap:4px}.q-progress-states button[aria-pressed=true] .q-progress-active{top:3px;right:2px}}
 @media(max-height:600px){.q-progress-states button[aria-pressed]{min-height:48px;gap:2px}}
 .q-progress-states button svg {color:var(--state-color)}
 .q-progress-states [data-state=running] {--state-color:var(--qr-info)}

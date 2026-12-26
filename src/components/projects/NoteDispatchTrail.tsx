@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { onKnowledgeChange, readKnowledge } from '../../data/knowledgeStore';
+import { subscribeKnowledge } from '../knowledge/useKnowledgeLibrary';
 import type { NoteSelection } from '../../data/knowledgeNotes';
 import type { Task } from '../../data/types';
 import type { BoardResult } from '../../data/projections/homeBoardData';
@@ -23,14 +23,9 @@ export function NoteDispatchTrail({task,results,onOpenNote,onResult}: Props) {
   const hasRefs=refs.length>0;
   useEffect(()=>{
     if (!hasRefs) return;
-    let ticket=0;
-    const read=()=>{
-      const n=++ticket;
-      void readKnowledge().then(library=>{if(n===ticket)setDeleted(new Set(library.deletedNoteIds));}).catch(()=>{});
-    };
-    const off=onKnowledgeChange(read);
-    read();
-    return ()=>{ticket++;off();};
+    return subscribeKnowledge(({library,error})=>{
+      if(!error)setDeleted(new Set(library.deletedNoteIds));
+    });
   },[hasRefs]);
   if (!refs.length) return null;
   const work = task.noteWork;

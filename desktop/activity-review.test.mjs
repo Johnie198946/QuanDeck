@@ -195,6 +195,45 @@ function setup(t, initial, options = {}) {
   return {scan,db,requests};
 }
 
+test('a settled review skips the archive on idle ticks and ordinary edits, but honours invalidation and zone changes', async t=>{
+  t.mock.timers.enable({apis:['setTimeout','setInterval']});
+  let state, reads=0, writes=0, zone='Asia/Shanghai', enabled=true;
+  const {scan}=setup(t,undefined,{
+    zone:()=>zone,enabled:()=>enabled,
+    boards:library=>library.boards??[],
+    store:{
+      read:(_,fallback)=>{reads++;return structuredClone(state??fallback)},
+      write:(_,value)=>{writes++;state=structuredClone(value)},
+    },
+  });
+  const poll=async()=>{t.mock.timers.tick(30_000);await new Promise(resolve=>setImmediate(resolve));};
+  await scan.check();
+  const settled={reads,writes};
+  const boards=[{id:'board',title:'图',board:{nodes:[{noteId:'n',x:20,y:30}],links:[]}}];
+  scan.knowledgeChanged({},{});
+  scan.knowledgeChanged({boards},{boards:structuredClone(boards)});
+  for(let i=0;i<10;i++)await poll();
+  assert.deepEqual({reads,writes},settled);
+  scan.invalidate();
+  enabled=false;
+  await poll();
+  assert.equal(reads,settled.reads);
+  enabled=true;
+  await poll();
+  assert.ok(reads>settled.reads);
+  const fresh=reads;
+  await poll();
+  assert.equal(reads,fresh);
+  zone='Asia/Taipei';
+  await poll();
+  assert.ok(reads>fresh,'a zone change can keep the same local date');
+  const moved=reads;
+  await scan.check();
+  assert.ok(reads>moved,'explicit checks remain fresh');
+  scan.knowledgeChanged({},{boards});
+  assert.ok(writes>settled.writes);
+});
+
 test('first online after midnight reads yesterday only, once, across wakeups and a restart', async t=>{
   let online=false;
   const options={

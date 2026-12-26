@@ -94,7 +94,9 @@ export function InlinePlaceAction({content,disabled,insert,components}:Props) {
     }
     function arm(range?:Range) {
       stop();
-      if(!range || blocked())return hide();
+      // The popover check scans the whole document. Check it in place()
+      // after the caret settles, not on every input and pointer movement.
+      if(!range || dragging || composing)return hide();
       const candidate=range.cloneRange();
       timer=window.setTimeout(()=>{timer=0;place(candidate);},1000);
     }
@@ -142,7 +144,7 @@ export function InlinePlaceAction({content,disabled,insert,components}:Props) {
     };
     const beginIme=()=>{composing=true;hide();};
     const endIme=()=>{composing=false;caret();};
-    const scroll=()=>{if(!frame)frame=requestAnimationFrame(()=>{frame=0;if(active.current)place(active.current.range);});};
+    const scroll=()=>{if(active.current&&!frame)frame=requestAnimationFrame(()=>{frame=0;if(active.current)place(active.current.range);});};
     const resize=new ResizeObserver(scroll);resize.observe(editor);
     const focus=(e:FocusEvent)=>{
       if(e.target===button.current){stop();return;}

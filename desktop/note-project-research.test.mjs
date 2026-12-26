@@ -302,6 +302,31 @@ test('progress memory sync ignores unrelated edits and clears archived or unboun
   assert.equal(projectMemoryLocations({project:p})?.repositoryUrl,undefined);
 });
 
+test('ordinary edits skip linked projects unless the quote, discussion or cited source changes',()=>{
+  const quote={id:'q',projectId:'quoted',text:'摘录'};
+  const source={id:'ref',title:'来源',body:'会议时间',revision:2,attachments:[{id:'file',size:5}],
+    history:[{revision:1,body:'会议'}]};
+  const discussion={id:'d',discussionProjectId:'reviewed',answer:'时间待定',
+    memoryRefs:[{kind:'passage',noteId:'ref',revision:1,start:0,end:2}]};
+  const attachment={id:'a',discussionProjectId:'files',attachmentRefs:[{noteId:'ref',revision:2,fileId:'file'}]};
+  const n={id:'note',body:'原文',title:'草稿',projectQuotes:[quote],expansions:[discussion,attachment]};
+  const another={id:'other',body:'无关'};
+  const before=[n,source,another];
+  const affected=(note=n,ref=source,other=another)=>[...changedRecordProjects(before,structuredClone([note,ref,other]))].sort();
+  assert.deepEqual(affected(n,source,{...another,body:'改动'}),[]);
+  assert.deepEqual(affected({...n,body:'改正文',libraryStarred:true}),[]);
+  assert.deepEqual(affected({...n,title:'新标题'}),['quoted']);
+  assert.deepEqual(affected({...n,projectQuotes:[{...quote,projectId:'new'}]}),['new','quoted']);
+  assert.deepEqual(affected({...n,expansions:[{...discussion,answer:'更新'},attachment]}),['reviewed']);
+  assert.deepEqual(affected({...n,expansions:[attachment]}),['reviewed']);
+  assert.deepEqual(affected({...n,archivedAt:'today'}),['files','quoted','reviewed']);
+  for(const ref of [{...source,history:[]},{...source,archivedAt:'today'},{...source,attachments:[]},{...source,revision:3}]){
+    assert.deepEqual(affected(n,ref),['files','reviewed']);
+  }
+  assert.deepEqual([...changedRecordProjects(before,[n,another])].sort(),['files','reviewed']);
+  assert.deepEqual([...changedRecordProjects([n,another],before)].sort(),['files','reviewed']);
+});
+
 test('a moved or withdrawn collection refreshes both affected ledgers, not unrelated typing',()=>{
   const note={id:'n',records:[{id:'c',project:{id:'one'},body:'first'}]};
   assert.deepEqual([...changedRecordProjects([note],[{...note,body:'typing'}])],[]);

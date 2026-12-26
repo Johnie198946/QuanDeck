@@ -3,6 +3,34 @@ import assert from 'node:assert/strict';
 import { EventEmitter } from 'node:events';
 import { createAgendaNotifier, createRunNotices, reminderMessage } from './app/agenda-notifier.mjs';
 
+test('no idle timer without reminders, writes and preference changes arm it again', () => {
+  const timers = new Map();
+  let allowed = true, stale = {old:{due:500,sent:100}};
+  const scheduler = createAgendaNotifier({
+    projectEntries: (notes, projects) => [...notes,...projects],
+    readLedger: () => stale, writeLedger: value => { stale=value; },
+    enabled: () => allowed, now: () => 100, zone: () => 'UTC', onError: assert.fail,
+    evaluate: rows => ({entries:rows,ledger:{},alerts:[],changed:!!Object.keys(stale).length,
+      nextAt: Math.min(...rows.filter(row=>!row.done).map(row=>row.at))}),
+    timer: (fn, delay) => { timers.set(fn,delay); return fn; }, cancel: id => timers.delete(id),
+  });
+  scheduler.setProjects([]);
+  assert.deepEqual(stale,{},'stale reminders were pruned before stopping');
+  scheduler.setNotes([{key:'inactive',done:true,at:101}]);
+  assert.equal(timers.size,0);
+  scheduler.setProjects([{key:'next',at:500}]);
+  assert.deepEqual([...timers.values()],[400]);
+  allowed=false;
+  scheduler.check();
+  assert.equal(timers.size,0);
+  allowed=true;
+  scheduler.check();
+  assert.deepEqual([...timers.values()],[400]);
+  scheduler.setProjects([]);
+  assert.equal(timers.size,0);
+  scheduler.stop();
+});
+
 test('main scheduler shares the clock between windows, follows writes, resume and stop', () => {
   let value = {}, time = 2000, allowed = true, active = 0;
   const notices = [], timers = new Map(), writes = [];

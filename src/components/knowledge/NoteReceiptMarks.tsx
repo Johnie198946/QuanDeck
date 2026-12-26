@@ -219,6 +219,14 @@ export function NoteReceiptMarks({projects,sheet,body,indexed,noteId,anchors=noA
   useEffect(()=>{
     // Keep the current cards mounted while the parser catches up to typing.
     if (!indexed) return;
+    if (!anchors.length && !answers.length) {
+      for (const host of trayHosts.current.values()) removeTrayHost(host);
+      trayHosts.current.clear();
+      setPins(previous=>previous.length?[]:previous);
+      setDetached(previous=>previous.length?[]:previous);
+      setTrays(previous=>previous.length?[]:previous);
+      return;
+    }
     const root=sheet.current, editor=root?.querySelector<HTMLElement>('.qd-writer-content'), seed=root?.querySelector<HTMLElement>('[data-note-source]');
     if (!root || !editor || !seed) return;
     let frame=0;

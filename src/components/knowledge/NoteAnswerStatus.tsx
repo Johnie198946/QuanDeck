@@ -1,6 +1,7 @@
 import {QuestionAgent} from './QuestionContext';
 import {AnswerBookmark} from './AnswerBookmark';
-import { useEffect, useState, useSyncExternalStore } from 'react';
+import { useSyncExternalStore } from 'react';
+import { useVisibleClock } from '../ui/useVisibleClock';
 import { NoteResponse, type NoteResponsePhase } from '../../../ui/workbench/AnswerStream';
 import { streamingMarkdownPreview } from '../ui/ai/streamPacing';
 import { StreamingResponse } from '../ui/ai/StreamingResponse';
@@ -12,11 +13,7 @@ import type { DraftSession } from './noteDraft';
 import { activeNoteQuestion, noteQuestionState } from './noteQuestion';
 
 export function AnswerElapsed({ since, compact = false }: { since: number; compact?: boolean }) {
-  const [now, setNow] = useState(Date.now);
-  useEffect(() => {
-    const timer = window.setInterval(() => setNow(Date.now()), 1000);
-    return () => window.clearInterval(timer);
-  }, [since]);
+  const now=useVisibleClock(1000,true,since);
   const seconds = Math.floor((now - since) / 1000);
   return seconds >= 5 ? <span aria-hidden={compact || undefined}>{compact ? ' · ' : '已用 '}{seconds} 秒</span> : null;
 }

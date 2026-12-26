@@ -287,13 +287,13 @@
   html:not([data-motion=reduced]) .qds-outline .qds-wave::before{
     content:"";position:absolute;inset:0;transform:translateX(-100%);
     background:linear-gradient(105deg,transparent 20%,color-mix(in srgb,var(--qr-sienna) 12%,transparent) 41%,var(--qr-surface) 53%,transparent 76%);
-    animation:qds-ink-sweep 1.7s cubic-bezier(.35,0,.55,1) infinite;
+    animation:qds-ink-sweep 1.7s cubic-bezier(.35,0,.55,1) 2;
   }
   html:not([data-motion=reduced]) .qds-outline .qds-wave:nth-child(2)::before{animation-delay:.1s}
   html:not([data-motion=reduced]) .qds-outline .qds-wave:nth-child(3)::before{animation-delay:.2s}
 }
 @keyframes qds-ink-sweep{to{transform:translateX(100%)}}
-.qds-wave{background:linear-gradient(115deg,var(--qr-hover) 15%,var(--qr-canvas) 42%,var(--qr-hover) 70%);background-size:220% 100%;animation:qds-wave 1.55s ease infinite}
+.qds-wave{background:linear-gradient(115deg,var(--qr-hover) 15%,var(--qr-canvas) 42%,var(--qr-hover) 70%);background-size:220% 100%;animation:qds-wave 1.55s ease 2}
 @keyframes qds-wave{from{background-position:100% 0}to{background-position:-100% 0}}
 @container paper (min-width:1180px){.qds-grid:not(.qds-inspiration){grid-template-columns:repeat(4,minmax(0,1fr));gap:30px 22px}}
 @container paper (min-width:1680px){.qds-grid:not(.qds-inspiration){grid-template-columns:repeat(6,minmax(0,1fr))}}

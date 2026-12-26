@@ -2,12 +2,31 @@ import assert from 'node:assert/strict';
 import { LocalWorkdeckDataSource } from '../src/data/repository';
 import { homeBoardCards } from '../src/data/projections/homeBoardData';
 import { projectRegister } from '../src/data/projections/projectRegister';
-import { productReminderHidden, selectProductAttention } from '../src/data/productAttention';
+import { PRODUCT_REMINDERS_CHANGED, productReminderHidden, selectProductAttention, watchProductReminders } from '../src/data/productAttention';
 
 const values = new Map<string,string>();
 Object.defineProperty(globalThis,'localStorage',{configurable:true,value:{getItem:(k:string)=>values.get(k)??null,setItem:(k:string,v:string)=>values.set(k,v),removeItem:(k:string)=>values.delete(k)}});
 
 async function run() {
+  const events = new EventTarget();
+  Object.assign(globalThis, { window: events });
+  try {
+    let calls = 0;
+    const off = watchProductReminders(() => calls++);
+    const storage = (key: string | null) => events.dispatchEvent(Object.assign(new Event('storage'), { key }));
+    storage('quandeck.personal-knowledge.v1');
+    assert.equal(calls, 0, 'unrelated saves do not refresh reminders');
+    storage('quandeck.product.reminder-actions.v1');
+    storage(null);
+    events.dispatchEvent(new Event(PRODUCT_REMINDERS_CHANGED));
+    assert.equal(calls, 3);
+    off();
+    events.dispatchEvent(new Event(PRODUCT_REMINDERS_CHANGED));
+    storage(null);
+    assert.equal(calls, 3, 'unsubscribe removes both listeners');
+  } finally {
+    Reflect.deleteProperty(globalThis, 'window');
+  }
   const source = new LocalWorkdeckDataSource();
   const projectId = (await source.createProject({name:'产品验收'})).projectId!;
   const taskId = (await source.createTaskWithAttachments('【领导交办】展示交付物',[],projectId)).taskId!;

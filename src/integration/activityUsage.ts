@@ -9,21 +9,36 @@ export function useActivityUsage(module: ActivityModule) {
     let lastInput = performance.now();
     let lastSample = lastInput;
     let active = document.hasFocus() && document.visibilityState === 'visible';
-    const sample = () => {
-      const now = performance.now();
+    let timer: number | undefined;
+    const sample = (now = performance.now()) => {
       const seconds = active ? Math.floor((Math.min(now, lastInput + 60_000) - lastSample) / 1000) : 0;
       lastSample = now;
       if (seconds > 0 && seconds <= 20) void record(module, seconds).catch(() => {});
     };
+    function schedule() {
+      if (!active || timer !== undefined || lastSample >= lastInput + 60_000) return;
+      timer = window.setTimeout(() => {
+        timer = undefined;
+        sample();
+        schedule();
+      }, 15_000);
+    }
     function visibility() {
-      sample();
-      active = document.hasFocus() && document.visibilityState === 'visible';
-      if (active) lastInput = performance.now();
+      const next = document.hasFocus() && document.visibilityState === 'visible';
+      if (active === next) return;
+      window.clearTimeout(timer);
+      timer = undefined;
+      const now = performance.now();
+      sample(now);
+      active = next;
+      if (active) { lastInput = now; schedule(); }
     }
     function input(event: Event) {
-      if (!event.isTrusted) return;
-      if (performance.now() - lastInput > 60_000) sample();
-      lastInput = performance.now();
+      if (!active || !event.isTrusted) return;
+      const now = performance.now();
+      if (now - lastInput >= 60_000) sample(now);
+      lastInput = now;
+      schedule();
     }
     function click(event: MouseEvent) {
       if (!event.isTrusted || !active || !(event.target instanceof Element)) return;
@@ -33,7 +48,7 @@ export function useActivityUsage(module: ActivityModule) {
       const id = control.dataset.activityControl || 'action.other';
       void record?.(module, 0, id).catch(() => {});
     }
-    const timer = window.setInterval(sample, 15_000);
+    schedule();
     const reconnect = () => { void desktopHost()?.resumeActivityReview?.().catch(() => {}); };
     window.addEventListener('online', reconnect);
     window.addEventListener('focus', visibility);
@@ -43,7 +58,7 @@ export function useActivityUsage(module: ActivityModule) {
     document.addEventListener('click', click, true);
     return () => {
       sample();
-      window.clearInterval(timer);
+      window.clearTimeout(timer);
       window.removeEventListener('online', reconnect);
       window.removeEventListener('focus', visibility);
       window.removeEventListener('blur', visibility);

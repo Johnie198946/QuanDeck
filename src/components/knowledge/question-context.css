@@ -71,14 +71,9 @@ html .qn-resume:hover {border-color:#a9aba8;}
     background:linear-gradient(114deg,transparent 36%,#7ccde552 44%,#c9a1f255 50%,#fed6aa4a 55%,transparent 64%) 0% 0%/320% 100%;
     animation:qn-sweep .82s ease-in-out;
   }
-  html:not([data-motion=reduced]) .qr-note-response:not([data-phase=done]) .qd-note-question-status {
-    background:linear-gradient(110deg,#494a49 35%,#34747a 45%,#9061b9 50%,#a66648 55%,#494a49 65%) 0% 0%/300% 100%;
-    color:transparent;background-clip:text;animation:qn-sheen 2.8s linear infinite;
-  }
 }
 @keyframes qn-settle {from{opacity:.64;filter:blur(1.8px);}to{opacity:1;filter:none;}}
 @keyframes qn-sweep {0%{background-position:100% 0;opacity:0;}35%,65%{opacity:.75;}100%{background-position:0% 0;opacity:0;}}
-@keyframes qn-sheen {from{background-position:100% 0;}to{background-position:0% 0;}}
 
 html[data-workbench] .qd-notes-shell .qn-ask-form .qd-passage-question textarea:is(:focus,:focus-visible) {outline:none!important;box-shadow:none;border:none;}
 html[data-workbench] .qd-notes-shell .qn-ask-form:focus-within,

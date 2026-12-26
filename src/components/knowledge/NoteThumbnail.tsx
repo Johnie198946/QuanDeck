@@ -4,6 +4,7 @@ import { KNOWLEDGE_FILES, type KnowledgeNote } from '../../data/knowledgeNotes';
 import type { OutputAttachment } from '../../data/types';
 import { desktopHost } from '../../integration/desktop';
 import { Icon, type IconName } from '../ui/Icon';
+import { viewportObserver } from '../ui/viewport';
 import { useNoteCover } from '../../../ui/workbench/coverStore';
 import { isNotePicture } from './noteDraft';
 
@@ -45,21 +46,7 @@ export function acquireNotePicture(noteId: string, file: OutputAttachment, size?
   };
 }
 
-const visibility = new Map<Element, (visible: boolean) => void>();
-let observer: IntersectionObserver | undefined;
-
-function observeCover(element: Element, setVisible: (value: boolean) => void) {
-  observer ??= new IntersectionObserver(entries => {
-    for (const entry of entries) visibility.get(entry.target)?.(entry.isIntersecting);
-  }, { rootMargin: '250px' });
-  visibility.set(element, setVisible);
-  observer.observe(element);
-  return () => {
-    observer?.unobserve(element);
-    visibility.delete(element);
-    if (!visibility.size) { observer?.disconnect(); observer = undefined; }
-  };
-}
+const observeCover = viewportObserver('250px');
 
 function useVisiblePicture(noteId: string, file: OutputAttachment, keepLoaded: boolean, thumbnail = false) {
   const element = useRef<HTMLSpanElement>(null);

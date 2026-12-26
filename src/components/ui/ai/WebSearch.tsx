@@ -293,7 +293,7 @@ export function WebSearch({startedAt,rows=empty,searching=false,label,defaultOpe
             </button>
           </motion.li>}
           {Array.from({length:skeletons},(_,i)=><motion.li data-slot="web-search-skeleton" aria-hidden className="qd-web-loading" key={'wait'+i}
-            animate={reduced?undefined:{opacity:[.45,1,.45]}} transition={{duration:1.6,delay:i*.12,repeat:Infinity}}>
+            animate={reduced?undefined:{opacity:[.45,1,.45]}} transition={{duration:1.6,delay:i*.12,repeat:1}}>
             <span/><span/><span/>
           </motion.li>)}
         </ul>}

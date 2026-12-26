@@ -26,7 +26,7 @@
 .qd-sailing-current>span {position:absolute;top:0;left:0;width:40px;height:40px}
 .qd-sailing-current>span>svg {filter:drop-shadow(0 2px 2px #41200514)}
 @media(prefers-reduced-motion:no-preference){
-  html:not([data-motion=reduced]) .qd-sailing-current>span>svg{animation:qd-sail-bob 3.8s ease-in-out infinite}
+  html:not([data-motion=reduced]) .qd-sailing-current>span>svg{animation:qd-sail-bob 3.8s ease-in-out}
   .qd-sailing>ol button {transition:color .23s}
 }
 @keyframes qd-sail-bob {0%,100%{transform:rotate(-1deg)}50%{transform:translateY(-1.4px) rotate(2deg)}}

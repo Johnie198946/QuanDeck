@@ -45,8 +45,21 @@ const actions: Record<ProductAttentionKind, string> = { permission:'查看授权
 const reminderKey = 'quandeck.product.reminder-actions.v1';
 export const PRODUCT_REMINDERS_CHANGED = 'quandeck:product-reminders-changed';
 export type ReminderActions = Record<string, { action: 'later' | 'declined' | 'handled'; at: number; until?: number }>;
-export function readProductReminderActions(): ReminderActions {
-  try { return JSON.parse(globalThis.localStorage?.getItem(reminderKey) ?? '{}') ?? {}; }
+export function productReminderSnapshot() {
+  try { return globalThis.localStorage?.getItem(reminderKey) ?? '{}'; }
+  catch { return '{}'; }
+}
+export function watchProductReminders(notify: () => void) {
+  const storage = (event: StorageEvent) => { if (event.key === null || event.key === reminderKey) notify(); };
+  window.addEventListener(PRODUCT_REMINDERS_CHANGED, notify);
+  window.addEventListener('storage', storage);
+  return () => {
+    window.removeEventListener(PRODUCT_REMINDERS_CHANGED, notify);
+    window.removeEventListener('storage', storage);
+  };
+}
+export function readProductReminderActions(raw = productReminderSnapshot()): ReminderActions {
+  try { return JSON.parse(raw) ?? {}; }
   catch { return {}; }
 }
 export function updateProductReminder(id: string, action: ReminderActions[string]['action'] | 'restore', at = Date.now()) {

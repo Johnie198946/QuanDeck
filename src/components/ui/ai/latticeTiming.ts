@@ -4,6 +4,12 @@ const orbit = [0, 1, 2, 7, null, 3, 6, 5, 4];
 const step = 108;
 export const period = 8 * step;
 
+// Negative stagger delays consume up to two cycles. Both views of a turn
+// settle together, and restoring a long-running turn never replays the intro.
+export function latticeCycles(start: number, now: number) {
+  return Number.isFinite(start) ? Math.max(0, 6 - Math.floor(Math.max(0, now - start) / period)) : 0;
+}
+
 export function latticeDelays(start: number, now: number) {
   const phase=Number.isFinite(start) ? Math.max(0, now - start) % period : 0;
   return orbit.map(slot => slot===null ? null : slot*step-period-phase);
