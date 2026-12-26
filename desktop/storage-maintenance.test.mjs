@@ -5,7 +5,7 @@ import path from 'node:path';
 import os from 'node:os';
 import { DatabaseSync } from 'node:sqlite';
 import { createLocalStore } from './app/local-store.mjs';
-import { createDurableOutbox, recoverWorkspaceMaintenance, preparedProjectionAdapter, prepareProjectionFiles, projectionAdapter, storageDigest, createCoalescedDrain } from './app/storage-maintenance.mjs';
+import { writeWorkspaceExport, createDurableOutbox, recoverWorkspaceMaintenance, preparedProjectionAdapter, prepareProjectionFiles, projectionAdapter, storageDigest, createCoalescedDrain } from './app/storage-maintenance.mjs';
 const key = 'quandeck.projects.v1';
 const snapshot = (id = 'private') => ({ project: { id, name: 'Private research' }, tasks: { t: { title: 'private task' } }, sessions: {}, collaboration: { specs: [], decisions: [], artifacts: [{ id: id + '-artifact', body: 'private body' }], submissions: [], reviews: [], checkpoints: [], events: [], contextPackages: [], receipts: {} } });
 const library = () => ({ schema: 1, projects: { private: snapshot() }, agents: [], activeProjectId: 'private' });
@@ -457,4 +457,55 @@ test('project deletion removes generated lines, reminder ledgers and stale targe
   };
   check(store);
   const copy=createLocalStore(backup);try{check(copy);}finally{copy.close();}
+}));
+
+test('settings export saves the selected JSON only after validating both sources and preserves previous exports on failure', () => fixture(async root => {
+  const target = path.join(root, 'export.json');
+  const personalKnowledge = {schema:1, notes:[{id:'note-1'}], decisions:[]};
+  const projects = [snapshot('synthetic')];
+  const result = await writeWorkspaceExport(target, projects, personalKnowledge);
+  assert.equal(result, target);
+  const original = readFileSync(target,'utf8');
+  const json = JSON.parse(original);
+  assert.equal(json.format, 'quandeck-projects-v1');
+  assert.equal(new Date(json.exportedAt).toISOString(), json.exportedAt);
+  assert.deepEqual(json.projects, projects);
+  assert.deepEqual(json.personalKnowledge, personalKnowledge);
+  await assert.rejects(writeWorkspaceExport(target, projects, {}));
+  await assert.rejects(writeWorkspaceExport(target, {}, personalKnowledge));
+  await assert.rejects(writeWorkspaceExport(path.join(root,'export.txt'), [], personalKnowledge));
+  const directory = path.join(root,'directory.json');
+  mkdirSync(directory);
+  await assert.rejects(writeWorkspaceExport(directory, projects, personalKnowledge));
+  assert.deepEqual(readdirSync(root).sort(),['directory.json','export.json']);
+  assert.equal(readFileSync(target,'utf8'),original);
+  await writeWorkspaceExport(target, [], personalKnowledge);
+  assert.deepEqual(JSON.parse(readFileSync(target,'utf8')).projects, []);
+}));
+
+test('a rejected or abandoned restore never arms a restart and preserves the previous rollback point',()=>fixture(async(root,open)=>{
+  const store=open(),backup=path.join(root,'valid'),journal=path.join(root,'workspace.restore.json');
+  store.write(key,library());
+  store.backup(backup);
+  assert.throws(()=>store.stageRestore(path.join(root,'not-a-backup')),/备份清单无效/);
+  const invalid=path.join(root,'unrelated'), index=path.join(invalid,'manifest.json');
+  mkdirSync(invalid);
+  assert.throws(()=>store.stageRestore(invalid),/备份清单无效/);
+  writeFileSync(index,'{');
+  assert.throws(()=>store.stageRestore(invalid),/备份清单无法读取/);
+  writeFileSync(index,JSON.stringify({schema:1, files:[null]}));
+  assert.throws(()=>store.stageRestore(invalid),/备份清单无效/);
+  const abandoned=store.stageRestore(backup);
+  assert(!existsSync(journal));
+  abandoned.discard();
+  assert.throws(()=>abandoned.commit(),/已结束/);
+  assert(!readdirSync(root).some(name=>name.startsWith('workspace.restore-')));
+  const pending=store.stageRestore(backup);
+  const previous=path.join(root,'workspace.before-restore');
+  mkdirSync(previous);
+  assert.throws(()=>pending.commit(),{code:'ROLLBACK_EXISTS'});
+  assert.throws(()=>store.stageRestore(backup),{code:'ROLLBACK_EXISTS'});
+  assert(existsSync(previous));
+  assert(!existsSync(journal));
+  assert(store.read(key).projects.private);
 }));

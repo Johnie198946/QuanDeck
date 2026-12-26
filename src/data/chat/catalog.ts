@@ -8,7 +8,7 @@ export const settingsSections = [
   {id:'permissions', label:'工具授权',icon:'lock'},
   {id:'library', label:'本地知识库',icon:'bookmark'},
   {id:'maps', label:'地图服务',icon:'map'},
-  {id:'notifications', label:'提醒',icon:'alert'},
+  {id:'notifications', label:'提醒',icon:'bell'},
   {id:'data', label:'数据管理',icon:'folder'},
 ] as const;
 export type SettingsSection=typeof settingsSections[number]['id'];

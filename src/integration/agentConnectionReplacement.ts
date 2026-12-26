@@ -2,7 +2,7 @@ import type { WorkdeckDataSource } from '../data/repository';
 import type { RuntimeCommands, RuntimeConnectionBinding } from '../data/runtimeContracts';
 import type { ConnectionInput, ConnectionTest } from './contracts';
 import { CONFIGURED_AGENTS_KEY, getConfiguredAgents, type ConfiguredAgent } from './configuredAgents';
-import { desktopHost } from './desktop';
+import { commitPreference } from './preferenceStorage';
 import { removeTestedConnection, saveTestedConnection } from './gateway';
 
 type ReplacementApi = Pick<WorkdeckDataSource, 'listProjects'> & Partial<Pick<RuntimeCommands, 'bindRuntimeConnection'>>;
@@ -25,25 +25,7 @@ async function saveReplacement(config: ConfiguredAgent, next: ConfiguredAgent) {
   currentConfig(config);
   const expected = localStorage.getItem(CONFIGURED_AGENTS_KEY) ?? '[]';
   const value = JSON.stringify(getConfiguredAgents().map(item => item.id === config.id ? next : item));
-  const host = desktopHost();
-  if (host?.comparePreference) {
-    if (!await host.comparePreference(CONFIGURED_AGENTS_KEY, expected, value)) throw conflict();
-  } else {
-    await host?.savePreference(CONFIGURED_AGENTS_KEY, value);
-    if ((localStorage.getItem(CONFIGURED_AGENTS_KEY) ?? '[]') !== expected) throw conflict();
-  }
-  try { localStorage.setItem(CONFIGURED_AGENTS_KEY, value); }
-  catch {
-    // Publishing to the renderer is a separate storage boundary. Compensate the
-    // durable preference before allowing the caller to restore the old binding.
-    let restored = !host;
-    try {
-      if (host?.comparePreference) restored = await host.comparePreference(CONFIGURED_AGENTS_KEY, value, expected);
-      else if (host && (localStorage.getItem(CONFIGURED_AGENTS_KEY) ?? '[]') === expected) { await host.savePreference(CONFIGURED_AGENTS_KEY, expected); restored = true; }
-    } catch { restored = false; }
-    if (!restored) throw Object.assign(new Error('连接已保存，但界面缓存更新失败；请重新打开 QuanDeck 核对当前连接'), { bindingCommitted: true });
-    throw new Error('界面缓存保存失败');
-  }
+  await commitPreference(CONFIGURED_AGENTS_KEY, expected, value, '[]');
   window.dispatchEvent(new Event('quandeck:agent-configured'));
 }
 

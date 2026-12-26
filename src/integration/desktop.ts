@@ -27,7 +27,7 @@ export type AgentInteraction = {id:string;closed?:false;tool:string} & (
   {questions:NonNullable<RuntimeRequest['questions']>} |
   {permission:{summary:string;choices:(Pick<RuntimePermissionOption,'scope'|'label'|'rule'|'detailLabel'> & {description?:string})[]}}
 );
-export interface AgentApprovalSetting { tool: string; mode: CodexApprovalMode; supportedModes: CodexApprovalMode[] }
+export interface AgentApprovalSetting { tool: string; inheritsSource?: boolean; mode: CodexApprovalMode; supportedModes: CodexApprovalMode[] }
 export interface TaskAgentComparisonInput {
   projectId: string; taskId: string; itemId?: string; specId: string; expectedSpecRevision: number; agentIds: string[];
 }
@@ -180,7 +180,8 @@ export interface DesktopHost extends AssistantQuestionBridge, MapBridge {
     residentBytes: number | null;
   }>;
   clearHttpCache(): Promise<void>;
-  cleanInstallers(): Promise<{ removed: string[]; freedBytes: number }>;
+  cleanInstallers(): Promise<{ removed: string[]; freedBytes: number; skipped?: number }>;
+  exportWorkspaceJson?(): Promise<string | null>;
   backupWorkspace(): Promise<{ directory: string; files: number } | null>;
 }
 type WorkspaceDestination=import('../data/workspaceQuestion').WorkspaceTarget|import('../data/chat/catalog').ToolCall;

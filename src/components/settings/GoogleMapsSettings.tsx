@@ -3,13 +3,14 @@ import { desktopHost } from '../../integration/desktop';
 import {invalidateNoteMaps} from '../../../ui/workbench/map/noteMapSession';
 import { Icon } from '../ui/Icon';
 
+import { ConfirmDialog } from '../ui/ConfirmDialog';
 import {AtlasArtSettings} from './AtlasArtSettings';
 
 type Operation = 'save' | 'clear' | 'pilot' | 'authorize';
 
 export function GoogleMapsSettings() {
   const host = desktopHost();
-  const supported = Boolean(host?.googleMapsStatus && host.saveGoogleMapsKey && host.clearGoogleMapsKey && host.openGoogleMapsPilot);
+  const supported = Boolean(host?.googleMapsStatus && host.saveGoogleMapsKey && host.clearGoogleMapsKey);
   const id = useId();
   const [automatic,setAutomatic] = useState<boolean>();
   const [configured, setConfigured] = useState<boolean>();
@@ -18,6 +19,9 @@ export function GoogleMapsSettings() {
   const [draft, setDraft] = useState('');
   const [busy, setBusy] = useState<Operation>();
   const [message, setMessage] = useState('');
+  const [confirmClear, setConfirmClear] = useState(false);
+  const [failed, setFailed] = useState(false);
+  const invalid = draft.trim().length > 256;
 
   useEffect(() => {
     if (!supported) return;
@@ -32,8 +36,9 @@ export function GoogleMapsSettings() {
   }, [host, supported, retry]);
 
   async function run(operation: Operation) {
-    if (!host || busy || configured === undefined) return;
+    if (!host || busy || readFailed || configured === undefined || (operation === 'save' && invalid)) return;
     setBusy(operation);
+    setFailed(false);
     setMessage('');
     try {
       if (operation === 'pilot') {
@@ -46,19 +51,31 @@ export function GoogleMapsSettings() {
         setConfigured(status.configured);
         setAutomatic(status.automatic);
         setDraft('');
-        setMessage(operation === 'authorize' ? '已启用自动加载地图。' : status.configured ? '地图密钥已保存。' : '本机保存的 API Key 已清除。');
+        if (operation === 'authorize') {
+          setMessage(status.automatic ? '已启用自动加载地图。' : '本次可以使用，自动加载尚未开启。');
+        } else if (operation === 'clear') {
+          setMessage(status.configured ? '仍有可用密钥，请检查配置。' : '本机保存的 API Key 已清除。');
+        } else {
+          setMessage(status.automatic === false ? '密钥已保存。自动加载尚未开启，请单独授权。' : '地图密钥已保存。');
+        }
       }
     } catch {
-      setRetry(value=>value+1);
+      setFailed(true);
+      if (operation !== 'pilot') {
+        setConfigured(undefined);
+        setAutomatic(undefined);
+        setRetry(value=>value+1);
+      }
       setMessage(operation === 'authorize' ? '未能启用。请检查登录钥匙串是否已解锁，然后重试。' : operation === 'pilot' ? '试跑页未能打开，请确认默认浏览器可用，且本机端口 43827 可用后重试。'
         : operation === 'save' ? '保存失败，请核对 API Key 并检查系统凭据存储是否可用。'
         : '清除失败，请重试。');
     } finally {
       setBusy(undefined);
+      setConfirmClear(false);
     }
   }
 
-  const disabled = !!busy || configured === undefined;
+  const disabled = !!busy || configured === undefined || readFailed;
   return <><details className="qd-map-service" open>
     <summary>
       <strong>Google 地图服务</strong>
@@ -69,31 +86,35 @@ export function GoogleMapsSettings() {
       {readFailed && <p role="alert">未能读取密钥状态。 <button type="button" className="qd-link" onClick={() => setRetry(value => value + 1)}>重新读取</button></p>}
       <form className="qd-profile-form" onSubmit={event => { event.preventDefault(); if (draft.trim()) void run('save'); }}>
         <label htmlFor={id}>API Key</label>
-        <input id={id} type="password" value={draft} autoComplete="off" spellCheck={false} disabled={disabled}
+        <input id={id} type="password" aria-invalid={invalid} value={draft} autoComplete="off" spellCheck={false} disabled={disabled}
           placeholder={configured ? '••••••••（输入新密钥可替换）' : '粘贴 Maps Demo Key 或浏览器 API Key'}
           onChange={event => { setDraft(event.target.value); setMessage(''); }}/>
+        {invalid && <p role="alert">密钥不能超过 256 个字符。</p>}
         <div className="qd-settings-form-actions">
-          <button type="submit" className="qd-btn primary" disabled={disabled || !draft.trim()}>{busy === 'save' ? '保存中…' : '保存密钥'}</button>
-          {configured && <button type="button" className="qd-link" disabled={disabled} onClick={() => void run('clear')}>清除密钥</button>}
+          <button type="submit" className="qd-btn primary" disabled={disabled || invalid || !draft.trim()}>{busy === 'save' ? '保存中…' : '保存密钥'}</button>
+          {configured && <button type="button" className="qd-link" disabled={disabled} onClick={() => setConfirmClear(true)}>清除密钥</button>}
         </div>
       </form>
       {configured && automatic !== undefined && host?.authorizeGoogleMaps && <div className="qd-setting-row">
         <div><strong>自动加载地点与路线</strong><p>{automatic ? '打开笔记或收到地点回执时，自动使用已配置的地图服务。' : '在这里授权后，今后打开笔记会自动使用地图密钥。'}</p></div>
-        {!automatic && <button type="button" className="qd-btn ghost" disabled={disabled} onClick={()=>void run('authorize')}>{busy==='authorize'?'正在授权…':'授权自动加载'}</button>}
+        {!automatic && <button type="button" className="qd-btn ghost" disabled={disabled || !!draft.trim()} onClick={()=>void run('authorize')}>{busy==='authorize'?'正在授权…':'授权自动加载'}</button>}
       </div>}
-      <div className="qd-setting-row">
-        <div><strong>D4 公共交通试跑</strong><p>京都 → 敦贺 → 金泽。在 Google 底图查看两段铁路走向，并逐段核对班次。</p></div>
+      {host?.openGoogleMapsPilot && <div className="qd-setting-row">
+        <div><strong>公共交通试跑</strong><p>{draft.trim() ? '请先保存或清空输入框中的新密钥。'
+          : !configured ? '保存地图密钥后即可试跑。' : '用京都、敦贺、金泽三站检查底图与铁路走向。'}</p></div>
         <button type="button" className="qd-btn ghost" disabled={disabled || !configured || !!draft.trim()} onClick={() => void run('pilot')}>
           {busy === 'pilot' ? '打开中…' : '打开试跑页'} <Icon name="external" size={14}/>
         </button>
-      </div>
-      <p role="status" className="qd-setting-feedback">{message}</p>
+      </div>}
+      <p role={failed ? 'alert' : 'status'} className="qd-setting-feedback">{message}</p>
+      {confirmClear && <ConfirmDialog destructive title="清除地图密钥？" text="移除本机保存的 Google 地图密钥和自动加载授权。已保存的地点与行程不会删除。"
+        busy={!!busy} confirmLabel="确认清除" onClose={() => setConfirmClear(false)} onConfirm={() => void run('clear')}/>}
     </> : <p>请在 QuanDeck 桌面版中保存密钥和打开试跑页。</p>}
     <details className="qd-saved-dsh-help">
       <summary>密钥与 Google API 配置说明</summary>
-      <p>已有 Maps Demo Key 可直接试跑地图和路线，无需启用计费。演示密钥有每日配额，适用于测试和原型。Google Routes API 不提供日本公共交通班次，D4 使用日本国土交通省的铁路数据。<a href="https://developers.google.com/maps/documentation/javascript/demo-key?hl=zh-cn" target="_blank" rel="noreferrer">演示密钥说明</a></p>
+      <p>试跑页使用日本国土交通省的铁路数据。关于演示密钥的配额和适用范围，请查看<a href="https://developers.google.com/maps/documentation/javascript/demo-key?hl=zh-cn" target="_blank" rel="noreferrer">演示密钥说明</a>。</p>
       <p>使用标准浏览器密钥时，在 Google Cloud 启用计费和 Maps JavaScript API。查询 Google 支持地区的公共交通还需启用 Routes API。将密钥的网站限制设为 <code>http://127.0.0.1:43827/*</code>，API 限制选实际启用的 API。<a href="https://developers.google.com/maps/documentation/javascript/get-api-key?hl=zh-cn" target="_blank" rel="noreferrer">浏览器密钥设置</a></p>
-      <p>从 Google 搜索地点、查 Place ID 或取照片时，可另行启用 Places API (New)。演示密钥不支持用户上传的照片；本次三站照片已有 Wikimedia Commons 来源。</p>
+      <p>从 Google 搜索地点、查 Place ID 或取照片时，可另行启用 Places API (New)。三站试跑使用 Wikimedia Commons 的照片。</p>
     </details>
   </details><AtlasArtSettings/></>;
 }

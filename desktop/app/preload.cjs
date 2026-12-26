@@ -285,5 +285,6 @@ contextBridge.exposeInMainWorld('quandeckDesktop', {
   previewEraseProject: project => ipcRenderer.invoke('project-erase-preview', project),
   eraseProject: request => ipcRenderer.invoke('project-erase', request),
   restoreWorkspace: () => ipcRenderer.invoke('workspace-restore'),
+  exportWorkspaceJson: () => ipcRenderer.invoke('workspace-export-json'),
   backupWorkspace: () => ipcRenderer.invoke('workspace-backup'),
 });

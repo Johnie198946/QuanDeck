@@ -1,6 +1,8 @@
 import type {GoogleNotePoint, GoogleMapsLeg, GoogleNoteFrameRequest, GoogleNoteMode, NoteDeviceLocation, PlaceGuide, PlaceSearchResult, MapAccessStatus} from '../data/noteMap';
 import type {JourneyQuery, JourneyReply} from '../data/noteTimetable';
 
+export interface AtlasArtStatus { enabled:boolean; stored?:boolean; external?:boolean }
+
 export interface TravelLandmarkGuide {
   id:string; revision:string; feature:string; activity:string; hasImage:boolean;
   anchor?:{label:string;lat:number;lon:number;source:string};
@@ -15,8 +17,8 @@ export interface MapBridge {
   railStationPoint?(label:string):Promise<{label:string;lat:number;lon:number;lines:string[]}|null>;
   atlasArtTrack?(input:{from:number[];to:number[];mode:string;service?:string}):Promise<[number,number][]>;
   atlasArtImage?(input:{kind:'landmark'|'landscape';identity:string;landmarkPlaceId?:string;travelGuide?:Pick<TravelLandmarkGuide,'id'|'revision'>;input:Record<string,unknown>;guide?:string;bundled?:string;terrain?:string;terrainOnly?:boolean;lookupOnly?:boolean}):Promise<{origin:'curated'|'terrain'|'generated'|'unconfigured'|'failed';key:string;cached?:boolean;image?:string}>;
-  atlasArtStatus?():Promise<{enabled:boolean}>;
-  configureAtlasArt?(key:string):Promise<{enabled:boolean}>;
+  atlasArtStatus?():Promise<AtlasArtStatus>;
+  configureAtlasArt?(key:string):Promise<AtlasArtStatus>;
   noteDeviceLocation?():Promise<NoteDeviceLocation>;
   notePlaceGuide?(place:GoogleNotePoint & {wikiOnly?:boolean;coverOnly?:boolean}):Promise<PlaceGuide>;
   openGoogleTransitPlanner?(input:{from:GoogleNotePoint;to:GoogleNotePoint;mode?:GoogleNoteMode}):Promise<void>;

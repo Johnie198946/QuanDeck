@@ -78,7 +78,9 @@ try {
   await page.getByRole('heading',{name:'帮你盯'}).waitFor();
   await page.screenshot({path:path.join(output,'monitor-1440.png'),animations:'disabled'});
   await page.getByRole('button',{name:'设置',exact:true}).click();
-  assert.deepEqual(await page.getByRole('tab').allTextContents(),['个人资料','Agent 管理','提醒','数据管理']);
+  await page.locator('#qd-account-menu').getByRole('button',{name:'个人资料'}).click();
+  await page.getByRole('dialog',{name:'我的设置'}).waitFor();
+  assert.deepEqual(await page.getByRole('tab').allTextContents(),['个人资料','Agent 管理','工具授权','本地知识库','地图服务','提醒','数据管理']);
   const image=await page.evaluate(()=>{
     const canvas=document.createElement('canvas');
     canvas.width=canvas.height=8;
@@ -162,5 +164,5 @@ try {
   assert.equal(await page.getByRole('region',{name:'待核对的资料关联'}).count(),0, 'Shared note sources do not add a homepage panel');
   assert.deepEqual(externalRequests,[],'Product shell has no external styling or font requests.');
   assert.deepEqual(errors,[]);
-  console.log(JSON.stringify({fixedNavigation:true,homeShowsCalendarAndBoard:true,taskManagementFocus:true,homeRailOnLeft:true,settingsFour:true,profilePersists:true,sharedSearch:true,overnightPlan:true,overdueTodo:true,homeRelationsRemoved:true,narrow360:true,consistentTitleScales:[320,768,1024,1440],errors}));
+  console.log(JSON.stringify({fixedNavigation:true,homeShowsCalendarAndBoard:true,taskManagementFocus:true,homeRailOnLeft:true,settingsSeven:true,profilePersists:true,sharedSearch:true,overnightPlan:true,overdueTodo:true,homeRelationsRemoved:true,narrow360:true,consistentTitleScales:[320,768,1024,1440],errors}));
 } finally { await browser.close(); }

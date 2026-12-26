@@ -1,9 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { lstat, link, mkdir, mkdtemp, rm, symlink, writeFile } from 'node:fs/promises';
+import { lstat, readdir, link, mkdir, mkdtemp, rm, symlink, writeFile } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
-import { measureStorage } from './app/storage-footprint.mjs';
+import { measureStorage, cleanOlderInstallers } from './app/storage-footprint.mjs';
 
 test('storage totals separate user files from tools and cache without counting links twice', async t => {
   const root = await mkdtemp(path.join(os.tmpdir(), 'qd-storage-test-'));
@@ -39,4 +39,30 @@ test('storage totals separate user files from tools and cache without counting l
   const withoutApp = await measureStorage({ userData, metrics: [] });
   assert.equal(withoutApp.applicationBytes, null);
   assert.equal(withoutApp.residentBytes, null);
+});
+
+test('cleaning old downloads skips current and newer installers, unrelated names, directories and links', async t => {
+  const root = await mkdtemp(path.join(os.tmpdir(), 'qd-installer-set-'));
+  t.after(() => rm(root, { recursive: true, force: true }));
+  const old = ['QuanDeck-0.34.8-mac-arm64.dmg','QuanDeck-0.33.520-win-x64-Setup.exe'];
+  const kept = ['QuanDeck-0.34.19-mac-arm64.dmg','QuanDeck-0.34.20-win-x64-Setup.exe','QuanDeck-1.0.0-mac-arm64.dmg',
+    'other.dmg','QuanDeck-0.34.8-mac-arm64.dmg.bak','QuanDeck-0.34.8.txt'];
+  for (const name of [...old,...kept]) await writeFile(path.join(root,name),'test');
+  const folder='QuanDeck-0.30.1-mac-arm64.dmg';
+  await mkdir(path.join(root,folder));
+  const linked='QuanDeck-0.29.1-mac-arm64.dmg';
+  await link(path.join(root,kept[0]),path.join(root,linked));
+  kept.push(folder,linked);
+  if (process.platform !== 'win32') {
+    const alias='QuanDeck-0.28.1-mac-arm64.dmg';
+    await symlink(path.join(root,kept[0]),path.join(root,alias));
+    kept.push(alias);
+  }
+  await assert.rejects(cleanOlderInstallers(root,'broken'));
+  const report=await cleanOlderInstallers(root,'0.34.19');
+  assert.deepEqual(report.removed.sort(),old.sort());
+  assert.equal(report.freedBytes,8);
+  assert.equal(report.skipped,process.platform === 'win32'?2:3);
+  assert.deepEqual((await readdir(root)).sort(),kept.sort());
+  assert.equal((await cleanOlderInstallers(root,'0.34.19')).removed.length,0);
 });

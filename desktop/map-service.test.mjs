@@ -69,3 +69,20 @@ test('map operations normalize once and preserve historical single-purpose frame
   assert.throws(() => noteMapRequest({...request,purpose:'unknown'}));
   assert.throws(() => noteMapRequest({...request,purpose:'search',guide:true}));
 });
+
+test('Settings distinguish a saved map key from denied automatic access',async t=>{
+  const profileDir=await mkdtemp(path.join(tmpdir(),'quandeck-map-automatic-'));
+  t.after(()=>rm(profileDir,{recursive:true,force:true}));
+  const handlers=new Map();
+  const service=registerMapService((name,fn)=>handlers.set(name,fn),{
+    profileDir,macMaps:true,nativeKeyPath:path.join(profileDir,'unavailable.node'),
+    safeStorage:{isAsyncEncryptionAvailable:async()=>true,encryptStringAsync:async value=>Buffer.from(value).reverse()},
+  });
+  t.after(service.close);
+  const status={configured:true,automatic:false};
+  assert.deepEqual(await handlers.get('google-maps-save')('synthetic-only'),status);
+  assert.deepEqual(await handlers.get('google-maps-status')(),status);
+  assert.deepEqual(await readdir(profileDir),['google-maps-browser.key']);
+  await assert.rejects(handlers.get('google-maps-authorize')());
+  assert.deepEqual(await handlers.get('google-maps-status')(),status);
+});

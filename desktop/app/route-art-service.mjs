@@ -190,8 +190,14 @@ export function registerRouteArtService(handle,{profileDir,safeStorage}) {
   const environmentKey=()=>process.env.QUANDECK_ATLAS_OPENAI_KEY?.trim();
   const enabled=()=>Boolean(environmentKey()||keyFile.exists());
   handle('route-art-guides',({stops,season})=>travelLandmarksForStops(db(),stops,season));
-  handle('route-art-status',()=>({enabled:enabled()}));
-  handle('route-art-configure',async key=>{if(key)await keyFile.save(key);else keyFile.clear();return {enabled:enabled()};});
+  const artStatus = () => ({enabled:enabled(), stored:keyFile.exists(), external:!!environmentKey()});
+  handle('route-art-status',artStatus);
+  handle('route-art-configure',async key=>{
+    if (typeof key !== 'string') throw Error('请提供有效的插画密钥。');
+    if (key) await keyFile.save(key);
+    else keyFile.clear();
+    return artStatus();
+  });
   handle('route-art-image',async request=>{
     const {kind,input}=request;
     if(!['landmark','landscape'].includes(kind)||!input||JSON.stringify(input).length>40000)throw Error('无效的插画参数');

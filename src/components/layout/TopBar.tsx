@@ -1,6 +1,7 @@
 import {WorkspaceDrawer,type DeskActions} from '../../../ui/workbench/WorkspaceDrawer';
 import {ObsidianLogo} from '../ui/ObsidianLogo';
 import { useEffect, useState } from 'react';
+import { settingsSections } from '../../data/chat/catalog';
 import { usePreferences } from '../../state/preferences';
 import { QuanDeckLogo } from '../brand/QuanDeckLogo';
 import { NavigationGlyph } from './NavigationGlyph';
@@ -65,7 +66,11 @@ export function ProductNavigation({ actions, page, onOpenTask, onNavigate, onSet
         <span className="qd-account-more" aria-hidden="true">···</span>
       </button>
       {workbench && <div id="qd-account-menu" className="qd-account-menu" popover="auto" aria-label="工作台设置">
-        {([['profile','user','个人资料'],['agents','box','Agent 管理'],['permissions','lock','工具授权'],['maps','map','地图服务'],['library','bookmark','本地知识库'],['notifications','bell','提醒'],['data','folder','数据管理']] as const).map(([id,icon,label])=><button type="button" key={id} onClick={e=>{e.currentTarget.parentElement?.hidePopover();onSettings(id);}}>{id==='library'?<ObsidianLogo size={16}/>:<Icon name={icon} size={15}/>}{label}</button>)}
+        {settingsSections.map(({id, icon, label}) => <button type="button" key={id} onClick={event => {
+          event.currentTarget.parentElement?.hidePopover();
+          event.currentTarget.closest('aside')?.querySelector<HTMLButtonElement>('.qd-product-settings')?.focus({preventScroll:true});
+          onSettings(id);
+        }}>{id === 'library' ? <ObsidianLogo size={16}/> : <Icon name={icon} size={15}/>}{label}</button>)}
       </div>}
     </div>
   </aside>;

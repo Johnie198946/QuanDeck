@@ -151,6 +151,17 @@ WorkReports 的日报由 dailyWorkReport 汇总公开回复、个人进展、交
 
 常规动作沿用 `src/index.css` 的 `.qd-btn` 主操作、次操作及小尺寸变体。纯图标按钮使用原生 button 并给出可读名称，工具栏选择状态使用 `aria-pressed`，展开控件使用 `aria-expanded`。统一的图标式关闭入口是 `DialogCloseButton`，它提供 `type="button"`、`data-qd-dismiss` 和命名，由宿主传入关闭语义、尺寸及原样式。现有动画接入 `src/components/ui/pressMotion.ts`。
 
+## 我的设置
+
+头像菜单、对话中的设置跳转与 `SettingsPage` 共用 `settingsSections`。任务抽屉和待办中的授权入口保留原执行编号。弹窗使用 `ModalDialog`，只有当前分类进入 Tab 顺序。方向键、Home 和 End 切换分类，窄窗隐藏头像后，关闭时回到导航按钮。切换分类保留未提交的名称，关闭弹窗后丢弃草稿。
+
+- `PersonalSettings` 保存头像、名称、动效和提醒，先核对用户看到的值，再通过 `commitPreference` 持久化并通知其他窗口。关闭提醒总开关保留分项选择。
+- `AgentSettings` 负责连接列表，配置与测试沿用原有连接协议和工具自检。默认授权和待处理请求分别显示，选择默认方式不会批准现有请求。未显式选择时保留源端授权语义。
+- 地图密钥的存储、自动加载授权及试跑结果分别反馈。知识库只在用户指定的位置连接，断开保留原文件。手动试搜优先匹配标题和正文原文，Agent 自动引用仍按原有相关度筛选。
+- `DataSettings` 区分工作区备份、记录导出和当前项目操作。无项目时仍可恢复备份。恢复先验证暂存副本，验证失败保留当前工作区和运行中的任务，已有回滚副本时提供查看位置的入口。存储占用与成果授权在展开后读取，授权候选和提交共用有效性检查。替换修订文件时清除上次预览。清除密钥、旧安装包和项目需确认。
+
+交互回归见 `tests/settings.browser.mjs`、`tests/settings-agent.browser.mjs` 和 `tests/settings-project.browser.mjs`。打包后用 `QUANDECK_TEST_APP` 指向可执行文件，运行 `node tests/settings.native.mjs`，以临时目录验证保存、备份、恢复、清理和重启。
+
 ## 项目文件夹的入口
 
 「我的设置 → 数据管理」复用设置行展示项目文件夹。路径按钮打开父目录，选择按钮调用系统选择器。取消保持原设置，错误留在本行。项目设置和笔记派工通过 `useProjectFolder` 读取同一项目的实际路径，区分默认目录和手选的任务工作目录。选择、打开和重选均支持键盘。

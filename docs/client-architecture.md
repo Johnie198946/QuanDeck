@@ -91,7 +91,7 @@ WorkdeckDataSource                    DesktopHost
 - **项目和笔记。** `src/data/repository.ts` 提供业务契约和本地仓储。`desktop/build-core.mjs` 将相同领域实现编译给主进程。`desktop/app/local-store.mjs` 和 `project-partitions.mjs` 管理项目分区、事务和修订号。视图消费快照或订阅通知，写入使用所属聚合的命令。项目分析笔记 ID 通过 `projectAnalysisIdentity.ts` 生成，历史 ID 保持可读。
 - **共享投影。** `src/data` 的模块只依赖领域或明确的集成边界。编辑器、图片上传控件和窗口生命周期从数据读取路径中移出。例如 `getProjectSpaceCollection(library, projectId, snapshot?)` 可在 UI 和桌面核心执行，两端返回相同排序和同一组来源 ID。编辑动作单独写回，读取收藏不会创建笔记。
 - **业务命令。** `src/data/commands.ts` 显式声明 97 个共用命令，并列出传输专有操作。桌面开放 111 个命令，HTTP POST 开放 98 个。HTTP 额外使用 GET 和 SSE，保留项目作用域、修订号、幂等及过期响应隔离。远端服务实现属于外部系统。[传输与后端交接](backend-handoff.md)
-- **桌面能力。** `src/integration/desktop.ts` 组合宿主接口，包括问答和地图。preload 暴露具名能力，主进程检查消息来源并进入相应服务。问答、地图和系统设置各自校验负载及处理失败。系统授权、密钥、文件路径解析与 Agent 进程归原生侧管理。
+- **桌面能力。** `src/integration/desktop.ts` 组合宿主接口，包括问答和地图。preload 暴露具名能力，主进程检查消息来源并进入相应服务。问答、地图和系统设置各自校验负载及处理失败。系统授权、密钥、文件路径解析与 Agent 进程归原生侧管理。 工作区记录导出经 `exportWorkspaceJson` 与 `workspace-export-json` 进入主进程。原生保存框确定位置后，由主进程读取项目与个人笔记，先写入同目录临时文件，再替换目标 JSON。取消返回空结果，写入失败保留原文件。
 - **运行时。** `scripts/agent-bridge.mjs` 与 `scripts/runtime` 负责连接和提供方适配。保存的业务任务、工具执行会话、请求受理及结果验收有独立身份。新提供方沿用运行时协议，操作页面复用既有命令和回执路径。
 
 ### 项目文件的本机位置

@@ -8,7 +8,7 @@ import { boundSelectionToolbar, macSelectionHelper, observeExternalSelection, se
 import { imageType } from './note-question-images.mjs';
 import { captureExternalSelection, collectAccelerator, readCopiedContent, readCopiedImage } from './external-collect.mjs';
 import { macTrayMenu } from './macos-tray.mjs';
-import { measureStorage } from './storage-footprint.mjs';
+import { measureStorage, cleanOlderInstallers } from './storage-footprint.mjs';
 import { lookupFlightReferences } from './flight-booking.mjs';
 import {findGuidePhotos} from './guide-photos.mjs';
 import { activityReviewKey, createActivityReview, removedNoteActivity, removedProjectActivity, stripActivitySources } from './activity-review.mjs';
@@ -61,7 +61,7 @@ import { createLocalStore } from './local-store.mjs';
 import { decodeApplePhoto, previewOwnedAttachment, knowledgeAttachment, previewKnowledgeAttachment, createAttachmentPreview, previewTaskAttachment, previewOutputAttachment, previewDiscussionAttachment, PREVIEW_EXTENSIONS } from './attachment-preview.mjs';
 import { prepareTaskFiles, prepareContextFiles } from './task-attachments.mjs';
 import { createProjectionPreparer } from './projection-worker.mjs';
-import { preparedProjectionAdapter, storageDigest, createCoalescedDrain } from './storage-maintenance.mjs';
+import { preparedProjectionAdapter, storageDigest, createCoalescedDrain, writeWorkspaceExport } from './storage-maintenance.mjs';
 import { createAgentApprovalSettings } from './runtime/agent-approval-settings.mjs';
 import { publicApprovalChoices } from './runtime/approval-options.mjs';
 import { createContextAccess } from './runtime/context-access.mjs';
@@ -464,20 +464,6 @@ async function workflowHost() {
 }
 async function controlRun(runId, action, payload) {
   return (await workflowHost()).control(runId, action, payload);
-}
-async function cleanInstallers() {
-  const removed = []; let freedBytes = 0;
-  const version = app.getVersion().split('.').map(Number);
-  for (const file of await readdir(app.getPath('downloads'))) {
-    const match = /^QuanDeck-(\d+)\.(\d+)\.(\d+)-(?:mac-(?:arm64|x64)\.dmg|win-x64-Setup\.exe)$/.exec(file);
-    if (!match) continue;
-    const parts = match.slice(1).map(Number); const firstDifferent = parts.findIndex((v, i) => v !== version[i]);
-    if (firstDifferent < 0 || parts[firstDifferent] >= version[firstDifferent]) continue;
-    const target = path.join(app.getPath('downloads'), file); const info = await stat(target);
-    if (!info.isFile()) continue;
-    await unlink(target); removed.push(file); freedBytes += info.size;
-  }
-  return { removed, freedBytes };
 }
 app.on('second-instance', () => void showMain());
 if (ownsInstance) app.whenReady().then(async () => {
@@ -2007,7 +1993,18 @@ if (ownsInstance) app.whenReady().then(async () => {
     return result.canceled ? [] : attachments.importFiles(id, result.filePaths);
   });
   handle('run-open', openRun); handle('run-read', async id => (await workflowHost()).read(id)); handle('run-control', controlRun);
-  handle('installers-clean', cleanInstallers);
+  handle('installers-clean', () => cleanOlderInstallers(app.getPath('downloads'), app.getVersion()));
+  handle('workspace-export-json', async () => {
+    const result = await dialog.showSaveDialog(BrowserWindow.getFocusedWindow() || window, {
+      title: '导出项目和个人笔记',
+      defaultPath: path.join(app.getPath('documents'), 'QuanDeck-' + new Date().toISOString().slice(0, 10) + '.json'),
+      filters: [{name: 'JSON', extensions: ['json']}],
+    });
+    if (result.canceled || !result.filePath) return null;
+    if (maintenanceActive) throw Error('正在维护数据，请稍后重试。');
+    const projects = await (await ensureCore()).listProjects();
+    return writeWorkspaceExport(result.filePath, projects, readKnowledge());
+  });
   let storageScan;
   handle('storage-footprint', () => {
     const executableDirectory = path.dirname(process.execPath);
@@ -2100,11 +2097,24 @@ if (ownsInstance) app.whenReady().then(async () => {
     if (selected.canceled || !selected.filePaths[0]) return null;
     const confirmed = await dialog.showMessageBox(window, { type: 'warning', buttons: ['取消', '恢复并重启'], defaultId: 0, cancelId: 0, title: '恢复工作台', message: '暂停当前任务并恢复备份', detail: '核对文件完整性后恢复；当前数据保留为回滚点。已永久清除的项目不会被恢复，运行任务需要核对后手动继续。' });
     if (confirmed.response !== 1) return null;
+    if (maintenanceActive || deletingProjects.size) throw new Error('正在维护数据');
+    let staged;
+    try {
+      staged = store.stageRestore(selected.filePaths[0]);
+    } catch (error) {
+      if (error.code !== 'ROLLBACK_EXISTS') throw error;
+      const choice = await dialog.showMessageBox(window, {
+        type:'info', buttons:['取消','显示回滚副本'], defaultId:0, cancelId:0, title:'保留上次恢复前的数据',
+        message:'请先把上次的回滚副本移到安全位置，再重新选择备份。', detail:error.previous,
+      });
+      if (choice.response === 1) shell.showItemInFolder(error.previous);
+      return null;
+    }
     maintenanceActive = true;
     try {
       clearInterval(scanTimer); clearTimeout(projectionTimer); core?.stopIntelligence?.(); await core?.stopGoalAutomation?.(); await core?.flushIntelligence?.(); await service.runtime.close(); await service.runtime.flush?.(); await core?.flushRuntime?.(); await projectionDrain; core?.dispose?.(); await contextAccess?.close();
-      const restored = store.prepareRestore(selected.filePaths[0]); store.close(); app.relaunch(); app.exit(0); return restored;
-    } catch (error) { dialog.showErrorBox('恢复未完成', String(error.message || error)); app.relaunch(); app.exit(1); throw error; }
+      const restored = staged.commit(); store.close(); app.relaunch(); app.exit(0); return restored;
+    } catch (error) { staged.discard(); dialog.showErrorBox('恢复未完成', String(error.message || error)); app.relaunch(); app.exit(1); throw error; }
   });
   service.runtime.subscribe(event => {
     broadcast('run-event', { runId: event.runId });
@@ -2158,8 +2168,7 @@ if (ownsInstance) app.whenReady().then(async () => {
     if (isMac) { tray.setToolTip('QuanDeck'); updateMacTray([]); }
     else tray.on('click', () => void showMain());
   }
-  // Legacy attachment blobs and full-workspace JSON have no single owning
-  // project. Keep their native Save As dialog away from automatic Downloads.
+  // Legacy attachment blobs have no single owning project.
   electron.session.defaultSession.on('will-download', (_event, item) => {
     item.setSaveDialogOptions({defaultPath:path.join(app.getPath('documents'),path.basename(item.getFilename()))});
   });

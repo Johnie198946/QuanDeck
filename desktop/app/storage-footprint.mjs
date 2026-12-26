@@ -1,4 +1,4 @@
-import { lstat, opendir, statfs } from 'node:fs/promises';
+import { lstat, opendir, statfs, readdir, unlink } from 'node:fs/promises';
 import path from 'node:path';
 
 const cacheNames = new Set([
@@ -44,4 +44,27 @@ export async function measureStorage({ userData, application, metrics }) {
     availableBytes: volume.bavail * volume.bsize,
     residentBytes: workingSets.length ? workingSets.reduce((sum, kib) => sum + kib, 0) * 1024 : null,
   };
+}
+
+export async function cleanOlderInstallers(downloads, currentVersion) {
+  if (!/^\d+\.\d+\.\d+$/.test(currentVersion)) throw Error('无法确认当前版本。');
+  const version = currentVersion.split('.').map(Number);
+  const removed = [];
+  let freedBytes = 0, skipped = 0;
+  for (const file of await readdir(downloads)) {
+    const match = /^QuanDeck-(\d+)\.(\d+)\.(\d+)-(?:mac-(?:arm64|x64)\.dmg|win-x64-Setup\.exe)$/.exec(file);
+    if (!match) continue;
+    const parts = match.slice(1).map(Number);
+    const first = parts.findIndex((part, index) => part !== version[index]);
+    if (first < 0 || parts[first] >= version[first]) continue;
+    const target = path.join(downloads, file);
+    try {
+      const info = await lstat(target);
+      if (!info.isFile() || info.nlink !== 1) { skipped++; continue; }
+      await unlink(target);
+      removed.push(file);
+      freedBytes += info.size;
+    } catch (error) { if (error.code !== 'ENOENT') skipped++; }
+  }
+  return { removed, freedBytes, skipped };
 }

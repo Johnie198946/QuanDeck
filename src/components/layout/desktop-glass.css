@@ -40,7 +40,7 @@
 
   html[data-workbench="desktop"] .qd-product-shell .qh-panel,
   html[data-workbench="desktop"] .qd-product-shell :is(.qr-pd-facts, .qr-pd-attention,
-    .qp-panel, .qp-project-head, .qd-settings-panel) {
+    .qp-panel, .qp-project-head) {
     background: var(--glass-card);
     border: 1px solid var(--glass-edge);
     box-shadow: var(--glass-shadow);
@@ -191,10 +191,6 @@ html[data-workbench="desktop"] .qd-settings-dialog {
   --qd-error: var(--qr-danger);
 }
 html[data-workbench="desktop"] .qd-settings-dialog::backdrop { background: rgb(32 37 35 / 46%); }
-html[data-workbench="desktop"] .qd-settings-tabs button.is-active {
-  color: var(--qr-accent);
-  background: var(--qr-selected);
-}
 html[data-workbench="desktop"] .qd-settings-form-actions .qd-btn.primary,
 html[data-workbench="desktop"] .qd-notes-shell .qr-new-note,
 html[data-workbench="desktop"] .qh-panel-projects .qhp-controls .qhb-new {

@@ -3,6 +3,7 @@ import { activityReviewKey, projectActivityPrefixes, removedNoteActivity, stripA
 import { connectionIdsIn, removableProjectConnections } from './project-connection-cleanup.mjs';
 import { readStoredProjectLibrary, PROJECT_PARTITIONS_FORMAT } from './project-partitions.mjs';
 import { existsSync, mkdirSync, readFileSync, writeFileSync, renameSync, readdirSync, lstatSync, rmSync, copyFileSync, openSync, readSync, fsyncSync, closeSync, constants, chmodSync } from 'node:fs';
+import { rename, unlink, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { createHash, randomUUID } from 'node:crypto';
 import { DatabaseSync } from 'node:sqlite';
@@ -366,15 +367,29 @@ export function createStorageMaintenance(directory, db, getLibrary, collectFacts
       ledger.projects=ledger.projects.map(({managedRoots,...record})=>record);atomic(control.erasures,ledger);previews.delete(token);
       return { erasedProjectIds: plan.affectedProjectIds, restartRequired: plan.scope!=='project', externalCopies: '无法清除用户自行复制、云盘或 Agent 自身保存的副本。' };
     },
-    prepareRestore(source) {
-      source = path.resolve(source); assertRealTree(source);
-      const manifest = readJSON(path.join(source, 'manifest.json'), null);
-      if (manifest?.schema !== 1 || !Array.isArray(manifest.files) || !manifest.files.some(x => x.path === 'workspace.sqlite')) throw new Error('备份清单无效');
+    // Verify a private copy before stopping the running workspace. Only commit
+    // writes the recovery journal that activates the copy on the next launch.
+    stageRestore(source) {
+      const previous = directory + '.before-restore';
+      const checkSlot = () => {
+        if (existsSync(previous)) throw Object.assign(Error('已有恢复回滚点，请先保留并移走后再恢复'), {code:'ROLLBACK_EXISTS',previous});
+        if (existsSync(control.restore)) throw Error('已有待恢复的备份，请先重启应用。');
+      };
+      checkSlot();
+      source = path.resolve(source);
+      const index = path.join(source, 'manifest.json');
+      // A mistaken selection (e.g. Home) must not walk the user's entire tree.
+      if (!lstatSync(source, {throwIfNoEntry:false})?.isDirectory() || !lstatSync(index, {throwIfNoEntry:false})?.isFile()) throw Error('备份清单无效，请选择含 manifest.json 的 QuanDeck 备份目录。');
+      let manifest;
+      try { manifest = readJSON(index, null); }
+      catch { throw Error('备份清单无法读取，请检查文件和读取权限。'); }
+      if (manifest?.schema !== 1 || !Array.isArray(manifest.files) || !manifest.files.some(x => x?.path === 'workspace.sqlite')) throw Error('备份清单无效');
+      assertRealTree(source);
       const stage = directory + '.restore-' + randomUUID();
       try {
         mkdirSync(stage, { mode: 0o700 });
         for (const file of manifest.files) {
-          if (typeof file.path !== 'string' || file.path.includes('\\') || file.path.split('/').some(x => !x || x === '.' || x === '..') || path.isAbsolute(file.path) || !(file.path === 'workspace.sqlite' || file.path.startsWith('attachments/'))) throw new Error('备份文件路径无效');
+          if (typeof file?.path !== 'string' || file.path.includes('\\') || file.path.split('/').some(x => !x || x === '.' || x === '..') || path.isAbsolute(file.path) || !(file.path === 'workspace.sqlite' || file.path.startsWith('attachments/'))) throw new Error('备份文件路径无效');
           const target = path.join(stage, file.path);
           mkdirSync(path.dirname(target), { recursive: true, mode: 0o700 });
           copyFileSync(path.join(source, file.path), target, constants.COPYFILE_EXCL);
@@ -400,9 +415,24 @@ export function createStorageMaintenance(directory, db, getLibrary, collectFacts
           if (runs) check.prepare("UPDATE documents SET value=? WHERE key='runtime.runs'").run(JSON.stringify(JSON.parse(runs.value).map(run => ['done','completed','failed','cancelled','stopped'].includes(run.status) ? run : { ...run, status: 'paused', restoreReconciliationRequired: true })));
         } finally { check.close(); }
         const ids = [...erasedIds()]; if (ids.length) scrubDirectory(stage, ids,readJSON(control.erasures,{projects:[]}).projects);
-        if (existsSync(directory + '.before-restore')) throw new Error('已有恢复回滚点，请先保留并移走后再恢复');
-        atomic(control.restore, { stage, previous: directory + '.before-restore', preparedAt: new Date().toISOString() });
-        return { restartRequired: true, rollbackPoint: directory + '.before-restore', files: manifest.files.length, replayedErasureCount: ids.length };
+        let state = 'ready';
+        const discard = () => {
+          if (state !== 'ready') return;
+          state = 'discarded';
+          rmSync(stage, {recursive:true,force:true});
+        };
+        return {
+          discard,
+          commit() {
+            if (state !== 'ready') throw Error('本次恢复已结束，请重新选择备份。');
+            try {
+              checkSlot();
+              atomic(control.restore, {stage, previous, preparedAt:new Date().toISOString()});
+              state = 'committed';
+              return {restartRequired:true, rollbackPoint:previous, files:manifest.files.length, replayedErasureCount:ids.length};
+            } catch (error) { discard(); throw error; }
+          },
+        };
       } catch (error) { rmSync(stage, { recursive: true, force: true }); throw error; }
     },
   };
@@ -556,3 +586,20 @@ function projectionPublisher(directory, current, prepare) {
   };
 }
 export { hash as storageDigest };
+
+/** Only a path chosen by the native Save dialog is accepted. Never truncate a previous export on a failed write. */
+export async function writeWorkspaceExport(file, projects, personalKnowledge) {
+  if (path.extname(file).toLowerCase() !== '.json') throw Error('请使用 .json 扩展名。');
+  if (!Array.isArray(projects) || personalKnowledge?.schema !== 1 || !Array.isArray(personalKnowledge.notes) || !Array.isArray(personalKnowledge.decisions))
+    throw Error('无法读取完整的项目和笔记。');
+  const data = JSON.stringify({ format: 'quandeck-projects-v1', exportedAt: new Date().toISOString(), projects, personalKnowledge }, null, 2);
+  const temporary = path.join(path.dirname(file), '.quandeck-' + randomUUID() + '.tmp');
+  try {
+    await writeFile(temporary, data, { flag: 'wx', mode: 0o600 });
+    await rename(temporary, file);
+    return file;
+  } catch (error) {
+    if (error.code !== 'EEXIST') await unlink(temporary).catch(() => {});
+    throw error;
+  }
+}

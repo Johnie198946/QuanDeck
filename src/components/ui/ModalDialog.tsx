@@ -11,10 +11,11 @@ type DialogProps = DialogName & {
   busy?: boolean;
   dismissOnBackdrop?: boolean;
   initialFocus?: string;
+  fallbackFocus?: string;
 };
 
 export function ModalDialog({
-  children, onDismiss, busy, dismissOnBackdrop, initialFocus, ...attributes
+  children, onDismiss, busy, dismissOnBackdrop, initialFocus, fallbackFocus, ...attributes
 }: DialogProps) {
   const ref = useRef<HTMLDialogElement>(null);
   const focusSelector = useRef(initialFocus);
@@ -32,6 +33,7 @@ export function ModalDialog({
     return () => {
       dialog.close();
       if (opener instanceof HTMLElement && opener.isConnected && opener.getClientRects().length) opener.focus({ preventScroll: true });
+      else if (fallbackFocus) document.querySelector<HTMLElement>(fallbackFocus)?.focus({preventScroll:true});
     };
   }, []);
 

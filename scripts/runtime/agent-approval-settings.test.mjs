@@ -30,3 +30,15 @@ test('advanced modes require the selected source permission mode; older manual c
   for (const [mode,source] of [['ai',undefined],['ai','default'],['manual','bypassPermissions'],['full','auto']])
     assert.throws(() => verifyNativeMode('WorkBuddy',mode,source), /授权方式/);
 });
+
+test('an untouched Codex relay is distinct from an explicit manual decision', () => {
+  const values = new Map();
+  const settings = createAgentApprovalSettings({read:key=>values.get(key), write:(key,value)=>values.set(key,value)});
+  const codex = () => settings.list().find(item => item.tool === 'codex');
+  assert.equal(codex().inheritsSource, true);
+  assert.ok(!settings.list().find(item => item.tool === 'claude').inheritsSource);
+  assert.equal(settings.selected('codex'), undefined);
+  settings.set('codex', 'manual');
+  assert.ok(!codex().inheritsSource);
+  assert.equal(settings.selected('codex'), 'manual');
+});

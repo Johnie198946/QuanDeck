@@ -17,7 +17,11 @@ export function DeleteProjectButton({ projectId, title, className = '', label = 
   async function preview() {
     setBusy(true);setError('');
     try {setPlan(await previewProject(projectId));}
-    catch(cause){toast(cause instanceof Error ? cause.message : '无法读取项目删除范围','error');}
+    catch (cause) {
+      const message = cause instanceof Error ? cause.message : '无法读取项目删除范围';
+      if (label) setError(message);
+      else toast(message, 'error');
+    }
     finally{setBusy(false);}
   }
   const remove = async () => {
@@ -31,10 +35,11 @@ export function DeleteProjectButton({ projectId, title, className = '', label = 
     finally { setBusy(false); }
   };
   return <><button type="button" className={`${label ? 'qd-btn danger' : 'qd-icon-btn qd-delete-work'} ${className}`} disabled={busy} aria-busy={busy} aria-label={`删除项目 ${title}`} title="删除项目及其本机数据" onClick={event => { event.stopPropagation(); void preview(); }}><Icon name="trash" size={15} />{label && (busy ? '正在处理…' : '删除项目')}</button>
+    {label && !plan && error && <span role="alert">{error}</span>}
     {plan&&createPortal(<ConfirmDialog destructive title="永久删除项目？" subject={plan.projectName}
       text={projectDeletionWarning(plan)}
       confirmLabel={busy?'删除中…':'删除'} busy={busy} error={error} confirmDisabled={!!error}
-      onConfirm={()=>void remove()} onClose={()=>{if(!busy)setPlan(undefined);}}/>,document.body)}</>;
+      onConfirm={()=>void remove()} onClose={()=>{if(!busy){setPlan(undefined);setError('');}}}/>,document.body)}</>;
 }
 
 export function ArchiveProjectButton({ projectId, title, onArchived }: { projectId: string; title: string; onArchived?: () => void }) {

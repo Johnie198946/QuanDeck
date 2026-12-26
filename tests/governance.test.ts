@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { applyCollaboration, ensureCollaboration, advanceAuthorizedPlans, type CollaborationActor, type CollaborationCommandType } from '../src/data/collaboration';
-import { automationReadyQueue, issueArtifactReadToken, readGrantedArtifact, readAndRecordGrantedArtifact, reconcileGrantedSources } from '../src/data/governance';
+import { grantableArtifacts, automationReadyQueue, issueArtifactReadToken, readGrantedArtifact, readAndRecordGrantedArtifact, reconcileGrantedSources } from '../src/data/governance';
 import { createEmptySnapshot } from '../src/data/projectStorage';
 import type { Snapshot } from '../src/data/types';
 
@@ -41,6 +41,15 @@ const uncertain=structuredClone(source);uncertain.collaboration!.freshness[artif
 expectCode(()=>readGrantedArtifact(uncertain,target,{token:access.token,artifactId:artifact}),'SOURCE_UNAVAILABLE');
 const expired=structuredClone(source);expired.collaboration!.artifacts.find(a=>a.id===artifact)!.sourceIds=[secret];expired.collaboration!.artifacts.find(a=>a.id===secret)!.expiresAt='2000-01-01T00:00:00.000Z';
 expectCode(()=>readGrantedArtifact(expired,target,{token:access.token,artifactId:artifact}),'SOURCE_UNAVAILABLE');
+assert.deepEqual(new Set(grantableArtifacts(source).map(a=>a.id)),new Set([artifact,secret]));
+for(const unavailable of [corrupted,uncertain,expired]){
+  assert(!grantableArtifacts(unavailable).some(a=>a.id===artifact),'do not offer an invalid version in settings');
+  assert.equal(cmd(unavailable,'grant_artifacts',{principalId:'local-user',targetProjectId:'target',artifactIds:[artifact],expiresAt:new Date(Date.now()+3600000).toISOString()}).code,'SOURCE_UNAVAILABLE');
+}
+const cyclic=structuredClone(source);
+cyclic.collaboration!.artifacts.find(a=>a.id===artifact)!.sourceIds=[secret];
+cyclic.collaboration!.artifacts.find(a=>a.id===secret)!.sourceIds=[artifact];
+assert.deepEqual(grantableArtifacts(cyclic),[]);
 
 expectCode(()=>readGrantedArtifact(source,target,{token:access.token,artifactId:secret}),'GRANT_REVOKED');
 expectCode(()=>readGrantedArtifact(source,make('wrong'),{token:access.token,artifactId:artifact}),'TOKEN_EXPIRED');
