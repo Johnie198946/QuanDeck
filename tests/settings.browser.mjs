@@ -165,6 +165,8 @@ async function preferences() {
   assert.equal((await prefs()).name,'星野');
   await switchTo('提醒');
   const master=toggle('桌面提醒');
+  const rowCursor=control=>control.evaluate(el=>getComputedStyle(el.closest('label')).cursor);
+  assert.equal(await rowCursor(master),'pointer');
   const rows=['需要回复或授权','执行异常与切换','执行久未更新'].map(toggle);
   await fail('compare');
   await master.click();
@@ -177,13 +179,17 @@ async function preferences() {
   }
   await master.uncheck();
   await shown('桌面提醒已更新');
-  for(const row of rows)assert(await row.isDisabled());
+  for(const row of rows){
+    assert(await row.isDisabled());
+    assert.notEqual(await rowCursor(row),'pointer');
+  }
   await close();
   await open('提醒');
   await master.check();
   await shown('桌面提醒已更新');
   for (const row of rows) {
     assert(!await row.isChecked());
+    assert.equal(await rowCursor(row),'pointer');
     await row.check();
     await shown('任务提醒已更新');
   }

@@ -118,6 +118,10 @@ try{
   await taskRow.getByRole('button',{name:/删除/}).click();
   const deleteDialog=page.getByRole('dialog',{name:/删除任务/});
   const closeDelete=deleteDialog.getByRole('button',{name:'关闭删除确认'});
+  // The shared dialog enters with a transform. Measure the controls after
+  // that motion settles, so their positions come from the same layout.
+  await deleteDialog.evaluate(el=>Promise.allSettled(el.getAnimations()
+    .filter(a=>Number.isFinite(a.effect?.getComputedTiming().endTime)).map(a=>a.finished)));
   const box=await deleteDialog.boundingBox(), closeBox=await closeDelete.boundingBox();
   assert.ok(box&&closeBox&&box.x+box.width-closeBox.x-closeBox.width<20);
   assert.equal(await deleteDialog.getByRole('button',{name:'取消'}).evaluate(el=>getComputedStyle(el).justifyContent),'center');
