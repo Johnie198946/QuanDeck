@@ -1,4 +1,4 @@
-import {useEffect,useRef} from 'react';
+import {useCallback,useLayoutEffect,useRef} from 'react';
 import {flushSync} from 'react-dom';
 import {useReducedEffects} from '../../src/components/ui/useReducedEffects';
 
@@ -7,8 +7,17 @@ import {useReducedEffects} from '../../src/components/ui/useReducedEffects';
 export function useProjectTransition(){
   const reduced=useReducedEffects();
   const active=useRef<ViewTransition|undefined>(undefined);
-  useEffect(()=>()=>active.current?.skipTransition(),[reduced]);
-  return (projectId:string,change:()=>void)=>{
+  const capturing=useRef(false);
+  useLayoutEffect(()=>()=>active.current?.skipTransition(),[reduced]);
+
+  // Only the route committed inside the snapshot already has a transition.
+  // A second navigation must release the old snapshot and reveal its own page.
+  const handlesPageChange=useCallback(()=>{
+    if(capturing.current)return true;
+    active.current?.skipTransition();
+    return false;
+  },[]);
+  const moveProject=(projectId:string,change:()=>void)=>{
     const root=document.documentElement;
     const row=document.querySelector<HTMLElement>('.qdesk-name[data-project-id="'+CSS.escape(projectId)+'"]');
     const summary=document.querySelector<HTMLElement>('.qdesk-overview[data-project-id="'+CSS.escape(projectId)+'"]');
@@ -19,7 +28,11 @@ export function useProjectTransition(){
     }
     row.dataset.moving='';
     root.dataset.projectMotion='';
-    const transition=document.startViewTransition(()=>flushSync(change));
+    const transition=document.startViewTransition(()=>{
+      capturing.current=true;
+      try {flushSync(change);}
+      finally {capturing.current=false;}
+    });
     active.current=transition;
     const finish=()=>{
       delete row.dataset.moving;
@@ -29,4 +42,5 @@ export function useProjectTransition(){
     void transition.ready.catch(()=>{});
     void transition.finished.then(finish,finish);
   };
+  return {moveProject,handlesPageChange};
 }

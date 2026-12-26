@@ -75,7 +75,35 @@
 .qp-quick .qp-quick-back:hover,.qp-quick summary:hover{color:var(--qr-copy)}
 .qp-quick form{width:min(100%,540px);margin:clamp(20px,7vh,88px) auto 0}
 .qp-quick form header{display:flex;align-items:center;justify-content:space-between;margin:0 0 30px}
-.qp-quick form .qdesk-sketch{width:140px;height:90px;max-width:42%}
+/* The folder and the plan share one horizon. Reserve the space before the
+   first character so the form never moves with the illustration. */
+.qp-journey{position:relative;width:min(248px,52%);aspect-ratio:248/90;flex:none;pointer-events:none}
+.qp-journey .qo-landscape{position:absolute;display:block;width:68%;right:0;bottom:6%;transform-origin:90% 88%}
+.qp-journey .qdesk-sketch{position:absolute;width:51%;height:auto;left:-5%;bottom:2.5%}
+@keyframes qp-arrived {
+  45% {transform:skewY(-9deg) scaleX(.88)}
+  75% {transform:skewY(4deg)}
+}
+@media (prefers-reduced-motion:no-preference) {
+  html:not([data-motion=reduced]) {
+    & .qp-quick-options>summary>svg{transition:transform var(--qd-t-state) var(--qd-arrive)}
+    & .qp-journey {
+      & .qo-landscape{transition:transform 560ms var(--qd-arrive)}
+      &:not([data-named]) .qo-landscape{transform:scale(.9)}
+      & .qo-trail{stroke-dasharray:1;stroke-dashoffset:.78;transition:stroke-dashoffset 440ms ease-in-out}
+      &[data-named] .qo-trail{stroke-dashoffset:0}
+      & .qo-bird{transition:translate 650ms var(--qd-arrive)}
+      &[data-named] .qo-bird.is-near{translate:-5px 5px}
+      &[data-named] .qo-bird.is-far{translate:-7px -2px}
+      &[data-planned] .qo-bird.is-near{translate:-11px 6px}
+      &[data-planned] .qo-bird.is-far{translate:-14px -4px}
+      &[data-named] .qo-flag{
+        transform-box:fill-box;transform-origin:left center;
+        animation:qp-arrived 420ms 180ms ease-in-out;
+      }
+    }
+  }
+}
 .qp-quick fieldset,.qp-quick-extra,.qp-quick-field{display:grid;gap:24px}
 .qp-quick fieldset{min-width:0;border:0;padding:0;margin:0}
 .qp-quick-field{gap:9px;font-weight:590;font-size:15px}
@@ -87,6 +115,9 @@
 .qp-quick summary{display:inline-flex;align-items:center;gap:7px;color:var(--qr-muted);font-size:14px;list-style:none;cursor:pointer;min-height:30px}
 .qp-quick summary::-webkit-details-marker{display:none}
 .qp-quick details[open] summary>svg{transform:rotate(90deg)}
+/* With an interpolated disclosure height, hidden content can be styled
+   before opening. Start the entrance only when the summary is activated. */
+.qp-quick-options:not([open])>.qp-quick-extra{animation:none}
 .qp-quick-extra{gap:18px;margin-top:18px}
 .qp-quick .qp-upload-button{background:var(--qr-subtle);color:var(--qr-muted);border-color:var(--qr-line);border-radius:10px}
 .qp-quick .qp-upload-button:hover{background:var(--qr-hover)}
@@ -97,7 +128,7 @@
 @media (max-height:700px) {
   .qp-quick form{margin-top:8px}
   .qp-quick form header{margin-bottom:16px}
-  .qp-quick form .qdesk-sketch{width:115px;height:70px}
+  .qp-journey{width:min(193px,52%)}
   .qp-quick fieldset{gap:18px}
   .qp-quick footer{margin-top:15px}
 }

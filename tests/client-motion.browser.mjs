@@ -152,14 +152,43 @@ try {
   await click('新建项目');
   const form = page.locator('.qp-quick form');
   await saw('qdesk-file');
+  const journey = form.locator('.qp-journey');
+  const name = form.getByLabel('项目名称');
+  const trail = () => journey.locator('.qo-trail').evaluate(n => parseFloat(getComputedStyle(n).strokeDashoffset));
+  const settleJourney = () => journey.evaluate(async el => {
+    await Promise.allSettled(el.getAnimations({subtree:true}).map(a => a.finished));
+    const near = el.querySelector('.qo-bird.is-near').getBoundingClientRect();
+    const flag = el.querySelector('.qo-flag').getBoundingClientRect();
+    return {x:near.left, gap:near.top - flag.bottom};
+  });
+  await name.fill('  ');
   assert(await button('创建项目').isDisabled());
-  await form.getByLabel('项目名称').fill('春日展览');
+  assert(await trail() > 0);
+  const beforeName = await name.boundingBox();
+  await name.fill('春日');
+  await saw('stroke-dashoffset', 'qo-trail');
+  await saw('translate', 'qo-bird');
+  await saw('qp-arrived', 'qo-flag');
+  const named = await settleJourney();
+  assert.equal(await trail(), 0);
+  assert(named.gap > 2);
+  assert.deepEqual(await name.boundingBox(), beforeName);
+  assert(await button('创建项目').isEnabled());
+  await clear();
+  await name.fill('春日展览');
+  await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+  assert(!(await frames()).some(f => /qo-(bird|trail|flag)/.test(f.target)), 'typing must not replay the journey');
   const more = form.locator('summary');
   await more.click();
   await saw('qdesk-arrive', 'qp-quick-extra');
   await form.getByLabel('项目目标').fill('筹备一场小型摄影展');
+  await saw('translate', 'qo-bird');
+  const planned = await settleJourney();
+  assert(planned.x < named.x && planned.gap > 2, 'the approaching bird must stay clear of the flag');
+  assert(!(await frames()).some(f => f.name === 'qp-arrived'));
   await more.click();
-  assert(!await form.getByLabel('项目目标').isVisible());
+  assert(!await more.evaluate(n => n.parentElement.open));
+  await form.getByLabel('项目目标').waitFor({state:'hidden'});
   await more.click();
   assert.equal(await form.getByLabel('项目目标').inputValue(),'筹备一场小型摄影展');
   await click('创建项目');
@@ -167,6 +196,35 @@ try {
   await page.locator('.qspace').waitFor();
   await page.locator('.qd-toast').filter({hasText:'项目已创建'}).getByRole('button',{name:'关闭提示'}).click();
   await page.locator('.qd-toast').filter({hasText:'项目已创建'}).waitFor({state:'detached'});
+  console.log('PASS quick project, folder, trail, birds, flag clearance and no replay on typing');
+
+  const row = button('打开项目：春日展览');
+  const back = page.locator('.qspace').getByRole('button', {name:'返回上一页'});
+  const settled = () => page.waitForFunction(() => !document.documentElement.hasAttribute('data-project-motion'));
+  await back.press('Enter');
+  await row.waitFor();
+  await settled();
+  for (const target of [back, button('首页')]) {
+    await clear();
+    await row.press('Enter');
+    // Hold the real folder snapshot so the next key press always interrupts it.
+    await page.waitForFunction(() => {
+      const group = document.getAnimations().find(a => a.effect.pseudoElement === '::view-transition-group(project-folder)');
+      if (!group) return false;
+      group.pause();
+      return true;
+    });
+    assert(!(await frames()).some(f => f.name === 'qd-change-page' && f.target === 'qd-page-content'));
+    await target.press('Enter');
+    await settled();
+    await saw('qd-change-page', 'qd-page-content');
+  }
+  await button('下一周').waitFor();
+  await click('项目管理');
+  await row.click();
+  await back.waitFor();
+  await settled();
+  console.log('PASS a folder owns only its own transition, including fast back and home');
   await click('任务');
   await saw('qd-change-page','qspace-inner');
   await click('资料与成果');
@@ -251,8 +309,13 @@ try {
   await saw('qd-change-panel','qds-scroll');
   await click('项目管理');
   await page.getByRole('button',{name:/^(新建项目|创建项目)$/}).first().click();
+  await name.fill('春日展览复盘');
+  await form.getByLabel('第一项任务').fill('归档');
+  await settleJourney();
   for (const width of [390,320]) {
     await page.setViewportSize({width, height:812});
+    assert((await settleJourney()).gap > 2);
+    assert(await journey.evaluate(el => el.getBoundingClientRect().left > el.previousElementSibling.getBoundingClientRect().right));
     const bottomBar = await page.locator('.qr-library-rail').boundingBox();
     const next = await button('创建项目').boundingBox();
     assert(next.y+next.height <= bottomBar.y, 'create project clears bottom navigation');

@@ -19,7 +19,12 @@ async function verify(mode){
   await page.addInitScript(()=>{
     window.animationsSeen=[];
     document.addEventListener('animationstart',event=>{
-      if(/^(qdesk-|qps-task-open|qps-dim)/.test(event.animationName))window.animationsSeen.push(event.animationName);
+      if(/^(qp-arrived|qdesk-|qps-task-open|qps-dim)/.test(event.animationName))window.animationsSeen.push(event.animationName);
+    },true);
+    document.addEventListener('transitionrun',event=>{
+      if(event.target.closest('.qp-journey') && ['stroke-dashoffset','translate','transform'].includes(event.propertyName)){
+        window.animationsSeen.push(event.propertyName);
+      }
     },true);
     new MutationObserver(records=>{
       if(records.some(r=>r.attributeName==='data-project-motion'))window.animationsSeen.push('folder');
@@ -98,6 +103,9 @@ async function verify(mode){
     console.log('Motion',mode,observed);
     if(mode==='full'){
       assert.ok(observed.includes('folder'));
+      assert.ok(observed.includes('qdesk-file'));
+      assert.ok(observed.includes('stroke-dashoffset'));
+      assert.ok(observed.includes('qp-arrived'));
       assert.ok(observed.includes('qps-task-open'));
     }else assert.deepEqual(observed,[]);
     await page.keyboard.press('Escape');await dialog.waitFor({state:'hidden'});

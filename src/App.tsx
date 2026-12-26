@@ -80,7 +80,7 @@ function Workbench() {
   const { snap, projectSnapshots, drag, setDrag, workspace, openWorkspace, closeWorkspace, switchProject, toast, permissionSettingsTarget } = useWorkdeck();
 
   const navigationId=useRef(0);
-  const moveProject=useProjectTransition();
+  const {moveProject, handlesPageChange} = useProjectTransition();
   const toolsOrigin=useRef<string>(undefined);
   const projectEnteredFromPage=useRef(false);
   const [page, setPage] = useState<MainPage>('home');
@@ -354,8 +354,7 @@ function Workbench() {
   const route = workspace ? 'workspace'
     : activePage === 'projects' ? 'projects/' + projectView
     : activePage === 'home' && reportOpen ? 'report' : activePage;
-  // The folder transition already captures both pages, so a second fade would dim its destination.
-  const content = useSurfaceChange<HTMLDivElement>(route, 'page', document.documentElement.hasAttribute('data-project-motion'));
+  const content = useSurfaceChange<HTMLDivElement>(route, 'page', handlesPageChange);
   useActivityUsage(activePage);
   const [visitedNotes, setVisitedNotes] = useState(false);
   useEffect(() => { if (activePage === 'notes') setVisitedNotes(true); }, [activePage]);

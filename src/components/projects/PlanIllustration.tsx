@@ -1,4 +1,4 @@
-/** A small wayfinding drawing for the two plan review surfaces. */
+/** Shared by project creation, plan review and choices. */
 export function PlanIllustration(){
   return <svg viewBox="0 0 172 76" className="qo-landscape" aria-hidden="true" fill="none">
     <circle cx="113" cy="32" r="20" fill="#ffbc76"/>

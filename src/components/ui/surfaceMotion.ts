@@ -28,16 +28,16 @@ export function revealSurface(node: HTMLElement, movement: Movement, direction =
 
 /** Change only with navigation, never on a data refresh, focus change or first
  * mount. The view stays mounted with its original selection and scroll state. */
-export function useSurfaceChange<T extends HTMLElement>(value: string | number, movement: Movement, skip = false) {
+export function useSurfaceChange<T extends HTMLElement>(value: string | number, movement: Movement, handledByTransition?: () => boolean) {
   const ref = useRef<T>(null);
   const previous = useRef(value);
   const reduced = useReducedEffects();
   useLayoutEffect(() => {
     const from = previous.current;
     previous.current = value;
-    if (reduced || skip || from === value || !ref.current) return;
+    if (reduced || from === value || !ref.current || handledByTransition?.()) return;
     const animation = revealSurface(ref.current, movement, value > from ? 1 : -1);
     return () => animation?.cancel();
-  }, [movement, reduced, skip, value]);
+  }, [movement, reduced, handledByTransition, value]);
   return ref;
 }

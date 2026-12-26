@@ -272,7 +272,8 @@ ModalDialog 接收 `aria-label` 或 `aria-labelledby`，可通过 `aria-describe
 - `segmentMotion` 同步选中标记和 `aria-controls` 关联的可见页签面板。拖动预览时只移动标记，提交切换后再显示内容。横向选择沿左右方向过渡，设置栏沿上下方向过渡。参考 [Motion 页签示例](https://motion.dev/examples/react-smooth-tabs)。
 - 原生弹窗、菜单、折叠内容和焦点状态由 `surface-motion.css` 提供基础效果。专用抽屉、撤回动画和已有过渡的浮层沿用各自实现。打开时保留原焦点策略，按 Esc 或取消时立即交回焦点。参考 [Chrome 顶层元素过渡](https://developer.chrome.com/blog/entry-exit-animations)和[原生折叠内容](https://developer.chrome.com/blog/styling-details)。
 - 笔记和工作流的图形来自已有 SVG。描线和图标只在进入、悬停或键盘聚焦时播放一次。通知跟随原有消息标识和时限，退出时立即停止响应点击并从读屏顺序中移除。参考 [SVG 路径](https://motion.dev/examples/react-path-drawing)和[通知列表](https://motion.dev/examples/react-notifications-list)。
-- 打开项目时使用 [视图过渡](https://developer.chrome.com/docs/web-platform/view-transitions/) 保留文件夹的连续性，时长 280 毫秒。转场期间跳过重复整页淡入。固定项目时依据[布局变化](https://motion.dev/docs/react-layout-animations)前后的实际位置移动原行，时长 265 毫秒。任务侧栏进入用 220 毫秒，完成数驱动 [SVG 圆环](https://developer.mozilla.org/en-US/docs/Web/SVG/Reference/Attribute/stroke-dashoffset)。`tests/project-desk.browser.mjs` 覆盖键盘、视口、重开与三种动效设置。
+- 「新建项目」只要求填写名称。标题区的文件夹沿用 `ProjectEmptyArt`，山路、旗帜和飞鸟复用 `PlanIllustration`。名称从空白变为有效时画出山路、轻摆旗帜。补充任务、目标等选填信息后，飞鸟再向前移动。继续打字不重播，清空名称可回到起点。插画不占用焦点，不改变输入框位置，也不影响回车创建。
+- 打开项目时使用 [视图过渡](https://developer.chrome.com/docs/web-platform/view-transitions/) 保留文件夹的连续性，时长 280 毫秒。仅在文件夹快照实际切换页面时跳过重复淡入。快速返回或切换到其他页面时，立即结束旧快照，保留新页面的过渡。固定项目时依据[布局变化](https://motion.dev/docs/react-layout-animations)前后的实际位置移动原行，时长 265 毫秒。任务侧栏进入用 220 毫秒，完成数驱动 [SVG 圆环](https://developer.mozilla.org/en-US/docs/Web/SVG/Reference/Attribute/stroke-dashoffset)。`tests/project-desk.browser.mjs` 覆盖键盘、视口、重开与三种动效设置。
 - 「设置 → 个人资料 → 减弱动态效果」和系统偏好任意一项启用时，直接展示操作结果。React 组件用 `useReducedEffects`，滚动、地图和拖拽回调用 `effectsReduced()`。禁止用动画完成事件触发保存、派发或删除。相关场景由 `tests/client-motion.browser.mjs` 验证。参见 [W3C 交互动效说明](https://www.w3.org/WAI/WCAG22/Understanding/animation-from-interactions)。
 
 ### 导航与反馈

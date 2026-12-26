@@ -1,4 +1,5 @@
 import { useSurfaceChange } from '../ui/surfaceMotion';
+import {PlanIllustration} from './PlanIllustration';
 import {ProjectEmptyArt} from '../../../ui/workbench/ProjectSignals';
 import { useEffect, useLayoutEffect, useRef, useState, type DragEvent, type RefObject } from 'react';
 import { useWorkdeck } from '../../state/WorkdeckContext';
@@ -240,6 +241,9 @@ export function ProjectCreatePage({onCancel,onCreated,dispatch,collectionNoteId}
   if(!ready) return <main className="qp-create" aria-busy="true"><h1>新建项目</h1></main>;
   if (guided) {
     const advanced=!!(lastStored.current?.goal||lastStored.current?.context||lastStored.current?.files.length||lastStored.current?.template);
+    const named = !!draft.name.trim();
+    const hasDetails = !!(draft.firstTask?.trim() || draft.tasks.length || draft.goal.trim()
+      || draft.context.trim() || draft.files.length || draft.template);
     return <main className="qp-quick" aria-label="新建项目" onKeyDown={event=>{
       if(event.key!=='Escape'||isBusy||event.defaultPrevented||event.nativeEvent.isComposing)return;
       event.preventDefault();event.stopPropagation();back();
@@ -247,7 +251,14 @@ export function ProjectCreatePage({onCancel,onCreated,dispatch,collectionNoteId}
       <button className="qp-quick-back" data-qd-dismiss type="button" onClick={back} disabled={isBusy} aria-label={backLabel}>
         <Icon name="chevron-left" size={16}/>{collectionNoteId?'返回收藏':'项目管理'}</button>
       <form onSubmit={event=>{event.preventDefault();void create()}}>
-        <header><h1>新建项目</h1><ProjectEmptyArt/></header>
+        <header>
+          <h1>新建项目</h1>
+          <span className="qp-journey" aria-hidden="true" data-named={named || undefined}
+            data-planned={(named && hasDetails) || undefined}>
+            <PlanIllustration/>
+            <ProjectEmptyArt/>
+          </span>
+        </header>
         <fieldset disabled={isBusy}>
           <label className="qp-quick-field">项目名称
             <input autoFocus required maxLength={80} value={draft.name} placeholder="例如，春季新品发布" onChange={e=>update('name',e.target.value)}/>
@@ -255,7 +266,7 @@ export function ProjectCreatePage({onCancel,onCreated,dispatch,collectionNoteId}
           {!draft.tasks.length&&<label className="qp-quick-field"><span>第一项任务 <small>选填</small></span>
             <input maxLength={200} value={draft.firstTask??''} placeholder="例如，确认发布会场地" onChange={e=>update('firstTask',e.target.value)}/>
           </label>}
-          <details open={advanced||undefined}>
+          <details className="qp-quick-options" open={advanced||undefined}>
             <summary><Icon name="chevron-right" size={14}/>项目目标、附件与更多选项</summary>
             <div className="qp-quick-extra qdesk-enter">
               <label className="qp-quick-field">项目目标
@@ -272,7 +283,7 @@ export function ProjectCreatePage({onCancel,onCreated,dispatch,collectionNoteId}
         {error && <p role="alert">{error}</p>}
         {creationConflict && <ProjectConflictActions disabled={isBusy} onUse={()=>void usePreviouslyCreated()} onNew={()=>{update('id',crypto.randomUUID());setCreationConflict(undefined);setError('');}}/>}
         <footer>
-          <button className="qr-primary-action" type="submit" disabled={isBusy||!draft.name.trim()}>{isBusy?'正在创建…':'创建项目'}<Icon name="arrow-right" size={16}/></button>
+          <button className="qr-primary-action" type="submit" disabled={isBusy||!named}>{isBusy?'正在创建…':'创建项目'}<Icon name="arrow-right" size={16}/></button>
         </footer>
       </form>
     </main>;

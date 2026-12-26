@@ -75,7 +75,7 @@
             .qr-report-delta, .qd-connection-help, .qd-capabilities-details, .qd-vault-help,
             .qd-motion-credits > details, .qd-runtime-brief, .qd-runtime-history, .qd-work-disclosure, .qnr-original-reply,
             .qds-sources, .qds-process, .qds-other-legs, .qds-cost-day, .qds-refs, .qd-fare-breakdown,
-            .qpc-process-detail, .qd-map-criteria, .qd-result-text-details, .qpm-changes) {
+            .qpc-process-detail, .qd-map-criteria, .qd-result-text-details, .qpm-changes, .qp-quick-options) {
           &::details-content {
             interpolate-size: allow-keywords;
             block-size: 0;
