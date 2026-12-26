@@ -23,7 +23,7 @@ import {ProjectGuideCoverDialog} from './ProjectGuideCoverDialog';
 import {projectCoverId,useNoteCover} from './coverStore';
 import {analysisNoteId} from './projectAnalysisNotes';
 import {currentOutcomeText} from './projectGuideEdits';
-import {directorySummary} from './projectDirectorySummary';
+import {projectIntroduction} from './projectDirectorySummary';
 import {AddProjectTask,ProjectEmptyArt,ProjectFolder,useProjectReorder} from './ProjectSignals';
 import './subprojects.css';
 import './project-inbox-review.css';
@@ -87,7 +87,7 @@ function ProjectRow({row,next,match,onOpen,onStep,add,edit,children}:{
   return <li className="qdesk-row" data-row={project.id}>
     <div className="qdesk-line">
       <button type="button" className="qdesk-name" aria-label={'打开项目：'+project.name}
-        data-project-id={project.id} onClick={()=>onOpen(project.id)} title={[project.name,summary].filter(Boolean).join(' · ')}>
+        data-project-id={project.id} onClick={()=>onOpen(project.id)} aria-description={summary||undefined} title={[project.name,summary].filter(Boolean).join(' · ')}>
         <ProjectFolder id={project.id} color={project.color} cover={cover} complete={facts.finished}/>
         <span><strong>{project.name}</strong>{pinned&&<Icon name="pin" size={14}/>}</span>
       </button>
@@ -233,7 +233,7 @@ export function ProjectInboxIndex({projects,reminders,now,inboxRequest,onOpen,on
       const {project}=snapshot;
       const desk=projectDesk(project,byProject.get(project.id)??[],reminders,now);
       const note=notes.get(analysisNoteId(project.id));
-      const summary=directorySummary(snapshot,note).text;
+      const {description:summary}=projectIntroduction(snapshot,note);
       const groups=snapshot.projectPlanning?.subprojects?.length?subprojectOverview(snapshot).groups:[];
       const documents=projectWriting(snapshot,library.notes);
       const index=[project.name,project.ownerName,summary,currentOutcomeText(note)?.title,...groups.map(g=>g.name),

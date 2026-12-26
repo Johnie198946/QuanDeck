@@ -18,6 +18,7 @@ import {analysisNoteId} from './projectAnalysisNotes';
 import {buildProjectBranches} from '../../src/data/projections/projectBranches';
 import {projectDesk,type ProjectStep} from '../../src/data/projections/projectDesk';
 import {currentOutcomeText} from './projectGuideEdits';
+import {projectIntroduction} from './projectDirectorySummary';
 import {ProjectSpaceSummary} from './ProjectSpaceSummary';
 import {readTripPlan} from './tripPlanStore';
 import {tripWithCollection} from './tripCollectionGuide';
@@ -86,6 +87,7 @@ export function ProjectSpace({snapshot,now,onEdit,requested,initialSubproject,re
   const view=location.view;
   useEffect(()=>{if(view==='guide')visitGuide(true);},[view]);
   const analysis=library.notes.find(note=>note.id===analysisNoteId(project.id)&&!note.archivedAt);
+  const introduction=useMemo(()=>projectIntroduction(snapshot,analysis),[snapshot,analysis]);
   const chosenCover=useNoteCover(analysis?.coverId);
   const cover=useNoteCover(analysis?.coverId??projectCoverId(project.id));
   const projects=useMemo(()=>[snapshot],[snapshot]);
@@ -206,7 +208,7 @@ export function ProjectSpace({snapshot,now,onEdit,requested,initialSubproject,re
           </div>}
       </header>
       <div ref={contents} className="qspace-inner">
-        {view==='summary'&&<ProjectSpaceSummary desk={desk} cover={chosenCover} snapshot={snapshot} report={currentOutcomeText(analysis)} documents={documents} attention={attention}
+        {view==='summary'&&<ProjectSpaceSummary desk={desk} introduction={introduction} cover={chosenCover} snapshot={snapshot} report={currentOutcomeText(analysis)} documents={documents} attention={attention}
           tools={<>{writing}<ProjectMemoryButton snapshot={snapshot}/></>} edit={onEdit} open={openStep} tasks={()=>choose('overview')} board={()=>choose('board')} timeline={()=>choose('timeline')} create={()=>setCreating(true)}
           trip={trip} materialCount={items.length} read={onOpenNote} guide={()=>choose('guide')} resources={()=>choose('documents')} materials={()=>choose('collection')}/>}
         {(view==='timeline'||view==='board')&&<div>

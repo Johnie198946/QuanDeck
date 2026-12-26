@@ -41,12 +41,14 @@ try{
     });
     if(!waiting.ok)throw Error(waiting.message);
     await api.updateTaskTitle(waiting.taskId,'正在分析的笔记任务');
-    const {directorySummary}=await import('/ui/workbench/projectDirectorySummary.ts');
+    const {directorySummary,projectIntroduction}=await import('/ui/workbench/projectDirectorySummary.ts');
     const snapshot=await api.getProjectSnapshot(projectId);
     snapshot.project.description='手工填写的项目介绍';
     if(directorySummary(snapshot).text!==snapshot.project.description)throw Error('Waiting task hid a manually written description');
     snapshot.project.understanding={summary:'已生成的独立项目摘要'};
     if(directorySummary(snapshot).text!==snapshot.project.understanding.summary)throw Error('Waiting task hid a finished summary');
+    snapshot.project.goalSource='human';
+    if(projectIntroduction(snapshot).goal!=='手工填写的项目介绍')throw Error('Analysis replaced the manual goal');
     const file=await saveOutputFile(projectId,new File(['附件中的实际内容'],'验证附件.txt',{type:'text/plain'}));
     const graph={version:1,nodes:[{id:'check',label:'核对资料',kind:'step'},{id:'deliver',label:'交付结果',kind:'step'}],edges:[{from:'check',to:'deliver'}]};
     const fence=String.fromCharCode(96).repeat(3);
@@ -62,16 +64,24 @@ try{
   });
   await page.reload();
   await nav.getByRole('button',{name:'项目管理',exact:true}).click();
-  await page.locator('.qr-project-table').getByText('等待分析完成',{exact:true}).waitFor();
-  assert.equal(await page.locator('.qr-project-table').getByText('从纸飞机带来的原文片段',{exact:true}).count(),0);
-  // The directory opens the project overview; the search result opens project analysis.
-  async function openAnalysis(){
+  const directory=page.getByRole('main',{name:'项目管理'});
+  const project=directory.getByRole('button',{name:'打开项目：交付体验项目',exact:true});
+  const waiting='等待分析完成',analyzed='已分析的项目概述。';
+  await project.and(page.locator('[aria-description="'+waiting+'"]')).waitFor();
+  assert.doesNotMatch(await directory.innerText(),/从纸飞机带来的原文片段/);
+  assert.doesNotMatch(await project.getAttribute('title'),/从纸飞机带来的原文片段/);
+  // Search and the directory share the project overview and discussion.
+  async function openAnalysis(description=waiting){
     await page.keyboard.press('Meta+k');
     const query=page.getByRole('textbox',{name:'搜索项目、笔记、任务或成果'});
     await query.fill('交付体验项目');
     await query.press('Enter');
     await page.getByRole('list',{name:'查找结果'}).getByRole('button')
       .filter({has:page.getByText('交付体验项目',{exact:true})}).click();
+    const space=page.getByRole('main',{name:'项目空间'});
+    await space.getByText(description,{exact:true}).waitFor();
+    assert.equal(await space.locator('.qdesk-goal').innerText(),description);
+    await space.getByRole('button',{name:'项目对话',exact:true}).click();
   }
   await openAnalysis();
   const chat=page.getByRole('region',{name:'项目对话消息'});
@@ -233,9 +243,10 @@ try{
   });
   await page.reload();
   await nav.getByRole('button',{name:'项目管理',exact:true}).click();
-  await page.locator('.qr-project-table').getByText('已分析的项目概述。',{exact:true}).waitFor();
+  await project.and(page.locator('[aria-description="'+analyzed+'"]')).waitFor();
+  assert.match(await project.getAttribute('title'),/已分析的项目概述。/);
   await page.screenshot({path:path.join(out,'overview-filled.png'),animations:'disabled'});
-  await openAnalysis();
+  await openAnalysis(analyzed);
   assert.equal(await collected.getByRole('button',{name:'已收藏',exact:true}).getAttribute('aria-pressed'),'true');
   await collected.getByRole('button',{name:'已收藏',exact:true}).click();
   assert.equal(await modal.getByLabel('收藏名称').inputValue(),'核对资料收藏');

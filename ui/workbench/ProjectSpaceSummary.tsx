@@ -7,7 +7,7 @@ import {moveTo,workItem} from '../../src/data/projections/projectWork';
 import {TaskDispositionButton} from '../../src/components/projects/TaskDispositionButton';
 import {readableNoteLines} from './libraryText';
 import {Icon} from '../../src/components/ui/Icon';
-import {projectGoal} from '../../src/data/projectGoal';
+import type {projectIntroduction} from './projectDirectorySummary';
 import {deskDue,type ProjectDesk,type ProjectStep} from '../../src/data/projections/projectDesk';
 import type {projectWriting} from '../../src/data/projections/projectWriting';
 import {AddProjectTask,ProjectFolder,ProjectProgressMark,ProjectWhen} from './ProjectSignals';
@@ -15,7 +15,7 @@ import './project-overview.css';
 
 type Props = {
   snapshot:Snapshot; desk:ProjectDesk; cover?:string; documents:ReturnType<typeof projectWriting>;
-  report?:{title:string;text:string};
+  report?:{title:string;text:string}; introduction:ReturnType<typeof projectIntroduction>;
   tools:ReactNode; attention:ReactNode; trip:boolean; materialCount:number;
   edit:()=>void; create:()=>void; open:(step:ProjectStep)=>void; tasks:()=>void;
   timeline:()=>void; board:()=>void;
@@ -63,9 +63,9 @@ function Step({step,desk,open,first,snapshot}:{snapshot:Snapshot;step:ProjectSte
   </li>;
 }
 
-export function ProjectSpaceSummary({snapshot,desk,cover,documents,report,attention,tools,edit,create,open,tasks,read,trip,materialCount,materials,guide,resources,timeline,board}:Props){
+export function ProjectSpaceSummary({snapshot,desk,introduction,cover,documents,report,attention,tools,edit,create,open,tasks,read,trip,materialCount,materials,guide,resources,timeline,board}:Props){
   const {today,project,total,done,steps,responses}=desk;
-  const goal=projectGoal(project).goal;
+  const {goal,waiting}=introduction;
   const facts=useMemo(()=>projectFacts(snapshot,desk),[snapshot,desk]);
   const [log,record]=useState<{entry?:ProjectLogEntry}>();
   const deadline=facts.target;
@@ -83,7 +83,7 @@ export function ProjectSpaceSummary({snapshot,desk,cover,documents,report,attent
       </div>
       {!!total&&<AddProjectTask onClick={create}/>}
     </header>
-    {goal&&<p className="qdesk-goal">{goal}</p>}
+    {goal&&<p className="qdesk-goal" role={waiting?'status':undefined}>{goal}</p>}
     <div className="qpf-facts">
       <ProjectHealth snapshot={snapshot} facts={facts} step={open} edit={edit}/>
       <button className="qpf-lead" type="button" onClick={edit} aria-label={'项目负责人：'+(lead||'未设置')} title="修改项目负责人">

@@ -35,7 +35,7 @@ export function directorySummary(snapshot: Snapshot, note?: KnowledgeNote) {
   const description=projectGoal(snapshot.project).goal;
   // Sending a passage can prefill the project goal. Keep the original quote in
   // its source note while a summary is being prepared, and keep custom goals.
-  const quotedGoal=!!description && pending && tasks.some(task=>task.inputs?.some(input=>{
+  const quotedGoal=snapshot.project.goalSource!=='human' && !!description && pending && tasks.some(task=>task.inputs?.some(input=>{
     if(!input.noteSource && !/^note-[a-f0-9]{64}$/.test(input.id))return false;
     const separator=input.text.indexOf('\n');
     const passage=separator<0 ? input.text : input.text.slice(separator+1);
@@ -43,4 +43,14 @@ export function directorySummary(snapshot: Snapshot, note?: KnowledgeNote) {
       noteRequirement(passage,!!input.noteSource?.answerRef).goal.slice(0,2500).trim()===description;
   }));
   return {text:quotedGoal?'':description,pending};
+}
+
+/** The same description follows a folder into the overview. A goal explicitly
+ * written by the user keeps its place when an analysis finishes later. */
+export function projectIntroduction(snapshot:Snapshot,note?:KnowledgeNote) {
+  const summary=directorySummary(snapshot,note);
+  const waiting=!summary.text&&!!summary.pending;
+  const goal=snapshot.project.goalSource==='human'?projectGoal(snapshot.project).goal:'';
+  const description=waiting?'等待分析完成':summary.text;
+  return {description,goal:goal||description,waiting:!goal&&waiting};
 }
