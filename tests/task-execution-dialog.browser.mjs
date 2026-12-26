@@ -43,6 +43,7 @@ try {
   },{title,request,repository});
   await page.reload();
   await openProjectReading(page,title);
+  await page.getByRole('tab',{name:'批注与任务',exact:true}).click();
   await page.locator('.qn-work').waitFor();
   await page.locator('.qn-work-row[data-comment-kind=task] .qn-work-open').first().click();
   const trigger=page.getByRole('article',{name:'笔记任务进度'}).getByRole('button',{name:'查看任务'});
@@ -66,8 +67,10 @@ try {
   const stream=dialog.getByRole('region',{name:'本轮执行'});
   await dialog.waitFor();
   assert.ok(await dialog.evaluate(node=>node.matches(':modal')));
+  await dialog.evaluate(el=>Promise.all(el.getAnimations().map(animation=>animation.finished.catch(()=>{}))));
   const bounds=await dialog.boundingBox();
-  assert.ok(Math.abs(bounds.x+bounds.width/2-720)<2 && bounds.y>0);
+  assert.ok(Math.abs(bounds.x+bounds.width-1440)<2 && bounds.width===680 && bounds.y===0,
+    'The shared task drawer opens against the right edge at its default width');
   await stream.getByText('核对返程航班和行李额度').waitFor();
   assert.equal(await stream.getByRole('progressbar').getAttribute('aria-valuenow'),'2');
   const log=stream.getByRole('log');
@@ -84,7 +87,8 @@ try {
   await page.evaluate(()=>Promise.all(document.getAnimations().filter(a=>a.effect?.getTiming().iterations===1).map(a=>a.finished.catch(()=>{}))));
   if(output)await page.screenshot({path:join(output,'execution.png')});
   await page.setViewportSize({width:520,height:710});
-  await page.waitForFunction(()=>document.querySelector('dialog.qps-task-drawer')?.offsetWidth<=490);
+  await page.waitForFunction(()=>document.querySelector('dialog.qps-task-drawer')?.offsetWidth===520);
+  assert.equal((await dialog.boundingBox()).x,0);
   assert.ok(await dialog.evaluate(d=>d.scrollWidth<=d.clientWidth+1));
   if(output)await dialog.screenshot({path:join(output,'execution-narrow.png')});
   await page.setViewportSize({width:1440,height:940});

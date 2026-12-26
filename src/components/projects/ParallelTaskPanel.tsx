@@ -1,5 +1,9 @@
 import {useRef,useState,type ReactNode} from 'react';
 import {parallelView,parallelScope,parallelTaskIssue,type ParallelPlan} from '../../data/parallelTask';
+import {currentSessionProgress,parallelMilestones} from '../../data/projections/taskExecutionStream';
+import {formatInboxTime} from '../../data/projections/agentInboxData';
+import {relayReplyRound} from '../../data/relayRound';
+import {FlowDrop,FlowTrace} from './FlowArt';
 import {canRetryDispatch} from '../../data/dispatchRecovery';
 import type {RuntimeCommands} from '../../data/runtimeContracts';
 import type {CommandResult,Snapshot,Task} from '../../data/types';
@@ -16,6 +20,7 @@ import {ParallelPlanEditor,parallelPlanIssue} from './ParallelPlanEditor';
 import './parallel-task.css';
 
 type Scope={snapshot:Snapshot;task:Task};
+type PanelProps=Scope & {related?:ReactNode;history?:ReactNode;renderReply:(text:string)=>ReactNode};
 type View=NonNullable<ReturnType<typeof parallelView>>;
 
 export function ParallelTaskSetup({snapshot,task,titleId,name,agents,plan,change,busy,setBusy,close,started}:Scope & {
@@ -67,16 +72,17 @@ export function ParallelTaskSetup({snapshot,task,titleId,name,agents,plan,change
   </>;
 }
 
-export function ParallelTaskPanel({snapshot,task,renderReply,related}:Scope & {related?:ReactNode;renderReply:(text:string)=>ReactNode}) {
-  const view=parallelView(snapshot,task);
-  return view ? <Team key={view.group.id} snapshot={snapshot} task={task} view={view} renderReply={renderReply} related={related}/> : null;
+export function ParallelTaskPanel(props:PanelProps) {
+  const view=parallelView(props.snapshot,props.task);
+  return view ? <Team key={view.group.id} {...props} view={view}/> : null;
 }
 
-function Team({snapshot,task,view,renderReply,related}:Scope & {view:View;related?:ReactNode;renderReply:(text:string)=>ReactNode}) {
+function Team({snapshot,task,view,renderReply,related,history}:PanelProps & {view:View}) {
   const {api,refreshProjects,toast,openSourceSession}=useWorkdeck();
   const {group,rows,sources,omitted,stamp,ready,merge}=view;
   const runtime=api as typeof api & Partial<RuntimeCommands>;
   const [selection,select]=useState<number>();
+  const [expanded,expand]=useState(false);
   const {available}=useTaskAgents(snapshot);
   const [error,setError]=useState('');
   const [busy,setBusy]=useState(false);
@@ -99,12 +105,14 @@ function Team({snapshot,task,view,renderReply,related}:Scope & {view:View;relate
   };
   const attempt=(sessionId:string)=>void execute(()=>runtime.runParallelTask?.(snapshot.project.id,task.id,
       {kind:'retry',groupId:group.id,sessionId}));
+  const delivered=!!merge && !!relayReplyRound(merge);
   const members=rows.map(({member,session,name,label,round,retryable},i)=>{
     const agent=snapshot.agents.find(a=>a.id===member.agentId);
     const rt=session?.runtime;
     const stopped=!!rt?.stoppedConfirmed;
     const live=rt?.runId && session?.dispatchPhase==='acknowledged' && !stopped && !frozen;
     const unknown=session?.dispatchPhase==='unknown';
+    const step=session && live && !round && session.status==='running' && !rt.request ? currentSessionProgress(session) : undefined;
     const tone=round?'done':retryable||unknown||rt?.request||session?.status==='paused'?'attention':'running';
     return <section key={member.sessionId} className="qd-parallel-member" aria-label={'分工 '+(i+1)+' · '+name}>
       {selection===i && <div className="qd-member-record">
@@ -113,6 +121,7 @@ function Team({snapshot,task,view,renderReply,related}:Scope & {view:View;relate
           <span className="qd-member-about">
             <strong>{name}</strong>
             <span className="qd-parallel-role">{member.instruction}</span>
+            {step && (step.stage || step.amount) && <small>{[step.stage,step.amount].filter(Boolean).join(' · ')}</small>}
             {member.adjustment && <small>{member.adjustment}</small>}
             {rt?.predecessorSessionId && <small>接续 {snapshot.agents.find(a=>a.id===snapshot.sessions[rt.predecessorSessionId!]?.agentId)?.name||'上次执行'} 的进度</small>}
           </span>
@@ -157,43 +166,50 @@ function Team({snapshot,task,view,renderReply,related}:Scope & {view:View;relate
     {rows.map(row=><MemoryReceipt key={row.member.id} snapshot={snapshot} task={task} name={row.name} sessionId={row.session?.id}/>)}
     {merge && <MemoryReceipt snapshot={snapshot} task={task} name="汇总" sessionId={merge.id}/>}
   </details>{related}</div>;
-  const switched=rows.filter(({member})=>!!member.initialAgentId && member.agentId!==member.initialAgentId);
-  const transferNotice=switched.map(({member,name})=>{
-    const old=snapshot.agents.find(a=>a.id===member.initialAgentId)?.name||member.initialAgentId;
-    return name+' 已接手 '+old+' 的分工';
-  }).join(' · ');
+  const milestones=parallelMilestones(snapshot,view);
   const lead=rows.find(row=>row.member.agentId===group.coordinatorId && !row.member.initialAgentId) ??
     rows.find(row=>row.member.agentId===group.coordinatorId);
-  const nodes:FlowNode[]=rows.map(({member,name,session,label,source},i)=>{
-    const blocked=!session || session.failure || session.runtime?.request || session.dispatchPhase==='unknown' ||
-      session.status==='failed' || session.status==='cancelled' || session.status==='paused';
-    const active=session?.dispatchPhase==='acknowledged' && session.status==='running' && !session.runtime?.disconnected;
+  const nodes:FlowNode[]=rows.map(({member,name,session,label,source})=>{
+    const blocked=!session || session.failure || session.runtime?.request || session.runtime?.disconnected ||
+      session.dispatchPhase==='unknown' || session.dispatchPhase==='rejected' ||
+      ['failed','cancelled','paused','waiting_permission','waiting_reply'].includes(session.status);
+    const active=!frozen && !blocked && session?.dispatchPhase==='acknowledged' && session.status==='running' && !session.runtime?.stoppedConfirmed;
     return {key:member.id,agentId:member.agentId,name,lead:member.id===lead?.member.id,
+      assignment:member.instruction,...(active && !source ? currentSessionProgress(session) : {}),
       state:source?'ready':blocked?'blocked':active?'running':'waiting',
-      caption:!source && quotaExhausted(session)?'额度不足':(switched.length?'分工 '+(i+1)+' · ':'')+label};
+      caption:!source && quotaExhausted(session)?'额度不足':label};
   });
   const collecting=!!merge && !closed && merge.dispatchPhase==='acknowledged' &&
     (merge.status==='running'||merge.status==='queued') && !merge.runtime?.disconnected;
+  const notice=collecting && !milestones.some(row=>row.kind==='merge') ? coordinator+' 正在核对并整理结果' :
+    !group.merge && ready && !group.attention ? '正在核对各份结果' : '';
   const flow=<>
     <ParallelFlow nodes={nodes} selected={selection} onSelect={i=>select(selection===i?undefined:i)}
-      collecting={collecting} title={collecting?'正在汇总':task.routing?.mode==='auto'?'自动分工':'并行分工'} detail={'已回复 '+sources.length+' / '+rows.length}/>
-    <div className="qf-advice">
-      <span>{collecting ? coordinator+' 正在核对并整理结果' : group.merge ? coordinator+' 汇总' :
-        ready ? '正在核对各份结果' : transferNotice || '点击头像查看分工与进展'}</span>
+      collecting={collecting} archived={delivered}
+      title={collecting?'正在汇总':task.routing?.mode==='auto'?'自动分工':'并行分工'} detail={'已回复 '+sources.length+' / '+rows.length}/>
+    {(notice || !!group.merge?.overlaps?.length) && <div className="qf-advice" role="status">
+      {notice && <span><Icon name="merge" size={15}/>{notice}</span>}
       {!!group.merge?.overlaps?.length && <span>已对照 {group.merge.overlaps.length} 处同名文件</span>}
-    </div>
+    </div>}
     {group.merge && missing && <p>未收到 {missing} 的回复，汇总时已注明。</p>}
-    {members}{memory}
+    {members}
+    {milestones.length>0 && <Milestones events={milestones}/>}
+    {memory}
   </>;
   const attention=group.attention?.stamp===stamp && group.attention.message;
   return <section className="qd-parallel qd-parallel-progress" aria-label="并行分工进展">
-    {frozen&&!collecting?<details className="qd-parallel-history"><summary>
+    {frozen&&!collecting?<details className="qd-parallel-history" onToggle={e=>expand(e.currentTarget.open)}><summary>
       <span className="qd-parallel-logos">{rows.filter((row,i)=>rows.findIndex(r=>r.member.agentId===row.member.agentId)===i).map(({member})=>{
         const agent=snapshot.agents.find(a=>a.id===member.agentId);
         return agent && <AgentLogo agent={agent} size={18} key={member.id}/>;
       })}</span>
-      {sources.length} 份回复{group.merge?' · '+coordinator+' 汇总':''}<Icon name="chevron-down" size={15}/></summary>
-      {flow}</details>:<div className="qd-team-scroll">{flow}</div>}
+      {delivered && <span className="qf-receipt" aria-hidden="true">
+        <FlowTrace receipts={rows.map(row=>!!row.source)}/><FlowDrop received/>
+      </span>}
+      <span>查看分工与过程</span>
+      <span className="qf-returned">{sources.length} 份回复{!delivered && group.merge?' · '+coordinator+' 汇总':''}</span>
+      <Icon name="chevron-down" size={15}/></summary>
+      {expanded && <>{flow}{history}</>}</details>:<div className="qd-team-scroll">{flow}</div>}
     {attention && !closed && <div className="qd-member-recovery"><span role="alert">{attention}</span>
       {ready && !merge && <button type="button" className="qd-parallel-action" disabled={busy}
         onClick={()=>void execute(()=>runtime.runParallelTask?.(snapshot.project.id,task.id,{kind:'merge',groupId:group.id,
@@ -207,6 +223,28 @@ function Team({snapshot,task,view,renderReply,related}:Scope & {view:View;relate
     {!closed && merge?.dispatchPhase==='unknown' && <button type="button" className="qd-parallel-action" disabled={busy}
       onClick={()=>void execute(()=>api.reconcile(merge.id))}>核对汇总受理状态</button>}
     {error && <p role="alert">{error}</p>}
+  </section>;
+}
+
+const time=new Intl.DateTimeFormat('zh-CN',{hour:'2-digit',minute:'2-digit',second:'2-digit'});
+function Milestones({events}:{events:ReturnType<typeof parallelMilestones>}) {
+  const [all,showAll]=useState(false);
+  const rows=all?events:events.slice(0,3);
+  const day=new Date(events[0].at).toDateString();
+  return <section className="qd-team-milestones" aria-label="分工动态">
+    <header><h3>分工动态</h3>
+      {events.length>3 && <button type="button" aria-expanded={all} onClick={()=>showAll(!all)}>
+        {all?'收起':'全部 '+events.length+' 条'}<Icon name="chevron-down" size={13}/>
+      </button>}
+    </header>
+    <ol>{rows.map(row=>{
+      const date=new Date(row.at);
+      return <li key={row.key} data-kind={row.kind}>
+        <time dateTime={row.at} title={formatInboxTime(row.at)}>{date.toDateString()===day?time.format(date):formatInboxTime(row.at)}</time>
+        <span aria-hidden="true"><Icon name={row.kind==='reply'?'check':row.kind==='step'?'chart':row.kind==='split'?'plane':'merge'} size={12}/></span>
+        <div><strong>{row.label}</strong>{row.detail&&<span title={row.detail}>{row.detail}</span>}</div>
+      </li>;
+    })}</ol>
   </section>;
 }
 

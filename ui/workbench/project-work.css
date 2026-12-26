@@ -100,6 +100,9 @@
 .qpw-title strong,.qpw-card-title strong{
   color:var(--qr-copy);display:block;max-width:100%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:15px;font-weight:570;
 }
+.qpw-receipts{display:flex;align-items:center;gap:7px;font-size:12px;line-height:1.5;color:var(--qr-muted);font-variant-numeric:tabular-nums;margin-top:3px}
+.qpw-receipts .qf-trace{width:32px;height:22px}
+.qpt-column .qpw-receipts{display:none}
 .qpw-title small{display:block;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;margin-top:5px;font-size:13px;color:var(--qr-note)}
 .qpw-title:hover strong,.qpw-card-title:hover strong{text-decoration:underline;text-underline-offset:4px}
 .qpw-diamond{display:inline-block;flex:none;width:9px;height:9px;margin:0 9px 1px 2px;transform:rotate(45deg);border-radius:1px;background:var(--qr-forest)}

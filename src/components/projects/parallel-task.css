@@ -99,8 +99,7 @@ html dialog.qd-note-send.qd-handoff-dialog[data-parallel=edit] .qd-note-agent-me
 .qd-member-recovery button.qd-parallel-action {background:var(--qr-subtle);}
 .qd-member-answer {margin-block:0 6px;max-width:100%;overflow:auto;overflow-wrap:anywhere;}
 .qd-member-follow>summary {font-weight:550;color:var(--qr-ink);}
-.qd-parallel-history>summary {font-weight:550;gap:9px;}
-.qd-parallel-logos {display:inline-flex;gap:4px;align-items:center;}
+.qd-parallel-logos {display:inline-flex;gap:5px;align-items:center;}
 .qd-parallel-history {border-bottom:1px solid var(--qr-hairline);padding-bottom:8px;}
 
 @container (max-width:475px) {
@@ -114,7 +113,7 @@ html dialog.qd-note-send.qd-handoff-dialog[data-parallel=edit] .qd-note-agent-me
   html .qd-note-send[data-parallel=edit]>form>footer button,.qd-parallel-controls .qd-parallel-action {padding-inline:12px;}
 }
 html[data-workbench=desktop] dialog.qps-task-drawer[data-parallel=edit][open] {
-  height:fit-content;max-height:calc(100dvh - 32px);border-radius:22px;
+  height:fit-content;max-height:calc(100dvh - 32px);border-radius:22px;inset:0;margin:auto;
 }
 .qps-task-drawer[data-parallel] .qps-task-location.qd-detail-titlebar {justify-content:flex-start;gap:6px;}
 .qps-task-drawer[data-parallel] .qps-task-location .qd-team-meta {
@@ -149,7 +148,6 @@ html[data-workbench=desktop] dialog.qps-task-drawer[data-parallel=edit][open] {
   .qps-task-drawer-body[data-team-progress] .qd-parallel-progress {display:block;}
   .qd-team-scroll {overflow:visible;}
 }
-html[data-workbench=desktop] dialog.qps-task-drawer[data-parallel=active]:has([data-team-progress]) {height:fit-content;max-height:min(850px,100dvh - 32px);}
 .qps-task-drawer[data-parallel=active] .qps-task-drawer-body[data-team-progress],
 .qps-task-drawer[data-parallel=active] [data-team-progress]>.qd-parallel-progress,
 .qd-parallel-progress>.qd-team-scroll {flex:1 1 auto;}
@@ -163,6 +161,7 @@ html[data-workbench=desktop] dialog.qps-task-drawer[data-parallel=active]:has([d
 .qf-config {min-width:0;}
 .qf-editor {margin-top:12px;padding:6px 12px 8px;border-radius:15px;background:var(--qr-subtle);}
 .qf-editor-bar .qf-spacer {flex:1;}
+html dialog .qd-parallel-edit .qf-switch {display:inline-flex;flex-direction:row;gap:6px;align-items:center;font-weight:600;}
 .qf-switch {position:relative;font-weight:610;font-size:14px;max-width:100%;cursor:pointer;}
 .qf-owner {font-size:12px;color:var(--qr-muted);padding-inline-start:5px;}
 html .qf-switch select:not([multiple]):not([size]) {
@@ -174,7 +173,7 @@ html .qd-parallel .qf-editor textarea {
   margin:0;line-height:1.55;font:inherit;field-sizing:content;resize:none;background:transparent;
   border:0;box-shadow:none;border-radius:6px;color:var(--qr-copy);
 }
-html .qd-parallel .qf-editor textarea:focus {outline:none;}
+html dialog .qd-parallel-edit .qf-editor textarea:focus {outline:none;box-shadow:none;}
 .qf-editor:focus-within {box-shadow:inset 0 0 0 1px var(--qr-note);}
 .qd-parallel .qd-member-record>header {padding:12px 0;}
 .qd-parallel .qd-member-record>header>button {padding:0;min-height:28px;}
@@ -198,109 +197,124 @@ html .qd-parallel .qf-editor textarea:focus {outline:none;}
   .qf-owner svg {display:none;}
   .qf-advice {font-size:12px;}
 }
-/* The setup and the running graph share the same task, even though the
-   existing task drawer and the quick-send dialog have different shells. */
+/* Project and note editors reuse the surrounding white task surface. */
 html dialog:is(.qd-note-send,.qps-task-drawer)[data-parallel=edit] {
   --qf-edge:clamp(18px,4vw,28px);
-  --qf-shell:color-mix(in srgb,var(--qr-copy) 87%,var(--qr-info));
-  --qf-blend:color-mix(in srgb,var(--qf-shell) 78%,var(--qr-ink));
-  --qf-parchment:color-mix(in srgb,var(--qr-cream) 69%,transparent);
-  --qf-thin:color-mix(in srgb,var(--qr-cream) 14%,transparent);
-  background:var(--qf-shell);border:1px solid var(--qf-thin);isolation:isolate;
-  box-shadow:0 26px 86px color-mix(in srgb,var(--qr-ink) 25%,transparent);
-}
-html dialog:is(.qd-note-send,.qps-task-drawer)[data-parallel=edit]::backdrop {
-  background:color-mix(in srgb,var(--qr-ink) 31%,transparent);backdrop-filter:blur(5px);
+  color:var(--qr-copy);background:var(--qr-surface);border:1px solid var(--qr-hairline);
 }
 html dialog:is(.qd-note-send,.qps-task-drawer)[data-parallel=edit] :is(.qd-parallel-title,form>header) {
-  border:0;background:var(--qf-shell);color:var(--qf-parchment);min-height:53px;padding:12px 22px;
+  border:0;background:var(--qr-surface);color:var(--qr-copy);min-height:54px;padding:12px 22px;
 }
 html dialog:is(.qd-note-send,.qps-task-drawer)[data-parallel=edit] :is(.qd-parallel-title,form>header) h2 {
-  color:var(--qf-parchment);font-size:14px;letter-spacing:.03em;font-weight:520;
-}
-html dialog[data-parallel=edit] :is(button.qd-parallel-dismiss,button.qd-mobile-close) {
-  color:var(--qr-surface);background:transparent;border-radius:50%;
-}
-html dialog[data-parallel=edit] :is(button.qd-parallel-dismiss,button.qd-mobile-close):hover:enabled {
-  color:var(--qr-surface);background:var(--qf-thin);
-}
-html dialog:is(.qd-note-send,.qps-task-drawer)[data-parallel=edit] :is(.qd-parallel-scroll,.qd-note-send-scroll) {
-  padding:0 var(--qf-edge) 14px;background:var(--qf-shell);scrollbar-color:var(--qf-thin) transparent;
+  font-size:15px;font-weight:570;
 }
 html dialog:is(.qd-note-send,.qps-task-drawer)[data-parallel=edit] :is(.qd-parallel-subject,.qd-handoff-source) {
-  text-align:center;margin:4px 0 10px;color:var(--qr-surface);gap:8px;
+  text-align:center;margin:4px 0 12px;gap:8px;
 }
 html dialog:is(.qd-note-send,.qps-task-drawer)[data-parallel=edit] :is(.qd-parallel-subject,.qd-handoff-source) :is(span,small) {
-  color:var(--qf-parchment);display:flex;align-items:center;justify-content:center;font-size:12px;gap:6px;
+  color:var(--qr-muted);display:flex;align-items:center;justify-content:center;font-size:13px;gap:6px;
 }
 html dialog:is(.qd-note-send,.qps-task-drawer)[data-parallel=edit] :is(.qd-parallel-subject,.qd-handoff-source) strong {
-  display:block;font-weight:590;font-size:clamp(18px,3vw,23px);line-height:1.4;color:var(--qr-surface);text-wrap:balance;
+  display:block;font-weight:620;font-size:clamp(18px,3vw,22px);line-height:1.4;color:var(--qr-copy);text-wrap:balance;
 }
-html dialog.qd-note-send[data-parallel=edit] .qd-note-send-quote>summary {justify-content:center;color:var(--qr-surface);}
-html dialog.qd-note-send[data-parallel=edit] .qd-note-send-quote>p {color:var(--qr-cream);}
+html dialog.qd-note-send[data-parallel=edit] .qd-note-send-quote>summary {justify-content:center;}
 .qd-parallel-edit {
-  display:block;box-sizing:border-box;container-type:inline-size;flex:none;
+  --qf-edge:0px;
+  display:block;box-sizing:border-box;container-type:inline-size;flex:none;width:100%;margin:0;
+}
+html dialog[data-parallel=edit] .qd-parallel-edit {
+  --qf-edge:clamp(18px,4vw,28px);
   width:calc(100% + 2 * var(--qf-edge));margin-inline:calc(-1 * var(--qf-edge));
 }
 .qd-parallel-edit .qf-config {margin-inline:var(--qf-edge);}
 .qf-speak {position:absolute;clip-path:inset(50%);width:1px;height:1px;overflow:hidden;white-space:nowrap;}
 html dialog[data-parallel=edit] :is(.qd-parallel-scroll,.qd-note-send-scroll) {
   display:flex;align-content:flex-start;justify-content:center;flex-flow:row wrap;gap:0 20px;
+  padding:0 var(--qf-edge) 14px;background:var(--qr-surface);
 }
 html dialog[data-parallel=edit] :is(.qd-parallel-scroll,.qd-note-send-scroll)>:not(details,.qd-parallel-edit),
 html dialog[data-parallel=edit] :is(.qd-parallel-scroll,.qd-note-send-scroll)>details[open] {flex:0 0 100%;min-width:0;}
 html dialog[data-parallel=edit] :is(.qd-parallel-scroll,.qd-note-send-scroll)>details:not([open]) {
   flex:0 1 auto;width:auto;max-width:100%;
 }
-html dialog[data-parallel=edit] .qf-routing-summary>summary {cursor:pointer;}
-html dialog[data-parallel=edit] .qd-parallel-context>summary:focus-visible {outline:2px solid var(--qr-cream);outline-offset:3px;}
-html dialog.qd-handoff-dialog[data-parallel=edit] button.qd-mobile-close[data-qd-dismiss] svg {color:var(--qr-surface);}
-html dialog[data-parallel=edit] .qf-stage button.qf-agent:focus-visible {outline:none;}
-html dialog[data-parallel=edit] .qf-stage button.qf-agent:focus-visible .qf-lens {outline:2px solid var(--qr-cream);outline-offset:6px;}
-.qd-parallel-edit .qf-stage {
-  width:100%;
-  border-radius:0;box-shadow:none;
-  background:radial-gradient(ellipse 36% 60% at 50% 31%,color-mix(in srgb,var(--qr-warning) 22%,transparent),transparent 86%);
-}
-.qd-parallel-edit .qf-corner {inset-block-start:23px;left:var(--qf-edge);}
-.qd-parallel-edit .qf-detail {left:auto;right:var(--qf-edge);}
+/* The focus ring follows the draggable lens, including inside the note dialog. */
+html dialog .qd-parallel-edit .qf-stage button.qf-agent:focus-visible {outline:none!important;}
+.qd-parallel-edit .qf-stage button.qf-agent:focus-visible .qf-lens {outline:2px solid var(--qr-accent);outline-offset:5px;}
 .qd-parallel-edit .qf-advice {
-  padding:12px 0 9px;color:var(--qf-parchment);font-size:13px;justify-content:center;text-align:center;
+  padding:4px 0 10px;color:var(--qr-muted);font-size:13px;justify-content:center;text-align:center;
 }
-.qd-parallel-edit .qf-editor {color:var(--qr-copy);background:var(--qr-paper);}
+.qd-parallel-edit .qf-editor {margin-top:4px;color:var(--qr-copy);background:var(--qr-paper);}
 html dialog:is(.qd-note-send,.qps-task-drawer)[data-parallel=edit] :is(.qd-parallel-context,.qf-routing,.qd-note-send-options) {
   display:block;margin:0;border:0;padding:0;background:none;
 }
 html dialog:is(.qd-note-send,.qps-task-drawer)[data-parallel=edit] :is(.qd-parallel-context,.qf-routing,.qd-note-send-options)>summary {
-  color:var(--qf-parchment);font-size:13px;display:flex;gap:7px;align-items:center;justify-content:center;
+  color:var(--qr-muted);font-size:13px;display:flex;gap:7px;align-items:center;justify-content:center;
   padding:6px 0;cursor:pointer;list-style:none;font-weight:450;
 }
-html dialog[data-parallel=edit] .qd-parallel-context>p {color:var(--qr-cream);margin:6px 0;text-align:center;}
+html dialog[data-parallel=edit] .qd-parallel-context>p {color:var(--qr-muted);margin:6px 0;text-align:center;font-size:13px;}
 html dialog[data-parallel=edit] details>summary::-webkit-details-marker {display:none;}
-html dialog[data-parallel=edit] .qd-parallel-edit [role=alert],
-html dialog[data-parallel=edit] :is(.qd-handoff-error,.qd-method-hint,.qd-parallel-controls [role=alert]) {
-  color:var(--qr-apricot);
-}
 html dialog.qd-note-send[data-parallel=edit] :is(.qf-routing,.qd-note-send-options,.qd-send-pictures,.qd-note-share-image)[open],
 html dialog.qd-note-send[data-parallel=edit] :is(.qd-send-pictures,.qd-note-share-image) {
   background:var(--qr-paper);border-radius:15px;color:var(--qr-copy);padding:10px 15px;margin-top:10px;
 }
-html dialog.qd-note-send[data-parallel=edit] :is(.qf-routing,.qd-note-send-options)[open]>summary {color:var(--qr-copy);}
 html dialog.qd-note-send[data-parallel=edit] .qd-note-send-options>summary::before {display:none;}
-html dialog.qd-note-send[data-parallel=edit] :is(.qf-routing,.qd-note-send-options)[open] .qd-method-hint {color:var(--qr-note);}
 html dialog:is(.qd-note-send,.qps-task-drawer)[data-parallel=edit] :is(.qd-parallel-controls,form>footer) {
-  background:transparent;border-top:1px solid var(--qf-thin);padding-block:15px;
+  background:var(--qr-surface);border-top:1px solid var(--qr-hairline);padding-block:15px;
 }
-html dialog:is(.qd-note-send,.qps-task-drawer)[data-parallel=edit] :is(.qd-parallel-controls,form>footer) :is(.qd-btn.primary,.qr-primary-action) {
-  background:var(--qr-cream);color:var(--qr-copy);border:0;font-weight:620;
+html dialog[data-parallel=edit] :is(button,summary):focus-visible {outline:2px solid var(--qr-accent);outline-offset:2px;}
+.qd-parallel-progress .qf-advice {padding-block:6px 9px;}
+.qd-parallel-progress .qf-advice>span {display:inline-flex;align-items:center;gap:7px;min-width:0;}
+.qd-parallel-progress .qf-advice svg {color:var(--qr-info);flex:none;}
+.qd-team-scroll .qd-team-references {margin-block-start:9px;border-top:1px solid var(--qr-hairline);}
+.qd-team-milestones {margin-block:9px 16px;border-top:1px solid var(--qr-hairline);padding-top:15px;}
+.qd-team-milestones header,.qd-team-milestones button {display:flex;align-items:center;justify-content:space-between;gap:5px;}
+.qd-team-milestones header {min-height:29px;}
+.qd-team-milestones h3 {font-size:15px;font-weight:620;}
+.qd-team-milestones button {font-size:13px;color:var(--qr-muted);padding-block:5px;}
+.qd-team-milestones button:hover {color:var(--qr-ink);}
+.qd-team-milestones button[aria-expanded=true]>svg {transform:rotate(180deg);}
+.qd-team-milestones ol {list-style:none;margin:7px 0 0;padding:0;}
+.qd-team-milestones li {
+  display:grid;grid-template-columns:72px 22px minmax(0,1fr);align-items:center;gap:11px;
+  color:var(--qr-muted);font-size:13px;position:relative;min-height:40px;padding:6px 0;
 }
-html dialog:is(.qd-note-send,.qps-task-drawer)[data-parallel=edit] :is(.qd-parallel-controls,form>footer) :is(.qd-btn.ghost,.qd-parallel-action) {
-  color:var(--qf-parchment);background:transparent;
+.qd-team-milestones li time {font-size:12px;font-variant-numeric:tabular-nums;}
+.qd-team-milestones li>span {width:22px;height:22px;display:grid;place-items:center;border-radius:50%;background:var(--qr-subtle);position:relative;}
+.qd-team-milestones li:not(:last-child)>span::before {
+  content:"";position:absolute;top:100%;height:18px;width:1px;background:var(--qr-hairline);
 }
-html dialog:is(.qd-note-send,.qps-task-drawer)[data-parallel=edit] :is(.qd-parallel-controls,form>footer) :is(.qd-btn.primary,.qr-primary-action):enabled:hover {background:var(--qr-surface);}
-html dialog[data-parallel=edit] :is(button,summary):focus-visible {outline:2px solid var(--qr-apricot);outline-offset:2px;}
-html dialog[data-parallel=edit] .qf-editor :is(button,summary):focus-visible {outline-color:var(--qr-ink);}
-
+.qd-team-milestones li[data-kind=reply]>span {background:color-mix(in srgb,var(--qr-forest) 10%,var(--qr-surface));color:var(--qr-success);}
+.qd-team-milestones li:is([data-kind=transfer],[data-kind=merge])>span {background:var(--qr-cream);color:var(--qr-copper);}
+.qd-team-milestones li>div {display:flex;align-items:center;gap:8px;min-width:0;}
+.qd-team-milestones li strong {font-weight:540;color:var(--qr-copy);flex:none;max-width:100%;}
+.qd-team-milestones li>div span {white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
+@container(max-width:465px) {
+  .qd-team-milestones li {grid-template-columns:55px 22px minmax(0,1fr);gap:7px;}
+  .qd-team-milestones li time {font-size:11px;}
+  .qd-team-milestones li>div {display:grid;gap:1px;}
+  .qd-team-milestones li>div span {font-size:12px;}
+  .qd-team-milestones li:not(:last-child)>span::before {display:none;}
+}
+.qd-parallel-history>summary {display:flex;flex-wrap:wrap;gap:10px;color:var(--qr-copy);padding-block:12px;font-weight:550;}
+.qd-parallel-history>summary>svg {margin-left:auto;color:var(--qr-muted);}
+.qd-parallel-history>summary:hover .qf-returned {color:var(--qr-ink);}
+.qf-receipt {display:flex;align-items:center;width:68px;height:30px;gap:0;flex:none;margin-left:-5px;}
+.qf-receipt>svg {flex:none;}
+.qf-returned {color:var(--qr-muted);font-size:13px;font-weight:460;}
+.qps-task-drawer-body>[data-team-section=result] + .qd-parallel-progress {margin:0;}
+[data-team-section=result] + .qd-parallel-progress .qd-parallel-history {
+  padding-bottom:0;border-top:1px solid var(--qr-hairline);border-bottom:0;
+}
+[data-team-section=result] .qps-activity>li {position:relative;display:block;padding:0 0 18px;}
+[data-team-section=result] .qps-event-avatar {position:absolute;left:0;top:1px;}
+[data-team-section=result] .qps-event-main>header {font-size:14px;padding-left:36px;min-height:28px;margin-bottom:13px;}
+[data-team-section=result] .qps-result-label {font-size:13px;color:var(--qr-muted);}
+[data-team-section=result] .qps-event-text {color:var(--qr-copy);line-height:1.8;}
+[data-team-section=history] {margin-top:20px;border-top:1px solid var(--qr-hairline);padding-top:20px;}
+@container(max-width:490px) {
+  .qd-parallel-history>summary {gap:6px;}
+  .qf-returned {order:2;flex:1 0 100%;font-size:12px;}
+}
 .qf-transfer-receipt {
   display:flex; align-items:center; gap:7px; margin:4px var(--qr-panel-inset) 10px;
   color:var(--qr-muted); line-height:1.55; font-size:13px; overflow-wrap:anywhere;

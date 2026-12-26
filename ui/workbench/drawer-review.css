@@ -32,7 +32,9 @@
 .qr-library-rail .qd-product-settings{anchor-name:--qd-account-trigger}
 .qd-product-shell .qr-library-rail .qd-product-avatar{width:33px;height:33px;border-radius:50%;background:#f6ebdb;color:#724c2b;font-size:13px;font-weight:600}
 .qr-library-rail .qd-rail-activity{display:flex;align-items:center;padding:4px;border:0;font-size:10px;gap:5px}
-.qr-library-rail .qd-rail-run{max-width:45px}
+.qr-library-rail .qd-rail-run{width:45px;max-width:100%;grid-template-columns:minmax(0,1fr)}
+.qr-library-rail .qd-rail-run .qd-active-amount{max-width:100%;overflow:hidden;text-overflow:ellipsis}
+.qr-library-rail .qd-rail-run-heading,.qr-library-rail .qd-rail-more{white-space:nowrap}
 .qr-library-rail .qd-rail-run-heading{justify-content:center;font-size:10px;gap:2px}
 .qr-library-rail :is(.qd-rail-run-heading svg,.qd-rail-run-identity b,.qd-rail-run-task){display:none}
 .qr-library-rail .qd-rail-run-identity{justify-content:center}

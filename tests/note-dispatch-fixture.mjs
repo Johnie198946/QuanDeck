@@ -47,6 +47,10 @@ export async function installNoteBridge(page,{withProject=true,profileKind,proje
         Object.assign(record,{status:event.status,stoppedConfirmed:event.stoppedConfirmed});
         window.noteDispatchEmit(event);
       }
+      if(parallel)window.reportStep=async(index,step)=>{
+        emit(records[index],{status:'running',step});
+        await window.noteDispatchRuntime.flushRuntime();
+      };
       if(parallel)window.requestPermission=async index=>{
         const run=records[index];
         emit(run,{status:'waiting_permission',request:{kind:'permission',id:'p',token:'token-'+index,

@@ -209,22 +209,19 @@ function ActivityReplyBody({ text: raw }: { text: string }) {
     urlTransform={safeResourceUrl}>{markdown}</ReactMarkdown></div>;
 }
 
-function ActivityList({snapshot,branch,events,prefix,openReport,cover,onMark,stream}:{
-  stream:ReturnType<typeof useTaskStream>;
+function ActivityList({snapshot,branch,events,prefix,openReport,cover,onMark,stream,part}:{
+  stream:ReturnType<typeof useTaskStream>;part?:'result'|'history';
   snapshot:Snapshot;branch:ProjectBranch;events:TaskActivity[];prefix:string;openReport:(id:string)=>void;cover?:string;onMark:(id:string)=>void
 }) {
   const {api,refreshProjects}=useWorkdeck();
   const [busy,setBusy]=useState<string>(),[feedback,setFeedback]=useState('');
   const lock=useRef(false);
-  const {running}=stream;
+  const running=!part && stream.running;
   const [showPast,setShowPast]=useState(false);
   const feed=useRef<HTMLDivElement>(null);
-  const delivered=branch.task.parallel?.merge && currentRelayReply(snapshot,branch.taskId);
-  const finalEvent=delivered && events.find(event=>event.replySource?.sessionId===delivered.session.id && event.replySource.roundId===delivered.round.id);
-  const visibleEvents=finalEvent && !showPast ? [finalEvent] : events;
   useLayoutEffect(()=>{
     const content=feed.current, panel=content?.parentElement;
-    if (!content || !panel || finalEvent) return;
+    if (!content || !panel || part) return;
     let previousEnd = panel.scrollHeight - panel.clientHeight;
     panel.scrollTop = previousEnd;
     const observer = new ResizeObserver(() => {
@@ -236,7 +233,7 @@ function ActivityList({snapshot,branch,events,prefix,openReport,cover,onMark,str
     observer.observe(content);
     observer.observe(panel);
     return () => observer.disconnect();
-  },[finalEvent?.id]);
+  },[part]);
   async function retry(inputId:string) {
     if(lock.current)return;
     lock.current=true;setBusy(inputId);setFeedback('');
@@ -249,12 +246,12 @@ function ActivityList({snapshot,branch,events,prefix,openReport,cover,onMark,str
   async function download(file:NonNullable<TaskActivity['files']>[number]){
     try{await downloadOutputFile(snapshot.project.id,file);}catch(error){setFeedback(error instanceof Error?error.message:'附件暂时无法下载。');}
   }
-  return <div ref={feed}>
+  return <div ref={feed} data-team-section={part}>
     {feedback&&<p role="status">{feedback}</p>}
-    {!!events.length && (running||finalEvent) && <button type="button" className="qps-previous" aria-expanded={showPast} onClick={()=>setShowPast(open=>!open)}>
-      <Icon name={showPast?'chevron-down':'chevron-right'} size={13}/>{finalEvent?(showPast?'收起过程':'查看过程'):'任务记录 · '+events.length}
+    {!!events.length && running && <button type="button" className="qps-previous" aria-expanded={showPast} onClick={()=>setShowPast(open=>!open)}>
+      <Icon name={showPast?'chevron-down':'chevron-right'} size={13}/>任务记录 · {events.length}
     </button>}
-    {events.length ? (!running || showPast) && <ol className="qps-activity" aria-label="任务操作与结果">{visibleEvents.map(event=>{
+    {events.length ? (!running || showPast) && <ol className="qps-activity" aria-label={part==='history'?'此前的任务记录':'任务操作与结果'}>{events.map(event=>{
       const agent=snapshot.agents.find(item=>item.id===event.agentId);
       const name=event.actor==='user'?'我':event.actor==='agent'?agent?.name || event.tool || event.agentId || 'AI':'系统';
       const files=event.files??[];
@@ -271,7 +268,9 @@ function ActivityList({snapshot,branch,events,prefix,openReport,cover,onMark,str
         <span className="qps-event-avatar" aria-hidden="true" data-actor={event.actor}>{event.actor==='agent'&&agent
           ? <AgentLogo agent={agent} tool={event.tool} size={26}/>
           : event.actor==='user'?'我':<Icon name={event.actor==='agent'?'flask':'clock'} size={14}/>}</span>
-        <div className="qps-event-main"><header><strong>{name}</strong><span className="qps-event-tag" data-kind={event.kind} title={event.title}><Icon name={icon} size={12}/>{label}</span>
+        <div className="qps-event-main"><header><strong>{name}</strong>{part==='result' ?
+          <span className="qps-result-label">汇总结果</span> :
+          <span className="qps-event-tag" data-kind={event.kind} title={event.title}><Icon name={icon} size={12}/>{label}</span>}
           {event.at&&<time dateTime={event.at}>{formatInboxTime(event.at)||event.at}</time>}</header>
           {showDetail && <p className="qps-event-detail">{event.title}</p>}
           <div className="qps-event-content">
@@ -560,6 +559,13 @@ export function ProjectSpaceTaskDrawer({ snapshot, branch, run, onClose,cover,no
   const scope=taskKey(task.id,item?.id);
   const activity=useMemo(()=>projectSpaceTaskActivity(snapshot,task.id,item?.id),[snapshot,task.id,item?.id]);
   const {events,ask}=useTaskQuestions(JSON.stringify([snapshot.project.id,branch.key]),activity);
+  // Promote only the exact current public reply. Keep the original event
+  // renderer and identities for annotations, resources and earlier rounds.
+  const finalEvent=teamResult && events.find(event=>event.replySource?.sessionId===teamResult.session.id &&
+    event.replySource.roundId===teamResult.round.id);
+  const renderActivity=(rows:TaskActivity[],part?:'result'|'history')=><ActivityList stream={stream}
+    key={branch.key} snapshot={snapshot} branch={branch} events={rows} prefix={prefix} onMark={setMarkedEvent}
+    openReport={openReport} cover={cover} part={part}/>;
 
   const [markedEvent,setMarkedEvent]=useState<string>();
   const replySource = (activity.find(event=>event.id===markedEvent && event.replySource) ?? activity.filter(event=>event.replySource).at(-1))?.replySource;
@@ -706,9 +712,12 @@ export function ProjectSpaceTaskDrawer({ snapshot, branch, run, onClose,cover,no
     </div>
     <div key={active} className="qps-task-drawer-body" data-team-progress={!!pendingTeam && active===0 || undefined} id={title+'-panel'} role="tabpanel" tabIndex={0} aria-label={tabs.length===1?labels[active]:undefined} aria-labelledby={tabs.length>1?title+'-tab-'+active:undefined}>
       {active===3 && management}
-      {(!pendingTeam || active!==0) && recordActions}
-      {active===0 && team && <ParallelTaskPanel snapshot={snapshot} task={task} related={pendingTeam && recordActions} renderReply={text=><ActivityReplyBody text={text}/>}/>}
-      {active===0 && !pendingTeam && <ActivityList stream={stream} key={branch.key} snapshot={snapshot} branch={branch} events={events} prefix={prefix} onMark={setMarkedEvent} openReport={openReport} cover={cover}/>}
+      {(active!==0 || !pendingTeam && !finalEvent) && recordActions}
+      {active===0 && finalEvent && renderActivity([finalEvent],'result')}
+      {active===0 && team && <ParallelTaskPanel snapshot={snapshot} task={task}
+        history={finalEvent && events.length>1 ? renderActivity(events.filter(event=>event!==finalEvent),'history') : undefined}
+        related={(pendingTeam || finalEvent) && recordActions} renderReply={text=><ActivityReplyBody text={text}/>}/>}
+      {active===0 && !pendingTeam && !finalEvent && renderActivity(events)}
       {active===1 && <ProjectSpaceTaskReport branch={branch} reportId={reportId} select={setReportId} expanded={expanded} toggle={recordModal ? ()=>setWideRecord(wide=>!wide) : sizing.max>sizing.defaultWidth ? ()=>sizing.setWidth(expanded?sizing.defaultWidth:sizing.max) : undefined} openRecord={openRecord}/>}
       {active===2 && <article className="qps-report qps-criteria-report" aria-label="任务验收标准">
         <div className="qps-report-body">

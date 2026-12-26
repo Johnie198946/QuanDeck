@@ -1,6 +1,7 @@
 import { StreamingResponse } from '../../src/components/ui/ai/StreamingResponse';
 import { useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { AgentLogo } from '../../src/components/ui/AgentLogo';
+import {FlowDrop,FlowStrand} from '../../src/components/projects/FlowArt';
 import { InlineAiStatus } from '../../src/components/ui/ai/InlineAiStatus';
 import { ProgressIndicator } from '../../src/components/journal/RunProgress';
 import { Icon } from '../../src/components/ui/Icon';
@@ -36,21 +37,32 @@ export function ProjectSpaceTaskStream({branch,stream}:{branch:ProjectBranch;str
   const agent=snapshot.agents.find(a=>a.id===(session?.agentId || branch.node.agentId));
   const tool=session?.runtime?.connection?.tool;
   const name=agent?.name || (tool==='codex'?'Codex':branch.row.agent) || 'Agent';
-  const identity=agent ?? (tool==='codex' ? {id:'codex',name,color:'#141414'} : undefined);
+  const identity=agent ?? (tool==='codex' ? {id:'codex',name,color:'var(--qr-copy)'} : undefined);
   const stage=progress?.stage || steps.at(-1)?.label;
   const earlier=steps.filter((step,i)=>i<steps.length-1 || !stage || !step.label.startsWith(stage));
   return <section className="qps-stream" aria-label="本轮执行">
     <header>
-      {identity ? <AgentLogo agent={identity} tool={tool} size={26}/> : <Icon name="flask" size={20}/>}
-      <strong>{name}</strong>
-      <InlineAiStatus state={text?'writing':steps.length?'analyzing':'thinking'} label={text?'正在回复':progress?.label || stream.label}/>
+      <span className="qps-stream-route" aria-hidden="true">
+        <svg width="128" height="56">
+          <FlowStrand from={{x:24,y:28}} to={{x:104,y:28}} vertical={false} index={0}
+            state="running" eventKey={steps.at(-1)?.id}/>
+        </svg>
+        <span className="qps-stream-source"><FlowDrop/></span>
+        <span className="qps-stream-agent">{identity ? <AgentLogo agent={identity} tool={tool} size={23}/> : <Icon name="flask" size={19}/>}</span>
+      </span>
+      <div className="qps-stream-phase">
+        <div><strong>{name}</strong>
+          <InlineAiStatus state={text?'writing':steps.length?'analyzing':'thinking'} label={text?'正在回复':progress?.label || stream.label}/>
+        </div>
+        {stage && <p className="qps-stream-stage" aria-live="polite">{stage}</p>}
+      </div>
       {progress?.amount && <small>{progress.amount}</small>}
     </header>
-    {progress && <ProgressIndicator progress={{...progress,stage:''}} agentName={name} color="var(--qs-blue,#0969c7)" compact/>}
-    {stage && <p className="qps-stream-stage" aria-live="polite">{stage}</p>}
+    {progress && <ProgressIndicator progress={{...progress,stage:''}} agentName={name} color="var(--qr-info)" compact/>}
     {earlier.length>0 && <details>
       <summary><Icon name="chevron-right" size={13}/>此前的步骤 · {earlier.length}</summary>
       <ol aria-label="本轮执行事件">{earlier.map(step=><li key={step.id}>
+        <i aria-hidden="true"/>
         <time dateTime={step.at}>{Number.isFinite(Date.parse(step.at)) ? clock.format(new Date(step.at)) : ''}</time>
         <span>{step.label}</span>
       </li>)}</ol>

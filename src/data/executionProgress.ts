@@ -15,7 +15,7 @@ export interface ExecutionProgress {
 export function executionStage(value?: string | null) {
   const text = (value ?? '').replace(/\s+/g, ' ').trim();
   if (!text) return '';
-  if (/^(?:\/?(?:usr\/)?(?:bin\/)?(?:zsh|bash|sh)\b|(?:python\d*|node|npm|pnpm|npx|curl|git|rg|cat|ls|sed|exec_command|functions[./]|mcp__|mcp[./])\b)|^\/(?:bin|usr|tmp|private|Users)\//i.test(text)) return '正在运行任务工具';
+  if (/\b(?:mcp__|functions[./]|exec_command\b)|^(?:\/?(?:usr\/)?(?:bin\/)?(?:zsh|bash|sh)\b|(?:python\d*|node|npm|pnpm|npx|curl|git|rg|cat|ls|sed|mcp[./])\b)|^\/(?:bin|usr|tmp|private|Users)\//i.test(text)) return '正在运行任务工具';
   return text.length > 70 ? `${text.slice(0, 70)}…` : text;
 }
 

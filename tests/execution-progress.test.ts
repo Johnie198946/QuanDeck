@@ -41,6 +41,7 @@ assert.equal(executionProgress('running', null, 0)!.value, 0, 'zero is real sour
 assert.equal(executionProgress('running', null, 68.5)!.value, 68.5);
 assert.equal(executionStage("/bin/zsh -lc 'python3 /tmp/verify_thailand_guide.py'"), '正在运行任务工具');
 assert.equal(executionStage('npm test'), '正在运行任务工具');
+assert.equal(executionStage('调用 mcp__local__quote'), '正在运行任务工具');
 assert.equal(executionStage('正在核对酒店照片'), '正在核对酒店照片');
 run.step = { label: '/bin/zsh -lc command' };
 assert.equal(sessionProgress(run)!.stage, '正在运行任务工具');

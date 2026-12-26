@@ -29,7 +29,7 @@ export function RunningRailActivity({projects,onOpen,onOpenTask}:{projects:Snaps
       </span>
       <span className="qd-rail-run-task">{entry.title}</span>
       <ActiveProgress name={entry.title} value={progress?.value} total={progress?.total}
-        text={progress?.mode==='steps' ? progress.value+'/'+progress.total+' 步' : progress?.mode==='unknown' ? progress.stage : undefined}/>
+        text={progress?.mode==='steps' ? progress.value+'/'+progress.total+' 步' : progress?.mode==='unknown' ? '执行中' : undefined}/>
     </button>)}
     {running.length>2 && <button type="button" onClick={onOpen} className="qd-rail-more">另有 {running.length-2} 项</button>}
   </div>;

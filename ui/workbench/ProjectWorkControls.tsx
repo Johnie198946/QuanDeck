@@ -1,4 +1,5 @@
 import {useId,useRef} from 'react';
+import {FlowTrace} from '../../src/components/projects/FlowArt';
 import {Icon} from '../../src/components/ui/Icon';
 import {TaskPriorityPill} from '../../src/components/ui/TaskPriorityPill';
 import {canPlanOwner} from '../../src/data/subprojects';
@@ -61,7 +62,7 @@ export function WorkMenu({item,actions,status=false}:ItemProps&{status?:boolean}
     const change=moveTo(item,state);
     return change.type!=='unchanged'&&change.type!=='details';
   });
-  const label=item.needsMe&&item.handoff.needsMe?item.handoff.label:card.state==='blocked'?'受阻':item.step.status;
+  const label=item.needsMe&&item.handoff.needsMe?item.handoff.label:card.state==='blocked'?'受阻':card.parallelPhase || item.step.status;
   return <>
     <button type="button" popoverTarget={menu} aria-label={(status?'任务状态 '+label+' · ':'任务操作 · ')+card.title}
       title={status?label:'任务操作'} className={status?'qpw-status':'qpw-more'} disabled={actions.busy===item.key}>
@@ -87,10 +88,13 @@ export function WorkMenu({item,actions,status=false}:ItemProps&{status?:boolean}
 
 export function WorkTitle({item,actions,details,board=false}:ItemProps&{details?:string;board?:boolean}){
   const {card}=item;
-  const description=[item.step.status,item.owner,card.priority,card.project,card.subproject,item.due].filter(Boolean).join('，');
+  const replies=card.parallelReceipts;
+  const received=replies && '已回复 '+replies.filter(Boolean).length+' / '+replies.length;
+  const description=[card.parallelPhase||item.step.status,received,item.owner,card.priority,card.project,card.subproject,item.due].filter(Boolean).join('，');
   return <button className={board?'qpw-card-title':'qpw-title'} type="button" data-open-work data-home-card={card.key}
     aria-label={'查看任务 '+card.title} aria-description={description} title={card.title} aria-haspopup="dialog" onClick={()=>actions.open(item)}>
     <strong>{item.plan.milestone&&<i className="qpw-diamond" title="里程碑" aria-label="里程碑"/>}{card.title}</strong>
+    {replies && <span className="qpw-receipts"><FlowTrace receipts={replies}/>{received}</span>}
     {details&&<small title={details}>{details}</small>}
   </button>;
 }

@@ -39,6 +39,8 @@ export interface BoardCard {
   project: string; subproject?:string; title: string; state: BoardState; owners: BoardOwner[]; ownerName: string; agentIds?:string[];
   queryLabel?: '回复待确认' | '已完成';
   parallelLabel?:string;
+  parallelReceipts?:boolean[];
+  parallelPhase?:string;
   at: string; due?: string; priority?: TaskPriority; reason?: string; progress: ScheduleProgress[];
   schedule?: AgendaEntry[];
   noteResult?: { at:string; text:string };
@@ -65,6 +67,8 @@ export function needsHandoff(card: BoardCard) {
 
 interface BoardSignal {
   state: BoardState;
+  parallelReceipts?:boolean[];
+  parallelPhase?:string;
   reason?: string;
   attention?: ProductAttention;
 }
@@ -80,7 +84,7 @@ function executionLane(snapshot: Snapshot, node: ProjectRegisterNode): BoardSign
     if(attention?.kind==='permission'||attention?.kind==='question')
       return {state:'blocked',reason:attention.label,attention};
     const relay=relayTaskProgress(snapshot,node.taskId);
-    if(relay)return {state:relay.state==='parallel_blocked'?'blocked':'running',reason:relay.label};
+    if(relay)return {state:relay.state==='parallel_blocked'?'blocked':'running',reason:relay.label,parallelReceipts:relay.receipts,parallelPhase:relay.phase};
   }
   if (attention?.kind === 'partial') return {state:'blocked', reason:attention.label, attention};
   if (attention?.kind === 'review') return {state:'review', reason:attention.label, attention};
@@ -229,6 +233,7 @@ export function homeBoardCards(projects: Snapshot[], notes: KnowledgeNote[], leg
       const at = [task.createdAt, task.completion?.at, task.manualClosure?.at, node.query?.confirmedAt ?? node.query?.at, progress.at(-1)?.at, results[0]?.at].filter((s): s is string => !!s).sort().at(-1)!;
       const planning=planningTask(snapshot,task.id);
       cards.push({key:node.key,projectId,project,subproject:taskScope(snapshot,task).subprojectName,taskId:task.id,title:taskDisplayTitle(task, results.map(result=>result.title)),queryLabel:node.query?.label,
+        ...(signals[0].parallelReceipts && {parallelReceipts:signals[0].parallelReceipts,parallelPhase:signals[0].parallelPhase}),
         ...(task.parallel && !task.manualClosure && !task.completion && (!task.parallel.merge || reason==='结果已生成' || node.query) &&
           {parallelLabel:node.query ? (node.query.confirmed?'已完成':'结果已生成'):reason}),state,owners:[...owners],ownerName,agentIds:[...agentIds],at,
         due:planning.end ?? task.due?.date,priority:planning.priority,reason,attention,attentionOwner,

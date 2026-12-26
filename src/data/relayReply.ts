@@ -45,7 +45,8 @@ export function relayTaskProgress(snapshot:Snapshot,taskId:string) {
   if(task.parallel && !task.parallel.merge) {
     const view=parallelView(snapshot,task);
     if (view) return {state:(view.label==='正在整理结果'||view.label==='并行执行中')?'running' as const:'parallel_blocked' as const,
-      label:view.label+' · '+view.sources.length+'/'+view.rows.length};
+      label:view.label+' · '+view.sources.length+'/'+view.rows.length,
+      receipts:view.rows.map(row=>!!row.source),phase:view.label};
   }
   if(!task.parallel && !evidence?.length)return;
   const execution=task.sessionIds.map(id=>snapshot.sessions[id]).filter(session=>session &&

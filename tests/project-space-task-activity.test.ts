@@ -5,7 +5,7 @@ import type { RuntimeDriver, RuntimeEvent, RuntimeRunInput } from '../src/data/r
 import { projectSpaceTaskActivity, submissionInputId, taskInputDeliveryState } from '../src/data/projections/projectSpaceTaskActivity';
 import { projectSpaceLiveEvents } from '../ui/workbench/projectSpaceLiveEvents';
 import { buildProjectBranches } from '../src/data/projections/projectBranches';
-import { appendTaskReplyPreview, taskExecutionStream } from '../src/data/projections/taskExecutionStream';
+import { appendTaskReplyPreview, currentSessionProgress, taskExecutionStream } from '../src/data/projections/taskExecutionStream';
 import { createEmptySnapshot } from '../src/data/projectStorage';
 import { applyCollaboration } from '../src/data/collaboration';
 import { isCurrentPublishedOutput } from '../src/data/resultPresentation';
@@ -165,6 +165,7 @@ for(const pendingDelivery of [false,true]){
   const branch=buildProjectBranches(live).find(b=>b.taskId===task && b.itemId===child)!;
   const result=taskExecutionStream(branch);
   assert.equal(result.runId,'run-1');
+  assert.equal(currentSessionProgress(current).stage,'核对去车站的路线');
   assert.deepEqual(result.steps.map(step=>step.label),['核对去车站的路线','已收到位置\n已完成 · 核对地点'],
     'the execution panel keeps milestones, without duplicating saved replies');
   const delta={projectId:project,taskId:task,itemId:child,runId:'run-1',messageId:'upcoming',delta:'正在'};
@@ -184,7 +185,10 @@ for(const pendingDelivery of [false,true]){
   assert.equal(appendTaskReplyPreview(masked,{...answer,delta:'-tail 后续'},branch)?.text,'Bearer [已隐藏] 后续');
   const resumed=structuredClone(branch), resumedSession=resumed.row.session!;
   resumedSession.runtime!.progressTurnStartedAt='2026-10-01T12:00:00Z';
+  resumedSession.step={label:''};
+  assert.equal(currentSessionProgress(resumedSession).stage,'','previous turn updates are not current');
   resumedSession.step={label:'mcp__private__browser'};
+  assert.equal(currentSessionProgress(resumedSession).stage,'正在运行任务工具');
   assert.deepEqual(taskExecutionStream(resumed).steps.map(step=>step.label),['正在运行任务工具']);
   Reflect.deleteProperty(resumedSession.runtime!,'context');
   delete resumedSession.runtime!.progressTurnStartedAt;

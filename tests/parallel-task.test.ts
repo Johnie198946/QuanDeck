@@ -29,6 +29,11 @@ async function full() {
   assert.equal((await api.dispatchProjectTask(projectId,taskId,'codex')).ok,false);
   assert.equal((await send(start)).ok,false);
   driver.reply(1,'容量报告：可接待四十人');
+  await api.flushRuntime();
+  const partial=await read();
+  assert.deepEqual(relayTaskProgress(partial,taskId)?.receipts,[false,true],'keep original assignment order when the second reply arrives first');
+  const card=homeBoardCards([partial],[],new Map(),Date.now()).find(row=>row.taskId===taskId);
+  assert.deepEqual(card?.parallelReceipts,[false,true]);
   assert.equal((await merge(true)).ok,false);
   driver.reply(0,'预算报告：两千元');
   const ready=await view(), draft=await read();
@@ -36,6 +41,7 @@ async function full() {
   assert.equal(ready.label,'正在整理结果');
   assert.equal(buildProjectBranches(draft).find(row=>row.taskId===taskId)?.status,'正在整理结果');
   assert.match(relayTaskProgress(draft,taskId)!.label,/正在整理结果/);
+  assert.deepEqual(relayTaskProgress(draft,taskId)!.receipts,[true,true]);
   assert(!currentRelayReply(draft,taskId));
   assert.doesNotMatch(JSON.stringify(projectDispatchRecords(draft,taskId)),/容量报告|预算报告/);
   assert.equal(Object.keys(draft.tasks).length,1);

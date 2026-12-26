@@ -10,6 +10,39 @@ const button=(parent,name)=>parent.getByRole('button',{name,exact:true});
 const goal='调研会场的交通条件，评估活动预算，核对场地容量，汇总成一份建议';
 const noteTitle='活动筹备',secret='不要发送这里的私人联系方式。';
 const projectName='六月分享会';
+// The same flow is used on three different surfaces. Check actual painted
+// positions to catch a light-on-light label or a logo detached from its route.
+async function checkFlow(parent,editable=false){
+  const stage=parent.locator('.qf-stage');
+  await stage.waitFor();
+  await stage.evaluate(el=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));
+  const issues=await stage.evaluate((el,editable)=>{
+    const errors=[];
+    if(getComputedStyle(el).backgroundColor!=='rgb(255, 255, 255)')errors.push('background');
+    const rect=el.getBoundingClientRect();
+    const rails=el.querySelectorAll('.qf-rail');
+    const luminance=node=>{
+      const rgb=getComputedStyle(node).color.match(/[0-9]+/g).slice(0,3).map(x=>Number(x)/255)
+        .map(c=>c<=.04045?c/12.92:((c+.055)/1.055)**2.4);
+      return .2126*rgb[0]+.7152*rgb[1]+.0722*rgb[2];
+    };
+    el.querySelectorAll('.qf-agent').forEach((agent,i)=>{
+      const lens=agent.querySelector('.qf-lens').getBoundingClientRect();
+      const rail=rails[i],end=rail.getPointAtLength(rail.getTotalLength()).matrixTransform(rail.getScreenCTM());
+      if(Math.abs(end.x-lens.left-lens.width/2)>2 || Math.abs(end.y-lens.top-lens.height/2)>2)errors.push('detached lens '+i);
+      const caption=agent.querySelector('.qf-caption').getBoundingClientRect();
+      const main=agent.querySelector(editable?'strong':'.qf-duty').getBoundingClientRect();
+      if(editable && (main.top<lens.bottom || caption.top<main.bottom-1))errors.push('overlap '+i);
+      if(!editable && (main.left<lens.right || main.right>caption.left && main.bottom>caption.top))errors.push('role '+i);
+      if(caption.right>rect.right+1 || caption.bottom>rect.bottom+1)errors.push('outside '+i);
+      for(const node of agent.querySelectorAll('strong,.qf-caption,.qf-duty')){
+        if(1.05/(luminance(node)+.05)<4.5)errors.push('low contrast '+node.innerText);
+      }
+    });
+    return errors;
+  },editable);
+  assert.deepEqual(issues,[]);
+}
 async function run(channel){
   const action=channel==='selection'?goal:'周六组织线下分享会，45 人参加。';
   const errors=[];
@@ -72,6 +105,7 @@ async function run(channel){
         await create.locator('.qf-agent').first().click();
         await create.getByLabel('分工 1 的要求').fill('只查公共交通');
         await take(create,'auto-edit-first');
+        await checkFlow(create,true);
       }
       await button(create,'创建并执行').click();
       await create.waitFor({state:'hidden'});
@@ -102,6 +136,7 @@ async function run(channel){
         await drawer.locator('.qf-agent[data-agent=codex]').click();
         assert.match(await drawer.getByLabel('分工 1 的要求').inputValue(),/交通/);
         await take(drawer,'auto-override');
+        await checkFlow(drawer,true);
         await button(drawer,'取消分工').click();
         assert.equal(await page.evaluate(()=>window.noteDispatchCalls.length),0);
         return;
@@ -116,11 +151,44 @@ async function run(channel){
     if(channel==='note'||channel==='selection')for(const r of runs)assert(r.prompt.includes(action) && !r.prompt.includes(secret));
     if(channel==='project'){
       await drawer.locator('.qd-parallel-progress').waitFor();
+      const duties=drawer.locator('.qf-duty');
+      assert.deepEqual(await duties.allTextContents(),['调研会场的交通条件','评估活动预算','核对场地容量']);
       await take(drawer,'auto-running');
+      await checkFlow(drawer);
+      await page.evaluate(async()=>{
+        await window.reportStep(0,{label:'比对地铁出口',completed:1,total:3});
+        await window.reportStep(1,{label:'mcp__private__quotation'});
+        await window.reportStep(2,{label:'查看场地座位图'});
+      });
+      await drawer.getByText('比对地铁出口',{exact:true}).waitFor();
+      await drawer.getByText('1/3 步',{exact:true}).waitFor();
+      assert.doesNotMatch(await page.locator('body').innerText(),/mcp__private/);
+      assert.ok(await drawer.locator('.qf-who strong').evaluateAll(labels=>labels.every(el=>el.scrollWidth<=el.clientWidth+1)));
+      await take(drawer,'auto-steps');
+      await take(page,'auto-full');
+      for(const width of [320,390,520,768,1440]){
+        await page.setViewportSize({width,height:width<400?680:930});
+        await checkFlow(drawer);
+        assert.ok(await drawer.evaluate(el=>el.scrollWidth<=el.clientWidth+1));
+        if(width<=520)await take(drawer,'running-'+width);
+      }
+      await page.keyboard.press('Escape');
+      await button(page.getByRole('navigation',{name:'项目空间页面'}),'任务').click();
+      const open=button(page.getByRole('region',{name:'任务进展',exact:true}),'查看任务 '+goal);
+      await open.getByText(/已回复 0 \/ 3/).waitFor();
+      assert.equal(await open.locator('.qf-trace').count(),1);
+      await take(page,'auto-table');
+      await open.click();
+      await drawer.locator('.qd-parallel-progress').waitFor();
       await page.evaluate(()=>window.exhaustQuota(0));
       await page.waitForFunction(()=>window.noteDispatchCalls.length===4);
       const takeover=await page.evaluate(()=>window.noteDispatchCalls[3]);
       assert.equal(takeover.agentId,'antigravity');assert.equal(takeover.workItemId,runs[0].workItemId);
+      await drawer.getByText(/已接手 Codex 的分工/).waitFor();
+      assert.equal(await drawer.locator('.qf-agent[data-agent=antigravity]').count(),2);
+      assert.equal(await drawer.locator('.qd-team-milestones [data-kind=transfer]').count(),1);
+      assert.equal(await duties.first().innerText(),'调研会场的交通条件');
+      assert.doesNotMatch(await drawer.innerText(),/比对地铁出口/);
       await take(drawer,'auto-takeover');
     }
     const extra=channel==='project'?1:0;
@@ -139,6 +207,21 @@ async function run(channel){
       await drawer.getByText(text,{exact:false}).first().waitFor();
       assert.equal(await button(drawer,'合并结果').count(),0);
       await take(drawer,'auto-final');
+      const receipt=drawer.locator('.qd-parallel-history');
+      assert.ok(await drawer.evaluate(d=>d.querySelector('[data-team-section=result]').getBoundingClientRect().bottom<=
+        d.querySelector('.qd-parallel-history').getBoundingClientRect().top+1));
+      assert.equal(await drawer.locator('.qf-stage:visible').count(),0);
+      await receipt.locator(':scope > summary').press('Enter');
+      await receipt.getByText('已回复 3 / 3',{exact:true}).waitFor();
+      assert.equal(await receipt.locator('.qd-team-milestones li').count(),3);
+      await receipt.getByRole('button',{name:/全部 .* 条/}).click();
+      assert.equal(await receipt.locator('.qd-team-milestones [data-kind=reply]').count(),3);
+      await receipt.locator('.qf-agent').first().press('Enter');
+      await receipt.locator('.qd-member-answer').getByText(/地铁直达/).waitFor();
+      assert.equal(await receipt.locator('[data-team-section=history]').count(),1);
+      await receipt.locator(':scope > summary').press('Enter');
+      await drawer.locator('.qf-stage').waitFor({state:'detached'});
+      assert.equal(await drawer.getByText(text,{exact:false}).count(),1);
     }
     assert.equal(await page.evaluate(()=>window.noteDispatchCalls.length),4+extra);
     assert.deepEqual(errors,[]);

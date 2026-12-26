@@ -270,13 +270,11 @@
 
 .qps-task-facts.qd-header-controls {margin-inline:auto;flex-wrap:wrap;justify-content:center;gap:0;}
 
-.qps-task-drawer[data-executing] {height:min(78dvh,700px);}
 .qps-task-drawer[data-executing] .qps-task-accept:disabled:not([aria-busy]) {display:none;}
 .qps-task-drawer[data-executing] .qps-task-title-line h2 {flex:1;}
 .qps-task-drawer[data-executing] .qps-task-tabs {gap:12px;}
 .qps-task-drawer[data-executing] .qps-task-tabs button {font-size:13px;}
 .qps-task-drawer[data-executing] .qps-task-drawer-body {padding-block:16px;}
-@media(max-height:720px) { .qps-task-drawer[data-executing] {height:calc(100dvh - 32px);} }
 
 .qps-task-drawer .qps-task-title-line h2 {flex:1;min-width:0;line-height:1.35;overflow-wrap:anywhere}
 .qps-task-drawer .qps-task-title-line .qps-task-accept {border-radius:999px;padding:7px 14px}

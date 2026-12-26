@@ -4,6 +4,7 @@ import { sessionView } from '../derive';
 import { executionProgress, executionStage, sessionProgress } from '../executionProgress';
 import { latestAttempt } from '../orchestration';
 import { redactRuntimeText } from '../runtimePresentation';
+import type {parallelView} from '../parallelTask';
 import type { Session, Snapshot } from '../types';
 import type { DesktopHost } from '../../integration/desktop';
 import { manualRestarts, progressIsCurrent } from './personalActivity';
@@ -79,6 +80,51 @@ function streamSource(snapshot:Snapshot, taskId:string, itemId?:string, fallback
 function publicStage(label:string) {
   if(/(?:\b(?:mcp__|functions[./]|exec_command\b)|(?:[A-Z]:\\|\/(?:Users|home|private|var|tmp)\/)|(?:https?|file):\/\/|\b[A-Z_]*TOKEN=)/i.test(label))return '正在运行任务工具';
   return executionStage(redactRuntimeText(label));
+}
+
+/** A parallel member has its own scoped relay, not the parent task's claim.
+ * Use the same sanitised, current-turn progress as the single-run timeline. */
+export function currentSessionProgress(session:Session) {
+  const rt=session.runtime;
+  const start=rt?.progressTurnStartedAt ?? rt?.context?.capturedAt;
+  const last=rt?.progressUpdates?.filter(event=>!start || Date.parse(event.at)>=Date.parse(start)).at(-1);
+  const progress=sessionProgress(session);
+  return {stage:publicStage(progress?.stage || last?.stage || ''),amount:progress?.amount};
+}
+
+type Milestone={key:string;at:string;kind:'split'|'transfer'|'step'|'reply'|'merge';label:string;detail?:string};
+
+/** Dates and return paths come only from bound sessions in the shared
+ * projection. The graph already shows the latest step for each active lane. */
+export function parallelMilestones(snapshot:Snapshot,view:NonNullable<ReturnType<typeof parallelView>>) {
+  const {group,rows,merge}=view;
+  const entries:Milestone[]=[];
+  const nameOf=(id:string)=>snapshot.agents.find(a=>a.id===id)?.name||id;
+  for(const {session,member,round,name} of rows) {
+    const rt=session?.runtime;
+    if(!session || !rt || session.dispatchPhase!=='acknowledged')continue;
+    if(member.initialAgentId && member.initialAgentId!==member.agentId && rt.acceptedAt){
+      entries.push({key:member.id+'-transfer',kind:'transfer',at:rt.acceptedAt,
+        label:name+' 已接手 '+nameOf(member.initialAgentId)+' 的分工',detail:member.instruction});
+    }
+    const start=rt.progressTurnStartedAt ?? rt.context?.capturedAt ?? rt.acceptedAt;
+    const current=round ? '' : currentSessionProgress(session).stage;
+    const seen=new Set([current,'','正在运行任务工具']);
+    for(const event of [...(rt.progressUpdates??[])].reverse()){
+      if(start && !(Date.parse(event.at)>=Date.parse(start)))continue;
+      const step=publicStage(event.stage);
+      if(seen.has(step))continue;
+      seen.add(step);
+      entries.push({key:member.id+'-step-'+event.id,at:event.at,kind:'step',label:name,detail:step});
+    }
+    if(round)entries.push({key:member.id+'-reply',kind:'reply',at:round.at,label:name+' 已回复',detail:member.instruction});
+  }
+  if(merge?.dispatchPhase==='acknowledged' && merge.runtime?.acceptedAt){
+    entries.push({key:group.id+'-merge',kind:'merge',at:merge.runtime.acceptedAt,
+      label:nameOf(group.coordinatorId)+' 已收到汇总任务'});
+  }
+  if(entries.length)entries.push({key:group.id+'-split',kind:'split',at:group.createdAt,label:'已安排 '+rows.length+' 份分工'});
+  return entries.filter(e=>Number.isFinite(Date.parse(e.at))).sort((a,b)=>Date.parse(b.at)-Date.parse(a.at));
 }
 
 function streamProgress(source:ReturnType<typeof streamSource>) {

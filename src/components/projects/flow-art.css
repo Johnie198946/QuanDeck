@@ -1,0 +1,56 @@
+.qf-stage,.qf-pearl,.qf-strand {
+  --qf-sky:oklch(from var(--qr-info) .65 .17 h);
+  --qf-sea:oklch(from var(--qr-forest) .68 .127 calc(h + 25));
+  --qf-melon:oklch(from var(--qr-sienna) .74 .152 h);
+  --qf-lilac:oklch(from var(--qr-review) .7 .145 h);
+  --qf-glass:color-mix(in srgb,var(--qf-sky) 15%,var(--qr-surface));
+}
+.qf-pearl {
+  display:grid;place-items:center;position:relative;width:100%;height:100%;border-radius:50%;
+  background:
+    radial-gradient(ellipse 58% 52% at 35% 20%,var(--qr-surface),transparent 96%),
+    radial-gradient(ellipse at 74% 74%,var(--qr-surface) 5%,transparent 56%),
+    conic-gradient(from 212deg,var(--qf-glass),var(--qf-sky),var(--qf-glass),var(--qr-peach),var(--qf-melon),var(--qf-glass),var(--qf-sea),var(--qf-glass));
+  box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--qf-sky) 20%,transparent),
+    inset 1px 1px 4px 2px var(--qr-surface),inset 0 -3px 4px var(--qf-glass),
+    0 4px 10px -3px color-mix(in srgb,var(--qr-info) 20%,transparent),
+    0 9px 32px -4px color-mix(in srgb,var(--qf-sky) 23%,transparent);
+  transition:transform .3s var(--qr-in);
+}
+.qf-pearl::before,.qf-pearl::after {content:"";position:absolute;inset:5%;border-radius:50%;pointer-events:none;}
+.qf-pearl::before {
+  background:radial-gradient(circle at 52% 48%,var(--qr-surface) 8%,color-mix(in srgb,var(--qr-surface) 55%,transparent) 46%,transparent 69%);
+  box-shadow:inset 0 -2px 1px var(--qr-surface),inset 0 3px 3px var(--qr-surface);
+}
+.qf-pearl::after {
+  inset:10% 9% 12% 8%;transform:rotate(-32deg);
+  box-shadow:inset 0 4px 2px var(--qr-surface),inset 0 -3px 2px color-mix(in srgb,var(--qr-surface) 74%,transparent);
+}
+.qf-pearl svg {position:relative;width:100%;height:100%;filter:drop-shadow(0 2px 2px color-mix(in srgb,var(--qr-info) 18%,transparent));}
+.qf-pearl[data-received] {--qf-sky:var(--qf-sea);--qf-melon:var(--qf-sea);}
+.qf-stage [data-slot="0"] {--qf-tint:var(--qf-sky);}
+.qf-stage [data-slot="1"] {--qf-tint:var(--qf-sea);}
+.qf-stage [data-slot="2"] {--qf-tint:var(--qf-melon);}
+.qf-stage [data-slot="3"] {--qf-tint:var(--qf-lilac);}
+.qf-stage [data-state=ready] {--qf-tint:var(--qf-sea);}
+.qf-stage :is([data-state=waiting],[data-state=available]) {--qf-tint:var(--qr-note);}
+.qf-stage [data-state=blocked] {--qf-tint:var(--qr-sienna);}
+.qf-strand {
+  stroke:var(--qf-tint,var(--qf-sky));fill:none;stroke-width:.85;stroke-linecap:round;
+}
+.qf-strand .qf-wash {stroke-width:13;opacity:.055;}
+.qf-strand .qf-rail {stroke-width:1.35;opacity:.64;}
+.qf-strand:is([data-state=waiting],[data-state=available],[data-state=blocked]) .qf-rail {
+  stroke-dasharray:2 5;opacity:.46;stroke-width:1.2;
+}
+.qf-strand[data-active] .qf-rail {stroke-dasharray:none;stroke-width:2;opacity:1;}
+.qf-packet {stroke-width:5;}
+.qf-packet .qf-trail {stroke-width:3;opacity:.45;}
+.qf-packet path {animation:qf-flow 1.65s var(--qf-delay) var(--qr-in) both;}
+.qf-packet[data-loop] path {animation-iteration-count:3;}
+.qf-strand[data-return] .qf-packet path {animation-direction:reverse;}
+@keyframes qf-flow {from{stroke-dashoffset:12} to{stroke-dashoffset:-113}}
+@media(prefers-reduced-motion:reduce) {
+  .qf-packet {display:none;}
+  .qf-pearl,.qf-packet path {transition:none;animation:none;}
+}
