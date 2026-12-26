@@ -395,7 +395,7 @@ export function NoteReading({embedded=false,work,workRequest,discussionProjectId
     const quotes=new Map<string,typeof anchors[number]>();
     for(const anchor of anchors)for(const receipt of anchor.receipts)quotes.set(receipt.id,anchor);
     return updates.flatMap(({receipt,line})=>receipt?[{
-      receipt,line,quote:quotes.get(receipt.id)?.quote,arrangement:quotes.get(receipt.id)?.arrangement,unread:isUnreadReceipt(receipt,read)
+      receipt,line,quote:quotes.get(receipt.id)?.quote,arrangement:quotes.get(receipt.id)?.arrangement,prepared:quotes.get(receipt.id)?.prepared,unread:isUnreadReceipt(receipt,read)
     }]:[]);
   },[updates,note.readReceiptIds,anchors]);
   function locateReceipt(id:string,source:HTMLElement){

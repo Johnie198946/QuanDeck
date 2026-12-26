@@ -15,6 +15,20 @@ export function taskActivity(status:string,personal:boolean,done:boolean,hasProg
   return personal&&!done&&hasProgress&&status==='待推进'?'进行中':status;
 }
 
+/** Resolve the executor recorded on the task. Never infer an Agent from the
+ * project default, a discussion participant or the writer of the note. */
+function taskAssignee(s:Snapshot,task:Task,owner:string|undefined,done:boolean) {
+  if(task.parallel?.members.length)return task.parallel.members.map(({agentId})=>{
+    const name=s.agents.find(agent=>agent.id===agentId)?.name||agentId;
+    return name+(task.parallel?.coordinatorId===agentId?'（汇总）':'');
+  }).join('、');
+  if(owner==='me')return '我跟进';
+  const session=task.sessionIds.map(id=>s.sessions[id]).filter(row=>row?.origin==='dispatch').at(-1);
+  const id=session?.agentId||task.noteWork?.agentId||task.plannedAgentId||task.scheduleDispatch?.agentId;
+  if(id)return s.agents.find(agent=>agent.id===id)?.name||id;
+  return done?'未记录执行人':'待分派';
+}
+
 /** One projection for the directory and the project. Children remain ordinary
  * tasks in the parent project. Pending review never counts as completion. */
 export function subprojectOverview(snapshot:Snapshot) {
@@ -32,7 +46,10 @@ export function subprojectOverview(snapshot:Snapshot) {
     const label=result.done?'已完成':result.root.label;
     const {query,relay,needsUpdate}=result.root;
     const hasReply=!task.manualClosure&&!needsUpdate&&(!!query||relay?.state==='reply_pending'||relay?.state==='reply_confirmed');
-    return [{task,source,owner,personal,state,running,hasReply,done:result.done,label,goal:result.root.goal,reviewArtifact:reviewableArtifact(result)}];
+    const assignee=taskAssignee(snapshot,task,owner,result.done);
+    const changeReason=result.root.returned?result.root.reviewNote?.trim():undefined;
+    return [{task,source,owner,personal,state,running,hasReply,done:result.done,label,assignee,changeReason,
+      goal:result.root.goal,reviewArtifact:reviewableArtifact(result)}];
   });
   return {
     groups:groups.map(group=>{

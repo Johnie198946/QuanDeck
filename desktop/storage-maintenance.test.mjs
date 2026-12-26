@@ -346,6 +346,7 @@ test('direct project erase preserves referencing projects, shared settings, sour
   const target=await store.saveAttachment('private',{name:'target',bytes:Buffer.from('target')});const other=await store.saveAttachment('other',{name:'other',bytes:Buffer.from('other')});
   const knowledge='quandeck.personal-knowledge.v1', note='project-analysis-'+storageDigest('private'), scope=id=>JSON.stringify([id,'t',null]);
   store.write(knowledge,{notes:[{id:note,projectAnalysisChat:[{question:'删除这条归属项目的讨论'}]},{id:'spec',specProjectId:'private'},{id:'personal',body:'保留',studio:{work:{owner:{project:'private'}}},
+    relatedWork:[{kind:'task',project:'private',task:'t'},{kind:'schedule',project:'private',key:'slot'},{kind:'task',project:'other',task:'t'}],
     projectQuotes:[{projectId:'private'},{projectId:'other'}],
     todos:[{id:'later',follows:{parentId:'own'}},{id:'own'},{id:'both'},{id:'personal'}],materialInsights:{[scope('private')]:'旧分析',[scope('other')]:'保留分析'}}],
     taskWorkflowLinks:{[scope('private')]:{id:'method'},[scope('other')]:{id:'method'}}});
@@ -366,7 +367,7 @@ test('direct project erase preserves referencing projects, shared settings, sour
   assert.deepEqual(store.read('runtime.note-thread-bindings'),[otherThread]);
   const retained=store.read(knowledge);
   assert.deepEqual(store.read(activity).days.day.agenda,[{key:'note:personal:both'}]);
-  assert.deepEqual(retained.notes,[{id:'personal',body:'保留',studio:{work:{}},projectQuotes:[{projectId:'other'}],todos:[{id:'both'},{id:'personal'}],materialInsights:{[scope('other')]:'保留分析'}}]);
+  assert.deepEqual(retained.notes,[{id:'personal',body:'保留',studio:{work:{}},relatedWork:[{kind:'task',project:'other',task:'t'}],projectQuotes:[{projectId:'other'}],todos:[{id:'both'},{id:'personal'}],materialInsights:{[scope('other')]:'保留分析'}}]);
   assert.deepEqual(retained.taskWorkflowLinks,{[scope('other')]:{id:'method'}});
   const backupStore=createLocalStore(backup);try {assert.deepEqual(backupStore.read(activity),store.read(activity));assert.deepEqual(backupStore.read('runtime.note-thread-bindings'),[otherThread]);assert.deepEqual(backupStore.read(knowledge),retained);assert.equal(backupStore.readProject('private'),undefined);assert.equal(JSON.stringify(backupStore.readProject('other')),beforeOther);assert.deepEqual(backupStore.read('quandeck.configured-agents.v1'),[{id:'shared',model:'fixture'}]);}finally{backupStore.close();}
   const manifest=JSON.parse(readFileSync(path.join(backup,'manifest.json')));for(const file of manifest.files){const bytes=readFileSync(path.join(backup,file.path));assert.equal(storageDigest(bytes),file.sha256);assert.equal(bytes.length,file.size);}

@@ -4,6 +4,7 @@ import {EditScheduleTodo,NewScheduleTodo} from '../ScheduleTodoComposer';
 import {whenLabel,slotLabel} from '../../../src/data/projections/progressTargets';
 import type {AgendaEntry} from '../../../src/data/agendaSchedule';
 import type {ProgressDraft} from './NoteProgress';
+import {explicitTasks} from '../../../src/data/projections/noteConnections';
 import {inScope} from '../../../src/data/projections/workWriting';
 import {paperText} from '../../../src/data/workPaper';
 import {readableDocument} from '../../../src/data/documentText';
@@ -42,7 +43,7 @@ export function WorkDialogs({dialog,receipt,openTask,n,close,open,links,go,roll,
  if(dialog==='tasks'){
    const focus=receipt?n.info.deliveries?.[receipt]?.updates:undefined;
    const slots=n.occurrences.filter(o=>focus?focus.some(x=>x.schedule?.key===o.slot.key&&x.task===o.task&&x.schedule.projectId===o.slot.projectId):fromNote(o,n.id));
-   const associated=n.tasks.filter(t=>(t.history??t.progress).some(p=>p.noteId===n.id)||slots.some(o=>o.task===t.key));
+   const associated=n.tasks.filter(t=>explicitTasks(saved,t.owner.project).has(t.task)||(t.history??t.progress).some(p=>p.noteId===n.id)||slots.some(o=>o.task===t.key));
    const locate=(id:string)=>{
      const entry=Object.entries(n.info.deliveries||{}).find(([,d])=>!d.cancelled&&d.updates.some(x=>id===x.key||id.endsWith(':'+x.key)));
      if(!entry)return;

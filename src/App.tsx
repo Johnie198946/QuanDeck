@@ -93,7 +93,7 @@ function Workbench() {
   const [agendaVisit,visitAgenda]=useState(0);
   const [reportOpen, setReportOpen] = useState(false);
   const [homeRequest,setHomeRequest]=useState<ToolCall>();
-  const [spaceRequest,setSpaceRequest]=useState<{view:'guide'|'collection'|'overview'}>();
+  const [spaceRequest,setSpaceRequest]=useState<{view:'guide'|'collection'|'overview'|'documents'}>();
   const [homeRevision, setHomeRevision] = useState(0);
   const [taskListRequested, setTaskListRequested] = useState(false);
   const taskListOpened = useCallback(() => setTaskListRequested(false), []);
@@ -115,7 +115,7 @@ function Workbench() {
   const [selectedNote, setSelectedNote] = useState<{ id: string; arrival: number; tripSources?:boolean; progressId?: string; todoId?: string; lineIndex?: number; quote?: string; selection?: NoteSelection; answerId?: string }>();
   const [selectedIdea, setSelectedIdea] = useState<{ noteId: string; flow?:string; canvas?:"note"|"link"; boardId?:string; templateId?: string }>();
   const [selectedAttention, setSelectedAttention] = useState<string>();
-  const [sourceSchedule,setSourceSchedule]=useState<{key:string;at:number;nonce:number}>();
+  const [sourceSchedule,setSourceSchedule]=useState<{key:string;at:number;nonce:number;detail?:boolean}>();
   const [noteDraft, setNoteDraft] = useState<{text:string;files:File[]}>();
   const [search, setSearch] = useState({ query: '', revision: 0 });
   const projects = useMemo(() => {
@@ -234,7 +234,7 @@ function Workbench() {
     drillInto('monitor');
   };
 
-  const openProject = async (projectId: string, view: ProjectView = 'hub',groupId?:string,tab?:'guide'|'collection'|'overview') => {
+  const openProject = async (projectId: string, view: ProjectView = 'hub',groupId?:string,tab?:'guide'|'collection'|'overview'|'documents') => {
     const request=++navigationId.current;
     if (document.documentElement.dataset.workbench === 'desktop' && (view==='hub' || view==='tools')) view='analysis';
     if (view === 'hub') {
@@ -446,7 +446,7 @@ function Workbench() {
   const openWorkspaceSource = (target:WorkspaceTarget) => {
     switch(target.page){
       case 'notes': return openNote(target.id,target.todoId,undefined,undefined,target.selection && {...target.selection},target.answerId);
-      case 'projects': return void openBoard(target.id,target.taskId,target.itemId);
+      case 'projects': return target.documents?void openProject(target.id,'space',undefined,'documents'):void openBoard(target.id,target.taskId,target.itemId);
       case 'search': return openSearch(target.query);
       case 'monitor': return openMonitor(target.id);
       case 'ideas': {
@@ -457,12 +457,12 @@ function Workbench() {
         } else open();
         return;
       }
-      case 'home': navigate('home');setSourceSchedule({key:target.key,at:target.at,nonce:performance.now()});return;
+      case 'home': navigate('home');setSourceSchedule({key:target.key,at:target.at,nonce:performance.now(),detail:target.detail});
+        setHomeRevision(revision=>revision+1);return;
     }
   };
   const openProjectSchedule = (key:string,at:number) => {
     openWorkspaceSource({page:'home',key,at});
-    setHomeRevision(revision=>revision+1);
   };
   const createProject = () => {
     navigationId.current++;

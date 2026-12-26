@@ -145,6 +145,9 @@ export interface GuideCrop {x:number;y:number;zoom:number}
 export interface GuideCoverSettings {coverId:string;albumId?:string;originalUrl?:string;crop:GuideCrop}
 
 export interface KnowledgeNote {
+  /** Local working draft, never part of an ordinary Agent request or export. */
+  taskPreparation?:import('./notePreparation').TaskPreparation;
+  relatedWork?:import('./projections/noteConnections').NoteConnection[];
   /** Independent documents belonging to the project specification editor. */
   specProjectId?:string;
   libraryStarred?: true;
@@ -308,6 +311,17 @@ export function parseKnowledge(raw: string | null): KnowledgeLibrary {
         !Object.values(note.receiptEdits).every(body=>typeof body==='string'))) throw Error('识别不了回执编辑内容，已保留原文件');
     if (note.readReceiptIds !== undefined && (!Array.isArray(note.readReceiptIds) || !note.readReceiptIds.every((id: unknown) => typeof id === 'string')))
       throw new Error('识别不了笔记中的回执记录，已保留原文件');
+    if (note.relatedWork !== undefined && (!Array.isArray(note.relatedWork) || !note.relatedWork.every((link:NonNullable<KnowledgeNote['relatedWork']>[number])=>
+        link?.kind==='task' ? typeof link.project==='string'&&!!link.project&&typeof link.task==='string'&&!!link.task :
+        link?.kind==='schedule'&&typeof link.key==='string'&&!!link.key&&
+        (link.project===undefined||typeof link.project==='string'&&!!link.project)&&
+        (link.task===undefined||!!link.project&&typeof link.task==='string'&&!!link.task))))
+      throw Error('识别不了笔记的任务与日程关联，已保留原文件');
+    const draft:KnowledgeNote['taskPreparation']=note.taskPreparation;
+    if (draft!==undefined&&(!draft||![draft.goal,draft.idea,draft.method,draft.data].every(v=>typeof v==='string')||
+        !Array.isArray(draft.excerpts)||!draft.excerpts.every(v=>v&&['idea','method','data'].includes(v.kind)&&
+          (v.masked===undefined||v.masked===true)&&[v.key,v.source,v.text].every(s=>typeof s==='string'&&!!s))))
+      throw Error('识别不了笔记的任务草稿，已保留原文件');
     if (note.todos !== undefined && !validNoteTodos(note.todos, note.body)) throw new Error('识别不了笔记待办，已保留原文件');
     if (note.records !== undefined && (!Array.isArray(note.records) || !note.records.every((record: NoteRecord) =>
       record && typeof record.id === 'string' && typeof record.title === 'string' && typeof record.body === 'string' &&

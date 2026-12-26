@@ -404,7 +404,7 @@ function WorkProject({group:{snapshot,rows},dispatched,note,body,onOpen,onNew,on
           </span>)}</div>}
         {(expanded||current&&!hasResult&&!live&&fromIdea(key))&&<div className="qn-work-actions" role="group" aria-label={title+' · 操作'}>
           {source?<button type="button" onClick={()=>onRecall(source)} aria-label={'定位原文 · '+title}>
-            <Icon name="marquee" size={14}/>原文</button>:<small title={row.anchor.quote}>{row.anchor.arrangement?'工作分工':'原文已变'}</small>}
+            <Icon name="marquee" size={14}/>原文</button>:<small title={row.anchor.quote}>{row.anchor.prepared?'笔记任务':row.anchor.arrangement?'工作分工':'原文已变'}</small>}
           <button type="button" onClick={()=>task(taskId)}>任务详情</button>
           {latest&&<button type="button" onClick={e=>reading?.readReceipt?.(latest,e.currentTarget)}>查看回执</button>}
           {row.done&&material&&edited&&<button type="button" onClick={()=>createFromNote([material])}

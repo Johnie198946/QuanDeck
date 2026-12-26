@@ -1,6 +1,7 @@
 import { effectsReduced } from '../../../src/components/ui/useReducedEffects';
 import {currentProduction} from '../../../src/data/workProduction';
 import {ProductionBar} from './ProductionBar';
+import {PrepareTask} from './PrepareTask';
 import {WorkTracking} from './WorkTracking';
 import {WorkArrangementDialog} from './WorkArrangementDialog';
 import {suggestsWork} from '../../../src/data/workBrief';
@@ -64,7 +65,7 @@ export function WorkWorkspace({note,notes,openNote,back,formatting,progressId,op
  const travelQuestion=info.travelQuestion;
  const output=travelQuestion?'travel':chosenOutput;
  const [draft,write]=useState<ChatDraft>(()=>draftFor(key));
- const [arrangement,arrange]=useState<{request:string;source:KnowledgeNote;draft?:ChatDraft}>();
+ const [arrangement,arrange]=useState<{request:string;source:KnowledgeNote;draft?:ChatDraft;prepared?:boolean}>();
  const [tracking,track]=useState(false);
  const [progress,setProgress]=useState<(ProgressDraft&{source?:ChatDraft;separate?:boolean})>();
  const [cursor,point]=useState(paper.blocks.at(-1)?.id||'');
@@ -120,8 +121,10 @@ export function WorkWorkspace({note,notes,openNote,back,formatting,progressId,op
    if(travelQuestion)void changeWork(note.id,v=>{if(v.travelQuestion===travelQuestion)delete v.travelQuestion}).catch(alert);
    chooseOutput(undefined);
  }
- const saveProject=async(v:Membership)=>{
-   const flushed=await w.flush();const saved=await linkStudioProject(flushed,v,studio);w.source.current=saved;
+ const saveProject=async(v:Membership,connections?:import('../../../src/data/projections/noteConnections').ConnectionEdit)=>{
+   const flushed=(format&&await formatting.flush())||await w.flush();
+   const saved=await linkStudioProject(flushed,v,studio,connections);w.source.current=saved;
+   if(connections)toast('已保存笔记关联');
    if(pending?.data.type==='progress'&&scopeKey(v.owner)!==n.owner)setPending({...pending,sync:false});
  };
  const storePreview=(o:Offer,visible:boolean)=>editStudio(note.id,(_,s)=>{
@@ -358,12 +361,14 @@ export function WorkWorkspace({note,notes,openNote,back,formatting,progressId,op
    <header className="top">
     {focus?<Btn i="panel" label="退出专注并展开对话" run={returnChat}/>:<button className="crumb" onClick={()=>leave(back)}>帮你记</button>}
     <I n="chevron-right" size={13}/>
-    <button className="breadcrumb" title={owner?.group||owner?.title||'选择所属项目'} onClick={()=>open('project')}><I n="folder"/><span>{owner?.group||owner?.title||'个人笔记'}</span><I n="chevron-down" size={13}/></button>
+    <button className="breadcrumb" aria-label={'所属项目'+(owner?' · '+owner.title:'')} title={owner?[owner.group,owner.title].filter(Boolean).join(' / '):'选择所属项目'} onClick={()=>open('project')}><I n="folder"/><span>{owner?.title||'关联项目'}</span><I n="chevron-down" size={13}/></button>
+    <button type="button" className="qnc-schedules" aria-haspopup="dialog" onClick={()=>open('schedules')}><I n="calendar" size={15}/>任务与日程</button>
+    <PrepareTask arrange={arrange} flush={format?formatting.flush:w.flush} disabled={locked||!!job}/>
     <span className="grow"/>
     <WorkTracking note={note} rows={related} updates={updates} disabled={!!job||locked||!!pending||!!info.pending}
       locked={locked} show={tracking} view={track}
       openTask={openTask&&((project,task)=>leave(()=>openTask(project,task)))}
-      arrange={()=>leave(()=>arrange({request:info.intake?.pending?.request||draft.text.trim()||studio.seed||note.title,source:w.source.current}))}
+      arrange={()=>leave(()=>arrange({request:info.intake?.pending?.request||draft.text.trim()||w.source.current.title||studio.seed,source:w.source.current}))}
       organize={()=>chooseOutput('briefing')} record={recordTask}
       ask={d=>{returnChat();void send(d)}}/>
     {waiting&&<button className="received" onClick={showNew}><I n="message" size={14}/>查看新回复</button>}
@@ -400,14 +405,16 @@ export function WorkWorkspace({note,notes,openNote,back,formatting,progressId,op
      toggle={()=>collapse(false)} solo={solo&&!focus} go={go} suggest={suggest} message={s=>toast(s)} sourceTab={tab} switchSource={sourceTab} selectRef={refQuote}/>}
    </div>
   </div>
-  {arrangement&&<WorkArrangementDialog existing={arrangement.source} request={arrangement.request} preset={plan?.brief}
+  {arrangement&&<WorkArrangementDialog prepared={arrangement.prepared} existing={arrangement.source} request={arrangement.request} preset={plan?.brief}
     close={()=>arrange(undefined)} opened={saved=>{
       w.source.current=saved;
       side.chat();
       if(arrangement.draft===currentDraft.current)update({text:''});
       arrange(undefined);
     }}/>}
-  {(dialog==='project'||dialog==='references')&&<Projects current={info} conversation={studio} references={dialog==='references'} close={close} save={saveProject} skip={note.id}/>}
+  {(dialog==='project'||dialog==='references'||dialog==='schedules')&&<Projects current={info} source={note} conversation={studio}
+    schedules={dialog==='schedules'} navigate={target=>leave(()=>formatting.openDestination?.(target))}
+    references={dialog==='references'} close={close} save={saveProject} skip={note.id}/>}
   <WorkDialogs key={dialog==='tasks'?receipt??'tasks':'general'} receipt={receipt} dialog={dialog} openTask={openTask&&((project,task)=>leave(()=>{close();openTask(project,task)}))} n={n} close={close} open={open} links={links} go={go} roll={roll} saved={note} retry={id=>void w.exclusive(()=>w.sync(id))}
    cancelDelivery={id=>void changeWork(note.id,v=>{const d=v.deliveries?.[id];if(d&&!d.done)d.cancelled=true}).catch(alert)}
    withdraw={all=>{close();void w.roll(false,all)}} format={()=>leave(()=>{close();formattingOpen(true)})} suggest={seed=>{close();record({text:'',...seed})}}/>

@@ -23,6 +23,7 @@ import {Transit} from './Journey';
 import {Schedule,Calendar} from './Schedule';
 import {Budget} from './Budget';
 import {MapPage} from './MapPage';
+import {PrepareTask} from '../worknote/PrepareTask';
 import {WorkArrangementDialog} from '../worknote/WorkArrangementDialog';
 import {initialWork} from '../../../src/data/workBrief';
 import {requestWork} from '../../../src/data/workRequest';
@@ -72,12 +73,12 @@ function StudioContent({note,library,back,formatting,openNote,tripSources,tripRe
   const studio=note.studio!,plan=note.projectTripPlan;
   const travel=studio.kind==='travel',result=planResult(studio);
   const {api,toast,projectSnapshots,refreshProjects}=useWorkdeck();
-  const [arrangement,setArrangement]=useState<{request:string;source:KnowledgeNote}>();
+  const [arrangement,setArrangement]=useState<{request:string;source:KnowledgeNote;prepared?:boolean}>();
   const initial=initialWork(studio);
   function manage(request:string){
     void (async()=>{const source=format?await formatting.flush():note;if(source)setArrangement({request,source})})().catch(e=>notice(message(e),true));
   }
-  const [projects,chooseProject]=useState(false);
+  const [projects,chooseProject]=useState<false|true|'schedules'>(false);
   const owner=studio.work?.owner;
   const parent=projectSnapshots.find(p=>p.project.id===owner?.project);
   const project=parent?.projectPlanning?.subprojects?.find(g=>g.id===owner?.sub)?.name||parent?.project.name;
@@ -293,8 +294,11 @@ function StudioContent({note,library,back,formatting,openNote,tripSources,tripRe
         <button className="qds-name" type="button" onClick={()=>travel&&!completed?configure(true):openEdit()} title={name}>{name}<Icon name="chevron-down" size={12}/></button>
         <button disabled={!travel&&!!job} className="qds-text qds-trip-owner" type="button" aria-label={'所属项目'+(project?' · '+project:'')} title={project||'关联项目'} onClick={()=>chooseProject(true)}>
           <Icon name="folder" size={14}/><span>{project||'关联项目'}</span></button>
-        {!travel&&<button type="button" disabled={!!job} className="qds-text" onClick={()=>manage(initial||studio.seed||note.title)}>
+        {!travel&&<button type="button" className="qds-text qnc-schedules" aria-haspopup="dialog" onClick={()=>chooseProject('schedules')}>
+          <Icon name="calendar" size={15}/>任务与日程</button>}
+        {!travel&&<button type="button" disabled={!!job} className="qds-text qnc-arrange" title="拆分多项任务，安排分工和时间" onClick={()=>manage(initial||note.title||studio.seed)}>
           <Icon name="check-square" size={14}/>安排工作</button>}
+        {!travel&&<PrepareTask arrange={setArrangement} disabled={!!job} flush={format?formatting.flush:async()=>note}/>}
         {!travel&&<DocumentImpact check={side.check}/>}
         <span className="qds-state"><Icon name="check" size={13}/>{job?'已保存提问':'已存本机'}</span>
         {travel&&<TripInbox anchors={tripReceipts} open={formatting.openReceipt}/>}
@@ -366,9 +370,17 @@ function StudioContent({note,library,back,formatting,openNote,tripSources,tripRe
           </div>
         </div>
       </div>
-      {arrangement&&<WorkArrangementDialog request={arrangement.request} existing={arrangement.source}
+      {arrangement&&<WorkArrangementDialog prepared={arrangement.prepared} request={arrangement.request} existing={arrangement.source}
         close={()=>setArrangement(undefined)} opened={()=>setArrangement(undefined)}/>}
-      {projects&&<div className="qd-writing"><Projects current={studio.work||{refs:[]}} conversation={studio} skip={note.id} close={()=>chooseProject(false)} save={async scope=>{const source=format?await formatting.flush():note;if(source)await linkStudioProject(source,scope,studio);notice('已保存项目与参考资料')}}/></div>}
+      {projects&&<div className="qd-writing"><Projects current={studio.work||{refs:[]}} conversation={studio} skip={note.id}
+        source={travel?undefined:note} schedules={projects==='schedules'} navigate={target=>{
+          void (async()=>{if(format)await formatting.flush();formatting.openDestination?.(target)})().catch(e=>notice(message(e),true));
+        }} close={()=>chooseProject(false)} save={async (scope,links)=>{
+          const source=format?await formatting.flush():note;
+          if(!source)throw Error('请先写下笔记。');
+          await linkStudioProject(source,scope,studio,links);
+          notice(links?'已保存笔记关联':'已保存项目与参考资料');
+        }}/></div>}
       {trip&&<TripSetup editing membership={studio.work} noteId={note.id} seed={studio.seed} initial={tripBrief(studio,plan)} close={()=>configure(false)}
         save={async (value,scope)=>{await updateBrief(note,value,scope);notice('已保存旅行条件，后续建议会沿用')}}/>}
       {finishing&&(diff?<ReconcileGuide remember={restore} close={()=>prepare(false)}/>:<FinishGuide close={()=>prepare(false)}/>)}

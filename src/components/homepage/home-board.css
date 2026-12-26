@@ -6,6 +6,9 @@
 .qhb-filters select,.qhb-new { background:white; border:1px solid var(--qh-edge); border-radius:6px; padding:5px 8px; min-height:34px; font-size:12px; }
 .qhb-filters select { min-width:0; max-width:175px; }
 .qhb-new { display:inline-flex; align-items:center; gap:4px; margin-left:auto; color:var(--qh-blue); font-weight:600; }
+.qhb-filters button.qhb-respond {display:inline-flex;gap:6px;align-items:center;justify-content:center;min-height:32px;padding:5px 10px;border:1px solid var(--qh-edge);font-size:13px;border-radius:8px;white-space:nowrap;background:white;color:#92511c}
+.qhb-filters button.qhb-respond:hover {background:#fcf5ed}
+.qhb-filters button.qhb-respond[aria-pressed=true] {background:var(--qr-copy,#273b33);color:white}
 .qhb-new:hover,.qhb-more:hover { background:#edf3ff; }
 .qhb-lanes { display:grid; grid-template-columns:repeat(5,minmax(0,1fr)); gap:10px; align-items:start; }
 .qhb-lane { min-width:0; min-height:100px; padding:9px; background:#f5f7fa; border-radius:7px; border:1px solid #e5e9f0; }

@@ -47,4 +47,4 @@ export function useCloseOutside(close:()=>void,on:boolean){
 import type {WorkLink} from '../../../src/data/workNote';
 export const hostOf=(url:string)=>{try{return new URL(url).hostname.replace(/^www\./,'')}catch{return ''}};
 export function BrandDots({links}:{links:WorkLink[]}){return <span className="dots" aria-hidden>{[...new Set(links.map(x=>hostOf(x.url)))].slice(0,3).map((site,i)=><i key={site} data-site={i}>{site.charAt(0).toUpperCase()}</i>)}</span>}
-export type DialogType='project'|'references'|'tasks'|'sources'|'history'|'export'|'cards'|'toc'|'more'|'attachment'|'confirm'|'suggest'|'resume';
+export type DialogType='project'|'schedules'|'references'|'tasks'|'sources'|'history'|'export'|'cards'|'toc'|'more'|'attachment'|'confirm'|'suggest'|'resume';

@@ -387,7 +387,7 @@ export function NoteReceiptMarks({projects,sheet,body,indexed,noteId,anchors=noA
     </button>;
   };
 
-  const detachedLabel=(group:ReceiptAnchor[])=>group.every(a=>a.arrangement)?'工作分工':
+  const detachedLabel=(group:ReceiptAnchor[])=>group.every(a=>a.prepared)?'笔记任务':group.every(a=>a.arrangement&&!a.prepared)?'工作分工':
     group.some(a=>a.arrangement)?'任务动态':'原文位置已变化';
   const showButton=(group:ReceiptAnchor[],y?:number,x?:number)=>{
     const records=uniqueReceipts(group);

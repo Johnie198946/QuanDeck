@@ -14,7 +14,7 @@ import {taskDeadline,taskCalendarSlot} from '../agentScheduleTime';
 export type WorkTarget={
  key:string;task:string;title:string;owner:WorkScope;group:string;project:string;status:string;version?:number;
  arrangement?:{note:string;index:number};deadline?:string;slot?:ReturnType<typeof taskCalendarSlot>;
- history?:ProgressPoint[];running?:boolean;reply?:{confirmed:boolean;text:string};
+ assignee?:string;changeReason?:string;history?:ProgressPoint[];running?:boolean;reply?:{confirmed:boolean;text:string};
  personal:boolean;done:boolean;progress:ProgressPoint[];goal:string;
 };
 export const activityLabel=(t:WorkTarget)=>taskActivity(t.status,t.personal,t.done,!!t.progress.length);
@@ -71,7 +71,7 @@ export function writingDirectory(snapshots:Snapshot[],notes:KnowledgeNote[],excl
        const plan=task.schedulePlanId?plans.get(task.schedulePlanId):undefined;
        const slot=plan&&taskCalendarSlot(s,plan);
        const deadline=taskDeadline(s,task)?.display;
-       const target={deadline,slot,reply,running:row.running,arrangement:source&&{note:source.noteId,index:task.workIntake!.index},key:taskKey(project,task.id),task:task.id,owner:scope,title:task.title,project:s.project.name,group:g.id?g.name:'',
+       const target={deadline,slot,reply,assignee:row.assignee,changeReason:row.changeReason,running:row.running,arrangement:source&&{note:source.noteId,index:task.workIntake!.index},key:taskKey(project,task.id),task:task.id,owner:scope,title:task.title,project:s.project.name,group:g.id?g.name:'',
          status:label,version:state?.version,personal,done,progress,goal,...excludeNoteId&&{history}};
        tasks.push(target);
        const entries=last?[taskReference(target,last),taskReference(target)]:[taskReference(target)];

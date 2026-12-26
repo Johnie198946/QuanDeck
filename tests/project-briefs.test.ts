@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { briefHandoff, buildProjectBriefs, PERSONAL_BRIEF_ID, searchBriefEvidence } from '../src/data/projections/projectBriefs';
+import { briefHandoff, responsePreview, buildProjectBriefs, PERSONAL_BRIEF_ID, searchBriefEvidence } from '../src/data/projections/projectBriefs';
 import { homeBoardCards, type BoardCard } from '../src/data/projections/homeBoardData';
 import { applyCollaboration, ensureCollaboration } from '../src/data/collaboration';
 import { emptyKnowledge, KNOWLEDGE_STORAGE_KEY, type KnowledgeNote } from '../src/data/knowledgeNotes';
@@ -35,6 +35,14 @@ const waiting: BoardCard = { key: 'waiting', project: '产品演讲', projectId:
   attention: { id: 'a', kind: 'review', title: '制作封面插画', action: '去验收', label: '待验收', detail: '封面已交回，等你确认。', taskId: 't2', itemId: 'page', projectId: 'talk' },
   results: [{ id: 'r', title: '新版封面', text: '使用靛蓝色背景', at: today, status: '待核对', ai: true, itemId: 'page' }] };
 cards.push(waiting);
+const version=waiting.results[0];
+assert.equal(responsePreview(waiting),waiting.attention?.detail);
+assert.equal(responsePreview({...waiting,results:[
+  {...version,itemId:'unrelated',text:'另一项成果',currentSubmission:true},
+  {...version,text:'旧版本'},
+  {...version,text:'当前版本',currentSubmission:true},
+]}),'当前版本');
+assert.equal(responsePreview({...waiting,state:'done'}),undefined);
 const build = (library: KnowledgeNote[]) => buildProjectBriefs(projects, cards, library, now);
 const { briefs, evidence } = build(notes);
 assert.equal(briefs[0].id, 'talk');
@@ -78,6 +86,13 @@ for (const kind of ['blocked', 'stalled', 'overdue'] as const) {
   assert.equal(briefHandoff(returned).kind, 'agent');
   assert.ok(!withSignal[1].nextAction.startsWith('处理'));
 }
+assert.deepEqual(briefHandoff({...waiting,attention:undefined,reason:'回复待确认'}),{kind:'me',label:'回复待确认',needsMe:true});
+assert.equal(briefHandoff({...waiting,state:'done'}).needsMe,false);
+for(const kind of ['question','permission','decision'] as const)
+  assert.equal(briefHandoff({...waiting,state:'blocked',attention:{...waiting.attention!,kind}}).needsMe,true);
+for(const kind of ['blocked','partial','overdue','stalled'] as const)
+  assert.equal(briefHandoff({...waiting,state:'blocked',attention:{...waiting.attention!,kind}}).needsMe,false);
+assert.equal(briefHandoff({...waiting,state:'blocked',reason:'等待前置任务',attention:undefined}).needsMe,false);
 assert.equal(briefHandoff(waiting).needsMe, true, 'an agent asking for a review really is waiting for me');
 
 // Real storage commands, including a newer-looking unrelated output, must lead to the exact review target.

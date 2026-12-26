@@ -22,7 +22,7 @@ import './work-arrangement.css';
 
 const fresh='@new';
 type Props={
-  request:string;preset?:ProductionBrief;existing?:KnowledgeNote;current?:Membership;clips?:Studio['clips'];
+  request:string;prepared?:boolean;preset?:ProductionBrief;existing?:KnowledgeNote;current?:Membership;clips?:Studio['clips'];
   close:()=>void;opened:(saved:KnowledgeNote)=>void;discuss?:()=>void;
 };
 
@@ -37,28 +37,33 @@ function JobDate({index,job,zone,change}:{index:number;job:WorkJob;zone:string;c
   </>;
 }
 
-export function WorkArrangementDialog({request,preset,existing,current,clips,close,opened,discuss}:Props){
+export function WorkArrangementDialog({request,prepared,preset,existing,current,clips,close,opened,discuss}:Props){
   const {api,projectSnapshots,refreshProjects,toast}=useWorkdeck();
   const [projects,load]=useState(()=>projectSnapshots.filter(s=>!s.project.deletedAt&&s.project.id));
-  const [brief]=useState(()=>workBrief(request,new Date(),preset?.edition));
+  // Only the goal may suggest jobs, dates or a destination. Quoted material
+  // is made visible for review but cannot assign work by itself.
+  const intent=prepared?existing?.taskPreparation?.goal||'':request;
+  const [brief]=useState(()=>workBrief(intent,new Date(),preset?.edition));
   const work=current??existing?.studio?.work;
   const intake=existing?.studio?.work?.intake;
   const pending=intake?.pending;
-  const [hint]=useState(()=>suggestedScope(request,projects,work?.owner));
+  const [hint]=useState(()=>suggestedScope(intent,projects,work?.owner));
   const [project,select]=useState(hint?.project||(!projects.length?fresh:''));
   const [sub,under]=useState(pending?.newGroup?fresh:hint?.sub||'');
   const [name,rename]=useState(pending?.title||brief.title),[group,groupName]=useState(pending?.newGroup||brief.title);
   const [title,edit]=useState(pending?.title||brief.title);
   const [jobs,set]=useState(pending?.jobs??brief.jobs),[linked,link]=useState(pending?.linked??[]);
-  const [needs,fill]=useState(()=>pending?.brief||preset||suggestBriefing(request,brief.kind||'briefing'));
-  const [material,include]=useState(!!(pending?.brief||!pending&&brief.kind));
-  const [requirements,clarify]=useState(!pending&&!preset&&!!brief.kind);
+  const [needs,fill]=useState(()=>pending?.brief||preset||suggestBriefing(intent,brief.kind||'briefing'));
+  const [material,include]=useState(!!(pending?.brief||!pending&&!prepared&&brief.kind));
+  const [requirements,clarify]=useState(!pending&&!preset&&!prepared&&!!brief.kind);
   const [busy,wait]=useState(false),[error,warn]=useState('');
   const admission=useRef(false),creation=useRef<{name:string;id:string}>(undefined);
   const target=projects.find(s=>s.project.id===project);
   const {available,runtime}=useTaskAgents(target);
   const local=isLocalOnly(request)||hasSecret(request);
   const agents=jobs.filter(j=>j.agentId).length;
+  const counts=new Map<string,number>();
+  for(const {agentId=''} of jobs)counts.set(agentId,(counts.get(agentId)||0)+1);
   const zone=target?.project.timeZone||Intl.DateTimeFormat().resolvedOptions().timeZone;
   const options=useMemo(()=>target?writingDirectory([target],[]).tasks.filter(t=>!sub||t.owner.sub===sub):[],[target,sub]);
   function update(i:number,patch:Partial<WorkJob>){
@@ -98,7 +103,7 @@ export function WorkArrangementDialog({request,preset,existing,current,clips,clo
       if(!snapshot)throw Error('请选择所属项目。');
       const batch={title:label,request,brief:confirmed,project:snapshot.project.id,sub:sub&&sub!==fresh?sub:undefined,newGroup,
         jobs:jobs.map(j=>({...j,title:j.title.trim()})),linked,expectedRevision:snapshot.projectPlanning?.revision??0};
-      saved=await prepareArrangement(api,{blank:blankNote(),existing,batch,edition:material?needs.edition:undefined,refs:work?.refs||[],
+      saved=await prepareArrangement(api,{blank:blankNote(),existing,prepared,batch,edition:material?needs.edition:undefined,refs:work?.refs||[],
         clips:clips||[]});
       const receipt=await syncArrangement(api,saved);
       saved=receipt.saved;
@@ -131,6 +136,8 @@ export function WorkArrangementDialog({request,preset,existing,current,clips,clo
       {busy?'保存中…':agents?'确认并派发 '+agents+' 项':'确认保存'}</button>}</>}>
     <fieldset disabled={busy} className="qd-arrange">
       <label>工作主题<input type="text" value={title} maxLength={100} onChange={e=>edit(e.target.value)}/></label>
+      {prepared&&<details className="qd-shared-material"><summary>查看共同材料 · {request.length.toLocaleString()} 字</summary>
+        <p>{request}</p></details>}
       {requirements?<><ProductionFields value={needs} change={fill}/>
         <p className="helper">先定需求和分工，再写文案。你确认文案后才排版成稿。</p>
       </>:<>
@@ -144,6 +151,10 @@ export function WorkArrangementDialog({request,preset,existing,current,clips,clo
           {sub===fresh&&<input type="text" aria-label="新子项目名称" placeholder="子项目名称" maxLength={80} value={group} onChange={e=>groupName(e.target.value)}/>}</div>
       </div>
       <h3>分工与日程 <small>共 {jobs.length+linked.length} 项</small></h3>
+      {agents>0&&<div className="qd-arrange-counts" role="status" aria-label="分工汇总">
+        {Array.from(counts,([id,n])=><span key={id}>{id?available.get(id)||'执行者不可用':'我跟进'} <strong>{n} 项</strong></span>)}
+        {!!linked.length&&<span>仅关联 <strong>{linked.length} 项</strong></span>}
+      </div>}
       <p className="helper">涉及同事的任务默认由你跟进，不会给同事发消息。设置截止日期后可在日程查看。</p>
       {jobs.map((job,i)=><div key={i} className="qd-arrange-row">
         <input type="text" aria-label={'任务 '+(i+1)} value={job.title} maxLength={160} placeholder="要完成什么" onChange={e=>update(i,{title:e.target.value})}/>
@@ -165,7 +176,9 @@ export function WorkArrangementDialog({request,preset,existing,current,clips,clo
         {material?'按已确认的需求准备材料，稍后起草文案':'这项工作还需要准备材料'}
       </label>}
       </>}
-      {agents>0&&<p className="helper">确认后，所选 Agent 将收到任务、原始要求和相关项目记忆。</p>}
+      {!requirements&&existing&&project&&(work?.owner?.project!==project||(work?.owner?.sub||'')!==sub)&&
+        <p className="helper">确认后，整篇笔记将归入「{[target?.project.name||name,sub===fresh?group:target?.projectPlanning?.subprojects?.find(g=>g.id===sub)?.name].filter(Boolean).join(' / ')}」，原有待办不变。</p>}
+      {agents>0&&<p className="helper">{prepared?'每个执行者会收到自己的任务、相同的共同材料和相关项目记忆。':'确认后，所选 Agent 将收到任务、原始要求和相关项目记忆。'}</p>}
       {error&&<p role="alert" className="warn">{error}</p>}
     </fieldset>
   </Modal></div>;

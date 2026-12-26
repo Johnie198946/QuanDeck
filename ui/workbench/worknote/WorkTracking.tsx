@@ -32,7 +32,7 @@ export function WorkTracking({note,rows,updates,disabled,locked,show,view,arrang
   const done=rows.filter(t=>t.done).length;
   const plan=currentProduction(info),step=productionStep(note);
   if(!entry||entry.pending)return <button type="button" className="slim" aria-haspopup="dialog"
-    disabled={disabled} onClick={arrange}><I n="check-square" size={15}/>{entry?'核对未同步任务':'安排工作'}</button>;
+    title="拆分多项任务，安排分工和时间" disabled={disabled} onClick={arrange}><I n="check-square" size={15}/>{entry?'核对未同步任务':'安排工作'}</button>;
   if(entry.project!==info.owner?.project)return null;
   return <>
     <button type="button" className="slim" aria-label={'查看工作分工，已完成 '+done+' 项，共 '+rows.length+' 项'}
@@ -49,7 +49,8 @@ export function WorkTracking({note,rows,updates,disabled,locked,show,view,arrang
         <button type="button" className="qd-tracking-row" disabled={!openTask}
           onClick={()=>{view(false);openTask?.(t.owner.project,t.task)}}>
           <I n={t.done?'check-square':'calendar'} size={16}/>
-          <span>{updates.has(t.key)&&<small className="workUpdated">发送后有更新</small>}<strong>{t.title}</strong><small>{[t.group,t.personal?'我跟进':'Agent',taskTimingLabel(t)].filter(Boolean).join(' · ')}</small>
+          <span>{updates.has(t.key)&&<small className="workUpdated">发送后有更新</small>}<strong>{t.title}</strong><small>{[t.group,t.assignee,taskTimingLabel(t)].filter(Boolean).join(' · ')}</small>
+            {t.changeReason&&<small>退回原因 · {t.changeReason.slice(0,160)}</small>}
             {t.progress.at(-1)?.text&&<small>最新进展 · {t.progress.at(-1)?.text.slice(0,160)}</small>}
             {t.reply&&<small>{t.reply.confirmed?'已确认回复':'待确认建议'} · {t.reply.text}</small>}
           </span><small>{activityLabel(t)}</small><I n="chevron-right" size={14}/>

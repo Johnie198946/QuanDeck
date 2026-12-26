@@ -120,6 +120,11 @@ export function pruneWorkReferences(library, removed) {
     if (object?.[field] !== undefined) { delete object[field]; changed = true; }
   }
   for (const note of library.notes ?? []) {
+    if (note.relatedWork?.length) {
+      const retained=note.relatedWork.filter(link=>!link.project||!removed(link.project,link.task));
+      if (!retained.length) unlink(note,'relatedWork');
+      else if (retained.length!==note.relatedWork.length) {note.relatedWork=retained;changed=true;}
+    }
     for (const row of note.todos ?? []) {
       const outcome = row.outcome;
       if (outcome?.projectId && removed(outcome.projectId)) unlink(outcome, 'projectId');

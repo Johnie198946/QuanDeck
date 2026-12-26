@@ -13,7 +13,7 @@ import type {RuntimeCommands} from './runtimeContracts';
 type Source=Pick<WorkdeckDataSource,'listProjects'|'updateProjectPlanning'>;
 type SourceWithRuntime=Source&Pick<WorkdeckDataSource,'collaborate'>&Partial<Pick<RuntimeCommands,'dispatchProjectTask'>>;
 export type ArrangementDraft={
-  blank:KnowledgeNote;existing?:KnowledgeNote;batch:WorkBatch;edition?:EditionKind;
+  blank:KnowledgeNote;existing?:KnowledgeNote;prepared?:boolean;batch:WorkBatch;edition?:EditionKind;
   refs:WorkInfo['refs'];clips:Studio['clips'];
 };
 
@@ -22,14 +22,15 @@ async function activeProject(api:Source,id:string){
   if(!found)throw Error('所属项目已移除，请重新选择。');
   return found;
 }
-export async function prepareArrangement(api:Source,{blank,existing,batch,edition,refs,clips}:ArrangementDraft){
+export async function prepareArrangement(api:Source,{blank,existing,prepared,batch,edition,refs,clips}:ArrangementDraft){
+  if(prepared&&!existing?.taskPreparation)throw Error('请重新核对任务草稿。');
   const current=await activeProject(api,batch.project);
   if(existing?.studio?.work?.production?.approval?.marks.length)throw Error('请先回到文案处理成品批注，再安排工作。');
   if(existing?.studio?.work?.intake?.pending&&matchingBatch(current,existing.id,existing.studio.work.intake.pending))return existing;
   checkBatch(current,batch);
   const intake:WorkArrangement={project:batch.project,linked:batch.linked,edition,pending:batch};
   const info={owner:{project:batch.project,sub:batch.sub},refs,intake};
-  return existing?stageIntake(existing,intake,refs):
+  return existing?stageIntake(existing,intake,refs,prepared):
     createStudio(blank,batch.request,false,false,edition?editionNames[edition]:undefined,clips,undefined,info);
 }
 

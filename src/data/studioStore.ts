@@ -1,3 +1,5 @@
+import {verifyPreparedSource} from './notePreparation';
+import {applyConnections,type ConnectionEdit} from './projections/noteConnections';
 import {keepPlace,noteLimit,reconcilePlaces} from './tripEdits';
 import {relatedViewpoints} from './placeContinuity';
 import {bookingRow,recommendationDays,rideOptions} from './tripBookings';
@@ -367,13 +369,17 @@ function changeMembership(note:KnowledgeNote,s:Studio,work?:Membership){
   s.work={...s.work,owner:work.owner,refs:work.refs};
   if(initial&&s.kind==='note')stampPaper(s.work,readPaper(note),note.revision);
 }
-export function stageIntake(note:KnowledgeNote,intake:NonNullable<WorkInfo['intake']>,refs:WorkInfo['refs']){
+export function stageIntake(note:KnowledgeNote,intake:NonNullable<WorkInfo['intake']>,refs:WorkInfo['refs'],prepared=false){
   const batch=intake.pending!;
   return editStudio(note.id,(current,s)=>{
     if(current.revision!==note.revision||s.kind!=='note'||studioJob(note.id)||s.work?.pending||
        s.work?.intake&&!s.work.intake.pending||JSON.stringify(note.studio?.work?.intake)!==JSON.stringify(s.work?.intake))
       throw Error('笔记或工作安排已有变化，请重新打开核对。');
     if(s.work?.production?.approval?.marks.length)throw Error('请先处理成品批注。');
+    if(prepared){
+      verifyPreparedSource(current,note.revision,batch.request,scopeKey(note.studio?.work?.owner),note.taskPreparation?.goal||'');
+      if(JSON.stringify(s.work?.refs??[])!==JSON.stringify(refs))throw Error('参考项目已变化，请重新选择材料。');
+    }
     if(batch.newGroup)intake.unboundTurns=s.work?.intake?.unboundTurns??s.turns.filter(t=>!t.memoryOmitted&&!turnScope(t,s)).map(t=>t.id);
     changeMembership(note,s,{owner:{project:batch.project,sub:batch.sub},refs});
     if(s.work?.intake&&!s.work.intake.pending)throw Error('这篇笔记在所属项目已有分工，请先查看原任务。');
@@ -381,14 +387,22 @@ export function stageIntake(note:KnowledgeNote,intake:NonNullable<WorkInfo['inta
     s.work!.intake=intake;
   });
 }
-export function linkStudioProject(note:KnowledgeNote,work:Membership,preview=note.studio){
-  return editStudio(note.id,(_,s)=>{
+export function linkStudioProject(note:KnowledgeNote,work:Membership,preview=note.studio,links?:ConnectionEdit){
+  return editStudio(note.id,(current,s,lib)=>{
+    if(links){
+      if(s.kind!=='note'||current.revision!==note.revision)throw Error('笔记已修改，请重新打开后核对关联。');
+      applyConnections(current,lib.notes,links);
+      // A shortcut-only save never rebinds project memory, even if a second
+      // window just changed the owner while this picker was open.
+      if(scopeKey(preview?.work?.owner)===scopeKey(work.owner)&&JSON.stringify(preview?.work?.refs??[])===JSON.stringify(work.refs))return;
+    }
     // Saving the editor before linking may have refreshed the note after
     // the picker opened. Never include a new answer without review.
+    if(s.kind==='note'&&(scopeKey(preview?.work?.owner)!==scopeKey(s.work?.owner)||
+      JSON.stringify(preview?.work?.refs??[])!==JSON.stringify(s.work?.refs??[])))throw Error('项目或参考资料已有修改，请重开后再选择。');
     if(s.kind==='note'&&work.owner&&scopeKey(work.owner)!==scopeKey(s.work?.owner)){
       const expected=preview?conversationInputs(preview,work.owner):[];
-      if(scopeKey(preview?.work?.owner)!==scopeKey(s.work?.owner)||
-        JSON.stringify(expected)!==JSON.stringify(conversationInputs(s,work.owner)))
+      if(JSON.stringify(expected)!==JSON.stringify(conversationInputs(s,work.owner)))
         throw Error('会话内容或归属已变化，请重新打开后核对。');
     }
     changeMembership(note,s,work);

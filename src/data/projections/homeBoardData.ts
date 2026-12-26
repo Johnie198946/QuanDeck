@@ -76,6 +76,8 @@ function executionLane(snapshot: Snapshot, node: ProjectRegisterNode): BoardSign
   if (node.workBucket === 'done' && !record?.requiresRevalidation) return {state:'done'};
   const team=node.taskId && !node.itemId && snapshot.tasks[node.taskId]?.parallel;
   if(team && !team.merge && node.taskId){
+    if(attention?.kind==='permission'||attention?.kind==='question')
+      return {state:'blocked',reason:attention.label,attention};
     const relay=relayTaskProgress(snapshot,node.taskId);
     if(relay)return {state:relay.state==='parallel_blocked'?'blocked':'running',reason:relay.label};
   }

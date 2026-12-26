@@ -17,6 +17,8 @@ export interface AnswerSourceRef {
   projectId?: string;
 }
 export interface NoteSourceRef {
+  /** An approved note-level brief has no single paragraph or todo anchor. */
+  prepared?:true;
   noteId: string;
   lineIndex: number;
   todoId?: string;
@@ -83,6 +85,7 @@ export function noteSelectionTaskKey(source: NoteSourceRef, text: string) {
 }
 
 export function dispatchSourceKey(source: NoteSourceRef, text: string, kind: 'line' | 'selection') {
+  if(source.prepared)return 'note-'+hashText(JSON.stringify(['prepared',source.noteId,text]));
   return kind === 'line' ? noteTaskKey(source.noteId, source.lineIndex, text) : noteSelectionTaskKey(source, text);
 }
 
@@ -90,6 +93,8 @@ export function dispatchSourceKey(source: NoteSourceRef, text: string, kind: 'li
 export function matchesNoteTaskSource(source: NoteSourceRef, text: string, key: string) {
   if (typeof source.noteId !== 'string' || !source.noteId || !Number.isSafeInteger(source.lineIndex) || source.lineIndex < 0 ||
       (source.todoId !== undefined && (typeof source.todoId !== 'string' || !source.todoId))) return false;
+  if(source.prepared!==undefined)return source.prepared===true&&!source.todoId&&!source.selection&&!source.answerRef&&
+    !source.receiptSource&&!source.ideaRun&&source.lineIndex===0&&key===dispatchSourceKey(source,text,'line');
   if (source.ideaRun !== undefined) {
     const run=source.ideaRun;
     return !!run && typeof run.cardId==='string' && !!run.cardId && Array.isArray(run.inputs) && run.inputs.every(input=>

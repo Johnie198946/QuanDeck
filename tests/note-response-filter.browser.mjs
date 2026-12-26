@@ -1,0 +1,82 @@
+import assert from 'node:assert/strict';
+import {mkdir} from 'node:fs/promises';
+import {join} from 'node:path';
+import {seedNoteAgentSession} from './fixtures/note-agent-session.mjs';
+
+const {chromium}=await import(process.env.QUANDECK_PLAYWRIGHT_MODULE||'playwright');
+const browser=await chromium.launch({channel:'chrome',headless:true});
+const url=process.env.QUANDECK_UI_URL||'http://127.0.0.1:4173';
+const out=process.env.QUANDECK_UI_OUTPUT||'output/agent-handoff';
+await mkdir(out,{recursive:true});
+const page=await browser.newPage({viewport:{width:1440,height:920},locale:'zh-CN',reducedMotion:'reduce'});
+const errors=[];
+page.on('pageerror',e=>errors.push(e.message));
+page.setDefaultTimeout(12000);
+const response='核对换乘时间',other='补充车站示意图';
+const button=(name,root=page)=>root.getByRole('button',{name,exact:typeof name==='string'});
+const shot=async file=>page.screenshot({path:join(out,file+'.png'),animations:'disabled'});
+try{
+  await seedNoteAgentSession(page,{received:true,taskTitle:response,resultBody:'建议在第二站预留十五分钟换乘。'});
+  await page.goto(url);
+  await page.waitForFunction(()=>!!window.inboxTest?.taskId);
+  await page.evaluate(async title=>{
+    const {base,api,projectId}=window.inboxTest;
+    const next=await api.createTaskWithAttachments(title,[],projectId);
+    if(!next.ok)throw Error(next.message);
+    const registered=await api.registerAgent({id:'second',name:'图表助手',short:'图表',color:'#426c82'});
+    if(!registered.ok)throw Error(registered.message);
+    base.mutateRuntimeProject(projectId,s=>{
+      const row=s.tasks[next.taskId];
+      row.owner='agent';row.plannedAgentId='second';
+      row.personalChecklist=false;
+      if(s.collaboration?.tasks[row.id])s.collaboration.tasks[row.id].owner='agent';
+    });
+  },other);
+  await page.reload();
+  const waiting=button(/^等我回应\s*1$/),first=button('查看任务 '+response),second=button('查看任务 '+other);
+  await waiting.waitFor();await first.waitFor();await second.waitFor();
+  for(const width of [320,390,880,1080,1440]){
+    await page.setViewportSize({width,height:920});
+    await waiting.scrollIntoViewIfNeeded();
+    assert.ok(await waiting.evaluate(el=>{
+      const box=el.getBoundingClientRect();
+      return box.left>=0 && box.right<=window.innerWidth+1 && document.documentElement.scrollWidth<=innerWidth+1;
+    }),'response filter fits at '+width);
+    if(width===390||width===1440)await shot('digest-'+width);
+  }
+  await waiting.click();await second.waitFor({state:'hidden'});
+  assert.ok(await first.isVisible());
+  assert.match(await first.innerText(),/等我验收|回复待确认/);
+  await button('展开任务管理').click();
+  const owner=page.getByLabel('看板负责人',{exact:true});
+  await owner.waitFor();await owner.selectOption('agent:second');
+  await second.waitFor();assert.ok(await first.isHidden());
+  await button('任务看板').click();
+  await second.waitFor();assert.ok(await first.isHidden());
+  assert.match(await second.innerText(),/图表助手/);
+  await shot('assigned');
+  await owner.selectOption('agent:codex');await first.waitFor();
+  assert.ok(await second.isHidden());
+  await owner.selectOption('');await second.waitFor();
+  await button(/^等我回应\s*1$/).click();await second.waitFor({state:'hidden'});
+  await first.click();
+  const dialog=page.locator('dialog.qps-task-drawer[open]');
+  await dialog.waitFor();
+  const accept=button('验收',dialog);
+  await accept.waitFor();assert.ok(await accept.isEnabled());
+  await shot('review');
+  await accept.click();
+  await page.waitForFunction(async()=>{
+    const {base,projectId,taskId}=window.inboxTest;
+    return (await base.getProjectSnapshot(projectId)).collaboration.tasks[taskId].status==='done';
+  });
+  if(await dialog.isVisible())await page.keyboard.press('Escape');
+  await button(/^等我回应\s*0$/).waitFor();
+  await button(/^等我回应\s*0$/).click();await second.waitFor();
+  await button('收起任务管理').click();
+  assert.equal(await button(/^等我回应\s*1$/).count(),0);
+  assert.deepEqual(errors,[]);
+  console.log('PASS task owners, my pending decisions, narrow header, list/board filters, review and resolved counts.');
+}catch(e){
+  console.error((await page.locator('body').innerText()).slice(-750));await shot('error');throw e;
+}finally{await browser.close()}

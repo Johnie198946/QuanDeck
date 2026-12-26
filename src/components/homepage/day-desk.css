@@ -62,6 +62,12 @@ html[data-workbench=desktop] .qd-product-shell.qd-home-shell .qd-product-home:ha
   .qh-week button i.has-entries{background:currentColor}
   .qh-quick-state{display:flex;align-items:center;gap:2px;flex:none}
   .qh-quick-state button{display:inline-flex;align-items:center;gap:5px;border:none;min-height:0;padding:6px 11px;border-radius:18px;color:var(--qr-note);font:500 13px/1.45 var(--qr-studio-font);white-space:nowrap}
+  .qh-quick-state .qh-respond[aria-pressed=false],.qh-briefs em[data-response]{font-weight:600;color:#975119}
+  .qh-home-heading-row:has(.qh-respond){flex-wrap:wrap}
+  .qh-home-heading-row:has(.qh-respond) .qh-quick-state{max-width:100%;flex-wrap:wrap}
+  @media(max-width:560px){
+    .qh-home-heading-row:has(.qh-respond) .qh-quick-state{order:2;flex-basis:100%}
+  }
   .qh-quick-state small{color:inherit;opacity:.83;font-size:12px}
   .qh-quick-state button:hover{background:var(--qr-subtle)}
   .qh-quick-state button[aria-pressed=true]{background:var(--qr-copy);color:white}

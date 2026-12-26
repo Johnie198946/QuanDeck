@@ -55,6 +55,7 @@ export function WorkspaceDrawer({page,createOnly,actions,navigate,settings,close
         {action('工作汇报','chart',report,page==='report')}
         </div>
         <hr/>
+        {action('帮你找','search',()=>navigate('search'),page==='search')}
         {action('笔记库','bookmark',actions.library)}
         {action('日程待办','calendar',actions.schedule)}
         {action('我的项目','folder',()=>navigate('projects'),false,String(projects))}

@@ -18,11 +18,11 @@ export const areas = { notes:'帮你记', ideas:'帮你想', projects:'帮你管
 export type WorkspaceArea = keyof typeof areas;
 export type WorkspaceTarget =
   | {page:'notes'; id:string; selection?:NoteSelection; todoId?:string; answerId?:string}
-  | {page:'projects'; id:string; taskId?:string; itemId?:string}
+  | {page:'projects'; id:string; taskId?:string; itemId?:string; documents?:true}
   | {page:'ideas'; id:string; evidenceKey?:string; canvas?:'note'|'link'; boardId?:string; templateId?:string}
   | {page:'monitor'; id:string}
   | {page:'search'; query:string}
-  | {page:'home'; key:string; at:number};
+  | {page:'home'; key:string; at:number; detail?:boolean};
 export interface WorkspaceRow { number?:string; images?:NoteListImage[]; sourceNoteIds?:string[]; group:string; label:string; detail?:string; target: WorkspaceTarget }
 export interface WorkspaceAnswer {
   noteList?:NoteList;

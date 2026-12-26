@@ -11,6 +11,9 @@
   border:1px solid var(--qr-line,var(--qd-line)); border-radius:12px; background:var(--qd-bg,white);
   color:var(--qr-ink,var(--qd-text)); box-shadow:0 6px 17px #19232f18; overscroll-behavior:contain;
 }
+/* Keep the progress and result tabs reachable when the composer sits at
+   the top of a task panel. The viewport fallback still flips near the bottom. */
+.qps-task-drawer-body .qd-annotation-details:popover-open {top:anchor(bottom);bottom:auto;}
 .qd-html-annotation-chips { margin:0; padding:2px 10px; list-style:none; }
 .qd-html-annotation-chips li { position:relative; display:grid; gap:3px; padding:8px 24px 8px 0; font-size:12px; overflow-wrap:anywhere; white-space:pre-wrap; }
 .qd-html-annotation-chips li+li { border-top:1px solid var(--qr-line,var(--qd-line)); }

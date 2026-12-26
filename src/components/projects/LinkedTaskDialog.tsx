@@ -1,3 +1,5 @@
+import {useKnowledgeLibrary} from '../knowledge/useKnowledgeLibrary';
+import {taskNotes} from '../../data/projections/noteConnections';
 import { resultReceiptId } from '../../data/noteReceipts';
 import { interruptedDispatch } from '../../data/taskClosure';
 import { markNoteReceiptsRead } from '../../data/knowledgeStore';
@@ -20,6 +22,7 @@ export function LinkedTaskDialog({target,projects,onClose,onAttention,onOpenNote
   target:LinkedTask;projects:Snapshot[];onClose:()=>void;onAttention:(id:string)=>void;onOpenNote:OpenNoteSource
 }) {
   const {refreshProjects,toast}=useWorkdeck();
+  const {library}=useKnowledgeLibrary();
   const [artifact,setArtifact]=useState<string>();
   const [scope,setScope]=useState(target);
   const project=projects.find(p=>p.project.id===scope.projectId);
@@ -51,6 +54,8 @@ export function LinkedTaskDialog({target,projects,onClose,onAttention,onOpenNote
     <div className="qps-task-drawer-body">{management || <p role="status">{checked?'原任务已不可用。':'正在读取任务…'}</p>}</div>
   </ModalDialog>;
   return <ProjectSpaceTaskDrawer key={JSON.stringify(scope)} snapshot={project} branch={branch} onClose={onClose}
+    notes={!branch.item?taskNotes(library.notes,project.project.id,branch.task):[]}
+    openNote={id=>{onClose();onOpenNote(id)}}
     initialReportId={scope.resultId} recordActions={recordActions} cover={cover}
     initialTab={initialTab??(branch.task.parallel && !branch.task.parallel.merge && !scope.itemId && !scope.resultId
       ? 0 : management && (scope.resultId || scope.attentionId || row?.group==='attention') ? 3 : 0)}

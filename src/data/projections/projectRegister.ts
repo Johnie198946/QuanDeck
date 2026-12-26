@@ -20,8 +20,16 @@ export function projectRegister(snapshot: Snapshot, now = Date.now()): ProjectRe
   const byKey = new Map<string, ProductAttention>();
   for (const item of selectProductAttention([snapshot], now)) {
     if (!item.taskId) continue;
-    const key = overviewNodeKey(snapshot.project.id, item.taskId, item.itemId);
-    if (!byKey.has(key)) byKey.set(key, item);
+    // Parallel members have a runtime work item but share one task drawer.
+    // Route only a live member's request to that drawer, keeping its source entry.
+    const team = snapshot.tasks[item.taskId]?.parallel;
+    const member = team && !team.merge && item.itemId && (item.kind==='permission'||item.kind==='question') &&
+      team.members.find(row=>row.id===item.itemId && row.sessionId===item.entry?.sessionId);
+    const name = member && (snapshot.agents.find(a=>a.id===member.agentId)?.name||member.agentId);
+    const request = name ? {...item,itemId:undefined,
+      detail:item.kind==='permission'?name+' 需要你的授权。':name+' · '+item.detail} : item;
+    const key = overviewNodeKey(snapshot.project.id, item.taskId, request.itemId);
+    if (!byKey.has(key)) byKey.set(key, request);
   }
   function projectNode(source: OverviewNode): ProjectRegisterNode {
     let node: OverviewNode & {waitingForPeer?:boolean} = source;

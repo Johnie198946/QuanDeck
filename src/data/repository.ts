@@ -1102,7 +1102,7 @@ export class SampleWorkdeckDataSource implements WorkdeckDataSource {
       }
       if (!/^note-[a-f0-9]{64}$/.test(fromNote.key) || typeof fromNote.title !== 'string') return { ok: false, message: '笔记来源无效' };
       if (fromNote.sourceDirectory !== undefined && (typeof fromNote.sourceDirectory !== "string" || !fromNote.sourceDirectory.trim() || fromNote.sourceDirectory.length > 4096 || fromNote.sourceDirectory.includes("\0"))) return {ok:false,message:"工作目录无效，请重新选择。"};
-      if (fromNote.assignment && (!fromNote.dispatch || !fromNote.noteSource?.selection || typeof fromNote.assignment.requirement!=='string' ||
+      if (fromNote.assignment && (!fromNote.dispatch || (!fromNote.noteSource?.selection&&!fromNote.noteSource?.prepared) || typeof fromNote.assignment.requirement!=='string' ||
           fromNote.assignment.requirement.length>8000)) return {ok:false,message:'任务要求无效，请重新打开后发送。'};
       const source = fromNote.noteSource;
       if (source && !matchesNoteTaskSource(source,text,fromNote.key)) return { ok:false, message:'笔记来源与所选内容不一致' };

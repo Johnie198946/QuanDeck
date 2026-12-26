@@ -93,6 +93,8 @@ try {
   const close = dialog.getByRole('button',{name:'关闭详情'});
   const table = dialog.getByRole('table');
   await table.waitFor();
+  // Check the sticky close button after the entry transition has settled.
+  await dialog.evaluate(el=>Promise.all(el.getAnimations().map(a=>a.finished.catch(()=>{}))));
   const desktop = await dialog.boundingBox();
   assert.ok(desktop.width > 900 && desktop.width < page.viewportSize().width);
   assert.ok(await table.evaluate(el=>el.scrollWidth<=el.parentElement.clientWidth+1));
@@ -170,7 +172,12 @@ try {
   await drawer.getByRole('tab',{name:'任务成果'}).click();
   await drawer.getByRole('button',{name:'1 条批注',exact:true}).hover();
   await chips.getByText('核实第二处').waitFor();
-  await drawer.getByRole('tab',{name:'进展记录'}).click();
+  const progressTab=drawer.getByRole('tab',{name:'进展记录'});
+  assert.ok(await progressTab.evaluate(el=>{
+    const box=el.getBoundingClientRect();
+    return el.contains(document.elementFromPoint(box.x+box.width/2,box.y+box.height/2));
+  }),'the annotation tray must leave the progress tab clickable');
+  await progressTab.click();
   await drawer.getByRole('textbox',{name:'记录进展或补充任务要求'}).fill('请复核');
   await drawer.getByRole('button',{name:'提交给 AI'}).click();
   // The web fixture has no native Agent. Production hands off this exact persisted task input.

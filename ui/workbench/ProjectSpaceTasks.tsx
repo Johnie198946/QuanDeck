@@ -456,7 +456,8 @@ function TaskAcceptanceButton({snapshot,branch,reportTab,reportId,selectedArtifa
   </button>;
 }
 
-export function ProjectSpaceTaskDrawer({ snapshot, branch, run, onClose,cover,initialTab=0,initialReportId,recordActions,management,managementArtifact }: Pick<Props,'snapshot'> & {
+export function ProjectSpaceTaskDrawer({ snapshot, branch, run, onClose,cover,notes,openNote,initialTab=0,initialReportId,recordActions,management,managementArtifact }: Pick<Props,'snapshot'> & {
+  notes:Pick<import('../../src/data/knowledgeNotes').KnowledgeNote,'id'|'title'>[];openNote:(id:string)=>void;
   management?:ReactNode; managementArtifact?:string; recordActions?: ReactNode; initialTab?:number; initialReportId?:string; branch: ProjectBranch; run?: AnalysisTaskRun; onClose: () => void; cover?:string;
 }) {
   const dialog = useRef<HTMLDialogElement>(null);
@@ -634,6 +635,11 @@ export function ProjectSpaceTaskDrawer({ snapshot, branch, run, onClose,cover,in
         </>}
         <DeleteWorkButton projectId={snapshot.project.id} taskId={task.id} workItemId={item?.id} title={branch.title}/>
       </div>}
+      {!!notes.length&&<nav className="qnc-task-notes" aria-label="关联笔记">
+        {notes.map(n=><button key={n.id} type="button" title={n.title} onClick={()=>openNote(n.id)}>
+          <Icon name="document" size={14}/><span>关联笔记《{n.title||'未命名笔记'}》</span><Icon name="arrow-right" size={13}/>
+        </button>)}
+      </nav>}
     </header>
     {editingPlan && <ProjectSpacePlanning branch={branch} onClose={()=>setEditingPlan(false)}/>}
     {!hasRequest && !team && <TaskCardConfirmation snapshot={snapshot} taskId={task.id} itemId={item?.id}/>}

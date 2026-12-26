@@ -1,3 +1,4 @@
+import {scheduleNotes} from '../../data/projections/noteConnections';
 import { useSurfaceChange } from '../ui/surfaceMotion';
 import { HomeCardButton } from './HomeCardButton';
 import { agendaDeletion, type HomeDeletion } from '../../data/homeDeletion';
@@ -290,6 +291,7 @@ export function HomeSchedule({ compact,expand,review, showResults, setShowResult
     const note = 'noteId' in entry;
     const todo = note ? todoIndex.get(JSON.stringify([entry.noteId,entry.todoId])) : undefined;
     const sourceNote = 'noteId' in entry ? noteIndex.get(entry.noteId) : undefined;
+    const shortcuts=scheduleNotes(notes,occurrence);
     const linked = new Set(sourceNote?.projectQuotes?.filter(q => q.lineIndex === todo?.lineIndex && q.text === todo?.text).map(q => q.projectId));
     const projectId = occurrence.slot.projectId ?? (linked.size === 1 ? [...linked][0] : undefined);
     const project = occurrence.slot.projectId ? projects.find(p=>p.project.id===projectId) : undefined;
@@ -393,6 +395,9 @@ export function HomeSchedule({ compact,expand,review, showResults, setShowResult
             onOpen={() => openSource(() => onOpenNoteTodo(source.note.id,source.todoId,source.lineIndex,source.quote,source.selection))}/>)}
           {entry.sourceNoteId&&noteIndex.has(entry.sourceNoteId)&&!entry.progress?.some(p=>!p.source&&p.progressOrigin?.noteId===entry.sourceNoteId)&&<button type="button" className="qh-reading-project"
             onClick={()=>openSource(()=>onOpenNoteTodo(entry.sourceNoteId!))}><Icon name="document" size={14}/>来源笔记《{noteIndex.get(entry.sourceNoteId)?.title}》</button>}
+          {shortcuts.filter(n=>!reading?.sources.some(s=>s.note.id===n.id)).map(n=><button key={n.id} type="button"
+            className="qh-reading-project" onClick={()=>openSource(()=>onOpenNoteTodo(n.id))}>
+            <Icon name="link" size={14}/>关联笔记《{n.title||'未命名笔记'}》</button>)}
           {!entry.sourceNoteId&&!reading?.sources.length && <div className="qh-reading-project"><Icon name="folder" size={13}/>{entry.source}</div>}
           <RelatedMaterials materials={materials} onOpenNote={(id, todoId) => openSource(() => onOpenNoteTodo(id, todoId))} target={target}/>
           {parent && <div className="qh-reading-nav qh-schedule-links">

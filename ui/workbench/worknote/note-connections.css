@@ -1,0 +1,72 @@
+.qd-writing.qd-writing {
+  .qnc-projects {background:var(--soft);border-radius:12px;padding:11px 13px;margin:12px 0}
+  .qnc-projects>small {display:block;color:var(--muted)}
+  .qnc-projects button {width:100%;padding-inline:0;gap:8px}
+  .qnc-projects button strong {flex:1;min-width:0;text-align:left;text-overflow:ellipsis;overflow:hidden}
+  .qnc-projects button span {font-size:12px;color:var(--brand)}
+  .qnc-list h3 {font-size:14px;margin:20px 0 7px}
+  .qnc-list h3 small {color:var(--muted);font-weight:500;margin-left:6px}
+  .qnc-list .workFilter {margin:14px 0 8px}
+  .qnc-heading {display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:3px}
+  .qnc-heading h3 {margin:8px 0}
+  .qnc-item {border-bottom:1px solid var(--line)}
+  .qnc-item .qnc-row {border:0}
+  .qnc-row[data-child] .qnc-main {padding:2px 5px 9px 30px}
+  .qnc-row[data-child] .qnc-main strong {color:var(--muted);font-weight:480;font-size:13px}
+  .qnc-list .workFilter select {padding:4px 6px;font-size:13px}
+  .qnc-row {display:flex;align-items:center;gap:3px;border-bottom:1px solid var(--line)}
+  .qnc-row>.qnc-main {min-width:0;flex:1;justify-content:flex-start;text-align:left;padding:10px 5px;gap:9px}
+  .qnc-row>.qnc-main:disabled {opacity:1}
+  .qnc-main span {min-width:0;flex:1}
+  .qnc-main :is(strong,small){display:block;white-space:normal;overflow-wrap:anywhere}
+  .qnc-main strong {font-size:14px;font-weight:560}
+  .qnc-main small,.qnc-main>svg {color:var(--muted);font-weight:440}
+  .qnc-main span small {line-height:1.5;margin-top:3px}
+  .qnc-main small[data-done=true] {color:var(--green)}
+  .qnc-main>small {max-width:6.5em}
+  .qnc-row .icon {padding:4px}
+  .top .qnc-schedules {color:var(--ink);font-size:13px}
+}
+.qnc-task-notes {display:flex;gap:6px;overflow-x:auto;max-width:100%;padding:3px 0}
+.qnc-task-notes button {display:flex;align-items:center;gap:5px;padding:4px 7px;color:var(--qr-secondary);font-size:13px;max-width:100%;min-width:0;flex:none;border-radius:8px}
+.qnc-task-notes button:hover {background:var(--qr-hover);color:var(--qr-ink)}
+.qnc-task-notes span {white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.qnc-task-notes svg {flex:none}
+.qds-work .qds-header:has(.qnc-schedules) .qds-trip-owner span {display:block;max-width:min(16vw,190px)}
+.qds-work .qds-header:has(.qnc-schedules) .qds-text {white-space:nowrap}
+.qds-work .qds-header:has(.qnc-schedules) .qds-trip-owner {padding:0 10px}
+@container qds (max-width:970px){
+  .qd-writing.qd-writing .top:has(.qnc-schedules) {padding-inline:7px;gap:3px}
+  .qd-writing.qd-writing .top:has(.qnc-schedules) button {padding-inline:5px;gap:4px}
+  .qd-writing.qd-writing .top:has(.qnc-schedules) .saved {display:none}
+  .qd-writing.qd-writing .top:has(.qnc-schedules) .breadcrumb {max-width:18cqw}
+}
+@container qds (max-width:970px){
+  .qds-work .qds-header:has(.qnc-schedules) .qds-state {display:none}
+  .qds-work .qds-header:has(.qnc-schedules) .qds-name {flex:1}
+}
+@container qds (max-width:790px){
+  .qds-work.qds-work .qds-header:has(.qnc-schedules),.qd-writing.qd-writing .top:has(.qnc-schedules) {
+    height:auto;min-height:48px;flex-wrap:wrap;padding:5px 9px;gap:2px 4px
+  }
+  .qds-work .qds-header:has(.qnc-schedules) .qds-trip-owner span {max-width:22vw}
+  .qds-work .qds-header:has(.qnc-schedules) .qds-name {min-width:clamp(34px,14cqw,130px);max-width:40vw}
+  .qds-work .qds-header:has(.qnc-schedules) :is(.qnc-schedules,.qnc-arrange,.qd-impact-trigger,.qnc-delegate) {order:2}
+  .qd-writing.qd-writing .top:has(.qnc-schedules) .breadcrumb {max-width:26cqw}
+  .qd-writing.qd-writing .top:has(.qnc-schedules) .grow {display:none}
+}
+@container qds (max-width:540px){
+  .qds-work.qds-work .qds-header:has(.qnc-schedules),.qd-writing.qd-writing .top:has(.qnc-schedules) {
+    justify-content:space-between;gap:1px;padding-inline:8px
+  }
+  .qd-writing.qd-writing .top:has(.qnc-schedules) .breadcrumb {flex:1 0 21cqw}
+  .qd-writing.qd-writing .top:has(.qnc-schedules) .breadcrumb span {text-align:left}
+  .qd-writing.qd-writing .top:has(.qnc-schedules) .qnc-delegate {padding-inline:6px}
+  .qds-work .qds-header:has(.qnc-schedules) .qds-text {font-size:13px;gap:4px}
+  .qd-writing.qd-writing .top:has(.qnc-schedules) .icon {width:28px}
+}
+@container qds (max-width:365px){
+  .qds-work.qds-work .qds-header:has(.qnc-schedules) .qds-text:not(.qds-trip-owner) svg,
+  .qd-writing.qd-writing .top:has(.qnc-schedules) .slim:not(.previewPublication) svg:first-child {display:none}
+  .qds-work .qds-header:has(.qnc-schedules) .qds-trip-owner {padding:0 5px}
+}

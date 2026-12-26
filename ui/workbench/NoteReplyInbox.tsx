@@ -7,7 +7,7 @@ import type {NoteReceipt} from '../../src/data/noteReceipts';
 import './reply-inbox.css';
 
 export type ReplyInbox = {
-  rows:{receipt:NoteReceipt;unread:boolean;line?:number;quote?:string;arrangement?:boolean}[];
+  rows:{receipt:NoteReceipt;unread:boolean;line?:number;quote?:string;arrangement?:boolean;prepared?:true}[];
   locate:(id:string, source:HTMLElement)=>void;
   open:(source:HTMLElement)=>void;
 };
@@ -20,10 +20,10 @@ function excerpt(text:string){
 export type ActivityItem={id:string;unread:boolean;at:string;heading:string;title:string;where:string;line?:number};
 
 export function NoteReplyInbox({inbox}:{inbox:ReplyInbox}){
-  const rows=inbox.rows.map(({receipt,unread,line,quote,arrangement})=>({
+  const rows=inbox.rows.map(({receipt,unread,line,quote,arrangement,prepared})=>({
     id:receipt.id,at:receipt.at,unread,line,heading:receipt.projectName+' · '+receipt.kind,
     title:receipt.text||receipt.title||quote||receipt.kind,
-    where:arrangement?'工作分工 · 查看记录':line===undefined?'原文位置已变化 · 查看记录':'第 '+(line+1)+' 行 · '+excerpt(quote||receipt.title)
+    where:prepared?'笔记任务 · 查看记录':arrangement?'工作分工 · 查看记录':line===undefined?'原文位置已变化 · 查看记录':'第 '+(line+1)+' 行 · '+excerpt(quote||receipt.title)
   }));
   return <ActivityInbox rows={rows} locate={inbox.locate} onAll={inbox.open}/>;
 }

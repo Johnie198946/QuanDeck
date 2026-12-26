@@ -97,6 +97,8 @@ dialog.qd-note-send.is-continuation {width:min(600px,calc(100vw - 24px));}
 .qd-note-send-quote > summary { display:flex; gap:8px; align-items:center; justify-content:space-between; }
 .qd-note-send-quote > summary strong { color:var(--qd-text); }
 .qd-note-send-quote > summary svg { flex:none; }
+.qd-note-send-quote > summary .qd-quote-count { flex:none; margin-left:auto; color:var(--qr-secondary,var(--qd-muted)); font-size:12px; }
+.qd-note-send-quote[data-prepared] p { white-space:pre-wrap; overflow-wrap:anywhere; max-height:25vh; overflow:auto; }
 .qd-note-send-quote[open] > summary svg { transform:rotate(180deg); }
  .qd-note-send .qd-handoff-field { gap:6px; min-width:0; font-size:13px; }
 .qd-note-send .qd-handoff-field :is(input,select) { border-radius:12px; height:40px; }
@@ -146,6 +148,8 @@ dialog.qd-note-send.qd-dispatch[open] {
 .qd-dispatch .qd-dispatch-intro > div {padding:12px 24px;overflow:auto;min-height:0;overscroll-behavior:contain;margin:0;background:none}
 .qd-dispatch-intro > div > small {font-size:var(--qr-task-caption,13px);line-height:1.5;color:var(--qr-muted,var(--qd-muted));display:flex;align-items:center;gap:6px;overflow-wrap:anywhere}
 .qd-dispatch-intro .qd-handoff-source :is(strong,p) {display:block;-webkit-line-clamp:unset;color:inherit;padding:0;margin:14px 0;border:0;font-size:var(--qr-task-title,16px);line-height:1.6;font-weight:600;white-space:pre-wrap;overflow-wrap:anywhere;letter-spacing:normal}
+.qd-dispatch-intro .qd-note-send-quote[data-prepared] p {font-size:13px;font-weight:420;color:var(--qr-secondary,var(--qd-muted));line-height:1.65;margin:4px 0;overflow:auto;max-height:30vh;white-space:pre-wrap;overflow-wrap:anywhere}
+@media(max-width:760px){.qd-dispatch-intro .qd-note-send-quote[data-prepared] p{max-height:12vh}}
 .qd-dispatch-intro svg {flex:none}
 .qd-dispatch-intro .q-progress-trail {width:100%;height:auto;margin-top:auto;align-self:stretch;display:block}
 .qd-dispatch .qd-delivery-choices {display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:20px}

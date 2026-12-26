@@ -5,6 +5,7 @@ import { HomePanelToolbar } from './HomePanelToolbar';
 import { HomeBoard, type BoardProps } from './HomeBoard';
 import { legacyNoteSources } from '../../data/noteTaskSource';
 import { homeBoardCards, type BoardCard } from '../../data/projections/homeBoardData';
+import { briefHandoff } from '../../data/projections/projectBriefs';
 import { HomeProjectGantt } from './HomeProjectGantt';
 import './home-task-desk.css';
 import './home-sections.css';
@@ -28,27 +29,30 @@ export function useTaskBoardData(projects: BoardProps['projects'], notes: BoardP
 export function HomeProjects({ heading, expandControl, cards, initialView = 'board', ...props }: BoardProps & { cards: BoardCard[]; heading?: ReactNode; expandControl?: ReactNode; initialView?: View }) {
   const { focusAgenda, taskFocus } = props;
   const digest=document.documentElement.dataset.workbench==='desktop'&&!props.expanded&&!props.scopeProjectId;
-  const [completed,showDone]=useState(false);
+  const [filter,setFilter]=useState<'open'|'respond'|'done'>('open');
   // Personal to-dos already have their own agenda here. The expanded
   // board still includes them in the existing cross-project filters.
   const projectsOnly=digest?cards.filter(c=>c.projectId):cards;
   const done=projectsOnly.filter(c=>c.state==='done').length;
+  const responses=digest?projectsOnly.filter(c=>briefHandoff(c).needsMe).length:0;
   const [mode, setMode] = useState<View>(initialView);
-  const results = useSurfaceChange<HTMLDivElement>(digest ? Number(completed) : views.findIndex(item => item.value === mode), 'panel');
+  const results = useSurfaceChange<HTMLDivElement>(digest ? ['open','respond','done'].indexOf(filter) : views.findIndex(item => item.value === mode), 'panel');
   const [project,setProject]=useState('');
   const selectedProject=mode!=='gantt' && props.projects.some(p=>!p.project.deletedAt && p.project.id===project) ? project : undefined;
   useEffect(() => { if (focusAgenda || taskFocus) setMode('board'); }, [focusAgenda,taskFocus]);
   return <div className="qhp-projects">
     <HomePanelToolbar heading={heading} summary={digest?<nav className="qh-quick-state" aria-label="筛选任务状态">
-      <button type="button" aria-pressed={!completed} onClick={()=>showDone(false)}>待处理 <small>{projectsOnly.length-done}</small></button>
-      <button type="button" aria-pressed={completed} onClick={()=>showDone(true)}>已完成 <small>{done}</small></button>
+      <button type="button" aria-pressed={filter==='open'} onClick={()=>setFilter('open')}>待处理 <small>{projectsOnly.length-done}</small></button>
+      {(responses>0||filter==='respond')&&<button type="button" className="qh-respond" aria-pressed={filter==='respond'}
+        onClick={()=>setFilter('respond')}>等我回应 <small>{responses}</small></button>}
+      <button type="button" aria-pressed={filter==='done'} onClick={()=>setFilter('done')}>已完成 <small>{done}</small></button>
     </nav>:undefined} views={views} label="任务管理视图" value={mode} select={setMode}
       add={(props.scopeProjectId || document.documentElement.dataset.workbench === 'desktop') && <button type="button" className="qh-home-add"
         aria-label="新建任务" title="新建任务" aria-haspopup="dialog" onClick={() => props.onCreateTask(props.scopeProjectId || selectedProject)}>
         <Icon name="plus" size={16}/><span>新建任务</span>
       </button>} expand={expandControl}/>
     <div ref={results} className="qh-panel-scroll" id={props.scopeProjectId ? undefined : "home-projects-content"}>
-      {digest?<HomeBoard {...props} cards={projectsOnly} mode="board" digest={completed?'done':'open'} project="" setProject={setProject}/>:mode === 'gantt' ? <HomeProjectGantt {...props} cards={cards}/> : <HomeBoard {...props} cards={cards} mode={mode} project={project} setProject={setProject}/>}
+      {digest?<HomeBoard {...props} cards={projectsOnly} mode="board" digest={filter} project="" setProject={setProject}/>:mode === 'gantt' ? <HomeProjectGantt {...props} cards={cards}/> : <HomeBoard {...props} cards={cards} mode={mode} project={project} setProject={setProject}/>}
     </div>
   </div>;
 }

@@ -13,6 +13,7 @@ import {pathLabel,taskScope,progressByTask,taskForTodo,progressSummary} from './
 import {personalTask,taskActivity} from './subprojects';
 import {taskDeadline} from '../agentScheduleTime';
 import {visibleWork} from './visibleWork';
+import {explicitTasks} from './noteConnections';
 
 type Source=Pick<NoteWorkRow,'taskId'|'title'|'done'|'attention'|'latest'|'request'|'material'|'status'|'reviewArtifact'|'progress'|'taskNext'>;
 type Live=ReturnType<typeof noteTaskProgress>[number];
@@ -53,6 +54,7 @@ export function noteChatActivity(note:KnowledgeNote,projects:Snapshot[],anchors:
   const relevant=anchors.filter(a=>a.noteId===note.id);
   const ids=new Set(relevant.flatMap(a=>a.sources?.map(s=>s.projectId)??[]));
   if(linked?.linked.length)ids.add(linked.project);
+  for(const link of note.relatedWork??[])if(link.kind==='task')ids.add(link.project);
   const sources=note.archivedAt?[]:projects.filter(s=>ids.has(s.project.id)&&!s.project.deletedAt).map(visibleWork);
   const groups=noteWorkGroups(note,sources,relevant);
   const running=noteTaskProgress(note.id,relevant,sources);
@@ -63,16 +65,18 @@ export function noteChatActivity(note:KnowledgeNote,projects:Snapshot[],anchors:
   }
   const rows=groups.flatMap(({snapshot,rows})=>rows.flatMap(row=>isBusinessTask(snapshot,row.taskId)?
     [chatTask(note,snapshot,row,live.get(taskKey(snapshot.project.id,row.taskId)))]:[]));
-  const project=linked?.linked.length&&sources.find(s=>s.project.id===linked.project);
-  if(project&&linked){
-    const existing=new Set(rows.map(row=>row.key));
+  const existing=new Set(rows.map(row=>row.key));
+  for(const project of sources){
+    const idSet=explicitTasks(note,project.project.id);
+    if(!idSet.size)continue;
     const states=taskCloseouts(project);
     const updates=progressByTask(project,{notes:[note],lookup:taskForTodo(sources,undefined,[note])});
-    for(const id of new Set(linked.linked)){
+    for(const id of idSet){
       const task=project.tasks[id],state=states.get(id);
-      if(!task||!state||existing.has(taskKey(linked.project,id))||!isBusinessTask(project,id)||
-        (work?.owner?.sub&&work.owner.sub!==task.subprojectId)||isDiscarded(task.manualClosure)||
-        project.collaboration?.tasks[id]?.archived||project.collaboration?.tasks[id]?.status==='cancelled')continue;
+      if(!task||!state||existing.has(taskKey(project.project.id,id))||!isBusinessTask(project,id)||
+        (work?.owner?.sub&&work.owner.sub!==task.subprojectId&&
+          !note.relatedWork?.some(r=>r.kind==='task'&&r.project===project.project.id&&r.task===id))||isDiscarded(task.manualClosure)||
+        project.collaboration?.tasks[id]?.archived||(!task.manualClosure&&project.collaboration?.tasks[id]?.status==='cancelled'))continue;
       const {progress,taskNext}=progressSummary(updates.get(id));
       const status=taskActivity(state.root.label,personalTask(project,task,state),state.done,!!progress);
       rows.push(chatTask(note,project,{taskId:id,title:taskDisplayTitle(task,[]),done:state.done,

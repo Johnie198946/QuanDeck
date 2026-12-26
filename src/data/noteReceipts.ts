@@ -29,6 +29,7 @@ export function isCommentReceipt(row:NoteReceipt) {
 
 export interface ReceiptAnchor {
   arrangement?:boolean;
+  prepared?:true;
   sources?: {projectId:string; taskId:string; title:string; received:boolean}[];
   key: string; noteId: string; lineIndex: number; quote: string; selection?: NoteSelection; receipts: NoteReceipt[]; acknowledged?: {projectId:string;taskId:string};
 }
@@ -117,11 +118,11 @@ export function projectNoteActivity(projects: Snapshot[], notes: KnowledgeNote[]
         if (!ref || !known.has(ref.noteId)) continue;
         noteIds.add(ref.noteId);
         const quote = ref.selection?.quote || input.text.replace(/^来自笔记《[^\n]*》\n/,'');
-        const arrangement=!!task.workIntake&&input.id===intakeInputId(task.workIntake);
+        const arrangement=!!ref.prepared||!!task.workIntake&&input.id===intakeInputId(task.workIntake);
         const key = JSON.stringify([projectId, ref.noteId, arrangement?input.id:ref.selection ?? ref.lineIndex, quote]);
         let anchor = byAnchor.get(key);
         if (!anchor) {
-          anchor = { key, ...arrangement&&{arrangement}, noteId:ref.noteId, lineIndex:ref.lineIndex, selection:ref.selection, quote, receipts:[] };
+          anchor = { key, ...arrangement&&{arrangement}, ...ref.prepared&&{prepared:ref.prepared}, noteId:ref.noteId, lineIndex:ref.lineIndex, selection:ref.selection, quote, receipts:[] };
           byAnchor.set(key, anchor);
         }
         const acknowledged = task.sessionIds.some(id=>{

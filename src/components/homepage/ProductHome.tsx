@@ -34,7 +34,7 @@ interface Props {
   taskFocus?:HomeTaskFocus;
   taskListRequested: boolean;
   onTaskListOpened: () => void;
-  initialSchedule?:{key:string;at:number;nonce:number};
+  initialSchedule?:{key:string;at:number;nonce:number;detail?:boolean};
   projects: Snapshot[];
   onOpenProject: (id: string) => void;
   onOpenIdea: (id: string) => void;

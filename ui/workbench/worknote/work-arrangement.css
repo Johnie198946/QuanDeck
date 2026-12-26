@@ -8,6 +8,10 @@
   & h3{font-size:15px;display:flex;gap:12px;align-items:center;margin-top:2px}
   & .helper{font-size:13px;color:var(--muted);margin:0}
   & .qd-arrange-scope{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+  & .qd-shared-material summary{cursor:pointer;font-size:13px;color:var(--brand)}
+  & .qd-shared-material p{white-space:pre-wrap;max-height:22vh;overflow:auto;overflow-wrap:anywhere;font-size:13px}
+  & .qd-arrange-counts{display:flex;flex-wrap:wrap;gap:4px 14px;color:var(--muted);font-size:13px;overflow-wrap:anywhere}
+  & .qd-arrange-counts strong{color:var(--ink);font-weight:590;white-space:nowrap}
   & .qd-arrange-row{display:grid;grid-template-columns:minmax(0,1fr) 110px auto 32px;gap:5px;align-items:center}
   & .qd-arrange-row button{font-size:13px;padding-inline:6px}
   & .qd-arrange-row select{font-size:13px}

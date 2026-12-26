@@ -51,7 +51,7 @@ interface BriefHandoff { kind: 'me' | 'agent' | 'other' | 'done'; label: string;
 /** A warning about an executor is not itself a request for the user to take over. */
 export function briefHandoff(card: BoardCard): BriefHandoff {
   if (card.state === 'done') return { kind: 'done', label: '已完成', needsMe: false };
-  if (card.queryLabel === '回复待确认') return {kind:'me',label:card.queryLabel,needsMe:true};
+  if (card.queryLabel === '回复待确认' || card.state==='review'&&card.reason==='回复待确认') return {kind:'me',label:'回复待确认',needsMe:true};
   const attention = card.attention;
   const assignedAI = card.owners.includes('agent'), mine = card.owners.includes('me');
   if (attention) {
@@ -69,6 +69,18 @@ export function briefHandoff(card: BoardCard): BriefHandoff {
   if (mine) return { kind: 'me', label: needsHandoff(card) ? '我需跟进' : '我来做', needsMe: false };
   if (assignedAI) return { kind: 'agent', label: 'AI 在办', needsMe: false };
   return { kind: 'other', label: '待分派', needsMe: false };
+}
+
+/** Only show the submission under review. A sibling's deliverable or a
+ * previous revision can be newer than the request that needs a response. */
+export function responsePreview(card:BoardCard) {
+  if(!briefHandoff(card).needsMe)return;
+  const attention=card.attention;
+  if(attention?.kind==='review'||!attention&&card.state==='review'){
+    const result=card.results.find(r=>r.currentSubmission&&r.itemId===attention?.itemId);
+    if(result)return resultExcerpt(result.text,98)||result.title;
+  }
+  return attention?.detail;
 }
 
 const key = (...parts: (string | number)[]) => JSON.stringify(parts);

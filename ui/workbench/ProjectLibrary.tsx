@@ -29,7 +29,10 @@ function description(note:KnowledgeNote){
       occupied<planned.days.length&&(planned.days.length-occupied)+' 天待安排'].filter(Boolean);
     return when.join(' · ');
   }
-  const line=note.body?.split('\n').find(t=>t.trim()&&!/^(?:[#|!<]|\[\[)/u.test(t.trim()))||note.studio?.seed||'';
+  // A mixed note may start with personal reminders unrelated to this project.
+  const reminders=new Set(note.todos?.map(t=>t.lineIndex));
+  const line=note.body?.split('\n').find((t,i)=>!reminders.has(i)&&t.trim()&&!/^(?:[#|!<]|\[\[)/u.test(t.trim()))||
+    (!reminders.size&&note.studio?.seed)||'';
   return line.slice(0,220).replace(/\[([^\]]+)\]\([^)]+\)/g,'$1').replace(/[*_]/g,'');
 }
 

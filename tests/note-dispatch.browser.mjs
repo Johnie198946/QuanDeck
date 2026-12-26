@@ -820,9 +820,10 @@ try {
   await page.getByText('已有执行记录，已关联原任务。',{exact:true}).waitFor();
   assert.equal(await page.evaluate(()=>window.noteDispatchCalls.length),1,'repeated selection has one external execution');
   assert.equal(await dialog.count(),0,'successful send returns to the note');
-  await page.evaluate(()=>{
-    const key='quandeck.personal-knowledge.v1',library=JSON.parse(localStorage.getItem(key));
-    library.inspirationCanvas.links[0].detail='先比较价格，再核对换乘';localStorage.setItem(key,JSON.stringify(library));
+  await page.evaluate(async()=>{
+    // Update the same live knowledge subscription the note editor observes.
+    const {mutateKnowledge}=await import('/src/data/knowledgeStore.ts');
+    await mutateKnowledge(library=>{library.inspirationCanvas.links[0].detail='先比较价格，再核对换乘'});
   });
   await drag();await page.getByRole('button',{name:'发送选段到帮你管'}).click();await dialog.waitFor();
   await openOptions(dialog);

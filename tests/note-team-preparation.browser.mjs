@@ -1,0 +1,133 @@
+import assert from 'node:assert/strict';
+import {mkdir} from 'node:fs/promises';
+import {join} from 'node:path';
+import {installNoteBridge} from './note-dispatch-fixture.mjs';
+import {pickWorkLink} from './fixtures/pick-work-link.mjs';
+
+const {chromium}=await import(process.env.QUANDECK_PLAYWRIGHT_MODULE||'playwright');
+const browser=await chromium.launch({channel:'chrome',headless:true});
+const url=process.env.QUANDECK_UI_URL||'http://127.0.0.1:4173';
+const out=process.env.QUANDECK_UI_OUTPUT||'output/note-team-preparation';
+await mkdir(out,{recursive:true});
+const projectName='开放日筹备',title='场地手记',goal='准备开放日说明';
+const chosen='我负责会前确认座位，周三要留出十个座位。',other='私人提醒，晚上取快递。';
+const errors=[];
+async function prepare(mode){
+  const page=await browser.newPage({viewport:{width:1440,height:920},locale:'zh-CN',reducedMotion:'reduce'});
+  page.on('pageerror',e=>errors.push(e.message));
+  page.setDefaultTimeout(12000);
+  const button=(name,root=page)=>root.getByRole('button',{name,exact:typeof name==='string'});
+  const shot=async name=>page.screenshot({path:join(out,name+'.png'),animations:'disabled'});
+  const dialog=name=>page.getByRole('dialog',{name,exact:true});
+  const nav=page.getByRole('navigation',{name:'主导航'});
+  const calls=()=>page.evaluate(()=>window.noteDispatchCalls);
+  const fit=async root=>{
+    for(const width of [390,1440]){
+      await page.setViewportSize({width,height:width===390?760:920});
+      await shot(mode+'-'+width);
+      assert.ok(await root.evaluate(el=>el.scrollWidth<=el.clientWidth+1&&el.getBoundingClientRect().right<=innerWidth+1));
+    }
+  };
+  try{
+    await page.addInitScript(({title,other,chosen})=>{
+      const at=new Date().toISOString();
+      const key='quandeck.personal-knowledge.v1';
+      if(!localStorage.getItem(key))localStorage.setItem(key,JSON.stringify({schema:1,decisions:[],notes:[
+        {id:'day-record',title,body:other+'\n\n'+chosen,createdAt:at,updatedAt:at,revision:1,attachments:[],expansions:[],history:[],
+          studio:{kind:'note',manual:true,fromExisting:true,seed:other,turns:[],clips:[],favorites:[]}},
+      ]}));
+    },{title,other,chosen});
+    await installNoteBridge(page,{projectName,relayTasks:true,parallel:true,agentCount:4});
+    await page.goto(url);
+    await button('帮你记',nav).click();
+    if(!await button('交给 Agent').isVisible())await button(title).first().click();
+    await button('交给 Agent').click();
+    const edit=dialog('准备任务');
+    await edit.getByLabel('希望 Agent 交付什么？').fill(goal);
+    await edit.locator('.qprep-options button').filter({hasText:chosen}).click();
+    if(mode==='separate'){
+      await button('分项安排',edit).click();
+      const jobs=dialog('安排工作');
+      await jobs.waitFor();
+      await pickWorkLink(jobs,'所属项目',projectName);
+      assert.equal(await jobs.locator('.qd-arrange-row').count(),1);
+      assert.equal(await jobs.getByLabel('任务 1',{exact:true}).inputValue(),goal);
+      await jobs.getByText(/查看共同材料/).click();
+      const preview=await jobs.locator('.qd-shared-material').innerText();
+      assert.ok(preview.includes(chosen)&&!preview.includes(other));
+      await button('添加任务',jobs).click();
+      await jobs.getByLabel('任务 1',{exact:true}).fill('核对座位');
+      await jobs.getByLabel('任务 2',{exact:true}).fill('起草入场指引');
+      await jobs.getByLabel('任务 1 执行者').selectOption('codex');
+      await jobs.getByLabel('任务 2 执行者').selectOption('hermes');
+      const names=await jobs.getByRole('status',{name:'分工汇总'}).innerText();
+      assert.match(names,/Codex\s*1 项/);
+      assert.match(names,/Hermes\s*1 项/);
+      await fit(jobs);
+      assert.equal((await calls()).length,0);
+      await button('确认并派发 2 项',jobs).click();
+    }else{
+      await button('下一步 · 选择 Agent',edit).click();
+      const handoff=page.locator('dialog.qd-handoff-dialog');
+      await button('并行分工',handoff).click();
+      await handoff.locator('.qf-agent[data-agent="codex"]').click();
+      await handoff.getByLabel('分工 1 的要求').fill('比较空间布局');
+      await handoff.locator('.qf-agent[data-agent="antigravity"]').click();
+      await handoff.getByLabel('分工 2 的要求').fill('核实会场容量');
+      await button('收起分工',handoff).click();
+      await handoff.getByLabel('查看任务内容').click();
+      const preview=await handoff.locator('.qd-note-send-quote').innerText();
+      assert.ok(preview.includes(chosen)&&!preview.includes(other));
+      await fit(handoff);
+      assert.equal((await calls()).length,0);
+      await button('并行派发 2 份',handoff).click();
+    }
+    await page.waitForFunction(()=>window.noteDispatchCalls.length===2);
+    const sent=await calls();
+    assert.equal(sent[0].taskId===sent[1].taskId,mode==='parallel');
+    assert.ok(sent.every(c=>c.prompt.includes(goal)&&c.prompt.includes(chosen)&&!c.prompt.includes(other)));
+    if(mode==='separate'){
+      assert.deepEqual(sent.map(c=>c.agentId).sort(),['codex','hermes']);
+      assert.ok(sent.find(c=>c.agentId==='codex').prompt.includes('核对座位'));
+      assert.ok(sent.find(c=>c.agentId==='hermes').prompt.includes('起草入场指引'));
+    }else{
+      await page.evaluate(()=>window.requestPermission(1));
+      await button('首页',nav).click();
+      const pending=button(/^等我回应\s*1$/);
+      await pending.click();
+      const task=button(new RegExp('^查看任务 .*'+goal));
+      await task.waitFor();
+      assert.match(await task.innerText(),/等我授权/);
+      assert.match(await task.innerText(),/Antigravity 需要你的授权/);
+      await shot('request');
+      await task.click();
+      const drawer=page.locator('dialog.qps-task-drawer');
+      if(!await drawer.locator('.qd-parallel-progress').isVisible())await button('查看并行分工',drawer).click();
+      await button('前往权限设置',drawer).click();
+      const settings=dialog('我的设置');
+      const permission=settings.getByRole('region',{name:'操作授权'});
+      await permission.getByText('读取座位清单').waitFor();
+      await permission.getByRole('button',{name:/允许本次/}).click();
+      await page.waitForFunction(()=>window.answeredPermission?.payload.requestToken==='token-1');
+      await button('关闭我的设置',settings).click();
+      await page.keyboard.press('Escape');
+      await pending.waitFor({state:'hidden'});
+      await page.evaluate(()=>window.completePart(0,'东厅有两排，建议先排满第一排。'));
+      await page.evaluate(()=>window.completePart(1,'座位清单共 50 人。'));
+      await page.waitForFunction(()=>window.noteDispatchCalls.length===3);
+      const merged=(await calls())[2];
+      assert.equal(merged.taskId,sent[0].taskId);
+      assert.ok(merged.prompt.includes('先排满第一排')&&merged.prompt.includes('50 人')&&!merged.prompt.includes(other));
+      await page.evaluate(()=>window.completePart(2,'可用 50 席，首排留出十席。'));
+    }
+    assert.deepEqual(errors,[]);
+    console.log('PASS',mode);
+  }catch(e){
+    console.error((await page.locator('body').innerText()).slice(-850));
+    await shot('error-'+mode);throw e;
+  }finally{await page.close()}
+}
+try{
+  await prepare('separate');
+  await prepare('parallel');
+}finally{await browser.close()}
