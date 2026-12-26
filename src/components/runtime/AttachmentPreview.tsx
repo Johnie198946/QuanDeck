@@ -1,3 +1,4 @@
+import { LoadingState } from '../ui/LoadingState';
 import { Icon } from '../ui/Icon';
 import { lazy, Suspense, useEffect, useId, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
@@ -84,7 +85,7 @@ export function InlineAttachmentPreview({ runId, noteFile, attachment, featured 
   }
   const diagramImage = diagram
     ? <img className="qr-itinerary-diagram" src={diagram} alt={folio?.title + ' · 行程图'}/>
-    : <span role="status">正在载入行程图…</span>;
+    : <LoadingState>正在载入行程图</LoadingState>;
   return <span className={['qd-inline-attachment', featured && 'is-figure', folioInline && 'is-folio'].filter(Boolean).join(' ')}>
     <button ref={trigger} type="button" title={compact?'预览原件 · '+attachment.name:undefined} className={image ? 'has-picture' : ''} aria-label={`预览附件：${attachment.name}`} aria-haspopup="dialog" aria-expanded={open} aria-controls={open ? id : undefined} onClick={() => { setView('diagram'); setOpen(true); }}>
       {compact?<span>{fileType}</span>:folioInline ? diagramImage : <>
@@ -108,7 +109,7 @@ export function InlineAttachmentPreview({ runId, noteFile, attachment, featured 
         </span>
       </header>
       <div className="qd-inline-attachment-body">
-        {loading && <p role="status">正在读取本地附件…</p>}
+        {loading && <LoadingState>正在读取本地附件</LoadingState>}
         {error && <p className={missing ? 'qd-attachment-missing' : 'qd-attachment-error'} role="alert">{error}</p>}
         {folio && view === 'diagram' && diagramImage}
         {folio && view === 'folio' && <PhotoRouteSpread folio={folio}/>}
@@ -156,9 +157,9 @@ export function PreviewBody({ data, runId, artifactId, onMarked }: { data: Runti
     setUrl(local); return () => { URL.revokeObjectURL(local); };
   }, [data]);
   if (mediaError) return <p className="qd-attachment-error" role="alert">{mediaError}</p>;
-  if (data.kind === 'image') return url ? <img className="qd-attachment-image" src={url} alt={data.name} onError={() => setMediaError('图片无法读取，请查看原文件。')} /> : <p role="status">正在加载图片…</p>;
-  if (data.kind === 'video') return url ? <video className="qd-attachment-video" src={url} controls preload="metadata" playsInline onError={() => setMediaError('此视频格式无法播放，请在本地播放器中打开。')}><track kind="captions" />此视频格式暂不支持播放，请在本地播放器中打开。</video> : <p role="status">正在加载视频…</p>;
-  if (data.kind === 'pdf') return <Suspense fallback={<p role="status">正在加载 PDF 阅读器…</p>}><PdfPreview bytes={data.bytes} name={data.name} /></Suspense>;
+  if (data.kind === 'image') return url ? <img className="qd-attachment-image" src={url} alt={data.name} onError={() => setMediaError('图片无法读取，请查看原文件。')} /> : <LoadingState>正在加载图片</LoadingState>;
+  if (data.kind === 'video') return url ? <video className="qd-attachment-video" src={url} controls preload="metadata" playsInline onError={() => setMediaError('此视频格式无法播放，请在本地播放器中打开。')}><track kind="captions" />此视频格式暂不支持播放，请在本地播放器中打开。</video> : <LoadingState>正在加载视频</LoadingState>;
+  if (data.kind === 'pdf') return <Suspense fallback={<LoadingState>正在加载 PDF 阅读器</LoadingState>}><PdfPreview bytes={data.bytes} name={data.name} /></Suspense>;
   if (data.kind === 'html') return <HtmlPreview html={data.html} name={data.name} path={data.path || undefined} runId={runId} artifactId={artifactId} onMarked={onMarked} />;
   if (data.kind === 'text') return /\.(diff|patch)$/i.test(data.name) && /^@@ /m.test(data.text)
     ? <CodeDiff text={data.text} truncated={data.truncated} />
@@ -196,6 +197,6 @@ export function AttachmentPreview({ runId, attachment, initialOpen=false }: { ru
   async function reveal() { try { await desktopHost()?.revealRunAttachment?.(runId, attachment.path); } catch (reason) { setError(attachmentError(reason, '无法定位文件')); } }
   return <section className="qd-attachment" aria-label={`附件：${attachment.name}`}>
     <header className="qd-attachment-header"><span className="qd-attachment-format" aria-hidden="true">{extension(attachment)}</span><div><strong>{attachment.name}</strong><small>{size(data?.size ?? attachment.size)}</small></div><button type="button" aria-expanded={expanded} aria-controls={id} onClick={() => setExpanded(value => !value)}>{expanded ? '收起' : '预览'}</button></header>
-    {expanded && <div id={id} className="qd-attachment-preview">{loading && <p role="status">正在读取本地附件…</p>}{error && <p className="qd-attachment-error" role="alert">{error}</p>}{data && <PreviewBody data={data} runId={runId} />}<footer>{data?.truncated && <p>预览已截取部分内容，完整内容请查看原文件。</p>}{data?.note && <p>{data.note}</p>}<FileAction missing={error === missingAttachment && !data} retry={() => setAttempt(n => n + 1)} reveal={reveal}/></footer></div>}
+    {expanded && <div id={id} className="qd-attachment-preview">{loading && <LoadingState>正在读取本地附件</LoadingState>}{error && <p className="qd-attachment-error" role="alert">{error}</p>}{data && <PreviewBody data={data} runId={runId} />}<footer>{data?.truncated && <p>预览已截取部分内容，完整内容请查看原文件。</p>}{data?.note && <p>{data.note}</p>}<FileAction missing={error === missingAttachment && !data} retry={() => setAttempt(n => n + 1)} reveal={reveal}/></footer></div>}
   </section>;
 }

@@ -6,6 +6,8 @@ import {travelStage} from '../../data/travelStudio';
 import { dateInZone } from '../../data/timeline';
 import { useSurfaceChange } from '../ui/surfaceMotion';
 import { Icon } from '../ui/Icon';
+import { SignalCore } from '../ui/LaunchScreen';
+import { useConfiguredAgents } from '../../integration/configuredAgents';
 import { useKnowledgeLibrary } from '../knowledge/useKnowledgeLibrary';
 import { useScheduleClock } from '../schedule/useScheduleClock';
 import type { HomeTaskFocus } from './HomeBoard';
@@ -23,8 +25,10 @@ import './home-followup.css';
 import './dashboard-layout.css';
 import './home-records.css';
 import './day-desk.css';
+import './home-start.css';
 
 interface Props {
+  onManageAgents: () => void;
   onProjects:()=>void;
   agendaVisit?:number;
   request?:import('../../data/chat/catalog').ToolCall;
@@ -49,7 +53,17 @@ interface Props {
 
 type Section = 'projects' | 'schedule';
 
-export function ProductHome({ onNotes, onProjects,agendaVisit,request, reportOpen, onCloseReport, taskFocus, taskListRequested, onTaskListOpened, initialSchedule, projects, onOpenProject, onOpenOutcome, onOpenIdea, onOpenNoteTodo, onOpenQuestion, onCreateProject, onWriteNote, onOpenBoardTask, onOpenMonitor }: Props) {
+function HomeWelcome({ onManageAgents }: Pick<Props, 'onManageAgents'>) {
+  const { configured } = useConfiguredAgents([]);
+  return <div className="qh-welcome">
+    <h1>今天想做点什么？</h1>
+    <button type="button" onClick={onManageAgents} aria-haspopup="dialog">
+      <Icon name="link" size={15}/>{configured.length ? '管理 Agent' : '连接 Agent'}<Icon name="diagonal-arrow" size={14}/>
+    </button>
+  </div>;
+}
+
+export function ProductHome({ onManageAgents, onNotes, onProjects,agendaVisit,request, reportOpen, onCloseReport, taskFocus, taskListRequested, onTaskListOpened, initialSchedule, projects, onOpenProject, onOpenOutcome, onOpenIdea, onOpenNoteTodo, onOpenQuestion, onCreateProject, onWriteNote, onOpenBoardTask, onOpenMonitor }: Props) {
   const desktop = document.documentElement.dataset.workbench === 'desktop';
   const [showRecap,reviewDay]=useState(false);
   const [taskDialog,setTaskDialog]=useState<{project?:string;seed?:string}>();
@@ -83,6 +97,7 @@ export function ProductHome({ onNotes, onProjects,agendaVisit,request, reportOpe
     });
   }
   const { library: { notes }, error, ready } = useKnowledgeLibrary();
+  const welcome = ready && !error && !projects.length && !notes.some(note => !note.archivedAt);
   const {review, failed} = useActivityArchive();
   const clock = useScheduleClock();
   const today = dateInZone(clock, Intl.DateTimeFormat().resolvedOptions().timeZone);
@@ -134,12 +149,17 @@ export function ProductHome({ onNotes, onProjects,agendaVisit,request, reportOpe
   return <main className="qd-product-home">
     <div className={'qh-workspace' + (expanded && !desktop ? ' is-focused' : '')}
       data-dashboard={desktop ? '' : undefined}
+      data-welcome={desktop && !expanded && welcome ? '' : undefined}
       onKeyDown={event => {
         if (desktop && expanded && event.key === 'Escape' && !event.defaultPrevented && !document.querySelector('dialog[open]')) {
           setSelection(undefined);
         }
       }}>
-      {desktop&&!expanded&&<StudioStart notes={notes} open={onOpenIdea} onNotes={onNotes} onAgenda={(key,at)=>openSchedule(key,at,true)} dispatch={(seed,project)=>setTaskDialog({seed,project})}/>}
+      {desktop&&!expanded&&<div className="qh-start">
+        <div className="qh-start-art" aria-hidden="true"><SignalCore/></div>
+        {welcome ? <HomeWelcome onManageAgents={onManageAgents}/> : <h1 className="qd-visually-hidden">首页</h1>}
+        <StudioStart notes={notes} open={onOpenIdea} onNotes={onNotes} onAgenda={(key,at)=>openSchedule(key,at,true)} dispatch={(seed,project)=>setTaskDialog({seed,project})}/>
+      </div>}
       {!desktop && !expanded && recap}
       <HomeDeleteProvider>
       <HomeCompletionProvider projects={projects} notes={notes} showBriefs={!expanded}>

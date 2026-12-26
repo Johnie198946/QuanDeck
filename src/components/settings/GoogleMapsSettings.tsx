@@ -1,4 +1,5 @@
 import { useEffect, useId, useState } from 'react';
+import { LoadingState } from '../ui/LoadingState';
 import { desktopHost } from '../../integration/desktop';
 import {invalidateNoteMaps} from '../../../ui/workbench/map/noteMapSession';
 import { Icon } from '../ui/Icon';
@@ -79,7 +80,7 @@ export function GoogleMapsSettings() {
   return <><details className="qd-map-service" open>
     <summary>
       <strong>Google 地图服务</strong>
-      <small>{supported ? configured === undefined ? (readFailed ? '读取失败' : '正在读取…') : configured ? '已配置' : '未配置' : '桌面端设置'}</small>
+      <small>{supported ? configured === undefined ? (readFailed ? '读取失败' : <LoadingState size="inline">正在读取</LoadingState>) : configured ? '已配置' : '未配置' : '桌面端设置'}</small>
       <Icon name="chevron-right" size={15}/>
     </summary>
     {supported ? <>

@@ -1,4 +1,5 @@
 import {scheduleNotes} from '../../data/projections/noteConnections';
+import { LoadingState } from '../ui/LoadingState';
 import { useSurfaceChange } from '../ui/surfaceMotion';
 import { HomeCardButton } from './HomeCardButton';
 import { agendaDeletion, type HomeDeletion } from '../../data/homeDeletion';
@@ -409,11 +410,12 @@ export function HomeSchedule({ compact,expand,review, showResults, setShowResult
     </AgendaProgressDialog>;
   }
 
+  const Heading = compact ? 'h2' : 'h1';
   return <section ref={panel} className={document.documentElement.dataset.workbench === 'desktop' ? 'qh-schedule qh-panel qr-agenda' : 'qh-schedule qh-panel'} aria-label="日程" data-empty={ready && !error && !showResults && !total && !monthReport && !otherDrafts.length || undefined} inert={inactive}>
-    <HomePanelToolbar heading={<h1>
+    <HomePanelToolbar heading={<Heading>
       <Icon name={showResults ? 'box' : 'calendar'} size={19}/>
       <span>{compact?'我的日程':showResults ? '成果库' : isToday ? '今天的日程' : date === nextDate(today) ? '明天的日程' : '当天的日程'}</span>
-    </h1>} label="日程视图"
+    </Heading>} label="日程视图"
       views={[{value:'agenda',label:'日程'}, {value:'results',label:'成果库',count:resultCount}]}
       value={showResults ? 'results' : 'agenda'} select={view => setShowResults(view === 'results')}
       add={document.documentElement.dataset.workbench === 'desktop'
@@ -460,8 +462,8 @@ export function HomeSchedule({ compact,expand,review, showResults, setShowResult
     {otherDrafts.length > 0 && <div className="qh-other-drafts">
       {otherDrafts.map(e => <button type="button" key={e.key} onClick={() => resumeDraft(e)}><Icon name="pencil" size={12}/>续写草稿 · {e.title}</button>)}
     </div>}
-    {listed.length ? <motion.ul ref={agendaList} layoutScroll className="qh-agenda-records" aria-label="日程事项">{listed.map(renderAgendaRow)}</motion.ul> : !ready ? <p role="status">正在读取日程…</p> : !error && <p className="qh-empty-day">{total?'没有符合条件的日程':'这一天没有日程'}</p>}
-    {compact&&<footer className="qh-schedule-foot"><progress value={finished} max={total||1}/><span>{finished} / {total}</span>
+    {listed.length ? <motion.ul ref={agendaList} layoutScroll className="qh-agenda-records" aria-label="日程事项">{listed.map(renderAgendaRow)}</motion.ul> : !ready ? <LoadingState>正在读取日程</LoadingState> : !error && <p className="qh-empty-day">{total?'没有符合条件的日程':'这一天没有日程'}</p>}
+    {compact&&<footer className="qh-schedule-foot">{total > 0 && <><progress value={finished} max={total}/><span>{finished} / {total}</span></>}
       <button type="button" onClick={()=>dailyNote?onOpenNoteTodo(dailyNote.id):expand?.()}><Icon name="document" size={16}/>{dailyNote?'查看日程原文':'查看日程详情'} <Icon name="chevron-right" size={14}/></button></footer>}</>}
     {activeRow && renderDetails(activeRow)}
     {activeQuestion && <HomeRecordDialog key={activeQuestion.question.answerId} title={activeQuestion.question.question} className="qh-agenda-dialog" onClose={() => setDetailKey(undefined)}>

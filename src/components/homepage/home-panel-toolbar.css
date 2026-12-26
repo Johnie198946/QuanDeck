@@ -82,13 +82,13 @@ html[data-workbench=desktop] .qh-home-toolbar .qh-home-controls > :is(.qr-schedu
 .qh-schedule .qh-home-controls { grid-column: 3; grid-row: 1; }
 @container home-toolbar (max-width: 365px) {
   .qh-schedule .qh-home-heading-row { gap: 4px; }
-  .qh-schedule .qh-home-heading-row h1 { font-size: 16px; gap: 4px; }
-  .qh-schedule .qh-home-heading-row h1 > svg { display: none; }
+  .qh-schedule .qh-home-heading-row :is(h1,h2) { font-size: 16px; gap: 4px; }
+  .qh-schedule .qh-home-heading-row :is(h1,h2) > svg { display: none; }
   html[data-workbench=desktop] .qh-schedule .qh-home-view-switch button { padding-inline: 5px; }
 }
 
 @container home-toolbar (max-width: 255px) {
   .qh-schedule .qh-home-heading-row { grid-template-columns: minmax(0,1fr) auto auto; }
-  .qh-schedule .qh-home-heading-row h1 { min-width: 0; }
-  .qh-schedule .qh-home-heading-row h1 span { overflow: hidden; text-overflow: ellipsis; }
+  .qh-schedule .qh-home-heading-row :is(h1,h2) { min-width: 0; }
+  .qh-schedule .qh-home-heading-row :is(h1,h2) span { overflow: hidden; text-overflow: ellipsis; }
 }

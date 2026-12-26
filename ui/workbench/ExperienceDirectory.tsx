@@ -1,3 +1,4 @@
+import { LoadingState } from '../../src/components/ui/LoadingState';
 import type {Snapshot} from '../../src/data/types';
 import {ProjectReflection} from '../../src/components/projects/ProjectReflection';
 import {projectMemoryNotes} from '../../src/data/projectMemoryNotes';
@@ -237,7 +238,7 @@ function DirectoryRows({state,onChange,searchSlot,linkFor,openSource,snapshot}:P
       {rows && <span className="qdx-match" aria-live="polite" data-qdx-count>{found.length} 条</span>}
     </div>
     {error ? <div className="qdx-zero" role="alert">{error} <button type="button" onClick={() => setRetry(retry+1)}>重试</button></div>
-      : !rows ? <p className="qdx-zero" role="status">正在读取经验…</p>
+      : !rows ? <LoadingState>正在读取经验</LoadingState>
       : !found.length ? <div className="qdx-zero"><p>{rows.length ? '没有相符的经验。' : '还没有经验。可以在笔记或 AI 回答里选中一句话，记为经验。'}</p>
         {rows.length > 0 && <button type="button" onClick={() => filter({scene:''})}>查看全部经验（{rows.length}）</button>}</div>
       : <ul className="qdx-list" aria-label="经验条目">{visible.map(entry => {

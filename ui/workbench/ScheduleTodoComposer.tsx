@@ -1,5 +1,6 @@
 import { useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
+import { LoadingState } from '../../src/components/ui/LoadingState';
 import {adjustSlot, clockLabel, quarter} from '../../src/data/weekSchedule';
 import {registerProjectTodo,scheduleAssociation,type ScheduleChoice} from '../../src/data/projectTodo';
 import {sameAssociation} from '../../src/data/noteTodos';
@@ -33,7 +34,7 @@ function PreviousAppointments({project,task,disabled,done}:{
   const {library,ready,error}=useKnowledgeLibrary();
   const [editing,select]=useState<AgendaEntry>();
   const rows=useMemo(()=>taskAppointments([project],library.notes).get(taskKey(project.project.id,task))??[],[project,library]);
-  if(!ready||error)return <small>{error||'读取已有安排…'}</small>;
+  if(!ready||error)return <small>{error||<LoadingState size="inline">正在读取已有安排</LoadingState>}</small>;
   if(!rows.length)return null;
   return <section className="qr-existing-slots" aria-label="已有安排"><b>已有安排 · {rows.length}</b>
     {rows.map(({entry,label})=><div key={entry.key}><span title={label}>{label}</span>

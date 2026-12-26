@@ -1,4 +1,5 @@
 import {usePreferences} from '../../src/state/preferences';
+import {LoadingState} from '../../src/components/ui/LoadingState';
 import {subprojectOverview} from '../../src/data/projections/subprojects';
 import './subprojects.css';
 import { useMemo, useState } from 'react';
@@ -101,7 +102,8 @@ export function ProjectInboxIndex({ projects, reminders, onOpen, onCreate }: {
           </div>
           <label className="qd-directory-search"><Icon name="search" size={15}/><input type="search" placeholder="搜索项目与成果" aria-label="搜索项目与成果" value={query} onChange={event=>search(event.target.value)}/></label>
         </div>}
-        {!shown.length&&<div className="qdir-no-result" role="status">{attention&&!pending?'没有待处理的项目':'没有找到匹配的项目'}
+        {!ready&&!error&&<LoadingState size="inline">正在读取项目概述</LoadingState>}
+        {ready&&!shown.length&&<div className="qdir-no-result" role="status">{attention&&!pending?'没有待处理的项目':'没有找到匹配的项目'}
           <button type="button" onClick={()=>{search('');filter(false);}}>查看全部项目</button></div>}
         {lead?.report&&<button type="button" className="qdir-feature" aria-label={'继续阅读：'+lead.report.title} onClick={()=>onOpen(lead.project.id)}>
           <span className="qdir-feature-identity"><Icon name={lead.pinned?'pin':'list-bullets'} size={16}/>
@@ -114,7 +116,7 @@ export function ProjectInboxIndex({ projects, reminders, onOpen, onCreate }: {
           {shown.map(({project,summary,headline,pinned,coverId,settings,alerts,total=0,done=0,groups})=><li key={project.id}>
             <DirectoryCard className="qr-project-open" data-project-id={project.id} aria-label={'打开项目：'+project.name}
               heading={project.name} picture={<DirectoryCover coverId={coverId} project={project} total={total} done={done}/>} onClick={()=>onOpen(project.id)}
-              summary={summary.text || (!ready ? '…' : error ? '项目分析暂时无法读取' : summary.pending ? '等待分析完成' : '暂无项目概述')}
+              summary={summary.text || (error ? '项目分析暂时无法读取' : !ready ? '' : summary.pending ? '等待分析完成' : '暂无项目概述')}
               metadata={<><span className="qdir-outcome"><Icon name="list-bullets" size={15}/><b>{headline?'成果笔记':'打开成果笔记'}</b>
                 {headline&&<span title={headline}>{headline}</span>}<Icon name="chevron-right" size={14}/></span>
                 <span>{total?'已完成 '+done+' / '+total+' 项任务':'暂无任务'}</span>{groups.length>0 && <span>{groups.length} 个子项目</span>}{alerts.length>0 && <span className="qdir-alert">等我处理 <span className="qspace-count">{alerts.length}</span></span>}</>}

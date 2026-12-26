@@ -1,3 +1,4 @@
+import { LoadingState } from '../../src/components/ui/LoadingState';
 import { useEffect, useId, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { DialogCloseButton, ModalDialog } from '../../src/components/ui/ModalDialog';
@@ -28,7 +29,7 @@ export function MaterialFileBody({source}:{source:MaterialFile}) {
     return ()=>{live=false;};
   },[storage,noteId,outputId,file.id,file.name,file.size,file.type,file.sha256,published?.contentHash,published?.reference.versionId]);
   if(error)return <p className="qmat-placeholder" role="alert">{error}</p>;
-  if(!data)return <p className="qmat-placeholder" role="status">正在读取材料…</p>;
+  if(!data)return <LoadingState>正在读取材料</LoadingState>;
   const cover = (data.kind==='document' && data.blocks.length || data.kind==='spreadsheet' && data.sheets.length) ? data.cover : undefined;
   return <div className="qmat-file-body" data-kind={data.kind} onErrorCapture={event=>{
     if(data.kind==='image' && event.target instanceof HTMLImageElement)setError('图片无法解码，可下载原件。');

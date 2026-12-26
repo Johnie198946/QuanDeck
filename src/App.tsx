@@ -30,7 +30,7 @@ import { Toasts } from './components/ui/Toasts';
 import { useSurfaceChange } from './components/ui/surfaceMotion';
 import { MergeFxLayer } from './components/journal/MergeFx';
 import { Workspace } from './components/workspace/Workspace';
-import { QuanDeckMark } from './components/brand/QuanDeckLogo';
+import { LaunchScreen } from './components/ui/LaunchScreen';
 import { switchMethodBoard } from './data/methodBoards';
 import { markNoteReceiptsRead, mutateKnowledge } from './data/knowledgeStore';
 import type { WorkspaceTarget } from './data/workspaceQuestion';
@@ -516,6 +516,7 @@ function Workbench() {
     }
   }
   const reviewProject=resultReview && projects.find(p=>p.project.id===resultReview.projectId && !p.project.deletedAt);
+  const manageAgents = () => { setSettingsSection('agents'); setSettingsOpen(true); };
   const navigation = <ProductNavigation actions={{
     project:createProject,note:writeNote,read:openNote,library:()=>openLibraryDestination('notes',true),
     schedule:()=>{navigate('home');visitAgenda(n=>n+1)},tasks:()=>{navigate('home');setTaskListRequested(true)}
@@ -545,7 +546,7 @@ function Workbench() {
         {previous && !workspace && !(reviewDesign && activePage === 'projects') && <div className="qd-product-legacy-bar"><button type="button" className="qd-link" onClick={goBack}><Icon name="chevron-left" size={14}/>返回{pageNames[previous.page]}</button></div>}
         {(visitedNotes || activePage === 'notes') && <Activity mode={activePage === 'notes' ? 'visible' : 'hidden'}><PageRenderBoundary label="笔记" key={selectedNote?.arrival}><NotesPage tripSources={selectedNote?.tripSources} onDesk={view=>{if(view==='projects')openLibraryDestination('projects');else{navigate('home');visitAgenda(n=>n+1)}}} noteIndex={noteIndex} onOpenWorkspaceSource={openWorkspaceSource} noteId={selectedNote?.id} progressId={selectedNote?.progressId} answerId={selectedNote?.answerId} todoId={selectedNote?.todoId} lineIndex={selectedNote?.lineIndex} quote={selectedNote?.quote} selection={selectedNote?.selection} initialDraft={noteDraft} projects={projects} onOpenReceipt={openReceipt} /></PageRenderBoundary></Activity>}
         {workspace ? <Workspace /> : <>
-          {keep('home') && <Activity mode={mode('home')}><PageRenderBoundary label="首页" key={homeRevision}><ProductHome request={homeRequest} onNotes={()=>openLibraryDestination('notes')} onProjects={()=>openLibraryDestination('projects')} agendaVisit={agendaVisit} reportOpen={reportOpen} onCloseReport={() => {
+          {keep('home') && <Activity mode={mode('home')}><PageRenderBoundary label="首页" key={homeRevision}><ProductHome request={homeRequest} onManageAgents={manageAgents} onNotes={()=>openLibraryDestination('notes')} onProjects={()=>openLibraryDestination('projects')} agendaVisit={agendaVisit} reportOpen={reportOpen} onCloseReport={() => {
             setReportOpen(false);
             document.querySelector<HTMLButtonElement>('[data-work-report-nav]')?.focus();
           }} taskFocus={homeTask} taskListRequested={taskListRequested} onTaskListOpened={taskListOpened} initialSchedule={sourceSchedule} onOpenBoardTask={openBoard} projects={projects} onOpenNoteTodo={openNote} onOpenQuestion={(noteId,answerId)=>openNote(noteId,undefined,undefined,undefined,undefined,answerId)} onOpenProject={id => void openProject(id)} onOpenOutcome={id=>void openProject(id,'space')} onOpenIdea={id => openNote(id)} onOpenMonitor={id=>id ? inspectReminder(id) : openMonitor()} onCreateProject={()=>createProject()} onWriteNote={writeNote} /></PageRenderBoundary></Activity>}
@@ -568,17 +569,13 @@ function Workbench() {
         </>}
       </div>
     </div>
-    <ProductDispatchDock onManage={()=>{setSettingsSection("agents");setSettingsOpen(true);}} />
+    <ProductDispatchDock onManage={manageAgents} />
     {editingProject && <ProjectDialog projectId={editingProject} onClose={() => setEditingProject(undefined)} onSaved={() => setEditingProject(undefined)} />}
     {settingsOpen && <SettingsDialog initialSection={settingsSection} permissionRunId={permissionRunId} onClose={() => { setSettingsOpen(false); setPermissionRunId(undefined); }} />}
     <ScheduleSheet key={snap.project.id} open={scheduleOpen} onClose={() => setScheduleOpen(false)} />
     <MergeFxLayer />
     <Toasts projectSpace={activePage==='projects' && projectView==='space'}/>
   </div></OutlineCenter></WorkspaceAssistantProvider>;
-}
-
-function Loading() {
-  return <div className="qd-loading" role="status"><QuanDeckMark size={30} /><span>正在载入 QuanDeck…</span></div>;
 }
 
 export default function App() {
@@ -589,7 +586,7 @@ export default function App() {
     void dataSourcePromise.then(source => { if (active) setDataSource(source); }).catch(error => { if (active) setLoadError(error instanceof Error ? error.message : '数据读取失败'); });
     return () => { active = false; };
   }, []);
-  if (loadError) return <p role="alert">{loadError}</p>;
-  if (!dataSource) return <Loading />;
-  return <WorkdeckProvider source={dataSource} fallback={<Loading />}><Workbench /></WorkdeckProvider>;
+  if (loadError) return <LaunchScreen error={loadError} onRetry={() => location.reload()}/>;
+  if (!dataSource) return <LaunchScreen/>;
+  return <WorkdeckProvider source={dataSource} fallback={<LaunchScreen label="正在打开工作台"/>}><Workbench /></WorkdeckProvider>;
 }

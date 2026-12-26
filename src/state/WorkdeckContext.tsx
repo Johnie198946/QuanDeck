@@ -11,6 +11,7 @@ import {
 } from "react";
 import type { ReactNode } from "react";
 import type { WorkdeckDataSource, SessionLinkOptions } from "../data/repository";
+import { LaunchScreen } from "../components/ui/LaunchScreen";
 import type { Agent, AgentId, CommandResult, Snapshot } from "../data/types";
 import { configuredAgentIdentity, getConfiguredAgents } from "../integration/configuredAgents";
 import { gateway } from "../integration/gateway";
@@ -523,7 +524,7 @@ export function WorkdeckProvider({
     openSource,
   ]);
 
-  if (!value && loadError) return <div className="qd-loading" role="alert"><p>{loadError}</p><button className="qd-btn ghost" onClick={() => setReload((n) => n + 1)}>重新连接</button></div>;
+  if (!value && loadError) return <LaunchScreen error={loadError} onRetry={() => setReload(n => n + 1)}/>;
   if (!value) return <>{fallback}</>;
   return <WorkdeckContext.Provider value={value}>{children}
     {rebind && <ConfirmDialog title="改绑会话" text={`将「${value.snap.sessions[rebind.sessionId]?.title ?? '这条会话'}」从「${value.snap.tasks[rebind.fromTaskId]?.title ?? '原任务'}」移到「${value.snap.tasks[rebind.taskId]?.title ?? '所选任务'}」。原任务保留改绑前历史，不会重新执行。`} confirmLabel="确认改绑" onClose={() => setRebind(null)} onConfirm={() => { const pending = rebind; setRebind(null); void linkWithFx(pending.sessionId, pending.taskId, { replace: true, expectedTaskId: pending.fromTaskId }); }} />}

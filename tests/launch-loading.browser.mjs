@@ -1,0 +1,166 @@
+import assert from 'node:assert/strict';
+import {mkdir} from 'node:fs/promises';
+
+// Run against Vite with a fresh browser profile. Simulate a slow local database
+// without real projects, requests to external services, or delays in the UI.
+const {chromium} = await import(process.env.QUANDECK_PLAYWRIGHT_MODULE || 'playwright');
+const origin = new URL(process.env.QUANDECK_UI_URL || 'http://127.0.0.1:4173').origin;
+const browser = await chromium.launch({channel:'chrome', headless:true});
+const errors = [];
+const capture = process.env.QUANDECK_LAUNCH_SCREENSHOTS;
+async function shot(page, name) {
+  if (!capture) return;
+  await mkdir(capture, {recursive:true});
+  await page.screenshot({path:capture + '/' + name + '.png', animations:'disabled'});
+}
+async function fixture(options = {}) {
+  const page = await browser.newPage({viewport:{width:1200,height:730}, locale:'zh-CN', ...options});
+  page.on('pageerror', e => errors.push(e.message));
+  page.setDefaultTimeout(25000);
+  await page.route(/^https?:/, r => new URL(r.request().url()).origin === origin ? r.continue() : r.abort());
+  return page;
+}
+const motion = page => page.locator('.qd-launch').evaluate(node =>
+  node.getAnimations({subtree:true}).map(a => [a.animationName, a.effect.getTiming().iterations]));
+const button = (page, name) => page.getByRole('button',{name, exact:true}).first();
+
+try {
+  const initial = await fixture({javaScriptEnabled:false});
+  await initial.goto(origin);
+  await initial.locator('main.qd-launch [role=status]').waitFor();
+  assert.equal(await initial.locator('.qd-signal-core .qd-mark').count(), 1);
+  assert.equal((await initial.locator('.qd-launch').boundingBox()).height, 730);
+  await initial.close();
+
+  const toolbar = await fixture({viewport:{width:146,height:44}});
+  const assets = [];
+  toolbar.on('request', r => { if (/corona|currents|startWorkbench/.test(r.url())) assets.push(r.url()); });
+  await toolbar.goto(origin + '/?selection-toolbar');
+  await toolbar.getByRole('toolbar',{name:'端外选段操作'}).waitFor();
+  assert.deepEqual(assets, [], 'transparent selection toolbar must skip the launch art and workbench');
+  await toolbar.close();
+
+  const desktop = await fixture();
+  await desktop.addInitScript(() => {
+    let repository;
+    const ready = new Promise(resolve => { window.ready = resolve; });
+    const library = new Promise(resolve => { window.openLibrary = resolve; });
+    window.quandeckDesktop = {
+      platform:'darwin',
+      bootstrap:async () => {
+        if (!sessionStorage.getItem('retried')) {
+          sessionStorage.setItem('retried','1');
+          throw Error('测试数据暂时不可用');
+        }
+        repository = (await import('/src/data/repository.ts')).localDataSource;
+        return {};
+      },
+      getConnection:async () => ({baseUrl:'http://127.0.0.1:1',token:''}),
+      onStorageError:() => () => {}, onNavigate:() => () => {}, onRunEvent:() => () => {},
+      onSnapshot:fn => repository.subscribe(fn),
+      command:async (name, args) => {
+        if (name === 'load') {
+          await ready;
+          if (!window.retryRead) throw Error('工作台读取失败');
+        }
+        return repository[name](...args);
+      },
+      readKnowledge:async () => { await library; return null; },
+    };
+  });
+  await desktop.goto(origin);
+  await desktop.getByRole('alert').filter({hasText:'测试数据暂时不可用'}).waitFor();
+  assert.deepEqual(await motion(desktop), []);
+  await shot(desktop, 'error');
+  await button(desktop,'重新连接').press('Enter');
+  await desktop.locator('.qd-launch [role=status]').filter({hasText:'正在打开工作台'}).waitFor();
+  const animations = await motion(desktop);
+  assert.ok(animations.some(([name]) => name === 'qd-signal-turn'));
+  assert.ok(animations.every(([,iterations]) => Number.isFinite(iterations)));
+  await shot(desktop, 'workbench');
+  await desktop.evaluate(() => window.ready());
+  await desktop.getByRole('alert').filter({hasText:'工作台读取失败'}).waitFor();
+  await desktop.evaluate(() => { window.retryRead = true; });
+  await button(desktop,'重新连接').click();
+  await desktop.locator('.qh-schedule .qd-load-state').waitFor();
+  assert.equal(await desktop.locator('[data-welcome]').count(),0);
+  await shot(desktop, 'schedule');
+  await button(desktop, '帮你记').click();
+  await desktop.locator('.qd-load-state[data-size=page]').filter({hasText:'正在读取笔记'}).waitFor();
+  await shot(desktop, 'notes');
+  await desktop.evaluate(() => window.openLibrary());
+  await desktop.locator('.qd-notes-shell').first().waitFor();
+  await desktop.close();
+
+  for (const reduced of ['system','preference']) {
+    const run = await fixture({reducedMotion: reduced === 'system' ? 'reduce' : 'no-preference'});
+    await run.addInitScript(pref => {
+      if (pref) localStorage.setItem('quandeck.preferences.v1',JSON.stringify({reduceMotion:true}));
+      localStorage.setItem('quandeck.reply-draft.v1:test','未发送的本地草稿');
+      const data = new Promise(resolve => { window.showRun = resolve; });
+      window.quandeckDesktop = {
+        platform:'darwin', bootstrap:async () => ({}), onStorageError:() => () => {}, onRunEvent:() => () => {},
+        getConnection:async () => ({baseUrl:'http://127.0.0.1:1',token:''}),
+        getRun:async () => {
+          await data;
+          if (!window.retryRead) throw Error('会话读取失败');
+          return {runId:'test',title:'本地会话',tool:'codex',status:'waiting_reply',events:[],controls:{canReply:true}};
+        },
+      };
+    }, reduced === 'preference');
+    await run.goto(origin + '/?run=test');
+    await run.locator('.qd-launch [role=status]').filter({hasText:'正在打开 Agent 会话'}).waitFor();
+    assert.deepEqual(await motion(run), []);
+    assert.equal(await run.locator('.qd-runtime').count(),0);
+    await run.evaluate(() => window.showRun());
+    await run.getByRole('alert').filter({hasText:'会话读取失败'}).waitFor();
+    await run.evaluate(() => { window.retryRead = true; });
+    await button(run,'重新连接').click();
+    await run.locator('main.qd-runtime').waitFor();
+    assert.equal(await run.evaluate(() => localStorage.getItem('quandeck.reply-draft.v1:test')), '未发送的本地草稿');
+    await run.close();
+  }
+
+  const home = await fixture({reducedMotion:'reduce'});
+  await home.goto(origin);
+  await home.locator('[data-welcome] .qh-welcome h1').waitFor();
+  assert.equal(await home.getByRole('heading',{level:1}).count(),1);
+  for (const [width,height] of [[1440,900],[1200,730],[1024,768],[900,608],[680,560],[390,844],[320,600]]) {
+    await home.setViewportSize({width,height});
+    assert.ok(await home.locator('.qh-start').evaluate(node => {
+      const {left,right} = node.getBoundingClientRect();
+      const controls = node.querySelectorAll('button,textarea,h1');
+      return node.scrollWidth <= node.clientWidth+1 && document.documentElement.scrollWidth <= innerWidth &&
+        [...controls].every(el => {
+          const rect = el.getBoundingClientRect();
+          return !rect.width || (rect.left >= left - 1 && rect.right <= right + 1);
+        });
+    }), 'welcome actions clipped at ' + width);
+    await shot(home, 'welcome-' + width);
+  }
+  await home.setViewportSize({width:1200,height:730});
+  const connect = button(home,'连接 Agent');
+  await connect.focus();
+  await home.keyboard.press('Enter');
+  await home.locator('.qd-settings-dialog').getByText('Agent 管理',{exact:true}).first().waitFor();
+  await home.keyboard.press('Escape');
+  await home.locator('.qd-settings-dialog').waitFor({state:'hidden'});
+  await home.waitForFunction(() => document.activeElement?.matches('.qh-welcome button'));
+  await home.locator('.qds-start select[aria-label="更改本次操作"]').selectOption('record');
+  await home.locator('.qds-start textarea').fill('本周回顾');
+  await home.locator('.qds-start textarea').press('Enter');
+  await home.locator('.qd-notes-shell').first().waitFor();
+  await button(home,'首页').click();
+  await home.locator('.qh-resume').getByText('本周回顾').first().waitFor();
+  assert.equal(await home.locator('[data-welcome]').count(),0);
+  await home.reload();
+  await home.locator('.qh-resume').getByText('本周回顾').first().waitFor();
+  assert.equal(await home.locator('[data-welcome]').count(),0);
+  await shot(home, 'returning');
+  await home.close();
+  assert.deepEqual(errors, []);
+  console.log('Launch HTML, selection toolbar, retries, schedule, notes, detached runtime, reduced motion, welcome and returning home passed.');
+} finally {
+  if (errors.length) console.error(errors.slice(0,4));
+  await browser.close();
+}

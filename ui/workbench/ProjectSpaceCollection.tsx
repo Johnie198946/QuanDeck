@@ -1,3 +1,4 @@
+import { LoadingState } from '../../src/components/ui/LoadingState';
 import {ProjectMaterialActions} from './ProjectMaterialActions';
 import {useWorkdeck} from '../../src/state/WorkdeckContext';
 import {alreadyCollected,tripProjectMaterials} from '../../src/data/projections/tripProjectMaterials';
@@ -276,7 +277,7 @@ export function ProjectSpaceCollection({snapshot,initialItemId,initialMode,title
       <button type="button" className="qsc-keep" onClick={()=>remember([])} title="仅收藏" aria-label="仅收藏"><Icon name="close" size={15}/></button>
     </div>}
     <div className="qsc-preview-body">
-      {error?<p role="alert">{error}</p>:!ready?<p className="qsc-empty" role="status">正在读取资料…</p>:<>
+      {error?<p role="alert">{error}</p>:!ready?<LoadingState>正在读取资料</LoadingState>:<>
         {selected&&!active&&<p role="status" className="qsc-empty">这份资料已移出项目，原引用已保留。
           <button type="button" onClick={()=>go(allMaterials)}>查看现有资料</button></p>}
         {folderId && folderId!==allMaterials && <div className="qsc-folder-toolbar">

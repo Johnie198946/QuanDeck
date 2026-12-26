@@ -1,3 +1,4 @@
+import { LoadingState } from '../ui/LoadingState';
 import { useEffect, useId, useRef, useState } from 'react';
 import { usePreviewZoom } from '../ui/PreviewZoom';
 import { createPortal } from 'react-dom';
@@ -70,6 +71,6 @@ export function DiscussionPhoto({ image, blockId, optionId, binding, sourceUrl }
     return () => { active = false; if (objectUrl) URL.revokeObjectURL(objectUrl); };
   }, [image.url, image.attachmentId, binding?.projectId, binding?.planId, binding?.conclusionId, blockId, optionId, attempt]);
   if (error) return <div className="qd-visual-media-error" role="status"><span>{error}</span><button type="button" onClick={() => setAttempt(value => value + 1)}>重试读取图片</button></div>;
-  if (!image.url && !localUrl) return <p className="qd-visual-feedback-reason" role="status">正在读取图片…</p>;
+  if (!image.url && !localUrl) return <LoadingState size="inline">正在读取图片</LoadingState>;
   return <VisualPhoto url={image.url} localUrl={localUrl || undefined} alt={image.alt} caption={image.caption} sourceUrl={sourceUrl} />;
 }

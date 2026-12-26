@@ -7,13 +7,21 @@
 /* Overview and expanded boards use the same agenda, detail dialogs and card ids. */
 html[data-workbench=desktop] .qd-product-shell.qd-home-shell .qd-product-home:has(.qh-modules[data-panel-focus=split]){
   --desk-gap:clamp(13px,1.3vw,23px); --desk-pad:clamp(16px,1.6vw,26px);
-  background:#faf9f8;color:var(--qr-copy);padding:0;font:400 14px/1.55 var(--qr-studio-font);max-width:none;
+  --desk-brand:var(--qd-brand);
+  --desk-soft:var(--qd-brand-soft);
+  --desk-active-ink:var(--qd-brand-hover);
+  background:#f3f6fb;color:var(--qr-copy);padding:0;font:400 14px/1.55 var(--qr-studio-font);max-width:none;
   .qh-workspace[data-dashboard]{gap:var(--desk-gap);padding:clamp(14px,1.7vw,28px);margin:0;scrollbar-width:thin}
   .qds-start{flex:none}
   .qh-modules[data-panel-focus=split]{
     flex:1 0 480px;align-content:stretch;gap:var(--desk-gap);min-height:480px;
     grid-template-columns:minmax(0,43fr) minmax(0,57fr);grid-template-rows:minmax(253px,1.28fr) minmax(204px,1fr);
     grid-template-areas:"agenda inbox" "agenda projects";
+  }
+  @media(min-width:861px){
+    .qh-workspace[data-welcome] .qh-modules[data-panel-focus=split]{
+      min-height:390px;flex-basis:390px;grid-template-rows:minmax(180px,1.28fr) minmax(158px,1fr);
+    }
   }
   .qh-modules>.qr-agenda{grid-area:agenda}
   .qh-panel-projects{grid-area:inbox}
@@ -36,24 +44,24 @@ html[data-workbench=desktop] .qd-product-shell.qd-home-shell .qd-product-home:ha
     display:inline-flex;gap:6px;align-items:center;justify-content:center;min-height:31px;height:31px;width:31px;
     min-width:31px;padding:0;border-radius:50%;border:1px solid var(--qr-hairline)
   }
-  .qh-home-heading-row .qh-home-controls :is(.qr-schedule-add,.qh-home-add){color:white;background:var(--qr-copy);border:none}
+  .qh-home-heading-row .qh-home-controls :is(.qr-schedule-add,.qh-home-add){color:white;background:var(--desk-brand);border:none}
   .qh-home-heading-row .qh-home-controls button.qr-open-week{width:auto;white-space:nowrap;padding:0 10px;border-radius:20px}
   .qh-home-heading-row .qh-home-controls button.qh-home-add{width:auto;padding:0 14px;white-space:nowrap;border-radius:20px;font-size:13px;font-weight:550;line-height:1.45}
   .qh-home-heading-row .qh-home-controls .qh-home-add span{display:inline}
   .qr-agenda .qh-home-toolbar{margin-bottom:14px;padding-bottom:14px;border-bottom:1px solid var(--qr-hairline)}
   .qr-agenda .qh-home-heading-row .qh-home-view-switch,.qr-schedule-add span{display:none}
-  .qr-agenda .qh-home-heading-row h1 svg{color:#47678a;width:19px;height:19px}
-  .qh-panel-projects h2 button svg{color:#7a6287;width:19px;height:19px}
-  .qh-project-notes h2 svg{color:#976e51}
+  .qr-agenda .qh-home-heading-row h2 svg{color:var(--desk-brand);width:19px;height:19px}
+  .qh-panel-projects h2 button svg{color:var(--desk-brand);width:19px;height:19px}
+  .qh-project-notes h2 svg{color:var(--desk-brand)}
   .qh-agenda-week-heading{min-height:31px;padding:0;margin:0 0 13px}
   .qh-agenda-date-label time{font-size:16px;font-weight:615;line-height:1.45}
   .qh-agenda-date-label small{color:var(--qr-note);font-size:13px;font-weight:500;line-height:1.45}
   .qh-week{padding:0;gap:clamp(3px,.39vw,7px);background:none;border:none}
   .qh-week button{display:flex;flex-direction:column;justify-content:center;align-items:center;position:relative;gap:0;
-    padding:6px 0 10px;border:none;border-radius:13px;min-height:62px;background:#f8f8f7;color:var(--qr-copy);font:500 14px/1.45 var(--qr-studio-font)}
+    padding:6px 0 10px;border:none;border-radius:13px;min-height:62px;background:#f4f7fb;color:var(--qr-copy);font:500 14px/1.45 var(--qr-studio-font)}
   .qh-week button span{font-size:12px;color:#706f6d}
-  .qh-week button:hover{background:#eeedeb}
-  .qh-week button[aria-pressed=true]{background:var(--qr-copy);color:white}
+  .qh-week button:hover{background:var(--desk-soft)}
+  .qh-week button[aria-pressed=true]{background:var(--desk-brand);color:white}
   .qh-week button[aria-pressed=true] span{color:inherit}
   .qh-week button:focus-visible{box-shadow:0 0 0 1px #acaaa8 inset}
   .qh-week button strong,.qh-week button:is([aria-current=date],[aria-pressed=true]) strong{
@@ -70,7 +78,7 @@ html[data-workbench=desktop] .qd-product-shell.qd-home-shell .qd-product-home:ha
   }
   .qh-quick-state small{color:inherit;opacity:.83;font-size:12px}
   .qh-quick-state button:hover{background:var(--qr-subtle)}
-  .qh-quick-state button[aria-pressed=true]{background:var(--qr-copy);color:white}
+  .qh-quick-state button[aria-pressed=true]{color:var(--desk-active-ink);background:var(--desk-soft)}
   .qr-agenda .qh-filter-band{display:flex;flex-wrap:wrap;align-items:center;gap:6px;padding:15px 0 10px;border-bottom:1px solid #f1efed}
   .qr-agenda .qh-filter-band>.qh-quick-state{padding:0;max-width:100%;overflow:auto;scrollbar-width:thin}
   .qh-filter-band>section{flex:1 1 100%;min-width:0}
@@ -79,7 +87,6 @@ html[data-workbench=desktop] .qd-product-shell.qd-home-shell .qd-product-home:ha
   .qh-filter-band .q-work-progress-home>strong{display:none}
   .qh-filter-band .q-work-progress-home>strong+button{min-height:30px;padding:4px 9px;font-size:12px}
   .qh-filter-band .q-day-toggle{min-width:0}
-  .qr-agenda .qh-quick-state button[aria-pressed=true]{color:var(--qr-copy);background:#efeeed}
   .qr-agenda>.qh-panel-scroll{display:flex;flex-direction:column;min-height:0;overflow:auto}
   .qr-agenda .qh-agenda-records{display:flex;flex-direction:column;min-height:104px;flex:1;overflow:auto;margin:0;scrollbar-width:thin}
   .qh-agenda-records li{display:grid;grid-template-columns:32px minmax(0,1fr);align-content:center;align-items:start;min-height:51px;border:0;border-bottom:1px solid #f0efee;flex:1 0 auto;max-height:77px}

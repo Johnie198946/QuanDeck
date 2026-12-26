@@ -1,3 +1,4 @@
+import { LoadingState } from '../ui/LoadingState';
 import '../../../ui/workbench/idea-workflow.css';
 import type { WorkspaceTarget } from '../../data/workspaceQuestion';
 import { useKnowledgeLibrary } from './useKnowledgeLibrary';
@@ -37,7 +38,7 @@ export function NotesPage({ tripSources,onDesk,noteIndex, onOpenWorkspaceSource,
   const { library, error, ready } = useKnowledgeLibrary();
   return <main className="qd-knowledge-page">{ready
     ? <NotesWorkspace tripSources={tripSources} onDesk={onDesk} noteIndex={noteIndex} onOpenWorkspaceSource={onOpenWorkspaceSource} library={library} target={noteId} progressId={progressId} answerId={answerId} todoId={todoId} lineIndex={lineIndex} quote={quote} selection={selection} initialDraft={initialDraft} error={error} projects={projects} onOpenReceipt={onOpenReceipt} />
-    : <p className="qd-knowledge-message" role="status">正在读取笔记…</p>}</main>;
+    : <LoadingState size="page">正在读取笔记</LoadingState>}</main>;
 }
 
 type OpenDoors = { onOpenNote: (id: string, todoId?: string, lineIndex?: number, quote?: string) => void; onOpenProject?: (id: string) => void };
@@ -114,8 +115,8 @@ export function SearchPage({ initialQuery, focusSearch = false, onOpenNote, onOp
     </form>
     {!!query && <div ref={results} className="qd-knowledge-hits" aria-live="polite">
       {error && <p role="alert">{error}</p>}
-      {!ready && <p role="status">正在读取资料…</p>}
-      {ready && !hits.length && <p className="qd-knowledge-empty">没有找到相关内容。试试更短的词。</p>}
+      {!error && !ready && <LoadingState>正在读取资料</LoadingState>}
+      {ready && !error && !hits.length && <p className="qd-knowledge-empty">没有找到相关内容。试试更短的词。</p>}
       {hits.length > 0 && <h2>{hits.length > max ? '相关结果' : hits.length + ' 条相关结果'}</h2>}
       {hits.length > 0 && <ol aria-label="查找结果">{hits.slice(0, max).map(source => <li key={source.id}>
         <button type="button" className="qd-knowledge-hit" onClick={() => void open(source)}>
@@ -133,6 +134,7 @@ import {NoteIdeaBoard} from './NoteIdeaBoard';
 
 export function IdeasPage({ noteId, canvas, boardId, templateId, onOpenNote,flow }: Pick<OpenDoors, 'onOpenNote'> & { noteId?: string; boardId?:string; templateId?: string; canvas?: 'link' | 'note'; flow?:string }) {
   const { library, error, ready } = useKnowledgeLibrary();
+  if(error) return <main className="qd-knowledge-page"><p className="qd-knowledge-message" role="alert">{error}</p></main>;
   if(flow && ready && noteId) {
     const note=library.notes.find(item=>item.id===noteId && !item.archivedAt);
     return <main className="qd-knowledge-page" aria-label="笔记思路">
@@ -141,8 +143,7 @@ export function IdeasPage({ noteId, canvas, boardId, templateId, onOpenNote,flow
   }
   return <main aria-label={document.documentElement.dataset.workbench === 'desktop'?'帮你想':undefined} className={document.documentElement.dataset.workbench === 'desktop'?'qd-knowledge-page qd-library-page qi-workflow-page':'qd-knowledge-page qd-library-page'}>
     {!(document.documentElement.dataset.workbench === 'desktop') && <header className="qd-idea-top"><h1>帮你想 · 灵感逻辑</h1></header>}
-    {error && <p className="qd-knowledge-message" role="alert">{error}</p>}
     {ready ? <InspirationCanvas initialBoardId={boardId} initialTemplateId={templateId} initialSelection={canvas && noteId ? {kind:canvas,id:noteId} : undefined} library={library} onOpenNote={onOpenNote}/>
-      : <p className="qd-knowledge-message" role="status">正在读取笔记…</p>}
+      : <LoadingState size="page">正在打开帮你想</LoadingState>}
   </main>;
 }

@@ -1,4 +1,5 @@
 import {canFindCover} from '../../../src/data/placePreview';
+import {LoadingState} from '../../../src/components/ui/LoadingState';
 import {PlaceIllustration} from './PlaceIllustration';
 import {guidePhotos,usePlaceCover,type ViewPhoto} from './placeCovers';
 import {useStudio} from './context';
@@ -158,7 +159,7 @@ export function Gallery({place,photos,loading,first,intent="",issue,retry}:{inte
   const active=list[n],step=(inc:number)=>pick((n+inc+list.length)%list.length);
   if(!active)return <div className="qds-empty-gallery">
     <span className="qds-visual"><PlaceIllustration place={place}/></span>
-    {loading?'正在找现场照片':photos.length?'照片加载失败':issue||'暂未找到可核实的实景照片'}
+    {loading?<LoadingState size="inline">正在找现场照片</LoadingState>:photos.length?'照片加载失败':issue||'暂未找到可核实的实景照片'}
     {!loading&&(retry||photos.length>0)&&<button type="button" className="qds-action" onClick={()=>{drop([]);pick(0);retry?.()}}>重试</button>}
     {!loading&&place.sources[0]&&<a className="qds-action" rel="noreferrer" target="_blank" href={place.sources[0][2]}>查看来源<Icon name="external" size={12}/></a>}
   </div>;
@@ -186,7 +187,7 @@ export function Gallery({place,photos,loading,first,intent="",issue,retry}:{inte
     {list.length>1&&!mosaic&&!list.some(p=>p.google)&&<div className="qds-strip">{list.map((p,i)=><button type="button" key={p.url} aria-label={'第 '+(i+1)+' 张 · '+p.caption}
       aria-pressed={n===i} onClick={()=>pick(i)}><Picture photos={[p]} alt="" onFail={s=>drop(prev=>[...prev,s])}/></button>)}</div>}
     <figcaption><span>{[sceneHint(active,intent),mosaic||active.caption===place.name?'':active.caption].filter(Boolean).join(' · ')}</span>
-      {loading&&list.length<8&&<span role="status">正在加载更多照片…</span>}
+      {loading&&list.length<8&&<LoadingState size="inline">正在加载更多照片</LoadingState>}
       {mosaic?<button type="button" onClick={()=>enlarge(true)}>查看照片与出处 <Icon name="chevron-right" size={12}/></button>:null}
       {active.authors?.length?active.authors.map(a=><a key={a.name+a.url} href={a.url||active.page} rel="noreferrer" target="_blank">{a.name}</a>):null}
       <a target="_blank" rel="noreferrer" translate={active.google?'no':undefined} href={active.page}>{active.google?'Google Maps':active.credit||'图片来源'} <Icon name="external" size={11}/></a>

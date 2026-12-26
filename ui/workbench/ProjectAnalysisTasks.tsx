@@ -6,6 +6,7 @@ import { useId, useLayoutEffect, useRef, useState, type RefObject } from 'react'
 import ReactMarkdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
 import { Icon, type IconName } from '../../src/components/ui/Icon';
+import { LoadingState } from '../../src/components/ui/LoadingState';
 import type { Snapshot } from '../../src/data/types';
 import { ProjectCompletionMeter } from './ProjectCompletionMeter';
 import { AnalysisTaskPanels } from './AnalysisTaskPanels';
@@ -101,14 +102,14 @@ function TaskDetail({snapshot,branch,branches,runs,retry,dismiss,titleId,heading
   }
   if(preparing)return <article className="qat-detail qat-preparing" data-branch-key={branch.key} aria-label="任务分析">
     <nav className="qat-detail-nav" aria-label="任务详情导航"><button type="button" className="qat-back" data-qd-press="off" aria-label="返回项目任务" onClick={dismiss}><Icon name="chevron-left" size={17}/></button></nav>
-    <div className="qat-preparing-body" role="status" aria-busy={intake?.status!=='failed'}>
-      <h2 ref={heading} tabIndex={-1}>{intake?.status==='failed'?'分析暂未完成':'正在分析笔记任务'}</h2>
-      {intake?.status==='failed'?<>
-        <p>{intake.error}</p>
+    <div className="qat-preparing-body">
+      <h2 ref={heading} tabIndex={-1}>{intake?.status==='failed'?'分析暂未完成':<LoadingState>正在分析笔记任务</LoadingState>}</h2>
+      {intake?.status==='failed'&&<>
+        <p role="alert">{intake.error}</p>
         <button type="button" className="qd-btn primary" disabled={!desktopHost()?.retryNoteTaskAnalysis || retrying}
           onClick={async()=>{setRetrying(true);setError('');try{await desktopHost()?.retryNoteTaskAnalysis?.(snapshot.project.id,task.id);}catch(cause){setError(String(cause));}finally{setRetrying(false);}}}>重试分析</button>
         {error&&<p role="alert">{error}</p>}
-      </>:<div className="qat-loading-surface" aria-hidden="true"><i/><i/><i/><i/><i/><i/></div>}
+      </>}
     </div>
   </article>;
   const result=(answer || submitted) && <section className="qat-detail-block"><h3>{!submitted && run?.activity==='已生成文本草稿'?'文本草稿':'成果'}</h3>

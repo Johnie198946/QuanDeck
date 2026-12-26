@@ -1,3 +1,4 @@
+import { LoadingState } from '../../src/components/ui/LoadingState';
 import {lazy,Suspense} from 'react';
 import {guidePlaces,placeOverview} from '../../src/data/projections/guidePlaces';
 import {GuidePlaces} from './GuidePlaces';
@@ -124,7 +125,7 @@ function Guide({onOpenNote,hasDocuments,canOrganize,onPlan,onShowPanel,template,
   const web=hasReader&&webVersion===webKey;
   const mode=hasReader&&<OutcomeSwitch label="成果展示方式" value={web?'web':'article'} options={modes}
     onChange={next=>view(next==='web'?webKey:undefined)}/>;
-  const preview=web&&<Suspense fallback={<p role="status">正在打开网页…</p>}>
+  const preview=web&&<Suspense fallback={<LoadingState>正在打开网页</LoadingState>}>
     <OutcomeWeb key={webKey} snapshot={snapshot} library={library} note={note} versionId={version?.id} places={places}
       chapters={chapters} title={title} kind={outcomeGuideFormats[editionTemplate].label} date={coverDate} management={liveManagement}/>
   </Suspense>;

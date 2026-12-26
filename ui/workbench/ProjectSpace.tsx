@@ -1,3 +1,4 @@
+import { LoadingState } from '../../src/components/ui/LoadingState';
 import {useSurfaceChange} from '../../src/components/ui/surfaceMotion';
 import {Activity,useEffect,useMemo,useRef,useState,type ReactNode} from 'react';
 import {ProjectMemoryButton} from '../../src/components/projects/ProjectMemoryDialog';
@@ -169,7 +170,7 @@ export function ProjectSpace({snapshot,requested,initialSubproject,reminders,onH
       </header>
       <div ref={contents} className="qspace-inner">
         {view==='documents'&&(ready?<ProjectLibrary actions={writing} name={project.name} documents={documents} notes={library.notes}
-          open={onOpenNote} tasks={()=>choose('overview')} progress={tasks.length?'任务进度 '+done+' / '+tasks.length:'安排任务'}/>:<p role="status">正在打开项目…</p>)}
+          open={onOpenNote} tasks={()=>choose('overview')} progress={tasks.length?'任务进度 '+done+' / '+tasks.length:'安排任务'}/>:<LoadingState size="page">正在打开项目</LoadingState>)}
         {view==='overview'&&<>
           <div className="qspace-plan-title">{title}<div className="qspace-tools">{writing}</div></div>
           <ProjectSubprojects notes={library.notes} key={initialSubproject} snapshot={snapshot} initial={initialSubproject} openTask={openTask} openNote={onOpenNote}>
@@ -209,7 +210,7 @@ export function ProjectSpace({snapshot,requested,initialSubproject,reminders,onH
         {view==='collection'&&<ProjectSpaceCollection snapshot={snapshot} initialItemId={itemId} initialMode={location.preview} title="资料收藏" onOpenNote={onOpenNote} onOpenTask={openTask}
           onOpenTrip={destination=>choose('guide',undefined,destination)}/>}
         {error&&view==='guide'&&<p role="alert">{error}</p>}
-        {!ready&&view==='guide'&&!error&&<p role="status">正在打开成果笔记…</p>}
+        {!ready&&view==='guide'&&!error&&<LoadingState size="page">正在打开成果笔记</LoadingState>}
         {ready&&trip&&view==='guide'&&<section className="qspace-trip" aria-label="行程攻略">
           <TripPlanner key={backRevision} navigation={{view:location.tripView,onChange:chooseTripView}} snapshot={snapshot} entry={null} initialDestination={tripDestination}
             placement="project" heading={title} mapButtonHost={mapButtonHost} onOpenWorkflow={openTask} onOpenMaterial={id=>choose('collection',id)}/>

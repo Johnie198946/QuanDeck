@@ -1,3 +1,4 @@
+import { LoadingState } from '../../src/components/ui/LoadingState';
 import {plainDeliveryIssue} from '../../src/data/publicResearch';
 import { AnnotationTray, HtmlAnnotationContext } from '../../src/components/runtime/HtmlAnnotationContext';
 import type { HtmlAnnotation } from '../../src/components/runtime/htmlAnnotation';
@@ -204,7 +205,7 @@ export function MonitorReviewDialog({s,target,close,openSource,openRelated,sourc
         } : undefined}><MonitorReviewDocument key={asset} data={data} file={asset} markdown={!file} page={page} onPage={pageChanged} mode={mode} onMode={modeChanged}
           marks={marks} canAnnotate={canAnnotate} draft={activeAnchor||undefined} selecting={!!candidate && !draft} current={current}
           onPick={pickMark} onDraft={proposeMark}/></HtmlAnnotationContext.Provider>
-        :<p className="qmr-placeholder" role="status">{file?'正在读取附件…':'没有交付正文。'}</p>}
+        :file ? <LoadingState>正在读取附件</LoadingState> : <p className="qmr-placeholder" role="status">没有交付正文。</p>}
         {showPopover&&<div ref={popover} className="qmr-inline-comment"
             onKeyDown={event=>{if(event.key==='Escape' && !event.nativeEvent.isComposing){event.stopPropagation();event.preventDefault();dismissEditor();}}}>
           {draft?<form onSubmit={event=>{event.preventDefault();save();}}>

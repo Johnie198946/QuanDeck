@@ -1,3 +1,4 @@
+import { LoadingState } from '../ui/LoadingState';
 import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
 import type { RuntimeAttachmentPreview } from '../../integration/desktop';
 import type { OutputAttachment } from '../../data/types';
@@ -30,7 +31,7 @@ export function OutputPreview({ projectId, outputId, file, initialOpen = false, 
       {!fileIcon && <button type="button" aria-expanded={open} aria-controls={id} onClick={() => { setOpen(!open); setWide(false); }}>{open ? '收起' : '预览'}</button>}
       <button type="button" onClick={() => void downloadOutputFile(projectId, file).catch(reason => setError(String(reason.message || reason)))}>下载</button>
     </div></header>
-    {open && <div id={id} className="qd-output-preview-content">{loading && <p role="status">正在载入图文内容…</p>}{error && <p role="alert">{error}</p>}{data && <PreviewBody data={data} artifactId={file.id} onMarked={wide ? ()=>setWide(false) : undefined} />}</div>}
+    {open && <div id={id} className="qd-output-preview-content">{loading && <LoadingState>正在载入图文内容</LoadingState>}{error && <p role="alert">{error}</p>}{data && <PreviewBody data={data} artifactId={file.id} onMarked={wide ? ()=>setWide(false) : undefined} />}</div>}
   </>;
   return wide ? <dialog ref={dialog} className="qd-output-preview is-expanded" aria-label={`沉浸阅读：${file.name}`} onCancel={event => { event.preventDefault(); setWide(false); }}>{content}</dialog> : <section className="qd-output-preview" aria-label={`预览附件：${file.name}`}>{content}</section>;
 }

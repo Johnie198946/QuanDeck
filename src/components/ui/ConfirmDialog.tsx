@@ -3,7 +3,7 @@ import { Icon } from './Icon';
 import { DialogCloseButton, ModalDialog } from './ModalDialog';
 
 interface ConfirmDialogProps {
-  title: string; text: string; confirmLabel: string;
+  title: string; text: ReactNode; confirmLabel: string;
   onConfirm: () => void; onClose: () => void;
   busy?: boolean; error?: string; subject?: string; children?: ReactNode;
   confirmDisabled?: boolean; destructive?: boolean | 'discard'; outcome?: boolean; className?: string;
