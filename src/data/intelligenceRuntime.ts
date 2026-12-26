@@ -33,7 +33,7 @@ export class IntelligenceRuntime {
   private readonly ready: Promise<void>;
   constructor(private base: LocalWorkdeckDataSource, driver: RuntimeDriver, private debounceMs = 5000) {
     this.provider = createAIProvider(driver);
-    this.stopListening = base.subscribe(() => { void this.scan().catch(() => {}); });
+    this.stopListening = base.subscribeInvalidations(() => { void this.scan().catch(() => {}); });
     this.ready = this.scan();
   }
   pauseProject(id:string) { this.pausedProjects.add(id); clearTimeout(this.timers.get(id)); this.timers.delete(id); this.cancelQueued(id); }
@@ -61,16 +61,15 @@ export class IntelligenceRuntime {
           // New-task and discussion entry points preserve the complete requirement.
           // Backfill display titles for those paths and existing data without a second
           // business run. Persistent jobs fence retries and manual names are never replaced.
-          let canSummarize = false;
-          try { systemConnection(snapshot); canSummarize = true; } catch { /* Connection UI retains the original text. */ }
-          const titleJobs = Object.values(snapshot.intelligence?.jobs ?? {}).filter(job => job.kind === 'title');
-          if (canSummarize) for (const job of titleJobs) {
+          let unavailable: string | undefined;
+          try { systemConnection(snapshot); } catch (error) { unavailable = error instanceof Error ? error.message : '用户 Agent 配置无法读取'; }
+          const titleJobs = unavailable ? [] : Object.values(snapshot.intelligence?.jobs ?? {}).filter(job => job.kind === 'title');
+          for (const job of titleJobs) {
             if (job.status === 'queued') this.enqueue(snapshot.project.id, job.id);
           }
-          if (canSummarize) for (const task of Object.values(snapshot.tasks)) {
-            if (task.id.startsWith('planning:') || Array.from(task.title).length <= 40 || task.originalTitle !== undefined || (task.titleRevision ?? 0) !== 0) continue;
-            const jobs = titleJobs.filter(job => (job.input as {taskId:string}).taskId === task.id);
-            if (jobs.some(job => { const input = job.input as {title:string;titleRevision:number}; return input.title === task.title && input.titleRevision === (task.titleRevision ?? 0); })) continue;
+          if (!unavailable) for (const task of Object.values(snapshot.tasks)) {
+            if (task.originalTitle !== undefined || (task.titleRevision ?? 0) !== 0 || task.id.startsWith('planning:') || task.title.length <= 40 || Array.from(task.title).length <= 40) continue;
+            if (titleJobs.some(job => { const input = job.input as {taskId:string;title:string;titleRevision:number}; return input.taskId === task.id && input.title === task.title && input.titleRevision === (task.titleRevision ?? 0); })) continue;
             let receipt: IntelligenceResult | undefined;
             this.base.mutateRuntimeProject(snapshot.project.id, d => {
               const current = d.tasks[task.id];
@@ -84,6 +83,18 @@ export class IntelligenceRuntime {
           if (seq === previous || seq === 0) continue;
           const state = snapshot.intelligence?.summaryState;
           if (state?.blockedSourceSeq !== undefined && seq <= state.blockedSourceSeq || state?.status === 'ready' && state.sourceSeq === seq) continue;
+          if (unavailable && state?.status !== 'running' && state?.status !== 'queued') {
+            // Keep the same visible reason and manual retry, without copying
+            // the entire ledger into a job which has no possible provider.
+            clearTimeout(this.timers.get(projectId));
+            this.timers.delete(projectId);
+            this.base.mutateRuntimeProject(projectId, d => {
+              const intel = ensureIntelligence(d);
+              if (intel.summaryState.status === 'running' || intel.summaryState.status === 'queued' || intelligenceSourceSeq(d) !== seq) return;
+              intel.summaryState = {status:'failed', dirty:true, error:unavailable, sourceSeq:seq, blockedSourceSeq:seq};
+            });
+            continue;
+          }
           this.base.mutateRuntimeProject(projectId, d => { const summary = ensureIntelligence(d).summaryState; summary.dirty = true; if (summary.status === 'ready') summary.status = 'stale'; });
           this.schedule(projectId);
         }

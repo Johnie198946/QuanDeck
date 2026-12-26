@@ -168,13 +168,87 @@ async function main() {
   const start = await repository.readProjectUpdates({});
   assert(start.projectIds.includes(projectId));
   assert.equal((await repository.readProjectUpdates(start.revisions)).snapshots.length, 0);
-  await repository.updateProject(projectId, {name: '已修改名称'});
+  let signals = 0, activeCopies = 0;
+  const offChanges = repository.subscribeInvalidations(() => signals++);
+  const selected: [string, string?][] = [];
+  const stopActive = repository.subscribeActiveChanges((id, value) => {
+    selected.push([id,value?.project.name]);
+    if (value) {
+      assert(!('journal' in value || 'sessions' in value || 'outputs' in value));
+      value.project.name = '桌面订阅的私有副本';
+    }
+  });
+  const clone = globalThis.structuredClone;
+  try {
+    globalThis.structuredClone = (value,options) => {
+      if ((value as {project?:{id:string}})?.project?.id === siblingId) activeCopies++;
+      return clone(value,options);
+    };
+    await repository.updateProject(projectId, {name: '已修改名称'});
+  } finally { globalThis.structuredClone = clone; }
+  assert.equal(signals,1,'a background edit invalidates the catalog once');
+  assert.deepEqual(selected,[[siblingId,undefined]],'desktop receives the selection without reprocessing unrelated content');
+  assert.equal(activeCopies,0,'a signal alone should never clone the unrelated active project');
   const actual = await repository.readProjectUpdates(start.revisions);
   assert.deepEqual(actual.snapshots.map(project => project.project.id), [projectId], 'a mutation must not clone or transmit unrelated projects');
   assert.equal(actual.revisions[siblingId], start.revisions[siblingId]);
   assert.equal(actual.snapshots.find(project => project.project.id === projectId)?.project.name, '已修改名称');
+  const seen: string[] = [];
+  const mutate = repository.subscribe(value => {
+    seen.push(value.project.name);
+    value.project.name = '只在订阅方修改';
+  });
+  await repository.updateProject(projectId, {ownerName:'后台修改'});
+  assert.deepEqual(seen,['无变化项目'],'one update of the active view per non-active edit');
+  assert.equal((await repository.load()).project.name,'无变化项目');
+  const compare = repository.subscribe(value => seen.push(value.project.name));
+  await repository.updateProject(siblingId, {name:'当前项目'});
+  assert.deepEqual(seen,['无变化项目','当前项目','当前项目'],'independent subscribers cannot mutate each other');
+  assert.deepEqual(selected.at(-1),[siblingId,'当前项目']);
+  assert.equal((await repository.load()).project.name,'当前项目');
+  assert.equal(signals,3);
+  compare();
+  offChanges(); offChanges();
+  await repository.updateProject(siblingId,{name:'保留原值'});
+  assert.equal((await repository.load()).project.name,'保留原值','the sole full subscriber cannot mutate stored data');
+  mutate();
+  await repository.switchProject(projectId);
+  assert.deepEqual(selected.at(-1),[projectId,'已修改名称']);
+  assert.equal((await repository.load()).project.name,'已修改名称');
   await repository.deleteProject(projectId);
+  assert.deepEqual(selected.at(-1),[siblingId,'保留原值']);
+  stopActive();
+  assert.equal(signals,3,'the same invalidation listener may be disposed twice');
   assert(!(await repository.readProjectUpdates(actual.revisions)).projectIds.includes(projectId));
+  const created = await repository.createTaskWithAttachments('核对来源', [], siblingId);
+  assert(created.ok && created.taskId);
+  const taskId = created.taskId;
+  let sourceChanges = 0;
+  const stopSources = repository.subscribeActiveChanges((id, source) => {
+    assert.equal(id, siblingId);
+    assert(source);
+    const task = source.tasks.find(row => row.id === taskId);
+    assert(task?.inputs);
+    assert.equal(task?.originalTitle, '原始任务');
+    assert.equal(task?.createdFrom?.type, 'suggestion');
+    assert.deepEqual(task.inputs, [{id:'human', text:'用户说明', autoReviewCheckpointId:undefined},
+      {id:'automatic', text:'自动审核', autoReviewCheckpointId:'review'}]);
+    assert(!('journal' in source || 'outputs' in source || 'sessions' in source));
+    task.inputs[0].text = '订阅方修改';
+    sourceChanges++;
+  });
+  repository.mutateRuntimeProject(siblingId, draft => {
+    const task = draft.tasks[taskId];
+    task.originalTitle = '原始任务';
+    task.createdFrom = {type:'suggestion',id:'proposal'};
+    task.inputs = [
+      {id:'human',text:'用户说明',at:draft.now,attachments:[]},
+      {id:'automatic',text:'自动审核',at:draft.now,autoReviewCheckpointId:'review'},
+    ];
+  });
+  stopSources();
+  assert.equal(sourceChanges, 1);
+  assert.equal((await repository.load()).tasks[taskId].inputs?.[0].text, '用户说明');
   console.log('Project updates: unchanged reads, opaque cursor invalidation, deletions, stable references, coalescing, disposal, retry and repository integration passed');
 }
 void main();

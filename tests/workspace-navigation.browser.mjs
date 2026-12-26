@@ -30,7 +30,8 @@ try{
   });
   assert.equal(await button('首页').getAttribute('aria-current'),'page');
   await page.mouse.move(900,5);
-  await page.waitForFunction(()=>!document.querySelector('[data-activity-control="nav.projects"]').style.getPropertyValue('--dock-scale'));
+  await page.waitForFunction(width=>
+    document.querySelector('[data-activity-control="nav.projects"]').getBoundingClientRect().width===width,expected.width);
   assert.deepEqual(await project.boundingBox(),expected);
   await button('首页').focus();
   await page.keyboard.press('Tab');
@@ -55,6 +56,8 @@ try{
   await page.reload();
   await button('首页').waitFor();
   await page.emulateMedia({reducedMotion:'reduce'});
+  assert.equal(await rail.evaluate(el=>getComputedStyle(el).transitionProperty),'none',
+    'reduced motion must not animate a resize of the navigation hit areas');
   await project.hover();
   await page.waitForFunction(()=>getComputedStyle(document.querySelector('[data-activity-control="nav.projects"]'),'::after').opacity==='1');
   assert.deepEqual(await project.boundingBox(),expected);
@@ -66,6 +69,7 @@ try{
     // the actual button hit targets must still fit at the breakpoint.
     const geometry=await rail.evaluate(node=>{
       const box=node.getBoundingClientRect();
+      if (box.bottom>innerHeight) throw Error('navigation extends past the resized window');
       const buttons=Array.from(node.querySelectorAll('button[data-dock]')).filter(el=>el.offsetWidth);
       const missed=buttons.filter(el=>{
         const rect=el.getBoundingClientRect();

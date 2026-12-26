@@ -1,31 +1,13 @@
-import {useId, useLayoutEffect, useMemo, useRef, useState} from 'react';
-import type {NoteDeviceLocation} from '../../../src/integration/desktop';
-import data from './regionMapData.json';
+import {useId, useLayoutEffect, useRef, useState} from 'react';
+import type {MapPosition} from './useNoteDeviceLocation';
 import {providerMapUrl} from '../../../src/data/maps/readingPlace';
 
-type Fix=Extract<NoteDeviceLocation,{status:'ready'}>;
-const wrap=(degrees:number)=>(degrees+540)%360-180;
-const parallel=(lat:number)=>Math.max(.08,Math.cos(lat*Math.PI/180));
-
-function nearby(fix:Fix) {
-  return data.cities.map(city=>{
-    const dx=wrap(city.lon-fix.lon)*parallel(fix.lat);
-    const dy=fix.lat-city.lat;
-    return {...city,dx,dy,distance:Math.hypot(dx,dy)};
-  }).sort((a,b)=>a.distance-b.distance);
-}
-
-export function deviceLocationLabel(fix:Fix) {
-  const city=nearby(fix)[0];
-  return city?.distance<.24 ? city.name+'附近' : fix.lat.toFixed(2)+'°, '+fix.lon.toFixed(2)+'°';
-}
-
-export function DeviceLocationMap({fix,label,refresh}:{fix:Fix;label:string;refresh:()=>void}) {
+export function DeviceLocationMap({fix,refresh}:{fix:MapPosition;refresh:()=>void}) {
   const frame=useRef<HTMLDivElement>(null);
   const [size,setSize]=useState({width:600,height:540});
   const [span,setSpan]=useState(6);
   const landId=useId();
-  const cities=useMemo(()=>nearby(fix),[fix]);
+  const {cities,label}=fix;
   useLayoutEffect(()=>{
     if(!frame.current)return;
     const observer=new ResizeObserver(([{contentRect}])=>{
@@ -35,7 +17,7 @@ export function DeviceLocationMap({fix,label,refresh}:{fix:Fix;label:string;refr
     return ()=>observer.disconnect();
   },[]);
   const {width,height}=size, x=width/2,y=height/2;
-  const scale=Math.min(width,height)/span, scaleX=scale*parallel(fix.lat);
+  const scale=Math.min(width,height)/span, scaleX=scale*fix.parallel;
   const visible:{name:string;x:number;y:number}[]=[];
   for(const city of cities){
     const cx=x+city.dx*scale,cy=y+city.dy*scale;
@@ -46,7 +28,7 @@ export function DeviceLocationMap({fix,label,refresh}:{fix:Fix;label:string;refr
   }
   return <div ref={frame} className="qr-device-map" role="region" aria-label="当前位置区域地图">
     <svg width="100%" height="100%" viewBox={`0 0 ${width} ${height}`} role="img" aria-label={'当前位置 · '+label}>
-      <defs><path id={landId} d={data.land} vectorEffect="non-scaling-stroke"/></defs>
+      <defs><path id={landId} d={fix.land} vectorEffect="non-scaling-stroke"/></defs>
       <g transform={`translate(${x} ${y}) scale(${scaleX} ${scale}) translate(${-fix.lon} ${fix.lat})`}>
         {[-360,0,360].map(offset=><use key={offset} href={'#'+landId} transform={'translate('+offset+')'} className="qr-device-land"/>)}
       </g>

@@ -349,10 +349,12 @@ const ignoredEvents = new Set([
   "intelligence_job_receipt",
 ]);
 export function intelligenceSourceSeq(s: Snapshot): number {
-  return (
-    [...(s.collaboration?.events ?? [])].reverse().find((event) => !ignoredEvents.has(event.type))
-      ?.sequence ?? 0
-  );
+  const events = s.collaboration?.events;
+  if (!events) return 0;
+  for (let i = events.length - 1; i >= 0; i--) {
+    if (!ignoredEvents.has(events[i].type)) return events[i].sequence;
+  }
+  return 0;
 }
 export function normalizeTaskTitle(value: string) {
   return value.normalize("NFKC").trim().replace(/\s+/g, " ").toLocaleLowerCase();

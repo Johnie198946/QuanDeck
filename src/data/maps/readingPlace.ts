@@ -10,6 +10,13 @@ export interface ReadingStop extends ReadingPlace {
   days?: number;
   kind?: 'stay' | 'via';
 }
+export type LocatedStop = ReadingStop & {lat:number; lon:number};
+
+export function hasPoint(place: ReadingPlace): place is LocatedStop {
+  return typeof place.lat === 'number' && typeof place.lon === 'number' &&
+    Number.isFinite(place.lat) && Number.isFinite(place.lon) && Math.abs(place.lat) <= 90 && Math.abs(place.lon) <= 180;
+}
+
 export interface ReadingItinerary { stops: ReadingStop[]; roadTrip: boolean }
 export interface SavedItinerary extends ReadingItinerary { id: string }
 const fragment = '#qd-itinerary-v1=';

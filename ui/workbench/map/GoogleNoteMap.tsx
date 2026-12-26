@@ -1,11 +1,10 @@
 import {placeIcon} from '../../../src/components/ui/TravelStopLabel';
 import { LoadingDots } from '../../../src/components/ui/LoadingDots';
 import './place-map.css';
-import {useContext, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore} from 'react';
+import {lazy, Suspense, useContext, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore} from 'react';
 import {useOnline} from '../../../src/components/layout/useOnline';
 import {desktopHost, type GoogleNoteRoute, type GoogleNotePoint, type PlaceGuide} from '../../../src/integration/desktop';
 import {attachNoteMap,noteMapGeneration,releaseNoteMap,subscribeNoteMapGeneration,type NoteMapView} from './noteMapSession';
-import {PublicTripMap} from './PublicTripMap';
 import {usableTripPoint} from '../../../src/data/maps/publicTrip';
 import {RouteOutline} from './RouteOutline';
 import {ReceiptNote} from '../../../src/components/results/receiptMarkdownSections';
@@ -16,6 +15,10 @@ import {routeLegs, routeStops} from '../../../src/data/noteMap';
 import {mapRequest} from '../../../src/data/maps/documentMapRoutes';
 import {mapJourney} from '../../../src/integration/mapJourney';
 import type {JourneyQuery, JourneyReply} from '../../../src/data/noteTimetable';
+
+// The fallback map has its own drawing engine. Do not initialize it in
+// windows which never display a fallback, including the notes landing page.
+const PublicTripMap=lazy(()=>import('./PublicTripMap').then(m=>({default:m.PublicTripMap})));
 
 // The card and the sidebar can mount before the other writes the note snapshot.
 // Coalesce the short race, then let the note's saved geometry take over.
@@ -369,7 +372,9 @@ function MapContents({orderedDay,saved,snapshotOwner,request,selected,onSelect,p
   if(state.fallback) {
     const original=JSON.parse(request) as GoogleNoteRoute;
     if(!publicDirections&&!initial&&!journeyData?.some(j=>j?.routes?.length)&&routeStops(original).some(usableTripPoint))
-      return <PublicTripMap key={request} request={request} selected={selected} onSelect={onSelect}/>;
+      return <Suspense fallback={<div className="qr-place-prompt" role="status"><LoadingDots/>正在打开行程地图…</div>}>
+        <PublicTripMap key={request} request={request} selected={selected} onSelect={onSelect}/>
+      </Suspense>;
     const route=withSavedPins(original,initial);
     return <RouteOutline orderedDay={orderedDay} centerSelected={cameraMode==='stop'} route={route} journeys={journeyData} guides={guides} selected={selected} onSelect={onSelect}
       notice={fallbackReason} external={publicDirections?undefined:navigationLink(route,selected)}

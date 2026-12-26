@@ -1,4 +1,5 @@
 import {createSharedPreview,shareThumbnail} from './shared-preview.mjs';
+import { windowUpdates } from './window-updates.mjs';
 import {createRedNoteReader} from './share-browser.mjs';
 import {createMarkdownVault} from './markdown-vault.mjs';
 import { registerMapService } from './map-service.mjs';
@@ -7,7 +8,7 @@ import { cancelMacCover, chooseMacCover } from './mac-cover-panel.mjs';
 import { boundSelectionToolbar, macSelectionHelper, observeExternalSelection, selectionPanel, selectionToolbarState, toolbarSize } from './selection-toolbar.mjs';
 import { imageType } from './note-question-images.mjs';
 import { captureExternalSelection, collectAccelerator, readCopiedContent, readCopiedImage } from './external-collect.mjs';
-import { macTrayMenu } from './macos-tray.mjs';
+import { createTrayPresenter, macTrayMenu, windowsTrayMenu } from './tray-menu.mjs';
 import { measureStorage, cleanOlderInstallers } from './storage-footprint.mjs';
 import { lookupFlightReferences } from './flight-booking.mjs';
 import {findGuidePhotos} from './guide-photos.mjs';
@@ -89,7 +90,7 @@ function scanActiveSources() {
   sourceScan = core.syncTrackedSources().catch(error => broadcast('storage-error', String(error.message || error)))
     .finally(() => { sourceScan = undefined; });
 }
-let createProjectSnapshotSync, traySync, agendaNotifier, activityReview, runNotices;
+let createProjectSnapshotSync, traySync, presentTray, agendaNotifier, activityReview, runNotices;
 const trayActivity = new WeakMap();
 function scheduleProjections() {
   if (quitting) return;
@@ -119,7 +120,7 @@ const drainProjectionBatches = createCoalescedDrain(async () => {
       await new Promise(resolve => setImmediate(resolve));
     }
 });
-const sources = new Map(), windows = new Set(), notified = new Set();
+const sources = new Map(), windows = new Map(), notified = new Set();
 const preferenceKeys = ['quandeck.configured-agents.v1', 'quandeck.preferences.v1'];
 const migrationKeys = ['quandeck.projects.v1', ...preferenceKeys];
 app.setName('QuanDeck');
@@ -131,19 +132,25 @@ if (smokeTest || process.env.QUANDECK_TEST_DATA) {
 }
 const ownsInstance = app.requestSingleInstanceLock();
 if (!ownsInstance) app.quit();
+function isClient(contents) {
+  const client = windows.get(contents);
+  return !!client && !client.window.isDestroyed() && client.window.webContents === contents;
+}
 function requireTrusted(event) {
   if (quitting) throw new Error('应用正在退出，请稍后重新打开');
-  if (![...windows].some(w => !w.isDestroyed() && w.webContents === event.sender) || event.senderFrame !== event.sender.mainFrame || !event.senderFrame.url.startsWith('quandeck://app/')) throw new Error('页面来源无效');
+  if (!isClient(event.sender) || event.senderFrame !== event.sender.mainFrame || !event.senderFrame.url.startsWith('quandeck://app/')) throw new Error('页面来源无效');
 }
 function openExternal(value) {
   try { const url = new URL(value); if (['https:', 'http:'].includes(url.protocol) && !url.username && !url.password) void shell.openExternal(url.href); } catch {}
 }
-function broadcast(name, value) { for (const w of windows) if (!w.isDestroyed()) w.webContents.send(name, value); }
+function broadcast(name, value) { for (const {send} of windows.values()) send(name, value); }
 function prepareWindow(options) {
   if (quitting) throw new Error('应用正在退出');
   const w = new BrowserWindow({ backgroundColor: '#040b1b', show: false, ...options,
     webPreferences: { ...(smokeTest && { disableHtmlFullscreenWindowResize: true }), preload: path.join(directory, 'preload.cjs'), contextIsolation: true, nodeIntegration: false, sandbox: true } });
-  windows.add(w); w.on('closed', () => windows.delete(w));
+  const contents = w.webContents;
+  windows.set(contents, {window: w, send: windowUpdates(w)});
+  w.on('closed', () => windows.delete(contents));
   if (!smokeTest) w.on('focus', scanActiveSources);
   let lastRecovery = 0, hangStarted = 0;
   const recordIncident = (kind, details = {}) => {
@@ -386,7 +393,13 @@ async function ensureCore() {
       },
     });
     markdownVault?.schedule();
-    core.subscribe(snapshot => { markdownVault?.schedule(); syncProjectLocation(snapshot); broadcast('snapshot-invalidated', { activeProjectId: snapshot.project.id }); void updateTray().catch(error => broadcast('storage-error', error.message)); scheduleProjections(); });
+    localSource.subscribeActiveChanges((activeProjectId, changed) => {
+      markdownVault?.schedule();
+      if (changed) syncProjectLocation(changed);
+      broadcast('snapshot-invalidated', { activeProjectId });
+      void updateTray().catch(error => broadcast('storage-error', error.message));
+      scheduleProjections();
+    });
     await updateTray(); // establish the incremental cursor before runtime recovery
     const notes = readKnowledge().notes;
     for (const snapshot of await core.listProjects()) {
@@ -433,11 +446,10 @@ function updateMacTray(active) {
     const copied = await readCopiedContent(clipboard, nativeImage.createFromBuffer);
     await showMain(copied ?? {error:'剪贴板没有可收藏的文字或图片。'}, 'external-collect');
   }});
-  tray.setTitle(menu.title);
   if (!electron.systemPreferences.isTrustedAccessibilityClient(false)) {
     menu.items.splice(2,0,{label:'启用端外收藏工具栏',click:() => electron.systemPreferences.isTrustedAccessibilityClient(true)});
   }
-  tray.setContextMenu(Menu.buildFromTemplate(menu.items));
+  presentTray(menu);
 }
 function renderTray(projects) {
   agendaNotifier?.setProjects(projects);
@@ -449,14 +461,11 @@ function renderTray(projects) {
     return entries;
   });
   if (process.platform === 'darwin') { updateMacTray(active); return; }
-  const running = active.filter(s => s.state === 'running').length, waiting = active.filter(s => s.state.startsWith('waiting')).length;
-  tray.setToolTip(`QuanDeck · ${running} 运行 · ${waiting} 等我`);
-  tray.setContextMenu(Menu.buildFromTemplate([
-    { label: '打开 QuanDeck', click: () => void showMain() }, { type: 'separator' },
-    ...active.slice(0, 20).map(s => ({ label: `${s.state.startsWith('waiting') ? '● 等我' : s.state === 'queued' ? '排队' : '运行'} · ${s.project.name} / ${s.title}`, click: () => void showMain({ projectId: s.project.id, taskId: s.taskId }) })),
-    ...(active.length ? [] : [{ label: '当前没有运行中的任务', enabled: false }]),
-    { type: 'separator' }, { label: '退出 QuanDeck', click: () => app.quit() },
-  ]));
+  presentTray(windowsTrayMenu(active, {
+    open: () => void showMain(),
+    openTask: target => void showMain(target),
+    quit: () => app.quit(),
+  }));
 }
 let runWorkflow;
 async function workflowHost() {
@@ -2223,6 +2232,7 @@ if (ownsInstance) app.whenReady().then(async () => {
       : nativeImage.createFromPath(path.join(directory, 'dist/favicon.png')).resize({ width: 18, height: 18 });
     if (isMac) icon.setTemplateImage(true);
     tray = new Tray(icon);
+    presentTray = createTrayPresenter(tray, items => Menu.buildFromTemplate(items), isMac);
     if (isMac) { tray.setToolTip('QuanDeck'); updateMacTray([]); }
     else tray.on('click', () => void showMain());
   }
@@ -2231,7 +2241,7 @@ if (ownsInstance) app.whenReady().then(async () => {
     item.setSaveDialogOptions({defaultPath:path.join(app.getPath('documents'),path.basename(item.getFilename()))});
   });
   electron.session.defaultSession.setPermissionRequestHandler((contents, permission, reply, details) => {
-    const trusted = [...windows].some(w => w.webContents === contents) && details.requestingUrl.startsWith('quandeck://app/');
+    const trusted = isClient(contents) && details.requestingUrl.startsWith('quandeck://app/');
     reply(trusted && (permission === 'clipboard-sanitized-write' ||
       (details.isMainFrame && (permission === 'fullscreen' || (permission === 'geolocation' && process.platform !== 'darwin')))));
   });

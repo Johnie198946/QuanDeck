@@ -6,18 +6,11 @@ import 'leaflet/dist/leaflet.css';
 import { Icon } from '../../../src/components/ui/Icon';
 import { usePreferences } from '../../../src/state/preferences';
 import type {PublicPath} from '../../../src/data/maps/publicTrip';
-import type { ReadingPlace, ReadingStop } from '../../../src/data/maps/readingPlace';
+import { hasPoint, type LocatedStop, type ReadingStop } from '../../../src/data/maps/readingPlace';
 import streets from '../reading-shanghai-map.svg';
 import './place-map.css';
 import {placeTripLabels} from './tripLabels';
 import {tripLayer,rasterLayer} from './tripTerrain';
-
-type Located = ReadingStop & {lat:number; lon:number};
-
-export function hasPoint(place: ReadingPlace): place is Located {
-  return typeof place.lat === 'number' && typeof place.lon === 'number' &&
-    Number.isFinite(place.lat) && Number.isFinite(place.lon) && Math.abs(place.lat) <= 90 && Math.abs(place.lon) <= 180;
-}
 
 // The bundled OpenFreeMap drawing covers precisely tile 13720/6694 at zoom 14.
 const tileOrigin = L.point(13720 * 256, 6694 * 256);
@@ -25,13 +18,13 @@ const localBounds = L.latLngBounds(
   L.CRS.EPSG3857.pointToLatLng(tileOrigin, 14),
   L.CRS.EPSG3857.pointToLatLng(tileOrigin.add([256,256]), 14),
 );
-export function isOnLocalMap(place: Located) {
+export function isOnLocalMap(place: LocatedStop) {
   return localBounds.contains([place.lat,place.lon]);
 }
 
 type Props = {
   numbers?:number[][];paths?:PublicPath[];onVector?:(yes:boolean)=>void;
-  selected: Located; stops: ReadingStop[]; stopIndex: number; local: boolean; frameStops?: boolean; onSelect: (index: number) => void;
+  selected: LocatedStop; stops: ReadingStop[]; stopIndex: number; local: boolean; frameStops?: boolean; onSelect: (index: number) => void;
 };
 // A map with floating day tabs and a bottom place card has a smaller safe
 // viewport. Use the same insets on first fit, resize and "all stops".

@@ -289,7 +289,7 @@ class RuntimeSource {
     });
     this.intelligence = new IntelligenceRuntime(base, driver);
     this.integrationReview = new IntegrationReviewRuntime(base, driver);
-    this.stopGoalListening=driver.relayTasks ? () => {} : base.subscribe(()=>{this.queueGoals();this.queueReviewDependencies();});
+    this.stopGoalListening=driver.relayTasks ? () => {} : base.subscribeInvalidations(()=>{this.queueGoals();this.queueReviewDependencies();});
     if (!driver.relayTasks) this.goalQueue=this.recoverGoalReservations().then(()=>this.queueGoals()).catch(error=>{this.goalError=error;});
     this.stopListening = driver.subscribe(event => this.queueRunEvent(event.runId, () => this.receive(event)));
   }

@@ -1814,7 +1814,9 @@
   *::after {
     animation-duration: 0.01ms !important;
     animation-iteration-count: 1 !important;
-    transition-duration: 0.01ms !important;
+    /* A positive duration turns the default transition-property: all into
+       a transition on every resize, including the window and its hit areas. */
+    transition: none !important;
     scroll-behavior: auto !important;
   }
   .qd-pill-spinner {

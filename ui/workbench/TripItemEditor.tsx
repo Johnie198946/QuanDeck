@@ -7,10 +7,9 @@ import {safeResourceUrl} from '../../src/components/results/ReplyResourcePreview
 import type {TripDay,TripItem} from '../../src/data/tripPlan';
 import {Icon} from '../../src/components/ui/Icon';
 import {ReadingPlaceSearch} from './ReadingPlaceSearch';
-import type {ReadingPlace} from '../../src/data/maps/readingPlace';
+import {hasPoint,type ReadingPlace} from '../../src/data/maps/readingPlace';
 import {tripItemMap} from '../../src/data/maps/tripMapData';
 import {TripMap} from './TripMap';
-import {hasPoint} from './map/PlaceMap';
 
 export interface TripItemDraft {
   item:TripItem; original?:TripItem; from:string; to:string; uploads:File[];

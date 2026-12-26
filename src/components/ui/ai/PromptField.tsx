@@ -8,6 +8,7 @@ import {replyWordEnds} from './streamPacing';
 import './prompt-box.css';
 
 const PLACEHOLDER_MS = 3200
+const CARET_IDLE_MS = 8000
 // past this many words the text fades as one block instead of flying word by word
 const MAX_WORDS = 80
 
@@ -70,6 +71,32 @@ function fitInput(el:HTMLTextAreaElement, animate:boolean) {
   el.scrollTop=top;
 }
 
+// Blinking alone keeps the compositor active, even when React is idle.
+// Only the focused input needs a deadline. The native caret stays visible.
+function watchCaret(el: HTMLTextAreaElement) {
+  if (!CSS.supports('caret-animation:manual')) return;
+  const events=new AbortController();
+  const {signal}=events;
+  let timer:number|undefined, composing=false;
+  function cancel(){
+    clearTimeout(timer);
+    el.removeAttribute('data-steady-caret');
+  }
+  function active(){
+    cancel();
+    if(composing || document.hidden || !document.hasFocus() || document.activeElement!==el)return;
+    timer=window.setTimeout(()=>el.setAttribute('data-steady-caret',''),CARET_IDLE_MS);
+  }
+  for(const name of ['pointerdown','keydown','input','selectionchange'])el.addEventListener(name,active,{signal});
+  el.addEventListener('compositionstart',()=>{composing=true;cancel();},{signal});
+  el.addEventListener('compositionend',()=>{composing=false;active();},{signal});
+  window.addEventListener('blur',cancel,{signal});
+  window.addEventListener('focus',active,{signal});
+  document.addEventListener('visibilitychange',active,{signal});
+  active();
+  return ()=>{events.abort();cancel();};
+}
+
 // Keep the native textarea as the actual editing surface. The presentation
 // layer has no selectable content, form value, focus or pointer handling.
 export function PromptField({ref,hints,placeholder,value,grow=true,onFocus,onBlur,onKeyDown,...field}:Props) {
@@ -86,6 +113,9 @@ export function PromptField({ref,hints,placeholder,value,grow=true,onFocus,onBlu
   const hint=hintCount && index ? hints?.[index-1] : undefined;
   const showingHint=!!hint;
   const measured=useRef(false);
+  useEffect(()=>{
+    if(focused && input.current)return watchCaret(input.current);
+  },[focused]);
   useLayoutEffect(()=>{
     const el=input.current;
     if (!el) return;
@@ -123,8 +153,8 @@ export function PromptField({ref,hints,placeholder,value,grow=true,onFocus,onBlu
     const el=input.current;
     rotate(0);
     if(!el || !hintCount) return;
-    // Show each suggestion once, then leave the native placeholder at rest.
-    // A covered, scrolled-away or inactive composer does no animation work.
+    // Wait for the first visible, focused view. Once a round starts, leaving
+    // the composer ends it instead of replaying stale hints on window restore.
     let near=false, step=0, timer:number|undefined;
     const events=new AbortController();
     const observer=new IntersectionObserver(([entry])=>{
@@ -136,18 +166,26 @@ export function PromptField({ref,hints,placeholder,value,grow=true,onFocus,onBlu
       events.abort();
       observer.disconnect();
     }
+    function finish(){
+      if(timer===undefined)return;
+      rotate(0);
+      stop();
+    }
+    const visible=()=>near && !document.hidden && document.hasFocus();
     function schedule(){
-      clearTimeout(timer);
-      if(events.signal.aborted || !near || document.hidden || !document.hasFocus())return;
+      if(events.signal.aborted)return;
+      if(!visible())return finish();
+      if(timer!==undefined)return;
       timer=window.setTimeout(()=>{
-        if(++step>hintCount){rotate(0);stop();return;}
+        if(!visible() || ++step>hintCount)return finish();
+        timer=undefined;
         rotate(step);
         schedule();
       },PLACEHOLDER_MS);
     }
     const {signal}=events;
     window.addEventListener('focus',schedule,{signal});
-    window.addEventListener('blur',schedule,{signal});
+    window.addEventListener('blur',finish,{signal});
     document.addEventListener('visibilitychange',schedule,{signal});
     observer.observe(el);
     return stop;

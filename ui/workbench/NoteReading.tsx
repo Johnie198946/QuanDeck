@@ -40,7 +40,7 @@ import { ReadingAnswerMessage, ReadingUpdateEntry } from './ReadingUpdateEntry';
 import { ReadingPlacePicker } from './ReadingPlacePicker';
 import { ReadingPlacePanel } from './ReadingPlacePanel';
 import {positionMessage, useNoteDeviceLocation} from './map/useNoteDeviceLocation';
-import {DeviceLocationMap, deviceLocationLabel} from './map/DeviceLocationMap';
+import {DeviceLocationMap} from './map/DeviceLocationMap';
 import { DocumentMap } from './map/DocumentMap';
 import {receiptLinkRoute, receiptMapData} from '../../src/data/maps/receiptMapData';
 import {taskResultRoutes} from '../../src/data/taskResultRoutes';
@@ -205,7 +205,7 @@ export function NoteReading({embedded=false,work,workRequest,discussionProjectId
   const focusRoute=selectedRoute ?? (!routes.length&&!hasReceiptMap?commentRoutes[0]?.route:undefined);
   const emptyMap=!sidebarRoutes.length && !focusRoute && !hasReceiptMap && !location.place;
   const {position,refresh:refreshLocation}=useNoteDeviceLocation(note.id,emptyMap&&!embedded);
-  const currentLabel=useMemo(()=>position.status==='ready' ? deviceLocationLabel(position) : '',[position]);
+  const currentLabel=position.status==='ready' ? position.label : '';
   const mapRows=(!sidebarRoutes.length && !hasReceiptMap && location.place)
     ? [{title:location.place.label,route:{from:location.place,mode:'walking' as const}}] : sidebarRoutes;
   const headerRoute=routes[0];
@@ -427,7 +427,7 @@ export function NoteReading({embedded=false,work,workRequest,discussionProjectId
           <ReadingMapSurface visible={tab==='map'} key={note.id}>
           <div className="qr-context-map-frame" data-room-view={stays?.rooms || undefined} data-with-guide={showingGuide || undefined}>
             {emptyMap ? position.status==='ready'
-              ? <DeviceLocationMap fix={position} label={currentLabel} refresh={refreshLocation}/>
+              ? <DeviceLocationMap fix={position} refresh={refreshLocation}/>
               : <p className="qr-reading-empty qr-location-status" role="status">{position.status==='locating' && <LoadingDots/>}{positionMessage(position)}
                 {position.status!=='locating' && <button type="button" onClick={refreshLocation}>{position.status==='idle'?'使用当前位置':'重新定位'}</button>}
               </p>

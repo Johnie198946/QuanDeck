@@ -48,6 +48,7 @@ import { selectedTodoLine } from '../../../ui/workbench/selectedTodoLine';
 import { NoteAnswerCopyButton } from './NoteAnswerCopyButton';
 import type { NoteTableSizes } from '../../data/noteTableSizes';
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
+import { LoadingState } from '../ui/LoadingState';
 import { flushSync } from 'react-dom';
 import { inboxRows, inboxRowStatus, inboxTaskTitle } from '../../data/projections/agentInboxData';
 import { readProductReminderActions } from '../../data/productAttention';
@@ -154,8 +155,24 @@ function useImageUrls(noteId:string, files:OutputAttachment[], sheet: React.RefO
 
 import {InspectorActions,useSidebar} from '../../../ui/workbench/studio/StudioInspector';
 import {unreadTripCount} from '../../data/projections/tripUpdates';
-import {StudioWorkspace} from '../../../ui/workbench/studio/StudioWorkspace';
 import {inStudio} from '../../data/studioStore';
+
+// A local editor chunk typically loads within a frame. Reveal it immediately
+// instead of keeping a Suspense fallback visible for another 300 ms.
+function useNoteStudio(open: boolean) {
+  const [studio, setStudio] = useState<typeof import('../../../ui/workbench/studio/StudioWorkspace') | Error>();
+  useEffect(() => {
+    if (!open || studio) return;
+    let active = true;
+    void import('../../../ui/workbench/studio/StudioWorkspace').then(
+      module => { if (active) setStudio(module); },
+      error => { if (active) setStudio(error instanceof Error ? error : new Error('笔记编辑器加载失败')); },
+    );
+    return () => { active = false; };
+  }, [open, studio]);
+  if (studio instanceof Error) throw studio;
+  return studio?.StudioWorkspace;
+}
 
 function NoteEditor({ backControl, embedded = false, note, library, onOpenWorkspaceSource, projects, isSaved, initialDraft, onSaved, initialAnswerId, answerPassage, targetTodo, targetLine, quote, selection, receiptAnchors, linkedTasks, onOpenReceipt }: {
   backControl?: React.ReactNode; embedded?: boolean; library:KnowledgeLibrary; onOpenWorkspaceSource:(target:WorkspaceTarget)=>void;
@@ -1213,6 +1230,7 @@ export function NotesWorkspace({ backAction, tripSources,onDesk,noteIndex, libra
     window.scrollTo(0, 0);
   }
   const unified=!isAnalysisNoteId(chosen.id)&&!isProjectWorkingNote(chosen);
+  const StudioWorkspace = useNoteStudio(inEditor && unified);
   const chatActivity=useMemo(()=>{
     if(!unified||!inEditor||chosen.studio?.kind==='travel')return;
     return noteChatActivity(chosen,projects,receipts.get(chosen.id)??[]);
@@ -1244,10 +1262,11 @@ export function NotesWorkspace({ backAction, tripSources,onDesk,noteIndex, libra
       onDelete={setDeleting}
       badge={note => <ReceiptBadge count={unreadTripCount(note)+unreadReceiptCount(receipts.get(note.id), note.readReceiptIds)+(outlineCounts?.get(note.id)??0)}/>}
       onCreate={() => { returnId.current = undefined; create(); window.scrollTo(0, 0); }}
-    /> : unified ?
+    /> : unified ? (StudioWorkspace ?
       <StudioWorkspace backLabel={sourceBack?.label} tripReceipts={receipts.get(chosen.id)} tripSources={chosen.id===target&&tripSources} key={chosen.id} openNote={openFromLibrary} progressId={chosen.id===target?progressId:undefined}
         library={library} note={inStudio(chosen)} back={sourceBack?.onClick??(()=>showLibrary(new CustomEvent('return',{detail:chosen.id})))}
-        formatting={{openDestination:onOpenWorkspaceSource,pane:noteEditor,preferred,hasWork,activity,openReceipt:onOpenReceipt,flush:()=>flushDraft(noteDraftSession(chosen,saved.has(chosen.id)),true)}}/> :
+        formatting={{openDestination:onOpenWorkspaceSource,pane:noteEditor,preferred,hasWork,activity,openReceipt:onOpenReceipt,flush:()=>flushDraft(noteDraftSession(chosen,saved.has(chosen.id)),true)}}/>
+      : <LoadingState size="page">正在读取笔记</LoadingState>) :
       <div className="qd-knowledge-split qd-notebook qr-library-editor">
       {noteEditor}
     </div>}

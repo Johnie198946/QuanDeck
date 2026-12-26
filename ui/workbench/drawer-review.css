@@ -147,27 +147,23 @@
  }
 }
 
-/* Magnify about the resting centre. Physical margins reserve the transformed
-   height, so neighbouring hit targets and the divider never overlap. */
+/* Reserve space in the transforms so hover never reflows the rail. */
 @media (min-width:601px) {
   .qd-product-shell .qr-library-rail button[data-dock] {
     position:relative;overflow:visible;flex-shrink:0;
-    transform:translateX(var(--dock-push,0px)) scale(var(--dock-scale,1));
+    transform:translate(0,0) scale(1);
     transform-origin:center;isolation:isolate;
+    transition:background-color .15s,color .15s,var(--dock-transition,opacity 0s);
   }
-  .qd-product-shell .qr-library-rail button[data-dock="start"] {
-    margin-block:calc(var(--dock-space,0px) + var(--dock-pull,0px)) calc(var(--dock-space,0px) + var(--dock-gap,0px));
-  }
-  .qr-library-rail .qd-product-brand { --dock-gap:11px }
-  .qd-product-shell .qr-library-rail button.qr-project-origin-back {width:38px;height:38px;border-radius:50%;margin-bottom:var(--dock-space,0px)}
-  .qd-product-shell .qr-library-rail button.qd-product-settings {margin-block:var(--dock-space,0px)}
+  .qd-product-shell .qr-library-rail button.qr-project-origin-back {width:38px;height:38px;border-radius:50%}
+  .qr-library-rail :is(.qr-rail-line,.qd-rail-activity) {transition:var(--dock-transition,none)}
   .qd-product-shell .qr-library-rail button[data-dock]:is([aria-current=page],[aria-expanded=true],:has(+ :popover-open)) {
     color:var(--qr-sienna);background:var(--qr-hover);
   }
-  /* Preserve the original left hit edge as the visible circle moves right.
-     Even at full scale this adds <2px vertically on each side of a 9px gap. */
+  /* A 38px circle moves 11px and grows by 8.74px on each side. The
+     extra 2px scale with it, preserving the left hit edge without layout. */
   .qr-library-rail button[data-dock]::before {
-    content:"";position:absolute;inset:-1px 0 -1px min(0px,calc(-1 * var(--dock-push,0px)));
+    content:"";position:absolute;inset:-1px 0 -1px -2px;
   }
   .qr-library-rail [data-dock]::after {
     content:attr(aria-label);position:absolute;top:50%;left:100%;width:max-content;
@@ -184,6 +180,6 @@
   }
   .qr-library-rail:has(:is(.qr-desk-drawer[open],.qd-account-menu:popover-open)) [data-dock]::after {visibility:hidden}
   @media (prefers-reduced-motion:no-preference) {
-    html:not([data-motion=reduced]) .qr-library-rail [data-dock]::after {transition:opacity 100ms ease}
+    html:not([data-motion=reduced]) .qr-library-rail [data-dock]::after {transition:opacity 100ms ease,var(--dock-transition,transform 0s)}
   }
 }

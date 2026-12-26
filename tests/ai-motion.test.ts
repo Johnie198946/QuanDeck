@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { observePromptPress } from '../src/components/ui/ai/promptPress';
-import { dockProximity, dockTransform, stepDock, type DockSpring } from '../ui/workbench/dockMotion';
+import { dockLayout, dockProximity, dockTransform, stepDock, type DockSpring } from '../ui/workbench/dockMotion';
 import { flightSourceRows, webSources, type SourceRow } from '../src/components/ui/ai/webSources';
 import { boundedReplyChunk, revealBudgetMs, nextReplyChunk, replyWordEnds, streamingMarkdownPreview } from '../src/components/ui/ai/streamPacing';
 import { rehypeStreamWords, tailStart, words } from '../src/components/ui/ai/streamWords';
@@ -35,6 +35,30 @@ assert.equal(dockProximity(0,0),1);
 assert.equal(dockProximity(0,94),0);
 assert.ok(Math.abs(dockProximity(0,-47)-.5)<1e-9);
 assert.ok(dockProximity(25,25)<dockProximity(0,25));
+// The rail can contain a divider, a return action and running-task activity
+// between the last navigation item and settings. None may be covered.
+for (const room of [0, .4, 1]) {
+  let cursor=10;
+  const items=[38,38,38,38,38,1,38,38,22,38].map((height,i)=>{
+    if(i===7)cursor+=Math.ceil(room*38)+9;
+    const y=cursor+height/2;
+    cursor+=height+9+(i===0?11:0);
+    return {x:28,y,height,magnify:![5,8].includes(i),end:i>=7};
+  });
+  for(let y=0;y<=cursor;y+=3){
+    const poses=dockLayout(items,28,y,room,8);
+    let previous=-Infinity;
+    poses.forEach(({offset,scale,shift},i)=>{
+      const item=items[i], half=item.height*scale/2;
+      const top=item.y+offset-half;
+      assert.ok(top>=1.999 && top-previous>=8.999,'painted navigation items stay separate');
+      if(!room || !item.magnify)assert.equal(shift,0);
+      if(!room)assert.equal(offset,0);
+      previous=top+2*half;
+    });
+    assert.ok(Math.abs(previous-(cursor-9))<1e-8,'footer bottom stays fixed');
+  }
+}
 for (const hz of [30,60,120,144]) {
   const items:DockSpring[]=Array.from({length:7},()=>({lift:0,target:0,velocity:0}));
   let rebound=false;

@@ -577,8 +577,6 @@ dialog>footer button{font-size:12px;padding-inline:7px}
  &.app.zen .restore
 {padding-inline:0}
 }
-@media(prefers-reduced-motion:reduce){*,*:before,*:after{animation-duration:1ms!important;animation-iteration-count:1!important;transition-duration:1ms!important;scroll-behavior:auto!important}
-}
 .originInfo{display:block;margin-top:8px}
 .paragraph[data-updating]{outline:1px dashed #d4cdc8;outline-offset:8px;margin-bottom:24px}
 @media print{*,*:before,*:after{animation:none!important;transition:none!important}

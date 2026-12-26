@@ -1,14 +1,9 @@
 import { useEffect, useRef } from 'react';
 import { useReducedEffects } from '../../src/components/ui/useReducedEffects';
-import { dockProximity, dockTransform, stepDock, type DockSpring } from './dockMotion';
+import { dockEnter, dockExit, dockLayout, type DockItem } from './dockMotion';
 
-type Tile = DockSpring & {
-  node: HTMLElement;
-  x: number;
-  y: number;
-  height: number;
-  end: boolean;
-};
+const items = '[data-dock],.qr-rail-line,.qd-rail-activity';
+type Tile = DockItem & { node: HTMLElement; transform?: string };
 
 /** Navigation (aria-current) belongs to the router. Hover never changes it. */
 export function useDockMotion() {
@@ -19,81 +14,88 @@ export function useDockMotion() {
     if (!rail || reduced) return;
     const desktop = matchMedia('(min-width:601px) and (min-height:529px) and (any-hover:hover)');
     let tiles: Tile[] = [];
-    let frame = 0, last = 0, headroom = 0, room = 0;
-    function clear() {
-      cancelAnimationFrame(frame);
-      for (const { node } of tiles) {
-        for (const prop of ['scale','reverse','push','space','pull']) node.style.removeProperty('--dock-' + prop);
-      }
-      tiles = [];
-      frame = last = 0;
+    let frame = 0, headroom = 0, room = 0;
+    let x = 0, y = 0, active = false;
+
+    function measure(root: HTMLElement) {
+      const bounds = root.getBoundingClientRect();
+      // Use layout coordinates even on a quick re-entry during the exit spring.
+      // Reading the animated rect would feed the previous hover back into itself.
+      tiles = Array.from(root.querySelectorAll<HTMLElement>(items)).flatMap(node => {
+        const height = node.offsetHeight;
+        if (!height) return [];
+        const top = bounds.top + root.clientTop + node.offsetTop - root.scrollTop;
+        const left = bounds.left + root.clientLeft + node.offsetLeft - root.scrollLeft;
+        const magnify = node.hasAttribute('data-dock');
+        return [{node, x:left + node.offsetWidth / 2, y:top + height / 2, height, magnify,
+          end:node.dataset.dock === 'end' || node.classList.contains('qd-rail-activity')}];
+      }).sort((a, b) => a.y - b.y);
+      if (!tiles.length) return;
+      headroom = Math.max(0, tiles[0].y - tiles[0].height / 2 - bounds.top - 2);
+      const bottom = tiles.filter(t => !t.end).at(-1) ?? tiles[0];
+      const footer = root.querySelector('.qd-rail-footer')?.getBoundingClientRect().top ?? bounds.bottom;
+      const limit = Math.min(footer, ...tiles.filter(t => t.end).map(t => t.y - t.height / 2));
+      room = Math.min(1, Math.max(0, (limit - bottom.y - bottom.height / 2 - 9) / 38));
     }
-    function draw(now: number) {
-      const elapsed = last ? Math.min(.04, (now - last) / 1000) : 1/60;
-      last = now;
+
+    function draw() {
       frame = 0;
-      let moving = false, growth = 0;
-      for (const tile of tiles) {
-        if (stepDock(tile, elapsed)) moving = true;
-        const { scale, inverse, shift, space } = dockTransform(tile.lift, tile.height);
-        const style = tile.node.style;
-        style.setProperty('--dock-scale', String(scale));
-        style.setProperty('--dock-reverse', String(inverse));
-        style.setProperty('--dock-push', shift + 'px');
-        style.setProperty('--dock-space', space + 'px');
-        if (!tile.end) growth += space;
+      if (!rail || document.hidden || !document.hasFocus()) return;
+      if (!tiles.length) measure(rail);
+      if (!tiles.length || !room) return;
+      const poses = dockLayout(tiles, x, y, room, headroom);
+      if (!poses.some(p => p.shift)) {
+        if (active) leave();
+        return;
       }
-      // Share the extra height above and below, without clipping the first item.
-      tiles[0]?.node.style.setProperty('--dock-pull', -Math.min(headroom, growth) + 'px');
-      if (moving) frame = requestAnimationFrame(draw);
-      else {
-        last = 0;
-        if (!tiles.some(tile => tile.target)) clear();
-      }
-    }
-    function animate() {
-      if (!frame) frame = requestAnimationFrame(draw);
+      if (!active) rail.style.setProperty('--dock-transition', dockEnter);
+      active = true;
+      poses.forEach(({shift, offset, scale, inverse}, i) => {
+        const tile = tiles[i];
+        const transform = shift || offset ? `translate(${shift}px,${offset}px) scale(${scale})` : '';
+        if ((tile.transform ?? '') === transform) return;
+        tile.transform = transform;
+        tile.node.style.transform = transform;
+        if (tile.magnify) tile.node.style.setProperty('--dock-reverse', shift ? String(inverse) : '');
+      });
     }
     function move(event: PointerEvent) {
-      if (!rail || !desktop.matches || event.pointerType === 'touch' || event.buttons) return;
-      // The native drawer and account popover are DOM children of the
-      // dock. Their pointer events must not magnify buttons behind them.
+      if (!desktop.matches || event.pointerType === 'touch' || event.buttons || document.hidden || !document.hasFocus()) return;
+      // The drawer and account popover are DOM children of the dock.
       if (event.target instanceof Element && event.target.closest('.qr-desk-drawer,.qd-account-menu')) return leave();
-      if (!tiles.length) {
-        const bounds = rail.getBoundingClientRect();
-        tiles = Array.from(rail.querySelectorAll<HTMLElement>('[data-dock]')).flatMap(node => {
-          const rect = node.getBoundingClientRect();
-          if (!rect.height) return [];
-          return [{ node, x: rect.left + rect.width/2, y: rect.top + rect.height/2,
-            height: rect.height, end: node.dataset.dock === 'end', target: 0, lift: 0, velocity: 0 }];
-        });
-        if (!tiles.length) return;
-        headroom = Math.max(0, tiles[0].y - tiles[0].height/2 - bounds.top - 2);
-        const bottom = tiles.filter(t => !t.end).at(-1) ?? tiles[0];
-        const footer = rail.querySelector('.qd-rail-footer')?.getBoundingClientRect().top ?? bounds.bottom;
-        room = Math.min(1, Math.max(0, (Math.min(footer, ...tiles.filter(t => t.end).map(t => t.y - t.height/2))
-          - bottom.y - bottom.height/2 - 9) / 38));
+      if (tiles.length && x === event.clientX && y === event.clientY) return;
+      x = event.clientX; y = event.clientY;
+      if (!frame) frame = requestAnimationFrame(draw);
+    }
+    function reset(animate: boolean) {
+      cancelAnimationFrame(frame);
+      frame = 0;
+      if (active || !animate) rail?.style.setProperty('--dock-transition', animate ? dockExit : '');
+      active = false;
+      for (const {node, transform, magnify} of tiles) {
+        if (!transform) continue;
+        node.style.transform = '';
+        if (magnify) node.style.removeProperty('--dock-reverse');
       }
-      for (const t of tiles) t.target = room * dockProximity(event.clientX - t.x, event.clientY - t.y);
-      animate();
+      tiles = [];
     }
-    function leave() {
-      if (!tiles.length) return;
-      for (const t of tiles) t.target = 0;
-      animate();
-    }
+    function leave() { reset(!document.hidden && document.hasFocus()); }
+    function clear() { reset(false); }
+
     const events = new AbortController();
     const options = { signal: events.signal, passive: true };
     rail.addEventListener('pointermove', move, options);
     rail.addEventListener('pointerleave', leave, options);
-    rail.addEventListener('pointercancel', leave, options);
-    window.addEventListener('blur', leave, options);
+    rail.addEventListener('pointercancel', clear, options);
+    rail.addEventListener('scroll', clear, options);
+    window.addEventListener('blur', clear, options);
     window.addEventListener('resize', clear, options);
+    document.addEventListener('visibilitychange', clear, options);
     desktop.addEventListener('change', clear, options);
     // Routes can mount a return action or a transient monitoring destination.
     const changes = new MutationObserver(records => {
-      if (records.some(r => [...r.addedNodes, ...r.removedNodes].some(n =>
-        n instanceof Element && (n.matches('[data-dock]') || n.querySelector('[data-dock]'))))) clear();
+      if (tiles.length && records.some(r => [...r.addedNodes, ...r.removedNodes].some(n =>
+        n instanceof Element && (n.matches(items) || n.querySelector(items))))) clear();
     });
     changes.observe(rail, { subtree: true, childList: true });
     return () => { changes.disconnect(); events.abort(); clear(); };

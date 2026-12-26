@@ -1,0 +1,26 @@
+// Each of these messages tells a view to re-read authoritative data. Nothing
+// here carries a command, reply fragment, permission request or reminder.
+const invalidations = new Set(['snapshot-invalidated', 'knowledge-changed', 'activity-review-changed']);
+
+export function windowUpdates(window) {
+  // A window created with show:false still needs its normal initial reads.
+  // Pause only after an explicit minimize/hide, never on blur or occlusion.
+  let pending;
+  const pause = () => { pending ??= new Map(); };
+  function resume() {
+    if (!pending || window.isDestroyed() || window.isMinimized()) return;
+    const latest = pending;
+    pending = undefined;
+    for (const [name, value] of latest) window.webContents.send(name, value);
+  }
+  window.on('minimize', pause);
+  window.on('hide', pause);
+  window.on('show', resume);
+  window.on('restore', resume);
+  window.on('focus', resume);
+  return (name, value) => {
+    if (window.isDestroyed()) return;
+    if (pending && invalidations.has(name)) pending.set(name, value);
+    else window.webContents.send(name, value);
+  };
+}

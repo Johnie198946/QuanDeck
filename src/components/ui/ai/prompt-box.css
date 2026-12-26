@@ -1,5 +1,6 @@
 [data-slot="prompt-box"],[data-slot="prompt-box-button"] {position:relative}
 [data-slot="prompt-box-input"] {caret-color:var(--qr-sienna,#aa5028)}
+[data-slot="prompt-box-input"][data-steady-caret]:focus {caret-animation:manual}
 [data-slot="prompt-box-input"][data-hint]::placeholder {opacity:0}
 .qd-prompt-overlay {
   position:absolute;z-index:2;overflow:hidden;pointer-events:none;user-select:none;

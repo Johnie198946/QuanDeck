@@ -47,6 +47,38 @@ class Provider implements RuntimeDriver {
     return receipt;
   }
 }
+async function verifyUnconfiguredSummary() {
+  memory.clear();
+  const base = new LocalWorkdeckDataSource();
+  const projectId = (await base.createProject({name:'离线摘要'})).projectId!;
+  await base.registerAgent({id:'codex',name:'Codex',short:'CX',color:'#102030'});
+  await base.addBlock('task','保留这条任务');
+  const driver = new Provider();
+  const service = new IntelligenceRuntime(base,driver,20);
+  await service.flush();
+  const start = await base.readProjectUpdates({});
+  const {summaryState,jobs} = (await base.load()).intelligence!;
+  assert.equal(summaryState.status,'failed','the existing retry notice still explains why a summary is unavailable');
+  assert.match(summaryState.error!,/SYSTEM_CONNECTION_MISSING/);
+  assert.equal(summaryState.blockedSourceSeq,summaryState.sourceSeq);
+  assert.equal(Object.values(jobs).filter(job=>job.kind==='summary').length,0);
+  await new Promise(resolve=>setTimeout(resolve,70));
+  await service.flush();
+  assert.deepEqual((await base.readProjectUpdates(start.revisions)).snapshots,[],'no delayed writes without a provider');
+  assert.equal(driver.calls.length,0);
+  const retry = await service.refreshProjectSummary(projectId);
+  await service.flush();
+  assert.equal((await base.load()).intelligence!.jobs[retry.jobId!].status,'failed','explicit retries retain their own receipt');
+  memory.set('quandeck.configured-agents.v1',JSON.stringify([{tool:'codex',connectionId:'available'}]));
+  await service.refreshProjectSummary(projectId);
+  await service.flush();
+  assert.equal((await base.load()).intelligence!.summaryState.status,'ready');
+  await base.addBlock('task','恢复后新增任务');
+  await until(()=>driver.calls.filter(call=>call.kind==='summary').length===2);
+  await service.flush();
+  assert.equal((await base.load()).intelligence!.summaryState.status,'ready');
+  service.dispose();
+}
 async function verifyCreationTitles() {
   memory.clear();
   const base = new LocalWorkdeckDataSource();
@@ -236,6 +268,7 @@ async function main(){
  assert(deltaBatches.some(ids=>ids.includes(projectB)),'changed project remains eligible for summary');
  assert(deltaBatches.every(ids=>ids.every(id=>id===projectB)),'background updates never pull another project history');
  deltaRuntime.dispose();base.listProjects=originalList;base.readProjectUpdates=originalUpdates;
+ await verifyUnconfiguredSummary();
  await verifyCreationTitles();
  console.log('intelligence runtime: persisted intake; first configured agent; isolated system calls; debounce; stale rerun; confirmation; failures; project-scoped delta reads');
 }

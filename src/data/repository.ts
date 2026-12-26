@@ -3082,6 +3082,22 @@ export const sampleDataSource: WorkdeckDataSource = new Proxy({} as WorkdeckData
 
 const CONFIG_COMMANDS = new Set(['registerAgent', 'addCustomAgent', 'updateCustomAgent', 'removeCustomAgent', 'setDefaultAgent', 'setTracked', 'toggleStar', 'togglePin']);
 
+// projectMemoryLocations reads explicit repository declarations from these
+// fields only. Keep the ledger, sessions, attachments and outputs out of this
+// observer, even on a write to the foreground project.
+function projectLocationSources({project, tasks, collaboration}: Snapshot) {
+  return {
+    project: structuredClone(project),
+    tasks: Object.values(tasks).map(({id, title, originalTitle, createdFrom, inputs}) => ({
+      id, title, originalTitle, createdFrom: createdFrom && {type: createdFrom.type},
+      inputs: inputs?.map(({id, text, autoReviewCheckpointId}) => ({id, text, autoReviewCheckpointId})),
+    })),
+    collaboration: {
+      reviews: collaboration?.reviews?.map(({id, reviewer, note}) => ({id, reviewer, note})),
+    },
+  };
+}
+
 /** Each project has its own command engine. A pending command can never mutate the project selected later. */
 export interface LocalWorkdeckDataSource extends WorkdeckDataSource {}
 export class LocalWorkdeckDataSource {
@@ -3186,6 +3202,7 @@ export class LocalWorkdeckDataSource {
   private projectUpdateReader = new ProjectUpdateReader();
   private engines = new Map<string, SampleWorkdeckDataSource>();
   private listeners = new Set<(snapshot: Snapshot) => void>();
+  private invalidations = new Set<() => void>();
   private readError: Error | null = null;
 
   constructor(private readonly trusted?:{progressNotes?:()=>import('./knowledgeNotes').KnowledgeNote[];priorityPending?:(projectId:string)=>void;managedWorkspace?:(projectId:string)=>Promise<string>; isManagedWorkspace?:(projectId:string,directory:string)=>Promise<boolean>; verifyOutputAttachments?:OutputAttachmentVerifier; readEvidenceAttachment?:EvidenceFileReader; storeProjectFile?:(projectId:string, file:ProjectFileInput)=>Promise<OutputAttachment>; removeProjectFile?:(projectId:string, fileId:string)=>Promise<void>; prepareProjectWorkspace?:(path:string, existing?:Snapshot['runtimeConnections'], projectId?:string, resolveAgentId?:string)=>Promise<{workspacePath:string;bindings:NonNullable<Snapshot['runtimeConnections']>;issues:string[]}>}) {
@@ -3322,8 +3339,7 @@ export class LocalWorkdeckDataSource {
         if (id) next.projects[id] = state;
         else { next.agents = state.agents; next.defaultAgent = state.defaultAgent; }
         this.commit(next);
-        if (id === (this.library.activeProjectId ?? '')) this.listeners.forEach(listener => listener(structuredClone(this.library.projects[id]??state)));
-        else this.emit();
+        this.emit(id === (this.library.activeProjectId ?? '') ? this.library.projects[id] ?? state : undefined);
       } });
       this.engines.set(id, engine);
     }
@@ -3349,7 +3365,36 @@ export class LocalWorkdeckDataSource {
     for (const [id, engine] of this.engines) engine.refreshAgentConfiguration(next.projects[id]?.agents ?? next.agents, next.defaultAgent, next.projects[id]?.version);
     this.emit();
   }
-  private emit() { const snapshot = this.engine().peek(); this.listeners.forEach(listener => listener(structuredClone(snapshot))); }
+  private emit(committed?: Snapshot) {
+    this.invalidations.forEach(notify => notify());
+    if (!this.listeners.size) return;
+    // peek() already creates an isolated copy. A committed snapshot still
+    // belongs to the library, and multiple readers always need private copies.
+    if (!committed && this.listeners.size === 1) {
+      const [only] = this.listeners;
+      only(this.engine().peek());
+      return;
+    }
+    const view = committed ?? this.engine().peek();
+    this.listeners.forEach(listener => listener(structuredClone(view)));
+  }
+  /** Internal consumers that maintain their own cursor need only a signal. */
+  subscribeInvalidations(notify: () => void) {
+    this.invalidations.add(notify);
+    return () => { this.invalidations.delete(notify); };
+  }
+  /** The desktop needs the selection on every notification. Only a new
+   * selection or revision needs its repository locations checked again. */
+  subscribeActiveChanges(notify: (activeId: string, changed?: ReturnType<typeof projectLocationSources>) => void) {
+    let previous = this.library.projects[this.library.activeProjectId ?? ''];
+    return this.subscribeInvalidations(() => {
+      const id = this.library.activeProjectId ?? '';
+      const current = this.library.projects[id];
+      const changed = current && current !== previous;
+      previous = current;
+      notify(id, changed ? projectLocationSources(current) : undefined);
+    });
+  }
   async load() {
     if (this.readError) throw this.readError;
     return this.engine().load();
@@ -3686,6 +3731,9 @@ export class LocalWorkdeckDataSource {
       if (workspace && Object.values(this.library.projects).some(project => !project.project.deletedAt && project.project.workspacePath === workspace.workspacePath))
         throw Error('此文件夹已用于其他项目，请选择独立文件夹');
       registerTaskPriorities(snapshot);
+      // A first incremental read must not have to migrate and re-save a
+      // just-created project when no snapshot subscriber opened it earlier.
+      normalizeTaskIdentities(snapshot);
       this.commit({ ...this.library, projects: { ...this.library.projects, [projectId]: snapshot }, activeProjectId: projectId });
     } catch (error) {
       await Promise.allSettled(savedFiles.map(file => this.trusted?.removeProjectFile?.(projectId, file.id) ?? removeOutputFile(projectId, file.id)));
@@ -3854,7 +3902,7 @@ export class LocalWorkdeckDataSource {
       patch={...patch,workspacePath:workspace.workspacePath};
     }
     const result = await this.engine(id).updateProject(id, patch);
-    if (id !== this.library.activeProjectId) this.emit();
+    // onPersist already notifies listeners for both active and inactive edits.
     return {...result,...(this.library.projects[id]?.project.workspaceIssues?.length ? {message:'项目已保存，部分 Agent 连接待恢复，请在项目设置中重试'} : {})};
   }
 }

@@ -42,6 +42,10 @@ const browser=await chromium.launch({headless:true,channel:'chrome'});
 try {
   const page=await browser.newPage({viewport:{width:1280,height:760}});
   const errors=[];
+  const editors=[];
+  page.on('request',req=>{
+    if(/\/StudioWorkspace(?:-[^/]+\.js|\.tsx)$/.test(new URL(req.url()).pathname))editors.push(req.url());
+  });
   page.on('pageerror',e=>errors.push(e.message));
   await page.route('**/*',route=>new URL(route.request().url()).origin===origin?route.continue():route.abort());
   await page.routeWebSocket(/.*/,()=>{});
@@ -61,8 +65,26 @@ try {
   await prompt.waitFor();
   const hint=page.locator('.qd-prompt-hint:visible');
   await hint.first().waitFor({timeout:6500});
+  await page.evaluate(()=>window.dispatchEvent(new Event('blur')));
+  await hint.first().waitFor({state:'hidden',timeout:1200});
+  await page.evaluate(()=>window.dispatchEvent(new Event('focus')));
+  await page.waitForTimeout(3500);
+  assert.equal(await hint.count(),0,'window focus does not replay interrupted suggestions');
   await prompt.focus();
   await hint.first().waitFor({state:'hidden'});
+  if(await page.evaluate(()=>CSS.supports('caret-animation:manual'))){
+    const blink=()=>prompt.evaluate(el=>getComputedStyle(el).getPropertyValue('caret-animation'));
+    assert.equal(await blink(),'auto');
+    await prompt.fill('保留草稿');
+    await page.waitForFunction(()=>document.activeElement?.matches('textarea[data-steady-caret]'),null,{timeout:13000});
+    assert.equal(await blink(),'manual');
+    assert.ok(await prompt.evaluate(el=>getComputedStyle(el).caretColor!=='rgba(0, 0, 0, 0)'&&el===document.activeElement));
+    await prompt.press('ArrowLeft');
+    assert.equal(await blink(),'auto','editing resumes with a blinking native caret');
+    assert.equal(await prompt.inputValue(),'保留草稿');
+    assert.equal(await prompt.evaluate(el=>el.selectionStart),3);
+    await prompt.fill('');
+  }
   await prompt.evaluate(el=>el.blur());
   await hint.first().waitFor({timeout:6500});
   await hint.first().waitFor({state:'hidden',timeout:14000});
@@ -144,8 +166,10 @@ try {
   assert.equal(await cards.count(),1);
   assert.equal(await cards.first().getAttribute('data-library-id'),'item-190');
   await button('全部').click();
+  assert.equal(editors.length,0,'the notes start page, library and search do not need the editor bundle');
   await last.click();
   await page.getByRole('textbox',{name:'笔记正文'}).waitFor();
+  assert.equal(editors.length,1,'opening the first note loads one editor');
   await page.getByRole('region',{name:'一起梳理与笔记'}).getByRole('button',{name:'帮你记',exact:true}).click();
   await page.waitForFunction(id=>document.activeElement?.getAttribute('data-library-id')===id,'item-'+(count-1));
   assert.ok(await last.evaluate(el=>el.getBoundingClientRect().top<innerHeight&&el.getBoundingClientRect().bottom>0));
