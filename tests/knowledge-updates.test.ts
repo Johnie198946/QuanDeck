@@ -2,6 +2,24 @@ import assert from 'node:assert/strict';
 import { emptyKnowledge, type KnowledgeLibrary } from '../src/data/knowledgeNotes';
 import { createKnowledgeSubscription } from '../src/data/knowledgeUpdates';
 import { mutateKnowledge, onKnowledgeChange } from '../src/data/knowledgeStore';
+import { unpublishedNotes } from '../src/components/knowledge/noteDraft';
+
+function unopenedDrafts() {
+  const prefix='quandeck.note-draft.v1.';
+  const entries=new Map(['saved.a','saved.b','removed.a','new.a','new.b'].map((key,i)=>[
+    prefix+key, JSON.stringify({title:key,body:'示例',editedAt:new Date(i*1000).toISOString(),incoming:[]}),
+  ]));
+  const reads:string[]=[];
+  Object.assign(globalThis,{localStorage:{
+    ...Object.fromEntries(entries),
+    getItem(key:string){ reads.push(key); return entries.get(key)??null; },
+  }});
+  try {
+    const drafts=unpublishedNotes(new Set(['saved','removed']));
+    assert.deepEqual(drafts.map(note=>[note.id,note.title]),[['new','new.b']]);
+    assert.deepEqual(reads,[prefix+'new.a',prefix+'new.b'],'do not parse stored or deleted notes while listing drafts');
+  } finally { Reflect.deleteProperty(globalThis,'localStorage'); }
+}
 
 async function writerNotifications() {
   let current = JSON.stringify(emptyKnowledge());
@@ -41,6 +59,7 @@ async function writerNotifications() {
 }
 
 async function main() {
+  unopenedDrafts();
   const reads: Array<{resolve: (value: KnowledgeLibrary) => void; reject: (reason: Error) => void}> = [];
   const watched = new Set<() => void>();
   const subscribe = createKnowledgeSubscription(

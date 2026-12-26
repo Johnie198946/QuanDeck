@@ -68,7 +68,7 @@ function LibraryCard({entry,eager,badge,onOpen,onDelete,onError}:{
   const description = useId();
   const photo=useMemo(()=>detailed&&!note.coverId&&note.studio?.kind==='travel'&&!note.body.includes('](attachment:')
     ?subjectCover(studioPlaces(note.studio),note.studio.seed)?.photo:undefined,[detailed,note.coverId,note.studio,note.body]);
-  const summary=useMemo(()=>detailed?cardText(readableNoteLines(note.body).join(' '),100):'',[detailed,note.body]);
+  const summary=useMemo(()=>detailed?cardText(readableNoteLines(note.body).join(' '),100):undefined,[detailed,note.body]);
   const title=note.title.trim()||'未命名';
   const ink=note.studio?.kind==='travel'?'trip':note.studio?.format==='工作汇报'?'office':note.studio?.format==='研究报告'?'study':'note';
   const travel=detailed&&ink==='trip'?note.projectTripPlan:undefined;
@@ -82,7 +82,8 @@ function LibraryCard({entry,eager,badge,onOpen,onDelete,onError}:{
     }}>
     <DirectoryCard className="qr-library-link" data-library-id={note.id} onClick={()=>onOpen(note.id)}
       aria-label={title} title={title} aria-describedby={detailed?description+' '+description+'-receipts':undefined}
-      heading={<>{detailed&&<Icon name={glyph} size={16}/>}<span className="qr-recent-title">{detailed?previewTitle(title):title}</span></>}
+      data-deferred={!detailed||undefined}
+      heading={detailed?<><Icon name={glyph} size={16}/><span className="qr-recent-title">{previewTitle(title)}</span></>:title}
       pictureClassName="qr-card-media" picture={detailed&&<>{photo?<span aria-hidden="true" className="qd-note-thumbnail has-picture">
         <Picture photos={[photo]} alt=""/></span>:<NoteThumbnail note={note}/>}
         {travel&&<span className="qr-ink-pass"><Icon name={start?'calendar':'map'} size={13}/>{kind==='旅行手册'&&start?start.slice(5).replace('-','/')+' 出发':kind}</span>}</>}

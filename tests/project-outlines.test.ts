@@ -3,7 +3,7 @@ import {applyCollaboration,exportCollaboration} from '../src/data/collaboration'
 import {noteQueryOutcome} from '../src/data/relayReply';
 import {LocalWorkdeckDataSource} from '../src/data/repository';
 import {projectDestination,projectIntent,readSubprojectPlan} from '../src/data/subprojects';
-import {planningContext,readOutlineResponse,type OutlineInput} from '../src/data/projectOutlines';
+import {pendingOutlineCounts,pendingOutlines,planningContext,readOutlineResponse,type OutlineInput} from '../src/data/projectOutlines';
 import {noteTaskKey} from '../src/data/noteTaskSource';
 import {splitReviewRows} from '../src/data/splitReview';
 import {startSubprojectTasks,startableSplit} from '../src/data/startSubprojectTasks';
@@ -41,6 +41,14 @@ async function test(){
   assert.ok(!(await propose()).ok);
   const current=async()=> (await get()).projectPlanning!.outlines![0];
   const original=await current();
+  const live=await get(),archived=structuredClone(live);
+  archived.project.deletedAt=new Date().toISOString();
+  const other=structuredClone(live);
+  other.projectPlanning!.outlines!.push({...original,id:'not-linked',origin:undefined});
+  const projects=[live,archived,other];
+  assert.deepEqual([...pendingOutlineCounts(projects)],[['n',2]]);
+  assert.equal(pendingOutlines(projects,'n').length,2);
+  assert.equal(pendingOutlines(projects).length,3);
   const {id}=original;
   const confirmed=readSubprojectPlan({groups:['视觉','对比','演示','现场'].map((name,i)=>({name,
     tasks:Array.from({length:i===3?4:3},(_,j)=>({title:name+j,goal:'提交'+name+j,owner:j===1?'me':'agent'}))}))});
@@ -72,6 +80,7 @@ async function test(){
   const s=await get(),tasks=Object.values(s.tasks);
   assert.equal(tasks.length,13);
   assert.equal(s.projectPlanning!.outlines?.length,0);
+  assert.equal(pendingOutlineCounts([s]).size,0);
   assert.deepEqual(s.projectPlanning!.approvedOutlines?.[0].history,content.history);
   for(const t of tasks){
     assert.equal(t.splitApproval?.outlineId,id);

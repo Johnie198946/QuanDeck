@@ -1,6 +1,43 @@
 import assert from 'node:assert/strict';
 const {chromium}=await import(process.env.QUANDECK_PLAYWRIGHT_MODULE||'playwright');
 const origin=process.env.QUANDECK_UI_URL||'http://127.0.0.1:4321';
+
+// Measure the affected elements, not wall time. Changing one busy button
+// previously made Chromium recalculate styles throughout the entire library.
+async function checkLocalButtonStyles(page,button,cardCount) {
+  const session=await page.context().newCDPSession(page);
+  const trace=[];
+  session.on('Tracing.dataCollected',({value})=>{
+    for(const e of value)if(['UpdateLayoutTree','before-toggle','after-toggle'].includes(e.name))trace.push(e);
+  });
+  await session.send('Tracing.start',{categories:'devtools.timeline,blink.user_timing',transferMode:'ReportEvents'});
+  try {
+    await button.evaluate(el=>{
+      const pressed=el.getAttribute('aria-pressed');
+      void el.offsetWidth;
+      performance.mark('before-toggle');
+      el.disabled=true;
+      void el.offsetWidth;
+      el.disabled=false;
+      el.setAttribute('aria-pressed',String(pressed!=='true'));
+      void el.offsetWidth;
+      el.setAttribute('aria-pressed',pressed);
+      void el.offsetWidth;
+      performance.mark('after-toggle');
+    });
+  } finally {
+    const complete=new Promise(resolve=>session.once('Tracing.tracingComplete',resolve));
+    await session.send('Tracing.end');
+    await complete;
+    await session.detach();
+  }
+  const start=trace.find(e=>e.name==='before-toggle'),end=trace.find(e=>e.name==='after-toggle');
+  assert.ok(start&&end);
+  const counts=trace.filter(e=>e.name==='UpdateLayoutTree'&&e.tid===start.tid&&e.ts>=start.ts&&e.ts<=end.ts)
+    .map(e=>e.args?.elementCount).filter(Number.isFinite);
+  assert.ok(counts.length&&Math.max(...counts)<cardCount,'style changes should stay local: '+counts);
+}
+
 const browser=await chromium.launch({headless:true,channel:'chrome'});
 try {
   const page=await browser.newPage({viewport:{width:1280,height:760}});
@@ -40,6 +77,7 @@ try {
   assert.equal(await cards.count(),count);
   const controls=list.locator('.qr-mark');
   assert.ok(await controls.count()<count/3,'distant previews are deferred');
+  await checkLocalButtonStyles(page,controls.first(),count);
   const search=page.getByRole('searchbox',{name:'搜索笔记'});
   await search.fill('测试检索词');
   await page.waitForFunction(()=>document.querySelectorAll('[data-library-id]').length===1);

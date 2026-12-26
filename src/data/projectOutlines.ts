@@ -25,6 +25,27 @@ export type OutlineContent=OutlineResponse & {summary?:string;history:{question:
 export type ProjectOutline=OutlineSource & OutlineContent & {
   id:string;version:number;updatedAt:string;projectId:string;
 };
+
+function* openOutlines(projects:readonly Snapshot[]){
+  for(const row of projects)if(!row.project.deletedAt)yield* row.projectPlanning?.outlines??[];
+}
+
+export function pendingOutlines(projects:readonly Snapshot[],noteId?:string){
+  return [...openOutlines(projects)]
+    .filter(draft=>!noteId||draft.origin?.noteSource?.noteId===noteId)
+    .sort((a,b)=>b.updatedAt.localeCompare(a.updatedAt));
+}
+
+/** Directory badges need only counts. Traverse the live projects once without sorting every card's inbox. */
+export function pendingOutlineCounts(projects:readonly Snapshot[]){
+  const counts=new Map<string,number>();
+  for(const draft of openOutlines(projects)){
+    const id=draft.origin?.noteSource?.noteId;
+    if(id)counts.set(id,(counts.get(id)??0)+1);
+  }
+  return counts;
+}
+
 export type ApprovedOutline=Pick<ProjectOutline,'id'|'projectId'|'version'|'text'|'instruction'|'agentId'|'history'|'understanding'|'summary'|'groups'> & {
   approvedAt:string;sourceNoteId?:string;sourceLine?:number;goalRevision:number;
 };
