@@ -24,11 +24,41 @@ const motion = page => page.locator('.qd-launch').evaluate(node =>
   node.getAnimations({subtree:true}).map(a => [a.animationName, a.effect.getTiming().iterations]));
 const button = (page, name) => page.getByRole('button',{name, exact:true}).first();
 
+// The launch screen has its own palette. A fresh and a returning workspace
+// must both keep the original controls and the three distinct section icons.
+async function checkHomePalette(page, welcome) {
+  await page.locator('.qh-week button[aria-pressed=true]').waitFor();
+  assert.equal(await page.locator('.qh-start-art').count(), welcome ? 1 : 0);
+  assert.equal(await page.locator('.qh-start .qd-signal-core').count(), 0);
+  const ink = 'rgb(29, 29, 29)';
+  for (const [selector, property, expected] of [
+    ['.qd-product-brand .qd-mark path', 'fill', ink],
+    ['.qd-product-home', 'backgroundColor', 'rgb(250, 249, 248)'],
+    ['.qr-agenda .qh-home-heading-row h2 svg', 'color', 'rgb(71, 103, 138)'],
+    ['.qh-panel-projects h2 button svg', 'color', 'rgb(122, 98, 135)'],
+    ['.qh-project-notes h2 svg', 'color', 'rgb(151, 110, 81)'],
+    ['.qh-create-project svg', 'color', 'rgb(152, 68, 33)'],
+    ['.qhb-first-task > svg', 'color', 'rgb(102, 102, 102)'],
+    ['.qh-week button[aria-pressed=true]', 'backgroundColor', ink],
+    ['.qh-home-add', 'backgroundColor', ink],
+    ['.qr-schedule-add', 'backgroundColor', ink],
+    ['.qds-capture-action', 'backgroundColor', ink],
+    ['.qds-prompt', 'borderTopColor', 'rgb(233, 232, 230)'],
+  ]) {
+    const value = await page.locator(selector).evaluate((node, key) => getComputedStyle(node)[key], property);
+    assert.equal(value, expected, selector + ' ' + property);
+  }
+  if (welcome) {
+    assert.equal(await page.locator('.qh-start-art .qd-mark path').evaluate(node => getComputedStyle(node).fill), ink);
+  }
+}
+
 try {
   const initial = await fixture({javaScriptEnabled:false});
   await initial.goto(origin);
   await initial.locator('main.qd-launch [role=status]').waitFor();
   assert.equal(await initial.locator('.qd-signal-core .qd-mark').count(), 1);
+  assert.equal(await initial.locator('.qd-launch').evaluate(node => getComputedStyle(node).backgroundColor), 'rgb(4, 11, 27)');
   assert.equal((await initial.locator('.qd-launch').boundingBox()).height, 730);
   await initial.close();
 
@@ -159,6 +189,7 @@ try {
   await home.goto(origin);
   await home.locator('[data-welcome] .qh-welcome h1').waitFor();
   assert.equal(await home.getByRole('heading',{level:1}).count(),1);
+  await checkHomePalette(home, true);
   for (const [width,height] of [[1440,900],[1200,730],[1024,768],[900,608],[680,560],[390,844],[320,600]]) {
     await home.setViewportSize({width,height});
     assert.ok(await home.locator('.qh-start').evaluate(node => {
@@ -187,9 +218,11 @@ try {
   await button(home,'首页').click();
   await home.locator('.qh-resume').getByText('本周回顾').first().waitFor();
   assert.equal(await home.locator('[data-welcome]').count(),0);
+  await checkHomePalette(home, false);
   await home.reload();
   await home.locator('.qh-resume').getByText('本周回顾').first().waitFor();
   assert.equal(await home.locator('[data-welcome]').count(),0);
+  await checkHomePalette(home, false);
   await shot(home, 'returning');
   await home.close();
   assert.deepEqual(errors, []);

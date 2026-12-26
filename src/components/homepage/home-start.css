@@ -1,18 +1,22 @@
-/* One composer and one set of actions in both states. Clip the artwork
-   only, so the editor's menus and focus rings can extend past the header. */
-.qh-start {
-  --qd-signal-size: 108px;
-  --core-x: 94%;
+/* Keep StudioStart mounted when the welcome state changes. The ordinary home
+   inherits the original composer, panel and icon styles from the workbench. */
+.qh-start { flex: none; min-width: 0; }
+
+[data-welcome] .qh-start {
+  --core-size: clamp(218px, 30dvh, 320px);
+  --core-x: 83%;
+  --core-y: 50%;
   position: relative;
   isolation: isolate;
   display: grid;
   align-content: center;
   gap: 19px;
-  flex: none;
-  padding: 12px 12% 12px 12px;
+  padding: clamp(24px, 4.6dvh, 56px) 33% clamp(24px, 4.6dvh, 56px) clamp(24px, 3.15vw, 60px);
   border-radius: 20px;
 }
 
+/* Only clip the illustration, never the composer's menus or focus rings.
+   Use the shapes as masks so the launch palette cannot tint the homepage. */
 .qh-start-art {
   position: absolute;
   z-index: -1;
@@ -20,57 +24,48 @@
   border-radius: inherit;
   overflow: hidden;
   pointer-events: none;
-  background:
-    radial-gradient(ellipse 34% 160% at var(--core-x) 65%, #154378, transparent),
-    linear-gradient(105deg, #07142f, #0c2350 61%, #050e25);
+  background: var(--qr-surface);
+  border: 1px solid var(--qr-hairline);
 }
 
 .qh-start-art::before {
   content: "";
   position: absolute;
   inset: 0;
-  background: center / cover no-repeat url('../../assets/launch/currents.webp');
-  mask-image: linear-gradient(90deg, #0000, #0004 45%, black 76%);
-  mix-blend-mode: screen;
+  background: var(--qr-note);
+  mask-image: url('../../assets/launch/currents.webp'), linear-gradient(90deg, transparent 35%, black 78%);
+  mask-size: 100% 138%, 100% 100%;
+  mask-position: center;
+  mask-mode: luminance, alpha;
+  mask-composite: intersect;
 }
 
-.qh-start-art .qd-signal-core {
+.qh-start-art::after,
+.qh-start-art .qd-mark {
   position: absolute;
-  top: 50%;
+  top: var(--core-y);
   left: var(--core-x);
   translate: -50% -50%;
-  mix-blend-mode: screen;
 }
 
-.qh-start .qds-start.compact .qds-prompt {
-  background: var(--qr-surface);
-  border: 1px solid #ffffff96;
-  border-radius: 13px;
-  padding-block: 10px;
-}
-.qh-start .qds-start.compact .qds-prompt:focus-within {
-  outline: 2px solid #84dcff;
-  outline-offset: 2px;
-}
-.qh-start .qds-start.compact .qds-prompt textarea::placeholder { color: var(--qd-muted); }
-@container (min-width: 620px) {
-  .qh-start .qds-start.compact .qds-prompt .qds-actions { flex-basis: auto; }
-}
-.qh-start .qds-capture-action { background: var(--qd-brand); }
-.qh-start .qds-capture-switch:hover,
-.qh-start .qds-start .qds-prompt .qds-capture-action .qr-primary-action:hover:enabled {
-  background: var(--qd-brand-hover);
+.qh-start-art::after {
+  content: "";
+  width: var(--core-size);
+  aspect-ratio: 1;
+  background: var(--qr-copy);
+  mask: center / contain no-repeat url('../../assets/launch/corona.webp');
+  mask-mode: luminance;
 }
 
-[data-welcome] .qh-start {
-  --qd-signal-size: clamp(218px, 30dvh, 320px);
-  --core-x: 83%;
-  padding: clamp(24px, 4.6dvh, 56px) 33% clamp(24px, 4.6dvh, 56px) clamp(24px, 3.15vw, 60px);
+.qh-start-art .qd-mark {
+  --qd-brand: var(--qr-copy);
+  width: calc(var(--core-size) * .14);
+  height: auto;
 }
 
 .qh-welcome { display: flex; align-items: center; gap: 18px; flex-wrap: wrap; }
 .qh-welcome h1 {
-  color: white;
+  color: var(--qr-copy);
   font: 610 clamp(24px, 2.2vw, 36px)/1.4 var(--font-sans);
   letter-spacing: -.025em;
 }
@@ -78,74 +73,49 @@
   display: inline-flex;
   gap: 6px;
   align-items: center;
-  background: #ffffff0d;
-  color: #d9efff;
-  border: 1px solid #a1ceff4d;
+  background: var(--qr-surface);
+  color: var(--qr-copy);
+  border: 1px solid var(--qr-hairline);
   border-radius: var(--qs-pill);
   font-size: 13px;
   font-weight: 500;
   padding: 6px 12px;
 }
-.qh-welcome button:hover { background: #fff2; }
-.qh-welcome button:focus-visible { outline: 2px solid #84dcff; outline-offset: 3px; }
+.qh-welcome button:hover { background: var(--qr-subtle); }
+.qh-welcome button:focus-visible { outline: 2px solid var(--qr-copy); outline-offset: 3px; }
+
+@container (min-width: 620px) {
+  [data-welcome] .qh-start .qds-start.compact .qds-prompt .qds-actions { flex-basis: auto; }
+}
 
 @media (prefers-reduced-motion: no-preference) {
-  html[data-motion="system"] [data-welcome] .qd-signal-core::before { animation: qh-signal-settle 2.4s var(--qr-in); }
+  html[data-motion="system"] .qh-start-art::after { animation: qh-signal-settle 2.4s var(--qr-in); }
 }
 @keyframes qh-signal-settle { from { transform: rotate(-45deg) scale(.89); opacity: .55; } }
 
-/* Keep the first steps distinct from existing project and schedule content. */
-html[data-workbench=desktop] .qd-product-shell.qd-home-shell .qd-product-home:has(.qh-modules[data-panel-focus=split]) .qh-workspace[data-dashboard] {
-  --qr-hairline: var(--qd-line-soft);
-  --qr-note: var(--qd-muted);
-  --qr-copy: var(--qd-text);
-  .qh-modules > .qh-panel, .qh-resume { box-shadow: 0 3px 12px #0d397006; }
-  .qhb-first-task { padding-block: 12px; }
-  .qhb-first-task > svg {
-    width: 49px;
-    height: 49px;
-    padding: 12px;
-    border-radius: 16px;
-    color: var(--qd-brand);
-    background: var(--qd-brand-soft);
-  }
-  .qhb-first-task h3, .qh-empty-day { color: var(--qd-muted); font-size: 14px; font-weight: 450; }
-  .qh-project-notes > div > button.qh-create-project {
-    border-color: #c3d5ec;
-    color: var(--qd-brand);
-    font-size: 14px;
-    font-weight: 550;
-    background: #f7faff;
-  }
-  .qh-project-notes > div > button.qh-create-project:hover { background: var(--qd-brand-soft); }
-  .qh-create-project svg { color: inherit; }
-}
-
 @container dashboard (max-width: 1130px) {
-  [data-welcome] .qh-start { --core-x: 86%; --qd-signal-size: 228px; padding-right: 27%; }
+  [data-welcome] .qh-start { --core-x: 86%; --core-size: 228px; padding-right: 27%; }
 }
 @container dashboard (max-width: 900px) {
-  .qh-start { padding: 9px; }
-  .qh-workspace:not([data-welcome]) .qh-start-art .qd-signal-core { display: none; }
   [data-welcome] .qh-start {
     --core-x: 89%;
-    --qd-signal-size: 136px;
+    --core-y: 41px;
+    --core-size: 136px;
     padding: 26px 16px 16px;
     gap: 26px;
   }
   .qh-welcome { gap: 10px; padding-inline-start: 8px; }
   .qh-welcome h1 { font-size: 23px; }
-  [data-welcome] .qh-start-art .qd-signal-core { top: 41px; }
 }
 @container dashboard (max-width: 485px) {
   [data-welcome] .qh-start {
     --core-x: 86%;
-    --qd-signal-size: 108px;
+    --core-y: 49px;
+    --core-size: 108px;
     gap: 12px;
     padding: 16px 10px 10px;
   }
   .qh-welcome { flex-direction: column; gap: 9px; align-items: flex-start; }
   .qh-welcome h1 { font-size: 20px; }
   .qh-welcome button { font-size: 12px; padding: 4px 10px; }
-  [data-welcome] .qh-start-art .qd-signal-core { top: 49px; }
 }

@@ -6,7 +6,7 @@ import {travelStage} from '../../data/travelStudio';
 import { dateInZone } from '../../data/timeline';
 import { useSurfaceChange } from '../ui/surfaceMotion';
 import { Icon } from '../ui/Icon';
-import { SignalCore } from '../ui/LaunchScreen';
+import { QuanDeckMark } from '../brand/QuanDeckLogo';
 import { useConfiguredAgents } from '../../integration/configuredAgents';
 import { useKnowledgeLibrary } from '../knowledge/useKnowledgeLibrary';
 import { useScheduleClock } from '../schedule/useScheduleClock';
@@ -156,7 +156,7 @@ export function ProductHome({ onManageAgents, onNotes, onProjects,agendaVisit,re
         }
       }}>
       {desktop&&!expanded&&<div className="qh-start">
-        <div className="qh-start-art" aria-hidden="true"><SignalCore/></div>
+        {welcome && <div className="qh-start-art" aria-hidden="true"><QuanDeckMark size={30}/></div>}
         {welcome ? <HomeWelcome onManageAgents={onManageAgents}/> : <h1 className="qd-visually-hidden">首页</h1>}
         <StudioStart notes={notes} open={onOpenIdea} onNotes={onNotes} onAgenda={(key,at)=>openSchedule(key,at,true)} dispatch={(seed,project)=>setTaskDialog({seed,project})}/>
       </div>}
