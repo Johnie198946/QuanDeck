@@ -10,12 +10,12 @@ const actions:CaptureAction[]=['record','schedule','progress','manage','ask'];
 
 /** The single visible action matches Enter. Changing a mistaken prediction
  * is local to this draft and cannot itself send or save anything. */
-export function CaptureButton({inferred,choice,tool,busy,pick,submit}:{
-  inferred:CaptureAction;choice?:CaptureAction;tool?:string;busy:boolean;
+export function CaptureButton({inferred,choice,discovering,busy,pick,submit}:{
+  inferred:CaptureAction;choice?:CaptureAction;discovering:boolean;busy:boolean;
   pick:(choice?:CaptureAction)=>void;submit:()=>void;
 }){
   const action=choice||inferred;
-  const name=tool||labels[action];
+  const name=discovering?'探索地点':labels[action];
   return <div className="qds-capture-action">
     <PromptButton type="button" className="qr-primary-action" disabled={busy}
       aria-keyshortcuts="Enter" title={hints[action]+'（Enter）'} onClick={submit} glyph="enter" size={14}>

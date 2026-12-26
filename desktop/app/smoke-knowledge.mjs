@@ -219,8 +219,9 @@ export async function checkKnowledge(store, webContents) {
   await wait(() => webContents.executeJavaScript(`(() => {
     const active = document.querySelector('.qds-side-tabs [role="tab"][aria-selected="true"]');
     return active?.textContent.trim()==='对话' && !!document.querySelector('.qds-thread')?.getClientRects().length &&
-      !!document.querySelector('.qds-quick-tools [aria-label="写作工具"]')?.getClientRects().length;
-  })()`), '没有批注或任务的新笔记直接显示对话和写作工具');
+      !!document.querySelector('.qds-quick-tools [aria-label="本轮频道"]')?.getClientRects().length &&
+      !document.querySelector('[aria-label^="写作工具"]');
+  })()`), '新笔记默认显示对话和频道选择，不显示写作工具');
   await wait(() => click('批注与任务', '.qds-side-tabs'), '从对话切换到工作栏');
   await wait(workSelected, '批注与任务独立显示，移除地图和快捷栏');
   await wait(canvasReachesBottom, '短笔记正文可直接点到窗口底部');

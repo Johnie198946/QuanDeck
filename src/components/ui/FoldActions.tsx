@@ -10,7 +10,6 @@ const ease=[0.32,0.72,0,1] as const;
 const press={type:'spring', stiffness:520,damping:18,mass:.5} as const;
 const instant={duration:0};
 
-// Both launchers use the same recessed strip and a single focus/selection model.
 // Invoke the command synchronously so file dialogs keep the original gesture.
 export function FoldActions({label,icon,actions,compact,disabled}:Props){
   const id=useId(),host=useRef<HTMLDivElement>(null),trigger=useRef<HTMLButtonElement>(null);

@@ -58,5 +58,5 @@ test('observe author quantity and format without a generic tool instruction',()=
  for(const kind of ['table','progress','research','illustration','photo','flow','rewrite','talk']){
    assert.match(workGuide(kind),/当前工作笔记/);
  }
- assert.throws(()=>workGuide('unknown'),/写作工具/);
+ assert.throws(()=>workGuide('unknown'),/无法识别这项操作/);
 });

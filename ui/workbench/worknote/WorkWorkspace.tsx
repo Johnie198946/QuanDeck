@@ -357,7 +357,6 @@ export function WorkWorkspace({note,notes,openNote,back,formatting,progressId,op
      pin={pin=>{void patch({pin}).catch(alert);fullscreen(true);onChat(false);sourceTab(false)}}
      pick={action=>{
        if(draft.remarks?.length){toast('请先发送或移除标记');return}
-       if(action==='progress'){record({text:progressText(draft.text),quote:draft.quote,source:draft});return}
        update({...draft,action,channel:undefined,direct:undefined});askFocus();
      }}
      omit={key=>void saveProject({owner:info.owner,refs:info.refs.filter(a=>a.key!==key)}).catch(alert)}/>

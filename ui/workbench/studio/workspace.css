@@ -278,7 +278,7 @@
   .qds-guide-day .qds-slot-info{gap:8px}
 }
 
-.qds-chat .qds-quick-tools {display:flex;align-items:center;gap:8px;margin:4px var(--talk-pad) 6px;flex:none}
+.qds-chat .qds-quick-tools {display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin:4px var(--talk-pad) 6px;flex:none}
 .qds-chat .qds-quick-tools .qds-text {font-size:13px;color:var(--qr-accent)}
 .qds-chat form.qds-compose {margin-bottom:16px}
 .qds-work .qds-options button svg {width:15px;height:15px;position:static;flex:none}
@@ -320,7 +320,8 @@ html[data-workbench=desktop] .qds-work .qds-format-pane .qd-writer-content p {ma
 }
 
 /* One return point for chat and the project editor. */
-.qds-work-tools {display:flex;align-items:center;gap:8px}
+.qds-work-tools {display:flex;align-items:center;gap:8px;margin-bottom:6px}
+.qds-chat .qds-quick-tools:empty,.qds-work-tools:empty {display:none}
 .qds-work :is(.qds-quick-tools,.qds-work-tools) .qds-reply-end {
   margin-inline-start:auto;display:inline-flex;flex:none;align-items:center;gap:4px;
   padding:4px 9px;border-radius:16px;border:1px solid var(--qr-line);white-space:nowrap;

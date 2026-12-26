@@ -20,14 +20,12 @@ import {findVenue} from '../../../src/data/placeContinuity';
 import {useWorkdeck} from '../../../src/state/WorkdeckContext';
 import {checkProposal} from '../../../src/data/tripBrief';
 import {hasStudioFlights,isTripFlightSearch} from '../../../src/data/studioFlights';
-import {SentenceMaker} from '../../../src/components/knowledge/SentenceMaker';
 import {ProgressDialog} from '../ProjectProgress';
 import {NoteProgress} from '../worknote/NoteProgress';
 import type {KnowledgeNote} from '../../../src/data/knowledgeNotes';
 import {progressSuggestions} from '../../../src/data/projections/progressSuggestions';
 import {previousProgress,progressCommand,progressText} from '../../../src/data/studioCapture';
 import {appendSelectedProgress} from '../../../src/data/workStore';
-import {WritingTools,toolNames} from '../worknote/WritingTools';
 import {PromptButton} from '../../../src/components/ui/ai/PromptButton';
 import {PromptField} from '../../../src/components/ui/ai/PromptField';
 import {CopyAction,RetryAction} from '../../../src/components/ui/ai/ResponseActions';
@@ -42,8 +40,8 @@ import {Icon} from '../../../src/components/ui/Icon';
 import {AgentLogo} from '../../../src/components/ui/AgentLogo';
 import {TOOL_LABELS,type ToolId} from '../../../src/integration/contracts';
 import {ResultMarkdown} from '../../../src/components/results/ResultDocument';
-import {sentStudioPreviews,sentStudioText,editStudio,applyDraft,acceptItinerary,insertStudioCard,stopStudio,prepareTravelIdeas,type studioJob} from '../../../src/data/studioStore';
-import {dayHeading,dayBody,discoveryOrder,subjectCover,modeName,studioContext,planFromResult,resultPlaces,referenceSources,placeIdeaIntent,
+import {sentStudioPreviews,sentStudioText,editStudio,applyDraft,acceptItinerary,stopStudio,prepareTravelIdeas,type studioJob} from '../../../src/data/studioStore';
+import {dayHeading,dayBody,discoveryOrder,subjectCover,modeName,planFromResult,resultPlaces,referenceSources,placeIdeaIntent,
   draftDayLabel,previousIdeaPlaces,isPlaceRecommendation,type StudioPlace,type StudioTurn,type StudioMode,type StudioProgress,type StudioResult} from '../../../src/data/travelStudio';
 import {ReceiptFlightCards,TravelFlightList} from '../ReceiptFlightCards';
 import {FlightWebSearch} from '../FlightWebSearch';
@@ -445,11 +443,9 @@ export function StudioChat({notes,hidden,job,close,quote,clear,manage}:{manage:(
   const {studio,ask,go,notify,note,addMaterial,jobs}=useStudio();
   const [text,change]=useState('');
   const {api,projectSnapshots,refreshProjects,toast}=useWorkdeck();
-  const [tool,choose]=useState<'research'|'photo'>();
   const [channel,setChannel]=useState<ChatChannel>();
   const [direct,setDirect]=useState(false);
   const pick=(value?:ChatChannel,raw=false)=>{setChannel(value);setDirect(raw)};
-  const [card,make]=useState<'card'|'flow'>();
   const [progress,write]=useState<'project'|{text:string;original?:boolean}>();
   const side=useSidebar();
   const ownField=useRef<HTMLTextAreaElement>(null);
@@ -463,23 +459,23 @@ export function StudioChat({notes,hidden,job,close,quote,clear,manage}:{manage:(
   useEffect(()=>{
     if(studio.kind==='travel'&&!hidden&&!busy)prepareTravelIdeas();
   },[studio.kind,note.id,hidden,busy]);
-  const prepare=()=>{if(travel&&!busy&&!tool&&!quote&&!reference)prepareTravelIdeas()};
+  const prepare=()=>{if(travel&&!busy&&!quote&&!reference)prepareTravelIdeas()};
   function openProgress(){
-    if(studio.kind==='travel'||reference||quote){write('project');return}
     const {choices}=progressSuggestions(notes,projectSnapshots);
-    const prior=text.trim()?'':previousProgress(studio,choices);
-    if(!choices.length||!prior&&!text.trim()){write('project');return}
-    write({text:prior||progressText(text),original:!!prior});
+    const body=progressText(text);
+    const prior=body?'':previousProgress(studio,choices);
+    if(!choices.length||!prior&&!body){write('project');return}
+    write({text:prior||body,original:!!prior});
   }
   const linked=()=>{change('');write(undefined)};
   const send=(action?:StudioMode)=>{
-    const choice=action||(reference?'note':tool==='photo'&&travel?'explore':tool?'note':
+    const choice=action||(reference?'note':
       quote&&(route.mode==='ideas'||route.mode==='flights')?'consult':route.mode);
     const q=text.trim()||(choice==='write'?'把对话和我的想法整理成一篇完整文档。':
       choice==='plan'?'结合我的想法和已选地点给出逐日行程建议，核对路线、费用和衔接。':
       choice==='explore'?'根据我想玩的，找 6 个值得去的地点，带上真实照片和玩法。':'');
     if(!q||busy){field.current?.focus();return}
-    const onlyText=!action&&!tool&&!quote&&!reference;
+    const onlyText=!action&&!quote&&!reference;
     const replyDirect=()=>{
       latest();
       ask('note',text,undefined,{direct:true,explicitDirect:direct,onSaved:()=>{
@@ -496,20 +492,19 @@ export function StudioChat({notes,hidden,job,close,quote,clear,manage}:{manage:(
     try{
       workspace=prepareQuestion({area:'note',text:q,origin:{noteId:note.id,projectId:studio.work?.owner?.project||note.specProjectId},
         parent:studio.turns.at(-1)?.id,channel,context:referenceContext(quote,reference),
-        explicitOnly:!!action||!!tool||!!reference||currentTrip});
+        explicitOnly:!!action||!!reference||currentTrip});
     }catch(error){notify(message(error),true);return}
     const sources=currentTrip?undefined:writingSources(api,text,studio.work?.owner?.project||note.specProjectId);
     if(onlyText&&!channel&&!workspace&&!sources&&plainStudioChat(q,studio,route))return replyDirect();
-    const prefix=tool==='photo'?'找真实配图和原始链接，附照片来历与简要说明。':tool==='research'?'请查找相关资料，核实出处，列出原文链接。':'';
-    const content=[quote&&'引用正文「'+quote+'」',prefix,q].filter(Boolean).join('\n');
+    const content=[quote&&'引用正文「'+quote+'」',q].filter(Boolean).join('\n');
     if(content.length>6000){notify('引用和问题合计请控制在 6000 字以内。',true);return}
     latest();
-    const interpret=!action&&!tool&&!quote&&!reference&&!workspace?studioIntent(q,studio,route,channel):undefined;
-    ask(workspace?'note':choice,content,undefined,{reference,workspace,interpret,channel:tool||action||reference||quote?undefined:route.channel,
+    const interpret=onlyText&&!workspace?studioIntent(q,studio,route,channel):undefined;
+    ask(workspace?'note':choice,content,undefined,{reference,workspace,interpret,channel:onlyText?route.channel:undefined,
       sources,onSaved:()=>{
       change(current=>current===text?'':current);
       side?.attach(current=>current===reference?undefined:current);
-      clear();choose(undefined);pick(undefined);
+      clear();pick(undefined);
     }});
   };
   useLayoutEffect(()=>{if(quote)field.current?.focus()},[quote]);
@@ -528,21 +523,15 @@ export function StudioChat({notes,hidden,job,close,quote,clear,manage}:{manage:(
       {side?.hasTasks&&<ChatTasks latest={latest}/>}
       {!studio.turns.length&&!side?.hasTasks&&<div className="qds-empty"><p>继续说说想法，或选中正文里的一段来提问。</p></div>}
     </div></div>
-    <div className="qds-quick-tools" data-idle={studio.kind==='travel'&&!text&&!tool&&!channel&&!direct&&!reference&&!quote&&!side?.selected||undefined}>
+    <div className="qds-quick-tools" data-idle={studio.kind==='travel'&&!text&&!channel&&!direct&&!reference&&!quote&&!side?.selected||undefined}>
       {side?.selected&&<button type="button" className="qds-open-chat" onClick={side.chat}>
         <Icon name="message" size={15}/>{busy?'正在回答':studio.turns.length?'查看对话':'和 Agent 对话'}<Icon name="chevron-right" size={12}/></button>}
-      <WritingTools pick={action=>{
-          if(action==='flow'){make('flow');return}
-          if(action==='progress'){openProgress();return}
-          pick(undefined);choose(action);field.current?.focus();
-        }}/>
-      {!tool&&!reference&&!side?.selected&&<ChannelPicker selected={channel} suggested={auto.channel}
+      {!reference&&!side?.selected&&<ChannelPicker selected={channel} suggested={auto.channel}
         direct={direct} canDirect={!quote} pick={(value,raw)=>{pick(value,raw);field.current?.focus()}}/>}
-      {tool&&<button type="button" className="qds-text" onClick={()=>{choose(undefined);field.current?.focus()}}>{toolNames[tool]}<Icon name="close" size={13}/></button>}
       {jump}
     </div>
     {progress==='project'?<ProgressDialog origin={{kind:'note',noteId:note.id}} projects={projectSnapshots} notes={notes}
-      initialText={studio.kind==='note'&&!reference&&!quote?progressText(text):undefined} onDismiss={()=>write(undefined)}/>
+      initialText={progressText(text)} onDismiss={()=>write(undefined)}/>
       :progress&&<div className="qd-writing"><NoteProgress notes={notes} initial={progress} linkOnly noteId={note.id}
         title={progress.original?'来自这篇笔记的原话':undefined} close={()=>write(undefined)}
         save={async(entry,id)=>{
@@ -551,23 +540,16 @@ export function StudioChat({notes,hidden,job,close,quote,clear,manage}:{manage:(
           toast('进展已追加到「'+title+'」');
           await refreshProjects().catch(()=>toast('请重新打开项目查看最新进展。','error'));
         }}/></div>}
-    {card&&<SentenceMaker initial={(card==='flow'?'生成一张可编辑的流程图，展示各步骤和连接关系。':'')+(text||quote)}
-      context={studioContext(note).slice(0,4000)} example={travel?'day':'measure'}
-      hint={studio.planning?'生成文档时会保留这张卡。':undefined}
-      close={()=>make(undefined)} insert={async fields=>{
-        await insertStudioCard(note,fields);make(undefined);change('');clear();
-        if(studio.planning)go('ideas');else go('body');notify(studio.planning?'已加入想法，生成文档时会保留':'已插入正文');
-      }}/>}
     <form className="qds-compose" data-slot="prompt-box" onSubmit={e=>{e.preventDefault();send()}}>
       {reference&&<ReferencePreview value={reference} remove={()=>side.attach(undefined)}/>}
       {quote&&<button type="button" className="qds-quote" onClick={clear} aria-label="移除选段">{quote.slice(0,60)} <Icon name="close" size={13}/></button>}
-      <PromptField hints={tool||quote||reference||side?.selected?undefined:studio.kind==='travel'?['想去哪里，或要调整哪一站？','帮我看看当天的路线顺不顺…']:['把这一段整理成清单…','还想补充哪些细节？']} ref={field} value={text}
+      <PromptField hints={quote||reference||side?.selected?undefined:studio.kind==='travel'?['想去哪里，或要调整哪一站？','帮我看看当天的路线顺不顺…']:['把这一段整理成清单…','还想补充哪些细节？']} ref={field} value={text}
         onFocus={prepare} onChange={e=>{change(e.target.value);prepare()}} rows={1} maxLength={6000}
-        placeholder={direct&&!quote&&!reference?'只发原话，沿用本篇直接对话…':tool==='photo'?'你想找什么样的配图？':tool==='research'?'想查哪方面的资料？':reference?.kind==='annotation'?'围绕这条批注，问问 Agent…':reference?.kind==='message'?'围绕这段对话追问…':reference?'想怎么修改这段原文？':side?.selected?'直接提问，或选中正文带到对话…':studio.kind==='travel'?'想去哪里，或要调整哪一站？':'选一段修改，或补充新想法…'} aria-label="继续梳理"
+        placeholder={direct&&!quote&&!reference?'只发原话，沿用本篇直接对话…':reference?.kind==='annotation'?'围绕这条批注，问问 Agent…':reference?.kind==='message'?'围绕这段对话追问…':reference?'想怎么修改这段原文？':side?.selected?'直接提问，或选中正文带到对话…':studio.kind==='travel'?'想去哪里，或要调整哪一站？':'选一段修改，或补充新想法…'} aria-label="继续梳理"
         onKeyDown={e=>{if(e.key==='Enter'&&!e.shiftKey&&!e.nativeEvent.isComposing&&e.keyCode!==229){e.preventDefault();if(!e.repeat)send()}}}/>
       <div className="qds-actions">
         <button type="button" className="qds-icon" aria-label="添加素材" title="添加素材" onClick={addMaterial}><Icon name="plus" size={17}/></button>
-        <ComposeAs send={send} seed={text} sent={()=>{change('');clear();choose(undefined);pick(undefined)}}/>
+        <ComposeAs send={send} seed={text} sent={()=>{change('');clear();pick(undefined)}}/>
         <PromptButton type={busy?'button':'submit'} className="qr-primary-action" stopping={busy} size={17}
           disabled={busy?job.cancelled:!text.trim()} aria-label={busy?'停止生成':'发送'} title={busy?'停止生成':undefined}
           onClick={busy?()=>void stopStudio(note.id).catch(e=>notify(message(e),true)):undefined}/>

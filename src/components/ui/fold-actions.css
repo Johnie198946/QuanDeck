@@ -21,8 +21,6 @@
 .qd-fold.qd-fold button:enabled:is(:hover,:focus-visible){background:var(--qr-surface);color:var(--qr-accent)}
 .qd-fold.qd-fold button:enabled:focus-visible{outline:2px solid var(--qr-accent);outline-offset:-2px}
 .qd-fold[data-compact=true] button.qd-fold-trigger{padding:0;width:32px}
-.qd-writing .promptArea>.qd-fold{margin:0 0 7px 2px}
-.qds-chat .qds-quick-tools,.qds-capture-tools{flex-wrap:wrap}
 @media(max-width:520px){
  .qd-fold .qd-fold-label{display:none}
  .qd-fold button.qd-fold-trigger{padding:0;width:32px}

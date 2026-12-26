@@ -94,6 +94,19 @@ async function noteTools(kind){
   if(direct){
     await chat.click();
     const row=page.locator('.emptyActions');
+    await field.waitFor();
+    assert.equal(await page.locator('.promptArea [aria-label^="写作工具"]').count(),0);
+    const channel=page.getByLabel('本轮频道');
+    await channel.waitFor();
+    const toolbar=page.getByRole('toolbar',{name:'文档工具栏'});
+    for(const [name,mode] of [['找张照片','找照片'],['生成插画','生成插画'],['画流程图','流程图']]){
+      await button('添加组件',toolbar).click();
+      await button(name,toolbar).click();
+      await expectFocus(field);
+      await button('清除工具 '+mode).click();
+      await channel.waitFor();
+    }
+    assert.deepEqual(await requests(),[]);
     const size=page.getByRole('separator',{name:'调整对话宽度'});
     for(const compact of [false,true]){
       if(compact)for(let i=0;i<5;i++)await size.press('ArrowLeft');

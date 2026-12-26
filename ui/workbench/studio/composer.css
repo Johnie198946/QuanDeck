@@ -133,7 +133,7 @@ dialog.qds-add-source[open]{width:min(430px,93vw);padding:22px}
 
 .qds-trip-kind{display:inline-flex;align-items:center;gap:5px;white-space:nowrap;padding:6px 10px;border-radius:20px;background:color-mix(in srgb,var(--qr-sienna) 8%,var(--qr-surface));font-size:13px;color:var(--qr-sienna);font-weight:560}
 .qds-start.compact .qds-prompt[data-trip]:focus-within{border-color:color-mix(in srgb,var(--qr-sienna) 52%,var(--qr-line))}
-.qds-capture-tools {display:flex;align-items:center;gap:8px;min-width:0}
+.qds-capture-tools {display:flex;flex-wrap:wrap;align-items:center;gap:8px;min-width:0}
 .qds-start:not(.compact) .qds-capture-tools {margin:-8px 3px 8px}
 .qds-capture-tools>.qds-text {display:inline-flex;align-items:center;gap:6px;white-space:nowrap;font-size:13px;color:var(--qr-accent)}
 
@@ -141,7 +141,6 @@ dialog.qds-add-source[open]{width:min(430px,93vw);padding:22px}
  .qds-start.compact .qd-fold-label{display:none}
  .qds-start.compact .qd-fold button.qd-fold-trigger{width:32px;padding:0}
 }
-.qds-start.compact .qds-capture-tools>.qds-text{display:inline-flex}
 
 .qds-capture-tools .qds-inline-owner{display:inline-flex;align-items:center;flex:none;gap:6px;max-width:108px;color:var(--qr-secondary,#68635f);background:#f6f5f4;border:none;border-radius:20px;padding:8px;cursor:pointer}
 .qds-capture-tools .qds-inline-owner span{font-size:12px;line-height:1.35;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}

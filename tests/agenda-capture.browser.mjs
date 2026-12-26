@@ -193,7 +193,7 @@ try{
   await button('写入并同步日程',progress).waitFor();
   await button('取消',progress).click();
   await propose('请结合青穗工坊的最新进展分析排期','一起梳理');
-  await propose('我想去京都玩五天，做一份旅行攻略','一起梳理');
+  await propose('我想去京都玩五天，做一份旅行攻略','探索地点');
   await propose('青穗工坊年度活动规划','记下');
   console.log('Library history-only match, manual search and explicit Agent, travel and title priorities passed');
 
@@ -215,8 +215,11 @@ try{
   await page.reload();await install();
   await page.locator('.qh-resume button').filter({hasText:question}).first().click();
   const chat=page.locator('.qds-chat');
-  await button('写作工具',chat).click();
-  await button('写进展',chat).click();
+  const message=chat.getByLabel('继续梳理',{exact:true});
+  await message.waitFor();
+  assert.equal(await chat.locator('[aria-label^="写作工具"]').count(),0);
+  await message.fill('写进展');
+  await message.press('Enter');
   assert.equal(await progress.getByLabel('进展内容').inputValue(),question);
   await candidate.click();
   await append.click();
@@ -226,8 +229,9 @@ try{
   assert.equal(recovered.find(n=>n.id===old).body,original.body);
   assert.deepEqual(recovered.find(n=>n.id===old).studio.turns,original.studio.turns);
   assert.equal(recovered.find(n=>n.todos?.length).todos[0].progress.at(-1).text,question);
-  await button('写作工具',chat).click();
-  await button('写进展',chat).click();
+  assert.equal(await message.inputValue(),'');
+  await message.fill('写进展');
+  await button('发送',chat).click();
   await dialog('项目进展').waitFor();
   await pickWorkLink(dialog('项目进展'),'具体日程',title);
   assert.equal(await dialog('项目进展').getByLabel('写项目进展',{exact:true}).inputValue(),'');

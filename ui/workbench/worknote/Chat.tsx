@@ -24,7 +24,6 @@ import {NoteSidebarHead,ReferencePreview,SaveReply,useSidebar} from '../studio/S
 import type {NoteReference} from '../../../src/data/noteDiscussion';
 import {BrandDots,Btn,I,type DialogType} from './common';
 import {type Note,type Offer,type Quote,type WorkLink,blockName} from './model';
-import {WritingTools} from './WritingTools';
 import {Visual} from './Media';
 
 export type ChatDraft={text:string;guided?:boolean;feedback?:string;direct?:boolean;retry?:string;channel?:ChatChannel;remarks?:WorkRemark[];lens?:StudyLens;action?:WorkAction;quote?:Quote;decision?:{reuse:boolean}};
@@ -33,7 +32,7 @@ type Inputs={
  n:Note;organize:()=>void;go:(id:string)=>void;draft:ChatDraft;update:(d:ChatDraft)=>void;hide:()=>void;pin:(id?:string)=>void;
  link:(l:WorkLink[])=>void;open:(m:DialogType)=>void;omit:(key:string)=>void;
  hidden:boolean;preview:(o:Offer)=>void;locate:(o:Offer)=>void;send:(draft:ChatDraft,reference?:NoteReference)=>void;
- job:ReturnType<typeof studioJob>;pick:(a:WorkAction)=>void;
+ job:ReturnType<typeof studioJob>;pick:(a:'research'|'table'|'photo'|'illustration')=>void;
 };
 const brief:Record<WorkAction,string>={
  ...editionNames,review:'修改标记',research:'找资料',table:'做对比表',flow:'流程图',photo:'找照片',illustration:'生成插画',progress:'写进展',
@@ -118,7 +117,7 @@ export function Chat(p:Inputs){
    {side.hasTasks&&<ChatTasks latest={latest}/>}
   </div></div>
   <div className="promptArea">
-   <div className="qds-work-tools"><WritingTools pick={p.pick}/>
+   <div className="qds-work-tools">
     {!action&&!hasMarks&&!quote&&!side.reference&&!side.selected&&<ChannelPicker selected={draft.channel} suggested={p.suggested}
       direct={draft.direct} pick={(channel,direct)=>{update({...draft,channel,direct});side.field.current?.focus()}}/>}
     {jump}</div>

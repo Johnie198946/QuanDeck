@@ -535,14 +535,6 @@ export async function addNoteMedia(note:KnowledgeNote,file:File){
     Object.assign(current,updateNote(current,{title:current.title,body:current.body,attachments:[...current.attachments,saved]},now()));
   });
 }
-export function insertStudioCard(note:KnowledgeNote,fields:SentenceFields){
-  const card=cardMarkdown(sentenceBlock(fields));
-  if(linkedGuide(note))return writeStudioAppendix(note,[documentAppendix(note.studio),card].filter(Boolean).join('\n\n'));
-  if(note.studio?.kind==='travel'&&note.studio.planning)return editStudio(note.id,(current,s)=>{
-    checkVersion(current,note);(s.pendingCards??=[]).push(card);
-  });
-  return writeStudioText(note,note.title,[note.body,card].filter(Boolean).join('\n\n'));
-}
 export function saveGuideText(note:KnowledgeNote,title:string,lead:string,extra:string){
   return editStudio(note.id,(current,s)=>{
     checkVersion(current,note);

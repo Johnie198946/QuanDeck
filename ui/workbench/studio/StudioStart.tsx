@@ -17,7 +17,6 @@ import {ChannelPicker} from './ChannelPicker';
 import {ensureTripProject} from '../../../src/data/tripProject';
 import {createStudio,submitStudio} from '../../../src/data/studioStore';
 import {FoldActions} from '../../../src/components/ui/FoldActions';
-import {WritingTools,toolNames,type WritingTool} from '../worknote/WritingTools';
 import {Organize,type OutputType} from '../worknote/Organize';
 import {isTripFlightSearch} from '../../../src/data/studioFlights';
 import {TripSetup} from './TripSetup';
@@ -41,7 +40,7 @@ import './composer.css';
 
 const organized=options.flatMap(({output},i)=>output?[i]:[]);
 const prompts=['想找一条冬天能拍雪景的铁路线','日本，想慢慢玩三天','分析开户用时变化'];
-type Draft={action?:CaptureAction;tool?:WritingTool;direct?:boolean;channel?:ChatChannel;intent:number;text:string;clips:Clip[];work?:Membership};
+type Draft={action?:CaptureAction;direct?:boolean;channel?:ChatChannel;intent:number;text:string;clips:Clip[];work?:Membership};
 function readDraft(key:string):Draft{
   try{
     const raw=JSON.parse(sessionStorage.getItem(key)||'null');
@@ -49,6 +48,8 @@ function readDraft(key:string):Draft{
       (raw.channel===undefined||isChannel(raw.channel))&&
       Number.isInteger(raw.intent)&&raw.intent>=-1&&raw.intent<options.length){
       if(!['record','schedule','progress','manage','ask'].includes(raw.action))delete raw.action;
+      // Keep the draft content when an older session has a retired tool selected.
+      delete raw.tool;
       return raw;
     }
   }catch{/* Session storage may be disabled. */}
@@ -75,40 +76,40 @@ export function StudioStart({open,dispatch,onNotes,notes,onAgenda}:{open:(id:str
   const name=project?.projectPlanning?.subprojects?.find(g=>g.id===work.owner?.sub)?.name||project?.project.name;
   const value=text.trim(),auto=studioRoute(value);
   const route=auto&&draft.channel?studioRoute(value,undefined,draft.channel):auto;
-  const raw=!compact&&draft.direct===true&&intent===-1&&!draft.tool&&!clips.length;
+  const raw=!compact&&draft.direct===true&&intent===-1&&!clips.length;
   const travel=intent===2||!raw&&(intent===-1&&route?.channel==='travel'&&(compact||startsTrip(value,draft.channel)));
   function edit(patch:Partial<Draft>){
     const next={...draft,...patch};
     update(next);
     try{
-      if(next.text||next.direct||next.clips.length||next.intent!==-1||next.work||next.tool||next.channel||next.action)sessionStorage.setItem(key,JSON.stringify(next));
+      if(next.text||next.direct||next.clips.length||next.intent!==-1||next.work||next.channel||next.action)sessionStorage.setItem(key,JSON.stringify(next));
       else sessionStorage.removeItem(key);
       cache(true);
     }catch{cache(false)}
   }
-  const reset=()=>edit({text:'',intent:-1,clips:[],work:undefined,tool:undefined,channel:undefined,direct:undefined,action:undefined});
-  const choose=(i:number)=>{edit({intent:i===intent?-1:i,tool:undefined,channel:undefined,direct:undefined,action:undefined});menu.current?.hidePopover();field.current?.focus()};
+  const reset=()=>edit({text:'',intent:-1,clips:[],work:undefined,channel:undefined,direct:undefined,action:undefined});
+  const choose=(i:number)=>{edit({intent:i===intent?-1:i,channel:undefined,direct:undefined,action:undefined});menu.current?.hidePopover();field.current?.focus()};
   async function start(mode:StudioMode|'record',i=intent,trip?:TripBrief,selection?:Membership,idea?:string){
     const prompt=(idea??value).trim();
     const sending=mode!=='record';
     if(sending&&hasSecret(prompt)){toast('内容可能包含凭据，请先移除后再发送。','error');return}
     const creating=primary==='project'||primary==='task';
     const projectId=(selection??draft.work)?.owner?.project;
-    const recall=!creating&&mode==='note'&&i===-1&&!raw&&!draft.tool&&!draft.channel&&!trip&&!!projectId&&
+    const recall=!creating&&mode==='note'&&i===-1&&!raw&&!draft.channel&&!trip&&!!projectId&&
       !requiresLocalHandling(prompt)&&asksProjectMemory(prompt);
     const lookup=!recall&&(!raw&&draft.action!=='ask'||isLocalOnly(prompt))&&(!compact||creating)&&sending&&workspaceIntent(prompt,'note',false,undefined,false,draft.channel,projectId);
-    const reading=lookup&&(lookup.localOnly||i===-1&&!draft.tool&&!trip&&mode!=='write');
+    const reading=lookup&&(lookup.localOnly||i===-1&&!trip&&mode!=='write');
     const kind=options[i]?.output;
-    if(!reading&&mode!=='record'&&!draft.tool&&kind&&kind!=='travel'){
+    if(!reading&&mode!=='record'&&kind&&kind!=='travel'){
       menu.current?.hidePopover();chooseOutput(kind);return;
     }
-    const deliverable=!reading&&!trip&&!draft.tool&&i===-1&&mode==='write'&&channelEdition(route?.channel);
+    const deliverable=!reading&&!trip&&i===-1&&mode==='write'&&channelEdition(route?.channel);
     if(deliverable){
       if(!prompt){field.current?.focus();return}
       menu.current?.hidePopover();chooseOutput(deliverable);return;
     }
-    const naturalTrip=!reading&&compact&&i===-1&&travel&&!draft.tool&&!trip&&mode!=='record';
-    if(!naturalTrip&&!reading&&mode!=='record'&&!draft.tool&&(i===2||i===-1&&travel)&&!trip){
+    const naturalTrip=!reading&&compact&&i===-1&&travel&&!trip&&mode!=='record';
+    if(!naturalTrip&&!reading&&mode!=='record'&&(i===2||i===-1&&travel)&&!trip){
       menu.current?.hidePopover();configure(suggestBrief(value));return;
     }
     const question=prompt||(trip?'想去'+trip.destination+'，'+trip.when+'，'+trip.companions+'。一起看看有哪些玩法。':'');
@@ -123,7 +124,7 @@ export function StudioStart({open,dispatch,onNotes,notes,onAgenda}:{open:(id:str
         reset();open(note.id);return;
       }
       const direct=mode==='record';
-      const plain=!direct&&!trip&&!selection&&!compact&&i===-1&&!draft.tool&&!clips.length&&
+      const plain=!direct&&!trip&&!selection&&!compact&&i===-1&&!clips.length&&
         (raw||!draft.work&&!draft.channel&&plainStudioChat(question,undefined,route)&&!writingSources(api,question,undefined));
       if(plain){
         const note=await createStudio(blankNote(),question,false,false,undefined,clips,undefined,draft.work);
@@ -134,10 +135,10 @@ export function StudioStart({open,dispatch,onNotes,notes,onAgenda}:{open:(id:str
       // The compact capture has no channel picker. Let the same Agent handle
       // an undecided first message. An explicit trip keeps its direct first batch.
       const undecided=!naturalTrip&&!route?.channel&&!clips.length;
-      const interpret=!recall&&(!compact||undecided)&&!direct&&!trip&&i===-1&&!draft.tool&&route?
+      const interpret=!recall&&(!compact||undecided)&&!direct&&!trip&&i===-1&&route?
         studioIntent(question,undefined,route,draft.channel,projectId):undefined;
-      const membership=naturalTrip?draft.work:selection??(direct||(mode==='note'||interpret)&&!!(draft.work||draft.tool)?work:undefined);
-      const format=options[i]?.kind??(!direct&&!draft.tool&&!interpret?route?.format:undefined);
+      const membership=naturalTrip?draft.work:selection??(direct?work:mode==='note'||interpret?draft.work:undefined);
+      const format=options[i]?.kind??(!direct&&!interpret?route?.format:undefined);
       let note=await createStudio(blankNote(),question,!!trip||naturalTrip,direct?'capture':false,
         format==='旅行手册'?undefined:format,clips,undefined,membership,trip);
       if(naturalTrip){
@@ -148,9 +149,9 @@ export function StudioStart({open,dispatch,onNotes,notes,onAgenda}:{open:(id:str
       open(note.id);
       if(!direct){
         const dir=membership&&!trip&&!naturalTrip?writingDirectory(projectSnapshots,[]):undefined;
-        const input=dir?requestWork(note,dir,question,recall?'talk':draft.tool,undefined,undefined,undefined,undefined,
+        const input=dir?requestWork(note,dir,question,recall?'talk':undefined,undefined,undefined,undefined,undefined,
           recall?{decision:{reuse:false}}:undefined):undefined;
-        const channel=i===-1&&!draft.tool?route?.channel:undefined;
+        const channel=i===-1?route?.channel:undefined;
         const flight=(trip||naturalTrip)&&mode==='ideas'&&note.studio&&isTripFlightSearch(note.studio,question);
         const sources=compact?undefined:writingSources(api,question,membership?.owner?.project);
         void submitStudio(note,flight?'flights':mode,question,undefined,input,{channel,sources,interpret,
@@ -166,14 +167,14 @@ export function StudioStart({open,dispatch,onNotes,notes,onAgenda}:{open:(id:str
   }
   const together=()=>{
     if(raw)return void start('note');
-    const next=!compact&&intent===-1&&!draft.tool&&channelSwitch(value);
+    const next=!compact&&intent===-1&&channelSwitch(value);
     if(next){edit({text:'',channel:next==='auto'?undefined:next});field.current?.focus();return}
-    return intent>0?void start(intent===2?'ideas':'note'):draft.tool?void start('note'):asksForCard(value)?
+    return intent>0?void start(intent===2?'ideas':'note'):asksForCard(value)?
     makeCard(true):void start(travel?route?.mode==='plan'?'plan':'ideas':intent===-1&&route?route.mode:'note');
   };
   const materials=clips.map(c=>[c.url,c.body].filter(Boolean).join('\n'));
   const payload=[value,...materials].filter(Boolean).join('\n');
-  const automatic=intent===-1&&!raw&&!draft.channel&&!draft.tool&&!asksForCard(value);
+  const automatic=intent===-1&&!raw&&!draft.channel&&!asksForCard(value);
   // Build the local directory only for possible follow-ups and the open
   // picker. Keep it until a note or project snapshot actually changes.
   const index=useMemo(()=>{
@@ -182,8 +183,8 @@ export function StudioStart({open,dispatch,onNotes,notes,onAgenda}:{open:(id:str
   },[notes,projectSnapshots]);
   const action=automatic?homeAction(value,route,()=>index().choices):'ask';
   const inferred=clips.length&&(action==='project'||action==='task')?'manage':action;
-  const primary=draft.tool==='progress'?'progress':draft.tool?'ask':draft.action||inferred;
-  const discovering=compact&&travel&&primary==='ask'&&!draft.tool&&!draft.action&&/^我?(?:想去|准备去|打算去|想逛逛)/.test(value);
+  const primary=draft.action||inferred;
+  const discovering=compact&&travel&&primary==='ask'&&!draft.action&&/^我?(?:想去|准备去|打算去|想逛逛)/.test(value);
   function capture(action:CaptureAction){
     if(lock.current)return;
     if(action==='project'||action==='task')return void start('note');
@@ -232,14 +233,13 @@ export function StudioStart({open,dispatch,onNotes,notes,onAgenda}:{open:(id:str
     {!compact&&<h1><span className="qds-quill"><InkArt/></span>今天想记点什么？</h1>}
     <div className="qds-prompt" data-slot="prompt-box" data-trip={discovering||undefined}>
       {compact&&<button type="button" className="qds-home-notes" aria-label="打开帮你记" onClick={onNotes}><InkArt/>帮你记</button>}
-      <div className="qds-capture-tools">{compact&&<button type="button" title={name||'选择所属项目'} aria-label={'所属项目'+(name?' · '+name:'')} className="qds-inline-owner" onClick={()=>show('owner')}><Icon name="folder" size={15}/>{name&&<span>{name}</span>}</button>}{discovering?<span className="qds-trip-kind"><Icon name="map-pin" size={15}/>旅行</span>:<WritingTools pick={tool=>{
-        if(tool==='progress'){capture('progress');return}
-        edit({tool,intent:-1,channel:undefined,direct:undefined,action:undefined});field.current?.focus();
-      }}/>}
-        {!compact&&auto&&intent===-1&&!draft.tool&&<ChannelPicker selected={draft.channel} suggested={auto.channel}
-          direct={raw} canDirect={!clips.length} pick={(channel,direct)=>{edit({channel,direct,action:undefined});field.current?.focus()}}/>}
-        {draft.tool&&<button className="qds-text" type="button" onClick={()=>edit({tool:undefined})}>{toolNames[draft.tool]}<Icon name="close" size={12}/></button>}
-      </div>
+      {(compact||intent===-1)&&<div className="qds-capture-tools">
+        {compact?<><button type="button" title={name||'选择所属项目'} aria-label={'所属项目'+(name?' · '+name:'')} className="qds-inline-owner" onClick={()=>show('owner')}>
+          <Icon name="folder" size={15}/>{name&&<span>{name}</span>}</button>
+          {discovering&&<span className="qds-trip-kind"><Icon name="map-pin" size={15}/>旅行</span>}</>:
+          <ChannelPicker selected={draft.channel} suggested={auto.channel}
+            direct={raw} canDirect={!clips.length} pick={(channel,direct)=>{edit({channel,direct,action:undefined});field.current?.focus()}}/>}
+      </div>}
       <PromptField hints={intent<0 ? compact?['写下笔记标题，或直接问 Agent…','我想去旅行，沿海边慢慢走几天…','明天下午三点开评审会…']:['给我一份旅行计划，想慢慢逛几天…','帮我把零散的进展整理成汇报…']:undefined} ref={field} rows={1} maxLength={6000} value={text} aria-label="写下想法" disabled={pending}
         onChange={e=>edit({text:e.target.value,...value&&!e.target.value.trim()&&{action:undefined}})} onKeyDown={e=>{
           if(e.key==='Enter' && !e.shiftKey && !e.nativeEvent.isComposing && e.keyCode!==229){e.preventDefault();if(!e.repeat)capture(primary)}
@@ -262,9 +262,9 @@ export function StudioStart({open,dispatch,onNotes,notes,onAgenda}:{open:(id:str
           {label:'发任务',icon:'send',run:()=>inferred==='manage'?capture('manage'):dispatch(payload,work.owner?.project)},
           {label:'记下',icon:'pencil',run:()=>capture('record')},
         ]}/>:<CardButton open={()=>makeCard(true)} disabled={pending}/>}
-        <CaptureButton inferred={inferred} choice={draft.tool?primary:draft.action} busy={pending}
-          tool={discovering?'探索地点':draft.tool&&toolNames[draft.tool]} submit={()=>capture(primary)}
-          pick={action=>{edit({action,tool:undefined});field.current?.focus()}}/>
+        <CaptureButton inferred={inferred} choice={draft.action} busy={pending}
+          discovering={discovering} submit={()=>capture(primary)}
+          pick={action=>{edit({action});field.current?.focus()}}/>
       </div>
     </div>
     {arranging&&<WorkArrangementDialog request={value} current={work} clips={clips} close={()=>arrange(false)}

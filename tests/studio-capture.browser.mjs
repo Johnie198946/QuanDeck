@@ -82,6 +82,31 @@ try{
     const {projectId}=await api.createProject({name:'本周开幕'});
     await api.createTaskWithAttachments('确认开幕时间',[],projectId);
   });
+  // A draft cached before the menu was removed must retain its content,
+  // but a stale mode must not override the normal action or be saved again.
+  const draftKey='quandeck.pending-capture.v1.home';
+  const legacy=await page.evaluate(async({key,heading,first})=>{
+    const {localDataSource:api}=await import('/src/data/repository.ts');
+    const {project}=(await api.listProjects()).find(p=>p.project.name===first);
+    const draft={text:heading,intent:-1,tool:'photo',work:{owner:{project:project.id},refs:[]},
+      clips:[{id:'old',title:'布展资料',body:'布展资料',url:''}]};
+    sessionStorage.setItem(key,JSON.stringify(draft));
+    return draft;
+  },{key:draftKey,heading,first});
+  await page.reload();
+  await install();
+  assert.equal(await home.locator('[aria-label^="写作工具"]').count(),0);
+  await button('快捷操作',home).waitFor();
+  await button('所属项目 · '+first,home).waitFor();
+  await home.getByTitle('移除 布展资料',{exact:true}).waitFor();
+  assert.equal(await input.inputValue(),heading);
+  assert.equal(await primary.innerText(),'记下');
+  await input.fill(heading+'（草稿）');
+  const restored=await page.evaluate(key=>JSON.parse(sessionStorage.getItem(key)),draftKey);
+  assert.equal('tool' in restored,false);
+  assert.deepEqual(restored.work,legacy.work);
+  assert.deepEqual(restored.clips,legacy.clips);
+  await page.evaluate(key=>sessionStorage.removeItem(key),draftKey);
   await page.reload();
   await install();
   const baseline=(await observed()).map(({progress,...t})=>t);
@@ -225,6 +250,8 @@ try{
   const library=page.locator('.qds-start:not(.compact)');
   const startField=library.getByLabel('写下想法',{exact:true});
   const channel=library.getByLabel('本轮频道');
+  await channel.waitFor();
+  assert.equal(await library.locator('[aria-label^="写作工具"]').count(),0);
   await startField.fill('写进展：进场时间已确认');
   await button('写进展',library.locator('.qds-capture-action')).click();
   assert.equal(await progress.getByLabel('进展内容').inputValue(),'进场时间已确认');
