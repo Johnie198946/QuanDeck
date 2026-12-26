@@ -20,38 +20,24 @@ import { formatDuration, formatTokens } from "../../data/format";
 import type { Orchestration, WorkItem } from "../../data/types";
 import { useWorkdeck } from "../../state/WorkdeckContext";
 import { Icon } from "../ui/Icon";
-import { WorkDetail } from "../work/WorkDetail";
 import { WorkIcon, WorkPill } from "../work/WorkStatus";
 
 const SEARCH_AT = 12;
 // 图标与活动文字不足以说明时才写状态词
 const SHOW_LABEL = new Set(["failed", "queued", "not_started", "cancelled"]);
 
-/**
- * 执行栏的主任务范围：面包屑 + 返回；子任务树按阶段组织，已完成分组默认收起；
- * 选中项在行下方展开栏内详情，滚动位置与选择保持不变。
- */
-export function TaskScope({
-  o,
-  embedded = false,
-  selectedId,
-  onSelect,
-}: {
+/** 事项工作区负责打开所选子任务的详情。 */
+export function TaskScope({o, selectedId:selected, onSelect}: {
   o: Orchestration;
-  /** 事项工作区中复用：无执行栏面包屑，详情在右栏 */
-  embedded?: boolean;
-  selectedId?: string | null;
-  onSelect?: (id: string | null) => void;
+  selectedId: string | null;
+  onSelect: (id: string) => void;
 }) {
-  const { snap, agentOf, scope, selectWork, leaveScope, locateTask } = useWorkdeck();
+  const {snap,agentOf} = useWorkdeck();
   const sum = summarize(snap, o);
   const activity = deriveProjectActivity(snap).entries;
   const attention = taskExecutionPresentation(snap, o.taskId).attention;
   const displayItem = (item: WorkItem) => ({ ...item, status: workItemPresentation(snap, o, item, activity).state });
   const agent = o.mainAgentId ? agentOf(o.mainAgentId) : null;
-  const task = snap.tasks[o.taskId];
-  const selected = embedded ? (selectedId ?? null) : (scope?.itemId ?? null);
-  const pick = (id: string | null) => (embedded ? onSelect?.(id) : selectWork(o.taskId, id));
   const items = Object.values(o.items);
   const byOwner = {
     me: items.filter((w) => w.owner === "me" && w.status !== "cancelled").length,
@@ -79,22 +65,11 @@ export function TaskScope({
     if (top.status === "done" || o.items[selected].status === "done")
       setDoneOpen((m) => ({ ...m, [top.phase]: true }));
     if (filter !== "all" && !matchFilter(displayItem(o.items[selected]), filter)) setFilter("all");
-    // 让行和其下的详情一起可见（只在需要时滚动，保留其余滚动位置）
-    requestAnimationFrame(() =>
-      requestAnimationFrame(() => {
-        const row = rootRef.current?.querySelector<HTMLElement>(`[data-scope-row="${selected}"]`);
-        const box = row?.closest<HTMLElement>(".qd-rail-scroll");
-        if (!row || !box) return;
-        const detail = row.nextElementSibling as HTMLElement | null;
-        const r = row.getBoundingClientRect();
-        const b = box.getBoundingClientRect();
-        const bottom = (detail ?? row).getBoundingClientRect().bottom;
-        const sticky = 48;
-        if (r.top < b.top + sticky) box.scrollTop -= b.top + sticky - r.top;
-        else if (bottom > b.bottom)
-          box.scrollTop += Math.min(bottom - b.bottom + 8, r.top - b.top - sticky);
-      }),
-    );
+    const frame=requestAnimationFrame(()=>{
+      const row=rootRef.current?.querySelector<HTMLElement>(`[data-scope-row="${CSS.escape(selected)}"]`);
+      if(row?.getClientRects().length)row.scrollIntoView({block:'nearest'});
+    });
+    return ()=>cancelAnimationFrame(frame);
   }, [selected, o]);
 
   const counts = Object.fromEntries(
@@ -139,7 +114,7 @@ export function TaskScope({
             type="button"
             className="qd-tree-main"
             aria-expanded={isSel}
-            onClick={() => pick(isSel && !embedded ? null : w.id)}
+            onClick={() => onSelect(w.id)}
           >
             {crumbs.length > 0 && <span className="qd-tree-crumbs">{crumbs.join(" › ")} ›</span>}
             <span className="qd-tree-title"><span className="qd-task-label"><TaskIcon snapshot={snap} taskId={o.taskId} workItemId={w.id} size={18} /><span>{w.title}</span></span></span>
@@ -148,13 +123,12 @@ export function TaskScope({
                 <span className="qd-tree-status">{display.label}</span>
               )}
               <span>{whoLabel(o, w, (id) => snap.agents.find(agent => agent.id === id)?.name)}</span>
-              {embedded && w.source && <span className="qd-tree-src">v{w.source.version}</span>}
+              {w.source && <span className="qd-tree-src">v{w.source.version}</span>}
               {w.reviewNote && <span className="qd-tree-review">需复核</span>}
               <span className="qd-tree-activity">{display.activity.replace("完成于 ", "")}</span>
             </span>
           </button>
         </div>
-        {isSel && !embedded && <WorkDetail o={o} item={w} />}
         {kids.length > 0 && kidsOpen && (
           <ul className="qd-tree is-nested" aria-label={`${w.title} 的下级子任务`}>
             {kids.map((k) => row(k, depth + 1))}
@@ -186,37 +160,7 @@ export function TaskScope({
       ref={rootRef}
       style={{ "--agent": agent?.color ?? "#8a929a" } as CSSProperties}
     >
-      {!embedded && (
-        <nav className="qd-scope-crumbs" aria-label="执行范围">
-          <button
-            type="button"
-            className="qd-scope-back"
-            onClick={leaveScope}
-            aria-label="返回全部执行"
-          >
-            <Icon name="chevron-left" size={16} />
-          </button>
-          <button type="button" className="qd-link" onClick={leaveScope}>
-            全部执行
-          </button>
-          <span aria-hidden="true">›</span>
-          <span className="qd-scope-agent">{agent?.name ?? "人工协调"}</span>
-          <span aria-hidden="true">›</span>
-          <strong aria-current="page">{o.label}</strong>
-        </nav>
-      )}
-
       <header className="qd-scope-head">
-        {!embedded && (
-          <button
-            type="button"
-            className="qd-scope-title"
-            onClick={() => locateTask(o.taskId)}
-            title="定位到日记"
-          >
-            <span className="qd-task-label"><TaskIcon snapshot={snap} taskId={o.taskId} size={22} /><span>{task?.title}</span></span>
-          </button>
-        )}
         <WorkPill status={attention[0]?.state ?? sum.overall.status} label={attention.length ? attention.map(item => item.label).join(" · ") : sum.overall.label} />
         {!o.mainAgentId ? (
           <p className="qd-scope-counts">

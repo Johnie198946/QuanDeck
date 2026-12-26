@@ -43,7 +43,7 @@
 | --- | --- |
 | `desktop/app/knowledge-reasoning.mjs`、`knowledge-candidates-worker.mjs` | 提取、定位、四路候选检索和模型推理。高密度候选检索在独立线程执行 |
 | `desktop/app/knowledge-graph-agent.mjs`、`knowledge-attachment-text.mjs`、`main.mjs` | 增量与定期检查、附件文字来源、反馈与版本、原子写入 |
-| `src/data/knowledgeIndex.ts`、`knowledgeNotes.ts`、`components/knowledge/IdeaEvidence.tsx` | 将证据投回现有图谱和详情，点击来源核对 |
+| `src/data/knowledgeIndex.ts`、`knowledgeNotes.ts`、`components/knowledge/KnowledgePages.tsx` | 笔记和项目内容的检索与来源跳转，图谱数据仍由桌面端保存 |
 | `desktop/app/inspiration-extractor.mjs`、`src/components/knowledge/InspirationCanvas.tsx`、`src/data/noteDispatchLogic.ts` | 多笔记提炼、手写或参考卡、连线方向、匹配标签和派发快照 |
 | `desktop/app/knowledge-source.mjs`、`scripts/runtime/system-assistance.mjs`、`src/components/knowledge/NoteSelectionPrompt.tsx` | 选段问答提示词、最小背景、独立会话、接续追问及回执校验 |
 | `src/components/knowledge/NotesPage.tsx`、`NoteAnswerBody.tsx`、`useNoteAnnotations.ts`、`noteClipboard.ts` | 回答跟随选区、富文本阅读、粘贴表格、复制原图 |

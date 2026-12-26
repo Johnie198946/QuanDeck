@@ -1,3 +1,4 @@
+import { ProjectRecordHeader } from '../projects/ProjectRecordHeader';
 import {projectGoal} from '../../data/projectGoal';
 import { WorkspaceMenuBody } from '../../../ui/workbench/MethodSuggestions';
 import { useEffect, useLayoutEffect, useMemo, useState } from "react";
@@ -90,7 +91,14 @@ function prioritizeTaskRuns(blocks: JournalBlock[], priority: (taskId: string) =
   return ordered;
 }
 
-export function Journal({projection, railControl, attention, running}:{attention: ProjectActivityEntry[]; running: ProjectActivityEntry[]; railControl?: React.ReactNode; projection:{closeouts:Map<string,TaskCloseout>;journal:ReturnType<typeof businessJournal>;closed:boolean;reviewOnly:boolean}}) {
+export function Journal({projection, attention, running, back, backLabel, onSchedule}:{
+  attention:ProjectActivityEntry[];
+  running:ProjectActivityEntry[];
+  projection:{closeouts:Map<string,TaskCloseout>;journal:ReturnType<typeof businessJournal>;closed:boolean;reviewOnly:boolean};
+  back:()=>void;
+  backLabel:string;
+  onSchedule:()=>void;
+}) {
   const {preferences,update} = usePreferences();
   const { snap, api, mergeFx, drag, setDrag, toast, locateTask, locatedTask, openProjectDirection } = useWorkdeck();
   // 关联成功后，源行在原位置留一个收起中的占位
@@ -119,7 +127,7 @@ export function Journal({projection, railControl, attention, running}:{attention
   const visibleBlocks=journal.blocks.filter(b=>{
     if(focused || filter==='all') return true;
     if(filter==='review') return b.kind==='task' && pendingEntries(closeouts.get(b.taskId))>0;
-    return b.kind!=='task' || closeouts.get(b.taskId)?.done===(filter==='done');
+    return b.kind==='task' && !!closeouts.get(b.taskId)?.done===(filter==='done');
   });
   const groupedDone = !focused && filter === 'all' ? visibleBlocks.filter(b => b.kind === 'task' && closeouts.get(b.taskId)?.done) : [];
   const completedIds = new Set(groupedDone.map(block => block.id));
@@ -145,26 +153,51 @@ export function Journal({projection, railControl, attention, running}:{attention
     setNewTaskId(taskId);
   };
   const newTask = () => window.dispatchEvent(new CustomEvent('quandeck:new-task'));
+  const title=closed?'任务回顾':reviewOnly?'任务验收':'项目任务';
+  const goal=projectGoal(snap.project).goal;
+  const summary=closed ? completeCount+' 项主任务已完成' : reviewOnly ? pendingCount+' 份候选成果可分别验收' : goal;
 
   return (
-    <AnnotationProvider><section className={'qd-journal'+(focused?' is-closeout':'')} aria-label="项目任务">
+    <AnnotationProvider><main className={'qd-journal qd-project-record'+(focused?' is-closeout':'')} aria-label="项目任务">
+      <ProjectRecordHeader title={title} project={snap.project.name} back={back} backLabel={backLabel}>
+        <button type="button" onClick={onSchedule} aria-label="查看日程" title="查看日程">
+          <Icon name="calendar" size={16}/><span>查看日程</span>
+        </button>
+        <details className="qd-project-options">
+          <summary aria-label="更多项目操作" title="更多项目操作"><Icon name="sliders" size={16}/></summary>
+          <WorkspaceMenuBody>
+            <button type="button" className="qd-link" onClick={()=>void openProjectDirection()}>项目方向</button>
+            <label className="qd-log-density">执行记录
+              <select aria-label="执行记录密度" value={preferences.logDensity} onChange={e=>update({logDensity:e.target.value as LogDensity})}>
+                <option value="brief">简略</option><option value="standard">标准</option><option value="detailed">详细</option>
+              </select>
+            </label>
+            <InlineEditable as="p" className="qd-summary" label="编辑项目笔记"
+              value={snap.journal.summary || '添加项目笔记'} onSave={summary=>api.updateJournal({summary})}/>
+          </WorkspaceMenuBody>
+        </details>
+        {total>0 && !addOpen && <button type="button" className="qr-primary-action" onClick={newTask}>
+          <Icon name="plus" size={15}/>新任务
+        </button>}
+      </ProjectRecordHeader>
       <div className="qd-journal-scroll">
         <div className="qd-journal-inner">
-          <header className="qd-project-heading">
-            {total > 0 && <div className="qd-progress-ring" style={{'--qd-completed': (completeCount / total * 100) + '%'} as React.CSSProperties}
-              role="img" aria-label={`主任务已完成 ${completeCount}/${total}`}><span>{completeCount}<small>/{total}</small></span></div>}
-            <div><p className="qd-project-eyebrow">{closed?'任务回顾':reviewOnly?'任务验收':'项目任务'}</p><h1 className="qd-page-title">{snap.project.name}</h1>{closed ? <p className="qd-journal-summary">{completeCount} 项主任务已完成</p> : pendingCount>0 ? (focused ? <p className="qd-journal-summary">{pendingCount} 份候选成果可分别验收</p> : <button type="button" className="qd-journal-review-filter" aria-pressed={filter==='review'} onClick={()=>setFilter(filter==='review'?'all':'review')}>{pendingCount} 份候选成果可分别验收<Icon name="arrow-right" size={14}/></button>) : projectGoal(snap.project).goal && <p className="qd-project-description">{projectGoal(snap.project).goal}</p>}{pendingCount > 0 && unfinished > 0 && <p className="qd-review-scope">项目中有 {unfinished} 项任务尚未交付完整候选</p>}</div>
-            <div className="qd-project-primary-actions">{railControl}<button type="button" className={'qd-btn qd-new-task '+(focused || pendingCount || attention.length ? 'ghost' : 'primary')} onClick={newTask}><Icon name="plus" size={16}/>新任务</button></div>
-          </header>
-          {!focused && total > 0 && <div className="qd-project-toolbar">
-            <nav aria-label="任务筛选">{([['all', '全部任务', total], ['active', '待推进', total - completeCount], ['done', '已完成', completeCount]] as const).map(([key, label, count]) => <button key={key} type="button" aria-pressed={filter === key} onClick={() => setFilter(key)}>{label}<span>{count}</span></button>)}</nav>
-            <details className="qd-project-options"><summary>更多</summary><WorkspaceMenuBody><button type="button" className="qd-link" onClick={() => void openProjectDirection()}>项目方向</button><label className="qd-log-density">执行记录<select aria-label="执行记录密度" value={preferences.logDensity} onChange={e=>update({logDensity:e.target.value as LogDensity})}><option value="brief">简略</option><option value="standard">标准</option><option value="detailed">详细</option></select></label><InlineEditable as="p" className="qd-summary" label="编辑项目笔记" value={snap.journal.summary || '添加项目笔记'} onSave={summary => api.updateJournal({summary})}/></WorkspaceMenuBody></details>
+          {summary && summary!==snap.project.name && <p className="qd-record-summary">{summary}</p>}
+          {!focused && total>0 && <div className="qd-record-toolbar">
+            <nav className="qd-header-controls" aria-label="任务筛选">
+              {([['all','全部任务',total], ['active','待推进',total-completeCount], ['done','已完成',completeCount]] as const)
+                .map(([key,label,count])=><button type="button" key={key} aria-pressed={filter===key}
+                  onClick={()=>setFilter(key)}>{label}<span>{count}</span></button>)}
+            </nav>
+            {pendingCount>0 && <button type="button" className="qd-journal-review-filter" aria-pressed={filter==='review'}
+              onClick={()=>setFilter(filter==='review'?'all':'review')}>{pendingCount} 份候选成果待验收<Icon name="arrow-right" size={14}/></button>}
           </div>}
+          {pendingCount>0 && unfinished>0 && <p className="qd-review-scope">还有 {unfinished} 项任务未交付完整候选</p>}
           {attention.length > 0 && <section className="qd-task-attention" aria-label="等你处理">
             <h2>等你处理</h2>
-            {attention.slice(0,3).map(entry => <ProjectActivityRow key={entry.id} entry={entry} compact/>)}
+            {attention.slice(0,3).map(entry => <ProjectActivityRow key={entry.id} entry={entry}/>)}
             {attention.length > 3 && <details><summary>另外 {attention.length - 3} 项</summary>
-              {attention.slice(3).map(entry => <ProjectActivityRow key={entry.id} entry={entry} compact/>)}
+              {attention.slice(3).map(entry => <ProjectActivityRow key={entry.id} entry={entry}/>)}
             </details>}
           </section>}
 
@@ -189,7 +222,7 @@ export function Journal({projection, railControl, attention, running}:{attention
             </details>}
             {visibleBlocks.length === 0 && (
               <div className="qd-empty">
-                {filter === 'done' ? '完成的任务会收在这里。' : '写下第一项任务'}
+                {filter === 'done' ? '还没有已完成的任务' : filter==='active' ? '没有待推进的任务' : '写下第一项任务'}
                 {!total && <button type="button" className="qd-link" onClick={() => void openProjectDirection()}>讨论项目方向</button>}
               </div>
             )}
@@ -205,6 +238,6 @@ export function Journal({projection, railControl, attention, running}:{attention
       <div className="qd-composer-wrap" style={total > 0 && !addOpen ? {display:"none"} : undefined}>
         <Composer onTaskCreated={onTaskCreated} />
       </div>
-    </section></AnnotationProvider>
+    </main></AnnotationProvider>
   );
 }

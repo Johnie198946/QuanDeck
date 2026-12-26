@@ -4,14 +4,11 @@ import { Icon } from '../../src/components/ui/Icon';
 import { collectionIcons, tagColors, type CollectionFolder, type CollectionTag, type ProjectCollectionIndex } from '../../src/data/projectCollectionIndex';
 import type { Snapshot } from '../../src/data/types';
 import { CollectionGlyph, FormatGlyph, formatsFor, iconNames } from './collectionPresentation';
-import {CollectionTextPreview} from './CollectionTextPreview';
 import { CollectionDialog } from './ProjectCollectionDialog';
-import { ProjectCollectionFileSample } from './ProjectCollectionFileSample';
-import { collectionFile, fileCollectionMaterial, fileFolderMaterials, materialMembership, saveCollectionEntry, type ProjectCollectionItem } from './projectSpaceCollectionData';
+import { fileCollectionMaterial, fileFolderMaterials, materialMembership, saveCollectionEntry, type ProjectCollectionItem } from './projectSpaceCollectionData';
 
-export const allMaterials='@all', unfiledMaterials='@unfiled';
+export const unfiledMaterials='@unfiled';
 type Project=Snapshot['project'];
-type FolderCard=CollectionFolder & {items:ProjectCollectionItem[];builtin?:boolean};
 export type OrganizerPanel =
   | {mode:'folder';entry?:CollectionFolder}
   | {mode:'tag';entry?:CollectionTag}
@@ -25,23 +22,15 @@ export function TagChip({tag}:{tag:CollectionTag}) {
   return <span className="qcf-tag" data-color={tag.color}><CollectionGlyph name={tag.icon} size={12}/>{tag.name}</span>;
 }
 
-export function CollectionFolderCard({folder,tags,projectId,onOpen,onEdit}:{folder:FolderCard;tags:CollectionTag[];projectId:string;onOpen:()=>void;onEdit?:()=>void}) {
-  const samples=folder.items.slice(0,3);
+export function CollectionFolderCard({folder,count,tags,onOpen,onEdit}:{
+  folder:Pick<CollectionFolder,'id'|'name'|'icon'>;count:number;tags:CollectionTag[];onOpen:()=>void;onEdit?:()=>void;
+}) {
   return <li className="qcf-folder" data-folder-id={folder.id}>
-    <div className="qcf-mosaic" data-count={samples.length} aria-hidden="true">
-      {samples.length?samples.map(item=>{
-        const file=item.files?.[0],format=formatsFor(item)[0];
-        return <div className="qcf-mosaic-tile" key={item.id}>
-          <div className="qcf-tile-heading"><FormatGlyph format={format}/><strong title={item.title}>{previewTitle(item.title)}</strong></div>
-          {file?<ProjectCollectionFileSample source={collectionFile(projectId,item,file)}/>:<CollectionTextPreview text={item.text} quote={!!item.quoteId} title={item.title} sample/>}
-        </div>;
-      }):<CollectionGlyph name={folder.icon} size={32}/>}
-    </div>
-    <div className="qcf-folder-copy">
-      <button type="button" className="qcf-folder-open" onClick={onOpen} aria-label={'打开收藏夹 '+folder.name}>
-        <CollectionGlyph name={folder.icon} size={18}/><strong title={folder.name}>{previewTitle(folder.name)}</strong></button>
-      <div className="qcf-folder-meta"><span>{folder.items.length} 份资料</span>{tags.slice(0,2).map(tag=><TagChip key={tag.id} tag={tag}/>)}{tags.length>2 && <small>+{tags.length-2}</small>}</div>
-    </div>
+    <button type="button" className="qcf-folder-open" onClick={onOpen} aria-label={'打开收藏夹 '+folder.name}
+      title={[folder.name,...tags.map(tag=>tag.name)].join(' · ')}>
+      <CollectionGlyph name={folder.icon} size={18}/><strong>{previewTitle(folder.name)}</strong>
+      <span>{count}</span>
+    </button>
     {onEdit && <button type="button" className="qcf-folder-edit" aria-label={'编辑收藏夹 '+folder.name} title="编辑收藏夹" onClick={onEdit}><Icon name="pencil" size={14}/></button>}
   </li>;
 }
@@ -90,12 +79,14 @@ function MembershipDialog({panel,project,index,items,onClose}:{panel:Extract<Org
   }
   const choices=panel.mode==='file'?index.folders.map(folder=>({id:folder.id,name:folder.name,icon:<CollectionGlyph name={folder.icon} size={16}/>})):
     items.map(item=>({id:item.id,name:item.title,icon:<FormatGlyph format={formatsFor(item)[0]}/>}));
+  const matches=choices.filter(row=>row.name.toLocaleLowerCase().includes(query.trim().toLocaleLowerCase()));
   return <CollectionDialog title={panel.mode==='file'?'整理资料':'管理夹内资料'} onClose={onClose} busy={busy}>
     <form className="qsc-form" onSubmit={submit}>
       {panel.mode==='items' && <input type="search" aria-label="搜索可归档的资料" placeholder="搜索项目资料" value={query} onChange={event=>setQuery(event.target.value)}/>}
       {panel.mode==='file' && <h4>收藏夹</h4>}
-      <div className="qcf-choice-list">{choices.filter(row=>row.name.toLocaleLowerCase().includes(query.trim().toLocaleLowerCase())).map(row=><label key={row.id}>
+      <div className="qcf-choice-list">{matches.map(row=><label key={row.id}>
         <input type="checkbox" aria-label={row.name} checked={folders.includes(row.id)} disabled={busy} onChange={()=>setFolders(toggle(folders,row.id))}/>{row.icon}<span>{row.name}</span></label>)}
+        {!!choices.length&&!matches.length&&<small role="status">没有匹配的资料</small>}
         {!choices.length && <small>还没有{panel.mode==='file'?'收藏夹，可在资料收藏页新建。':'项目资料。'}</small>}</div>
       {panel.mode==='file' && index.tags.length>0 && <div><h4>标签</h4><div className="qcf-checks">{index.tags.map(tag=><button type="button" key={tag.id} aria-pressed={tags.includes(tag.id)} onClick={()=>setTags(toggle(tags,tag.id))}><TagChip tag={tag}/></button>)}</div></div>}
       {error && <p role="alert">{error}</p>}<footer className="qsc-form-actions"><span>{panel.mode==='file'?panel.item.title:panel.folder.name}</span><button className="qsc-primary" disabled={busy}>保存归属</button></footer>

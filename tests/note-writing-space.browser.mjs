@@ -37,7 +37,7 @@ try {
     await page.reload();
     await notes.click();
     await page.getByRole('button',{name:title,exact:true}).click();
-    await page.getByRole('tab',{name:'工作',exact:true}).click();
+    await page.getByRole('tab',{name:'批注与任务',exact:true}).click();
   };
   await open();
   const editor=page.getByRole('textbox',{name:'笔记正文'});

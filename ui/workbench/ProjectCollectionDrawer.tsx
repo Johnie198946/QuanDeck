@@ -48,11 +48,11 @@ export function ProjectCollectionDrawer({snapshot,entry,onClose,onRemove,initial
           {onRemove && <button type="button" aria-label="移除此收藏" title="移除此收藏"
             onClick={()=>{setError('');setRemoving(true);}}><Icon name="trash" size={16}/></button>}
         </div>
-        <div className="qpa-collection-title">
-          <h2 id={id}>{entry?.title ?? snapshot.project.name}</h2>
-          <p><Icon name="folder" size={13}/>{entry && entry.title!==snapshot.project.name ? snapshot.project.name : '项目收藏'}
+        <div className="qpa-collection-title" data-library={!entry||undefined}>
+          <h2 id={id}>{entry?.title ?? '项目收藏'}</h2>
+          {entry && <p><Icon name="folder" size={13}/>{snapshot.project.name}
             {entry && Number.isFinite(Date.parse(entry.at)) && <time dateTime={entry.at}>{new Date(entry.at).toLocaleDateString('zh-CN',{month:'short',day:'numeric',timeZone:snapshot.project.timeZone})}</time>}
-          </p>
+          </p>}
         </div>
       </div>
       <ProjectChoices snapshot={snapshot} library={library}/>
@@ -80,7 +80,7 @@ export function ProjectCollectionDrawer({snapshot,entry,onClose,onRemove,initial
             {openChat===row.id&&<div>{question && <blockquote>{question}</blockquote>}<CollectionTextPreview text={row.text} title={row.title}/></div>}</article>;
         }):<p>还没有收藏的对话。</p>}</section>:tab==='calendar'?<CollectionCalendar snapshot={snapshot} initialAt={entry?.at}/>:
         entry?<article className="qpa-collection-content"><CollectionTextPreview text={entry.text} title={entry.title}/></article>:
-        <div className="qcl-drawer-collection"><ProjectSpaceCollection snapshot={snapshot}/></div>}
+        <div className="qcl-drawer-collection"><ProjectSpaceCollection snapshot={snapshot} embedded/></div>}
     </div></>}
   </section>;
 }

@@ -1,0 +1,14 @@
+.qd-back-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  color: var(--qr-copy, currentColor);
+  cursor: pointer;
+  -webkit-app-region: no-drag;
+}
+.qd-back-button:hover { background: var(--qr-hover); color: var(--qr-ink); }
+.qd-back-button:focus-visible { outline: 2px solid var(--qr-info); outline-offset: 1px; }

@@ -155,13 +155,5 @@
 
 .qspace-recent {padding:0;margin:0;list-style:none;}
 .qspace-recent li {border-bottom:1px solid var(--qr-line);}
-.qspace-recent button {display:flex;align-items:center;gap:10px;width:100%;text-align:left;border:0;background:transparent;padding:13px 0;color:inherit;font-size:13px;}
-.qspace-recent button span {flex:1;overflow-wrap:anywhere;}
-.qspace-recent svg {flex:none;color:#666a62;}
-.qspace-recent button {gap:11px;align-items:flex-start;padding-block:11px;}
-.qspace-recent button .qspace-recent-icon {display:grid;place-items:center;flex:0 0 34px;height:34px;border-radius:8px;background:#f1f2f3;}
-.qspace-recent-copy {display:grid;gap:3px;min-width:0;}
-.qspace-recent-copy strong {font-weight:650;font-size:14px;line-height:1.4;}
-.qspace-recent button:hover strong {text-decoration:underline;}
-.qspace-recent-copy small {display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:3;overflow:hidden;line-height:1.45;font-size:12px;color:var(--qs-muted,#626770);}
-.qspace-recent button>svg {align-self:center;}
+.qspace-recent .qsc-row {padding-inline:0}
+.qspace-recent-section .qspace-section-heading {margin-bottom:6px}

@@ -2,7 +2,7 @@ import "./press-motion.css";
 
 /** Transient feedback only. Native controls keep their own activation, focus and pointer capture. */
 const overlayLabels =
-  ".qd-profile-photo-actions label,label.qd-color-custom,label.qd-dataset-import";
+  ".qd-profile-photo-actions label,label.qd-dataset-import";
 const actions = [
   "button",
   "input:is([type=button],[type=submit],[type=reset],[type=image],[type=file])",

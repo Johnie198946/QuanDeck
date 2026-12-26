@@ -3,12 +3,12 @@
 
 | 路径（src/ 下） | 审查方向 |
 |---|---|
-| App.tsx、components/layout/TopBar.tsx | 导航与共享搜索 |
+| App.tsx、components/layout/ProductNavigation.tsx、components/knowledge/KnowledgePages.tsx | 导航与共享搜索 |
 | components/homepage/HomeSchedule.tsx、components/homepage/HomeBoard.tsx | 首页的日程与任务看板 |
 | components/journal/Journal.tsx、Composer.tsx | 自由记录与选词扩写 |
 | components/workspace/Workspace.tsx | 任务工作区与甘特 |
 | components/projects/ProjectDialog.tsx | 三步创建 |
-| components/deck/AgentTargets.tsx、ExecutionRail.tsx | Dock、跟踪 |
+| components/deck/ProductExecution.tsx、ProjectActivityRow.tsx | 任务分派、跟踪与待办回复 |
 | components/results/ResultsBoard.tsx | 按任务成果 |
 | components/settings/SettingsPage.tsx | 四类设置、保留连接机制 |
 | data/ideaEngine.ts、projectMemory.ts、projectMemoryNotes.ts | 图谱、台账、记忆 |

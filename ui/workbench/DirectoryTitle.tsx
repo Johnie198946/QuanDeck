@@ -1,4 +1,5 @@
 import type { ReactNode } from 'react';
+import { BackButton, type BackAction } from '../../src/components/ui/BackButton';
 import { Icon, type IconName } from '../../src/components/ui/Icon';
 import './directory-title.css';
 
@@ -10,9 +11,10 @@ export function DirectoryTitle({ icon, children, id, tabIndex }: {
   </h1>;
 }
 
-export function DirectoryHeader({title,icon,id,children,center}:{title:string;icon:IconName;id?:string;children:ReactNode;center?:ReactNode}) {
+export function DirectoryHeader({title,icon,id,children,center,back}:{title:string;icon:IconName;id?:string;children:ReactNode;center?:ReactNode;back?:BackAction}) {
+  const heading = <DirectoryTitle icon={icon} id={id} tabIndex={-1}>{title}</DirectoryTitle>;
   return <header className="qd-directory-toolbar qd-directory-header qd-centered-header">
-    <DirectoryTitle icon={icon} id={id} tabIndex={-1}>{title}</DirectoryTitle>
+    {back ? <div className="qd-directory-start"><BackButton {...back}/>{heading}</div> : heading}
     {center && <div className="qd-header-center">{center}</div>}
     <div className="qd-directory-actions qd-header-end">{children}</div>
   </header>;

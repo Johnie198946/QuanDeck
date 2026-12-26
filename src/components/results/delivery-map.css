@@ -6,7 +6,6 @@
 .qd-map-counts div { display: flex; flex-direction: column-reverse; gap: 7px; }
 .qd-map-counts dt { font-size: 11px; color: var(--qd-muted); }
 .qd-map-counts dd { font-size: 25px; line-height: 1; font-variant-numeric: tabular-nums; color: var(--qd-body); }
-.qd-map-direction-button { display: inline-flex; align-items: center; gap: 12px; background: var(--qd-brand); color: #fff; padding: 12px 18px; border-radius: 5px; margin: 0 0 28px; font-size: 13px; }
 .qd-map-layout { display: grid; grid-template-columns: 256px minmax(0, 1fr); align-items: start; gap: var(--qd-section-gap, 20px); border-top: 1px solid var(--qd-line); }
 .qd-map-index { position: sticky; top: 0; max-height: calc(100vh - 180px); overflow-y: auto; min-width: 0; margin-top: 16px; padding: 16px 12px; border-radius: var(--qd-r); background: var(--qd-inset); scrollbar-width: thin; }
 .qd-map-index h3 { display: flex; align-items: center; gap: 8px; font-size: 11px; font-weight: 650; color: var(--qd-body); margin: 0 8px 10px; }
@@ -54,9 +53,7 @@
 .qd-map-reader .qd-delivery-document.has-visual-document { max-width: none; }
 .qd-delivery-map :is(button, a, summary, select):focus-visible { outline: 2px solid var(--qd-brand); outline-offset: 3px; }
 .qd-map-reader:focus-visible { outline: 2px solid var(--qd-brand); outline-offset: 6px; }
-.qd-map-page .qd-gallery-inner { max-width: 1480px; padding: var(--qd-page-gutter, 32px) var(--qd-page-gutter, 32px) 56px; }
-.qd-map-page .qd-gallery-head { margin-bottom: 0; }.qd-map-page .qd-gallery-head h1 { margin-top: 7px; }
-.qd-map-page .qd-results-sections { margin: 20px 0 0; }
+.qd-map-page .qd-gallery-inner { margin: 0 auto; max-width: 1480px; padding: var(--qd-page-gutter, 32px) var(--qd-page-gutter, 32px) 56px; }
 .qd-map-task-content { max-width: 1840px; margin: auto; padding: 0 clamp(20px, 4vw, 64px) 56px; }
 .qd-map-history-header { display: flex; align-items: center; flex-wrap: wrap; gap: 12px; padding: 24px 0; color: var(--qd-muted); font-size: 12px; }
 .qd-map-history-header h2 { font-size: 18px; color: var(--qd-text); font-weight: 550; }
@@ -78,7 +75,6 @@
   .qd-map-reader-context { gap: 12px; align-items: flex-start; }.qd-map-reader-context strong { font-size: 17px; }
   .qd-map-state { white-space: normal; max-width: 72px; }.qd-map-empty-slot { min-height: 280px; padding: 28px 20px; }
   .qd-map-reader .qd-delivery-actions { gap: 8px 16px; }.qd-map-reader .qd-delivery-head h2 { font-size: 22px; }
-  .qd-map-page .qd-gallery-head { flex-wrap: wrap; gap: 12px; }.qd-map-page .qd-gallery-head h1 { font-size: 25px; }
 }
 @media (max-width: 380px) { .qd-map-index > ol, .qd-map-history ol { grid-template-columns: 1fr; }.qd-map-index li > button { align-items: center; }.qd-map-chapter-title { display: flex; flex: 1; align-items: baseline; gap: 8px; justify-content: space-between; }.qd-map-chapter-title small { flex: none; margin: 0; font-size: 10px; } }
 @media (prefers-reduced-motion: reduce) { .qd-delivery-map *, .qd-map-page * { scroll-behavior: auto; transition: none; animation: none; } }
@@ -102,7 +98,6 @@ p.qd-receipt-acceptance { color: var(--qd-muted); font-size: 13px; overflow-wrap
 .qd-delivery-review input { flex: none; margin-top: 5px; accent-color: var(--qd-brand); }
 .qd-delivery-review .qd-delivery-review-note { display: grid; gap: 6px; margin-top: 18px; }
 .qd-delivery-review textarea { width: 100%; min-width: 0; padding: 10px 12px; border: 1px solid var(--qd-line); border-radius: 6px; background: var(--qd-bg); color: var(--qd-text); resize: vertical; }
-.qd-delivery-review-actions { display: flex; align-items: center; flex-wrap: wrap; gap: 10px; }
 
 /* The map has two quiet action groups; editing is intentionally off the reading canvas. */
 .qd-map-toolbar { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 14px 28px; padding: 0 0 24px; }

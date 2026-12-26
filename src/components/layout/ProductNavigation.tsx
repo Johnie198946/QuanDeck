@@ -1,6 +1,6 @@
 import {WorkspaceDrawer,type DeskActions} from '../../../ui/workbench/WorkspaceDrawer';
 import {ObsidianLogo} from '../ui/ObsidianLogo';
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import { settingsSections } from '../../data/chat/catalog';
 import { usePreferences } from '../../state/preferences';
 import { QuanDeckLogo } from '../brand/QuanDeckLogo';
@@ -74,44 +74,4 @@ export function ProductNavigation({ actions, page, onOpenTask, onNavigate, onSet
       </div>}
     </div>
   </aside>;
-}
-
-export function TopBar({ page, onSearch, onMonitor, attentionCount, children }: {
-  page: MainPage;
-  onSearch: (query: string) => void;
-  onMonitor: () => void;
-  attentionCount: number;
-  children?: React.ReactNode;
-}) {
-  const current = navigation.find(item => item.page === page)!;
-  const modifier = /Mac|iPhone|iPad/.test(navigator.platform) ? '⌘' : 'Ctrl';
-  const [query, setQuery] = useState('');
-  useEffect(() => {
-    const shortcut = (event: KeyboardEvent) => {
-      if (!(event.metaKey || event.ctrlKey) || event.key.toLowerCase() !== 'k') return;
-      event.preventDefault();
-      onSearch('');
-    };
-    window.addEventListener('keydown', shortcut);
-    return () => window.removeEventListener('keydown', shortcut);
-  }, [onSearch]);
-  return <header className="qd-product-top">
-    <div className="qd-product-top-context">
-      {page === 'notes' ? <h1>帮你记</h1> : <><Icon name={current.icon} size={15} /><span>{current.label}</span></>}
-      {children && <><Icon name="chevron-right" size={13} /><strong>{children}</strong></>}
-    </div>
-    {page !== 'search' && <form role="search" className="qd-product-quick-search" onSubmit={event => {
-      event.preventDefault();
-      onSearch(query.trim());
-      setQuery('');
-    }}>
-      <Icon name="search" size={16} />
-      <input aria-label="全局搜索" placeholder="搜索项目、任务、知识…" type="search" value={query} maxLength={200} onChange={event => setQuery(event.target.value)} />
-      {query.trim() ? <button type="submit" aria-label="搜索"><Icon name="arrow-right" size={16} /></button>
-        : <kbd aria-hidden="true">{modifier} K</kbd>}
-    </form>}
-    <button className="qd-product-bell" type="button" onClick={onMonitor} aria-label={'任务提醒，' + attentionCount + ' 项需要处理'} title="查看任务提醒">
-      <Icon name="bell" size={21} />{attentionCount > 0 && <span aria-hidden="true">{attentionCount}</span>}
-    </button>
-  </header>;
 }

@@ -2,11 +2,8 @@ import { LoadingState } from '../../src/components/ui/LoadingState';
 import {useSurfaceChange} from '../../src/components/ui/surfaceMotion';
 import {Activity,useEffect,useMemo,useRef,useState,type ReactNode} from 'react';
 import {ProjectMemoryButton} from '../../src/components/projects/ProjectMemoryDialog';
-import {previewTitle} from './previewText';
-import {FormatGlyph,formatsFor,materialFormat} from './collectionPresentation';
 import {cachedMaterialInsight} from '../../src/data/materialInsight';
-import {resultExcerpt} from '../../src/data/resultExcerpt';
-import {CollectionPreviewHeader,type CollectionPreviewMode} from './CollectionPreviewHeader';
+import {CollectionRow} from './CollectionPreviewHeader';
 import {ProjectLibrary} from './ProjectLibrary';
 import {projectWriting} from '../../src/data/projections/projectWriting';
 import {ProjectSubprojects} from './ProjectSubprojects';
@@ -26,7 +23,7 @@ import {TripPlanner} from './TripPlanner';
 import type {TripView} from './TripHeader';
 import {projectTripSummary,workspaceNoteTemplate} from './projectSpaceGuideData';
 import {ProjectSpaceGuide} from './ProjectSpaceGuide';
-import {ProjectSpaceCollection,type OpenCollectionNote} from './ProjectSpaceCollection';
+import {ProjectSpaceCollection,type CollectionNavigation,type OpenCollectionNote} from './ProjectSpaceCollection';
 import {collectionTripSource,isTripMaterial,getProjectSpaceCollection} from './projectSpaceCollectionData';
 import {ProjectSpaceMilestones} from './ProjectSpaceMilestones';
 import {HomeProjects,useTaskBoardData} from '../../src/components/homepage/HomeProjects';
@@ -43,7 +40,7 @@ const views=[
 ] as const satisfies ReadonlyArray<{id:string;label:string;icon:IconName}>;
 
 type View=typeof views[number]['id'];
-type ProjectLocation={view:View;itemId?:string;tripDestination?:string;tripView?:TripView;preview?:CollectionPreviewMode};
+type ProjectLocation={view:View;itemId?:string;tripDestination?:string;tripView?:TripView};
 type Props={
   snapshot:Snapshot;
   initialSubproject?:string;
@@ -66,6 +63,7 @@ export function ProjectSpace({snapshot,requested,initialSubproject,reminders,onH
     if(requested){setLocation(requested);setFocus(false);}
     else if(initialSubproject!==undefined){setLocation({view:'overview'});setFocus(false);}
   },[initialSubproject,requested]);
+  const collection=useRef<CollectionNavigation>(null);
   const history=useRef<{location:ProjectLocation;top:number;trigger:Element|null}[]>([]);
   const [backRevision,setBackRevision]=useState(0);
   const [mapButtonHost,setMapButtonHost]=useState<HTMLDivElement|null>(null);
@@ -109,10 +107,10 @@ export function ProjectSpace({snapshot,requested,initialSubproject,reminders,onH
   function remember(){
     history.current.push({location,top:container.current?.scrollTop??0,trigger:document.activeElement});
   }
-  function choose(next:View,itemId?:string,tripDestination?:string,preview?:CollectionPreviewMode){
+  function choose(next:View,itemId?:string,tripDestination?:string){
     if(next===view&&!itemId&&!tripDestination)return;
     remember();setFocus(false);selectTask(undefined);
-    setLocation({view:next,itemId,tripDestination,preview});
+    setLocation({view:next,itemId,tripDestination});
     container.current?.scrollTo({top:0});
   }
   function chooseTripView(next:TripView,current:TripView){
@@ -123,6 +121,7 @@ export function ProjectSpace({snapshot,requested,initialSubproject,reminders,onH
   }
   function back(){
     if(focus){leaveFocus();return;}
+    if(view==='collection' && collection.current?.back())return;
     const previous=history.current.pop();
     if(!previous){onBack();return;}
     selectTask(undefined);
@@ -187,27 +186,19 @@ export function ProjectSpace({snapshot,requested,initialSubproject,reminders,onH
               if(branch)openTask(branch.taskId,branch.itemId);
             }}/>}
             {all&&!!items.length&&<section className="qspace-recent-section">
-              <CollectionPreviewHeader section title="最近收藏" onPreview={mode=>choose('collection',undefined,undefined,mode)}>
-                <button className="qsc-header-action" type="button" onClick={()=>choose('collection',undefined,undefined,'cards')}>查看全部</button>
-              </CollectionPreviewHeader>
-              <ul className="qspace-recent">{
-                items.slice(0,3).map(item=>{
-                  const insight=cachedMaterialInsight(library,project.id,item);
-                  const excerpt=insight?.points[0]?.text || resultExcerpt(item.text,150) || [materialFormat(item),item.noteTitle].filter(Boolean).join(' · ');
-                  return <li key={item.id}>
-                    <button type="button" onClick={()=>choose('collection',item.id,undefined,'notes')} aria-label={item.title}>
-                      <span className="qspace-recent-icon"><FormatGlyph format={formatsFor(item)[0]}/></span>
-                      <span className="qspace-recent-copy"><strong title={item.title}>{item.flight?item.title:previewTitle(item.title)}</strong>{excerpt && <small>{excerpt}</small>}</span>
-                      <Icon name="chevron-right" size={14}/>
-                    </button>
-                  </li>;
-                })
-              }</ul>
+              <header className="qspace-section-heading">
+                <h2>最近收藏</h2>
+                <button type="button" onClick={()=>choose('collection')}>查看全部<Icon name="chevron-right" size={14}/></button>
+              </header>
+              <ul className="qspace-recent">{items.slice(0,3).map(item=>
+                <li key={item.id}><CollectionRow item={item} insight={cachedMaterialInsight(library,project.id,item)?.points[0]?.text}
+                  onOpen={()=>choose('collection',item.id)}/></li>
+              )}</ul>
             </section>}
           </div>}
           </ProjectSubprojects>
         </>}
-        {view==='collection'&&<ProjectSpaceCollection snapshot={snapshot} initialItemId={itemId} initialMode={location.preview} title="资料收藏" onOpenNote={onOpenNote} onOpenTask={openTask}
+        {view==='collection'&&<ProjectSpaceCollection snapshot={snapshot} initialItemId={itemId} navigation={collection} title="全部资料" travel={trip} onOpenNote={onOpenNote} onOpenTask={openTask}
           onOpenTrip={destination=>choose('guide',undefined,destination)}/>}
         {error&&view==='guide'&&<p role="alert">{error}</p>}
         {!ready&&view==='guide'&&!error&&<LoadingState size="page">正在打开成果笔记</LoadingState>}

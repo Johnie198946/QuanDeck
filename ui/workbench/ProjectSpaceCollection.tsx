@@ -8,10 +8,11 @@ import {ProjectChoices} from '../../src/components/projects/ProjectChoices';
 import {collectionCopy} from '../../src/data/collectionCopy';
 import inn from '../../src/assets/route-landmarks/machiya-inn.webp';
 import {CollectionReading} from './CollectionReading';
-import {previewTitle} from './previewText';
-import { useMemo, useRef, useState, type FormEvent } from 'react';
-import { CollectionFolderCard, CollectionOrganizer, TagChip, allMaterials, unfiledMaterials, type OrganizerPanel } from './ProjectCollectionOrganizer';
-import type { CollectionFolder } from '../../src/data/projectCollectionIndex';
+import {useSurfaceChange} from '../../src/components/ui/surfaceMotion';
+import {cachedMaterialInsight} from '../../src/data/materialInsight';
+import { useImperativeHandle, useLayoutEffect, useMemo, useRef, useState, type FormEvent, type Ref } from 'react';
+import { CollectionFolderCard, CollectionOrganizer, TagChip, unfiledMaterials, type OrganizerPanel } from './ProjectCollectionOrganizer';
+import type { CollectionFolder, CollectionTag } from '../../src/data/projectCollectionIndex';
 import {CollectionTripDialog} from './CollectionTripDialog';
 import {readTripPlan} from './tripPlanStore';
 import { CollectionDialog } from './ProjectCollectionDialog';
@@ -20,8 +21,8 @@ import { useKnowledgeLibrary } from '../../src/components/knowledge/useKnowledge
 import {SavedDirectionsMap} from './TaskResultRouteMap';
 import {FlightItineraryCard} from './CheckFlight';
 import {CollectionTextPreview} from './CollectionTextPreview';
-import {CollectionPreviewHeader, type CollectionPreviewMode} from './CollectionPreviewHeader';
-import { CollectionAddMenu } from './CollectionMenus';
+import {CollectionPreviewHeader, CollectionRow, type CollectionPreviewMode} from './CollectionPreviewHeader';
+import { CollectionAddMenu, CollectionMenu } from './CollectionMenus';
 import {collectionPlace} from './collectionPlace';
 import {draftLabels,formatDraft,type DraftKind} from './collectionText';
 import {ConfirmDialog} from '../../src/components/ui/ConfirmDialog';
@@ -78,10 +79,12 @@ interface ReaderProps {
   onOpenNote?:OpenCollectionNote;
   onOpenTask?:(taskId:string,itemId?:string)=>void;
   onRemove:()=>void;
+  onOrganize?:()=>void;
+  tags:CollectionTag[];
   onBack:()=>void;
 }
 
-function CollectionReader({related,choose,item,snapshot,library,onOpenNote,onOpenTask,onBack,onRemove}:ReaderProps) {
+function CollectionReader({related,choose,item,snapshot,library,onOpenNote,onOpenTask,onBack,onRemove,onOrganize,tags}:ReaderProps) {
   const [fileIndex,setFileIndex]=useState(0),[downloadError,setDownloadError]=useState('');
   const files=item.files??[], activeFile=files[fileIndex];
   const data=activeFile?collectionFile(snapshot.project.id,item,activeFile):undefined;
@@ -106,15 +109,20 @@ function CollectionReader({related,choose,item,snapshot,library,onOpenNote,onOpe
     <header className="qsc-reader-head" data-stays={copy.stays || undefined}>
       {copy.stays && <img src={inn} alt="" className="qcr-inn"/>}
       <button type="button" className="qsc-reader-back" onClick={onBack}><Icon name="chevron-left" size={14}/>资料列表</button>
-      <div className="qsc-reader-byline"><span>{copy.stays?<><CollectionGlyph name="bed" size={15}/>住宿</>:<><FormatGlyph format={formatsFor(item)[0]}/>{materialFormat(item)}</>}</span>{date && <time dateTime={item.at}>{date}</time>}</div>
-      <h3>{copy.title}</h3>
-      <div className="qsc-attribution">
+      <div className="qsc-reader-byline"><span>{copy.stays?<><CollectionGlyph name="bed" size={15}/>住宿</>:<><FormatGlyph format={formatsFor(item)[0]}/>{materialFormat(item)}</>}</span>{date && <time dateTime={item.at}>{date}</time>}
         {item.noteId && item.source==='note' && onOpenNote?<button type="button" onClick={openSource} title="打开来源笔记"><Icon name="pencil" size={14}/>{item.noteTitle || '来源笔记'}<Icon name="external" size={12}/></button>
           : item.taskId && onOpenTask ? <button type="button" onClick={()=>onOpenTask(item.taskId!,item.itemId)}><Icon name="check-square" size={14}/>{snapshot.tasks[item.taskId]?.title || '来源任务'}<Icon name="external" size={12}/></button>
           : <span>{item.flight?'任务收藏':collectionSourceLabels[item.source]}</span>}
+        {tags.map(tag=><TagChip tag={tag} key={tag.id}/>)}
+        {(onOrganize||!item.flight) && <CollectionMenu label="资料操作" trigger={<Icon name="sliders" size={16}/>}>{close=><>
+          {onOrganize && <button type="button" onClick={()=>{close();onOrganize();}}><Icon name="folder" size={15}/>整理资料</button>}
+          {!item.flight && <button type="button" className="qsc-remove-item" onClick={()=>{close();onRemove();}}><Icon name="trash" size={15}/>移出项目收藏</button>}
+        </>}</CollectionMenu>}
+      </div>
+      <h3>{copy.title}</h3>
+      <div className="qsc-attribution">
         <ProjectMaterialActions snapshot={snapshot} items={[item]} onTask={onOpenTask}/>
         {onOpenNote&&!item.flight&&<ReferenceInTrip snapshot={snapshot} library={library} items={[item]} open={onOpenNote} fileId={activeFile?.id}/>}
-        {!item.flight && <button type="button" className="qsc-remove-item" onClick={onRemove} aria-label="移出项目收藏" title="移出项目收藏"><Icon name="trash" size={14}/></button>}
       </div>
     </header>
     <div className="qsc-reading-body" hidden={copy.summary===''}>
@@ -128,7 +136,7 @@ function CollectionReader({related,choose,item,snapshot,library,onOpenNote,onOpe
         <MaterialFileBody key={data.file.id} source={data}/>
         {downloadError && <p role="alert">{downloadError}</p>}
       </section>}
-      {!body && !href && !files.length && <p className="qsc-muted">这份资料只有标题。</p>}
+      {!body && !href && !files.length && !item.flight && <p className="qsc-muted">这份资料只有标题。</p>}
     </div>
     <details className="qcr-insights"><summary>整理与引用</summary><ProjectMaterialInsights item={item} snapshot={snapshot} library={library} onOpenNote={onOpenNote} onOpenTask={onOpenTask}/></details>
   </article>;
@@ -204,22 +212,56 @@ function NewCollectionRecord({snapshot,mode,folder,onClose,onSaved,initialFiles}
   </CollectionDialog>;
 }
 
+function CollectionCard({item,projectId,library,tags,open}:{
+  item:ProjectCollectionItem;projectId:string;library:KnowledgeLibrary;tags:CollectionTag[];open:()=>void;
+}) {
+  const file=item.files?.[0],copy=collectionCopy(item);
+  const format=copy.stays?'住宿':materialFormat(item);
+  const link=!file && !collectionPlace(item.text) && singleLink(item);
+  const notes=link && item.text.trim().split('\n').slice(1).join(' ').trim();
+  return <>
+    <button type="button" className="qsc-item" onClick={open} aria-label={copy.title}>
+      <span className="qsc-card-meta">
+        <span data-format={format}>{copy.stays?<CollectionGlyph name="bed" size={15}/>:<FormatGlyph format={formatsFor(item)[0]}/>}{format}</span>
+        <time dateTime={item.at}>{formatDate(item.at)}</time>
+      </span>
+      <strong title={copy.title}>{copy.title}</strong>
+    </button>
+    {item.flight?<FlightItineraryCard fields={item.flight}/>:
+      file?<ProjectCollectionFileSample source={collectionFile(projectId,item,file)}/>:
+      link?<span className="qsc-sample-prose">{notes || (copy.title!==new URL(link).hostname ? new URL(link).hostname : link)}</span>:
+      copy.summary!==undefined ? copy.summary && <span className="qsc-sample-prose">{copy.summary}</span>:
+      <CollectionTextPreview text={item.text} title={item.title} quote={!!item.quoteId} sample/>}
+    <div className="qsc-card-foot">
+      {item.source!=='project' && <span>{item.flight?'任务收藏':collectionSourceLabels[item.source]}</span>}
+      <ProjectMaterialInsightLabel item={item} library={library} projectId={projectId}/>
+      {tags.slice(0,2).map(tag=><TagChip key={tag.id} tag={tag}/>)}{tags.length>2&&<span>+{tags.length-2}</span>}
+    </div>
+  </>;
+}
+
+export type CollectionNavigation = {back:()=>boolean};
+
 interface Props {
   snapshot:Snapshot;
   initialItemId?:string;
-  initialMode?:CollectionPreviewMode;
+  navigation?:Ref<CollectionNavigation>;
   title?:string;
+  embedded?:boolean;
+  travel?:boolean;
   onOpenTrip?:(destination:string)=>void;
   onOpenNote?:OpenCollectionNote;
   onOpenTask?:(taskId:string,itemId?:string)=>void;
 }
 
-export function ProjectSpaceCollection({snapshot,initialItemId,initialMode,title,onOpenNote,onOpenTask,onOpenTrip}:Props) {
+export function ProjectSpaceCollection({snapshot,initialItemId,navigation,title,embedded,travel,onOpenNote,onOpenTask,onOpenTrip}:Props) {
   const {library,ready,error}=useKnowledgeLibrary();
   const items=useMemo(()=>getProjectSpaceCollection(library,snapshot.project.id,snapshot),[library,snapshot]);
   const index=useMemo(()=>projectCollectionIndex(library,snapshot.project.id),[library,snapshot.project.id]);
-  const [folderId,setFolderId]=useState<string|undefined>(initialItemId || initialMode==='notes'?allMaterials:undefined);
+  const [folderId,setFolderId]=useState<string>();
   const folder=index.folders.find(row=>row.id===folderId);
+  const [mode,setMode]=useState<CollectionPreviewMode>(initialItemId?'notes':'cards');
+  const [query,setQuery]=useState(''),[expandedFolders,expandFolders]=useState(false);
   const [creating,setCreating]=useState<{kind:DraftKind;files?:File[]}>(),[selected,setSelected]=useState(initialItemId),[panel,setPanel]=useState<OrganizerPanel>();
   const [reading,setReading]=useState(!!initialItemId),[limit,setLimit]=useState(30),[message,setMessage]=useState('');
   const [removal,setRemoval]=useState<{kind:'item';item:ProjectCollectionItem}|{kind:'folder';folder:CollectionFolder}>();
@@ -228,87 +270,174 @@ export function ProjectSpaceCollection({snapshot,initialItemId,initialMode,title
   const [uploaded,remember]=useState<string[]>([]);
   const batch=items.filter(item=>uploaded.includes(item.id));
   const section=useRef<HTMLElement>(null);
-  const assigned=useMemo(()=>new Set(index.folders.flatMap(folder=>folder.itemIds)),[index]);
-  const itemTags=(id:string)=>index.tags.filter(tag=>index.itemTags[id]?.includes(tag.id));
-  const unfiled=items.filter(item=>!assigned.has(item.id));
-  const visible=folder ? items.filter(item=>folder.itemIds.includes(item.id))
-    : folderId===unfiledMaterials ? unfiled : items;
+  const previousMode=useRef<CollectionPreviewMode|undefined>(undefined);
+  const root=useRef({query:'',limit:30});
+  const cards=mode==='cards',unfiled=folderId===unfiledMaterials;
+  const bodyRef=useSurfaceChange<HTMLDivElement>(mode+'|'+(folderId??''),'page');
+  const term=query.trim().toLocaleLowerCase();
+  const {groups,scope,visible,tagMap}=useMemo(()=>{
+    const ids=new Set(items.map(item=>item.id));
+    const assigned=new Set(index.folders.flatMap(row=>row.itemIds));
+    const other=items.filter(item=>!assigned.has(item.id));
+    const tagMap=new Map(index.tags.map(tag=>[tag.id,tag]));
+    const folderItems=new Set(folder?.itemIds);
+    const scope=folder?items.filter(item=>folderItems.has(item.id)):unfiled?other:items;
+    const matches=(value?:string)=>!!value?.toLocaleLowerCase().includes(term);
+    const tagged=(tags?:string[])=>tags?.some(id=>matches(tagMap.get(id)?.name));
+    const groups=folder||unfiled ? [] : index.folders.filter(row=>!term || matches(row.name) || tagged(row.tagIds))
+      .map(row=>({folder:row,count:row.itemIds.filter(id=>ids.has(id)).length}));
+    if(!folder&&!unfiled&&other.length&&index.folders.length&&(!term||matches('待归档'))){
+      groups.push({folder:{id:unfiledMaterials,name:'待归档',icon:'folder',itemIds:[],tagIds:[]},count:other.length});
+    }
+    const visible=!term ? scope : scope.filter(item=>matches(item.title)||matches(item.text)||matches(item.noteTitle)||
+      item.files?.some(file=>matches(file.name))||tagged(index.itemTags[item.id])||matches(collectionCopy(item).title));
+    return {groups,scope,visible,tagMap};
+  },[items,index,folder,unfiled,term]);
+  const tagsFor=(ids:string[]=[])=>ids.flatMap(id=>tagMap.get(id)??[]);
   const tripItems=visible.filter(isTripMaterial);
-  const active=selected?visible.find(item=>item.id===selected):visible[0];
-  const system=(id:string,name:string,entries:ProjectCollectionItem[])=>({id,name,icon:'folder' as const,items:entries,itemIds:entries.map(item=>item.id),tagIds:[],builtin:true});
-  const cards=[...index.folders.map(folder=>({...folder,items:items.filter(item=>folder.itemIds.includes(item.id)),builtin:false})),
-    ...(unfiled.length && index.folders.length?[system(unfiledMaterials,'待归档',unfiled)]:[])];
-  function choose(item:ProjectCollectionItem) {
-    if(!folderId)setFolderId(allMaterials);
-    setSelected(item.id);setReading(true);
-    requestAnimationFrame(()=>{const back=section.current?.querySelector<HTMLButtonElement>('.qsc-reader-back');if(back?.offsetParent)back.focus();});
+  const compose=onOpenTrip && tripItems.length ? ()=>setComposeTrip(true) : undefined;
+  const showTripAction=travel || tripItems.some(item=>item.tripMap || item.tripPictures?.length);
+  const missing=selected && !visible.some(item=>item.id===selected);
+  const active=missing?undefined:visible.find(item=>item.id===selected)??visible[0];
+  const shown=Math.max(limit,selected?visible.findIndex(item=>item.id===selected)+1:0);
+  function focusSelection() {
+    const host=section.current;
+    const selectedRow=host?.querySelector<HTMLElement>('.qsc-list > [data-selected=true] button');
+    const back=host?.querySelector<HTMLElement>('.qsc-reader-back');
+    if(back?.getClientRects().length) {back.focus();return;}
+    const target=selectedRow??host?.querySelector<HTMLElement>('.qsc-list button')??
+      host?.querySelector<HTMLElement>('.qcf-folder-open,.qsc-drop')??
+      host?.querySelector<HTMLElement>('.qcl-menu-primary summary');
+    target?.focus({preventScroll:true});
+    target?.scrollIntoView({block:'nearest'});
   }
-  function go(id?:string) {
-    setFolderId(id);
-    setSelected(undefined);
-    setReading(false);
-    setLimit(30);
-    setMessage('');
+  // Move focus in the same render as the reader. A quick Escape must
+  // return to the list instead of clearing the still-focused search field.
+  const restoreSelection=useRef(false);
+  useLayoutEffect(()=>{
+    if(!restoreSelection.current)return;
+    restoreSelection.current=false;
+    focusSelection();
+  });
+  function choose(item:ProjectCollectionItem) {
+    if(reading && selected===item.id){focusSelection();return;}
+    if(!reading)previousMode.current=mode;
+    restoreSelection.current=true;
+    setMode('notes');setSelected(item.id);setReading(true);
+  }
+  function changeFolder(id?:string) {
+    if(id)root.current={query,limit};
+    previousMode.current=undefined;
+    setFolderId(id);setSelected(undefined);setReading(false);setMessage('');
+    setQuery(id?'':root.current.query);
+    setLimit(id?30:root.current.limit);
+    requestAnimationFrame(()=>{
+      const host=section.current;
+      const returning=folderId && !id && host?.querySelector<HTMLElement>(`[data-folder-id="${CSS.escape(folderId)}"] .qcf-folder-open`);
+      const next=returning||host?.querySelector<HTMLElement>('.qsc-heading-start button,.qsc-preview-title,.qd-directory-field input,.qcl-menu-primary summary');
+      next?.focus({preventScroll:true});
+      next?.scrollIntoView({block:'nearest'});
+    });
+  }
+  function preview(next:CollectionPreviewMode) {
+    previousMode.current=undefined;
+    if(selected && (reading||mode!==next))restoreSelection.current=true;
+    setMode(next);setReading(false);
+  }
+  function back() {
+    // A direct link from the plan or itinerary belongs to the project history.
+    if(reading && previousMode.current)preview(previousMode.current);
+    else if(folderId)changeFolder();
+    else return false;
+    return true;
+  }
+  useImperativeHandle(navigation,()=>({back}));
+  function filter(value:string) {
+    previousMode.current=undefined;
+    setQuery(value);setSelected(undefined);setReading(false);setLimit(30);setMessage('');
   }
   function newMaterials(kind:DraftKind='note',files?:File[]) {setCreating({kind,files});setMessage('');}
   async function remove() {
     if(!removal || removing)return;
     setRemoving(true);setRemoveError('');
     try {
-      if(removal.kind==='folder'){await removeCollectionFolder(snapshot.project,removal.folder.id);go();}
-      else {await removeCollectionMaterial(snapshot.project,removal.item);setSelected(undefined);setReading(false);}
+      if(removal.kind==='folder'){await removeCollectionFolder(snapshot.project,removal.folder.id);changeFolder();}
+      else {
+        await removeCollectionMaterial(snapshot.project,removal.item);
+        setSelected(undefined);setReading(false);
+        if(previousMode.current)setMode(previousMode.current);
+        previousMode.current=undefined;
+        requestAnimationFrame(focusSelection);
+      }
       setRemoval(undefined);setMessage(removal.kind==='folder'?'已删除收藏夹，资料已保留。':'已移出项目收藏。');
     } catch(cause){setRemoveError(cause instanceof Error?cause.message:'操作失败，请重试。');}
     finally{setRemoving(false);}
   }
-  return <section ref={section} className={'qsc-collection'+(reading?' is-reading':'')} aria-label="项目资料">
-    <CollectionPreviewHeader title={title} mode={folderId?'notes':'cards'} onPreview={mode=>go(mode==='notes' ? allMaterials : undefined)}>
-      {onOpenTrip && tripItems.length>0 && <button type="button" className="qsc-header-action" onClick={()=>setComposeTrip(true)}>合成行程攻略</button>}
-      <CollectionAddMenu onAdd={newMaterials} onNewFolder={()=>setPanel({mode:'folder'})} onManageTags={()=>setPanel({mode:'tags'})}/>
+  return <section ref={section} className={'qsc-collection'+(reading&&active?' is-reading':'')} aria-label="项目资料"
+    onKeyDown={event=>{
+      if(event.key!=='Escape'||event.defaultPrevented||event.nativeEvent.isComposing||
+        document.querySelector('dialog[open],:popover-open')||!section.current?.contains(event.target as Node))return;
+      if(!reading&&!folderId)return;
+      event.preventDefault();event.stopPropagation();
+      if(!back())preview('notes');
+    }}>
+    <CollectionPreviewHeader title={title} mode={mode} onPreview={preview} hasItems={scope.length>0||groups.length>0||!!query||(!folder&&index.folders.length>0)}
+      folder={folder?.name??(unfiled?'待归档':undefined)} onBack={()=>changeFolder()} query={query} onQuery={filter} onFirst={focusSelection}
+      onEnter={()=>{if(visible.length)choose(visible[0]);else if(groups.length)changeFolder(groups[0].folder.id);}}
+      folderMenu={folder&&<CollectionMenu label="收藏夹操作" trigger={<Icon name="chevron-down" size={16}/>}>{close=><>
+        <button type="button" onClick={()=>{close();setPanel({mode:'items',folder});}}><Icon name="folder" size={15}/>管理资料</button>
+        <button type="button" onClick={()=>{close();setPanel({mode:'folder',entry:folder});}}><Icon name="pencil" size={15}/>编辑收藏夹</button>
+        <button className="qcl-remove-folder" type="button" onClick={()=>{close();setRemoveError('');setRemoval({kind:'folder',folder});}}><Icon name="trash" size={15}/>删除收藏夹</button>
+      </>}</CollectionMenu>}>
+      {showTripAction && compose && <button type="button" className="qsc-header-action" aria-label="合成行程攻略" title="合成行程攻略" onClick={compose}><Icon name="map" size={16}/><span>合成行程攻略</span></button>}
+      <CollectionAddMenu onCompose={showTripAction?undefined:compose} onAdd={newMaterials} onNewFolder={()=>setPanel({mode:'folder'})} onManageTags={()=>setPanel({mode:'tags'})}/>
     </CollectionPreviewHeader>
-    <ProjectChoices snapshot={snapshot} library={library} onOpenMaterial={id=>{
+    {!embedded && <ProjectChoices snapshot={snapshot} library={library} onOpenMaterial={id=>{
       const item=items.find(row=>row.id===id);
-      if(item){setFolderId(allMaterials);choose(item);}
-    }}/>
+      if(item){setFolderId(undefined);setQuery('');choose(item);}
+    }}/>}
     {batch.length>0&&batch.length===uploaded.length&&<div className="qpm-uploaded" tabIndex={-1}>
       <span role="status"><Icon name="check-circle" size={16}/>已加入 {batch.length} 份资料</span>
       <ProjectMaterialActions snapshot={snapshot} items={batch} onTask={onOpenTask} onDone={()=>remember([])}/>
       {onOpenNote&&<ReferenceInTrip compact snapshot={snapshot} library={library} items={batch} open={onOpenNote}/>}
       <button type="button" className="qsc-keep" onClick={()=>remember([])} title="仅收藏" aria-label="仅收藏"><Icon name="close" size={15}/></button>
     </div>}
-    <div className="qsc-preview-body">
+    <div className="qsc-preview-body" ref={bodyRef}>
       {error?<p role="alert">{error}</p>:!ready?<LoadingState>正在读取资料</LoadingState>:<>
-        {selected&&!active&&<p role="status" className="qsc-empty">这份资料已移出项目，原引用已保留。
-          <button type="button" onClick={()=>go(allMaterials)}>查看现有资料</button></p>}
-        {folderId && folderId!==allMaterials && <div className="qsc-folder-toolbar">
-          <h2 title={folder?.name}>{previewTitle(folder?.name ?? '待归档')}</h2>
-          {folder && <><button type="button" className="qcf-secondary" onClick={()=>setPanel({mode:'items',folder})}><Icon name="folder" size={14}/>管理资料</button>
-            <button className="qcl-remove-folder" type="button" aria-label="删除收藏夹" title="删除收藏夹" onClick={()=>{setRemoveError('');setRemoval({kind:'folder',folder});}}><Icon name="trash" size={15}/></button></>}
+        {missing&&<p role="status" className="qsc-missing">{items.some(row=>row.id===selected)?'这份资料已不在当前列表。':'这份资料已移出项目，原引用已保留。'}
+          <button type="button" onClick={()=>changeFolder()}>查看现有资料</button></p>}
+        {groups.length>0 && <ul className="qcf-folders" aria-label="收藏夹">
+          {groups.slice(0,expandedFolders?undefined:6).map(({folder:group,count})=>
+            <CollectionFolderCard key={group.id} folder={group} count={count} tags={tagsFor(group.tagIds)}
+              onOpen={()=>changeFolder(group.id)} onEdit={group.id===unfiledMaterials?undefined:()=>setPanel({mode:'folder',entry:group})}/>)}
+          {groups.length>6&&<li><button type="button" aria-expanded={expandedFolders} className="qsc-more" onClick={()=>expandFolders(!expandedFolders)}>
+            {expandedFolders?'收起收藏夹':'另有 '+(groups.length-6)+' 个收藏夹'}<Icon name="chevron-down" size={14}/></button></li>}
+        </ul>}
+        {!!term && !!(groups.length||visible.length) && <span className="qsc-results-count" role="status">
+          {[groups.length&&groups.length+' 个收藏夹',visible.length&&visible.length+' 份匹配资料'].filter(Boolean).join(' · ')}
+        </span>}
+        {visible.length>0 && <div className={cards?'qsc-card-preview':'qsc-split'}>
+          <div className={cards?undefined:'qsc-browser'}>
+            <ul className="qsc-list" aria-label={cards?'资料卡片':'资料列表'}>{visible.slice(0,shown).map(item=>{
+              const current=item.id===(cards?selected:active?.id);
+              return <li key={item.id} className={cards&&item.flight?'qsc-flight':undefined} data-added={uploaded.includes(item.id)||undefined} data-selected={current}>
+                {cards ? <CollectionCard item={item} projectId={snapshot.project.id} library={library}
+                  tags={tagsFor(index.itemTags[item.id])} open={()=>choose(item)}/> :
+                  <CollectionRow item={item} selected={current} insight={cachedMaterialInsight(library,snapshot.project.id,item)?.points[0]?.text} onOpen={()=>choose(item)}/>}
+              </li>;
+            })}</ul>
+            {visible.length>shown && <button type="button" className="qsc-more" onClick={()=>setLimit(shown+30)}>加载更多 · 还有 {visible.length-shown} 份</button>}
+          </div>
+          {!cards && active && <CollectionReader related={visible} choose={choose} key={active.id} item={active} library={library} snapshot={snapshot}
+            onOpenNote={onOpenNote} onOpenTask={onOpenTask} tags={tagsFor(index.itemTags[active.id])}
+            onOrganize={index.folders.length||index.tags.length?()=>setPanel({mode:'file',item:active}):undefined}
+            onRemove={()=>{setRemoveError('');setRemoval({kind:'item',item:active});}}
+            onBack={()=>preview(previousMode.current??'notes')}/>}
         </div>}
-        {!folderId && cards.length>0 && <ul className="qcf-folders" aria-label="收藏夹">{cards.map(card=><CollectionFolderCard key={card.id} folder={card} projectId={snapshot.project.id}
-          tags={index.tags.filter(tag=>card.tagIds.includes(tag.id))} onOpen={()=>go(card.id)} onEdit={card.builtin?undefined:()=>setPanel({mode:'folder',entry:card})}/>)}</ul>}
-        {visible.length>0?<div className={folderId?'qsc-split':'qsc-card-preview'}>
-          <div className={folderId?'qsc-browser':undefined}><ul className="qsc-list" aria-label={folderId?'资料列表':'资料卡片'}>{visible.slice(0,limit).map(item=>{
-            const file=item.files?.[0];
-            const copy=collectionCopy(item);
-            const ticket=!folderId && item.flight;
-            return <li key={item.id} className={ticket?'qsc-flight':undefined} data-added={uploaded.includes(item.id)||undefined} data-selected={!!folderId && item.id===active?.id}>
-              <button type="button" className="qsc-item" onClick={()=>choose(item)} aria-current={(!!folderId && item.id===active?.id) || undefined}>
-                <span className="qsc-card-meta"><span>{copy.stays?<><CollectionGlyph name="bed" size={15}/>住宿</>:<><FormatGlyph format={formatsFor(item)[0]}/>{materialFormat(item)}</>}</span><time dateTime={item.at}>{formatDate(item.at)}</time></span>
-                <strong title={copy.title}>{copy.title}</strong>
-                {copy.summary!==undefined ? copy.summary && <span className="qsc-sample-prose">{copy.summary}</span>
-                  : !ticket && !file && <CollectionTextPreview text={item.text} title={item.title} quote={!!item.quoteId} sample/>}
-              </button>
-              {ticket && <FlightItineraryCard fields={ticket}/>}
-              {file && <ProjectCollectionFileSample source={collectionFile(snapshot.project.id,item,file)}/>}
-              <div className="qsc-card-foot"><span>{item.flight?'任务收藏':collectionSourceLabels[item.source]}</span><ProjectMaterialInsightLabel item={item} library={library} projectId={snapshot.project.id}/>
-                {itemTags(item.id).slice(0,2).map(tag=><TagChip key={tag.id} tag={tag}/>)}</div>
-            </li>;
-          })}</ul>{visible.length>limit && <button type="button" className="qsc-more" onClick={()=>setLimit(n=>n+30)}>加载更多 · 还有 {visible.length-limit} 份</button>}</div>
-          {folderId && active && <CollectionReader related={visible} choose={choose} key={active.id} item={active} library={library} snapshot={snapshot} onOpenNote={onOpenNote} onOpenTask={onOpenTask}
-            onRemove={()=>{setRemoveError('');setRemoval({kind:'item',item:active});}} onBack={()=>{setReading(false);requestAnimationFrame(()=>section.current?.querySelector<HTMLButtonElement>('.qsc-item[aria-current="true"]')?.focus());}}/>}
-        </div>:null}
-        {!visible.length && (folderId || !cards.length || !items.length) && <div className="qsc-empty"><p>{!folderId || folderId===allMaterials?'项目中还没有资料':'收藏夹中还没有资料'}</p>
+        {!visible.length && term && !groups.length && <div className="qsc-empty" role="status">
+          <p>没有匹配的资料</p><button type="button" onClick={()=>{filter('');section.current?.querySelector<HTMLInputElement>('.qd-directory-field input')?.focus();}}>查看全部资料</button>
+        </div>}
+        {!scope.length && !term && <div className="qsc-empty"><p>{folder?'收藏夹中还没有资料':unfiled?'所有资料都已归档':'项目中还没有资料'}</p>
           <CollectionFileDrop empty choose={files=>newMaterials('file',files)}/>
           {folder && items.length>0 && <button type="button" onClick={()=>setPanel({mode:'items',folder})}>从项目资料中选择</button>}</div>}
       </>}
@@ -318,7 +447,7 @@ export function ProjectSpaceCollection({snapshot,initialItemId,initialMode,title
       days={readTripPlan(library,snapshot.project.id,snapshot.project.name).days} onClose={()=>setComposeTrip(false)}
       onSaved={destination=>{setComposeTrip(false);onOpenTrip(destination);}}/>}
     {creating && <NewCollectionRecord snapshot={snapshot} mode={creating.kind} initialFiles={creating.files} folder={folder} onClose={()=>setCreating(undefined)} onSaved={ids=>{
-      go(folderId);remember(ids??[]);setCreating(undefined);
+      filter('');remember(ids??[]);setCreating(undefined);
       if(ids)requestAnimationFrame(()=>section.current?.querySelector<HTMLElement>('.qpm-uploaded')?.focus());
       else setMessage('已添加到'+(folder?.name??'项目资料')+'。');
     }}/>}
