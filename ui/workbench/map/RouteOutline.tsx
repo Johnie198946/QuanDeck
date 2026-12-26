@@ -56,7 +56,8 @@ function positionLabels(pins:(Point|undefined)[],names:string[],width:number,hei
 
 const noGuides:Record<number,PlaceGuide> = {};
 
-export function RouteOutline({route,journeys,guides=noGuides,notice,segments,external,selected,onSelect,onRetry,centerSelected=false,showPhotos=true}:{
+export function RouteOutline({route,journeys,guides=noGuides,notice,segments,external,selected,onSelect,onRetry,centerSelected=false,showPhotos=true,orderedDay=false}:{
+  orderedDay?:boolean;
   /** Receipt-only labels and shapes. With just two endpoints the preview is a schematic, never navigation. */
   segments?:{caption:string;coordinates?:Point[]}[];
   route:GoogleNoteRoute;journeys?:JourneyReply[];guides?:Record<number,PlaceGuide>;showPhotos?:boolean;centerSelected?:boolean;notice:string;external?:{url:string;label:string};selected:number;
@@ -116,6 +117,16 @@ export function RouteOutline({route,journeys,guides=noGuides,notice,segments,ext
     tracks.push({points:[start,end],walk:false,schematic:true});
     dots++;
   }
+  // A newly inserted visit has no booked leg. Show adjacent known pins in
+  // visit order only in the day view, without creating a route or a fare.
+  if(orderedDay&&route.showSequence&&!segments){
+    for(let i=1;i<pins.length;i++){
+      const a=pins[i-1],b=pins[i];
+      if(!valid(a)||!valid(b)||legs.some(l=>l.from===i-1&&l.to===i))continue;
+      tracks.push({points:[a,b],schematic:true,walk:false});
+      dots++;
+    }
+  }
   const points=[...pins.filter(valid),...tracks.flatMap(t=>t.points)];
   const order=points.length?[]:stopSequence(route);
   const activeStep=useRef<HTMLButtonElement>(null);
@@ -133,7 +144,7 @@ export function RouteOutline({route,journeys,guides=noGuides,notice,segments,ext
   const {width,height}=size;
   const insetX=Math.min(92,width*.24),insetY=Math.min(52,height*.2);
   const scale=Math.min((width-2*insetX)/Math.max(right-left,1e-7),(height-2*insetY)/Math.max(bottom-top,1e-7));
-  const focus=centerSelected && pins[selected];
+  const focus=centerSelected && !orderedDay && pins[selected];
   const center=focus ? project(focus,origin) : [(left+right)/2,(top+bottom)/2];
   const screen=(p:Point):Point=>{const [x,y]=project(p,origin);return [width/2+(x-center[0])*scale,height/2+(y-center[1])*scale];};
   const anchors=pins.map(p=>{

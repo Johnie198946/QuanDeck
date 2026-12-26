@@ -115,6 +115,18 @@
 .qds-work .qds-atlas>.qds-map,.qds-work .qds-atlas .qtrip-map,.qds-work .qds-atlas .qtrip-map>.qr-place-panel{height:100%;border-radius:0;border:0}
 .qds-atlas .qtrip-map-select{display:none}
 .qds-atlas .qds-map{z-index:0}
+.qds-atlas .qd-route-outline{padding-block:62px 130px}
+.qds-atlas .qd-route-outline>header{padding-inline-start:min(42%,180px);text-align:end;justify-items:end;background:transparent;border:0}
+.qds-atlas .qd-route-outline .qd-outline-link{justify-self:end}
+.qds-atlas .qd-route-outline-area{background:radial-gradient(circle at 1px 1px,var(--qr-line) .75px,transparent 1px) 0 0/16px 16px}
+.qds-atlas .qd-route-outline>footer{max-height:min(17vh,104px);background:transparent}
+.qds-atlas .qd-outline-pin[aria-pressed=true]{color:var(--qr-surface);background:var(--qr-copy);border-color:var(--qr-copy)}
+.qds-atlas .qd-outline-pin[aria-pressed=true]>small{color:var(--qr-copy)}
+@media(max-height:650px){
+ .qds-atlas .qd-route-outline{padding-bottom:118px}
+ .qds-atlas .qds-map-card{bottom:12px}
+ .qds-atlas .qd-route-outline>footer{max-height:58px}
+}
 .qds-atlas .qd-public-trip .qr-map-zoom{top:16px;right:17px;bottom:auto;height:auto}
 .qds-atlas{--route-top:100px;--route-bottom:147px;--route-edge:97px}
 .qds-atlas .qd-public-trip .qd-pending-points{display:none}
@@ -156,6 +168,10 @@ dialog.qds-modal.qds-stop-editor{width:min(440px,calc(100vw - 32px))}
 .qds-single-pin button small{font-size:11px;color:var(--qr-muted)}
 .qds-single-pin a{font-size:16px;padding:4px 7px}
 @container paper (max-width:620px){.qds-single-pin[open]{width:228px}}
+@container paper (max-width:620px){
+ .qds-map-card .qds-card-link .qds-visual{width:58px;height:58px}
+ .qds-map-card,.qds-map-card .qds-card-link{gap:8px}
+}
 @container paper (max-width:533px){
  .qds-map-card .qds-card-link .qds-visual{width:54px;height:47px}
  .qds-map-card,.qds-map-card .qds-card-link{gap:7px}

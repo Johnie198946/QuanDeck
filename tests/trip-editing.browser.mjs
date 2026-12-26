@@ -50,8 +50,12 @@ try{
         window.lastRoute=query;
         return {options:[{eta:'18 分钟',length:'1.5 公里',notice:'此路线含有轮渡。'}],checkedAt:new Date().toISOString()};
       },
-      googleNoteMapFrame:async()=>{throw Error('测试环境未配置地图')},
-      notePlaceGuide:async p=>{window.guides.push(p);if(p.placeId===siteId)return {title:place,summary:'古港的临江建筑群',items:[],photos:[]}},
+      googleNoteMapFrame:async()=>{throw Error('请先在「我的设置 → 地图服务」配置 Google 地图。')},
+      notePlaceGuide:async p=>{
+        window.guides.push(p);
+        if(p.label==='海湾塔')return {title:p.label,lat:11.22,lon:84.69,items:[],photos:[]};
+        if(p.placeId===siteId)return {title:place,summary:'古港的临江建筑群',items:[],photos:[]};
+      },
       loadIdeaAlbum:async input=>{window.albums.push(input);return {...input,photos:[]}},
       travelPicture:async()=>'',
       saveAttachment:async(_,input)=>{const id=crypto.randomUUID();files.set(id,input);
@@ -135,6 +139,20 @@ try{
   await button(card,'下一站').click();
   await card.getByText(noteText,{exact:true}).waitFor();await shot('map');
   assert.equal(await card.getByText('进殿前换鞋',{exact:true}).count(),0);
+  const outline=right.locator('.qd-route-outline');
+  await outline.locator('polyline[stroke-dasharray="1 7"]').first().waitFor();
+  assert.equal(await outline.locator('.qd-outline-pin').count(),2);
+  const clearMap=async()=>{
+    const head=await right.locator('.qds-map-head').boundingBox();
+    const info=await outline.locator('header').boundingBox();
+    const footer=await outline.locator('footer').boundingBox();
+    assert.ok(head.y+head.height<=info.y+1);
+    assert.ok(footer.y+footer.height<=(await card.boundingBox()).y+1);
+  };
+  await clearMap();
+  await page.setViewportSize({width:560,height:650});
+  await fit(card);await clearMap();await shot('map-narrow');
+  await page.setViewportSize({width:1440,height:870});
   await tab('探索');await right.getByText(place,{exact:true}).first().waitFor();
   assert.equal(prompts.length,count);
   await tab('行程');await button(page,'生成文档').click();await button(page,'生成可编辑文档').click();

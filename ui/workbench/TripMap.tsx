@@ -34,7 +34,7 @@ export function TripMap({items,days,scopeRoute,camera,onFocus,onCloseOverview,ow
     {close}
     <div className="qr-place-panel">
       <GoogleNoteMap defer={defer} view={{noteId:owner&&note?.id===owner?owner:'trip:'+JSON.stringify(items.map(item=>item.id)),inline:defer,routeKey:mapRequest(route)}} route={route} selected={index} onSelect={select}
-        cameraMode={camera && (focusIndex>=0?'stop':'overview')} cameraRevision={camera?.revision}/>
+        orderedDay={!!scopeRoute&&items.length>0&&!!camera} cameraMode={camera && (focusIndex>=0?'stop':'overview')} cameraRevision={camera?.revision}/>
     </div>
     <div className="qtrip-map-select"><label><Icon name="pin" size={16}/><select aria-label="地图地点" value={keys[index]} onChange={e=>select(e.currentTarget.selectedIndex)}>{stops.map((point,i)=><option key={keys[i]} value={keys[i]}>{i+1}. {point.label}</option>)}</select></label><PlaceMapLinks place={selected}/></div>
   </section>;
