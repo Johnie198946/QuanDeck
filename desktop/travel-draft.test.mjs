@@ -946,3 +946,201 @@ test('a venue introduced by review can request its own photo while a broad area 
   assert.equal(plan.shape.places.find(p=>p[0]===id)?.[1],'清泉之汤');
   assert.deepEqual(plan.shape.profiles.find(p=>p.id===id)?.photos,[]);
 });
+
+// Only a chosen public venue in an explicit daytime slot is eligible for
+// early independent admission research. The actual day owns the purchase.
+const rateBrief=()=>{
+  const input=brief(2);
+  input.question='食宿另有安排，两日各一处慢游，每天 9-10 时。';
+  input.planBrief.notes='私人线索不外发';
+  input.planBrief.places=[['p1','沿河步道','河口','景点','散步'],['p2','松石园','河口','景点','私下安排']];
+  return input;
+};
+const gardenPrice=()=>['松石园',20,40,'CNY','person','成人淡季20元，旺季40元。日间同价。',link+'/season',true];
+async function rateTrial({input=rateBrief(),second,price=gardenPrice(),content,absent=false,emitFirst=true,missing=false,earlyCallback,prior,change=false}={}){
+  const order=[],quotes=[],reads=[];
+  let drafts=0;
+  const result=await composeStudio(input,opts(async(req,emit)=>{
+    const reply=value=>success(req,value);
+    if(req.noteThread.channel==='itinerary-draft'){
+      if(!drafts++){
+        order.push('first');
+        if(emitFirst){emit({stage:'accepted',sentPrompt:'已发出'});emit({stage:'accepted',sentPrompt:'又一次回执'})}
+        await tick();
+        order.push('first-done');
+        return reply({days:[{n:1,name:'到达',events:[['09:00','10:00','visit','漫步','','沿河步道','看水','p1']]}]});
+      }
+      return reply({days:[{n:2,name:'游园',events:second||[['09:00','10:00','visit','慢游','','松石园','看假山','p2']]}]});
+    }
+    if(req.noteThread.channel==='idea-sources'){
+      const rows=JSON.parse(req.prompt.split('\n').at(-1));
+      return reply({profiles:rows.map(p=>({...p,title:p.name,url:link+'/'+p.id}))});
+    }
+    if(req.prompt.includes('"场馆"')){
+      order.push('daytime');
+      assert.doesNotMatch(req.prompt,/私人线索|私下安排|旧的长篇|每天|沿河步道|09:00|9-10/);
+      assert.deepEqual(JSON.parse(req.prompt.split('\n').at(-1)),{地区:'河口',场馆:'松石园',...prior&&{公开票价页:prior}});
+      if(earlyCallback)await earlyCallback();
+      return reply({prices:absent?[]:[price]});
+    }
+    quotes.push(req.prompt);
+    return reply({prices:missing?[]:[['d2_1',32,32,'CNY','person','成人入园门票32元',link+'/actual']]});
+  },{reader:async url=>{
+    reads.push(url);
+    if(url===link+'/season'){
+      if(content===null)throw Error('page unavailable');
+      return {url,title:'公开票价',text:content??'河口 松石园\n成人票 淡季20元 旺季40元'};
+    }
+    return {url,title:'河口',text:url.endsWith('/p2')?'河口 松石园'+(change?' 入口改造':''):'河口 沿河步道'};
+  }}));
+  return {result,order,quotes,reads};
+}
+
+test('check a public daytime price during drafting, then bind by venue and actual window only',async()=>{
+  for(const window of ['9-10 时','09:00–10:00','９点到１０点']){
+    const input=rateBrief();
+    input.question=input.question.replace('9-10 时',window);
+    const {result,order,quotes,reads}=await rateTrial({input});
+    assert.deepEqual(order,['first','daytime','first-done']);
+    assert.equal(quotes.length,0);
+    assert.equal(result.planning.costs,'done');
+    assert.deepEqual(result.budget.prices.map(p=>[p.key,p.label,p.low,p.high]),[['d2_1','松石园',20,40]]);
+    assert.equal(reads.filter(u=>u===link+'/season').length,1);
+  }
+});
+
+test('outside, unscheduled or absent visits never acquire a provisional ticket',async()=>{
+  for(const second of [
+    [['09:00','10:00','visit','园外拍照','','松石园','不入园','p2']],
+    [['09:00','10:00','visit','走河堤','','沿河步道','漫步','p1']]
+  ]){
+    const {result,order,quotes,reads}=await rateTrial({second});
+    assert.equal(order[1],'daytime');
+    assert.equal(result.budget?.prices.length||0,0);
+    assert.equal(quotes.length,0);
+    assert.ok(!reads.includes(link+'/season'));
+  }
+});
+
+test('a conflicting, ambiguous, unreadable or incomplete reference uses the current task',async()=>{
+  const replace=(k,value)=>gardenPrice().map((v,i)=>i===k?value:v);
+  for(const arg of [
+    {absent:true},{price:replace(0,'松石园分园')},{price:replace(7,false)},{price:replace(7,'true')},
+    {price:replace(5,'仅限上午')},{price:replace(5,'日间门票20至40元')},
+    {price:replace(5,'普通日间免费，夜场另购')},{price:replace(6,'file:///missing')},
+    {price:replace(3,'BAD!')},{price:replace(4,'car')},{price:replace(2,10)},
+    {content:null},{content:'河口 松石园\n淡季20元 旺季50元'},
+    {content:'河口 另一处园林\n淡季20元 旺季40元'},
+    {content:'松石园 20名游客 40名游客'},{content:'松石园 20円 40円'},
+    {price:replace(5,'淡季旺季按规定执行')},{price:replace(5,'旺季40元，淡季10元')},
+    {price:replace(5,'旺季40元，淡季20元'+'提示'.repeat(110))},
+    {earlyCallback:async()=>{throw Error('estimate unavailable')}},
+    {second:[['11:00','12:00','visit','慢游','','松石园','看假山','p2']]},
+    {second:[['09:00','10:00','visit','慢游','','松石园','预约特展','p2']]}
+  ]){
+    const {result,order,quotes}=await rateTrial(arg);
+    assert.equal(order[1],'daytime');
+    assert.equal(quotes.length,1,JSON.stringify(arg));
+    assert.match(quotes[0],/松石园/);
+    assert.deepEqual(result.budget.prices.map(p=>p.low),[32]);
+  }
+  const {result}=await rateTrial({content:null,missing:true});
+  assert.equal(result.planning.costs,'partial');
+  assert.deepEqual(result.budget.missing.map(t=>t.label),['松石园']);
+  assert.equal(result.budget.prices.length,0);
+});
+
+test('skip advance pricing without an accepted request, an explicit daytime window or ordinary conditions',async()=>{
+  const scenarios=[
+    i=>i.question='每天上午按顺序，食宿自理',
+    i=>i.question='每天18:00到20:00，食宿自理',
+    i=>i.question='每天9-10时，带孩子，食宿自理',
+    i=>i.question='每天9点到10点，指定日半价，食宿自理',
+    i=>i.question='每天9-10时，酒店也要安排',
+    i=>i.planBrief.notes='仅从园外路过',
+    i=>i.planBrief.trip.when='下周六',
+    i=>i.planBrief.trip.start='2030-06-15',
+    i=>i.planBrief.places[1][4]='导览讲解',
+    i=>i.planBrief.places[1][2]='上游镇',
+    i=>i.planBrief.places.push(['p3','松石园','上游镇','景点','散步']),
+    i=>i.planBrief.places.push(['p3','梅影园','河口','景点','散步'],['p4','月季园','河口','景点','散步'])
+  ];
+  for(const change of scenarios){
+    const input=rateBrief();
+    change(input);
+    const {order}=await rateTrial({input});
+    assert.deepEqual(order,['first','first-done'],change.toString());
+  }
+  assert.deepEqual((await rateTrial({emitFirst:false})).order,['first','first-done']);
+});
+
+test('early admission requests are limited, keep their own references, and stop with their parent', {timeout:3500}, async()=>{
+  for(const stop of [true,false]){
+    const input=rateBrief(),finished=defer(),both=defer(),hold=defer();
+    const abort=new AbortController(),calls=[],signals=[],seen=[];
+    input.planBrief.places=[['p1','天泉园','河口','景点'],['p2','松石园','河口','景点']];
+    let drafts=0;
+    const run=composeStudio(input,opts(async (req,emit,{signal})=>{
+      if(req.noteThread.channel==='itinerary-draft'){
+        const first=++drafts===1;
+        if(first)emit({stage:'accepted',sentPrompt:'已发出'});
+        await both.promise;
+        const id=first?'p1':'p2',name=first?'天泉园':'松石园';
+        return success(req,{days:[{n:drafts,name,events:[['09:00','10:00','visit','慢游','',name,'看景',id]]}]});
+      }
+      if(req.noteThread.channel==='idea-sources'){
+        const rows=JSON.parse(req.prompt.split('\n').at(-1));
+        return success(req,{profiles:rows.map(r=>({...r,title:r.name,url:link+'/'+r.id}))});
+      }
+      const name=JSON.parse(req.prompt.split('\n').at(-1)).场馆;
+      signals.push(signal);
+      calls.push(name);
+      if(calls.length===2)both.resolve();
+      if(name==='天泉园')await hold.promise;
+      const amount=name==='天泉园'?35:55;
+      return success(req,{prices:[[name,amount,amount,'CNY','person','普通成人日间票',link+'/'+amount,true]]});
+    },{signal:abort.signal,progress:e=>{
+      seen.push(e.stage);
+      if(e.preview?.shape.days.length===2)finished.resolve();
+    },reader:async url=>({url,title:url.endsWith('/35')?'河口 天泉园':'河口 松石园',text:'成人票 '+url.split('/').at(-1)+'元'})}));
+    await finished.promise;
+    assert.deepEqual(calls,['天泉园','松石园']);
+    assert.ok(signals.every(s=>!s.aborted));
+    const count=seen.length;
+    if(stop)abort.abort();
+    hold.resolve();
+    if(stop){
+      await assert.rejects(run);
+      await tick();
+      assert.ok(signals.every(s=>s.aborted));
+      assert.equal(seen.length,count);
+    }else{
+      const {budget,planning}=await run;
+      assert.equal(planning.costs,'done');
+      assert.deepEqual(budget.prices.map(p=>[p.label,p.low,p.source]).sort(),[['天泉园',35,link+'/35'],['松石园',55,link+'/55']]);
+      assert.equal(calls.length,2);
+    }
+  }
+});
+
+test('a matching reread can suggest a tariff page, never its old rate, personal notes or changed venue data',async()=>{
+  const input=rateBrief();
+  const first=await rateTrial({input});
+  assert.equal(first.quotes.length,0);
+  assert.deepEqual(first.result.budget.prices.map(p=>p.low),[20]);
+  input.requestId=randomUUID();
+  input.revision++;
+  input.question=input.question.replace('9-10','10-11');
+  const price=['松石园',24,45,'CNY','person','成人旺季45元，淡季24元',link+'/season',true];
+  const second=[['10:00','11:00','visit','园林游赏','','松石园','看假山','p2']];
+  const options={input,second,price,content:'河口 松石园\n成人 淡季24元 旺季45元'};
+  const next=await rateTrial({...options,prior:link+'/season'});
+  assert.equal(next.quotes.length,0);
+  assert.deepEqual(next.result.budget.prices.map(p=>[p.low,p.high]),[[24,45]]);
+  assert.ok(next.reads.includes(link+'/p2')&&next.reads.includes(link+'/season'));
+  input.requestId=randomUUID();
+  input.revision++;
+  const changed=await rateTrial({...options,change:true});
+  assert.equal(changed.quotes.length,0);
+  assert.deepEqual(changed.result.budget.prices.map(p=>p.low),[24]);
+});

@@ -298,7 +298,9 @@ export async function draftItinerary(input,deps){
     // A draft fragment must never become a search term or a saved receipt.
     const selected=first===1&&!retry&&planning.selected?()=>{
       if(planning.sources!=='waiting'||shape.days.length)return;
-      checks.advance();
+      // Unscheduled, undated trips can also check general daytime rates.
+      // Eligibility uses the brief locally. Only public names go to the lookup.
+      checks.advance(input.planBrief.trip.when?undefined:{question:input.question,notes:material.info.参考});
       publish('searching');
     }:undefined;
     const output=await ask(prompt,undefined,'searching',first===1&&!retry?requestId:randomUUID(),false,stream,selected);

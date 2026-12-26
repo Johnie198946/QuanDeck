@@ -18,7 +18,7 @@ export function admissionVenue(place){
 }
 // A named garden can have seasonal admission even under a generic sightseeing
 // category. Leave those dates and rates to the independent price check.
-function gardenVenue(place,activity){
+export function gardenVenue(place,activity){
   if(!place)return false;
   const [,name,,kind='']=place;
   if(/住宅|小区|幼[儿兒][园園]|[校家][园園]|(?:工业|产业|科技|软件|创意|创业|物流|办公)[园園]|酒店|餐厅|咖啡|饭店|住宿|商[场圈城业]|购物|车站|公交|地铁|附近|周边/.test(name+' '+kind))return false;
