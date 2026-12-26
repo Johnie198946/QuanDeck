@@ -6,7 +6,8 @@ import type {ProjectCollectionItem} from './projectSpaceCollectionData';
 import type {GuideChapter} from './projectSpaceGuideData';
 import {chapterView, isGuidePhoto, restoreGuideChapter} from './projectGuideEdits';
 import {ChapterEditor} from './ProjectGuideChapter';
-import {OutcomeMarkdown} from './ProjectOutcomeNote';
+import type {ActionReader} from './OutcomeActionText';
+import {OutcomeMarkdown,ProjectOutcomeContent} from './ProjectOutcomeNote';
 
 export function briefingEntry(note:KnowledgeNote|undefined,versionId:string|undefined,title:string,text:string) {
   // Hand edits belong to a stable section, independently of a newly generated answer.
@@ -16,7 +17,8 @@ export function briefingEntry(note:KnowledgeNote|undefined,versionId:string|unde
 }
 export type BriefingEntry=ReturnType<typeof briefingEntry>;
 
-export function BriefingEditor({item,project,library,materials,active,number,question,guidance,onSelect,onMaterial}:{
+export function BriefingEditor({item,project,library,materials,active,number,question,guidance,onSelect,onMaterial,reader}:{
+  reader?:ActionReader;
   item:BriefingEntry;project:Snapshot['project'];library:KnowledgeLibrary;materials:Map<string,ProjectCollectionItem>;
   active?:boolean;number?:number;question?:string;guidance:string;onSelect?:()=>void;onMaterial?:(id:string)=>void;
 }) {
@@ -39,7 +41,8 @@ export function BriefingEditor({item,project,library,materials,active,number,que
     {editing?<><p className="qbr-hint">{guidance}</p>
       <ChapterEditor fixedTitle onDone={done} entry={entry} chapter={chapter} project={project} library={library} materials={materials}/></>:
       <>
-        {entry.text?<OutcomeMarkdown text={entry.text}/>:<p className="qbr-hint">{question&&<strong>{question}</strong>}{guidance}</p>}
+        {entry.text?<ProjectOutcomeContent inlineOnly text={entry.text} reader={reader} sources={reader?.sources??[]}
+          onMaterial={onMaterial} onTask={reader?.onTask}/>:<p className="qbr-hint">{question&&<strong>{question}</strong>}{guidance}</p>}
         {figure && isGuidePhoto(figure.url) && <figure><img src={figure.url} alt={figure.caption || title+'配图'}/>
           <figcaption>{figure.caption}{figure.materialId && onMaterial && <button type="button" className="qsg-inline-action" onClick={()=>onMaterial(figure.materialId!)}>查看图片来源 <Icon name="arrow-right" size={12}/></button>}</figcaption></figure>}
         {entry.edit && <details className="qbr-original"><summary>已手动编辑 · 查看原文</summary>

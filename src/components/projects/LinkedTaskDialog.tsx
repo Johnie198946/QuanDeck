@@ -18,7 +18,8 @@ import type { OpenNoteSource } from './NoteDispatchTrail';
 export type LinkedTask=InboxTarget & { taskId:string; resultId?:string; originNoteId?:string };
 
 /** Resolve links against live snapshots. Never navigate away from the note or monitor. */
-export function LinkedTaskDialog({target,projects,onClose,onAttention,onOpenNote,recordActions,cover,initialTab}:{
+export function LinkedTaskDialog({target,projects,onClose,onAttention,onOpenNote,onOpenGuide,recordActions,cover,initialTab}:{
+  onOpenGuide?:(project:string,key:string)=>void;
   recordActions?:ReactNode;cover?:string;initialTab?:0|1;
   target:LinkedTask;projects:Snapshot[];onClose:()=>void;onAttention:(id:string)=>void;onOpenNote:OpenNoteSource
 }) {
@@ -56,6 +57,7 @@ export function LinkedTaskDialog({target,projects,onClose,onAttention,onOpenNote
   </ModalDialog>;
   return <ProjectSpaceTaskDrawer key={JSON.stringify(scope)} snapshot={project} branch={branch} onClose={onClose}
     notes={!branch.item?taskNotes(library.notes,project.project.id,branch.task):[]}
+    openGuide={onOpenGuide&&((key)=>{onClose();onOpenGuide(project.project.id,key);})}
     openNote={id=>{onClose();onOpenNote(id)}}
     initialReportId={scope.resultId} recordActions={recordActions} cover={cover}
     initialTab={initialTab??(branch.task.parallel && !branch.task.parallel.merge && !scope.itemId && !scope.resultId

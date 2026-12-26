@@ -3,18 +3,30 @@ import { deliveryReview } from '../deliveryReview';
 import { taskResultEntries, type PresentedResult } from '../resultPresentation';
 import type { Snapshot } from '../types';
 
+/** Project shortcuts must never end a run, overwrite an open review or
+ * reopen a task just because someone wanted to work on a draft. */
+export function projectSubmissionBlock(snapshot:Snapshot,taskId:string,itemId?:string|null){
+  const task=snapshot.tasks[taskId];
+  const state=snapshot.collaboration?.tasks[taskKey(taskId,itemId)];
+  if(!task||state?.archived||snapshot.deletedTasks?.[taskId])return '任务已移除，请先核对任务进度';
+  if(state?.activeRunId)return '任务正在执行，结束后再提交';
+  if(state?.status==='in_review')return '已有版本待验收，请先处理该版本';
+  if(task.manualClosure||task.completion||state?.status==='done'||state?.status==='cancelled')
+    return '任务已结束，重新打开后可提交';
+}
+
 export interface TaskDelivery {
   id:string;
   title:string;
   at:string;
   label:string;
   status:string;
+  reviewable?:boolean;
   artifact?:CollaborationArtifact;
   result?:PresentedResult;
 }
 
-function versionStatus(snapshot:Snapshot,artifact:CollaborationArtifact,submissionId:string) {
-  const state=deliveryReview(snapshot,artifact.id);
+function versionStatus(snapshot:Snapshot,artifact:CollaborationArtifact,submissionId:string,state=deliveryReview(snapshot,artifact.id)) {
   const decision=snapshot.collaboration?.reviews.find(row=>row.key===artifact.key && row.submissionId===submissionId);
   if(state?.accepted)return state.fresh ? '已验收':'需重新核对';
   if(decision?.verdict==='needs_changes')return '已退回修改';
@@ -50,6 +62,22 @@ export function reportKind(report:PresentedResult,fallback:string) {
   return report.record.text?.trim()?'文字':fallback;
 }
 
+/** A revision can start with the last returned human submission. A reply,
+ * another scope, or a changed task specification is not a revision source. */
+export function returnedHumanDelivery(snapshot:Snapshot,taskId:string,itemId?:string|null){
+  const key=taskKey(taskId,itemId),ledger=snapshot.collaboration;
+  const task=ledger?.tasks[key];
+  if(!ledger||!task?.latestSubmissionId||task.activeRunId||task.archived||task.status!=='ready')return;
+  const submission=ledger.submissions.find(row=>row.key===key&&row.id===task.latestSubmissionId);
+  if(!submission||task.specRevision!==submission.specRevision||submission.runId)return;
+  const review=ledger.reviews.find(row=>row.key===key&&row.submissionId===submission.id&&row.verdict==='needs_changes');
+  const artifact=ledger.artifacts.find(row=>row.key===key&&row.id===submission.artifactId);
+  const source=artifact?.outputId&&snapshot.outputs?.[artifact.outputId];
+  if(review&&artifact&&source&&source.origin==='human'&&source.status==='published'&&
+      source.taskId===taskId&&(source.workItemId??null)===(itemId??null))
+    return {artifact,note:review.note};
+}
+
 export function taskDeliveries(snapshot:Snapshot,taskId:string,itemId?:string):TaskDelivery[] {
   const scope=taskKey(taskId,itemId), ledger=snapshot.collaboration;
   const versions=new Map((ledger?.artifacts??[]).filter(row=>row.key===scope).map(row=>[row.id,row]));
@@ -60,8 +88,9 @@ export function taskDeliveries(snapshot:Snapshot,taskId:string,itemId?:string):T
     const artifact=versions.get(submission.artifactId);
     if(!artifact)continue;
     used.add(artifact.id);
-    const status=versionStatus(snapshot,artifact,submission.id);
-    rows.push({id:artifact.id,title:artifact.title,at:submission.at,label:'v'+artifact.version,status,artifact});
+    const review=deliveryReview(snapshot,artifact.id);
+    const status=versionStatus(snapshot,artifact,submission.id,review);
+    rows.push({id:artifact.id,title:artifact.title,at:submission.at,label:'v'+artifact.version,status,artifact,...(review?.reviewable&&{reviewable:true})});
   }
   for(const result of taskResultEntries(snapshot,taskId,itemId??null)) {
     const record=result.record;

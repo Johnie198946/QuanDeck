@@ -1,3 +1,4 @@
+import {useWorkdeck} from '../../src/state/WorkdeckContext';
 import { LoadingState } from '../../src/components/ui/LoadingState';
 import {useSurfaceChange} from '../../src/components/ui/surfaceMotion';
 import {Activity,useEffect,useMemo,useRef,useState,type ReactNode} from 'react';
@@ -17,7 +18,7 @@ import {projectCoverId,useNoteCover} from './coverStore';
 import {analysisNoteId} from './projectAnalysisNotes';
 import {buildProjectBranches} from '../../src/data/projections/projectBranches';
 import {projectDesk,type ProjectStep} from '../../src/data/projections/projectDesk';
-import {currentOutcomeText} from './projectGuideEdits';
+import {projectDeliverables,type ProjectResult} from '../../src/data/projections/projectDeliverables';
 import {projectIntroduction} from './projectDirectorySummary';
 import {ProjectSpaceSummary} from './ProjectSpaceSummary';
 import {readTripPlan} from './tripPlanStore';
@@ -26,7 +27,7 @@ import {TripPlanner} from './TripPlanner';
 import type {TripView} from './TripHeader';
 import {projectTripSummary,workspaceNoteTemplate} from './projectSpaceGuideData';
 import {ProjectSpaceGuide} from './ProjectSpaceGuide';
-import {ProjectSpaceCollection,type CollectionNavigation,type OpenCollectionNote} from './ProjectSpaceCollection';
+import {ProjectSpaceCollection,materialReadReceipt,type CollectionNavigation,type OpenCollectionNote} from './ProjectSpaceCollection';
 import {collectionTripSource,isTripMaterial,getProjectSpaceCollection} from './projectSpaceCollectionData';
 import {ProjectSpaceMilestones} from './ProjectSpaceMilestones';
 import {useTaskBoardData} from '../../src/components/homepage/HomeProjects';
@@ -48,13 +49,13 @@ const views=[
 // 'overview' remains the plan destination for saved links and the planning tool.
 type View=typeof views[number]['id']|'guide'|'collection';
 const parentTab=(view:View)=>view==='guide'||view==='collection'?'documents':view;
-type ProjectLocation={view:View;itemId?:string;tripDestination?:string;tripView?:TripView};
+type ProjectLocation={view:View;presentation?:boolean;actionKey?:string;itemId?:string;tripDestination?:string;tripView?:TripView};
 type Props={
   snapshot:Snapshot;
   now:number;
   onEdit:()=>void;
   initialSubproject?:string;
-  requested?:{view:View};
+  requested?:ProjectLocation;
   reminders:ProductAttention[];
   onHandleReminder:(id:string)=>void;
   onBack:()=>void;
@@ -83,10 +84,23 @@ export function ProjectSpace({snapshot,now,onEdit,requested,initialSubproject,re
   const container=useRef<HTMLElement>(null),focusButton=useRef<HTMLButtonElement>(null);
   const discussionButton=useRef<HTMLButtonElement>(null);
   const {library,ready,error}=useKnowledgeLibrary();
+  const {toast}=useWorkdeck();
+  useEffect(()=>{
+    if(location.view!=='guide'||!location.actionKey||!ready)return;
+    const frame=requestAnimationFrame(()=>{
+      const button=Array.from(contents.current?.querySelectorAll<HTMLButtonElement>('[data-action-source]')??[])
+        .find(element=>element.dataset.actionSource===location.actionKey&&element.getClientRects().length);
+      if(!button){toast('当前版本找不到这条行动。创建时的原文仍保留在任务中。');return;}
+      button.focus({preventScroll:true});
+      button.scrollIntoView({block:'center'});
+    });
+    return ()=>cancelAnimationFrame(frame);
+  },[location,ready,contents,toast]);
   const documents=useMemo(()=>projectWriting(snapshot,library.notes),[snapshot,library.notes]);
   const view=location.view;
   useEffect(()=>{if(view==='guide')visitGuide(true);},[view]);
   const analysis=library.notes.find(note=>note.id===analysisNoteId(project.id)&&!note.archivedAt);
+  const results=useMemo(()=>projectDeliverables(snapshot,analysis),[snapshot,analysis]);
   const introduction=useMemo(()=>projectIntroduction(snapshot,analysis),[snapshot,analysis]);
   const chosenCover=useNoteCover(analysis?.coverId);
   const cover=useNoteCover(analysis?.coverId??projectCoverId(project.id));
@@ -120,12 +134,14 @@ export function ProjectSpace({snapshot,now,onEdit,requested,initialSubproject,re
   function remember(){
     history.current.push({location,top:container.current?.scrollTop??0,trigger:document.activeElement});
   }
-  function choose(next:View,itemId?:string,tripDestination?:string){
+  function choose(next:View,itemId?:string,tripDestination?:string,presentation?:boolean){
     if(next===view&&!itemId&&!tripDestination)return;
-    if(next==='guide'||next==='collection'||view==='guide'||view==='collection')remember();
+    // The overview is the project root. Back there always returns to the
+    // folder list, while source links preserve the previous reader position.
+    if(next!=='summary'&&(next==='guide'||next==='collection'||view==='guide'||view==='collection'))remember();
     else history.current=[];
     setFocus(false);
-    setLocation({view:next,itemId,tripDestination});
+    setLocation({view:next,itemId,tripDestination,presentation});
     container.current?.scrollTo({top:0});
   }
   function chooseTripView(next:TripView,current:TripView){
@@ -148,6 +164,11 @@ export function ProjectSpace({snapshot,now,onEdit,requested,initialSubproject,re
       else container.current?.querySelector<HTMLButtonElement>('[data-view="'+parentTab(previous.location.view)+'"]')?.focus({preventScroll:true});
     });
   }
+  function showResult(row:ProjectResult){
+    if(row.kind==='delivery')return onOpenWorkflow(row.taskId,row.itemId,row.resultId);
+    if(row.kind==='reply'||row.kind==='draft')return onOpenWorkflow(row.taskId,row.itemId);
+    choose('guide',row.kind==='publication'?row.versionId:undefined,undefined,row.kind==='presentation');
+  }
   function openTask(taskId:string,itemId?:string){onOpenWorkflow(taskId,itemId);}
   function openStep({card,reminder}:ProjectStep){
     if(card.taskId)return onOpenWorkflow(card.taskId,reminder?.itemId,undefined,reminder?.id);
@@ -156,7 +177,9 @@ export function ProjectSpace({snapshot,now,onEdit,requested,initialSubproject,re
     if(card.schedule?.[0])return onOpenSchedule(card.schedule[0].key,card.schedule[0].at);
     choose('overview');
   }
-  const attention=<ProjectSpaceAttention snapshot={snapshot} reminders={desk.responses} onOpenTask={openTask}
+  const remindersHere=view==='summary'?desk.responses.filter(r=>r.kind!=='review'||!results.pending.some(row=>
+    row.kind==='delivery'&&row.taskId===r.taskId&&row.itemId===r.itemId)):desk.responses;
+  const attention=remindersHere.length>0&&<ProjectSpaceAttention snapshot={snapshot} reminders={remindersHere} onOpenTask={openTask}
     onHandle={id=>{
       const alert=desk.responses.find(r=>r.id===id);
       if(alert?.taskId&&alert.kind==='partial')onOpenWorkflow(alert.taskId,alert.itemId,undefined,id);
@@ -208,7 +231,7 @@ export function ProjectSpace({snapshot,now,onEdit,requested,initialSubproject,re
           </div>}
       </header>
       <div ref={contents} className="qspace-inner">
-        {view==='summary'&&<ProjectSpaceSummary desk={desk} introduction={introduction} cover={chosenCover} snapshot={snapshot} report={currentOutcomeText(analysis)} documents={documents} attention={attention}
+        {view==='summary'&&<ProjectSpaceSummary desk={desk} introduction={introduction} cover={chosenCover} snapshot={snapshot} results={results} showResult={showResult} documents={documents} attention={attention}
           tools={<>{writing}<ProjectMemoryButton snapshot={snapshot}/></>} edit={onEdit} open={openStep} tasks={()=>choose('overview')} board={()=>choose('board')} timeline={()=>choose('timeline')} create={()=>setCreating(true)}
           trip={trip} materialCount={items.length} read={onOpenNote} guide={()=>choose('guide')} resources={()=>choose('documents')} materials={()=>choose('collection')}/>}
         {(view==='timeline'||view==='board')&&<div>
@@ -246,14 +269,14 @@ export function ProjectSpace({snapshot,now,onEdit,requested,initialSubproject,re
                 <button type="button" onClick={()=>choose('collection')}>查看全部<Icon name="chevron-right" size={14}/></button>
               </header>
               <ul className="qspace-recent">{items.slice(0,3).map(item=>
-                <li key={item.id}><CollectionRow item={item} insight={cachedMaterialInsight(library,project.id,item)?.points[0]?.text}
+                <li key={item.id}><CollectionRow item={item} insight={materialReadReceipt(library,project.id,item)?.label??cachedMaterialInsight(library,project.id,item)?.points[0]?.text}
                   onOpen={()=>choose('collection',item.id)}/></li>
               )}</ul>
             </section>}
           </>}
         </div>}
         {view==='collection'&&<ProjectSpaceCollection snapshot={snapshot} initialItemId={itemId} navigation={collection} title="全部资料" travel={trip} onOpenNote={onOpenNote} onOpenTask={openTask}
-          onOpenTrip={destination=>choose('guide',undefined,destination)}/>}
+          onGuide={()=>choose('guide')} onOpenTrip={destination=>choose('guide',undefined,destination)}/>}
         {error&&view==='guide'&&<p role="alert">{error}</p>}
         {!ready&&view==='guide'&&!error&&<LoadingState size="page">正在打开成果笔记</LoadingState>}
         {ready&&trip&&view==='guide'&&<section className="qspace-trip" aria-label="行程攻略">
@@ -261,7 +284,7 @@ export function ProjectSpace({snapshot,now,onEdit,requested,initialSubproject,re
             placement="project" heading={title} mapButtonHost={mapButtonHost} onOpenWorkflow={openTask} onOpenMaterial={id=>choose('collection',id)}/>
         </section>}
         {ready&&!trip&&(view==='guide'||guideVisited)&&<Activity mode={view==='guide'?'visible':'hidden'}>
-          <ProjectSpaceGuide onOpenNote={onOpenNote} canOrganize template={template} snapshot={snapshot} onOpenWorkflow={openTask}
+          <ProjectSpaceGuide requestedEdition={view==='guide'?location:undefined} onOpenNote={onOpenNote} canOrganize template={template} snapshot={snapshot} onOpenWorkflow={openTask}
             onPlan={()=>choose('overview')} onShowPanel={()=>setFocus(false)} onOpenMaterial={id=>choose('collection',id)}/>
         </Activity>}
         {creating&&<HomeTaskDialog projects={projects} initialProject={project.id} projectLocked onOpenTask={(_,id)=>openTask(id)} onCreated={id=>openTask(id)} onClose={()=>setCreating(false)}/>}

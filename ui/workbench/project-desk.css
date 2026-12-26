@@ -134,6 +134,12 @@
 }
 @media(prefers-reduced-motion:no-preference){
   html[data-project-motion]:not([data-motion=reduced]) :is(.qdesk-name[data-moving],.qdesk-overview .qdesk-heading) :is(.qdesk-folder,.qdesk-thumb){view-transition-name:project-folder}
+  /* The opened folder is interactive as soon as the new view mounts. */
+  html[data-project-motion]::view-transition{pointer-events:none}
   html[data-project-motion]::view-transition-group(project-folder){animation-duration:.28s;animation-timing-function:cubic-bezier(.2,.78,.2,1)}
   html[data-project-motion]::view-transition-new(root),html[data-project-motion]::view-transition-old(root){animation-duration:.15s}
 }
+
+.qdesk-step small[data-result="reference"]{color:var(--qr-muted)}
+.qdesk-step small[data-result="accepted"]{color:var(--qr-success)}
+.qdesk-step small[data-result="pending"]{color:var(--qr-warning)}

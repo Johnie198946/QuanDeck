@@ -231,7 +231,10 @@ export function ProjectGuideChapter({template,library,note,versionId,headingId,i
     </> : editing ? <ChapterEditor library={library} chapter={chapter} project={snapshot.project} entry={entry} materials={materialById} onDone={done}/> : <>
       {entry.edit && <small className="qsg-edit-state">{original?(chapter.outcome?.manual?'最初的手稿':chapter.outcome?'Agent 整理稿':versionId?'发布原件':chapter.confirmedBriefing?'确认回复原件':'验收原件')
         :newer?(pinned?.manual?'手写稿 · Agent 已整理，可切换核对':'编辑稿 · Agent 已更新，正文与引用保留在原版本'):'章节编辑稿'}</small>}
-      <div className="qsg-spread"><div className="qsg-body">{chapter.outcome ? <ProjectOutcomeContent sources={(!original&&pinned?pinned:chapter.outcome).sources} onLog={props.onLog} text={text} onTask={props.onOpenWorkflow} onMaterial={props.onOpenMaterial}/> : <GuideContent template={template} chapter={chapter} snapshot={snapshot} text={text} omit={file?.id}/>}</div>
+      <div className="qsg-spread"><div className="qsg-body">{chapter.outcome ? <ProjectOutcomeContent
+          reader={!versionId&&props.onOpenWorkflow&&template!=='travel'?{snapshot,onTask:props.onOpenWorkflow,report:title,
+            edition:(!original&&pinned?pinned:chapter.outcome).id,sources:(!original&&pinned?pinned:chapter.outcome).sources}:undefined}
+          sources={(!original&&pinned?pinned:chapter.outcome).sources} onLog={props.onLog} text={text} onTask={props.onOpenWorkflow} onMaterial={props.onOpenMaterial}/> : <GuideContent template={template} chapter={chapter} snapshot={snapshot} text={text} omit={file?.id}/>}</div>
         {(photo||file) && <figure data-uncropped={photo?.fullFrame || undefined}>{photo?<img src={photo.url} alt={photo.caption} loading="lazy"/>:
           <StoredPicture projectId={snapshot.project.id} outputId={chapter.outputId!} file={file!} publishedAttachment={chapter.publishedAttachment}/>}
           {(photo?.caption||file?.name) && <figcaption>{photo?.caption||file?.name}</figcaption>}</figure>}</div>

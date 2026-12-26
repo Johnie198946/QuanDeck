@@ -1,0 +1,12 @@
+.qd-answer-content .qoa-convert {display:inline-flex;align-items:center;gap:3px;padding:3px 8px;min-height:26px;margin:2px 0 2px 8px;vertical-align:baseline;white-space:nowrap;color:var(--qr-copy);border:1px solid var(--qr-line);background:var(--qr-surface);border-radius:8px;cursor:pointer;font:560 12px/1.5 var(--font-sans);transition:background-color .15s var(--qr-in),transform .15s var(--qr-in)}
+.qd-answer-content .qoa-convert[data-linked=true] {color:var(--qr-forest);border-color:transparent}
+.qd-answer-content .qoa-convert:hover {background:var(--qr-hover)}
+.qd-answer-content .qoa-convert:active {transform:scale(.98)}
+.qd-answer-content .qoa-convert:focus-visible,.qoa-source button:focus-visible {outline:2px solid var(--qr-ink);outline-offset:3px}
+.qd-answer-content li:has(> .qoa-convert)>input[type=checkbox],.qd-answer-content li:has(> .qoa-convert)>p:first-child>input[type=checkbox] {display:none}
+.qd-answer-content :is(li,tr):has(.qoa-convert:focus) {background:var(--qr-paper)}
+.qoa-source {color:var(--qr-muted);font-size:13px;line-height:1.6;overflow-wrap:anywhere;margin:0 0 12px}
+.qoa-source summary {cursor:pointer}
+.qoa-source blockquote {margin:10px 0;padding-left:12px;border-left:2px solid var(--qr-line);color:var(--qr-copy)}
+.qoa-source button {cursor:pointer;font-weight:600;background:transparent;border:0;color:var(--qr-copy);padding:4px 0}
+@media(prefers-reduced-motion:reduce){.qd-answer-content .qoa-convert {transition:none}.qd-answer-content .qoa-convert:active {transform:none}}

@@ -8,6 +8,9 @@ import { fileSize, readOutputPreview, removeOutputFile, saveOutputFile } from ".
 import { Icon } from "../ui/Icon";
 import { ConfirmDialog } from "../ui/ConfirmDialog";
 import { taskInputClipboardFiles } from "../../data/taskInput";
+import { TaskDispositionButton } from "../projects/TaskDispositionButton";
+import { projectSubmissionBlock, returnedHumanDelivery } from "../../data/projections/projectTaskDeliveries";
+import { ProjectOutputSources } from "./ProjectOutputSources";
 import "./outputs.css";
 import { currentDeliverySlots, type DeliveryItemInput } from "../../data/deliveryContract";
 import { taskKey, type CollaborationArtifact } from "../../data/collaboration";
@@ -58,25 +61,32 @@ const supportsImageThumbnail = (type: string) => /^image\/(?:png|jpeg|webp|gif)$
 export function OutputDialog({
   taskId,
   itemId,
-  output,
-  revision,
+  output: initialOutput,
+  revision: suppliedRevision,
+  projectId,
   onClose,
 }: {
   taskId: string;
   itemId?: string | null;
   output?: TaskOutput;
   revision?: CollaborationArtifact;
+  projectId?: string;
   onClose: () => void;
 }) {
-  const { snap, api, toast } = useWorkdeck();
+  const { snap, api, toast, refreshProjects } = useWorkdeck();
   const fieldId = useId();
   const bodyField = useRef<HTMLTextAreaElement>(null);
   const alive = useRef(true);
   const project = useRef(snap.project.id);
   project.current = snap.project.id;
   const initialProject = useRef(snap.project.id).current;
+  const [output] = useState(initialOutput);
+  const blocked = projectId && projectSubmissionBlock(snap, taskId, itemId);
   const item = itemId ? snap.orchestrations?.[taskId]?.items[itemId] : null;
   const taskTitle = item?.title ?? snap.tasks[taskId]?.title ?? "";
+  const [returned] = useState(() => projectId && !output && !suppliedRevision
+    ? returnedHumanDelivery(snap, taskId, itemId) : undefined);
+  const revision = suppliedRevision ?? returned?.artifact;
   const priorOutput = revision?.outputId ? snap.outputs?.[revision.outputId] : undefined;
   const source = output ?? priorOutput;
   const [title, setTitle] = useState(output?.title ?? revision?.title ?? taskTitle);
@@ -163,7 +173,9 @@ export function OutputDialog({
       ? !!deliveryDrafts[slot.id]?.body.trim()
       : !!deliveryDrafts[slot.id]?.attachmentKey;
   const canSave = !!title.trim() && !!(body.trim() || linksText.trim() || attachments.length || files.length || slots.some(hasDelivery));
-  const [busy, setBusy] = useState(false);
+  const [saving, setBusy] = useState(false);
+  const [reading, setReading] = useState(false);
+  const busy = saving || reading;
   const [error, setError] = useState("");
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [deleteError, setDeleteError] = useState("");
@@ -179,8 +191,26 @@ export function OutputDialog({
     };
   }, []);
   useEffect(() => {
-    if (snap.project.id !== initialProject) onClose();
+    if (snap.project.id !== initialProject || (projectId && projectId !== initialProject)) onClose();
   }, [snap.project.id]);
+  const attachOriginal = async (source: Promise<File>) => {
+    setReading(true);
+    setError("");
+    try {
+      const file = await source;
+      if (!alive.current || project.current !== initialProject) return;
+      if (files.some(row => row.file.name === file.name && row.file.size === file.size) ||
+          attachments.some(row => row.name === file.name && row.size === file.size)) {
+        throw Error("已有同名同大小的附件。如需替换，请先移除旧附件。");
+      }
+      addFiles([file]);
+    } catch (error) {
+      if (alive.current) setError(error instanceof Error ? error.message : "未能读取项目原件");
+    } finally {
+      if (alive.current) setReading(false);
+    }
+  };
+  const refresh = () => void refreshProjects().catch(() => toast("已保存，请重新打开项目查看最新成果"));
   const save = async (status: "draft" | "published") => {
     if (busy) return;
     const created: OutputAttachment[] = [];
@@ -246,6 +276,9 @@ export function OutputDialog({
           .join("\n\n");
       const input: SaveTaskOutputInput = {
         projectId: initialProject,
+        ...(projectId ? { requireIdle: true } : {}),
+        ...(returned ? { returnedArtifactId: returned.artifact.id } : {}),
+        ...(output?.status === "draft" ? { draftUpdatedAt: output.updatedAt } : {}),
         id: output?.status === "draft" ? output.id : undefined,
         taskId,
         workItemId: itemId ?? null,
@@ -259,6 +292,8 @@ export function OutputDialog({
       };
       const result = await api.saveTaskOutput(input);
       if (!result.ok) throw new Error(result.message ?? "成果未保存");
+      created.length = 0;
+      refresh();
       const removed =
         (output?.status === "draft" ? output.attachments : undefined)?.filter(
           (file) =>
@@ -286,7 +321,7 @@ export function OutputDialog({
     setBusy(true);
     setDeleteError("");
     try {
-      const result = await api.deleteTaskOutput(output.id);
+      const result = await api.deleteTaskOutput(output.id, output.updatedAt);
       if (!result.ok) throw new Error(result.message ?? "删除失败");
       await Promise.all(
         (output.attachments ?? [])
@@ -298,6 +333,7 @@ export function OutputDialog({
           )
           .map((file) => removeOutputFile(initialProject, file.id).catch(() => {})),
       );
+      refresh();
       toast("成果已移除");
       onClose();
     } catch (e) {
@@ -339,6 +375,14 @@ export function OutputDialog({
         </button>
       </header>
       <div className="qd-output-editor">
+        {blocked && <div className="qd-returned-version">
+          <strong>{blocked}</strong>
+          {!itemId && <TaskDispositionButton snapshot={snap} taskId={taskId} action="reopen" disabled={busy} />}
+        </div>}
+        {returned && <div className="qd-returned-version">
+          <strong>v{returned.artifact.version} 已退回 · 提交后生成新版本</strong>
+          {returned.note && <p>{returned.note}</p>}
+        </div>}
         <div className="qd-output-field">
           <label htmlFor={`${fieldId}-title`}>成果标题</label>
           <input
@@ -352,6 +396,14 @@ export function OutputDialog({
             placeholder="为这份成果起个名字"
           />
         </div>
+        <ProjectOutputSources snapshot={snap} busy={busy} attach={source => void attachOriginal(source)}
+          append={(name, content) => {
+            if (body.includes(content.trim())) return setError("已包含这份成果笔记的正文");
+            setError("");
+            setBody(body.trim() ? body.trimEnd() + "\n\n" + content : content);
+            if (title === taskTitle && !body.trim()) setTitle(name.slice(0, 180));
+            bodyField.current?.focus();
+          }} />
         <div className="qd-output-field">
           <label htmlFor={`${fieldId}-body`}>
             {slots.length ? "交付说明（选填）" : "结果内容"}
@@ -485,10 +537,10 @@ export function OutputDialog({
           <button
             type="button"
             className="qd-btn primary small"
-            disabled={busy || !canSave || contractChanged || requirementsChanged}
+            disabled={busy || !canSave || !!blocked || contractChanged || requirementsChanged}
             onClick={() => void save("published")}
           >
-            {busy ? "保存中…" : "提交待验收"}
+            {reading ? "读取中…" : saving ? "保存中…" : "提交待验收"}
           </button>
         </div>
       </footer>
@@ -516,15 +568,18 @@ export function TaskOutputButton({
   itemId,
   compact = false,
   revision,
+  projectId,
 }: {
   taskId: string;
   itemId?: string | null;
   compact?: boolean;
   revision?: CollaborationArtifact;
+  projectId?: string;
 }) {
   const { snap } = useWorkdeck();
   const [open, setOpen] = useState(false);
   const task = snap.collaboration?.tasks[taskKey(taskId, itemId)];
+  if (projectId && (snap.project.id !== projectId || !snap.tasks[taskId] || task?.activeRunId || task?.status === "in_review")) return null;
   if (task?.archived || task?.status === "done" || task?.status === "cancelled") return null;
   const draft = Object.values(snap.outputs ?? {}).find(
     (output) =>
@@ -540,7 +595,7 @@ export function TaskOutputButton({
         onClick={() => setOpen(true)}
       >
         <Icon name="pencil" size={13} />
-        {revision ? "修改交付" : draft ? "继续成果草稿" : "提交候选成果"}
+        {revision ? "修改交付" : draft ? "继续成果草稿" : projectId ? "提交成果" : "提交候选成果"}
       </button>
       {open && (
         <OutputDialog
@@ -548,6 +603,7 @@ export function TaskOutputButton({
           taskId={taskId}
           itemId={itemId}
           output={draft}
+          projectId={projectId}
           revision={revision}
           onClose={() => setOpen(false)}
         />

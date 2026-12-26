@@ -10,7 +10,7 @@ import {readKnowledge} from './knowledgeStore';
 import {type KnowledgeLibrary} from './knowledgeNotes';
 import {copyNoteDispatchFiles} from './noteDispatchPictures';
 import {readOutputBlob} from './outputFiles';
-import {getProjectSpaceCollection,projectTripNote,type ProjectCollectionItem} from './projections/projectSpaceCollection';
+import {getProjectSpaceCollection,projectTripNote,projectFileItem,type ProjectCollectionItem} from './projections/projectSpaceCollection';
 import type {WorkdeckDataSource} from './repository';
 import {validateTaskAttachments} from './taskAttachments';
 import {collectionTaskReference} from './taskBriefFields';
@@ -25,9 +25,7 @@ export function taskMaterial(projectId:string,item:ProjectCollectionItem){
   return {projectId,id:item.id,title:item.title,background,fingerprint,files:item.files??[]};
 }
 
-export function projectFileItem(file:OutputAttachment):ProjectCollectionItem{
-  return {id:'attachment:'+file.id,title:file.name,text:'',files:[file],source:'project',sourceId:file.id,at:''};
-}
+export {projectFileItem};
 
 function currentMaterials(snapshot:Snapshot,library:KnowledgeLibrary) {
   const id=snapshot.project.id;
@@ -35,7 +33,7 @@ function currentMaterials(snapshot:Snapshot,library:KnowledgeLibrary) {
   const files=[...snapshot.project.attachments??[],...businessTasks(snapshot)
     .filter(t=>!isDiscarded(t.manualClosure)&&!snapshot.collaboration?.tasks[t.id]?.archived)
     .flatMap(task=>[...task.attachments??[],...(task.inputs??[]).flatMap(row=>row.attachments??[])])];
-  return new Map([...items,...files.map(projectFileItem)].map(item=>[item.id,item]));
+  return new Map([...items,...files.map(file=>projectFileItem(file))].map(item=>[item.id,item]));
 }
 
 async function verifyProjectFile(projectId:string,file:OutputAttachment){

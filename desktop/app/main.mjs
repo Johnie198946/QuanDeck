@@ -1436,12 +1436,20 @@ if (ownsInstance) app.whenReady().then(async () => {
       });
     });
   });
-  ipcMain.handle('project-outcome-guide', (event, projectId, requestId) => {
+  ipcMain.handle('project-outcome-preview', (event, projectId, requestId) => {
     requireTrusted(event);
     if (typeof projectId!=='string' || !projectId || projectId.length>200) throw Error('项目无效');
     return assistantRequests.run(event.sender.id,requestId,async signal=>{
       await ensureCore();
-      return outcomeOrganizer.generate(projectId,requestId,signal);
+      return outcomeOrganizer.preview(projectId,signal);
+    });
+  });
+  ipcMain.handle('project-outcome-guide', (event, projectId, requestId, proof) => {
+    requireTrusted(event);
+    if (typeof projectId!=='string' || !projectId || projectId.length>200) throw Error('项目无效');
+    return assistantRequests.run(event.sender.id,requestId,async signal=>{
+      await ensureCore();
+      return outcomeOrganizer.generate(projectId,requestId,signal,proof);
     });
   });
   ipcMain.handle('project-chat:ask', (event, input) => {
@@ -2008,6 +2016,29 @@ if (ownsInstance) app.whenReady().then(async () => {
     const result = await dialog.showSaveDialog(window, { defaultPath: path.join(await projectFolders.directory(destination), path.basename(file.name)), title: '保存附件' });
     if (result.canceled || !result.filePath) return false;
     await store.exportAttachment(project, file.id, result.filePath); return true;
+  });
+  handle('project-delivery-original',async(project,itemId,fileId)=>{
+    if(maintenanceActive||typeof project!=='string'||!project||project===knowledgeFiles||
+        typeof itemId!=='string'||typeof fileId!=='string')throw Error('所选项目资料不可用。');
+    const source=await ensureCore();
+    const {deliveryOriginals}=await import('./workdeck-core.mjs');
+    const resolve=async()=>{
+      const snapshot=await source.getProjectSnapshot(project);
+      const library=readKnowledge();
+      const row=snapshot?.project.id===project&&deliveryOriginals(snapshot,library)
+        .find(item=>item.itemId===itemId&&item.file.id===fileId);
+      if(!row||maintenanceActive||(row.noteId&&!knowledgeAttachment(library,row.noteId,fileId)))
+        throw Error('项目原件已移除，请重新选择。');
+      if(row.file.size>25*1024*1024)throw Error('交付文件不能超过 25 MB。');
+      return row;
+    };
+    const selected=await resolve();
+    const bytes=await store.attachment(selected.storage,selected.file.id);
+    const latest=await resolve();
+    if(JSON.stringify(selected)!==JSON.stringify(latest)||bytes.length!==latest.file.size||
+      (latest.file.sha256&&createHash('sha256').update(bytes).digest('hex')!==latest.file.sha256.toLowerCase()))
+      throw Error('原件已变化，请重新选择。');
+    return bytes;
   });
   handle('workbench-material-preview', async (project,owner,fileId,thumbnail) => {
     if(maintenanceActive)throw Error('正在维护数据，请稍后重试');

@@ -1,3 +1,4 @@
+import type {OutcomeActionDraft} from '../../data/outcomeActions';
 import {visibleSubprojects} from '../../data/businessTasks';
 import {TaskComposer,ExecutionPicker} from '../projects/TaskComposer';
 import {ExistingTasks,useExistingTasks} from '../projects/TaskEntry';
@@ -17,7 +18,8 @@ import {compactTaskExcerpt,readTaskBriefFields} from '../../data/taskBriefFields
 import {DialogCloseButton, ModalDialog} from '../ui/ModalDialog';
 import './home-task-dialog.css';
 
-export function HomeTaskDialog({projects,initialProject,projectLocked=false,materials,initialPlan='',initialTitle='',fromAgent,onCreated,onOpenTask,onClose}:{
+export function HomeTaskDialog({projects,initialProject,projectLocked=false,materials,initialPlan='',initialTitle='',fromAgent,onCreated,onOpenTask,onClose,action}:{
+  action?:OutcomeActionDraft;
   projects:Snapshot[];initialProject?:string;projectLocked?:boolean;onOpenTask?:(project:string,task:string)=>void;
   materials?:ProjectTaskSource[];initialPlan?:string;initialTitle?:string;fromAgent?:boolean;onCreated?:(taskId:string,project:string,executed?:boolean)=>void;onClose:()=>void;
 }) {
@@ -26,7 +28,7 @@ export function HomeTaskDialog({projects,initialProject,projectLocked=false,mate
   const titleFocus=useRef<HTMLTextAreaElement>(null);
   const [chosenAgent,chooseAgent]=useState('');
   const [draft,setDraft]=useState<ParallelPlan>();
-  const [more,showMore]=useState(!!(materials?.length||fromAgent||initialPlan));
+  const [more,showMore]=useState(!!(materials?.length||fromAgent||initialPlan||action));
   const [sending,setSending]=useState(false);
   const requestId=useRef(crypto.randomUUID());
   const pending=useRef(false);
@@ -37,13 +39,16 @@ export function HomeTaskDialog({projects,initialProject,projectLocked=false,mate
   const [projectName,setProjectName]=useState('');
   const [created,setCreated]=useState<string>();
   const [step,setStep]=useState(projectLocked && initialProject ? 2 : 1);
-  const [title,setTitle]=useState(initialTitle);
+  const [title,setTitle]=useState(action?.title??initialTitle);
   const [includeFiles,attach]=useState(true);
   const files=materials?.flatMap(source=>source.files)??[];
   const originals=materials?.map(material=>material.background)??[];
   const compact=originals.join('\n\n').length>6000;
   const excerpts=compact?originals.map(compactTaskExcerpt):originals;
-  const [fields,setFields]=useState({background:excerpts.join('\n\n'),plan:initialPlan,deliverable:'',criteria:''});
+  const [fields,setFields]=useState({
+    background:action?.background??excerpts.join('\n\n'),plan:action?.plan??initialPlan,
+    deliverable:action?.deliverable??'',criteria:action?.criteria.join('\n')??'',
+  });
   const [error,setError]=useState('');
   const [busy,setBusy]=useState(false);
   useEffect(()=>{(step===1 ? projectFocus.current : titleFocus.current)?.focus();},[step]);
@@ -53,7 +58,7 @@ export function HomeTaskDialog({projects,initialProject,projectLocked=false,mate
   const existing=useExistingTasks(step===2&&onOpenTask?chosen:undefined,title,sub||undefined);
   const canContinue=(!sub||!!group)&&!!(chosen || created || project==='new' && projectName.trim());
   const {available,defaultId,runtime}=useTaskAgents(chosen);
-  const mayExecute=!!defaultId && !materials?.length && !fromAgent;
+  const mayExecute=!!defaultId && !materials?.length && !fromAgent && !action;
   const canAdjust=mayExecute && available.size>1 && !!runtime.runParallelTask;
   const plan=draft && mayExecute ? draft : undefined;
   const planIssue=plan && parallelPlanIssue(plan,available);
@@ -75,7 +80,8 @@ export function HomeTaskDialog({projects,initialProject,projectLocked=false,mate
       const refs=materials?.filter((_,i)=>fields.background.includes(excerpts[i])).map(item=>item.fingerprint);
       const brief=readTaskBriefFields({...fields,
         ...(refs?.length && {materialRefs:refs}),
-        ...(materials?.length && {materialRequestId:requestId.current}),
+        ...((materials?.length||action) && {materialRequestId:requestId.current}),
+        ...(action&&{outcomeAction:action.source}),
         criteria:fields.criteria.split(/\r?\n/u)});
       let id=created ?? chosen?.project.id;
       if(!id){
@@ -110,10 +116,15 @@ export function HomeTaskDialog({projects,initialProject,projectLocked=false,mate
     finally{pending.current=false;setBusy(false);setSending(false);}
   }
   const owner=chosen?.project.name||projectName;
+  function field(key:keyof typeof fields,label:string){
+    return <label key={key}>{label}<textarea disabled={busy} aria-label={label} rows={key==='criteria'&&action?3:2}
+      maxLength={6000} value={fields[key]} placeholder={key==='criteria'?'每行一条标准':undefined}
+      onChange={event=>{const value=event.currentTarget.value;setFields(old=>({...old,[key]:value}));}}/></label>;
+  }
   return <ModalDialog className="qh-task-dialog" aria-labelledby="qh-new-task-title" onDismiss={onClose} busy={busy}>
     <form data-adjust={plan ? true : undefined} onSubmit={event=>{event.preventDefault();if(step===1){if(canContinue)setStep(2);}else void submit(mayExecute);}}>
       <header>
-        <h2 id="qh-new-task-title">新建任务</h2>
+        <h2 id="qh-new-task-title">{action?'转为任务':'新建任务'}</h2>
         {step===2&&(projectLocked||created?
           <span className="qh-task-target" title={owner}><Icon name="folder" size={15}/><span>{owner}</span></span>:
           <button type="button" className="qh-task-target" aria-label={'更换项目 · '+owner} title={'更换项目 · '+owner}
@@ -134,6 +145,10 @@ export function HomeTaskDialog({projects,initialProject,projectLocked=false,mate
           <ProjectPurpose name={projectName} goal={goal} value={template} onChange={chooseTemplate} disabled={!!created}/>
         </>}
       </div> : <div className="qh-task-fields">
+        {action&&<div className="qh-action-source">
+          <span>来自《{action.source.report}》 · {action.source.section}</span>
+          <strong>任务目标</strong>
+        </div>}
         <TaskComposer tools={<>
           {(groups.length>0||sub)&&<label className="qh-task-route">
             <Icon name="folder" size={15}/><span>{group?.name||(sub?'重新选择子项目':'直接放入项目')}</span><Icon name="chevron-down" size={13}/>
@@ -144,10 +159,10 @@ export function HomeTaskDialog({projects,initialProject,projectLocked=false,mate
             </select>
           </label>}
           {mayExecute&&<ExecutionPicker available={available} agentId={chosenAgent} canAdjust={canAdjust} adjusting={!!plan} busy={busy} change={changeRoute}/>}
-          <button type="button" onClick={()=>showMore(!more)} aria-expanded={more} disabled={busy}>
-            <Icon name={more?'chevron-down':'plus'} size={14}/>{more?'收起要求':'补充要求'}</button>
+          {!action&&<button type="button" onClick={()=>showMore(!more)} aria-expanded={more} disabled={busy}>
+            <Icon name={more?'chevron-down':'plus'} size={14}/>{more?'收起要求':'补充要求'}</button>}
         </>}>
-          <textarea ref={titleFocus} aria-label="任务名称" placeholder="写下你想完成的事…" value={title} rows={3} required
+          <textarea ref={titleFocus} aria-label="任务名称" placeholder="写下你想完成的事…" value={title} rows={action?2:3} required
             disabled={busy} maxLength={6000} onChange={event=>setTitle(event.currentTarget.value)}
             onKeyDown={event=>{if(event.key==='Enter' && (event.metaKey||event.ctrlKey) && !event.nativeEvent.isComposing){
               event.preventDefault();event.currentTarget.form?.requestSubmit();
@@ -163,13 +178,17 @@ export function HomeTaskDialog({projects,initialProject,projectLocked=false,mate
           {files.map((file,index)=><div key={index}><Icon name="attachment" size={15}/><span>{file.name}</span><small>{fileSize(file.size)}</small></div>)}
           <small>{includeFiles?'创建后可核对任务，启动时才交给执行者。':'只带入任务背景，原件留在项目里。'}</small>
         </section>}
-        {([['background','任务背景'],['plan','方案'],['deliverable','输出物'],['criteria','交付标准']] as const).map(([key,label])=>
-          <label key={key}>{label}<textarea disabled={busy} aria-label={label} rows={2} maxLength={6000} value={fields[key]} placeholder={key==='criteria' ? '每行一条标准' : undefined}
-            onChange={event=>{const value=event.currentTarget.value;setFields(old=>({...old,[key]:value}));}}/></label>)}
+        {!action&&<>{field('background','任务背景')}{field('plan','方案')}</>}
+        {field('deliverable','输出物')}{field('criteria','交付标准')}
+        {action&&<details className="qh-action-details">
+          <summary>来源与方案</summary>
+          {field('background','任务背景')}{field('plan','方案')}
+        </details>}
         </>}
       </div>}
       {(error||planIssue) && <p className="qh-task-error" role="alert">{error||planIssue}</p>}
       <footer>
+        {action&&<span className="qh-action-notice">只创建任务，稍后安排执行</span>}
         {step===2 && mayExecute && <button type="button" disabled={busy||!canContinue||!title.trim()} onClick={()=>void submit()}>仅创建</button>}
         <button type="submit" disabled={busy || !canContinue || step===2 && (!title.trim() || !!planIssue)}
           title={step===2 && mayExecute ? (available.size>1?'自动决定分工，完成后交付一份结果':'交给 '+available.get(defaultId)):undefined}>

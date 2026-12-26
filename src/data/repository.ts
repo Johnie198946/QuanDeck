@@ -10,6 +10,8 @@ import {sealProjectCreation,recordProjectEdit} from './projectOrigins';
 import { projectTodoProgress, todoLinksChanged } from './projectTodoMemory';
 import {checkOrganization,editSubproject,placeTask,type NoteOrganization} from './subprojects';
 import {readMaterialRefs} from './taskBriefFields';
+import {projectSubmissionBlock,returnedHumanDelivery} from './projections/projectTaskDeliveries';
+import {taskForAction} from './outcomeActions';
 import type {TaskInputOptions} from './types';
 import {analysisNoteId} from './projectAnalysisIdentity';
 import { isOutcomeNoteTemplate } from './outcomeNoteTemplate';
@@ -163,7 +165,7 @@ export interface WorkdeckDataSource {
   listArchivedProjects(): Promise<Snapshot[]>;
   deleteTask(taskId: string, projectId: string, workItemId?: string): Promise<CommandResult>;
   saveTaskOutput(input: SaveTaskOutputInput): Promise<CommandResult & { outputId?: string }>;
-  deleteTaskOutput(id: string): Promise<CommandResult>;
+  deleteTaskOutput(id: string, draftUpdatedAt?: string): Promise<CommandResult>;
   addManualSubtask(taskId: string, parentId: string, title: string): Promise<CommandResult & { itemId?: string }>;
   setTaskOwner(taskId: string, owner: "me" | "agent"): Promise<void>;
   load(): Promise<Snapshot>;
@@ -1089,6 +1091,12 @@ export class SampleWorkdeckDataSource implements WorkdeckDataSource {
     if (projectId !== this.state.project.id || !text.trim()) return { ok: false, message: '项目或任务内容无效' };
     const validated = validateTaskAttachments(attachments), taskId = uid('task');
     const brief = fields && readTaskBriefFields(fields);
+    if(brief?.outcomeAction){
+      if(fromNote||brief.outcomeAction.projectId!==projectId||this.state.project.deletedAt)
+        return {ok:false,message:'行动来源与当前项目不一致。'};
+      const existing=taskForAction(this.state,brief.outcomeAction.key);
+      if(existing)return {ok:true,taskId:existing.id};
+    }
     if(brief?.materialRequestId&&!fromNote){
       const prior=Object.values(this.state.tasks).find(task=>task.brief?.materialRequestId===brief.materialRequestId);
       if(prior){
@@ -1417,6 +1425,14 @@ export class SampleWorkdeckDataSource implements WorkdeckDataSource {
     const key = taskKey(input.taskId, input.workItemId);
     const target = this.state.collaboration?.tasks[key] ?? (this.mode === 'local' ? ensureCollaboration(this.peek()).tasks[key] : undefined);
     const publishing = (input.status ?? "published") === "published";
+    if (input.returnedArtifactId && returnedHumanDelivery(this.state,input.taskId,input.workItemId)?.artifact.id!==input.returnedArtifactId)
+      return {ok:false,message:"退回的版本已变化，请核对最新成果后再提交"};
+    if (input.draftUpdatedAt && (existing?.status !== "draft" || input.draftUpdatedAt !== existing.updatedAt))
+      return {ok:false,message:"草稿已变化，请重新打开后再保存"};
+    if (publishing && input.requireIdle) {
+      const blocked=projectSubmissionBlock(this.state,input.taskId,input.workItemId);
+      if (blocked) return {ok:false,message:blocked};
+    }
     const comparisonCurrent = (state: Snapshot) => {
       if (!input.comparisonVersion) return true;
       const task = state.collaboration?.tasks[key];
@@ -1454,9 +1470,11 @@ export class SampleWorkdeckDataSource implements WorkdeckDataSource {
     return { ok: true, outputId, message: input.status === "draft" ? "草稿已保存" : "候选成果已提交" };
   }
 
-  async deleteTaskOutput(id: string): Promise<CommandResult> {
+  async deleteTaskOutput(id: string, draftUpdatedAt?: string): Promise<CommandResult> {
     const output = this.state.outputs?.[id];
     if (!output || output.origin !== "human") return { ok: false, message: "人工成果不存在" };
+    if (draftUpdatedAt !== undefined && (output.status !== "draft" || output.updatedAt !== draftUpdatedAt))
+      return {ok:false,message:"草稿已变化，请重新打开后再移除"};
     this.update(d => { delete d.outputs![id]; });
     return { ok: true };
   }

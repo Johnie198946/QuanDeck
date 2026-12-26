@@ -91,6 +91,8 @@ export function collectTripSources(library:KnowledgeLibrary,projectId:string,sna
 
 export type CollectionSource = 'project' | 'note' | 'chat' | 'result';
 export interface ProjectCollectionItem {
+  /** References an existing project original. Removing a filing must never delete this file. */
+  projectFile?:true;
   answerSnapshot?:import('../knowledgeNotes').NoteRecord['answerSnapshot'];
   flight?:Record<string,string>;
   tripMap?:GoogleNoteRoute;
@@ -135,6 +137,10 @@ export function savedFlights(note:ChatNote|undefined,projectId:string) {
   for(const item of note.projectTripPlan?.ideas??[])add(item.id,item.flight);
   for(const day of note.projectTripPlan?.days??[])for(const item of day.items)add(item.id,item.flight);
   return [...items.values()];
+}
+
+export function projectFileItem(file:OutputAttachment,at=''):ProjectCollectionItem {
+  return {id:'attachment:'+file.id,title:file.name,text:'',files:[file],source:'project',sourceId:file.id,projectFile:true,at};
 }
 
 export function getProjectSpaceCollection(library:KnowledgeLibrary,projectId:string,snapshot?:Snapshot):ProjectCollectionItem[] {
@@ -182,5 +188,18 @@ export function getProjectSpaceCollection(library:KnowledgeLibrary,projectId:str
       if(!item.tripPictures?.length)item.tripPictures=routeClipPictures(item.text,sights);
     }
   }
-  return items.sort((a,b)=>Date.parse(b.at)-Date.parse(a.at) || a.id.localeCompare(b.id));
+  // The project owns these files. Never copy their bytes to a notebook or
+  // turn them into a saved conversation. A repeated upload with a real hash
+  // may already be filed under a custom name with tags and a user memo.
+  if(snapshot?.project.id===projectId && !snapshot.project.deletedAt && snapshot.project.attachments?.length){
+    const identity=(file:OutputAttachment)=>file.sha256 && JSON.stringify([file.sha256,file.size,file.name]);
+    const seen=new Set(items.flatMap(item=>(item.files??[]).map(identity)).filter(Boolean));
+    for(const file of snapshot.project.attachments){
+      const key=identity(file);
+      if(key&&seen.has(key))continue;
+      if(key)seen.add(key);
+      items.push(projectFileItem(file,snapshot.project.createdAt));
+    }
+  }
+  return items.sort((a,b)=>(Date.parse(b.at)||0)-(Date.parse(a.at)||0) || a.id.localeCompare(b.id));
 }

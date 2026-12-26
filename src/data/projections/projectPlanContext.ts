@@ -61,7 +61,7 @@ export function projectPlanContext(library:KnowledgeLibrary,snapshot:Snapshot|st
     arranged:excerpt(row.arranged,row.report?Math.floor(perDay/2):perDay),
     report:excerpt(row.report,row.arranged?Math.floor(perDay/2):perDay)}));
   const priority=new Set(issues.flatMap(issue=>issue.options.map(o=>o.id)));
-  const material=items.filter(item=>!item.flight).sort((a,b)=>
+  const material=items.filter(item=>!item.flight&&!item.projectFile).sort((a,b)=>
     Number(priority.has(b.id))-Number(priority.has(a.id))||
     Number(!!note?.collectionEdits?.[b.id]?.adopted)-Number(!!note?.collectionEdits?.[a.id]?.adopted));
   const selections=material.slice(0,24).map(item=>{

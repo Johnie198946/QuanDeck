@@ -91,7 +91,7 @@ function Workbench() {
   const [agendaVisit,visitAgenda]=useState(0);
   const [reportOpen, setReportOpen] = useState(false);
   const [homeRequest,setHomeRequest]=useState<ToolCall>();
-  const [spaceRequest,setSpaceRequest]=useState<{view:'guide'|'collection'|'overview'|'documents'}>();
+  const [spaceRequest,setSpaceRequest]=useState<{view:'guide'|'collection'|'overview'|'documents';actionKey?:string;itemId?:string;presentation?:boolean}>();
   const [homeRevision, setHomeRevision] = useState(0);
   const [taskListRequested, setTaskListRequested] = useState(false);
   const taskListOpened = useCallback(() => setTaskListRequested(false), []);
@@ -251,7 +251,7 @@ function Workbench() {
     drillInto('monitor');
   };
 
-  const openProject = async (projectId: string, view: 'space' | 'analysis' = 'space',groupId?:string,tab?:'guide'|'collection'|'overview'|'documents') => {
+  const openProject = async (projectId: string, view: 'space' | 'analysis' = 'space',groupId?:string,tab?:'guide'|'collection'|'overview'|'documents',target?:{actionKey?:string;itemId?:string;presentation?:boolean}) => {
     const request=++navigationId.current;
     if (projectId !== snap.project.id && !await switchProject(projectId)) return;
     if (request !== navigationId.current) return;
@@ -262,7 +262,7 @@ function Workbench() {
       setInboxRequest(undefined);
       drillInto('projects');
       setInitialSubproject(groupId);
-      setSpaceRequest(tab?{view:tab}:undefined);
+      setSpaceRequest(tab?{view:tab,...target}:undefined);
       setProjectView(view);
     };
     if(page==='projects'&&projectView==='hub'&&view==='space'&&!tab&&groupId===undefined)moveProject(projectId,enter);
@@ -518,6 +518,7 @@ function Workbench() {
     {externalExcerpt && <ExternalNoteCollect content={externalExcerpt} onClose={() => setExternalExcerpt(undefined)}
       onCollected={(id, selection) => {setExternalExcerpt(undefined); openNote(id,undefined,undefined,undefined,selection,undefined,!selection);}}/>}
     {linkedTask && <LinkedTaskDialog key={JSON.stringify(linkedTask)} target={linkedTask} projects={projects} onClose={()=>setLinkedTask(undefined)}
+      onOpenGuide={(id,key)=>void openProject(id,'space',undefined,'guide',{actionKey:key})}
       onOpenNote={openSourceNote} onAttention={inspectReminder}/>}
     {resultReview && reviewProject && <SelectedResultDialog snapshot={reviewProject} selection={resultReview} close={()=>setResultReview(undefined)}/>}
     <a className="qd-skip-nav" href="#qd-page-content">跳到页面内容</a>
@@ -547,7 +548,7 @@ function Workbench() {
           {keep('monitor') && <Activity mode={mode('monitor')}><ProductMonitor back={activePage==='monitor'?sourceBack:undefined} onOpenSourceTask={openMonitoredTask} onOpenTask={openBoard} selectedAttentionId={selectedAttention} /></Activity>}
           {keep('projects') && <Activity mode={page==='projects' && projectView==='hub'?'visible':'hidden'}>
             <ProjectInboxIndex projects={projects} reminders={projectReminders} now={attentionClock} inboxRequest={inboxRequest}
-              onOpen={(id,group)=>void openProject(id,'space',group)} onTask={openBoard} onAttention={inspectReminder}
+              onOpen={(id,group,target)=>void openProject(id,'space',group,target?.view,target&&{itemId:target.itemId,presentation:target.presentation})} onTask={openBoard} onAttention={inspectReminder}
               onCreate={createProject} onEdit={setEditingProject} onNote={openSourceNote} onSchedule={openProjectSchedule}/>
           </Activity>}
           {keep('projects') && <Activity mode={mode('projects')}>{projectView === 'create'

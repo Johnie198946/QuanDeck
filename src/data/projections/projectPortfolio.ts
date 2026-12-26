@@ -10,7 +10,7 @@ const signals:Record<SignalTone,number>={critical:0,warning:1,review:2,active:3,
 
 /** A risk states an observed condition. No percentage guesses and no
  * inferred project acceptance when the last task has been completed. */
-export function projectFacts(snapshot:Snapshot,desk:ProjectDesk){
+export function projectFacts(snapshot:Snapshot,desk:ProjectDesk,hasResult=false){
   const {today,project,steps,total,done,late,responses}=desk;
   const target=projectDay(project.deadline,project.timeZone||'Asia/Shanghai');
   const finished=total>0&&done===total;
@@ -46,7 +46,7 @@ export function projectFacts(snapshot:Snapshot,desk:ProjectDesk){
     responses.length?health('review','等我处理'):
     changes.length?health('review','待跟进'):
     finished?health('finished','任务完成'):
-    !total?health('quiet','待规划'):
+    !total?health('quiet',hasResult?'已有成果':'待规划'):
     active.length||done?health('active','进行中'):health('quiet','待开始');
   return {target,finished,overdue,log,resolved,flags,reviews,blocked,milestones,active,state,
     risk:state.tone==='critical'||state.tone==='warning',rank:signals[state.tone]};

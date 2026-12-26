@@ -217,7 +217,7 @@ function ReviewForm({ artifactId, receiptSnapshot, actionHost, headingTitle, sha
   const decisionLimit=monitor&&feedbackOverflow(decisionWire);
   const action = monitor ? <button type="button" className="qmr-approve-icon" aria-label={acceptLabel}
     title={blocker || acceptLabel} data-activity-control="action.accept" disabled={!!blocker || busy || monitor.sending || !!decisionLimit}
-    onClick={()=>void submit('accepted')}><Icon name="check" size={18}/></button> : blocker
+    onClick={()=>void submit('accepted')}><Icon name="check" size={16}/><span>{busy?'提交中…':acceptLabel}</span></button> : blocker
     ? <button type="button" className="qd-btn primary" disabled={busy || cannotRequest} aria-describedby={reasonId}
         title={cannotRequest ? sendReason : undefined}
         onClick={() => void askForEvidence('请补齐本版交付后重新提交。' + blocker)}>

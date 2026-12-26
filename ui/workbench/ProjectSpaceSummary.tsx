@@ -5,7 +5,8 @@ import {logKinds,type ProjectLogEntry} from '../../src/data/projectLog';
 import type {Snapshot} from '../../src/data/types';
 import {moveTo,workItem} from '../../src/data/projections/projectWork';
 import {TaskDispositionButton} from '../../src/components/projects/TaskDispositionButton';
-import {readableNoteLines} from './libraryText';
+import type {ProjectDeliverables,ProjectResult} from '../../src/data/projections/projectDeliverables';
+import {DeliveryStats,ProjectDeliveryPanel,resultCaption} from './ProjectDeliveryPanel';
 import {Icon} from '../../src/components/ui/Icon';
 import type {projectIntroduction} from './projectDirectorySummary';
 import {deskDue,type ProjectDesk,type ProjectStep} from '../../src/data/projections/projectDesk';
@@ -15,25 +16,45 @@ import './project-overview.css';
 
 type Props = {
   snapshot:Snapshot; desk:ProjectDesk; cover?:string; documents:ReturnType<typeof projectWriting>;
-  report?:{title:string;text:string}; introduction:ReturnType<typeof projectIntroduction>;
+  results:ProjectDeliverables;showResult:(row:ProjectResult)=>void; introduction:ReturnType<typeof projectIntroduction>;
   tools:ReactNode; attention:ReactNode; trip:boolean; materialCount:number;
   edit:()=>void; create:()=>void; open:(step:ProjectStep)=>void; tasks:()=>void;
   timeline:()=>void; board:()=>void;
   read:(id:string)=>void; materials:()=>void; guide:()=>void; resources:()=>void;
 };
 
-function SummaryFolder({project,cover,complete,documents,materials,resources,guide,read,trip}:Pick<Props,'cover'|'documents'|'materials'|'resources'|'guide'|'read'|'trip'>&{project:Snapshot['project'];complete:boolean}){
+function SummaryFolder({project,cover,complete,documents,materials,resources,guide,read,trip,results,showResult}:Pick<Props,'results'|'showResult'|'cover'|'documents'|'materials'|'resources'|'guide'|'read'|'trip'>&{project:Snapshot['project'];complete:boolean}){
+  const featured=[...new Set([results.latest,results.pending[0],results.versions[0]])]
+    .filter((row):row is ProjectResult=>!!row&&row.kind!=='draft');
   const id=useId(),popover=useRef<HTMLDivElement>(null);
   const [expanded,show]=useState(false);
+  const sections={versions:results.versions,pending:results.pending,working:[]};
+  const [tab,select]=useState<keyof typeof sections>();
+  const current=tab&&sections[tab].length?tab:undefined;
+  const highlights=current?sections[current]:featured;
+  const listId=useId();
   const go=(fn:()=>void)=>{popover.current?.hidePopover();fn();};
   return <>
     <button type="button" className="qpf-trigger" popoverTarget={id} aria-expanded={expanded} aria-controls={id}
       aria-label="打开项目文件夹" title="项目文件夹">
       <ProjectFolder id={project.id} color={project.color} cover={cover} complete={complete}/>
     </button>
-    <div popover="auto" ref={popover} id={id} className="qpf-reasons qpf-library" onBeforeToggle={e=>show(e.newState==='open')}>
+    <div popover="auto" ref={popover} id={id} className="qpf-reasons qpf-library" onBeforeToggle={e=>{
+      const opening=e.newState==='open';
+      show(opening);
+      if(opening)select(undefined);
+    }}>
       <strong>项目文件夹</strong>
-      {documents.slice(0,3).map(doc=><button type="button" key={doc.id} onClick={()=>go(()=>read(doc.id))}>
+      {!!results.versions.length&&<DeliveryStats sections={sections} id={listId} current={current} show={select}/>}
+      <div id={listId} className="qpf-editions">
+        {highlights.map(row=><button type="button" key={row.id} title={row.title} onClick={()=>go(()=>showResult(row))}>
+          <Icon name={row.reviewable?'check-circle':'document'} size={16}/>
+          <span>{resultCaption(row)} · {row.title}
+            {current&&row.taskTitle&&row.taskTitle!==row.title&&<small>{row.taskTitle}</small>}
+          </span>
+        </button>)}
+      </div>
+      {documents.filter(doc=>!featured.some(row=>row.kind==='guide'&&row.title===doc.title)).slice(0,featured.length?1:3).map(doc=><button type="button" key={doc.id} onClick={()=>go(()=>read(doc.id))}>
         <Icon name="document" size={16}/><span>{doc.title}</span>
       </button>)}
       <button type="button" onClick={()=>go(guide)}><Icon name={trip?'map':'list-bullets'} size={16}/>{trip?'行程攻略':'成果笔记'}</button>
@@ -63,21 +84,20 @@ function Step({step,desk,open,first,snapshot}:{snapshot:Snapshot;step:ProjectSte
   </li>;
 }
 
-export function ProjectSpaceSummary({snapshot,desk,introduction,cover,documents,report,attention,tools,edit,create,open,tasks,read,trip,materialCount,materials,guide,resources,timeline,board}:Props){
+export function ProjectSpaceSummary({snapshot,desk,introduction,cover,documents,results,showResult,attention,tools,edit,create,open,tasks,read,trip,materialCount,materials,guide,resources,timeline,board}:Props){
   const {today,project,total,done,steps,responses}=desk;
   const {goal,waiting}=introduction;
-  const facts=useMemo(()=>projectFacts(snapshot,desk),[snapshot,desk]);
+  const facts=useMemo(()=>projectFacts(snapshot,desk,!!results.latest),[snapshot,desk,results.latest]);
   const [log,record]=useState<{entry?:ProjectLogEntry}>();
   const deadline=facts.target;
   const upcoming=facts.milestones.slice().sort((a,b)=>(a.due??'9999').localeCompare(b.due??'9999')).slice(0,3);
   const lead=project.ownerName?.trim();
   const pending=steps.filter(s=>!s.reminder).slice(0,4);
   const allDone=total>0&&total===done;
-  const excerpt=report&&readableNoteLines(report.text.slice(0,2400).replace(/^#{1,6}\s+.*$/gmu,'').replace(/\[S\d+\]/gu,'')).find(line=>line!==report.title);
   return <div className="qdesk-overview" data-project-id={project.id}>
     <header className="qdesk-heading">
       <div>
-        <SummaryFolder {...{project,cover,documents,materials,resources,guide,read,trip}} complete={allDone}/>
+        <SummaryFolder {...{project,cover,documents,materials,resources,guide,read,trip,results,showResult}} complete={allDone}/>
         <h1>{project.name}</h1>
         <button type="button" className="qdesk-icon" aria-label="编辑项目" title="编辑项目" onClick={edit}><Icon name="pencil" size={16}/></button>
       </div>
@@ -94,6 +114,7 @@ export function ProjectSpaceSummary({snapshot,desk,introduction,cover,documents,
       </button>
       {!!total&&<button type="button" className="qdesk-link" onClick={board} aria-label="在看板中跟进"><Icon name="kanban" size={16}/>查看看板</button>}
     </div>
+    {(!trip||results.versions.length>0||results.drafts.length>0)&&<ProjectDeliveryPanel snapshot={snapshot} results={results} open={showResult} materials={materialCount} guide={guide} create={create} complete={allDone}/>}
     {!!responses.length&&attention}
     <div className="qdesk-layout">
       <section aria-label="项目任务">
@@ -141,14 +162,11 @@ export function ProjectSpaceSummary({snapshot,desk,introduction,cover,documents,
         <div className="qdesk-subhead"><h2>资料与成果</h2>
           <button type="button" className="qdesk-link" onClick={resources}>全部<Icon name="chevron-right" size={13}/></button>
         </div>
-        {!trip&&report&&<button type="button" className="qdesk-reading" onClick={guide} aria-label={'继续阅读：'+report.title}>
-          <strong>{report.title}</strong>{excerpt&&<span>{excerpt}</span>}
-        </button>}
         <ul className="qdesk-references">
           {documents.slice(0,3).map(doc=><li key={doc.id}>
             <button type="button" onClick={()=>read(doc.id)} title={doc.title}><Icon name="document" size={16}/><span>{doc.title}</span></button>
           </li>)}
-          {(trip||!report)&&<li><button type="button" onClick={guide}><Icon name={trip?'map':'list-bullets'} size={16}/>{trip?'行程攻略':'成果笔记'}</button></li>}
+          <li><button type="button" onClick={guide}><Icon name={trip?'map':'list-bullets'} size={16}/>{trip?'行程攻略':'成果笔记'}</button></li>
           <li><button type="button" aria-label="资料收藏" onClick={materials}><Icon name="bookmark" size={16}/>资料收藏{!!materialCount&&<small>{materialCount}</small>}</button></li>
         </ul>
         <div className="qdesk-writing">{tools}</div>

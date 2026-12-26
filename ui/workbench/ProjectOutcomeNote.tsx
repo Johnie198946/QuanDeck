@@ -1,15 +1,20 @@
+import {OutcomeActionText,type ActionReader} from './OutcomeActionText';
 import {AgentAnswerMarkdown} from './AgentAnswerMarkdown';
+import {createPortal} from 'react-dom';
 import {useEffect,useRef,useState} from 'react';
 import {desktopHost} from '../../src/integration/desktop';
 import type {Snapshot} from '../../src/data/types';
-import type {OutcomeGuide} from '../../src/data/outcomeGuide';
+import type {OutcomeGuide,OutcomeMaterialPreview} from '../../src/data/outcomeGuide';
+import {OutcomeReadDialog} from './OutcomeReadDialog';
 import {saveProjectOutcome} from './projectGuideEdits';
 
-export function OrganizeProjectOutcome({snapshot,current,disabled,onSaved}:{
+export function OrganizeProjectOutcome({snapshot,current,disabled,onSaved,checkFiles}:{
+  checkFiles?:boolean;
   snapshot:Snapshot;current?:OutcomeGuide;disabled?:boolean;onSaved:()=>void;
 }) {
   const running=useRef<string|undefined>(undefined);
   const [status,setStatus]=useState('');
+  const [preview,review]=useState<OutcomeMaterialPreview>();
   const [error,setError]=useState('');
   useEffect(()=>desktopHost()?.onOutcomeGuideProgress?.(event=>{
     if(!event.automatic || event.projectId!==snapshot.project.id || running.current)return;
@@ -22,7 +27,7 @@ export function OrganizeProjectOutcome({snapshot,current,disabled,onSaved}:{
     setStatus(event.stage==='review'?'有不同方案待核对，已保留原笔记。':event.stage==='saved'?'已自动更新成果笔记。':'正在根据新资料整理成果笔记…');
   }),[snapshot.project.id]);
 
-  async function generate() {
+  async function generate(proof?:string) {
     if(running.current)return;
     const host=desktopHost();
     if(!host?.generateOutcomeGuide){setError('请在 QuanDeck 桌面端整理成果笔记。');return;}
@@ -32,11 +37,19 @@ export function OrganizeProjectOutcome({snapshot,current,disabled,onSaved}:{
     setError('');
     let unsubscribe:(()=>void)|undefined;
     try {
+      if(!proof && checkFiles && host.previewOutcomeMaterials){
+        const local=await host.previewOutcomeMaterials(snapshot.project.id,id);
+        if(local.files.length){
+          review(local);
+          setStatus('');
+          return;
+        }
+      }
       unsubscribe=host.onOutcomeGuideProgress?.(event=>{
         if(event.requestId!==id || running.current!==id)return;
         setStatus(event.stage==='responding'?'Agent 正在整理…':event.stage==='reconnecting'?'正在重新连接 Agent…':'等待 Agent 回复…');
       });
-      const next=await host.generateOutcomeGuide(snapshot.project.id,id);
+      const next=await host.generateOutcomeGuide(snapshot.project.id,id,proof);
       if(next.reviewPending)setStatus('请先核对不同方案，原笔记已保留。');
       else if(next.id===current?.id) setStatus('资料没有变化，已显示最近一次整理结果。');
       else {
@@ -58,6 +71,8 @@ export function OrganizeProjectOutcome({snapshot,current,disabled,onSaved}:{
     <button className="qr-primary-action" type="button" disabled={!!running.current||disabled} onClick={()=>void generate()}>
       {running.current?'正在整理…':current&&!current.manual?'重新整理成果笔记':'整理成果笔记'}
     </button>
+    {preview&&createPortal(<OutcomeReadDialog preview={preview} close={()=>review(undefined)}
+      submit={()=>{review(undefined);void generate(preview.proof);}}/>,document.body)}
     {status && <p role="status">{status}</p>}
     {error && <p role="alert">{error}</p>}
   </div>;
@@ -65,7 +80,9 @@ export function OrganizeProjectOutcome({snapshot,current,disabled,onSaved}:{
 
 export const OutcomeMarkdown=AgentAnswerMarkdown;
 
-export function ProjectOutcomeContent({sources,text,onTask,onMaterial,onLog}:{
+export function ProjectOutcomeContent({sources,text,onTask,onMaterial,onLog,reader,inlineOnly}:{
+  inlineOnly?:boolean;
+  reader?:ActionReader;
   sources:OutcomeGuide['sources'];text:string;onTask?:(id:string,itemId?:string)=>void;onMaterial?:(id:string)=>void;onLog?:(id:string)=>void;
 }) {
   const byId=new Map(sources.map(source=>[source.id,source]));
@@ -82,8 +99,8 @@ export function ProjectOutcomeContent({sources,text,onTask,onMaterial,onLog}:{
       title={label} onClick={open}>{content}</button>:<span key={id} className={className} title={label} aria-label={label}>{content}</span>;
   }
   return <>
-    {text && <OutcomeMarkdown text={text} citation={id=>reference(id,true)}/>}
-    {!!sources.length&&<footer className="qsg-sources" aria-label="整理来源">
+    {text && <OutcomeActionText text={text} reader={reader} citation={id=>reference(id,true)}/>}
+    {!inlineOnly&&!!sources.length&&<footer className="qsg-sources" aria-label="整理来源">
       {sources.map(source=>reference(source.id))}
     </footer>}
   </>;

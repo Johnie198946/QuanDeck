@@ -117,6 +117,7 @@ export function createKnowledgeFileReader({
   readBytes,
   platform = process.platform,
   native = macAttachmentText,
+  htmlText,
 }) {
   const cache = new Map(),
     inFlight = new Map(),
@@ -124,14 +125,15 @@ export function createKnowledgeFileReader({
   let cachedChars = 0;
   async function load(file) {
     const ext = path.extname(file.name).toLowerCase();
+    const html = htmlText && (ext === ".html" || ext === ".htm");
     const apple = ext === ".pdf" || images.has(ext);
-    if (!office[ext] && !textExt.has(ext) && !(apple && platform === "darwin"))
+    if (!html && !office[ext] && !textExt.has(ext) && !(apple && platform === "darwin"))
       return { status: "unsupported" };
     if (file.size > (office[ext] ? 20 : 25) * 1024 * 1024) return { status: "unsupported" };
     const bytes = Buffer.from(await readBytes(file.id));
     if (bytes.length !== file.size || (file.sha256 && hash(bytes) !== file.sha256.toLowerCase()))
       throw Error("附件与原始记录不符");
-    if (textExt.has(ext)) {
+    if (html || textExt.has(ext)) {
       const bom =
         bytes[0] === 0xff && bytes[1] === 0xfe
           ? "utf-16le"
@@ -139,6 +141,10 @@ export function createKnowledgeFileReader({
             ? "utf-16be"
             : "utf-8";
       const text = new TextDecoder(bom, { fatal: true }).decode(bytes);
+      if (html) {
+        const body = htmlText(text);
+        return { text: body, status: body ? "read" : "empty", method: "HTML 正文" };
+      }
       return { text, status: text.trim() ? "read" : "empty", method: "文本" };
     }
     if (office[ext]) {

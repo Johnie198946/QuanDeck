@@ -1,4 +1,4 @@
-import type {ReactNode} from 'react';
+import {Children,cloneElement,isValidElement,type ReactNode} from 'react';
 import ReactMarkdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
 import {safeDiscussionUrl} from '../../src/data/discussion';
@@ -25,11 +25,25 @@ function sourceNumbers(){
   };
 }
 
-export function AgentAnswerMarkdown({text,className='',citation}:{text:string;className?:string;citation?:(id:string)=>ReactNode}) {
+export function AgentAnswerMarkdown({text,className='',citation,action}:{
+  text:string;className?:string;citation?:(id:string)=>ReactNode;action?:(line:number)=>ReactNode;
+}) {
   return <div className={'qd-answer-reading '+className}>
     <div className="qd-answer-content">
       <ReactMarkdown skipHtml remarkPlugins={citation?[remarkGfm,answerEmphasis,sourceNumbers]:[remarkGfm,answerEmphasis]} urlTransform={url=>safeDiscussionUrl(url)??''}
         components={{
+          ...(action&&{
+            li:({node,children,...props})=><li {...props}>{children}{action(node?.position?.start.line??0)}</li>,
+            tr:({node,children,...props})=>{
+              const button=action(node?.position?.start.line??0);
+              if(!button)return <tr {...props}>{children}</tr>;
+              const cells=Children.toArray(children);
+              let last=cells.length-1;
+              while(last>=0&&!isValidElement(cells[last]))last--;
+              return <tr {...props}>{cells.map((cell,i)=>i===last&&isValidElement<{children:ReactNode}>(cell)
+                ?cloneElement(cell,{},cell.props.children,button):cell)}</tr>;
+            },
+          }),
           sup:({children})=>citation&&typeof children==='string'?(citation(children.slice(1,-1))??children):<sup>{children}</sup>,
           a:({href,children})=>href?<a href={href} target="_blank" rel="noreferrer">{children}</a>:<span>{children}</span>,
           img:({alt})=><span>{alt}</span>,

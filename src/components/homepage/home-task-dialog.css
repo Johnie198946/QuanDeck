@@ -39,3 +39,12 @@
   html[data-workbench=desktop] .qh-task-dialog footer > button {padding-inline:10px;}
   .qh-task-dialog .qh-task-fields {padding-inline:14px;}
 }
+
+.qh-action-source {display:grid;gap:18px;margin-bottom:-6px;line-height:1.5}
+.qh-action-source span,.qh-action-notice {font-size:13px;color:var(--qr-muted);overflow-wrap:anywhere}
+.qh-action-source strong {font-size:12px;font-weight:600}
+.qh-action-details {font-size:13px}
+.qh-action-details summary {cursor:pointer;color:var(--qr-body);padding:3px 0}
+.qh-action-details label {margin-block:10px}
+.qh-action-notice {align-self:center;margin-right:auto;font-size:12px}
+.qh-task-dialog .qh-task-tools:empty {display:none}

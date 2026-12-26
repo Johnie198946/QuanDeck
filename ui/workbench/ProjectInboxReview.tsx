@@ -22,7 +22,8 @@ import type {Snapshot} from '../../src/data/types';
 import {ProjectGuideCoverDialog} from './ProjectGuideCoverDialog';
 import {projectCoverId,useNoteCover} from './coverStore';
 import {analysisNoteId} from './projectAnalysisNotes';
-import {currentOutcomeText} from './projectGuideEdits';
+import {projectDeliverables,resultMatches,type ProjectDeliverables} from '../../src/data/projections/projectDeliverables';
+import {getProjectSpaceCollection} from '../../src/data/projections/projectSpaceCollection';
 import {projectIntroduction} from './projectDirectorySummary';
 import {AddProjectTask,ProjectEmptyArt,ProjectFolder,useProjectReorder} from './ProjectSignals';
 import './subprojects.css';
@@ -38,7 +39,7 @@ export function ProjectBackButton({onClick,label='返回项目列表'}:{onClick:
 
 type Props={
   projects:Snapshot[];reminders:ProductAttention[];now:number;inboxRequest?:object;
-  onOpen:(id:string,groupId?:string)=>void;
+  onOpen:(id:string,groupId?:string,target?:{view:'guide'|'collection';itemId?:string;presentation?:boolean})=>void;
   onCreate:()=>void;
   onEdit:(id:string)=>void;
   onTask:(id:string,taskId:string,itemId?:string,resultId?:string,attentionId?:string)=>void;
@@ -72,11 +73,12 @@ function ProjectActions({project,note,ready,pinned,toggle,edit,risk}:{
 }
 
 type PortfolioRow={
+  results:ProjectDeliverables;
   snapshot:Snapshot;desk:ProjectDesk;facts:ProjectFacts;index:string;note?:KnowledgeNote;summary:string;pinned:boolean;
   groups:ReturnType<typeof subprojectOverview>['groups'];documents:ReturnType<typeof projectWriting>;
 };
 function ProjectRow({row,next,match,onOpen,onStep,add,edit,children}:{
-  row:PortfolioRow;next?:ProjectStep;match?:{title:string;open:()=>void};
+  row:PortfolioRow;next?:ProjectStep;match?:{title:string;open:()=>void;status?:string;tone?:string};
   onOpen:Props['onOpen'];onStep:(step:ProjectStep)=>void;add:()=>void;edit:()=>void;children:React.ReactNode;
 }){
   const {snapshot,desk,note,pinned,summary,groups,facts}=row;
@@ -92,8 +94,9 @@ function ProjectRow({row,next,match,onOpen,onStep,add,edit,children}:{
         <span><strong>{project.name}</strong>{pinned&&<Icon name="pin" size={14}/>}</span>
       </button>
       <div className="qdesk-step">
-        {match?<button type="button" onClick={match.open} aria-label={'打开项目文档 '+match.title}>
-          <Icon name="document" size={14}/><span>{match.title}</span></button>
+        {match?<button type="button" onClick={match.open} aria-label={(match.status?'打开'+match.status+' · ':'打开项目文档 ')+match.title}
+          title={match.title}>
+          <span>{match.title}</span>{match.status&&<small data-result={match.tone??'reference'}>{match.status}</small>}<Icon name="arrow-right" size={14}/></button>
         :next?<button type="button" onClick={()=>onStep(next)} aria-label={'打开任务：'+next.card.title}
           title={[next.card.title,next.card.ownerName,next.due].filter(Boolean).join(' · ')}>
           <span>{next.card.title}</span>{(next.reminder||next.card.state==='review'||next.card.state==='blocked'||next.card.state==='done')&&
@@ -105,7 +108,7 @@ function ProjectRow({row,next,match,onOpen,onStep,add,edit,children}:{
         {total?<div className="qpf-meter" role="progressbar" aria-label={project.name+'任务完成度'} aria-valuemin={0} aria-valuemax={total}
           aria-valuenow={done} aria-valuetext={'已完成 '+done+' 项，共 '+total+' 项'} title={'已完成 '+done+' / '+total+' 项任务'}>
           <span><i style={{width:progress+'%'}}/></span><b>{done}<i>/</i>{total}</b>
-        </div>:<span className="qpf-no-tasks">尚无任务</span>}
+        </div>:<span className="qpf-no-tasks">{row.results.latest?row.results.versions.length?row.results.versions.length+' 个交付版本':'成果笔记':'尚无任务'}</span>}
       </div>
       <button className="qpf-lead" type="button" onClick={edit} title={name?'修改项目负责人：'+name:'设置项目负责人'}
         aria-label={'项目负责人：'+(name||'未设置')+' · '+project.name} data-empty={!name||undefined}>
@@ -222,6 +225,7 @@ export function ProjectInboxIndex({projects,reminders,now,inboxRequest,onOpen,on
   }
   const [archive,showArchive]=useState(false);
   const [adding,add]=useState<string>();
+  const searching=!!query.trim();
   const rows=useMemo(()=>{
     const notes=new Map(library.notes.filter(n=>!n.archivedAt).map(n=>[n.id,n]));
     const byProject=new Map<string,typeof cards>();
@@ -236,11 +240,15 @@ export function ProjectInboxIndex({projects,reminders,now,inboxRequest,onOpen,on
       const {description:summary}=projectIntroduction(snapshot,note);
       const groups=snapshot.projectPlanning?.subprojects?.length?subprojectOverview(snapshot).groups:[];
       const documents=projectWriting(snapshot,library.notes);
-      const index=[project.name,project.ownerName,summary,currentOutcomeText(note)?.title,...groups.map(g=>g.name),
+      const results=projectDeliverables(snapshot,note);
+      const files=searching?getProjectSpaceCollection(library,project.id,snapshot)
+        .flatMap(item=>(item.files??[]).map(file=>({title:file.name,id:item.id}))):[];
+      const index=[project.name,project.ownerName,summary,...results.all.flatMap(row=>[row.title,...row.fileNames??[]]),
+        ...files.map(f=>f.title),...groups.map(g=>g.name),
         ...documents.map(d=>d.title),...(byProject.get(project.id)??[]).map(card=>card.title)].join('\n').toLocaleLowerCase();
-      return {snapshot,desk,note,facts:projectFacts(snapshot,desk),pinned:!!pins?.includes(project.id),summary,groups,index,documents};
+      return {snapshot,desk,note,results,files,facts:projectFacts(snapshot,desk,!!results.latest),pinned:!!pins?.includes(project.id),summary,groups,index,documents};
     }).sort(byProjectOrder(order));
-  },[projects,reminders,now,library.notes,pins,cards,order]);
+  },[projects,reminders,now,library,pins,cards,order,searching]);
   const attention=rows.flatMap(({desk})=>desk.responses.map(alert=>({desk,alert}))).sort((a,b)=>compareProductAttention(a.alert,b.alert));
   const late=rows.filter(row=>row.desk.late>0||row.facts.overdue);
   const risks=rows.filter(row=>row.facts.risk);
@@ -309,7 +317,21 @@ export function ProjectInboxIndex({projects,reminders,now,inboxRequest,onOpen,on
               const {project}=desk;
               const next=deskStep(desk,filter,term)??deskStep(desk,'all',term);
               const doc=term&&!project.name.toLocaleLowerCase().includes(term)&&documents.find(d=>d.title.toLocaleLowerCase().includes(term));
-              const match=doc?{title:doc.title,open:()=>onNote(doc.id)}:undefined;
+              const result=term?row.results.all.find(entry=>resultMatches(entry,term)):
+                filter==='all'?row.results.pending[0]??row.results.latest:undefined;
+              const file=term&&row.files.find(f=>f.title.toLocaleLowerCase().includes(term));
+              const match=result?{
+                title:term&&result.fileNames?.find(name=>name.toLocaleLowerCase().includes(term))||result.title,
+                tone:result.reviewable?'pending':['已发布','已验收'].includes(result.status)?'accepted':'reference',
+                status:[result.version,result.status].filter(Boolean).join(' · '),
+                open:()=>{
+                  if(result.kind==='delivery')onTask(project.id,result.taskId,result.itemId,result.resultId);
+                  else if(result.kind==='reply')onTask(project.id,result.taskId,result.itemId);
+                  else if(result.kind==='draft')onOpen(project.id);
+                  else onOpen(project.id,undefined,{view:'guide',presentation:result.kind==='presentation',itemId:result.kind==='publication'?result.versionId:undefined});
+                },
+              }:file?{title:file.title,status:'项目资料',open:()=>onOpen(project.id,undefined,{view:'collection',itemId:file.id})}
+                :doc?{title:doc.title,open:()=>onNote(doc.id)}:undefined;
               const edit=()=>onEdit(project.id);
               return <ProjectRow key={project.id} {...{row,next,match,onOpen,edit}} onStep={openStep} add={()=>add(project.id)}>
                 <ProjectActions project={project} note={note} ready={ready} pinned={pinned} edit={edit} risk={()=>setRisk(snapshot)}

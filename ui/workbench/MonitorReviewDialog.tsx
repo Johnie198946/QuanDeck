@@ -145,6 +145,10 @@ export function MonitorReviewDialog({s,target,close,openSource,openRelated,sourc
   const prior=ledger?.reviews.find(x=>x.key===target.scope&&x.submissionId===target.submission);
   const reviewState=art&&deliveryReview(s,art.id);
   const fresh=reviewState?.reviewable;
+  // History is reviewed against the requirements that were attached to that
+  // submission, even after the task or a subsequent version has changed.
+  const submission=ledger?.submissions.find(item=>item.key===target.scope&&item.artifactId===art?.id);
+  const requirements=submission&&ledger?.specs.find(item=>item.key===target.scope&&item.revision===submission.specRevision);
   const canAnnotate = present && (art ? !!fresh || !!(reviewState?.current && reviewState.accepted) : !prior);
   const activeAnchor = canAnnotate && (draft ?? candidate);
   const showPopover = !!activeAnchor && activeAnchor.file===asset && activeAnchor.page===page;
@@ -189,11 +193,16 @@ export function MonitorReviewDialog({s,target,close,openSource,openRelated,sourc
         </div>
         {file&&files.length>1&&<select aria-label="选择附件" value={asset} onChange={e=>changeFile(e.target.value)}>
           {files.map(f=><option key={f.id} value={f.id}>{f.name}</option>)}</select>}
+        {art&&<small className="qmr-version">v{art.version}</small>}
         {reviewState&&!reviewState.current&&<small>历史版本</small>}
         {prior&&<small>{prior.verdict==='accepted'?'已验收':'已退回修改'}</small>}
         {file&&<button onClick={()=>void downloadOutputFile(s.project.id,file).catch(e=>setError(e.message))}>下载原文件</button>}
         <div ref={setAcceptanceHost} className="qmr-preview-actions"/>
       </div>}
+      {requirements?.criteria.length?<details className="qmr-requirements" key={submission!.id}>
+        <summary>交付标准 · {requirements.criteria.length} 项</summary>
+        <ol>{requirements.criteria.map((text,index)=><li key={index}>{text}</li>)}</ol>
+      </details>:null}
       <div className="qmr-document-view" ref={reader} onScroll={onReaderScroll}><div className="qmr-reader-layer" ref={layer}>
         {!file && <ReviewResultLinks links={product?.links} body={body}/>}
         {!present?<div className="qmr-placeholder"><Icon name="box" size={28}/><strong>{target.artifact?'此版本已不可用':'尚无可验收的交付'}</strong>
@@ -245,7 +254,7 @@ export function MonitorReviewDialog({s,target,close,openSource,openRelated,sourc
   if(inline) return <section className="qmr-inline" aria-label="验收成果">
     <h4>{product?.title || row.title}</h4>{review}
   </section>;
-  return <ReviewDialogFrame title="验收成果" caption={s.project.name+' / '+row.title} large close={close}>{review}</ReviewDialogFrame>;
+  return <ReviewDialogFrame title={fresh?'验收成果':'查看成果'} caption={[s.project.name,row.title,product?.title!==row.title&&product?.title].filter(Boolean).join(' / ')} large close={close}>{review}</ReviewDialogFrame>;
 }
 
 type BlockProps={s:Snapshot;row:ProductAttention;close:()=>void;openTask:(task:string,item?:string)=>void;openSession:(id:string)=>void;sourceError?:string};

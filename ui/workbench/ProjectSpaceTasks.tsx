@@ -34,6 +34,7 @@ import {PersonalProgress} from './ProjectProgress';
 import { TaskDrawerResize, useTaskDrawerWidth } from './TaskDrawerResize';
 import { projectSpaceExecutionState } from '../../src/data/projections/taskExecutionStream';
 export { projectSpaceExecutionState };
+import {TaskOutputButton} from '../../src/components/outputs/OutputDialog';
 import {TaskBriefCards} from './TaskBriefCards';
 import { taskOutputMarkdown } from './taskOutputMarkdown';
 import { useId, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
@@ -468,8 +469,9 @@ function TaskAcceptanceButton({snapshot,branch,reportTab,reportId,selectedArtifa
   </button>;
 }
 
-export function ProjectSpaceTaskDrawer({ snapshot, branch, run, onClose,cover,notes,openNote,initialTab=0,initialReportId,recordActions,management,managementArtifact }: Pick<Props,'snapshot'> & {
+export function ProjectSpaceTaskDrawer({ snapshot, branch, run, onClose,cover,notes,openNote,openGuide,initialTab=0,initialReportId,recordActions,management,managementArtifact }: Pick<Props,'snapshot'> & {
   notes:Pick<import('../../src/data/knowledgeNotes').KnowledgeNote,'id'|'title'>[];openNote:(id:string)=>void;
+  openGuide?:(key:string)=>void;
   management?:ReactNode; managementArtifact?:string; recordActions?: ReactNode; initialTab?:number; initialReportId?:string; branch: ProjectBranch; run?: AnalysisTaskRun; onClose: () => void; cover?:string;
 }) {
   const dialog = useRef<HTMLDialogElement>(null);
@@ -514,6 +516,7 @@ export function ProjectSpaceTaskDrawer({ snapshot, branch, run, onClose,cover,no
     });
   };
   const { task, item, row } = branch;
+  const action=!item&&task.brief?.outcomeAction;
   const {available,defaultId,runtime}=useTaskAgents(snapshot);
   const [plan,setPlan]=useState<ParallelPlan>();
   const team=!item && task.parallel;
@@ -686,6 +689,13 @@ export function ProjectSpaceTaskDrawer({ snapshot, branch, run, onClose,cover,no
         }}>{labels[index]}</button>)}
     </div>
     <div key={active} className="qps-task-drawer-body" data-team-progress={!!pendingTeam && active===0 || undefined} id={title+'-panel'} role="tabpanel" tabIndex={0} aria-label={tabs.length===1?labels[active]:undefined} aria-labelledby={tabs.length>1?title+'-tab-'+active:undefined}>
+      {action&&(active===0||active===2)&&<details className="qoa-source">
+        <summary>来自《{action.report}》 · {action.section}</summary>
+        <blockquote>{action.quote}</blockquote>
+        {openGuide&&<button type="button" onClick={()=>openGuide(action.key)}>定位到成果笔记 <Icon name="arrow-right" size={13}/></button>}
+      </details>}
+      {(active===2||active===1)&&!pendingTeam&&!task.manualClosure&&!task.completion&&!stream.running&&
+        <TaskOutputButton taskId={branch.taskId} itemId={branch.itemId} projectId={snapshot.project.id}/>}
       {active===3 && management}
       {(active!==0 || !pendingTeam && !finalEvent) && recordActions}
       {active===0 && finalEvent && renderActivity([finalEvent],'result')}

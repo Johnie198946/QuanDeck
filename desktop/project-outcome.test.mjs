@@ -218,3 +218,58 @@ test('management supplies file excerpts to the isolated analysis only and persis
   assert(!JSON.stringify(writes).includes(bytes.toString()));
   worker.stop();
 });
+
+test('original HTML is static text only, with hidden containers, code and attributes omitted',async()=>{
+  const html=Buffer.from('<!doctype html><html><head><title>secret title</title><style>secret css</style></head>'+
+    '<body><h1>候选清单</h1><article data-x="1>2">甲 &amp; 乙</article><script>secret code</script>'+
+    '<div hidden><b>secret markup</b></div><aside style="display: none">secret</aside>'+
+    '<template>secret</template><img src="data:image/png;base64,secret"><p>共 16 项</p></body></html>');
+  const file={id:'source',name:'项目.HTM',size:html.length,sha256:createHash('sha256').update(html).digest('hex')};
+  const [row]=await readOutcomeMaterials([{sourceId:'S1',knowledge:false,files:[file]}],()=>html);
+  assert.equal(row.text,'候选清单\n甲 & 乙\n共 16 项');
+  assert.equal(row.status,'read');
+  const [broken]=await readOutcomeMaterials([{sourceId:'S1',knowledge:false,files:[file]}],()=>Buffer.alloc(html.length));
+  assert.equal(broken.status,'failed');
+  assert.equal(broken.text,undefined);
+});
+
+test('file preview stays local and a changed file cannot be sent using stale approval',async()=>{
+  let bytes=Buffer.from('first');
+  const file={id:'doc',name:'需求.md',size:bytes.length};
+  const f=fixture({attachments:[{sourceId:'S1',knowledge:false,files:[file]}],
+    automaticInputs:()=>({confirmFiles:true,fileKeys:['revision'],hasText:false}),
+    readAttachment:()=>bytes});
+  f.result('changed');
+  await f.flush();
+  f.connect(false);
+  const local=await f.worker.preview('one');
+  assert.equal(local.files[0].text,'first');
+  assert.equal(f.requests.length,0);
+  assert.equal(f.writes.length,0);
+  f.connect(true);
+  await assert.rejects(f.worker.generate('one','unapproved'),/核对/);
+  bytes=Buffer.from('later');
+  await assert.rejects(f.worker.generate('one','outdated',undefined,local.proof),/不一致/);
+  assert.equal(f.requests.length,0);
+  const next=await f.worker.preview('one');
+  const pending=f.worker.generate('one','approved',undefined,next.proof);
+  await tick();
+  assert.equal(f.requests.length,1);
+  assert.equal(JSON.parse(f.requests[0].request.prompt)[0].text,'later');
+  f.requests[0].finish('汇报');
+  const guide=await pending;
+  assert.deepEqual(guide.coverage,[{sourceId:'S1',name:'需求.md',fileKey:'revision',status:'read',characters:5}]);
+  assert(!JSON.stringify(f.writes).includes('later'));
+  f.worker.stop();
+});
+
+test('an unreadable file cannot produce a report from just its name',async()=>{
+  const f=fixture({attachments:[{sourceId:'S1',knowledge:true,files:[{id:'file',name:'正文.bin',size:5}]}],
+    automaticInputs:()=>({confirmFiles:true,hasText:false}),readAttachment:()=>Buffer.alloc(5)});
+  const preview=await f.worker.preview('one');
+  assert.equal(preview.files[0].status,'unsupported');
+  await assert.rejects(f.worker.generate('one','empty',undefined,preview.proof),/没有读到/);
+  assert.equal(f.requests.length,0);
+  assert.equal(f.writes.length,0);
+  f.worker.stop();
+});

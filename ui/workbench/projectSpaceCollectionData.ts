@@ -26,7 +26,7 @@ export function collectionTripSourceId(id:string) {
 // Flight cards are already in the outcome or trip. Adding their text again
 // would create a second, non-interactive copy in the list of places to visit.
 export function isTripMaterial(item:ProjectCollectionItem) {
-  return !item.flight && (item.text.trim() || item.files?.some(file=>file.type.startsWith('image/')));
+  return !item.projectFile && !item.flight && (item.text.trim() || item.files?.some(file=>file.type.startsWith('image/')));
 }
 
 export function collectionTripSource(item:ProjectCollectionItem):TripSource {
@@ -56,7 +56,7 @@ export async function addCollectionToTrip(snapshot:Snapshot,ids:string[],dayId?:
 
 export function collectionFile(projectId:string,item:ProjectCollectionItem,file:OutputAttachment):MaterialFile {
   if (item.noteId) return {storage:KNOWLEDGE_FILES,noteId:item.noteId,file};
-  const owner=item.source==='chat' ? {kind:'message' as const,id:item.sourceId}
+  const owner=item.projectFile ? {kind:'project' as const} : item.source==='chat' ? {kind:'message' as const,id:item.sourceId}
     : item.taskId ? {kind:'result' as const,taskId:item.taskId,itemId:item.itemId,id:item.sourceId} : undefined;
   return {storage:projectId,owner,outputId:item.outputId,file};
 }
@@ -135,12 +135,12 @@ export function fileFolderMaterials(project:Snapshot['project'],folderId:string,
   });
 }
 
-function storeRecords(project:Snapshot['project'],records:NoteRecord[],folderId?:string) {
+function storeRecords(project:Snapshot['project'],records:NoteRecord[],folderId?:string,existing:string[]=[]) {
   return changeCollection(project,note=>{
     if(folderId){
       const folder=editableIndex(note).folders.find(row=>row.id===folderId);
       if(!folder)throw Error('目标收藏夹已被移除。');
-      folder.itemIds=[...new Set([...folder.itemIds,...records.map(record=>'record:'+JSON.stringify([note.id,record.id]))])];
+      folder.itemIds=[...new Set([...folder.itemIds,...existing,...records.map(record=>'record:'+JSON.stringify([note.id,record.id]))])];
     }
     const saved=note.records??=[];
     const ids=new Set(saved.map(record=>record.id));
@@ -184,15 +184,39 @@ export async function addProjectCollectionRecord(project:Snapshot['project'],tit
 export async function uploadProjectCollectionFiles(project:Snapshot['project'],files:File[],onProgress?:(done:number)=>void,folderId?:string) {
   if (!files.length) throw Error('请选择文件。');
   const records:NoteRecord[]=[];
-  const itemIds=()=>records.map(record=>'record:'+JSON.stringify([analysisNoteId(project.id),record.id]));
+  const owner=analysisNoteId(project.id);
+  const saved=(await readKnowledge()).notes.find(note=>note.id===owner&&!note.archivedAt);
+  const idOf=(record:NoteRecord)=>'record:'+JSON.stringify([owner,record.id]);
+  const known=[
+    // An earlier filing may already be tagged. Prefer the visible record
+    // when an older project also has a copy at its root.
+    ...(saved?.records??[]).flatMap(row=>row.project?.id===project.id&&row.origin==='project'&&
+      !row.body.trim()&&row.attachments?.length===1?[{id:idOf(row),file:row.attachments[0]}]:[]),
+    ...(project.attachments??[]).map(file=>({id:'attachment:'+file.id,file})),
+  ];
+  const ids=new Set<string>();
+  let processed=0;
   try {
     for (const file of files) {
-      const stored=await saveOutputFile(KNOWLEDGE_FILES,file);
-      records.push({...newRecord(project,file.name,''),attachments:[stored]});
-      onProgress?.(records.length);
+      const possible=known.filter(row=>row.file.name===file.name&&row.file.size===file.size&&row.file.sha256);
+      let match;
+      if(possible.length){
+        const bytes=await crypto.subtle.digest('SHA-256',await file.arrayBuffer());
+        const digest=Array.from(new Uint8Array(bytes),n=>n.toString(16).padStart(2,'0')).join('');
+        match=possible.find(row=>row.file.sha256===digest);
+      }
+      if(match)ids.add(match.id);
+      else {
+        const stored=await saveOutputFile(KNOWLEDGE_FILES,file);
+        const record={...newRecord(project,file.name,''),attachments:[stored]};
+        records.push(record);
+        ids.add(idOf(record));
+        known.push({id:idOf(record),file:stored});
+      }
+      onProgress?.(++processed);
     }
-    await storeRecords(project,records,folderId);
-    return itemIds();
+    if(records.length||folderId)await storeRecords(project,records,folderId,[...ids]);
+    return [...ids];
   } catch (cause) {
     if (records.length) {
       // A desktop write may have succeeded before its acknowledgement was lost.
@@ -200,7 +224,7 @@ export async function uploadProjectCollectionFiles(project:Snapshot['project'],f
       const latest=await readKnowledge().catch(()=>undefined);
       if (latest) {
         const retained=new Set(latest.notes.flatMap(note=>note.records?.map(record=>record.id) ?? []));
-        if (records.length===files.length && records.every(record=>retained.has(record.id))) return itemIds();
+        if (processed===files.length && records.every(record=>retained.has(record.id))) return [...ids];
         await Promise.allSettled(records.filter(record=>!retained.has(record.id)).map(record=>
           removeOutputFile(KNOWLEDGE_FILES,record.attachments![0].id)));
       }
@@ -211,6 +235,7 @@ export async function uploadProjectCollectionFiles(project:Snapshot['project'],f
 
 /** Removing a collection entry detaches its project filing. Source notes, replies and their files remain available. */
 export function removeCollectionMaterial(project:Snapshot['project'],item:ProjectCollectionItem) {
+  if(item.projectFile)throw Error('请在项目设置中管理项目原件。');
   if(item.flight)throw Error('请在成果笔记中管理收藏的航班。');
   const ownerId=analysisNoteId(project.id);
   return mutateKnowledge(library=>{

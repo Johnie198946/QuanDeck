@@ -1,3 +1,4 @@
+import {projectPublications} from '../../src/data/projections/projectDeliverables';
 import {publishedSlotFile} from '../../src/data/projections/publishedMaterial';
 import { currentRelayReply, noteBriefingReply } from '../../src/data/relayReply';
 import type { RuntimeAttachment } from '../../src/integration/desktop';
@@ -25,16 +26,6 @@ export interface GuideChapter extends ResultRecord {
   outcome?: import('../../src/data/outcomeGuide').OutcomeGuide;
   confirmedBriefing?: {runId:string; files:RuntimeAttachment[]};
   publishedAttachment?: PublishedAttachmentPreview;
-}
-
-function projectPublications(snapshot: Snapshot) {
-  const integration = snapshot.integration;
-  if (!integration) return [];
-  const eligible = Object.values(integration.bundles)
-    .filter(bundle => bundle.purpose !== 'project_spec' && (!bundle.deliveryScopeKey || bundle.deliveryScopeKey === 'project'));
-  const bundles=new Set(eligible.map(bundle=>bundle.id)),current=new Set(eligible.map(bundle=>bundle.publishedVersionId));
-  return integration.versions.filter(version => bundles.has(version.bundleId) && version.purpose !== 'project_spec')
-    .sort((a,b) => Number(current.has(b.id))-Number(current.has(a.id)) || b.at.localeCompare(a.at) || b.version-a.version);
 }
 
 function sourceTask(snapshot: Snapshot, id: string, key: string, title: string): SourceTask {

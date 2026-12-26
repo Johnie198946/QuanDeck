@@ -1,3 +1,4 @@
+import {briefingSections,splitBriefing} from './leadershipBriefing';
 import type {KnowledgeNote} from './knowledgeNotes';
 import {tripDayLabel} from './tripSchedule';
 import type {TravelOutcome} from './travelOutcome';
@@ -30,5 +31,15 @@ export function currentOutcomeText(note?:KnowledgeNote){
   const report=note?.projectOutcome??note?.projectOutcomeDraft;
   if(!report||!note||note.archivedAt)return;
   const view=chapterView(note,undefined,{id:'organized-outcome',title:report.title,text:report.body});
-  return {title:view.title,text:view.text,at:view.edit?.sourceEdition?.at??report.at};
+  let text=view.text;
+  if(report.template==='briefing'&&note.projectGuideEdits){
+    const sections=splitBriefing(text);
+    const parts=[...briefingSections.map(row=>row.title),'附录'].map((title,index)=>{
+      const edit=chapterView(note,undefined,{id:'briefing-section:'+title,title,text:''}).edit;
+      return {title,text:edit?.text??sections.sections[index]??sections.appendix,edited:!!edit};
+    });
+    if(parts.some(part=>part.edited))text=[sections.intro,...parts.map(({title,text},i)=>
+      text?'## '+(i<6?'0'+(i+1)+' ':'')+title+'\n'+text:'')].filter(Boolean).join('\n\n');
+  }
+  return {title:view.title,text,at:view.edit?.sourceEdition?.at??report.at};
 }

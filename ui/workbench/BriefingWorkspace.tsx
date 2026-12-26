@@ -1,4 +1,4 @@
-import {useRef,useState,type ReactNode} from 'react';
+import {useEffect,useRef,useState,type ReactNode} from 'react';
 import {briefingPreferences} from '../../src/data/briefingPreferences';
 import {briefingAudiences,briefingSchedule,splitBriefing} from '../../src/data/leadershipBriefing';
 import type {KnowledgeNote,KnowledgeLibrary} from '../../src/data/knowledgeNotes';
@@ -18,18 +18,30 @@ import {BriefingEditor,briefingEntry} from './BriefingEditor';
 import './briefing.css';
 
 interface Props {
+  showPresentation?:boolean;
   snapshot:Snapshot;note?:KnowledgeNote;library:KnowledgeLibrary;chapters:GuideChapter[];
   versionId?:string;title:string;controls:ReactNode;organize:ReactNode;
   materials:Map<string,ProjectCollectionItem>;id:string;
   onOpenWorkflow?:(taskId:string,itemId?:string)=>void;onOpenMaterial?:(id:string)=>void;
 }
 
-export function BriefingWorkspace({snapshot,note,library,chapters,versionId,title,controls,organize,materials,id,onOpenWorkflow,onOpenMaterial}:Props) {
+export function BriefingWorkspace({showPresentation,snapshot,note,library,chapters,versionId,title,controls,organize,materials,id,onOpenWorkflow,onOpenMaterial}:Props) {
   const {project}=snapshot;
   const [pending,setPending]=useState<Parameters<typeof saveBriefingSettings>[2]>();
   const [error,setError]=useState('');
   const [page,setPage]=useState(0);
-  const [selected,select]=useState<string>();
+  const [selected,select]=useState<string|undefined>(showPresentation?'upload':undefined);
+  const stage=useRef<HTMLElement>(null);
+  useEffect(()=>{
+    if(!showPresentation||!note?.projectBriefing?.presentation)return;
+    select('upload');
+    const frame=requestAnimationFrame(()=>{
+      const picker=stage.current?.querySelector('select');
+      picker?.focus({preventScroll:true});
+      picker?.scrollIntoView({block:'nearest'});
+    });
+    return ()=>cancelAnimationFrame(frame);
+  },[showPresentation,!!note?.projectBriefing?.presentation]);
   const left=useRef<HTMLDivElement>(null);
   const settings=versionId?undefined:note?.projectBriefing;
   const {audience,innovation}={...briefingPreferences(project,settings),...pending};
@@ -88,6 +100,8 @@ export function BriefingWorkspace({snapshot,note,library,chapters,versionId,titl
         {content.intro && <OutcomeMarkdown text={content.intro}/>}
         {original?.displayFigure && <figure><img src={original.displayFigure.url} alt={original.displayFigure.caption}/></figure>}
         {showSections && entries.map((item,i)=><BriefingEditor {...shared} key={item.chapter.id} item={item} active={current===i} number={i+1}
+          reader={live&&onOpenWorkflow?{snapshot,onTask:onOpenWorkflow,section:item.entry.title,report:original?.title||title,
+            edition:organized?.outcome?.id,sources:original?.edit?.sourceEdition?.sources??organized?.outcome?.sources}:undefined}
           question={schedule[i].question} guidance={schedule[i].guidance} onSelect={()=>choose(i)}/>)}
         {showSections && <details className="qbr-extra"><summary>附录与来源</summary>
           <BriefingEditor {...shared} item={briefingEntry(note,versionId,'附录',content.appendix)} guidance="技术原理、原始数据、测试报告和任务台账可放在这里。"/>
@@ -103,7 +117,7 @@ export function BriefingWorkspace({snapshot,note,library,chapters,versionId,titl
             <li>哪些由团队解决，哪些需要领导拍板？</li></ul>
         </details>}
       </div>
-      <aside className="qbr-right" aria-label="演示与节奏">
+      <aside ref={stage} className="qbr-right" aria-label="演示与节奏">
         <BriefingStage selected={selected} select={select} project={snapshot} chapters={documents} uploaded={settings?.presentation} preferSlides={populated}
           onSave={live?presentation=>saveBriefingSettings(project,settings?.revision,{presentation}).then(()=>undefined):undefined}
           slides={<BriefingSlides sources={original?.edit?.sourceEdition?.sources??organized?.outcome?.sources??[]} title={title} pages={slides} index={index} schedule={schedule} onTurn={turn}/>} onTurn={turn}/>

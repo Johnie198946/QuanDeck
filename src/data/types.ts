@@ -483,6 +483,10 @@ export interface TaskOutput {
   status: "draft" | "published";
 }
 export interface SaveTaskOutputInput {
+  /** Quick submission from a project cannot take over running work or pending review. */
+  requireIdle?: boolean;
+  returnedArtifactId?: string;
+  draftUpdatedAt?: string;
   deliveryItems?: import("./deliveryContract").DeliveryItemInput[];
   deliveryChecks?: Record<string,boolean[]>;
   /** Legacy combined completion fields. Saving a candidate never accepts it. */

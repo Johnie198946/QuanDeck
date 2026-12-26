@@ -2,9 +2,10 @@
 .qmr-reader .qmr-document { flex:1; min-height:0; background:white; }
 .qmr-reader .qmr-document-view { flex:1; min-height:0; max-height:none; padding-bottom:calc(var(--review-chat-height,44px) + 30px); scroll-padding-bottom:calc(var(--review-chat-height,44px) + 30px); }
 .qmr-reader-layer { position:relative; max-width:50rem; margin-inline:auto; }
+.qmr-reader .qmr-content-tabs { margin-right:0; }
 .qmr-reader .qmr-preview-actions { margin-inline-start:auto; }
 .qmr-reader .qmr-preview-actions:empty { display:none; }
-.qmr-reader .qmr-files .qmr-approve-icon { display:grid; place-items:center; width:34px; height:34px; padding:0; border:0; border-radius:9px; color:white; background:#20221f; }
+.qmr-reader .qmr-files .qmr-approve-icon { display:inline-flex; align-items:center; justify-content:center; gap:6px; height:34px; padding:0 12px; white-space:nowrap; font-size:13px; border:0; border-radius:9px; color:white; background:#20221f; }
 .qmr-approve-icon:hover { filter:brightness(1.22); }
 .qmr-reader .qmr-selectable mark { background:#e6f1ff; color:inherit; }
 .qmr-reader .qmr-selectable mark[data-picked] { background:#cee6ff; }
@@ -54,3 +55,14 @@
 
 .qmr-floating-chat .qd-result-reply-field:not(:has(.qmr-add-image)) textarea,
 .qmr-floating-chat .qmr-reply-composer:not(:has(.qmr-add-image)) > label { grid-column-start:1; }
+
+.qmr-files .qmr-version {font-variant-numeric:tabular-nums;color:var(--qr-muted);font-size:13px}
+.qmr-document>.qmr-requirements {flex:none;max-height:24dvh;overflow:auto;border-bottom:1px solid var(--qr-line);font-size:13px;line-height:1.6}
+.qmr-requirements summary {padding:9px 18px;font-weight:520;color:var(--qr-body);cursor:pointer}
+.qmr-requirements ol {color:var(--qr-ink);list-style:decimal;padding:0 24px 12px 42px;display:grid;gap:4px;overflow-wrap:anywhere}
+.qmr-requirements li::marker {color:var(--qr-muted)}
+@media(max-width:460px){
+  .qmr-reader .qmr-files .qmr-approve-icon {padding:0 8px}
+  .qmr-reader .qmr-files .qmr-approve-icon svg {display:none}
+  .qmr-reader .qmr-content-tabs {gap:7px}
+}

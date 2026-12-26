@@ -1,5 +1,5 @@
 import {readOutcomeMaterials} from './outcome-materials.mjs';
-import {randomUUID} from 'node:crypto';
+import {createHash,randomUUID} from 'node:crypto';
 import {isAnalysisReceipt} from './assistant-protocol.mjs';
 
 // One worker per project, independent of which view or desktop window is open.
@@ -55,7 +55,7 @@ export function createProjectOutcomeOrganizer({
 
   const automaticKey=input=>input.automaticKey??input.sourceKey;
   function needsAutomaticUpdate(job,input,library){
-    if(input.awaitingEvidence||!input.sources.length)return false;
+    if(input.awaitingEvidence||input.confirmFiles||!input.sources.length)return false;
     const previous=job.key??(job.before&&automaticKey(domain.outcomeGuideSources(job.before,library)));
     return previous!==automaticKey(input);
   }
@@ -85,7 +85,23 @@ export function createProjectOutcomeOrganizer({
     return {snapshot,library,note,input:domain.outcomeGuideSources(snapshot,library)};
   }
 
-  async function run(id,requestId,job,signal) {
+  // Newly supported originals stay local until the user has seen the actual
+  // excerpts. No paths, bytes or attachment ids are accepted from the window.
+  const proofFor=(id,input,files)=>createHash('sha256').update(JSON.stringify([id,input.sourceKey,files])).digest('hex');
+  async function excerptsFor(id,input,signal){
+    if(!readAttachment)throw Error('暂时无法读取项目附件，请稍后再试。');
+    const files=await readOutcomeMaterials(input.attachments,(knowledge,fileId)=>readAttachment(id,knowledge,fileId),signal);
+    signal?.throwIfAborted();
+    return files;
+  }
+  async function preview(id,signal){
+    const {input}=read(id);
+    const files=await excerptsFor(id,input,signal);
+    if(read(id).input.sourceKey!==input.sourceKey)throw Error('资料已变化，请重新核对。');
+    return {proof:proofFor(id,input,files),files,hasText:input.hasText,sourceCount:input.sources.length};
+  }
+
+  async function run(id,requestId,job,signal,proof) {
     signal?.throwIfAborted();
     const current=running.get(id);
     if(current){
@@ -95,6 +111,8 @@ export function createProjectOutcomeOrganizer({
     }
     if(!job)clear(id);
     const {snapshot,library,note,input}=read(id);
+    if(job&&input.confirmFiles)return;
+    if(input.confirmFiles&&!proof)throw Error('请先核对本次读取的文件，再整理成果笔记。');
     if(!input.sources.length){
       if(job)return;
       throw Error('先收藏项目资料或取得任务结果，再整理成果笔记。');
@@ -140,11 +158,11 @@ export function createProjectOutcomeOrganizer({
       }
       let excerpts;
       if(input.attachments?.length){
-        if(!readAttachment)throw Error('暂时无法读取项目附件，请稍后再试。');
-        excerpts=await readOutcomeMaterials(input.attachments,(knowledge,fileId)=>readAttachment(id,knowledge,fileId),lifetime);
-        lifetime.throwIfAborted();
+        excerpts=await excerptsFor(id,input,lifetime);
         readCurrent();
+        if(input.hasText===false&&!excerpts.some(entry=>entry.text))throw Error('没有读到可整理的文字。请检查原件，或添加文字资料。');
       }
+      if(proof&&proofFor(id,input,excerpts??[])!==proof)throw Error('资料与刚才的预览不一致，请重新核对。');
       const request={kind:'project-outcome-guide',requestId,projectId:id,tool:selected.tool,
         connectionId:selected.connectionId,timeoutMs:120000,...domain.outcomeGuideRequest(snapshot.project,input,excerpts)};
       let receipt=await ask(request);
@@ -160,7 +178,8 @@ export function createProjectOutcomeOrganizer({
       // No await between re-reading the sources and committing into the latest library.
       const latest=readCurrent();
       const guide=domain.readOutcomeGuide(receipt.output,requestId,input);
-      if(excerpts?.length)guide.coverage=excerpts.map(({sourceId,name,status})=>({sourceId,name,status}));
+      if(excerpts?.length)guide.coverage=excerpts.map(({sourceId,name,status,text},i)=>({sourceId,name,status,
+        ...(input.fileKeys?.[i]&&{fileKey:input.fileKeys[i],characters:text?.length??0})}));
       const saved=domain.applyProjectOutcome(latest.library,latest.snapshot,previous,guide);
       writeKnowledge(latest.library,id);
       failed.delete(id);
@@ -182,7 +201,8 @@ export function createProjectOutcomeOrganizer({
 
   return {
     projectsChanged, knowledgeChanged,
-    generate:(id,requestId,signal)=>run(id,requestId,undefined,signal),
+    preview,
+    generate:(id,requestId,signal,proof)=>run(id,requestId,undefined,signal,proof),
     reconnect(){for(const id of offline)enqueue(id);},
     stop(){
       stopped=true;

@@ -168,7 +168,7 @@ export interface KnowledgeNote {
     revision:string;
     audience?:import('./leadershipBriefing').BriefingAudience;
     innovation?:boolean;
-    presentation?:{name:string; html:string};
+    presentation?:{name:string; html:string; at?:string};
   };
   collectionChoices?:import('./collectionChoices').CollectionDecisions;
   collectionReview?:import('./collectionChoices').CollectionReview;

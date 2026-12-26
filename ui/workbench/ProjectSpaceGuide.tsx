@@ -12,7 +12,7 @@ import {GrowingCollection} from './GrowingCollection';
 import {isOutcomeNoteTemplate, type OutcomeNoteTemplate} from '../../src/data/outcomeNoteTemplate';
 import { itineraryDisplayText } from '../../src/data/maps/itineraryText';
 import { guideTitleFont } from './guideTitleFont';
-import { useId, useMemo, useRef, useState } from 'react';
+import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import type { Snapshot } from '../../src/data/types';
 import { ProjectCover } from '../../src/components/projects/ProjectCover';
 import { Icon } from '../../src/components/ui/Icon';
@@ -42,6 +42,7 @@ export { projectGuideSummary } from './projectSpaceGuideData';
 
 interface Props {
   onOpenNote?:OpenCollectionNote;
+  requestedEdition?:{itemId?:string;actionKey?:string;presentation?:boolean};
   canOrganize?:boolean;
   onPlan?:()=>void;
   onShowPanel?:()=>void;
@@ -61,10 +62,16 @@ interface Props {
 
 export function ProjectSpaceGuide(props:Props) {return <Guide key={props.snapshot.project.id} {...props}/>;}
 
-function Guide({onOpenNote,canOrganize,onPlan,onShowPanel,template,snapshot,onOpenWorkflow,onOpenMaterial,onEditDay,onConfirmRoute,onFlight,onRetryDay,tripPlan,splitDayId,onChooseEdition,onLocate}:Props) {
+function Guide({onOpenNote,requestedEdition,canOrganize,onPlan,onShowPanel,template,snapshot,onOpenWorkflow,onOpenMaterial,onEditDay,onConfirmRoute,onFlight,onRetryDay,tripPlan,splitDayId,onChooseEdition,onLocate}:Props) {
   const [webVersion,view]=useState<string>();
   const [brokenCovers,fallback]=useState<Set<string>>(()=>new Set());
-  const [versionId,setVersionId]=useState<string>(),[choosing,setChoosing]=useState(false);
+  const [versionId,setVersionId]=useState<string|undefined>(requestedEdition?.itemId),[choosing,setChoosing]=useState(false);
+  useEffect(()=>{
+    if(requestedEdition){
+      setVersionId(requestedEdition.itemId);
+      view(undefined);
+    }
+  },[requestedEdition]);
   const coverButton=useRef<HTMLButtonElement>(null);
   const {publications,version:publishedVersion,chapters:deliveryChapters}=useMemo(()=>projectGuideData(snapshot,versionId,template),[snapshot,versionId,template]);
   const {library,ready,error}=useKnowledgeLibrary();
@@ -100,7 +107,8 @@ function Guide({onOpenNote,canOrganize,onPlan,onShowPanel,template,snapshot,onOp
   const date=version?.at??chapters.reduce((latest,chapter)=>chapter.at>latest?chapter.at:latest,'');
   const coverDate=date && Number.isFinite(Date.parse(date))?new Date(date).toLocaleDateString('zh-CN',{year:'numeric',month:'long',day:'numeric',timeZone:snapshot.project.timeZone}):'';
   const editionTemplate=version ? (isOutcomeNoteTemplate(version.outcomeNoteTemplate) ? version.outcomeNoteTemplate : 'notebook') : livePlan ? 'travel' : currentTemplate;
-  const organize=canOrganize && <OrganizeProjectOutcome snapshot={snapshot} current={outcome} disabled={!ready} onSaved={()=>{setVersionId(undefined);onChooseEdition?.(false);}}/>;
+  const organize=canOrganize && <OrganizeProjectOutcome snapshot={snapshot} current={outcome}
+    checkFiles={!travelPlan} disabled={!ready} onSaved={()=>{setVersionId(undefined);onChooseEdition?.(false);}}/>;
   const versionSelect=showVersions && <label className="qsg-select">{travelPlan?'阅读版本':'已发布报告'}
       <select className="qd-select" value={editionKey} onChange={e=>{setVersionId(e.target.value||undefined);onChooseEdition?.(!!e.target.value);}}>
         {(travelPlan || outcome || currentTemplate==='briefing'||currentTemplate==='management') && <option value="">{travelPlan && !outcome?'当前行程':'当前成果笔记'}</option>}
@@ -146,7 +154,7 @@ function Guide({onOpenNote,canOrganize,onPlan,onShowPanel,template,snapshot,onOp
   if(editionTemplate==='briefing') return <div className="qsg-reader" data-template="briefing">
     {error && <p role="alert">{error}</p>}
     {choices}
-    <BriefingWorkspace key={editionKey} snapshot={snapshot} library={library} note={note} chapters={chapters} versionId={version?.id}
+    <BriefingWorkspace key={editionKey} showPresentation={requestedEdition?.presentation} snapshot={snapshot} library={library} note={note} chapters={chapters} versionId={version?.id}
       title={title} controls={<>{picker}{versionSelect}</>} organize={organize} materials={materials} id={id}
       onOpenWorkflow={onOpenWorkflow} onOpenMaterial={onOpenMaterial}/>
     {growth}

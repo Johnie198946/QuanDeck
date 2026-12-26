@@ -183,6 +183,10 @@ WorkReports 的日报由 dailyWorkReport 汇总公开回复、个人进展、交
 
 ## 项目文件夹的入口
 
+项目概览由 `ProjectDeliveryPanel` 展示最新成果、交付版本、待验收及其他稿件。版本链接按任务、子项和原始版本定位。草稿继续使用 `OutputDialog`，已结束任务允许读写草稿，提交前需明确重新打开。状态只针对当前交付，验收沿用 `DeliveryReview`。
+
+资料收藏和成果笔记共用 `OrganizeProjectOutcome`。有文件时可在弹窗内展开摘录，取消后原件仍保留。成果笔记和业务汇报共用 `OutcomeActionText`，转任务复用任务编辑器，创建后打开任务并可返回来源。仅用键盘也能完成核对、创建、提交和退回修改。回归见 `tests/project-delivery.browser.mjs`。
+
 「我的设置 → 数据管理」复用设置行展示项目文件夹。路径按钮打开父目录，选择按钮调用系统选择器。取消保持原设置，错误留在本行。项目设置和笔记派工通过 `useProjectFolder` 读取同一项目的实际路径，区分默认目录和手选的任务工作目录。选择、打开和重选均支持键盘。
 
 桌面导出统一调用 `saveProjectDocument`，传项目 ID、文档标题、格式和正文，主进程返回实际路径。保存失败时保留可重试的内容并显示原因。浏览器预览保留标准下载行为。交互回归见 `tests/project-folders.native.mjs` 和 `tests/work-arrangement.browser.mjs`。

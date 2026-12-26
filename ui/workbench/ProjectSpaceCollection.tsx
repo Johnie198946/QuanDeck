@@ -2,6 +2,9 @@ import { LoadingState } from '../../src/components/ui/LoadingState';
 import {ProjectMaterialActions} from './ProjectMaterialActions';
 import {useWorkdeck} from '../../src/state/WorkdeckContext';
 import {alreadyCollected,tripProjectMaterials} from '../../src/data/projections/tripProjectMaterials';
+import {OrganizeProjectOutcome} from './ProjectOutcomeNote';
+import {outcomeFileKey,outcomeReadStatus} from '../../src/data/outcomeGuide';
+import {analysisNoteId} from '../../src/data/projectAnalysisIdentity';
 import {linkedTripNote} from '../../src/data/projections/projectSpaceCollection';
 import {referenceTripMaterials} from '../../src/data/tripReferences';
 import {ProjectChoices} from '../../src/components/projects/ProjectChoices';
@@ -84,9 +87,21 @@ interface ReaderProps {
   onBack:()=>void;
 }
 
+export function materialReadReceipt(library:KnowledgeLibrary,projectId:string,item:ProjectCollectionItem,index=0){
+  const file=item.files?.[index];
+  if(!file)return;
+  const note=library.notes.find(row=>row.id===analysisNoteId(projectId)&&!row.archivedAt);
+  const key=outcomeFileKey(projectId,file,!!item.noteId);
+  const receipt=note?.projectOutcome?.coverage?.find(row=>row.fileKey===key);
+  if(!receipt&&note?.projectOutcome&&!note.projectOutcome.manual&&!note.projectOutcome.coverage?.some(row=>row.fileKey))
+    return {status:undefined,label:'已保存 · 暂无读取记录'};
+  return {status:receipt?.status,label:outcomeReadStatus(receipt?.status)+(receipt?.characters?' · '+receipt.characters+' 字':'')};
+}
+
 function CollectionReader({related,choose,item,snapshot,library,onOpenNote,onOpenTask,onBack,onRemove,onOrganize,tags}:ReaderProps) {
   const [fileIndex,setFileIndex]=useState(0),[downloadError,setDownloadError]=useState('');
   const files=item.files??[], activeFile=files[fileIndex];
+  const receipt=materialReadReceipt(library,snapshot.project.id,item,fileIndex);
   const data=activeFile?collectionFile(snapshot.project.id,item,activeFile):undefined;
   const place=collectionPlace(item.text);
   const href=!place && singleLink(item);
@@ -112,11 +127,11 @@ function CollectionReader({related,choose,item,snapshot,library,onOpenNote,onOpe
       <div className="qsc-reader-byline"><span>{copy.stays?<><CollectionGlyph name="bed" size={15}/>住宿</>:<><FormatGlyph format={formatsFor(item)[0]}/>{materialFormat(item)}</>}</span>{date && <time dateTime={item.at}>{date}</time>}
         {item.noteId && item.source==='note' && onOpenNote?<button type="button" onClick={openSource} title="打开来源笔记"><Icon name="pencil" size={14}/>{item.noteTitle || '来源笔记'}<Icon name="external" size={12}/></button>
           : item.taskId && onOpenTask ? <button type="button" onClick={()=>onOpenTask(item.taskId!,item.itemId)}><Icon name="check-square" size={14}/>{snapshot.tasks[item.taskId]?.title || '来源任务'}<Icon name="external" size={12}/></button>
-          : <span>{item.flight?'任务收藏':collectionSourceLabels[item.source]}</span>}
+          : <span>{item.projectFile?'项目原件':item.flight?'任务收藏':collectionSourceLabels[item.source]}</span>}
         {tags.map(tag=><TagChip tag={tag} key={tag.id}/>)}
-        {(onOrganize||!item.flight) && <CollectionMenu label="资料操作" trigger={<Icon name="sliders" size={16}/>}>{close=><>
+        {(onOrganize||(!item.flight&&!item.projectFile)) && <CollectionMenu label="资料操作" trigger={<Icon name="sliders" size={16}/>}>{close=><>
           {onOrganize && <button type="button" onClick={()=>{close();onOrganize();}}><Icon name="folder" size={15}/>整理资料</button>}
-          {!item.flight && <button type="button" className="qsc-remove-item" onClick={()=>{close();onRemove();}}><Icon name="trash" size={15}/>移出项目收藏</button>}
+          {!item.flight&&!item.projectFile && <button type="button" className="qsc-remove-item" onClick={()=>{close();onRemove();}}><Icon name="trash" size={15}/>移出项目收藏</button>}
         </>}</CollectionMenu>}
       </div>
       <h3>{copy.title}</h3>
@@ -125,13 +140,14 @@ function CollectionReader({related,choose,item,snapshot,library,onOpenNote,onOpe
         {onOpenNote&&!item.flight&&<ReferenceInTrip snapshot={snapshot} library={library} items={[item]} open={onOpenNote} fileId={activeFile?.id}/>}
       </div>
     </header>
-    <div className="qsc-reading-body" hidden={copy.summary===''}>
+    <div className="qsc-reading-body" hidden={copy.summary===''&&!files.length}>
       {href && <><LinkCard url={href} label={new URL(href).hostname}/><SavedDirectionsMap text={href}/></>}
       {(body || item.flight) && <CollectionReading item={item} body={body} related={related} choose={choose}/>}
       {files.length>1 && <label className="qsc-file-chooser">附件<select value={fileIndex} onChange={event=>{setFileIndex(Number(event.target.value));setDownloadError('');}}>
         {files.map((file,index)=><option key={file.id} value={index}>{file.name}</option>)}</select></label>}
       {data && <section className="qsc-document" aria-label={'附件预览 · '+data.file.name}>
         <div className="qsc-document-bar"><span>{files.length===1 && item.title===data.file.name?fileSize(data.file.size):data.file.name+' · '+fileSize(data.file.size)}</span>
+          {receipt&&<span className="qor-file-status" data-status={receipt.status}>{receipt.label}</span>}
           <button type="button" onClick={()=>{setDownloadError('');void downloadMaterialFile(data).catch(cause=>setDownloadError(cause instanceof Error?cause.message:'原件下载失败'));}}>下载原件<Icon name="external" size={12}/></button></div>
         <MaterialFileBody key={data.file.id} source={data}/>
         {downloadError && <p role="alert">{downloadError}</p>}
@@ -161,7 +177,7 @@ function CollectionFileDrop({choose,empty,busy}:{choose:(files:File[])=>void;emp
   </>;
 }
 
-function NewCollectionRecord({snapshot,mode,folder,onClose,onSaved,initialFiles}:{snapshot:Snapshot;mode:DraftKind;folder?:CollectionFolder;onClose:()=>void;onSaved:(ids?:string[])=>void;initialFiles?:File[]}) {
+function NewCollectionRecord({snapshot,mode,folder,onClose,onSaved,initialFiles}:{snapshot:Snapshot;mode:DraftKind;folder?:CollectionFolder;onClose:()=>void;onSaved:(ids?:string[],count?:number)=>void;initialFiles?:File[]}) {
   const isLink=mode==='link' || mode==='place';
   const isText=!isLink && mode!=='file';
   const [title,setTitle]=useState(''),[body,setBody]=useState(''),[link,setLink]=useState(''),[note,setNote]=useState('');
@@ -177,7 +193,7 @@ function NewCollectionRecord({snapshot,mode,folder,onClose,onSaved,initialFiles}
     if(saving.current)return;
     saving.current=true;setBusy(true);setError('');setProgress(0);
     try{
-      if(mode==='file')return onSaved(await uploadProjectCollectionFiles(snapshot.project,files,setProgress,folder?.id));
+      if(mode==='file')return onSaved(await uploadProjectCollectionFiles(snapshot.project,files,setProgress,folder?.id),files.length);
       else if(isLink){
         if(!href)throw Error('请输入有效的 http 或 https 链接。');
         const place=collectionPlace(href);
@@ -216,6 +232,7 @@ function CollectionCard({item,projectId,library,tags,open}:{
   item:ProjectCollectionItem;projectId:string;library:KnowledgeLibrary;tags:CollectionTag[];open:()=>void;
 }) {
   const file=item.files?.[0],copy=collectionCopy(item);
+  const receipt=materialReadReceipt(library,projectId,item);
   const format=copy.stays?'住宿':materialFormat(item);
   const link=!file && !collectionPlace(item.text) && singleLink(item);
   const notes=link && item.text.trim().split('\n').slice(1).join(' ').trim();
@@ -234,6 +251,7 @@ function CollectionCard({item,projectId,library,tags,open}:{
       <CollectionTextPreview text={item.text} title={item.title} quote={!!item.quoteId} sample/>}
     <div className="qsc-card-foot">
       {item.source!=='project' && <span>{item.flight?'任务收藏':collectionSourceLabels[item.source]}</span>}
+      {receipt&&<span className="qor-file-status" data-status={receipt.status}>{item.projectFile?'项目原件 · ':''}{receipt.label}</span>}
       <ProjectMaterialInsightLabel item={item} library={library} projectId={projectId}/>
       {tags.slice(0,2).map(tag=><TagChip key={tag.id} tag={tag}/>)}{tags.length>2&&<span>+{tags.length-2}</span>}
     </div>
@@ -250,12 +268,14 @@ interface Props {
   embedded?:boolean;
   travel?:boolean;
   onOpenTrip?:(destination:string)=>void;
+  onGuide?:()=>void;
   onOpenNote?:OpenCollectionNote;
   onOpenTask?:(taskId:string,itemId?:string)=>void;
 }
 
-export function ProjectSpaceCollection({snapshot,initialItemId,navigation,title,embedded,travel,onOpenNote,onOpenTask,onOpenTrip}:Props) {
+export function ProjectSpaceCollection({snapshot,initialItemId,navigation,title,embedded,travel,onOpenNote,onOpenTask,onOpenTrip,onGuide}:Props) {
   const {library,ready,error}=useKnowledgeLibrary();
+  const report=library.notes.find(note=>note.id===analysisNoteId(snapshot.project.id)&&!note.archivedAt);
   const items=useMemo(()=>getProjectSpaceCollection(library,snapshot.project.id,snapshot),[library,snapshot]);
   const index=useMemo(()=>projectCollectionIndex(library,snapshot.project.id),[library,snapshot.project.id]);
   const [folderId,setFolderId]=useState<string>();
@@ -268,6 +288,7 @@ export function ProjectSpaceCollection({snapshot,initialItemId,navigation,title,
   const [removing,setRemoving]=useState(false),[removeError,setRemoveError]=useState('');
   const [composeTrip,setComposeTrip]=useState(false);
   const [uploaded,remember]=useState<string[]>([]);
+  const [uploadReceipt,setUploadReceipt]=useState('');
   const batch=items.filter(item=>uploaded.includes(item.id));
   const section=useRef<HTMLElement>(null);
   const previousMode=useRef<CollectionPreviewMode|undefined>(undefined);
@@ -390,6 +411,9 @@ export function ProjectSpaceCollection({snapshot,initialItemId,navigation,title,
         <button className="qcl-remove-folder" type="button" onClick={()=>{close();setRemoveError('');setRemoval({kind:'folder',folder});}}><Icon name="trash" size={15}/>删除收藏夹</button>
       </>}</CollectionMenu>}>
       {showTripAction && compose && <button type="button" className="qsc-header-action" aria-label="合成行程攻略" title="合成行程攻略" onClick={compose}><Icon name="map" size={16}/><span>合成行程攻略</span></button>}
+      {onGuide&&!travel&&items.some(item=>item.files?.length)&&<OrganizeProjectOutcome snapshot={snapshot} checkFiles
+        current={report?.projectOutcome??report?.projectOutcomeDraft}
+        onSaved={onGuide}/>}
       <CollectionAddMenu onCompose={showTripAction?undefined:compose} onAdd={newMaterials} onNewFolder={()=>setPanel({mode:'folder'})} onManageTags={()=>setPanel({mode:'tags'})}/>
     </CollectionPreviewHeader>
     {!embedded && <ProjectChoices snapshot={snapshot} library={library} onOpenMaterial={id=>{
@@ -397,7 +421,7 @@ export function ProjectSpaceCollection({snapshot,initialItemId,navigation,title,
       if(item){setFolderId(undefined);setQuery('');choose(item);}
     }}/>}
     {batch.length>0&&batch.length===uploaded.length&&<div className="qpm-uploaded" tabIndex={-1}>
-      <span role="status"><Icon name="check-circle" size={16}/>已加入 {batch.length} 份资料</span>
+      <span role="status"><Icon name="check-circle" size={16}/>{uploadReceipt}</span>
       <ProjectMaterialActions snapshot={snapshot} items={batch} onTask={onOpenTask} onDone={()=>remember([])}/>
       {onOpenNote&&<ReferenceInTrip compact snapshot={snapshot} library={library} items={batch} open={onOpenNote}/>}
       <button type="button" className="qsc-keep" onClick={()=>remember([])} title="仅收藏" aria-label="仅收藏"><Icon name="close" size={15}/></button>
@@ -423,7 +447,7 @@ export function ProjectSpaceCollection({snapshot,initialItemId,navigation,title,
               return <li key={item.id} className={cards&&item.flight?'qsc-flight':undefined} data-added={uploaded.includes(item.id)||undefined} data-selected={current}>
                 {cards ? <CollectionCard item={item} projectId={snapshot.project.id} library={library}
                   tags={tagsFor(index.itemTags[item.id])} open={()=>choose(item)}/> :
-                  <CollectionRow item={item} selected={current} insight={cachedMaterialInsight(library,snapshot.project.id,item)?.points[0]?.text} onOpen={()=>choose(item)}/>}
+                  <CollectionRow item={item} selected={current} insight={materialReadReceipt(library,snapshot.project.id,item)?.label??cachedMaterialInsight(library,snapshot.project.id,item)?.points[0]?.text} onOpen={()=>choose(item)}/>}
               </li>;
             })}</ul>
             {visible.length>shown && <button type="button" className="qsc-more" onClick={()=>setLimit(shown+30)}>加载更多 · 还有 {visible.length-shown} 份</button>}
@@ -446,7 +470,10 @@ export function ProjectSpaceCollection({snapshot,initialItemId,navigation,title,
     {composeTrip && onOpenTrip && <CollectionTripDialog snapshot={snapshot} items={tripItems}
       days={readTripPlan(library,snapshot.project.id,snapshot.project.name).days} onClose={()=>setComposeTrip(false)}
       onSaved={destination=>{setComposeTrip(false);onOpenTrip(destination);}}/>}
-    {creating && <NewCollectionRecord snapshot={snapshot} mode={creating.kind} initialFiles={creating.files} folder={folder} onClose={()=>setCreating(undefined)} onSaved={ids=>{
+    {creating && <NewCollectionRecord snapshot={snapshot} mode={creating.kind} initialFiles={creating.files} folder={folder} onClose={()=>setCreating(undefined)} onSaved={(ids,count)=>{
+      const added=ids?.filter(id=>!items.some(item=>item.id===id)).length??0;
+      const reused=(count??0)-added;
+      setUploadReceipt([added>0&&'已加入 '+added+' 份资料',reused>0&&'已复用 '+reused+' 份原件'].filter(Boolean).join(' · '));
       filter('');remember(ids??[]);setCreating(undefined);
       if(ids)requestAnimationFrame(()=>section.current?.querySelector<HTMLElement>('.qpm-uploaded')?.focus());
       else setMessage('已添加到'+(folder?.name??'项目资料')+'。');

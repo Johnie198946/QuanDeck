@@ -233,6 +233,7 @@ export function projectSources({projects,library,zone}:WorkspaceData){
         body:list.map(t=>t.title).join('、'),date:'',target:{page:'tool',tool:'planning',projectId:id}});
     }
     for(const item of getProjectSpaceCollection(library,id,s)){
+      if(item.projectFile)continue; // Saved in the project, not quoted into chat.
       const cards=cardEvidence(item.answerSnapshot?.cards);
       const detail=join(readableDocument(item.text),flightEvidence(item.flight),cards,item.tripMap?.stops?.map(s=>s.label).join(' → '));
       rows.push({id:id+':material:'+item.id,kind:'clip',project:id,projectName:name,title:item.title,body:detail,

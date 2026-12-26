@@ -20,7 +20,8 @@ export function saveBriefingSettings(project:Project,previous:string|undefined,p
   return mutateKnowledge(library=>{
     const note=guideOwner(library,project);
     if(note.projectBriefing?.revision!==previous)throw Error('汇报设置已更新，请重新打开后再试。');
-    note.projectBriefing={...note.projectBriefing,...patch,revision:crypto.randomUUID()};
+    note.projectBriefing={...note.projectBriefing,...patch,revision:crypto.randomUUID(),
+      ...(patch.presentation&&{presentation:{...patch.presentation,at:new Date().toISOString()}})};
   },analysisNoteId(project.id));
 }
 

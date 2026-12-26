@@ -7,6 +7,11 @@
 .qpf-trigger{flex:none;border-radius:12px;padding:0;line-height:0;position:relative}
 .qpf-trigger:after{content:"";position:absolute;inset:-10px}
 .qpf-library button svg{flex:none}
+.qpf-library .qdl-stats{margin:0 10px 5px}
+.qpf-library .qdl-stats .qdl-stat{width:auto;margin:0;border-radius:4px}
+.qpf-library .qdl-stat:disabled{cursor:default;color:var(--qr-muted);background:none}
+.qpf-library .qpf-editions button:last-child{margin:0;color:inherit}
+.qpf-library .qpf-editions:not(:empty){margin-bottom:4px;padding-bottom:5px;border-bottom:1px solid var(--qr-hairline)}
 .qdesk-overview .qdesk-icon{color:var(--qr-muted);width:30px;height:30px}
 .qdesk-goal{margin:14px 0 0;max-width:74ch;font-size:15px;line-height:1.8;color:var(--qr-muted);white-space:pre-wrap;overflow-wrap:anywhere}
 .qpf-facts{display:flex;gap:8px 26px;align-items:center;flex-wrap:wrap;border-bottom:1px solid var(--qr-hairline);padding:15px 0 20px}
@@ -107,7 +112,3 @@
   .qsub>header .qsub-summary{font-size:12px}
   .qsub>header:has(.qsub-summary) button{padding-inline:5px;font-size:12px}
 }
-.qdesk-reading{display:grid;gap:7px;border:0;background:none;border-radius:9px;width:calc(100% + 10px);margin:0 0 12px -10px;padding:8px 10px;color:var(--qr-copy);font-size:16px;text-align:left;line-height:1.55;overflow-wrap:anywhere}
-.qdesk-reading:hover{background:var(--qr-hover)}
-.qdesk-reading strong{font-weight:600}
-.qdesk-reading span{color:var(--qr-muted);font-size:14px;line-height:1.7;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:3;overflow:hidden}
