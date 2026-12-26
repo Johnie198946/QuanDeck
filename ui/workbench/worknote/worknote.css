@@ -89,13 +89,15 @@ input[type=checkbox]{width:16px;height:16px;accent-color:var(--ink)}
 }
 @container qds (max-width:412px){
  .top .workMenu>button{font-size:12.5px}
- .top:has(.qd-production)>.breadcrumb{max-width:23cqw}
+ .top:has(.qd-production)>.breadcrumb{flex:1 1 46px;max-width:23cqw}
  .top>.crumb{width:28px;padding:0}
  .top>.crumb svg{display:block}
  .top>.crumb span{display:none}
- .top>.qd-impact-slot{flex-basis:32px}
- .top>.qd-impact-slot .qd-impact-trigger:not([data-quiet]){width:32px;font-size:0;gap:0;color:var(--brand);background:var(--blush)}
- .top>.qd-impact-slot .qd-impact-trigger:not([data-quiet]) svg{display:block}
+ .top>.qd-impact-slot{flex-basis:56px}
+ .top>.qd-impact-slot .qd-impact-trigger{font-size:12px;padding-inline:4px}
+}
+@container qds (max-width:360px){
+ .top:has(.qd-production){padding-inline:4px;column-gap:1px}
 }
 .noteMore .line button{flex:1}
 .noteMenu{position:relative;display:flex;align-items:center;font-size:13px}

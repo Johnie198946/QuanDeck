@@ -139,5 +139,5 @@ export function useWriting(note:KnowledgeNote){
      toast((forward?'已重做 · ':'已撤销 · ')+entry.title+(withProgress?'，已撤回进展':''));
    });
  }
- return {paper,undo,redo,current,source,status,fault,locked,modifiedAt:typing,modify,flush,paste,apply,roll,exclusive,sync};
+ return {paper,undo,redo,current,source,status,fault,locked,hasEdits:()=>edited.current,modifiedAt:typing,modify,flush,paste,apply,roll,exclusive,sync};
 }

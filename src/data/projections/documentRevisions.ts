@@ -1,9 +1,10 @@
 import {clean,isLocalOnly} from '../chat/privacy';
 import {documentSpans,readableDocument} from '../documentText';
 import type {KnowledgeNote} from '../knowledgeNotes';
-import {matchingNoteLines} from '../noteTodos';
+import {matchingNoteLines} from '../noteLines';
 
-export type DocumentLine={section:string;line:number;text:string};
+export type DocumentLine={section:string;line:number;text:string;columns?:string[]};
+export type DocumentChange={section:string;before:string;after:string;source?:DocumentLine;target?:DocumentLine};
 type Version=Pick<KnowledgeNote,'title'|'body'>;
 
 // The editor's undo groups can split a single review across several paragraphs.
@@ -28,15 +29,24 @@ export function reviewRange(note:KnowledgeNote,opened?:number,pending=false){
   return {from,through};
 }
 
+// Keep the worker input independent of conversations, attachments, unused
+// history and pending tasks. An empty splice list means "use the saved text".
+export function revisionInput(note:KnowledgeNote,from:number,draft?:Version){
+  const saved={title:note.title,body:note.body};
+  const edits=note.changes;
+  const changes=draft&&from===(edits?.length??0)?[]:
+    edits?.length&&Number.isSafeInteger(from)&&from>=0&&from<=edits.length?edits.slice(from).filter(c=>c.field!=='附件'):undefined;
+  const older=!edits?.length||changes?.some(c=>c.field==='正文'&&c.offset===undefined)
+    ?note.studio?.generated??note.history.at(-1):undefined;
+  return {saved,draft,changes,snapshot:older&&{title:older.title,body:older.body}};
+}
+
 // Reverse saved splices exactly. Reject mismatches rather than guessing a
 // location or resurrecting a generated draft on a title or attachment change.
-function previous(note:KnowledgeNote,from:number):Version|undefined{
-  const edits=note.changes;
-  const snapshot=note.studio?.generated??note.history.at(-1);
-  if(!edits?.length)return snapshot;
-  if(!Number.isSafeInteger(from)||from<0||from>edits.length)return;
-  let {body,title}=note;
-  for(let i=edits.length-1;i>=from;i--){
+function previous({saved,changes:edits,snapshot}:ReturnType<typeof revisionInput>):Version|undefined{
+  if(!edits)return snapshot;
+  let {body,title}=saved;
+  for(let i=edits.length-1;i>=0;i--){
     const item=edits[i];
     if(item.field==='标题'){
       if(title!==item.after)return;
@@ -71,12 +81,19 @@ function lines(body:string,texts:Map<string,string>){
     const raw=body.slice(span.start,span.end);
     if(!span.code){
       const parts=(span.card?readableDocument(raw):raw).split('\n');
+      let columns:string[]|undefined;
       for(const [i,part] of parts.entries()){
         let text=texts.get(part);
         if(text===undefined){text=reviewText(part);texts.set(part,text)}
+        if(!text.includes('|'))columns=undefined;
+        if(text.includes('|')&&/^[\s|:-]+$/.test(text)){
+          const header=parts[i-1];
+          if(header?.includes('|'))columns=reviewText(header).replace(/^\|/,'').split('|');
+          continue;
+        }
         if(!text||/^\|?[\s|:-]+\|?$/.test(text))continue;
         if(/^\s*#{1,6}\s+/.test(part))section=text.slice(0,55);
-        rows.push({section,line:span.card?line:line+i,text});
+        rows.push({section,line:span.card?line:line+i,text,...columns&&{columns}});
       }
     }
     line+=raw.split('\n').length-1;
@@ -97,14 +114,14 @@ export function describeChange(before:string,after:string){
   return {before:excerptAt(before,at),after:excerptAt(after,at)};
 }
 
-export function documentRevisions(note:KnowledgeNote,from:number,draft?:Version){
-  const shown=draft??note;
+export function documentRevisions(input:ReturnType<typeof revisionInput>){
+  const shown=input.draft??input.saved;
   // The same raw line in both revisions needs normalizing only once. Keep
   // this cache local so it never retains a note after the comparison.
   const texts=new Map<string,string>();
   const rows=lines(shown.body,texts);
-  const old=draft&&from===(note.changes?.length??0)?note:previous(note,from);
-  const changes:{section:string;before:string;after:string}[]=[];
+  const old=previous(input);
+  const changes:DocumentChange[]=[];
   if(!old)return {rows,changes,compared:false};
   const prior=old.body===shown.body?rows:lines(old.body,texts);
   if(!prior.length&&!old.title?.trim())return {rows,changes,compared:false};
@@ -118,7 +135,7 @@ export function documentRevisions(note:KnowledgeNote,from:number,draft?:Version)
     // Retain separate changes in adjacent paragraphs and table rows.
     for(let k=0;k<Math.max(i-a,j-b);k++){
       const from=a+k<i?prior[a+k]:undefined,to=b+k<j?rows[b+k]:undefined;
-      if(from?.text!==to?.text)changes.push({section:(to??from)!.section,before:from?.text??'',after:to?.text??''});
+      if(from?.text!==to?.text)changes.push({section:(to??from)!.section,before:from?.text??'',after:to?.text??'',source:from,target:to});
     }
     a=i+1;b=j+1;
   }

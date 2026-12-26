@@ -21,6 +21,9 @@ const body='## 预算\n\n宣传预算 8 万元\n\n## 执行摘要\n\n物料按 8
 const answer='执行摘要仍按 8 万元排期。若与宣传预算同口径，建议改为 9 万元。';
 // Exercise the real note relay and receipt parser. Only the provider is a fixture.
 const referenceAnswer='请核对执行摘要和预算是否仍适用原摘录。';
+const ownerAnswer='验收环节仍由王敏签字，请确认是否同样改由周强负责。';
+const unknownAnswer='另有 8 万元的归属未注明，需确认其口径。';
+const rateAnswer='退款率和转化率口径不同，退款率无需联动。';
 const sent=[];
 await page.exposeFunction('checkImpact',request=>composeStudio(request,{
   connection:{tool:'codex',connectionId:'fixture'},current:()=>true,signal:new AbortController().signal,
@@ -28,10 +31,12 @@ await page.exposeFunction('checkImpact',request=>composeStudio(request,{
     sent.push(task.prompt);
     return {projectId:task.projectId,requestId:task.requestId,connectionId:'fixture',tool:'codex',
       contextPolicy:'new-agent-session',toolPolicy:'agent-defaults',sourceSessionId:'synthetic',
-      output:{answer:JSON.stringify({answer:request.context.includes('原口径')?referenceAnswer:answer,document:'不应生成这份改稿'})}};
+      output:{answer:JSON.stringify({answer:request.context.includes('原口径')?referenceAnswer:
+        request.context.includes('王敏')?ownerAnswer:request.context.includes('退款率')?rateAnswer:
+        request.context.includes('另有 8 万元')?unknownAnswer:answer,document:'不应生成这份改稿'})}};
   }
 }));
-const check=page.getByRole('button',{name:'检查影响',exact:true});
+const check=page.getByRole('button',{name:/^(检查影响|检查中…|上次检查)$/});
 const input=page.locator('.qds-start.compact').getByLabel('写下想法',{exact:true});
 const button=name=>page.getByRole('button',{name,exact:true});
 const read=()=>page.evaluate(key=>JSON.parse(localStorage.getItem(key)).notes[0],key);
@@ -48,11 +53,30 @@ async function expectEntry(state){
   await page.waitForFunction(expected=>{
     const el=document.querySelector('.qd-impact-trigger');
     if(!el||el.disabled||el.getAttribute('aria-busy')==='true')return false;
-    if(expected==='full')return el.textContent.trim()==='检查影响';
-    return !el.textContent.trim()&&!!el.querySelector('svg')?.getBoundingClientRect().width&&
-      el.title.includes('查看上次检查结果')===(expected==='reviewed');
+    const label=expected==='reviewed'?'上次检查':'检查影响';
+    return el.textContent.trim()===label&&parseFloat(getComputedStyle(el).fontSize)>=12&&
+      !el.querySelector('svg')&&el.scrollWidth<=el.clientWidth+1&&
+      el.hasAttribute('data-quiet')===(expected!=='full')&&el.title.includes('查看上次检查结果')===(expected==='reviewed');
   },state);
   assert.equal(await check.isVisible(),true);
+  assert.match(await check.getAttribute('aria-description'),state==='reviewed'?/上次检查/:/Agent/);
+}
+async function compactHeights(){
+  const original=page.viewportSize();
+  const heights=[];
+  for(const width of [320,720,760]){
+    await page.setViewportSize({width,height:730});
+    const size=await page.locator('.qds-header').evaluate(async header=>{
+      await new Promise(done=>requestAnimationFrame(()=>requestAnimationFrame(done)));
+      const button=header.querySelector('.qd-impact-trigger');
+      return {h:header.offsetHeight,fits:header.scrollWidth<=header.clientWidth&&
+        (!button||button.offsetWidth>0&&button.scrollWidth<=button.clientWidth+1)};
+    });
+    assert.ok(size.fits,'header overflow at '+width);
+    heights.push(size.h);
+  }
+  await page.setViewportSize(original);
+  return heights;
 }
 async function idleHidden(expectedCalls=0){
   // Cover both the saved-version check and a pause longer than the rich editor debounce.
@@ -109,6 +133,9 @@ async function seed(kind,variant){
     const {blankNote}=await import('/src/components/knowledge/noteDraft.ts');
     const {newStudio}=await import('/src/data/studioStore.ts');
     let note={...blankNote(),title,body:variant==='format'?title:body};
+    if(variant==='rate')note.body='转化率 20%\n\n退款率 20%';
+    if(variant==='unknown')note.body='预算 8 万元\n\n另有 8 万元';
+    if(variant==='owner')note.body='负责人：王敏\n\n## 验收\n\n由王敏签字后方可发布。';
     if(variant==='long')note.body+='\n\n'+Array.from({length:480},(_,i)=>'第'+(i+1)+'段 '+'可读的计划和具体安排。'.repeat(7)).join('\n\n');
     if(kind==='work')note.studio={...newStudio(note.body,false),work:{refs:[]}};
     if(kind==='work'&&!variant)note.taskPreparation={goal:'未发任务目标',idea:'',method:'',data:'独立的派工材料',excerpts:[]};
@@ -241,11 +268,14 @@ try{
   await editor.waitFor();
   await idleHidden();
   const writes=await page.evaluate(()=>window.writes);
+  const hiddenHeights=await compactHeights();
   await replaceText('宣传','广告');await expectEntry('quiet');
+  assert.deepEqual(await compactHeights(),hiddenHeights);
   assert.match(await check.getAttribute('title'),/检查影响/);
   await shot('personal-quiet');
   await replaceText('广告','宣传');await expectEntry('hidden');
   await replaceText('8','9');await expectEntry('full');
+  assert.deepEqual(await compactHeights(),hiddenHeights);
   assert.equal((await read()).body,body);
   assert.equal(await page.evaluate(()=>window.writes),writes);
   assert.equal((await calls()).length,0);
@@ -267,6 +297,32 @@ try{
   await seed('personal','long');await editor.waitFor();await idleHidden();
   const initial=await read();
   assert.ok(initial.body.length>40000);
+  // Keep the actual worker implementation. A held comparison makes the
+  // cancellation check deterministic even on a fast computer.
+  await page.evaluate(()=>{
+    const Native=window.Worker;
+    window.comparisons=[];
+    window.Worker=class extends Native{
+      postMessage(job,...rest){
+        if(!job?.input?.text?.saved)return super.postMessage(job,...rest);
+        const record=this.record={purpose:job.purpose};
+        window.comparisons.push(record);
+        this.addEventListener('message',({data})=>{
+          record.entry=data.entry;
+          record.extra=!!(data.findings?.rows||data.findings?.contextTasks||
+            job.purpose==='preview'&&(data.findings||data.context));
+        },true);
+        if(window.hold===job.purpose){
+          record.held=true;window.resumeJob=()=>super.postMessage(job,...rest);return;
+        }
+        super.postMessage(job,...rest);
+      }
+      terminate(){
+        if(this.record)this.record.terminated=true;
+        super.terminate();
+      }
+    };
+  });
   const baseline=await page.evaluate(async key=>{
     const {noteDraftSession}=await import('/src/components/knowledge/noteDraft.ts');
     const session=noteDraftSession(JSON.parse(localStorage.getItem(key)).notes[0],true);
@@ -274,8 +330,12 @@ try{
     return window.writes;
   },key);
   assert.ok(await page.evaluate(()=>window.subscriptions()>0));
+  await page.evaluate(()=>{window.hold='preview'});
   await replaceText('8','9');
+  await page.waitForFunction(()=>window.comparisons.some(c=>c.held));
+  await page.evaluate(()=>{window.hold=undefined});
   await replaceText('9','8');
+  await page.waitForFunction(()=>window.comparisons.some(c=>c.held&&c.terminated&&!c.entry));
   await idleHidden();
   await replaceText('8','9');await expectEntry('full');
   assert.ok(await page.locator('.qds-header').evaluate(el=>el.scrollWidth<=el.clientWidth));
@@ -285,11 +345,24 @@ try{
   assert.equal((await calls()).length,0);
   assert.equal((await read()).revision,initial.revision);
   assert.ok(await page.locator('.qds-header').evaluate(el=>el.scrollWidth<=el.clientWidth));
+  await page.evaluate(()=>{window.hold='request'});
+  await check.focus();await check.press('Enter');
+  await page.waitForFunction(()=>window.comparisons.some(c=>c.held&&c.purpose==='request'));
+  await replaceText('广告','展览');
+  await page.evaluate(()=>{window.hold=undefined;window.resumeJob()});
+  await page.getByText('正文又有修改，请重新检查。',{exact:true}).first().waitFor();
+  await expectEntry('quiet');
+  assert.equal((await calls()).length,0);
   await check.focus();await check.press('Enter');await settled();
   assert.equal((await calls()).length,1);
-  assert.match((await calls())[0].context,/宣传预算 8 万元 → 广告预算 8 万元/);
+  assert.match((await calls())[0].context,/宣传预算 8 万元 → 展览预算 8 万元/);
   assert.ok((await calls())[0].context.length<=12000);
   await expectEntry('reviewed');
+  const jobs=await page.evaluate(()=>window.comparisons);
+  for(const purpose of ['preview','request','findings'])assert.ok(jobs.some(c=>c.purpose===purpose&&c.entry&&c.terminated),JSON.stringify(jobs));
+  assert.ok(jobs.every(c=>!c.extra));
+  await check.click();
+  assert.equal((await calls()).length,1);
   await page.locator('.qds-header').getByRole('button',{name:'帮你记',exact:true}).click();
   await button(title).first().waitFor();
   await idleHidden(1);
@@ -328,6 +401,44 @@ try{
   assert.equal(await details.count(),0);
   await shot('stale-result');
   console.log('PASS save error stops submission, later edit keeps its text and marks the old result');
+  await seed('personal','rate');await editor.waitFor();
+  await replaceText('20%','30%');await expectEntry('quiet');
+  assert.equal((await calls()).length,0);
+  await check.focus();await check.press('Enter');await settled(rateAnswer);
+  await noDialog();assert.equal((await calls()).length,1);
+  assert.doesNotMatch((await calls())[0].context,/仍提及|仅数值相同/);
+  assert.equal(await details.count(),0);
+  assert.match((await read()).body,/退款率 20%/);
+  console.log('PASS same percentage, conflicting metrics, quiet text entry, single keyboard request');
+
+  await seed('personal','unknown');await editor.waitFor();
+  await replaceText('8','9');await expectEntry('quiet');
+  await check.click();await settled(unknownAnswer);
+  await details.getByText(/口径待确认/).waitFor();
+  assert.match((await calls())[0].context,/仅数值相同，口径未确认/);
+  assert.match((await read()).body,/另有 8 万元/);
+  console.log('PASS weak evidence stays quiet and is attributed only after a request');
+
+  await seed('personal','owner');await editor.waitFor();
+  await replaceText('王敏','周强');await expectEntry('full');
+  assert.equal((await calls()).length,0);
+  await shot('owner-change');
+  await check.click();await settled(ownerAnswer);await noDialog();
+  await expectEntry('reviewed');await check.click();
+  assert.equal((await calls()).length,1);
+  assert.match((await calls())[0].context,/负责人有变.*王敏.*周强/);
+  assert.match((await calls())[0].context,/仍提及 王敏/);
+  await details.getByText(/由王敏签字后方可发布/).waitFor();
+  await shot('owner-result');
+  await details.getByRole('button',{name:/验收/}).click();
+  await page.waitForFunction(()=>document.activeElement?.matches('.qd-writer-content'));
+  assert.match(await page.evaluate(()=>getSelection().anchorNode.textContent),/王敏签字/);
+  await replaceText('周强','李娟');
+  await page.locator('.qd-impact-stale').waitFor();
+  assert.equal(await details.count(),0);
+  assert.equal(await button('上次检查').count(),0);
+  assert.equal((await calls()).length,1);
+  console.log('PASS changed owner without quantities, one request, existing answer and source navigation');
   assert.deepEqual(errors,[]);
 }catch(error){
   console.error((await page.locator('body').innerText()).slice(-980));

@@ -341,7 +341,7 @@ export function WorkWorkspace({note,notes,openNote,back,backLabel,formatting,pro
  const currentDraft=useRef(draft);
  useLayoutEffect(()=>{currentDraft.current=draft},[draft]);
  const side=useNoteSidebar({formatting,note,editing:format,folded:focus||solo||compact&&!showChat,
-   impact:{busy:!!job||locked,dir,flush:format?formatting.flush:w.flush,refresh:refs=>saveProject({owner:info.owner,refs}),
+   impact:{busy:!!job||locked,dir,hasEdits:format?undefined:w.hasEdits,flush:format?formatting.flush:w.flush,refresh:refs=>saveProject({owner:info.owner,refs}),
      locate:line=>{
        if(format){onChat(false);locateFormat({line:line-1});return}
        const block=blockAtLine(paper.blocks,line-1);

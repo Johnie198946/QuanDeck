@@ -1893,6 +1893,8 @@ test('note impact sends one scoped check and accepts advice without creating an 
   },{impactCheck:true,projectMemory:'其他项目内容',askAgentPermission:approval,photos:assert.fail,evidence:assert.fail}));
   assert.equal(calls.length,1);
   assert.match(calls[0].prompt,/相同数字/);
+  assert.match(calls[0].prompt,/指标、对象、时间和单位/);
+  assert.match(calls[0].prompt,/依赖旧前提.*没有重复/);
   assert.ok(calls[0].prompt.includes(request.context));
   assert.doesNotMatch(calls[0].prompt,/其他项目内容/);
   assert.equal(result.shape.answer,'请核对结论中的 8 万元。');
