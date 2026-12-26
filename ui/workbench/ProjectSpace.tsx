@@ -30,7 +30,9 @@ import {ProjectSpaceGuide} from './ProjectSpaceGuide';
 import {ProjectSpaceCollection,type OpenCollectionNote} from './ProjectSpaceCollection';
 import {collectionTripSource,isTripMaterial,getProjectSpaceCollection} from './projectSpaceCollectionData';
 import {ProjectSpaceMilestones} from './ProjectSpaceMilestones';
-import {HomeProjects,useTaskBoardData} from '../../src/components/homepage/HomeProjects';
+import {useTaskBoardData} from '../../src/components/homepage/HomeProjects';
+import {HomeProjectGantt} from '../../src/components/homepage/HomeProjectGantt';
+import {ProjectWorkPanel} from './ProjectWorkPanel';
 import {ProjectSpaceAttention} from './ProjectSpaceAttention';
 import {ProjectScheduleButton} from './ScheduleTodoComposer';
 import {ProgressButton} from './ProjectProgress';
@@ -39,6 +41,8 @@ import './project-space.css';
 const views=[
   {id:'summary',label:'概览',icon:'folder'},
   {id:'overview',label:'任务',icon:'check-square'},
+  {id:'board',label:'看板',icon:'kanban'},
+  {id:'timeline',label:'时间线',icon:'gantt'},
   {id:'documents',label:'资料与成果',icon:'document'},
 ] as const satisfies ReadonlyArray<{id:string;label:string;icon:IconName}>;
 
@@ -89,6 +93,7 @@ export function ProjectSpace({snapshot,now,onEdit,requested,initialSubproject,re
   const boardData=useTaskBoardData(projects,library.notes,undefined,project.id);
   const desk=useMemo(()=>projectDesk(project,boardData.cards,reminders,now),[project,boardData.cards,reminders,now]);
   const {total,done}=desk;
+  const scope=useMemo(()=>[{snapshot,desk}],[snapshot,desk]);
   const items=useMemo(()=>getProjectSpaceCollection(library,project.id,snapshot),[library,project.id,snapshot]);
   const template=useMemo(()=>workspaceNoteTemplate(snapshot,items,!!projectTripSummary(analysis)||analysis?.projectOutcome?.template==='travel'),[snapshot,items,analysis]);
   const trip=template==='travel';
@@ -142,8 +147,9 @@ export function ProjectSpace({snapshot,now,onEdit,requested,initialSubproject,re
     });
   }
   function openTask(taskId:string,itemId?:string){onOpenWorkflow(taskId,itemId);}
-  function openStep({card}:ProjectStep){
-    if(card.taskId)return openTask(card.taskId);
+  function openStep({card,reminder}:ProjectStep){
+    if(card.taskId)return onOpenWorkflow(card.taskId,reminder?.itemId,undefined,reminder?.id);
+    if(reminder)return onHandleReminder(reminder.id);
     if(card.noteId)return onOpenNote(card.noteId,card.todoId);
     if(card.schedule?.[0])return onOpenSchedule(card.schedule[0].key,card.schedule[0].at);
     choose('overview');
@@ -156,6 +162,13 @@ export function ProjectSpace({snapshot,now,onEdit,requested,initialSubproject,re
     }}/>;
   const writing=<><ProjectScheduleButton project={snapshot}/>
     <ProgressButton onOpenNote={onOpenNote} projects={[snapshot]} notes={library.notes} origin={{kind:'project'}}/></>;
+  const panel=(mode:'tasks'|'timeline'|'board')=><section className="qpw-section" aria-label="任务进展">
+    <ProjectWorkPanel key={mode} mode={mode} scopes={scope} cards={boardData.cards} notes={library.notes} note={onOpenNote}
+      create={()=>setCreating(true)} step={openStep} project={()=>choose('summary')}
+      schedule={<HomeProjectGantt {...boardData} onCreateTask={()=>setCreating(true)} onOpenNote={onOpenNote} onOpenMonitor={onHandleReminder}
+        onOpenSchedule={onOpenSchedule} onOpenProject={()=>choose('summary')}
+        onOpenBoardTask={(_projectId,taskId,childId,resultId)=>onOpenWorkflow(taskId,childId,resultId)}/>}/>
+  </section>;
   const title=<header className="qspace-short"><h1>{project.name}</h1>
     {!!total&&<span>已完成 {done} / {total} 项任务</span>}
     {!!project.deadline&&<span>{project.deadline.slice(0,10)} 截止</span>}
@@ -194,19 +207,18 @@ export function ProjectSpace({snapshot,now,onEdit,requested,initialSubproject,re
       </header>
       <div ref={contents} className="qspace-inner">
         {view==='summary'&&<ProjectSpaceSummary desk={desk} cover={chosenCover} snapshot={snapshot} report={currentOutcomeText(analysis)} documents={documents} attention={attention}
-          tools={<>{writing}<ProjectMemoryButton snapshot={snapshot}/></>} edit={onEdit} open={openStep} tasks={()=>choose('overview')} create={()=>setCreating(true)}
+          tools={<>{writing}<ProjectMemoryButton snapshot={snapshot}/></>} edit={onEdit} open={openStep} tasks={()=>choose('overview')} board={()=>choose('board')} timeline={()=>choose('timeline')} create={()=>setCreating(true)}
           trip={trip} materialCount={items.length} read={onOpenNote} guide={()=>choose('guide')} resources={()=>choose('documents')} materials={()=>choose('collection')}/>}
+        {(view==='timeline'||view==='board')&&<div>
+          <div className="qspace-plan-title"><h1>{view==='timeline'?'时间线':'看板'}</h1><div className="qspace-tools">{writing}</div></div>
+          {panel(view)}
+        </div>}
         {view==='overview'&&<div>
           <div className="qspace-plan-title"><h1>任务</h1><div className="qspace-tools">{writing}</div></div>
           <ProjectSubprojects notes={library.notes} key={initialSubproject} snapshot={snapshot} initial={initialSubproject} openTask={openTask} openNote={onOpenNote}>
           {all=><div className="qspace-columns">
             {attention}
-            {all&&<section className="qh-panel-projects" aria-label="任务进展">
-              <HomeProjects {...boardData} initialView="list" heading={<h2>{total?'已完成 '+done+' / '+total+' 项':'任务列表'}</h2>}
-                onCreateTask={()=>setCreating(true)} onOpenNote={onOpenNote} onOpenMonitor={onHandleReminder}
-                onOpenSchedule={onOpenSchedule} onOpenProject={()=>choose('summary')}
-                onOpenBoardTask={(_projectId,taskId,childId,resultId)=>resultId?onOpenWorkflow(taskId,childId,resultId):openTask(taskId,childId)}/>
-            </section>}
+            {all&&panel('tasks')}
             {all&&<ProjectSpaceMilestones cover={cover} snapshot={snapshot} branches={branches} onOpen={key=>{
               const branch=branches.find(row=>row.key===key);
               if(branch)openTask(branch.taskId,branch.itemId);

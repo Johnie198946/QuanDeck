@@ -17,6 +17,7 @@ import type { ScheduleProgress } from '../scheduleProgress';
 import { dateInZone, planFinished } from '../timeline';
 import { carriedScheduleAt, scheduleEntries, type AgendaEntry } from '../agendaSchedule';
 import type { Snapshot } from '../types';
+import { manualRestarts, progressIsCurrent } from './personalActivity';
 import { projectRegister, type ProjectRegisterNode } from './projectRegister';
 
 export const boardStates = {
@@ -148,6 +149,7 @@ export function homeBoardCards(projects: Snapshot[], notes: KnowledgeNote[], leg
   for (const snapshot of projects) {
     const register = projectRegister(snapshot, now);
     const deliveries = boardResults(snapshot);
+    const restarts=manualRestarts(snapshot);
     const progressIndex = progressByTask(snapshot,{notes,lookup:ownerOf});
     const project = snapshot.project.name, projectId = snapshot.project.id;
     for (const node of register.children) {
@@ -190,12 +192,14 @@ export function homeBoardCards(projects: Snapshot[], notes: KnowledgeNote[], leg
       if (state !== 'done') {
         if (signals.some(signal=>signal.state==='blocked')) state='blocked';
         else if (signals.some(signal=>signal.state==='review')) state='review';
-        else if (progress.length || signals.some(signal=>signal.state==='running')) state='running';
+        else if (progressIsCurrent(progress.at(-1)?.at,restarts.get(task.id)) || signals.some(signal=>signal.state==='running')) state='running';
       }
       const matching = signals.filter(signal=>signal.state===state);
       const attention = matching.flatMap(signal => signal.attention ? [signal.attention] : []).sort(compareProductAttention)[0]
         ?? (state==='running' && signals[0].state==='pending' ? signals[0].attention : undefined);
-      const reason = attention?.label ?? matching.find(signal=>signal.reason)?.reason;
+      const manual=snapshot.collaboration?.tasks[task.id];
+      const reason = state==='blocked'&&manual?.owner==='me'&&manual.blockReason?manual.blockReason:
+        attention?.label ?? matching.find(signal=>signal.reason)?.reason;
       const attentionItem = attention?.itemId ? snapshot.orchestrations?.[task.id]?.items[attention.itemId] : undefined;
       const actionNeedsUser = state === 'review' || attention?.kind === 'permission' || attention?.kind === 'question' || attention?.kind === 'decision';
       const attentionOwner = actionNeedsUser ? 'me' : attention?.entry?.agentId ? 'agent' : attentionItem?.owner ??

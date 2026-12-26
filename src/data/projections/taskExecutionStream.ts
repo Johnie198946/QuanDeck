@@ -6,11 +6,13 @@ import { latestAttempt } from '../orchestration';
 import { redactRuntimeText } from '../runtimePresentation';
 import type { Session, Snapshot } from '../types';
 import type { DesktopHost } from '../../integration/desktop';
+import { manualRestarts, progressIsCurrent } from './personalActivity';
 import type { ProjectBranch } from './projectBranches';
 
 export function projectSpaceExecutionState(branch: ProjectBranch) {
   // A written update moves a personal task forward without starting a live run.
-  const recorded=!branch.itemId&&(branch.status==='未开始'||branch.status==='待开始')&&branch.task.personalRecords?.some(r=>r.progressOrigin);
+  const entry=!branch.itemId&&(branch.status==='未开始'||branch.status==='待开始')&&branch.task.personalRecords?.filter(r=>r.progressOrigin).at(-1);
+  const recorded=entry&&progressIsCurrent(entry.at,manualRestarts(branch.row.snapshot).get(branch.taskId));
   const fallback = {running:false, label:recorded?'进行中':branch.status};
   if (branch.task.manualClosure || branch.tone === 'done' || branch.tone === 'interrupted') return fallback;
   if (!branch.itemId && branch.task.parallel && !branch.task.parallel.merge) return fallback;

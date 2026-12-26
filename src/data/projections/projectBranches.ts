@@ -1,3 +1,4 @@
+import {independentPersonalWork} from './personalActivity';
 import {parallelView} from '../parallelTask';
 import {taskDisplayTitle} from '../taskDisplayTitle';
 import { rejectedAdmissionStopped } from '../dispatchRecovery';
@@ -106,6 +107,7 @@ export function buildProjectBranches(snapshot:Snapshot,runs:Readonly<Record<stri
     const submitted = (!session || ['paused','done','completed','failed','cancelled'].includes(session.status)) && pendingReviewSubmission(snapshot,taskKey(task.id,item?.id));
     const tone:BranchTone=done?'done':submitted?'warning':failed?'interrupted':stopped||waiting?'warning':'neutral';
     let status=row.session || row.results.length ? inboxRowStatus(row) : node.state;
+    const manual=!item&&!run&&!session&&!row.results.length&&independentPersonalWork(snapshot,task.id);
     if(done)status='已完成';
     else if(submitted)status='待验收';
     else if(!session && run)status=run.awaitingReceipt?'回执待核对':({starting:'准备执行',running:'执行中',completed:'已完成',blocked:'执行遇阻'} as const)[run.phase];
@@ -115,13 +117,13 @@ export function buildProjectBranches(snapshot:Snapshot,runs:Readonly<Record<stri
       else if(state==='paused')status='已暂停';
       else if(state==='cancelled')status='已取消';
       else if(state==='in_review')status='待验收';
-      else if(state==='running')status='执行中';
+      else if(state==='running')status=manual?'进行中':'执行中';
       else if(!item && node.bucket==='pending' && !node.automaticReview)status='未开始';
     }
     const percent=done?100:native?.value!==undefined && native.total?Math.round(native.value/native.total*100):
       !session && typeof run?.percent==='number' && Number.isFinite(run.percent)?run.percent:undefined;
     const detail=(submitted && (submitted.unresolved.length ? '本版未完成：'+submitted.unresolved.map(plainDeliveryIssue).join(' ') : '成果已交付，等你验收。')) || ledger?.blockReason || row.problem || native?.stage || run?.error || run?.activity || node.detail || item?.expected;
-    return {...base,tone,status,percent,detail,started:!!run||!!session||done||!!latest||['running','in_review','failed','paused'].includes(state||'')||!!row.results.length};
+    return {...base,tone,status,percent,detail,started:!!run||!!session||done||!!latest||(!manual&&['running','in_review','failed','paused'].includes(state||''))||!!row.results.length};
   });
 }
 

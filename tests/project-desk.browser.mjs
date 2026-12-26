@@ -82,7 +82,7 @@ async function verify(mode){
     }
     await click('创建项目',form);
     await task(first,summary).waitFor();
-    assert.deepEqual((await nav.getByRole('button').allInnerTexts()).map(t=>t.trim()),['概览','任务','资料与成果']);
+    assert.deepEqual((await nav.getByRole('button').allInnerTexts()).map(t=>t.trim()),['概览','任务','看板','时间线','资料与成果']);
     await click('返回上一页',space);
     const title=btn('打开项目：'+project,main);
     await title.waitFor();await settle();

@@ -5,12 +5,11 @@
   --qdesk-ink:var(--qr-copy);
 }
 .qdesk{height:100%;overflow:auto;container:desk / inline-size;background:var(--qr-surface)}
-.qdesk-canvas{width:min(100% - 2 * clamp(24px,6vw,96px),1000px);margin-inline:auto;padding-block:clamp(54px,8vh,102px) 86px}
 .qdesk button,.qdesk-menu button,.qp-quick button{cursor:pointer;font-family:inherit}
 .qdesk button:disabled,.qp-quick button:disabled{cursor:default;opacity:.42}
 :is(.qdesk,.qdesk-menu,.qp-quick) :is(button,summary):focus-visible{outline:2px solid var(--qr-info);outline-offset:3px}
 .qdesk-heading,.qdesk-heading>div,.qdesk-toolbar,.qdesk-choices,.qdesk-search,.qdesk-name,.qdesk-name>span,.qdesk-step button,
-.qdesk-who,.qdesk-progress,.qdesk-groups summary,.qdesk-groups button,.qdesk-queue-title,.qdesk-queue-title h2,.qdesk-queue-title>div,.qdesk-feature,.qdesk-source{
+.qdesk-progress,.qdesk-groups summary,.qdesk-groups button,.qdesk-queue-title,.qdesk-queue-title h2,.qdesk-queue-title>div,.qdesk-feature,.qdesk-source{
   display:flex;align-items:center;gap:10px;min-width:0;
 }
 .qdesk-heading,.qdesk-toolbar,.qdesk-feature,.qdesk-queue-title{justify-content:space-between}
@@ -23,7 +22,6 @@
   flex:none;display:inline-grid;place-items:center;color:var(--qr-muted);width:34px;height:34px;background:transparent;border:0;border-radius:50%;
 }
 :is(.qdesk-archive,.qdesk-more,.qdesk-queue-title button,.qdesk-icon):hover:enabled{color:var(--qr-copy);background:var(--qr-hover)}
-.qdesk-toolbar{margin:clamp(30px,4.6vh,48px) 0 14px;flex-wrap:wrap;gap:14px}
 .qdesk-choices{display:inline-flex;gap:2px;padding:3px;border-radius:99px;background:var(--qr-subtle);max-width:100%}
 .qdesk-choices button{border:0;background:transparent;display:inline-flex;align-items:baseline;justify-content:center;gap:6px;font-weight:510;white-space:nowrap;color:var(--qr-muted);padding:7px 15px;min-height:34px;font-size:14px;border-radius:99px;line-height:1.45}
 .qdesk-choices button:is([aria-pressed=true],:hover){color:var(--qr-copy)}
@@ -34,13 +32,12 @@
 .qdesk-search:focus-within{outline:2px solid var(--qr-info)}
 .qdesk .qdesk-search input{font:inherit;color:var(--qr-copy);width:154px;min-width:0;max-width:100%;padding:0;border:0;background:none;outline:0}
 .qdesk-search input::placeholder{color:var(--qr-muted);opacity:1}
-.qdesk-list{position:relative;margin:0;padding:0;list-style:none;border-top:1px solid var(--qr-hairline)}
-.qdesk-row{position:relative;isolation:isolate;min-width:0;border-bottom:1px solid var(--qr-hairline)}
-.qdesk-line{display:grid;align-items:center;grid-template-columns:48px minmax(0,1fr) minmax(105px,auto) 104px 34px;grid-template-areas:"icon name who count tools" "icon step who count tools";gap:4px 20px;min-height:102px;padding:20px 4px}
-.qdesk-name{grid-area:icon/1/step/3;align-self:stretch;display:grid;grid-template-columns:48px minmax(0,1fr);align-content:center;gap:20px;border:0;padding:0;background:none;min-width:0;text-align:left;border-radius:8px}
-.qdesk-name>span{align-self:start;min-height:53px;align-items:flex-start;gap:8px;line-height:1.5}
+.qdesk-list{position:relative;margin:0;padding:0;list-style:none}
+.qdesk-row{position:relative;isolation:isolate;min-width:0}
+.qdesk-name{border:0;padding:0;background:none;min-width:0;text-align:left;border-radius:8px}
+.qdesk-name>span{gap:7px;line-height:1.5;align-items:center}
 .qdesk-name strong{font-size:17px;font-weight:620;color:var(--qr-copy);letter-spacing:-.012em;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
-.qdesk-name span svg{flex:none;margin-top:6px;color:var(--qr-copper)}
+.qdesk-name span svg{flex:none;color:var(--qr-copper)}
 .qdesk-name:hover strong,.qdesk-name:focus-visible strong,.qdesk-step button:hover>span,.qdesk-groups button:hover strong,.qdesk-source:hover{text-decoration:underline;text-underline-offset:4px}
 .qdesk-step{grid-area:step;z-index:1;align-self:start;min-width:0;pointer-events:none}
 .qdesk-step>*{pointer-events:auto}
@@ -52,11 +49,8 @@
 .qdesk-step button:hover{color:var(--qr-copy)}
 .qdesk-step .qdesk-first{color:var(--qr-info);gap:4px}
 .qdesk-done{font-size:14px;line-height:1.6;color:var(--qr-success)}
-.qdesk-who{grid-area:who;justify-self:end;max-width:220px;flex-direction:column;align-items:flex-end;gap:3px;font-size:14px}
-.qdesk-who span{overflow:hidden;white-space:nowrap;text-overflow:ellipsis;max-width:100%}
 .qdesk-date{font-size:13px;line-height:1.65;color:var(--qr-muted);font-variant-numeric:tabular-nums;white-space:nowrap}
 .qdesk-date[data-late]{color:var(--qr-danger)}
-.qdesk-count{grid-area:count;justify-self:center}
 .qdesk-progress{display:inline-flex;gap:9px;flex:none;font-size:14px;color:var(--qr-muted);font-variant-numeric:tabular-nums;line-height:1.5}
 .qdesk-progress i{margin-inline:4px;color:var(--qr-note);font-style:normal}
 .qdesk-progress svg{color:var(--qr-forest);flex:none}
@@ -98,64 +92,23 @@
 .qdesk-empty .qr-inbox-create{margin-top:17px}
 .qdesk-warning{color:var(--qr-danger);font-size:13px}
 .qdesk-sketch{max-width:70%;color:var(--qr-copy)}
-.qdesk-thumb,.qdesk-folder{width:48px;height:48px;align-self:center;flex:none}
-.qdesk-thumb{border-radius:11px;object-fit:cover}
 @media(prefers-reduced-motion:no-preference){
   html:not([data-motion=reduced]) .qdesk-progress circle:last-of-type{transition:stroke-dashoffset .38s var(--qr-in)}
   html:not([data-motion=reduced]) .qdesk-enter{animation:qdesk-arrive .22s var(--qr-in)}
-  html:not([data-motion=reduced]) :is(.qdesk-paper,.qdesk-flap,.qdesk-step button>svg){transition:transform .26s var(--qr-in),opacity .15s}
-  html:not([data-motion=reduced]) .qdesk-name:is(:hover,:focus-visible) .qdesk-paper{transform:translateY(-5px) rotate(-3deg);transform-origin:50% 50%}
-  html:not([data-motion=reduced]) .qdesk-name:is(:hover,:focus-visible) .qdesk-flap{transform:translateY(3px) skewX(-3deg)}
   html:not([data-motion=reduced]) .qdesk-sheet{animation:qdesk-file .54s var(--qr-in)}
   @keyframes qdesk-arrive{from{opacity:.35;transform:translateY(5px)}to{opacity:1;transform:none}}
   @keyframes qdesk-file{from{opacity:0;transform:translate(2px,21px) rotate(4deg)}to{opacity:1;transform:none}}
 }
-@container desk (max-width:760px){
-  .qdesk-canvas{width:calc(100% - 56px);padding-top:36px}
-  .qdesk-line{gap:4px 13px;grid-template-columns:44px minmax(0,1fr) minmax(76px,auto) 72px 34px}
-  .qdesk-name{grid-template-columns:44px minmax(0,1fr);gap:13px}
-  .qdesk-thumb,.qdesk-folder{width:44px;height:44px}
-  .qdesk-groups{margin-left:61px}
-  .qdesk-who{max-width:155px}
-}
 @container desk (max-width:590px){
-  .qdesk-canvas{width:calc(100% - 36px);padding:27px 0 90px}
-  .qdesk-heading h1{font-size:27px}.qdesk-heading>div{gap:6px}
+  .qdesk-heading h1{font-size:24px}.qdesk-heading>div{gap:5px}
   .qdesk .qr-inbox-create{padding:7px 13px;min-height:36px;font-size:13px}
-  .qdesk-line{grid-template-columns:38px minmax(0,1fr) auto 34px;grid-template-areas:"icon name count tools" "icon step step step" "icon who who who";gap:2px 11px;padding:16px 0}
-  .qdesk-name{grid-area:1/1/2/3;grid-template-columns:38px minmax(0,1fr);gap:11px}
-  .qdesk-name strong{font-size:16px}.qdesk-name>span{min-height:0;align-self:center}
-  .qdesk-thumb,.qdesk-folder{width:38px;height:38px}
-  .qdesk-who{flex-direction:row;justify-self:start;gap:11px;max-width:100%;font-size:12px;color:var(--qr-muted)}
-  .qdesk-who span:empty,.qdesk-who:empty{display:none}
   .qdesk-progress{font-size:12px;gap:5px}.qdesk-progress svg{width:17px;height:17px}
-  .qdesk-groups{margin:-6px 0 12px 49px}
-  .qdesk-step button{font-size:13px;min-height:27px}.qdesk-step button>span{overflow-wrap:anywhere;white-space:normal}
+  .qdesk-step button{font-size:13px;min-height:27px}
   .qdesk-response{padding:18px 20px 21px;margin-top:22px}.qdesk-feature{flex-direction:column;align-items:start;gap:15px}
   .qdesk-feature .qr-primary-action{max-width:100%}.qdesk-feature p{font-size:14px;line-height:1.6}
-  .qdesk-toolbar{flex-direction:column;align-items:start;gap:10px;margin:22px 0 8px}
-  .qdesk-search{width:100%;padding:7px 9px;border-color:var(--qr-line)}.qdesk .qdesk-search input{flex:1}
-  .qdesk-choices button{font-size:13px;gap:4px;padding:6px clamp(8px,2.8cqw,14px)}
 }
-@container desk (max-width:360px){
-  .qdesk-choices button{font-size:12px;padding-inline:7px}
-  .qdesk-heading h1{font-size:24px}.qdesk-progress svg{display:none}
-  .qdesk-empty h2{font-size:21px}
-}
-
 @media(prefers-reduced-motion:no-preference){
   html[data-project-motion]:not([data-motion=reduced]) :is(.qdesk-name[data-moving],.qdesk-overview .qdesk-heading) :is(.qdesk-folder,.qdesk-thumb){view-transition-name:project-folder}
   html[data-project-motion]::view-transition-group(project-folder){animation-duration:.28s;animation-timing-function:cubic-bezier(.2,.78,.2,1)}
   html[data-project-motion]::view-transition-new(root),html[data-project-motion]::view-transition-old(root){animation-duration:.15s}
-}
-.qdesk-heading h1{display:flex;align-items:center;gap:14px}
-.qdesk-flight{display:block;width:142px;height:52px;color:var(--qr-copy);overflow:visible}
-.qdesk-route{color:var(--qr-muted)}
-@container desk (max-width:720px){.qdesk-flight{width:90px}}
-@container desk (max-width:530px){.qdesk-flight{display:none}}
-@media(prefers-reduced-motion:no-preference){
-  html:not([data-motion=reduced]) .qdesk-plane{transform-origin:82% 48%;animation:qdesk-lift .48s var(--qr-in)}
-  html:not([data-motion=reduced]) .qdesk-route{animation:qdesk-route .5s var(--qr-in)}
-  @keyframes qdesk-lift{from{opacity:.1;transform:translate(-17px,8px) rotate(12deg)}to{opacity:1;transform:none}}
-  @keyframes qdesk-route{from{stroke-dashoffset:16;opacity:0}to{stroke-dashoffset:0;opacity:1}}
 }

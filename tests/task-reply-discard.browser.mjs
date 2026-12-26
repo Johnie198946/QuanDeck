@@ -133,9 +133,10 @@ try {
   await go('项目管理');
   await page.getByRole('button',{name:'打开项目：'+noteTitle,exact:true}).click();
   const progress=page.getByRole('region',{name:'任务进展',exact:true});
-  await page.getByRole('navigation',{name:'项目空间页面'}).getByRole('button',{name:/^任务$/}).click();
-  await button(progress,'任务看板').click();
-  const finished=progress.getByRole('region',{name:'已完成',exact:true});
+  await page.getByRole('navigation',{name:'项目空间页面'}).getByRole('button',{name:'看板',exact:true}).click();
+  await progress.locator('.qpw-archive summary').click();
+  const finished=progress.getByRole('region',{name:'废止记录',exact:true});
+  assert.equal(await row(progress.getByRole('region',{name:'已完成',exact:true})).count(),0,'discarded work is never counted as completed');
   await row(finished).waitFor();
   assert.match(await row(finished).getAttribute('aria-description'),/已废止/);
   await row(progress,1).click();

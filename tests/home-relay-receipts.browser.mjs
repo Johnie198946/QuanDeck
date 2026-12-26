@@ -60,9 +60,10 @@ try {
   async function checkProject(done) {
     await navigation.getByRole('button',{name:'项目管理',exact:true}).click();
     await page.getByRole('button',{name:'打开项目：'+noteTitle,exact:true}).click();
-    await page.getByRole('button',{name:'任务',exact:true}).click();
+    const views=page.getByRole('navigation',{name:'项目空间页面'});
+    await views.getByRole('button',{name:'看板',exact:true}).click();
     const progress=page.getByRole('region',{name:'任务进展',exact:true});
-    await progress.getByRole('button',{name:'任务看板',exact:true}).click();
+    await progress.locator('.qpw-board').waitFor();
     assert.equal(await progress.locator('.qhb-filters').count(),0);
     for (const [index,title] of taskTitles.entries()) {
       const lane=progress.getByRole('region',{name:index<done?'已完成':'待处理',exact:true});
@@ -71,8 +72,10 @@ try {
     }
     if(done===1) {
       await progress.getByRole('button',{name:'查看任务 '+taskTitles[1]}).waitFor();
-      await progress.getByRole('button',{name:'任务列表',exact:true}).click();
-      await progress.getByRole('region',{name:'待处理'}).getByRole('button',{name:'查看任务 '+taskTitles[1]}).waitFor();
+      await views.getByRole('button',{name:'任务',exact:true}).click();
+      const row=progress.locator('li.qpw-tr').filter({hasText:taskTitles[1]});
+      await row.getByRole('button',{name:'查看任务 '+taskTitles[1]}).waitFor();
+      await row.getByText('回复待确认',{exact:true}).first().waitFor();
     }
     await navigation.getByRole('button',{name:'首页',exact:true}).click();
   }

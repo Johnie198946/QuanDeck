@@ -2,7 +2,9 @@ import {useEffect,useId,useMemo,useRef,useState} from 'react';
 import {usePreferences} from '../../src/state/preferences';
 import {subprojectOverview} from '../../src/data/projections/subprojects';
 import {projectWriting} from '../../src/data/projections/projectWriting';
-import {deskStep,projectDesk,type ProjectStep,type ProjectDesk} from '../../src/data/projections/projectDesk';
+import {projectFacts,byProjectOrder,type ProjectOrder,type ProjectFacts} from '../../src/data/projections/projectPortfolio';
+import {ProjectHealth,ProjectRiskDialog} from './ProjectHealth';
+import {deskDue,deskStep,projectDesk,type ProjectStep,type ProjectDesk} from '../../src/data/projections/projectDesk';
 import {compareProductAttention,type ProductAttention} from '../../src/data/productAttention';
 import {redactRuntimeText} from '../../src/data/runtimePresentation';
 import {Icon} from '../../src/components/ui/Icon';
@@ -10,7 +12,9 @@ import {useTaskBoardData} from '../../src/components/homepage/HomeProjects';
 import {HomeTaskDialog} from '../../src/components/homepage/HomeTaskDialog';
 import {ArchivedProjectsDialog,DeleteProjectButton} from '../../src/components/projects/ProjectLifecycle';
 import {useKnowledgeLibrary} from '../../src/components/knowledge/useKnowledgeLibrary';
-import type {OpenNoteSource} from '../../src/components/projects/NoteDispatchTrail';
+import type {OpenCollectionNote} from './ProjectSpaceCollection';
+import {useSurfaceChange} from '../../src/components/ui/surfaceMotion';
+import {ProjectWorkPanel} from './ProjectWorkPanel';
 import type {KnowledgeNote} from '../../src/data/knowledgeNotes';
 import type {Snapshot} from '../../src/data/types';
 import {ProjectGuideCoverDialog} from './ProjectGuideCoverDialog';
@@ -18,10 +22,11 @@ import {projectCoverId,useNoteCover} from './coverStore';
 import {analysisNoteId} from './projectAnalysisNotes';
 import {currentOutcomeText} from './projectGuideEdits';
 import {directorySummary} from './projectDirectorySummary';
-import {AddProjectTask,ProjectFlight,ProjectEmptyArt,ProjectFolder,ProjectProgressMark,ProjectWhen,useProjectReorder} from './ProjectSignals';
+import {AddProjectTask,ProjectEmptyArt,ProjectFolder,useProjectReorder} from './ProjectSignals';
 import './subprojects.css';
 import './project-inbox-review.css';
 import './project-desk.css';
+import './project-portfolio.css';
 
 export function ProjectBackButton({onClick,label='返回项目列表'}:{onClick:()=>void;label?:string}){
   return <button className="qr-project-back" type="button" title={label} aria-label={label} onClick={onClick}>
@@ -35,13 +40,13 @@ type Props={
   onCreate:()=>void;
   onEdit:(id:string)=>void;
   onTask:(id:string,taskId:string,itemId?:string,resultId?:string,attentionId?:string)=>void;
-  onNote:OpenNoteSource;
+  onNote:OpenCollectionNote;
   onSchedule:(key:string,at:number)=>void;
   onAttention:(id:string)=>void;
 };
 
-function ProjectActions({project,note,ready,pinned,toggle,edit}:{
-  project:Snapshot['project'];note?:KnowledgeNote;ready:boolean;pinned:boolean;toggle:()=>void;edit:()=>void;
+function ProjectActions({project,note,ready,pinned,toggle,edit,risk}:{
+  project:Snapshot['project'];note?:KnowledgeNote;ready:boolean;pinned:boolean;toggle:()=>void;edit:()=>void;risk:()=>void;
 }){
   const menu=useId(),tray=useRef<HTMLDivElement>(null);
   const [editing,setEditing]=useState(false);
@@ -56,6 +61,7 @@ function ProjectActions({project,note,ready,pinned,toggle,edit}:{
     <div ref={tray} className="qdesk-menu" id={menu} popover="auto" aria-label="项目操作">
       <button type="button" aria-pressed={pinned} onClick={()=>{close();toggle()}}><Icon name="pin" size={16}/>{pinned?'取消固定':'固定项目'}</button>
       <button type="button" onClick={()=>{close();edit()}}><Icon name="pencil" size={16}/>编辑项目</button>
+      <button type="button" onClick={()=>{close();risk()}}><Icon name="alert" size={16}/>登记风险</button>
       <button type="button" disabled={!ready} onClick={()=>{close();setEditing(true)}}><Icon name="picture" size={16}/>更换封面</button>
       <DeleteProjectButton label projectId={project.id} title={project.name}/>
     </div>
@@ -63,33 +69,50 @@ function ProjectActions({project,note,ready,pinned,toggle,edit}:{
   </>;
 }
 
-function ProjectRow({desk,next,match,note,summary,pinned,groups,onOpen,onStep,add,children}:{
-  desk:ProjectDesk;next?:ProjectStep;match?:{title:string;open:()=>void};note?:KnowledgeNote;summary:string;pinned:boolean;groups:ReturnType<typeof subprojectOverview>['groups'];
-  onOpen:Props['onOpen'];onStep:(step:ProjectStep)=>void;add:()=>void;children:React.ReactNode;
+type PortfolioRow={
+  snapshot:Snapshot;desk:ProjectDesk;facts:ProjectFacts;index:string;note?:KnowledgeNote;summary:string;pinned:boolean;
+  groups:ReturnType<typeof subprojectOverview>['groups'];documents:ReturnType<typeof projectWriting>;
+};
+function ProjectRow({row,next,match,onOpen,onStep,add,edit,children}:{
+  row:PortfolioRow;next?:ProjectStep;match?:{title:string;open:()=>void};
+  onOpen:Props['onOpen'];onStep:(step:ProjectStep)=>void;add:()=>void;edit:()=>void;children:React.ReactNode;
 }){
-  const {project,steps,done,total,today,responses}=desk;
-  const allDone=!!total&&!steps.length;
-  const owner=next?.card.ownerName;
+  const {snapshot,desk,note,pinned,summary,groups,facts}=row;
+  const {project,done,total,today,responses}=desk;
   const cover=useNoteCover(note?.coverId);
+  const name=project.ownerName?.trim();
+  const progress=total?Math.round(done*100/total):0;
   return <li className="qdesk-row" data-row={project.id}>
     <div className="qdesk-line">
       <button type="button" className="qdesk-name" aria-label={'打开项目：'+project.name}
         data-project-id={project.id} onClick={()=>onOpen(project.id)} title={[project.name,summary].filter(Boolean).join(' · ')}>
-        <ProjectFolder id={project.id} color={project.color} cover={cover} complete={allDone}/>
-        <span><strong>{project.name}</strong>{pinned&&<Icon name="pin" size={13}/>}</span>
+        <ProjectFolder id={project.id} color={project.color} cover={cover} complete={facts.finished}/>
+        <span><strong>{project.name}</strong>{pinned&&<Icon name="pin" size={14}/>}</span>
       </button>
       <div className="qdesk-step">
         {match?<button type="button" onClick={match.open} aria-label={'打开项目文档 '+match.title}>
           <Icon name="document" size={14}/><span>{match.title}</span></button>
-        :next?<button type="button" onClick={()=>onStep(next)} aria-label={'打开任务：'+next.card.title}>
+        :next?<button type="button" onClick={()=>onStep(next)} aria-label={'打开任务：'+next.card.title}
+          title={[next.card.title,next.card.ownerName,next.due].filter(Boolean).join(' · ')}>
           <span>{next.card.title}</span>{(next.reminder||next.card.state==='review'||next.card.state==='blocked'||next.card.state==='done')&&
           <small>{next.reminder?.label||next.status}</small>}<Icon name="arrow-right" size={14}/>
-        </button>:responses.length?<span>{responses[0].label}</span>:allDone?<span className="qdesk-done">任务已全部完成</span>:<AddProjectTask first onClick={add}/>}
+        </button>:responses.length?<span>{responses[0].label}</span>:facts.finished?<span className="qdesk-done">任务已全部完成</span>:<AddProjectTask first onClick={add}/>}
       </div>
-      <div className="qdesk-who">{!match&&next&&<>{owner&&owner!=='我'&&<span>{owner}</span>}<ProjectWhen step={next} today={today}/></>}
-        {!next&&!!responses.length&&<span>{responses.length} 项等我处理</span>}
+      <div className="qpf-condition"><ProjectHealth snapshot={snapshot} facts={facts} step={onStep} edit={edit}/></div>
+      <div className="qdesk-count">
+        {total?<div className="qpf-meter" role="progressbar" aria-label={project.name+'任务完成度'} aria-valuemin={0} aria-valuemax={total}
+          aria-valuenow={done} aria-valuetext={'已完成 '+done+' 项，共 '+total+' 项'} title={'已完成 '+done+' / '+total+' 项任务'}>
+          <span><i style={{width:progress+'%'}}/></span><b>{done}<i>/</i>{total}</b>
+        </div>:<span className="qpf-no-tasks">尚无任务</span>}
       </div>
-      <div className="qdesk-count"><ProjectProgressMark total={total} done={done}/></div>
+      <button className="qpf-lead" type="button" onClick={edit} title={name?'修改项目负责人：'+name:'设置项目负责人'}
+        aria-label={'项目负责人：'+(name||'未设置')+' · '+project.name} data-empty={!name||undefined}>
+        {name&&name!=='我'?<i>{Array.from(name)[0]}</i>:<Icon name="user" size={15}/>}<span>{name||'未指定'}</span>
+      </button>
+      <button className="qpf-target" type="button" onClick={edit} title={facts.target?'修改项目截止日':'设置项目截止日'}
+        aria-label={'项目截止日：'+(facts.target||'未设置')+' · '+project.name} data-empty={!facts.target||undefined} data-late={facts.overdue||undefined}>
+        <Icon name="calendar" size={15}/>{facts.target?<time dateTime={facts.target}>{deskDue(facts.target,today)}</time>:'未排期'}
+      </button>
       <div className="qdesk-tools">{children}</div>
     </div>
     {groups.length>0&&<details className="qdesk-groups"><summary><Icon name="chevron-right" size={13}/>{groups.length} 个子项目</summary>
@@ -127,17 +150,51 @@ function ResponseQueue({items,open,handle}:{items:{desk:ProjectDesk;alert:Produc
   </section>;
 }
 
+const managementViews=[
+  {id:'directory',label:'项目总览',icon:'folder'},
+  {id:'today',label:'我的今天',icon:'calendar'},
+  {id:'board',label:'任务看板',icon:'kanban'},
+] as const;
+type IndexView=typeof managementViews[number]['id'];
+
+function ManagementTabs({active,choose}:{active:IndexView;choose:(view:IndexView)=>void}){
+  return <nav className="qpw-nav" aria-label="项目管理视图" onKeyDown={event=>{
+    const current=managementViews.findIndex(tab=>tab.id===active);
+    const position=({ArrowLeft:current-1,ArrowRight:current+1,Home:0,End:managementViews.length-1} as Record<string,number>)[event.key];
+    if(position===undefined||event.ctrlKey||event.altKey||event.metaKey)return;
+    event.preventDefault();
+    const tab=managementViews[(position+managementViews.length)%managementViews.length];
+    event.currentTarget.querySelector<HTMLButtonElement>('[data-tab="'+tab.id+'"]')?.focus();
+    choose(tab.id);
+  }}>
+    {managementViews.map(({id,icon,label})=><button key={id} type="button" data-tab={id} aria-current={id===active?'page':undefined}
+      tabIndex={id===active?0:-1} onClick={()=>choose(id)}><Icon name={icon} size={16}/>{label}</button>)}
+  </nav>;
+}
+
 export function ProjectInboxIndex({projects,reminders,now,inboxRequest,onOpen,onCreate,onTask,onSchedule,onNote,onEdit,onAttention}:Props){
   const {library,ready,error}=useKnowledgeLibrary();
   const {preferences,update}=usePreferences();
   const pins=preferences.pinnedOutcomes;
   const {cards}=useTaskBoardData(projects,library.notes);
+  const [view,showView]=useState<IndexView>('directory');
+  const surface=useSurfaceChange<HTMLDivElement>(view,'page');
   const [query,search]=useState(''),[filter,choose]=useState('all');
   useEffect(()=>{
-    if(inboxRequest){search('');choose('response');}
+    if(inboxRequest){showView('directory');search('');choose('response');}
   },[inboxRequest]);
+  const [risk,setRisk]=useState<Snapshot>();
+  const [order,sort]=useState<ProjectOrder>('recent');
+  const [layout,setLayout]=useState(()=>{
+    try{return localStorage.getItem('quandeck.projects.layout.v1');}catch{return null;}
+  });
+  const gallery=layout?layout==='folders':projects.length<7;
+  function chooseLayout(value:'folders'|'list'){
+    setLayout(value);
+    try{localStorage.setItem('quandeck.projects.layout.v1',value);}catch{ /* Still switches in this window. */ }
+  }
   const [archive,showArchive]=useState(false);
-  const [adding,add]=useState('');
+  const [adding,add]=useState<string>();
   const rows=useMemo(()=>{
     const notes=new Map(library.notes.filter(n=>!n.archivedAt).map(n=>[n.id,n]));
     const byProject=new Map<string,typeof cards>();
@@ -152,19 +209,20 @@ export function ProjectInboxIndex({projects,reminders,now,inboxRequest,onOpen,on
       const summary=directorySummary(snapshot,note).text;
       const groups=snapshot.projectPlanning?.subprojects?.length?subprojectOverview(snapshot).groups:[];
       const documents=projectWriting(snapshot,library.notes);
-      const index=[project.name,summary,currentOutcomeText(note)?.title,...groups.map(g=>g.name),
+      const index=[project.name,project.ownerName,summary,currentOutcomeText(note)?.title,...groups.map(g=>g.name),
         ...documents.map(d=>d.title),...(byProject.get(project.id)??[]).map(card=>card.title)].join('\n').toLocaleLowerCase();
-      return {desk,note,pinned:!!pins?.includes(project.id),summary,groups,index,documents};
-    }).sort((a,b)=>Number(b.pinned)-Number(a.pinned)||(b.desk.project.createdAt||'').localeCompare(a.desk.project.createdAt||'')||a.desk.project.id.localeCompare(b.desk.project.id));
-  },[projects,reminders,now,library.notes,pins,cards]);
+      return {snapshot,desk,note,facts:projectFacts(snapshot,desk),pinned:!!pins?.includes(project.id),summary,groups,index,documents};
+    }).sort(byProjectOrder(order));
+  },[projects,reminders,now,library.notes,pins,cards,order]);
   const attention=rows.flatMap(({desk})=>desk.responses.map(alert=>({desk,alert}))).sort((a,b)=>compareProductAttention(a.alert,b.alert));
-  const late=rows.filter(row=>row.desk.late>0);
+  const late=rows.filter(row=>row.desk.late>0||row.facts.overdue);
+  const risks=rows.filter(row=>row.facts.risk);
   const waiting=rows.filter(row=>row.desk.responses.length);
-  const filters=[['all','全部项目',rows.length],['response','等我处理',waiting.length],['late','有逾期',late.length]] as const;
-  const selected=filter==='late'?late:filter==='response'?waiting:rows;
+  const filters=[['all','全部项目',rows.length],['response','等我处理',waiting.length],['late','有逾期',late.length],['risk','有风险',risks.length]] as const;
+  const selected=filter==='late'?late:filter==='response'?waiting:filter==='risk'?risks:rows;
   const term=query.trim().toLocaleLowerCase();
   const shown=term?selected.filter(row=>row.index.includes(term)):selected;
-  const list=useProjectReorder(shown.map(row=>row.desk.project.id));
+  const list=useProjectReorder(shown.map(row=>row.desk.project.id),view!=='directory'?view:gallery?'folders':'list');
   function handle(alert:ProductAttention){
     if(alert.taskId&&alert.kind==='partial')onTask(alert.projectId,alert.taskId,alert.itemId,undefined,alert.id);
     else onAttention(alert.id);
@@ -178,44 +236,70 @@ export function ProjectInboxIndex({projects,reminders,now,inboxRequest,onOpen,on
   }
   const create=<button type="button" className="qr-primary-action qr-inbox-create" onClick={onCreate}>
     <Icon name="plus" size={16}/>新建项目</button>;
-  return <main className="qdesk" aria-label="项目管理">
+  return <main className="qdesk" aria-label="项目管理" data-index-view={view}>
     <div className="qdesk-canvas">
-      <header className="qdesk-heading"><h1>项目管理{!!rows.length&&<ProjectFlight/>}</h1><div>
+      <header className="qdesk-heading"><h1>项目管理</h1><div>
         <button type="button" className="qdesk-archive" aria-label="已归档项目" title="已归档项目" onClick={()=>showArchive(true)}>
           <Icon name="box" size={18}/></button>{!!rows.length&&create}
       </div></header>
+      {!!rows.length&&<ManagementTabs active={view} choose={showView}/>}
+      <div ref={surface}>
       {!rows.length?<section className="qdesk-empty">
         <ProjectEmptyArt/><h2>创建你的第一个项目</h2>
         <p>先取个名字，任务和资料随时可以补充。</p>{create}
-      </section>:<>
-        {!term&&filter!=='late'&&<ResponseQueue items={attention} open={onOpen} handle={handle}/>}
+      </section>:view!=='directory'?<ProjectWorkPanel
+        key={view} scopes={rows} mode={view} cross cards={cards} notes={library.notes}
+        note={onNote} create={id=>add(id??'')} step={openStep} project={onOpen}/>:<>
+        {!term&&(filter==='all'||filter==='response')&&<ResponseQueue items={attention} open={onOpen} handle={handle}/>}
         <div className="qdesk-toolbar">
           <div role="group" aria-label="项目筛选" data-segment-control className="qdesk-choices">
             {filters.map(([id,label,count])=><button type="button" key={id} aria-pressed={id===filter} onClick={()=>choose(id)}>
               {label}{!!count&&<small>{count}</small>}</button>)}
           </div>
-          <label className="qdesk-search"><Icon name="search" size={16}/><input type="search" aria-label="搜索项目、任务与成果" placeholder="搜索项目、任务与成果" value={query} onChange={e=>search(e.target.value)}/></label>
+          <div className="qpf-tools">
+            <label className="qdesk-search"><Icon name="search" size={16}/><input type="search" aria-label="搜索项目、任务与成果" placeholder="搜索项目、任务与成果" value={query} onChange={e=>search(e.target.value)}/></label>
+            <label className="qpf-sort"><Icon name="sliders" size={15}/>
+              <select aria-label="项目排序" value={order} onChange={e=>sort(e.target.value as ProjectOrder)}>
+                <option value="recent">最近创建</option><option value="target">截止日期</option>
+                <option value="risk">风险优先</option><option value="name">项目名称</option>
+              </select>
+            </label>
+            <div className="qpf-layout" role="group" aria-label="项目显示方式">
+              <button type="button" title="列表视图" aria-label="列表视图" aria-pressed={!gallery} onClick={()=>chooseLayout('list')}><Icon name="list-bullets" size={17}/></button>
+              <button type="button" title="文件夹视图" aria-label="文件夹视图" aria-pressed={gallery} onClick={()=>chooseLayout('folders')}><Icon name="grid" size={16}/></button>
+            </div>
+          </div>
         </div>
         {error&&<p className="qdesk-warning" role="alert">笔记暂时无法读取，项目任务仍可查看。</p>}
-        <ul className="qdesk-list" ref={list} aria-label="项目列表">
-          {shown.map(({desk,pinned,note,groups,summary,documents})=>{
-            const {project}=desk;
-            const next=deskStep(desk,filter,term);
-            const doc=term&&!project.name.toLocaleLowerCase().includes(term)&&documents.find(d=>d.title.toLocaleLowerCase().includes(term));
-            const match=doc?{title:doc.title,open:()=>onNote(doc.id)}:undefined;
-            return <ProjectRow key={project.id} {...{desk,next,match,pinned,note,groups,summary,onOpen}} onStep={openStep} add={()=>add(project.id)}>
-              <ProjectActions project={project} note={note} ready={ready} pinned={pinned} edit={()=>onEdit(project.id)}
-                toggle={()=>update({pinnedOutcomes:pinned?pins?.filter(id=>id!==project.id):[project.id,...(pins??[])]})}/>
-            </ProjectRow>;
-          })}
-        </ul>
+        <div className="qpf-portfolio" data-layout={gallery?'folders':'list'}>
+          {!gallery&&shown.length>0&&<div className="qpf-head" aria-hidden="true">
+            <span>项目 / 下一步</span><span>状态</span><span>任务进度</span><span>负责人</span><span>项目截止日</span>
+          </div>}
+          <ul className="qdesk-list" ref={list} aria-label="项目列表">
+            {shown.map(row=>{
+              const {desk,pinned,note,documents,snapshot}=row;
+              const {project}=desk;
+              const next=deskStep(desk,filter,term)??deskStep(desk,'all',term);
+              const doc=term&&!project.name.toLocaleLowerCase().includes(term)&&documents.find(d=>d.title.toLocaleLowerCase().includes(term));
+              const match=doc?{title:doc.title,open:()=>onNote(doc.id)}:undefined;
+              const edit=()=>onEdit(project.id);
+              return <ProjectRow key={project.id} {...{row,next,match,onOpen,edit}} onStep={openStep} add={()=>add(project.id)}>
+                <ProjectActions project={project} note={note} ready={ready} pinned={pinned} edit={edit} risk={()=>setRisk(snapshot)}
+                  toggle={()=>update({pinnedOutcomes:pinned?pins?.filter(id=>id!==project.id):[project.id,...(pins??[])]})}/>
+              </ProjectRow>;
+            })}
+          </ul>
+        </div>
         {!shown.length&&<div className="qdesk-no-result" role="status">
-          <p>{term?'没有找到匹配的项目':filter==='late'?'没有逾期任务':'暂时没有需要你处理的事项'}</p>
+          <p>{term?'没有找到匹配的项目':filter==='late'?'没有逾期项目或任务':filter==='risk'?'没有需要跟进的风险':'暂时没有需要你处理的事项'}</p>
           <button type="button" onClick={()=>{search('');choose('all')}}>查看全部项目</button>
         </div>}
       </>}
+      </div>
     </div>
+    {risk&&<ProjectRiskDialog snapshot={risk} close={()=>setRisk(undefined)}/>}
     {archive&&<ArchivedProjectsDialog onClose={()=>showArchive(false)}/>}
-    {adding&&<HomeTaskDialog projects={projects} initialProject={adding} projectLocked onCreated={(task,id)=>onTask(id,task)} onClose={()=>add('')}/>}
+    {adding!==undefined&&<HomeTaskDialog projects={projects} initialProject={adding||undefined} projectLocked={!!adding}
+      onCreated={(task,id)=>onTask(id,task)} onClose={()=>add(undefined)}/>}
   </main>;
 }

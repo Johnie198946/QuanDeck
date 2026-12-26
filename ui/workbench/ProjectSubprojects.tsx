@@ -30,7 +30,6 @@ export function ProjectSubprojects({snapshot,initial,openTask,openNote,notes,chi
   const [selected,select]=useState(()=>initial?.startsWith('task:')?snapshot.tasks[initial.slice(5)]?.subprojectId:initial);
   const [draft,edit]=useState<Draft>();
   const [manage,setManage]=useState(false);
-  const [showActions,show]=useState(initial!==undefined);
   const [busy,setBusy]=useState(false);
   const [error,setError]=useState('');
   const pending=useRef(false);
@@ -184,23 +183,21 @@ export function ProjectSubprojects({snapshot,initial,openTask,openNote,notes,chi
   const completed=loose.filter(row=>row.done).length+groups.reduce((n,g)=>n+g.done,0);
   return <><section ref={anchor} aria-label="子项目" className="qsub">
     <header>
-      {groups.length?<h2><Icon name="folder" size={19}/>子项目 <small>{groups.length}</small></h2>:
-        <button className="qsub-reveal" type="button" aria-expanded={showActions}
-          onClick={()=>show(!showActions)}><Icon name={showActions?'chevron-down':'chevron-right'} size={14}/>子项目</button>}
-      {(groups.length>0||showActions)&&<>
+      {groups.length>0?<h2><Icon name="folder" size={18}/>子项目 <small>{groups.length}</small></h2>:
+        <span className="qsub-summary">{total?'已完成 '+completed+' / '+total+' 项':'按阶段拆分任务'}</span>}
       <button type="button" disabled={busy} onClick={()=>start(snapshot)}><Icon name="ask-ai" size={15}/>拆子项目</button>
       <button type="button" disabled={busy} onClick={()=>edit({mode:'add',value:''})}><Icon name="plus" size={15}/>新建子项目</button>
-      </>}
     </header>
     <OutlineInbox projects={[snapshot]}/>
     <ReviewSplitTasks snapshot={snapshot} openNote={openNote}/>
     {draft?.mode==='add' && input()}
     {!!groups.length&&<div className="qsub-list" role="group" aria-label="选择子项目">
       {[{id:undefined,name:'全部任务',total,done:completed,running:0},...groups].map(g=>
-        <button type="button" key={g.id??'all'} aria-pressed={current?.id===g.id} disabled={busy} onClick={()=>switchGroup(g.id)}>
+        <button type="button" key={g.id??'all'} aria-pressed={current?.id===g.id}
+          aria-label={g.name+'，'+g.done+' / '+g.total+' 已完成'+(g.running?'，'+g.running+' 进行中':'')}
+          title={g.name+' · 已完成 '+g.done+' / '+g.total+(g.running?' · '+g.running+' 进行中':'')} disabled={busy} onClick={()=>switchGroup(g.id)}>
           <strong>{g.name}</strong>
-          <span>{g.done} / {g.total} 已完成{g.running>0&&<small>{g.running} 进行中</small>}</span>
-          <i><i style={{width:(g.total?100*g.done/g.total:0)+'%'}}/></i>
+          <span aria-hidden="true">{g.done}<i>/</i>{g.total}</span>
         </button>)}
     </div>}
     {current&&<>

@@ -1,24 +1,8 @@
 import {useLayoutEffect,useRef} from 'react';
 import {useReducedEffects} from '../../src/components/ui/useReducedEffects';
-import {projectFolderColor} from './projectCoverColors';
+export {ProjectFolder} from './ProjectFolder';
 import {Icon} from '../../src/components/ui/Icon';
 import {deskDue,type ProjectStep} from '../../src/data/projections/projectDesk';
-
-export function ProjectFolder({id,cover,color,complete=false}:{id:string;cover?:string;color?:string;complete?:boolean}){
-  if(cover)return <img className="qdesk-thumb" src={cover} alt=""/>;
-  return <svg className="qdesk-folder" style={{color:projectFolderColor(id,color)}} width="48" height="48" viewBox="0 0 56 54" aria-hidden="true" fill="none">
-    <path d="M5 14a4 4 0 0 1 4-4h11l6 5h19a4 4 0 0 1 4 4v22a4 4 0 0 1-4 4H9a4 4 0 0 1-4-4Z" fill="currentColor"/>
-    <g className="qdesk-paper">
-      <rect x="11" y="12" width="33" height="25" rx="2.7" transform="rotate(-8 28 24)" fill="var(--qr-surface)" stroke="currentColor" strokeWidth="1.3"/>
-      <path d="m15 18 14-2m-13 6 19-2.7" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" opacity=".58"/>
-    </g>
-    <g className="qdesk-flap">
-      <path d="M8 25a3 3 0 0 1 3-2.6l38-3a3 3 0 0 1 3 3.6l-3 18a5 5 0 0 1-5 4H9a4 4 0 0 1-4-4Z" fill="var(--qr-surface)"/>
-      <path d="M8 25a3 3 0 0 1 3-2.6l38-3a3 3 0 0 1 3 3.6l-3 18a5 5 0 0 1-5 4H9a4 4 0 0 1-4-4Z" fill="currentColor" fillOpacity=".34" stroke="currentColor" strokeWidth="1.2"/>
-      <path d={complete?'m34 33 3 3 6-7':'m33 36 9-.5'} strokeWidth="2" stroke="currentColor" strokeLinecap="round" strokeLinejoin="round"/>
-    </g>
-  </svg>;
-}
 
 export function ProjectProgressMark({done,total}:{done:number;total:number}){
   if(!total)return null;
@@ -59,30 +43,33 @@ export function ProjectEmptyArt(){
 }
 
 /** Preserve object identity on pin/filter; do not animate the list's initial paint or data refresh. */
-export function useProjectReorder(keys:string[]){
+export function useProjectReorder(keys:string[],layout:string){
   const root=useRef<HTMLUListElement>(null);
-  const before=useRef(new Map<string,number>());
+  const before=useRef(new Map<string,{x:number;y:number}>());
   const reduced=useReducedEffects();
   const order=JSON.stringify(keys);
+  const previous=useRef({layout,width:0});
   useLayoutEffect(()=>{
     const list=root.current;
-    if(!list)return;
+    if(!list){before.current.clear();return;}
+    const sameLayout=layout===previous.current.layout&&list.clientWidth===previous.current.width;
+    previous.current={layout,width:list.clientWidth};
     const items=Array.from(list.querySelectorAll<HTMLElement>(':scope > li[data-row]'));
-    const next=new Map(items.map(item=>[item.dataset.row!,item.offsetTop]));
+    const next=new Map(items.map(item=>[item.dataset.row!,{x:item.offsetLeft,y:item.offsetTop}]));
     const animations:Animation[]=[];
-    if(!reduced && list.getClientRects().length){
+    if(sameLayout&&!reduced && list.getClientRects().length){
       for(const item of items){
-        const key=item.dataset.row!,y=before.current.get(key);
-        if(y===undefined||!item.animate)continue;
-        const delta=y-next.get(key)!;
-        if(!delta||Math.abs(delta)>list.clientHeight)continue;
-        animations.push(item.animate([{transform:'translateY('+delta+'px)'},{transform:'translateY(0)'}],
+        const key=item.dataset.row!,from=before.current.get(key),to=next.get(key);
+        if(!from||!to||!item.animate)continue;
+        const dx=from.x-to.x,dy=from.y-to.y;
+        if((!dx&&!dy)||Math.abs(dy)>list.clientHeight)continue;
+        animations.push(item.animate([{transform:'translate('+dx+'px,'+dy+'px)'},{transform:'translate(0,0)'}],
           {duration:265,easing:'cubic-bezier(.22,.78,.21,1)'}));
       }
     }
     before.current=next;
     return ()=>animations.forEach(animation=>animation.cancel());
-  },[order,reduced]);
+  },[order,layout,reduced]);
   return root;
 }
 
@@ -90,20 +77,4 @@ export function AddProjectTask({onClick,first=false}:{onClick:()=>void;first?:bo
   return <button type="button" className={first?'qdesk-first':'qr-primary-action'} onClick={onClick} aria-haspopup="dialog">
     <Icon name="plus" size={16}/>{first?'添加第一项任务':'新建任务'}
   </button>;
-}
-
-
-/** The outline and dotted line echo the sheet in the empty project folder. */
-export function ProjectFlight(){
-  return <svg className="qdesk-flight" aria-hidden="true" viewBox="0 0 168 62" width="168" height="62" fill="none" strokeLinecap="round" strokeLinejoin="round">
-    <path className="qdesk-route" d="M4 31c25 31 70 23 68 0-1-15-20-10-18 2 4 24 44 19 65-2" stroke="currentColor" strokeWidth="1.45" strokeDasharray="3 5"/>
-    <g className="qdesk-plane" stroke="currentColor" strokeWidth="1.5">
-      <path d="m111 18 50-12-21 42-8-16-8 7 1-14Z" fill="var(--qr-apricot)"/>
-      <path d="m111 18 50-12-36 19Z" fill="var(--qr-cream)"/>
-      <path d="m124 39 7-11 30-22-36 19Z" fill="var(--qr-surface)"/>
-      <path d="m131 28 9 20 21-42Z" fill="var(--qr-apricot)"/>
-      <path d="m125 37 6-8 1 3Z" fill="currentColor"/>
-      <path d="M137 29l5 10 12-24Z" fill="var(--qr-sienna)" fillOpacity=".62" stroke="none"/>
-    </g>
-  </svg>;
 }

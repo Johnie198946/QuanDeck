@@ -61,16 +61,15 @@ export function ProjectSpaceMilestones({snapshot,branches,onOpen,cover}:{
   if(!milestones.length)return null;
   const active=milestones.find(({branch})=>branch.key===selected);
   const byTask=new Map(branches.map(branch=>[taskKey(branch.taskId,branch.itemId),branch]));
-  return <section className="qspace-milestones" aria-label="项目里程碑">
-    <div className="qspace-section-heading"><h2>项目里程碑 <small className="qspace-count">{milestones.length}</small></h2></div>
+  return <details className="qspace-milestones">
+    <summary><Icon name="chevron-right" size={15}/>里程碑详情 <small>{milestones.length}</small></summary>
     <ol className="qsm-route" aria-label="里程碑路线">{milestones.map(({branch,plan})=><li key={branch.key}>
       <button className="qsm-task" type="button" aria-haspopup="dialog" onClick={()=>setSelected(branch.key)}>
-        <span className="qsm-thumb"><MilestonePicture snapshot={snapshot} branch={branch} cover={cover}/></span>
         <span className="qsm-marker" data-tone={branch.tone}><Icon name={branch.tone==='done'?'check':'pin'} size={14}/></span>
         <strong>{branch.title}</strong>
         <small>{plan.end?<time dateTime={plan.end}>{plan.end} 截止</time>:plan.start?<time dateTime={plan.start}>{plan.start} 开始</time>:'日期待定'}</small>
       </button>
     </li>)}</ol>
     {active && <MilestoneDetails {...active} snapshot={snapshot} cover={cover} byTask={byTask} onOpen={onOpen} onClose={()=>setSelected(undefined)}/>}
-  </section>;
+  </details>;
 }

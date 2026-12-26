@@ -1,0 +1,58 @@
+/* Relative versions of the three sheets and hinged cover. Spring samples
+   use stiffness 120, damping 13 (sheets) / 14 (flap) at 30ms intervals.
+   CSS keeps a long list idle without per-folder frame loops. */
+i.qdesk-folder{
+  --qpf-shadow:color-mix(in srgb,currentColor 34%,transparent);
+  --qpf-back:color-mix(in srgb,currentColor 92%,var(--qr-ink));
+  --qpf-panel:color-mix(in srgb,currentColor 92%,var(--qr-ink));
+  --qpf-rim:color-mix(in srgb,currentColor 58%,var(--qr-surface));
+  position:relative;flex:none;display:inline-block;isolation:isolate;vertical-align:middle;
+  width:52px;aspect-ratio:321/270;height:auto;user-select:none;pointer-events:none;
+}
+.qdesk-folder>i,.qpf-front>i,.qdesk-folder svg,.qdesk-folder img{
+  position:absolute;display:block;margin:0;inset:0;width:100%;height:100%;
+}
+.qdesk-folder svg{overflow:visible}
+.qdesk-folder>.qpf-back{
+  background:var(--qpf-back);border-radius:7.8% / 9.3%;
+  box-shadow:inset 0 0 3px 1px color-mix(in srgb,var(--qr-surface) 30%,transparent),0 3px 6px -3px var(--qpf-shadow);
+}
+.qdesk-folder>.qpf-sheet{
+  inset:10.4% 24.5%;width:51%;height:79.2%;border-radius:12% / 9.3%;overflow:hidden;
+  background:var(--qr-paper);color:color-mix(in srgb,var(--qr-note) 28%,var(--qr-paper));
+  box-shadow:0 0 0 .6px var(--qr-line),0 1px 4px #0002,inset 1px 1px 2px var(--qr-surface);
+  transform:translate(var(--x),var(--y)) rotate(var(--a));
+}
+.qpf-sheet img{object-fit:cover}
+.qpf-front .qpf-photo{
+  inset:auto auto 14% 13%;width:36%;height:44%;object-fit:cover;border:1.5px solid var(--qr-surface);
+  border-radius:12%;transform:rotate(-7deg);box-shadow:0 1px 3px #0002;
+}
+.qpf-sheet[data-page="1"]{--x:24%;--y:-4.7%;--a:10deg;--px:27%;--py:-18%;--pa:14deg;--ox:42%;--oy:-74%;--oa:18deg;--wait:100ms}
+.qpf-sheet[data-page="2"]{--x:1.8%;--y:-9.4%;--a:2deg;--px:1.8%;--py:-22%;--pa:-1deg;--ox:0%;--oy:-84%;--oa:-3deg;--wait:50ms}
+.qpf-sheet[data-page="3"]{--x:-24%;--y:-10.3%;--a:-5deg;--px:-27%;--py:-25%;--pa:-9deg;--ox:-40%;--oy:-79%;--oa:-14deg;--wait:0ms}
+.qdesk-folder>.qpf-front{
+  top:auto;height:89.26%;transform-origin:center bottom;
+  transform:perspective(var(--qpf-depth,170px)) rotateX(-15deg);
+  backface-visibility:hidden;
+}
+.qpf-glass{
+  background:linear-gradient(130deg,color-mix(in srgb,currentColor 7%,transparent),color-mix(in srgb,currentColor 38%,transparent));
+  backdrop-filter:blur(var(--qpf-blur,.6px));
+}
+@media(prefers-reduced-motion:no-preference){
+  html:not([data-motion=reduced]) .qdesk-folder>.qpf-sheet{transition:transform .81s linear(0,0.047,0.164,0.317,0.481,0.638,0.776,0.89,0.977,1.037,1.075,1.094,1.099,1.093,1.081,1.065,1.049,1.034,1.021,1.01,1.001,0.996,0.992,0.991,0.99,0.991,0.992,1)}
+  html:not([data-motion=reduced]) .qdesk-folder>.qpf-front{transition:transform .81s linear(0,0.047,0.161,0.309,0.467,0.617,0.749,0.858,0.942,1.002,1.042,1.064,1.073,1.072,1.066,1.056,1.044,1.033,1.022,1.014,1.007,1.002,0.998,0.996,0.995,0.995,0.995,1)}
+  html:not([data-motion=reduced]) :is(.qdesk-name,.qpf-trigger):is(:hover,:focus-visible) .qpf-sheet{
+    transform:translate(var(--px),var(--py)) rotate(var(--pa));transition-delay:var(--wait)
+  }
+  html:not([data-motion=reduced]) :is(.qdesk-name,.qpf-trigger):is(:hover,:focus-visible) .qpf-front{
+    transform:perspective(var(--qpf-depth,170px)) rotateX(-45deg)
+  }
+  html:not([data-motion=reduced]) :is(.qdesk-name:active,.qdesk-name[data-moving],.qpf-trigger[aria-expanded=true]) .qpf-sheet{
+    transform:translate(var(--ox),var(--oy)) rotate(var(--oa));transition-delay:var(--wait)
+  }
+  html:not([data-motion=reduced]) :is(.qdesk-name:active,.qdesk-name[data-moving],.qpf-trigger[aria-expanded=true]) .qpf-front{
+    transform:perspective(var(--qpf-depth,170px)) rotateX(-55deg)
+  }
+}

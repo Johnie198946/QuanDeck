@@ -89,7 +89,7 @@ function PrepareDialog({note,close,saved}:{note:KnowledgeNote;close:()=>void;sav
       const linked=result.dispatchMode==='existing'||result.dispatchMode==='joined';
       close();
       side.dispatched({projectId,taskId:result.taskId,linked,message:result.message||'任务已记录，进展会回到这条笔记。'});
-      void refreshProjects().catch(()=>toast('请重新打开帮你管查看最新进展。','error'));
+      void refreshProjects().catch(()=>toast('请重新打开项目管理查看最新进展。','error'));
     }catch(e){issue(message(e));wait(false)}
     finally{pending.current=false}
   }

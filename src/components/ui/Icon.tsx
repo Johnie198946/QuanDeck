@@ -8,6 +8,8 @@ export type IconName =
   | "calendar-plus"
   | "document"
   | "grid"
+  | "kanban"
+  | "gantt"
   | "diagonal-arrow"
   | "home"
   | "bulb"
@@ -103,6 +105,8 @@ const PATHS: Record<IconName, ReactNode> = {
   "add-square": <path d="M4 4h16v16H4zM7.5 12h9M12 7.5v9" />,
   "calendar-plus": <path d="M5 5h14a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2ZM7 3v4m10-4v4M3 10h18M12 13v5m-2.5-2.5h5" />,
   "document": <path d="M5 21V3h10l4 4v14H5zm9-18v6h5M8 13h8M8 17h6" />,
+  kanban: <path d="M4 3.5h16A1.5 1.5 0 0 1 21.5 5v14a1.5 1.5 0 0 1-1.5 1.5H4A1.5 1.5 0 0 1 2.5 19V5A1.5 1.5 0 0 1 4 3.5ZM7 8v7m5-7v4m5-4v9" />,
+  gantt: <path d="M3 3.5v17h18M6.5 6h6m-3 5h7m-2.5 5h6" />,
   grid: <path d="M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 14h6v6h-6z" />,
   "diagonal-arrow": <path d="M6 18 18 6M7 6h11v11" />,
   home: <path d="M3 11L12 3L21 11M5 9.5V20H10V14.5H14V20H19V9.5" />,

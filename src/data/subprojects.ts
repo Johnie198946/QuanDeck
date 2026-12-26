@@ -17,6 +17,7 @@ export interface NoteOrganization {
 export type SubprojectEdit={kind:'subproject';expectedRevision:number} & (
   {action:'add';name:string;task?:string;goal?:string;agentId?:string} |
   {action:'revise';taskId:string;expectedVersion:number;title:string;goal:string;agentId?:string} | {action:'rename';id:string;name:string} |
+  {action:'assign';taskId:string;expectedVersion:number;agentId?:string} |
   {action:'move';taskId:string;id?:string} | {action:'remove';id:string});
 
 const fold=(title:string)=>title.normalize('NFKC').trim().toLowerCase().replace(/\s+/gu,' ');
@@ -107,8 +108,40 @@ export function createProjectItem(snapshot:Snapshot,name:string|undefined,spec:S
   return task;
 }
 
+/** Changing an executor is a revision, never permission to run.
+ * Delivery and started work use the normal hand-off flow. */
+export function canPlanOwner(snapshot:Snapshot,id:string){
+  const task=snapshot.tasks[id],state=snapshot.collaboration?.tasks[id];
+  // Planning an Agent also associates an immediate calendar entry. Only
+  // actual execution or recorded work on that entry binds the executor.
+  const slot=task?.schedulePlanId?snapshot.plans.find(p=>p.id===task.schedulePlanId&&p.taskId===id):undefined;
+  return !!task&&!!state&&!state.archived&&state.status==='ready'&&!state.activeRunId&&!state.latestSubmissionId&&
+    !state.acceptedArtifactId&&!state.requiresRevalidation&&!task.sessionIds.length&&!task.manualClosure&&
+    !task.completion&&!task.noteWork&&!task.parallel&&!task.firstExecutionAt&&!task.scheduleDispatch&&
+    !task.personalRecords?.length&&!snapshot.orchestrations?.[id]&&!slot?.manualStartedAt&&!slot?.progress?.length&&!slot?.completedAt&&
+    !task.inputs?.some(i=>i.noteSource||'progressOrigin' in i)&&
+    (state.owner==='me'||state.owner==='agent'&&!!task.plannedAgentId);
+}
+
 export function editSubproject(snapshot:Snapshot,edit:SubprojectEdit,eventId:string) {
   const all=snapshot.projectPlanning?.subprojects??[];
+  if(edit.action==='assign'){
+    const task=snapshot.tasks[edit.taskId],ledger=snapshot.collaboration;
+    const state=ledger?.tasks[edit.taskId];
+    if(!canPlanOwner(snapshot,edit.taskId)||!state||state.version!==edit.expectedVersion)
+      throw Error('任务已有新进展，请在任务详情核对。');
+    const agent=edit.agentId===undefined?undefined:line(edit.agentId,'执行者',180);
+    const spec=ledger!.specs.find(s=>s.key===task.id&&s.revision===state.specRevision);
+    if(!spec||task.plannedAgentId===agent)throw Error('任务分工已变化或未修改，请重新核对。');
+    const result=applyCollaboration(snapshot,{projectId:snapshot.project.id,type:'revise_task',taskId:task.id,
+      expectedVersion:edit.expectedVersion,idempotencyKey:eventId,payload:{goal:spec.goal,criteria:spec.criteria,
+        owner:agent?'agent':'me',reason:'调整任务负责人'}},{kind:'human'});
+    if(!result.ok)throw Error(result.message||'分工未更新。');
+    const saved=snapshot.tasks[task.id];
+    if(agent){saved.plannedAgentId=agent;delete saved.personalChecklist;}
+    else {delete saved.plannedAgentId;saved.personalChecklist=true;}
+    return '调整任务「'+saved.title+'」的负责人';
+  }
   if(edit.action==='revise'){
     const task=snapshot.tasks[edit.taskId];
     const state=snapshot.collaboration?.tasks[edit.taskId];
