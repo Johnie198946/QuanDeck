@@ -52,6 +52,9 @@ html[data-workbench=desktop] .qpa-collection { color:#000; }
 html[data-workbench=desktop] .qpa-collection > header { padding:0 clamp(16px,1.85vw,28px); border:0; background:#fff; }
 .qpa-collection-heading { display:flex; flex-direction:column; }
 .qpa-collection-title { min-width:0; width:100%; }
+.qpa-collection-heading:has([data-library]) {flex-direction:row;align-items:center;gap:8px}
+html[data-workbench=desktop] .qpa-collection-heading:has([data-library]) .qpa-collection-controls {width:auto}
+html[data-workbench=desktop] .qpa-collection-title[data-library] h2 {margin:0;font-size:var(--qd-detail-title-size);font-weight:650}
 html[data-workbench=desktop] .qpa-collection-title h2 {
   margin:24px 0 12px; color:#000; font-size:clamp(25px,2.38vw,36px); font-weight:680; line-height:1.16; letter-spacing:-.025em;
 }
@@ -71,7 +74,6 @@ html[data-workbench=desktop] .qpa-collection-header-tabs { gap:0; }
 html[data-workbench=desktop] .qpa-collection .qpa-collection-header-tabs > [role=tab] { padding-inline:12px; color:#777; }
 html[data-workbench=desktop] .qpa-collection-header-tabs > [role=tab][aria-selected=true] { color:#000; border-bottom-color:#000; }
 html[data-workbench=desktop] .qpa-collection-pane:focus-visible { outline:2px solid #111; outline-offset:-3px; }
-html[data-workbench=desktop] .qpa-collection-empty { color:#777; gap:12px; }
 html[data-workbench=desktop] .qpa-collection-content { max-width:72ch; margin-inline:auto; line-height:1.7; }
 @container analysis (max-width:665px) {
   html[data-workbench=desktop] .qpa-collection-title h2 { margin-top:8px; }

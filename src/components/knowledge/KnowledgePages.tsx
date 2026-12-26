@@ -2,7 +2,10 @@ import { LoadingState } from '../ui/LoadingState';
 import '../../../ui/workbench/idea-workflow.css';
 import type { WorkspaceTarget } from '../../data/workspaceQuestion';
 import { useKnowledgeLibrary } from './useKnowledgeLibrary';
-import { useMemo, useState, type FormEvent } from 'react';
+import { useMemo, useState, type FormEvent, type RefObject } from 'react';
+import { DirectoryHeader } from '../../../ui/workbench/DirectoryTitle';
+import type { BackAction } from '../ui/BackButton';
+import { DirectorySearch } from '../ui/DirectorySearch';
 import { useWorkdeck } from '../../state/WorkdeckContext';
 import {
   buildKnowledgeIndex, knowledgeKindLabels, searchKnowledge,
@@ -18,7 +21,6 @@ import type { OpenNoteReceipt } from './NoteReceiptMarks';
 import { NotesWorkspace, type NoteDraft } from './NotesPage';
 import { InspirationCanvas } from './InspirationCanvas';
 import './knowledge.css';
-import './knowledge-graph.css';
 
 const frame = () => new Promise<void>(resolve => requestAnimationFrame(() => resolve()));
 const asError = (error: unknown) => error instanceof Error ? error.message : '暂时无法加载资料，请重试';
@@ -34,15 +36,18 @@ function useKnowledgeIndex() {
   return { ...state, index };
 }
 
-export function NotesPage({ tripSources,onDesk,noteIndex, onOpenWorkspaceSource, noteId, progressId, answerId, todoId, lineIndex, quote, selection, initialDraft, projects, onOpenReceipt }: { tripSources?:boolean; onDesk?:(view:'projects'|'schedule')=>void; noteIndex?:boolean|'experience'; onOpenWorkspaceSource:(target:WorkspaceTarget)=>void; projects: Snapshot[]; onOpenReceipt: OpenNoteReceipt; selection?: NoteSelection; answerId?: string; progressId?:string; noteId?: string | null; todoId?: string; lineIndex?: number; quote?: string; initialDraft?: NoteDraft }) {
+export function NotesPage({ backAction, tripSources,onDesk,noteIndex, onOpenWorkspaceSource, noteId, progressId, answerId, todoId, lineIndex, quote, selection, initialDraft, projects, onOpenReceipt }: { backAction?:BackAction; tripSources?:boolean; onDesk?:(view:'projects'|'schedule')=>void; noteIndex?:boolean|'experience'; onOpenWorkspaceSource:(target:WorkspaceTarget)=>void; projects: Snapshot[]; onOpenReceipt: OpenNoteReceipt; selection?: NoteSelection; answerId?: string; progressId?:string; noteId?: string | null; todoId?: string; lineIndex?: number; quote?: string; initialDraft?: NoteDraft }) {
   const { library, error, ready } = useKnowledgeLibrary();
   return <main className="qd-knowledge-page">{ready
-    ? <NotesWorkspace tripSources={tripSources} onDesk={onDesk} noteIndex={noteIndex} onOpenWorkspaceSource={onOpenWorkspaceSource} library={library} target={noteId} progressId={progressId} answerId={answerId} todoId={todoId} lineIndex={lineIndex} quote={quote} selection={selection} initialDraft={initialDraft} error={error} projects={projects} onOpenReceipt={onOpenReceipt} />
+    ? <NotesWorkspace backAction={backAction} tripSources={tripSources} onDesk={onDesk} noteIndex={noteIndex} onOpenWorkspaceSource={onOpenWorkspaceSource} library={library} target={noteId} progressId={progressId} answerId={answerId} todoId={todoId} lineIndex={lineIndex} quote={quote} selection={selection} initialDraft={initialDraft} error={error} projects={projects} onOpenReceipt={onOpenReceipt} />
     : <LoadingState size="page">正在读取笔记</LoadingState>}</main>;
 }
 
-type OpenDoors = { onOpenNote: (id: string, todoId?: string, lineIndex?: number, quote?: string) => void; onOpenProject?: (id: string) => void };
-function useOpenSource({ onOpenNote, onOpenProject }: OpenDoors) {
+type OpenDoors = {
+  onOpenTask: (projectId:string, taskId:string, itemId?:string) => void;
+  onOpenNote: (id: string, todoId?: string, lineIndex?: number, quote?: string) => void; onOpenProject: (id: string) => void;
+};
+function useOpenSource({ onOpenNote, onOpenProject, onOpenTask }: OpenDoors) {
   const { snap, switchProject, openWorkspace, openProjectDirection, closeWorkspace, toast } = useWorkdeck();
   return async (source: KnowledgeSource) => {
     if (source.file) {
@@ -52,9 +57,13 @@ function useOpenSource({ onOpenNote, onOpenProject }: OpenDoors) {
     }
     if (source.noteId) { onOpenNote(source.noteId); return; }
     if (!source.projectId) return;
+    if (source.kind === 'task' && source.taskId && !source.planId) {
+      onOpenTask(source.projectId, source.taskId, source.itemId);
+      return;
+    }
     if (source.projectId !== snap.project.id && !await switchProject(source.projectId)) return;
     if (source.kind === 'project' || source.kind === 'decision' && !source.taskId) {
-      onOpenProject?.(source.projectId);
+      onOpenProject(source.projectId);
       return;
     }
     if (source.planId) {
@@ -94,24 +103,40 @@ const resultIcons: Record<KnowledgeSource['kind'], IconName> = {
   artifact: 'box', file: 'link', decision: 'check-circle', memory: 'clock',
 };
 
-export function SearchPage({ initialQuery, focusSearch = false, onOpenNote, onOpenProject }: OpenDoors & { initialQuery?: string; focusSearch?: boolean }) {
+export function SearchPage({ initialQuery, inputRef, onMonitor, attentionCount, ...doors }: OpenDoors & {
+  initialQuery?: string;
+  inputRef: RefObject<HTMLInputElement | null>;
+  onMonitor: () => void;
+  attentionCount: number;
+}) {
   const { error, index, ready } = useKnowledgeIndex();
-  const open = useOpenSource({ onOpenNote, onOpenProject });
+  const open = useOpenSource(doors);
   const [value, setValue] = useState(initialQuery ?? '');
   const [query, setQuery] = useState(initialQuery?.trim() ?? '');
   const [max, setMax] = useState(24);
 
   const results = useSurfaceChange<HTMLDivElement>(query, 'page');
   const hits = useMemo(() => searchKnowledge(index, query, max + 1), [index, query, max]);
-  const submit = (event: FormEvent) => { event.preventDefault(); setQuery(value.trim()); setMax(24); };
+  const submit = (event: FormEvent) => {
+    event.preventDefault();
+    setQuery(value.trim());
+    setMax(24);
+    inputRef.current?.focus();
+  };
 
-  return <main className={'qd-knowledge-page qd-knowledge-search' + (query ? ' has-query' : '')} aria-label="帮你找">
+  return <main className="qd-knowledge-search" aria-label="帮你找">
+    <DirectoryHeader title="帮你找" icon="search">
+      <button type="button" className="qd-search-reminders" onClick={onMonitor}
+        aria-label={`任务提醒，${attentionCount} 项需要处理`} title="查看任务提醒">
+        <Icon name="bell" size={17}/>{attentionCount > 0 && <span aria-hidden="true">{attentionCount}</span>}
+      </button>
+    </DirectoryHeader>
     <form onSubmit={submit} role="search" className="qd-knowledge-search-form">
-      <Icon name="search" size={24} />
-      <input aria-label="搜索项目、笔记、任务或成果" placeholder="搜索项目、笔记、任务或成果" maxLength={200} value={value} autoFocus={focusSearch}
-        onChange={event => setValue(event.target.value)} />
-      {value && <button type="button" className="qd-icon-btn" aria-label="清空搜索" onClick={() => { setValue(''); setQuery(''); }}><Icon name="close" size={16}/></button>}
-      <button type="submit" className="qd-btn primary">搜索</button>
+      <DirectorySearch label="搜索项目、笔记、任务或成果" value={value} autoFocus inputRef={inputRef}
+        onChange={text=>{setValue(text); if (!text.trim()) setQuery('');}}
+        onNext={()=>results.current?.querySelector<HTMLButtonElement>('.qd-knowledge-hit')?.focus()}>
+        <button type="submit" className="qr-primary-action" disabled={!value.trim()}>搜索</button>
+      </DirectorySearch>
     </form>
     {!!query && <div ref={results} className="qd-knowledge-hits" aria-live="polite">
       {error && <p role="alert">{error}</p>}
@@ -121,11 +146,11 @@ export function SearchPage({ initialQuery, focusSearch = false, onOpenNote, onOp
       {hits.length > 0 && <ol aria-label="查找结果">{hits.slice(0, max).map(source => <li key={source.id}>
         <button type="button" className="qd-knowledge-hit" onClick={() => void open(source)}>
           <Icon name={resultIcons[source.kind]} size={19}/>
-          <div><strong>{source.title}</strong><p>{source.excerpt}</p><small>{knowledgeKindLabels[source.kind]} · {source.projectName ?? '个人笔记'}{source.at && ` · ${new Date(source.at).toLocaleDateString('zh-CN')}`}</small></div>
+          <div><strong>{source.title}</strong>{source.excerpt && source.excerpt !== source.title && <p>{source.excerpt}</p>}<small>{knowledgeKindLabels[source.kind]} · {source.projectName ?? '个人笔记'}{source.at && ` · ${new Date(source.at).toLocaleDateString('zh-CN')}`}</small></div>
           <Icon name="chevron-right" size={16}/>
         </button>
       </li>)}</ol>}
-      {hits.length > max && <button type="button" className="qd-btn ghost" onClick={() => setMax(current => current + 24)}>显示更多</button>}
+      {hits.length > max && <button type="button" className="qd-search-more" onClick={() => setMax(current => current + 24)}>显示更多</button>}
     </div>}
   </main>;
 }

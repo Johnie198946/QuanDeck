@@ -91,11 +91,10 @@ html[data-workbench="desktop"] {
   }
   .qd-projects-shell:has(:is(.qp-hub,.qi-inbox,.qp-create)) {
     > .qd-product-main { background: #fff; }
-    .qd-product-top,.qd-product-legacy-bar { background: #fff; color: var(--qr-ink,#212322); border-color: #e4e5e0; }
+    .qd-product-legacy-bar { background: #fff; color: var(--qr-ink,#212322); border-color: #e4e5e0; }
     .qd-product-legacy-bar { padding-block: 5px; }
     .qd-product-legacy-bar .qd-link { color: #535750; text-decoration: none; }
     .qd-product-legacy-bar .qd-link:hover { text-decoration: underline; }
-    .qd-product-quick-search { background: #f8f8f6; color: #535750; border-color: #dedfdb; }
   }
   .qp-hub {
     background: white;

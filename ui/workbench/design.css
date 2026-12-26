@@ -99,13 +99,6 @@ html[data-workbench="desktop"] :is(.qd-home-shell,.qd-notes-shell:has(.qr-librar
   background: var(--note-surface);
   color: var(--note-ink);
 }
-.qd-notes-shell .qd-product-top {
-  background: var(--note-surface);
-  border-bottom: 1px solid var(--note-rule);
-  padding-inline: var(--qd-s5);
-}
-.qd-notes-shell .qd-product-top-context h1 { font-size: var(--qd-type-section); color: var(--note-ink); }
-.qd-notes-shell .qd-product-quick-search { border-color: var(--note-rule); }
 .qd-notes-shell .qd-knowledge-page {
   padding: 0;
   --qd-knowledge-ink: var(--note-ink);

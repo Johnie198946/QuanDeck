@@ -9,6 +9,10 @@ try {
   await rail.getByRole('heading',{name:'需要你处理'}).waitFor();
   const compact=page.getByRole('region',{name:'任务紧凑待办'});
   await compact.getByRole('button',{name:/回复：交付到哪里/}).click();
+  const expandReply=()=>rail.getByRole('button',{name:/回复：交付到哪里/}).click();
+  const expandPermission=()=>rail.getByRole('button',{name:/查看授权：读取项目资料/}).click();
+  await expandReply();
+  await expandPermission();
   const question=rail.getByRole('region',{name:'Agent 提问'});
   const settings=page.getByRole('dialog',{name:'我的设置'}), approval=settings.getByRole('region',{name:'操作授权'});
   await question.getByRole('radio',{name:'南京'}).check();
@@ -53,6 +57,8 @@ try {
     };
   });
   await page.reload();
+  await expandReply();
+  await expandPermission();
   await rail.getByRole('button',{name:'前往权限设置'}).click();
   await settings.getByRole('article',{name:'任务甲'}).waitFor();
   assert.equal(await settings.getByRole('article').count(),2);

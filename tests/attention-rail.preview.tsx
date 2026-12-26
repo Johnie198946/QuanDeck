@@ -1,7 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { SettingsDialog } from '../src/components/settings/SettingsDialog';
 import { createRoot } from 'react-dom/client';
-import { ExecutionRail } from '../src/components/deck/ExecutionRail';
 import { ProjectActivityRow } from '../src/components/deck/ProjectActivityRow';
 import { WorkdeckProvider, useWorkdeck } from '../src/state/WorkdeckContext';
 import { deriveProjectActivity, needsAttention } from '../src/data/projectActivity';
@@ -40,6 +39,12 @@ function Surface(){
   const {snap,permissionSettingsTarget}=useWorkdeck();
   const [open,setOpen]=useState(false);
   useEffect(()=>{ if(permissionSettingsTarget)setOpen(true); },[permissionSettingsTarget]);
-  return <><section aria-label="任务紧凑待办">{deriveProjectActivity(snap).entries.filter(needsAttention).map(entry=><ProjectActivityRow key={entry.id} entry={entry} compact/>)}</section><ExecutionRail/>{open && <SettingsDialog initialSection="permissions" permissionRunId={permissionSettingsTarget?.runId} onClose={()=>setOpen(false)}/>}</>;
+  const pending = deriveProjectActivity(snap).entries.filter(needsAttention);
+  const rows = () => pending.map(entry => <ProjectActivityRow key={entry.id} entry={entry}/>);
+  return <>
+    <section aria-label="任务紧凑待办">{rows()}</section>
+    {!!pending.length && <section aria-label="需要你处理的执行"><h2>需要你处理</h2>{rows()}</section>}
+    {open && <SettingsDialog initialSection="permissions" permissionRunId={permissionSettingsTarget?.runId} onClose={()=>setOpen(false)}/>}
+  </>;
 }
 createRoot(document.querySelector('#root')!).render(<WorkdeckProvider source={source} fallback={null}><Surface/></WorkdeckProvider>);

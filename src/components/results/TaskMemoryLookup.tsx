@@ -1,6 +1,7 @@
 import { useMemo, useRef, useState } from 'react';
 import { buildTaskMemoryIndex, queryTaskMemory } from '../../data/taskMemory';
 import { useWorkdeck } from '../../state/WorkdeckContext';
+import { DirectorySearch } from '../ui/DirectorySearch';
 import { Icon } from '../ui/Icon';
 import { getTaskHandoff } from '../../data/taskHandoff';
 import { TaskHandoffDialog } from '../work/TaskHandoffDialog';
@@ -16,7 +17,9 @@ export function TaskMemoryLookup() {
     return queryTaskMemory(snap, { projectId: snap.project.id, query, limit: 8, includeArchived: true }, cache.current.index);
   }, [snap, query]);
   const copy = async (value: string) => { try { await navigator.clipboard.writeText(value); toast('已复制'); } catch { toast('复制失败，请选中文字复制', 'error'); } };
-  return <section className="qd-memory-lookup" aria-label="查询任务与来源会话"><label><Icon name="search" size={16} /><input value={query} onChange={event => setQuery(event.target.value)} placeholder="查任务、结论或 Agent Session ID" aria-label="查任务、结论或 Agent Session ID" />{query && <button type="button" aria-label="清空任务查询" onClick={() => setQuery('')}><Icon name="close" size={14} /></button>}</label>
+  return <section className="qd-memory-lookup" aria-label="查询任务与来源会话">
+    <DirectorySearch label="查任务、结论或 Agent Session ID" placeholder="搜索任务、结论或会话 ID"
+      value={query} onChange={setQuery} autoFocus/>
     {result && <div className="qd-memory-matches">
       <p role="status">{result.total ? `找到 ${result.total} 项${result.total > result.items.length ? ` · 显示前 ${result.items.length} 项` : ''}` : '没有找到匹配任务'}</p>
       {result.items.map(card => {

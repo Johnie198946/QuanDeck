@@ -43,13 +43,13 @@ import {NoteProgress,type ProgressDraft} from './NoteProgress';
 import {Publication} from './Publication';
 import './worknote.css';
 
-type Tools={openNote:(id:string)=>void;progressId?:string;openTask?:(project:string,task:string)=>void;note:KnowledgeNote;back:()=>void;formatting:FormatSource;notes:KnowledgeNote[]};
+type Tools={backLabel?:string;openNote:(id:string)=>void;progressId?:string;openTask?:(project:string,task:string)=>void;note:KnowledgeNote;back:()=>void;formatting:FormatSource;notes:KnowledgeNote[]};
 
 function draftFor(key:string):ChatDraft{
  try{const d=JSON.parse(sessionStorage.getItem(key)||'null');if(typeof d?.text==='string'&&(d.channel===undefined||isChannel(d.channel)))return d}catch{/* Private session. */}
  return {text:''};
 }
-export function WorkWorkspace({note,notes,openNote,back,formatting,progressId,openTask}:Tools){
+export function WorkWorkspace({note,notes,openNote,back,backLabel,formatting,progressId,openTask}:Tools){
  const {api,projectSnapshots,refreshProjects,toast}=useWorkdeck();
  const prepareQuestion=useWorkspaceRequest();
  const dir=useMemo(()=>writingDirectory(projectSnapshots,notes,note.id),[projectSnapshots,notes,note.id]);
@@ -360,7 +360,7 @@ export function WorkWorkspace({note,notes,openNote,back,formatting,progressId,op
   <div ref={ref} className={'qd-writing app'+(focus?' zen':'')+(solo?' folded':'')+(showChat?' showChat':'')} style={{'--chat':width?width+'px':undefined} as CSSProperties}>
   <div className="work">
    <header className="top">
-    {focus?<Btn i="panel" label="退出专注并展开对话" run={returnChat}/>:<button className="crumb" aria-label="帮你记" title="返回帮你记" onClick={()=>leave(back)}><I n="chevron-left" size={16}/><span>帮你记</span></button>}
+    {focus?<Btn i="panel" label="退出专注并展开对话" run={returnChat}/>:<button className="crumb" aria-label={backLabel??'帮你记'} title={backLabel??'返回帮你记'} onClick={()=>leave(back)}><I n="chevron-left" size={16}/><span>{backLabel??'帮你记'}</span></button>}
     <I n="chevron-right" size={13}/>
     <button className="breadcrumb projectName" aria-label={'所属项目'+(owner?' · '+ownerName:'')} title={owner?ownerName:'选择所属项目'} aria-haspopup="dialog" onClick={()=>open('project')}>
      <I n="folder"/><span>{owner?.group&&<span className="ownerGroup">{owner.group} / </span>}{owner?.title||'关联项目'}</span><I n="chevron-down" size={13}/>

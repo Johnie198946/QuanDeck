@@ -2,7 +2,7 @@ import {useLayoutEffect, useRef} from 'react';
 import {Icon,type IconName} from '../../src/components/ui/Icon';
 import {QuanDeckLogo} from '../../src/components/brand/QuanDeckLogo';
 import {useKnowledgeLibrary} from '../../src/components/knowledge/useKnowledgeLibrary';
-import type {MainPage} from '../../src/components/layout/TopBar';
+import type {MainPage} from '../../src/components/layout/ProductNavigation';
 
 export type DeskActions={
   library:()=>void; schedule:()=>void; tasks:()=>void;
