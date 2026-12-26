@@ -1,4 +1,4 @@
-import {sharedStopNote} from './tripEdits';
+import {sharedStopNote,sharedVisitAddress} from './tripEdits';
 import {clean,hasSecret} from './chat/privacy';
 import {intentText} from './chat/channels';
 import {mentionsTripDay,outsideTrip,sameTripRequest,priorEditorChange,tripCollection} from './tripContinuity';
@@ -167,6 +167,7 @@ export function tripOperationContext(note:KnowledgeNote,turn:StudioTurn){
     return [['第 '+(i+1)+' 天',travelDay(plan?.schedule?.startDate,i),safe(d.title)].filter(Boolean).join(' '),
       ...d.items.map((it,n)=>['#'+(n+1),timeWindow(it),safe(it.title),it.userEdited&&'手动安排',fixedReason(it),it.journey?.mode,
         it.journey?.mode!=='visit'&&it.journey&&[safe(it.journey.from),safe(it.journey.to)].filter(Boolean).join('→'),
+        op.kind==='review'&&sharedVisitAddress(it,note.studio,turn.question),
         it.reviewTime&&'时间待核',(op.kind==='review'||op.kind==='option'||op.kind==='adjust')&&sharedStopNote(it)].filter(Boolean).join(' '))];
   });
   const info=[safe(trip?.destination),safe(trip?.companions)].filter(Boolean).join(' · ');

@@ -120,6 +120,24 @@ async function run(){
   assert.doesNotMatch(chosen.body,/999|公园 1|不该写进来/);
   const context=tripOperationContext(chosen,{...turn(),mode:'consult',basedOnPlan:chosen.projectTripPlan!.revision,operation:{kind:'review'}});
   assert.match(context,/11:30.*湖心岛.*手动安排/);
+  const addressQuery=(note:KnowledgeNote,question='手动加的那一站的地址是什么？')=>tripOperationContext(note,
+    {...turn(),question,mode:'consult',basedOnPlan:note.projectTripPlan!.revision,operation:{kind:'review'}});
+  assert.doesNotMatch(context,/老城南岸/);
+  assert.match(addressQuery(chosen),/11:30.*湖心岛.*所选地点地址「老城南岸」/);
+  assert.doesNotMatch(addressQuery(chosen),/11\.21|84\.71|map:/);
+  assert.doesNotMatch(addressQuery(chosen,'只说时间，不要提供地址'),/老城南岸/);
+  for(const reason of ['hidden','personal','pasted','replaced','missing','sensitive']){
+    const isolated=structuredClone(chosen);
+    const place=isolated.studio!.userPlaces![0];
+    const point=isolated.projectTripPlan!.days[0].items[1].map!.from!;
+    if(reason==='hidden')place.added!.hidden=true;
+    if(reason==='personal')point.personalPin=true;
+    if(reason==='pasted')place.added!.lookup=false;
+    if(reason==='replaced')point.address='海湾北岸';
+    if(reason==='missing')isolated.studio!.userPlaces=[];
+    if(reason==='sensitive')place.point.address=point.address='老城南岸 13912345678';
+    assert.doesNotMatch(addressQuery(isolated),/老城南岸|海湾北岸|13912345678/,reason);
+  }
   for(const text of [context,chosen.body,exportStudio(chosen,'md'),exportStudio(chosen,'html'),exportStudio(chosen,'csv')]){
     for(const token of ['记得带伞','湖心岛','11:30','灯塔'])assert.ok(text.includes(token),token);
     assert.doesNotMatch(text,/公园 1|不该写进来/);
