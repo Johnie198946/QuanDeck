@@ -35,7 +35,8 @@
 .qf-wires g[data-active] .qf-rail {opacity:1;stroke-dasharray:none;stroke-width:2;}
 .qf-light {stroke:var(--power);stroke-width:5px;opacity:.22;filter:blur(4px);}
 .qf-packet path {animation:qf-flow 2.65s cubic-bezier(.34,0,.28,1) var(--qf-delay) 1 both;}
-.qf-packet[data-loop] path {animation-iteration-count:infinite;}
+/* Keep the live/return rails and labels while the same run waits for work. */
+.qf-packet[data-loop] path {animation-iteration-count:3;}
 .qf-wires g[data-return] .qf-packet path {animation-direction:reverse;}
 .qf-wires .qf-trail {stroke:var(--power);stroke-width:2.7;filter:drop-shadow(0 0 5px var(--power)) blur(1px);}
 .qf-wires .qf-current {stroke:var(--qr-surface);stroke-width:2.65;filter:drop-shadow(0 0 4px var(--qr-surface));}
@@ -66,7 +67,7 @@
 }
 .qf-pearl::after,.qf-swirl,.qf-refract,.qf-glint {position:absolute;display:block;border-radius:50%;content:"";}
 .qf-pearl::after {inset:2%;box-shadow:inset 0 -2px 3px var(--qf-lamp),inset 0 4px 10px var(--qr-apricot);mix-blend-mode:screen;}
-.qf-swirl {inset:9% 6% 10% 8%;animation:qf-spin 17s linear infinite;mix-blend-mode:screen;}
+.qf-swirl {inset:9% 6% 10% 8%;animation:qf-spin 17s linear;mix-blend-mode:screen;}
 .qf-swirl::before,.qf-swirl::after {
   content:"";position:absolute;inset:0;border-radius:40% 60% 47% 53% / 42% 48% 52% 58%;
   box-shadow:inset -3px -1px 1px var(--qr-cream),inset -8px 4px 9px var(--qr-sienna);
@@ -74,7 +75,7 @@
 .qf-swirl::after {transform:rotate(155deg) scale(.88,.76);opacity:.8;}
 .qf-refract {inset:13% 17% 14% 15%;transform:rotate(-32deg);background:radial-gradient(ellipse at 60% 90%,var(--qr-surface) 3%,var(--qf-gold) 9%,transparent 40%);filter:blur(1px);}
 .qf-glint {width:29%;height:11%;top:14%;left:17%;transform:rotate(-31deg);background:var(--qr-surface);filter:blur(1px);box-shadow:0 0 9px 2px var(--qr-cream);}
-.qf-stage[data-collecting] .qf-pearl {animation:qf-intake 1.9s ease-in-out alternate infinite;}
+.qf-stage[data-collecting] .qf-pearl {animation:qf-intake 1.9s ease-in-out alternate 4;}
 .qf-stage .qf-source:is(:hover,[data-near]) .qf-pearl {transform:scale(1.09);}
 .qf-stage button.qf-agent {transform:translate(-50%,calc(-1 * var(--qf-radius)));border-radius:15px;z-index:1;}
 .qf-stage .qf-lens {

@@ -22,7 +22,7 @@
 .qds-recheck details[open] .qds-check-lead{display:none}
 .qds-work .qds-ticket p.qds-check-caution,.qds-work .qds-time-choices small.qds-check-caution{color:var(--qr-sienna);font-size:13px;font-weight:550;line-height:1.6}
 @media (prefers-reduced-motion:no-preference){
-  .qds-refresh[data-busy]{animation:qds-turn-check 1.15s linear infinite}
+  .qds-refresh[data-busy]{animation:qds-turn-check 1.15s linear 4}
   .qds-work :is([data-idea-key],[data-ride-key])[data-updated]{animation:qds-found-row 1.8s var(--qds-ease)}
 }
 @keyframes qds-turn-check{to{transform:rotate(360deg)}}
