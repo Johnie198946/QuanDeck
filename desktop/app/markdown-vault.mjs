@@ -290,7 +290,7 @@ export function createMarkdownVault({read,write,readResults,notify=()=>{},clock=
       if(version!==generation)return;
       try{return await archive(projectId,taskId,itemId);}
       catch{
-        const message='未能写入知识库。请检查文件夹位置和写入权限，原任务成果仍在帮你管。';
+        const message='未能写入知识库。请检查文件夹位置和写入权限，原任务成果仍在项目管理。';
         if(version===generation && saveIssue!==message){saveIssue=message;notify(message);}
         if(taskId)throw Error(message);
       }

@@ -12,13 +12,24 @@ export async function checkProjectWorkspaceFromInbox(webContents, projectId, exp
     };
     const navigate = label => [...document.querySelectorAll('nav[aria-label="主导航"] button')]
       .find(button => (button.getAttribute('aria-label') || button.textContent.trim()) === label).click();
-    navigate('帮你管');
-    const open = await wait(() => [...document.querySelectorAll('.qr-project-open')].find(button => button.dataset.projectId === id), 'project directory');
-    const remove = open.closest('li')?.querySelector('button[aria-label^="删除项目 "]');
-    if (!remove?.getAttribute('aria-label')?.includes(open.querySelector('.qr-project-name').textContent.trim()) || remove.disabled)
+    const entry = () => [...document.querySelectorAll('.qdesk-name[data-project-id]')].find(button => button.dataset.projectId === id);
+    const summary = () => document.querySelector('.qspace[data-project-view="summary"] .qspace-nav [data-view="summary"][aria-current="page"]')
+      && document.querySelector('.qdesk-overview')?.dataset.projectId === id;
+    navigate('项目管理');
+    const open = await wait(entry, 'project directory');
+    const name = open.querySelector('strong').textContent.trim();
+    const more = open.closest('li')?.querySelector('.qdesk-more');
+    if (!more || more.getAttribute('aria-label') !== '更多操作：' + name) throw Error('Missing project actions');
+    more.click();
+    const menu = await wait(() => open.closest('li').querySelector('.qdesk-menu:popover-open'), 'project actions menu');
+    const remove = menu.querySelector('button[aria-label^="删除项目 "]');
+    if (remove?.getAttribute('aria-label') !== '删除项目 ' + name || remove.disabled)
       throw Error('Project directory is missing its named delete action');
+    menu.hidePopover();
     open.click();
-    await wait(() => document.querySelector('.qspace[data-project-view="guide"] .qspace-nav [data-view="guide"][aria-current="page"]'), 'project opens on its outcome');
+    await wait(summary, 'project overview');
+    const views = [...document.querySelectorAll('.qspace-nav [data-view]')].map(button=>button.textContent.trim());
+    if (views.join('/') !== '概览/任务/看板/时间线/资料与成果') throw Error('Incomplete project views');
     const plan = await wait(() => document.querySelector('.qspace-nav [data-view="overview"]'), 'project plan entry');
     plan.click();
     await wait(() => plan.getAttribute('aria-current') === 'page', 'project plan selected');
@@ -43,17 +54,21 @@ export async function checkProjectWorkspaceFromInbox(webContents, projectId, exp
     await wait(()=>document.querySelector('.qps-report-body')?.textContent.includes(${JSON.stringify(expected.delivery)}),'accepted task delivery');
     document.querySelector('button[aria-label="关闭任务面板"]').click();
     navigate('首页');
-    await wait(() => document.querySelector('section.qh-project-notes[aria-label="最近项目成果笔记"] button[aria-label^="打开成果笔记："]'), 'Home outcome entry');
+    await wait(() => document.querySelector('section.qh-project-notes[aria-label="我的项目"] button[aria-label^="打开项目："]'), 'Home project entry');
     const tools = await wait(() => document.querySelector('[aria-label="任务管理"] button[aria-label="新建任务"]'), 'Home task-management entry');
     tools.click();
     const taskDialog = await wait(() => document.querySelector('.qh-task-dialog[open]'), 'Home task creation modal');
     if (!taskDialog.querySelector('select[required]')) throw Error('Task creation requires a project');
     taskDialog.querySelector('button[aria-label="关闭"]').click();
-    navigate('帮你管');
-    const directoryRow = await wait(() => [...document.querySelectorAll('.qr-project-open')].find(button => button.dataset.projectId === id), 'project directory after task modal');
+    navigate('项目管理');
+    const directoryRow = await wait(entry, 'project directory after task modal');
     directoryRow.click();
-    await wait(() => document.querySelector('.qspace'), 'project space after Home');
-    await wait(()=>document.querySelector('.qspace-nav [data-view="guide"][aria-current="page"]'),'project guide entry');
+    await wait(summary, 'project overview after Home');
+    document.querySelector('.qspace-nav [data-view="documents"]').click();
+    const guide = await wait(() => document.querySelector('.qdesk-destinations button'), 'outcome entry');
+    if (!['成果笔记','行程攻略'].includes(guide.textContent.trim())) throw Error('Missing project outcome');
+    guide.click();
+    await wait(()=>document.querySelector('.qspace[data-project-view="guide"] .qspace-nav [data-view="documents"][aria-current="page"]'),'project guide entry');
     if(document.querySelector('button[aria-label="打开项目工具"], nav[aria-label="项目页签"]'))
       throw Error('Desktop navigation returned to the retired project tools');
   })()`);
