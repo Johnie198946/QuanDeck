@@ -52,6 +52,7 @@ export function LinkedTaskDialog({target,projects,onClose,onAttention,onOpenNote
   </ModalDialog>;
   return <ProjectSpaceTaskDrawer key={JSON.stringify(scope)} snapshot={project} branch={branch} onClose={onClose}
     initialReportId={scope.resultId} recordActions={recordActions} cover={cover}
-    initialTab={initialTab??(management && (scope.resultId || scope.attentionId || row?.group==='attention') ? 3 : 0)}
+    initialTab={initialTab??(branch.task.parallel && !branch.task.parallel.merge && !scope.itemId && !scope.resultId
+      ? 0 : management && (scope.resultId || scope.attentionId || row?.group==='attention') ? 3 : 0)}
     management={management} managementArtifact={artifact}/>;
 }

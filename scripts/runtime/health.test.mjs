@@ -15,7 +15,7 @@ const ok = id => ({ connectionId:id, canStart:true });
 const bad = id => ({ connectionId:id, canStart:false, issue:{title:'找不到 Agent 程序',message:'找不到 Agent 程序'} });
 
 test('incident vocabulary is actionable without provider status codes or secrets', () => {
-  for(const [error,code] of [['401 Unauthorized api_key=secret','login'],['insufficient_quota 429','quota'],['429 too many requests','rate_limit'],['502 model unavailable','model'],[{code:'model_not_found'},'model'],[{message:'bad request',additionalDetails:'model is not supported'},'model'],['ECONNRESET','network'],['受理结果未知','unknown_acceptance']]) {
+  for(const [error,code] of [['401 Unauthorized api_key=secret','login'],["You've hit your usage limit. Please try again later.",'quota'],[{code:'usage_limit_reached'},'quota'],[{codexErrorInfo:'usageLimitExceeded'},'quota'],['insufficient_quota 429','quota'],['429 too many requests','rate_limit'],['502 model unavailable','model'],[{code:'model_not_found'},'model'],[{message:'bad request',additionalDetails:'model is not supported'},'model'],['ECONNRESET','network'],['受理结果未知','unknown_acceptance']]) {
     const issue=classifyIncident(error); assert.equal(issue.code,code); assert.doesNotMatch(issue.message,/401|429|502|secret/);
   }
   const safe=redactDiagnostic('API_KEY=abc token="def" Bearer xyz https://user:pass@host/path sk-secret-key-12345678');

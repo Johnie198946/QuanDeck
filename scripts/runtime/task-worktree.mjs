@@ -1,6 +1,6 @@
 import { execFile } from "node:child_process";
 import { createHash } from "node:crypto";
-import { lstat, mkdir, readFile, realpath } from "node:fs/promises";
+import { lstat, mkdir, readFile, readdir, realpath } from "node:fs/promises";
 import path from "node:path";
 import { promisify } from "node:util";
 
@@ -26,6 +26,7 @@ const sha = /^[\da-f]{40}(?:[\da-f]{24})?$/u;
 
 export function codingRole(input) {
   if (input.purpose !== "execution" || !input.projectId || !input.taskId) return;
+  if (input.parallelGroupId) return "code";
   const title = (input.title ?? "").trim();
   if (/^(?:代码任务|编码任务|code task)\s*[:：]/iu.test(title)) return "code";
   if (/^(?:集成发布任务|发布任务|release task)\s*[:：]/iu.test(title)) return "release";
@@ -68,13 +69,62 @@ async function requireCleanSource(source) {
     );
 }
 
-function workspaceIdentity(source, input) {
-  const key = createHash("sha256")
-    .update(JSON.stringify([source, input.projectId, input.taskId, input.workItemId ?? ""]))
+function workspaceKey(source, input, group = false) {
+  const identity = [source, input.projectId, input.taskId];
+  if (input.parallelGroupId) identity.push(input.parallelGroupId);
+  if (!group) identity.push(input.workItemId ?? "");
+  return createHash("sha256")
+    .update(JSON.stringify(identity))
     .digest("hex")
     .slice(0, 32);
+}
+
+function workspaceIdentity(source, input) {
+  const key = workspaceKey(source, input);
   const directory = path.join(path.dirname(source), ".quandeck-worktrees", key);
   return { directory, branch: "codex/quandeck-" + key, baseRef: "refs/quandeck/task-bases/" + key };
+}
+
+// Only a repository rooted at the selected project is eligible for a Git
+// worktree. In all other folders create a private output directory per member.
+async function parallelFolder(source, input, previous) {
+  let directory = source;
+  for (const name of [".quandeck", "parallel", workspaceKey(source, input)]) {
+    directory = path.join(directory, name);
+    if (!previous) {
+      await mkdir(directory, { mode: 0o700 }).catch(error => {
+        if (error.code !== "EEXIST") throw error;
+      });
+    }
+    const info = await exists(directory);
+    if (!info?.isDirectory() || info.isSymbolicLink() ||
+        !sameGitPath(await realpath(directory), directory))
+      throw Error("分工目录已移动或包含路径链接，请检查项目目录。");
+  }
+  if (previous && (previous.role !== "folder" || !sameGitPath(previous.source, source) ||
+      !sameGitPath(previous.directory, directory)))
+    throw Error("分工目录与当前项目不一致。");
+  return { role: "folder", source, directory };
+}
+
+async function pinTeamBase(source, input, head) {
+  if (!input.parallelGroupId) return head;
+  const ref = "refs/quandeck/parallel-bases/" + workspaceKey(source, input, true);
+  const read = () => git(source, "rev-parse", "--verify", "--quiet", ref).catch(error => {
+    if (error.code !== 1) throw error;
+  });
+  let base = await read();
+  if (!base) {
+    try {
+      await git(source, "update-ref", ref, head, "0".repeat(head.length));
+      base = head;
+    } catch (error) {
+      base = await read();
+      if (!base) throw error;
+    }
+  }
+  if (!sha.test(base)) throw Error("无法确认并行任务的共同起点。");
+  return base;
 }
 
 async function verifyBinding(source, input, record) {
@@ -107,8 +157,13 @@ export async function prepareTaskWorktree(projectPath, input, previous) {
   const role = previous?.role ?? codingRole(input);
   if (!role) return;
   // Nested project directories must never implicitly authorize access to their parent repository.
-  if (!previous && !(await exists(path.join(projectPath, ".git")))) return;
+  if (!previous && !(await exists(path.join(projectPath, ".git")))) {
+    if (input.parallelGroupId) return parallelFolder(await realpath(projectPath), input);
+    return;
+  }
   const source = await realpath(projectPath);
+  if (previous?.role === "folder" && input.parallelGroupId)
+    return parallelFolder(source, input, previous);
   if (previous) return verifyBinding(source, input, previous);
   const { directory, branch, baseRef } = workspaceIdentity(source, input);
   const parent = path.dirname(directory);
@@ -123,9 +178,10 @@ export async function prepareTaskWorktree(projectPath, input, previous) {
   if (await exists(directory))
     throw Error("任务目录已存在且没有匹配的基线记录，保留现场；请检查任务工作树。");
   await requireCleanSource(source);
-  const baseSha = await git(source, "rev-parse", "--verify", "HEAD^{commit}").catch(() => {
+  const head = await git(source, "rev-parse", "--verify", "HEAD^{commit}").catch(() => {
     throw Error("项目还没有可复现的 Git 提交，请先保存项目基线。");
   });
+  const baseSha = await pinTeamBase(source, input, head);
   if (stored && stored !== baseSha)
     throw Error("任务工作树缺失且项目基线已更新，请恢复原工作树或创建新任务。");
   if (
@@ -144,7 +200,10 @@ export async function prepareTaskWorktree(projectPath, input, previous) {
   return verifyBinding(source, input, { role, source, directory, branch, baseSha });
 }
 
-export function taskWorktreeInstructions(record) {
+export function taskWorktreeInstructions(record, parallelGroupId) {
+  if (record.role === "folder")
+    return "原始项目资料目录为 " + record.source + "。本次的工作目录为 " + record.directory +
+      "。如需生成文件，请保存在本次工作目录内，保留原件和其他成员的成果，并在答复中列出文件位置。";
   return [
     "此任务在专属 Git 工作树中执行。目录 " +
       record.directory +
@@ -153,14 +212,52 @@ export function taskWorktreeInstructions(record) {
       "，起点 " +
       record.baseSha +
       "。",
-    record.role === "release"
+    parallelGroupId
+      ? "如有改动，请交回所在分支、文件位置、验证情况和未决冲突，保留各分工的工作树供核对。"
+      : record.role === "release"
       ? "按已授权的发布范围整合，先核对当前基线、变更和版本，再构建。"
       : "交付任务分支的变更和验证结果。产品版本号由集成发布环节统一分配；请保留原项目、主分支、标签和远端。",
     "工作树会保留，重试或交接继续使用同一目录。请在回报中写明任务分支、变更文件和验证情况。",
   ].join("\n");
 }
 
+// Read names, never file contents, from a native-owned, stopped assignment.
+export async function parallelOutputNames(projectPath,input,record) {
+  if (!input.parallelGroupId || !input.workItemId) throw Error("不是独立分工目录。");
+  const source=await realpath(projectPath);
+  let files=[];
+  let incomplete=false;
+  if (record.role==="folder") {
+    await parallelFolder(source,input,record);
+    const queue=[""];
+    let entries=0;
+    while (queue.length) {
+      const relative=queue.shift();
+      const dir=path.join(record.directory,relative);
+      if (!sameGitPath(await realpath(dir),dir)) throw Error("分工输出目录已变化。");
+      for (const item of await readdir(dir,{withFileTypes:true})) {
+        if (++entries>4096) { incomplete=true; queue.length=0; break; }
+        if (item.isSymbolicLink() || [".git","node_modules",".quandeck",".DS_Store"].includes(item.name)) continue;
+        const name=path.posix.join(relative,item.name);
+        if (item.isDirectory()) queue.push(name);
+        else if (item.isFile()) files.push(name);
+      }
+    }
+  } else {
+    await verifyBinding(source,input,record);
+    const [changed,created]=await Promise.all([
+      git(record.directory,"diff","--no-renames","--no-ext-diff","--name-only","-z",record.baseSha,"--"),
+      git(record.directory,"ls-files","--others","--exclude-standard","-z"),
+    ]);
+    files=[...new Set((changed+"\0"+created).split("\0").filter(Boolean))];
+  }
+  const names=files.filter(name=>name.length<=512 && !/[\u0000-\u001f]/u.test(name)).sort().slice(0,256);
+  return {names,incomplete:incomplete||files.length!==names.length};
+}
+
 export async function verifyTaskWorktree(projectPath, input, record) {
+  if (record.role === "folder" && input.parallelGroupId)
+    return parallelFolder(await realpath(projectPath), input, record);
   await verifyBinding(await realpath(projectPath), input, record);
   const latest = await git(record.source, "rev-parse", "HEAD");
   if (record.role === "release") {

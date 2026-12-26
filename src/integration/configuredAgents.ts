@@ -23,7 +23,7 @@ export { replaceConfiguredAgentConnection, restoreConfiguredAgentConnection } fr
 export const CONFIGURED_AGENTS_KEY = "quandeck.configured-agents.v1";
 const KEY = CONFIGURED_AGENTS_KEY;
 const EVENT = "quandeck:agent-configured";
-const COLORS: Record<ToolId, string> = { codex: "#527f9e", claude: "#bd7856", cursor: "#6e6d8a", opencode: "#527b6b", dsh: "#526dc5", hermes: "#776356", workbuddy: "#527f9e" };
+const COLORS: Record<ToolId, string> = { codex: "#527f9e", claude: "#bd7856", cursor: "#6e6d8a", opencode: "#527b6b", dsh: "#526dc5", antigravity: "#3978d3", hermes: "#776356", workbuddy: "#527f9e" };
 export function getConfiguredAgents(): ConfiguredAgent[] {
   try {
     const value: unknown = JSON.parse(localStorage.getItem(KEY) || "[]");
@@ -92,6 +92,7 @@ export function toolForAgent(agent: Agent): ToolId | undefined {
   if (agent.id === "codex" || agent.name === "Codex") return "codex";
   if (agent.id === "cursor" || agent.name === "Cursor") return "cursor";
   if (agent.id === "opencode" || agent.name === "OpenCode") return "opencode";
+  if (agent.id === "antigravity" || agent.name === "Antigravity") return "antigravity";
   if (agent.id === "hermes" || agent.name === "Hermes") return "hermes";
   if (agent.id === "workbuddy" || agent.name === "WorkBuddy") return "workbuddy";
   if (agent.id === "dsh" || agent.name === "DeepSeek Harness") return "dsh";

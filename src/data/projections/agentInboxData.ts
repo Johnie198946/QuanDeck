@@ -1,3 +1,4 @@
+import {parallelView} from '../parallelTask';
 import { noteQueryOutcome } from '../relayReply';
 import { rejectedAdmissionStopped } from '../dispatchRecovery';
 import { closureLabel } from '../taskClosure';
@@ -204,7 +205,9 @@ export function inboxRows(snapshots: Snapshot[], target?: InboxTarget, reminders
       results.sort((a,b)=> b.record.at.localeCompare(a.record.at) || a.record.id.localeCompare(b.record.id));
       const attempts = snapshot.orchestrations?.[task.id]?.attempts;
       const itemSessions = new Set(item?.attemptIds.map(id=>attempts?.[id]?.sessionId));
-      const ordered = taskSessions.filter(s=>!itemId || s.runtime?.workItemId===itemId || itemSessions.has(s.id))
+      const team = !itemId && task.parallel && !task.parallel.merge && !task.completion && parallelView(snapshot,task);
+      const ordered = taskSessions.filter(s=>!(s.runtime?.parallelGroupId && s.runtime.workItemId) &&
+          (!itemId || s.runtime?.workItemId===itemId || itemSessions.has(s.id)))
         .sort((a,b)=> (b.startedAt || b.lastActivity).localeCompare(a.startedAt || a.lastActivity));
       const activeSession = ordered.find(s=>s.status==='running'||s.status==='queued'||s.status==='pending') ?? ordered[0];
       const taskAlerts = alerts.filter(alert=>alert.taskId === task.id && (!itemId || alert.itemId === itemId));
@@ -223,10 +226,12 @@ export function inboxRows(snapshots: Snapshot[], target?: InboxTarget, reminders
       const receiptRepair = session?.runtime?.relay ? undefined : currentReceiptRepair(snapshot, task.id, itemId);
       const guard = !itemId && !ordered.length && task.noteWork ? noteWorkGuard(snapshot,task.id) : undefined;
       const agentId = session?.agentId ?? (itemId ? undefined : task.noteWork?.agentId) ?? results[0]?.record.agentId;
-      const agent = snapshot.agents.find(a=>a.id===agentId)?.name || agentId || 'Agent';
-      const at = [task.createdAt,task.manualClosure?.at || '',results[0]?.record.at || '',...ordered.map(s=>s.lastActivity)].sort().at(-1)!;
+      const agent = team ? team.rows.map(r=>r.name).join('、') : snapshot.agents.find(a=>a.id===agentId)?.name || agentId || 'Agent';
+      const at = [task.createdAt,task.manualClosure?.at || '',results[0]?.record.at || '',...(itemId?ordered:taskSessions).map(s=>s.lastActivity)].sort().at(-1)!;
       const completed = itemId ? item?.status === 'done' : !!task.completion || snapshot.collaboration?.tasks[taskKey(task.id)]?.status==='done';
-      const state = task.manualClosure ? {status:closureLabel(task.manualClosure), group:results.length ? 'returned' as const : 'all' as const} : handledBlocker
+      const state = task.manualClosure ? {status:closureLabel(task.manualClosure), group:results.length ? 'returned' as const : 'all' as const} : team
+        ? {status:team.label,group:(team.label==='并行执行中'||team.label==='正在整理结果')?'running' as const:'attention' as const}
+        : handledBlocker
         ? {status: '提醒已处理', group: results.length ? 'returned' as const : 'all' as const}
         : !attention && referenceCorrectionRunning(session) ? {status:'纠正引用中', group:'running' as const}
         : receiptRepair && receiptRepair.state !== 'needs_help' && !attention
@@ -237,7 +242,7 @@ export function inboxRows(snapshots: Snapshot[], target?: InboxTarget, reminders
         : !attention && session?.runtime?.relay && session.status==='waiting_reply' ? {status:'Agent 已回复',group:'returned' as const}
         : statusOf(session,attention,results.length>0,completed,guard);
       rows.push({item, partial, automaticReview, receiptRepair, reminderGone:!!focus?.attentionId && !currentAttention, key:JSON.stringify([snapshot.project.id,task.id]), snapshot, task, at, agent, results, session, attention, handledBlocker,
-        ...state, canDispatch:!task.manualClosure && !itemId && !!task.noteWork && !guard && !session && !results.length && !task.completion});
+        ...state, canDispatch:!task.manualClosure && !task.parallel && !itemId && !!task.noteWork && !guard && !session && !results.length && !task.completion});
     }
   }
   return rows.sort((a,b)=>b.at.localeCompare(a.at) || a.key.localeCompare(b.key));

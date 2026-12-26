@@ -6,6 +6,7 @@ import claudeCode from "../../assets/agents/claude-code.png";
 import codex from "../../assets/agents/codex.png";
 import workbuddy from "../../assets/agents/workbuddy.svg";
 import deepseekHarness from "../../assets/agents/deepseek-harness.svg";
+import antigravity from "../../assets/agents/antigravity.png";
 import hermes from "../../assets/agents/hermes.png";
 import cursor from "../../assets/agents/cursor.svg";
 import opencode from "../../assets/agents/opencode.svg";
@@ -22,6 +23,7 @@ const OFFICIAL: Record<string, string> = {
   deepseek: deepseekHarness,
   dsh: deepseekHarness,
   hermes,
+  antigravity,
   cursor,
   opencode,
 };

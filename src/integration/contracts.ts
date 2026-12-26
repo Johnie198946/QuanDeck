@@ -1,9 +1,9 @@
 /** Versioned companion contract. These identifiers come from source receipts, never UI labels. */
-export type ToolId = "codex" | "claude" | "cursor" | "opencode" | "dsh" | "hermes" | "workbuddy";
-export const TOOL_LABELS: Record<ToolId, string> = { codex: "Codex", claude: "Claude Code", cursor: "Cursor", opencode: "OpenCode", dsh: "DeepSeek Harness", hermes: "Hermes", workbuddy: "WorkBuddy" };
+export type ToolId = "codex" | "claude" | "cursor" | "opencode" | "dsh" | "antigravity" | "hermes" | "workbuddy";
+export const TOOL_LABELS: Record<ToolId, string> = { codex: "Codex", claude: "Claude Code", cursor: "Cursor", opencode: "OpenCode", dsh: "DeepSeek Harness", antigravity: "Antigravity", hermes: "Hermes", workbuddy: "WorkBuddy" };
 /** A settings test verifies a real, short model reply for these managed runtimes. */
 export function testsModelReply(tool: ToolId) {
-  return tool === "codex" || tool === "dsh" || tool === "workbuddy";
+  return tool === "antigravity" || tool === "codex" || tool === "dsh" || tool === "workbuddy";
 }
 /** A source identity only. Model configuration and credentials never cross this API. */
 export interface DshModelSource { profile: string; revision: string }

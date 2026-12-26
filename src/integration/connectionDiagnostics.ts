@@ -23,6 +23,14 @@ export function diagnoseConnection(stage: ConnectionStage, cause: unknown, tool:
   const result = (code: string, title: string, next: string, at = stage): ConnectionDiagnosis => ({ stage: at, code, title, next });
   if (/本地服务|配对码|配对信息|连接失败（40[13]）/.test(message) || stage === 'host')
     return result('LOCAL_SERVICE', '本机连接服务尚未就绪', '退出 QuanDeck 后重新打开。网页版请检查连接服务地址与本次配对码。', 'host');
+  if (tool === 'antigravity') {
+    if (/needs_login|请先在终端运行 agy login|未登录|需要登录|重新登录|authentication (?:required|failed)|unauthorized/i.test(message))
+      return result('SIGN_IN', 'Antigravity 需要登录', '在终端运行 agy login，完成 Google 登录后重新测试。');
+    if (/未找到|未在 PATH|未安装|没有找到/.test(message))
+      return result('AGY_INSTALL', '未找到 agy 命令行', '请按安装指引安装 Antigravity CLI，或手动选择 agy 程序。');
+    if (/ACP|process-per-session/i.test(message))
+      return result('AGY_PROTOCOL', 'Antigravity 未返回有效的 ACP 回执', '请更新官方 agy 命令行，确认 agy acp --help 可用。');
+  }
   if (tool === 'workbuddy' && /needs_login|请先登录|需要登录|未登录|重新登录|authentication (?:required|failed)|unauthorized|not authenticated/i.test(message))
     return result('SIGN_IN', 'WorkBuddy 需要登录', '用 WorkBuddy 的命令行登录当前账户，再测试连接。');
   if (tool === 'workbuddy' && /仅支持 macOS/.test(message))

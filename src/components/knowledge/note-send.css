@@ -202,3 +202,26 @@ html dialog.qd-note-send.qd-dispatch .qd-note-send-scroll>.qd-method-hint {margi
   .qd-dispatch .qd-delivery-choices small {font-size:10px}
   .qd-dispatch .qd-note-send-route {grid-template-columns:1fr}
 }
+/* A sole executable connection needs no multi-step introduction. */
+html dialog.qd-note-send.qd-dispatch[data-single][open] {
+  display:flex;flex-direction:column;min-height:0;height:fit-content;max-height:calc(100dvh - 32px);
+  width:min(532px,100vw - 24px);padding:0;overflow:hidden;
+}
+html dialog.qd-note-send.qd-dispatch[data-single]>form {min-width:0;min-height:0;max-height:calc(100dvh - 32px);width:100%;}
+html dialog.qd-note-send.qd-dispatch[data-single] .qd-mobile-close {display:inline-flex;}
+html dialog.qd-note-send.qd-dispatch[data-single] .qd-handoff-source {
+  background:none;margin:0 0 14px;display:grid;gap:6px;max-height:145px;overflow:auto;
+}
+html dialog.qd-note-send.qd-dispatch[data-single] .qd-handoff-source small {display:flex;align-items:center;gap:6px;color:var(--qr-muted);}
+html dialog.qd-note-send.qd-dispatch[data-single] .qd-handoff-source strong {font-size:18px;font-weight:600;line-height:1.5;}
+html dialog.qd-note-send.qd-dispatch[data-single] .qd-delivery-choices {display:flex;gap:0;align-items:center;width:fit-content;background:var(--qr-subtle);border-radius:22px;padding:3px;margin-block:6px 16px;}
+html dialog.qd-note-send.qd-dispatch[data-single] .qd-delivery-choices button {
+  display:inline-flex;justify-content:center;align-items:center;gap:5px;min-height:28px;border:0;
+  border-radius:20px;padding:4px 13px;background:none;color:var(--qr-muted);box-shadow:none;
+}
+html dialog.qd-note-send.qd-dispatch[data-single] .qd-delivery-choices button[aria-pressed=true] {
+  color:var(--qr-ink);background:var(--qr-surface);box-shadow:0 1px 4px var(--qr-line);
+}
+html dialog.qd-note-send.qd-dispatch[data-single] .qd-delivery-choices button>span {display:none;}
+html dialog.qd-note-send.qd-dispatch[data-single] .qd-delivery-choices button strong {font-size:13px;font-weight:550;}
+html dialog.qd-note-send.qd-dispatch[data-single] .qd-note-agent-message textarea {min-height:66px;max-height:155px;}

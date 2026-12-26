@@ -29,13 +29,15 @@ try {
   // The other reply is acknowledged through the real note control below.
   await seedRelayReceipts(page,{repository,noteTitle,taskTitles,fromHome});
   const navigation = page.getByRole('navigation',{name:'主导航'});
-  const states = board.getByRole('navigation',{name:'筛选任务状态'});
   const boardRow = title=>board.getByRole('button',{name:'查看任务 '+title,exact:true});
   async function filter(label) {
-    await states.getByRole('button',{name:new RegExp('^'+label)}).click();
+    await board.getByRole('button',{name:new RegExp('^'+label)}).click();
   }
   async function checkHome(done) {
-    await schedule.getByText((2-done)+' 项待办 · '+done+' 项已完成',{exact:true}).waitFor();
+    const bar=schedule.getByRole('navigation',{name:'筛选日程'});
+    await bar.getByRole('button',{name:'全部 2',exact:true}).waitFor();
+    await bar.getByRole('button',{name:'待办 '+(2-done),exact:true}).waitFor();
+    await bar.getByRole('button',{name:'已完成 '+done,exact:true}).waitFor();
     const scheduleRow = title=>schedule.getByRole('button',{name:'查看日程 '+title,exact:true});
     assert.equal(await schedule.getByRole('button',{name:/已完成记录|^AI 任务/}).count(),0);
     const rows = schedule.getByRole('list',{name:'日程事项',exact:true});
@@ -48,9 +50,9 @@ try {
       await filter('待处理');
       await boardRow(taskTitles[1]).getByText('回复待确认',{exact:true}).waitFor();
     }
-    await filter('待开始');
+    await filter('待处理');
     assert.equal(await boardRow(taskTitles[0]).count(),0);
-    assert.equal(await boardRow(taskTitles[1]).count(),0);
+    assert.equal(await boardRow(taskTitles[1]).count(),2-done);
     await filter('已完成');
     for (const title of taskTitles.slice(0,done)) await boardRow(title).waitFor();
     assert.equal(await boardRow(taskTitles[1]).count(),done===2 ? 1 : 0);
@@ -113,7 +115,7 @@ try {
   await checkProject(1);
   await navigation.getByRole('button',{name:'帮你记',exact:true}).click();
   await page.getByRole('button',{name:noteTitle,exact:true}).click();
-  await page.getByRole('tab',{name:'工作',exact:true}).click();
+  await page.getByRole('tab',{name:'批注与任务',exact:true}).click();
   const row=page.locator('.qn-work-row').filter({hasText:taskTitles[1]});
   await row.locator('.qn-work-open').click();
   const result=row.getByRole('region',{name:'任务结果'});

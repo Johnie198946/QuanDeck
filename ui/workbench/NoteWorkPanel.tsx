@@ -324,12 +324,15 @@ function WorkProject({group:{snapshot,rows},dispatched,note,body,onOpen,onNew,on
       const openLive=(trigger:HTMLElement)=>live?
         reading.open({kind:'work',id:key},trigger):
         alert?reading.readReceipt?.(alert,trigger):task(taskId);
+      const team=snapshot.tasks[taskId].parallel;
+      const contributors=team && !team.merge && !row.done && team.members.map(member=>
+        snapshot.agents.find(agent=>agent.id===member.agentId)?.name||member.agentId).join('、');
       const state=live?.progress.label??row.status;
-      const excerpt=material?resultExcerpt(material.text,100):!row.done&&!live&&!alert&&
+      const excerpt=material?resultExcerpt(material.text,100):contributors || !row.done&&!live&&!alert&&
         (row.personal?(progress?'我跟进':'我跟进 · 暂无进展'):snapshot.tasks[taskId].sessionIds.length?'暂无回复':'尚未派发');
       const preview=expanded||selecting?excerpt:progress?.nextStep?'下一步 · '+progress.nextStep:progress?.text||excerpt;
       const document=!selecting&&!current&&row.files?.length===1?row.files[0]:undefined;
-      const label=canPick?'选用结果':latest?'查看'+latest.kind:'打开任务';
+      const label=canPick?'选用结果':latest?'查看'+latest.kind:contributors?'查看并行分工':'打开任务';
       return <div className="qn-work-row" data-comment-kind="task" data-work-current={current||undefined} key={taskId} ref={recent===taskId?recentRow:undefined}
         data-recent={recent===taskId||undefined} data-state={row.attention?'attention':row.done?'done':'open'}
         data-picked={!!chosen||undefined} data-expanded={expanded||undefined}>

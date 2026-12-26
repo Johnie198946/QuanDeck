@@ -1,3 +1,4 @@
+import { parallelView } from './parallelTask';
 import { hashText } from './contentHash';
 import { discussionSummary } from './discussionSnippets';
 import { parseDiscussionResponse } from './discussionPresentation';
@@ -63,7 +64,19 @@ export function taskSessions(snap: Snapshot, task: Task) {
 
 export function taskView(snap: Snapshot, task: Task): TaskView {
   if (task.manualClosure || task.completion) return "done";
+  // A stopped member (or a cancelled summary) never cancels the business task.
+  if (task.parallel && snap.collaboration?.tasks[task.id]?.status!=='cancelled') {
+    const team=parallelView(snap,task);
+    if (!task.parallel.merge && team) {
+      if (team.ready) return 'review';
+      if (team.rows.some(row=>row.session && pendingSessionStatus(row.session)==='waiting_permission')) return 'waiting_permission';
+      if (team.rows.some(row=>row.session && pendingSessionStatus(row.session))) return 'waiting_reply';
+      return team.label==='并行执行中'?'running':'failed';
+    }
+    if (team?.merge?.status==='cancelled') return 'failed';
+  }
   const sessions = taskSessions(snap, task)
+    .filter(session => !task.parallel || session.id===task.parallel.merge?.sessionId)
     .filter(session => !session.linkedAsHistory && !supersededStoppedSession(snap, session) && !settledDiscussion(snap, session));
   const deliveries = sessions.map(session => idleSessionDelivery(snap, session));
   const views: SessionView[] = sessions

@@ -1,3 +1,4 @@
+import {parallelView} from '../parallelTask';
 import {taskDisplayTitle} from '../taskDisplayTitle';
 import { rejectedAdmissionStopped } from '../dispatchRecovery';
 import { currentRelayReply } from '../relayReply';
@@ -72,6 +73,12 @@ export function buildProjectBranches(snapshot:Snapshot,runs:Readonly<Record<stri
     const session=row.session,phase=session?.status;
     const source=session && sessionProgress(session);
     if(!item&&task.manualClosure)return {...base,status:closureLabel(task.manualClosure),tone:'done',started:true};
+    if (!item && task.parallel && !task.parallel.merge && !task.completion && state!=='done' && state!=='cancelled') {
+      const view=parallelView(snapshot,task);
+      if (view) return {...base,status:view.label,started:true,
+        tone:view.label==='并行执行中'||view.label==='正在整理结果'?'neutral':'interrupted',
+        detail:'已回复 '+view.sources.length+' / '+view.rows.length};
+    }
     if (session?.runtime?.relay) {
       const finished = !!task.manualClosure || !!task.completion || state === 'done' || item?.status === 'done';
       const cancelled = state === 'cancelled' || phase === 'cancelled' || item?.status === 'cancelled';
@@ -79,6 +86,7 @@ export function buildProjectBranches(snapshot:Snapshot,runs:Readonly<Record<stri
       const request = Object.values(session.runtime.requests ?? {}).find(entry => entry.kind === 'permission') ?? session.runtime.request ?? Object.values(session.runtime.requests ?? {}).at(-1);
       const submitted = pendingReviewSubmission(snapshot,taskKey(task.id,item?.id));
       const reply = currentRelayReply(snapshot,task.id,item?.id);
+      if (task.parallel && reply && !finished) return {...base,status:reply.confirmed?'已确认回复':'结果已生成',tone:'neutral',started:true};
       if (node.query) return {...base,status:node.query.label,tone:node.query.confirmed ? 'done' : 'warning',started:true};
       const status = finished ? (task.manualClosure ? closureLabel(task.manualClosure) : '已完成') : cancelled ? '已取消' :
         rejectedAdmissionStopped(session) ? '未发送' : failed ? '执行中断' : request ? (request.kind === 'permission' ? '待授权' : '待回复') : submitted ? '待验收' :

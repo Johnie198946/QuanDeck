@@ -30,7 +30,7 @@ export function analysisAdmission(project:Snapshot,task:Task,row?:InboxRow,itemI
     : session.origin==='dispatch' && (!itemId || session.id===row?.session?.id)));
   const latest=sessions.sort((a,b)=>(b.startedAt||b.lastActivity).localeCompare(a.startedAt||a.lastActivity))[0];
   const retrySession=!task.manualClosure && latest && canRetryDispatch(latest) ? latest : undefined;
-  return {mayStart:!task.manualClosure && !latest,retrySession};
+  return {mayStart:!task.manualClosure && !task.parallel && !latest,retrySession};
 }
 
 export function assignedAgent(snapshot:Snapshot,taskId:string,itemId?:string) {

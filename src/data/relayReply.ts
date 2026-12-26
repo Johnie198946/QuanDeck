@@ -1,40 +1,25 @@
+import {parallelMergeSession,parallelView} from './parallelTask';
+import {relayReplyRound} from './relayRound';
+export {relayReplyRound,preservePublicRelayReply} from './relayRound';
 import { taskKey } from './collaboration';
 import { currentDeliverySlots } from './deliveryContract';
 import { noteDefaultDelivery, noteReplyDelivery, noteRequirement } from './noteRequirement';
 import type { RuntimeExecutionMeta } from './runtimeContracts';
 import { declaredOutcomeTemplate } from './outcomeNoteTemplate';
 import { markdownFileReferences } from './projectFilePath';
-import type { Session, Snapshot, Task } from './types';
-
-/** A replied turn is available for human acknowledgement independently of artifact acceptance. */
-export function relayReplyRound(session: Session) {
-  const rt = session.runtime;
-  if (!rt?.relay || rt.purpose !== 'execution' || session.linkedAsHistory || !rt.runId ||
-      !rt.finalReplyId || rt.request || Object.keys(rt.requests ?? {}).length ||
-      rt.controlPending || rt.disconnected || session.failure || session.dispatchPhase !== 'acknowledged') return;
-  const settled = session.status === 'waiting_reply' || session.status === 'archived' ||
-    (session.status === 'paused' && rt.reviewWaitInterrupted && rt.stoppedConfirmed);
-  const reply = session.rounds.at(-1);
-  if (settled && reply?.id === rt.finalReplyId && reply.reply.trim()) return reply;
-}
-
-export function preservePublicRelayReply(session:Session) {
-  const reply=relayReplyRound(session);
-  const runtime=session.runtime;
-  if(!reply || !runtime)return;
-  const history=runtime.publicReplyIds ??= [];
-  if(!history.includes(reply.id))history.push(reply.id);
-}
+import type { Snapshot, Task } from './types';
 
 export function currentRelayReply(snapshot: Snapshot, taskId: string, itemId?: string) {
   const task = snapshot.tasks[taskId];
-  if (!task || task.manualClosure || task.completion || snapshot.project.deletedAt) return;
+  if (!task || task.manualClosure || task.completion || snapshot.project.deletedAt ||
+      (task.parallel && (itemId || !task.parallel.merge))) return;
   const sessions = Object.values(snapshot.sessions).filter(session => session.taskId === taskId &&
     !session.linkedAsHistory && session.runtime?.taskId === taskId && session.runtime.projectId === snapshot.project.id &&
     session.runtime.workItemId === itemId && session.runtime.purpose === 'execution');
   // A new dispatch supersedes the answer being read in another window.
   if (sessions.some(session => ['queued','pending','running'].includes(session.status))) return;
   const latest = sessions.sort((a,b) => (b.startedAt || b.lastActivity).localeCompare(a.startedAt || a.lastActivity))[0];
+  if (task.parallel && latest!==parallelMergeSession(snapshot,task)) return;
   const round = latest && relayReplyRound(latest);
   if (!round) return;
   const scope = taskKey(taskId,itemId);
@@ -57,7 +42,12 @@ export function relayTaskProgress(snapshot:Snapshot,taskId:string) {
       record.archived || record.latestSubmissionId || record.requiresRevalidation || record.legacyCompletion ||
       record.blockReason || record.activeRunId || record.acceptedArtifactId || snapshot.project.deletedAt)return;
   const evidence=task.inputs?.filter((i,index)=>i.noteSource || index===0 && task.splitApproval?.outlineId);
-  if(!evidence?.length)return;
+  if(task.parallel && !task.parallel.merge) {
+    const view=parallelView(snapshot,task);
+    if (view) return {state:(view.label==='正在整理结果'||view.label==='并行执行中')?'running' as const:'parallel_blocked' as const,
+      label:view.label+' · '+view.sources.length+'/'+view.rows.length};
+  }
+  if(!task.parallel && !evidence?.length)return;
   const execution=task.sessionIds.map(id=>snapshot.sessions[id]).filter(session=>session &&
     session.taskId===taskId && !session.linkedAsHistory && session.runtime?.taskId===taskId &&
     session.runtime.projectId===snapshot.project.id && !session.runtime.workItemId && session.runtime.purpose==='execution' &&
@@ -65,13 +55,13 @@ export function relayTaskProgress(snapshot:Snapshot,taskId:string) {
     .sort((a,b)=>(b.startedAt || b.lastActivity).localeCompare(a.startedAt || a.lastActivity))[0];
   const runtime=execution?.runtime;
   if(!runtime || runtime.disconnected || execution.failure)return;
-  if(['pending','queued','running'].includes(execution.status) && evidence.some(i=>runtime.taskInputIds?.includes(i.id)))
+  if(['pending','queued','running'].includes(execution.status) && (task.parallel || evidence?.some(i=>runtime.taskInputIds?.includes(i.id))))
     return execution.status==='running'?{state:'running' as const,label:'进行中'}:{state:'queued' as const,label:'排队中'};
   const answer=currentRelayReply(snapshot,taskId);
-  if(!answer || answer.session.id!==execution.id || !evidence.some(i=>replyIncludesNoteInput(runtime,i.id,answer.round.at)) ||
+  if(!answer || answer.session.id!==execution.id || (!task.parallel && !evidence?.some(i=>replyIncludesNoteInput(runtime,i.id,answer.round.at))) ||
       task.inputs?.some(i=>!i.autoReviewCheckpointId && Date.parse(i.at)>Date.parse(answer.round.at)))return;
   return answer.confirmed ? {state:'reply_confirmed' as const,label:'已确认回复 · 待交付'} :
-    {state:'reply_pending' as const,label:'回复待确认'};
+    {state:'reply_pending' as const,label:task.parallel?'结果已生成':'回复待确认'};
 }
 
 // Keep the original link for the run-scoped host reader, which verifies the real path before opening it.

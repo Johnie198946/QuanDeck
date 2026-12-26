@@ -502,7 +502,8 @@ export async function relayNoteQuestion(input, { projectId, connection, findConn
   const authorId = parent?.agentConnectionId || binding?.connectionId;
   const requested = editable && input.agentConnectionId ? input.agentConnectionId : authorId || input.agentConnectionId;
   if (requested && connection?.connectionId !== requested) connection = findConnection?.(requested);
-  if (!connection || (requested && connection.connectionId !== requested) || !['codex', 'claude', 'dsh'].includes(connection.tool)) {
+  if (!connection || (requested && connection.connectionId !== requested) || !(['codex', 'claude', 'dsh'].includes(connection.tool) ||
+      agentRelay && selectionOnly && connection.tool==='antigravity')) {
     throw Error(authorId && requested===authorId ? '原回答的 Agent 已断开，请恢复连接，或从原文重新提问。' : '请先在设置中连接 Agent');
   }
   if (input.surrounding !== undefined && (!input.surrounding ||

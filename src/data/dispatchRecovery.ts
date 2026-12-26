@@ -11,7 +11,7 @@ export function latestRootExecution(project: Snapshot, taskId: string) {
 export function ownedAdmissionRecord(session: Session, record: RuntimeRunRecord): boolean {
   const meta = session.runtime;
   return !!meta && !!record.runId && record.dispatchId === meta.dispatchId && record.projectId === meta.projectId &&
-    record.taskId === meta.taskId && record.workItemId === meta.workItemId &&
+    record.taskId === meta.taskId && record.workItemId === meta.workItemId && record.parallelGroupId === meta.parallelGroupId &&
     (record.connectionId === meta.connection.connectionId || record.fallback?.acceptanceNotSent === true && record.fallback.fromConnectionId === meta.connection.connectionId && record.fallback.toConnectionId === record.connectionId);
 }
 export function rejectedAdmissionStopped(session?: Session | null): boolean {

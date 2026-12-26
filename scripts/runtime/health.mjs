@@ -62,7 +62,7 @@ export function classifyIncident(error, forcedCode) {
   const code = forcedCode || ([401, 403].includes(metadata.status) || metadata.code ? 'login'
     : /Agent 连接准备超时/.test(raw) ? 'connection_timeout'
     : /受理.*未知|unknown.*accept/i.test(raw) ? 'unknown_acceptance'
-    : /quota|insufficient.*(credit|balance|fund)|credit.*(exhaust|insufficient)|billing|额度|余额|欠费/i.test(raw) ? 'quota'
+    : /quota|usage[ _-]?limit|insufficient.*(credit|balance|fund)|credit.*(exhaust|insufficient)|billing|额度|配额|用量(?:已达|上限)|余额|欠费/i.test([raw,error?.code,error?.type,error?.data?.code,error?.error?.code,error?.codexErrorInfo].join(' ')) ? 'quota'
     : /unauthori[sz]ed|\bunauthenticated\b|not[\s_-]+authenticated|invalid.*(api.?key|token)|authentication[\s_-]*(error|failed|failure|required)|(?:access|refresh|auth|bearer|session)[\s_-]+token(?:[\s_-]+(?:has|is))?[\s_-]+(?:expired|revoked)|(?:expired|revoked)[\s_-]+(?:access|refresh|auth|bearer|session)[\s_-]+token|not.?logged|\b(?:401|403)\b|登录|凭据/i.test(raw) ? 'login'
     : /rate.?limit|too many requests|429/i.test(raw) ? 'rate_limit'
     : unsupportedEffort(error) || unavailableModel(error) || /model.*unavailable|503|502/i.test(raw) ? 'model'

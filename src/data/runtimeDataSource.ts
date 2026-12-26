@@ -1,3 +1,8 @@
+import {ParallelRunner} from './parallelRunner';
+import {dispatchParallel, makeRelaySession} from './parallelDispatch';
+import {parallelView,type ParallelCommand} from './parallelTask';
+import {projectOverlap,projectOverlapHint} from './parallelCoordination';
+import {connectRelayHistory,relayHandoff} from './relayHandoff';
 import {needsSplitReview} from './splitReview';
 import {preservePublicRelayReply} from './relayReply';
 import {changedDispatch, changedReply, discardDispatchIssue, discardReplyIssue, type TaskEndTarget} from './taskClosure';
@@ -269,7 +274,15 @@ class RuntimeSource {
   resumeProjectAfterErasureFailure(id:string) { this.removingProjects.delete(id); this.intelligence.resumeProject(id); this.integrationReview.resumeProject(id); }
   async flushProjectForErasure(id:string) { await Promise.allSettled([...(this.preparingSubmissions.get(id)??[])]); await Promise.all([this.intelligence.flushProject(id),this.integrationReview.flushProject(id)]); await this.flushRuntime(); }
   private goalError:unknown;
+  private coordination:ParallelRunner;
   constructor(private base: LocalWorkdeckDataSource, private driver: RuntimeDriver) {
+    this.coordination=new ParallelRunner({base,
+      busy:key=>this.parallelSubmissions.has(key),
+      paused:id=>!driver.relayTasks || this.goalDisposed || this.removingProjects.has(id) || !!this.recovering,
+      dispatch:(projectId,taskId,command)=>this.runParallelTask(projectId,taskId,command),
+      transfer:(sessionId,agentId)=>this.handoffSession(sessionId,agentId),
+      onError:message=>driver.onReviewError?.(message),
+    });
     this.intelligence = new IntelligenceRuntime(base, driver);
     this.integrationReview = new IntegrationReviewRuntime(base, driver);
     this.stopGoalListening=driver.relayTasks ? () => {} : base.subscribe(()=>{this.queueGoals();this.queueReviewDependencies();});
@@ -282,8 +295,8 @@ class RuntimeSource {
       .finally(() => {if (this.eventQueues.get(runId) === queue) this.eventQueues.delete(runId);});
     this.eventQueues.set(runId,queue);
   }
-  async stopGoalAutomation(){this.goalDisposed=true;this.stopGoalListening();clearTimeout(this.reviewTimer);clearTimeout(this.repairTimer);clearTimeout(this.scheduleTimer);await this.reviewQueue;await this.goalQueue;}
-  dispose() { this.goalDisposed=true;this.stopGoalListening();clearTimeout(this.reviewTimer);clearTimeout(this.repairTimer);clearTimeout(this.scheduleTimer);this.stopListening(); this.intelligence.dispose(); this.integrationReview.stop(); }
+  async stopGoalAutomation(){this.goalDisposed=true;await this.coordination.stop();this.stopGoalListening();clearTimeout(this.reviewTimer);clearTimeout(this.repairTimer);clearTimeout(this.scheduleTimer);await this.reviewQueue;await this.goalQueue;}
+  dispose() { this.goalDisposed=true;void this.coordination.stop();this.stopGoalListening();clearTimeout(this.reviewTimer);clearTimeout(this.repairTimer);clearTimeout(this.scheduleTimer);this.stopListening(); this.intelligence.dispose(); this.integrationReview.stop(); }
   reviewIntegration(draftId:string,projectId?:string) {return this.integrationReview.request(draftId,projectId);}
   async createTaskWithAttachments(...args: Parameters<WorkdeckDataSource['createTaskWithAttachments']>) {
     const result = await this.base.createTaskWithAttachments(...args);
@@ -742,6 +755,28 @@ class RuntimeSource {
     });
     return this.dispatchInternal(planningTaskId, selectedAgent, undefined, { planId, scope, message }, undefined, undefined, snapshot.project.id, automatic);
   }
+  private parallelSubmissions=new Map<string,{command:string;work:ReturnType<RuntimeCommands['runParallelTask']>}>();
+  async runParallelTask(projectId:string,taskId:string,command:ParallelCommand) {
+    const key=JSON.stringify([projectId,taskId]), signature=JSON.stringify(command);
+    const existing=this.parallelSubmissions.get(key);
+    if (existing) return existing.command===signature ? existing.work : {ok:false,message:'正在处理这项任务的分工，请查看当前进展。'};
+    const work=dispatchParallel(projectId,taskId,structuredClone(command),{
+      base:this.base,driver:this.driver,removing:()=>this.goalDisposed || this.removingProjects.has(projectId),
+      materials:(project,connection)=>this.relayMaterials(project,taskId,connection),
+      launch:(project,session,note)=>this.launchRelay(project,session,note),
+      archive:sessionId=>this.controlSession(sessionId,'archive'),
+    }).catch(error=>({ok:false,message:message(error)}));
+    this.parallelSubmissions.set(key,{command:signature,work});
+    const pending=this.preparingSubmissions.get(projectId)??new Set<Promise<CommandResult>>();
+    this.preparingSubmissions.set(projectId,pending);
+    pending.add(work);
+    try {return await work;} finally {
+      pending.delete(work);
+      if (!pending.size) this.preparingSubmissions.delete(projectId);
+      this.parallelSubmissions.delete(key);
+      this.coordination.queue(projectId,taskId);
+    }
+  }
   async dispatchProjectTask(projectId: string, taskId: string, agentId: string, itemId?: string, workbenchBrief=false,reference?:string) {
     if(reference!==undefined&&(typeof reference!=='string'||reference.length>6000))return {ok:false,message:'参考资料过长，请缩小范围。'};
     return this.dispatchInternal(taskId,agentId,itemId,undefined,undefined,undefined,projectId,undefined,false,workbenchBrief,reference);
@@ -837,14 +872,19 @@ class RuntimeSource {
     const work=this.submitWork(...args);pending.add(work);
     try{return await work;}finally{pending.delete(work);if(!pending.size)this.preparingSubmissions.delete(id);}
   }
-  private async submitRelay(snapshot: Snapshot, taskId: string, agentId: string, itemId?: string, retryOf?: string, continuation?: string): Promise<CommandResult & {sessionId?: string}> {
+  private async submitRelay(snapshot: Snapshot, taskId: string, agentId: string, itemId?: string, retryOf?: string, continuation?: string, handoff?:{fromSessionId:string;brief:string}): Promise<CommandResult & {sessionId?: string}> {
     const projectId = snapshot.project.id;
+    const parallel=snapshot.tasks[taskId]?.parallel;
     const owner = sourceOwner(snapshot, taskId, itemId);
     if (!owner || snapshot.tasks[taskId]?.manualClosure) return {ok:false,message:'任务不存在或已手动结束'};
     const latest = Object.values(snapshot.sessions).reverse().find(session =>
       session.taskId === taskId && session.agentId === agentId && !session.linkedAsHistory &&
       session.runtime?.purpose === 'execution' && session.runtime.workItemId === itemId);
-    const previous = retryOf && snapshot.sessions[retryOf] || latest;
+    if (parallel && (!continuation || !latest || parallel.merge?.sessionId!==latest.id || latest.dispatchPhase!=='acknowledged'))
+      return {ok:false,message:'任务已有并行分工，请在任务详情中查看。'};
+    const previous = handoff ? undefined : retryOf && snapshot.sessions[retryOf] || latest;
+    if (handoff && latest && !canRetryDispatch(latest))
+      return {ok:false,message:'接手的 Agent 已有执行记录，请查看原任务。'};
     if (retryOf && previous?.dispatchPhase === 'rejected' && latest?.id !== retryOf)
       return {ok:false,message:'这项任务已有新的执行记录，请查看最新进展。'};
     if (previous && !rejectedAdmissionStopped(previous)) {
@@ -866,6 +906,37 @@ class RuntimeSource {
     const connection = current && taskConnection(current,taskId,agentId,itemId);
     if (!task || !currentOwner || task.manualClosure || this.removingProjects.has(projectId)) return {ok:false,message:'任务不存在或已手动结束'};
     if (!connection || connection.capabilities?.dispatch === false || !current.agents.some(agent => agent.id === agentId)) return {ok:false,message:'请连接支持发送任务的 Agent'};
+    try {
+      const {parts,noteSourceTask,title,inputIds}=await this.relayMaterials(current,taskId,connection,itemId,continuation);
+      const latest = await this.base.getProjectSnapshot(projectId);
+      if (!latest || taskConnection(latest,taskId,agentId,itemId)?.connectionId !== connection.connectionId || this.removingProjects.has(projectId) || latest.tasks[taskId]?.manualClosure ||
+          JSON.stringify(sourceOwner(latest,taskId,itemId)) !== JSON.stringify(currentOwner))
+        return {ok:false,message:'任务在发送前已更新，请重试'};
+      const memory:Pick<CollaborationContext,'projectInputPin'>={};
+      const fromId=handoff?.fromSessionId ?? (previous && rejectedAdmissionStopped(previous) ? previous.id : undefined);
+      const predecessor=fromId ? latest.sessions[fromId] : undefined;
+      const bridge=predecessor?.runtime?.relay ? relayHandoff(latest,predecessor) : handoff?.brief;
+      const prompt = [...parts,dispatchProjectMemory(latest,memory,taskKey(taskId,itemId)),preparationContext(latest,taskId,itemId),projectOverlapHint(projectOverlap(latest,latest.tasks[taskId])),bridge].filter(Boolean).join('\n\n');
+      if (bridge && prompt.length>100000) throw Error('交接材料超出这条连接的容量，未截断或发送。');
+      const session=makeRelaySession({projectId,taskId,agentId,title,itemId,connection,prompt,inputIds,pin:memory.projectInputPin});
+      this.base.mutateRuntimeProject(projectId, d => {
+        if (d.tasks[taskId].parallel) throw Error('任务已有并行分工，请在任务详情中查看。');
+        if (fromId) {
+          if (!predecessor || predecessor.runtime?.connection.projectPath!==connection.projectPath ||
+              taskConnection(d,taskId,agentId,itemId)?.connectionId!==connection.connectionId ||
+              JSON.stringify(d.sessions[fromId])!==JSON.stringify(predecessor))
+            throw Error('原执行或项目目录已变化，未交接。');
+          connectRelayHistory(d,fromId,session);
+        }
+        d.sessions[session.id]=session;
+        d.tasks[taskId].sessionIds.push(session.id);
+      });
+      return await this.launchRelay(snapshot,session,noteSourceTask);
+    } catch (error) {return {ok:false,message:message(error)};}
+  }
+
+  private async relayMaterials(current:Snapshot,taskId:string,connection:RuntimeConnectionBinding,itemId?:string,continuation?:string) {
+    const projectId=current.project.id, task=current.tasks[taskId], currentOwner=sourceOwner(current,taskId,itemId)!;
     const inputs = (currentOwner.inputs ?? []).filter(input => !input.autoReviewCheckpointId);
     const ids = [...new Set([...(currentOwner.attachments ?? []), ...inputs.flatMap(input => input.attachments ?? [])].map(file => file.id))];
     const title = currentOwner.title;
@@ -882,37 +953,29 @@ class RuntimeSource {
     if (noteSourceTask) parts.push(noteDispatchGuide(
       parts.join('\n'), inputs.at(-1)?.at,current.project.timeZone));
     else parts.push(stayTaskAdvice([request,...inputs.map(i=>i.text),continuation].join(' ')));
-    const dispatchId = uuid('dispatch'), sessionId = uuid('session'), at = new Date().toISOString();
+    // Relay runs use the saved inputs directly, without the collaboration
+    // context builder. Include only the text the user pinned on this input.
+    for(const input of inputs){
+      const pin=input.continuation;
+      if(!pin||!('sources' in pin)||!pin.textSources?.length)continue;
+      if(pin.requirement!==request)parts.push(pin.requirement);
+      parts.push(textReferencePrompt(pin.textSources));
+    }
+    parts.push(await this.relayAttachments(projectId,taskId,itemId,connection.connectionId,ids));
+    if (brief?.files.length) {
+      const files = await this.driver.prepareBriefFiles?.({projectId,taskId,workItemId:itemId,connectionId:connection.connectionId},brief.files);
+      if (!files || files.length !== brief.files.length) throw Error('无法向 Agent 发送任务卡上的附件');
+      parts.push('附件\n' + files.map(file=>file.name+' · '+file.path).join('\n'));
+    }
+    return {parts,noteSourceTask,title,inputIds:inputs.map(input=>input.id),brief};
+  }
+
+  private async launchRelay(snapshot:Snapshot,session:Session,noteSourceTask:boolean) {
+    const {id:sessionId,agentId,title}=session;
+    const {projectId,taskId,workItemId,dispatchId,connection,context,parallelGroupId}=session.runtime!;
     try {
-      // Relay runs use the saved inputs directly, without the collaboration
-      // context builder. Include only the text the user pinned on this input.
-      for(const input of inputs){
-        const pin=input.continuation;
-        if(!pin||!('sources' in pin)||!pin.textSources?.length)continue;
-        if(pin.requirement!==request)parts.push(pin.requirement);
-        parts.push(textReferencePrompt(pin.textSources));
-      }
-      parts.push(await this.relayAttachments(projectId,taskId,itemId,connection.connectionId,ids));
-      if (brief?.files.length) {
-        const files = await this.driver.prepareBriefFiles?.({projectId,taskId,workItemId:itemId,connectionId:connection.connectionId},brief.files);
-        if (!files || files.length !== brief.files.length) throw Error('无法向 Agent 发送任务卡上的附件');
-        parts.push('附件\n' + files.map(file=>file.name+' · '+file.path).join('\n'));
-      }
-      const latest = await this.base.getProjectSnapshot(projectId);
-      if (!latest || taskConnection(latest,taskId,agentId,itemId)?.connectionId !== connection.connectionId || this.removingProjects.has(projectId) || latest.tasks[taskId]?.manualClosure ||
-          JSON.stringify(sourceOwner(latest,taskId,itemId)) !== JSON.stringify(currentOwner))
-        return {ok:false,message:'任务在发送前已更新，请重试'};
-      const memory:Pick<CollaborationContext,'projectInputPin'>={};
-      const prompt = [...parts,dispatchProjectMemory(latest,memory,taskKey(taskId,itemId)),preparationContext(latest,taskId,itemId)].filter(Boolean).join('\n\n');
-      this.base.mutateRuntimeProject(projectId, d => {
-        d.sessions[sessionId] = {id:sessionId,agentId,title,taskId,origin:'dispatch',dispatchId,dispatchPhase:'submitting',
-          status:'pending',startedAt:null,lastActivity:at,tokens:null,step:null,rounds:[],subAgents:[],
-          runtime:{relay:true,dispatchId,projectId,taskId,workItemId:itemId,connection,purpose:'execution',
-            projectInputPin:memory.projectInputPin,taskInputIds:inputs.map(input=>input.id),context:{taskTitle:title,prompt,capturedAt:at},sequence:-1,eventIds:[]}};
-        d.tasks[taskId].sessionIds.push(sessionId);
-      });
-      const receipt = await this.driver.run({relay:true,dispatchId,projectId,taskId,workItemId:itemId,agentId,connectionId:connection.connectionId,prompt,title,purpose:'execution',
-        ...(noteSourceTask && {noteSourceTask:true})});
+      const receipt = await this.driver.run({relay:true,dispatchId,projectId,taskId,workItemId,agentId,connectionId:connection.connectionId,
+        prompt:context.prompt,title,purpose:'execution',...(parallelGroupId && {parallelGroupId}),...(noteSourceTask && {noteSourceTask:true})});
       await this.accept(sessionId,receipt);
       return {ok:true,sessionId,message:'Agent 已受理'};
     } catch (error) {
@@ -930,6 +993,7 @@ class RuntimeSource {
           session.dispatchPhase = rejected ? 'rejected' : 'unknown';
           session.status = rejected ? 'failed' : 'pending';
           session.failure = message(error);
+          if (rejected && session.runtime) session.runtime.stoppedConfirmed=true;
         }
       });
       return {ok:false,sessionId,message:message(error)};
@@ -948,7 +1012,8 @@ class RuntimeSource {
     if (this.driver.relayTasks && !discussion) {
       if (reviewSubmissionId || automatic || scheduled)
         return {ok:false,message:'请从任务会话直接向 Agent 发送消息'};
-      return this.submitRelay(snapshot,taskId,agentId,itemId,retryOf,continuationRequest);
+      return this.submitRelay(snapshot,taskId,agentId,itemId,retryOf,continuationRequest,
+        handoff && !handoff.blockedInput && !handoff.freshContext ? handoff : undefined);
     }
     let continuing = retryOf && !discussion && !reviewSubmissionId && (!handoff || handoff.blockedInput) ? snapshot.sessions[retryOf] : undefined;
     // A reopened task may have received a final result before its native
@@ -1352,9 +1417,11 @@ class RuntimeSource {
     const meta = located.session.runtime;
     if (!receipt.runId || !receipt.sessionId || !iso(receipt.acceptedAt)) throw new Error('Agent 返回的连接或会话标识无效');
     const record = receipt as import('./runtimeContracts').RuntimeRunRecord;
-    for (const key of ['dispatchId', 'projectId', 'taskId', 'workItemId', 'purpose'] as const) {
+    for (const key of ['dispatchId', 'projectId', 'taskId', 'workItemId', 'parallelGroupId', 'purpose'] as const) {
       if (Object.prototype.hasOwnProperty.call(record, key) && record[key] !== meta[key]) throw new Error('RUNTIME_OWNER_MISMATCH：受理凭据不属于当前任务与派发');
     }
+    if (meta.parallelGroupId && (!ownedAdmissionRecord(located.session,record) || record.agentId!==located.session.agentId ||
+        record.fallback || record.acceptance!=='acknowledged')) throw Error('分工的受理回执与本次派发不符。');
     if (meta.resumeFromRunId && (!located.session.source || receipt.connectionId !== located.session.source.connectionId || receipt.fallback))
       throw Error('原执行的连接不能改变');
     if (meta.runId && meta.runId !== receipt.runId || located.session.source && located.session.source.sessionId !== receipt.sessionId) throw new Error('RUNTIME_OWNER_MISMATCH：原执行的源会话身份不能改变');
@@ -1910,6 +1977,8 @@ class RuntimeSource {
       }
     });
     if(!appliedEvent)return;
+    if (meta.parallelGroupId && (event.status || event.turnCompleted || event.requestResolved || event.error))
+      this.coordination.queue(meta.projectId,meta.taskId);
     if (startResearch) await this.continuePublicResearch(snapshot.project.id, session.id, event);
     if (partialRoundId) {
       // The normal control path supplies current project memory and validates
@@ -2143,7 +2212,7 @@ class RuntimeSource {
         const latest = await this.locateSession(session.id);
         if (latest?.session.runtime?.runId !== runId || latest.snapshot.tasks[rt.taskId]?.manualClosure)
           throw Error('任务或会话在发送前已更新');
-        forwarded = {prompt:[displayPrompt,attachmentText,travel,dispatchProjectMemory(latest.snapshot,turn,taskKey(rt.taskId,rt.workItemId))].filter(Boolean).join('\n\n'),displayPrompt};
+        forwarded = {prompt:[displayPrompt,attachmentText,travel,dispatchProjectMemory(latest.snapshot,turn,taskKey(rt.taskId,rt.parallelGroupId?undefined:rt.workItemId))].filter(Boolean).join('\n\n'),displayPrompt};
       }
       const saveReceipt = (status:'sending'|'sent'|'failed'|'unknown', error?:string) => {
         if (!key) return;
@@ -2171,6 +2240,12 @@ class RuntimeSource {
   private async controlSessionLocked(sessionId: string, action: RuntimeAction, payload?: Record<string, unknown>, options?:{automaticPartial?:true;repairTarget?:ResultReplyTarget}): Promise<CommandResult> {
     const located = await this.locateSession(sessionId), s = located?.session, rt = s?.runtime;
     if (!located || !s || !rt?.runId) return { ok: false, message: '这条会话还没有可操作的源端执行标识' };
+    if (rt.parallelGroupId && rt.workItemId && (action==='reply'||action==='resume')) {
+      const group=located.snapshot.tasks[rt.taskId]?.parallel;
+      if (!group || group.merge || !group.members.some(m=>m.sessionId===sessionId && m.id===rt.workItemId) ||
+          this.parallelSubmissions.has(JSON.stringify([rt.projectId,rt.taskId])) && !rt.request)
+        return {ok:false,message:'分工已变更或正在汇总，不能继续原分工。'};
+    }
     if(action==='reply' && typeof payload?.inputId==='string') {
       const itemId=typeof payload.inputItemId==='string' ? payload.inputItemId : undefined;
       const source=sourceOwner(located.snapshot,rt.taskId,itemId)?.inputs?.find(i=>i.id===payload?.inputId)?.annotationSource;
@@ -2577,6 +2652,15 @@ class RuntimeSource {
     const located = await this.locateSession(sessionId), session = located?.session, rt = session?.runtime;
     if (!located || !session || !rt) return { ok: false, message: '没有可交接的执行记录' };
     if (located.snapshot.tasks[rt.taskId]?.manualClosure) return {ok:false,message:'这项任务已结束。'};
+    if (session.linkedAsHistory && !rt.handedOffTo || rt.request || Object.keys(rt.requests??{}).length)
+      return {ok:false,message:'请先核对原任务，处理尚未答复的请求。'};
+    if (rt.parallelGroupId) {
+      const task=located.snapshot.tasks[rt.taskId];
+      const view=task && parallelView(located.snapshot,task);
+      const active=view?.group.merge ? view.merge : view?.rows.find(row=>row.session?.id===sessionId)?.session;
+      if (!active || active.id!==sessionId || !['paused','cancelled','failed'].includes(session.status))
+        return {ok:false,message:'这份分工仍在执行或已有结果。'};
+    }
     const key = `handoff:${located.snapshot.project.id}:${sessionId}`;
     if (this.pending.has(key)) return this.pending.get(key)!;
     if(this.handoffs.has(sessionId)||this.controls.has(sessionId))return {ok:false,message:'原执行正在处理其他操作，请等待回执'};
@@ -2592,13 +2676,14 @@ class RuntimeSource {
           return {ok:false,message:'请核对当前待验收成果后再选择接手的 Agent。'};
       } else if (owner?.archived || owner?.status === 'done' || owner?.status === 'cancelled')
         return {ok:false,message:'任务已结束，无法交接。'};
-      const selected = taskSourceDirectory(located.snapshot,rt.taskId,rt.workItemId);
+      const bindingItem=rt.parallelGroupId ? undefined : rt.workItemId;
+      const selected = taskSourceDirectory(located.snapshot,rt.taskId,bindingItem);
       const resolved = selected
-        ? await this.base.setTaskSourceDirectory(rt.projectId,rt.taskId,targetAgentId,selected.path,rt.workItemId,true)
+        ? await this.base.setTaskSourceDirectory(rt.projectId,rt.taskId,targetAgentId,selected.path,bindingItem,true)
         : await this.resolveProjectAgentConnection(rt.projectId,targetAgentId);
       if (!resolved.ok) return resolved;
       const prepared = await this.base.getProjectSnapshot(rt.projectId);
-      const target = prepared && taskConnection(prepared,rt.taskId,targetAgentId,rt.workItemId);
+      const target = prepared && taskConnection(prepared,rt.taskId,targetAgentId,bindingItem);
       if (!target || !located.snapshot.agents.some(agent => agent.id === targetAgentId) || target.capabilities?.dispatch === false) return { ok: false, message: '请先为这个项目连接可执行任务的备用 Agent' };
       if (targetAgentId === session.agentId || target.connectionId === rt.connection.connectionId) return { ok: false, message: '请选择另一个 Agent 接手；原 Agent 可使用重试' };
       const normalize = (value: string) => { const s = value.replace(/\\/g, '/').replace(/\/+$/, ''); return /^[a-z]:/i.test(s) ? s.toLowerCase() : s; };
@@ -2606,6 +2691,10 @@ class RuntimeSource {
       this.handoffs.add(sessionId);
       const records = await this.driver.listRuns?.() ?? [];
       const record = records.find(run => run.runId === rt.runId || run.dispatchId === rt.dispatchId);
+      if (rt.relay && (record && (!ownedAdmissionRecord(session,record) || rt.runId && record.runId!==rt.runId ||
+          record.acceptance!==session.dispatchPhase || record.agentId!==session.agentId) ||
+          session.dispatchPhase==='rejected' && !rejectedAdmissionStopped(session)))
+        return {ok:false,message:'原执行的归属或停止回执不一致，未交接。'};
       if (record?.acceptance === 'unknown' || session.dispatchPhase !== 'rejected' && (!record || record.acceptance !== 'acknowledged' || record.sessionId !== session.source?.sessionId || record.connectionId !== rt.connection.connectionId)) return { ok: false, message: '原执行的状态还未确认，请先核对源会话' };
       if (pendingSubmissionId) {
         if (!record || !ownedAdmissionRecord(session,record) || record.runId !== rt.runId ||
@@ -2615,7 +2704,7 @@ class RuntimeSource {
               other.taskId === rt.taskId && other.workItemId === rt.workItemId && other.purpose === 'execution' &&
               (other.acceptance === 'unknown' || other.stoppedConfirmed !== true && !['done','failed','cancelled'].includes(other.status ?? ''))))
           return {ok:false,message:'尚未确认原执行和其他任务写入均已停止，未派发。'};
-      } else if (record) {
+      } else if (record && !(rt.relay && record.stoppedConfirmed && rt.stoppedConfirmed)) {
         try {
           const stopped = await this.driver.control(record.runId, 'stop') as { stoppedConfirmed?: boolean } | undefined;
           await this.flushRuntime();
@@ -2625,7 +2714,7 @@ class RuntimeSource {
       // Re-read the original project, even if navigation changed while stopping the process.
       const latest = await this.locateSession(sessionId);
       if (!latest) return { ok: false, message: '原执行记录已变化，请刷新后重试' };
-      const latestTarget = taskConnection(latest.snapshot,rt.taskId,targetAgentId,rt.workItemId);
+      const latestTarget = taskConnection(latest.snapshot,rt.taskId,targetAgentId,bindingItem);
       if (latestTarget?.connectionId !== target.connectionId || normalize(latestTarget.projectPath) !== normalize(rt.connection.projectPath)) return { ok: false, message: '备用 Agent 的配置刚刚发生变化，请重新检测后交接' };
       const current = latest.session, currentRt = current.runtime!;
       const taskId = currentRt.collaboration || currentRt.workItemId ? currentRt.taskId : current.taskId ?? currentRt.taskId;
@@ -2639,7 +2728,9 @@ class RuntimeSource {
           JSON.stringify({submissionId:candidate.id,artifactId:artifact.id,version:artifact.version,hash:artifact.hash,
             title:artifact.title,body:artifact.body,unresolved:candidate.unresolved,nextSteps:candidate.nextSteps});
       }
-      const result = await this.submit(latest.snapshot, taskId, targetAgentId, currentRt.workItemId, currentRt.planId ? { planId: currentRt.planId, scope: currentRt.scope ?? 'root' } : undefined, current.id, currentRt.reviewSubmissionId, { fromSessionId: current.id, brief, pendingSubmissionId });
+      const result = rt.parallelGroupId
+        ? await this.runParallelTask(rt.projectId,taskId,{kind:'handoff',groupId:rt.parallelGroupId,sessionId,targetAgentId})
+        : await this.submit(latest.snapshot, taskId, targetAgentId, currentRt.workItemId, currentRt.planId ? { planId: currentRt.planId, scope: currentRt.scope ?? 'root' } : undefined, current.id, currentRt.reviewSubmissionId, { fromSessionId: current.id, brief, pendingSubmissionId });
       if (result.ok && result.sessionId && record && this.driver.resolveIncident) {
         const successor = await this.locateSession(result.sessionId), successorRunId = successor?.session.runtime?.runId;
         if (successorRunId) {
@@ -2686,6 +2777,7 @@ class RuntimeSource {
     if (this.handoffs.has(sessionId)) return { ok: false, message: '正在交接这次执行，请勿重复重试' };
     if (rt.handedOffTo && located.snapshot.sessions[rt.handedOffTo]?.dispatchPhase !== 'rejected') return { ok: false, message: '任务已有接手执行，请核对新的会话，避免重复执行' };
     if (!canRetryDispatch(s)) return { ok: false, message: '请先核对原执行；只有明确未受理，或已经确认停止的失败/取消执行可重试' };
+    if (rt.parallelGroupId) return this.runParallelTask(rt.projectId,rt.taskId,{kind:'retry',groupId:rt.parallelGroupId,sessionId});
     if (rt.planId && rt.initialDirectionMessage && s.dispatchPhase === 'rejected') {
       const draft = rejectedDirectionDraft(s);
       if (!draft || rt.context.planVersion === undefined) return {ok:false,message:'请回到当前方向方案，核对意见后发送'};
@@ -2756,7 +2848,12 @@ class RuntimeSource {
       const result = await this.recovering;
       if (result.ok) {this.reviewEnabled = true; this.queueReviewDependencies();this.armScheduleTimer();}
       return result;
-    } finally { this.recovering = null; }
+    } finally {
+      this.recovering = null;
+      if (this.driver.relayTasks) for (const project of await this.base.listProjects())
+        for (const task of Object.values(project.tasks)) if (task.parallel && !task.completion && !task.manualClosure)
+          this.coordination.queue(project.project.id,task.id);
+    }
   }
   private async recover(): Promise<CommandResult> {
     const runs = await this.driver.listRuns?.() ?? [], known = new Set(runs.map(run => run.runId));
@@ -2813,8 +2910,17 @@ class RuntimeSource {
         });
         continue;
       }
-      const receipt = runs.find(run => run.dispatchId === rt.dispatchId);
+      const receipt = rt.parallelGroupId ? admission : runs.find(run => run.dispatchId === rt.dispatchId);
       if (receipt?.acceptance === 'acknowledged') { await this.accept(session.id, receipt); continue; }
+      // An interrupted reservation without an admission receipt is not proof of rejection.
+      if (rt.parallelGroupId && session.dispatchPhase==='submitting' && !this.parallelSubmissions.has(JSON.stringify([rt.projectId,rt.taskId]))) {
+        this.base.mutateRuntimeProject(snapshot.project.id,d=>{
+          const reserved=d.sessions[session.id];
+          if (reserved?.dispatchPhase!=='submitting' || reserved.dispatchId!==rt.dispatchId) return;
+          reserved.dispatchPhase='unknown';
+          reserved.failure='未能核对上次派发的受理状态，未重复发送。';
+        });
+      }
       if (!rt.runId || !session.source) continue; // Unknown acceptance must be reconciled, never blindly replayed.
       this.base.mutateRuntimeProject(snapshot.project.id, d => {
         const s = d.sessions[session.id]; s.runtime!.disconnected = true; s.runtime!.stoppedConfirmed = rt.stoppedConfirmed === true; s.runtime!.controlPending = undefined;
@@ -2825,7 +2931,7 @@ class RuntimeSource {
         if (rt.attemptId) { const o = d.orchestrations?.[rt.taskId], a = o?.attempts[rt.attemptId]; if (a) { a.status = 'paused'; if (o!.items[rt.workItemId!].attemptIds.at(-1) === a.id) o!.items[rt.workItemId!].status = 'paused'; } }
         this.recordManagedStatus(d, s, 'paused', `recovery:${rt.sequence}`, session.tokens, restartReason(s));
       });
-      try { await this.driver.recover?.({ dispatchId: rt.dispatchId, projectId: snapshot.project.id, taskId: rt.taskId, workItemId: rt.workItemId, agentId: session.agentId, connectionId: rt.connection.connectionId, prompt: rt.context.prompt, purpose: rt.purpose, collaboration: rt.collaboration, runId: rt.runId, protocol: rt.protocol, taskWorkspace: rt.taskWorkspace, sessionId: session.source.sessionId, sourceSessionId: session.source.sessionId, sequence: rt.sequence, status: sourceState(session.status), acceptedAt: rt.acceptedAt, stoppedConfirmed: rt.stoppedConfirmed === true, tokens: session.tokens, ...(rt.purpose==='execution' && this.driver.relayTasks && {relay:true}) }); }
+      try { await this.driver.recover?.({ dispatchId: rt.dispatchId, projectId: snapshot.project.id, taskId: rt.taskId, workItemId: rt.workItemId, parallelGroupId:rt.parallelGroupId, agentId: session.agentId, connectionId: rt.connection.connectionId, prompt: rt.context.prompt, purpose: rt.purpose, collaboration: rt.collaboration, runId: rt.runId, protocol: rt.protocol, taskWorkspace: rt.taskWorkspace, sessionId: session.source.sessionId, sourceSessionId: session.source.sessionId, sequence: rt.sequence, status: sourceState(session.status), acceptedAt: rt.acceptedAt, stoppedConfirmed: rt.stoppedConfirmed === true, tokens: session.tokens, ...(rt.purpose==='execution' && this.driver.relayTasks && {relay:true}) }); }
       catch (error) { this.base.mutateRuntimeProject(snapshot.project.id, d => { d.sessions[session.id].failure = `恢复会话失败：${message(error)}`; }); }
     }
     await this.launchDueSchedules(projects);

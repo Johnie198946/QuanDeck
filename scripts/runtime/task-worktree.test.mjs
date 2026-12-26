@@ -7,7 +7,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { createRuntimeDriver } from "./driver.mjs";
 import { commandInvocation } from "../agent-bridge.mjs";
-import { prepareTaskWorktree, sameGitPath, verifyTaskWorktree } from "./task-worktree.mjs";
+import { parallelOutputNames, prepareTaskWorktree, sameGitPath, verifyTaskWorktree } from "./task-worktree.mjs";
 
 const git = (cwd, ...args) =>
   execFileSync("git", ["-C", cwd, ...args], { encoding: "utf8" }).trim();
@@ -159,4 +159,50 @@ test("runtime records bind native cwd across restart and retry, while preserving
   } finally {
     await second.close();
   }
+});
+const team = { ...input, relay:true, title:"只讨论", parallelGroupId:"team-"+"1".repeat(36) };
+const part = index => ({...team,workItemId:"part-"+String(index).repeat(36)});
+
+test("parallel git members and later synthesis use distinct worktrees on the same pinned commit", async t => {
+  const source = await project(t);
+  const [one, two] = await Promise.all([1,2].map(index => prepareTaskWorktree(source, part(index))));
+  assert.equal(one.baseSha,two.baseSha);
+  await writeFile(path.join(one.directory, "output.txt"), "one");
+  await writeFile(path.join(two.directory, "output.txt"), "two");
+  git(one.directory,"add","--","output.txt");
+  git(one.directory,"commit","-m","first output");
+  assert.deepEqual(await parallelOutputNames(source,part(1),one),{names:["output.txt"],incomplete:false});
+  assert.deepEqual(await parallelOutputNames(source,part(2),two),{names:["output.txt"],incomplete:false});
+  await assert.rejects(parallelOutputNames(source,part(1),two),/不一致/);
+  git(source, "commit", "--allow-empty", "-m", "next commit");
+  const merge = await prepareTaskWorktree(source,team);
+  assert.equal(merge.baseSha, one.baseSha);
+  assert.notEqual(merge.baseSha,git(source,"rev-parse","HEAD"));
+  assert.equal(new Set([one,two,merge].map(entry=>entry.branch)).size,3);
+  assert.deepEqual(await prepareTaskWorktree(source,part(1),one),one);
+  assert.equal(await readFile(path.join(two.directory,"output.txt"),"utf8"),"two");
+  await assert.rejects(prepareTaskWorktree(source,part(2),one),/不一致/);
+  assert.equal(git(source,"status","--porcelain"),"");
+});
+
+test("parallel folders survive retry, reject mismatched receipts and never follow a replaced parent", async t => {
+  const parent = path.dirname(await project(t));
+  const source = path.join(parent,"notes");
+  await mkdir(source);
+  const [first,second,merged] = await Promise.all([part(1),part(2),team].map(i => prepareTaskWorktree(source,i)));
+  assert.equal(first.role,"folder");
+  assert.equal(new Set([first,second,merged].map(entry=>entry.directory)).size,3);
+  await writeFile(path.join(first.directory,"file.txt"),"one");
+  assert.deepEqual(await prepareTaskWorktree(source,part(1)),first);
+  await verifyTaskWorktree(source,part(1),first);
+  await mkdir(path.join(first.directory,"out"));
+  await writeFile(path.join(first.directory,"out","now.md"),"public output");
+  assert.deepEqual(await parallelOutputNames(source,part(1),first),{names:["file.txt","out/now.md"],incomplete:false});
+  await assert.rejects(prepareTaskWorktree(source,part(2),first),/不一致/);
+  const {rename,symlink} = await import("node:fs/promises");
+  await rename(path.join(source,".quandeck"),path.join(source,"retained"));
+  await symlink(path.join(source,"retained"),path.join(source,".quandeck"),"junction");
+  await assert.rejects(parallelOutputNames(source,part(1),first),/路径链接/);
+  await assert.rejects(prepareTaskWorktree(source,part(1),first),/路径链接/);
+  await assert.rejects(prepareTaskWorktree(source,part(2)),/路径链接/);
 });

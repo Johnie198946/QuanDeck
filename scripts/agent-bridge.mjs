@@ -16,14 +16,15 @@ import { classifyIncident, redactDiagnostic, defaultFallbackPolicy } from "./run
 import { resolveDshDesktopCommand } from "./runtime/dshDesktop.mjs";
 import { createDshModelSources } from "./runtime/dsh-model-source.mjs";
 import { openCodexDesktop, preferredCodex } from './runtime/codex-source.mjs';
+import { acpAgent, probeAntigravity } from './runtime/acp.mjs';
 import { detectWorkBuddy, openWorkBuddy, probeWorkBuddy, workBuddyInvocation } from "./runtime/workbuddy.mjs";
 const exec = promisify(execFile);
-const TOOLS = { codex: ["codex"], claude: ["claude"], cursor: ["agent", "cursor-agent"], opencode: ["opencode"], dsh: ["dsh", "deepseek-harness"], hermes: ["hermes"], workbuddy: [] };
+const TOOLS = { codex: ["codex"], claude: ["claude"], cursor: ["agent", "cursor-agent"], opencode: ["opencode"], dsh: ["dsh", "deepseek-harness"], antigravity: ["agy"], hermes: ["hermes"], workbuddy: [] };
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const noCapabilities = () => ({ observe: false, dispatch: false, resume: false, usage: false, subAgents: false, sourceOpen: false, permissions: false });
 const supportsDispatch = connection => connection?.tool === 'workbuddy'
   ? Boolean(connection.binary && connection.protocol === 'workbuddy-stream')
-  : ['dsh', 'codex', 'claude', 'hermes'].includes(connection?.tool);
+  : ['dsh', 'codex', 'claude', 'hermes', 'antigravity'].includes(connection?.tool);
 
 export const shellQuote = (value) => "'" + String(value).replaceAll("'", "'\\''") + "'";
 export function resumeCommand(binary, cwd, id) {
@@ -48,6 +49,8 @@ const environmentPaths = (env, platform) => Object.entries(env).filter(([name, v
 export function toolBinaryCandidates(tool, { platform = process.platform, env = process.env, home = os.homedir() } = {}) {
   const paths = platform === 'win32' ? path.win32 : path.posix;
   const defaults = [paths.join(home, '.local', 'bin'), paths.join(home, '.opencode', 'bin'), paths.join(home, '.cargo', 'bin')];
+  if (tool === 'antigravity' && platform === 'win32')
+    defaults.push(paths.join(environmentValue(env,'LOCALAPPDATA') || paths.join(home,'AppData','Local'),'agy','bin'));
   const appData = environmentValue(env, 'APPDATA');
   if (platform === 'win32' && appData) defaults.push(paths.join(appData, 'npm'));
   if (platform !== 'win32') defaults.push('/opt/homebrew/bin', '/usr/local/bin');
@@ -66,7 +69,7 @@ export function toolBinaryCandidates(tool, { platform = process.platform, env = 
   }
   return candidates;
 }
-const missingCLINote = tool => `未在 PATH 或标准安装目录找到 ${tool === 'dsh' ? 'DSH' : tool} CLI。可手动选择实际程序；${tool === 'dsh' ? '企业 Web GUI 可能独立托管，此结果不代表未安装。PowerShell 不是 DSH 入口。' : tool === 'codex' ? '也可选择支持 App Server 的 Codex 程序。' : '此检测不涵盖独立桌面或 Web 版。'}`;
+const missingCLINote = tool => tool === 'antigravity' ? '未找到 Antigravity CLI，请安装官方 agy 命令行。' : `未在 PATH 或标准安装目录找到 ${tool === 'dsh' ? 'DSH' : tool} CLI。可手动选择实际程序；${tool === 'dsh' ? '企业 Web GUI 可能独立托管，此结果不代表未安装。PowerShell 不是 DSH 入口。' : tool === 'codex' ? '也可选择支持 App Server 的 Codex 程序。' : '此检测不涵盖独立桌面或 Web 版。'}`;
 
 
 /** Bypass the npm .cmd wrapper; arbitrary prompts must never pass through cmd.exe. */
@@ -592,7 +595,7 @@ export function createBridgeService(deps = {}) {
       const result = await execute(binary, ["--version"], { timeout: 4000, maxBuffer: 32768 });
       version = /\b\d+\.\d+\.\d+(?:[-+][\w.-]+)?\b/.exec(result.stdout)?.[0] || null;
     } catch {}
-    return { tool, installed: true, version, login: "unknown", binary, adapter: ["codex", "dsh", "claude", "hermes"].includes(tool) ? "available" : "unavailable", note: ["codex", "dsh", "claude", "hermes"].includes(tool) ? "测试连接后核对真实协议与运行能力" : "已检测安装；此版本的会话适配器待接入" };
+    return { tool, installed: true, version, login: "unknown", binary, adapter: ["codex", "dsh", "claude", "hermes", "antigravity"].includes(tool) ? "available" : "unavailable", note: ["codex", "dsh", "claude", "hermes", "antigravity"].includes(tool) ? "测试连接后核对真实协议与运行能力" : "已检测安装；此版本的会话适配器待接入" };
   }
   return {
     runtime,
@@ -679,16 +682,16 @@ export function createBridgeService(deps = {}) {
         const connectionId = await remember(connection,operationEpoch,input.projectId);
         return { ...result, connectionId, binary, status: 'ready', discussionOpen: false, capabilities: { observe: true, dispatch: true, resume: true, usage: true, subAgents: true, sourceOpen: true, permissions: true }, note: 'Claude 官方 SDK 握手通过，沿用本机 CLI 的登录与权限。' };
       }
-      if (input.tool === 'hermes') {
-        const connection = { ...profile, tool: input.tool, binary, projectPath };
+      if (acpAgent(input.tool)) {
+        const connection = { ...profile, tool:input.tool, binary, projectPath, nodePath:input.nodePath };
         const client = await initializeRuntime(connection, { commandInvocation, modelConfigDirectory, spawnProcess: deps.spawnProcess });
         connection.canResume = client.canLoadSession;
         connection.protocol = client.protocol;
         await client.close();
         const connectionId = await remember(connection,operationEpoch,input.projectId);
-        return { ...result, connectionId, binary, protocol: connection.protocol, status: 'ready', discussionOpen: false,
-          capabilities: { ...noCapabilities(), dispatch: true, resume: connection.canResume, usage: true, permissions: true },
-          note: 'Hermes ACP 握手通过，沿用 Hermes 的模型和凭据。实际模型与额度在任务执行时确认。' };
+        return { ...result, connectionId, binary, cliVersion:client.cliVersion, protocol:connection.protocol, status:'ready', discussionOpen:false,
+          capabilities:{...noCapabilities(),dispatch:true,resume:connection.canResume,usage:client.turnUsage,permissions:true},
+          note:input.tool === 'antigravity' ? '通过 agy ACP 连接。任务使用源端的模型与账户，授权请求在执行窗口中处理。' : 'Hermes ACP 握手通过，沿用 Hermes 的模型和凭据。实际模型与额度在任务执行时确认。' };
       }
       if (input.tool !== "codex") {
         const connectionId = await remember({ ...profile, tool: input.tool, binary, projectPath, canResume: false },operationEpoch,input.projectId);
@@ -741,6 +744,10 @@ export function createBridgeService(deps = {}) {
           status, checkedAt: new Date().toISOString(), message: `${message}（${((Date.now() - started) / 1000).toFixed(1)} 秒）`,
         });
         try {
+          if (connection.tool === 'antigravity') {
+            const model = await probeAntigravity(connection,initializeRuntime,{commandInvocation,spawnProcess:deps.spawnProcess});
+            return finish('Antigravity' + (model ? ' · ' + model : '') + ' 已回复测试消息','connected');
+          }
           if (connection.tool === 'workbuddy') {
             if (!supportsDispatch(connection)) return finish('当前安装只支持打开客户端，请更新 WorkBuddy');
             await probeWorkBuddy(connection, { spawnProcess: deps.spawnProcess });
@@ -750,6 +757,13 @@ export function createBridgeService(deps = {}) {
           if(receipt.output?.reply!=='hello' || Object.keys(receipt.output).length!==1) return finish('模型已回复，但内容未通过校验');
           return finish(receipt.effectiveModel ? `${receipt.configuredModel ? receipt.configuredModel+" 未列出，改用 " : ""}${receipt.modelSource?'Codex 账户默认模型 ':''}${receipt.effectiveModel}${receipt.fallbackEffort ? '（默认推理强度 '+receipt.fallbackEffort+'）' : ''} 已回复测试消息` : '模型已回复测试消息', 'connected');
         } catch(error) {
+          if (connection.tool === 'antigravity') {
+            const issue = classifyIncident(error);
+            if (issue.code === 'login' || /登录|unauthorized|authentication required/i.test(error.message))
+              return finish('请先在终端运行 agy login 完成登录，再测试连接。');
+            if (issue.code !== 'unknown') return finish(issue.title + '。' + issue.action);
+            return finish('Antigravity 未返回有效的试发回复，请检查 agy 登录状态、网络和模型额度。');
+          }
           if (connection.tool === 'workbuddy') {
             const issue = classifyIncident(error);
             if (issue.code === 'login') return {...finish('请先授权 WorkBuddy，再测试连接'), code: 'login'};
@@ -799,10 +813,10 @@ export function createBridgeService(deps = {}) {
         await deps.openManagedRun(owned.runId, childId);
         return { status: 'opened', targetSessionId: requestedId, message: '已打开 QuanDeck 讨论与执行会话。' };
       }
-      if (['dsh', 'hermes', 'workbuddy'].includes(connection.tool)) {
+      if (['dsh', 'hermes', 'antigravity', 'workbuddy'].includes(connection.tool)) {
         if (input.destination === 'native') return {
           status: 'unavailable',
-          message: `此 ${{dsh:'DeepSeek Harness',hermes:'Hermes',workbuddy:'WorkBuddy'}[connection.tool]} 版本未提供可验证的原生会话跳转。请在工具中按会话 ID ${requestedId} 查找详情。`,
+          message: `此 ${{dsh:'DeepSeek Harness',hermes:'Hermes',antigravity:'Antigravity',workbuddy:'WorkBuddy'}[connection.tool]} 版本未提供可验证的原生会话跳转。请在工具中按会话 ID ${requestedId} 查找详情。`,
         };
         if (!owned || !deps.openManagedRun) return {
           status: 'unavailable',

@@ -1,5 +1,6 @@
+import { acpAgent, initializeAcp, openAcpSession } from './acp.mjs';
 import { codexSessionModel, codexTurnOptions, accountDefaultNotice } from './codex-model.mjs';
-import { prepareTaskWorktree, sameGitPath, taskWorktreeInstructions, verifyTaskWorktree } from './task-worktree.mjs';
+import { parallelOutputNames, prepareTaskWorktree, sameGitPath, taskWorktreeInstructions, verifyTaskWorktree } from './task-worktree.mjs';
 import { openCodexThread } from './codex-approval-mode.mjs';
 import { approvalChoices, chooseApproval, publicApprovalChoices } from './approval-options.mjs';
 import { discussionTurnMessage } from './discussion-style.mjs';
@@ -21,7 +22,7 @@ const pendingRequestStatus = run => [...run.requests.values()].some(permissionRe
 const canResolveRequest = run => !run.stopping && run.rpc && !run.rpc.closed && !run.turnEnded && ['running', 'waiting_permission', 'waiting_reply'].includes(run.status);
 const textBlocks = blocks => Array.isArray(blocks) ? blocks.filter(b => b.type === 'text').map(b => b.text || '').join('') : '';
 const canonical = value => Array.isArray(value) ? '[' + value.map(canonical).join(',') + ']' : value && typeof value === 'object' ? '{' + Object.keys(value).filter(key => value[key] !== undefined).sort().map(key => JSON.stringify(key) + ':' + canonical(value[key])).join(',') + '}' : JSON.stringify(value);
-const dispatchIdentity = input => canonical(Object.fromEntries(['relay','dispatchId','connectionId','projectId','taskId','workItemId','agentId','prompt','title','purpose','sourceSessionId','resumeFromRunId','collaboration','noteImageIds'].filter(key => input[key] !== undefined).map(key => [key,input[key]])));
+const dispatchIdentity = input => canonical(Object.fromEntries(['relay','dispatchId','connectionId','projectId','taskId','workItemId','parallelGroupId','agentId','prompt','title','purpose','sourceSessionId','resumeFromRunId','collaboration','noteImageIds'].filter(key => input[key] !== undefined).map(key => [key,input[key]])));
 const taskIdentity = input => canonical([input.projectId ?? '', input.taskId ?? '', input.workItemId ?? '']);
 const ownershipError = message => Object.assign(new Error(message), { rejected: true });
 const RC2_RESTART_REASON = '此 DSH 版本不能恢复已关闭的会话。记录已保留，请新建执行或在 DSH 原界面继续。';
@@ -139,7 +140,7 @@ export async function initializeRuntime(connection, options = {}) {
     }
     return createClaudeRuntime(connection, options);
   }
-  if (!['dsh', 'codex', 'hermes'].includes(connection.tool)) throw new Error('此工具未提供已适配的执行协议');
+  if (!acpAgent(connection.tool) && !['dsh', 'codex'].includes(connection.tool)) throw new Error('此工具未提供已适配的执行协议');
   let dshVersion, dshDefaults, modelConfig;
   const modelPatches = async () => {
     modelConfig = connection.dshModelConfig ? await readDshModelConfig(connection.dshModelConfig, { storageDir: options.modelConfigDirectory }) : undefined;
@@ -161,7 +162,7 @@ export async function initializeRuntime(connection, options = {}) {
   // settings. No proxy URI, credentials or environment variables are copied.
   if (connection.tool==='codex' && connection.codexSystemProxy===true && process.platform==='darwin')
     overrides.push('--enable','respect_system_proxy');
-  const invocation = await runtimeInvocation(connection, connection.tool === 'hermes' ? ['acp'] : connection.tool === 'dsh' ? ['sdk', ...await modelPatches(), ...(options.dshPatch ? ['--patch', options.dshPatch] : [])] : [...overrides, 'app-server', '--stdio'], options.commandInvocation);
+  const invocation = await runtimeInvocation(connection, acpAgent(connection.tool)?.args ?? (connection.tool === 'dsh' ? ['sdk', ...await modelPatches(), ...(options.dshPatch ? ['--patch', options.dshPatch] : [])] : [...overrides, 'app-server', '--stdio']), options.commandInvocation);
   const rpc = createRpcProcess(invocation, { ...options, cwd: connection.projectPath });
   options.onClient?.(rpc);
   try {
@@ -170,11 +171,8 @@ export async function initializeRuntime(connection, options = {}) {
       const result = await rpc.call('initialize', { cwd: connection.projectPath, ...dshDefaults, ...(rpc.protocol === 'legacy-rc2' ? {} : { approvalRequests: true, capabilities: { userQuestions: true } }) });
       if (result?.serverInfo?.name !== 'deepseek-harness-sdk-runtime') throw new Error('CLI 返回的不是 DeepSeek Harness SDK 协议');
       rpc.sourceModel = { provider: dshDefaults.provider, model: dshDefaults.model };
-    } else if (connection.tool === 'hermes') {
-      const result = await rpc.call('initialize', { protocolVersion: 1, clientInfo: { name: 'quandeck', title: 'QuanDeck', version: '0.7.3' }, clientCapabilities: {} });
-      if (result?.protocolVersion !== 1 || result.agentInfo?.name !== 'hermes-agent') throw new Error('CLI 未返回受支持的 Hermes ACP 协议');
-      rpc.protocol = 'hermes-acp';
-      rpc.canLoadSession = result.agentCapabilities?.loadSession === true;
+    } else if (acpAgent(connection.tool)) {
+      await initializeAcp(rpc,connection.tool,options.initializeTimeoutMs);
     } else {
       await rpc.call('initialize', { clientInfo: { name: 'quandeck', title: 'QuanDeck', version: '0.7.3' }, capabilities: { experimentalApi: true } }, options.initializeTimeoutMs);
       rpc.notify('initialized', {});
@@ -262,6 +260,9 @@ export function createRuntimeDriver({ getConversationDirectory, markdownContext,
       } catch {}
       resolveRequest(run, id);
     }
+    if (run.acpTurn && run.rpc && !run.rpc.closed) {
+      try { run.rpc.notify('session/cancel',{sessionId:run.sessionId}); } catch {}
+    }
     await run.rpc?.close(run.connection.tool === 'dsh' ? 'shutdown' : undefined);
     run.rpc = null;
     run.stoppedConfirmed = !run.input.adopted && (!run.recovered || run.stoppedConfirmed === true || hadLiveProcess); };
@@ -286,19 +287,30 @@ export function createRuntimeDriver({ getConversationDirectory, markdownContext,
       run.health.lastActivityAt = new Date(now()).toISOString();
       return;
     }
-    if (run.connection.tool === 'hermes') {
-      if (method !== 'session/update' || target !== run.sessionId || !run.hermesTurn) return;
+    if (acpAgent(run.connection.tool)) {
+      if (method !== 'session/update' || target !== run.sessionId || !run.acpTurn) return;
       const update = params.update;
       if (update?.sessionUpdate === 'agent_message_chunk' && update.content?.type === 'text') {
         const text = update.content.text;
-        if (typeof text !== 'string') return;
-        // Hermes can replay its full answer as the final chunk after streaming.
-        if (text !== run.hermesTurn.text) run.hermesTurn.text += text;
-        run.hermesTurn.acknowledge();
+        if (typeof text !== 'string' || !text) return;
+        // Hermes can replay its full answer. Repeated agy deltas are meaningful.
+        if (run.connection.tool === 'hermes' && text === run.acpTurn.text) return;
+        run.acpTurn.text += text;
+        run.acpTurn.acknowledge();
+        run.health.lastActivityAt = new Date(now()).toISOString();
+        if (run.input.purpose === 'execution') onReplyPreview?.({
+          runId:run.runId,projectId:run.input.projectId,taskId:run.input.taskId,
+          itemId:run.input.workItemId,messageId:run.acpTurn.id,delta:text,
+        });
+      }
+      if (['tool_call','tool_call_update'].includes(update?.sessionUpdate) && update.toolCallId) {
+        run.acpTurn.acknowledge();
+        run.health.lastActivityAt = new Date(now()).toISOString();
+        if (update.sessionUpdate === 'tool_call') emit(run,{log:{kind:'tool',label:'正在使用工具'}});
       }
       if (update?.sessionUpdate === 'plan' && Array.isArray(update.entries)) {
         emit(run, { step: { total: update.entries.length, completed: update.entries.filter(entry => entry.status === 'completed').length, label: update.entries.find(entry => entry.status === 'in_progress')?.content || '执行计划' } });
-        run.hermesTurn.acknowledge();
+        run.acpTurn.acknowledge();
       }
       return;
     }
@@ -378,7 +390,8 @@ export function createRuntimeDriver({ getConversationDirectory, markdownContext,
       const turn = params.turn;
       const status = turn?.status === 'failed' ? 'failed' : turn?.status === 'interrupted' ? 'paused' : 'waiting_reply';
       const error = turn?.error ? safeError(turn.error) : status === 'failed' ? '源端报告本轮执行失败' : undefined;
-      emit(run, { status, ...(turn?.status === 'completed' && !error ? { turnCompleted: true } : {}), ...(error ? { error } : {}) });
+      emit(run, { status, ...(turn?.status === 'completed' && !error ? { turnCompleted: true } : {}), ...(error ? { error,
+        incidentCode:turn?.error ? classifyIncident(turn.error).code : run.health?.incident?.status==='open' ? run.health.incident.code : undefined } : {}) });
     }
     if (method === 'item/completed' && params.item?.type === 'agentMessage') publishAssistantMessage(run, {id:params.item.id,text:params.item.text || ''});
     if (method === 'item/started' && run.connection.tool === 'codex' && run.input.purpose === 'execution') {
@@ -418,7 +431,7 @@ export function createRuntimeDriver({ getConversationDirectory, markdownContext,
         run.health.incident = incident;
         const notice = issue.code === 'network' ? '模型连接暂时中断，Codex 正在重试。' : `${issue.title}，Codex 正在重试。`;
         emit(run, { incident, notice }, false);
-      } else emit(run, { status: 'failed', error: safeError(params.error) });
+      } else emit(run, { status: 'failed', error: safeError(params.error), incidentCode: classifyIncident(params.error).code });
     }
     // Tool calls report true receiver thread IDs when the installed Codex provides collab events.
     if (method === 'item/completed' && params.item?.type === 'collabAgentToolCall') {
@@ -428,13 +441,13 @@ export function createRuntimeDriver({ getConversationDirectory, markdownContext,
     }
   };
   const serverRequest = (run, message) => {
-    if (run.connection.tool === 'hermes') {
+    if (acpAgent(run.connection.tool)) {
       if (message.method !== 'session/request_permission') { run.rpc?.reject(message.id, 'QuanDeck 未开放该客户端能力'); return; }
-      if (!run.hermesTurn || run.stopping || run.turnEnded || message.params?.sessionId !== run.sessionId) {
+      if (!run.acpTurn || run.stopping || run.turnEnded || message.params?.sessionId !== run.sessionId) {
         run.rpc?.reply(message.id, { outcome: { outcome: 'cancelled' } });
         return;
       }
-      run.hermesTurn.acknowledge();
+      run.acpTurn.acknowledge();
     }
     if (run.protocol === 'legacy-rc2') { run.rpc?.reject(message.id, '此 DSH 版本未提供已适配的外部交互协议'); emit(run, { log: { kind: 'tool', label: '源端交互未接入', detail: '未发送权限批准或结构化问题回答。' } }); return; }
     if (run.stopping || run.turnEnded || ['paused', 'failed', 'done', 'cancelled'].includes(run.status)) { run.rpc?.reject(message.id, '本轮已停止或结束，请重新发起请求'); return; }
@@ -485,18 +498,14 @@ export function createRuntimeDriver({ getConversationDirectory, markdownContext,
       run.effectiveModel = rpc.sourceModel.model;
       run.effectiveProvider = rpc.sourceModel.provider;
       if (resume) await rpc.call('session/resume', { sessionId: run.sessionId });
-    } else if (run.connection.tool === 'hermes') {
-      const params = { cwd: run.connection.projectPath, mcpServers: [] };
-      if (resume) {
-        if (!rpc.canLoadSession) throw new Error('当前 Hermes 版本不支持恢复会话');
-        await rpc.call('session/load', { ...params, sessionId: run.sessionId });
-      } else {
-        const result = await rpc.call('session/new', params);
-        if (!result?.sessionId) throw new Error('Hermes 未返回真实会话 ID');
-        assertSourceOwner(run, result.sessionId);
-        run.sessionId = result.sessionId;
-        run.knownSessions.add(result.sessionId);
+    } else if (acpAgent(run.connection.tool)) {
+      const session = await openAcpSession(rpc,run.connection,resume ? run.sessionId : undefined);
+      if (!resume) {
+        assertSourceOwner(run,session.id);
+        run.sessionId = session.id;
+        run.knownSessions.add(session.id);
       }
+      if (session.model) run.effectiveModel = session.model;
     } else {
       const isCodex = run.connection.tool === 'codex';
       let response;
@@ -539,8 +548,8 @@ export function createRuntimeDriver({ getConversationDirectory, markdownContext,
     if (typeof message !== 'string' || !message.trim()) throw new Error('任务内容不能为空');
     // Managed project turns include the complete ledger and board. Preserve the
     // ordinary direct-message limit and reject oversized packets without truncating.
-    const maxChars = run.input.collaboration ? 4 * 1024 * 1024 : 100000;
-    if (message.length > maxChars) throw new Error(run.input.relay ? '消息超过当前 Agent 连接的传输容量' : '任务及完整项目记忆超过本次传输容量，未发送');
+    const maxChars = run.input.collaboration || run.input.parallelGroupId ? 4 * 1024 * 1024 : 100000;
+    if (message.length > maxChars) throw Object.assign(new Error(run.input.relay ? '消息超过当前 Agent 连接的传输容量' : '任务及完整项目记忆超过本次传输容量，未发送'),{notSent:true});
     if (run.agentApprovalMode !== approvalModeFor(run) ||
         (run.connection.tool === 'codex' && !run.input.relay && run.browserMode !== getCodexBrowserMode())) {
       if (!run.turnEnded || run.requests.size) throw Object.assign(new Error('工具设置已更新，本次内容未发送。请在本轮结束后重试。'),{notSent:true});
@@ -577,29 +586,38 @@ export function createRuntimeDriver({ getConversationDirectory, markdownContext,
       if (run.protocol === 'legacy-rc2' && (typeof result?.messageId !== 'string' || !result.messageId)) throw new Error('DSH 未返回持久化消息回执，受理结果未知');
       return result;
     }
-    if (run.connection.tool === 'hermes') {
-      if (run.hermesTurn) throw new Error('Hermes 正在处理上一条消息');
+    if (acpAgent(run.connection.tool)) {
+      const {label} = acpAgent(run.connection.tool);
+      if (run.acpTurn) throw new Error(label + ' 正在处理上一条消息');
       const rpc = run.rpc;
       return new Promise((resolve, reject) => {
-        const turn = { text: '', acknowledge() { if (turn.acknowledged) return; turn.acknowledged = true; resolve({}); emit(run, { status: 'running' }); } };
-        run.hermesTurn = turn;
-        void rpc.call('session/prompt', { sessionId: run.sessionId, prompt: [{ type: 'text', text: message }] }, 180000).then(result => {
-          if (run.stopping || run.rpc !== rpc) throw new Error('Hermes 执行已停止');
-          if (result?.stopReason === 'cancelled') throw new Error('Hermes 已取消本轮');
+        // Limit the admission wait only. An acknowledged long turn may be waiting
+        // for a user permission and must not time out behind the user's back.
+        const timer = setTimeout(() => reject(Error(label + ' 暂无受理回执，请核对原会话。')), 90000);
+        const turn = { id:randomUUID(), text: '', acknowledge() {
+          if (turn.acknowledged || run.stopping || rpc !== run.rpc) return;
+          clearTimeout(timer);
+          turn.acknowledged = true; resolve({}); emit(run, { status: 'running' });
+        } };
+        run.acpTurn = turn;
+        void rpc.call('session/prompt', { sessionId: run.sessionId, prompt: [{ type: 'text', text: message }] }, run.connection.tool === 'antigravity' ? 0 : 180000).then(result => {
+          if (run.stopping || run.rpc !== rpc) throw new Error(label + ' 执行已停止');
+          if (result?.stopReason === 'cancelled') throw new Error(label + ' 已取消本轮');
           if (!run.input.relay && /^Error:/i.test(turn.text.trim())) throw new Error(turn.text.trim());
-          if (result?.stopReason !== 'end_turn' || !turn.text.trim()) throw new Error('Hermes 未返回有效结果，请检查模型配置或原会话');
+          if (result?.stopReason !== 'end_turn' || !turn.text.trim()) throw new Error(label + ' 未返回有效结果，请检查模型配置或原会话');
           turn.acknowledge();
           const total = result.usage?.totalTokens;
           if (Number.isFinite(total) && total >= 0) emit(run, { tokens: (run.tokens ?? 0) + total });
-          const reply = { id: randomUUID(), text: turn.text };
+          const reply = { id: turn.id, text: turn.text };
           run.turnEnded = true;
           emit(run, { message: reply, reply, status: 'waiting_reply', turnCompleted: true });
         }).catch(error => {
           if (!turn.acknowledged) reject(error);
           else if (!run.stopping && run.rpc === rpc) emit(run, { status: 'failed', error: safeError(error) });
         }).finally(() => {
-          if (run.hermesTurn !== turn) return;
-          run.hermesTurn = null;
+          clearTimeout(timer);
+          if (run.acpTurn !== turn) return;
+          run.acpTurn = null;
           for (const [id, request] of run.requests) {
             if (request.method === 'session/request_permission') resolveRequest(run, id);
           }
@@ -675,7 +693,7 @@ export function createRuntimeDriver({ getConversationDirectory, markdownContext,
     if (connection.tool === 'dsh') return scanDshSessions(connection);
     if (connection.tool === 'claude') return scanClaudeSessions(connection);
     if (connection.tool === 'workbuddy') return { sessions: [], coverage: '可查看 QuanDeck 发起的 WorkBuddy 任务' };
-    if (connection.tool === 'hermes') return { sessions: [], coverage: '已接入受管执行；外部 Hermes 会话发现尚未接入' };
+    if (acpAgent(connection.tool)) return { sessions: [], coverage: '可查看 QuanDeck 发起的 ' + acpAgent(connection.tool).label + ' 任务' };
     if (connection.tool !== 'codex') throw new Error('此工具尚未提供已适配的会话读取协议');
     const rpc = await initializeRuntime(connection, { commandInvocation, modelConfigDirectory, spawnProcess });
     const managedSessionIds = new Set([...runs.values()]
@@ -756,6 +774,16 @@ export function createRuntimeDriver({ getConversationDirectory, markdownContext,
   healthTimer?.unref();
   return {
     inspectHealth,
+    async inspectParallelOutputs({projectId,taskId,groupId,memberId,runId,dispatchId}) {
+      const run=runs.get(runId);
+      if (!run?.stoppedConfirmed || !run.taskWorkspace || run.acceptance!=='acknowledged' ||
+          run.input.dispatchId!==dispatchId || run.input.projectId!==projectId || run.input.taskId!==taskId ||
+          run.input.parallelGroupId!==groupId || run.input.workItemId!==memberId)
+        throw Error('无法核对分工目录归属或停止回执。');
+      const origin=getConnection(run.connection.connectionId);
+      if (!origin) throw Error('分工连接已失效。');
+      return parallelOutputNames(origin.projectPath,run.input,run.taskWorkspace);
+    },
     async verifyTaskWorkspace(runId) {
       const run = runs.get(runId);
       if (!run?.taskWorkspace) throw Error('执行未绑定代码工作树');
@@ -790,6 +818,10 @@ export function createRuntimeDriver({ getConversationDirectory, markdownContext,
     async run(input, images = []) {
       assertProjectOpen(input.projectId);
       if (!input.dispatchId) throw new Error('缺少幂等派发 ID');
+      if (input.parallelGroupId !== undefined && (!input.relay || !input.taskId || !input.projectId ||
+          input.purpose !== 'execution' || !/^team-[\da-f-]{36}$/.test(input.parallelGroupId) ||
+          (input.workItemId !== undefined && !/^part-[\da-f-]{36}$/.test(input.workItemId))))
+        throw ownershipError('并行分工标识不正确');
       if (!Array.isArray(images) || images.length>4 || images.some((image,index)=>!image || image.id!==input.noteImageIds?.[index] ||
           typeof image.url!=='string' || !/^data:image\/(?:png|jpeg|gif|webp);base64,[A-Za-z0-9+/]+={0,2}$/u.test(image.url)) ||
           images.reduce((sum,image)=>sum+image.url.length,0)>11200000 || images.length!==(input.noteImageIds?.length ?? 0))
@@ -806,7 +838,7 @@ export function createRuntimeDriver({ getConversationDirectory, markdownContext,
       const previous = runs.get(input.resumeFromRunId);
       if (input.resumeFromRunId) {
         if (!previous || !input.sourceSessionId || !input.projectId || !input.taskId ||
-            previous.sessionId !== input.sourceSessionId || taskIdentity(previous.input) !== taskIdentity(input) ||
+            previous.sessionId !== input.sourceSessionId || previous.input.parallelGroupId !== input.parallelGroupId || taskIdentity(previous.input) !== taskIdentity(input) ||
             previous.connection.connectionId !== input.connectionId ||
             (previous.input.agentId !== input.agentId && previous.fallback?.toConnectionId !== input.connectionId) ||
             (previous.input.purpose ?? 'execution') !== (input.purpose ?? 'execution') ||
@@ -834,11 +866,11 @@ export function createRuntimeDriver({ getConversationDirectory, markdownContext,
             const report = await beforeStart(run.connection.connectionId);
             if (!report.canStart) {
               const allowed = new Set(Array.isArray(input.allowedFallbackConnectionIds) ? input.allowedFallbackConnectionIds : []);
-              const candidates = !input.sourceSessionId ? fallbackConnections(connection.connectionId).filter(id => allowed.has(id)) : [];
+              const candidates = !input.sourceSessionId && !input.parallelGroupId ? fallbackConnections(connection.connectionId).filter(id => allowed.has(id)) : [];
               let replacement;
               for (const id of candidates) {
                 const candidate = getConnection(id);
-                if (!candidate || candidate.projectPath !== connection.projectPath || !['dsh', 'codex', 'claude', 'hermes', 'workbuddy'].includes(candidate.tool) || (candidate.tool === 'workbuddy' && !candidate.binary)) continue;
+                if (!candidate || candidate.projectPath !== connection.projectPath || !['dsh', 'codex', 'claude', 'hermes', 'antigravity', 'workbuddy'].includes(candidate.tool) || (candidate.tool === 'workbuddy' && !candidate.binary)) continue;
                 const checked = await beforeStart(id);
                 if (checked.canStart) { replacement = candidate; break; }
               }
@@ -849,14 +881,14 @@ export function createRuntimeDriver({ getConversationDirectory, markdownContext,
               emit(run, { fallback: run.fallback });
             }
           }
-          const predecessor = previous ?? (input.purpose === 'execution' && [...runs.values()].find(prior => prior !== run && prior.taskWorkspace && sameGitPath(prior.taskWorkspace.source,run.connection.projectPath) && taskIdentity(prior.input) === taskIdentity(input)));
+          const predecessor = previous ?? (input.purpose === 'execution' && [...runs.values()].find(prior => prior !== run && prior.taskWorkspace && prior.input.parallelGroupId === input.parallelGroupId && sameGitPath(prior.taskWorkspace.source,run.connection.projectPath) && taskIdentity(prior.input) === taskIdentity(input)));
           // Resuming a task originally started without a managed worktree must keep that same cwd.
-          if (!input.relay && (!previous || previous.taskWorkspace))
+          if ((input.parallelGroupId || !input.relay) && (!previous || previous.taskWorkspace))
             run.taskWorkspace = await prepareTaskWorktree(run.connection.projectPath,input,predecessor?.taskWorkspace);
           if (run.taskWorkspace) persist();
           await attach(run, !!previous);
           assertProjectOpen(input.projectId);
-          run.acceptance = 'unknown'; persist(); await prompt(run, run.taskWorkspace ? taskWorktreeInstructions(run.taskWorkspace)+'\n\n'+input.prompt : input.prompt, undefined, ['codex','workbuddy'].includes(run.connection.tool) ? images : []);
+          run.acceptance = 'unknown'; persist(); await prompt(run, run.taskWorkspace ? taskWorktreeInstructions(run.taskWorkspace, input.parallelGroupId)+'\n\n'+input.prompt : input.prompt, undefined, ['codex','workbuddy'].includes(run.connection.tool) ? images : []);
           run.acceptance = 'acknowledged'; run.acceptedAt = new Date().toISOString();
           if (run.fallback) emit(run, { fallback: run.fallback, fallbackAccepted: true }, false);
         } catch (error) {

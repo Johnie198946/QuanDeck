@@ -1,6 +1,6 @@
-export async function installNoteBridge(page,{withProject=true,profileKind,projectName,relayTasks=false,multiTurn=false}) {
+export async function installNoteBridge(page,{withProject=true,profileKind,projectName,relayTasks=false,multiTurn=false,parallel=false,agentCount=4}) {
   // Run the desktop frontend's real command bridge and repository in this isolated browser.
-  await page.addInitScript(({withProject,profileKind,projectName,relayTasks,multiTurn})=>{
+  await page.addInitScript(({withProject,profileKind,projectName,relayTasks,multiTurn,parallel,agentCount})=>{
     let ready;
     async function backend(){
       const {LocalWorkdeckDataSource}=await import('/src/data/repository.ts');
@@ -39,9 +39,45 @@ export async function installNoteBridge(page,{withProject=true,profileKind,proje
       } : undefined);
       window.noteDispatchCalls=[];
       const records=[];
+      function emit(record,patch){
+        const sequence=record.events.length+1;
+        const event={id:record.runId+'-'+sequence,sequence,sessionId:record.sessionId,runId:record.runId,
+          at:new Date().toISOString(),...patch};
+        record.events.push(event);
+        Object.assign(record,{status:event.status,stoppedConfirmed:event.stoppedConfirmed});
+        window.noteDispatchEmit(event);
+      }
+      if(parallel)window.requestPermission=async index=>{
+        const run=records[index];
+        emit(run,{status:'waiting_permission',request:{kind:'permission',id:'p',token:'token-'+index,
+          permissionSource:run.agentId,prompt:'读取座位清单',permissionOptions:[
+            {id:'once',label:'允许本次',description:'只读取本次指定的文件。',scope:'once'},
+            {id:'cancel',label:'取消请求',scope:'cancel'}]}});
+        await window.noteDispatchRuntime.flushRuntime();
+      };
+      if(parallel)window.exhaustQuota=async index=>{
+        const run=records[index];
+        emit(run,{status:'failed',error:'可用额度不足',incident:{kind:'failure',code:'quota',id:'limit-'+index,
+          status:'open',title:'可用额度不足',message:'当前账户的额度不足',detectedAt:new Date().toISOString()}});
+        await window.noteDispatchRuntime.flushRuntime();
+      };
+      if(parallel)window.completePart=async(index,text)=>{
+        const run=records[index];
+        emit(run,{status:'waiting_reply',turnCompleted:true,reply:{id:crypto.randomUUID(),text}});
+        await window.noteDispatchRuntime.flushRuntime();
+      };
       const runtime=createRuntimeDataSource(base,{
         relayTasks,
-        subscribe:callback=>{window.noteDispatchEmit=callback;return ()=>{};},listRuns:()=>records,scan:async()=>({sessions:[]}),control:async(_,action)=>multiTurn?{stoppedConfirmed:action==='stop'}:{},
+        subscribe:callback=>{window.noteDispatchEmit=callback;return ()=>{};},listRuns:()=>records,scan:async()=>({sessions:[]}),control:async(id,action,payload)=>{
+          if(!parallel)return multiTurn?{stoppedConfirmed:action==='stop'}:{};
+          const run=records.find(r=>r.runId===id);
+          const status=({archive:'done',cancel:'cancelled',stop:'paused'})[action] || 'running';
+          if(payload?.requestId){
+            window.answeredPermission={id,action,payload};
+            emit(run,{status,requestResolved:payload.requestId});
+          }else emit(run,{status,stoppedConfirmed:status!=='running'});
+          return {stoppedConfirmed:run.stoppedConfirmed};
+        },
         prepareAttachments:async({projectId,ids,imageIds=[]})=>ids.map(id=>{
           const file=referenceFiles.get(projectId+':'+id);
           if(!file) throw Error('缺少当前项目附件');
@@ -56,6 +92,13 @@ export async function installNoteBridge(page,{withProject=true,profileKind,proje
             records.push({...input,runId:'stopped-run',acceptance:'rejected',stoppedConfirmed:true,status:'failed',events:[]});
             throw Error(typeof reason==='string' ? reason : '连接暂时不可用');
           }
+          if(parallel){
+            const record={...input,runId:crypto.randomUUID(),sessionId:crypto.randomUUID(),acceptance:'acknowledged',
+              acceptedAt:new Date().toISOString(),events:[]};
+            records.push(record);
+            emit(record,{status:'running'});
+            return record;
+          }
           const taskIndex = window.noteDispatchCalls.findIndex(call => call.taskId === input.taskId);
           const suffix = taskIndex ? '-' + taskIndex : '';
           const index=window.noteDispatchCalls.length-1;
@@ -68,6 +111,25 @@ export async function installNoteBridge(page,{withProject=true,profileKind,proje
         await base.registerAgent({id:'codex',name:'Codex',short:'Codex',color:'#385973'});
         const bound=await runtime.bindRuntimeConnection('codex',{tool:'codex',connectionId:'isolated',projectPath:'/isolated/notes-ui',capabilities:{dispatch:true}});
         if(!bound.ok) throw new Error(bound.message);
+        if(parallel)for(const [id,name] of [['antigravity','Antigravity'],['claude','Claude Code'],['hermes','Hermes']].slice(0,agentCount-1)){
+          await base.registerAgent({id,name,short:name,color:'#385973'});
+          const binding=await runtime.bindRuntimeConnection(id,{tool:id,connectionId:'isolated-'+id,projectPath:'/isolated/notes-ui',capabilities:{dispatch:true}});
+          if(!binding.ok)throw Error(binding.message);
+        }
+      }
+      if(parallel){
+        const find=async id=>(await base.listProjects()).flatMap(p=>Object.values(p.sessions)).find(s=>s.runtime?.runId===id);
+        window.quandeckDesktop.onRunEvent=()=>()=>{};
+        window.quandeckDesktop.listPendingPermissionRuns=async()=>{
+          const rows=[];
+          for(const record of records){
+            const session=await find(record.runId);
+            const pendingPermissions=Object.values(session?.runtime?.requests || {}).filter(r=>r.kind==='permission');
+            if (pendingPermissions.length)rows.push({...record,tool:session.runtime.connection.tool,pendingPermissions});
+          }
+          return rows;
+        };
+        window.quandeckDesktop.controlRun=async(id,action,payload)=>runtime.controlSession((await find(id)).id,action,payload);
       }
       window.noteDispatchStore=base;window.noteDispatchRuntime=runtime;
       return runtime;
@@ -100,5 +162,5 @@ export async function installNoteBridge(page,{withProject=true,profileKind,proje
       compareKnowledge:async(old,next)=>{const key='quandeck.personal-knowledge.v1';if(localStorage.getItem(key)!==old)return false;localStorage.setItem(key,next);return true;},
       savePreference:async(key,value)=>localStorage.setItem(key,value)
     };
-  },{withProject,profileKind,projectName,relayTasks,multiTurn});
+  },{withProject,profileKind,projectName,relayTasks,multiTurn,parallel,agentCount});
 }

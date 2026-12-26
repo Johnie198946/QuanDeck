@@ -3,10 +3,18 @@ import { isDeepStrictEqual } from 'node:util';
 import {workspaceGuides} from './chat-channels.mjs';
 
 const policies = { codex: 'read-only-isolated', claude: 'sdk-tools-disabled', dsh: 'isolated-no-tool-plugins' };
-export function configuredAnalysisConnection(profiles, connections, agentId) {
+function selectConnection(profiles,connections,agentId,relay) {
   const profile = agentId === undefined ? profiles?.[0]
     : profiles?.find(entry => (entry.agentId || entry.tool) === agentId);
-  return profile?.connectionId && connections.find(row=>row.connectionId===profile.connectionId && row.tool===profile.tool && Object.hasOwn(policies,row.tool));
+  return profile?.connectionId && connections.find(row=>row.connectionId===profile.connectionId && row.tool===profile.tool &&
+    (Object.hasOwn(policies,row.tool) || relay && row.tool==='antigravity'));
+}
+export function configuredAnalysisConnection(profiles,connections,agentId) {
+  return selectConnection(profiles,connections,agentId,false);
+}
+// Only user-directed conversations can use a provider with native tool permissions.
+export function configuredRelayConnection(profiles,connections,agentId) {
+  return selectConnection(profiles,connections,agentId,true);
 }
 export function isAnalysisReceipt(receipt, request, contextPolicy = 'new-isolated-session') {
   const linkPolicies = {codex:'native-web-search', claude:'native-web-fetch'};
@@ -17,7 +25,9 @@ export function isAnalysisReceipt(receipt, request, contextPolicy = 'new-isolate
     ? linkPolicies[request.tool] ?? policies[request.tool] : policies[request.tool];
   return receipt?.requestId===request.requestId && receipt.projectId===request.projectId && receipt.connectionId===request.connectionId &&
     receipt.tool===request.tool && typeof receipt.sourceSessionId==='string' && !!receipt.sourceSessionId.trim() &&
-    receipt.contextPolicy===contextPolicy && Object.hasOwn(policies,request.tool) && receipt.toolPolicy===expectedPolicy;
+    receipt.contextPolicy===contextPolicy && (Object.hasOwn(policies,request.tool) ||
+      request.agentRelay===true && request.tool==='antigravity' && ['new-agent-session','resumed-agent-session'].includes(contextPolicy)) &&
+    receipt.toolPolicy===expectedPolicy;
 }
 
 export const profileKey = connection => connection && createHash('sha256')

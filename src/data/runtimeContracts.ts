@@ -11,6 +11,7 @@ export interface RuntimeConnectionBinding {
   capabilities?: Record<string, boolean>; model?: string; provider?: string; protocol?: string;
 }
 export interface RuntimeRunInput {
+  parallelGroupId?:string;
   relay?: boolean;
   dispatchId: string; projectId: string; taskId: string; workItemId?: string;
   agentId: string; connectionId: string; prompt: string; title?: string;
@@ -30,9 +31,10 @@ export interface RuntimeRunInput {
 export interface RuntimeFallbackReceipt {
   fromConnectionId: string; toConnectionId: string; reason: string; acceptanceNotSent: true;
 }
-export interface TaskWorkspaceReceipt {
-  role:'code'|'release'; source:string; directory:string; branch:string; baseSha:string;
-}
+export type TaskWorkspaceReceipt = { source:string; directory:string } & (
+  | {role:'code'|'release'; branch:string; baseSha:string}
+  | {role:'folder'; branch?:never; baseSha?:never}
+);
 export interface RuntimeReceipt {
   taskWorkspace?:TaskWorkspaceReceipt;
   runId: string; sessionId: string; connectionId: string; acceptedAt: string;
@@ -78,6 +80,7 @@ export interface RuntimeDriver {
   relayTasks?: boolean;
   readRelayBrief?(snapshot:Snapshot,taskId:string,itemId?:string): {text:string[];files:import("./types").OutputAttachment[]};
   onReviewError?(message:string):void;
+  inspectParallelOutputs?(input:{projectId:string;taskId:string;groupId:string;memberId:string;runId:string;dispatchId:string}):Promise<{names:string[];incomplete:boolean}>;
   verifyTaskWorkspace?(runId:string):Promise<void>;
   captureClientBaseline?(projectId:string,taskKey:string):Promise<unknown>;
   verifyClientInstall?(input:{runId:string;projectId:string;taskId:string;workItemId?:string}):Promise<import('./clientInstallEvidence').ClientInstallReceipt>;
@@ -109,6 +112,7 @@ export interface DirectionMessage {
   draftVersion: number; conclusionId?: string; messageId: string; text: string;
 }
 export interface RuntimeExecutionMeta {
+  parallelGroupId?:string;
   relay?: boolean;
   workbenchBrief?:boolean;
   workbenchContract?:import('./workbenchDeliveryChecks').WorkbenchDeliveryContract;
@@ -171,6 +175,7 @@ export interface RuntimeCommands {
   replyToResult(input: import('./resultReply').ResultReplyInput): Promise<{ok:boolean;message?:string;sessionId?:string}>;
   resolveProjectAgentConnection(projectId:string,agentId:string):Promise<{ok:boolean;message?:string;binding?:RuntimeConnectionBinding}>;
   bindRuntimeConnection(agentId: string, connection: RuntimeConnectionBinding, guard?: { projectId: string; expectedConnectionId: string }): Promise<{ ok: boolean; message?: string }>;
+  runParallelTask(projectId:string, taskId:string, command:import('./parallelTask').ParallelCommand): Promise<{ok:boolean;message?:string;sessionId?:string;groupId?:string}>;
   dispatchProjectTask(projectId: string, taskId: string, agentId: string, itemId?: string, workbenchBrief?:boolean,reference?:string): Promise<{ ok: boolean; message?: string; sessionId?: string }>;
   sendDirectionMessage(input: DirectionMessage): Promise<{ ok: boolean; message?: string; sessionId?: string; recovery?: 'retry' | 'reconcile' }>;
   startDiscussion(planId: string, agentId?: string, scope?: string, projectId?: string): Promise<{ ok: boolean; message?: string; sessionId?: string }>;

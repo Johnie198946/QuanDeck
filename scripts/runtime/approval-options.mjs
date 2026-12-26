@@ -52,6 +52,22 @@ function permissionDetails(profile) {
 }
 
 export function approvalChoices(tool, method, params = {}) {
+  if (tool === 'antigravity' && method === 'session/request_permission') {
+    const scopes = new Map([['allow_once','once'],['allow_always','rule'],['reject_once','deny'],['reject_always','rule']]);
+    const seen = new Set(), choices = [];
+    for (const option of Array.isArray(params.options) ? params.options : []) {
+      const scope = scopes.get(option?.kind), optionId = option?.optionId;
+      if (!scope || typeof optionId !== 'string' || !optionId || seen.has(optionId)) continue;
+      seen.add(optionId);
+      const persistent = option.kind.endsWith('_always');
+      const description = persistent ? '此选择会影响后续请求，范围由 Antigravity 决定。' : '仅对此次请求有效。';
+      const label = typeof option.name === 'string' && option.name.trim() || ({
+        allow_once:'允许本次', allow_always:'始终允许', reject_once:'拒绝本次', reject_always:'始终拒绝',
+      })[option.kind];
+      choices.push({id:'acp-'+choices.length,scope,label,description,response:{outcome:{outcome:'selected',optionId}}});
+    }
+    return [...choices,{id:'cancel',scope:'cancel',label:'取消请求',description:'取消本次授权。',response:{outcome:{outcome:'cancelled'}}}];
+  }
   if (tool === 'hermes' && method === 'session/request_permission') {
     const options = Array.isArray(params.options) ? params.options : [];
     const supported = [

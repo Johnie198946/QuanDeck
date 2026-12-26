@@ -38,7 +38,7 @@ import { createCanvasWorkflowRunner } from './canvas-workflow.mjs';
 import { createCanvasMethodRunner, readGoogleMethod } from './canvas-method.mjs';
 import { createMethodImporter } from './method-import.mjs';
 import { createInspirationExtractor } from './inspiration-extractor.mjs';
-import { configuredAnalysisConnection, isAnalysisReceipt, createAssistantRequests, askOnPort, askWorkspaceChat, workspaceSourceGuard } from './assistant-protocol.mjs';
+import { configuredAnalysisConnection, configuredRelayConnection, isAnalysisReceipt, createAssistantRequests, askOnPort, askWorkspaceChat, workspaceSourceGuard } from './assistant-protocol.mjs';
 import { createKnowledgeGraphGenerator, scheduleKnowledgeReviews } from './knowledge-graph-agent.mjs';
 import { shareKnowledgeNote } from './knowledge-sharing.mjs';
 import { createProjectOutcomeOrganizer } from './project-outcome.mjs';
@@ -1412,7 +1412,7 @@ if (ownsInstance) app.whenReady().then(async () => {
     };
     return assistantRequests.run(event.sender.id, requestId, async signal => relayProjectChat(input, {
       agentRelay:true, noteBrowserPrompt:(await import('./workdeck-core.mjs')).noteBrowserPrompt,
-      connection:configuredAnalysisConnection(store.read('quandeck.configured-agents.v1', []), service.exportConnections()),
+      connection:configuredRelayConnection(store.read('quandeck.configured-agents.v1', []), service.exportConnections()),
       readNote:(id, noteId) => {
         if (maintenanceActive || deletingProjects.has(id) || !store.hasLiveProject(id)) throw Error('项目已移除或正在维护。');
         return readKnowledge().notes.find(note => note.id === noteId);
@@ -1506,8 +1506,8 @@ if (ownsInstance) app.whenReady().then(async () => {
       const configured=store.read('quandeck.configured-agents.v1',[]);
       const profiles=reusableAgentProfiles(configured).profiles;
       const connection=input?.agentConnectionId===undefined?
-        configuredAnalysisConnection(profiles,service.exportConnections(),store.defaultAgentId()||undefined):
-        configuredAnalysisConnection(profiles.filter(p=>p.connectionId===input.agentConnectionId),service.exportConnections());
+        configuredRelayConnection(profiles,service.exportConnections(),store.defaultAgentId()||undefined):
+        configuredRelayConnection(profiles.filter(p=>p.connectionId===input.agentConnectionId),service.exportConnections());
       return askWorkspaceChat(input,{connection,signal,askAgentPermission,readKnowledge,projectFollowUp,
         project:id=>store.readProject(id),
         assist:(request,progress,options)=>service.runtime.assist(request,progress,options),

@@ -11,6 +11,7 @@ import type { ProjectBranch } from './projectBranches';
 export function projectSpaceExecutionState(branch: ProjectBranch) {
   const fallback = {running:false, label:branch.status};
   if (branch.task.manualClosure || branch.tone === 'done' || branch.tone === 'interrupted') return fallback;
+  if (!branch.itemId && branch.task.parallel && !branch.task.parallel.merge) return fallback;
   const relay=branch.row.session;
   if (relay?.runtime?.relay) {
     // A pending review belongs to an earlier delivery. It must not hide the Agent's follow-up.

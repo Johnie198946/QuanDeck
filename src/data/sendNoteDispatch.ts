@@ -1,3 +1,4 @@
+import {parallelScope,validateParallelPlan,type ParallelPlan} from './parallelTask';
 import type { WorkdeckDataSource, NoteTaskOrigin } from './repository';
 import type { RuntimeCommands } from './runtimeContracts';
 import type { NoteDispatchSettings } from './noteDispatchLogic';
@@ -5,8 +6,9 @@ import type { OutputAttachment } from './types';
 import { canRetryDispatch, latestRootExecution } from './dispatchRecovery';
 import { instant } from './timeline';
 
-type Source = Pick<WorkdeckDataSource, 'createTaskWithAttachments' | 'listProjects'> & Partial<Pick<RuntimeCommands, 'dispatchProjectTask' | 'setTaskSourceDirectory'> & Pick<WorkdeckDataSource,'retryDispatch'>>;
+type Source = Pick<WorkdeckDataSource, 'createTaskWithAttachments' | 'listProjects'> & Partial<Pick<RuntimeCommands, 'dispatchProjectTask' | 'setTaskSourceDirectory' | 'runParallelTask'> & Pick<WorkdeckDataSource,'retryDispatch'>>;
 interface Input {
+  parallel?:ParallelPlan;
   retry?: boolean;
   reference?: string;
   attachments?: OutputAttachment[];
@@ -17,7 +19,12 @@ interface Input {
 }
 
 /** Persist the source and claim before invoking the same project-scoped agent command used in 帮你管. */
-export async function sendNoteDispatch(api: Source, {projectId, text, origin, retry, attachments = [], sourceDirectory,reference}: Input) {
+export async function sendNoteDispatch(api: Source, {projectId, text, origin, retry, attachments = [], sourceDirectory,reference,parallel}: Input) {
+  if (parallel) {
+    parallel=validateParallelPlan(parallel);
+    if (!api.runParallelTask || origin.schedule || origin.continuation || origin.analyzeOnArrival ||
+        origin.dispatch.agentId!==parallel.coordinatorId) throw Error('请选择立即执行，并核对并行分工。');
+  }
   const claimed = await api.createTaskWithAttachments(text, attachments, projectId, sourceDirectory ? {...origin,sourceDirectory} : origin);
   if (!claimed.ok || !claimed.taskId) return claimed;
   if (claimed.dispatchMode === 'joined' || claimed.dispatchMode === 'conflict') return claimed;
@@ -27,6 +34,7 @@ export async function sendNoteDispatch(api: Source, {projectId, text, origin, re
     const snapshot = (await api.listProjects()).find(s => s.project.id === projectId);
     if (!snapshot?.tasks[taskId]) return {...claimed, ok:false, message:'任务已保存，项目资料已变化，请在帮你管核对。'};
     if (snapshot.tasks[taskId].manualClosure) return {...claimed, ok:false, message:'这项任务已结束。'};
+    if (snapshot.tasks[taskId].parallel) return {...claimed,message:'这条笔记已有并行任务，请在原任务中查看分工。'};
     const prior = latestRootExecution(snapshot, taskId);
     const plan = snapshot.plans.find(row => row.id === snapshot.tasks[taskId].schedulePlanId && row.taskId===taskId);
     if (!prior && plan?.cancelled) return {...claimed,ok:false,message:'任务安排已取消，请在原任务重新安排。'};
@@ -54,7 +62,7 @@ export async function sendNoteDispatch(api: Source, {projectId, text, origin, re
       if (prior.status === 'waiting_permission') return {...claimed,ok:false,message:'原任务正在等待工具授权，可在任务中处理。'};
       return {...claimed,message:'已有执行记录，已关联原任务。'};
     }
-    if (!api.dispatchProjectTask) return {...claimed,ok:false,message:'任务已保存。请在桌面版连接 Agent 后重试。'};
+    if (!parallel && !api.dispatchProjectTask) return {...claimed,ok:false,message:'任务已保存。请在桌面版连接 Agent 后重试。'};
     const agentId = snapshot.tasks[taskId].noteWork?.agentId || origin.dispatch.agentId;
     if (sourceDirectory) {
       let binding;
@@ -65,10 +73,18 @@ export async function sendNoteDispatch(api: Source, {projectId, text, origin, re
       }
       if (!binding?.ok) return {...claimed,ok:false,retryable:true,message:binding?.message || '任务已保存，工作文件夹尚未绑定，请重试。'};
     }
+    if (parallel) {
+      const latest=(await api.listProjects()).find(s=>s.project.id===projectId);
+      if (!latest?.tasks[taskId] || !api.runParallelTask || agentId!==parallel.coordinatorId)
+        return {...claimed,ok:false,message:'原任务或执行者已变化，请在任务中核对。'};
+      const result=await api.runParallelTask(projectId,taskId,{kind:'start',expectedScope:parallelScope(latest,latest.tasks[taskId]),
+        plan:parallel,reference});
+      return {...claimed,...result,retryable:!result.ok && !result.groupId,message:result.message || '请在任务内核对各路进展。'};
+    }
     if (origin.analyzeOnArrival && !origin.schedule) return {...claimed,message:'已创建任务并开始前期分析。'};
     const sent = reference
-      ? await api.dispatchProjectTask(projectId,taskId,agentId,undefined,false,reference)
-      : await api.dispatchProjectTask(projectId, taskId, agentId);
+      ? await api.dispatchProjectTask!(projectId,taskId,agentId,undefined,false,reference)
+      : await api.dispatchProjectTask!(projectId, taskId, agentId);
     const message = [claimed.dispatchMode === 'split' ? claimed.message : '', sent.ok ? (sent.message || '已派发给 Agent。') : '任务已保存。' + (sent.message || '连接失败，可在任务中重试。')].filter(Boolean).join(' ');
     return {...claimed, ...sent, retryable: !sent.ok && await mayRetry(), message};
   } catch (error) {

@@ -6,7 +6,7 @@ test('legacy Codex grant is preserved only for Codex; settings are written per s
   const rows = new Map([['runtime.codexApprovalMode','full']]);
   const settings = createAgentApprovalSettings({read:(key, fallback) => rows.get(key) ?? fallback, write:(key,value) => rows.set(key,value)});
   assert.deepEqual(settings.list().map(row => [row.tool, row.mode]), [
-    ['codex','full'],['workbuddy','manual'],['claude','manual'],['hermes','manual'],['dsh','manual'],
+    ['codex','full'],['workbuddy','manual'],['claude','manual'],['hermes','manual'],['antigravity','manual'],['dsh','manual'],
   ]);
   assert.equal(rows.size, 1);
   assert.equal(settings.selected('codex'),'full');
@@ -17,7 +17,7 @@ test('legacy Codex grant is preserved only for Codex; settings are written per s
   assert.equal(settings.get('codex'), 'full');
   assert.equal(settings.get('claude'), 'manual');
   assert.equal(settings.get('workbuddy'), 'ai');
-  for (const tool of ['hermes','dsh','custom','__proto__']) assert.throws(() => settings.set(tool,'full'), /不支持/);
+  for (const tool of ['hermes','antigravity','dsh','custom','__proto__']) assert.throws(() => settings.set(tool,'full'), /不支持/);
   assert.throws(() => settings.set('workbuddy','yes'), /不支持/);
   rows.set('runtime.workbuddyApprovalMode', 'bad');
   assert.equal(settings.get('workbuddy'), 'manual');

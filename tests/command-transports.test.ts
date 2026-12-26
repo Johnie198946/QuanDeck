@@ -9,7 +9,7 @@ import type {DesktopHost} from '../src/integration/desktop';
 const desktopOnly=[
   'bindRuntimeConnection','controlSession','correctResultReferences','dispatchProjectTask',
   'listProjects','load','prepareSourceSession','readProjectUpdates','resolveProjectAgentConnection',
-  'restartBlockedTask','sendDirectionMessage','setTaskSourceDirectory','startDiscussion','syncRuntime',
+  'restartBlockedTask','runParallelTask','sendDirectionMessage','setTaskSourceDirectory','startDiscussion','syncRuntime',
 ];
 const ipc=new Set<string>(BUSINESS_COMMANDS);
 const post=new Set<string>(HTTP_COMMANDS);

@@ -37,6 +37,7 @@ export interface BoardCard {
   key: string; projectId?: string; taskId?: string; planId?: string; todoId?: string; noteId?: string;
   project: string; subproject?:string; title: string; state: BoardState; owners: BoardOwner[]; ownerName: string; agentIds?:string[];
   queryLabel?: '回复待确认' | '已完成';
+  parallelLabel?:string;
   at: string; due?: string; priority?: TaskPriority; reason?: string; progress: ScheduleProgress[];
   schedule?: AgendaEntry[];
   noteResult?: { at:string; text:string };
@@ -47,14 +48,14 @@ export interface BoardCard {
 }
 
 export function boardLanes(cards: readonly BoardCard[]) {
-  const hasReply = cards.some(card => card.queryLabel === '回复待确认'||card.reason==='回复待确认');
+  const hasReply = cards.some(card => card.parallelLabel && card.state==='review' || card.queryLabel === '回复待确认'||card.reason==='回复待确认');
   return (Object.keys(boardStates) as BoardState[]).map(state => [
     state, state === 'review' && hasReply ? '待处理' : boardStates[state],
   ] as const);
 }
 
 export function boardCardStatus(card: BoardCard) {
-  return card.queryLabel ?? (card.reason==='回复待确认'||card.reason==='已确认回复 · 待交付'||card.reason==='已废止'?card.reason:boardStates[card.state]);
+  return card.parallelLabel ?? card.queryLabel ?? (card.reason==='回复待确认'||card.reason==='已确认回复 · 待交付'||card.reason==='已废止'?card.reason:boardStates[card.state]);
 }
 
 export function needsHandoff(card: BoardCard) {
@@ -73,6 +74,11 @@ function executionLane(snapshot: Snapshot, node: ProjectRegisterNode): BoardSign
   const attention = node.attention;
   const record = snapshot.collaboration?.tasks[taskKey(node.taskId!, node.itemId)];
   if (node.workBucket === 'done' && !record?.requiresRevalidation) return {state:'done'};
+  const team=node.taskId && !node.itemId && snapshot.tasks[node.taskId]?.parallel;
+  if(team && !team.merge && node.taskId){
+    const relay=relayTaskProgress(snapshot,node.taskId);
+    if(relay)return {state:relay.state==='parallel_blocked'?'blocked':'running',reason:relay.label};
+  }
   if (attention?.kind === 'partial') return {state:'blocked', reason:attention.label, attention};
   if (attention?.kind === 'review') return {state:'review', reason:attention.label, attention};
   if (attention && ['question','permission','decision','blocked'].includes(attention.kind))
@@ -194,11 +200,15 @@ export function homeBoardCards(projects: Snapshot[], notes: KnowledgeNote[], leg
         (attentionItem?.executorId ? 'agent' : attention?.itemId ? undefined : task.owner);
       const owners = new Set<BoardOwner>();
       if (task.owner) owners.add(task.owner);
-      const agentId = node.agentId || task.noteWork?.agentId || task.plannedAgentId || task.scheduleDispatch?.agentId;
+      const agentId = task.parallel?.coordinatorId || node.agentId || task.noteWork?.agentId || task.plannedAgentId || task.scheduleDispatch?.agentId;
       const agentIds = new Set<string>(agentId?[agentId]:[]);
       if (agentId) owners.add('agent');
       const agents = new Set<string>();
       if (agentId) agents.add(snapshot.agents.find(agent => agent.id === agentId)?.name || agentId);
+      for(const member of task.parallel?.members??[]){
+        agentIds.add(member.agentId);
+        agents.add(snapshot.agents.find(agent=>agent.id===member.agentId)?.name || member.agentId);
+      }
       for (const child of children) {
         const assigned = snapshot.orchestrations?.[task.id]?.items[child.itemId!]?.owner;
         if (assigned && assigned !== 'unassigned') owners.add(assigned);
@@ -212,7 +222,9 @@ export function homeBoardCards(projects: Snapshot[], notes: KnowledgeNote[], leg
       const ownerName = [owners.has('me') && '我', owners.has('agent') && ([...agents].join('、') || 'AI'), owners.has('unassigned') && '待分派'].filter(Boolean).join(' · ');
       const at = [task.createdAt, task.completion?.at, task.manualClosure?.at, node.query?.confirmedAt ?? node.query?.at, progress.at(-1)?.at, results[0]?.at].filter((s): s is string => !!s).sort().at(-1)!;
       const planning=planningTask(snapshot,task.id);
-      cards.push({key:node.key,projectId,project,subproject:taskScope(snapshot,task).subprojectName,taskId:task.id,title:taskDisplayTitle(task, results.map(result=>result.title)),queryLabel:node.query?.label,state,owners:[...owners],ownerName,agentIds:[...agentIds],at,
+      cards.push({key:node.key,projectId,project,subproject:taskScope(snapshot,task).subprojectName,taskId:task.id,title:taskDisplayTitle(task, results.map(result=>result.title)),queryLabel:node.query?.label,
+        ...(task.parallel && !task.manualClosure && !task.completion && (!task.parallel.merge || reason==='结果已生成' || node.query) &&
+          {parallelLabel:node.query ? (node.query.confirmed?'已完成':'结果已生成'):reason}),state,owners:[...owners],ownerName,agentIds:[...agentIds],at,
         due:planning.end ?? task.due?.date,priority:planning.priority,reason,attention,attentionOwner,
         progress,sources,results,steps:children.map((child,index) => ({id:child.itemId!, title:child.title,state:child.state,bucket:signals[index+1].state,owner:child.owner,priority:planningTask(snapshot,task.id,child.itemId).priority}))});
     }

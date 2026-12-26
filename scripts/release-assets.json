@@ -222,6 +222,11 @@
       "category": "product-brand"
     },
     {
+      "path": "src/assets/agents/antigravity.png",
+      "sha256": "33c5e92d0637cf66a19ea13077cb12f0e95291c0f74d0fc4d88bfb3c4d818917",
+      "category": "product-brand"
+    },
+    {
       "path": "src/assets/agents/codex.png",
       "sha256": "2ce1c57dd3b312417106a487815ab1235bddce17e1fa9b32a2f048bd71ee25d3",
       "category": "product-brand"

@@ -4,7 +4,7 @@ import { CopyCommand } from "./AgentSetupGuide";
 import { configuredAgentIdentity } from "../../integration/configuredAgents";
 import { AgentSelect } from "../ui/AgentSelect";
 
-const PROTOCOLS: [ToolId, string][] = [["hermes", "Hermes ACP"], ["dsh", "DeepSeek Harness / xLink DSH"], ["codex", "Codex App Server"], ["claude", "Claude Code"], ["cursor", "Cursor · 打开工具讨论"], ["opencode", "OpenCode · 打开工具讨论"]];
+const PROTOCOLS: [ToolId, string][] = [["hermes", "Hermes ACP"], ["antigravity", "Antigravity ACP"], ["dsh", "DeepSeek Harness / xLink DSH"], ["codex", "Codex App Server"], ["claude", "Claude Code"], ["cursor", "Cursor · 打开工具讨论"], ["opencode", "OpenCode · 打开工具讨论"]];
 const protocolAgents = PROTOCOLS.map(([tool, displayName]) => configuredAgentIdentity(tool, {displayName}));
 
 export function ConnectionProfileFields({ name, onName, tool, onTool, disabled }: { name: string; onName: (value: string) => void; tool: ToolId; onTool: (value: ToolId) => void; disabled: boolean }) {

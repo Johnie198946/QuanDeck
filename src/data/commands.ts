@@ -26,7 +26,7 @@ const sharedCommands = [
 /** Snapshot/project reads use GET on HTTP. The other operations here require the desktop host. */
 const desktopCommands = [
   'readProjectUpdates', 'load', 'listProjects', 'restartBlockedTask', 'setTaskSourceDirectory',
-  'dispatchProjectTask', 'resolveProjectAgentConnection', 'bindRuntimeConnection', 'startDiscussion',
+  'dispatchProjectTask', 'runParallelTask', 'resolveProjectAgentConnection', 'bindRuntimeConnection', 'startDiscussion',
   'sendDirectionMessage', 'correctResultReferences', 'controlSession', 'syncRuntime',
   'prepareSourceSession',
 ] as const;

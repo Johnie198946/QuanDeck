@@ -31,7 +31,7 @@ export function saveTestedConnection(connection: ConnectionTest) {
 export function requireModelReply(receipt: ConnectionTest, probe: ConnectionProbe) {
   if (receipt.tool !== 'dsh') receipt.modelProbe = probe;
   if (probe.status === 'connected') return;
-  if (receipt.tool === 'workbuddy' && receipt.connectionId && diagnoseConnection('reply', probe.message, receipt.tool).code === 'SIGN_IN') {
+  if ((receipt.tool === 'workbuddy' || receipt.tool === 'antigravity') && receipt.connectionId && diagnoseConnection('reply', probe.message, receipt.tool).code === 'SIGN_IN') {
     saveTestedConnection({ ...receipt, status: 'needs_login', login: 'signed_out', capabilities: { ...receipt.capabilities, dispatch: false } });
   }
   throw new Error(probe.message);

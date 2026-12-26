@@ -1,3 +1,4 @@
+import { openAcpSession } from './acp.mjs';
 import { createCodexConversations, confirmCodexAccount } from './codex-conversations.mjs';
 import { openCodexThread } from './codex-approval-mode.mjs';
 import { providerQuestions, providerAnswer } from './agent-questions.mjs';
@@ -201,7 +202,7 @@ export function createSystemAssistant({ getConversationDirectory, markdownContex
       images.reduce((size,url) => size + url.length, 0) > 11200000)) throw preflight('SYSTEM_IMAGE_INPUT_INVALID','此次分析的图片输入无效');
     const original = getConnection(input.connectionId);
     if (!original || original.tool !== input.tool) throw preflight('SYSTEM_CONNECTION_MISSING', '用户列表第一项连接已失效，未改用其他 Agent');
-    if (!['codex','claude','dsh'].includes(original.tool)) throw preflight('SYSTEM_ADAPTER_UNSUPPORTED', '该首项 Agent 尚无已验证的只读系统分析适配，原文已保留');
+    if (!['codex','claude','dsh'].includes(original.tool) && !(relay && original.tool==='antigravity')) throw preflight('SYSTEM_ADAPTER_UNSUPPORTED', '该首项 Agent 尚无已验证的只读系统分析适配，原文已保留');
     // A real project ledger can exceed 64 KB before adding the JSON output contract.
     // Preserve the complete authorized input; the source Agent owns its context limit.
     if (!input.requestId || !input.projectId || (!quickStructured && !plainAnswer && !isVisualReview && !['classify','summary','title','connectivity','integration'].includes(input.kind)) || typeof input.prompt !== 'string' || !input.prompt.trim() || (!plainAnswer && (!input.outputSchema || typeof input.outputSchema !== 'object'))) throw preflight('SYSTEM_REQUEST_INVALID', '系统请求范围、正文或输出契约无效');
@@ -439,6 +440,9 @@ export function createSystemAssistant({ getConversationDirectory, markdownContex
               })]);
             } finally {clearTimeout(interruptTimer);}
           } else if (rpc) {
+            if (sourceSessionId && connection.tool==='antigravity' && !rpc.closed) {
+              try { rpc.notify('session/cancel',{sessionId:sourceSessionId}); } catch {}
+            }
             if (sourceTurnId && connection.tool === 'codex') {
               await rpc.call('turn/interrupt', {threadId:sourceSessionId, turnId:sourceTurnId}, 2000).catch(() => {});
             }
@@ -469,7 +473,8 @@ export function createSystemAssistant({ getConversationDirectory, markdownContex
       if(!attemptedModel || !sourceSessionId || (params.threadId && params.threadId!==sourceSessionId) ||
         (params.sessionId && params.sessionId!==sourceSessionId) || (sourceTurnId && params.turnId && params.turnId!==sourceTurnId))
         return rpc.reject(id,'请求与当前对话不匹配。');
-      const approval=typeof method==='string'&&(method.endsWith('/requestApproval')||method==='approval/request');
+      const acp=tool==='antigravity' && method==='session/request_permission';
+      const approval=acp || typeof method==='string'&&(method.endsWith('/requestApproval')||method==='approval/request');
       if (!askAgentPermission || !(question || approval || method==='mcpServer/elicitation/request'))
         return rpc.reject(id, '源端请求需要交互，请在 Agent 中继续。');
       const questions=question && providerQuestions(params.questions,tool);
@@ -478,7 +483,8 @@ export function createSystemAssistant({ getConversationDirectory, markdownContex
       // Only persistently bound user threads can be opened in the source app.
       // Never forward a target ID or URL supplied by an MCP server.
       if(unsupported&&(!chatKey||tool!=='codex'))return rpc.reject(id,'Agent 未提供可处理的选项，请在原会话继续。');
-      const summary = [params.reason,params.command,params.cwd,params.toolName,params.changes && JSON.stringify(params.changes),
+      const summary = [params.reason,params.command,params.cwd,params.toolName,acp && params.toolCall?.title,
+        acp && params.toolCall?.rawInput && JSON.stringify(params.toolCall.rawInput),params.changes && JSON.stringify(params.changes),
         params.input && JSON.stringify(params.input)].filter(Boolean).join('\n') || method;
       const controller=new AbortController();
       const signal=AbortSignal.any([abort.signal,controller.signal]);
@@ -498,6 +504,48 @@ export function createSystemAssistant({ getConversationDirectory, markdownContex
       finally{if(interactions.get(id)?.controller===controller)interactions.delete(id)}
     };
     const work = async () => {
+      if (connection.tool==='antigravity') {
+        let reply='';
+        rpc=await initializeRuntime(connection,{
+          commandInvocation,spawnProcess,modelConfigDirectory,
+          onClient:client=>{rpc=client;if(abort.signal.aborted)void client.close().catch(()=>{});},
+          onRequest:request=>{
+            if (request.method!=='session/request_permission') return rpc.reject(request.id);
+            if (!attemptedModel || closed || completedModel || !sourceSessionId ||
+                request.params?.sessionId!==sourceSessionId || !askAgentPermission)
+              return rpc.reply(request.id,{outcome:{outcome:'cancelled'}});
+            acknowledge();
+            void requestApproval(request).catch(stop);
+          },
+          onNotification:(method,params)=>{
+            // Loading a session can replay earlier turns. Only the current public
+            // answer is visible, and tool telemetry never becomes answer text.
+            if(!attemptedModel || closed || completedModel || abort.signal.aborted ||
+                method!=='session/update' || params.sessionId!==sourceSessionId) return;
+            const update=params.update;
+            if (['plan','tool_call','tool_call_update'].includes(update?.sessionUpdate)) acknowledge();
+            if (update?.sessionUpdate!=='agent_message_chunk' || update.content?.type!=='text' ||
+                typeof update.content.text!=='string' || !update.content.text) return;
+            acknowledge();
+            reply+=update.content.text;
+            modelProgress();
+            previewAnswer(input.requestId,update.content.text);
+          },
+        });
+        abort.signal.throwIfAborted();
+        const session=await openAcpSession(rpc,connection,resumeId);
+        sourceSessionId=session.id;
+        const prompt=await preparePrompt();
+        attemptedModel=true;
+        const result=await rpc.call('session/prompt',{sessionId:sourceSessionId,prompt:[{type:'text',text:prompt}]},0);
+        completedModel=true;
+        if(result?.stopReason!=='end_turn')throw error('SYSTEM_PROVIDER_FAILED','Antigravity 未完成本次回复。');
+        acknowledge();
+        modelUsage(result.usage?.totalTokens);
+        const output=readReply(reply);
+        finishedNormally=true;
+        return {output,toolPolicy:'agent-defaults',...(session.model && {effectiveModel:session.model})};
+      }
       if (connection.tool === 'dsh') {
         let reply = '', settle, reject;
         const completed = new Promise((resolve, fail) => { settle=resolve; reject=fail; });

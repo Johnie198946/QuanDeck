@@ -1,0 +1,232 @@
+import assert from 'node:assert/strict';
+import {mkdir} from 'node:fs/promises';
+import {installNoteBridge} from './note-dispatch-fixture.mjs';
+
+const {chromium}=await import(process.env.QUANDECK_PLAYWRIGHT_MODULE || 'playwright');
+const base=process.env.QUANDECK_UI_URL || 'http://127.0.0.1:4173';
+const output=process.env.QUANDECK_UI_OUTPUT || 'output/parallel-task';
+await mkdir(output,{recursive:true});
+const browser=await chromium.launch({channel:'chrome',headless:true});
+const page=await browser.newPage({viewport:{width:1440,height:930},locale:'zh-CN'});
+const errors=[];
+page.on('pageerror',e=>{errors.push(e.message);console.error(e.message);});
+page.setDefaultTimeout(12000);
+const projectName='年度研讨会';
+const action='为六月的研讨会比较两处会场。';
+const noteTitle='会场调研';
+const secret='与选段无关的私人备忘录';
+const button=(target,name)=>target.getByRole('button',{name,exact:true});
+const drawer=page.locator('dialog.qps-task-drawer');
+const nav=page.getByRole('navigation',{name:'主导航'});
+const progress=page.getByRole('region',{name:'任务进展',exact:true});
+const board=page.getByRole('region',{name:'任务管理',exact:true});
+async function capture(target,name) {
+  await target.screenshot({path:output+'/'+name+'.png',animations:'disabled'});
+}
+async function project() {
+  await button(nav,'帮你管').click();
+  const entry=page.locator('.qr-project-open').filter({hasText:projectName});
+  if(await entry.isVisible())await entry.click();
+  await button(page,'任务计划').click();
+  await progress.waitFor();
+}
+async function complete(index,text) {
+  await page.evaluate(([index,text])=>window.completePart(index,text),[index,text]);
+}
+async function openNote(){
+  await button(nav,'帮你记').click();
+  const editor=page.getByRole('textbox',{name:'笔记正文'});
+  if (!await editor.getByText(action,{exact:true}).isVisible())await page.getByRole('button',{name:new RegExp(noteTitle)}).first().click();
+  await editor.getByText(action,{exact:true}).waitFor();
+  await editor.getByText(action,{exact:true}).scrollIntoViewIfNeeded();
+  const points=await editor.evaluate((el,text)=>{
+    const walker=document.createTreeWalker(el,NodeFilter.SHOW_TEXT);
+    while(walker.nextNode())if(walker.currentNode.data.includes(text)){
+      const range=new Range(),node=walker.currentNode,start=node.data.indexOf(text);
+      range.setStart(node,start);range.setEnd(node,start+text.length);
+      const r=range.getBoundingClientRect();
+      return [r.left+1,r.right-1,r.top+r.height/2];
+    }
+  },action);
+  await page.mouse.move(points[0],points[2]);await page.mouse.down();
+  await page.mouse.move(points[1],points[2],{steps:10});await page.mouse.up();
+  await button(page,'发送选段到帮你管').click();
+}
+try {
+  await page.addInitScript(({noteTitle,action,secret})=>{
+    const at=new Date().toISOString();
+    const key='quandeck.personal-knowledge.v1';
+    if (!localStorage.getItem(key))localStorage.setItem(key,JSON.stringify({schema:1,decisions:[],notes:[
+      {id:'venue',title:noteTitle,body:action+'\n\n'+secret,createdAt:at,updatedAt:at,revision:1,attachments:[],expansions:[],history:[]},
+    ]}));
+  },{noteTitle,action,secret});
+  await installNoteBridge(page,{projectName,relayTasks:true,parallel:true});
+  await page.goto(base);
+  await openNote();
+  const dialog=page.locator('dialog.qd-handoff-dialog');
+  await button(dialog,'并行分工').press('Enter');
+  await button(dialog,'切回单个 Agent').click();
+  await button(dialog,'并行分工').press('Enter');
+  const agent=(parent,id)=>parent.locator('.qf-agent[data-agent="'+id+'"]');
+  const drag=async(from,to)=>{
+    const a=await from.boundingBox(),b=await to.boundingBox();
+    await page.mouse.move(a.x+a.width/2,a.y+a.height/2);
+    await page.mouse.down();
+    await page.mouse.move(b.x+b.width/2,b.y+b.height/2,{steps:14});
+    await page.mouse.up();
+  };
+  assert.equal(await dialog.locator('.qf-agent[data-state=selected]').count(),2);
+  await capture(dialog,'note-initial');
+  assert(await dialog.evaluate(d=>d.getBoundingClientRect().bottom - d.querySelector('footer').getBoundingClientRect().bottom<=2));
+  await agent(dialog,'antigravity').press('Enter');
+  assert.equal(await dialog.getByLabel('分工 2 的 Agent').inputValue(),'antigravity');
+  assert(await dialog.getByLabel('分工 2 的 Agent').locator('option[value="codex"]').evaluate(o=>o.disabled));
+  await agent(dialog,'claude').press('Enter');
+  assert.equal(await dialog.getByLabel('分工 3 的 Agent').inputValue(),'claude');
+  await button(dialog,'移除分工 3').click();
+  await agent(dialog,'codex').click();
+  await dialog.getByLabel('分工 1 的要求').fill('对比两份报价');
+  await agent(dialog,'antigravity').click();
+  await dialog.getByLabel('分工 2 的要求').fill('核实可用座位');
+  await button(dialog,'收起分工').click();
+  await drag(agent(dialog,'antigravity').locator('.qf-lens'),dialog.locator('.qf-source'));
+  assert.equal(await agent(dialog,'antigravity').getAttribute('data-lead'),'true');
+  assert.equal(await page.evaluate(()=>window.noteDispatchCalls.length),0);
+  await dialog.getByRole('heading',{name:'并行分工'}).click();
+  await capture(dialog,'note-team');
+  await page.setViewportSize({width:360,height:650});
+  assert(await dialog.evaluate(d=>d.querySelector('.qd-note-send-scroll').scrollWidth<=d.clientWidth+1));
+  await capture(dialog,'note-360');
+  await page.setViewportSize({width:1440,height:930});
+  await button(dialog,'并行派发 2 份').click();
+  await page.waitForFunction(()=>window.noteDispatchCalls.length===2);
+  const calls=await page.evaluate(()=>window.noteDispatchCalls);
+  assert.equal(calls[0].taskId,calls[1].taskId);
+  assert.deepEqual(calls.map(c=>c.agentId),['codex','antigravity']);
+  assert(calls.every(c=>c.prompt.includes(action) && !c.prompt.includes(secret)));
+  assert(!calls[0].prompt.includes('核实可用座位'));
+  await dialog.waitFor({state:'hidden'});
+  await complete(1,'东厅能容纳 50 人，西厅能容纳 40 人。');
+  await page.getByRole('tab',{name:'批注与任务',exact:true}).click();
+  const work=page.locator('.qn-work-row[data-comment-kind=task]').filter({hasText:action}).first();
+  await work.getByText('Codex、Antigravity',{exact:true}).waitFor();
+  assert.doesNotMatch(await work.innerText(),/尚未派发|暂无回复/);
+  await work.getByRole('button',{name:/查看并行分工/}).click();
+  await drawer.locator('.qd-parallel-progress').waitFor();
+  await page.keyboard.press('Escape');
+  await drawer.waitFor({state:'hidden'});
+  await button(nav,'首页').click();
+  await board.getByRole('button',{name:/^待处理/}).click();
+  const row=board.getByRole('button',{name:/查看任务 .*研讨会/});
+  await row.press('Enter');
+  if(!await drawer.locator('.qd-parallel-progress').isVisible())await button(drawer,'查看并行分工').click();
+  await drawer.getByText('已回复 1 / 2',{exact:true}).waitFor();
+  await button(drawer,'任务设置').click();
+  await drawer.getByRole('button',{name:/编辑排期/}).waitFor();
+  await button(drawer,'任务设置').click();
+  await capture(drawer,'home-overview');
+  await drawer.locator('.qd-parallel-context summary').click();
+  await drawer.locator('.qd-parallel-context').getByText(/已发送初始版本/).first().waitFor();
+  await drawer.locator('.qd-parallel-context summary').click();
+  assert.equal(await button(drawer,'确认回复').count(),0);
+  await agent(drawer,'antigravity').click();
+  await drawer.locator('.qd-member-answer').getByText(/东厅能容纳/).first().waitFor();
+  await capture(drawer,'home-ready');
+  await complete(0,'东厅 3,600 元，西厅 3,200 元。');
+  await page.waitForFunction(()=>window.noteDispatchCalls.length===3);
+  await drawer.locator('[data-collecting=true]').waitFor();
+  await capture(drawer,'auto-merge');
+  assert.equal(await button(drawer,'合并结果').count(),0);
+  const result=await page.evaluate(()=>window.noteDispatchCalls.at(-1));
+  assert(!result.workItemId && result.agentId==='antigravity');
+  assert(result.prompt.indexOf('3,600 元')<result.prompt.indexOf('50 人'));
+  await complete(2,'推荐东厅，容量多 10 人，费用增加 400 元。');
+  await drawer.getByText(/推荐东厅，容量多/).first().waitFor();
+  assert.equal(await button(drawer,'确认回复').count(),0);
+  await capture(drawer,'home-summary');
+  await page.keyboard.press('Escape');
+  await drawer.waitFor({state:'hidden'});
+  await project();
+  await progress.getByRole('button',{name:/查看任务 .*研讨会/}).click();
+  await button(drawer,'任务设置').click();
+  await button(drawer,'确认回复').click();
+  await button(drawer,'已确认').waitFor();
+  assert.equal(await page.evaluate(()=>window.noteDispatchCalls.length),3);
+  await page.keyboard.press('Escape');
+  await page.reload();
+  await board.waitFor();
+  const restored=await page.evaluate(async()=>{
+    const [project]=await window.noteDispatchRuntime.listProjects();
+    const task=Object.values(project.tasks).find(task=>task.parallel);
+    return [task.parallel.merge.sources.length,!!project.sessions[task.parallel.merge.sessionId].runtime.confirmedReplyId];
+  });
+  assert.deepEqual(restored,[2,true]);
+  const other='核对三家供应商的报价';
+  await page.evaluate(async title=>{
+    const source=window.noteDispatchRuntime;
+    const [project]=await source.listProjects();
+    const created=await source.createTaskWithAttachments(title,[],project.project.id);
+    if(!created.ok)throw Error(created.message);
+  },other);
+  await project();
+  await button(progress,'查看任务 '+other).click();
+  await button(drawer,'并行分工').press('Enter');
+  await agent(drawer,'codex').waitFor();
+  await button(drawer,'取消分工').click();
+  await page.waitForFunction(()=>document.activeElement?.textContent==='并行分工');
+  await button(drawer,'并行分工').click();
+  await page.waitForTimeout(350);
+  await drag(drawer.locator('.qf-source'),agent(drawer,'claude').locator('.qf-lens'));
+  assert.equal(await agent(drawer,'claude').getAttribute('data-state'),'selected');
+  await agent(drawer,'hermes').press('Enter');
+  await drawer.getByLabel('分工 4 的要求').fill('比较报价中的服务条款和违约责任。'.repeat(12));
+  await page.setViewportSize({width:1280,height:680});
+  assert(await button(drawer,'并行派发 4 份').evaluate(b=>b.getBoundingClientRect().bottom<=window.innerHeight));
+  await capture(drawer,'four-short');
+  await button(drawer,'移除分工 4').click();
+  await drawer.getByRole('heading',{name:'并行分工'}).click();
+  for (const width of [1024,768,320,1440]){
+    await page.setViewportSize({width,height:900});
+    assert(await drawer.locator('.qd-parallel-edit').evaluate(el=>el.scrollWidth<=el.clientWidth+1),'no clipped roles '+width);
+    if(width===320 || width===1440)await capture(drawer,'editor-'+width);
+  }
+  assert(await drawer.evaluate(d=>d.getBoundingClientRect().bottom-d.querySelector('footer').getBoundingClientRect().bottom<=2));
+  await button(drawer,'并行派发 3 份').click();
+  await page.waitForFunction(()=>window.noteDispatchCalls.length===3);
+  const panel=drawer.locator('.qd-parallel-progress');
+  const member=i=>panel.locator('.qd-parallel-member').nth(i);
+  await agent(panel,'claude').waitFor();
+  await capture(drawer,'running');
+  await page.evaluate(()=>window.requestPermission(1));
+  await button(member(1),'前往权限设置').click();
+  const settings=page.getByRole('dialog',{name:'我的设置'});
+  const permission=settings.getByRole('region',{name:'操作授权'});
+  await permission.getByText('读取座位清单').waitFor();
+  await permission.getByRole('button',{name:/允许本次/}).click();
+  await page.waitForFunction(()=>window.answeredPermission?.payload.requestToken==='token-1');
+  await button(settings,'关闭我的设置').click();
+  await button(member(1),'前往权限设置').waitFor({state:'hidden'});
+  await complete(1,'第二份报价');
+  await agent(panel,'claude').click();
+  await button(member(2),'取消此分工').click();
+  await button(member(2),'重试此分工').click();
+  await page.waitForFunction(()=>window.noteDispatchCalls.length===4);
+  assert(await page.evaluate(()=>window.noteDispatchCalls[2].workItemId===window.noteDispatchCalls[3].workItemId));
+  await complete(3,'第三份报价');
+  await agent(panel,'codex').click();
+  await button(member(0),'取消此分工').click();
+  await page.waitForFunction(()=>window.noteDispatchCalls.length===5);
+  await capture(drawer,'partial');
+  const partial=await page.evaluate(()=>window.noteDispatchCalls.at(-1));
+  assert.equal(partial.agentId,'antigravity');
+  assert.match(partial.prompt,/本次缺失，未采用/);
+  assert(!partial.prompt.includes('东厅 3,600 元，西厅 3,200 元。'));
+  await complete(4,'有两份报价，第一份已取消。');
+  await drawer.getByText(/有两份报价，第一份已取消/).first().waitFor();
+  assert.deepEqual(errors,[]);
+  console.log('PASS note dispatch, independent public replies, home merge, project confirmation, durable receipts');
+} catch(error) {
+  console.error((await page.locator('body').innerText()).slice(-1150));
+  await capture(page,'parallel-error');
+  throw error;
+} finally {await browser.close();}

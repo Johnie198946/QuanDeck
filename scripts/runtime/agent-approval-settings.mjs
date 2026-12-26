@@ -4,7 +4,7 @@ const manual = ['manual'];
 const nativeModes = ['manual', 'ai', 'full'];
 const adapters = new Map([
   ['codex', nativeModes], ['workbuddy', nativeModes], ['claude', nativeModes],
-  ['hermes', manual], ['dsh', manual],
+  ['hermes', manual], ['antigravity', manual], ['dsh', manual],
 ]);
 const storeKey = tool => tool === 'codex' ? 'runtime.codexApprovalMode' : 'runtime.' + tool + 'ApprovalMode';
 

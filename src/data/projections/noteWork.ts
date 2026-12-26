@@ -122,7 +122,7 @@ export function noteWorkGroups(note:KnowledgeNote, projects:Snapshot[], anchors:
       }
       const {root,children,done}=state;
       const attention=!done&&(!!request||[root,...children].some(item=>item.pending||item.returned||item.needsUpdate||
-        (item.query&&!item.query.confirmed)||item.relay?.state==='reply_pending'||
+        (item.query&&!item.query.confirmed)||item.relay?.state==='reply_pending'||item.relay?.state==='parallel_blocked'||
         snapshot.collaboration?.tasks[item.key]?.status==='blocked'||snapshot.collaboration?.tasks[item.key]?.status==='failed'));
       const {progress,taskNext}=progressSummary(updates.get(taskId));
       const personal=personalTask(snapshot,task,state);

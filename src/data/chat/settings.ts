@@ -14,7 +14,7 @@ const rules:[SettingsSection,RegExp][]=[
   ['library',/知识库|obsidian|markdown\s*(?:库|文件夹)|自动保存.{0,10}(?:成果|回复)|(?:开启|启用|关闭|禁用|关掉|配置)自动保存[。！？?]?$|刷新索引/iu],
   ['data',/数据管理|备份|恢复工作区|还原工作区|还原数据|(?:导出|下载)(?:我的|所有|全部|本地)?(?:项目|数据|工作区|全部|个人|笔记|文档|json)|清理.{0,8}(?:缓存|安装包|数据)|历史设置|回收站|已删除项目|已归档项目|存储占用|磁盘空间|内存占用|彻底删除项目|数据清理/iu],
   ['permissions',/工具授权|授权方式|工具权限|待授权|待审批|人工逐次|完全放开|(?:管理|修改|检查|设置|查看|打开|调整|允许|关闭|启用|开启).{0,10}(?:权限|审批|授权(?!提醒)|端外摘录|辅助功能)|(?:Agent|Codex|Claude|DSH).{0,6}(?:授权|审批|权限)/iu],
-  ['agents',/(?:默认|首选)(?:的)?\s*(?:agent|助手|模型|智能体)|(?:agent|智能体|助手|模型).{0,5}(?:管理|设置|配置|连接|列表)|(?:添加|更换|管理|连接|配置|设置|测试|接入|切换|查看|移除|删除).{0,8}(?:agent|助手|模型|智能体|codex|claude|workbuddy|deepseek|dsh)|任务浏览器|浏览器设置|ego[\s-]*lite|测试连接/iu],
+  ['agents',/(?:默认|首选)(?:的)?\s*(?:agent|助手|模型|智能体)|(?:agent|智能体|助手|模型).{0,5}(?:管理|设置|配置|连接|列表)|(?:添加|更换|管理|连接|配置|设置|测试|接入|切换|查看|移除|删除).{0,8}(?:agent|助手|模型|智能体|codex|claude|antigravity|workbuddy|deepseek|dsh)|任务浏览器|浏览器设置|ego[\s-]*lite|测试连接/iu],
 ];
 export function settingsFor(text:string,section?:SettingsSection):SettingsSection[]{
   // Only the instruction can address a setting. A quoted title or the sample

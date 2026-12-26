@@ -126,6 +126,8 @@ export interface TaskInputOptions {withdrawNoteProgress?:boolean;materialRefs?:s
 export interface TaskActivityNote { progressOrigin?:TaskProgressOrigin;nextStep?:string; id:string; text:string; at:string; attachments?:OutputAttachment[] }
 
 export interface Task {
+  /** A single task can have several scoped execution sessions and one parent reply. */
+  parallel?:import('./parallelTask').ParallelTask;
   /** Optional grouping inside the same project and ledger. */
   subprojectId?:string;
   breakdownKey?:string;

@@ -34,12 +34,13 @@ function RuntimeRequestForm({ request, runId, tool, busy, onControl, compact, in
   const [answers, setAnswers] = useState<Record<string, { selected: string[]; text: string }>>({});
   const [error, setError] = useState('');
   const questions = request.questions ?? [];
-  const permissionOptions: RuntimePermissionOption[] = request.permissionOptions?.filter(option => ['once', 'deny', 'cancel'].includes(option.scope)) ?? [
+  const sourceTool = request.permissionSource || tool || '';
+  const permissionOptions: RuntimePermissionOption[] = request.permissionOptions?.filter(option =>
+    ['once', 'deny', 'cancel'].includes(option.scope) || sourceTool==='antigravity' && option.scope==='rule') ?? [
     { id: 'legacy-once', scope: 'once', label: '允许本次', description: '历史请求只记录了单次授权。' },
     { id: 'legacy-deny', scope: 'deny', label: '拒绝', description: '不批准当前操作。' },
   ];
-  const sourceTool = request.permissionSource || tool || '';
-  const source = ({ codex: 'Codex', workbuddy:'WorkBuddy', claude: 'Claude', dsh: 'DeepSeek Harness', hermes: 'Hermes' } as Record<string, string>)[sourceTool] || '源 Agent';
+  const source = ({ codex: 'Codex', workbuddy:'WorkBuddy', claude: 'Claude', dsh: 'DeepSeek Harness', antigravity: 'Antigravity', hermes: 'Hermes' } as Record<string, string>)[sourceTool] || '源 Agent';
   const respond = (option: RuntimePermissionOption) => onControl('reply', { requestId: request.id, requestToken:request.token, ...(request.permissionOptions ? { approvalOptionId: option.id } : { decision: option.scope === 'once' ? 'allowed-once' : 'rejected' }) });
   const answer = async () => {
     if (questions.some(q => !answers[q.id]?.selected.length && !answers[q.id]?.text.trim())) { setError('请填写每个问题后再发送'); return; }

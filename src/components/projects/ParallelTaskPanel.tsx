@@ -1,0 +1,221 @@
+import {useRef,useState,type ReactNode} from 'react';
+import {parallelView,parallelScope,parallelTaskIssue,type ParallelPlan} from '../../data/parallelTask';
+import {canRetryDispatch} from '../../data/dispatchRecovery';
+import type {RuntimeCommands} from '../../data/runtimeContracts';
+import type {CommandResult,Snapshot,Task} from '../../data/types';
+import {useWorkdeck} from '../../state/WorkdeckContext';
+import {AgentLogo} from '../ui/AgentLogo';
+import {Icon} from '../ui/Icon';
+import {ActivityReply} from '../deck/ActivityReply';
+import {TaskWorkspace} from '../runtime/TaskWorkspace';
+import {useTaskAgents} from './OutlineReview';
+import {ParallelFlow,type FlowNode} from './ParallelFlow';
+import {TaskHandoff} from './TaskHandoff';
+import {quotaExhausted} from '../../data/relayHandoff';
+import {ParallelPlanEditor,parallelPlanIssue} from './ParallelPlanEditor';
+import './parallel-task.css';
+
+type Scope={snapshot:Snapshot;task:Task};
+type View=NonNullable<ReturnType<typeof parallelView>>;
+
+export function ParallelTaskSetup({snapshot,task,titleId,name,agents,plan,change,busy,setBusy,close,started}:Scope & {
+  titleId:string;name:string;
+  agents:ReadonlyMap<string,string>;plan:ParallelPlan;change:(next:ParallelPlan)=>void;
+  busy:boolean;setBusy:(value:boolean)=>void;close:()=>void;started:()=>void;
+}) {
+  const {api,refreshProjects,toast}=useWorkdeck();
+  const [error,setError]=useState('');
+  const pending=useRef(false);
+  const issue=parallelPlanIssue(plan,agents) || parallelTaskIssue(snapshot,task,true);
+  const start=async()=>{
+    if(pending.current || busy || issue)return;
+    pending.current=true;
+    setBusy(true);
+    setError('');
+    try {
+      const runtime=api as Partial<RuntimeCommands>;
+      if(!runtime.runParallelTask)throw Error('请在桌面版中连接 Agent。');
+      const result=await runtime.runParallelTask(snapshot.project.id,task.id,{
+        kind:'start',expectedScope:parallelScope(snapshot,task),plan,
+      });
+      await refreshProjects();
+      if(!result.groupId)throw Error(result.message || '未能派发，请核对连接。');
+      started();
+      toast(result.message || '分工已保存');
+    }catch(cause){setError(cause instanceof Error?cause.message:'请在任务中核对派发状态。');}
+    finally{pending.current=false;setBusy(false);}
+  };
+  return <>
+    <header className="qd-parallel-title">
+      <button className="qd-parallel-dismiss" disabled={busy} type="button" aria-label="取消分工" onClick={close}><Icon name="chevron-left" size={19}/></button>
+      <h2 id={titleId}>并行分工</h2>
+    </header>
+    <div className="qd-parallel-scroll">
+      <div className="qd-parallel-subject">
+        <span><Icon name="folder" size={14}/>{snapshot.project.name}</span>
+        <strong>{name}</strong>
+      </div>
+      <ParallelPlanEditor agents={agents} plan={plan} busy={busy} change={next=>{change(next);setError('');}}/>
+    </div>
+    <footer className="qd-parallel-controls">
+      {(error || issue && agents.size>=2) && <p role="alert">{error||issue}</p>}
+      <button type="button" className="qd-parallel-action" disabled={busy} onClick={close}>取消</button>
+      {agents.size>=2 && <button className="qr-primary-action" type="button" disabled={busy||!!issue} onClick={()=>void start()}>
+        <Icon name="plane" size={16}/>{busy?'正在派发…':'并行派发 '+plan.assignments.length+' 份'}
+      </button>}
+    </footer>
+  </>;
+}
+
+export function ParallelTaskPanel({snapshot,task,renderReply,related}:Scope & {related?:ReactNode;renderReply:(text:string)=>ReactNode}) {
+  const view=parallelView(snapshot,task);
+  return view ? <Team key={view.group.id} snapshot={snapshot} task={task} view={view} renderReply={renderReply} related={related}/> : null;
+}
+
+function Team({snapshot,task,view,renderReply,related}:Scope & {view:View;related?:ReactNode;renderReply:(text:string)=>ReactNode}) {
+  const {api,refreshProjects,toast,openSourceSession}=useWorkdeck();
+  const {group,rows,sources,omitted,stamp,ready,merge}=view;
+  const runtime=api as typeof api & Partial<RuntimeCommands>;
+  const [selection,select]=useState<number>();
+  const {available}=useTaskAgents(snapshot);
+  const [error,setError]=useState('');
+  const [busy,setBusy]=useState(false);
+  const pending=useRef(false);
+  const closed=!!(task.manualClosure || task.completion || snapshot.collaboration?.tasks[task.id]?.archived);
+  const frozen=!!group.merge || closed;
+  const missing=rows.filter(row=>omitted.includes(row.member.id)).map(row=>row.name).join('、');
+  const execute=async(command:()=>Promise<CommandResult>|undefined)=>{
+    if(pending.current || closed)return;
+    pending.current=true;
+    setBusy(true);
+    setError('');
+    try {
+      const result=await command();
+      await refreshProjects();
+      if (!result?.ok) throw Error(result?.message || '未收到有效回执，请核对进展。');
+      if (result.message) toast(result.message);
+    }catch(cause){setError(cause instanceof Error?cause.message:'请在原会话核对状态。');}
+    finally{pending.current=false;setBusy(false);}
+  };
+  const attempt=(sessionId:string)=>void execute(()=>runtime.runParallelTask?.(snapshot.project.id,task.id,
+      {kind:'retry',groupId:group.id,sessionId}));
+  const members=rows.map(({member,session,name,label,round,retryable},i)=>{
+    const agent=snapshot.agents.find(a=>a.id===member.agentId);
+    const rt=session?.runtime;
+    const stopped=!!rt?.stoppedConfirmed;
+    const live=rt?.runId && session?.dispatchPhase==='acknowledged' && !stopped && !frozen;
+    const unknown=session?.dispatchPhase==='unknown';
+    const tone=round?'done':retryable||unknown||rt?.request||session?.status==='paused'?'attention':'running';
+    return <section key={member.sessionId} className="qd-parallel-member" aria-label={'分工 '+(i+1)+' · '+name}>
+      {selection===i && <div className="qd-member-record">
+        <header>
+          <span className="qd-parallel-logo" aria-hidden="true">{agent && <AgentLogo agent={agent} size={25}/>}</span>
+          <span className="qd-member-about">
+            <strong>{name}</strong>
+            <span className="qd-parallel-role">{member.instruction}</span>
+            {member.adjustment && <small>{member.adjustment}</small>}
+            {rt?.predecessorSessionId && <small>接续 {snapshot.agents.find(a=>a.id===snapshot.sessions[rt.predecessorSessionId!]?.agentId)?.name||'上次执行'} 的进度</small>}
+          </span>
+          <span data-tone={tone} className="qd-parallel-state">{round?<Icon name="check-circle" size={15}/>:<i/>}{label}</span>
+          <button className="qd-parallel-action" type="button" aria-label="收起分工记录" onClick={()=>select(undefined)}><Icon name="close" size={16}/></button>
+        </header>
+        <div className="qd-member-body">
+          {round && <div className="qd-member-answer">{renderReply(round.reply)}</div>}
+          {rt?.taskWorkspace && <TaskWorkspace workspace={rt.taskWorkspace}/>}
+          <div className="qd-parallel-tools">
+            {!!rt?.runId && session?.source && <button className="qd-parallel-action" type="button"
+              onClick={()=>openSourceSession(session.id)}><Icon name="external" size={14}/>查看会话</button>}
+            {live && !round && <button className="qd-parallel-action" type="button" disabled={busy||!!rt.controlPending}
+              onClick={()=>void execute(()=>runtime.controlSession?.(member.sessionId,'cancel'))}>取消此分工</button>}
+            {session?.tokens!=null && <span className="qd-parallel-usage">{session.tokens.toLocaleString()} tokens</span>}
+          </div>
+          {round && !frozen && !stopped && session && <details className="qd-member-follow"><summary>追问 {name}</summary>
+            <ActivityReply key={round.id} session={session} snapshot={snapshot} projectDialog onOpen={()=>openSourceSession(session.id)}/>
+          </details>}
+        </div>
+      </div>}
+      {!frozen && session && <ActivityReply key={rt?.runId} session={session} snapshot={snapshot} projectDialog requestsOnly
+        onOpen={()=>openSourceSession(session.id)}/>}
+      {!frozen && session && (session.failure || retryable || unknown || session.status==='paused') && <div className="qd-member-recovery">
+        <span role="status">{name} · {quotaExhausted(session)?'额度已用完':session.failure||label}</span>
+        {!unknown && <TaskHandoff session={session} agents={available} busy={busy}
+          transfer={id=>void execute(()=>runtime.handoffSession?.(session.id,id))}/>}
+        {retryable ? <button className="qd-parallel-action" type="button" disabled={busy}
+          onClick={()=>attempt(member.sessionId)}><Icon name="refresh" size={14}/>重试此分工</button>
+        : unknown ? <button className="qd-parallel-action" type="button" disabled={busy}
+          onClick={()=>void execute(()=>api.reconcile(session.id))}>核对受理状态</button>
+        : !round && session.status==='paused' && <button className="qd-parallel-action" type="button" disabled={busy}
+          onClick={()=>void execute(()=>runtime.controlSession?.(member.sessionId,'resume'))}>继续执行</button>}
+      </div>}
+    </section>;
+  });
+  const coordinator=snapshot.agents.find(a=>a.id===group.coordinatorId)?.name||group.coordinatorId;
+  const memory=<div className="qd-team-references"><details className="qd-parallel-context">
+    <summary><Icon name="folder" size={15}/>项目记忆 · {snapshot.project.name}<Icon name="chevron-down" size={14}/></summary>
+    {rows.map(row=><MemoryReceipt key={row.member.id} snapshot={snapshot} task={task} name={row.name} sessionId={row.session?.id}/>)}
+    {merge && <MemoryReceipt snapshot={snapshot} task={task} name="汇总" sessionId={merge.id}/>}
+  </details>{related}</div>;
+  const switched=rows.filter(({member})=>!!member.initialAgentId && member.agentId!==member.initialAgentId);
+  const transferNotice=switched.map(({member,name})=>{
+    const old=snapshot.agents.find(a=>a.id===member.initialAgentId)?.name||member.initialAgentId;
+    return name+' 已接手 '+old+' 的分工';
+  }).join(' · ');
+  const lead=rows.find(row=>row.member.agentId===group.coordinatorId && !row.member.initialAgentId) ??
+    rows.find(row=>row.member.agentId===group.coordinatorId);
+  const nodes:FlowNode[]=rows.map(({member,name,session,label,source},i)=>{
+    const blocked=!session || session.failure || session.runtime?.request || session.dispatchPhase==='unknown' ||
+      session.status==='failed' || session.status==='cancelled' || session.status==='paused';
+    const active=session?.dispatchPhase==='acknowledged' && session.status==='running' && !session.runtime?.disconnected;
+    return {key:member.id,agentId:member.agentId,name,lead:member.id===lead?.member.id,
+      state:source?'ready':blocked?'blocked':active?'running':'waiting',
+      caption:!source && quotaExhausted(session)?'额度不足':(switched.length?'分工 '+(i+1)+' · ':'')+label};
+  });
+  const collecting=!!merge && !closed && merge.dispatchPhase==='acknowledged' &&
+    (merge.status==='running'||merge.status==='queued') && !merge.runtime?.disconnected;
+  const flow=<>
+    <ParallelFlow nodes={nodes} selected={selection} onSelect={i=>select(selection===i?undefined:i)}
+      collecting={collecting} title={collecting?'正在汇总':'并行分工'} detail={'已回复 '+sources.length+' / '+rows.length}/>
+    <div className="qf-advice">
+      <span>{collecting ? coordinator+' 正在核对并整理结果' : group.merge ? coordinator+' 汇总' :
+        ready ? '正在核对各份结果' : transferNotice || '点击头像查看分工与进展'}</span>
+      {!!group.merge?.overlaps?.length && <span>已对照 {group.merge.overlaps.length} 处同名文件</span>}
+    </div>
+    {group.merge && missing && <p>未收到 {missing} 的回复，汇总时已注明。</p>}
+    {members}{memory}
+  </>;
+  const attention=group.attention?.stamp===stamp && group.attention.message;
+  return <section className="qd-parallel qd-parallel-progress" aria-label="并行分工进展">
+    {frozen&&!collecting?<details className="qd-parallel-history"><summary>
+      <span className="qd-parallel-logos">{rows.map(({member})=>{
+        const agent=snapshot.agents.find(a=>a.id===member.agentId);
+        return agent && <AgentLogo agent={agent} size={18} key={member.id}/>;
+      })}</span>
+      {sources.length} 份回复{group.merge?' · '+coordinator+' 汇总':''}<Icon name="chevron-down" size={15}/></summary>
+      {flow}</details>:<div className="qd-team-scroll">{flow}</div>}
+    {attention && !closed && <div className="qd-member-recovery"><span role="alert">{attention}</span>
+      {ready && !merge && <button type="button" className="qd-parallel-action" disabled={busy}
+        onClick={()=>void execute(()=>runtime.runParallelTask?.(snapshot.project.id,task.id,{kind:'merge',groupId:group.id,
+          coordinatorId:rows.find(r=>r.source&&r.member.agentId===group.coordinatorId)?.member.agentId ?? rows.find(r=>r.source)!.member.agentId,
+          expectedSources:stamp,allowPartial:!!omitted.length}))}>继续整理</button>}
+    </div>}
+    {!closed && merge && ['failed','paused','cancelled'].includes(merge.status) &&
+      <TaskHandoff agents={available} session={merge} busy={busy} transfer={id=>void execute(()=>runtime.handoffSession?.(merge.id,id))}/>}
+    {!closed && merge && canRetryDispatch(merge) && <button type="button" className="qd-parallel-action" disabled={busy}
+      onClick={()=>attempt(merge.id)}>重试汇总</button>}
+    {!closed && merge?.dispatchPhase==='unknown' && <button type="button" className="qd-parallel-action" disabled={busy}
+      onClick={()=>void execute(()=>api.reconcile(merge.id))}>核对汇总受理状态</button>}
+    {error && <p role="alert">{error}</p>}
+  </section>;
+}
+
+function MemoryReceipt({snapshot,task,name,sessionId}:Scope & {name:string;sessionId?:string}){
+  const session=sessionId && snapshot.sessions[sessionId];
+  const pin=session && session.runtime?.projectInputPin;
+  if(!pin || pin.projectId!==snapshot.project.id || pin.taskKey!==task.id) return <p>{name} · 记忆范围待核对</p>;
+  const scope=[pin.hasGoal && '项目目标',pin.rules.length && pin.rules.length+' 条规则',
+    pin.inputIds.length && pin.inputIds.length+' 条输入',pin.fileIds.length && pin.fileIds.length+' 个文件',
+    pin.handoffs?.length && pin.handoffs.length+' 项前置成果',pin.annotationIds?.length && pin.annotationIds.length+' 条批注',
+  ].filter(Boolean).join('、');
+  const version=pin.indexHash===task.parallel?.memoryHash?'初始版本':'更新版本';
+  return <p><strong>{name}</strong> · {session.dispatchPhase==='acknowledged'?'已发送':'已准备'}{version}{scope?' · '+scope:''}</p>;
+}

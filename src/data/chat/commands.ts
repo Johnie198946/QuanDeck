@@ -98,7 +98,7 @@ export function toolFor(s:string):Tool|undefined{
 }
 const aliases:Partial<Record<Tool,string>>={
   profile:'用户名 名字 头像 日志 动画',notifications:'桌面通知 免打扰',library:'Obsidian 索引 自动保存',
-  data:'备份 导出 恢复 缓存 归档 清理',maps:'位置 路线插画 密钥 Google',agents:'默认助手 模型 浏览器 Codex Claude DeepSeek WorkBuddy 连接',permissions:'审批 端外摘录 访问权限',
+  data:'备份 导出 恢复 缓存 归档 清理',maps:'位置 路线插画 密钥 Google',agents:'默认助手 模型 浏览器 Codex Claude DeepSeek Antigravity WorkBuddy 连接',permissions:'审批 端外摘录 访问权限',
   flights:'机票 飞机 订票',travel:'旅游 行程 攻略',schedule:'日历 待办 时间表',reports:'总结 日报 周报 月报 工作报告',
   progress:'记录进度',taskDetail:'完成任务 修改任务 重开任务 交付 验收',planning:'任务依赖 里程碑 子项目',scheduleTask:'优先级 前置任务',
   outcome:'项目管理 项目跟进 成果模板',note:noteFormats.join(' '),materials:'文件 附件 素材',projects:'项目列表',monitor:'监控 提醒',notes:'全部笔记',
