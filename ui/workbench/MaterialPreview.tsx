@@ -1,3 +1,5 @@
+import { LoadingState } from '../../src/components/ui/LoadingState';
+import { WebPreviewFrame } from '../../src/components/ui/WebPreviewFrame';
 import { useEffect, useId, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { DialogCloseButton, ModalDialog } from '../../src/components/ui/ModalDialog';
@@ -28,7 +30,7 @@ export function MaterialFileBody({source}:{source:MaterialFile}) {
     return ()=>{live=false;};
   },[storage,noteId,outputId,file.id,file.name,file.size,file.type,file.sha256,published?.contentHash,published?.reference.versionId]);
   if(error)return <p className="qmat-placeholder" role="alert">{error}</p>;
-  if(!data)return <p className="qmat-placeholder" role="status">正在读取材料…</p>;
+  if(!data)return <LoadingState>正在读取材料</LoadingState>;
   const cover = (data.kind==='document' && data.blocks.length || data.kind==='spreadsheet' && data.sheets.length) ? data.cover : undefined;
   return <div className="qmat-file-body" data-kind={data.kind} onErrorCapture={event=>{
     if(data.kind==='image' && event.target instanceof HTMLImageElement)setError('图片无法解码，可下载原件。');
@@ -58,7 +60,7 @@ export function MaterialPreview({item,onClose,openSource,edit}:{item:Material;on
       <header className="qmat-top"><DialogCloseButton className="qmat-close" label="关闭材料预览" onClick={onClose} autoFocus/><strong>材料详情</strong></header>
       <div className="qmat-canvas" role="region" aria-label="材料内容">
         {item.file ? <MaterialFileBody key={item.id} source={item.file}/> : item.href && !recursive ?
-          <iframe title={'网页预览：'+item.name} sandbox="allow-scripts" referrerPolicy="no-referrer" src={item.href}/> :
+          <WebPreviewFrame title={'网页预览：'+item.name} src={item.href}/> :
           item.href ? <p className="qmat-placeholder">这个链接指向当前页面。</p> :
           <article className="qmat-paper"><h3>{item.name}</h3>{item.text && item.text!==item.name && <p>{item.text}</p>}</article>}
       </div>

@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { LoadingState } from '../ui/LoadingState';
 import { type DesktopHost } from '../../integration/desktop';
 
 type Footprint = Awaited<ReturnType<DesktopHost['storageFootprint']>>;
@@ -49,7 +50,7 @@ export function StorageFootprint({ host }: { host: DesktopHost }) {
       </>}
       <p>清理网页缓存会保留笔记、附件和登录状态。</p>
       {error && <p role="alert">{error}</p>}
-      <p role="status">{message || (busy ? '读取中…' : '')}</p>
+      {busy ? <p><LoadingState size="inline">正在读取本机占用</LoadingState></p> : <p role="status">{message}</p>}
     </div>
     <div className="qd-storage-controls">
       <button type="button" className="qd-btn ghost" disabled={busy} onClick={() => void update()}>刷新</button>

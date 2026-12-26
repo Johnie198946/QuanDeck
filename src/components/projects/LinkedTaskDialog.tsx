@@ -1,5 +1,6 @@
 import {useKnowledgeLibrary} from '../knowledge/useKnowledgeLibrary';
 import {taskNotes} from '../../data/projections/noteConnections';
+import { LoadingState } from '../ui/LoadingState';
 import { resultReceiptId } from '../../data/noteReceipts';
 import { interruptedDispatch } from '../../data/taskClosure';
 import { markNoteReceiptsRead } from '../../data/knowledgeStore';
@@ -51,7 +52,7 @@ export function LinkedTaskDialog({target,projects,onClose,onAttention,onOpenNote
     onOpenNote={(...args)=>{onClose();onOpenNote(...args);}} onAttention={id=>{onClose();onAttention(id);}}/>;
   if(!project || !branch)return <ModalDialog className="qps-task-drawer" aria-label="任务详情" onDismiss={onClose} dismissOnBackdrop>
     <header className="qps-task-drawer-head"><DialogCloseButton label="关闭任务面板" onClick={onClose}/></header>
-    <div className="qps-task-drawer-body">{management || <p role="status">{checked?'原任务已不可用。':'正在读取任务…'}</p>}</div>
+    <div className="qps-task-drawer-body">{management || (checked ? <p role="status">原任务已不可用。</p> : <LoadingState>正在读取任务</LoadingState>)}</div>
   </ModalDialog>;
   return <ProjectSpaceTaskDrawer key={JSON.stringify(scope)} snapshot={project} branch={branch} onClose={onClose}
     notes={!branch.item?taskNotes(library.notes,project.project.id,branch.task):[]}

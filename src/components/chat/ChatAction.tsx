@@ -1,4 +1,5 @@
 import {useEffect,useState} from 'react';
+import {LoadingState} from '../ui/LoadingState';
 import {isSection,toolLabels,type Citation,type Target,type Tool,type ToolCall} from '../../data/chat/catalog';
 import {noteTools,projectTools} from '../../data/chat/commands';
 import {scheduleDraft,todayIn,localZone} from '../../data/chat/query';
@@ -95,7 +96,7 @@ export function ChatAction({request,close,change,saved,go,navigate,projects,loca
     return ()=>{alive=false};
   },[api,needAll]);
   if(isSection(tool))return <SettingsDialog initialSection={tool} onClose={close}/>;
-  if(needAll&&!data)return <Choice title={toolLabels[tool]} close={close} items={[]} pick={()=>{}} empty={error||'正在读取…'}/>;
+  if(needAll&&!data)return <Choice title={toolLabels[tool]} close={close} items={[]} pick={()=>{}} empty={error||<LoadingState size="inline">正在读取工作记录</LoadingState>}/>;
   const list=data?.projects??projects;
   const project=list.find(s=>s.project.id===call.projectId);
   if(projectRequired&&!project)return <Choice title={toolLabels[tool]+' · 选择项目'} close={close} empty="请先创建一个项目。"

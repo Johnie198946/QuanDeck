@@ -1,3 +1,4 @@
+import { LoadingState } from '../ui/LoadingState';
 import { useEffect, useId, useRef, useState } from 'react';
 import { usePreviewZoom } from '../ui/PreviewZoom';
 import { createPortal } from 'react-dom';
@@ -35,9 +36,10 @@ export function PhotoDialog({ url, alt, caption, source, onClose }: { url: strin
   return createPortal(<dialog ref={dialog} className="qd-visual-lightbox" aria-labelledby={titleId} onCancel={event => { event.preventDefault(); onClose(); }}>
     <header><h2 id={titleId}>{alt}</h2>{controls}<button data-qd-dismiss type="button" aria-label="关闭图片" onClick={onClose}><Icon name="close" size={18} /></button></header>
     <div className="qd-photo-scroll" tabIndex={0} role="region" aria-label="图片预览">
+      {!ratio && !failed && <LoadingState>正在读取图片</LoadingState>}
       {failed ? <p role="status">图片未能载入。<button type="button" onClick={()=>setFailed(false)}>重新加载图片</button></p> : <img src={url} alt={alt} referrerPolicy="no-referrer" onError={()=>setFailed(true)}
         onLoad={({currentTarget}) => setRatio(currentTarget.naturalWidth / currentTarget.naturalHeight)}
-        style={{width:scale*100+'%',maxWidth:ratio ? `calc((100dvh - 150px) * ${scale * ratio})` : undefined}} />}
+        style={{display:ratio ? undefined : 'none',width:scale*100+'%',maxWidth:ratio ? `calc((100dvh - 150px) * ${scale * ratio})` : undefined}} />}
     </div>
     {(caption || source) && <p>{caption} {source && <a href={source} target="_blank" rel="noreferrer">查看图片来源 ↗</a>}</p>}</dialog>, document.body);
 }
@@ -70,6 +72,6 @@ export function DiscussionPhoto({ image, blockId, optionId, binding, sourceUrl }
     return () => { active = false; if (objectUrl) URL.revokeObjectURL(objectUrl); };
   }, [image.url, image.attachmentId, binding?.projectId, binding?.planId, binding?.conclusionId, blockId, optionId, attempt]);
   if (error) return <div className="qd-visual-media-error" role="status"><span>{error}</span><button type="button" onClick={() => setAttempt(value => value + 1)}>重试读取图片</button></div>;
-  if (!image.url && !localUrl) return <p className="qd-visual-feedback-reason" role="status">正在读取图片…</p>;
+  if (!image.url && !localUrl) return <LoadingState size="inline">正在读取图片</LoadingState>;
   return <VisualPhoto url={image.url} localUrl={localUrl || undefined} alt={image.alt} caption={image.caption} sourceUrl={sourceUrl} />;
 }

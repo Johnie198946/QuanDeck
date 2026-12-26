@@ -20,6 +20,7 @@ test('task page previews isolate each destination and surface load failures', as
     isFocused(){return this.focused ?? true;}
     getSize(){return [1100,800];}
     focus(){this.focused=true;}
+    show(){this.visible=true;}
     setTitle(){}
     async loadURL(url){
       this.webContents.getURL=()=>url;
@@ -41,6 +42,9 @@ test('task page previews isolate each destination and surface load failures', as
   }
   await open(parent,'https://example.org/one');
   const first=windows[0], wc=first.webContents, policy=first.options.webPreferences;
+  assert.equal(first.options.show,false);
+  first.emit('ready-to-show');
+  assert.ok(first.visible);
   assert.ok(policy.sandbox && policy.contextIsolation);assert.equal(policy.nodeIntegration,false);
   assert.equal(policy.preload,undefined);assert.ok(!policy.partition.startsWith('persist:'));
   assert.equal(wc.windows().action,'deny');assert.equal(wc.session.check(),false);assert.equal(wc.session.device(),false);

@@ -1,4 +1,5 @@
 import { useEffect, useId, useRef, useState } from 'react';
+import { LoadingState } from '../ui/LoadingState';
 import type { ConnectionInput, DshModelInspection, DshModelSource } from '../../integration/contracts';
 import { gateway } from '../../integration/gateway';
 import { diagnoseConnection } from '../../integration/connectionDiagnostics';
@@ -76,7 +77,7 @@ export function DshModelReuse({ input, disabled = false, saved = false, prepare,
     {open && <div id={`${id}-body`} className="qd-dsh-reuse-body">
       <p>读取 DSH 已有模型，不需要填写密钥。选择用于 QuanDeck 的应用配置，保留源工具设置。</p>
       {!inspection && !action && !error && <button type="button" className="qd-text-btn" disabled={disabled} onClick={() => void inspect()}>读取当前模型配置</button>}
-      {action === 'inspect' && <p role="status">正在查找可复用的模型…</p>}
+      {action === 'inspect' && <LoadingState size="inline">正在查找可复用的模型</LoadingState>}
       {inspection && <>
         <p className="qd-dsh-sdk-status">{inspection.sdk.status === 'configured' ? <>当前 SDK：<strong>{inspection.sdk.model || '已有默认模型'}</strong>{inspection.sdk.provider && <span> · {inspection.sdk.provider}</span>}</> : <>尚不能确认 SDK 模型路由。{inspection.sdk.model && <strong>{inspection.sdk.model}</strong>}{inspection.sdk.provider && <span> · {inspection.sdk.provider}</span>}</>}</p>
         {inspection.candidates.length > 0 ? <fieldset className="qd-dsh-source-list"><legend>选择已有配置</legend>{inspection.candidates.map(candidate => {

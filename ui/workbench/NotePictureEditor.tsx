@@ -1,3 +1,4 @@
+import { LoadingState } from '../../src/components/ui/LoadingState';
 import {useCallback,useEffect,useRef,useState,type ReactNode} from 'react';
 import {createPortal} from 'react-dom';
 import {Icon} from '../../src/components/ui/Icon';
@@ -91,7 +92,7 @@ export function NotePictureEditor({noteId,file,current,groups,onClose}:{noteId:s
           const point=layer??pin;if(!point)return;
           const delta:Record<string,[number,number]>={ArrowLeft:[-.01,0],ArrowRight:[.01,0],ArrowUp:[0,-.01],ArrowDown:[0,.01]};
           if(delta[e.key]){e.preventDefault();const [dx,dy]=delta[e.key];change(point.id,{x:normalized(point.x+dx),y:normalized(point.y+dy)});}
-        }}/> : <p role="status">{imageError||'正在读取图片…'}</p>}</div>
+        }}/> : imageError ? <p role="alert">{imageError}</p> : <LoadingState>正在读取图片</LoadingState>}</div>
       {mode==='pin'&&<p className="qpg-tip">点击图上的位置添加标记。</p>}
     </div><div className="qpg-inspector"><label>图题 <small>{Array.from(draft.title).length}/20</small><input aria-label="图题" value={draft.title} onChange={e=>setDraft({...draft,title:Array.from(e.target.value).slice(0,20).join('')})}/></label>
       <div className="qpg-segments" role="group" aria-label="图题位置">{(['inside','outside'] as const).map(pos=><button key={pos} aria-pressed={draft.titlePosition===pos} onClick={()=>setDraft({...draft,titlePosition:pos})}>{pos==='inside'?'图内标题':'图外标题'}</button>)}</div>

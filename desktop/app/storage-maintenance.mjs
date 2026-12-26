@@ -333,6 +333,20 @@ export function recoverWorkspaceMaintenance(directory, keys) {
   scrubBackups(control,erased,keys);
   if(erased.some(record=>record.managedRoots?.length))atomic(control.erasures,{schema:1,projects:erased.map(({managedRoots,...record})=>record)});
 }
+// Read the key identifier from the manifest. SQLite should only open a
+// verified private copy, never the selected external database directly.
+export function readBackupManifest(source) {
+  const index = path.join(source,'manifest.json');
+  if (!lstatSync(source,{throwIfNoEntry:false})?.isDirectory()) throw Error('备份清单无效，请选择含 manifest.json 的 QuanDeck 备份目录。');
+  const info = lstatSync(index,{throwIfNoEntry:false});
+  if (!info?.isFile() || info.size > 64 * 1024 * 1024) throw Error('备份清单无效，请选择含 manifest.json 的 QuanDeck 备份目录。');
+  let manifest;
+  try { manifest = readJSON(index,null); }
+  catch { throw Error('备份清单无法读取，请检查文件和读取权限。'); }
+  if (manifest?.schema !== 1 || !Array.isArray(manifest.files) || !manifest.files.some(x => x?.path === 'workspace.sqlite')) throw Error('备份清单无效');
+  return manifest;
+}
+
 export function createStorageMaintenance(directory, db, getLibrary, collectFacts, keys) {
   const control = controlFiles(directory), previews = new Map();
   const erasedIds = () => new Set(readJSON(control.erasures, { schema: 1, projects: [] }).projects.map(x => x.projectId));
@@ -399,13 +413,9 @@ export function createStorageMaintenance(directory, db, getLibrary, collectFacts
       };
       checkSlot();
       source = path.resolve(source);
-      const index = path.join(source, 'manifest.json');
-      // A mistaken selection (e.g. Home) must not walk the user's entire tree.
-      if (!lstatSync(source, {throwIfNoEntry:false})?.isDirectory() || !lstatSync(index, {throwIfNoEntry:false})?.isFile()) throw Error('备份清单无效，请选择含 manifest.json 的 QuanDeck 备份目录。');
-      let manifest;
-      try { manifest = readJSON(index, null); }
-      catch { throw Error('备份清单无法读取，请检查文件和读取权限。'); }
-      if (manifest?.schema !== 1 || !Array.isArray(manifest.files) || !manifest.files.some(x => x?.path === 'workspace.sqlite')) throw Error('备份清单无效');
+      const manifest = readBackupManifest(source);
+      try { checkManifest(manifest,keys?.get(manifest.keyId)); }
+      catch { throw Error('备份完整性检查失败：密钥不匹配或清单已更改。'); }
       assertRealTree(source);
       const stage = directory + '.restore-' + randomUUID();
       try {

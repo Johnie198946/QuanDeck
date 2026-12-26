@@ -25,7 +25,7 @@ export function Review({title,children,close,confirm='确认保存',run}:{
 
 export function Choice({title,items,pick,close,empty,create}:{title:string;
   items:{id:string;title:string;detail?:string}[];pick:(id:string)=>void;close:()=>void;
-  empty:string;create?:{label:string;run:()=>void};
+  empty:ReactNode;create?:{label:string;run:()=>void};
 }){
   const [choice,choose]=useState('');
   return <ConfirmDialog title={title} text={items.length?'':empty} onClose={close} confirmLabel="继续"

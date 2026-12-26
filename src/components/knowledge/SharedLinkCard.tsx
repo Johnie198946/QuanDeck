@@ -1,6 +1,7 @@
 import {useEffect,useRef,useState} from 'react';
 import {desktopHost} from '../../integration/desktop';
 import {Icon} from '../ui/Icon';
+import {LoadingState} from '../ui/LoadingState';
 import {hasSharePreview,platformOf,readShare,watchShare,type LinkPreview} from './sharedLinks';
 import './shared-links.css';
 
@@ -13,6 +14,7 @@ export function SharedLinkCard({href,label,select,analyze,compact=false}:{
   const [info,setInfo]=useState<LinkPreview>();
   const [failed,fail]=useState(false);
   const [waiting,busy]=useState(false);
+  const [opening,setOpening]=useState(false);
   const [issue,showIssue]=useState('');
   const [selected,mark]=useState(false);
   useEffect(()=>{
@@ -47,18 +49,19 @@ export function SharedLinkCard({href,label,select,analyze,compact=false}:{
     onClick={event=>event.stopPropagation()}>
     <button type="button" className="qn-share-page" aria-label={'预览原文 '+title} title={[description,href].filter(Boolean).join('\n')}
       onClick={async()=>{
-        const host=desktopHost();showIssue('');
+        if(opening)return;
+        const host=desktopHost();showIssue('');setOpening(true);
         try{
           if(host?.openTaskWebPreview)await host.openTaskWebPreview(href,true);
           else window.open(href,'_blank','noopener,noreferrer');
-        }catch{showIssue('暂时打不开原文。');}
+        }catch{showIssue('暂时打不开原文。');}finally{setOpening(false);}
       }}>
       {image
         ? <img src={image} alt="分享封面" onError={()=>fail(true)}/>
         : <span className="qn-share-cover" data-site={platform}><Icon name="link" size={24}/></span>}
       <span className="qn-share-text">
         <strong>{title}</strong>
-        <span><Icon name="link" size={14}/><span>{source}</span></span>
+        {opening?<LoadingState size="inline">正在打开原文</LoadingState>:<span><Icon name="link" size={14}/><span>{source}</span></span>}
       </span>
     </button>
     <button type="button" className="qn-share-copy" title="复制链接" aria-label="复制链接" onClick={async()=>{

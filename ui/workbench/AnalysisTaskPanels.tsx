@@ -1,3 +1,4 @@
+import { LoadingState } from '../../src/components/ui/LoadingState';
 import { noteTaskIntake } from '../../src/data/noteTaskIntake';
 import { useKnowledgeLibrary } from '../../src/components/knowledge/useKnowledgeLibrary';
 import { desktopHost } from '../../src/integration/desktop';
@@ -79,9 +80,7 @@ export function AnalysisTaskPanels({snapshot,task,row,run,runs,meter,result,item
       <button type="button" role="tab" key={label} id={id+'-tab-'+index} aria-selected={tab===index} tabIndex={tab===index?0:-1}
         aria-controls={id+'-panel-'+index} onClick={event=>selectTab(index,event.currentTarget)} onKeyDown={event=>navigate(event,index)}>{label}</button>)}</div>
     {tabs.map((label,index)=><div key={label} role="tabpanel" id={id+'-panel-'+index} aria-labelledby={id+'-tab-'+index}
-      tabIndex={0} hidden={tab!==index} className="qat-tab-panel">{tab===index && (preparing ? intake?.status==='failed' ? intakeStatus : <section className="qat-intake qat-intake-loading" role="status" aria-busy="true">
-      <span className="qpc-working-dot" aria-hidden="true"/>正在分析笔记任务<span aria-hidden="true" className="qat-intake-skeleton"/>
-    </section> : index===0 ? <>
+      tabIndex={0} hidden={tab!==index} className="qat-tab-panel">{tab===index && (preparing ? intake?.status==='failed' ? intakeStatus : <LoadingState>正在分析笔记任务</LoadingState> : index===0 ? <>
       {!item&&task.noteIntakeRequested&&intake?.status!=='ready'&&intakeStatus}
       <TaskBriefCards snapshot={snapshot} task={task} item={item} row={row} run={run} runs={runs}/>
       {related}

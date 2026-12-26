@@ -140,7 +140,7 @@ function openExternal(value) {
 function broadcast(name, value) { for (const w of windows) if (!w.isDestroyed()) w.webContents.send(name, value); }
 function prepareWindow(options) {
   if (quitting) throw new Error('应用正在退出');
-  const w = new BrowserWindow({ backgroundColor: '#ffffff', show: false, ...options,
+  const w = new BrowserWindow({ backgroundColor: '#040b1b', show: false, ...options,
     webPreferences: { ...(smokeTest && { disableHtmlFullscreenWindowResize: true }), preload: path.join(directory, 'preload.cjs'), contextIsolation: true, nodeIntegration: false, sandbox: true } });
   windows.add(w); w.on('closed', () => windows.delete(w));
   if (!smokeTest) w.on('focus', scanActiveSources);

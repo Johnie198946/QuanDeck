@@ -1,0 +1,80 @@
+.qd-load-state {
+  --signal: var(--qs-blue, #0969c7);
+  display: flex;
+  flex-direction: column;
+  flex: 1 1 auto;
+  align-items: center;
+  justify-content: center;
+  min-height: min(22dvh, 156px);
+  padding: 14px;
+  gap: 3px;
+  color: var(--qd-muted, #58677a);
+  font: 450 13px/1.6 var(--font-sans);
+  text-align: center;
+}
+
+.qd-load-state[data-size="page"] {
+  min-height: min(86dvh, 940px);
+  padding-bottom: 3dvh;
+  overflow: clip;
+  font-size: 14px;
+  letter-spacing: .04em;
+}
+
+.qd-load-orbit {
+  --qd-brand: var(--signal);
+  display: grid;
+  place-items: center;
+  width: 74px;
+  aspect-ratio: 1;
+  position: relative;
+  background: radial-gradient(closest-side, #fff 20%, #e1f1ff 58%, transparent);
+}
+
+.qd-load-orbit::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(120deg, var(--signal), #395af1, #03adf3);
+  mask: center / contain no-repeat url('../../assets/launch/corona.webp');
+  mask-mode: luminance;
+}
+
+.qd-load-orbit .qd-mark { width: 20%; height: auto; }
+[data-size="page"] > .qd-load-orbit { width: clamp(96px, 16vmin, 144px); }
+
+/* Only a full page has room for the light version of the launch artwork. */
+[data-size="page"] > .qd-load-orbit::after {
+  content: "";
+  position: absolute;
+  pointer-events: none;
+  width: min(78vw, 870px);
+  height: 178%;
+  background: linear-gradient(100deg, #4157ee, var(--signal), #07a6c7);
+  mask-image: url('../../assets/launch/currents.webp'),
+    linear-gradient(90deg, transparent, black 25%, transparent 49%, transparent 51%, black 75%, transparent);
+  mask-size: 100% 100%;
+  mask-mode: luminance, alpha;
+  mask-composite: intersect;
+}
+
+.qd-load-state[data-size="inline"] {
+  display: inline-flex;
+  flex: 0 1 auto;
+  flex-direction: row;
+  min-height: 0;
+  padding: 0;
+  gap: 7px;
+  vertical-align: middle;
+  font: inherit;
+  color: inherit;
+  text-align: inherit;
+}
+.qd-load-state .qd-loading-dots { color: var(--signal); margin: 0; }
+
+@media (prefers-reduced-motion: no-preference) {
+  html:not([data-motion="reduced"]) .qd-load-orbit::before {
+    animation: qd-load-turn 5s cubic-bezier(.2,.42,.48,.9) 2;
+  }
+}
+@keyframes qd-load-turn { to { transform: rotate(1turn); } }

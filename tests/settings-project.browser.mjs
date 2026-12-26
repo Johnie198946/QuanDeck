@@ -59,7 +59,8 @@ try {
   const {target,editable,projectId}=await seed();
   await open('数据管理');
   await disclosure('当前项目');
-  await shown('更新本机交接文件');
+  await shown('导出交接文件');
+  await shown('在项目文件夹生成可直接阅读的明文副本。');
   await click('查看记忆');
   await top.getByLabel('切换记忆项目').waitFor();
   for(const item of ['协作黑板','方向与规范','复盘经验','任务台账']) {
@@ -72,7 +73,7 @@ try {
   await dialog.waitFor();
   assert(await button('查看记忆',panel).evaluate(e=>document.activeElement===e));
   await click('导出');
-  await shown('项目记忆已导出');
+  await shown('已导出当前版本，请妥善保管副本。');
   assert.equal(await page.evaluate(()=>window.exported),projectId);
   await click('导出修订文件');
   await shown('已保存到');

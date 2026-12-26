@@ -4,7 +4,7 @@ import {open} from 'node:fs/promises';
 import path from 'node:path';
 import {createLocalStore} from './local-store.mjs';
 import {workspaceKeyId,protectDatabase,openWorkspace,verifyDatabase} from './workspace-database.mjs';
-import {fingerprintFile,recoverWorkspaceMaintenance} from './storage-maintenance.mjs';
+import {fingerprintFile,recoverWorkspaceMaintenance,readBackupManifest} from './storage-maintenance.mjs';
 import {keyId,subkey,seal,unseal} from './secure-envelope.mjs';
 import {protectAttachment,inspectProtected} from './protected-attachments.mjs';
 
@@ -236,7 +236,11 @@ export async function openProtectedStore(directory,devices,{afterReplace}={}) {
   const master = keys.get(id);
   if (!master || !store.projectionKey) {store.close();throw invalid();}
   async function stageRestore(source) {
-    if (lstatSync(path.join(source,'manifest.json'),{throwIfNoEntry:false})?.isFile()) await loadFor(source);
+    const {keyId:ref}=readBackupManifest(source);
+    if (ref !== undefined) {
+      if (typeof ref !== 'string' || !/^[0-9a-f]{32}$/.test(ref)) throw Error('备份清单无效');
+      await unlock(ref);
+    }
     return store.stageRestore(source);
   }
   return {

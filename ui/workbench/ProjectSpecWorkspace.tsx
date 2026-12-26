@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { LoadingState } from '../../src/components/ui/LoadingState';
 import { Icon } from '../../src/components/ui/Icon';
 import { SpecLineagePanel } from '../../src/components/results/SpecLineagePanel';
 import type { KnowledgeLibrary, KnowledgeNote } from '../../src/data/knowledgeNotes';
@@ -71,6 +72,7 @@ export function ProjectSpecWorkspace({ snapshot, renderEditor }: Props) {
           <span><Icon name="list-bullets" size={17}/><strong>{note.title || '未命名规范'}</strong></span>
           <time dateTime={note.updatedAt}>{date.format(new Date(note.updatedAt))}</time>
         </button>)}
+        {!ready && !loadError && <LoadingState>正在读取规范文档</LoadingState>}
         {ready && !loadError && !rows.length && <p role="status">{needle ? '没有匹配的规范文档' : '暂无规范文档'}</p>}
       </div>
       <button type="button" className="qr-spec-drop" disabled={busy || !ready || !!loadError} data-over={over || undefined}

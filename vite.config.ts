@@ -1,5 +1,8 @@
 import { defineConfig, type HtmlTagDescriptor, type Plugin } from "vite";
 import react from "@vitejs/plugin-react";
+import { createElement } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
+import { LaunchScreen } from "./src/components/ui/LaunchScreen";
 import { localPdfAssets } from "./scripts/pdf-assets";
 import tailwindcss from "@tailwindcss/vite";
 import fs from "node:fs";
@@ -23,6 +26,12 @@ export default defineConfig(({ mode }) => {
     },
     plugins: [
       react(),
+      {
+        name: "quandeck-launch",
+        transformIndexHtml(html) {
+          return html.replace("<!-- quandeck:launch -->", () => renderToStaticMarkup(createElement(LaunchScreen)));
+        },
+      },
       localPdfAssets(),
       tailwindcss(),
       figmaSiteConfiguration(siteConfiguration),

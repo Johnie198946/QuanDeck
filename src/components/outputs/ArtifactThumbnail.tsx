@@ -1,3 +1,4 @@
+import { LoadingState } from '../ui/LoadingState';
 import { projectFilePath } from '../../data/projectFilePath';
 import { createContext, useEffect, useRef, useState } from 'react';
 import type { CollaborationArtifact } from '../../data/collaboration';
@@ -58,9 +59,11 @@ export function StoredPicture({ projectId, outputId, file, publishedAttachment, 
     return () => { active = false; if (url) URL.revokeObjectURL(url); };
   }, [key, visible, file.name, file.size]);
   const current = source?.key === key ? source : undefined;
+  const placeholder = current?.error ? <span role="status">{current.error}</span>
+    : visible && <LoadingState size="inline">正在载入成果图</LoadingState>;
   if(thumbnailOnly)return <span className="qd-output-cover" ref={ref}>{current?.url
-    ? <img src={current.url} alt={alt ?? file.name}/> : <span role="status">{current?.error || '正在载入成果图…'}</span>}</span>;
+    ? <img src={current.url} alt={alt ?? file.name}/> : placeholder}</span>;
   return <aside className={inline ? "qd-artifact-thumbnail is-inline" : "qd-artifact-thumbnail"} aria-label="成果图片" ref={ref}>
-    {current?.url ? <VisualPhoto localUrl={current.url} alt={alt || file.name} /> : <span role="status">{current?.error || '正在载入成果图…'}</span>}
+    {current?.url ? <VisualPhoto localUrl={current.url} alt={alt || file.name} /> : placeholder}
   </aside>;
 }

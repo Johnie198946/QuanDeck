@@ -1,3 +1,4 @@
+import { LoadingState } from '../../../src/components/ui/LoadingState';
 import {useRef,useState} from 'react';
 import {createPortal} from 'react-dom';
 import {useWorkdeck} from '../../../src/state/WorkdeckContext';
@@ -65,7 +66,7 @@ export function ProductionPreview({note,html,markdown,ready,status,close,review}
         <span role="status">{md?'选中文字可批注':status+' · 选中文字可批注'}</span>
         <DialogCloseButton label="返回工作笔记" disabled={busy} onClick={close}/></header>
       <div className="qdw-proof-content">
-        {ready?<HtmlPreview html={preview} artifactId={proof.id} name={copy.title}/>:<p role="status">正在准备成品…</p>}
+        {ready?<HtmlPreview html={preview} artifactId={proof.id} name={copy.title}/>:<LoadingState>正在准备成品</LoadingState>}
       </div>
       <footer>
         {error&&<p role="alert">{error}</p>}

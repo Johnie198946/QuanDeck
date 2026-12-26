@@ -143,16 +143,6 @@
 .qd-app.is-dragging {
   cursor: grabbing;
 }
-.qd-loading {
-  height: 100dvh;
-  display: grid;
-  place-content: center;
-  justify-items: center;
-  gap: 16px;
-  color: var(--qd-muted);
-  font-size: var(--qd-fs-aux);
-}
-
 .qd-topbar {
   height: 64px;
   flex: none;

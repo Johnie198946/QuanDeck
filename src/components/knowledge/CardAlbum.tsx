@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { desktopHost } from '../../integration/desktop';
 import type { CardMedia, CardPicture } from '../../data/agentCard';
 import { Icon } from '../ui/Icon';
+import { LoadingDots } from '../ui/LoadingDots';
 
 export function Thumb({photo}:{photo:CardPicture}){
  const [data,show]=useState<string>();
@@ -16,7 +17,7 @@ export function Thumb({photo}:{photo:CardPicture}){
    return ()=>{live=false};
  },[photo.url,photo.display]);
  if(failed)return <span className="qac-album-failure">照片暂不可用</span>;
- return data?<img src={data} alt={photo.subject+(photo.caption&&photo.caption!==photo.subject?' · '+photo.caption:'')} referrerPolicy="no-referrer" onError={()=>fail(true)}/>:<span className="qac-album-loading" aria-label="正在读取照片"/>;
+ return data?<img src={data} alt={photo.subject+(photo.caption&&photo.caption!==photo.subject?' · '+photo.caption:'')} referrerPolicy="no-referrer" onError={()=>fail(true)}/>:<span role="status" aria-label="正在读取照片"><LoadingDots/></span>;
 }
 
 export function CardAlbum({media}:{media:CardMedia}){

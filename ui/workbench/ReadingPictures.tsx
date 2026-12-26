@@ -4,6 +4,7 @@ import { KNOWLEDGE_FILES, type KnowledgeNote } from '../../src/data/knowledgeNot
 import type { OutputAttachment } from '../../src/data/types';
 import { acquireNotePicture, isPreviewableNotePicture } from '../../src/components/knowledge/NoteThumbnail';
 import { Icon } from '../../src/components/ui/Icon';
+import { LoadingDots } from '../../src/components/ui/LoadingDots';
 import {defaultPictureInfo,type PictureInfo} from '../../src/data/notePictureGallery';
 import {pictureAnalysisForFile} from '../../src/data/pictureAI';
 import {NotePictureEditor,PictureCanvas} from './NotePictureEditor';
@@ -64,7 +65,9 @@ function Tile({ picture,noteId,info,selected,choose,navigate,onShape }: {
     aria-pressed={selected} onClick={choose} onKeyDown={navigate}>
     <span className="qr-picture-frame">{url&&!failed?<><img src={url} alt={title} draggable={false} loading={selected?'eager':'lazy'}
       style={{display:paints&&img?'none':undefined}} onLoad={e=>{const image=e.currentTarget;setImg(image);onShape?.(image.naturalHeight>image.naturalWidth);}} onError={()=>setFailed(true)}/>
-      {paints&&img&&<PictureCanvas img={img} info={info}/>}</>:<span className="qr-picture-fallback"><Icon name="picture" size={18}/>{failed?'无法读取图片':'正在读取…'}</span>}</span>
+      {paints&&img&&<PictureCanvas img={img} info={info}/>}</>:<span className="qr-picture-fallback">
+        {failed ? <><Icon name="picture" size={18}/>无法读取图片</> : (near || selected) && <span role="status" aria-label="正在读取图片"><LoadingDots/></span>}
+      </span>}</span>
     {info?.titlePosition!=='inside'&&<span className="qpg-tile-title">{title}</span>}
   </button>;
 }
