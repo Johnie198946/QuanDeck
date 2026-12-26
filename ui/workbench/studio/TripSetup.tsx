@@ -1,6 +1,5 @@
-import {useEffect,useLayoutEffect,useRef,useState} from 'react';
+import {useLayoutEffect,useRef,useState} from 'react';
 import {chooseTripProject,tripProjectName} from '../../../src/data/tripProject';
-import {prepareTravelIdeas} from '../../../src/data/studioStore';
 import {DialogCloseButton,ModalDialog} from '../../../src/components/ui/ModalDialog';
 import {Icon} from '../../../src/components/ui/Icon';
 import {checkedBrief,period,suggestBrief,tripDateChange,type TripBrief} from '../../../src/data/tripBrief';
@@ -29,7 +28,6 @@ type Field=typeof details[number][0];
 const firstMissing=(draft:TripBrief)=>details.find(([field])=>!draft[field])?.[0];
 
 export function TripSetup({initial,editing,close,save,saveOnly,context,seed,membership,noteId,back,resume,sourceTitle,inheritedRefs}:Props){
-  useEffect(()=>{if(!editing&&!saveOnly)prepareTravelIdeas()},[editing,saveOnly]);
   const {api,projectSnapshots,refreshProjects}=useWorkdeck();
   const [draft,set]=useState(resume?.fields||initial),[idea,describe]=useState(resume?.idea??seed);
   const [include,reference]=useState(resume?.include??false);

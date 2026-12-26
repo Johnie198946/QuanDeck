@@ -89,7 +89,7 @@ export function placePreview(event:StudioProgress,turn:StudioTurn,noteId:string,
   const result=event.preview;
   const draft=turn.mode==='plan'&&result?.planning;
   const details=coverList(result)&&event.stage==='photos'&&event.details;
-  const ready=coverList(result)?event.stage==='checking'||details:
+  const ready=coverList(result)||turn.dialogue?event.stage==='checking'||details:
     ['explore','consult','plan'].includes(turn.mode)&&['photos','supplement'].includes(event.stage);
   if(!result||!ready&&!draft||
     result.noteId!==noteId||result.requestId!==turn.id||result.mode!==turn.mode||result.revision!==revision||
@@ -97,6 +97,12 @@ export function placePreview(event:StudioProgress,turn:StudioTurn,noteId:string,
   if(draft&&(!Number.isInteger(draft.total)||draft.total<1||draft.total>60||!result.shape.days.length||
     result.shape.days.length>draft.total||result.shape.days.some(d=>!d.events.length)))return;
   const {shape}=result;
+  // A catalog preview is a complete public receipt for the available cities.
+  // Do not discard its photos while the same turn supplies missing places.
+  if(turn.dialogue){
+    if(!result.catalog?.reused&&!result.stats.length)return;
+    return {...result,raw:''};
+  }
   const profiles=shape.profiles.map(({candidates:_,...p})=>({...p,photos:event.stage==='supplement'?p.photos:
     details&&result.ground?p.photos.filter(photo=>publicImageLink(photo.url)&&publicImageLink(photo.page)):[]}));
   if(turn.mode==='ideas'){
@@ -118,6 +124,9 @@ export function placePreview(event:StudioProgress,turn:StudioTurn,noteId:string,
 export function canFinishInBackground(turn:StudioTurn|undefined){
   if(!turn||turn.work||turn.reference||turn.error||turn.result)return false;
   const draft=turn.candidates;
+  // A partial cache hit is displayed while the provider is still speaking.
+  // Only the provider's completed receipt can release this input.
+  if(turn.dialogue&&!draft?.stats.length)return false;
   if(turn.mode==='plan')return draft?.mode==='plan'&&draft.requestId===turn.id&&!!draft.planning&&
     draft.shape.days.length===draft.planning.total;
   return !!draft&&draft.requestId===turn.id&&draft.mode===turn.mode&&

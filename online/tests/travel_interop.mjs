@@ -41,6 +41,17 @@ const quoted='Walk around the brick towers in the courtyard';
 const details=i=>({id:'p'+(i+1),name:places[i][0],region:places[i][2],title:places[i][4],url:page(i),
   quote:quoted,play:'沿庭院绕行，观察砖塔。',highlight:'塔身保留了高棉式的层叠雕饰。',fee:'普通成人 60 THB',hours:'08:00–17:00',
   photo:[photo(i).url,places[i][4]],tips:'只留在本次回复的提示'});
+function dialogueCards(area,rows,info){
+  return {area,answer:'仅供本次笔记的答复',
+    places:rows.map(([name,,region,kind,local],i)=>['p'+(i+1),name,region,kind,info[i].play,'s'+i,local]),
+    sources:info.map(({url,name},i)=>['s'+i,name,url]),
+    profiles:info.map(({id,play,highlight,quote,fee,hours,url},i)=>({
+      id,play,highlight,quote,fee,hours,reason:rows[i][5],photos:[[url+'.jpg',url,'私人图注','私人署名']],
+    }))};
+}
+const publicArticle=(row,info)=>({page:info.url,html:'<title>'+row[0]+' '+row[4]+'</title><article>'+
+  [info.quote,info.play,info.highlight,info.fee,info.hours].join(' · ')+
+  '<img alt="'+row[0]+'" src="'+info.url+'.jpg"></article>'});
 const calls=[];
 async function ask(client,question,{mode='ideas',interpret,skipAgent=false,withAgent=true,rendered}={}){
   const {noteId=randomUUID(),requestId=randomUUID()}=rendered?.input||{};
@@ -64,13 +75,15 @@ async function ask(client,question,{mode='ideas',interpret,skipAgent=false,withA
       else assert.ok(req.prompt.includes(question));
       return {projectId:req.projectId,requestId:req.requestId,connectionId:connection.connectionId,tool:'codex',
         contextPolicy:'new-agent-session',toolPolicy:'agent-defaults',sourceSessionId:'synthetic-session',
-        output:{answer:JSON.stringify(lookup?{profiles:places.map((_,i)=>details(i))}:
+        output:{answer:JSON.stringify(input.dialogue?dialogueCards('泰国',places,places.map((_,i)=>details(i))):lookup?{profiles:places.map((_,i)=>details(i))}:
           {picks:places,area:'泰国',answer:'只留在本次回复的原文'})}};
     },
     page:async url=>{
       const i=places.findIndex((_,i)=>page(i)===url);
+      if(input.dialogue)return publicArticle(places[i],details(i));
       return {page:url,html:'<title>'+places[i][4]+'</title><article>'+quoted+' · 60 THB 08:00–17:00</article>'};
     },
+    probe:async links=>links.map(()=>true),
     evidence:async()=>({media:[],rail:[],windows:[],holidays:[],points:[]}),
     photos:async()=>places.map((_,i)=>({id:'p'+(i+1),photos:[photo(i)]})),
     locate:async()=>[],
@@ -93,6 +106,12 @@ async function holiday(first,second){
     const more=!!input.expandIdeas;
     if(more)assert.equal(input.expandIdeas.seen.length,3);
     const rows=more?venues.slice(3):venues.slice(0,3);
+    assert.equal(input.dialogue,true);
+    const info=rows.map(([name,,region,,title],i)=>({
+      id:'p'+(i+1),name,region,title,quote:quoted,url:page(venues.indexOf(rows[i])),
+      play:'沿着庭院步行观景',highlight:'冬季庭园保留独特雪景',hours:'08:00–17:00',
+      fee:i===1?'成人 800 JPY':'',
+    }));
     const readOnly=index&&!more;
     const connection=readOnly?undefined:{tool:'codex',connectionId:'synthetic'};
     return composeStudio(input,{trip:true,signal:new AbortController().signal,current:()=>true,connection,
@@ -101,17 +120,17 @@ async function holiday(first,second){
         assert.ok(!readOnly,'the second person receives the three recent cards with no agent');
         const channel=req.noteThread.channel;
         calls.push(channel);
-        if(channel==='idea-sources')assert.doesNotMatch(req.prompt,/私人|想去日本/);
-        const answer=channel==='idea-sources'?{profiles:rows.map(([name,,region,,title],i)=>({
-          id:'p'+(i+1),name,region,title,quote:quoted,url:page(venues.indexOf(rows[i])),
-          play:'沿着庭院步行观景',highlight:'冬季庭园保留独特雪景',hours:'08:00–17:00',
-          fee:i===1?'成人 800 JPY':'',
-        }))}:{area:'日本',answer:'仅供本次笔记的答复',picks:rows};
+        assert.equal(channel,'travel-dialogue');
+        const answer=dialogueCards('日本',rows,info);
         return {projectId:req.projectId,requestId:req.requestId,connectionId:connection.connectionId,tool:'codex',
           contextPolicy:'new-agent-session',toolPolicy:'agent-defaults',sourceSessionId:'synthetic-session',
           output:{answer:JSON.stringify(answer)}};
       },
-      page:async url=>({page:url,html:'<title>'+venues.find((_,i)=>page(i)===url)[4]+'</title><article>'+quoted+' · 800 円 08:00–17:00</article>'}),
+      page:async url=>{
+        const i=info.findIndex(v=>v.url===url);
+        return publicArticle(rows[i],info[i]);
+      },
+      probe:async links=>links.map(()=>true),
       evidence:async()=>({media:[],points:[]}),locate:async()=>[],
       photos:async shape=>shape.places.map(([id,name])=>({id,photos:[photo(venues.findIndex(v=>v[0]===name),name)]})),
     });
@@ -122,7 +141,7 @@ async function holiday(first,second){
   const created=logs[1].body.items,added=logs.at(-1).body.items;
   assert.equal(created.length,3);
   assert.deepEqual(added.map(v=>v.name),['绿野塔']);
-  assert.equal(calls.filter(c=>c==='idea-sources').length,2);
+  assert.deepEqual(calls,['travel-dialogue','travel-dialogue']);
   const signal=new AbortController().signal;
   const a=first.travelCatalog(),b=second.travelCatalog();
   assert.equal((await b.publish(added,signal)).saved,0);
@@ -152,7 +171,7 @@ try{
     const {exercise}=await import('./travel_ui.mjs');
     await exercise(q,(rendered,index)=>ask([first,second][index],rendered.input.question,
       {rendered,skipAgent:!!index,withAgent:!index}));
-    assert.deepEqual(calls,['travel-ideas','idea-sources']);
+    assert.deepEqual(calls,['travel-dialogue']);
     assert.deepEqual(logs.map(l=>l.path.split('/').at(-1)),['search','cards','search','search']);
     console.log('PASS · two independent browser contexts → home input → idea cards → explore cards → source sheet and SQLite reuse');
   }else{

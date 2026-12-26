@@ -1385,7 +1385,7 @@ if (ownsInstance) app.whenReady().then(async () => {
   const assistantRequests = createAssistantRequests();
   const interactionFor = event => (data,signal) => showAgentRequest(data,signal,event);
   const askAgentPermission = interactionFor();
-  async function showAgentRequest({tool, summary, choices, questions, unsupported, sourceSessionId}, signal,event) {
+  async function showAgentRequest({tool, summary, choices, questions, unsupported, sourceSessionId, studioRequestId, optional}, signal,event) {
     signal?.throwIfAborted();
     if(event)requireTrusted(event);
     const owner=event?BrowserWindow.fromWebContents(event.sender):window;
@@ -1408,7 +1408,7 @@ if (ownsInstance) app.whenReady().then(async () => {
     }
     // Native message boxes grow with long commands and can push all buttons
     // off screen. The originating window already owns a cancellable prompt queue.
-    const request=questions ? {tool,questions} : {tool,permission:{summary,choices:publicApprovalChoices(choices)}};
+    const request=questions ? {tool,questions,...studioRequestId&&{studioRequestId},...optional&&{optional:true}} : {tool,permission:{summary,choices:publicApprovalChoices(choices)}};
     const result=await askOnPort(new electron.MessageChannelMain(),(question,port)=>{
       if(!owner.webContents.getURL().startsWith('quandeck://app/'))throw Error('页面来源无效');
       owner.webContents.postMessage('agent-question',question,[port]);
@@ -1503,12 +1503,12 @@ if (ownsInstance) app.whenReady().then(async () => {
     return 'data:image/jpeg;base64,'+resized.toJPEG(full?90:82).toString('base64');
   });
   function photoProbe(event,requestId,signal){
-    return async links=>{
+    return async (links,stop=signal)=>{
       const {probePictures,displayCheck}=await import('./travel-gallery.mjs');
       return probePictures(event.sender,links,()=>displayCheck(new electron.MessageChannelMain(),port=>{
         requireTrusted(event);
         event.sender.postMessage('knowledge-studio-images',{requestId,links},[port]);
-      },signal));
+      },stop));
     };
   }
   ipcMain.handle('knowledge-sentence-card', (event,input) => {
@@ -1620,6 +1620,10 @@ if (ownsInstance) app.whenReady().then(async () => {
       if(studio?.turns.find(turn=>turn.id===input.requestId)?.media?.imageIds?.length&&!input.imageIds?.length)
         throw Error('请重新附上本轮图片。');
       const trip=input.direct!==true&&studio?.kind==='travel'&&!input.work&&!input.channel&&['ideas','consult','plan','explore','note'].includes(input.mode);
+      const savedTurn=studio?.turns.find(turn=>turn.id===input.requestId);
+      if(input.dialogue&&(!trip||!savedTurn?.dialogue||savedTurn.question!==input.question||
+        savedTurn.mode!==input.mode||savedTurn.result||savedTurn.stopped||savedTurn.dismissed))
+        throw Error('旅行对话已变化，请回到这篇笔记继续。');
       const review=studio?.turns.find(turn=>turn.id===input.requestId&&turn.impact);
       if(review&&(studio.kind!=='note'||review.mode!=='note'||review.result||review.stopped||
         review.question!==input.question||review.impact.revision!==input.revision))
@@ -1685,8 +1689,9 @@ if (ownsInstance) app.whenReady().then(async () => {
       checkOwner();
       const topics=travelRequest(note,input);
       const catalog=topics&&online.travelCatalog();
-      const covers=catalog&&turnCovers.begin(event.sender.id,input);
+      const covers=catalog&&!input.dialogue?turnCovers.begin(event.sender.id,input):undefined;
       const result=await composeStudio(input,{connection,signal,askAgentPermission,searchVenues,nativeImage,parseWorkAnswer,readCardMedia,railCache:app.getPath('userData'),
+        dialogueScope:input.dialogue?JSON.stringify([owner?.project,owner?.sub,scopeRevision,briefRevision]):undefined,
         publicTrip:topics&&{topics,catalog,cover:covers?.read,canPublish:()=>{
           checkOwner();
           const latest=travelRequest(readTrip(),input);

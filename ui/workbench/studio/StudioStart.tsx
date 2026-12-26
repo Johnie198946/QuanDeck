@@ -18,14 +18,14 @@ import {channelEdition,channelSwitch,isChannel,type ChatChannel} from '../../../
 import {ChannelPicker} from './ChannelPicker';
 import {ensureTripProject} from '../../../src/data/tripProject';
 import {useNotePaste} from '../../../src/components/knowledge/NoteMedia';
-import {createPastedStudio,createStudio,submitStudio,studioJob,studioReturns,watchStudio,prepareTravelIdeas} from '../../../src/data/studioStore';
+import {createPastedStudio,createStudio,submitStudio,studioJob,studioReturns,watchStudio} from '../../../src/data/studioStore';
 import {currentUpdate,updateTitle} from '../../../src/data/projections/tripUpdates';
 import {FoldActions} from '../../../src/components/ui/FoldActions';
 import {Organize,type OutputType} from '../worknote/Organize';
 import {isTripFlightSearch} from '../../../src/data/studioFlights';
 import {TripSetup} from './TripSetup';
 import {suggestBrief,type TripBrief} from '../../../src/data/tripBrief';
-import type {StudioMode} from '../../../src/data/travelStudio';
+import {sightseeingIntent,type StudioMode} from '../../../src/data/travelStudio';
 import {CreateScheduleDialog} from '../ScheduleTodoComposer';
 import {captureHeading,captureSchedule,homeAction,progressText,type CaptureAction} from '../../../src/data/studioCapture';
 import {appendSelectedProgress,captureProgress,deliverWriting,type ProgressEntry} from '../../../src/data/workStore';
@@ -116,7 +116,7 @@ export function StudioStart({open,dispatch,onNotes,notes,onAgenda}:{open:(id:str
   const value=text.trim(),auto=studioRoute(value);
   const route=auto&&draft.channel?studioRoute(value,undefined,draft.channel):auto;
   const raw=!compact&&draft.direct===true&&intent===-1&&!clips.length;
-  const travel=intent===2||!raw&&(intent===-1&&route?.channel==='travel'&&(compact||startsTrip(value,draft.channel)));
+  const travel=intent===2||!raw&&(intent===-1&&route?.channel==='travel'&&(compact||startsTrip(value,draft.channel)||sightseeingIntent(value)));
   function edit(patch:Partial<Draft>){
     const next={...draft,...patch};
     update(next);
@@ -147,7 +147,7 @@ export function StudioStart({open,dispatch,onNotes,notes,onAgenda}:{open:(id:str
       if(!prompt){field.current?.focus();return}
       menu.current?.hidePopover();chooseOutput(deliverable);return;
     }
-    const naturalTrip=!reading&&compact&&i===-1&&travel&&!trip&&mode!=='record';
+    const naturalTrip=!reading&&i===-1&&travel&&!trip&&mode!=='record'&&(compact||mode==='ideas'||mode==='consult');
     if(!naturalTrip&&!reading&&mode!=='record'&&(i===2||i===-1&&travel)&&!trip){
       menu.current?.hidePopover();configure(suggestBrief(value));return;
     }
@@ -172,9 +172,9 @@ export function StudioStart({open,dispatch,onNotes,notes,onAgenda}:{open:(id:str
         return;
       }
       // The compact capture has no channel picker. Let the same Agent handle
-      // an undecided first message. An explicit trip keeps its direct first batch.
+      // an undecided first message. A travel conversation can start without a form.
       const undecided=!naturalTrip&&!route?.channel&&!clips.length;
-      const interpret=!recall&&(!compact||undecided)&&!direct&&!trip&&i===-1&&route?
+      const interpret=!recall&&!naturalTrip&&(!compact||undecided)&&!direct&&!trip&&i===-1&&route?
         studioIntent(question,undefined,route,draft.channel,projectId):undefined;
       const membership=naturalTrip?draft.work:selection??(direct?work:mode==='note'||interpret?draft.work:undefined);
       const format=options[i]?.kind??(!direct&&!interpret?route?.format:undefined);
@@ -192,7 +192,7 @@ export function StudioStart({open,dispatch,onNotes,notes,onAgenda}:{open:(id:str
           recall?{decision:{reuse:false}}:undefined):undefined;
         const channel=i===-1?route?.channel:undefined;
         const flight=(trip||naturalTrip)&&mode==='ideas'&&note.studio&&isTripFlightSearch(note.studio,question);
-        const sources=compact?undefined:writingSources(api,question,membership?.owner?.project);
+        const sources=compact||naturalTrip?undefined:writingSources(api,question,membership?.owner?.project);
         void submitStudio(note,flight?'flights':mode,question,undefined,input,{channel,sources,interpret,
           prepareWork:dir?(action,channel,reuse)=>requestWork(note,dir,question,action,undefined,undefined,undefined,undefined,
             {channel,decision:{reuse}}):undefined,
@@ -228,8 +228,8 @@ export function StudioStart({open,dispatch,onNotes,notes,onAgenda}:{open:(id:str
   // could still have selected a local note, a schedule or a different project.
   useEffect(()=>{
     if(!value||pending||primary!=='ask'||field.current!==document.activeElement||requiresLocalHandling(value))return;
-    if(travel)prepareTravelIdeas();
-    else if(compact&&automatic&&!route.channel&&!clips.length&&!work.owner)prepareConversation(undefined,'intent');
+    if(travel)return;
+    if(compact&&automatic&&!route.channel&&!clips.length&&!work.owner)prepareConversation(undefined,'intent');
     else prepareConversation(work.owner?.project);
   },[value,pending,primary,travel,compact,automatic,route.channel,clips.length,work.owner]);
   const discovering=!pasted.has&&compact&&travel&&primary==='ask'&&!draft.action&&/^我?(?:想去|准备去|打算去|想逛逛)/.test(value);

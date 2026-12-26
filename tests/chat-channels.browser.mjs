@@ -416,7 +416,9 @@ try{
       await capture.fill('海湾有什么景点适合看日落？');
       await capture.press('Enter');
       const directPlaces=await wait(0);
-      assert.equal(directPlaces.interpret.scope,'note');
+      assert.equal(directPlaces.interpret,undefined);
+      assert.equal(directPlaces.dialogue,true);
+      assert.equal(await page.evaluate(()=>window.decisions.length),0);
       assert.equal(directPlaces.mode,'ideas');
       assert.equal(directPlaces.work,undefined);
       assert.equal((await read()).studio.kind,'travel');

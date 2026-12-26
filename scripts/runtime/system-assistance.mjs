@@ -1,7 +1,7 @@
 import { openAcpSession } from './acp.mjs';
 import { createCodexConversations, confirmCodexAccount } from './codex-conversations.mjs';
 import { openCodexThread } from './codex-approval-mode.mjs';
-import { providerQuestions, providerAnswer } from './agent-questions.mjs';
+import { providerQuestions, providerAnswer, asyncQuestions, asyncAnswers, codexQuestionConfig } from './agent-questions.mjs';
 import { approvalChoices } from './approval-options.mjs';
 import { codexSessionModel, codexTurnOptions, accountDefaultNotice } from './codex-model.mjs';
 import { createTravelPreparation, startTravelSession } from './travel-preparation.mjs';
@@ -131,6 +131,7 @@ export function createSystemAssistant({ getConversationDirectory, markdownContex
   const selectionKey = input => input.kind === 'note-question' && !standalone(input) && input.noteThread?.selectionSession
     ? (input.agentRelay ? 'agent-note:' : 'note-selection-v2:') + createHash('sha256').update(JSON.stringify([
       input.noteThread.noteId, input.projectId, input.connectionId, input.tool,
+      ...(input.noteThread.channel==='travel-dialogue' ? ['travel-dialogue',input.noteThread.dialogueScope] : []),
       ...(input.noteThread.channel && (!input.agentRelay || input.noteThread.channel==='place-check' ||
         ['direct','studio-research','studio-briefing','studio-management'].includes(input.noteThread.channel)) ? [input.noteThread.channel] : []),
     ])).digest('hex') : undefined;
@@ -210,6 +211,7 @@ export function createSystemAssistant({ getConversationDirectory, markdownContex
     const thread = input.kind === 'note-question' && input.noteThread?.noteId ? input.noteThread : null;
     // Travel source checks use separate threads but belong to the same user
     // relay. The desktop supplies the mode, never the channel or prompt.
+    const dialogue = relay && thread?.channel==='travel-dialogue';
     const userCodex = relay && original.tool === 'codex';
     const approvalMode = userCodex ? getCodexApprovalMode() : undefined;
     const selectedKey = selectionKey(input);
@@ -218,7 +220,7 @@ export function createSystemAssistant({ getConversationDirectory, markdownContex
     const chatKey = isChat ? projectChatKey(input) : parallelSelection ? undefined : selectedKey;
     // Resolve only on the trusted desktop side, after request validation.
     // Background jobs, probes and one-off travel lookups keep isolated scratch space.
-    const destination = relay && getConversationDirectory && (!standalone(input) || input.workspaceChat || input.noteThread?.scopedWriting === true)
+    const destination = relay && !dialogue && getConversationDirectory && (!standalone(input) || input.workspaceChat || input.noteThread?.scopedWriting === true)
       ? await getConversationDirectory(input) : undefined;
     const output = typeof destination==='string' ? destination : destination?.directory;
     userSignal?.throwIfAborted();
@@ -313,7 +315,7 @@ export function createSystemAssistant({ getConversationDirectory, markdownContex
       }
       abort.signal.throwIfAborted();
       // Standalone requests supply their own selected context.
-      if(markdownContext && !(relay && thread?.channel==='direct') && !standalone(input) && (plainAnswer || isIntake || isOutcome || research || isCanvasWorkflow ||
+      if(markdownContext && !dialogue && !(relay && thread?.channel==='direct') && !standalone(input) && (plainAnswer || isIntake || isOutcome || research || isCanvasWorkflow ||
         ['project-understanding','task-start-brief','note-picture-analysis'].includes(input.kind))){
         const excerpt=await markdownContext(input.prompt);
         abort.signal.throwIfAborted();
@@ -466,6 +468,11 @@ export function createSystemAssistant({ getConversationDirectory, markdownContex
       interactions.delete(id);
       active?.controller.abort();
     };
+    const questionContext=dialogue?{studioRequestId:input.requestId}:{};
+    const recordAnswers=pairs=>{
+      if(dialogue&&pairs.length&&!closed&&!abort.signal.aborted)
+        noteProgress?.({stage:'responding',answers:pairs});
+    };
     const requestApproval = async ({method, params={}, id}) => {
       const tool=connection.tool;
       const question=method==='item/tool/requestUserInput'||method==='user-question/ask';
@@ -495,11 +502,14 @@ export function createSystemAssistant({ getConversationDirectory, markdownContex
           if(!signal.aborted&&!closed&&!completedModel)rpc.reject(id,'此交互需要在 Codex 中处理，未提交回答或授权。');
           return;
         }
-        const result=await askAgentPermission(question?{tool,questions}:{tool,summary,choices},signal);
+        const optional=question&&dialogue&&tool==='codex'&&!questions.some(q=>q.isSecret);
+        const result=await askAgentPermission(question?{tool,questions,...questionContext,...optional&&{optional:true}}:{tool,summary,choices},signal);
         if (signal.aborted || closed || completedModel) return;
-        const response=question?providerAnswer(questions,tool,result):Number.isInteger(result)&&choices[result]?.response;
+        const response=question?providerAnswer(questions,tool,result,optional):Number.isInteger(result)&&choices[result]?.response;
         if(!response)return rpc.reject(id,question?'用户未提交回答':'用户取消授权');
         rpc.reply(id,response);
+        if(question&&tool==='codex'&&dialogue)recordAnswers(questions.filter(q=>!q.isSecret&&response.answers[q.id].answers.length)
+          .map(q=>({question:q.question,answer:response.answers[q.id].answers.join('、')})));
       }catch(failure){if(!signal.aborted&&!closed)throw failure}
       finally{if(interactions.get(id)?.controller===controller)interactions.delete(id)}
     };
@@ -689,7 +699,33 @@ export function createSystemAssistant({ getConversationDirectory, markdownContex
         throw error('SYSTEM_PROVIDER_FAILED', '源端未返回系统分析结果');
       }
       let reply = '', threadId, settle, reject;
-      const statusItems=new Set();
+      const statusItems=new Set(),delivered=new Set();
+      let lastQuestion='',lastQuestionId;
+      const earlyQuestions=[];
+      // Async messages do not hold an RPC request open. Keep listening to
+      // the provider, and steer ONLY the still-active source turn on submit.
+      const receiveQuestion=async (item,questions,turnId)=>{
+        const key=Symbol(item.id),controller=new AbortController();
+        const signal=AbortSignal.any([abort.signal,controller.signal]);
+        interactions.set(key,{controller});
+        try{
+          const answer=await askAgentPermission({tool:'codex',questions,optional:true,...questionContext},signal);
+          const pairs=asyncAnswers(questions,answer);
+          if(!pairs||signal.aborted||closed||completedModel||userSignal?.aborted||sourceTurnId!==turnId)return;
+          // The question belongs to the provider. Quoting the prompt as a
+          // user instruction would turn an agent's own words into authority.
+          const text='以下是我对本轮提问的补充。question 只标识原问题，answer 是我的回答。\n'+JSON.stringify(pairs);
+          const accepted=await rpc.call('turn/steer',{threadId,expectedTurnId:turnId,input:[{type:'text',text,text_elements:[]}]});
+          if(accepted?.turnId!==turnId)throw Error('回复的轮次已变化');
+          if(!signal.aborted&&!closed&&!completedModel){
+            if(lastQuestionId===item.id)lastQuestion='';
+            recordAnswers(pairs);
+          }
+        }catch{
+          if(!signal.aborted&&!closed&&!completedModel)
+            noteProgress?.({stage:'responding',answerIssue:'这次补充未获 Agent 确认，请在对话中重新发送。'});
+        }finally{resolveInteraction(key)}
+      };
       const completedReasoning = new Set();
       const projectTool = (tool, namespace) => !namespace && files?.tools.some(t=>t.name===tool);
       const answerTool = async request => {
@@ -734,7 +770,10 @@ export function createSystemAssistant({ getConversationDirectory, markdownContex
           if (params.threadId && threadId && params.threadId !== threadId) return;
           if (method==='serverRequest/resolved') {resolveInteraction(params.requestId);return}
           if (codexEntry && !attemptedModel) return;
-          if (method==='turn/started' && attemptedModel && !sourceTurnId) sourceTurnId=params.turn?.id;
+          if (method==='turn/started' && attemptedModel && !sourceTurnId){
+            sourceTurnId=params.turn?.id;
+            if(sourceTurnId)for(const event of earlyQuestions.splice(0))handlers.onNotification('item/completed',event);
+          }
           if (sourceTurnId && (params.turnId??params.turn?.id) && (params.turnId??params.turn.id)!==sourceTurnId) return;
           if (method === 'item/completed' && codexWeb && params.item?.type === 'webSearch') {
             webLookupCompleted = true;
@@ -749,15 +788,39 @@ export function createSystemAssistant({ getConversationDirectory, markdownContex
             completedReasoning.add(params.item.id);
             modelProgress();
           }
-          if (relay && thread && method === 'item/started' && params.item?.type==='agentMessage' && params.item.phase==='commentary' && params.item.id)
+          if (relay && thread && method === 'item/started' && params.item?.type==='agentMessage' && (params.item.phase==='commentary'||params.item.delivery==='async') && params.item.id)
             statusItems.add(params.item.id);
           if (method === 'item/agentMessage/delta' && !statusItems.has(params.itemId)) previewAnswer(params.itemId, params.delta);
           if (method === 'item/completed' && params.item?.type === 'agentMessage') {
+            if(relay&&thread&&params.item.delivery==='async'){
+              const item=params.item;
+              if(closed||completedModel||!attemptedModel||!threadId||params.threadId!==threadId||
+                !params.turnId||!item.id||delivered.has(item.id))return;
+              // An item can arrive before turn/start returns. Only the
+              // start notification or its receipt may bind the active turn.
+              if(!sourceTurnId){
+                if(earlyQuestions.length<64)earlyQuestions.push(params);
+                return;
+              }
+              delivered.add(item.id);
+              const questions=asyncQuestions(item);
+              const text=typeof item.text==='string'?item.text.trim():'';
+              if(questions){
+                lastQuestion=text||questions.map(q=>q.question).join('\n');
+                lastQuestionId=item.id;
+                if(askAgentPermission){
+                  void receiveQuestion(item,questions,sourceTurnId);
+                  return;
+                }
+              }
+              if(text||questions)noteProgress?.({stage:'responding',commentary:text||lastQuestion});
+              return;
+            }
             if (relay && thread && (params.item.phase==='commentary'||statusItems.has(params.item.id))) {
               // Only explicit public status messages. Never forward reasoning,
               // tool arguments or transcripts, or accept a status as a receipt.
               const text=params.item.text;
-              if (!closed && thread.channel==='travel-consult' && typeof text==='string' && text.trim())
+              if (!closed && (dialogue||thread.channel==='travel-consult') && typeof text==='string' && text.trim())
                 noteProgress?.({stage:'responding',commentary:text.trim().slice(0,240)});
               return;
             }
@@ -774,7 +837,7 @@ export function createSystemAssistant({ getConversationDirectory, markdownContex
             completedModel = true;
             finishedNormally = params.turn?.status === 'completed';
             try {
-              if (params.turn?.status === 'completed') settle(readReply(reply));
+              if (params.turn?.status === 'completed') settle(readReply(reply||lastQuestion));
               else reject(codexFailure(params.turn?.error, relay ? 'Codex 未完成本次对话，原文已保留。' : '系统分析未成功完成'));
             } catch (failure) { reject(failure); }
           }
@@ -842,8 +905,10 @@ export function createSystemAssistant({ getConversationDirectory, markdownContex
         if (quickIdeas || presentation || dayDraft) return startTravelSession(rpc,cwd,approvalMode);
         if(codexEntry?.session && resumeId===codexEntry.threadId)
           return {threadId:resumeId,...await codexSessionModel(rpc,cwd,codexEntry.session)};
+        const config=dialogue&&askAgentPermission&&pooledCodex?await codexQuestionConfig(rpc,cwd):undefined;
+        abort.signal.throwIfAborted();
         const session = await openCodexThread(rpc,resumeId ? 'thread/resume' : 'thread/start',{
-          cwd,...(resumeId && {threadId:resumeId}),...(files && {dynamicTools:files.tools}),
+          cwd,...config&&{config},...(resumeId && {threadId:resumeId}),...(files && {dynamicTools:files.tools}),
         },approvalMode);
         const threadId = session.thread?.id;
         if (!threadId || (resumeId && threadId!==resumeId)) throw error('SYSTEM_RECEIPT_INVALID','未恢复当前 Agent 会话。');
@@ -887,6 +952,7 @@ export function createSystemAssistant({ getConversationDirectory, markdownContex
       if(sourceTurnId && started?.turn?.id && sourceTurnId!==started.turn.id)
         throw error('SYSTEM_RECEIPT_INVALID','Codex 回复对应的轮次不一致，请到源会话核对。');
       sourceTurnId = started?.turn?.id ?? sourceTurnId;
+      if(sourceTurnId)for(const event of earlyQuestions.splice(0))handlers.onNotification('item/completed',event);
       if(modelSource)accountDefaultNotice(effectiveModel,onModelFallback,fallbackEffort,configuredModel);
       acknowledge();
       return { output: await completed, toolPolicy: codexWeb ? 'native-web-search' : 'read-only-isolated', ...(effectiveModel && {effectiveModel}), ...(modelSource && {modelSource,configuredModel}), ...(fallbackEffort && {fallbackEffort}) };

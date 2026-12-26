@@ -1,0 +1,306 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {randomUUID} from 'node:crypto';
+import {createSystemAssistant} from '../scripts/runtime/system-assistance.mjs';
+import {asyncQuestions,asyncAnswers,codexQuestionConfig,providerAnswer} from '../scripts/runtime/agent-questions.mjs';
+import {composeStudio} from './app/travel-studio.mjs';
+import {dialogueShape,dialoguePreview} from './app/travel-dialogue.mjs';
+import {travelTopics} from './app/travel-topics.mjs';
+
+const connection={tool:'codex',connectionId:'sample'};
+const query=(extra={})=>({requestId:randomUUID(),noteId:'trip',revision:4,mode:'ideas',question:'我过年想去日本',dialogue:true,...extra});
+const fence=String.fromCharCode(96).repeat(3);
+const page='https://tour.example.org/winter';
+const photo=[page+'.jpg',page,'积雪中的北岸','北岸公园'];
+const attachment={area:'海湾',places:[['p1','北岸公园','海湾','公园','沿河赏雪','s1','北岸公园',104,32]],
+  sources:[['s1','北岸公园',page]],profiles:[{id:'p1',reason:'能看到河边的雪景',photos:[photo]}]};
+const reply=(text,body=attachment)=>text+'\n\n'+fence+'quandeck-travel\n'+JSON.stringify(body)+'\n'+fence;
+const ordinary='这趟最想体验什么？从哪里出发？';
+const options=(extra={})=>({connection,current:()=>true,signal:new AbortController().signal,trip:true,...extra});
+const asyncItem=(id,questions)=>({type:'agentMessage',id,delivery:'async',phase:'final_answer',text:questions.map(q=>q.title).join('\n'),questions});
+const start=[{title:'什么时候去？',options:null},{title:'喜欢什么？',options:['自然和温泉','逛街']}];
+const origin=[{title:'从哪里出发？',options:null}];
+
+// Exercise the actual provider adapter without opening a real account. Only
+// the wire is simulated. It must not start a second turn to process a form.
+function transport(t,onStart,onSteer){
+  const calls=[],rejects=[],responses=[];
+  const assistant=createSystemAssistant({getConnection:()=>connection,initializeRuntime:async(_,h)=>{
+    let threadId,turnId;
+    const emit=(name,data={})=>h.onNotification(name,{threadId,turnId,...data});
+    const item=(body,extra)=>emit('item/completed',{item:body,...extra});
+    const finish=text=>{
+      if(text)item({type:'agentMessage',phase:'final_answer',id:randomUUID(),text});
+      emit('turn/completed',{turn:{id:turnId,status:'completed'}});
+    };
+    const actions={emit,item,finish,request:h.onRequest};
+    const rpc={close:async()=>{},call:async(method,params)=>{
+      calls.push({method,params});
+      if(method==='thread/start'||method==='thread/resume'){
+        threadId=params.threadId??randomUUID();
+        return {thread:{id:threadId}};
+      }
+      if(method==='turn/start'){
+        turnId=randomUUID();
+        emit('turn/started',{turn:{id:turnId}});
+        setImmediate(()=>onStart(actions,params));
+        return {turn:{id:turnId}};
+      }
+      if(method==='turn/steer'){
+        assert.equal(params.expectedTurnId,turnId);
+        assert.equal(params.threadId,threadId);
+        const accepted=onSteer?.(actions,params);
+        return accepted??{turnId};
+      }
+      if(method==='turn/interrupt')return {};
+      throw Error('Unexpected call '+method);
+    },reply:(id,value)=>{responses.push({id,value});setImmediate(()=>finish(ordinary))},
+    reject:(id,error)=>{rejects.push({id,error})}};
+    h.onClient(rpc);
+    return rpc;
+  }});
+  t.after(()=>assistant.close());
+  return {calls,rejects,responses,assist:(...args)=>assistant.assist(...args)};
+}
+
+test('two sets of native questions steer one turn, followed by scoped resume for the next message',{timeout:6000},async t=>{
+  const requests=[],events=[];
+  let steer=0,turns=0;
+  const wire=transport(t,({emit,item,finish})=>{
+    if(turns++)return finish(ordinary);
+    emit('item/started',{item:{type:'webSearch',id:'search'}});
+    emit('item/started',{item:{type:'collabAgentToolCall',id:'child'}});
+    item({type:'agentMessage',phase:'commentary',id:'status',text:'我在看几种路线。'});
+    item(asyncItem('wrong',origin),{threadId:'elsewhere'});
+    item(asyncItem('stale',origin),{turnId:'stale'});
+    item(asyncItem('first',start));item(asyncItem('first',start));
+  },({item,finish})=>{
+    setImmediate(()=>++steer===1?item(asyncItem('second',origin)):finish(reply('适合边走边看雪。')));
+  });
+  const first=query();
+  const deps=options({assist:wire.assist,progress:e=>events.push(e),dialogueScope:'A',askAgentPermission:async form=>{
+    requests.push(form);
+    return {answers:requests.length===1?{q0:{answers:[]},q1:{answers:['自然和温泉']}}:{q0:{answers:['海港，两个人']}}};
+  }});
+  const result=await composeStudio(first,deps);
+  assert.deepEqual(requests.map(f=>[f.studioRequestId,f.optional,f.questions.length]),[[first.requestId,true,2],[first.requestId,true,1]]);
+  assert.ok(events.some(e=>e.update==='我在看几种路线。'));
+  assert.ok(events.every(e=>!e.text?.includes('quandeck-travel')));
+  assert.deepEqual(result.answers,[{question:'喜欢什么？',answer:'自然和温泉'},{question:'从哪里出发？',answer:'海港，两个人'}]);
+  assert.equal(result.shape.answer,'适合边走边看雪。');
+  assert.equal(result.stats.length,1);
+  assert.equal(result.stats[0].policy,'agent-defaults');
+  assert.deepEqual(wire.calls.map(c=>c.method),['thread/start','turn/start','turn/steer','turn/steer']);
+  const turn=wire.calls[1].params;
+  assert.ok(turn.input[0].text.startsWith(first.question));
+  assert.doesNotMatch(turn.input[0].text,/后台补|已有知识|默认.*3处|仅类型不明|先给具体玩法/);
+  assert.equal(turn.outputSchema,undefined);
+  assert.equal(turn.sandboxPolicy,undefined);
+  assert.match(wire.calls[2].params.input[0].text,/自然和温泉/);
+  assert.doesNotMatch(wire.calls[2].params.input[0].text,/什么时候/);
+  const next=await composeStudio(query({mode:'consult',question:'还有更近的吗？'}),deps);
+  assert.equal(next.stats[0].conversation,'resumed');
+  assert.equal(wire.calls.at(-1).params.threadId,turn.threadId);
+  assert.equal(next.shape.answer,ordinary);
+  assert.equal(next.shape.places.length,0);
+  for(const [noteId,dialogueScope] of [['trip','B'],['another','A']]){
+    const changed=await composeStudio(query({noteId}),{...deps,dialogueScope});
+    assert.equal(changed.stats[0].conversation,'new');
+    assert.notEqual(wire.calls.at(-1).params.threadId,turn.threadId);
+  }
+});
+
+test('source RPC questions retain IDs, use the original request, and omit secret answers from the note',{timeout:4000},async t=>{
+  const wire=transport(t,({request},params)=>request({method:'item/tool/requestUserInput',id:31,
+    params:{threadId:params.threadId,questions:[{id:'origin',question:'从哪出发？'},{id:'pin',question:'保密项',isSecret:true}]}}));
+  const answers={origin:{answers:['北港']},pin:{answers:['hidden']}};
+  const result=await composeStudio(query(),options({assist:wire.assist,askAgentPermission:async()=>({answers})}));
+  assert.deepEqual(wire.responses,[{id:31,value:{answers}}]);
+  assert.deepEqual(result.answers,[{question:'从哪出发？',answer:'北港'}]);
+  assert.ok(!JSON.stringify(result).includes('hidden'));
+  assert.deepEqual(wire.rejects,[]);
+  assert.equal(wire.calls.length,2);
+});
+
+test('a travel form accepts partial input or an explicit skip without inventing user statements',async t=>{
+  const questions=[{id:'origin',question:'从哪出发？'},{id:'dates',question:'哪天？'}];
+  for(const filled of [true,false]){
+    const wire=transport(t,({request},params)=>request({method:'item/tool/requestUserInput',id:7,params:{threadId:params.threadId,questions}}));
+    const answers={origin:{answers:filled?['香港']:[]},dates:{answers:[]}};
+    const result=await composeStudio(query(),options({assist:wire.assist,askAgentPermission:async form=>{
+      assert.equal(form.optional,true);
+      return {answers};
+    }}));
+    assert.deepEqual(wire.responses,[{id:7,value:{answers}}]);
+    assert.deepEqual(result.answers,filled?[{question:'从哪出发？',answer:'香港'}]:undefined);
+    assert.equal(providerAnswer(questions,'codex',{answers}),undefined);
+    assert.equal(providerAnswer(questions,'claude',{answers},true),undefined);
+    assert.equal(providerAnswer(questions,'codex',{answers:{origin:answers.origin}},true),undefined);
+    assert.equal(providerAnswer(questions,'codex',{decision:'allowed-once'},true),undefined);
+  }
+});
+
+test('a skipped, unanswered or expired question never turns into an approval or a second turn',{timeout:5000},async t=>{
+  for(const mode of ['skip','expired','unavailable','wrong-receipt']){
+    let pending,submitted;
+    const wire=transport(t,({item,finish})=>{
+      item(asyncItem('ask',origin));
+      setImmediate(()=>finish(mode==='wrong-receipt'?ordinary:undefined));
+    },()=>({turnId:'different'}));
+    const result=await composeStudio(query(),options({assist:wire.assist,askAgentPermission:mode==='unavailable'?undefined:
+      async(_,signal)=>{
+        pending=signal;
+        if(mode==='expired')await new Promise(resolve=>{submitted=resolve});
+        return mode==='skip'?undefined:{answers:{q0:{answers:['南港']}}};
+      }}));
+    if(mode==='expired'){assert.ok(pending.aborted);submitted();await new Promise(setImmediate)}
+    assert.equal(result.shape.answer,mode==='wrong-receipt'?ordinary:'从哪里出发？');
+    assert.equal(wire.calls.filter(c=>c.method==='turn/steer').length,mode==='wrong-receipt'?1:0);
+    assert.equal(wire.calls.filter(c=>c.method==='turn/start').length,1);
+    if(mode==='wrong-receipt')assert.match(result.answerIssue,/未获 Agent 确认/);
+    assert.equal(result.answers,undefined);
+    assert.deepEqual(wire.responses,[]);
+  }
+});
+
+test('ignore invalid or forged form data',()=>{
+  assert.equal(asyncQuestions(asyncItem('id',[{title:'重复',options:['A','A']}])),undefined);
+  const questions=asyncQuestions(asyncItem('id',origin));
+  assert.equal(asyncAnswers(questions,{decision:'allowed-once'}),undefined);
+  for(const input of [{wrong:{answers:['test']}},{q0:{answers:['one','two']}},{q0:{answers:[]}}])
+    assert.equal(asyncAnswers(questions,{answers:input}),undefined);
+});
+
+test('optional attachments never replace prose, guessed coordinates or repeated photos never become verified facts',()=>{
+  const long='先聊一聊。'.repeat(900);
+  const text=reply(long);
+  const shape=dialogueShape(text);
+  assert.equal(shape.answer,long);
+  assert.equal(shape.profiles[0].fit.reason,attachment.profiles[0].reason);
+  assert.deepEqual(shape.places[0].slice(7,9),[null,null]);
+  assert.equal(shape.profiles[0].photos.length,0);
+  assert.equal(shape.profiles[0].photoLinks[0].url,photo[0]);
+  assert.equal(dialoguePreview(text.slice(0,-28)).text,long);
+  assert.equal(dialoguePreview('[来源]('+page+')').text,'[来源]('+page+')');
+  assert.equal(dialogueShape('{"ask":"想看什么？"}').answer,'想看什么？');
+  const malformed='先看这两点。\n'+fence+'quandeck-travel\n{broken';
+  assert.equal(dialogueShape(malformed).answer,malformed);
+  const other=dialogueShape(reply('两地各有特色。',{...attachment,
+    places:[...attachment.places,['p2','南岸街道','海湾','城市','漫步','s1']],
+    profiles:[...attachment.profiles,{id:'p2',photos:[photo,['https://inside.local/a.jpg',page],[page+'?token=dummy',page],[page,page]]}]}));
+  assert.equal(other.profiles.flatMap(p=>p.photoLinks??[]).length,1);
+});
+
+const city='我想去曼谷';
+const attraction={area:'曼谷',places:[['p1','临河古塔','曼谷','古迹','午后逛逛','s1','River Tower']],
+  sources:[['s1','临河古塔',page]],profiles:[{id:'p1',reason:'适合从私人出发地同行的两人',photos:[[photo[0],page,'私人图注','私人署名']],
+    quote:'沿着步道欣赏临河古塔',highlight:'层叠砖纹',play:'沿着步道欣赏临河古塔',fee:'成人 60 THB',hours:'08:00–17:00'}]};
+const article={page,html:'<title>临河古塔 River Tower</title><main><p>层叠砖纹，沿着步道欣赏临河古塔。</p><p>成人 60 THB，08:00–17:00</p><img src="'+photo[0]+'" alt="临河古塔"></main>'};
+const sample=()=>({name:'临河古塔',region:'曼谷',kind:'古迹',local:'River Tower',reason:'层叠砖纹的古塔',play:'沿着步道欣赏临河古塔',source:page,
+  fee:'成人 60 THB',hours:'08:00–17:00',feeSource:page,hoursSource:page,photo:{url:photo[0],page,caption:'临河古塔',credit:'guide.example.org'},
+  recorded:Math.floor(Date.now()/1000),key:travelTopics(city)[0].key});
+
+test('public trip miss, a single dialogue, verified public contribution, a later hit without any model',async t=>{
+  const order=[],uploads=[],events=[],topics=travelTopics(city);
+  const wire=transport(t,({finish})=>{order.push('agent');finish(reply('私人对话',attraction))});
+  const publicTrip={topics,catalog:{
+    search:async keys=>{order.push('catalog');assert.deepEqual(keys,[topics[0].key]);return {items:uploads}},
+    publish:async items=>{
+      order.push('publish');
+      uploads.push(...items.map(item=>({...item,recorded:Math.floor(Date.now()/1000)})));
+      return {saved:items.length};
+    }}};
+  const deps=options({publicTrip,assist:wire.assist,progress:e=>events.push(e),
+    page:async url=>{order.push('page');assert.equal(url,page);return article},
+    probe:async links=>{order.push('decode');assert.deepEqual(links,[[photo[0],page]]);return [true]}});
+  const result=await composeStudio(query({question:city}),deps);
+  assert.deepEqual(order,['catalog','agent','page','decode','publish']);
+  assert.equal(result.shape.answer,'私人对话');
+  assert.equal(result.catalog.saved,1);
+  assert.ok(result.shape.profiles[0].ideaProof.matched);
+  assert.equal(result.shape.places[0][4],attraction.profiles[0].play);
+  assert.equal(result.shape.profiles[0].play,attraction.profiles[0].play);
+  assert.equal(events.find(e=>e.preview)?.preview.shape.profiles[0].photoLinks[0].url,photo[0]);
+  assert.equal(uploads[0].photo.caption,'临河古塔');
+  assert.equal(uploads[0].photo.url,photo[0]);
+  assert.doesNotMatch(JSON.stringify(uploads),/私人|出发地|原稿|个人|同行|question|answers/);
+  const hit=await composeStudio(query({question:city,noteId:'another'}),{...deps,connection:undefined});
+  assert.equal(hit.catalog.reused,1);
+  assert.equal(hit.shape.profiles[0].photos[0].url,photo[0]);
+  assert.equal(hit.stats.length,0);
+  assert.deepEqual(order,['catalog','agent','page','decode','publish','catalog']);
+  assert.equal(wire.calls.filter(x=>x.method==='turn/start').length,1);
+});
+
+test('never publish a clarification, a mismatched quote, a private page, a repeated profile, or after logout',async t=>{
+  for(const mode of ['ask','bad','private','duplicate','logout','cancel']){
+    const data=structuredClone(attraction);
+    if(mode==='bad')data.profiles[0].quote='没有出现在原始页面上的引文';
+    if(mode==='private')data.sources[0][2]='https://guide.example.org/private/venue';
+    if(mode==='duplicate')data.profiles.push(data.profiles[0]);
+    const wire=transport(t,({finish})=>finish(mode==='ask'?ordinary:reply('还想了解什么？',data)));
+    const abort=new AbortController();
+    let posted=0,reads=0;
+    const publicTrip={topics:travelTopics(city),canPublish:()=>mode!=='logout',catalog:{
+      search:async()=>({items:[]}),publish:async items=>{posted+=items.length;return {saved:items.length}}}};
+    const result=composeStudio(query({question:city}),options({publicTrip,assist:wire.assist,signal:abort.signal,
+      page:async()=>{reads++;if(mode==='cancel')abort.abort();return article},probe:async()=>[false]}));
+    if(mode==='cancel')await assert.rejects(result,{name:'AbortError'});
+    else {
+      const {shape}=await result;
+      if(mode==='duplicate')assert.equal(shape.profiles[0].photoLinks,undefined);
+    }
+    assert.equal(posted,0,mode);
+    if(['ask','private','duplicate'].includes(mode))assert.equal(reads,0,mode);
+  }
+});
+
+test('partial catalog results appear before questions, and only missing regions go in the guide',async t=>{
+  const question='我想去曼谷和大城',topics=travelTopics(question),events=[];
+  const wire=transport(t,({finish})=>{
+    assert.equal(events[0].preview.shape.profiles[0].photos[0].url,photo[0]);
+    finish(ordinary);
+  });
+  const result=await composeStudio(query({question}),options({assist:wire.assist,progress:e=>events.push(e),
+    publicTrip:{topics,catalog:{search:async()=>({items:[sample()]})}}}));
+  assert.equal(result.shape.answer,ordinary);
+  assert.equal(result.catalog.reused,1);
+  assert.equal(result.shape.places[0][1],'临河古塔');
+  assert.match(wire.calls[1].params.input[0].text,/尚缺大城/);
+  assert.equal(wire.calls.length,2);
+});
+
+test('source-only cards use only their cited page, without extra calls or a fake photo',async t=>{
+  const data=structuredClone(attraction);
+  delete data.profiles[0].photos;
+  const wire=transport(t,({finish})=>finish(reply('临河古塔',data)));
+  const pages=[];
+  const result=await composeStudio(query({question:city}),options({assist:wire.assist,page:async value=>{pages.push(value);return article}}));
+  assert.deepEqual(pages,[page]);
+  assert.equal(wire.calls.length,2);
+  assert.equal(result.shape.profiles[0].photoLinks[0].url,photo[0]);
+  assert.deepEqual(result.shape.profiles[0].photos,[]);
+});
+
+test('only offer native default-mode input on compatible sources without an explicit setting',async()=>{
+  const name='default_mode_request_user_input';
+  const feature={name,enabled:false,defaultEnabled:false};
+  const config=(settings,option=feature)=>codexQuestionConfig({call:async (method,p)=>{
+    if(method==='experimentalFeature/list'){
+      assert.deepEqual(p.names,[name]);
+      return {data:[option]};
+    }
+    assert.equal(method,'config/read');
+    assert.deepEqual(p,{includeLayers:false,cwd:'isolated'});
+    return settings;
+  }},'isolated');
+  assert.deepEqual(await config({config:{}}),{['features.'+name]:true});
+  for(const value of [false,true]){
+    assert.equal(await config({config:{features:{[name]:value}}}),undefined);
+    assert.equal(await config({config:{},origins:{['features.'+name]:{}}}),undefined);
+  }
+  assert.equal(await config({config:{}},{...feature,enabled:true}),undefined);
+  assert.equal(await config({config:{}},{...feature,name:'other'}),undefined);
+  assert.equal(await config({}),undefined);
+  assert.equal(await codexQuestionConfig({call:async()=>{throw Error('unsupported')}}),undefined);
+});

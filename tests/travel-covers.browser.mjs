@@ -76,7 +76,7 @@ try{
       compareKnowledge:async(a,b)=>{if(localStorage.getItem(key)!==a)return false;localStorage.setItem(key,b);return true},
       onNoteAnswerProgress:cb=>{sink=cb;return ()=>{}},
       composeStudio:({requestId,noteId,revision,mode})=>new Promise(resolve=>{
-        const result={requestId,noteId,revision,mode,sourceIds:[noteId+'@'+revision],at:new Date().toISOString(),stats:[],shape};
+        const result={requestId,noteId,revision,mode,sourceIds:[noteId+'@'+revision],at:new Date().toISOString(),stats:[{provider:'codex'}],shape};
         const report=studio=>sink({requestId,noteId,stage:'responding',studio:{provider:'codex',...studio}});
         window.begin=()=>{
           window.inspect.start=performance.now();
@@ -112,7 +112,13 @@ try{
   },{key,shape});
   await prompt.fill('我想去海湾玩');await prompt.press('Enter');
   await page.waitForFunction(()=>!!window.begin);
-  await page.evaluate(()=>{window.begin();window.backup()});
+  // This suite exercises legacy, unbound albums and map recovery. The
+  // conversation suite separately verifies that new turns never start them.
+  await page.evaluate(async()=>{
+    const {mutateKnowledge}=await import('/src/data/knowledgeStore.ts');
+    await mutateKnowledge(lib=>{delete lib.notes[0].studio.turns[0].dialogue});
+    window.begin();window.backup();
+  });
   await tiles.nth(2).locator('.qds-illustration').waitFor();
   await page.waitForFunction(()=>window.framesSeen.length>=3);
   assert.equal(await tiles.locator('svg[data-scene="stay"]:visible').count(),3);

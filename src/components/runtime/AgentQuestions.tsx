@@ -1,4 +1,5 @@
-import {useEffect, useState} from 'react';
+import {useCallback, useEffect, useState, useSyncExternalStore} from 'react';
+import {createPortal} from 'react-dom';
 import {desktopHost, type AgentInteraction} from '../../integration/desktop';
 import {TOOL_LABELS, type ToolId} from '../../integration/contracts';
 import {AgentLogo} from '../ui/AgentLogo';
@@ -6,6 +7,24 @@ import {DialogCloseButton, ModalDialog} from '../ui/ModalDialog';
 import {RuntimeRequests} from './RuntimeRequests';
 
 type Pending=AgentInteraction & {reply:(answer?:unknown)=>void};
+
+// A question belongs to a single window and turn. When its conversation is
+// off screen the same form remains reachable through the regular dialog.
+const slots=new Map<string,HTMLDivElement>();
+const listeners=new Set<()=>void>();
+const watch=(change:()=>void)=>{listeners.add(change);return ()=>{listeners.delete(change)}};
+export function StudioQuestionSlot({id}:{id:string}){
+  const attach=useCallback((node:HTMLDivElement|null)=>{
+    if(!node)return;
+    slots.set(id,node);
+    listeners.forEach(fn=>fn());
+    return ()=>{
+      if(slots.get(id)===node)slots.delete(id);
+      listeners.forEach(fn=>fn());
+    };
+  },[id]);
+  return <div className="qd-studio-question-slot" ref={attach}/>;
+}
 
 /** Each window owns its queue. Source cancellation also removes a queued form. */
 export function AgentQuestions(){
@@ -17,21 +36,31 @@ export function AgentQuestions(){
       setPending(queue=>[...queue,{...question,reply}]);
     }
   }),[]);
-  const active=pending[0];
-  if(!active)return null;
-  const dismiss=()=>active.reply();
-  if('permission' in active)return <PermissionDialog key={active.id} {...active}/>;
-  return <ModalDialog key={active.id} className="qd-agent-question" aria-label="Agent 提问" initialFocus="[data-qd-dismiss]" onDismiss={dismiss}>
-    <DialogCloseButton label="取消回答" onClick={dismiss}/>
-    <RuntimeRequests requests={[{id:active.id,kind:'question',prompt:'',questions:active.questions}]}
+  const permission=pending.find(item=>'permission' in item);
+  const active=pending.find(item=>'questions' in item);
+  const slot=useSyncExternalStore(watch,()=>active?.studioRequestId?slots.get(active.studioRequestId):undefined);
+  return <>
+    {active&&(slot||!permission)&&<Question key={active.id} active={active} slot={slot}/>}
+    {permission&&<PermissionDialog key={permission.id} {...permission}/>}
+  </>;
+}
+
+function Question({active,slot}:{active:Extract<Pending,{questions:unknown}>;slot?:HTMLDivElement}){
+  const dismiss=()=>active.reply(active.optional?{answers:Object.fromEntries(active.questions.map(q=>[q.id,{answers:[]}]))}:undefined);
+  const close=active.optional?'跳过':'取消回答';
+  const form=<RuntimeRequests optional={active.optional} onSkip={dismiss} requests={[{id:active.id,kind:'question',prompt:'',questions:active.questions}]}
       runId={active.id} tool={active.tool} inline compact busy={false} onOpenPermissions={()=>{}}
       onControl={async(action,value)=>{
         const result=value as {requestId:string;answer:unknown};
         if(action!=='reply'||result.requestId!==active.id||!result.answer)return false;
         active.reply(result.answer);
         return true;
-      }}/>
-    <button type="button" className="qd-btn ghost" onClick={dismiss}>取消回答</button>
+      }}/>;
+  if(slot&&!slot.closest('[hidden]'))return createPortal(
+    <div className="qd-agent-question" aria-label="Agent 提问" role="group">{form}</div>,slot,active.id);
+  return <ModalDialog key={active.id} className="qd-agent-question" aria-label="Agent 提问" initialFocus="[data-qd-dismiss]" onDismiss={dismiss}>
+    <DialogCloseButton label={close} onClick={dismiss}/>
+    {form}
   </ModalDialog>;
 }
 

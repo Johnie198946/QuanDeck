@@ -31,7 +31,8 @@ export function PlaceTile({place,choose}:{place:StudioPlace;choose?:{label:strin
   const visit=plannedVisits(plan,place.key)[0];
   const fit=placeFit(place,studio,plan);
   const info=place.profile;
-  const showVisit=place.suggested&&!placeService(place)&&(info.ideaProof!==undefined||info.catalogAt||info.fee||info.hours);
+  const dialogue=studio.turns.some(t=>t.id===place.turn&&t.dialogue);
+  const showVisit=place.suggested&&!placeService(place)&&(!dialogue&&info.ideaProof!==undefined||info.catalogAt||info.fee||info.hours);
   const pass=!visit?routeArrival(plan,place.key):undefined;
   const camera=!visit&&!pass&&studio.favorites.includes(place.key)?relatedViewpoints(plan,places,place)[0]:undefined;
   const day=visit?.day??pass?.day??camera?.day??-1;
@@ -156,7 +157,7 @@ export function PlaceSheet({initial,close,photo}:{initial:StudioPlace;close:()=>
   const visits=plannedVisits(plan,place.key);
   const scheduled=visits.length>0;
   const pass=scheduled?undefined:routeArrival(plan,place.key);
-  const ideas=place.added?.lookup||studio.turns.some(t=>t.id===place.turn&&coverList(t.result??t.candidates));
+  const ideas=place.added?.lookup||studio.turns.some(t=>t.id===place.turn&&!t.dialogue&&coverList(t.result??t.candidates));
   const [fetching,setFetching]=useState(false);
   useEffect(()=>{
     const work=ideas&&openIdeaAlbum(note.id,place);

@@ -120,7 +120,8 @@ try{
     };
   },key);
   await prompt.fill('我想去曼谷玩');
-  await button('一起梳理').click();
+  await button('整理成').click();
+  await button('规划旅行').click();
   const setup=page.getByRole('dialog',{name:'旅行条件'});
   await setup.getByRole('button',{name:/出行日期/}).click();
   await setup.getByLabel('出行日期',{exact:true}).fill('2035年12月29日');

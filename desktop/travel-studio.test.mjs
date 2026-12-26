@@ -1516,59 +1516,33 @@ test('unprofiled train changes retain a bounded public lookup even when all 24 c
   assert.deepEqual(query,['北山駅','東沢駅']);
 });
 
-test('More starts three isolated sessions. The first group and cover are usable while two are pending',async()=>{
-  const q={...input('ideas','再推荐 3 处没看过的地点，每处一句玩法。'),context:'私人快照：早期兴趣与当次收藏',
+test('More sends the user request once and leaves research, card count and order to the same Agent',async()=>{
+  const q={...input('ideas','再推荐一些没看过的地点。'),dialogue:true,context:'私人快照：早期兴趣与当次收藏',
     expandIdeas:{seen:[['水岸寺','海湾','Wat River']]}};
-  const started=Promise.withResolvers(),firstCover=Promise.withResolvers(),jobs=[],events=[],publicCalls=[];
-  const run=composeStudio(q,deps(async req=>{
-    if(req.noteThread.channel==='idea-sources'){
-      publicCalls.push(req.prompt);
-      return success(req,{profiles:[]});
-    }
-    const gate=Promise.withResolvers();
-    jobs.push({req,gate});
-    if(jobs.length===3)started.resolve();
-    return success(req,await gate.promise);
-  },{trip:true,projectMemory:'本项目的已确认约束',progress:e=>events.push(structuredClone(e)),
-    evidence:async (s,_a,_b,_c,_d,opt)=>{opt.onMedia([]);return evidence()},
-    photos:async(s,_m,_sig,report)=>{
-      const id=s.places[0][0];
-      if(id==='p1'){report(1,id,pic(1));firstCover.resolve()}
-      return [];
-    }}));
-  await started.promise;
-  assert.equal(new Set(jobs.map(j=>j.req.requestId)).size,3);
-  for(const {req} of jobs){
-    assert.equal(req.noteThread.channel,'travel-ideas');
-    assert.match(req.prompt,/私人快照/);
-    assert.match(req.prompt,/本项目的已确认约束/);
-    assert.ok(req.prompt.includes(q.question));
-  }
-  const pick=(name,local)=>[name,'散步','海湾','市集',local];
-  jobs[2].gate.resolve({area:'海湾',picks:[pick('夜市','Night Market'),pick('大寺','Wat River'),pick('运河','Canal')]});
-  await firstCover.promise;
-  const first=events.find(e=>e.preview)?.preview;
-  assert.deepEqual(first.shape.places.map(p=>p[1]),['夜市','运河']);
-  assert.equal(events.find(e=>e.covers)?.covers[0].id,'p1');
-  assert.equal(publicCalls.length,0);
-  jobs[0].gate.reject(Error('本组失败'));
-  jobs[1].gate.resolve({area:'海湾',picks:[pick('夜间市集','Night-Market'),pick('花园','Garden'),pick('花园','Town Garden')]});
-  const result=await run;
-  assert.deepEqual(result.shape.places.map(row=>row.slice(0,2)),[['p1','夜市'],['p2','运河'],['p3','花园']]);
-  assert.equal(result.shape.profiles[0].photos[0].url,pic(1).url);
-  assert.equal(result.batches.filter(b=>b.failed).length,1);
-  assert.deepEqual(result.batches.flatMap(b=>b.ids),['p1','p2','p3']);
+  const requests=[],events=[];
+  const result=await composeStudio(q,deps(async req=>{
+    requests.push(req);
+    return success(req,{area:'海湾',picks:[['夜市','散步','海湾','市集','Night Market']]});
+  },{trip:true,projectMemory:'本项目的已确认约束',progress:e=>events.push(e),
+    evidence:async()=>{throw Error('意外发起地点核验')},photos:async()=>{throw Error('意外发起相册补查')}}));
+  assert.equal(requests.length,1);
+  assert.equal(requests[0].noteThread.channel,'travel-dialogue');
+  assert.match(requests[0].prompt,/私人快照/);
+  assert.match(requests[0].prompt,/本项目的已确认约束/);
+  assert.ok(requests[0].prompt.includes(q.question));
+  assert.doesNotMatch(requests[0].prompt,/独立候选组|只返回候选/);
+  assert.equal(result.stats.length,1);
   assert.equal(result.requestId,q.requestId);
-  assert.equal(publicCalls.length,1);
-  assert.doesNotMatch(publicCalls[0],/私人快照|已确认约束|Wat River/);
+  assert.deepEqual(result.shape.places.map(row=>row[1]),['夜市']);
+  assert.equal(events.some(e=>e.stage==='checking'||e.stage==='photos'),false);
 });
 
 test('More cannot recycle a superseded trip or save results arriving after cancellation',async()=>{
   for(const scenario of ['cancel','changed']){
     const started=Promise.withResolvers(),gate=Promise.withResolvers(),controller=new AbortController();
     let current=true,count=0,previews=0;
-    const run=composeStudio({...input('ideas'),expandIdeas:{seen:[]}},deps(async req=>{
-      if(++count===3)started.resolve();
+    const run=composeStudio({...input('ideas'),dialogue:true,expandIdeas:{seen:[]}},deps(async req=>{
+      if(++count===1)started.resolve();
       await gate.promise;
       return success(req,{picks:[['海岸集市','散步','南城','市集','Market']]});
     },{trip:true,signal:controller.signal,current:()=>current,progress:e=>{if(e.preview)previews++}}));
@@ -1576,6 +1550,7 @@ test('More cannot recycle a superseded trip or save results arriving after cance
     if(scenario==='cancel')controller.abort();else current=false;
     gate.resolve();
     await assert.rejects(run);
+    assert.equal(count,1);
     assert.equal(previews,0);
   }
 });

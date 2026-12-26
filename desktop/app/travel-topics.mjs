@@ -161,7 +161,7 @@ export function travelRequest(note,input){
   let question=turn.question;
   if(turn.expansion||input.expandIdeas){
     if(!turn.expansion||turn.mode!=='ideas'||input.interpret||!Array.isArray(input.expandIdeas?.seen)||
-      turn.question!=='再推荐一批没看过的地点，每处一句玩法。'||
+      !['再推荐一些没看过的地点。','再推荐一批没看过的地点，每处一句玩法。'].includes(turn.question)||
       !input.expandIdeas.seen.length||s.turns.at(-1)!==turn||turn.updateView!=='ideas')return;
     const base=s.turns.slice(0,-1).reverse().find(t=>!t.expansion);
     if(!base?.result?.catalog||base.stopped||base.dismissed||base.reference||base.media||base.workspace||

@@ -45,6 +45,8 @@ export function Ideas(){
   const original=change||idea!==title&&idea!==title+'玩';
   const latest=studio.turns.at(-1);
   const ideas=latest?.mode==='ideas'&&latest.id===job?.id;
+  const supplements=jobs?.filter(j=>j.background&&!j.cancelled&&!j.progress.planning&&
+    !studio.turns.some(t=>t.id===j.id&&t.dialogue));
   return <section className="qds-pad qds-ideas">
     <div className="qds-heading qds-trip-start">
       <div><h2>{title}</h2>
@@ -57,7 +59,7 @@ export function Ideas(){
       <div className="qds-actions">
         {!!places.length&&<MoreIdeas inHeader/>}
         {scheduled?<button type="button" className="qr-primary-action" onClick={()=>go('schedule')}>查看行程<Icon name="arrow-right" size={14}/></button>:
-          !places.length?!busy&&<button type="button" className="qr-primary-action" onClick={()=>ask('ideas','结合我的想法推荐 3 处地点，每处一句玩法。',undefined,{updateView:'ideas'})}><Icon name="map-pin" size={14}/>找好玩的地方</button>:
+          !places.length?!busy&&<button type="button" className="qr-primary-action" onClick={()=>ask('ideas','结合刚才的讨论，推荐适合我的地点和体验。',undefined,{updateView:'ideas'})}><Icon name="map-pin" size={14}/>找好玩的地方</button>:
           <>{!!saved.length&&<button type="button" className="qds-action" onClick={()=>go('schedule')}><Icon name="list-bullets" size={14}/>去排行程 · {saved.length}</button>}
             {!nextProposal(studio)&&<SuggestRoute primary/>}</>}
       </div>
@@ -70,7 +72,7 @@ export function Ideas(){
       {studio.seed.length>140?<details><summary>最初想法</summary><p>{studio.seed}</p></details>:<p>{studio.seed}</p>}
     </div>}
     <TripFeedback view="ideas"/>
-    {busy&&!ideas&&!latest?.updateView&&!job?.progress.planning&&<div className="qds-gather" role="status"><span aria-hidden="true"/>
+    {busy&&!ideas&&!latest?.dialogue&&!latest?.updateView&&!job?.progress.planning&&<div className="qds-gather" role="status"><span aria-hidden="true"/>
       {latest?.mode==='plan'?'正在核对已选地点和旅行条件…':
         latest?.candidates?'可以先选想去的地点，实景图会陆续补齐。':'正在核对资料与地点…'}</div>}
     <Proposal/>
@@ -93,10 +95,10 @@ export function Ideas(){
       </div>
       <div className="qds-grid">{more.map(p=><PlaceTile key={p.key} place={p}/>)}</div>
     </>}
-    {ideas&&<>{!latest?.updateView&&<div className="qds-gather" role="status"><span aria-hidden="true"/>
+    {ideas&&<>{!latest?.dialogue&&!latest?.updateView&&<div className="qds-gather" role="status"><span aria-hidden="true"/>
       {job?.progress.text||'正在推荐地点和玩法…'}</div>}<IdeaText/></>}
-    {!busy&&jobs?.some(j=>j.background&&!j.cancelled&&!j.progress.planning)&&<div className="qds-gather" role="status">
-      <span aria-hidden="true"/>{jobs.some(j=>j.background&&!j.cancelled&&!j.progress.planning&&!j.progress.coversReady)?
+    {!busy&&!!supplements?.length&&<div className="qds-gather" role="status">
+      <span aria-hidden="true"/>{supplements.some(j=>!j.progress.coversReady)?
         '正在找封面和资料，可以先收藏或排行程。':'正在核对地点资料。点开卡片可查看更多照片。'}
     </div>}
     {studio.pendingCards?.map((card,i)=><ResultMarkdown documentBody text={card} key={i}/>)}

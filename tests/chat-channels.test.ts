@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import {tripMemory} from '../src/data/tripContinuity';
 import {channelSwitch,requestedChannel,workspaceChannels,type ChatChannel} from '../src/data/chat/channels';
 import {isLocalOnly,localCommand,routesToWorkspace} from '../src/data/chat/commands';
 import {asksProjectMemory,projectFollowUp,projectSubject,refersToCurrentProject,chatQuery,referenceIntent} from '../src/data/chat/query';
@@ -68,7 +69,37 @@ assert.equal(interpret('航司调研覆盖了2人，结论可信吗？')?.scope,
 for(const prose of ['直飞能挽回流失的客人吗','商务舱的毛利如何估算','从香港出发的货运占比怎么算','往返成本翻倍后还有机会吗'])
   assert.equal(interpret(prose)?.scope,'trip',prose);
 assert.equal(interpret('新思路',{...study,work:{refs:[]}})?.scope,'work');
-assert.equal(interpret('新思路',linked,'travel')?.scope,'travel');
+assert.equal(interpret('新思路',linked,'travel'),undefined);
+for(const start of ['我过年想去日本','我想去日本，帮我推荐一下','明年春节想去日本']){
+  assert.ok(startsTrip(start),start);
+  const first=studioRoute(start);
+  assert.equal(first.channel,'travel');
+  assert.equal(studioIntent(start,undefined,first),undefined);
+}
+const intake={...answered('ideas','我过年想去日本','想看什么？'),dialogue:true};
+intake.result!.answers=[{question:'什么体验？',answer:'自然风景和温泉'}, {question:'出发地？',answer:'香港出发，两个人'}];
+const chatting={...trip,seed:intake.question,turns:[intake]};
+assert.equal(isPlaceRecommendation(intake),false);
+for(const q of ['还没定','香港出发，两个人','自然风景和温泉，想放松','我有五天假','看雪呢？','再看看照片']){
+  const route=studioRoute(q,chatting);
+  assert.equal(route.channel,'travel',q);
+  assert.equal(studioIntent(q,chatting,route),undefined,q);
+  assert.ok(usesCurrentTrip(chatting,q,route.mode),q);
+}
+const later={...intake,question:'有什么取舍？',id:'later',result:undefined};
+const continued={studio:{...chatting,turns:[intake,later]}} as KnowledgeNote;
+const conversationBrief=studioContext(continued,'consult',undefined,later.question);
+assert.match(conversationBrief,/香港出发，两个人/);
+assert.match(conversationBrief,/自然风景和温泉/);
+assert.doesNotMatch(conversationBrief,/想看什么|也能先给|逐项说明/);
+assert.doesNotMatch(studioContext({...continued,studio:{...continued.studio!,turns:[{...intake,tripOwner:'other'},later]}},'consult'),/香港出发|自然风景/);
+const briefResponse={...intake,result:undefined,candidates:{...intake.result!,
+  answers:[{question:'从哪里出发？',answer:'香港'},{question:'此前资料',answer:'其他项目的历史记录'}]}};
+const remembered=tripMemory({...chatting,turns:[briefResponse,{...intake,question:'二月',result:answered('consult','二月','还有什么？').result}]});
+assert.match(remembered,/香港/);
+assert.match(remembered,/二月/);
+assert.doesNotMatch(remembered,/从哪里出发|历史记录|还有什么/);
+assert.doesNotMatch(tripMemory({...chatting,turns:[{...briefResponse,tripOwner:'other'}]}),/香港/);
 assert.equal(interpret('新思路',linked,'research'),undefined);
 for(const question of ['为什么要重新查机票','给我讲讲怎么做项目计划','如何规划行程才算合理','哪些人习惯先查机票','这份报告的读者想去海湾']){
   assert.ok(!startsTrip(question),question);

@@ -24,7 +24,7 @@ export type RuntimeAttachmentPreview = RuntimeAttachment & { truncated?: boolean
 );
 export type CodexApprovalMode = 'manual' | 'ai' | 'full';
 export type AgentInteraction = {id:string;closed?:false;tool:string} & (
-  {questions:NonNullable<RuntimeRequest['questions']>} |
+  {questions:NonNullable<RuntimeRequest['questions']>;studioRequestId?:string;optional?:boolean} |
   {permission:{summary:string;choices:(Pick<RuntimePermissionOption,'scope'|'label'|'rule'|'detailLabel'> & {description?:string})[]}}
 );
 export interface AgentApprovalSetting { tool: string; inheritsSource?: boolean; mode: CodexApprovalMode; supportedModes: CodexApprovalMode[] }

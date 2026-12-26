@@ -623,8 +623,6 @@ export function saveGuideText(note:KnowledgeNote,title:string,lead:string,extra:
   });
 }
 export function setFavorite(id:string,key:string,value:boolean){
-  // A reader may spend longer choosing than the empty session's 45-second lifetime.
-  if(value)prepareTravelIdeas();
   return editStudio(id,(_,s)=>{
     if(value&&!s.favorites.includes(key))s.favorites.push(key);
     if(!value)s.favorites=s.favorites.filter(k=>k!==key);
@@ -917,6 +915,26 @@ function decodePhoto(url:string):Promise<boolean> {
 }
 
 const pendingAlbums=new Map<string,Promise<TravelPhotoRef|undefined>>();
+// Chat and Ideas can decode the same link in one frame. Only the matching
+// local receipt can promote it. A late image cannot recreate a deleted turn.
+export function rememberDialogueCover(noteId:string,place:StudioPlace,photo:TravelPhotoRef){
+  if(!publicCover(photo)||place.profile.photos.some(p=>p.url===photo.url))return;
+  const id=place.profile.id,key=JSON.stringify([noteId,place.turn,id,'display',photo.url]);
+  if(pendingAlbums.has(key))return;
+  const task=mutateKnowledge(lib=>{
+    const s=lib.notes.find(n=>n.id===noteId&&!n.archivedAt)?.studio;
+    const turn=s?.turns.find(t=>t.id===place.turn);
+    const result=turn?.result??turn?.candidates;
+    if(!s||!turn?.dialogue||turn.stopped||turn.dismissed||turn.error||!sameTripRequest(s,turn)||
+      result?.noteId!==noteId||result.requestId!==turn.id)return;
+    const row=result.shape.places.find(r=>r[0]===id);
+    if(!row||row[1]!==place.name||(row[2]||result.shape.area)!==place.region||(row[6]||row[1])!==place.local)return;
+    const profile=result.shape.profiles.find(p=>p.id===id);
+    const link=profile?.photoLinks?.find(p=>p.url===photo.url&&p.page===photo.page);
+    if(link)appendIdeaPhotos(result,id,[link],true);
+  },noteId).then(()=>undefined,()=>undefined).finally(()=>pendingAlbums.delete(key));
+  pendingAlbums.set(key,task);
+}
 export function openIdeaAlbum(noteId:string,place:StudioPlace,coverSignal?:AbortSignal){
   const host=desktopHost();
   const coverOnly=!!coverSignal;
@@ -978,9 +996,6 @@ export function openIdeaAlbum(noteId:string,place:StudioPlace,coverSignal?:Abort
 
 // Requests live outside React so switching tabs, opening another note and Activity
 // remounts can never submit a second run or deliver to the selected note by mistake.
-export function expandingIdeas(note:KnowledgeNote){
-  return studioJobs(note.id)?.some(j=>!j.cancelled&&j.progress.batchesReady===false&&note.studio?.turns.some(t=>t.id===j.id&&t.expansion));
-}
 export interface StudioSubmission {
   impact?:Omit<NonNullable<StudioTurn['impact']>,'revision'>&{context:string};
   paste?:NotePaste;
@@ -1051,10 +1066,13 @@ export async function submitStudio(note:KnowledgeNote,mode:StudioMode,question:s
   const publish=(job?:Job)=>announce(id,requestId,job);
   const ownJob=()=>studioJobs(id)?.find(j=>j.id===requestId);
   const query=submission?.workspace;
+  const dialogue=(mode==='ideas'||mode==='consult')&&!interpret&&!query&&!reference&&!work&&!operation&&
+    !pictures&&!original&&!media&&!submission?.bookingFor&&!submission?.sources&&
+    (note.studio?.kind==='travel'||!note.studio?.format||note.studio.format==='灵感笔记');
   const controller=query?new AbortController():undefined;
   if(note.studio?.kind==='note'||note.studio?.kind==='travel'&&submission?.updateView)rememberTurn(id,requestId);
   publish({id:requestId,progress:{stage:'searching'},controller});
-  const fields=()=>({mode,channel:profile,work:work?.selection,flight:tickets?.flight,...operation&&{operation},
+  const fields=()=>({mode,...dialogue&&{dialogue:true},channel:profile,work:work?.selection,flight:tickets?.flight,...operation&&{operation},
     ...note.studio?.kind==='travel'&&{tripOwner:tripOwner(note.studio),tripDestination:note.studio.trip?.destination},
     ...mode==='ideas'&&submission?.expandIdeas&&!reference&&!work&&!query&&{expansion:true},
     ...mode==='plan'&&{selectedKeys:[...note.studio?.favorites??[]],
@@ -1111,7 +1129,7 @@ export async function submitStudio(note:KnowledgeNote,mode:StudioMode,question:s
     publish({...job,progress:{...job.progress,...e.studio}});
     // Overlap the next empty connection with the rest of this batch. This
     // doesn't reserve a job, start a turn, or block More on photos or sources.
-    if(mode==='ideas'&&!job.progress.ideas?.length&&e.studio.ideas?.length)prepareTravelIdeas();
+    if(!dialogue&&mode==='ideas'&&!job.progress.ideas?.length&&e.studio.ideas?.length)prepareTravelIdeas();
     if(e.studio.planning&&e.studio.draftDays?.length&&!job.progress.draftDays?.length&&
        e.studio.draftDays.length<e.studio.planning.total)prepareTravelIdeas();
     const partial=placePreview(e.studio,initial,id,note.revision);
@@ -1191,7 +1209,7 @@ export async function submitStudio(note:KnowledgeNote,mode:StudioMode,question:s
     const run=async(input:Pick<StudioRequest,'recognizeOriginal'|'operation'|'expandIdeas'|'interpret'|'context'|'channel'|'pictures'|'work'|'workspace'|'flight'|'previousFlightId'|'planBrief'>)=>{
       if(!compose)throw Error('请在新版 QuanDeck 桌面端连接 Agent 后重试。');
       if(stopped())throw Error('已停止');
-      const reply=await compose({mode,question:user,noteId:id,revision:saved.revision,requestId,...direct&&{direct:true},
+      const reply=await compose({mode,question:user,noteId:id,revision:saved.revision,requestId,...direct&&{direct:true},...initial.dialogue&&{dialogue:true},
         ...initial.media?.imageIds&&{imageIds:initial.media.imageIds},...input},links=>probeStudioLinks(links,stopped));
       if(stopped())throw Error('已停止');
       if(reply.noteId!==id||reply.revision!==saved.revision||reply.requestId!==requestId||
@@ -1272,7 +1290,7 @@ export async function submitStudio(note:KnowledgeNote,mode:StudioMode,question:s
     // Include routing, waiting, any user authorization and provider retries.
     // Capture before saving the answer so an unrelated storage delay stays separate.
     const timing=clock.finish();
-    await verifyStudioPictures(result,stopped);
+    if(!initial.dialogue)await verifyStudioPictures(result,stopped);
     await progressSaved;
     const finalNote=await editStudio(id,(current,s,library)=>{
       const turn=s.turns.find(t=>t.id===requestId);
@@ -1347,7 +1365,7 @@ export async function submitStudio(note:KnowledgeNote,mode:StudioMode,question:s
       }else if(t?.applied&&t.candidates&&!t.result){
         t.result=t.candidates;delete t.candidates;
       }else if(t&&!t.result){
-        const reason=mode==='ideas'?(cancelled?'已停止补充资料和实景图':'未能补齐资料和实景图'):(cancelled?'已停止补图':'未能补齐图片');
+        const reason=t.dialogue?(cancelled?'已停止更新':'未能完成更新'):mode==='ideas'?(cancelled?'已停止补充资料和实景图':'未能补齐资料和实景图'):(cancelled?'已停止补图':'未能补齐图片');
         t.error=t.candidates?reason+'，已找到的地点保留在想法中。':cancelled?'已停止，原话已保留。':message.slice(0,320);
         t.stopped=cancelled;
         // An interrupted request has no receipt. Retain its measured wait

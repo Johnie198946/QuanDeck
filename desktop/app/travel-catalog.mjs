@@ -27,6 +27,11 @@ function url(s){
   return href;
 }
 
+export function publicVenuePage(value){
+  const href=url(value);
+  if(href.startsWith('https://')&&!/\.(?:pdf|jpe?g|png|webp|gif|svg)(?:[?#]|$)/i.test(href))return href;
+}
+
 function photoRef(photo,name){
   if(!photo)return null;
   const src=url(photo.url),page=url(photo.page);
@@ -115,8 +120,8 @@ export async function venueFacts(item,proof,source,read,loadOther){
   await Promise.all(['fee','hours'].map(async key=>{
     const value=key==='fee'&&!item.fee&&!item.feeSource&&freeAdmission(read.text)?'免费':item[key];
     const fact=plain(value,key==='fee'?120:160);
-    const ref=url(item[key+'Source']||source);
-    if(!fact||unknown.test(fact)||!ref||/\.(?:pdf|jpe?g|png|webp|gif|svg)(?:[?#]|$)/i.test(ref))return;
+    const ref=publicVenuePage(item[key+'Source']||source);
+    if(!fact||unknown.test(fact)||!ref)return;
     const article=ref===source?read:await loadOther?.(ref);
     if(supported(key,fact,article,item[key+'Quote'])){
       facts[key]=fact;
@@ -218,7 +223,7 @@ function recalled(input,topics,cards){
     at:new Date().toISOString(),shape,catalog:{reused:cards.length,saved:0}};
 }
 
-function combine(result,cached,limit){
+function combine(result,cached,limit,dialogue=false){
   if(!cached||!result.shape)return result;
   const shape=result.shape;
   const prior=cached.shape;
@@ -229,7 +234,7 @@ function combine(result,cached,limit){
     const found=shape.places.findIndex(r=>(matchesCity(row[2],r[2])||fold(row[2])===fold(r[2]))&&
       (fold(r[1])===fold(row[1])||!!row[6]&&fold(r[6])===fold(row[6])));
     const current=shape.profiles[found];
-    if(!current?.ideaProof?.matched){
+    if(!current?.ideaProof?.matched&&!(dialogue&&current?.photoLinks?.length)){
       if(current){
         shape.places.splice(found,1);
         shape.profiles.splice(found,1);
@@ -252,7 +257,7 @@ function combine(result,cached,limit){
   shape.places=[...carried,...shape.places].slice(0,limit);
   shape.profiles=[...profiles,...shape.profiles].slice(0,limit);
   shape.area=prior.area;
-  shape.answer=shape.places.map(r=>r[1]+' · '+r[4]).join('\n');
+  if(!dialogue||!shape.answer)shape.answer=shape.places.map(r=>r[1]+' · '+r[4]).join('\n');
   result.catalog={...result.catalog,reused};
   return result;
 }
@@ -278,8 +283,7 @@ export async function withTravelCatalog(input,options,generate){
     }catch{unavailable=true}
     guard();
   }
-  // An explicit More request consumes unseen cards first. Keep the existing
-  // multi-batch recommendation flow when there is nothing new to show.
+  // An explicit More request consumes unseen cards first.
   const missing=topics.filter(t=>!cards.some(c=>t.key===c.key));
   // Reserve at least one slot per missing destination.
   if(!seen)cards=cards.slice(0,limit-missing.length);
@@ -296,10 +300,18 @@ export async function withTravelCatalog(input,options,generate){
     guide:focus&&!seen?(cached?'已有部分结果，本次只补这些目的地：'+focus+'。':'用户点名的目的地分别覆盖。')+
       '地区写所在国家和城市，原名用当地全名，优先有公开参观资料的地点。':'',
     seed:refresh.length?{area:cached.shape.area,picks:refresh.map(c=>[c.name,c.play,c.region,c.kind,c.local,c.reason])}:undefined};
+  if(input.dialogue){
+    // Supply only the public gaps. The provider owns the conversation,
+    // including any clarification and all research for those gaps.
+    job.guide=missing.length&&cached?'已展示其他地区的公开卡片，尚缺'+focus+'的资料。':
+      refresh.length?'已展示地点有些资料过期或不全。'+JSON.stringify(refresh.map(c=>[c.name,c.region,
+        ['photo','fee','hours'].filter(k=>!c[k])])):'';
+    job.contribute=!!catalog;
+  }
   let result;
   try{
     result=await generate(input,{...options,catalogJob:job,progress:cached&&progress?update=>{
-      if(update.preview?.shape?.places?.length)update={...update,preview:combine(structuredClone(update.preview),cached,limit)};
+      if(update.preview?.shape?.places?.length)update={...update,preview:combine(structuredClone(update.preview),cached,input.dialogue?36:limit,input.dialogue)};
       progress(update);
     }:progress});
   }catch(error){
@@ -310,10 +322,11 @@ export async function withTravelCatalog(input,options,generate){
   }
   guard();
   if(!result.shape||!result.shape.places.length&&!cached)return result;
-  result=combine(result,cached,limit);
+  result=combine(result,cached,input.dialogue?36:limit,input.dialogue);
   const items=catalog&&(options.publicTrip.canPublish?.()??true)?cardsToPublish(topics,result.shape,facts,cards,options.publicTrip.cover):[];
   let saved=0;
   if(items.length){
+    if(input.dialogue)progress?.({stage:'checking',update:'正在同步已核实的公开资料'});
     try{
       const out=await catalog.publish(items,AbortSignal.any([signal,AbortSignal.timeout(3200)]));
       if(!Number.isInteger(out?.saved)||out.saved<0||out.saved>items.length)throw Error('invalid contribution');

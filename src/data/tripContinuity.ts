@@ -58,7 +58,7 @@ export function tripTurns(studio:Studio){
     t.mode!=='flights'&&(!studio.fromExisting||t.mode!=='note')&&
     ((t.basedOnBrief??0)===(studio.briefRevision??0)||t.tripDestination&&t.tripDestination===studio.trip?.destination||
       !studio.trip&&!!studio.dates)&&!!(t.result||t.candidates)&&
-    !hasSecret(t.question)&&!outsideTrip(t.question)&&!/^再推荐(?:\s*\d+\s*处|一批)没看过的地点|^(更多|换一批|还有吗)[？?。!！]*$/u.test(t.question));
+    !hasSecret(t.question)&&!outsideTrip(t.question)&&!/^再推荐(?:\s*\d+\s*处|一批|一些)没看过的地点|^(更多|换一批|还有吗)[？?。!！]*$/u.test(t.question));
 }
 const preference=/想|喜欢|偏好|感兴趣|爱|希望|想要|想看|想吃|想逛|必去|一定|优先|也要|还要|更爱|偏爱|为主|改成|保留|取消|不[想去看吃要用]|别[去排忘]|避免|只[去要看逛吃住]|少走|慢|休息|预算|自理|同行|带着|亲子|忌口|过敏|不耐受|素食|清真|吃素|不辣|无障碍|人均|每晚|安静|口味|allerg|vegetarian|vegan|halal/i;
 const condense=(s:string,n=180)=>s.trim().replace(/\s+/g,' ').slice(0,n);
@@ -115,11 +115,23 @@ export function ideaItinerary(plan:TripPlan|undefined,places:StudioPlace[],quest
     return [header,...items.filter((_,i)=>chosen.has(i)).map(x=>x.label)].join(' · ').slice(0,limit);
   }).join('\n');
 }
+/** Only include replies the provider acknowledged, scoped like the original message. */
+function userStatements(t:StudioTurn){
+  const replies=t.dialogue?(t.result??t.candidates)?.answers:undefined;
+  return [t.question,...(Array.isArray(replies)?replies:[])
+    .map(a=>a?.answer).filter(s=>typeof s==='string'&&s.trim()&&!hasSecret(s)&&!outsideTrip(s))];
+}
+export function tripStatements(studio:Studio){
+  return tripTurns(studio).flatMap(userStatements);
+}
 export function tripMemory(studio:Studio,places:StudioPlace[]=[]){
   const turns=tripTurns(studio);
-  const texts=[...new Set(turns.map(t=>condense(t.question)).filter(s=>s!==studio.seed))];
+  // A city or a date can be the entire reply to a follow-up. Keep those
+  // words when the user later explicitly asks for an itinerary.
+  const dialogue=turns.filter(t=>t.dialogue).flatMap(userStatements).slice(-12).map(s=>condense(s));
+  const texts=[...new Set(turns.flatMap(userStatements).map(s=>condense(s)).filter(s=>s!==studio.seed))];
   const wishes=texts.filter(s=>preference.test(s));
-  const relevant=[...new Set([...wishes.slice(0,4),...wishes.slice(-6),...texts.filter(s=>/天|日游|出发|同行|一行|日程|夜市|寺庙|建筑|海滩|小吃|风景|美食|博物馆|公园|拍照|购物|文化/.test(s)).slice(-5)])];
+  const relevant=[...new Set([...dialogue,...wishes.slice(0,4),...wishes.slice(-6),...texts.filter(s=>/天|日游|出发|同行|一行|日程|夜市|寺庙|建筑|海滩|小吃|风景|美食|博物馆|公园|拍照|购物|文化/.test(s)).slice(-5)])];
   const prior=texts.filter(s=>relevant.includes(s));
   const recent=places.slice(0,15).map(p=>p.kind).filter(Boolean);
   const chosen=places.filter(p=>studio.favorites.includes(p.key));
@@ -127,7 +139,7 @@ export function tripMemory(studio:Studio,places:StudioPlace[]=[]){
     prior.length&&'本次旅行中用户先后补充的条件与偏好（原话摘录，冲突时以后说的为准）：\n'+prior.join('\n'),
     chosen.length&&'本次已收藏：'+chosen.map(p=>p.name).join('、').slice(0,800),
     recent.length&&'近期已展示的类型：'+recent.join('、').slice(0,300),
-    '本轮原话才是当前请求。补充一种爱好不等于取消其他偏好；仅在明确取消或限定时收窄。指定餐饮、住宿等类别时只在该类内选，更多沿用最近一次类别和范围。泛问时兼顾各项兴趣，优先补足尚未覆盖的类型，避免连续几批都是同类。日期、出发地和同行人未定也能先给具体玩法。'
+    '本轮原话才是当前请求。补充一种爱好不等于取消其他偏好；仅在明确取消或限定时收窄。指定餐饮、住宿等类别时只在该类内选，更多沿用最近一次类别和范围。泛问时兼顾各项兴趣，优先补足尚未覆盖的类型，避免连续几批都是同类。'
   ].filter(Boolean).join('\n');
 }
 

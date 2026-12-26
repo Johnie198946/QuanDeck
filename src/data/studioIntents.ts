@@ -31,13 +31,14 @@ export function usesCurrentTrip(studio:Studio,text:string,mode?:StudioMode){
   if(mode==='flights'&&!referenceIntent(text))return true;
   if(studio.favorites.length&&refersToSavedItems(text))return true;
   const last=studio.turns.at(-1);
+  if(last?.dialogue&&(mode==='ideas'||mode==='consult')&&!referenceIntent(text))return true;
   return last?.mode==='flights'&&!!last.result&&!last.dismissed&&!last.stopped&&!last.error&&
     (last.basedOnBrief==null||last.basedOnBrief===(studio.briefRevision||0))&&isFlightQuery(text)&&relativeTripReference(text);
 }
 export function startsTrip(text:string,selected?:ChatChannel){
   const intent=intentText(text);
   const destination=destinationRequest.exec(intent);
-  return selected?selected==='travel':!!destination&&/^我?$/u.test(intent.slice(0,destination.index))||
+  return selected?selected==='travel':!!destination&&/^(?:我(?:们)?)?(?:(?:今|明|后|\d{2,4})年)?(?:过年|新年|春节|国庆|五一|假期|暑假|寒假|周末|\d{1,2}月)?(?:我(?:们)?)?$/u.test(intent.slice(0,destination.index).trim())||
     planIntent(intent,true)||hasFlightParameters(intent)&&travelIntent(intent);
 }
 
@@ -68,6 +69,18 @@ export function studioIntent(text:string,studio:Studio|undefined,route:StudioRou
     if(projectId&&projectFollowUp(text)&&!requestedChannel(text))return;
   }
   const last=studio&&[...studio.turns].reverse().find(t=>!t.workspace&&!t.error&&!t.stopped&&(t.result||t.candidates));
+  // In a mixed work/travel note, inheriting the previous tab alone
+  // cannot identify the recipient of a new, unrelated question.
+  const mixed=studio?.turns.some(t=>!t.error&&!t.stopped&&!t.dismissed&&t.result&&
+    ['research','briefing','management'].includes(turnChannel(t)??''));
+  const ambiguous=studio&&mixed&&route.mode==='consult'&&!selected&&!travelIntent(text)&&
+    requestedChannel(text)!=='travel'&&!knownDestination(studio,text);
+  // A travel conversation already has a recipient. Keep short replies in
+  // the same session without a separate classification or a forced itinerary.
+  if(!ambiguous&&route.channel==='travel'&&(route.mode==='ideas'||route.mode==='consult')&&
+     (studio?studio.kind==='travel'||!studio.work&&!studio.format:startsTrip(text,selected)||sightseeingIntent(text))&&
+     !singleStopRequest(text)&&!asksTripEdit(text)&&!tripCollection(text)&&
+     (!studio||selected==='travel'||startsTrip(text)||sightseeingIntent(text)||!last||last.dialogue||['ideas','consult','explore'].includes(last.mode)))return;
   const channel=last?turnChannel(last):undefined;
   const previous=channel==='travel'?last?.mode==='pictures'?'consult':last?.mode:channel;
   // A trip can also carry a project membership (studio.work).

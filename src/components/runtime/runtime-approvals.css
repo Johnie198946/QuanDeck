@@ -36,3 +36,14 @@
 .qd-agent-approval-body pre{white-space:pre-wrap;overflow-wrap:anywhere;user-select:text;max-height:32dvh;overflow:auto;margin:8px 0 0;padding:12px;border-radius:8px;border:1px solid var(--qr-line);font-size:12px;line-height:1.55}
 .qd-agent-approval footer{flex-wrap:wrap;flex-shrink:0;max-height:36dvh;overflow:auto;justify-content:flex-end}
 .qd-agent-approval footer .qd-btn{max-width:100%;height:auto;min-height:34px;white-space:normal;padding:6px 12px}
+
+.qd-studio-question-slot:empty{display:none}
+.qd-studio-question-slot .qd-agent-question{width:100%;max-height:none;margin:0;padding:16px}
+.qd-studio-question-slot .qd-runtime-option{font-size:14px;cursor:pointer;padding:5px 0}
+.qd-studio-question-slot .qd-runtime-option input{accent-color:var(--qr-ink)}
+.qd-studio-question-slot .qd-runtime-request{margin-bottom:0}
+.qd-agent-question .qd-runtime-actions{display:flex;justify-content:flex-end;gap:8px;align-items:center}
+.qd-studio-question-slot .qd-agent-question textarea{resize:vertical;min-height:44px;font:inherit;font-size:14px;line-height:1.5;display:block}
+.qd-studio-question-slot .qd-runtime-request legend{white-space:pre-line;font-size:14px;line-height:1.5}
+.qd-studio-question-slot .qd-runtime-request h2{font-size:14px;color:var(--qr-note);margin-bottom:10px}
+.qd-studio-question-slot .qd-runtime-request fieldset{margin-bottom:12px}

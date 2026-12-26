@@ -2,7 +2,6 @@ import { effectsReduced } from '../../../src/components/ui/useReducedEffects';
 import {useLayoutEffect,useRef} from 'react';
 import {Icon} from '../../../src/components/ui/Icon';
 import {moreIdeasQuestion} from '../../../src/data/travelStudio';
-import {expandingIdeas,prepareTravelIdeas} from '../../../src/data/studioStore';
 import {PlaceIllustration} from './PlaceIllustration';
 import {useStudio} from './context';
 import {Refresh} from './TripUpdate';
@@ -16,7 +15,7 @@ export function IdeaText(){
   if(!job||!rows?.length||turn?.mode!=='ideas'||turn.id!==job.id||job.cancelled||turn.candidates||turn.result)return null;
   return <ul className="qds-idea-text" aria-label="正在推荐的地点">
     {rows.map(([id,name,region,summary])=><li key={id}>
-      <span className="qds-visual"><PlaceIllustration id={id} place={{name,kind:'',key:id+name}}/></span>
+      {!turn.dialogue&&<span className="qds-visual"><PlaceIllustration id={id} place={{name,kind:'',key:id+name}}/></span>}
       <div><strong>{name}</strong>{region&&<small>{region}</small>}{summary&&<p>初步建议 · {summary}</p>}</div>
     </li>)}
   </ul>;
@@ -32,9 +31,9 @@ export function centerNewRow(element?:Element|null){
   panel.scrollBy({top:delta,behavior:effectsReduced()?'instant':'smooth'});
 }
 export function MoreIdeas({inHeader=false}:{inHeader?:boolean}){
-  const {note,studio,job,ask,places}=useStudio();
+  const {studio,job,ask,places}=useStudio();
   const latest=studio.turns.at(-1);
-  const waiting=expandingIdeas(note)||job&&latest?.mode==='ideas';
+  const waiting=job&&latest?.mode==='ideas'&&latest.expansion;
   const button=useRef<HTMLButtonElement>(null);
   // The chat button disappears when a new turn starts. The persistent
   // ideas pane observes that turn regardless of which button initiated it.
@@ -55,8 +54,7 @@ export function MoreIdeas({inHeader=false}:{inHeader?:boolean}){
     centerNewRow(first);
   },[places,latest?.id,latest?.expansion]);
   return <button ref={button} type="button" className={inHeader?'qds-action qds-more-ideas':'qds-more qds-action qds-more-ideas'}
-    disabled={!!job||!!waiting}
-    onPointerEnter={job?undefined:prepareTravelIdeas} onFocus={prepareTravelIdeas}
+    disabled={!!job}
     onClick={()=>ask('ideas',moreIdeasQuestion,undefined,{expandIdeas:true,updateView:'ideas'})}>
     {waiting||inHeader?<Refresh active={!!waiting}/>:<Icon name="plus" size={14}/>}{waiting?'正在推荐…':inHeader?'再推荐':'更多'}
   </button>;

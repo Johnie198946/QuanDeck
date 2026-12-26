@@ -1,4 +1,3 @@
-import {randomUUID} from 'node:crypto';
 import {publicLink,readTravelReceipt} from './travel-receipt.mjs';
 import {publicName} from './travel-locations.mjs';
 import {sameGallerySubject} from './travel-evidence.mjs';
@@ -17,7 +16,7 @@ function dualName(text){
 
 // A recommendation can be saved without a source. Keep its identity and
 // order stable. A matching page can refine its provisional activity.
-export function readIdeas(parsed,limit=3){
+export function readIdeas(parsed,limit=3,{attachments=false}={}){
   const compact=Array.isArray(parsed.picks);
   const fits=new Map();
   if(compact){
@@ -31,12 +30,13 @@ export function readIdeas(parsed,limit=3){
       if(reason&&!/https?:|www\./i.test(reason))fits.set('p'+(i+1),{reason,...stamp&&{day:+stamp[1],...stamp[2]&&{start:stamp[2]}}});
       return [['p'+(i+1),name,region,kind,play,'',local]];
     });
-    parsed={answer:parsed.answer,area:parsed.area,places};
+    parsed={answer:parsed.answer,area:parsed.area,places,...attachments&&{sources:parsed.sources,profiles:parsed.profiles}};
   }
   const shape=readTravelReceipt({answer:parsed.answer,title:parsed.title,area:parsed.area,
     sources:parsed.sources,places:parsed.places,profiles:parsed.profiles,check:parsed.check});
   shape.places=shape.places.filter((row,i)=>{
     if(shape.profiles[i].sources){
+      if(fits.has(row[0]))shape.profiles[i].fit=fits.get(row[0]);
       row[5] ||= shape.profiles[i].sources;
       return true;
     }
@@ -59,61 +59,6 @@ export function readIdeas(parsed,limit=3){
 }
 
 const fold=s=>String(s||'').normalize('NFKC').toLowerCase().replace(/[\p{P}\p{Z}\s]/gu,'');
-const directions=[
-  '优先尚未充分覆盖的早期兴趣，找与刚才不同类别的地点。',
-  '从用户最近特别喜欢的方向找有代表性的地点，兼顾其余条件。',
-  '补足前两种方向以外的时段或街区，优先晚间、生活体验或顺路的小众去处。'
-];
-
-// Only the explicit More button opts into fan-out. Each worker gets the
-// same frozen brief and its own session. The parent alone allocates IDs.
-// A failed worker contributes neither facts nor a second conversation.
-export async function expandIdeaBatches({ask,guide,requestId,seen,guard,publish}){
-  const known=new Set(),picks=[],batches=[];
-  let primary,firstError,area='',answer='';
-  function accept(name,region,local){
-    const names=[name,local].filter(Boolean).map(n=>fold(region)+'|'+fold(n));
-    const fresh=names.length&&!names.some(k=>known.has(k));
-    for(const key of names)known.add(key);
-    return fresh;
-  }
-  for(const row of Array.isArray(seen)?seen.slice(0,240):[])
-    if(Array.isArray(row)&&row.every(v=>typeof v==='string'))accept(...row);
-  const receipt=()=>({...primary,answer:JSON.stringify({area,answer,picks})});
-  await Promise.all(directions.map(async (direction,index)=>{
-    const id=index?randomUUID():requestId;
-    try{
-      const reply=await ask(guide+'\n这是同一轮「更多」中的独立候选组。'+direction+
-        ' 任何方向都服从用户明确的范围、排除和偏好。只返回候选，不改变收藏、行程或项目记录。',undefined,'searching',id);
-      guard();
-      const parsed=unpack(reply.answer,'ideas');
-      const shape=parsed&&readIdeas(parsed);
-      if(!shape?.places.length)throw Error('没有取得可用地点。');
-      primary??=reply;
-      const start=picks.length;
-      for(const [id,name,region,kind,play,,local] of shape.places.slice(0,3)){
-        if(!publicName(name)||!publicName(region)||!play||!accept(name,region,local))continue;
-        const fit=shape.profiles.find(p=>p.id===id)?.fit;
-        picks.push([name,play,region,kind,publicName(local)?local:'',
-          ...fit?[fit.reason,fit.day?['D'+fit.day,fit.start].filter(Boolean).join(' '):'']:[]]);
-      }
-      const ids=picks.slice(start).map((_,i)=>'p'+(i+start+1));
-      batches.push({requestId:id,ids});
-      if(!ids.length)return;
-      area ||= shape.area;
-      if(!start&&ids.length===shape.places.length)answer=shape.answer;
-      publish(receipt(),ids);
-    }catch(error){
-      guard();
-      firstError??=error;
-      batches.push({requestId:id,ids:[],failed:true});
-    }
-  }));
-  guard();
-  if(!primary)throw firstError??Error('推荐暂不可用。');
-  if(!picks.length)answer='这批没有找到新的地点，已保留原来的推荐和收藏。';
-  return {...receipt(),batches};
-}
 
 export function attachIdeaSource(shape,row,label,href,append=false){
   const url=publicLink(href);
@@ -181,7 +126,7 @@ function mentions(text,name){
     return part===key;
   });
 }
-function reviewSource(row,item,read,scope){
+export function reviewSource(row,item,read,scope){
   const quote=phrase(item.quote,220);
   let play=phrase(item.play,100);
   if(read&&quote&&!words(read.text).includes(words(quote)))return;

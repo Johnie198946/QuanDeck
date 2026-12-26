@@ -21,7 +21,7 @@ export function providerQuestions(items,tool) {
   return questions;
 }
 
-export function providerAnswer(questions,tool,answer) {
+export function providerAnswer(questions,tool,answer,optional=false) {
   const input=answer?.answers;
   if(!questions?.length)return;
   if(tool==='dsh'){
@@ -36,12 +36,65 @@ export function providerAnswer(questions,tool,answer) {
     return {answers};
   }
   if(!plain(input)||Object.keys(input).length!==questions.length)return;
+  // Preserve the original IDs even for an explicitly skipped field. No
+  // permission request, secret field or other provider uses this exception.
+  const partial=optional&&tool==='codex'&&!questions.some(q=>q.isSecret);
   const rows=[];
   for(const q of questions){
     const values=input[q.id]?.answers;
-    if(!Object.hasOwn(input,q.id)||!Array.isArray(values)||!values.length||
-      values.some(v=>!text(v))||!q.multiSelect&&values.length>1)return;
+    if(!Object.hasOwn(input,q.id)||!Array.isArray(values)||!partial&&!values.length||
+      values.some(v=>!text(v)||partial&&v.length>6000)||!q.multiSelect&&values.length>1)return;
     rows.push([q.id,tool==='claude'?values.join(', '):{answers:values}]);
   }
   return {answers:Object.fromEntries(rows)};
+}
+
+/** Async agent messages have titles and strings, not the RPC tool's
+ * question IDs. The indices are local to this one transferred port. */
+export function asyncQuestions(item) {
+  if(item?.delivery!=='async'||!text(item.id)||!Array.isArray(item.questions)||
+     !item.questions.length||item.questions.length>64)return;
+  const questions=[];
+  for(const [index,row] of item.questions.entries()){
+    const options=row?.options??[];
+    if(!text(row?.title)||row.title.length>2000||!Array.isArray(options)||options.length>100||
+      options.some(v=>!text(v)||v.length>2000))return;
+    questions.push({id:'q'+index,question:row.title,options:options.map(label=>({label}))});
+  }
+  return providerQuestions(questions,'codex');
+}
+
+// These are ordinary user messages. There is deliberately no command,
+// permission or tool response payload on this path.
+export function asyncAnswers(questions,value){
+  const input=value?.answers;
+  if(!plain(input)||Object.keys(input).length!==questions.length)return;
+  const pairs=[];
+  for(const q of questions){
+    const values=input[q.id]?.answers;
+    if(!Object.hasOwn(input,q.id)||!Array.isArray(values)||values.length>1)return;
+    if(!values.length)continue;
+    if(!text(values[0])||values[0].length>6000)return;
+    pairs.push({question:q.question,answer:values[0].trim()});
+  }
+  if(pairs.length)return pairs;
+}
+
+// A conversation may use native prompts in Default mode when this build
+// supports them. The opt-in belongs to this thread only. Leave a configured
+// value, a managed preference, and an unknown provider untouched.
+export async function codexQuestionConfig(rpc,cwd){
+  const key='default_mode_request_user_input';
+  try{
+    const [features,settings]=await Promise.all([
+      rpc.call('experimentalFeature/list',{names:[key],limit:1},900),
+      rpc.call('config/read',{includeLayers:false,cwd},900),
+    ]);
+    const option=features?.data?.find(item=>item.name===key);
+    if(option?.enabled!==false||option.defaultEnabled!==false||!plain(settings?.config)||
+      Object.hasOwn(settings.config.features??{},key)||Object.hasOwn(settings.origins??{},'features.'+key))return;
+    return {['features.'+key]:true};
+  }catch{
+    // Older sources can always ask a question in ordinary prose.
+  }
 }

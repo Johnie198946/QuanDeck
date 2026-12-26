@@ -1,7 +1,7 @@
 import {editContext} from './tripEdits';
 import {tripWindow} from './tripBrief';
 import {venueCategory} from './tripBookings';
-import {priorEditorChange,tripMemory,sameTripOwner,ideaItinerary} from './tripContinuity';
+import {priorEditorChange,tripMemory,tripStatements,sameTripOwner,ideaItinerary} from './tripContinuity';
 import {currentReminder} from './tripReminders';
 import {suspectWalkSources} from './maps/walkEvidence';
 import {completeAnswer,currentChecks,itineraryLead} from './segmentSummary';
@@ -27,6 +27,7 @@ export type StudioIntent={scope:'trip'|'travel'|'note'|'work';previous?:AnswerRo
 export type StudioDecision=Pick<StudioResult,'requestId'|'noteId'|'revision'|'sourceIds'|'stats'>&
   {route:AnswerRoute;draft:boolean;reuse:boolean;operation?:import('./tripOperations').TripOperation;raw?:string};
 export interface StudioRequest {
+  dialogue?:boolean;
   recognizeOriginal?:boolean;
   operation?:import('./tripOperations').TripOperation;
   direct?:boolean;
@@ -42,12 +43,15 @@ export interface StudioRequest {
   question:string; context?:string; pictures?:string[]; imageIds?:string[];
 }
 export interface IdeaAlbumRequest {requestId:string;noteId:string;turnId:string;placeId:string;coverOnly?:boolean}
-export interface StudioProgress {
+interface StudioAnswers {
+  answers?:{question:string;answer:string}[];
+  answerIssue?:string;
+}
+export interface StudioProgress extends StudioAnswers {
   source?:'accepted'|'responding'|'restoring'|'reconnecting'|'retrying'|'https'|'output';
   excerpt?:{kind:'draft'|'change';text:string};
   update?:string;
   sent?:{id:string;text:string;images:number};
-  batchesReady?:boolean;
   planning?:import('./itineraryDraft').PlanningProgress;
   draftDays?:StudioShape['days'];
   firstActivity?:[start:string,end:string,title:string]|null;
@@ -110,6 +114,8 @@ export function publicHours(p:TravelProfile){
   return period+(p.hours.includes(h.start)&&p.hours.includes(h.end)&&!/[。；]|清[掃扫]|不同|有异|休[館馆]|维护|最[晚后]/.test(p.hours)?'':p.hours);
 }
 export interface TravelProfile {
+  /** Unverified display links. Promote only after an image loads successfully. */
+  photoLinks?:TravelPhotoRef[];
   /** Original public snapshot date, independent of the current note's timestamp. */
   catalogAt?:string;
   fit?:{reason:string;day?:number;start?:string};
@@ -157,7 +163,7 @@ export type Expense={key:string;i:number;k:number;day:string;category:VisitCost|
   nightly?:{unit:'person'|'room';room:string;low:number;high:number}};
 export type QuotedExpense=Expense&{low:number;high:number;unit:'person'|'car'|'room';currency:string;note:string;source:string};
 export type RailPass={name:string;length:number;cost:number;currency:string;source:string;detail:string;rides:[number,number][]};
-export interface StudioResult {
+export interface StudioResult extends StudioAnswers {
   catalog?:{reused:number;saved:number;offline?:'signed-out'|'connection'};
   reviewTimedOut?:boolean;
   /** Local view only. Never persisted on provider receipts. */
@@ -184,6 +190,7 @@ export interface StudioResult {
   };
 }
 export interface StudioTurn {
+  dialogue?:boolean;
   /** Only the identity is saved. Recompute local findings from matching sources. */
   impact?:{revision:number;stamp:string;from:number;through:number};
   findings?:import('./tripRecheck').Finding[];
@@ -263,7 +270,7 @@ export function planIntent(s:string,explicitOnly=false){
     !/(?:先|只|帮我|请|单独).{0,3}(?:查|找|探索|推荐|核对)|第\s*[一二三四五六七八九十\d]+\s*天|[0-9一二三四五六七八九十]+\s*月\s*[0-9一二三四五六七八九十]+\s*日/.test(s)
       &&/[一二三四五六七八九十\d]+\s*(?:天|日游|日行程|晚)|旅行手册|攻略|每天/.test(s));
 }
-export const moreIdeasQuestion='再推荐一批没看过的地点，每处一句玩法。';
+export const moreIdeasQuestion='再推荐一些没看过的地点。';
 
 // Only conversational discovery belongs in the short, unsourced first pass.
 // Keep compound requests (e.g. sights AND train times) in the full consultation.
@@ -277,7 +284,7 @@ function discoveryOnly(q:string){
   if(/\b(?:flights?|fares?|trains?|bus|hotels?|book|tickets?|prices?|cost|hours?|open|route|schedule|details|photos?|sources?|weather|itinerary)\b/i.test(q))return false;
   return !/(?:想去|打算去)(?:掉|除|重|查|找|做|写|了解|学习|分析|研究)|翻译|润色|改写|校对|排版/.test(q);
 }
-const anotherBatch=(q:string)=>q===moreIdeasQuestion||q==='再推荐 3 处没看过的地点，每处一句玩法。'||/^(?:再|还有)?(?:更多|多来几个|换一批|来一组|来几个|来几处|别的吗|还有吗|还有没有)[。?？!！]?$/u.test(q);
+const anotherBatch=(q:string)=>q===moreIdeasQuestion||q==='再推荐一批没看过的地点，每处一句玩法。'||q==='再推荐 3 处没看过的地点，每处一句玩法。'||/^(?:再|还有)?(?:更多|多来几个|换一批|来一组|来几个|来几处|别的吗|还有吗|还有没有)[。?？!！]?$/u.test(q);
 // A short request for sights can start a trip or follow another topic in an existing one.
 export const sightseeingIntent=(s:string)=>/景点|游览|观光|打卡点|名胜古迹|好去处|好[玩逛]|值得一?[逛玩去]|逛一?逛|(?:必[去看逛]|可[逛玩])的地方|去哪[里儿]?逛|(?:能|可以)玩(?:什么|啥)|things to do in|places to visit in|what to (?:see|do) in/i.test(s);
 export function placeIdeaIntent(text:string){
@@ -290,6 +297,7 @@ export function placeIdeaIntent(text:string){
 /** A place-only reply with real activities can also be recognized by its
  * contents. Keep the saved receipt, including legacy consultations, intact. */
 export function isPlaceRecommendation(turn:StudioTurn){
+  if(turn.dialogue)return !!(turn.result??turn.candidates)?.shape.places.length;
   if(turn.mode==='ideas')return true;
   if(turn.resolved||turn.mode!=='consult'||turn.reference||turn.work||turn.imageCount||turn.stopped||turn.dismissed)return false;
   const s=(turn.result??turn.candidates)?.shape;
@@ -714,6 +722,17 @@ export function studioContext(note:KnowledgeNote,mode?:StudioMode,channel?:ChatC
     mode==='ideas'&&p.name!==p.local?p.name+' / '+p.local:p.local).join('、').slice(0,640);
   const clips=!separate&&studio.clips.length&&'用户收集：'+studio.clips.slice(-6).map(v=>one([v.title,v.url,v.body].filter(Boolean).join(' '),240)).join('\n');
   const references=!separate&&studio.work?.refs.length&&'用户选定的项目参考材料：'+studio.work.refs.slice(0,6).map(r=>one([r.title,r.label,r.text].join(' · '),360)).join('\n');
+  if(travel&&studio.turns.at(-1)?.dialogue){
+    const prior=tripStatements(studio).filter(s=>s!==head).slice(-12).map(s=>one(s,220));
+    const first=studio.turns[0];
+    return [brief,date&&'已选日期 '+date,
+      !studio.fromExisting&&first&&sameTripOwner(studio,first)&&matchesBrief(studio,first)&&
+        head&&head!==question&&'最初想法：'+one(head,600),
+      prior.length&&'同一旅行中用户此前的补充（按时间顺序）：'+JSON.stringify(prior),
+      selected.length&&'已收藏：'+selected.map(p=>p.name).join('、').slice(0,600),
+      editContext(plan),ideaItinerary(plan,all,question),seen,
+      references,clips].filter(Boolean).join('\n').slice(0,12000);
+  }
   if(mode==='ideas'){
     // The current question already travels verbatim in the request.
     const earlier=studio.turns.slice(0,-1).filter(t=>!t.operation&&!priorEditorChange(t)&&sameTripOwner(studio,t)&&matchesBrief(studio,t)&&!t.workspace&&!t.reference&&!t.channel&&!t.work&&t.mode!=='plan'&&t.mode!=='flights'&&

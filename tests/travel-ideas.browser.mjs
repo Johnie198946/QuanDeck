@@ -79,7 +79,7 @@ try{
           }
           const shape=structuredClone(batches[window.requests.length]??batches[0]);
           window.requests.push(input);
-          const result={noteId,requestId,revision,mode,at:new Date().toISOString(),shape,
+          const result={noteId,requestId,revision,mode,...input.dialogue&&{coverOnly:true},at:new Date().toISOString(),shape,
             sourceIds:[noteId+'@'+revision],raw:'reply',stats:[{provider:'codex'}]};
           const preview=structuredClone(result);
           preview.shape.sources=[];
@@ -98,6 +98,7 @@ try{
               ...typeof stage==='number'?{stage:'searching',ideas:preview.shape.places.slice(0,stage||1).map(([key,name,region,,play])=>
                 [key,name,stage?region:'',stage?play:'傍晚'])}:
                 stage==='searching'?{sources:[],text:shape.answer,ideas:[['p0','海湾公园','海湾','傍晚沿岸散步']]}:
+                stage==='attached'?{stage:'checking',preview:{...preview,shape:{...preview.shape,profiles:preview.shape.profiles.map((p,i)=>i===1?{...p,photoLinks:[cover]}:p)}}}:
                 stage==='details'?{stage:'photos',details:true,preview:result}:
                 stage==='photos'?{covers:[{id:'p1',photo:cover}],coversReady:true}:
                 {preview,text:shape.answer}}})});
@@ -110,20 +111,22 @@ try{
     },{key,batches});
     await prompt.fill('我想去海湾玩');
     if(home)await prompt.press('Enter');
-    else await button('一起梳理').click();
-    if(!home){
+    else {
+      await button('整理成').click();
+      await button('规划旅行').click();
       const setup=page.getByRole('dialog',{name:'旅行条件'});
       await setup.getByRole('button',{name:/出行日期/}).click();
       await setup.getByRole('button',{name:'日期灵活',exact:true}).click();
       await setup.getByLabel('共几天').fill('12');
       await setup.getByRole('button',{name:/同行人/}).click();
       await setup.getByRole('button',{name:'两个人',exact:true}).click();
-      assert.deepEqual(await page.evaluate(()=>[window.requests,window.preparations]),[[],[[]]]);
+      assert.deepEqual(await page.evaluate(()=>[window.requests,window.preparations]),[[],[]]);
       await setup.getByText('开始梳理').click();
     }
     await page.waitForFunction(()=>window.requests.length===1);
     const input=await page.evaluate(()=>window.requests[0]);
     assert.equal(input.mode,'ideas');
+    assert.equal(input.dialogue,true);
     if(home){
       assert.equal(input.question,'我想去海湾玩');
       assert.equal(await page.getByRole('dialog',{name:'旅行条件'}).count(),0);
@@ -146,10 +149,9 @@ try{
     await page.locator('.qds-progress .qds-suggestions').waitFor();
     assert.equal(await page.locator('.qds-progress .qds-idea-play').first().innerText(),'待核实 · 傍晚沿岸散步');
     await page.locator('.qds-ideas .qds-tile').nth(2).waitFor();
-    await page.waitForFunction(()=>window.frames.some(f=>f.coverOnly));
-    assert.deepEqual(await page.evaluate(()=>[window.albums,window.guides]),[[],[]]);
-    assert.equal(await page.locator('.qds-ideas .qds-tile .qds-illustration:visible').count(),3);
-    assert.equal(await page.locator('.qds-progress .qds-suggestion .qds-illustration:visible').count(),3);
+    assert.deepEqual(await page.evaluate(()=>[window.albums,window.guides,window.frames,window.preparations]),[[],[],[],[]]);
+    assert.equal(await page.locator('.qds-illustration:visible').count(),0);
+    assert.equal(await page.locator('.qds-ideas .qds-tile .qds-no-image').count(),3);
     assert.equal(await page.locator('.qds-ideas .qds-tile img').count(),0);
     assert.equal((await read()).studio.turns[0].candidates.shape.sources.length,0);
     await page.locator('.qds-ideas').getByRole('button',{name:'想去 · 海湾公园'}).click();
@@ -170,9 +172,18 @@ try{
     assert.ok(!(await read()).studio.turns[0].result);
     if(home){
       await page.evaluate(()=>window.progress('checking',1));
-      await button('停止补充').nth(1).waitFor();
+      await button('停止同步').nth(1).waitFor();
       const labels=()=>page.locator('.qds-ideas .qds-tile strong').allTextContents();
       assert.deepEqual(await labels(),names.slice(0,5));
+      // Simulate reopening old, still arriving, three-place receipts.
+      // Only the legacy records use automatic map and gallery lookups.
+      assert.deepEqual(await page.evaluate(()=>[window.frames,window.guides,window.albums,window.preparations]),[[],[],[],[]]);
+      await page.evaluate(async()=>{
+        const {mutateKnowledge}=await import('/src/data/knowledgeStore.ts');
+        await mutateKnowledge(library=>{
+          for(const t of library.notes[0].studio.turns)delete t.dialogue;
+        });
+      });
       // Both replies use p1. Late photos and references belong to the older batch.
       await page.evaluate(()=>{window.progress('photos',0);window.progress('details',0)});
       await page.locator('.qds-ideas .qds-tile').filter({hasText:'山顶花园'}).locator('img[data-ready]').waitFor();
@@ -251,7 +262,7 @@ try{
         const {mutateKnowledge}=await import('/src/data/knowledgeStore.ts');
         await mutateKnowledge(library=>{
           const turns=library.notes[0].studio.turns;
-          for(const turn of turns)turn.mode=turn.result.mode='consult';
+          for(const turn of turns){delete turn.dialogue;delete turn.result.coverOnly;turn.mode=turn.result.mode='consult'}
           turns[1].question='再看一下旧城广场的开放时间';
           turns[2].question='再看一下旧城广场';
         });
@@ -281,9 +292,10 @@ try{
       assert.equal(next.mode,'plan');
       assert.match(next.context,/用户想去.*海湾公园/);
     }else{
-      await page.evaluate(()=>window.progress('photos',0));
+      await page.evaluate(()=>window.progress('attached',0));
       await page.locator('.qds-ideas .qds-tile img[data-ready]').waitFor();
-      await button('停止补充').click();
+      await page.waitForFunction(k=>JSON.parse(localStorage.getItem(k)).notes[0].studio.turns[0].candidates.shape.profiles[1].photos.length===1,key);
+      await button('停止同步').click();
       await page.locator('.qds-interrupted').waitFor();
       assert.equal(await page.locator('.qds-interrupted .qds-idea-play').count(),3);
       assert.deepEqual(await page.evaluate(()=>window.stopped),[input.requestId]);
@@ -396,7 +408,7 @@ try{
       await page.waitForFunction(()=>window.requests.length===5);
       const nextBatch=await page.evaluate(()=>window.requests[4]);
       assert.equal(nextBatch.mode,'ideas');
-      assert.match(nextBatch.context,/上次想看：再看一下海湾公园/);
+      assert.match(nextBatch.context,/再看一下海湾公园/);
       assert.ok(!(await read()).studio.turns[3].result);
       await page.evaluate(()=>{window.finish(4);window.finish(3)});
       await page.waitForFunction(k=>JSON.parse(localStorage.getItem(k)).notes[0].studio.turns.slice(3).every(t=>t.result),key);
