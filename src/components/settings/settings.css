@@ -73,7 +73,10 @@ html[data-workbench=desktop] .qd-settings-sidebar .qd-settings-tabs button.is-ac
 .qd-setting-row .qd-agent-select { max-width: 56%; }
 .qd-setting-row .qd-agent-select-control { max-width: 100%; }
 .qd-settings-panel > :first-child:is(.qd-setting-row,.qd-agent-intro) { padding-top: 4px; }
-label.qd-setting-row:has([role=switch]:enabled) { cursor: pointer; }
+/* A relational :enabled selector here invalidates styles across the library
+   whenever an unrelated button changes its disabled state. */
+label.qd-setting-row[data-clickable="true"],
+.qd-alert-types:not([disabled]) > label.qd-setting-row { cursor: pointer; }
 .qd-settings input[role=switch] {
   appearance: none; position: relative; display: grid; align-items: center; width: 40px; height: 24px;
   flex: none; margin: 0 0 0 auto; padding: 3px; border: 0; border-radius: 24px;
