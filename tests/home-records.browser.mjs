@@ -193,7 +193,7 @@ try {
 
   await tasks.getByRole('button',{name:'收起任务管理',exact:true}).click();
   await page.setViewportSize({width:1440,height:900});
-  await page.getByRole('navigation',{name:'主导航'}).getByRole('button',{name:'项目管理',exact:true}).click();
+  await page.getByRole('navigation',{name:'主导航'}).getByRole('button',{name:'帮你管',exact:true}).click();
   await page.getByRole('button',{name:'打开项目：京都冬日行程',exact:true}).click();
   await page.getByRole('button',{name:'任务',exact:true}).click();
   const progress = page.getByRole('region',{name:'任务进展',exact:true});

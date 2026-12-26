@@ -121,7 +121,7 @@ try {
       assert.equal(await confirm.count(),0);
     }
     if (mode==='legacy') {
-      await page.getByRole('navigation',{name:'主导航'}).getByRole('button',{name:'项目管理',exact:true}).click();
+      await page.getByRole('navigation',{name:'主导航'}).getByRole('button',{name:'帮你管',exact:true}).click();
       const inbox=page.getByRole('main',{name:'Agent 任务收件箱'});
       await inbox.getByRole('button',{name:/^全部/}).first().click();
       await inbox.getByRole('button',{name:/比较京都到和歌山/}).first().click();

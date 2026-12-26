@@ -49,7 +49,7 @@ try {
   await confirm.waitFor({ state: 'hidden' });
   assert.equal(await remove.evaluate(el => el === document.activeElement), true);
 
-  await nav.getByRole('button', { name: '项目管理', exact: true }).click();
+  await nav.getByRole('button', { name: '帮你管', exact: true }).click();
   const project = page.getByRole('button', { name: '打开项目：' + projectName });
   await project.waitFor();
   assert.match(await project.getAttribute('title'),/目录摘要/);

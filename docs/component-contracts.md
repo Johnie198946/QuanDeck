@@ -278,7 +278,7 @@ ModalDialog 接收 `aria-label` 或 `aria-labelledby`，可通过 `aria-describe
 
 ### 导航与反馈
 
-- 桌面左侧导航使用 `ReviewRail`。给图标按钮设置 `data-dock` 和可读的 `aria-label`，让路由控制 `aria-current`。指针只控制缩放和位移。用静止坐标计算距离，按图标增加的半高预留外边距，标签反向缩放。窄屏底栏、触摸操作和减少动态效果保留静态入口。
+- 桌面左侧导航使用 `ReviewRail`。宽度为 56 像素，依次显示首页、帮你记、帮你管、工作汇报和新建的图标。悬停或键盘聚焦时显示名称。帮你管和展开导航里的「我的项目」都进入项目管理。给图标按钮设置 `data-dock` 和可读的 `aria-label`，让路由控制 `aria-current`。指针只控制缩放和位移。用静止坐标计算距离，按图标增加的半高预留外边距，标签反向缩放。窄屏底栏、触摸操作和减少动态效果保留静态入口。
 - 展开后的工作台导航由 `WorkspaceDrawer` 管理。主栏目、工具、最近笔记、创建和底部设置统一使用 16 px 图标与 14 px 工作台字体。各行依次进入，悬停或键盘聚焦时只移动图标与文字，点击范围固定。关闭按钮旋转反馈，收起后的图标栏保留靠近放大和按下回弹。原生对话框在收起过渡结束后关闭，关闭动作只执行一次，Esc 和点空白处返回触发键。动效参考 [LeiBox 衬线侧栏](https://leibox.pantoria.cn/docs/animations/nav-serif-drawer)。
 - 单选页签使用 `segmentMotion`。首选 `role="tablist"` 及直属 `role="tab"`，其他互斥分组选用 `data-segment-control`。选中态由原视图管理。横排、单行且没有横向滚动的胶囊支持拖动。收窄窗口时，移动中的选中底色保持在可见范围内，不能撑出滚动条。真正超宽的标签列表保留触摸滚动。按钮跨行时缩短过渡。独立开关、日期格、多选和反馈不使用滑块。动效参考 [React Bits Rubber Segment](https://reactbits.dev/c/micro/rubber-segment)。
 - `DocumentContents` 在正文、手册和直接记录的笔记中共用 `SailingToc`。标题和日期来自所在阅读区，按实际元素定位，不以标题文字作为唯一键。无小标题的长文按段落提取短句。少于两项时隐藏。写作模式和宽文档可常驻，分栏或窄窗可点「目录」。移动到折叠行程时先展开该日。目录不会修改 Markdown、笔记版本或行程。动效参考 [LeiBox 航船滚动目录](https://leibox.pantoria.cn/docs/animations/sailing-toc)。

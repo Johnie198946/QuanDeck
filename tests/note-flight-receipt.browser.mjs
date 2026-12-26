@@ -337,7 +337,7 @@ try {
   await dialog.waitFor();
   assert.equal(await dialog.getByRole('region',{name:'参考航班'}).locator('.qd-flight-row').count(),1);
   await page.reload({timeout:60000});
-  await page.getByRole('navigation',{name:'主导航'}).getByRole('button',{name:'项目管理',exact:true}).click();
+  await page.getByRole('navigation',{name:'主导航'}).getByRole('button',{name:'帮你管',exact:true}).click();
   await page.getByRole('button',{name:'打开项目：'+title,exact:true}).click();
   await page.getByRole('button',{name:/^资料收藏/}).click();
   const inbound=page.locator('.qsc-flight .qfc-ticket').filter({hasText:'QA802'});

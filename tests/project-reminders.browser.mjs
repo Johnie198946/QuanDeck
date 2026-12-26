@@ -11,7 +11,7 @@ try{
   const button=(name,scope=page)=>scope.getByRole('button',{name,exact:typeof name==='string'});
   await page.route('**/*', route => new URL(route.request().url()).origin===origin ? route.continue() : route.abort());
   await page.goto(origin,{timeout:60000});
-  await button('项目管理').waitFor();
+  await button('帮你管').waitFor();
   await page.evaluate(async()=>{
     const {localDataSource:api}=await import('/src/data/repository.ts');
     const check=value=>{if(!value.ok)throw Error(value.message);return value;};
@@ -36,7 +36,7 @@ try{
     localStorage.setItem(key,JSON.stringify(library));
   });
   await page.reload({timeout:60000});
-  await button('项目管理').click();
+  await button('帮你管').click();
   await button('等我处理 2').click();
   await button('打开项目：展厅准备').waitFor();
   await button('打开项目：印刷').waitFor();
@@ -90,7 +90,7 @@ try{
   await panel.getByText('已验收 2').waitFor();
   assert.equal(await button('去验收',panel).count(),0);
   await page.reload({timeout:60000});
-  await button('项目管理').click();
+  await button('帮你管').click();
   await button('等我处理 1').click();
   assert.equal(await button('打开项目：展厅准备').count(),0);
   await button('去验收',queue).click();
@@ -102,7 +102,7 @@ try{
   await button('成果笔记').click();
   await panel.getByText('已验收 1').waitFor();
   await page.reload({timeout:60000});
-  await button('项目管理').click();
+  await button('帮你管').click();
   await button('等我处理').click();
   await page.getByRole('status').filter({hasText:'暂时没有需要你处理的事项'}).waitFor();
   await button('查看全部项目').click();

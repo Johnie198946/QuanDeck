@@ -96,7 +96,7 @@ try {
   await sideCount.click();
   await sideChips.waitFor();
   await sideChips.getByRole('button',{name:'移除批注 1'}).click();
-  await nav.getByRole('button',{name:'项目管理',exact:true}).click();
+  await nav.getByRole('button',{name:'帮你管',exact:true}).click();
   await page.getByRole('button',{name:'打开项目：'+name,exact:true}).click();
   const project=page.getByRole('main',{name:'项目空间'});
   await project.getByRole('button',{name:'成果笔记',exact:true}).click();

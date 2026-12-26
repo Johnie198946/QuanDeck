@@ -48,10 +48,10 @@ const noSpill=async root=>{
   });
   assert.deepEqual(result,[]);
 };
-const activate=async()=>{await button('项目管理').waitFor({timeout:90000});await click('项目管理');await main.waitFor();await settle();};
+const activate=async()=>{await button('帮你管').waitFor({timeout:90000});await click('帮你管');await main.waitFor();await settle();};
 const setup=async()=>{
   await page.goto(origin,{timeout:90000});
-  await button('项目管理').waitFor({timeout:90000});
+  await button('帮你管').waitFor({timeout:90000});
   return page.evaluate(async({project,other,third,first,later,free,agent,stage})=>{
     const {localDataSource:api}=await import('/src/data/repository.ts');
     const {settleTask}=await import('/src/data/taskDisposition.ts');

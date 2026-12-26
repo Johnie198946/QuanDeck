@@ -18,7 +18,7 @@ page.setDefaultTimeout(11000);
 page.setDefaultNavigationTimeout(45000);
 try {
   await page.goto(url);
-  await btn('项目管理').click();
+  await btn('帮你管').click();
   await page.getByRole('heading',{name:'创建你的第一个项目'}).waitFor();
   const {open,field}=conversation(page);
   await open(true);
@@ -54,7 +54,7 @@ try {
   await confirmation.getByRole('button', { name: '归档项目', exact: true }).click();
   await settings.waitFor({state:'hidden'});
   await page.reload();
-  await btn('项目管理').click();
+  await btn('帮你管').click();
   await page.getByRole('heading',{name:'创建你的第一个项目'}).waitFor();
   const picker=()=>btn('打开项目：'+name);
   assert.equal(await picker().count(),0);

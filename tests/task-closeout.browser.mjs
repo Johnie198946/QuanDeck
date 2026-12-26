@@ -15,7 +15,7 @@ try {
   const openTasks = async () => {
     const tabs=page.getByRole('navigation',{name:'项目页签'});
     if (!await tabs.isVisible()) {
-      await page.getByRole('navigation',{name:'主导航'}).getByRole('button',{name:'项目管理',exact:true}).click();
+      await page.getByRole('navigation',{name:'主导航'}).getByRole('button',{name:'帮你管',exact:true}).click();
       await page.getByRole('navigation',{name:'快速进入项目'}).getByRole('button',{name:'交付检查',exact:true}).click();
     }
     await page.getByRole('button',{name:'更多项目操作'}).click();
@@ -43,7 +43,7 @@ try {
   await candidate.getByText('从首页进入后选择最新的文件。',{exact:true}).waitFor();
   assert(!await candidate.getByText('已验收',{exact:true}).count());
   assert(!await journal.getByRole('button',{name:'项目方向',exact:true}).isVisible());
-  assert(await page.getByRole('navigation',{name:'主导航'}).getByRole('button',{name:'项目管理',exact:true}).isVisible());
+  assert(await page.getByRole('navigation',{name:'主导航'}).getByRole('button',{name:'帮你管',exact:true}).isVisible());
   assert(!await journal.locator('.qd-composer-wrap').isVisible());
   await candidate.getByText('验收详情',{exact:true}).click();
   await candidate.getByRole('textbox',{name:'验收说明（选填）'}).fill('没看懂。你讲简单点');
@@ -100,7 +100,7 @@ try {
   await journal.getByText('2 项主任务已完成',{exact:true}).waitFor();
   await candidate.getByText('已验收',{exact:true}).waitFor();
   assert(!await journal.getByRole('button',{name:'项目方向',exact:true}).isVisible());
-  assert(await page.getByRole('navigation',{name:'主导航'}).getByRole('button',{name:'项目管理',exact:true}).isVisible());
+  assert(await page.getByRole('navigation',{name:'主导航'}).getByRole('button',{name:'帮你管',exact:true}).isVisible());
   assert(!await journal.locator('.qd-composer-wrap').isVisible());
   assert(!await journal.getByText('补充要求、进展或资料…').count());
   await candidate.getByRole('button',{name:'阅读说明',exact:true}).click();

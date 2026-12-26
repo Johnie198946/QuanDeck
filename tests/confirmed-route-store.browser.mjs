@@ -71,7 +71,7 @@ try {
   // Exercise recovery from the reader, which also has to reload the same artwork key.
   await page.evaluate(async id=>{const {removeOutputFile}=await import('/src/data/outputFiles.ts');await removeOutputFile('personal-knowledge',id);},id);
   const nav=page.getByRole('navigation',{name:'主导航'});
-  await nav.getByRole('button',{name:'项目管理',exact:true}).click();
+  await nav.getByRole('button',{name:'帮你管',exact:true}).click();
   await page.getByRole('button',{name:'打开项目：'+report.name,exact:true}).click();
   await page.getByRole('button',{name:'行程攻略',exact:true}).click();
   const card=page.getByRole('region',{name:'已确认路线插画'});

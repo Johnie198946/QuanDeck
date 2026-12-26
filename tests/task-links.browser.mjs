@@ -106,7 +106,7 @@ try{
   await btn('关闭任务面板',taskPanel).click();
   await page.reload();
   await checkState(true);
-  await btn('项目管理').click();
+  await btn('帮你管').click();
   await page.locator('.qdesk-groups').filter({hasText:'预算'}).locator('summary').click();
   await btn(/打开子项目 预算/).click();
   const group=page.getByRole('region',{name:'子项目',exact:true});

@@ -52,7 +52,7 @@ async function verify(mode){
   )].filter(e=>e.clientWidth>0&&e.scrollWidth>e.clientWidth+2).map(e=>e.className)),[]);
   try{
     await page.goto(origin,{timeout:60000});
-    await btn('项目管理').waitFor();
+    await btn('帮你管').waitFor();
     if(mode==='app'){
       await page.evaluate(()=>{
         const key='quandeck.preferences.v1';
@@ -61,7 +61,7 @@ async function verify(mode){
       });
       await page.waitForFunction(()=>document.documentElement.dataset.motion==='reduced');
     }
-    await click('项目管理');
+    await click('帮你管');
     await main.waitFor();
     if(mode==='full')await shot('empty');
     await click('新建项目',main);
@@ -194,7 +194,7 @@ async function verify(mode){
     await page.locator('.qd-knowledge-hit:visible').first().waitFor();
     await click('首页');await query(second);await dialog.waitFor();
     await btn('关闭任务面板',dialog).click();
-    await page.reload({timeout:60000});await click('项目管理');
+    await page.reload({timeout:60000});await click('帮你管');
     assert.equal(await main.locator('.qdesk-name').first().innerText(),'城市展厅改造');
     await title.click();await summary.waitFor();
     assert.equal(await summary.getByRole('progressbar').getAttribute('aria-valuenow'),'1');
@@ -235,7 +235,7 @@ async function verify(mode){
     await click('返回上一页',space);
     await btn('打开项目：'+project).waitFor();
     assert.equal(await main.count(),0);
-    await click('项目管理');await search.fill('物料清单');
+    await click('帮你管');await search.fill('物料清单');
     await click('打开项目文档 '+note,main);
     await paragraph.waitFor();await btn('返回项目管理').press('Enter');
     assert.equal(await search.inputValue(),'物料清单');

@@ -139,7 +139,7 @@ try{
   assert.equal((await choice()).drafts,1);
   await shot('revised');
   await button('稍后继续',draft).click();
-  await page.reload();await button('项目管理').click();
+  await page.reload();await button('帮你管').click();
   await button('打开项目：'+projectName).click();
   await button(/^资料收藏/).click();
   const stored=page.locator('.qsc-collection .qchoice-flag');

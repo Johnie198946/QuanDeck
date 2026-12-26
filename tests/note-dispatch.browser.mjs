@@ -203,7 +203,7 @@ async function checkIntakeAndRecall() {
     const nav=testPage.getByRole('navigation',{name:'主导航'});
     const projectNameField=testPage.getByRole('textbox',{name:'项目名称',exact:true});
     const openManagementDraft=async()=>{
-      await nav.getByRole('button',{name:'项目管理',exact:true}).click();
+      await nav.getByRole('button',{name:'帮你管',exact:true}).click();
       await testPage.getByRole('main',{name:'项目管理'}).getByRole('button',{name:'新建项目',exact:true}).click();
       await projectNameField.waitFor();
     };

@@ -38,7 +38,7 @@ try {
   },{title,excerpt});
   const expected = {body:excerpt,links:[['forest','pond']],records:[excerpt]};
   await page.reload();
-  await button('项目管理',nav).click();
+  await button('帮你管',nav).click();
   await button('打开项目：林间走访').click();
   await button('资料与成果',page.getByRole('navigation',{name:'项目空间页面'})).click();
   await button('资料收藏').click();

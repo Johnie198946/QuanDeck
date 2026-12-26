@@ -24,7 +24,7 @@ try {
     await mutateKnowledge(library=>library.notes.push(note));
   },{placeTitles,name});
   await page.reload({timeout:60000});
-  await nav.getByRole('button',{name:'项目管理',exact:true}).click();
+  await nav.getByRole('button',{name:'帮你管',exact:true}).click();
   await page.getByRole('button',{name:'打开项目：'+name,exact:true}).click();
   const project=page.getByRole('main',{name:'项目空间'});
   const guide=project.getByRole('button',{name:'行程攻略',exact:true});

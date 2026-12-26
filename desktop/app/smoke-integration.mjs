@@ -15,7 +15,7 @@ export async function checkProjectWorkspaceFromInbox(webContents, projectId, exp
     const entry = () => [...document.querySelectorAll('.qdesk-name[data-project-id]')].find(button => button.dataset.projectId === id);
     const summary = () => document.querySelector('.qspace[data-project-view="summary"] .qspace-nav [data-view="summary"][aria-current="page"]')
       && document.querySelector('.qdesk-overview')?.dataset.projectId === id;
-    navigate('项目管理');
+    navigate('帮你管');
     const open = await wait(entry, 'project directory');
     const name = open.querySelector('strong').textContent.trim();
     const more = open.closest('li')?.querySelector('.qdesk-more');
@@ -60,7 +60,7 @@ export async function checkProjectWorkspaceFromInbox(webContents, projectId, exp
     const taskDialog = await wait(() => document.querySelector('.qh-task-dialog[open]'), 'Home task creation modal');
     if (!taskDialog.querySelector('select[required]')) throw Error('Task creation requires a project');
     taskDialog.querySelector('button[aria-label="关闭"]').click();
-    navigate('项目管理');
+    navigate('帮你管');
     const directoryRow = await wait(entry, 'project directory after task modal');
     directoryRow.click();
     await wait(summary, 'project overview after Home');

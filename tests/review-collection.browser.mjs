@@ -63,7 +63,7 @@ try{
         reply:{source:'desktop',text:'## 核对计划\n\n先检查正文，再检查附件。'}}]}));
   });
   await page.reload();
-  await nav.getByRole('button',{name:'项目管理',exact:true}).click();
+  await nav.getByRole('button',{name:'帮你管',exact:true}).click();
   const directory=page.getByRole('main',{name:'项目管理'});
   const project=directory.getByRole('button',{name:'打开项目：交付体验项目',exact:true});
   const waiting='等待分析完成',analyzed='已分析的项目概述。';
@@ -242,7 +242,7 @@ try{
     });
   });
   await page.reload();
-  await nav.getByRole('button',{name:'项目管理',exact:true}).click();
+  await nav.getByRole('button',{name:'帮你管',exact:true}).click();
   await project.and(page.locator('[aria-description="'+analyzed+'"]')).waitFor();
   assert.match(await project.getAttribute('title'),/已分析的项目概述。/);
   await page.screenshot({path:path.join(out,'overview-filled.png'),animations:'disabled'});

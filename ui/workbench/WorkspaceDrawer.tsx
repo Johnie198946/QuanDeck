@@ -50,14 +50,15 @@ export function WorkspaceDrawer({page,createOnly,actions,navigate,settings,close
       <div className="qr-drawer-scroll">{!createOnly&&<>
         <div className="qr-drawer-primary">
         {action('首页','home',()=>navigate('home'),page==='home')}
-        {action('项目管理','folder',()=>navigate('projects'),page==='projects',projects?String(projects):undefined)}
         {action('帮你记','pencil',()=>navigate('notes'),page==='notes')}
+        {action('帮你管','check-square',()=>navigate('projects'),page==='projects')}
         {action('工作汇报','chart',report,page==='report')}
         </div>
         <hr/>
         {action('帮你找','search',()=>navigate('search'),page==='search')}
         {action('笔记库','bookmark',actions.library)}
         {action('日程待办','calendar',actions.schedule)}
+        {action('我的项目','folder',()=>navigate('projects'),false,String(projects))}
         {action('全部任务','list-bullets',actions.tasks)}
         {action('帮你想','bulb',()=>navigate('ideas'),page==='ideas')}
         {action('帮你盯','clock',()=>navigate('monitor'),page==='monitor')}

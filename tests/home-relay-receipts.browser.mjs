@@ -58,7 +58,7 @@ try {
     assert.equal(await boardRow(taskTitles[1]).count(),done===2 ? 1 : 0);
   }
   async function checkProject(done) {
-    await navigation.getByRole('button',{name:'项目管理',exact:true}).click();
+    await navigation.getByRole('button',{name:'帮你管',exact:true}).click();
     await page.getByRole('button',{name:'打开项目：'+noteTitle,exact:true}).click();
     const views=page.getByRole('navigation',{name:'项目空间页面'});
     await views.getByRole('button',{name:'看板',exact:true}).click();

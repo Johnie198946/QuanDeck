@@ -35,7 +35,7 @@ async function close(){
 }
 const btn=(name,where=page)=>where.getByRole('button',{name,exact:typeof name==='string'}).first();
 async function openProject(){
- await btn('项目管理',page.getByRole('navigation',{name:'主导航'})).click();
+ await btn('帮你管',page.getByRole('navigation',{name:'主导航'})).click();
  await btn('打开项目：'+project).click();
 }
 async function collect(){

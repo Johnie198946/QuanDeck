@@ -13,7 +13,7 @@ const shot=async name=>{if(process.env.QUANDECK_UI_OUTPUT)await page.screenshot(
 const btn=(name,where=page)=>where.getByRole('button',{name,exact:typeof name==='string'}).first();
 const nav=n=>btn(n,page.getByRole('navigation',{name:'主导航'})).click();
 const project=async n=>{
-  await nav('项目管理');await btn('打开项目：'+n).click();
+  await nav('帮你管');await btn('打开项目：'+n).click();
   await btn('资料收藏',page.getByRole('main',{name:'项目空间'})).click();
   await page.locator('.qsc-collection').waitFor();
 };

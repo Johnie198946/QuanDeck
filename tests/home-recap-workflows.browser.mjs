@@ -128,7 +128,7 @@ try{
   await window.noteDispatchRuntime.flushRuntime();
  },replies.dispatch.answer);
  await at('13:28');
- await nav('项目管理').click();
+ await nav('帮你管').click();
  await button('打开项目：'+projectName).click();
  const target=page.getByRole('main',{name:'项目空间'});
  await target.getByRole('button',{name:'资料收藏',exact:true}).click();

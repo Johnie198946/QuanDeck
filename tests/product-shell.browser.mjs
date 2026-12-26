@@ -21,7 +21,7 @@ try {
   await page.goto(origin);
   const nav=page.getByRole('navigation',{name:'主导航'});
   await nav.getByRole('button',{name:'首页',exact:true}).waitFor();
-  assert.deepEqual(await nav.getByRole('button').allTextContents(),['首页','帮你记','帮你想','项目管理','帮你盯','帮你找']);
+  assert.deepEqual(await nav.getByRole('button').allTextContents(),['首页','帮你记','帮你想','帮你管','帮你盯','帮你找']);
   const schedule = page.getByRole('region', { name: '日程', exact: true });
   await schedule.getByRole('heading', { name: '今天的日程' }).waitFor();
   await schedule.getByRole('group', { name: '选择日程日期' }).waitFor();
@@ -123,7 +123,7 @@ try {
     assert.equal(await railColor(), homeRailColor, 'All pages share the same navigation color');
     assert.equal(await fontSize('.qd-product-monitor-heading h1'),displaySize,`Monitor title at ${width}px`);
     assert(await page.evaluate(()=>document.documentElement.scrollWidth <= innerWidth),`Monitor fits at ${width}px`);
-    await nav.getByRole('button',{name:'项目管理',exact:true}).click();
+    await nav.getByRole('button',{name:'帮你管',exact:true}).click();
     assert.equal(await railColor(), homeRailColor, 'Projects and home share the same navigation color');
     assert.equal(await fontSize('.qi-head h1'),displaySize,`Project title at ${width}px`);
     assert(await page.evaluate(()=>document.documentElement.scrollWidth <= innerWidth),`Project fits at ${width}px`);

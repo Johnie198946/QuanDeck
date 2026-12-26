@@ -40,7 +40,7 @@ try {
       });
     }
   }, {titles,workspace,repositoryModule});
-  const openProjects = () => page.getByRole('navigation',{name:'主导航'}).getByRole('button',{name:'项目管理',exact:true}).click();
+  const openProjects = () => page.getByRole('navigation',{name:'主导航'}).getByRole('button',{name:'帮你管',exact:true}).click();
   await page.reload();
   await openProjects();
   await openProjectTools(page);

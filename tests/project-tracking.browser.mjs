@@ -45,7 +45,7 @@ try{
   await page.route('**/*',route=>new URL(route.request().url()).origin===url?route.continue():route.abort());
   await page.clock.setFixedTime(new Date('2027-03-10T10:00:00+08:00'));
   await page.goto(url,{timeout:60000});
-  await button('项目管理').waitFor();
+  await button('帮你管').waitFor();
   const ids=await page.evaluate(async({project,title})=>{
     const {localDataSource:api}=await import('/src/data/repository.ts');
     const {addProjectCollectionRecord}=await import('/ui/workbench/projectSpaceCollectionData.ts');
@@ -100,7 +100,7 @@ try{
   },{project,title});
   await page.reload();
   await button('打开项目：'+project).waitFor();
-  await button('项目管理').click();
+  await button('帮你管').click();
   await page.getByRole('searchbox',{name:'搜索项目、任务与成果'}).fill('展厅还缺');
   await button('打开项目：'+project).waitFor();
   assert.equal(await button('打开项目：另一场展览').count(),0);

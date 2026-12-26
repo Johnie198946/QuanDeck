@@ -57,9 +57,9 @@ try {
     await page.reload();
     // The classic direction workspace is reachable through the classic project
     // tools. Desktop conversation memory has a separate end-to-end test.
-    await page.getByRole('button',{name:'项目管理',exact:true}).waitFor();
+    await page.getByRole('button',{name:'帮你管',exact:true}).waitFor();
     await page.evaluate(()=>{delete document.documentElement.dataset.workbench});
-    await page.getByRole('button',{name:'项目管理',exact:true}).click();
+    await page.getByRole('button',{name:'帮你管',exact:true}).click();
     await page.getByRole('navigation',{name:'快速进入项目'}).getByRole('button',{name:project.name,exact:true}).click();
     await page.getByRole('button',{name:'更多项目操作'}).click();
     await page.getByRole('button',{name:'项目方向',exact:true}).click();

@@ -83,7 +83,7 @@ async function run(channel){
       });
       assert.equal(route,channel==='edit'?'manual':'auto');
     }else{
-      await button(nav,'项目管理').click();
+      await button(nav,'帮你管').click();
       await button(page,'打开项目：'+projectName).click();
       await button(page.getByRole('main',{name:'项目空间'}),'添加第一项任务').click();
       const create=page.getByRole('dialog',{name:'新建任务'});

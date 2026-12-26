@@ -122,7 +122,7 @@ try{
  assert.equal(await current.getByRole('listitem').count(),3);
  assert.equal(await page.evaluate(()=>window.noteDispatchCalls.length),0);
  await page.reload();
- await button('项目管理').click();
+ await button('帮你管').click();
  await page.locator('.qdesk-groups').filter({hasText:'竞争分析'}).locator('summary').click();
  await button(/打开子项目 竞争分析，已完成 1 \/ 3/).waitFor();
  await screenshot('directory');

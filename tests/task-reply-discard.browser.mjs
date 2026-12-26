@@ -130,7 +130,7 @@ try {
   await filter('待处理');
   assert.equal(await row(board).count(),0);
   await row(board,1).getByText('回复待确认',{exact:true}).waitFor();
-  await go('项目管理');
+  await go('帮你管');
   await page.getByRole('button',{name:'打开项目：'+noteTitle,exact:true}).click();
   const progress=page.getByRole('region',{name:'任务进展',exact:true});
   await page.getByRole('navigation',{name:'项目空间页面'}).getByRole('button',{name:'看板',exact:true}).click();

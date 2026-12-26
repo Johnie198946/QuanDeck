@@ -147,7 +147,7 @@ try {
   assert.equal(await field.inputValue(),'春日展览');
   console.log('PASS workflow cards, attention, search on submit without replay on typing');
 
-  await click('项目管理');
+  await click('帮你管');
   await clear();
   await click('新建项目');
   const form = page.locator('.qp-quick form');
@@ -220,7 +220,7 @@ try {
     await saw('qd-change-page', 'qd-page-content');
   }
   await button('下一周').waitFor();
-  await click('项目管理');
+  await click('帮你管');
   await row.click();
   await back.waitFor();
   await settled();
@@ -307,7 +307,7 @@ try {
   await button('专注').waitFor();
   await page.locator('.qds-tabs').getByRole('tab',{name:'来源'}).click();
   await saw('qd-change-panel','qds-scroll');
-  await click('项目管理');
+  await click('帮你管');
   await page.getByRole('button',{name:/^(新建项目|创建项目)$/}).first().click();
   await name.fill('春日展览复盘');
   await form.getByLabel('第一项任务').fill('归档');

@@ -1,4 +1,5 @@
 import path from 'node:path';
+import {homedir} from 'node:os';
 import {createHash} from 'node:crypto';
 import {constants} from 'node:fs';
 import {lstat,realpath,opendir,mkdir,open,unlink} from 'node:fs/promises';
@@ -24,12 +25,40 @@ function terms(text) {
   return counts;
 }
 
+class VaultLocationError extends Error {
+  constructor(){super('无法确认原知识库文件夹。请在「本地知识库」中重新选择原文件夹。');}
+}
+
 async function directory(root,expected) {
   if(typeof root!=='string'||!path.isAbsolute(root)||root===path.parse(root).root)throw Error('请选择一个知识库文件夹。');
-  const info=await lstat(root);
-  if(!info.isDirectory()||info.isSymbolicLink() || (expected && expected!==identity(info)) || await realpath(root)!==root)
-    throw Error('知识库文件夹已移动，请重新连接。');
-  return identity(info);
+  const info=await lstat(root,{bigint:process.platform==='darwin'});
+  if(!info.isDirectory() || (expected!==undefined && expected!==identity(info)) || await realpath(root)!==root)
+    throw new VaultLocationError();
+  return info;
+}
+
+// macOS can renumber a mounted device across boots. Only a user-owned folder
+// on the home volume can be rebound. Removable volumes keep their strict pin.
+async function binding(root,home) {
+  const info=await directory(root);
+  const pin=identity(info);
+  if(process.platform!=='darwin'||!root.startsWith(home+path.sep))return {pin};
+  const owner=await lstat(home,{bigint:true});
+  if(!owner.isDirectory() || owner.dev!==info.dev || owner.uid!==info.uid ||
+    owner.uid!==BigInt(process.getuid()) || owner.birthtimeNs<=0n || info.birthtimeNs<=0n)return {pin};
+  return {pin,local:{owner:String(owner.ino)+'/'+owner.birthtimeNs,born:String(info.birthtimeNs)}};
+}
+
+function acceptsBinding(saved,{pin,local}) {
+  if(saved.local!==undefined){
+    if(!local || local.owner!==saved.local?.owner || local.born!==saved.local?.born)return false;
+  }
+  if(saved.pin===pin)return true;
+  // Legacy records have no birth stamp. Require the exact original inode
+  // and a directory that predates the user's opt-in before upgrading once.
+  const fileId=typeof saved.pin==='string' && /^[1-9]\d*\/([1-9]\d*)$/u.exec(saved.pin)?.[1];
+  return !!local && fileId===pin.split('/')[1] && (saved.local!==undefined ||
+    (Number.isSafeInteger(saved.since) && BigInt(local.born)/1000000n<=BigInt(saved.since)));
 }
 
 const isPlaceholder=info=>process.platform==='darwin' && info.size>0 && info.blocks===0;
@@ -146,9 +175,22 @@ async function previewMatches(data, query, active) {
 
 // Export only recorded task results. The renderer can select a folder and
 // identify an existing task but cannot supply a filename or arbitrary output.
-export function createMarkdownVault({read,write,readResults,notify=()=>{},clock=Date.now}) {
+export function createMarkdownVault({read,write,readResults,notify=()=>{},clock=Date.now,home=homedir()}) {
   let config=read(),data,generation=0,indexing,scanned=0,issue='',saveIssue='',timer,archiving=Promise.resolve();
   const seen=new Set(),revisions=new Map();
+  let verified;
+  async function reopen(current){
+    if(verified===current)return;
+    const next=await binding(current.root,home);
+    if(config!==current || verified===current)return;
+    if(!acceptsBinding(current,next))throw new VaultLocationError();
+    if(next.pin!==current.pin || (next.local && !current.local)){
+      // Preserve the export cutoff. An explicit reconnect starts a new one.
+      write({...current,...next});
+      Object.assign(current,next);
+    }
+    verified=current;
+  }
   function status(){
     if(!config)return {connected:false};
     return {connected:true,folder:config.root,automatic:!!config.automatic,count:data?.docs.size??0,
@@ -157,22 +199,24 @@ export function createMarkdownVault({read,write,readResults,notify=()=>{},clock=
   function refresh(){
     if(!config)return Promise.resolve(status());
     if(indexing)return indexing;
-    const version=generation;
-    indexing=build(config,data,()=>version===generation).then(next=>{
+    const version=generation,current=config;
+    indexing=reopen(current).then(()=>{
+      if(version===generation)return build(current,data,()=>version===generation);
+    }).then(next=>{
       if(version===generation){data=next;issue='';scanned=clock();}
-    }).catch(()=>{
-      if(version===generation){data=undefined;scanned=clock();issue='暂时读不到知识库。请检查文件夹是否可用，或重新连接。';}
+    }).catch(error=>{
+      if(version===generation){data=undefined;scanned=clock();issue=error instanceof VaultLocationError?error.message:'暂时读不到知识库。请检查文件夹是否可用，或重新连接。';}
     }).finally(()=>{if(version===generation)indexing=undefined;}).then(status);
     return indexing;
   }
   function reset(next){
     write(next);
-    generation++;clearTimeout(timer);timer=undefined;config=next;data=undefined;scanned=0;issue='';saveIssue='';indexing=undefined;seen.clear();revisions.clear();
+    generation++;clearTimeout(timer);timer=undefined;config=verified=next;data=undefined;scanned=0;issue='';saveIssue='';indexing=undefined;seen.clear();revisions.clear();
   }
   async function connect(selected,automatic){
     const root=await realpath(selected);
-    const pin=await directory(root);
-    reset({root,pin,automatic:automatic===true,since:clock()});
+    const stamp=await binding(root,home);
+    reset({root,...stamp,automatic:automatic===true,since:clock()});
     return refresh();
   }
   function disconnect(){reset(null);return status();}
@@ -180,7 +224,10 @@ export function createMarkdownVault({read,write,readResults,notify=()=>{},clock=
     if(!config || typeof value!=='boolean')throw Error('请先连接知识库。');
     if(value!==config.automatic){
       const next={...config,automatic:value,since:clock()};
-      write(next);config=next;revisions.clear();
+      write(next);
+      if(verified===config)verified=next;
+      config=next;revisions.clear();
+      if(verified!==next){generation++;indexing=undefined;void refresh();}
       if(!value){clearTimeout(timer);timer=undefined;}
     }
     return status();
@@ -246,6 +293,8 @@ export function createMarkdownVault({read,write,readResults,notify=()=>{},clock=
       const id=hash(JSON.stringify([record.projectId,record.taskId,record.itemId,record.at,record.body]));
       if(!manual&&seen.has(id))continue;
       if(!target) {
+        await reopen(current);
+        if(!valid())break;
         target=current.root;
         await directory(target,current.pin);
         for(const name of folder){
@@ -289,8 +338,12 @@ export function createMarkdownVault({read,write,readResults,notify=()=>{},clock=
     const next=archiving.then(async()=>{
       if(version!==generation)return;
       try{return await archive(projectId,taskId,itemId);}
-      catch{
-        const message='未能写入知识库。请检查文件夹位置和写入权限，原任务成果仍在项目管理。';
+      catch(error){
+        const reason=error instanceof VaultLocationError ? error.message :
+          error.code==='ENOSPC'?'磁盘空间不足。':
+          ['EACCES','EPERM','EROFS'].includes(error.code)?'请检查文件夹的写入权限。':
+          error.code==='ENOENT'?'请检查原文件夹是否可用。':'请稍后重试。';
+        const message='未能写入知识库。'+reason+'原任务成果仍在项目管理。';
         if(version===generation && saveIssue!==message){saveIssue=message;notify(message);}
         if(taskId)throw Error(message);
       }

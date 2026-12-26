@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {utimes,mkdtemp,mkdir,readFile,readdir,writeFile,symlink,rm,rename} from 'node:fs/promises';
+import {utimes,lstat,mkdtemp,mkdir,readFile,readdir,realpath,writeFile,symlink,rm,rename} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import path from 'node:path';
 import {fileURLToPath} from 'node:url';
@@ -10,7 +10,7 @@ import {createRuntimeDriver} from '../scripts/runtime/driver.mjs';
 import {commandInvocation} from '../scripts/agent-bridge.mjs';
 
 async function fixture(t){
-  const base=await mkdtemp(path.join(tmpdir(),'qdeck-md-'));
+  const base=await realpath(await mkdtemp(path.join(tmpdir(),'qdeck-md-')));
   t.after(()=>rm(base,{recursive:true,force:true}));
   const root=path.join(base,'Vault');
   await mkdir(root);
@@ -81,6 +81,106 @@ test('all projects export once, manually save older answers, keep edited files, 
     await assert.rejects(vault.saveTask('1','5'),/未能写入/u);
     assert.deepEqual(await readdir(outside),[]);
   }
+});
+
+async function restartFixture(t){
+  const {base,root,data,options}=await fixture(t);
+  const info=await lstat(root);
+  const since=Math.ceil(info.birthtimeMs)+1000;
+  const prior={root,pin:(info.dev+1)+'/'+info.ino,automatic:true,since};
+  const result={projectId:'p',taskId:'t',task:'春季展览',at:new Date(since+1).toISOString(),body:'OrchidREPORT 展品清单'};
+  data.push(result,{...result,taskId:'old',at:new Date(since-1).toISOString()});
+  const writes=[],notices=[];
+  const open=(config,home=base)=>createMarkdownVault({...options,home,read:()=>structuredClone(config),
+    write:value=>writes.push(structuredClone(value)),notify:value=>notices.push(value)});
+  return {root,base,prior,open,writes,notices,info,folder:path.join(root,'QuanDeck','任务成果')};
+}
+
+test('macOS restores the original home vault after device renumbering and keeps the export cutoff', {skip:process.platform!=='darwin'},async t=>{
+  const {prior,info,folder,open,writes,notices}=await restartFixture(t);
+  const vault=open(prior);
+  // Startup indexing and the first automatic export may overlap.
+  const [,result]=await Promise.all([vault.refresh(),vault.flush()]);
+  assert.deepEqual(result,{saved:1,existing:0});
+  assert.equal(vault.status().issue,undefined);
+  assert.match(await vault.context('OrchidREPORT'),/展品清单/u);
+  assert.equal(writes.length,1);
+  const fixed=writes[0];
+  assert.deepEqual({...fixed,local:undefined},{...prior,pin:info.dev+'/'+info.ino,local:undefined});
+  assert.ok(fixed.local.born);
+  const [name]=await readdir(folder);
+  await writeFile(path.join(folder,name),'个人补充');
+  const again=open({...fixed,pin:prior.pin});
+  assert.deepEqual(await again.flush(),{saved:0,existing:1});
+  assert.equal(writes.length,2);
+  assert.deepEqual(writes[1],fixed);
+  const stable=open(fixed);
+  assert.equal((await stable.refresh()).issue,undefined);
+  assert.deepEqual(await stable.flush(),{saved:0,existing:1});
+  assert.equal(writes.length,2);
+  assert.deepEqual(await readdir(folder),[name]);
+  assert.equal(await readFile(path.join(folder,name),'utf8'),'个人补充');
+  assert.deepEqual(notices,[]);
+});
+
+test('a vault outside the home, an unknown pin or a changed identity cannot be adopted on startup',async t=>{
+  const {root,prior,open,writes,notices,info,base}=await restartFixture(t);
+  await writeFile(path.join(root,'private.md'),'PrivateOrchid');
+  for(const [config,home] of [
+    [prior,path.join(base,'different-home')],
+    [{...prior,pin:(info.dev+1)+'/'+(info.ino+1)}],
+    [{...prior,pin:undefined}],
+    [{...prior,since:Math.floor(info.birthtimeMs)-1}],
+    [{...prior,local:{born:'1',owner:'other'}}],
+    [{...prior,pin:info.dev+'/'+info.ino,local:{born:'1',owner:'other'}}],
+    ...(process.platform==='darwin'?[]:[[prior]])
+  ]){
+    const vault=open(config,home);
+    assert.match((await vault.refresh()).issue,/原知识库/u);
+    assert.deepEqual(await vault.preview('PrivateOrchid'),[]);
+    const before=notices.length;
+    await vault.flush();
+    await vault.flush();
+    await assert.rejects(vault.saveTask('p','t'),/重新选择原文件夹/u);
+    assert.equal(notices.length,before+1);
+    assert.doesNotMatch(notices.at(-1),/写入权限/u);
+    assert.deepEqual(await readdir(root),['private.md']);
+  }
+  assert.deepEqual(writes,[]);
+});
+
+test('a path replaced by a link or another directory stays blocked, even with a matching old device',async t=>{
+  const {root,base,prior,open,writes,info}=await restartFixture(t);
+  const moved=path.join(base,'original');
+  await rename(root,moved);
+  await symlink(moved,root,'junction');
+  const saved={...prior,pin:info.dev+'/'+info.ino};
+  const linked=open(saved);
+  await linked.flush();
+  assert.match((await linked.refresh()).issue,/原知识库/u);
+  assert.deepEqual(await readdir(moved),[]);
+  await rename(root,path.join(base,'link'));
+  await mkdir(root);
+  const replaced=open(saved);
+  await replaced.flush();
+  assert.match((await replaced.refresh()).issue,/原知识库/u);
+  assert.deepEqual(await readdir(root),[]);
+  assert.deepEqual(writes,[]);
+});
+
+test('disconnect wins over startup recovery and disabled automatic export stays disabled',async t=>{
+  const {root,open,prior,writes,notices}=await restartFixture(t);
+  const pending=open(prior);
+  const scan=pending.refresh(),save=pending.flush();
+  pending.disconnect();
+  await Promise.all([scan,save]);
+  assert.deepEqual(writes,[null]);
+  const disabled=open({...prior,automatic:false});
+  await disabled.refresh();
+  await disabled.flush();
+  assert.equal(disabled.status().automatic,false);
+  assert.deepEqual(await readdir(root),[]);
+  assert.deepEqual(notices,[]);
 });
 
 test('isolated Agent receives relevant Markdown plus parent ledger and board, and replies with a typed plan',async t=>{

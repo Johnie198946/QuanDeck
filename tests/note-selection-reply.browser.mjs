@@ -204,7 +204,7 @@ export async function verifySelectionReply(page, origin) {
     const offline=page.getByRole('status').filter({hasText:'当前离线，仍可在本机编辑和保存笔记、灵感及任务。'});
     await offline.waitFor();
     await page.getByRole('button',{name:/查看回答/}).first().waitFor();
-    for (const name of ['帮你想','项目管理','帮你记']) {
+    for (const name of ['帮你想','帮你管','帮你记']) {
       await page.getByRole('navigation',{name:'主导航'}).getByRole('button',{name,exact:true}).click();
       assert.equal(await page.getByText('笔记暂时无法显示。',{exact:true}).count(),0);
       await offline.waitFor();

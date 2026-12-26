@@ -25,7 +25,7 @@ try {
   },{name,photo});
   await page.reload({timeout:60000});
   async function openGuide() {
-    await nav.getByRole('button',{name:'项目管理',exact:true}).click();
+    await nav.getByRole('button',{name:'帮你管',exact:true}).click();
     await page.getByRole('button',{name:'打开项目：'+name,exact:true}).click();
     await page.getByRole('button',{name:'行程攻略',exact:true}).click();
     await page.getByRole('tab',{name:'想去',exact:true}).click();

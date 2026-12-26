@@ -34,7 +34,7 @@ try {
     window.analysisId=id;
   });
   await page.reload();
-  await page.getByRole('navigation',{name:'主导航'}).getByRole('button',{name:'项目管理'}).click();
+  await page.getByRole('navigation',{name:'主导航'}).getByRole('button',{name:'帮你管'}).click();
   await page.getByRole('button',{name:'打开项目：海岸漫步',exact:true}).click();
   await page.getByRole('button',{name:'项目对话'}).click();
   async function send(question) {

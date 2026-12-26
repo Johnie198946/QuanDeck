@@ -28,7 +28,7 @@ try {
     localStorage.setItem(LOCAL_PROJECTS_KEY,JSON.stringify({...freshLibrary(),activeProjectId:snapshot.project.id,projects:{[snapshot.project.id]:snapshot}}));
   });
   await page.reload({timeout:60000});
-  await page.getByRole('navigation',{name:'主导航'}).getByRole('button',{name:'项目管理',exact:true}).click();
+  await page.getByRole('navigation',{name:'主导航'}).getByRole('button',{name:'帮你管',exact:true}).click();
   await page.getByRole('button',{name:'打开项目：成果版式核验'}).click();
   await page.getByRole('button',{name:'成果笔记',exact:true}).click();
   const reader=page.locator('.qsg-reader');
@@ -63,7 +63,7 @@ try {
   await reader.getByRole('status').filter({hasText:'资料没有变化'}).waitFor();
   assert.equal(await page.evaluate(()=>window.outcomeWrites()),1,'unchanged outcome does not rewrite the note');
   await page.reload({timeout:60000});
-  await page.getByRole('navigation',{name:'主导航'}).getByRole('button',{name:'项目管理',exact:true}).click();
+  await page.getByRole('navigation',{name:'主导航'}).getByRole('button',{name:'帮你管',exact:true}).click();
   await page.getByRole('button',{name:'打开项目：成果版式核验'}).click();
   await page.getByRole('button',{name:'成果笔记',exact:true}).click();
   await page.getByRole('heading',{name:'汇总结论'}).waitFor();
@@ -111,7 +111,7 @@ try {
   });
   async function openTravel() {
     await travel.reload();
-    await travel.getByRole('navigation',{name:'主导航'}).getByRole('button',{name:'项目管理',exact:true}).click();
+    await travel.getByRole('navigation',{name:'主导航'}).getByRole('button',{name:'帮你管',exact:true}).click();
     await travel.getByRole('button',{name:'打开项目：日本行程'}).click();
     await travel.getByRole('button',{name:'行程攻略',exact:true}).click();
   }

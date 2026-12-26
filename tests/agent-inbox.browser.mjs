@@ -23,7 +23,7 @@ try {
   await seedNoteAgentSession(page, {aiTitle});
   await page.goto(origin);
   const navigate = name => page.getByRole('navigation', { name: '主导航' }).getByRole('button', { name, exact: true }).click();
-  await navigate('项目管理');
+  await navigate('帮你管');
   const inbox = page.getByRole('main', { name: 'Agent 任务收件箱' });
   await inbox.getByText('还没有发给 Agent 的任务').waitFor();
   await navigate('帮你记');
@@ -65,7 +65,7 @@ try {
       throw Error('一次发送只能创建一个命名请求');
     return tasks[0].id;
   }, {aiTitle, quote});
-  await navigate('项目管理');
+  await navigate('帮你管');
   const task = inbox.getByRole('button').filter({ hasText: aiTitle });
   await task.waitFor();
   await page.screenshot({path:path.join(output, 'created-title.png')});
@@ -240,7 +240,7 @@ try {
   await originalReceipt.locator('.qnr-content').getByText(transfer, {exact:true}).waitFor();
   assert.equal(await originalReceipt.getByText(revised, {exact:true}).count(), 0);
   await receipt.getByRole('button', { name: '关闭回执' }).click();
-  await navigate('项目管理');
+  await navigate('帮你管');
   await task.click();
   await detail.getByText(revised, { exact: true }).filter({visible:true}).first().waitFor();
   // Reading a result from another project must keep the reply on the originating task.
@@ -250,7 +250,7 @@ try {
     return result.projectId;
   });
   await navigate('帮你记');
-  await navigate('项目管理');
+  await navigate('帮你管');
   await task.click();
   await propose.click();
   const deskReply = detail.getByRole('form', { name: '回复成果' });

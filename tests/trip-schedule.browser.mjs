@@ -23,7 +23,7 @@ try {
   });
   await page.reload({timeout:60000});
   async function openProjectGuide(){
-    await nav.getByRole('button',{name:'项目管理',exact:true}).click();
+    await nav.getByRole('button',{name:'帮你管',exact:true}).click();
     await page.getByRole('button',{name:'打开项目：海湾旅行'}).click();
     await page.getByRole('button',{name:'行程攻略',exact:true}).click();
   }

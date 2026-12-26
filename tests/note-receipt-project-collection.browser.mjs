@@ -234,7 +234,7 @@ try {
   assert.ok(!(await other.innerText()).includes(editedText));
 
   async function openProject(projectName) {
-    await moduleButton('项目管理').click();
+    await moduleButton('帮你管').click();
     await page.getByRole('button',{name:'打开项目：'+projectName,exact:true}).click();
     return page.getByRole('main',{name:'项目空间'});
   }

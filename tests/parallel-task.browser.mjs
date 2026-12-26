@@ -24,7 +24,7 @@ async function capture(target,name) {
   await target.screenshot({path:output+'/'+name+'.png',animations:'disabled'});
 }
 async function project() {
-  await button(nav,'项目管理').click();
+  await button(nav,'帮你管').click();
   await button(page,'打开项目：'+projectName).click();
   await button(page.getByRole('navigation',{name:'项目空间页面'}),'任务').click();
   await progress.waitFor();

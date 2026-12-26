@@ -18,7 +18,7 @@ const change='核对后补上了两件缺少编号的展品，清单现在有 36
 const desk=page.locator('.qpm-view');
 const file=(name,text)=>({name,mimeType:'text/plain',buffer:Buffer.from(text)});
 async function open(){
-  await btn('项目管理').click();
+  await btn('帮你管').click();
   const enter=btn('打开项目：'+project);
   await enter.click();
   assert.equal(await btn('概览').getAttribute('aria-current'),'page');
@@ -38,7 +38,7 @@ const source=()=>page.evaluate(async()=>{
 try{
   await page.route('**/*',route=>new URL(route.request().url()).origin===url?route.continue():route.abort());
   await page.goto(url,{timeout:60000});
-  await btn('项目管理').click();
+  await btn('帮你管').click();
   await btn('新建项目').click();
   const setup=page.locator('.qp-quick');
   await setup.getByLabel('项目名称').fill(project);

@@ -18,7 +18,7 @@ const record=button(item,collection);
 const back=button('返回上一页');
 const checkFocus=async target=>{await target.and(page.locator(':focus')).waitFor({timeout:5000});};
 const openCollection=async()=>{
-  await button('项目管理',nav).click();
+  await button('帮你管',nav).click();
   await button('打开项目：慢行研究').click();
   await button('资料与成果',page.getByRole('navigation',{name:'项目空间页面'})).click();
   await button('资料收藏').click();

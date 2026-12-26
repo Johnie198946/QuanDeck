@@ -116,7 +116,7 @@ try {
   await sent.getByRole('button',{name:'打开任务继续反馈 · '+lines[1],exact:true}).click();
   await page.getByRole('dialog').first().waitFor();
   await page.keyboard.press('Escape');
-  await page.getByRole('navigation', { name: '主导航' }).getByRole('button', { name: '项目管理' }).waitFor();
+  await page.getByRole('navigation', { name: '主导航' }).getByRole('button', { name: '帮你管' }).waitFor();
   const storedProjects = await page.evaluate(() => Object.values(JSON.parse(localStorage.getItem('quandeck.projects.v1')).projects));
   const project = storedProjects.find(p => p.project.name === '关西旅行');
   assert.equal(Object.values(project.tasks).length, 1, '同一行重发没有生成重复任务');

@@ -30,7 +30,7 @@ try {
     await saveTripPlan(projectId,name,trip);
   },name);
   await page.reload({timeout:60000});
-  await nav.getByRole('button',{name:'项目管理',exact:true}).click();
+  await nav.getByRole('button',{name:'帮你管',exact:true}).click();
   await page.getByRole('button',{name:'打开项目：'+name,exact:true}).click();
   await page.getByRole('button',{name:'行程攻略',exact:true}).click();
   await page.getByRole('button',{name:'地图',exact:true}).click();

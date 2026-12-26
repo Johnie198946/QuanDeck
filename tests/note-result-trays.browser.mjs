@@ -184,7 +184,7 @@ try {
   await mapTab.click();
   await workTab.click();
   await taskCard.getByText('已采纳',{exact:true}).waitFor();
-  await page.getByRole('button',{name:'项目管理',exact:true}).first().click();
+  await page.getByRole('button',{name:'帮你管',exact:true}).first().click();
   await drawer.waitFor({state:'hidden'});
   assert.deepEqual(errors,[]);
   console.log('PASS margin routing, one inline result, column resizing, explicit review, rich selection, adoption, undo and editable insertions.');

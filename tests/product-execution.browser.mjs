@@ -28,7 +28,7 @@ try {
     return {projectId,taskId};
   });
   await page.reload();
-  await nav('项目管理').waitFor();
+  await nav('帮你管').waitFor();
   const dialog=page.getByRole('dialog',{name:'分派任务'});
   const dispatch=() => page.evaluate(target => window.dispatchEvent(new CustomEvent('quandeck:drag-task',{detail:target})),target);
   const current=() => page.evaluate(async target => {

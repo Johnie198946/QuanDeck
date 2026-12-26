@@ -15,7 +15,7 @@ try {
   await page.route('**/*',route=>new URL(route.request().url()).origin===origin?route.continue():route.abort());
   await page.goto(origin);
   const nav=page.getByRole('navigation',{name:'主导航'});
-  await nav.getByRole('button',{name:'项目管理',exact:true}).click();
+  await nav.getByRole('button',{name:'帮你管',exact:true}).click();
   await openProjectTools(page);
   await page.getByRole('button',{name:'新建项目',exact:true}).first().click();
   await page.getByLabel('项目名称').fill('小型展览');
@@ -37,7 +37,7 @@ try {
   assert.equal(await page.evaluate(()=>Object.keys(JSON.parse(localStorage.getItem('quandeck.projects.v1')||'{}').projects??{}).length),0);
   await page.screenshot({path:path.join(output,'create-1440.png')});
   await page.reload();
-  await nav.getByRole('button',{name:'项目管理',exact:true}).click();
+  await nav.getByRole('button',{name:'帮你管',exact:true}).click();
   await openProjectTools(page);
   await page.getByRole('button',{name:'新建项目',exact:true}).first().click();
   await page.getByRole('button',{name:'整理展品编号',exact:true}).waitFor();

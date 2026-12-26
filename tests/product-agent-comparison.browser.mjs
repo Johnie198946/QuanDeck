@@ -63,7 +63,7 @@ try {
     const spec = snapshot.collaboration.specs.find(record => record.key === taskId && record.revision === task.specRevision);
     return { projectId, taskId, specId: spec.id, expectedSpecRevision: spec.revision };
   });
-  await page.getByRole('navigation', { name: '主导航' }).getByRole('button', { name: '项目管理' }).click();
+  await page.getByRole('navigation', { name: '主导航' }).getByRole('button', { name: '帮你管' }).click();
   await openProjectTools(page);
   await page.getByRole('heading', { name: '展览排期', exact: true }).waitFor();
   const dispatch = () => page.evaluate(async target => {

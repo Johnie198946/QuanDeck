@@ -48,7 +48,7 @@ try{
   const press=name=>reader.getByRole('button',{name,exact:true}).click();
   async function enter(){
     await page.reload({timeout:60000});
-    await page.getByRole('navigation',{name:'主导航'}).getByRole('button',{name:'项目管理',exact:true}).click();
+    await page.getByRole('navigation',{name:'主导航'}).getByRole('button',{name:'帮你管',exact:true}).click();
     await page.getByRole('button',{name:'打开项目：海岸行程'}).click();
     await page.getByRole('button',{name:'行程攻略',exact:true}).click();
     await venues.locator('.qgp-list').getByText('海湾酒店',{exact:true}).waitFor();

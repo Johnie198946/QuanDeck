@@ -2331,12 +2331,12 @@ if (ownsInstance) app.whenReady().then(async () => {
           && !!agenda.querySelector('.qr-schedule-add')
           && !agenda.querySelector('.qh-agenda-records, .qh-schedule-empty, .qh-upcoming-note, [role=status]')
           && agenda.querySelector('.qh-empty-day')?.textContent === '这一天没有日程'
-          && Array.from(links, button => button.getAttribute('aria-label')).join('/') === '首页/项目管理/帮你记';
+          && Array.from(links, button => button.getAttribute('aria-label')).join('/') === '首页/帮你记/帮你管';
       })()`);
       if (emptyOverview) break;
       await new Promise(resolve => setTimeout(resolve, 100));
     }
-    if (!emptyOverview) throw new Error('Fresh home must show the week and add action with an empty agenda and the project entry next to Home');
+    if (!emptyOverview) throw new Error('Fresh home must show the week and add action with an empty agenda and the original main navigation');
     await window.webContents.executeJavaScript(`(async () => {
       const wait = async (find, label) => {
         for (let n = 0; n < 100; n++) {
@@ -2361,7 +2361,7 @@ if (ownsInstance) app.whenReady().then(async () => {
         }
       })();
       const entries = [...(drawer?.querySelectorAll('button') || [])].map(b=>b.textContent.trim());
-      if (entries.includes('Chat') || !['首页','项目管理','帮你记','帮你想','工作汇报','笔记库','日程待办'].every(s=>entries.includes(s)))
+      if (entries.includes('Chat') || !['首页','帮你记','帮你管','帮你想','工作汇报','笔记库','日程待办'].every(s=>entries.includes(s)))
         throw Error('Incomplete workspace navigation');
       drawer.querySelector('button[aria-label="关闭导航"]').click();
       for (let n = 0; n < 40 && drawer.open; n++) await new Promise(resolve => setTimeout(resolve, 50));
@@ -2370,8 +2370,9 @@ if (ownsInstance) app.whenReady().then(async () => {
       const settings = document.querySelector('.qd-product-settings');
       if (!button || !settings || !button.closest('.qd-product-navigation')?.contains(settings) || button.getBoundingClientRect().top >= settings.getBoundingClientRect().top || button.textContent.trim() !== '工作汇报'
         || button.getAttribute('aria-label') !== '工作汇报' || !button.getClientRects().length
-        || !button.querySelector('span')?.getClientRects().length
-        || getComputedStyle(button).borderRadius !== getComputedStyle(document.querySelector('nav[aria-label="主导航"] button')).borderRadius) return false;
+        || button.querySelector('span')?.getClientRects().length
+        || getComputedStyle(button).borderRadius !== '50%'
+        || button.closest('.qr-library-rail')?.offsetWidth !== 56) return false;
       button.click();
       for (let attempt = 0; attempt < 40; attempt++) {
         const report = document.querySelector('.qr-report');

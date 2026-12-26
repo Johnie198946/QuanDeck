@@ -119,7 +119,7 @@ try {
   assert.deepEqual(itinerary.quote.sources.map(item=>item.url),['https://example.org/out','https://example.org/back']);
   assert.deepEqual(itinerary.quote.legFares,['¥1,300','¥1,260']);
 
-  await navigate('项目管理');
+  await navigate('帮你管');
   await page.getByRole('button',{name:'打开项目：'+title,exact:true}).click();
   await page.getByRole('button',{name:'资料与成果',exact:true}).click();
   const recent=page.locator('.qspace-recent').getByRole('button',{name:'ICN → PVG · PEK → ICN'});

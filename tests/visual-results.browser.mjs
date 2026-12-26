@@ -81,7 +81,7 @@ try {
 
   await page.route('https://visual-example.invalid/**', async route => { externalReads++; await route.fulfill({contentType:'image/png',body:actualScreenshot}); });
   await page.goto(origin);
-  const projects = page.getByRole('navigation',{name:'主导航'}).getByRole('button',{name:'项目管理',exact:true});
+  const projects = page.getByRole('navigation',{name:'主导航'}).getByRole('button',{name:'帮你管',exact:true});
   const tabs = page.getByRole('navigation',{name:'项目页签'});
   await projects.click();
   await openProjectTools(page);

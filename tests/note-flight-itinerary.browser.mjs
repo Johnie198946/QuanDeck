@@ -28,7 +28,7 @@ async function fillTicket() {
 }
 async function openNote(){await nav('帮你记').click();await page.getByRole('button',{name:title,exact:true}).click();}
 async function openProject(name){
- await nav('项目管理').click();await page.getByRole('button',{name:'打开项目：'+name,exact:true}).click();
+ await nav('帮你管').click();await page.getByRole('button',{name:'打开项目：'+name,exact:true}).click();
  await page.getByRole('button',{name:'行程攻略',exact:true}).click();
 }
 async function confirmed(){
@@ -45,7 +45,7 @@ function assertSnapshot(fields){
  assert.equal(fields.source,'自行核对');
 }
 try{
- await page.goto(origin,{timeout:60000});await nav('项目管理').waitFor();
+ await page.goto(origin,{timeout:60000});await nav('帮你管').waitFor();
  const genericName='普通项目航班回归';
  const id=await page.evaluate(async({title,projectName,genericName,shelf})=>{
    const {localDataSource:api}=await import('/src/data/repository.ts');
