@@ -33,8 +33,9 @@ import {previousProgress,progressCommand,progressText} from '../../../src/data/s
 import {appendSelectedProgress} from '../../../src/data/workStore';
 import {PromptButton} from '../../../src/components/ui/ai/PromptButton';
 import {PromptField} from '../../../src/components/ui/ai/PromptField';
+import {prepareConversation} from '../../../src/integration/assistantQuestions';
 import {CopyAction,RetryAction} from '../../../src/components/ui/ai/ResponseActions';
-import {studioWaitLabel} from '../../../src/data/studioProgress';
+import {studioWaitLabel,timingLabel} from '../../../src/data/studioProgress';
 import {StreamingResponse,useVisibleReply} from '../../../src/components/ui/ai/StreamingResponse';
 import {streamingMarkdownPreview} from '../../../src/components/ui/ai/streamPacing';
 import {InlineAiStatus} from '../../../src/components/ui/ai/InlineAiStatus';
@@ -77,20 +78,8 @@ export function InterruptedContent({noteId,turn}:{noteId:string;turn:StudioTurn}
   const received=sentStudioPreviews(noteId,turn.id);
   return <>{turn.timing&&<details className="qds-process">
     <summary>查看等待时间 <Icon name="chevron-down" size={11}/></summary>
-    <div><TurnTiming value={turn.timing}/></div>
+    <div><span>{timingLabel(turn.timing)}</span></div>
   </details>}{received.map((sent,index)=><SentContent key={sent.source} sent={sent} index={index} count={received.length}/>)}</>;
-}
-function TurnTiming({value}:{value:NonNullable<StudioTurn['timing']>}){
-  const seconds=(ms:number)=>ms<1000?ms+' 毫秒':(ms/1000).toFixed(1)+' 秒';
-  const {receivedMs,acceptedMs,firstActivityMs,firstOutputMs,firstTextMs,retries,firstRetryMs,httpsMs}=value;
-  return <span>本轮用时 {seconds(receivedMs)}
-    {acceptedMs!==undefined&&' · '+seconds(acceptedMs)+' 后受理'}
-    {firstRetryMs!==undefined&&' · '+seconds(firstRetryMs)+' 后首次重试'}
-    {httpsMs!==undefined&&' · '+seconds(httpsMs)+' 后切换为 HTTPS'}
-    {firstActivityMs!==undefined&&' · '+seconds(firstActivityMs)+' 后收到处理信号'}
-    {firstOutputMs!==undefined&&' · '+seconds(firstOutputMs)+' 后开始返回内容'}
-    {firstTextMs!==undefined&&' · '+seconds(firstTextMs)+' 后收到首段'}
-    {!!retries&&' · Agent 重试 '+retries+' 次'}</span>;
 }
 export function Author({name,turn}:{name?:string;turn?:StudioTurn}){
   name=name||(turn?.workspace||turn?.acceptedDraftId||turn?.operation?.kind==='adjust'?'本机':undefined);
@@ -102,7 +91,7 @@ export function Author({name,turn}:{name?:string;turn?:StudioTurn}){
     {turn?.result&&<details className="qds-process">
       <summary>整理过程 <Icon name="chevron-down" size={11}/></summary>
       <div><span>{new Date(turn.at).toLocaleTimeString('zh-CN')}　收到想法</span>
-        {turn.timing&&<TurnTiming value={turn.timing}/>}
+        {turn.timing&&<span>{timingLabel(turn.timing)}</span>}
         {turn.direct&&<span>直接对话 · 只发送本轮原话</span>}
         {channel&&<span>本轮频道　{channelNames[channel]}</span>}
         {turn.operation&&<span>本轮操作　{operationNames[turn.operation.kind]}</span>}
@@ -593,7 +582,11 @@ export function StudioChat({notes,hidden,job,close,quote,clear,manage}:{manage:(
       {quote&&<button type="button" className="qds-quote" onClick={clear} aria-label="移除选段">{quote.slice(0,60)} <Icon name="close" size={13}/></button>}
       {pasted.tray}
       <PromptField onPaste={pasted.paste} hints={quote||reference||side?.selected?undefined:studio.kind==='travel'?['想去哪里，或要调整哪一站？','帮我看看当天的路线顺不顺…']:['把这一段整理成清单…','还想补充哪些细节？']} ref={field} value={text}
-        onFocus={prepare} onChange={e=>{change(e.target.value);prepare()}} rows={1} maxLength={6000}
+        onFocus={prepare} onChange={e=>{
+          change(e.target.value);
+          if(travel)prepare();
+          else if(!busy&&e.target.value.trim()&&!isLocalOnly(e.target.value))prepareConversation(studio.work?.owner?.project||note.specProjectId);
+        }} rows={1} maxLength={6000}
         placeholder={direct&&!quote&&!reference?'只发原话，沿用本篇直接对话…':reference?.kind==='annotation'?'围绕这条批注，问问 Agent…':reference?.kind==='message'?'围绕这段对话追问…':reference?'想怎么修改这段原文？':side?.selected?'直接提问，或选中正文带到对话…':studio.kind==='travel'?'想去哪里，或要调整哪一站？':'选一段修改，或补充新想法…'} aria-label="继续梳理"
         onKeyDown={e=>{if(e.key==='Enter'&&!e.shiftKey&&!e.nativeEvent.isComposing&&e.keyCode!==229){e.preventDefault();if(!e.repeat)send()}}}/>
       <div className="qds-actions">

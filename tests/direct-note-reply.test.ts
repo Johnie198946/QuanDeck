@@ -50,6 +50,20 @@ assert.match(studioWaitLabel({stage:'searching',source:'reconnecting',text:'已�
 assert.equal(studioWaitLabel({stage:'searching',source:'output',text:'回复'}),undefined);
 assert.equal(studioWaitLabel({stage:'checking',source:'accepted'}),undefined);
 assert.deepEqual(studioClock(()=>42).finish(),{receivedMs:0});
+const tripClock=studioClock(()=>time);
+const planning={total:2,selected:1,scheduled:0,fixed:0,sourced:0,flexible:true,sample:false,area:'',companions:'',
+  sources:'running',route:'waiting',costs:'waiting'} as const;
+const day={name:'公园',events:[],base:'',food:'',tip:''};
+const preview:StudioResult={...reply,mode:'plan',planning,shape:{...reply.shape,days:[day]}};
+time+=2;tripClock.observe({stage:'searching',sent:{id:'one',text:'not persisted',images:0}});
+time+=3;tripClock.observe({stage:'searching',planning,firstActivity:['09:00','10:00','公园']});
+time+=2;tripClock.observe({stage:'searching',planning,draftDays:[day]});
+time+=1;tripClock.observe({stage:'searching',planning,preview});
+time+=2;tripClock.observe({stage:'searching',planning,draftDays:[day,day],sent:{id:'two',text:'',images:0}});
+assert.deepEqual(tripClock.finish(),{acceptedMs:2,firstPreviewMs:5,firstDayMs:8,receivedMs:10});
+time+=7;tripClock.observe({stage:'checking',preview:{...preview,shape:{...preview.shape,days:[day,day]}}});
+time+=9;tripClock.observe({stage:'checking',planning,preview});
+assert.deepEqual(tripClock.finish(),{acceptedMs:2,firstPreviewMs:5,firstDayMs:8,allDaysMs:17,receivedMs:26});
 assert.equal(attachDirectNoteReply(edited,request,reply,admitted,timing),true);
 assert.deepEqual(edited.studio!.turns[1].timing,timing);
 assert.equal(edited.body,'输入期间的改动');

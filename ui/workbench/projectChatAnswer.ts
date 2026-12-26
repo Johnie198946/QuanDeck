@@ -1,4 +1,5 @@
 import {projectProfile} from '../../src/data/projectUnderstanding';
+import {studioClock} from '../../src/data/studioProgress';
 import {buildProjectBrief} from '../../src/data/projectMemory';
 import { asksForTaskBrief, readBriefConversation } from '../../src/data/projectBriefConversation';
 import type { ProjectAssistantRequest } from './projectAssistantRequest';
@@ -123,7 +124,7 @@ const editInstruction = '根据用户的修订要求修改所给项目分析。�
 export async function answerProjectMessage(snapshot: Snapshot, note: KnowledgeNote, turns: ProjectChatTurn[], question: string,
   onProgress: (text: string, status: string) => void, request: ProjectAssistantRequest, branches: ProjectBranch[], scope?: ChatScope, localOnly = false,quote?:ProjectChatQuote,materials:readonly ChatMaterial[]=[],tripMode=false): Promise<ChatReply> {
   const {signal} = request;
-  const start = performance.now();
+  const clock=studioClock();
   const quotedTurn=quote?.source==='assistant' && turns.find(t=>t.id===quote.sourceId);
   const branch=tripMode ? undefined : questionBranch(scope || (quotedTurn?quotedTurn.scope:undefined),question,branches)
     ?? (quote && questionBranch(undefined,quote.text,branches));
@@ -155,6 +156,10 @@ export async function answerProjectMessage(snapshot: Snapshot, note: KnowledgeNo
     const projectId=snapshot.project.id;
     const off=host.onProjectChatProgress?.(event=>{
       if(event.projectId!==projectId || event.requestId!==request.id) return;
+      if(event.stage==='accepted'||event.stage==='responding'||event.stage==='reconnecting'){
+        const text=briefMode?event.text?.split(String.fromCharCode(96).repeat(3))[0]:event.text;
+        clock.observe({stage:'searching',source:event.stage,text});
+      }
       const status = {
         reading:'正在载入会话的初始台账和黑板',
         loaded:`已载入 ${event.ledgerCount} 项台账任务、${event.blackboardCount} 项黑板任务`,
@@ -188,5 +193,7 @@ export async function answerProjectMessage(snapshot: Snapshot, note: KnowledgeNo
   if(briefMode && !brief)throw Error('Agent 未返回任务字段或可选问题，请重试。');
   const summary=brief ? text.split(String.fromCharCode(96).repeat(3)+'quandeck-brief')[0].trim() : text.trim();
   const result = brief ? {source,text:summary || (brief.kind==='question'?'请确认一个选项。':'任务字段已拟好。'),brief} : edit ? revision(text.trim().replace(/^`{3}(?:markdown|md)?\s*\n([^]*)\n`{3}$/u,'$1'),note.body,source) : {source,text:text.trim()};
-  return {...result,...(sourceConnectionId && {sourceConnectionId}),...(restoredSession && {restoredSession}),elapsed:Math.round((performance.now()-start)/1000)};
+  const timing=clock.finish();
+  return {...result,...(sourceConnectionId && {sourceConnectionId}),...(restoredSession && {restoredSession}),
+    elapsed:Math.round(timing.receivedMs/1000),...source==='desktop'&&{timing}};
 }

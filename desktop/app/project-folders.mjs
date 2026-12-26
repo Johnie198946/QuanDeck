@@ -97,7 +97,7 @@ export function createProjectFolders({userData, downloads, home, readProject}) {
       throw Error('项目已移除，请重新选择。');
     return record;
   }
-  async function ensure(state, id, stem, reselected = false) {
+  async function ensure(state, id, stem, reselected = false, existingOnly = false) {
     const owner = hash(id);
     const found = state.entries.find(entry => entry.owner === owner && entry.stem === stem &&
       entry.root === state.root && entry.parent === state.identity);
@@ -116,6 +116,7 @@ export function createProjectFolders({userData, downloads, home, readProject}) {
       // its parent again can allocate a fresh folder, never adopt a replacement.
       if (!reselected) throw Error(locationError);
     }
+    if (existingOnly) return;
     return availableName(stem, async name => {
       const directory = path.join(state.root, name);
       await outsideDownloads(directory);
@@ -181,6 +182,13 @@ export function createProjectFolders({userData, downloads, home, readProject}) {
       return state.root;
     }),
     directory: id => guarded(() => resolve(id)),
+    // Typing must never allocate a folder, adopt a replacement or change the registry.
+    existing: id => guarded(async () => {
+      const state = await read();
+      if (!state.identity) return;
+      await checkRoot(state);
+      return ensure(state, id, fileStem(project(id).name), false, true);
+    }),
     automatic: (id, directory) => guarded(() => automatic(id, directory)),
     checkWorkspace: async directory => {
       await outsideDownloads(directory);

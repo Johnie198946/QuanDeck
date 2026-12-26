@@ -259,7 +259,7 @@ export function createSystemAssistant({ getConversationDirectory, markdownContex
     const quickIdeas = travelRequest && thread?.channel==='travel-ideas';
     const presentation = travelRequest && thread?.channel==='studio-intent';
     const dayDraft = travelRequest && thread?.channel==='itinerary-draft';
-    const prepared = (quickIdeas || dayDraft) && travel.take(original);
+    const prepared = (quickIdeas || dayDraft || presentation) && travel.take(original,presentation?'intent':'travel');
     // Cleanup captures ONLY an internally allocated scratch path. Neither the
     // pool nor any cancellation/exit handler may remove a project directory.
     const scratch = output ? undefined : chatKey
@@ -796,8 +796,15 @@ export function createSystemAssistant({ getConversationDirectory, markdownContex
         },
       };
       const warm = prepared && await prepared.connect(handlers,approvalMode);
-      // The one-use thread is empty and has the Agent's settings. Either a
-      // recommendation or one itinerary segment can claim it exactly once.
+      const connect=async callbacks=>{
+        if(output&&relay&&original.tool==='codex'){
+          const client=await conversations.takePrepared(original,cwd,destination?.projectId??input.projectId,callbacks,abort.signal);
+          if(client)return client;
+        }
+        abort.signal.throwIfAborted();
+        return initializeRuntime(connection,callbacks);
+      };
+      // An empty ephemeral thread can be claimed once for its original purpose.
       abort.signal.throwIfAborted();
       if(!warm&&pooledCodex){
         codexEntry=await conversations.acquire({key:chatKey,original,cwd,cleanup:cleanupDirectory,resumeId,projectId:input.projectId,
@@ -806,7 +813,7 @@ export function createSystemAssistant({ getConversationDirectory, markdownContex
             // An invalidated idle instance has already released this directory.
             if (scratch) await mkdir(scratch,{recursive:true,mode:0o700});
             abort.signal.throwIfAborted();
-            return initializeRuntime(connection,callbacks);
+            return connect(callbacks);
           }});
         rpc=codexEntry.rpc;
         tokenBase=codexEntry.threadTokens??0;
@@ -829,7 +836,7 @@ export function createSystemAssistant({ getConversationDirectory, markdownContex
             throw preflight('CODEX_THREAD_UNVERIFIED','原对话的工作目录不匹配。本次消息未发送，请核对原会话。');
           await confirmCodexAccount(codexEntry,abort.signal);
         }
-      }else if(!warm)rpc=await initializeRuntime(connection, handlers);
+      }else if(!warm)rpc=await connect(handlers);
       abort.signal.throwIfAborted();
       const open = relay ? async () => {
         if (quickIdeas || presentation || dayDraft) return startTravelSession(rpc,cwd,approvalMode);
@@ -955,8 +962,18 @@ export function createSystemAssistant({ getConversationDirectory, markdownContex
     }
   };
   return {
-    prepareTravelIdeas(connectionId) {
-      if(!shuttingDown&&!blockedProjects.has('personal-knowledge'))return travel.prepare(connectionId);
+    prepareConversation(connectionId,projectId,cwd,projectChat=false){
+      if(shuttingDown||blockedProjects.has(projectId))return;
+      const original=getConnection(connectionId);
+      if(projectChat&&original?.tool==='codex'){
+        const key=projectChatKey({projectId,connectionId,tool:original.tool,agentRelay:true});
+        if(chatting.has('project:'+projectId)||conversations.hasIdle(key,original,cwd))return;
+      }
+      return conversations.prepare({original,cwd,projectId,connect:handlers=>
+        initializeRuntime({...original,projectPath:cwd},{commandInvocation,spawnProcess,...handlers})});
+    },
+    prepareTravelIdeas(connectionId,purpose) {
+      if(!shuttingDown&&!blockedProjects.has('personal-knowledge'))return travel.prepare(connectionId,purpose);
     },
     assist(input, onProgress, {projectFiles, signal, loadProjectMemory, loadProjectUpdates, askAgentPermission} = {}) {
       if(blockedProjects.has(input.projectId))return Promise.reject(error("PROJECT_REMOVING","项目正在删除，未开始系统分析"));

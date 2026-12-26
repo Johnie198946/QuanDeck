@@ -51,6 +51,147 @@ function fixture({getCodexApprovalMode,markdownContext,getConversationDirectory,
     configure:()=>{connection={...connection}},model:value=>model=value};
 }
 
+test('typing only prepares discovery, then verifies the current account and approval mode at submission',async()=>{
+  let mode='full';
+  const calls=[];
+  const f=fixture({getConversationDirectory:async()=>({directory:tmpdir()}),getCodexApprovalMode:()=>mode,
+    onCall:({method,params})=>{calls.push([method,params])}});
+  const prepare=()=>f.service.prepareConversation('configured','personal-knowledge',tmpdir());
+  try{
+    await Promise.all([prepare(),prepare()]);
+    assert.deepEqual(calls,[['account/read',{refreshToken:false}]]);
+    assert.equal(f.bindings().length,0);
+    assert.equal(f.turns.length,0);
+    mode='manual';
+    f.account('current');
+    const reply=await f.ask('message');
+    assert.equal(f.clients.length,1);
+    assert.equal(f.clients[0].policy.sandbox,'workspace-write');
+    assert.equal(calls.filter(([method])=>method==='account/read').length,2);
+    assert.equal(calls.filter(([method])=>method==='turn/start').length,1);
+    assert.equal(f.turns[0].input[0].text.split('\n').at(-1),'message');
+    assert.equal((await f.ask('follow-up')).sourceSessionId,reply.sourceSessionId);
+    assert.equal(f.clients.length,1);
+    assert.equal(f.turns.length,2);
+  }finally{await f.service.close()}
+});
+
+test('a live project conversation takes precedence over another input preparation',async()=>{
+  const f=fixture({getConversationDirectory:async()=>tmpdir()});
+  const prepare=()=>f.service.prepareConversation('configured','project',tmpdir(),true);
+  const ask=requestId=>f.service.assist({requestId,projectId:'project',kind:'project-chat',connectionId:'configured',
+    tool:'codex',agentRelay:true,prompt:requestId,noteThread:{noteId:'project-note'},timeoutMs:2000});
+  try{
+    await prepare();
+    const first=await ask('first');
+    await prepare();
+    const next=await ask('next');
+    assert.equal(first.sourceSessionId,next.sourceSessionId);
+    assert.equal(f.clients.length,1);
+    assert.equal(f.turns.length,2);
+  }finally{await f.service.close()}
+});
+
+test('a pending discovery cannot delay a paste, retry the turn or serve a later note',async()=>{
+  let release,started,reads=0;
+  const first=new Promise(resolve=>started=resolve);
+  const pending=new Promise(resolve=>release=resolve);
+  const f=fixture({getConversationDirectory:async()=>tmpdir(),onCall:({method})=>{
+    if(method==='account/read'&&!reads++){started();return pending}
+  }});
+  try{
+    const preparing=f.service.prepareConversation('configured','personal-knowledge',tmpdir());
+    await first;
+    await f.ask('pasted');
+    assert.ok(f.clients[0].closed);
+    release();
+    await preparing;
+    await f.ask('separate','b');
+    assert.equal(f.clients.length,3);
+    assert.deepEqual(f.turns.map(t=>t.input[0].text.split('\n').at(-1)),['pasted','separate']);
+  }finally{release();await f.service.close()}
+});
+
+test('only one concurrent submission can claim a prepared client for its trusted owner',async()=>{
+  const f=fixture({getConversationDirectory:async r=>({directory:tmpdir(),projectId:r.noteThread.noteId==='b'?'other':'owner'})});
+  try{
+    await f.service.prepareConversation('configured','owner',tmpdir());
+    await f.ask('different','b');
+    assert.equal(f.clients[0].policy,undefined);
+    const [a,c]=await Promise.all([f.ask('one','a'),f.ask('two','c')]);
+    assert.notEqual(a.sourceSessionId,c.sourceSessionId);
+    assert.equal(f.clients.length,3);
+    assert.equal(f.clients.filter(client=>client.policy).length,3);
+    assert.equal(f.turns.length,3);
+  }finally{await f.service.close()}
+});
+
+test('reconfiguration, stale account, deleted project or unexpected activity invalidates a spare',async()=>{
+  const f=fixture({getConversationDirectory:async()=>tmpdir()});
+  const prepare=()=>f.service.prepareConversation('configured','personal-knowledge',tmpdir());
+  try{
+    for(const event of ['turn/started','account/login/completed','config/changed']){
+      await prepare();
+      f.clients.at(-1).notify(event,{});
+      assert.ok(f.clients.at(-1).closed);
+    }
+    await prepare();
+    const stale=f.clients.at(-1);
+    f.configure();
+    await f.ask('changed');
+    assert.ok(stale.closed);
+    assert.equal(f.turns.length,1);
+    await prepare();
+    await f.service.stopProject('personal-knowledge');
+    assert.ok(f.clients.every(client=>client.closed));
+    const count=f.clients.length;
+    await prepare();
+    assert.equal(f.clients.length,count);
+  }finally{await f.service.close()}
+});
+
+test('late startup notifications require matching accounts and never authorize a changed account',async()=>{
+  for(const changed of [false,true]){
+    let reads=0;
+    const f=fixture({getConversationDirectory:async()=>tmpdir(),onCall:({method})=>{if(method==='account/read')reads++}});
+    try{
+      await f.service.prepareConversation('configured','personal-knowledge',tmpdir());
+      f.clients[0].notify('account/updated',{});
+      if(changed)f.account('changed');
+      await f.ask('one');
+      assert.equal(f.clients.length,changed?2:1);
+      assert.equal(f.clients[0].closed,changed);
+      assert.equal(reads,3); // discovery, startup confirmation, actual submission
+      assert.equal(f.turns.length,1);
+    }finally{await f.service.close()}
+  }
+});
+
+test('unused preparations expire, and shutdown waits for late initialization without opening a turn',async()=>{
+  const pool=createCodexConversations({prepareMs:30});
+  const original={tool:'codex',binary:process.execPath};
+  let closed=0,reads=0,start,release;
+  const rpc={async close(){await delay(5);closed++},async call(){reads++}};
+  const init={original,cwd:tmpdir(),projectId:'p',connect:async h=>{h.onClient(rpc);return rpc}};
+  try{
+    await pool.prepare({...init,original:{...original,tool:'claude'}});
+    assert.equal(reads,0);
+    await pool.prepare(init);
+    await delay(50);
+    await pool.close();
+    assert.equal(closed,1);
+    assert.equal(reads,1);
+    const entered=new Promise(resolve=>start=resolve),gate=new Promise(resolve=>release=resolve);
+    pool.prepare({...init,connect:async h=>{start();await gate;return init.connect(h)}});
+    await entered;
+    const closing=pool.close();
+    release();
+    await closing;
+    assert.equal(closed,2);
+    assert.equal(reads,1);
+  }finally{release?.();await pool.close()}
+});
+
 test('changing the desktop mode drops an idle client but resumes the original note with the new settings',async()=>{
   let mode='full';
   const f=fixture({getCodexApprovalMode:()=>mode});

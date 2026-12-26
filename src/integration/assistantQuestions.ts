@@ -1,4 +1,5 @@
 import type { NoteEvidenceReceipt, PublicKnowledgeSource, UnreadKnowledgeSource } from '../data/knowledgeNotes';
+import { desktopHost } from './desktop';
 
 interface NoteQuestionRequest {
   notePurpose?: 'story-map' | 'story-map-source' | 'idea' | 'place-check';
@@ -61,11 +62,13 @@ export type WorkspaceRequest={
   notes:{id:string;revision:number;updatedAt:string}[]; projects:{id:string;version:number}[]; allowLookup:boolean; recheckSources?:boolean;
 };
 
+type Preparation='studio'|'project'|'selection'|'intent';
 export interface AssistantQuestionBridge {
   readWorkspaceFile?(input:{noteId?:string;projectId?:string;fileId:string;term:string;matchOnly?:boolean}):Promise<{status:string;method?:string;text:string;partial:boolean}>;
   askWorkspaceChat?(input:WorkspaceRequest):Promise<{requestId:string;provider:string;answer:string;recheck?:WorkspaceRequest['projects']}|undefined>;
   composeSentence?(input:import('../data/agentCard').CardQuery,check?:(links:[string,string][])=>Promise<(boolean|null)[]>):Promise<import('../data/agentCard').CardReply>;
   prepareTravelIdeas?():Promise<void>;
+  prepareConversation?(projectId?:string,kind?:Preparation,connectionId?:string):Promise<void>;
   composeStudio?(input:import('../data/travelStudio').StudioRequest,
     check?:(links:[string,string][])=>Promise<(boolean|null)[]>):Promise<(import('../data/travelStudio').StudioResult & {savedDirect?:true})|import('../data/travelStudio').StudioDecision>;
   loadIdeaAlbum?(input:import('../data/travelStudio').IdeaAlbumRequest,
@@ -76,6 +79,18 @@ export interface AssistantQuestionBridge {
   onNoteAnswerProgress?(callback: (event: NoteProgress) => void): () => void;
   onProjectChatProgress?(callback: (event: ProjectProgress) => void): () => void;
   stopAssistant?(requestId:string): Promise<{requestId:string; stopped:boolean}>;
+}
+
+// An input hint carries no keystrokes, note content, path or permissions.
+let hint:{key:string;until:number}|undefined;
+export function prepareConversation(projectId?:string,kind:Preparation='studio',connectionId?:string){
+  const host=desktopHost();
+  if(!host?.prepareConversation)return;
+  const key=JSON.stringify([projectId,kind,connectionId]);
+  const now=performance.now();
+  if(hint?.key===key&&hint.until>now)return;
+  hint={key,until:now+10_000};
+  void host.prepareConversation(projectId,kind,connectionId).catch(()=>{});
 }
 
 // Share one native listener per renderer. A separate IPC listener for every

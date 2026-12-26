@@ -1135,6 +1135,8 @@ export async function submitStudio(note:KnowledgeNote,mode:StudioMode,question:s
           if(!prior||prior.question!==user||!resumablePlan(current,resume))throw Error('行程已变化，请核对后再排。');
           delete prior.stopped;
           delete prior.error;
+          // The interrupted attempt's offsets exclude this resumed segment.
+          delete prior.timing;
           return;
         }
         initial.selectedKeys=[...s.favorites];
@@ -1276,7 +1278,7 @@ export async function submitStudio(note:KnowledgeNote,mode:StudioMode,question:s
       if(turn.filledDays&&checked===turn.candidates&&checked.shape.days.length===turn.filledDays)
         throw Error('后续回复与已填入的行程不一致，请核对后继续。');
       turn.result=withOpenedAlbums(checked,turn.candidates);
-      if(s.kind==='note'&&!resume&&result.stats.length){
+      if(!resume&&result.stats.length){
         turn.timing=timing;
       }
       delete turn.candidates;
@@ -1336,7 +1338,7 @@ export async function submitStudio(note:KnowledgeNote,mode:StudioMode,question:s
         t.stopped=cancelled;
         // An interrupted request has no receipt. Retain its measured wait
         // only if the source actually acknowledged this submission.
-        if(s.kind==='note'&&!resume&&timing.acceptedMs!==undefined)t.timing=timing;
+        if(!resume&&timing.acceptedMs!==undefined)t.timing=timing;
       }
     });
   }finally{

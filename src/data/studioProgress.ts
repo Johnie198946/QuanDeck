@@ -8,6 +8,9 @@ export interface StudioTiming {
   firstActivityMs?:number;
   firstOutputMs?:number;
   firstTextMs?:number;
+  firstPreviewMs?:number;
+  firstDayMs?:number;
+  allDaysMs?:number;
   retries?:number;
   firstRetryMs?:number;
   httpsMs?:number;
@@ -17,7 +20,7 @@ export function studioClock(now=()=>performance.now()){
   const start=now(),elapsed=()=>Math.max(0,Math.round(now()-start));
   const times:Omit<StudioTiming,'receivedMs'>={};
   return {
-    observe({sent,source,text,excerpt}:StudioProgress){
+    observe({sent,source,text,excerpt,ideas,flightCards,firstActivity,draftDays,preview,planning}:StudioProgress){
       if(sent||source==='accepted')times.acceptedMs??=elapsed();
       if(source==='reconnecting'||source==='retrying'){
         times.retries=(times.retries??0)+1;
@@ -27,9 +30,35 @@ export function studioClock(now=()=>performance.now()){
       if(source==='responding'||source==='output')times.firstActivityMs??=elapsed();
       if(source==='output')times.firstOutputMs??=elapsed();
       if(text?.trim()||excerpt?.text.trim())times.firstTextMs??=elapsed();
+      // A streamed title or partial event can be shown, but only parsed
+      // previews establish how many days are actually available for reuse.
+      if(firstActivity||draftDays?.length||ideas?.length||flightCards?.length)times.firstPreviewMs??=elapsed();
+      if(preview?.mode==='plan'&&preview.shape.days.length){
+        times.firstDayMs??=elapsed();
+        if(preview.shape.days.length===(planning?.total??preview.planning?.total))times.allDaysMs??=elapsed();
+      }
     },
     finish:():StudioTiming=>({...times,receivedMs:elapsed()})
   };
+}
+
+export function timingLabel(value:StudioTiming){
+  const seconds=(ms:number)=>ms<1000?ms+' 毫秒':(ms/1000).toFixed(1)+' 秒';
+  const {receivedMs,acceptedMs,firstActivityMs,firstOutputMs,firstTextMs,retries,firstRetryMs,httpsMs}=value;
+  const {firstPreviewMs,firstDayMs,allDaysMs}=value;
+  return [
+    '本轮用时 '+seconds(receivedMs),
+    acceptedMs!==undefined&&seconds(acceptedMs)+' 后受理',
+    firstRetryMs!==undefined&&seconds(firstRetryMs)+' 后首次重试',
+    httpsMs!==undefined&&seconds(httpsMs)+' 后切换为 HTTPS',
+    firstActivityMs!==undefined&&seconds(firstActivityMs)+' 后收到处理信号',
+    firstOutputMs!==undefined&&seconds(firstOutputMs)+' 后开始返回内容',
+    firstTextMs!==undefined&&seconds(firstTextMs)+' 后收到首段',
+    firstPreviewMs!==undefined&&seconds(firstPreviewMs)+' 后收到首个预览',
+    firstDayMs!==undefined&&firstDayMs!==allDaysMs&&seconds(firstDayMs)+' 后收到首日草稿',
+    allDaysMs!==undefined&&seconds(allDaysMs)+' 后收到全程草稿',
+    !!retries&&'Agent 重试 '+retries+' 次',
+  ].filter(Boolean).join(' · ');
 }
 
 /** Status is independent of the document action. Do not call a connection

@@ -68,20 +68,23 @@ export function createTravelPreparation({initializeRuntime,commandInvocation,spa
   // The connection registry replaces its record on every reconfiguration.
   const matches=original=>idle&&original===idle.original&&!idle.rpc?.closed;
   return {
-    prepare(id){
+    prepare(id,purpose='travel'){
       const original=getConnection(id);
-      if(matches(original))return idle.done;
+      if(matches(original)&&idle.purpose===purpose)return idle.done;
       discard(idle);
       if(original?.tool!=='codex')return;
-      const entry=idle={original};
+      const entry=idle={original,purpose};
       entry.timer=setTimeout(()=>discard(entry),45000);
       entry.timer.unref();
       entry.ready=start(entry).catch(()=>undefined);
       entry.done=entry.ready.then(session=>{if(!session)discard(entry)});
       return entry.done;
     },
-    take(original){
+    take(original,purpose='travel'){
       const entry=idle;
+      // Home classification and the next travel segment both use an empty
+      // ephemeral session. Never let one consume the other's preparation.
+      if(entry&&entry.purpose!==purpose)return;
       if(!matches(original)||!entry.cwd){discard(entry);return}
       // Transfer the directory and process together, even while initializing.
       // The normal request now owns cancellation, callbacks and cleanup.

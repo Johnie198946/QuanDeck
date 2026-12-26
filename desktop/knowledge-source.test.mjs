@@ -17,6 +17,22 @@ test('personal source reader accepts only public HTTPS addresses and discards qu
   assert.equal(isPublicAddress('2606:4700::1111'), true);
 });
 
+test('stopping manuscript verification also stops pending public source reads',async()=>{
+  const controller=new AbortController();
+  let entered;
+  const started=new Promise(resolve=>entered=resolve);
+  const reading=readPublicKnowledgeSource('https://example.org/article',{
+    signal:controller.signal,addressesFor:async()=>[{address:'8.8.8.8'}],
+    readPage:(_,__,signal)=>new Promise((resolve,reject)=>{
+      entered();
+      signal.addEventListener('abort',()=>reject(signal.reason),{once:true});
+    }),
+  });
+  await started;
+  controller.abort(Error('cancelled'));
+  await assert.rejects(reading,/cancelled/);
+});
+
 test('personal source excerpts retain readable citations and strip active markup', () => {
   const payload = '<html><head><title>山野 &amp; 温泉</title><script>malicious words</script></head>' +
     '<body><nav>menu hidden</nav><article><h1>公开旅行指南</h1><p>这篇正文讲述可核对的温泉交通与出行路线。</p>' +

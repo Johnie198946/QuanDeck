@@ -1,5 +1,6 @@
 import {PromptButton} from '../ui/ai/PromptButton';
 import {PromptField} from '../ui/ai/PromptField';
+import {prepareConversation} from '../../integration/assistantQuestions';
 import {InlineAiStatus} from '../ui/ai/InlineAiStatus';
 import {HtmlAnnotationChips,htmlAnnotationFeedback,useHtmlAnnotations} from '../runtime/HtmlAnnotationContext';
 import questionLimits from '../../../desktop/app/question-limits.json';
@@ -175,7 +176,10 @@ export function NoteSelectionPrompt({onAnnotate,onDiscuss,defaultAgent,collectOn
       {!previewComposer && <div className="qd-passage-context"><span title={passage.label}>{passage.label}</span>
         <button data-qd-dismiss type="button" aria-label="取消" title="取消" disabled={busy} onClick={cancel}><Icon name="close" size={15}/></button></div>}
       <div className="qd-passage-question"><PromptField ref={input} rows={2} aria-label="补充问题" maxLength={questionLimits.questionChars} value={question} placeholder={projectId ? "直接研讨选段，或补充问题" : selectedQuestion ? "直接发送选中的问题，或补充说明" : "想问这段什么？"}
-        disabled={busy} onChange={event=>setQuestion(event.target.value)} onKeyDown={sendOnEnter}/></div>
+        disabled={busy} onChange={event=>{
+          setQuestion(event.target.value);
+          if(event.target.value.trim())prepareConversation(undefined,'selection',materials.agentConnectionId);
+        }} onKeyDown={sendOnEnter}/></div>
       <div className="qn-ask-actions">{picker}
         <PromptButton type="submit" size={16} aria-label={review ? "发送问题" : "问 AI 并追加"} title={review ? "发送问题" : "问 AI 并追加"} disabled={!prompt || busy || tooLong || unavailableProject}/></div>
       {unavailableProject && <small role="alert">请重新选择项目背景。</small>}
@@ -224,7 +228,10 @@ export function NoteFollowUp({initialQuestion='',chatKey,selectedQuote,independe
   const project = <>{picker}{unavailableProject && <small role="alert">请重新选择项目背景。</small>}</>;
   const field = {
     'aria-label':selectedQuote?'补充问题':chatKey&&independent?'新问题':independent?'另问一个问题':'追问', placeholder:selectedQuote?(selected?'直接发送选中的问题，或补充说明':projectId?'直接研讨选段，或补充问题':'想问这段什么？'):chatKey&&independent?'想了解什么？':independent?'就原文另问一个问题…':'还想问什么？', value:question,
-    onChange:(event:React.ChangeEvent<HTMLTextAreaElement>)=>{setQuestion(event.target.value);onDraft?.(!!event.target.value);},
+    onChange:(event:React.ChangeEvent<HTMLTextAreaElement>)=>{
+      setQuestion(event.target.value);onDraft?.(!!event.target.value);
+      if(event.target.value.trim())prepareConversation(undefined,'selection',materials.agentConnectionId);
+    },
   };
   if (previewComposer) return <div className="qpc-chat qr-note-chat-composer">
     <ChatComposer onSend={send} field={field} actions={project}

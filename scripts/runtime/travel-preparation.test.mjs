@@ -57,6 +57,22 @@ function fixture({pause,failFirst=false,current,burst,catalog}={}){
   };
 }
 
+test('home intent preparation has no turn until send and cannot be taken by a trip',async()=>{
+  const f=fixture();
+  try{
+    await f.prepareTravelIdeas('current','intent');
+    assert.equal(f.turns().length,0);
+    await f.assist(idea('unrelated'));
+    assert.equal(f.clients[0].calls.filter(v=>v.method==='turn/start').length,0);
+    await f.assist(idea('home','studio-intent'));
+    assert.equal(f.clients.length,2);
+    assert.equal(f.clients[0].calls.filter(v=>v.method==='turn/start').length,1);
+    assert.equal(f.turns().length,2);
+    await f.assist(idea('another','studio-intent'));
+    assert.equal(f.clients.length,3);
+  }finally{await f.shutdown()}
+});
+
 test('selecting a presentation leaves the prepared trip available and the Agent in charge',async()=>{
   const f=fixture({current:'high'});
   try{

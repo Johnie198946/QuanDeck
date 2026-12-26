@@ -10,6 +10,28 @@ import { fingerprintFile } from './app/storage-maintenance.mjs';
 const key = 'quandeck.projects.v1';
 const library = () => ({ schema: 1, projects: { real: { collaboration: { specs: [], decisions: [], artifacts: [], submissions: [], reviews: [], checkpoints: [], events: [], contextPackages: [], receipts: {} } } }, agents: [] });
 
+test('a request reuses only its read projection until a local or external write, even for a recreated row', () => fixture(async (_directory, open) => {
+  const store=open(), other=open(), notes='quandeck.personal-knowledge.v1';
+  let reads=0;
+  const current=store.watchDocument(notes,library=>{reads++;return library?.notes[0]?.revision});
+  assert.equal(current(),undefined);
+  store.write(notes,{notes:[{revision:1}]});
+  for(let i=0;i<100;i++)assert.equal(current(),1);
+  assert.equal(reads,2);
+  store.read(notes).notes[0].revision=99;
+  assert.equal(current(),1);
+  other.write(notes,{notes:[{revision:2}]});
+  assert.equal(current(),2);
+  store.storage.removeItem(notes);
+  assert.equal(current(),undefined);
+  store.write(notes,{notes:[{revision:3}]});
+  assert.equal(current(),3);
+  other.storage.removeItem(notes);
+  other.write(notes,{notes:[{revision:4}]});
+  assert.equal(current(),4);
+  assert.throws(()=>store.watchDocument(key,()=>{}),/分区/);
+}));
+
 test('fresh user data contains no project, execution, conversation or local configuration', () => fixture(async (_directory, open) => {
   const store = open();
   assert.equal(store.defaultAgentId(), undefined);

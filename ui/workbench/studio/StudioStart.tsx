@@ -1,7 +1,8 @@
 import {asksForCard} from '../../../src/data/sentenceProjection';
+import {prepareConversation} from '../../../src/integration/assistantQuestions';
 import {CardButton,SentenceMaker} from '../../../src/components/knowledge/SentenceMaker';
 import {PromptField} from '../../../src/components/ui/ai/PromptField';
-import {useState,useRef,useId,useMemo,useSyncExternalStore} from 'react';
+import {useState,useRef,useId,useMemo,useEffect,useSyncExternalStore} from 'react';
 import {Icon} from '../../../src/components/ui/Icon';
 import {useWorkdeck} from '../../../src/state/WorkdeckContext';
 import {writingSources} from '../../../src/state/workspaceChat';
@@ -16,7 +17,7 @@ import {channelEdition,channelSwitch,isChannel,type ChatChannel} from '../../../
 import {ChannelPicker} from './ChannelPicker';
 import {ensureTripProject} from '../../../src/data/tripProject';
 import {useNotePaste} from '../../../src/components/knowledge/NoteMedia';
-import {createPastedStudio,createStudio,submitStudio,studioJob,studioReturns,watchStudio} from '../../../src/data/studioStore';
+import {createPastedStudio,createStudio,submitStudio,studioJob,studioReturns,watchStudio,prepareTravelIdeas} from '../../../src/data/studioStore';
 import {currentUpdate,updateTitle} from '../../../src/data/projections/tripUpdates';
 import {FoldActions} from '../../../src/components/ui/FoldActions';
 import {Organize,type OutputType} from '../worknote/Organize';
@@ -222,6 +223,14 @@ export function StudioStart({open,dispatch,onNotes,notes,onAgenda}:{open:(id:str
   const inferred=pasted.has?(raw||draft.channel||value&&action!=='record'?'ask':'record'):clips.length&&(action==='project'||action==='task')?'manage':action;
   const choice=!pasted.has||draft.action==='ask'||draft.action==='record'?draft.action:undefined;
   const primary=choice||inferred;
+  // Use the action inferred from the current text. The previous keystroke
+  // could still have selected a local note, a schedule or a different project.
+  useEffect(()=>{
+    if(!value||pending||primary!=='ask'||field.current!==document.activeElement||requiresLocalHandling(value))return;
+    if(travel)prepareTravelIdeas();
+    else if(compact&&automatic&&!route.channel&&!clips.length&&!work.owner)prepareConversation(undefined,'intent');
+    else prepareConversation(work.owner?.project);
+  },[value,pending,primary,travel,compact,automatic,route.channel,clips.length,work.owner]);
   const discovering=!pasted.has&&compact&&travel&&primary==='ask'&&!draft.action&&/^我?(?:想去|准备去|打算去|想逛逛)/.test(value);
   async function captureMedia(record:boolean){
     if(!pasted.draft||lock.current)return;
@@ -295,7 +304,10 @@ export function StudioStart({open,dispatch,onNotes,notes,onAgenda}:{open:(id:str
       </div>}
       {pasted.tray}
       <PromptField onPaste={pasted.paste} hints={intent<0 ? compact?['写下笔记标题，或直接问 Agent…','我想去旅行，沿海边慢慢走几天…','明天下午三点开评审会…']:['给我一份旅行计划，想慢慢逛几天…','帮我把零散的进展整理成汇报…']:undefined} ref={field} rows={1} maxLength={6000} value={text} aria-label="写下想法" disabled={pending}
-        onChange={e=>edit({text:e.target.value,...value&&!e.target.value.trim()&&{action:undefined}})} onKeyDown={e=>{
+        onChange={e=>{
+          const next=e.target.value;
+          edit({text:next,...value&&!next.trim()&&{action:undefined}});
+        }} onKeyDown={e=>{
           if(e.key==='Enter' && !e.shiftKey && !e.nativeEvent.isComposing && e.keyCode!==229){e.preventDefault();if(!e.repeat)capture(primary)}
         }}
         placeholder={raw?'只发原话，不附加笔记或格式要求…':options[intent]?.placeholder||(compact?'写下想法，或交代一件事…':'写下一闪而过的想法，或告诉我你想做什么…')}/>

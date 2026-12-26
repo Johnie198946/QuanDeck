@@ -18,6 +18,12 @@ async function revision(connection,scope){
   return digest([scope,await Promise.all([connection.binary,path.join(home,'config.toml'),path.join(home,'auth.json')].map(stamp))]);
 }
 
+function accountScope(a){
+  if(['chatgpt','chatgptAuthTokens'].includes(a?.type)&&
+    [a.accountId,a.email].some(value=>typeof value==='string'&&value.trim()))
+    return digest([a.type,a.accountId,a.email,a.workspaceId,a.organizationId]);
+}
+
 // An idle miss already gets a new process. On a cold connection give workspace
 // discovery one more read, on this same client, before opening any thread.
 async function account(rpc,signal,{required=false,retry=false}={}){
@@ -30,8 +36,8 @@ async function account(rpc,signal,{required=false,retry=false}={}){
       const a=result?.account;
       if(!a && result?.requiresOpenaiAuth===true){login=true;break}
       if(a?.type && !['chatgpt','chatgptAuthTokens'].includes(a.type))break;
-      if(a?.type && [a.accountId,a.email].some(value=>typeof value==='string'&&value.trim()))
-        return digest([a.type,a.accountId,a.email,a.workspaceId,a.organizationId]);
+      const scope=accountScope(a);
+      if(scope)return scope;
       if(!required)break;
     }catch(error){
       const issue=classifyIncident(error).code;
@@ -66,8 +72,82 @@ export async function confirmCodexAccount(entry,signal){
 
 // Only idle, acknowledged conversations are pooled. Each claim removes its
 // entry before any asynchronous work, so an overlapping request cannot take it.
-export function createCodexConversations({idleMs=90000,capacity=3}={}){
+export function createCodexConversations({idleMs=90000,capacity=3,prepareMs=45000}={}){
   const idle=new Map(),closing=new Map();
+  // An unbound process is not a conversation. It never opens a thread, loads
+  // project material, receives a draft or makes an authorization decision.
+  let spare;
+  const retiring=new Set();
+  async function signature(original,cwd){
+    const [directory,config]=await Promise.all([stat(cwd),stamp(path.join(cwd,'.codex','config.toml'))]);
+    if(!directory.isDirectory())throw Error('工作目录不可用');
+    return revision(original,[cwd,directory.dev,directory.ino,config]);
+  }
+  function retire(item){
+    if(!item||item!==spare)return;
+    spare=undefined;
+    clearTimeout(item.timer);
+    const done=Promise.allSettled([item.ready,item.rpc?.close()]);
+    retiring.add(done);
+    done.then(()=>retiring.delete(done));
+  }
+  function prepare({original,cwd,projectId,connect}){
+    if(!original?.binary||original.tool!=='codex'||!cwd)return;
+    if(spare?.original===original&&spare.cwd===cwd&&spare.projectId===projectId)return spare.ready;
+    retire(spare);
+    const item=spare={original,cwd,projectId};
+    item.timer=setTimeout(()=>retire(item),prepareMs);
+    item.timer.unref();
+    item.ready=(async()=>{
+      item.version=await signature(original,cwd);
+      if(item!==spare)return;
+      const rpc=await connect({
+        onClient:client=>{
+          item.rpc=client;
+          if(item!==spare)item.lateClose=client.close().catch(()=>{});
+        },
+        onRequest:message=>item.owner?item.owner.onRequest(message):retire(item),
+        onExit:error=>item.owner?item.owner.onExit(error):retire(item),
+        onNotification:(method,params)=>{
+          if(item.owner)return item.owner.onNotification(method,params);
+          if(method==='account/login/completed'||method==='config/changed'||method==='turn/started')retire(item);
+          else if(method==='account/updated'&&item.available)item.accountUpdated=true;
+        },
+      });
+      if(item!==spare)return item.lateClose;
+      // A startup update may arrive on either side of this response. Keep
+      // only a transient digest to recheck a late update, never as a binding.
+      const result=await rpc.call('account/read',{refreshToken:false},8500);
+      item.accountScope=accountScope(result?.account);
+      if(item===spare&&!rpc.closed)item.available=true;
+    })().catch(()=>{retire(item);return item.lateClose});
+    return item.ready;
+  }
+  async function takePrepared(original,cwd,projectId,handlers,signal){
+    const item=spare;
+    if(!item||item.projectId!==projectId||item.claiming)return;
+    // A paste followed by immediate submission must never queue behind a
+    // speculative request or leave an extra process running afterwards.
+    if(item.original!==original||item.cwd!==cwd||!item.available){retire(item);return}
+    item.claiming=true;
+    try{
+      const version=await signature(original,cwd);
+      if(spare!==item)return;
+      if(version!==item.version||item.rpc.closed||item.accountUpdated&&!item.accountScope){retire(item);return}
+      await confirmCodexAccount(item,signal);
+    }catch{
+      retire(item);
+      signal.throwIfAborted();
+      return;
+    }
+    if(spare!==item)return;
+    if(item.rpc.closed||item.accountUpdated){retire(item);return}
+    spare=undefined;
+    clearTimeout(item.timer);
+    item.owner=handlers;
+    handlers.onClient(item.rpc);
+    return item.rpc;
+  }
   function discard(entry){
     if(idle.get(entry.key)!==entry)return;
     idle.delete(entry.key);
@@ -133,11 +213,16 @@ export function createCodexConversations({idleMs=90000,capacity=3}={}){
     if(idle.size>capacity)discard(idle.values().next().value);
     return true;
   }
-  return {acquire,park,
+  return {acquire,park,prepare,takePrepared,
+    hasIdle(key,original,cwd){
+      const entry=idle.get(key);
+      return !!entry&&entry.original===original&&entry.cwd===cwd&&!entry.rpc.closed;
+    },
     forget:key=>discard(idle.get(key)??{}),
     async close(projectId){
+      if(!projectId||spare?.projectId===projectId)retire(spare);
       for(const entry of idle.values())if(!projectId||entry.projectId===projectId)discard(entry);
-      await Promise.allSettled([...closing.values()]);
+      await Promise.allSettled([...closing.values(),...retiring]);
     },
   };
 }

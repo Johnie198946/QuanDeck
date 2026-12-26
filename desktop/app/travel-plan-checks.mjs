@@ -185,19 +185,30 @@ export function planChecks(result,deps){
   const quiet={...deps,report:()=>{}};
   const intent=[deps.intent,planning.companions].filter(Boolean).join('\n');
   const pricing={...quiet,intent};
-  const seen=new Set();
+  const seen=new Set(), activeSources=new Set();
   const pages=[];
   let initial,route,early;
   const pending=job=>job.catch(()=>undefined);
   const sources=async copy=>{
     const missing=copy.places.filter(p=>!p[5]&&!seen.has(p[0]));
     for(const p of missing)seen.add(p[0]);
+    const groups=[];
     for(let j=0;j<missing.length;j+=3){
+      // The first day and the remaining days share two slots. Each response
+      // can only populate its own three places. Merge by itinerary order.
+      while(activeSources.size>=2)await Promise.race(activeSources);
       guard();
-      const batch={...copy,places:missing.slice(j,j+3)};
-      await findIdeaSources(batch,guide=>ask(guide,undefined,'idea-sources',randomUUID()))?.catch(()=>{guard()});
+      const places=missing.slice(j,j+3);
+      const batch={places,profiles:copy.profiles.filter(p=>places.some(row=>row[0]===p.id)),sources:[]};
+      const lookup=findIdeaSources(batch,guide=>ask(guide,undefined,'idea-sources',randomUUID()));
+      if(!lookup)continue;
+      const job=pending(lookup).then(()=>activeSources.delete(job));
+      activeSources.add(job);
+      groups.push({batch,job});
     }
-    return copy;
+    await Promise.all(groups.map(group=>group.job));
+    guard();
+    return groups.map(group=>group.batch);
   };
   const mergePages=()=>{
     const final=result.shape;
@@ -235,7 +246,7 @@ export function planChecks(result,deps){
     publish('checking');
     const references=Promise.all([initial,full&&sources(structuredClone(before))]).then(copies=>{
       guard();
-      pages.push(...copies);
+      pages.push(...copies.flat());
       mergePages();
       publish('checking',true);
     });

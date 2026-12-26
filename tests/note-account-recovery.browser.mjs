@@ -38,7 +38,7 @@ async function verify(retryInDrawer) {
     await button(page,'重试派发原任务').focus();
     await page.keyboard.press('Enter');
   } else {
-    await button(page,'查看任务').click();
+    await button(page.getByRole('dialog',{name:'派发需要处理'}),'查看任务').click();
     const drawer=page.locator('dialog.qps-task-drawer[open]');
     await drawer.waitFor();
     await drawer.getByText('任务处理',{exact:true}).click();

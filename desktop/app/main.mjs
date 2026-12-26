@@ -511,18 +511,17 @@ if (ownsInstance) app.whenReady().then(async () => {
   service = createBridgeService({ getConversationDirectory: async request => {
     if (maintenanceActive) throw Error('正在维护数据，请稍后重试。');
     const id = request.projectId;
-    if (id !== 'personal-knowledge') return {directory:await projectFolders.directory(id)};
+    if (id !== 'personal-knowledge') return {directory:await projectFolders.directory(id),projectId:id};
     // References, the most recently open project and renderer-supplied paths
     // cannot change the destination of an independent note.
-    const owner = () => {
-      if (request.workspaceChat) return id;
-      const note = readKnowledge().notes.find(item=>item.id===request.noteThread?.noteId && !item.archivedAt);
+    const owner = request.workspaceChat ? () => id : store.watchDocument(knowledgeKey, library => {
+      const note = library?.notes.find(item=>item.id===request.noteThread?.noteId && !item.archivedAt);
       return note && (note.studio?.work?.owner?.project || note.specProjectId || id);
-    };
+    });
     const before = owner();
     const directory = await projectFolders.directory(before ?? id);
     if (owner() !== before) throw Error('笔记所属项目已改变，请重新发送。');
-    return {directory, personalNote:before===id && !request.workspaceChat};
+    return {directory, projectId:before??id, personalNote:before===id && !request.workspaceChat};
   }, markdownContext:query=>markdownVault.context(query), getCodexBrowserMode, onModelFallback:message=>broadcast('codex-model-notice',message), onReplyPreview:event=>broadcast('task-reply-preview',event), getCodexApprovalMode, getAgentApprovalMode: approvalSettings.get, openManagedRun: openRun, dshModelDirectory: path.join(app.getPath('userData'), 'dsh-models'), connections: store.read('runtime.connections', []), saveConnections: records => store.write('runtime.connections', records), initialRuns: store.read('runtime.runs', []), initialNoteThreads:store.read('runtime.note-thread-bindings', []), saveNoteThreads:rows=>store.write('runtime.note-thread-bindings',rows), initialBlockedProjectIds:store.erasedProjectIds(), saveRuns: records => store.write('runtime.runs', records), onPersistenceError: error => broadcast('storage-error', String(error.message || error)) });
   bridge = createBridgeServer({ token, origins: ['quandeck://app'], service });
   await new Promise((resolve, reject) => { bridge.once('error', reject); bridge.listen(0, '127.0.0.1', resolve); });
@@ -1534,6 +1533,25 @@ if (ownsInstance) app.whenReady().then(async () => {
     return configuredAnalysisConnection(reusableAgentProfiles(configured).profiles,
       service.exportConnections(),store.defaultAgentId()||undefined);
   }
+  ipcMain.handle('assistant-prepare',async (event,id='personal-knowledge',kind='studio',connectionId)=>{
+    requireTrusted(event);
+    if(maintenanceActive||typeof id!=='string'||!id||id.length>200||deletingProjects.has(id)||
+      !['studio','project','selection','intent'].includes(kind))return;
+    let connection;
+    if(kind==='project'||kind==='selection'){
+      const configured=store.read('quandeck.configured-agents.v1',[]);
+      const profiles=kind==='selection'&&connectionId!==undefined?configured.filter(p=>p.connectionId===connectionId):configured;
+      connection=configuredRelayConnection(profiles,service.exportConnections());
+    }else connection=studioConnection((await import('./workdeck-core.mjs')).reusableAgentProfiles);
+    if(connection?.tool!=='codex')return;
+    if(kind==='intent'){
+      if(!maintenanceActive&&!event.sender.isDestroyed())await service.runtime.prepareTravelIdeas(connection.connectionId,'intent');
+      return;
+    }
+    const cwd=await projectFolders.existing(id);
+    if(!cwd||maintenanceActive||deletingProjects.has(id)||event.sender.isDestroyed())return;
+    await service.runtime.prepareConversation(connection.connectionId,id,cwd,kind==='project');
+  });
   ipcMain.handle('knowledge-prepare-travel-ideas',async event=>{
     requireTrusted(event);
     if(maintenanceActive)return;
@@ -1552,7 +1570,7 @@ if (ownsInstance) app.whenReady().then(async () => {
       const connection=studioConnection(reusableAgentProfiles);
       const check=input?.workspace&&workspaceSourceGuard(input.workspace,{signal,readKnowledge,project:id=>store.readProject(id)});
       check?.();
-      const readTrip=()=>readKnowledge().notes.find(n=>n.id===input.noteId&&!n.archivedAt);
+      const readTrip=store.watchDocument(knowledgeKey,library=>library?.notes.find(n=>n.id===input.noteId&&!n.archivedAt));
       const note=readTrip(),studio=note?.studio;
       if(studio?.turns.find(turn=>turn.id===input.requestId)?.media?.imageIds?.length&&!input.imageIds?.length)
         throw Error('请重新附上本轮图片。');
@@ -1629,8 +1647,8 @@ if (ownsInstance) app.whenReady().then(async () => {
         probe:photoProbe(event,input.requestId,signal),
         current:(id,revision,starting)=>{
           checkOwner();
-          return !deletedNoteQuestions.has(id)&&readKnowledge().notes.some(note=>
-            note.id===id&&!note.archivedAt&&(!starting||note.revision===revision));
+          const latest=readTrip();
+          return !deletedNoteQuestions.has(id)&&!!latest&&latest.id===id&&(!starting||latest.revision===revision);
         },
         assist:(request,progress,options)=>{
           checkOwner();

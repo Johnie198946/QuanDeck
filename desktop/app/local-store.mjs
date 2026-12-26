@@ -423,8 +423,24 @@ export function createLocalStore(directory) {
       return receipt;
     } finally { try { await output.close(); } finally { await rm(temp, {force:true}); } }
   }
+  // Request-local read-only projections. A revision alone can repeat after
+  // removal/re-import. Include same-handle writes and other SQLite connections.
+  const changes = db.prepare('SELECT total_changes() AS writes, data_version AS external FROM pragma_data_version');
+  function watchDocument(key, select) {
+    if (key === PROJECTS) throw Error('项目分区应通过项目接口读取');
+    let stamp, value;
+    return () => {
+      const current = changes.get();
+      if (stamp?.writes !== current.writes || stamp?.external !== current.external) {
+        const raw = storage.getItem(key);
+        value = select(raw === null ? undefined : JSON.parse(raw));
+        stamp = current;
+      }
+      return value;
+    };
+  }
   return {
-    storage, directory, file,
+    storage, directory, file, watchDocument,
     attachmentFilePath:existingAttachment, importDispatchFile,
     get outbox() { return outbox; },
     get migrationReports() { return JSON.parse(get.get(MIGRATIONS)?.value ?? '[]'); },

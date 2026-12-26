@@ -54,6 +54,7 @@ async function checkTrip(start){
       assist:async (req,emit)=>{
         const channel=req.noteThread.channel;
         job.calls.push(channel);
+        emit({sentPrompt:'本轮合成资料'});
         if(channel==='itinerary-draft'){
           if(++count===1&&!input.planBrief.resumeDays){
             emit({text:JSON.stringify({days:[day(1)]}).split(',"name"')[0]});
@@ -156,6 +157,9 @@ async function checkTrip(start){
   await shot('all-days');
   jobs[0].checks.resolve();
   const reviewed=await waitNote(n=>n.studio.turns.at(-1).result?.planning);
+  const {acceptedMs,firstPreviewMs,firstDayMs,allDaysMs,receivedMs}=reviewed.studio.turns.at(-1).timing;
+  assert.ok(acceptedMs<=firstPreviewMs&&firstPreviewMs<=firstDayMs&&firstDayMs<=allDaysMs&&allDaysMs<=receivedMs);
+  assert.match(await page.locator('.qds-process').filter({hasText:'后收到全程草稿'}).first().textContent(),/首日草稿/);
   assert.deepEqual(reviewed.projectTripPlan,full.projectTripPlan);
   assert.equal(reviewed.studio.turns.at(-1).result.budget.prices[0].low,10);
   await button('撤销填入').click();
@@ -188,6 +192,7 @@ async function checkTrip(start){
   await button('停止核对').waitFor();
   continued.checks.resolve();
   const resumed=await waitNote(n=>n.studio.turns.at(-1).result?.planning);
+  assert.equal(resumed.studio.turns.at(-1).timing,undefined);
   assert.equal(continued.calls.filter(c=>c==='itinerary-draft').length,1);
   const requests=resumed.studio.turns.at(-1).result.stats.map(s=>s.requestId);
   assert.ok(requests.includes(continued.id));

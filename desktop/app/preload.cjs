@@ -195,6 +195,7 @@ contextBridge.exposeInMainWorld('quandeckDesktop', {
     finally{remove()}
   },
   prepareTravelIdeas: () => ipcRenderer.invoke('knowledge-prepare-travel-ideas'),
+  prepareConversation: (projectId,kind,connectionId) => ipcRenderer.invoke('assistant-prepare',projectId,kind,connectionId),
   composeStudio: (input,check) => withPhotoCheck(input,check,()=>ipcRenderer.invoke('knowledge-studio',input)),
   loadIdeaAlbum: (input,check) => withPhotoCheck(input,check,()=>ipcRenderer.invoke('knowledge-idea-album',input)),
   composeSentence: (input,check) => withPhotoCheck(input,check,()=>ipcRenderer.invoke('knowledge-sentence-card',input)),

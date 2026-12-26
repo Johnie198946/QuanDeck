@@ -17,7 +17,7 @@ import { sessionProgress } from '../../src/data/executionProgress';
 import { taskKey } from '../../src/data/collaboration';
 import { asksAboutTrip } from '../../src/data/tripChatContext';
 import {useWorkspaceRequest} from '../../src/components/chat/WorkspaceAssistant';
-import {hasSecret} from '../../src/data/chat/privacy';
+import {hasSecret,isLocalOnly} from '../../src/data/chat/privacy';
 import {requestedChannel} from '../../src/data/chat/channels';
 import { tripSourceFromTurn, type TripPlan } from '../../src/data/tripPlan';
 import type { CollectedReply } from './ProjectCollectionDrawer';
@@ -25,6 +25,8 @@ import type { ChatNote } from '../../src/data/projectChatRecords';
 import { asksForTaskBrief } from '../../src/data/projectBriefConversation';
 import { ProjectBriefCard } from './ProjectBriefCard';
 import { desktopHost } from '../../src/integration/desktop';
+import { prepareConversation } from '../../src/integration/assistantQuestions';
+import { timingLabel } from '../../src/data/studioProgress';
 import { noteTaskIntake } from '../../src/data/noteTaskIntake';
 import { resultExcerpt, taskResultEntries } from '../../src/data/resultPresentation';
 import { ResultReviewEntry } from './ResultReviewEntry';
@@ -422,6 +424,7 @@ export function ProjectAnalysisChat({ snapshot, ready, generation, onStopGenerat
         <summary>{active?<InlineAiStatus state="writing" label={status||'正在回复'}/>:<span role="status">{status}</span>}<Icon name="chevron-right" size={12}/></summary>
         {activity.length>0 && <ol aria-label="处理记录">{activity.map((step,index)=><li key={index}>{step}</li>)}</ol>}
         {reply && <p>{sourceLabel[reply.source]} · {snapshot.project.name}</p>}
+        {reply?.timing&&<p>{timingLabel(reply.timing)}</p>}
         {turn.scope && <p>{branches.find(b=>b.taskId===turn.scope?.taskId && b.itemId===turn.scope.itemId)?.title || '原任务已移除'}</p>}
       </details>}
       {reply?.restoredSession && <p className="qpc-session-restored">已从项目聊天记录恢复</p>}
@@ -553,7 +556,11 @@ export function ProjectAnalysisChat({ snapshot, ready, generation, onStopGenerat
       'aria-label':'项目消息',ref:input,value:draft,disabled:!ready||!!generation,
       placeholder:travelOpen ? "一起规划这次旅行…" : "询问这个项目…",
       hints:quote||currentBranch?undefined:travelOpen ? ['比较不同的交通方案…','看看每天的行程安排…'] : ['整理项目进展和待确认事项…','找出还需要跟进的任务…'],
-      onChange:event=>changeDraft(event.target.value),
+      onChange:event=>{
+        const next=event.target.value;
+        changeDraft(next);
+        if(next.trim()&&!isLocalOnly(next)&&!hasSecret(next))prepareConversation(id,'project');
+      },
       onKeyDown:event=>{
         if (event.key==='Escape' && quote) {event.preventDefault();changeQuote();}
       },

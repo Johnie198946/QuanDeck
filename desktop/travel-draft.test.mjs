@@ -24,6 +24,57 @@ const defer=()=>{let resolve;const promise=new Promise(r=>{resolve=r});return {p
 const link='https://example.org/open';
 const tick=()=>new Promise(r=>setImmediate(r));
 
+test('source groups share at most two slots, with itinerary order preserved across slow and failed groups',{timeout:4000},async()=>{
+  const input=brief(3),release=defer(),later=defer();
+  const names=['白塔公园','河口博物馆','江边公园','东区庭园','画廊','城墙','西山','海岸','北山','天文馆'];
+  input.planBrief.places=names.map((name,i)=>['p'+(i+1),name,'河口','名胜','散步']);
+  let drafts=0,active=0,peak=0;
+  const seen=[],published=[];
+  const result=composeStudio(input,opts(async req=>{
+    if(req.noteThread.channel==='itinerary-draft')
+      return success(req,{days:++drafts===1?[day(1)]:[day(2),day(3)]});
+    if(req.noteThread.channel!=='idea-sources')return success(req,{prices:[]});
+    const ids=names.flatMap((name,i)=>req.prompt.includes(name)?[i]:[]);
+    seen.push(ids);
+    peak=Math.max(peak,++active);
+    try{
+      if(ids[0]===0)await release.promise;
+      if(ids[0]===6)throw Error('source unavailable');
+      if(ids[0]===9)later.resolve();
+      return success(req,{profiles:ids.map(i=>({id:'p'+(i+1),name:names[i],region:'河口',
+        title:names[i],url:link+'/'+i,tips:'提示'+i}))});
+    }finally{active--}
+  },{progress:p=>{if(p.preview)published.push(p.preview)}}));
+  await later.promise;
+  assert.equal(peak,2);
+  assert.deepEqual(seen,[[0,1,2],[3,4,5],[6,7,8],[9]]);
+  assert.ok(published.some(p=>p.shape.days.length===3));
+  release.resolve();
+  const {shape,planning}=await result;
+  assert.equal(planning.sources,'partial');
+  assert.deepEqual(shape.sources.map(s=>s[2]),[0,1,2,3,4,5,9].map(i=>link+'/'+i));
+  assert.deepEqual(shape.places.map(p=>p[1]),names);
+  assert.equal(shape.profiles[9].tips,'提示9');
+  assert.ok(!shape.places[6][5]);
+});
+
+test('stopping a busy itinerary does not admit queued source requests',async()=>{
+  const input=brief(1),stop=new AbortController(),gate=defer();
+  input.planBrief.places=Array.from({length:12},(_,i)=>['p'+(i+1),'青山'+i+'公园','河口','名胜','散步']);
+  let requests=0;
+  const job=composeStudio(input,opts(async req=>{
+    if(req.noteThread.channel==='itinerary-draft')return success(req,{days:[day(1)]});
+    if(req.noteThread.channel==='idea-sources'){requests++;await gate.promise}
+    return success(req,{profiles:[],prices:[]});
+  },{signal:stop.signal}));
+  await tick();
+  assert.equal(requests,2);
+  stop.abort();
+  gate.resolve();
+  await assert.rejects(job,{name:'AbortError'});
+  assert.equal(requests,2);
+});
+
 test('first activity is display-only and needs a valid day, time, type and closed title',()=>{
   const text='{"days":[{"n":1,"events":[["09:00","10:00","visit","游览 \\"白塔\\" ]"';
   assert.deepEqual(firstActivity(text),['09:00','10:00','游览 "白塔" ]']);

@@ -22,6 +22,38 @@ test('a progress answer with no match is final, but a malformed payload can stil
  }
 });
 
+test('a study checks the final citations during photo lookup and still waits for both before saving',async()=>{
+ const {signal}=new AbortController();
+ let reads=0,asks=0,release,looking,settled=false;
+ const pages=new Promise(resolve=>release=resolve);
+ const photos=new Promise(resolve=>looking=resolve);
+ const links=['ok','empty','offline'].map(path=>({title:path,url:'https://example.org/'+path}));
+ const receipt=workReply({action:'study',stats:[],report:()=>{},signal,guard:()=>signal.throwIfAborted(),
+   request:{mode:'note',noteId:'n',requestId:'q',revision:1,question:'研究简报需要一张现场照片'},
+   ask:async()=>{
+     if(++asks===1)return {answer:JSON.stringify({answer:'摘要',blocks:[{type:'h'},{type:'p'}]})};
+     looking();
+     return {answer:'{"photos":[]}'};
+   },
+   reader:async(url,options)=>{
+     reads++;
+     assert.equal(options.signal,signal);
+     await pages;
+     if(url.endsWith('/offline'))throw Error('unavailable');
+     return {text:url.endsWith('/empty')?' ':'正文',checkedAt:'2026-01-01'};
+   },
+   parseWorkAnswer:v=>({...v,links,updates:[]}),
+ }).then(result=>{settled=true;return result});
+ await photos;
+ assert.equal(reads,3);
+ assert.equal(settled,false);
+ release();
+ const result=await receipt;
+ assert.deepEqual(result.work.links.map(l=>l.checkedAt),['2026-01-01',undefined,undefined]);
+ assert.equal(result.work.verifiedImages,0);
+ assert.equal(asks,2);
+});
+
 test('photo references must bind a single image to a single public original',()=>{
  const photo='https://www.pexels.com/photo/seeds-123456/';
  const full='https://images.pexels.com/photos/123456/pexels-photo-123456.jpeg';

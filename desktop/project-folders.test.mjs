@@ -17,6 +17,20 @@ async function fixture(t) {
   return {home,downloads,userData,base,other,projects,open,folders:open()};
 }
 
+test('an input hint only resolves an existing, verified folder and cannot allocate a new one',async t=>{
+  const {folders,base,userData,projects}=await fixture(t);
+  assert.equal(await folders.existing('personal-knowledge'),undefined);
+  assert.deepEqual(await readdir(userData),[]);
+  await folders.choose(base,['a']);
+  const before=await readdir(base);
+  assert.equal(await folders.existing('a'),await folders.directory('a'));
+  assert.equal(await folders.existing('b'),undefined);
+  await assert.rejects(folders.existing('unknown'),/移除/);
+  projects.a.name='新名称';
+  assert.equal(await folders.existing('a'),undefined);
+  assert.deepEqual(await readdir(base),before);
+});
+
 test('one named folder per project, stable across restarts, including duplicate and unsafe titles',async t=>{
   const {base,folders,projects,other,open,downloads,userData}=await fixture(t);
   assert.deepEqual(await folders.status(),{root:path.join(userData,'项目文件'),custom:false});

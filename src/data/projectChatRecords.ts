@@ -28,6 +28,7 @@ export interface ChatReply {
   restoredSession?: boolean;
   text: string;
   elapsed?: number;
+  timing?: import('./studioProgress').StudioTiming;
   brief?: import('./projectBriefConversation').BriefConversation;
   taskIds?: string[];
   revision?: { markdown: string; baseHash: string };

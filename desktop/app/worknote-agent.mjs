@@ -173,6 +173,15 @@ export async function workReply({action,ask,stats,report,signal,guard,parseWorkA
  guard();
  if(work&&action==='photo')await resolvePhotos({recheck:!needsRepair,data,work,request,guideText,guard,report,ask,nativeImage,cacheDir,signal,readCardMedia,provider});
  guard();
+ // Image verification and its optional follow-up only affect the blocks.
+ // Check the final manuscript's citations while those images are loading.
+ const citations=work&&reader&&['research','table','review','study','briefing','management'].includes(action)
+   ?Promise.all(work.links.map(async link=>{
+     try{
+       const page=await reader(link.url,{signal});
+       if(!signal?.aborted&&page?.text?.trim()&&page.checkedAt)link.checkedAt=page.checkedAt;
+     }catch{/* Unreadable pages remain unmarked. */}
+   })):undefined;
  if(work&&editionActions.has(action)){
    if(!valid())work.issue='初稿缺少可编辑的章节或正文。可补充资料后重试。';
    const candidates=Array.isArray(data?.photos)?data.photos.slice(0,5):[];
@@ -210,14 +219,7 @@ export async function workReply({action,ask,stats,report,signal,guard,parseWorkA
    if(!work.blocks.length)work.issue='本次没有收到可编辑的图形，原文已保留。';
  }
  if(work&&action==='table'&&!work.blocks.some(b=>b.type==='matrix'))work.issue='暂未获得完整表格，可继续追问。';
- if(work&&['research','table','review','study','briefing','management'].includes(action)&&work.links.length&&reader){
-   await Promise.all(work.links.map(async link=>{
-     try{
-       const page=await reader(link.url);
-       if(page?.text?.trim()&&page.checkedAt)link.checkedAt=page.checkedAt;
-     }catch{/* Some publishers require an interactive visit. Leave these links unmarked. */}
-   }));
- }
+ if(citations)await citations;
  guard();
  const shape=readTravelReceipt({answer:work?.answer||(!work?raw:'')||work.issue||'请在正文中核对待插入内容。',
    sources:work?.links.map(({title,url},i)=>['s'+(i+1),title,url])||[]});

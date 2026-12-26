@@ -37,8 +37,9 @@ try{
     await capture.waitFor();
     const install=async()=>page.evaluate(({key,base,places})=>{
       if(window.quandeckDesktop)throw Error('Use an isolated test profile');
-      window.sent=[];window.historyRequests=[];window.decisions=[];
+      window.sent=[];window.historyRequests=[];window.decisions=[];window.preparations=[];
       window.quandeckDesktop={
+        prepareConversation:async (...args)=>{window.preparations.push(args)},
         askWorkspaceChat:async input=>{
           window.historyRequests.push(input);
           return {requestId:input.requestId,answer:'已核对本轮资料',provider:'test'};
@@ -82,6 +83,13 @@ try{
        places:readTravelReceipt({answer:'沿河散步',area:'古城',places:[['park','钟楼花园','古城','公园','看日落','','钟楼花园']]})});
     await install();
     await picker.waitFor();
+    await capture.fill('仅本机，今天有哪些任务？');
+    assert.equal(await page.evaluate(()=>window.preparations.length),0);
+    await capture.fill('请回答白塔公园怎么去');
+    await capture.fill('请用一句话解释流星');
+    await page.waitForFunction(()=>window.preparations.length>0);
+    assert.deepEqual(await page.evaluate(()=>window.preparations),[[undefined,'studio',undefined]]);
+    assert.deepEqual(await requests(),[]);
     await capture.fill('切换到项目管理频道');
     await capture.press('Enter');
     assert.equal(await picker.inputValue(),'management');
@@ -505,6 +513,30 @@ try{
       const {sentStudioText}=await import('/src/data/studioStore.ts');
       return !!sentStudioText(note.id,id,id);
     },key),false);
+    const project=await page.evaluate(async()=>{
+      const {answerProjectMessage}=await import('/ui/workbench/projectChatAnswer.ts');
+      const {ProjectAssistantRequest}=await import('/ui/workbench/projectAssistantRequest.ts');
+      const {timingLabel}=await import('/src/data/studioProgress.ts');
+      let notify,calls=0;
+      window.quandeckDesktop={
+        onProjectChatProgress:callback=>{notify=callback;return ()=>{notify=undefined}},
+        answerProjectChat:async input=>{
+          calls++;
+          notify({...input,projectId:'unrelated',stage:'reconnecting'});
+          notify({...input,stage:'reading'});
+          notify({...input,stage:'accepted'});
+          notify({...input,stage:'responding',text:'测试回复'});
+          return {...input,sourceSessionId:'test',answer:'测试回复'};
+        },
+      };
+      const answer=await answerProjectMessage({project:{id:'team'}},{body:''},[],'核对分工',()=>{},new ProjectAssistantRequest(),[]);
+      return {calls,detached:!notify,timing:answer.timing,label:timingLabel(answer.timing)};
+    });
+    assert.equal(project.calls,1);
+    assert.ok(project.detached);
+    assert.ok(project.timing.acceptedMs<=project.timing.firstTextMs&&project.timing.firstTextMs<=project.timing.receivedMs);
+    assert.equal(project.timing.retries,undefined);
+    assert.match(project.label,/受理.*收到首段/);
     await page.close();
   }
   assert.deepEqual(errors,[]);

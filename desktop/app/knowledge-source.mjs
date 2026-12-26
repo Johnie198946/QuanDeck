@@ -241,8 +241,8 @@ async function readPublicResource(value, addressesFor, readPage, options={}) {
   throw new Error('来源跳转过多，未读取');
 }
 
-export async function readPublicKnowledgeSource(value, { addressesFor = waitForAddress, readPage = getTextPage, includeLinks = false, fullArticle = false } = {}) {
-  const {url,response} = await readPublicResource(value,addressesFor,readPage);
+export async function readPublicKnowledgeSource(value, { addressesFor = waitForAddress, readPage = getTextPage, includeLinks = false, fullArticle = false, signal } = {}) {
+  const {url,response} = await readPublicResource(value,addressesFor,readPage,{signal});
   const content = readableKnowledgeText(response.type, response.text, includeLinks ? url.href : undefined, fullArticle ? maximum : 7000);
   const domain = url.hostname.toLowerCase();
   const isMap = /^(?:maps\.)?google\.[a-z.]+$|^www\.google\.[a-z.]+$/.test(domain) &&

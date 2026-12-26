@@ -1,5 +1,7 @@
 import {useLayoutEffect,useRef} from 'react';
 import {studioWaitLabel} from '../../../src/data/studioProgress';
+import {prepareConversation} from '../../../src/integration/assistantQuestions';
+import {isLocalOnly} from '../../../src/data/chat/privacy';
 import {WorkDuringReply} from './WorkTracking';
 import type {WorkTarget} from '../../../src/data/projections/workWriting';
 import {ImpactFindings} from '../DocumentImpact';
@@ -155,7 +157,10 @@ export function Chat(p:Inputs){
     {pasted.tray}
     <PromptField onPaste={pasted.paste} ref={side.field} id="work-prompt" aria-label="向 Agent 提问" rows={2} maxLength={6000}
      placeholder={hasMarks?'可补充整体要求，点发送统一修改…':action&&hints[action]||(side.reference?.kind==='annotation'?'围绕这条批注，问问 Agent…':side.reference?.kind==='message'?'围绕这段对话追问…':quote||side.reference?'说说这段想怎么改…':side.selected?'和 Agent 聊聊这篇笔记…':'找资料、改选段，或写一句进展…')} value={text}
-     onChange={e=>update({...draft,text:e.target.value})} onKeyDown={e=>{if(e.key==='Enter'&&!e.shiftKey&&!e.nativeEvent.isComposing&&e.keyCode!==229){e.preventDefault();if(!e.repeat)submit()}}}/>
+     onChange={e=>{
+       update({...draft,text:e.target.value});
+       if(!job&&!n.locked&&e.target.value.trim()&&!isLocalOnly(e.target.value))prepareConversation(n.info.owner?.project);
+     }} onKeyDown={e=>{if(e.key==='Enter'&&!e.shiftKey&&!e.nativeEvent.isComposing&&e.keyCode!==229){e.preventDefault();if(!e.repeat)submit()}}}/>
     <div className="composeTools"><Btn i="attachment" label="添加参考资料" run={()=>open('attachment')}/>
      {!pasted.has&&<button type="button" className="slim" disabled={n.locked||!!job} onClick={p.organize} aria-haspopup="dialog"><I n="document" size={14}/>整理成<I n="chevron-down" size={12}/></button>}
      <span className="grow"/><PromptButton className="send" stopping={!!job} aria-label={job?'停止生成':'发送'} disabled={job?job.cancelled:!ready||n.locked}
