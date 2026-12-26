@@ -12,14 +12,16 @@ const titles = { airport: '凌晨抵达 · 路线与地图', photos: '街巷与�
 const chapter = id => page.locator('.qd-map-index button[data-delivery-slot]').filter({ hasText: titles[id] });
 try {
   await page.goto(process.env.QUANDECK_UI_URL || 'http://127.0.0.1:4228');
+  await page.getByRole('navigation', { name: '主导航' }).waitFor();
   await page.evaluate(async () => {
     const { createDeliveryFixture } = await import('/tests/delivery-map.fixture.ts');
     const result = await createDeliveryFixture();
     window.deliveryFixture = { planId: result.planId, leaf: result.binding('airport') };
   });
   await page.reload();
-  await page.getByRole('navigation', { name: '主导航' }).getByRole('button', { name: '成果', exact: true }).click();
-  await page.getByRole('heading', { name: '项目成果地图', exact: true }).waitFor();
+  await page.getByRole('navigation', { name: '主导航' }).waitFor();
+  await page.evaluate(()=>window.dispatchEvent(new Event('quandeck:show-results')));
+  await page.getByRole('main', { name: '项目成果地图', exact: true }).waitFor();
   await page.getByRole('heading', { name: '1 / 4 件必需成果已验收' }).waitFor();
   const stored = await page.evaluate(() => localStorage.getItem('quandeck.projects.v1'));
   await page.evaluate(() => {

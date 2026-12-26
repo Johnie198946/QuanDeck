@@ -10,8 +10,8 @@
 .qd-board-switch{position:relative;color:#283c52;padding-right:5px;min-width:0}
 .qd-board-switch svg{flex:none;pointer-events:none}
 .qd-board-switch select{position:relative;appearance:none;border:0;background:transparent;padding:3px 19px 3px 0;margin-right:-21px;max-width:min(36vw,300px);font-weight:650;text-overflow:ellipsis;cursor:pointer;font-size:15px}
-.qd-method-head .qd-method-save,.qd-method-main-action,.qd-method-dialog .primary{background:#2659ce;color:white}
-.qd-method-head .qd-method-save:hover,.qd-method-dialog .primary:hover{background:#204eb8}
+.qd-method-head .qd-method-save,.qd-method-main-action{background:#2659ce;color:white}
+.qd-method-head .qd-method-save:hover{background:#204eb8}
 .qd-method-head .qd-method-save:disabled{background:#f0f3f8;color:#8997a9;cursor:default}
 .qd-board-menu{position:relative}
 .qd-board-menu > div{position:absolute;top:calc(100% + 4px);left:0;background:#fff;box-shadow:0 5px 20px #1832491a;border:1px solid var(--logic-line);padding:4px;border-radius:8px;min-width:118px}
@@ -36,25 +36,27 @@
 .qd-method-blank{height:100%;display:grid;align-content:center;justify-items:center;gap:18px;background:#f6f8fc}
 .qd-method-main-action{padding:7px 12px;border-radius:6px;font-size:14px}
 .qd-method-error{position:absolute;z-index:4;top:57px;left:75px;right:14px;color:#85332e;background:#fff3f0;border:1px solid #eac6c1;border-radius:6px;padding:8px 12px;font-size:13px;display:flex;align-items:center;justify-content:space-between}
-.qd-method-dialog{margin:auto;border:1px solid #d3dce7;border-radius:12px;width:min(430px,calc(100% - 28px));max-height:78dvh;overflow:auto;padding:18px;color:#1b3047;background:white;box-shadow:0 15px 65px #1d35432b}
-.qd-method-dialog::backdrop{background:#1a2c4147}
+.qd-method-dialog{margin:auto;width:min(430px,calc(100% - 32px));max-height:78dvh;overflow:auto;padding:20px}
 .qd-method-dialog header,.qd-method-dialog footer,.qd-method-summary-label,.qd-method-template-actions,.qd-method-shelf article>div:first-child{display:flex;align-items:center;justify-content:space-between;gap:10px}
 .qd-method-dialog header h3{font-size:17px;font-weight:650}
 .qd-method-dialog form,.qd-method-dialog label{display:grid;gap:8px}
 .qd-method-dialog form,.qd-method-shelf{margin-top:17px}
 .qd-method-dialog form{gap:14px}
 .qd-method-dialog label,.qd-method-dialog p,.qd-method-template-actions{font-size:13px;line-height:1.65}
-.qd-method-dialog :is(input,textarea){width:100%;border:1px solid #c5d2df;border-radius:6px;padding:7px 10px;color:#1b3047}
+.qd-method-dialog :is(input,textarea){width:100%;border:1px solid var(--qr-line);border-radius:9px;padding:9px 11px;color:var(--qr-copy)}
+.qd-method-dialog :is(input,textarea):focus-visible{outline:2px solid var(--qr-ink);outline-offset:1px}
 .qd-method-dialog textarea{resize:vertical}
-.qd-method-summary-label button,.qd-method-template-actions .accent{display:inline-flex;align-items:center;gap:5px;color:#235ac6}
-.qd-method-dialog footer{border-top:1px solid #e0e6ed;padding-top:12px;justify-content:flex-end}
-.qd-method-dialog footer button{padding:6px 14px;border:1px solid #d5dee7;border-radius:6px;font-size:13px}
-.qd-method-dialog .danger{color:#9b3f38}
+.qd-method-summary-label button,.qd-method-template-actions .accent{display:inline-flex;align-items:center;gap:5px;color:var(--qr-ink)}
+.qd-method-dialog footer{border-top:1px solid var(--qr-hairline);padding-top:12px;justify-content:flex-end}
+.qd-method-dialog footer button{min-height:36px;padding:7px 16px;border:1px solid var(--qr-line);border-radius:99px;font-size:14px}
+.qd-method-dialog footer .primary{border-color:var(--qr-ink);background:var(--qr-ink);color:var(--qr-surface)}
+.qd-method-dialog footer .primary:enabled:hover{background:var(--qd-brand-hover)}
+.qd-method-dialog .danger{color:var(--qr-danger)}
 .qd-method-dialog button:disabled{opacity:.5;cursor:default}
-.qd-method-dialog .qd-logic-error{margin-top:10px;color:#8c362e}
-.qd-method-shelf article{padding:12px 0;border-top:1px solid #e0e5ec;display:grid;gap:7px}
+.qd-method-dialog .qd-logic-error{margin-top:10px;color:var(--qr-danger)}
+.qd-method-shelf article{padding:12px 0;border-top:1px solid var(--qr-hairline);display:grid;gap:7px}
 .qd-method-shelf strong{font-size:14px}
-.qd-method-shelf small,.qd-method-shelf p{color:#617287}
+.qd-method-shelf small,.qd-method-shelf p{color:var(--qr-muted)}
 .qd-method-shelf p{white-space:pre-wrap}
 .qd-method-template-actions button{border-radius:5px;padding:4px}
 @media(max-width:670px){

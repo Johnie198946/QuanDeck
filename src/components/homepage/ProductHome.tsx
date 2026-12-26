@@ -64,7 +64,6 @@ function HomeWelcome({ onManageAgents }: Pick<Props, 'onManageAgents'>) {
 }
 
 export function ProductHome({ onManageAgents, onNotes, onProjects,agendaVisit,request, reportOpen, onCloseReport, taskFocus, taskListRequested, onTaskListOpened, initialSchedule, projects, onOpenProject, onOpenOutcome, onOpenIdea, onOpenNoteTodo, onOpenQuestion, onCreateProject, onWriteNote, onOpenBoardTask, onOpenMonitor }: Props) {
-  const desktop = document.documentElement.dataset.workbench === 'desktop';
   const [showRecap,reviewDay]=useState(false);
   const [taskDialog,setTaskDialog]=useState<{project?:string;seed?:string}>();
   const [selection, setSelection] = useState<Section | 'outcomes'>();
@@ -90,7 +89,7 @@ export function ProductHome({ onManageAgents, onNotes, onProjects,agendaVisit,re
   },[request]);
   function setShowResults(show: boolean) {
     changeResults(show);
-    if (desktop) setSelection(current => {
+    setSelection(current => {
       if (show && !current) return 'outcomes';
       if (!show && current === 'outcomes') return undefined;
       return current;
@@ -147,49 +146,40 @@ export function ProductHome({ onManageAgents, onNotes, onProjects,agendaVisit,re
     onBack={onCloseReport}
     onTask={onOpenBoardTask} onProject={onOpenProject} onNote={onOpenNoteTodo} onIdea={onOpenIdea}/>;
   return <main className="qd-product-home">
-    <div className={'qh-workspace' + (expanded && !desktop ? ' is-focused' : '')}
-      data-dashboard={desktop ? '' : undefined}
-      data-welcome={desktop && !expanded && welcome ? '' : undefined}
+    <div className="qh-workspace"
+      data-dashboard=''
+      data-welcome={!expanded && welcome ? '' : undefined}
       onKeyDown={event => {
-        if (desktop && expanded && event.key === 'Escape' && !event.defaultPrevented && !document.querySelector('dialog[open]')) {
+        if (expanded && event.key === 'Escape' && !event.defaultPrevented && !document.querySelector('dialog[open]')) {
           setSelection(undefined);
         }
       }}>
-      {desktop&&!expanded&&<div className="qh-start">
+      {!expanded&&<div className="qh-start">
         {welcome && <div className="qh-start-art" aria-hidden="true"><QuanDeckMark size={30}/></div>}
         {welcome ? <HomeWelcome onManageAgents={onManageAgents}/> : <h1 className="qd-visually-hidden">首页</h1>}
         <StudioStart notes={notes} open={onOpenIdea} onNotes={onNotes} onAgenda={(key,at)=>openSchedule(key,at,true)} dispatch={(seed,project)=>setTaskDialog({seed,project})}/>
       </div>}
-      {!desktop && !expanded && recap}
       <HomeDeleteProvider>
       <HomeCompletionProvider projects={projects} notes={notes} showBriefs={!expanded}>
-      <div ref={modules} className="qh-modules" data-panel-focus={desktop ? expanded ?? 'split' : undefined}>
-        {(desktop || !expanded) && <HomeSchedule compact={desktop&&!expanded} expand={()=>setSelection('schedule')} review={review} onOpenBoard={openBoard} focusRequest={focusRequest}
-          showResults={showResults} setShowResults={setShowResults} inactive={desktop && !!expanded && expanded !== 'schedule'}
-          expandControl={desktop && expandButton('schedule',showResults ? '成果库' : '日程')}
+      <div ref={modules} className="qh-modules" data-panel-focus={expanded ?? 'split'}>
+        <HomeSchedule compact={!expanded} expand={()=>setSelection('schedule')} review={review} onOpenBoard={openBoard} focusRequest={focusRequest}
+          showResults={showResults} setShowResults={setShowResults} inactive={!!expanded && expanded !== 'schedule'}
+          expandControl={expandButton('schedule',showResults ? '成果库' : '日程')}
           onScheduleFocused={() => setFocusRequest(undefined)} notes={notes} projects={projects} ready={ready} error={error}
-          onWriteNote={onWriteNote} onOpenProject={onOpenProject} onOpenNoteTodo={onOpenNoteTodo} onOpenResult={onOpenBoardTask}/>}
-        {(desktop || !expanded || expanded === 'projects') && <section className="qh-panel qh-panel-projects" aria-label="任务管理"
-          inert={desktop && !!expanded && expanded !== 'projects'}>
-          {!desktop && <header className="qh-panel-heading">
-            <h2><button type="button" aria-expanded={expanded === 'projects'} onClick={() => toggle('projects')}>
-              <Icon name="check-square" size={19}/>任务管理
-            </button></h2>
-            <button type="button" className="qh-section-more" aria-label={expanded === 'projects' ? '收起任务管理' : '展开任务管理'} onClick={() => toggle('projects')}>
-              {expanded === 'projects' ? '收起' : '查看全部'}<Icon name={expanded === 'projects' ? 'contract' : 'chevron-right'} size={14}/>
-            </button>
-          </header>}
+          onOpenProject={onOpenProject} onOpenNoteTodo={onOpenNoteTodo} onOpenResult={onOpenBoardTask}/>
+        <section className="qh-panel qh-panel-projects" aria-label="任务管理"
+          inert={!!expanded && expanded !== 'projects'}>
           <HomeProjects key={taskListRevision} initialView={taskView}
-            heading={desktop && <h2><button type="button" aria-expanded={expanded === 'projects'} onClick={() => toggle('projects')}>
+            heading={<h2><button type="button" aria-expanded={expanded === 'projects'} onClick={() => toggle('projects')}>
               <Icon name="check-square" size={19}/>{expanded?'任务管理':'项目任务'}
-            </button></h2>} expandControl={desktop && expandButton('projects', '任务管理')}
+            </button></h2>} expandControl={expandButton('projects', '任务管理')}
             onOpenMonitor={onOpenMonitor} taskFocus={taskFocus} focusAgenda={focusAgenda} onAgendaFocused={() => setFocusAgenda(undefined)} onOpenSchedule={openSchedule} {...boardData} onOpenNote={onOpenNoteTodo} onOpenBoardTask={onOpenBoardTask} onCreateTask={project=>setTaskDialog({project})} onOpenProject={onOpenProject} onCreateProject={onCreateProject} expanded={expanded === 'projects'}/>
-        </section>}
-        {desktop&&!expanded&&<HomeProjectOutcomes projects={projects} notes={notes} cards={boardData.cards} all={onProjects} onOpen={onOpenOutcome} onCreate={onCreateProject}/>}
+        </section>
+        {!expanded&&<HomeProjectOutcomes projects={projects} notes={notes} cards={boardData.cards} all={onProjects} onOpen={onOpenOutcome} onCreate={onCreateProject}/>}
       </div>
       </HomeCompletionProvider>
       </HomeDeleteProvider>
-      {desktop&&!expanded&&<>
+      {!expanded&&<>
         <nav className="qh-resume" aria-label="继续上次工作">
           <button type="button" aria-expanded={showRecap} onClick={()=>reviewDay(v=>!v)}><i><Icon name="document" size={18}/></i><span><small>日程待办</small>昨日总结</span><Icon name={showRecap?'chevron-down':'chevron-right'} size={14}/></button>
           {notes.filter(n=>!n.archivedAt).sort((a,b)=>b.updatedAt.localeCompare(a.updatedAt)).slice(0,2).map(n=>
@@ -199,10 +189,6 @@ export function ProductHome({ onManageAgents, onNotes, onProjects,agendaVisit,re
         </nav>
         {showRecap&&<div ref={recapContainer} className="qh-return">{recap}</div>}
       </>}
-      {!desktop && expanded && <nav className="qh-section-switch" aria-label="首页模块">
-        <button type="button" onClick={() => setSelection(undefined)}><Icon name="chevron-left" size={16}/>返回首页</button>
-        {expanded !== 'projects' && <button type="button" onClick={() => setSelection('projects')}><Icon name="check-square" size={16}/>任务管理</button>}
-      </nav>}
     </div>
     {taskDialog && <HomeTaskDialog projects={projects} initialProject={taskDialog.project} initialTitle={taskDialog.seed?.split('\n')[0].slice(0,80)}
       initialPlan={taskDialog.seed} onOpenTask={onOpenBoardTask} onCreated={(id,project,executed)=>{if(executed)onOpenBoardTask(project,id);}} onClose={()=>setTaskDialog(undefined)}/>}

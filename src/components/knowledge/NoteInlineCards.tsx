@@ -1,3 +1,4 @@
+import { ModalDialog } from '../ui/ModalDialog';
 import { LoadingState } from '../ui/LoadingState';
 import {SharedLinkCard} from './SharedLinkCard';
 import {platformOf} from './sharedLinks';
@@ -49,7 +50,7 @@ function FileSummary({data}: {data:RuntimeAttachmentPreview}) {
 
 export function NoteFileCard({noteId, file, label, pending = false}: {noteId:string; file?:OutputAttachment; label:string; pending?:boolean}) {
   const reading = useReadingDetail();
-  const card = useRef<HTMLDivElement>(null), dialog = useRef<HTMLDialogElement>(null);
+  const card = useRef<HTMLDivElement>(null);
   const [visible,setVisible] = useState(false), [open,setOpen] = useState(false);
   const [preview,setPreview] = useState<RuntimeAttachmentPreview>(), [error,setError] = useState(''), [downloadError,setDownloadError] = useState('');
   useEffect(() => {
@@ -66,7 +67,6 @@ export function NoteFileCard({noteId, file, label, pending = false}: {noteId:str
       .catch(reason => { if(current)setError(reason instanceof Error ? reason.message : '暂时无法预览'); });
     return () => { current=false; };
   }, [noteId,file?.id,visible,pending]);
-  useEffect(() => { if(open)dialog.current?.showModal(); },[open]);
   const name = file?.name || label;
   const extension = name.includes('.') ? name.split('.').at(-1)!.toUpperCase().slice(0,6) : '文件';
   async function download() {
@@ -83,9 +83,10 @@ export function NoteFileCard({noteId, file, label, pending = false}: {noteId:str
     }}><Icon name="expand" size={13}/>展开预览</button>}
       <button type="button" aria-label={'下载 '+name} onClick={() => void download()}>下载原件</button></div>}
     {downloadError && <p role="alert">{downloadError}</p>}
-    {open && preview && createPortal(<dialog ref={dialog} className="qd-inline-attachment-dialog" aria-label={name+' 预览'} onClose={() => setOpen(false)}>
-      <header><h2>{name}</h2><button data-qd-dismiss type="button" aria-label="关闭预览" onClick={() => dialog.current?.close()}><Icon name="close" size={18}/></button></header>
-      <div className="qd-inline-attachment-body"><PreviewBody data={preview}/></div></dialog>,document.body)}
+    {open && preview && createPortal(<ModalDialog className="qd-inline-attachment-dialog" aria-label={name+' 预览'}
+    onDismiss={() => setOpen(false)} dismissOnBackdrop>
+      <header><h2>{name}</h2><button data-qd-dismiss type="button" aria-label="关闭预览" onClick={() => setOpen(false)}><Icon name="close" size={18}/></button></header>
+      <div className="qd-inline-attachment-body"><PreviewBody data={preview}/></div></ModalDialog>,document.body)}
   </div>;
 }
 

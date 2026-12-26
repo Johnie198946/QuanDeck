@@ -1,5 +1,6 @@
+import { ModalDialog } from '../ui/ModalDialog';
 import {publishedSlotFile} from '../../data/projections/publishedMaterial';
-import { useEffect, useId, useRef, useState } from "react";
+import { useId, useState } from "react";
 import { createPortal } from "react-dom";
 import type { IntegrationVersion } from "../../data/resultIntegration";
 import type { PresentedResult } from "../../data/resultPresentation";
@@ -16,8 +17,7 @@ export function DeliveryPublicationReader({
   onClose: () => void;
 }) {
   const { snap } = useWorkdeck();
-  const dialog = useRef<HTMLDialogElement>(null),
-    heading = useId();
+  const heading = useId();
   const [versionId, setVersionId] = useState(versions[0]?.id ?? "");
   const version = versions.find((item) => item.id === versionId) ?? versions[0];
   const [selected, setSelected] = useState("");
@@ -50,24 +50,9 @@ export function DeliveryPublicationReader({
           },
         }
       : undefined;
-  useEffect(() => {
-    const previous = document.activeElement as HTMLElement | null;
-    dialog.current?.showModal();
-    return () => {
-      dialog.current?.close();
-      previous?.focus();
-    };
-  }, []);
   return createPortal(
-    <dialog
-      ref={dialog}
-      className="qd-published-reader"
-      aria-labelledby={heading}
-      onCancel={(event) => {
-        event.preventDefault();
-        onClose();
-      }}
-    >
+    <ModalDialog className="qd-published-reader" aria-labelledby={heading}
+      onDismiss={onClose} dismissOnBackdrop>
       <header>
         <div>
           <span>正式成果 · 固定版本</span>
@@ -138,7 +123,7 @@ export function DeliveryPublicationReader({
           )}
         </div>
       </div>
-    </dialog>,
+    </ModalDialog>,
     document.body,
   );
 }

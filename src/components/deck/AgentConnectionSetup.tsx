@@ -1,3 +1,4 @@
+import { ModalDialog } from '../ui/ModalDialog';
 import { AgentLogo } from '../ui/AgentLogo';
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
@@ -25,7 +26,6 @@ const CAPABILITIES: [Capability, string][] = [["sourceOpen", "回源会话"], ["
 
 export function AgentConnectionSetup({ onClose, initialConfig, initialCustom = false, initialAgent, initialTool, autoConnectWorkBuddy = false }: { onClose: () => void; initialConfig?: ConfiguredAgent; initialCustom?: boolean; initialAgent?: { id: string; name: string }; initialTool?: ToolId; autoConnectWorkBuddy?: boolean }) {
   const { api, toast } = useWorkdeck();
-  const dialog = useRef<HTMLDialogElement>(null);
   const [settings, setSettings] = useState(getGatewaySettings);
   const [hostIssue, setHostIssue] = useState(false);
   const [retry, setRetry] = useState(0);
@@ -101,11 +101,9 @@ export function AgentConnectionSetup({ onClose, initialConfig, initialCustom = f
     finally { if (current === generation.current) setPending(null); }
   };
   useEffect(() => {
-    const trigger = document.activeElement as HTMLElement | null;
-    dialog.current?.showModal();
     let active = true;
     if (autoConnectWorkBuddy && oneClick) queueMicrotask(() => { if (active) void connectOnce(); });
-    return () => { active = false; generation.current++; if (workBuddyActive.current) void host?.cancelWorkBuddyConnection?.().catch(() => {}); dialog.current?.close(); trigger?.focus(); };
+    return () => { active = false; generation.current++; if (workBuddyActive.current) void host?.cancelWorkBuddyConnection?.().catch(() => {}); };
   }, []);
   useEffect(() => {
     if (!host || oneClick) return;
@@ -229,7 +227,8 @@ export function AgentConnectionSetup({ onClose, initialConfig, initialCustom = f
   const binaryAbsolute = platformIsWindows ? /^[a-zA-Z]:[\\/]|^\\\\/.test(binary.trim()) : binary.trim().startsWith("/");
   const canTest = !hostIssue && (!custom || !!displayName.trim() && binaryAbsolute) && !shellEntry && !nodeShell && absolutePath && (settings.native || !!settings.token.trim());
 
-  return createPortal(<dialog ref={dialog} className="qd-connection-dialog" aria-labelledby="qd-connect-title" onCancel={(e) => { e.preventDefault(); if (pending !== "save") onClose(); }}>
+  return createPortal(<ModalDialog className="qd-connection-dialog" aria-labelledby="qd-connect-title"
+    onDismiss={onClose} busy={pending === 'save'}>
     <header><div><h2 id="qd-connect-title">配置应用 Agent</h2><p>本机配置一次，所有项目共用。修改后对新执行与新讨论生效，进行中的会话保留原连接。</p></div><button data-qd-dismiss type="button" className="qd-icon-btn" aria-label="关闭连接设置" disabled={pending === "save"} onClick={onClose}><Icon name="close" size={18} /></button></header>
     <div className="qd-setup-layout">
       <nav className="qd-tool-list" aria-label="选择 Agent">{AGENT_GUIDES.map((entry) => <button key={entry.id} type="button" className={!custom && guideId === entry.id ? "is-selected" : ""} aria-current={!custom && guideId === entry.id ? "true" : undefined} disabled={pending === "save" || pending === "host" || !!workBuddyStage} onClick={() => selectTool(entry.id)}><span className="qd-tool-identity"><AgentLogo tool={entry.id} agent={{id:entry.id,name:entry.name,color:"#555"}} size={21}/>{entry.name}</span></button>)}<button type="button" className={`qd-custom-connect-entry ${custom ? "is-selected" : ""}`} aria-current={custom ? "true" : undefined} disabled={!!pending || !!workBuddyStage} onClick={() => { invalidate(); setCustom(true); setNodePath(""); setSystemProxy(false); setProfileAgentId(`custom-${crypto.randomUUID()}`); setDisplayName(""); setGuideId("dsh"); setDshMode("cli"); setTab("connect"); setBinary(""); }}><span><Icon name="plus" size={14} /> 自定义连接</span><small>兼容工具 · 企业版本</small></button></nav>
@@ -295,5 +294,5 @@ export function AgentConnectionSetup({ onClose, initialConfig, initialCustom = f
       </div>
     </div>
     <footer><small>{host ? "应用配置长期保存在这台设备。重新登录或程序位置改变时才需修复。" : "项目配置保留在本机，配对码会在刷新或关闭页面后失效。"}</small><div><button data-qd-dismiss type="button" className="qd-btn ghost" disabled={pending === "save"} onClick={onClose}>关闭</button>{!oneClick && tab === "connect" && !webDsh && (!quickDsh || result) && <button type="button" className="qd-btn primary" disabled={!connectionCanSave(result) || !!pending} onClick={save}>{pending === "save" ? "正在保存…" : "保存配置"}</button>}</div></footer>
-  </dialog>, document.body);
+  </ModalDialog>, document.body);
 }

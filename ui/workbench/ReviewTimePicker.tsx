@@ -1,6 +1,6 @@
 import { useId, useLayoutEffect, useRef, useState, type KeyboardEvent } from 'react';
+import { DialogCloseButton, ModalDialog } from '../../src/components/ui/ModalDialog';
 import { createPortal } from 'react-dom';
-import { Icon } from '../../src/components/ui/Icon';
 import './schedule-pickers.css';
 
 const twoDigits = (value: number) => String(value).padStart(2, '0');
@@ -45,29 +45,17 @@ function TimePart({ label, max, value, onChange }: {
 export function ReviewTimePicker({ anchor, value, allowClear=true, onApply, onClose }: {
   anchor: HTMLButtonElement; value: string; allowClear?:boolean; onApply: (time: string) => void; onClose: () => void;
 }) {
-  const dialog = useRef<HTMLDialogElement>(null);
   const title = useId();
   const [hour, setHour] = useState(value.slice(0,2) || '09');
   const [minute, setMinute] = useState(value.slice(3) || '00');
   const valid = hour !== '' && minute !== '' && Number(hour) <= 23 && Number(minute) <= 59;
-  useLayoutEffect(() => {
-    const node = dialog.current!;
-    node.showModal();
-    const target = window.matchMedia('(pointer:coarse)').matches
-      ? node.querySelector<HTMLElement>('[aria-pressed=true]') : node.querySelector<HTMLInputElement>('input');
-    target?.focus({preventScroll:true});
-    return () => { node.close(); anchor.focus({preventScroll:true}); };
-  }, [anchor]);
+  const coarse = window.matchMedia('(pointer:coarse)').matches;
   function apply(time: string) { onApply(time); onClose(); }
   function confirm() { if (valid) apply(twoDigits(Number(hour)) + ':' + twoDigits(Number(minute))); }
-  return createPortal(<dialog ref={dialog} className="qr-time-picker" aria-labelledby={title}
-    onCancel={event => { event.preventDefault(); event.stopPropagation(); onClose(); }}
-    onClick={event => {
-      if (event.target !== event.currentTarget) return;
-      const rect = event.currentTarget.getBoundingClientRect();
-      if (event.clientX < rect.left || event.clientX > rect.right || event.clientY < rect.top || event.clientY > rect.bottom) onClose();
-    }}>
-    <header><button data-qd-dismiss type="button" aria-label="关闭时间选择" onClick={onClose}><Icon name="close" size={16}/></button><h2 id={title}>选择时间</h2></header>
+  return createPortal(<ModalDialog className="qr-time-picker" aria-labelledby={title}
+    initialFocus={coarse ? '[aria-pressed=true]' : 'input'} returnFocus={{current:anchor}}
+    onDismiss={onClose} dismissOnBackdrop>
+    <header><DialogCloseButton label="关闭时间选择" onClick={onClose} size={16}/><h2 id={title}>选择时间</h2></header>
     <div className="qr-time-parts" onKeyDown={event => {
       if (event.key === 'Enter' && event.target instanceof HTMLInputElement && !event.nativeEvent.isComposing) {
         event.preventDefault(); confirm();
@@ -78,5 +66,5 @@ export function ReviewTimePicker({ anchor, value, allowClear=true, onApply, onCl
     </div>
     <footer>{allowClear && <button type="button" className="qr-time-clear" onClick={() => apply('')}>清除时间</button>}
       <button type="button" onClick={onClose}>取消</button><button type="button" className="qr-time-apply" disabled={!valid} onClick={confirm}>确定</button></footer>
-  </dialog>, document.body);
+  </ModalDialog>, document.body);
 }

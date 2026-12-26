@@ -29,7 +29,6 @@ html[data-workbench=desktop] .qpa-chat-desk > .qpa-bar { min-height:48px; gap:4p
 .qpa-chat-desk .qpa-bar .qpc-toggle { width:26px; height:30px; }
 .qpa-chat-desk .qpa-bar .qpc-edit:has(.qpc-toggle > svg) { margin-inline-start:-5px; }
 .qpa-chat-desk .qpa-bar .qpa-name { gap:4px; padding-inline:3px; }
-.qpa-chat-desk .qpa-note-actions:empty { display:none; }
 .qpa-chat-desk .qpa-bar button[aria-label="打开项目工具"] { margin-inline-start:auto; }
 html[data-workbench=desktop] .qpa-workspace .qpa-chat-desk > .qpa-task-display {
   margin:0; padding:0; background:#fff; border:0; border-radius:14px 0 0 14px;

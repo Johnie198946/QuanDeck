@@ -1,4 +1,5 @@
-import { useId, useLayoutEffect, useRef, useState, type KeyboardEvent, type RefObject } from 'react';
+import { useId, useLayoutEffect, useRef, useState, type KeyboardEvent } from 'react';
+import { DialogCloseButton, ModalDialog } from '../../src/components/ui/ModalDialog';
 import { Icon } from '../../src/components/ui/Icon';
 import type { KnowledgeNote } from '../../src/data/knowledgeNotes';
 import type { MethodPreview } from '../../src/data/methodImport';
@@ -12,7 +13,6 @@ const sources = [
 type Source = typeof sources[number]['id'];
 interface Result { item: { key: string; label: string }; preview?: MethodPreview; error?: string }
 interface Props {
-  dialog: RefObject<HTMLDialogElement | null>;
   tab: Source; changeTab: (source: Source) => void;
   available: KnowledgeNote[]; search: string; changeSearch: (value: string) => void;
   noteIds: string[]; toggleNote: (id: string) => void;
@@ -28,7 +28,8 @@ function byteLabel(bytes: number) {
 }
 
 export function InspirationImportView(props: Props) {
-  const { dialog, tab, changeTab, results, busy, error } = props;
+  const { tab, changeTab, results, busy, error } = props;
+  const dialog = useRef<HTMLDialogElement>(null);
   const uid = useId(), input = useRef<HTMLInputElement>(null), title = useRef<HTMLHeadingElement>(null);
   const [dragging, setDragging] = useState(false);
   const preview = results !== undefined, prior = useRef(preview);
@@ -36,21 +37,12 @@ export function InspirationImportView(props: Props) {
   const filter = props.search.trim().toLocaleLowerCase();
   const visible = props.available.filter(note => (note.title + ' ' + note.body).toLocaleLowerCase().includes(filter));
   useLayoutEffect(() => {
-    const node = dialog.current, opener = document.activeElement;
-    const fallback = node?.closest('.qd-flow-workbench')?.querySelector<HTMLButtonElement>('button[aria-label="灵感识别"]');
-    return () => {
-      node?.close();
-      const target = opener instanceof HTMLElement && opener !== document.body && !node?.contains(opener) ? opener : fallback;
-      if (target?.isConnected) target.focus({ preventScroll: true });
-    };
-  }, [dialog]);
-  useLayoutEffect(() => {
     if (prior.current !== preview) {
       if (preview) title.current?.focus({ preventScroll: true });
       else dialog.current?.querySelector<HTMLButtonElement>('[role="tab"][aria-selected="true"]')?.focus({ preventScroll: true });
       prior.current = preview;
     }
-  }, [preview, dialog]);
+  }, [preview]);
   function moveTab(event: KeyboardEvent<HTMLButtonElement>, index: number) {
     const next = event.key === 'ArrowRight' ? (index + 1) % sources.length :
       event.key === 'ArrowLeft' ? (index + sources.length - 1) % sources.length :
@@ -61,10 +53,10 @@ export function InspirationImportView(props: Props) {
     event.currentTarget.parentElement?.querySelectorAll<HTMLButtonElement>('[role="tab"]')[next]?.focus();
   }
   const description = preview ? '核对需求、方法与结果，再加入当前画布。' : '从文件、网页或笔记生成可运行的画布。';
-  return <dialog ref={dialog} className="qi-import" aria-labelledby={uid+'-title'} aria-describedby={uid+'-desc'}
-    onCancel={event => { event.preventDefault(); if (!props.committing) props.close(); }}>
+  return <ModalDialog dialogRef={dialog} className="qi-import" aria-labelledby={uid+'-title'} aria-describedby={uid+'-desc'}
+    onDismiss={props.close} busy={props.committing} fallbackFocus='.qd-flow-workbench button[aria-label="灵感识别"]'>
     <header className="qi-import-head">
-      <button data-qd-dismiss type="button" aria-label="关闭导入" className="qi-import-close" disabled={props.committing} onClick={props.close}><Icon name="close" size={19}/></button>
+      <DialogCloseButton label="关闭导入" className="qi-import-close" disabled={props.committing} onClick={props.close}/>
       <h2 id={uid+'-title'} ref={title} tabIndex={-1}>{preview ? '画布预览' : '灵感识别'}</h2>
     </header>
     <div className="qi-import-body">
@@ -122,7 +114,7 @@ export function InspirationImportView(props: Props) {
         onClick={props.proceed}>{busy || (preview?'加入画布':'AI 识别')}</button>
       <span className="qi-import-sr" role="status">{busy}</span>
     </footer>
-  </dialog>;
+  </ModalDialog>;
 }
 
 function ResultCard({result,chosen,busy,toggle}:{result: Result;chosen:boolean;busy:boolean;toggle:()=>void}) {

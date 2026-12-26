@@ -1,5 +1,6 @@
+import { ModalDialog } from '../ui/ModalDialog';
 import { LoadingState } from '../ui/LoadingState';
-import { useEffect, useId, useRef, useState } from 'react';
+import { useEffect, useId, useState } from 'react';
 import { usePreviewZoom } from '../ui/PreviewZoom';
 import { createPortal } from 'react-dom';
 import { Icon } from '../ui/Icon';
@@ -31,9 +32,9 @@ export function PhotoDialog({ url, alt, caption, source, onClose }: { url: strin
   const [ratio, setRatio] = useState<number>();
   const [failed, setFailed] = useState(false);
   const { controls, scale } = usePreviewZoom('图片');
-  const dialog = useRef<HTMLDialogElement>(null), titleId = useId();
-  useEffect(() => { const previous = document.activeElement as HTMLElement | null; const element = dialog.current; element?.showModal(); return () => { element?.close(); previous?.focus(); }; }, []);
-  return createPortal(<dialog ref={dialog} className="qd-visual-lightbox" aria-labelledby={titleId} onCancel={event => { event.preventDefault(); onClose(); }}>
+  const titleId = useId();
+  return createPortal(<ModalDialog className="qd-visual-lightbox" aria-labelledby={titleId}
+    onDismiss={onClose} dismissOnBackdrop>
     <header><h2 id={titleId}>{alt}</h2>{controls}<button data-qd-dismiss type="button" aria-label="关闭图片" onClick={onClose}><Icon name="close" size={18} /></button></header>
     <div className="qd-photo-scroll" tabIndex={0} role="region" aria-label="图片预览">
       {!ratio && !failed && <LoadingState>正在读取图片</LoadingState>}
@@ -41,7 +42,7 @@ export function PhotoDialog({ url, alt, caption, source, onClose }: { url: strin
         onLoad={({currentTarget}) => setRatio(currentTarget.naturalWidth / currentTarget.naturalHeight)}
         style={{display:ratio ? undefined : 'none',width:scale*100+'%',maxWidth:ratio ? `calc((100dvh - 150px) * ${scale * ratio})` : undefined}} />}
     </div>
-    {(caption || source) && <p>{caption} {source && <a href={source} target="_blank" rel="noreferrer">查看图片来源 ↗</a>}</p>}</dialog>, document.body);
+    {(caption || source) && <p>{caption} {source && <a href={source} target="_blank" rel="noreferrer">查看图片来源 ↗</a>}</p>}</ModalDialog>, document.body);
 }
 export function VisualMap({ url: value, embedUrl, label }: { url: string; embedUrl?: string; label: string }) {
   const url = safeVisualUrl(value), embed = safeMapEmbed(embedUrl);

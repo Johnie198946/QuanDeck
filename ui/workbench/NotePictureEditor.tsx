@@ -1,3 +1,4 @@
+import { ModalDialog } from '../../src/components/ui/ModalDialog';
 import { LoadingState } from '../../src/components/ui/LoadingState';
 import {useCallback,useEffect,useRef,useState,type ReactNode} from 'react';
 import {createPortal} from 'react-dom';
@@ -8,12 +9,11 @@ import {defaultPictureInfo,pictureFonts,saveNotePicture,shortPictureTitle,type P
 import type {OutputAttachment} from '../../src/data/types';
 
 export function PictureDialog({title,onClose,busy,children,wide=false}:{title:string;onClose:()=>void;busy?:boolean;children:ReactNode;wide?:boolean}) {
-  const ref=useRef<HTMLDialogElement>(null);
-  useEffect(()=>{const d=ref.current;d?.showModal();return()=>d?.close();},[]);
-  return createPortal(<dialog ref={ref} className={'qpg-dialog'+(wide?' qpg-wide':'')} aria-label={title}
-    onCancel={e=>{e.preventDefault();if(!busy)onClose();}} onKeyDown={e=>e.stopPropagation()}>
+  return createPortal(<ModalDialog className={'qpg-dialog'+(wide?' qpg-wide':'')} aria-label={title}
+    onDismiss={onClose} busy={busy}
+    onKeyDown={e=>e.stopPropagation()}>
     <header><h2>{title}</h2><button data-qd-dismiss type="button" aria-label={'关闭'+title} disabled={busy} onClick={onClose}><Icon name="close" size={18}/></button></header>
-    {children}</dialog>,document.body);
+    {children}</ModalDialog>,document.body);
 }
 export function usePictureSource(noteId:string,file:OutputAttachment|undefined,enabled:boolean) {
   const [img,setImg]=useState<HTMLImageElement>(),[error,setError]=useState('');

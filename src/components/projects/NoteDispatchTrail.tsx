@@ -1,3 +1,4 @@
+import './note-dispatch-trail.css';
 import { useEffect, useState } from 'react';
 import { subscribeKnowledge } from '../knowledge/useKnowledgeLibrary';
 import type { NoteSelection } from '../../data/knowledgeNotes';

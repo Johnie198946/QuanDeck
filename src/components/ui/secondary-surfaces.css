@@ -1,0 +1,136 @@
+/* Portals can leave their parent workspace. Resolve the palette at the boundary
+   so the same view keeps its colours in a drawer, in a dialog or on the page. */
+html[data-workbench=desktop] :is(
+  dialog,[role=dialog],[role=menu],[popover],.qd-agent-question,.qd-link-menu,.qd-account-menu,
+  .qd-ws,.qd-work-detail,.qd-delivery-map,.qd-record-header,.qd-project-record,.qd-task-handoff
+) {
+  --qd-bg:var(--qr-surface);
+  --qd-canvas:var(--qr-canvas);
+  --qd-inset:var(--qr-subtle);
+  --qd-hover:var(--qr-hover);
+  --qd-line:var(--qr-line);
+  --qd-line-soft:var(--qr-hairline);
+  --qd-text:var(--qr-ink);
+  --qd-body:var(--qr-copy);
+  --qd-muted:var(--qr-muted);
+  --qd-faint:var(--qr-note);
+  --qd-ink:var(--qr-ink);
+  --qd-brand:var(--qr-accent);
+  --qd-brand-hover:color-mix(in srgb,var(--qr-ink) 84%,white);
+  --qd-brand-soft:var(--qr-selected);
+  --qd-focus:var(--qr-accent);
+  --qd-error:var(--qr-danger);
+}
+
+html[data-workbench=desktop] dialog:is(
+  .qd-confirm-dialog:not(.qr-outcome-modal),.qd-archived-projects,.qd-task-attachments-dialog,
+  .qd-input-reader,.qd-output-dialog,.qd-handoff-dialog:not(.qd-note-send),.qd-delivery-change-dialog,
+  .qd-outline-editor,.qd-conclusion-reader,.qd-method-dialog,.qd-logic-picker,
+  .qnf-dialog,.qn-idea-dialog,.qd-daily-sheet,.qd-schedule-dialog,.qd-connection-dialog,.qd-project-dialog
+) {
+  max-inline-size:calc(100vw - 32px);
+  max-block-size:calc(100dvh - 32px);
+  overscroll-behavior:contain;
+  color:var(--qr-copy);
+  border:1px solid var(--qr-line);
+  border-radius:18px;
+  background:var(--qr-surface);
+  box-shadow:0 18px 64px rgb(32 37 35 / 18%);
+}
+html[data-workbench=desktop] dialog:where(.qd-confirm-dialog,.qd-archived-projects,.qd-task-attachments-dialog,
+  .qd-input-reader,.qd-output-dialog,.qd-handoff-dialog,.qd-delivery-change-dialog,
+  .qd-outline-editor,.qd-conclusion-reader,.qd-method-dialog,.qd-logic-picker,
+  .qnf-dialog,.qn-idea-dialog,.qd-daily-sheet,.qd-schedule-dialog,.qd-connection-dialog,.qd-project-dialog,
+  .qd-direction-drawer,.qd-inline-attachment-dialog,.qd-published-reader,.qd-resource-dialog)::backdrop {
+  background:rgb(0 0 0 / 48%);
+}
+
+html[data-workbench=desktop] :is(dialog,.qd-ws,.qd-delivery-map,.qd-work-detail) .qd-btn:not([data-qd-dismiss]) {
+  border-radius:999px;
+}
+html[data-workbench=desktop] :is(dialog,.qd-ws,.qd-delivery-map) .qd-btn.ghost:enabled:hover {
+  border-color:var(--qr-line);
+  background:var(--qr-hover);
+}
+html[data-workbench=desktop] dialog:not(.qd-delete-task-dialog) .qd-btn.primary:enabled:active {
+  background:var(--qd-brand-hover);
+}
+html[data-workbench=desktop] dialog :where(header,.qd-direction-drawer-head) > button[data-qd-dismiss] {
+  min-inline-size:32px;
+  min-block-size:32px;
+  flex-shrink:0;
+}
+html[data-workbench=desktop] dialog:is(.qd-confirm-dialog,.qd-task-attachments-dialog,.qd-archived-projects,
+  .qd-direction-drawer,.qd-inline-attachment-dialog,.qd-input-reader,.qd-logic-picker,.qd-method-dialog,
+  .qd-handoff-dialog,.qd-output-dialog,.qd-outline-editor,.qd-conclusion-reader,.qd-resource-dialog,
+  .qnf-dialog,.qd-daily-sheet,.qd-schedule-dialog,.qd-connection-dialog,.qd-project-dialog) button[data-qd-dismiss] {
+  display:inline-grid;
+  place-items:center;
+  border-radius:50%;
+  padding:0;
+  color:var(--qr-muted);
+}
+html[data-workbench=desktop] dialog button[data-qd-dismiss]:enabled:hover { color:var(--qr-ink); }
+html[data-workbench=desktop] dialog :where(.qd-btn,[data-qd-dismiss]):focus-visible {
+  outline:2px solid var(--qr-accent);
+  outline-offset:2px;
+}
+html[data-workbench=desktop] .qd-confirm-short {
+  width:min(424px,calc(100vw - 32px));
+  padding:clamp(18px,4vw,24px);
+  overflow-wrap:anywhere;
+}
+html[data-workbench=desktop] .qd-confirm-short > header { margin:0 0 10px; }
+html[data-workbench=desktop] .qd-confirm-short h2,
+html[data-workbench=desktop] .qd-archived-projects h2 {
+  font-size:19px;
+  font-weight:650;
+  line-height:1.4;
+  color:var(--qr-ink);
+}
+html[data-workbench=desktop] .qd-confirm-short .qd-dialog-description {
+  margin:0;
+  font-size:14px;
+  line-height:1.65;
+  color:var(--qr-note);
+}
+html[data-workbench=desktop] .qd-confirm-short > footer {
+  gap:10px;
+  margin:24px 0 0;
+}
+html[data-workbench=desktop] .qd-confirm-short > footer > button {
+  min-width:76px;
+  max-width:100%;
+  min-height:36px;
+  height:auto;
+  padding:7px 16px;
+  white-space:normal;
+  font-size:14px;
+  font-weight:550;
+}
+
+/* Keep confirmation layout independent of the page that opened it. */
+.qd-delete-error { color:var(--qd-error); font-size:13px; line-height:1.6; overflow-wrap:anywhere; }
+.qd-discussion-dialog.qd-delete-task-dialog {
+  position:fixed; inset:0; width:min(402px,calc(100vw - 32px)); padding:24px;
+  text-align:center; overflow-wrap:anywhere;
+}
+.qd-discussion-dialog.qd-delete-task-dialog > header { display:block; margin:0 0 8px; }
+.qd-delete-task-dialog > header h2 { margin:0; font-size:19px; font-weight:650; line-height:1.4; }
+.qd-delete-emblem {
+  display:grid; place-items:center; width:40px; height:40px; margin:0 auto 12px; border-radius:13px;
+}
+.qd-delete-task-dialog .qd-delete-subject {
+  margin:8px auto; max-width:32ch; font-size:14px; font-weight:600; color:var(--qr-copy);
+}
+.qd-delete-task-dialog .qd-dialog-description {
+  max-width:32ch; margin:0 auto; font-size:14px; line-height:1.6; color:var(--qr-muted);
+}
+.qd-delete-task-dialog .qd-delete-dialog-close { position:absolute; top:12px; right:12px; }
+.qd-delete-task-dialog .qd-delete-error { margin-top:10px; }
+.qd-delete-task-dialog > footer > .qd-btn { height:auto; padding:8px 12px; white-space:normal; }
+.qd-delete-task-dialog > footer > .primary:enabled:hover { background:color-mix(in srgb,var(--qr-danger),black 14%); }
+.qd-delete-work-confirm :is(.qd-delete-emblem,.qd-delete-dialog-close) { display:none; }
+.qd-delete-work-confirm :is(.qd-delete-subject,.qd-dialog-description) { text-align:start; max-width:none; }
+.qd-delete-work-confirm > footer > .ghost { border:1px solid var(--qr-line); color:var(--qr-copy); }
+html[data-workbench=desktop] dialog:modal dialog.qd-confirm-dialog::backdrop { background:rgb(0 0 0 / 23%); }

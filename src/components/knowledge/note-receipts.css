@@ -7,8 +7,6 @@
 .qnr-pill:focus-visible { outline: 2px solid #255cba; }
 ::highlight(qd-returned-passage) { background-color: #e1f3e9; color: #203c31; }
 .qnr-detached { display: flex; align-items: center; gap: 8px; margin: 8px var(--sheet-margin); color: #657080; font-size: 12px; }
-.qd-knowledge-list li button .qnr-note-name { display: flex; align-items: center; }
-.qnr-note-name > span:first-child { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .qnr-badge { flex: none; display: inline-grid; place-items: center; min-width: 16px; height: 16px; padding: 0 4px; border-radius: 12px; background: #ca3636; color: #fff; font: 650 10px/1 system-ui,sans-serif; vertical-align: super; margin-inline-start: 5px; }
 .qnr-pill[data-kind="提醒"] { color: #81491d; background: #fff6e8; border-color: #dcb88a; }
 .qnr-dialog {

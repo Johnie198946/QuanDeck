@@ -1,3 +1,4 @@
+import { ModalDialog } from '../ui/ModalDialog';
 import {noteQuestionThreads} from '../../data/noteQuestionThreads';
 import {HtmlAnnotationScope,receiptAnnotationScope} from '../runtime/HtmlAnnotationContext';
 import { buildProjectBranches } from '../../data/projections/projectBranches';
@@ -207,7 +208,6 @@ export function NoteReceiptMarks({projects,sheet,body,indexed,noteId,anchors=noA
   const [opened,setOpened]=useState<string[]>();
   const [selectedId,setSelectedId]=useState<string | null>(null);
   const [error,setError]=useState('');
-  const dialog=useRef<HTMLDialogElement>(null);
   const trayHosts=useRef(new Map<string,HTMLElement>());
   useLayoutEffect(()=>{
     const hosts=trayHosts.current;
@@ -344,11 +344,6 @@ export function NoteReceiptMarks({projects,sheet,body,indexed,noteId,anchors=noA
     return ()=>{clearEmphasis();cancelAnimationFrame(frame);resize.disconnect();mutation.disconnect();root.removeEventListener('load',queue,true);if(!hasSidebar)globalThis.CSS?.highlights?.delete(tone);};
   },[anchors,answers,body,indexed,noteId,sheet,hasSidebar,applied,expandedAnswer]);
 
-  useEffect(()=>{
-    if(!opened) return;
-    const el=dialog.current;el?.showModal();
-    return ()=>el?.close();
-  },[opened]);
 
   const isUnread=(row:NoteReceipt)=>isUnreadReceipt(row,read);
 
@@ -452,7 +447,8 @@ export function NoteReceiptMarks({projects,sheet,body,indexed,noteId,anchors=noA
     })}
     {!inWork&&!!pins.length && <div className="qnr-layer" aria-label="原文任务回执">{pins.map(pin=><span key={pin.anchors[0].key}>{pin.result ? showResultButton(pin) : showButton(pin.anchors,pin.y,pin.x)}</span>)}</div>}
     {!!detached.length && <div className="qnr-detached"><span>{detachedLabel(detached)}</span>{showButton(detached)}</div>}
-    {opened && createPortal(<dialog ref={dialog} className="qnr-dialog" aria-label="笔记任务回执" onCancel={()=>setOpened(undefined)}>
+    {opened && createPortal(<ModalDialog className="qnr-dialog" aria-label="笔记任务回执"
+    onDismiss={() => setOpened(undefined)} dismissOnBackdrop>
       <header className="qnr-dialog-head"><h2><Icon name="inbox" size={19}/>任务回执</h2><button data-qd-dismiss autoFocus type="button" className="qd-icon-btn" aria-label="关闭回执" onClick={()=>setOpened(undefined)}><Icon name="close" size={16}/></button></header>
       <details className="qnr-origin" open={group.some(anchor=>detached.includes(anchor)) || undefined}>
         <summary><Icon name="pencil" size={14}/>查看发出的原文</summary>
@@ -463,6 +459,6 @@ export function NoteReceiptMarks({projects,sheet,body,indexed,noteId,anchors=noA
         onSelect={()=>{setSelectedId(row.id===selected?.id ? null : row.id);if(isUnread(row))void acknowledge([row.id]);}} onOpen={onOpen}/>)}</ul>
       {!rows.length && <p role="status">这条回执已处理。</p>}
       {error && <p role="alert">{error}<button className="qd-link" type="button" onClick={()=>selected && void acknowledge([selected.id])}>重新标为已读</button></p>}
-    </dialog>,document.body)}
+    </ModalDialog>,document.body)}
   </>;
 }

@@ -10,7 +10,6 @@ export function OutcomeEditIcon() {
 }
 
 export function OutcomeEditButton({ children, className, ...props }: ButtonHTMLAttributes<HTMLButtonElement>) {
-  if (document.documentElement.dataset.workbench !== 'desktop') return <button {...props} className={className}>{children}</button>;
   return <button {...props} aria-haspopup="dialog" className={['qr-outcome-edit',className].filter(Boolean).join(' ')}>
     <OutcomeEditIcon/>{children}
   </button>;

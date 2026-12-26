@@ -1,4 +1,5 @@
-import { useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { useId, useMemo, useRef, useState } from 'react';
+import { ModalDialog } from '../../src/components/ui/ModalDialog';
 import { createPortal } from 'react-dom';
 import { LoadingState } from '../../src/components/ui/LoadingState';
 import {adjustSlot, clockLabel, quarter} from '../../src/data/weekSchedule';
@@ -77,7 +78,6 @@ export function ScheduleTodoComposer({ date, initial, another, seed, initialProj
   const preset=!!initialTask&&!!initialProject&&!initial;
   const brief=(preset||!!another)&&!changing&&allowProject&&!invalid&&project&&chosen&&mode==='existing';
   const heading = initial ? '编辑日程' : preset ? '安排日程' : '新建待办';
-  const dialog = useRef<HTMLDialogElement>(null);
   const titleInput = useRef<HTMLInputElement>(null);
   const dateButton = useRef<HTMLButtonElement>(null), timeButton = useRef<HTMLButtonElement>(null);
   const [picker, setPicker] = useState<'date' | 'time'>();
@@ -90,12 +90,6 @@ export function ScheduleTodoComposer({ date, initial, another, seed, initialProj
   }
   const [error,setError] = useState(''), [saving,setSaving] = useState(false);
   const locked = useRef(false);
-  useLayoutEffect(() => {
-    const el = dialog.current!;
-    el.showModal();
-    (preset?dateButton:titleInput).current?.focus({preventScroll:true});
-    return () => { el.close(); };
-  }, []);
   async function save() {
     if (locked.current || invalid || !title.trim() || !day || (!allowAllDay && !time)) return;
     locked.current = true; setSaving(true); setError('');
@@ -104,13 +98,9 @@ export function ScheduleTodoComposer({ date, initial, another, seed, initialProj
     finally { locked.current = false; setSaving(false); }
   }
   // Keep the form outside the toolbar, note or chat that launched it, like its pickers.
-  return createPortal(<dialog ref={dialog} className="qr-schedule-composer" aria-label={heading}
-    onCancel={e=>{if(e.target!==e.currentTarget)return; e.preventDefault(); if (!locked.current) close();}}
-    onClick={e=>{
-      if(e.target!==e.currentTarget || locked.current)return;
-      const r=e.currentTarget.getBoundingClientRect();
-      if(e.clientX<r.left || e.clientX>r.right || e.clientY<r.top || e.clientY>r.bottom)close();
-    }}>
+  return createPortal(<ModalDialog className="qr-schedule-composer" aria-label={heading}
+    initialFocus={preset ? dateButton : titleInput} busy={saving} dismissOnBackdrop
+    onDismiss={()=>{if(!locked.current) close();}}>
     <form onSubmit={e=>{e.preventDefault(); void save();}}>
       <header><h2>{heading}</h2><button data-qd-dismiss aria-label={'关闭'+heading} type="button" disabled={saving} onClick={close}><Icon name="close" size={17}/></button></header>
       <div className="qr-todo-fields">
@@ -208,7 +198,7 @@ export function ScheduleTodoComposer({ date, initial, another, seed, initialProj
         mode==='existing'?chosen?.task.title||'请选择任务':mode==='new'?'新建任务':'仅项目日程'].filter(Boolean).join(' / ')}</span>}
         <button type="button" disabled={saving} onClick={close}>取消</button><button type="submit" disabled={saving || invalid || !title.trim() || !day || (!allowAllDay && !time)}>{saving ? '保存中…' : personalProgress&&project ? '保存并关联' : initial ? '保存' : preset ? '加入日程' : '创建待办'}</button></footer>
     </form>
-  </dialog>, document.body);
+  </ModalDialog>, document.body);
 }
 
 /** The day grid, week grid and full form use identical commands, expected

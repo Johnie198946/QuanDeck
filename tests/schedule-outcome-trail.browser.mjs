@@ -126,6 +126,7 @@ try {
   await drawer.getByText(progress,{exact:true}).waitFor();
   await page.keyboard.press('Escape');await drawer.waitFor({state:'hidden'});
   await nav.getByRole('button',{name:'首页',exact:true}).click();
+  await schedule.getByRole('button',{name:'展开日程',exact:true}).click();
   await schedule.getByRole('button',{name:/成果库/}).click();
   const shelf=page.getByRole('region',{name:'成果库',exact:true});
   const index=shelf.getByRole('list',{name:'成果标题'});

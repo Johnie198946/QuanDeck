@@ -20,7 +20,7 @@ export function TaskWorkspace({workspace}: {workspace: TaskWorkspaceReceipt}) {
     <div><dt>工作目录</dt><dd><code>{workspace.directory}</code></dd></div>
     {!folder && <><div><dt>分支</dt><dd><code>{workspace.branch}</code></dd></div>
     <div><dt>起始提交</dt><dd><code>{workspace.baseSha}</code></dd></div></>}
-  </dl><button type="button" className="qp-btn" onClick={() => void copy()}>{folder?'复制目录':'复制工作树信息'}</button>
+  </dl><button type="button" className="qd-btn" onClick={() => void copy()}>{folder?'复制目录':'复制工作树信息'}</button>
   {notice && <span role="status">{notice}</span>}</details>;
 }
 

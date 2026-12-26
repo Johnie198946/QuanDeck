@@ -1001,24 +1001,6 @@
 .qd-completion.is-soft {
   color: var(--qd-wait);
 }
-.qd-confirm {
-  margin: 10px 0 0 var(--qd-indent);
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px 16px;
-  padding: 10px 12px;
-  border-radius: var(--qd-r);
-  background: var(--qd-inset);
-  font-size: var(--qd-fs-aux);
-  color: var(--qd-body);
-  animation: qd-fade var(--qd-t-expand) var(--qd-ease);
-}
-.qd-confirm > div {
-  display: flex;
-  gap: 6px;
-}
 
 /* 定位与拖放反馈 */
 .qd-task.is-located {

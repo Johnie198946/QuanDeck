@@ -7,7 +7,6 @@ import { writerLines, type WriterLine } from './noteEditorLines';
 export interface NoteLineActionProps {
   todos: NoteTodo[];
   targetTodo?: string;
-  onAddTodo: (index: number) => void;
   onEditTodo?: (id:string)=>void;
   onRemoveTodo: (id: string) => void;
   onCompleteTodo: (id: string, completed: boolean) => void;
@@ -17,7 +16,7 @@ export interface NoteLineActionProps {
 interface LinePosition {
   index: number; text: string; raw: string;
   x: number; y: number; space: number; fontSize: string; fontFamily: string; startX: number; startY: number;
-  active: boolean; todo?: NoteTodo;
+  todo?: NoteTodo;
 }
 
 // The two-character indent contains no text or buttons. Sharing, selecting and
@@ -63,7 +62,7 @@ type Options = NoteLineActionProps & {
   body: string; disabled: boolean;
 };
 
-export function NoteLineActions({ content, seed, body, disabled, todos, targetTodo, onAddTodo, onEditTodo, onRemoveTodo, onCompleteTodo, onSendLine }: Options) {
+export function NoteLineActions({ content, seed, body, disabled, todos, targetTodo, onEditTodo, onRemoveTodo, onCompleteTodo, onSendLine }: Options) {
   const menuPrefix = useId();
   const overlay = useRef<HTMLDivElement>(null);
   const pointerY = useRef<number | undefined>(undefined);
@@ -100,7 +99,7 @@ export function NoteLineActions({ content, seed, body, disabled, todos, targetTo
         if (!first || !last) continue;
         const endpoint = range.endContainer;
         const font = getComputedStyle(endpoint instanceof Element ? endpoint : endpoint.parentElement ?? editor!);
-        next.push({ index: lineIndex, text, raw: rawLines[lineIndex], active: active === lineIndex, todo,
+        next.push({ index: lineIndex, text, raw: rawLines[lineIndex], todo,
           fontSize: font.fontSize, fontFamily: font.fontFamily,
           startX: (first.left - bounds.left) / scale, startY: ((first.top + first.bottom) / 2 - bounds.top) / scale,
           space: (bounds.right - last.right) / scale, x: (last.right - bounds.left) / scale,
@@ -283,7 +282,7 @@ export function NoteLineActions({ content, seed, body, disabled, todos, targetTo
   }, [targetTodo, positions]);
 
   return <div ref={overlay} className="qd-note-line-layer" aria-label="笔记行操作">
-    {positions.map(({ index, text, raw, x, y, space, fontSize, fontFamily, startX, startY, active, todo }) => {
+    {positions.map(({ index, text, raw, x, y, space, fontSize, fontFamily, startX, startY, todo }) => {
       const due = todo && noteDueLabel(todo);
       const dateText = due?.date.slice(5), timeText = due?.time;
       const menuId = menuPrefix + '-' + index;
@@ -319,11 +318,6 @@ export function NoteLineActions({ content, seed, body, disabled, todos, targetTo
               }}><Icon name="pencil" size={13}/>编辑日程</button>}
             <button type="button" className="qd-note-line-remove" disabled={disabled}
               title="还原为普通文字，并从首页日程移除" onClick={() => onRemoveTodo(todo.id)}>取消待办</button>
-            {sendButton}
-          </div>}
-          {active && document.documentElement.dataset.workbench !== 'desktop' && <div className="qd-note-transient-tools">
-            {!todo && !(document.documentElement.dataset.workbench === 'desktop') && <button type="button" className="qd-note-line-add" disabled={disabled} aria-label="将此行设为待办" title="加入日程"
-              onMouseDown={event => event.preventDefault()} onClick={() => onAddTodo(index)}><Icon name="check-square" size={12}/>to do</button>}
             {sendButton}
           </div>}
         </div>

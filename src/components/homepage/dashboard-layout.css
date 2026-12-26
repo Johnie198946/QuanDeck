@@ -24,17 +24,15 @@ html[data-workbench="desktop"] .qd-home-shell .qd-product-home .qh-modules {
     background: transparent;
     margin-bottom: 16px;
   }
-  .qh-agenda-title h1,
-  .qh-panel-heading h2 { font-size: var(--home-section-title); letter-spacing: -.025em; line-height: 1.35; }
+  .qh-agenda-title h1 { font-size: var(--home-section-title); letter-spacing: -.025em; line-height: 1.35; }
 
   .qh-agenda-title p { margin: 3px 0 0; color: var(--qr-muted); font-size: 12px; }
-  .qh-panel-heading { margin-bottom: 12px; }
 
   .qh-schedule-views { align-self: center; margin: 0; }
   .qh-schedule-views button,
   .qhp-view-mode button { font-size: 13px; line-height: 18px; }
 
-  .qr-schedule-add, .qhb-new, .qhb-first-task button {
+  .qr-schedule-add, .qhb-first-task button {
     display: inline-flex;
     align-items: center;
     justify-content: center;
@@ -186,8 +184,7 @@ html[data-workbench="desktop"] .qd-home-shell .qd-product-home .qh-modules[data-
     border-radius: 18px;
     box-shadow: none;
   }
-  .qh-panel-heading { min-height: 34px; margin: 0 0 14px; }
-  .qh-panel-projects .qh-panel-heading h2, .qr-agenda .qh-agenda-title h1 {
+  .qr-agenda .qh-agenda-title h1 {
     font-size: var(--home-section-title);
     line-height: 1.2;
     font-weight: 650;

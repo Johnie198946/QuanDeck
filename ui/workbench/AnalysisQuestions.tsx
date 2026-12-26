@@ -1,4 +1,5 @@
-import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { ModalDialog } from '../../src/components/ui/ModalDialog';
+import { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Icon } from '../../src/components/ui/Icon';
 import { type Brief } from './analysisBrief';
@@ -17,16 +18,12 @@ export type { AnalysisEngine } from './analysisRecord';
 export function AnalysisQuestions({values,onChange,onClose,onSubmit,engine}:{values:Brief;engine:AnalysisEngine;onChange:(v:Brief)=>void;onClose:()=>void;onSubmit:()=>void}) {
   const landscape = useCoverAlbum()[0]?.url;
   const [index,setIndex]=useState(0);
-  const dialog=useRef<HTMLDialogElement>(null), input=useRef<HTMLTextAreaElement>(null);
+  const input=useRef<HTMLTextAreaElement>(null);
   const current=questions[index];
-  useLayoutEffect(()=>{
-    const before=document.activeElement, box=dialog.current;
-    box?.showModal();
-    return ()=>{box?.close();if(before instanceof HTMLElement && before.isConnected)before.focus({preventScroll:true});};
-  },[]);
   useEffect(()=>{input.current?.focus();},[index]);
   const next=()=>{if(!values[current.key].trim())return;if(index===2)onSubmit();else setIndex(index+1);};
-  return createPortal(<dialog className="qpa-questions qpa-guide" ref={dialog} aria-labelledby="qpa-question-title" onCancel={e=>{e.preventDefault();onClose();}}>
+  return createPortal(<ModalDialog className="qpa-questions qpa-guide" aria-labelledby="qpa-question-title"
+    onDismiss={onClose}>
     <button data-qd-dismiss type="button" className="qpa-guide-close" aria-label="关闭项目引导" onClick={onClose}><Icon name="close" size={16}/></button>
     <form className="qpa-guide-form" onSubmit={e=>{e.preventDefault();next();}}>
       <div className="qpa-guide-fields">
@@ -51,7 +48,7 @@ export function AnalysisQuestions({values,onChange,onClose,onSubmit,engine}:{val
       </div>
     </form>
     <div className="qpa-guide-picture" aria-hidden="true"><img src={landscape} alt=""/></div>
-  </dialog>,document.body);
+  </ModalDialog>,document.body);
 }
 
 export { AnalysisOutput } from './AnalysisProcessCard';

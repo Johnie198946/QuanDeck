@@ -21,28 +21,30 @@ try{
   await page.reload();
   const results = async () => {
     await page.getByRole('navigation',{name:'主导航'}).waitFor();
-    // Test the existing inline web review, separately from the desktop result reader.
-    await page.evaluate(()=>{
-      delete document.documentElement.dataset.workbench;
-      window.dispatchEvent(new Event('quandeck:show-results'));
-    });
+    await page.evaluate(()=>window.dispatchEvent(new Event('quandeck:show-results')));
     await page.getByRole('navigation',{name:'交付件地图'}).waitFor();
   };
   await results();
   const index=page.getByRole('navigation',{name:'交付件地图'});
   assert.equal(await index.getByRole('button',{name:/已验收/}).count(),1);
   await index.getByRole('button',{name:/凌晨抵达 · 路线与地图/}).click();
-  const form=page.locator('.qd-delivery-review');
+  const openReview = async()=>page.getByRole('button',{name:'去验收',exact:true}).click();
+  await openReview();
+  const form=page.getByRole('dialog',{name:'验收成果'});
+  await form.waitFor();
   assert.equal(await form.count(),1);
   const accept=form.getByRole('button',{name:'验收通过',exact:true});
   assert(await accept.isEnabled(), 'a complete current delivery is ready immediately');
   assert.equal(await form.getByRole('checkbox').count(),0);
-  assert.equal(await form.getByRole('textbox').count(),0, 'acceptance does not open a second form');
+  assert.equal(await form.getByRole('textbox').inputValue(),'', 'no need to fill in a separate form');
   for(const width of [320,768,1440,1920]){await page.setViewportSize({width,height:1000});await page.waitForTimeout(100);assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false,`overflow ${width}`);await page.screenshot({path:path.join(output,`review-${width}.png`),fullPage:true});}
   await accept.click();
+  await accept.waitFor({state:'hidden'});
+  if(await form.isVisible()) await page.keyboard.press('Escape');
+  await form.waitFor({state:'hidden'});
   await index.getByRole('button',{name:/凌晨抵达 · 路线与地图.*已验收/}).waitFor();
   assert.equal(await index.getByRole('button',{name:/已验收/}).count(),2);
-  assert.equal(await page.locator('.qd-delivery-review').count(),0,'accepted artifact has no duplicate review action');
+  assert.equal(await page.getByRole('button',{name:'去验收',exact:true}).count(),0,'accepted artifact has no duplicate review action');
   const accepted=await page.evaluate(()=>{const library=JSON.parse(localStorage.getItem('quandeck.projects.v1'));return library;});
   const project=Object.values(accepted.projects).find(s=>s.project.name==='曼谷与芭提雅 · 图文旅行');
   const latest=project.collaboration.reviews.at(-1),leaf=fixture.leaf;
@@ -55,6 +57,8 @@ try{
     await page.getByRole('region',{name:'任务成果汇总'}).getByRole('button',{name:/旧版路线记录/}).click();
   };
   await openHistoric();
+  await openReview();
+  await accept.waitFor();
   assert(await accept.isEnabled());
   await page.evaluate(async id=>{
     const {localDataSource:api}=await import('/src/data/repository.ts');
@@ -65,11 +69,11 @@ try{
   },fixture.historic);
   await page.reload();
   await openHistoric();
+  await openReview();
   await form.getByText(/成果或引用来源已失效/).waitFor();
-  assert.equal(await accept.count(),0,'a stale result must not offer acceptance');
-  await form.getByText('验收详情',{exact:true}).click();
-  const note=form.getByRole('textbox',{name:'验收说明（选填）'});
-  assert(await form.getByRole('button',{name:'要求修改',exact:true}).isDisabled());
+  assert(await accept.isDisabled(),'a stale result must not offer acceptance');
+  const note=form.getByRole('textbox');
+  assert(await form.getByRole('button',{name:'发送修改意见',exact:true}).isDisabled());
   const hash=await note.evaluate(async target=>{
     const canvas=document.createElement('canvas');
     canvas.width=20;canvas.height=20;
@@ -83,13 +87,13 @@ try{
   });
   await form.getByRole('list',{name:'待提交验收截图'}).getByText('review-evidence.png').waitFor();
   assert.equal(await note.inputValue(),'');
-  assert.equal(await accept.count(),0,'a pasted screenshot cannot bypass freshness');
+  assert(await accept.isDisabled(),'a pasted screenshot cannot bypass freshness');
   await page.setViewportSize({width:320,height:960});
   await form.scrollIntoViewIfNeeded();
   await page.waitForFunction(()=>innerWidth===320 && document.documentElement.scrollWidth===innerWidth);
   assert.equal(await form.evaluate(node=>node.scrollWidth>node.clientWidth),false);
   await form.screenshot({path:path.join(output,'screenshot-only-return-320.png')});
-  await form.getByRole('button',{name:'要求修改',exact:true}).click();
+  await form.getByRole('button',{name:'发送修改意见',exact:true}).click();
   await page.waitForFunction(key=>{const lib=JSON.parse(localStorage.getItem('quandeck.projects.v1'));return Object.values(lib.projects).some(project=>project.collaboration?.reviews.at(-1)?.key===key&&project.collaboration.reviews.at(-1).verdict==='needs_changes');},fixture.historic);
   const returned=await page.evaluate(()=>{const library=JSON.parse(localStorage.getItem('quandeck.projects.v1'));const p=Object.values(library.projects).find(s=>s.project.name==='曼谷与芭提雅 · 图文旅行');return p.collaboration.reviews.at(-1);});
   assert.equal(returned.verdict,'needs_changes');assert.equal(returned.key,fixture.historic);

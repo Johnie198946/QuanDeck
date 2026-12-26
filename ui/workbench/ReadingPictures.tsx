@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
+import { DialogCloseButton, ModalDialog } from '../../src/components/ui/ModalDialog';
 import { downloadOutputFile } from '../../src/data/outputFiles';
 import { KNOWLEDGE_FILES, type KnowledgeNote } from '../../src/data/knowledgeNotes';
 import type { OutputAttachment } from '../../src/data/types';
@@ -73,13 +74,11 @@ function Tile({ picture,noteId,info,selected,choose,navigate,onShape }: {
 }
 
 function PictureDetail({onClose,children,portrait}:{onClose:()=>void;children:ReactNode;portrait:boolean}) {
-  const dialog=useRef<HTMLDialogElement>(null);
-  useEffect(()=>{const el=dialog.current,opener=document.activeElement;el?.showModal();return()=>{el?.close();if(opener instanceof HTMLElement && opener.isConnected)opener.focus({preventScroll:true});};},[]);
-  return <dialog ref={dialog} className="qpg-lightbox" data-portrait={portrait} aria-label="图片介绍" onKeyDown={e=>e.stopPropagation()}
-    onCancel={e=>{e.preventDefault();onClose();}} onClick={e=>{if(e.target===dialog.current){const r=e.currentTarget.getBoundingClientRect();if(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom)onClose();}}}>
-    <button data-qd-dismiss type="button" className="qpg-lightbox-close" aria-label="关闭图片介绍" onClick={onClose} autoFocus><Icon name="close" size={18}/></button>
+  return <ModalDialog className="qpg-lightbox" data-portrait={portrait} aria-label="图片介绍"
+    onDismiss={onClose} dismissOnBackdrop onKeyDown={event=>event.stopPropagation()}>
+    <DialogCloseButton className="qpg-lightbox-close" label="关闭图片介绍" onClick={onClose} autoFocus/>
     <div className="qpg-lightbox-grid">{children}</div>
-  </dialog>;
+  </ModalDialog>;
 }
 
 export function ReadingPictures({note,body,files,urls,selectedId,select,onUpload,onCite}:{

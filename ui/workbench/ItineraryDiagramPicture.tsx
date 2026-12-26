@@ -1,4 +1,5 @@
-import {useRef} from 'react';
+import { DialogCloseButton, ModalDialog } from '../../src/components/ui/ModalDialog';
+import {useState} from 'react';
 import {Icon} from '../../src/components/ui/Icon';
 import type {AtlasRouteInput,AtlasStop} from '../../src/data/maps/confirmedRoute';
 import type {AtlasArtwork} from '../../src/data/maps/routeAtlasTypes';
@@ -11,7 +12,7 @@ interface Props {
   onOverview?:()=>void;
 }
 export function ItineraryDiagramPicture({route,diagram,src,onStop,onOverview}:Props) {
-  const dialog=useRef<HTMLDialogElement>(null);
+  const [expanded,setExpanded]=useState(false);
   const name=route.title.replace(/[\\/:*?"<>|]/gu,'-')+' · 行程图.png';
   return <>
     <div className="qca-diagram-picture">
@@ -24,13 +25,13 @@ export function ItineraryDiagramPicture({route,diagram,src,onStop,onOverview}:Pr
       })}
       <div className="qca-diagram-tools">
         {onOverview && <button type="button" onClick={onOverview} aria-label="在右侧地图查看整条路线" title="在右侧地图查看整条路线"><Icon name="map" size={15}/></button>}
-        <button type="button" onClick={()=>dialog.current?.showModal()} aria-label="放大行程图" title="放大行程图"><Icon name="expand" size={15}/></button>
+        <button type="button" onClick={()=>setExpanded(true)} aria-label="放大行程图" title="放大行程图"><Icon name="expand" size={15}/></button>
       </div>
     </div>
-    <dialog ref={dialog} className="qca-diagram-dialog" aria-label={route.title+'行程图'}>
+    {expanded && <ModalDialog dismissOnBackdrop onDismiss={()=>setExpanded(false)} className="qca-diagram-dialog" aria-label={route.title+'行程图'}>
       <header><strong>{route.title}</strong><a href={src} download={name}>保存 PNG</a>
-        <button type="button" aria-label="关闭行程图" onClick={()=>dialog.current?.close()}><Icon name="close" size={18}/></button></header>
+        <DialogCloseButton label="关闭行程图" onClick={()=>setExpanded(false)}/></header>
       <img src={src} alt={route.title}/>
-    </dialog>
+    </ModalDialog>}
   </>;
 }

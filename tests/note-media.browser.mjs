@@ -52,6 +52,7 @@ try {
   await select(editor.locator('li').first());
   await style.filter({hasText:'正文'}).waitFor();
   await editor.evaluate(node=>getSelection().collapse(node,0));
+  await page.locator('.qds-header').getByRole('button',{name:'更多',exact:true}).click();
   const trigger=page.locator('.qr-reply-trigger');
   await trigger.click();
   const inbox=page.locator('.qr-reply-inbox');
@@ -61,7 +62,8 @@ try {
   assert.equal(await messages.getByText('删除旧字',{exact:true}).count(),0);
   await page.keyboard.press('Escape');
   await messages.waitFor({state:'hidden'});
-  const work=page.getByRole('tabpanel',{name:'工作'});
+  await page.getByRole('tab',{name:'批注与任务'}).click();
+  const work=page.getByRole('tabpanel').filter({hasText:'列表中的普通正文'}).first();
   await work.getByText('列表中的普通正文',{exact:true}).first().waitFor();
   assert.equal(await work.getByText('执行回执测试消息',{exact:true}).count(),0);
   assert.equal(await editor.getByText('删除旧字',{exact:true}).count(),0);

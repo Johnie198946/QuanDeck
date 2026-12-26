@@ -1,3 +1,4 @@
+import { DialogCloseButton, ModalDialog } from '../../src/components/ui/ModalDialog';
 import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { Icon } from '../../src/components/ui/Icon';
@@ -58,27 +59,20 @@ function ImageTile({source,onOpen}:{source:MaterialFile;onOpen:()=>void}) {
 
 export function BriefAttachmentGallery({files,renderFile}:{files:MaterialFile[];renderFile:(source:MaterialFile)=>ReactNode}) {
   const [active,setActive]=useState<MaterialFile>();
-  const dialog=useRef<HTMLDialogElement>(null),label=useId();
+  const label=useId();
   const groups=Array.from({length:Math.ceil(files.length/4)},(_,index)=>files.slice(index*4,index*4+4));
-  useEffect(()=>{
-    const modal=dialog.current;
-    if(!modal)return;
-    modal.showModal();
-    return ()=>modal.close();
-  },[active]);
   if(!files.length)return null;
   return <>
     <div className="qbc-image-gallery" aria-label="图片预览">{groups.map(group=>
       <div className="qbc-image-group" data-count={group.length} key={fileKey(group[0])}>
         {group.map(source=><ImageTile key={fileKey(source)} source={source} onOpen={()=>setActive(source)}/>)}
       </div>)}</div>
-    {active && createPortal(<dialog ref={dialog} className="qd-discussion-dialog qbc-image-dialog" aria-labelledby={label}
-      onCancel={event=>{event.preventDefault();setActive(undefined);}}
-      onClick={event=>{if(event.target===event.currentTarget)setActive(undefined);}}>
+    {active && createPortal(<ModalDialog className="qd-discussion-dialog qbc-image-dialog" aria-labelledby={label}
+      dismissOnBackdrop onDismiss={()=>setActive(undefined)}>
       <div className="qbc-image-view">
-        <header><h2 id={label}>{active.file.name}</h2><button data-qd-dismiss type="button" aria-label="关闭图片预览" onClick={()=>setActive(undefined)}><Icon name="close" size={18}/></button></header>
+        <header><h2 id={label}>{active.file.name}</h2><DialogCloseButton label="关闭图片预览" onClick={()=>setActive(undefined)}/></header>
         {renderFile(active)}
       </div>
-    </dialog>,document.body)}
+    </ModalDialog>,document.body)}
   </>;
 }

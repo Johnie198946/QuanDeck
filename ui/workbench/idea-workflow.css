@@ -104,8 +104,7 @@
 .qi-workflow-page .qd-canvas-minimap{bottom:15px;border-color:#dcdfdc}
 .qi-workflow-page .qd-flow-stage .qd-logic-node{border-color:#d5d8d6;background:white;border-radius:8px;box-shadow:0 3px 9px #20272512}
 .qi-workflow-page .qd-flow-stage .qd-logic-node[data-selected=true],.qi-workflow-page .qd-flow-stage .qd-logic-node[data-source=true]{border-color:#59675c;box-shadow:0 0 0 2px #71988038}
-.qi-workflow-page .qd-flow-node-type{background:#fff;border-bottom:1px solid #eee;color:#424a44}
-.qi-workflow-page .qd-flow-field{background:#f5f6f4}.qi-workflow-page .qd-logic-wire{stroke:#79a38b;stroke-width:1.6}.qi-workflow-page .qd-logic-arrow{fill:#79a38b}
+.qi-workflow-page .qd-flow-node-type{background:#fff;border-bottom:1px solid #eee;color:#424a44}.qi-workflow-page .qd-logic-wire{stroke:#79a38b;stroke-width:1.6}.qi-workflow-page .qd-logic-arrow{fill:#79a38b}
 .qi-workflow-page .qd-logic-port{background:white;border:1.5px solid #82a78c}
 .qi-workflow-page .qd-flow-stage .qd-logic-zoom button,.qi-workflow-page .qd-workflow-summary,.qi-workflow-page .qd-method-rail button:hover{color:#414744}
 .qi-workflow-page .qd-node-expanded,.qi-workflow-page .qd-logic-inspector{border-color:#d2d8d4;border-radius:10px;box-shadow:0 6px 26px #15241c1a}

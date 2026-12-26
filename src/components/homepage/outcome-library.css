@@ -1,13 +1,11 @@
 .qh-shelf { width:100%; min-width:0; }
-.qh-shelf-bar, .qh-shelf-bar [role=group], .qh-shelf-bar label, .qh-shelf-bar button,
+.qh-shelf-bar, .qh-shelf-bar [role=group], .qh-shelf-bar button,
 .qh-shelf-meta, .qh-shelf-trail, .qh-shelf-trail button, .qh-shelf-url, .qh-use-material, .qh-receipt-files summary { display:flex; align-items:center; gap:6px; }
 .qh-shelf-bar { flex-wrap:wrap; justify-content:space-between; gap:12px; margin:4px 0 14px; }
 .qh-shelf-bar [role=group] { flex-wrap:wrap; gap:4px; }
 .qh-shelf-bar button { padding:4px 8px; border-radius:5px; color:#58697b; font-size:12px; }
 .qh-shelf-bar button[aria-pressed=true] { background:#e8f0fa; color:#204e84; font-weight:650; }
 .qh-shelf-bar small, .qh-shelf-meta { font-variant-numeric:tabular-nums; }
-.qh-shelf-bar label { max-width:100%; padding:5px 9px; border:1px solid #d6e0ea; border-radius:5px; color:#526479; }
-.qh-shelf-bar input { min-width:0; background:transparent; font-size:12px; }
 .qh-shelf-list { list-style:none; padding:0; margin:0; }
 .qh-shelf-item { display:grid; grid-template-columns:32px minmax(0,1fr) auto; gap:12px; align-items:start; padding:14px 0; border-top:1px solid #e1e7ee; }
 .qh-shelf-marker { display:grid; place-items:center; height:32px; background:#f1f3f6; color:#627286; border-radius:6px; }

@@ -104,7 +104,7 @@ function chartRows(cards: BoardCard[], project: Snapshot | undefined) {
 export function HomeProjectGantt({projects, notes, cards, today, onOpenBoardTask, onOpenProject, onOpenSchedule, onOpenNote}: BoardProps & {cards:BoardCard[]}) {
   const taskScope=useContext(TaskProgressScope);
   const [offset,setOffset] = useState(0);
-  const [scale,setScale] = useState<'day'|'week'|'sixWeeks'>(() => document.documentElement.dataset.workbench === 'desktop' ? 'week' : 'day');
+  const [scale,setScale] = useState<'day'|'week'|'sixWeeks'>(() => 'week');
   const [statusFilter,setStatusFilter] = useState('all');
   const [closed,setClosed] = useState<string[]>([]);
   const zone = Intl.DateTimeFormat().resolvedOptions().timeZone;
@@ -219,9 +219,9 @@ export function HomeProjectGantt({projects, notes, cards, today, onOpenBoardTask
       ? timeInZone(at,zone)+' – '+timeInZone(slotEnd!,zone) : (slot?.closed ? '完成 ' : pointLabel+' ')+time(at);
     return <span className="qhg-track qgt-period" data-stack={planVisible && slotVisible || undefined}>
       {todayLine()}
-      {planVisible && <span className="qgt-lane" data-task-caption={document.documentElement.dataset.workbench === 'desktop' && taskTitle && planType==='计划' ? true : undefined}><GanttBand type={planType==='计划'?'planned':'calendar'}
-        left={position(planStart)} right={position(to+1)} state={state} text={document.documentElement.dataset.workbench === 'desktop' && taskTitle && planType==='计划' ? taskTitle : planType+' '+label}
-        description={(document.documentElement.dataset.workbench === 'desktop' && taskTitle ? taskTitle+' · ' : '')+planType+' '+label+'（按日期排定）'} onOpen={onOpen}/></span>}
+      {planVisible && <span className="qgt-lane" data-task-caption={taskTitle && planType==='计划' ? true : undefined}><GanttBand type={planType==='计划'?'planned':'calendar'}
+        left={position(planStart)} right={position(to+1)} state={state} text={taskTitle && planType==='计划' ? taskTitle : planType+' '+label}
+        description={(taskTitle ? taskTitle+' · ' : '')+planType+' '+label+'（按日期排定）'} onOpen={onOpen}/></span>}
       {slotVisible && at !== undefined && appointment && <span className="qgt-lane"><GanttBand
         type={hasSpan?'planned':hasWindow?'window':'deadline'} left={position(a)} right={position(b)} state={state} text={slotLabel}
         action={'打开日程 '+appointment.title+' '+time(at)}
@@ -245,12 +245,12 @@ export function HomeProjectGantt({projects, notes, cards, today, onOpenBoardTask
     <div className="qgt-key"><span><i aria-hidden="true"/>已排时段</span><span title="从创建待办到截止；已完成事项止于实际完成时间"><i aria-hidden="true"/>待办窗口</span></div>
     {!visibleGroups.length ? <p className="qhg-empty" role="status">{daily ? selectedDate+' 没有'+(statusFilter==='done'?'已完成的':statusFilter==='open'?'未完成的':'')+'任务。' : '没有符合条件的任务。'}</p> : <div ref={scrollRegion} className="qhg-scroll" role="region" aria-label="任务时间轴" tabIndex={0}>
       <div ref={grid} className="qhg-grid" data-scale={scale} style={daily ? {'--hour-count':dayAxis.hours.length} as CSSProperties : undefined}>
-        <div className="qhg-line qhg-head"><span>任务与日程</span>{daily ? <DayAxisHeader axis={dayAxis} now={now}/> : <div className={document.documentElement.dataset.workbench === 'desktop' ? 'qr-period-axis' : undefined}>{document.documentElement.dataset.workbench === 'desktop' && <div className="qr-month-axis">{columns.map((c,index)=>{
+        <div className="qhg-line qhg-head"><span>任务与日程</span>{daily ? <DayAxisHeader axis={dayAxis} now={now}/> : <div className='qr-period-axis'><div className="qr-month-axis">{columns.map((c,index)=>{
           const month=dayText(c.start).slice(0,7);
           if (index && dayText(columns[index-1].start).startsWith(month)) return null;
           const boundary=columns.findIndex((next,at)=>at>index && !dayText(next.start).startsWith(month));
           return <span key={c.start} style={{gridColumn:(index+1)+' / '+(boundary<0 ? columns.length+1 : boundary+1)}}>{Number(month.slice(5))}月</span>;
-        })}</div>}{columns.map(c=><time key={c.start} dateTime={dayText(c.start)}>{document.documentElement.dataset.workbench === 'desktop' && scale==='week' ? Number(dayText(c.start).slice(8))+'日' : shortDate(c.start)}</time>)}
+        })}</div>{columns.map(c=><time key={c.start} dateTime={dayText(c.start)}>{(scale==='week') ? Number(dayText(c.start).slice(8))+'日' : shortDate(c.start)}</time>)}
           {todayLine()}{inRange && <span className="qhg-today-label" style={{left:position(day+0.5)+'%'}}>今天</span>}</div>}</div>
         {visibleGroups.map(({key,title,project,rows,count,completed}) => {
           const open=!closed.includes(key);

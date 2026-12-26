@@ -9,7 +9,7 @@ const tracks = ':is(' + [
   '[data-segment-control]', '[role="tablist"]', '.qd-seg[role="radiogroup"]',
   '.qh-schedule-views', '.qhp-view-mode', '.qht-scales', '.qh-shelf-bar>[role="group"]',
   '.qp-segments', '.qm-project-filters', '.qm-inspector-nav', '.qm-views', '.qp-tabs', '.qi-filters',
-  '.qd-idea-detail-tabs', '.qd-method-tabs', '.qd-memory-views', '.qd-dashboard-dimensions', '.qd-map-view-switch',
+  '.qd-idea-detail-tabs', '.qd-memory-views', '.qd-dashboard-dimensions', '.qd-map-view-switch',
   '.qd-project-toolbar>nav', '.qd-overview-scope nav', '.qd-results-sections', '.qr-tabs', '.qd-filters[role="toolbar"]',
   '.qd-os-toggle', '.qd-dsh-mode', '.qd-rail-tabs', '.qd-chips[role="group"]', '.qd-health-switcher',
   '.qh-quick-state', '.qh-home-view-switch', '.qh-task-status-filters', '.qr-book-filter', '.ql-files-filter',

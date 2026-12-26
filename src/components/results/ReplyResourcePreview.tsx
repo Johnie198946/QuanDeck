@@ -1,4 +1,5 @@
-import { createContext, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
+import { ModalDialog } from '../ui/ModalDialog';
+import { createContext, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import type { ExtraProps } from 'react-markdown';
 import { PhotoDialog } from '../discussion/VisualMedia';
@@ -18,20 +19,14 @@ export function safeResourceUrl(value?:string) {
 }
 
 function WebPageDialog({href,label,onClose}:{href:string;label:string;onClose:()=>void}) {
-  const dialog=useRef<HTMLDialogElement>(null);
-  useLayoutEffect(()=>{
-    const previous=document.activeElement, el=dialog.current;
-    el?.showModal();
-    return ()=>{el?.close(); if(previous instanceof HTMLElement && previous.isConnected)previous.focus({preventScroll:true});};
-  },[]);
-  return createPortal(<dialog className="qd-resource-dialog" ref={dialog} aria-label={'网页预览 · '+label}
-    onCancel={event=>{event.preventDefault();onClose();}}>
+  return createPortal(<ModalDialog className="qd-resource-dialog" aria-label={'网页预览 · '+label}
+    onDismiss={onClose} dismissOnBackdrop>
     <header><div><strong>{label}</strong><small>{new URL(href).host}</small></div>
       <a href={href} target="_blank" rel="noopener noreferrer">打开原网页<Icon name="external" size={14}/></a>
       <button data-qd-dismiss type="button" aria-label="关闭网页预览" onClick={onClose}><Icon name="close" size={18}/></button></header>
     <WebPreviewFrame title={'网页内容 · '+label} credentialless src={href}/>
     <footer>若网站限制嵌入，可打开原网页查看。</footer>
-  </dialog>,document.body);
+  </ModalDialog>,document.body);
 }
 
 type ResourceLinkProps = ExtraProps & {href?:string;children?:ReactNode;image?:boolean};

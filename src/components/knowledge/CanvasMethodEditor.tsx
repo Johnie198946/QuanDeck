@@ -23,7 +23,6 @@ export function CanvasMethodEditor({nodeId,board,notes,method,save,saveGroupStay
   const recordText=useRef<HTMLTextAreaElement>(null);
   const wasWriting=useRef(false);
   useEffect(()=>{
-    if(document.documentElement.dataset.workbench !== 'desktop')return;
     if(writing)recordText.current?.focus();
     else if(wasWriting.current)recordButton.current?.focus({preventScroll:true});
     wasWriting.current=writing;

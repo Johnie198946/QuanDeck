@@ -25,6 +25,7 @@ export interface CreationDraft extends ProjectIntake {
 }
 export type CreationStep = 1 | 2 | 3;
 export interface SavedProjectDraft extends CreationDraft {
+  skipSavedPlan?: boolean;
   workspacePath?: string;
   step?: CreationStep;
   furthest?: CreationStep;

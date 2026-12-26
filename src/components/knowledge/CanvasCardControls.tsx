@@ -1,3 +1,4 @@
+import { ModalDialog } from '../ui/ModalDialog';
 import { useEffect, useRef, useState } from 'react';
 import type { CanvasView } from './InspirationStage';
 import type { InspirationBoard } from '../../data/inspirationCanvas';
@@ -45,21 +46,20 @@ export function InlineCardTitle({title,rename}:{title:string;rename:(original:st
 }
 
 export function CanvasCardSearch({notes,board,pick,close}:{notes:Map<string,CanvasView>;board:InspirationBoard;pick:(id:string)=>void;close:()=>void}) {
-  const dialog = useRef<HTMLDialogElement>(null);
   const [query,setQuery] = useState('');
-  useEffect(()=>{dialog.current?.showModal();},[]);
   const term=query.trim().normalize('NFKC').toLocaleLowerCase();
   const cards=board.nodes.filter(node => {
     const view=notes.get(node.noteId);
     return [view?.title,node.idea?.detail,node.configuration?.requirements,node.resultCard?.expectation]
       .some(value=>value?.normalize('NFKC').toLocaleLowerCase().includes(term));
   });
-  return <dialog className="qd-method-dialog qd-search-cards" aria-label="查找卡片" ref={dialog}
-    onCancel={e=>{e.preventDefault();close();}} onKeyDown={e=>{if(e.key==='Escape')e.stopPropagation();}}>
+  return <ModalDialog className="qd-method-dialog qd-search-cards" aria-label="查找卡片"
+           onDismiss={close} initialFocus="input" dismissOnBackdrop
+           onKeyDown={e=>{if(e.key==='Escape')e.stopPropagation();}}>
     <header><h3>查找卡片</h3><button data-qd-dismiss aria-label="关闭窗口" onClick={close}><Icon name="close" size={17}/></button></header>
     <input type="search" autoFocus aria-label="搜索画布卡片" placeholder="搜索名称或说明" value={query} onChange={e=>setQuery(e.target.value)}/>
     <div className="qd-lookup-rows">{cards.map(node=><button type="button" key={node.noteId} onClick={()=>pick(node.noteId)}>
       <span>{notes.get(node.noteId)?.title}</span><Icon name="arrow-right" size={14}/></button>)}
       {!cards.length && <p>没有匹配的卡片。</p>}</div>
-  </dialog>;
+  </ModalDialog>;
 }

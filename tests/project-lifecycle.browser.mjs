@@ -51,6 +51,13 @@ try {
   assert.equal(await entry.evaluate(node => node === document.activeElement), true);
   await btn('归档项目',settings).click();
   const confirmation = page.getByRole('dialog', { name: `归档“${name}”？` });
+  await confirmation.waitFor();
+  assert.equal(await confirmation.evaluate(node=>getComputedStyle(node).getPropertyValue('--qd-brand').trim()),'#000000');
+  await page.keyboard.press('Escape');
+  await confirmation.waitFor({state:'detached'});
+  assert.ok(await settings.isVisible());
+  assert.ok(await btn('归档项目',settings).evaluate(node => node === document.activeElement));
+  await btn('归档项目',settings).click();
   await confirmation.getByRole('button', { name: '归档项目', exact: true }).click();
   await settings.waitFor({state:'hidden'});
   await page.reload();
@@ -65,7 +72,10 @@ try {
   await archive.getByText(name, { exact: true }).waitFor();
   await archive.getByRole('button', { name: '恢复项目', exact: true }).click();
   await archive.getByText('没有归档项目', { exact: true }).waitFor();
-  await archive.getByRole('button', { name: '关闭', exact: true }).click();
+  assert.equal(await archive.locator('[data-qd-dismiss]').count(),1);
+  await archive.getByRole('button', { name: '关闭归档列表', exact: true }).click();
+  await archive.waitFor({state:'detached'});
+  assert.ok(await archived.evaluate(node => node === document.activeElement));
   await picker().waitFor();
   assert.equal(await archived.evaluate(el=>el===document.activeElement),true);
   await btn('更多操作：'+name).click();

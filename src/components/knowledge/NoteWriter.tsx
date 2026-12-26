@@ -23,7 +23,7 @@ import { parseItinerary } from '../../data/maps/readingPlace';
 import { sameTableSizes, type NoteTableSizes } from '../../data/noteTableSizes';
 import { documentTableSizes, restoreTableSizes } from './noteTableLayout';
 import { NoteTableTools } from './NoteTableTools';
-import { memo, useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useState, type ClipboardEvent, type ReactNode } from 'react';
+import { memo, useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useState, type ClipboardEvent } from 'react';
 import ReactMarkdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
 import { markNoteSource, notePassage, resolveNoteRange, type SelectedPassage } from './noteSelectionRange';
@@ -50,7 +50,7 @@ type WriterOptions = NoteLineActionProps & {
   insertedAnswers: NoteExpansion[];
   ideaActions?: IdeaCardActions;
   projects:Snapshot[];uploadBlockImage:(files:File[])=>Promise<OutputAttachment[]>;
-  children: ReactNode; progressRows:ProgressRow[];
+  progressRows:ProgressRow[];
   uploadedIds: ReadonlyMap<string, string>;
   noteId: string; files: OutputAttachment[]; incoming: OutputAttachment[];
   focusOnMount: boolean; targetLine?: number; targetQuote?: string; targetSelection?: NoteSelection;
@@ -244,7 +244,7 @@ const NoteSource = memo(function NoteSource({ text, legacyRoutes, answerStarts }
             return <pre {...props}>{children}</pre>;
           },
           a: ({href,title,children,node}) => {
-          const itinerary = href && document.documentElement.dataset.workbench === 'desktop' ? parseItinerary(href) : undefined;
+          const itinerary = href ? parseItinerary(href) : undefined;
           const legacy=itinerary && legacyRoutes.get(itineraryKey(itinerary));
           if(legacy) return <span contentEditable={false} data-note-figure={legacy}
             data-figure-original={text.slice(node?.position?.start.offset,node?.position?.end.offset)}/>;
@@ -312,13 +312,13 @@ function blankWritingLine(root: HTMLElement, y: number) {
   return edge;
 }
 
-export function NoteWriter({ unifiedToolbar, onCardSaved,onSendCard,revisionHistory, insertedAnswers, ideaActions, projects,uploadBlockImage,tableSizes, children, progressRows, noteId, uploadedIds, files, incoming, focusOnMount, text, indexedText, refreshIndex, disabled, imageUrls, draftFiles, onEdit, onSelection, editor, onAttach, onChoosePicture, onTranscript, todos, targetTodo, targetLine, targetQuote, targetSelection, onAddTodo, onEditTodo, onRemoveTodo, onCompleteTodo, onSendLine }: WriterOptions) {
+export function NoteWriter({ unifiedToolbar, onCardSaved,onSendCard,revisionHistory, insertedAnswers, ideaActions, projects,uploadBlockImage,tableSizes, progressRows, noteId, uploadedIds, files, incoming, focusOnMount, text, indexedText, refreshIndex, disabled, imageUrls, draftFiles, onEdit, onSelection, editor, onAttach, onChoosePicture, onTranscript, todos, targetTodo, targetLine, targetQuote, targetSelection, onEditTodo, onRemoveTodo, onCompleteTodo, onSendLine }: WriterOptions) {
   const readingDetail = useReadingDetail();
   const answerStarts = useMemo(() => new Set(insertedAnswers.map(answer=>answer.answer.trim().split('\n',1)[0])), [insertedAnswers]);
   const legacyRoutes = useMemo(() => legacyAnswerRoutes(insertedAnswers), [insertedAnswers]);
   const content = useRef<HTMLDivElement>(null);
   const insertRule = () => format('insertHTML', '<hr><p><br></p>');
-  const doubleEnter = useDoubleEnter(!disabled && document.documentElement.dataset.workbench === 'desktop', insertRule);
+  const doubleEnter = useDoubleEnter(!disabled, insertRule);
   const pinnedHeader = useRef<HTMLDivElement>(null);
   useLayoutEffect(() => {
     const header = pinnedHeader.current?.closest('.qr-reading-layout')?.querySelector<HTMLElement>('.qr-reading-page-head') ?? pinnedHeader.current;
@@ -925,7 +925,6 @@ export function NoteWriter({ unifiedToolbar, onCardSaved,onSendCard,revisionHist
     <Icon name="plus" size={14}/>添加组件</button>;
   return <>
     <div className="qd-note-sticky-header" ref={pinnedHeader}>
-      {children}
       <ReviewFormatBar>
         <div className="qd-writer-tools">
           <button type="button" aria-label="撤销" title="撤销" onMouseDown={event => event.preventDefault()} onClick={() => format('undo')}><Icon name="undo" size={17} /></button>
@@ -1057,7 +1056,7 @@ export function NoteWriter({ unifiedToolbar, onCardSaved,onSendCard,revisionHist
         if(message)throw Error(message);
       }:undefined}/>
     <NoteLineActions content={content} seed={seed} body={text} disabled={disabled} todos={todos} targetTodo={targetTodo}
-      onAddTodo={onAddTodo} onEditTodo={onEditTodo} onRemoveTodo={onRemoveTodo} onCompleteTodo={onCompleteTodo} onSendLine={onSendLine} />
+      onEditTodo={onEditTodo} onRemoveTodo={onRemoveTodo} onCompleteTodo={onCompleteTodo} onSendLine={onSendLine} />
     </div>
   </>;
 }

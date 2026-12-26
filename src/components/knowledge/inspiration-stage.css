@@ -52,48 +52,6 @@
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-.qd-flow-node-body {
-  display: flex;
-  flex: 1;
-  flex-direction: column;
-  gap: 2px;
-  min-height: 0;
-  overflow: hidden;
-  margin: 3px 12px 8px;
-}
-.qd-flow-field {
-  display: grid;
-  grid-template-columns: minmax(2.7em,max-content) minmax(0, 1fr);
-  gap: 5px;
-  align-items: baseline;
-  padding: 3px 5px;
-  border-radius: 4px;
-  background-color: #f6f8f9;
-  font-size: 12px;
-  line-height: 1.55;
-}
-.qd-flow-field > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.qd-flow-stage .qd-logic-node-main .qd-flow-field small { color: #536579; font-size: 11px; margin: 0; }
-.qd-flow-node-text {
-  display: -webkit-box;
-  -webkit-box-orient: vertical;
-  -webkit-line-clamp: 3;
-  overflow: hidden;
-  overflow-wrap: anywhere;
-  color: #536579;
-  font-size: 13px;
-  line-height: 1.55;
-}
-.qd-flow-node-ports {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  flex: 0 0 36px;
-  padding: 0 14px;
-  border-top: 1px solid #e1e7ed;
-  font-size: 11px;
-  color: #55677a;
-}
 .qd-flow-stage .qd-logic-port {
   z-index: 1;
   top: auto;
@@ -154,29 +112,13 @@
 
 .qd-flow-stage .qd-logic-node[data-compact="true"] .qd-flow-node-type { padding: 3px 10px; font-size: 10px; }
 .qd-flow-stage .qd-logic-node[data-compact="true"] .qd-flow-node-title { padding: 4px 11px 0; font-size: 13px; }
-.qd-flow-stage .qd-logic-node[data-compact="true"] .qd-flow-node-body { margin: 2px 11px 4px; }
-.qd-flow-stage .qd-logic-node[data-compact="true"] .qd-flow-node-text { font-size: 11px; line-height: 1.4; -webkit-line-clamp: 2; }
-.qd-flow-stage .qd-logic-node[data-compact="true"] .qd-flow-node-ports { display: none; }
 .qd-flow-stage .qd-logic-node[data-compact="true"] .qd-logic-port { bottom: auto; top: 50%; transform: translateY(-50%); }
-
-.qd-flow-node-glance { display: none; }
 .qd-flow-stage[data-overview="true"] .qd-logic-node[data-compact="false"] .qd-flow-node-title {
   font-size: calc(13px * var(--flow-zoom-text));
   padding-block: 10px 3px;
 }
 .qd-flow-stage[data-overview="true"] .qd-logic-node[data-compact="false"] .qd-flow-node-type {
   font-size: calc(9px * var(--flow-zoom-text));
-}
-.qd-flow-stage[data-overview="true"] .qd-logic-node[data-compact="false"] .qd-flow-node-body { display: none; }
-.qd-flow-stage[data-overview="true"] .qd-logic-node[data-compact="false"] .qd-flow-node-glance {
-  display: -webkit-box;
-  -webkit-line-clamp: 2;
-  -webkit-box-orient: vertical;
-  overflow: hidden;
-  font-size: calc(10px * var(--flow-zoom-text));
-  line-height: 1.45;
-  margin: 0 13px auto;
-  color: #536579;
 }
 .qd-flow-stage[data-overview="true"] .qd-logic-wire-label {
   font-size: calc(9px * var(--flow-zoom-text));
@@ -218,7 +160,6 @@
 .qd-flow-stage .qd-logic-node[data-editing="true"] { border-bottom-left-radius: 0; }
 .qd-flow-stage .qd-logic-node[data-editing="true"][data-compact="false"] :is(.qd-flow-node-body,.qd-flow-node-glance) { display: none; }
 .qd-flow-stage .qd-logic-node[data-editing="true"][data-compact="false"] .qd-flow-node-title { flex: 1; padding-top: 3px; padding-bottom: 2px; }
-.qd-flow-stage .qd-logic-node[data-editing="true"] .qd-flow-node-ports { flex-basis: 32px; }
 .qd-node-expanded { border-top-left-radius: 0; }
 
 .qd-edge-editor-stem { position: absolute; border-left: 1px dashed #7095b8; pointer-events: none; }
@@ -228,13 +169,7 @@
 .qd-flow-stage .qd-flow-node-type:active { cursor:grabbing; }
 .qd-flow-stage .qd-flow-node-title { overflow:hidden; text-align:start; cursor:text; }
 .qd-flow-stage .qd-flow-node-title:hover { text-decoration:underline dotted; text-underline-offset:3px; }
-.qd-flow-stage .qd-card-delete {
-  position:absolute; top:2px; right:5px; width:25px; height:25px; display:grid; place-items:center;
-  color:var(--node-ink); border-radius:4px; background:var(--node-tint);
-}
-.qd-flow-stage .qd-card-delete:hover { color:#963b39; background:#f8e3dc; }
 .qd-flow-stage .qd-logic-node[data-compact="true"] .qd-flow-node-type { min-height:25px; padding-inline-end:32px; }
-.qd-flow-stage .qd-logic-node[data-compact="true"] .qd-card-delete { top:1px; height:22px; }
 .qd-node-rename { display:flex; margin:3px 9px; align-items:center; gap:4px; }
 .qd-node-rename input { width:100%; min-width:0; border:1px solid #658ccb; border-radius:4px; padding:2px 4px; font-size:14px; }
 .qd-node-rename button { color:#2658a6; white-space:nowrap; font-size:11px; }

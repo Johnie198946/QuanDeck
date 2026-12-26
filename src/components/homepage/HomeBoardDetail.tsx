@@ -1,3 +1,4 @@
+import { DialogCloseButton, ModalDialog } from '../ui/ModalDialog';
 import {ProgressButton} from '../../../ui/workbench/ProjectProgress';
 import { buildProjectBranches } from '../../data/projections/projectBranches';
 import { LinkedTaskDialog } from '../projects/LinkedTaskDialog';
@@ -24,7 +25,6 @@ import { useProductAttention } from '../deck/ProductExecution';
 import { InboxTaskDetail, InboxTaskHistory } from '../projects/InboxTaskDetail';
 import { inboxRows, inboxRowStatus } from '../../data/projections/agentInboxData';
 import type { OpenNoteSource } from '../projects/NoteDispatchTrail';
-import { TaskBrief } from './TaskBrief';
 import { RelatedMaterials } from './RelatedMaterials';
 import { scheduleDate, showsOriginalDayEnd } from '../../data/scheduleOccurrence';
 import { dateInZone } from '../../data/timeline';
@@ -88,7 +88,6 @@ export function HomeBoardDetail(props:Props) {
 
 function AgendaCardDetail({origin,recordModal,card,focusKey,focusScope,notes,projects,onClose,onSend,onOpenNote,onOpenBoardTask,onOpenProject,onOpenSchedule,onOpenMonitor}: Props) {
   const dialog = useRef<HTMLDialogElement>(null);
-  const review=document.documentElement.dataset.workbench === 'desktop';
   const drawer=useTaskDrawer(dialog,origin);
   const [headingHost,setHeadingHost] = useState<HTMLDivElement|null>(null);
   const [actionFooter,setActionFooter] = useState<HTMLElement|null>(null);
@@ -102,14 +101,8 @@ function AgendaCardDetail({origin,recordModal,card,focusKey,focusScope,notes,pro
     return inboxRows(selectedProjects,target,reminders,now).find(entry => entry.task.id === card.taskId);
   }, [project,card.taskId,selectedProjects,scope?.itemId,reminders,now]);
   const openNote: OpenNoteSource = (...args) => { onClose(); onOpenNote(...args); };
-  const [evidenceOpen,setEvidenceOpen] = useState(!!focusKey);
   const [recording,setRecording] = useState(false);
   const [error,setError] = useState(''), [busy,setBusy] = useState(false);
-  useEffect(() => {
-    const node = dialog.current;
-    node?.showModal();
-    return () => node?.close();
-  }, []);
   const note = notes.find(n => n.id === card.noteId);
   const todo = note?.todos?.find(t => t.id === card.todoId);
   const findMaterials = useMemo(() => createMaterialRecall(notes, projects.map(p => p.project)), [notes, projects]);
@@ -138,17 +131,14 @@ function AgendaCardDetail({origin,recordModal,card,focusKey,focusScope,notes,pro
   useEffect(()=>{
     if (scope?.itemId || scope?.resultId) section.current?.focus();
   },[scope]);
-  const openTask = card.projectId && !(focusScope && card.taskId===focusScope.taskId) && <button type="button" className={row ? 'qi-link' : 'qp-btn primary'}
+  const openTask = card.projectId && !(focusScope && card.taskId===focusScope.taskId) && <button type="button" className={row ? 'qi-link' : 'qd-btn primary'}
     onClick={()=>{
-      if (review && card.taskId && !recordModal) { drawer.open(); return; }
+      if (card.taskId && !recordModal) { drawer.open(); return; }
       if (recordModal) onClose();
       if (card.taskId) onOpenBoardTask(card.projectId!,card.taskId);
       else onOpenProject(card.projectId!);
     }}>{card.taskId?'打开任务':'打开项目'}<Icon name="arrow-right" size={15}/></button>;
-  const brief = <TaskBrief card={card} notes={notes} snapshot={project}/>;
   const renderEvidence=()=><>      {row && <InboxTaskHistory row={row} onOpenNote={openNote}/>}
-      {!review && row && openTask}
-      {!review && row && evidenceOpen && brief}
       <RelatedMaterials target={target} materials={materials} onOpenNote={openNote}/>
       {!!card.schedule?.length && onOpenSchedule && <section><h3><Icon name="calendar" size={16}/>关联日程</h3>
         <ul className="qht-appointments">{card.schedule.map(entry=>{
@@ -195,10 +185,10 @@ function AgendaCardDetail({origin,recordModal,card,focusKey,focusScope,notes,pro
       <span className="qhb-review-state"><span className={'qhb-dot '+card.state}/>{versionLabel || status}{historical && ' · '+status}</span>
       {!row && card.reason && <><span>·</span>{card.reason}</>}</p><h2 id="home-board-detail-title">{title}</h2></>;
   }
-  return createPortal(<dialog ref={dialog} data-home-record-modal={recordModal || undefined} aria-labelledby="home-board-detail-title" className={drawer.expanded ? "qhb-dialog qr-task-drawer" : "qhb-dialog"} onCancel={event=>{if(event.target===dialog.current)onClose();}}
-    onClick={event=>{if(event.target === dialog.current){const b=dialog.current.getBoundingClientRect();if(event.clientX<b.left||event.clientX>b.right||event.clientY<b.top||event.clientY>b.bottom)onClose();}}}>
+  return createPortal(<ModalDialog dialogRef={dialog} data-home-record-modal={recordModal || undefined} aria-labelledby="home-board-detail-title" className={drawer.expanded ? "qhb-dialog qr-task-drawer" : "qhb-dialog"}
+    onDismiss={onClose} busy={busy} dismissOnBackdrop>
     {drawer.expanded && <p className="qr-task-crumb">{card.project}<span>/</span>{card.title}</p>}
-    <header><div ref={setHeadingHost}>{!row && titleBlock(card.title)}</div><button data-qd-dismiss className="qd-icon-btn" type="button" aria-label="关闭任务详情" onClick={onClose} autoFocus><Icon name="close" size={17}/></button></header>
+    <header><div ref={setHeadingHost}>{!row && titleBlock(card.title)}</div><DialogCloseButton className="qd-icon-btn" label="关闭任务详情" onClick={onClose} disabled={busy} autoFocus/></header>
     <div className="qhb-detail-body">
       {(drawer.expanded || recordModal) && <TaskDrawerFacts card={card} project={project}/>}
       {row && <section ref={section} tabIndex={-1} aria-label={scope?.resultId ? '所选成果' : scope?.itemId ? '所选子任务' : undefined}>
@@ -209,19 +199,15 @@ function AgendaCardDetail({origin,recordModal,card,focusKey,focusScope,notes,pro
         {scope.resultId ? (focusedResult ? <><h3>{focusedResult.title}</h3><small>{focusedResult.status} · {stamp(focusedResult.at)}</small><p>{focusedResult.text}</p></> : <p>这版成果已不可用。</p>)
           : focusedStep ? <><h3>{focusedStep.title}</h3><small>{[focusedStep.owner,focusedStep.state].filter(Boolean).join(' · ')}</small></> : <p>这项子任务已不可用。</p>}
       </section>}
-      {!review && !row && brief}
-      {review ? (recordModal || drawer.expanded || !card.taskId || !!focusScope) && <div className="qr-drawer-sections">{renderEvidence()}</div> :
-      <details className="qhb-evidence" open={focusKey ? true : undefined} onToggle={event=>setEvidenceOpen(event.currentTarget.open)}>
-        <summary>查看原文与记录</summary>{renderEvidence()}
-      </details>}
+      {(recordModal || drawer.expanded || !card.taskId || !!focusScope) && <div className="qr-drawer-sections">{renderEvidence()}</div>}
     </div>
     {error && <p className="qhb-error" role="alert">{error}</p>}
     <footer ref={setActionFooter} className="qhb-detail-actions">
-      {todo && note && <><button type="button" className="qp-btn" onClick={()=>onSend({noteId:note.id,noteTitle:note.title,todoId:todo.id,lineIndex:todo.lineIndex,text:todo.text})}>加入项目</button>
-        <button type="button" className="qp-btn primary" disabled={busy} onClick={()=>void toggle()}>{todo.completedAt?'重新打开待办':'完成待办'}</button></>}
-      {(!row || review) && !drawer.expanded && openTask}
+      {todo && note && <><button type="button" className="qd-btn" onClick={()=>onSend({noteId:note.id,noteTitle:note.title,todoId:todo.id,lineIndex:todo.lineIndex,text:todo.text})}>加入项目</button>
+        <button type="button" className="qd-btn primary" disabled={busy} onClick={()=>void toggle()}>{todo.completedAt?'重新打开待办':'完成待办'}</button></>}
+      {!drawer.expanded && openTask}
     </footer>
     {recording && note && todo && <ScheduleOutcomeDialog noteId={note.id} todo={todo}
       projects={projects} onClose={()=>setRecording(false)}/>}
-  </dialog>, document.body);
+  </ModalDialog>, document.body);
 }

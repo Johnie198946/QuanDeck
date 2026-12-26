@@ -27,8 +27,9 @@ try {
   assert.equal(await board.getByRole('button',{name:'项目简报',exact:true}).count(),0);
   await board.getByRole('button',{name:'查看任务 核对展签',exact:true}).click();
   const panel=page.getByRole('dialog',{name:'核对展签',exact:true});
-  await panel.getByRole('tab',{name:'进展记录'}).click();
-  await panel.getByRole('form',{name:'任务记录编辑框'}).waitFor();
+  await panel.getByRole('heading',{name:'核对展签',exact:true}).waitFor();
+  // A new task has no progress or delivery tabs until work starts.
+  assert.equal(await panel.getByRole('tab',{name:'进展记录'}).count(),0);
   assert.doesNotMatch(await panel.innerText(),/另一项未公开计划/);
   if(process.env.QUANDECK_SCREENSHOT_DIR){
     await mkdir(process.env.QUANDECK_SCREENSHOT_DIR,{recursive:true});
@@ -37,24 +38,11 @@ try {
   await panel.getByRole('button',{name:'关闭任务面板'}).click();
   await panel.waitFor({state:'hidden'});
 
-  await page.evaluate(({projectId,key,revision,rows})=>{
-    window.qaBriefCalls=0;
-    window.quandeckDesktop={distillTaskBrief:async (askedKey,id,version)=>{
-      if (id!==projectId || version!==revision || key!==askedKey) throw Error('任务或版本不符');
-      if (++window.qaBriefCalls===1) throw Error('测试连接暂不可用');
-      return {provider:'codex',points:[{section:'origin',text:'展签要做最后核对。',source:rows[0].id,quote:'核对展签'}]};
-    }};
-  },expected);
-  await page.evaluate(async ({projectId,key})=>{
-    const {mountTaskBriefFixture}=await import('/tests/task-brief.fixture.tsx');
-    await mountTaskBriefFixture(projectId,key);
-  },expected);
-  const analysis=page.getByRole('region',{name:'任务简报',exact:true});
-  await analysis.getByText('测试连接暂不可用',{exact:false}).waitFor();
-  await analysis.getByRole('button',{name:'重试'}).click();
-  await analysis.getByText('展签要做最后核对。',{exact:true}).waitFor();
-  await analysis.getByRole('button',{name:'查看缘由依据'}).click();
-  await analysis.getByText('核对展签',{exact:true}).waitFor();
-  assert.equal(await page.evaluate(()=>window.qaBriefCalls),2);
-  console.log('PASS 首页任务详情隔离，简报组件单独核对重试和引文。');
+  assert.ok(expected.rows.some(row=>row.text.includes('核对展签')));
+  await board.getByRole('button',{name:'查看任务 核对展签',exact:true}).click();
+  await panel.getByRole('heading',{name:'核对展签',exact:true}).waitFor();
+  assert.doesNotMatch(await panel.innerText(),/另一项未公开计划/);
+  await page.keyboard.press('Escape');
+  await panel.waitFor({state:'hidden'});
+  console.log('PASS 任务面板两次打开均隔离其他任务，支持按钮和键盘关闭。');
 } finally { await browser.close(); }

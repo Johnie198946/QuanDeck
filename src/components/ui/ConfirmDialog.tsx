@@ -13,9 +13,9 @@ export function ConfirmDialog({
   title, text, confirmLabel, onConfirm, onClose, busy, error, subject, children, confirmDisabled, destructive, outcome, className
 }: ConfirmDialogProps) {
   const titleId = useId(), detailId = useId();
-  return <ModalDialog className={['qd-discussion-dialog', destructive && 'qd-delete-task-dialog', outcome && 'qr-outcome-modal', className].filter(Boolean).join(' ')}
+  return <ModalDialog className={['qd-discussion-dialog qd-confirm-dialog', !children && !outcome && !destructive && 'qd-confirm-short', destructive && 'qd-delete-task-dialog', outcome && 'qr-outcome-modal', className].filter(Boolean).join(' ')}
     aria-labelledby={titleId} aria-describedby={text ? detailId : undefined} onDismiss={onClose}
-    busy={busy} dismissOnBackdrop={!!destructive} initialFocus={outcome ? 'textarea' : destructive ? 'footer .ghost' : undefined}>
+    busy={busy} dismissOnBackdrop={!!destructive || (!children && !outcome)} initialFocus={outcome ? 'textarea' : destructive ? 'footer > .ghost' : undefined}>
     {destructive === true && <span className="qd-delete-emblem" aria-hidden="true"><Icon name="trash" size={20}/></span>}
     <header>{(outcome || destructive === true) && <DialogCloseButton label={destructive ? '关闭删除确认' : '关闭结果窗口'} size={17}
       className={destructive ? 'qd-delete-dialog-close' : 'qr-outcome-close'} disabled={busy} onClick={onClose}/>}

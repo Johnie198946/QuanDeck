@@ -1,4 +1,5 @@
-import { useEffect, useId, useRef, useState } from "react";
+import { ModalDialog } from '../ui/ModalDialog';
+import { useId, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { workBranch } from "../../data/results";
 import { taskKey } from "../../data/collaboration";
@@ -48,8 +49,7 @@ export function DeliveryChangeDialog({
   onClose: () => void;
 }) {
   const { snap, api, toast } = useWorkdeck();
-  const dialog = useRef<HTMLDialogElement>(null),
-    heading = useId(),
+  const heading = useId(),
     pending = useRef(false);
   const [planId, setPlanId] = useState(initialPlanId ?? plans[0]?.id ?? "");
   const plan = plans.find((item) => item.id === planId);
@@ -87,14 +87,6 @@ export function DeliveryChangeDialog({
   const currentVersion =
     snap.collaboration?.goalPlans?.[plan?.id ?? `delivery:${scopeKey}`]?.at(-1)?.version ?? 0;
   const outdated = !!preview && preview.input.expectedVersion !== currentVersion;
-  useEffect(() => {
-    const previous = document.activeElement as HTMLElement | null;
-    dialog.current?.showModal();
-    return () => {
-      dialog.current?.close();
-      previous?.focus();
-    };
-  }, []);
   const invalidate = () => {
     setPreview(undefined);
     setError("");
@@ -207,15 +199,8 @@ export function DeliveryChangeDialog({
     }
   };
   return createPortal(
-    <dialog
-      ref={dialog}
-      className="qd-delivery-change-dialog"
-      aria-labelledby={heading}
-      onCancel={(event) => {
-        event.preventDefault();
-        if (!busy) onClose();
-      }}
-    >
+    <ModalDialog className="qd-delivery-change-dialog" aria-labelledby={heading}
+      onDismiss={onClose} busy={busy}>
       <header>
         <div>
           <span>
@@ -565,7 +550,7 @@ export function DeliveryChangeDialog({
           </button>
         )}
       </footer>
-    </dialog>,
+    </ModalDialog>,
     document.body,
   );
 }

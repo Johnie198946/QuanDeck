@@ -1,3 +1,4 @@
+import { ModalDialog } from '../ui/ModalDialog';
 import {useFormQuestion} from '../chat/useFormQuestion';
 import { useEffect, useId, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
@@ -14,18 +15,13 @@ import { Icon } from '../ui/Icon';
 type SavedInput = { id: string; text: string; at?: string; attachments?: OutputAttachment[] };
 const fileLabel = (file: OutputAttachment) => file.type.startsWith('image/') ? '图片' : file.name.split('.').at(-1)?.slice(0, 6).toUpperCase() || '文件';
 function SavedInputs({ inputs, projectId, onClose }: { inputs: SavedInput[]; projectId: string; onClose: () => void }) {
-  const dialog = useRef<HTMLDialogElement>(null), titleId = useId();
+  const titleId = useId();
   const [error, setError] = useState('');
-  useEffect(() => {
-    const previous = document.activeElement as HTMLElement | null;
-    const element = dialog.current;
-    element?.showModal();
-    return () => { element?.close(); previous?.focus(); };
-  }, []);
-  return createPortal(<dialog ref={dialog} className="qd-input-reader" aria-labelledby={titleId} onCancel={event => { event.preventDefault(); onClose(); }}>
+  return createPortal(<ModalDialog className="qd-input-reader" aria-labelledby={titleId}
+    onDismiss={onClose} dismissOnBackdrop>
     <header><div><span>任务资料</span><h2 id={titleId}>已保存的补充</h2></div><button data-qd-dismiss aria-label="关闭" type="button" className="qd-btn ghost" onClick={onClose}><Icon name="close" size={18}/></button></header>
     <div className="qd-input-reader-body">{error && <p role="alert">{error}</p>}{inputs.map((input, index) => <article key={input.id}><span className="qd-input-number">补充 {index + 1}</span>{input.text && <ReactMarkdown remarkPlugins={[remarkGfm]} skipHtml components={{ a: ({ href, children }) => <a href={href} target="_blank" rel="noreferrer">{children}</a>, img: ({ alt }) => <span>{alt || '图片'}</span> }}>{input.text}</ReactMarkdown>}{!!input.attachments?.length && <ul className="qd-input-files">{input.attachments.map(file => <li key={file.id}><span className="qd-input-file-kind">{fileLabel(file)}</span><button type="button" title={`下载 ${file.name}`} onClick={() => void downloadOutputFile(projectId, file).catch(cause => setError(cause instanceof Error ? cause.message : '无法读取附件'))}><span>{file.name}</span><small>{fileSize(file.size)} · 下载</small></button></li>)}</ul>}</article>)}</div>
-  </dialog>, document.body);
+  </ModalDialog>, document.body);
 }
 function readDraft(key: string) {
   try { return readTaskInputDraft(localStorage, key); } catch { return newTaskInputDraft(); }

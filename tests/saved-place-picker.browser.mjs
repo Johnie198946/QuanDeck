@@ -38,7 +38,11 @@ try {
   assert.equal(await reader.locator('.qcr-prose blockquote').textContent(),saved);
   await reader.getByText('整理与引用',{exact:true}).click();
   assert.equal(await reader.locator('.qmi-feature').count(),0);
+  await btn('返回上一页').click();
   await btn('成果笔记').click();
+  const growth=page.locator('.qgrowth');
+  await growth.waitFor();
+  if(!await growth.evaluate(node=>node.open))await growth.locator(':scope > summary').click();
   await page.locator('.qgrowth article summary').filter({hasText:'3 家住宿备选'}).first().press('Enter');
   await page.locator('.qgrowth .qcr-shortlist').waitFor();
   assert.equal(await page.locator('.qgrowth .qcr-shortlist li').count(),3);

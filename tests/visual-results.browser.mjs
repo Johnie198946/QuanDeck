@@ -1,4 +1,3 @@
-import { openProjectTools } from './fixtures/project-tools.mjs';
 // Exercise the actual conversation and results screens in an isolated browser profile.
 import assert from 'node:assert/strict';
 import { mkdir, writeFile, readFile } from 'node:fs/promises';
@@ -29,7 +28,7 @@ try {
   await runPage.goto(origin+'/?run=visual-proof');
   const flow = runPage.locator('.qd-runtime-transcript [data-visual-block="visit-route"]');
   await flow.getByRole('list').waitFor();
-  assert.equal(await flow.locator('ol > li').count(),3);
+  assert.equal(await flow.getByRole('list',{name:'流程顺序'}).getByRole('listitem').count(),3);
   await flow.screenshot({path:path.join(output,'ai-discussion-flow.png')});
   const actualScreenshot = await flow.screenshot();
   await runPage.close();
@@ -81,25 +80,20 @@ try {
 
   await page.route('https://visual-example.invalid/**', async route => { externalReads++; await route.fulfill({contentType:'image/png',body:actualScreenshot}); });
   await page.goto(origin);
-  const projects = page.getByRole('navigation',{name:'主导航'}).getByRole('button',{name:'帮你管',exact:true});
-  const tabs = page.getByRole('navigation',{name:'项目页签'});
-  await projects.click();
-  await openProjectTools(page);
-  await page.getByRole('button',{name:'新建项目',exact:true}).first().click();
-  await page.getByLabel('项目名称').fill('图文验收');
-  await page.getByLabel('项目目标').fill('比较市集入口并附参观顺序示意图');
-  await page.getByRole('button',{name:'理解需求',exact:true}).last().click();
-  await page.getByRole('button',{name:'校准任务',exact:true}).click();
-  await page.getByRole('button',{name:'添加任务',exact:true}).click();
-  await page.getByLabel('任务名称').fill('周末集市参观指南');
-  await page.getByLabel('验收标准').fill('图表和动线可读');
-  await page.getByRole('button',{name:'确认创建',exact:true}).click();
-  await tabs.getByRole('button',{name:'任务',exact:true}).click();
-  await page.getByRole('button',{name:'周末集市参观指南',exact:true}).click();
+  await page.getByRole('navigation',{name:'主导航'}).waitFor();
+  await page.evaluate(async () => {
+    const {localDataSource:api}=await import('/src/data/repository.ts');
+    const {projectId}=await api.createProject({name:'图文验收',goal:'比较市集入口并附参观顺序示意图'});
+    const created=await api.createTaskWithAttachments('周末集市参观指南',[],projectId);
+    if(!created.ok)throw Error(created.message);
+  });
+  await page.reload();
+  await page.getByRole('navigation',{name:'主导航'}).waitFor();
+  await page.evaluate(()=>window.dispatchEvent(new Event('quandeck:show-journal')));
   await page.getByRole('button',{name:'提交候选成果',exact:true}).first().click();
   await page.getByLabel('成果标题').fill('周末集市参观指南');
   const body = ['从东门进，有更多推车可借。',code('chart',chart),'![参观顺序](参观顺序.png)','![子目录的图](<deliverables/参观顺序.png>)','![已失效的图片](../outside.png)','![来源图片](https://visual-example.invalid/photo)',code('chart',{title:'缺少数据'})].join('\n\n');
-  await page.getByLabel('周末集市参观指南交付正文').fill(body);
+  await page.getByLabel('结果内容').fill(body);
   await page.locator('dialog input[type=file]').setInputFiles({name:'参观顺序.png',mimeType:'image/png',buffer:actualScreenshot});
   await page.getByRole('button',{name:'提交待验收',exact:true}).click();
   await page.getByRole('dialog').waitFor({state:'hidden'});
@@ -114,9 +108,8 @@ try {
     localStorage.setItem(key, JSON.stringify(library));
   });
   await page.reload();
-  await projects.click();
-  await openProjectTools(page);
-  await tabs.getByRole('button',{name:'成果',exact:true}).click();
+  await page.getByRole('navigation',{name:'主导航'}).waitFor();
+  await page.evaluate(()=>window.dispatchEvent(new Event('quandeck:show-results')));
   await page.locator('.qd-map-task-directory > summary').click();
   await page.locator('.qd-map-task-directory').getByRole('button',{name:'周末集市参观指南',exact:true}).click();
   const doc = page.locator('.qd-delivery-document');

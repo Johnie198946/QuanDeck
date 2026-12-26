@@ -1,3 +1,4 @@
+import { ModalDialog } from '../ui/ModalDialog';
 import { Icon } from '../ui/Icon';
 import { memo, useEffect, useId, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
@@ -50,19 +51,13 @@ function FlowViewport(props: Props) {
 }
 
 function ExpandedFlow(props: Props & { onClose: () => void }) {
-  const dialog = useRef<HTMLDialogElement>(null);
-  useEffect(() => {
-    const previous = document.activeElement;
-    const element = dialog.current;
-    element?.showModal();
-    return () => { element?.close(); if (previous instanceof HTMLElement && previous.isConnected) previous.focus(); };
-  }, []);
-  return createPortal(<dialog className="qd-flow-dialog" ref={dialog} aria-label={`${props.title} · 放大流程图`} onCancel={event => { event.preventDefault(); event.stopPropagation(); props.onClose(); }}>
+  return createPortal(<ModalDialog className="qd-flow-dialog" aria-label={`${props.title} · 放大流程图`}
+    onDismiss={props.onClose} dismissOnBackdrop>
     <header><h2>{props.title}</h2><button data-qd-dismiss aria-label="关闭" autoFocus type="button" className="qd-btn ghost small" onClick={props.onClose}><Icon name="close" size={18}/></button></header>
     <FlowViewport {...props} />
     {props.graph.layout.edges.some(edge => edge.returnEdge) && <p className="qd-flow-legend">虚线箭头表示返回步骤。</p>}
     <FlowText {...props} />
-  </dialog>, document.body);
+  </ModalDialog>, document.body);
 }
 
 /** Use the compact route only when it expresses every node and edge of the source. */

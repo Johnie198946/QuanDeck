@@ -17,7 +17,7 @@ function ReferenceFile({file,onRemove}: {file: File; onRemove: () => void}) {
   return <div className="qp-uploaded-file">
     {thumbnail ? <img src={thumbnail} alt=""/> : <Icon name="folder" size={18}/>}
     <span>{file.name}<small>{fileSize(file.size)}</small></span>
-    <button type="button" className="qp-icon" aria-label={'移除 '+file.name} onClick={onRemove}><Icon name="close" size={13}/></button>
+    <button type="button" className="qp-remove-file" aria-label={'移除 '+file.name} onClick={onRemove}><Icon name="close" size={13}/></button>
   </div>;
 }
 
@@ -38,6 +38,7 @@ interface Props {
 
 export function ProjectFiles({value,update,onError,disabled}:Props){
   const fileInput = useRef<HTMLInputElement>(null);
+  const addButton = useRef<HTMLButtonElement>(null);
   const addFiles = (files: File[]) => {
     if (disabled || !files.length) return;
     const all = [...value.files,...files];
@@ -51,11 +52,14 @@ export function ProjectFiles({value,update,onError,disabled}:Props){
   return <div className="qp-create-files">
       <strong>附件 / 参考资料</strong>
       <div className="qp-create-file-list" onDragOver={event=>event.preventDefault()} onDrop={event=>{event.preventDefault();addFiles(Array.from(event.dataTransfer.files));}}>
-        <button type="button" className="qp-upload-button" aria-label="添加参考资料" onClick={()=>fileInput.current?.click()}>
+        <button type="button" ref={addButton} className="qp-upload-button" aria-label="添加参考资料" onClick={()=>fileInput.current?.click()}>
           <Icon name="inbox" size={20}/><span>点击上传或拖入文件<small>每件最多 25 MB</small></span>
         </button>
         <input ref={fileInput} aria-label="附件 / 参考文件" hidden multiple type="file" onChange={event=>{addFiles(Array.from(event.target.files ?? []));event.target.value='';}}/>
-        {value.files.map((file,index)=><ReferenceFile key={index} file={file} onRemove={()=>update('files',value.files.filter((_,i)=>i!==index))}/>)}
+        {value.files.map((file,index)=><ReferenceFile key={index} file={file} onRemove={()=>{
+          update('files',value.files.filter((_,i)=>i!==index));
+          addButton.current?.focus({preventScroll:true});
+        }}/>)}
       </div>
     </div>;
 }
@@ -79,8 +83,8 @@ export function ProjectIntakeFields({value,update,onError,nameLabel='项目名�
 }
 
 export function ProjectConflictActions({onUse,onNew,disabled}: {onUse:()=>void;onNew:()=>void;disabled:boolean}) {
-  return <div className="qp-actions qp-creation-conflict">
-    <button type="button" className="qp-btn" disabled={disabled} onClick={onUse}>使用已创建的项目</button>
-    <button type="button" className="qp-btn" disabled={disabled} onClick={onNew}>保留填写，另建新草稿</button>
+  return <div className="qp-creation-conflict">
+    <button type="button" className="qd-btn" disabled={disabled} onClick={onUse}>使用已创建的项目</button>
+    <button type="button" className="qd-btn" disabled={disabled} onClick={onNew}>保留填写，另建新草稿</button>
   </div>;
 }

@@ -1,5 +1,6 @@
+import { ModalDialog } from '../ui/ModalDialog';
 import { effectsReduced } from '../ui/useReducedEffects';
-import {useEffect, useRef, useState, type RefObject} from 'react';
+import {useRef, useState, type RefObject} from 'react';
 import {connectIdea, emptyIdeaFlow, ideaInputs, type IdeaConnection, type IdeaInput, type IdeaPorts as PortSelection, type NoteIdeaFlow} from '../../data/noteIdeaFlow';
 import {mutateKnowledge} from '../../data/knowledgeStore';
 import {newIdeaCard, noteIdeaCards} from '../../../ui/workbench/NoteBlocks';
@@ -15,7 +16,6 @@ export function useNoteIdeaFlow({noteId, body, flow, host, saveDraft, replaceBod
   const [keyboardSource,setKeyboardSource]=useState<string>();
   const [error,setError]=useState('');
   const [busy,setBusy]=useState(false);
-  const ref=useRef<HTMLDialogElement>(null);
   const latestBody=useRef(body);
   latestBody.current=body;
   const cards=noteIdeaCards(body);
@@ -23,12 +23,6 @@ export function useNoteIdeaFlow({noteId, body, flow, host, saveDraft, replaceBod
   const current=flow ?? emptyIdeaFlow();
   const connections=current.connections.filter(edge=>ids.has(edge.from) && ids.has(edge.to));
 
-  useEffect(()=>{
-    if(!dialog || !ref.current || ref.current.open)return;
-    const previous=document.activeElement;
-    ref.current.showModal();
-    return ()=>{if(previous instanceof HTMLElement && previous.isConnected)previous.focus();};
-  },[!!dialog]);
 
   async function save(update:(draft:NoteIdeaFlow, storedBody:string)=>void) {
     if(!await saveDraft()) throw Error('笔记已关闭。');
@@ -156,8 +150,8 @@ export function useNoteIdeaFlow({noteId, body, flow, host, saveDraft, replaceBod
     </>;
   }
 
-  const panel=<>{error && <p role="alert">{error}</p>}{dialog && <dialog ref={ref} className="qn-idea-dialog" aria-label="编辑结论"
-    onCancel={event=>{event.preventDefault();if(!busy)setDialog(undefined);}}>
+  const panel=<>{!dialog && error && <p role="alert">{error}</p>}{dialog && <ModalDialog className="qn-idea-dialog" aria-label="编辑结论"
+    busy={busy} initialFocus="textarea" onDismiss={()=>setDialog(undefined)}>
     <form onSubmit={event=>{
       event.preventDefault();
       void perform(async()=>{
@@ -174,11 +168,11 @@ export function useNoteIdeaFlow({noteId, body, flow, host, saveDraft, replaceBod
         });
       });
     }}>
-      <label>结论<textarea autoFocus required maxLength={2000} rows={5} value={dialog.text} onChange={event=>setDialog({...dialog,text:event.target.value})}/></label>
+      <label>结论<textarea required maxLength={2000} rows={5} value={dialog.text} onChange={event=>setDialog({...dialog,text:event.target.value})}/></label>
       {error && <p role="alert">{error}</p>}
-      <div className="qn-idea-actions"><button type="button" disabled={busy} onClick={()=>setDialog(undefined)}>取消</button>
-        <button type="submit" disabled={busy}>保存结论</button></div>
+      <footer><button className="qd-btn ghost" type="button" disabled={busy} onClick={()=>setDialog(undefined)}>取消</button>
+        <button className="qd-btn primary" type="submit" disabled={busy || !dialog.text.trim()}>保存结论</button></footer>
     </form>
-  </dialog>}</>;
+  </ModalDialog>}</>;
   return {connections, panel, renderCard, renderSidebar, inputs:(id:string):IdeaInput[]=>ideaInputs(current,id,ids)};
 }

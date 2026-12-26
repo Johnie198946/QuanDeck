@@ -24,9 +24,8 @@
   }
 
   html[data-workbench="desktop"] .qd-product-shell > .qd-product-main,
-  html[data-workbench="desktop"] .qd-projects-shell:has(.qp-hub, .qi-inbox, .qp-create) > .qd-product-main,
   html[data-workbench="desktop"] .qd-product-shell.qd-notes-shell .qd-knowledge-page:has(> .qr-library-page),
-  html[data-workbench="desktop"] .qd-product-shell :is(.qr-library-page, .qi-inbox, .qp-hub[data-project-view],
+  html[data-workbench="desktop"] .qd-product-shell :is(.qr-library-page,
     .qi-workflow-page:has(> .qi-flow-directory), .qd-product-home, .qpa-workspace,
     .qpa-conversation-column, .qpc-chat) {
     background: transparent;
@@ -38,9 +37,7 @@
     backdrop-filter: var(--glass-blur);
   }
 
-  html[data-workbench="desktop"] .qd-product-shell .qh-panel,
-  html[data-workbench="desktop"] .qd-product-shell :is(.qr-pd-facts, .qr-pd-attention,
-    .qp-panel, .qp-project-head) {
+  html[data-workbench="desktop"] .qd-product-shell .qh-panel {
     background: var(--glass-card);
     border: 1px solid var(--glass-edge);
     box-shadow: var(--glass-shadow);
@@ -175,25 +172,8 @@ html[data-workbench="desktop"] .qbr-summary .qbr-dot[data-tone="done"] { backgro
 html[data-workbench="desktop"] .qbr-summary .qbr-dot[data-tone="warning"] { background: var(--qr-warning); }
 html[data-workbench="desktop"] .qbr-summary .qbr-dot[data-tone="interrupted"] { background: var(--qr-danger); }
 html[data-workbench="desktop"] .qbr-summary .qbr-delete { background: var(--qr-hover); color: var(--qr-danger); }
-html[data-workbench="desktop"] .qd-settings-dialog {
-  --qd-canvas: var(--qr-canvas);
-  --qd-inset: var(--qr-hover);
-  --qd-hover: var(--qr-hover);
-  --qd-line: var(--qr-line);
-  --qd-line-soft: var(--qr-line);
-  --qd-text: var(--qr-ink);
-  --qd-muted: var(--qr-muted);
-  --qd-ink: var(--qr-ink);
-  --qd-brand: var(--qr-accent);
-  --qd-brand-hover: var(--qr-ink);
-  --qd-brand-soft: var(--qr-selected);
-  --qd-focus: var(--qr-accent);
-  --qd-error: var(--qr-danger);
-}
-html[data-workbench="desktop"] .qd-settings-dialog::backdrop { background: rgb(32 37 35 / 46%); }
 html[data-workbench="desktop"] .qd-settings-form-actions .qd-btn.primary,
-html[data-workbench="desktop"] .qd-notes-shell .qr-new-note,
-html[data-workbench="desktop"] .qh-panel-projects .qhp-controls .qhb-new {
+html[data-workbench="desktop"] .qd-notes-shell .qr-new-note {
   min-height: 34px;
   border-radius: 999px;
 }

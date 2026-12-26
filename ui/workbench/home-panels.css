@@ -73,6 +73,5 @@ html[data-workbench="desktop"] .qd-product-shell.qd-home-shell .qd-product-home,
   color: var(--qr-muted);
   background: var(--qr-surface);
 }
-.qh-panel-heading .qh-panel-toggle { margin-inline-start: auto; }
 .qh-panel-toggle:hover { color: var(--qr-ink); background: var(--qr-hover); }
 .qh-panel-toggle:focus-visible { outline: 2px solid var(--qr-accent); outline-offset: -2px; }

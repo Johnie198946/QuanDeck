@@ -1,3 +1,4 @@
+import { ModalDialog } from '../ui/ModalDialog';
 import { localValues } from '../../integration/protectedStorage';
 import {factStamp,reportChanges} from '../../data/reportChanges';
 import {ProjectReview} from '../../../ui/workbench/ProjectReview';
@@ -88,9 +89,7 @@ export function WorkReports({ today, chatDraft, initialDate, initialPeriod, proj
   const tabs = useRef<HTMLDivElement>(null);
   const sourceButton = useRef<HTMLButtonElement | null>(null);
   const closeSource = useRef<HTMLButtonElement | null>(null);
-  const dialog = useRef<HTMLDialogElement>(null);
   const sourceHeading = useRef<HTMLHeadingElement | null>(null);
-  const sourceOpen = !!evidence;
   const archive = useActivityReview();
   const zone = Intl.DateTimeFormat().resolvedOptions().timeZone;
   const { start, end } = reportRange(date, period);
@@ -103,12 +102,6 @@ export function WorkReports({ today, chatDraft, initialDate, initialPeriod, proj
   const key = period + ':' + start;
   useEffect(() => { tabs.current?.querySelector<HTMLButtonElement>('[aria-selected=true]')?.focus({ preventScroll: true }); }, []);
   useEffect(() => {
-    if (sourceOpen) {
-      dialog.current?.showModal();
-      closeSource.current?.focus({preventScroll: true});
-    }
-  }, [sourceOpen]);
-  useEffect(() => {
     if (!evidence) return;
     const visible = new Map([...facts, ...(weeklyFacts ?? [])].map(row => [row.id, row]));
     if (evidence.rows.some(row => visible.get(row.id)?.detail !== row.detail)) dismissSource();
@@ -118,9 +111,7 @@ export function WorkReports({ today, chatDraft, initialDate, initialPeriod, proj
   const sourceDate = (row: ReportFact) => period === 'day' && row.at
     ? new Date(row.at).toLocaleTimeString('zh-CN', {hour: '2-digit', minute:'2-digit'}) : row.date;
   function dismissSource() {
-    dialog.current?.close();
     showEvidence(undefined);
-    requestAnimationFrame(() => sourceButton.current?.focus({ preventScroll: true }));
   }
   function changePeriod(next: ReportPeriod) {
     selectPeriod(next);
@@ -136,16 +127,13 @@ export function WorkReports({ today, chatDraft, initialDate, initialPeriod, proj
     else if (row.note) (row.kind === 'idea' ? onIdea : onNote)(row.note);
   }
   const usage = period !== 'month' ? [] : Object.entries(archive?.usage ?? {}).filter(([day]) => day >= start && day <= through);
-  return <section className="qr-report" data-period={period} aria-label="工作汇报" onKeyDown={event => {
-    if (event.key === 'Escape' && evidence) {
-      event.preventDefault();
-      event.stopPropagation();
-      if (evidence.claim && selected && evidence.rows.length > 1) {
-        showEvidence({...evidence, selected: undefined});
-        requestAnimationFrame(() => sourceHeading.current?.focus());
-      } else dismissSource();
-    }
-  }}>
+  function backFromSource() {
+    if (evidence?.claim && selected && evidence.rows.length > 1) {
+      showEvidence({...evidence, selected:undefined});
+      requestAnimationFrame(()=>sourceHeading.current?.focus());
+    } else dismissSource();
+  }
+  return <section className="qr-report" data-period={period} aria-label="工作汇报">
     <div className="qr-report-layout" data-evidence={!!evidence}>
       <main className="qr-report-reading">
         <header className="qr-report-top qd-centered-header"><button type="button" className="qr-report-back qd-header-start" aria-label="返回首页" onClick={onBack}><Icon name="chevron-left" size={18}/></button>
@@ -181,17 +169,14 @@ export function WorkReports({ today, chatDraft, initialDate, initialPeriod, proj
             }}/>
         </div>
       </main>
-      {evidence && <dialog ref={dialog} aria-label="证据详情" className="qr-report-drawer"
-        onCancel={event => {event.preventDefault(); dismissSource();}}
-        onClick={event => {if (event.target === event.currentTarget) dismissSource();}}>
+      {evidence && <ModalDialog aria-label="证据详情" className="qr-report-drawer"
+        onDismiss={backFromSource} returnFocus={sourceButton} initialFocus=".qr-report-back"
+        dismissOnBackdrop onBackdropDismiss={dismissSource}>
         <aside className="qr-report-source" aria-label="证据详情">
         <header><button data-qd-dismiss className="qr-report-back" ref={closeSource} type="button" aria-label="关闭证据" onClick={dismissSource}><Icon name="close" size={18}/></button><span>{evidence.claim ? '相关记录' : '证据详情'}</span></header>
         <div className="qr-report-source-content">
           {selected ? <>
-            {evidence.rows.length > 1 && <button className="qr-report-evidence-back" type="button" onClick={() => {
-              showEvidence({ ...evidence, selected: undefined });
-              requestAnimationFrame(() => sourceHeading.current?.focus());
-            }}><Icon name="chevron-left" size={15}/>返回记录列表</button>}
+            {evidence.rows.length > 1 && <button className="qr-report-evidence-back" type="button" onClick={backFromSource}><Icon name="chevron-left" size={15}/>返回记录列表</button>}
             <h2 ref={sourceHeading} tabIndex={-1}>{evidence.claim?.title || selected.title}</h2>
             {evidence.claim && <ClaimDetail claim={evidence.claim} related={evidence.related}/>}
             {evidence.claim && selected.title !== evidence.claim.title && <h3>{selected.title}</h3>}
@@ -221,7 +206,7 @@ export function WorkReports({ today, chatDraft, initialDate, initialPeriod, proj
           </>}
         </div>
         </aside>
-      </dialog>}
+      </ModalDialog>}
     </div>
   </section>;
 }

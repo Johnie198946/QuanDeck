@@ -15,9 +15,6 @@
 .qd-question-materials summary { cursor: pointer; color: var(--qd-muted, #5d6a7e); }
 .qd-question-materials label { display: grid; gap: 4px; margin-block: 7px; }
 .qd-question-materials textarea, .qd-question-materials select { width:100%; min-width:0; padding:4px 6px; font: inherit; }
-.qd-followup { width:min(400px,92vw); max-height:80vh; overflow:auto; padding:18px; }
-.qd-followup form { display:grid; gap:10px; }
-.qd-followup footer { display:flex; justify-content:flex-end; gap:12px; }
 .qd-passage-form:has(.qd-question-materials[open]) { max-height:75vh; overflow:auto; }
 .qd-question-materials .qd-context-toggle { display:flex; gap:6px; align-items:center; }
 .qd-context-preview { margin:4px 0; padding:6px 9px; border-left:2px solid #a5bce8; color:var(--qd-muted); }

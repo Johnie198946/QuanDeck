@@ -1,3 +1,4 @@
+import { ModalDialog } from '../ui/ModalDialog';
 import { createPortal } from 'react-dom';
 import { ConfirmDialog } from '../ui/ConfirmDialog';
 import {WorkflowStartOptions} from '../../../ui/workbench/WorkflowStartOptions';
@@ -27,7 +28,6 @@ export function MethodLibraryDialog({action,current,library,write,createTravel,c
   const templateLinks = removing ? referencingTasks(library, 'template', removing) : [];
   const unlinkMessage = (count:number) => count ? '同时解除 '+count+' 项任务的工作流关联。' : '';
   useEffect(()=>{
-    dialog.current?.showModal();
     if(initialTemplateId && action==='templates') {
       const item=Array.from(dialog.current?.querySelectorAll<HTMLElement>('[data-template]')??[]).find(el=>el.dataset.template===initialTemplateId);
       item?.focus();item?.scrollIntoView({block:'nearest'});
@@ -71,7 +71,8 @@ export function MethodLibraryDialog({action,current,library,write,createTravel,c
     confirmLabel="删除" busy={pending} error={error} confirmDisabled={!entry} onClose={close}
     onConfirm={()=>{if(entry)void apply(lib=>deleteMethodBoard(lib,entry.id,boardLinks),true);}}/>;
   const removingTemplate=templates.find(template=>template.id===removing);
-  return <dialog className="qd-method-dialog" ref={dialog} aria-label={headings[action]} onCancel={e=>{e.preventDefault();if(!pending)close();}}>
+  return <ModalDialog className="qd-method-dialog" aria-label={headings[action]}
+           onDismiss={close} dialogRef={dialog} busy={pending}>
     <header><h3>{headings[action]}</h3><button data-qd-dismiss type="button" aria-label="关闭窗口" disabled={pending} onClick={close}><Icon name="close" size={17}/></button></header>
     {action==='templates'? <div className="qd-method-shelf">
       {templates.map(template=><article key={template.id} data-template={template.id} data-target={initialTemplateId===template.id} tabIndex={-1}>
@@ -98,5 +99,5 @@ export function MethodLibraryDialog({action,current,library,write,createTravel,c
       confirmLabel="删除" busy={pending} error={error} onClose={()=>{setRemoving('');setError('');}}
       onConfirm={()=>void apply(lib=>deleteMethodTemplate(lib,removingTemplate.id,templateLinks),true,false)}/>,document.body)}
     {!removingTemplate&&error&&<p role="alert" className="qd-logic-error">{error}</p>}
-  </dialog>;
+  </ModalDialog>;
 }

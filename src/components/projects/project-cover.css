@@ -1,0 +1,6 @@
+.qm-project-cover { width:47px; height:50px; border-radius:7px; position:relative; isolation:isolate; overflow:hidden; flex:none; background:linear-gradient(155deg,color-mix(in srgb,var(--cover) 64%,white),color-mix(in srgb,var(--cover) 85%,white) 51%,var(--cover)); }
+.qm-project-cover::before,.qm-project-cover::after,.qm-project-cover i,.qm-project-cover b { content:""; position:absolute; inset:0; }
+.qm-project-cover::before { background:color-mix(in srgb,var(--cover) 22%,white); clip-path:polygon(0 68%,25% 47%,34% 52%,59% 24%,71% 46%,82% 35%,100% 63%,100% 100%,0 100%); }
+.qm-project-cover::after { background:linear-gradient(160deg,var(--cover),color-mix(in srgb,var(--cover) 53%,#102541)); clip-path:polygon(0 65%,30% 76%,49% 68%,71% 76%,100% 51%,100% 100%,0 100%); }
+.qm-project-cover i { background:color-mix(in srgb,var(--cover) 66%,white); clip-path:polygon(0 70%,24% 51%,16% 68%,35% 57%,57% 31%,49% 54%,59% 47%,70% 65%,83% 41%,100% 66%,100% 100%,0 100%); }
+.qm-project-cover b { background:linear-gradient(118deg,transparent,color-mix(in srgb,var(--cover) 85%,#132339)); clip-path:polygon(0 87%,18% 72%,36% 67%,53% 73%,77% 58%,100% 70%,100% 100%,0 100%); }

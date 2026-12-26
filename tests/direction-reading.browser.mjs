@@ -98,6 +98,20 @@ try {
   await goto('?fault=attachment');
   await page.getByRole('button', { name: '附件 1', exact: true }).click();
   const attachment = page.getByRole('dialog', { name: '任务附件', exact: true });
+  const remove = attachment.getByRole('button',{name:'移除任务附件 验收说明.pdf'});
+  await remove.click();
+  const confirmation = page.getByRole('dialog',{name:'移除附件？'});
+  await confirmation.waitFor();
+  check('the filename and decision follow the heading',await confirmation.evaluate(node=>{
+    const heading=node.querySelector('h2').getBoundingClientRect();
+    const file=node.querySelector('.qd-delete-subject').getBoundingClientRect();
+    const footer=node.querySelector('footer').getBoundingClientRect();
+    return file.top>=heading.bottom && footer.top>=file.bottom && node.scrollWidth<=node.clientWidth+1;
+  }));
+  check('cancel is the safe default for removing a file',await confirmation.getByRole('button',{name:'取消'}).evaluate(b=>b===document.activeElement));
+  await page.keyboard.press('Escape');
+  await confirmation.waitFor({state:'detached'});
+  check('Escape only dismisses the confirmation',await attachment.isVisible() && await remove.evaluate(b=>b===document.activeElement));
   await attachment.getByTitle('下载 验收说明.pdf').click();
   await attachment.getByRole('button', { name: '重试下载 验收说明.pdf' }).waitFor();
   check('missing attachment download offers retry', await attachment.getByRole('alert').isVisible());
@@ -147,6 +161,9 @@ try {
   await goto('?reply=1');
   await page.setViewportSize({ width:320,height:680 });
   const reply = page.getByRole('textbox',{name:'继续讨论方案',exact:true});
+  // ResizeObserver switches the sidebar into its narrow layout after the viewport changes.
+  await page.waitForFunction(()=>document.querySelector('.qd-ws')?.dataset.discussionNarrow==='true');
+  await page.waitForFunction(node=>node.isConnected && node.getBoundingClientRect().bottom<=innerHeight,await reply.elementHandle());
   check('narrow reader shows reply above the fold', await reply.evaluate(el=>el.getBoundingClientRect().bottom <= innerHeight));
   await reply.fill('希望先读到建议，再回复意见');
   await page.reload();
@@ -192,8 +209,10 @@ try {
   await goto('?sectionThread&planRequest');
   const pendingQuestion = page.locator('.qd-direction-conversation').getByRole('region', {name:'Agent 提问'});
   check('live source question replaces free text for its same discussion', await scopedEditor.isDisabled() && await pendingQuestion.isVisible());
-  await pendingQuestion.getByLabel('西门').check();
-  await pendingQuestion.getByRole('button', {name:'发送回答'}).click();
+  const request = page.getByRole('dialog').filter({has:page.getByLabel('西门')});
+  await request.waitFor();
+  await request.getByLabel('西门').check();
+  await request.getByRole('button', {name:'发送回答'}).click();
   await page.waitForFunction(()=>window.planRequestReceipt);
   const result = await page.evaluate(()=>window.planRequestReceipt);
   assert.equal(result.sessionId, 'reading-section-session');

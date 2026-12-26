@@ -7,7 +7,6 @@ import "./inspiration-stage.css";
 import { useEffect, useId, useRef, useState, type CSSProperties, type PointerEvent, type ReactNode } from "react";
 import {
   NODE_HEIGHT,
-  NODE_CAPABILITY_LABELS,
   NODE_WIDTH,
   ONSEN_LABELS,
   type CanvasPoint,
@@ -16,9 +15,8 @@ import {
 } from "../../data/inspirationCanvas";
 import { datasetCardFields } from "../../data/canvasDataset";
 import { capabilityIcons } from "./CanvasNodeGroup";
-import { CanvasCardSearch, InlineCardTitle } from "./CanvasCardControls";
+import { CanvasCardSearch } from "./CanvasCardControls";
 import { ConfirmDialog } from "../ui/ConfirmDialog";
-import { CanvasResultPreview, resultGlance } from "./CanvasResultContent";
 import { methodToolLabels } from "../../data/canvasMethod";
 import type { KnowledgeNote } from "../../data/knowledgeNotes";
 import { CanvasRegionSelector } from "./CanvasRegionSelector";
@@ -117,13 +115,12 @@ export function InspirationStage({
   insert: () => void;
   openTemplates: () => void;
 }) {
-  const reviewNodes = document.documentElement.dataset.workbench === 'desktop';
-  const frames = useMemo(()=>reviewNodes ? workflowFrames(board.nodes) : undefined,[board.nodes,reviewNodes]);
+  const frames = useMemo(()=>workflowFrames(board.nodes),[board.nodes]);
   const linked = useMemo(()=>{
     const incoming=new Set<string>(),outgoing=new Set<string>();
-    if(reviewNodes)for(const link of board.links){incoming.add(link.to);outgoing.add(link.from);}
+    for(const link of board.links){incoming.add(link.to);outgoing.add(link.from);}
     return {incoming,outgoing};
-  },[board.links,reviewNodes]);
+  },[board.links]);
   const nodeWidth = (node:InspirationNode)=>frames?.get(node.noteId)?.width ?? baseNodeWidth(node);
   const nodeHeight = (node:InspirationNode)=>frames?.get(node.noteId)?.height ?? baseNodeHeight(node);
   const frame = useRef<HTMLDivElement>(null);
@@ -185,13 +182,13 @@ export function InspirationStage({
   const marker = useId().replace(/:/g, "");
   const owner = nodeEditor && selection?.kind === "note" ? board.nodes.find(n => n.noteId === selection.id) : undefined;
   const expandedHeight = (node: InspirationNode) => owner?.noteId === node.noteId ? Math.min(nodeHeight(node), 94) : nodeHeight(node);
-  const portY = (node: InspirationNode) => node.y + (reviewNodes ? workflowPortOffset(expandedHeight(node)) : compact(node) ? 40 : expandedHeight(node) - 19);
-  const output = (node: InspirationNode) => ({ x: node.x + nodeWidth(node) + (reviewNodes ? 0 : 1), y: portY(node) });
-  const input = (node: InspirationNode) => ({ x: node.x - (reviewNodes ? 0 : 1), y: portY(node) });
+  const portY = (node: InspirationNode) => node.y + (workflowPortOffset(expandedHeight(node)));
+  const output = (node: InspirationNode) => ({ x: node.x + nodeWidth(node) + (0), y: portY(node) });
+  const input = (node: InspirationNode) => ({ x: node.x - (0), y: portY(node) });
   const wireRoute = (from:InspirationNode,to:InspirationNode)=>wirePath(output(from),input(to),
-    reviewNodes ? Math.max(from.y+expandedHeight(from),to.y+expandedHeight(to))+36 : undefined);
+    Math.max(from.y+expandedHeight(from),to.y+expandedHeight(to))+36);
 
-  const reviewMethod=!!owner?.methodCall && document.documentElement.dataset.workbench === 'desktop';
+  const reviewMethod=!!owner?.methodCall;
   const editWidth=reviewMethod
     ? Math.max(160,Math.min(470,viewport.width-(viewport.width<400 ? 16 : 80)))
     : Math.max(195, Math.min(390, viewport.width - 72));
@@ -426,7 +423,6 @@ export function InspirationStage({
                       <path
                         className={"qd-logic-wire " + (active ? "active" : "")}
                         d={d}
-                        markerEnd={reviewNodes ? undefined : "url(#" + marker + (active ? "active" : "idle") + ")"}
                       />
                       <path className="qd-logic-wire-hit" d={d} />
                     </g>
@@ -470,20 +466,19 @@ export function InspirationStage({
                 const active = selection?.kind === "note" && selection.id === id;
                 const config = node.configuration;
                 const fields = cardFields(node,notes);
-                const role = node.dataset ? "数据集" : node.methodCall ? "执行方法" : node.resultCard ? "结果卡" : config ? NODE_CAPABILITY_LABELS[config.capability] : node.idea?.method?.component || note?.typeLabel || "灵感";
                 return (
                   <div
                     key={id}
                     data-compact={compact(node)}
-                    data-workflow-node={reviewNodes ? workflowKind(node) : undefined}
-                    data-workflow-in={reviewNodes && linked.incoming.has(id)}
-                    data-workflow-out={reviewNodes && linked.outgoing.has(id)}
+                    data-workflow-node={workflowKind(node)}
+                    data-workflow-in={linked.incoming.has(id)}
+                    data-workflow-out={linked.outgoing.has(id)}
                     data-editing={owner?.noteId === id}
                     data-capability={node.resultCard ? "result" : node.dataset ? "dataset" : node.methodCall ? "method" : config?.capability || "custom"}
                     className="qd-logic-node"
                     data-selected={active}
                     data-source={wireFrom === id}
-                    style={{ left: node.x, top: node.y, width: nodeWidth(node), height: expandedHeight(node), ...(reviewNodes && {"--qw-port-offset":workflowPortOffset(expandedHeight(node))+"px"}) } as CSSProperties}
+                    style={{ left: node.x, top: node.y, width: nodeWidth(node), height: expandedHeight(node), ...({"--qw-port-offset":workflowPortOffset(expandedHeight(node))+"px"}) } as CSSProperties}
                   >
                     <button
                       type="button"
@@ -526,32 +521,13 @@ export function InspirationStage({
                       }}
                     >
                         <Icon name={node.resultCard ? "inbox" : node.dataset ? "table" : node.methodCall ? "flask" : config ? capabilityIcons[config.capability] : node.idea?.origin === "reference" ? "link" : "bulb"} size={14}/>
-                        {reviewNodes ? <span title={title}>{title}</span> : <><span>{role}</span><Icon name="grip" size={13}/></>}
+                        <span title={title}>{title}</span>
                     </button>
-                    {reviewNodes ? <>
+                    <>
                       <WorkflowNodeActions title={title} rename={(original,next)=>renameCard(id,original,next)} settings={!!(node.methodCall || node.configuration)}
                         open={()=>select({kind:'note',id})} remove={()=>{setRemoveError('');setDeleteId(id);}}/>
                       <WorkflowNodeFace node={node} views={notes} fields={fields} running={running} open={()=>select({kind:'note',id})}/>
-                    </> : <>
-                    <button type="button" data-card-action className="qd-card-delete" title={'删除「'+title+'」'} aria-label={'删除「'+title+'」'}
-                      onClick={()=>{setRemoveError('');setDeleteId(id);}}><Icon name="trash" size={13}/></button>
-                    <InlineCardTitle title={title} rename={(original,next)=>renameCard(id,original,next)}/>
-                      <span className="qd-flow-node-body">
-                        {node.resultCard ? <CanvasResultPreview card={node.resultCard} running={running}/> : fields.length > 0 ? fields.map(([label, value]) => (
-                          <span key={label} className="qd-flow-field" title={value}>
-                            <small>{label}</small><span>{value}</span>
-                          </span>
-                        )) : <span className="qd-flow-node-text">{node.idea?.detail || config?.requirements || note?.note?.title || "点击配置节点"}</span>}
-                      </span>
-                      {scale < .72 && !compact(node) && <span className="qd-flow-node-glance">{
-                        node.resultCard ? resultGlance(node.resultCard,running) : node.dataset || node.methodCall
-                          ? fields.map(([label,value]) => label+"："+value).join(" · ")
-                          : config?.capability === "hotel"
-                          ? [config.location, config.onsen && ONSEN_LABELS[config.onsen]].filter(Boolean).join(" · ") || "住宿条件待定"
-                          : config?.output || node.idea?.method?.output || node.idea?.detail
-                      }</span>}
-                      <span className="qd-flow-node-ports"><span>输入</span><span>输出</span></span>
-</>}
+                    </>
                     </div>
                     <button
                       type="button"

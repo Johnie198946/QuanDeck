@@ -1,4 +1,5 @@
 import { useId, useLayoutEffect, useRef, useState, type KeyboardEvent } from 'react';
+import { ModalDialog } from '../../src/components/ui/ModalDialog';
 import { createPortal } from 'react-dom';
 import { useSurfaceChange } from '../../src/components/ui/surfaceMotion';
 import { Icon } from '../../src/components/ui/Icon';
@@ -21,7 +22,6 @@ export function ReviewDatePicker({ anchor, value, min, title, time, timeRequired
   today?: string; onClear?: () => void | Promise<void>;
   onClose: () => void; onApply: (date: string, time?:string) => void | Promise<void>;
 }) {
-  const dlg = useRef<HTMLDialogElement>(null);
   const [draft,setDraft] = useState(value);
   const [clock,setClock]=useState(time);
   const [editClock,setEditClock]=useState(false);
@@ -34,16 +34,11 @@ export function ReviewDatePicker({ anchor, value, min, title, time, timeRequired
   const titleId = useId();
   const selectedLabel = new Date(draft+'T12:00:00Z').toLocaleDateString('zh-CN',{timeZone:'UTC',year:'numeric',month:'long',day:'numeric'});
   useLayoutEffect(() => {
-    const node = dlg.current!;
     const media = window.matchMedia('(max-width: 600px)');
     const resize = () => setCompact(media.matches);
-    node.showModal();
     media.addEventListener('change',resize);
-    node.querySelector<HTMLButtonElement>('[data-cursor=true]')?.focus({preventScroll:true});
-    return () => {
-      media.removeEventListener('change',resize); node.close(); anchor.focus({preventScroll:true});
-    };
-  }, [anchor]);
+    return () => media.removeEventListener('change',resize);
+  }, []);
   async function save(clear = false) {
     if (saving.current) return;
     if (!clear && draft === value && clock===time && !initiallyUnset) {onClose();return;}
@@ -56,13 +51,9 @@ export function ReviewDatePicker({ anchor, value, min, title, time, timeRequired
     catch (error) {setError(error instanceof Error ? error.message : '日期未保存，请重试');}
     finally {saving.current=false;setBusy(false);}
   }
-  return createPortal(<dialog ref={dlg} className="qr-board-calendar" data-project-space={projectSpace || undefined} aria-labelledby={titleId}
-    onCancel={e=>{e.preventDefault();e.stopPropagation();if(!saving.current)onClose();}}
-    onClick={e=>{
-      if(e.target!==dlg.current || saving.current)return;
-      const rect=dlg.current.getBoundingClientRect();
-      if(e.clientX<rect.left || e.clientX>rect.right || e.clientY<rect.top || e.clientY>rect.bottom)onClose();
-    }}>
+  return createPortal(<ModalDialog className="qr-board-calendar" data-project-space={projectSpace || undefined}
+    aria-labelledby={titleId} initialFocus="[data-cursor=true]" returnFocus={{current:anchor}}
+    busy={busy} dismissOnBackdrop onDismiss={()=>{if(!saving.current)onClose();}}>
     <header className="qr-date-heading">
       <button data-qd-dismiss type="button" aria-label="关闭日期选择" disabled={busy} onClick={onClose}><Icon name="close" size={15}/></button>
       <h2 id={titleId}>选择日期<span className="qr-calendar-sr">，{title}</span></h2>
@@ -80,7 +71,7 @@ export function ReviewDatePicker({ anchor, value, min, title, time, timeRequired
     <footer>{onClear && <button type="button" disabled={busy} onClick={()=>void save(true)}>清除日期</button>}<button type="button" disabled={busy} onClick={onClose}>取消</button>
       <button type="button" className="qr-apply-date" disabled={busy} onClick={()=>void save()}>{busy ? '保存中…' : applyLabel}</button>
     </footer>
-  </dialog>,document.body);
+  </ModalDialog>,document.body);
 }
 
 export function ReviewCalendarGrid({value,min,max,today,compact=true,busy=false,onPick,marked,range}:{

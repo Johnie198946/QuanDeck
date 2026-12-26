@@ -38,7 +38,7 @@ export function DeliveryReview({ artifactId, newLessonOnly, snapshot }: { artifa
   if (monitor && (snap.tasks[view.task.taskId]?.manualClosure || view.accepted)) return null;
   if (snap.tasks[view.task.taskId]?.manualClosure) return evidence || null;
   if (view.accepted) return <>{evidence}{ view.fresh && view.current && !view.task.archived && !view.task.requiresRevalidation ? (newLessonOnly ? <NewLesson key={view.artifact.id} artifactId={view.artifact.id}/> : <AcceptedReflection key={view.artifact.id} artifactId={view.artifact.id}/>) : null}</>;
-  if (!monitor && document.documentElement.dataset.workbench==='desktop' && view.reviewable) {
+  if (!monitor && view.reviewable) {
     return <>{evidence}<ResultReviewEntry snapshot={snap} taskId={view.task.taskId}
       itemId={view.task.workItemId} artifactId={view.artifact.id}>去验收</ResultReviewEntry></>;
   }
@@ -55,7 +55,7 @@ export function DeliveryReview({ artifactId, newLessonOnly, snapshot }: { artifa
   );
 }
 
-export function ReceiptAcceptance({ snapshot, artifactId, actionHost, headingTitle, sharedDocument, confirmResult }: { snapshot: Snapshot; artifactId?: string; actionHost?: HTMLElement | null; headingTitle?: string; sharedDocument?: boolean; confirmResult?: boolean }) {
+export function ReceiptAcceptance({ snapshot, artifactId, actionHost, headingTitle, sharedDocument }: { snapshot: Snapshot; artifactId?: string; actionHost?: HTMLElement | null; headingTitle?: string; sharedDocument?: boolean }) {
   const view = deliveryReview(snapshot, artifactId);
   const [historyOpen,setHistoryOpen] = useState(false);
   if (!view) return null;
@@ -71,14 +71,9 @@ export function ReceiptAcceptance({ snapshot, artifactId, actionHost, headingTit
         rows={spec.criteria.map((text,index)=>({text,taskIndexes:[index],itemIndexes:[]}))} taskPanel={actionHost!==undefined} headingTitle={headingTitle} sharedDocument={sharedDocument}/>}
     </details>;
   }
-  if (document.documentElement.dataset.workbench==='desktop') {
-    const button=<ResultReviewEntry snapshot={snapshot} taskId={view.task.taskId} itemId={view.task.workItemId}
+  const button=<ResultReviewEntry snapshot={snapshot} taskId={view.task.taskId} itemId={view.task.workItemId}
       artifactId={view.artifact.id}>去验收</ResultReviewEntry>;
     return actionHost ? createPortal(button,actionHost) : button;
-  }
-  const key = JSON.stringify([snapshot.project.id, view.artifact.id, view.submission?.id, view.task.specRevision,
-    currentDeliverySlots(snapshot, view.task.key).map(slot => [slot.id, slot.contract?.revision])]);
-  return <ReviewForm key={key} artifactId={view.artifact.id} receiptSnapshot={snapshot} confirmResult={confirmResult} actionHost={actionHost} headingTitle={headingTitle} sharedDocument={sharedDocument}/>;
 }
 
 function ReviewForm({ artifactId, receiptSnapshot, actionHost, headingTitle, sharedDocument, confirmResult }: { artifactId: string; receiptSnapshot?: Snapshot; actionHost?: HTMLElement | null; headingTitle?: string; sharedDocument?: boolean; confirmResult?: boolean }) {

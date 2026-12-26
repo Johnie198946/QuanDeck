@@ -14,14 +14,13 @@ import { ScheduleFilePicker } from './ScheduleFilePicker';
 import { clearProgressDraft, progressDraft } from './ScheduleProgressLog';
 
 type Props = {
-  projects: Snapshot[]; onClose: () => void; onSaved?: () => void; inline?: boolean;
+  projects: Snapshot[]; onClose: () => void; onSaved?: () => void;
 } & ({ noteId: string; todo: NoteTodo } | {
   entryKey: string; title: string; currentResult: string; completed: boolean;
   submitPlan: (result: string, progress?: ClosingProgress) => Promise<void>;
 });
 
 export function ScheduleOutcomeDialog(props: Props) {
-  const reviewOutcome = document.documentElement.dataset.workbench === 'desktop';
   const {projects,onClose} = props;
   const note = 'todo' in props ? props : undefined;
   const todo = note?.todo;
@@ -40,7 +39,7 @@ export function ScheduleOutcomeDialog(props: Props) {
   const completing = 'completed' in props ? !props.completed : !todo?.completedAt;
   const newerOutcome = note && draft.expectedAt !== (todo?.outcome?.at ?? null);
   const label = completing ? '保存并完成日程' : '保存';
-  const title = reviewOutcome && todo?.outcome ? '编辑结果' : '记录结果';
+  const title = todo?.outcome ? '编辑结果' : '记录结果';
 
   function update(patch: Partial<OutcomeDraft>) {
     if (draftRevision(key) !== revision.current) {
@@ -92,7 +91,7 @@ export function ScheduleOutcomeDialog(props: Props) {
         else {
           await saveNoteTodoOutcome(props.noteId,props.todo.id,{
             text:draft.text,url:draft.url,finish:true,
-            projectId:draft.projectId,purpose:reviewOutcome ? todo?.outcome?.purpose ?? draft.purpose : draft.purpose,
+            projectId:draft.projectId,purpose:todo?.outcome?.purpose ?? draft.purpose,
             appendFiles:draft.files.filter(f=>!todo?.outcome?.files?.some(saved=>saved.id===f.id)),expectedAt:draft.expectedAt,progress,
           });
         }
@@ -113,7 +112,7 @@ export function ScheduleOutcomeDialog(props: Props) {
       <textarea autoFocus rows={3} maxLength={2000} value={draft.text} onChange={e=>update({text:e.target.value})}
         placeholder="写下结论、拿到的材料，或保存位置"/>
     </label>
-    {note && (reviewOutcome ? <div className="qr-outcome-materials">
+    {note && (<div className="qr-outcome-materials">
       <div className="qr-outcome-links">
         <label>材料链接（可选）<input type="url" value={draft.url} onChange={e=>update({url:e.target.value})} maxLength={2048} placeholder="https://"/></label>
         <OutcomeProjectPicker projects={projects} value={draft.projectId} disabled={busy} onChange={projectId => update({ projectId })}/>
@@ -121,26 +120,9 @@ export function ScheduleOutcomeDialog(props: Props) {
       <div className="qr-outcome-files"><ScheduleFilePicker disabled={busy} onFiles={addFiles}/>
         {!!todo?.outcome?.files?.length && <p>{todo.outcome.files.map(f=>f.name).join(' · ')}</p>}
         {draft.files.map(file=><div key={file.id}>{file.name} <button type="button" disabled={busy} aria-label={'移除 '+file.name} onClick={()=>void removeFile(file)}>移除</button></div>)}</div>
-    </div> : (<details open={draft.url || draft.projectId || draft.purpose || draft.files.length ? true : undefined}>
-      <summary>材料与用途</summary>
-      <label>材料链接（可选）<input type="url" value={draft.url} onChange={e=>update({url:e.target.value})} maxLength={2048} placeholder="https://"/></label>
-        <ScheduleFilePicker disabled={busy} onFiles={addFiles}/>
-        {!!todo?.outcome?.files?.length && <p>{todo.outcome.files.map(f=>f.name).join(' · ')}</p>}
-        {draft.files.map(file=><div key={file.id}>{file.name} <button type="button" disabled={busy} aria-label={'移除 '+file.name} onClick={()=>void removeFile(file)}>移除</button></div>)}
-        <label>用在哪个项目（可选）<select value={draft.projectId} onChange={e=>update({projectId:e.target.value})}>
-          <option value="">暂不归入项目</option>
-          {draft.projectId && !projects.some(p=>p.project.id===draft.projectId) && <option value={draft.projectId}>原关联项目</option>}
-          {projects.map(({project})=><option key={project.id} value={project.id}>{project.name}</option>)}
-        </select></label>
-        <label>准备用来做什么（可选）<input value={draft.purpose} maxLength={240} onChange={e=>update({purpose:e.target.value})}/></label>
-    </details>))}
+    </div>)}
   </>;
-  if (props.inline && !reviewOutcome) return <section className="qh-outcome-inline qh-outcome-dialog" aria-label={title}>
-    {fields}{error && <p role="alert">{error}</p>}
-    <footer><button type="button" disabled={busy} onClick={onClose}>收起</button>
-    <button type="button" className="qd-btn primary" disabled={busy || disabled || newerOutcome} onClick={()=>void submit()}>{label}</button></footer>
-  </section>;
-  return <ConfirmDialog outcome={reviewOutcome} className="qh-outcome-dialog" title={title} text={reviewOutcome ? '' : 'title' in props ? props.title : props.todo.text}
+  return <ConfirmDialog outcome className="qh-outcome-dialog" title={title} text=''
     confirmLabel={label} busy={busy} error={error} onClose={()=>{if(!busy)onClose();}} onConfirm={()=>void submit()} confirmDisabled={disabled || newerOutcome}>
     {fields}
   </ConfirmDialog>;

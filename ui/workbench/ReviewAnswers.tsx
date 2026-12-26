@@ -2,6 +2,7 @@ import {answerAnnotationScope,HtmlAnnotationScope} from '../../src/components/ru
 import { readableBlocks } from './NoteBlocks';
 import { useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { locateSelection, type NoteExpansion, type NoteSelection } from '../../src/data/knowledgeNotes';
+import { DialogCloseButton, ModalDialog } from '../../src/components/ui/ModalDialog';
 import { Icon } from '../../src/components/ui/Icon';
 import { previewAnswerSelection } from '../../src/data/answerAnchor';
 import { ReadingDetailContext, useReadingDetail } from './ReadingDetailContext';
@@ -13,12 +14,6 @@ function AnswerPanel({ navigation, label, title, quote, composer, tools, childre
   const ref = useRef<HTMLDialogElement>(null);
   useLayoutEffect(() => {
     const dialog = ref.current;
-    if (!dialog) return;
-    dialog.showModal();
-    return () => { if (dialog.open) dialog.close(); };
-  }, []);
-  useLayoutEffect(() => {
-    const dialog = ref.current;
     const field = label === '就这段提问' ? 'textarea[aria-label="补充问题"]' : label === '追问这个回答' ? 'textarea[aria-label="追问"]' : 'h2';
     dialog?.querySelector<HTMLElement>(field)?.focus({ preventScroll: true });
   }, [label]);
@@ -28,11 +23,9 @@ function AnswerPanel({ navigation, label, title, quote, composer, tools, childre
     const lastTurn = scroll?.querySelectorAll('.qr-chat-turn');
     if (lastTurn?.length && lastTurn.length > 1) lastTurn[lastTurn.length-1].scrollIntoView({block:'start'});
   }, [turnId]);
-  return <dialog ref={ref} className="qr-answer-panel" aria-label={label} onCancel={event => {
-    event.preventDefault(); onClose();
-  }}>
+  return <ModalDialog dialogRef={ref} className="qr-answer-panel" aria-label={label} onDismiss={onClose}>
     <header className="qr-answer-panel-head">
-      <button data-qd-dismiss type="button" aria-label="关闭回答面板" title="关闭" onClick={onClose}><Icon name="close" size={18}/></button>
+      <DialogCloseButton label="关闭回答面板" onClick={onClose}/>
       <h2 tabIndex={-1}>{title}</h2>
       {tools}
     </header>
@@ -42,7 +35,7 @@ function AnswerPanel({ navigation, label, title, quote, composer, tools, childre
       {children}
     </section>
     {composer}
-  </dialog>;
+  </ModalDialog>;
 }
 
 export function ReviewAnswers({ navigation,parallelComposer,noteId,renderQuote, onInsert, pendingAnswerId, items, body, renderAnswer, renderFollowUp, openRequest, openAnswer, composer, composerTitle, composerQuote, sourceSelection, onDismissComposer, requestStatus }: {

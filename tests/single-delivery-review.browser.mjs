@@ -11,23 +11,26 @@ try {
     page.on('pageerror',error=>errors.push(error.message));
     await page.route('**/*',route=>new URL(route.request().url()).origin===new URL(url).origin?route.continue():route.abort());
     await page.goto(url);
+    await page.getByRole('navigation',{name:'主导航'}).waitFor();
     await page.evaluate(async ({mode,count})=>{
       // The fixture owns its own React root. Keep the product sidebar outside its focus and pointer targets.
       document.getElementById('root').hidden=true;
       const {mountSingleDeliveryReviewFixture}=await import('/tests/single-delivery-review.fixture.tsx');
       await mountSingleDeliveryReviewFixture(mode,count);
     },{mode,count});
-    const form=mode==='review'?page.locator('.qd-delivery-review'):page.getByRole('dialog');
+    if(mode==='review')await page.getByRole('button',{name:'去验收',exact:true}).click();
+    const form=mode==='review'?page.getByRole('dialog',{name:'验收成果'}):page.getByRole('dialog');
     await form.waitFor();
     const boxes=form.getByRole('checkbox');
     const complete=form.getByRole('button',{name:mode==='review'?'验收通过':'提交待验收',exact:true});
     if(mode==='review') {
       assert.equal(await boxes.count(),0, 'review covers this submission in one action');
       assert(await complete.isEnabled());
-      assert.equal(await form.getByRole('textbox').count(),0, 'optional details start closed');
+      assert.equal(await form.getByRole('textbox').inputValue(),'','optional feedback starts empty');
       if(count===2) {
-        await form.getByText('验收详情',{exact:true}).click();
-        for (const file of ['guide-1.html','guide-2.html']) await form.getByText(file,{exact:true}).waitFor();
+        await form.getByRole('button',{name:'附件预览',exact:true}).click();
+        const choices=form.getByLabel('选择附件');
+        for (const file of ['guide-1.html','guide-2.html']) assert((await choices.innerText()).includes(file));
         assert.equal(await boxes.count(),0);
       }
     } else {

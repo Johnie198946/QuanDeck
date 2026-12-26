@@ -1,3 +1,4 @@
+import { ModalDialog } from '../ui/ModalDialog';
 import { LoadingState } from '../ui/LoadingState';
 import { Icon } from '../ui/Icon';
 import { lazy, Suspense, useEffect, useId, useMemo, useRef, useState } from 'react';
@@ -42,7 +43,7 @@ export function InlineAttachmentPreview({ runId, noteFile, attachment, featured 
   const folio = useMemo(() => readPhotoRouteSvg(data), [data]);
   const diagram = useItineraryDiagram(folio, thumbnail);
   const folioInline = featured && !!folio;
-  const trigger = useRef<HTMLButtonElement>(null), dialog = useRef<HTMLDialogElement>(null);
+  const trigger = useRef<HTMLButtonElement>(null);
   const id = useId();
   const markdown=data?.kind==='text'&&/\.(md|markdown)$/i.test(attachment.path);
   const fileType=attachment.path.match(/\.([a-z0-9]{1,5})$/i)?.[1]?.toUpperCase()??'文件';
@@ -73,11 +74,6 @@ export function InlineAttachmentPreview({ runId, noteFile, attachment, featured 
     setThumbnail(url);
     return () => URL.revokeObjectURL(url);
   }, [data]);
-  useEffect(() => {
-    if (!open) return;
-    dialog.current?.showModal();
-    return () => { dialog.current?.close(); trigger.current?.focus(); };
-  }, [open]);
   async function reveal() {
     if (!runId) return;
     try { await desktopHost()?.revealRunAttachment?.(runId, attachment.path); }
@@ -93,7 +89,8 @@ export function InlineAttachmentPreview({ runId, noteFile, attachment, featured 
         <span>{attachment.name}</span>
       </>}
     </button>
-    {open && createPortal(<dialog ref={dialog} id={id} className={folio ? 'qd-inline-attachment-dialog is-folio' : 'qd-inline-attachment-dialog'} aria-label={`附件：${attachment.name}`} onCancel={event => { event.preventDefault(); setOpen(false); }} onClose={() => setOpen(false)}>
+    {open && createPortal(<ModalDialog id={id} className={folio ? 'qd-inline-attachment-dialog is-folio' : 'qd-inline-attachment-dialog'} aria-label={`附件：${attachment.name}`}
+    onDismiss={() => setOpen(false)} returnFocus={trigger} dismissOnBackdrop>
       <header data-document-views={markdown ? '' : undefined}><strong>{data?.name || attachment.name}</strong>
         <span className={folio ? 'qr-folio-actions' : undefined}>
           {markdown&&<span className="qr-itinerary-views" role="group" aria-label="文档视图">
@@ -125,7 +122,7 @@ export function InlineAttachmentPreview({ runId, noteFile, attachment, featured 
         {data?.note && <span>{data.note}</span>}
         <FileAction missing={missing} retry={() => setAttempt(n => n + 1)} reveal={runId ? reveal : undefined}/>
       </footer>
-    </dialog>, document.body)}
+    </ModalDialog>, document.body)}
   </span>;
 }
 

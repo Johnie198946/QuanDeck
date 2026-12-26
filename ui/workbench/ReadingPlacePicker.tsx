@@ -1,4 +1,5 @@
 import { useId, useLayoutEffect, useRef, useState } from 'react';
+import { DialogCloseButton, ModalDialog } from '../../src/components/ui/ModalDialog';
 import { createPortal } from 'react-dom';
 import { Icon } from '../../src/components/ui/Icon';
 import { ReadingPlaceSearch, PlaceThumb } from './ReadingPlaceSearch';
@@ -36,19 +37,11 @@ export function ReadingPlacePicker({value,initialStop,onConfirm,onClose}:Props) 
   const [expanded,setExpanded]=useState<string>();
   const [saving,setSaving]=useState(false);
   const [error,setError]=useState('');
-  const dialog=useRef<HTMLDialogElement>(null);
   const nextId=useRef(0);
   const inFlight=useRef(false);
   const add=useRef<HTMLButtonElement>(null);
   const focusList=useRef(false);
   const heading=useId();
-  useLayoutEffect(()=>{
-    const node=dialog.current;
-    if (!node) return;
-    node.showModal();
-    (node.querySelector<HTMLInputElement>('input[role=combobox]')||add.current)?.focus({preventScroll:true});
-    return ()=>{if(node.open) node.close();};
-  },[]);
   useLayoutEffect(()=>{
     if (focusList.current&&!searching) {
       focusList.current=false;
@@ -89,14 +82,10 @@ export function ReadingPlacePicker({value,initialStop,onConfirm,onClose}:Props) 
       inFlight.current=false;setSaving(false);setError(cause instanceof Error ? cause.message : '地点未能保存，请重试。');
     }
   }
-  return createPortal(<dialog className="qr-place-picker" ref={dialog} aria-labelledby={heading}
-    onCancel={e=>{e.preventDefault();e.stopPropagation();if(!inFlight.current) onClose();}}
-    onClick={e=>{
-      if (e.target!==dialog.current || inFlight.current) return;
-      const rect=dialog.current.getBoundingClientRect();
-      if(e.clientX<rect.left||e.clientX>rect.right||e.clientY<rect.top||e.clientY>rect.bottom) onClose();
-    }}>
-    <header><button data-qd-dismiss type="button" className="qr-place-icon qr-place-close" aria-label="取消选择地点" disabled={saving} onClick={onClose}><Icon name="close" size={17}/></button>
+  return createPortal(<ModalDialog className="qr-place-picker" aria-labelledby={heading}
+    initialFocus={searching ? 'input[role=combobox]' : add} busy={saving} dismissOnBackdrop
+    onDismiss={()=>{if(!inFlight.current)onClose();}}>
+    <header><DialogCloseButton className="qr-place-icon qr-place-close" label="取消选择地点" disabled={saving} onClick={onClose} size={17}/>
       <h2 id={heading}>选择地点</h2></header>
     <form onSubmit={e=>{e.preventDefault();void save();}}>
       <fieldset disabled={saving}>
@@ -127,5 +116,5 @@ export function ReadingPlacePicker({value,initialStop,onConfirm,onClose}:Props) 
         {rows.length>0 && <button type="submit" className="qr-place-save" disabled={saving||dirty||invalid||rows.some(r=>!r.place.label.trim())}>{saving?'保存中…':'保存'}</button>}
       </fieldset>
     </form>
-  </dialog>,document.body);
+  </ModalDialog>,document.body);
 }

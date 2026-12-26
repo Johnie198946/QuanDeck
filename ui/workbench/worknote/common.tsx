@@ -1,3 +1,4 @@
+import { ModalDialog } from '../../../src/components/ui/ModalDialog';
 import React,{useEffect,useLayoutEffect,useRef} from 'react';
 import {Icon,type IconName} from '../../../src/components/ui/Icon';
 export {QuanDeckMark} from '../../../src/components/brand/QuanDeckLogo';
@@ -24,10 +25,8 @@ export function Btn({i,label,run,cls='',disabled=false,pressed,size=17,children,
  return <button ref={ref} className={(children?'':'icon ') +cls} type="button" title={label} aria-label={label} aria-pressed={pressed} disabled={disabled} onClick={run}><I n={i} size={size}/>{children}</button>
 }
 export function Modal({title,onClose,wide,children,foot,lead}:{title:string;lead?:React.ReactNode;onClose:()=>void;wide?:boolean;children:React.ReactNode;foot?:React.ReactNode}){
- const ref=useRef<HTMLDialogElement>(null);
- useLayoutEffect(()=>{const dlg=ref.current!,prev=document.activeElement;dlg.showModal();return()=>{dlg.close();if(prev instanceof HTMLElement&&prev.isConnected)prev.focus({preventScroll:true})}},[]);
- return <dialog ref={ref} aria-label={title} className={wide?'wide':''} onCancel={e=>{e.preventDefault();onClose()}} onClick={e=>{if(e.target===e.currentTarget){const r=ref.current!.getBoundingClientRect();if(e.clientX<r.x||e.clientX>r.right||e.clientY<r.y||e.clientY>r.bottom)onClose()}}}>
- <header>{lead}<h2>{title}</h2><Btn i="close" label="关闭" run={onClose}/></header><div className="modalBody">{children}</div>{foot&&<footer>{foot}</footer>}</dialog>
+ return <ModalDialog aria-label={title} className={wide?'wide':''} onDismiss={onClose} dismissOnBackdrop>
+ <header>{lead}<h2>{title}</h2><Btn i="close" label="关闭" run={onClose}/></header><div className="modalBody">{children}</div>{foot&&<footer>{foot}</footer>}</ModalDialog>
 }
 export function Editable({text,tag='div',name,write,start,done,cls='',single=false,placeholder,keyboard,focusId}:{text:string;tag?:string;name:string;write:(s:string)=>void;start?:()=>void;done?:()=>void;cls?:string;single?:boolean;placeholder?:string;keyboard?:(e:React.KeyboardEvent<HTMLElement>)=>void;focusId?:string}){
  const ref=useRef<HTMLElement>(null);
@@ -37,7 +36,10 @@ export function Editable({text,tag='div',name,write,start,done,cls='',single=fal
  onKeyDown:(e:React.KeyboardEvent<HTMLElement>)=>{if(e.nativeEvent.isComposing||e.keyCode===229)return;if(single&&e.key==='Enter'){e.preventDefault();e.currentTarget.blur()}else keyboard?.(e)}})
 }
 export function useCloseOutside(close:()=>void,on:boolean){
- useEffect(()=>{if(!on)return;const key=(e:KeyboardEvent)=>{if(e.key==='Escape')close()};
+ useEffect(()=>{if(!on)return;const key=(e:KeyboardEvent)=>{
+   if(e.key!=='Escape'||e.defaultPrevented||e.isComposing)return;
+   e.preventDefault();close();
+ };
   const click=(e:PointerEvent)=>{if(!(e.target as Element).closest('[data-pop]'))close()};
   window.addEventListener('keydown',key);window.addEventListener('pointerdown',click,true);
   return()=>{window.removeEventListener('keydown',key);window.removeEventListener('pointerdown',click,true)}

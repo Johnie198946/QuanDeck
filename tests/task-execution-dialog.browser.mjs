@@ -67,10 +67,11 @@ try {
   const stream=dialog.getByRole('region',{name:'本轮执行'});
   await dialog.waitFor();
   assert.ok(await dialog.evaluate(node=>node.matches(':modal')));
-  await dialog.evaluate(el=>Promise.all(el.getAnimations().map(animation=>animation.finished.catch(()=>{}))));
+  await dialog.evaluate(node=>Promise.allSettled(node.getAnimations().map(animation=>animation.finished)));
   const bounds=await dialog.boundingBox();
-  assert.ok(Math.abs(bounds.x+bounds.width-1440)<2 && bounds.width===680 && bounds.y===0,
-    'The shared task drawer opens against the right edge at its default width');
+  const viewport=page.viewportSize();
+  assert.ok(Math.abs(bounds.x+bounds.width-viewport.width)<2 && bounds.width===680 && bounds.y===0 &&
+    Math.abs(bounds.height-viewport.height)<2,'The shared task drawer fills the right edge at its default width');
   await stream.getByText('核对返程航班和行李额度').waitFor();
   assert.equal(await stream.getByRole('progressbar').getAttribute('aria-valuenow'),'2');
   const log=stream.getByRole('log');
@@ -87,8 +88,10 @@ try {
   await page.evaluate(()=>Promise.all(document.getAnimations().filter(a=>a.effect?.getTiming().iterations===1).map(a=>a.finished.catch(()=>{}))));
   if(output)await page.screenshot({path:join(output,'execution.png')});
   await page.setViewportSize({width:520,height:710});
-  await page.waitForFunction(()=>document.querySelector('dialog.qps-task-drawer')?.offsetWidth===520);
-  assert.equal((await dialog.boundingBox()).x,0);
+  await page.waitForFunction(()=>{
+    const box=document.querySelector('dialog.qps-task-drawer')?.getBoundingClientRect();
+    return box && box.x===0 && box.width===520 && Math.abs(box.height-innerHeight)<2;
+  });
   assert.ok(await dialog.evaluate(d=>d.scrollWidth<=d.clientWidth+1));
   if(output)await dialog.screenshot({path:join(output,'execution-narrow.png')});
   await page.setViewportSize({width:1440,height:940});
@@ -114,6 +117,7 @@ try {
   },{repository,projectId:source.projectId});
   await stream.waitFor({state:'detached'});
   await dialog.getByText('已整理去程与返程方案。',{exact:true}).first().waitFor();
+  assert.equal((await dialog.boundingBox()).height,bounds.height,'finishing a run keeps the drawer anchored');
   await emit('迟到的消息');
   assert.doesNotMatch(await dialog.innerText(),/迟到的消息|已查到两地出发/);
   await page.keyboard.press('Escape');

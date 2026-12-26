@@ -14,7 +14,7 @@ import { itineraryDisplayText } from '../../src/data/maps/itineraryText';
 import { guideTitleFont } from './guideTitleFont';
 import { useId, useMemo, useRef, useState } from 'react';
 import type { Snapshot } from '../../src/data/types';
-import { ProjectCover } from '../../src/components/projects/ProjectOverview';
+import { ProjectCover } from '../../src/components/projects/ProjectCover';
 import { Icon } from '../../src/components/ui/Icon';
 import { useKnowledgeLibrary } from '../../src/components/knowledge/useKnowledgeLibrary';
 import { projectCoverId, useNoteCover } from './coverStore';

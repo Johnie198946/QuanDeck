@@ -164,7 +164,7 @@ export function InspirationCanvas(props: CanvasProps) {
     requestAnimationFrame(()=>document.querySelector<HTMLElement>(value?'.qi-flow-hero-content h1':'.qi-workflow-back')?.focus({preventScroll:true}));
   };
   const consumeFocus = useCallback(() => setFocus(undefined), []);
-  return <CanvasEditor directory={document.documentElement.dataset.workbench === 'desktop' && directory} setDirectory={showDirectory} focus={focus} requestFocus={setFocus} consumeFocus={consumeFocus} key={[current?.id,props.initialTemplateId,props.initialSelection?.kind,props.initialSelection?.id].join(':')} {...props}/>;
+  return <CanvasEditor directory={directory} setDirectory={showDirectory} focus={focus} requestFocus={setFocus} consumeFocus={consumeFocus} key={[current?.id,props.initialTemplateId,props.initialSelection?.kind,props.initialSelection?.id].join(':')} {...props}/>;
 }
 type CanvasFocus = { boardId: string; nodeId: string };
 function CanvasEditor({directory,setDirectory,initialSelection, initialTemplateId, library, onOpenNote, focus, requestFocus, consumeFocus}: CanvasProps & {
@@ -545,7 +545,7 @@ function CanvasEditor({directory,setDirectory,initialSelection, initialTemplateI
       <header className="qd-node-expanded-head">
         <Icon name={selectedNode.dataset ? "table" : selectedNode.methodCall ? "flask" : "sliders"} size={16}/>
         <h3>{selectedNode.resultCard ? "结果卡" : selectedNode.dataset ? "编辑数据集" : selectedNode.methodCall ? "编辑方法" : "节点设置"}</h3>
-        <button data-qd-dismiss type="button" title="收起卡片" aria-label={selectedNode.methodCall && document.documentElement.dataset.workbench === 'desktop' ? '收起方法编辑器' : '关闭说明'}
+        <button data-qd-dismiss type="button" title="收起卡片" aria-label={selectedNode.methodCall ? '收起方法编辑器' : '关闭说明'}
         onClick={closeEditor}><Icon name="close" size={15}/></button>
       </header>
       {selectedNode.dataset && <CanvasDatasetEditor key={selectedNode.noteId} nodeId={selectedNode.noteId} dataset={selectedNode.dataset} notes={library.notes} save={writeDataset}/>}
@@ -699,7 +699,7 @@ function CanvasEditor({directory,setDirectory,initialSelection, initialTemplateI
       onDragOver={event => { if (current && event.dataTransfer.types.some(t => ["Files","text/uri-list","text/plain"].includes(t))) event.preventDefault(); }}>
       <div className="qd-logic-board">
         <header className="qd-method-head qd-detail-titlebar qd-centered-header">
-          <div className="qd-header-start">{document.documentElement.dataset.workbench === 'desktop' && <button type="button" className="qi-workflow-back" title="返回画布列表" aria-label="返回画布列表" onClick={()=>{setAction(undefined);setDirectory(true);}}><Icon name="chevron-left" size={17}/></button>}
+          <div className="qd-header-start"><button type="button" className="qi-workflow-back" title="返回画布列表" aria-label="返回画布列表" onClick={()=>{setAction(undefined);setDirectory(true);}}><Icon name="chevron-left" size={17}/></button>
           </div>
           <div className="qd-method-head-start qd-header-controls qd-header-center">
             {current && <label className="qd-board-switch"><Icon name="merge" size={17}/><select aria-label="切换画布" value={current.id} onChange={e=>{const id=e.target.value;void write(fresh=>switchMethodBoard(fresh,id));}}>

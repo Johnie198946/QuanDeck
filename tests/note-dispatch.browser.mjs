@@ -506,8 +506,11 @@ async function checkCopiedAnswerSelection() {
   const dialog = tab.getByRole('dialog',{name:'发送到项目'});
   const card = tab.locator('.qn-work-result').filter({has:tab.locator('[data-work-turn="answer:copy-fixture"]')});
   async function pasteAndPreview(screenshot) {
-    await editor.focus();
+    // The copied answer can still own the DOM selection while the editor has focus.
+    // Place the caret as a user would before using Select All and Paste.
+    await editor.click({position:{x:12,y:12}});
     await tab.keyboard.press(shortcut+'+a');
+    assert.ok(await editor.evaluate(el=>el.contains(getSelection()?.anchorNode)));
     await tab.keyboard.press(shortcut+'+v');
     await tab.keyboard.press(shortcut+'+a');
     await plane.waitFor();

@@ -6,12 +6,6 @@
   gap: var(--qd-section-gap);
   color: var(--qd-text);
 }
-.qd-product-monitor-heading h1 {
-  font-size: var(--qd-type-display);
-  line-height: 1.2;
-  font-weight: 700;
-  letter-spacing: -.025em;
-}
 .qd-product-monitor-empty { font-size: var(--qd-type-body); color: var(--qd-muted); }
 .qd-product-monitor h2 {
   font-size: var(--qd-type-section);

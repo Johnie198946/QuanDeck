@@ -1,3 +1,4 @@
+import { ModalDialog } from '../ui/ModalDialog';
 import {verifyPreparedSource} from '../../data/notePreparation';
 import {outlineFailure} from '../projects/outlineRecovery';
 import {useOutlineReview,useTaskAgents} from '../projects/OutlineReview';
@@ -232,11 +233,6 @@ export function NoteTaskDialog({ source, onDispatched, onOpenTask, onClose }: { 
     setTagQuery('');
     setEditingTags(false);
   };
-  useEffect(() => {
-    const element = dialog.current;
-    element?.showModal();
-    return () => { element?.close(); };
-  }, [source.noteId]);
   const restoredFor = useRef<string | undefined>(undefined);
   useEffect(() => {
     if (!libraryReady || restoredFor.current === sourceKey) return;
@@ -437,7 +433,7 @@ export function NoteTaskDialog({ source, onDispatched, onOpenTask, onClose }: { 
           retryable:'retryable' in result && result.retryable === true,message});
       }
       void refreshProjects().catch(() => toast('任务记录刷新失败，请重新打开项目管理查看。','error'));
-    } catch (cause) { dialog.current?.showModal(); setError(planning?outlineFailure(cause):cause instanceof Error ? cause.message : '未收到保存结果，请重试'); }
+    } catch (cause) { setError(planning?outlineFailure(cause):cause instanceof Error ? cause.message : '未收到保存结果，请重试'); }
     finally { pending.current = false; setBusy(false); }
   }
 
@@ -538,8 +534,8 @@ export function NoteTaskDialog({ source, onDispatched, onOpenTask, onClose }: { 
             {source.prepared&&<span className="qd-quote-count">材料 {source.text.length.toLocaleString()} 字</span>}<Icon name="chevron-down" size={15}/></summary><p>{source.prepared?source.text:excerpt}</p>
         </details> : <strong>{summary}</strong>}
       </div>;
-  return createPortal(<dialog ref={dialog} data-single={compact||undefined} data-parallel={parallel && !sent?'edit':undefined} data-mode={planning?'plan':manual?'todo':'assign'} className={'qd-handoff-dialog qd-note-send'+(continuing ? ' is-continuation' : !sent&&!parallel?' qd-dispatch':'' )} aria-labelledby="note-task-title"
-    onCancel={event => { event.preventDefault(); if (!busy) {if(parallel&&!sent)chooseSingle();else onClose();} }}>
+  return createPortal(<ModalDialog key={source.noteId} dialogRef={dialog} data-single={compact||undefined} data-parallel={parallel && !sent?'edit':undefined} data-mode={planning?'plan':manual?'todo':'assign'} className={'qd-handoff-dialog qd-note-send'+(continuing ? ' is-continuation' : !sent&&!parallel?' qd-dispatch':'' )} aria-labelledby="note-task-title"
+    busy={busy} onDismiss={()=>{ if (parallel && !sent) chooseSingle(); else onClose(); }}>
     {!continuing&&!sent&&!parallel&&!compact&&<aside className="qd-dispatch-intro">
       <button data-qd-dismiss type="button" className="qd-icon-btn" disabled={busy} aria-label="关闭" onClick={onClose}><Icon name="close" size={18}/></button>
       {quote}
@@ -617,20 +613,9 @@ export function NoteTaskDialog({ source, onDispatched, onOpenTask, onClose }: { 
                 onClick={()=>setCustomTags(customTags.filter(label=>label!==tag))}>{tag}<Icon name="close" size={12}/></button>)}
             </div>}
 
-            {document.documentElement.dataset.workbench === 'desktop' ? <MethodSuggestions busy={busy} matches={matches} query={tagQuery}
+            <MethodSuggestions busy={busy} matches={matches} query={tagQuery}
               onQuery={setTagQuery} editing={editingTags} setEditing={setEditingTags}
-              addMethod={addMethod} addCustom={addCustom}/> : <>            <input id="qd-method-search" placeholder="搜索帮你想的思路，或写下补充并按回车" maxLength={1000} disabled={busy}
-              autoComplete="off" value={tagQuery} onFocus={()=>setEditingTags(true)}
-              onChange={e=>{setTagQuery(e.target.value);setEditingTags(true);}}
-              onKeyDown={e=>{
-                if (e.nativeEvent.isComposing) return;
-                if (e.key==='Enter') {e.preventDefault();const exact=matches.find(group=>group.title===tagQuery.trim());if(exact) addMethod(exact.id); else addCustom();}
-                if (e.key==='Escape' && editingTags) {e.stopPropagation();e.preventDefault();setTagQuery('');setEditingTags(false);}
-              }}/>
-            {editingTags && (matches.length>0 || tagQuery.trim()) && <div className="qd-method-options">
-              {matches.map(group=><button type="button" key={group.id} onClick={()=>addMethod(group.id)}>{group.title}</button>)}
-              {tagQuery.trim() && <button type="button" onClick={addCustom}>添加补充「{tagQuery.trim()}」</button>}
-            </div>}</>}
+              addMethod={addMethod} addCustom={addCustom}/>
           </div>
           {selected.some(group=>group.canvasScope) && <small className="qd-method-hint">所选画布中的数据、关联笔记、原文件和方法结果将随任务发送。</small>}
           {logic.length>0 && <details className="qd-method-preview"><summary>随任务发送的 {logic.length} 条连线</summary><ol>
@@ -662,5 +647,5 @@ export function NoteTaskDialog({ source, onDispatched, onOpenTask, onClose }: { 
               aria-describedby={!busy && blockReason ? 'qd-note-send-reason' : undefined} disabled={busy || !!blockReason}>
             {!busy&&<Icon name={planning?'folder':manual?'check':'plane'} size={16}/>}{busy ? (planning?'正在拆分…':manual?'正在保存…':'正在发送…') : planning ? '生成拆分草案' : manual ? '加入个人待办' : parallel ? (creating?'创建并派发 ':'并行派发 ')+parallel.assignments.length+' 份' : creating ? (agentId ? '创建并发送' : '仅保存任务') : automatic ? '发送任务' : agentId ? '发给 ' + agentLabel : '仅保存任务'}</button>}</footer>
     </form>
-  </dialog>, document.body);
+  </ModalDialog>, document.body);
 }

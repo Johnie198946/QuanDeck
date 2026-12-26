@@ -108,13 +108,12 @@ interface Props {
   projects: Snapshot[];
   ready: boolean;
   error: string;
-  onWriteNote: () => void;
   onOpenProject: (id: string) => void;
   onOpenResult: (projectId: string, taskId: string, itemId?: string, resultId?: string) => void;
   onOpenNoteTodo: OpenCollectionNote;
 }
 
-export function HomeSchedule({ compact,expand,review, showResults, setShowResults, inactive, expandControl, notes, projects, ready, error, onWriteNote, onOpenProject, onOpenNoteTodo, onOpenResult, focusRequest, onScheduleFocused, onOpenBoard }: Props) {
+export function HomeSchedule({ compact,expand,review, showResults, setShowResults, inactive, expandControl, notes, projects, ready, error, onOpenProject, onOpenNoteTodo, onOpenResult, focusRequest, onScheduleFocused, onOpenBoard }: Props) {
   const { api, refreshProjects, toast } = useWorkdeck();
   const [filter,selectFilter]=useState<'all'|'open'|'done'>('all');
   const [detailKey, setDetailKey] = useState<string>();
@@ -369,13 +368,13 @@ export function HomeSchedule({ compact,expand,review, showResults, setShowResult
             markComplete={entry.linkedTask&&task&&project&&!reviewArtifactId
               ? <TaskDispositionButton key={task.id} snapshot={project} taskId={task.id} action={entry.done?'reopen':'complete'}/>
               : undefined}
-            completedAction={!(reading?.replies.length && entry.taskUpdate) && document.documentElement.dataset.workbench === 'desktop' && entry.done ? <CompletedScheduleAction entry={entry} todo={todo} plan={plan}
+            completedAction={!(reading?.replies.length && entry.taskUpdate) && entry.done ? <CompletedScheduleAction entry={entry} todo={todo} plan={plan}
               record={record} openPlan={openPlan} openResult={(...args) => openSource(() => onOpenResult(...args))}/> : undefined}
             renderResult={(close,finish) => note && todo && 'noteId' in entry
               ? <ScheduleOutcomeDialog noteId={entry.noteId} todo={todo}
-                  projects={projects} inline onClose={close} onSaved={finish}/>
+                  projects={projects} onClose={close} onSaved={finish}/>
               : 'planId' in entry ? <ScheduleOutcomeDialog title={entry.title} entryKey={entry.key} currentResult={plan?.outcomeText ?? ""} completed={entry.done}
-                  projects={projects} inline onClose={close} onSaved={finish} submitPlan={savePlanResult(entry)}/> : null}
+                  projects={projects} onClose={close} onSaved={finish} submitPlan={savePlanResult(entry)}/> : null}
             experienceSource={{title:entry.title,projectId,...('noteId' in entry?{noteId:entry.noteId}:{projectId:entry.projectId,taskId:entry.taskId})}}
             entryKey={entry.key} date={date} records={entry.progress}
             submit={async (id, text, move) => {
@@ -383,9 +382,6 @@ export function HomeSchedule({ compact,expand,review, showResults, setShowResult
               if(occurrence.slot.projectId)await refreshProjects();
               if (move) setMoveFocus({key:entry.key,dueAt:Date.parse(move.dueAt)});
             }}/>}
-          {note && todo && entry.done && document.documentElement.dataset.workbench !== 'desktop' && <div className="qh-outcome-actions">
-            <button type="button" onClick={()=>record(entry.noteId,todo)}>{todo.outcome ? '编辑结果' : '补上材料'}</button>
-          </div>}
           {completionControl}
           {entry.splitStatus&&<span className="qh-reading-project">已拆分为多项任务 · {entry.splitStatus}，可在看板逐项处理</span>}
         </div>
@@ -411,16 +407,14 @@ export function HomeSchedule({ compact,expand,review, showResults, setShowResult
   }
 
   const Heading = compact ? 'h2' : 'h1';
-  return <section ref={panel} className={document.documentElement.dataset.workbench === 'desktop' ? 'qh-schedule qh-panel qr-agenda' : 'qh-schedule qh-panel'} aria-label="日程" data-empty={ready && !error && !showResults && !total && !monthReport && !otherDrafts.length || undefined} inert={inactive}>
+  return <section ref={panel} className='qh-schedule qh-panel qr-agenda' aria-label="日程" data-empty={ready && !error && !showResults && !total && !monthReport && !otherDrafts.length || undefined} inert={inactive}>
     <HomePanelToolbar heading={<Heading>
       <Icon name={showResults ? 'box' : 'calendar'} size={19}/>
       <span>{compact?'我的日程':showResults ? '成果库' : isToday ? '今天的日程' : date === nextDate(today) ? '明天的日程' : '当天的日程'}</span>
     </Heading>} label="日程视图"
       views={[{value:'agenda',label:'日程'}, {value:'results',label:'成果库',count:resultCount}]}
       value={showResults ? 'results' : 'agenda'} select={view => setShowResults(view === 'results')}
-      add={document.documentElement.dataset.workbench === 'desktop'
-        ? <><WeekSchedule date={date} zone={zone} entries={entries} select={day=>{setShowResults(false);select(day)}} detail={entry=>{visit(entry,performance.now(),entry.at);setDetailKey(entry.key)}}/><NewScheduleTodo date={selected} zone={zone} onSaved={day=>{setShowResults(false);select(day);}}/></>
-        : !showResults && <button type="button" className="qh-write" onClick={onWriteNote}><Icon name="pencil" size={15}/>写笔记</button>}
+      add={<><WeekSchedule date={date} zone={zone} entries={entries} select={day=>{setShowResults(false);select(day)}} detail={entry=>{visit(entry,performance.now(),entry.at);setDetailKey(entry.key)}}/><NewScheduleTodo date={selected} zone={zone} onSaved={day=>{setShowResults(false);select(day);}}/></>}
       expand={expandControl}/>
     <div ref={schedulePane} className="qh-panel-scroll" id="home-schedule-content">
     {error && <p className="qh-schedule-error" role="alert">读取笔记待办失败。{error}</p>}

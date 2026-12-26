@@ -13,7 +13,10 @@ page.on('pageerror', error => errors.push(error.message));
 await page.route('**/*', route => new URL(route.request().url()).origin === origin ? route.continue() : route.abort());
 
 const button = (name, scope = page) => scope.getByRole('button', { name, exact: true });
-const nav = name => button(name, page.getByRole('navigation', { name: '主导航' }));
+const openFromDrawer = async name => {
+  await button('展开导航').click();
+  await button(name,page.getByRole('dialog',{name:'工作台导航'})).click();
+};
 const readLibrary = () => page.evaluate(() => JSON.parse(localStorage.getItem('quandeck.personal-knowledge.v1')));
 const kyoto = '鸭川徒步', osaka = '中之岛游', coast = '海边散步', food = '天满晚餐预留甜点时间';
 const samples = [
@@ -23,15 +26,15 @@ const samples = [
   ['同事推荐', '大阪天满晚饭的备选清单，最后一站留给甜点。'],
 ];
 async function writeNotes() {
-  await nav('帮你记').click();
+  await openFromDrawer('笔记库');
   for (const [title, body] of samples) {
     await button('新建笔记').click();
     await page.getByRole('textbox', { name: '笔记标题' }).fill(title);
     await page.getByRole('textbox', { name: '笔记正文' }).fill(body);
-    await button('返回笔记库').click();
-    await button(title).waitFor();
+    await openFromDrawer('笔记库');
+    await page.locator('.qr-library-row').filter({hasText:title}).first().waitFor();
   }
-  await nav('帮你想').click();
+  await openFromDrawer('帮你想');
   await page.waitForFunction(() => JSON.parse(localStorage.getItem('quandeck.personal-knowledge.v1')).notes.length === 4);
 }
 async function enterCanvas() {
@@ -162,7 +165,7 @@ try {
     });
   },kyoto);
   await page.reload();
-  await nav('帮你想').click();
+  await openFromDrawer('帮你想');
   await enterCanvas();
   await button('画布灵感「沿鸭川徒步并回到京都站是一种可行的行程安排。」').waitFor();
   await button('灵感提炼').click();
@@ -179,7 +182,7 @@ try {
   await button('画布灵感「'+kyoto+'」').waitFor();
   assert.deepEqual((await readLibrary()).inspirationCanvas,before);
   await page.reload();
-  await nav('帮你想').click();
+  await openFromDrawer('帮你想');
   await enterCanvas();
   await out(kyoto).waitFor();
   const restored=button('画布灵感「'+kyoto+'」');
@@ -207,13 +210,24 @@ try {
   await button('画布灵感「'+food+'」').click();
   await clipboard('url','https://example.org/routes');
   await button('画布灵感「example.org」').click();
-  await page.getByRole('link',{name:/example.org/}).waitFor();
+  const openSource=async()=>{
+    const summary=page.getByText('内容与来源',{exact:true});
+    await summary.waitFor();
+    if(!await summary.evaluate(node=>node.closest('details').open))await summary.click();
+  };
+  await openSource();
+  const reference=page.getByRole('button',{name:/预览原文.*example\.org/});
+  await reference.waitFor();
+  assert.ok((await reference.getAttribute('title')).includes('https://example.org/routes'));
   await clipboard('file','时刻表.txt');
+  await openSource();
   await page.getByRole('group',{name:'附件预览 · 时刻表.txt'}).getByText('换乘参考').waitFor();
   await clipboard('screenshot','地图.png');
+  await openSource();
   await page.getByRole('button',{name:'展开预览 地图.png'}).waitFor();
-  await page.reload(); await nav('帮你想').click(); await enterCanvas();
+  await page.reload(); await openFromDrawer('帮你想'); await enterCanvas();
   await button('画布灵感「时刻表.txt」').click();
+  await openSource();
   await page.getByRole('group',{name:'附件预览 · 时刻表.txt'}).getByText('换乘参考').waitFor();
   await page.screenshot({path:path.join(output,'idea-references.png'),animations:'disabled'});
   assert.deepEqual(errors, []);

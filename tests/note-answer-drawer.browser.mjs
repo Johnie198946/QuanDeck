@@ -41,7 +41,7 @@ try {
   await page.reload();
   await page.getByRole('button',{name:'帮你记',exact:true}).click();
   await page.getByRole('button',{name:'海滨小城周末行',exact:true}).click();
-  await page.getByRole('tab',{name:'工作',exact:true}).click();
+  await page.getByRole('tab',{name:'批注与任务',exact:true}).click();
   const open=async id=>{
     await page.locator('.qn-comment-pin[data-comment-id="answer:'+id+'"]').click();
     await page.locator('[data-work-turn="answer:'+id+'"]').waitFor();
@@ -80,8 +80,12 @@ try {
   await page.setViewportSize({width:1440,height:960});
   await panel.getByRole('button',{name:'地图定位：港湾站东口花园酒店'}).press('Enter');
   await panel.waitFor({state:'hidden'});
-  await page.getByRole('tab',{name:'地图',selected:true,exact:true}).waitFor();
-  await page.getByRole('tab',{name:'工作',exact:true}).click();
+  const place=page.getByRole('dialog',{name:'地点详情'});
+  await place.locator('[data-context="map"]').waitFor();
+  assert.ok((await place.innerText()).includes('港湾站东口花园酒店'));
+  await page.keyboard.press('Escape');
+  await place.waitFor({state:'hidden'});
+  await page.getByRole('tab',{name:'批注与任务',selected:true,exact:true}).waitFor();
   await open('other');
   await page.setViewportSize({width:320,height:700});
   await panel.getByRole('region',{name:'回答表格'}).waitFor();

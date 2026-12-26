@@ -25,16 +25,14 @@
 
 /* A wider daily view reveals two different jobs, rather than stretching the task text. */
 .qd-daily-sheet { width: min(1180px, calc(100vw - 64px)); padding: 28px 32px; color: var(--qd-text); border-color: var(--qd-line); }
-.qd-daily-head > div > span, .qd-daily-totals dt, .qd-daily-totals small { color: var(--qd-muted); }
+.qd-daily-totals dt, .qd-daily-totals small { color: var(--qd-muted); }
 .qd-daily-totals { border-top: 1px solid var(--qd-line); border-bottom: 1px solid var(--qd-line); padding: 20px 0; margin-bottom: 24px; }
 .qd-daily-totals dd { color: var(--qd-text); }
 .qd-daily-workspace.has-pending { display: grid; grid-template-columns: minmax(240px, .8fr) minmax(0, 1.65fr); gap: 32px; }
 .qd-daily-workspace:not(.has-pending) .qd-daily-backlog { display: none; }
 .qd-daily-backlog { min-width: 0; padding-right: 28px; border-right: 1px solid var(--qd-line); }
 .qd-daily-agenda { min-width: 0; }
-.qd-daily-agenda-heading { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; margin-bottom: 16px; }
-.qd-daily-agenda-heading h3 { margin: 0; font-size: 15px; font-weight: 600; }
-.qd-daily-agenda-heading > span { color: var(--qd-muted); font-size: 12px; }
+.qd-daily-agenda-heading { margin:0 0 16px; font-size:15px; font-weight:600; }
 .qd-daily-reflow { margin-bottom: 24px; background: var(--qd-inset); border-radius: var(--qd-r); padding: 12px; }
 .qd-daily-reflow > summary { cursor: pointer; display: flex; gap: 8px; align-items: center; font-size: 12px; list-style: none; }
 .qd-daily-reflow > summary::-webkit-details-marker { display: none; }

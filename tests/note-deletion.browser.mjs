@@ -13,6 +13,7 @@ context.on('weberror',e=>errors.push(e.error().message));
 const openNotes=async page=>{await page.goto(origin);await page.getByRole('button',{name:'帮你记',exact:true}).click();};
 try {
   await page.goto(origin);
+  await page.getByRole('navigation',{name:'主导航'}).waitFor();
   await page.evaluate(async()=>{
     const {saveOutputFile}=await import('/src/data/outputFiles.ts');
     const files=await Promise.all(['orphan','shared'].map(name=>saveOutputFile('personal-knowledge',new File([name],name+'.txt',{type:'text/plain'}))));
@@ -58,6 +59,11 @@ try {
     const {askNoteQuestion}=await import('/src/components/knowledge/noteQuestion.ts');
     askNoteQuestion(window.retained,{quote:'联系',offset:0,before:'',after:'山庄'},'联系','解释原文');
   });
+  const enterLibrary=async()=>{
+    await page.getByRole('button',{name:'展开导航',exact:true}).click();
+    await page.getByRole('dialog',{name:'工作台导航'}).getByRole('button',{name:'笔记库',exact:true}).click();
+  };
+  await enterLibrary();
   const list=page.getByRole('region',{name:'笔记库'});
   const row=list.locator('.qr-library-row').filter({hasText:'行程备忘'});
   const trash=row.getByRole('button',{name:'删除笔记「行程备忘」',exact:true});
@@ -104,11 +110,11 @@ try {
     const questions=await import('/src/components/knowledge/noteQuestion.ts');
     return [questions.activeNoteQuestion(window.retained), questions.pendingNoteAnswer(window.retained), questions.noteQuestionState(window.retained)].map(Boolean);
   }),[false,false,false]);
-  await page.reload();await page.getByRole('button',{name:'帮你记',exact:true}).click();
+  await page.reload();await enterLibrary();
   assert.equal(await list.getByText('行程备忘',{exact:true}).count(),0);
   await page.getByRole('button',{name:'新建笔记',exact:true}).click();
   await page.getByRole('textbox',{name:'笔记标题'}).fill('临时灵感');
-  await page.getByRole('button',{name:'返回笔记库'}).click();
+  await enterLibrary();
   const draft=list.locator('.qr-library-row').filter({hasText:'临时灵感'});
   await draft.waitFor();await draft.hover();await draft.getByRole('button',{name:'删除笔记「临时灵感」',exact:true}).click();
   await page.getByRole('dialog',{name:'删除「临时灵感」？'}).getByRole('button',{name:'删除笔记',exact:true}).click();

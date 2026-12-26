@@ -20,7 +20,8 @@
   border-radius:18px 0 0 18px;
   box-shadow:-12px 0 48px #1f262016;
   background:var(--qr-surface,#fff);
-  color:var(--qs-ink,#171b20);
+  color:var(--qr-copy);
+  overscroll-behavior:contain;
   overflow:hidden;
 }
 .qps-task-drawer[open] {display:flex; flex-direction:column;}

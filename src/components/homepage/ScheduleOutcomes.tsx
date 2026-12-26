@@ -8,9 +8,8 @@ import type { AgendaEntry } from '../../data/agendaSchedule';
 import type { KnowledgeNote } from '../../data/knowledgeNotes';
 import type { Snapshot } from '../../data/types';
 import { materialTargetKey, type MaterialTarget } from '../../data/materialUse';
-import { outcomeUrl, type NoteTodo } from '../../data/noteTodos';
+import type { NoteTodo } from '../../data/noteTodos';
 import { outcomeShelf } from '../../data/projections/outcomeShelf';
-import { MaterialFiles } from './MaterialActions';
 import { MaterialFileBody, downloadMaterialFile } from '../../../ui/workbench/MaterialPreview';
 import { ResultContent } from '../results/ResultDocument';
 import { Icon } from '../ui/Icon';
@@ -29,10 +28,9 @@ interface Props {
 export function ScheduleOutcomes({groups,notes,projects,zone,onRecord,onOpenNote,onOpenProject,onOpenResult}:Props) {
   const [filter,setFilter]=useState<Filter>('all'), [query,setQuery]=useState(''), [limit,setLimit]=useState(10);
   const data=useMemo(()=>outcomeShelf(groups,notes,projects),[groups,notes,projects]);
-  const reviewLayout = document.documentElement.dataset.workbench === 'desktop';
-  const materialItems = useMemo(()=>reviewLayout ? shelfMaterials(data) : [],[reviewLayout,data]);
-  const tabs:[Filter,string,number][]=[['all',reviewLayout?'全部成果':'全部',data.length],
-    ['material',reviewLayout?'材料明细':'有材料',reviewLayout?materialItems.length:data.filter(x=>x.hasMaterial).length],
+  const materialItems = useMemo(()=>shelfMaterials(data),[data]);
+  const tabs:[Filter,string,number][]=[['all','全部成果',data.length],
+    ['material','材料明细',materialItems.length],
     ['used','已引用',data.filter(x=>x.uses.length).length],['empty','待补结果',data.filter(x=>!x.hasMaterial).length]];
   const visible=data.filter(x=>(filter==='all'||(filter==='used'?x.uses.length:filter==='material'?x.hasMaterial:!x.hasMaterial)) &&
     x.search.includes(query.trim().toLocaleLowerCase()));
@@ -42,16 +40,15 @@ export function ScheduleOutcomes({groups,notes,projects,zone,onRecord,onOpenNote
   const shortDate=(at:string)=>new Date(at).toLocaleDateString('zh-CN',{month:'numeric',day:'numeric',timeZone:zone});
 
   const renderOutcome = (row:(typeof data)[number])=>{ const {entry,todo,outcome,resultText,delivered,uses,at,projectName,hasMaterial,latest,trail}=row;
-      const documentView=reviewLayout ? outcomeDocument(row) : undefined;
+      const documentView=outcomeDocument(row);
       const title=resultText || outcome?.files?.[0]?.name || delivered[0]?.title || entry.title;
-      const url=outcome?.url && outcomeUrl(outcome.url);
       return <li key={entry.key} className="qh-shelf-item">
         <span className="qh-shelf-marker" data-material={hasMaterial}><Icon name={hasMaterial?'box':'check-square'} size={18}/></span>
         <div className="qh-shelf-body">
           <div className="qh-shelf-meta"><time dateTime={at}>{shortDate(at)}</time>{projectName && <span>{projectName}</span>}</div>
           <h3>{documentView?.title ?? title}</h3>
           {documentView?.body && <div className="qr-outcome-text"><ResultContent text={documentView.body}/></div>}
-          {reviewLayout && <OutcomeAttachments key={entry.key} items={materialsFor(row,false)}/>}
+          <OutcomeAttachments key={entry.key} items={materialsFor(row,false)}/>
           <div className="qh-shelf-trail"><span>来自</span><button type="button" title={entry.source}
             onClick={()=>openEntry(entry)}>
               {entry.title===(documentView?.title ?? title) ? entry.source : entry.title}<Icon name="arrow-right" size={11}/></button>
@@ -60,10 +57,8 @@ export function ScheduleOutcomes({groups,notes,projects,zone,onRecord,onOpenNote
           </div>
           {outcome?.purpose && <p className="qh-shelf-purpose">预留用途 · {outcome.purpose}</p>}
           {!hasMaterial && latest && <p className="qh-shelf-purpose">{latest}</p>}
-          {reviewLayout ? <MaterialButtons part={row} openEntry={openEntry} onRecord={onRecord} onOpenResult={onOpenResult}/> : <>{url && <a className="qh-shelf-url" href={url} target="_blank" rel="noreferrer"><Icon name="link" size={13}/>打开材料 ↗</a>}
-          {'noteId' in entry && <MaterialFiles files={outcome?.files} noteId={entry.noteId}/>}
-          </>}
-{'projectId' in entry && entry.taskId && delivered.map(d=><button className="qh-shelf-url" type="button" key={d.id}
+          <MaterialButtons part={row} openEntry={openEntry} onRecord={onRecord} onOpenResult={onOpenResult}/>
+          {'projectId' in entry && entry.taskId && delivered.map(d=><button className="qh-shelf-url" type="button" key={d.id}
             onClick={()=>onOpenResult(entry.projectId,entry.taskId!,d.itemId,d.id)}>{d.title} ↗</button>)}
           {(trail.length>1 || trail.some(x=>x.entry.progress?.length)) && <details className="qh-outcome-path">
             <summary><span>查看经过</span> · {trail.length} 条日程</summary>
@@ -73,10 +68,8 @@ export function ScheduleOutcomes({groups,notes,projects,zone,onRecord,onOpenNote
               {part.entry.progress?.map(p=><p key={p.id}><time dateTime={p.at}>{stamp(p.at)}</time>{p.text}</p>)}
               {part.resultText && <p><time dateTime={part.at}>{stamp(part.at)}</time>{part.resultText}</p>}
               {part.entry.key!==entry.key && <>
-                {reviewLayout ? <MaterialButtons part={part} openEntry={openEntry} onRecord={onRecord} onOpenResult={onOpenResult}/> : <>{part.outcome?.url && outcomeUrl(part.outcome.url) && <a href={outcomeUrl(part.outcome.url)} target="_blank" rel="noreferrer">打开材料 ↗</a>}
-                {'noteId' in part.entry && <MaterialFiles files={part.outcome?.files} noteId={part.entry.noteId}/>}
-                </>}
-{'projectId' in part.entry && part.entry.taskId && part.delivered.map(d=><button type="button" key={d.id}
+                <MaterialButtons part={part} openEntry={openEntry} onRecord={onRecord} onOpenResult={onOpenResult}/>
+                {'projectId' in part.entry && part.entry.taskId && part.delivered.map(d=><button type="button" key={d.id}
                   onClick={()=>'projectId' in part.entry && onOpenResult(part.entry.projectId,part.entry.taskId!,d.itemId,d.id)}>{d.title} ↗</button>)}
                 {part.todo && 'noteId' in part.entry && part.entry.done && <OutcomeEditButton type="button" onClick={()=>'noteId' in part.entry && onRecord(part.entry.noteId,part.todo!)}>编辑这条结果</OutcomeEditButton>}
               </>}
@@ -85,23 +78,15 @@ export function ScheduleOutcomes({groups,notes,projects,zone,onRecord,onOpenNote
         </div>
         {todo && 'noteId' in entry && <OutcomeEditButton type="button" className="qh-shelf-edit"
           onClick={()=>onRecord(entry.noteId,todo)}>{hasMaterial?'编辑结果':'记录结果'}</OutcomeEditButton>}
-      </li>;};
+      </li>;
+  };
   const filterControls = <div role="group" aria-label="结果筛选">
       {tabs.map(([key,label,count])=><button key={key} type="button" aria-pressed={filter===key} onClick={()=>{setFilter(key);setLimit(10);}}>
-        {label}<small>{count}{reviewLayout ? (key==='material'?' 件':' 条') : ''}</small></button>)}</div>;
-  if (reviewLayout && filter==='material') return <MaterialShelf items={materialItems} filters={filterControls} query={query}
+        {label}<small>{count}{(key==='material'?' 件':' 条')}</small></button>)}</div>;
+  if (filter==='material') return <MaterialShelf items={materialItems} filters={filterControls} query={query}
     onQuery={setQuery} limit={limit} onMore={setLimit} openEntry={openEntry} onRecord={onRecord} onOpenResult={onOpenResult}/>;
-  if (reviewLayout) return <ReviewOutcomeShelf rows={visible} total={data.length} query={query}
+  return <ReviewOutcomeShelf rows={visible} total={data.length} query={query}
     onQuery={setQuery} limit={limit} onMore={setLimit} filters={filterControls} dateLabel={shortDate} renderOutcome={renderOutcome}/>;
-  return <section className="qh-shelf" aria-label="日程结果">
-    <div className="qh-shelf-bar">{filterControls}
-      <label><Icon name="search" size={14}/><input aria-label="搜索日程结果" type="search" value={query}
-        placeholder="搜材料、人名或使用它的任务" onChange={e=>{setQuery(e.target.value);setLimit(10);}}/></label>
-    </div>
-    {!visible.length && <p className="qh-outcome-empty">{data.length ? '没有匹配的结果。' : '完成的日程会收在这里。'}</p>}
-    <ul className="qh-shelf-list">{visible.slice(0,limit).map(renderOutcome)}</ul>
-    {visible.length>limit && <button className="qh-outcome-more" type="button" onClick={()=>setLimit(limit+10)}>查看更多记录</button>}
-  </section>;
 }
 
 function OutcomeAttachments({items}:{items:ReturnType<typeof materialsFor>}) {

@@ -1,5 +1,5 @@
 import { useEffect, useId, useRef, useState, type KeyboardEvent } from 'react';
-import { ProjectCover } from '../../src/components/projects/ProjectOverview';
+import { ProjectCover } from '../../src/components/projects/ProjectCover';
 import { Icon } from '../../src/components/ui/Icon';
 import type { Snapshot } from '../../src/data/types';
 import { projectCoverColors } from './projectCoverColors';

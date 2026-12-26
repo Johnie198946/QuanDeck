@@ -7,7 +7,6 @@ import { useHomeCompletion } from './HomeCompletion';
 import { HomeTaskCheck, useCompletionOrder } from './HomeTaskCheck';
 import { HomeTaskRecord } from './HomeTaskRecord';
 import {HomeCardQuestions} from './HomeCardQuestions';
-import { selectTaskResultReview } from '../../../ui/workbench/ResultReviewEntry';
 import { TaskPriorityPill } from '../ui/TaskPriorityPill';
 import { findTaskOrigin } from '../../../ui/workbench/homeTaskMotion';
 import { BoardDateChip } from '../../../ui/workbench/BoardDateChip';
@@ -32,17 +31,12 @@ export interface BoardProps extends BoardNavigation {
   onCreateProject?: () => void;
   onCreateTask: (projectId?: string) => void; expanded?: boolean; today?: string;
 }
-function dueDate(due: string) {
-  if (due.length === 10) return due.slice(5).replace('-','/');
-  return new Date(due).toLocaleDateString('zh-CN',{month:'numeric',day:'numeric'});
-}
 function BoardTile({card, open, projects, showProject}: {projects:Snapshot[];card: BoardCard; open: () => void; showProject: boolean}) {
   const update = cardTakeaway(card);
   const source = cardSource(card);
-  const desktop = document.documentElement.dataset.workbench === 'desktop';
   const label = '查看任务 '+card.title;
-  return <article data-home-card={desktop ? card.key : undefined} className="qhb-tile">
-    <HomeCardButton type="button" deletion={boardDeletion(card)} className="qr-tile-open" aria-label={label} aria-description={[boardCardStatus(card),card.ownerName,card.priority].filter(Boolean).join('，')} aria-haspopup={desktop ? "dialog" : undefined} onClick={open}/>
+  return <article data-home-card={card.key} className="qhb-tile">
+    <HomeCardButton type="button" deletion={boardDeletion(card)} className="qr-tile-open" aria-label={label} aria-description={[boardCardStatus(card),card.ownerName,card.priority].filter(Boolean).join('，')} aria-haspopup="dialog" onClick={open}/>
 
     <span className="qhb-context"><span className="qht-source" data-kind={source.kind}>{source.label}</span>{showProject && card.projectId && <span className="qhb-project-name" title={card.project}>{card.project}</span>}<TaskPriorityPill priority={card.priority}/></span>
     <strong>{card.title}</strong>
@@ -50,7 +44,7 @@ function BoardTile({card, open, projects, showProject}: {projects:Snapshot[];car
     {update && <span className="qhb-update" title={update.text}><span>{update.label}</span>{update.text}</span>}
     <span className="qhb-tile-meta"><span>{card.agentIds?.length?card.agentIds.slice(0,3).map(id=><TaskOwnerMark key={id} id={id} size={15} snapshot={projects.find(p=>p.project.id===card.projectId)}/>):<TaskOwnerMark size={14} agent={card.owners.includes('agent')}/>}{card.ownerName}</span>
       {card.reason && <small className="qhb-reason" title={card.attention?.detail}>{card.parallelLabel ?? card.queryLabel ?? (card.state === 'review' ? card.reason==='回复待确认'?card.reason:'待你验收' : card.attention?.kind === 'blocked' && card.attentionOwner === 'agent' ? '执行端 · ' + card.reason : card.reason)}</small>}
-      {card.due && (desktop ? <BoardDateChip card={card}/> : <small><Icon name="calendar" size={11}/>{dueDate(card.due)}</small>)}</span>
+      {card.due && (<BoardDateChip card={card}/>)}</span>
   </article>;
 }
 
@@ -128,24 +122,18 @@ export function HomeBoard({projects,notes,cards,digest,mode,project,setProject,s
     || card.agentIds?.some(id=>'agent:'+id===owner)):matching;
   const requests=digest?[]:owned.filter(card=>briefHandoff(card).needsMe);
   const visible=respond&&!digest?requests:owned;
-  const desktop = document.documentElement.dataset.workbench === 'desktop';
   const [status, setStatus] = useState<BoardCard['state'] | 'all'>('all');
-  const projectBoard = desktop && !!scopeProjectId && mode === 'board';
+  const projectBoard = !!scopeProjectId && mode === 'board';
   const lanes = boardLanes(visible).map(([state,label])=>({state,label,rows:visible.filter(card=>card.state===state)}));
   const displayedLanes = projectBoard ? lanes.filter(lane=>lane.rows.length) : lanes;
   const records = status === 'all' ? visible : visible.filter(card => card.state === status);
-  const emptyBoard = desktop && mode === 'board' && cards.length === 0;
+  const emptyBoard = (mode === 'board') && cards.length === 0;
   const hasFilters=!!(owner||respond||!scopeProjectId&&(projectFilter||words.length));
   const noMatches = !emptyBoard && !visible.length && hasFilters;
   const selected = cards.find(card=>card.key===selection);
   const origin=useRef<HTMLElement>(undefined);
   const openCard=(card:BoardCard)=>{
-    const project=projects.find(snapshot=>snapshot.project.id===card.projectId && !snapshot.project.deletedAt);
-    if(!desktop && project && card.taskId && (card.state==='review' || card.state==='done') && selectTaskResultReview(project,card.taskId)) {
-      actions.onOpenBoardTask(project.project.id,card.taskId);
-      return;
-    }
-    origin.current=desktop ? findTaskOrigin(card.key) : undefined;
+    origin.current=findTaskOrigin(card.key);
     setFocusKey('');
     const itemId=briefHandoff(card).needsMe?card.attention?.itemId:undefined;
     setFocusedScope(itemId&&card.projectId&&card.taskId?{projectId:card.projectId,taskId:card.taskId,itemId,nonce:Date.now()}:undefined);
@@ -153,7 +141,7 @@ export function HomeBoard({projects,notes,cards,digest,mode,project,setProject,s
   };
   const reset=()=>{setProject('');setOwner('');setQuery('');setMore([]);setStatus('all');onlyResponses(false);};
   const mixedRequests=requests.length>0 && owned.some(card=>card.state!=='done'&&!briefHandoff(card).needsMe);
-  const showFilters=scopeProjectId ? agents.size>1||mixedRequests||hasFilters : !desktop||expanded||hasFilters;
+  const showFilters=scopeProjectId ? agents.size>1||mixedRequests||hasFilters : expanded||hasFilters;
   return <div className="qhb-board" data-empty-board={emptyBoard || undefined}>
     {!digest&&showFilters&&<div className="qhb-filters">
       {!scopeProjectId&&<><label className="qhb-search"><Icon name="search" size={15}/><input type="search" aria-label={mode==='list'?'搜索任务列表':'搜索看板'} placeholder="搜索任务、原想法、成果…" value={query} onChange={e=>setQuery(e.target.value)}/></label>
@@ -167,11 +155,10 @@ export function HomeBoard({projects,notes,cards,digest,mode,project,setProject,s
       </select>
       {(respond||requests.length>0)&&<button className="qhb-respond" type="button" aria-pressed={respond}
         onClick={()=>onlyResponses(!respond)}>等我回应 <small>{requests.length}</small></button>}
-      {!desktop && <button type="button" className="qhb-new" onClick={()=>onCreateTask(projectFilter && projectFilter!=='personal' ? projectFilter : undefined)}><Icon name="plus" size={14}/>新建任务</button>}
     </div>}
     {digest?<ProjectBriefs cards={cards} digest={digest} openCard={openCard}/>:noMatches ? <div className="qhb-empty"><span>没有找到符合条件的任务</span><button type="button" onClick={reset}>清除筛选</button></div> :
     mode==='list' ? <HomeWorkList scoped={!!scopeProjectId} cards={visible} projects={projects} showEmpty={!hasFilters} openCard={openCard} openProject={actions.onOpenProject} openStep={actions.onOpenBoardTask} createProject={onCreateProject}/> :
-    desktop && !expanded && !projectBoard ? <>
+    !expanded && !projectBoard ? <>
       <nav className="qh-task-status-filters" aria-label="筛选任务状态">
         <button type="button" aria-pressed={status==='all'} onClick={()=>setStatus('all')}>全部 <small>{visible.length}</small></button>
         {lanes.map(({state,label,rows})=><button type="button" key={state} aria-pressed={status===state}
@@ -186,7 +173,7 @@ export function HomeBoard({projects,notes,cards,digest,mode,project,setProject,s
       const limit = showAll ? rows.length : initialCount;
       return <section className={'qhb-lane '+state} key={state} aria-label={label}>
         <h3><span className={'qhb-dot '+state}/>{label}<small aria-label={rows.length+' 项'}>{rows.length}</small></h3>
-        {rows.slice(0,limit).map(card=>desktop && !projectBoard
+        {rows.slice(0,limit).map(card=>!projectBoard
           ? <HomeTaskRecord key={card.key} card={card} inLane showContext={!!words.length} open={openCard}/>
           : <BoardTile key={card.key} card={card} projects={projects} showProject={!scopeProjectId} open={()=>openCard(card)}/>)}
         {!rows.length && !emptyBoard && <p className="qhb-lane-empty">暂无任务</p>}
@@ -200,10 +187,9 @@ export function HomeBoard({projects,notes,cards,digest,mode,project,setProject,s
     {emptyBoard && <div className="qhb-first-task">
       <Icon name="check-square" size={26}/>
       <h3>还没有任务</h3>
-      {!desktop && <button type="button" className="qr-primary-action" onClick={() => onCreateTask()}><Icon name="plus" size={16}/>新建任务</button>}
     </div>}
     {taskFocus && !cards.some(card=>card.projectId===taskFocus.projectId && card.taskId===taskFocus.taskId) && <p role="status">这项任务已移出首页任务管理。</p>}
-    {selected && <HomeBoardDetail recordModal={desktop} origin={origin.current?.dataset.homeCard===selected.key ? origin.current : undefined} focusScope={focusedScope?.taskId===selected.taskId && focusedScope?.projectId===selected.projectId ? focusedScope : undefined} key={JSON.stringify([selected.key,focusedScope?.nonce])} focusKey={focusKey} card={selected} notes={notes} projects={projects} {...actions} onClose={()=>setSelection('')} onSend={s=>{setSelection('');setSend(s);}}/>}
+    {selected && <HomeBoardDetail recordModal origin={origin.current?.dataset.homeCard===selected.key ? origin.current : undefined} focusScope={focusedScope?.taskId===selected.taskId && focusedScope?.projectId===selected.projectId ? focusedScope : undefined} key={JSON.stringify([selected.key,focusedScope?.nonce])} focusKey={focusKey} card={selected} notes={notes} projects={projects} {...actions} onClose={()=>setSelection('')} onSend={s=>{setSelection('');setSend(s);}}/>}
     {send && <NoteTaskDialog source={send} onOpenTask={({projectId,taskId})=>actions.onOpenBoardTask(projectId,taskId)} onClose={()=>setSend(undefined)}/>}
   </div>;
 }

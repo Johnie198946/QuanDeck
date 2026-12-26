@@ -1,4 +1,5 @@
-import { useEffect, useRef, useState } from "react";
+import { ModalDialog } from '../ui/ModalDialog';
+import { useState } from "react";
 import { canRefreshInspiration, type InspirationNode, type IdeaCard } from "../../data/inspirationCanvas";
 import type { KnowledgeNote } from "../../data/knowledgeNotes";
 import { desktopHost } from "../../integration/desktop";
@@ -18,7 +19,6 @@ export function InspirationPicker({
   add: (cards: IdeaCard[]) => Promise<boolean>;
   close: () => void;
 }) {
-  const dialog = useRef<HTMLDialogElement>(null);
   const [search, setSearch] = useState("");
   const [selected, setSelected] = useState<string[]>([]);
   const [ideas, setIdeas] = useState<IdeaCard[]>();
@@ -27,9 +27,6 @@ export function InspirationPicker({
   const [detail, setDetail] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
-  useEffect(() => {
-    dialog.current?.showModal();
-  }, []);
   const changes = (ideas ?? []).filter(card => chosen.includes(card.id) &&
     (!placed.has(card.id) || canRefreshInspiration(placed.get(card.id)?.idea, card.idea)));
   const updates = changes.some(card => placed.has(card.id));
@@ -80,15 +77,8 @@ export function InspirationPicker({
     else ideaGroups.set(noteId, [card]);
   }
   return (
-    <dialog
-      ref={dialog}
-      className="qd-logic-picker"
-      aria-labelledby="idea-picker-title"
-      onCancel={(event) => {
-        event.preventDefault();
-        close();
-      }}
-    >
+    <ModalDialog className="qd-logic-picker" aria-labelledby="idea-picker-title"
+      onDismiss={close}>
       <div>
         <header>
           <h3 id="idea-picker-title">
@@ -214,6 +204,6 @@ export function InspirationPicker({
           </button>
         </footer>
       </div>
-    </dialog>
+    </ModalDialog>
   );
 }

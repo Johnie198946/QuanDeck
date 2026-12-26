@@ -1,3 +1,4 @@
+import { DialogCloseButton, ModalDialog } from '../../src/components/ui/ModalDialog';
 import {suggestedPlan,taskObjective} from '../../src/data/taskRouting';
 import {ParallelTaskPanel,ParallelTaskSetup} from '../../src/components/projects/ParallelTaskPanel';
 import {newParallelPlan} from '../../src/components/projects/ParallelPlanEditor';
@@ -472,7 +473,6 @@ export function ProjectSpaceTaskDrawer({ snapshot, branch, run, onClose,cover,no
   management?:ReactNode; managementArtifact?:string; recordActions?: ReactNode; initialTab?:number; initialReportId?:string; branch: ProjectBranch; run?: AnalysisTaskRun; onClose: () => void; cover?:string;
 }) {
   const dialog = useRef<HTMLDialogElement>(null);
-  const backdropPress=useRef(false);
   const title = useId();
   const labels = ['进展记录', '任务成果', '目标与验收', '任务处理'];
   const stream=useTaskStream(branch);
@@ -571,16 +571,6 @@ export function ProjectSpaceTaskDrawer({ snapshot, branch, run, onClose,cover,no
   const replySource = (activity.find(event=>event.id===markedEvent && event.replySource) ?? activity.filter(event=>event.replySource).at(-1))?.replySource;
   const composerScope = replySource && !branch.task.manualClosure ? resultAnnotationScope(snapshot.project.id,task.id,item?.id,replySource.roundId) : undefined;
 
-  useLayoutEffect(() => {
-    const node = dialog.current;
-    const trigger = document.activeElement;
-    node?.setAttribute('closedby','any');
-    node?.showModal();
-    return () => {
-      node?.close();
-      if (trigger instanceof HTMLElement && trigger.isConnected) trigger.focus({ preventScroll: true });
-    };
-  }, []);
 
   const {openSourceSession,refreshProjects} = useWorkdeck();
   const ledgerTask=snapshot.collaboration?.tasks[taskKey(branch.taskId,branch.itemId)];
@@ -598,28 +588,13 @@ export function ProjectSpaceTaskDrawer({ snapshot, branch, run, onClose,cover,no
   const needsAttention=!!issue && branch.tone!=='done' && !branch.task.manualClosure &&
     (ledgerTask?.status==='blocked' || branch.row.group==='attention' || branch.tone==='interrupted');
   const rejectedEvidence=issue?.includes('验收方案执行记录');
-  return createPortal(<dialog ref={dialog} className="qps-task-drawer" data-parallel={editPlan?'edit':pendingTeam?'active':team?'merged':undefined} data-executing={stream.running || undefined} data-home-record-modal={recordModal || undefined} data-wide={recordModal && wideRecord || undefined} style={recordModal ? undefined : {width:sizing.width}} aria-labelledby={title}
-    onCancel={event => {
-      if(event.target!==event.currentTarget)return;
-      event.preventDefault();
-      if(editPlan){if(!executing)closePlan();return;}
-      if(active!==1 || !expanded)onClose();
-      else if(recordModal)setWideRecord(false);
+  return createPortal(<ModalDialog dialogRef={dialog} className="qps-task-drawer" data-parallel={editPlan?'edit':pendingTeam?'active':team?'merged':undefined} data-executing={stream.running || undefined} data-home-record-modal={recordModal || undefined} data-wide={recordModal && wideRecord || undefined} style={recordModal ? undefined : {width:sizing.width}} aria-labelledby={title}
+    busy={!!editPlan && executing} dismissOnBackdrop onBackdropDismiss={editPlan ? closePlan : onClose}
+    onDismiss={()=>{
+      if (editPlan) closePlan();
+      else if (active !== 1 || !expanded) onClose();
+      else if (recordModal) setWideRecord(false);
       else sizing.setWidth(sizing.defaultWidth);
-    }}
-    onPointerDown={event=>{
-      const rect=event.currentTarget.getBoundingClientRect();
-      backdropPress.current=event.target===event.currentTarget && (event.clientX<rect.left || event.clientX>=rect.right ||
-        event.clientY<rect.top || event.clientY>=rect.bottom);
-    }}
-    onClick={event=>{
-      if (backdropPress.current && event.target===event.currentTarget) {
-        const rect=event.currentTarget.getBoundingClientRect();
-        if (event.clientX<rect.left || event.clientX>=rect.right || event.clientY<rect.top || event.clientY>=rect.bottom) {
-          if (editPlan) {if(!executing)closePlan();} else onClose();
-        }
-      }
-      backdropPress.current=false;
     }}>
     {editPlan ? <ParallelTaskSetup snapshot={snapshot} task={task} titleId={title} name={branch.title} agents={available}
       plan={editPlan} change={setPlan} busy={executing} setBusy={setExecuting} close={closePlan}
@@ -627,7 +602,7 @@ export function ProjectSpaceTaskDrawer({ snapshot, branch, run, onClose,cover,no
     {!recordModal && <TaskDrawerResize drawer={dialog} {...sizing} label="调整任务面板宽度"/>}
     <header className="qps-task-drawer-head" role="region" aria-label="任务详情">
       <div className="qps-task-location qd-detail-titlebar">
-        <button data-qd-dismiss type="button" autoFocus onClick={onClose} aria-label="关闭任务面板"><Icon name="close" size={18}/></button>
+        <DialogCloseButton autoFocus label="关闭任务面板" onClick={onClose}/>
         <span>{pathLabel(taskScope(snapshot,task))}{branch.parentTitle && ' / '+branch.parentTitle}</span>
         {!team&&<DeleteWorkButton projectId={snapshot.project.id} taskId={task.id} workItemId={item?.id} title={branch.title}/>}
         {team && <div className="qd-team-meta">
@@ -732,5 +707,5 @@ export function ProjectSpaceTaskDrawer({ snapshot, branch, run, onClose,cover,no
       if (part) setup(message,part);
     }}/></HtmlAnnotationScope>}
     </>}
-  </dialog>,document.body);
+  </ModalDialog>,document.body);
 }

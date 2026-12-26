@@ -4,7 +4,6 @@ import { useLayoutEffect, useRef, type ReactNode } from 'react';
 /** Anchor the existing commands to selected content and keep their native menus mounted. */
 export function ReviewFormatBar({ children }: { children: ReactNode }) {
   const toolbar = useRef<HTMLDivElement>(null);
-  const design = document.documentElement.dataset.workbench === 'desktop';
 
   useLayoutEffect(() => {
     const bar = toolbar.current;
@@ -12,7 +11,7 @@ export function ReviewFormatBar({ children }: { children: ReactNode }) {
     const editor = shell?.querySelector<HTMLElement>('.qd-writer-content');
     const header = shell?.closest('.qpa-workspace')?.querySelector<HTMLElement>('.qpa-bar') ??
       shell?.closest('.qr-reading-layout')?.querySelector<HTMLElement>('.qr-reading-page-head') ?? shell?.querySelector<HTMLElement>('.qd-note-edit-head');
-    if (!design || !bar || !shell || !editor || !header) return;
+    if (!bar || !shell || !editor || !header) return;
     if (shell.closest('.qds-format-pane')) {
       // The integrated toolbar stays put. Give keyboard users the same
       // shortcut without invoking floating positioning or hiding controls.
@@ -216,8 +215,8 @@ export function ReviewFormatBar({ children }: { children: ReactNode }) {
       window.visualViewport?.removeEventListener('resize', schedule);
       window.visualViewport?.removeEventListener('scroll', schedule);
     };
-  }, [design]);
+  }, []);
 
-  const commands = <div className="qd-writer-bar" role="toolbar" aria-label="笔记格式" aria-keyshortcuts={design ? 'Alt+F10' : undefined} ref={toolbar}>{children}</div>;
-  return design ? <div className="qr-format-dock">{commands}</div> : commands;
+  const commands = <div className="qd-writer-bar" role="toolbar" aria-label="笔记格式" aria-keyshortcuts='Alt+F10' ref={toolbar}>{children}</div>;
+  return <div className="qr-format-dock">{commands}</div>;
 }

@@ -6,7 +6,7 @@ interface Props {
 }
 
 export function WorkspaceMenuBody({children}:{children:ReactNode}) {
-  return document.documentElement.dataset.workbench === 'desktop' ? <div className="qr-workspace-menu-body">{children}</div> : <>{children}</>;
+  return <div className="qr-workspace-menu-body">{children}</div>;
 }
 
 export function MethodSuggestions({busy,matches,query,onQuery,editing,setEditing,addMethod,addCustom}:Props) {

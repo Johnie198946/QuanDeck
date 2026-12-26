@@ -1,4 +1,5 @@
 import {useId, useLayoutEffect, useRef, useState} from 'react';
+import { DialogCloseButton, ModalDialog } from '../../src/components/ui/ModalDialog';
 import {NoteOption,useNoteTrigger} from './NoteOptions';
 import {createPortal} from 'react-dom';
 import {Icon,type IconName} from '../../src/components/ui/Icon';
@@ -44,12 +45,11 @@ export function ActivityInbox({rows,locate,onAll,markRead}:{rows:ActivityItem[];
       panel.style.left=Math.max(10,Math.min(innerWidth-panel.offsetWidth-10,rect.left+rect.width/2-panel.offsetWidth/2))+'px';
       panel.style.top=Math.max(10,Math.min(innerHeight-panel.offsetHeight-10,rect.bottom+9))+'px';
     }
-    panel.showModal();
     place();
     const observer=new ResizeObserver(place);
     observer.observe(panel);
     window.addEventListener('resize',place);
-    return ()=>{observer.disconnect();window.removeEventListener('resize',place);panel.close();};
+    return ()=>{observer.disconnect();window.removeEventListener('resize',place);};
   },[open]);
   // Marking the last unread items removes the footer. Keep focus inside the dialog.
   useLayoutEffect(()=>{
@@ -57,7 +57,7 @@ export function ActivityInbox({rows,locate,onAll,markRead}:{rows:ActivityItem[];
       popover.current.querySelector<HTMLButtonElement>('header button')?.focus();
     }
   },[open,travel,unseen.length]);
-  const close=()=>{popover.current?.close();setOpen(false);};
+  const close=()=>setOpen(false);
   function read(receiptId?:string){
     close();
     const source=trigger.current;
@@ -74,13 +74,10 @@ export function ActivityInbox({rows,locate,onAll,markRead}:{rows:ActivityItem[];
       <Icon name="inbox" size={14}/><span className={travel?'qds-inbox-label':undefined}>{unseen.length?'新动态':travel?'动态':'任务回复'}</span>
       {(!travel||!!unseen.length)&&<span data-new={!!unseen.length}>{unseen.length||rows.length}</span>}
     </NoteOption>
-    {open && createPortal(<dialog className="qr-reply-inbox" aria-labelledby={id} ref={popover}
-      onCancel={e=>{e.preventDefault();close();}} onPointerDown={e=>{if(e.target===e.currentTarget){
-        const rect=e.currentTarget.getBoundingClientRect();
-        if(e.clientX<rect.left||e.clientX>rect.right||e.clientY<rect.top||e.clientY>rect.bottom)close();
-      }}}>
+    {open && createPortal(<ModalDialog className="qr-reply-inbox" aria-labelledby={id} dialogRef={popover}
+      onDismiss={close} returnFocus={trigger} dismissOnBackdrop>
       <header><strong id={id}>{unseen.length&&!all?'未读动态':travel?'旅行动态':'任务动态'}</strong><span>{list.length}</span>
-        <button type="button" aria-label={travel?'关闭旅行动态':'关闭任务动态'} onClick={close}><Icon name="close" size={15}/></button>
+        <DialogCloseButton label={travel?'关闭旅行动态':'关闭任务动态'} onClick={close} size={15}/>
       </header>
       {!list.length&&<p className="qr-activity-empty">还没有动态。核对结果、素材识别和任务回复会出现在这里。</p>}
       <ul>{list.map(row=>
@@ -99,6 +96,6 @@ export function ActivityInbox({rows,locate,onAll,markRead}:{rows:ActivityItem[];
           <button type="button" onClick={()=>{showAll(!all);popover.current?.querySelector('ul')?.scrollTo(0,0)}}>{all?'未读动态':'全部记录'} <span>{all?unseen.length:rows.length}</span></button>
           <button type="button" onClick={()=>markRead?.(unseen.map(row=>row.id))}>全部标为已读</button>
         </footer>}
-    </dialog>,document.body)}
+    </ModalDialog>,document.body)}
   </>;
 }

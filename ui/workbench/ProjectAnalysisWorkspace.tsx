@@ -11,7 +11,6 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ComponentPr
 import { useWorkdeck } from '../../src/state/WorkdeckContext';
 import { Icon } from '../../src/components/ui/Icon';
 import { AnalysisOutput, AnalysisQuestions } from './AnalysisQuestions';
-import { AnalysisHeaderTarget } from './AnalysisHeaderPortal';
 import { ProjectAnalysisChat } from './ProjectAnalysisChat';
 import { ProjectBranchSummary } from './ProjectBranchSummary';
 import { buildProjectBranches } from '../../src/data/projections/projectBranches';
@@ -56,7 +55,6 @@ export function ProjectAnalysisWorkspace({projectId, onBack, renderEditor, onOpe
     document.addEventListener('pointerdown',close);
     return ()=>document.removeEventListener('pointerdown',close);
   },[showOverview]);
-  const [headerTarget,setHeaderTarget]=useState<HTMLDivElement|null>(null);
   const [collection,setCollection]=useState<CollectedReply | null>();
   const [collectionDraft,setCollectionDraft]=useState<CollectedReply>();
   const [collectionViewKey,setCollectionViewKey]=useState(0);
@@ -268,7 +266,6 @@ export function ProjectAnalysisWorkspace({projectId, onBack, renderEditor, onOpe
       <ProjectCoverPicker project={snap.project} onChoose={changeCover} disabled={changingColor}/>
       {editingNote && <button type="button" className="qpa-return-chat" onClick={()=>void returnToChat()}>返回聊天</button>}
       <button type="button" className="qpa-secondary qpa-mobile-switch" aria-pressed={mobileTasks} onClick={()=>collection!==undefined?void showDrawer():setMobileTasks(!mobileTasks)}>{mobileTasks?'项目聊天':'项目任务'}</button>
-      <div className="qpa-note-actions" ref={setHeaderTarget}/>
     </header>
     <section ref={writing} className="qpa-writing qpa-conversation-column" aria-label="项目聊天" data-editing={editingNote||undefined}>
       {(sourceIssue || (screen==='write' && error)) && <p role="alert" className="qpa-alert">{sourceIssue || error}</p>}
@@ -295,13 +292,11 @@ export function ProjectAnalysisWorkspace({projectId, onBack, renderEditor, onOpe
         }}/>}
       </div>
       <div className="qpa-document-pane" hidden={!editingNote}>
-        <AnalysisHeaderTarget.Provider value={headerTarget}>
           <ProjectAnalysisEditor key={projectId} s={snap} ref={editor} renderEditor={renderEditor} editing={editingNote} onReady={setReady} onSourceIssue={setSourceIssue}
             onTasksCreated={event=>{
               if(event.projectId!==projectId)return;
               setSelection(null);setArrival({taskIds:event.taskIds,origin:event.origin});setMobileTasks(true);
             }}/>
-        </AnalysisHeaderTarget.Provider>
       </div>
       <div className="qpa-conversation-pane" hidden={editingNote}>
         <ProjectAnalysisChat key={projectId} snapshot={snap} branches={branches} ready={ready} starting={starting} created={arrival?.taskIds} onStartAnalysis={startAnalysis}

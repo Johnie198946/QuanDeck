@@ -13,13 +13,8 @@ try {
   await page.goto(origin);
   await page.getByRole('navigation',{name:'主导航'}).waitFor();
   const openTasks = async () => {
-    const tabs=page.getByRole('navigation',{name:'项目页签'});
-    if (!await tabs.isVisible()) {
-      await page.getByRole('navigation',{name:'主导航'}).getByRole('button',{name:'帮你管',exact:true}).click();
-      await page.getByRole('navigation',{name:'快速进入项目'}).getByRole('button',{name:'交付检查',exact:true}).click();
-    }
-    await page.getByRole('button',{name:'更多项目操作'}).click();
-    await page.getByRole('button',{name:'完整任务记录',exact:true}).click();
+    await page.getByRole('navigation',{name:'主导航'}).waitFor();
+    await page.evaluate(()=>window.dispatchEvent(new Event('quandeck:show-journal')));
   };
   const ids=await page.evaluate(async()=>{
     const {localDataSource}=await import('/src/data/repository.ts');
@@ -38,16 +33,24 @@ try {
     return {a,b};
   });
   await page.reload();await openTasks();
-  const journal=page.getByRole('region',{name:'项目任务'});
+  const journal=page.getByRole('main',{name:'项目任务'});
   const candidate=journal.locator('[data-task="'+ids.b+'"]');
   await candidate.getByText('从首页进入后选择最新的文件。',{exact:true}).waitFor();
   assert(!await candidate.getByText('已验收',{exact:true}).count());
   assert(!await journal.getByRole('button',{name:'项目方向',exact:true}).isVisible());
   assert(await page.getByRole('navigation',{name:'主导航'}).getByRole('button',{name:'帮你管',exact:true}).isVisible());
   assert(!await journal.locator('.qd-composer-wrap').isVisible());
-  await candidate.getByText('验收详情',{exact:true}).click();
-  await candidate.getByRole('textbox',{name:'验收说明（选填）'}).fill('没看懂。你讲简单点');
-  await candidate.getByRole('button',{name:'要求修改',exact:true}).click();
+  const review=page.getByRole('dialog',{name:'验收成果'});
+  const decide=async (card,feedback,accept=false)=>{
+    await card.getByRole('button',{name:'去验收',exact:true}).click();
+    await review.getByRole('textbox').fill(feedback);
+    const button=review.getByRole('button',{name:accept?'验收通过':'发送修改意见',exact:true});
+    await button.click();
+    await button.waitFor({state:'hidden'});
+    if(await review.isVisible())await page.keyboard.press('Escape');
+    await review.waitFor({state:'hidden'});
+  };
+  await decide(candidate,'没看懂。你讲简单点');
   await candidate.getByText('待修改',{exact:true}).waitFor();
   await candidate.getByText('没看懂。你讲简单点',{exact:true}).first().waitFor();
   assert(!await candidate.getByText('可以直接执行，或先讨论任务方向',{exact:true}).count());
@@ -93,10 +96,8 @@ try {
   await candidate.getByText('待验收',{exact:true}).waitFor();
   assert.equal(await candidate.getByRole('button',{name:'修改交付',exact:true}).count(),0);
   assert(!await candidate.getByText('没看懂。你讲简单点',{exact:true}).count());
-  await candidate.getByText('验收详情',{exact:true}).click();
   assert.equal(await candidate.getByRole('checkbox').count(),0);
-  await candidate.getByRole('textbox',{name:'验收说明（选填）'}).fill('按路径找到了交付文件。');
-  await candidate.getByRole('button',{name:'验收通过',exact:true}).click();
+  await decide(candidate,'按路径找到了交付文件。',true);
   await journal.getByText('2 项主任务已完成',{exact:true}).waitFor();
   await candidate.getByText('已验收',{exact:true}).waitFor();
   assert(!await journal.getByRole('button',{name:'项目方向',exact:true}).isVisible());
@@ -109,7 +110,7 @@ try {
   for(const width of [320,768,1440]) {
     await page.setViewportSize({width,height:960});
     assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false,'horizontal overflow at '+width);
-    assert(await journal.locator('h1').evaluate(el=>el.clientWidth>=Math.min(64,innerWidth/2)),'project heading squeezed');
+    assert(await journal.locator('h1').evaluate(el=>el.clientWidth>0 && el.scrollWidth<=el.clientWidth),'project heading clipped at '+width);
     if(output)await page.screenshot({path:output+'/closeout-'+width+'.png',animations:'disabled'});
   }
   await journal.getByRole('button',{name:'新任务',exact:true}).click();
@@ -137,17 +138,14 @@ try {
   await page.reload();
   await openTasks();
   const mixed=journal.locator('[data-task="'+parent+'"]');
-  const form=mixed.locator('.qd-closeout-child .qd-delivery-review');
-  await form.getByText('验收详情',{exact:true}).click();
-  await form.getByRole('textbox',{name:'验收说明（选填）'}).fill('补充键盘操作步骤');
-  await form.getByRole('button',{name:'要求修改',exact:true}).click();
+  await decide(mixed.locator('.qd-closeout-child'),'补充键盘操作步骤');
   const childCard=mixed.locator('.qd-closeout-child').filter({hasText:'检查无障碍阅读'});
   await childCard.getByText('补充键盘操作步骤',{exact:true}).first().waitFor();
   await childCard.getByRole('button',{name:'修改交付',exact:true}).click();
   await editor.getByRole('textbox',{name:'结果内容'}).fill('Tab 定位链接，按回车打开。');
   await editor.getByRole('button',{name:'提交待验收',exact:true}).click();
   assert.equal(await childCard.getByRole('button',{name:'修改交付',exact:true}).count(),0);
-  await childCard.getByRole('button',{name:'验收通过',exact:true}).click();
+  await decide(childCard,'',true);
   await page.waitForFunction(({parent,child})=>{const l=JSON.parse(localStorage.getItem('quandeck.projects.v1'));
     const tasks=l.projects[l.activeProjectId].collaboration.tasks;
     return tasks[parent+'::'+child].status==='done'&&tasks[parent].status!=='done';},{parent,child});

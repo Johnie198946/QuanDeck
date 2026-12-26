@@ -39,15 +39,11 @@ html[data-workbench="desktop"] .qh-panel-projects {
   border-color: var(--qh-edge);
   border-radius: 12px;
   padding: clamp(12px, 1.3vw, 20px) var(--qr-panel-inset);
-
-  .qh-panel-heading { margin: 0 0 10px; }
-  .qh-panel-heading h2 { font-size: 16px; font-weight: 630; }
-  .qh-section-more { color: var(--qh-muted); }
   .qhp-controls { flex-wrap: nowrap; gap: 5px; margin: 0 0 12px; padding-bottom: 10px; border-bottom: 1px solid var(--task-line); }
   :is(button, select, summary):focus-visible { outline: 2px solid #4b514b; outline-offset: 2px; }
 
   .qhb-filters { flex-wrap: wrap; margin: 13px 0 18px; gap: 7px; }
-  .qhb-search, .qhb-filters select, .qhb-new, .qhg-toolbar > :is(select,button) {
+  .qhb-search, .qhb-filters select, .qhg-toolbar > :is(select,button) {
     background: #fff;
     border: 1px solid var(--qh-edge);
     border-radius: 7px;
@@ -57,10 +53,7 @@ html[data-workbench="desktop"] .qh-panel-projects {
   .qhb-search { flex: 0 1 260px; padding-inline: 9px; }
   .qhb-search input { min-height: 30px; font-size: 12px; }
   .qhb-search:focus-within { outline: 2px solid #565a54; outline-offset: 1px; }
-  .qhb-filters select, .qhb-new { min-height: 32px; }
-  .qhb-new { background: var(--qr-ink); border-color: var(--qr-ink); color: white; padding-inline: 11px; }
-  .qhp-controls .qhb-new { flex: none; min-height: 29px; padding: 4px 10px; margin-left: auto; border-radius: 999px; font-size: 12px; line-height: 18px; }
-  .qhb-new:hover { background: #3d403b; }
+  .qhb-filters select { min-height: 32px; }
   .qhb-brief { margin-bottom: 15px; }
   .qhb-brief, .qhb-brief > svg, .qhb-brief small, .qhb-update, .qhb-update > span { color: var(--qh-muted); }
   .qhb-brief button { color: var(--qh-ink); }
@@ -271,12 +264,10 @@ html[data-workbench="desktop"] .qspace .qh-panel-projects {
 
 @media (max-width: 450px) {
   html[data-workbench="desktop"] .qh-panel-projects .qhp-view-mode button { padding-inline: 7px; font-size: 11px; }
-  html[data-workbench="desktop"] .qh-panel-projects .qhp-controls .qhb-new { padding-inline: 6px; font-size: 11px; }
 }
 @media (max-width: 365px) {
   html[data-workbench="desktop"] .qh-panel-projects .qhp-view-mode { gap: 1px; }
   html[data-workbench="desktop"] .qh-panel-projects .qhp-view-mode button { padding-inline: 2px; }
-  html[data-workbench="desktop"] .qh-panel-projects .qhp-controls .qhb-new svg { display: none; }
 }
 
 html[data-workbench="desktop"] .qh-panel-projects :is(

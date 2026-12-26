@@ -24,28 +24,36 @@ export function Popover({
   useEffect(() => {
     if (!open) return;
     const trigger = document.activeElement as HTMLElement | null;
+    const panel = ref.current!;
+    const owner = panel.closest('dialog');
+    const belongsHere = (target: EventTarget | null) =>
+      target instanceof Element && target.closest('dialog') === owner;
     const onClose = () => closeRef.current();
     const onDown = (e: MouseEvent) => {
       if (
-        ref.current &&
-        !ref.current.contains(e.target as Node) &&
+        belongsHere(e.target) &&
+        !panel.contains(e.target as Node) &&
         !trigger?.contains(e.target as Node)
       )
         onClose();
     };
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") {
+      if (e.key === "Escape" && !e.defaultPrevented && !e.isComposing && belongsHere(e.target)) {
+        e.preventDefault();
         e.stopPropagation();
         onClose();
-        trigger?.focus();
+        trigger?.focus({preventScroll:true});
       }
     };
     document.addEventListener("mousedown", onDown);
     document.addEventListener("keydown", onKey);
-    requestAnimationFrame(() =>
-      ref.current?.querySelector<HTMLElement>("button,input,select")?.focus(),
-    );
+    const pending = requestAnimationFrame(() => {
+      if (!panel.contains(document.activeElement) && belongsHere(document.activeElement)) {
+        panel.querySelector<HTMLElement>('button:enabled,input:enabled,select:enabled')?.focus({preventScroll:true});
+      }
+    });
     return () => {
+      cancelAnimationFrame(pending);
       document.removeEventListener("mousedown", onDown);
       document.removeEventListener("keydown", onKey);
     };

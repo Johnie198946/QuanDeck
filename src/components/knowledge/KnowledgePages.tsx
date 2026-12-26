@@ -166,8 +166,7 @@ export function IdeasPage({ noteId, canvas, boardId, templateId, onOpenNote,flow
       {note ? <NoteIdeaBoard key={note.id+flow} note={note} startId={flow} onBack={()=>onOpenNote(note.id)}/> : <p role="status">这篇笔记已移除。</p>}
     </main>;
   }
-  return <main aria-label={document.documentElement.dataset.workbench === 'desktop'?'帮你想':undefined} className={document.documentElement.dataset.workbench === 'desktop'?'qd-knowledge-page qd-library-page qi-workflow-page':'qd-knowledge-page qd-library-page'}>
-    {!(document.documentElement.dataset.workbench === 'desktop') && <header className="qd-idea-top"><h1>帮你想 · 灵感逻辑</h1></header>}
+  return <main aria-label='帮你想' className='qd-knowledge-page qd-library-page qi-workflow-page'>
     {ready ? <InspirationCanvas initialBoardId={boardId} initialTemplateId={templateId} initialSelection={canvas && noteId ? {kind:canvas,id:noteId} : undefined} library={library} onOpenNote={onOpenNote}/>
       : <LoadingState size="page">正在打开帮你想</LoadingState>}
   </main>;

@@ -28,7 +28,7 @@ export function useTaskBoardData(projects: BoardProps['projects'], notes: BoardP
 
 export function HomeProjects({ heading, expandControl, cards, initialView = 'board', ...props }: BoardProps & { cards: BoardCard[]; heading?: ReactNode; expandControl?: ReactNode; initialView?: View }) {
   const { focusAgenda, taskFocus } = props;
-  const digest=document.documentElement.dataset.workbench==='desktop'&&!props.expanded&&!props.scopeProjectId;
+  const digest=!props.expanded&&!props.scopeProjectId;
   const [filter,setFilter]=useState<'open'|'respond'|'done'>('open');
   // Personal to-dos already have their own agenda here. The expanded
   // board still includes them in the existing cross-project filters.
@@ -47,7 +47,7 @@ export function HomeProjects({ heading, expandControl, cards, initialView = 'boa
         onClick={()=>setFilter('respond')}>等我回应 <small>{responses}</small></button>}
       <button type="button" aria-pressed={filter==='done'} onClick={()=>setFilter('done')}>已完成 <small>{done}</small></button>
     </nav>:undefined} views={views} label="任务管理视图" value={mode} select={setMode}
-      add={(props.scopeProjectId || document.documentElement.dataset.workbench === 'desktop') && <button type="button" className="qh-home-add"
+      add={<button type="button" className="qh-home-add"
         aria-label="新建任务" title="新建任务" aria-haspopup="dialog" onClick={() => props.onCreateTask(props.scopeProjectId || selectedProject)}>
         <Icon name="plus" size={16}/><span>新建任务</span>
       </button>} expand={expandControl}/>

@@ -15,7 +15,7 @@
 .qd-logic-board-head small, .qd-logic-board-foot, .qd-logic-field > span { color: var(--logic-muted); font-size: 12px; }
 .qd-logic-board-head small { display: flex; gap: 7px; margin-top: 3px; }
 .qd-logic-add, .qd-logic-stage-empty button, .qd-logic-picker footer button { display: inline-flex; gap: 6px; align-items: center; justify-content: center; border-radius: 7px; background: var(--logic-blue, #245bd6); color: white; padding: 8px 13px; font-weight: 600; font-size: 14px; }
-.qd-logic-add:hover, .qd-logic-stage-empty button:hover, .qd-logic-picker footer button:hover { background: #1846ae; }
+.qd-logic-add:hover, .qd-logic-stage-empty button:hover { background: #1846ae; }
 .qd-logic-stage { position: relative; border-block: 1px solid var(--logic-line); background-color: #f5f8fc; background-image: radial-gradient(#c5d3e2 1px,transparent 1px); background-size: 16px 16px; }
 .qd-logic-stage-scroll { width: 100%; height: clamp(390px, 58vh, 720px); overflow: auto; overscroll-behavior: contain; }
 .qd-logic-stage-size { position: relative; overflow: hidden; min-width: 100%; min-height: 100%; }
@@ -80,21 +80,22 @@
 .qd-logic-evidence p { display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; margin: 0; overflow-wrap: anywhere; }
 .qd-logic-neighbour { text-align: left; display: inline; } .qd-logic-neighbour span { color: var(--logic-muted); }
 .qd-logic-error { grid-column: 1/-1; color: #a52235; }
-.qd-logic-picker { margin: auto; border: 1px solid #d7e0eb; border-radius: 14px; padding: 0; width: min(420px,calc(100vw - 28px)); max-height: 80vh; overflow: auto; color: #172943; box-shadow: 0 16px 60px #15325535; }
-.qd-logic-picker::backdrop { background: #162f4947; }
-.qd-logic-picker > div { background: white; padding: 18px; }
+.qd-logic-picker { --logic-blue:var(--qr-accent); --logic-ink:var(--qr-ink); margin:auto; padding:0; width:min(420px,calc(100vw - 32px)); max-height:80vh; overflow:auto; }
+.qd-logic-picker > div { background:var(--qr-surface); padding:20px; }
+.qd-logic-picker footer button { min-height:36px; border-radius:99px; }
+.qd-logic-picker footer button:enabled:hover { background:var(--qd-brand-hover); }
 .qd-logic-picker header { margin-bottom: 12px; }
-.qd-logic-search { display: flex; gap: 8px; align-items: center; padding: 7px 10px; border: 1px solid #cbd6e3; border-radius: 7px; color: #637991; }
+.qd-logic-search { display: flex; gap: 8px; align-items: center; padding: 7px 10px; border: 1px solid var(--qr-line); border-radius: 7px; color: var(--qr-muted); }
 .qd-logic-search input { flex: 1; min-width: 0; border: 0; font-size: 14px; outline: 0; }
-.qd-logic-search:focus-within { border-color: #245bd6; }
+.qd-logic-search:focus-within { border-color:var(--qr-accent); box-shadow:0 0 0 1px var(--qr-accent); }
 .qd-logic-picker ul { padding: 0; margin: 8px 0; list-style: none; max-height: min(45vh,420px); overflow: auto; }
 .qd-logic-picker li button { display: flex; align-items: center; gap: 10px; padding: 9px 6px; width: 100%; text-align: left; border-radius: 6px; }
-.qd-logic-picker li button:enabled:hover { background: #f0f4fc; }
+.qd-logic-picker li button:enabled:hover { background: var(--qr-hover); }
 .qd-logic-picker li button:disabled { opacity: .56; }
 .qd-logic-picker li button > span:nth-child(2) { min-width: 0; flex: 1; }
 .qd-logic-picker li strong, .qd-logic-picker li small { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.qd-logic-picker li strong { font-size: 14px; } .qd-logic-picker li small, .qd-logic-picker footer > span { color: #526781; font-size: 12px; }
-.qd-logic-picker footer { padding-top: 12px; border-top: 1px solid #e2e8f0; }
+.qd-logic-picker li strong { font-size: 14px; } .qd-logic-picker li small, .qd-logic-picker footer > span { color: var(--qr-muted); font-size: 12px; }
+.qd-logic-picker footer { padding-top: 12px; border-top: 1px solid var(--qr-line); }
 .qd-inspiration :is(button,input,textarea,[tabindex]):focus-visible,.qd-logic-picker button:focus-visible { outline: 2px solid #245bd6; outline-offset: 2px; }
 @media(max-width: 1000px) { .qd-inspiration { grid-template-columns: minmax(0,1fr) 226px; gap: 10px; } }
 @media(max-width: 780px) { .qd-inspiration { grid-template-columns: minmax(0,1fr); } .qd-logic-stage-scroll { height: 410px; } }

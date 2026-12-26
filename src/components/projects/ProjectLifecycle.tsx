@@ -1,6 +1,7 @@
+import { DialogCloseButton, ModalDialog } from '../ui/ModalDialog';
 import { LoadingState } from '../ui/LoadingState';
 import { useWorkDeletion, projectDeletionWarning, type ProjectDeletionPlan } from '../../state/useWorkDeletion';
-import { useEffect, useId, useRef, useState } from 'react';
+import { useEffect, useId, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useWorkdeck } from '../../state/WorkdeckContext';
 import type { Snapshot } from '../../data/types';
@@ -57,18 +58,17 @@ export function ArchiveProjectButton({ projectId, title, onArchived }: { project
     } catch (cause) { setError(cause instanceof Error ? cause.message : '项目尚未归档，请重试'); }
     finally { setBusy(false); }
   };
-  return <><button type="button" className="qd-link" onClick={() => { setError(''); setOpen(true); }}><Icon name="box" size={14} />归档项目</button>{open && createPortal(<ConfirmDialog title={`归档“${title}”？`} text="暂时收起这个项目，保留内容和文件。之后可以从“已归档项目”恢复。" confirmLabel={busy ? '归档中…' : '归档项目'} busy={busy} error={error} onClose={() => { if (!busy) setOpen(false); }} onConfirm={() => void archive()} />, document.body)}</>;
+  return <><button type="button" className="qd-link" onClick={() => { setError(''); setOpen(true); }}><Icon name="box" size={14} />归档项目</button>{open && createPortal(<ConfirmDialog title={`归档“${title}”？`} text="项目内容和文件会保留，可在“已归档项目”中恢复。" confirmLabel={busy ? '归档中…' : '归档项目'} busy={busy} error={error} onClose={() => { if (!busy) setOpen(false); }} onConfirm={() => void archive()} />, document.body)}</>;
 }
 
 export function ArchivedProjectsDialog({ onClose }: { onClose: () => void }) {
   const { api, refreshProjects, toast } = useWorkdeck();
-  const ref = useRef<HTMLDialogElement>(null), titleId = useId();
+  const titleId = useId();
   const [projects, setProjects] = useState<Snapshot[]>([]), [loading, setLoading] = useState(true), [busy, setBusy] = useState<string | null>(null), [error, setError] = useState('');
   useEffect(() => {
-    const trigger = document.activeElement as HTMLElement | null, node = ref.current;
-    node?.showModal(); let active = true;
+    let active = true;
     void api.listArchivedProjects().then(values => { if (active) setProjects(values); }).catch(cause => { if (active) setError(cause instanceof Error ? cause.message : '归档列表暂时无法读取'); }).finally(() => { if (active) setLoading(false); });
-    return () => { active = false; node?.close(); if (trigger?.isConnected) trigger.focus(); };
+    return () => { active = false; };
   }, [api]);
   const restore = async (projectId: string) => {
     if (busy) return;
@@ -82,11 +82,11 @@ export function ArchivedProjectsDialog({ onClose }: { onClose: () => void }) {
     } catch (cause) { setError(cause instanceof Error ? cause.message : '项目尚未恢复，请重试'); }
     finally { setBusy(null); }
   };
-  return createPortal(<dialog ref={ref} className="qd-discussion-dialog qd-archived-projects" aria-labelledby={titleId} onCancel={event => { event.preventDefault(); if (!busy) onClose(); }}>
-    <header><h2 id={titleId}>已归档项目</h2><button data-qd-dismiss type="button" className="qd-icon-btn" aria-label="关闭归档列表" disabled={!!busy} onClick={onClose}><Icon name="close" size={18} /></button></header>
-    <p className="qd-dialog-description">归档只收起项目。恢复后不会自动开始执行。</p>
-    {loading ? <LoadingState>正在读取归档项目</LoadingState> : !projects.length && !error ? <p className="qd-archive-empty">没有归档项目</p> : <ul>{projects.map(({ project }) => <li key={project.id}><strong>{project.name}</strong><div><button type="button" className="qd-btn" disabled={!!busy} onClick={() => void restore(project.id)}>{busy === project.id ? '恢复中…' : '恢复项目'}</button><DeleteProjectButton projectId={project.id} title={project.name} className="qd-archive-delete" onDeleted={() => setProjects(values => values.filter(value => value.project.id !== project.id))} /></div></li>)}</ul>}
+  return createPortal(<ModalDialog className="qd-discussion-dialog qd-archived-projects" aria-labelledby={titleId}
+    onDismiss={onClose} busy={!!busy} dismissOnBackdrop>
+    <header><h2 id={titleId}>已归档项目</h2><DialogCloseButton label="关闭归档列表" disabled={!!busy} onClick={onClose}/></header>
+    {!!projects.length && <p className="qd-dialog-description">恢复项目后，任务不会自动执行。</p>}
+    {loading ? <LoadingState>正在读取归档项目</LoadingState> : !projects.length && !error ? <p className="qd-archive-empty" role="status">没有归档项目</p> : <ul>{projects.map(({ project }) => <li key={project.id}><strong>{project.name}</strong><div><button type="button" className="qd-btn ghost small" disabled={!!busy} onClick={() => void restore(project.id)}>{busy === project.id ? '恢复中…' : '恢复项目'}</button><DeleteProjectButton projectId={project.id} title={project.name} className="qd-archive-delete" onDeleted={() => setProjects(values => values.filter(value => value.project.id !== project.id))} /></div></li>)}</ul>}
     {error && <p role="alert" className="qd-delete-error">{error}</p>}
-    <footer><button data-qd-dismiss type="button" className="qd-btn ghost" disabled={!!busy} onClick={onClose}>关闭</button></footer>
-  </dialog>, document.body);
+  </ModalDialog>, document.body);
 }

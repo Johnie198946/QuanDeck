@@ -20,6 +20,7 @@ import '../ui/workbench/dropdown-review.css';
 import './components/layout/desktop-glass.css';
 import '../ui/workbench/component-surfaces.css';
 import '../ui/workbench/header-controls.css';
+import './components/ui/secondary-surfaces.css';
 import './components/ui/surface-motion.css';
 
 export async function startWorkbench(applyMotion: () => void) {

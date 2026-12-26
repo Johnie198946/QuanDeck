@@ -1,3 +1,4 @@
+import { ModalDialog } from '../ui/ModalDialog';
 import { TaskIcon } from "../ui/TaskIcon";
 import { useEffect, useId, useRef, useState } from "react";
 import { createPortal } from "react-dom";
@@ -68,7 +69,6 @@ export function OutputDialog({
   onClose: () => void;
 }) {
   const { snap, api, toast } = useWorkdeck();
-  const dialog = useRef<HTMLDialogElement>(null);
   const fieldId = useId();
   const bodyField = useRef<HTMLTextAreaElement>(null);
   const alive = useRef(true);
@@ -169,9 +169,6 @@ export function OutputDialog({
   const [deleteError, setDeleteError] = useState("");
   useEffect(() => {
     alive.current = true;
-    const trigger = document.activeElement as HTMLElement | null;
-    const element = dialog.current;
-    element?.showModal();
     const field = bodyField.current;
     if (field) {
       field.focus({ preventScroll: true });
@@ -179,8 +176,6 @@ export function OutputDialog({
     }
     return () => {
       alive.current = false;
-      element?.close();
-      trigger?.focus();
     };
   }, []);
   useEffect(() => {
@@ -312,10 +307,8 @@ export function OutputDialog({
   };
   return createPortal(
     <>
-    <dialog
-      ref={dialog}
-      className="qd-output-dialog"
-      aria-labelledby={`${fieldId}-heading`}
+    <ModalDialog className="qd-output-dialog" aria-labelledby={`${fieldId}-heading`}
+      onDismiss={onClose} busy={busy}
       onPaste={(event) => {
         const incoming = taskInputClipboardFiles(event.clipboardData);
         if (!incoming.length) return;
@@ -326,12 +319,7 @@ export function OutputDialog({
           (event.target instanceof HTMLInputElement && event.target.type === "text");
         if (busy || !textField || !event.clipboardData.getData("text/plain")) event.preventDefault();
         if (!busy) addFiles(incoming);
-      }}
-      onCancel={(event) => {
-        event.preventDefault();
-        if (!busy) onClose();
-      }}
-    >
+      }}>
       <header>
         <div>
           <p className="qd-task-name">
@@ -504,7 +492,7 @@ export function OutputDialog({
           </button>
         </div>
       </footer>
-    </dialog>
+    </ModalDialog>
     {confirmDelete && output?.status === "draft" && (
       <ConfirmDialog
         destructive

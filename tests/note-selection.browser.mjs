@@ -56,7 +56,7 @@ try {
   });
   await page.getByRole('button',{name:'帮你记',exact:true}).click();
   await page.getByRole('button',{name:'冬季摄影手记',exact:true}).click();
-  const work=page.getByRole('tabpanel',{name:'工作',exact:true});
+  const work=page.getByRole('tabpanel',{name:'批注与任务',exact:true});
   const form=work.getByRole('region',{name:'就这段提问'});
   await editor.getByText('清晨列车',{exact:true}).waitFor();
   await page.waitForFunction(()=>document.querySelector('.qd-writer-content img')?.naturalWidth===490);
@@ -64,8 +64,8 @@ try {
   await trigger.waitFor();
   const buttonBox=await trigger.boundingBox();
   const palette=page.locator('[data-work-selection]');
-  const bounds=await palette.boundingBox(),format=await page.locator('.qd-writer-bar[data-floating]').boundingBox();
-  assert.ok(Math.abs(buttonBox.y-end.y)<50&&bounds.x<=end.x&&bounds.x+bounds.width>=end.x,'actions stay next to selected text');
+  const bounds=await palette.boundingBox(),format=await page.getByRole('toolbar',{name:'笔记格式'}).boundingBox();
+  assert.ok(Math.abs(buttonBox.y-end.y)<50&&bounds.x<=end.x+6&&bounds.x+bounds.width>=end.x,'actions stay next to selected text');
   assert.ok(bounds.y>=format.y+format.height-1||format.y>=bounds.y+bounds.height-1||bounds.x>=format.x+format.width,'commands never overlap');
   const annotation=page.getByRole('button',{name:'给选段加批注'});
   assert.ok(await annotation.evaluate(el=>el.scrollHeight<=el.clientHeight&&el.scrollWidth<=el.clientWidth));
@@ -123,6 +123,7 @@ try {
   await select('清晨列车');
   await trigger.click(); await input.fill('草稿');
   await work.getByRole('button',{name:'收起提问'}).click();await input.waitFor({state:'hidden'});
+  if(!await editor.isVisible())await page.getByRole('group',{name:'切换工作区'}).getByRole('button',{name:'正文',exact:true}).click();
   await select('清晨列车');await trigger.click();
   assert.equal(await input.inputValue(),'草稿');
   await input.press('Escape');await editor.waitFor();

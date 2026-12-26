@@ -10,8 +10,14 @@ import { TaskHandoffPanel } from '../src/components/work/TaskHandoffPanel';
 import { TaskMemoryLookup } from '../src/components/results/TaskMemoryLookup';
 import '../src/index.css';
 import '../src/quiet.css';
-import '../src/components/results/results-gallery.css';
+import '../ui/workbench/design.css';
+import '../ui/workbench/component-surfaces.css';
+import '../src/components/ui/secondary-surfaces.css';
+
+import '../src/components/results/results.css';
 import '../src/components/results/integration.css';
+
+document.documentElement.dataset.workbench = 'desktop';
 
 // In-memory fixture. No desktop host, real projects, runtime controller or model.
 const params = new URLSearchParams(location.search);

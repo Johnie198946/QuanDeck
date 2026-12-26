@@ -41,7 +41,7 @@ html[data-workbench=desktop] .qd-settings-page-title {
 .qr-library-row .qr-card-media.qdir-picture {display:grid;place-items:center;}
 .qr-card-media.qdir-picture>.qd-note-thumbnail:not(.has-picture) {margin:0;background:white;width:44px;height:44px;border-radius:12px;}
 
-html[data-workbench=desktop] .qd-product-shell :is(.qi-inbox:has(.qd-directory-header),.qi-flow-directory,.qr-library-page,.qd-knowledge-search,.qmr-monitor) {
+html[data-workbench=desktop] .qd-product-shell :is(.qi-flow-directory,.qr-library-page,.qd-knowledge-search,.qmr-monitor) {
   --directory-inset:clamp(16px,2vw,30px);
   padding:0 var(--directory-inset) 32px;
 }

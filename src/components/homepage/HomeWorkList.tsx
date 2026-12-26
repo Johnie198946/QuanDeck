@@ -29,7 +29,7 @@ function dateLabel(value?: string) {
 
 export function HomeWorkList({cards,scoped,projects,showEmpty,openCard,openProject,openStep,createProject}:Props) {
   const [closed,setClosed] = useState<string[]>([]);
-  if (document.documentElement.dataset.workbench === 'desktop' && (cards.length||scoped)) return cards.length
+  if ((cards.length||scoped)) return cards.length
     ? <TaskStatusList cards={cards} openCard={openCard} scoped={scoped}/>
     : <p className="qhb-empty">项目还没有任务</p>;
   const byProject = new Map<string,BoardCard[]>();

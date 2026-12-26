@@ -49,7 +49,7 @@ function RuntimeRequestForm({ request, runId, tool, busy, onControl, compact, in
       : { answers: Object.fromEntries(questions.map(q => [q.id, { answers: [...(answers[q.id]?.selected ?? []), ...(answers[q.id]?.text.trim() ? [answers[q.id].text.trim()] : [])] }])) };
     return onControl('reply', { requestId: request.id, requestToken:request.token, answer: value });
   };
-  if (!inline && document.documentElement.dataset.workbench === 'desktop' && request.kind!=='permission' && questions.length) {
+  if (!inline && request.kind!=='permission' && questions.length) {
     return <RuntimeChoice request={request} runId={runId} source={source} busy={busy} answers={answers} setAnswers={setAnswers} submit={answer}/>;
   }
   return <section className="qd-runtime-request" aria-label={request.kind === 'permission' ? '操作授权' : 'Agent 提问'}>

@@ -1,4 +1,5 @@
-import { useEffect, useId, useMemo, useRef, useState } from 'react';
+import { ModalDialog } from '../ui/ModalDialog';
+import { useLayoutEffect, useId, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { analysisNoteId } from '../../../ui/workbench/projectAnalysisNotes';
 import { directorySummary } from '../../../ui/workbench/projectDirectorySummary';
@@ -23,7 +24,7 @@ export function NoteFavoriteDialog({noteId, excerpt, library, projects, onSave, 
   onSave:(targets:Project[])=>Promise<void>; onClose:()=>void;
 }) {
   const { api } = useWorkdeck();
-  const dialog = useRef<HTMLDialogElement>(null);
+  const saveButton = useRef<HTMLButtonElement>(null);
   const search = useRef<HTMLInputElement>(null);
   const [selected, setSelected] = useState<Choice[]>([]);
   const [query, setQuery] = useState('');
@@ -33,7 +34,7 @@ export function NoteFavoriteDialog({noteId, excerpt, library, projects, onSave, 
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
   const lock = useRef(false);
-  const titleId = useId(), optionsId = useId();
+  const optionsId = useId();
   const choices = useMemo(() => {
     const notes = new Map(library.notes.filter(note=>!note.archivedAt).map(note=>[note.id,note]));
     const created = (project:Project) => Date.parse(project.createdAt ?? '') || 0;
@@ -49,12 +50,11 @@ export function NoteFavoriteDialog({noteId, excerpt, library, projects, onSave, 
   const term = query.trim().toLocaleLowerCase();
   const results = term ? choices.filter(row=>row.name.toLocaleLowerCase().includes(term)) : choices.slice(0,8);
   const selectedIds = new Set(selected.map(row=>row.id));
-  useEffect(()=>{
-    const element = dialog.current;
-    element?.showModal();
-    search.current?.focus({ preventScroll: true });
-    return () => element?.close();
-  },[]);
+  useLayoutEffect(()=>{
+    if (creating) return;
+    const target = saveButton.current?.disabled ? search.current : saveButton.current;
+    target?.focus({ preventScroll:true });
+  },[creating]);
   function select(row:Choice) {
     setSelected(rows=>rows.some(existing=>existing.id===row.id) ? rows : [...rows,row]);
     setQuery(''); setActiveIndex(-1); setExpanded(false); setError('');
@@ -75,17 +75,14 @@ export function NoteFavoriteDialog({noteId, excerpt, library, projects, onSave, 
     finally {lock.current = false; setBusy(false);}
   }
 
-  return createPortal(<dialog ref={dialog} aria-labelledby={creating ? undefined : titleId} aria-label={creating ? '新建收藏项目' : undefined}
-    className={'qnf-dialog' + (creating ? ' qnf-creating' : '')} onCancel={event=>{
-      event.preventDefault();
-      if (creating || busy) return;
-      if (expanded) setExpanded(false); else onClose();
-    }}>
+  return createPortal(<ModalDialog aria-label={creating ? '新建收藏项目' : '收藏到项目'}
+    className={'qnf-dialog' + (creating ? ' qnf-creating' : '')} busy={creating || busy}
+    onDismiss={()=>{ if (expanded) setExpanded(false); else onClose(); }}>
     {creating ? <ProjectCreatePage collectionNoteId={noteId} onCancel={()=>setCreating(false)} onCreated={(id,name)=>{
       select(choices.find(row=>row.id===id) ?? {id,name,description:'暂无项目描述'});
       setCreating(false);
     }}/> : <>
-      <header className="qnf-head"><h2 id={titleId}>收藏到项目</h2><button data-qd-dismiss aria-label="关闭收藏" type="button" disabled={busy}
+      <header className="qnf-head"><h2>收藏到项目</h2><button data-qd-dismiss aria-label="关闭收藏" type="button" disabled={busy}
         onMouseDown={event=>event.preventDefault()} onClick={onClose}><Icon name="close" size={18}/></button></header>
       <div className="qnf-body">
         <blockquote>{excerpt}</blockquote>
@@ -126,7 +123,7 @@ export function NoteFavoriteDialog({noteId, excerpt, library, projects, onSave, 
         })}</ul>}
         {error && <p className="qnf-error" role="alert">{error}</p>}
       </div>
-      <footer className="qnf-footer"><button type="button" disabled={!selected.length || busy} onClick={()=>void save()}>{busy?'正在收藏…':selected.length?'收藏到 '+selected.length+' 个项目':'收藏'}</button></footer>
+      <footer className="qnf-footer"><button ref={saveButton} type="button" disabled={!selected.length || busy} onClick={()=>void save()}>{busy?'正在收藏…':selected.length?'收藏到 '+selected.length+' 个项目':'收藏'}</button></footer>
     </>}
-  </dialog>,document.body);
+  </ModalDialog>,document.body);
 }

@@ -1,3 +1,4 @@
+import { ModalDialog } from '../../src/components/ui/ModalDialog';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import ReactMarkdown from 'react-markdown';
@@ -54,14 +55,12 @@ export function ChatAnalysisDocument({note,children,onEdit}:{note:KnowledgeNote;
 
 function HistoryDrawer({view,updates,onAll,onClose}:{view:HistoryView;updates:ReadingUpdate[];onAll:()=>void;onClose:()=>void}) {
   const box=useRef<HTMLDialogElement>(null);
-  useLayoutEffect(()=>{const dialog=box.current;dialog?.showModal();return()=>{dialog?.close();};},[]);
   useEffect(()=>{box.current?.querySelector('.qpc-history-list')?.scrollTo(0,0);},[view.ids]);
   const displayed=view.ids?updates.filter(u=>view.ids!.includes(u.id)):updates;
-  return createPortal(<dialog ref={box} className="qpc-history-drawer" aria-label="分析更新记录"
-    onCancel={e=>{e.preventDefault();onClose();}} onClick={e=>{const rect=e.currentTarget.getBoundingClientRect();
-      if(e.target===e.currentTarget && (e.clientX<rect.left || e.clientX>=rect.right || e.clientY<rect.top || e.clientY>=rect.bottom))onClose();}}>
+  return createPortal(<ModalDialog className="qpc-history-drawer" aria-label="分析更新记录"
+    onDismiss={onClose} dialogRef={box} dismissOnBackdrop>
     <header><button data-qd-dismiss type="button" aria-label="关闭更新记录" title="关闭" onClick={onClose} autoFocus><Icon name="close" size={17}/></button><h2>更新记录</h2></header>
     {view.line!==undefined && <div className="qr-update-scope"><strong>第 {view.line+1} 行</strong><button type="button" onClick={onAll}>全部更新</button></div>}
     <div className="qpc-history-list"><ol className="qr-reading-updates">{displayed.map(u=><ReadingUpdateEntry key={u.id} update={u}/>)}</ol></div>
-  </dialog>,document.body);
+  </ModalDialog>,document.body);
 }

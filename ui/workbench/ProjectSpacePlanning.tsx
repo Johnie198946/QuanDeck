@@ -1,6 +1,7 @@
+import { ModalDialog } from '../../src/components/ui/ModalDialog';
 import './project-space-planning.css';
 import {usePlanningReview} from './PlanningReview';
-import {useEffect,useRef,useState} from 'react';
+import {useRef,useState} from 'react';
 import {ReviewDatePicker} from './ReviewDatePicker';
 import {dateInZone} from '../../src/data/timeline';
 import {ConfirmDialog} from '../../src/components/ui/ConfirmDialog';
@@ -16,7 +17,6 @@ export function ProjectSpacePlanning({branch,onClose,proposed,onSaved}:{
 }) {
   const {api,refreshProjects,toast}=useWorkdeck();
   const dependent=usePlanningReview();
-  const dialog=useRef<HTMLDialogElement>(null);
   const saving=useRef(false);
   const initial=useRef({revision:branch.row.snapshot.projectPlanning?.revision??0,plan:planningTask(branch.row.snapshot,branch.taskId,branch.itemId)});
   const [plan,setPlan]=useState<PlannedTask>(()=>({...initial.current.plan,...proposed}));
@@ -37,11 +37,6 @@ export function ProjectSpacePlanning({branch,onClose,proposed,onSaved}:{
   const openingDay=picker && (plan[picker.field] || (picker.field==='end' && plan.start && plan.start>today ? plan.start : today));
   const [busy,setBusy]=useState(false);
   const [error,setError]=useState('');
-  useEffect(()=>{
-    const opener=document.activeElement, element=dialog.current;
-    element?.showModal();
-    return ()=>{element?.close();if(opener instanceof HTMLElement && opener.isConnected)opener.focus({preventScroll:true});};
-  },[]);
   async function save(){
     if(saving.current || !api.updateProjectPlanning)return;
     saving.current=true;setBusy(true);setError('');
@@ -59,7 +54,8 @@ export function ProjectSpacePlanning({branch,onClose,proposed,onSaved}:{
     }catch(cause){setError(cause instanceof Error?cause.message:'保存失败，请重试');}
     finally{saving.current=false;setBusy(false);}
   }
-  return <dialog ref={dialog} className="qh-task-dialog qsb-plan" aria-label="任务排期" onCancel={e=>{e.preventDefault();if(!busy)onClose();}}>
+  return <ModalDialog className="qh-task-dialog qsb-plan" aria-label="任务排期"
+           onDismiss={onClose} busy={busy}>
     <form data-fixed-project onSubmit={e=>{e.preventDefault();void save();}}>
       <header><div><h2>任务排期</h2><p>{branch.title}</p></div><button data-qd-dismiss type="button" aria-label="关闭排期" className="qh-task-close" onClick={onClose} disabled={busy}><Icon name="close" size={16}/></button></header>
       <div className="qh-task-fields"><div className="qsb-plan-dates">
@@ -105,21 +101,15 @@ export function ProjectSpacePlanning({branch,onClose,proposed,onSaved}:{
     {movedStart && <ConfirmDialog className="qsp-confirm" title="同步调整结束日期？" text={'新的开始日期 '+movedStart+' 晚于原结束日期 '+plan.end+'。可以将两者设为同一天。'}
       confirmLabel="同步调整" onClose={()=>setMovedStart('')} onConfirm={()=>{setPlan({...plan,start:movedStart,end:movedStart});setMovedStart('');}}/>}
     {priorityOpen && <PlanPriority value={plan.priority} onClose={()=>setPriorityOpen(false)} onApply={priority=>{setPlan({...plan,priority});setPriorityOpen(false);}}/>}
-  </dialog>;
+  </ModalDialog>;
 }
 
 function PlanPriority({value,onApply,onClose}:{
   value?:PlannedTask['priority']; onApply:(priority:PlannedTask['priority'])=>void; onClose:()=>void;
 }) {
   const [selected,setSelected]=useState(value);
-  const dialog=useRef<HTMLDialogElement>(null);
-  useEffect(()=>{
-    const opener=document.activeElement,el=dialog.current;
-    el?.showModal();
-    el?.querySelector<HTMLInputElement>('input:checked')?.focus();
-    return ()=>{el?.close();if(opener instanceof HTMLElement && opener.isConnected)opener.focus({preventScroll:true});};
-  },[]);
-  return <dialog className="qsp-priority" ref={dialog} aria-label="任务优先级" onCancel={e=>{e.preventDefault();e.stopPropagation();onClose();}}>
+  return <ModalDialog className="qsp-priority" aria-label="任务优先级"
+           onDismiss={onClose} initialFocus="input:checked" dismissOnBackdrop>
     <header><button data-qd-dismiss type="button" aria-label="关闭优先级选择" onClick={onClose}><Icon name="close" size={16}/></button><h2>任务优先级</h2></header>
     <fieldset><legend className="qr-calendar-sr">选择优先级</legend>
       {([undefined,...priorityLevels]).map(priority=><label key={priority || 'none'}>
@@ -127,5 +117,5 @@ function PlanPriority({value,onApply,onClose}:{
       </label>)}
     </fieldset>
     <footer><button type="button" onClick={()=>onApply(selected)}>确定</button></footer>
-  </dialog>;
+  </ModalDialog>;
 }

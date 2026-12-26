@@ -1,5 +1,4 @@
 .qd-knowledge-page.qd-library-page:not(.qi-workflow-page) { max-width: 1840px; padding-inline: clamp(12px, 2vw, 38px); }
-.qd-idea-top { margin-bottom: var(--qd-section-gap); }
 .qd-knowledge-page {
   --qd-knowledge-blue: var(--qd-brand);
   --qd-knowledge-ink: var(--qd-text);
@@ -25,28 +24,6 @@
   align-items: start;
   gap: clamp(18px, 2.25vw, 38px);
 }
-.qd-knowledge-list { min-width: 0; padding-block: 8px; }
-.qd-knowledge-list > header { display: flex; align-items: baseline; gap: 10px; padding: 0 8px 14px; border-block-end: 1px solid var(--qd-knowledge-line); }
-.qd-knowledge-list header h2 { font-size: var(--qd-type-body); }
-.qd-knowledge-list header span { font-size: var(--qd-type-meta); font-variant-numeric: tabular-nums; color: var(--qd-knowledge-muted); }
-.qd-knowledge-list ul { list-style: none; padding: 0; margin: 0; }
-.qd-knowledge-list h3.qd-notebook-month { margin: 23px 8px 8px; color: var(--qd-knowledge-muted); font-size: var(--qd-type-caption); font-weight: 550; letter-spacing: 0; }
-.qd-knowledge-list li button {
-  width: 100%; display: grid; grid-template-columns: auto minmax(0, 1fr); column-gap: 10px; row-gap: 5px; text-align: left;
-  padding: 13px 12px; margin-block: 2px; border-radius: 0 5px 5px 0;
-  border-inline-start: 3px solid transparent;
-}
-.qd-knowledge-list li button:hover { background: var(--qd-hover); }
-.qd-knowledge-list li button[aria-current] { background: var(--qd-brand-soft); border-inline-start-color: var(--qd-knowledge-blue); color: var(--qd-knowledge-blue); }
-.qd-knowledge-list li button small { min-width: 0; grid-column: 2; }
-.qd-knowledge-list li button strong, .qd-knowledge-list li button small span {
-  display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0;
-}
-.qd-knowledge-list li button strong { font-size: var(--qd-type-body); }
-.qd-knowledge-list li button small { color: var(--qd-knowledge-muted); display: flex; gap: 8px; align-items: baseline; font-size: var(--qd-type-caption); }
-.qd-knowledge-list time { flex: none; font-variant-numeric: tabular-nums; }
-.qd-knowledge-list li button small span { padding-inline-start: 8px; border-inline-start: 1px solid var(--qd-knowledge-line); }
-.qd-knowledge-list-empty { padding: 16px 8px; color: var(--qd-knowledge-muted); font-size: var(--qd-type-meta); }
 
 .qd-note-edit { min-width: 0; border: 1px solid var(--qd-knowledge-line); border-radius: 9px; background: var(--qd-bg); }
 .qd-note-edit-head { display: flex; align-items: flex-start; gap: 12px; }
@@ -61,8 +38,7 @@
 .qd-note-sources { display: grid; justify-items: start; gap: 8px; margin-top: 20px; border-top: 1px solid var(--qd-knowledge-line); padding-top: 18px; overflow-wrap: anywhere; }
 .qd-note-sources a { color: var(--qd-knowledge-blue); }
 .qd-note-attachment { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; text-align: left; padding: 8px 10px; background: var(--qd-knowledge-soft); border-radius: 6px; max-width: 100%; }
-.qd-note-attachment small, .qd-note-history { color: var(--qd-knowledge-muted); }
-.qd-note-history { margin-block-start: 18px; border-top: 1px solid var(--qd-knowledge-line); padding-block-start: 12px; font-size: var(--qd-type-meta); }
+.qd-note-attachment small { color: var(--qd-knowledge-muted); }
 .qd-note-read-links { display: flex; align-items: center; gap: 7px; color: var(--qd-knowledge-muted); font-size: var(--qd-type-meta); }
 
 .qd-knowledge-search {
@@ -102,13 +78,6 @@
 
 @media (max-width: 690px) {
   .qd-notebook { grid-template-columns: minmax(0,1fr); gap: 12px; }
-  .qd-knowledge-list { padding: 0; }
-  .qd-knowledge-list > header { border: none; padding: 0 0 6px; }
-  .qd-knowledge-list h3.qd-notebook-month { display: none; }
-  .qd-knowledge-list ul { display: flex; overflow-x: auto; gap: 8px; }
-  .qd-knowledge-list li { flex: 0 0 min(62vw, 195px); min-width: 0; }
-  .qd-knowledge-list li button { padding: 7px 10px; }
-  .qd-knowledge-list-empty { padding: 0; }
 }
 
 .qd-note-thumbnail { display: grid; place-items: center; align-self: center; grid-row: span 2; width: 26px; height: 36px; color: var(--qd-knowledge-muted); }

@@ -12,16 +12,6 @@
   box-sizing: border-box;
   min-width: 0;
 }
-.qd-notes-shell .qd-note-expansion .qd-answer-heading {
-  display: flex;
-  gap: 8px;
-  align-items: center;
-}
-.qd-answer-heading strong {
-  min-width: 0;
-  overflow-wrap: anywhere;
-  font-size: 15px;
-}
 .qd-notes-shell .qd-note-expansion > .qd-answer-reading {
   display: block;
   min-width: 0;
@@ -120,15 +110,7 @@
 .qd-note-expansion .qd-web-evidence li { margin-block: .4rem; overflow-wrap: anywhere; }
 .qd-note-expansion .qd-web-evidence p { margin: .2em 0; white-space: pre-line; }
 
-.qd-note-answer-gap { display:block; height:0; pointer-events:none; user-select:none; }
-
 .qd-answer-content { user-select: text; }
-.qd-note-expansion .qd-answer-actions {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 8px;
-}
 .qn-reader-answer .qd-answer-copy { margin-top: 8px; }
 
 .qd-answer-clipboard { position: fixed; left: -100000px; width: 70ch; pointer-events: none; }

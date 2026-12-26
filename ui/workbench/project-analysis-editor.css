@@ -16,19 +16,8 @@
    field yields to the editable project name, while save conflicts and actions stay available. */
 .qpa-bar .qpa-name {flex:0 1 auto;min-width:0}
 .qpa-bar .qpa-name-form {min-width:0}
-.qpa-bar .qpa-note-actions,.qpa-note-actions .qd-note-edit-head {display:contents}
-.qpa-note-actions .qd-note-title-field {display:block;position:relative;order:1;min-width:0}
 .qpa-bar .qpa-begin-empty {order:2}
 .qpa-bar .qpa-mobile-switch {order:3}
-.qpa-note-actions .qd-note-share[aria-label="全屏阅读"] {margin-inline-start:auto}
-.qpa-note-actions .qd-note-title {display:none}
-.qpa-note-actions .qd-note-meta-row {min-width:0;margin:0}
-.qpa-note-actions .qd-note-save-state {display:block;max-width:clamp(55px,12vw,170px);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:#696d65;font-size:12px;line-height:1.5}
-.qpa-note-actions .qd-note-share {display:inline-grid;place-items:center;order:4;flex:none;width:32px;height:32px;padding:0;border:0;border-radius:50%;color:#343730;background:transparent}
-.qpa-note-actions .qd-note-share:not(:disabled):hover {background:#eff0eb}
-.qpa-note-actions .qd-note-share:disabled {opacity:.42}
-.qpa-note-actions .qn-save-conflict {position:absolute;top:100%;z-index:20;left:0;max-width:min(350px,60vw);max-height:64dvh;overflow:auto;border:1px solid #d7d9d1;border-radius:9px;background:white;padding:6px 8px}
-.qpa-note-actions .qn-save-conflict p,.qpa-note-actions .qn-save-conflict pre {white-space:pre-wrap;overflow-wrap:anywhere}
 .qpa-writing {--qpa-note-margin:clamp(18px,2.65vw,51px)}
 .qpa-writing .qpa-editor.qd-notes-shell {--note-gutter:var(--qpa-note-margin);--sheet-margin:var(--qpa-note-margin)}
 .qpa-writing .qpa-editor .qd-note-sticky-header {min-height:0;padding:0;border:0;box-shadow:none}
@@ -44,7 +33,6 @@
 @container analysis (max-width:665px) {
   .qpa-bar .qpa-name {flex:0 1 auto;max-width:none}
   .qpa-bar .qpa-mobile-switch {margin-inline-start:auto}
-  .qpa-note-actions .qd-note-share[aria-label="全屏阅读"] {margin-inline-start:0}
   .qpa-writing {--qpa-note-margin:clamp(14px,4vw,32px)}
 }
 @container analysis (max-width:390px) {
@@ -53,9 +41,5 @@
   .qpa-bar .qpa-name {gap:2px;padding:5px 2px}
   .qpa-bar .qpa-name strong {font-size:13px}
   .qpa-bar .qpa-name>svg {width:10px}
-  .qpa-note-actions .qd-note-share {width:26px;height:32px}
-  .qpa-note-actions .qd-note-share svg {width:15px}
-  .qpa-note-actions .qd-note-title-field {min-width:32px;flex:none}
-  .qpa-note-actions .qd-note-save-state {width:32px;max-width:32px;font-size:10px;letter-spacing:0}
   .qpa-workspace .qpa-mobile-switch,.qpa-workspace .qpa-begin-empty {padding:5px 6px;font-size:11px!important}
 }

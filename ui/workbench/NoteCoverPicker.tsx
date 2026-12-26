@@ -1,4 +1,5 @@
 import { useEffect, useId, useRef, useState, type KeyboardEvent } from 'react';
+import { DialogCloseButton, ModalDialog } from '../../src/components/ui/ModalDialog';
 import { createPortal } from 'react-dom';
 import { Icon } from '../../src/components/ui/Icon';
 import {readGuidePhoto} from './projectGuideEdits';
@@ -31,7 +32,6 @@ export function NoteCoverPicker({header, cover, onOpenChange, ...props}: CoverPi
 
 export function CoverDialog({title, original:initialCover, onSave, onClose}: {title:string;original?:string;onSave:(choice?:CoverChoice)=>Promise<void>;onClose:()=>void}) {
   const [original] = useState(initialCover);
-  const dialog = useRef<HTMLDialogElement>(null);
   const grid = useRef<HTMLDivElement>(null);
   const heading = useId();
   const album = useCoverAlbum();
@@ -55,22 +55,12 @@ export function CoverDialog({title, original:initialCover, onSave, onClose}: {ti
   }
   const [draft,setDraft] = useState(original);
   const [error,setError] = useState('');
-  useEffect(() => {
-    const node = dialog.current!;
-    node.showModal();
-    const button = grid.current?.querySelector<HTMLButtonElement>('[aria-pressed=true]') ?? grid.current?.querySelector('button');
-    button?.focus({preventScroll:true});
-    return () => { stopPicker(); node.close(); };
-  }, []);
-  function dismiss() {
-    dialog.current?.close();
-    onClose();
-  }
+  useEffect(() => () => stopPicker(), []);
   async function apply() {
     setSaving(true);
     try {
       await onSave(noteCoverChoices.find(choice => choice.id === draft));
-      dismiss();
+      onClose();
     }
     catch (cause) {setError(cause instanceof Error ? cause.message : '封面未保存，请重试。');setSaving(false);}
   }
@@ -119,8 +109,9 @@ export function CoverDialog({title, original:initialCover, onSave, onClose}: {ti
     const next=Math.max(0,Math.min(noteCoverChoices.length,index+offsets[event.key]));
     grid.current?.querySelectorAll('button')[next]?.focus();
   }
-  return createPortal(<dialog ref={dialog} className="qr-cover-dialog" aria-labelledby={heading}
-    onCancel={event=>{event.preventDefault();if(waiting)cancelPicker();else if(!saving)dismiss();}}
+  return createPortal(<ModalDialog className="qr-cover-dialog" aria-labelledby={heading}
+    initialFocus={noteCoverChoices.some(choice=>choice.id===original) ? '.qr-cover-grid [aria-pressed=true]' : '.qr-cover-grid button'}
+    busy={saving && !waiting} dismissOnBackdrop={!saving} onDismiss={waiting ? cancelPicker : onClose}
     onDragOver={event=>{if(event.dataTransfer.types.includes('Files'))event.preventDefault();}}
     onDrop={event=>{
       const file=event.dataTransfer.files[0];
@@ -130,13 +121,8 @@ export function CoverDialog({title, original:initialCover, onSave, onClose}: {ti
         stopPicker();
         void loadCover(async ()=>file);
       }
-    }}
-    onClick={event=>{
-      if (saving || event.target !== dialog.current) return;
-      const rect = dialog.current.getBoundingClientRect();
-      if (event.clientX<rect.left || event.clientX>rect.right || event.clientY<rect.top || event.clientY>rect.bottom) dismiss();
     }}>
-    <header><button data-qd-dismiss type="button" aria-label="关闭封面选择" disabled={saving} onClick={dismiss}><Icon name="close" size={17}/></button>
+    <header><DialogCloseButton label="关闭封面选择" disabled={saving} onClick={onClose} size={17}/>
       <h2 id={heading}>选择封面<span className="qr-cover-sr">，{title}</span></h2></header>
     <div className="qr-cover-scroll">
       <input hidden ref={input} type="file" accept="image/png,image/jpeg,image/webp,image/gif,image/avif" onChange={event=>{
@@ -157,8 +143,8 @@ export function CoverDialog({title, original:initialCover, onSave, onClose}: {ti
     {waiting && <p className="qr-cover-wait" role="status">正在打开系统选择器，也可以从访达拖入图片。</p>}
     {error && <p role="alert">{error}</p>}
     <footer><button type="button" disabled={saving || !draft} onClick={()=>setDraft(undefined)}>移除封面</button>
-      <button type="button" disabled={saving && !waiting} onClick={waiting ? cancelPicker : dismiss}>{waiting ? '停止等待' : '取消'}</button>
+      <button type="button" disabled={saving && !waiting} onClick={waiting ? cancelPicker : onClose}>{waiting ? '停止等待' : '取消'}</button>
       <button type="button" className="qr-cover-apply" onClick={apply} disabled={saving || draft===original}>保存</button>
     </footer>
-  </dialog>,document.body);
+  </ModalDialog>,document.body);
 }

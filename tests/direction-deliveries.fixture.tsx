@@ -27,6 +27,8 @@ export async function mountDirectionDeliveriesFixture() {
     { name: '项目', plan: { ...direction, discussion: { agentId: 'codex', conclusions: [] } } },
   ];
   const source = new SampleWorkdeckDataSource({ snapshot, onPersist: () => {} });
-  const container = document.createElement('div'); document.body.replaceChildren(container);
+  const container = document.createElement('div');
+  document.getElementById('root')!.hidden = true;
+  document.body.append(container);
   createRoot(container).render(<WorkdeckProvider source={source} fallback={<p>读取隔离数据</p>}><main>{sections.map(section => <section key={section.name} aria-label={section.name}><h2>{section.name}</h2><PlanDeliverables plan={section.plan} /></section>)}</main></WorkdeckProvider>);
 }

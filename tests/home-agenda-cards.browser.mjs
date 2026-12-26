@@ -121,7 +121,7 @@ try {
     assert.equal(await page.locator('dialog:modal').count(),1,'source stays within the original dialog');
   }
   await summary.press('Enter');
-  assert.equal(await target.isVisible(),false);
+  await target.waitFor({state:'hidden'});
   await page.keyboard.press('Escape');
   await detail.waitFor({state:'hidden'});
   assert(await answer.evaluate(el=>el===document.activeElement),'closing detail restores the agenda entry');

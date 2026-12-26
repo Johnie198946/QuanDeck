@@ -1,3 +1,4 @@
+import './inbox-task-detail.css';
 import { currentReferenceFailure, referenceCorrectionRunning } from '../../data/resultReferenceRepair';
 import { useCallback, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
@@ -195,7 +196,7 @@ export function InboxTaskDetail({row,itemId,resultId,onShowTask,onOpenNote,onAtt
     </div>}
     {correcting && <p className="qi-muted" role="status">原 Agent 正在纠正成果引用。</p>}
     {referenceIssue && !correcting && !correctSupported && <p className="qi-muted">请在 QuanDeck 桌面版处理成果引用。</p>}
-    {referenceIssue && !correcting && correctSupported && (canCorrect ? <button type="button" className="qp-btn primary" disabled={busy} onClick={async()=>{
+    {referenceIssue && !correcting && correctSupported && (canCorrect ? <button type="button" className="qd-btn primary" disabled={busy} onClick={async()=>{
       if (pending.current || !session) return;
       if (!runtime.correctResultReferences || api.mode !== 'live') { setFeedback('请在桌面版打开这项任务。'); return; }
       pending.current=true; setBusy(true);
@@ -209,7 +210,7 @@ export function InboxTaskDetail({row,itemId,resultId,onShowTask,onOpenNote,onAtt
       <p>{row.partial.detail}</p>
       <details className="qi-message"><summary>查看本轮进展</summary><p>{row.partial.round.reply}</p></details>
       {row.partial.action === 'continue' &&
-        <button type="button" className="qp-btn primary" disabled={busy || !!runtimeState?.controlPending} onClick={()=>void continuePartial()}>
+        <button type="button" className="qd-btn primary" disabled={busy || !!runtimeState?.controlPending} onClick={()=>void continuePartial()}>
           <Icon name="play" size={14}/>{busy ? '正在发送…' : '继续原任务'}
         </button>}
       {row.partial.action === 'inspect' && <button type="button" className="qi-link" onClick={async()=>{
@@ -221,11 +222,11 @@ export function InboxTaskDetail({row,itemId,resultId,onShowTask,onOpenNote,onAtt
     </div>}
     {(question || permission) && session && attention && <ActivityReply key={session.id} session={session} snapshot={row.snapshot} onOpen={()=>onAttention(attention.id)}/>}
     {paused && <div className="qi-detail-actions">{paused.available
-      ? <button type="button" className="qp-btn primary" disabled={busy || !!runtimeState?.controlPending} onClick={()=>void resume()}>
+      ? <button type="button" className="qd-btn primary" disabled={busy || !!runtimeState?.controlPending} onClick={()=>void resume()}>
           <Icon name="play" size={14}/>{busy || runtimeState?.controlPending === 'resume' ? '正在恢复…' : '继续执行'}
         </button>
       : <p className="qi-muted">{paused.reason}</p>}</div>}
-    {resend && <div className="qi-detail-actions"><button type="button" className="qp-btn primary" disabled={busy} onClick={()=>void retry()}>{busy?'正在发送…':session?'重试发送':'发送给 '+row.agent}</button></div>}
+    {resend && <div className="qi-detail-actions"><button type="button" className="qd-btn primary" disabled={busy} onClick={()=>void retry()}>{busy?'正在发送…':session?'重试发送':'发送给 '+row.agent}</button></div>}
     {reviewOutside && attention && <div className="qi-detail-actions"><button className="qi-link" type="button" onClick={()=>onAttention(attention.id)}>{attention.action}<Icon name="arrow-right" size={13}/></button></div>}
     {feedback && <p role="status">{feedback}</p>}
     {current && <>

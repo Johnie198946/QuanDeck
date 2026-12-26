@@ -35,14 +35,20 @@ const analysis=createMethodImporter({
 });
 const errors=[];
 page.on('pageerror',e=>errors.push(e.message));page.setDefaultTimeout(7000);
-const enter=async()=>{await page.getByRole('navigation',{name:'主导航'}).getByRole('button',{name:'帮你想'}).click();await page.getByRole('heading',{name:'帮你想 · 灵感逻辑'}).waitFor();};
+const enter=async()=>{
+  await b('展开导航').click();
+  await page.getByRole('dialog',{name:'工作台导航'}).getByRole('button',{name:'帮你想'}).click();
+  await page.getByRole('region',{name:'画布与方法模板'}).getByRole('button',{name:/^打开画布：/}).first().click();
+  await b('灵感识别').waitFor();
+};
+const source=name=>page.getByRole('tab',{name,exact:true});
 const key='quandeck.personal-knowledge.v1';
 try {
   await page.goto(origin);
   await page.evaluate(({key,note})=>localStorage.setItem(key,JSON.stringify({schema:1,notes:[note],decisions:[],inspirationCanvas:{nodes:[],links:[]}})),{key,note});
-  await enter();await b('灵感识别').click();await b('帮你记').last().click();await page.getByRole('checkbox',{name:'京都灵感'}).check();
-  await b('文件').click();await page.getByLabel('选择识别文件').setInputFiles({name:'出行办法.md',mimeType:'text/markdown',buffer:Buffer.from(text)});
-  await b('链接').click();await page.getByRole('textbox',{name:'公开网页'}).fill('https://example.org/unread');
+  await enter();await b('灵感识别').click();await source('帮你记').click();await page.getByRole('checkbox',{name:'京都灵感'}).check();
+  await source('文件').click();await page.getByLabel('选择识别文件').setInputFiles({name:'出行办法.md',mimeType:'text/markdown',buffer:Buffer.from(text)});
+  await source('链接').click();await page.getByRole('textbox',{name:'公开网页'}).fill('https://example.org/unread');
   await page.exposeFunction('qaReadMethod',async spec=>{
     if(spec.kind==='file')spec.bytes=Uint8Array.from(spec.data).buffer;
     return analysis.analyze(spec);
@@ -53,9 +59,9 @@ try {
   await b('AI 识别').click();await page.getByRole('heading',{name:'画布预览'}).waitFor();
   await page.getByText('网页没有可读取正文').waitFor();
   assert.equal(await page.getByRole('checkbox',{checked:true}).count(),2);
-  const firstChoice=page.locator('.qd-method-preview label').first();
+  const firstChoice=page.locator('.qi-import-result label').first();
   const checkboxBox=await firstChoice.getByRole('checkbox').boundingBox();
-  const nameBox=await firstChoice.locator('b').boundingBox();
+  const nameBox=await firstChoice.locator('strong').boundingBox();
   assert.ok(checkboxBox.width<30 && Math.abs((checkboxBox.y+checkboxBox.height/2)-(nameBox.y+nameBox.height/2))<3,'preview selection beside the source name');
   await page.screenshot({path:path.join(out,'method-import-preview.png')});
   await page.evaluate(()=>{delete window.quandeckDesktop;});

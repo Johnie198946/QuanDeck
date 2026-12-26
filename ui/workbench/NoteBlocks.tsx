@@ -1,3 +1,4 @@
+import { ModalDialog } from '../../src/components/ui/ModalDialog';
 import {fencedBlock,readSentence,readableCard,sentenceBlock} from '../../src/data/sentenceCards';
 import {SavedSentence} from '../../src/components/knowledge/SentenceMaker';
 import questionLimits from '../../desktop/app/question-limits.json';
@@ -125,11 +126,10 @@ export function BlockMenu({choose}:{choose:(kind:BlockKind)=>void}){
 }
 
 function EditorDialog({title,close,children,wide=false}:{title:string;close:()=>void;children:ReactNode;wide?:boolean}){
-  const ref=useRef<HTMLDialogElement>(null);
-  useLayoutEffect(()=>{const dialog=ref.current;dialog?.showModal();return ()=>dialog?.close();},[]);
-  return <dialog ref={ref} aria-label={title} className={wide?'qnb-dialog qd-flight-dialog':'qnb-dialog'} onCancel={e=>{e.preventDefault();close();}}>
+  return <ModalDialog aria-label={title} className={wide?'qnb-dialog qd-flight-dialog':'qnb-dialog'}
+           onDismiss={close}>
     <header><strong><Icon name={wide?"plane":title==="编辑思路"?"merge":"clock"} size={17}/>{title}</strong><button data-qd-dismiss type="button" aria-label="关闭" onClick={close}><Icon name="close" size={16}/></button></header>
-    {children}</dialog>;
+    {children}</ModalDialog>;
 }
 
 function TimePicker({value,change}:{value:string;change:(time:string)=>void}){
@@ -147,7 +147,6 @@ export type IdeaCardActions={
   busy:boolean;
   sending?:(id:string,text:string)=>boolean;
   renderStatus:(id:string)=>ReactNode;
-  renderAnswers:(id:string)=>ReactNode;
   renderFlow?:(id:string)=>ReactNode;
   dispatch?:(id:string)=>void;
 };
@@ -280,7 +279,7 @@ function EditableBlock({noteId,node,ideaActions,save,replaceBlock,urls,upload,pr
         {field('title',f.category==='住宿'?'住宿名称':f.category==='航班'?'航班号':f.category==='火车'?'车次':'租车公司')}
         {field('from',f.category==='住宿'?'地址':'出发地')}{f.category!=='住宿'&&field('to','目的地')}{field('date','开始时间',false,'datetime-local')}{field('end','结束时间',false,'datetime-local')}{field('reference','预订编号')}{field('details','备注',true)}</div>}</>}
     {error&&<p role="alert">{error}</p>}
-  </section>{kind==='idea' && ideaActions?.renderAnswers(data.id)}</>;
+  </section></>;
 }
 export function NoteBlocks({root,sentenceOnly,...props}:Omit<CardProps,'node'>&{root:RefObject<HTMLDivElement|null>;sentenceOnly?:boolean}){
   const [nodes,setNodes]=useState<HTMLElement[]>([]);

@@ -1,3 +1,4 @@
+import { ModalDialog } from '../../src/components/ui/ModalDialog';
 import { useId, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import type { Snapshot } from '../../src/data/types';
@@ -25,16 +26,11 @@ function NextStepDialog({source,current,snapshot,close,openTask}:{source:Accepte
   const [goal,setGoal]=useState(''),[step,setStep]=useState<'goal'|'preview'|'saved'>('goal');
   const [result,setResult]=useState<{id:string;replayed:boolean}>();
   const [busy,setBusy]=useState(false),[error,setError]=useState('');
-  const pending=useRef(false),dialog=useRef<HTMLDialogElement>(null),field=useRef<HTMLTextAreaElement>(null);
+  const pending=useRef(false),field=useRef<HTMLTextAreaElement>(null);
   const heading=useId(),previewButton=useRef<HTMLButtonElement>(null),savedTitle=useRef<HTMLHeadingElement>(null);
   const valid=!!current&&current.projectId===source.projectId && current.taskKey===source.taskKey &&
     current.pin.artifactId===source.pin.artifactId && current.pin.handoffHash===source.pin.handoffHash && current.pin.reviewId===source.pin.reviewId;
   const title=goal.trim().split(/\r?\n/)[0].trim().slice(0,200);
-  useLayoutEffect(()=>{
-    const node=dialog.current,trigger=document.activeElement;
-    node?.showModal();
-    return ()=>{node?.close();if(trigger instanceof HTMLElement&&trigger.isConnected)trigger.focus({preventScroll:true});};
-  },[]);
   useLayoutEffect(()=>{
     if(step==='goal')field.current?.focus();
     if(step==='preview')previewButton.current?.focus();
@@ -55,8 +51,8 @@ function NextStepDialog({source,current,snapshot,close,openTask}:{source:Accepte
   }
   const savedInProject=result && snapshot.project.id===source.projectId && !snapshot.project.deletedAt &&
     !!snapshot.tasks[result.id] && !snapshot.collaboration?.tasks[result.id]?.archived;
-  return createPortal(<dialog ref={dialog} className="qmr-next-dialog" aria-labelledby={heading}
-    onCancel={event=>{event.preventDefault();event.stopPropagation();if(!pending.current)close();}}>
+  return createPortal(<ModalDialog className="qmr-next-dialog" aria-labelledby={heading}
+    onDismiss={() => { if (!pending.current) close(); }} busy={busy}>
     <header><h2 id={heading} tabIndex={-1} ref={savedTitle}>{step==='saved'?(result?.replayed?'已找到这项下一步任务':'下一步任务已创建'):step==='preview'?'确认下一步任务':'用这版继续下一步'}</h2>
       <button data-qd-dismiss type="button" className="qmr-next-close" aria-label="关闭下一步" disabled={busy} onClick={close}><Icon name="close" size={17}/></button></header>
     {step==='saved'? <><p className="qmr-next-title">{title}</p><p className="qmr-next-muted">已存入「{source.projectName}」，待分派。</p>
@@ -72,5 +68,5 @@ function NextStepDialog({source,current,snapshot,close,openTask}:{source:Accepte
         <footer>{step==='preview'&&<button type="button" disabled={busy} onClick={()=>{setError('');setStep('goal');}}>返回修改</button>}
           <button type="submit" ref={previewButton} className="primary" disabled={!valid||!title||busy}>{busy?'正在创建…':step==='goal'?'预览下一步':'确认创建任务'}</button></footer>
       </form>}
-  </dialog>,document.body);
+  </ModalDialog>,document.body);
 }

@@ -1,4 +1,5 @@
 import { useSurfaceChange } from '../../src/components/ui/surfaceMotion';
+import { ModalDialog } from '../../src/components/ui/ModalDialog';
 import {useId,useLayoutEffect,useMemo,useRef,useState} from 'react';
 import {createPortal} from 'react-dom';
 import type {AgendaEntry} from '../../src/data/agendaSchedule';
@@ -39,7 +40,7 @@ export function WeekSchedule(props:Props){
 
 function ScheduleBoard({date,zone,entries,detail,select,close}:Props&{close:()=>void}){
   const now=useVisibleClock(60000);
-  const dialog=useRef<HTMLDialogElement>(null),scroll=useRef<HTMLDivElement>(null),id=useId();
+  const scroll=useRef<HTMLDivElement>(null),id=useId();
   const activeField=useRef<HTMLInputElement>(null),drag=useRef<Drag>(undefined);
   const [day,go]=useState(date),[weekly,week]=useState(false),[filter,choose]=useState<ScheduleFilter>('all');
   const title = useSurfaceChange<HTMLHeadingElement>(day + (weekly ? '/week' : '/day'), 'week');
@@ -70,15 +71,13 @@ function ScheduleBoard({date,zone,entries,detail,select,close}:Props&{close:()=>
   function navigate(date:string){if(preventLoss())return;clear();go(date);jump(undefined)}
   function discard(){if(preventLoss())return;if(picked||error)clear();else close()}
   useLayoutEffect(()=>{
-    const d=dialog.current!,trigger=document.activeElement;
-    d.showModal();
     const grid=scroll.current!;
     const shade=()=>{grid.dataset.more=String(grid.scrollHeight>grid.clientHeight+grid.scrollTop+2)};
     const resize=()=>{measure(Math.max(76,(grid.clientWidth-(grid.querySelector('.qs-lane')?.getBoundingClientRect().width||192))/12));shade()};
     grid.addEventListener('scroll',shade,{passive:true});
     const observer=new ResizeObserver(resize);
     observer.observe(grid);resize();
-    return ()=>{observer.disconnect();grid.removeEventListener('scroll',shade);d.close();if(trigger instanceof HTMLElement)trigger.focus({preventScroll:true})};
+    return ()=>{observer.disconnect();grid.removeEventListener('scroll',shade);};
   },[]);
   useLayoutEffect(()=>{
     const grid=scroll.current!;
@@ -159,8 +158,8 @@ function ScheduleBoard({date,zone,entries,detail,select,close}:Props&{close:()=>
   const nowVisible=weekly?first<=today&&today<=rows[6].date:today===day;
   // 72px header, 48px filters, 32px time ruler and 60px action bar.
   const height=212+rows.reduce((sum,r)=>sum+Math.max(56,r.lanes*24+8),0);
-  return <dialog className="qtimeboard" style={{'--rows-height':height+'px'} as React.CSSProperties} ref={dialog} aria-labelledby={id}
-    onCancel={e=>{if(e.target===e.currentTarget){e.preventDefault();if(!busy)discard()}}}
+  return <ModalDialog className="qtimeboard" style={{'--rows-height':height+'px'} as React.CSSProperties}
+    aria-labelledby={id} busy={busy} onDismiss={discard}
     onKeyDown={e=>{
       if(busy||editing||linking||!picked||e.target instanceof Element&&e.target.closest('.qd-link-picker')||e.target instanceof HTMLInputElement&&!e.altKey)return;
       if(e.key==='ArrowRight'||e.key==='ArrowLeft'){
@@ -311,5 +310,5 @@ function ScheduleBoard({date,zone,entries,detail,select,close}:Props&{close:()=>
       draft={{id:picked.id,date:picked.date,time:clockLabel(picked.start),minutes:picked.minutes}}
       close={()=>link(false)} onSaved={date=>{clear();select(date);go(date);choose('all');toast('已加入日程')}}/>}
     {editing&&<EditScheduleTodo entry={editing} close={()=>edit(undefined)} onMove={date=>{navigate(date);select(date)}}/>}
-  </dialog>
+  </ModalDialog>
 }

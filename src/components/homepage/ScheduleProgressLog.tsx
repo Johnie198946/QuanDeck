@@ -7,7 +7,6 @@ import {ProgressEditor,ProgressEvent} from '../projects/ProgressControls';
 import type { AgendaProgress } from '../../data/agentScheduleProgress';
 import { useId, useRef, useState, type ReactNode } from 'react';
 import { progressTimeIntent, type ProgressMove, type ScheduleProgress } from '../../data/scheduleProgress';
-import { hasOutcomeDraft } from '../../data/scheduleOutcomeDraft';
 import { Icon } from '../ui/Icon';
 
 function localMinute(iso: string) {
@@ -52,13 +51,11 @@ export function ScheduleProgressLog({ startWriting=false,entryKey,sourceNote,res
   renderResult?: (close: () => void, finish: () => void) => ReactNode;
   submit: (id: string, text: string, move?: ProgressMove) => Promise<void>;
 }) {
-  const review = document.documentElement.dataset.workbench === 'desktop';
   const formId = useId(), historyId = useId();
   const trigger = useRef<HTMLButtonElement>(null);
-  const completionDraft = !!renderResult && hasOutcomeDraft(entryKey);
   const [initial] = useState(() => progressDraft(entryKey));
   const requestId = useRef(initial?.id);
-  const [editing, setEditing] = useState((startWriting||!!initial) && !(review && done)), [history, setHistory] = useState(false);
+  const [editing, setEditing] = useState((startWriting||!!initial) && !done), [history, setHistory] = useState(false);
   const [text, setText] = useState(initial?.text ?? ''), [busy, setBusy] = useState(false), [error, setError] = useState('');
   const [receipt,setReceipt]=useState<{id:string;label:string}>();
   const [retry,setRetry]=useState<{id:string;text:string}>();
@@ -79,7 +76,7 @@ export function ScheduleProgressLog({ startWriting=false,entryKey,sourceNote,res
   const personal=records.filter(row=>!row.source);
   const activity=records.filter(row=>!!row.source);
   const latest=personal.at(-1),lastManual=latest;
-  const [closing,setClosing] = useState(!review && !!initial && completionDraft);
+  const [closing,setClosing] = useState(false);
   const [changedAt,setChangedAt] = useState(() => new Date(initial?.writtenAt ?? Date.now()));
   const [override,setOverride] = useState<string | undefined>(initial?.override);
   const [planning,setPlanning] = useState<{request:{id:string; dueAt:string; expectedAt:number}; previous:ScheduleProgress; kind:'move'|'correct'; clarification?: Clarification}>();
@@ -159,8 +156,8 @@ export function ScheduleProgressLog({ startWriting=false,entryKey,sourceNote,res
 
   return <div className="qh-log">
     <div className="qh-log-actions">
-      {review && done ? completedAction : <button type="button" className="qa-write" hidden={editing} ref={trigger} aria-controls={formId} aria-expanded={editing} onClick={() => { setPlanning(undefined); if(!editing)setHistory(true); setEditing(!editing); if (!review && !editing && completionDraft) setClosing(true); }}>
-        <Icon name="pencil" size={12}/>{!review && completionDraft?'继续写结果':'写进展'}
+      {done ? completedAction : <button type="button" className="qa-write" hidden={editing} ref={trigger} aria-controls={formId} aria-expanded={editing} onClick={() => { setPlanning(undefined); if(!editing)setHistory(true); setEditing(!editing);  }}>
+        <Icon name="pencil" size={12}/>{'写进展'}
       </button>}
       {receipt && <ExperienceSavedNotice key={receipt.id} receiptId={receipt.id} label={receipt.label} dismiss={()=>setReceipt(undefined)}/>}
       {retry && <button type="button" onClick={()=>void remember(retry.id,retry.text)}>进展已保存 · 重试记录经验</button>}
@@ -175,8 +172,6 @@ export function ScheduleProgressLog({ startWriting=false,entryKey,sourceNote,res
       actions={<>
         <button type="button" disabled={busy} onClick={()=>{setPlanning(undefined);setEditing(false);setClosing(false);
           requestAnimationFrame(()=>trigger.current?.focus());}}>收起</button>
-        {!review && !done && renderResult && <label className="qh-mark-done"><input type="checkbox" checked={closing}
-         onChange={e=>{ setPlanning(undefined); setClosing(e.target.checked); }}/>完成日程</label>}
         {!closing && !done && text.trim() && !proposed && !moving && !unclear &&
           <button type="button" onClick={() => chooseTime(new Date(Math.max(dueAt,Date.now()+3600_000)).toISOString())}>调整时间</button>}</>}>
       {!closing && (proposed || moving || unclear) && <div className="qh-reschedule-preview">

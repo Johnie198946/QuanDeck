@@ -1,5 +1,6 @@
+import { ModalDialog } from '../../src/components/ui/ModalDialog';
 import {NoteReplyInbox} from './NoteReplyInbox';
-import {useState,useRef,useLayoutEffect} from 'react';
+import {useState,useRef} from 'react';
 import {MonthGrid,localTime} from './MonthGrid';
 import {saveNoteDate} from '../../src/data/knowledgeStore';
 import type { KnowledgeNote } from '../../src/data/knowledgeNotes';
@@ -35,8 +36,6 @@ export function ReviewNoteWhen({ note, at, prepare, compact }: { compact?:boolea
   const [error,setError]=useState('');
   const [busy,setBusy]=useState(false);
   const original=useRef<string|undefined>(undefined);
-  const dialog=useRef<HTMLDialogElement>(null);
-  useLayoutEffect(()=>{if(editing)dialog.current?.showModal();},[editing]);
   async function apply(){
     setBusy(true);
     try{await prepare();await saveNoteDate(note.id,original.current,new Date(value).toISOString(),note);setEditing(false);}
@@ -54,11 +53,12 @@ export function ReviewNoteWhen({ note, at, prepare, compact }: { compact?:boolea
     {place && <NoteOption aria-label={place.editable?'编辑笔记地点':'添加笔记地点'} title={place.editable?'编辑笔记地点':'添加笔记地点'}
       aria-haspopup="dialog" onSelectTool={source=>ctx?.configurePlace(source)}><Icon name={place.editable?'pencil':'plus'} size={13}/>{compact&&(place.editable?'编辑笔记地点':'添加笔记地点')}</NoteOption>}
     <NoteOption aria-label="选择笔记日期时间" title="选择笔记日期时间" aria-haspopup="dialog" onSelectTool={()=>{original.current=note.noteDate;setValue(localTime(date));setError('');setEditing(true);}}><Icon name="clock" size={13} className="qr-head-clock"/>{compact&&'笔记时间'}<time dateTime={date.toISOString()}>{dateFormat.format(date)}</time></NoteOption>
-    {editing && <dialog ref={dialog} className="qr-note-date-dialog qnb-card" aria-label="笔记日期时间" onCancel={e=>{e.preventDefault();if(!busy)setEditing(false);}}>
+    {editing && <ModalDialog className="qr-note-date-dialog qnb-card" aria-label="笔记日期时间"
+    onDismiss={() => setEditing(false)} busy={busy}>
       <header><strong>笔记日期时间</strong><button data-qd-dismiss type="button" aria-label="关闭" disabled={busy} onClick={()=>setEditing(false)}><Icon name="close" size={16}/></button></header>
       <MonthGrid value={value} onChange={setValue}/><label>时间<input type="time" value={value.slice(11)} onChange={e=>{if(e.target.value)setValue(value.slice(0,11)+e.target.value);}}/></label>
       {error && <p role="alert">{error}</p>}<footer><button type="button" disabled={busy} onClick={()=>void apply()}>完成</button></footer>
-    </dialog>}
+    </ModalDialog>}
     {ctx?.contents}
     {!compact && ctx?.toggleWriting && <button type="button" className="qr-writing-mode" aria-pressed={ctx.writing}
       aria-label={ctx.writing?'退出专注写作':'专注写作'} title={ctx.writing?'退出专注写作 (Esc)':'专注写作'}

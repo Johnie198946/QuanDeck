@@ -78,7 +78,11 @@
 
 .qd-project-lifecycle { margin-top:23px; padding-top:15px; border-top:1px solid var(--qd-line-soft); display:flex; align-items:center; justify-content:space-between; gap:10px; flex-wrap:wrap; }
 .qd-project-lifecycle > div { display:flex; align-items:center; justify-content:space-between; gap:12px; flex-wrap:wrap; }
-.qd-archived-projects ul { padding:0; list-style:none; }
+.qd-archived-projects ul { margin:0; padding:0; list-style:none; }
+.qd-archived-projects.qd-discussion-dialog > header { margin-bottom:6px; }
+.qd-archived-projects .qd-dialog-description { margin-bottom:0; }
+.qd-archived-projects li:last-child { padding-bottom:0; border-bottom:none; }
+.qd-archived-projects > .qd-archive-empty { text-align:center; font-size:14px; }
 .qd-archived-projects li { display:flex; align-items:center; gap:16px; padding:16px 0; border-bottom:1px solid var(--qd-line-soft); }
 .qd-archived-projects li > strong { flex:1; min-width:0; overflow-wrap:anywhere; font-size:14px; }
 .qd-archived-projects li > div { display:flex; flex:none; align-items:center; gap:8px; }

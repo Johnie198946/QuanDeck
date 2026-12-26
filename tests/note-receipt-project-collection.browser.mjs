@@ -113,6 +113,19 @@ try {
   await dragText(info,excerpt);
   await toolbar.getByRole('button',{name:'收藏选段到项目'}).click();
   assert.equal(await favorite.locator('blockquote').innerText(),excerpt);
+  const search=favorite.getByRole('combobox',{name:'搜索项目名'});
+  await search.fill('其他项目');
+  await favorite.getByRole('button',{name:'创建新项目'}).click();
+  const nested=page.getByRole('dialog',{name:'新建收藏项目'});
+  await nested.getByLabel('项目名称').fill('临时收藏草稿');
+  await page.keyboard.press('Escape');
+  await favorite.waitFor();
+  assert.equal(await favorite.locator('blockquote').innerText(),excerpt);
+  assert.equal(await search.inputValue(),'其他项目');
+  await favorite.getByRole('button',{name:'创建新项目'}).click();
+  await nested.getByLabel('项目名称').waitFor();
+  assert.equal(await nested.getByLabel('项目名称').inputValue(),'临时收藏草稿');
+  await nested.getByRole('button',{name:'返回收藏项目选择'}).click();
   await favorite.getByRole('button',{name:'关闭收藏'}).click();
 
   await favorite.waitFor({state:'detached'});

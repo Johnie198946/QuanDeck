@@ -85,7 +85,7 @@ export function NoteDelivery({ project, entry, taskId, workingBody, receipt, sho
   const closure = project.tasks[taskId]?.manualClosure;
   const repair = automaticReceiptRepair(project, entry.artifactId);
   const autoInProgress = repair?.state === 'pending' || repair?.state === 'sent';
-  const accept = !closure && <ReceiptAcceptance snapshot={project} artifactId={entry.artifactId} actionHost={reviewActionHost} headingTitle={headingTitle} sharedDocument={sharedDocument} confirmResult={confirmResult}/>;
+  const accept = !closure && <ReceiptAcceptance snapshot={project} artifactId={entry.artifactId} actionHost={reviewActionHost} headingTitle={headingTitle} sharedDocument={sharedDocument}/>;
   const reply = !closure && showReply && !autoInProgress && <ResultReply onDraftChange={text=>{lastDraft.current=text; onDraftChange?.(text);}} snapshot={project} taskId={taskId} entry={entry} compact quietReceipt={!compact}/>;
   if (message) {
     const long = !inChat && (body.length > 420 || body.split('\n').length > 12);
@@ -228,7 +228,7 @@ export function NoteReceiptDetails({ row, expanded, unread, project, message, in
     requestSession.runtime?.projectId === row.projectId && requestSession.runtime.workItemId === row.itemId &&
     !project.tasks[row.taskId]?.manualClosure && (pendingSessionStatus(requestSession) || executionQuestion(requestSession,project));
   const version = row.entry?.artifactId && project?.collaboration?.artifacts.find(artifact => artifact.id === row.entry!.artifactId)?.version;
-  const selection=!message && project && row.entry && document.documentElement.dataset.workbench==='desktop' &&
+  const selection=(!message && project && row.entry) &&
     selectResultReview({snapshot:project,taskId:row.taskId,itemId:row.entry.record.itemId,result:row.entry});
   const excerpt = !expanded && (row.kind === '成果' || row.kind === '回复') ?
     inline ? inlineReplyExcerpt(workingBody ?? originalBody) : resultExcerpt(workingBody ?? originalBody, 72) : '';
