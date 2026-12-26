@@ -12,7 +12,7 @@ import {composeFlights} from './travel-flights.mjs';
 import {gatherIdeaCovers,ideaRegions} from './travel-idea-photos.mjs';
 import {publicStops} from './travel-locations.mjs';
 import {photoGuide,shapePictures} from './travel-sight.mjs';
-import {enrich,japanStation} from './travel-evidence.mjs';
+import {enrich,japanStation,itineraryGallery} from './travel-evidence.mjs';
 import {railTracks} from './travel-track.mjs';
 import {enrichShuttles} from './travel-shuttle.mjs';
 import {snowPattern} from './travel-season.mjs';
@@ -88,7 +88,7 @@ export async function composeStudio(input,{connection,assist,signal,readLibrary,
   if (!original&&(mode==='pictures')!==!!pictures || pictures===null || original&&pictures&&pictures.length!==1) throw Error('读图需要已连接的 Codex 和最多 4 张有效 PNG、JPEG 或 WebP 图片。');
   const stats=[];
   const report=(stage,extra={})=>{if(!signal.aborted)progress({stage,provider:connection.tool,...extra})};
-  async function ask(guide,images,stage='searching',id=requestId,photoOnly=false,stream){
+  async function ask(guide,images,stage='searching',id=requestId,photoOnly=false,stream,onAccepted){
     if(pasted&&stage==='searching'&&id===requestId)images=pasted;
     guard();
     // A gallery job already contains the public name, source and prior angles.
@@ -97,7 +97,7 @@ export async function composeStudio(input,{connection,assist,signal,readLibrary,
     const draft=progressive&&stage==='searching';
     const focused=picturesOnly||costs||references;
     const query={noteId,revision,requestId:id,notePurpose:'idea',agentConnectionId,selection:{quote:''},
-      question:references?'核对推荐地点的公开资料。':costs?'核对旅行手册的按日费用及通票方案。':picturesOnly?'为旅行手册中实景图不足的地点补充实景照片。':question,
+      question:references?'核对推荐地点的公开资料。':costs?(progressive?'核对下列费用和适用条件。':'核对旅行手册的按日费用及通票方案。'):picturesOnly?'为旅行手册中实景图不足的地点补充实景照片。':question,
       ideaInputContext:focused||draft?undefined:context};
     const output=await relayNoteQuestion(query,{
       projectId:'personal-knowledge',selectionOnly:true,agentRelay:true,studioMessage:true,connection,
@@ -139,6 +139,7 @@ export async function composeStudio(input,{connection,assist,signal,readLibrary,
                 // second copy of project context in a saved note or preview.
                 if(observe&&(!source||source==='restoring'))source='accepted';
                 report(stage,{...source==='accepted'&&{source},sent:{id,text:e.sentPrompt,images:images?.length??0}});
+                if(draft&&e.stage==='accepted')onAccepted?.();
                 return;
               }
               // Acknowledgement, source activity and displayable text are
@@ -222,7 +223,8 @@ export async function composeStudio(input,{connection,assist,signal,readLibrary,
     context.split('\n').find(s=>s.startsWith('已选日期 ')),question].filter(Boolean).join('\n');
   const days=mode==='plan'?requestedDays(intent):0;
   const winter=snowPattern.test(intent);
-  const check=async (value,previousPoints,recheck=false)=>{
+  const loadGallery=progressive?itineraryGallery(signal):undefined;
+  const check=async (value,previousPoints,recheck=false,moreDays=false)=>{
     const stop=AbortSignal.any([signal,AbortSignal.timeout(24500)]);
     const counts={};
     // During a revision the reader still sees the accepted plan, including
@@ -236,7 +238,7 @@ export async function composeStudio(input,{connection,assist,signal,readLibrary,
         if(attachIdeaArticles(shape,media))shareIdeas();
         else report('photos');
         albums??=startAlbums(media);
-      }}:undefined).catch(()=>({media:[],rail:[],windows:[],holidays:[],unavailable:true})),
+      }}:loadGallery?{loadGallery,moreDays}:undefined).catch(()=>({media:[],rail:[],windows:[],holidays:[],unavailable:true})),
       mode==='plan'?shuttles(value,reader,stop).catch(()=>[]):[]
     ]);
     guard();

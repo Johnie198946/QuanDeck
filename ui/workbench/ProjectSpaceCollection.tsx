@@ -43,8 +43,8 @@ const dateLabel=new Intl.DateTimeFormat('zh-CN',{month:'short',day:'numeric'});
 const formatDate=(at:string)=>Number.isFinite(Date.parse(at))?dateLabel.format(new Date(at)):'';
 export type OpenCollectionNote=(id:string|{noteId:string;progressId:string},todoId?:string,lineIndex?:number,quote?:string,selection?:NoteSelection,answerId?:string,tripSources?:boolean)=>void;
 
-function ReferenceInTrip({library,snapshot,items,open,fileId}:{library:KnowledgeLibrary;snapshot:Snapshot;
-  items:ProjectCollectionItem[];open:OpenCollectionNote;fileId?:string}){
+function ReferenceInTrip({library,snapshot,items,open,fileId,compact}:{library:KnowledgeLibrary;snapshot:Snapshot;
+  items:ProjectCollectionItem[];open:OpenCollectionNote;fileId?:string;compact?:boolean}){
   const {api,toast}=useWorkdeck();
   const [busy,wait]=useState(false),pending=useRef(false);
   const trip=linkedTripNote(library,snapshot.project.id);
@@ -66,7 +66,7 @@ function ReferenceInTrip({library,snapshot,items,open,fileId}:{library:Knowledge
   }
   const label=remaining.length?'引用到旅行笔记':'查看旅行素材';
   return <button type="button" className="qsc-to-trip" title={label+' · '+trip.title} aria-label={label+' · '+trip.title}
-    disabled={busy} onClick={()=>void send()}><Icon name="map" size={14}/><span>{busy?'正在引用':remaining.length?'引用到「'+trip.title+'」':label}</span></button>;
+    disabled={busy} onClick={()=>void send()}><Icon name="map" size={14}/><span>{busy?'正在引用':remaining.length&&!compact?'引用到「'+trip.title+'」':label}</span></button>;
 }
 
 interface ReaderProps {
@@ -272,8 +272,8 @@ export function ProjectSpaceCollection({snapshot,initialItemId,initialMode,title
     {batch.length>0&&batch.length===uploaded.length&&<div className="qpm-uploaded" tabIndex={-1}>
       <span role="status"><Icon name="check-circle" size={16}/>已加入 {batch.length} 份资料</span>
       <ProjectMaterialActions snapshot={snapshot} items={batch} onTask={onOpenTask} onDone={()=>remember([])}/>
-      {onOpenNote&&<ReferenceInTrip snapshot={snapshot} library={library} items={batch} open={onOpenNote}/>}
-      <button type="button" onClick={()=>remember([])}>仅收藏</button>
+      {onOpenNote&&<ReferenceInTrip compact snapshot={snapshot} library={library} items={batch} open={onOpenNote}/>}
+      <button type="button" className="qsc-keep" onClick={()=>remember([])} title="仅收藏" aria-label="仅收藏"><Icon name="close" size={15}/></button>
     </div>}
     <div className="qsc-preview-body">
       {error?<p role="alert">{error}</p>:!ready?<p className="qsc-empty" role="status">正在读取资料…</p>:<>

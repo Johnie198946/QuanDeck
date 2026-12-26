@@ -31,7 +31,7 @@ export function centerNewRow(element?:Element|null){
   const delta=item.top-frame.top+(Math.min(item.height,frame.height)-frame.height)/2;
   panel.scrollBy({top:delta,behavior:effectsReduced()?'instant':'smooth'});
 }
-export function MoreIdeas(){
+export function MoreIdeas({inHeader=false}:{inHeader?:boolean}){
   const {note,studio,job,ask,places}=useStudio();
   const latest=studio.turns.at(-1);
   const waiting=expandingIdeas(note)||job&&latest?.mode==='ideas';
@@ -54,10 +54,10 @@ export function MoreIdeas(){
     before.current=undefined;
     centerNewRow(first);
   },[places,latest?.id,latest?.expansion]);
-  return <button ref={button} type="button" className="qds-more qds-action qds-more-ideas"
+  return <button ref={button} type="button" className={inHeader?'qds-action qds-more-ideas':'qds-more qds-action qds-more-ideas'}
     disabled={!!job||!!waiting}
     onPointerEnter={job?undefined:prepareTravelIdeas} onFocus={prepareTravelIdeas}
     onClick={()=>ask('ideas',moreIdeasQuestion,undefined,{expandIdeas:true,updateView:'ideas'})}>
-    {waiting?<Refresh active/>:<Icon name="plus" size={14}/>}{waiting?'正在推荐…':'更多'}
+    {waiting||inHeader?<Refresh active={!!waiting}/>:<Icon name="plus" size={14}/>}{waiting?'正在推荐…':inHeader?'再推荐':'更多'}
   </button>;
 }

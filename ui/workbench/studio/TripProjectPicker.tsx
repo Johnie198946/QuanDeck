@@ -5,13 +5,34 @@ import {useWorkdeck} from '../../../src/state/WorkdeckContext';
 import {fileSize} from '../../../src/data/outputFiles';
 import {alreadyCollected,tripProjectMaterials} from '../../../src/data/projections/tripProjectMaterials';
 import {referenceTripMaterials} from '../../../src/data/tripReferences';
-import type {TripProjectRef} from '../../../src/data/tripMaterials';
+import {FormatGlyph} from '../collectionPresentation';
+import type {TripOriginal,TripProjectRef} from '../../../src/data/tripMaterials';
 import {message,useStudio} from './context';
 
 export function useTripProject(){
   const {studio}=useStudio();
   const {projectSnapshots}=useWorkdeck();
   return projectSnapshots.find(s=>!s.project.deletedAt&&s.project.id===studio.work?.owner?.project);
+}
+
+const formats={text:'文本',link:'网页链接',image:'图片',pdf:'PDF 文档'};
+export function TripMaterialGlyph({kind,unavailable}:{kind:TripOriginal['kind'];unavailable?:boolean}){
+  return <span className="qds-material-glyph" data-kind={unavailable?'missing':kind} aria-hidden="true">
+    {unavailable?<Icon name="alert" size={17}/>:<FormatGlyph format={formats[kind]}/>}
+  </span>;
+}
+
+export function ProjectReferenceButton({done,inline}:{done?:()=>void;inline?:boolean}){
+  const project=useTripProject();
+  const [open,show]=useState(false);
+  if(!project)return null;
+  return <>
+    <button className={inline?'qds-project-shortcut':'qds-text'} type="button" onClick={()=>show(true)}
+      title={'从「'+project.project.name+'」引用资料'} aria-label="从项目资料引用" aria-haspopup="dialog">
+      <Icon name="folder" size={15}/>引用项目资料
+    </button>
+    {open&&<TripProjectPicker close={()=>show(false)} done={()=>{show(false);done?.()}}/>}
+  </>;
 }
 
 export function TripProjectPicker({close,done}:{close:()=>void;done:()=>void}){
@@ -46,8 +67,8 @@ export function TripProjectPicker({close,done}:{close:()=>void;done:()=>void}){
           return <label key={key} className="qds-project-entry" data-state={disabled?'disabled':checked?'selected':undefined}>
             <input type="checkbox" aria-label={row.title} checked={checked} disabled={disabled}
               onChange={()=>{const next=new Map(chosen);if(!next.delete(key))next.set(key,row.ref);choose(next);warn('')}}/>
-            <Icon name={row.kind==='image'?'picture':row.kind==='link'?'link':'document'} size={17}/>
-            <span><strong>{row.title}</strong><small>{row.file?[row.file.name.split('.').at(-1)?.toUpperCase(),fileSize(row.file.size),
+            <TripMaterialGlyph kind={row.kind}/>
+            <span className="qds-project-copy"><strong>{row.title}</strong><small>{row.file?[row.file.name.split('.').at(-1)?.toUpperCase(),fileSize(row.file.size),
               row.title!==row.item.title&&row.item.title].filter(Boolean).join(' · '):row.body.slice(0,100)}</small></span>
             {linked&&<small>{linked.archived?'已收起':'已添加'}</small>}
           </label>;

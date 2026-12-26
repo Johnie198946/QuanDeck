@@ -11,6 +11,8 @@ export interface StudioTiming {
   firstPreviewMs?:number;
   firstDayMs?:number;
   allDaysMs?:number;
+  sourceReviewMs?:number;
+  costReviewMs?:number;
   retries?:number;
   firstRetryMs?:number;
   httpsMs?:number;
@@ -19,6 +21,7 @@ export interface StudioTiming {
 export function studioClock(now=()=>performance.now()){
   const start=now(),elapsed=()=>Math.max(0,Math.round(now()-start));
   const times:Omit<StudioTiming,'receivedMs'>={};
+  const started=new Set<'sources'|'costs'>();
   return {
     observe({sent,source,text,excerpt,ideas,flightCards,firstActivity,draftDays,preview,planning}:StudioProgress){
       if(sent||source==='accepted')times.acceptedMs??=elapsed();
@@ -37,6 +40,16 @@ export function studioClock(now=()=>performance.now()){
         times.firstDayMs??=elapsed();
         if(preview.shape.days.length===(planning?.total??preview.planning?.total))times.allDaysMs??=elapsed();
       }
+      // Report when the full proposal has a result, including an explicit
+      // gap. A later correction can reopen a check. Do not time skipped work.
+      const checks=planning??preview?.planning;
+      if(checks)for(const name of ['sources','costs'] as const){
+        const key=name==='sources'?'sourceReviewMs':'costReviewMs';
+        if(checks[name]==='running')started.add(name);
+        if(checks[name]==='done'||checks[name]==='partial'){
+          if(started.has(name)&&preview?.mode==='plan'&&preview.shape.days.length===checks.total)times[key]??=elapsed();
+        }else delete times[key];
+      }
     },
     finish:():StudioTiming=>({...times,receivedMs:elapsed()})
   };
@@ -45,7 +58,7 @@ export function studioClock(now=()=>performance.now()){
 export function timingLabel(value:StudioTiming){
   const seconds=(ms:number)=>ms<1000?ms+' 毫秒':(ms/1000).toFixed(1)+' 秒';
   const {receivedMs,acceptedMs,firstActivityMs,firstOutputMs,firstTextMs,retries,firstRetryMs,httpsMs}=value;
-  const {firstPreviewMs,firstDayMs,allDaysMs}=value;
+  const {firstPreviewMs,firstDayMs,allDaysMs,sourceReviewMs,costReviewMs}=value;
   return [
     '本轮用时 '+seconds(receivedMs),
     acceptedMs!==undefined&&seconds(acceptedMs)+' 后受理',
@@ -57,6 +70,8 @@ export function timingLabel(value:StudioTiming){
     firstPreviewMs!==undefined&&seconds(firstPreviewMs)+' 后收到首个预览',
     firstDayMs!==undefined&&firstDayMs!==allDaysMs&&seconds(firstDayMs)+' 后收到首日草稿',
     allDaysMs!==undefined&&seconds(allDaysMs)+' 后收到全程草稿',
+    sourceReviewMs!==undefined&&seconds(sourceReviewMs)+' 后收到来源核验结果',
+    costReviewMs!==undefined&&seconds(costReviewMs)+' 后收到费用核对结果',
     !!retries&&'Agent 重试 '+retries+' 次',
   ].filter(Boolean).join(' · ');
 }

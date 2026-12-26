@@ -50,7 +50,8 @@ export function TravelReceiptContent({reply, body, edited, answerFirst, children
     const itineraries:ReplyPlan[]=[];
     const references:FlightReferenceRow[]=[];
     const knownFlights=new Set<string>();
-    let hasRoute=false, hasFlights=false, hasPlaces=false, hasStays=false;
+    const hasTable=/^\s*\|.*\|\s*$/mu.test(body);
+    let hasRoute=false, hasFlights=false, hasFlightRows=false, hasPlaces=false, hasStays=false;
     function addFlight(input:ReturnType<typeof receiptFlightResults>,index:number) {
       if(!input)return;
       const key=receiptFlightKey(reply,index);
@@ -63,6 +64,7 @@ export function TravelReceiptContent({reply, body, edited, answerFirst, children
         for(const item of result.references ?? []){
           references.push({...item,sourceUrl:item.sourceUrl || response.sourceUrl,queryDate:response.date,queryReturnDate:response.returnDate});
         }
+        hasFlightRows ||= result.offers.length>0;
         for(const offer of result.offers){
           if(offer.flightNumber)knownFlights.add(flightIdentity(offer.flightNumber,offer.departure));
         }
@@ -97,7 +99,9 @@ export function TravelReceiptContent({reply, body, edited, answerFirst, children
     // A reply can contain a partial card (even just calendar prices) AND a timetable.
     // Keep the original card as the authority for a repeated itinerary.
     if(!markdown?.plans.length){
-      const text=receiptFlightResults({...flightInput,allowQueryOnly:!edited && !hasFlights && !hasPlaces && !hasRoute});
+      // An unparsed table may be the only usable answer. Keep the original
+      // visible instead of substituting an empty search card for the table.
+      const text=receiptFlightResults({...flightInput,allowQueryOnly:!edited && !hasFlights && !hasPlaces && !hasRoute && !hasTable});
       if(!hasFlights)addFlight(text,-1);
       else if(text?.offers.length){
         const extra=text.offers.filter(o=>o.flightNumber && !knownFlights.has(flightIdentity(o.flightNumber,o.departure)));
@@ -118,7 +122,7 @@ export function TravelReceiptContent({reply, body, edited, answerFirst, children
       if(places){hasStays ||= isStayList(places);cards.push(<ReceiptPlacesCard key="places" card={places}/>);hasPlaces=true;}
     }
     return {cards,directions,hasRoute,hasStays,foldOriginal:hasStays && !hasRoute && body.trim().length>260 || !hasPlaces && !hasRoute && Boolean(plans?.plans.length || references.length ||
-      (hasFlights && !authored?.length && /^\s*\|.*\|\s*$/mu.test(body)))};
+      (hasFlightRows && !authored?.length && hasTable))};
   },[compact,edited,reply.id,reply.taskId,reply.projectId,reply.at,reply.title,reply.travelCards,reply.travelRequest,reply.travelContext,reply.travelRequestedAt,reply.replyTurn?.sessionId,reply.replyTurn?.roundId,note?.title,body,saveFlight,inline,lookup]);
   if(!projection.cards.length && !projection.directions.length){
     const content=<TravelCardSource reply={reply}>{children}</TravelCardSource>;

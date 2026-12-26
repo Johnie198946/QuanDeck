@@ -5,7 +5,7 @@ import {readMaterialFile} from '../readMaterialFile';
 import {downloadMaterialFile} from '../MaterialPreview';
 import {refKey,tripProjectMaterials,unavailableMaterial,type TripProjectMaterial} from '../../../src/data/projections/tripProjectMaterials';
 import {currentTripMaterial,unlinkTripMaterial} from '../../../src/data/tripReferences';
-import {TripProjectPicker,useTripProject} from './TripProjectPicker';
+import {ProjectReferenceButton,TripMaterialGlyph,TripProjectPicker,useTripProject} from './TripProjectPicker';
 import {DialogCloseButton,ModalDialog} from '../../../src/components/ui/ModalDialog';
 import {Icon} from '../../../src/components/ui/Icon';
 import type {PreviewPage} from '../../../src/components/runtime/PdfPreview';
@@ -22,7 +22,6 @@ import './trip-originals.css';
 
 const PdfPreview=lazy(()=>import('../../../src/components/runtime/PdfPreview'));
 const kind={pdf:'PDF',text:'摘录',link:'网页',image:'图片'};
-const glyph={pdf:'document',text:'attachment',link:'link',image:'picture'} as const;
 
 export function TripCollector({close}:{close:()=>void}){
   const {note,go,notify}=useStudio();
@@ -67,8 +66,8 @@ export function TripCollector({close}:{close:()=>void}){
   </ModalDialog>;
 }
 
-function OriginalReader({source,close,mark,material}:{source:TripOriginal;close:()=>void;mark:boolean;material?:TripProjectMaterial}){
-  const {note,studio,places,notify,ask,busy,go,open}=useStudio();
+function OriginalReader({source,close,mark,material,confirm}:{source:TripOriginal;close:()=>void;mark:boolean;material?:TripProjectMaterial;confirm:(s:string)=>void}){
+  const {note,studio,places,ask,busy,go,open}=useStudio();
   const {api}=useWorkdeck(),ref=source.projectRef;
   const unavailable=!!ref&&!material;
   const file=ref?material?.file:note.attachments.find(f=>f.id===source.fileId);
@@ -106,7 +105,7 @@ function OriginalReader({source,close,mark,material}:{source:TripOriginal;close:
   async function act(save:()=>Promise<unknown>,label:string){
     if(saving)return;
     wait(true);
-    try{await save();if(alive.current){close();notify(label)}}
+    try{await save();if(alive.current){close();confirm(label)}}
     catch(e){if(alive.current){warn(message(e));wait(false)}}
   }
   async function review(){
@@ -197,13 +196,18 @@ function OriginalReader({source,close,mark,material}:{source:TripOriginal;close:
 export function TripOriginals({compact=false}:{compact?:boolean}){
   const {note,studio,library,places,open,arrange,notify,addMaterial,go}=useStudio();
   const project=useTripProject();
-  const [picking,pick]=useState(false);
   const linkedItems=useMemo(()=>{
     const refs=new Set(studio.collected?.flatMap(c=>c.projectRef?[c.projectRef.itemId]:[]));
     return refs.size?tripProjectMaterials(library,note,project,refs):new Map<string,TripProjectMaterial>();
   },[studio.collected,library,note,project]);
   const resolve=(c:TripOriginal)=>c.projectRef?linkedItems.get(refKey(c.projectRef)):undefined;
   const [reading,read]=useState<{id:string;mark:boolean}>();
+  const [notice,confirm]=useState('');
+  useEffect(()=>{
+    if(!notice)return;
+    const cancel=window.setTimeout(()=>confirm(''),4000);
+    return ()=>window.clearTimeout(cancel);
+  },[notice]);
   const [filter,find]=useState('');
   const all=(studio.collected??[]).map(c=>{
     if(!c.projectRef)return c;
@@ -211,42 +215,59 @@ export function TripOriginals({compact=false}:{compact?:boolean}){
     return {...c,title:row?.title??'项目资料已失效',body:row?.body??'',url:row?.url};
   }),live=all.filter(c=>!c.archived),archived=all.filter(c=>c.archived);
   const source=live.find(c=>c.id===reading?.id);
-  const picker=picking&&<TripProjectPicker close={()=>pick(false)} done={()=>{pick(false);find('')}}/>;
-  const shortcut=project&&<button className="qds-action" type="button" onClick={()=>pick(true)}><Icon name="folder" size={15}/>从项目资料引用</button>;
-  if(compact&&!live.length)return project?<div className="qds-project-shortcut">{shortcut}{picker}</div>:null;
+  if(compact&&!live.length)return null;
   const entries=compact?live.slice(0,3):live.filter(c=>!filter.trim()||
     [c.title,c.url,c.body,...attachedPlaces(studio,places,c).map(p=>p.name)].join(' ').toLowerCase().includes(filter.trim().toLowerCase()));
   return <section className="qds-originals" data-compact={compact||undefined} aria-label={compact?'收集的想法':'素材收集站'}>
     <div className="qds-heading">{compact?<h3>我的收藏 · {live.length}</h3>:<h2>素材收集站</h2>}
-      <div className="qds-actions">{shortcut}
-      {compact?<button className="qds-text" type="button" onClick={()=>go('sources')}>查看原件<Icon name="chevron-right" size={13}/></button>:
-        <button className="qr-primary-action" type="button" onClick={addMaterial}><Icon name="plus" size={15}/>添加素材</button>}</div>
+      <div className="qds-actions">
+        {compact?<button className="qds-text" type="button" onClick={()=>go('sources')}>全部素材<Icon name="chevron-right" size={13}/></button>:<>
+          <ProjectReferenceButton done={()=>find('')}/>
+          <button className="qr-primary-action" type="button" onClick={addMaterial}><Icon name="plus" size={15}/>添加素材</button>
+        </>}
+      </div>
     </div>
-    {picker}
+    {notice&&<p className="qds-material-notice" role="status"><Icon name="check-circle" size={15}/>{notice}</p>}
     {!compact&&live.length>3&&<input type="search" aria-label="搜索素材" placeholder="搜索原文、文件名或地点" value={filter} onChange={e=>find(e.target.value)}/>}
-    {!live.length&&<button type="button" className="qds-drop-original" onClick={addMaterial}>
-      <Icon name="attachment" size={23}/><span>保存网页、摘录、图片或 PDF<small>从其他应用收藏到这趟旅行的内容也会放在这里。</small></span></button>}
+    {!live.length&&<div className="qds-empty">
+      <Icon name="attachment" size={24}/><h3>把旅行资料放在一起</h3>
+      <p>可添加网页、摘录、图片或 PDF，也能在原件里关联地点。</p>
+    </div>}
     {!!live.length&&!entries.length&&<p>没有找到匹配的素材。</p>}
     <div className="qds-original-grid">{entries.map(c=>{
       const linked=attachedPlaces(studio,places,c);
+      const material=resolve(c),missing=!!c.projectRef&&!material;
+      const file=material?.file??(!c.projectRef&&c.fileId?note.attachments.find(f=>f.id===c.fileId):undefined);
+      const type=file?.name.split('.').at(-1)?.toUpperCase()||kind[c.kind];
+      const meta=missing?'原件已更改或移除':[
+        c.projectRef?'项目资料':'本篇笔记',type,file&&fileSize(file.size)
+      ].filter(Boolean).join(' · ');
+      const date=new Date(c.at).toLocaleDateString('zh-CN',{month:'short',day:'numeric'});
       return <div key={c.id} className="qds-original-card">
-        <button className="qds-original-open" type="button" onClick={()=>read({id:c.id,mark:false})}>
-          <span><Icon name={glyph[c.kind]} size={15}/>{c.projectRef&&'项目 · '}{kind[c.kind]} · {new Date(c.at).toLocaleDateString('zh-CN',{month:'short',day:'numeric'})}</span>
-          <strong>{c.title}</strong>
-          {!compact&&c.body&&c.title!==c.body&&<small>{c.body.slice(0,170)}</small>}
+        <button className="qds-original-open" type="button" onClick={()=>read({id:c.id,mark:false})}
+          title={(missing?'查看引用':'查看与识别')+' · '+c.title} aria-haspopup="dialog">
+          <TripMaterialGlyph kind={c.kind} unavailable={missing}/>
+          <span className="qds-original-copy">
+            <strong>{c.title}</strong>
+            <span>{meta}{compact&&' · '+date}</span>
+            {!compact&&c.body&&c.title!==c.body&&<small>{c.body.slice(0,170)}</small>}
+          </span>
+          {!compact&&<time dateTime={c.at}>{date}</time>}
+          <Icon name="chevron-right" size={14}/>
         </button>
         {linked.map(p=><div className="qds-original-link" key={p.key}>
           <button type="button" className="qds-text" onClick={()=>open(p)}><Icon name="map-pin" size={14}/><span>{p.name}</span></button>
           {!compact&&<button type="button" className="qds-icon" aria-label={'安排行程 '+p.name} title="加入行程" onClick={()=>arrange(placeItem(p))}><Icon name="plus" size={16}/></button>}
         </div>)}
-        {!linked.length&&!compact&&<button type="button" className="qds-text" onClick={()=>read({id:c.id,mark:!c.projectRef&&c.kind==='text'&&c.body.trim().length<48})}>
-          {c.projectRef&&!resolve(c)?'查看引用':!c.projectRef&&c.kind==='text'&&c.body.trim().length<48?'关联地点':'查看与识别'}<Icon name="chevron-right" size={13}/></button>}
+        {!linked.length&&!compact&&!c.projectRef&&c.kind==='text'&&c.body.trim().length<48&&
+          <button type="button" className="qds-text" onClick={()=>read({id:c.id,mark:true})}>
+            <Icon name="map-pin" size={14}/>关联地点</button>}
       </div>;
     })}</div>
     {!compact&&!!archived.length&&<details className="qds-material-history"><summary>已收起 · {archived.length}</summary>
       {archived.map(c=><div className="qds-section-head" key={c.id}><span>{c.title}</span>
         <button type="button" className="qds-text" onClick={()=>void archiveTripOriginal(note.id,c.id,false).catch(e=>notify(message(e),true))}>恢复</button></div>)}
     </details>}
-    {source&&<OriginalReader source={source} material={resolve(source)} key={source.id+':'+!!resolve(source)} mark={!!reading?.mark} close={()=>read(undefined)}/>}
+    {source&&<OriginalReader source={source} confirm={compact?notify:confirm} material={resolve(source)} key={source.id+':'+!!resolve(source)} mark={!!reading?.mark} close={()=>read(undefined)}/>}
   </section>;
 }

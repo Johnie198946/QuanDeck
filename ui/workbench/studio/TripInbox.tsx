@@ -1,6 +1,7 @@
 import {useMemo} from 'react';
 import {markNoteReceiptsRead} from '../../../src/data/knowledgeStore';
 import {isUnreadReceipt,type ReceiptAnchor,type NoteReceipt} from '../../../src/data/noteReceipts';
+import {turnFocus} from '../../../src/data/tripRecheck';
 import {tripUpdates} from '../../../src/data/projections/tripUpdates';
 import {ActivityInbox,type ActivityItem} from '../NoteReplyInbox';
 import {useSidebar} from './StudioInspector';
@@ -18,9 +19,14 @@ export function TripInbox({anchors,open}:{anchors?:ReceiptAnchor[];open:FormatSo
       rows.push({id:r.id,at:r.at,heading:r.projectName+' · '+r.kind,unread:isUnreadReceipt(r,note.readReceiptIds),
         title:r.text||r.title||r.kind,where:'查看项目记录'});
     }
+    const byId=new Map(note.studio?.turns.map(t=>[t.id,t]));
+    const symbols={flights:'plane',transport:'train',stay:'bed',food:'fork-knife',saved:'bookmark',explore:'map-pin',
+      ideas:'bulb',sources:'attachment',schedule:'calendar',map:'map',bookings:'shopping-bag'} as const;
     for(const {turn,...row} of tripUpdates(note)){
       turns.set(row.id,turn);
-      rows.push({...row,where:'回到这次对话'});
+      const t=byId.get(turn);
+      const category=turnFocus(t)?.scope??t?.bookingFor?.category??t?.updateView;
+      rows.push({...row,icon:category?symbols[category]:'message'});
     }
     rows.sort((a,b)=>Date.parse(b.at)-Date.parse(a.at));
     return {rows,receipts,turns};
