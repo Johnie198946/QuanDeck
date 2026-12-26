@@ -7,6 +7,7 @@ const {chromium}=await import(process.env.QUANDECK_PLAYWRIGHT_MODULE||'playwrigh
 const browser=await chromium.launch({channel:'chrome',headless:true});
 const page=await browser.newPage({locale:'zh-CN',viewport:{width:1440,height:875},reducedMotion:'reduce'});
 page.setDefaultTimeout(12000);
+page.setDefaultNavigationTimeout(45000);
 const url=process.env.QUANDECK_UI_URL||'http://127.0.0.1:4173';
 const out=process.env.QUANDECK_UI_OUTPUT||'output/impact/ui';
 await mkdir(out,{recursive:true});
@@ -39,14 +40,49 @@ const shot=name=>page.screenshot({path:out+'/'+name+'.png',animations:'disabled'
 const details=page.locator('.qd-impact-findings');
 const editor=page.getByRole('textbox',{name:'笔记正文'});
 const block=page.locator('.bodyContent .plain .editable').first();
+async function expectEntry(state){
+  if(state==='hidden'){
+    await check.waitFor({state:'detached'});
+    return;
+  }
+  await page.waitForFunction(expected=>{
+    const el=document.querySelector('.qd-impact-trigger');
+    if(!el||el.disabled||el.getAttribute('aria-busy')==='true')return false;
+    if(expected==='full')return el.textContent.trim()==='检查影响';
+    return !el.textContent.trim()&&!!el.querySelector('svg')?.getBoundingClientRect().width&&
+      el.title.includes('查看上次检查结果')===(expected==='reviewed');
+  },state);
+  assert.equal(await check.isVisible(),true);
+}
+async function idleHidden(expectedCalls=0){
+  // Cover both the saved-version check and a pause longer than the rich editor debounce.
+  await page.waitForTimeout(500);
+  assert.equal(await check.count(),0);
+  assert.equal((await calls()).length,expectedCalls);
+}
+async function replaceText(from,to){
+  await editor.evaluate((el,from)=>{
+    el.focus();
+    const w=document.createTreeWalker(el,NodeFilter.SHOW_TEXT);
+    while(w.nextNode()){
+      const node=w.currentNode,at=node.nodeValue.indexOf(from);
+      if(at<0)continue;
+      const range=new Range();range.setStart(node,at);range.setEnd(node,at+from.length);
+      getSelection().removeAllRanges();getSelection().addRange(range);return;
+    }
+    throw Error('Missing text '+from);
+  },from);
+  await page.keyboard.insertText(to);
+}
 async function open(){
   await page.reload();
-  await input.waitFor();
+  await input.waitFor({timeout:45000});
   await page.evaluate(key=>{
-    window.requests=[];
+    window.requests=[];window.writes=0;
     window.quandeckDesktop={
       readKnowledge:async()=>localStorage.getItem(key),
       compareKnowledge:async(before,after)=>{
+        window.writes++;
         if(window.failSave)throw Error('测试保存失败');
         if(localStorage.getItem(key)!==before)return false;
         localStorage.setItem(key,after);return true;
@@ -65,7 +101,7 @@ async function open(){
   },key);
   await button('帮你记').click();
   await button(title).first().click();
-  await check.waitFor();
+  await page.locator('.qds-header,.qdw-root .top').first().waitFor();
 }
 async function seed(kind,variant){
   await page.evaluate(async({title,body,key,kind,variant,shape})=>{
@@ -73,7 +109,9 @@ async function seed(kind,variant){
     const {blankNote}=await import('/src/components/knowledge/noteDraft.ts');
     const {newStudio}=await import('/src/data/studioStore.ts');
     let note={...blankNote(),title,body:variant==='format'?title:body};
+    if(variant==='long')note.body+='\n\n'+Array.from({length:480},(_,i)=>'第'+(i+1)+'段 '+'可读的计划和具体安排。'.repeat(7)).join('\n\n');
     if(kind==='work')note.studio={...newStudio(note.body,false),work:{refs:[]}};
+    if(kind==='work'&&!variant)note.taskPreparation={goal:'未发任务目标',idea:'',method:'',data:'独立的派工材料',excerpts:[]};
     if(variant==='format')note=updateNote(note,{title,body:'\n'+title+'  ',editVisit:'format'},new Date().toISOString());
     if(variant==='edited')note=updateNote(note,{title,body:body.replace('8','9'),editVisit:'change'},new Date().toISOString());
     if(variant==='reference'){
@@ -107,10 +145,9 @@ async function noDialog(){
   assert.equal(await button('让 Agent 复核').count(),0);
 }
 try{
-  await page.goto(url);await input.waitFor();
+  await page.goto(url);await input.waitFor({timeout:45000});
   await seed('work','format');
-  await check.click();
-  await page.getByText('没有需要检查的内容变化。',{exact:true}).first().waitFor();
+  await idleHidden();
   await noDialog();assert.equal((await calls()).length,0);
   assert.equal((await read()).studio.turns.length,0);
   await shot('no-difference');
@@ -118,9 +155,16 @@ try{
 
   await seed('work');
   const draft=page.locator('#work-prompt');
+  await idleHidden();
+  const tools=page.locator('.qdw-root .top').getByRole('button').filter({hasText:'整理成'});
+  const before=await tools.boundingBox();
   await draft.fill('暂存的另一条问题');
   await page.evaluate(()=>{window.defer=true});
   await block.fill('宣传预算 9 万元');
+  await expectEntry('full');
+  assert.equal((await calls()).length,0);
+  assert.equal((await tools.boundingBox()).x,before.x);
+  await shot('work-full');
   await check.evaluate(node=>{node.click();node.click()});
   await page.waitForFunction(()=>window.requests.length===1);
   await noDialog();await details.waitFor();
@@ -134,11 +178,14 @@ try{
   assert.equal((await calls()).length,1);
   assert.equal(sent.length,1);
   assert.match(sent[0],/宣传预算 8 万元 → 宣传预算 9 万元/);
-  assert.doesNotMatch(sent[0],/暂存/);
+  assert.doesNotMatch(sent[0],/暂存|未发任务目标|独立的派工材料/);
+  assert.equal((await read()).taskPreparation.data,'独立的派工材料');
   assert.equal((await read()).body,body.replace('8','9'));
   assert.equal((await read()).studio.work.pending,undefined);
   assert.equal(await page.locator('.answer .artifact').count(),0);
   assert.equal(await draft.inputValue(),'暂存的另一条问题');
+  await expectEntry('reviewed');
+  assert.equal((await tools.boundingBox()).x,before.x);
   await shot('work-answered');
   await check.focus();await check.press('Enter');
   await page.waitForFunction(()=>document.activeElement?.classList.contains('answer'));
@@ -146,7 +193,7 @@ try{
   if(!await details.evaluate(el=>el.open))await details.locator('summary').click();
   await details.getByRole('button',{name:/执行摘要/}).click();
   await shot('work-located');
-  await open();await check.click();await settled();
+  await open();await expectEntry('reviewed');await check.click();await settled();
   assert.equal((await calls()).length,0);
   assert.equal((await read()).studio.turns.length,1);
   console.log('PASS autosave, double click, one read-only reply, draft, keyboard, jump and reopen');
@@ -172,6 +219,7 @@ try{
   console.log('PASS consecutive paragraphs, previous writing preview and reopened result');
 
   await seed('work','reference');
+  await expectEntry('full');
   await check.click();await settled(referenceAnswer);
   assert.equal((await calls()).length,1);
   assert.match((await calls())[0].context,/原口径 8 万元/);
@@ -186,28 +234,24 @@ try{
   assert.equal((await read()).body,body);
   await open();
   assert.match((await read()).studio.work.refs[0].text,/新口径 9 万元/);
-  await check.click();
-  await page.getByText('还没有可对比的旧稿。修改正文后再检查。',{exact:true}).first().waitFor();
-  assert.equal((await calls()).length,0);
+  await idleHidden();
   console.log('PASS changed selection, explicit refresh, no other project tasks or unselected new text in prompt');
 
   await seed('personal');
   await editor.waitFor();
-  await check.click();
-  await page.getByText('还没有可对比的旧稿。修改正文后再检查。',{exact:true}).first().waitFor();
+  await idleHidden();
+  const writes=await page.evaluate(()=>window.writes);
+  await replaceText('宣传','广告');await expectEntry('quiet');
+  assert.match(await check.getAttribute('title'),/检查影响/);
+  await shot('personal-quiet');
+  await replaceText('广告','宣传');await expectEntry('hidden');
+  await replaceText('8','9');await expectEntry('full');
+  assert.equal((await read()).body,body);
+  assert.equal(await page.evaluate(()=>window.writes),writes);
   assert.equal((await calls()).length,0);
-  await editor.evaluate(el=>{
-    el.focus();
-    const w=document.createTreeWalker(el,NodeFilter.SHOW_TEXT);
-    while(w.nextNode()){
-      const node=w.currentNode,at=node.nodeValue.indexOf('8');
-      if(at<0)continue;
-      const range=new Range();range.setStart(node,at);range.setEnd(node,at+1);
-      getSelection().removeAllRanges();getSelection().addRange(range);return;
-    }
-    throw Error('No budget');
-  });
-  await page.keyboard.insertText('9');await check.click();await settled();
+  assert.equal(await editor.evaluate(el=>el.contains(document.activeElement)),true);
+  await shot('personal-full');
+  await check.click();await settled();
   await noDialog();assert.equal((await calls()).length,1);
   assert.equal((await read()).studio.work,undefined);
   assert.match((await read()).body,/宣传预算 9 万元/);
@@ -219,8 +263,42 @@ try{
   assert.match(await page.evaluate(()=>getSelection().anchorNode.textContent),/物料/);
   console.log('PASS old personal note, no prior version, live edit and line focus');
 
+  await page.setViewportSize({width:680,height:730});
+  await seed('personal','long');await editor.waitFor();await idleHidden();
+  const initial=await read();
+  assert.ok(initial.body.length>40000);
+  const baseline=await page.evaluate(async key=>{
+    const {noteDraftSession}=await import('/src/components/knowledge/noteDraft.ts');
+    const session=noteDraftSession(JSON.parse(localStorage.getItem(key)).notes[0],true);
+    window.subscriptions=()=>session.listeners.size;
+    return window.writes;
+  },key);
+  assert.ok(await page.evaluate(()=>window.subscriptions()>0));
+  await replaceText('8','9');
+  await replaceText('9','8');
+  await idleHidden();
+  await replaceText('8','9');await expectEntry('full');
+  assert.ok(await page.locator('.qds-header').evaluate(el=>el.scrollWidth<=el.clientWidth));
+  await replaceText('9','8');await expectEntry('hidden');
+  await replaceText('宣传','广告');await expectEntry('quiet');
+  assert.equal(await page.evaluate(()=>window.writes),baseline);
+  assert.equal((await calls()).length,0);
+  assert.equal((await read()).revision,initial.revision);
+  assert.ok(await page.locator('.qds-header').evaluate(el=>el.scrollWidth<=el.clientWidth));
+  await check.focus();await check.press('Enter');await settled();
+  assert.equal((await calls()).length,1);
+  assert.match((await calls())[0].context,/宣传预算 8 万元 → 广告预算 8 万元/);
+  assert.ok((await calls())[0].context.length<=12000);
+  await expectEntry('reviewed');
+  await page.locator('.qds-header').getByRole('button',{name:'帮你记',exact:true}).click();
+  await button(title).first().waitFor();
+  await idleHidden(1);
+  assert.equal(await page.evaluate(()=>window.subscriptions()),0);
+  console.log('PASS long unsaved draft, rapid undo, keyboard activation, no early saves or requests, leaving the editor');
+
   await page.setViewportSize({width:720,height:730});
   await seed('work','edited');await page.evaluate(()=>{window.offline=true});
+  await expectEntry('full');
   await check.click();await page.getByText('Agent 暂不可用',{exact:true}).first().waitFor();
   await details.getByText(/物料按 8 万元/).waitFor();
   await shot('offline-compact');
@@ -229,16 +307,17 @@ try{
   assert.equal((await calls()).length,2);
   assert.equal((await calls())[1].context,(await calls())[0].context);
   assert.equal(await page.locator('.answer .artifact').count(),0);
+  await expectEntry('reviewed');
   await shot('compact-answered');
   console.log('PASS compact, offline local evidence and scoped retry');
 
   await page.setViewportSize({width:1360,height:820});
-  await seed('work');
+  await seed('work','edited');await expectEntry('full');
   await page.evaluate(()=>{window.failSave=true});
-  await block.fill('宣传预算 9 万元');await check.click();
+  await block.fill('宣传预算 10 万元');await check.click();
   await page.getByText(/测试保存失败/).first().waitFor();
   assert.equal((await calls()).length,0);
-  assert.equal((await read()).body,body);
+  assert.equal((await read()).body,body.replace('8','9'));
   await page.evaluate(()=>{window.failSave=false;window.defer=true});
   await check.click();await page.waitForFunction(()=>window.requests.length===1);
   await block.fill('宣传预算 12 万元');

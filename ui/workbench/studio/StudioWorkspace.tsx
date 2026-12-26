@@ -299,7 +299,7 @@ function StudioContent({note,library,back,formatting,openNote,tripSources,tripRe
         {!travel&&<button type="button" disabled={!!job} className="qds-text qnc-arrange" title="拆分多项任务，安排分工和时间" onClick={()=>manage(initial||note.title||studio.seed)}>
           <Icon name="check-square" size={14}/>安排工作</button>}
         {!travel&&<PrepareTask arrange={setArrangement} disabled={!!job} flush={format?formatting.flush:async()=>note}/>}
-        {!travel&&<DocumentImpact check={side.check}/>}
+        {!travel&&<DocumentImpact check={side.check} editing={side.editing}/>}
         <span className="qds-state"><Icon name="check" size={13}/>{job?'已保存提问':'已存本机'}</span>
         {travel&&<TripInbox anchors={tripReceipts} open={formatting.openReceipt}/>}
         <button type="button" className="qds-icon" title="成稿记录" aria-label="成稿记录" onClick={()=>history(true)}><Mark name="history" size={17}/></button>

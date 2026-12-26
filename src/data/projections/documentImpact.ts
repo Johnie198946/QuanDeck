@@ -32,7 +32,9 @@ export function changedRefs(note:KnowledgeNote,dir?:WorkDirectory){
   if(!dir)return [];
   const refs=note.studio?.work?.refs??[];
   if(!refs.length)return [];
-  const current=new Map(dir.projects.flatMap(p=>p.materials.map(r=>[r.key,r] as const)));
+  const selected=new Set(refs.map(r=>r.key));
+  const current=new Map<string,WorkReference>();
+  for(const p of dir.projects)for(const r of p.materials)if(selected.has(r.key))current.set(r.key,r);
   // The default directory only presents the latest item. A newer update
   // doesn't invalidate an explicitly cited older piece of evidence.
   const missing=new Set(refs.filter(r=>!current.has(r.key)).map(r=>r.key));
@@ -50,9 +52,10 @@ export function currentRefs(selected:WorkReference[],changes:ReturnType<typeof c
   return selected.map(r=>changes.find(v=>v.ref.key===r.key)?.latest??r);
 }
 
-export function documentImpact(note:KnowledgeNote,dir?:WorkDirectory,opened?:number){
-  const range=reviewRange(note,opened);
-  const {rows,changes,compared}=documentRevisions(note,range.from);
+type Draft=Pick<KnowledgeNote,'title'|'body'>;
+function collectImpact(note:KnowledgeNote,dir?:WorkDirectory,opened?:number,preview?:{draft?:Draft}){
+  const range=reviewRange(note,opened,!!preview?.draft);
+  const {rows,changes,compared}=documentRevisions(note,range.from,preview?.draft);
   const refs=changedRefs(note,dir);
   const obsolete=new Set(reduced(changes));
   for(const {ref,latest} of refs){
@@ -71,13 +74,16 @@ export function documentImpact(note:KnowledgeNote,dir?:WorkDirectory,opened?:num
       if(u.task&&u.version!==undefined)delivered.set(u.task,Math.max(delivered.get(u.task)??0,u.version+(u.state?1:0)));
     }
   }
-  const tasks=dir?.tasks??[];
-  const linked=new Set(info&&changes.length?arrangedTasks(info,note.id,tasks).map(t=>t.key):[]);
+  // A preview needs just one signal. Context-only tasks matter on click.
+  const needTasks=!preview||(!related.length&&!refs.length&&(obsolete.size||delivered.size));
+  const tasks=info?.owner&&dir&&needTasks?dir.tasks:[];
+  const linked=new Set(info&&changes.length&&(!preview||obsolete.size)?arrangedTasks(info,note.id,tasks).map(t=>t.key):[]);
   const contextTasks:string[]=[];
   const updatedTasks=tasks.flatMap(t=>{
     if(!inScope(t,info?.owner))return [];
     const version=delivered.get(t.key);
     const changed=version!==undefined&&t.version!==undefined&&t.version>version;
+    if(preview&&!changed&&!obsolete.size)return [];
     const connected=!!changes.length&&(version!==undefined||linked.has(t.key));
     // A matching figure alone must not pull a private or sibling task into the prompt.
     if(!changed&&!connected&&(!obsolete.size||t.personal||scopeKey(t.owner)!==scopeKey(info?.owner)))return [];
@@ -93,13 +99,42 @@ export function documentImpact(note:KnowledgeNote,dir?:WorkDirectory,opened?:num
   });
   const edits=changes.map(c=>({section:c.section,...describeChange(c.before,c.after)}))
     .filter(c=>c.before!==c.after);
+  return {edits,refs,related,updatedTasks,contextTasks,rows,compared,range};
+}
+
+export function documentImpact(note:KnowledgeNote,dir?:WorkDirectory,opened?:number){
+  const report=collectImpact(note,dir,opened);
+  const {edits,refs,updatedTasks,contextTasks}=report;
+  const info=note.studio?.work;
   const actionable=!!(edits.length||refs.length||updatedTasks.length);
   // The saved turn needs only a fingerprint. Do not copy source material
   // into history or project memory just to deduplicate a click.
   const stamp=actionable?hashText(JSON.stringify([note.id,note.revision,scopeKey(info?.owner),info?.refs,refs,updatedTasks,contextTasks,edits])):'';
-  return {edits,refs,related,updatedTasks,contextTasks,rows,compared,stamp,range};
+  return {...report,stamp};
 }
 export type Impact=ReturnType<typeof documentImpact>;
+
+export function completedImpact(note:KnowledgeNote,stamp:string){
+  return note.studio?.turns?.filter(t=>t.impact?.stamp===stamp&&t.result&&!t.error&&!t.stopped).at(-1);
+}
+
+// Preview only the open note. Never manufacture a revision, fingerprint a
+// draft, or assemble an Agent request while the writer is typing.
+export type ImpactEntry='hidden'|'quiet'|'full'|'reviewed';
+export function impactEntry(note:KnowledgeNote,dir?:WorkDirectory,opened?:number,draft?:Draft,current?:Impact):ImpactEntry{
+  if(note.studio?.kind==='travel')return 'hidden';
+  if(draft&&draft.body===note.body&&draft.title===note.title)draft=undefined;
+  const work=note.studio?.work;
+  if(!draft&&!note.changes?.length&&!note.history.length&&!note.studio?.generated&&
+    !work?.refs.length&&!work?.deliveries)return 'hidden';
+  let saved=draft?undefined:current;
+  if(!draft&&!saved&&note.studio?.turns?.some(t=>t.impact?.revision===note.revision))
+    saved=documentImpact(note,dir,opened);
+  if(saved?.stamp&&completedImpact(note,saved.stamp))return 'reviewed';
+  const report=saved??collectImpact(note,dir,opened,{draft});
+  if(report.refs.length||report.updatedTasks.length||report.related.length)return 'full';
+  return report.edits.length?'quiet':'hidden';
+}
 
 export const impactQuestion='这次修改后，还有哪些地方需要同步？';
 export function impactContext(note:KnowledgeNote,impact:Impact){

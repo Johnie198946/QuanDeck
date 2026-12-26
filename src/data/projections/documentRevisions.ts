@@ -8,15 +8,16 @@ type Version=Pick<KnowledgeNote,'title'|'body'>;
 
 // The editor's undo groups can split a single review across several paragraphs.
 // Save only positions in the existing append-only change log, never another draft.
-export function reviewRange(note:KnowledgeNote,opened?:number){
+export function reviewRange(note:KnowledgeNote,opened?:number,pending=false){
   const edits=note.changes??[];
   const through=edits.length;
   const checks=note.studio?.turns?.filter(t=>t.impact)??[];
   const latest=checks.at(-1)?.impact;
-  if(latest&&latest.revision===note.revision&&latest.through===through)return {from:latest.from,through};
+  if(!pending&&latest&&latest.revision===note.revision&&latest.through===through)return {from:latest.from,through};
   const done=checks.filter(t=>t.result&&!t.error&&!t.stopped).at(-1)?.impact;
-  const start=done?.through??opened;
-  if(start!==undefined&&Number.isSafeInteger(start)&&start>=0&&start<through)return {from:start,through};
+  // An unsaved edit starts at the saved text if there is no earlier baseline.
+  const start=done?.through??opened??(pending?through:undefined);
+  if(start!==undefined&&Number.isSafeInteger(start)&&start>=0&&(start<through||pending&&start===through))return {from:start,through};
   const last=edits.at(-1);
   let from=through;
   while(last&&from>0){
@@ -63,7 +64,7 @@ export function reviewText(raw:string){
 
 // Keep editor line numbers even when a card occupies several readable rows.
 // The serialized card, attachment IDs, code and link targets are not evidence.
-function lines(body:string){
+function lines(body:string,texts:Map<string,string>){
   const rows:DocumentLine[]=[];
   let section='正文',line=1;
   for(const span of documentSpans(body)){
@@ -71,7 +72,8 @@ function lines(body:string){
     if(!span.code){
       const parts=(span.card?readableDocument(raw):raw).split('\n');
       for(const [i,part] of parts.entries()){
-        const text=reviewText(part);
+        let text=texts.get(part);
+        if(text===undefined){text=reviewText(part);texts.set(part,text)}
         if(!text||/^\|?[\s|:-]+\|?$/.test(text))continue;
         if(/^\s*#{1,6}\s+/.test(part))section=text.slice(0,55);
         rows.push({section,line:span.card?line:line+i,text});
@@ -95,14 +97,18 @@ export function describeChange(before:string,after:string){
   return {before:excerptAt(before,at),after:excerptAt(after,at)};
 }
 
-export function documentRevisions(note:KnowledgeNote,from:number){
-  const rows=lines(note.body);
-  const old=previous(note,from);
+export function documentRevisions(note:KnowledgeNote,from:number,draft?:Version){
+  const shown=draft??note;
+  // The same raw line in both revisions needs normalizing only once. Keep
+  // this cache local so it never retains a note after the comparison.
+  const texts=new Map<string,string>();
+  const rows=lines(shown.body,texts);
+  const old=draft&&from===(note.changes?.length??0)?note:previous(note,from);
   const changes:{section:string;before:string;after:string}[]=[];
   if(!old)return {rows,changes,compared:false};
-  const prior=lines(old.body);
+  const prior=old.body===shown.body?rows:lines(old.body,texts);
   if(!prior.length&&!old.title?.trim())return {rows,changes,compared:false};
-  const title=reviewText(note.title),was=reviewText(old.title||'');
+  const title=reviewText(shown.title),was=reviewText(old.title||'');
   if(was&&was!==title&&was!=='未命名')changes.push({section:'标题',before:was,after:title});
   const left=prior.map(r=>r.text),right=rows.map(r=>r.text);
   if(!prior.length||left.join(' ')===right.join(' ')||left.length!==right.length&&left.join('')===right.join(''))return {rows,changes,compared:!!prior.length};

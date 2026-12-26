@@ -364,6 +364,7 @@ export function WorkWorkspace({note,notes,openNote,back,formatting,progressId,op
     <button className="breadcrumb" aria-label={'所属项目'+(owner?' · '+owner.title:'')} title={owner?[owner.group,owner.title].filter(Boolean).join(' / '):'选择所属项目'} onClick={()=>open('project')}><I n="folder"/><span>{owner?.title||'关联项目'}</span><I n="chevron-down" size={13}/></button>
     <button type="button" className="qnc-schedules" aria-haspopup="dialog" onClick={()=>open('schedules')}><I n="calendar" size={15}/>任务与日程</button>
     <PrepareTask arrange={arrange} flush={format?formatting.flush:w.flush} disabled={locked||!!job}/>
+    <DocumentImpact check={side.check} editing={side.editing}/>
     <span className="grow"/>
     <WorkTracking note={note} rows={related} updates={updates} disabled={!!job||locked||!!pending||!!info.pending}
       locked={locked} show={tracking} view={track}
@@ -374,7 +375,6 @@ export function WorkWorkspace({note,notes,openNote,back,formatting,progressId,op
     {waiting&&<button className="received" onClick={showNew}><I n="message" size={14}/>查看新回复</button>}
     {!!retries.length&&<button className="received" onClick={()=>open('tasks')}>核对同步 · {retries.length}</button>}
     <button className="slim" aria-haspopup="dialog" disabled={!!job||locked} onClick={organize}><I n="ask-ai" size={15}/>整理成<I n="chevron-down" size={13}/></button>
-    <DocumentImpact check={side.check}/>
     <small className="saved"><I n={w.fault?'alert':w.status==='保存中'?'clock':'check'} size={14}/>{w.status}</small>
     {!plan&&<button type="button" aria-label="成稿预览与导出" title="预览成稿，导出 HTML 或 Markdown" className="slim previewPublication" disabled={locked}
      onClick={()=>{void (async()=>previewFile((format&&await formatting.flush())||await w.flush()))().catch(alert)}}><I n="box" size={15}/><span>成稿预览</span></button>}
