@@ -165,16 +165,22 @@ function StudioContent({note,library,back,backLabel,formatting,openNote,tripSour
   const main=useRef<HTMLDivElement>(null),nav=useRef<HTMLElement>(null);
   const pending=useRef(job?.id);
   const folded=collapsed||focus;
+  const compactTrip=travel&&compact,chatting=compactTrip&&!folded;
+  const chatSwitch=useRef<HTMLButtonElement>(null);
   const desk=useSurfaceChange<HTMLDivElement>(focus?'focus':folded?'paper':'split','page');
   const notice=useCallback((s:string,error=false)=>toast(s,error?'error':undefined),[toast]);
-  const go=useCallback((next:Tab)=>{
-    if(main.current)savedPositions.current[tab]=main.current.scrollTop;
+  const savePosition=useCallback(()=>{
+    if(!main.current||main.current.closest('[hidden]'))return;
+    savedPositions.current[tab]=main.current.scrollTop;
     previousDay.current[tab]=day;
+  },[tab,day]);
+  const go=useCallback((next:Tab)=>{
+    savePosition();
     if(next!=='map'){locate(undefined);mapScope(false);setMapKeys(undefined)}else if(tab!=='map')remember(tab);
     show(next);
     hide(compact||manualCollapse.current);
-  },[tab,compact,day]);
-  const openChat=()=>{manualCollapse.current=false;expand(false);hide(false)};
+  },[tab,compact,savePosition]);
+  const openChat=()=>{if(compactTrip)savePosition();manualCollapse.current=false;expand(false);hide(false)};
   const wasTravel=useRef(travel);
   useLayoutEffect(()=>{
     // A new capture can become a trip when its first cards arrive. Leave
@@ -221,8 +227,10 @@ function StudioContent({note,library,back,backLabel,formatting,openNote,tripSour
     if(main.current&&!positioned){
       main.current.scrollTop=changedDay&&['calendar','schedule'].includes(tab)?0:savedPositions.current[tab]||0;
     }
-    nav.current?.querySelector('[aria-selected=true]')?.scrollIntoView({block:'nearest',inline:'nearest'});
   },[tab]);
+  useLayoutEffect(()=>{
+    nav.current?.querySelector('[aria-selected=true]')?.scrollIntoView({block:'nearest',inline:'nearest'});
+  },[tab,compactTrip,chatting]);
   useLayoutEffect(()=>{
     if(job){pending.current=job.id;return}
     if(!pending.current)return;
@@ -261,7 +269,17 @@ function StudioContent({note,library,back,backLabel,formatting,openNote,tripSour
   const items=travel?[...travelTabs,...(completed||studio.generated||studio.fromExisting||tab==='body'?['body' as const]:[]),
     ...secondary.includes(tab)?[tab]:[]]:plain;
   const reversible=!!latest?.previous&&canSync(note)&&(latest.mode!=='plan'||latest.planRevision===plan?.revision);
-  const toggleChat=()=>{if(folded)openChat();else{if(!compact)manualCollapse.current=true;hide(true)}};
+  const toggleChat=()=>{
+    if(folded){openChat();return}
+    if(!compact)manualCollapse.current=true;
+    hide(true);
+    chatSwitch.current?.focus({preventScroll:true});
+  };
+  const activate=(t:Tab)=>{
+    if(chatting&&t===tab){hide(true);return}
+    if(t==='map'){locate(undefined);mapScope(scheduled&&['schedule','body','calendar','traffic','guide'].includes(tab))}
+    go(t);
+  };
   const undo=reversible?()=>void undoDraft(note).then(()=>{go('body');notice('已撤销成稿，回复仍在对话中')},e=>notice(message(e),true)):undefined;
   const adjust=(value:number)=>resize(Math.min(60,Math.max(25,value)));
   const enter=(p:StudioPlace,photo?:string)=>view({p,photo});
@@ -279,6 +297,29 @@ function StudioContent({note,library,back,backLabel,formatting,openNote,tripSour
     brief:()=>configure(true),canFinish,finish,preview:viewDraft,budget:()=>estimate(true),addMaterial:()=>adding(true),mapDay:(i:number)=>{selectDay(i);mapScope(true);go('map')},open:enter,locate:(p:StudioPlace)=>{locate(p);go('map')},
     previewDay:(id:string,index:number)=>previewDay({id,index}),
     arrange:(item:TripItem,day?:number,slot?:string,prefill?:import('../../../src/data/tripOperations').TimeDraft)=>arrange({item,day,slot,prefill}),dates:()=>arrange({}),notify:notice};
+  const toolbar=<div className="qds-toolbar">
+      {compactTrip&&!focus&&<button className="qds-text qds-trip-chat" type="button" ref={chatSwitch} aria-label="对话"
+        aria-pressed={chatting} title={chatting?'返回上一个旅行视图':'打开对话'} onClick={toggleChat}>
+        <Icon name="message" size={15}/><span>对话</span></button>}
+      {folded&&!compact&&<button className={travel?'qds-icon':'qds-action'} type="button" aria-label={travel?'展开一起梳理':'展开批注与对话'}
+        onClick={toggleChat}><Icon name="message" size={16}/>{!travel&&'批注与对话'}</button>}
+      <nav className="qds-tabs" aria-label="笔记视图" role="tablist" ref={nav} onKeyDown={e=>{
+        if(!['ArrowLeft','ArrowRight','Home','End'].includes(e.key))return;
+        const i=e.key==='Home'?0:e.key==='End'?items.length-1:(items.indexOf(tab)+(e.key==='ArrowLeft'?-1:1)+items.length)%items.length;
+        e.preventDefault();activate(items[i]);nav.current?.querySelectorAll('button')[i]?.focus();
+      }}>
+        {items.map(t=><button type="button" key={t} role="tab" aria-selected={!chatting&&tab===t}
+          id={'qds-tab-'+t} aria-controls="qds-article" tabIndex={t===tab?0:-1}
+          onClick={()=>activate(t)}>{t==='body'||t==='guide'||t==='saved'||t==='inspire'?<Mark name={t==='inspire'?'guide':t} size={14}/>:<Icon name={glyph[t]} size={14}/>}{travel&&t==='sources'?'素材':tabs[t]}{t==='saved'&&studio.favorites.length>0&&' '+studio.favorites.length}</button>)}
+      </nav>
+      {!chatting&&(tab==='body'||tab==='guide')&&<DocumentContents key={note.id+'-'+tab} reader={main} plan={plan}
+        visitDay={i=>{if(tab==='guide'&&plan?.days[i])foldDay('guide/'+plan.days[i].id,false);selectDay(i)}}/>}
+      {travel?<Choices name="其他旅行视图" trigger={<Mark name="more" size={18}/>} button="qds-icon" options={[
+        ...secondary.map(t=>({icon:glyph[t],name:tabs[t],run:()=>go(t)})),
+        {icon:'calendar',name:'旅行条件',run:()=>configure(true)},{icon:'grid',name:'费用',run:()=>estimate(true)},
+        ...(canFinish?[{icon:'document' as const,name:completed?'查看文档':'生成文档',run:finish}]:[])
+      ]}/>:<ComposeAs/>}
+    </div>;
   return <ReceiptNote.Provider value={note}><StudioContext.Provider value={tools}><NoteSidebar.Provider value={side}>
     {output&&<Organize kind={output.kind||'study'} note={note} text={output.text} close={()=>chooseOutput(undefined)} openNote={openNote} sent={output.sent}
       flush={format?async()=>(await formatting.flush())||note:undefined}/>}
@@ -286,7 +327,7 @@ function StudioContent({note,library,back,backLabel,formatting,openNote,tripSour
       onKeyDown={e=>{
         if(e.key==='Escape'&&!document.querySelector('dialog[open],.qd-popover')){
           if(focus)expand(false);
-          else if(compact&&!folded)hide(true);
+          else if(compact&&!folded)toggleChat();
         }
       }}>
       <header className="qds-header">
@@ -314,9 +355,10 @@ function StudioContent({note,library,back,backLabel,formatting,openNote,tripSour
           {icon:'message',name:travel?folded?'一起梳理':'收起对话':folded?'展开批注与对话':'收起侧栏',run:toggleChat}
         ]}/>
       </header>
-      {compact&&!focus&&<div className="qds-mobile" role="group" aria-label="切换工作区">
-        <button type="button" aria-pressed={!folded} onClick={openChat}><Icon name="message" size={14}/>{travel?'对话':'批注与对话'}</button>
-        <button type="button" aria-pressed={folded} onClick={()=>hide(true)}><Mark name="body" size={14}/>{travel&&tab==='sources'?'素材':tabs[tab]}</button>
+      {compactTrip&&<div className="qds-trip-nav">{toolbar}</div>}
+      {compact&&!travel&&!focus&&<div className="qds-mobile" role="group" aria-label="切换工作区">
+        <button type="button" aria-pressed={!folded} onClick={openChat}><Icon name="message" size={14}/>批注与对话</button>
+        <button type="button" aria-pressed={folded} onClick={()=>hide(true)}><Mark name="body" size={14}/>{tabs[tab]}</button>
       </div>}
       <div ref={desk} className="qds-desk" style={{'--qds-part':width+'%'} as React.CSSProperties}>
         <StudioChat manage={manage} notes={notes} hidden={folded} job={job} close={toggleChat} quote={quote} clear={()=>setQuote('')}/>
@@ -332,26 +374,7 @@ function StudioContent({note,library,back,backLabel,formatting,openNote,tripSour
             adjust((e.clientX-area.left)*100/area.width);
           }}/>}
         <div className="qds-paper" hidden={compact&&!folded}>
-          <div className="qds-toolbar">
-            {folded&&!compact&&<button className={travel?'qds-icon':'qds-action'} type="button" aria-label={travel?'展开一起梳理':'展开批注与对话'}
-              onClick={toggleChat}><Icon name="message" size={16}/>{!travel&&'批注与对话'}</button>}
-            <nav className="qds-tabs" aria-label="笔记视图" role="tablist" ref={nav} onKeyDown={e=>{
-              if(!['ArrowLeft','ArrowRight','Home','End'].includes(e.key))return;
-              const i=e.key==='Home'?0:e.key==='End'?items.length-1:(items.indexOf(tab)+(e.key==='ArrowLeft'?-1:1)+items.length)%items.length;
-              e.preventDefault();go(items[i]);nav.current?.querySelectorAll('button')[i]?.focus();
-            }}>
-              {items.map(t=><button type="button" key={t} role="tab" aria-selected={tab===t}
-                id={'qds-tab-'+t} aria-controls="qds-article" tabIndex={t===tab?0:-1}
-                onClick={()=>{if(t==='map'){locate(undefined);mapScope(scheduled&&['schedule','body','calendar','traffic','guide'].includes(tab))}go(t)}}>{t==='body'||t==='guide'||t==='saved'||t==='inspire'?<Mark name={t==='inspire'?'guide':t} size={14}/>:<Icon name={glyph[t]} size={14}/>}{travel&&t==='sources'?'素材':tabs[t]}{t==='saved'&&studio.favorites.length>0&&' '+studio.favorites.length}</button>)}
-            </nav>
-            {(tab==='body'||tab==='guide')&&<DocumentContents key={note.id+'-'+tab} reader={main} plan={plan}
-              visitDay={i=>{if(tab==='guide'&&plan?.days[i])foldDay('guide/'+plan.days[i].id,false);selectDay(i)}}/>}
-            {travel?<Choices name="其他旅行视图" trigger={<Mark name="more" size={18}/>} button="qds-icon" options={[
-              ...secondary.map(t=>({icon:glyph[t],name:tabs[t],run:()=>go(t)})),
-              {icon:'calendar',name:'旅行条件',run:()=>configure(true)},{icon:'grid',name:'费用',run:()=>estimate(true)},
-              ...(canFinish?[{icon:'document' as const,name:completed?'查看文档':'生成文档',run:finish}]:[])
-            ]}/>:<ComposeAs/>}
-          </div>
+          {!compactTrip&&toolbar}
           {travel&&(tab==='schedule'||tab==='calendar'||tab==='guide'||tab==='body'&&(!completed||canUndo))&&<div className="qds-plan-actions">
             <button type="button" className="qds-text" onClick={()=>configure(true)}><Icon name="map-pin" size={14}/>{tripBrief(studio,plan).destination||'旅行条件'}</button>
             {undoFill&&<button type="button" className="qds-text" onClick={()=>void undoFilledItinerary(note).then(()=>{selectDay(0);go('ideas');notice('已撤销填入，收藏和建议仍在')},e=>notice(message(e),true))}>撤销填入</button>}

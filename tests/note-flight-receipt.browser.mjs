@@ -346,7 +346,7 @@ try {
   assert.match(await inbound.innerText(),/价格待核对/);
   assert.match(await inbound.innerText(),/已收藏.*未预订/);
   await page.getByRole('button',{name:'资料与成果',exact:true}).click();
-  await page.getByRole('button',{name:'成果笔记',exact:true}).click();
+  await page.getByRole('button',{name:'行程攻略',exact:true}).click();
   const savedReturn=page.locator('.qsg-note-flights .qfc-ticket').filter({hasText:'QA802'});
   await savedReturn.waitFor();
   assert.match(await savedReturn.innerText(),/返程/);

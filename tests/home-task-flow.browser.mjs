@@ -83,6 +83,7 @@ try{
   await taskArea.getByRole('button',{name:'展开任务管理'}).click();
   await taskArea.getByRole('button',{name:'甘特图',exact:true}).click();
   await taskArea.getByRole('button',{name:'打开项目 任务流程验收',exact:true}).click();
+  await page.getByRole('main',{name:'项目空间'}).getByRole('button',{name:'项目对话',exact:true}).click();
   const chat=page.getByRole('region',{name:'项目对话消息'});
   await chat.getByRole('textbox',{name:'项目消息'}).fill('基于我的项目说明，帮我填写对应的内容');
   await chat.getByRole('textbox',{name:'项目消息'}).press('Enter');

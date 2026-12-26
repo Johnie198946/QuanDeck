@@ -43,7 +43,7 @@ async function run(channel){
       },action);
       await page.mouse.move(points[0],points[2]);await page.mouse.down();
       await page.mouse.move(points[1],points[2],{steps:10});await page.mouse.up();
-      await button(page,'发送选段到帮你管').click();
+      await button(page,'发送选段到项目').click();
       const dialog=page.locator('dialog.qd-handoff-dialog');
       if(channel!=='selection')await dialog.getByLabel('给 AI 的消息').fill(goal);
       assert.equal(await dialog.getByLabel('交给谁').inputValue(),'@auto');
@@ -83,12 +83,9 @@ async function run(channel){
       });
       assert.equal(route,channel==='edit'?'manual':'auto');
     }else{
-      await button(nav,'帮你管').click();
-      const entry=page.locator('.qr-project-open').filter({hasText:projectName});
-      if(await entry.isVisible())await entry.click();
-      await button(page,'任务计划').click();
-      const progress=page.getByRole('region',{name:'任务进展',exact:true});
-      await button(progress,'新建任务').click();
+      await button(nav,'项目管理').click();
+      await button(page,'打开项目：'+projectName).click();
+      await button(page.getByRole('main',{name:'项目空间'}),'添加第一项任务').click();
       const create=page.getByRole('dialog',{name:'新建任务'});
       await create.getByLabel('任务名称').fill(goal);
       await take(create,'auto-create');

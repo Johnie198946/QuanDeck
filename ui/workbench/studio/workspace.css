@@ -62,6 +62,14 @@
 @container paper (max-width:545px){.qds-toolbar>.qds-menu>.qds-text{padding-inline:4px;gap:2px}.qds-work .qds-edit{min-width:33px;min-height:33px;padding:0}.qds-work .qds-pad{padding-top:24px}}
 .qds-work[data-compact] .qds-header{height:54px;padding:0 16px;gap:4px}
 .qds-work[data-compact] .qds-chat{width:100%;--talk-pad:clamp(16px,4vw,40px)}
+.qds-trip-nav{flex:none;container:paper / inline-size;position:relative;z-index:13}
+.qds-trip-nav .qds-toolbar .qds-trip-chat{flex:none;justify-content:center;min-width:36px;min-height:36px;padding-inline:10px;border-radius:11px;font-size:13px;font-weight:550}
+.qds-trip-nav .qds-toolbar .qds-trip-chat[aria-pressed=true]{background:var(--qr-ink);color:var(--qr-surface)}
+@container paper (max-width:540px){
+ .qds-trip-nav .qds-toolbar .qds-trip-chat span{display:none}
+ .qds-trip-nav .qds-tabs{flex:1}
+ .qds-work .qds-trip-nav .qds-toolbar .qds-tabs button{flex:1 0 auto;padding-inline:4px;min-width:35px}
+}
 .qds-mobile{display:flex;gap:3px;padding:4px;flex:none;min-height:41px;margin:7px auto;width:min(312px,94%);border-radius:24px;background:var(--qr-hover)}
 .qds-mobile button{display:flex;align-items:center;justify-content:center;gap:6px;flex:1;font-size:13px;color:var(--qr-note);border-radius:22px;font-weight:550}
 .qds-mobile button[aria-pressed=true]{box-shadow:0 1px 4px #0001;background:var(--qr-surface);color:var(--qr-ink)}

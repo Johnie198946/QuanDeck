@@ -28,6 +28,12 @@
   border-radius: var(--qd-segment-radius);
   box-shadow: var(--qd-segment-shadow);
 }
+/* A selection can still be moving when its row contracts. On a row that
+   fits, the old indicator must never create a scroll range of its own. */
+[data-qd-segment-drag][data-qd-segment-paint="fill"]::before {
+  max-width: 100%;
+  left: clamp(0px, var(--qd-segment-x), 100% - var(--qd-segment-w));
+}
 [data-qd-segment-paint] > [data-qd-segment-option] {
   font-weight: var(--qd-segment-weight) !important;
 }

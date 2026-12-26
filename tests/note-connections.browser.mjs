@@ -18,7 +18,7 @@ const button=(name,root=page)=>root.getByRole('button',{name,exact:typeof name==
 const dialog=name=>page.getByRole('dialog',{name,exact:true});
 const nav=page.getByRole('navigation',{name:'主导航'});
 const connections=dialog('项目与参考资料');
-const edit=dialog('准备任务'),review=dialog('发送到帮你管');
+const edit=dialog('准备任务'),review=dialog('发送到项目');
 const back=()=>button('关联笔记《'+title+'》').first().click();
 const shot=async name=>page.screenshot({path:join(out,name+'.png'),animations:'disabled'});
 const read=()=>page.evaluate(async key=>({

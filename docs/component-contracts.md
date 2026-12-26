@@ -278,7 +278,7 @@ ModalDialog 接收 `aria-label` 或 `aria-labelledby`，可通过 `aria-describe
 
 - 桌面左侧导航使用 `ReviewRail`。给图标按钮设置 `data-dock` 和可读的 `aria-label`，让路由控制 `aria-current`。指针只控制缩放和位移。用静止坐标计算距离，按图标增加的半高预留外边距，标签反向缩放。窄屏底栏、触摸操作和减少动态效果保留静态入口。
 - 展开后的工作台导航由 `WorkspaceDrawer` 管理。主栏目、工具、最近笔记、创建和底部设置统一使用 16 px 图标与 14 px 工作台字体。各行依次进入，悬停或键盘聚焦时只移动图标与文字，点击范围固定。关闭按钮旋转反馈，收起后的图标栏保留靠近放大和按下回弹。原生对话框在收起过渡结束后关闭，关闭动作只执行一次，Esc 和点空白处返回触发键。动效参考 [LeiBox 衬线侧栏](https://leibox.pantoria.cn/docs/animations/nav-serif-drawer)。
-- 单选页签使用 `segmentMotion`。首选 `role="tablist"` 及直属 `role="tab"`，其他互斥分组选用 `data-segment-control`。选中态由原视图管理。横排、单行且没有横向滚动的胶囊支持拖动，长列表保留触摸滚动。按钮跨行时缩短过渡。独立开关、日期格、多选和反馈不使用滑块。动效参考 [React Bits Rubber Segment](https://reactbits.dev/c/micro/rubber-segment)。
+- 单选页签使用 `segmentMotion`。首选 `role="tablist"` 及直属 `role="tab"`，其他互斥分组选用 `data-segment-control`。选中态由原视图管理。横排、单行且没有横向滚动的胶囊支持拖动。收窄窗口时，移动中的选中底色保持在可见范围内，不能撑出滚动条。真正超宽的标签列表保留触摸滚动。按钮跨行时缩短过渡。独立开关、日期格、多选和反馈不使用滑块。动效参考 [React Bits Rubber Segment](https://reactbits.dev/c/micro/rubber-segment)。
 - `DocumentContents` 在正文、手册和直接记录的笔记中共用 `SailingToc`。标题和日期来自所在阅读区，按实际元素定位，不以标题文字作为唯一键。无小标题的长文按段落提取短句。少于两项时隐藏。写作模式和宽文档可常驻，分栏或窄窗可点「目录」。移动到折叠行程时先展开该日。目录不会修改 Markdown、笔记版本或行程。动效参考 [LeiBox 航船滚动目录](https://leibox.pantoria.cn/docs/animations/sailing-toc)。
 - `AgendaProgressDialog` 按项目标识和子项目归组。进展中的结果与笔记正文共享 `ResultContent`。正文、表格同为 14 px，以字重、行距和分隔线区分标题、列头与说明。分组、滚动标题和收起只改变展示，所有来源与任务仍可访问。
 - `InlineAiStatus` 由真实任务阶段驱动。只有检索流程使用 `WebSearch`，来源卡接受回执中实际提供的链接，校验、去重后按顺序显示。保留原始引用和核验状态。站点标识在本机生成，避免给图标服务发送浏览记录。
@@ -322,6 +322,7 @@ ModalDialog 接收 `aria-label` 或 `aria-labelledby`，可通过 `aria-describe
 
 - `TripChoices` 在行程咨询下先展示可选时间、主要变动和预览入口。旧回复的具名方案保留原文，可展开时段、地点和交通。班次选择沿用 `rideOptions` 绑定的路段。已过期的建议只提供查看当前行程的入口。
 - `PlanEditor` 和聊天共用 `TimeChoices`。选时段只改变预填值，保存时重新检查全天冲突和锁定。原交通仍通往相邻地点时，编辑器和当天列表用 `visitDetour` 给出同一条路程提醒。
+- `StudioWorkspace` 的旅行笔记在 840 像素及以下用同一行切换对话和旅行视图。打开对话时仍可直接选择目标页，按 Esc 回到原页并将焦点还给对话按钮。切换时只保存可见页的阅读位置，回到同一张地图保留原有范围。普通笔记保留批注与对话切换。
 - `StudioWorkspace` 持有当前预览的消息和方案序号。`DayPreview` 将原安排与调整后时段并排显示，保留项可展开。窄窗收起对话时不关闭预览。取消或 Esc 返回，确认才写入并定位到当天。
 
 - 查机票时先显示航线、日期、人数、舱位和直飞要求。`FlightWebSearch` 沿用 `WebSearch` 的进度、图标堆叠和来源展开，按实际结果显示航司标志、航线和不同去程数量。同一去程配多个返程只计一次。已配对的往返报价单独计数。计划时刻标明余票待核实。

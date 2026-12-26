@@ -199,6 +199,9 @@ try{
       assert.equal(await sheet.locator('.qds-sources a').first().getAttribute('href'),'https://example.org/park1');
       await shot('source-verification');
       await sheet.getByRole('status').getByText('正在加载更多照片',{exact:true}).waitFor();
+      const albumStatus=sheet.getByRole('status').filter({hasText:/^正在加载更多照片$/});
+      assert.equal(await albumStatus.getAttribute('data-size'),'inline');
+      assert.equal(await albumStatus.locator('.qd-loading-dots[aria-hidden="true"]').count(),1);
       const [opened]=await page.evaluate(()=>window.albums);
       assert.deepEqual([opened.noteId,opened.turnId,opened.placeId],[input.noteId,input.requestId,'p1']);
       assert.deepEqual(Object.keys(opened).sort(),['noteId','placeId','requestId','turnId']);

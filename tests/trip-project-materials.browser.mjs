@@ -138,10 +138,56 @@ try{
   assert.match(await panel.locator('.qds-original-open').filter({hasText:extra}).innerText(),/项目资料 · MD/);
   await shot('direct');
   await page.setViewportSize({width:890,height:530});
+  const views=page.getByRole('tablist',{name:'笔记视图'});
+  const chatSwitch=page.locator('.qds-trip-nav').getByRole('button',{name:'对话',exact:true});
+  await chatSwitch.waitFor();
+  assert.equal(await page.locator('.qds-mobile').count(),0);
+  assert.equal(await page.locator('.qds-work').getByText('素材',{exact:true}).count(),1);
+  assert.ok(await views.evaluate(el=>el.scrollWidth<=el.clientWidth+1));
+  assert.ok(Math.abs((await views.boundingBox()).y-(await chatSwitch.boundingBox()).y)<3);
   const fileRow=panel.locator('.qds-original-open').filter({hasText:extra});
   assert(await fileRow.evaluate(hit));
   assert(await panel.evaluate(el=>el.scrollWidth<=el.clientWidth+2));
   await shot('direct-narrow');
+  await chatSwitch.click();
+  await panel.waitFor({state:'hidden'});
+  assert.equal(await chatSwitch.getAttribute('aria-pressed'),'true');
+  assert.equal(await views.getByRole('tab',{selected:true}).count(),0);
+  await tab('探索');
+  await panel.waitFor();
+  assert.equal(await panel.getAttribute('data-view'),'explore');
+  await chatSwitch.click();
+  await page.keyboard.press('Escape');
+  await panel.waitFor();
+  assert.ok(await chatSwitch.evaluate(el=>document.activeElement===el));
+  await views.getByRole('tab',{name:'探索'}).press('End');
+  await fileRow.waitFor();
+  assert.ok(await views.getByRole('tab',{name:'素材',selected:true}).evaluate(el=>document.activeElement===el));
+  for(const width of [360,540,360,390]){
+    await page.setViewportSize({width,height:636});
+    assert.ok(await views.evaluate(async el=>{
+      // A moving selection must not push an otherwise fitted tab row beyond the viewport.
+      for(let frame=0;frame<4;frame++){
+        if(el.scrollWidth>el.clientWidth+1||[...el.children].some(btn=>btn.scrollWidth>btn.clientWidth+1))return false;
+        await new Promise(requestAnimationFrame);
+      }
+      return true;
+    }), 'All primary travel views fit at '+width);
+  }
+  await chatSwitch.press('Enter');
+  await panel.waitFor({state:'hidden'});
+  await views.getByRole('tab',{name:'素材'}).press('Enter');
+  await fileRow.waitFor();
+  assert.ok(await page.locator('.qds-trip-nav').evaluate(el=>el.scrollWidth<=el.clientWidth+1));
+  await shot('compact');
+  await page.setViewportSize({width:320,height:636});
+  await page.locator('.qds-trip-nav [role=tablist]:not([data-qd-segment-drag])').waitFor();
+  assert.ok(await views.evaluate(el=>el.scrollWidth>el.clientWidth+1));
+  await views.getByRole('tab',{name:'素材'}).press('Home');
+  await views.getByRole('tab',{name:'想法',selected:true}).press('End');
+  await fileRow.waitFor();
+  assert.ok(await views.evaluate(el=>el.scrollLeft>0&&el.lastElementChild.getBoundingClientRect().right<=el.getBoundingClientRect().right+1));
+  await page.setViewportSize({width:890,height:530});
   await fileRow.press('Enter');
   await reader.getByText('餐厅位于东岸').waitFor();
   await page.keyboard.press('Escape');

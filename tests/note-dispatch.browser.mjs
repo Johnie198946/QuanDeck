@@ -201,15 +201,16 @@ async function checkIntakeAndRecall() {
     const source='展览原型观察';
     const existingDraft='独立保存的茶会草稿';
     const nav=testPage.getByRole('navigation',{name:'主导航'});
+    const projectNameField=testPage.getByRole('textbox',{name:'项目名称',exact:true});
     const openManagementDraft=async()=>{
       await nav.getByRole('button',{name:'项目管理',exact:true}).click();
-      await testPage.getByRole('button',{name:'创建项目',exact:true}).click();
-      await testPage.getByPlaceholder('项目名称',{exact:true}).waitFor();
+      await testPage.getByRole('main',{name:'项目管理'}).getByRole('button',{name:'新建项目',exact:true}).click();
+      await projectNameField.waitFor();
     };
     await openManagementDraft();
-    await testPage.getByPlaceholder('项目名称',{exact:true}).fill(existingDraft);
-    // Guided project creation persists the draft when leaving the form.
-    await testPage.getByRole('button',{name:'返回项目管理'}).click();
+    await projectNameField.fill(existingDraft);
+    await projectNameField.press('Escape');
+    await testPage.getByRole('main',{name:'项目管理'}).waitFor();
     await nav.getByRole('button',{name:'帮你记',exact:true}).click();
     await testPage.evaluate(quote=>{
       const key='quandeck.personal-knowledge.v1';
@@ -293,7 +294,7 @@ async function checkIntakeAndRecall() {
     assert.equal(tasks[0].inputs[0].noteSource.selection.quote,quote);
     assert.deepEqual(await readReceipt(),originalReceipt);
     await openManagementDraft();
-    assert.equal(await testPage.getByPlaceholder('项目名称',{exact:true}).inputValue(),existingDraft);
+    assert.equal(await projectNameField.inputValue(),existingDraft);
     console.log('PASS: irrelevant materials hidden, traceable quote explicitly adopted, cancellation preserves sources, both project forms share fields, files and isolated drafts, one project and one note task.');
   } finally {await testPage.close();}
 }
