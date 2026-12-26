@@ -128,7 +128,13 @@ try{
   assert.ok(await page.evaluate(id=>window.albums.some(a=>a.turnId===id&&!a.coverOnly),item.journey.turn));
   await button(sheet,'关闭详情').click();
   await tab('日历');await right.getByText(noteText).first().waitFor();await shot('calendar');
-  await tab('地图');await right.getByText(place,{exact:true}).first().waitFor();await shot('map');
+  await tab('地图');await right.getByText(place,{exact:true}).first().waitFor();
+  const card=right.locator('.qds-map-card');
+  await button(card,'下一站').click();
+  await card.getByText('进殿前换鞋',{exact:true}).waitFor();
+  await button(card,'下一站').click();
+  await card.getByText(noteText,{exact:true}).waitFor();await shot('map');
+  assert.equal(await card.getByText('进殿前换鞋',{exact:true}).count(),0);
   await tab('探索');await right.getByText(place,{exact:true}).first().waitFor();
   assert.equal(prompts.length,count);
   await tab('行程');await button(page,'生成文档').click();await button(page,'生成可编辑文档').click();

@@ -25,6 +25,7 @@ import {KNOWLEDGE_FILES,updateNote,type KnowledgeLibrary,type KnowledgeNote} fro
 import {projectTripNote} from './projections/projectSpaceCollection';
 import {newTripDay,type TripPlan,type TripItem} from './tripPlan';
 import {checkProposal,checkedBrief,preserveStops,type TripBrief} from './tripBrief';
+import {retainedDays,retainedOrigins} from './tripRevisions';
 import {period,tripWindow,tripBrief} from './tripBrief';
 import {checkedDraft,itineraryBrief,resumablePlan} from './itineraryDraft';
 import {adoptedPhotoPass,appendIdeaPhotos,appendPlacePhotos,canFinishInBackground,placePreview,publicCover,withOpenedAlbums} from './placePreview';
@@ -288,7 +289,9 @@ function installDraft(note:KnowledgeNote,studio:Studio,turn:StudioTurn){
   if(travel){
     turn.priorPlan=note.projectTripPlan;
     note.projectTripPlan=planFromResult(result,note.projectTripPlan,studio);
-    preserveStops(turn.priorPlan,result,note.projectTripPlan);
+    const keep=retainedDays(turn.priorPlan,turn);
+    turn.retainedOrigins=retainedOrigins(studio,keep);
+    preserveStops(turn.priorPlan,result,note.projectTripPlan,keep);
     turn.planRevision=note.projectTripPlan.revision;
     studio.activePlanId=turn.id;
     studio.dates=undefined;
@@ -421,8 +424,14 @@ export function acceptItinerary(note:KnowledgeNote,id:string){
 }
 function installItinerary(current:KnowledgeNote,s:Studio,t:StudioTurn,proposal:StudioResult,fill=false){
     const prior=current.projectTripPlan;
+    const refresh=!fill&&linkedGuide(current);
+    const keep=fill?new Set<number>():retainedDays(prior,t);
+    if(!fill){
+      t.retainedOrigins=retainedOrigins(s,keep);
+      if(prior?.days.some(d=>d.items.length))t.fillItinerary=false;
+    }
     const next=planFromResult(proposal,prior,s,t.filledDays);
-    preserveStops(prior,proposal,next);
+    preserveStops(prior,proposal,next,keep);
     if(!t.filledDays){
       t.previous={title:current.title,body:current.body,manual:!canSync(current),appendixSize:s.generated?.appendixSize};
       t.priorPlan=prior;
@@ -443,9 +452,15 @@ function installItinerary(current:KnowledgeNote,s:Studio,t:StudioTurn,proposal:S
     t.planRevision=next.revision;
     t.applied=true;
     delete s.lastAdjustment;
-    s.activePlanId=t.id;s.planning=true;s.dates=undefined;
+    s.activePlanId=t.id;s.planning=!refresh;s.dates=undefined;
     for(const other of s.turns)if(other.mode==='plan'&&!other.applied&&other.at<=t.at)other.dismissed=true;
     current.projectTripPlan=next;
+    // Replacing a linked plan also replaces its generated projection in the
+    // same versioned write. A draft or an independently edited body stays put.
+    if(refresh){
+      next.title=current.title;
+      saveLinked(current,s,current.title,manualBody(next,planResult(s)));
+    }
 }
 
 // Bind the user's permission to this turn and this exact snapshot. Rechecks,

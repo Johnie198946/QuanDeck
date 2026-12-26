@@ -24,6 +24,7 @@ const safe=(s?:string)=>s&&!hasSecret(s)&&!/@|https?:|(?:\d[- ]?){7}/iu.test(s)?
 // A semantic pass still resolves the subject, operation and time.
 export function singleStopRequest(text:string){
   const q=intentText(text);
+  if(/(?:生成|制定|拟定|规划|编排).{0,12}(?:行程|日程|旅行计划|旅游计划)/u.test(q))return false;
   if(outsideTrip(q)||hasSecret(text)||/(?:查|搜|订|预订|购买).{0,10}(?:机票|航班)|行程单|旅行手册|报告|汇报|翻译|改写|整[份个趟]|重新生成|逐日|每天|所有地点/u.test(q))return false;
   // A request to arrange an entire day or a collection is still a plan.
   // “合理一点” is not a clock reading.
@@ -164,7 +165,7 @@ export function tripOperationContext(note:KnowledgeNote,turn:StudioTurn){
   const rows=(plan?.days??[]).flatMap((d,i)=>{
     if(focus!==undefined&&focus!==i)return [];
     return [['第 '+(i+1)+' 天',travelDay(plan?.schedule?.startDate,i),safe(d.title)].filter(Boolean).join(' '),
-      ...d.items.map((it,n)=>['#'+(n+1),timeWindow(it),safe(it.title),fixedReason(it),it.journey?.mode,
+      ...d.items.map((it,n)=>['#'+(n+1),timeWindow(it),safe(it.title),it.userEdited&&'手动安排',fixedReason(it),it.journey?.mode,
         it.journey?.mode!=='visit'&&it.journey&&[safe(it.journey.from),safe(it.journey.to)].filter(Boolean).join('→'),
         it.reviewTime&&'时间待核',(op.kind==='review'||op.kind==='option'||op.kind==='adjust')&&sharedStopNote(it)].filter(Boolean).join(' '))];
   });

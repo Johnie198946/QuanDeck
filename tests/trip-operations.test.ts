@@ -37,6 +37,16 @@ review.result!.alternatives=[alternative];
 
 const n=trip(),plan=n.projectTripPlan!,day=plan.days[0],market=day.items[2];
 n.studio!.turns.push(legacy,review);
+{
+  const edited=structuredClone(n);
+  const [stop,,other]=edited.projectTripPlan!.days[0].items;
+  stop.userEdited=true;
+  other.travelerNote='从东门进';
+  const context=tripOperationContext(edited,review);
+  assert.match(context,/#1 [^\n]*手动安排/);
+  assert.match(context,/#3 [^\n]*旅行者备注「从东门进」/);
+  assert.doesNotMatch(context,/#3 [^\n]*手动安排/);
+}
 const times=changeProposal(n,action);
 assert.ok(times.choices);
 assert.deepEqual(times.choices.map(c=>c.start),['13:00','14:20']);

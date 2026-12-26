@@ -48,12 +48,14 @@ assert.equal(sameTripOwner({...studio,membershipRevision:2},{...studio.turns[0],
 assert.equal(tripCollection('我收藏的这些够了吗？怎么安排合理一点'),true);
 assert.equal(tripCollection('跨项目查找收藏的笔记'),false);
 assert.equal(itineraryAction('我收藏的这些够了吗？怎么安排合理一点',true),'preview');
-for(const q of ['然后帮我排一下','直接把收藏排进行程','帮我做四天行程','请帮我生成一份旅行计划','帮我安排一下吧']){
+for(const q of ['然后帮我排一下','直接把收藏排进行程','帮我做四天行程','请帮我生成一份旅行计划','帮我安排一下吧',
+  '帮我生成两天的行程。第一天 09:00 参观钟楼，中午我自己安排，10:30 到 13:30 留空。食宿自理，先不订票。']){
   assert.equal(itineraryAction(q,true),'fill',q);
   assert.equal(studioRoute(q,studio).mode,'plan',q);
 }
 for(const q of ['能否先看看安排？','不要排行程','我想知道如何生成行程','帮我排版行程','先别改行程','只给我建议，别动行程',
-  '比较所有项目收藏再排一下','把“帮我排行程”翻译成日语','订票后怎么安排？','生成行程需要多久'])
+  '比较所有项目收藏再排一下','把“帮我排行程”翻译成日语','订票后怎么安排？','生成行程需要多久','帮我生成行程，顺便订票',
+  '暂时不订票，也不要生成行程','帮我生成行程，先不订票，只给建议'])
   assert.notEqual(itineraryAction(q,true),'fill',q);
 
 const t=studio.turns[0];

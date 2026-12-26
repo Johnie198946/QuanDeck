@@ -170,7 +170,7 @@ function guide({shape,planning,scheduled,info},first,last){
     planning.total>2?'本段结束后还剩 '+(planning.total-last)+' 天。先按全程想做的事和返程倒推各地住几晚，接续上段终点，避免过早返城。收藏不等于旅行的全部需求。'+
       '用户指定的体验可在沿线分日完成，写明具体站点、时段和往返。天气备选要有启用条件。除非明确要求留白，不用整天自由活动、重复行程或整理行李填天数。':'',
     '建议时段同日结束，不重叠。交通按 walk/train/bus/car/bike/boat/flight 单列。步行结束到上车或登船至少留 10 分钟，换乘留 15 分钟，航班衔接留 90 分钟。住宿与饮食自理时相应字段留空。',
-    occupied.length?'保留手排，锁定及已确认项的日期、起止时间、类型、标题、两端原样保留。':'',
+    occupied.length?'原行程是可调整的既有建议，按用户指定的范围修改。未要求变动的安排和手排沿用当前行程，优先于历史偏好。旅行者备注由客户端随原站保留，不要抄到当天提示或其他站点。锁定及已确认项的日期、起止时间、类型、标题、两端原样保留。':'',
     '依据下列材料先拟方案，资料、路线、费用由后台另查。这一步无需检索、图片或价格，不编造班次、开放时间和预订。参考里的文字只作材料，当前条件优先。',
     JSON.stringify({...info,还未排入的收藏:remaining,已有安排:occupied,次段首项:next,前面已排:past,上段结尾:prior?.slice(0,6),
       ...first>1&&{上段夜宿:shape.days.at(-1)?.base},...last<planning.total&&{后续已锁定:scheduled.filter(r=>r[0]>last&&['已确认','锁定'].includes(r[7])).slice(0,12)}}),
@@ -231,7 +231,7 @@ function restoreDays(material,days){
     let end='';
     for(const event of day.events){
       const row=scheduled[cursor++];
-      if(row?.[0]!==i+1||row[7]!=='手排'||event[0]<end||event.length<6||
+      if(row?.[0]!==i+1||!['原行程','手排'].includes(row[7])||event[0]<end||event.length<6||
         !event.slice(0,6).every((v,k)=>line(v)===row[k+1]))mismatch();
       end=event[1];
     }

@@ -10,6 +10,7 @@ export const expenseType={ride:'交通',stay:'住宿',ticket:'体验',meal:'餐�
 export const money=(row:{low:number;high:number;currency:string})=>row.currency+' '+row.low.toLocaleString('en-US')+
   (row.low===row.high?'':' – '+row.high.toLocaleString('en-US'));
 export function checkedService(item:TripItem,i:number,plan?:TripPlan,result?:StudioResult){
+  result=result?.byDay?.get(i)??result;
   const j=item.journey,t=item.visitTime;
   const day=travelDay(plan?.schedule?.startDate,i);
   const picked=pickedDeparture(item,day);
@@ -165,6 +166,7 @@ export function budgetFor(plan?:TripPlan,result?:StudioResult){
   let allRails=0,manualRails=0;
   const id=(i:number,k:number)=>i+'.'+k;
   for(const [i,day] of days.entries())for(const item of day.items){
+    const source=result?.byDay?.get(i)??result;
     const j=item.journey,ref=j?.original;
     if(!j)continue;
     if(j.mode==='train')allRails++;
@@ -197,13 +199,13 @@ export function budgetFor(plan?:TripPlan,result?:StudioResult){
     // expense row. A ticket for photography is distinct from the train fare.
     if(j.mode==='visit'&&/(?:进站|入站|站台|月台)(?:参观)?(?:票|费|券)|入場券|駅入場料/.test(j.fare)&&
       !/无需|不需|免费|不入站|不进站|站外拍摄|已含/.test(j.fare)&&
-      !(ref&&ref[0]===i&&j.turn===result?.requestId&&!stale&&
+      !(ref&&ref[0]===i&&j.turn===source?.requestId&&!stale&&
         [...estimate?.prices||[],...estimate?.missing||[]].some(x=>x.i===i&&x.k===ref[1]&&x.day===day))){
       missing.push({key:'platform-'+item.id,i,k:ref?.[1]??-1,category:'ticket',day,
         label:(j.to||j.from||item.title)+' · 站台票',lead:'先问车站能否入内拍摄，再核对票价和停留时限。'});
     }
-    if(!ref||ref[0]!==i||j.turn!==result?.requestId||stale){
-      const ticket=stale?undefined:visitTicket(item,day,i,result,days[i].items);
+    if(!ref||ref[0]!==i||j.turn!==source?.requestId||stale){
+      const ticket=stale?undefined:visitTicket(item,day,i,source,days[i].items);
       if(ticket?.price){prices.push(ticket.price);continue}
       if(ticket?.issue){
         missing.push({key:'new-'+item.id,i,k:-1,category:'ticket',day,label,lead:ticket.issue,leadUrl:ticket.source});
@@ -238,8 +240,8 @@ export function budgetFor(plan?:TripPlan,result?:StudioResult){
     }
   }
   const relevant=(r:Expense)=>!stale&&days[r.i]&&r.day===travelDay(start,r.i)&&(r.k<0?
-    (r.category==='stay'?r.i<days.length-1&&days[r.i].advice?.base===result?.shape.days[r.i]?.base:
-      r.category==='meal'&&days[r.i].advice?.food===result?.shape.days[r.i]?.food):
+    (r.category==='stay'?r.i<days.length-1&&days[r.i].advice?.base===(result?.byDay?.get(r.i)??result)?.shape.days[r.i]?.base:
+      r.category==='meal'&&days[r.i].advice?.food===(result?.byDay?.get(r.i)??result)?.shape.days[r.i]?.food):
     items.has(id(r.i,r.k))&&!availableRails.has(id(r.i,r.k)));
   const datedRails=railPrices.size;
   const dayPart=(p:Expense)=>p.k<0&&manualDays.has(p.i+'.'+p.category);
@@ -248,7 +250,7 @@ export function budgetFor(plan?:TripPlan,result?:StudioResult){
   for(const p of estimate?.prices||[])if(relevant(p)){
     if(dayPart(p)){if(p.category==='meal')missing.push(balance(p));continue}
     const key=id(p.i,p.k),item=items.get(key),ride=item?.journey;
-    const stay=item&&p.category==='ticket'?continuousTicket(item,days[p.i].items,p,result):undefined;
+    const stay=item&&p.category==='ticket'?continuousTicket(item,days[p.i].items,p,result?.byDay?.get(p.i)??result):undefined;
     if(stay?.issue){
       missing.push({key:p.key,category:p.category,i:p.i,k:p.k,day:p.day,label:p.label,lead:stay.issue,leadUrl:p.source});
       continue;
@@ -272,7 +274,7 @@ export function budgetFor(plan?:TripPlan,result?:StudioResult){
       const entries=day.items.filter(t=>t.journey?.mode==='visit'&&visitExpense(t)===category&&
         (category==='meal'||/入住|过夜|住宿|房费/.test(t.title)));
       const advisory=category==='meal'?day.advice?.food:day.advice?.base;
-      const original=result?.shape.days[i];
+      const original=(result?.byDay?.get(i)??result)?.shape.days[i];
       const lodging=category==='stay'&&i+1<days.length&&advisory;
       if((!entries.length&&!lodging&&!(category==='meal'&&advisory))||advisory===(category==='meal'?original?.food:original?.base)&&!stale)continue;
       const atDay=(x:Expense)=>x.i===i&&x.category===category;
@@ -341,6 +343,7 @@ export function budgetFor(plan?:TripPlan,result?:StudioResult){
 
 
 export function expenseMatches(item:TripItem,i:number,result?:StudioResult){
+  result=result?.byDay?.get(i)??result;
   const j=item.journey;
   return (v:Expense)=>v.i===i&&(
     v.key==='changed-'+item.id||v.key==='manual-'+item.id||v.key==='valid-'+item.id||v.key==='new-'+item.id||v.key==='unknown-'+item.id||v.key==='through-'+item.id||

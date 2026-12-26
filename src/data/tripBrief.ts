@@ -1,4 +1,5 @@
 import {sameTripOwner,tripTurns} from './tripContinuity';
+import {retainedDays} from './tripRevisions';
 import type {TripPlan} from './tripPlan';
 import type {Studio,StudioTurn,StudioResult} from './travelStudio';
 import {clockMinutes,clockLabel,travelDay} from './travelTime';
@@ -157,7 +158,12 @@ export function checkProposal(studio:Studio,plan:TripPlan|undefined,turn:StudioT
   const expected=action==='fill'?tripBrief(studio,plan):studio.trip;
   if(expected?.days&&total!==expected.days)return '当前计划是 '+expected.days+' 天，建议稿有 '+total+' 天。请核对天数。';
   if(expected?.start&&expected.start!==s.start)return '出发日期与选择不符。请先核实日期。';
-  const missing=retainedStops(plan,r!).filter(x=>!x.match);
+  const keep=action==='adopt'?retainedDays(plan,turn):new Set<number>();
+  if(keep.size&&plan){
+    if(total!==plan.days.length||(plan.schedule?.startDate??'')!==(s.start||''))return '只调整部分日期时，请保留原来的出发日和天数。';
+    if(keep.size===total)return '所有日期都要求保留，请说明想调整哪一天。';
+  }
+  const missing=retainedStops(plan,r!).filter(x=>!x.match&&!keep.has(x.i));
   if(missing.length)return '新建议会变更已确认或锁定的安排（'+missing.map(x=>x.item.title).join('、')+'）。请先核对。';
   return '';
 }
@@ -173,7 +179,16 @@ export function retainedStops(previous:TripPlan|undefined,result:StudioResult){
       return {i,k,item,match};
     }));
 }
-export function preserveStops(previous:TripPlan|undefined,result:StudioResult,next:TripPlan){
+// A region + label is a search hint, not a conflicting street address.
+// Never treat two explicit addresses or different branch IDs as aliases.
+function searchHint(item:TripPlan['days'][number]['items'][number]){
+  const point=item.map?.from;
+  const fold=(s?:string)=>s?.normalize('NFKC').toLowerCase().replace(/\s+/g,'')||'';
+  const key=item.journey?.placeKey?.split('|');
+  return !!point&&key?.length===2&&fold(point.label)===fold(key[0])&&
+    fold(point.address)===fold(key[1]+point.label);
+}
+export function preserveStops(previous:TripPlan|undefined,result:StudioResult,next:TripPlan,keep:ReadonlySet<number>=new Set()){
   for(const {item,match,i,k} of retainedStops(previous,result)){
     if(match)next.days[i].items[k]=structuredClone(item);
   }
@@ -182,6 +197,10 @@ export function preserveStops(previous:TripPlan|undefined,result:StudioResult,ne
   for(const [i,day] of (previous?.days??[]).entries()){
     const target=next.days[i];
     if(!target)continue;
+    if(keep.has(i)){
+      next.days[i]=structuredClone(day);
+      continue;
+    }
     for(const item of day.items){
       if(!item.travelerNote&&!item.userEdited||item.timeLocked||item.confirmedBooking)continue;
       const old=item.journey,a=item.map?.from;
@@ -190,7 +209,11 @@ export function preserveStops(previous:TripPlan|undefined,result:StudioResult,ne
         if(fresh?.mode!==old?.mode)return false;
         if(old?.mode!=='visit')return t.title===item.title&&fresh?.from===old?.from&&fresh?.to===old?.to;
         if(a?.placeId&&b?.placeId)return a.placeId===b.placeId;
-        if(a?.address&&b?.address&&a.address!==b.address)return false;
+        if(a?.address&&b?.address&&a.address!==b.address){
+          const sameKey=old.placeKey&&old.placeKey===fresh?.placeKey;
+          const sameVisit=old.placeKey?.startsWith('map:')&&item.visitTime?.start===t.visitTime?.start&&item.title===t.title;
+          if(!(sameKey||sameVisit)||!searchHint(item)&&!searchHint(t))return false;
+        }
         if(a?.lat!=null&&b?.lat!=null&&(a.lat!==b.lat||a.lon!==b.lon))return false;
         return old.to&&fresh?.to?old.to===fresh.to:t.title===item.title;
       };
@@ -209,4 +232,9 @@ export function preserveStops(previous:TripPlan|undefined,result:StudioResult,ne
     }
   }
   if(previous?.preface!=null)next.preface=previous.preface;
+  if(keep.size&&previous){
+    next.title=previous.title;
+    if(previous.hiddenSourceIds)next.hiddenSourceIds=[...previous.hiddenSourceIds];
+    if(previous.schedule)next.schedule=structuredClone(previous.schedule);
+  }
 }

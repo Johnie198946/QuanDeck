@@ -34,11 +34,25 @@ function transfer(tip:string,rows:JourneyRow[],items:TripItem[],request:string){
     });
 }
 
+// A day tip can still describe the gap used for a newly inserted stop.
+// Drop only an explicit free-time clause that now overlaps an edit. Keep
+// departure advice, business hours, independent prose and the source intact.
+function availableGaps(day:TripDay,tip:string){
+  return tip.replace(/(^|[。；;\n])\s*(\d{1,2}[:：]\d\d)\s*[-–—~～至到]\s*(\d{1,2}[:：]\d\d)\s*(?:之间)?(?:完全|全部|请|保持)?(?:留空|空出|空着|自由安排|自行安排|自由活动)(?:[，,、]\s*(?:自行安排|自由安排|自由活动))?\s*(?:[，,。；;]|$)/gu,
+    (raw,lead,start,end)=>{
+      const from=clockMinutes(enteredClock(start)||''),to=clockMinutes(enteredClock(end)||'');
+      return from<to&&day.items.some(it=>it.userEdited&&it.visitTime&&clockMinutes(it.visitTime.start)<to&&arrival(it)>from)?lead:raw;
+    }).trim();
+}
+
 // The actual itinerary owns the times. The original generated note is the
 // template, including after reopen/undo. Never rewrite arbitrary body text.
 export function currentReminder(day:TripDay,i:number,result?:StudioResult){
-  const tip=day.advice?.tip,src=result?.shape.days?.[i];
-  if(!tip||!result||!src?.events?.length||src.tip!==tip)return tip;
+  result=result?.byDay?.get(i)??result;
+  const original=day.advice?.tip,src=result?.shape.days?.[i];
+  if(!original||!result)return original;
+  const tip=availableGaps(day,original);
+  if(!tip||!src?.events?.length||src.tip!==original)return tip;
   const request=result.requestId;
   if(day.items.length&&!day.items.some(item=>item.journey?.turn===request))return tip;
   const adjusted=transfer(tip,src.events,day.items,request);
@@ -81,7 +95,7 @@ export function withTripReminders(plan:TripPlan,result?:StudioResult):TripPlan{
   const days=plan.days.map((day,i)=>{
     if(!day.advice?.tip)return day;
     const tip=currentReminder(day,i,result);
-    if(!tip||tip===day.advice.tip)return day;
+    if(tip==null||tip===day.advice.tip)return day;
     changed=true;
     return {...day,advice:{...day.advice,tip}};
   });

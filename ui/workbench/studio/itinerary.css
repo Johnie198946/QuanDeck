@@ -138,6 +138,7 @@ dialog.qds-modal.qds-stop-editor{width:min(440px,calc(100vw - 32px))}
 .qds-card-link>span:last-child{overflow:hidden}
 .qds-card-link strong,.qds-card-link small{display:block;white-space:nowrap;text-overflow:ellipsis;overflow:hidden}
 .qds-card-link strong{font-size:15px;font-weight:620}.qds-card-link small{color:var(--qr-muted);font-size:12px;margin-top:4px}
+.qds-card-link .qds-map-note{color:var(--qr-accent);font-weight:550}
 .qds-map-card .qds-pager{display:flex;align-items:center;gap:3px;font-size:12px;font-variant-numeric:tabular-nums}
 .qds-atlas .qds-unknown{position:absolute;left:15px;top:66px;background:var(--qr-surface);border-radius:17px;box-shadow:var(--qds-shadow);font-size:12px}
 .qds-unknown summary{padding:6px 12px}.qds-unknown>div{max-height:28dvh;overflow:auto;padding:4px 12px 9px}

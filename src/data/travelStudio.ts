@@ -11,6 +11,7 @@ import {findVenue,refinedIdea,citedAlias,sharedAddress,sharedAlbum,addressCandid
 import {readableDocument} from './documentText';
 import {channelFormat,turnChannel,usesLastAnswer,usesNoteBody,type ChatChannel} from './chat/channels';
 import type {TripDay,TripItem,TripPlan} from './tripPlan';
+import {withDayReceipts} from './tripRevisions';
 import type {GoogleNotePoint,GoogleNoteRoute,RailwayTrack} from './noteMap';
 import type {KnowledgeNote} from './knowledgeNotes';
 import {canFinishInBackground} from './placePreview';
@@ -153,6 +154,8 @@ export type Expense={key:string;i:number;k:number;day:string;category:VisitCost|
 export type QuotedExpense=Expense&{low:number;high:number;unit:'person'|'car'|'room';currency:string;note:string;source:string};
 export type RailPass={name:string;length:number;cost:number;currency:string;source:string;detail:string;rides:[number,number][]};
 export interface StudioResult {
+  /** Local view only. Never persisted on provider receipts. */
+  byDay?:ReadonlyMap<number,StudioResult>;
   alternatives?:import('./tripAlternatives').DayAlternative[];
   batches?:{requestId:string;ids:string[];failed?:boolean}[];
   coverOnly?:boolean;
@@ -176,6 +179,7 @@ export interface StudioResult {
 }
 export interface StudioTurn {
   media?:import('./notePaste').TurnMedia;
+  retainedOrigins?:Record<number,string>;
   originalId?:string;
   /** Milliseconds since submit. Only renderer-observed events, never model estimates. */
   timing?:{receivedMs:number;acceptedMs?:number;firstTextMs?:number};
@@ -574,7 +578,8 @@ function storedPlan(studio:Studio){
 // keep identity checks for album and route ownership on the stored turn.
 export function planResult(studio:Studio){
   const result=storedPlan(studio);
-  return result&&completeAnswer(result);
+  const active=studio.turns.find(t=>t.id===studio.activePlanId);
+  return result&&withDayReceipts(completeAnswer(result),studio,active?.retainedOrigins);
 }
 // Strip an identical date only at a presentation boundary that already
 // shows it. Preserve a date that disagrees with the revised itinerary.

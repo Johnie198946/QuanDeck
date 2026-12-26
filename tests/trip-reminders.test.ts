@@ -21,6 +21,26 @@ const source:StudioResult={mode:'plan',requestId:'a',noteId:'n',revision:1,at,so
         leg('08:00','09:00','train','机场快线','上野','机场站'),leg('09:00','09:20','walk','走到柜台','机场站','第1航站楼')]}
     ]}};
 const plan=planFromResult(source);
+{
+  const day=structuredClone(plan.days[0]);
+  const tip='10:30–13:30 完全留空，自行安排，建议于13:30前抵达码头。参观时请穿长裤。';
+  day.advice!.tip=tip;
+  const stop=day.items[0];
+  stop.visitTime={start:'11:30',minutes:60};
+  assert.equal(currentReminder(day,0,source),tip);
+  stop.userEdited=true;
+  assert.equal(currentReminder(day,0,source),'建议于13:30前抵达码头。参观时请穿长裤。');
+  assert.equal(day.advice!.tip,tip);
+  day.advice!.tip='10:30–13:30 留空。';
+  assert.equal(withTripReminders({...plan,days:[day]},source).days[0].advice?.tip,'');
+  day.advice!.tip='10:30–13:30 营业。';
+  assert.equal(currentReminder(day,0,source),day.advice!.tip);
+  day.advice!.tip=tip;
+  for(const start of ['09:30','13:30']){
+    stop.visitTime.start=start;
+    assert.equal(currentReminder(day,0,source),tip);
+  }
+}
 const note=blankNote('n');
 note.title=source.shape.title;
 note.projectTripPlan=plan;

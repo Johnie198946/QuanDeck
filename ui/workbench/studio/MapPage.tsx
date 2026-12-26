@@ -120,10 +120,12 @@ export function MapPage({located,origin,single,keys,subset}:{located?:StudioPlac
   const timing=multiple?(options[0].day===options.at(-1)?.day?date(options[0].day)+'　'+
     (options[0].item.visitTime?.start||'')+' · ':'' )+options.length+' 项安排':undefined;
   const unlocated=target&&unknown.includes(target);
+  const reminder=!multiple&&options[0]?.item.travelerNote;
   const cardLabel=target&&<><strong>{target.place?.name||target.point.label}</strong><small>
     {unlocated&&target.point.kind!=='公交站区'?'坐标待核 · ':null}
     {target.point.kind==='公交站区'?'站区参考 · 上车方向和站台待核实':timing||target.when||<>{target.day!==undefined?date(target.day)+'　'+(target.item?.visitTime?.start||'')+' · ':''}
-    {target.place?.pinLabel||target.place?.kind||target.item?.title||target.point.kind}</>}</small></>;
+    {target.place?.pinLabel||target.place?.kind||target.item?.title||target.point.kind}</>}</small>
+    {reminder&&<small className="qds-map-note" title={reminder}>{reminder}</small>}</>;
   const guidance=steps.length?<button type="button" className="qds-walk-link" onClick={()=>guide(true)} aria-haspopup="dialog">
     看步行指引 <Icon name="chevron-right" size={13}/></button>:null;
   const allWalk=walkUrl&&<a className="qds-whole-walk" target="_blank" rel="noreferrer" href={walkUrl}>Google 地图 · 全程步行 <Icon name="external" size={13}/></a>;
@@ -218,7 +220,7 @@ export function MapPage({located,origin,single,keys,subset}:{located?:StudioPlac
           const place=entries[stop]?.place,photo=tripPhotos(place,item)[0];
           const href=from&&directions(item);
           const info=place?.profile,source=place?.sources.find(s=>/^https:\/\/[^\s/]+\//.test(s[2]));
-          const details=[byItem.get(item)?.body??item.body,!from&&info?.tips].filter((v,i,a)=>v&&a.indexOf(v)===i);
+          const details=[item.travelerNote,byItem.get(item)?.body??item.body,!from&&info?.tips].filter((v,i,a)=>v&&a.indexOf(v)===i);
           return <li key={item.id}>
             <small>{visitWindow(item)}</small>
             <button type="button" onClick={()=>{focus(stop);guide(false)}}>
@@ -238,7 +240,7 @@ export function MapPage({located,origin,single,keys,subset}:{located?:StudioPlac
         <p>选择要调整的安排</p>
         {options.map(({day:i,item},n)=><button type="button" key={i+':'+item.id} onClick={()=>{pick(false);arrange(item,i)}}>
           <span>{!n||i!==options[n-1].day?date(i):<span className="qd-sr-only">{date(i)}</span>}</span>
-          <span><small>{visitWindow(item)}</small><strong>{item.title}</strong></span>
+          <span><small>{visitWindow(item)}</small><strong>{item.title}</strong>{item.travelerNote&&<small>{item.travelerNote}</small>}</span>
           <Icon name="chevron-right" size={15}/>
         </button>)}
       </div>

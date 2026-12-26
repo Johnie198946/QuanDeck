@@ -51,10 +51,12 @@ export function itineraryBrief(note:KnowledgeNote,reference?:string,resume?:stri
     const {hours,transport,address,fee,booking,tips}=p.profile;
     return {id,sources:refs,...refs&&{hours,transport,address,fee,booking,tips}};
   });
+  const drafted=new Set(studio.turns.filter(t=>t.mode==='plan'&&t.applied).map(t=>t.id));
   const scheduled=(plan?.days||[]).flatMap((day,i)=>day.items.map(t=>{
     const time=t.visitTime,j=t.journey;
+    const existing=j?.original&&drafted.has(j.turn)&&!t.userEdited;
     return [i+1,time?.start||'',time?clockLabel(clockMinutes(time.start)+time.minutes):'',
-      j?.mode||'visit',t.title,j?.from||'',j?.to||'',t.confirmedBooking?'已确认':t.timeLocked?'锁定':'手排'];
+      j?.mode||'visit',t.title,j?.from||'',j?.to||'',t.confirmedBooking?'已确认':t.timeLocked?'锁定':existing?'原行程':'手排'];
   }));
   const notes=[!studio.format&&studio.seed.slice(0,950),plan?.preface?.slice(0,480),editContext(plan),tripMemory(studio),
     ...studio.work?.refs.slice(0,6).map(r=>[r.title,r.label,r.text].join(' · ').slice(0,360))??[],

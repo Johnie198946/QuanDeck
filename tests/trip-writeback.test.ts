@@ -4,8 +4,12 @@ import {analysisNoteId} from '../src/data/projectAnalysisIdentity';
 import {projectTripNote} from '../src/data/projections/projectSpaceCollection';
 import {itineraryBrief,resumablePlan} from '../src/data/itineraryDraft';
 import {checkProposal,nextProposal} from '../src/data/tripBrief';
-import {fillingItinerary,newStudio,publishGuide,submitStudio,undoFilledItinerary} from '../src/data/studioStore';
-import {dateNotice,guideHeader,planResult,type StudioProgress,type StudioRequest,type StudioResult} from '../src/data/travelStudio';
+import {acceptItinerary,fillingItinerary,linkedGuide,newStudio,publishGuide,scheduleItem,setStopNote,submitStudio,undoDraft,undoFilledItinerary,writeStudioAppendix,writeStudioText} from '../src/data/studioStore';
+import {dateNotice,guideHeader,placeItem,planResult,type StudioProgress,type StudioRequest,type StudioResult} from '../src/data/travelStudio';
+import {retainedDays} from '../src/data/tripRevisions';
+import {selectedPlace} from '../src/data/tripEdits';
+import {tripOperationContext} from '../src/data/tripOperations';
+import {exportStudio} from '../src/data/studioExport';
 import {newTripDay,newTripItem,type TripPlan} from '../src/data/tripPlan';
 
 // Exercise the actual note writer, including a lost compare-and-swap, using
@@ -69,6 +73,67 @@ async function begin(note=trip(),question='按收藏生成行程',others:Knowled
 }
 
 async function run(){
+  // A partial revision must not rely on the new draft reproducing unchanged
+  // rows, coordinates or user notes. Quote #0 must still come from day one's
+  // original receipt, even when the second reply also prices a row #0.
+  const original=await begin();
+  const initialReceipt=receipt(4);
+  const cost={key:'park',category:'ticket' as const,day:start,i:0,k:0,label:'公园 0',unit:'person' as const,
+    low:12,high:12,currency:'THB',source:'https://example.org/park',note:'入场'};
+  initialReceipt.budget={prices:[cost],passes:[],missing:[]};
+  await original.complete(initialReceipt);
+  const pin=selectedPlace({label:'湖心岛',lat:11.21,lon:84.71,address:'老城南岸'},'海湾',[],'online');
+  await scheduleItem(read(),placeItem(pin),0,'11:30',60,undefined,false,{keepOrder:false},pin);
+  await setStopNote(read(),read().projectTripPlan!.days[0].items[0].id,'记得带伞');
+  await publishGuide(read());
+  await writeStudioAppendix(read(),'明信片清单');
+  const previous=read(),before=previous.projectTripPlan!;
+  const scope=(question:string)=>[...retainedDays(before,{...turn(),question})];
+  assert.deepEqual(scope('帮我调整后面的行程，只改第二天。第一天完全不动。'),[0,2,3]);
+  assert.deepEqual(scope('只调整 D2'),[0,2,3]);
+  assert.deepEqual(scope('第 1 天保持不变，后面重排'),[0]);
+  for(const q of ['只改第二天和第三天','不只改第二天','“只改第二天”怎么翻译','重新生成四天行程'])
+    assert.deepEqual(scope(q),[]);
+  const request='只改第二天。请重新生成四天的行程。';
+  const revision=await begin(previous,request);
+  assert.equal(input.question,request);
+  assert.deepEqual(input.planBrief!.scheduled.slice(0,2).map(r=>r[7]),['原行程','手排']);
+  assert.match(input.planBrief!.notes,/11:30.*湖心岛.*手动安排/);
+  assert.match(input.planBrief!.notes,/公园 0.*记得带伞/);
+  const update=receipt(4);
+  update.shape.days[0].events[0][3]='不该写进来的站点';
+  update.shape.days[1].events[0][3]='灯塔';
+  update.budget={prices:[{...cost,low:999,high:999}],passes:[],missing:[]};
+  await revision.complete(update);
+  assert.deepEqual(read().projectTripPlan,before);
+  const pendingDraft=read();
+  const chosen=await acceptItinerary(read(),turn().id);
+  assert.ok(linkedGuide(chosen));
+  assert.deepEqual(chosen.projectTripPlan!.days[0],before.days[0]);
+  assert.deepEqual(chosen.projectTripPlan!.days.slice(2),before.days.slice(2));
+  assert.equal(chosen.projectTripPlan!.days[1].items[0].title,'灯塔');
+  assert.equal(chosen.studio?.userPlaces?.[0].added?.hidden,undefined);
+  assert.equal(chosen.studio?.userPlaces?.[0].point.lat,11.21);
+  assert.equal(chosen.studio?.generated?.body,chosen.body);
+  assert.equal(chosen.body.split('明信片清单').length,2);
+  assert.match(chosen.body,/THB 12/);
+  assert.doesNotMatch(chosen.body,/999|公园 1|不该写进来/);
+  const context=tripOperationContext(chosen,{...turn(),mode:'consult',basedOnPlan:chosen.projectTripPlan!.revision,operation:{kind:'review'}});
+  assert.match(context,/11:30.*湖心岛.*手动安排/);
+  for(const text of [context,chosen.body,exportStudio(chosen,'md'),exportStudio(chosen,'html'),exportStudio(chosen,'csv')]){
+    for(const token of ['记得带伞','湖心岛','11:30','灯塔'])assert.ok(text.includes(token),token);
+    assert.doesNotMatch(text,/公园 1|不该写进来/);
+  }
+  await undoDraft(chosen);
+  assert.equal(read().body,previous.body);
+  assert.deepEqual(read().projectTripPlan!.days,before.days);
+  raw=JSON.stringify({...emptyKnowledge(),notes:[pendingDraft]});
+  await writeStudioText(read(),read().title,'独立编辑的攻略');
+  const separate=await acceptItinerary(read(),turn().id);
+  assert.equal(separate.body,'独立编辑的攻略');
+  assert.equal(linkedGuide(separate),false);
+  assert.equal(separate.projectTripPlan!.days[1].items[0].title,'灯塔');
+
   const initial=trip();
   initial.projectTripPlan=emptyPlan();
   const first=await begin(initial);

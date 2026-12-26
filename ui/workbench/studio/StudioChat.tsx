@@ -19,7 +19,8 @@ import {directionReading,isLocalOnly,routesToWorkspace} from '../../../src/data/
 import {Favorite} from './PlaceFavorite';
 import {findVenue} from '../../../src/data/placeContinuity';
 import {useWorkdeck} from '../../../src/state/WorkdeckContext';
-import {checkProposal} from '../../../src/data/tripBrief';
+import {checkProposal,preserveStops} from '../../../src/data/tripBrief';
+import {retainedDays,retainedOrigins,withDayReceipts} from '../../../src/data/tripRevisions';
 import {hasStudioFlights,isTripFlightSearch} from '../../../src/data/studioFlights';
 import {ProgressDialog} from '../ProjectProgress';
 import {NoteProgress} from '../worknote/NoteProgress';
@@ -41,7 +42,7 @@ import {Icon} from '../../../src/components/ui/Icon';
 import {AgentLogo} from '../../../src/components/ui/AgentLogo';
 import {TOOL_LABELS,type ToolId} from '../../../src/integration/contracts';
 import {ResultMarkdown} from '../../../src/components/results/ResultDocument';
-import {sentStudioPreviews,sentStudioText,editStudio,applyDraft,acceptItinerary,stopStudio,prepareTravelIdeas,type studioJob} from '../../../src/data/studioStore';
+import {sentStudioPreviews,sentStudioText,editStudio,applyDraft,acceptItinerary,linkedGuide,stopStudio,prepareTravelIdeas,type studioJob} from '../../../src/data/studioStore';
 import {dayHeading,dayBody,discoveryOrder,subjectCover,modeName,planFromResult,resultPlaces,referenceSources,placeIdeaIntent,
   draftDayLabel,previousIdeaPlaces,isPlaceRecommendation,type StudioPlace,type StudioTurn,type StudioMode,type StudioProgress,type StudioResult} from '../../../src/data/travelStudio';
 import {ReceiptFlightCards,TravelFlightList} from '../ReceiptFlightCards';
@@ -221,10 +222,19 @@ export function Draft({turn:opened,close}:{turn:StudioTurn;close:()=>void}){
   const running=jobs?.find(j=>j.id===turn.id);
   const [pending,toggle]=useState(false);
   const r=turn.result!,s=r.shape;
-  const plan=useMemo(()=>planFromResult(r),[r]);
-  const ledger=useMemo(()=>budgetFor(plan,r),[plan,r]);
-  const gallery=useMemo(()=>resultPlaces(r),[r]);
   const travel=turn.mode==='plan';
+  const keep=useMemo(()=>turn.applied?new Set<number>():retainedDays(current,turn),[current,turn]);
+  const projection=useMemo(()=>withDayReceipts(r,studio,retainedOrigins(studio,keep)),[r,studio,keep]);
+  const plan=useMemo(()=>{
+    if(!travel||!current||turn.applied)return planFromResult(r);
+    const proposal=planFromResult(r,current,studio);
+    preserveStops(current,r,proposal,keep);
+    return proposal;
+  },[r,current,studio,travel,turn.applied,keep]);
+  const ledger=useMemo(()=>budgetFor(plan,projection),[plan,projection]);
+  const gallery=useMemo(()=>resultPlaces(r),[r]);
+  const changed=keep.size?current?.days.flatMap((_,i)=>keep.has(i)?[]:[i])??[]:[];
+  const scope=changed.length===1?'第 '+(changed[0]+1)+' 天':'';
   const issue=travel&&!turn.applied?checkProposal(studio,current,turn):'';
   const valid=travel?!issue:!!s.document;
   const warnings=useMemo(()=>{
@@ -245,7 +255,9 @@ export function Draft({turn:opened,close}:{turn:StudioTurn;close:()=>void}){
     try{
       if(stale)throw Error('原稿已有更新，请关闭后再核对。');
       if(travel)await acceptItinerary(r.planning?note:source,turn.id);else await applyDraft(source,turn.id);
-      close();go(travel?'schedule':'body');if(!travel)notify('已写入正文，可撤销');
+      close();go(travel?'schedule':'body');
+      if(!travel)notify('已写入正文，可撤销');
+      else if(linkedGuide(note))notify((scope||'行程')+'和正文已同步更新');
     }
     catch(e){notify(message(e),true)}finally{toggle(false)}
   }
@@ -257,8 +269,9 @@ export function Draft({turn:opened,close}:{turn:StudioTurn;close:()=>void}){
         <p>{s.answer}</p>
         {r.planning&&<PlanChecks value={running?.progress.planning||r.planning} live={!!running} answer={s.answer}/>}
         {r.planning&&running&&<p className="qds-meta">当前时段为建议。采用后，后台核对不会替你改动日程。</p>}
-        {!turn.applied&&!!previous&&<details open><summary>当前 {current!.days.length} 天 · {previous} 项，采用后将替换日程</summary>
-          {current!.days.some(d=>d.items.some(v=>v.travelerNote))&&<p className="qds-meta">仅保留当天能唯一匹配的原站备注。请核对改名、改天或被替换的站点。</p>}
+        {!turn.applied&&!!previous&&<details open={!keep.size}><summary>{keep.size?
+          '仅更新'+(scope||changed.length+' 天')+'，其余日期和备注保留':'当前 '+current!.days.length+' 天 · '+previous+' 项，采用后将替换日程'}</summary>
+          {current!.days.some((d,i)=>!keep.has(i)&&d.items.some(v=>v.travelerNote))&&<p className="qds-meta">调整日期内仅保留能唯一匹配的原站备注。请核对改名、改天或被替换的站点。</p>}
           {current!.days.map((d,i)=><p className="qds-meta" key={d.id}>{dayHeading(d,i,current!.schedule?.startDate)}　{d.items.map(v=>[v.visitTime?.start,v.title,v.travelerNote&&'（'+v.travelerNote+'）'].filter(Boolean).join(' ')).join(' · ')}</p>)}</details>}
         {issue&&<p role="alert" className="qds-risk">{issue}</p>}
         {[...warnings.urgent].map(v=><p key={v} className="qds-risk">{v}</p>)}
@@ -267,16 +280,17 @@ export function Draft({turn:opened,close}:{turn:StudioTurn;close:()=>void}){
           const stops=d.items.filter(t=>t.journey?.mode==='visit');
           const photos=subjectCover(gallery.filter(p=>stops.some(t=>t.journey?.placeKey===p.key)),studio.seed);
           const span=[d.items[0]?.visitTime?.start,arrivalLabel(d.items.at(-1))].filter(Boolean).join(' – ');
-          return <details className="qds-proposed-day" key={r.planning?i:d.id} open={r.planning&&!i}><summary>
+          return <details className="qds-proposed-day" key={r.planning?i:d.id} open={r.planning&&i===(changed[0]??0)}><summary>
             {photos?<span className="qds-visual"><Picture photos={[photos.photo]} alt={photos.place.name}/></span>:<b>{i+1}</b>}
             <span><strong>{dayHeading(d,i,s.start)}</strong><small>{span}　{d.items.length} 项安排
+              {keep.has(i)&&' · 保持原样'}
               {!!checks.length&&<span className="qds-risk">　{checks.length} 项待核对</span>}</small></span>
             <Icon name="chevron-down" size={15}/>
           </summary>
           {!!checks.length&&<ul className="qds-day-checks" aria-label={'第 '+(i+1)+' 天待核对'}>
             {checks.map(v=><li key={v}>{v}</li>)}
           </ul>}
-          {dayBody(d,i,s.start,ledger,r).split('\n\n').slice(1).map((text,j)=>{
+          {dayBody(d,i,s.start,ledger,projection).split('\n\n').slice(1).map((text,j)=>{
             const [when,...rest]=text.split('  ');
             const [label,...detail]=rest;
             return <div key={j}>{/^\d\d:\d\d/.test(when)?<><time>{when}</time><span><strong>{label}</strong>{detail.map((x,k)=><small key={k}>{x}</small>)}</span></>:<small>{text}</small>}</div>;
@@ -290,7 +304,7 @@ export function Draft({turn:opened,close}:{turn:StudioTurn;close:()=>void}){
         onClick={()=>{close();ask('plan','按当前行程和旅行条件，保留已有安排，为其余日期提供建议。')}}>按当前行程重新建议</button>:
         turn.applied?<span className="qds-meta">历史版本</span>:valid?<button type="button" disabled={pending||stale} className="qr-primary-action" onClick={()=>{
         if(previous&&!confirm)replace(true);else void apply();
-      }}>{stale?'请重新核对':travel?confirm?'确认替换日程':previous?'改用新日程':'采用到行程':'替换正文'}</button>:
+      }}>{stale?'请重新核对':travel?scope?(confirm?'确认更新':'更新')+scope:confirm?'确认替换日程':previous?'改用新日程':'采用到行程':'替换正文'}</button>:
         <button type="button" className="qds-action" disabled={busy} onClick={()=>{close();ask(turn.mode,turn.question+'\n结合最新条件和当前安排重新检查。'+issue)}}>重新梳理</button>}</footer>
   </ModalDialog>;
 }

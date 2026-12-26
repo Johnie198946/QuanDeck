@@ -22,7 +22,10 @@ export function itineraryAction(text:string,active:boolean):'fill'|'preview'|und
     if(active&&tripCollection(q)&&/(?:怎么|如何|怎样).{0,6}(?:安排|排|规划)/.test(q))return 'preview';
     return;
   }
-  if(/排队|排版|排查|排除|排期|排班|排序|安排会议|订票|预订机票|查机票|翻译|润色|改写/.test(q))return;
+  // A separate “先不订票” is a constraint on an explicit plan, not a
+  // ticket request. Leave mixed bookings and ambiguous requests to routing.
+  const action=q.replace(/(^|[,。;!、])(?:先|暂时?|目前)?(?:不|不用|不要|无需|别)订票(?=$|[,。;!、])/gu,'$1');
+  if(/排队|排版|排查|排除|排期|排班|排序|安排会议|订票|预订机票|查机票|翻译|润色|改写/.test(action))return;
   return proposalOnly.test(q)?'preview':'fill';
 }
 
