@@ -80,7 +80,7 @@ html[data-workbench="desktop"] {
   }
   :is(.qd-project-dialog,.qd-product-dispatch-dialog,.qd-task-attachments-dialog,.qd-note-send,.qh-outcome-dialog) {
     :is(header,footer,fieldset,.qd-product-dispatch-material,.qd-task-attachments-head) { border-color: var(--qd-line-soft); }
-    :is(.qd-product-dispatch-task,.qd-product-dispatch-material,.qd-task-attachments-empty,.qd-task-attachments-note) { background: var(--qd-inset); color: var(--qd-muted); }
+    :is(.qd-product-dispatch-task,.qd-product-dispatch-material,.qd-task-attachments-note) { background: var(--qd-inset); color: var(--qd-muted); }
     .qd-product-dispatch-choices .is-selected { background: var(--qr-selected,#eeeeeb); color: var(--qd-text); border-color: var(--qd-line); }
   }
 }
