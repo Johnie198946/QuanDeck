@@ -1,5 +1,6 @@
 import {currentProduction,productionContext} from './workProduction';
 import {turnScope} from './projections/conversationMemory';
+import {documentImpact} from './projections/documentImpact';
 import type {KnowledgeNote} from './knowledgeNotes';
 import type {StudioTurn} from './travelStudio';
 import {channelEdition,editionChannel,requestedChannel,turnChannel,usesLastAnswer,usesNoteBody,wantsDocument,type ChatChannel} from './chat/channels';
@@ -76,7 +77,11 @@ export function requestWork(note:KnowledgeNote,dir:WorkDirectory,question:string
  const channel=editionChannel(action)??extras.channel;
  const reuse=extras.decision?.reuse??usesLastAnswer(question);
  const complete=studio.turns.filter(t=>!t.workspace&&t.result&&!t.error&&!t.stopped);
- const replies=complete.filter(t=>!t.memoryOmitted&&turnScope(t,studio)===scopeKey(owner)&&
+ // A direct follow-up may cite the last check while its evidence is current.
+ // Keep these opinions out of unrelated work and durable project memory.
+ const last=complete.at(-1);
+ const followCheck=reuse&&last?.impact&&last.impact.stamp===documentImpact(note,dir).stamp;
+ const replies=complete.filter(t=>(!t.memoryOmitted||followCheck&&t===last)&&turnScope(t,studio)===scopeKey(owner)&&
    (!t.work||t.work.refs.every(k=>refs.some(r=>r.key===k))));
  const prior=reuse&&replies.at(-1)===complete.at(-1)?replies.at(-1):undefined;
  // A visible edit can precede autosave. Once adopted, the current paper wins.
@@ -168,7 +173,7 @@ export function makeOffer(input:WorkInput,result:WorkAnswer,turnId:string):WorkO
  return {id:turnId,data,additional:additional.length?additional:undefined,to};
 }
 export function turnOffer(t:StudioTurn,p:Paper):WorkOffer|undefined{
- if(t.workspace&&!t.workspaceContent)return;
+ if(t.impact||t.workspace&&!t.workspaceContent)return;
  const result=t.result;
  if(!result)return;
  if(t.work?.offer)return t.work.offer;

@@ -178,6 +178,8 @@ export interface StudioResult {
   };
 }
 export interface StudioTurn {
+  /** Only the identity is saved. Recompute local findings from matching sources. */
+  impact?:{revision:number;stamp:string;from:number;through:number};
   media?:import('./notePaste').TurnMedia;
   retainedOrigins?:Record<number,string>;
   originalId?:string;
@@ -759,6 +761,7 @@ export function studioContext(note:KnowledgeNote,mode?:StudioMode,channel?:ChatC
     .sort((a,b)=>b.createdAt.localeCompare(a.createdAt)).slice(0,14)
     .map(r=>one(r.title,26)+' '+one(r.body,75)).join('\n'));
   const replies=studio.turns.filter(t=>!t.workspace&&sameTripOwner(studio,t)&&
+    (!t.impact||reuse&&t.impact.revision===note.revision)&&
     (!travel||!t.reference&&!t.work&&!t.stopped&&!t.dismissed&&matchesBrief(studio,t))&&(t.result||canFinishInBackground(t)));
   const completed=replies.filter(t=>{
     if(reuse&&t===replies.at(-1))return true;

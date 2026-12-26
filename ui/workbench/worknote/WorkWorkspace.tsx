@@ -17,7 +17,7 @@ import {useEffect,useLayoutEffect,useMemo,useRef,useState,useSyncExternalStore,t
 import {useWorkdeck} from '../../../src/state/WorkdeckContext';
 import type {KnowledgeNote} from '../../../src/data/knowledgeNotes';
 import {editStudio,linkStudioProject,studioJob,submitStudio,watchStudio} from '../../../src/data/studioStore';
-import {markAt,readWorkBlock} from '../../../src/data/workPaper';
+import {blockAtLine,markAt,readWorkBlock} from '../../../src/data/workPaper';
 import {changeWork,manualProgress,type ProgressEntry} from '../../../src/data/workStore';
 import {progressCommand,progressText} from '../../../src/data/studioCapture';
 import {generalReview,validateRemarks} from '../../../src/data/workEditions';
@@ -75,7 +75,7 @@ export function WorkWorkspace({note,notes,openNote,back,formatting,progressId,op
    return ()=>narrow.removeEventListener('change',update);
  },[narrow,note.id]);
  const [format,formattingOpen]=useState(!plan&&(formatting.preferred||formatting.hasWork&&!info.pending&&!progressId));
- const [formatAt,locateFormat]=useState<number>();
+ const [formatAt,locateFormat]=useState<{line:number}>();
  const [width,resize]=useState(0),[tab,sourceTab]=useState(false),[dialog,modal]=useState<DialogType>();
  const [receipt,review]=useState<string>();
  const [links,values]=useState<WorkLink[]>([]),[cardText,describe]=useState('');
@@ -321,6 +321,12 @@ export function WorkWorkspace({note,notes,openNote,back,formatting,progressId,op
  const currentDraft=useRef(draft);
  useLayoutEffect(()=>{currentDraft.current=draft},[draft]);
  const side=useNoteSidebar({formatting,note,editing:format,folded:focus||solo||compact&&!showChat,
+   impact:{busy:!!job||locked,dir,flush:format?formatting.flush:w.flush,refresh:refs=>saveProject({owner:info.owner,refs}),
+     locate:line=>{
+       if(format){onChat(false);locateFormat({line:line-1});return}
+       const block=blockAtLine(paper.blocks,line-1);
+       if(block)go(block.id);
+     }},
    revealEditor:compact?()=>onChat(false):undefined,
    reveal:returnChat,edit:()=>leave(()=>formattingOpen(true)),empty:!formatting.hasWork,
    startInChat:!formatting.hasWork||!!job||!!info.pending||!!progressId||!!draft.remarks?.length||!!draft.quote||!!draft.action||!!draft.text.trim()});
@@ -341,9 +347,7 @@ export function WorkWorkspace({note,notes,openNote,back,formatting,progressId,op
     {waiting&&<button className="received" onClick={showNew}><I n="message" size={14}/>查看新回复</button>}
     {!!retries.length&&<button className="received" onClick={()=>open('tasks')}>核对同步 · {retries.length}</button>}
     <button className="slim" aria-haspopup="dialog" disabled={!!job||locked} onClick={organize}><I n="ask-ai" size={15}/>整理成<I n="chevron-down" size={13}/></button>
-    <DocumentImpact note={note} dir={dir} paper={format?undefined:paper} busy={!!job||locked}
-      flush={()=>format?formatting.flush():w.flush()} refresh={refs=>saveProject({owner:info.owner,refs})}
-      ask={(text,quote)=>void send({text,action:quote?'rewrite':'draft',quote})}/>
+    <DocumentImpact check={side.check}/>
     <small className="saved"><I n={w.fault?'alert':w.status==='保存中'?'clock':'check'} size={14}/>{w.status}</small>
     {!plan&&<button type="button" aria-label="成稿预览与导出" title="预览成稿，导出 HTML 或 Markdown" className="slim previewPublication" disabled={locked}
      onClick={()=>{void (async()=>previewFile((format&&await formatting.flush())||await w.flush()))().catch(alert)}}><I n="box" size={15}/><span>成稿预览</span></button>}
@@ -368,7 +372,7 @@ export function WorkWorkspace({note,notes,openNote,back,formatting,progressId,op
      omit={key=>void saveProject({owner:info.owner,refs:info.refs.filter(a=>a.key!==key)}).catch(alert)}/>
     {!focus&&!solo&&<div className="resizer" role="separator" aria-label="调整对话宽度" aria-orientation="vertical" tabIndex={0} aria-valuemin={280} aria-valuemax={620} aria-valuenow={width||382} onKeyDown={e=>{if(e.key.startsWith('Arrow')){e.preventDefault();resize(Math.max(280,Math.min(620,(width||382)+(e.key==='ArrowLeft'?-25:25))))}}} onDoubleClick={()=>resize(0)}
      onPointerDown={e=>{e.preventDefault();e.currentTarget.setPointerCapture(e.pointerId)}} onPointerMove={e=>{if(e.currentTarget.hasPointerCapture(e.pointerId))resize(Math.max(280,Math.min(innerWidth*.48,620,e.clientX-e.currentTarget.parentElement!.getBoundingClientRect().x)))}}/>}
-    {format?<FormatPane source={formatting} at={formatAt} done={()=>{formattingOpen(false);locateFormat(undefined)}}/>:<Paper sourceNote={info.sourceNote&&notes.some(m=>m.id===info.sourceNote!.id)?()=>leave(()=>openNote(info.sourceNote!.id)):undefined} annotate={annotate} marks={draft.remarks||pending?.changes?.filter(m=>!m.skip)||(job?studio.turns.at(-1)?.work?.remarks:undefined)} format={at=>leave(()=>{locateFormat(at);formattingOpen(true)})} n={n} all={dir.projects} cursor={cursor} setCursor={point} open={open} peek={source} pending={preview} apply={apply} edit={edit}
+    {format?<FormatPane source={formatting} at={formatAt} done={()=>{formattingOpen(false);locateFormat(undefined)}}/>:<Paper sourceNote={info.sourceNote&&notes.some(m=>m.id===info.sourceNote!.id)?()=>leave(()=>openNote(info.sourceNote!.id)):undefined} annotate={annotate} marks={draft.remarks||pending?.changes?.filter(m=>!m.skip)||(job?studio.turns.at(-1)?.work?.remarks:undefined)} format={at=>leave(()=>{locateFormat(at===undefined?undefined:{line:at});formattingOpen(true)})} n={n} all={dir.projects} cursor={cursor} setCursor={point} open={open} peek={source} pending={preview} apply={apply} edit={edit}
      paste={(at,input)=>void w.paste(at,input,id=>{point(id);requestAnimationFrame(()=>focusBlock(id))})}
      title={t=>modify('title',p=>({...p,title:t}),'修改标题')} add={add} remove={remove} quote={q=>{if(draft.remarks?.length){toast('请先发送或移除标记');return}update({...draft,quote:q});askFocus()}} roll={roll}
      toggle={()=>collapse(false)} solo={solo&&!focus} go={go} suggest={suggest} message={s=>toast(s)} sourceTab={tab} switchSource={sourceTab} selectRef={refQuote}/>}

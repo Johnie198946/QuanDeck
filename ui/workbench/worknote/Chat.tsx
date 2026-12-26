@@ -1,4 +1,5 @@
 import {useRef} from 'react';
+import {ImpactFindings} from '../DocumentImpact';
 import {NoteMessageMedia,questionCaption,useNotePaste} from '../../../src/components/knowledge/NoteMedia';
 import type {NotePaste,TurnMedia} from '../../../src/data/notePaste';
 import {useWorkdeck} from '../../../src/state/WorkdeckContext';
@@ -60,7 +61,7 @@ function Turn({p,m,last}:{p:Inputs;m:StudioTurn;last:boolean}){
  const fresh=useRef(!reply),text=useVisibleReply(answer,!!reply&&fresh.current);
  const typing=text!==answer;
  const progress=live?.progress,search=['research','photo','table','study'].includes(action);
- const label=progress?.stage==='rechecking'?action==='photo'?'正在补找照片':'正在复核结果':progress?.stage==='photos'?'正在核对原图':progress?.stage==='checking'?'正在核对结果':
+ const label=m.impact?'正在检查修改影响':progress?.stage==='rechecking'?action==='photo'?'正在补找照片':'正在复核结果':progress?.stage==='photos'?'正在核对原图':progress?.stage==='checking'?'正在核对结果':
    live?.accepted&&!progress?.text&&!search?'已受理，等待回复':doing[action];
  const refs=m.work?.refs.flatMap((key,i)=>info?.used?.includes('R'+(i+1))?n.info.refs.filter(r=>r.key===key).map(v=>v.title+' · '+v.label):[])||[];
  const shown=previewing?n.pending!.data:b;
@@ -72,6 +73,7 @@ function Turn({p,m,last}:{p:Inputs;m:StudioTurn;last:boolean}){
   <article className="answer" tabIndex={-1} id={side.id+'-reply-'+m.id}>
    <div className="authorRow"><Author name={reply?.stats[0]?.provider||progress?.provider} turn={reply?{...m,applied:!!done}:undefined}/>
     <span className="grow"/>{reply&&<Btn i="pin" label="专注时固定这条回复" cls="xs" pressed={n.info.pin===m.id} run={()=>p.pin(m.id)} size={15}/>}</div>
+   <ImpactFindings check={side.check} turn={m}/>
    {live?<div className="workLive" aria-live="polite">
     {search&&!live.cancelled?<WebSearch searching startedAt={m.at} defaultOpen label={progress?.photoCount?label+' · 已载入 '+progress.photoCount+' 张':label} rows={progress?.preview?.shape.sources}/>:<InlineAiStatus state={action==='talk'?'thinking':'writing'} label={live.cancelled?'正在停止':label} latticeAt={m.at}/>}
     {!live.cancelled&&progress?.text&&<div className="say qd-live-message">
@@ -91,8 +93,8 @@ function Turn({p,m,last}:{p:Inputs;m:StudioTurn;last:boolean}){
      <I n={done?'check-circle':previewing?'arrow-right':'chevron-right'} size={17}/></button>}
     {!typing&&last&&action==='research'&&!!info?.links.length&&<button className="follow" onClick={()=>p.pick('table')}><I n="table" size={14}/>整理成对比表</button>}
    </>:<><p className="workIssue">{m.error==='系统分析未成功完成'?'Agent 这次没有完成回复，正文已保留。可点下方「重新生成」重试。':m.error||'上次请求未完成，原话已保留。'}</p><InterruptedContent noteId={n.id} turnId={m.id}/></>}
-   {!live&&!typing&&<div className="workActions"><SaveReply turn={m}/>{reply&&<CopyAction value={()=>answer}/>}<RetryAction disabled={!!job||n.locked} onRetry={()=>p.send({text:m.question,media:m.media,retry:m.workspace?m.id:undefined,
-     guided:m.work?.guided,feedback:m.work?.feedback,direct:m.direct,action:m.interpret||m.direct?undefined:action,decision:m.resolved?{reuse:!!m.reuse}:undefined,channel:m.channel,quote:m.work?.quote,remarks:m.work?.remarks,lens:m.work?.lens},m.reference)}/></div>}
+   {!live&&!typing&&<div className="workActions"><SaveReply turn={m}/>{reply&&<CopyAction value={()=>answer}/>}{(!m.impact||!reply)&&<RetryAction disabled={!!job||n.locked} onRetry={()=>m.impact?void side.check.run():p.send({text:m.question,media:m.media,retry:m.workspace?m.id:undefined,
+     guided:m.work?.guided,feedback:m.work?.feedback,direct:m.direct,action:m.interpret||m.direct?undefined:action,decision:m.resolved?{reuse:!!m.reuse}:undefined,channel:m.channel,quote:m.work?.quote,remarks:m.work?.remarks,lens:m.work?.lens},m.reference)}/>}</div>}
   </article>
  </>;
 }

@@ -1,3 +1,4 @@
+import {ImpactFindings} from '../DocumentImpact';
 import {arrivalLabel} from '../../../src/data/travelTime';
 import {completeAnswer} from '../../../src/data/segmentSummary';
 import {PlanChecks,PlanProgress} from './PlanProgress';
@@ -132,7 +133,7 @@ function studioActivity(job:NonNullable<Job>,turn?:StudioTurn) {
 }
 export function StudioStatus({job,turn}:{job:NonNullable<Job>;turn?:StudioTurn}) {
   const {state,label,detail}=studioActivity(job,turn);
-  return <InlineAiStatus state={state} label={job.cancelled?'正在停止':job.background&&turn?.mode==='plan'&&!job.progress.planning?'正在补充行程实景':label}
+  return <InlineAiStatus state={state} label={job.cancelled?'正在停止':turn?.impact?'正在检查修改影响':job.background&&turn?.mode==='plan'&&!job.progress.planning?'正在补充行程实景':label}
     detail={job.cancelled?undefined:detail} latticeAt={turn?.at}/>;
 }
 
@@ -341,6 +342,7 @@ function Reply({turn,live}:{turn:StudioTurn;live?:Job}){
   const prepareQuestion=useWorkspaceRequest();
   // Older versions saved both setup and typed discovery as consultations.
   const retry=()=>{
+    if(turn.impact){void side?.check.run();return}
     if(turn.media){
       ask('note',turn.question,undefined,{media:turn.media,reference:turn.reference,channel:turn.channel,direct:turn.direct,explicitDirect:turn.memoryOmitted});return;
     }
@@ -386,6 +388,7 @@ function Reply({turn,live}:{turn:StudioTurn;live?:Job}){
   }).catch(e=>notify(message(e),true));
   return <article className="qds-turn" id={side?side.id+'-reply-'+turn.id:undefined} tabIndex={side?-1:undefined}>
     <div className="qds-me">{turn.reference&&<ReferencePreview value={turn.reference}/>}{!!turn.imageCount&&<small>{turn.originalId?'素材':'时刻表'} · {turn.imageCount} 张</small>}<MessageText role="question" id={turn.id}>{questionCaption(turn.question,turn.media)}</MessageText><NoteMessageMedia note={note} media={turn.media}/></div>
+    {side&&<ImpactFindings check={side.check} turn={turn}/>}
     {live&&p?.planning&&!receipt?<div className="qds-progress">
       <Author name={p.provider}/>
       <PlanProgress compact progress={p} saved={turn.candidates} paused={live.cancelled} filled={filled}/>
@@ -440,7 +443,7 @@ function Reply({turn,live}:{turn:StudioTurn;live?:Job}){
       <div className="qds-reply-tools" data-slot="streaming-response-actions">
         <SaveReply turn={turn}/>
         <CopyAction value={()=>s.answer}/>
-        {!turn.imageCount&&<RetryAction disabled={busy} onRetry={retry}/>}
+        {!turn.impact&&!turn.imageCount&&<RetryAction disabled={busy} onRetry={retry}/>}
         <button type="button" aria-label="有帮助" title="有帮助" aria-pressed={turn.feedback==='up'} onClick={()=>vote('up')}><Icon name="thumb-up" size={14}/></button>
         <button type="button" aria-label="没帮助" title="没帮助" aria-pressed={turn.feedback==='down'} onClick={()=>vote('down')}><Icon name="thumb-down" size={14}/></button>
       </div>

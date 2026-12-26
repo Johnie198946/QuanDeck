@@ -1827,3 +1827,25 @@ test('note paste attaches only the admitted originals in order, without mixing o
     assert.equal(sent.length,1);assert.deepEqual(reads,['b','a']);
   }
 });
+
+test('note impact sends one scoped check and accepts advice without creating an editable draft',async()=>{
+  const request={...input('note','检查修改影响'),context:'更改预算 8 万元 → 9 万元。结论仍写 8 万元。'};
+  const approval=()=>{};
+  const calls=[];
+  const result=await composeStudio(request,deps((task,emit,options)=>{
+    calls.push(task);
+    assert.equal(options.askAgentPermission,approval);
+    return success(task,{answer:'请核对结论中的 8 万元。',document:'不应写入',days:[day()],updates:[{state:'done'}]});
+  },{impactCheck:true,projectMemory:'其他项目内容',askAgentPermission:approval,photos:assert.fail,evidence:assert.fail}));
+  assert.equal(calls.length,1);
+  assert.match(calls[0].prompt,/相同数字/);
+  assert.ok(calls[0].prompt.includes(request.context));
+  assert.doesNotMatch(calls[0].prompt,/其他项目内容/);
+  assert.equal(result.shape.answer,'请核对结论中的 8 万元。');
+  assert.equal(result.shape.document,'');
+  assert.equal(result.shape.days.length,0);
+  assert.equal(result.work,undefined);
+  assert.ok(result.sourceIds.includes(request.noteId+'@'+request.revision));
+  for(const conflict of [{work:{action:'draft'}},{mode:'write'},{direct:true},{interpret:{scope:'note'}},{context:''}])
+    await assert.rejects(composeStudio({...request,...conflict},deps(assert.fail,{impactCheck:true})),/检查修改影响/);
+});

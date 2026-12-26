@@ -103,6 +103,17 @@ export function blockLine(blocks:WorkBlock[],at:number){
  }
  return n;
 }
+// Inverse of blockLine, using zero-based source lines even for multi-line blocks.
+export function blockAtLine(blocks:WorkBlock[],line:number){
+ let start=0;
+ for(const [i,block] of blocks.entries()){
+   if(start>line)return;
+   const end=start+markdown(block).split('\n').length-1;
+   if(end>=line)return block;
+   const next=blocks[i+1];
+   start=end+(next?.gap||'\n\n').split('\n').length-1;
+ }
+}
 // Resolve this particular block, even when another paragraph says the same thing.
 export function workQuoteSelection(blocks:WorkBlock[],quote:WorkQuote,body=paperText(blocks)){
  const i=blocks.findIndex(block=>block.id===quote.id);

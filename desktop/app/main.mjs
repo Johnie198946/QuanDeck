@@ -1560,6 +1560,10 @@ if (ownsInstance) app.whenReady().then(async () => {
       if(studio?.turns.find(turn=>turn.id===input.requestId)?.media?.imageIds?.length&&!input.imageIds?.length)
         throw Error('请重新附上本轮图片。');
       const trip=input.direct!==true&&studio?.kind==='travel'&&!input.work&&!input.channel&&['ideas','consult','plan','explore','note'].includes(input.mode);
+      const review=studio?.turns.find(turn=>turn.id===input.requestId&&turn.impact);
+      if(review&&(studio.kind!=='note'||review.mode!=='note'||review.result||review.stopped||
+        review.question!==input.question||review.impact.revision!==input.revision))
+        throw Error('笔记已经变化，请按最新内容重新检查。');
       let focused=false;
       if(input.recognizeOriginal){
         const turn=studio?.turns.find(t=>t.id===input.requestId);
@@ -1611,12 +1615,12 @@ if (ownsInstance) app.whenReady().then(async () => {
           owner&&(!store.hasLiveProject(owner.project)||deletingProjects.has(owner.project)))
           throw Error(trip?'旅行的关联项目已变化，请重新发送。':'笔记的关联项目已变化，请重新发送。');
       };
-      const projectMemory=owner&&!focused&&!input.interpret?
+      const projectMemory=owner&&!review&&!focused&&!input.interpret?
         (trip?travelMemoryPacket:studioMemoryPacket)(await readQuestionProject(owner.project,writing?{noteId:note.id,sub:owner.sub,query:input.question}:undefined),owner,input.noteId):undefined;
       checkOwner();
       const result=await composeStudio(input,{connection,signal,askAgentPermission,nativeImage,parseWorkAnswer,readCardMedia,railCache:app.getPath('userData'),
         readLibrary:readKnowledge,readAttachment:id=>store.attachment(knowledgeFiles,id),
-        trip,projectMemory,readAlternatives,scopedWriting:writing&&!!(owner||scopeRevision||studio.work?.intake||studio.work?.production),
+        trip,projectMemory,impactCheck:!!review,readAlternatives,scopedWriting:writing&&!!(owner||scopeRevision||studio.work?.intake||studio.work?.production),
         findBrowser:()=>findBinary('ego-browser'),readAgentTravelReply,
         previousFlights:(noteId,turnId)=>readKnowledge().notes.find(n=>n.id===noteId&&!n.archivedAt)?.studio
           ?.turns.find(t=>t.id===turnId&&t.mode==='flights'&&!t.stopped&&!t.dismissed)?.result?.shape.flightCards,

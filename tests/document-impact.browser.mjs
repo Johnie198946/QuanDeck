@@ -1,0 +1,256 @@
+// Isolated synthetic notes and a controllable desktop transport. No user data or external requests.
+import assert from 'node:assert/strict';
+import {mkdir} from 'node:fs/promises';
+import {composeStudio} from '../desktop/app/travel-studio.mjs';
+import {readTravelReceipt} from '../desktop/app/travel-receipt.mjs';
+const {chromium}=await import(process.env.QUANDECK_PLAYWRIGHT_MODULE||'playwright');
+const browser=await chromium.launch({channel:'chrome',headless:true});
+const page=await browser.newPage({locale:'zh-CN',viewport:{width:1440,height:875},reducedMotion:'reduce'});
+page.setDefaultTimeout(12000);
+const url=process.env.QUANDECK_UI_URL||'http://127.0.0.1:4173';
+const out=process.env.QUANDECK_UI_OUTPUT||'output/impact/ui';
+await mkdir(out,{recursive:true});
+const errors=[];
+page.on('console',m=>{if(m.type()==='error')console.warn(m.text().slice(0,750))});
+page.on('pageerror',error=>{errors.push(error.message);console.error(error.message)});
+await page.route('**/*',route=>new URL(route.request().url()).origin===url?route.continue():route.abort());
+const key='quandeck.personal-knowledge.v1';
+const title='春季展览方案';
+const body='## 预算\n\n宣传预算 8 万元\n\n## 执行摘要\n\n物料按 8 万元排期。';
+const answer='执行摘要仍按 8 万元排期。若与宣传预算同口径，建议改为 9 万元。';
+// Exercise the real note relay and receipt parser. Only the provider is a fixture.
+const referenceAnswer='请核对执行摘要和预算是否仍适用原摘录。';
+const sent=[];
+await page.exposeFunction('checkImpact',request=>composeStudio(request,{
+  connection:{tool:'codex',connectionId:'fixture'},current:()=>true,signal:new AbortController().signal,
+  impactCheck:true,assist:async task=>{
+    sent.push(task.prompt);
+    return {projectId:task.projectId,requestId:task.requestId,connectionId:'fixture',tool:'codex',
+      contextPolicy:'new-agent-session',toolPolicy:'agent-defaults',sourceSessionId:'synthetic',
+      output:{answer:JSON.stringify({answer:request.context.includes('原口径')?referenceAnswer:answer,document:'不应生成这份改稿'})}};
+  }
+}));
+const check=page.getByRole('button',{name:'检查影响',exact:true});
+const input=page.locator('.qds-start.compact').getByLabel('写下想法',{exact:true});
+const button=name=>page.getByRole('button',{name,exact:true});
+const read=()=>page.evaluate(key=>JSON.parse(localStorage.getItem(key)).notes[0],key);
+const calls=()=>page.evaluate(()=>window.requests);
+const shot=name=>page.screenshot({path:out+'/'+name+'.png',animations:'disabled'});
+const details=page.locator('.qd-impact-findings');
+const editor=page.getByRole('textbox',{name:'笔记正文'});
+const block=page.locator('.bodyContent .plain .editable').first();
+async function open(){
+  await page.reload();
+  await input.waitFor();
+  await page.evaluate(key=>{
+    window.requests=[];
+    window.quandeckDesktop={
+      readKnowledge:async()=>localStorage.getItem(key),
+      compareKnowledge:async(before,after)=>{
+        if(window.failSave)throw Error('测试保存失败');
+        if(localStorage.getItem(key)!==before)return false;
+        localStorage.setItem(key,after);return true;
+      },
+      onNoteAnswerProgress:()=>()=>{},
+      composeStudio:async request=>{
+        window.requests.push(request);
+        if(window.offline)throw Error('Agent 暂不可用');
+        if(window.defer)await new Promise(resolve=>window.resolveCheck=resolve);
+        const note=JSON.parse(localStorage.getItem(key)).notes[0];
+        const turn=note.studio.turns.find(t=>t.id===request.requestId);
+        if(turn?.impact?.revision!==request.revision||turn.question!==request.question)throw Error('检查范围错误');
+        return window.checkImpact(request);
+      }
+    };
+  },key);
+  await button('帮你记').click();
+  await button(title).first().click();
+  await check.waitFor();
+}
+async function seed(kind,variant){
+  await page.evaluate(async({title,body,key,kind,variant,shape})=>{
+    const {updateNote}=await import('/src/data/knowledgeNotes.ts');
+    const {blankNote}=await import('/src/components/knowledge/noteDraft.ts');
+    const {newStudio}=await import('/src/data/studioStore.ts');
+    let note={...blankNote(),title,body:variant==='format'?title:body};
+    if(kind==='work')note.studio={...newStudio(note.body,false),work:{refs:[]}};
+    if(variant==='format')note=updateNote(note,{title,body:'\n'+title+'  ',editVisit:'format'},new Date().toISOString());
+    if(variant==='edited')note=updateNote(note,{title,body:body.replace('8','9'),editVisit:'change'},new Date().toISOString());
+    if(variant==='reference'){
+      const {localDataSource:api}=await import('/src/data/repository.ts');
+      const {scopeKey}=await import('/src/data/workNote.ts');
+      const name='展览经费说明';
+      const {projectId:project}=await api.createProject({name,description:'新口径 9 万元，暂未选入笔记'});
+      await api.createTaskWithAttachments('外部任务 8 万元',[],project);
+      note.studio.work.refs=[{key:JSON.stringify([scopeKey({project}),'description']),project,
+        title:name,label:'项目说明',text:'原口径 8 万元',stamp:'first'}];
+    }
+    if(variant==='preview'){
+      const {newBlock}=await import('/src/data/workNote.ts');
+      const id=crypto.randomUUID(),draft='已有的开场草稿';
+      note.studio.work.pending=id;
+      note.studio.turns.push({id,at:new Date().toISOString(),mode:'write',question:'请准备开场',
+        work:{action:'draft',refs:[],offer:{id,data:newBlock('p',draft),to:{after:'',label:'文章开头'}}},
+        result:{mode:'write',stats:[],requestId:id,noteId:note.id,at:new Date().toISOString(),
+          revision:note.revision,sourceIds:[note.id+'@'+note.revision],shape,raw:draft}});
+    }
+    localStorage.setItem(key,JSON.stringify({schema:1,decisions:[],notes:[note]}));
+  },{title,body,key,kind,variant,shape:readTravelReceipt({answer:'已有的开场草稿'})});
+  await open();
+}
+async function settled(expected=answer){
+  await page.waitForFunction(key=>!!JSON.parse(localStorage.getItem(key)).notes[0].studio?.turns.at(-1)?.result,key);
+  await page.locator('.answer .say,.qds-answer').filter({hasText:expected}).first().waitFor();
+}
+async function noDialog(){
+  assert.equal(await page.getByRole('dialog').count(),0);
+  assert.equal(await button('让 Agent 复核').count(),0);
+}
+try{
+  await page.goto(url);await input.waitFor();
+  await seed('work','format');
+  await check.click();
+  await page.getByText('没有需要检查的内容变化。',{exact:true}).first().waitFor();
+  await noDialog();assert.equal((await calls()).length,0);
+  assert.equal((await read()).studio.turns.length,0);
+  await shot('no-difference');
+  console.log('PASS identical visible text has no dialog or Agent turn');
+
+  await seed('work');
+  const draft=page.locator('#work-prompt');
+  await draft.fill('暂存的另一条问题');
+  await page.evaluate(()=>{window.defer=true});
+  await block.fill('宣传预算 9 万元');
+  await check.evaluate(node=>{node.click();node.click()});
+  await page.waitForFunction(()=>window.requests.length===1);
+  await noDialog();await details.waitFor();
+  const req=(await calls())[0];
+  assert.equal(req.mode,'note');assert.equal(req.work,undefined);assert.equal(req.interpret,undefined);
+  assert.match(req.context,/预算 8 万元 → 宣传预算 9 万元/);
+  assert.match(req.context,/执行摘要/);assert.doesNotMatch(req.context,/暂存/);
+  assert.equal(await check.isDisabled(),true);assert.equal(await draft.inputValue(),'暂存的另一条问题');
+  await shot('work-checking');
+  await page.evaluate(()=>window.resolveCheck());await settled();
+  assert.equal((await calls()).length,1);
+  assert.equal(sent.length,1);
+  assert.match(sent[0],/宣传预算 8 万元 → 宣传预算 9 万元/);
+  assert.doesNotMatch(sent[0],/暂存/);
+  assert.equal((await read()).body,body.replace('8','9'));
+  assert.equal((await read()).studio.work.pending,undefined);
+  assert.equal(await page.locator('.answer .artifact').count(),0);
+  assert.equal(await draft.inputValue(),'暂存的另一条问题');
+  await shot('work-answered');
+  await check.focus();await check.press('Enter');
+  await page.waitForFunction(()=>document.activeElement?.classList.contains('answer'));
+  assert.equal((await calls()).length,1);
+  if(!await details.evaluate(el=>el.open))await details.locator('summary').click();
+  await details.getByRole('button',{name:/执行摘要/}).click();
+  await shot('work-located');
+  await open();await check.click();await settled();
+  assert.equal((await calls()).length,0);
+  assert.equal((await read()).studio.turns.length,1);
+  console.log('PASS autosave, double click, one read-only reply, draft, keyboard, jump and reopen');
+
+  await seed('work','preview');
+  const pending=(await read()).studio.work.pending;
+  await page.locator('#pending').waitFor();
+  await block.fill('宣传预算 9 万元');
+  await page.waitForFunction(key=>JSON.parse(localStorage.getItem(key)).notes[0].body.includes('9 万元'),key);
+  await page.locator('.bodyContent .plain .editable').last().fill('物料按 8 万元排期，周一复核。');
+  await check.click();await settled();
+  const saved=await read();
+  assert.equal(saved.studio.work.pending,pending);
+  assert.equal(saved.studio.turns.length,2);
+  assert.ok(new Set(saved.changes.map(i=>i.editVisit)).size>=2);
+  assert.equal(saved.studio.turns.at(-1).result.shape.document,'');
+  assert.match((await calls())[0].context,/宣传预算 8 万元 → 宣传预算 9 万元/);
+  assert.match((await calls())[0].context,/物料按 8 万元排期。 → 物料按 8 万元排期，周一复核。/);
+  assert.doesNotMatch((await calls())[0].context,/已有的开场草稿/);
+  await page.locator('#pending').waitFor();await shot('preview-preserved');
+  await open();await check.click();await settled();
+  assert.equal((await calls()).length,0);assert.equal((await read()).studio.work.pending,pending);
+  console.log('PASS consecutive paragraphs, previous writing preview and reopened result');
+
+  await seed('work','reference');
+  await check.click();await settled(referenceAnswer);
+  assert.equal((await calls()).length,1);
+  assert.match((await calls())[0].context,/原口径 8 万元/);
+  assert.doesNotMatch((await calls())[0].context,/暂未选入笔记|外部任务/);
+  assert.equal((await read()).studio.work.refs[0].text,'原口径 8 万元');
+  if(!await details.evaluate(el=>el.open))await details.locator('summary').click();
+  await details.getByText(/新口径 9 万元/).waitFor();
+  await shot('selected-source');
+  await button('更新 1 条参考').click();
+  await page.waitForFunction(key=>JSON.parse(localStorage.getItem(key)).notes[0].studio.work.refs[0].text.includes('新口径'),key);
+  await page.locator('.qd-impact-stale').waitFor();
+  assert.equal((await read()).body,body);
+  await open();
+  assert.match((await read()).studio.work.refs[0].text,/新口径 9 万元/);
+  await check.click();
+  await page.getByText('还没有可对比的旧稿。修改正文后再检查。',{exact:true}).first().waitFor();
+  assert.equal((await calls()).length,0);
+  console.log('PASS changed selection, explicit refresh, no other project tasks or unselected new text in prompt');
+
+  await seed('personal');
+  await editor.waitFor();
+  await check.click();
+  await page.getByText('还没有可对比的旧稿。修改正文后再检查。',{exact:true}).first().waitFor();
+  assert.equal((await calls()).length,0);
+  await editor.evaluate(el=>{
+    el.focus();
+    const w=document.createTreeWalker(el,NodeFilter.SHOW_TEXT);
+    while(w.nextNode()){
+      const node=w.currentNode,at=node.nodeValue.indexOf('8');
+      if(at<0)continue;
+      const range=new Range();range.setStart(node,at);range.setEnd(node,at+1);
+      getSelection().removeAllRanges();getSelection().addRange(range);return;
+    }
+    throw Error('No budget');
+  });
+  await page.keyboard.insertText('9');await check.click();await settled();
+  await noDialog();assert.equal((await calls()).length,1);
+  assert.equal((await read()).studio.work,undefined);
+  assert.match((await read()).body,/宣传预算 9 万元/);
+  assert.match((await calls())[0].context,/执行摘要/);
+  await shot('personal-answered');
+  if(!await details.evaluate(el=>el.open))await details.locator('summary').click();
+  await details.getByRole('button',{name:/执行摘要/}).click();
+  await page.waitForFunction(()=>document.activeElement?.matches('.qd-writer-content'));
+  assert.match(await page.evaluate(()=>getSelection().anchorNode.textContent),/物料/);
+  console.log('PASS old personal note, no prior version, live edit and line focus');
+
+  await page.setViewportSize({width:720,height:730});
+  await seed('work','edited');await page.evaluate(()=>{window.offline=true});
+  await check.click();await page.getByText('Agent 暂不可用',{exact:true}).first().waitFor();
+  await details.getByText(/物料按 8 万元/).waitFor();
+  await shot('offline-compact');
+  await page.evaluate(()=>{window.offline=false});
+  await button('重新生成').last().click();await settled();
+  assert.equal((await calls()).length,2);
+  assert.equal((await calls())[1].context,(await calls())[0].context);
+  assert.equal(await page.locator('.answer .artifact').count(),0);
+  await shot('compact-answered');
+  console.log('PASS compact, offline local evidence and scoped retry');
+
+  await page.setViewportSize({width:1360,height:820});
+  await seed('work');
+  await page.evaluate(()=>{window.failSave=true});
+  await block.fill('宣传预算 9 万元');await check.click();
+  await page.getByText(/测试保存失败/).first().waitFor();
+  assert.equal((await calls()).length,0);
+  assert.equal((await read()).body,body);
+  await page.evaluate(()=>{window.failSave=false;window.defer=true});
+  await check.click();await page.waitForFunction(()=>window.requests.length===1);
+  await block.fill('宣传预算 12 万元');
+  await page.waitForFunction(key=>JSON.parse(localStorage.getItem(key)).notes[0].body.includes('12 万元'),key);
+  await page.evaluate(()=>window.resolveCheck());await settled();
+  await page.locator('.qd-impact-stale').waitFor();
+  assert.match((await read()).body,/12 万元/);
+  assert.equal(await details.count(),0);
+  await shot('stale-result');
+  console.log('PASS save error stops submission, later edit keeps its text and marks the old result');
+  assert.deepEqual(errors,[]);
+}catch(error){
+  console.error((await page.locator('body').innerText()).slice(-980));
+  await shot('failure');throw error;
+}finally{await browser.close()}

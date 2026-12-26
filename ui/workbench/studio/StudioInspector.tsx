@@ -9,6 +9,7 @@ import type {WorkTarget} from '../ReadingDetailContext';
 import {WorkAnnotation} from '../WorkAnnotation';
 import {MessageSelection} from './MessageSelection';
 import {useNoteOptions} from '../NoteOptions';
+import {useDocumentImpact,type ImpactOptions} from '../DocumentImpact';
 import './inspector.css';
 
 export const EditingControls=createContext<ReactNode>(null);
@@ -16,11 +17,12 @@ export const EditingControls=createContext<ReactNode>(null);
 // The editor owns the work list, the existing Chat owns the composer. Give the
 // list a real place next to Chat history so neither covers the other or remounts.
 type SidebarOptions={
+  impact?:ImpactOptions;
   formatting:FormatSource;
   note:KnowledgeNote; editing:boolean; folded:boolean; empty:boolean; startInChat:boolean;
   reveal:()=>void; edit:()=>void; revealEditor?:()=>void;
 };
-export function useNoteSidebar({formatting,note,editing,folded,reveal,edit,empty,startInChat,revealEditor}:SidebarOptions){
+export function useNoteSidebar({impact,formatting,note,editing,folded,reveal,edit,empty,startInChat,revealEditor}:SidebarOptions){
   const id=useId();
   const travel=note.studio?.kind==='travel';
   const [host,mount]=useState<HTMLDivElement|null>(null);
@@ -65,7 +67,8 @@ export function useNoteSidebar({formatting,note,editing,folded,reveal,edit,empty
     requestAnimationFrame(()=>field.current?.focus({preventScroll:true}));
   }
   const selected=(travel||editing||empty)&&(list??(startOnList&&!activity?.rows.length));
-  return {activity,openReceipt:formatting.openReceipt,prepare:editing?formatting.flush:undefined,
+  const check=useDocumentImpact(note,impact,chat,locate);
+  return {check,activity,openReceipt:formatting.openReceipt,prepare:editing?formatting.flush:undefined,
     hasTasks:!!(sent||activity?.rows.length),sent,dispatched,announce,id,travel,note,host,mount,actions,mountActions,options,field,request,requestWork,reference,attach,
     selected,editing,visible:selected&&!folded,work,chat,cite,locate};
 }

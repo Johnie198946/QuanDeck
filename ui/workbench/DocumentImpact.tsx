@@ -1,72 +1,106 @@
-import {useMemo,useState} from 'react';
-import {createPortal} from 'react-dom';
-import {DialogCloseButton,ModalDialog} from '../../src/components/ui/ModalDialog';
+import {useLayoutEffect,useMemo,useRef,useState} from 'react';
 import {Icon} from '../../src/components/ui/Icon';
-import type {KnowledgeNote} from '../../src/data/knowledgeNotes';
+import {noteChanges,type KnowledgeNote} from '../../src/data/knowledgeNotes';
+import type {StudioTurn} from '../../src/data/travelStudio';
 import type {WorkDirectory} from '../../src/data/projections/workWriting';
-import type {WorkReference,WorkQuote} from '../../src/data/workNote';
-import {changedRefs,currentRefs,documentImpact,revisionQuestion} from '../../src/data/projections/documentImpact';
-import {formattedBlock,type Paper} from '../../src/data/workPaper';
+import type {WorkReference} from '../../src/data/workNote';
+import {currentRefs,documentImpact,impactContext,impactQuestion} from '../../src/data/projections/documentImpact';
+import {inStudio,studioJob,submitStudio} from '../../src/data/studioStore';
 import {useWorkdeck} from '../../src/state/WorkdeckContext';
-import './planning-review.css';
+import './document-impact.css';
 
-type Props={note:KnowledgeNote;dir?:WorkDirectory;paper?:Paper;busy:boolean;
- flush:()=>Promise<KnowledgeNote|undefined>;refresh?:(refs:WorkReference[])=>Promise<void>;
- ask:(message:string,quote?:WorkQuote)=>void};
-export function DocumentImpact({note,dir,paper,busy,flush,refresh,ask}:Props){
+export type ImpactOptions={
+  busy:boolean;dir?:WorkDirectory;
+  flush:()=>Promise<KnowledgeNote|undefined>;
+  refresh?:(refs:WorkReference[])=>Promise<void>;
+  locate?:(line:number)=>void;
+};
+
+// Both editors submit a single, read-only note question. Keep unsent chat,
+// marked passages and any open writing proposal outside this request.
+export function useDocumentImpact(note:KnowledgeNote,options:ImpactOptions|undefined,show:()=>void,jump:(id:string)=>void){
   const {toast}=useWorkdeck();
-  const [opened,open]=useState<KnowledgeNote>(),[loading,mark]=useState(false);
-  const source=opened&&note.revision<opened.revision?opened:note;
-  const refs=useMemo(()=>changedRefs(source,dir),[source,dir]);
-  const impact=useMemo(()=>opened?documentImpact(source,dir):undefined,[opened,source,dir]);
-  const changes=source.changes?.at(-1);
-  const changed=refs.length||!!changes?.before&&source.body!==source.studio?.generated?.body;
-  const fail=(e:unknown)=>toast(e instanceof Error?e.message:'正文未能保存。','error');
-  const show=async()=>{
-    if(loading)return;
+  const [loading,mark]=useState(false);
+  const opened=useMemo(()=>options&&note.body.trim()?noteChanges(note).length:undefined,[note.id]);
+  const running=useRef(false),active=useRef('');
+  useLayoutEffect(()=>{active.current=note.id;return ()=>{active.current=''}},[note.id]);
+  const latest=note.studio?.turns?.filter(t=>t.impact).at(-1);
+  const dir=options?.dir;
+  const enabled=!!options&&latest?.impact?.revision===note.revision;
+  const current=useMemo(()=>enabled?documentImpact(note,dir):undefined,[enabled,note,dir]);
+  const busy=!!options?.busy||loading;
+  async function run(refreshStamp?:string){
+    if(!options||busy||running.current||studioJob(note.id))return;
+    running.current=true;
     mark(true);
-    try{open(await flush()||note)}catch(e){fail(e)}finally{mark(false)}
-  };
-  function review(quote?:WorkQuote){
-    if(!impact||busy||loading)return;
-    const question=revisionQuestion(source,dir,!!quote);
-    open(undefined);
-    ask(question,quote);
+    try{
+      const saved=await options.flush();
+      if(active.current!==note.id)return;
+      if(!saved||saved.id!==note.id)throw Error('笔记尚未保存，请先写下正文。');
+      const impact=documentImpact(saved,dir,opened);
+      if(refreshStamp){
+        if(refreshStamp!==impact.stamp||!options.refresh)throw Error('正文或参考已变化，请重新检查。');
+        await options.refresh(currentRefs(saved.studio?.work?.refs||[],impact.refs));
+        toast('已更新参考，正文保持原样。');
+        return;
+      }
+      if(!impact.stamp){
+        toast(impact.compared?'没有需要检查的内容变化。':'还没有可对比的旧稿。修改正文后再检查。');
+        return;
+      }
+      const prior=saved.studio?.turns?.filter(t=>t.impact?.stamp===impact.stamp&&t.result&&!t.error&&!t.stopped).at(-1);
+      if(prior){jump(prior.id);return}
+      show();
+      await submitStudio(inStudio(saved),'note',impactQuestion,undefined,undefined,{
+        impact:{context:impactContext(saved,impact),stamp:impact.stamp,...impact.range}
+      });
+    }catch(error){
+      if(active.current===note.id)toast(error instanceof Error?error.message:'未能检查修改影响。','error');
+    }finally{
+      running.current=false;
+      if(active.current)mark(false);
+    }
   }
-  return <>
-    <button type="button" className="qd-impact-trigger" title="比较改动、引用和可能受影响的位置" aria-haspopup="dialog" onClick={()=>void show()} disabled={loading}>
-      <Icon name="search" size={15}/>检查影响{!!changed&&<i aria-hidden="true"/>}
-    </button>
-    {opened&&impact&&createPortal(<ModalDialog className="qd-change-review" aria-label="检查修改影响" onDismiss={()=>open(undefined)} busy={loading}>
-      <header><h2>检查修改影响</h2><DialogCloseButton label="关闭检查" onClick={()=>open(undefined)}/></header>
-      <div className="qd-change-body">
-        {impact.diff&&<div className="qd-change-row"><strong>最近的正文修改</strong>
-          <span>{impact.diff.before||'新增内容'}</span><b>→ {impact.diff.after||'已删除'}</b></div>}
-        {refs.map(({ref,latest})=><div className="qd-change-row" key={ref.key}>
-          <strong>{ref.title} · {ref.label}</strong>
-          <span>引用时　{ref.text}</span>
-          <b>{latest?'当前　'+latest.text:'来源已不可用，保留引用时的内容。'}</b>
-        </div>)}
-        {refs.some(r=>r.latest)&&refresh&&<button type="button" disabled={busy||loading} onClick={async()=>{
-          mark(true);
-          try{await refresh(currentRefs(source.studio?.work?.refs||[],refs));toast('已更新所选参考，正文保留原样')}
-          catch(e){fail(e)}finally{mark(false)}
-        }}>更新 {refs.filter(r=>r.latest).length} 条参考</button>}
-        {impact.related.map(row=>{
-          const matches=paper?.blocks.filter(b=>b.type==='p'&&!formattedBlock(b)&&b.text.length<=3000&&b.text.includes(row.text));
-          const target=matches?.length===1?matches[0]:undefined;
-          return <div className="qd-change-row" key={row.line}><strong>{row.section} · 仍提及 {row.matches.join('、')}</strong>
-            <span>{row.text}</span>
-            {target&&<button type="button" disabled={busy||loading} onClick={()=>review({id:target.id,range:target.text,start:0,end:target.text.length,before:target.text})}>只修订这段</button>}
-          </div>;
-        })}
-        {impact.updatedTasks.map(t=><div className="qd-change-row" key={t.key}><strong>{t.project} · {t.title}</strong><span>{t.status}　{t.progress.at(-1)?.text}</span></div>)}
-        {!refs.length&&!impact.related.length&&!impact.updatedTasks.length&&<p>未发现重复的旧数值或变化的项目引用。可以让 Agent 再检查结论和后续任务。</p>}
-        <p className="qd-change-note">相同数值可能代表不同口径。建议会先显示在对话中，确认后再改正文。</p>
-      </div>
-      <footer><button type="button" onClick={()=>open(undefined)}>继续编辑</button>
-        <button type="button" data-primary disabled={busy||loading||!source.body.trim()} onClick={()=>review()}>让 Agent 复核</button>
-      </footer>
-    </ModalDialog>,document.body)}
-  </>;
+  return {busy,loading,run,latest:latest?.id,current,options};
+}
+type Check=ReturnType<typeof useDocumentImpact>;
+
+export function DocumentImpact({check}:{check:Check}){
+  return <button type="button" className="qd-impact-trigger" title="保存修改，让 Agent 在对话中指出还需同步的地方"
+    disabled={check.busy} aria-busy={check.loading} aria-label="检查影响" onClick={()=>void check.run()}>
+    <Icon name="search" size={15}/>{check.loading?'检查中…':'检查影响'}
+  </button>;
+}
+
+export function ImpactFindings({turn,check}:{turn:StudioTurn;check:Check}){
+  const [limit,more]=useState(6);
+  if(!turn.impact||turn.id!==check.latest)return null;
+  const {current,options}=check;
+  if(!current||turn.impact.stamp!==current.stamp)
+    return <p className="qd-impact-stale">检查后内容有变化，以下意见对应旧版本。</p>;
+  const {refs,related,updatedTasks,edits}=current;
+  const count=refs.filter(r=>r.latest).length;
+  const summary=[related.length&&related.length+' 处提到相同数值',refs.length&&refs.length+' 条参考有变化',
+    updatedTasks.length&&updatedTasks.length+' 项任务待核对'].filter(Boolean).join(' · ');
+  if(!summary&&!turn.error)return null;
+  const total=related.length+updatedTasks.length+refs.length;
+  return <details className="qd-impact-findings" open={!turn.result||total<=2||undefined}>
+    <summary>{summary?'本机比对 · '+summary:'本机未找到相同旧值或来源变化'}</summary>
+    {!turn.result&&edits.slice(0,3).map((change,i)=><p key={i}>{change.section} · {change.before||'新增'} → {change.after||'删除'}</p>)}
+    {related.slice(0,limit).map((row,i)=><div className="qd-impact-line" key={i}>
+      {options?.locate?<button type="button" onClick={()=>options.locate!(row.line)}>{row.section} · 第 {row.line} 行 <Icon name="arrow-right" size={13}/></button>:
+        <strong>{row.section} · 第 {row.line} 行</strong>}
+      <span>{row.text}</span>
+    </div>)}
+    {updatedTasks.slice(0,limit).map(task=><div className="qd-impact-line" key={task.key}>
+      <strong>{task.title} · {task.value?'仍提及 '+task.value:'同步后有更新'}</strong>
+      <span>{task.status} {task.detail}</span>
+    </div>)}
+    {Math.max(related.length,updatedTasks.length)>limit&&<button type="button" onClick={()=>more(n=>n+12)}>查看更多位置和任务</button>}
+    {refs.map(({ref,latest})=><div className="qd-impact-line" key={ref.key}>
+      <strong>{ref.title} · {ref.label}</strong><span>引用时　{ref.text}</span>
+      <span>{latest?'当前　'+latest.text:'来源已不可用，原摘录已保留。'}</span>
+    </div>)}
+    {!!count&&options?.refresh&&<button type="button" disabled={check.busy} onClick={()=>void check.run(current.stamp)}>更新 {count} 条参考</button>}
+  </details>;
 }

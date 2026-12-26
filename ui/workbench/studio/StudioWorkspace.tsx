@@ -76,6 +76,7 @@ function StudioContent({note,notes,back,formatting,openNote,tripSources}:Tools&{
   const jobs=useSyncExternalStore(watchStudio,()=>studioJobs(note.id));
   const job=studioJob(note.id);
   const [format,formattingOpen]=useState(!travel&&(formatting.preferred||!!studio.fromExisting||formatting.hasWork));
+  const [formatAt,locateFormat]=useState<{line:number}>();
   const [tab,show]=useState<Tab>(()=>travel&&tripSources?'sources':travel&&!linkedGuide(note)&&(!studio.generated||studio.planning)?plan?.days.some(d=>d.items.length)?'schedule':'ideas':'body');
   const [trip,configure]=useState(false),[finishing,prepare]=useState(false);
   const [inSession,restore]=useState<KnowledgeNote>();
@@ -164,6 +165,8 @@ function StudioContent({note,notes,back,formatting,openNote,tripSources}:Tools&{
     wasTravel.current=travel;
   },[travel,studio,tab,edit,plan,note.body,go]);
   const side=useNoteSidebar({formatting,note,editing:format&&tab==='body',folded,reveal:openChat,edit:openEdit,
+    impact:travel?undefined:{busy:!!job,flush:format?formatting.flush:async()=>note,
+      locate:line=>{openEdit();locateFormat({line:line-1})}},
     revealEditor:compact?()=>hide(true):undefined,
     empty:!formatting.hasWork&&tab==='body',startInChat:!!job||travel||!formatting.hasWork});
   const ask=(mode:StudioMode,q:string,pics?:string[],submission?:StudioSubmission)=>{
@@ -273,7 +276,7 @@ function StudioContent({note,notes,back,formatting,openNote,tripSources}:Tools&{
           <Icon name="folder" size={14}/><span>{project||'关联项目'}</span></button>
         {!travel&&<button type="button" disabled={!!job} className="qds-text" onClick={()=>manage(initial||studio.seed||note.title)}>
           <Icon name="check-square" size={14}/>安排工作</button>}
-        {!travel&&<DocumentImpact note={note} busy={!!job} flush={format?formatting.flush:async()=>note} ask={text=>ask('note',text)}/>}
+        {!travel&&<DocumentImpact check={side.check}/>}
         <span className="qds-state"><Icon name="check" size={13}/>{job?'已保存提问':'已存本机'}</span>
         <button type="button" className="qds-icon" title="成稿记录" aria-label="成稿记录" onClick={()=>history(true)}><Mark name="history" size={17}/></button>
         <button className="qds-icon" type="button" aria-label="导出笔记" title="导出笔记" onClick={()=>saveAs(true)}><Mark name="download" size={17}/></button>
@@ -336,7 +339,7 @@ function StudioContent({note,notes,back,formatting,openNote,tripSources}:Tools&{
               <button type="button" className="qds-action" onClick={finish}>查看影响</button>
             </div>}
             {travel&&tab==='schedule'&&<div className="qds-schedule-proposal"><Proposal/></div>}
-            {tab==='body'&&format&&!travel?<FormatPane source={formatting} done={()=>formattingOpen(false)}/>:tab==='ideas'?<Ideas/>:tab==='media'?<TripMedia/>:tab==='bookings'?<Bookings memory={bookingView.current}/>:tab==='body'||tab==='guide'?<Document key={tab} job={job} undo={undo} edit={part=>part?editing(part):openEdit()}
+            {tab==='body'&&format&&!travel?<FormatPane source={formatting} at={formatAt} done={()=>{locateFormat(undefined);formattingOpen(false)}}/>:tab==='ideas'?<Ideas/>:tab==='media'?<TripMedia/>:tab==='bookings'?<Bookings memory={bookingView.current}/>:tab==='body'||tab==='guide'?<Document key={tab} job={job} undo={undo} edit={part=>part?editing(part):openEdit()}
               quote={v=>{setQuote(v);side.chat()}}/>:tab==='explore'||tab==='saved'?<Explore key={tab} memory={filters.current[tab]} saved={tab==='saved'}/>:
               tab==='inspire'?<Inspiration memory={ideaFilter.current}/>:tab==='calendar'?<Calendar/>:tab==='traffic'?<Transit/>:
               tab==='schedule'?<Schedule/>:tab==='map'?<MapPage key={located?.key||JSON.stringify(mapKeys)||String(single)} located={located} origin={mapOrigin} single={single} subset={!!mapKeys} keys={mapKeys??(mapOrigin==='explore'||mapOrigin==='saved'?filters.current[mapOrigin].keys:undefined)}/>:<Sources append={value=>editing('\n\n'+value)}/>}

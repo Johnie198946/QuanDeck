@@ -16,13 +16,14 @@ export interface FormatSource{
   activity?:ReturnType<typeof noteChatActivity>&{appointments?:ReturnType<typeof taskAppointments>};
   openReceipt:OpenNoteReceipt;
 }
-export function FormatPane({source,done,at}:{source:FormatSource;done:()=>void;at?:number}){
+export function FormatPane({source,done,at}:{source:FormatSource;done:()=>void;at?:{line:number}}){
   const pane=useRef<HTMLElement>(null);
   useLayoutEffect(()=>{
     if(at===undefined)return;
     const id=requestAnimationFrame(()=>{
       const body=pane.current?.querySelector<HTMLElement>('.qd-writer-content');
-      const target=body?.querySelector<HTMLElement>('[data-note-line="'+at+'"]');
+      const target=body?.querySelector<HTMLElement>('[data-note-line="'+at.line+'"]')??
+        Array.from(body?.querySelectorAll<HTMLElement>('[data-note-line]')??[]).reverse().find(el=>Number(el.dataset.noteLine)<at.line);
       if(!target||!body)return;
       body.focus({preventScroll:true});
       const anchor=target.querySelector('th,td,li')||target;

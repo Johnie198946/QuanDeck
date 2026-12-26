@@ -947,6 +947,7 @@ export function expandingIdeas(note:KnowledgeNote){
   return studioJobs(note.id)?.some(j=>!j.cancelled&&j.progress.batchesReady===false&&note.studio?.turns.some(t=>t.id===j.id&&t.expansion));
 }
 export interface StudioSubmission {
+  impact?:Omit<NonNullable<StudioTurn['impact']>,'revision'>&{context:string};
   paste?:NotePaste;
   media?:TurnMedia;
   original?:{id:string;excerpt:string};
@@ -964,6 +965,9 @@ export interface StudioSubmission {
   sources?:(noteId:string)=>Promise<import('./travelStudio').StudioRequest['workspace']>;
 }
 export async function submitStudio(note:KnowledgeNote,mode:StudioMode,question:string,pictures?:string[],work?:WorkInput,submission?:StudioSubmission):Promise<void>{
+  const impact=submission?.impact;
+  if(impact&&(mode!=='note'||note.studio?.kind!=='note'||work||pictures||!impact.stamp||!impact.context||
+      Object.keys(submission).some(key=>key!=='impact')))throw Error('请从当前笔记重新检查修改影响。');
   const original=submission?.original;
   const reference=submission?.reference;
   const {paste,media}=submission??{};
@@ -1023,11 +1027,13 @@ export async function submitStudio(note:KnowledgeNote,mode:StudioMode,question:s
     ...submission?.bookingFor&&{bookingFor:submission.bookingFor},
     basedOnPlan:mode==='plan'||mode==='ideas'||submission?.bookingFor||operation?note.projectTripPlan?.revision??0:undefined,
     basedOnBrief:['plan','ideas','flights','consult'].includes(mode)?note.studio?.briefRevision||0:undefined});
-  const initial:StudioTurn={id:requestId,...original&&{originalId:original.id},...direct&&{direct:true},
+  const initial:StudioTurn={id:requestId,...impact&&{impact:{revision:note.revision,stamp:impact.stamp,from:impact.from,through:impact.through},memoryOmitted:true},...original&&{originalId:original.id},...direct&&{direct:true},
     ...note.studio?.kind==='note'&&{memoryScope:scopeKey(note.studio.work?.owner),
       ...direct&&(submission?.explicitDirect||note.studio.work?.owner)&&{memoryOmitted:true}},question:query&&hasSecret(user)?'已隐藏可能包含凭据的消息':user,...query&&{workspace:query.scope},
     at:now(),imageCount:pictures?.length,reference,interpret,reuse:submission?.reuse,resolved:submission?.reuse!==undefined||undefined,...fields()};
   const checkWork=(s:Studio)=>{
+    if(impact&&(s.kind!=='note'||JSON.stringify(s.work?.refs)!==JSON.stringify(note.studio?.work?.refs)))
+      throw Error('参考资料已有变化，请重新检查。');
     if(original&&!s.collected?.some(c=>c.id===original.id&&!c.archived))throw Error('素材已移除，请重新选择。');
     if(s.kind==='note'&&scopeKey(s.work?.owner)!==scopeKey(note.studio?.work?.owner))
       throw Error('所属项目已有变化，请重新发送。');
@@ -1162,7 +1168,7 @@ export async function submitStudio(note:KnowledgeNote,mode:StudioMode,question:s
       const source=original&&saved.studio?.collected?.find(c=>c.id===original.id&&!c.archived);
       if(original&&!source)throw Error('素材已移除，请重新选择。');
       const background=source&&original?{recognizeOriginal:true,context:recognitionContext(source,original.excerpt,!!pictures?.length)}:direct?{}:operation?{operation,context:tripOperationContext(saved,initial)}:
-        tickets??{context:context??work?.context??studioContext(saved,mode,profile,user,initial.reuse)};
+        tickets??{context:impact?.context??context??work?.context??studioContext(saved,mode,profile,user,initial.reuse)};
       const reply=await run({channel:profile,...workspace&&{workspace},...background,
         ...initial.expansion&&saved.studio&&{expandIdeas:{
           seen:studioPlaces(saved.studio).slice(0,240).map(p=>[p.name,p.region,p.local] as [string,string,string])}},
