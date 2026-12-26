@@ -198,7 +198,7 @@ try{
       await sheet.getByText('The garden terrace overlooks the White Tower.').waitFor();
       assert.equal(await sheet.locator('.qds-sources a').first().getAttribute('href'),'https://example.org/park1');
       await shot('source-verification');
-      await page.getByText('正在加载更多照片…').waitFor();
+      await sheet.getByRole('status').getByText('正在加载更多照片',{exact:true}).waitFor();
       const [opened]=await page.evaluate(()=>window.albums);
       assert.deepEqual([opened.noteId,opened.turnId,opened.placeId],[input.noteId,input.requestId,'p1']);
       assert.deepEqual(Object.keys(opened).sort(),['noteId','placeId','requestId','turnId']);

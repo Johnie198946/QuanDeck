@@ -172,6 +172,26 @@ test('a public admission must match the actual section, price, currency and fina
   }
 });
 
+test('a district-prefixed heading requires the exact name and matching adjacent address, not a neighbouring rate',async()=>{
+  const main='河口文旅\n西河　滨水公园\n地址：西河区中路\n成人票：25元\n';
+  const tail='\n东河　山水公园\n地址：东河区南街\n门票：免费';
+  const good='东河　白塔公园\n地址：东河区北街\n交通：公交二路';
+  const ok=await checkVisit({text:main+good+'\n门票：免费'+tail});
+  assert.deepEqual(ok.channels,['itinerary-draft','idea-sources']);
+  assert.equal(ok.result.budget.prices[0].low,0);
+  for(const section of [
+    good+'\n成人票：18元',good+'\n周末\n门票：免费',good.replace('东河区','西河区')+'\n门票：免费',
+    good.replace('白塔公园','白塔公园西园')+'\n门票：免费','东河 白塔公园\n门票：免费',
+    good+'\n门票：免费\n北河　白塔公园\n地址：北河区码头\n成人票：20元',
+    '周末 白塔公园\n地址：周末区北街\n门票：免费',
+  ]){
+    const {result,channels}=await checkVisit({text:main+section+tail});
+    assert.ok(channels.includes('itinerary-check'),section);
+    assert.deepEqual(result.budget.prices,[]);
+    assert.equal(result.planning.costs,'partial');
+  }
+});
+
 test('the same note can revalidate a public card without reusing private data, changed pages or another agent',async()=>{
   const noteId=randomUUID();
   const first=await checkVisit({noteId,privateTip:'原行程个人备注',accept:true});
@@ -224,6 +244,9 @@ test('refuse ambiguous, conditional or unrelated admissions and retain the norma
     {text:'河口\n白塔公园\n门票：免费（限儿童）'},
     {text:'河口\n白塔公园\n周三\n门票：免费'},
     {text:'河口\n白塔公园\n门票：免费\n仅限活动期间'},
+    {text:'河口\n白塔公园\n门票：免费\n指定日需购票'},
+    {text:'河口\n白塔公园\nTickets: Free\nPeak season: 30 yuan',fee:[0,'CNY','Tickets: Free']},
+    {text:'河口\n白塔公园\nTickets: Free\nOn selected dates a fee applies.',fee:[0,'CNY','Tickets: Free']},
     {text:'河口\n如今的白塔公园不再实行免费对外开放。',fee:[0,'CNY','实行免费对外开放']},
     ...['西分园','内的展室','附近的灯塔','仅对儿童','经改建后，隔壁的花园','的一部分'].map(s=>({
       text:'河口\n目前白塔公园'+s+'实行免费对外开放。',fee:[0,'CNY','实行免费对外开放'],
@@ -321,6 +344,48 @@ test('six venues use three pairs and a quote cannot replace a different verified
   assert.equal(result.planning.costs,'done');
   assert.equal(result.planning.sourced,6);
   assert.ok(result.planning.ownStay&&result.planning.ownMeals);
+});
+
+test('a seasonal garden and an exhibition are both priced alongside a verified park, with real gaps on failure',async()=>{
+  const names=['江岸','北湖公园','西岛公园','水月园','河口博物馆主馆','河畔公园'];
+  for(const complete of [false,true]){
+    const input=brief(3),quotes=[],groups=[];
+    input.question='三天依次慢游，食宿另有安排';
+    input.planBrief.places=names.map((n,i)=>['p'+(i+1),n,'河口','景点','散步']);
+    const days=[1,2,3].map(n=>({n,name:'第'+n+'日',events:[0,1].map(i=>{
+      const k=(n-1)*2+i;
+      return [i?'14:00':'09:00',i?'15:00':'10:00','visit',k===3?'古典园林游赏':'慢游','',names[k],'散步','p'+(k+1)];
+    })}));
+    let drafts=0;
+    const result=await composeStudio(input,opts(async (req,emit)=>{
+      if(req.noteThread.channel==='itinerary-draft'){
+        if(!drafts)emit({stage:'accepted',sentPrompt:'已发出'});
+        return success(req,{days:++drafts===1?days.slice(0,1):days.slice(1)});
+      }
+      if(req.noteThread.channel==='idea-sources'){
+        const rows=JSON.parse(req.prompt.split('\n').at(-1));
+        groups.push(rows.map(v=>v.id));
+        return success(req,{profiles:rows.map(r=>({...r,title:r.name,url:link+'/'+r.id,fee:[0,'CNY','门票：免费']}))});
+      }
+      quotes.push(req.prompt);
+      const prices=[];
+      if(complete&&req.prompt.includes('水月园'))prices.push(['d2_2',20,40,'CNY','person','淡季20元，旺季40元，按日期复核',link+'/seasons']);
+      if(req.prompt.includes('河口博物馆主馆'))prices.push(['d3_1',100,120,'CNY','person','特展',link+'/expo']);
+      return success(req,{prices});
+    },{reader:async url=>{
+      const id=url.split('/').at(-1);
+      return {url,title:'河口',text:names[+id.slice(1)-1]+'\n'+(id==='p4'?'淡季20元，旺季40元':'门票：免费')};
+    }}));
+    assert.deepEqual(groups,[['p1','p2'],['p3','p4'],['p5','p6']]);
+    assert.equal(quotes.filter(p=>p.includes('水月园')).length,1);
+    assert.equal(quotes.filter(p=>p.includes('河口博物馆主馆')).length,1);
+    assert.ok(quotes.every(p=>!/西岛公园|北湖公园|河畔公园/.test(p)));
+    assert.equal(result.planning.costs,complete?'done':'partial');
+    assert.deepEqual(result.budget.missing.map(t=>t.label),complete?[]:['水月园']);
+    assert.equal(result.budget.prices.length,complete?5:4);
+    const garden=result.budget.prices.find(t=>t.key==='d2_2');
+    if(complete)assert.deepEqual([garden.low,garden.high,garden.source],[20,40,link+'/seasons']);
+  }
 });
 
 test('a changed page in a group only reopens that place, even alongside a confirmed fee',async()=>{

@@ -62,6 +62,32 @@ test('admission follows the bound venue even when the title is generic, excludin
   row[6]='门口集合后入内参观';
   assert.equal(tasks()[0].category,'ticket');
 });
+test('admission for a bound sightseeing garden excludes the surrounding district, residential gardens and transit',()=>{
+  const apply=(label,type='景点',title='午后赏景',detail='欣赏曲廊和假山',destination=label)=>{
+    const row=['14:00','15:00','visit',title,'',destination,detail,'p4'];
+    const shape={start:'',places:[['p4',label,'河湾',type]],days:[{events:[row]}]};
+    return budgetTasks(shape,{},{flexible:true}).map(t=>t.label);
+  };
+  for(const name of ['东园','水月园','东園','环翠苑（南区）','旧庭園','River Garden']){
+    assert.deepEqual(apply(name,name.startsWith('环')?'古典园林':'景点'),[name]);
+  }
+  assert.deepEqual(apply('水月园','景点','观景','赏花',''),['水月园']);
+  assert.deepEqual(apply('水月园',''),['水月园']);
+  assert.deepEqual(apply('东湖花园','','集合','等待车辆'),[]);
+  assert.deepEqual(apply('西溪别院','景点','古典园林游赏','欣赏假山',''),['西溪别院']);
+  assert.deepEqual(apply('东园','景点','门口集合后入园游览'),['东园']);
+  for(const name of ['河湾幼儿园','东园商城','东园地铁站','东园路','东园附近','东园码头','产业园','科技园','软件园','水月家园']){
+    assert.deepEqual(apply(name),[],name);
+  }
+  for(const type of ['住宅','餐厅','酒店','商业街','公交站','购物'])assert.deepEqual(apply('东园',type),[],type);
+  assert.deepEqual(apply('东园','景点','路过','园外拍照'),[]);
+  assert.deepEqual(apply('东园','景点','园外散步'),[]);
+  assert.deepEqual(apply('东园','景点','门口集合','不入园游览'),[]);
+  assert.deepEqual(apply('东园','景点','不入内参观','外观拍摄'),[]);
+  assert.deepEqual(apply('东园','景点','附近散步','只逛商圈，不进园'),[]);
+  assert.deepEqual(apply('东园','景点','午后散步','环湖','东园商业街'),[]);
+  assert.deepEqual(apply('东园','景点','门口集合'),[]);
+});
 test('a train with admission keeps the full pass coverage without asking for unrelated rooms or meals',()=>{
   const rail=event(),back=event('18:00','19:00','返程列车');
   const shape={area:'海湾',start:day,places:[],days:[{events:[rail]},{events:[back]}]};
