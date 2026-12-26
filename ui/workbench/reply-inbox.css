@@ -43,3 +43,9 @@ dialog.qr-reply-inbox {
 .qnr-plan-link strong {overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
 .qnr-plan-link span,.qnr-plan-link svg {flex:none}
 .qr-reply-error {position:fixed;z-index:20;top:50px;left:50%;color:#aa2825;background:white;border:1px solid #eee;border-radius:10px;padding:8px}
+
+.qds-work .qds-header .qds-inbox{flex:none;white-space:nowrap;font-size:13px;min-height:30px;padding:0 7px}
+.qr-reply-inbox .qr-activity-empty{font-size:14px;line-height:1.6;color:#676963;padding:8px 20px 26px;margin:0}
+.qr-reply-inbox .qr-activity-actions{display:flex;align-items:center;justify-content:space-between}
+.qr-reply-inbox .qr-activity-actions button{width:auto;white-space:nowrap}
+@container qds (max-width:730px){.qds-header .qds-inbox-label{display:none}}

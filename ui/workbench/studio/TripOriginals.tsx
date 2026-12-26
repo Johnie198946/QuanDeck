@@ -1,4 +1,11 @@
-import {lazy,Suspense,useEffect,useRef,useState} from 'react';
+import {lazy,Suspense,useEffect,useMemo,useRef,useState} from 'react';
+import {useWorkdeck} from '../../../src/state/WorkdeckContext';
+import {collectionFile} from '../projectSpaceCollectionData';
+import {readMaterialFile} from '../readMaterialFile';
+import {downloadMaterialFile} from '../MaterialPreview';
+import {refKey,tripProjectMaterials,unavailableMaterial,type TripProjectMaterial} from '../../../src/data/projections/tripProjectMaterials';
+import {currentTripMaterial,unlinkTripMaterial} from '../../../src/data/tripReferences';
+import {TripProjectPicker,useTripProject} from './TripProjectPicker';
 import {DialogCloseButton,ModalDialog} from '../../../src/components/ui/ModalDialog';
 import {Icon} from '../../../src/components/ui/Icon';
 import type {PreviewPage} from '../../../src/components/runtime/PdfPreview';
@@ -21,6 +28,8 @@ export function TripCollector({close}:{close:()=>void}){
   const {note,go,notify}=useStudio();
   const [body,text]=useState(''),[url,link]=useState('');
   const [file,choose]=useState<File>();
+  const [picking,pick]=useState(false);
+  const project=useTripProject();
   const [warning,flag]=useState(''),[saving,wait]=useState(false);
   const picker=useRef<HTMLInputElement>(null),pending=useRef(false);
   function files(list:FileList|null){
@@ -37,12 +46,14 @@ export function TripCollector({close}:{close:()=>void}){
       notify(result.studio?.collected?.[0].placeKeys?.length?'已保存原件，地点可在想法和探索中查看':'已保存到素材收集站');
     }catch(e){flag(message(e));pending.current=false;wait(false)}
   }
+  if(picking)return <TripProjectPicker close={()=>pick(false)} done={()=>{close();go('sources')}}/>;
   return <ModalDialog className="qds-modal qds-add-source qds-collect" aria-label="添加素材" onDismiss={close}
     initialFocus="textarea" busy={saving} dismissOnBackdrop>
     <form onSubmit={e=>{e.preventDefault();void submit()}} onDragOver={e=>e.preventDefault()}
       onDrop={e=>{if(e.dataTransfer.files.length){e.preventDefault();files(e.dataTransfer.files)}}}
       onPaste={e=>{if(e.clipboardData.files.length){e.preventDefault();files(e.clipboardData.files)}}}>
       <header><b>添加素材</b><DialogCloseButton label="关闭" onClick={close}/></header>
+      {project&&!file&&!body&&!url&&<button type="button" className="qds-action" onClick={()=>pick(true)}><Icon name="folder" size={15}/>从项目资料引用</button>}
       <textarea value={body} onChange={e=>text(e.target.value)} rows={4} maxLength={50000} aria-label="素材内容" placeholder="粘贴摘录，或写下想去的地方"/>
       <input type="url" value={url} aria-label="网页链接" onChange={e=>link(e.target.value)} placeholder="原网页或地图链接（选填）"/>
       <input ref={picker} hidden type="file" accept="application/pdf,image/png,image/jpeg,image/webp" aria-label="添加原件"
@@ -56,9 +67,13 @@ export function TripCollector({close}:{close:()=>void}){
   </ModalDialog>;
 }
 
-function OriginalReader({source,close,mark}:{source:TripOriginal;close:()=>void;mark:boolean}){
+function OriginalReader({source,close,mark,material}:{source:TripOriginal;close:()=>void;mark:boolean;material?:TripProjectMaterial}){
   const {note,studio,places,notify,ask,busy,go,open}=useStudio();
-  const file=note.attachments.find(f=>f.id===source.fileId);
+  const {api}=useWorkdeck(),ref=source.projectRef;
+  const unavailable=!!ref&&!material;
+  const file=ref?material?.file:note.attachments.find(f=>f.id===source.fileId);
+  const [excerpt,setExcerpt]=useState<string>();
+  const body=excerpt??source.body;
   const [image,preview]=useState<{url:string;blob:Blob}>();
   const [pdf,show]=useState<Uint8Array>();
   const [page,changePage]=useState<PreviewPage>();
@@ -71,12 +86,19 @@ function OriginalReader({source,close,mark}:{source:TripOriginal;close:()=>void;
   useEffect(()=>{
     alive.current=true;
     let active=true,local='';
-    if(file)void readNoteFilePreview(note.id,file).then(v=>{
+    const read=async()=>{
+      if(!ref)return readNoteFilePreview(note.id,file!);
+      const {row}=await currentTripMaterial(api,note.id,source);
+      if(!row.file)throw Error(unavailableMaterial);
+      return readMaterialFile(collectionFile(ref.projectId,row.item,row.file));
+    };
+    if(file)void read().then(v=>{
       if(!active)return;
       if(v.kind==='image'){
         const blob=new Blob([new Uint8Array(v.bytes)],{type:v.mime});
         local=URL.createObjectURL(blob);preview({url:local,blob});
       }else if(v.kind==='pdf')show(new Uint8Array(v.bytes));
+      else if(v.kind==='text')setExcerpt(v.text);
       else warn('这份文件暂时无法预览，可下载原件。');
     }).catch(e=>{if(active)warn(message(e))});
     return ()=>{active=false;alive.current=false;if(local)URL.revokeObjectURL(local)};
@@ -104,73 +126,103 @@ function OriginalReader({source,close,mark}:{source:TripOriginal;close:()=>void;
       if(page&&!page.text.trim())data=page.canvas.toDataURL('image/jpeg',.88);
       if(!alive.current)return;
       select(data);
-      edit([source.body,url&&url!==source.body.trim()?url:'',page?.text].filter(Boolean).join('\n').slice(0,4800));
+      edit([body,url&&url!==body.trim()?url:'',page?.text].filter(Boolean).join('\n').slice(0,4800));
       set('review');
     }catch(e){warn(message(e))}finally{wait(false)}
   }
-  function send(){
-    try{recognitionContext(source,text,!!picture)}
-    catch(e){warn(message(e));return}
-    ask('ideas','从我选的素材中识别具体地点，整理成可加入行程的地点卡片。只列有依据的地点，最多三处。',
-      picture?[picture]:undefined,{original:{id:source.id,excerpt:text},onSaved:()=>{if(alive.current){close();go('ideas')}}});
+  async function download(){
+    if(!file)return;
+    if(!ref)return downloadOutputFile(KNOWLEDGE_FILES,file);
+    const {row}=await currentTripMaterial(api,note.id,source);
+    if(!row.file)throw Error(unavailableMaterial);
+    return downloadMaterialFile(collectionFile(ref.projectId,row.item,row.file));
+  }
+  async function send(){
+    if(saving||busy)return;
+    wait(true);
+    try{
+      recognitionContext(source,text,!!picture);
+      if(ref)await currentTripMaterial(api,note.id,source);
+      if(alive.current)ask('ideas','从我选的素材中识别具体地点，整理成可加入行程的地点卡片。只列有依据的地点，最多三处。',
+      picture?[picture]:undefined,{original:{id:source.id,excerpt:text},updateView:'sources',onSaved:()=>{if(alive.current){close();go('ideas')}}});
+    }catch(e){warn(message(e))}finally{wait(false)}
   }
   function attach(p:StudioPlace){
     if(links.some(l=>l.key===p.key)){warn('这份原件已关联该地点。');return}
     void act(()=>attachTripPlace(note.id,source.id,p),'已关联「'+p.name+'」，可在想法和探索中查看');
   }
-  const ready=!source.fileId||!!image||!!page;
+  const ready=!unavailable&&(!(source.fileId||file)||!!image||!!page||!!excerpt);
   const initial=!file&&source.body.length<70&&!/[\n。！？]/.test(source.body)?source.body.trim():'';
   return <ModalDialog className="qds-modal qds-original-reader" aria-label="素材原件" onDismiss={close} busy={saving} dismissOnBackdrop>
     <header><strong>{mode==='review'?'确认识别内容':mode==='search'?'关联地点':source.title}</strong><DialogCloseButton label="关闭" onClick={close}/></header>
     <div className="qds-dialog-scroll">
       {mode==='read'&&<>
+        {unavailable&&<p role="alert">{unavailableMaterial}</p>}
+        {material&&<small>引用自本项目的「资料收藏」</small>}
+        {file&&!image&&!pdf&&excerpt===undefined&&!issue&&<p role="status">正在读取原件…</p>}
         {image&&<img src={image.url} alt={source.title}/>}
         {pdf&&file&&<Suspense fallback={<p>正在读取 PDF…</p>}><PdfPreview bytes={pdf} name={file.name} onPage={changePage}/></Suspense>}
-        {file&&<button type="button" className="qds-text" onClick={()=>void downloadOutputFile(KNOWLEDGE_FILES,file).catch(e=>warn(message(e)))}>
+        {file&&<button type="button" className="qds-text" onClick={()=>void download().catch(e=>warn(message(e)))}>
           <Icon name="attachment" size={14}/>下载原件 · {fileSize(file.size)}</button>}
         {source.fileId&&!file&&<p role="alert">未找到这份原件，仍可查看已关联的地点。</p>}
-        {source.body&&<p className="qds-captured-text">{source.body}</p>}
+        {body&&<p className="qds-captured-text">{body}</p>}
         {url&&<a href={url} target="_blank" rel="noreferrer">打开 {new URL(url).hostname} ↗</a>}
         {links.map(p=><button className="qds-action" type="button" key={p.key} onClick={()=>{close();open(p)}}><Icon name="map-pin" size={14}/>{p.name}</button>)}
       </>}
       {mode==='search'&&<><StopPlacePicker initial={initial} label="查找素材中的地点" onChoose={attach}/>
-        <p className="qds-captured-text">{source.body||source.title}</p></>}
+        <p className="qds-captured-text">{body||source.title}</p></>}
       {mode==='review'&&<>
         {picture&&<img src={picture} alt="交给 Agent 的图片"/>}
         <textarea aria-label="交给 Agent 的选段" rows={7} maxLength={4800} value={text} onChange={e=>edit(e.target.value)} placeholder="可补充地点线索"/>
         <small>{page?'第 '+page.page+' 页 · ':''}仅发送上方{picture?'图片和':''}选段，可编辑至 4,800 字。{picture?'读图需要连接 Codex。':''}</small>
       </>}
-      {mode==='archive'&&<p>原件会移到「已收起」。已加入行程、想去和对话的地点保留。</p>}
+      {mode==='archive'&&<p>{ref?'只解除这篇笔记的引用，项目原件和已排的行程保留。':'原件会移到「已收起」。已加入行程、想去和对话的地点保留。'}</p>}
       {issue&&<p role="alert">{issue}</p>}
     </div>
     <footer>
       {mode==='read'?<>
-        <button type="button" className="qds-text" onClick={()=>set('archive')}>收起原件</button>
-        <button type="button" className="qds-action" onClick={()=>set('search')}>关联地点</button>
+        <button type="button" className="qds-text" onClick={()=>set('archive')}>{ref?'解除引用':'收起原件'}</button>
+        <button type="button" className="qds-action" disabled={unavailable} onClick={()=>set('search')}>关联地点</button>
         <button type="button" disabled={busy||saving||!ready} className="qr-primary-action" onClick={()=>void review()}>{pdf?'识别这一页':'让 Agent 识别'}</button>
       </>:<>
         <button type="button" className="qds-action" onClick={()=>{set('read');warn('')}}>返回原件</button>
         {mode==='review'&&<button type="button" disabled={busy||saving} className="qr-primary-action" onClick={send}>发送并识别地点</button>}
-        {mode==='archive'&&<button type="button" disabled={saving} className="qds-action" onClick={()=>void act(()=>archiveTripOriginal(note.id,source.id,true),'已收起，可在素材页恢复')}>确认收起</button>}
+        {mode==='archive'&&(ref?<button type="button" disabled={saving} className="qds-action" onClick={()=>void act(()=>unlinkTripMaterial(note.id,source),'已解除引用，项目原件保留')}>确认解除引用</button>:
+          <button type="button" disabled={saving} className="qds-action" onClick={()=>void act(()=>archiveTripOriginal(note.id,source.id,true),'已收起，可在素材页恢复')}>确认收起</button>)}
       </>}
     </footer>
   </ModalDialog>;
 }
 
 export function TripOriginals({compact=false}:{compact?:boolean}){
-  const {note,studio,places,open,arrange,notify,addMaterial,go}=useStudio();
+  const {note,studio,library,places,open,arrange,notify,addMaterial,go}=useStudio();
+  const project=useTripProject();
+  const [picking,pick]=useState(false);
+  const linkedItems=useMemo(()=>{
+    const refs=new Set(studio.collected?.flatMap(c=>c.projectRef?[c.projectRef.itemId]:[]));
+    return refs.size?tripProjectMaterials(library,note,project,refs):new Map<string,TripProjectMaterial>();
+  },[studio.collected,library,note,project]);
+  const resolve=(c:TripOriginal)=>c.projectRef?linkedItems.get(refKey(c.projectRef)):undefined;
   const [reading,read]=useState<{id:string;mark:boolean}>();
   const [filter,find]=useState('');
-  const all=studio.collected??[],live=all.filter(c=>!c.archived),archived=all.filter(c=>c.archived);
+  const all=(studio.collected??[]).map(c=>{
+    if(!c.projectRef)return c;
+    const row=resolve(c);
+    return {...c,title:row?.title??'项目资料已失效',body:row?.body??'',url:row?.url};
+  }),live=all.filter(c=>!c.archived),archived=all.filter(c=>c.archived);
   const source=live.find(c=>c.id===reading?.id);
-  if(compact&&!live.length)return null;
+  const picker=picking&&<TripProjectPicker close={()=>pick(false)} done={()=>{pick(false);find('')}}/>;
+  const shortcut=project&&<button className="qds-action" type="button" onClick={()=>pick(true)}><Icon name="folder" size={15}/>从项目资料引用</button>;
+  if(compact&&!live.length)return project?<div className="qds-project-shortcut">{shortcut}{picker}</div>:null;
   const entries=compact?live.slice(0,3):live.filter(c=>!filter.trim()||
     [c.title,c.url,c.body,...attachedPlaces(studio,places,c).map(p=>p.name)].join(' ').toLowerCase().includes(filter.trim().toLowerCase()));
   return <section className="qds-originals" data-compact={compact||undefined} aria-label={compact?'收集的想法':'素材收集站'}>
     <div className="qds-heading">{compact?<h3>我的收藏 · {live.length}</h3>:<h2>素材收集站</h2>}
+      <div className="qds-actions">{shortcut}
       {compact?<button className="qds-text" type="button" onClick={()=>go('sources')}>查看原件<Icon name="chevron-right" size={13}/></button>:
-        <button className="qr-primary-action" type="button" onClick={addMaterial}><Icon name="plus" size={15}/>添加素材</button>}
+        <button className="qr-primary-action" type="button" onClick={addMaterial}><Icon name="plus" size={15}/>添加素材</button>}</div>
     </div>
+    {picker}
     {!compact&&live.length>3&&<input type="search" aria-label="搜索素材" placeholder="搜索原文、文件名或地点" value={filter} onChange={e=>find(e.target.value)}/>}
     {!live.length&&<button type="button" className="qds-drop-original" onClick={addMaterial}>
       <Icon name="attachment" size={23}/><span>保存网页、摘录、图片或 PDF<small>从其他应用收藏到这趟旅行的内容也会放在这里。</small></span></button>}
@@ -179,7 +231,7 @@ export function TripOriginals({compact=false}:{compact?:boolean}){
       const linked=attachedPlaces(studio,places,c);
       return <div key={c.id} className="qds-original-card">
         <button className="qds-original-open" type="button" onClick={()=>read({id:c.id,mark:false})}>
-          <span><Icon name={glyph[c.kind]} size={15}/>{kind[c.kind]} · {new Date(c.at).toLocaleDateString('zh-CN',{month:'short',day:'numeric'})}</span>
+          <span><Icon name={glyph[c.kind]} size={15}/>{c.projectRef&&'项目 · '}{kind[c.kind]} · {new Date(c.at).toLocaleDateString('zh-CN',{month:'short',day:'numeric'})}</span>
           <strong>{c.title}</strong>
           {!compact&&c.body&&c.title!==c.body&&<small>{c.body.slice(0,170)}</small>}
         </button>
@@ -187,14 +239,14 @@ export function TripOriginals({compact=false}:{compact?:boolean}){
           <button type="button" className="qds-text" onClick={()=>open(p)}><Icon name="map-pin" size={14}/><span>{p.name}</span></button>
           {!compact&&<button type="button" className="qds-icon" aria-label={'安排行程 '+p.name} title="加入行程" onClick={()=>arrange(placeItem(p))}><Icon name="plus" size={16}/></button>}
         </div>)}
-        {!linked.length&&!compact&&<button type="button" className="qds-text" onClick={()=>read({id:c.id,mark:c.kind==='text'&&c.body.trim().length<48})}>
-          {c.kind==='text'&&c.body.trim().length<48?'关联地点':'查看与识别'}<Icon name="chevron-right" size={13}/></button>}
+        {!linked.length&&!compact&&<button type="button" className="qds-text" onClick={()=>read({id:c.id,mark:!c.projectRef&&c.kind==='text'&&c.body.trim().length<48})}>
+          {c.projectRef&&!resolve(c)?'查看引用':!c.projectRef&&c.kind==='text'&&c.body.trim().length<48?'关联地点':'查看与识别'}<Icon name="chevron-right" size={13}/></button>}
       </div>;
     })}</div>
     {!compact&&!!archived.length&&<details className="qds-material-history"><summary>已收起 · {archived.length}</summary>
       {archived.map(c=><div className="qds-section-head" key={c.id}><span>{c.title}</span>
         <button type="button" className="qds-text" onClick={()=>void archiveTripOriginal(note.id,c.id,false).catch(e=>notify(message(e),true))}>恢复</button></div>)}
     </details>}
-    {source&&<OriginalReader source={source} key={source.id} mark={!!reading?.mark} close={()=>read(undefined)}/>}
+    {source&&<OriginalReader source={source} material={resolve(source)} key={source.id+':'+!!resolve(source)} mark={!!reading?.mark} close={()=>read(undefined)}/>}
   </section>;
 }

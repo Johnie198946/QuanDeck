@@ -50,7 +50,8 @@ try {
   },{scenes,noteName,targetName,sourceName});
 
   async function dragText(locator,text) {
-    await locator.scrollIntoViewIfNeeded();
+    await locator.evaluate(el=>el.scrollIntoView({block:'center',behavior:'instant'}));
+    await locator.click({trial:true});
     const [first,last]=await locator.evaluate((element,text)=>{
       const walker=document.createTreeWalker(element,NodeFilter.SHOW_TEXT);
       while(walker.nextNode()) {
@@ -72,12 +73,19 @@ try {
   await page.reload();await moduleButton('帮你记').click();
   await page.getByRole('button',{name:noteName,exact:true}).click();
   const editor=page.getByRole('textbox',{name:'笔记正文'});
+  await page.getByRole('tab',{name:'批注与任务',exact:true}).click();
+  const cardFor=async scene=>{
+    const row=page.locator('.qn-work-row').filter({hasText:scene.task}).first();
+    const toggle=row.locator('.qn-work-open').first();
+    if(await toggle.getAttribute('aria-expanded')!=='true')await toggle.click();
+    return row;
+  };
   const toolbar=page.getByRole('toolbar',{name:'回执选段操作'});
   const favorite=page.getByRole('dialog',{name:'收藏到项目'});
   async function favoriteHeading(scene) {
-    const receipt=editor.getByRole('region',{name:'任务回执 · '+scene.task});
+    const receipt=await cardFor(scene);
     const heading=receipt.getByRole('heading',{name:scene.heading,exact:true});
-    if(!await heading.isVisible())await receipt.locator('.qnr-record[data-kind="回复"] .qnr-record-head').click();
+    await heading.waitFor();
     await dragText(heading,scene.heading);
     await toolbar.getByRole('button',{name:'收藏选段到项目'}).click();
     await favorite.waitFor();
@@ -101,14 +109,14 @@ try {
   }
   // Selecting a short excerpt from a normal paragraph must remain possible.
   const excerpt='北门入馆';
-  const info=editor.getByRole('region',{name:'任务回执 · '+scenes[0].task}).getByText(scenes[0].detail,{exact:true});
+  const info=(await cardFor(scenes[0])).getByText(scenes[0].detail,{exact:true});
   await dragText(info,excerpt);
   await toolbar.getByRole('button',{name:'收藏选段到项目'}).click();
   assert.equal(await favorite.locator('blockquote').innerText(),excerpt);
   await favorite.getByRole('button',{name:'关闭收藏'}).click();
 
   await favorite.waitFor({state:'detached'});
-  const receipt=editor.getByRole('region',{name:'任务回执 · '+scenes[0].task});
+  const receipt=await cardFor(scenes[0]);
   await receipt.getByRole('heading',{name:scenes[0].heading,exact:true}).scrollIntoViewIfNeeded();
   await receipt.evaluate((el,scene)=>{
     const heading=[...el.querySelectorAll('h3')].find(h=>h.textContent===scene.heading);
@@ -136,12 +144,9 @@ try {
   const scene=scenes[0], noteKey='quandeck.personal-knowledge.v1';
   const readNote=()=>page.evaluate(({noteKey,noteId})=>JSON.parse(localStorage.getItem(noteKey)).notes.find(n=>n.id===noteId),{noteKey,noteId:ids.noteId});
   const openReceipt=async()=>{
-    const work=page.getByRole('tab',{name:'工作',exact:true});
+    const work=page.getByRole('tab',{name:'批注与任务',exact:true});
     if(await work.getAttribute('aria-selected')!=='true')await work.click();
-    const card=page.locator('.qn-work-row').filter({hasText:scene.task});
-    const head=card.locator('.qn-work-open');
-    if(await head.getAttribute('aria-expanded')!=='true')await head.click();
-    return card;
+    return cardFor(scene);
   };
   let card=await openReceipt();
   const selectExcerpt=async()=>{

@@ -53,7 +53,14 @@ export function validOperation(op,itinerary=false,selected=false){
   if(!op||typeof op!=='object'||Array.isArray(op)||
     op.day!==undefined&&(!Number.isInteger(op.day)||op.day<1||op.day>99))return false;
   const keys=Object.keys(op);
-  if(selected&&['facts','photos'].includes(op.kind)&&op.placeOnly===true)return keys.every(k=>k==='kind'||k==='placeOnly');
+  if(selected&&['facts','photos'].includes(op.kind)&&op.placeOnly===true){
+    if(op.focus===undefined)return keys.every(k=>k==='kind'||k==='placeOnly');
+    const f=op.focus;
+    return op.kind==='facts'&&keys.every(k=>['kind','placeOnly','focus'].includes(k))&&!!f&&typeof f==='object'&&
+      Object.keys(f).every(k=>['scope','keys','stamp'].includes(k))&&['explore','saved','food','stay','transport','flights'].includes(f.scope)&&
+      typeof f.stamp==='string'&&/^[a-f0-9]{64}$/.test(f.stamp)&&Array.isArray(f.keys)&&f.keys.length>0&&f.keys.length<=6&&
+      new Set(f.keys).size===f.keys.length&&f.keys.every(k=>typeof k==='string'&&!!k&&k.length<=500);
+  }
   if(selected&&op.kind==='option')return keys.every(k=>['kind','source','index','day'].includes(k))&&
     typeof op.source==='string'&&!!op.source&&op.source.length<=128&&Number.isInteger(op.index)&&op.index>=0&&op.index<6;
   if(['review','facts','transport','photos'].includes(op.kind))return keys.every(k=>k==='kind'||k==='day');

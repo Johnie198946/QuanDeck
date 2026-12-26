@@ -1,6 +1,8 @@
 import {coverList} from '../../../src/data/placePreview';
 import {proposalPrompt} from './SuggestRoute';
 import {centerNewRow} from './IdeaBatch';
+import {TripFeedback,TripRecheck} from './TripUpdate';
+import {venueChecks} from '../../../src/data/tripRecheck';
 import {materialLabel} from '../../../src/data/materialLabel';
 import {visitPin} from '../../../src/data/maps/personalPin';
 import {VenueReview} from './VenueReview';
@@ -52,7 +54,8 @@ export function PlaceTile({place,choose}:{place:StudioPlace;choose?:{label:strin
 
 export interface ExploreState {word?:string;group?:string;limit?:number;round?:string;rows?:boolean;filter?:string;keys?:string[]}
 export function Explore({saved=false,memory}:{saved?:boolean;memory:ExploreState}){
-  const {places,studio,ask,busy,go}=useStudio();
+  const {places,studio,ask,busy,go,job}=useStudio();
+  const searching=!!job&&studio.turns.some(t=>t.id===job.id&&t.mode==='explore'&&!t.operation);
   const [word,input]=useState(memory.word||''),[group,choose]=useState(memory.group||''),[limit,more]=useState(memory.limit||6);
   const [rows,layout]=useState(!!memory.rows),[filter,find]=useState(memory.filter||'');
   const [narrow,show]=useState(!!filter);
@@ -98,10 +101,10 @@ export function Explore({saved=false,memory}:{saved?:boolean;memory:ExploreState
       </button>)}
     </div>}
     {!saved&&<form className="qds-discover" onSubmit={e=>{
-      e.preventDefault();if(!busy){ask('explore',word.trim()||'根据我们刚才的想法，再找 6 个合适的真实地点，不要重复。');input('');reset();recall(false)}
+      e.preventDefault();if(!busy){ask('explore',word.trim()||'根据我们刚才的想法，再找 6 个合适的真实地点，不要重复。',undefined,{updateView:'explore'});input('');reset();recall(false)}
     }}><Mark name="spark" size={16}/><input aria-label="说说想玩什么" value={word} onChange={e=>input(e.target.value)}
       placeholder="说说想找的，比如拍车机位、小众温泉、少走路…" maxLength={2800}/>
-      <button className="qr-primary-action" disabled={busy}>{busy?'查找中':'帮我找'}<Icon name="arrow-right" size={14}/></button>
+      <button className="qr-primary-action" disabled={busy}>{searching?'查找中':'帮我找'}<Icon name="arrow-right" size={14}/></button>
     </form>}
     {!saved&&<div className="qds-section-head qds-scope">
       <button className="qds-text" type="button" onClick={()=>{reset();recall(false)}}><Icon name="chevron-left" size={12}/>{current?'全部探索':'全部地点'}</button>
@@ -119,11 +122,13 @@ export function Explore({saved=false,memory}:{saved?:boolean;memory:ExploreState
       {saved&&(active.length?<button type="button" className="qr-primary-action" disabled={busy} onClick={()=>ask('plan',proposalPrompt)}>排行程<Icon name="arrow-right" size={15}/></button>:
         <button type="button" className="qds-btn" onClick={()=>go('explore')}><Icon name="map-pin" size={14}/>去探索</button>)}
     </div>
+    {!saved&&<TripFeedback view="explore"/>}
+    <TripRecheck scope={saved?'saved':'explore'} rows={venueChecks(list,saved?'saved':'explore')}/>
     <div className="qds-grid" ref={grid} data-rows={rows||undefined}>{list.map(place=><PlaceTile key={place.key} place={place}/>)}
-      {busy&&!saved&&!list.length&&Array.from({length:6},(_,i)=><div key={i} className="qds-skeleton"><div className="qds-wave"/><b/><span/></div>)}
+      {searching&&!saved&&!list.length&&Array.from({length:6},(_,i)=><div key={i} className="qds-skeleton"><div className="qds-wave"/><b/><span/></div>)}
     </div>
     {visible.length>limit&&<button type="button" className="qds-more qds-action" onClick={()=>{firstNew.current=limit;more(limit+6)}}>再看 {Math.min(visible.length-limit,6)} 处<Icon name="chevron-down" size={14}/></button>}
-    {!list.length&&!busy&&<div className="qds-empty">
+    {!list.length&&(saved||!searching)&&<div className="qds-empty">
       {saved?<Mark name="saved" size={23}/>:<Icon name="map" size={26}/>}
       <h3>{active.length?'没找到匹配的地点':saved?'把心动的地方先存起来':'先说说你期待的体验'}</h3>
       {active.length?<button type="button" className="qds-action" onClick={reset}>清除筛选</button>:saved?<><p>在探索里点爱心，喜欢的地点就会出现在这里。</p>

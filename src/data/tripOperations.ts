@@ -1,4 +1,5 @@
 import {sharedStopNote,sharedVisitAddress} from './tripEdits';
+import {checkContext,type CheckFocus} from './tripRecheck';
 import {clean,hasSecret} from './chat/privacy';
 import {intentText} from './chat/channels';
 import {mentionsTripDay,outsideTrip,sameTripRequest,priorEditorChange,tripCollection} from './tripContinuity';
@@ -11,7 +12,7 @@ import type {KnowledgeNote} from './knowledgeNotes';
 // The display channel is independent of what to do and what to look up.
 // Day numbers in the Agent contract are one-based. IDs never come from it.
 export type TripChange={kind:'adjust';target:string;day?:number;date?:string;start?:string;minutes?:number;shift?:number;add?:boolean};
-export type TripOperation=TripChange|{kind:'review'|'transport';day?:number}|{kind:'facts'|'photos';day?:number;placeOnly?:true}|
+export type TripOperation=TripChange|{kind:'review'|'transport';day?:number}|{kind:'facts'|'photos';day?:number;placeOnly?:true;focus?:CheckFocus}|
   {kind:'option';source:string;index:number;day?:number};
 export const operationNames={adjust:'调整时段',review:'核对现有行程',transport:'核查交通',facts:'核查旅行资料',photos:'补查实景',option:'预填所选方案'};
 export type TimeDraft=Pick<TimeChoice,'start'|'minutes'|'insertBefore'>;
@@ -160,8 +161,10 @@ export function tripOperationContext(note:KnowledgeNote,turn:StudioTurn){
   const focus=dayIndex(note,op);
   if(focus!==undefined&&plan?.days.length&&!plan.days[focus])throw Error('请确认要核对的行程日期。');
   const trip=note.studio?.trip;
-  if((op.kind==='facts'||op.kind==='photos')&&op.placeOnly)
-    return [safe(trip?.destination),plan?.schedule?.startDate||safe(trip?.when),plan?.days.length&&plan.days.length+' 天'].filter(Boolean).join(' · ');
+  if((op.kind==='facts'||op.kind==='photos')&&op.placeOnly){
+    const destination=[safe(trip?.destination),plan?.schedule?.startDate||safe(trip?.when),plan?.days.length&&plan.days.length+' 天'].filter(Boolean).join(' · ');
+    return op.kind==='facts'&&op.focus?[destination,checkContext(note,op.focus)].filter(Boolean).join('\n'):destination;
+  }
   const rows=(plan?.days??[]).flatMap((d,i)=>{
     if(focus!==undefined&&focus!==i)return [];
     return [['第 '+(i+1)+' 天',travelDay(plan?.schedule?.startDate,i),safe(d.title)].filter(Boolean).join(' '),

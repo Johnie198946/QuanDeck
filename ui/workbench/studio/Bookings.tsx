@@ -11,6 +11,9 @@ import {Ticket} from './TransportBoard';
 import {CheckFlightDialog} from '../CheckFlight';
 import {FlightReplies} from './StudioChat';
 import {PlaceTile} from './Explore';
+import {TripFeedback,TripRecheck} from './TripUpdate';
+import {flightChecks,rideChecks,rideDifference,venueChecks} from '../../../src/data/tripRecheck';
+import {sameTripRequest} from '../../../src/data/tripContinuity';
 import {iconFor} from './Schedule';
 import {glyph as transportIcon} from './Journey';
 import {useStudio,message} from './context';
@@ -40,13 +43,15 @@ function Chosen({row,working,mark}:{row:BookingRow;working:boolean;mark:()=>void
 }
 
 function RideChoice({option}:{option:RideOption}){
-  const {arrange}=useStudio();
+  const {arrange,note}=useStudio();
+  const change=rideDifference(note,option);
   const [start,end,mode,title,from,to,detail,,refs,basis,fare]=option.leg;
-  return <article className="qds-ticket qds-ride-choice">
+  return <article className="qds-ticket qds-ride-choice" data-ride-key={option.result.requestId+':'+option.index}>
     <header><span className="qds-mode"><Icon name={transportIcon[mode]} size={18}/></span>
       <span><strong>{title}</strong><small>{modeName[mode]} · {basis==='dated'?'有日期来源':basis==='reference'?'参考时刻':'建议时段'}</small></span>
-      <button type="button" className="qds-action" aria-label={'选择方案 · '+title} onClick={()=>arrange(rideItem(option),option.day)}>选这班</button>
+      <button type="button" className="qds-action" aria-label={(change?'按原方案预填':'选择方案')+' · '+title} onClick={()=>arrange(rideItem(option),option.day)}>{change?'按原方案预填':'选这班'}</button>
     </header>
+    {change&&<p className="qds-check-caution">核对有差异 · {change}。下方为原方案。</p>}
     <div className="qds-axis-times"><div><b>{start}</b><span>{from}</span></div><div><i/></div><div><b>{end}</b><span>{to}</span></div></div>
     {detail&&<p>{detail}</p>}
     <p className="qds-leg-fare">{fare||'票价待核'}</p>
@@ -65,13 +70,15 @@ function Transport({rows,memory}:{rows:BookingRow[];memory:BookingView}){
   const route=selected&&plan&&travelConnections(plan.days,selected.day,selected.item.id).current;
   const start=plan?.schedule?.startDate;
   const target=selected?.day??day;
-  const reply=[...studio.turns].reverse().find(t=>currentRecommendation(studio,t)&&t.bookingFor?.category==='transport'&&
+  const replies=[...studio.turns].reverse().filter(t=>currentRecommendation(studio,t)&&t.bookingFor?.category==='transport'&&
     t.bookingFor.item===selected?.item.id&&t.bookingFor.day===target);
-  const options=reply?rideOptions(studio,plan,reply):[];
+  const reply=replies[0];
+  const options=replies.filter(t=>!t.error).map(t=>rideOptions(studio,plan,t)).find(rows=>rows.length)??[];
+  const prior=!!options.length&&options[0].result.requestId!==reply?.id;
   const request=()=>{const detail=plan&&selected&&connectionQuestion(plan.days,selected.item.id,travelDay(start,selected.day),selected.item.journey!.mode);
     memory.slot=selected?.item.id;memory.service='transport';
     ask('consult',detail?detail+'\n推荐合适的交通方案，列出可选班次和运营方购票入口。':bookingRequest('transport',start,selected),
-      undefined,{operation:{kind:'transport',day:plan?target+1:undefined},bookingFor:{category:'transport',item:selected?.item.id,day:target}})};
+      undefined,{operation:{kind:'transport',day:plan?target+1:undefined},updateView:'bookings',bookingFor:{category:'transport',item:selected?.item.id,day:target}})};
   const draft=search?studioFlightInput(note,'查航班','').flight:undefined;
   return <>
     <div className="qds-heading"><h3>交通与航班</h3>
@@ -86,13 +93,18 @@ function Transport({rows,memory}:{rows:BookingRow[];memory:BookingView}){
       <button type="button" className="qds-action" disabled={busy||selected?.item.timeLocked} onClick={request}><Icon name="search" size={14}/>{options.length?'重新推荐':'推荐交通'}</button>
       <button type="button" className="qds-text" onClick={()=>go('traffic')}>核对交通<Icon name="chevron-right" size={13}/></button>
     </div>
+    <TripFeedback view="bookings" service="transport" target={selected?.item.id} day={target}/>
+    {prior&&<p className="qds-meta">{reply?.result?'没有新的可选班次，':''}以下保留上次的方案。</p>}
+    <TripRecheck scope="transport" rows={rideChecks(options,start)}/>
     {options.map(option=><RideChoice key={option.index} option={option}/>)}
     {selected?.item.timeLocked?<p className="qds-meta">这段时间已锁定，调整前请在行程中解锁。</p>:
       reply?.result&&!options.length&&selected?.needsChoice&&<p className="qds-meta">
         {reply.basedOnPlan!==(plan?.revision??0)?'行程已变化，请重新推荐。':'这次未获得可直接排入的完整班次，可查看对话中的说明。'}
       </p>}
     {route&&selected.needsChoice&&!options.length&&<Ticket leg={route} lookup={()=>chooseLeg(route.item.id,route.day)}/>}
-    {flights[0]?<><div className="qds-heading"><h3>航班方案</h3></div><FlightReplies result={flights[0]}/>
+    {flights[0]?<><div className="qds-heading"><h3>航班方案</h3></div>
+      {studio.turns.some(t=>t.id===flights[0].requestId&&sameTripRequest(studio,t))&&<TripRecheck scope="flights" rows={flightChecks(flights[0])}/>}
+      <FlightReplies result={flights[0]}/>
       {flights.length>1&&<details className="qds-sources"><summary>之前的航班查询 · {flights.length-1}</summary>
         {flights.slice(1).map(r=><FlightReplies key={r.requestId} result={r}/>)}</details>}</>:
       <p className="qds-meta">查找航班后可比较时刻和票价，选定后再查看供应商页面。</p>}
@@ -159,13 +171,15 @@ export function Bookings({memory}:{memory:BookingView}){
         </select>}
         <button type="button" className={choices.length?'qds-action':'qr-primary-action'} disabled={busy}
           onClick={()=>{memory.service=service;more(3);ask('ideas',bookingRequest(service,start,requestTarget),undefined,
-            {bookingFor:{category:service,item:requestTarget?.item.id,day:requestTarget?.day??day}})}}>
+            {updateView:'bookings',bookingFor:{category:service,item:requestTarget?.item.id,day:requestTarget?.day??day}})}}>
           <Icon name="search" size={14}/>{choices.length?'再推荐几家':service==='stay'?'推荐住宿':'推荐餐厅'}</button>
       </div>
+      <TripFeedback view="bookings" service={service} target={requestTarget?.item.id} day={requestTarget?.day??day}/>
+      <TripRecheck scope={service} rows={venueChecks(choices.slice(0,limit),service)}/>
       {!!locked.length&&<p className="qds-meta">{locked.length} 个时段已锁定，替换前请在行程中解锁。</p>}
       {choices.length?<div className="qds-grid">{choices.slice(0,limit).map(p=>
         <PlaceTile key={p.key} place={p} choose={{label:'选这家',act:()=>select(p)}}/>)}</div>:
-        <p className="qds-meta">{busy?'正在查找，推荐会显示在这里。':service==='food'?'结合用餐时间、前后地点和口味找餐厅。':'结合当天行程、次日出发地和偏好找住处。'}</p>}
+        <p className="qds-meta">{service==='food'?'结合用餐时间、前后地点和口味找餐厅。':'结合当天行程、次日出发地和偏好找住处。'}</p>}
       {choices.length>limit&&<button type="button" className="qds-action qds-more" onClick={()=>more(limit+6)}>更多选择 · {choices.length-limit}</button>}
     </>}
     {!!selected.length&&<><div className="qds-heading"><h3>已选 · 待预订</h3></div>{selected.map(chosen)}</>}

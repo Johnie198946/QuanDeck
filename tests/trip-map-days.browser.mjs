@@ -54,14 +54,26 @@ try {
   assert.equal(await labels.locator('option:checked').textContent(),'2. 海湾博物馆');
   const preview=editor.getByRole('region',{name:'无底图路线预览'});
   await preview.getByRole('button',{name:'海湾博物馆',exact:true}).waitFor();
-  const centerOffset=()=>preview.locator('.qd-route-outline-area').evaluate(el=>{
+  // Ordered days fit every stop. Selecting a pin changes the active visit
+  // without moving either endpoint off the fallback map.
+  const overview=()=>preview.locator('.qd-route-outline-area').evaluate(el=>{
     const box=el.getBoundingClientRect();
-    const circles=el.querySelectorAll('circle');
-    return Math.min(...Array.from(circles,c=>Math.hypot(+c.getAttribute('cx')-box.width/2,+c.getAttribute('cy')-box.height/2)));
+    const circles=Array.from(el.querySelectorAll(':scope > svg circle'));
+    const pins=Array.from(el.querySelectorAll('.qd-outline-pin'));
+    return {points:circles.map(c=>[+c.getAttribute('cx'),+c.getAttribute('cy')]),
+      visible:pins.every(p=>{const r=p.getBoundingClientRect();return r.left>=box.left-1&&r.top>=box.top-1&&r.right<=box.right+1&&r.bottom<=box.bottom+1}),
+      selected:pins.filter(p=>p.getAttribute('aria-pressed')==='true').map(p=>p.getAttribute('aria-label'))};
   });
-  assert.ok(await centerOffset()<1,'the selected pin is centered on the fallback map');
+  const dayOverview=await overview();
+  assert.equal(dayOverview.points.length,2);
+  assert.ok(dayOverview.visible,'both stop labels remain fully visible');
+  assert.deepEqual(dayOverview.selected,['海湾博物馆']);
   await places.getByRole('button',{name:'海湾酒店'}).click();
   assert.match(await labels.locator('option:checked').textContent(),/海湾酒店/);
+  const nextOverview=await overview();
+  assert.ok(nextOverview.visible);
+  assert.deepEqual(nextOverview.selected,['海湾酒店']);
+  assert.deepEqual(nextOverview.points,dayOverview.points);
   await strip.getByRole('button',{name:'Day 3',exact:true}).click();
   assert.equal(await labels.count(),0);
   await editor.locator('.qtrip-map-empty').waitFor();

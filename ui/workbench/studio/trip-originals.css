@@ -42,3 +42,19 @@ dialog.qds-original-reader[open]{width:min(590px,94vw);max-height:90dvh}
 .qds-originals>input{margin-bottom:18px}
 .qds-original-reader .qds-dialog-scroll small{font-size:12.5px;color:var(--qr-muted)}
 @container(max-width:410px){.qds-originals .qds-heading{align-items:flex-start;flex-wrap:wrap}.qds-originals .qds-heading h2{font-size:22px}}
+
+.qds-project-shortcut{margin:12px 0 18px}
+.qds-originals .qds-actions{flex-wrap:wrap}
+dialog.qds-project-picker[open]{width:min(580px,94vw)}
+.qds-project-picker .qds-dialog-scroll{display:grid;align-content:start;gap:4px;max-height:min(52dvh,530px);overflow:auto}
+.qds-project-picker .qds-meta{overflow-wrap:anywhere;margin:0 0 12px}
+.qds-project-picker input[type=search]{width:100%;padding:10px 13px;margin-bottom:8px;border:1px solid var(--qr-line);border-radius:12px;background:var(--qr-surface);font:inherit}
+.qds-project-entry{display:flex;gap:11px;padding:11px;align-items:center;cursor:pointer;border-radius:12px;color:var(--qr-ink)}
+.qds-project-entry:is(:hover,:focus-within),.qds-project-entry:has(:checked:enabled){background:var(--qr-hover)}
+.qds-project-entry:has(:disabled){cursor:default;color:var(--qr-muted)}
+.qds-project-entry input{accent-color:var(--qr-ink);height:16px;width:16px;flex:none}
+.qds-project-entry>span{display:grid;gap:4px;min-width:0;flex:1}
+.qds-project-entry strong,.qds-project-entry small{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.qds-project-entry strong{font-size:14px;font-weight:560}
+.qds-project-entry small{color:var(--qr-muted);font-size:12px}
+.qds-project-picker [role=alert]{color:var(--qr-sienna);font-size:14px}

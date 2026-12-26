@@ -1,4 +1,6 @@
 import {ImpactFindings} from '../DocumentImpact';
+import {TripFindingList} from './TripUpdate';
+import {findingSummary} from '../../../src/data/tripRecheck';
 import {arrivalLabel} from '../../../src/data/travelTime';
 import {completeAnswer} from '../../../src/data/segmentSummary';
 import {PlanChecks,PlanProgress} from './PlanProgress';
@@ -364,7 +366,7 @@ function Reply({turn,live}:{turn:StudioTurn;live?:Job}){
         notify('行程或条件已变化，请在预订中按新安排重新推荐。',true);return;
       }
       const operation=turn.bookingFor.category==='transport'?{kind:'transport' as const,day:note.projectTripPlan?turn.bookingFor.day+1:undefined}:undefined;
-      ask(turn.bookingFor.category==='transport'?'consult':'ideas',turn.question,undefined,{bookingFor:turn.bookingFor,operation});
+      ask(turn.bookingFor.category==='transport'?'consult':'ideas',turn.question,undefined,{bookingFor:turn.bookingFor,operation,updateView:turn.updateView});
       return;
     }
     const prior=priorEditorChange(turn);
@@ -372,7 +374,7 @@ function Reply({turn,live}:{turn:StudioTurn;live?:Job}){
       if(!sameTripRequest(studio,turn)||turn.operation&&!currentOperation(note,turn)){
         notify('旅行条件或行程已更新，请按最新安排重新提问。',true);return;
       }
-      ask('consult',prior?'按当前行程重算「'+prior.target+'」的可选时段。':turn.question,undefined,{operation:turn.operation??prior});return;
+      ask('consult',prior?'按当前行程重算「'+prior.target+'」的可选时段。':turn.question,undefined,{operation:turn.operation??prior,updateView:turn.updateView});return;
     }
     // Repair an older reply that treated a directions question as history.
     // Local requests, workspace follow-ups and selected text keep their scope.
@@ -390,7 +392,7 @@ function Reply({turn,live}:{turn:StudioTurn;live?:Job}){
       if(turn.workspace&&!(studio.kind==='travel'&&!turn.workspace.localOnly&&tripCollection(turn.question)))workspace=prepareQuestion({area:'note',text:turn.question,retry:turn.id,retryScope:turn.workspace,channel:turn.channel,
         origin:{noteId:note.id,projectId:studio.work?.owner?.project||note.specProjectId},context:referenceContext('',turn.reference)});
     }catch(error){notify(message(error),true);return}
-    ask(flight?'flights':quick?'ideas':turn.workspace&&!workspace&&studio.kind==='travel'?'consult':turn.mode,turn.question,undefined,{reference:turn.reference,channel:turn.channel,workspace,interpret:turn.interpret,reuse:turn.reuse});
+    ask(flight?'flights':quick?'ideas':turn.workspace&&!workspace&&studio.kind==='travel'?'consult':turn.mode,turn.question,undefined,{reference:turn.reference,channel:turn.channel,workspace,interpret:turn.interpret,reuse:turn.reuse,updateView:turn.updateView,expandIdeas:turn.expansion});
   };
   const vote=(v:'up'|'down')=>void editStudio(note.id,(_,s)=>{
     const t=s.turns.find(t=>t.id===turn.id);
@@ -438,6 +440,7 @@ function Reply({turn,live}:{turn:StudioTurn;live?:Job}){
       {!typing&&<>
       {!pendingDays&&receipt.planning&&<PlanChecks value={receipt.planning}/>}
       {receipt.unstructured&&<p className="qds-meta">已保留原回复，这次未生成结构化卡片。</p>}
+      {!!turn.findings?.length&&<details className="qds-finding-reply"><summary>{findingSummary(turn.findings)}</summary><TripFindingList turn={turn}/></details>}
       {!doc&&turn.mode==='consult'&&<TripChoices turn={turn}/>}
       {doc?<button type="button" className="qds-receipt" onClick={()=>active&&!pendingDays?go(turn.mode==='plan'&&studio.planning?'schedule':'body'):show(true)}>
         <span className="qds-visual" data-trip={!!s.days.length}>

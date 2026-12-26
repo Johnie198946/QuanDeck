@@ -4,6 +4,7 @@ import {moreIdeasQuestion} from '../../../src/data/travelStudio';
 import {expandingIdeas,prepareTravelIdeas} from '../../../src/data/studioStore';
 import {PlaceIllustration} from './PlaceIllustration';
 import {useStudio} from './context';
+import {Refresh} from './TripUpdate';
 
 export function IdeaText(){
   const {job,studio}=useStudio();
@@ -55,7 +56,7 @@ export function MoreIdeas(){
   return <button ref={button} type="button" className="qds-more qds-action qds-more-ideas"
     disabled={!!job||!!waiting}
     onPointerEnter={job?undefined:prepareTravelIdeas} onFocus={prepareTravelIdeas}
-    onClick={()=>ask('ideas',moreIdeasQuestion,undefined,{expandIdeas:true})}>
-    <Icon name="plus" size={14}/>{waiting?'正在推荐…':'更多'}
+    onClick={()=>ask('ideas',moreIdeasQuestion,undefined,{expandIdeas:true,updateView:'ideas'})}>
+    {waiting?<Refresh active/>:<Icon name="plus" size={14}/>}{waiting?'正在推荐…':'更多'}
   </button>;
 }

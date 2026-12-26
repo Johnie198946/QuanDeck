@@ -103,6 +103,31 @@ test('both the typed idea route and booking picker use the itinerary without cop
     assert.deepEqual(reply.shape.days,[]);
   }
 });
+
+test('an explicit travel recheck accepts only scoped rows and cannot install suggested plans or extra search results',async()=>{
+  const focus={scope:'explore',keys:['one|bay'],stamp:'a'.repeat(64)};
+  const query={...input('consult','核对一处地点'),context:'[1,"灯塔","北岸",{"费用":""}]',operation:{kind:'facts',placeOnly:true,focus}};
+  const calls=[];
+  const facts=[[1,'费用','免费','s1']];
+  const services=deps(req=>{
+    calls.push(req);
+    return success(req,{...base,facts,places:[['p1','灯塔','北岸','景点','看海','','']],alternatives:[{day:1,changes:[{row:1,start:'12:00',end:'13:00'}]}]});
+  },{trip:true,projectMemory:'不相关的项目记忆',evidence:async()=>assert.fail('no second lookup')});
+  const out=await composeStudio(query,services);
+  assert.equal(calls.length,1);
+  assert.match(calls[0].prompt,/"facts"/);
+  assert.doesNotMatch(calls[0].prompt,/不相关的项目记忆|one\|bay/);
+  assert.equal(out.shape.days.length,0);
+  assert.equal(out.shape.places.length,0);
+  assert.equal(out.alternatives,undefined);
+  assert.equal(out.shape.sources[0][2],link);
+  assert.deepEqual(JSON.parse(out.raw).facts,facts);
+  for(const change of [{scope:'workspace'},{stamp:'incomplete'},{keys:[]},{keys:['a','a']},{keys:Array.from('1234567')},{extra:'instruction'}]){
+    await assert.rejects(composeStudio({...query,operation:{...query.operation,focus:{...focus,...change}}},services),/不匹配/);
+  }
+  await assert.rejects(composeStudio({...query,operation:{...query.operation,kind:'photos'}},services),/不匹配/);
+  assert.equal(calls.length,1);
+});
 test('interpretation may select a contract, never tools, local scope or an arbitrary prompt',async()=>{
   const q={...input('ideas','让几个人接力做完这个展览'),interpret:{scope:'trip',previous:'flights'}};
   const decide=(value,req=q)=>composeStudio(req,deps(r=>success(r,value),{photos:assert.fail,evidence:assert.fail}));

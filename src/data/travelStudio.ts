@@ -182,6 +182,9 @@ export interface StudioResult {
 export interface StudioTurn {
   /** Only the identity is saved. Recompute local findings from matching sources. */
   impact?:{revision:number;stamp:string;from:number;through:number};
+  findings?:import('./tripRecheck').Finding[];
+  addedPlaces?:number;
+  updateView?:'schedule'|'map'|'ideas'|'explore'|'bookings'|'sources';
   media?:import('./notePaste').TurnMedia;
   retainedOrigins?:Record<number,string>;
   originalId?:string;

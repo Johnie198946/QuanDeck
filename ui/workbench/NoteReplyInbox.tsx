@@ -17,11 +17,24 @@ function excerpt(text:string){
     .replace(/(?:^|\n)\s*(?:#{1,6}|[>*+-])\s+/gu,' ').replace(/\*\*|__|~~/gu,'').replace(/\s+/gu,' ').trim();
 }
 
+export type ActivityItem={id:string;unread:boolean;at:string;heading:string;title:string;where:string;line?:number};
+
 export function NoteReplyInbox({inbox}:{inbox:ReplyInbox}){
+  const rows=inbox.rows.map(({receipt,unread,line,quote,arrangement})=>({
+    id:receipt.id,at:receipt.at,unread,line,heading:receipt.projectName+' · '+receipt.kind,
+    title:receipt.text||receipt.title||quote||receipt.kind,
+    where:arrangement?'工作分工 · 查看记录':line===undefined?'原文位置已变化 · 查看记录':'第 '+(line+1)+' 行 · '+excerpt(quote||receipt.title)
+  }));
+  return <ActivityInbox rows={rows} locate={inbox.locate} onAll={inbox.open}/>;
+}
+
+export function ActivityInbox({rows,locate,onAll,markRead}:{rows:ActivityItem[];locate:ReplyInbox['locate'];onAll?:ReplyInbox['open'];markRead?:(ids:string[])=>void}){
+  const travel=!!markRead;
+  const [all,showAll]=useState(false);
   const trigger=useNoteTrigger(), popover=useRef<HTMLDialogElement>(null);
   const id=useId();
   const [open,setOpen]=useState(false);
-  const unseen=inbox.rows.filter(row=>row.unread);
+  const unseen=rows.filter(row=>row.unread);
   useLayoutEffect(()=>{
     const panel=popover.current,source=trigger.current;
     if(!open || !panel || !source)return;
@@ -43,35 +56,40 @@ export function NoteReplyInbox({inbox}:{inbox:ReplyInbox}){
     close();
     const source=trigger.current;
     if(!source)return;
-    if(receiptId)inbox.locate(receiptId,source);
-    else inbox.open(source);
+    if(receiptId)locate(receiptId,source);
+    else onAll?.(source);
   }
-  if(!inbox.rows.length)return null;
-  const list=unseen.length ? unseen : inbox.rows;
+  if(!rows.length&&!travel)return null;
+  const list=unseen.length&&!all?unseen:rows;
   return <>
-    <NoteOption trigger={trigger} className="qr-reply-trigger" aria-haspopup="dialog" aria-expanded={open}
-      aria-label={'查看任务回复与成果，共'+inbox.rows.length+'条'+(unseen.length?'，'+unseen.length+'条未读':'')}
-      onSelectTool={()=>setOpen(true)}>
-      <Icon name="inbox" size={14}/>{unseen.length?'新动态':'任务回复'}
-      <span data-new={!!unseen.length}>{unseen.length||inbox.rows.length}</span>
+    <NoteOption trigger={trigger} className={travel?'qr-reply-trigger qds-text qds-inbox':'qr-reply-trigger'} aria-haspopup="dialog" aria-expanded={open}
+      aria-label={(travel?'查看旅行动态，共':'查看任务回复与成果，共')+rows.length+'条'+(unseen.length?'，'+unseen.length+'条未读':'')}
+      onSelectTool={()=>{showAll(false);setOpen(true)}}>
+      <Icon name="inbox" size={14}/><span className={travel?'qds-inbox-label':undefined}>{unseen.length?'新动态':travel?'动态':'任务回复'}</span>
+      {(!travel||!!unseen.length)&&<span data-new={!!unseen.length}>{unseen.length||rows.length}</span>}
     </NoteOption>
     {open && createPortal(<dialog className="qr-reply-inbox" aria-labelledby={id} ref={popover}
       onCancel={e=>{e.preventDefault();close();}} onPointerDown={e=>{if(e.target===e.currentTarget){
         const rect=e.currentTarget.getBoundingClientRect();
         if(e.clientX<rect.left||e.clientX>rect.right||e.clientY<rect.top||e.clientY>rect.bottom)close();
       }}}>
-      <header><strong id={id}>{unseen.length?'未读动态':'任务动态'}</strong><span>{list.length}</span>
-        <button type="button" aria-label="关闭任务动态" onClick={close}><Icon name="close" size={15}/></button>
+      <header><strong id={id}>{unseen.length&&!all?'未读动态':travel?'旅行动态':'任务动态'}</strong><span>{list.length}</span>
+        <button type="button" aria-label={travel?'关闭旅行动态':'关闭任务动态'} onClick={close}><Icon name="close" size={15}/></button>
       </header>
-      <ul>{list.map(({receipt,unread,line,quote,arrangement})=>
-        <li key={receipt.id}><button type="button" onClick={()=>read(receipt.id)} data-new={unread}>
-          <small><span>{receipt.projectName} · {receipt.kind}</span>
-            <time dateTime={receipt.at}>{Number.isFinite(Date.parse(receipt.at))?stamp.format(new Date(receipt.at)):''}</time></small>
-          <strong>{excerpt(receipt.text || receipt.title || quote || receipt.kind)}</strong>
-          <em><Icon name={line===undefined?'inbox':'pencil'} size={12}/><span>{arrangement?'工作分工 · 查看记录':line===undefined?'原文位置已变化 · 查看记录':('第 '+(line+1)+' 行 · '+excerpt(quote || receipt.title))}</span></em>
+      {!list.length&&<p className="qr-activity-empty">还没有动态。核对结果、素材识别和任务回复会出现在这里。</p>}
+      <ul>{list.map(row=>
+        <li key={row.id}><button type="button" onClick={()=>read(row.id)} data-new={row.unread}>
+          <small><span>{row.heading}</span>
+            <time dateTime={row.at}>{Number.isFinite(Date.parse(row.at))?stamp.format(new Date(row.at)):''}</time></small>
+          <strong>{excerpt(row.title)}</strong>
+          <em><Icon name={row.line===undefined?'inbox':'pencil'} size={12}/><span>{row.where}</span></em>
         </button></li>
       )}</ul>
-      <footer><button type="button" onClick={()=>read()}>全部记录 <span>{inbox.rows.length}</span><Icon name="chevron-right" size={13}/></button></footer>
+      {onAll?<footer><button type="button" onClick={()=>read()}>全部记录 <span>{rows.length}</span><Icon name="chevron-right" size={13}/></button></footer>:
+        !!unseen.length&&<footer className="qr-activity-actions">
+          <button type="button" onClick={()=>showAll(!all)}>{all?'未读动态':'全部记录'} <span>{all?unseen.length:rows.length}</span></button>
+          <button type="button" onClick={()=>markRead?.(unseen.map(row=>row.id))}>全部标为已读</button>
+        </footer>}
     </dialog>,document.body)}
   </>;
 }

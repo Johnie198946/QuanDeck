@@ -154,6 +154,7 @@ function useImageUrls(noteId:string, files:OutputAttachment[], sheet: React.RefO
 }
 
 import {InspectorActions,useSidebar} from '../../../ui/workbench/studio/StudioInspector';
+import {unreadTripCount} from '../../data/projections/tripUpdates';
 import {StudioWorkspace} from '../../../ui/workbench/studio/StudioWorkspace';
 import {inStudio} from '../../data/studioStore';
 
@@ -1310,11 +1311,11 @@ export function NotesWorkspace({ tripSources,onDesk,noteIndex, library, onOpenWo
         openSource={openSource} linkFor={sourceLink}/>}
       entries={allEntries} returnId={libraryMode === 'notes' ? returnId.current : undefined} onOpen={openFromLibrary}
       onDelete={setDeleting}
-      badge={note => <ReceiptBadge count={unreadReceiptCount(receipts.get(note.id), note.readReceiptIds)+pendingOutlines(projects,note.id).length}/>}
+      badge={note => <ReceiptBadge count={unreadTripCount(note)+unreadReceiptCount(receipts.get(note.id), note.readReceiptIds)+pendingOutlines(projects,note.id).length}/>}
       onCreate={() => { returnId.current = undefined; create(); window.scrollTo(0, 0); }}
     /> : unified ?
-      <StudioWorkspace tripSources={chosen.id===target&&tripSources} key={chosen.id} openNote={openFromLibrary} progressId={chosen.id===target?progressId:undefined}
-        openTask={(id,taskId)=>onOpenWorkspaceSource({page:'projects',id,taskId})} notes={library.notes} note={inStudio(chosen)} back={()=>showLibrary(new CustomEvent('return',{detail:chosen.id}))}
+      <StudioWorkspace tripReceipts={receipts.get(chosen.id)} tripSources={chosen.id===target&&tripSources} key={chosen.id} openNote={openFromLibrary} progressId={chosen.id===target?progressId:undefined}
+        openTask={(id,taskId)=>onOpenWorkspaceSource({page:'projects',id,taskId})} library={library} note={inStudio(chosen)} back={()=>showLibrary(new CustomEvent('return',{detail:chosen.id}))}
         formatting={{pane:noteEditor,preferred,hasWork,activity,openReceipt:onOpenReceipt,flush:()=>flushDraft(noteDraftSession(chosen,saved.has(chosen.id)),true)}}/> :
       <div className={'qd-knowledge-split qd-notebook' + (reviewLayout ? ' qr-library-editor' : '')}>
       {reviewLayout ? null : <aside className="qd-knowledge-list" aria-label="笔记列表">
@@ -1336,7 +1337,7 @@ export function NotesWorkspace({ tripSources,onDesk,noteIndex, library, onOpenWo
           <div className="qd-note-list-row">
           <button type="button" aria-current={chosen.id === item.id ? 'true' : undefined} onClick={() => setSelected(item.id)}>
             <NoteThumbnail note={item} icon={noteLinks(item.body).length ? 'link' : 'pencil'}/>
-            <strong className="qnr-note-name"><span>{item.title}</span><ReceiptBadge count={unreadReceiptCount(receipts.get(item.id),item.readReceiptIds)}/></strong>
+            <strong className="qnr-note-name"><span>{item.title}</span><ReceiptBadge count={unreadTripCount(item)+unreadReceiptCount(receipts.get(item.id),item.readReceiptIds)}/></strong>
             <small>{draftAt && "草稿 · "}<time dateTime={at}>{label}</time></small>
           </button>
           <button type="button" className="qd-note-delete" aria-label="删除笔记" title="删除笔记"

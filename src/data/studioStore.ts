@@ -2,6 +2,7 @@ import {keepPlace,noteLimit,reconcilePlaces} from './tripEdits';
 import {relatedViewpoints} from './placeContinuity';
 import {bookingRow,recommendationDays,rideOptions} from './tripBookings';
 import {currentVenues} from './venueUpdate';
+import {tripFindings,turnFocus} from './tripRecheck';
 import {cardMarkdown,sentenceBlock,type SentenceFields} from './sentenceCards';
 import {hasSecret} from './chat/privacy';
 import {chatFiles,checkChatImages,pastedMarkdown,pasteQuestion,shareSite,turnMedia,withPastedImages,type NotePaste,type TurnMedia} from './notePaste';
@@ -973,6 +974,7 @@ export interface StudioSubmission {
   original?:{id:string;excerpt:string};
   explicitDirect?:boolean;
   operation?:TripOperation;
+  updateView?:StudioTurn['updateView'];
   direct?:boolean;
   expandIdeas?:boolean;
   resumePlan?:string;
@@ -1036,7 +1038,7 @@ export async function submitStudio(note:KnowledgeNote,mode:StudioMode,question:s
   const ownJob=()=>studioJobs(id)?.find(j=>j.id===requestId);
   const query=submission?.workspace;
   const controller=query?new AbortController():undefined;
-  if(note.studio?.kind==='note')rememberTurn(id,requestId);
+  if(note.studio?.kind==='note'||note.studio?.kind==='travel'&&submission?.updateView)rememberTurn(id,requestId);
   publish({id:requestId,progress:{stage:'searching'},controller});
   const fields=()=>({mode,channel:profile,work:work?.selection,flight:tickets?.flight,...operation&&{operation},
     ...note.studio?.kind==='travel'&&{tripOwner:tripOwner(note.studio),tripDestination:note.studio.trip?.destination},
@@ -1045,8 +1047,9 @@ export async function submitStudio(note:KnowledgeNote,mode:StudioMode,question:s
       fillItinerary:!reference&&!work&&!query&&itineraryAction(user,note.studio?.kind==='travel')==='fill'},
     ...submission?.bookingFor&&{bookingFor:submission.bookingFor},
     basedOnPlan:mode==='plan'||mode==='ideas'||submission?.bookingFor||operation?note.projectTripPlan?.revision??0:undefined,
-    basedOnBrief:['plan','ideas','flights','consult'].includes(mode)?note.studio?.briefRevision||0:undefined});
+    basedOnBrief:['plan','ideas','flights','consult'].includes(mode)||submission?.updateView?note.studio?.briefRevision||0:undefined});
   const initial:StudioTurn={id:requestId,...impact&&{impact:{revision:note.revision,stamp:impact.stamp,from:impact.from,through:impact.through},memoryOmitted:true},...original&&{originalId:original.id},...direct&&{direct:true},
+    ...note.studio?.kind==='travel'&&submission?.updateView&&{updateView:submission.updateView},
     ...note.studio?.kind==='note'&&{memoryScope:scopeKey(note.studio.work?.owner),
       ...direct&&(submission?.explicitDirect||note.studio.work?.owner)&&{memoryOmitted:true}},question:query&&hasSecret(user)?'已隐藏可能包含凭据的消息':user,...query&&{workspace:query.scope},
     at:now(),imageCount:pictures?.length,reference,interpret,reuse:submission?.reuse,resolved:submission?.reuse!==undefined||undefined,...fields()};
@@ -1269,6 +1272,7 @@ export async function submitStudio(note:KnowledgeNote,mode:StudioMode,question:s
         }
       }
       const checked=checkedDraft(turn,result);
+      if(turnFocus(turn))turn.findings=tripFindings(current,turn,checked);
       if(turn.filledDays&&checked===turn.candidates&&checked.shape.days.length===turn.filledDays)
         throw Error('后续回复与已填入的行程不一致，请核对后继续。');
       turn.result=withOpenedAlbums(checked,turn.candidates);
@@ -1276,6 +1280,9 @@ export async function submitStudio(note:KnowledgeNote,mode:StudioMode,question:s
         turn.timing=timing;
       }
       delete turn.candidates;
+      if(turn.updateView&&(turn.mode==='ideas'||turn.mode==='explore')){
+        turn.addedPlaces=studioPlaces(s).filter(p=>p.turn===turn.id&&!p.earlierIdea&&!p.rounds?.some(id=>id!==turn.id)).length;
+      }
       fillEmptyItinerary(current,s,turn,note,library);
       if(work&&turn.work&&s.work){
         if(result.work){

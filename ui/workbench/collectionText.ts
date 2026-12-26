@@ -16,7 +16,7 @@ export function gridRows(value:string) {
 }
 
 export type DraftKind='note'|'section'|'highlight'|'grid'|'html'|'link'|'place'|'file';
-export const draftLabels:Record<DraftKind,string>={note:'文本',section:'章节',highlight:'高亮摘录',grid:'表格',html:'HTML',link:'网页链接',place:'地点',file:'上传文件'};
+export const draftLabels:Record<DraftKind,string>={file:'上传文件',note:'文本',section:'章节',highlight:'高亮摘录',grid:'表格',html:'HTML',link:'网页链接',place:'地点'};
 export function formatDraft(kind:DraftKind,title:string,body:string) {
   const text=body.trim();
   if (!text) throw Error('请填写资料内容。');

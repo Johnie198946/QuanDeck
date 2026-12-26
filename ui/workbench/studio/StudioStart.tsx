@@ -17,6 +17,7 @@ import {ChannelPicker} from './ChannelPicker';
 import {ensureTripProject} from '../../../src/data/tripProject';
 import {useNotePaste} from '../../../src/components/knowledge/NoteMedia';
 import {createPastedStudio,createStudio,submitStudio,studioJob,studioReturns,watchStudio} from '../../../src/data/studioStore';
+import {currentUpdate,updateTitle} from '../../../src/data/projections/tripUpdates';
 import {FoldActions} from '../../../src/components/ui/FoldActions';
 import {Organize,type OutputType} from '../worknote/Organize';
 import {isTripFlightSearch} from '../../../src/data/studioFlights';
@@ -75,14 +76,16 @@ function ReturningNotes({notes,open}:{notes:KnowledgeNote[];open:(id:string)=>vo
   if(!pending.size)return null;
   const items=notes.flatMap(note=>{
     const turnId=pending.get(note.id);
-    if(!turnId||note.archivedAt||note.studio?.kind!=='note')return [];
+    if(!turnId||note.archivedAt||!note.studio)return [];
     const turn=note.studio.turns.at(-1);
     if(turn?.id!==turnId||turn.stopped||turn.dismissed)return [];
+    const travel=note.studio.kind==='travel';
+    if(travel&&!currentUpdate(note,turn))return [];
     const status=turn.result?'查看回复':turn.error?'回复未完成':'';
     if(!status&&studioJob(note.id)?.id!==turnId)return [];
     return [<button type="button" key={note.id} onClick={()=>open(note.id)}>
       <Icon name={turn.result?'message':turn.error?'alert':'clock'} size={15}/>
-      <span>{note.title}</span>{status?<b>{status}</b>:<ReturnAction id={note.id} turn={turnId}/>}
+      <span>{note.title}{travel&&' · '+updateTitle(turn)}</span>{status?<b>{status}</b>:<ReturnAction id={note.id} turn={turnId}/>}
       <Icon name="chevron-right" size={13}/></button>];
   });
   return items.length?<nav className="qds-return" aria-label="继续处理笔记">{items}</nav>:null;

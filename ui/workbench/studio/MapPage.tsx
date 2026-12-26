@@ -20,6 +20,7 @@ import {modeName,pointUrl,tripPhotos,placeItem,recommendationPoint,travelDay,typ
 import type {TripItem} from '../../../src/data/tripPlan';
 import {Picture,PlaceCover} from './Pictures';
 import {useStudio,tabs,type Tab} from './context';
+import {PlanRecheck} from './TripUpdate';
 import {compactDate} from './Schedule';
 import {PlanPrompt} from './Journey';
 
@@ -168,6 +169,7 @@ export function MapPage({located,origin,single,keys,subset}:{located?:StudioPlac
       <button className="qds-btn" type="button" onClick={()=>go(from)}><Icon name="chevron-left" size={13}/>{tabs[from]}</button>
       <div className="qds-map-tabs" role="group" aria-label="选择地图日期"><TravelDates active={scope}>{buttons.map(([key,text])=>
         <button key={key} type="button" aria-pressed={scope===key} onClick={()=>choose(key)}>{text}</button>)}</TravelDates></div>
+      {typeof scope==='number'&&!!plan&&plan.days[scope]?.items.length>1&&<PlanRecheck day={scope}/>}
       {scope!=='places'&&scope!=='picks'&&<CheckStations/>}
     </div>
     {showRaw&&<button type="button" className="qds-btn qds-raw-back" onClick={()=>toggleRaw(false)}>返回清单</button>}

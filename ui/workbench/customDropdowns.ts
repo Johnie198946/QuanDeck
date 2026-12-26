@@ -14,6 +14,7 @@ const menus:MenuSpec[]=[
   {panel:'.qd-project-picker-menu',anchor:'.qd-project-trigger',mode:'controlled'},
   {panel:'.qd-target-menu',anchor:'button[aria-expanded]',mode:'controlled'},
   {panel:'.qi-menu-panel',anchor:'summary',mode:'details',label:'项目菜单'},
+  {panel:'.qcl-menu-body',anchor:'summary',mode:'details',label:'资料类型与收藏设置'},
   {panel:'.qd-note-other-tasks > ul',anchor:'summary',mode:'details',label:'其他关联任务'},
   {panel:'.qr-focus-tools > div',anchor:'summary',mode:'details',plain:true,label:'成果操作'},
   {panel:'.qps-agent-options',anchor:'.qps-agent-trigger',mode:'controlled',label:'执行 Agent 选项'},
@@ -147,7 +148,7 @@ export function installCustomDropdowns() {
   };
   function isClosedTrigger(el:HTMLElement) {
     return el.matches('.qn-insert-button,.qd-note-time,.qd-board-menu > button,[aria-label="更多项目操作"],[aria-label="更多任务操作"],.qm-submit > button,.qd-mode,.qd-project-trigger,.qd-note-other-tasks > summary,.qi-menu > summary,.qps-agent-trigger:not(:disabled),.qd-runtime-menu > summary,.qr-focus-tools > summary,.qd-project-options > summary') ||
-      el.matches('.qd-monitor-reminder-options:has(>div) > summary') ||
+      el.matches('.qd-monitor-reminder-options:has(>div) > summary,.qcl-menu > summary') ||
       el.matches('button[aria-expanded]') && ['选择委派目标','关联会话','合并到待办'].some(label=>(el.getAttribute('aria-label')||el.textContent||'').includes(label));
   }
   const check=(node:Node)=>{

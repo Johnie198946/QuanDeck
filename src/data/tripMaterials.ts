@@ -4,6 +4,9 @@ import {publicImageLink} from './publicImageLink';
 import {keepPlace,selectedPlace} from './tripEdits';
 import type {Studio,StudioPlace} from './travelStudio';
 
+// A project reference does not grant access to a file in the travel note's
+// own attachment namespace. Resolve it against the current collection.
+export type TripProjectRef={projectId:string;itemId:string;fileId?:string;fingerprint:string};
 export interface TripOriginal {
   id:string;
   kind:'text'|'link'|'image'|'pdf';
@@ -11,6 +14,7 @@ export interface TripOriginal {
   body:string;
   url?:string;
   fileId?:string;
+  projectRef?:TripProjectRef;
   at:string;
   placeKeys?:string[];
   archived?:boolean;

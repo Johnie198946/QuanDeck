@@ -1546,7 +1546,7 @@ if (ownsInstance) app.whenReady().then(async () => {
     const askAgentPermission=interactionFor(event);
     if(maintenanceActive)throw Error('正在维护数据，请稍后重试。');
     return assistantRequests.run(event.sender.id,input?.requestId,async signal=>{
-      const [{composeStudio},{reusableAgentProfiles,parseWorkAnswer,readCardMedia,readAgentTravelReply,itineraryBrief,operationContext,tripOperationContext,readAlternatives,attachDirectNoteReply,studioClock,projectFollowUp}]=await Promise.all([
+      const [{composeStudio},{resolveTripMaterial,reusableAgentProfiles,parseWorkAnswer,readCardMedia,readAgentTravelReply,itineraryBrief,operationContext,tripOperationContext,readAlternatives,attachDirectNoteReply,studioClock,projectFollowUp}]=await Promise.all([
         import('./travel-studio.mjs'),import('./workdeck-core.mjs')]);
       const directClock=input.direct===true?studioClock():undefined;
       const connection=studioConnection(reusableAgentProfiles);
@@ -1569,6 +1569,11 @@ if (ownsInstance) app.whenReady().then(async () => {
           turn.question!==input.question||turn.imageCount!==input.pictures?.length||
           (record.kind!=='pdf'&&(record.kind==='image')!==!!input.pictures?.length))
           throw Error('素材已变化，请重新打开并确认。');
+        if(record.projectRef){
+          const id=studio.work?.owner?.project;
+          if(!id||id!==record.projectRef.projectId||deletingProjects.has(id))throw Error('引用的项目资料已不可用。');
+          resolveTripMaterial(readKnowledge(),note,store.readProject(id),record.projectRef);
+        }
         focused=true;
       }
       if(input.operation!==undefined||input.interpret?.itinerary){

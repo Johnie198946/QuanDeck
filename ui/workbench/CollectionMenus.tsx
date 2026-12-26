@@ -7,13 +7,17 @@ import {draftLabels,type DraftKind} from './collectionText';
 
 export function CollectionMenu({label,trigger,children,primary=false}:{label:string;trigger:ReactNode;children:(close:()=>void)=>ReactNode;primary?:boolean}) {
  const el=useRef<HTMLDetailsElement>(null);
- function close(){if(el.current)el.current.open=false;}
+ function close(focus=true){
+   if(!el.current)return;
+   el.current.open=false;
+   if(focus)el.current.querySelector('summary')?.focus({preventScroll:true});
+ }
  useEffect(()=>{
-   const outside=(event:PointerEvent)=>{if(el.current?.open && event.target instanceof Node && !el.current.contains(event.target))close();};
+   const outside=(event:PointerEvent)=>{if(el.current?.open && event.target instanceof Node && !el.current.contains(event.target))close(false);};
    document.addEventListener('pointerdown',outside);return()=>document.removeEventListener('pointerdown',outside);
  },[]);
  return <details className={'qcl-menu'+(primary?' qcl-menu-primary':'')} ref={el} onKeyDown={event=>{
-   if(event.key==='Escape' && el.current?.open){event.stopPropagation();close();el.current.querySelector('summary')?.focus();}
+   if(event.key==='Escape' && el.current?.open){event.stopPropagation();close();}
  }}>
    <summary aria-label={label}>{trigger}</summary><div className="qcl-menu-body">{children(close)}</div>
  </details>;

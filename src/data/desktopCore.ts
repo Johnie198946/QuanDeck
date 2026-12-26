@@ -42,6 +42,7 @@ export { applyProjectOutcome, changedOutcomeProjects } from "./projectOutcome";
 export { incompleteCalendarDays } from "./travelCalendar";
 export { outcomeGuideRequest, outcomeGuideSources, readOutcomeGuide } from "./outcomeGuide";
 export { getProjectSpaceCollection } from './projections/projectSpaceCollection';
+export { resolveTripMaterial } from './projections/tripProjectMaterials';
 export { materialFingerprint, materialOwner, materialCacheKey, cachedMaterialInsight } from './materialInsight';
 
 export { projectMaterialPrompt, projectReceiptFiles } from './taskMaterialContext';

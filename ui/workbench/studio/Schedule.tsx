@@ -1,3 +1,4 @@
+import {PlanRecheck} from './TripUpdate';
 import {gapBefore} from '../../../src/data/tripEdits';
 import {VisitRoute} from './VisitRoute';
 import {StopNote} from './StopNote';
@@ -230,6 +231,7 @@ export function Schedule(){
   const count=days.reduce((n,d)=>n+d.items.length,0);
   return <section className="qds-pad qds-agenda" ref={root}>
     <div className="qds-heading"><h2>{plan?.title||note.title}</h2><div className="qds-actions">
+      {!!count&&<PlanRecheck/>}
       <button type="button" className="qds-icon" aria-label="看地图" onClick={()=>mapDay(day)}><Icon name="map" size={16}/></button>
       <button type="button" className="qds-action" onClick={()=>arrange(newTripItem(),day)}><Icon name="plus" size={14}/>加一站</button>
       {!count&&<SuggestRoute/>}</div></div>

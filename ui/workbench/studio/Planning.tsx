@@ -14,6 +14,7 @@ import {Mark} from './StudioTools';
 import {tripChecks} from '../../../src/data/studioConnections';
 
 import {TripOriginals} from './TripOriginals';
+import {TripFeedback} from './TripUpdate';
 import {SuggestRoute} from './SuggestRoute';
 export function Proposal(){
   const {studio,preview}=useStudio();
@@ -52,7 +53,7 @@ export function Ideas(){
       </div>
       <div className="qds-actions">
         {scheduled?<button type="button" className="qr-primary-action" onClick={()=>go('schedule')}>查看行程<Icon name="arrow-right" size={14}/></button>:
-          !places.length?!busy&&<button type="button" className="qr-primary-action" onClick={()=>ask('ideas','结合我的想法推荐 3 处地点，每处一句玩法。')}><Icon name="map-pin" size={14}/>找好玩的地方</button>:
+          !places.length?!busy&&<button type="button" className="qr-primary-action" onClick={()=>ask('ideas','结合我的想法推荐 3 处地点，每处一句玩法。',undefined,{updateView:'ideas'})}><Icon name="map-pin" size={14}/>找好玩的地方</button>:
           <>{!!saved.length&&<button type="button" className="qds-action" onClick={()=>go('schedule')}><Icon name="list-bullets" size={14}/>去排行程 · {saved.length}</button>}
             {!nextProposal(studio)&&<SuggestRoute primary/>}</>}
       </div>
@@ -64,7 +65,8 @@ export function Ideas(){
       </div>}
       {studio.seed.length>140?<details><summary>最初想法</summary><p>{studio.seed}</p></details>:<p>{studio.seed}</p>}
     </div>}
-    {busy&&!ideas&&!job?.progress.planning&&<div className="qds-gather" role="status"><span aria-hidden="true"/>
+    <TripFeedback view="ideas"/>
+    {busy&&!ideas&&!latest?.updateView&&!job?.progress.planning&&<div className="qds-gather" role="status"><span aria-hidden="true"/>
       {latest?.mode==='plan'?'正在核对已选地点和旅行条件…':
         latest?.candidates?'可以先选想去的地点，实景图会陆续补齐。':'正在核对资料与地点…'}</div>}
     <Proposal/>

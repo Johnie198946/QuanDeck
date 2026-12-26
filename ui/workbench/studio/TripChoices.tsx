@@ -3,6 +3,7 @@ import {DialogCloseButton,ModalDialog} from '../../../src/components/ui/ModalDia
 import {Icon} from '../../../src/components/ui/Icon';
 import {acceptAlternative} from '../../../src/data/studioStore';
 import {rideOptions} from '../../../src/data/tripBookings';
+import {rideDifference} from '../../../src/data/tripRecheck';
 import {priorEditorChange,sameTripRequest} from '../../../src/data/tripContinuity';
 import {previewAlternative,type DayAlternative} from '../../../src/data/tripAlternatives';
 import {changeProposal,choiceSummary,currentOperation,optionRequest,writtenOptions} from '../../../src/data/tripOperations';
@@ -116,10 +117,14 @@ export function TripChoices({turn}:{turn:StudioTurn}){
   if(stale&&(options?.length||written.length||previous||turn.operation?.kind==='adjust'||turn.bookingFor))
     return <button type="button" className="qds-text" onClick={()=>go('schedule')}>行程已变化 · 查看当前行程 <Icon name="arrow-right" size={14}/></button>;
   if(rides.length)return <section className="qds-time-choices" aria-label="选择交通">
-    {rides.map(v=><button key={v.index} type="button" onClick={()=>arrange(rideItem(v),v.day)}>
-      <span><time>{v.leg[0]}–{v.leg[1]}</time><small>{v.leg[3]} · {v.leg[4]} → {v.leg[5]}</small></span>
-      <span className="qds-action">选这班 <Icon name="chevron-right" size={14}/></span>
-    </button>)}
+    {rides.map(v=>{
+      const change=rideDifference(note,v);
+      return <button key={v.index} type="button" onClick={()=>arrange(rideItem(v),v.day)}>
+        <span><time>{v.leg[0]}–{v.leg[1]}</time><small>{v.leg[3]} · {v.leg[4]} → {v.leg[5]}</small>
+          {change&&<small className="qds-check-caution">核对有差异 · {change}</small>}</span>
+        <span className="qds-action">{change?'按原方案预填':'选这班'} <Icon name="chevron-right" size={14}/></span>
+      </button>;
+    })}
   </section>;
   return <>
     {!!proposal?.choices?.length&&<TimeChoices choices={proposal.choices} action="预填"
