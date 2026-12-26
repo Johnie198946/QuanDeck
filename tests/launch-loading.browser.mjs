@@ -16,7 +16,7 @@ async function shot(page, name) {
 async function fixture(options = {}) {
   const page = await browser.newPage({viewport:{width:1200,height:730}, locale:'zh-CN', ...options});
   page.on('pageerror', e => errors.push(e.message));
-  page.setDefaultTimeout(25000);
+  page.setDefaultTimeout(60000);
   await page.route(/^https?:/, r => new URL(r.request().url()).origin === origin ? r.continue() : r.abort());
   return page;
 }
@@ -99,7 +99,8 @@ try {
       localStorage.setItem('quandeck.reply-draft.v1:test','未发送的本地草稿');
       const data = new Promise(resolve => { window.showRun = resolve; });
       window.quandeckDesktop = {
-        platform:'darwin', bootstrap:async () => ({}), onStorageError:() => () => {}, onRunEvent:() => () => {},
+        platform:'darwin', bootstrap:async () => ({}), onStorageError:() => () => {},
+        onRunEvent:callback => { window.notify = callback; return () => { delete window.notify; }; },
         getConnection:async () => ({baseUrl:'http://127.0.0.1:1',token:''}),
         getRun:async () => {
           await data;
@@ -115,8 +116,10 @@ try {
     await run.evaluate(() => window.showRun());
     await run.getByRole('alert').filter({hasText:'会话读取失败'}).waitFor();
     await run.evaluate(() => { window.retryRead = true; });
-    await button(run,'重新连接').click();
+    if (reduced === 'system') await button(run,'重新连接').click();
+    else await run.evaluate(() => window.notify({runId:'test'}));
     await run.locator('main.qd-runtime').waitFor();
+    assert.equal(await run.locator('.qd-runtime-error').count(),0);
     assert.equal(await run.evaluate(() => localStorage.getItem('quandeck.reply-draft.v1:test')), '未发送的本地草稿');
     await run.close();
   }

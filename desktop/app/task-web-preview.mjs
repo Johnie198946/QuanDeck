@@ -20,10 +20,13 @@ export function createTaskWebPreview(BrowserWindow) {
       previous.win.close();
     }
     const [width,height]=parent.getSize();
-    const win=new BrowserWindow({parent,modal,width:Math.min(1100,width),height:Math.min(850,height),
+    const win=new BrowserWindow({parent,modal,show:false,width:Math.min(1100,width),height:Math.min(850,height),
       title:'网页预览 · '+url.host,autoHideMenuBar:true,backgroundColor:'#ffffff',
       webPreferences:{partition:'task-web-preview-'+randomUUID(),sandbox:true,contextIsolation:true,nodeIntegration:false,webviewTag:false,disableDialogs:true},
     });
+    // Show progress in the originating card until Chromium has a frame.
+    // Do not inject a QuanDeck document into a third-party page.
+    win.once('ready-to-show',()=>{if(!win.isDestroyed())win.show();});
     const wc=win.webContents, session=wc.session;
     let clipboardGestureAt = -Infinity;
     const allowClipboard = (contents,permission,origin,mainFrame) => {
