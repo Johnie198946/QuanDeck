@@ -96,7 +96,7 @@ export function ProfileSettings() {
       {stale ? <p role="alert">名称已在别处修改。<button type="button" className="qd-link" onClick={() => {setDraft(undefined); clear();}}>使用最新名称</button></p>
         : !name.trim() && <p role="alert">名称不能为空。</p>}
     </form>
-    <label className="qd-setting-row qd-motion-setting">
+    <label className="qd-setting-row qd-motion-setting" data-clickable={!busy}>
       <span><strong>减弱动态效果</strong><small id={id + '-motion-help'}>关闭时跟随系统设置。</small></span>
       <input type="checkbox" role="switch" aria-label="减弱动态效果" aria-describedby={id + '-motion-help'} disabled={busy}
         checked={pending?.reduceMotion ?? preferences.reduceMotion}
@@ -123,7 +123,7 @@ export function NotificationSettings() {
   const enabled = pending?.notifications ?? preferences.notifications;
   if (!desktopHost()) return <p className="qd-settings-hint">请在 QuanDeck 桌面版中设置日程和任务提醒。</p>;
   return <>
-    <label className="qd-setting-row">
+    <label className="qd-setting-row" data-clickable={!pending}>
       <span><strong>桌面提醒</strong><small>{enabled ? '请同时允许系统发送 QuanDeck 通知。' : '重新开启后，保留以下提醒选择。'}</small></span>
       <input type="checkbox" role="switch" aria-label="桌面提醒" checked={enabled} disabled={!!pending}
         onChange={event => void save({notifications:event.target.checked}, '桌面提醒已更新')}/>
