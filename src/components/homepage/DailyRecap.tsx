@@ -1,4 +1,5 @@
 import { useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { LoadingState } from '../ui/LoadingState';
 import type { ActivityModule, ActivityReview, DailyBrief, DailyParagraph, DailyTopic } from '../../data/activityReview';
 import type { KnowledgeNote } from '../../data/knowledgeNotes';
 import type { Snapshot } from '../../data/types';
@@ -245,12 +246,12 @@ export function DailyRecap(props: Props) {
   }));
   const native = !!desktopHost()?.readActivityReview;
   const trackedDate = !review?.start || date >= review.start;
-  let status = '';
+  let status = '', reading = false;
   if (failed) status = '暂时无法读取归档总结。';
   else if ((!archive || archive.briefPending) && native && trackedDate) status = review?.retryReason && review.retryDay === date
     ? review.retryReason : archive?.briefPending ? '正在整理这一天的进展和结论…' : '正在等待当日归纳。';
-  else if (!archive && !ready) status = '正在读取工作记录…';
   else if (!archive && error) status = '部分工作记录读取失败。';
+  else if (!archive && !ready) { reading = true; status = '正在读取工作记录'; }
   else if (!items.length) status = '这一天没有可核对的工作记录。';
   return <section className="qh-daily-recap" aria-label="每日总结">
     <header className="qh-recap-header">
@@ -269,7 +270,7 @@ export function DailyRecap(props: Props) {
     <div key={date} className="qh-recap-body">
       {items.length > 0
         ? <RecapOverview items={items} unit={archive ? '项工作' : '条记录'} brief={archive?.brief} status={status}/>
-        : <p role="status" className="qh-recap-status">{status}</p>}
+        : reading ? <LoadingState>{status}</LoadingState> : <p role="status" className="qh-recap-status">{status}</p>}
     </div>
   </section>;
 }

@@ -1,3 +1,5 @@
+import type { BackAction } from '../ui/BackButton';
+import { DirectoryHeader } from '../../../ui/workbench/DirectoryTitle';
 import {flushSync} from 'react-dom';
 import {canOpenMonitorTask} from '../../../ui/workbench/monitorSourceTask';
 import {MonitorReviewDialog,MonitorReasonDialog} from '../../../ui/workbench/MonitorReviewDialog';
@@ -26,7 +28,6 @@ import { AgentLogo } from '../ui/AgentLogo';
 import { ConfirmDialog } from '../ui/ConfirmDialog';
 import { Icon, type IconName } from '../ui/Icon';
 import { ActivityReply } from './ActivityReply';
-import { AgentRoster } from './AgentRoster';
 import { TaskAgentComparison } from './TaskAgentComparison';
 import './product-execution.css';
 
@@ -57,8 +58,8 @@ export function useProductAttention(projects: Parameters<typeof selectProductAtt
 
 const self = 'qd:self';
 
-export function ProductDispatchDock({ onManage }: { onManage?: () => void } = {}) {
-  const { snap, api, toast, drag, setDrag, setRailPanel } = useWorkdeck();
+export function ProductDispatchDock({ onManage }: { onManage: () => void }) {
+  const { snap, api, toast, drag, setDrag } = useWorkdeck();
   const [dragTarget, setDragTarget] = useState<ProductTaskTarget>();
   const [target, setTarget] = useState<ProductTaskTarget>();
   const [comparison, setComparison] = useState<{target:ProductTaskTarget; picked?:string[]}>();
@@ -66,7 +67,6 @@ export function ProductDispatchDock({ onManage }: { onManage?: () => void } = {}
   const [over, setOver] = useState<string>();
   const [pending, setPending] = useState(false);
   const [error, setError] = useState('');
-  const [manage, setManage] = useState(false);
   const sending = useRef(false);
   const { agents: configuredAgents, configured, tested } = useConfiguredAgents(snap.agents);
   const agents = [...configuredAgents, ...snap.agents.filter(agent => !configuredAgents.some(current => current.id === agent.id) && (!!snap.runtimeConnections?.[agent.id] || agent.id.startsWith('custom-')))];
@@ -118,7 +118,6 @@ export function ProductDispatchDock({ onManage }: { onManage?: () => void } = {}
     });
   };
   const close = () => { if (!sending.current) {setTarget(undefined);setError('');} };
-  const openManage = () => { if (onManage) onManage(); else { setRailPanel('agents'); setManage(true); } };
   const submit = async () => {
     if (!available || running || sending.current || !task || !target || !selected.length) return;
     if (selected.length > 1) {
@@ -163,27 +162,26 @@ export function ProductDispatchDock({ onManage }: { onManage?: () => void } = {}
         onDragOver={event => { if (!choice.available) return; event.preventDefault(); event.dataTransfer.dropEffect = 'copy'; setOver(choice.id); }}
         onDragLeave={() => setOver(undefined)} onDrop={event => { if (!choice.available) return; event.preventDefault(); prepare({...dragged,agentId:choice.id}); }}>
         {choice.logo}<strong>{choice.title}</strong><small>{over === choice.id ? '松手查看分派' : choice.detail}</small></button>)}
-        <button type="button" onClick={openManage}><Icon name="plus" size={25}/><strong>添加 Agent</strong></button>
+        <button type="button" onClick={onManage}><Icon name="plus" size={25}/><strong>添加 Agent</strong></button>
       </div>
     </aside>}
     {target && <ConfirmDialog className="qd-product-dispatch-dialog" title="分派任务" text={available ? selected.length>1 ? '每位 Agent 独立出一份文字方案，由你比较和选用。' : '选择执行者，核对随任务发送的资料。' : '这项任务目前不能分派。'} confirmLabel={pending ? '正在发送…' : selected.length>1 ? '分别生成方案' : selected[0] === self ? '确认由我处理' : '确认分派'} onClose={close} onConfirm={() => void submit()} busy={pending}
       confirmDisabled={!available || running || !selected.length || selected.some(id => id !== self && !canSend(id))} error={error || (running ? '已有执行在进行。请先处理当前执行。' : undefined)}>
       {task && <div className="qd-product-dispatch-task"><Icon name="check-square" size={20}/><div><strong>{item?.title ?? task.title}</strong><small>{snap.project.name}{item ? ` · ${task.title}` : ''}</small></div></div>}
       <fieldset className="qd-product-dispatch-choices" disabled={pending}><legend>执行者</legend>{choices.map(choice => <label className={selected.includes(choice.id) ? 'is-selected' : ''} key={choice.id}><input type={comparisonMode ? "checkbox" : "radio"} name="product-executor" checked={selected.includes(choice.id)} disabled={!choice.available||(selected.length>=4&&!selected.includes(choice.id)&&compareChoices.some(c=>c.id===choice.id))} onChange={() => toggle(choice.id)}/>{choice.logo}<span><strong>{choice.title}</strong><small>{choice.detail}</small></span></label>)}</fieldset>
-      <button type="button" className="qd-link" disabled={pending} onClick={() => { close(); openManage(); }}>管理 Agent</button>
+      <button type="button" className="qd-link" disabled={pending} onClick={() => { close(); onManage(); }}>管理 Agent</button>
       {comparisonMode && selected.length < 2 && <button type="button" className="qd-btn ghost qd-compare-open"
         disabled={pending || running || compareChoices.length < 2} title={compareChoices.length < 2 ? '先连接两位支持只读分析的 Agent' : undefined}
         onClick={() => { setComparison({target}); close(); }}>请多个 Agent 出方案</button>}
       <details className="qd-product-dispatch-material"><summary>查看随任务发送的资料（{materials.length} 项）</summary><dl>{materials.map(([label,value]) => <div key={label}><dt>{label}</dt><dd>{value}</dd></div>)}</dl></details>
     </ConfirmDialog>}
     {comparison && <TaskAgentComparison target={comparison.target} confirmedAgents={comparison.picked} choices={compareChoices} onClose={() => setComparison(undefined)} />}
-    {manage && <ConfirmDialog title="Agent 连接" text="连接好后，再回到任务分派。" confirmLabel="完成" onConfirm={() => setManage(false)} onClose={() => setManage(false)}><AgentRoster entries={rows} /></ConfirmDialog>}
   </>;
 }
 
 const attentionIcons: Record<string,IconName> = {partial:'play',permission:'lock',question:'message',review:'check-circle',decision:'bulb',blocked:'alert',overdue:'calendar',stalled:'clock'};
 
-export function ProductMonitor({ selectedAttentionId, onOpenTask, onOpenSourceTask }: { onOpenSourceTask?:(projectId:string,taskId:string,itemId?:string)=>void; selectedAttentionId?: string; onOpenTask?:(projectId:string,taskId:string,itemId?:string,resultId?:string,attentionId?:string)=>void } = {}) {
+export function ProductMonitor({ selectedAttentionId, onOpenTask, onOpenSourceTask, back }: { back?:BackAction; onOpenSourceTask?:(projectId:string,taskId:string,itemId?:string)=>void; selectedAttentionId?: string; onOpenTask?:(projectId:string,taskId:string,itemId?:string,resultId?:string,attentionId?:string)=>void } = {}) {
   const { snap, projectSnapshots, switchProject, agentOf, openWorkspace, openSourceSession, api, toast } = useWorkdeck();
   const [expanded, setExpanded] = useState<string>();
   const monitorReviewMode=document.documentElement.dataset.workbench === 'desktop';
@@ -211,8 +209,13 @@ export function ProductMonitor({ selectedAttentionId, onOpenTask, onOpenSourceTa
     }
     return [...byId.values()];
   }, [configuredAgents, activity]);
-  const activeFilter = roster.some(agent => agent.id === queueFilter) ? queueFilter : undefined;
-  const scope = activeFilter ? activity.filter(row => row.entry.agentId === activeFilter) : activity;
+  const queue = activity.filter(({entry})=>entry.state === 'running' || entry.state === 'queued');
+  const hasQueue = queue.length > 0;
+  const showTask = onOpenSourceTask ?? onOpenTask;
+  const executors = new Set(queue.map(({entry})=>entry.agentId));
+  const filters = executors.size>1 ? roster.filter(agent=>executors.has(agent.id)) : [];
+  const activeFilter = filters.some(agent=>agent.id===queueFilter) ? queueFilter : undefined;
+  const scope = activeFilter ? queue.filter(row=>row.entry.agentId===activeFilter) : queue;
   const running = scope.filter(row => row.entry.state === 'running');
   const queued = scope.filter(row => row.entry.state === 'queued');
   const inProject = async (projectId: string, command: () => void | Promise<void>) => {
@@ -238,8 +241,10 @@ export function ProductMonitor({ selectedAttentionId, onOpenTask, onOpenSourceTa
     else openWorkspace(taskId,{projectId,view:'tasks',itemId:itemId??null,selected:itemId??null});
   }
   return <main className={monitorReviewMode?'qd-product-monitor qmr-monitor':'qd-product-monitor'} aria-label={monitorReviewMode?'帮你盯':undefined}>
-    {!monitorReviewMode && <header className="qd-product-monitor-heading"><h1>帮你盯</h1></header>}
-    <div className="qd-product-monitor-board">
+    {monitorReviewMode ? <DirectoryHeader title="帮你盯" icon="clock" back={back}>
+      {visible.length > 0 && <span className="qmr-pending-count">{visible.length} 项待处理</span>}
+    </DirectoryHeader> : <header className="qd-product-monitor-heading"><h1>帮你盯</h1></header>}
+    <div className="qd-product-monitor-board" data-queue-only={hasQueue && !visible.length || undefined}>
     <section className={`qd-product-monitor-attention ${visible.length ? 'has-attention' : ''}`} aria-label={monitorReviewMode ? "需要你处理" : undefined} aria-labelledby={monitorReviewMode ? undefined : "qd-attention-heading"}>
       {!monitorReviewMode && <h2 id="qd-attention-heading"><Icon name={visible.length ? "inbox" : "check-circle"} size={21}/>需要你处理 <small>{visible.length}</small></h2>}
       {visible.length ? <div className="qd-product-monitor-cards">{visible.map((row, index) => {
@@ -271,13 +276,13 @@ export function ProductMonitor({ selectedAttentionId, onOpenTask, onOpenSourceTa
           {!monitorReviewMode && row.kind === 'blocked' && row.entry?.detail && executionStage(row.entry.detail) !== '正在运行任务工具' && <details><summary>查看原因</summary><p>{resultExcerpt(row.entry.detail, 220)}</p></details>}
           {!requiresResponse && <details className="qd-monitor-reminder-options"><summary>提醒选项</summary><div>{([['later','明天提醒'],['handled','标记提醒已处理'],['declined','不再提醒此事项']] as const).map(([value,label])=><button type="button" className="qd-link" key={value} onClick={() => updateProductReminder(row.id,value)}>{label}</button>)}</div></details>}
         </article>;
-      })}</div> : <div className="qd-monitor-clear"><Icon name="check-circle" size={38}/><p className="qd-product-monitor-empty">现在没有需要你处理的事。</p></div>}
+      })}</div> : <div className="qd-monitor-clear"><Icon name="check-circle" size={hasQueue ? 17 : 38}/><p className="qd-product-monitor-empty">现在没有需要你处理的事。</p></div>}
       {hidden.length > 0 && <details className="qd-monitor-reminder-options"><summary>已处理的提醒（{hidden.length} 项）</summary><ul>{hidden.map(row => <li key={row.id}><span>{row.title} · {state[row.id]?.action === 'later' ? '明天提醒' : state[row.id]?.action === 'declined' ? '不再提醒' : '已处理'}</span><button type="button" className="qd-link" onClick={() => updateProductReminder(row.id,'restore')}>恢复</button></li>)}</ul></details>}
     </section>
-    <aside className="qd-product-monitor-grid" aria-label="执行动态">
-      {!!roster.length && <section className="qd-monitor-roster" aria-labelledby="qd-roster-heading">
+    {hasQueue && <aside className="qd-product-monitor-grid" aria-label="执行动态">
+      {!!filters.length && <section className="qd-monitor-roster" aria-labelledby="qd-roster-heading">
         <h2 id="qd-roster-heading">执行者</h2>
-        <ul>{roster.map(agent => {
+        <ul>{filters.map(agent => {
           const entries = activity.filter(row => row.entry.agentId === agent.id);
           const active = entries.filter(row => row.entry.state === 'running').length;
           const waiting = entries.filter(row => row.entry.state === 'waiting_permission' || row.entry.state === 'waiting_reply' || row.entry.state === 'failed').length;
@@ -285,25 +290,32 @@ export function ProductMonitor({ selectedAttentionId, onOpenTask, onOpenSourceTa
           const descriptions = [active && `${active} 项执行中`, waiting && `${waiting} 项需处理`, ahead && `${ahead} 项排队`].filter(Boolean);
           return <li key={agent.id}><button type="button" aria-pressed={activeFilter === agent.id}
             aria-label={`筛选 ${agent.name} 的执行与排队任务`} onClick={() => setQueueFilter(value => value === agent.id ? undefined : agent.id)}>
-            <AgentLogo agent={agent} size={24}/><span><strong>{agent.name}</strong><small>{descriptions.join(' · ') || '暂无进行中的任务'}</small></span>
+            <AgentLogo agent={agent} size={24}/><span><strong>{agent.name}</strong><small>{descriptions.join(' · ')}</small></span>
           </button></li>;
         })}</ul>
         {activeFilter && <button type="button" className="qd-link" onClick={() => setQueueFilter(undefined)}>查看全部执行者</button>}
       </section>}
-      <section aria-labelledby="qd-running-heading">
+      {!!running.length && <section aria-labelledby="qd-running-heading">
       <h2 id="qd-running-heading"><Icon name="play" size={22}/>正在执行 <small>{running.length}</small></h2>
-      {running.length ? <ul className="qd-product-monitor-list">{running.map(({project,entry,id}) => {
+      <ul className="qd-product-monitor-list">{running.map(({project,entry,id}) => {
         const agent = entry.agentId ? project.agents.find(item => item.id === entry.agentId) ?? agentOf(entry.agentId) : undefined;
         const progress = executionProgress('running',entry.step,entry.percent);
+        const identity = agent ? <><AgentLogo agent={agent} size={19}/>{agent.name}</> :
+          <><Icon name="user" size={18}/>{entry.id.startsWith('me:') ? '我' : '执行者未注明'}</>;
         return <li key={id}><div className="qd-product-run-line"><div><strong>{entry.title}</strong><small>{project.project.name}</small></div>
-          {agent ? <button className="qd-product-agent-tag" type="button" aria-pressed={queueFilter === agent.id} onClick={() => setQueueFilter(value => value === agent.id ? undefined : agent.id)}><AgentLogo agent={agent} size={19}/>{agent.name}</button> : <span className="qd-product-agent-tag"><Icon name="user" size={18}/>{entry.id.startsWith('me:') ? '我' : '执行者未注明'}</span>}
+          {agent && filters.some(row=>row.id===agent.id)
+            ? <button className="qd-product-agent-tag" type="button" aria-pressed={activeFilter===agent.id}
+                onClick={()=>setQueueFilter(value=>value===agent.id?undefined:agent.id)}>{identity}</button>
+            : <span className="qd-product-agent-tag">{identity}</span>}
           <button type="button" className="qd-product-run-progress" aria-expanded={sourceDetails === id} aria-label={`查看进度依据：${entry.title}`} onClick={() => setSourceDetails(value => value === id ? undefined : id)}><ProgressIndicator progress={progress} agentName={agent?.name ?? (entry.id.startsWith('me:') ? '我' : '执行者')} color={agent?.color ?? '#1e5bdb'} compact/></button>
-        </div>{sourceDetails === id && <div className="qd-product-run-evidence"><span>{progress?.mode === 'percent' ? '执行者报告的进度' : progress?.mode === 'steps' ? '执行者报告的步骤' : '已开始，暂无可核对的完成量'}{progress?.amount ? ` · ${progress.amount}` : ''}</span>{entry.taskId && <button type="button" className="qd-link" onClick={() => onOpenTask ? onOpenTask(project.project.id,entry.taskId!,entry.itemId) : void inProject(project.project.id,() => openWorkspace(entry.taskId!,{view:'tasks',itemId:entry.itemId ?? null,selected:entry.itemId ?? null}))}>查看任务</button>}{entry.sessionId && <button type="button" className="qd-link" onClick={() => void inProject(project.project.id,()=>openSourceSession(entry.sessionId!))}>打开执行记录</button>}{!entry.agentId && entry.taskId && snap.project.id === project.project.id && <TaskOutputButton taskId={entry.taskId} itemId={entry.itemId}/>}</div>}</li>;
-      })}</ul> : <p className="qd-product-monitor-empty">暂无正在执行的任务。</p>}
-    </section><section aria-labelledby="qd-queue-heading">
+        </div>{sourceDetails === id && <div className="qd-product-run-evidence"><span>{progress?.mode === 'percent' ? '执行者报告的进度' : progress?.mode === 'steps' ? '执行者报告的步骤' : '已开始，暂无可核对的完成量'}{progress?.amount ? ` · ${progress.amount}` : ''}</span>{entry.taskId && <button type="button" className="qd-link" onClick={() => showTask ? showTask(project.project.id,entry.taskId!,entry.itemId) : void inProject(project.project.id,() => openWorkspace(entry.taskId!,{view:'tasks',itemId:entry.itemId ?? null,selected:entry.itemId ?? null}))}>查看任务</button>}{entry.sessionId && <button type="button" className="qd-link" onClick={() => void inProject(project.project.id,()=>openSourceSession(entry.sessionId!))}>打开执行记录</button>}{!entry.agentId && entry.taskId && snap.project.id === project.project.id && <TaskOutputButton taskId={entry.taskId} itemId={entry.itemId}/>}</div>}</li>;
+      })}</ul>
+    </section>}
+    {!!queued.length && <section aria-labelledby="qd-queue-heading">
       <h2 id="qd-queue-heading"><Icon name="clock" size={22}/>等待执行 <small>{queued.length}</small></h2>
-      {queued.length ? <ul className="qd-product-monitor-list">{queued.map(({project,entry,id},index) => <li key={id} className="qd-product-run-line"><div><strong>{entry.title}</strong><small>{project.agents.find(agent => agent.id === entry.agentId)?.name || project.project.name}</small></div>{index > 0 && queued[index-1].project.project.id === project.project.id && <button type="button" className="qd-link" aria-label={`将「${entry.title}」在列表上移`} onClick={() => void inProject(project.project.id,async () => { try { await api.manageNow({type:'move',id:entry.id,beforeId:queued[index-1].entry.id,view:'all'}); } catch { toast('暂时无法调整显示顺序','error'); } })}>上移</button>}</li>)}</ul> : <p className="qd-product-monitor-empty">暂无排队任务。</p>}
-    </section></aside></div>
+      <ul className="qd-product-monitor-list">{queued.map(({project,entry,id},index) => <li key={id} className="qd-product-run-line"><div><strong>{entry.title}</strong><small>{project.agents.find(agent => agent.id === entry.agentId)?.name || project.project.name}</small></div>{index > 0 && queued[index-1].project.project.id === project.project.id && <button type="button" className="qd-link" aria-label={`将「${entry.title}」在列表上移`} onClick={() => void inProject(project.project.id,async () => { try { await api.manageNow({type:'move',id:entry.id,beforeId:queued[index-1].entry.id,view:'all'}); } catch { toast('暂时无法调整显示顺序','error'); } })}>上移</button>}</li>)}</ul>
+    </section>}
+    </aside>}</div>
     {monitorReviewMode&&reviewTarget&&targetProject&&targetProject.project.id===snap.project.id&&(reviewTarget.row.kind==='review'?
       <MonitorReviewDialog key={markKey(reviewTarget)} target={reviewTarget} s={snap} close={exitReview}
         sourceError={sourceError} openSource={()=>openOriginalTask(reviewTarget.row.taskId,reviewTarget.row.itemId)}

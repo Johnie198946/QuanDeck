@@ -2,6 +2,7 @@ import { useEffect, useId, useState } from 'react';
 import { desktopHost, type AgentApprovalSetting, type CodexApprovalMode } from '../../integration/desktop';
 import { TOOL_LABELS, type ToolId } from '../../integration/contracts';
 import { AgentSelect } from '../ui/AgentSelect';
+import { LoadingState } from '../ui/LoadingState';
 
 const approvalIdentity = (tool: string) => ({ id: tool, name: TOOL_LABELS[tool as ToolId] ?? tool, color: '#64748b' });
 const modes = {
@@ -37,7 +38,7 @@ export function AgentApprovalSettings({ configuredTools }: { configuredTools: st
     return <p className="qd-settings-hint">请在桌面版中选择 Agent 的默认授权方式。</p>;
   if (!settings) return error
     ? <p role="alert">{error} <button type="button" className="qd-link" onClick={() => setReload(n => n+1)}>重试</button></p>
-    : <p role="status">正在读取授权方式…</p>;
+    : <LoadingState size="inline">正在读取授权方式</LoadingState>;
 
   const rows: AgentApprovalSetting[] = [...settings, ...[...new Set(configuredTools)].filter(tool => !settings.some(item => item.tool === tool))
     .map(tool => ({tool, mode: 'manual' as const, supportedModes: []}))];

@@ -2,6 +2,16 @@
   "schema": 1,
   "assets": [
     {
+      "path": "src/assets/launch/corona.webp",
+      "sha256": "769e85e6b0043799507998e07cfe6aeb0eaa80e4ee750932ab6f3359342004b1",
+      "category": "product-artwork"
+    },
+    {
+      "path": "src/assets/launch/currents.webp",
+      "sha256": "973971c45d39e1b5106d9cf6985616010c1244b779b1692422f990be5638e103",
+      "category": "product-artwork"
+    },
+    {
       "path": "src/assets/studio-covers.png",
       "sha256": "a8b6427eb02bc9a27822726df070274aed5e4496ffe5d8cb53a4cb9bffff7937",
       "category": "product-artwork"

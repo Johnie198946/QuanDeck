@@ -1,3 +1,4 @@
+import { LoadingState } from '../../src/components/ui/LoadingState';
 import { forwardRef, useCallback, useEffect, useImperativeHandle, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { noteDraftSession, flushDraft, syncSavedNote } from '../../src/components/knowledge/noteDraft';
@@ -191,7 +192,7 @@ export const ProjectAnalysisEditor = forwardRef<ProjectAnalysisEditorHandle, Pro
       const bounds = plane.getBoundingClientRect();
       void send(selected, { x: bounds.left + bounds.width / 2, y: bounds.top + bounds.height / 2 });
     }}>
-    {note ? <div className="qd-notebook">{renderEditor(note, library)}</div> : !(issue || error) && <p role="status">正在打开项目笔记…</p>}
+    {note ? <div className="qd-notebook">{renderEditor(note, library)}</div> : !(issue || error) && <LoadingState>正在打开项目笔记</LoadingState>}
     {(issue || error) && <p className="qpa-editor-status" role="alert">{issue || error}</p>}
     <p className="qpa-editor-status" role="status">{receipt}</p>
     {menu && createPortal(<div className="qpa-plane-menu" data-note-prompt style={{ left: Math.max(6, Math.min(innerWidth - 172, menu.position.x)), top: Math.max(6, Math.min(innerHeight - 54, menu.position.y + 5)) }}>

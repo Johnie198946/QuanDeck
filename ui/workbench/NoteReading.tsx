@@ -1,3 +1,4 @@
+import { LoadingState } from '../../src/components/ui/LoadingState';
 import type {GoogleNoteRoute} from '../../src/data/noteMap';
 import {createPortal} from 'react-dom';
 import {useSidebar} from './studio/StudioInspector';
@@ -79,7 +80,7 @@ function FileView({id,file,ready}:{id:string;file:OutputAttachment;ready?:Runtim
   const [data,setData]=useState(ready), [error,setError]=useState('');
   useEffect(()=>{let active=true;if(!ready)void readNoteFilePreview(id,file).then(x=>{if(active)setData(x);},e=>{if(active)setError(e instanceof Error?e.message:'附件暂时无法预览');});return()=>{active=false;};},[id,file.id,ready]);
   return <><p className="qr-file-meta">{fileSize(file.size)} <button type="button" onClick={()=>void downloadOutputFile(KNOWLEDGE_FILES,file).catch(()=>setError('下载失败，请重试。'))}>下载原件</button></p>
-    {error && <p role="alert">{error}</p>}{data ? <div className="qr-reading-file"><PreviewBody data={data}/></div> : !error && <p role="status"><LoadingDots/>正在读取附件…</p>}</>;
+    {error && <p role="alert">{error}</p>}{data ? <div className="qr-reading-file"><PreviewBody data={data}/></div> : !error && <LoadingState>正在读取附件</LoadingState>}</>;
 }
 export function NoteReading({embedded=false,work,workRequest,discussionProjectId,onInsertAnswer,onUploadPictures,onCitePicture,children,header,note,body,indexed,title,setTitle,changes,progress,projectMarks=noProjects,anchors=neverAnchors,files,urls,projects,onSavePlace,stageRouteCard,commitPlace,onOpenReceipt}:Props){
   const trips=useNoteTrips(note,anchors,projects);

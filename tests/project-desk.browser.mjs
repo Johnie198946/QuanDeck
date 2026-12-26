@@ -219,7 +219,7 @@ async function verify(mode){
     await paragraph.fill('先核对节目册的印刷数量。');
     await page.getByText('已存本机',{exact:true}).first().waitFor();
     await click('首页');await click('打开项目：'+project);await summary.waitFor();
-    const backlink=btn('返回项目管理');
+    const backlink=btn('返回项目');
     await click(note,summary);
     await paragraph.waitFor();
     assert.equal(await page.locator('.qd-product-legacy-bar:visible').count(),0);
@@ -229,7 +229,7 @@ async function verify(mode){
     assert.equal(await main.count(),0);
     await click('项目管理');await search.fill('物料清单');
     await click('打开项目文档 '+note,main);
-    await paragraph.waitFor();await backlink.press('Enter');
+    await paragraph.waitFor();await btn('返回项目管理').press('Enter');
     assert.equal(await search.inputValue(),'物料清单');
     assert.equal(await title.locator('.qdesk-folder').evaluate(el=>getComputedStyle(el).color),'rgb(93, 137, 116)');
     await title.click();await task(second,summary).click();await click('写进展 · '+second,dialog);

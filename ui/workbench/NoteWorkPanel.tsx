@@ -1,3 +1,4 @@
+import { LoadingState } from '../../src/components/ui/LoadingState';
 import {lazy,Suspense,useEffect,useLayoutEffect,useMemo,useRef,useState,type ReactNode} from 'react';
 import {RemovedAnswers} from '../../src/components/knowledge/AnswerDelete';
 import {NoteTaskProgress} from '../../src/components/knowledge/NoteTaskProgress';
@@ -424,6 +425,6 @@ function WorkProject({group:{snapshot,rows},dispatched,note,body,onOpen,onNew,on
       <ProjectMaterialActions snapshot={snapshot} items={loading?[]:selected} initialTaskId={destination} compact onTask={task} onCreateFromNote={createFromNote} onDone={cancel}/>
       {selected.length>0&&<button type="button" disabled={!!loading} className="qr-primary-action" onClick={()=>preview(selected)}>整理成网页<Icon name="arrow-right" size={14}/></button>}
     </div>}
-    {report&&<Suspense fallback={<p role="status">正在排版…</p>}><WorkWebReport name={name} projectId={projectId} noteId={note.id} todos={todos} prepare={prepare} items={report} onClose={()=>preview(undefined)}/></Suspense>}
+    {report&&<Suspense fallback={<LoadingState size="inline">正在排版网页</LoadingState>}><WorkWebReport name={name} projectId={projectId} noteId={note.id} todos={todos} prepare={prepare} items={report} onClose={()=>preview(undefined)}/></Suspense>}
   </article>;
 }

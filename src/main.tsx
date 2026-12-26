@@ -1,6 +1,7 @@
 import {createRoot} from 'react-dom/client';
 import {readPreferences} from './state/preferences';
 import {installPressMotion} from './components/ui/pressMotion';
+import {LaunchScreen} from './components/ui/LaunchScreen';
 
 // Keep the selection panel independent of the project, agent and note UI.
 async function start() {
@@ -25,7 +26,8 @@ async function start() {
 }
 void start().catch(error => {
   const root = document.getElementById('root')!;
-  const message = document.createElement('p'); message.setAttribute('role', 'alert');
-  message.textContent = `QuanDeck 无法打开本地数据：${error instanceof Error ? error.message : '请重新启动'}`;
-  root.replaceChildren(message);
+  const message = error instanceof Error ? error.message : '请重新启动';
+  createRoot(root).render(document.documentElement.hasAttribute('data-selection-toolbar')
+    ? <span role="alert">{message}</span>
+    : <LaunchScreen error={`无法打开 QuanDeck：${message}`} onRetry={() => location.reload()}/>);
 });

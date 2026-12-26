@@ -1,3 +1,4 @@
+import { LoadingState } from '../../../src/components/ui/LoadingState';
 import {lazy,Suspense,useEffect,useMemo,useRef,useState} from 'react';
 import {useWorkdeck} from '../../../src/state/WorkdeckContext';
 import {collectionFile} from '../projectSpaceCollectionData';
@@ -158,9 +159,9 @@ function OriginalReader({source,close,mark,material,confirm}:{source:TripOrigina
       {mode==='read'&&<>
         {unavailable&&<p role="alert">{unavailableMaterial}</p>}
         {material&&<small>引用自本项目的「资料收藏」</small>}
-        {file&&!image&&!pdf&&excerpt===undefined&&!issue&&<p role="status">正在读取原件…</p>}
+        {file&&!image&&!pdf&&excerpt===undefined&&!issue&&<LoadingState>正在读取原件</LoadingState>}
         {image&&<img src={image.url} alt={source.title}/>}
-        {pdf&&file&&<Suspense fallback={<p>正在读取 PDF…</p>}><PdfPreview bytes={pdf} name={file.name} onPage={changePage}/></Suspense>}
+        {pdf&&file&&<Suspense fallback={<LoadingState>正在读取 PDF</LoadingState>}><PdfPreview bytes={pdf} name={file.name} onPage={changePage}/></Suspense>}
         {file&&<button type="button" className="qds-text" onClick={()=>void download().catch(e=>warn(message(e)))}>
           <Icon name="attachment" size={14}/>下载原件 · {fileSize(file.size)}</button>}
         {source.fileId&&!file&&<p role="alert">未找到这份原件，仍可查看已关联的地点。</p>}

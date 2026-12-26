@@ -1,0 +1,148 @@
+/* This sheet is linked from the HTML shell. The normal theme arrives with
+   startWorkbench, so the launch view must also stand on its own. */
+html[data-selection-toolbar] .qd-launch { display: none; }
+
+.qd-launch {
+  --qd-signal-size: clamp(235px, min(65vw, 50dvh), 510px);
+  position: fixed;
+  inset: 0;
+  isolation: isolate;
+  display: grid;
+  overflow: auto;
+  place-items: center;
+  color: #f5faff;
+  background:
+    radial-gradient(ellipse at 50% 42%, #143c6e 0, #0a2044 22%, transparent 59%),
+    radial-gradient(ellipse at 12% 53%, #101e46, transparent 50%),
+    radial-gradient(ellipse at 90% 40%, #0a2040, transparent 49%),
+    #040b1b;
+  font: 400 14px/1.6 var(--font-sans, -apple-system, system-ui, "PingFang SC", "Microsoft YaHei", sans-serif);
+  -webkit-font-smoothing: antialiased;
+  text-align: center;
+}
+
+.qd-launch-scene {
+  position: relative;
+  display: grid;
+  justify-items: center;
+  width: 100%;
+  padding-block: 16px 35px;
+  overflow: clip;
+}
+
+.qd-signal-core {
+  position: relative;
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: var(--qd-signal-size);
+  aspect-ratio: 1;
+  --qd-brand: #f1fbff;
+}
+
+.qd-signal-core::before,
+.qd-signal-core::after {
+  content: "";
+  pointer-events: none;
+  position: absolute;
+  inset: 0;
+  mix-blend-mode: screen;
+  background: center / contain no-repeat url('../../assets/launch/corona.webp');
+}
+
+.qd-signal-core::after {
+  opacity: .35;
+  transform: scale(.91) rotate(-58deg);
+}
+
+.qd-signal-core > .qd-mark {
+  position: relative;
+  width: 16%;
+  height: auto;
+  translate: 4% 3%;
+  filter: drop-shadow(0 0 10px #47cfff99) drop-shadow(0 0 24px #1487ff99);
+}
+
+.qd-launch .qd-signal-core {
+  background: radial-gradient(circle, #0d264e 7%, #0b1c40 14%, #1536658a 24%, transparent 49%);
+}
+
+.qd-launch-scene::before {
+  content: "";
+  position: absolute;
+  top: 16px;
+  inset-inline: 0;
+  height: var(--qd-signal-size);
+  background: center / 100% 138% no-repeat url('../../assets/launch/currents.webp');
+  mask-image: linear-gradient(90deg, #0006, black 31%, transparent 49%, transparent 51%, black 69%, #0006);
+  mix-blend-mode: screen;
+  pointer-events: none;
+}
+
+.qd-launch-copy {
+  display: grid;
+  justify-items: center;
+  gap: 12px;
+  position: relative;
+  margin-top: calc(var(--qd-signal-size) * -.035);
+}
+
+.qd-launch-copy strong {
+  font: 650 clamp(28px, 4dvh, 36px)/1.25 var(--font-sans, -apple-system, system-ui, sans-serif);
+  letter-spacing: -.045em;
+}
+
+.qd-launch-copy [role="status"] {
+  color: #b8d3ee;
+  font-size: 14px;
+  letter-spacing: .08em;
+}
+
+.qd-launch-copy [role="status"]::after {
+  content: "";
+  display: block;
+  width: 138px;
+  height: 2px;
+  background: linear-gradient(90deg, transparent, #377cf2 26%, #9dfaff 50%, #388dff 74%, transparent);
+  margin: 16px auto 0;
+  border-radius: 100%;
+  box-shadow: 0 0 11px #228efc66;
+}
+
+.qd-launch[data-failed] { --qd-signal-size: clamp(132px, 31dvh, 260px); }
+.qd-launch-copy p {
+  max-width: min(82vw, 38em);
+  max-height: 28dvh;
+  overflow: auto;
+  overflow-wrap: anywhere;
+  margin: 0;
+  color: #d2e3fa;
+}
+
+.qd-launch .qd-launch-copy button {
+  margin-top: 6px;
+  border: 0;
+  border-radius: 999px;
+  padding: 9px 22px;
+  background: #e2f4ff;
+  color: #102b4e;
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+.qd-launch .qd-launch-copy button:hover { background: white; }
+.qd-launch-copy button:focus-visible { outline: 2px solid #8beaff; outline-offset: 4px; }
+
+@media (prefers-reduced-motion: no-preference) {
+  html[data-motion="system"] .qd-launch:not([data-failed]) {
+    .qd-signal-core::before { animation: qd-signal-turn 20s linear; }
+    .qd-signal-core::after { animation: qd-signal-drift 10s linear 2; }
+    [role="status"]::after { animation: qd-signal-sweep 1.65s ease-in-out 6; }
+  }
+}
+@keyframes qd-signal-turn { to { transform: rotate(1turn); } }
+@keyframes qd-signal-drift { to { transform: scale(.91) rotate(-418deg); } }
+@keyframes qd-signal-sweep {
+  0%,100% { transform: scaleX(.5); opacity: .55; }
+  50% { transform: scaleX(1); opacity: 1; }
+}

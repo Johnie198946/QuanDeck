@@ -11,6 +11,7 @@ import {
 } from "react";
 import type { ReactNode } from "react";
 import type { WorkdeckDataSource, SessionLinkOptions } from "../data/repository";
+import { LaunchScreen } from "../components/ui/LaunchScreen";
 import type { Agent, AgentId, CommandResult, Snapshot } from "../data/types";
 import { configuredAgentIdentity, getConfiguredAgents } from "../integration/configuredAgents";
 import { gateway } from "../integration/gateway";
@@ -26,7 +27,6 @@ export type DragPayload =
   | { type: "session"; sessionId: string }
   | null;
 
-export type RailPanel = "agents" | "stats" | "recent" | null;
 
 /** 事项工作区：思路（方案 + Agent 结论）/ 任务（任务树 + 执行详情） */
 export interface WorkspaceState {
@@ -51,7 +51,7 @@ export interface WorkspaceState {
   focusReply?: boolean;
 }
 
-/** 执行栏任务范围：主任务 + 当前选中的子任务（日记与执行栏共用同一 taskId） */
+/** 返回项目记录时高亮最近查看的子任务 */
 export interface WorkScope {
   taskId: string;
   itemId: string | null;
@@ -97,8 +97,6 @@ interface WorkdeckContextValue {
   registerTaskNode: (taskId: string, node: HTMLElement | null) => void;
   drag: DragPayload;
   setDrag: (payload: DragPayload) => void;
-  railPanel: RailPanel;
-  setRailPanel: (panel: RailPanel) => void;
   hoverPlan: string | null;
   setHoverPlan: (id: string | null) => void;
   openSourceSession: (sessionId: string) => void;
@@ -111,7 +109,6 @@ interface WorkdeckContextValue {
   scope: WorkScope | null;
   /** 进入主任务范围并选中子任务（itemId 为 null 时只进入范围） */
   selectWork: (taskId: string, itemId: string | null) => void;
-  leaveScope: () => void;
   subtasksOpen: Record<string, boolean>;
   setSubtasksOpen: (taskId: string, open: boolean) => void;
   /** 展开日记中的子任务列表并定位到该子任务 */
@@ -158,7 +155,6 @@ export function WorkdeckProvider({
   const [toasts, setToasts] = useState<ToastItem[]>([]);
   const [locatedTask, setLocatedTask] = useState<string | null>(null);
   const [drag, setDrag] = useState<DragPayload>(null);
-  const [railPanel, setRailPanel] = useState<RailPanel>(null);
   const [hoverPlan, setHoverPlan] = useState<string | null>(null);
   const [linking, setLinking] = useState<Record<string, string>>({});
   const [mergeErrors, setMergeErrors] = useState<Record<string, { taskId: string; message: string }>>({});
@@ -215,7 +211,7 @@ export function WorkdeckProvider({
   }, [source, reload, toast]);
   useEffect(() => {
     setWorkspace(current => current && (current.projectId && current.projectId !== snap?.project.id ? false : current.planId ? !!snap?.ideaPlans?.[current.planId] : !!snap?.tasks[current.taskId]) ? current : null);
-    setScope(current => current && snap?.tasks[current.taskId] ? current : null); setRailPanel(null); setLocatedTask(null);
+    setScope(current => current && snap?.tasks[current.taskId] ? current : null); setLocatedTask(null);
     setDrag(null); setMergeFx(null); setRebind(null); setSubtasksOpenState({}); nodes.current.clear();
   }, [snap?.project.id]);
   useEffect(() => {
@@ -347,14 +343,6 @@ export function WorkdeckProvider({
 
   const endMergeFx = useCallback(() => setMergeFx(null), []);
 
-  const selectWork = useCallback((taskId: string, itemId: string | null) => {
-    setRailPanel(null);
-    setScope({ taskId, itemId });
-    // 窄屏执行栏是独立标签页：切过去查看详情
-    if (window.matchMedia("(max-width: 959px)").matches)
-      window.dispatchEvent(new CustomEvent("quandeck:show-deck"));
-  }, []);
-  const leaveScope = useCallback(() => setScope(null), []);
   const openWorkspace = useCallback((taskId: string, patch?: Partial<WorkspaceState>) => {
     navigationEpoch.current++;
     setScope(null);
@@ -374,6 +362,10 @@ export function WorkdeckProvider({
       ...patch,
     }));
   }, []);
+  const selectWork = useCallback((taskId: string, itemId: string | null) => {
+    openWorkspace(taskId, {view:'tasks',selected:itemId,itemId,pane:itemId?'side':'main'});
+    setScope({taskId, itemId});
+  }, [openWorkspace]);
   const openProjectDirection = useCallback(async (projectId?: string) => {
     const id = projectId ?? snapRef.current?.project.id;
     if (!id) return;
@@ -447,8 +439,6 @@ export function WorkdeckProvider({
       registerTaskNode,
       drag,
       setDrag,
-      railPanel,
-      setRailPanel,
       hoverPlan,
       setHoverPlan,
       linking,
@@ -458,7 +448,6 @@ export function WorkdeckProvider({
       endMergeFx,
       scope,
       selectWork,
-      leaveScope,
       subtasksOpen,
       setSubtasksOpen,
       locateWorkItem,
@@ -501,7 +490,6 @@ export function WorkdeckProvider({
     locatedTask,
     registerTaskNode,
     drag,
-    railPanel,
     hoverPlan,
     linking,
     mergeErrors,
@@ -510,7 +498,6 @@ export function WorkdeckProvider({
     endMergeFx,
     scope,
     selectWork,
-    leaveScope,
     subtasksOpen,
     setSubtasksOpen,
     locateWorkItem,
@@ -523,7 +510,7 @@ export function WorkdeckProvider({
     openSource,
   ]);
 
-  if (!value && loadError) return <div className="qd-loading" role="alert"><p>{loadError}</p><button className="qd-btn ghost" onClick={() => setReload((n) => n + 1)}>重新连接</button></div>;
+  if (!value && loadError) return <LaunchScreen error={loadError} onRetry={() => setReload(n => n + 1)}/>;
   if (!value) return <>{fallback}</>;
   return <WorkdeckContext.Provider value={value}>{children}
     {rebind && <ConfirmDialog title="改绑会话" text={`将「${value.snap.sessions[rebind.sessionId]?.title ?? '这条会话'}」从「${value.snap.tasks[rebind.fromTaskId]?.title ?? '原任务'}」移到「${value.snap.tasks[rebind.taskId]?.title ?? '所选任务'}」。原任务保留改绑前历史，不会重新执行。`} confirmLabel="确认改绑" onClose={() => setRebind(null)} onConfirm={() => { const pending = rebind; setRebind(null); void linkWithFx(pending.sessionId, pending.taskId, { replace: true, expectedTaskId: pending.fromTaskId }); }} />}

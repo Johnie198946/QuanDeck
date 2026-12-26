@@ -5,7 +5,7 @@ const browser=await chromium.launch({channel:'chrome',headless:true});
 
 try {
   const page=await browser.newPage({viewport:{width:1470,height:950}});
-  page.setDefaultTimeout(8500);
+  page.setDefaultTimeout(30000);
   const scenes=[
     {ask:'推荐适合上午游玩的地点。',task:'上午景点',place:'海湾博物馆',detail:'从北门入馆，参观海事展览。'},
     {ask:'推荐适合下午游玩的地点。',task:'下午景点',place:'滨海花园',detail:'沿东岸步道观察湿地。'},

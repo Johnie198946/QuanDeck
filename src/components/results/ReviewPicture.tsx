@@ -1,3 +1,4 @@
+import { LoadingState } from '../ui/LoadingState';
 import { useEffect, useState } from 'react';
 import { readOutputBlob, readOutputPreview } from '../../data/outputFiles';
 import { KNOWLEDGE_FILES } from '../../data/knowledgeNotes';
@@ -72,5 +73,5 @@ export function ReviewPicture({source, name, readKey = '', onRead}:{source:Revie
     return ()=>{ active=false; if (objectUrl) URL.revokeObjectURL(objectUrl); };
   },[projectId,taskId,itemId,outputId,noteId,noteFileId,file?.id,file?.size,hash,attempt,readKey,onRead]);
   if (url) return <VisualPhoto localUrl={url} alt={name}/>;
-  return <div className="qr-picture-status" role="status"><span>{error || '正在读取图片…'}</span>{error && <button type="button" className="qd-link" onClick={()=>setAttempt(value=>value+1)}>重试读取</button>}</div>;
+  return !error ? <LoadingState>正在读取图片</LoadingState> : <div className="qr-picture-status" role="alert"><span>{error}</span><button type="button" className="qd-link" onClick={()=>setAttempt(value=>value+1)}>重试读取</button></div>;
 }

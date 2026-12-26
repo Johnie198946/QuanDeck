@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { desktopHost } from '../../integration/desktop';
 import { configuredAgentIdentity } from '../../integration/configuredAgents';
 import { AgentLogo } from '../ui/AgentLogo';
+import { LoadingState } from '../ui/LoadingState';
 
 type BrowserMode = 'auto' | 'ego-lite';
 
@@ -42,7 +43,8 @@ export function CodexBrowserSetting() {
       <AgentLogo agent={configuredAgentIdentity('codex')} />
       <div><strong>Codex 任务浏览器</strong>
         {error ? <p role="alert">{error}{!mode && <button type="button" className="qd-link" onClick={() => setRetry(n => n+1)}>重试</button>}</p>
-          : <p role="status">{saving ? '正在保存…' : feedback || (mode ? '用于网页搜索和操作。' : '读取中…')}</p>}
+          : !mode && !saving && !feedback ? <LoadingState size="inline">正在读取浏览器设置</LoadingState>
+          : <p role="status">{saving ? '正在保存…' : feedback || '用于网页搜索和操作。'}</p>}
       </div>
     </div>
     {mode && <select aria-label="Codex 任务浏览器" value={mode} disabled={saving} onChange={event => void save(event.target.value as BrowserMode)}>

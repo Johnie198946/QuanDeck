@@ -71,6 +71,7 @@ try {
     await page.reload({timeout:60000});
     await navigate('帮你记');
     await page.getByRole('button',{name:title,exact:true}).click();
+    await page.getByRole('tab',{name:'批注与任务',exact:true}).click();
     await page.getByRole('tabpanel',{name:'批注与任务',exact:true}).waitFor();
     await page.locator('.qn-work-row[data-comment-kind=task] .qn-work-open').first().click();
   };

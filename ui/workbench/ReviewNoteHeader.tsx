@@ -10,13 +10,13 @@ import {NoteOption,NoteOptions} from './NoteOptions';
 import {useSidebar} from './studio/StudioInspector';
 import './note-header.css';
 
-export function ReviewNoteLead({ note, prepareCover, compact }: { compact?:boolean; note: KnowledgeNote; prepareCover: () => Promise<KnowledgeNote | undefined> }) {
+export function ReviewNoteLead({ note, prepareCover, compact, backControl }: { backControl?:React.ReactNode; compact?:boolean; note: KnowledgeNote; prepareCover: () => Promise<KnowledgeNote | undefined> }) {
   const ctx = useReadingDetail();
   return <>
-    {!compact&&<button type="button" className="qr-note-back" aria-label="返回笔记库" title="返回笔记库"
+    {!compact&&(backControl??<button type="button" className="qr-note-back" aria-label="返回笔记库" title="返回笔记库"
       onClick={() => window.dispatchEvent(new CustomEvent('quandeck:workbench-open-library', { detail: note.id }))}>
       <Icon name="chevron-left" size={15}/>
-    </button>}
+    </button>)}
     <NoteCoverPicker noteId={note.id} title={ctx?.title || note.title} original={note.coverId}
       header cover={ctx?.cover} prepare={prepareCover}/>
   </>;

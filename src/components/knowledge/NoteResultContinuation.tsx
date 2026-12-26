@@ -1,4 +1,5 @@
 import {readWorkDocument} from '../../data/workDocument';
+import {LoadingState} from '../ui/LoadingState';
 import {hashText} from '../../data/contentHash';
 import {workReferences,type WorkReference,type WorkReferencePin} from '../../data/projections/noteWork';
 import { useEffect, useMemo, useRef, useState } from 'react';
@@ -217,7 +218,7 @@ export function NoteResultContinuation({model, busy}: {model: ReturnType<typeof 
                 <summary><Icon name="chevron-right" size={14}/>{choice.text?.document?'预览原件全文':choice.text ? '预览正文' : '预览正文与文件'}
                   <small>{check?.preview?.files.length ? check.preview.files.length + ' 个文件' : '仅正文'}</small></summary>
                 <div className="qd-continuation-preview">
-                  <pre>{choice.text?.document?check?.text||(check?.error?'原件不可用':'正在读取原件…'):choice.body || '这版成果没有正文。'}</pre>
+                  <pre>{choice.text?.document?check?.text||(check?.error?'原件不可用':<LoadingState size="inline">正在读取原件</LoadingState>):choice.body || '这版成果没有正文。'}</pre>
                   {!!check?.preview?.files.length && <ul aria-label="成果文件">{check.preview.files.map(file =>
                     <li key={file.name + file.sha256}>{file.name}</li>)}</ul>}
                 </div>

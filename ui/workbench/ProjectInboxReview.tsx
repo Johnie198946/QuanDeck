@@ -1,5 +1,6 @@
 import {useEffect,useId,useMemo,useRef,useState} from 'react';
 import {usePreferences} from '../../src/state/preferences';
+import {LoadingState} from '../../src/components/ui/LoadingState';
 import {subprojectOverview} from '../../src/data/projections/subprojects';
 import {projectWriting} from '../../src/data/projections/projectWriting';
 import {projectFacts,byProjectOrder,type ProjectOrder,type ProjectFacts} from '../../src/data/projections/projectPortfolio';
@@ -275,6 +276,7 @@ export function ProjectInboxIndex({projects,reminders,now,inboxRequest,onOpen,on
             </div>
           </div>
         </div>
+        {!ready&&!error&&<LoadingState size="inline">正在读取关联笔记</LoadingState>}
         {error&&<p className="qdesk-warning" role="alert">笔记暂时无法读取，项目任务仍可查看。</p>}
         <div className="qpf-portfolio" data-layout={gallery?'folders':'list'}>
           {!gallery&&shown.length>0&&<div className="qpf-head" aria-hidden="true">
@@ -295,7 +297,7 @@ export function ProjectInboxIndex({projects,reminders,now,inboxRequest,onOpen,on
             })}
           </ul>
         </div>
-        {!shown.length&&<div className="qdesk-no-result" role="status">
+        {(ready||error)&&!shown.length&&<div className="qdesk-no-result" role="status">
           <p>{term?'没有找到匹配的项目':filter==='late'?'没有逾期项目或任务':filter==='risk'?'没有需要跟进的风险':'暂时没有需要你处理的事项'}</p>
           <button type="button" onClick={()=>{search('');choose('all')}}>查看全部项目</button>
         </div>}

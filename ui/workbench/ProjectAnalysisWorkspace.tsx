@@ -1,3 +1,4 @@
+import { LoadingState } from '../../src/components/ui/LoadingState';
 import {collectMapPhoto} from '../../src/data/maps/tripCoverPhotos';
 import {flushSync} from 'react-dom';
 import {ProjectCollectionDrawer,type CollectedReply} from './ProjectCollectionDrawer';
@@ -254,7 +255,7 @@ export function ProjectAnalysisWorkspace({projectId, onBack, renderEditor, onOpe
     return ()=>{flights.forEach(flight=>flight.cancel());finish.forEach(reveal=>reveal());};
   },[arrival]);
 
-  if(snap.project.id!==projectId)return <main aria-label="项目分析"><p role="status">正在打开项目…</p></main>;
+  if(snap.project.id!==projectId)return <main aria-label="项目分析"><LoadingState size="page">正在打开项目</LoadingState></main>;
   return <main className="qpa-workspace" aria-label="项目分析" data-mobile-tasks={mobileTasks||undefined}>
     <div className="qpa-columns qpa-chat-desk">
     <header className="qpa-bar qd-detail-titlebar">

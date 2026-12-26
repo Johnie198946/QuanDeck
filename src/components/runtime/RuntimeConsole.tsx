@@ -1,3 +1,4 @@
+import { LaunchScreen } from '../ui/LaunchScreen';
 import {interleaveAnswers} from '../../data/chat/transcript';
 import {useRunQuestions,type RunMessage} from '../chat/useRunQuestions';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
@@ -25,15 +26,24 @@ const labels: Record<string, string> = { running: '正在处理', queued: '排�
 export function RuntimeConsole({ runId }: { runId: string }) {
   const host = desktopHost()!;
   const questions=useRunQuestions(host,runId);
-  const [run, setRun] = useState<RuntimeRunView | null>(null), [error, setError] = useState(''), [busy, setBusy] = useState(false), [sourceNotice, setSourceNotice] = useState(''), [actionNotice, setActionNotice] = useState('');
+  const [run, setRun] = useState<RuntimeRunView | null>(null), [actionError, setError] = useState(''), [busy, setBusy] = useState(false), [sourceNotice, setSourceNotice] = useState(''), [actionNotice, setActionNotice] = useState('');
+  const [readError, setReadError] = useState('');
+  const error = actionError || readError;
   const draftKey = `quandeck.reply-draft.v1:${runId}`;
   const [prompt, setPrompt] = useState(() => { try { return localStorage.getItem(draftKey) || ''; } catch { return ''; } });
   const [files, setFiles] = useState<RuntimeAttachment[]>(() => { try { const value = JSON.parse(localStorage.getItem(draftKey + ':files') || '[]'); return Array.isArray(value) ? value.filter(file => typeof file?.name === 'string' && typeof file?.path === 'string') : []; } catch { return []; } }), [draftError, setDraftError] = useState(false);
   const sending = useRef(false), refreshSequence = useRef(0);
   const refresh = useCallback(async () => {
     const sequence = ++refreshSequence.current;
-    try { const next = await host.getRun(runId); if (sequence === refreshSequence.current) setRun(next); }
-    catch (e) { if (sequence === refreshSequence.current) setError(e instanceof Error ? e.message : '暂时无法刷新会话'); }
+    try {
+      const next = await host.getRun(runId);
+      if (sequence !== refreshSequence.current) return;
+      if (!next) throw Error('未找到这段会话。');
+      setReadError('');
+      setRun(next);
+    } catch (e) {
+      if (sequence === refreshSequence.current) setReadError(e instanceof Error && e.message || '暂时无法刷新会话');
+    }
   }, [host, runId]);
   useEffect(() => { void refresh(); const stop = host.onRunEvent(event => { if (event.runId === runId) void refresh(); }); return () => { ++refreshSequence.current; stop(); }; }, [host, runId, refresh]);
   useEffect(() => host.onStorageError(setError), [host]);
@@ -106,6 +116,8 @@ export function RuntimeConsole({ runId }: { runId: string }) {
       return true;
     });
   }, [run, childView, targetSessionId]);
+  function retryRead() { setError(''); setReadError(''); void refresh(); }
+  if (!run) return <LaunchScreen label="正在打开 Agent 会话" error={error} onRetry={retryRead}/>;
   const lastAnswer = [...messages].reverse().find(event => event.message?.role !== 'user' && (event.message || event.reply));
   const issue = run?.submissionIssue;
   const issueReply = issue?.messageId ? messages.find(event => (event.message?.id ?? event.reply?.id) === issue.messageId) : undefined;
@@ -163,7 +175,7 @@ export function RuntimeConsole({ runId }: { runId: string }) {
             return <article key={event.id} className={`qd-runtime-message ${user ? 'is-user' : 'is-agent'}`}><header><span className={`qd-message-avatar ${user ? '' : 'is-agent-logo'}`}>{user ? <Icon name="user" size={14} /> : <AgentLogo agent={event.provider?{...agentIdentity,id:event.provider,name:event.provider}:agentIdentity} tool={event.provider||run?.tool} size={26} />}</span><strong>{user ? '你' : event.provider||agentName}</strong><time>{new Date(event.at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</time></header><div className="qd-runtime-message-body">{run?.relay ? <div className="whitespace-pre-wrap break-words">{text}</div> : user ? <><UserMessage text={visibleUserMessage!.text} runId={runId} />{visibleUserMessage?.context && <details className="qd-runtime-brief"><summary>系统附带的交付修复说明</summary><pre>{visibleUserMessage.context}</pre></details>}</> : <RichMessage text={text} runId={runId} compactDecisions={event.id === lastAnswer?.id && hasConfirmation} visualBlocks={visual?.visualBlocks} visualFeedback={visualFeedback} />}</div></article>;
           };
   return <main className="qd-runtime">
-    <header className="qd-runtime-header"><div><span className="qd-runtime-eyebrow">QUANDECK <span>/</span> {childView ? '子 Agent 详情' : run?.purpose === 'execution' ? '执行与沟通' : run?.purpose === 'review' ? '成果复核' : '讨论与信息确认'}</span><h1>{childView ? latestChild?.title || '子 Agent 会话' : run?.title || '正在打开讨论…'}</h1><p className="qd-runtime-identity"><AgentLogo agent={agentIdentity} tool={run?.tool} size={20} /><strong>{agentName}</strong>{run?.projectPath && <span className="qd-runtime-project-path">{run.projectPath}</span>}</p></div><div className="qd-runtime-header-actions"><span className={`qd-runtime-status state-${run?.status}`}><i />{deliveredIdle ? delivery?.accepted ? '成果已认可' : '候选成果已提交' : displayStatus || labels[childView ? latestChild?.status || '' : run?.status || ''] || '连接中'}</span><button disabled={!run?.sessionId || !run.connectionId} onClick={() => void openSource()}><AgentLogo agent={agentIdentity} tool={run?.tool} size={16} />在 {agentName} 中查看<Icon name="external" size={14} /></button></div></header>
+    <header className="qd-runtime-header"><div><span className="qd-runtime-eyebrow">QUANDECK <span>/</span> {childView ? '子 Agent 详情' : run?.purpose === 'execution' ? '执行与沟通' : run?.purpose === 'review' ? '成果复核' : '讨论与信息确认'}</span><h1>{childView ? latestChild?.title || '子 Agent 会话' : run.title || 'Agent 会话'}</h1><p className="qd-runtime-identity"><AgentLogo agent={agentIdentity} tool={run?.tool} size={20} /><strong>{agentName}</strong>{run?.projectPath && <span className="qd-runtime-project-path">{run.projectPath}</span>}</p></div><div className="qd-runtime-header-actions"><span className={`qd-runtime-status state-${run?.status}`}><i />{deliveredIdle ? delivery?.accepted ? '成果已认可' : '候选成果已提交' : displayStatus || labels[childView ? latestChild?.status || '' : run?.status || ''] || '连接中'}</span><button disabled={!run?.sessionId || !run.connectionId} onClick={() => void openSource()}><AgentLogo agent={agentIdentity} tool={run?.tool} size={16} />在 {agentName} 中查看<Icon name="external" size={14} /></button></div></header>
     <div className="qd-runtime-toolbar"><span>对话记录 <span className="qd-runtime-muted">· {messages.filter(event => event.message || event.reply).length+(childView?0:questions.answers.length)} 条</span></span><div>
       {childView && <button onClick={() => void host.openRun(runId)}>返回主会话</button>}
       {!childView && <>
@@ -207,7 +219,7 @@ export function RuntimeConsole({ runId }: { runId: string }) {
         {directionActions && <DiscussionNextStep workflow={directionActions} busy={busy} waiting={running || !!requests.length}
           onSelect={action => void control(action, { conclusionId: directionActions.conclusionId, expectedVersion: directionActions.draftVersion })} />}
         {outdated && (prompt.trim() || files.length > 0) && <details className="qd-runtime-brief"><summary>查看未发送的草稿</summary>{prompt && <pre>{prompt}</pre>}{files.map(file => <AttachmentPreview key={file.path} runId={runId} attachment={file} />)}</details>}
-        {error && <div role="alert" className="qd-runtime-error"><Icon name="alert" size={16} /><span>{error}</span>{!outdated && <button onClick={() => { setError(''); void refresh(); }}>刷新状态</button>}</div>}
+        {error && <div role="alert" className="qd-runtime-error"><Icon name="alert" size={16} /><span>{error}</span>{!outdated && <button onClick={retryRead}>刷新状态</button>}</div>}
         {!childView && run?.controls?.reason && <p className="qd-runtime-muted" role="status">{run.controls.reason}</p>}
         {delivery && <section className="qd-runtime-phase is-approved" aria-label="本次交付已保存">
           <div><strong>{delivery.accepted ? '这份成果已认可' : '本次候选成果已入库'}</strong><p>{delivery.title}</p><p>需要修改时，先更新任务要求，再开启新的执行。这里保留本次对话记录。</p>{(prompt.trim() || files.length > 0) && <small>你之前输入的草稿仍保留，未发送。</small>}</div>

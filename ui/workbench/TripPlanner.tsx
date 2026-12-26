@@ -1,3 +1,4 @@
+import { LoadingState } from '../../src/components/ui/LoadingState';
 import {workspaceNoteTemplate} from './projectSpaceGuideData';
 import {useEffect,useId,useMemo,useRef,useState,type ReactNode} from 'react';
 import {useKnowledgeLibrary} from '../../src/components/knowledge/useKnowledgeLibrary';
@@ -316,7 +317,7 @@ export function TripPlanner({snapshot,entry,pendingSource,onClose,onBack,initial
       </div></div>}
     </section>;
   }
-  if(!ready||loadError)return <div className="qtrip-body" role="status">{onBack&&<button type="button" className="qtrip-sub" onClick={onBack}>返回项目收藏</button>}{loadError||'正在读取旅行攻略…'}</div>;
+  if(!ready||loadError)return <div className="qtrip-body">{onBack&&<button type="button" className="qtrip-sub" onClick={onBack}>返回项目收藏</button>}{loadError ? <p role="alert">{loadError}</p> : <LoadingState>正在读取旅行攻略</LoadingState>}</div>;
   const hasDistances=plan.days.some(day=>day.items.some((item,i)=>i>0&&distanceBetween(day.items[i-1],item)!==undefined));
   const travelGuide=projectTripNote(library,project)?.projectOutcome?.travel;
   const dateControls=<TripScheduleControl plan={plan} guideDays={travelGuide?.dayCount} timeZone={snapshot.project.timeZone || Intl.DateTimeFormat().resolvedOptions().timeZone}

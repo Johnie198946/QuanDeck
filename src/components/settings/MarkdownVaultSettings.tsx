@@ -1,4 +1,5 @@
 import {ObsidianLogo} from '../ui/ObsidianLogo';
+import {LoadingState} from '../ui/LoadingState';
 import {useEffect,useState} from 'react';
 import {desktopHost,type VaultStatus} from '../../integration/desktop';
 import {useWorkdeck} from '../../state/WorkdeckContext';
@@ -56,7 +57,7 @@ export function MarkdownVaultSettings(){
   return <div className="qd-vault-settings" aria-busy={busy}>
     {header}
     {busy && <p role="status">正在处理…</p>}
-    {!status && !error && <p role="status">正在检查本机连接…</p>}
+    {!busy && !status && !error && <LoadingState size="inline">正在检查本机连接</LoadingState>}
     {status && <>
     {!status?.connected && <form className="qd-vault-path" onSubmit={e=>{e.preventDefault();if(path.trim())void change('path',{path:path.trim(),automatic:auto});}}>
       <label htmlFor="vault-folder">{status?.suggested && path===status.suggested?'检测到已打开的 Obsidian 知识库':'知识库文件夹路径'}</label>

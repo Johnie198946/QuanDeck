@@ -41,7 +41,7 @@ html[data-workbench=desktop] .qd-settings-page-title {
 .qr-library-row .qr-card-media.qdir-picture {display:grid;place-items:center;}
 .qr-card-media.qdir-picture>.qd-note-thumbnail:not(.has-picture) {margin:0;background:white;width:44px;height:44px;border-radius:12px;}
 
-html[data-workbench=desktop] .qd-product-shell :is(.qi-inbox:has(.qd-directory-header),.qi-flow-directory,.qr-library-page) {
+html[data-workbench=desktop] .qd-product-shell :is(.qi-inbox:has(.qd-directory-header),.qi-flow-directory,.qr-library-page,.qd-knowledge-search,.qmr-monitor) {
   --directory-inset:clamp(16px,2vw,30px);
   padding:0 var(--directory-inset) 32px;
 }
@@ -49,6 +49,7 @@ html[data-workbench=desktop] .qd-product-shell .qd-directory-header {
   box-sizing:border-box;height:48px;min-height:48px;padding:0;margin:0;
   display:grid;align-items:center;border-bottom:1px solid #ececeb;
 }
+.qd-directory-header .qd-directory-start {display:flex;align-items:center;gap:6px;white-space:nowrap;}
 .qd-directory-header .qd-directory-actions {display:flex;align-items:center;gap:8px;}
 html[data-workbench=desktop] .qd-product-shell .qd-directory-header h1 {font-size:15px;font-weight:650;line-height:1.25;letter-spacing:0;}
 .qd-directory-header h1>svg {display:none;}

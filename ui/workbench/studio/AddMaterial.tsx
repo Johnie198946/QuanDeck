@@ -1,3 +1,4 @@
+import { LoadingState } from '../../../src/components/ui/LoadingState';
 import {readKnowledge} from '../../../src/data/knowledgeStore';
 import {editStudio} from '../../../src/data/studioStore';
 import {useStudio,message} from './context';
@@ -59,7 +60,7 @@ export function ChooseReference({close}:{close:()=>void}){
     <div className="qds-dialog-scroll">
       <div className="qds-fields"><input type="search" placeholder="查找标题、正文" aria-label="查找笔记" value={query} onChange={e=>search(e.target.value)}/></div>
       {issue&&<p role="alert">{issue}</p>}
-      {!entries&&!issue&&<p>正在读取笔记…</p>}
+      {!entries&&!issue&&<LoadingState>正在读取笔记</LoadingState>}
       {showing?.length===0&&<p>{query?'没有找到相关笔记。':'还没有其他含正文的笔记。'}</p>}
       {showing?.slice(0,60).map(n=>{
         const added=studio.clips.some(c=>c.noteRef===n.id);

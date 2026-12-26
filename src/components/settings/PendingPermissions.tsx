@@ -1,3 +1,4 @@
+import { LoadingState } from '../ui/LoadingState';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useWorkdeck } from '../../state/WorkdeckContext';
 import { desktopHost, type RuntimeRequest, type RuntimeRunView } from '../../integration/desktop';
@@ -104,7 +105,7 @@ export function PendingPermissions({ focusRunId }: { focusRunId?: string }) {
   return <section className="qd-pending-permissions" aria-label="待授权操作">
     <h3>待授权操作</h3>
     {error ? <p role="alert">{error} <button type="button" className="qd-link" onClick={() => void refresh()}>重试</button></p> :
-      native && !live ? <p role="status">正在读取…</p> : !groups.length && <p role="status">当前没有待授权的操作。</p>}
+      native && !live ? <LoadingState size="inline">正在读取待授权操作</LoadingState> : !groups.length && <p role="status">当前没有待授权的操作。</p>}
     {groups.map(group => <PermissionGroup key={group.runId} group={group} focus={group.runId === focusRunId} refresh={() => void refresh()} />)}
   </section>;
 }

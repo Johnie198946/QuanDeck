@@ -1,4 +1,24 @@
-html[data-workbench=desktop] .qmr-monitor {container-type:inline-size;width:100%;max-width:none;min-height:100dvh;align-content:start;margin:0;padding:var(--qr-page-gutter,16px);background:#fff}
+html[data-workbench=desktop] .qmr-monitor {
+  container-type:inline-size; box-sizing:border-box; display:block; width:100%; max-width:none; min-height:100dvh;
+  margin:0; color:var(--qr-ink); background:var(--qr-surface);
+  --qd-brand:var(--qr-ink); --qd-brand-soft:var(--qr-selected); --qd-muted:var(--qr-muted);
+}
+.qmr-pending-count {color:var(--qr-muted);font-size:12px}
+.qmr-monitor .qd-product-monitor-board:is([data-queue-only],:not(:has(.qd-product-monitor-grid))) {
+  grid-template-columns:minmax(0,1fr);max-width:850px;
+}
+.qmr-monitor [data-queue-only] .qd-monitor-clear {
+  display:flex;align-items:center;justify-content:flex-start;gap:8px;min-height:0;padding:0;
+}
+.qmr-monitor [data-queue-only] .qd-monitor-clear p {margin:0;font-size:13px}
+.qmr-monitor [data-queue-only] .qd-monitor-roster ul {
+  grid-template-columns:repeat(auto-fit,minmax(min(100%,185px),1fr));
+}
+.qmr-monitor [data-queue-only] .qd-product-monitor-grid>section {padding:0;border:0;box-shadow:none}
+.qmr-monitor [data-queue-only] .qd-product-monitor-grid {gap:24px}
+.qmr-monitor [data-queue-only] .qd-product-monitor-list>li {padding:18px 0}
+.qmr-monitor [data-queue-only] .qd-product-run-line {row-gap:8px}
+.qmr-monitor .qd-product-run-evidence {overflow-wrap:anywhere}
 .qmr-monitor .qd-product-monitor-board {grid-template-columns:minmax(0,2.65fr) minmax(212px,1fr);gap:clamp(12px,1.7vw,26px)}
 .qmr-monitor .qd-product-monitor-attention,.qmr-monitor .qd-product-monitor-grid {border:0;padding:0;background:transparent}
 .qmr-monitor .qd-product-monitor-cards {display:grid;gap:10px;padding:0}
@@ -17,7 +37,13 @@ html[data-workbench=desktop] .qmr-monitor {container-type:inline-size;width:100%
 .qmr-monitor .qd-product-monitor-grid {display:grid;grid-template-columns:minmax(0,1fr);gap:10px}
 .qmr-monitor .qd-product-monitor-grid>section h2 {font-size:14px;color:var(--qr-ink)}
 .qmr-monitor .qd-monitor-reminder-options {margin-top:11px}
-.qmr-monitor .qd-monitor-clear {border:1px solid var(--qr-line);border-radius:10px}
+.qmr-monitor .qd-monitor-clear {min-height:clamp(160px,38dvh,390px);align-content:center}
+.qmr-monitor .qd-monitor-clear>svg {color:var(--qr-forest)}
+.qmr-monitor .qd-product-monitor-empty {font-size:14px;color:var(--qr-muted)}
+.qmr-monitor .qd-product-monitor-attention>details {padding:14px 0;border-top:1px solid var(--qr-line)}
+.qmr-monitor .qd-product-monitor-attention>details summary {cursor:pointer;font-size:13px}
+.qmr-monitor .qd-monitor-reminder-options li span {min-width:0;overflow-wrap:anywhere}
+.qmr-monitor .qd-product-monitor-grid .qd-monitor-roster li button>span {min-width:0;overflow-wrap:anywhere}
 .qmr-dialog {position:fixed;inset:0;margin:auto;width:min(96vw,510px);max-width:calc(100vw - 18px);max-height:calc(100dvh - 26px);padding:0;overflow:auto;overscroll-behavior:contain;border:1px solid #d9dad4;border-radius:15px;color:#222420;background:white;box-shadow:0 20px 85px #17191836}
 .qmr-dialog::backdrop {background:rgb(27 30 26/.36)}
 .qmr-dialog.qmr-large {width:min(1180px,calc(100vw - 32px));height:min(86dvh,820px)}
@@ -125,7 +151,7 @@ html[data-workbench=desktop] .qmr-monitor {container-type:inline-size;width:100%
 .qmr-prose blockquote {border-inline-start:3px solid #c8d6bf;padding-inline-start:13px;color:#4c594c}
 .qmr-prose table {display:block;max-width:100%;overflow:auto}
 
-html[data-workbench=desktop] .qmr-monitor .qd-product-monitor-board { width:min(100%,1320px); margin:0 auto; padding-inline:clamp(6px,1.8vw,26px); }
+html[data-workbench=desktop] .qmr-monitor .qd-product-monitor-board { width:min(100%,1320px); margin:clamp(16px,2vw,30px) auto 0; }
 .qmr-frame .qmr-heading { position:relative; display:grid; grid-template-columns:minmax(0,1fr); justify-content:stretch; place-items:center; padding:17px 56px 15px; text-align:center; }
 .qmr-frame .qmr-heading > div { width:100%; }
 .qmr-frame .qmr-heading h2 { display:block; font-size:18px; line-height:1.35; }

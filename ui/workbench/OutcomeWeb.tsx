@@ -1,3 +1,4 @@
+import { LoadingState } from '../../src/components/ui/LoadingState';
 import {useEffect,useState} from 'react';
 import {saveProjectDocument} from '../../src/integration/projectDocuments';
 import {useWorkdeck} from '../../src/state/WorkdeckContext';
@@ -170,6 +171,6 @@ export default function OutcomeWeb(props:Props){
   }
   return <div className="qow-browser" aria-label="成果网页">
     <header><Icon name="bookmark" size={15}/><strong>{title}</strong>{document&&<button type="button" disabled={busy} onClick={()=>void save()}>保存 HTML</button>}</header>
-    {error?<p role="alert">{error}</p>:document?<HtmlPreview name={title} html={document} showSourcePhotos/>:<p role="status">正在排版…</p>}
+    {error?<p role="alert">{error}</p>:document?<HtmlPreview name={title} html={document} showSourcePhotos/>:<LoadingState>正在排版</LoadingState>}
   </div>;
 }

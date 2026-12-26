@@ -1,0 +1,20 @@
+.qd-directory-field {
+  display:flex;align-items:center;gap:8px;min-width:0;box-sizing:border-box;
+  min-height:36px;padding:3px 6px 3px 12px;
+  color:var(--qr-muted);background:var(--qr-subtle);border:1px solid transparent;
+  border-radius:99px;font:400 13px/1.5 var(--font-sans);
+}
+.qd-directory-field:focus-within {border-color:var(--qr-ink);background:var(--qr-surface)}
+.qd-directory-field > svg,.qd-directory-field > button {flex:none}
+.qd-directory-field input {
+  padding:0;min-width:0;width:0;flex:1;min-height:28px;color:var(--qr-ink);
+  text-align:start;background:none;border:none;font:inherit;
+}
+.qd-directory-field input:focus-visible {outline:none}
+.qd-directory-field input::placeholder {color:var(--qr-muted)}
+.qd-directory-field .qd-field-clear {
+  display:grid;place-items:center;width:26px;height:26px;padding:0;
+  border:none;border-radius:50%;color:var(--qr-muted);background:transparent;cursor:pointer;
+}
+.qd-directory-field .qd-field-clear:hover {color:var(--qr-ink);background:var(--qr-hover)}
+.qd-directory-field button:focus-visible {outline:2px solid var(--qr-ink);outline-offset:1px}

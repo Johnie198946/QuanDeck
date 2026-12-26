@@ -4,6 +4,8 @@ import type { ExtraProps } from 'react-markdown';
 import { PhotoDialog } from '../discussion/VisualMedia';
 import { desktopHost } from '../../integration/desktop';
 import { Icon } from '../ui/Icon';
+import { LoadingState } from '../ui/LoadingState';
+import { WebPreviewFrame } from '../ui/WebPreviewFrame';
 import './reply-resource-preview.css';
 
 export const TaskResourcePreviews = createContext(false);
@@ -27,7 +29,7 @@ function WebPageDialog({href,label,onClose}:{href:string;label:string;onClose:()
     <header><div><strong>{label}</strong><small>{new URL(href).host}</small></div>
       <a href={href} target="_blank" rel="noopener noreferrer">打开原网页<Icon name="external" size={14}/></a>
       <button data-qd-dismiss type="button" aria-label="关闭网页预览" onClick={onClose}><Icon name="close" size={18}/></button></header>
-    <iframe title={'网页内容 · '+label} sandbox="allow-scripts" referrerPolicy="no-referrer" {...{credentialless:''}} src={href}/>
+    <WebPreviewFrame title={'网页内容 · '+label} credentialless src={href}/>
     <footer>若网站限制嵌入，可打开原网页查看。</footer>
   </dialog>,document.body);
 }
@@ -36,6 +38,7 @@ type ResourceLinkProps = ExtraProps & {href?:string;children?:ReactNode;image?:b
 
 export function ReplyResourceLink({href:value,children,image}:ResourceLinkProps) {
   const [preview,setPreview]=useState<{href:string;label:string}>();
+  const [opening,setOpening]=useState('');
   const [failed,setFailed]=useState('');
   const href=safeResourceUrl(value);
   if (!href) return <>{children}</>;
@@ -52,11 +55,14 @@ export function ReplyResourceLink({href:value,children,image}:ResourceLinkProps)
       const native=desktopHost()?.openTaskWebPreview;
       if (!picture && native) {
         setFailed('');
-        void native(href).catch(()=>setFailed(href));
+        if (opening===href) return;
+        setOpening(href);
+        void native(href).catch(()=>setFailed(href)).finally(()=>setOpening(''));
         return;
       }
       setPreview({href,label:event.currentTarget.textContent?.trim() || new URL(href).host});
     }}>{children}</a>
+    {opening===href && <LoadingState size="inline">正在打开网页</LoadingState>}
     {failed===href && <span role="status"> 网页未能载入。<a href={href} target="_blank" rel="noopener noreferrer">在浏览器中打开</a></span>}
     {open && (picture ? <PhotoDialog url={href} alt={open.label} onClose={()=>setPreview(undefined)}/>
       : <WebPageDialog href={href} label={open.label} onClose={()=>setPreview(undefined)}/>)}</>;

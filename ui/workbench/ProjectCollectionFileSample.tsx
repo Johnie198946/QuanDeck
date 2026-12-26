@@ -1,3 +1,4 @@
+import { LoadingState } from '../../src/components/ui/LoadingState';
 import { lazy, Suspense, useEffect, useRef, useState } from 'react';
 import type { RuntimeAttachmentPreview } from '../../src/integration/desktop';
 import { htmlText } from './monitorFile';
@@ -15,7 +16,7 @@ function Sample({preview}:{preview:RuntimeAttachmentPreview}) {
     return ()=>URL.revokeObjectURL(url);
   },[preview]);
   if(preview.kind==='image')return image?<img className="qsc-sample-image" src={image} alt=""/>:null;
-  if(preview.kind==='pdf')return <div className="qsc-sample-pdf"><Suspense fallback={null}><PdfPreview bytes={preview.bytes} name={preview.name}/></Suspense></div>;
+  if(preview.kind==='pdf')return <div className="qsc-sample-pdf"><Suspense fallback={<LoadingState size="inline">正在打开 PDF</LoadingState>}><PdfPreview bytes={preview.bytes} name={preview.name}/></Suspense></div>;
   if(preview.kind==='spreadsheet'){
     const sheet=preview.sheets[0];
     return <table className="qsc-sample-grid"><tbody>{sheet?.rows.slice(0,3).map((row,i)=><tr key={i}>{row.cells.slice(0,4).map((cell,j)=><td key={j}>{cell.text || cell.formula}</td>)}</tr>)}</tbody></table>;

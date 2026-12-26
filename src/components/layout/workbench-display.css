@@ -9,8 +9,6 @@
 }
 @media (min-width: 1600px) {
   .qd-app { --qd-workspace-gutter: clamp(32px, 2.5vw, 64px); }
-  .qd-app .qd-topbar { padding-inline: var(--qd-workspace-gutter); }
-  .qd-app .qd-overview { padding: 36px var(--qd-workspace-gutter) 48px; }
   .qd-app .qd-portfolio-summary { grid-template-columns: minmax(480px, 1fr) minmax(400px, 1fr); gap: 64px; }
   .qd-app .qd-portfolio-body { grid-template-columns: minmax(0, 1fr) 340px; gap: 48px; }
   .qd-app .qd-project-lane-list { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 32px; align-items: start; }
@@ -22,8 +20,6 @@
   .qd-app .qd-grid:not(.has-ws) { grid-template-columns: clamp(280px, 20vw, 380px) minmax(0, 1fr) clamp(320px, 23vw, 420px); }
   .qd-app .qd-journal-inner { max-width: none; padding: 32px 40px 40px; }
   .qd-app .qd-composer-wrap { max-width: none; padding-inline: 40px; }
-  .qd-app .qd-col-journal { container-type: inline-size; }
-  .qd-app .qd-rail-scroll { padding: 32px 28px 20px; }
   .qd-app .qd-grid.has-ws:not(.is-focus) { grid-template-columns: clamp(280px, 20vw, 380px) minmax(0, 1fr); }
   .qd-app .qd-gallery-inner { max-width: none; padding: 36px var(--qd-workspace-gutter) 48px; }
   .qd-app .qd-gallery-task-content:not([hidden]) { display: grid; grid-template-columns: 240px minmax(0, 1fr); column-gap: 28px; align-items: start; }

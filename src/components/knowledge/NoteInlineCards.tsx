@@ -1,3 +1,4 @@
+import { LoadingState } from '../ui/LoadingState';
 import {SharedLinkCard} from './SharedLinkCard';
 import {platformOf} from './sharedLinks';
 import { useReadingDetail } from '../../../ui/workbench/ReadingDetailContext';
@@ -76,7 +77,7 @@ export function NoteFileCard({noteId, file, label, pending = false}: {noteId:str
   }
   return <div ref={card} className="qn-file-card" role="group" aria-label={'附件预览 · '+name}>
     <div className="qn-file-heading"><span className="qn-file-type" data-type={extension}>{extension}</span><strong>{name}</strong>{file && <small>{fileSize(file.size)}</small>}</div>
-    {preview ? <FileSummary data={preview}/> : <p className="qn-file-status">{error || (pending ? '正在保存附件…' : file && usesWorkbookCard(file) ? '大型工作簿，可下载原件后用 Excel 打开。' : file ? '正在读取预览…' : '未找到附件记录')}</p>}
+    {preview ? <FileSummary data={preview}/> : <p className="qn-file-status">{error || (pending ? '正在保存附件…' : file && usesWorkbookCard(file) ? '大型工作簿，可下载原件后用 Excel 打开。' : !file ? '未找到附件记录' : visible && <LoadingState size="inline">正在读取预览</LoadingState>)}</p>}
     {file && <div className="qn-file-actions">{preview && <button type="button" aria-label={'展开预览 '+name} onClick={e => {
       if(reading) reading.open({kind:'files',id:file.id,preview},e.currentTarget); else setOpen(true);
     }}><Icon name="expand" size={13}/>展开预览</button>}

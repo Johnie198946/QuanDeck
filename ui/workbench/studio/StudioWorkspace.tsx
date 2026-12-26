@@ -6,6 +6,7 @@ import {detachedTime} from '../../../src/data/guideRecovery';
 import {ReconcileGuide} from './ReconcileGuide';
 import {useCallback,useLayoutEffect,useMemo,useRef,useState,useSyncExternalStore} from 'react';
 import {DocumentContents} from '../DocumentContents';
+import {BackButton} from '../../../src/components/ui/BackButton';
 import {Icon,type IconName} from '../../../src/components/ui/Icon';
 import {ReceiptNote} from '../../../src/components/results/receiptMarkdownSections';
 import {useWorkdeck} from '../../../src/state/WorkdeckContext';
@@ -60,14 +61,14 @@ const glyph:Record<Tab,IconName>={ideas:'bulb',bookings:'bed',media:'picture',bo
 const travelTabs:Tab[]=['ideas','explore','schedule','map','calendar','bookings','sources'];
 const secondary:Tab[]=['saved','traffic','inspire','media','guide'];
 const plain:Tab[]=['body','sources'];
-type Tools={tripReceipts?:ReceiptAnchor[];tripSources?:boolean;openNote:(id:string)=>void;progressId?:string;openTask?:(project:string,task:string)=>void;note:KnowledgeNote;back:()=>void;formatting:FormatSource};
+type Tools={backLabel?:string;tripReceipts?:ReceiptAnchor[];tripSources?:boolean;openNote:(id:string)=>void;progressId?:string;openTask?:(project:string,task:string)=>void;note:KnowledgeNote;back:()=>void;formatting:FormatSource};
 
 export function StudioWorkspace(props:Tools&{library:KnowledgeLibrary}){
   useLayoutEffect(()=>acknowledgeStudioTurn(props.note),[props.note]);
   if(props.note.studio?.kind==='note'&&props.note.studio.work)return <WorkWorkspace {...props} notes={props.library.notes}/>;
   return <StudioContent {...props}/>;
 }
-function StudioContent({note,library,back,formatting,openNote,tripSources,tripReceipts}:Tools&{library:KnowledgeLibrary}){
+function StudioContent({note,library,back,backLabel,formatting,openNote,tripSources,tripReceipts}:Tools&{library:KnowledgeLibrary}){
   const {notes}=library;
   const [output,chooseOutput]=useState<{kind?:OutputType;text?:string;sent?:()=>void}>();
   const studio=note.studio!,plan=note.projectTripPlan;
@@ -289,8 +290,8 @@ function StudioContent({note,library,back,formatting,openNote,tripSources,tripRe
         }
       }}>
       <header className="qds-header">
-        <button className="qds-text" type="button" onClick={back}>帮你记</button>
-        <Icon name="chevron-right" size={12}/>
+        {backLabel?<BackButton label={backLabel} onClick={back}/>:<><button className="qds-text" type="button" onClick={back}>帮你记</button>
+          <Icon name="chevron-right" size={12}/></>}
         <button className="qds-name" type="button" onClick={()=>travel&&!completed?configure(true):openEdit()} title={name}>{name}<Icon name="chevron-down" size={12}/></button>
         <button disabled={!travel&&!!job} className="qds-text qds-trip-owner" type="button" aria-label={'所属项目'+(project?' · '+project:'')} title={project||'关联项目'} onClick={()=>chooseProject(true)}>
           <Icon name="folder" size={14}/><span>{project||'关联项目'}</span></button>

@@ -11,7 +11,6 @@ import { gateway } from '../src/integration/gateway';
 import '../src/index.css';
 import '../src/quiet.css';
 import '../src/components/layout/workbench-display.css';
-import '../src/components/layout/workspace-refresh.css';
 
 // In-memory business source only. No runtime controller, desktop host, model or real database.
 const snapshot = createSampleSnapshot();

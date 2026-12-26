@@ -1,0 +1,21 @@
+.qd-web-preview-frame {
+  position: relative;
+  display: flex;
+  flex: 1;
+  min-height: 0;
+  min-width: 0;
+  align-self: stretch;
+}
+.qd-web-preview-frame > .qd-load-state {
+  position: absolute;
+  inset: 14px 0 auto;
+  width: fit-content;
+  margin-inline: auto;
+  padding: 6px 14px;
+  border-radius: var(--qs-pill, 20px);
+  background: var(--qr-surface, white);
+  color: var(--qd-muted);
+  box-shadow: 0 1px 7px #0c2e571a;
+  pointer-events: none;
+  font-size: 13px;
+}
