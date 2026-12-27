@@ -316,7 +316,9 @@ function discoveryOnly(q:string){
 const anotherBatch=(q:string)=>q===moreIdeasQuestion||q==='再推荐一批没看过的地点，每处一句玩法。'||q==='再推荐 3 处没看过的地点，每处一句玩法。'||/^(?:再|还有)?(?:更多|多来几个|换一批|来一组|来几个|来几处|别的吗|还有吗|还有没有)[。?？!！]?$/u.test(q);
 // A short request for sights can start a trip or follow another topic in an existing one.
 const venueRequest=/^(?:请|麻烦)?(?:给我|帮我|为我)?推荐(?:几[家处个座]|一些)?[\p{Script=Han}\p{Script=Latin}· -]{2,20}(?:美术馆|艺术馆|博物馆|画廊|寺庙|神社|历史遗迹|历史古迹|历史建筑|历史遗址|园林|夜市|海滩)[。！？!?.\s]*$/u;
-export const sightseeingIntent=(s:string)=>venueRequest.test(s)||/(?:线|線|line)\s*(?:沿[线線])?\s*(?:铁路摄影|铁道摄影|火车机位)[。！？!?.\s]*$|景点|游览|观光|打卡点|名胜古迹|好去处|好[玩逛]|值得一?[逛玩去]|逛一?逛|(?:必[去看逛]|可[逛玩])的地方|去哪[里儿]?逛|(?:能|可以)玩(?:什么|啥)|things to do in|places to visit in|what to (?:see|do) in/i.test(s);
+const asksForSights=/^(?:请问[，, ]*)?[\p{Script=Han}\p{Script=Latin}· -]{2,20}(?:有哪些|有什么|有啥)(?:美术馆|艺术馆|博物馆|画廊|寺庙|神社|历史遗迹|历史古迹|历史建筑|历史遗址|园林|夜市|海滩|温泉|地方适合(?:徒步|登山|拍照|摄影|看日落|看樱花|看红叶|赏樱|看雪景))[。！？!?.\s]*$/u;
+const destinationQuestion=(s:string)=>asksForSights.test(s)&&!/笔记|素材|记录|文档|项目|清单|历史记录|收藏|相册|我的|上次|之前|去过|提过|提到|报告|文章|书里|翻译|分析|研究|任务|客户|数据库/.test(s);
+export const sightseeingIntent=(s:string)=>venueRequest.test(s)||destinationQuestion(s)||/(?:线|線|line)\s*(?:沿[线線])?\s*(?:铁路摄影|铁道摄影|火车机位)[。！？!?.\s]*$|景点|游览|观光|打卡点|名胜古迹|好去处|好[玩逛]|值得一?[逛玩去]|逛一?逛|(?:必[去看逛]|可[逛玩])的地方|去哪[里儿]?逛|(?:能|可以)玩(?:什么|啥)|things to do in|places to visit in|what to (?:see|do) in/i.test(s);
 export function placeIdeaIntent(text:string){
   const q=cleanQuestion(text);
   if(!discoveryOnly(q))return false;

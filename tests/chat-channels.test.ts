@@ -126,13 +126,16 @@ for(const q of ['从渡口过去古镇还要多长时间','往山里过去，一
   assert.equal(interpret(q)?.scope,'trip');
 }
 for(const q of ['京都历史遗迹旅行攻略','看看京都历史古迹','推荐几个伦敦的艺术馆',
-  '推荐几座京都历史建筑','请推荐几家东京的美术馆','推荐几处泰国历史遗址']){
+  '推荐几座京都历史建筑','请推荐几家东京的美术馆','推荐几处泰国历史遗址',
+  '伊斯坦布尔有哪些历史遗迹？','克罗地亚有哪些地方适合徒步？','请问，曼谷有什么寺庙？',
+  '瑞士有哪些地方适合拍照','东京有啥博物馆']){
   assert.equal(referenceIntent(q),false,q);
   assert.equal(routesToWorkspace(q,'note'),false,q);
   assert.equal(routesToWorkspace(q,'project'),false,q);
   if(!q.startsWith('看看'))assert.deepEqual(studioRoute(q),{channel:'travel',mode:'ideas'},q);
 }
-for(const q of ['艺术项目复盘','推荐几个艺术馆的宣传标题','京都历史遗迹','客户推荐了几家艺术馆'])
+for(const q of ['艺术项目复盘','推荐几个艺术馆的宣传标题','京都历史遗迹','客户推荐了几家艺术馆',
+  '报告里有哪些历史建筑','我的相册里有哪些寺庙','项目里有哪些地方适合徒步？','翻译伊斯坦布尔有哪些历史遗迹？'])
   assert.notEqual(studioRoute(q).channel,'travel',q);
 assert.ok(referenceIntent('上次去京都看过哪些历史遗迹'));
 for(const q of ['上次去京都旅行看过哪些历史遗迹','我去过哪些历史建筑','查一下历史建筑的笔记','我的历史旅行记录',
