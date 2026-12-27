@@ -259,6 +259,61 @@ class Contract(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(request.url.path, "/api/v1/me/session")
             self.assertFalse(request.content)
 
+    async def test_guest_repairs_only_missing_or_decorative_covers(self):
+        now = 10000000
+        db = TravelCatalog(self.state / "travel.sqlite", lambda: now)
+        key = "d" * 64
+        page = "https://guide.example.org/park"
+        image = {"url": page + "/ogp.jpg", "page": page, "caption": "湖景", "credit": "Guide"}
+        place = {
+            "key": key,
+            "name": "湖畔广场",
+            "local": "湖畔広場",
+            "region": "只见线",
+            "kind": "观景台",
+            "play": "在湖畔等候列车",
+            "reason": "湖水映出群山的倒影",
+            "source": page,
+            "fee": "",
+            "feeSource": "",
+            "hours": "",
+            "hoursSource": "",
+            "photo": image,
+        }
+
+        def upload(**changes):
+            return db.publish({"items": [{**place, **changes}]})["saved"]
+
+        def read():
+            rows = db.search({"keys": [key]})["items"]
+            self.assertEqual(len(rows), 1)
+            return rows[0]
+
+        for i, path in enumerate(("cmn/ogp.png", "shared/%6Fgp.PNG", "common/images/og-image.jpg",
+                                  "pin02.png", "map_marker_1.png", "mail-address.png", "logo.png")):
+            bad = {**image, "url": page + "/" + path}
+            self.assertEqual(upload(photo=bad), int(i == 0))
+            self.assertIsNone(read()["photo"])
+        with self.assertRaises(Problem):
+            upload(photo={**bad, "caption": "私人笔记"})
+        # Simulate a legacy client whose full-size site logo passed decode.
+        prior = read()
+        recorded = prior.pop("recorded")
+        prior.pop("key")
+        prior["photo"] = {**image, "url": page + "/cmn/ogp.png"}
+        with db.connection(write=True) as con:
+            con.execute("UPDATE places SET payload=?, quality=2 WHERE topic=?",
+                        (json.dumps(prior), key))
+        now += 3600
+        self.assertIsNone(read()["photo"])
+        self.assertEqual(upload(source=page + "/other"), 0)
+        self.assertEqual(upload(photo={**image, "page": page + "/other"}), 0)
+        self.assertEqual(upload(name="湖边广场", play="换一个位置拍照"), 1)
+        self.assertEqual(read(), {**place, "recorded": recorded})
+        self.assertEqual(upload(photo=bad), 0)
+        self.assertEqual(upload(photo={**image, "url": page + "/new.jpg"}), 0)
+        self.assertEqual(read(), {**place, "recorded": recorded})
+
     async def test_guest_merge_by_region_and_verified_local_name(self):
         key = "b" * 64
         source = "https://guide.example.org/park"

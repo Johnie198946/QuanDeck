@@ -11,6 +11,14 @@ const reject= /(?:NDL-DC|Utagawa|painting|lithograph|engraving|ship_tablet|woodc
 function absolute(url,base){
   try{return url && publicLink(new URL(plain(url),base).href)}catch{return ''}
 }
+// A site's default share image is often a full-size logo. Do not mistake
+// it for a venue photo even on a page whose title exactly matches the venue.
+// Keep article-specific ogp.jpg files and names such as "pine-view.jpg".
+function decoration(url){
+  let path;
+  try{path=decodeURIComponent(new URL(url).pathname)}catch{return true}
+  return /\/(?:(?:cmn|common|shared|global|default)\/(?:(?:img|images)\/)?(?:ogp?|og[-_]image|share)|(?:map[-_]?)?(?:pin|marker)[-_]?\d{0,3}|(?:e?mail[-_]?)address|(?:site[-_]?)?logo(?:[-_](?:header|footer|main))?)(?:@\dx)?\.(?:jpe?g|png|webp|avif)$/i.test(path);
+}
 function photoKey(src) {
   const u = new URL(src);
   const site=/^(?:upload|thumb)\.wikimedia\.org$/.test(u.hostname)?'upload.wikimedia.org':u.hostname;
@@ -185,7 +193,7 @@ export function pagePhotos({html,page}={},place,aliases=[]) {
   const out=[];
   function offer(raw,caption,score){
     const url=raw&&absolute(decodeText(raw),page);
-    if(!url||reject.test(url+' '+caption)||/banner/i.test(url)&&!direct&&!relevant(caption))return;
+    if(!url||decoration(url)||reject.test(url+' '+caption)||/banner/i.test(url)&&!direct&&!relevant(caption))return;
     out.push({url,caption:plain(caption).slice(0,90)||place[1],page,credit:new URL(page).hostname,score});
   }
   if(direct)for(const [tag] of clean.matchAll(/<meta\b[^>]{1,3600}>/gi)){
@@ -314,7 +322,7 @@ export function pictureCandidates(photos,known=[]) {
   const used=new Set(known.map(p=>publicLink(p.url)).filter(Boolean).map(photoKey));
   return photos.filter(p=>{
     const url=publicLink(p.url),page=publicLink(p.page);
-    if(!url||!page||page===url||reject.test(url)||offTopicPhoto(url+' '+page+' '+p.caption)||/\.html?(?:$|\?)/i.test(url))return false;
+    if(!url||!page||page===url||decoration(url)||reject.test(url)||offTopicPhoto(url+' '+page+' '+p.caption)||/\.html?(?:$|\?)/i.test(url))return false;
     // Google Places links expire. Use them in the live place guide only.
     if(/(?:^|\.)googleusercontent\.com$/.test(new URL(url).hostname))return false;
     const key=photoKey(url);

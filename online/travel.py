@@ -75,6 +75,20 @@ UNRESOLVED = re.compile(
     r"待[核查定询]|暂无|未知|未核|未查|不详|不明|未找到|待确认|unknown|tbd|n/a",
     re.IGNORECASE,
 )
+DECORATION = re.compile(
+    r"/(?:(?:cmn|common|shared|global|default)/(?:(?:img|images)/)?(?:ogp?|og[-_]image|share)"
+    r"|(?:map[-_]?)?(?:pin|marker)[-_]?\d{0,3}|(?:e?mail[-_]?)address"
+    r"|(?:site[-_]?)?logo(?:[-_](?:header|footer|main))?)(?:@\dx)?\.(?:jpe?g|png|webp|avif)$",
+    re.IGNORECASE,
+)
+
+
+def venue_photo(photo):
+    # Validate every submitted field first. A publisher's common share
+    # image or map pin is a missing cover, including on legacy records.
+    if photo and not DECORATION.search(unquote(urlsplit(photo["url"]).path)):
+        return photo
+    return None
 
 
 def require(condition):
@@ -202,7 +216,7 @@ def card(data):
             "caption": text(photo["caption"], 100),
         }
         require(photo["url"] != photo["page"])
-    row["photo"] = photo
+    row["photo"] = venue_photo(photo)
     return key, venue_key(row), row
 
 
@@ -261,6 +275,7 @@ class TravelCatalog:
                 )
                 for payload, recorded in rows:
                     value = json.loads(payload)
+                    value["photo"] = venue_photo(value["photo"])
                     if recorded <= now - FACT_AGE:
                         for field in ("fee", "hours", "feeSource", "hoursSource"):
                             value[field] = ""
@@ -287,6 +302,15 @@ class TravelCatalog:
                     # Concurrent misses may complete one another. A retry or
                     # weaker receipt cannot replace fresh facts or renew their age.
                     updated = dict(previous)
+                    # Only repair a legacy placeholder from its own public
+                    # article, without changing the original collection age.
+                    if (
+                        previous["photo"]
+                        and not venue_photo(previous["photo"])
+                        and row["photo"]
+                        and row["source"] == row["photo"]["page"] == previous["source"]
+                    ):
+                        updated["photo"] = row["photo"]
                     if not previous["local"] and row["source"] == previous["source"]:
                         updated["local"] = row["local"]
                     for field in ("fee", "hours", "photo"):

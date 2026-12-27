@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import {travelTopics,travelRequest,matchesCity,wantsPlaces} from './app/travel-topics.mjs';
 import {discoverySubjects,venueFacts,withTravelCatalog} from './app/travel-catalog.mjs';
-import {pagePhotos} from './app/travel-gallery.mjs';
+import {pagePhotos,pictureCandidates} from './app/travel-gallery.mjs';
 import {createTurnCovers,loadIdeaAlbum} from './app/travel-idea-photos.mjs';
 import {readIdeas,findIdeaSources,addedIdeaPages} from './app/travel-ideas.mjs';
 
@@ -269,6 +269,19 @@ test('amounts, currencies, hours, quotes and explicit free admission must agree 
   assert.equal((await check('Children: no ticket.',{fee:'免费'})).fee,undefined);
   assert.equal((await check('Adults 60 THB',{feeSource:source+'?token=secret'})).fee,undefined);
   assert.equal((await venueFacts(item,{...proof,matched:false},source,{text:'Adult 60 THB'})).fee,undefined);
+});
+
+test('a matched venue uses its landscape, not site-wide social artwork, map pins or contact images',()=>{
+  const row=['p1','湖畔广场','只见线','观景台','','','湖畔広場'];
+  const main='https://guide.example.org/place/slide/26-1.jpg';
+  const skip=['/img/cmn/ogp.png','/common/images/og-image.webp','/shared/%6fgp.PNG?v=1',
+    '/icons/pin01.png','/place/pin02.png','/place/map_marker_1.png','/contact/mail-address.png'];
+  const html='<title>湖畔広場</title><meta property="og:image" content="'+skip[0]+'"><main>'+
+    skip.slice(1).map(url=>'<img alt="湖畔広場" src="'+url+'">').join('')+'<img src="'+main+'"></main>';
+  assert.deepEqual(pagePhotos({page:source,html},row).map(p=>p.url),[main]);
+  const candidates=skip.concat(['/place/26/ogp.jpg','/album/pine-view.jpg'])
+    .map(path=>({...photo,url:new URL(path,source).href}));
+  assert.deepEqual(pictureCandidates(candidates),candidates.slice(-2));
 });
 
 test('responsive images keep the complete transformed CDN path and skip social badges',()=>{
