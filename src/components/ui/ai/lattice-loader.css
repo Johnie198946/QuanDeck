@@ -12,8 +12,8 @@
   background:color-mix(in srgb,currentColor 8%,transparent);white-space:nowrap;
 }
 @media(prefers-reduced-motion:no-preference) {
-  html:not([data-motion=reduced]) .qd-lattice>i:not(:nth-child(5)) {
-    animation:qd-orbit var(--qd-orbit-period) ease-in-out var(--qd-orbit-cycles, 0);
+  html:not([data-motion=reduced]) .qd-lattice[data-running]>i:not(:nth-child(5)) {
+    animation:qd-orbit var(--qd-orbit-period) ease-in-out infinite;
   }
 }
 @keyframes qd-orbit {

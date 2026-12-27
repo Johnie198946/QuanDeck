@@ -4,7 +4,7 @@ const {chromium}=await import(process.env.QUANDECK_PLAYWRIGHT_MODULE || 'playwri
 const origin=process.env.QUANDECK_UI_URL || 'http://127.0.0.1:4173';
 const browser=await chromium.launch({headless:true,channel:'chrome'});
 try {
-  const page=await browser.newPage({viewport:{width:1340,height:840}});
+  const page=await browser.newPage({viewport:{width:1340,height:840},reducedMotion:'no-preference'});
   const errors=[];
   page.on('pageerror',e=>errors.push(e.message));
   await page.route('**/*',r=>new URL(r.request().url()).origin===origin?r.continue():r.abort());
@@ -61,15 +61,38 @@ try {
   const start=await seconds();
   await page.waitForTimeout(6800);
   assert.ok(await seconds()>=start+5,'elapsed display keeps advancing');
-  assert.equal(await page.locator('.qd-ai-status,.qd-lattice').evaluateAll(nodes=>
-    nodes.flatMap(node=>node.getAnimations({subtree:true})).filter(a=>a.playState==='running').length),0);
+  const grid=active.locator('.qd-lattice');
+  const dots=await grid.elementHandle();
+  const expectOrbits=count=>page.waitForFunction(({dots,count})=>
+    dots.getAnimations({subtree:true}).filter(a=>a.animationName==='qd-orbit'&&a.playState==='running').length===count,
+    {dots,count},{timeout:2000});
+  await expectOrbits(8);
+  assert.ok(await grid.evaluate(el=>el.getAnimations({subtree:true})
+    .every(a=>a.effect.getTiming().iterations===Infinity)),'long waits have no cycle limit');
+  const frame=await grid.evaluate(el=>Array.from(el.children,dot=>getComputedStyle(dot).opacity));
+  await page.waitForFunction(({dots,frame})=>
+    Array.from(dots.children).some((dot,i)=>getComputedStyle(dot).opacity!==frame[i]),{dots,frame});
+  assert.equal(await active.evaluate(el=>el.getAnimations({subtree:true})
+    .filter(a=>a.playState==='running'&&a.animationName!=='qd-orbit').length),0,'label effects settle');
   assert.ok(await active.isVisible(),'the pending state remains after the intro');
+  await grid.evaluate(el=>el.style.transform='translateY(-200vh)');
+  await expectOrbits(0);
+  await grid.evaluate(el=>el.style.removeProperty('transform'));
+  await expectOrbits(8);
+  await page.emulateMedia({reducedMotion:'reduce'});
+  await expectOrbits(0);
+  await page.evaluate(()=>document.documentElement.dataset.motion='reduced');
+  await page.emulateMedia({reducedMotion:'no-preference'});
+  await expectOrbits(0);
+  await page.evaluate(()=>delete document.documentElement.dataset.motion);
+  await expectOrbits(8);
   await button('停止生成').click();
   await active.waitFor({state:'hidden'});
+  assert.equal(await dots.evaluate(el=>el.getAnimations({subtree:true}).length),0);
   assert.deepEqual(await page.evaluate(()=>window.calls),[await page.evaluate(()=>window.stopped)]);
   assert.equal(await page.evaluate(key=>JSON.parse(localStorage.getItem(key)).notes[0].body,key),body);
   assert.deepEqual(errors,[]);
-  console.log('Agent wait passed · finite motion, elapsed time, cancellation and unchanged note');
+  console.log('Agent wait passed · visible orbits, finite shimmer, reduced motion, elapsed time, cancellation and unchanged note');
 } finally {
   await browser.close();
 }

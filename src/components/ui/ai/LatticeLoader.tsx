@@ -1,16 +1,31 @@
 import {useEffect, useMemo, useRef, useState, type CSSProperties} from 'react';
 import {useVisibleClock} from '../useVisibleClock';
 import {viewportObserver} from '../viewport';
-import {formatElapsed, latticeCycles, latticeDelays, period} from './latticeTiming';
+import {formatElapsed, latticeDelays, period} from './latticeTiming';
 import './lattice-loader.css';
 
+const observeGrid = viewportObserver('0px');
+
 export function LatticeLoader({start}: {start: number}) {
-  const {delays,cycles} = useMemo(() => {
-    const now = Date.now();
-    return { delays:latticeDelays(start,now), cycles:latticeCycles(start,now) };
-  },[start]);
-  return <span className="qd-lattice" aria-hidden="true"
-    style={{'--qd-orbit-period': period + 'ms','--qd-orbit-cycles':cycles} as CSSProperties}>
+  const ref = useRef<HTMLSpanElement>(null);
+  const [visible, setVisible] = useState(false);
+  useEffect(() => {
+    if (!ref.current) return;
+    let inView = false;
+    const sync = () => setVisible(inView && !document.hidden);
+    const detach = observeGrid(ref.current, value => { inView = value; sync(); });
+    document.addEventListener('visibilitychange', sync);
+    return () => {
+      detach?.();
+      document.removeEventListener('visibilitychange', sync);
+    };
+  }, []);
+  // Rejoin the original turn's phase when it comes back into view. CSS runs
+  // the orbit between visibility changes, without a timer or per-frame render.
+  const running = visible && Number.isFinite(start);
+  const delays = useMemo(() => latticeDelays(start, running ? Date.now() : start), [start, running]);
+  return <span ref={ref} className="qd-lattice" aria-hidden="true" data-running={running || undefined}
+    style={{'--qd-orbit-period': period + 'ms'} as CSSProperties}>
     {delays.map((delay, index) => <i key={index} style={delay === null ? undefined : {
       animationDelay: delay + 'ms',
     }}/>)}
