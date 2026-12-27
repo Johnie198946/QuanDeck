@@ -1,3 +1,5 @@
+import {AgentLogo} from '../../src/components/ui/AgentLogo';
+import {isLocalOnly} from '../../src/data/chat/privacy';
 import {PromptButton} from '../../src/components/ui/ai/PromptButton';
 import {PromptField} from '../../src/components/ui/ai/PromptField';
 import {HtmlAnnotationChips,htmlAnnotationFeedback,useHtmlAnnotations} from '../../src/components/runtime/HtmlAnnotationContext';
@@ -14,21 +16,27 @@ import { saveOutputFile, removeOutputFile } from '../../src/data/outputFiles';
 import { validateTaskAttachments } from '../../src/data/taskAttachments';
 import type { OutputAttachment } from '../../src/data/types';
 import type { ProjectBranch } from '../../src/data/projections/projectBranches';
-import { sendProjectSpaceTaskInput } from '../../src/data/projectTaskInput';
+import { currentTaskExecution, sendProjectSpaceTaskInput } from '../../src/data/projectTaskInput';
 import { useKnowledgeLibrary } from '../../src/components/knowledge/useKnowledgeLibrary';
 import {writebackNotes, writeProjectResultToNote} from './projectNoteWriteback';
 import type {TaskQuestion} from '../../src/components/chat/useTaskQuestions';
 import {useFormQuestion} from '../../src/components/chat/useFormQuestion';
 import { submissionInputId } from '../../src/data/projections/projectSpaceTaskActivity';
 
-export function ProjectSpaceTaskComposer({branch,onSetup,pendingAgentChange,selectedAgent,comment=false,suggestion,ask}:{branch:ProjectBranch;ask?:TaskQuestion;suggestion?:{label:string;text:string;quote?:string;icon:import('../../src/components/ui/Icon').IconName};comment?:boolean;pendingAgentChange?:boolean;selectedAgent?:string;onSetup?:(message:string)=>void}) {
+export const taskDraftKey=({projectId,taskId,itemId}:ProjectBranch)=>'quandeck.task-activity.'+JSON.stringify([projectId,taskId,itemId??null]);
+
+export function ProjectSpaceTaskComposer({branch,onSetup,pendingAgentChange,selectedAgent,comment=false,suggestion,ask,follow,planAgents,hasReply,running}:{
+  follow?:(draft:TaskInputDraft,parallel?:boolean)=>void;planAgents?:ReadonlyMap<string,string>;hasReply?:boolean;running?:boolean;
+  branch:ProjectBranch;ask?:TaskQuestion;suggestion?:{label:string;text:string;quote?:string;icon:import('../../src/components/ui/Icon').IconName};comment?:boolean;pendingAgentChange?:boolean;selectedAgent?:string;onSetup?:(message:string)=>void}) {
   const annotations=useHtmlAnnotations();
   const annotationText=htmlAnnotationFeedback(annotations?.marks);
   const {api,refreshProjects}=useWorkdeck(), {taskId,itemId,projectId}=branch;
   const {library}=useKnowledgeLibrary();
   const sources=writebackNotes(branch.row.snapshot,taskId,itemId,library.notes);
   const [destination,setDestination]=useState('');
-  const storageKey='quandeck.task-activity.'+JSON.stringify([projectId,taskId,itemId??null]);
+  const storageKey=taskDraftKey(branch);
+  const [choosing,choose]=useState(false);
+  const routeButton=useRef<HTMLButtonElement>(null);
   const directQuestion=useFormQuestion(storageKey);
   const [draft,setDraft]=useState(()=>readTaskInputDraft(localStorage,storageKey));
   const [busy,setBusy]=useState(false),[error,setError]=useState(''),[notice,setNotice]=useState('');
@@ -46,7 +54,7 @@ export function ProjectSpaceTaskComposer({branch,onSetup,pendingAgentChange,sele
   useEffect(()=>{alive.current=true;return ()=>{alive.current=false;};},[]);
   function update(next:TaskInputDraft) {
     latest.current=next;
-    if(alive.current){setDraft(next);setError('');setNotice('');}
+    if(alive.current){setDraft(next);setError('');setNotice('');choose(false);}
     try{storeTaskInputDraft(localStorage,storageKey,next);}
     catch{if(alive.current)setError('草稿暂时只保留在当前窗口。');}
   }
@@ -84,6 +92,7 @@ export function ProjectSpaceTaskComposer({branch,onSetup,pendingAgentChange,sele
   async function submit(send:boolean) {
     if (locked.current || (!hasTaskInput(latest.current) && !(send && annotationText))) return;
     locked.current=true;setBusy(true);setError('');setNotice('');
+    choose(false);
     const submitted=latest.current,inputId=send?submissionInputId(submitted.id):submitted.id;
     let saved=false,delivered=false;
     try{
@@ -116,7 +125,8 @@ export function ProjectSpaceTaskComposer({branch,onSetup,pendingAgentChange,sele
       saved=true;
       if(submitted.text.trim())void rememberInput(inputId,submitted.text);
       if(send){
-        await sendProjectSpaceTaskInput(api,projectId,taskId,itemId,inputId,undefined,selectedAgent);
+        const expected=currentTaskExecution(branch.row.snapshot,taskId,itemId).identity;
+        await sendProjectSpaceTaskInput(api,projectId,taskId,itemId,inputId,expected,selectedAgent);
         delivered=true;
         for(const mark of annotations?.marks ?? [])annotations?.remove(mark.id);
       }
@@ -174,28 +184,57 @@ export function ProjectSpaceTaskComposer({branch,onSetup,pendingAgentChange,sele
       send={<ChatSendButton aria-label="发送追问" disabled={!canSend}/>}/>
     {feedback}
   </div>;
+  const recipient=branch.row.session?.agentId || selectedAgent || branch.node.agentId;
+  const recipientName=branch.row.snapshot.agents.find(a=>a.id===recipient)?.name||recipient;
+  const local=!!ask && !draft.attachments?.length && !annotationText && isLocalOnly(draft.text);
+  const choices=planAgents && Array.from(planAgents.entries());
+  const label=local?'本机提问':hasReply && recipientName ? '追问 '+recipientName : recipientName ? '发给 '+recipientName : '发给 AI';
+  const waiting=running && hasReply && !local;
+  const canFollow=!!follow && !annotationText && !busy && !local;
+  function newTask(parallel=false){
+    if(!canFollow || locked.current)return;
+    choose(false);
+    follow?.(latest.current,parallel);
+  }
   return <form className="qps-task-composer" data-slot="prompt-box" aria-label="任务记录编辑框" aria-busy={busy}
     onSubmit={e=>{e.preventDefault();void submit(false);}}>
     <HtmlAnnotationChips disabled={busy}/>
     <ExperienceHint host={field} text={draft.text} projectId={projectId}/>
-    <PromptField ref={field} rows={2} aria-label="记录进展或补充任务要求" placeholder="记录进展，或把要求发给 AI…" disabled={busy} value={draft.text}
+    <PromptField ref={field} rows={2} aria-label="记录进展或补充任务要求" placeholder={annotationText?'补充这次批注的要求…':waiting?'等待本轮回复时，可以派新任务或记给自己…':hasReply?'继续追问，或用上面的回复派新任务…':'记录进展，或把要求发给 AI…'} disabled={busy} value={draft.text}
       onChange={e=>update(newTaskInputDraft(e.target.value,draft.attachments))}
       onKeyDown={event=>{
         if (event.key!=='Enter' || event.shiftKey || event.altKey || event.nativeEvent.isComposing || event.keyCode===229) return;
         event.preventDefault();
         if (event.repeat) return;
         if (event.ctrlKey || event.metaKey) void submit(false);
-        else if (canSend) void submit(true);
+        else if (canFollow && hasReply && hasTaskInput(latest.current)) {
+          choose(true);
+          routeButton.current?.focus();
+        } else if (canSend && !waiting) void submit(true);
       }}/>
     {attachments}
-    <div className="qps-task-compose-actions"><input hidden ref={fileInput} type="file" multiple onChange={e=>{const files=Array.from(e.target.files??[]);e.target.value='';void attach(files);}}/>
+    {choosing && <p className="qps-choose" role="status">{waiting?'原会话正在执行，可以另派新任务。':'请选择发送方式。追问沿用原会话，派新任务可以重新分工。'}</p>}
+    <div className="qps-task-compose-actions" onKeyDown={e=>{
+      if(choosing && e.key==='Escape'){e.stopPropagation();e.preventDefault();choose(false);field.current?.focus();}
+    }}><input hidden ref={fileInput} type="file" multiple onChange={e=>{const files=Array.from(e.target.files??[]);e.target.value='';void attach(files);}}/>
       <button type="button" aria-label="添加附件" title="添加附件" disabled={busy} onClick={()=>fileInput.current?.click()}><Icon name="attachment" size={16}/></button>
       {sources.length>1 && <select aria-label="写回目标笔记" value={destination} onChange={e=>setDestination(e.target.value)} disabled={busy}>
         <option value="">选择来源笔记</option>{sources.map(id=><option key={id} value={id}>{library.notes.find(note=>note.id===id)?.title || '来源笔记已不可用'}</option>)}
       </select>}
       {!!sources.length && <button type="button" disabled={busy || (sources.length>1 && !destination)} onClick={()=>void writeback()}>写回原笔记</button>}
       <button type="submit" disabled={busy||!hasTaskInput(draft)}>记给自己</button>
-      <PromptButton type="button" className="qps-send" size={15} aria-label="提交给 AI" title={pendingAgentChange ? "请先点击播放，启动所选 Agent" : "提交给 AI"} disabled={!canSend} onClick={()=>void submit(true)}/>
+      {follow && !annotationText && !local && <div className="qps-assign">
+        <button ref={routeButton} type="button" disabled={!canFollow} onClick={()=>newTask()}
+          title="在同一项目派新任务，可以自动安排或指定执行者"><Icon name="merge" size={15}/>派新任务</button>
+        {choices && choices.length>1 && <button type="button" disabled={!canFollow} onClick={()=>newTask(true)}
+          title={'可选 '+choices.map(([,name])=>name).join('、')+'，共同交付一份结果'}>
+          <span className="qps-available" aria-hidden="true">{choices.slice(0,3).map(([id,name])=>
+            <AgentLogo key={id} size={16} agent={branch.row.snapshot.agents.find(a=>a.id===id)??{id,name,color:'var(--qr-muted)'}}/>)}</span>
+          并行分工</button>}
+      </div>}
+      {!waiting && <PromptButton type="button" className="qps-send" size={15} aria-label={local?label:'提交给 AI · '+label}
+        title={pendingAgentChange?'请先点击播放，启动所选 Agent':label}
+        disabled={!canSend} onClick={()=>void submit(true)}>{label}</PromptButton>}
     </div>
     {feedback}
   </form>;

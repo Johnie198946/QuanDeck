@@ -149,7 +149,7 @@ export function projectSpaceTaskActivity(snapshot:Snapshot,taskId:string,itemId?
     for(const update of session.runtime?.progressUpdates??[]) events.push({id:'progress:'+session.id+':'+update.id,actor:'agent',agentId,at:update.at,kind:'progress',title:update.stage||update.label,body:update.amount});
     const turns=[session,...(session.previousTurns??[])];
     for(const round of session.rounds) {
-      const turn=turns.find(turn=>turn.runtime && ownedRuntime(turn.runtime,snapshot,taskId,itemId) && turn.runtime.finalReplyId===round.id);
+      const turn=turns.find(turn=>turn.runtime && ownedRuntime(turn.runtime,snapshot,taskId,itemId) && (turn.runtime.finalReplyId===round.id || turn.runtime.publicReplyIds?.includes(round.id)));
       // A continued relay replaces finalReplyId. Match older rounds to their run by its start time.
       const owned=turn?.runtime ?? turns.map(t=>t.runtime).filter((r):r is RuntimeExecutionMeta=>
         !!r && ownedRuntime(r,snapshot,taskId,itemId) && Date.parse(r.context?.capturedAt || r.acceptedAt || session.startedAt || '')<=Date.parse(round.at))

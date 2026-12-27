@@ -1,11 +1,12 @@
 import {inboxHeading} from '../../src/data/taskDisplayTitle';
 import { TaskReportAnnotationThread } from './TaskReportAnnotationThread';
-import { currentRelayReply } from '../../src/data/relayReply';
+import type {TaskReplyEdition} from '../../src/data/projections/taskReplyHistory';
+import {resultExcerpt} from '../../src/data/resultExcerpt';
 import { insertProjectRouteInNote } from './projectNoteWriteback';
 import { TaskResultRouteMap } from './TaskResultRouteMap';
 import { FormatGlyph, attachmentFormat } from './collectionPresentation';
 import { taskOutputMarkdown } from './taskOutputMarkdown';
-import { useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { useLayoutEffect, useRef, useState } from 'react';
 import { AgentLogo } from '../../src/components/ui/AgentLogo';
 import { Icon } from '../../src/components/ui/Icon';
 import { formatInboxTime } from '../../src/data/projections/agentInboxData';
@@ -15,7 +16,7 @@ import { isVisualDocument, OutputPreview } from '../../src/components/results/Ou
 import { ResultContent } from '../../src/components/results/ResultDocument';
 import { ResultReviewEntry } from './ResultReviewEntry';
 import type { ProjectBranch } from '../../src/data/projections/projectBranches';
-import { projectSpaceTaskReports, selectedTaskReport } from './projectSpaceTaskReports';
+import { type TaskReport, selectedTaskReport } from './projectSpaceTaskReports';
 import './project-space-task-report.css';
 
 function ReportBody({text,pictures,runId}:{text:string;pictures?:OutputPictureScope;runId?:string}) {
@@ -37,22 +38,74 @@ function ReportBody({text,pictures,runId}:{text:string;pictures?:OutputPictureSc
 
 interface Props {
   branch:ProjectBranch; reportId?:string; select:(id:string)=>void;
-  expanded:boolean; toggle?:()=>void; openRecord:(id:string)=>void;
+  expanded:boolean; toggle?:()=>void; openRecord:(activityId:string)=>void;
+  reports:TaskReport[]; replies:TaskReplyEdition[]; replyId?:string;
+  selectReply:(id?:string)=>void; running:boolean; showProgress:()=>void;
+  follow:(reply:TaskReplyEdition)=>void;
 }
-export function ProjectSpaceTaskReport({branch,reportId,select,expanded,toggle,openRecord}:Props) {
+
+export function ProjectSpaceTaskReport(props:Props) {
+  const {branch,replies,reports,replyId,selectReply,running,showProgress,follow,openRecord,toggle,expanded}=props;
+  const reply=replyId ? replies.find(row=>row.id===replyId) : !reports.length ? replies.at(-1) : undefined;
+  const agent=reply && branch.row.snapshot.agents.find(a=>a.id===reply.agentId);
+  const who=(row:TaskReplyEdition)=>branch.row.snapshot.agents.find(a=>a.id===row.agentId)?.name||row.agentId;
+  const body=reply && <article key={reply.id} className="qps-report qps-answer" aria-label="任务回复">
+    <header>
+      {agent && <AgentLogo agent={agent} size={23}/>}
+      <strong>{who(reply)}</strong>
+      <span>{reply.confirmed?'已确认回复':reply.current?'回复待确认':'历史回复'}</span>
+      <time dateTime={reply.at}>{formatInboxTime(reply.at)}</time>
+    </header>
+    {reply.request && <blockquote>{reply.request}</blockquote>}
+    <ReportBody text={taskOutputMarkdown(reply.text)} runId={reply.runId}/>
+    <div className="qps-report-provenance">
+      <button type="button" onClick={()=>openRecord(reply.activityId)}><Icon name="clock" size={14}/>定位进展记录</button>
+      <button type="button" onClick={()=>follow(reply)}><Icon name="merge" size={14}/>基于这版派新任务</button>
+    </div>
+  </article>;
+  return <>
+    {running && <button className="qps-report-running" type="button" onClick={showProgress}>
+      <Icon name="clock" size={15}/>{replies.length || reports.length ? '新一轮正在执行' : '正在执行，等待首份结果'}
+      <span>查看进度 <Icon name="chevron-right" size={13}/></span>
+    </button>}
+    {!!replies.length && <div className="qps-editions" role="group" aria-label="成果记录">
+      {!!reports.length && <button type="button" aria-pressed={!replyId} onClick={()=>selectReply(undefined)}>
+        正式交付 <span>{reports.length}</span>
+      </button>}
+      {!!reports.length && <button type="button" aria-pressed={!!replyId} onClick={()=>selectReply(replies.at(-1)!.id)}>
+        任务回复 <span>{replies.length}</span>
+      </button>}
+      {reply && (replies.length>1 ? <label>
+        第 {reply.number} 轮回复 <Icon name="chevron-down" size={14}/>
+        <select aria-label="选择回复轮次" value={reply.id} onChange={e=>selectReply(e.target.value)}>
+          {[...replies].reverse().map(item=><option key={item.id} value={item.id}>
+            第 {item.number} 轮 · {who(item)} · {resultExcerpt(item.request||item.text,42)}
+          </option>)}
+        </select>
+      </label> : <strong>第 {reply.number} 轮回复</strong>)}
+      {reply && replies.length>1 && <span className="qps-edition-step">
+        <button type="button" aria-label="上一轮回复" disabled={reply.number===1} onClick={()=>selectReply(replies[reply.number-2].id)}><Icon name="chevron-left" size={15}/></button>
+        <button type="button" aria-label="下一轮回复" disabled={reply.number===replies.length} onClick={()=>selectReply(replies[reply.number].id)}><Icon name="chevron-right" size={15}/></button>
+      </span>}
+      {reply && reply.number<replies.length && <button type="button" className="qps-show-latest"
+        onClick={()=>selectReply(replies.at(-1)!.id)}>最新 · 第 {replies.length} 轮</button>}
+      {reply && toggle && <button type="button" className="qps-read-wide" onClick={toggle} aria-pressed={expanded}>
+        <Icon name={expanded?'contract':'expand'} size={14}/>{expanded?'收起阅读':'展开阅读'}
+      </button>}
+    </div>}
+    {reply ? (reply.current ? <TaskReportAnnotationThread key={reply.id} branch={branch} resultId={reply.roundId}
+      source={{sessionId:reply.sessionId,runId:reply.runId}}>{body}</TaskReportAnnotationThread> : body)
+    : replyId ? <p role="status">这轮回复已不可用。<button type="button" onClick={()=>selectReply(undefined)}>返回当前成果</button></p>
+    : reports.length ? <DeliveryReport {...props}/> : !running && <section className="qps-report-empty">
+      <Icon name="box" size={25}/><h3>还没有回复或交付</h3><p>公开回复会按轮次保留，正式交付可以逐版验收。</p>
+      <button type="button" onClick={showProgress}>查看进展记录 <Icon name="arrow-right" size={14}/></button>
+    </section>}
+  </>;
+}
+
+function DeliveryReport({branch,reports,reportId,select,expanded,toggle,openRecord}:Props) {
   const {taskId,itemId,projectId}=branch,snapshot=branch.row.snapshot;
-  const reports=useMemo(()=>projectSpaceTaskReports(snapshot,taskId,itemId),[snapshot,taskId,itemId]);
-  const report=selectedTaskReport(reports,reportId);
-  const reply=report ? undefined : currentRelayReply(snapshot,taskId,itemId);
-  if (reply) return <TaskReportAnnotationThread branch={branch} resultId={reply.round.id} source={{sessionId:reply.session.id,runId:reply.session.runtime?.runId}}>
-    <article className="qps-report" aria-label="任务回复">
-    <header className="qps-report-mast"><div className="qps-report-byline">
-      <span>{reply.confirmed?'已确认回复':'回复待确认'}</span><time dateTime={reply.round.at}>{formatInboxTime(reply.round.at)}</time>
-    </div><h3>Agent 回复</h3></header>
-    <ReportBody text={taskOutputMarkdown(reply.round.reply)} runId={reply.session.runtime?.runId}/>
-  </article></TaskReportAnnotationThread>;
-  if(!report)return <section className="qps-report-empty"><Icon name="box" size={25}/>
-    <h3>尚无任务成果</h3><p>提交的交付物会出现在这里。可在进展记录中查看本轮回复。</p></section>;
+  const report=selectedTaskReport(reports,reportId)!;
   const {delivery,record,author,agentId,state,sourceTitles,version}=report;
   const title=inboxHeading(record.title)??branch.title;
   const agent=snapshot.agents.find(entry=>entry.id===agentId);
@@ -95,7 +148,7 @@ export function ProjectSpaceTaskReport({branch,reportId,select,expanded,toggle,o
         {!!record.links?.length&&<OutputAssets projectId={projectId} report={{...record,attachments:[]}}/>}
         {!!sourceTitles.length&&<ul>{sourceTitles.map(title=><li key={title}>{title}</li>)}</ul>}</section>}
       <div className="qps-report-provenance">
-        <button type="button" onClick={()=>openRecord(delivery.id)}><Icon name="clock" size={13}/>定位进展记录</button>
+        <button type="button" onClick={()=>openRecord('result:'+delivery.id)}><Icon name="clock" size={13}/>定位进展记录</button>
         <ResultReviewEntry snapshot={snapshot} taskId={taskId} itemId={itemId} result={delivery.result} artifactId={delivery.artifact?.id}>
           查看原始交付<Icon name="arrow-right" size={14}/></ResultReviewEntry>
       </div>

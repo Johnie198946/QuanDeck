@@ -160,6 +160,8 @@ export async function dispatchRouted(input:Input):Promise<Result>{
     return input.parallel({kind:'start',plan:{coordinatorId,assignments},reference,expectedScope:scope},
       make('主 Agent 已确定分工和交付标准'));
   }
-  const reason=strict?'按指定安排执行':proposal?'主 Agent 选择单人执行':'交由一位 Agent 处理完整要求';
+  const reason=strict?'按指定安排执行':proposal?'主 Agent 选择单人执行':
+    forbidsSplit(goal)?'按要求不拆分任务':available.length===1?'派发时只有一位可用的 Agent':
+    canPlan?'未取得可执行的分工方案，已交给一位 Agent':'交由一位 Agent 处理完整要求';
   return input.single(now,proposal?.coordinatorId??leader.id,make(reason));
 }

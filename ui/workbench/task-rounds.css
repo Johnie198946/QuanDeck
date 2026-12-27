@@ -1,0 +1,166 @@
+/* A task has one reading column. The gutter connects the previous reply,
+   the instruction sent this turn and the actual execution indicator. */
+.qps-task-drawer .qps-task-tabs {gap:12px}
+.qps-task-drawer .qps-task-tabs button {display:inline-flex;align-items:center;justify-content:center;gap:5px;min-height:40px}
+.qps-task-tabs .qps-total {font-size:12px;line-height:18px;min-width:18px;border-radius:10px;background:var(--qr-hover);font-variant-numeric:tabular-nums}
+.qps-task-tabs [aria-selected=true] .qps-total {color:var(--qr-copper);background:var(--qr-apricot)}
+.qps-task-drawer .qps-task-location button.qps-go-back {width:auto;display:inline-flex;gap:3px;padding-inline:6px;font-size:13px}
+.qps-task-drawer .qps-task-location button.qps-go-back:hover {background:var(--qr-hover)}
+.qps-task-drawer .qps-task-drawer-body {scroll-padding-block:16px;scrollbar-gutter:stable}
+.qps-task-drawer-body .qps-task-empty {padding-block:8px}
+.qps-task-drawer-body :is(.qps-links,.qps-round-index,.qps-round,.qps-editions,.qps-answer,.qps-report-running) {
+  max-width:730px;margin-inline:auto;
+}
+.qps-round-index {display:flex;justify-content:space-between;align-items:center;gap:10px;margin-bottom:12px}
+.qps-round-index strong {font-size:14px;font-weight:600;color:var(--qr-copy)}
+.qps-round-index .qps-previous {min-height:32px;font-size:13px;padding-inline:6px;gap:5px;border-radius:8px}
+.qps-round-index .qps-previous:hover {background:var(--qr-hover)}
+.qps-round {
+  position:relative;display:flex;align-items:center;gap:12px;text-align:start;background:var(--qr-paper);
+  padding:14px 16px 14px 0;width:100%;margin-bottom:22px;border:0;border-radius:0 14px 14px 0;
+  box-shadow:-10px 0 0 var(--qr-paper);cursor:pointer;
+}
+.qps-round:hover {background:var(--qr-subtle);box-shadow:-10px 0 0 var(--qr-subtle)}
+.qps-round-node {display:grid;place-items:center;align-self:flex-start;width:26px;height:26px;flex:none}
+.qps-round-lines {display:grid;flex:1;min-width:0;gap:5px}
+.qps-round-meta,.qps-round-read {display:flex;align-items:center;gap:9px;flex-wrap:wrap;font-size:12px;color:var(--qr-muted)}
+.qps-round-meta strong {font-size:13px;color:var(--qr-copy);font-weight:600}
+.qps-round-excerpt {color:var(--qr-copy);font-size:14px;line-height:1.65;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.qps-round-read {gap:4px;color:var(--qr-copper);font-size:13px;font-weight:550}
+.qps-round:after,.qps-round+.qps-activity>li:first-child:after {
+  content:'';position:absolute;left:13px;top:100%;height:22px;border-inline-start:1px solid var(--qr-hairline);
+}
+.qps-round+.qps-activity>li:first-child {position:relative}
+.qps-round+.qps-activity>li:first-child:after {top:32px;bottom:6px;height:auto}
+.qps-task-drawer .qps-event-round {display:inline-flex;align-items:center;gap:2px;min-height:26px;padding-inline:5px;background:none;color:var(--qr-copper);font-size:12px;cursor:pointer}
+.qps-event-round:hover {text-decoration:underline;text-underline-offset:3px}
+.qps-task-drawer .qps-activity>li:is([data-kind=reply],[data-kind=submission]) header time {opacity:1;font-size:12px}
+.qps-task-drawer .qps-activity>li[data-kind=submission] .qps-event-main p {font-size:14px;line-height:1.65}
+.qps-task-drawer .qps-activity>li[data-kind=submission] .qps-event-avatar {background:var(--qr-apricot);color:var(--qr-copper)}
+.qps-task-drawer .qps-activity>li:focus-visible {outline:2px solid var(--qr-sienna);outline-offset:4px;border-radius:8px}
+.qps-links {margin-bottom:12px}
+.qps-task-drawer-body:has(>.qps-criteria-report)>.qps-links {padding-inline:var(--qr-panel-inset)}
+.qps-links button {
+  display:flex;align-items:center;gap:10px;width:100%;min-height:44px;padding:10px 8px;
+  font-size:12px;color:var(--qr-muted);text-align:left;cursor:pointer;border-radius:10px;
+}
+.qps-links button:hover {background:var(--qr-paper)}
+.qps-links button>:not(.qps-link-copy) {flex:none}
+.qps-links .qps-link-kind,.qps-links button>svg:first-child {color:var(--qr-copper)}
+.qps-link-copy {flex:1;display:grid;min-width:0;gap:2px}
+.qps-link-copy>* {overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+.qps-link-copy strong {font-size:14px;color:var(--qr-copy);font-weight:600}
+.qps-link-copy span {font-size:13px}
+.qps-links summary {padding:6px 8px;font-size:12px;color:var(--qr-muted);cursor:pointer}
+.qps-report-running,.qps-report-running span,.qps-editions,.qps-editions button,.qps-editions label,.qps-edition-step,.qps-answer>header {
+  display:flex;align-items:center;gap:6px;font-size:13px;
+}
+.qps-report-running {width:100%;text-align:left;padding:11px 14px;margin-block:0 16px;gap:8px;background:color-mix(in srgb,var(--qr-info) 6%,var(--qr-surface));color:var(--qr-info);border-radius:12px;cursor:pointer}
+.qps-report-running span {margin-inline-start:auto;flex:none}
+.qps-report-running:hover span {text-decoration:underline}
+.qps-editions {flex-wrap:wrap;gap:6px;padding-bottom:12px;border-bottom:1px solid var(--qr-hairline);margin-bottom:16px}
+.qps-editions button,.qps-editions label {min-height:32px;padding:4px 10px;cursor:pointer;color:var(--qr-muted);background:none;border-radius:8px}
+.qps-editions :is(button,label):hover:not(:disabled) {background:var(--qr-paper);color:var(--qr-copy)}
+.qps-editions button[aria-pressed=true] {background:var(--qr-subtle);color:var(--qr-copy);font-weight:600}
+.qps-editions strong {font-size:14px;font-weight:600}
+.qps-editions label {position:relative;color:var(--qr-copy);font-weight:600}
+.qps-editions label:focus-within {outline:2px solid var(--qr-ink);outline-offset:1px}
+.qps-editions select {position:absolute;inset:0;width:100%;opacity:0;cursor:pointer}
+.qps-edition-step {gap:0}
+.qps-edition-step button {width:32px;justify-content:center;padding:0}
+.qps-edition-step button:disabled {opacity:.35;cursor:default}
+.qps-read-wide {margin-inline-start:auto}
+.qps-answer>header {gap:9px;flex-wrap:wrap;color:var(--qr-muted)}
+.qps-answer>header strong {font-size:14px;font-weight:600;color:var(--qr-copy)}
+.qps-answer>header time {margin-inline-start:auto;font-size:12px}
+.qps-answer>blockquote {margin:14px 0 0;padding:2px 12px;border-inline-start:2px solid var(--qr-sienna);font-size:14px;color:var(--qr-muted);white-space:pre-wrap;max-height:7em;overflow:auto}
+.qps-answer .qps-report-body .qd-result-prose>:first-child {margin-top:0}
+.qps-answer .qps-report-provenance button,.qps-report-empty button {min-height:34px;font-size:13px}
+.qps-answer .qps-report-provenance button:last-child,.qps-report-empty button {display:inline-flex;gap:6px;align-items:center;color:var(--qr-copper);cursor:pointer}
+.qps-task-drawer .qps-task-composer {container-type:inline-size;padding:12px 12px 10px;border-radius:16px;margin-block:6px 16px;box-shadow:0 4px 16px color-mix(in srgb,var(--qr-copy) 4%,transparent)}
+.qps-task-drawer .qps-task-composer:focus-within {border-color:var(--qr-muted)}
+html[data-workbench=desktop] .qps-task-drawer .qps-task-composer textarea,
+html[data-workbench=desktop] .qps-task-drawer .qps-task-composer textarea:focus-visible {
+  margin:0 0 8px;padding:2px 3px;outline:none;box-shadow:none;border:0;
+  font-family:inherit;font-size:14px;line-height:1.65;min-height:48px;resize:none;
+}
+.qps-task-composer textarea::placeholder {color:var(--qr-muted)}
+.qps-task-composer .qps-task-compose-actions {gap:5px;flex-wrap:wrap}
+.qps-task-composer .qps-task-compose-actions button {font-size:13px;min-height:32px;gap:5px;white-space:nowrap;border-radius:999px}
+.qps-task-composer .qps-task-compose-actions select {max-width:min(140px,100%);font-size:12px}
+.qps-task-composer .qps-task-compose-actions button[type=submit] {margin-left:0}
+.qps-task-composer .qps-assign {display:flex;align-items:center;margin-left:auto;gap:2px}
+.qps-task-composer .qps-assign button {color:var(--qr-copy);font-weight:550;padding:4px 9px}
+.qps-task-composer .qps-assign button+button {color:var(--qr-copper);background:var(--qr-peach);padding-inline:12px}
+.qps-available {display:inline-flex;align-items:center;padding-inline:2px}
+.qps-available>* {background:var(--qr-surface);border-radius:50%;box-shadow:0 0 0 2px var(--qr-surface)}
+.qps-available>*+* {margin-left:-3px}
+@container(max-width:500px) {
+  .qps-available {display:none}
+}
+.qps-task-composer .qps-task-compose-actions button:not(.qps-send):hover:enabled {background:var(--qr-hover);color:var(--qr-ink)}
+.qps-task-composer .qps-task-compose-actions .qps-send {width:auto;height:34px;padding:4px 12px;max-width:100%;font-weight:550;color:var(--qr-surface);background:var(--qr-ink)}
+.qps-task-composer .qps-send .qd-ai-button-label {display:block;min-width:0;overflow:hidden;text-overflow:ellipsis;position:relative}
+.qps-task-composer .qps-task-compose-actions .qps-send:disabled {background:var(--qr-hover);color:var(--qr-muted);opacity:1}
+.qps-task-composer .qps-choose {margin:0 0 8px 3px;color:var(--qr-copper)}
+@container(max-width:450px) {
+  .qps-task-composer .qps-task-compose-actions {gap:4px}
+  .qps-task-composer .qps-task-compose-actions button {font-size:12px;padding-inline:6px}
+  .qps-task-composer .qps-assign {margin-left:0}
+  .qps-task-composer .qps-task-compose-actions .qps-send {margin-left:auto;padding-inline:10px}
+}
+@media(max-width:510px) {
+  .qps-task-drawer .qps-task-tabs,.qps-task-drawer[data-executing] .qps-task-tabs {gap:0;padding-inline:6px}
+  .qps-task-drawer .qps-task-tabs button {padding-inline:3px;font-size:12px}
+  .qps-task-drawer .qps-task-composer {margin:4px 12px 10px;padding:8px}
+  .qps-round {gap:7px;padding-right:8px}
+  .qps-round-meta {gap:6px}
+  .qps-round-read {font-size:12px}
+  .qps-links button {gap:6px;padding-inline:0}
+  .qps-links button>svg:first-child {display:none}
+  .qps-report-running {flex-wrap:wrap}
+}
+.qps-route-summary {display:flex;align-items:center;gap:4px 10px;flex-wrap:wrap;line-height:1.5;min-width:0}
+.qps-route-summary>span {font-size:13px;color:var(--qr-muted);overflow-wrap:anywhere}
+.qps-round-index .qps-previous {flex:none}
+.qps-editions button.qps-show-latest {color:var(--qr-copper)}
+.qps-task-drawer-body>.qps-links {width:100%}
+@media (max-width:520px) {
+  .qps-route-summary>span {font-size:12px}
+  .qps-round-index {align-items:flex-start}
+  .qps-round-index .qps-previous {min-height:24px}
+}
+/* Reply numbers are direct reading links. The open circle represents the
+   pending turn, and cannot be opened until a public reply exists. */
+.qps-route-stops {display:inline-flex;gap:11px;align-items:center;flex:none}
+.qps-route-stops>* {position:relative;display:grid;place-items:center;border-radius:50%;padding:0;flex:none}
+.qps-route-stops>*+*::before {
+  content:'';position:absolute;right:100%;top:50%;width:11px;border-top:1px solid var(--qr-hairline);
+}
+.qps-route-stops button {
+  width:26px;height:26px;background:var(--qr-apricot);color:var(--qr-copper);
+  font-size:12px;font-weight:600;font-variant-numeric:tabular-nums;cursor:pointer;
+}
+.qps-route-stops button:is(:hover,[data-current]) {background:var(--qr-ink);color:var(--qr-surface)}
+.qps-route-stops span {height:17px;width:17px;background:color-mix(in srgb,var(--qr-info) 10%,transparent)}
+.qps-route-stops span::after {content:'';width:9px;height:9px;border-radius:50%;border:2px solid var(--qr-info)}
+.qps-task-drawer-body[data-team-progress]>.qps-links {
+  padding-inline:clamp(18px,4vw,30px);margin-block:6px 0;flex:none;max-height:26dvh;overflow:auto;
+}
+.qps-task-drawer-body[data-team-progress]>.qps-links button {padding-inline:0}
+@media(max-width:460px) {
+  .qps-route-summary {gap:4px 7px}
+  .qps-route-summary:has(nav)>span {display:none}
+  .qps-route-summary:has(nav) strong {font-size:13px}
+  .qps-task-drawer .qps-round-index {gap:6px;margin-bottom:8px;align-items:center}
+  .qps-round-index .qps-previous {gap:2px;padding-inline:0;font-size:12px}
+  .qps-task-drawer .qps-task-drawer-head {padding-block:8px}
+  .qps-task-drawer .qps-task-title-line h2 {margin-block:8px}
+  .qps-task-drawer .qps-round {padding-block:10px;margin-bottom:15px}
+  .qps-round:after {height:15px}
+  .qps-task-drawer .qps-task-tabs button {min-height:36px}
+  .qps-task-drawer .qps-activity>li {padding-bottom:14px}
+  .qps-task-drawer .qps-round-meta time {display:none}
+  .qps-round-index + .qps-round .qps-round-excerpt {font-size:13px}
+  .qps-task-drawer .qps-task-compose-actions:not(:has(.qps-send)) .qps-assign {margin-left:auto}
+}

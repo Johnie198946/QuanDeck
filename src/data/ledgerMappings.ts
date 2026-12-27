@@ -88,6 +88,44 @@ function boundSources(s:Snapshot,output:MappedOutput,current:ReturnType<typeof s
   return sources.map(row=>({...row,current:current(row,output.key),ref:row.type+':'+row.id}));
 }
 
+/** Scope public text to the exact execution. The drawer and the ledger use
+ * the same identities. Reading a running task need not hash all of its files
+ * or rebuild the project's provenance graph for every progress update. */
+export function* taskExecutionTurns(s:Snapshot,only?:string) {
+  const c=s.collaboration;
+  const confirmations=new Set((c?.events??[]).filter(e=>e.type==='relay_reply_confirmed').map(e=>JSON.stringify([e.taskKey,e.detail])));
+  for(const session of Object.values(s.sessions)){
+    if(!session.taskId||session.linkedAsHistory)continue;
+    for(const turn of [session,...session.previousTurns??[]]){
+      const rt=turn.runtime;
+      if(!rt?.runId||rt.purpose!=='execution'||rt.projectId!==s.project.id||session.taskId!==rt.taskId||
+          turn.dispatchPhase!=='acknowledged')continue;
+      const key=rt.workItemId?rt.taskId+'::'+rt.workItemId:rt.taskId;
+      if(only && key!==only)continue;
+      if(!rt.workItemId && !s.tasks[rt.taskId]?.sessionIds.includes(session.id))continue;
+      if(rt.workItemId){
+        const tree=s.orchestrations?.[rt.taskId];
+        if(!tree?.items[rt.workItemId]?.attemptIds.some(id=>tree.attempts[id]?.workItemId===rt.workItemId &&
+          tree.attempts[id]?.sessionId===session.id))continue;
+      }
+      const binding=rt.collaboration?.runId;
+      const run=binding?c?.runs[binding]:undefined;
+      if(run && (run.key!==key || run.sessionId && run.sessionId!==session.id))continue;
+      const runId=rt.runId;
+      const replies=[];
+      const final=turn===session?relayReplyRound(session)?.id:!rt.request&&!rt.controlPending&&!Object.keys(rt.requests??{}).length&&rt.finalReplyId;
+      if(rt.relay)for(const round of session.rounds){
+        const identity=JSON.stringify([session.id,rt.runId,round.id]);
+        const confirmed=confirmations.has(JSON.stringify([key,identity]))||rt.confirmedReplyId===round.id;
+        if(!round.reply.trim()||!confirmed && round.id!==final && !rt.publicReplyIds?.includes(round.id))continue;
+        const id='reply:'+identity;
+        replies.push({id,round,confirmed});
+      }
+      yield {session,rt,runId,key,binding,run,replies};
+    }
+  }
+}
+
 function collectOutputs(s:Snapshot,only?:string){
   const c=s.collaboration,records=new Map<string,MappedOutput>();
   if(!c)return [];
@@ -101,48 +139,25 @@ function collectOutputs(s:Snapshot,only?:string){
   }
   const sentByRun=new Map<string,((at:string)=>string[])>();
   const contextByRun=new Map<string,(at:string)=>CollaborationContext['projectInputPin']>();
-  const confirmations=new Set(c.events.filter(e=>e.type==='relay_reply_confirmed').map(e=>JSON.stringify([e.taskKey,e.detail])));
-  for(const session of Object.values(s.sessions)){
-    if(!session.taskId||session.linkedAsHistory)continue;
-    for(const turn of [session,...session.previousTurns??[]]){
-      const rt=turn.runtime;
-      if(!rt?.runId||rt.purpose!=='execution'||rt.projectId!==s.project.id||session.taskId!==rt.taskId||
-          turn.dispatchPhase!=='acknowledged')continue;
-      const key=rt.workItemId?rt.taskId+'::'+rt.workItemId:rt.taskId;
-      if((only && key!==only)||!c.tasks[key])continue;
-      if(!rt.workItemId && !s.tasks[rt.taskId]?.sessionIds.includes(session.id))continue;
-      if(rt.workItemId){
-        const tree=s.orchestrations?.[rt.taskId];
-        if(!tree?.items[rt.workItemId]?.attemptIds.some(id=>tree.attempts[id]?.workItemId===rt.workItemId &&
-          tree.attempts[id]?.sessionId===session.id))continue;
-      }
-      const binding=rt.collaboration?.runId;
-      const run=binding?c.runs[binding]:undefined;
-      if(run && (run.key!==key || run.sessionId && run.sessionId!==session.id))continue;
-      const own=(ref:CollaborationContext['projectInputPin'])=>ref?.projectId===s.project.id&&ref.taskKey===key?ref:undefined;
-      const original=own(rt.projectInputPin)??pin(key,binding);
-      const deliveries=Object.values(rt.controlDeliveries??{}).filter(r=>r.status==='sent'&&own(r.projectInputPin))
-        .sort((a,b)=>Date.parse(b.sentAt??b.at)-Date.parse(a.sentAt??a.at));
-      // A failed or later follow-up cannot change the provenance of an earlier reply.
-      const asOf=(at:string)=>deliveries.find(r=>Date.parse(r.sentAt??r.at)<=Date.parse(at))?.projectInputPin??original;
-      contextByRun.set(JSON.stringify([key,rt.runId]),asOf);
-      if(binding&&run)contextByRun.set(JSON.stringify([key,binding]),asOf);
-      const inputs=taskInputs(s,c.tasks[key]);
-      const sent=(at:string)=>inputs.filter(i=>Date.parse(i.at)<=Date.parse(at)&&replyIncludesNoteInput(rt,i.id,at)).map(i=>i.id);
-      sentByRun.set(JSON.stringify([key,rt.runId]),sent);
-      if(binding && run)sentByRun.set(JSON.stringify([key,binding]),sent);
-      if(!rt.relay)continue;
-      const final=turn===session?relayReplyRound(session)?.id:!rt.request&&!rt.controlPending&&!Object.keys(rt.requests??{}).length&&rt.finalReplyId;
-      for(const round of session.rounds){
-        const identity=JSON.stringify([session.id,rt.runId,round.id]);
-        const confirmed=confirmations.has(JSON.stringify([key,identity]))||rt.confirmedReplyId===round.id;
-        if(!round.reply.trim()||!confirmed && round.id!==final && !rt.publicReplyIds?.includes(round.id))continue;
-        const id='reply:'+identity;
-        const context=asOf(round.at);
-        records.set(id,{id,kind:'reply',key,at:round.at,hash:hashText(round.reply),label:memoryExcerpt(round.reply,150),
-          confirmed,sessionId:session.id,roundId:round.id,runId:rt.runId,fileIds:[],sent:sent(round.at),
-          specRevision:context?.taskRevision??(run?.key===key?run.specRevision:undefined),pin:context});
-      }
+  for(const {key,rt,runId,session,binding,run,replies} of taskExecutionTurns(s,only)){
+    if(!c.tasks[key])continue;
+    const own=(ref:CollaborationContext['projectInputPin'])=>ref?.projectId===s.project.id&&ref.taskKey===key?ref:undefined;
+    const original=own(rt.projectInputPin)??pin(key,binding);
+    const deliveries=Object.values(rt.controlDeliveries??{}).filter(r=>r.status==='sent'&&own(r.projectInputPin))
+      .sort((a,b)=>Date.parse(b.sentAt??b.at)-Date.parse(a.sentAt??a.at));
+    // A failed or later follow-up cannot change the provenance of an earlier reply.
+    const asOf=(at:string)=>deliveries.find(r=>Date.parse(r.sentAt??r.at)<=Date.parse(at))?.projectInputPin??original;
+    contextByRun.set(JSON.stringify([key,runId]),asOf);
+    if(binding&&run)contextByRun.set(JSON.stringify([key,binding]),asOf);
+    const inputs=taskInputs(s,c.tasks[key]);
+    const sent=(at:string)=>inputs.filter(i=>Date.parse(i.at)<=Date.parse(at)&&replyIncludesNoteInput(rt,i.id,at)).map(i=>i.id);
+    sentByRun.set(JSON.stringify([key,runId]),sent);
+    if(binding && run)sentByRun.set(JSON.stringify([key,binding]),sent);
+    for(const {id,round,confirmed} of replies){
+      const context=asOf(round.at);
+      records.set(id,{id,kind:'reply',key,at:round.at,hash:hashText(round.reply),label:memoryExcerpt(round.reply,150),
+        confirmed,sessionId:session.id,roundId:round.id,runId,fileIds:[],sent:sent(round.at),
+        specRevision:context?.taskRevision??(run?.key===key?run.specRevision:undefined),pin:context});
     }
   }
   const reviews=new Map(c.reviews.map(item=>[item.submissionId,item]));

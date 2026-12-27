@@ -7,6 +7,8 @@ import { markNoteReceiptsRead } from '../../data/knowledgeStore';
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { ProjectSpaceTaskDrawer } from '../../../ui/workbench/ProjectSpaceTasks';
 import { taskReviewFollowUp } from '../../data/projections/projectTaskDeliveries';
+import type {TaskLinkTarget} from '../../data/projections/taskConnections';
+import {taskReplyHistory,replyMaterial} from '../../data/projections/taskReplyHistory';
 import { buildProjectBranches } from '../../data/projections/projectBranches';
 import { inboxRows, type InboxTarget } from '../../data/projections/agentInboxData';
 import type { Snapshot } from '../../data/types';
@@ -27,7 +29,29 @@ export function LinkedTaskDialog({target,projects,onClose,onAttention,onOpenNote
   const {refreshProjects,toast}=useWorkdeck();
   const {library}=useKnowledgeLibrary();
   const [artifact,setArtifact]=useState<string>();
-  const [scope,setScope]=useState(target);
+  type Location=LinkedTask & {replyId?:string;tab?:number};
+  const [scope,setScope]=useState<Location>(target);
+  const [trail,setTrail]=useState<(typeof scope)[]>([]);
+  function navigate(next?:TaskLinkTarget,from?:Pick<Location,'tab'|'replyId'|'resultId'>) {
+    const previous=trail.at(-1);
+    if(!next && !previous)return;
+    setChecked(false);
+    setArtifact(undefined);
+    // Following a link, including a link to an already visited task, must
+    // always allow a single Back to return to the view the user just left.
+    if(!next){setTrail(trail.slice(0,-1));setScope(previous!);return;}
+    const {taskId,itemId,replyHash,resultId}=next;
+    let replyId=next.replyId;
+    if(replyId && replyHash && project) {
+      const original=taskReplyHistory(project,taskId,itemId).find(r=>r.id===replyId);
+      if(!original || replyMaterial(original).key!==replyHash){
+        toast('原回复已变化，已打开前置任务。','error');
+        replyId=undefined;
+      }
+    }
+    setTrail([...trail,{...scope,...from}]);
+    setScope({projectId:scope.projectId,taskId,itemId,replyId,resultId,tab:resultId ? 1:undefined});
+  }
   const project=projects.find(p=>p.project.id===scope.projectId);
   const {state,now}=useProductAttention(projects);
   const branch=useMemo(()=>project && buildProjectBranches(project).find(b=>b.taskId===scope.taskId &&
@@ -53,21 +77,24 @@ export function LinkedTaskDialog({target,projects,onClose,onAttention,onOpenNote
     resultId={scope.resultId} inlinePermissions onShowTask={()=>setScope({projectId:scope.projectId,taskId:scope.taskId})}
     onOpenNote={(...args)=>{onClose();onOpenNote(...args);}} onAttention={id=>{onClose();onAttention(id);}}/>;
   if(!project || !branch)return <ModalDialog className="qps-task-drawer" aria-label="任务详情" onDismiss={onClose} dismissOnBackdrop>
-    <header className="qps-task-drawer-head"><DialogCloseButton label="关闭任务面板" onClick={onClose}/></header>
+    <header className="qps-task-drawer-head"><DialogCloseButton label="关闭任务面板" onClick={onClose}/>
+      {!!trail.length&&<button type="button" onClick={()=>navigate()}>返回上一项任务</button>}</header>
     <div className="qps-task-drawer-body">{management || (checked ? <p role="status">原任务已不可用。</p> : <LoadingState>正在读取任务</LoadingState>)}</div>
   </ModalDialog>;
   const decision=taskReviewFollowUp(project,scope.taskId,scope.itemId);
   // A return reminder describes this review. Real permission, question and repair actions take priority.
   const attention=row?.attention;
   const otherAlert=attention&&(!attention.returned||attention.itemId!==scope.itemId);
-  const directed=scope.resultId||scope.attentionId||initialTab===1||otherAlert||row?.receiptRepair;
+  const requested=trail.length?undefined:initialTab;
+  const directed=scope.replyId||scope.resultId||scope.attentionId||requested===1||otherAlert||row?.receiptRepair;
   const recover=decision?.kind==='returned'&&decision.supplement&&management;
-  const landing=decision&&!directed ? (recover?3:2) : initialTab==='latest' ? 1 : initialTab;
+  const landing=scope.replyId ? 1 : scope.tab??(decision&&!directed ? (recover?3:2) : requested==='latest' ? 1 : requested);
   return <ProjectSpaceTaskDrawer key={JSON.stringify(scope)} snapshot={project} branch={branch} onClose={onClose}
     notes={!branch.item?taskNotes(library.notes,project.project.id,branch.task):[]}
     openGuide={onOpenGuide&&((key)=>{onClose();onOpenGuide(project.project.id,key);})}
     openNote={id=>{onClose();onOpenNote(id)}}
-    initialReportId={scope.resultId} recordActions={recordActions} cover={cover}
+    initialReplyId={scope.replyId} openTask={navigate} back={trail.length?()=>navigate():undefined}
+    initialReportId={scope.resultId} recordActions={trail.length?undefined:recordActions} cover={cover}
     decision={decision} initialTab={landing??(branch.task.parallel && !branch.task.parallel.merge && !scope.itemId && !scope.resultId
       ? 0 : management && (scope.resultId || scope.attentionId || row?.group==='attention') ? 3 : 0)}
     management={management} managementArtifact={artifact}/>;

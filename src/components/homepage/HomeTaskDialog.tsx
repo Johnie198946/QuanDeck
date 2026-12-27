@@ -3,6 +3,8 @@ import {bindTaskMaterials,checkedDraft,hasDraftSource,hasSelection,taskMaterialD
 import {materialQuestion} from '../../data/taskPreparation';
 import type {OutcomeActionDraft} from '../../data/outcomeActions';
 import {visibleSubprojects} from '../../data/businessTasks';
+import {TaskFollowUpSource,type FollowUpDraft} from '../projects/TaskFollowUpSource';
+import {replyMaterial,taskFollowUp} from '../../data/projections/taskReplyHistory';
 import {TaskComposer,ExecutionPicker} from '../projects/TaskComposer';
 import {ExistingTasks,useExistingTasks} from '../projects/TaskEntry';
 import {prepareTaskMaterials,type ProjectTaskSource} from '../../data/projectTaskMaterials';
@@ -21,7 +23,8 @@ import {DialogCloseButton, ModalDialog} from '../ui/ModalDialog';
 import {ConfirmDialog} from '../ui/ConfirmDialog';
 import './home-task-dialog.css';
 
-export function HomeTaskDialog({projects,initialProject,projectLocked=false,materials,initialPlan='',initialTitle='',fromAgent,onCreated,onOpenTask,onClose,action}:{
+export function HomeTaskDialog({projects,initialProject,projectLocked=false,materials,initialPlan='',initialTitle='',fromAgent,onCreated,onOpenTask,onClose,action,followUp}:{
+  followUp?:FollowUpDraft;
   action?:OutcomeActionDraft;
   projects:Snapshot[];initialProject?:string;projectLocked?:boolean;onOpenTask?:(project:string,task:string)=>void;
   materials?:ProjectTaskSource[];initialPlan?:string;initialTitle?:string;fromAgent?:boolean;onCreated?:(taskId:string,project:string,executed?:boolean)=>void;onClose:()=>void;
@@ -30,15 +33,17 @@ export function HomeTaskDialog({projects,initialProject,projectLocked=false,mate
   const projectFocus=useRef<HTMLSelectElement>(null);
   const titleFocus=useRef<HTMLTextAreaElement>(null);
   const [chosenAgent,chooseAgent]=useState('');
-  const [draft,setDraft]=useState<ParallelPlan>();
   const [more,showMore]=useState(!!(materials?.length||fromAgent||initialPlan||action));
   const [sending,setSending]=useState(false);
-  const requestId=useRef(crypto.randomUUID());
+  const requestId=useRef(followUp?.draft?.id ?? crypto.randomUUID());
+  const [quoteReply,setQuoteReply]=useState(!!followUp?.reply);
   const pending=useRef(false);
   const [project,setProject]=useState(initialProject ?? (projects.length ? '' : 'new'));
-  const [sub,setSub]=useState('');
+  const [sub,setSub]=useState(followUp?.subprojectId??'');
   const [picking,pick]=useState<MaterialView>();
-  const [selections,keep]=useState<Record<string,TaskMaterialDraft>>({});
+  const [initialSelection]=useState<Record<string,TaskMaterialDraft>>(()=>initialProject && followUp?.draft?.attachments?.length ?
+    {[initialProject]:{...taskMaterialDraft(),files:followUp.draft.attachments}} : {});
+  const [selections,keep]=useState(initialSelection);
   const selection=selections[project]??taskMaterialDraft();
   const [goal,describe]=useState('');
   const [template,chooseTemplate]=useState<OutcomeNoteTemplate>();
@@ -68,12 +73,22 @@ export function HomeTaskDialog({projects,initialProject,projectLocked=false,mate
   const {available,defaultId,runtime}=useTaskAgents(chosen);
   const mayExecute=!!defaultId && !materials?.length && !fromAgent && !action;
   const canAdjust=mayExecute && available.size>1 && !!runtime.runParallelTask;
+  const [draft,setDraft]=useState<ParallelPlan|undefined>(()=>followUp?.parallel && canAdjust ? newParallelPlan(available,defaultId) : undefined);
   const plan=draft && mayExecute ? draft : undefined;
   const planIssue=plan && parallelPlanIssue(plan,available);
+  const adjusting=!!plan;
+  useEffect(()=>{
+    if(!adjusting || (followUp?.parallel && !initialTitle.trim() && !titleFocus.current?.value.trim()))return;
+    const frame=requestAnimationFrame(()=>{
+      const editor=titleFocus.current?.form?.querySelector<HTMLElement>('.qd-parallel-edit');
+      editor?.querySelector<HTMLElement>('.qf-agent')?.focus({preventScroll:true});
+      editor?.scrollIntoView({block:'nearest'});
+    });
+    return ()=>cancelAnimationFrame(frame);
+  },[adjusting,followUp?.parallel,initialTitle]);
   function changeRoute(value:string) {
     if(value==='@adjust'){
       setDraft(newParallelPlan(available,chosenAgent||defaultId));
-      requestAnimationFrame(()=>document.querySelector<HTMLElement>('.qh-task-dialog .qf-agent')?.focus({preventScroll:true}));
     }else{setDraft(undefined);chooseAgent(value);}
     setError('');
   }
@@ -84,7 +99,7 @@ export function HomeTaskDialog({projects,initialProject,projectLocked=false,mate
   function dismiss(existing?:string){
     if(pending.current)return;
     const changed=Object.keys(fields).some(k=>fields[k as keyof typeof fields]!==initialFields[k as keyof typeof fields]);
-    if(Object.values(selections).some(hasSelection)||changed||draft||projectName.trim()||goal.trim()||
+    if((selections!==initialSelection && Object.values(selections).some(hasSelection))||changed||draft||projectName.trim()||goal.trim()||
       !existing&&title.trim()!==(action?.title??initialTitle).trim())setDiscard({existing});
     else leave(existing);
   }
@@ -93,10 +108,12 @@ export function HomeTaskDialog({projects,initialProject,projectLocked=false,mate
     if(execute && (planIssue || chosenAgent && !plan && !available.has(chosenAgent))){
       setError(planIssue||'指定的 Agent 连接已变化。请选择可用连接。');return;
     }
-    if(execute&&!confirmed&&!hasDraftSource(selection)&&materialQuestion(title,fields,selection.content)){
+    if(execute&&!confirmed&&!quoteReply&&!hasDraftSource(selection)&&materialQuestion(title,fields,selection.content)){
       pick('execute');return;
     }
-    const draft=confirmed??selection;
+    const selected=confirmed??selection;
+    const reply=quoteReply ? followUp?.reply : undefined;
+    const draft=reply ? {...selected,content:{...selected.content,excerpts:[replyMaterial(reply),...selected.content.excerpts]}} : selected;
     pending.current=true;setBusy(true);setError('');
     try{
       if(fromAgent&&fields.plan.length>6000)throw Error('计划超过 6000 字，请缩短后保存。');
@@ -104,7 +121,7 @@ export function HomeTaskDialog({projects,initialProject,projectLocked=false,mate
       const preparation=await checkedDraft(draft,chosen?.project.id);
       const brief=readTaskBriefFields({...fields,preparation,
         ...(refs?.length && {materialRefs:refs}),
-        ...((materials?.length||action||hasSelection(draft)) && {materialRequestId:requestId.current}),
+        ...((followUp||materials?.length||action||hasSelection(draft)) && {materialRequestId:requestId.current}),
         ...(action&&{outcomeAction:action.source}),
         criteria:fields.criteria.split(/\r?\n/u)});
       let id=created ?? chosen?.project.id;
@@ -116,10 +133,13 @@ export function HomeTaskDialog({projects,initialProject,projectLocked=false,mate
       const originals=materials?.length?await prepareTaskMaterials(api,id,materials,includeFiles):[];
       const bound=await bindTaskMaterials(api,id,draft,originals);
       if(bound.preparation)brief.preparation=bound.preparation;
-      const placement=group&&{subprojectId:group.id,expectedRevision:chosen!.projectPlanning!.revision};
+      const scope=group&&{subprojectId:group.id,expectedRevision:chosen!.projectPlanning!.revision};
+      const link=followUp && taskFollowUp(id,followUp.taskId,followUp.itemId,reply);
+      const placement=scope ? {...scope,followUp:link} : link && {followUp:link};
       const result=await api.createTaskWithAttachments(title.trim(),bound.attachments,id,undefined,'manual',brief,placement);
       if(!result.ok || !result.taskId)throw Error(result.message || '任务创建失败。');
-      if(execute && mayExecute && runtime.dispatchProjectTask){
+      if(result.dispatchMode==='existing')toast('这项任务已创建，已打开原记录。');
+      else if(execute && mayExecute && runtime.dispatchProjectTask){
         // A delivery problem must never send the user back through creation.
         try {
           setSending(true);
@@ -135,8 +155,10 @@ export function HomeTaskDialog({projects,initialProject,projectLocked=false,mate
           else toast('任务已创建。'+(receipt.message||'执行回执待核对。'),'error');
         }catch{toast('任务已创建，执行回执待核对。','error');}
       }else toast('任务已创建');
-      try{await refreshProjects();onCreated?.(result.taskId,id,execute && mayExecute);}
+      try{await refreshProjects();}
       catch{toast('任务已创建，列表刷新失败。','error');}
+      try{onCreated?.(result.taskId,id,execute && mayExecute && result.dispatchMode!=='existing');}
+      catch{toast('任务已创建，请在任务列表中打开。','error');}
       onClose();
     }catch(cause){setError(cause instanceof Error ? cause.message : '创建失败，请重试。');}
     finally{pending.current=false;setBusy(false);setSending(false);}
@@ -147,10 +169,11 @@ export function HomeTaskDialog({projects,initialProject,projectLocked=false,mate
       maxLength={6000} value={fields[key]} placeholder={key==='criteria'?'每行一条标准':undefined}
       onChange={event=>{const value=event.currentTarget.value;setFields(old=>({...old,[key]:value}));}}/></label>;
   }
+  const editor=plan && <ParallelPlanEditor agents={available} plan={plan} change={setDraft} busy={busy}/>;
   return <><ModalDialog className="qh-task-dialog" aria-labelledby="qh-new-task-title" onDismiss={()=>dismiss()} busy={busy}>
     <form data-adjust={plan ? true : undefined} onSubmit={event=>{event.preventDefault();if(step===1){if(canContinue)setStep(2);}else void submit(mayExecute);}}>
       <header>
-        <h2 id="qh-new-task-title">{action?'转为任务':'新建任务'}</h2>
+        <h2 id="qh-new-task-title">{followUp?'派新任务':action?'转为任务':'新建任务'}</h2>
         {step===2&&(projectLocked||created?
           <span className="qh-task-target" title={owner}><Icon name="folder" size={15}/><span>{owner}</span></span>:
           <button type="button" className="qh-task-target" aria-label={'更换项目 · '+owner} title={'更换项目 · '+owner}
@@ -175,6 +198,7 @@ export function HomeTaskDialog({projects,initialProject,projectLocked=false,mate
           <span>来自《{action.source.report}》 · {action.source.section}</span>
           <strong>任务目标</strong>
         </div>}
+        {followUp&&<TaskFollowUpSource source={followUp} include={quoteReply} change={setQuoteReply} busy={busy}/>}
         <TaskComposer tools={<>
           {(groups.length>0||sub)&&<label className="qh-task-route">
             <Icon name="folder" size={15}/><span>{group?.name||(sub?'重新选择子项目':'直接放入项目')}</span><Icon name="chevron-down" size={13}/>
@@ -185,6 +209,8 @@ export function HomeTaskDialog({projects,initialProject,projectLocked=false,mate
             </select>
           </label>}
           {mayExecute&&<ExecutionPicker available={available} agentId={chosenAgent} canAdjust={canAdjust} adjusting={!!plan} busy={busy} change={changeRoute}/>}
+          {followUp && canAdjust && !plan && <button type="button" className="qh-follow-team" disabled={busy}
+            onClick={()=>changeRoute('@adjust')}><Icon name="merge" size={15}/>并行分工</button>}
           {!action&&<button type="button" onClick={()=>showMore(!more)} aria-expanded={more} disabled={busy}>
             <Icon name={more?'chevron-down':'plus'} size={14}/>{more?'收起要求':'补充要求'}</button>}
         </>}>
@@ -194,7 +220,11 @@ export function HomeTaskDialog({projects,initialProject,projectLocked=false,mate
               event.preventDefault();event.currentTarget.form?.requestSubmit();
             }}}/>
         </TaskComposer>
-        <TaskMaterialRow fields={fields} value={selection} goal={title} project={chosen} busy={busy} open={pick} other={!!materials?.length||!!action}/>
+        {followUp && !plan && <p className="qh-follow-routing">{!mayExecute?'没有可用的 Agent，可以先创建，连接后再派发。':
+          available.size===1?'只有 '+available.get(defaultId)+' 可用。连接第二个 Agent 后可以并行分工。':
+          chosenAgent?'仅交给 '+(available.get(chosenAgent)||'所选 Agent')+'。':'由主 Agent 决定单人执行或并行分工，最后汇总一份结果。'}</p>}
+        {followUp&&editor}
+        <TaskMaterialRow fields={fields} value={selection} goal={title} project={chosen} busy={busy} open={pick} other={!!materials?.length||!!action||quoteReply}/>
         {picking&&<TaskMaterialPicker fields={fields} value={selection} project={chosen} goal={title} view={picking} close={()=>pick(undefined)}
           confirm={next=>{
             keep(prior=>({...prior,[project]:next}));pick(undefined);setError('');
@@ -202,7 +232,7 @@ export function HomeTaskDialog({projects,initialProject,projectLocked=false,mate
           }}/>}
         {onOpenTask&&<ExistingTasks rows={existing} busy={busy} hint="已有相同名称或目标。可打开原任务，或单独创建。"
           open={dismiss}/>}
-        {plan && <ParallelPlanEditor agents={available} plan={plan} change={setDraft} busy={busy}/>}
+        {!followUp&&editor}
         {more && <>
         {compact&&<p role="status">已将 {materials?.length} 份资料的节选放入任务背景。创建前可以编辑，原文仍在项目里。</p>}
         {files.length>0&&<section className="qh-task-originals">
@@ -223,7 +253,8 @@ export function HomeTaskDialog({projects,initialProject,projectLocked=false,mate
         {action&&<span className="qh-action-notice">只创建任务，稍后安排执行</span>}
         {step===2 && mayExecute && <button type="button" disabled={busy||!canContinue||!title.trim()} onClick={()=>void submit()}>仅创建</button>}
         <button type="submit" disabled={busy || !canContinue || step===2 && (!title.trim() || !!planIssue)}
-          title={step===2 && mayExecute ? (available.size>1?'自动决定分工，完成后交付一份结果':'交给 '+available.get(defaultId)):undefined}>
+          title={step===2 && mayExecute ? (plan?'按所选分工并行执行':chosenAgent?'仅交给 '+available.get(chosenAgent):
+            available.size>1?'自动决定分工，完成后交付一份结果':'交给 '+available.get(defaultId)):undefined}>
           {busy?(sending?'正在安排…':'正在创建…'):step===1?'下一步':mayExecute?'创建并执行':'创建任务'}</button></footer>
     </form>
   </ModalDialog>

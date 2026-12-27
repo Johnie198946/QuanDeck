@@ -38,6 +38,7 @@ export function ProjectSpaceTaskStream({branch,stream}:{branch:ProjectBranch;str
   const tool=session?.runtime?.connection?.tool;
   const name=agent?.name || (tool==='codex'?'Codex':branch.row.agent) || 'Agent';
   const identity=agent ?? (tool==='codex' ? {id:'codex',name,color:'var(--qr-copy)'} : undefined);
+  const label=text?'正在回复':progress?.label || stream.label;
   const stage=progress?.stage || steps.at(-1)?.label;
   const earlier=steps.filter((step,i)=>i<steps.length-1 || !stage || !step.label.startsWith(stage));
   return <section className="qps-stream" aria-label="本轮执行">
@@ -52,9 +53,9 @@ export function ProjectSpaceTaskStream({branch,stream}:{branch:ProjectBranch;str
       </span>
       <div className="qps-stream-phase">
         <div><strong>{name}</strong>
-          <InlineAiStatus state={text?'writing':steps.length?'analyzing':'thinking'} label={text?'正在回复':progress?.label || stream.label}/>
+          <InlineAiStatus state={text?'writing':steps.length?'analyzing':'thinking'} label={label}/>
         </div>
-        {stage && <p className="qps-stream-stage" aria-live="polite">{stage}</p>}
+        {stage && stage!==label && <p className="qps-stream-stage" aria-live="polite">{stage}</p>}
       </div>
       {progress?.amount && <small>{progress.amount}</small>}
     </header>

@@ -271,6 +271,13 @@ WorkdeckDataSource                    DesktopHost
 - `relayHandoff.ts` 沿同项目、同任务、同分工的链传递用户要求、最新项目记忆、公开检查点、产出目录和未决问题。原生端明确报告额度耗尽或进程异常退出且停止已确认时，按主 Agent 先前指定的可用连接顺序接续未完成职责。异常退出仅适用于已有主 Agent 备用安排的任务。未取得安排时仅对明确断额沿用已配置且唯一的 Codex 至 Antigravity 接力路径。明确空名单、指定单人或禁止交接时不自动换人。原账号、授权、内部提示和私有推理都不转移。备用身份与同一项目目录的连接在首次派发时一并固定，手动分工仅在选定的参与者中接力。没有可用目标时保留记录，不循环试发。
 - `scripts/runtime/acp.mjs` 负责 Hermes 和 Antigravity 的协议握手和会话校验。Antigravity 使用 `agy acp --process-per-session`。任务决策复用原有 Agent 透传和权限询问路径，单独的会话不会复用笔记或项目对话，也不会写入另一份项目记忆。其他后台分析仍按原有能力筛选。
 
+## 任务抽屉中的追问和派新任务
+
+- 同一任务的追问沿用 `addTaskInput` 和 `sendProjectSpaceTaskInput`。保存输入后核对执行者、会话和运行编号，确认发送依据该条输入的回执。个人记录仍使用个人记录命令。任务的当前默认 Agent 不改变已绑定的会话。
+- 另派工作时，`HomeTaskDialog` 复用新建任务的自动安排、指定执行和并行分工。新任务保存在同一项目，可以沿用原子项目。创建时用 `Task.followUp` 保存前置任务和可选的回复引用。只关联时不复制原文，引用时把选中轮次的脱敏文字作为资料放入 `brief.preparation.excerpts`。用户本次输入是派工目标。原任务附件、个人记录和其他轮次不会自动加入选材。
+- `checkedFollowUp` 在写入前复核所属项目、任务、子任务、公开回复身份和摘录。复用 `materialRequestId` 避免重复创建和重复派发。新任务的派发失败由新任务承接重试。引用不改变前置任务的状态、排期和验收。已有的排期前置和执行依赖继续由 `planningParents` 和 `taskDependencyReady` 判断。
+- `taskExecutionTurns` 为台账和 `taskReplyHistory` 提供相同的会话归属和公开回复依据。会话编号、运行编号与回复编号共同标识一版。公开回执可供重读，不从措辞或时间邻近推断一条临时消息已经公开。确认当前回复仍由 `currentRelayReply` 及原确认命令处理。指定旧版时，新回执不改动用户的阅读选择。
+
 ## 任务执行中的可见信息
 
 `src/data/projections/taskExecutionStream.ts` 按项目、任务、子任务、当前执行和会话轮次筛选阶段记录与进度回报。Codex 驱动只把主线程的公开回答增量交给已有的 `onTaskReplyPreview`。面板忽略过期的运行、旧轮次、子代理和已入库消息。工具活动使用概括性阶段名称，不展示命令参数、工具输出或内部推理。预览仅在弹窗内存中存活，中途打开可以读取已记录的本轮公开更新，新片段从订阅时起接收。旧数据可缺少 `progressTurnStartedAt`。

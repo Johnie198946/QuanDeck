@@ -1,4 +1,4 @@
-import {useRef,useState} from 'react';
+import {useEffect,useRef,useState} from 'react';
 import {MAX_PARTICIPANTS,validateParallelPlan,type ParallelPlan} from '../../data/parallelTask';
 import {ParallelFlow,type FlowNode} from './ParallelFlow';
 import {Icon} from '../ui/Icon';
@@ -39,6 +39,9 @@ export function ParallelPlanEditor({agents,plan,change,busy}:{
   const [editing,edit]=useState<number>();
   const [announcement,say]=useState('');
   const root=useRef<HTMLFieldSetElement>(null);
+  useEffect(()=>{
+    if(editing!==undefined)root.current?.querySelector('.qf-editor')?.scrollIntoView({block:'nearest'});
+  },[editing]);
   const free=Array.from(agents.keys()).filter(id=>!assignments.some(row=>row.agentId===id));
   const choices=[...assignments.map(m=>m.agentId),...free].slice(0,MAX_PARTICIPANTS);
   const nodes:FlowNode[]=choices.map((agentId,i)=>{

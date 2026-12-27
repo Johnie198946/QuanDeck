@@ -82,11 +82,25 @@ function publicStage(label:string) {
   return executionStage(redactRuntimeText(label));
 }
 
+// Some drivers acknowledge an input without a separate user-message event.
+// Use the start of that delivery, so a fast reply received before the ack
+// is included, and steps from the preceding answer are never replayed.
+function turnStart(rt:Session['runtime']) {
+  let start=rt?.progressTurnStartedAt ?? rt?.context?.capturedAt;
+  if (rt?.relay && rt.publicReplyIds?.length) {
+    for (const [key,receipt] of Object.entries(rt.controlDeliveries??{})) {
+      if (receipt.status==='sent' && /^(?:item-)?input:/.test(key) &&
+          (!start || Date.parse(receipt.at)>Date.parse(start))) start=receipt.at;
+    }
+  }
+  return start;
+}
+
 /** A parallel member has its own scoped relay, not the parent task's claim.
  * Use the same sanitised, current-turn progress as the single-run timeline. */
 export function currentSessionProgress(session:Session) {
   const rt=session.runtime;
-  const start=rt?.progressTurnStartedAt ?? rt?.context?.capturedAt;
+  const start=turnStart(rt);
   const last=rt?.progressUpdates?.filter(event=>!start || Date.parse(event.at)>=Date.parse(start)).at(-1);
   const progress=sessionProgress(session);
   return {stage:publicStage(progress?.stage || last?.stage || ''),amount:progress?.amount};
@@ -110,7 +124,7 @@ export function parallelMilestones(snapshot:Snapshot,view:NonNullable<ReturnType
       entries.push({key:member.id+'-transfer',kind:'transfer',at:rt.acceptedAt,
         label:name+' 已接手 '+nameOf(member.initialAgentId)+' 的分工',detail:member.instruction});
     }
-    const start=rt.progressTurnStartedAt ?? rt.context?.capturedAt ?? rt.acceptedAt;
+    const start=turnStart(rt) ?? rt.acceptedAt;
     const current=round ? '' : currentSessionProgress(session).stage;
     const seen=new Set([current,'','正在运行任务工具']);
     for(const event of [...(rt.progressUpdates??[])].reverse()){
@@ -142,7 +156,7 @@ function streamEvents(snapshot:Snapshot, source:ReturnType<typeof streamSource>,
   const {session,attempt,claimId,key}=source;
   const events:TaskStreamEvent[]=[];
   const rt=session?.runtime;
-  const began=rt?.progressTurnStartedAt ?? rt?.context?.capturedAt;
+  const began=turnStart(rt);
   const inTurn=(at:string)=>!began || !(Date.parse(at)<Date.parse(began));
   const updates=rt?.progressUpdates?.filter(update=>inTurn(update.at))??[];
   for(const update of updates) {
@@ -156,7 +170,7 @@ function streamEvents(snapshot:Snapshot, source:ReturnType<typeof streamSource>,
     if(text)events.push({id:'checkpoint:'+point.id,at:point.at,label:'进度回报',text});
   }
   if(replies)for(const round of session?.rounds ?? attempt?.rounds ?? []) {
-    if(inTurn(round.at) && round.reply.trim() && !/<quandeck[-_]/i.test(round.reply))
+    if(!rt?.publicReplyIds?.includes(round.id) && inTurn(round.at) && round.reply.trim() && !/<quandeck[-_]/i.test(round.reply))
       events.push({id:'reply:'+round.id,at:round.at,label:'公开回复',text:redactRuntimeText(round.reply)});
   }
   // Older snapshots may store the current step without an event timestamp.
@@ -185,8 +199,8 @@ export function taskExecutionStream(branch:ProjectBranch) {
   // Codex can finish a public update before calling another tool. Keep the latest
   // such update readable until a new message starts, even on reopening the panel.
   const session=source?.session, rt=session?.runtime;
-  const start=rt?.progressTurnStartedAt ?? rt?.context?.capturedAt;
-  const message=start && rt?.finalReplyId ? session?.rounds.find(r=>r.id===rt.finalReplyId && Date.parse(r.at)>=Date.parse(start)) : undefined;
+  const start=turnStart(rt);
+  const message=start && rt?.finalReplyId && !rt.publicReplyIds?.includes(rt.finalReplyId) ? session?.rounds.find(r=>r.id===rt.finalReplyId && Date.parse(r.at)>=Date.parse(start)) : undefined;
   const update=message && !/<quandeck[-_]/i.test(message.reply) ? redactRuntimeText(message.reply) : '';
   return {...state,runId:rt?.runId,progress:streamProgress(source),steps,update};
 }

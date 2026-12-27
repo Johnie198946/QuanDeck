@@ -1,3 +1,10 @@
+import {HomeTaskDialog} from '../../src/components/homepage/HomeTaskDialog';
+import type {FollowUpDraft} from '../../src/components/projects/TaskFollowUpSource';
+import {taskReplyHistory,type TaskReplyEdition} from '../../src/data/projections/taskReplyHistory';
+import type {TaskLinkTarget} from '../../src/data/projections/taskConnections';
+import {clearTaskInputDraft,type TaskInputDraft} from '../../src/data/taskInput';
+import {TaskConnections} from './TaskConnections';
+import {TaskRoundTrail,TaskRouteSummary} from './TaskRoundTrail';
 import { DialogCloseButton, ModalDialog } from '../../src/components/ui/ModalDialog';
 import {SavedTaskMaterialRow,SavedTaskMaterialPicker,type MaterialView} from './worknote/TaskMaterialPicker';
 import {needsMaterialReview} from '../../src/data/taskMaterialDraft';
@@ -65,7 +72,7 @@ import type { Agent, Snapshot } from '../../src/data/types';
 import { projectSpaceTaskActivity, type TaskActivity, type TaskActivityKind } from '../../src/data/projections/projectSpaceTaskActivity';
 import { sendProjectSpaceTaskInput } from '../../src/data/projectTaskInput';
 import {useTaskQuestions} from '../../src/components/chat/useTaskQuestions';
-import { ProjectSpaceTaskComposer } from './ProjectSpaceTaskComposer';
+import { ProjectSpaceTaskComposer,taskDraftKey } from './ProjectSpaceTaskComposer';
 import { analysisAdmission, type AnalysisTaskRun } from '../../src/data/projections/analysisTaskExecution';
 import type { RuntimeCommands } from '../../src/data/runtimeContracts';
 import { buildProjectBranches } from '../../src/data/projections/projectBranches';
@@ -76,6 +83,7 @@ import { ProjectSpaceTaskReport } from './ProjectSpaceTaskReport';
 import { ProjectSpaceCriteria } from './ProjectSpaceCriteria';
 import {insertProjectRouteInNote} from './projectNoteWriteback';
 import './project-space-tasks.css';
+import './task-rounds.css';
 
 interface Props {
   snapshot: Snapshot;
@@ -215,7 +223,9 @@ function ActivityReplyBody({ text: raw }: { text: string }) {
     urlTransform={safeResourceUrl}>{markdown}</ReactMarkdown></div>;
 }
 
-function ActivityList({snapshot,branch,events,prefix,openReport,cover,onMark,stream,part}:{
+function ActivityList({snapshot,branch,events,prefix,openReport,cover,onMark,stream,part,replies,openReply,locate,clearLocate}:{
+  clearLocate:()=>void;
+  replies:TaskReplyEdition[];openReply:(id:string)=>void;locate?:string;
   stream:ReturnType<typeof useTaskStream>;part?:'result'|'history';
   snapshot:Snapshot;branch:ProjectBranch;events:TaskActivity[];prefix:string;openReport:(id:string)=>void;cover?:string;onMark:(id:string)=>void
 }) {
@@ -223,23 +233,44 @@ function ActivityList({snapshot,branch,events,prefix,openReport,cover,onMark,str
   const [busy,setBusy]=useState<string>(),[feedback,setFeedback]=useState('');
   const lock=useRef(false);
   const running=!part && stream.running;
-  const [showPast,setShowPast]=useState(false);
+  const [showPast,setShowPast]=useState(!!locate);
+  const current=!part && replies.at(-1)?.current ? replies.at(-1) : undefined;
+  const previous=part ? undefined : replies.at(current ? -2 : -1);
+  const boundary=previous ? events.findIndex(event=>event.id===previous.activityId) : -1;
+  const compact=!part && (running || !!current) && !showPast;
+  const visible=compact ? events.filter((event,index)=>{
+    if(event.retryable || event.status==='回执待核对')return true;
+    if(index<=boundary || ['progress','receipt'].includes(event.kind))return false;
+    if(event.kind==='reply' && event.relay)return event.id===current?.activityId;
+    return event.id!=='brief' && !(event.kind==='material' && event.actor==='system');
+  }) : events;
+  const canExpand=!part && (running || !!current) && events.length>0;
   const feed=useRef<HTMLDivElement>(null);
   useLayoutEffect(()=>{
     const content=feed.current, panel=content?.parentElement;
-    if (!content || !panel || part) return;
+    if (!content || !panel || part || showPast) return;
+    if(!running && current && !locate) { panel.scrollTop=0; return; }
     let previousEnd = panel.scrollHeight - panel.clientHeight;
-    panel.scrollTop = previousEnd;
+    // Keep the preceding answer fully visible on a short screen. Follow new
+    // output when the user is already at the bottom.
+    const keepSource=running && (!!previous || !!panel.querySelector('.qps-links'));
+    panel.scrollTop = keepSource ? 0 : previousEnd;
     const observer = new ResizeObserver(() => {
       const end = panel.scrollHeight - panel.clientHeight;
       // Compare with the bottom before this resize. New messages already contribute to scrollHeight.
-      if (panel.scrollTop >= Math.min(previousEnd, end) - 40) panel.scrollTop = end;
+      if (panel.scrollTop >= Math.min(previousEnd, end) - 40 && (!keepSource || panel.scrollTop>0)) panel.scrollTop = end;
       previousEnd = end;
     });
     observer.observe(content);
     observer.observe(panel);
     return () => observer.disconnect();
-  },[part]);
+  },[part,showPast,running,current?.id,previous?.id,locate]);
+  useLayoutEffect(()=>{
+    if(!locate || !showPast)return;
+    const entry=document.getElementById(prefix+locate);
+    entry?.focus({preventScroll:true});
+    entry?.scrollIntoView({block:'center'});
+  },[locate,prefix,showPast]);
   async function retry(inputId:string) {
     if(lock.current)return;
     lock.current=true;setBusy(inputId);setFeedback('');
@@ -254,15 +285,21 @@ function ActivityList({snapshot,branch,events,prefix,openReport,cover,onMark,str
   }
   return <div ref={feed} data-team-section={part}>
     {feedback&&<p role="status">{feedback}</p>}
-    {!!events.length && running && <button type="button" className="qps-previous" aria-expanded={showPast} onClick={()=>setShowPast(open=>!open)}>
-      <Icon name={showPast?'chevron-down':'chevron-right'} size={13}/>任务记录 · {events.length}
-    </button>}
-    {events.length ? (!running || showPast) && <ol className="qps-activity" aria-label={part==='history'?'此前的任务记录':'任务操作与结果'}>{events.map(event=>{
+    {canExpand && <div className="qps-round-index">
+      <TaskRouteSummary branch={branch} replies={replies} open={openReply} running={running}/>
+      <button type="button" className="qps-previous" aria-expanded={showPast} onClick={()=>{if(showPast)clearLocate();setShowPast(open=>!open)}}>
+        <Icon name={showPast?'chevron-down':'chevron-right'} size={13}/>{showPast?'收起记录':'全部记录'} · {events.length}
+      </button>
+    </div>}
+    {compact && previous && <TaskRoundTrail branch={branch} previous={previous} open={openReply}/>}
+    {events.length ? !!visible.length && <ol className="qps-activity" aria-label={part==='history'?'此前的任务记录':'任务操作与结果'}>{visible.map(event=>{
       const agent=snapshot.agents.find(item=>item.id===event.agentId);
       const name=event.actor==='user'?'我':event.actor==='agent'?agent?.name || event.tool || event.agentId || 'AI':'系统';
       const files=event.files??[];
       const {label,icon}=activityLabels[event.kind];
       const showDetail=['progress','receipt','failure'].includes(event.kind);
+      const edition=event.relay ? replies.find(r=>r.activityId===event.id) : undefined;
+      const source=event.relay && !edition?.current ? undefined : event.replySource;
       const result=event.delivery?.result?.record;
       const imageFiles:MaterialFile[] = files.map(file=>({file,storage:snapshot.project.id,
         owner: result ? {kind:'result' as const,taskId:branch.taskId,itemId:branch.itemId,id:result.id}
@@ -270,20 +307,21 @@ function ActivityList({snapshot,branch,events,prefix,openReport,cover,onMark,str
       const resultOutput=event.delivery?.artifact?.outputId || result?.outputId;
       const resultPictures=event.delivery?.artifact?.attachments || result?.attachments;
       const resultPicture=resultPictures?.find(file=>/\.(png|jpe?g|webp|gif)$/i.test(file.name));
-      return <li key={event.id} id={prefix+event.id} tabIndex={-1}>
+      return <li key={event.id} id={prefix+event.id} data-kind={event.kind} tabIndex={-1}>
         <span className="qps-event-avatar" aria-hidden="true" data-actor={event.actor}>{event.actor==='agent'&&agent
           ? <AgentLogo agent={agent} tool={event.tool} size={26}/>
-          : event.actor==='user'?'我':<Icon name={event.actor==='agent'?'flask':'clock'} size={14}/>}</span>
+          : event.actor==='user'?<Icon name={icon} size={14}/>:<Icon name={event.actor==='agent'?'flask':'clock'} size={14}/>}</span>
         <div className="qps-event-main"><header><strong>{name}</strong>{part==='result' ?
           <span className="qps-result-label">汇总结果</span> :
-          <span className="qps-event-tag" data-kind={event.kind} title={event.title}><Icon name={icon} size={12}/>{label}</span>}
+          !edition && <span className="qps-event-tag" data-kind={event.kind} title={event.title}><Icon name={icon} size={12}/>{label}</span>}
+          {edition && <button type="button" className="qps-event-round" onClick={()=>openReply(edition.id)}>第 {edition.number} 轮回复<Icon name="chevron-right" size={12}/></button>}
           {event.at&&<time dateTime={event.at}>{formatInboxTime(event.at)||event.at}</time>}</header>
           {showDetail && <p className="qps-event-detail">{event.title}</p>}
           <div className="qps-event-content">
           <div className="qps-event-text">
           {event.body && (event.kind==='reply' || event.kind==='delivery'
-            ? <><HtmlAnnotationScope scope={event.replySource && !branch.task.manualClosure ? resultAnnotationScope(snapshot.project.id,branch.taskId,branch.itemId,event.replySource.roundId) : undefined}
-                source={event.replySource && {sessionId:event.replySource.sessionId,runId:event.replySource.runId}} onAdd={()=>onMark(event.id)}>
+            ? <><HtmlAnnotationScope scope={source && !branch.task.manualClosure ? resultAnnotationScope(snapshot.project.id,branch.taskId,branch.itemId,source.roundId) : undefined}
+                source={source && {sessionId:source.sessionId,runId:source.runId}} onAdd={()=>onMark(event.id)}>
                 {event.relay || standaloneHtml(event.body)!==undefined ? <ResultContent text={event.body} runId={event.runId}/> : <ActivityReplyBody text={event.body}/>}
                 {event.relay && /<[a-z][^>]*>/i.test(event.body) && <details><summary>回复原文</summary><pre>{event.body}</pre></details>}
               </HtmlAnnotationScope>{event.kind==='delivery' && <TaskResultRouteMap text={event.body} links={result?.links}
@@ -431,6 +469,7 @@ function TaskExecutionButton({snapshot,branch,agentChoice,onSetup,onExecuting,cl
       onExecuting(false);
     }
   }
+  if(!action && branch.started && !busy && !picking)return null;
   const text=action?.kind==='retry'?'重试任务':!branch.started&&action?.kind==='start'?'开始任务':undefined;
   return <><button ref={trigger} className="qps-task-execution" data-start={text?true:undefined} type="button" aria-label={label}
     title={available?label:api.mode!=='live'?'请在已连接 Agent 的桌面端操作':'当前状态下不可操作'}
@@ -441,7 +480,8 @@ function TaskExecutionButton({snapshot,branch,agentChoice,onSetup,onExecuting,cl
   </>;
 }
 
-function TaskAcceptanceButton({snapshot,branch,reportTab,reportId,selectedArtifact,onError}:{
+function TaskAcceptanceButton({snapshot,branch,reportTab,reportId,selectedArtifact,onError,replyOnly}:{
+  replyOnly?:boolean;
   snapshot:Snapshot;branch:ProjectBranch;reportTab:boolean;reportId?:string;selectedArtifact?:string;onError:(text:string)=>void;
 }) {
   const {api,refreshProjects,toast}=useWorkdeck();
@@ -453,9 +493,9 @@ function TaskAcceptanceButton({snapshot,branch,reportTab,reportId,selectedArtifa
   const report=useMemo(()=>reportTab ? selectedTaskReport(projectSpaceTaskReports(snapshot,branch.taskId,branch.itemId),reportId) : undefined,
     [reportTab,snapshot,branch.taskId,branch.itemId,reportId]);
   const artifactId=reportTab ? report?.record.artifactId ?? report?.delivery.artifact?.id : selectedArtifact ?? submission?.artifactId;
-  const view=deliveryReview(snapshot,artifactId);
-  const reply = !selectedArtifact && (!reportTab || !report) && !view?.reviewable && (branch.task.parallel || branch.node.query || branch.status==='回复待确认' || branch.status==='已确认回复') ? currentRelayReply(snapshot,branch.taskId,branch.itemId) : undefined;
-  if (isDiscarded(branch.task.manualClosure)) return null;
+  const view=deliveryReview(snapshot,replyOnly?undefined:artifactId);
+  const reply = !selectedArtifact && (!reportTab || !report) && (replyOnly || !view?.reviewable) && (replyOnly || branch.task.parallel || branch.node.query || branch.status==='回复待确认' || branch.status==='已确认回复') ? currentRelayReply(snapshot,branch.taskId,branch.itemId) : undefined;
+  if (isDiscarded(branch.task.manualClosure) || replyOnly && !reply) return null;
   const interrupted=!branch.itemId && !view?.reviewable && interruptedDispatch(snapshot,branch.taskId);
   if (interrupted) return <TaskReplyActions project={snapshot} taskId={branch.taskId} interrupted={interrupted} surface="task" onError={onError}/>;
   if (reply) return <TaskReplyActions project={snapshot} taskId={branch.taskId} itemId={branch.itemId}
@@ -485,23 +525,37 @@ function TaskAcceptanceButton({snapshot,branch,reportTab,reportId,selectedArtifa
   </button>;
 }
 
-export function ProjectSpaceTaskDrawer({ snapshot, branch, run, onClose,cover,notes,openNote,openGuide,decision,initialTab=0,initialReportId,recordActions,management,managementArtifact }: Pick<Props,'snapshot'> & {
+export function ProjectSpaceTaskDrawer({ snapshot, branch, run, onClose,cover,notes,openNote,openGuide,decision,initialTab=0,initialReportId,initialReplyId,openTask,back,recordActions,management,managementArtifact }: Pick<Props,'snapshot'> & {
   notes:Pick<import('../../src/data/knowledgeNotes').KnowledgeNote,'id'|'title'>[];openNote:(id:string)=>void;
   openGuide?:(key:string)=>void;
   decision?:ReturnType<typeof taskReviewFollowUp>;
+  initialReplyId?:string;openTask:(target:TaskLinkTarget,from:{tab:number;replyId?:string;resultId?:string})=>void;back?:()=>void;
   management?:ReactNode; managementArtifact?:string; recordActions?: ReactNode; initialTab?:number; initialReportId?:string; branch: ProjectBranch; run?: AnalysisTaskRun; onClose: () => void; cover?:string;
 }) {
   const dialog = useRef<HTMLDialogElement>(null);
   const title = useId();
   const labels = ['进展记录', '任务成果', '目标与验收', '任务处理'];
   const stream=useTaskStream(branch);
-  const [selectedTab, setActive] = useState(()=>stream.running && !initialReportId && initialTab===1 ? 0 : initialTab);
+  const [selectedTab, setActive] = useState(()=>stream.running && !initialReportId && !initialReplyId && initialTab===1 ? 0 : initialTab);
+  const replies=useMemo(()=>taskReplyHistory(snapshot,branch.taskId,branch.itemId),[snapshot,branch.taskId,branch.itemId]);
+  const reports=useMemo(()=>projectSpaceTaskReports(snapshot,branch.taskId,branch.itemId),[snapshot,branch.taskId,branch.itemId]);
+  const [replyId,selectReply]=useState(initialReplyId);
+  const [locate,setLocate]=useState<string>();
+  const [followUp,setFollowUp]=useState<FollowUpDraft>();
+  function follow(reply?:TaskReplyEdition,draft?:TaskInputDraft,parallel?:boolean) {
+    setFollowUp({taskId:branch.taskId,itemId:branch.itemId,title:branch.title,subprojectId:branch.task.subprojectId,reply,draft,parallel});
+  }
   const failedDispatch=!branch.itemId&&interruptedDispatch(snapshot,branch.taskId);
-  const started=branch.started||stream.running||!!initialReportId||!!failedDispatch;
+  const started=branch.started||stream.running||!!initialReportId||!!failedDispatch||!!replies.length||!!reports.length||!!initialReplyId;
   const pinnedReply=!branch.itemId&&currentRelayReply(snapshot,branch.taskId);
   const hasDiscardAction=!!failedDispatch || (pinnedReply && !pinnedReply.confirmed);
   const tabs=[2,...(started?[0,1]:[]),...(management?[3]:[])];
   const active=tabs.includes(selectedTab)?selectedTab:started?0:2;
+  // Once the reader opens a reply, a late receipt must not replace the
+  // article or silently retarget the confirmation button under their pointer.
+  useLayoutEffect(()=>{
+    if(active===1 && !replyId && !reports.length && replies.length)selectReply(replies.at(-1)!.id);
+  },[active,replies,reports.length,replyId]);
   const [setupMessage,setSetupMessage]=useState('');
   const edits=useBriefGuard();
   const dismiss=()=>edits.leave(onClose);
@@ -520,20 +574,20 @@ export function ProjectSpaceTaskDrawer({ snapshot, branch, run, onClose,cover,no
     });
   }
   const [reportId,setReportId]=useState(initialReportId);
+  const openLinkedTask=(target:TaskLinkTarget)=>openTask(target,{
+    tab:active,replyId:active===1 ? replyId:undefined,resultId:reportId,
+  });
   const sizing=useTaskDrawerWidth();
   const recordModal=!!recordActions;
   const [wideRecord,setWideRecord]=useState(false);
   const expanded=recordModal ? wideRecord : sizing.width>sizing.defaultWidth;
   const prefix=title+'-activity-';
-  const openReport=(id:string)=>{setReportId(id);setActive(1);};
-  const openRecord=(id:string)=>{
-    setActive(0);
-    requestAnimationFrame(()=>{
-      const entry=document.getElementById(prefix+'result:'+id);
-      entry?.focus({preventScroll:true});
-      entry?.scrollIntoView({block:'center'});
-    });
-  };
+  const openReport=(id:string)=>{selectReply(undefined);setReportId(id);setActive(1);};
+  const openReply=(id:string)=>{selectReply(id);setActive(1);requestAnimationFrame(()=>document.getElementById(title+'-panel')?.focus({preventScroll:true}));};
+  const openRecord=(id:string)=>{setLocate(id);setActive(0);};
+  const readingReply=active!==1 ? undefined : (replyId ? replies.find(reply=>reply.id===replyId) : !reports.length ? replies.at(-1) : undefined);
+  const readOnlyReply=active===1 && (!!replyId || !reports.length && replies.length>0) && !readingReply?.current ||
+    active===0 && !!locate && replies.some(r=>r.activityId===locate && !r.current);
   const { task, item, row } = branch;
   const action=!item&&task.brief?.outcomeAction;
   const {available,defaultId,runtime}=useTaskAgents(snapshot);
@@ -557,6 +611,7 @@ export function ProjectSpaceTaskDrawer({ snapshot, branch, run, onClose,cover,no
     taskExecutionAction(snapshot,branch)?.kind==='start' && !parallelTaskIssue(snapshot,task,true);
   const editPlan=mayPlan && plan;
   const showProgress=()=>{
+    setLocate(undefined);
     setActive(0);
     requestAnimationFrame(()=>document.getElementById(title+'-tab-0')?.focus());
   };
@@ -594,10 +649,11 @@ export function ProjectSpaceTaskDrawer({ snapshot, branch, run, onClose,cover,no
     event.replySource.roundId===teamResult.round.id);
   const renderActivity=(rows:TaskActivity[],part?:'result'|'history')=><ActivityList stream={stream}
     key={branch.key} snapshot={snapshot} branch={branch} events={rows} prefix={prefix} onMark={setMarkedEvent}
-    openReport={openReport} cover={cover} part={part}/>;
+    openReport={openReport} cover={cover} part={part} replies={replies} openReply={openReply} locate={locate} clearLocate={()=>setLocate(undefined)}/>;
 
   const [markedEvent,setMarkedEvent]=useState<string>();
-  const replySource = (activity.find(event=>event.id===markedEvent && event.replySource) ?? activity.filter(event=>event.replySource).at(-1))?.replySource;
+  const annotatable=activity.filter(event=>event.replySource && (!event.relay || replies.some(r=>r.current && r.activityId===event.id)));
+  const replySource = (annotatable.find(event=>event.id===markedEvent) ?? annotatable.at(-1))?.replySource;
   const composerScope = replySource && !branch.task.manualClosure ? resultAnnotationScope(snapshot.project.id,task.id,item?.id,replySource.roundId) : undefined;
 
 
@@ -622,7 +678,7 @@ export function ProjectSpaceTaskDrawer({ snapshot, branch, run, onClose,cover,no
   const showAttention=!showingReturn && !canTransfer && !pendingTeam && needsAttention && !pendingReview && !hasRequest && (active!==3 || rejectedEvidence);
   const duplicateIssue=showAttention && issue && plainDeliveryIssue(issue)===plainDeliveryIssue(setupMessage);
   const readyToSubmit=active===0 && pinnedReply && pinnedReply.confirmed && confirmedDeliveryReply(snapshot,branch.taskId);
-  const submit=(active===2||active===1||readyToSubmit)&&!pendingTeam&&!task.manualClosure&&!task.completion&&!stream.running&&
+  const submit=(active===2||active===1 && !readOnlyReply||readyToSubmit)&&!pendingTeam&&!task.manualClosure&&!task.completion&&!stream.running&&
     <TaskOutputButton taskId={branch.taskId} itemId={branch.itemId} projectId={snapshot.project.id} disabled={edits.blocked}
       reviewId={active===2&&decision&&decision.kind!=='accepted'&&decision.editable?decision.review.id:undefined}/>;
   return createPortal(<><ModalDialog dialogRef={dialog} className="qps-task-drawer" data-parallel={editPlan?'edit':pendingTeam?'active':team?'merged':undefined} data-executing={stream.running || undefined} data-home-record-modal={recordModal || undefined} data-wide={recordModal && wideRecord || undefined} style={recordModal ? undefined : {width:sizing.width}} aria-labelledby={title}
@@ -640,6 +696,8 @@ export function ProjectSpaceTaskDrawer({ snapshot, branch, run, onClose,cover,no
     <header className="qps-task-drawer-head" role="region" aria-label="任务详情">
       <div className="qps-task-location qd-detail-titlebar">
         <DialogCloseButton autoFocus label="关闭任务面板" onClick={dismiss}/>
+        {back&&<button type="button" className="qps-go-back" aria-label="返回上一项任务" onClick={()=>edits.leave(back)}>
+          <Icon name="chevron-left" size={14}/>返回</button>}
         <span>{pathLabel(taskScope(snapshot,task))}{branch.parentTitle && ' / '+branch.parentTitle}</span>
         {!team&&<DeleteWorkButton projectId={snapshot.project.id} taskId={task.id} workItemId={item?.id} title={branch.title}/>}
         {team && <div className="qd-team-meta">
@@ -651,7 +709,7 @@ export function ProjectSpaceTaskDrawer({ snapshot, branch, run, onClose,cover,no
       </div>
       <div className="qps-task-title-line">
         <h2 id={title}>{branch.title}</h2>
-        {started&&!pendingTeam&&(!teamResult||moreTaskControls)&&!(decision&&active===2)&&<TaskAcceptanceButton snapshot={snapshot} branch={branch} reportTab={active===1} reportId={reportId} selectedArtifact={active===3?managementArtifact:undefined} onError={setSetupMessage}/>}
+        {started&&!pendingTeam&&!readOnlyReply&&(!teamResult||moreTaskControls)&&!(decision&&active===2)&&<TaskAcceptanceButton snapshot={snapshot} branch={branch} replyOnly={!!readingReply} reportTab={active===1 && !readingReply} reportId={reportId} selectedArtifact={active===3?managementArtifact:undefined} onError={setSetupMessage}/>}
         {personal&&<TaskDispositionButton snapshot={snapshot} taskId={task.id} action="complete" disabled={executing||edits.blocked}/>}
         {!personal&&(!pendingTeam||collecting) && !teamResult && !isDiscarded(task.manualClosure) && <TaskExecutionButton key={branch.key} editing={edits.blocked} snapshot={snapshot} branch={branch} agentChoice={selectedAgent} onExecuting={setExecuting} clearAgentChoice={()=>setAgentChoice('')} onSetup={setup}/>}
       </div>
@@ -711,18 +769,19 @@ export function ProjectSpaceTaskDrawer({ snapshot, branch, run, onClose,cover,no
     <div className="qps-task-tabs" role="tablist" aria-label="任务详情" hidden={tabs.length===1}>
       {tabs.map((index,pos) => <button type="button" key={index} id={title+'-tab-'+index} role="tab"
         aria-selected={active===index} tabIndex={active===index?0:-1} aria-controls={title+'-panel'}
-        onClick={() => {if(index!==active)edits.leave(()=>setActive(index))}} onKeyDown={event => {
+        onClick={() => {if(index!==active)edits.leave(()=>{setLocate(undefined);setActive(index);})}} onKeyDown={event => {
           const next = {ArrowLeft:(pos+tabs.length-1)%tabs.length, ArrowRight:(pos+1)%tabs.length, Home:0, End:tabs.length-1};
           if (!(event.key in next) || event.altKey || event.ctrlKey || event.metaKey) return;
           event.preventDefault();
           const nextIndex = tabs[next[event.key as keyof typeof next]];
           if(nextIndex!==active)edits.leave(()=>{
-            setActive(nextIndex);
+            setLocate(undefined);setActive(nextIndex);
             document.getElementById(title+'-tab-'+nextIndex)?.focus();
           });
-        }}>{labels[index]}</button>)}
+        }}>{labels[index]}{index===1 && replies.length+reports.length>0 && <span aria-hidden="true" className="qps-total">{replies.length+reports.length}</span>}</button>)}
     </div>
     <div key={active} className="qps-task-drawer-body" data-team-progress={!!pendingTeam && active===0 || undefined} id={title+'-panel'} role="tabpanel" tabIndex={0} aria-label={tabs.length===1?labels[active]:undefined} aria-labelledby={tabs.length>1?title+'-tab-'+active:undefined}>
+      <TaskConnections branch={branch} open={target=>edits.leave(()=>openLinkedTask(target))}/>
       {action&&(active===0||active===2)&&<details className="qoa-source">
         <summary>来自《{action.report}》 · {action.section}</summary>
         <blockquote>{action.quote}</blockquote>
@@ -739,7 +798,9 @@ export function ProjectSpaceTaskDrawer({ snapshot, branch, run, onClose,cover,no
         history={finalEvent && events.length>1 ? renderActivity(events.filter(event=>event!==finalEvent),'history') : undefined}
         related={(pendingTeam || finalEvent) && recordActions} renderReply={text=><ActivityReplyBody text={text}/>}/>}
       {active===0 && !pendingTeam && !finalEvent && renderActivity(events)}
-      {active===1 && <ProjectSpaceTaskReport branch={branch} reportId={reportId} select={setReportId} expanded={expanded} toggle={recordModal ? ()=>setWideRecord(wide=>!wide) : sizing.max>sizing.defaultWidth ? ()=>sizing.setWidth(expanded?sizing.defaultWidth:sizing.max) : undefined} openRecord={openRecord}/>}
+      {active===1 && <ProjectSpaceTaskReport branch={branch} reportId={reportId} select={setReportId}
+        reports={reports} replies={replies} replyId={replyId} selectReply={selectReply}
+        running={stream.running || !!pendingTeam} showProgress={showProgress} follow={reply=>follow(reply)} expanded={expanded} toggle={recordModal ? ()=>setWideRecord(wide=>!wide) : sizing.max>sizing.defaultWidth ? ()=>sizing.setWidth(expanded?sizing.defaultWidth:sizing.max) : undefined} openRecord={openRecord}/>}
       {active===2 && <article className="qps-report qps-criteria-report" aria-label="任务验收标准">
         <div className="qps-report-body">
           {personal&&<PersonalProgress key={JSON.stringify([snapshot.project.id,task.id])} snapshot={snapshot} task={task}/>}
@@ -750,10 +811,21 @@ export function ProjectSpaceTaskDrawer({ snapshot, branch, run, onClose,cover,no
         </div>
       </article>}
     </div>
-    {active===0 && !pendingTeam && <HtmlAnnotationScope scope={composerScope} source={replySource && {sessionId:replySource.sessionId,runId:replySource.runId}}><ProjectSpaceTaskComposer key={branch.key} branch={branch} ask={ask} selectedAgent={mayPlan ? selectedAgent : undefined} pendingAgentChange={!!selectedAgent && !mayPlan || executing} onSetup={message=>{
+    {active===0 && !pendingTeam && <HtmlAnnotationScope scope={composerScope} source={replySource && {sessionId:replySource.sessionId,runId:replySource.runId}}><ProjectSpaceTaskComposer key={branch.key} branch={branch} ask={ask}
+      follow={(draft,parallel)=>follow(replies.at(-1),draft,parallel)} planAgents={runtime.runParallelTask ? available : undefined}
+      hasReply={!!replies.length} running={stream.running} selectedAgent={mayPlan ? selectedAgent : undefined} pendingAgentChange={!!selectedAgent && !mayPlan || executing} onSetup={message=>{
       const part=briefSetupPart(message);
       if (part) setup(message,part);
     }}/></HtmlAnnotationScope>}
     </>}
-  </ModalDialog>{edits.confirmation}</>,document.body);
+  </ModalDialog>{edits.confirmation}
+  {followUp && <HomeTaskDialog projects={[snapshot]} initialProject={snapshot.project.id} projectLocked followUp={followUp}
+    initialTitle={followUp.draft?.text??''} onClose={()=>setFollowUp(undefined)}
+    onCreated={id=>{
+      if (followUp.draft) {
+        try {clearTaskInputDraft(localStorage,taskDraftKey(branch),followUp.draft);} catch { /* Preserve newer drafts. */ }
+      }
+      openLinkedTask({taskId:id});
+    }}/>}
+  </>,document.body);
 }

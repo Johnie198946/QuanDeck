@@ -145,6 +145,8 @@ export interface Task {
   /** A new note transfer requested preparation before execution. */
   noteIntakeRequested?: boolean;
   brief?: import('./taskBriefFields').TaskBriefFields;
+  /** A reference to the task this one was created from, never a completion gate. */
+  followUp?: import('./projections/taskReplyHistory').TaskFollowUp;
   schedulePlanId?: string;
   firstExecutionAt?: string;
   scheduleDispatch?: {agentId:string; sourceDirectory?:string};
