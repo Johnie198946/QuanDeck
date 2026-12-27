@@ -2,7 +2,7 @@ import {useCallback, useEffect, useState, useSyncExternalStore} from 'react';
 import {createPortal} from 'react-dom';
 import {desktopHost, type AgentInteraction} from '../../integration/desktop';
 import {TOOL_LABELS, type ToolId} from '../../integration/contracts';
-import {AgentLogo} from '../ui/AgentLogo';
+import {AgentGate} from './AgentGate';
 import {DialogCloseButton, ModalDialog} from '../ui/ModalDialog';
 import {RuntimeRequests} from './RuntimeRequests';
 
@@ -75,7 +75,7 @@ function PermissionDialog({tool,permission,reply}:Extract<Pending,{permission:un
   return <ModalDialog className="qd-agent-question qd-agent-approval" aria-label={source+' 请求授权'}
     initialFocus="[data-qd-dismiss]" onDismiss={dismiss}>
     <header>
-      <h2><AgentLogo agent={{id,name:source,color:'#64748b'}} size={20}/>{source} 请求授权</h2>
+      <h2><AgentGate tool={id} source={source}/>{source} 请求授权</h2>
       <DialogCloseButton label="关闭授权请求" onClick={dismiss}/>
     </header>
     <div className="qd-agent-approval-body">
@@ -85,8 +85,8 @@ function PermissionDialog({tool,permission,reply}:Extract<Pending,{permission:un
         <details key={index}><summary>{detailLabel||(label.includes('网站')?'查看网站规则':'查看命令规则')}</summary><pre tabIndex={0}>{rule}</pre></details>)}
     </div>
     <footer>
-      {choices.map(({label,description},index)=>
-        <button type="button" key={index} className="qd-btn ghost"
+      {choices.map(({label,description,scope},index)=>
+        <button type="button" key={index} className="qd-btn ghost" data-scope={scope} aria-description={description}
           title={description} onClick={()=>reply(index)}>{label}</button>)}
       {!choices.some(c=>c.scope==='deny'||c.scope==='cancel') &&
         <button type="button" className="qd-btn ghost" onClick={dismiss}>取消</button>}

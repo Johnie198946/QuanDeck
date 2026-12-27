@@ -14,7 +14,9 @@
  & :is(.qdw-changes,.qdw-comments) [role=alert]{color:#b14819}
  & .qdw-changes .draftBody{display:grid;gap:20px}
  & .qdw-changes label{font-weight:580;display:block;margin-bottom:7px}
- & .qdw-changes textarea{background:#ecf5ef;color:#27543b;padding:9px 12px}
+ & .qdw-changes textarea{background:var(--qr-paper);color:var(--qr-copy);border-color:var(--qr-hairline);padding:9px 12px}
+ & .qdw-changes textarea:focus{border-color:var(--qr-sienna)}
+ & .qdw-changes .draftBody>section{min-width:0}
  & .qdw-changes .draftBody small{display:block;margin-top:7px}
  & .editionTitle{font-size:22px;line-height:1.4;font-weight:680;margin-bottom:14px}
  & .draftBody section.moreFlow{margin-top:12px}

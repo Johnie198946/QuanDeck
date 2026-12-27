@@ -4,7 +4,7 @@ import { redactRuntimeText } from '../../data/runtimePresentation';
 import { useId, useState } from 'react';
 import type { RuntimeRequest, RuntimePermissionOption } from '../../integration/desktop';
 import { MarkdownMessage } from './RichMessage';
-import { AgentLogo } from '../ui/AgentLogo';
+import { AgentGate } from './AgentGate';
 import './runtime-approvals.css';
 
 type RequestControls = {
@@ -64,7 +64,7 @@ function RuntimeRequestForm({ request, runId, tool, busy, onControl, compact, in
   }
   return <section className="qd-runtime-request" aria-label={request.kind === 'permission' ? '操作授权' : 'Agent 提问'}>
     <h2 className={inPermissionSettings ? 'qd-setting-agent' : undefined}>
-      {inPermissionSettings && sourceTool && <AgentLogo agent={{ id:sourceTool, name:source, color:'#64748b' }} size={18} />}
+      {inPermissionSettings && <AgentGate tool={sourceTool} source={source} />}
       {request.kind === 'permission' ? `${source} 请求工具授权` : questions.length>1?`${source} 有 ${questions.length} 个问题`:`${source} 有一个问题`}
     </h2>
     {!compact && <p className="qd-approval-origin">{request.kind === 'permission' ? '选择这次操作的授权方式。' : '回复后，任务会继续。'}</p>}<MarkdownMessage text={request.prompt} runId={runId} />

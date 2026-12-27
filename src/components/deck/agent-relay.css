@@ -1,0 +1,41 @@
+.qd-product-dispatch-choices {min-width:0;margin:0 0 10px;padding:0;border:none;container-type:inline-size}
+.qd-product-dispatch-choices legend {font-weight:600;font-size:13px;margin-bottom:5px}
+.qd-agent-relay {display:flex;min-width:0;--relay-color:var(--qr-sienna)}
+.qd-relay-links {display:flex;align-items:center;flex:none;width:clamp(72px,25%,120px)}
+.qd-relay-links > span {
+  flex:none;display:grid;place-items:center;width:36px;height:36px;border-radius:50%;
+  color:var(--qr-copper);background:var(--qr-apricot);
+}
+.qd-relay-links > svg {flex:1;min-width:0;align-self:stretch;height:auto;width:0;overflow:visible;stroke:var(--qr-line);stroke-width:1.5}
+.qd-relay-links g[data-active=true] {stroke:color-mix(in srgb,var(--relay-color) 66%,var(--qr-surface))}
+.qd-relay-pulse {opacity:0;stroke:var(--relay-color);stroke-width:3;stroke-dasharray:17 110}
+.qd-relay-people {flex:1;min-width:0;display:grid;grid-auto-rows:1fr;grid-template-columns:minmax(0,1fr)}
+.qd-agent-relay label {
+  display:flex;align-items:center;gap:10px;min-width:0;margin-block:3px;padding:6px 12px;
+  background:var(--qr-surface);border-radius:12px;border:1px solid var(--qr-line);cursor:pointer;
+  font-size:13px;line-height:1.45;color:var(--qr-copy);
+}
+.qd-agent-relay label:hover:has(input:enabled:not(:checked)) {background:var(--qr-paper)}
+.qd-agent-relay label:has(input:checked) {background:var(--qr-cream);border-color:color-mix(in srgb,var(--qr-sienna) 50%,var(--qr-line))}
+.qd-agent-relay label:has(input:disabled) {color:var(--qr-muted);cursor:default}
+.qd-agent-relay label:has(input:focus-visible) {border-color:var(--qr-sienna)}
+.qd-agent-relay input {flex:none;accent-color:var(--relay-color);width:16px;height:16px;margin:0}
+.qd-relay-name {flex:1;min-width:0;overflow-wrap:anywhere}
+.qd-relay-name small {font-size:12px;color:var(--qr-muted)}
+@container (max-width:265px) {
+  .qd-relay-links {display:none}
+  .qd-agent-relay label {padding-inline:8px}
+}
+@media (prefers-reduced-motion:no-preference) {
+  html:not([data-motion=reduced]) .qd-agent-relay {
+    & .qd-relay-pulse {animation:qd-relay-signal 430ms cubic-bezier(.28,.08,.25,1) both}
+    & label {transition:background-color 150ms,border-color 150ms}
+    & label.is-selected > :first-child {animation:qd-relay-arrive 280ms var(--qr-in) 230ms}
+  }
+}
+@keyframes qd-relay-signal {
+  0% {opacity:0;stroke-dashoffset:17}
+  22%,80% {opacity:1}
+  100% {opacity:0;stroke-dashoffset:-101}
+}
+@keyframes qd-relay-arrive {45% {transform:scale(1.1)}}

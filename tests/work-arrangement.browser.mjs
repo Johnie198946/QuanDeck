@@ -135,7 +135,11 @@ const install=async()=>{
         if(work.action==='briefing')await new Promise(resolve=>{window.finishDraft=resolve});
         if(review)await new Promise(resolve=>{window.finishEdit=resolve});
         window.report({text:'开场建议'});
-        const result={title:shape.title,answer:review?'已给出一项局部修订。':'建议先说明当前进展。',links:[],updates:[],used:[],
+        const links=review?[]:[
+          {title:'测试进度',url:'https://project.example.org/status',detail:'本周开始试运行。',checkedAt:new Date().toISOString()},
+          {title:'设计日程',url:'https://design.example.org/calendar',detail:'日期尚待确认。'},
+        ];
+        const result={title:shape.title,answer:review?'已给出一项局部修订。':'建议先说明当前进展。',links,updates:[],used:[],
           blocks:review?[]:[{id:crypto.randomUUID(),type:'h',text:'开放准备'},{id:crypto.randomUUID(),type:'p',text:'版本正在测试，发布日期待定。'}],
           ...review&&{changes:[{index:1,text:'联调已经开始',explanation:'说明可验证的阶段。'}]}};
         return {noteId,revision,requestId,mode,at:new Date().toISOString(),shape,work:result,raw:'test',
@@ -266,6 +270,15 @@ try{
   assert.equal(await button('查看建议').count(),0,'the suggestion is already in view');
   await button('材料进度 · 核对建议').click();
   await button('定位建议').click();
+  await button(/2 个来源/).click();
+  const sources=dialog('资料出处');
+  const sourcePage=sources.locator('.qd-source-page');
+  await sourcePage.getByText('本周开始试运行。',{exact:true}).waitFor();
+  await button('下一条来源',sources).click();
+  await sourcePage.getByText('日期尚待确认。',{exact:true}).waitFor();
+  await sourcePage.getByText('Agent 提供',{exact:true}).waitFor();
+  await shot('sources');
+  await page.keyboard.press('Escape');
   await shot('copy');
   await button('采用整篇初稿').click();
   await button('确认文案并预览').waitFor();
@@ -305,6 +318,9 @@ try{
   assert.equal(returned.body,waitingForEdit.body);
   await button('查看新回复').click();
   await button('应用 1 处修改').waitFor();
+  const difference=page.getByRole('group',{name:'修改对比'});
+  assert.equal(await difference.locator('del').allTextContents().then(parts=>parts.join('')),'版本正在测试');
+  assert.equal(await difference.locator('ins').allTextContents().then(parts=>parts.join('')),'联调已经开始');
   await button('任务与日程').click();
   await button(/查看工作分工/).click();
   await panel.locator('.qd-tracking-task').filter({hasText:'林青'}).getByText(/演示设备的数量/).waitFor();

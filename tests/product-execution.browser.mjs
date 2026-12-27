@@ -14,7 +14,11 @@ await page.route('**/*',route => new URL(route.request().url()).origin === origi
 try {
   await page.goto(origin);
   const nav = name => page.getByRole('navigation',{name:'主导航'}).getByRole('button',{name,exact:true});
-  await nav('帮你盯').click();
+  const openMonitor = async () => {
+    await page.getByRole('button',{name:'展开导航',exact:true}).click();
+    await page.getByRole('dialog',{name:'工作台导航'}).getByRole('button',{name:'帮你盯',exact:true}).click();
+  };
+  await openMonitor();
   await page.getByText('现在没有需要你处理的事。').waitFor();
   const target = await page.evaluate(async () => {
     if (window.quandeckDesktop) throw Error('Browser tests must not write through the desktop bridge.');
@@ -40,6 +44,7 @@ try {
   const dock=page.locator('[data-product-dock]');
   await dock.getByRole('button',{name:'我 自己处理'}).click();
   await dialog.waitFor();
+  assert.equal(await dialog.getByRole('radio',{name:/我 自己处理/}).isChecked(),true);
   assert.deepEqual(await current(),{owner:'agent',sessions:0},'drag alone never starts an execution');
   await dialog.getByText(/查看随任务发送的资料/).click();
   await dialog.getByText('预览图请注明测试场景',{exact:true}).waitFor();
@@ -52,7 +57,7 @@ try {
   await dialog.getByRole('button',{name:'确认由我处理'}).click();
   await dialog.waitFor({state:'hidden'});
   assert.deepEqual(await current(),{owner:'me',sessions:0},'only explicit confirmation changes assignment');
-  await nav('帮你盯').click();
+  await openMonitor();
   const card=page.locator('.qd-product-monitor-card').filter({hasText:'制作页面预览'});
   await card.getByText(/领导交办/).first().waitFor();
   await page.screenshot({path:path.join(output,'monitor.png'),animations:'disabled'});

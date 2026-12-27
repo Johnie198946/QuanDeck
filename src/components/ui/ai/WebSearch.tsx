@@ -61,7 +61,7 @@ const hash = (text: string) => {
 };
 
 const tints = ['clay','pine','slate','ochre'] as const;
-function SourceMark({source,size=18}:{source:WebSource;size?:number}) {
+export function SourceMark({source,size=18}:{source:WebSource;size?:number}) {
   return <span aria-hidden className="qd-web-mark" data-tint={tints[hash(source.host)%tints.length]}
     style={{width:size,height:size}}>{source.host[0]?.toUpperCase()}</span>;
 }
@@ -232,14 +232,15 @@ function SourceCard({source,index,reduced}:{source:WebSource;index:number;reduce
 
 const empty:SourceRow[]=[];
 type Props = {startedAt?:string;rows?:readonly SourceRow[]; searching?:boolean; label?:string; defaultOpen?:boolean;
-  marks?:SearchMark[];activity?:ReactNode;children?:ReactNode};
-export function WebSearch({startedAt,rows=empty,searching=false,label,defaultOpen=false,marks,activity,children}:Props) {
+  marks?:SearchMark[];activity?:ReactNode;renderSources?:(sources:WebSource[])=>ReactNode};
+export function WebSearch({startedAt,rows=empty,searching=false,label,defaultOpen=false,marks,activity,renderSources}:Props) {
   const sources = useMemo(()=>webSources(rows),[rows]);
   const reduced = useReducedEffects();
   const [manual, toggle] = useState<boolean>();
   const open = manual ?? defaultOpen;
   const [expanded, expand] = useState(false);
   const list = useId();
+  const trigger = useRef<HTMLButtonElement>(null);
   const count = sources.length;
   if (!searching && !count) return null;
   // The ring is decorative. It never reports an estimated percentage.
@@ -254,7 +255,7 @@ export function WebSearch({startedAt,rows=empty,searching=false,label,defaultOpe
     ...CARD, delay: Math.min(5, Math.max(0,index - (expanded ? COLUMNS - 1 : 0))) * STAGGER,
   };
   return <div data-slot="web-search" data-status={searching?'searching':'done'} className="qd-web">
-    <button type="button" data-slot="web-search-trigger" className="qd-web-summary" aria-controls={open?list:undefined} aria-expanded={open}
+    <button type="button" ref={trigger} data-slot="web-search-trigger" className="qd-web-summary" aria-controls={open?list:undefined} aria-expanded={open}
       onClick={()=>{toggle(!open);if(open)expand(false)}}>
       <GlobeTile searching={searching} progress={ring} reduced={reduced}/>
       <span className="qd-web-label" role="status" aria-atomic="true">
@@ -271,11 +272,18 @@ export function WebSearch({startedAt,rows=empty,searching=false,label,defaultOpe
       </motion.span>
     </button>
     <AnimatePresence initial={false}>
-      {open && <motion.div key="cards" className="qd-web-reveal" id={list}
+      {open && <motion.div key="cards" className="qd-web-reveal" id={list} onKeyDown={event=>{
+        if (event.key==='Escape' && renderSources) {
+          event.preventDefault();
+          event.stopPropagation();
+          toggle(false);
+          trigger.current?.focus({preventScroll:true});
+        }
+      }}
         initial={{height:0,opacity:0}} animate={{height:'auto',opacity:1}} exit={{height:0,opacity:0}}
         transition={reduced?INSTANT:OPEN}>
         {activity}
-        {(!!count||!!skeletons)&&<ul className="qd-web-list" aria-label="网页来源">
+        {renderSources ? renderSources(sources) : (!!count||!!skeletons)&&<ul className="qd-web-list" aria-label="网页来源">
           <AnimatePresence>
             {shown.map((source,index)=><motion.li key={source.id} variants={cardVariants}
               initial="enter" animate="center" exit="exit" transition={stagger(index)}>
@@ -297,7 +305,6 @@ export function WebSearch({startedAt,rows=empty,searching=false,label,defaultOpe
             <span/><span/><span/>
           </motion.li>)}
         </ul>}
-        {children}
       </motion.div>}
     </AnimatePresence>
   </div>;

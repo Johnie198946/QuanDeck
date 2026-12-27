@@ -11,7 +11,8 @@ import {saveProjectDocument} from '../../integration/projectDocuments';
 import {dailyNextSteps, reviewHtml} from './reviewExport';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { KnowledgeNote } from '../../data/knowledgeNotes';
-import type { ActivityUsage, MonthlyActivityReport } from '../../data/activityReview';
+import type { ActivityModule, ActivityUsage, MonthlyActivityReport } from '../../data/activityReview';
+import {ActivityRibbon} from './ActivityRibbon';
 import type { Snapshot } from '../../data/types';
 import { nextDate } from '../../data/timeline';
 import { weeklyFactLabels, weeklyWorkFacts, weeklyWorkReport, type WeeklyCard, type WeeklyFact } from '../../data/weeklyWorkReport';
@@ -474,6 +475,7 @@ function ReportBody({ storageId, chatDraft, period, title, range, start, end, th
       </div>}
       <h4>产品功能使用</h4>
       {totals.length ? <><p className="qr-report-muted">本期有 {usage.length} 天记录了界面使用。下表按前台活跃与点击统计。</p>
+        <ActivityRibbon usage={usage} modules={Object.keys(moduleNames) as ActivityModule[]}/>
         <ul className="qr-report-usage">{totals.map(value => <li key={value.module}><strong>{value.label}</strong><div>
           <span>{Math.floor(value.seconds / 60)} 分 {value.seconds % 60} 秒 · {value.clicks} 次点击</span>
           <small>{Object.entries(value.controls).sort((a,b) => b[1] - a[1]).slice(0,5).map(([key, count]) => {

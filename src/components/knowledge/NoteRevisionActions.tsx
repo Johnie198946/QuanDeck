@@ -1,6 +1,7 @@
 import { useEffect, useState, type RefObject } from 'react';
 import type { NoteSelection } from '../../data/knowledgeNotes';
 import { writerBody } from './NoteWriter';
+import {RewriteReview} from '../ui/ai/RewriteDiff';
 
 export interface NoteRevisionTarget {
   selection: NoteSelection;
@@ -74,9 +75,12 @@ export function NoteRevisionActions({ target, markdown, content, selectionFirst 
     onClick={() => void apply(markdown)}>全文替换原选段</button>;
   const selectedButton = <button type="button" disabled={!selected || pending} title="在建议中划选要采纳的文字"
     onMouseDown={event => event.preventDefault()} onClick={() => void apply(selected)}>用所选内容替换</button>;
-  return <div className="qnr-revision-actions">
-    {selectionFirst ? selectedButton : fullButton}
-    {selectionFirst ? fullButton : selectedButton}
-    {error && <span role="alert">{error}</span>}
-  </div>;
+  return <>
+    <RewriteReview original={target.selection.quote} suggestion={markdown} busy={pending} onApply={value=>void apply(value)}/>
+    <div className="qnr-revision-actions">
+      {selectionFirst ? selectedButton : fullButton}
+      {selectionFirst ? fullButton : selectedButton}
+      {error && <span role="alert">{error}</span>}
+    </div>
+  </>;
 }

@@ -127,10 +127,6 @@ button.qd-product-agent-tag[aria-pressed=true] { outline: 1px solid var(--qd-bra
 .qd-product-dock small,.qd-product-dispatch-task small,.qd-product-dispatch-choices small{display:block;font-size:12px;color:var(--qd-muted)}
 .qd-product-dispatch-task{padding:12px;border-radius:10px;border:1px solid var(--qd-line);display:flex;align-items:center;gap:10px;margin-bottom:14px;overflow-wrap:anywhere}
 .qd-product-dispatch-task>svg{color:var(--qd-brand);flex:none}
-.qd-product-dispatch-choices{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:10px;min-width:0}
-.qd-product-dispatch-choices legend{font-weight:700;margin-bottom:6px}
-.qd-product-dispatch-choices label{display:flex;gap:6px;align-items:center;padding:8px;border:1px solid var(--qd-line);border-radius:8px;background:var(--qd-bg);font-size:13px}
-.qd-product-dispatch-choices label.is-selected{border-color:var(--qd-brand);background:color-mix(in srgb,var(--qd-brand) 8%,var(--qd-bg))}
 .qd-product-dispatch-material{margin-top:12px;padding:10px 12px;border:1px solid var(--qd-line);border-radius:8px}
 .qd-product-dispatch-material dd{white-space:pre-wrap;overflow-wrap:anywhere;color:var(--qd-muted);font-size:13px}
 .qd-product-dispatch-material dl{display:grid;gap:8px;margin-top:8px}

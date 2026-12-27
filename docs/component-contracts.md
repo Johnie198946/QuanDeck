@@ -291,6 +291,16 @@ ModalDialog 接收 `aria-label` 或 `aria-labelledby`，可通过 `aria-describe
 - 打开项目时使用 [视图过渡](https://developer.chrome.com/docs/web-platform/view-transitions/) 保留文件夹的连续性，时长 280 毫秒。仅在文件夹快照实际切换页面时跳过重复淡入。快速返回或切换到其他页面时，立即结束旧快照，保留新页面的过渡。固定项目时依据[布局变化](https://motion.dev/docs/react-layout-animations)前后的实际位置移动原行，时长 265 毫秒。任务侧栏进入用 220 毫秒，完成数驱动 [SVG 圆环](https://developer.mozilla.org/en-US/docs/Web/SVG/Reference/Attribute/stroke-dashoffset)。`tests/project-desk.browser.mjs` 覆盖键盘、视口、重开与三种动效设置。
 - 「设置 → 个人资料 → 减弱动态效果」和系统偏好任意一项启用时，直接展示操作结果。React 组件用 `useReducedEffects`，滚动、地图和拖拽回调用 `effectsReduced()`。禁止用动画完成事件触发保存、派发或删除。相关场景由 `tests/client-motion.browser.mjs` 验证。参见 [W3C 交互动效说明](https://www.w3.org/WAI/WCAG22/Understanding/animation-from-interactions)。
 
+### 授权、派发、核稿、来源与活跃时长
+
+以下交互参考 [React Bits](https://reactbits.dev/get-started/index)，沿用工作台白底、细边框、铜色强调和减弱动态效果设置。动效只反馈当前操作，所有确认仍由原有业务入口处理。
+
+- `AgentGate` 在权限请求和设置中的待处理项显示来源助手。查看请求详情或聚焦选项时打开文件夹。选项顺序、授权范围和响应值由来源助手提供。
+- `AgentRelay` 在分派任务时连接纸飞机和选中的执行者。单人选择保留单选键盘操作，多方案模式使用复选框。只有一名执行者或空间不足时隐藏连线。
+- `RewriteDiff` 在工作笔记中标出原文和建议。普通笔记可以逐处保留、采用或撤销选择，最后确认后才替换原选段。过长或差异过多的文本合并核对，保留空格、标点和换行。
+- `SourceStack` 按网页合并预览，同页的每条摘录、读取日期和原始链接都能查看。左右键在翻页控件中切换网页。站点图标取自主机名，不向外部请求图标或摘要。
+- `ActivityRibbon` 使用月报「产品功能使用」的逐日记录。至少有两天数据才展示。悬停、拖动或方向键可查时长与点击次数。缺失日期留空，有点击但时长为零时显示「0 秒」。
+
 ### 导航与反馈
 
 - 桌面左侧导航使用 `ReviewRail`。宽度为 56 像素，依次显示首页、帮你记、帮你管、工作汇报和新建的图标。悬停或键盘聚焦时显示名称。帮你管和展开导航里的「我的项目」都进入项目管理。给图标按钮设置 `data-dock` 和可读的 `aria-label`，让路由控制 `aria-current`。指针移动时按静止坐标计算一组目标变换，用位移为放大的图标留出空间，标签反向缩放。浏览器负责有限时长的过渡，指针停稳后停止写入样式。窗口失焦或隐藏时立即复位。窄屏底栏、触摸操作和减少动态效果保留静态入口。

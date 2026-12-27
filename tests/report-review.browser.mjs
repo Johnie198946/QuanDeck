@@ -70,6 +70,17 @@ try {
       await create(id, name+'安排', '确认了负责人。', '2027-01-02T04:00:00Z', name === '场馆调研' ? '场馆连接超时' : undefined);
     }
     window.reviewInputs = [];
+    window.quandeckDesktop.readActivityReview=async()=>({
+      days:{}, reports:{}, retryReason:'', usage:{
+        '2026-12-31':{home:{seconds:999,clicks:1,controls:{}}},
+        '2027-01-01':{notes:{seconds:180,clicks:1,controls:{}},home:{seconds:15,clicks:2,controls:{}}},
+        '2027-01-02':{notes:{seconds:0,clicks:4,controls:{}}},
+        '2027-01-04':{projects:{seconds:918,clicks:11,controls:{}}},
+        '2027-01-05':{notes:{seconds:521,clicks:19,controls:{}}},
+        '2027-01-06':{home:{seconds:1002,clicks:30,controls:{}}},
+        '2027-01-07':{ideas:{seconds:10,clicks:12,controls:{}}},
+      }
+    });
     window.quandeckDesktop.generateReportBrief = async input => {
       window.reviewInputs.push(input);
       if (window.breakReport) return {items:[{refs:[9999]}]};
@@ -218,9 +229,36 @@ try {
   await report.locator('.q-review-line').first().waitFor();
   await checkWidth();
   await screenshot('month');
+  const usageToggle=report.getByText('全部记录与使用统计',{exact:true});
+  await usageToggle.click();
+  const activity=report.getByRole('slider',{name:'每日前台活跃时长'});
+  await activity.waitFor();
+  assert.match(await activity.getAttribute('aria-valuetext'),/1 月 6 日，16 分 42 秒，30 次点击/);
+  await activity.press('Home');
+  assert.match(await activity.getAttribute('aria-valuetext'),/1 月 1 日，3 分 15 秒，3 次点击/);
+  await activity.press('ArrowRight');
+  assert.match(await activity.getAttribute('aria-valuetext'),/1 月 2 日，0 秒，4 次点击/);
+  await activity.press('ArrowRight');
+  assert.match(await activity.getAttribute('aria-valuetext'),/1 月 3 日，当天没有记录/);
+  assert.equal(await report.locator('.qr-ribbon-cursor i').count(),0);
+  await activity.press('End');
+  await activity.hover({position:{x:9,y:32}});
+  assert.equal(await activity.inputValue(),'0');
+  const track=await activity.boundingBox();
+  await page.mouse.down();
+  await page.mouse.move(track.x+track.width-9,track.y+32,{steps:18});
+  await page.mouse.up();
+  assert.equal(await activity.inputValue(),'5');
+  await page.emulateMedia({reducedMotion:'reduce'});
+  assert.equal(await report.locator('.qr-ribbon-cursor').evaluate(el=>getComputedStyle(el).transitionDuration),'0s');
+  await page.emulateMedia({reducedMotion:'no-preference'});
+  await activity.press('End');
+  await report.locator('.qr-activity-ribbon').screenshot({path:join(output||'output','activity-ribbon.png'),animations:'disabled'});
+  await usageToggle.click();
   await report.locator('.q-review-filter').click();
   assert.equal(await report.locator('.q-review-entry').count(),1);
   const monthExport = await exportHtml();
+  assert.doesNotMatch(monthExport,/qr-activity-ribbon|每日前台活跃时长/);
   assert.match(monthExport,/讲解手册/);
   assert.match(monthExport,/核对入住日期和房型/);
   assert(!monthExport.includes('**已选择苍松旅馆**'));

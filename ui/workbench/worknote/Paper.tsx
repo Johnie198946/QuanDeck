@@ -1,5 +1,7 @@
 import React,{useEffect,useRef,useState} from 'react';
 import {I,Btn,hostOf,Editable,Cover,useCloseOutside,type DialogType} from './common';
+import {SourceStack} from '../../../src/components/ui/ai/SourceStack';
+import {webSources} from '../../../src/components/ui/ai/webSources';
 import {type Note,type Offer,type Quote,type Block,block,type WorkLink,type WorkReference} from './model';
 import {acceptNotePaste} from '../../../src/components/knowledge/notePaste';
 import type {ClipboardPaste} from '../../../src/data/notePaste';
@@ -41,7 +43,11 @@ export function focusBlock(id:string,start=true){
  node.scrollIntoView({block:'nearest',behavior:'instant'})
 }
 export function SourceList({ids}:{ids:WorkLink[]}){
- return <div className="sourceList">{ids.map(({url,title,detail,checkedAt},i)=><a key={url+i} target="_blank" rel="noreferrer" href={url}><i>{i+1}</i><span><b>{title}</b><small>{hostOf(url)}{checkedAt&&' · 已读取原页'}{detail&&' · '+detail}</small></span><I n="external" size={15}/></a>)}</div>
+ const pages=webSources(ids.map(({url,title})=>[url,title,url]));
+ if(!pages.length)return <p>暂无可打开的网页来源。</p>;
+ return <div className="qd-web"><SourceStack pages={pages} citations={ids.map(link=>({
+   ...link,excerpt:link.detail,label:link.checkedAt?'已读取原页':'Agent 提供'
+ }))}/></div>
 }
 // A reading aid for a blank page. It must never become part of the editable
 // text, an Agent request, a quote, a saved revision or an exported document.

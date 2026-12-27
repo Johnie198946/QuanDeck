@@ -28,6 +28,7 @@ import { ConfirmDialog } from '../ui/ConfirmDialog';
 import { Icon, type IconName } from '../ui/Icon';
 import { ActivityReply } from './ActivityReply';
 import { TaskAgentComparison } from './TaskAgentComparison';
+import { AgentRelay } from './AgentRelay';
 import './product-execution.css';
 
 export interface ProductTaskTarget { taskId: string; itemId?: string | null; agentId?: string; projectId?: string }
@@ -167,7 +168,9 @@ export function ProductDispatchDock({ onManage }: { onManage: () => void }) {
     {target && <ConfirmDialog className="qd-product-dispatch-dialog" title="分派任务" text={available ? selected.length>1 ? '每位 Agent 独立出一份文字方案，由你比较和选用。' : '选择执行者，核对随任务发送的资料。' : '这项任务目前不能分派。'} confirmLabel={pending ? '正在发送…' : selected.length>1 ? '分别生成方案' : selected[0] === self ? '确认由我处理' : '确认分派'} onClose={close} onConfirm={() => void submit()} busy={pending}
       confirmDisabled={!available || running || !selected.length || selected.some(id => id !== self && !canSend(id))} error={error || (running ? '已有执行在进行。请先处理当前执行。' : undefined)}>
       {task && <div className="qd-product-dispatch-task"><Icon name="check-square" size={20}/><div><strong>{item?.title ?? task.title}</strong><small>{snap.project.name}{item ? ` · ${task.title}` : ''}</small></div></div>}
-      <fieldset className="qd-product-dispatch-choices" disabled={pending}><legend>执行者</legend>{choices.map(choice => <label className={selected.includes(choice.id) ? 'is-selected' : ''} key={choice.id}><input type={comparisonMode ? "checkbox" : "radio"} name="product-executor" checked={selected.includes(choice.id)} disabled={!choice.available||(selected.length>=4&&!selected.includes(choice.id)&&compareChoices.some(c=>c.id===choice.id))} onChange={() => toggle(choice.id)}/>{choice.logo}<span><strong>{choice.title}</strong><small>{choice.detail}</small></span></label>)}</fieldset>
+      <AgentRelay selected={selected} multiple={comparisonMode} busy={pending} onToggle={toggle}
+        choices={choices.map(choice=>({...choice,disabled:!choice.available ||
+          (selected.length>=4 && !selected.includes(choice.id) && compareChoices.some(c=>c.id===choice.id))}))}/>
       <button type="button" className="qd-link" disabled={pending} onClick={() => { close(); onManage(); }}>管理 Agent</button>
       {comparisonMode && selected.length < 2 && <button type="button" className="qd-btn ghost qd-compare-open"
         disabled={pending || running || compareChoices.length < 2} title={compareChoices.length < 2 ? '先连接两位支持只读分析的 Agent' : undefined}

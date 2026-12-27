@@ -25,6 +25,7 @@ import {SavedAnswerStatus} from './NoteAnswerStatus';
 import {AnswerDelete} from './AnswerDelete';
 import {AnswerBookmark} from './AnswerBookmark';
 import {NoteRevisionActions} from './NoteRevisionActions';
+import {AnswerSources} from './AnswerSources';
 import './note-work-result.css';
 
 
@@ -124,6 +125,7 @@ function WorkBody({row,editHost}:{row?:NoteWorkRow;editHost?:HTMLElement|null}){
       data-clip-project={clip?.projectId} data-clip-task={clip?.taskId}>
       <CaptureReceiptSections.Provider value={!!clip}>{document}</CaptureReceiptSections.Provider>
     </div>
+    {!!answer?.sources?.length&&<AnswerSources sources={answer.sources}/>}
     {turn.edited&&<details className="qnr-origin"><summary>查看 Agent 原文</summary><pre>{original}</pre></details>}
     <div className="qn-work-utilities">
       <div className="qn-work-actions-line" role="group" aria-label="结果操作">

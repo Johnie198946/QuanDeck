@@ -139,6 +139,11 @@ input[type=checkbox]{width:16px;height:16px;accent-color:var(--ink)}
 .dots i:first-child{margin:0}
 .dots [data-site="1"]{background:#dfecfe;color:#32599e}
 .dots [data-site="2"]{background:#f6dede;color:#a13434}
+@media (prefers-reduced-motion:no-preference) {
+ html:not([data-motion=reduced]) & :is(.refs,.smallSource) .dots i{transition:transform .18s var(--qr-in)}
+ html:not([data-motion=reduced]) & :is(.refs,.smallSource):is(:hover,:focus-visible) .dots i:first-child{transform:translateX(-4px) rotate(-8deg)}
+ html:not([data-motion=reduced]) & :is(.refs,.smallSource):is(:hover,:focus-visible) .dots i:nth-child(2){transform:translateY(-2px)}
+}
 .follow{margin:9px 0 0 -4px;font-weight:500;color:#64615d;min-height:28px}
 .artifact{display:flex;white-space:normal;text-align:left;align-items:center;width:100%;gap:12px;border:1px solid var(--line);box-shadow:0 2px 9px #23180406;border-radius:14px;padding:12px;margin-top:13px;background:white}
 .artifact.active{border-color:#e9dcd1}
@@ -266,7 +271,7 @@ input[type=checkbox]{width:16px;height:16px;accent-color:var(--ink)}
 .plainSelect:hover,.plainSelect:focus-within{background:#f4e7dc}
 .plainSelect select{opacity:0;position:absolute;inset:0;width:100%;height:100%}
 .draftBody{padding:13px 17px 11px;overflow-wrap:anywhere}
-.draftBody del{display:block;color:#976354;background:#fff6f3;line-height:1.7;padding:9px 12px;border-radius:8px;margin-bottom:6px;text-decoration-color:#ad8370}
+.draftBody>del{display:block;color:#976354;background:#fff6f3;line-height:1.7;padding:9px 12px;border-radius:8px;margin-bottom:6px;text-decoration-color:#ad8370}
 .draft>footer{padding:8px 15px 11px;gap:7px}
 .draft>footer small{font-size:12px}
 .draft>footer button{font-size:13px;min-height:33px}
@@ -351,12 +356,6 @@ tr:hover td:not(:focus-within){background:#fcfbf9}
 .sources h1{font-size:27px}
 .sources h3{font-size:17px;margin:26px 0 13px}
 .sources>p{color:var(--muted)}
-.sourceList{display:grid;gap:6px}
-.sourceList>a{display:flex;align-items:flex-start;gap:12px;text-decoration:none;padding:15px;border:1px solid var(--line);border-radius:12px;background:#fff;transition:background .15s}
-.sourceList>a:hover{background:#faf9f7}
-.sourceList b{display:block;font-size:14.5px;font-weight:610}
-.sourceList p{font-size:13.5px;line-height:1.7;color:#5f5d59;margin:4px 0 8px}
-.sourceList small{color:#806448}
 .extraLink{margin-top:14px;font-size:13px;color:#696355}
 
 /* Transient surfaces have independent scrolling and an in-flow footer. */
