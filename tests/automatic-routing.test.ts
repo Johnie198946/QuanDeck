@@ -1,11 +1,11 @@
 import assert from 'node:assert/strict';
-import {setup,quota,until} from './parallel-fixture';
+import {setup,quota,until,decision} from './parallel-fixture';
 import {createRuntimeDataSource} from '../src/data/runtimeDataSource';
-import {splitObjective,assignmentTexts,taskObjective} from '../src/data/taskRouting';
+import {taskObjective} from '../src/data/taskRouting';
 import {taskInputDeliveryState} from '../src/data/projections/projectSpaceTaskActivity';
 import {currentRelayReply} from '../src/data/relayReply';
 import {quotaExhausted} from '../src/data/relayHandoff';
-import type {RuntimeAssistInput,RuntimeAssistReceipt} from '../src/data/runtimeContracts';
+import type {TaskDecisionInput} from '../src/data/runtimeContracts';
 
 const goal='分析年度预算；评估供应链风险；核对客户需求，最后汇总为一份建议';
 const wait=()=>new Promise(resolve=>setTimeout(resolve,330));
@@ -15,25 +15,19 @@ async function withThird() {
   assert((await c.api.bindRuntimeConnection('claude',{tool:'claude',connectionId:'test-claude',projectPath:'/test'})).ok);
   return c;
 }
-function localPlanning(){
-  for(const simple of ['翻译这段：同时研究苹果和三星','先核查参数，再编写文档','不要并发，评估成本和风险',
-    '依次检查数据、生成报告','修改同一个文件，分别更新文案和表格','给客户发送邮件，同时核实价格','帮我解释接口错误',
-    '请将两段文字合成一句话','调研两个场地，然后根据结果确定预算','只用 Codex 调研两个场地'])
-    assert.equal(splitObjective(simple).parts.length,0,simple);
-  for(const complex of [goal,'请调研苹果与三星，最后输出一张对比表','对比三个候选方案','分析成本和风险',
-    '按要求分析\n1. 核实交通费用\n2. 评估场地风险\n3. 绘制路线图','research venues and assess costs',
-    '请并行处理会议落地方案','帮我做一份上海三日游攻略，包含路线、住宿、预算'])
-    assert(splitObjective(complex).parts.length>=2,complex);
-  const split=splitObjective(goal);
-  assert.equal(split.parts.length,3);
-  assert(!split.parts.some(x=>/汇总/u.test(x)));
-  const packed=assignmentTexts(split.parts,2);
-  assert.equal(packed.length,2);
-  for(const part of split.parts)assert(packed.some(one=>one.includes(part)));
-}
+const strategy={
+  coordinator:'A1',backups:['A2'],criteria:['总预算不超过四千元','有依据的统一建议'],
+  assignments:[
+    {agent:'A1',instruction:'合并测算年度开支和客户需求',quote:'分析年度预算'},
+    {agent:'A2',instruction:'核实供应链风险',quote:'评估供应链风险'},
+  ],
+};
+const arrange=async(input:TaskDecisionInput)=>decision(input,input.outputSchema.properties &&
+  'corrections' in Object(input.outputSchema.properties) ? {corrections:[]} : strategy);
 
 async function parallel(){
   const {api,driver,read,taskId,projectId,view,send,start}=await setup(goal);
+  driver.decideTask=arrange;
   const launch=()=>api.dispatchProjectTask(projectId,taskId,'codex',undefined,false,'用户选定资料 P2');
   const [r,again,manual]=await Promise.all([launch(),launch(),send(start)]);
   assert.equal(manual.ok,false);assert.deepEqual(r,again);assert(r.ok && r.groupId,r.message);
@@ -65,6 +59,10 @@ async function routing(){
   for(const scenario of ['single','user','offline','one','named','busy','recent','recovered','pin-changed']){
     const {api,driver,base,projectId,taskId,read}=await setup(scenario==='named'?'只用 Antigravity 调研北京和上海':
       ['busy','recent','recovered'].includes(scenario)?'润色会议邀请':goal);
+    if(scenario==='busy')driver.decideTask=async input=>{
+      assert.match(input.prompt,/"active":1/);
+      return decision(input,{...strategy,assignments:[],coordinator:'A2'});
+    };
     if(scenario==='one')driver.dispatchProfiles=()=>[{id:'codex',connectionId:'configured',tool:'codex'}];
     if(scenario==='offline'){
       const prior=base.resolveProjectAgentConnection.bind(base);
@@ -106,6 +104,7 @@ async function routing(){
 
 async function handoff(kind:'quota'|'rejected'|'unsafe-stop'|'replay'|'other-error'|'unknown'|'permission'|'changed'|'closed'|'alternate-offline') {
   const {api,driver,base,taskId,projectId,read}=await withThird();
+  driver.decideTask=async input=>decision(input,{...strategy,backups:['A2','A3'],assignments:[]});
   if(kind==='rejected')driver.rejectQuota.add('codex');
   if(kind==='unknown')driver.block.add('codex');
   const receipt=await api.dispatchProjectTask(projectId,taskId,'codex',undefined,false,'只读资料 Q');
@@ -162,36 +161,45 @@ async function handoff(kind:'quota'|'rejected'|'unsafe-stop'|'replay'|'other-err
   client.dispose();
 }
 
-function proposal(input:RuntimeAssistInput):RuntimeAssistReceipt{
-  const time=new Date().toISOString();
-  return {...input,startedAt:time,acceptedAt:time,finishedAt:time,sourceSessionId:'source',actualTokens:42,
-    budgetEnforcement:'soft',budgetExceeded:false,contextPolicy:'new-isolated-session',toolPolicy:'read-only-isolated',
-    output:{parallel:true,parts:[{role:'risk',quote:'可行性'},{role:'cost',quote:'企业活动'}]}};
-}
 async function semantic(){
-  for(const scenario of ['valid','mismatch','invalid','quota','failure','changed']){
-    const {api,driver,base,projectId,taskId,read}=await setup('请为下一年度的企业活动策划一份完整的可行性报告');
-    const seen:RuntimeAssistInput[]=[];
-    driver.assist=async input=>{
+  for(const scenario of ['valid','mismatch','invalid','malformed','quota','failure','changed','memory','connections','duplicate','unavailable','one-worker','no-adapter','pinned','forbidden']){
+    const {api,driver,base,projectId,taskId,read}=await setup(scenario==='forbidden'?'不要并行，'+goal:goal);
+    const seen:TaskDecisionInput[]=[];
+    if(scenario!=='no-adapter')driver.decideTask=async input=>{
       seen.push(input);
-      const r=proposal(input);
+      const r=decision(input,strategy);
       if(scenario==='mismatch')r.projectId='unrelated';
-      if(scenario==='invalid')r.output={parallel:true,parts:[{role:'risk',quote:'伪造'},{role:'build',quote:'可行性'}]};
+      if(scenario==='invalid')r.output={...strategy,assignments:[strategy.assignments[0],{...strategy.assignments[1],quote:'伪造'}]};
+      if(scenario==='malformed')r.output={...strategy,allowTool:'write'};
+      if(scenario==='duplicate')r.output={...strategy,assignments:[strategy.assignments[1],strategy.assignments[1]]};
+      if(scenario==='connections')r.output={...strategy,backups:['new-account']};
+      if(scenario==='one-worker')r.output={...strategy,assignments:[strategy.assignments[0]]};
       if(scenario==='quota')throw Error('usage limit exceeded');
       if(scenario==='failure')throw Error('timeout');
       if(scenario==='changed')base.mutateRuntimeProject(projectId,d=>{d.tasks[taskId].title='新目标';});
+      if(scenario==='memory')base.mutateRuntimeProject(projectId,d=>{d.project.description='新要求';d.project.goalRevision=9;});
       return r;
     };
+    if(scenario==='unavailable'){
+      const previous=base.resolveProjectAgentConnection.bind(base);
+      base.resolveProjectAgentConnection=(p,id)=>id==='antigravity'?Promise.resolve({ok:false,message:'不可用'}):previous(p,id);
+    }
     base.mutateRuntimeProject(projectId,d=>{
-      d.project.description='项目机密';d.tasks[taskId].brief={background:'报价机密',deliverable:'',plan:'',criteria:[]};
+      d.project.description='当前项目目标';d.project.goalSource='human';d.project.goalRevision=3;
+      d.tasks[taskId].brief={background:'报价说明',deliverable:'',plan:'',criteria:[]};
     });
-    const r=await api.dispatchProjectTask(projectId,taskId,'codex');
-    assert.equal(seen.length,1);
-    assert.doesNotMatch(seen[0].prompt,/项目机密|报价机密/);
-    assert.equal(driver.records.length,scenario==='changed'?0:scenario==='valid'?2:1,scenario);
+    const r=await api.dispatchProjectTask(projectId,taskId,'codex',undefined,false,undefined,scenario==='pinned'?'single':'auto');
+    assert.equal(seen.length,['no-adapter','pinned','forbidden'].includes(scenario)?0:1,scenario);
+    if(seen.length){
+      assert.match(seen[0].prompt,/当前项目目标/);
+      assert.match(seen[0].prompt,/预算不超过四千元/);
+      assert.doesNotMatch(seen[0].prompt,/另一个项目的私有目标|test-antigravity|test-codex/);
+    }
+    assert.equal(driver.records.length,['changed','memory'].includes(scenario)?0:scenario==='valid'?2:1,scenario+' '+r.message);
     assert.equal(!!r.groupId,scenario==='valid',scenario);
     assert.equal((await read()).tasks[taskId].routing?.planner?.actualTokens,scenario==='valid'?42:undefined);
     if(scenario==='quota')assert.equal(driver.records[0].agentId,'antigravity');
+    if(scenario==='unavailable' || scenario==='no-adapter')assert(driver.records[0].prompt.includes(goal));
     api.dispose();
   }
 }
@@ -209,7 +217,7 @@ async function contents(){
   api.dispose();
 }
 void (async()=>{
-  localPlanning();await contents();await parallel();await routing();await semantic();await boundMerge();
+  await contents();await parallel();await routing();await semantic();await boundMerge();
   for(const kind of ['quota','rejected','replay','alternate-offline','unsafe-stop','changed','other-error','unknown','permission','closed'] as const)
     await handoff(kind);
   console.log('PASS automatic routing, pinned dispatch, one delivery, isolated planning and bounded quota recovery.');
@@ -218,6 +226,7 @@ void (async()=>{
 async function boundMerge(){
   for(const all of [true,false]){
     const {api,driver,view,read,base,projectId,taskId}=await setup(goal);
+    driver.decideTask=arrange;
     const r=await api.dispatchProjectTask(projectId,taskId,'codex');
     assert(r.ok && r.groupId);
     base.mutateRuntimeProject(projectId,d=>{

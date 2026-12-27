@@ -103,7 +103,10 @@ export function parallelMilestones(snapshot:Snapshot,view:NonNullable<ReturnType
   for(const {session,member,round,name} of rows) {
     const rt=session?.runtime;
     if(!session || !rt || session.dispatchPhase!=='acknowledged')continue;
-    if(member.initialAgentId && member.initialAgentId!==member.agentId && rt.acceptedAt){
+    if(member.revision && group.review && rt.acceptedAt)entries.push({
+      key:member.id+'-revision',kind:'step',at:rt.acceptedAt,label:name+' 已收到补做要求',detail:member.revision.instruction,
+    });
+    if(member.initialAgentId && member.initialAgentId!==member.agentId && rt.acceptedAt && !member.revision){
       entries.push({key:member.id+'-transfer',kind:'transfer',at:rt.acceptedAt,
         label:name+' 已接手 '+nameOf(member.initialAgentId)+' 的分工',detail:member.instruction});
     }

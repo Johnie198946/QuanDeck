@@ -1,7 +1,8 @@
-import {parallelScope,parallelTaskIssue,MAX_PARTICIPANTS,type ParallelCommand} from './parallelTask';
-import {assignmentTexts,namedAgent,noAutoHandoff,selectedNoteGoal,splitObjective,taskObjective,type DispatchMode,type TaskRouting} from './taskRouting';
-import {rankAgents,recordRoute,sameDirectory,taskAgents,type Candidate} from './taskAgentPool';
-import {classifyObjective} from './semanticRouting';
+import {parallelScope,parallelTaskIssue,type ParallelCommand} from './parallelTask';
+import {forbidsSplit,namedAgent,noAutoHandoff,taskObjective,type DispatchMode,type TaskRouting} from './taskRouting';
+import {alternateIds,recordRoute,sameDirectory,taskAgents,type Candidate} from './taskAgentPool';
+import {askLead} from './semanticRouting';
+import {dispatchProjectMemory,hashText} from './collaboration';
 import {taskConnection,taskSourceDirectory} from './taskSourceDirectory';
 import {quotaMessage} from './relayHandoff';
 import {noteWorkGuard} from './noteWorkSharing';
@@ -57,21 +58,17 @@ export async function dispatchRouted(input:Input):Promise<Result>{
   const locked=mode==='single' || !!task.plannedAgentId || !!scheduled || !!task.workIntake ||
     !!task.inputs?.some(row=>row.continuation) || !!task.breakdownKey || !!task.personalChecklist;
   const goal=taskObjective(task);
-  let split=splitObjective(goal);
-  const canSplit=!locked && !parallelTaskIssue(initial,task,true) && !noteWorkGuard(initial,taskId);
+  const strict=locked || noAutoHandoff(goal);
   const named=mode==='auto' && !task.plannedAgentId ? namedAgent(goal) : undefined;
   const chosen=roster.find(a=>named ? a.tool===named : a.id===agentId);
   if(named && !chosen)throw Error('指定的 Agent 尚未连接，任务未转给其他 Agent。');
-  const strict=locked || noAutoHandoff(goal);
   if(!roster.length || strict && !chosen) {
     if(driver.dispatchProfiles && !chosen)throw Error('没有与任务匹配的可执行连接，请检查 Agent 设置。');
     return input.single(initial,agentId);
   }
-  const alternate=chosen?.unavailable && chosen.tool==='codex' && roster.find(a=>a.tool==='antigravity' && !a.unavailable);
-  const preferred=alternate ? alternate.id : chosen?.id??initial.defaultAgent;
-  const order=rankAgents(roster,preferred,goal);
-  const willing=strict ? [chosen!] : order.filter(a=>!a.unavailable);
-  if(!willing.length)willing.push(order[0]);
+  const primary=chosen ?? roster.find(a=>a.id===initial.defaultAgent) ?? (roster.length===1 ? roster[0] : undefined);
+  if(!primary)throw Error('原选定的 Agent 已失效，请检查连接。');
+  const standby=strict ? [] : alternateIds(roster,primary.tool);
   const directory=taskSourceDirectory(initial,taskId);
   const ready=new Map<string,RuntimeConnectionBinding>();
   const excluded=new Set<string>();
@@ -80,7 +77,7 @@ export async function dispatchRouted(input:Input):Promise<Result>{
     if(ready.has(member.id))return true;
     if(excluded.has(member.id))return false;
     const state=await review();
-    if(!taskAgents(state,state.tasks[taskId],driver).some(c=>c.profile===member.profile))throw Error(changed);
+    if(!taskAgents(state,state.tasks[taskId],driver).some(c=>c.id===member.id && c.profile===member.profile))throw Error(changed);
     try {
       const r=directory ? await base.setTaskSourceDirectory(projectId,taskId,member.id,directory.path,undefined,true)
         :await base.resolveProjectAgentConnection(projectId,member.id);
@@ -89,60 +86,78 @@ export async function dispatchRouted(input:Input):Promise<Result>{
       excluded.add(member.id);issue=e instanceof Error?e.message:'Agent 连接不可用。';return false;
     }
     const current=await review(),binding=taskConnection(current,taskId,member.id);
-    if(!taskAgents(current,current.tasks[taskId],driver).some(c=>c.profile===member.profile))throw Error(changed);
+    if(!taskAgents(current,current.tasks[taskId],driver).some(c=>c.id===member.id && c.profile===member.profile))throw Error(changed);
     if(!binding?.connectionId || binding.tool!==member.tool || binding.capabilities?.dispatch===false ||
       [...ready.values()].some(other=>other.connectionId===binding.connectionId || !sameDirectory(other.projectPath,binding.projectPath))){
       excluded.add(member.id);return false;
     }
     ready.set(member.id,binding);return true;
   };
-  const available=()=>willing.filter(c=>!excluded.has(c.id));
-  const firstReady=async(list:Candidate[])=>{
-    for(const a of list)if(await preflight(a))return a;
+  const fallback=async()=>{
+    for(const id of standby){
+      const member=roster.find(a=>a.id===id && !a.unavailable);
+      if(member && await preflight(member))return member;
+    }
   };
-  let planner:TaskRouting['planner'];
-  let leader:Candidate|undefined;
-  if(canSplit && available().length>1 && split.consult && driver.assist && !task.noteIntakeRequested && !selectedNoteGoal(task)){
-    // A planning pass is useful only on an ambiguous, substantial request.
-    // Ask an eligible prospective executor, without sending its project attachments.
-    const analyst=available().find(a=>['codex','claude','dsh'].includes(a.tool));
-    if(analyst && await preflight(analyst)){
-      try{
-        const proposal=await classifyObjective(driver,projectId,ready.get(analyst.id)!,goal,available().length);
-        if(proposal){split=proposal.split; planner=proposal.planner;leader=analyst;}
-      }catch(e){
-        if(quotaMessage(e instanceof Error?e.message:String(e))){
-          excluded.add(analyst.id);ready.delete(analyst.id);
-        }
+  let leader=(!strict && primary.unavailable && await fallback()) ||
+    (await preflight(primary) ? primary : await fallback());
+  if(!leader)throw Error(issue||'当前没有可用的任务连接。');
+
+  const available=roster.filter(a=>!excluded.has(a.id) && (!a.unavailable || a.id===leader!.id));
+  const canPlan=!strict && !forbidsSplit(goal) && goal.trim() && !task.noteIntakeRequested &&
+    !parallelTaskIssue(initial,task,true) && !noteWorkGuard(initial,taskId) && available.length>1 && driver.decideTask;
+  let proposal:Awaited<ReturnType<typeof askLead>>;
+  if(canPlan){
+    const state=await review();
+    try{
+      proposal=await askLead(driver,state,state.tasks[taskId],ready.get(leader.id)!,goal,available,leader);
+    }catch(error){
+      // A decision never executes the task. Only an explicit quota receipt can
+      // direct the untouched request to its preconfigured secondary connection.
+      if(quotaMessage(error instanceof Error ? error.message : String(error))){
+        excluded.add(leader.id);
+        leader=await fallback();
+        if(!leader)throw Error('主 Agent 额度不足，尚无可用的备用连接。已保留任务。');
       }
     }
   }
-  const selected:Candidate[]=[];
-  const width=canSplit ? Math.min(MAX_PARTICIPANTS,split.parts.length,available().length) : 0;
-  for(const part of assignmentTexts(split.parts,width)){
-    const choices=rankAgents(available().filter(c=>!selected.includes(c)),preferred,part);
-    const next=leader && !selected.length ? leader : await firstReady(choices);
-    if(!next)break;
-    selected.push(next);
-  }
-  await review();
-  const usable=roster.filter(a=>!excluded.has(a.id));
-  const make=(reason:string):TaskRouting=>({
-    ...recordRoute(strict?'single':'auto',task,usable,reason),...(planner&&{planner}),...(reference&&{reference}),
-  });
-  if(selected.length>1){
-    const parts=assignmentTexts(split.parts,selected.length);
-    if(parts.length===selected.length){
-      const coordinatorId=leader?.id??(selected.some(a=>a.id===preferred)?preferred:selected[0].id);
-      const plan={coordinatorId,assignments:selected.map(({id},i)=>({agentId:id,instruction:parts[i]}))};
-      return input.parallel({kind:'start',plan,reference,expectedScope:scope},make(split.reason));
+  const selected=proposal?.assignments.length ? proposal.assignments.map(a=>a.agentId) : [proposal?.coordinatorId??leader.id];
+  for(const id of selected) {
+    const candidate=available.find(c=>c.id===id);
+    if(!candidate || !await preflight(candidate)){
+      // Never redistribute a partial plan or drop a responsibility.
+      proposal=undefined;
+      break;
     }
   }
-  const single=leader || selected[0] || await firstReady(available());
-  if(!single)throw Error(issue||'当前没有可用的任务连接。');
+  // Pin the project binding of every authorized standby before execution.
+  // A configured profile alone must not acquire a new project at takeover time.
+  const backups=proposal?.backups ?? (strict ? [] : alternateIds(available,leader.tool));
+  for(const id of backups){
+    const member=available.find(c=>c.id===id && !c.unavailable);
+    if(member && !excluded.has(id))await preflight(member);
+  }
   const now=await review();
-  if(!taskAgents(now,now.tasks[taskId],driver).some(c=>c.profile===single.profile))throw Error(changed);
-  const reason=strict?'按指定安排执行':available().length<2?'当前由一位可用的 Agent 执行':
-    split.parts.length?'这项任务适合在一个会话里完成':split.reason;
-  return input.single(now,single.id,make(reason));
+  const current=taskAgents(now,now.tasks[taskId],driver);
+  const usable=current.filter(a=>{
+    const prepared=ready.get(a.id);
+    const bound=taskConnection(now,taskId,a.id);
+    return !!prepared && !excluded.has(a.id) && prepared.connectionId===bound?.connectionId &&
+      prepared.projectPath===bound.projectPath && prepared.profileRevision===bound.profileRevision &&
+      roster.some(c=>c.id===a.id && c.profile===a.profile);
+  });
+  if(!usable.some(a=>a.id===leader!.id) || proposal && (selected.some(id=>!usable.some(a=>a.id===id)) ||
+      hashText(dispatchProjectMemory(now,undefined,taskId))!==proposal.memoryHash))throw Error(changed);
+  const make=(reason:string):TaskRouting=>({
+    ...recordRoute(strict?'single':'auto',task,usable,reason),...(reference&&{reference}),
+    backups:backups.filter(id=>usable.some(a=>a.id===id)),
+    ...(proposal && {planner:proposal.planner,criteria:proposal.criteria,memoryHash:proposal.memoryHash}),
+  });
+  if(proposal?.assignments.length) {
+    const {coordinatorId,assignments}=proposal;
+    return input.parallel({kind:'start',plan:{coordinatorId,assignments},reference,expectedScope:scope},
+      make('主 Agent 已确定分工和交付标准'));
+  }
+  const reason=strict?'按指定安排执行':proposal?'主 Agent 选择单人执行':'交由一位 Agent 处理完整要求';
+  return input.single(now,proposal?.coordinatorId??leader.id,make(reason));
 }

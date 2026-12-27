@@ -57,7 +57,10 @@ async function run(channel){
         {id:'meeting',title:noteTitle,body:action+'\n\n'+secret,createdAt:at,updatedAt:at,revision:1,attachments:[],expansions:[],history:[]},
       ]}));
     },{noteTitle,action,secret});
-    await installNoteBridge(page,{projectName,relayTasks:true,parallel:true,agentCount:3});
+    const decisionPlan={coordinator:'A1',criteria:['核实 45 人的实际容量'],backups:['A2','A3'],
+      assignments:['调研会场的交通条件','评估活动预算','核对场地容量'].map((instruction,i)=>({agent:'A'+(i+1),instruction,quote:instruction}))};
+    const corrections=channel==='repair'?[{source:2,instruction:'核实含税总额，预算不超过四千元'}]:undefined;
+    await installNoteBridge(page,{projectName,relayTasks:true,parallel:true,agentCount:3,decisionPlan,corrections});
     await page.goto(base);
     const nav=page.getByRole('navigation',{name:'主导航'});
     const drawer=page.locator('dialog.qps-task-drawer');
@@ -102,6 +105,7 @@ async function run(channel){
       await create.getByLabel('任务名称').fill(goal);
       if(channel==='edit'){
         await create.getByLabel('执行方式').selectOption('@adjust');
+        await create.locator('.qf-agent[data-state=available]').first().click();
         await create.locator('.qf-agent').first().click();
         await create.getByLabel('分工 1 的要求').fill('只查公共交通');
         await take(create,'auto-edit-first');
@@ -132,9 +136,10 @@ async function run(channel){
         await button(drawer,'选择执行 Agent').click();
         await take(drawer,'auto-menu');
         await button(drawer,'调整分工').click();
-        assert.equal(await drawer.locator('.qf-agent[data-state=selected]').count(),3);
+        assert.equal(await drawer.locator('.qf-agent[data-state=selected]').count(),2);
         await drawer.locator('.qf-agent[data-agent=codex]').click();
-        assert.match(await drawer.getByLabel('分工 1 的要求').inputValue(),/交通/);
+        assert.doesNotMatch(await drawer.getByLabel('分工 1 的要求').inputValue(),/交通/);
+        assert.equal(await page.evaluate(()=>window.agentDecisionRequests.length),0);
         await take(drawer,'auto-override');
         await checkFlow(drawer,true);
         await button(drawer,'取消分工').click();
@@ -148,6 +153,12 @@ async function run(channel){
     assert.equal(new Set(runs.map(r=>r.taskId)).size,1);
     assert(runs.every(r=>r.parallelGroupId===runs[0].parallelGroupId && r.workItemId));
     if(channel==='edit')assert.match(runs[0].prompt,/只查公共交通/);
+    const decisions=await page.evaluate(()=>window.agentDecisionRequests);
+    assert.equal(decisions.length,channel==='edit'?0:1);
+    if(decisions.length){
+      assert(decisions[0].prompt.includes(goal));
+      assert(!decisions[0].prompt.includes(secret));
+    }
     if(channel==='note'||channel==='selection')for(const r of runs)assert(r.prompt.includes(action) && !r.prompt.includes(secret));
     if(channel==='project'){
       await drawer.locator('.qd-parallel-progress').waitFor();
@@ -191,16 +202,31 @@ async function run(channel){
       assert.doesNotMatch(await drawer.innerText(),/比对地铁出口/);
       await take(drawer,'auto-takeover');
     }
-    const extra=channel==='project'?1:0;
-    await page.evaluate(async extra=>{
-      await window.completePart(extra?3:0,'地铁直达，步行五分钟。');
-      await window.completePart(1,'预算允许 4000 元。');
+    const extra=channel==='project'||channel==='repair'?1:0;
+    await page.evaluate(async route=>{
+      await window.completePart(route==='project'?3:0,'地铁直达，步行五分钟。');
+      await window.completePart(1,route==='repair'?'旧报价 5600 元。':'预算允许 4000 元。');
       await window.completePart(2,'东厅有 50 个座位。');
-    },extra);
+    },channel);
+    if(channel==='repair'){
+      await page.waitForFunction(()=>window.noteDispatchCalls.length===4);
+      const next=await page.evaluate(()=>window.noteDispatchCalls[3]);
+      assert.equal(next.agentId,runs[1].agentId);
+      assert.notEqual(next.workItemId,runs[1].workItemId);
+      assert.match(next.prompt,/核实含税总额/);
+      await drawer.getByText(/已收到补做要求/).first().waitFor();
+      await drawer.getByText('补做中',{exact:true}).first().waitFor();
+      await take(drawer,'auto-repair');
+      await page.evaluate(()=>window.completePart(3,'修订后 3800 元，低于 4000 元。'));
+    }
     await page.waitForFunction(n=>window.noteDispatchCalls.length===n,4+extra);
     const final=await page.evaluate(()=>window.noteDispatchCalls.at(-1));
     for(const s of ['五分钟','4000','50 个座位'])assert(final.prompt.includes(s));
     assert(!final.workItemId);
+    if(channel==='repair'){
+      assert.doesNotMatch(final.prompt,/旧报价 5600/);
+      assert.match(final.prompt,/修订后 3800/);
+    }
     const text='推荐东厅，座位足够，交通便利，费用在预算内。';
     await page.evaluate(([n,t])=>window.completePart(n,t),[3+extra,text]);
     if(channel==='project'){
@@ -232,7 +258,7 @@ async function run(channel){
   }finally{await page.close();}
 }
 try {
-  for (const channel of ['home','edit','project','note','selection','save','pin']){
+  for (const channel of ['home','edit','project','repair','note','selection','save','pin']){
     await run(channel);console.log('PASS automatic dispatch '+channel);
   }
 }finally{await browser.close();}

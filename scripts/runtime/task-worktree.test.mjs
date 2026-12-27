@@ -185,6 +185,23 @@ test("parallel git members and later synthesis use distinct worktrees on the sam
   assert.equal(git(source,"status","--porcelain"),"");
 });
 
+test("a correction preserves the original, the other member and the group's common base", async t => {
+  const source=await project(t);
+  const [draft,peer]=await Promise.all([1,2].map(i=>prepareTaskWorktree(source,part(i))));
+  await writeFile(path.join(draft.directory,"price.txt"),"first quote");
+  await writeFile(path.join(peer.directory,"price.txt"),"independent evidence");
+  git(source,"commit","--allow-empty","-m","unrelated change on the source");
+  const revised=await prepareTaskWorktree(source,part(3));
+  const summary=await prepareTaskWorktree(source,team);
+  assert.equal(new Set([draft,peer,revised,summary].map(row=>row.directory)).size,4);
+  assert.equal(new Set([draft,peer,revised,summary].map(row=>row.baseSha)).size,1);
+  await writeFile(path.join(revised.directory,"price.txt"),"corrected quote");
+  await writeFile(path.join(summary.directory,"price.txt"),"checked output");
+  for(const [row,value] of [[draft,"first quote"],[peer,"independent evidence"],[revised,"corrected quote"],[summary,"checked output"]])
+    assert.equal(await readFile(path.join(row.directory,"price.txt"),"utf8"),value);
+  assert.equal(git(source,"status","--porcelain"),"");
+});
+
 test("parallel folders survive retry, reject mismatched receipts and never follow a replaced parent", async t => {
   const parent = path.dirname(await project(t));
   const source = path.join(parent,"notes");

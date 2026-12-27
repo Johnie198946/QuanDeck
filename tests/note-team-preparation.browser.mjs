@@ -37,7 +37,9 @@ async function prepare(mode){
           studio:{kind:'note',manual:true,fromExisting:true,seed:other,turns:[],clips:[],favorites:[]}},
       ]}));
     },{title,other,chosen});
-    await installNoteBridge(page,{projectName,relayTasks:true,parallel:true,agentCount:4});
+    const decisionPlan=mode==='auto'?{coordinator:'A1',criteria:['核实座位数量'],backups:['A2'],
+      assignments:['调研会场的交通条件','评估活动预算','核对场地容量'].map((instruction,i)=>({agent:'A'+(i+1),instruction,quote:instruction}))}:undefined;
+    await installNoteBridge(page,{projectName,relayTasks:true,parallel:true,agentCount:4,decisionPlan});
     await page.goto(url);
     await button('帮你记',nav).click();
     if(!await button('交给 Agent').isVisible())await button(title).first().click();
@@ -55,6 +57,9 @@ async function prepare(mode){
       assert.equal(await page.locator('dialog.qd-handoff-dialog').count(),0);
       await page.waitForFunction(()=>window.noteDispatchCalls.length===3);
       const runs=await calls();
+      const planning=await page.evaluate(()=>window.agentDecisionRequests);
+      assert.equal(planning.length,1);
+      assert(!planning[0].prompt.includes(other));
       assert.equal(new Set(runs.map(c=>c.taskId)).size,1);
       assert.equal(new Set(runs.map(c=>c.agentId)).size,3);
       assert.ok(runs.every(c=>c.parallelGroupId&&c.prompt.includes(chosen)&&!c.prompt.includes(other)));

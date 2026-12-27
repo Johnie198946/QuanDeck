@@ -129,6 +129,8 @@ export interface AgentIncident {
   detectedAt: string;
   status: "open" | "recovering" | "resolved";
   kind: "failure" | "attention";
+  /** Positive source exit evidence. A busy thread or a broken pipe alone is insufficient. */
+  processExited?: true;
   resolvedReason?: 'handed_off' | 'activity_resumed';
   resolvedAt?: string;
   successorRunId?: string;

@@ -5,7 +5,6 @@ import {ExistingTasks,useExistingTasks} from '../projects/TaskEntry';
 import {prepareTaskMaterials,type ProjectTaskSource} from '../../data/projectTaskMaterials';
 import {newParallelPlan,parallelPlanIssue,ParallelPlanEditor} from '../projects/ParallelPlanEditor';
 import {parallelScope,type ParallelPlan} from '../../data/parallelTask';
-import {suggestedPlan} from '../../data/taskRouting';
 import {useTaskAgents} from '../projects/OutlineReview';
 import {fileSize} from '../../data/outputFiles';
 import {Icon} from '../ui/Icon';
@@ -64,7 +63,7 @@ export function HomeTaskDialog({projects,initialProject,projectLocked=false,mate
   const planIssue=plan && parallelPlanIssue(plan,available);
   function changeRoute(value:string) {
     if(value==='@adjust'){
-      setDraft(suggestedPlan(available,chosenAgent||defaultId,[title,fields.plan,fields.deliverable].join('\n'))??newParallelPlan(available,chosenAgent||defaultId));
+      setDraft(newParallelPlan(available,chosenAgent||defaultId));
       requestAnimationFrame(()=>document.querySelector<HTMLElement>('.qh-task-dialog .qf-agent')?.focus({preventScroll:true}));
     }else{setDraft(undefined);chooseAgent(value);}
     setError('');

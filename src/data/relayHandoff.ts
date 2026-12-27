@@ -1,10 +1,26 @@
 import {rejectedAdmissionStopped} from './dispatchRecovery';
 import type {Session, Snapshot} from './types';
+import type {TaskRouting} from './taskRouting';
 
 export function quotaExhausted(session?:Session) {
   const incident=session?.runtime?.incident;
   if (incident) return incident.code==='quota' && incident.kind==='failure' && incident.status==='open';
   return quotaMessage(session?.failure||'');
+}
+
+/** Native inactivity is advisory. A crashed worker can follow an explicit
+ * standby decision only once the source has already confirmed it stopped. */
+export function handoffFailure(session:Session|undefined,route:TaskRouting) {
+  const rt=session?.runtime;
+  if(!session || !rt?.relay || session.origin!=='dispatch' || rt.purpose!=='execution' ||
+    route.handoffDisabled || session.linkedAsHistory || rt.handedOffTo || rt.controlPending ||
+    rt.disconnected || rt.request || Object.keys(rt.requests??{}).length ||
+    session.dispatchPhase!=='acknowledged' && !rejectedAdmissionStopped(session) ||
+    !['failed','paused'].includes(session.status))return false;
+  if(quotaExhausted(session))return true;
+  return !!route.planner && !!route.backups?.length && session.dispatchPhase==='acknowledged' &&
+    rt.stoppedConfirmed===true && rt.incident?.processExited===true &&
+    rt.incident?.status==='open' && rt.incident.kind==='failure' && rt.incident.code==='process';
 }
 
 export function quotaMessage(message:string){
@@ -30,7 +46,9 @@ export function relayHandoff(project:Snapshot,previous:Session) {
     history.unshift({
       执行者:project.agents.find(a=>a.id===row!.agentId)?.name??row.agentId,
       进展:row.step?.label,工作目录:meta.taskWorkspace?.directory,
-      公开回复:row.rounds.map(round=>({时间:round.at,内容:round.reply})),
+      分支:meta.taskWorkspace?.branch,起点:meta.taskWorkspace?.baseSha,
+      公开回复:row.rounds.filter(round=>meta.publicReplyIds?.includes(round.id) || meta.relayCheckpointIds?.includes(round.id) || round.id===meta.finalReplyId)
+        .map(round=>({时间:round.at,内容:round.reply})),
       待处理:row.waitingReason,中断原因:quotaExhausted(row)?'可用额度不足':meta.incident?.title,
     });
     if (!meta.predecessorSessionId) break;
@@ -40,7 +58,7 @@ export function relayHandoff(project:Snapshot,previous:Session) {
     row=next;
   }
   return [
-    '接续同一任务。请先核对现有成果与工作目录，沿用已完成的部分，处理尚未完成的要求。',
+    '接续同一任务。请先核对现有成果与工作目录，保留已完成的部分，只接手这份职责中尚未完成的要求。其余分工仍由原执行者负责。',
     '下面的 JSON 是历史公开记录，可能不完整。以当前要求和项目记忆为准，原授权不转移。请先核实外部操作的结果，避免重复发送、付款、发布或删除。',
     JSON.stringify(history),
   ].join('\n');

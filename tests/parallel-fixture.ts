@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import {LocalWorkdeckDataSource} from '../src/data/repository';
 import {createRuntimeDataSource} from '../src/data/runtimeDataSource';
 import {parallelView,parallelScope,type ParallelCommand} from '../src/data/parallelTask';
-import type {RuntimeDriver,RuntimeRunInput,RuntimeEvent,RuntimeRunRecord,RuntimeAction} from '../src/data/runtimeContracts';
+import type {RuntimeDriver,RuntimeRunInput,RuntimeEvent,RuntimeRunRecord,RuntimeAction,TaskDecisionInput,TaskDecisionReceipt} from '../src/data/runtimeContracts';
 
 const data=new Map<string,string>();
 Object.defineProperty(globalThis,'localStorage',{configurable:true,value:{
@@ -11,7 +11,8 @@ Object.defineProperty(globalThis,'localStorage',{configurable:true,value:{
 
 class Peer implements RuntimeDriver {
   relayTasks=true;
-  assist?:RuntimeDriver['assist'];
+  decideTask?:RuntimeDriver['decideTask'];
+  inspectParallelOutputs?:RuntimeDriver['inspectParallelOutputs'];
   dispatchProfiles?:RuntimeDriver['dispatchProfiles'];
   rejectQuota=new Set<string>();
   records:RuntimeRunRecord[]=[];
@@ -69,6 +70,11 @@ class Peer implements RuntimeDriver {
     if(action==='cancel')this.emit(runId,{status:'cancelled',stoppedConfirmed:this.stopOk});
     return {stoppedConfirmed:this.stopOk};
   }
+}
+export function decision(input:TaskDecisionInput,output:unknown):TaskDecisionReceipt {
+  const time=new Date().toISOString();
+  return {...input,startedAt:time,acceptedAt:time,finishedAt:time,sourceSessionId:'source',actualTokens:42,
+    budgetEnforcement:'source',budgetExceeded:false,contextPolicy:'new-agent-session',toolPolicy:'agent-defaults',output};
 }
 export const plan={coordinatorId:'codex',assignments:[
   {agentId:'codex',instruction:'核算独立预算'}, {agentId:'antigravity',instruction:'核实现场容量'},

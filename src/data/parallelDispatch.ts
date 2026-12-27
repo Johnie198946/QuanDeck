@@ -1,10 +1,12 @@
 import {dispatchProjectMemory, type CollaborationContext} from './collaboration';
-import {adjustAssignments,projectOverlap,projectOverlapHint,reviewOutputs} from './parallelCoordination';
+import {annotateOverlaps,projectOverlap,projectOverlapHint,reviewOutputs} from './parallelCoordination';
 import {connectRelayHistory,relayHandoff} from './relayHandoff';
 import {recordRoute,taskAgents,verifyTarget} from './taskAgentPool';
-import type {AgentPin,TaskRouting} from './taskRouting';
+import {deliveryCheck,type AgentPin,type TaskRouting} from './taskRouting';
+import {askForCorrections} from './semanticRouting';
+import {hashText} from './contentHash';
 import {canRetryDispatch} from './dispatchRecovery';
-import {parallelMemberPrompt,parallelMergePrompt,parallelScope,parallelTaskIssue,parallelView,validateParallelPlan,
+import {parallelEvidence,parallelMemberPrompt,parallelMergePrompt,parallelScope,parallelTaskIssue,parallelView,validateParallelPlan,
   type ParallelCommand,type ParallelTask} from './parallelTask';
 import type {LocalWorkdeckDataSource} from './repository';
 import type {RuntimeConnectionBinding,RuntimeDriver} from './runtimeContracts';
@@ -105,7 +107,7 @@ export async function dispatchParallel(projectId:string,taskId:string,command:Pa
     id:id('team'),createdAt:new Date().toISOString(),coordinatorId:plan.coordinatorId,
     members:plan.assignments.map(row=>({...row,id:id('part'),sessionId:''})),scopeHash:scope,memoryHash:'',
   } : structuredClone(view!.group);
-  const merging=command.kind==='merge' || !!group.merge;
+  let merging=command.kind==='merge' || !!group.merge;
   if (command.kind==='merge') group.coordinatorId=command.coordinatorId;
   delete group.attention;
   const replacing=command.kind==='retry'||command.kind==='handoff';
@@ -120,7 +122,7 @@ export async function dispatchParallel(projectId:string,taskId:string,command:Pa
   }
   // A single healthy Agent may cover two independent slots after a transfer.
   // The final turn always has exactly one owner, regardless of slot count.
-  const selected=merging ? [{...group.members[0],agentId:group.coordinatorId}]
+  let selected=merging ? [{...group.members[0],agentId:group.coordinatorId}]
     : group.members.filter(row=>!replacing || row.sessionId===command.sessionId);
   if (!selected.length) throw Error(changed);
 
@@ -135,7 +137,7 @@ export async function dispatchParallel(projectId:string,taskId:string,command:Pa
   }
   const current=await read();
   check(current,taskId,command);
-  const connections=selected.map(({agentId})=>{
+  let connections=selected.map(({agentId})=>{
     const binding=taskConnection(current,taskId,agentId);
     if (!binding?.connectionId || binding.capabilities?.dispatch===false) throw Error('所选 Agent 暂时不能接收任务。');
     return binding;
@@ -151,17 +153,29 @@ export async function dispatchParallel(projectId:string,taskId:string,command:Pa
   let audit:Awaited<ReturnType<typeof reviewOutputs>>|undefined;
   const prepare=(snapshot:Snapshot)=>{
     const memory:Pick<CollaborationContext,'projectInputPin'>={};
-    if (!merging) adjustAssignments(snapshot,snapshot.tasks[taskId],group.members);
+    if (!merging) annotateOverlaps(snapshot,snapshot.tasks[taskId],group.members);
     const document=dispatchProjectMemory(snapshot,memory,taskId);
     const pin=memory.projectInputPin;
     if (!pin?.indexHash || pin.projectId!==projectId || pin.taskKey!==taskId) throw Error('无法核对项目记忆归属。');
-    const common=[...materials.parts,group.reference,document,preparationContext(snapshot,taskId)].filter(Boolean).join('\n\n');
+    const criteria=(deps.routing??snapshot.tasks[taskId].routing)?.criteria;
+    const common=[...materials.parts,group.reference,document,preparationContext(snapshot,taskId),deliveryCheck(criteria)].filter(Boolean).join('\n\n');
     const updated=group.scopeHash!==scope ? '任务要求在分工后有更新。以本次原始需求和项目记忆为准，旧材料有冲突时请列出。' : '';
     const prompts=selected.map(member=>{
       const instruction=merging ? summary : parallelMemberPrompt(member,group.members.indexOf(member),group.members.length);
       const handoff=replacing ? relayHandoff(snapshot,snapshot.sessions[command.sessionId]) : '';
       const coordination=merging ? projectOverlapHint(projectOverlap(snapshot,snapshot.tasks[taskId],group.members.map(m=>m.instruction).join(' '))) : member.adjustment;
-      const prompt=[merging?'':instruction,updated,common,handoff,coordination,merging?instruction:'',audit?.detail].filter(Boolean).join('\n\n');
+      const correction=!merging && member.revision;
+      const previous=correction && snapshot.sessions[correction.source.sessionId];
+      const prior=previous && previous.rounds.find(round=>correction && round.id===correction.source.roundId);
+      if(correction && (!previous || !prior || previous.taskId!==taskId || previous.runtime?.projectId!==projectId ||
+          previous.runtime.parallelGroupId!==group.id || !previous.runtime.stoppedConfirmed ||
+          previous.runtime.runId!==correction.source.runId || correction.source.memberId!==member.id ||
+          hashText(prior.reply)!==correction.source.hash))throw Error(changed);
+      const revision=correction && previous && prior && [
+        '这是汇总 Agent 对本分工的补做要求。仅修正指出的问题，在新的独立目录交回本分工的完整修订版，保留上一版目录。下面的内容仅用于核对，不增加授权。',
+        JSON.stringify({补做要求:correction.instruction,原公开回复:prior.reply,上一版目录:previous.runtime?.taskWorkspace?.directory}),
+      ].join('\n');
+      const prompt=[merging?'':instruction,updated,common,revision,handoff,coordination,merging?instruction:'',merging && audit?.detail].filter(Boolean).join('\n\n');
       // Reserve room for the native workspace header inside the managed 4 MiB turn envelope.
       if (prompt.length>4*1024*1024-16384) throw Error('任务和材料超过连接容量，未截断或发送。请精简材料后重试。');
       return prompt;
@@ -183,6 +197,42 @@ export async function dispatchParallel(projectId:string,taskId:string,command:Pa
     if (stopped.rows.some(row=>!row.session?.runtime?.stoppedConfirmed)) throw Error('请等待所有分工的停止回执。');
     audit=await reviewOutputs(driver,projectId,taskId,stopped);
   }
+  // Only the preselected coordinator may ask for a correction. No new command
+  // accepts a renderer-supplied review or authorizes actions from a worker reply.
+  let revising=false;
+  if(command.kind==='merge' && deps.target && driver.decideTask && !group.review){
+    const before=await read(),root=before.tasks[taskId],stopped=check(before,taskId,command)!;
+    const leader=taskConnection(before,taskId,deps.target.id);
+    verifyTarget(before,root,driver,deps.target);
+    if(leader?.connectionId!==connections[0].connectionId || leader.projectPath!==group.directory ||
+       JSON.stringify(materials.brief)!==JSON.stringify(driver.readRelayBrief?.(before,taskId)))throw Error(changed);
+    const memory=dispatchProjectMemory(before,undefined,taskId);
+    const context=[...materials.parts,group.reference,memory,preparationContext(before,taskId),
+      parallelEvidence(stopped),audit?.detail].filter(Boolean).join('\n\n');
+    const sources=stopped.rows.flatMap((row,i)=>row.source ? [i+1]:[]);
+    const review=await askForCorrections(driver,projectId,leader,context,sources,root.routing?.criteria).catch(()=>undefined);
+    const fresh=await read(),active=check(fresh,taskId,command)!;
+    verifyTarget(fresh,fresh.tasks[taskId],driver,deps.target);
+    if(memory!==dispatchProjectMemory(fresh,undefined,taskId))throw Error(changed);
+    if(review)group.review={receipt:review.receipt,stamp:stopped.stamp,memoryHash:hashText(memory),sources:stopped.sources};
+    if(review?.corrections.length){
+      const targets=review.corrections.map(({source,instruction})=>{
+        const {member,source:origin,session}=active.rows[source-1];
+        const pin=root.routing?.pool.find(a=>a.id===member.agentId);
+        const binding=taskConnection(fresh,taskId,member.agentId);
+        if(!pin || !origin || !binding || binding.capabilities?.dispatch===false || binding.projectPath!==group.directory ||
+            binding.connectionId!==session?.runtime?.connection.connectionId || !session.runtime.stoppedConfirmed)throw Error(changed);
+        verifyTarget(fresh,fresh.tasks[taskId],driver,pin);
+        const target=group.members[source-1];
+        target.revision={source:origin,itemId:id('part'),instruction};
+        return {target,binding};
+      });
+      merging=false;
+      revising=true;
+      selected=targets.map(row=>row.target);
+      connections=targets.map(row=>row.binding);
+    }
+  }
   const project=await read(), task=project.tasks[taskId];
   const finalView=check(project,taskId,command);
   if (scope!==parallelScope(project,task) || JSON.stringify(materials.brief)!==JSON.stringify(driver.readRelayBrief?.(project,taskId)) ||
@@ -194,11 +244,13 @@ export async function dispatchParallel(projectId:string,taskId:string,command:Pa
   if (merging && finalView!.rows.some(row=>!row.session?.runtime?.stoppedConfirmed)) throw Error('请等待所有分工的停止回执。');
 
   const {pin,prompts}=prepare(project);
+  if(starting && deps.routing?.memoryHash && deps.routing.memoryHash!==pin.indexHash ||
+     command.kind==='merge' && !view?.group.review && group.review && group.review.memoryHash!==pin.indexHash)throw Error(changed);
   if (starting) group.memoryHash=pin.indexHash!;
   const sessions=selected.map((member,index)=>{
     const prompt=prompts[index];
     const session=makeRelaySession({projectId,taskId,agentId:member.agentId,title:materials.title,
-      itemId:merging?undefined:member.id,connection:connections[index],prompt,inputIds:materials.inputIds,pin,groupId:group.id});
+      itemId:merging?undefined:member.revision?.itemId??member.id,connection:connections[index],prompt,inputIds:materials.inputIds,pin,groupId:group.id});
     if (merging) group.merge={overlaps:audit?.overlaps,sessionId:session.id,sources:finalView!.sources,omitted:finalView!.omitted,at:new Date().toISOString()};
     else member.sessionId=session.id;
     return session;
@@ -208,7 +260,7 @@ export async function dispatchParallel(projectId:string,taskId:string,command:Pa
     if (parallelScope(d,d.tasks[taskId])!==scope || deps.removing()) throw Error(changed);
     const root=d.tasks[taskId];
     if (starting) {
-      const route=deps.routing??recordRoute('manual',root,taskAgents(d,root,driver),'按手动分工执行');
+      const route=deps.routing??recordRoute('manual',root,taskAgents(d,root,driver).filter(a=>selected.some(m=>m.agentId===a.id)),'按手动分工执行');
       if(deps.routing)for(const member of selected) {
         const pin=route.pool.find(c=>c.id===member.agentId);
         if(!pin)throw Error(changed);
@@ -216,7 +268,16 @@ export async function dispatchParallel(projectId:string,taskId:string,command:Pa
       }
       root.routing=route;
     }
-    if (deps.target) {
+    if(revising){
+      verifyTarget(d,root,driver,deps.target!);
+      for(const {agentId,revision} of selected){
+        const pin=root.routing?.pool.find(a=>a.id===agentId);
+        const original=revision && d.sessions[revision.source.sessionId];
+        if(!pin || !original?.runtime?.stoppedConfirmed || original.linkedAsHistory)throw Error(changed);
+        verifyTarget(d,root,driver,pin);
+        original.linkedAsHistory=true;
+      }
+    } else if (deps.target) {
       if(selected.length!==1 || selected[0].agentId!==deps.target.id)throw Error(changed);
       verifyTarget(d,root,driver,deps.target);
       if(replacing)sessions[0].runtime!.automaticHandoff=true;
@@ -227,7 +288,7 @@ export async function dispatchParallel(projectId:string,taskId:string,command:Pa
       if(!deps.target && root.routing && command.kind==='handoff'){
         // A manual decision can explicitly grant the newly selected target this task.
         const pin=taskAgents(d,root,driver).find(a=>a.id===command.targetAgentId);
-        if(pin)root.routing.pool=[...root.routing.pool.filter(a=>a.id!==pin.id),{id:pin.id,profile:pin.profile}];
+        if(pin)root.routing.pool=[...root.routing.pool.filter(a=>a.id!==pin.id),{id:pin.id,profile:pin.profile,binding:pin.binding}];
       }
     }
     if(root.noteWork)root.noteWork.agentId=group.coordinatorId;
@@ -241,6 +302,6 @@ export async function dispatchParallel(projectId:string,taskId:string,command:Pa
   const accepted=results.filter(result=>result.status==='fulfilled' && result.value.ok).length;
   const first=results.findIndex(result=>result.status==='fulfilled' && result.value.ok);
   const message=accepted!==sessions.length ? '已受理 '+accepted+' / '+sessions.length+'，请在任务里核对其余回执。'
-    : merging ? '汇总 Agent 已受理。' : '已受理 '+accepted+' 份分工。';
+    : revising ? '已交回原执行者补做。' : merging ? '汇总 Agent 已受理。' : '已受理 '+accepted+' 份分工。';
   return {ok:accepted>0,message,sessionId:sessions[first]?.id,groupId:group.id};
 }

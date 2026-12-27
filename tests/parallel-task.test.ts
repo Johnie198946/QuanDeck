@@ -260,7 +260,11 @@ async function automaticReview() {
   assert(start.kind==='start');
   await send({...start,plan:{...plan,assignments:plan.assignments.map(m=>({...m,instruction:'编写 venue.xlsx'}))}});
   assert.match(driver.records[1].prompt,/项目内已有相关任务/);
-  assert.match(driver.records[2].prompt,/改为独立复核/);
+  for(const row of driver.records.slice(1)){
+    assert.match(row.prompt,/有相同目标或文件名/);
+    assert.match(row.prompt,/编写 venue.xlsx/);
+    assert.doesNotMatch(row.prompt,/改为独立复核/);
+  }
   driver.reply(1,'甲');driver.reply(2,'乙');
   await api.flushRuntime();api.dispose();
   const restored=createRuntimeDataSource(base,driver);

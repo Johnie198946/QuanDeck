@@ -33,7 +33,6 @@ import { MaterialList } from '../projects/TaskMaterials';
 import {useFormQuestion} from '../chat/useFormQuestion';
 import {toolContext} from '../../state/workspaceChat';
 import {newParallelPlan,parallelPlanIssue,ParallelPlanEditor} from '../projects/ParallelPlanEditor';
-import {suggestedPlan} from '../../data/taskRouting';
 import type {ParallelPlan} from '../../data/parallelTask';
 import { sendNoteDispatch } from '../../data/sendNoteDispatch';
 import {ExistingTasks,useExistingTasks} from '../projects/TaskEntry';
@@ -159,7 +158,7 @@ export function NoteTaskDialog({ source, onDispatched, onOpenTask, onClose }: { 
   const [draftPlan,setDraftPlan]=useState<ParallelPlan|undefined>(()=>{
     if(!source.preparation?.parallel||available.size<2||!runtime.runParallelTask)return;
     const first=agentChoice||defaultId;
-    return suggestedPlan(available,first,instruction)??newParallelPlan(available,first);
+    return newParallelPlan(available,first);
   });
   const canPlan=(available.size>1 || !!draftPlan) && !manual && !planning && !continuing && !scheduleLater && !!runtime.runParallelTask;
   const parallel=canPlan ? draftPlan : undefined;
@@ -494,9 +493,8 @@ export function NoteTaskDialog({ source, onDispatched, onOpenTask, onClose }: { 
             {manual && <span><Icon name="user" size={17}/></span>}{automatic && <span><Icon name="merge" size={17}/></span>}{!automatic && available.has(agentId) && <AgentLogo size={22} agent={target?.agents.find(agent=>agent.id===agentId) ?? {id:agentId,name:agentLabel,color:"#64748b"}}/>}
             <select data-parallel-entry aria-label={planning?'规划助手':'交给谁'} value={manual?'@me':automatic?'@auto':agentId} disabled={busy} onChange={e => {
               if(e.target.value==='@adjust'){
-                const goal=instruction||(!source.answerRef&&!source.receiptSource&&!source.ideaRun&&source.selected?source.text:'');
                 const first=agentId||defaultId;
-                setDraftPlan(suggestedPlan(available,first,goal)??newParallelPlan(available,first));setError('');
+                setDraftPlan(newParallelPlan(available,first));setError('');
                 requestAnimationFrame(()=>dialog.current?.querySelector<HTMLElement>('.qd-parallel-edit .qf-agent')?.focus());
                 return;
               }

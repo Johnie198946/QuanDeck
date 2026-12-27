@@ -33,6 +33,7 @@ function fakeAgy() {
     const finish=text=>{chunk(text);respond({stopReason:'end_turn',usage:{totalTokens:13}});};
     chunk('foreign','agent_message_chunk','someone-else');
     chunk('hidden','agent_thought_chunk');
+    if(text.includes('TASK_DECISION') && text.includes('"corrections"'))return finish('{"corrections":[]}');
     if(text.includes('Connection test from QuanDeck'))return finish(mode==='bad'?'bad':'{"reply":"hello"}');
     if (text.endsWith('permission')) {
       pending=finish;
@@ -149,7 +150,14 @@ test('agy relays user chats with scoped memory, resumed session and explicit app
     loadProjectMemory:async()=>{memory.push('initial');return {memoryRevision:'v1',sourceNoteIds:[],prompt:'initial memory'};},
     loadProjectUpdates:async(_,version)=>{memory.push(version);return {memoryRevision:'v2',sourceNoteIds:[],prompt:'latest update'};},
   };
+  const review=await service.runtime.assist({kind:'task-decision',requestId:'agy-decision',projectId:'p',tool,
+    connectionId,agentRelay:true,prompt:'TASK_DECISION',timeoutMs:10000,outputSchema:{
+      type:'object',properties:{corrections:{type:'array',items:{type:'string'}}},required:['corrections'],additionalProperties:false}});
+  assert.equal(review.contextPolicy,'new-agent-session');
+  assert.equal(review.toolPolicy,'agent-defaults');
+  assert.deepEqual(review.output,{corrections:[]});
   const chatResult=await service.runtime.assist(chat,undefined,options);
+  assert.notEqual(chatResult.sourceSessionId,review.sourceSessionId);
   assert.equal(questionAnswer(chat,chatResult),'haha');
   assert.equal(chatResult.actualTokens,13);
   const second={...chat,requestId:'agy-reply',prompt:'continue'};

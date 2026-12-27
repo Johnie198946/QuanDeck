@@ -76,7 +76,13 @@ export interface RuntimeAssistReceipt {
   budgetEnforcement: 'soft' | 'source'; tokenLimit?: number | null; budgetExceeded: boolean;
   contextPolicy: 'new-isolated-session'; toolPolicy: 'sdk-tools-disabled'|'read-only-isolated'|'isolated-no-tool-plugins';
 }
+export type TaskDecisionInput=Omit<RuntimeAssistInput,'kind'> & {kind:'task-decision';agentRelay:true};
+export type TaskDecisionReceipt=Omit<RuntimeAssistReceipt,'contextPolicy'|'toolPolicy'> & {
+  contextPolicy:'new-agent-session';toolPolicy:'agent-defaults';
+};
 export interface RuntimeDriver {
+  /** A fresh structured turn on the selected user's connection. Not a renderer command. */
+  decideTask?(input:TaskDecisionInput):Promise<TaskDecisionReceipt>;
   relayTasks?: boolean;
   dispatchProfiles?(): import('./taskAgentPool').DispatchProfile[];
   readRelayBrief?(snapshot:Snapshot,taskId:string,itemId?:string): {text:string[];files:import("./types").OutputAttachment[]};
@@ -154,6 +160,8 @@ export interface RuntimeExecutionMeta {
   finalReplyId?: string | null;
   /** Public, finished replies preserved before a continuation changes the current result. */
   publicReplyIds?: string[];
+  /** Public Agent messages may precede a failed turn. Never promote these to completed replies. */
+  relayCheckpointIds?: string[];
   /** Human acknowledgement of this exact conversational reply. */
   confirmedReplyId?: string;
   directReply?: boolean;

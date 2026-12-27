@@ -1,11 +1,11 @@
 import {dispatchRouted} from './routedDispatch';
-import type {AgentPin,DispatchMode,TaskRouting} from './taskRouting';
+import {deliveryCheck,type AgentPin,type DispatchMode,type TaskRouting} from './taskRouting';
 import {verifyTarget} from './taskAgentPool';
 import {ParallelRunner} from './parallelRunner';
 import {dispatchParallel, makeRelaySession} from './parallelDispatch';
 import {parallelScope,parallelView,type ParallelCommand} from './parallelTask';
 import {projectOverlap,projectOverlapHint} from './parallelCoordination';
-import {connectRelayHistory,relayHandoff} from './relayHandoff';
+import {connectRelayHistory,handoffFailure,relayHandoff} from './relayHandoff';
 import {needsSplitReview} from './splitReview';
 import {preservePublicRelayReply} from './relayReply';
 import {changedDispatch, changedReply, discardDispatchIssue, discardReplyIssue, type TaskEndTarget} from './taskClosure';
@@ -937,14 +937,16 @@ class RuntimeSource {
       const predecessor=fromId ? latest.sessions[fromId] : undefined;
       const bridge=predecessor?.runtime?.relay ? relayHandoff(latest,predecessor) : handoff?.brief;
       const reference=routing?.reference ?? (!itemId && latest.tasks[taskId].routing?.reference);
-      const prompt = [...parts,reference,dispatchProjectMemory(latest,memory,taskKey(taskId,itemId)),preparationContext(latest,taskId,itemId),projectOverlapHint(projectOverlap(latest,latest.tasks[taskId])),bridge].filter(Boolean).join('\n\n');
+      const route=routing ?? (!itemId ? latest.tasks[taskId].routing : undefined);
+      const prompt = [...parts,reference,route && deliveryCheck(route.criteria),dispatchProjectMemory(latest,memory,taskKey(taskId,itemId)),preparationContext(latest,taskId,itemId),projectOverlapHint(projectOverlap(latest,latest.tasks[taskId])),bridge].filter(Boolean).join('\n\n');
       if (bridge && prompt.length>100000) throw Error('交接材料超出这条连接的容量，未截断或发送。');
       const session=makeRelaySession({projectId,taskId,agentId,title,itemId,connection,prompt,inputIds,pin:memory.projectInputPin});
       this.base.mutateRuntimeProject(projectId, d => {
         if (d.tasks[taskId].parallel) throw Error('任务已有并行分工，请在任务详情中查看。');
         const root=d.tasks[taskId];
         if(routing) {
-          if(this.goalDisposed || parallelScope(d,root)!==parallelScope(snapshot,snapshot.tasks[taskId]) ||
+          if(this.goalDisposed || routing.memoryHash && routing.memoryHash!==memory.projectInputPin?.indexHash ||
+             parallelScope(d,root)!==parallelScope(snapshot,snapshot.tasks[taskId]) ||
              root.sessionIds.join()!==snapshot.tasks[taskId].sessionIds.join()) throw Error('任务在派发前已更新。');
           const pin=routing.pool.find(a=>a.id===agentId);
           if(!pin)throw Error('指定的 Agent 连接已变化。');
@@ -1848,6 +1850,8 @@ class RuntimeSource {
         const parsed = noteTask && (relay || rt.directReply) ? readAgentTravelReply(reply.text) : undefined;
         const content = parsed?.travelCards?.length ? parsed : {reply:reply.text};
         s.rounds.push({id:reply.id,at:event.at,...content});
+        if(relay && (!event.targetSessionId || event.targetSessionId===event.sessionId))
+          (rt.relayCheckpointIds??=[]).push(reply.id);
         if (event.status !== 'failed' && event.status !== 'cancelled') rt.finalReplyId = reply.id;
       }
       if (relay && !reply && event.submission !== undefined) {
@@ -2283,7 +2287,7 @@ class RuntimeSource {
     if (!located || !s || !rt?.runId) return { ok: false, message: '这条会话还没有可操作的源端执行标识' };
     if (rt.parallelGroupId && rt.workItemId && (action==='reply'||action==='resume')) {
       const group=located.snapshot.tasks[rt.taskId]?.parallel;
-      if (!group || group.merge || !group.members.some(m=>m.sessionId===sessionId && m.id===rt.workItemId) ||
+      if (!group || group.merge || !group.members.some(m=>m.sessionId===sessionId && (m.revision?.itemId??m.id)===rt.workItemId) ||
           this.parallelSubmissions.has(JSON.stringify([rt.projectId,rt.taskId])) && !rt.request)
         return {ok:false,message:'分工已变更或正在汇总，不能继续原分工。'};
     }
@@ -2742,7 +2746,10 @@ class RuntimeSource {
       this.handoffs.add(sessionId);
       const records = await this.driver.listRuns?.() ?? [];
       const record = records.find(run => run.runId === rt.runId || run.dispatchId === rt.dispatchId);
-      if(automatic && (!record || !rt.runId || session.linkedAsHistory || rt.handedOffTo))
+      const route=located.snapshot.tasks[rt.taskId]?.routing;
+      if(automatic && (!record || !rt.runId || !route || !handoffFailure(session,route) ||
+         !['failed','paused'].includes(record.status??'') || rt.stoppedConfirmed && !record.stoppedConfirmed ||
+         JSON.stringify((await this.locateSession(sessionId))?.session)!==JSON.stringify(session)))
         return {ok:false,message:'还未收到可核对的原执行记录，未自动转交。'};
       if (rt.relay && (record && (!ownedAdmissionRecord(session,record) || rt.runId && record.runId!==rt.runId ||
           record.acceptance!==session.dispatchPhase || record.agentId!==session.agentId) ||
@@ -2776,6 +2783,7 @@ class RuntimeSource {
         if(!task || task.manualClosure || task.completion || this.goalDisposed || this.removingProjects.has(rt.projectId) ||
           currentRt.runId!==rt.runId || currentRt.finalReplyId!==rt.finalReplyId || currentRt.request ||
           currentRt.handedOffTo || current.linkedAsHistory || !currentRt.stoppedConfirmed ||
+          !task.routing || task.routing.handoffDisabled || JSON.stringify(task.routing)!==JSON.stringify(route) ||
           !['paused','failed','cancelled'].includes(current.status) ||
           parallelScope(latest.snapshot,task)!==parallelScope(located.snapshot,located.snapshot.tasks[rt.taskId]))
           return {ok:false,message:'原任务已变化或尚未停止，未自动转交。'};

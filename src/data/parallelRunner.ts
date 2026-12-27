@@ -1,9 +1,9 @@
 import {parallelTaskIssue,parallelView,type ParallelCommand} from './parallelTask';
-import {backupAgents,samePin,taskAgents} from './taskAgentPool';
+import {alternateIds,backupAgents,samePin,taskAgents} from './taskAgentPool';
 import type {AgentPin} from './taskRouting';
-import {latestRootExecution,rejectedAdmissionStopped} from './dispatchRecovery';
+import {latestRootExecution} from './dispatchRecovery';
 import type {RuntimeDriver} from './runtimeContracts';
-import {quotaExhausted} from './relayHandoff';
+import {handoffFailure} from './relayHandoff';
 import type {LocalWorkdeckDataSource} from './repository';
 import type {CommandResult,Session} from './types';
 
@@ -15,14 +15,6 @@ interface Options {
   dispatch:(projectId:string,taskId:string,command:ParallelCommand,pin?:AgentPin)=>Promise<CommandResult>;
   transfer:(sessionId:string,agentId:string,pin?:AgentPin)=>Promise<CommandResult & {sessionId?:string}>;
   onError:(error:string)=>void;
-}
-
-function quotaFailure(s?:Session) {
-  return !!s && s.origin==='dispatch' && !!s.runtime?.relay && s.runtime.purpose==='execution' &&
-    !s.linkedAsHistory && !s.runtime.handedOffTo && quotaExhausted(s) && !s.runtime.controlPending &&
-    !s.runtime.disconnected && (s.dispatchPhase==='acknowledged' || rejectedAdmissionStopped(s)) &&
-    !s.runtime?.request && !Object.keys(s.runtime?.requests??{}).length &&
-    ['failed','paused'].includes(s.status);
 }
 
 /** Only persisted turns drive progress. No screen needs to stay mounted. Coalesce
@@ -66,16 +58,16 @@ export class ParallelRunner {
     const route=task.routing;
     if(route && !route.handoffDisabled) {
       const candidates=view ? view.group.merge ? [view.merge] : view.rows.map(row=>row.session) : [latestRootExecution(project,taskId)];
-      const source=candidates.find((s):s is Session=>!!s && s.id!==route.pause?.sessionId && quotaFailure(s) &&
+      const source=candidates.find((s):s is Session=>!!s && s.id!==route.pause?.sessionId && handoffFailure(s,route) &&
         s.runtime?.projectId===projectId && s.runtime.taskId===taskId && s.taskId===taskId &&
         (view ? s.runtime.parallelGroupId===view.group.id : !s.runtime.parallelGroupId && !s.runtime.workItemId));
       if(source){
         const choices=backupAgents(project,task,source,this.options.driver);
         let issue='当前没有其他可用的 Agent，已保留进度。';
-        for(const {id,profile} of choices){
+        for(const {id,profile,binding} of choices){
           if(paused(projectId) || busy(key))return;
           try {
-            const next=await transfer(source.id,id,{id,profile});
+            const next=await transfer(source.id,id,{id,profile,binding});
             if(next.ok || next.sessionId)return;
             issue=next.message||issue;
             // Only a failed connection preflight can safely try another target.
@@ -88,11 +80,11 @@ export class ParallelRunner {
         if(!view || view.group.merge || !view.ready || choices.length){
           base.mutateRuntimeProject(projectId,d=>{
             const current=d.tasks[taskId],s=d.sessions[source.id];
-            if(!current?.routing || current.manualClosure || current.completion || !quotaFailure(s) ||
+            if(!current?.routing || current.manualClosure || current.completion || !handoffFailure(s,current.routing) ||
                 s.runtime?.dispatchId!==source.runtime?.dispatchId)return;
             current.routing.pause={sessionId:source.id,message:issue};
             const group=current.parallel && parallelView(d,current);
-            if(group && (choices.length || group.merge || !group.rows.some(r=>!r.source && !quotaFailure(r.session))))
+            if(group && (choices.length || group.merge || !group.rows.some(r=>!r.source && !handoffFailure(r.session,route))))
               group.group.attention={stamp:group.stamp,message:issue};
           });
           return;
@@ -100,31 +92,23 @@ export class ParallelRunner {
       }
     }
     if(!view)return;
-    const {rows,group,merge}=view;
-    const replied=rows.filter(row=>row.source);
-    // Keep old groups inside their original set of successful recipients.
-    const legacy=(s?:Session)=>!route && quotaFailure(s) && !s?.runtime?.predecessorSessionId;
-    const exhausted=group.merge ? (legacy(merge)?merge:undefined) : rows.find(row=>legacy(row.session))?.session;
-    const backup=exhausted && replied.find(row=>row.member.agentId!==exhausted.agentId &&
-      !rows.some(other=>other.member.agentId===row.member.agentId && quotaExhausted(other.session)));
-    let result:CommandResult;
-    if (exhausted && backup) {
-      result=await transfer(exhausted.id,backup.member.agentId);
-    } else {
-      if (group.merge || !view.ready || !replied.length) return;
-      const pool=route && taskAgents(project,task,this.options.driver).filter(a=>samePin(route,a));
-      const possible=pool ? replied.filter(r=>pool.some(a=>a.id===r.member.agentId)) : replied;
-      const active=possible.filter(r=>!pool?.find(a=>a.id===r.member.agentId)?.unavailable);
-      const choices=active.length ? active : possible;
-      const owner=choices.find(row=>row.member.agentId===group.coordinatorId) ?? choices[0];
-      const pin=route?.pool.find(a=>a.id===owner?.member.agentId);
-      result=owner ? await dispatch(projectId,taskId,{kind:'merge',groupId:group.id,expectedSources:view.stamp,
-        coordinatorId:owner.member.agentId,allowPartial:!!view.omitted.length},pin)
-        : {ok:false,message:'本次任务的 Agent 连接已更换，已保留各份回复。'};
-    }
+    const {rows,group}=view;
+    if(group.merge || !view.ready)return;
+    // The owner comes from the original decision. A completed peer can take
+    // over only when it is a designated alternate, never because it finished first.
+    const pool=taskAgents(project,task,this.options.driver).filter(a=>!route || samePin(route,a));
+    const lead=rows.find(row=>row.member.agentId===group.coordinatorId);
+    const tool=lead?.session?.runtime?.connection.tool;
+    const backups=route && !route.handoffDisabled && tool ? alternateIds(pool,tool,route) : [];
+    const owner=[group.coordinatorId,...backups].find(id=>pool.some(a=>a.id===id && !a.unavailable) &&
+      rows.some(row=>row.member.agentId===id && row.source));
+    const pin=route?.pool.find(a=>a.id===owner);
+    const result=owner ? await dispatch(projectId,taskId,{kind:'merge',groupId:group.id,expectedSources:view.stamp,
+      coordinatorId:owner,allowPartial:!!view.omitted.length},pin)
+      : {ok:false,message:'汇总人及已指定的备用连接暂不可用，已保留各份回复。'};
     if (!result.ok && !paused(projectId)) base.mutateRuntimeProject(projectId,d=>{
       const current=d.tasks[taskId],next=current && parallelView(d,current);
-      if (next?.group.id!==group.id || next.group.merge?.sessionId!==group.merge?.sessionId ||
+      if (next?.group.id!==group.id || next.group.merge?.sessionId!==group.merge?.sessionId || next.stamp!==view.stamp ||
           next.rows.some((row,i)=>row.member.sessionId!==rows[i].member.sessionId)) return;
       // A failed stop or preflight is not an invitation to spend again on every event.
       next.group.attention={stamp:next.stamp,message:result.message||'请检查连接后继续。'};

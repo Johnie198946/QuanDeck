@@ -76,6 +76,7 @@ import { projectConnectionForRun } from './project-connection.mjs';
 
 protocol.registerSchemesAsPrivileged([{ scheme: 'quandeck', privileges: { standard: true, secure: true, supportFetchAPI: true, corsEnabled: true } }]);
 const directory = path.dirname(fileURLToPath(import.meta.url));
+let askAgentPermission;
 let window, bridge, service, protection, store, projectFolders, core, corePromise, commandNames, tray, deriveActivity, scanTimer, contextAccess, prepareProjection, specAttachmentImport, resultFiles;
 const deletingProjects=new Set();
 let knowledgeReviews, mapService, outcomeOrganizer, markdownVault;
@@ -246,6 +247,13 @@ async function ensureCore() {
     const verifyDeliveryFiles = createDeliveryFileVerifier({ snapshot: async id => await core.getProjectSnapshot(id), readRun: id => service.runtime.read(id), store,
       decodeImageSize: bytes => nativeImage.createFromBuffer(bytes).getSize() });
     const driver = Object.assign(Object.create(service.runtime), { relayTasks: true, verifyDeliveryFiles,
+      decideTask(input) {
+        // Only core dispatch builds this request. Use the same permission channel
+        // as a user's other Agent turns, without borrowing a note or chat session.
+        if (!askAgentPermission || quitting || maintenanceActive || deletingProjects.has(input.projectId))
+          throw Error('项目暂时不可用。');
+        return service.runtime.assist(input,undefined,{signal:graphShutdown.signal,askAgentPermission});
+      },
       dispatchProfiles() {
         const {profiles}=module.reusableAgentProfiles(store.read('quandeck.configured-agents.v1',[]));
         const connected=service.exportConnections();
@@ -1384,7 +1392,7 @@ if (ownsInstance) app.whenReady().then(async () => {
   }
   const assistantRequests = createAssistantRequests();
   const interactionFor = event => (data,signal) => showAgentRequest(data,signal,event);
-  const askAgentPermission = interactionFor();
+  askAgentPermission = interactionFor();
   async function showAgentRequest({tool, summary, choices, questions, unsupported, sourceSessionId, studioRequestId, optional}, signal,event) {
     signal?.throwIfAborted();
     if(event)requireTrusted(event);

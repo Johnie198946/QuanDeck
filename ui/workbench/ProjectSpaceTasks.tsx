@@ -1,9 +1,8 @@
 import { DialogCloseButton, ModalDialog } from '../../src/components/ui/ModalDialog';
-import {suggestedPlan,taskObjective} from '../../src/data/taskRouting';
 import {ParallelTaskPanel,ParallelTaskSetup} from '../../src/components/projects/ParallelTaskPanel';
 import {newParallelPlan} from '../../src/components/projects/ParallelPlanEditor';
 import {TaskHandoff} from '../../src/components/projects/TaskHandoff';
-import {quotaExhausted} from '../../src/data/relayHandoff';
+import {handoffFailure,quotaExhausted} from '../../src/data/relayHandoff';
 import {useTaskAgents} from '../../src/components/projects/OutlineReview';
 import {parallelTaskIssue,type ParallelPlan} from '../../src/data/parallelTask';
 import {needsSplitReview} from '../../src/data/splitReview';
@@ -544,8 +543,7 @@ export function ProjectSpaceTaskDrawer({ snapshot, branch, run, onClose,cover,no
   const tookOver=!team && row.session?.runtime?.automaticHandoff && row.session.dispatchPhase==='acknowledged' &&
     predecessor && snapshot.sessions[predecessor]?.runtime?.handedOffTo===row.session.id && snapshot.sessions[predecessor].agentId;
   const transferIssue=task.routing?.pause?.sessionId===row.session?.id && task.routing?.pause?.message;
-  const takingOver=canTransfer && !transferIssue && quotaExhausted(row.session) && task.routing?.pool.length &&
-    !task.routing.handoffDisabled && !row.session?.runtime?.disconnected && ['failed','paused'].includes(row.session?.status??'');
+  const takingOver=canTransfer && !transferIssue && task.routing?.pool.length && handoffFailure(row.session,task.routing);
   const switchTo=async(target:string)=>{
     if (!handoff || executing || !runtime.handoffSession) return;
     setExecuting(true);
@@ -626,7 +624,7 @@ export function ProjectSpaceTaskDrawer({ snapshot, branch, run, onClose,cover,no
         edit={mayPlan?()=>{
           const lead=selectedAgent || executionAgent(snapshot,branch) || defaultId;
           setSetupMessage('');
-          setPlan(suggestedPlan(available,lead,taskObjective(task))??newParallelPlan(available,lead));
+          setPlan(newParallelPlan(available,lead));
           requestAnimationFrame(()=>dialog.current?.querySelector<HTMLElement>('.qd-parallel-edit .qf-agent')?.focus({preventScroll:true}));
         }:undefined}/>}
         <button type="button" aria-label={'编辑排期：'+branch.title} onClick={()=>setEditingPlan(true)}>
@@ -658,9 +656,9 @@ export function ProjectSpaceTaskDrawer({ snapshot, branch, run, onClose,cover,no
     </details>}
     {tookOver && !transferIssue && !task.manualClosure && !task.completion && !row.session?.failure && active===0 &&
       <p className="qf-transfer-receipt" role="status"><Icon name="merge" size={14}/>
-        {snapshot.agents.find(a=>a.id===tookOver)?.name||tookOver} 额度用完，{snapshot.agents.find(a=>a.id===row.session?.agentId)?.name||'Agent'} 已自动接手
+        {snapshot.agents.find(a=>a.id===tookOver)?.name||tookOver} {predecessor && quotaExhausted(snapshot.sessions[predecessor])?'额度用完':'执行中断'}，{snapshot.agents.find(a=>a.id===row.session?.agentId)?.name||'Agent'} 已自动接手
       </p>}
-    {!!takingOver && !hasRequest && <p className="qps-task-issue" role="status">额度已用完，正在核对进度并寻找可接手的 Agent…</p>}
+    {!!takingOver && !hasRequest && <p className="qps-task-issue" role="status">{quotaExhausted(row.session)?'额度已用完':'执行中断'}，正在核对进度并寻找可接手的 Agent…</p>}
     {canTransfer && !takingOver && row.session && !hasRequest && <section className="qf-takeover">
       <div><strong>{snapshot.agents.find(a=>a.id===row.session!.agentId)?.name||'Agent'} {quotaExhausted(row.session)?'额度已用完':'已中断'}</strong>
         <p>{transferIssue||'接手时会带上原任务、公开进展和项目记忆。'}</p></div>

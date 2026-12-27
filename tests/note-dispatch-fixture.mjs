@@ -1,6 +1,6 @@
-export async function installNoteBridge(page,{withProject=true,profileKind,projectName,relayTasks=false,multiTurn=false,parallel=false,agentCount=4}) {
+export async function installNoteBridge(page,{withProject=true,profileKind,projectName,relayTasks=false,multiTurn=false,parallel=false,agentCount=4,decisionPlan,corrections}) {
   // Run the desktop frontend's real command bridge and repository in this isolated browser.
-  await page.addInitScript(({withProject,profileKind,projectName,relayTasks,multiTurn,parallel,agentCount})=>{
+  await page.addInitScript(({withProject,profileKind,projectName,relayTasks,multiTurn,parallel,agentCount,decisionPlan,corrections})=>{
     let ready;
     async function backend(){
       const {LocalWorkdeckDataSource}=await import('/src/data/repository.ts');
@@ -70,8 +70,16 @@ export async function installNoteBridge(page,{withProject=true,profileKind,proje
         emit(run,{status:'waiting_reply',turnCompleted:true,reply:{id:crypto.randomUUID(),text}});
         await window.noteDispatchRuntime.flushRuntime();
       };
+      window.agentDecisionRequests=[];
       const runtime=createRuntimeDataSource(base,{
         relayTasks,
+        ...(decisionPlan && {decideTask:async input=>{
+          window.agentDecisionRequests.push(input);
+          const now=new Date().toISOString();
+          const output=input.outputSchema.properties.corrections ? {corrections:corrections??[]} : decisionPlan;
+          return {...input,startedAt:now,acceptedAt:now,finishedAt:now,sourceSessionId:crypto.randomUUID(),
+            toolPolicy:'agent-defaults',contextPolicy:'new-agent-session',actualTokens:null,budgetExceeded:false,output};
+        }}),
         subscribe:callback=>{window.noteDispatchEmit=callback;return ()=>{};},listRuns:()=>records,scan:async()=>({sessions:[]}),control:async(id,action,payload)=>{
           if(!parallel)return multiTurn?{stoppedConfirmed:action==='stop'}:{};
           const run=records.find(r=>r.runId===id);
@@ -166,5 +174,5 @@ export async function installNoteBridge(page,{withProject=true,profileKind,proje
       compareKnowledge:async(old,next)=>{const key='quandeck.personal-knowledge.v1';if(localStorage.getItem(key)!==old)return false;localStorage.setItem(key,next);return true;},
       savePreference:async(key,value)=>localStorage.setItem(key,value)
     };
-  },{withProject,profileKind,projectName,relayTasks,multiTurn,parallel,agentCount});
+  },{withProject,profileKind,projectName,relayTasks,multiTurn,parallel,agentCount,decisionPlan,corrections});
 }

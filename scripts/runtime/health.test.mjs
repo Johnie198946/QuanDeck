@@ -7,6 +7,13 @@ import os from 'node:os';
 import { createRuntimeDriver } from './driver.mjs';
 import { createBridgeService, commandInvocation } from '../agent-bridge.mjs';
 import { classifyIncident, redactDiagnostic } from './health.mjs';
+test('only a reported process exit can supplement a native stop receipt',()=>{
+  assert.equal(classifyIncident('源端进程已退出（1）').processExited,true);
+  assert.equal(classifyIncident('源端进程已退出（signal）').processExited,true);
+  assert.equal(classifyIncident('WorkBuddy 已退出，未交回完整成果').processExited,true);
+  for(const message of ['thread old-1 already has an active writer','连接已关闭','源端进程尚未退出，请核对执行状态'])
+    assert.equal(classifyIncident(message).processExited,undefined);
+});
 const binary = fileURLToPath(new URL('./fixtures/protocol-peer.mjs', import.meta.url));
 const base = { connectionId:'primary', tool:'codex', binary, nodePath:process.execPath, projectPath:path.dirname(binary) };
 const input = { dispatchId:'health-1', connectionId:'primary', projectId:'p', taskId:'t', agentId:'a', prompt:'silent' };

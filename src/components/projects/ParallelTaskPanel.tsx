@@ -163,6 +163,8 @@ function Team({snapshot,task,view,renderReply,related,history}:PanelProps & {vie
     <summary><Icon name="folder" size={15}/>项目记忆 · {snapshot.project.name}<Icon name="chevron-down" size={14}/></summary>
     {task.routing?.mode==='auto' && <p>自动安排 · {task.routing.reason}
       {task.routing.planner && <> · {task.routing.planner.tool} 判断分工{task.routing.planner.actualTokens!=null && ' · '+task.routing.planner.actualTokens+' tokens'}</>}</p>}
+    {task.routing?.criteria?.map((criterion,index)=><p key={index}>核对项 {index+1} · {criterion}</p>)}
+    {group.review && <p>{group.review.receipt.tool} 已检查分工回复{rows.some(r=>r.member.revision) && '，已提出补做要求'}</p>}
     {rows.map(row=><MemoryReceipt key={row.member.id} snapshot={snapshot} task={task} name={row.name} sessionId={row.session?.id}/>)}
     {merge && <MemoryReceipt snapshot={snapshot} task={task} name="汇总" sessionId={merge.id}/>}
   </details>{related}</div>;
@@ -177,7 +179,7 @@ function Team({snapshot,task,view,renderReply,related,history}:PanelProps & {vie
     return {key:member.id,agentId:member.agentId,name,lead:member.id===lead?.member.id,
       assignment:member.instruction,...(active && !source ? currentSessionProgress(session) : {}),
       state:source?'ready':blocked?'blocked':active?'running':'waiting',
-      caption:!source && quotaExhausted(session)?'额度不足':label};
+      caption:!source && quotaExhausted(session)?'额度不足':active && member.revision?'补做中':label};
   });
   const collecting=!!merge && !closed && merge.dispatchPhase==='acknowledged' &&
     (merge.status==='running'||merge.status==='queued') && !merge.runtime?.disconnected;
