@@ -95,6 +95,26 @@ try {
   assert.equal(await relay.locator('[data-loop]').count(),0);
   assert.equal(await relay.locator('label[data-state=selected] .qf-lens').count(),2);
   assert.equal(await relay.locator('.qf-current').last().evaluate(el=>getComputedStyle(el).animationIterationCount),'1');
+  // Sample the rendered dash. A long ease-out can still finish visually in a flash.
+  const timing=await relay.evaluate(root=>{
+    const pulse=root.querySelector('.qf-current');
+    const flight=pulse.getAnimations().find(a=>a.animationName==='qf-flow');
+    const lens=root.querySelector('label[data-state=selected] .qf-lens');
+    const arrival=lens.getAnimations().find(a=>a.animationName==='qd-relay-arrive');
+    const {duration}=flight.effect.getTiming();
+    const {delay}=arrival.effect.getTiming();
+    flight.pause();
+    const positions=[.25,.5,.75].map(fraction=>{
+      flight.currentTime=duration*fraction;
+      return -parseFloat(getComputedStyle(pulse).strokeDashoffset);
+    });
+    flight.play();
+    return {duration,delay,positions};
+  });
+  assert.ok(timing.duration>=1350 && timing.duration<=1800,JSON.stringify(timing));
+  assert.ok(timing.delay>=timing.duration*.65 && timing.delay<timing.duration*.85);
+  const [early,mid,late]=timing.positions;
+  assert.ok(early>20 && early<40 && mid>40 && mid<65 && late>65 && late<90,JSON.stringify(timing));
   assert.equal(await routes.count(),2);
   assert.equal(await page.evaluate(()=>window.comparisonRequests.length),0);
   await assignment.screenshot({path:path.join(output,'agent-relay.png'),animations:'disabled'});
@@ -111,6 +131,7 @@ try {
   assert.ok(offsets.length>1 && offsets.every(v=>v<2),JSON.stringify(offsets));
   await page.emulateMedia({reducedMotion:'reduce'});
   assert.equal(await relay.locator('.qf-packet .qf-current').first().evaluate(el=>getComputedStyle(el).animationName),'none');
+  assert.equal(await relay.locator('label[data-state=selected] .qf-lens').first().evaluate(el=>getComputedStyle(el).animationName),'none');
   await page.setViewportSize({width:310,height:650});
   await assignment.locator('.qd-relay-links').waitFor({state:'hidden'});
   assert.equal(await assignment.evaluate(el=>el.scrollWidth>el.clientWidth+1),false);

@@ -2,6 +2,7 @@
 .qd-product-dispatch-choices legend {width:100%;padding:0;font-weight:600;font-size:14px;line-height:28px}
 .qd-product-dispatch-choices legend span {float:right;font-size:12px;font-weight:400;color:var(--qr-muted)}
 .qd-agent-relay {
+  --qd-relay-duration:1.5s;
   --qf-radius:clamp(18px,4.75cqi,22px);
   --hub-size:clamp(44px,12.5cqi,72px);
   --origin:clamp(24px,10cqi,56px);
@@ -20,7 +21,11 @@
 .qd-agent-relay.qf-routes [data-state=selected] {--qf-tint:var(--qf-sea)}
 .qd-relay-links .qf-strand[data-state=available] .qf-rail {opacity:.3}
 .qd-relay-links .qf-strand[data-active] .qf-rail {stroke-width:1.45;opacity:.83}
-.qd-relay-links .qf-packet path {animation-duration:720ms;animation-delay:0s}
+/* Most of the timeline belongs to the visible stretch between the two lenses. */
+.qd-relay-links .qf-packet path {
+  animation-duration:var(--qd-relay-duration);animation-delay:0s;
+  animation-timing-function:linear(0, .27 8%, .78 85%, 1);
+}
 .qd-relay-people {display:grid;grid-template-columns:minmax(0,1fr);grid-auto-rows:1fr;margin-inline-start:var(--fork)}
 .qd-relay-people label {
   position:relative;display:flex;align-items:center;gap:clamp(10px,3cqi,16px);
@@ -42,19 +47,20 @@
 .qd-relay-name strong {font-weight:500}
 .qd-relay-name small {font-size:13px;color:var(--qr-muted)}
 .qd-relay-people [data-state=selected] strong {font-weight:650}
-.qd-agent-relay[data-single] {--fork:10px}
+.qd-agent-relay[data-single] {--fork:10px;--qd-relay-duration:0s}
 @container (max-width:265px) {
-  .qd-agent-relay {--fork:10px}
+  .qd-agent-relay {--fork:10px;--qd-relay-duration:0s}
   .qd-relay-links,.qd-relay-origin {display:none}
   .qd-relay-people [data-state=selected]::before {background:var(--qr-subtle)}
 }
 @media (prefers-reduced-motion:no-preference) {
   html:not([data-motion=reduced]) .qd-relay-people {
-    & label:has(input:enabled):hover .qf-lens {transform:scale(1.06)}
-    & label[data-state=selected] .qf-lens {animation:qd-relay-arrive .3s var(--qr-in) .36s}
+    & .qf-lens {transition-duration:.42s;transition-timing-function:ease-in-out}
+    & label:has(input:enabled):hover .qf-lens {transform:scale(1.035)}
+    & label[data-state=selected] .qf-lens {animation:qd-relay-arrive .56s ease-in-out calc(var(--qd-relay-duration) * .77)}
   }
 }
-@keyframes qd-relay-arrive {45% {scale:1.1}}
+@keyframes qd-relay-arrive {50% {scale:1.055}}
 @media(forced-colors:active) {
   .qd-relay-people label[data-state=selected] .qf-lens {outline:3px solid Highlight;outline-offset:2px}
 }
