@@ -1,3 +1,6 @@
+import {TaskMaterialPicker,TaskMaterialRow,type MaterialView} from '../../../ui/workbench/worknote/TaskMaterialPicker';
+import {bindTaskMaterials,checkedDraft,hasSelection,taskMaterialDraft,type TaskMaterialDraft} from '../../data/taskMaterialDraft';
+import {materialQuestion} from '../../data/taskPreparation';
 import type {OutcomeActionDraft} from '../../data/outcomeActions';
 import {visibleSubprojects} from '../../data/businessTasks';
 import {TaskComposer,ExecutionPicker} from '../projects/TaskComposer';
@@ -33,6 +36,9 @@ export function HomeTaskDialog({projects,initialProject,projectLocked=false,mate
   const pending=useRef(false);
   const [project,setProject]=useState(initialProject ?? (projects.length ? '' : 'new'));
   const [sub,setSub]=useState('');
+  const [picking,pick]=useState<MaterialView>();
+  const [selections,keep]=useState<Record<string,TaskMaterialDraft>>({});
+  const selection=selections[project]??taskMaterialDraft();
   const [goal,describe]=useState('');
   const [template,chooseTemplate]=useState<OutcomeNoteTemplate>();
   const [projectName,setProjectName]=useState('');
@@ -68,18 +74,23 @@ export function HomeTaskDialog({projects,initialProject,projectLocked=false,mate
     }else{setDraft(undefined);chooseAgent(value);}
     setError('');
   }
-  async function submit(execute=false){
+  async function submit(execute=false,confirmed?:TaskMaterialDraft){
     if(pending.current || !canContinue || !title.trim())return;
     if(execute && (planIssue || chosenAgent && !plan && !available.has(chosenAgent))){
       setError(planIssue||'指定的 Agent 连接已变化。请选择可用连接。');return;
     }
+    if(execute&&!confirmed&&materialQuestion(title)&&!hasSelection(selection)&&(!fields.background.trim()||fields.background.trim()===title.trim())){
+      pick('execute');return;
+    }
+    const draft=confirmed??selection;
     pending.current=true;setBusy(true);setError('');
     try{
       if(fromAgent&&fields.plan.length>6000)throw Error('计划超过 6000 字，请缩短后保存。');
       const refs=materials?.filter((_,i)=>fields.background.includes(excerpts[i])).map(item=>item.fingerprint);
-      const brief=readTaskBriefFields({...fields,
+      const preparation=await checkedDraft(draft,chosen?.project.id);
+      const brief=readTaskBriefFields({...fields,preparation,
         ...(refs?.length && {materialRefs:refs}),
-        ...((materials?.length||action) && {materialRequestId:requestId.current}),
+        ...((materials?.length||action||hasSelection(draft)) && {materialRequestId:requestId.current}),
         ...(action&&{outcomeAction:action.source}),
         criteria:fields.criteria.split(/\r?\n/u)});
       let id=created ?? chosen?.project.id;
@@ -88,9 +99,11 @@ export function HomeTaskDialog({projects,initialProject,projectLocked=false,mate
         if(!result.ok || !result.projectId)throw Error(result.message || '项目创建失败。');
         id=result.projectId;setCreated(id);
       }
-      const attachments=materials?.length?await prepareTaskMaterials(api,id,materials,includeFiles):[];
+      const originals=materials?.length?await prepareTaskMaterials(api,id,materials,includeFiles):[];
+      const bound=await bindTaskMaterials(api,id,draft,originals);
+      if(bound.preparation)brief.preparation=bound.preparation;
       const placement=group&&{subprojectId:group.id,expectedRevision:chosen!.projectPlanning!.revision};
-      const result=await api.createTaskWithAttachments(title.trim(),attachments,id,undefined,'manual',brief,placement);
+      const result=await api.createTaskWithAttachments(title.trim(),bound.attachments,id,undefined,'manual',brief,placement);
       if(!result.ok || !result.taskId)throw Error(result.message || '任务创建失败。');
       if(execute && mayExecute && runtime.dispatchProjectTask){
         // A delivery problem must never send the user back through creation.
@@ -167,6 +180,12 @@ export function HomeTaskDialog({projects,initialProject,projectLocked=false,mate
               event.preventDefault();event.currentTarget.form?.requestSubmit();
             }}}/>
         </TaskComposer>
+        <TaskMaterialRow value={selection} goal={title} project={chosen} busy={busy} open={pick} other={!!materials?.length||!!action}/>
+        {picking&&<TaskMaterialPicker value={selection} project={chosen} goal={title} view={picking} close={()=>pick(undefined)}
+          confirm={next=>{
+            keep(prior=>({...prior,[project]:next}));pick(undefined);setError('');
+            if(picking==='execute')void submit(true,next);
+          }}/>}
         {onOpenTask&&<ExistingTasks rows={existing} busy={busy} hint="已有相同名称或目标。可打开原任务，或单独创建。"
           open={id=>{onClose();onOpenTask(project,id)}}/>}
         {plan && <ParallelPlanEditor agents={available} plan={plan} change={setDraft} busy={busy}/>}

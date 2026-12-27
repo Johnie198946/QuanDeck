@@ -1,3 +1,6 @@
+import {TaskMaterialRow,SavedTaskMaterialPicker,useTaskMaterialReview,type MaterialView} from '../../../ui/workbench/worknote/TaskMaterialPicker';
+import {canPrepareMaterials,hasTaskSources} from '../../data/taskPreparation';
+import {taskMaterialDraft} from '../../data/taskMaterialDraft';
 import type { BackAction } from '../ui/BackButton';
 import { DirectoryHeader } from '../../../ui/workbench/DirectoryTitle';
 import {flushSync} from 'react-dom';
@@ -60,6 +63,8 @@ const self = 'qd:self';
 
 export function ProductDispatchDock({ onManage }: { onManage: () => void }) {
   const { snap, api, toast, drag, setDrag } = useWorkdeck();
+  const materialReview=useTaskMaterialReview();
+  const [picking,pick]=useState<MaterialView>();
   const [dragTarget, setDragTarget] = useState<ProductTaskTarget>();
   const [target, setTarget] = useState<ProductTaskTarget>();
   const [comparison, setComparison] = useState<{target:ProductTaskTarget; picked?:string[]}>();
@@ -79,7 +84,7 @@ export function ProductDispatchDock({ onManage }: { onManage: () => void }) {
     if (sending.current) return;
     setComparison(undefined);
     setSelected(next.agentId ? [next.agentId] : []);
-    setTarget(next); setDragTarget(undefined); setDrag(null); setOver(undefined); setError('');
+    pick(undefined);setTarget(next); setDragTarget(undefined); setDrag(null); setOver(undefined); setError('');
   };
   useEffect(() => {
     const started = (event: Event) => { setDragTarget((event as CustomEvent<ProductTaskTarget>).detail); setOver(undefined); };
@@ -117,7 +122,7 @@ export function ProductDispatchDock({ onManage }: { onManage: () => void }) {
       return [id];
     });
   };
-  const close = () => { if (!sending.current) {setTarget(undefined);setError('');} };
+  const close = () => { if (!sending.current) {pick(undefined);setTarget(undefined);setError('');} };
   const submit = async () => {
     if (!available || running || sending.current || !task || !target || !selected.length) return;
     if (selected.length > 1) {
@@ -133,6 +138,7 @@ export function ProductDispatchDock({ onManage }: { onManage: () => void }) {
         else await api.setTaskOwner(task.id, 'me');
         toast('已分派给你');
       } else {
+        if(!item&&api.mode==='live'&&!await materialReview.review(snap,[task]))return;
         const runtime = api as typeof api & Partial<RuntimeCommands>;
         const result = api.mode === 'live' && 'dispatchProjectTask' in runtime && typeof runtime.dispatchProjectTask === 'function'
           ? await runtime.dispatchProjectTask(snap.project.id,task.id,id,item?.id,false,undefined,'single')
@@ -175,8 +181,12 @@ export function ProductDispatchDock({ onManage }: { onManage: () => void }) {
       {comparisonMode && selected.length < 2 && <button type="button" className="qd-btn ghost qd-compare-open"
         disabled={pending || running || compareChoices.length < 2} title={compareChoices.length < 2 ? '先连接两位支持只读分析的 Agent' : undefined}
         onClick={() => { setComparison({target}); close(); }}>请多个 Agent 出方案</button>}
+      {task&&!item&&selected.length===1&&selected[0]!==self&&canPrepareMaterials(snap,task)&&
+        <TaskMaterialRow project={snap} goal={task.title} value={taskMaterialDraft(task)} other={hasTaskSources(task)} busy={pending} open={pick}/>}
       <details className="qd-product-dispatch-material"><summary>查看随任务发送的资料（{materials.length} 项）</summary><dl>{materials.map(([label,value]) => <div key={label}><dt>{label}</dt><dd>{value}</dd></div>)}</dl></details>
     </ConfirmDialog>}
+    {materialReview.dialog}
+    {task&&picking&&<SavedTaskMaterialPicker key={task.id} project={snap} task={task} view={picking} close={()=>pick(undefined)}/>}
     {comparison && <TaskAgentComparison target={comparison.target} confirmedAgents={comparison.picked} choices={compareChoices} onClose={() => setComparison(undefined)} />}
   </>;
 }

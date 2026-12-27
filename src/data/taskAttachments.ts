@@ -32,3 +32,8 @@ export function validateTaskAttachments(files: OutputAttachment[]): OutputAttach
     return { id: file.id, name: file.name, type: file.type, size: file.size, ...(file.sha256 && {sha256:file.sha256}) };
   });
 }
+
+export function checkPendingFiles(files: File[], existing = 0) {
+  if (existing + files.length > MAX_TASK_ATTACHMENTS) throw new Error('每个任务最多添加 20 个附件');
+  for (const file of files) if (file.size > MAX_ATTACHMENT_BYTES) throw new Error(`${file.name} 超过 25 MB`);
+}

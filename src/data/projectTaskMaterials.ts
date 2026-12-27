@@ -27,9 +27,13 @@ export function taskMaterial(projectId:string,item:ProjectCollectionItem){
 
 export {projectFileItem};
 
-function currentMaterials(snapshot:Snapshot,library:KnowledgeLibrary) {
+export function projectMaterialChoices(snapshot:Snapshot,library:KnowledgeLibrary){
   const id=snapshot.project.id;
-  const items=visibleCollection(getProjectSpaceCollection(library,id,snapshot),projectTripNote(library,id));
+  return visibleCollection(getProjectSpaceCollection(library,id,snapshot),projectTripNote(library,id));
+}
+
+function currentMaterials(snapshot:Snapshot,library:KnowledgeLibrary) {
+  const items=projectMaterialChoices(snapshot,library);
   const files=[...snapshot.project.attachments??[],...businessTasks(snapshot)
     .filter(t=>!isDiscarded(t.manualClosure)&&!snapshot.collaboration?.tasks[t.id]?.archived)
     .flatMap(task=>[...task.attachments??[],...(task.inputs??[]).flatMap(row=>row.attachments??[])])];
@@ -53,7 +57,7 @@ async function verifyProjectFile(projectId:string,file:OutputAttachment){
   }
 }
 
-export async function prepareTaskMaterials(api:Pick<WorkdeckDataSource,'listProjects'>,projectId:string,sources:ProjectTaskSource[],includeFiles=true){
+export async function resolveTaskMaterials(api:Pick<WorkdeckDataSource,'listProjects'>,projectId:string,sources:ProjectTaskSource[],includeFiles=true){
   const [projects,library]=await Promise.all([api.listProjects(),readKnowledge()]);
   const snapshot=projects.find(s=>s.project.id===projectId&&!s.project.deletedAt);
   if(!snapshot)throw Error('项目已移除，请重新打开。');
@@ -67,11 +71,14 @@ export async function prepareTaskMaterials(api:Pick<WorkdeckDataSource,'listProj
       throw Error('所选资料已变化或移除，请返回重新选择。');
     return item;
   });
-  if(!includeFiles)return [];
+  const originalsBySource=new Map<string,string[]>();
+  if(!includeFiles)return {attachments:[],originalsBySource};
   const files=new Map<string,OutputAttachment>();
-  for(const item of selected){
+  for(const [index,item] of selected.entries()){
     const originals=item.files??[];
     if(!originals.length)continue;
+    const ids:string[]=[];
+    originalsBySource.set(sources[index].fingerprint,ids);
     for(const file of originals){
       if(!item.noteId)await verifyProjectFile(projectId,file);
       // Old imports can lack a digest. Bind the returned handle to this exact
@@ -80,9 +87,14 @@ export async function prepareTaskMaterials(api:Pick<WorkdeckDataSource,'listProj
       if(!target||target.name!==file.name||target.size!==file.size||file.sha256&&file.sha256!==target.sha256)
         throw Error('没有读到所选原件，请重新选择。');
       files.set(target.id,target);
+      if(!ids.includes(target.id))ids.push(target.id);
     }
   }
-  return validateTaskAttachments([...files.values()]);
+  return {attachments:validateTaskAttachments([...files.values()]),originalsBySource};
+}
+
+export async function prepareTaskMaterials(...args:Parameters<typeof resolveTaskMaterials>){
+  return (await resolveTaskMaterials(...args)).attachments;
 }
 
 /** Only a current execution can offer "continue with Agent". New, personal and

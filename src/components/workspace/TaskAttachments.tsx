@@ -5,14 +5,11 @@ import { createPortal } from 'react-dom';
 import { useWorkdeck } from '../../state/WorkdeckContext';
 import { saveOutputFile, removeOutputFile, downloadOutputFile, fileSize } from '../../data/outputFiles';
 import type { OutputAttachment } from '../../data/types';
-import { MAX_ATTACHMENT_BYTES, MAX_TASK_ATTACHMENTS } from '../../data/taskAttachments';
+import { checkPendingFiles, MAX_ATTACHMENT_BYTES, MAX_TASK_ATTACHMENTS } from '../../data/taskAttachments';
 import { Icon } from '../ui/Icon';
 import './task-attachments.css';
 
-export function checkPendingFiles(files: File[], existing = 0) {
-  if (existing + files.length > MAX_TASK_ATTACHMENTS) throw new Error('每个任务最多添加 20 个附件');
-  for (const file of files) if (file.size > MAX_ATTACHMENT_BYTES) throw new Error(`${file.name} 超过 25 MB`);
-}
+export {checkPendingFiles} from '../../data/taskAttachments';
 
 export function TaskAttachmentsPanel({ taskId, workItemId, onClose }: {
   taskId: string; workItemId?: string; onClose?: () => void;

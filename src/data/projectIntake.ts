@@ -19,6 +19,7 @@ export const projectFileInputs = (files: File[]) =>
 
 export interface CreationDraft extends ProjectIntake {
   firstTask?:string;
+  firstTaskMaterials?:{content:import('./taskPreparation').PreparedMaterials;uploads:File[];noteFiles:import('./taskExcerpts').TaskNoteFile[]};
   id: string;
   tasks: TaskDraft[];
   supplement: string;
@@ -84,11 +85,13 @@ export async function projectDraftInput(draft: SavedProjectDraft, workspacePath?
   const first=quick&&draft.firstTask?.trim();
   if(first)tasks.push(...readPlanTasks([{key:'first',title:first,expected:first,owner:'me',deps:[]}])!);
   const analysis = draft.analysis;
+  const selection=first&&draft.firstTaskMaterials;
   return {
     outcomeNoteTemplate:draft.template??suggestOutcomeTemplate(draft.name,draft.goal),
     name:draft.name.trim(),description:draft.goal.trim(),ownerName:draft.owner.trim(),deadline:draft.deadline,
     ...(workspacePath && {workspacePath}),
-    setup:{requestId:draft.id,...(quick&&{intake:'quick'}),tasks,background,backgroundParts:{context:draft.context.trim(),supplement:draft.supplement.trim()},files:await projectFileInputs(draft.files),
+    setup:{...(selection&&{firstTaskMaterials:{preparation:selection.content,files:await projectFileInputs(selection.uploads),noteFiles:selection.noteFiles}}),
+      requestId:draft.id,...(quick&&{intake:'quick'}),tasks,background,backgroundParts:{context:draft.context.trim(),supplement:draft.supplement.trim()},files:await projectFileInputs(draft.files),
       ...(analysis && {understanding:{summary:analysis.summary,sourceId:analysis.sourceId,attachments:analysis.attachments ?? [],
         recommendations:(analysis.recommendations ?? []).filter(row=>!draft.omitted?.includes(row.id))}})},
   };

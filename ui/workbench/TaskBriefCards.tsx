@@ -200,9 +200,9 @@ function CriteriaCard({snapshot,task,item,criteria,children,renderList}:{
   </TaskDetailCard>;
 }
 
-type Props={snapshot:Snapshot;task:Task;item?:WorkItem;row?:InboxRow;run?:AnalysisTaskRun;foldDefaults?:boolean;
+type Props={snapshot:Snapshot;task:Task;item?:WorkItem;row?:InboxRow;run?:AnalysisTaskRun;foldDefaults?:boolean;materials?:ReactNode;
   runs?:Readonly<Record<string,AnalysisTaskRun>>;renderCriteria?:(criteria:string[])=>ReactNode;children?:ReactNode};
-export function TaskBriefCards({snapshot,task,item,row,run,runs,children,renderCriteria,foldDefaults}:Props) {
+export function TaskBriefCards({snapshot,task,item,row,run,runs,children,renderCriteria,foldDefaults,materials}:Props) {
   const project=snapshot.project.id,owner=briefKey(task.id,item?.id);
   const {library,ready,error:readError}=useKnowledgeLibrary();
   const book=useMemo(()=>briefBook(library,project),[library,project]);
@@ -225,6 +225,7 @@ export function TaskBriefCards({snapshot,task,item,row,run,runs,children,renderC
   return <div className="qat-info-cards qbc-cards">
     {readError&&<p role="alert">{readError}</p>}
     {card('background')}
+    {materials}
     {fold?<details className="qbc-more"><summary><Icon name="chevron-right" size={14}/>补充预期成果与验收要求</summary>{extras}</details>:extras}
   </div>;
 }

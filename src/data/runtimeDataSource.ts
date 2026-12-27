@@ -1,3 +1,4 @@
+import {materialText} from './taskPreparation';
 import {dispatchRouted} from './routedDispatch';
 import {deliveryCheck,type AgentPin,type DispatchMode,type TaskRouting} from './taskRouting';
 import {verifyTarget} from './taskAgentPool';
@@ -984,7 +985,8 @@ class RuntimeSource {
     const request = 'expected' in currentOwner ? currentOwner.expected || title : task.originalTitle || title;
     const noteSourceTask = inputs.some(input=>input.noteSource);
     const instruction=!itemId && task.noteWork?.instruction;
-    const parts = [instruction && instruction!==request ? '本次任务要求\n'+instruction : '',request, ...sections, ...inputs.flatMap(input => {
+    const parts = [instruction && instruction!==request ? '本次任务要求\n'+instruction : '',request, ...sections,
+      itemId?'':materialText(task.brief?.preparation), ...inputs.flatMap(input => {
       // The note selection is also used as the task title. Remove only that
       // exact duplicate, preserving distinct user text and attachment paths.
       const duplicate = input.noteSource && input.text.replace(/^来自笔记《[^\n]*》\n/,'') === request;
@@ -1122,6 +1124,7 @@ class RuntimeSource {
       value.project.attachments ?? [],
       value.tasks[attachmentTask]?.attachments ?? [],
       value.tasks[attachmentTask]?.inputs ?? [],
+      value.tasks[attachmentTask]?.brief?.preparation,
       itemId ? value.orchestrations?.[taskId]?.items[itemId]?.attachments ?? [] : [],
       itemId ? value.orchestrations?.[taskId]?.items[itemId]?.inputs ?? [] : [],
     ]);
@@ -1358,7 +1361,7 @@ class RuntimeSource {
       const travelGuide=noteSourceTask ? noteDispatchGuide(travelRequest,taskInputs.at(-1)?.at,d.project.timeZone)
         : purpose==='execution' && stayTaskAdvice(travelRequest);
       const projectMemory = dispatchProjectMemory(d, context);
-      prompt = [context.prompt, method.prompt, briefInput?.prompt, briefFiles, inputPrompt, noteSourceTask&&reference, continuation, continuationRequest && '用户在项目聊天中追加的续做要求（原文）\n' + continuationRequest, workbenchContract && workbenchCheckInstructions(workbenchContract), recalled, handoff?.brief, attachmentPrompt, instructions, travelGuide, noteSourceTask&&preparationContext(d,taskId,itemId), references.length?'用户授权的跨项目资料索引（按需读取，引用时保留 sourceProjectId、artifactId、hash）：'+JSON.stringify(references)+(omittedGrants?`（另有 ${omittedGrants} 份可选资料未装入本次索引）`:'' ):'', (!directReply || context.sources.length || grants.length || context.projectIndexHash) && this.driver.contextAccess?.(binding,grants), !directReply && !resumeFrom && '执行能力：新建源会话；外部 CLI 的工具权限强隔离未验证；用量和额度由源 Agent 管理。'].filter(Boolean).join('\n\n');
+      prompt = [context.prompt, method.prompt, briefInput?.prompt, briefFiles, inputPrompt, purpose==='execution'&&!itemId&&materialText(noteTask?.brief?.preparation), noteSourceTask&&reference, continuation, continuationRequest && '用户在项目聊天中追加的续做要求（原文）\n' + continuationRequest, workbenchContract && workbenchCheckInstructions(workbenchContract), recalled, handoff?.brief, attachmentPrompt, instructions, travelGuide, noteSourceTask&&preparationContext(d,taskId,itemId), references.length?'用户授权的跨项目资料索引（按需读取，引用时保留 sourceProjectId、artifactId、hash）：'+JSON.stringify(references)+(omittedGrants?`（另有 ${omittedGrants} 份可选资料未装入本次索引）`:'' ):'', (!directReply || context.sources.length || grants.length || context.projectIndexHash) && this.driver.contextAccess?.(binding,grants), !directReply && !resumeFrom && '执行能力：新建源会话；外部 CLI 的工具权限强隔离未验证；用量和额度由源 Agent 管理。'].filter(Boolean).join('\n\n');
       // The retrieval allowance does not include the complete workbench brief,
       // the original user instructions, or owned attachment paths.
       const taskTokenBudget = briefInput ? 64000 : Math.min(64000, (context.tokenBudget ?? 6000) + 10000);

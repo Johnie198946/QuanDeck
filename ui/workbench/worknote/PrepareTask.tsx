@@ -8,16 +8,15 @@ import {createPortal} from 'react-dom';
 import {NoteTaskDialog,type NoteTaskSource} from '../../../src/components/knowledge/NoteTaskDialog';
 import type {KnowledgeNote} from '../../../src/data/knowledgeNotes';
 import {readKnowledge} from '../../../src/data/knowledgeStore';
-import {materialKinds,materialNames,emptyPreparation,preparationChoices,preparationSections,preparationText,savePreparation,verifyPreparedSource,needsMask,maskExcerpts,
-  type MaterialKind,type TaskPreparation} from '../../../src/data/notePreparation';
-import {clean} from '../../../src/data/chat/privacy';
+import {materialNames,emptyPreparation,preparationChoices,preparationText,savePreparation,verifyPreparedSource,needsMask,maskExcerpts,
+  type TaskPreparation} from '../../../src/data/notePreparation';
+import {ExcerptPicker,PreparationFields} from './PreparationFields';
 import {scopeKey} from '../../../src/data/workNote';
 import {useWorkdeck} from '../../../src/state/WorkdeckContext';
 import {useSidebar} from '../studio/StudioInspector';
 import {I,Modal} from './common';
 import './prepare-task.css';
 
-const hint={idea:'希望保留的判断、角度或想法',method:'希望怎么分析，采用什么步骤或口径',data:'数字、出处、链接或需要核实的事实'};
 const message=(e:unknown)=>e instanceof Error?e.message:String(e);
 
 type Next='save'|'send'|'arrange'|'parallel';
@@ -39,20 +38,14 @@ function PrepareDialog({note,close,saved}:{note:KnowledgeNote;close:()=>void;sav
   const existing=useExistingTasks(!owner?.sub||sub?target:undefined,value.goal,sub?.id,note);
   const pending=useRef(false);
   const savedDraft=useRef(note);
-  const [kind,select]=useState<MaterialKind>('idea');
-  const [query,filter]=useState(''),[chapter,pickChapter]=useState('');
   const [preview,show]=useState(false);
   const [error,issue]=useState('');
   const [busy,wait]=useState(false);
   const [closing,confirm]=useState(false);
   const dirty=JSON.stringify(value)!==JSON.stringify(savedDraft.current.taskPreparation??emptyPreparation());
   const choices=useMemo(()=>preparationChoices(note),[note]);
-  const current=new Map(choices.map((row,i)=>[row.key,i+1]));
-  const selected=new Map(value.excerpts.map(v=>[v.key,v.kind]));
-  const sections=useMemo(()=>preparationSections(choices),[choices]);
-  const scope=sections.find(s=>s.key===chapter);
-  const matching=(scope?.rows??choices).filter(row=>(row.source+' '+row.text).toLowerCase().includes(query.trim().toLowerCase()));
-  const additions=matching.filter(v=>!selected.has(v.key));
+  const keys=new Set(choices.map(row=>row.key));
+  const invalid=new Set(value.excerpts.filter(row=>!keys.has(row.key)).map(row=>row.key));
   const count=preparationText(value).length;
   const flagged=value.excerpts.filter(needsMask);
   const masked=value.excerpts.filter(v=>v.masked).length;
@@ -124,12 +117,6 @@ function PrepareDialog({note,close,saved}:{note:KnowledgeNote;close:()=>void;sav
     if(dirty){confirm(!closing);return}
     close();
   }
-  function remove(key:string){change({excerpts:value.excerpts.filter(v=>v.key!==key)})}
-  function rewrite(item:TaskPreparation['excerpts'][number],text=item.text){
-    select(item.kind);
-    change({[item.kind]:[value[item.kind],text].filter(Boolean).join('\n\n'),excerpts:value.excerpts.filter(v=>v.key!==item.key)});
-    requestAnimationFrame(()=>document.querySelector<HTMLTextAreaElement>('.qprep-columns textarea')?.focus());
-  }
   const foot=<>
     {!closing&&!!flagged.length&&<p role="status" className="qprep-issue">
       {flagged.length} 份摘录可能含凭据，请核对后改写或脱敏。<button type="button" onClick={()=>{
@@ -173,57 +160,12 @@ function PrepareDialog({note,close,saved}:{note:KnowledgeNote;close:()=>void;sav
     </TaskComposer>
     {existing.length?<ExistingTasks rows={existing} hint="本篇已有这项任务。修改会保留在草稿里，补充材料请打开原任务。" busy={busy} open={id=>void openOriginal(id)}/>:
       <p className="helper qprep-scope">{note.studio?.work?.intake?'仅发送目标和选中的材料。':'发送一项任务，交付一份结果。需要分别跟进或排期时，选「分项安排」。'}</p>}
-    {!preview&&<fieldset disabled={busy}>
-      <div className="qprep-columns">
-        <section aria-label="整理任务材料">
-          <div className="seg" role="group" aria-label="材料分类" data-segment-control="">
-            {materialKinds.map(k=>{
-              const size=value.excerpts.filter(x=>x.kind===k).length+Number(!!value[k].trim());
-              return <button type="button" key={k} aria-pressed={k===kind} onClick={()=>select(k)}>
-                {materialNames[k]}{size?' · '+size:''}</button>;
-            })}
-          </div>
-          <textarea rows={3} aria-label={materialNames[kind]} placeholder={hint[kind]} value={value[kind]} onChange={e=>change({[kind]:e.target.value})}/>
-          <div className="qprep-stack">
-            {!value.excerpts.length&&<p className="helper">可以只写目标。选中正文或素材，加入当前分类。</p>}
-            {value.excerpts.map(v=><div key={v.key} className="qprep-cut">
-              <div><button type="button" onClick={()=>select(v.kind)}>{materialNames[v.kind]}</button>
-                <small>{current.has(v.key)?v.source+(v.masked?' · 已脱敏':''):'原文已变化，请重选'}</small>
-                <button type="button" onClick={()=>rewrite(v)} aria-label={'转为可编辑材料 '+v.text.slice(0,30)} title="移入输入框，修改后作为手写材料使用"><I n="pencil" size={13}/>改写</button>
-                <button type="button" className="icon" aria-label={'移除摘录 '+v.text.slice(0,30)} onClick={()=>remove(v.key)}><I n="close" size={14}/></button>
-              </div>
-              {flagged.includes(v)&&<button type="button" className="qprep-mask" onClick={()=>rewrite(v,clean(v.text))}
-                title="隐去疑似凭据和本机路径后移入输入框，笔记原文不变">转为脱敏文本</button>}
-              <p>{v.text}</p>
-            </div>)}
-          </div>
-        </section>
-        <section aria-label="从笔记取材">
-          <div className="qprep-title"><h3>从笔记取材</h3><small>点选加入「{materialNames[kind]}」</small></div>
-          <label className="find"><I n="search" size={15}/><input aria-label="搜索正文和素材" placeholder="搜索正文和素材" value={query} onChange={e=>filter(e.target.value)}/></label>
-          {sections.length>0&&<div className="qprep-chapter">
-            <select aria-label="按章节取材" value={chapter} onChange={e=>{pickChapter(e.target.value);filter('')}}>
-              <option value="">全部章节和素材</option>
-              {sections.map((s,i)=><option value={s.key} key={s.key}>{i+1}. {'　'.repeat(Math.min(s.level-1,2))}{s.title}</option>)}
-            </select>
-            {scope&&<button type="button" disabled={!additions.length} onClick={()=>change({
-              excerpts:[...value.excerpts,...additions.map(row=>({...row,kind}))]
-            })}>{!additions.length?'无新增':(query?'加入匹配段落':'加入本节')+' · '+additions.length}</button>}
-          </div>}
-          <div className="qprep-options" key={chapter+query}>
-            {!matching.length&&<p className="helper">{query?'没有匹配的段落。':'还没有正文或素材，可以先手写材料。'}</p>}
-            {matching.map(v=>{
-              const marked=selected.get(v.key);
-              return <button key={v.key} type="button" aria-pressed={!!marked}
-                onClick={()=>marked?remove(v.key):change({excerpts:[...value.excerpts,{...v,kind}]})}>
-                <small>{marked?materialNames[marked]:v.source==='正文'?'第 '+current.get(v.key)+' 段':v.source}<I n={marked?'check':'plus'} size={15}/></small>
-                <span>{v.text}</span>
-              </button>;
-            })}
-          </div>
-        </section>
-      </div>
-    </fieldset>}
+    <div hidden={preview}>
+      <PreparationFields value={value} change={change} invalid={invalid} busy={busy} source={kind=><>
+        <div className="qprep-title"><h3>从笔记取材</h3><small>点选加入「{materialNames[kind]}」</small></div>
+        <ExcerptPicker kind={kind} choices={choices} value={value} change={change}/>
+      </>}/>
+    </div>
   </Modal></div>;
 }
 

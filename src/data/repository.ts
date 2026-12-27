@@ -10,6 +10,10 @@ import {sealProjectCreation,recordProjectEdit} from './projectOrigins';
 import { projectTodoProgress, todoLinksChanged } from './projectTodoMemory';
 import {checkOrganization,editSubproject,placeTask,type NoteOrganization} from './subprojects';
 import {readMaterialRefs} from './taskBriefFields';
+import {readPreparedMaterials,canPrepareMaterials,type TaskMaterialEdit} from './taskPreparation';
+import {firstTaskFiles} from './firstTaskFiles';
+import {verifiedNoteFiles,verifyMaterialNotes} from './taskExcerpts';
+import {parallelScope} from './parallelTask';
 import {projectSubmissionBlock,returnedHumanDelivery} from './projections/projectTaskDeliveries';
 import {taskForAction} from './outcomeActions';
 import type {TaskInputOptions} from './types';
@@ -181,7 +185,7 @@ export interface WorkdeckDataSource {
   updateTaskTitle(taskId: string, title: string): Promise<void>;
   addTaskInput(projectId: string, taskId: string, text: string, inputId: string, attachments?: OutputAttachment[], options?: TaskInputOptions): Promise<CommandResult>;
   createTaskWithAttachments(text: string, attachments: OutputAttachment[], projectId: string, fromNote?: NoteTaskOrigin, titleSource?: TaskTitleSource, fields?: TaskBriefFields, placement?:TaskPlacement): Promise<NoteDispatchRegistration>;
-  setTaskAttachments(projectId: string, taskId: string, attachments: OutputAttachment[], workItemId?: string, expectedIds?: string[]): Promise<CommandResult>;
+  setTaskAttachments(projectId: string, taskId: string, attachments: OutputAttachment[], workItemId?: string, expectedIds?: string[], edit?:TaskMaterialEdit): Promise<CommandResult>;
   convertTextToTask(blockId: string): Promise<string>;
 
   dispatch(taskId: string, agentId: AgentId): Promise<CommandResult>;
@@ -1090,7 +1094,7 @@ export class SampleWorkdeckDataSource implements WorkdeckDataSource {
   async createTaskWithAttachments(text: string, attachments: OutputAttachment[], projectId: string, fromNote?: NoteTaskOrigin, titleSource?: TaskTitleSource, fields?: TaskBriefFields, placement?:TaskPlacement, linked?:ReadonlySet<string>): Promise<NoteDispatchRegistration> {
     if (projectId !== this.state.project.id || !text.trim()) return { ok: false, message: '项目或任务内容无效' };
     const validated = validateTaskAttachments(attachments), taskId = uid('task');
-    const brief = fields && readTaskBriefFields(fields);
+    const brief = fields && readTaskBriefFields(fields,projectId);
     if(brief?.outcomeAction){
       if(fromNote||brief.outcomeAction.projectId!==projectId||this.state.project.deletedAt)
         return {ok:false,message:'行动来源与当前项目不一致。'};
@@ -1335,13 +1339,27 @@ export class SampleWorkdeckDataSource implements WorkdeckDataSource {
     return { ok:true,message:progressOrigin?'已记录进展':options.personal ? '已保存个人记录' : '已保存到任务，下次派发时交给 Agent' };
   }
 
-  async setTaskAttachments(projectId: string, taskId: string, attachments: OutputAttachment[], workItemId?: string, expectedIds?: string[]): Promise<CommandResult> {
+  async setTaskAttachments(projectId: string, taskId: string, attachments: OutputAttachment[], workItemId?: string, expectedIds?: string[], edit?:TaskMaterialEdit): Promise<CommandResult> {
     if (projectId !== this.state.project.id) return { ok: false, message: '项目不存在' };
     const target = workItemId ? this.state.orchestrations?.[taskId]?.items[workItemId] : this.state.tasks[taskId];
     if (!target || !this.state.tasks[taskId]) return { ok: false, message: '任务不存在' };
     if (expectedIds && JSON.stringify((target.attachments ?? []).map(file => file.id)) !== JSON.stringify(expectedIds)) return { ok: false, message: '附件列表已变化，请重试' };
     const validated = validateTaskAttachments(attachments);
-    this.update(d => { const item = workItemId ? d.orchestrations![taskId].items[workItemId] : d.tasks[taskId]; item.attachments = validated; });
+    const task=this.state.tasks[taskId];
+    if(edit&&(workItemId||!canPrepareMaterials(this.state,task)||edit.expectedScope!==parallelScope(this.state,task)))
+      return {ok:false,message:'任务或素材已变化，请重新打开核对。'};
+    const preparation=edit&&readPreparedMaterials(edit.preparation,projectId);
+    this.update(d => {
+      const item=workItemId?d.orchestrations![taskId].items[workItemId]:d.tasks[taskId];
+      item.attachments=validated;
+      if(edit){
+        const target=d.tasks[taskId];
+        if(preparation){
+          target.brief??={background:'',plan:'',deliverable:'',criteria:[]};
+          target.brief.preparation=preparation;
+        }else if(target.brief)delete target.brief.preparation;
+      }
+    });
     return { ok: true };
   }
 
@@ -3163,15 +3181,23 @@ export class LocalWorkdeckDataSource {
   async createTaskWithAttachments(text: string, attachments: OutputAttachment[], projectId: string, fromNote?: NoteTaskOrigin, titleSource?: TaskTitleSource, fields?: TaskBriefFields, placement?:TaskPlacement) {
     if (this.readError) throw this.readError;
     if (!this.library.projects[projectId]) return { ok: false, message: '项目不存在' };
+    this.verifyTaskMaterials(fields?.preparation,projectId);
     const source=fromNote?.noteSource;
     const note=source?.prepared?this.trusted?.progressNotes?.().find(n=>n.id===source.noteId&&!n.archivedAt):undefined;
     return this.engine(projectId).createTaskWithAttachments(text, attachments, projectId, fromNote, titleSource, fields, placement,
       note?explicitTasks(note,projectId):undefined);
   }
-  async setTaskAttachments(projectId: string, taskId: string, attachments: OutputAttachment[], workItemId?: string, expectedIds?: string[]) {
+  async setTaskAttachments(projectId: string, taskId: string, attachments: OutputAttachment[], workItemId?: string, expectedIds?: string[], edit?:TaskMaterialEdit) {
     if (this.readError) throw this.readError;
     if (!this.library.projects[projectId]) return { ok: false, message: '项目不存在' };
-    return this.engine(projectId).setTaskAttachments(projectId, taskId, attachments, workItemId, expectedIds);
+    this.verifyTaskMaterials(edit?.preparation,projectId);
+    return this.engine(projectId).setTaskAttachments(projectId, taskId, attachments, workItemId, expectedIds, edit);
+  }
+  private verifyTaskMaterials(input:unknown,projectId:string){
+    const selection=readPreparedMaterials(input,projectId);
+    if(selection?.excerpts.some(row=>row.note)&&this.trusted?.progressNotes)
+      verifyMaterialNotes(selection,{schema:1,notes:this.trusted.progressNotes(),decisions:[]});
+    return selection;
   }
   async recordDiscussionFeedback(input: DiscussionFeedbackInput): Promise<DiscussionFeedbackResult> {
     if (this.readError) throw this.readError;
@@ -3686,6 +3712,7 @@ export class LocalWorkdeckDataSource {
     let deadline: string | undefined;
     let tasks: TaskDraft[] | undefined;
     const files = input.setup?.files ?? [];
+    const first=input.setup?.firstTaskMaterials;
     let understanding: ProjectUnderstanding | undefined;
     let creationFingerprint: string | undefined;
     try {
@@ -3737,13 +3764,24 @@ export class LocalWorkdeckDataSource {
     }
     const savedFiles: OutputAttachment[] = [];
     try {
-      for (const file of files) {
+      const originals=first?.noteFiles.length?await firstTaskFiles(first.noteFiles,this.trusted?.progressNotes,this.trusted?.readEvidenceAttachment):[];
+      for (const file of [...files,...first?.files??[],...originals]) {
         const saved = this.trusted?.storeProjectFile
           ? await this.trusted.storeProjectFile(projectId, file)
           : await saveOutputFile(projectId, new File([file.bytes], file.name, { type: file.type }));
         savedFiles.push(saved);
       }
-      if (savedFiles.length) snapshot.project.attachments = savedFiles;
+      if (files.length) snapshot.project.attachments=savedFiles.slice(0,files.length);
+      if(first){
+        // Material selection and the first task commit together. Task-only
+        // originals must never become shared project attachments.
+        const task=Object.values(snapshot.tasks)[0];
+        const preparation=this.verifyTaskMaterials(first.preparation,projectId);
+        if(preparation)task.brief={background:'',plan:'',deliverable:'',criteria:[],preparation};
+        if(first.noteFiles.length&&this.trusted?.progressNotes)
+          verifiedNoteFiles({schema:1,notes:this.trusted.progressNotes(),decisions:[]},first.noteFiles);
+        if(savedFiles.length>files.length)task.attachments=validateTaskAttachments(savedFiles.slice(files.length));
+      }
       snapshot.project.creationRecord=sealProjectCreation(snapshot.project,input.setup,tasks);
       for(const task of Object.values(snapshot.collaboration?.tasks??{}))task.originRevision=0;
       if (workspace && Object.values(this.library.projects).some(project => !project.project.deletedAt && project.project.workspacePath === workspace.workspacePath))

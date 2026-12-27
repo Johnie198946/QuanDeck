@@ -1,10 +1,13 @@
 import { DialogCloseButton, ModalDialog } from '../../src/components/ui/ModalDialog';
+import {TaskMaterialRow,SavedTaskMaterialPicker,type MaterialView} from './worknote/TaskMaterialPicker';
+import {taskMaterialDraft,needsMaterialReview} from '../../src/data/taskMaterialDraft';
+import {canPrepareMaterials,hasTaskSources} from '../../src/data/taskPreparation';
 import {ParallelTaskPanel,ParallelTaskSetup} from '../../src/components/projects/ParallelTaskPanel';
 import {newParallelPlan} from '../../src/components/projects/ParallelPlanEditor';
 import {TaskHandoff} from '../../src/components/projects/TaskHandoff';
 import {handoffFailure,quotaExhausted} from '../../src/data/relayHandoff';
 import {useTaskAgents} from '../../src/components/projects/OutlineReview';
-import {parallelTaskIssue,type ParallelPlan} from '../../src/data/parallelTask';
+import {parallelScope,parallelTaskIssue,type ParallelPlan} from '../../src/data/parallelTask';
 import {needsSplitReview} from '../../src/data/splitReview';
 import {pathLabel,taskScope} from '../../src/data/projections/projectProgress';
 import {TaskDispositionButton} from '../../src/components/projects/TaskDispositionButton';
@@ -372,12 +375,14 @@ function TaskExecutionButton({snapshot,branch,agentChoice,onSetup,onExecuting,cl
   const command=api as typeof api & Partial<RuntimeCommands>;
   const [busy,setBusy]=useState(false);
   const pending=useRef(false);
+  const [picking,pick]=useState(false);
+  const trigger=useRef<HTMLButtonElement>(null);
   const running=isProjectSpaceTaskRunning(branch);
   const action=selectedExecutionAction(snapshot,branch,agentChoice);
   const label=action?.kind==='handoff'?'使用新 Agent 执行':running?'暂停任务':action?.kind==='resume'?'恢复任务':action?.kind==='retry'?'重试任务':'启动任务';
   const available=api.mode==='live' && !!action &&
     (action.kind==='handoff' ? !!api.handoffSession : action.kind==='start' ? !!command.dispatchProjectTask : action.kind==='retry' ? !!api.retryDispatch : !!command.controlSession);
-  async function run() {
+  async function run(confirmedScope?:string) {
     if (!available || pending.current) return;
     pending.current=true;
     setBusy(true);
@@ -392,6 +397,13 @@ function TaskExecutionButton({snapshot,branch,agentChoice,onSetup,onExecuting,cl
         throw Error('任务或成果已更新，请重新选择执行 Agent。');
       if (agentChoice && !fresh.agents.some(agent=>agent.id===agentChoice))
         throw Error('所选 Agent 已移除，请重新选择。');
+      if(next.kind==='start'&&!branch.itemId){
+        if(parallelScope(fresh,current!.task)!==(confirmedScope??parallelScope(snapshot,branch.task)))
+          throw Error('任务或素材已变化，请核对后再开始。');
+        if(!confirmedScope&&await needsMaterialReview(fresh,current!.task)){
+          pick(true);return;
+        }
+      }
       if (next.kind==='start' || next.kind==='retry') {
         if (next.kind==='start' && !next.id && !agentChoice) {
           onSetup('请选择执行 Agent。','agent');
@@ -417,11 +429,13 @@ function TaskExecutionButton({snapshot,branch,agentChoice,onSetup,onExecuting,cl
       onExecuting(false);
     }
   }
-  return <button className="qps-task-execution" data-start={!branch.started && action?.kind==='start'||undefined} type="button" aria-label={label}
+  return <><button ref={trigger} className="qps-task-execution" data-start={!branch.started && action?.kind==='start'||undefined} type="button" aria-label={label}
     title={available?label:api.mode!=='live'?'请在已连接 Agent 的桌面端操作':'当前状态下不可操作'}
     disabled={busy || !available} aria-busy={busy || undefined} onClick={()=>void run()}>
     <Icon name={running && action?.kind!=='handoff'?'pause':'play'} size={16}/>{!branch.started&&action?.kind==='start'&&<span>开始任务</span>}
-  </button>;
+  </button>
+    {picking&&<SavedTaskMaterialPicker project={snapshot} task={branch.task} view="start" returnFocus={trigger} close={()=>pick(false)} after={scope=>void run(scope)}/>}
+  </>;
 }
 
 function TaskAcceptanceButton({snapshot,branch,reportTab,reportId,selectedArtifact,onError}:{
@@ -518,6 +532,14 @@ export function ProjectSpaceTaskDrawer({ snapshot, branch, run, onClose,cover,no
   const action=!item&&task.brief?.outcomeAction;
   const {available,defaultId,runtime}=useTaskAgents(snapshot);
   const [plan,setPlan]=useState<ParallelPlan>();
+  const [picking,pick]=useState<MaterialView>();
+  const prepare=!item&&canPrepareMaterials(snapshot,task);
+  function editParallel(){
+    const lead=selectedAgent || executionAgent(snapshot,branch) || defaultId;
+    setSetupMessage('');
+    setPlan(newParallelPlan(available,lead));
+    requestAnimationFrame(()=>dialog.current?.querySelector<HTMLElement>('.qd-parallel-edit .qf-agent')?.focus({preventScroll:true}));
+  }
   const team=!item && task.parallel;
   const [moreTaskControls,setMoreTaskControls]=useState(false);
   const resultSession=team && team.merge && snapshot.sessions[team.merge.sessionId];
@@ -621,12 +643,7 @@ export function ProjectSpaceTaskDrawer({ snapshot, branch, run, onClose,cover,no
       </div>
       {(!team || moreTaskControls) && <div className="qps-task-facts qd-header-controls">{!team && <TaskStatus branch={branch}/>}{!team && <TaskAgentPicker key={branch.key} snapshot={snapshot} branch={branch} value={selectedAgent}
         busy={executing} select={next=>{setAgentChoice(next);setSetupMessage('');}}
-        edit={mayPlan?()=>{
-          const lead=selectedAgent || executionAgent(snapshot,branch) || defaultId;
-          setSetupMessage('');
-          setPlan(newParallelPlan(available,lead));
-          requestAnimationFrame(()=>dialog.current?.querySelector<HTMLElement>('.qd-parallel-edit .qf-agent')?.focus({preventScroll:true}));
-        }:undefined}/>}
+        edit={mayPlan?()=>void needsMaterialReview(snapshot,task).then(review=>review?pick('parallel'):editParallel()):undefined}/>}
         <button type="button" aria-label={'编辑排期：'+branch.title} onClick={()=>setEditingPlan(true)}>
           <Icon name="calendar" size={13}/>{deadline ? deadline+' 截止' : '排期'}
         </button>
@@ -644,6 +661,8 @@ export function ProjectSpaceTaskDrawer({ snapshot, branch, run, onClose,cover,no
         </button>)}
       </nav>}
     </header>
+    {picking&&<SavedTaskMaterialPicker key={branch.key} project={snapshot} task={task} view={picking} close={()=>pick(undefined)}
+      after={picking==='parallel'?editParallel:undefined}/>}
     {editingPlan && <ProjectSpacePlanning branch={branch} onClose={()=>setEditingPlan(false)}/>}
     {!hasRequest && !team && <TaskCardConfirmation snapshot={snapshot} taskId={task.id} itemId={item?.id}/>}
     {requestSession && active!==3 && <ActivityReply key={requestSession.runtime?.runId} requestsOnly projectDialog
@@ -706,6 +725,8 @@ export function ProjectSpaceTaskDrawer({ snapshot, branch, run, onClose,cover,no
         <div className="qps-report-body">
           {personal&&<PersonalProgress key={JSON.stringify([snapshot.project.id,task.id])} snapshot={snapshot} task={task}/>}
           <TaskBriefCards snapshot={snapshot} task={task} item={item} row={row} run={run} foldDefaults={personal}
+            materials={!item&&(prepare||task.brief?.preparation)&&<TaskMaterialRow value={taskMaterialDraft(task)}
+              project={snapshot} goal={task.title} busy={executing} open={prepare?pick:undefined} other={hasTaskSources(task)}/>}
             renderCriteria={criteria=><ProjectSpaceCriteria criteria={criteria} scope={scope} projectId={snapshot.project.id} projectName={snapshot.project.name}/>}/>
         </div>
       </article>}

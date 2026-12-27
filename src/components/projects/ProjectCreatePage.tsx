@@ -1,3 +1,5 @@
+import {TaskMaterialPicker,TaskMaterialRow,type MaterialView} from '../../../ui/workbench/worknote/TaskMaterialPicker';
+import {checkedDraft,hasSelection,taskMaterialDraft} from '../../data/taskMaterialDraft';
 import {PlanIllustration} from './PlanIllustration';
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { ProjectEmptyArt } from '../../../ui/workbench/ProjectSignals';
@@ -20,6 +22,8 @@ export function ProjectCreatePage({onCancel,onCreated,collectionNoteId}: {
   const {api,refreshProjects,switchProject,toast} = useWorkdeck();
   const draftKey = collectionNoteId ? 'note-favorite-' + collectionNoteId : 'guided-project';
   const [draft,setDraft] = useState<SavedProjectDraft>(emptyProjectDraft);
+  const [picking,pick]=useState<MaterialView>();
+  const selection={...taskMaterialDraft(),...draft.firstTaskMaterials};
   const [advanced,setAdvanced] = useState(false);
   const [ready,setReady] = useState(false);
   const [restoredFields,setRestoredFields] = useState({supplement:false,meta:false});
@@ -50,7 +54,7 @@ export function ProjectCreatePage({onCancel,onCreated,collectionNoteId}: {
   },[draftKey]);
   useLayoutEffect(()=>{
     if (!ready) return;
-    const filled = draft.name || draft.firstTask || draft.goal || draft.deadline || draft.owner || draft.files.length ||
+    const filled = draft.name || draft.firstTask || draft.firstTaskMaterials || draft.goal || draft.deadline || draft.owner || draft.files.length ||
       draft.tasks.length || draft.context || draft.supplement || draft.template;
     pendingDraft.current = filled || lastStored.current ? draft : undefined;
   },[ready,draft]);
@@ -91,6 +95,10 @@ export function ProjectCreatePage({onCancel,onCreated,collectionNoteId}: {
     lock.current = true;
     setBusy(true);setError('');setCreationConflict(undefined);
     try {
+      if(!keepPlan&&draft.firstTaskMaterials){
+        if(!draft.firstTask?.trim())throw Error('已添加素材，请填写第一项任务或移除素材。');
+        await checkedDraft(selection);
+      }
       const input = keepPlan ? draft : {...draft,tasks:[],analysis:undefined};
       const receipt = await api.createProject(await projectDraftInput(input,undefined,'quick'));
       if (receipt.conflictingProject) setCreationConflict(receipt.conflictingProject);
@@ -127,7 +135,7 @@ export function ProjectCreatePage({onCancel,onCreated,collectionNoteId}: {
   const backLabel = collectionNoteId ? '返回收藏项目选择' : '返回项目管理';
   if(!ready) return <LoadingState size="page">正在读取项目草稿</LoadingState>;
   return <main className="qp-quick" aria-label="新建项目" onKeyDown={event=>{
-    if(event.key!=='Escape'||isBusy||event.defaultPrevented||event.nativeEvent.isComposing)return;
+    if(event.key!=='Escape'||isBusy||picking||event.defaultPrevented||event.nativeEvent.isComposing)return;
     event.preventDefault();event.stopPropagation();onCancel();
   }}>
     <button className="qp-quick-back" data-qd-dismiss type="button" onClick={onCancel} disabled={isBusy} aria-label={backLabel}>
@@ -158,6 +166,14 @@ export function ProjectCreatePage({onCancel,onCreated,collectionNoteId}: {
         {!keepPlan&&<label className="qp-quick-field"><span>第一项任务 <small>选填</small></span>
           <input maxLength={200} value={draft.firstTask??''} placeholder="例如，确认发布会场地" onChange={e=>update('firstTask',e.target.value)}/>
         </label>}
+        {!keepPlan&&(draft.firstTask?.trim()||draft.firstTaskMaterials)&&<>
+          <TaskMaterialRow goal={draft.firstTask??''} value={selection} busy={isBusy} open={pick}/>
+          {picking&&<TaskMaterialPicker value={selection} goal={draft.firstTask??''} view={picking} close={()=>pick(undefined)}
+            confirm={next=>{
+              update('firstTaskMaterials',hasSelection(next)?{content:next.content,uploads:next.uploads,noteFiles:next.noteFiles}:undefined);
+              pick(undefined);
+            }}/>}
+        </>}
         <details className="qp-quick-options" open={advanced || undefined} onToggle={event=>setAdvanced(event.currentTarget.open)}>
           <summary><Icon name="chevron-right" size={14}/>项目目标、附件与更多选项</summary>
           <div className="qp-quick-extra qdesk-enter">

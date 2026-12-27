@@ -7,6 +7,7 @@ export interface ProjectFileInput { name: string; type: string; bytes: ArrayBuff
 export interface ProjectSetup {
   /** One manually entered task, without an approved plan or an agent assignment. */
   intake?:'quick';
+  firstTaskMaterials?:{preparation?:import('./taskPreparation').PreparedMaterials;files:ProjectFileInput[];noteFiles:import('./taskExcerpts').TaskNoteFile[]};
   origin?:import('./projectOrigins').CreationQuote;
   backgroundParts?:{context:string;supplement:string};
   requestId: string;
@@ -34,13 +35,23 @@ async function sha256(bytes: ArrayBuffer) {
 
 export async function projectCreationFingerprint(input: ProjectInput) {
   const files = input.setup?.files ?? [];
+  const first=input.setup?.firstTaskMaterials;
+  if(first!==undefined&&(!first||input.setup?.intake!=='quick'||input.setup.tasks.length!==1||!Array.isArray(first.files)||!Array.isArray(first.noteFiles)||first.noteFiles.length>MAX_TASK_ATTACHMENTS))
+    throw Error('请先填写第一项任务再添加素材。');
   validateProjectFiles(files);
+  if(first)validateProjectFiles(first.files);
+  if(first&&(first.files.length+first.noteFiles.length>MAX_TASK_ATTACHMENTS||first.noteFiles.some(row=>
+    !row?.file||!Number.isSafeInteger(row.file.size)||row.file.size<0||row.file.size>MAX_ATTACHMENT_BYTES)||
+    first.noteFiles.reduce((n,row)=>n+row.file.size,0)+first.files.reduce((n,f)=>n+f.bytes.byteLength,0)>50*1024*1024))
+    throw Error('首项任务附件最多 20 件，每件最多 25 MB，合计最多 50 MB。');
+  const fingerprint=async(file:ProjectFileInput)=>({name:file.name,type:file.type,hash:await sha256(file.bytes)});
   const content = {
     name: input.name.trim(), ...(input.goalSource && {goalSource:input.goalSource}), outcomeNoteTemplate: input.outcomeNoteTemplate, description: input.description?.trim() || '', owner: input.ownerName?.trim() || '',
     deadline: input.deadline || '', color: input.color || '#075AF2', workspacePath: input.workspacePath || '',
     intake:input.setup?.intake,origin:input.setup?.origin,backgroundParts:input.setup?.backgroundParts,
     hasSetup: !!input.setup, background: input.setup?.background?.trim() || '', tasks: input.setup?.tasks ?? [], understanding: input.setup?.understanding,
-    files: await Promise.all(files.map(async file=>({name:file.name,type:file.type,hash:await sha256(file.bytes)}))),
+    files: await Promise.all(files.map(fingerprint)),
+    ...(first&&{firstTaskMaterials:{preparation:first.preparation,noteFiles:first.noteFiles,files:await Promise.all(first.files.map(fingerprint))}}),
   };
   const sorted = JSON.stringify(content,(_key,value)=>value && typeof value === 'object' && !Array.isArray(value)
     ? Object.fromEntries(Object.keys(value).sort().map(key=>[key,value[key]])) : value);

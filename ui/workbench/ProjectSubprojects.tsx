@@ -1,3 +1,4 @@
+import {useTaskMaterialReview} from './worknote/TaskMaterialPicker';
 import {personalOwnerLabel,TaskOwnerMark} from '../../src/components/projects/TaskOwnerMark';
 import {TaskDispositionButton} from '../../src/components/projects/TaskDispositionButton';
 import {OutlineInbox,useOutlineReview,useTaskAgents} from '../../src/components/projects/OutlineReview';
@@ -51,6 +52,7 @@ export function ProjectSubprojects({snapshot,initial,openTask,openNote,notes,chi
   },[initial]);
   const activity=useMemo(()=>progressByTask(snapshot,{includeAgent:true,notes,lookup:taskForTodo([snapshot],undefined,notes)}),[snapshot,notes]);
   const projectId=snapshot.project.id;
+  const materials=useTaskMaterialReview();
   const {runtime,available}=useTaskAgents(snapshot);
   const {start}=useOutlineReview();
   const [picking,pick]=useState(false);
@@ -63,8 +65,10 @@ export function ProjectSubprojects({snapshot,initial,openTask,openNote,notes,chi
   const selectedAgents=chosen.filter(row=>row.owner==='agent').length;
   async function begin(){
     if(pending.current||!chosen.length)return;
-    setBatch('正在开始 0 / '+chosen.length);
     await perform(async()=>{
+      const reviewed=await materials.review(snapshot,chosen.filter(row=>row.owner==='agent').map(row=>row.task),chosen.length>1);
+      if(!reviewed)return {ok:true};
+      setBatch('正在开始 0 / '+chosen.length);
       const result=await startSubprojectTasks(runtime,snapshot,chosen.map(row=>row.task.id),n=>setBatch('正在开始 '+n+' / '+chosen.length));
       const failed=result.failed.map(row=>row.id);
       check(failed);pick(!!failed.length);
@@ -162,7 +166,10 @@ export function ProjectSubprojects({snapshot,initial,openTask,openNote,notes,chi
         {!picking && !manage && personal && !done && <button type="button" className="qsub-action" disabled={busy} onClick={()=>progress(row,state?.status==='running'?'paused':'running')}>
           {state?.status==='running'?'暂停':state?.status==='paused'?'继续':'开始'}</button>}
         {!picking && !manage && !done && owner==='agent' && planned && !task.sessionIds.length && !state?.activeRunId && runtime.dispatchProjectTask &&
-          <button type="button" className="qsub-action" disabled={busy} onClick={()=>void perform(()=>runtime.dispatchProjectTask!(projectId,task.id,planned))}><TaskOwnerMark snapshot={snapshot} id={planned} size={15}/>交给 {agent}</button>}
+          <button type="button" className="qsub-action" disabled={busy} onClick={()=>void perform(async()=>{
+            if(!await materials.review(snapshot,[task]))return {ok:true};
+            return runtime.dispatchProjectTask!(projectId,task.id,planned);
+          })}><TaskOwnerMark snapshot={snapshot} id={planned} size={15}/>交给 {agent}</button>}
         {manage&&!done&&<TaskDispositionButton snapshot={snapshot} taskId={task.id} disabled={busy}/>}
         {manage && state && startableSplit(snapshot,task.id) && <>
           <button disabled={busy} aria-label={'编辑 '+task.title} type="button" onClick={()=>edit({mode:'task',scope:current.id,id:task.id,version:state.version,value:task.title,goal,agentId:planned})}><Icon name="pencil" size={14}/>编辑</button>
@@ -181,7 +188,7 @@ export function ProjectSubprojects({snapshot,initial,openTask,openNote,notes,chi
   }
   const total=loose.length+groups.reduce((n,g)=>n+g.total,0);
   const completed=loose.filter(row=>row.done).length+groups.reduce((n,g)=>n+g.done,0);
-  return <><section ref={anchor} aria-label="子项目" className="qsub">
+  return <>{materials.dialog}<section ref={anchor} aria-label="子项目" className="qsub">
     <header>
       {groups.length>0?<h2><Icon name="folder" size={18}/>子项目 <small>{groups.length}</small></h2>:
         <span className="qsub-summary">{total?'已完成 '+completed+' / '+total+' 项':'按阶段拆分任务'}</span>}

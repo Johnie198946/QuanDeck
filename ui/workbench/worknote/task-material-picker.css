@@ -1,0 +1,106 @@
+.qtm-row {
+  display:grid;gap:10px;min-width:0;container-type:inline-size;
+  color:var(--qr-ink);font:400 14px/1.55 var(--font-sans,sans-serif);
+}
+.qtm-row .qtm-ask {display:flex;align-items:baseline;gap:7px;font-weight:580}
+.qtm-ask small {font-size:12px;color:var(--qr-muted);font-weight:400}
+.qtm-row .qtm-actions,.qtm-row .qtm-pinned {display:flex;align-items:center;flex-wrap:wrap;gap:7px;min-width:0}
+.qtm-row button {
+  display:inline-flex;align-items:center;gap:6px;min-height:34px;
+  font:500 13px/1.45 var(--font-sans,sans-serif);border:1px solid var(--qr-line);
+  border-radius:99px;padding:6px 12px;color:var(--qr-body);background:var(--qr-surface,#fff);
+  transition:background .16s,color .16s;cursor:pointer;
+}
+.qtm-row[data-needed=notes] .qtm-actions button:first-child,.qtm-row button:enabled:hover{
+  background:var(--qr-hover);color:var(--qr-ink);
+}
+.qtm-row[data-needed=notes] .qtm-actions button:first-child{color:var(--qr-accent,#9a4727);background:var(--qr-accent-soft,#fcf2e9);border-color:transparent}
+.qtm-row button:disabled {opacity:.5;cursor:default}
+.qtm-row :is(button,summary):focus-visible{outline:2px solid var(--qr-muted);outline-offset:2px}
+.qtm-row .qtm-pinned {align-items:baseline}
+.qtm-pinned details {min-width:0;flex:1 1 180px}
+.qtm-pinned summary {display:flex;align-items:center;gap:7px;cursor:pointer;list-style:none;padding-block:5px}
+.qtm-pinned summary::-webkit-details-marker {display:none}
+.qtm-pinned summary>svg,.qtm-pinned summary>span{flex:none}
+.qtm-pinned summary>span {font-weight:600}
+.qtm-pinned summary strong {min-width:0;text-overflow:ellipsis;overflow:hidden;white-space:nowrap;color:var(--qr-secondary);font-size:13px;font-weight:450}
+.qtm-pinned details[open] summary svg {transform:rotate(90deg)}
+.qtm-pinned pre,.qtm-pinned p {font:inherit;margin:8px 0 2px;white-space:pre-wrap;overflow-wrap:anywhere;color:var(--qr-body);line-height:1.75}
+.qtm-pinned pre {max-height:26vh;overflow:auto;font-size:13px;padding:12px 15px;background:var(--qr-canvas);border-radius:12px}
+.qtm-pinned pre strong,.qtm-preview pre strong {color:var(--qr-secondary);font-size:12px;font-weight:600}
+.qtm-pinned p {display:flex;align-items:center;gap:6px}
+.qbc-cards>.qtm-row {margin:0 0 4px;padding:18px 16px 21px;border-bottom:1px solid var(--qr-line)}
+.qh-task-fields>.qtm-row {margin-top:4px}
+.qp-quick .qtm-row {padding-block:3px 8px}
+.qd-writing.qd-writing.qprep.qtm {
+  dialog.wide {width:min(866px,calc(100vw - 32px))}
+  dialog>footer small {overflow-wrap:anywhere;max-width:55%;font-size:12px;color:var(--muted);display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+  .modalBody>.qprep-title>h3 {font-size:17px;line-height:1.6;text-overflow:ellipsis;white-space:nowrap;overflow:hidden;min-width:0}
+  .modalBody>.qprep-title>button {flex:none}
+  .qprep-columns {align-items:start;gap:22px}
+  .qprep-columns .seg {margin:0;min-height:34px}
+  .qprep-columns .qprep-title .seg {flex:1;max-width:220px}
+  .qprep-title small {font-size:12px;white-space:nowrap;color:var(--muted)}
+  .qprep-columns textarea {margin-top:10px}
+  .qprep-stack {max-height:min(30vh,260px)}
+  .qprep-options {max-height:min(35vh,325px)}
+  .qprep-options.qtm-list {max-height:min(42vh,360px)}
+  .qtm-list>button {padding:11px 10px;margin-bottom:2px}
+  .qtm-list>button>span,.qtm-current,.qtm-files>div {display:flex;align-items:center;gap:8px;min-width:0}
+  .qtm-list>button>span strong,.qtm-current strong,.qtm-files span {font-size:14px;font-weight:540;text-overflow:ellipsis;overflow:hidden;white-space:nowrap;min-width:0;flex:1}
+  .qtm-list>button>small {padding-left:23px;font-weight:400;margin-top:4px}
+  .qtm-current {margin-block:7px}
+  .qtm-current button {font-size:12px;flex-shrink:0;color:var(--muted);padding-inline:1px 6px}
+  .qtm-current strong {text-align:right}
+  .qtm-files {margin-bottom:8px;display:grid;gap:4px}
+  .qtm-files>div {font-size:13px;padding:1px 9px;background:var(--soft);border-radius:9px;min-height:36px}
+  .qtm-files small {font-size:12px;color:var(--muted)}
+  .qtm-files>button {justify-self:start;padding:6px 9px;font-size:13px}
+  .qtm-files input[hidden],[hidden] {display:none}
+  .qprep-cut small {overflow-wrap:anywhere}
+  .qprep-cut [data-stale]{color:var(--brand)}
+  .qprep-cut button {flex:none}
+  .qtm-preview {padding-top:14px}
+  .qprep-issue {flex-basis:100%;margin:0}
+  @media(max-width:700px) {
+    dialog.wide {width:calc(100vw - 16px)}
+    .qprep-columns {gap:14px}
+    .qprep-columns section+section {order:-1}
+    .qprep-options,.qprep-options.qtm-list {max-height:25vh}
+    .qprep-stack {max-height:20vh}
+    dialog>footer small {max-width:42%}
+    .qprep-title {flex-wrap:nowrap}
+    .qprep-columns .qprep-title small {white-space:normal;max-width:40%}
+  }
+}
+@container(max-width:365px) {
+  .qtm-row button {font-size:12px;gap:4px;padding:6px 8px}
+  .qtm-row .qtm-actions {gap:4px}
+}
+@media(prefers-reduced-motion:reduce){.qtm-row button{transition:none}}
+.qd-writing.qd-writing.qtm {
+  .qtm-originals{font-size:13px;color:var(--muted);padding-block:4px;max-height:155px;overflow:auto}
+  .qtm-originals summary{cursor:pointer}
+  .qtm-originals small{color:var(--muted);font-size:12px;margin-left:5px}
+  .qtm-originals button{display:flex;gap:6px;align-items:center;width:100%;text-align:left;font-size:13px}
+  .qtm-originals button span{flex:1;min-width:0;overflow-wrap:anywhere}
+  .qtm-originals button[aria-pressed=true]{background:var(--blush);color:var(--brand)}
+}
+.qd-writing.qd-writing.qtm {
+  .qtm-note-entry {display:flex;gap:6px;align-items:center;justify-content:space-between;padding-block:5px;border-bottom:1px solid var(--line)}
+  .qtm-note-entry:last-child {border:0}
+  .qtm-note-entry button:first-child {flex:1;min-width:0;padding:7px 5px}
+  .qtm-note-entry button:first-child span {display:flex;align-items:center;gap:6px;min-width:0}
+  .qtm-note-entry strong {font-weight:560;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+  .qtm-note-entry button:first-child small {margin:4px 0 0 21px}
+  .qtm-note-entry button+button {width:auto;color:var(--brand);font-size:12px;flex:none;padding:6px 9px;margin:0}
+  .qtm-note-entry button+button:hover,.qtm-note-entry button+button[aria-pressed=true] {background:var(--blush)}
+  .qtm-note-entry button+button[aria-pressed=true] {display:flex;align-items:center;gap:3px}
+  @media(min-width:701px){
+    dialog.wide {height:min(81dvh,690px)}
+    dialog.wide>.modalBody {flex:1}
+    .qprep-stack {max-height:clamp(160px,calc(81dvh - 380px),309px)}
+    .qprep-options {max-height:clamp(137px,calc(81dvh - 420px),270px)}
+    .qtm-list.qprep-options {max-height:clamp(210px,calc(81dvh - 317px),372px)}
+  }
+}

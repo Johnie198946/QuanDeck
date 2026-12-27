@@ -48,6 +48,7 @@ export function projectMaterialUsage(item:ProjectCollectionItem,snapshot:Snapsho
       const itemId=owner===task ? undefined : owner.id;
       if (itemId && snapshot.collaboration?.tasks[task.id+'::'+itemId]?.archived) continue;
       const excerpt=!itemId && task.brief && [reference,reference.previous].some(ref=>
+        task.brief?.preparation?.excerpts.some(row=>row.project===snapshot.project.id&&row.key===ref.fingerprint&&row.text===ref.background)||
         task.brief?.collectionFingerprint===ref.fingerprint&&task.brief.background.includes(ref.background)||
         task.brief?.materialRefs?.includes(ref.fingerprint)&&
         (task.brief.background.includes(ref.background)||task.brief.background.includes(compactTaskExcerpt(ref.background))));

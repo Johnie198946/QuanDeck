@@ -1,3 +1,4 @@
+import {readPreparedMaterials,type PreparedMaterials} from './taskPreparation';
 import {readOutcomeAction,type OutcomeActionSource} from './outcomeActions';
 import { hashText } from './contentHash';
 import type { ProjectCollectionItem } from './projections/projectSpaceCollection';
@@ -40,6 +41,7 @@ export interface TaskBriefFields {
   collectionFingerprint?: string;
   materialRefs?:string[];
   materialRequestId?:string;
+  preparation?:PreparedMaterials;
   outcomeAction?:OutcomeActionSource;
 }
 
@@ -50,7 +52,7 @@ export function readMaterialRefs(input:unknown){
   return [...new Set<string>(input)];
 }
 
-export function readTaskBriefFields(input: unknown): TaskBriefFields {
+export function readTaskBriefFields(input: unknown, projectId?:string): TaskBriefFields {
   if (!input || typeof input !== 'object') throw Error('任务内容格式无效。');
   const value = input as Record<string, unknown>;
   const field = (key: string) => {
@@ -62,7 +64,8 @@ export function readTaskBriefFields(input: unknown): TaskBriefFields {
   const ref = value.collectionFingerprint;
   const materialRefs=readMaterialRefs(value.materialRefs);
   const request=value.materialRequestId;
-  return {...(materialRefs&&{materialRefs}),
+  const preparation=readPreparedMaterials(value.preparation,projectId);
+  return {...(materialRefs&&{materialRefs}),...(preparation&&{preparation}),
     ...(value.outcomeAction!==undefined&&{outcomeAction:readOutcomeAction(value.outcomeAction)}),
     ...(typeof request==='string'&&/^[a-zA-Z0-9_-]{1,100}$/.test(request)&&{materialRequestId:request}),
     ...(typeof ref === 'string' && /^[a-f0-9]{64}$/.test(ref) && {collectionFingerprint:ref}),

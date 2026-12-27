@@ -1,5 +1,6 @@
 import {checkedProductionBrief,productionRequirements,type ProductionBrief} from './workProduction';
-import {hasSecret,isLocalOnly} from './chat/privacy';
+import {checkWorkContent} from './chat/privacy';
+export {checkWorkContent} from './chat/privacy';
 import {foldName as fold,taskMatches} from './noteTaskIdentity';
 import {intakeInputId,intakeSource} from './noteTaskSource';
 import {hashText} from './contentHash';
@@ -31,13 +32,6 @@ const valid=(s:unknown,length:number):s is string=>typeof s==='string'&&!!s.trim
 export function intakeTasks(snapshot:Snapshot,noteId:string){
   return Object.values(snapshot.tasks).filter(task=>intakeSource(task)?.noteId===noteId)
     .sort((a,b)=>a.workIntake!.index-b.workIntake!.index);
-}
-
-// Personal tasks can subsequently be delegated. Check every new project
-// input before creating a project, and again at the transaction boundary.
-export function checkWorkContent(fields:string[]){
-  if(fields.some(hasSecret))throw Error('请移除可能包含的凭据后再安排工作。');
-  if(fields.some(isLocalOnly))throw Error('仅本机内容不写入项目，请另行填写可以用于分工的要求。');
 }
 
 export function checkBatch(snapshot:Snapshot,batch:WorkBatch,noteId?:string){

@@ -35,3 +35,10 @@ export const clamp=(text:string,max:number)=>text.length<=max?text:text.slice(0,
 
 export const localPrefix=/^(?:\/本机\s+|(?:请|这次|这轮|本次)?(?:仅|只)(?:用|使用|查|在)?本机(?:模式|记录|数据|处理|回答|查询)?[\s，,：:。]*)/u;
 export function isLocalOnly(text:string){return localPrefix.test(text.trim())}
+
+// Personal tasks can subsequently be delegated. Check every new project
+// input before creating a project, and again at the transaction boundary.
+export function checkWorkContent(fields:string[]){
+  if(fields.some(hasSecret))throw Error('请移除可能包含的凭据后再安排工作。');
+  if(fields.some(isLocalOnly))throw Error('仅本机内容不写入项目，请另行填写可以用于分工的要求。');
+}
