@@ -44,7 +44,7 @@ function KanbanCard({item,actions,cross,project}:Pick<Props,'actions'|'project'|
   const {card}=item;
   const latest=cardTakeaway(card);
   const request=card.attention;
-  const waiting=card.parallelLabel??card.queryLabel??(card.reason==='回复待确认'?card.reason:item.needsMe&&item.handoff.needsMe?item.handoff.label:undefined);
+  const waiting=card.taskStatus||card.parallelLabel||card.queryLabel||item.handoff.needsMe ? item.step.status : undefined;
   const blocked=card.state==='blocked';
   const preview=responsePreview(card);
   const detail=preview||blocked&&(item.state?.blockReason||request?.detail||card.reason)||latest?.text;

@@ -3,12 +3,11 @@ import {mkdir} from 'node:fs/promises';
 import {join} from 'node:path';
 import {seedNoteAgentSession} from './fixtures/note-agent-session.mjs';
 
-const {chromium}=await import(process.env.QUANDECK_PLAYWRIGHT_MODULE||'playwright');
-const browser=await chromium.launch({channel:'chrome',headless:true});
+import {withIsolatedPage} from './fixtures/isolated-chromium.mjs';
 const url=process.env.QUANDECK_UI_URL||'http://127.0.0.1:4173';
 const out=process.env.QUANDECK_UI_OUTPUT||'output/agent-handoff';
 await mkdir(out,{recursive:true});
-const page=await browser.newPage({viewport:{width:1440,height:920},locale:'zh-CN',reducedMotion:'reduce'});
+await withIsolatedPage({viewport:{width:1440,height:920},locale:'zh-CN',reducedMotion:'reduce'},async page=>{
 const errors=[];
 page.on('pageerror',e=>errors.push(e.message));
 page.setDefaultTimeout(12000);
@@ -18,7 +17,7 @@ const shot=async file=>page.screenshot({path:join(out,file+'.png'),animations:'d
 try{
   await seedNoteAgentSession(page,{received:true,taskTitle:response,resultBody:'建议在第二站预留十五分钟换乘。'});
   await page.goto(url);
-  await page.waitForFunction(()=>!!window.inboxTest?.taskId);
+  await page.waitForFunction(()=>!!window.inboxTest?.taskId,null,{timeout:45000});
   await page.evaluate(async title=>{
     const {base,api,projectId}=window.inboxTest;
     const next=await api.createTaskWithAttachments(title,[],projectId);
@@ -46,8 +45,18 @@ try{
   }
   await waiting.click();await second.waitFor({state:'hidden'});
   assert.ok(await first.isVisible());
-  assert.match(await first.innerText(),/等我验收|回复待确认/);
+  const reviewStatus=async view=>{
+    await first.waitFor();
+    const badge=first.locator(view==='home'?'em':view==='list'?'.qh-record-status':'.qh-record-context');
+    const label=(await badge.innerText()).split(' · ').at(-1);
+    assert.equal(label,'待验收',view);
+    assert.equal((await first.getAttribute('aria-description'))?.split('，')[0],label,view+' accessible status');
+    await shot('review-'+view);
+  };
+  await reviewStatus('home');
   await button('展开任务管理').click();
+  await button('任务列表').click();
+  await reviewStatus('list');
   const owner=page.getByLabel('看板负责人',{exact:true});
   await owner.waitFor();await owner.selectOption('agent:second');
   await second.waitFor();assert.ok(await first.isHidden());
@@ -56,12 +65,14 @@ try{
   assert.match(await second.innerText(),/图表助手/);
   await shot('assigned');
   await owner.selectOption('agent:codex');await first.waitFor();
+  await reviewStatus('board');
   assert.ok(await second.isHidden());
   await owner.selectOption('');await second.waitFor();
   await button(/^等我回应\s*1$/).click();await second.waitFor({state:'hidden'});
   await first.click();
   const dialog=page.locator('dialog.qps-task-drawer[open]');
   await dialog.waitFor();
+  assert.equal((await dialog.locator('.qps-task-status').first().innerText()).trim(),'待验收');
   const accept=button('验收',dialog);
   await accept.waitFor();assert.ok(await accept.isEnabled());
   await shot('review');
@@ -79,4 +90,5 @@ try{
   console.log('PASS task owners, my pending decisions, narrow header, list/board filters, review and resolved counts.');
 }catch(e){
   console.error((await page.locator('body').innerText()).slice(-750));await shot('error');throw e;
-}finally{await browser.close()}
+}
+});

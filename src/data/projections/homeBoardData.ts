@@ -64,7 +64,17 @@ export function boardCardStatus(card: BoardCard) {
   if (card.parallelLabel) return card.taskStatus ?? card.parallelLabel;
   if (card.queryLabel) return card.queryLabel;
   if (card.reason==='回复待确认'||card.reason==='已确认回复 · 待交付') return card.reason;
-  return card.taskStatus ?? boardStates[card.state];
+  if (card.taskStatus) return card.taskStatus;
+  // A request can belong to a subtask. Its response still takes priority
+  // over the parent's ordinary lane, including in list and summary views.
+  if (card.state==='blocked') {
+    if (card.attention?.kind==='permission') return '等我授权';
+    if (card.attention?.kind==='question') return '等我回复';
+    if (card.attention?.kind==='decision') return '等我确认';
+    if (card.attention?.kind==='partial') return card.attention.label;
+    if (card.taskId) return '受阻';
+  }
+  return boardStates[card.state];
 }
 
 export function needsHandoff(card: BoardCard) {

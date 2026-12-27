@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import {agendaStatus,scheduleEntries} from '../src/data/agendaSchedule';
+import {taskBriefInput} from '../src/data/taskBrief';
 import {agendaReminders} from '../src/data/agendaReminders';
 import {isAgentTaskPlan} from '../src/data/agentScheduleTime';
 import {emptyKnowledge,makeSelection,type KnowledgeNote} from '../src/data/knowledgeNotes';
@@ -81,6 +82,8 @@ async function checkProjectDispatch(){
         noteTask:links.find(c=>c.link.kind==='task'&&c.link.task===task)?.status,
         noteSchedule:links.find(c=>c.link.kind==='schedule'&&c.link.key===entry.key)?.status,
       };
+      const brief=taskBriefInput(card,[note],s).rows.find(row=>row.label==='状态');
+      assert(brief?.text.startsWith(expected+' · '+card.ownerName),brief?.text);
       assert(Object.values(labels).every(label=>label===expected),expected+' '+JSON.stringify(labels));
       for(const item of [taskSource,scheduleSource]){
         assert(item.body.includes(expected),item.body);

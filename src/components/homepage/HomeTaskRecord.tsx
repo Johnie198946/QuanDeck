@@ -18,8 +18,8 @@ export function HomeTaskRecord({card, scoped, grouping, inLane = false, showCont
   const day = boardDate(card);
   const update=showContext ? cardTakeaway(card) : undefined;
   const handoff=briefHandoff(card);
-  const status=handoff.needsMe?handoff.label:boardCardStatus(card);
-  const context=[card.owners.includes('agent')&&card.ownerName,inLane&&handoff.needsMe&&status,card.subproject,update?.text].filter(Boolean).join(' · ');
+  const status=boardCardStatus(card);
+  const context=[card.owners.includes('agent')&&card.ownerName,inLane&&(handoff.needsMe||status!==grouping)&&status,card.subproject,update?.text].filter(Boolean).join(' · ');
   const description = [status,card.ownerName, card.priority && '优先级 '+card.priority, card.project,card.subproject, day].filter(Boolean).join('，');
   return <HomeCardButton deletion={boardDeletion(card)} type="button" className="qh-record-row qh-task-record" data-home-card={card.key}
     aria-label={'查看任务 '+card.title} aria-description={description} aria-haspopup="dialog" title={card.title} onClick={()=>open(card)}>

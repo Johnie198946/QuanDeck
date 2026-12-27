@@ -55,9 +55,9 @@ export function briefHandoff(card: BoardCard): BriefHandoff {
   const attention = card.attention;
   const assignedAI = card.owners.includes('agent'), mine = card.owners.includes('me');
   if (attention) {
-    const requests = { permission: '等我授权', question: '等我回复', review: '等我验收', decision: '等我确认' };
     if (attention.kind === 'partial') return {kind:'agent', label:attention.label, needsMe:false};
-    if (attention.kind in requests) return { kind: 'me', label: requests[attention.kind as keyof typeof requests], needsMe: true };
+    if (['permission','question','review','decision'].includes(attention.kind))
+      return {kind:'me',label:boardCardStatus(card),needsMe:true};
     if (card.attentionOwner === 'agent' || !card.attentionOwner && assignedAI && !mine) {
       const label = attention.kind === 'stalled' ? 'AI 进展待核对' : attention.kind === 'overdue' ? 'AI 任务已逾期'
         : attention.label === '待修改' ? '等 AI 修改' : 'AI 执行受阻';
@@ -89,7 +89,7 @@ const latestFirst = (a: BriefEvidence, b: BriefEvidence) => timestamp(b.at) - ti
 
 function taskEvidence(card: BoardCard): BriefEvidence {
   return { id: key('task', card.key), kind: 'task', title: card.title,
-    text: [card.ownerName, boardCardStatus(card), card.reason].filter(Boolean).join(' · '), at: card.at,
+    text: [...new Set([card.ownerName, boardCardStatus(card), card.reason])].filter(Boolean).join(' · '), at: card.at,
     projectId: card.projectId, projectName: card.project, cardKey: card.key, taskId: card.taskId, noteId: card.noteId, todoId: card.todoId };
 }
 

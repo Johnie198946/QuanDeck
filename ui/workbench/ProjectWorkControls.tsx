@@ -62,7 +62,7 @@ export function WorkMenu({item,actions,status=false}:ItemProps&{status?:boolean}
     const change=moveTo(item,state);
     return change.type!=='unchanged'&&change.type!=='details';
   });
-  const label=card.taskStatus??(item.needsMe&&item.handoff.needsMe&&card.attention?.kind!=='review'?item.handoff.label:card.state==='blocked'?'受阻':card.parallelPhase || item.step.status);
+  const label=item.step.status;
   return <>
     <button type="button" popoverTarget={menu} aria-label={(status?'任务状态 '+label+' · ':'任务操作 · ')+card.title}
       title={status?label:'任务操作'} className={status?'qpw-status':'qpw-more'} disabled={actions.busy===item.key}>
@@ -90,7 +90,7 @@ export function WorkTitle({item,actions,details,board=false}:ItemProps&{details?
   const {card}=item;
   const replies=card.parallelReceipts;
   const received=replies && '已回复 '+replies.filter(Boolean).length+' / '+replies.length;
-  const description=[card.parallelPhase||item.step.status,received,item.owner,card.priority,card.project,card.subproject,item.due].filter(Boolean).join('，');
+  const description=[item.step.status,card.parallelPhase!==item.step.status&&card.parallelPhase,received,item.owner,card.priority,card.project,card.subproject,item.due].filter(Boolean).join('，');
   return <button className={board?'qpw-card-title':'qpw-title'} type="button" data-open-work data-home-card={card.key}
     aria-label={'查看任务 '+card.title} aria-description={description} title={card.title} aria-haspopup="dialog" onClick={()=>actions.open(item)}>
     <strong>{item.plan.milestone&&<i className="qpw-diamond" title="里程碑" aria-label="里程碑"/>}{card.title}</strong>

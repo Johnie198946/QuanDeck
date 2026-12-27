@@ -1,4 +1,4 @@
-import { boardStates, homeBoardCards, type BoardCard } from './projections/homeBoardData';
+import { boardCardStatus, homeBoardCards, type BoardCard } from './projections/homeBoardData';
 import { decisionEvidence } from './projections/projectBriefs';
 import { taskKey } from './collaboration';
 import { hashText } from './contentHash';
@@ -27,7 +27,8 @@ export function taskBriefInput(card: BoardCard, notes: KnowledgeNote[], snapshot
     rows.push({id:'s' + (rows.length + 1), label, text, ...(at && { at: localDate(at) })});
   };
   add('任务', card.title);
-  add('状态', [boardStates[card.state], card.ownerName, card.reason, card.due && '截止 ' + localDate(card.due)].filter(Boolean).join(' · '));
+  const status=boardCardStatus(card);
+  add('状态', [status, card.ownerName, card.reason!==status && card.reason, card.due && '截止 ' + localDate(card.due)].filter(Boolean).join(' · '));
   // Keep the beginning even when there are many later additions.
   for (const row of [card.sources[0], ...card.sources.slice(-3)]) {
     if (row) add('来源 · ' + row.title, row.text, row.at);

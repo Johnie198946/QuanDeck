@@ -55,6 +55,17 @@ await withIsolatedPage({viewport:{width:1512,height:875},locale:'zh-CN',timezone
     assert.equal((await taskBadge.innerText()).trim(),label,stage+' drawer');
     await hit('关闭任务面板',drawer);
     await drawer.waitFor({state:'hidden'});
+    await hit('展开任务管理',board);
+    await hit('任务列表',board);
+    assert.equal(await card.locator('.qh-record-status').innerText(),label,stage+' expanded list');
+    assert.equal((await card.getAttribute('aria-description'))?.split('，')[0],label,stage+' list description');
+    await hit('任务看板',board);
+    const lane=board.locator('.qhb-lane').filter({has:button('查看任务 '+goal)});
+    await lane.waitFor();
+    assert.equal((await card.getAttribute('aria-description'))?.split('，')[0],label,stage+' board description');
+    if (await lane.getAttribute('aria-label')!==label) assert((await card.innerText()).includes(label),stage+' lane status');
+    await hit('收起任务管理',board);
+    await card.locator('em').waitFor();
   };
   await page.route('**/*',route=>new URL(route.request().url()).origin===origin?route.continue():route.abort());
   await page.addInitScript(library=>{

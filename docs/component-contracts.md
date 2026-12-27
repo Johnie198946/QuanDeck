@@ -28,7 +28,7 @@
 
 ## 首页日程和项目任务状态
 
-`HomeSchedule`、`ScheduleOutcomes`、`HomeBoard` 和 `HomeBoardDetail` 用同一业务状态和 `statusTone` 显示任务标签。任务面板和项目列表优先使用同一任务状态，具体执行步骤保留在进展区。日程的「待办」筛选涵盖尚未结束的安排。「看进展」等按钮描述下一步操作，不能用按钮文字推断任务状态。
+`HomeSchedule`、`ScheduleOutcomes`、`HomeBoard` 和 `HomeBoardDetail` 用同一业务状态和 `statusTone` 显示任务标签。展开任务列表、看板、读屏描述和任务摘要从 `boardCardStatus` 读取相同的状态。`briefHandoff` 用于筛选需要回应的任务和决定操作入口。任务面板和项目列表优先使用同一任务状态，具体执行步骤保留在进展区。日程的「待办」筛选涵盖尚未结束的安排。「看进展」等按钮描述下一步操作，不能用按钮文字推断任务状态。
 
 ## 首页卡片删除
 

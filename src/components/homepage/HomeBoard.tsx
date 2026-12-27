@@ -36,15 +36,17 @@ function BoardTile({card, open, projects, showProject}: {projects:Snapshot[];car
   const update = cardTakeaway(card);
   const source = cardSource(card);
   const label = '查看任务 '+card.title;
+  const status=boardCardStatus(card);
+  const reason=card.state==='review'||card.taskStatus||briefHandoff(card).needsMe ? status : card.reason;
   return <article data-home-card={card.key} className="qhb-tile">
-    <HomeCardButton type="button" deletion={boardDeletion(card)} className="qr-tile-open" aria-label={label} aria-description={[boardCardStatus(card),card.ownerName,card.priority].filter(Boolean).join('，')} aria-haspopup="dialog" onClick={open}/>
+    <HomeCardButton type="button" deletion={boardDeletion(card)} className="qr-tile-open" aria-label={label} aria-description={[status,card.ownerName,card.priority].filter(Boolean).join('，')} aria-haspopup="dialog" onClick={open}/>
 
     <span className="qhb-context"><span className="qht-source" data-kind={source.kind}>{source.label}</span>{showProject && card.projectId && <span className="qhb-project-name" title={card.project}>{card.project}</span>}<TaskPriorityPill priority={card.priority}/></span>
     <strong>{card.title}</strong>
     <HomeCardQuestions card={card} projects={projects}/>
     {update && <span className="qhb-update" title={update.text}><span>{update.label}</span>{update.text}</span>}
     <span className="qhb-tile-meta"><span>{card.agentIds?.length?card.agentIds.slice(0,3).map(id=><TaskOwnerMark key={id} id={id} size={15} snapshot={projects.find(p=>p.project.id===card.projectId)}/>):<TaskOwnerMark size={14} agent={card.owners.includes('agent')}/>}{card.ownerName}</span>
-      {card.reason && <small className="qhb-reason" title={card.attention?.detail}>{card.parallelLabel ?? card.queryLabel ?? (card.state === 'review' ? card.reason==='回复待确认'?card.reason:'待你验收' : card.attention?.kind === 'blocked' && card.attentionOwner === 'agent' ? '执行端 · ' + card.reason : card.reason)}</small>}
+      {reason && <small className="qhb-reason" title={card.attention?.detail || card.reason}>{reason}</small>}
       {card.due && (<BoardDateChip card={card}/>)}</span>
   </article>;
 }
@@ -60,7 +62,7 @@ function ProjectBriefs({cards, digest, openCard}: {
   return <motion.div layoutScroll className="qh-briefs">
     {visible.map(row => {
       const {card, action, done, handoff} = row;
-      const label=handoff.needsMe && card.attention?.kind!=='review' && !card.taskStatus ? handoff.label : boardCardStatus(card);
+      const label=boardCardStatus(card);
       const update = cardTakeaway(card);
       const detail = handoff.needsMe ? responsePreview(card) : update?.text;
       const next = handoff.needsMe ? card.attention?.kind==='permission'?'查看请求':card.attention?.kind==='question'?'查看问题':
@@ -176,7 +178,7 @@ export function HomeBoard({projects,notes,cards,digest,mode,project,setProject,s
       return <section className={'qhb-lane '+state} key={state} aria-label={label}>
         <h3><span className={'qhb-dot '+state}/>{label}<small aria-label={rows.length+' 项'}>{rows.length}</small></h3>
         {rows.slice(0,limit).map(card=>!projectBoard
-          ? <HomeTaskRecord key={card.key} card={card} inLane showContext={!!words.length} open={openCard}/>
+          ? <HomeTaskRecord key={card.key} card={card} inLane grouping={label} showContext={!!words.length} open={openCard}/>
           : <BoardTile key={card.key} card={card} projects={projects} showProject={!scopeProjectId} open={()=>openCard(card)}/>)}
         {!rows.length && !emptyBoard && <p className="qhb-lane-empty">暂无任务</p>}
         {!expanded && rows.length > initialCount && <button type="button" className="qhb-more" aria-expanded={showAll}
