@@ -153,6 +153,10 @@ export async function installNoteBridge(page,{withProject=true,profileKind,proje
       return runtime;
     }
     window.quandeckDesktop={
+      onExternalCollect:listener=>{
+        window.injectExcerpt=listener;
+        return ()=>{if(window.injectExcerpt===listener)delete window.injectExcerpt};
+      },
       platform:'darwin',bootstrap:async()=>{await (ready??=backend());return {};},getConnection:async()=>({baseUrl:'http://127.0.0.1:9099',token:''}),
       command:async(name,args)=>(await ready)[name](...args),
       readKnowledgeImage:async(noteId,id)=>{

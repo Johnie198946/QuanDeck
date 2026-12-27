@@ -29,6 +29,15 @@ async function exercise(page,mode){
     page.setDefaultTimeout(35000);
     page.on('pageerror',err=>errors.push(err.message));
     await page.route('**/*',route=>new URL(route.request().url()).origin===base?route.continue():route.abort());
+    const noteKey='quandeck.personal-knowledge.v1';
+    const noteTitle='外站增量摘录';
+    await page.addInitScript(({noteKey,noteTitle})=>{
+      if (localStorage.getItem(noteKey))return;
+      const at=new Date().toISOString();
+      localStorage.setItem(noteKey,JSON.stringify({schema:1,decisions:[],notes:[{
+        id:'outside-day',title:noteTitle,body:'独立收藏区。',revision:1,createdAt:at,updatedAt:at,attachments:[],expansions:[],history:[]
+      }]}));
+    },{noteKey,noteTitle});
     const count=mode==='only'?1:3;
     await installNoteBridge(page,{withProject:!empty,projectName:project,relayTasks:true,agentCount:count,multiTurn:true,
       parallel:true,withBrief:true,decisionPlan:mode==='fallback'?undefined:decisionPlan});
@@ -44,6 +53,26 @@ async function exercise(page,mode){
     const shot=async(target,name)=>{
       await page.evaluate(()=>document.fonts.ready);
       await target.screenshot({path:out+'/'+mode+'-'+name+'.png',animations:'disabled',scale:'css'});
+    };
+    const received=[];
+    const body=()=>page.evaluate(k=>JSON.parse(localStorage.getItem(k)).notes.find(n=>n.id==='outside-day').body,noteKey);
+    const collect=async(slot,active)=>{
+      const input='额外收藏 · '+slot+' · '+mode+'，不应注入任何后续派工。';
+      const previous=await body();
+      const dispatches=(await calls()).length,plans=await planCalls();
+      const modal=page.getByRole('dialog',{name:'收藏到笔记',exact:true});
+      await page.waitForFunction(()=>!!window.injectExcerpt);
+      await page.evaluate(text=>window.injectExcerpt({text}),input);
+      await modal.getByText(input,{exact:true}).waitFor();
+      if(['manual','older','history','attachment'].includes(mode))await shot(page,'collect-'+slot);
+      await hit(modal,noteTitle);
+      await modal.waitFor({state:'hidden'});
+      await active.waitFor();
+      assert.equal(await body(),previous+'\n\n'+input);
+      received.push(input);
+      assert.equal((await calls()).length,dispatches);
+      assert.equal(await planCalls(),plans);
+      console.log('COLLECT',mode,slot,dispatches,plans);
     };
     const fit=async target=>{
       const issues=await target.evaluate(dialog=>{
@@ -108,6 +137,10 @@ async function exercise(page,mode){
     }
     await complete(0,answer);
     await drawer.locator('li[data-kind=reply]').getByText('议题清楚',{exact:true}).first().waitFor();
+    if(mode==='formal'||mode==='local'){
+      await collect('initial-reply',drawer);
+      await button(drawer,'确认回复').waitFor();
+    }
     if(empty){
       await hit(drawer,'关闭任务面板');
       await hit(page.getByRole('navigation',{name:'主导航'}),'首页');
@@ -168,10 +201,31 @@ async function exercise(page,mode){
       await button(drawer,'移除 workshop.csv').waitFor();
     }
     await field.fill(follow);
+    await collect('typed-follow-up',drawer);
+    assert.equal(await field.inputValue(),follow);
     if(mode==='history') {
+      const selection=()=>field.evaluate(el=>[document.activeElement===el,el.selectionStart,el.selectionEnd,el.selectionDirection]);
+      assert.deepEqual((await selection()).slice(0,3),[true,follow.length,follow.length]);
       await shot(drawer,'start');
       await field.press('Shift+Enter');
-      assert((await field.inputValue()).includes('\n'));
+      assert.equal(await field.inputValue(),follow+'\n');
+      const before=await body();
+      await field.evaluate(el=>el.setSelectionRange(2,8,'backward'));
+      await page.evaluate(()=>{
+        window.injectExcerpt({text:'未保存的第一条'});
+        window.injectExcerpt({text:'未保存的第二条'});
+      });
+      const picker=page.getByRole('dialog',{name:'收藏到笔记',exact:true});
+      await picker.getByText('未保存的第一条').waitFor();
+      await hit(picker,'取消');
+      await picker.getByText('未保存的第二条').waitFor();
+      await page.keyboard.press('Escape');
+      await picker.waitFor({state:'hidden'});
+      assert.deepEqual(await selection(),[true,2,8,'backward']);
+      assert.equal(await field.inputValue(),follow+'\n');
+      assert.equal(await body(),before);
+      await page.keyboard.insertText('替换');
+      assert.equal(await field.inputValue(),follow.slice(0,2)+'替换'+follow.slice(8)+'\n');
       await field.fill(follow);
       await field.dispatchEvent('keydown',{key:'Enter',code:'Enter',isComposing:true,keyCode:229});
       assert.equal(await field.inputValue(),follow);
@@ -198,6 +252,8 @@ async function exercise(page,mode){
       await article.getByText('议题清楚').waitFor();
       assert.match(await drawer.innerText(),/新一轮正在执行/);
       assert.equal(await button(drawer,'确认回复').count(),0);
+      await collect('first-version',drawer);
+      await article.getByText('议题清楚').waitFor();
       await shot(drawer,'history');
       await complete(0,second);
       await drawer.getByLabel('选择回复轮次').waitFor();
@@ -301,6 +357,12 @@ async function exercise(page,mode){
       await setup.locator('.qtm-pinned summary').click();
       await setup.getByText(/workshop\.csv/).waitFor();
     }
+    const previousTitle=await setup.getByLabel('任务名称').inputValue();
+    const previousQuote=await check.isChecked();
+    await collect('new-task-review',setup);
+    assert.equal(await setup.getByLabel('任务名称').inputValue(),previousTitle);
+    assert.equal(await check.isChecked(),previousQuote);
+    if(mode==='attachment')await setup.getByText(/workshop\.csv/).waitFor();
     await shot(setup,'setup');
     const save=mode==='save';
     await hit(setup,save?'仅创建':'创建并执行');
@@ -324,6 +386,8 @@ async function exercise(page,mode){
       assert.equal(run.taskId,next.id);
       assert.equal(!!run.parallelGroupId,expected.length>1);
       assert(!run.prompt.includes(privateNote));
+      assert(!run.prompt.includes('额外收藏'));
+      assert(!run.prompt.includes('独立收藏区'));
       assert.equal(run.prompt.includes('议题清楚'),mode!=='single');
       if(mode==='older')assert(!run.prompt.includes(second));
     }
@@ -354,6 +418,7 @@ async function exercise(page,mode){
       for(const [i,text] of outputs.entries())await complete(i+1,text);
       await page.waitForFunction(()=>window.noteDispatchCalls.length===5);
       const merge=(await calls())[4];
+      assert(!merge.prompt.includes('额外收藏'));
       assert(!merge.workItemId && merge.taskId===next.id);
       for(const text of outputs)assert(merge.prompt.includes(text));
       await complete(4,'汇总完成，见[开放日图文汇报](briefing.html)。');
@@ -401,6 +466,7 @@ async function exercise(page,mode){
     await hit(drawer,'关闭任务面板');
     if(empty)await hit(page.getByRole('navigation',{name:'主导航'}),'帮你管');
     await reload(follow);
+    for (const text of received)assert.equal((await body()).split(text).length,2);
     if(!save && !await prev.isVisible())await tab(drawer,'进展记录');
     await prev.click();
     if(mode!=='single')await article.getByText('议题清楚').waitFor();

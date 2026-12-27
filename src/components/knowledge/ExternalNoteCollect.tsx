@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { desktopHost, type ExternalCollectContent } from '../../integration/desktop';
 import { collectionDestination, externalShare, saveExternalCollection, tripDestination } from '../../data/externalCollection';
 import { type KnowledgeNote, type NoteSelection } from '../../data/knowledgeNotes';
@@ -16,18 +16,35 @@ type Picked = (noteId: string, selection?: NoteSelection) => void;
 type Pending = {id:number;content:ExternalCollectContent};
 type Queue = {items:Pending[];warning?:string};
 
+// Closing a nested native dialog can focus a draft without restoring its
+// insertion point. Keep just the range and never take focus from a new target.
+function rememberSelection() {
+  const field = document.activeElement;
+  if (!(field instanceof HTMLTextAreaElement || field instanceof HTMLInputElement &&
+    ['text','search','url','tel'].includes(field.type)) || field.closest('.qd-note-picker')) return;
+  const {type,selectionStart:start,selectionEnd:end,selectionDirection:direction} = field;
+  if (start===null || end===null) return;
+  const length = field.value.length;
+  return () => {
+    if (field.isConnected && document.activeElement===field && !field.disabled && field.type===type && field.value.length===length)
+      field.setSelectionRange(start,end,direction ?? 'none');
+  };
+}
+
 // Keep originals only in memory. Never replace the excerpt someone is already
 // reviewing, even if another capture arrives mid-save or during app startup.
 export function ExternalNoteCollect({projects,onCollected}:{projects:Snapshot[];onCollected:Picked}) {
   const {toast} = useWorkdeck();
   const [queue,setQueue] = useState<Queue>({items:[]});
   const sequence = useRef(0);
+  const restoreSelection = useRef<ReturnType<typeof rememberSelection>>(undefined);
   useEffect(()=>desktopHost()?.onExternalCollect?.(content=>{
     if ('error' in content) {
       toast(content.error,'error');
       setQueue(current=>current.items.length ? {...current,warning:content.error} : current);
       return;
     }
+    restoreSelection.current ??= rememberSelection();
     const item = {id:++sequence.current,content};
     setQueue(current=>{
       const items = [...current.items,item];
@@ -38,6 +55,11 @@ export function ExternalNoteCollect({projects,onCollected}:{projects:Snapshot[];
     });
   }),[toast]);
   const first = queue.items[0];
+  useLayoutEffect(()=>{
+    if (first) return;
+    restoreSelection.current?.();
+    restoreSelection.current = undefined;
+  },[first]);
   if (!first) return null;
   const close = () => setQueue(current=>({items:current.items.filter(item=>item.id!==first.id)}));
   return <CollectPicker key={first.id} content={first.content} projects={projects}
