@@ -94,6 +94,9 @@ test('two sets of native questions steer one turn, followed by scoped resume for
   assert.deepEqual(wire.calls.map(c=>c.method),['thread/start','turn/start','turn/steer','turn/steer']);
   const turn=wire.calls[1].params;
   assert.ok(turn.input[0].text.startsWith(first.question));
+  assert.match(turn.input[0].text,/等回复后再定方向/);
+  assert.match(turn.input[0].text,/优先用你可用的交互提问功能/);
+  assert.match(turn.input[0].text,/明确要求直接推荐/);
   assert.doesNotMatch(turn.input[0].text,/后台补|已有知识|默认.*3处|仅类型不明|先给具体玩法/);
   assert.equal(turn.outputSchema,undefined);
   assert.equal(turn.sandboxPolicy,undefined);

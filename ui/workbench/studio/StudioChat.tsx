@@ -1,3 +1,4 @@
+import {WrittenQuestion} from '../../../src/components/runtime/QuestionSteps';
 import {StudioQuestionSlot} from '../../../src/components/runtime/AgentQuestions';
 import {ImpactFindings} from '../DocumentImpact';
 import {TripFindingList} from './TripUpdate';
@@ -331,7 +332,7 @@ export function Draft({turn:opened,close}:{turn:StudioTurn;close:()=>void}){
   </ModalDialog>;
 }
 
-function Reply({turn,live,visible}:{turn:StudioTurn;live?:Job;visible:boolean}){
+function Reply({turn,live,visible,onWrite}:{turn:StudioTurn;live?:Job;visible:boolean;onWrite:()=>void}){
   const {busy,ask,go,note,notify,studio,preview}=useStudio();
   const side=useSidebar();
   const [review,show]=useState(false);
@@ -354,9 +355,12 @@ function Reply({turn,live,visible}:{turn:StudioTurn;live?:Job;visible:boolean}){
     [...studio.turns].reverse().find(t=>t.applied)?.id===turn.id);
   const filled=active&&turn.fillItinerary?turn.filledDays??turn.candidates?.shape.days.length:undefined;
   const pendingDays=!!turn.filledDays&&!!s&&s.days.length>turn.filledDays;
-  const replyText=<MessageText role="answer" id={turn.id}><StreamingResponse text={display} active={typing}>
+  const answerMessage=<MessageText role="answer" id={turn.id}><StreamingResponse text={display} active={typing}>
     <ResultMarkdown text={typing?streamingMarkdownPreview(display):display}/>
   </StreamingResponse></MessageText>;
+  const writtenQuestion=turn.dialogue && !busy && studio.turns.at(-1)?.id===turn.id && s && !doc &&
+    !s.places.length && answer.length<=500 && /[?？][\s*_]*$/u.test(answer);
+  const replyText=writtenQuestion?<WrittenQuestion onWrite={onWrite}>{answerMessage}</WrittenQuestion>:answerMessage;
   const resume=!live&&turn.filledDays&&resumablePlan(note,turn.id);
   const legacyAccountError=turn.error==='暂时无法核验原对话所属账户，尚未发送。请重新测试连接。';
   const next=turn.direct&&(legacyAccountError||turn.error?.includes('本次消息未发送，原文已保留。'))
@@ -578,7 +582,7 @@ export function StudioChat({notes,hidden,job,close,quote,clear,manage}:{manage:(
       {!!(note.expansions.length||note.records?.length)&&<button className="qds-past qds-action" type="button" onClick={()=>go('sources')}>
         <Icon name="message" size={14}/>原笔记 · {[note.expansions.length?note.expansions.length+' 轮问答':'',note.records?.length?note.records.length+' 条摘录':''].filter(Boolean).join('、')} <Icon name="chevron-right" size={13}/>
       </button>}
-      {studio.turns.map(t=><Reply key={t.id} turn={t} visible={!hidden&&!side?.selected} live={jobs?.find(j=>j.id===t.id)}/>)}
+      {studio.turns.map(t=><Reply key={t.id} turn={t} onWrite={()=>field.current?.focus()} visible={!hidden&&!side?.selected} live={jobs?.find(j=>j.id===t.id)}/>)}
       {side?.hasTasks&&<ChatTasks latest={latest}/>}
       {!studio.turns.length&&!side?.hasTasks&&<div className="qds-empty"><p>继续说说想法，或选中正文里的一段来提问。</p></div>}
     </div></div>

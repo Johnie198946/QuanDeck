@@ -6,8 +6,10 @@ import type { RuntimeRequest, RuntimePermissionOption } from '../../integration/
 import { MarkdownMessage } from './RichMessage';
 import { AgentGate } from './AgentGate';
 import './runtime-approvals.css';
+import {QuestionSteps, type QuestionDraft} from './QuestionSteps';
 
 type RequestControls = {
+  steps?: QuestionDraft;
   requests: RuntimeRequest[]; runId: string; tool?: string; busy: boolean; compact?: boolean; inline?: boolean; optional?:boolean; answerLabel?:string; onSkip?:()=>void;
   onControl: (action: string, payload?: unknown) => Promise<boolean>;
 } & ({ inPermissionSettings: true } | { inPermissionSettings?: false; onOpenPermissions: () => void | Promise<void> });
@@ -30,9 +32,10 @@ export function RuntimeRequests(props: RequestControls) {
       runId={runId} request={request} />)}
   </>;
 }
-function RuntimeRequestForm({ request, runId, tool, busy, onControl, compact, inline, optional, answerLabel, onSkip, inPermissionSettings }: { optional?:boolean; answerLabel?:string; onSkip?:()=>void; inline?: boolean; compact?: boolean; inPermissionSettings?: boolean; request: RuntimeRequest; runId: string; tool?: string; busy: boolean; onControl: (action: string, payload?: unknown) => Promise<boolean> }) {
+function RuntimeRequestForm({ steps, request, runId, tool, busy, onControl, compact, inline, optional, answerLabel, onSkip, inPermissionSettings }: { steps?:QuestionDraft; optional?:boolean; answerLabel?:string; onSkip?:()=>void; inline?: boolean; compact?: boolean; inPermissionSettings?: boolean; request: RuntimeRequest; runId: string; tool?: string; busy: boolean; onControl: (action: string, payload?: unknown) => Promise<boolean> }) {
   const fieldGroup = useId();
-  const [answers, setAnswers] = useState<Record<string, { selected: string[]; text: string }>>({});
+  const localAnswers = useState<Record<string, { selected: string[]; text: string }>>({});
+  const [answers,setAnswers] = steps?.answers ?? localAnswers;
   const [error, setError] = useState('');
   const questions = request.questions ?? [];
   const sourceTool = request.permissionSource || tool || '';
@@ -62,6 +65,36 @@ function RuntimeRequestForm({ request, runId, tool, busy, onControl, compact, in
   if (!inline && request.kind!=='permission' && questions.length) {
     return <RuntimeChoice request={request} runId={runId} source={source} busy={busy} answers={answers} setAnswers={setAnswers} submit={answer}/>;
   }
+  const field = (question:typeof questions[number]) => {
+    const {id, multiSelect:multi} = question;
+    const label = question.question || question.title || question.header;
+    const choose = (option:string, checked:boolean) => setAnswers(old => {
+      const prior = old[id]?.selected ?? [];
+      const selected = !multi ? [option] : checked ? [...prior,option] : prior.filter(v=>v!==option);
+      return {...old,[id]:{selected, text:multi ? old[id]?.text ?? '' : ''}};
+    });
+    const type = (text:string) => setAnswers(old => ({
+      ...old, [id]:{selected:multi && !question.isSecret ? old[id]?.selected ?? [] : [],text}
+    }));
+    return <fieldset key={id} disabled={busy}>
+      <legend>{label}</legend>
+      {question.options?.map(option => <label className="qd-runtime-option" key={option.label}>
+        <input type={multi ? 'checkbox' : 'radio'} name={fieldGroup+':'+id}
+          checked={answers[id]?.selected.includes(option.label) || false}
+          onChange={event=>choose(option.label,event.target.checked)}/>
+        <span>{option.label}{option.isDestructive&&<strong> · 有破坏性的操作</strong>}
+          {option.description && <small>{option.description}</small>}</span>
+      </label>)}
+      {question.isSecret ? <input type="password" autoComplete="off" aria-label={label}
+        value={answers[id]?.text??''} onChange={event=>type(event.target.value)}/> :
+        <textarea aria-label={label+'：补充回答'} rows={optional?1:2}
+          placeholder={optional ? question.options?.length?'也可以自己填写':'还没定可以先留空' : '也可以自己填写回答'}
+          value={answers[id]?.text??''} onChange={event=>type(event.target.value)}/>}
+    </fieldset>;
+  };
+  if(steps && request.kind==='question' && questions.length && onSkip && !questions.some(q=>q.isSecret))
+    return <QuestionSteps draft={steps} questions={questions} field={field} onSkip={onSkip} onAnswer={answer}
+      busy={busy} error={error} clearError={()=>setError('')}/>;
   return <section className="qd-runtime-request" aria-label={request.kind === 'permission' ? '操作授权' : 'Agent 提问'}>
     <h2 className={inPermissionSettings ? 'qd-setting-agent' : undefined}>
       {inPermissionSettings && <AgentGate tool={sourceTool} source={source} />}
@@ -81,15 +114,7 @@ function RuntimeRequestForm({ request, runId, tool, busy, onControl, compact, in
       {!permissionOptions.length && <p role="status">此请求没有提供当前版本可处理的选项，请在源 Agent 中查看。</p>}
       <div className="qd-runtime-actions">{permissionOptions.filter(option => ['deny', 'cancel'].includes(option.scope)).map(option => <button key={option.id} type="button" disabled={busy} onClick={() => void respond(option)}>{option.label}</button>)}</div>
     </> : <>
-      {questions.map(question => {
-        const multi = question.multiSelect;
-        return <fieldset key={question.id} disabled={busy}><legend>{question.question || question.title || question.header}</legend>
-          {question.options?.map(option => <label className="qd-runtime-option" key={option.label}><input type={multi ? 'checkbox' : 'radio'} name={`${fieldGroup}:${question.id}`} checked={answers[question.id]?.selected.includes(option.label) || false} onChange={event => setAnswers(old => ({ ...old, [question.id]: { text: multi ? old[question.id]?.text ?? '' : '', selected: multi ? event.target.checked ? [...(old[question.id]?.selected ?? []), option.label] : (old[question.id]?.selected ?? []).filter(v => v !== option.label) : [option.label] } }))} /><span>{option.label}{option.isDestructive&&<strong> · 有破坏性的操作</strong>}{option.description && <small>{option.description}</small>}</span></label>)}
-          {question.isSecret?<input type="password" autoComplete="off" aria-label={question.question||question.header}
-            value={answers[question.id]?.text??''} onChange={event=>setAnswers(old=>({...old,[question.id]:{selected:[],text:event.target.value}}))}/>:
-          <textarea aria-label={`${question.question || question.header}：补充回答`} placeholder={optional&&question.options?.length?'也可以自己填写':optional?'还没定可以先留空':'也可以自己填写回答'} rows={optional?1:2} value={answers[question.id]?.text ?? ''} onChange={event => setAnswers(old => ({ ...old, [question.id]: { selected: multi ? old[question.id]?.selected ?? [] : [], text: event.target.value } }))} />}
-        </fieldset>;
-      })}
+      {questions.map(field)}
       {error && <p className="qd-runtime-error" role="alert">{error}</p>}
       <div className="qd-runtime-actions">
         {onSkip&&<button type="button" className="qd-btn ghost" onClick={onSkip}>{optional?'跳过':'取消回答'}</button>}

@@ -13,9 +13,10 @@ export function useReplyScroll(turn:string|undefined,hidden?:boolean){
     if(!box?.clientHeight)return;
     if(!paused.current){
       const last=box.firstElementChild?.lastElementChild;
-      const result=last?.querySelector('.qfc-travel-list')?.closest('.qds-progress,.qds-answer');
-      // A flight list grows in stages. Keep its first option and recommendation
-      // visible until the reader starts scrolling, even if the list gets taller.
+      const result=last?.querySelector('.qd-studio-question-slot:not(:empty)') ??
+        last?.querySelector('.qfc-travel-list')?.closest('.qds-progress,.qds-answer');
+      // Keep the question or the first flight visible as the reply grows.
+      // Once the reader scrolls, leave the viewport in their control.
       const top=result?box.scrollTop+result.getBoundingClientRect().top-box.getBoundingClientRect().top-8:Infinity;
       const bottom=box.scrollHeight-box.clientHeight;
       pinned.current=top<bottom-1;

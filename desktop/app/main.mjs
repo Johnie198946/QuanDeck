@@ -1,5 +1,5 @@
 import {createSharedPreview,shareThumbnail} from './shared-preview.mjs';
-import { windowUpdates } from './window-updates.mjs';
+import { installedVersionNotice, windowUpdates } from './window-updates.mjs';
 import {createRedNoteReader} from './share-browser.mjs';
 import {createMarkdownVault} from './markdown-vault.mjs';
 import { registerMapService } from './map-service.mjs';
@@ -185,9 +185,22 @@ function prepareWindow(options) {
   w.webContents.on('will-navigate', (event, url) => { if (!url.startsWith('quandeck://app/')) { event.preventDefault(); openExternal(url); } });
   w.once('ready-to-show', () => { if (!smokeTest && !quitting && !w.isDestroyed()) w.show(); }); return w;
 }
+const checkInstalledVersion = app.isPackaged && !smokeTest && installedVersionNotice(app.getVersion(),
+  () => readFile(path.join(app.getAppPath(), 'package.json'), 'utf8'),
+  async ({running, version}) => {
+    if (quitting || !window || window.isDestroyed() || !window.isFocused()) return false;
+    await dialog.showMessageBox(window, {
+      type: 'info', buttons: ['知道了'], message: '重新打开 QuanDeck 后，新版本才会生效',
+      detail: '当前窗口仍在运行 ' + running + '，本机已安装 ' + version +
+        '。请等任务结束并保存内容后，' + (process.platform === 'darwin' ? '按 ⌘Q 完全退出' : '从系统托盘退出') +
+        '，再打开 QuanDeck。只关闭窗口会保留原来的进程。'
+    });
+    return true;
+  });
 async function createWindow() {
   if (quitting) return;
   window = prepareWindow({ width: 1440, height: 960, minWidth: 680, minHeight: 560, title: 'QuanDeck' });
+  if (checkInstalledVersion) window.on('focus', checkInstalledVersion);
   await window.loadURL('quandeck://app/'); return window;
 }
 async function showMain(target, channel = 'navigate') {
@@ -487,7 +500,9 @@ async function workflowHost() {
 async function controlRun(runId, action, payload) {
   return (await workflowHost()).control(runId, action, payload);
 }
-app.on('second-instance', () => void showMain());
+app.on('second-instance', () => void showMain().then(() => {
+  if (checkInstalledVersion) void checkInstalledVersion();
+}));
 if (ownsInstance) app.whenReady().then(async () => {
   protocol.handle('quandeck', async request => {
     const url = new URL(request.url); if (url.host !== 'app' || request.method !== 'GET') return new Response('Not found', { status: 404 });

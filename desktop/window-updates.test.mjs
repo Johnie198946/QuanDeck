@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { EventEmitter } from 'node:events';
 import test from 'node:test';
-import { windowUpdates } from './app/window-updates.mjs';
+import { installedVersionNotice, windowUpdates } from './app/window-updates.mjs';
 
 function client() {
   const messages = [];
@@ -69,4 +69,27 @@ test('startup and blur stay live, while closed windows cannot receive deferred d
   window.emit('show');
   send('storage-error', 'closed');
   assert.equal(messages.length, 3);
+});
+
+test('a running desktop reports a replaced bundle once, only when a notice is visible', async () => {
+  let value, focus = false;
+  const announcements = [];
+  const check = installedVersionNotice('1.0.0', async () => value, async notice => {
+    if (!focus) return false;
+    announcements.push(notice);
+    return true;
+  });
+  await check();
+  const installed = version => JSON.stringify({name:'quandeck',version});
+  value = installed('1.0.1');
+  await check();
+  focus = true;
+  await Promise.all([check(),check()]);
+  await check();
+  assert.deepEqual(announcements,[{running:'1.0.0',version:'1.0.1'}]);
+  for (value of ['{}','{',installed('1.0.0'),installed('invalid'),installed('1.0.2').replace('quandeck','unknown')]) await check();
+  assert.equal(announcements.length,1);
+  value = installed('1.0.2');
+  await check();
+  assert.equal(announcements.at(-1).version,'1.0.2');
 });

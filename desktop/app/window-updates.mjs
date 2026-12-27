@@ -24,3 +24,23 @@ export function windowUpdates(window) {
     else window.webContents.send(name, value);
   };
 }
+
+// Replacing the bundle leaves the old Electron process and its JS alive.
+// Check on return to the app, without polling or interrupting running turns.
+export function installedVersionNotice(running, readInstalled, show) {
+  let checking = false, announced;
+  return async () => {
+    if (checking) return;
+    checking = true;
+    try {
+      const {name, version} = JSON.parse(await readInstalled());
+      if (name !== 'quandeck' || typeof version !== 'string' || !/^\d+\.\d+\.\d+$/.test(version)) return;
+      if (version === running) { announced = undefined; return; }
+      if (version !== announced && await show({running, version})) announced = version;
+    } catch {
+      // An installer can temporarily move the bundle. Retry on the next focus.
+    } finally {
+      checking = false;
+    }
+  };
+}

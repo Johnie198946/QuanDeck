@@ -5,6 +5,7 @@ import {TOOL_LABELS, type ToolId} from '../../integration/contracts';
 import {AgentGate} from './AgentGate';
 import {DialogCloseButton, ModalDialog} from '../ui/ModalDialog';
 import {RuntimeRequests} from './RuntimeRequests';
+import {useQuestionDraft} from './QuestionSteps';
 
 type Pending=AgentInteraction & {reply:(answer?:unknown)=>void};
 
@@ -46,9 +47,11 @@ export function AgentQuestions(){
 }
 
 function Question({active,slot}:{active:Extract<Pending,{questions:unknown}>;slot?:HTMLDivElement}){
+  // This component survives the move between the thread and its modal.
+  const draft=useQuestionDraft();
   const dismiss=()=>active.reply(active.optional?{answers:Object.fromEntries(active.questions.map(q=>[q.id,{answers:[]}]))}:undefined);
   const close=active.optional?'跳过':'取消回答';
-  const form=<RuntimeRequests optional={active.optional} onSkip={dismiss} requests={[{id:active.id,kind:'question',prompt:'',questions:active.questions}]}
+  const form=<RuntimeRequests steps={active.studioRequestId && active.optional ? draft : undefined} optional={active.optional} onSkip={dismiss} requests={[{id:active.id,kind:'question',prompt:'',questions:active.questions}]}
       runId={active.id} tool={active.tool} inline compact busy={false} onOpenPermissions={()=>{}}
       onControl={async(action,value)=>{
         const result=value as {requestId:string;answer:unknown};
