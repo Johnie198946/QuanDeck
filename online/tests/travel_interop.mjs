@@ -1,5 +1,5 @@
-// End-to-end across desktop login, studio, catalogue HTTP contracts, SQLite,
-// a second identity and a fresh note. No provider, SMS or remote state is used.
+// Two fresh, signed-out desktops, studio, catalogue HTTP and temporary SQLite.
+// No provider, login, SMS or real user state is used.
 import assert from 'node:assert/strict';
 import {spawn} from 'node:child_process';
 import {randomUUID} from 'node:crypto';
@@ -19,17 +19,19 @@ async function call(data){
   return JSON.parse(line.value);
 }
 const logs=[];
-async function signedIn(id){
-  const online=createOnlineClient({async fetcher(url,{method,headers,body}){
+async function guest(){
+  const online=createOnlineClient({async fetcher(url,{method,headers,body,credentials,referrerPolicy}){
     const path=new URL(url).pathname;
-    if(path==='/api/v1/auth/phone/login')return Response.json({success:true,token:id.repeat(32)});
-    if(path.includes('/travel/'))logs.push({path,body:JSON.parse(body)});
+    assert.ok(['/quandeck/v1/travel/search','/quandeck/v1/travel/cards'].includes(path),path);
+    assert.deepEqual(Object.keys(headers).sort(),['Accept','Content-Type']);
+    assert.equal(credentials,'omit');
+    assert.equal(referrerPolicy,'no-referrer');
+    logs.push({path,body:JSON.parse(body)});
     const {data,status}=await call({path,method,headers,body});
     return Response.json(data,{status});
   }});
-  const session=await online.command({op:'login',phone:'13800000000',code:'000000'});
-  assert.ok(session.signedIn);
-  return {...online,session};
+  assert.equal((await online.command({op:'status'})).signedIn,false);
+  return online;
 }
 const places=[
   ['银湾塔','私人前往建议','曼谷','古迹','Silver Bay Tower','私人偏好样本','D2 16:00'],
@@ -156,15 +158,15 @@ async function holiday(first,second){
   assert.equal(merged.fee,fill.fee);
   assert.equal(merged.hours,'08:00–17:00');
   assert.equal(merged.photo.url,created[0].photo.url);
-  const absent=[q,'春节去日本','私人','仅供本次笔记','synthetic-session','favorites','expandIdeas',first.session.account,second.session.account];
+  const absent=[q,'春节去日本','私人','仅供本次笔记','synthetic-session','favorites','expandIdeas','account','noteId','requestId'];
   for(const word of absent)assert.ok(!JSON.stringify(logs).includes(word));
   assert.ok((await call({op:'inspect',absent})).data.ok);
   console.log('PASS · holiday A saves 3 → B reads 3 without agent → favorite stays local → More adds 1 → retry saves 0 → one missing fee filled without replacing hours → A reads 4');
 }
 
 try{
-  const first=await signedIn('q'), second=await signedIn('w');
-  assert.notEqual(first.session.account,second.session.account);
+  const first=await guest(), second=await guest();
+  assert.equal(logs.length,0);
   const q='我想去曼谷和大城，看高棉风建筑';
   if(process.argv.includes('--holiday'))await holiday(first,second);
   else if(process.argv.includes('--browser')){
@@ -181,7 +183,7 @@ try{
   assert.deepEqual(calls,['travel-ideas','idea-sources']);
   assert.equal(logs[0].path,'/quandeck/v1/travel/search');
   assert.equal(logs[1].path,'/quandeck/v1/travel/cards');
-  const absent=[q,a.noteId,a.requestId,first.session.account,'私人','只留在本次','fixture-tenant','synthetic-session'];
+  const absent=[q,a.noteId,a.requestId,'account','私人','只留在本次','fixture-tenant','synthetic-session'];
   for(const item of absent)assert.equal(JSON.stringify(logs).includes(item),false);
   assert.ok((await call({op:'inspect',absent})).data.ok);
   const b=await ask(second,'想去泰国大城府和曼谷，看看高棉式古建筑。',{skipAgent:true,interpret:{scope:'trip'}});
@@ -205,10 +207,11 @@ try{
   assert.equal(calls.length,2);
   const saved=first.travelCatalog();
   first.logout();
-  assert.equal(first.travelCatalog(),undefined);
   await assert.rejects(async()=>saved.publish(logs[1].body.items,new AbortController().signal),/登录已结束/);
-  console.log('PASS · authenticated A → miss → 2 Agent stages → 2 public venue cards in SQLite → B paraphrase and Explore → 2 hits each, 0 new Agent calls. Account, note, raw text and trip fields absent.');
+  assert.equal((await first.travelCatalog().search(logs[0].body.keys)).items.length,2);
+  console.log('PASS · guest A → miss → 2 Agent stages → 2 public venue cards in SQLite → guest B paraphrase and Explore → 2 hits each, 0 new Agent calls. No credentials, notes, raw text or trip fields.');
   }
+  for(const client of [first,second])assert.equal((await client.command({op:'status'})).signedIn,false);
 }finally{
   child.stdin.end();
   const [code]=await exit;

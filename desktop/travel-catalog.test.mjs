@@ -171,7 +171,7 @@ test('a lost session or stopped turn never retries the contribution as a new own
   assert.equal(sends,1);
   opts.publicTrip.catalog=undefined;
   out=await withTravelCatalog(input,opts,(_,o)=>fresh(record(),o.catalogJob));
-  assert.equal(out.catalog.offline,'signed-out');
+  assert.equal(out.catalog.offline,'connection');
   assert.equal(reads,2);
   const controller=new AbortController();
   const stopped=options([]);
@@ -288,6 +288,17 @@ test('fresh checked public cards without uniform hours or admission avoid an imm
   assert.equal(posts[0][0].fee,record().fee);
   await withTravelCatalog(input,aged,(_,o)=>fresh(noFee,o.catalogJob));
   assert.equal(posts.length,1);
+});
+
+test('a public refresh can fill a missing local spelling from the same page',async()=>{
+  const incomplete=record(0,{local:'',fee:'',feeSource:'',recorded:now()-2*86400});
+  const opts=options([incomplete,record(1)]);
+  const sent=[];
+  opts.publicTrip.catalog.publish=async items=>{sent.push(...items);return {saved:items.length}};
+  const result=await withTravelCatalog(input,opts,(_,o)=>fresh(record(),o.catalogJob));
+  assert.equal(result.catalog.saved,1);
+  assert.equal(sent[0].local,record().local);
+  assert.equal(sent[0].fee,record().fee);
 });
 
 test('More continues the current public question and filters local seen places without uploading them',async()=>{

@@ -61,13 +61,7 @@ export function createOnlineClient({devices,dialogs,project,openExternal,fetcher
     return {signedIn:!!session.subject,agreementRequired:!!session.token&&!session.subject,
       account:session.subject?.slice(0,10)};
   }
-  async function command(action) {
-    if (!action || typeof action.op!=='string')throw invalid();
-    if(action.op==='logout'){logout();return status();}
-    if(action.op==='status')return status();
-    if(running)throw Error('上一步尚未结束，请稍候。');
-    running=true;
-    const state=session;
+  function transport(state) {
     function active() {
       if(state!==session || state.controller.signal.aborted)throw signedOut();
     }
@@ -102,7 +96,7 @@ export function createOnlineClient({devices,dialogs,project,openExternal,fetcher
           if(response.status===401 && !anonymous)logout();
           if(response.status===428 && !anonymous){
             state.materials?.clear();
-            state.subject=state.materials=state.travel=state.preview=state.terms=state.acceptId=undefined;
+            state.subject=state.materials=state.preview=state.terms=state.acceptId=undefined;
           }
           const error=Error(errors[response.status]??'服务暂时不可用，请稍后重试。');
           error.status=response.status;
@@ -112,6 +106,27 @@ export function createOnlineClient({devices,dialogs,project,openExternal,fetcher
         return data;
       }
     }
+    return {active,request};
+  }
+  // Only the native travel flow gets these two operations. Capture the current
+  // lifetime so logout/shutdown cancels pending work, even for a guest. Neither
+  // operation ever sends a bearer, even while an account is connected.
+  function travelCatalog(){
+    const {request}=transport(session);
+    const post=(path,body,signal)=>request(base+'/travel/'+path,{method:'POST',body,signal,anonymous:true});
+    return {
+      search:(keys,signal)=>post('search',{keys},signal),
+      publish:(items,signal)=>post('cards',{items},signal),
+    };
+  }
+  async function command(action) {
+    if (!action || typeof action.op!=='string')throw invalid();
+    if(action.op==='logout'){logout();return status();}
+    if(action.op==='status')return status();
+    if(running)throw Error('上一步尚未结束，请稍候。');
+    running=true;
+    const state=session;
+    const {active,request}=transport(state);
     async function checkSession(){
       let identity;
       try{identity=await request(base+'/session');}
@@ -121,18 +136,6 @@ export function createOnlineClient({devices,dialogs,project,openExternal,fetcher
       active();
       state.subject=identity.subject;
       state.materials=createMaterialSession({subject:identity.subject,devices,dialogs,project,request,active});
-      // Capture this login, never the next one. Only native studio code can
-      // look up or contribute public cards, not the generic renderer command.
-      const travel=(path,body,signal)=>{
-        active();
-        if(!state.subject||state.travel!==catalog)throw signedOut();
-        return request(base+'/travel/'+path,{method:'POST',body,signal});
-      };
-      const catalog={
-        search:(keys,signal)=>travel('search',{keys},signal),
-        publish:(items,signal)=>travel('cards',{items},signal),
-      };
-      state.travel=catalog;
       return status();
     }
     try{
@@ -203,5 +206,5 @@ export function createOnlineClient({devices,dialogs,project,openExternal,fetcher
       throw error;
     }finally{running=false;}
   }
-  return {command,logout,travelCatalog:()=>session.travel};
+  return {command,logout,travelCatalog};
 }

@@ -1,5 +1,5 @@
 // Optional Playwright leg of travel_interop.mjs. Use fresh browser contexts,
-// a temporary server database and only synthetic photos and accounts.
+// a temporary server database, synthetic photos and signed-out clients.
 import assert from 'node:assert/strict';
 
 export async function exercise(question,ask,holiday=false){

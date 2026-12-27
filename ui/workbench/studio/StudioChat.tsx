@@ -122,7 +122,7 @@ function CatalogStatus({result}:{result:NonNullable<StudioTurn['result']>}) {
     c?.reused&&'从共享地点库取回 '+c.reused+' 张卡片',
     c?.saved&&'共享地点库已新增或补全 '+c.saved+' 张公开卡片',
     c?.offline==='connection'&&'共享地点库连接未完成，回复已保存在笔记中',
-    c?.offline==='signed-out'&&'未登录在线服务，本次推荐仅存本机',
+    c?.offline==='signed-out'&&'这次历史推荐仅保存在本机',
     c&&!c.reused&&!c.saved&&!c.offline&&'本次未向共享地点库写入新资料',
     result.reviewTimedOut&&'已结束自动核对，未确认的项目仍标为待核实',
   ].filter(Boolean).join(' · ');

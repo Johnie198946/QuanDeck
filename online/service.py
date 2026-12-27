@@ -188,15 +188,21 @@ def create_app(directory=None, transport=None):
         await authenticate(request)
         return handoff(await read_json(request))
 
+    async def legacy_travel_session(request):
+        # Only the two public venue endpoints allow credential-free requests.
+        # Older clients present a bearer. Honor their session/expiry contract
+        # without passing any identity to the shared catalogue.
+        if "authorization" in request.headers:
+            await authenticate(request)
+
     @app.post(PREFIX + "/travel/search")
     async def travel_search(request: Request):
-        await authenticate(request)
+        await legacy_travel_session(request)
         return await run_in_threadpool(travel.search, await read_json(request))
 
     @app.post(PREFIX + "/travel/cards")
     async def travel_cards(request: Request):
-        # The authenticated subject never becomes an owner field or a lookup key.
-        await authenticate(request)
+        await legacy_travel_session(request)
         return await run_in_threadpool(travel.publish, await read_json(request, 65536))
 
     @app.get(PREFIX + "/materials")

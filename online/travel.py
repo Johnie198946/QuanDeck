@@ -127,6 +127,43 @@ def link(value):
     return value
 
 
+def normalized(value):
+    return re.sub(r"[\W_]", "", unicodedata.normalize("NFKC", value).casefold())
+
+
+def venue_key(row):
+    # A country-wide topic can contain two cities with identically named sites.
+    region = normalized(row["region"])
+    name = normalized(row["local"] or row["name"])
+    require(region and len(name) >= 2)
+    return hashlib.sha256((region + "\0" + name).encode()).hexdigest()
+
+
+def existing_venue(db, topic, venue, row):
+    # Each topic holds at most PER_TOPIC rows. Resolve against the stored
+    # public names under the write lock, including rows keyed by older clients.
+    # Keep the existing primary key, so no database migration is needed.
+    aliases = []
+    for stored, raw, recorded in db.execute(
+        "SELECT venue,payload,recorded FROM places WHERE topic=?", (topic,)
+    ):
+        previous = json.loads(raw)
+        if stored == venue or venue_key(previous) == venue:
+            return stored, previous, recorded
+        # When an original name was missing, a matching public page and
+        # display name in the same region can bridge the two spellings.
+        if (
+            (not previous["local"] or not row["local"])
+            and previous["source"] == row["source"]
+            and normalized(previous["region"]) == normalized(row["region"])
+            and normalized(previous["name"]) == normalized(row["name"])
+        ):
+            aliases.append((stored, previous, recorded))
+    if len(aliases) == 1:
+        return aliases[0]
+    return venue, None, None
+
+
 def card(data):
     require(isinstance(data, dict))
     require(
@@ -166,10 +203,7 @@ def card(data):
         }
         require(photo["url"] != photo["page"])
     row["photo"] = photo
-    name = re.sub(r"[\W_]", "", (row["local"] or row["name"]).casefold())
-    require(len(name) >= 2)
-    venue = hashlib.sha256(name.encode()).hexdigest()
-    return key, venue, row
+    return key, venue_key(row), row
 
 
 class TravelCatalog:
@@ -239,21 +273,22 @@ class TravelCatalog:
             set(body) == {"items"} and isinstance(items, list) and 1 <= len(items) <= 6
         )
         checked = [card(item) for item in items]
-        require(len({(k, v) for k, v, _ in checked}) == len(items))
         now = int(self.clock())
         accepted = 0
+        seen = set()
         with self.connection(write=True) as db:
             db.execute("DELETE FROM places WHERE recorded<=?", (now - CARD_AGE,))
             for key, venue, row in checked:
-                prior = db.execute(
-                    "SELECT payload,recorded FROM places WHERE topic=? AND venue=?",
-                    (key, venue),
-                ).fetchone()
-                if prior and prior[1] > now - FACT_AGE:
+                venue, previous, recorded = existing_venue(db, key, venue, row)
+                require((key, venue) not in seen)
+                seen.add((key, venue))
+                fresh = previous is not None and recorded > now - FACT_AGE
+                if fresh:
                     # Concurrent misses may complete one another. A retry or
                     # weaker receipt cannot replace fresh facts or renew their age.
-                    previous = json.loads(prior[0])
                     updated = dict(previous)
+                    if not previous["local"] and row["source"] == previous["source"]:
+                        updated["local"] = row["local"]
                     for field in ("fee", "hours", "photo"):
                         if not previous[field] and row[field]:
                             updated[field] = row[field]
@@ -262,7 +297,7 @@ class TravelCatalog:
                     if updated == previous:
                         continue
                     row = updated
-                elif not prior:
+                elif previous is None:
                     count = db.execute(
                         "SELECT count(*) FROM places WHERE topic=?", (key,)
                     ).fetchone()[0]
@@ -273,7 +308,7 @@ class TravelCatalog:
                             (key, key),
                         )
                 quality = 2 * bool(row["photo"]) + bool(row["fee"]) + bool(row["hours"])
-                recorded = prior[1] if prior and prior[1] > now - FACT_AGE else now
+                recorded = recorded if fresh else now
                 db.execute(
                     "INSERT OR REPLACE INTO places VALUES(?,?,?,?,?)",
                     (

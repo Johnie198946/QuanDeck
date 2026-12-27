@@ -104,8 +104,6 @@ class Contract(unittest.IsolatedAsyncioTestCase):
             ("POST", "/inspiration"),
             ("POST", "/explore"),
             ("POST", "/booking/preview"),
-            ("POST", "/travel/search"),
-            ("POST", "/travel/cards"),
         ]:
             await self.ask(path, 401, method=verb, who=None)
         self.assertFalse(self.calls)
@@ -160,24 +158,50 @@ class Contract(unittest.IsolatedAsyncioTestCase):
             "source": source,
         }
 
-        async def write(items, status=200, **kwargs):
+        async def write(items, status=200, *, who=None, **kwargs):
             return await self.ask(
-                "/travel/cards", status, method="POST", json={"items": items}, **kwargs
+                "/travel/cards",
+                status,
+                method="POST",
+                who=who,
+                json={"items": items},
+                **kwargs,
             )
 
-        async def lookup(keys, status=200, **kwargs):
+        async def lookup(keys, status=200, *, who=None, **kwargs):
             return await self.ask(
-                "/travel/search", status, method="POST", json={"keys": keys}, **kwargs
+                "/travel/search",
+                status,
+                method="POST",
+                who=who,
+                json={"keys": keys},
+                **kwargs,
             )
 
         self.assertEqual(await lookup([key]), {"items": []})
         await write([place], 403, headers={"Origin": "https://example.org"})
-        self.override = lambda _: httpx.Response(428)
-        await write([place], 428)
-        await lookup([key], 428)
-        self.override = None
+        await lookup([key], 403, headers={"Origin": "https://example.org"})
+        await self.ask("/travel/search?q=private", 403, method="POST", who=None)
+        await self.ask("/travel/cards?account=x", 403, method="POST", who=None)
+        await self.ask("/travel/cards", 415, method="POST", who=None, content="{}")
         await self.ask(
-            "/travel/cards", 413, method="POST", json={"items": ["x" * 65536]}
+            "/travel/search",
+            400,
+            method="POST",
+            who=None,
+            json={"keys": [key], "question": "private"},
+        )
+        self.assertFalse(self.calls)
+        # A supplied legacy credential must still be checked. A guest never
+        # depends on a session or agreement endpoint being available.
+        self.override = lambda _: httpx.Response(428)
+        await write([place], 428, who=A)
+        await lookup([key], 428, who=A)
+        await write([place], 401, who="invalid")
+        await lookup([key], 401, who="invalid")
+        self.assertEqual(len(self.calls), 2)
+        await self.ask(
+            "/travel/cards", 413, method="POST", who=None, json={"items": ["x" * 65536]}
         )
         for invalid in [
             [],
@@ -219,16 +243,84 @@ class Contract(unittest.IsolatedAsyncioTestCase):
             await write([place, {**place, "local": "Unrelated", **change}], 400)
         self.assertEqual((await lookup([key]))["items"], [])
         self.assertEqual(await write([place]), {"saved": 1})
+        self.assertEqual(await write([place]), {"saved": 0})
+        self.assertEqual((await lookup([key]))["items"][0]["photo"], image)
+        self.assertEqual(len(self.calls), 2)
+        self.override = None
         self.assertEqual(await write([place], who=B), {"saved": 0})
-        for who in (B, C):
+        for who in (None, B, C):
             rows = (await lookup([key], who=who))["items"]
             self.assertEqual(len(rows), 1)
             self.assertGreater(rows[0].pop("recorded"), 0)
             self.assertEqual(rows[0], place)
         self.assertEqual(await lookup(["f" * 64]), {"items": []})
+        self.assertEqual(len(self.calls), 5)
         for request in self.calls:
             self.assertEqual(request.url.path, "/api/v1/me/session")
             self.assertFalse(request.content)
+
+    async def test_guest_merge_by_region_and_verified_local_name(self):
+        key = "b" * 64
+        source = "https://guide.example.org/park"
+        park = {
+            "key": key,
+            "name": "中央公园",
+            "region": "札幌",
+            "local": "",
+            "kind": "公园",
+            "reason": "沿河有成排的樱花树",
+            "play": "沿河步行赏花",
+            "source": source,
+            "fee": "",
+            "feeSource": "",
+            "hours": "",
+            "hoursSource": "",
+            "photo": None,
+        }
+
+        async def post(*items, status=200):
+            return await self.ask(
+                "/travel/cards", status, method="POST", who=None, json={"items": items}
+            )
+
+        async def rows():
+            result = await self.ask(
+                "/travel/search", method="POST", who=None, json={"keys": [key]}
+            )
+            return result["items"]
+
+        self.assertEqual(await post(park), {"saved": 1})
+        original = (await rows())[0]
+        # Simulate an older installation's area-independent storage key.
+        db = TravelCatalog(self.state / "travel.sqlite")
+        with db.connection(write=True) as sql:
+            sql.execute("UPDATE places SET venue=?", ("1" * 64,))
+        named = dict(
+            park, local="Central Park", hours="09:00–18:00", hoursSource=source
+        )
+        translated = dict(
+            named,
+            name="中央花园",
+            local="ＣＥＮＴＲＡＬ－Ｐａｒｋ",
+            fee="免费",
+            feeSource=source,
+            hours="07:00–08:00",
+        )
+        self.assertEqual(await post(named), {"saved": 1})
+        self.assertEqual(await post(translated), {"saved": 1})
+        self.assertEqual(await post(park), {"saved": 0})
+        self.assertEqual(await post(translated), {"saved": 0})
+        self.assertEqual(
+            await rows(),
+            [dict(named, recorded=original["recorded"], fee="免费", feeSource=source)],
+        )
+        # A different town can use the same local and translated names.
+        second = dict(named, region="小樽", source=source + "-2")
+        await post(second, dict(second, local="central-park"), status=400)
+        self.assertEqual(len(await rows()), 1)
+        self.assertEqual(await post(second), {"saved": 1})
+        self.assertEqual({v["region"] for v in await rows()}, {"札幌", "小樽"})
+        self.assertFalse(self.calls)
 
     async def test_concurrent_travel_refresh_and_expiration(self):
         key = "e" * 64

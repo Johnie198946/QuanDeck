@@ -157,12 +157,13 @@ function cardsToPublish(topics,shape,facts,existing,cover){
     if(previous){
       // Keep the server identity and do not submit a weaker retry. A new
       // model spelling must not split the card when the local name is known.
-      if(previous.recorded>Date.now()/1000-7*86400&&
+      const addLocal=!previous.local&&item.local&&previous.source===item.source;
+      if(previous.recorded>Date.now()/1000-7*86400&&!addLocal&&
         !['fee','hours','photo'].some(k=>!previous[k]&&item[k]))continue;
       item.name=previous.name;
-      item.local=previous.local;
+      if(!addLocal)item.local=previous.local;
     }
-    const identity=item.key+fold(item.local||item.name);
+    const identity=JSON.stringify([item.key,fold(item.region),fold(item.local||item.name)]);
     if(!seen.has(identity)&&!items.some(c=>sameVenue(c,item))){items.push(item);seen.add(identity)}
   }
   return items.slice(0,6);
@@ -351,6 +352,6 @@ export async function withTravelCatalog(input,options,generate){
     guard();
   }
   result.catalog={reused:result.catalog?.reused??0,saved,
-    ...!catalog?{offline:'signed-out'}:unavailable?{offline:'connection'}:{}};
+    ...(!catalog||unavailable)?{offline:'connection'}:{}};
   return result;
 }

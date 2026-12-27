@@ -19,6 +19,68 @@ const response=(body,status=200)=>new Response(JSON.stringify(body),{status,head
 const terms={title:'Sample terms',version:'1',sections:[{title:'Terms',clauses:['Test only']}]};
 const token=randomBytes(32).toString('base64url');
 
+test('the venue catalogue sends no credentials before, during or after an account session',async()=>{
+  const calls=[],keys=['e'.repeat(64)],items=[{key:keys[0],name:'古城公园'}];
+  let status=200;
+  const client=createOnlineClient({async fetcher(url,options){
+    const {pathname}=new URL(url);
+    if(pathname.endsWith('/phone/login'))return response({success:true,access_token:token});
+    if(pathname.endsWith('/session')){
+      assert.equal(options.headers.Authorization,'Bearer '+token);
+      return response({subject,transactions:false,maxBytes});
+    }
+    calls.push({pathname,options});
+    return response(pathname.endsWith('/cards')?{saved:1}:{items:[]},status);
+  }});
+  const read=async()=>{
+    const api=client.travelCatalog();
+    assert.deepEqual(await api.search(keys),{items:[]});
+    assert.deepEqual(await api.publish(items),{saved:1});
+  };
+  assert.equal(calls.length,0);
+  await assert.rejects(client.command({op:'list'}),/登录/);
+  await read();
+  assert.equal((await client.command(login)).signedIn,true);
+  await read();
+  // A renderer command cannot upload arbitrary objects, even after login.
+  await assert.rejects(client.command({op:'travel/cards',items}));
+  for(status of [401,428,429]){
+    await assert.rejects(client.travelCatalog().publish(items),{status});
+    assert.equal((await client.command({op:'status'})).signedIn,true);
+  }
+  status=200;
+  await client.command({op:'logout'});
+  await read();
+  assert.equal((await client.command({op:'status'})).signedIn,false);
+  assert.equal(calls.length,9);
+  for(const {pathname,options} of calls){
+    assert.ok(['/quandeck/v1/travel/search','/quandeck/v1/travel/cards'].includes(pathname));
+    assert.deepEqual(options.headers,{Accept:'application/json','Content-Type':'application/json'});
+    assert.equal(options.credentials,'omit');
+    assert.equal(options.referrerPolicy,'no-referrer');
+    assert.equal(options.redirect,'error');
+    assert.equal(options.cache,'no-store');
+    assert.equal(options.method,'POST');
+    assert.deepEqual(JSON.parse(options.body),pathname.endsWith('/cards')?{items}:{keys});
+  }
+});
+
+test('logout invalidates outstanding catalogue requests and captured publishers, then a new guest can read',async()=>{
+  let count=0;
+  const client=createOnlineClient({async fetcher(url,{signal}){
+    if(++count===1)await new Promise(resolve=>signal.addEventListener('abort',resolve,{once:true}));
+    return response({items:[]});
+  }});
+  const first=client.travelCatalog(),keys=['e'.repeat(64)];
+  const pending=first.search(keys);
+  client.logout();
+  await assert.rejects(pending,/登录已结束/);
+  await assert.rejects(first.publish([]),/登录已结束/);
+  assert.equal(count,1);
+  assert.deepEqual(await client.travelCatalog().search(keys),{items:[]});
+  assert.equal(count,2);
+});
+
 test('material encryption binds owner, identity, revision, header and bytes',()=>{
   const master=randomBytes(32);
   const sealed=encryptMaterial(master,subject,{name,project,bytes});
