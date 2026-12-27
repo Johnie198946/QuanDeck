@@ -113,7 +113,7 @@ export function ProjectDeliveryPanel({snapshot,results,open,materials,guide,crea
       <button className="qdl-read" type="button" aria-label={(latest.kind==='guide'?'继续阅读：':'打开最新成果 · ')+latest.title} onClick={()=>read(latest)}>
         <span className="qdl-sheet" aria-hidden="true"><i/><i/><i/></span>
         <span className="qdl-copy">
-          <span className="qdl-byline" data-pending={!!latest.reviewable}>
+          <span className="qdl-byline" data-pending={!!latest.reviewable} data-returned={latest.status==='已退回修改'||undefined}>
             {resultCaption(latest)}{latest.at&&<time dateTime={latest.at}>{when(latest.at,zone)}</time>}
           </span>
           <strong>{latest.title}</strong>

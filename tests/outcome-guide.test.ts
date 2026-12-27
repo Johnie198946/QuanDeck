@@ -48,6 +48,12 @@ const report={...project,project:{...project.project,name:'TokenOps 试点',outc
 const withOptions=structuredClone(library);
 const defaultInput=outcomeGuideSources(report,withOptions);
 assert.match(defaultInput.briefing!,/部门领导/);
+// A valid source list cannot make a dangling inline reference safe to open.
+const invalidCitation={title:'进展汇报',body:body.replace('[S1]','[S98]'),sourceIds:['S1']};
+assert.throws(()=>readOutcomeGuide(invalidCitation,'next',defaultInput),/业务汇报引用了不存在的来源 \[S98\]/);
+assert.throws(()=>readOutcomeGuide({...invalidCitation,template:'briefing'},'next',untitled),/不存在的来源/);
+const cited=readOutcomeGuide({...invalidCitation,body:body+' [S2] [S2]'},'next',defaultInput);
+assert.deepEqual(cited.sources.map(source=>source.id),['S1','S2']);
 withOptions.notes[0].id=analysisNoteId(project.project.id);
 withOptions.notes[0].projectBriefing={revision:'1',audience:'executive',innovation:false};
 const changedInput=outcomeGuideSources(report,withOptions);

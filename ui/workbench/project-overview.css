@@ -64,6 +64,20 @@
 .qdesk-read>svg,.qdesk-destinations button>svg:last-child{flex:none;color:var(--qr-muted)}
 .qdesk-next:hover,.qdesk-references button:hover,.qdesk-destinations button:hover{background:var(--qr-hover)}
 .qdesk-next[data-current]:hover{background:color-mix(in srgb,var(--qr-paper),var(--qr-sienna) 6%)}
+.qdesk-meta [data-returned]{color:var(--qr-sienna);font-weight:550}
+.qdesk-approved{padding:10px 0;border-bottom:1px solid var(--qr-hairline)}
+.qdesk-approved ul{list-style:none;padding:0;margin:0;max-height:42dvh;overflow:auto}
+.qdesk-approved+.qdesk-layout{margin-top:24px}
+.qdesk-approved .qdesk-read{width:100%;gap:10px;padding:12px 14px;border-radius:10px}
+.qdesk-approved .qdesk-read:is(:hover,:focus-visible){background:var(--qr-hover)}
+.qdesk-approved .qdesk-read>svg:first-child,.qdesk-approved small{color:var(--qr-forest)}
+.qdesk-approved .qdesk-read>span:first-of-type{display:flex;align-items:baseline;gap:14px}
+.qdesk-approved small{flex:none;font-size:13px;font-weight:550}
+.qdesk-approved strong{display:block;font-size:15px;font-weight:550;line-height:1.5;text-overflow:ellipsis;overflow:hidden;white-space:nowrap}
+.qdesk-approved .qdesk-read>span:last-of-type{flex:none;color:var(--qr-muted);font-size:13px}
+.qdesk-approved .qdesk-link{margin-inline-start:14px;font-size:13px}
+.qdesk-approved .qdesk-read:focus-visible{outline-offset:-2px}
+.qdesk-approved .qdesk-link[aria-expanded=true] svg{transform:rotate(180deg)}
 .qdesk-link{gap:4px;color:var(--qr-muted);font-size:14px;font-weight:540;min-height:30px}
 .qdesk-layout section>.qdesk-link{margin-top:14px}
 .qdesk-link:hover{color:var(--qr-ink)}
@@ -82,8 +96,8 @@
 .qdesk-destinations button>svg:last-child{margin-left:auto}
 .qdesk-resources .qspace-recent-section{margin-top:36px}
 @media (prefers-reduced-motion:no-preference) {
-  html:not([data-motion=reduced]) .qdesk-read>svg {transition:transform .2s var(--qr-in)}
-  html:not([data-motion=reduced]) .qdesk-read:is(:hover,:focus-visible)>svg {transform:translateX(3px)}
+  html:not([data-motion=reduced]) .qdesk-read>svg:last-child {transition:transform .2s var(--qr-in)}
+  html:not([data-motion=reduced]) .qdesk-read:is(:hover,:focus-visible)>svg:last-child {transform:translateX(3px)}
 }
 @container project-space (max-width:800px) {
   .qdesk-layout{grid-template-columns:minmax(0,1fr);gap:40px}
@@ -99,6 +113,10 @@
   .qdesk-overview .qdesk-heading{flex-wrap:wrap;gap:16px}
   .qdesk-overview .qdesk-heading>.qr-primary-action{font-size:13px;min-height:34px;padding:6px 12px}
   .qdesk-destinations{align-items:stretch;flex-direction:column;gap:10px}
+  .qdesk-approved .qdesk-read{padding-inline:4px;gap:6px}
+  .qdesk-approved .qdesk-read>span:first-of-type{display:block}
+  .qdesk-approved strong{white-space:normal;overflow-wrap:anywhere}
+  .qdesk-approved .qdesk-link{margin-inline-start:4px}
   .qdesk-next{padding-inline:14px;gap:9px}
   .qdesk-next[data-current] strong{font-size:17px}
 }

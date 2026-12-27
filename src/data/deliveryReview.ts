@@ -1,3 +1,4 @@
+import { readableHtmlFeedback } from './htmlAnnotationFeedback';
 import { goalDeliveryReadiness } from './goalDelivery';
 import { unfinishedReviewChildren } from './reviewScope';
 import { assertReviewSourcesCurrent, isCollaborationArtifactFresh, type CollaborationCommand, type CollaborationReview, type CollaborationSubmission, type CollaborationTask } from './collaboration';
@@ -10,6 +11,15 @@ export function currentChangeRequest(task?: CollaborationTask, submission?: Coll
   if (!task || task.archived || ['done', 'cancelled', 'in_review'].includes(task.status)) return;
   if (!submission || submission.id !== task.latestSubmissionId || submission.key !== task.key || submission.specRevision !== task.specRevision) return;
   if (review?.verdict === 'needs_changes' && review.key === task.key && review.submissionId === submission.id) return review;
+}
+
+/** v0.34.23 stored its automatic supplement message as a user reply.
+ * Hide only the exact preset. A user addition, even one word, is their feedback. */
+export function reviewFeedback(review:CollaborationReview,submission?:CollaborationSubmission) {
+  const missing=submission?.unresolved?.join('；');
+  if(review.verdict==='needs_changes'&&review.reviewer==='用户回复成果'&&!review.attachments?.length&&
+      missing&&review.note==='请补齐本版交付后重新提交。'+missing)return {note:'',supplement:missing};
+  return {note:readableHtmlFeedback(review.note)};
 }
 
 export function currentChangeRequestFor(snapshot: Snapshot, key: string) {

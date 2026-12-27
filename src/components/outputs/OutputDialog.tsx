@@ -10,7 +10,7 @@ import { ConfirmDialog } from "../ui/ConfirmDialog";
 import { taskInputClipboardFiles } from "../../data/taskInput";
 import { TaskDispositionButton } from "../projects/TaskDispositionButton";
 import { confirmedDeliveryReply } from "../../data/relayReply";
-import { projectSubmissionBlock, returnedHumanDelivery } from "../../data/projections/projectTaskDeliveries";
+import { projectSubmissionBlock, taskReviewFollowUp } from "../../data/projections/projectTaskDeliveries";
 import { ProjectOutputSources } from "./ProjectOutputSources";
 import "./outputs.css";
 import { currentDeliverySlots, type DeliveryItemInput } from "../../data/deliveryContract";
@@ -85,8 +85,9 @@ export function OutputDialog({
   const blocked = projectId && projectSubmissionBlock(snap, taskId, itemId);
   const item = itemId ? snap.orchestrations?.[taskId]?.items[itemId] : null;
   const taskTitle = item?.title ?? snap.tasks[taskId]?.title ?? "";
-  const [returned] = useState(() => projectId && !output && !suppliedRevision
-    ? returnedHumanDelivery(snap, taskId, itemId) : undefined);
+  const [decision] = useState(() => projectId ? taskReviewFollowUp(snap, taskId, itemId) : undefined);
+  const returned = !output && !suppliedRevision && decision?.kind === "returned" && decision.editable ? decision : undefined;
+  const previous = decision?.kind === "previous" && suppliedRevision?.id === decision.artifact.id;
   const revision = suppliedRevision ?? returned?.artifact;
   const priorOutput = revision?.outputId ? snap.outputs?.[revision.outputId] : undefined;
   const source = output ?? priorOutput;
@@ -232,6 +233,8 @@ export function OutputDialog({
     setBusy(true);
     try {
       if (!title.trim()) throw new Error("请填写成果标题");
+      if (previous && (requirementsChanged || taskReviewFollowUp(snap, taskId, itemId)?.review.id !== decision.review.id))
+        throw new Error("任务要求或修改意见已变化，请重新打开后核对");
       if (status === "published" && contractChanged)
         throw new Error("交付清单已更新，请关闭后重新打开，核对当前要求再提交");
       const links = linksText
@@ -393,9 +396,11 @@ export function OutputDialog({
           <strong>{blocked}</strong>
           {!itemId && <TaskDispositionButton snapshot={snap} taskId={taskId} action="reopen" disabled={busy} />}
         </div>}
-        {returned && <div className="qd-returned-version">
-          <strong>v{returned.artifact.version} 已退回 · 提交后生成新版本</strong>
-          {returned.note && <p>{returned.note}</p>}
+        {decision && decision.kind !== "accepted" && <div className="qd-returned-version">
+          <strong>{decision.kind === "previous"
+            ? `v${decision.artifact.version} 退回后要求已更新，请按新要求核对`
+            : `v${decision.artifact.version} 已退回 · 提交后生成新版本`}</strong>
+          {decision.review.note && <p>{decision.review.note}</p>}
         </div>}
         <div className="qd-output-field">
           <label htmlFor={`${fieldId}-title`}>成果标题</label>
@@ -589,19 +594,47 @@ export function TaskOutputButton({
   taskId,
   itemId,
   compact = false,
+  disabled = false,
+  reviewId,
   revision,
   projectId,
 }: {
   taskId: string;
   itemId?: string | null;
   compact?: boolean;
+  disabled?: boolean;
+  reviewId?: string;
   revision?: CollaborationArtifact;
   projectId?: string;
 }) {
-  const { snap } = useWorkdeck();
+  const { snap, api, switchProject, toast } = useWorkdeck();
   const [open, setOpen] = useState(false);
+  const [switching, setSwitching] = useState(false);
+  // Reading a linked task must never switch projects. Only the explicit edit action may do so.
+  if (projectId && projectId !== snap.project.id) {
+    if (!reviewId) return null;
+    const resume = async () => {
+      setSwitching(true);
+      try {
+        if (!await switchProject(projectId)) return;
+        const current = await api.load();
+        if (current.project.id !== projectId || taskReviewFollowUp(current, taskId, itemId)?.review.id !== reviewId) {
+          toast("任务已变化，请核对最新成果后再改稿。", "info");
+          return;
+        }
+        setOpen(true);
+      } catch {
+        toast("无法打开原项目的成果，请稍后重试。", "error");
+      } finally {
+        setSwitching(false);
+      }
+    };
+    return <button type="button" className="qd-btn ghost small" disabled={disabled || switching} onClick={resume}>
+      <Icon name="pencil" size={13}/>{switching ? "正在切换项目…" : "切换到原项目改稿"}
+    </button>;
+  }
   const task = snap.collaboration?.tasks[taskKey(taskId, itemId)];
-  if (projectId && (snap.project.id !== projectId || !snap.tasks[taskId] || task?.activeRunId || task?.status === "in_review")) return null;
+  if (projectId && (!snap.tasks[taskId] || task?.activeRunId || task?.status === "in_review")) return null;
   if (task?.archived || task?.status === "done" || task?.status === "cancelled") return null;
   const draft = Object.values(snap.outputs ?? {}).find(
     (output) =>
@@ -609,15 +642,19 @@ export function TaskOutputButton({
       (output.workItemId ?? null) === (itemId ?? null) &&
       output.status === "draft",
   );
+  const decision = projectId && !draft && !revision ? taskReviewFollowUp(snap, taskId, itemId) : undefined;
+  const returned = decision?.kind === "returned" && decision.editable;
+  const previous = decision?.kind === "previous" && decision.editable && decision.review.id === reviewId ? decision.artifact : undefined;
   return (
     <>
       <button
         type="button"
+        disabled={disabled || switching}
         className={revision ? "qd-btn primary small" : compact ? "qd-text-btn qd-task-entry" : "qd-btn ghost small"}
         onClick={() => setOpen(true)}
       >
         <Icon name="pencil" size={13} />
-        {revision ? "修改交付" : draft ? "继续成果草稿" : projectId ? "提交成果" : "提交候选成果"}
+        {revision ? "修改交付" : draft ? "继续成果草稿" : previous ? `用 v${previous.version} 改稿` : returned ? "修改成果" : projectId ? "提交成果" : "提交候选成果"}
       </button>
       {open && (
         <OutputDialog
@@ -626,7 +663,7 @@ export function TaskOutputButton({
           itemId={itemId}
           output={draft}
           projectId={projectId}
-          revision={revision}
+          revision={revision ?? previous}
           onClose={() => setOpen(false)}
         />
       )}

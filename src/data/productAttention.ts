@@ -27,6 +27,8 @@ export interface ProductAttention {
   entry?: ProjectActivityEntry;
   blockedSessionId?: string;
   partialSessionId?: string;
+  /** This blocker only describes the returned submission. */
+  returned?: boolean;
 }
 
 /** Reminders counted beside 项目管理 and in its project spaces. */
@@ -180,7 +182,7 @@ export function selectProductAttention(projects: Snapshot[], now = Date.now()): 
           continue;
         }
         if (scope.pending || scope.needsUpdate) add({...common,id:`review:${scope.key}:${ledger?.latestSubmissionId ?? ledger?.specRevision ?? ''}:${scope.needsUpdate}`,kind:'review',...(scope.needsUpdate ? {label:'需复核',action:'去复核'} : {}),detail:scope.needsUpdate ? '任务要求或依据已经变化，请重新核对。' : scope.remaining.length ? '本版未完成：'+scope.remaining.map(plainDeliveryIssue).join(' ') : '成果已交付，等你验收。'});
-        if (ledger?.blockReason || scope.returned) add({...common,id:`blocked:${scope.key}:${ledger?.version ?? ''}`,kind:'blocked',...(scope.returned ? {label:'待重新交付'} : {}),detail:scope.returned ? '成果已退回，等修好后重新提交。' : '缺少继续工作的条件。'});
+        if (ledger?.blockReason || scope.returned) add({...common,id:`blocked:${scope.key}:${ledger?.version ?? ''}`,kind:'blocked',...(scope.returned ? {label:'待重新交付',returned:true} : {}),detail:scope.returned ? '成果已退回，等修好后重新提交。' : '缺少继续工作的条件。'});
         const plannedDue = snapshot.projectPlanning?.tasks[scope.key]?.end;
         const due = plannedDue || (!scope.itemId ? task.due?.date : undefined);
         if (due && due < today) add({...common,id:`overdue:${scope.key}:${due}`,kind:'overdue',detail:`截止日期 ${due}，任务仍未完成。`});

@@ -35,6 +35,21 @@ Object.defineProperty(globalThis,'localStorage',{configurable:true,value:{
   assert.deepEqual(named.get(2)?.criteria,['单位为厘米','标注净高']);
   assert.equal(named.get(3)?.deliverable,'尺寸明细');
   assert.deepEqual(named.get(3)?.criteria,['全部复核']);
+  const weekly=outcomeActions(['## 05 后续行动',
+    '- [ ] **整理复测安排**，列出复测时间、执行组和记录要求。核对安排后交一页说明。[S1]',
+    '- [ ] **复测设备**，周五上午开始。复测后交一页清单，逐台列出温度和签字状态。[S1]',
+    '- [ ] **保存记录**：核对记录要求，交付物：签字表，验收标准：逐台签字',
+    '- [ ] **核对设备**：核实记录要求。[S1]',
+    '- [ ] **核对位置**：记录展台高度。[S1]',
+  ].join('\n'),context);
+  assert.equal(weekly.get(2)?.deliverable,'一页说明');
+  assert.deepEqual(weekly.get(2)!.criteria,['提交一页说明。','列出复测时间、执行组和记录要求。','核对安排。']);
+  assert.equal(weekly.get(3)?.deliverable,'一页清单');
+  assert(weekly.get(3)?.criteria.includes('逐台列出温度和签字状态。'));
+  assert.equal(weekly.get(4)?.deliverable,'签字表');
+  assert.deepEqual(weekly.get(4)?.criteria,['逐台签字']);
+  assert.equal(weekly.get(5)?.deliverable,'「核对设备」的完成记录');
+  assert.equal(weekly.get(6)?.deliverable,'展台高度');
   const withCitation=outcomeActions('## 行动项\n| 行动 | 交付物 | 出处 |\n|---|---|---|\n| 确认 | 图纸 | [S1] |',context);
   assert.match(withCitation.get(4)!.background,/场地明细/u);
   const {source,title,...fields}=first;

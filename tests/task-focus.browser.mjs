@@ -1,68 +1,144 @@
-/** Browser-local acceptance of manual capture, focus and entry to the actual task plan. */
 import assert from 'node:assert/strict';
-const { chromium } = await import(process.env.QUANDECK_PLAYWRIGHT_MODULE || 'playwright');
-const origin = process.env.QUANDECK_UI_URL || 'http://127.0.0.1:4520';
-const browser = await chromium.launch({ headless: true, channel: 'chrome' });
-try {
-  const page = await browser.newPage();
+import { join } from 'node:path';
+import { mkdir } from 'node:fs/promises';
+import { withIsolatedPage } from './fixtures/isolated-chromium.mjs';
+const origin = process.env.QUANDECK_UI_URL || 'http://127.0.0.1:4173';
+const output = process.env.QUANDECK_UI_OUTPUT || 'output/task-focus';
+await mkdir(output, { recursive: true });
+await withIsolatedPage({ locale: 'zh-CN', reducedMotion: 'reduce' }, async (page) => {
   const errors = [];
-  page.on('pageerror', error => errors.push(String(error)));
-  await page.route('**/*', route => new URL(route.request().url()).origin === origin ? route.continue() : route.abort());
-  await page.goto(origin);
-  await page.getByRole('button', { name: '新建项目', exact: true }).first().click();
-  await page.getByLabel('项目名称', { exact: true }).fill('无障碍任务验收');
-  await page.getByRole('button', { name: '创建项目', exact: true }).click();
-  const journal = page.getByRole('region', { name: '项目任务' });
-  const field = journal.getByRole('textbox', { name: '记录想法或输入任务' });
-  await field.fill('让每个任务有清楚的下一步');
-  await field.press('Enter');
-  const first = journal.locator('[data-task]').filter({ hasText: '让每个任务有清楚的下一步' });
-  await first.getByRole('button', { name: '讨论方案', exact: true }).waitFor();
-  await page.waitForFunction(() => document.activeElement?.hasAttribute('data-task'));
-  const project = () => page.evaluate(() => {
-    const lib = JSON.parse(localStorage.getItem('quandeck.projects.v1'));
-    return lib.projects[lib.activeProjectId];
-  });
-  assert.equal(Object.keys((await project()).sessions).length, 0, 'manual capture does not start a conversation');
-  assert(!await page.getByText('请在桌面版连接 Agent 后使用 AI 精简标题，原文已保留').count(), 'short manual titles skip AI summarization');
-  assert(!await first.getByRole('button', { name: '成果地图' }).isVisible());
-  assert(!await first.getByText('补充要求、进展或资料…').isVisible());
-  assert(!await journal.locator('.qd-composer-wrap').isVisible());
-  assert.equal(await first.getByRole('checkbox').count(),0);
-  const manual=first.getByRole('button',{name:'提交候选成果',exact:true});
-  await manual.click();
-  const editor=page.getByRole('dialog',{name:'提交候选成果'});
-  assert.equal(await editor.getByRole('checkbox').count(),0);
-  assert(!await editor.getByRole('button',{name:'提交并完成任务',exact:true}).count());
-  await editor.getByRole('textbox',{name:'结果内容'}).fill('尚在整理的候选说明。');
-  await editor.getByRole('button',{name:'存草稿',exact:true}).click();
-  await first.getByRole('button',{name:'继续成果草稿',exact:true}).waitFor();
-  assert(!(await project()).tasks[await first.getAttribute('data-task')].completion,'draft cannot complete the task');
-  for (const width of [1440,1024,768,320]) {
-    await page.setViewportSize({ width, height: 800 });
-    for (const button of [first.getByRole('button', {name:'讨论方案',exact:true}),first.getByRole('button',{name:/委派给默认 Agent/})]) {
-      const box = await button.boundingBox(); assert(box && box.x >= 0 && box.x + box.width <= width);
-    }
-    assert(!await page.evaluate(() => document.documentElement.scrollWidth > innerWidth));
+  page.on('pageerror', (e) => errors.push(e.message));
+  page.setDefaultTimeout(12000);
+  const button = (name, scope = page) => scope.getByRole('button', { name, exact: typeof name === 'string' });
+  const key = async (name, scope) => {
+    const b = button(name, scope);
+    await b.focus();
+    await b.press('Enter');
+  };
+  const fit = async (el) =>
+    assert(
+      await el.evaluate((e) => {
+        const r = e.getBoundingClientRect();
+        return r.width > 0 && r.x >= -1 && r.right <= innerWidth + 1 && e.scrollWidth <= e.clientWidth + 1;
+      }),
+      await el.getAttribute('aria-label'),
+    );
+  const focusIn = async (el) => {
+    await el.waitFor();
+    await el.evaluate(
+      (e) =>
+        new Promise((done, fail) => {
+          let i = 0;
+          function next() {
+            if (e.contains(document.activeElement)) return done(true);
+            if (i++ > 60) return fail(Error('No focus in ' + e.tagName));
+            requestAnimationFrame(next);
+          }
+          next();
+        }),
+    );
+  };
+  const db = () =>
+    page.evaluate(async () => {
+      const db = JSON.parse(localStorage.getItem('quandeck.projects.v1'));
+      return db.projects[db.activeProjectId];
+    });
+  await page.route('**/*', (r) => (new URL(r.request().url()).origin === origin ? r.continue() : r.abort()));
+  await page.goto(origin, { timeout: 65000 });
+  const project = '汇报任务的键盘操作',
+    title = '整理这周的关键进展';
+  await button('新建项目').first().press('Enter');
+  await page.getByLabel('项目名称', { exact: true }).fill(project);
+  await key('创建项目');
+  const summary = page.locator('.qdesk-overview:visible'),
+    create = page.getByRole('dialog', { name: '新建任务' }),
+    drawer = page.locator('.qps-task-drawer:visible');
+  await key('添加第一项任务', summary);
+  const field = create.getByLabel('任务名称');
+  await focusIn(field);
+  await field.fill(title);
+  await key('选择笔记', create);
+  const picker = page.getByRole('dialog', { name: '选择任务素材' });
+  await focusIn(picker);
+  await page.keyboard.press('Escape');
+  await picker.waitFor({ state: 'hidden' });
+  await focusIn(create);
+  assert.equal(await field.inputValue(), title);
+  await key('创建任务', create);
+  await focusIn(drawer);
+  assert.equal(Object.keys((await db()).tasks).length, 1);
+  assert.equal(Object.keys((await db()).sessions).length, 0);
+  assert.equal(await page.getByText('请在桌面版连接 Agent 后使用 AI 精简标题，原文已保留').count(), 0);
+  assert.equal(await drawer.getByRole('button', { name: '成果地图' }).count(), 0);
+  assert.equal(await drawer.locator('.qd-composer-wrap').count(), 0);
+  await key('提交成果', drawer);
+  const editor = page.locator('dialog.qd-output-dialog:visible');
+  await focusIn(editor);
+  assert.equal(await editor.getByRole('checkbox').count(), 0);
+  assert.equal(await button('提交并完成任务', editor).count(), 0);
+  const body = editor.getByLabel('结果内容');
+  await body.fill('候选说明，等待核对。');
+  await key('存草稿', editor);
+  await editor.waitFor({ state: 'hidden' });
+  await focusIn(drawer);
+  const state = await db();
+  assert.equal(Object.values(state.outputs).filter((o) => o.status === 'draft').length, 1);
+  assert(!Object.values(state.tasks)[0].completion);
+  assert.equal(Object.keys(state.sessions).length, 0);
+  for (const width of [1440, 1024, 768, 390, 320]) {
+    await page.setViewportSize({ width, height: 814 });
+    await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
+    await page.screenshot({ path: join(output, 'drawer-' + width + '.png') });
+    await fit(button('关闭任务面板', drawer));
+    await fit(button('继续成果草稿', drawer));
+    assert(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1));
   }
-  await first.getByRole('button', {name:'讨论方案',exact:true}).click();
-  await page.locator('[data-plan-id]').waitFor();
-  assert(!await page.locator('.qd-grid').getByRole('button',{name:'创建任务',exact:true}).isVisible());
-  assert.equal(Object.keys((await project()).sessions).length, 0, 'opening the plan alone does not dispatch');
-  await page.getByRole('button',{name:'返回上一页',exact:true}).click();
-  await journal.getByRole('button',{name:/已完成\s*0/}).click();
-  await journal.getByRole('button', { name: '新任务', exact: true }).click();
-  await field.fill('在已完成筛选下创建第二项');
-  await field.press('Enter');
-  const second = journal.locator('[data-task]').filter({hasText:'在已完成筛选下创建第二项'});
-  await second.getByRole('button',{name:'讨论方案',exact:true}).waitFor();
-  await page.waitForFunction(() => document.activeElement?.textContent?.includes('在已完成筛选下创建第二项') && document.activeElement?.hasAttribute('data-task'));
-  await journal.getByRole('button',{name:'新任务',exact:true}).click();
-  await field.fill('从新建时直接进入方案');
-  await journal.getByRole('button',{name:'先讨论方案',exact:true}).click();
-  await page.locator('[data-plan-id]').waitFor();
-  assert.equal(Object.keys((await project()).tasks).length, 3);
-  assert.equal(Object.keys((await project()).sessions).length, 0);
+  await key('关闭任务面板', drawer);
+  await drawer.waitFor({ state: 'hidden' });
+  const old = button('打开任务：' + title, summary);
+  await old.press('Enter');
+  await focusIn(drawer);
+  await key('继续成果草稿', drawer);
+  await focusIn(editor);
+  assert.equal(await body.inputValue(), '候选说明，等待核对。');
+  await page.keyboard.press('Escape');
+  await editor.waitFor({ state: 'hidden' });
+  await focusIn(drawer);
+  await page.keyboard.press('Escape');
+  await drawer.waitFor({ state: 'hidden' });
+  await focusIn(old);
+  assert.equal(Object.keys((await db()).sessions).length, 0);
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await key('查看全部任务', summary);
+  const list = page.locator('.qpw[data-mode="tasks"]');
+  await list.getByLabel('按任务状态筛选').selectOption({ label: '已完成' });
+  await list.getByText('没有符合条件的任务').waitFor();
+  await key('新建任务', list);
+  await focusIn(field);
+  const second = '在空筛选下创建第二项';
+  await field.fill(second);
+  await key('创建任务', create);
+  await focusIn(drawer);
+  await drawer.getByRole('heading', { name: second, exact: true }).waitFor();
+  await drawer.getByText('补充预期成果与验收要求', { exact: true }).press('Enter');
+  await key('编辑验收标准', drawer);
+  const criteria = drawer.getByLabel('每行一条验收标准，留空由 AI 判断');
+  await focusIn(criteria);
+  await criteria.fill('核对项目目标和实际交付内容。');
+  await key('保存', drawer.locator('.qbc-criteria-editor'));
+  await criteria.waitFor({ state: 'hidden' });
+  await key('关闭任务面板', drawer);
+  await drawer.waitFor({ state: 'hidden' });
+  await key('概览', page.getByRole('navigation', { name: '项目空间页面' }));
+  await key('新建任务', summary);
+  await focusIn(field);
+  await field.fill('从概览创建第三项');
+  await key('创建任务', create);
+  await focusIn(drawer);
+  assert.equal(Object.keys((await db()).tasks).length, 3);
+  assert.equal(Object.keys((await db()).sessions).length, 0);
   assert.deepEqual(errors, []);
-  console.log('Task start: empty and filtered projects, saved-row keyboard focus, two named actions, clean widths 320/768/1024/1440, optional task discussion with no auto-dispatch passed.');
-} finally { await browser.close(); }
+  console.log(
+    'PASS keyboard create, cancel material picker, draft save, no dispatch or completion, reopen draft, filtered creation, edit criteria, return focus and five widths.',
+  );
+});

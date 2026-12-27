@@ -18,6 +18,7 @@ type Props = {
   snapshot:Snapshot; desk:ProjectDesk; cover?:string; documents:ReturnType<typeof projectWriting>;
   results:ProjectDeliverables;showResult:(row:ProjectResult)=>void; introduction:ReturnType<typeof projectIntroduction>;
   tools:ReactNode; attention:ReactNode; trip:boolean; materialCount:number;
+  openTask:(taskId:string,itemId?:string)=>void;
   edit:()=>void; create:()=>void; open:(step:ProjectStep)=>void; tasks:()=>void;
   timeline:()=>void; board:()=>void;
   read:(id:string)=>void; materials:()=>void; guide:()=>void; resources:()=>void;
@@ -64,7 +65,25 @@ function SummaryFolder({project,cover,complete,documents,materials,resources,gui
   </>;
 }
 
-function Step({step,desk,open,first,snapshot}:{snapshot:Snapshot;step:ProjectStep;desk:ProjectDesk;open:Props['open'];first:boolean}){
+function RecentApprovals({accepted,open}:{accepted:ProjectDeliverables['accepted'];open:Props['openTask']}){
+  const list=useId();
+  const [expanded,show]=useState(false);
+  if(!accepted.length)return null;
+  return <div className="qdesk-approved" role="group" aria-label="最近验收">
+    <ul id={list}>{(expanded?accepted:accepted.slice(0,1)).map(row=><li key={row.id}>
+      <button type="button" className="qdesk-read" onClick={()=>open(row.taskId,row.itemId)}
+        aria-label={'打开原任务：'+row.title+'，v'+row.version+' 已验收'}>
+        <Icon name="check-circle" size={18}/>
+        <span><small>v{row.version} 已验收</small><strong title={row.title}>{row.title}</strong></span>
+        <span>查看原任务</span><Icon name="arrow-right" size={15}/>
+      </button>
+    </li>)}</ul>
+    {accepted.length>1&&<button type="button" className="qdesk-link" aria-expanded={expanded} aria-controls={list}
+      onClick={()=>show(!expanded)}>{expanded?'收起':'另有 '+(accepted.length-1)+' 项已验收任务'}<Icon name="chevron-down" size={14}/></button>}
+  </div>;
+}
+
+function Step({step,desk,open,first,snapshot,revision}:{revision?:{version:number;updated:boolean};snapshot:Snapshot;step:ProjectStep;desk:ProjectDesk;open:Props['open'];first:boolean}){
   const {card,status}=step;
   const {today}=desk;
   const item=workItem({snapshot,desk},step);
@@ -75,7 +94,7 @@ function Step({step,desk,open,first,snapshot}:{snapshot:Snapshot;step:ProjectSte
       <span className="qdesk-state" data-phase={card.state} aria-hidden="true"/>}
     <button className="qdesk-read" type="button" onClick={()=>open(step)} aria-label={'打开任务：'+card.title}>
       <span><strong>{card.title}</strong>
-        <span className="qdesk-meta"><span>{status}</span>{card.ownerName&&card.ownerName!=='我'&&<span>{card.ownerName}</span>}
+        <span className="qdesk-meta"><span data-returned={!!revision||undefined}>{revision?(revision.updated?'要求已更新 · 待改稿':'v'+revision.version+' 已退回 · 待修改'):status}</span>{card.ownerName&&card.ownerName!=='我'&&<span>{card.ownerName}</span>}
           <ProjectWhen step={step} today={today}/>
         </span>
       </span>
@@ -84,7 +103,7 @@ function Step({step,desk,open,first,snapshot}:{snapshot:Snapshot;step:ProjectSte
   </li>;
 }
 
-export function ProjectSpaceSummary({snapshot,desk,introduction,cover,documents,results,showResult,attention,tools,edit,create,open,tasks,read,trip,materialCount,materials,guide,resources,timeline,board}:Props){
+export function ProjectSpaceSummary({snapshot,desk,introduction,cover,documents,results,showResult,attention,tools,edit,create,open,openTask,tasks,read,trip,materialCount,materials,guide,resources,timeline,board}:Props){
   const {today,project,total,done,steps,responses}=desk;
   const {goal,waiting}=introduction;
   const facts=useMemo(()=>projectFacts(snapshot,desk,!!results.latest),[snapshot,desk,results.latest]);
@@ -92,7 +111,8 @@ export function ProjectSpaceSummary({snapshot,desk,introduction,cover,documents,
   const deadline=facts.target;
   const upcoming=facts.milestones.slice().sort((a,b)=>(a.due??'9999').localeCompare(b.due??'9999')).slice(0,3);
   const lead=project.ownerName?.trim();
-  const pending=steps.filter(s=>!s.reminder).slice(0,4);
+  const revision=(step:ProjectStep)=>step.card.taskId?results.changes.get(step.card.taskId):undefined;
+  const pending=steps.filter(s=>!s.reminder).sort((a,b)=>Number(!!revision(b))-Number(!!revision(a))).slice(0,4);
   const allDone=total>0&&total===done;
   return <div className="qdesk-overview" data-project-id={project.id}>
     <header className="qdesk-heading">
@@ -115,6 +135,7 @@ export function ProjectSpaceSummary({snapshot,desk,introduction,cover,documents,
       {!!total&&<button type="button" className="qdesk-link" onClick={board} aria-label="在看板中跟进"><Icon name="kanban" size={16}/>查看看板</button>}
     </div>
     {(!trip||results.versions.length>0||results.drafts.length>0)&&<ProjectDeliveryPanel snapshot={snapshot} results={results} open={showResult} materials={materialCount} guide={guide} create={create} complete={allDone}/>}
+    <RecentApprovals key={project.id} accepted={results.accepted} open={openTask}/>
     {!!responses.length&&attention}
     <div className="qdesk-layout">
       <section aria-label="项目任务">
@@ -126,7 +147,7 @@ export function ProjectSpaceSummary({snapshot,desk,introduction,cover,documents,
           <p>这个项目还没有任务。</p>
           <button type="button" className="qr-primary-action" aria-haspopup="dialog" onClick={create}><Icon name="plus" size={16}/>添加第一项任务</button>
         </div>:<>
-          {!!pending.length&&<ul>{pending.map((step,i)=><Step key={step.card.key} snapshot={snapshot} step={step} open={open} desk={desk} first={i===0}/>)}</ul>}
+          {!!pending.length&&<ul>{pending.map((step,i)=><Step key={step.card.key} snapshot={snapshot} step={step} open={open} desk={desk} first={i===0} revision={revision(step)}/>)}</ul>}
           <button type="button" className="qdesk-link" onClick={tasks}>查看全部任务<Icon name="chevron-right" size={14}/></button>
         </>}
         {(!!total||!!facts.log.length||!!facts.resolved.length)&&<div className="qpf-watch">

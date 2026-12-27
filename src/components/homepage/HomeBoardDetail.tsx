@@ -82,7 +82,7 @@ export function HomeBoardDetail(props:Props) {
         {step.id!==branch.itemId && <TaskCardConfirmation snapshot={project} taskId={branch.taskId} itemId={step.id}/>}
       </li>)}</ul>}
     </details>}
-    initialTab={props.focusScope?.resultId || props.focusKey || props.card.results.length ? 1 : 0}/>;
+    initialTab={props.focusScope?.resultId || props.focusKey ? 1 : props.card.results.length ? 'latest' : 0}/>;
   return <AgendaCardDetail {...props}/>;
 }
 

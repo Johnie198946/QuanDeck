@@ -12,7 +12,8 @@ import type { InboxRow } from '../../src/data/projections/agentInboxData';
 import { Icon } from '../../src/components/ui/Icon';
 import { useKnowledgeLibrary } from '../../src/components/knowledge/useKnowledgeLibrary';
 import { outcomeUrl } from '../../src/data/noteTodos';
-import { fileSize, removeOutputFile, saveOutputFile } from '../../src/data/outputFiles';
+import type { taskReviewFollowUp } from '../../src/data/projections/projectTaskDeliveries';
+import { downloadOutputFile, fileSize, removeOutputFile, saveOutputFile } from '../../src/data/outputFiles';
 import type { Snapshot, Task, WorkItem } from '../../src/data/types';
 import ReactMarkdown from 'react-markdown';
 import { TaskDetailCard } from './TaskDetailCard';
@@ -238,4 +239,34 @@ export function TaskBriefCards({snapshot,task,item,row,run,runs,children,renderC
     {materials}
     {fold?<details className="qbc-more"><summary><Icon name="chevron-right" size={14}/>补充预期成果与验收要求</summary>{extras}</details>:extras}
   </div>;
+}
+
+export function TaskReviewNotice({projectId,decision,open,children}:{
+  projectId:string;decision:NonNullable<ReturnType<typeof taskReviewFollowUp>>;open:()=>void;children?:ReactNode;
+}) {
+  const {review,artifact,kind}=decision;
+  const [error,setError]=useState('');
+  const returned=kind!=='accepted';
+  const supplement=returned?decision.supplement:undefined;
+  const note=(supplement||review.note).trim();
+  const title=supplement?'待补充内容':kind==='previous'?'上版修改意见':returned?'修改意见':'已验收';
+  return <section className="qbc-review" aria-label={title} data-verdict={kind}>
+    <div>
+      <strong><Icon name={returned?'pencil':'check-circle'} size={15}/>{title}</strong>
+      <button className="qd-text-btn" type="button" onClick={open}>查看 v{artifact.version} 成果<Icon name="chevron-right" size={13}/></button>
+    </div>
+    {kind==='previous'&&<small>任务要求已更新，请按新要求核对下一版。</small>}
+    {returned&&!note&&!review.attachments?.length&&<p>请查看上版成果中需要补充的内容。</p>}
+    {note&&(note.length>200||note.split('\n').length>5
+      ? <details>
+          <summary><span>{Array.from(note.split('\n')[0]).slice(0,72).join('')}… 展开全文</span><span>收起全文</span></summary>
+          <p>{note}</p>
+        </details>
+      : <p>{note}</p>)}
+    {!!review.attachments?.length&&<div className="qps-task-files">{review.attachments.map(file=>
+      <button type="button" key={file.id} onClick={()=>void downloadOutputFile(projectId,file).catch(cause=>setError(cause.message))}>
+        {file.name} · 下载</button>)}</div>}
+    {error&&<p role="alert">{error}</p>}
+    {children}
+  </section>;
 }

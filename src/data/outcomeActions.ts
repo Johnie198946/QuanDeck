@@ -54,15 +54,26 @@ function draftFor(raw:string,section:string,ctx:ActionContext,columns?:Columns):
   const criteriaLabel=/(?:验收标准|交付标准|完成条件|验收条件|验收要求|完成标准|验收)\s*[：:]\s*(.+)$/u;
   const specified=columns?.criteria||body.match(criteriaLabel)?.[1];
   const beforeChecks=goal.replace(criteriaLabel,'').replace(/[，,；;。\s]+$/u,'');
-  const match=beforeChecks.match(/(?:产出物?|交付物|输出物|交付成果|形成|提交|提供|输出|交付|记录|提出)\s*[：:]?\s*([^。；;]+)/u);
-  const output=columns?.output||match?.[1]?.split(/[，,]\s*(?:负责人|截止时间|截止日期|优先级)\s*[：:]/u)[0];
+  // Prefer an explicit deliverable over verbs in the surrounding instructions.
+  // In “列出记录要求。核对后交一页说明”, 记录 is a noun, not the requested output.
+  const match=beforeChecks.match(/(?:产出物|交付物|输出物|交付成果)\s*[：:]\s*([^。；;]+)/u)
+    ??beforeChecks.match(/(?:产出物?|交付物|输出物|交付成果|形成|提交|提供|输出|交付(?!要求|标准|时间|日期)|交(?=\s*[一二三四五六七八九十两\d]+\s*[页份张个套]))\s*[：:]?\s*([^。；;]+)/u)
+    ??beforeChecks.match(/(?:^|[，,；;。:\s]|并|再|需|须)(?:记录(?!要求|方式)|提出)\s*[：:]?\s*([^。；;]+)/u);
+  const phrase=match?.[1]?.split(/[，,]\s*(?:负责人|截止时间|截止日期|优先级)\s*[：:]/u)[0];
+  const detail=phrase?.match(/^(.+?)[，,]\s*((?:逐[台项条一]|须列出|需包含|必须注明).+)$/u);
+  const output=columns?.output||detail?.[1]||phrase;
   const deliverable=clean(output||'「'+title+'」的完成记录');
   // The proposed owner and time stay in the quote. A suggestion never makes
   // a scheduling, assignment, execution or approval decision.
-  const scope=columns?'':clean(beforeChecks.slice(0,match?.index));
+  const leadIn=columns?'':clean(beforeChecks.slice(0,match?.index));
+  const scope=clean(leadIn.startsWith(title+'，')?leadIn.slice(title.length+1):leadIn);
+  const checks=scope.replace(/(?:之后|以后|后)$/u,'').split(/[。；;]/u).map(clean).filter(Boolean);
   const criteria=specified?specified.split(/[；;]/u):[
     output?'提交'+deliverable+'。':'记录「'+title+'」的实际结果和核对依据。',
-    scope&&scope!==title?'对照「'+scope+'」逐项说明完成情况和未解决的问题。':'',
+    detail&&!columns?clean(detail[2])+'。':'',
+    ...(scope&&scope!==title&&checks.length&&checks.every(s=>/^(?:列出|核对|注明|说明|逐[台项一]|标注)/u.test(s))
+      ?checks.map(s=>s+'。')
+      :[scope&&scope!==title?'对照「'+scope+'」逐项说明完成情况和未解决的问题。':'']),
   ];
   return {source,title,background,plan:!columns&&goal!==title?goal:'',deliverable,
     criteria:criteria.map(s=>trim(s,2000)).filter(Boolean).slice(0,50)};

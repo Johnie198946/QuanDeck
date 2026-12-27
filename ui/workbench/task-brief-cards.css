@@ -105,3 +105,16 @@
 .qbc-criteria-actions {display:flex;justify-content:flex-end;gap:8px}
 .qbc-criteria-editor {padding:4px var(--qdc-inset) 16px}
 .qbc-criteria .qbg-copy {margin:0}
+
+.qbc-review{padding:4px 0 16px;margin:0 clamp(14px,4cqi,30px);border-bottom:1px solid var(--qr-hairline);line-height:1.6}
+.qbc-review>div:first-child,.qbc-review strong,.qbc-review .qd-text-btn{display:flex;align-items:center;gap:6px}
+.qbc-review>div:first-child{justify-content:space-between;flex-wrap:wrap}
+.qbc-review strong{color:var(--qr-forest);font-size:14px;font-weight:600}
+.qbc-review small{color:var(--qr-muted);display:block;margin-top:4px}
+.qbc-review:not([data-verdict=accepted]) strong{color:var(--qr-sienna)}
+.qbc-review .qd-text-btn{padding:4px 0;color:var(--qr-muted);font-size:13px}
+.qbc-review .qd-text-btn:hover{color:var(--qr-ink)}
+.qbc-review p,.qbc-review details,.qbc-review .qps-task-files{margin:8px 0 0;white-space:pre-wrap;overflow-wrap:anywhere}
+.qbc-review summary{cursor:pointer}
+.qbc-review details[open] summary>span:first-child,.qbc-review details:not([open]) summary>span:last-child{display:none}
+.qbc-review>.qd-btn{margin-top:12px}

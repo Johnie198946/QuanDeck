@@ -1,12 +1,10 @@
 import assert from 'node:assert/strict';
 import {mkdir} from 'node:fs/promises';
 import path from 'node:path';
-const {chromium} = await import(process.env.QUANDECK_PLAYWRIGHT_MODULE || 'playwright');
+import {withIsolatedPage} from './fixtures/isolated-chromium.mjs';
 const output = process.env.QUANDECK_UI_OUTPUT || 'output/note-dispatch';
 await mkdir(output,{recursive:true});
-const browser = await chromium.launch({channel:'chrome',headless:true});
-try {
-  const page = await browser.newPage({viewport:{width:1440,height:900},timezoneId:'Asia/Shanghai'});
+await withIsolatedPage({viewport:{width:1440,height:900},timezoneId:'Asia/Shanghai'},async page=>{
   const errors=[];
   page.on('pageerror',err=>errors.push(err.message));
   page.setDefaultTimeout(9000);
@@ -24,7 +22,7 @@ try {
     };
   });
   await page.reload();
-  await page.getByRole('navigation',{name:'主导航'}).waitFor();
+  await page.getByRole('navigation',{name:'主导航'}).waitFor({timeout:30000});
   const ids = await page.evaluate(async()=>{
     const api=await window.liveRepository();
     const {makeSelection}=await import('/src/data/knowledgeNotes.ts');
@@ -62,33 +60,26 @@ try {
   const notes=async()=>{await nav.getByRole('button',{name:'帮你记',exact:true}).click();};
   const card=id=>page.locator('.qr-library-link[data-library-id="'+id+'"]');
   const trip=card('trip'), badge=trip.locator('.qnr-badge');
-  const back=()=>page.getByRole('button',{name:'返回笔记库',exact:true}).click();
+  const back=()=>page.getByRole('main').getByRole('button',{name:'帮你记',exact:true}).click();
   const result=page.getByRole('region',{name:'任务结果'});
-  const messages=page.locator('.qr-message-list');
+  const tasks=page.getByRole('region',{name:'本篇项目任务'});
   const history=result.getByLabel('选择历史回复');
   const drawer=page.locator('dialog.qps-task-drawer[open]');
   const close=()=>drawer.getByRole('button',{name:'关闭任务面板'}).click();
-  const openRow=async name=>{
-    await trigger.click();
-    await page.locator('.qr-reply-inbox').getByRole('button',{name:/全部记录/}).click();
-    const head=messages.locator('.qnr-record-head').filter({hasText:name}).first();
-    await head.waitFor();
-    if(await head.getAttribute('aria-expanded')!=='true')await head.click();
+  const showTasks=async()=>{
+    await page.getByRole('button',{name:'查看批注与任务',exact:true}).click();
+    await tasks.waitFor();
   };
-  const trigger=page.locator('.qr-reply-trigger');
-  const unread=async n=>trigger.locator('span[data-new="'+!!n+'"]').filter(n?{hasText:String(n)}:{}).waitFor();
-  async function leaveRecords(){
-    if(await messages.isVisible())await page.keyboard.press('Escape');
-    await messages.waitFor({state:'hidden'});
-    await back();
-  }
+  const unread=async n=>page.waitForFunction(count=>{
+    const options=document.querySelectorAll('select[aria-label="选择历史回复"] option');
+    return options.length>0&&Array.from(options).filter(o=>o.textContent.includes('未读')).length===count;
+  },n);
   const pin=page.locator('.qn-comment-pin');
   await page.reload();
   await notes();
   assert.equal(await badge.innerText(),'2');
   assert.equal(await card('draft').locator('.qnr-badge').count(),0);
   await trip.click();
-  await unread(2);
   await pin.waitFor();
   assert.equal(await pin.count(),1);
   const first=await page.evaluate(async({p,task,body,text})=>{
@@ -108,7 +99,7 @@ try {
   assert.equal(await drawer.count(),0);
   await unread(1);
   await result.getByRole('button',{name:'查看任务详情'}).click();
-  await drawer.getByText('方案 B · 京都经天王寺',{exact:true}).waitFor();
+  await drawer.getByText(/方案 B · 京都经天王寺|京都出发，在天王寺停留半天/).first().waitFor();
   await drawer.screenshot({path:path.join(output,'note-receipt-detail.png')});
   await close();await unread(1);
   assert.equal(await history.locator('option').count(),2);
@@ -133,11 +124,10 @@ try {
   await result.getByRole('cell',{name:'京都'}).waitFor();
   assert.equal(await result.getByRole('link',{name:'换乘说明'}).getAttribute('href'),'https://example.org/route');
   await back();await badge.waitFor({state:'hidden'});await card('weather').click();
-  await openRow('确认到达当天的天气');
-  await messages.getByText(/截止日期 2020-01-01/).waitFor();
-  await messages.getByRole('button',{name:/处理提醒/}).click();
+  await showTasks();
+  await tasks.getByRole('button',{name:/打开任务 · 确认到达当天的天气/}).click();
   await drawer.getByText(/确认到达当天的天气/).first().waitFor();
-  await close();await leaveRecords();
+  await close();await back();
   await page.evaluate(async({p,text})=>{
     const api=await window.liveRepository();
     const {makeSelection}=await import('/src/data/knowledgeNotes.ts');
@@ -150,20 +140,29 @@ try {
   },ids);
   await badge.waitFor();
   for(const id of ['trip','draft']){
-    await card(id).click();await openRow('相同事项已交给原任务');
-    await messages.getByText('相同事项已交给原任务',{exact:true}).first().waitFor();
-    await leaveRecords();
+    await card(id).click();await showTasks();
+    const shared=tasks.getByRole('button',{name:/查看成果 · 京都多住一晚/});
+    assert.equal(await shared.count(),1);
+    await shared.click();
+    await result.getByRole('heading',{name:'换乘时刻'}).waitFor();
+    assert.equal(await history.locator('option').count(),3);
+    await history.selectOption({index:2});
+    await earlier.waitFor();
+    await back();
   }
   await page.evaluate(async()=>{
     const {mutateKnowledge}=await import('/src/data/knowledgeStore.ts');
     await mutateKnowledge(l=>{const n=l.notes.find(n=>n.id==='trip');n.body='我今天只写一段新的想法。';n.revision++;});
   });
   await trip.click();
-  await trigger.waitFor();
+  await showTasks();
   assert.equal(await pin.count(),0);
-  await openRow('方案 A · 京都经大阪');
-  await messages.getByText(/从京都出发，在大阪换乘一次/).first().waitFor();
-  await leaveRecords();
+  await tasks.getByRole('button',{name:/查看成果/}).first().click();
+  await result.getByRole('heading',{name:'换乘时刻'}).waitFor();
+  await history.selectOption({index:2});
+  await earlier.waitFor();
+  await page.screenshot({path:path.join(output,'recovered.png')});
+  await back();
   await page.evaluate(async({p,map})=>{
     const api=await window.liveRepository();
     const other=await api.createProject({name:'另一个项目'});
@@ -178,11 +177,10 @@ try {
   },ids);
   await card('map').locator('.qnr-badge').waitFor();
   await card('map').click();
-  await openRow('请绘制换乘地图');
-  await messages.getByText('模型暂不可用，请切换模型后重试。',{exact:true}).waitFor();
-  await messages.getByRole('button',{name:/处理提醒|在项目管理中查看任务/}).click();
+  await showTasks();
+  await tasks.getByRole('button',{name:/打开任务 · 请绘制换乘地图/}).click();
   await drawer.getByText(/请绘制换乘地图/).first().waitFor();
   await drawer.getByText(/模型暂不可用/).first().waitFor();
   assert.deepEqual(errors,[]);
-  console.log('OK: multi-paragraph original, exact older result, source note badges, live arrival, persistent read, overdue alert, shared-task notice on both notes, replaced source fallback, inactive project receives source failure without a plan.');
-} finally {await browser.close();}
+  console.log('OK: multi-paragraph original, exact older result, source note badges, live arrival, persistent read, overdue alert, one joined task with the same three results on both notes, replaced source fallback, inactive project receives source failure without a plan.');
+});

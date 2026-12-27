@@ -3,6 +3,7 @@ import {createPortal} from 'react-dom';
 import {confirmableNoteReply,isUnreadReceipt,noteReplyStatus} from '../../data/noteReceipts';
 import {TaskReplyActions} from '../projects/TaskReplyActions';
 import {deliveryReview} from '../../data/deliveryReview';
+import {taskReviewFollowUp} from '../../data/projections/projectTaskDeliveries';
 import {ResultReviewEntry} from '../../../ui/workbench/ResultReviewEntry';
 import {projectSpaceTaskActivity} from '../../data/projections/projectSpaceTaskActivity';
 import {HtmlAnnotationScope,useHtmlAnnotations,answerAnnotationScope,receiptAnnotationScope} from '../runtime/HtmlAnnotationContext';
@@ -89,6 +90,7 @@ function WorkBody({row,editHost}:{row?:NoteWorkRow;editHost?:HTMLElement|null}){
   const closed=!!(row?.done||task?.manualClosure||task?.completion||receipt&&project?.collaboration?.tasks[receipt.taskId]?.archived);
   const review=latest&&row&&project&&receipt?.entry?.artifactId?deliveryReview(project,receipt.entry.artifactId):null;
   const showReview=review?.current&&(review.reviewable||review.accepted);
+  const followUp=review&&project&&receipt&&taskReviewFollowUp(project,receipt.taskId,receipt.itemId);
   const restart=latest&&closed&&receipt&&row?.latest?.id===receipt.id&&row.material&&
     workTaskSource(note,source,receipt.projectId,[row],[row.material],()=>work.collapse());
   const annotate=!!(receipt&&project&&task&&(row||receipt.itemId)&&!task.manualClosure&&!task.completion&&
@@ -172,7 +174,10 @@ function WorkBody({row,editHost}:{row?:NoteWorkRow;editHost?:HTMLElement|null}){
     <div className="qn-work-followups" ref={setTail}/>
     {latest&&<div className="qn-work-next">
       {row&&receipt&&project&&<div className="qn-work-commands">
-        <button type="button" title="查看任务详情" aria-label="查看任务详情" onClick={()=>work.onOpen({...receipt,originNoteId:noteId})}>
+        <button type="button" title="查看任务详情" aria-label="查看任务详情" onClick={()=>work.onOpen(
+          followUp&&followUp.artifact.id===receipt.entry?.artifactId
+            ? {projectId:receipt.projectId,taskId:receipt.taskId,itemId:receipt.itemId,originNoteId:noteId}
+            : {...receipt,originNoteId:noteId})}>
           {!turn.edited&&noteReplyStatus(receipt,reply)==='已确认'?'已确认回复':row.status}<Icon name="chevron-right" size={12}/>
         </button>
         {restart&&<button type="button" onClick={()=>work.onNew(restart)}>用这版再做</button>}

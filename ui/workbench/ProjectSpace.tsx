@@ -232,7 +232,7 @@ export function ProjectSpace({snapshot,now,onEdit,requested,initialSubproject,re
       </header>
       <div ref={contents} className="qspace-inner">
         {view==='summary'&&<ProjectSpaceSummary desk={desk} introduction={introduction} cover={chosenCover} snapshot={snapshot} results={results} showResult={showResult} documents={documents} attention={attention}
-          tools={<>{writing}<ProjectMemoryButton snapshot={snapshot}/></>} edit={onEdit} open={openStep} tasks={()=>choose('overview')} board={()=>choose('board')} timeline={()=>choose('timeline')} create={()=>setCreating(true)}
+          tools={<>{writing}<ProjectMemoryButton snapshot={snapshot}/></>} edit={onEdit} open={openStep} openTask={openTask} tasks={()=>choose('overview')} board={()=>choose('board')} timeline={()=>choose('timeline')} create={()=>setCreating(true)}
           trip={trip} materialCount={items.length} read={onOpenNote} guide={()=>choose('guide')} resources={()=>choose('documents')} materials={()=>choose('collection')}/>}
         {(view==='timeline'||view==='board')&&<div>
           <div className="qspace-plan-title"><h1>{view==='timeline'?'时间线':'看板'}</h1><div className="qspace-tools">{writing}</div></div>

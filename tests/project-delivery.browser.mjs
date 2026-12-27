@@ -214,19 +214,74 @@ export async function exercise(page,{out,fixture=example,replay,resize,read,veri
     await dialog.getByLabel('回复成果').fill(fixture.change??'补上主灯的额定功率，再提交本次复核的结果。');
     await hit('发送修改意见',dialog);
     await dialog.getByText('已退回修改',{exact:true}).first().waitFor();
-    await page.keyboard.press('Escape');
+    await hit('查看原任务',dialog);
+    await drawer.getByRole('tab',{name:'目标与验收',selected:true}).waitFor();
+    await drawer.getByRole('region',{name:'修改意见',exact:true}).waitFor();
+    await page.keyboard.press('Escape');await drawer.waitFor({state:'hidden'});
     await checkCounts(1,0);
-    await hit('提交成果',panel);
+    const original=button('打开任务：'+actionName,summary);
+    assert.match(await original.innerText(),/v1 已退回 · 待修改/);
+    const approvals=summary.getByRole('group',{name:'最近验收'});
+    assert.equal(await approvals.count(),0);
+    const requirements=drawer.getByRole('tab',{name:'目标与验收',selected:true});
+    await original.press('Enter');
+    await requirements.waitFor();
+    const feedback=drawer.getByRole('region',{name:'修改意见',exact:true});
+    await feedback.getByText(fixture.change??'补上主灯的额定功率，再提交本次复核的结果。',{exact:true}).waitFor();
+    await shot('09-returned-task');
+    assert.equal(await button('验收',drawer).count(),0);
+    await hit('查看 v1 成果',feedback);
+    await drawer.getByRole('tab',{name:'任务成果',selected:true}).waitFor();
+    await drawer.getByText(versionOne,{exact:false}).first().waitFor();
+    await drawer.getByRole('tab',{name:'任务成果'}).press('Home');
+    await requirements.waitFor();
+    await hit('修改成果',feedback);
     assert.equal(await text.inputValue(),versionOne);
     assert.equal(await editor.getByLabel('成果标题').inputValue(),draftTitle);
     await editor.getByText(/v1 已退回/).waitFor();
+    await hit('关闭成果编辑',editor);
+    await editor.waitFor({state:'hidden'});
+    await hit('编辑验收标准',drawer);
+    const standards=drawer.getByLabel('每行一条验收标准，留空由 AI 判断');
+    const revised='逐条核对修改意见，在新版中写明复核结论。';
+    await standards.fill((await standards.inputValue())+'\n'+revised);
+    assert(await button('修改成果',feedback).isDisabled());
+    await hit('查看 v1 成果',feedback);
+    const guard=page.getByRole('dialog',{name:'放弃任务修改？'});
+    await hit('取消',guard);
+    assert((await standards.inputValue()).includes(revised));
+    await hit('保存',drawer.locator('.qbc-criteria-editor'));
+    await standards.waitFor({state:'hidden'});
+    const previous=drawer.getByRole('region',{name:'上版修改意见'});
+    await previous.waitFor();
+    assert.equal(await feedback.count(),0);
+    await hit('关闭任务面板',drawer);
+    assert.match(await original.innerText(),/要求已更新 · 待改稿/);
+    await original.click();await requirements.waitFor();
+    await drawer.getByText(revised,{exact:true}).first().waitFor();
+    await shot('09-updated-criteria');
+    await hit('用 v1 改稿',previous);
+    assert.equal(await text.inputValue(),versionOne);
+    await editor.getByText(/要求已更新/).first().waitFor();
     await hit('移除 '+file,editor);
     await editor.getByLabel('成果标题').fill(finalTitle);
     await text.fill(versionTwo);
+    await hit('存草稿',editor);await editor.waitFor({state:'hidden'});
+    await hit('关闭任务面板',drawer);
+    await original.click();await requirements.waitFor();
+    await hit('继续成果草稿',previous);
+    assert.equal(await text.inputValue(),versionTwo);
+    assert.equal(await button('移除 '+file,editor).count(),0);
     await reuse.selectOption('presentation');
     await editor.locator('.qd-output-files li').getByText('演示稿.html',{exact:false}).first().waitFor();
     await hit('提交待验收',editor);await editor.waitFor({state:'hidden'});
     await checkCounts(2,1);
+    await drawer.waitFor();
+    await previous.waitFor({state:'hidden'});
+    assert.equal(await feedback.count(),0);
+    await hit('关闭任务面板',drawer);
+    await drawer.waitFor({state:'hidden'});
+    assert.equal(await approvals.count(),0);
     await hit('打开项目文件夹',summary);
     const folder=summary.locator('.qpf-library');
     await button(/v2.*待验收/u,folder).waitFor();
@@ -243,10 +298,26 @@ export async function exercise(page,{out,fixture=example,replay,resize,read,veri
     await hit('附件预览',dialog);
     await dialog.locator('.qmr-document iframe').first().waitFor();
     await shot('10-v2');
+    await hit('正文内容',dialog);
+    await dialog.locator('.qmr-requirements summary').click();
+    await dialog.locator('.qmr-requirements li').filter({hasText:revised}).waitFor();
     await hit('验收通过',dialog);
     await dialog.getByText('已验收',{exact:true}).first().waitFor();
     await page.keyboard.press('Escape');
     await checkCounts(2,0);
+    const approved=button('打开原任务：'+actionName+'，v2 已验收',approvals);
+    await approved.waitFor();
+    assert.equal(await original.count(),0);
+    await shot('10-approved');
+    await approved.press('Enter');
+    await requirements.waitFor();
+    assert.equal(await feedback.count(),0);
+    const passed=drawer.getByRole('region',{name:'已验收'});
+    await hit('查看 v2 成果',passed);
+    await drawer.getByText(versionTwo,{exact:false}).first().waitFor();
+    await page.keyboard.press('Escape');
+    await drawer.waitFor({state:'hidden'});
+    assert(await approved.evaluate(el=>el===document.activeElement));
     await button(/^交付版本/,panel).click();
     const versions=panel.locator('.qdl-history button');
     assert.equal(await versions.count(),2);
@@ -256,6 +327,7 @@ export async function exercise(page,{out,fixture=example,replay,resize,read,veri
     await versions.nth(1).click();
     await dialog.getByText(versionOne).first().waitFor();
     assert.equal(await button('验收通过',dialog).count(),0);
+    await button('查看原任务',dialog).waitFor();
     await page.keyboard.press('Escape');
     for(const [width,height] of [[1080,790],[768,980],[390,844],[320,800]]){
       await resize(width,height);await settle();
@@ -292,6 +364,9 @@ export async function exercise(page,{out,fixture=example,replay,resize,read,veri
     await create.getByLabel('任务名称').fill(manual);
     await hit('创建任务',create);
     await drawer.waitFor();await hit('关闭任务面板',drawer);
+    await approved.waitFor();
+    await button('打开任务：'+manual,summary).waitFor();
+    await shot('12-mixed-tasks');
     await hit('提交成果',panel);
     await text.fill(memo);
     await hit('存草稿',editor);
@@ -300,6 +375,7 @@ export async function exercise(page,{out,fixture=example,replay,resize,read,veri
     await hit('确认完成');
     await page.locator('.qd-task-disposition').waitFor({state:'hidden'});
     await checkCounts(2,0);
+    assert.equal(await approvals.getByRole('button').count(),1);
     await button(/^其他稿件/,panel).click();
     await button(new RegExp(manual),panel.locator('.qdl-history')).click();
     assert.equal(await text.inputValue(),memo);
@@ -323,14 +399,12 @@ export async function exercise(page,{out,fixture=example,replay,resize,read,veri
 }
 
 if(import.meta.url===pathToFileURL(resolve(process.argv[1])).href){
-  const {chromium}=await import(process.env.QUANDECK_PLAYWRIGHT_MODULE||'playwright');
+  const {withIsolatedPage}=await import('./fixtures/isolated-chromium.mjs');
   const origin=process.env.QUANDECK_UI_URL||'http://127.0.0.1:4173';
-  const browser=await chromium.launch({channel:'chrome',headless:true});
-  try{
-    const page=await browser.newPage({viewport:{width:1440,height:910},locale:'zh-CN'});
+  await withIsolatedPage({viewport:{width:1440,height:910},locale:'zh-CN'},async page=>{
     await page.route('**/*',route=>new URL(route.request().url()).origin===origin?route.continue():route.abort());
     page.setDefaultTimeout(7000);
     await page.goto(origin,{timeout:60000});
     await exercise(page,{out:process.env.QUANDECK_UI_OUTPUT||'output/project-delivery',resize:(width,height)=>page.setViewportSize({width,height})});
-  }finally{await browser.close();}
+  });
 }

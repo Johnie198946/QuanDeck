@@ -1,5 +1,5 @@
-import { taskKey, type CollaborationArtifact } from '../collaboration';
-import { deliveryReview } from '../deliveryReview';
+import { isCollaborationArtifactFresh, taskKey, type CollaborationArtifact } from '../collaboration';
+import { currentChangeRequest, deliveryReview, reviewFeedback } from '../deliveryReview';
 import { taskResultEntries, type PresentedResult } from '../resultPresentation';
 import type { Snapshot } from '../types';
 
@@ -62,20 +62,40 @@ export function reportKind(report:PresentedResult,fallback:string) {
   return report.record.text?.trim()?'文字':fallback;
 }
 
-/** A revision can start with the last returned human submission. A reply,
- * another scope, or a changed task specification is not a revision source. */
-export function returnedHumanDelivery(snapshot:Snapshot,taskId:string,itemId?:string|null){
+/** Only a decision on the current submission belongs on the task itself.
+ * The history and explicitly opened versions keep their own review state. */
+export function taskReviewFollowUp(snapshot:Snapshot,taskId:string,itemId?:string|null) {
   const key=taskKey(taskId,itemId),ledger=snapshot.collaboration;
-  const task=ledger?.tasks[key];
-  if(!ledger||!task?.latestSubmissionId||task.activeRunId||task.archived||task.status!=='ready')return;
+  const root=snapshot.tasks[taskId],task=ledger?.tasks[key];
+  if(snapshot.project.deletedAt||!root||snapshot.deletedTasks?.[taskId]||root.manualClosure||
+      (itemId&&snapshot.orchestrations?.[taskId]?.items[itemId]?.rootTaskId!==taskId)||
+      !ledger||!task?.latestSubmissionId||task.taskId!==taskId||(task.workItemId??null)!==(itemId??null)||
+      task.archived||task.activeRunId||!['ready','done'].includes(task.status))return;
   const submission=ledger.submissions.find(row=>row.key===key&&row.id===task.latestSubmissionId);
-  if(!submission||task.specRevision!==submission.specRevision||submission.runId)return;
-  const review=ledger.reviews.find(row=>row.key===key&&row.submissionId===submission.id&&row.verdict==='needs_changes');
+  if(!submission||submission.specRevision>task.specRevision)return;
+  const saved=[...ledger.reviews].reverse().find(row=>row.key===key&&row.submissionId===submission.id);
   const artifact=ledger.artifacts.find(row=>row.key===key&&row.id===submission.artifactId);
-  const source=artifact?.outputId&&snapshot.outputs?.[artifact.outputId];
-  if(review&&artifact&&source&&source.origin==='human'&&source.status==='published'&&
-      source.taskId===taskId&&(source.workItemId??null)===(itemId??null))
-    return {artifact,note:review.note};
+  if(!saved||!artifact)return;
+  const {note,supplement}=reviewFeedback(saved,submission);
+  const review={...saved,note};
+  if(review.verdict==='accepted'){
+    if(submission.specRevision!==task.specRevision||task.status!=='done'||task.requiresRevalidation||task.acceptedArtifactId!==artifact.id)return;
+    if(isCollaborationArtifactFresh(snapshot,artifact.id))return {kind:'accepted' as const,artifact,review};
+    return;
+  }
+  if(root.completion||task.status!=='ready')return;
+  const source=artifact.outputId&&snapshot.outputs?.[artifact.outputId];
+  const editable=!!(!supplement&&!submission.runId&&source&&source.origin==='human'&&source.status==='published'&&
+    source.taskId===taskId&&(source.workItemId??null)===(itemId??null));
+  // Editing criteria supersedes the old review. Keep it as a reference, never
+  // an automatic editing source or a review of the new requirements.
+  if(task.specRevision>submission.specRevision)return {kind:'previous' as const,artifact,review,editable,supplement};
+  if(currentChangeRequest(task,submission,review))return {kind:'returned' as const,artifact,review,editable,supplement};
+}
+
+export function returnedHumanDelivery(snapshot:Snapshot,taskId:string,itemId?:string|null){
+  const current=taskReviewFollowUp(snapshot,taskId,itemId);
+  if(current?.kind==='returned'&&current.editable)return {artifact:current.artifact,note:current.review.note};
 }
 
 export function taskDeliveries(snapshot:Snapshot,taskId:string,itemId?:string):TaskDelivery[] {

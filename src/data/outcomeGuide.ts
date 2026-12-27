@@ -227,11 +227,14 @@ export function readOutcomeGuide(output:unknown, id:string, input:ReturnType<typ
   const template=input.fixedTemplate ?? (isOutcomeNoteTemplate(value.template) ? value.template : input.template);
   const guide=template==='travel' ? readTravelOutcome(value.travel,input.trip,input.pictures) : undefined;
   const body=[value.body.trim(),guide?.sections].filter(Boolean).join('\n\n');
-  if(guide||template==='management'){
+  if(guide||template==='management'||template==='briefing'){
     const content=[body,...(guide?.travel.days??[]).map(day=>day.text)].join('\n');
     if(content.length>96000)throw Error('旅行攻略过长，请精简材料后重新整理。');
     for(const match of content.matchAll(/\[(S\d+)\]/g)){
-      if(!input.sources.some(source=>source.id===match[1]))throw Error((guide?'旅行攻略':'项目管理')+'引用了不存在的来源，请重新整理。');
+      if(!input.sources.some(source=>source.id===match[1])){
+        const label=guide?'旅行攻略':template==='briefing'?'业务汇报':'项目管理';
+        throw Error(label+'引用了不存在的来源 ['+match[1]+']，请重新整理。');
+      }
       used.add(match[1]);
     }
   }

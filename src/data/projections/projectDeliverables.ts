@@ -9,7 +9,7 @@ import {canSettleTask} from '../taskDisposition';
 import {currentRelayReply} from '../relayReply';
 import {isDiscarded} from '../taskClosure';
 import type {Snapshot,TaskOutput} from '../types';
-import {taskDeliveries} from './projectTaskDeliveries';
+import {taskDeliveries,taskReviewFollowUp} from './projectTaskDeliveries';
 
 export function projectPublications(snapshot: Snapshot) {
   const integration = snapshot.integration;
@@ -81,11 +81,17 @@ export function projectDeliverables(snapshot:Snapshot,note?:KnowledgeNote){
         fileNames:output.attachments?.map(file=>file.name),taskTitle:current.get(taskId)?.title,taskId,itemId,output});
     }else if(output.status==='published')scopes.set(key,{taskId,itemId});
   }
+  const accepted:{taskId:string;itemId?:string;title:string;version:number;at:string;id:string}[]=[];
+  const changes=new Map<string,{version:number;updated:boolean}>();
   const submitted=new Set<string>();
   for(const [key,{taskId,itemId}] of scopes){
     const task=current.get(taskId),state=ledger?.tasks[key];
     if(!task||state?.archived)continue;
     const taskTitle=state?.title||task.title;
+    const decision=taskReviewFollowUp(snapshot,taskId,itemId);
+    if(decision?.kind==='accepted')accepted.push({taskId,itemId,title:taskTitle,
+      id:decision.artifact.id,version:decision.artifact.version,at:decision.review.at});
+    if(decision&&decision.kind!=='accepted')changes.set(key,{version:decision.artifact.version,updated:decision.kind==='previous'});
     for(const row of taskDeliveries(snapshot,taskId,itemId)){
       const {artifact,result}=row;
       const record=result?.record;
@@ -121,6 +127,8 @@ export function projectDeliverables(snapshot:Snapshot,note?:KnowledgeNote){
     const draft=drafts.find(row=>row.kind==='draft'&&row.taskId===task.id&&!row.itemId);
     return [{id:task.id,title:task.title,reopen,draft:draft?.kind==='draft'?draft.output:undefined}];
   });
-  return {all,latest,versions,working,drafts,pending,targets};
+  // Reviewing an older submission today must put its task ahead of earlier decisions.
+  accepted.sort((a,b)=>Date.parse(b.at)-Date.parse(a.at));
+  return {all,latest,versions,working,drafts,pending,targets,accepted,changes};
 }
 export type ProjectDeliverables=ReturnType<typeof projectDeliverables>;

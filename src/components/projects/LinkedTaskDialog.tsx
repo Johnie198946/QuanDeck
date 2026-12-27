@@ -6,6 +6,7 @@ import { interruptedDispatch } from '../../data/taskClosure';
 import { markNoteReceiptsRead } from '../../data/knowledgeStore';
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { ProjectSpaceTaskDrawer } from '../../../ui/workbench/ProjectSpaceTasks';
+import { taskReviewFollowUp } from '../../data/projections/projectTaskDeliveries';
 import { buildProjectBranches } from '../../data/projections/projectBranches';
 import { inboxRows, type InboxTarget } from '../../data/projections/agentInboxData';
 import type { Snapshot } from '../../data/types';
@@ -20,7 +21,7 @@ export type LinkedTask=InboxTarget & { taskId:string; resultId?:string; originNo
 /** Resolve links against live snapshots. Never navigate away from the note or monitor. */
 export function LinkedTaskDialog({target,projects,onClose,onAttention,onOpenNote,onOpenGuide,recordActions,cover,initialTab}:{
   onOpenGuide?:(project:string,key:string)=>void;
-  recordActions?:ReactNode;cover?:string;initialTab?:0|1;
+  recordActions?:ReactNode;cover?:string;initialTab?:0|1|'latest';
   target:LinkedTask;projects:Snapshot[];onClose:()=>void;onAttention:(id:string)=>void;onOpenNote:OpenNoteSource
 }) {
   const {refreshProjects,toast}=useWorkdeck();
@@ -55,12 +56,19 @@ export function LinkedTaskDialog({target,projects,onClose,onAttention,onOpenNote
     <header className="qps-task-drawer-head"><DialogCloseButton label="关闭任务面板" onClick={onClose}/></header>
     <div className="qps-task-drawer-body">{management || (checked ? <p role="status">原任务已不可用。</p> : <LoadingState>正在读取任务</LoadingState>)}</div>
   </ModalDialog>;
+  const decision=taskReviewFollowUp(project,scope.taskId,scope.itemId);
+  // A return reminder describes this review. Real permission, question and repair actions take priority.
+  const attention=row?.attention;
+  const otherAlert=attention&&(!attention.returned||attention.itemId!==scope.itemId);
+  const directed=scope.resultId||scope.attentionId||initialTab===1||otherAlert||row?.receiptRepair;
+  const recover=decision?.kind==='returned'&&decision.supplement&&management;
+  const landing=decision&&!directed ? (recover?3:2) : initialTab==='latest' ? 1 : initialTab;
   return <ProjectSpaceTaskDrawer key={JSON.stringify(scope)} snapshot={project} branch={branch} onClose={onClose}
     notes={!branch.item?taskNotes(library.notes,project.project.id,branch.task):[]}
     openGuide={onOpenGuide&&((key)=>{onClose();onOpenGuide(project.project.id,key);})}
     openNote={id=>{onClose();onOpenNote(id)}}
     initialReportId={scope.resultId} recordActions={recordActions} cover={cover}
-    initialTab={initialTab??(branch.task.parallel && !branch.task.parallel.merge && !scope.itemId && !scope.resultId
+    decision={decision} initialTab={landing??(branch.task.parallel && !branch.task.parallel.merge && !scope.itemId && !scope.resultId
       ? 0 : management && (scope.resultId || scope.attentionId || row?.group==='attention') ? 3 : 0)}
     management={management} managementArtifact={artifact}/>;
 }

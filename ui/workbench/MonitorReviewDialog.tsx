@@ -196,6 +196,8 @@ export function MonitorReviewDialog({s,target,close,openSource,openRelated,sourc
         {art&&<small className="qmr-version">v{art.version}</small>}
         {reviewState&&!reviewState.current&&<small>历史版本</small>}
         {prior&&<small>{prior.verdict==='accepted'?'已验收':'已退回修改'}</small>}
+        {prior&&openSource&&reviewState&&!reviewState.task.archived&&s.tasks[reviewState.task.taskId]&&!s.deletedTasks?.[reviewState.task.taskId]&&
+          <button type="button" onClick={openSource}>查看原任务</button>}
         {file&&<button onClick={()=>void downloadOutputFile(s.project.id,file).catch(e=>setError(e.message))}>下载原文件</button>}
         <div ref={setAcceptanceHost} className="qmr-preview-actions"/>
       </div>}

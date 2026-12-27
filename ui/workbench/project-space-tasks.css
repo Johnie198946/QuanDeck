@@ -298,7 +298,8 @@
 .qps-task-drawer .qps-task-title-line button.qps-task-execution[data-start]{display:inline-flex;align-items:center;gap:6px;height:36px;width:auto;padding:0 16px 0 12px;border-radius:999px;background:var(--qr-ink,#1f201e);color:var(--qr-surface,#fff);font-size:13px;font-weight:600}
 .qps-task-drawer .qps-task-title-line button.qps-task-execution[data-start]:disabled{opacity:.48}
 .qps-task-drawer .qps-task-title-line button.qps-task-execution[data-start]:hover:enabled{background:#305b45}
-.qps-task-drawer .qps-task-drawer-body>.qh-task-record-actions{margin:0 clamp(14px,4cqi,30px)}
+.qps-task-drawer .qps-task-drawer-body>.qh-task-record-actions,
+.qps-task-drawer .qps-task-drawer-body:has(>.qps-criteria-report)>:is(.qoa-source,.qd-btn){margin-inline:clamp(14px,4cqi,30px)}
 @media(max-width:480px){.qps-task-title-line .qps-task-execution span{display:none}}
 
 /* Long labels and browser zoom must keep every tab reachable within the dialog. */

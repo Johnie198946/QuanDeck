@@ -3,9 +3,8 @@ import { mkdir } from 'node:fs/promises';
 import path from 'node:path';
 import { seedNoteAgentSession } from './fixtures/note-agent-session.mjs';
 
-const { chromium } = await import(process.env.QUANDECK_PLAYWRIGHT_MODULE || 'playwright');
+import {withIsolatedPage} from './fixtures/isolated-chromium.mjs';
 const url = process.env.QUANDECK_UI_URL || 'http://127.0.0.1:4173';
-const browser = await chromium.launch({channel:'chrome',headless:true});
 const opening = '从京都出发，在大阪换乘后可直达和歌山。';
 const conclusion = '两次换乘的路线票价更低，适合时间宽裕的旅客。';
 const body = [opening, conclusion].join('\n\n');
@@ -22,17 +21,16 @@ const scenarios = [
   {criteria:['更新本机 QuanDeck 客户端'], missing:'缺少本机客户端与本次构建一致的安装回执'},
 ];
 
-try {
-  for (const {criteria,preview,missing,unresolved} of scenarios) {
-    const page = await browser.newPage();
+for (const {criteria,preview,missing,unresolved} of scenarios) {
+  await withIsolatedPage({},async page=>{
     page.setDefaultTimeout(7500);
     await page.route('**/*',route=>new URL(route.request().url()).origin===url ? route.continue() : route.abort());
     const summary=unresolved ? ganttSummary : opening;
     const ending=unresolved ? ganttDetail : conclusion;
     const resultBody=unresolved ? [summary,ending].join('\n\n') : body;
     await seedNoteAgentSession(page,{received:true,resultBody,taskTitle:unresolved ? criteria[0] : undefined});
-    await page.goto(url);
-    await page.waitForFunction(()=>window.inboxTest?.runs.length===1);
+    await page.goto(url,{timeout:60000});
+    await page.waitForFunction(()=>window.inboxTest?.runs.length===1,undefined,{timeout:30000});
     await page.evaluate(async ({criteria,body,unresolved})=>{
       const {api,base,projectId,taskId}=window.inboxTest;
       const started=await api.syncRuntime();
@@ -57,59 +55,55 @@ try {
     },{criteria,body:resultBody,unresolved});
     const board=page.getByRole('region',{name:'任务管理',exact:true});
     await board.getByRole('button',{name:/^查看任务 /}).click();
-    const form=page.getByRole('dialog').locator('.qd-receipt-acceptance');
-    const current=form.locator('.qr-current').first();
-    const footer=page.getByRole('dialog').locator(':scope > footer');
-    const confirm=footer.getByRole('button',{name:'验收通过'});
-    await footer.getByRole('button',{name:'结束任务'}).waitFor();
-    assert.equal(await form.getByRole('checkbox').count(),0);
+    const drawer=page.locator('dialog.qps-task-drawer[open]');
+    await drawer.waitFor();
+    const confirm=drawer.getByRole('button',{name:'验收',exact:true});
+    const decisions=()=>page.evaluate(async()=>{
+      const {base,projectId,taskId}=window.inboxTest;
+      const ledger=(await base.getProjectSnapshot(projectId)).collaboration;
+      return ledger.reviews.filter(row=>row.key===taskId&&row.verdict==='accepted').length;
+    });
+    assert.equal(await decisions(),0,'Opening any candidate cannot approve it');
     if (unresolved || missing) {
       await page.waitForFunction(()=>window.inboxTest.runs.length===2);
       const runs=await page.evaluate(()=>window.inboxTest.runs.map(({sessionId,resumeFromRunId,runId,prompt})=>({sessionId,resumeFromRunId,runId,prompt})));
       assert.equal(runs[1].sessionId,runs[0].sessionId);
       assert.equal(runs[1].resumeFromRunId,runs[0].runId);
       assert(runs[1].prompt.includes(unresolved || missing));
-      assert.equal(await confirm.count(),0);
-      assert.equal(await page.getByRole('dialog').getByRole('button',{name:/让 Agent 补齐|让 Agent 补证/}).count(),0);
-      await page.close();
-      continue;
+      assert.equal(await drawer.getByRole('button',{name:/让 Agent 补齐|让 Agent 补证|验收通过/}).count(),0);
+      await drawer.locator('.qps-task-accept:enabled').waitFor({state:'hidden'});
+      assert.equal(await decisions(),0);
+      return;
     }
+    await drawer.getByRole('tab',{name:'任务成果',selected:true}).waitFor();
+    const article=drawer.getByRole('article',{name:/^任务成果报告/});
+    const answer=await article.innerText();
+    assert(answer.includes(summary)&&answer.includes(ending));
+    assert.equal(await article.getByRole('checkbox').count(),0);
+    assert.equal(await article.getByText(/阅读完整答复/).count(),0);
     assert(await confirm.isEnabled());
-    await form.getByText('验收详情',{exact:true}).click();
-    if (preview) {
-      await current.getByRole('heading',{name:'交付结果'}).waitFor();
-      await current.getByText(summary,{exact:true}).waitFor();
-      const dialog=page.getByRole('dialog');
-      const full=dialog.locator('.qi-full-delivery');
-      assert.equal(await current.getByText(/阅读完整答复/).count(),0);
-      await full.locator('summary').click();
-      await full.getByText(ending,{exact:true}).waitFor();
-      assert(await current.getByText(summary,{exact:true}).isHidden());
-      await full.locator('summary').first().press('Enter');
-      assert.equal(await form.getByRole('checkbox').count(),0);
-    } else {
-      assert.equal(await form.getByText(/阅读完整答复/).count(),0);
-      assert.equal(await current.getByText(opening,{exact:true}).count(),0);
-    }
-    if (preview) {
-      const dialog=page.getByRole('dialog');
-      const end=footer.getByRole('button',{name:'结束任务'});
+    if(preview){
       for (const width of [1200,375,320]) {
         await page.setViewportSize({width,height:700});
-        await dialog.locator('.qhb-detail-body').evaluate(el=>{el.scrollTop=el.scrollHeight;});
-        const [first,last]=await Promise.all([end.boundingBox(),confirm.boundingBox()]);
-        assert(Math.abs(first.y-last.y)<3 && Math.min(Math.abs(last.x-first.x-first.width), Math.abs(first.x-last.x-last.width))<=12,'Footer decisions must be adjacent at '+width);
-        assert(last.y+last.height<700 && last.x+last.width<=width);
-        assert(await dialog.evaluate(el=>el.scrollWidth<=el.clientWidth+1));
-        await dialog.screenshot({path:path.join(output,`ready-${width}.png`)});
+        await drawer.locator('.qps-task-drawer-body').evaluate(el=>{el.scrollTop=el.scrollHeight;});
+        const box=await confirm.boundingBox();
+        assert(box&&box.y>=0&&box.y+box.height<700&&box.x>=0&&box.x+box.width<=width+1);
+        assert(await drawer.evaluate(el=>el.scrollWidth<=el.clientWidth+1));
+        await drawer.screenshot({path:path.join(output,`ready-${width}.png`)});
       }
-      await confirm.click();
-      await page.waitForFunction(async()=>{const {base,projectId,taskId}=window.inboxTest;return (await base.getProjectSnapshot(projectId)).collaboration.tasks[taskId].status==='done';});
     }
-    await page.close();
-  }
-  // v0.34.23 recorded its generated supplement as a human result reply.
-  const legacy = await browser.newPage();
+    await drawer.getByRole('tab',{name:'目标与验收'}).click();
+    const list=drawer.getByRole('region',{name:'验收标准',exact:true});
+    for(const line of criteria)await list.getByText(line,{exact:true}).first().waitFor();
+    await drawer.getByRole('tab',{name:'任务成果'}).click();
+    assert.equal(await decisions(),0);
+    await confirm.click();
+    await page.waitForFunction(async()=>{const {base,projectId,taskId}=window.inboxTest;return (await base.getProjectSnapshot(projectId)).collaboration.tasks[taskId].status==='done';});
+    assert.equal(await decisions(),1);
+  });
+}
+// v0.34.23 recorded its generated supplement as a human result reply.
+await withIsolatedPage({},async legacy=>{
   await legacy.route('**/*',route=>new URL(route.request().url()).origin===url ? route.continue() : route.abort());
   await seedNoteAgentSession(legacy,{received:true,returnedNote:'请补齐本版交付后重新提交。'+openIssue});
   await legacy.goto(url);
@@ -129,10 +123,15 @@ try {
   },openIssue);
   assert.deepEqual(opinions,['','请补齐本版交付后重新提交。'+openIssue+'并请保留旧版下载。']);
   await legacy.getByRole('navigation',{name:'主导航'}).getByRole('button',{name:'帮你记',exact:true}).click();
-  await legacy.locator('.qnr-layer .qnr-pill').click();
-  const receipt=legacy.getByRole('dialog',{name:'笔记任务回执'});
-  await receipt.locator('.qnr-badge-state').filter({hasText:/^已退回$/}).waitFor();
-  assert.equal(await receipt.getByText('上次修改意见',{exact:true}).count(),0);
-  await legacy.close();
-  console.log('Passed single-answer preview, explicit human confirmation, multi-criterion isolation, missing-image gate and missing-install gate.');
-} finally { await browser.close(); }
+  await legacy.getByRole('button',{name:'旅行准备',exact:true}).first().click();
+  await legacy.getByRole('button',{name:/^打开任务继续反馈/}).first().click();
+  const returned=legacy.locator('dialog.qps-task-drawer[open]');
+  await returned.getByRole('tab',{name:'任务处理',selected:true}).waitFor();
+  await returned.getByRole('button',{name:'重试发送'}).waitFor();
+  await returned.getByRole('tab',{name:'目标与验收'}).click();
+  await returned.getByRole('region',{name:'待补充内容',exact:true}).getByText(openIssue,{exact:true}).waitFor();
+  assert.equal(await returned.getByRole('region',{name:'修改意见',exact:true}).count(),0);
+  assert.equal(await returned.getByText(/请补齐本版交付后重新提交/).count(),0);
+  assert.equal(await returned.getByRole('button',{name:'修改成果',exact:true}).count(),0);
+});
+console.log('Passed single-answer preview, explicit human confirmation, multi-criterion isolation, missing-image gate and missing-install gate.');

@@ -1,7 +1,7 @@
 import {useFormQuestion} from '../chat/useFormQuestion';
 import {readableHtmlFeedback} from '../../data/htmlAnnotationFeedback';
 import {HtmlAnnotationChips,htmlAnnotationFeedback,useHtmlAnnotations} from '../runtime/HtmlAnnotationContext';
-import { deliveryReview, directAcceptanceCommand, isApprovalReply } from '../../data/deliveryReview';
+import { deliveryReview, directAcceptanceCommand, isApprovalReply, reviewFeedback } from '../../data/deliveryReview';
 import { reviewDrafts } from '../../../ui/workbench/reviewDrafts';
 import {useOfflineReportDraft} from '../../../ui/workbench/reportDraftMode';
 import {useContext} from 'react';
@@ -49,10 +49,7 @@ export function lastResultReply(snapshot: Snapshot, entry: PresentedResult) {
   const review = savedReview(snapshot, entry);
   if (!review) return '';
   const submission = snapshot.collaboration?.submissions.find(item => item.id === review.submissionId);
-  // Older clients attributed the preset supplement button to the user.
-  const unresolved = submission?.unresolved?.join('；');
-  if (unresolved && review.note === '请补齐本版交付后重新提交。' + unresolved) return '';
-  return readableHtmlFeedback(review.note);
+  return reviewFeedback(review, submission).note;
 }
 
 export function ResultReply(props: Props) {

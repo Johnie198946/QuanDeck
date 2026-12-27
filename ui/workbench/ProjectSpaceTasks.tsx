@@ -37,7 +37,8 @@ import { TaskDrawerResize, useTaskDrawerWidth } from './TaskDrawerResize';
 import { projectSpaceExecutionState } from '../../src/data/projections/taskExecutionStream';
 export { projectSpaceExecutionState };
 import {TaskOutputButton} from '../../src/components/outputs/OutputDialog';
-import {TaskBriefCards} from './TaskBriefCards';
+import type {taskReviewFollowUp} from '../../src/data/projections/projectTaskDeliveries';
+import {TaskBriefCards,TaskReviewNotice} from './TaskBriefCards';
 import {BriefChanges,useBriefGuard} from './TaskBriefGuard';
 import { taskOutputMarkdown } from './taskOutputMarkdown';
 import { useId, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
@@ -484,9 +485,10 @@ function TaskAcceptanceButton({snapshot,branch,reportTab,reportId,selectedArtifa
   </button>;
 }
 
-export function ProjectSpaceTaskDrawer({ snapshot, branch, run, onClose,cover,notes,openNote,openGuide,initialTab=0,initialReportId,recordActions,management,managementArtifact }: Pick<Props,'snapshot'> & {
+export function ProjectSpaceTaskDrawer({ snapshot, branch, run, onClose,cover,notes,openNote,openGuide,decision,initialTab=0,initialReportId,recordActions,management,managementArtifact }: Pick<Props,'snapshot'> & {
   notes:Pick<import('../../src/data/knowledgeNotes').KnowledgeNote,'id'|'title'>[];openNote:(id:string)=>void;
   openGuide?:(key:string)=>void;
+  decision?:ReturnType<typeof taskReviewFollowUp>;
   management?:ReactNode; managementArtifact?:string; recordActions?: ReactNode; initialTab?:number; initialReportId?:string; branch: ProjectBranch; run?: AnalysisTaskRun; onClose: () => void; cover?:string;
 }) {
   const dialog = useRef<HTMLDialogElement>(null);
@@ -615,9 +617,14 @@ export function ProjectSpaceTaskDrawer({ snapshot, branch, run, onClose,cover,no
   const needsAttention=!!issue && branch.tone!=='done' && !branch.task.manualClosure &&
     (ledgerTask?.status==='blocked' || branch.row.group==='attention' || branch.tone==='interrupted');
   const rejectedEvidence=issue?.includes('验收方案执行记录');
-  const showAttention=!canTransfer && !pendingTeam && needsAttention && !pendingReview && !hasRequest && (active!==3 || rejectedEvidence);
+  const showingReturn=active===2 && decision?.kind==='returned' && row.attention?.returned &&
+    row.attention.itemId===branch.itemId && !ledgerTask?.blockReason && !row.session?.failure;
+  const showAttention=!showingReturn && !canTransfer && !pendingTeam && needsAttention && !pendingReview && !hasRequest && (active!==3 || rejectedEvidence);
   const duplicateIssue=showAttention && issue && plainDeliveryIssue(issue)===plainDeliveryIssue(setupMessage);
   const readyToSubmit=active===0 && pinnedReply && pinnedReply.confirmed && confirmedDeliveryReply(snapshot,branch.taskId);
+  const submit=(active===2||active===1||readyToSubmit)&&!pendingTeam&&!task.manualClosure&&!task.completion&&!stream.running&&
+    <TaskOutputButton taskId={branch.taskId} itemId={branch.itemId} projectId={snapshot.project.id} disabled={edits.blocked}
+      reviewId={active===2&&decision&&decision.kind!=='accepted'&&decision.editable?decision.review.id:undefined}/>;
   return createPortal(<><ModalDialog dialogRef={dialog} className="qps-task-drawer" data-parallel={editPlan?'edit':pendingTeam?'active':team?'merged':undefined} data-executing={stream.running || undefined} data-home-record-modal={recordModal || undefined} data-wide={recordModal && wideRecord || undefined} style={recordModal ? undefined : {width:sizing.width}} aria-labelledby={title}
     busy={!!editPlan && executing} dismissOnBackdrop onBackdropDismiss={editPlan ? closePlan : dismiss}
     onDismiss={()=>{
@@ -644,7 +651,7 @@ export function ProjectSpaceTaskDrawer({ snapshot, branch, run, onClose,cover,no
       </div>
       <div className="qps-task-title-line">
         <h2 id={title}>{branch.title}</h2>
-        {started&&!pendingTeam&&(!teamResult||moreTaskControls)&&<TaskAcceptanceButton snapshot={snapshot} branch={branch} reportTab={active===1} reportId={reportId} selectedArtifact={active===3?managementArtifact:undefined} onError={setSetupMessage}/>}
+        {started&&!pendingTeam&&(!teamResult||moreTaskControls)&&!(decision&&active===2)&&<TaskAcceptanceButton snapshot={snapshot} branch={branch} reportTab={active===1} reportId={reportId} selectedArtifact={active===3?managementArtifact:undefined} onError={setSetupMessage}/>}
         {personal&&<TaskDispositionButton snapshot={snapshot} taskId={task.id} action="complete" disabled={executing||edits.blocked}/>}
         {!personal&&(!pendingTeam||collecting) && !teamResult && !isDiscarded(task.manualClosure) && <TaskExecutionButton key={branch.key} editing={edits.blocked} snapshot={snapshot} branch={branch} agentChoice={selectedAgent} onExecuting={setExecuting} clearAgentChoice={()=>setAgentChoice('')} onSetup={setup}/>}
       </div>
@@ -721,8 +728,10 @@ export function ProjectSpaceTaskDrawer({ snapshot, branch, run, onClose,cover,no
         <blockquote>{action.quote}</blockquote>
         {openGuide&&<button type="button" onClick={()=>openGuide(action.key)}>定位到成果笔记 <Icon name="arrow-right" size={13}/></button>}
       </details>}
-      {(active===2||active===1||readyToSubmit)&&!pendingTeam&&!task.manualClosure&&!task.completion&&!stream.running&&
-        <TaskOutputButton taskId={branch.taskId} itemId={branch.itemId} projectId={snapshot.project.id}/>}
+      {active===2&&decision&&!stream.running
+        ? <TaskReviewNotice key={decision.review.id} projectId={snapshot.project.id} decision={decision}
+            open={()=>edits.leave(()=>openReport(decision.artifact.id))}>{submit}</TaskReviewNotice>
+        : submit}
       {active===3 && management}
       {(active!==0 || !pendingTeam && !finalEvent) && recordActions}
       {active===0 && finalEvent && renderActivity([finalEvent],'result')}
