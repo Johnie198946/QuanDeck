@@ -1,7 +1,7 @@
 import {toolLabels,toolGroups,type Tool,type ToolCall,type Origin,type ChatTurn,type Query} from './catalog';
 import {reportRange} from '../workReport';
 import {settingsFor,noChange} from './settings';
-import {namedRows,periodFor,todayIn,quoted,referenceIntent,summaryIntent,scheduleDraft,classify,continuesQuery,projectFollowUp} from './query';
+import {namedRows,periodFor,todayIn,quoted,historyWording,referenceIntent,summaryIntent,scheduleDraft,classify,continuesQuery,projectFollowUp} from './query';
 import {chatBranches,type WorkspaceData} from '../projections/chatSources';
 import {startsFlightRequest,isFlightQuery} from '../receiptFlightResults';
 import {noteFormats} from '../studioIntents';
@@ -147,7 +147,7 @@ export function directionReading(text:string){
     .replace(/(怎么|怎样|如何|步行|徒步|走路|骑车|骑行|打车|开车|自驾|坐车|搭车|乘车|公交|地铁|坐火车|坐巴士|从[^，,。！？?!\n]{0,15}(?:站|机场|码头|旅馆|酒店))\s*过去(?=$|[，,。？！?!、;\s]|(?:方便|可行|安全吗|合适|来得及|赶得上|行吗|能|还|再|多少|大约|看雪|拍|玩|吗|呢))/gu,'$1到那边');
 }
 export function routesToWorkspace(text:string,area:ConversationArea,selected?:ChatChannel){
-  const s=directionReading(text.trim());
+  const s=historyWording(directionReading(text.trim()));
   if(!s)return false;
   if(capabilities.test(s)||localPrefix.test(s))return true;
   if(/^\/(?:chat|工作台)\s/iu.test(s)||hasSecret(s))return true;

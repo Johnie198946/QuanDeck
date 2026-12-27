@@ -163,6 +163,8 @@ export function catalogRegion(city,region){
   if(!areas.length)return hits.length?city:undefined;
   return areas.sort((a,b)=>a.at-b.at).slice(0,2).map(a=>a.city).join('·');
 }
+// A memory request is never a new public destination, including in Explore.
+const personalHistory=/历史(?!遗迹|遗址|古迹|建筑)|上次|上回|那次|曾经|以往|以前|之前|过去|前年|去年|去过(?!年)|住过|来过|看过|游过|记录|回忆|我(?:们)?的/iu;
 const exclusions=/[\d@#:\/\\\n]|大城市|大城区|大城县|原文|笔记|项目|素材|攻略|行程|规划|推荐过|历史记录|收藏|刚才|附近|周边|更多|换一|另[外一]|补充|重[查新]|核[查实对]|最新|实时|今天|明天|下周|周末|暑假|寒假|时间|交通|路线|机票|酒店|住宿|票价|门票|预订|预算|免费|便宜|亲子|孩子|老人|朋友|家人|带着|同行|无障碍|过敏|避开|不要|不想|除[了外]|别去|不去|没有|私人|隐私|写一|翻译|分析|研究|报告|公司|住宅|房子|住处|家里|家中|办公室|公寓|姓名|电话|小区|住所|地址|客户|联系人|邻居|单位|校友|同学|老板|自己|见面|出差|返乡|文章|设计|[他她它]的|再来|again|instead|avoid|except|without|nearby/iu;
 const filler=/(?:我(?:们)?|帮忙|帮|请问|请|打算|计划|准备|希望|推荐|建议|给|想要?|这次|主要|喜欢|对|感兴趣|专门|着重|顺便|偏爱|偏好|比较|一去|一看|想了解|了解|为目的|方面|之旅|重点|最|特别|哪些|有什么|有啥|有哪些|哪里|哪儿|哪玩|哪些地方|一些|几个|几处|什么|一下|看看|看一看|看下|看|欣赏|参观|游览|逛逛|游玩|玩玩|探索|体验|找找|找|旅行|旅游|卡片|值得|适合|可以|地方|地点|景点|打卡|好去处|去处|怎么玩|玩什么|游|玩|的|了|吧|呢|吗|呀|好玩|想法|风格|特色|为主|风|式|前往|去往|前去|去|到|在)|\b(?:i|we|want|would|like|love|to|go|visit|in|see|explore|things|do|places|for|please|suggest|recommend|sights?|where|can|the|of|and|thailand|japan)\b/giu;
 const countryNames=new RegExp(countryPattern,'giu');
@@ -219,8 +221,15 @@ export function travelTopics(value){
   // opening and pricing questions still use the normal live lookup.
   if(/推荐|想去|打算去|计划去|想看|景点|旅行/u.test(q))
     q=q.replace(/(?:请|给出|包括|包含|附上|带上|配上|附带|带|附|有|想要|请给)?(?:实景照片|实景图|图片|照片|相片|配图|推荐理由|玩法|怎么玩|门票(?:价格)?|开放时间|开放时段)/gu,' ');
-  if(!q||exclusions.test(q))return;
+  if(!q||personalHistory.test(q)||exclusions.test(q))return;
   if(/(?:过年|春节|农历新年|過年|春節)/u.test(value)&&/开放|开门|休息|营业|涨价|门票|当日|当天|哪天|几号|除夕|初[一二三四五六七八九十]|期间能|闭馆|是否/u.test(value))return;
+  // Accept the catalogue's own theme names. These extra phrasings are
+  // restricted to listed places, never a guessed name from free text.
+  const phrasing=q.replace(/(?:当地|本地)(?:的?美食|的小吃)/gu,'美食')
+    .replace(/艺术(?!馆|展)/gu,'艺术馆').replace(/春节出游/gu,'春节')
+    .replace(/推荐几[家座]/gu,'推荐几个');
+  const listedOnly=guide||phrasing!==q;
+  q=phrasing;
   const labels=[];
   for(const [name,pattern] of themes){
     const next=q.replace(pattern,' ');
@@ -231,7 +240,7 @@ export function travelTopics(value){
   if(!explicit&&!everyday)return;
   const cities=destinations(q);
   if(!cities?.length||cities.length>4||labels.length>3)return;
-  if((guide||!explicit)&&cities.some(city=>!atlasCities.has(city)&&!broad.has(city)))return;
+  if((listedOnly||!explicit)&&cities.some(city=>!atlasCities.has(city)&&!broad.has(city)))return;
   return cities.map(city=>({
     city,interest:labels.map(name=>interests[name]).join('、'),
     key:createHash('sha256').update(JSON.stringify(['qd.venues.1',city,labels])).digest('hex'),

@@ -26,6 +26,32 @@ test('reviewed country guides resolve aliases and everyday questions with no pri
     assert.equal(travelTopics(query),undefined,query);
 });
 
+test('the public travel labels round-trip as themes in guide questions and Explore searches',()=>{
+  const labels=['高棉风格建筑','寺庙','历史遗迹','现代建筑','建筑','夜市','当地美食','博物馆','艺术','樱花',
+    '红叶','雪景','温泉','海滩','徒步','夜景','日落','铁路摄影','摄影','园林','春节出游'];
+  for(const label of labels){
+    const q='日本'+label;
+    const guide=travelTopics(q+'旅行攻略');
+    assert.equal(guide?.[0]?.interest,label,q);
+    const turn={id:input.requestId,mode:'explore',question:q};
+    const studio={kind:'travel',turns:[turn]};
+    assert.deepEqual(travelRequest({studio},{...input,...turn}),guide,q);
+    assert.equal(travelRequest({studio:{...studio,kind:'note'}},{...input,...turn}),undefined,q);
+    assert.equal(travelRequest({studio:{...studio,clips:[{}]}},{...input,...turn}),undefined,q);
+  }
+  for(const [query,canonical] of [
+    ['富良野当地美食旅行攻略','富良野美食'],['富良野本地的美食','富良野美食'],
+    ['请推荐几家伦敦的美术馆','伦敦美术馆'],['推荐几座京都历史建筑','京都历史建筑'],
+    ['京都当地的小吃','京都小吃'],['日本艺术、园林旅行攻略','日本美术馆和园林'],
+    ['札幌艺术','札幌画廊'],['英国伦敦的艺术攻略','伦敦艺术馆'],['泰国春节出游','过年去泰国']
+  ])assert.deepEqual(travelTopics(query),travelTopics(canonical),query);
+  for(const q of ['京都艺术大学','京都艺术学校旅行攻略','艺术家作品分析','富良野当地美食预算',
+    '富良野附近的当地美食','美食小区的艺术','小明艺术','王先生当地美食','东京艺术项目',
+    '私人艺术收藏','明天去日本看艺术','日本春节出游开放时间','我的京都笔记里提到的当地美食',
+    '我去过哪些历史建筑','上次去京都看过哪些历史遗迹','我历史上去过的博物馆','我看过哪些艺术馆','去年去过哪些寺庙'])
+    assert.equal(travelTopics(q),undefined,q);
+});
+
 test('only a listed destination in Explore can stand alone, with privacy guards on follow-up',()=>{
   const explore=(question,extra={},mode='explore')=>{
     const turn={id:input.requestId,question,mode};

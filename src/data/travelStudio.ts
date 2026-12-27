@@ -303,7 +303,7 @@ export const moreIdeasQuestion='再推荐一些没看过的地点。';
 
 // Only conversational discovery belongs in the short, unsourced first pass.
 // Keep compound requests (e.g. sights AND train times) in the full consultation.
-const research=/核[实对验]|查[证找询]|搜[索一下]|联网|最新|实时|官网|来源|链接|资料|详情|历史|介绍|照片|图片|实景|相册|地图|签证|天气|安全/;
+const research=/核[实对验]|查[证找询]|搜[索一下]|联网|最新|实时|官网|来源|链接|资料|详情|历史(?!遗迹|古迹|遗址|建筑)|介绍|照片|图片|实景|相册|地图|签证|天气|安全/;
 const logistics=/航[班空司]|飞机|机场|直[飞飛]|经停|转机|中转|[飞飛]往|单程|去程|回程|行李|舱位|经济舱|商务舱|火车|高铁|车次|交通|巴士|地铁|公交|换乘|班次|接驳|出发|往返|返程|路线|路程|怎么[去走到坐]|多[远久]|开[放门]|关门|营业|时间|几点|时刻|日期|票|价|多少|费用|预算|预[定订约]|酒店|住宿|住哪|\b(?:flights?|non[- ]?stop|round[- ]?trip|layovers?|baggage|fares?)\b/i;
 const changeTrip=/攻略|行程|日程|安排|规划|第.{1,4}天|改[到为期]|加[到入]|取消|删除|对比|比较/;
 const cleanQuestion=(s:string)=>s.trim().normalize('NFKC').replace(/[?!.。~]+$/,'').trim();
@@ -315,7 +315,8 @@ function discoveryOnly(q:string){
 }
 const anotherBatch=(q:string)=>q===moreIdeasQuestion||q==='再推荐一批没看过的地点，每处一句玩法。'||q==='再推荐 3 处没看过的地点，每处一句玩法。'||/^(?:再|还有)?(?:更多|多来几个|换一批|来一组|来几个|来几处|别的吗|还有吗|还有没有)[。?？!！]?$/u.test(q);
 // A short request for sights can start a trip or follow another topic in an existing one.
-export const sightseeingIntent=(s:string)=>/(?:线|線|line)\s*(?:沿[线線])?\s*(?:铁路摄影|铁道摄影|火车机位)[。！？!?.\s]*$|景点|游览|观光|打卡点|名胜古迹|好去处|好[玩逛]|值得一?[逛玩去]|逛一?逛|(?:必[去看逛]|可[逛玩])的地方|去哪[里儿]?逛|(?:能|可以)玩(?:什么|啥)|things to do in|places to visit in|what to (?:see|do) in/i.test(s);
+const venueRequest=/^(?:请|麻烦)?(?:给我|帮我|为我)?推荐(?:几[家处个座]|一些)?[\p{Script=Han}\p{Script=Latin}· -]{2,20}(?:美术馆|艺术馆|博物馆|画廊|寺庙|神社|历史遗迹|历史古迹|历史建筑|历史遗址|园林|夜市|海滩)[。！？!?.\s]*$/u;
+export const sightseeingIntent=(s:string)=>venueRequest.test(s)||/(?:线|線|line)\s*(?:沿[线線])?\s*(?:铁路摄影|铁道摄影|火车机位)[。！？!?.\s]*$|景点|游览|观光|打卡点|名胜古迹|好去处|好[玩逛]|值得一?[逛玩去]|逛一?逛|(?:必[去看逛]|可[逛玩])的地方|去哪[里儿]?逛|(?:能|可以)玩(?:什么|啥)|things to do in|places to visit in|what to (?:see|do) in/i.test(s);
 export function placeIdeaIntent(text:string){
   const q=cleanQuestion(text);
   if(!discoveryOnly(q))return false;

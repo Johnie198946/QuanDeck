@@ -5,12 +5,17 @@ import {reportRange} from '../workReport';
 import type {Period,Query,ReadKind} from './catalog';
 import {intentText,requestedChannel,usesLastAnswer,wantsDocument} from './channels';
 
+// For intent detection only. Historic sites are destinations. An independent
+// reference to saved notes, past trips or prior conversations still applies.
+export const historyWording=(s:string)=>/记录|笔记|收藏|资料|项目|任务|对话|行程|附件|文档|工作台/u.test(s)?
+  s:s.replace(/历史(?=遗迹|古迹|遗址|建筑)/gu,'古代');
+
 // A bare directional verb does not grant access to history. Require a
 // reference to past material or a period, independent of the route or mode of travel.
 const past=/历史|过往|以往|之前|以前|往年|原来|上次|上回|曾经|过去(?=\s*(?:的|[\d一二两三四五六七八九十百半几]+\s*个?(?:天|星期|周|月|年)))|参考我|根据我|结合我|我的记录|从记录|我记过|去过|住过|我做过|我写过|去年|前年|此前|近期|已保存|旧[的方案稿资料]|复用|借鉴|跨项目|工作台|全局/iu;
 const trip=/旅行|旅游|行程|攻略|出行|酒店|机票|航班|景点|住宿|路线|交通|目的地|出游|自由行|想去|徒步|自驾|游玩|车票|民宿|温泉|去过|旅程|出差|住过|游记|游览|(?:上次|之前|去年|上回|曾经|以前)(?:我|我们)?去.{2,14}(?:花了|预算|费用|住哪|玩了|吃了|买了)|\b(?:trips?|travel)\b/iu;
 const summary=/周报|月报|日报|年报|季报|干过什么|工作(?:总结|回顾|汇报|复盘|小结|报告|情况|进度怎么样|成果总结)|(?:总结|回顾|盘点|复盘|梳理|整理).{0,12}(?:工作|进度|进展|做了|项目|成果)|(?:今天|昨天|本周|上周|这周|最近|本月|上月|上个月|今年|去年).{0,9}(?:总结|汇报|回顾|做了(?:些)?什么|做了哪些|做了啥|干了什么|做了多少|有哪些产出|忙了啥|干了啥|忙了什么|完成了什么|完成了哪些(?:工作|事项|成果)|进展如何)|工作.{0,8}(?:总结|回顾|汇报|复盘|小结|盘点|整理成)|(?:这周|本周|上周|今天|昨天|上个?月|本月|上半年|下半年|季度|今年|去年|过去.{1,4}[天周月年]).{0,10}(?:做过的事|做了哪些事|忙了什么|干了哪些事)|work summary|weekly report/iu;
-export const referenceIntent=(s:string)=>past.test(s)||/工作参考|新(?:的)?(?:工作|项目|方案|任务|行程).{0,12}(?:参考|建议|风格|启发)|参考.{0,12}(?:方案|案例|记录|项目|做法|笔记|资料|旅行|行程|出行|攻略)/u.test(s)||/(?:旅行|出行|行程)参考/u.test(s);
+export const referenceIntent=(s:string)=>past.test(historyWording(s))||/工作参考|新(?:的)?(?:工作|项目|方案|任务|行程).{0,12}(?:参考|建议|风格|启发)|参考.{0,12}(?:方案|案例|记录|项目|做法|笔记|资料|旅行|行程|出行|攻略)/u.test(s)||/(?:旅行|出行|行程)参考/u.test(s);
 export const summaryIntent=(s:string)=>summary.test(s)&& !/(?:总结|汇报).{0,3}(?:模板|怎么写|格式|范文)/u.test(s);
 export const travelIntent=(s:string)=>trip.test(s);
 // A time reference is not a request to read the whole workspace. Both chat

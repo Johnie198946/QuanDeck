@@ -125,6 +125,21 @@ for(const q of ['从渡口过去古镇还要多长时间','往山里过去，一
   assert.ok(!routesToWorkspace(q,'note'));
   assert.equal(interpret(q)?.scope,'trip');
 }
+for(const q of ['京都历史遗迹旅行攻略','看看京都历史古迹','推荐几个伦敦的艺术馆',
+  '推荐几座京都历史建筑','请推荐几家东京的美术馆','推荐几处泰国历史遗址']){
+  assert.equal(referenceIntent(q),false,q);
+  assert.equal(routesToWorkspace(q,'note'),false,q);
+  assert.equal(routesToWorkspace(q,'project'),false,q);
+  if(!q.startsWith('看看'))assert.deepEqual(studioRoute(q),{channel:'travel',mode:'ideas'},q);
+}
+for(const q of ['艺术项目复盘','推荐几个艺术馆的宣传标题','京都历史遗迹','客户推荐了几家艺术馆'])
+  assert.notEqual(studioRoute(q).channel,'travel',q);
+assert.ok(referenceIntent('上次去京都看过哪些历史遗迹'));
+for(const q of ['上次去京都旅行看过哪些历史遗迹','我去过哪些历史建筑','查一下历史建筑的笔记','我的历史旅行记录',
+  '根据之前的对话推荐几个伦敦的艺术馆','历史遗迹旅行攻略的修改历史']){
+  assert.equal(referenceIntent(q),true,q);
+  assert.equal(routesToWorkspace(q,'note'),true,q);
+}
 for(const q of ['查过去的旅行记录','过去三个月我看过哪些航班','步行过去，参考之前的行程']){
   assert.ok(referenceIntent(q),q);
   assert.ok(routesToWorkspace(q,'note'),q);
