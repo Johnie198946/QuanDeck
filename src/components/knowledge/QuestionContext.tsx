@@ -6,7 +6,8 @@ import {Icon,type IconName} from '../ui/Icon';
 import './question-context.css';
 
 type Project = {id:string; name:string};
-const profiles = () => getConfiguredAgents().filter(a=>a.connectionId && ['codex','claude','dsh','antigravity'].includes(a.tool));
+const profiles = () => getConfiguredAgents().filter(a=>a.connectionId &&
+  (['codex','claude','dsh','antigravity','hermes'].includes(a.tool) || a.tool==='workbuddy' && a.capabilities?.dispatch===true));
 
 export function QuestionAgent({connection, size=18, compact=false, historical=false, fallback="ask-ai"}: {
   connection?:string; size?:number; compact?:boolean; historical?:boolean; fallback?:IconName;

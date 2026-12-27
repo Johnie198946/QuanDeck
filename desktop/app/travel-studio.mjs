@@ -189,7 +189,7 @@ async function composeTurn(input,{connection,assist,signal,readLibrary,readAttac
               if(e?.sentPrompt!==undefined){
                 // The renderer keeps this only in memory. Never include a
                 // second copy of project context in a saved note or preview.
-                if(observe&&(!source||source==='restoring'))source='accepted';
+                if(observe&&(!source||['connecting','opening','dispatching','restoring'].includes(source)))source='accepted';
                 report(stage,{...source==='accepted'&&{source},sent:{id,text:e.sentPrompt,images:images?.length??0}});
                 if(draft&&e.stage==='accepted')onAccepted?.();
                 return;
@@ -201,9 +201,17 @@ async function composeTurn(input,{connection,assist,signal,readLibrary,readAttac
               // Acknowledgement, source activity and displayable text are
               // independent. Never forward a source payload as the status.
               if(observe){
-                if(e?.stage==='reconnecting')signalSource(e.transport==='https'?'https':e.issue==='network'?'reconnecting':'retrying');
+                if(e?.stage==='connecting'||e?.stage==='opening'||e?.stage==='opened')signalSource(e.stage);
+                else if(e?.stage==='dispatching'){
+                  source='dispatching';
+                  report(stage,{source,...e.sourceSetup&&{sourceSetup:e.sourceSetup}});
+                }
+                else if(e?.stage==='reconnecting'){
+                  if(e.proxyHint)report(stage,{source:'reconnecting',proxyHint:true});
+                  else signalSource(e.transport==='https'?'https':e.issue==='network'?'reconnecting':'retrying');
+                }
                 else if(e?.stage==='restoring')signalSource('restoring');
-                else if(e?.stage==='accepted'&&(!source||source==='restoring'))signalSource('accepted');
+                else if(e?.stage==='accepted'&&(!source||['connecting','opening','dispatching','restoring'].includes(source)))signalSource('accepted');
                 else if(!interpret&&typeof e?.text==='string'&&e.text.trim())signalSource('output');
                 else if(e?.stage==='responding'&&source!=='output')signalSource('responding');
               }

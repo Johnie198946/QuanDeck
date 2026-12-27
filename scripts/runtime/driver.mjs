@@ -212,7 +212,7 @@ export function createRuntimeDriver({ getConversationDirectory, markdownContext,
     const owner = sourceOwner(run.connection, sessionId);
     if (owner && owner !== run) throw ownershipError('SOURCE_SESSION_OWNED：源会话已有其他执行记录，请打开当前任务');
   };
-  const system = createSystemAssistant({ getConversationDirectory, markdownContext, getConnection, getCodexApprovalMode, commandInvocation, spawnProcess, initializeRuntime, runtimeInvocation, sdk: systemSdk, modelConfigDirectory, onModelFallback, initialNoteThreads, saveNoteThreads });
+  const system = createSystemAssistant({ getConversationDirectory, markdownContext, getConnection, getCodexApprovalMode, getAgentApprovalMode, commandInvocation, spawnProcess, initializeRuntime, runtimeInvocation, sdk: systemSdk, modelConfigDirectory, onModelFallback, initialNoteThreads, saveNoteThreads });
   const assistanceListeners=new Set();
   for(const id of blockedProjects)system.blockProject(id);
   const snapshot = run => ({ ...run.input, runId: run.runId, sessionId: run.sessionId, connectionId: run.connection.connectionId, projectPath: run.taskWorkspace?.directory ?? run.connection.projectPath, ...(run.taskWorkspace ? {taskWorkspace:run.taskWorkspace} : {}), protocol: run.protocol ?? run.connection.protocol, controls: runtimeControls(run), status: run.status, acceptedAt: run.acceptedAt, acceptance: run.acceptance, tool: run.connection.tool, provider: run.effectiveProvider, model: run.effectiveModel, ...(run.modelSource && {modelSource:run.modelSource}), sequence: run.sequence, events: run.events, tokens: run.tokens, ...(run.threadTokenBase !== undefined ? {threadTokenBase:run.threadTokenBase} : {}), ...(run.threadTokenTotal !== undefined ? {threadTokenTotal:run.threadTokenTotal} : {}), lastReply: run.lastReply, resumePending: !!run.resumePending, health: run.health, fallback: run.fallback, originalConnectionId: run.input.originalConnectionId, stoppedConfirmed: !!run.stoppedConfirmed });
@@ -492,6 +492,50 @@ export function createRuntimeDriver({ getConversationDirectory, markdownContext,
     if (run.input.relay) emit(run, {message:reply,reply});
     else { run.pendingReply = reply; emit(run, {message:reply}); }
   }
+  // Keep a checked ACP / DSH process with its one pending admission. A
+  // manual health check, a different run or a worktree cannot take it.
+  const reserved=new WeakMap(), checkedSources=new WeakMap();
+  function checkSource(run) {
+    const original=checkedSources.get(run);
+    if(original&&getConnection(original.connectionId)!==original)
+      throw Object.assign(Error('Agent 连接已变化，本次消息未发送。请重新连接。'),{notSent:true});
+  }
+  async function releaseCheck(run) {
+    const ready=reserved.get(run);
+    if(!ready)return;
+    reserved.delete(run);
+    await ready.rpc.close(ready.connection.tool==='dsh'?'shutdown':undefined);
+  }
+  async function checkForRun(run,connection) {
+    if(!acpAgent(connection.tool)&&connection.tool!=='dsh')return beforeStart(connection.connectionId);
+    const registered=getConnection(connection.connectionId);
+    const ready={connection};
+    const handoff={
+      handlers:{
+        onNotification:(m,p)=>ready.listeners?.onNotification(m,p),
+        onRequest:message=>{
+          if(ready.listeners)return ready.listeners.onRequest(message);
+          ready.invalid=true;
+        },
+        onExit:error=>ready.listeners?.onExit(error),
+      },
+      take(checked,rpc){
+        if(checked!==connection||rpc.closed||ready.invalid||reserved.has(run))return false;
+        ready.rpc=rpc;
+        reserved.set(run,ready);
+        return true;
+      },
+    };
+    try{
+      const report=await beforeStart(connection.connectionId,handoff);
+      if(!report.canStart)await releaseCheck(run);
+      else if(registered===connection||reserved.has(run)){
+        checkedSources.set(run,connection);
+        checkSource(run);
+      }
+      return report;
+    }catch(error){await releaseCheck(run);throw error}
+  }
   const attach = async (run, resume, expectedApprovalMode) => {
     assertSourceOwner(run);
     if (run.taskWorkspace) {
@@ -506,13 +550,28 @@ export function createRuntimeDriver({ getConversationDirectory, markdownContext,
       await prepareTaskWorktree(origin.projectPath, run.input, run.taskWorkspace);
       run.connection = {...origin, projectPath:run.taskWorkspace.directory};
     }
-    if (resume && !admissions.has(run.input.dispatchId) && beforeStart) { const report = await beforeStart(run.connection.connectionId); if (!report.canStart) throw new Error(report.issue?.message || 'Agent 暂时不可用，请检查连接'); }
-    run.stopping = false; run.stoppedConfirmed = false;
-    let rpc;
     run.browserMode = run.connection.tool === 'codex' && !run.input.relay ? getCodexBrowserMode() : 'auto';
     const mode = approvalModeFor(run);
-    try { rpc = await initializeRuntime(run.connection, { commandInvocation, spawnProcess, modelConfigDirectory, approvalMode: mode, resuming: resume, onNotification: (m, p) => notification(run, m, p), onRequest: message => serverRequest(run, message), onExit: error => { if (!run.stopping) emit(run, { status: 'failed', error: safeError(error) }); } }); }
-    catch (error) { if (error.protocol) { run.protocol = error.protocol; persist(); } throw error; }
+    if (resume && !admissions.has(run.input.dispatchId) && beforeStart) { const report = await checkForRun(run,run.connection); if (!report.canStart) throw new Error(report.issue?.message || 'Agent 暂时不可用，请检查连接'); }
+    run.stopping = false; run.stoppedConfirmed = false;
+    let rpc;
+    const listeners={onNotification:(m,p)=>notification(run,m,p),onRequest:message=>serverRequest(run,message),
+      onExit:error=>{if(!run.stopping)emit(run,{status:'failed',error:safeError(error)})}};
+    try {
+      checkSource(run);
+      const ready=reserved.get(run);
+      if(ready&&ready.connection===run.connection&&!ready.invalid&&!ready.rpc.closed&&
+          !(resume&&ready.rpc.protocol==='legacy-rc2')&&getConnection(run.connection.connectionId)===run.connection){
+        reserved.delete(run);
+        ready.listeners=listeners;
+        rpc=ready.rpc;
+      }else{
+        await releaseCheck(run);
+        rpc=await initializeRuntime(run.connection,{commandInvocation,spawnProcess,modelConfigDirectory,
+          approvalMode:mode,resuming:resume,...listeners});
+      }
+    }
+    catch (error) { await releaseCheck(run); if (error.protocol) { run.protocol = error.protocol; persist(); } throw error; }
     run.rpc = rpc;
     run.protocol = rpc.protocol;
     updateMonitor(run);
@@ -597,6 +656,7 @@ export function createRuntimeDriver({ getConversationDirectory, markdownContext,
         : '本次指定的 ego-lite 未在本机找到。若任务需要浏览网页，请说明浏览器不可用和未核实的信息。';
       message = browserInstructions + ' 浏览器不可用或访问失败时说明具体原因。仅需解释或讨论时直接回答。\n\n' + message;
     }
+    checkSource(run);
     // Preferences may change while restoring a session or loading context.
     // Do not record a sent message or use a previous grant in that case.
     if (run.connection.tool === 'codex' && run.agentApprovalMode !== approvalModeFor(run))
@@ -900,7 +960,7 @@ export function createRuntimeDriver({ getConversationDirectory, markdownContext,
       const admission = Promise.resolve().then(async () => {
         try {
           if (beforeStart) {
-            const report = await beforeStart(run.connection.connectionId);
+            const report = await checkForRun(run,run.connection);
             if (!report.canStart) {
               const allowed = new Set(Array.isArray(input.allowedFallbackConnectionIds) ? input.allowedFallbackConnectionIds : []);
               const candidates = !input.sourceSessionId && !input.parallelGroupId ? fallbackConnections(connection.connectionId).filter(id => allowed.has(id)) : [];
@@ -908,7 +968,7 @@ export function createRuntimeDriver({ getConversationDirectory, markdownContext,
               for (const id of candidates) {
                 const candidate = getConnection(id);
                 if (!candidate || candidate.projectPath !== connection.projectPath || !['dsh', 'codex', 'claude', 'hermes', 'antigravity', 'workbuddy'].includes(candidate.tool) || (candidate.tool === 'workbuddy' && !candidate.binary)) continue;
-                const checked = await beforeStart(id);
+                const checked = await checkForRun(run,candidate);
                 if (checked.canStart) { replacement = candidate; break; }
               }
               if (!replacement) throw Object.assign(new Error(report.issue?.message || 'Agent 连接暂时不可用，请检查连接'), { incidentCode: report.issue?.code });
@@ -930,7 +990,7 @@ export function createRuntimeDriver({ getConversationDirectory, markdownContext,
           if (run.fallback) emit(run, { fallback: run.fallback, fallbackAccepted: true }, false);
         } catch (error) {
           if (error.notSent) run.acceptance = 'rejected';
-          try { await stopProcess(run); } catch (stopError) { error = new Error('源端尚未确认停止，受理结果未知，请查看原会话，暂不重派'); run.acceptance = 'unknown'; }
+          try { await releaseCheck(run); await stopProcess(run); } catch (stopError) { error = new Error('源端尚未确认停止，受理结果未知，请查看原会话，暂不重派'); run.acceptance = 'unknown'; }
           emit(run, { status: 'failed', error: safeError(error), incidentCode: error.incidentCode });
           error.rejected = run.acceptance === 'rejected'; throw error;
         }

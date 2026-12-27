@@ -1130,7 +1130,7 @@ export async function submitStudio(note:KnowledgeNote,mode:StudioMode,question:s
         sentTexts.set(sentKey(id,requestId,source),{note:id,turn:requestId,source,text,images});
         if(sentTexts.size>32)sentTexts.delete(sentTexts.keys().next().value!);
       }
-      if(note.studio?.kind==='note')publish({...job,progress:{...job.progress,provider:e.studio.provider??job.progress.provider,
+      if(note.studio?.kind==='note'||dialogue)publish({...job,progress:{...job.progress,provider:e.studio.provider??job.progress.provider,
         source:e.studio.source??job.progress.source??'accepted'}});
       return;
     }

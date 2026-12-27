@@ -237,3 +237,38 @@ test('WorkBuddy uses its own saved native mode on the next turn and keeps pendin
     await assert.rejects(runtime.control(run.runId,'reply',{prompt:'mismatched approval'}), /授权方式/);
   } finally { await runtime.close(); }
 });
+
+test('user chat reuses an empty WorkBuddy input pipe, requires source echo and resumes with the saved approval mode',async t=>{
+  const row={...connection,binary:process.execPath,protocol:'workbuddy-stream'};
+  const calls=[],events=[],decisions=[];
+  let mode='manual';
+  const runtime=createRuntimeDriver({getConnection:()=>row,spawnProcess:fixture(calls),getAgentApprovalMode:()=>mode});
+  t.after(()=>runtime.close());
+  const message=(prompt,requestId)=>runtime.assist({tool:'workbuddy',connectionId:row.connectionId,kind:'note-question',
+    agentRelay:true,projectId:'personal-knowledge',requestId,prompt,reportSentPrompt:true,timeoutMs:30000,
+    noteThread:{noteId:'trip',selectionSession:true,channel:'travel-dialogue'}},e=>events.push(e),{
+    askAgentPermission:async request=>{decisions.push(request);return 0},
+  });
+  await runtime.prepareTravelIdeas(row.connectionId,'dialogue');
+  assert.equal(calls.length,1);
+  assert.deepEqual(events,[]);
+  const first=await message('request read permission','wb-note-1');
+  assert.equal(calls.length,1);
+  assert.equal(first.output.answer,'read approved');
+  assert.equal(first.toolPolicy,'agent-defaults');
+  assert.ok(events.some(e=>e.sentPrompt==='request read permission'));
+  assert.doesNotMatch(JSON.stringify(events),/prior history/);
+  assert.equal(decisions.length,1);
+  assert.match(decisions[0].summary,/receipt.txt/);
+  mode='full';
+  const next=await message('hello','wb-note-2');
+  assert.equal(calls.length,2);
+  assert.ok(calls[1].args.includes('--resume'));
+  assert.ok(calls[1].args.includes('bypassPermissions'));
+  assert.equal(next.sourceSessionId,first.sourceSessionId);
+  assert.equal(next.contextPolicy,'resumed-agent-session');
+  assert.equal(next.output.answer,'hello');
+  assert.equal(next.actualTokens,12);
+  await assert.rejects(message('simulate login error','wb-note-3'),e=>e.incident==='login'&&/身份验证/.test(e.message));
+  assert.equal(calls.length,3);
+});

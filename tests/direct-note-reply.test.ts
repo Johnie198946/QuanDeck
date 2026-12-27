@@ -50,6 +50,23 @@ assert.match(studioWaitLabel({stage:'searching',source:'reconnecting',text:'已�
 assert.equal(studioWaitLabel({stage:'searching',source:'output',text:'回复'}),undefined);
 assert.equal(studioWaitLabel({stage:'checking',source:'accepted'}),undefined);
 assert.deepEqual(studioClock(()=>42).finish(),{receivedMs:0});
+const relayClock=studioClock(()=>time);
+relayClock.observe({stage:'searching',source:'connecting'});
+time+=8;relayClock.observe({stage:'searching',source:'dispatching',sourceSetup:'reused'});
+assert.equal(relayClock.finish().acceptedMs,undefined);
+time+=2;relayClock.observe({stage:'searching',source:'accepted'});
+time+=15;relayClock.observe({stage:'searching',source:'output',text:'第一段'});
+assert.match(timingLabel(relayClock.finish()),/沿用会话用时 8 毫秒.*发出后 17 毫秒 收到首段/);
+assert.match(studioWaitLabel({stage:'searching',source:'dispatching'})!,/等待.*接收/);
+assert.match(studioWaitLabel({stage:'searching',source:'opening'})!,/尚未发送/);
+const connecting=studioClock(()=>time);
+connecting.observe({stage:'searching',source:'connecting'});
+time+=3;connecting.observe({stage:'searching',source:'opening'});
+time+=11;connecting.observe({stage:'searching',source:'opened'});
+time+=1;connecting.observe({stage:'searching',source:'dispatching',sourceSetup:'opened'});
+assert.match(timingLabel(connecting.finish()),/准备连接用时 15 毫秒.*其中打开会话 11 毫秒/);
+assert.equal(connecting.finish().acceptedMs,undefined);
+assert.match(studioWaitLabel({stage:'searching',source:'reconnecting',proxyHint:true})!,/系统代理/);
 const tripClock=studioClock(()=>time);
 const planning={total:2,selected:1,scheduled:0,fixed:0,sourced:0,flexible:true,sample:false,area:'',companions:'',
   sources:'running',route:'waiting',costs:'waiting'} as const;

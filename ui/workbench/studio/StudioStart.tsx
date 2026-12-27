@@ -251,7 +251,10 @@ export function StudioStart({open,openGuide,dispatch,onNotes,notes,onAgenda}:{op
   // could still have selected a local note, a schedule or a different project.
   useEffect(()=>{
     if(!value||pending||primary!=='ask'||field.current!==document.activeElement||requiresLocalHandling(value))return;
-    if(travel)return;
+    if(travel){
+      if(!work.owner&&!clips.length)prepareConversation(undefined,'dialogue');
+      return;
+    }
     if(compact&&automatic&&!route.channel&&!clips.length&&!work.owner)prepareConversation(undefined,'intent');
     else prepareConversation(work.owner?.project);
   },[value,pending,primary,travel,compact,automatic,route.channel,clips.length,work.owner]);

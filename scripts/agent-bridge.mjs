@@ -461,7 +461,7 @@ export function createBridgeService(deps = {}) {
   const persistConnections = async () => deps.saveConnections?.([...connections.values()]);
   const modelConfigDirectory = deps.dshModelDirectory ?? path.join(os.homedir(), '.quandeck', 'dsh-models');
   const modelSources = createDshModelSources({ home: deps.dshHome, storageDir: modelConfigDirectory });
-  const runtime = createRuntimeDriver({ getConversationDirectory:deps.getConversationDirectory, markdownContext:deps.markdownContext, getCodexBrowserMode: deps.getCodexBrowserMode, findEgoBrowser: () => locate('ego-browser'), getCodexApprovalMode: deps.getCodexApprovalMode, getAgentApprovalMode: deps.getAgentApprovalMode, getConnection: id => connections.get(id), commandInvocation, modelConfigDirectory, spawnProcess: deps.spawnProcess, onReplyPreview:deps.onReplyPreview, onModelFallback:deps.onModelFallback, initialRuns: deps.initialRuns, initialNoteThreads:deps.initialNoteThreads, saveNoteThreads:deps.saveNoteThreads, initialBlockedProjectIds:deps.initialBlockedProjectIds, saveRuns: deps.saveRuns, onPersistenceError: deps.onPersistenceError, systemSdk: deps.systemSdk, beforeStart: id => checkHealth({ connectionId: id }), fallbackConnections: id => { const policy = connections.get(id)?.fallbackPolicy; return policy?.mode === 'auto_before_start' ? policy.connectionIds : []; } });
+  const runtime = createRuntimeDriver({ getConversationDirectory:deps.getConversationDirectory, markdownContext:deps.markdownContext, getCodexBrowserMode: deps.getCodexBrowserMode, findEgoBrowser: () => locate('ego-browser'), getCodexApprovalMode: deps.getCodexApprovalMode, getAgentApprovalMode: deps.getAgentApprovalMode, getConnection: id => connections.get(id), commandInvocation, modelConfigDirectory, spawnProcess: deps.spawnProcess, onReplyPreview:deps.onReplyPreview, onModelFallback:deps.onModelFallback, initialRuns: deps.initialRuns, initialNoteThreads:deps.initialNoteThreads, saveNoteThreads:deps.saveNoteThreads, initialBlockedProjectIds:deps.initialBlockedProjectIds, saveRuns: deps.saveRuns, onPersistenceError: deps.onPersistenceError, systemSdk: deps.systemSdk, beforeStart: (id, handoff) => checkHealth({connectionId:id}, handoff), fallbackConnections: id => { const policy = connections.get(id)?.fallbackPolicy; return policy?.mode === 'auto_before_start' ? policy.connectionIds : []; } });
   const probes = new Map(), activeProbes = new Map();
   async function configuredBinary(input) {
     // Reject misplaced terminal paths before filesystem/project operations or any process launch.
@@ -514,7 +514,7 @@ export function createBridgeService(deps = {}) {
     } catch { throw new Error('无法读取 DSH 的 SDK 模型配置，请检查 CLI 版本与 sdk profile。'); }
   }
   const healthChecks = new Map();
-  async function checkHealth({ connectionId }) {
+  async function checkHealth({ connectionId }, handoff) {
     if (healthChecks.has(connectionId)) return healthChecks.get(connectionId);
     const checking = (async () => {
       const connection = connections.get(connectionId);
@@ -530,7 +530,8 @@ export function createBridgeService(deps = {}) {
         phase = 'protocol';
         if (!supportsDispatch(connection)) throw new Error('该工具的执行协议尚未接入');
         if (connection.tool === 'workbuddy') await inspectWorkBuddy(connection);
-        else client = await initializeRuntime(connection, { commandInvocation, modelConfigDirectory, spawnProcess: deps.spawnProcess });
+        else client = await initializeRuntime(connection, { commandInvocation, modelConfigDirectory, spawnProcess: deps.spawnProcess,
+          ...handoff?.handlers });
         check('protocol', 'passed', 'Agent 已响应连接检查');
         if (connection.tool === 'codex' || connection.tool === 'claude') {
           phase = 'login';
@@ -547,6 +548,9 @@ export function createBridgeService(deps = {}) {
             check('login', 'unknown', '账户状态暂未查明；由源 Agent 在实际执行时验证');
           }
         } else check('login', 'unknown', '该工具未提供单独的登录检查');
+        // Only the admission that performed this exact check can take the
+        // live transport. Other callers share just the serializable report.
+        if(client&&connections.get(connectionId)===connection&&handoff?.take(connection,client))client=undefined;
       } catch (error) {
         issue = error?.code === 'NODE_REQUIRED'
           ? { ...classifyIncident(error, 'installation'), title: '找不到 Node.js', message: error.message }
@@ -599,7 +603,7 @@ export function createBridgeService(deps = {}) {
   }
   return {
     runtime,
-    health: checkHealth,
+    health: input=>checkHealth(input),
     policy: setPolicy,
     listConnections() { return { connections: [...connections.values()].map(c => ({ connectionId: c.connectionId, tool: c.tool, projectPath: c.projectPath, provider: c.provider, model: c.model, displayName: c.displayName, agentId: c.agentId, health: c.health, capabilities: { dispatch: supportsDispatch(c) }, fallbackPolicy: c.fallbackPolicy || defaultFallbackPolicy() })) }; },
     /** Trusted native cache maintenance. Only already-erased, unreferenced IDs are supplied. */

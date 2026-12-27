@@ -3,11 +3,17 @@ import { isDeepStrictEqual } from 'node:util';
 import {workspaceGuides} from './chat-channels.mjs';
 
 const policies = { codex: 'read-only-isolated', claude: 'sdk-tools-disabled', dsh: 'isolated-no-tool-plugins' };
+const nativeChat = tool => ['antigravity','hermes','workbuddy'].includes(tool);
+export function supportsUserRelay(row) {
+  if (!row) return false;
+  if (row.tool==='workbuddy') return !!row.binary && row.protocol==='workbuddy-stream';
+  return Object.hasOwn(policies,row.tool) || nativeChat(row.tool);
+}
 function selectConnection(profiles,connections,agentId,relay) {
   const profile = agentId === undefined ? profiles?.[0]
     : profiles?.find(entry => (entry.agentId || entry.tool) === agentId);
   return profile?.connectionId && connections.find(row=>row.connectionId===profile.connectionId && row.tool===profile.tool &&
-    (Object.hasOwn(policies,row.tool) || relay && row.tool==='antigravity'));
+    (relay ? supportsUserRelay(row) : Object.hasOwn(policies,row.tool)));
 }
 export function configuredAnalysisConnection(profiles,connections,agentId) {
   return selectConnection(profiles,connections,agentId,false);
@@ -26,7 +32,7 @@ export function isAnalysisReceipt(receipt, request, contextPolicy = 'new-isolate
   return receipt?.requestId===request.requestId && receipt.projectId===request.projectId && receipt.connectionId===request.connectionId &&
     receipt.tool===request.tool && typeof receipt.sourceSessionId==='string' && !!receipt.sourceSessionId.trim() &&
     receipt.contextPolicy===contextPolicy && (Object.hasOwn(policies,request.tool) ||
-      request.agentRelay===true && request.tool==='antigravity' && ['new-agent-session','resumed-agent-session'].includes(contextPolicy)) &&
+      request.agentRelay===true && nativeChat(request.tool) && (request.tool==='antigravity'||selection||request.kind==='project-chat') && ['new-agent-session','resumed-agent-session'].includes(contextPolicy)) &&
     receipt.toolPolicy===expectedPolicy;
 }
 

@@ -6,7 +6,7 @@ import { createBrotliDecompress, createGunzip, createInflate } from 'node:zlib';
 import { BlockList, isIP } from 'node:net';
 import { formatWorkspaceEvidence, storedMethodBoards } from './workspace-evidence.mjs';
 import limits from './question-limits.json' with { type:'json' };
-import { questionRequest, questionAnswer, isQuestionRequestId } from './assistant-protocol.mjs';
+import { questionRequest, questionAnswer, isQuestionRequestId, supportsUserRelay } from './assistant-protocol.mjs';
 
 const privateV4 = new BlockList();
 for (const [network, bits] of [
@@ -503,7 +503,7 @@ export async function relayNoteQuestion(input, { projectId, connection, findConn
   const requested = editable && input.agentConnectionId ? input.agentConnectionId : authorId || input.agentConnectionId;
   if (requested && connection?.connectionId !== requested) connection = findConnection?.(requested);
   if (!connection || (requested && connection.connectionId !== requested) || !(['codex', 'claude', 'dsh'].includes(connection.tool) ||
-      agentRelay && selectionOnly && connection.tool==='antigravity')) {
+      agentRelay && selectionOnly && supportsUserRelay(connection))) {
     throw Error(authorId && requested===authorId ? '原回答的 Agent 已断开，请恢复连接，或从原文重新提问。' : '请先在设置中连接 Agent');
   }
   if (input.surrounding !== undefined && (!input.surrounding ||

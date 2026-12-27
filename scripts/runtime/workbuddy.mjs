@@ -167,9 +167,12 @@ export function createWorkBuddyRuntime(connection, { spawnProcess = spawn, onNot
       })]);
     } finally { clearTimeout(force); clearTimeout(deadline); }
   }
-  function start(params) {
-    if (active || !sessionId || params.threadId !== sessionId) throw new Error('WorkBuddy 会话忙或已变更');
-    const content = inputBlocks(params.input), turnId = randomUUID();
+  // A new stream-json process can read its own configuration while the user
+  // types. Do not write a frame, accept a turn or start the admission clock
+  // until the user actually sends this message.
+  function launch() {
+    const turnId = randomUUID();
+    let content,admissionTimer;
     const invocation = workBuddyInvocation(connection, [
       '--print', '--verbose', '--output-format', 'stream-json', '--input-format', 'stream-json', '--replay-user-messages', '--include-partial-messages',
       '--permission-mode', probe ? 'default' : nativeCliPermissionMode(approvalMode), resume ? '--resume' : '--session-id', sessionId,
@@ -195,7 +198,7 @@ export function createWorkBuddyRuntime(connection, { spawnProcess = spawn, onNot
       if (!accepted) rejectReceipt(failure);
       child.kill();
     };
-    const admissionTimer = setTimeout(() => abort(new Error('WorkBuddy 未返回消息受理回执，请核对源会话')), 45000);
+    receipt.catch(()=>{});
     const tools = new Map();
     const startedTool = (id, name) => {
       if (!id || !name || tools.has(id)) return;
@@ -215,6 +218,7 @@ export function createWorkBuddyRuntime(connection, { spawnProcess = spawn, onNot
       }
       // Stdio control packets need not carry session_id. They belong to this
       // process and are only actionable after it acknowledged the actual input.
+      if (!content) return;
       if (accepted && event.type === 'control_request' && typeof event.request_id === 'string') {
         const req = event.request || {}, id = event.request_id;
         if (turn.requests.has(id)) return;
@@ -312,8 +316,20 @@ export function createWorkBuddyRuntime(connection, { spawnProcess = spawn, onNot
       notify('item/completed', { item: { type: 'agentMessage', id: terminal.id, text: terminal.text } });
       notify('turn/completed', { turn: { id: turnId, status: 'completed' } });
     });
-    child.stdin.write(JSON.stringify({ type: 'user', uuid: turnId, session_id: sessionId, parent_tool_use_id: null, message: { role: 'user', content } }) + '\n');
-    return receipt;
+    turn.send = blocks => {
+      turn.send=undefined;
+      if(failure||turn.stopping||child.stdin.destroyed)throw failure || new Error('WorkBuddy 连接已关闭，未发送消息。');
+      content=blocks;
+      admissionTimer=setTimeout(() => abort(new Error('WorkBuddy 未返回消息受理回执，请核对源会话')),45000);
+      child.stdin.write(JSON.stringify({ type:'user',uuid:turnId,session_id:sessionId,parent_tool_use_id:null,message:{role:'user',content} })+'\n');
+      return receipt;
+    };
+    return turn;
+  }
+  function start(params) {
+    if (!sessionId || params.threadId!==sessionId || active && !active.send) throw new Error('WorkBuddy 会话忙或已变更');
+    const blocks=inputBlocks(params.input);
+    return (active || launch()).send(blocks);
   }
   const respond = (id, result) => {
     const req = active?.requests.get(id);
@@ -326,12 +342,17 @@ export function createWorkBuddyRuntime(connection, { spawnProcess = spawn, onNot
     active.requests.delete(id);
   };
   return {
+    get inputPrepared(){return !!active?.send&&!active.stopping},
+    prepareInput(){
+      if(!closed&&!active&&!resume&&sessionId&&!probe)launch();
+    },
     reply:respond,
     reject(id) { if (active?.requests.has(id)) respond(id, {decision:'decline'}); },
     protocol: 'workbuddy-stream', canLoadSession: true, get closed() { return closed; },
     async call(method, params = {}) {
       if (closed) throw new Error('WorkBuddy 连接已关闭');
       if (method === 'thread/start' || method === 'thread/resume') {
+        if(active)throw Error('WorkBuddy 正在使用当前会话。');
         resume = method === 'thread/resume';
         sessionId = resume ? params.threadId : randomUUID();
         return { thread: { id: sessionId } }; // The CLI must echo this ID to acknowledge the first prompt.

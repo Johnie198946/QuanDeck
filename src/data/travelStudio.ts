@@ -69,7 +69,9 @@ interface StudioAnswers {
   answerIssue?:string;
 }
 export interface StudioProgress extends StudioAnswers {
-  source?:'accepted'|'responding'|'restoring'|'reconnecting'|'retrying'|'https'|'output';
+  source?:'connecting'|'opening'|'opened'|'dispatching'|'accepted'|'responding'|'restoring'|'reconnecting'|'retrying'|'https'|'output';
+  sourceSetup?:'opened'|'prepared'|'reused';
+  proxyHint?:boolean;
   excerpt?:{kind:'draft'|'change';text:string};
   update?:string;
   sent?:{id:string;text:string;images:number};

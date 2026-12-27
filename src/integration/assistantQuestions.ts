@@ -62,7 +62,7 @@ export type WorkspaceRequest={
   notes:{id:string;revision:number;updatedAt:string}[]; projects:{id:string;version:number}[]; allowLookup:boolean; recheckSources?:boolean;
 };
 
-type Preparation='studio'|'project'|'selection'|'intent';
+type Preparation='studio'|'project'|'selection'|'intent'|'dialogue';
 export interface AssistantQuestionBridge {
   readWorkspaceFile?(input:{noteId?:string;projectId?:string;fileId:string;term:string;matchOnly?:boolean}):Promise<{status:string;method?:string;text:string;partial:boolean}>;
   askWorkspaceChat?(input:WorkspaceRequest):Promise<{requestId:string;provider:string;answer:string;recheck?:WorkspaceRequest['projects']}|undefined>;

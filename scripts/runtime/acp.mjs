@@ -38,6 +38,12 @@ export async function openAcpSession(rpc, connection, sessionId) {
     const model = result?.models?.currentModelId;
     return {id, ...(typeof model === 'string' && model.trim() && model.length <= 200 && {model})};
   } catch (error) {
+    if (connection.tool==='hermes' && (error?.rpcCode===-32603 || /连接准备超时|control_timeout|gateway.*(?:inaccessible|unavailable|timed? out|not ready)/i.test(error?.message))) {
+      const slow=/超时|timeout|timed? out/i.test(error.message);
+      const message=slow?'Hermes 创建会话超时。':'Hermes 未能打开会话。';
+      throw Object.assign(new Error(message+'消息尚未发送，请检查 Hermes 的网关状态后重试。'),
+        {code:'HERMES_SESSION_UNAVAILABLE',incident:slow?'connection_timeout':'protocol',notSent:true});
+    }
     if (connection.tool === 'antigravity' && (error?.rpcCode === -32000 || /authenticat|unauthorized|sign[ -]?in|log[ -]?in|credentials|登录/i.test(error?.message)))
       throw new Error('请先在终端运行 agy login 完成登录，再测试连接。');
     throw error;

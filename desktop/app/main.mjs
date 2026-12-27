@@ -1656,24 +1656,26 @@ if (ownsInstance) app.whenReady().then(async () => {
   });
   function studioConnection(reusableAgentProfiles){
     const configured=store.read('quandeck.configured-agents.v1',[]);
-    return configuredAnalysisConnection(reusableAgentProfiles(configured).profiles,
+    return configuredRelayConnection(reusableAgentProfiles(configured).profiles,
       service.exportConnections(),store.defaultAgentId()||undefined);
   }
   ipcMain.handle('assistant-prepare',async (event,id='personal-knowledge',kind='studio',connectionId)=>{
     requireTrusted(event);
     if(maintenanceActive||typeof id!=='string'||!id||id.length>200||deletingProjects.has(id)||
-      !['studio','project','selection','intent'].includes(kind))return;
+      !['studio','project','selection','intent','dialogue'].includes(kind))return;
     let connection;
     if(kind==='project'||kind==='selection'){
       const configured=store.read('quandeck.configured-agents.v1',[]);
       const profiles=kind==='selection'&&connectionId!==undefined?configured.filter(p=>p.connectionId===connectionId):configured;
       connection=configuredRelayConnection(profiles,service.exportConnections());
     }else connection=studioConnection((await import('./workdeck-core.mjs')).reusableAgentProfiles);
-    if(connection?.tool!=='codex')return;
-    if(kind==='intent'){
-      if(!maintenanceActive&&!event.sender.isDestroyed())await service.runtime.prepareTravelIdeas(connection.connectionId,'intent');
+    if(!connection)return;
+    if(kind==='intent'||kind==='dialogue'){
+      if(id==='personal-knowledge'&&!maintenanceActive&&!event.sender.isDestroyed())
+        await service.runtime.prepareTravelIdeas(connection.connectionId,kind);
       return;
     }
+    if(connection.tool!=='codex')return;
     const cwd=await projectFolders.existing(id);
     if(!cwd||maintenanceActive||deletingProjects.has(id)||event.sender.isDestroyed())return;
     await service.runtime.prepareConversation(connection.connectionId,id,cwd,kind==='project');

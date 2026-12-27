@@ -115,11 +115,12 @@ test('agy uses the owned output directory, exact public deltas, usage and the sa
 });
 
 test('agy forwards only offered approval IDs, rejects stale decisions and cancels with stop proof',async t=>{
-  const {connect,service,bus}=await fixture(t);
+  const {connect,service,bus,calls}=await fixture(t);
   const {connectionId}=await connect();
   const wait=once(bus,'request');
   const run=await service.runtime.run({connectionId,dispatchId:'agy-choice',prompt:'permission'});
   const [request]=await wait;
+  assert.equal(calls.length,2,'one settings test and one checked task process, with live approval callbacks');
   assert.deepEqual(request.permissionOptions.map(o=>o.scope),['once','rule','deny','cancel']);
   const response={requestId:request.id,requestToken:request.token,approvalOptionId:request.permissionOptions[0].id};
   const reply=value=>service.runtime.control(run.runId,'reply',value);

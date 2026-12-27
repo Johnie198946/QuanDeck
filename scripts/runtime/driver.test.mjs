@@ -15,6 +15,19 @@ const scenarioSpawn=(scenario,trace)=>(cmd,args,options)=>spawn(cmd,args,{...opt
 }});
 const make=(options={})=>createRuntimeDriver({getConnection:()=>({...connection,...options.connection}),commandInvocation,...options});
 const input={dispatchId:'dispatch1',connectionId:'test',projectId:'p1',taskId:'t1',agentId:'dsh',prompt:'hello'};
+test('a checked task process is released if the registered provider changes before dispatch',async()=>{
+  let registered=connection,closed=0;
+  const driver=make({getConnection:()=>registered,beforeStart:async(id,handoff)=>{
+    assert.equal(id,connection.connectionId);
+    assert.equal(handoff.take(registered,{close:async()=>{closed++}}),true);
+    registered={...connection};
+    return {canStart:true};
+  },spawnProcess(){assert.fail('must not reopen a replaced connection')}});
+  try {
+    await assert.rejects(driver.run(input),/连接已变化/);
+    assert.equal(closed,1);
+  } finally {await driver.close()}
+});
 test('Codex previews only stream public execution deltas for the current thread and turn',async()=>{
   for(const purpose of ['execution','discussion']) {
     const previews=[];

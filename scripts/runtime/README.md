@@ -41,6 +41,10 @@ An explicit desktop Codex approval choice applies on both thread start and resum
 
 A small pool can hold three idle, completed Codex conversations for 90 seconds each. A live client is reused only for the same binding, connection, account digest, program and configuration state, approval mode and file/tool scope. No running turn or pending approval may enter the pool. Cancellation, deletion and shutdown release owned resources.
 
+User-directed notes can use Hermes and Antigravity ACP, the WorkBuddy streaming CLI, or the DSH SDK. The desktop checks the configured connection explicitly. This does not grant a new provider access to autonomous system analysis. A personal travel or intent hint carries no draft. It can start a single disposable connection for up to 45 seconds. Only a submitted request can claim it and send a turn. A failed initialization joined by a request is surfaced once without resending.
+
+`native-conversations.mjs` keeps at most two completed, idle ACP conversations for 90 seconds. It checks the exact binding, source session, registered connection, working directory and program/configuration metadata. Temporary credentials are never read. A Hermes credential-pool timestamp change alone does not indicate a different account. Cancellation, removal, or shutdown closes the owned clients. Only current public text is previewed. Source approvals and final receipts remain authoritative. Task startup can claim the process from its own ACP or DSH check if the working directory is unchanged. Concurrent and manual checks only share the report.
+
 ## Driver
 
 `createRuntimeDriver({getConnection,commandInvocation,initialRuns,saveRuns,onPersistenceError})` exposes:
