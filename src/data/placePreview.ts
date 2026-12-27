@@ -15,6 +15,37 @@ export function publicCover(photo:TravelPhotoRef){
   return url&&page&&url!==page&&!/(?:^|\.)googleusercontent\.com$/.test(new URL(url).hostname)?url:undefined;
 }
 
+// Only immutable public Atlas thumbnails may cross travel views in memory.
+// Full-size photos, third-party links and private material never use this store.
+export function atlasCover(url:string){
+  return /^https:\/\/www\.t-react\.com\/quandeck\/v1\/travel\/media\/[a-f0-9]{64}\.(?:jpg|png|webp)$/.test(url);
+}
+
+export function createAtlasPreviews(budget=4*1024*1024,now=Date.now){
+  const previews=new Map<string,{data:string;expires:number}>();
+  let size=0;
+  function remove(url:string){
+    const entry=previews.get(url);
+    if(entry){size-=entry.data.length;previews.delete(url)}
+  }
+  function get(url:string){
+    const entry=previews.get(url);
+    if(entry&&entry.expires>now())return entry.data;
+    remove(url);
+  }
+  function put(url:string,data:string){
+    if(!atlasCover(url)||data.length>budget||!/^data:image\/(?:jpeg|webp|png);base64,[a-zA-Z0-9+/]+=*$/.test(data))return;
+    remove(url);
+    previews.set(url,{data,expires:now()+10*60_000});
+    size+=data.length;
+    for(const key of previews.keys()){
+      if(size<=budget&&previews.size<=64)break;
+      remove(key);
+    }
+  }
+  return {get,put,remove};
+}
+
 // Preserve the list cover and reject temporary display URLs. A cover and
 // a detail photo may use different thumbnail sizes of the same file.
 export function appendIdeaPhotos(result:StudioResult,id:string,photos:TravelPhotoRef[],cover=false){

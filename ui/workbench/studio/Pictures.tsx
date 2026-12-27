@@ -1,5 +1,5 @@
 import {rememberDialogueCover} from '../../../src/data/studioStore';
-import {canFindCover,publicCover} from '../../../src/data/placePreview';
+import {atlasCover,canFindCover,createAtlasPreviews,publicCover} from '../../../src/data/placePreview';
 import {LoadingState} from '../../../src/components/ui/LoadingState';
 import {PlaceIllustration} from './PlaceIllustration';
 import {guidePhotos,usePlaceCover,type ViewPhoto} from './placeCovers';
@@ -108,6 +108,7 @@ export function PlaceCover({place,children,count,compact}:{place:StudioPlace;chi
 
 // The same verified cover can appear in chat and in the grid. Share the
 // native thumbnail read and only use the remote URL if that read fails.
+const previews=createAtlasPreviews();
 const thumbnails=new Map<string,Promise<string>>();
 function thumbnail(url:string){
   const prior=thumbnails.get(url);
@@ -122,28 +123,34 @@ function thumbnail(url:string){
 function SourceImage({photo,alt,full,fail,cover,onReady,dialogue,shared}:{dialogue?:boolean;shared?:boolean;photo:ViewPhoto;alt:string;full?:boolean;fail:()=>void;cover?:boolean;onReady?:()=>void}){
   const failure=useRef(fail);
   failure.current=fail;
-  const [rescue,load]=useState<string|undefined>(()=>photo.cached&&!full?undefined:'');
-  const [ready,show]=useState(false);
   const url=publicImageLink(photo.url);
+  const atlas=!!(shared&&!full&&!photo.cached&&!photo.google&&url&&url===photo.url&&atlasCover(url)&&desktopHost()?.travelPicture);
+  const [rescue,load]=useState<string|undefined>(()=>(photo.cached&&!full||atlas)?undefined:'');
+  const [ready,show]=useState(false);
   useEffect(()=>{
     if(!url){fail();return}
-    if(rescue!==undefined)return;
+    if(rescue!==undefined||atlas&&!cover)return;
+    // The desktop catalogue connection is already warm. Wait for visible
+    // covers only, and fall back to HTTPS if the native read stalls.
+    const cached=atlas&&previews.get(url);
+    if(cached){load(cached);return}
     let live=true;
+    const timer=atlas?setTimeout(()=>{live=false;load('')},450):undefined;
     const task=thumbnail(url);
-    if(task)void task.then(data=>{if(live)load(data)});
-    else load('');
-    return ()=>{live=false};
-  },[url,rescue]);
+    if(task)void task.then(data=>{if(live){clearTimeout(timer);load(data||'')}});
+    else {clearTimeout(timer);load('')}
+    return ()=>{live=false;clearTimeout(timer)};
+  },[url,rescue,atlas,cover]);
   // Keep fast originals. If the publisher stalls, Chat and Ideas share
   // one native thumbnail request. Never replace a photo already displayed.
   useEffect(()=>{
-    if(!url||!cover||!shared||full||ready||rescue!=='')return;
+    if(!url||!cover||!shared||atlas||full||ready||rescue!=='')return;
     let live=true;
     const timer=setTimeout(()=>{
       void thumbnail(url)?.then(data=>{if(live&&data)load(data)});
     },1200);
     return ()=>{live=false;clearTimeout(timer)};
-  },[url,cover,shared,full,ready,rescue]);
+  },[url,cover,shared,atlas,full,ready,rescue]);
   useEffect(()=>{
     if(!cover||ready)return;
     const timer=setTimeout(()=>failure.current(),dialogue?45000:6000);
@@ -153,8 +160,17 @@ function SourceImage({photo,alt,full,fail,cover,onReady,dialogue,shared}:{dialog
   return <img loading={full||cover?'eager':'lazy'} decoding="async" referrerPolicy="no-referrer" alt={alt}
     src={rescue||url} data-ready={ready||undefined} onLoad={e=>{
       const {naturalWidth:w,naturalHeight:h}=e.currentTarget;
-      if(dialogue?w<200||h<120||w*h>48000000:w<150||h<96)fail();else {show(true);onReady?.()}
+      if(dialogue?w<200||h<120||w*h>48000000:w<150||h<96){
+        if(atlas&&rescue){previews.remove(url);load('')}else fail();
+        return;
+      }
+      if(atlas&&rescue&&!previews.get(url))previews.put(url,rescue);
+      show(true);onReady?.();
     }} onError={()=>{
+      if(atlas){
+        if(rescue){previews.remove(url);load('')}else fail();
+        return;
+      }
       const host=desktopHost();
       if(rescue||photo.google||photo.cached&&!full||!host?.travelPicture){fail();return}
       const retry=full?host.travelPicture(url,true):thumbnail(url);
