@@ -5,9 +5,10 @@ import {chosen,controls,goal,materialsLibrary,project} from './project-task-mate
 
 import {withIsolatedPage} from './fixtures/isolated-chromium.mjs';
 const origin=process.env.QUANDECK_UI_URL||'http://127.0.0.1:4173';
-const out=process.env.QUANDECK_UI_OUTPUT||'output/project-agenda-status';
-await mkdir(out,{recursive:true});
-await withIsolatedPage({viewport:{width:1512,height:875},locale:'zh-CN',timezoneId:'Asia/Shanghai',reducedMotion:'reduce'},async page=>{
+const root=process.env.QUANDECK_UI_OUTPUT||'output/project-agenda-status';
+for(const formal of [false,true])await withIsolatedPage({viewport:{width:1512,height:875},locale:'zh-CN',timezoneId:'Asia/Shanghai',reducedMotion:'reduce'},async page=>{
+  const out=root+(formal?'/delivery':'/reply');
+  await mkdir(out,{recursive:true});
   const errors=[];
   page.on('pageerror',error=>errors.push(error.message));
   page.setDefaultTimeout(12000);
@@ -79,6 +80,10 @@ await withIsolatedPage({viewport:{width:1512,height:875},locale:'zh-CN',timezone
     await hit('打开项目：'+project,page.locator('main.qdesk:visible'));
     await hit('添加第一项任务',summary);
     await create.getByLabel('任务名称').fill(goal);
+    if(formal){
+      await hit('补充要求',create);
+      await create.getByLabel('交付标准',{exact:true}).fill('正式提交逐场座位核对表供验收。');
+    }
     await hit('选择笔记',create);
     await chapter();
     await hit('确认素材',picker);
@@ -105,21 +110,31 @@ await withIsolatedPage({viewport:{width:1512,height:875},locale:'zh-CN',timezone
     await page.evaluate(()=>window.completePart(0,'首场开放座位八十个。'));
     await status('回复待确认','reply');
     await card.click();
-    await hit('确认回复',drawer);
+    await hit(formal?'确认回复':'确认并完成',drawer);
     await button('已确认',drawer).waitFor();
     await hit('关闭任务面板',drawer);
-    await status('已确认回复 · 待交付','confirmed');
-    await widths('已确认回复 · 待交付','confirmed');
+    const expected=formal?'已确认回复 · 待交付':'已完成';
+    const showCompleted=async()=>{
+      if(formal)return;
+      await board.getByRole('button',{name:/^待处理/}).click();
+      assert.equal(await card.count(),0);
+      await board.getByRole('button',{name:/^已完成/}).click();
+    };
+    await showCompleted();
+    await status(expected,'confirmed');
+    await widths(expected,'confirmed');
     assert.equal(await page.evaluate(()=>window.noteDispatchCalls.length),1);
     await page.reload({timeout:60000});
     await calendarRow.waitFor({timeout:45000});
-    await status('已确认回复 · 待交付','reopened');
+    await showCompleted();
+    await status(expected,'reopened');
     assert.deepEqual(await page.evaluate(async()=>{
       const snap=await window.noteDispatchStore.load();
       const tasks=Object.values(snap.tasks);
-      return [tasks.length,tasks[0].owner,tasks[0].sessionIds.length,snap.plans.length,snap.collaboration.reviews.length,window.noteDispatchCalls.length];
-    }),[1,'me',1,1,0,0]);
+      return [tasks.length,tasks[0].owner,tasks[0].sessionIds.length,snap.plans.length,snap.collaboration.reviews.length,window.noteDispatchCalls.length,
+        tasks[0].personalRecords?.filter(r=>r.progressOrigin?.kind==='reply').length??0];
+    }),[1,'me',1,1,0,0,formal?0:1]);
     assert.deepEqual(errors,[]);
-    console.log('Project dispatch, live agenda, card, details, reply, confirmation and reload passed');
+    console.log('Project dispatch, live agenda, card, details, reply, confirmation and reload passed',expected);
   }catch(error){await shot('failure').catch(()=>{});throw error;}
 });

@@ -29,7 +29,7 @@ import { currentRuntimeIncidents } from '../src/data/runtimePresentation';
 import { completedResults } from '../src/data/results';
 import { visibleIntervals } from '../src/data/timeline';
 import { deriveProjectActivity } from '../src/data/projectActivity';
-import { estimateTokens, hashText, projectCommittedTokens, projectActiveCalls } from '../src/data/collaboration';
+import { confirmRelayReplyCommand, estimateTokens, hashText, projectCommittedTokens, projectActiveCalls } from '../src/data/collaboration';
 import { RUNTIME_SUBMISSION_VERSION } from '../src/data/runtimeSubmission';
 import { ensureIntegration, inspectIntegration } from '../src/data/resultIntegration';
 
@@ -80,7 +80,7 @@ class Driver implements RuntimeDriver {
     if (this.controlError) throw new Error('request was not accepted');
     if (action === 'stop') {
       this.emit(runId, { status: 'paused', stoppedConfirmed: this.stopConfirmed,
-        ...(this.stopConfirmed && payload?.discardReplyId && {reviewWaitInterrupted:true}) });
+        ...(this.stopConfirmed && (payload?.discardReplyId || payload?.confirmReplyId) && {reviewWaitInterrupted:true}) });
       await this.onStop?.();
     }
     if (action === 'resume') this.emit(runId, { status: 'running', stoppedConfirmed: false });
@@ -1214,6 +1214,95 @@ async function testDiscardFailedRelay() {
   } finally {source.dispose();}
 }
 
+async function testCompleteReply() {
+  memory.clear();
+  const base=new LocalWorkdeckDataSource();
+  const driver=Object.assign(new Driver(),{relayTasks:true});
+  const source=createRuntimeDataSource(base,driver);
+  try {
+    const projectId=(await source.createProject({name:'确认进展'})).projectId!;
+    await source.registerAgent({id:'codex',name:'Codex',short:'Codex',color:'#123456'});
+    await source.bindRuntimeConnection('codex',{tool:'codex',connectionId:'relay',projectPath:'/project'});
+    const read=async()=> (await base.getProjectSnapshot(projectId))!;
+    const text='已整理好首场放映总结。\n\n[打开完整报告](<reports/show.html>)';
+    async function start(name:string) {
+      const taskId=(await source.createTaskWithAttachments(name,[],projectId)).taskId!;
+      await source.addTaskInput(projectId,taskId,'汇总现场笔记',name);
+      const {sessionId}=await source.dispatchProjectTask(projectId,taskId,'codex');
+      const {runId,sessionId:sourceSessionId}=driver.records.at(-1)!;
+      const answer=async(id:string)=>{
+        driver.emit(runId,{reply:{id,text},status:'waiting_reply',turnCompleted:true});
+        await source.flushRuntime();
+        const snapshot=await read();
+        return confirmRelayReplyCommand(snapshot,taskId,undefined,currentRelayReply(snapshot,taskId)!,true);
+      };
+      const command=await answer('first');
+      assert.equal(command.payload?.complete,true,name);
+      return {taskId,sessionId:sessionId!,sourceSessionId,runId,answer,command};
+    }
+    const {taskId,sessionId,sourceSessionId,runId,answer,command}=await start('整理现场总结');
+    const latest=await answer('final');
+    const ref={sessionId,runId,roundId:'final'};
+    const save=()=>source.collaborate(latest);
+    assert.equal((await source.collaborate(command)).ok,false,'new reply supersedes the first one');
+    assert.equal((await source.collaborate({...latest,expectedVersion:latest.expectedVersion!+1})).ok,false);
+    assert.equal((await source.collaborate({...latest,payload:{...latest.payload,replyHash:'stale'}})).ok,false);
+    assert.equal((await base.collaborate(latest)).code,'REPLY_STOP_REQUIRED');
+    assert.equal(driver.controls.length,0,'validate the exact result before stopping a live conversation');
+    driver.controlError=true;
+    assert.equal((await save()).ok,false);
+    const failed=await read();
+    assert.equal(failed.tasks[taskId].completion,null);
+    assert.equal(failed.sessions[sessionId].runtime?.confirmedReplyId,undefined);
+    assert.equal(failed.tasks[taskId].personalRecords?.length??0,0);
+    driver.controlError=false;
+    const [result,concurrent]=await Promise.all([save(),save()]);
+    assert(result.ok,result.message);
+    assert.equal(concurrent.ok,false);
+    assert.equal((await save()).replayed,true);
+    assert.deepEqual(driver.controls.at(-1),{runId,action:'stop',payload:{sourceSessionId,confirmReplyId:'final',projectId,taskId}});
+    assert.equal(driver.controls.length,2);
+    const snapshot=await read(),ledger=snapshot.collaboration!,task=snapshot.tasks[taskId];
+    assert.equal(task.personalRecords?.length,1);
+    const record=task.personalRecords![0];
+    assert.deepEqual(record.progressOrigin,{kind:'reply',...ref});
+    assert.equal(record.text,'已整理好首场放映总结。');
+    assert.deepEqual(task.completion,{reason:'reply',at:record.at,progressId:record.id});
+    assert.equal(task.manualClosure,undefined);
+    assert.equal(ledger.tasks[taskId].status,'done');
+    assert.equal(ledger.tasks[taskId].version,latest.expectedVersion!+1);
+    assert.equal(ledger.tasks[taskId].acceptedArtifactId,undefined);
+    assert.equal(ledger.reviews.length+ledger.submissions.length,0);
+    for(const type of ['relay_reply_confirmed','task_progress_recorded','task_completed_by_reply']){
+      assert.deepEqual(ledger.events.filter(e=>e.taskKey===taskId && e.type===type).map(e=>e.at),[record.at]);
+    }
+    assert.equal(snapshot.sessions[sessionId].runtime?.stoppedConfirmed,true);
+    assert.equal(currentRelayReply(snapshot,taskId)?.round.reply,text,'keep the original document link readable');
+    assert.equal(taskCloseouts(snapshot).get(taskId)?.done,true);
+    assert.equal(buildProjectBranches(snapshot).find(row=>row.taskId===taskId)?.status,'已完成');
+    await settleTask(source,snapshot,taskId,'reopen');
+    const reopened=await read();
+    assert.equal(taskCloseouts(reopened).get(taskId)?.done,false);
+    assert.equal(currentRelayReply(reopened,taskId),undefined,'cannot consume an earlier result twice');
+    assert.equal(reopened.tasks[taskId].personalRecords?.length,1);
+    assert.equal((await save()).replayed,true);
+    assert.equal((await read()).tasks[taskId].completion,null);
+    for(const scenario of ['new-reply','permission','no-receipt']){
+      const other=await start(scenario);
+      driver.stopConfirmed=scenario!=='no-receipt';
+      driver.onStop=async()=>{
+        if(scenario==='new-reply')driver.emit(other.runId,{reply:{id:'second',text:'更新'},status:'waiting_reply',turnCompleted:true});
+        if(scenario==='permission')driver.emit(other.runId,{status:'waiting_permission',request:{id:'pending',kind:'permission',prompt:'是否继续？'}});
+      };
+      assert.equal((await source.collaborate(other.command)).ok,false,scenario);
+      const after=await read();
+      assert.equal(after.sessions[other.sessionId].runtime?.confirmedReplyId,undefined);
+      assert.equal(after.tasks[other.taskId].personalRecords?.length??0,0);
+      assert.equal(after.tasks[other.taskId].completion,null);
+      driver.onStop=undefined;
+    }
+  } finally {source.dispose();}
+}
 async function testDiscardReply() {
   memory.clear();
   const base=new LocalWorkdeckDataSource();
@@ -1669,5 +1758,5 @@ async function testHomeRelayDisposition(){
   }
   console.log('PASS home close/discard of a waiting relay needs a stop receipt; links and evidence survive reload.');
 }
-main().then(testRelayAdmissionTimeout).then(testDiscardFailedRelay).then(testDiscardReply).then(testNoteWorkRelay).then(testTaskRelay)
+main().then(testRelayAdmissionTimeout).then(testDiscardFailedRelay).then(testCompleteReply).then(testDiscardReply).then(testNoteWorkRelay).then(testTaskRelay)
   .then(testTravelRelayReply).then(testHomeRelayDisposition).catch(error => { console.error(error); process.exitCode = 1; });

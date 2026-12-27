@@ -19,7 +19,7 @@ import {Icon} from '../ui/Icon';
 
 const stamp=new Intl.DateTimeFormat('zh-CN',{year:'numeric',month:'short',day:'numeric',hour:'2-digit',minute:'2-digit',hourCycle:'h23'});
 const date=(input?:string)=>input && Number.isFinite(Date.parse(input))?stamp.format(new Date(input)):'';
-const source={home:'首页',project:'项目',note:'笔记',schedule:'日程',todo:'笔记待办',agent:'Agent'};
+const source={home:'首页',project:'项目',note:'笔记',schedule:'日程',todo:'笔记待办',reply:'确认回复',agent:'Agent'};
 type Editor={snapshot:Snapshot;pending:boolean;setPending:(value:boolean)=>void;setEditing:(value:boolean)=>void};
 type Edit={field:'goal'|'note'|'rule';text:string;revision:number;rule?:CollaborationDecision;row?:LedgerRow};
 const formTitles={goal:'项目目标',note:'交接批注',rule:'项目条件'};

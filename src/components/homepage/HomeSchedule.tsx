@@ -14,6 +14,9 @@ import type {OpenCollectionNote} from '../../../ui/workbench/ProjectSpaceCollect
 import {OutlineInbox} from '../projects/OutlineReview';
 import {ProjectDay} from '../../../ui/workbench/ProjectProgress';
 import {agendaEntryResults} from '../../data/agendaEntryResults';
+import {canCompleteReply} from '../../data/taskClosure';
+import {confirmableNoteReply} from '../../data/noteReceipts';
+import {receiptNarrative} from '../../data/receiptNarrative';
 import {AgendaQuote, AgendaReplies} from './AgendaReading';
 import {AgendaAnswerPreview} from './AgendaResultPreview';
 import {TaskCardConfirmation} from '../ui/TaskCardConfirmation';
@@ -293,6 +296,12 @@ export function HomeSchedule({ compact,expand,review, showResults, setShowResult
     const owner = item ?? task;
     const picture = project && task && owner && [...owner.attachments??[],...(owner.inputs??[]).flatMap(input=>input.attachments??[])]
       .map(file=>({storage:project.project.id,file,owner:{kind:'task' as const,taskId:task.id,itemId:item?.id}})).find(isBriefImage);
+    const latest=reading?.replies[0];
+    const edit=latest?.note?.receiptEdits?.[latest.receipt.id];
+    const reply=latest && (edit===undefined || edit===receiptNarrative(latest.receipt.text).body)
+      ? confirmableNoteReply(latest.project,latest.receipt) : undefined;
+    const completesTask=reply && latest && latest.project.project.id===projectId && latest.receipt.taskId===taskId &&
+      !latest.receipt.itemId && canCompleteReply(latest.project,latest.receipt.taskId,reply,api.mode==='live');
     const completion = !entry.linkedTask && agenda(entry, true);
     const status = agendaStatus(entry);
     const completionControl = completion && <label className="qh-entry-completion">
@@ -355,7 +364,7 @@ export function HomeSchedule({ compact,expand,review, showResults, setShowResult
               <Icon name="check-square" size={13}/>去验收</button>}
           {!entry.cancelled && <ScheduleProgressLog sourceNote={sourceNote} resolveNote={id=>noteIndex.get(id)}
             openNote={(noteId,progressId)=>openSource(()=>onOpenNoteTodo({noteId,progressId},'noteId' in entry&&entry.noteId===noteId?entry.todoId:undefined))} key={entry.key + (entry.done ? ':done' : ':open')} dueAt={entry.at} deadline={entry.end ?? entry.at} done={entry.done}
-            markComplete={entry.linkedTask&&task&&project&&!reviewArtifactId
+            markComplete={entry.linkedTask&&task&&project&&!reviewArtifactId&&!completesTask
               ? <TaskDispositionButton key={task.id} snapshot={project} taskId={task.id} action={entry.done?'reopen':'complete'}/>
               : undefined}
             completedAction={!(reading?.replies.length && entry.taskUpdate) && entry.done ? <CompletedScheduleAction entry={entry} todo={todo} plan={plan}
@@ -376,7 +385,7 @@ export function HomeSchedule({ compact,expand,review, showResults, setShowResult
           {entry.splitStatus&&<span className="qh-reading-project">已拆分为多项任务 · {entry.splitStatus}，可在看板逐项处理</span>}
         </div>
         <div className="qh-reading-main qh-reading-content">
-          {reading && <AgendaReplies replies={reading.replies}/>}
+          {reading && <AgendaReplies replies={reading.replies} reply={reply}/>}
           {!reading?.replies.length && entry.taskUpdate?.text && <p className="qh-entry-detail">{entry.taskUpdate.text}</p>}
           {reading?.sources.filter(source=>!entry.sourceNoteId||!noteIndex.has(entry.sourceNoteId)||source.note.id!==sourceNote?.id).map(source => <AgendaQuote key={source.key} title={source.note.title} quote={source.quote} selection={source.selection}
             onOpen={() => openSource(() => onOpenNoteTodo(source.note.id,source.todoId,source.lineIndex,source.quote,source.selection))}/>)}

@@ -11,7 +11,7 @@ import {agentScheduleProgress} from '../agentScheduleProgress';
 
 export type ProgressPoint = ScheduleProgress & {
   occurrence?:{at:number;dayEnd?:boolean;title:string;planId?:string;noteId?:string;todoId?:string};
-  origin:TaskProgressOrigin['kind']|'schedule'|'agent'|'todo';
+  origin:TaskProgressOrigin['kind']|'schedule'|'agent'|'todo'|'reply';
   noteId?:string;nextStep?:string;runId?:string;
 };
 export type TaskScope={
@@ -91,8 +91,8 @@ export function taskForTodo(projects:Snapshot[],legacy?:ReadonlyMap<string,{note
 }
 
 export function writtenProgress(task:Task):ProgressPoint[]{
-  // An ordinary private memo is not a progress update. Only explicit entries
-  // written with the progress composer can surface in other views.
+  // Progress comes from a composer or an explicitly confirmed task reply.
+  // Ordinary personal memos stay private.
   return (task.personalRecords??[]).flatMap(record=>record.progressOrigin?[{
     id:'task-progress:'+task.id+':'+record.id, at:record.at, text:record.text,
     origin:record.progressOrigin.kind,noteId:record.progressOrigin.noteId,nextStep:record.nextStep,
@@ -114,6 +114,11 @@ export function replyProgress(snapshot:Snapshot,legacy?:{has:(id:string)=>boolea
     if(task.id.startsWith('planning:') || !task.sessionIds?.length)continue;
     const inputs=task.inputs?.filter(input=>input.noteSource || legacy?.has(input.id));
     if(!inputs?.length)continue;
+    const recorded=new Set((task.personalRecords??[]).flatMap(record=>{
+      const origin=record.progressOrigin,at=Date.parse(record.at);
+      return origin?.kind==='reply' && at>=from && at<until
+        ? [JSON.stringify([origin.sessionId,origin.runId,origin.roundId])] : [];
+    }));
     for(const id of task.sessionIds){
       const session=snapshot.sessions[id];
       if(!session || session.taskId!==task.id || session.linkedAsHistory ||
@@ -121,6 +126,8 @@ export function replyProgress(snapshot:Snapshot,legacy?:{has:(id:string)=>boolea
       for(const input of inputs)for(const reply of sourceReplies(snapshot,session,task.id,input.id,confirmations.get(task.id))){
         const at=Date.parse(reply.at);
         if(seen.has(reply.id) || !(at>=from && at<until))continue;
+        const ref=reply.replyTurn;
+        if(ref && recorded.has(JSON.stringify([ref.sessionId,ref.runId,ref.roundId])))continue;
         seen.add(reply.id);
         points.push({task:task.id,id:reply.id,at:reply.at,text:reply.text,origin:'agent',
           noteId:input.noteSource?.noteId,runId:reply.replyTurn?.runId});

@@ -999,15 +999,16 @@ export function createRuntimeDriver({ getConversationDirectory, markdownContext,
       if(starting){assertProjectOpen(run.input.projectId);assertSourceOwner(run);if(transitions.has(runId))throw Error('该执行仍在处理上一个操作');transitions.add(runId);}
       try {
       if (action === 'stop' || action === 'cancel' || action === 'archive') {
-        const discard = action === 'stop' && payload?.discardReplyId !== undefined;
-        if (discard && (!run.input.relay || run.input.projectId !== payload.projectId || run.input.taskId !== payload.taskId ||
+        const replyId = payload?.confirmReplyId ?? payload?.discardReplyId;
+        const reviewing = action === 'stop' && replyId !== undefined;
+        if (reviewing && (!run.input.relay || run.input.projectId !== payload.projectId || run.input.taskId !== payload.taskId ||
             run.input.workItemId || run.sessionId !== payload.sourceSessionId || run.status !== 'waiting_reply' ||
             !run.turnEnded || run.requests.size || run.stopping || transitions.has(runId) ||
-            run.events.findLast(event => event.reply)?.reply.id !== payload.discardReplyId))
-          throw Error('会话已更新，请查看最新回复后再废止。');
+            run.events.findLast(event => event.reply)?.reply.id !== replyId))
+          throw Error('会话已更新，请查看最新回复后再操作。');
         run.userStopVersion = (run.userStopVersion || 0) + 1;
         run.onApprovalSwitchTurnEnd?.(null);
-        if (!discard && ['codex', 'claude'].includes(run.connection.tool) && run.turnId && run.rpc && !run.rpc.closed) { try { await run.rpc.call('turn/interrupt', { threadId: run.sessionId, turnId: run.turnId }); } catch {} }
+        if (!reviewing && ['codex', 'claude'].includes(run.connection.tool) && run.turnId && run.rpc && !run.rpc.closed) { try { await run.rpc.call('turn/interrupt', { threadId: run.sessionId, turnId: run.turnId }); } catch {} }
         await stopProcess(run);
         if (!run.stoppedConfirmed) {
           // Detaching our record cannot prove that a recovered/external source stopped.
@@ -1017,7 +1018,7 @@ export function createRuntimeDriver({ getConversationDirectory, markdownContext,
           return snapshot(run);
         }
         emit(run, { status: action === 'archive' ? 'done' : action === 'cancel' ? 'cancelled' : 'paused',
-          ...(discard && {reviewWaitInterrupted:true}) }); return snapshot(run);
+          ...(reviewing && {reviewWaitInterrupted:true}) }); return snapshot(run);
       }
       if (action === 'resume') {
         const referenceCorrection = payload.origin === 'reference-correction';

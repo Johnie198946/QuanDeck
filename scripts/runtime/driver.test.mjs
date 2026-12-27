@@ -33,13 +33,13 @@ test('Codex previews only stream public execution deltas for the current thread 
     } finally { await driver.close(); }
   }
 });
-test('discard stops only the matching idle relay and preserves its final reply',async()=>{
+for(const key of ['discardReplyId','confirmReplyId'])test(key+' stops only the matching idle relay and preserves its final reply',async()=>{
   const driver=make({connection:{tool:'codex'}});
   try {
     const {runId,sessionId}=await driver.run({...input,relay:true,agentId:'codex',purpose:'execution',prompt:'stream-public-reply'});
     await wait(()=>driver.read(runId).events.some(event=>event.turnCompleted));
     const reply=driver.read(runId).events.findLast(event=>event.reply).reply;
-    const target={projectId:input.projectId,taskId:input.taskId,sourceSessionId:sessionId,discardReplyId:reply.id};
+    const target={projectId:input.projectId,taskId:input.taskId,sourceSessionId:sessionId,[key]:reply.id};
     for (const key of Object.keys(target)) {
       await assert.rejects(driver.control(runId,'stop',{...target,[key]:'stale'}),/会话已更新/);
       assert.equal(driver.read(runId).status,'waiting_reply');

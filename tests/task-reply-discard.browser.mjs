@@ -40,7 +40,7 @@ try {
     await discard(scope).waitFor();
     assert.equal(await pair.count(),1);
     const buttons=pair.getByRole('button');
-    assert.deepEqual(await buttons.allTextContents(),[await pair.getAttribute('data-surface')==='receipt'?'确认这次回复':'确认回复','废止任务']);
+    assert.deepEqual(await buttons.allTextContents(),['确认并完成','废止任务']);
     const [first,second]=await buttons.evaluateAll(nodes=>nodes.map(node=>node.getBoundingClientRect().toJSON()));
     assert.ok(Math.abs(first.y-second.y)<1,'both buttons stay on one line during focus transitions');
     assert.ok(Math.abs(first.height-second.height)<1);

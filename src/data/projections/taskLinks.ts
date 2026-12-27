@@ -8,7 +8,8 @@ import {writtenProgress} from './projectProgress';
 export type LinkedTask={snapshot:Snapshot;task:Task;done:boolean;completedAt?:string;archived:boolean;status:string;artifactId?:string};
 export function canReopenTask(snapshot:Snapshot,task:Task) {
   const row=snapshot.collaboration?.tasks[task.id];
-  return !row?.archived && !isDiscarded(task.manualClosure) && (!!task.manualClosure || (!!task.personalChecklist&&row?.status==='done'&&!row.acceptedArtifactId&&!row.latestSubmissionId));
+  return !row?.archived && !isDiscarded(task.manualClosure) && (!!task.manualClosure ||
+    ((task.personalChecklist || task.completion?.reason==='reply') && row?.status==='done' && !row.acceptedArtifactId && !row.latestSubmissionId));
 }
 
 /** A note holds its original wording. State belongs to the linked ledger entries.

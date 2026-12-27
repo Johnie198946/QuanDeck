@@ -1,4 +1,7 @@
-import {currentRelayReply, matchesRelayReply, type RelayReplyRef} from './relayReply';
+import {currentRelayReply, matchesRelayReply, noteQueryOutcome, relayTaskProgress, type RelayReply, type RelayReplyRef} from './relayReply';
+import {currentDeliverySlots} from './deliveryContract';
+import {noteDefaultDelivery, noteReplyDelivery} from './noteRequirement';
+import {isDefaultAcceptanceCriterion} from './taskBriefFields';
 import {latestRootExecution} from './dispatchRecovery';
 import type { Session, Snapshot, Task } from './types';
 
@@ -59,10 +62,42 @@ export function pendingDiscardReply(snapshot:Snapshot,taskId:string,ref:unknown)
 export function discardReplyIssue(snapshot:Snapshot,taskId:string,ref:RelayReplyRef,canStop:boolean) {
   const reply=pendingDiscardReply(snapshot,taskId,ref);
   if (!reply) return changedReply;
+  return replyEndIssue(snapshot,taskId,reply,canStop);
+}
+
+function replyEndIssue(snapshot:Snapshot,taskId:string,reply:RelayReply,canStop:boolean) {
   const session=reply.session;
   const waiting=canStop && session.status==='waiting_reply' && session.origin==='dispatch' &&
     !!session.source?.sessionId && !session.runtime?.stoppedConfirmed;
   return closureIssue(snapshot,taskId,waiting ? session : undefined);
+}
+
+/** Only a current whole-task reply can be the result. Preserve the stricter
+ * source/contract checks of note tasks and the independent delivery workflow. */
+export function canCompleteReply(snapshot:Snapshot,taskId:string,reply:RelayReply,canStop=false) {
+  const task=snapshot.tasks[taskId],ledger=snapshot.collaboration,row=ledger?.tasks[taskId];
+  if(!task || !row || row.workItemId || snapshot.deletedTasks?.[taskId] || taskId.startsWith('planning:') ||
+    !task.sessionIds.includes(reply.session.id) || reply.session.runtime?.workItemId || reply.session.runtime?.handedOffTo ||
+    task.noteIntakeRequested || task.noteWork?.waitsFor.length || task.parallel?.merge?.omitted.length ||
+    row.latestSubmissionId || row.activeRunId || row.requiresRevalidation || row.legacyCompletion || row.acceptedArtifactId ||
+    row.blockReason || row.dependencies.length || !['ready','draft','paused'].includes(row.status) ||
+    Object.keys(snapshot.orchestrations?.[taskId]?.items??{}).length ||
+    Object.values(ledger.tasks).some(child=>child.taskId===taskId && child.workItemId && !child.archived && child.status!=='cancelled') ||
+    currentDeliverySlots(snapshot,taskId).length || Object.values(snapshot.outputs??{}).some(o=>o.taskId===taskId) ||
+    replyEndIssue(snapshot,taskId,reply,canStop))return false;
+  if(task.splitApproval || task.noteWork || task.inputs?.some(input=>input.noteSource)){
+    const query=noteQueryOutcome(snapshot,taskId);
+    return !!query && !query.confirmed;
+  }
+  // A project task may cite notes as material without having a note input.
+  // Explicit outputs and custom checks still need their own submission.
+  const deliverables=[task.brief?.deliverable,snapshot.projectPlanning?.tasks[taskId]?.deliverable];
+  const spec=ledger.specs.find(entry=>entry.key===taskId && entry.revision===row.specRevision);
+  if(spec?.criteria.some(value=>!isDefaultAcceptanceCriterion(value)) ||
+      deliverables.some(value=>value && value!==noteDefaultDelivery && value!==noteReplyDelivery) ||
+      task.brief?.criteria?.some(value=>!isDefaultAcceptanceCriterion(value)))return false;
+  const state=relayTaskProgress(snapshot,taskId)?.state;
+  return state==='reply_pending' || state==='reply_confirmed';
 }
 
 /** A local disposition requires confirmation that the task has no executing work. */

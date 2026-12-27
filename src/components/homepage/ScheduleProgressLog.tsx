@@ -25,7 +25,7 @@ function TimeChoices({ intent, selected, choose }: { intent:Clarification; selec
   </fieldset>;
 }
 
-const receiptLabel = {checkpoint:'执行记录', submission:'交付记录', review:'验收记录', activity:'每日归纳',progress:'项目进展'};
+const receiptLabel = {checkpoint:'执行记录', submission:'交付记录', review:'验收记录', activity:'每日归纳',progress:'项目进展',reply:'回复摘要'};
 const draftKey = (key: string) => 'quandeck.agenda-progress-draft.v1.' + key;
 type Draft = {id: string; text: string; date: string; writtenAt?: number; override?: string};
 export function progressDraft(key: string): Draft | undefined {
@@ -73,9 +73,9 @@ export function ScheduleProgressLog({ startWriting=false,entryKey,sourceNote,res
   const currentInstruction=(value:string)=>classifyExperienceIntent(value,{title:experienceSource.title})
     .filter(part=>part.kind==='once').map(part=>part.text).join('。');
   const locked = useRef(false);
-  const personal=records.filter(row=>!row.source);
-  const activity=records.filter(row=>!!row.source);
-  const latest=personal.at(-1),lastManual=latest;
+  const personal=records.filter(row=>!row.source || row.source==='reply');
+  const activity=records.filter(row=>!!row.source && row.source!=='reply');
+  const latest=personal.at(-1),lastManual=personal.filter(row=>!row.source).at(-1);
   const [closing,setClosing] = useState(false);
   const [changedAt,setChangedAt] = useState(() => new Date(initial?.writtenAt ?? Date.now()));
   const [override,setOverride] = useState<string | undefined>(initial?.override);
@@ -214,8 +214,8 @@ export function ScheduleProgressLog({ startWriting=false,entryKey,sourceNote,res
         <ProgressEvent key={record.id} at={record.at} text={record.text}
           note={record.progressOrigin?.noteId?resolveNote?.(record.progressOrigin.noteId):sourceNote}
           openNote={openNote&&record.progressOrigin?.kind==='note'&&record.progressOrigin.noteId?id=>openNote(id,record.id):undefined}
-          label={record.progressOrigin?.kind==='note'?'帮你记':record.progressOrigin?.kind==='project'?'项目管理':'我'} origin={record.source||'home'}
-          icon={record.source==='progress'?'folder':record.source?'ask-ai':'pencil'}>
+          label={record.source==='reply'?receiptLabel.reply:record.progressOrigin?.kind==='note'?'帮你记':record.progressOrigin?.kind==='project'?'项目管理':'我'} origin={record.source||'home'}
+          icon={record.source==='reply'?'check-circle':'pencil'}>
           {record.nextStep&&<small className="q-progress-follow">下一步 · {record.nextStep}</small>}
           {rescheduleAction(record)}
         </ProgressEvent>

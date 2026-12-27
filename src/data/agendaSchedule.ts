@@ -1,7 +1,7 @@
 import { visibleWork } from './projections/visibleWork';
 import {linkedTasks} from './projections/taskLinks';
 import {needsSplitReview} from './splitReview';
-import {associationScope,planRoots,pathLabel,taskScope,writtenProgress} from './projections/projectProgress';
+import {type ProgressPoint,associationScope,planRoots,pathLabel,taskScope,writtenProgress} from './projections/projectProgress';
 import {statusLookup} from './projections/taskStatus';
 import { isAgentTaskPlan, taskScheduleAt, taskReminder, type AgentReminder } from './agentScheduleTime';
 import { canFilePersonalProgress,noteDueEndsDay } from './noteTodos';
@@ -10,6 +10,10 @@ import { agentScheduleProgress, mergeScheduleProgress, type AgendaProgress } fro
 import { dateInZone, dayBounds, instant, planFinished, timeInZone } from './timeline';
 import type { PlanItem, Snapshot } from './types';
 import { closureLabel,isDiscarded } from './taskClosure';
+
+function agendaProgress({id,at,text,nextStep,origin}:ProgressPoint):AgendaProgress {
+  return {id,at,text,nextStep,source:origin==='reply'?'reply':'progress'};
+}
 
 export type AgendaEntry = {
   key: string;
@@ -125,7 +129,7 @@ export function scheduleEntries(notes: KnowledgeNote[], projects: Snapshot[], lo
         ...(!link && todo.progress?.length && {activity:'进行中'}),
         ...(link?.single?{linkedTask:{project:link.single.snapshot.project.id,task:link.single.task.id,plan:join},
           taskUpdate:{status:link.status,text:link.single.task.manualClosure?.note??'',artifactId:link.single.artifactId}}:link?{splitStatus:link.status}:{}),
-        progress: mergeScheduleProgress(todo.progress,[...history,...(independent&&!link?writtenProgress(independent):links.progress(note.id,todo.id)).map(({at,text,id,nextStep})=>({at,text,id,nextStep,source:'progress' as const}))]) });
+        progress: mergeScheduleProgress(todo.progress,[...history,...(independent&&!link?writtenProgress(independent).filter(p=>p.origin!=='reply'):links.progress(note.id,todo.id)).map(agendaProgress)]) });
     }
   }
   for (const project of projects) {
@@ -146,9 +150,10 @@ export function scheduleEntries(notes: KnowledgeNote[], projects: Snapshot[], lo
       const parentId=resolvePlan(plan)?.taskId;
       const parent=parentId?project.tasks[parentId]:undefined;
       const scope=parent && taskScope(project,parent);
-      const additions:AgendaProgress[]=parent?writtenProgress(parent).map(({id,at,text})=>({id,at,text,source:'progress'})):[];
       const linkedTask=task&&!plan.workItemId&&!plan.follows&&(plan.id===task.schedulePlanId||!task.schedulePlanId&&rootCounts.get(task.id)===1)
         ? {project:project.project.id,task:task.id}:undefined;
+      const additions=parent?writtenProgress(parent)
+        .filter(point=>point.origin!=='reply' || linkedTask?.task===parent.id).map(agendaProgress):[];
       const view=linkedTask ? statuses(project).get(linkedTask.task) : undefined;
       const current=view && isAgentTaskPlan(project,plan) ? view.state.root : undefined;
       if(current)agentProgress??=agentScheduleProgress(project.collaboration);
@@ -156,7 +161,8 @@ export function scheduleEntries(notes: KnowledgeNote[], projects: Snapshot[], lo
       const closed=task&&!plan.workItemId&&!plan.follows?task.manualClosure:undefined;
       const cancelled = isDiscarded(closed)||!closed && task?.schedulePlanId===plan.id && !current?.accepted && (record?.archived || record?.status === 'cancelled');
       const repair = current && !cancelled ? view?.repair : undefined;
-      const legacyDone=!!current && !current.pending && !current.needsUpdate && !current.returned &&
+      // The journal remains authoritative if the original session is no longer available.
+      const legacyDone=!!current && !current.query?.confirmed && !current.pending && !current.needsUpdate && !current.returned &&
         !cancelled && (!!record?.legacyCompletion || !!task?.completion && (!record || record.status==='done' && !current.artifactId));
       const status = closed ? closureLabel(closed) : plan.completedAt ? '日程已完成' : legacyDone ? '已记录完成' : cancelled ? '已取消'
         : view ? view.label

@@ -260,7 +260,7 @@ export function NoteReceiptDetails({ row, expanded, unread, project, message, in
       {canRespond && <ActivityReply key={row.id} session={requestSession} snapshot={project} onOpen={()=>onOpen(row)}
         projectDialog confirmTask sourceLabel="在项目管理中查看请求"/>}
       {row.kind !== '成果' && <footer className="qnr-footer">
-        {reply && project && status==='待确认' && <TaskReplyActions project={project} taskId={row.taskId} itemId={row.itemId} reply={reply} surface="receipt"/>}
+        {reply && project && (workingBody===undefined || workingBody===originalBody) && <TaskReplyActions project={project} taskId={row.taskId} itemId={row.itemId} reply={reply} surface="receipt"/>}
         {(row.blockedSessionId || row.kind==='提醒') && <button className="qd-link qnr-source-link" type="button" onClick={() => onOpen(row)}>
           {row.blockedSessionId ? '在项目管理中查看任务' : '处理提醒'} <Icon name="external" size={12}/>
         </button>}

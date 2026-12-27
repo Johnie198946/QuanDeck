@@ -92,8 +92,8 @@ try {
     await active.waitFor();
     assert.equal(await row.locator('.qn-work-open').getAttribute('aria-expanded'),'true');
     assert.equal(await editor.locator('.qnr-record').count(),0);
-    assert.equal(await active.getByRole('button',{name:'确认这次回复'}).count(),kind==='task'?1:0);
-    assert.equal(await active.locator('.qn-comment-chat').getByRole('button',{name:'确认这次回复'}).count(),0);
+    assert.equal(await active.getByRole('button',{name:'确认并完成'}).count(),kind==='task'?1:0);
+    assert.equal(await active.locator('.qn-comment-chat').getByRole('button',{name:/确认这次回复|确认并完成/}).count(),0);
     const reader = active.frameLocator('.qd-html-document').first();
     await reader.getByRole('heading',{name:body}).waitFor();
     const chips = active.getByRole('list',{name:'随回复发送的 HTML 批注'});

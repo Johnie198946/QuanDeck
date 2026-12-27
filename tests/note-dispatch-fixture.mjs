@@ -90,7 +90,12 @@ export async function installNoteBridge(page,{withProject=true,profileKind,proje
           if(!parallel)return multiTurn?{stoppedConfirmed:action==='stop'}:{};
           const run=records.find(r=>r.runId===id);
           const status=({archive:'done',cancel:'cancelled',stop:'paused'})[action] || 'running';
-          if(payload?.requestId){
+          if(action==='stop' && payload?.confirmReplyId){
+            if(run.status!=='waiting_reply' || run.sessionId!==payload.sourceSessionId || run.taskId!==payload.taskId ||
+                run.projectId!==payload.projectId || run.events.findLast(event=>event.reply)?.reply.id!==payload.confirmReplyId)
+              throw Error('回复已变化');
+            emit(run,{status,stoppedConfirmed:true,reviewWaitInterrupted:true});
+          }else if(payload?.requestId){
             window.answeredPermission={id,action,payload};
             emit(run,{status,requestResolved:payload.requestId});
           }else emit(run,{status,stoppedConfirmed:status!=='running'});

@@ -28,7 +28,7 @@ import {BriefAttachmentGallery, isBriefImage} from './BriefAttachmentGallery';
 import {MaterialFileBody} from './MaterialPreview';
 import type {MaterialFile} from '../../src/data/projections/outcomeMaterials';
 import { confirmedDeliveryReply, currentRelayReply } from '../../src/data/relayReply';
-import { interruptedDispatch, isDiscarded } from '../../src/data/taskClosure';
+import { canCompleteReply, interruptedDispatch, isDiscarded } from '../../src/data/taskClosure';
 import {ReplyResourceImage, ReplyResourceLink, safeResourceUrl} from '../../src/components/results/ReplyResourcePreview';
 import { ResultContent } from '../../src/components/results/ResultDocument';
 import { NoteExcerpt } from '../../src/components/knowledge/NoteExcerpt';
@@ -494,7 +494,7 @@ function TaskAcceptanceButton({snapshot,branch,reportTab,reportId,selectedArtifa
     [reportTab,snapshot,branch.taskId,branch.itemId,reportId]);
   const artifactId=reportTab ? report?.record.artifactId ?? report?.delivery.artifact?.id : selectedArtifact ?? submission?.artifactId;
   const view=deliveryReview(snapshot,replyOnly?undefined:artifactId);
-  const reply = !selectedArtifact && (!reportTab || !report) && (replyOnly || !view?.reviewable) && (replyOnly || branch.task.parallel || branch.node.query || branch.status==='回复待确认' || branch.status==='已确认回复') ? currentRelayReply(snapshot,branch.taskId,branch.itemId) : undefined;
+  const reply = !selectedArtifact && (!reportTab || !report) && (replyOnly || !view?.reviewable) && (replyOnly || branch.task.parallel || branch.node.query || branch.status==='回复待确认' || branch.status.startsWith('已确认回复')) ? currentRelayReply(snapshot,branch.taskId,branch.itemId) : undefined;
   if (isDiscarded(branch.task.manualClosure) || replyOnly && !reply) return null;
   const interrupted=!branch.itemId && !view?.reviewable && interruptedDispatch(snapshot,branch.taskId);
   if (interrupted) return <TaskReplyActions project={snapshot} taskId={branch.taskId} interrupted={interrupted} surface="task" onError={onError}/>;
@@ -658,7 +658,8 @@ export function ProjectSpaceTaskDrawer({ snapshot, branch, run, onClose,cover,no
   const composerScope = replySource && !branch.task.manualClosure ? resultAnnotationScope(snapshot.project.id,task.id,item?.id,replySource.roundId) : undefined;
 
 
-  const {openSourceSession,refreshProjects} = useWorkdeck();
+  const {api,openSourceSession,refreshProjects} = useWorkdeck();
+  const completesReply=pinnedReply && canCompleteReply(snapshot,task.id,pinnedReply,api.mode==='live');
   const ledgerTask=snapshot.collaboration?.tasks[taskKey(branch.taskId,branch.itemId)];
   const currentClaim = ledgerTask?.activeRunId ? snapshot.collaboration?.runs[ledgerTask.activeRunId] : undefined;
   const candidate = row.session?.runtime?.relay ? row.session : currentClaim ? (currentClaim.sessionId ? snapshot.sessions[currentClaim.sessionId] : undefined) : row.session;
@@ -709,7 +710,7 @@ export function ProjectSpaceTaskDrawer({ snapshot, branch, run, onClose,cover,no
         </div>}
       </div>
       <div className="qps-task-title-line">
-        <h2 id={title}>{branch.title}</h2>
+        <h2 id={title} tabIndex={-1}>{branch.title}</h2>
         {started&&!pendingTeam&&!readOnlyReply&&(!teamResult||moreTaskControls)&&!(decision&&active===2)&&<TaskAcceptanceButton snapshot={snapshot} branch={branch} replyOnly={!!readingReply} reportTab={active===1 && !readingReply} reportId={reportId} selectedArtifact={active===3?managementArtifact:undefined} onError={setSetupMessage}/>}
         {personal&&<TaskDispositionButton snapshot={snapshot} taskId={task.id} action="complete" disabled={executing||edits.blocked}/>}
         {!personal&&(!pendingTeam||collecting) && !teamResult && !isDiscarded(task.manualClosure) && <TaskExecutionButton key={branch.key} editing={edits.blocked} snapshot={snapshot} branch={branch} agentChoice={selectedAgent} onExecuting={setExecuting} clearAgentChoice={()=>setAgentChoice('')} onSetup={setup}/>}
@@ -723,7 +724,7 @@ export function ProjectSpaceTaskDrawer({ snapshot, branch, run, onClose,cover,no
         <SaveTaskToLibrary projectId={snapshot.project.id} taskId={task.id} itemId={item?.id}/>
         <TaskPriorityStatus snapshot={snapshot} taskId={task.id} itemId={item?.id}/>
         {!item&&<>
-          {!personal&&<TaskDispositionButton key={task.id} snapshot={snapshot} taskId={task.id} action={branch.tone==='done'?'reopen':'complete'} disabled={executing||edits.blocked}/>}
+          {!personal&&!completesReply&&<TaskDispositionButton key={task.id} snapshot={snapshot} taskId={task.id} action={branch.tone==='done'?'reopen':'complete'} disabled={executing||edits.blocked}/>}
           {branch.tone!=='done'&&!hasDiscardAction&&<TaskDispositionButton snapshot={snapshot} taskId={task.id} disabled={executing||edits.blocked} onSaved={onClose}/>}
         </>}
         {team&&<DeleteWorkButton projectId={snapshot.project.id} taskId={task.id} title={branch.title}/>}

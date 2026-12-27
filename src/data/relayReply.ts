@@ -12,8 +12,22 @@ import type { Snapshot, Task } from './types';
 
 export function currentRelayReply(snapshot: Snapshot, taskId: string, itemId?: string) {
   const task = snapshot.tasks[taskId];
-  if (!task || task.manualClosure || task.completion || snapshot.project.deletedAt ||
+  if (!task || task.manualClosure || snapshot.deletedTasks?.[taskId] || snapshot.project.deletedAt ||
       (task.parallel && (itemId || !task.parallel.merge))) return;
+  // A completed task keeps its original, run-scoped result readable. Never
+  // replace it with a different round or use that result to confirm a child.
+  const completion=task.completion;
+  if(completion){
+    if(itemId || completion.reason!=='reply')return;
+    const source=task.personalRecords?.find(entry=>entry.id===completion.progressId)?.progressOrigin;
+    if(source?.kind!=='reply' || !task.sessionIds.includes(source.sessionId))return;
+    const session=snapshot.sessions[source.sessionId],rt=session?.runtime;
+    if(!rt?.relay || !isTaskExecution(snapshot,session,taskId) ||
+        rt.runId!==source.runId || rt.confirmedReplyId!==source.roundId)return;
+    const round=session.rounds.find(row=>row.id===source.roundId);
+    if(round)return {session,round,confirmed:true};
+    return;
+  }
   const sessions = Object.values(snapshot.sessions).filter(session => isTaskExecution(snapshot,session,taskId,itemId));
   // A new dispatch supersedes the answer being read in another window.
   if (sessions.some(session => ['queued','pending','running'].includes(session.status))) return;
@@ -21,6 +35,10 @@ export function currentRelayReply(snapshot: Snapshot, taskId: string, itemId?: s
   if (task.parallel && latest!==parallelMergeSession(snapshot,task)) return;
   const round = latest && relayReplyRound(latest);
   if (!round) return;
+  // Reopening preserves progress, but must never offer the already consumed
+  // result again, even when the provider's clock was ahead of the local one.
+  if (!itemId && task.personalRecords?.some(({progressOrigin:ref})=>ref?.kind==='reply' &&
+    ref.sessionId===latest.id && ref.runId===latest.runtime?.runId && ref.roundId===round.id))return;
   const scope = taskKey(taskId,itemId);
   const superseded = snapshot.collaboration?.events.some(event => event.taskKey === scope &&
     (event.type === 'task_reopened' || event.type === 'spec_revised') && event.at >= round.at);
@@ -124,6 +142,12 @@ export function noteQueryOutcome(snapshot: Snapshot, taskId: string) {
   const task = snapshot.tasks[taskId];
   const ledger = snapshot.collaboration;
   const record = ledger?.tasks[taskId];
+  if(task?.completion?.reason==='reply' && !record?.archived && record?.status==='done'){
+    const reply=currentRelayReply(snapshot,taskId);
+    if(reply)return {confirmed:true,confirmedAt:task.completion.at,label:'已完成' as const,
+      text:reply.round.reply,at:reply.round.at};
+    return;
+  }
   const split=!!task?.splitApproval?.outlineId && snapshot.projectPlanning?.approvedOutlines?.some(
     row=>row.id===task.splitApproval!.outlineId && row.projectId===snapshot.project.id);
   if (!task?.inputs?.length || (!split && !task.inputs.some(input=>input.noteSource)) ||

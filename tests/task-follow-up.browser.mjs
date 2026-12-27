@@ -125,6 +125,10 @@ async function exercise(page,mode){
     const create=page.getByRole('dialog',{name:'新建任务'});
     await create.getByLabel('任务名称').fill(title);
     if(count>1)await create.getByLabel('执行方式').selectOption('codex');
+    if(mode==='formal'){
+      await hit(create,'补充要求');
+      await create.getByLabel('交付标准',{exact:true}).fill('逐项提交已核对的签到汇报供验收。');
+    }
     await hit(create,'创建并执行');
     await hit(page.getByRole('dialog',{name:'选择任务素材'}),'不加素材，直接开始');
     await drawer.waitFor();
@@ -179,6 +183,29 @@ async function exercise(page,mode){
       await drawer.getByText('正式稿校正后记录为 96 人。',{exact:true}).first().waitFor();
       assert.equal((await state()).collaboration.submissions.length,1);
       assert.equal((await calls()).length,0);
+      return;
+    }
+    if(mode==='confirm-current'){
+      await field.fill(follow);
+      await hit(drawer,'提交给 AI · 追问 Codex');
+      await button(drawer,'查看第 1 轮回复').waitFor();
+      await complete(0,second);
+      await tab(drawer,'任务成果');
+      await article.getByText(second,{exact:true}).waitFor();
+      await hit(drawer,'上一轮回复');
+      await article.getByText('议题清楚').waitFor();
+      assert.equal(await drawer.getByRole('button',{name:/^(确认回复|确认并完成|记进展并完成)$/}).count(),0);
+      await hit(drawer,'下一轮回复');
+      await article.getByText(second,{exact:true}).waitFor();
+      await hit(drawer,'确认并完成');
+      await button(drawer,'已确认').waitFor();
+      const s=await state(),task=s.tasks[original.taskId];
+      assert.equal(s.collaboration.tasks[task.id].status,'done');
+      assert.deepEqual(task.personalRecords.filter(row=>row.progressOrigin?.kind==='reply').map(row=>row.text),[second]);
+      assert.equal(s.collaboration.reviews.length,0);
+      await hit(drawer,'上一轮回复');
+      await article.getByText('议题清楚').waitFor();
+      await shot(drawer,'preserved');
       return;
     }
     if(mode==='local'){
@@ -251,18 +278,18 @@ async function exercise(page,mode){
       await tab(drawer,'任务成果');
       await article.getByText('议题清楚').waitFor();
       assert.match(await drawer.innerText(),/新一轮正在执行/);
-      assert.equal(await button(drawer,'确认回复').count(),0);
+      assert.equal(await drawer.getByRole('button',{name:/^(确认回复|确认并完成|记进展并完成)$/}).count(),0);
       await collect('first-version',drawer);
       await article.getByText('议题清楚').waitFor();
       await shot(drawer,'history');
       await complete(0,second);
       await drawer.getByLabel('选择回复轮次').waitFor();
       assert((await article.innerText()).includes('议题清楚'),'a new receipt must not replace the edition being read');
-      assert.equal(await button(drawer,'确认回复').count(),0);
+      assert.equal(await drawer.getByRole('button',{name:/^(确认回复|确认并完成|记进展并完成)$/}).count(),0);
       await shot(drawer,'pinned');
       await hit(drawer,'下一轮回复');
       await article.getByText(second,{exact:true}).waitFor();
-      await button(drawer,'确认回复').waitFor();
+      await button(drawer,'确认并完成').waitFor();
       assert.equal(await drawer.locator('.qps-answer blockquote').innerText(),follow);
       await hit(drawer,'上一轮回复');
       await hit(drawer,'定位进展记录');
@@ -450,7 +477,7 @@ async function exercise(page,mode){
     await prev.click();
     if(mode!=='single'){
       await article.getByText('议题清楚').waitFor();
-      if(mode==='older')assert.equal(await button(drawer,'确认回复').count(),0);
+      if(mode==='older')assert.equal(await drawer.getByRole('button',{name:/^(确认回复|确认并完成|记进展并完成)$/}).count(),0);
     }else await tab(drawer,'进展记录');
     await shot(drawer,'source');
     await hit(drawer,'返回上一项任务');
@@ -481,7 +508,7 @@ async function exercise(page,mode){
   }
 }
 
-const modes=process.env.QUANDECK_FOLLOW_SCENARIOS||'from-home history auto manual single only running-reload older cancel save retry fallback attachment local formal';
+const modes=process.env.QUANDECK_FOLLOW_SCENARIOS||'from-home history confirm-current auto manual single only running-reload older cancel save retry fallback attachment local formal';
 const failures=[];
 for(const mode of modes.split(' ')){
   try{await scenario(mode);console.log('PASS '+mode)}

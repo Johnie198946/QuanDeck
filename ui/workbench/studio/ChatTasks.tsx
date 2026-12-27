@@ -79,7 +79,7 @@ function TaskUpdate({row,hold,fold}:{row:ChatTask;hold:()=>void;fold:()=>void}){
         !live?.pending&&<button type="button" className="qd-chat-next" data-primary={attention&&!full||undefined}
           ref={expandButton} aria-expanded={message?!!full:undefined} onClick={act}>
           {next}<Icon name={message?'chevron-down':'arrow-right'} size={14}/></button>}
-      {confirm&&!confirm.confirmed&&<TaskReplyActions project={snapshot} taskId={task.id} reply={confirm} surface="receipt" confirmOnly/>}
+      {confirm&&!done&&<TaskReplyActions project={snapshot} taskId={task.id} reply={confirm} surface="receipt" confirmOnly/>}
     </div>
   </article>;
 }

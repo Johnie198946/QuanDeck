@@ -17,7 +17,7 @@ export const kindLabels: Record<Kind, string> = {
 export type ReportFact = {
   id: string; date: string; title: string; detail: string; kind: Kind;
   project?: string; projectName?: string; task?: string; item?: string; note?: string;
-  subproject?:string;subprojectName?:string;manual?:boolean;discarded?:boolean;privateMemo?:boolean;progressSource?:'home'|'note'|'project'|'schedule'|'todo'|'status'|'agent';
+  subproject?:string;subprojectName?:string;manual?:boolean;discarded?:boolean;privateMemo?:boolean;progressSource?:'home'|'note'|'project'|'schedule'|'todo'|'status'|'agent'|'reply';
   version?: number; output?: string; delivery?: string; goal?: string;
   at?: string; taskTitle?: string; todoId?: string; action?: 'created' | 'started' | 'reply' | 'waiting' | 'plan';
   nextSteps?: string[]; unresolved?: string[];

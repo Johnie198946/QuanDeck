@@ -91,6 +91,7 @@ async function scenario(mode){
       await hit('补充要求',create);
       if(mode==='plan')await create.getByLabel('方案',{exact:true}).fill('参考我最近的笔记');
       else await create.getByLabel(criteria?'交付标准':'任务背景',{exact:true}).fill(original);
+      if(mode==='delivery')await create.getByLabel('交付标准',{exact:true}).fill('请逐场核对座位数，提交可验收的正式记录。');
     }
     if(mode==='draft'){
       await hit('选择笔记',create);await chapter();await hit('确认素材',picker);

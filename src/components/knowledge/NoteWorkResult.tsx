@@ -1,6 +1,8 @@
 import {useRef,useState,type ReactNode} from 'react';
 import {createPortal} from 'react-dom';
 import {confirmableNoteReply,isUnreadReceipt,noteReplyStatus} from '../../data/noteReceipts';
+import {useWorkdeck} from '../../state/WorkdeckContext';
+import {canCompleteReply} from '../../data/taskClosure';
 import {TaskReplyActions} from '../projects/TaskReplyActions';
 import {deliveryReview} from '../../data/deliveryReview';
 import {taskReviewFollowUp} from '../../data/projections/projectTaskDeliveries';
@@ -67,6 +69,7 @@ function when(at:string){
 }
 
 function WorkBody({row,editHost}:{row?:NoteWorkRow;editHost?:HTMLElement|null}){
+  const {api}=useWorkdeck();
   const reading=useReadingDetail()!;
   const {work}=reading;
   const {note,conversation,revisionEdit,body:source}=work;
@@ -178,13 +181,13 @@ function WorkBody({row,editHost}:{row?:NoteWorkRow;editHost?:HTMLElement|null}){
           followUp&&followUp.artifact.id===receipt.entry?.artifactId
             ? {projectId:receipt.projectId,taskId:receipt.taskId,itemId:receipt.itemId,originNoteId:noteId}
             : {...receipt,originNoteId:noteId})}>
-          {!turn.edited&&noteReplyStatus(receipt,reply)==='已确认'?'已确认回复':row.status}<Icon name="chevron-right" size={12}/>
+          {!closed&&!turn.edited&&noteReplyStatus(receipt,reply)==='已确认'?'已确认回复':row.status}<Icon name="chevron-right" size={12}/>
         </button>
         {restart&&<button type="button" onClick={()=>work.onNew(restart)}>用这版再做</button>}
         {showReview&&receipt.entry&&<ResultReviewEntry snapshot={project} taskId={receipt.taskId} itemId={receipt.itemId} result={receipt.entry}>
           {turn.edited&&review.reviewable?<><Icon name="check-square" size={14}/>审阅原件</>:undefined}
         </ResultReviewEntry>}
-        {!closed&&!showReview&&(!turn.edited&&reply&&!reply.confirmed?
+        {!closed&&!showReview&&(!turn.edited&&reply&&(!reply.confirmed||canCompleteReply(project,receipt.taskId,reply,api.mode==='live'))?
           <TaskReplyActions project={project} taskId={receipt.taskId} itemId={receipt.itemId} surface="comment" reply={reply}/>:
           !receipt.itemId&&<TaskDispositionButton action="complete" snapshot={project} taskId={receipt.taskId}/>)}
         <ProgressButton projects={[project]} origin={{kind:'note',noteId}} initial={{projectId:receipt.projectId,taskId:receipt.taskId}} prepare={work.prepare}/>

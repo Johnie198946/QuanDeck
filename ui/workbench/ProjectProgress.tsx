@@ -29,7 +29,7 @@ import {TaskScheduleButton,TaskScheduleDialog} from '../../src/components/schedu
 import './project-progress.css';
 
 
-const labels={home:'首页',note:'帮你记',project:'项目管理',schedule:'日程',agent:'Agent',todo:'笔记待办'};
+const labels={home:'首页',note:'帮你记',project:'项目管理',schedule:'日程',agent:'Agent',todo:'笔记待办',reply:'确认回复'};
 const emptyNotes:KnowledgeNote[]=[];
 type Target={projectId:string;taskId:string;slot?:ProgressSlot;group?:string};
 type Props={
@@ -312,7 +312,7 @@ export function ProgressDialog({projects,origin,initial,notes:attached,date,prep
                   const ref=event.occurrence??slot;
                   onDismiss();onOpenNote({noteId:id,progressId:event.id},ref?.noteId===id?ref.todoId:undefined);
                 }:undefined}
-                icon={event.origin==='agent'?'ask-ai':event.origin==='schedule'?'calendar':
+                icon={event.origin==='reply'?'check-circle':event.origin==='agent'?'ask-ai':event.origin==='schedule'?'calendar':
                   event.origin==='home'?'home':event.origin==='project'?'folder':event.origin==='todo'?'check-square':'pencil'}
                 text={onlyNext?event.nextStep!:event.text} runId={event.runId}
                 note={event.noteId?notes.find(note=>note.id===event.noteId && !note.archivedAt):undefined}>

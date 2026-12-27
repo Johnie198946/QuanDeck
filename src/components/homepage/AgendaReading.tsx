@@ -2,7 +2,7 @@ import {useState} from 'react';
 import type {agendaEntryResults} from '../../data/agendaEntryResults';
 import {Icon} from '../ui/Icon';
 import {AgendaResultPreview} from './AgendaResultPreview';
-import {confirmableNoteReply, noteReplyStatus} from '../../data/noteReceipts';
+import type {RelayReply} from '../../data/relayReply';
 import {TaskReplyActions} from '../projects/TaskReplyActions';
 import {NoteExcerpt} from '../knowledge/NoteExcerpt';
 import type {NoteSelection} from '../../data/knowledgeNotes';
@@ -23,16 +23,15 @@ export function AgendaQuote({title, quote, selection, onOpen}: {title:string; qu
   </details>{onOpen && <button type="button" title={'打开笔记「'+title+'」'} onClick={onOpen}>回到笔记<Icon name="arrow-right" size={13}/></button>}</div>;
 }
 
-export function AgendaReplies({replies}: Pick<ReturnType<typeof agendaEntryResults>, 'replies'>) {
+export function AgendaReplies({replies,reply}: Pick<ReturnType<typeof agendaEntryResults>, 'replies'> & {reply?:RelayReply}) {
   const [historyOpen, setHistoryOpen] = useState(false);
   const [latest, ...earlier] = replies;
   if (!latest) return null;
   const {project,receipt}=latest;
-  const reply=confirmableNoteReply(project,receipt);
   return <section className="qh-reading-replies" aria-label="任务结果">
     <div className="qh-reading-caption">
       <strong>{receipt.kind === '成果' ? '成果' : '任务回复'}</strong><ReplyStamp at={receipt.at}/>
-      {reply && noteReplyStatus(receipt,reply)==='待确认' && <TaskReplyActions project={project} taskId={receipt.taskId} itemId={receipt.itemId} reply={reply} surface="agenda"/>}
+      {reply && <TaskReplyActions project={project} taskId={receipt.taskId} itemId={receipt.itemId} reply={reply} surface="agenda"/>}
     </div>
     <AgendaResultPreview key={latest.receipt.id} result={latest}/>
     {earlier.length > 0 && <details className="qh-reading-disclosure" onToggle={e=>{

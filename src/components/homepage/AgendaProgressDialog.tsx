@@ -99,7 +99,7 @@ export function AgendaProgressDialog({entry,rows,date,project,select,onClose,exp
           const body=event.currentTarget;
           body.toggleAttribute('data-reading',body.scrollTop > (body.firstElementChild?.clientHeight ?? 48) + 10);
         }}>
-          <h2 id={titleId}>{entry.title}</h2>
+          <h2 id={titleId} tabIndex={-1}>{entry.title}</h2>
           {experience && <ExperienceHint host={heading} selector="h2" titleSelector="h2" title={entry.title} {...experience}/>}
           {children}
         </div>

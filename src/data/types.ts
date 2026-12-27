@@ -123,7 +123,9 @@ export interface Session {
 export interface TaskAnnotationSource {sessionId:string;runId?:string}
 export type TaskProgressOrigin = {kind:'note';noteId:string} | {kind:'home'|'project';noteId?:undefined};
 export interface TaskInputOptions {withdrawNoteProgress?:boolean;materialRefs?:string[];expectedTaskVersion?:number;progressOrigin?:TaskProgressOrigin;nextStep?:string;itemId?:string;personal?:boolean;annotationSource?:TaskAnnotationSource}
-export interface TaskActivityNote { progressOrigin?:TaskProgressOrigin;nextStep?:string; id:string; text:string; at:string; attachments?:OutputAttachment[] }
+/** Reply progress is written only by the confirmation transaction, never by the free-text composer. */
+export type ReplyProgressOrigin = import('./relayReply').RelayReplyRef & {kind:'reply';noteId?:undefined};
+export interface TaskActivityNote { progressOrigin?:TaskProgressOrigin|ReplyProgressOrigin;nextStep?:string; id:string; text:string; at:string; attachments?:OutputAttachment[] }
 
 export interface Task {
   /** A single task can have several scoped execution sessions and one parent reply. */
@@ -167,7 +169,7 @@ export interface Task {
   title: string;
   estimate?: number;
   sessionIds: string[];
-  completion: null | { reason: "all_archived" | "manual"; at: string };
+  completion: null | { reason: "all_archived" | "manual"; at: string } | {reason:'reply'; at:string; progressId:string};
   /** 用户手动完成／重新打开后的覆盖锁，自动事件不改掉用户意图 */
   manualLock: boolean;
   createdAt: string;

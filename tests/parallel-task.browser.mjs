@@ -123,6 +123,7 @@ try {
   await row.press('Enter');
   if(!await drawer.locator('.qd-parallel-progress').isVisible())await button(drawer,'查看并行分工').click();
   await drawer.getByText('已回复 1 / 2',{exact:true}).waitFor();
+  assert.equal(await button(drawer,'确认并完成').count(),0);
   await button(drawer,'任务设置').click();
   await drawer.getByRole('button',{name:/编辑排期/}).waitFor();
   await button(drawer,'任务设置').click();
@@ -151,7 +152,8 @@ try {
   await project();
   await progress.getByRole('button',{name:/查看任务 .*研讨会/}).click();
   await button(drawer,'任务设置').click();
-  await button(drawer,'确认回复').click();
+  assert.equal(await drawer.getByRole('button',{name:/^完成任务/}).count(),0);
+  await button(drawer,'确认并完成').click();
   await button(drawer,'已确认').waitFor();
   assert.equal(await page.evaluate(()=>window.noteDispatchCalls.length),3);
   await page.keyboard.press('Escape');
@@ -160,9 +162,10 @@ try {
   const restored=await page.evaluate(async()=>{
     const [project]=await window.noteDispatchRuntime.listProjects();
     const task=Object.values(project.tasks).find(task=>task.parallel);
-    return [task.parallel.merge.sources.length,!!project.sessions[task.parallel.merge.sessionId].runtime.confirmedReplyId];
+    return [task.parallel.merge.sources.length,!!project.sessions[task.parallel.merge.sessionId].runtime.confirmedReplyId,
+      task.completion?.reason,task.personalRecords.filter(row=>row.progressOrigin?.kind==='reply').length];
   });
-  assert.deepEqual(restored,[2,true]);
+  assert.deepEqual(restored,[2,true,'reply',1]);
   const other='核对三家供应商的报价';
   await page.evaluate(async title=>{
     const source=window.noteDispatchRuntime;

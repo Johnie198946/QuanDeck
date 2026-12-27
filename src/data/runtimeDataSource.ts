@@ -9,7 +9,8 @@ import {parallelScope,parallelView,type ParallelCommand} from './parallelTask';
 import {projectOverlap,projectOverlapHint} from './parallelCoordination';
 import {connectRelayHistory,handoffFailure,relayHandoff} from './relayHandoff';
 import {needsSplitReview} from './splitReview';
-import {preservePublicRelayReply} from './relayReply';
+import {currentRelayReply,matchesRelayReply,preservePublicRelayReply} from './relayReply';
+import type {CollaborationCommand} from './collaboration';
 import {changedDispatch, changedReply, discardDispatchIssue, discardReplyIssue, type TaskEndTarget} from './taskClosure';
 import { markdownFileReferences, projectFilePath } from './projectFilePath';
 import {executionQuestion,executionQuestionKey} from './derive';
@@ -2162,6 +2163,39 @@ class RuntimeSource {
       });
       return { ...receipt, data: { feedback } };
     } finally { this.feedbackSending.delete(key); }
+  }
+  async collaborate(command:CollaborationCommand):Promise<CollaborationResult> {
+    const save=()=>this.base.collaborate(command);
+    if(command.type!=='confirm_relay_reply' || command.payload?.complete!==true || !this.driver.relayTasks)return save();
+    const {sessionId,runId,roundId}=command.payload;
+    const {projectId,taskId}=command;
+    if(!taskId || typeof sessionId!=='string' || typeof runId!=='string')return save();
+    if(this.controls.has(sessionId))return {ok:false,message:'正在处理这次回复。'};
+    this.controls.add(sessionId);
+    try {
+      await this.flushEvents(runId);
+      if(this.removingProjects.has(projectId))return {ok:false,message:changedReply};
+      // The ordinary transaction checks permission, revision, scope, content
+      // and replay before requesting any external side effect. A stop request
+      // leaves the acknowledgement, progress and completion entirely untouched.
+      const result=await save();
+      if(result.code!=='REPLY_STOP_REQUIRED')return result;
+      const snapshot=await this.base.getProjectSnapshot(projectId);
+      const reply=snapshot && currentRelayReply(snapshot,taskId);
+      if(!snapshot || !reply || !matchesRelayReply(reply,command.payload) ||
+          snapshot.collaboration?.tasks[taskId]?.version!==command.expectedVersion ||
+          this.removingProjects.has(projectId))return {ok:false,message:changedReply};
+      const receipt=await this.driver.control(runId,'stop',{
+        sourceSessionId:reply.session.source?.sessionId,confirmReplyId:roundId,projectId,taskId,
+      }) as {stoppedConfirmed?:boolean}|undefined;
+      await this.flushEvents(runId);
+      if(!receipt?.stoppedConfirmed)return {ok:false,message:'未收到停止回执，未记录进展，任务仍在待办中。'};
+      return await save();
+    } catch(error) {
+      return {ok:false,message:message(error)};
+    } finally {
+      this.controls.delete(sessionId);
+    }
   }
   async endTask(projectId:string,taskId:string,note?:string,version?:number,target?:TaskEndTarget):Promise<CommandResult> {
     const save=()=>this.base.endTask(projectId,taskId,note,version,target);

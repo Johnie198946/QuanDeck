@@ -83,7 +83,7 @@ try {
     await filter('待处理');
     await boardRow(taskTitles[0]).click();
     const card=page.locator('dialog.qps-task-drawer');
-    await card.getByRole('button',{name:'确认回复',exact:true}).click();
+    await card.getByRole('button',{name:'确认并完成',exact:true}).click();
     await card.getByRole('button',{name:'已确认',exact:true}).waitFor();
     await page.keyboard.press('Escape');
     await card.waitFor({state:'hidden'});
@@ -125,9 +125,9 @@ try {
   const row=page.locator('.qn-work-row').filter({hasText:taskTitles[1]});
   await row.locator('.qn-work-open').click();
   const result=row.getByRole('region',{name:'任务结果'});
-  const confirm=result.getByRole('button',{name:'确认这次回复',exact:true});
+  const confirm=result.getByRole('button',{name:'确认并完成',exact:true});
   await confirm.press('Enter');
-  await result.getByText('已确认回复',{exact:true}).waitFor();
+  await result.getByText('已完成',{exact:true}).first().waitFor();
   assert.equal(await row.locator('[aria-label="有新回复"]').count(),0);
   assert.equal(await page.getByRole('button',{name:/新动态/}).count(),0,'cross-page confirmations clear note notifications');
   assert.equal(await confirm.count(),0);
@@ -145,9 +145,10 @@ try {
     const [s]=await api.listProjects();
     const register=JSON.parse(exportCollaboration(s).json).taskRegister;
     return {open:register.openKeys.length,states:register.rows.map(r=>[r.state,r.accepted]),
+      progress:Object.values(s.tasks).flatMap(task=>task.personalRecords??[]).filter(r=>r.progressOrigin?.kind==='reply').length,
       confirmations:s.collaboration.events.filter(e=>e.type==='relay_reply_confirmed').length};
   },repository);
-  assert.deepEqual(snapshot,{open:0,states:[['query_complete',false],['query_complete',false]],confirmations:fromHome?2:1});
+  assert.deepEqual(snapshot,{open:0,states:[[fromHome?'done':'query_complete',false],['done',false]],progress:fromHome?2:1,confirmations:fromHome?2:1});
   // Follow a registered relay link from the project task, then check the same draft in its report tab.
   const html = '<html><body><h1>核对范围</h1><p>参展变化</p><p id="target">参展变化</p></body></html>';
   await page.evaluate(html=>{

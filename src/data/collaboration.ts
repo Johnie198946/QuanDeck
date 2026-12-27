@@ -11,7 +11,9 @@ import {automaticAcceptanceCriterion,isDefaultAcceptanceCriterion} from './taskB
 import { automaticRepairActor, repairInstruction } from './receiptRepairInstruction';
 import { projectRelayDocuments } from './projectRelayDocuments';
 import { buildProjectRelayMemory, renderProjectRelayMemory, projectDispatchRecords } from './projectRelayMemory';
-import { changedDispatch, changedReply, interruptedDispatch, matchesInterruptedDispatch, pendingDiscardReply, taskEndIssue } from './taskClosure';
+import { canCompleteReply, changedDispatch, changedReply, interruptedDispatch, matchesInterruptedDispatch, pendingDiscardReply, taskEndIssue } from './taskClosure';
+import {writingExcerpt} from './projectMemoryFacts';
+import {receiptNarrative} from './receiptNarrative';
 import { boundClientInstallRequired, validClientInstallReceipt, type ClientInstallReceipt } from './clientInstallEvidence';
 import { assertCriterionEvidenceReady, criterionEvidenceRequirements, criterionReviewHash, verifyCriterionEvidence,
   type CriterionEvidenceReceipt, type CriterionVisualReview, type ReadableEvidence } from './evidencePreflight';
@@ -444,11 +446,13 @@ export interface Blackboard {
 export const taskKey = (taskId: string, workItemId?: string | null) =>
   workItemId ? taskId + "::" + workItemId : taskId;
 export function confirmRelayReplyCommand(project:Snapshot, taskId:string, workItemId:string | undefined,
-  reply:NonNullable<ReturnType<typeof currentRelayReply>>):CollaborationCommand {
+  reply:NonNullable<ReturnType<typeof currentRelayReply>>,canStop=false):CollaborationCommand {
+  const expectedVersion=project.collaboration?.tasks[taskKey(taskId,workItemId)]?.version ?? 1;
+  const complete=!workItemId && canCompleteReply(project,taskId,reply,canStop);
+  const payload={...relayReplyRef(reply),...(complete && {complete:true,replyHash:hashText(reply.round.reply)})};
   return {
-    projectId:project.project.id, type:'confirm_relay_reply', taskId, workItemId,
-    expectedVersion:project.collaboration?.tasks[taskKey(taskId,workItemId)]?.version ?? 1,
-    idempotencyKey:crypto.randomUUID(), payload:{...relayReplyRef(reply)},
+    projectId:project.project.id, type:'confirm_relay_reply', taskId, workItemId, expectedVersion,
+    idempotencyKey:'confirm-reply:'+hashText(JSON.stringify([project.project.id,taskId,workItemId,expectedVersion,payload])),payload,
   };
 }
 export function continuationPins(selection: ResultContinuationInput): ResultContinuationPin[] {
@@ -1267,7 +1271,7 @@ const payloadFields: Record<CollaborationCommandType, string[]> = {
   revise_task: ["goal", "criteria", "reason", "owner"],
   set_task_state: ["status", "reason"],
   archive_task: ["reason"],
-  confirm_relay_reply: ["sessionId","runId","roundId"],
+  confirm_relay_reply: ["sessionId","runId","roundId","complete","replyHash"],
   end_task: ["note","discardedReply","discardedDispatch","manual"],
   shared_decision: ["action","decisionId","title","scope","taskKeys","suggestionId","text","taskKey","optionId","reason","expectedRevision"],
   record_decision: ["decisionId", "text", "kind", "withdrawn", "expectedRevision"],
@@ -1635,11 +1639,32 @@ function execute(
       const reply = currentRelayReply(s, t!.taskId, t!.workItemId);
       if (['done','cancelled','in_review'].includes(t!.status) || !reply || !matchesRelayReply(reply,p))
         fail('STALE_REPLY','这次回复或任务状态已更新，请查看当前回复。');
+      if (p.complete!==undefined && p.complete!==true || p.complete===undefined && p.replyHash!==undefined)
+        fail('SCHEMA_INVALID','确认方式无效，请重新打开任务。');
+      if (p.complete) {
+        if (t!.workItemId || p.replyHash!==hashText(reply.round.reply) || !canCompleteReply(s,t!.taskId,reply,true))
+          fail('STALE_REPLY','任务或执行状态已变化，进展和完成状态均未保存，请重新核对。');
+        if (!reply.session.runtime!.stoppedConfirmed)
+          fail('REPLY_STOP_REQUIRED','会话尚未确认停止，任务未完成。');
+      }
+      const at=time();
       if (!reply.confirmed) {
         reply.session.runtime!.confirmedReplyId = reply.round.id;
-        t!.version++;
-        event(c, 'relay_reply_confirmed', t!.key, label, JSON.stringify([reply.session.id, p.runId, reply.round.id]));
+        event(c, 'relay_reply_confirmed', t!.key, label, JSON.stringify([reply.session.id, p.runId, reply.round.id]),at);
       }
+      if (p.complete) {
+        const task=s.tasks[t!.taskId],progressId=id('progress');
+        const excerpt=writingExcerpt(receiptNarrative(reply.round.reply).body,180);
+        (task.personalRecords??=[]).push({id:progressId,at,text:excerpt || '已确认任务回复，详情见原文。',
+          progressOrigin:{kind:'reply',...relayReplyRef(reply)}});
+        event(c,'task_progress_recorded',t!.key,label,JSON.stringify({inputId:progressId,origin:'reply'}),at);
+        task.completion={reason:'reply',at,progressId};
+        delete task.scheduleDispatch;
+        stopTaskClocks(s,t!.taskId,at);
+        t!.status='done';
+        event(c,'task_completed_by_reply',t!.key,label,progressId,at);
+      }
+      if (!reply.confirmed || p.complete) t!.version++;
       result.resourceId = reply.round.id;
       break;
     }
