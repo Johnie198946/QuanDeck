@@ -25,7 +25,9 @@ try {
   execFileSync('codesign', ['--verify', '--deep', '--strict', installed], { stdio: 'inherit' });
   const bundledVersion = execFileSync('/usr/libexec/PlistBuddy', ['-c', 'Print :CFBundleShortVersionString', path.join(installed, 'Contents/Info.plist')], { encoding: 'utf8' }).trim();
   if (bundledVersion !== version) throw new Error(`Wrong app version: ${bundledVersion}`);
-  execFileSync(path.join(installed, 'Contents/MacOS/QuanDeck'), ['--smoke-test'], {
+  execFileSync(path.join(installed, 'Contents/MacOS/QuanDeck'), [
+    '--smoke-test', '--user-data-dir='+path.join(temp,'profile'), '--use-mock-keychain', '--password-store=basic',
+  ], {
     env: { ...process.env, QUANDECK_SMOKE_OUTPUT: smoke, QUANDECK_SMOKE_DATA: path.join(temp, 'profile') },
     timeout: 90000, stdio: 'inherit',
   });

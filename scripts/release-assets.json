@@ -2,6 +2,11 @@
   "schema": 1,
   "assets": [
     {
+      "path": "src/assets/tools/ego-lite.png",
+      "sha256": "2822b28752520f2a5506cb0693c8db2fd1ec0345806454b5f92d999b84b5bc1f",
+      "category": "product-brand"
+    },
+    {
       "path": "src/assets/launch/corona.webp",
       "sha256": "769e85e6b0043799507998e07cfe6aeb0eaa80e4ee750932ab6f3359342004b1",
       "category": "product-artwork"

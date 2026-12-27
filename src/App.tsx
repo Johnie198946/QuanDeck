@@ -24,6 +24,7 @@ import { WorkdeckProvider, useWorkdeck } from './state/WorkdeckContext';
 import { ProjectDialog } from './components/projects/ProjectDialog';
 import { ProductNavigation, type MainPage } from './components/layout/ProductNavigation';
 import { SettingsDialog } from './components/settings/SettingsDialog';
+import { AgentToolPrompts } from './components/settings/AgentToolkit';
 import { ResultsGallery } from './components/results/ResultsGallery';
 import { ScheduleSheet } from './components/schedule/ScheduleSheet';
 import { Journal } from './components/journal/Journal';
@@ -570,6 +571,7 @@ function Workbench() {
     {settingsOpen && <SettingsDialog initialSection={settingsSection} permissionRunId={permissionRunId} onClose={() => { setSettingsOpen(false); setPermissionRunId(undefined); }} />}
     <ScheduleSheet key={snap.project.id} open={scheduleOpen} onClose={() => setScheduleOpen(false)} />
     <MergeFxLayer />
+    <AgentToolPrompts/>
     <Toasts projectSpace={activePage==='projects' && projectView==='space'}/>
   </div></OutlineCenter></WorkspaceAssistantProvider>;
 }

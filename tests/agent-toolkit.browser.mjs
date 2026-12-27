@@ -1,0 +1,150 @@
+import assert from 'node:assert/strict';
+import { mkdir, stat } from 'node:fs/promises';
+import path from 'node:path';
+import { withIsolatedPage } from './fixtures/isolated-chromium.mjs';
+import { withToolkitAgent } from './fixtures/toolkit-agent.mjs';
+import { seedNoteAgentSession } from './fixtures/note-agent-session.mjs';
+
+const origin=process.env.QUANDECK_UI_URL || 'http://127.0.0.1:4173';
+const output=process.env.QUANDECK_UI_OUTPUT || 'output/toolkit';
+await mkdir(output,{recursive:true});
+await withToolkitAgent(async ({kit,runtime,events,report,link,version})=>{
+  await withIsolatedPage({viewport:{width:1360,height:900},locale:'zh-CN',reducedMotion:'reduce'},async page=>{
+    page.setDefaultTimeout(12000);
+    const errors=[];
+    page.on('pageerror',e=>errors.push(e.message));
+    await page.route('**/*',r=>new URL(r.request().url()).origin===origin?r.continue():r.abort());
+    await seedNoteAgentSession(page,{received:true});
+    const methods={
+      readAgentToolkit:kit.read,startAgentTool:kit.start,stopAgentTool:kit.stop,
+      getAgentToolOffer:kit.offer,dismissAgentTool:kit.dismiss,setAgentToolSuggestions:kit.setSuggestions,
+      listPendingPermissionRuns:()=>runtime.listPendingPermissionRuns(),controlRun:kit.control
+    };
+    for(const [name,fn] of Object.entries(methods)) await page.exposeFunction('test_'+name,fn);
+    await page.addInitScript(names=>{
+      const attach=host=>{
+        for(const name of names) host[name]=window['test_'+name];
+        host.onAgentToolkit=listener=>{
+          const fn=e=>listener(e.detail);
+          window.addEventListener('test-tool',fn);
+          return ()=>window.removeEventListener('test-tool',fn);
+        };
+        host.onRunEvent=listener=>{
+          const fn=e=>listener(e.detail);
+          window.addEventListener('test-run',fn);
+          return ()=>window.removeEventListener('test-run',fn);
+        };
+        host.openRun=async id=>{window.openedRun=id;};
+        return host;
+      };
+      if (window.quandeckDesktop) attach(window.quandeckDesktop);
+      else Object.defineProperty(window,'quandeckDesktop',{configurable:true,set(value){
+        Object.defineProperty(window,'quandeckDesktop',{configurable:true,writable:true,value:attach(value)});
+      }});
+    },Object.keys(methods));
+    const emit=(name,value)=>void page.evaluate(([type,detail])=>window.dispatchEvent(new CustomEvent(type,{detail})),[name,value]).catch(()=>{});
+    const listener=e=>emit('test-tool',e);
+    events.add(listener);
+    const off=runtime.subscribe(e=>emit('test-run',{runId:e.runId}));
+    const button=(name,root=page)=>root.getByRole('button',{name,exact:true});
+    const settings=page.getByRole('dialog',{name:'我的设置'});
+    const modal=page.locator('dialog.qd-tool-confirm[open]');
+    const capture=async name=>page.screenshot({path:path.join(output,name+'.png'),animations:'disabled'});
+    async function open() {
+      await button('设置').waitFor({timeout:90000});
+      await button('设置').click();
+      await button('工具库',page.locator('#qd-account-menu')).click();
+      await settings.getByRole('tab',{name:'工具库',selected:true}).waitFor();
+      await settings.getByRole('list',{name:'本机工具'}).waitFor();
+    }
+    const close=async()=>{await button('关闭我的设置',settings).click();await settings.waitFor({state:'hidden'});};
+    async function decide(name) {
+      await button('处理授权',settings).click();
+      const region=settings.getByRole('region',{name:'操作授权'});
+      await region.waitFor();
+      await region.getByRole('button',{name:new RegExp('^'+name+'(?:\\s|$)')}).click();
+      await page.waitForFunction(async()=>!(await window.quandeckDesktop.listPendingPermissionRuns()).length);
+      await settings.getByRole('tab',{name:'工具库',exact:true}).click();
+    }
+    try {
+      await page.goto(origin);
+      await open();
+      assert.deepEqual(await settings.getByRole('tab').allTextContents(),['个人资料','Agent 管理','工具库','工具授权','本地知识库','地图服务','提醒','数据管理']);
+      assert.equal(await settings.locator('.qd-tool-item').count(),5);
+      await settings.locator('.qd-toolkit-logo img').evaluateAll(imgs=>Promise.all(imgs.map(img=>img.decode())));
+      assert.equal(await settings.locator('.qd-toolkit-logo').count(),5);
+      assert.equal(await settings.locator('.qd-toolkit-logo img').count(),4);
+      assert.equal(await button('添加 jq',settings).evaluate(el=>getComputedStyle(el).borderWidth),'0px');
+      await capture('01-tools');
+      await button('添加 jq',settings).click();
+      await modal.getByLabel('执行 Agent').selectOption('hermes');
+      await capture('02-confirm');
+      await modal.press('Escape');
+      await modal.waitFor({state:'hidden'});
+      assert.equal(runtime.listRuns().length,0);
+      await button('添加 jq',settings).click();
+      await modal.getByLabel('执行 Agent').selectOption('hermes');
+      await button('安装并测试',modal).click();
+      await settings.getByText('待你确认',{exact:true}).waitFor();
+      await capture('03-permission');
+      await decide('拒绝');
+      await settings.getByText('未通过',{exact:true}).waitFor();
+      assert.equal(await stat(link).catch(()=>null),null);
+      await close();
+      await report('unavailable');
+      assert.equal(kit.offer(),null);
+      await report('missing');
+      await modal.getByText('Hermes 缺少 jq，要安装吗？').waitFor();
+      await capture('04-suggest');
+      await button('取消',modal).click();
+      await modal.waitFor({state:'hidden'});
+      await report('missing');
+      assert.equal(kit.offer(),null);
+      await open();
+      const enable=settings.getByRole('switch',{name:/缺少工具/});
+      await enable.uncheck();
+      await close();await report('missing');assert.equal(kit.offer(),null);
+      await open();await enable.check();await close();
+      await report('missing');
+      await button('安装并测试',modal).click();
+      await modal.waitFor({state:'hidden'});
+      await open();
+      await settings.getByLabel('查看 Agent').selectOption('hermes');
+      await decide('允许本次');
+      await settings.getByLabel('查看 Agent').selectOption('hermes');
+      await settings.getByText('可用 · '+version,{exact:true}).waitFor();
+      assert.ok((await stat(link)).isFile());
+      await capture('05-verified');
+      await button('查看会话',settings).click();
+      assert.equal(await page.evaluate(()=>window.openedRun),(await kit.read()).results[0].runId);
+      await settings.getByLabel('查看 Agent').selectOption('local-a');
+      await settings.locator('[data-tool="jq"]').first().locator('..').getByText('待测试',{exact:true}).waitFor();
+      await button('测试 jq',settings).click();
+      await button('开始测试',modal).click();
+      await settings.getByText('可用 · '+version,{exact:true}).waitFor();
+      assert.equal((await kit.read()).results.filter(r=>r.stage==='ready').length,2);
+      await close();
+      await page.reload();
+      await open();
+      await settings.getByText('可用 · '+version,{exact:true}).waitFor();
+      await page.setViewportSize({width:390,height:760});
+      await page.emulateMedia({colorScheme:'dark',reducedMotion:'reduce'});
+      await settings.getByText('可用 · '+version,{exact:true}).scrollIntoViewIfNeeded();
+      assert.ok(await settings.evaluate(el=>el.scrollWidth<=el.clientWidth+1));
+      for(const width of [390,320,680]) {
+        await page.setViewportSize({width,height:760});
+        assert.ok(await settings.locator('.qd-tool-item').evaluateAll(rows=>{
+          const boxes=rows.map(row=>row.getBoundingClientRect());
+          return rows.every((row,i)=>row.scrollWidth<=row.clientWidth+1 && row.querySelector('strong').getBoundingClientRect().height<30 &&
+            (!i || boxes[i-1].bottom<=boxes[i].top+1));
+        }),'Tool rows should remain stacked and legible at '+width);
+        if(width===390) await capture('06-narrow');
+      }
+      assert.deepEqual(errors,[]);
+      console.log(JSON.stringify({nativeACPFixture:true,manualCancel:true,denied:true,autoReminder:true,duplicateSuppressed:true,linkedExecutable:version,selectAnother:true,reopened:true,mobile:true,errors}));
+    } catch(error) {
+      console.error(errors.slice(-4), (await page.locator('body').innerText()).slice(-820));
+      await capture('failure');throw error;
+    } finally {off();events.delete(listener);}
+  });
+});

@@ -140,7 +140,10 @@ assert.deepEqual(proposals('显示名改为南方，并关闭桌面提醒',confi
 assert.deepEqual(proposals('把默认 Agent 换成 Claude',config).map(c=>c.after),['claude']);
 assert.equal(proposals('把任务浏览器切换到 ego-lite',config)[0].after,'ego-lite');
 assert.deepEqual(proposals('关闭执行久未更新提醒',config).map(c=>c.key),['alertStalled']);
-assert.equal(settingsFor('查看所有设置').length,7);
+assert.deepEqual(settingsFor('查看所有设置'),['profile','agents','toolkit','permissions','library','maps','notifications','data']);
+assert.deepEqual(settingsFor('打开工具库'),['toolkit']);
+assert.deepEqual(settingsFor('测试 FFmpeg'),['toolkit']);
+assert.deepEqual(settingsFor('请改写「安装 Ego Lite」这句话'),[]);
 assert.deepEqual(settingsFor('帮我把所有的通知都关掉'),['notifications']);
 assert.deepEqual(settingsFor('帮我开启自动保存'),['library']);
 assert.deepEqual(proposals('帮我把所有的通知都关掉',config).map(c=>[c.key,c.after]),[['notifications',false]]);

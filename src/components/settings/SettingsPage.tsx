@@ -8,6 +8,7 @@ import { ObsidianLogo } from '../ui/ObsidianLogo';
 import { useSurfaceChange } from '../ui/surfaceMotion';
 import { AgentApprovalSettings } from './AgentApprovalSettings';
 import { AgentSettings } from './AgentSettings';
+import { AgentToolkit } from './AgentToolkit';
 import { DataSettings } from './DataSettings';
 import { ExternalSelectionAccess } from './ExternalSelectionAccess';
 import { GoogleMapsSettings } from './GoogleMapsSettings';
@@ -45,6 +46,7 @@ export function SettingsPage({ titleId, initialSection, permissionRunId }: {
   }, []);
   const tabs = useRef<HTMLDivElement>(null);
   const [section, setSection] = useState<SettingsSection>(() => validSection(initialSection));
+  const [toolAgent,setToolAgent]=useState<string>();
   const index = sections.findIndex(item => item.id === section);
   const panel = useSurfaceChange<HTMLElement>(index, 'panel');
 
@@ -86,6 +88,9 @@ export function SettingsPage({ titleId, initialSection, permissionRunId }: {
         {item.id === 'profile' && <ProfileSettings/>}
         {item.id === section && <>
           {section === 'agents' && <AgentSettings onPermissions={() => select(sections.findIndex(tab => tab.id === 'permissions'))} />}
+          {section === 'toolkit' && <AgentToolkit selected={toolAgent} setSelected={setToolAgent}
+            onAgents={() => select(sections.findIndex(tab => tab.id === 'agents'))}
+            onPermissions={() => select(sections.findIndex(tab => tab.id === 'permissions'))}/>}
           {section === 'permissions' && <PermissionSettings runId={permissionRunId} />}
           {section === 'library' && <MarkdownVaultSettings/>}
           {section === 'maps' && <GoogleMapsSettings/>}

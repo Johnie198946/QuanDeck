@@ -1,0 +1,66 @@
+.qd-settings .qd-toolkit-tools { display: block; margin: 0; padding: 0; list-style: none; }
+.qd-settings .qd-tool-summary { padding: 4px 0 14px; }
+.qd-tool-item {
+  display: grid; grid-template-columns: 36px minmax(0, 1fr) auto; gap: 14px;
+  align-items: center; padding: 11px 0; border-bottom: 1px solid var(--qd-line);
+}
+.qd-toolkit-logo {
+  width: 36px; height: 36px; display: grid; place-items: center; align-self: start;
+  flex: none; color-scheme: light; margin-top: 2px;
+}
+.qd-toolkit-logo img { display: block; width: 32px; height: 32px; object-fit: contain; user-select: none; }
+.qd-toolkit-logo[data-tool="ego-lite"] img { width: 36px; height: 36px; }
+.qd-toolkit-logo[data-tool="jq"] img { width: 34px; height: 34px; }
+.qd-toolkit-logo b {
+  font: 750 28px/.95 var(--font-mono,ui-monospace,monospace);
+  letter-spacing: -.11em; padding: 0 .1em .18em 0; color: #bf502b;
+}
+.qd-tool-name, .qd-tool-links, .qd-tool-agent, .qd-tool-scope > span, .qd-toolkit-preview { display: flex; gap: 10px; align-items: center; }
+.qd-tool-name { flex-wrap: wrap; row-gap: 3px; }
+.qd-settings .qd-tool-name strong { font-size: 15px; letter-spacing: -.015em; }
+.qd-tool-state {
+  display: inline-flex; align-items: center; gap: 5px; font-size: 12px;
+  line-height: 1.5; color: var(--qd-muted); font-variant-numeric: tabular-nums;
+}
+.qd-tool-state::before { content: ""; width: 6px; height: 6px; border-radius: 50%; background: currentColor; opacity: .55; }
+.qd-tool-state[data-stage=ready] { color: var(--qr-success,var(--qd-run)); }
+.qd-tool-state[data-stage=ready]::before { opacity: 1; }
+.qd-tool-state[data-stage=failed] { color: var(--qd-error); }
+.qd-tool-state:is([data-stage=permission],[data-stage=checking],[data-stage=running],[data-stage=user]) { color: var(--qd-brand); font-weight: 600; }
+.qd-tool-links { margin-top: 3px; font-size: 12px; }
+.qd-tool-links button { color: var(--qd-text); text-decoration: underline; text-decoration-color: var(--qd-line); text-underline-offset: 3px; }
+.qd-tool-links button:hover { text-decoration-color: currentColor; }
+.qd-settings .qd-tool-item p { margin: 1px 0 0; line-height: 1.45; }
+.qd-settings .qd-tool-item .qd-tool-detail { font-size: 12px; margin-top: 4px; }
+.qd-settings button.qd-toolkit-action {
+  display: inline-flex; align-items: center; flex-direction: row; justify-content: flex-end; gap: 5px;
+  min-height: 40px; min-width: 68px; padding: 0 2px 0 7px; border: 0; box-shadow: none;
+  background: transparent; color: var(--qd-text); font-size: 13px; font-weight: 600; white-space: nowrap;
+}
+.qd-settings button.qd-toolkit-action:hover:enabled { background: transparent; text-decoration: underline; text-underline-offset: 4px; }
+.qd-settings button.qd-toolkit-action:focus-visible { outline: 2px solid var(--qd-focus); outline-offset: 2px; }
+.qd-settings button.qd-toolkit-action:disabled { color: var(--qd-muted); }
+.qd-toolkit-action svg { flex: none; }
+.qd-tool-agent { justify-content: space-between; margin-top: 16px; font-size: 14px; font-weight: 550; }
+.qd-tool-agent .qd-agent-select { max-width: 65%; }
+.qd-tool-agent select { width: 100%; }
+.qd-tool-scope {
+  display: grid; gap: 8px; margin: 16px 0 4px; padding: 13px 15px; border-radius: 12px;
+  background: var(--qr-paper,var(--qd-canvas)); font-size: 13px; line-height: 1.55; color: var(--qd-muted);
+}
+.qd-tool-scope > span { align-items: start; overflow-wrap: anywhere; }
+.qd-tool-scope svg { flex: none; margin-top: 2px; }
+.qd-toolkit-preview { gap: 12px; padding-bottom: 10px; border-bottom: 1px solid var(--qd-line); }
+.qd-toolkit-preview strong { display: block; font-size: 14px; color: var(--qd-text); }
+.qd-tool-confirm header h2 { overflow-wrap: anywhere; }
+@media (max-width: 470px) {
+  .qd-tool-item { grid-template-columns: 30px minmax(0,1fr) auto; gap: 10px; }
+  .qd-toolkit-logo, .qd-toolkit-logo img { width: 28px; height: 28px; max-width: 100%; }
+  .qd-toolkit-logo b { font-size: 24px; }
+  .qd-tool-summary { flex-wrap: wrap; }
+  .qd-tool-summary > div:first-child { flex-basis: 110px; }
+  .qd-settings button.qd-toolkit-action { min-width: 54px; padding-left: 2px; }
+  .qd-tool-name { gap: 1px 7px; }
+  .qd-settings .qd-tool-name strong { font-size: 14px; }
+  .qd-settings .qd-tool-item p { font-size: 12px; }
+}

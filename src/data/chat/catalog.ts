@@ -5,6 +5,7 @@ import type {ChatChannel} from './channels';
 export const settingsSections = [
   {id:'profile', label:'个人资料',icon:'user'},
   {id:'agents', label:'Agent 管理',icon:'box'},
+  {id:'toolkit', label:'工具库',icon:'grid'},
   {id:'permissions', label:'工具授权',icon:'lock'},
   {id:'library', label:'本地知识库',icon:'bookmark'},
   {id:'maps', label:'地图服务',icon:'map'},

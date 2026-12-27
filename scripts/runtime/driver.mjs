@@ -213,6 +213,7 @@ export function createRuntimeDriver({ getConversationDirectory, markdownContext,
     if (owner && owner !== run) throw ownershipError('SOURCE_SESSION_OWNED：源会话已有其他执行记录，请打开当前任务');
   };
   const system = createSystemAssistant({ getConversationDirectory, markdownContext, getConnection, getCodexApprovalMode, commandInvocation, spawnProcess, initializeRuntime, runtimeInvocation, sdk: systemSdk, modelConfigDirectory, onModelFallback, initialNoteThreads, saveNoteThreads });
+  const assistanceListeners=new Set();
   for(const id of blockedProjects)system.blockProject(id);
   const snapshot = run => ({ ...run.input, runId: run.runId, sessionId: run.sessionId, connectionId: run.connection.connectionId, projectPath: run.taskWorkspace?.directory ?? run.connection.projectPath, ...(run.taskWorkspace ? {taskWorkspace:run.taskWorkspace} : {}), protocol: run.protocol ?? run.connection.protocol, controls: runtimeControls(run), status: run.status, acceptedAt: run.acceptedAt, acceptance: run.acceptance, tool: run.connection.tool, provider: run.effectiveProvider, model: run.effectiveModel, ...(run.modelSource && {modelSource:run.modelSource}), sequence: run.sequence, events: run.events, tokens: run.tokens, ...(run.threadTokenBase !== undefined ? {threadTokenBase:run.threadTokenBase} : {}), ...(run.threadTokenTotal !== undefined ? {threadTokenTotal:run.threadTokenTotal} : {}), lastReply: run.lastReply, resumePending: !!run.resumePending, health: run.health, fallback: run.fallback, originalConnectionId: run.input.originalConnectionId, stoppedConfirmed: !!run.stoppedConfirmed });
   let persistenceError = null, persistenceWrite = Promise.resolve();
@@ -810,7 +811,23 @@ export function createRuntimeDriver({ getConversationDirectory, markdownContext,
       if (!origin) throw Error('代码任务的项目连接已失效');
       await verifyTaskWorktree(origin.projectPath,run.input,run.taskWorkspace);
     },
-    assist: system.assist,
+    // Read-only completion observers never alter prompts, provider decisions or the original promise.
+    subscribeAssistance(listener) { assistanceListeners.add(listener); return ()=>assistanceListeners.delete(listener); },
+    assist(input,...args) {
+      const promise=system.assist(input,...args);
+      if (assistanceListeners.size) {
+        const report=output=>{
+          const text=typeof output==='string' ? output :
+            [output?.answer,output?.result?.answer,output?.error,output?.message].find(value=>typeof value==='string');
+          if (!text) return;
+          for(const listener of assistanceListeners) {
+            try { listener({origin:input.requestId,connectionId:input.connectionId,tool:input.tool,text}); } catch {}
+          }
+        };
+        void promise.then(receipt=>report(receipt?.output),error=>report(error?.message));
+      }
+      return promise;
+    },
     prepareConversation: system.prepareConversation,
     prepareTravelIdeas: system.prepareTravelIdeas,
     forgetNote: system.forgetNote,

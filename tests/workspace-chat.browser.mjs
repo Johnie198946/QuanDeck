@@ -3,11 +3,10 @@ import assert from 'node:assert/strict';
 import {mkdir} from 'node:fs/promises';
 import {join} from 'node:path';
 
-const {chromium}=await import(process.env.QUANDECK_PLAYWRIGHT_MODULE||'playwright');
+import {withIsolatedPage} from './fixtures/isolated-chromium.mjs';
 const out=process.env.QUANDECK_UI_OUTPUT||'output/workspace-chat';
 await mkdir(out,{recursive:true});
-const browser=await chromium.launch({channel:'chrome',headless:true});
-const page=await browser.newPage({viewport:{width:1370,height:910},locale:'zh-CN',timezoneId:'Asia/Shanghai',reducedMotion:'reduce'});
+await withIsolatedPage({viewport:{width:1370,height:910},locale:'zh-CN',timezoneId:'Asia/Shanghai',reducedMotion:'reduce'},async page=>{
 page.setDefaultTimeout(8000);
 const errors=[];
 page.on('pageerror',e=>errors.push(e.message));
@@ -116,7 +115,7 @@ try{
   await waitSaved('设置已保存');
   await say('查看我的设置',/小南/);
   assert.match(await last.innerText(),/桌面提醒 关闭/);
-  for(const section of ['个人资料','Agent 管理','工具授权','本地知识库','地图服务','提醒','数据管理']){
+  for(const section of ['个人资料','Agent 管理','工具库','工具授权','本地知识库','地图服务','提醒','数据管理']){
     await openTool(section==='提醒'?'提醒设置':section);
     await page.getByRole('tab',{name:section,exact:true,selected:true}).waitFor();
     await click('关闭我的设置',top);
@@ -448,4 +447,5 @@ try{
   console.error((await page.locator('dialog[open]').last().innerText({timeout:900}).catch(()=>'' )).slice(-850));
   await shot('failure');
   throw e;
-}finally{await browser.close()}
+}
+});

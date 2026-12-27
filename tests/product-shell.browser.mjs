@@ -2,13 +2,11 @@
 import assert from 'node:assert/strict';
 import { mkdir } from 'node:fs/promises';
 import path from 'node:path';
-const { chromium } = await import(process.env.QUANDECK_PLAYWRIGHT_MODULE || 'playwright');
+import {withIsolatedPage} from './fixtures/isolated-chromium.mjs';
 const origin = process.env.QUANDECK_UI_URL || 'http://127.0.0.1:4321';
 const output = process.env.QUANDECK_UI_OUTPUT || 'output/product/shell-browser';
 await mkdir(output,{recursive:true});
-const browser = await chromium.launch({headless:true,channel:'chrome'});
-try {
-  const page = await browser.newPage({viewport:{width:1440,height:930},timezoneId:'Asia/Shanghai'});
+await withIsolatedPage({viewport:{width:1440,height:930},timezoneId:'Asia/Shanghai'},async page=>{
   const errors=[];
   const externalRequests=[];
   page.on('pageerror',error=>errors.push(error.message));
@@ -80,7 +78,7 @@ try {
   await page.getByRole('button',{name:'设置',exact:true}).click();
   await page.locator('#qd-account-menu').getByRole('button',{name:'个人资料'}).click();
   await page.getByRole('dialog',{name:'我的设置'}).waitFor();
-  assert.deepEqual(await page.getByRole('tab').allTextContents(),['个人资料','Agent 管理','工具授权','本地知识库','地图服务','提醒','数据管理']);
+  assert.deepEqual(await page.getByRole('tab').allTextContents(),['个人资料','Agent 管理','工具库','工具授权','本地知识库','地图服务','提醒','数据管理']);
   const image=await page.evaluate(()=>{
     const canvas=document.createElement('canvas');
     canvas.width=canvas.height=8;
@@ -164,5 +162,5 @@ try {
   assert.equal(await page.getByRole('region',{name:'待核对的资料关联'}).count(),0, 'Shared note sources do not add a homepage panel');
   assert.deepEqual(externalRequests,[],'Product shell has no external styling or font requests.');
   assert.deepEqual(errors,[]);
-  console.log(JSON.stringify({fixedNavigation:true,homeShowsCalendarAndBoard:true,taskManagementFocus:true,homeRailOnLeft:true,settingsSeven:true,profilePersists:true,sharedSearch:true,overnightPlan:true,overdueTodo:true,homeRelationsRemoved:true,narrow360:true,consistentTitleScales:[320,768,1024,1440],errors}));
-} finally { await browser.close(); }
+  console.log(JSON.stringify({fixedNavigation:true,homeShowsCalendarAndBoard:true,taskManagementFocus:true,homeRailOnLeft:true,settingsEight:true,profilePersists:true,sharedSearch:true,overnightPlan:true,overdueTodo:true,homeRelationsRemoved:true,narrow360:true,consistentTitleScales:[320,768,1024,1440],errors}));
+});

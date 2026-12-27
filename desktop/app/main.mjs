@@ -1,4 +1,5 @@
 import {createSharedPreview,shareThumbnail} from './shared-preview.mjs';
+import {createAgentToolkit} from './agent-toolkit.mjs';
 import { installedVersionNotice, windowUpdates } from './window-updates.mjs';
 import {createRedNoteReader} from './share-browser.mjs';
 import {createMarkdownVault} from './markdown-vault.mjs';
@@ -578,6 +579,19 @@ if (ownsInstance) app.whenReady().then(async () => {
   const handle = (name, fn) => ipcMain.handle(name, (event, ...args) => { requireTrusted(event); return fn(...args); });
   ipcMain.handle('window-state', event => { requireTrusted(event); const target = BrowserWindow.fromWebContents(event.sender); return { maximized: target.isMaximized(), fullscreen: target.isFullScreen() }; });
   ipcMain.handle('window-fullscreen', event => { requireTrusted(event); const target = BrowserWindow.fromWebContents(event.sender); target.setFullScreen(!target.isFullScreen()); });
+  const {reusableAgentProfiles: toolkitProfiles} = await import('./workdeck-core.mjs');
+  const toolkit=createAgentToolkit({
+    runtime:service.runtime, store, profiles:()=>toolkitProfiles(store.read('quandeck.configured-agents.v1',[])).profiles,
+    connections:()=>service.exportConnections(), canStart:()=>!quitting && !maintenanceActive,
+    notify:event=>broadcast('agent-toolkit-event',event)
+  });
+  app.once('will-quit',()=>toolkit.dispose());
+  handle('agent-toolkit-read',toolkit.read);
+  handle('agent-toolkit-start',toolkit.start);
+  handle('agent-toolkit-stop',toolkit.stop);
+  handle('agent-toolkit-offer',toolkit.offer);
+  handle('agent-toolkit-dismiss',toolkit.dismiss);
+  handle('agent-toolkit-suggestions',toolkit.setSuggestions);
   handle('codex-browser-read', getCodexBrowserMode);
   handle('codex-browser-save', async mode => {
     if (!['auto', 'ego-lite'].includes(mode)) throw new Error('无效的浏览器设置');
@@ -2117,7 +2131,14 @@ if (ownsInstance) app.whenReady().then(async () => {
     const result = await dialog.showOpenDialog(BrowserWindow.getFocusedWindow() || window, { properties: ['openFile', 'multiSelections'], title: '添加讨论资料', filters: [{ name: '图片、视频与文档', extensions: PREVIEW_EXTENSIONS }] });
     return result.canceled ? [] : attachments.importFiles(id, result.filePaths);
   });
-  handle('run-open', openRun); handle('run-read', async id => (await workflowHost()).read(id)); handle('run-control', controlRun);
+  handle('run-open', openRun);
+  handle('run-read', async id => {
+    const run=service.runtime.read(id);
+    if (!run.toolkitId) return (await workflowHost()).read(id);
+    return {...run, controls: {...run.controls,canReply:false,canResume:false}};
+  });
+  handle('run-control', (id,action,payload)=>service.runtime.read(id).toolkitId ?
+    toolkit.control(id,action,payload) : controlRun(id,action,payload));
   handle('installers-clean', () => cleanOlderInstallers(app.getPath('downloads'), app.getVersion()));
   handle('workspace-export-json', async () => {
     const result = await dialog.showSaveDialog(BrowserWindow.getFocusedWindow() || window, {

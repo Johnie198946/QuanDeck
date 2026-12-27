@@ -25,6 +25,7 @@ export async function readSettings({host,snap:before,api}:Context,sections:Setti
   details.profile=describe('name','compact','reduceMotion','logDensity');
   details.notifications=describe('notifications','alertImportant','alertExceptions','alertStalled');
   details.agents=(agents.length?'已添加 '+agents.map(a=>a.name).join('、')+'。'+describe('defaultAgent'):'还没有配置 Agent。');
+  details.toolkit='在工具库选择 Agent 安装或测试本机工具，也可设置缺少工具时是否提醒。';
   details.permissions='在工具授权中核对请求、选择审批方式或管理端外摘录。';
   details.library='可在桌面客户端连接本地 Markdown 知识库。';
   details.maps='在地图服务中配置 Google 地图和路线插画。';
