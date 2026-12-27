@@ -16,6 +16,10 @@ import {TripChoices} from './TripChoices';
 import {referenceContext} from '../../../src/data/noteDiscussion';
 import {useWorkspaceRequest} from '../../../src/components/chat/WorkspaceAssistant';
 import {suggestsWork} from '../../../src/data/workBrief';
+import {needsGuidance} from '../../../src/data/projections/studioProjects';
+import {suggestProject} from '../../../src/data/studioProjectChoice';
+import {ProjectChoice,type ProjectReply} from './ProjectChoice';
+import type {FormatSource} from './FormatPane';
 import {plainStudioChat,studioIntent,studioRoute,usesCurrentTrip} from '../../../src/data/studioIntents';
 import {channelNames,channelSwitch,turnChannel,type ChatChannel} from '../../../src/data/chat/channels';
 import {ChannelPicker} from './ChannelPicker';
@@ -334,6 +338,7 @@ export function Draft({turn:opened,close}:{turn:StudioTurn;close:()=>void}){
 
 function Reply({turn,live,visible,onWrite}:{turn:StudioTurn;live?:Job;visible:boolean;onWrite:()=>void}){
   const {busy,ask,go,note,notify,studio,preview}=useStudio();
+  const {api}=useWorkdeck();
   const side=useSidebar();
   const [review,show]=useState(false);
   const receipt=turn.result,s=receipt&&completeAnswer(receipt).shape;
@@ -407,7 +412,11 @@ function Reply({turn,live,visible,onWrite}:{turn:StudioTurn;live?:Job;visible:bo
       if(turn.workspace&&!(studio.kind==='travel'&&!turn.workspace.localOnly&&tripCollection(turn.question)))workspace=prepareQuestion({area:'note',text:turn.question,retry:turn.id,retryScope:turn.workspace,channel:turn.channel,
         origin:{noteId:note.id,projectId:studio.work?.owner?.project||note.specProjectId},context:referenceContext('',turn.reference)});
     }catch(error){notify(message(error),true);return}
-    ask(flight?'flights':quick?'ideas':turn.workspace&&!workspace&&studio.kind==='travel'?'consult':turn.mode,turn.question,undefined,{reference:turn.reference,channel:turn.channel,workspace,interpret:turn.interpret,reuse:turn.reuse,updateView:turn.updateView,expandIdeas:turn.expansion});
+    const first=!workspace&&!turn.workspace&&!turn.reference&&!studio.work&&!turn.expansion&&turn.question===studio.seed&&
+      studio.turns.at(-1)?.id===turn.id&&!studio.turns.some(t=>t.result);
+    ask(flight?'flights':quick?'ideas':turn.workspace&&!workspace&&studio.kind==='travel'?'consult':turn.mode,turn.question,undefined,{
+      reference:turn.reference,channel:turn.channel,workspace,interpret:turn.interpret,reuse:turn.reuse,
+      updateView:turn.updateView,expandIdeas:turn.expansion,suggestProject:first?suggestProject(api):undefined});
   };
   const vote=(v:'up'|'down')=>void editStudio(note.id,(_,s)=>{
     const t=s.turns.find(t=>t.id===turn.id);
@@ -492,7 +501,7 @@ function Reply({turn,live,visible,onWrite}:{turn:StudioTurn;live?:Job;visible:bo
     {review&&<Draft turn={turn} close={()=>show(false)}/>}
   </article>;
 }
-export function StudioChat({notes,hidden,job,close,quote,clear,manage}:{manage:(q:string)=>void;notes:KnowledgeNote[];hidden:boolean;job:Job;close:()=>void;quote:string;clear:()=>void}){
+export function StudioChat({notes,hidden,job,close,quote,clear,manage,flush,openNote}:{openNote:(id:string,guide?:string)=>void;flush:FormatSource['flush'];manage:(q:string)=>void;notes:KnowledgeNote[];hidden:boolean;job:Job;close:()=>void;quote:string;clear:()=>void}){
   const {studio,ask,go,notify,note,addMaterial,jobs}=useStudio();
   const [text,change]=useState('');
   const {api,projectSnapshots,refreshProjects,toast}=useWorkdeck();
@@ -502,6 +511,7 @@ export function StudioChat({notes,hidden,job,close,quote,clear,manage}:{manage:(
   const [progress,write]=useState<'project'|{text:string;original?:boolean}>();
   const side=useSidebar();
   const ownField=useRef<HTMLTextAreaElement>(null);
+  const decision=useRef<ProjectReply>(null);
   const field=side?.field??ownField;
   const pasted=useNotePaste(field,s=>notify(s,true));
   const reference=side?.reference;
@@ -546,7 +556,8 @@ export function StudioChat({notes,hidden,job,close,quote,clear,manage}:{manage:(
       }});
     };
     if(onlyText&&direct&&!isLocalOnly(q))return replyDirect();
-    if(onlyText&&!direct&&!channel&&studio.kind==='note'&&progressCommand(q)){openProgress();return}
+    if(onlyText&&!direct&&!channel&&decision.current?.receive(q,()=>change(current=>current===text?'':current)))return;
+    if(onlyText&&!direct&&!channel&&studio.kind==='note'&&!isLocalOnly(q)&&progressCommand(q)){openProgress();return}
     if(onlyText&&!direct&&!channel&&studio.kind==='note'&&!isLocalOnly(q)&&suggestsWork(q)){manage(q);return}
     const next=onlyText&&channelSwitch(q);
     if(next){pick(next==='auto'?undefined:next);change('');field.current?.focus();return}
@@ -558,12 +569,13 @@ export function StudioChat({notes,hidden,job,close,quote,clear,manage}:{manage:(
         explicitOnly:!!action||!!reference||currentTrip});
     }catch(error){notify(message(error),true);return}
     const sources=currentTrip?undefined:writingSources(api,text,studio.work?.owner?.project||note.specProjectId);
-    if(onlyText&&!channel&&!workspace&&!sources&&plainStudioChat(q,studio,route))return replyDirect();
+    if(onlyText&&!channel&&!workspace&&!sources&&!needsGuidance(q)&&plainStudioChat(q,studio,route))return replyDirect();
     const content=[quote&&'引用正文「'+quote+'」',q].filter(Boolean).join('\n');
     if(content.length>6000){notify('引用和问题合计请控制在 6000 字以内。',true);return}
     latest();
     const interpret=onlyText&&!workspace?studioIntent(q,studio,route,channel):undefined;
     ask(workspace?'note':choice,content,undefined,{reference,workspace,interpret,channel:onlyText?route.channel:undefined,
+      suggestProject:onlyText&&!workspace&&!studio.work&&!sources?suggestProject(api):undefined,
       sources,onSaved:()=>{
       change(current=>current===text?'':current);
       side?.attach(current=>current===reference?undefined:current);
@@ -583,6 +595,8 @@ export function StudioChat({notes,hidden,job,close,quote,clear,manage}:{manage:(
         <Icon name="message" size={14}/>原笔记 · {[note.expansions.length?note.expansions.length+' 轮问答':'',note.records?.length?note.records.length+' 条摘录':''].filter(Boolean).join('、')} <Icon name="chevron-right" size={13}/>
       </button>}
       {studio.turns.map(t=><Reply key={t.id} turn={t} onWrite={()=>field.current?.focus()} visible={!hidden&&!side?.selected} live={jobs?.find(j=>j.id===t.id)}/>)}
+      {studio.turns.at(-1)?.projectProposal&&<ProjectChoice key={studio.turns.at(-1)?.id} ref={decision}
+        note={note} busy={busy} composing={!!(text.trim()||reference||quote||pasted.has)} flush={flush} openNote={openNote} focus={()=>field.current?.focus()}/>}
       {side?.hasTasks&&<ChatTasks latest={latest}/>}
       {!studio.turns.length&&!side?.hasTasks&&<div className="qds-empty"><p>继续说说想法，或选中正文里的一段来提问。</p></div>}
     </div></div>

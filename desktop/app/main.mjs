@@ -1575,7 +1575,8 @@ if (ownsInstance) app.whenReady().then(async () => {
     const askAgentPermission=interactionFor(event);
     if(maintenanceActive)throw Error('正在维护数据，请稍后重试。');
     return assistantRequests.run(event.sender.id,input?.requestId,async signal=>{
-      const {reusableAgentProfiles,projectFollowUp}=await import('./workdeck-core.mjs');
+      const {reusableAgentProfiles,projectFollowUp,isLocalOnly}=await import('./workdeck-core.mjs');
+      if(isLocalOnly(input?.question||''))throw Error('这条消息要求仅在本机处理，已停止发送。');
       const configured=store.read('quandeck.configured-agents.v1',[]);
       const profiles=reusableAgentProfiles(configured).profiles;
       const connection=input?.agentConnectionId===undefined?
@@ -1640,8 +1641,9 @@ if (ownsInstance) app.whenReady().then(async () => {
     const askAgentPermission=interactionFor(event);
     if(maintenanceActive)throw Error('正在维护数据，请稍后重试。');
     return assistantRequests.run(event.sender.id,input?.requestId,async signal=>{
-      const [{composeStudio},{resolveTripMaterial,reusableAgentProfiles,parseWorkAnswer,readCardMedia,readAgentTravelReply,itineraryBrief,operationContext,tripOperationContext,readAlternatives,attachDirectNoteReply,studioClock,projectFollowUp}]=await Promise.all([
+      const [{composeStudio},{resolveTripMaterial,reusableAgentProfiles,parseWorkAnswer,readCardMedia,readAgentTravelReply,itineraryBrief,operationContext,tripOperationContext,readAlternatives,attachDirectNoteReply,studioClock,projectFollowUp,isLocalOnly,previousClarification}]=await Promise.all([
         import('./travel-studio.mjs'),import('./workdeck-core.mjs')]);
+      if(isLocalOnly(input?.question||''))throw Error('这条消息要求仅在本机处理，已停止发送。');
       const directClock=input.direct===true?studioClock():undefined;
       const connection=studioConnection(reusableAgentProfiles);
       const check=input?.workspace&&workspaceSourceGuard(input.workspace,{signal,readKnowledge,project:id=>store.readProject(id)});
@@ -1652,6 +1654,12 @@ if (ownsInstance) app.whenReady().then(async () => {
         throw Error('请重新附上本轮图片。');
       const trip=input.direct!==true&&studio?.kind==='travel'&&!input.work&&!input.channel&&['ideas','consult','plan','explore','note'].includes(input.mode);
       const savedTurn=studio?.turns.find(turn=>turn.id===input.requestId);
+      if(input.interpret?.clarification){
+        const prior=previousClarification(studio,input.requestId);
+        if(!prior||!savedTurn||savedTurn.question!==input.question||savedTurn.stopped||savedTurn.result||
+          prior.question!==input.interpret.clarification.question||prior.ask!==input.interpret.clarification.ask)
+          throw Error('待补充的问题已有变化，请在原笔记中继续。');
+      }
       if(input.dialogue&&(!trip||!savedTurn?.dialogue||savedTurn.question!==input.question||
         savedTurn.mode!==input.mode||savedTurn.result||savedTurn.stopped||savedTurn.dismissed))
         throw Error('旅行对话已变化，请回到这篇笔记继续。');

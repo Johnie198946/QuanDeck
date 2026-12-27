@@ -16,7 +16,9 @@ import type {KnowledgeNote} from '../../../src/data/knowledgeNotes';
 import {plainStudioChat,startsTrip,studioIntent,studioIntents as options,studioRoute} from '../../../src/data/studioIntents';
 import {channelEdition,channelSwitch,isChannel,type ChatChannel} from '../../../src/data/chat/channels';
 import {ChannelPicker} from './ChannelPicker';
-import {ensureTripProject} from '../../../src/data/tripProject';
+import {previousTrips,sameMatch,suggestProject} from '../../../src/data/studioProjectChoice';
+import {continuingTrip,keepPersonal,needsGuidance,type ProjectMatch} from '../../../src/data/projections/studioProjects';
+import {DialogCloseButton,ModalDialog} from '../../../src/components/ui/ModalDialog';
 import {useNotePaste} from '../../../src/components/knowledge/NoteMedia';
 import {createPastedStudio,createStudio,submitStudio,studioJob,studioReturns,watchStudio} from '../../../src/data/studioStore';
 import {currentUpdate,updateTitle} from '../../../src/data/projections/tripUpdates';
@@ -93,10 +95,11 @@ function ReturningNotes({notes,open}:{notes:KnowledgeNote[];open:(id:string)=>vo
   return items.length?<nav className="qds-return" aria-label="继续处理笔记">{items}</nav>:null;
 }
 
-export function StudioStart({open,dispatch,onNotes,notes,onAgenda}:{open:(id:string)=>void;onNotes?:()=>void;onAgenda?:(key:string,at:number)=>void;dispatch?:(text:string,projectId?:string)=>void;notes:KnowledgeNote[]}){
+export function StudioStart({open,openGuide,dispatch,onNotes,notes,onAgenda}:{open:(id:string)=>void;openGuide:(id:string)=>void;onNotes?:()=>void;onAgenda?:(key:string,at:number)=>void;dispatch?:(text:string,projectId?:string)=>void;notes:KnowledgeNote[]}){
   const compact=!!dispatch;
   const [output,chooseOutput]=useState<OutputType>();
   const [setup,configure]=useState<TripBrief>();
+  const [journeys,resume]=useState<ProjectMatch[]>();
   const [card,makeCard]=useState(false);
   const [appointment,schedule]=useState<ReturnType<typeof captureSchedule>&{id:string}>();
   const [arranging,arrange]=useState(false);
@@ -128,7 +131,24 @@ export function StudioStart({open,dispatch,onNotes,notes,onAgenda}:{open:(id:str
   }
   const reset=()=>edit({text:'',intent:-1,clips:[],work:undefined,channel:undefined,direct:undefined,action:undefined});
   const choose=(i:number)=>{edit({intent:i===intent?-1:i,channel:undefined,direct:undefined,action:undefined});menu.current?.hidePopover();field.current?.focus()};
-  async function start(mode:StudioMode|'record',i=intent,trip?:TripBrief,selection?:Membership,idea?:string){
+  function showJourney(chosen:ProjectMatch){
+    if(!chosen.resume)return;
+    resume(undefined);reset();
+    if(chosen.legacy)openGuide(chosen.scope.project);else open(chosen.resume);
+  }
+  async function resumeJourney(chosen:ProjectMatch){
+    if(lock.current||!chosen.resume)return;
+    lock.current=true;busy(true);
+    try{
+      const journeys=await previousTrips(api,value);
+      if(!journeys.some(m=>sameMatch(m,chosen))){
+        resume(journeys.length?journeys:undefined);toast('旅行计划已有变化，请重新选择。','error');return;
+      }
+      showJourney(chosen);
+    }catch{toast('暂时无法读取原计划，请重试。','error')}
+    finally{busy(false);lock.current=false}
+  }
+  async function start(mode:StudioMode|'record',i=intent,trip?:TripBrief,selection?:Membership,idea?:string,separate=false){
     const prompt=(idea??value).trim();
     const sending=mode!=='record';
     if(sending&&hasSecret(prompt)){toast('内容可能包含凭据，请先移除后再发送。','error');return}
@@ -136,7 +156,10 @@ export function StudioStart({open,dispatch,onNotes,notes,onAgenda}:{open:(id:str
     const projectId=(selection??draft.work)?.owner?.project;
     const recall=!creating&&mode==='note'&&i===-1&&!raw&&!draft.channel&&!trip&&!!projectId&&
       !requiresLocalHandling(prompt)&&asksProjectMemory(prompt);
-    const lookup=!recall&&(!raw&&draft.action!=='ask'||isLocalOnly(prompt))&&(!compact||creating)&&sending&&workspaceIntent(prompt,'note',false,undefined,false,draft.channel,projectId);
+    // Both entry points must resolve the same question against the same records.
+    const resumeTrip=!raw&&!draft.channel&&!projectId&&!draft.work&&!trip&&!clips.length&&i===-1&&sending&&
+      !keepPersonal(prompt)&&continuingTrip(prompt);
+    const lookup=!resumeTrip&&!recall&&(!raw&&draft.action!=='ask'||requiresLocalHandling(prompt))&&sending&&workspaceIntent(prompt,'note',false,undefined,false,draft.channel,projectId);
     const reading=lookup&&(lookup.localOnly||i===-1&&!trip&&mode!=='write');
     const kind=options[i]?.output;
     if(!reading&&mode!=='record'&&kind&&kind!=='travel'){
@@ -147,7 +170,7 @@ export function StudioStart({open,dispatch,onNotes,notes,onAgenda}:{open:(id:str
       if(!prompt){field.current?.focus();return}
       menu.current?.hidePopover();chooseOutput(deliverable);return;
     }
-    const naturalTrip=!reading&&i===-1&&travel&&!trip&&mode!=='record'&&(compact||mode==='ideas'||mode==='consult');
+    const naturalTrip=resumeTrip||!reading&&i===-1&&travel&&!trip&&mode!=='record'&&(compact||mode==='ideas'||mode==='consult');
     if(!naturalTrip&&!reading&&mode!=='record'&&(i===2||i===-1&&travel)&&!trip){
       menu.current?.hidePopover();configure(suggestBrief(value));return;
     }
@@ -156,6 +179,11 @@ export function StudioStart({open,dispatch,onNotes,notes,onAgenda}:{open:(id:str
     if(lock.current)return;
     lock.current=true;busy(true);menu.current?.hidePopover();
     try{
+      if(resumeTrip&&!separate){
+        const previous=await previousTrips(api,question);
+        if(previous.length===1&&!previous[0].checkDates){showJourney(previous[0]);return}
+        if(previous.length){resume(previous);return}
+      }
       if(reading){
         const note=await createStudio(blankNote(),question,false,false,undefined,clips,undefined,draft.work);
         const workspace=prepare({area:'note',origin:{noteId:note.id,projectId:draft.work?.owner?.project},text:question,channel:draft.channel,localOnly:lookup.localOnly});
@@ -163,8 +191,8 @@ export function StudioStart({open,dispatch,onNotes,notes,onAgenda}:{open:(id:str
         reset();open(note.id);return;
       }
       const direct=mode==='record';
-      const plain=!direct&&!trip&&!selection&&!compact&&i===-1&&!clips.length&&
-        (raw||!draft.work&&!draft.channel&&plainStudioChat(question,undefined,route)&&!writingSources(api,question,undefined));
+      const plain=!direct&&!trip&&!selection&&i===-1&&!clips.length&&
+        (raw||!draft.work&&!draft.channel&&!needsGuidance(question)&&plainStudioChat(question,undefined,route)&&!writingSources(api,question,undefined));
       if(plain){
         const note=await createStudio(blankNote(),question,false,false,undefined,clips,undefined,draft.work);
         void submitStudio(note,'note',text,undefined,undefined,{direct:true,explicitDirect:raw}).catch(e=>toast(e.message,'error'));
@@ -178,34 +206,27 @@ export function StudioStart({open,dispatch,onNotes,notes,onAgenda}:{open:(id:str
         studioIntent(question,undefined,route,draft.channel,projectId):undefined;
       const membership=naturalTrip?draft.work:selection??(direct?work:mode==='note'||interpret?draft.work:undefined);
       const format=options[i]?.kind??(!direct&&!interpret?route?.format:undefined);
-      let note=await createStudio(blankNote(),question,!!trip||naturalTrip,direct?'capture':false,
+      const note=await createStudio(blankNote(),question,!!trip||naturalTrip,direct?'capture':false,
         format==='旅行手册'?undefined:format,clips,undefined,membership,trip);
-      if(naturalTrip){
-        try{note=await ensureTripProject(note,api,refreshProjects)}
-        catch{toast('暂未关联项目，本次仅使用这篇旅行笔记。','error')}
-      }
       reset();
       open(note.id);
       if(!direct){
         const dir=membership&&!trip&&!naturalTrip?writingDirectory(projectSnapshots,[]):undefined;
         const input=dir?requestWork(note,dir,question,recall?'talk':undefined,undefined,undefined,undefined,undefined,
           recall?{decision:{reuse:false}}:undefined):undefined;
-        const channel=i===-1?route?.channel:undefined;
+        const channel=resumeTrip?'travel':i===-1?route?.channel:undefined;
         const flight=(trip||naturalTrip)&&mode==='ideas'&&note.studio&&isTripFlightSearch(note.studio,question);
-        const sources=compact||naturalTrip?undefined:writingSources(api,question,membership?.owner?.project);
-        void submitStudio(note,flight?'flights':mode,question,undefined,input,{channel,sources,interpret,
+        const sources=naturalTrip?undefined:writingSources(api,question,membership?.owner?.project);
+        void submitStudio(note,flight?'flights':resumeTrip?'ideas':mode,question,undefined,input,{channel,sources,interpret,
           prepareWork:dir?(action,channel,reuse)=>requestWork(note,dir,question,action,undefined,undefined,undefined,undefined,
             {channel,decision:{reuse}}):undefined,
-          onFirstTrip:interpret&&!membership?async saved=>{
-            try{await ensureTripProject(saved,api,refreshProjects)}
-            catch{toast('暂未关联项目，可在旅行条件中选择。','error')}
-          }:undefined}).catch(error=>toast(error.message,'error'));
+          suggestProject:!membership&&!trip&&!clips.length&&!sources&&!separate?suggestProject(api):undefined}).catch(error=>toast(error.message,'error'));
       }
     }catch(error){if(trip)throw error;toast(error instanceof Error?error.message:'笔记未保存，请重试','error')}
     finally{busy(false);lock.current=false}
   }
   const together=()=>{
-    if(raw)return void start('note');
+    if(raw||isLocalOnly(value))return void start('note');
     const next=!compact&&intent===-1&&channelSwitch(value);
     if(next){edit({text:'',channel:next==='auto'?undefined:next});field.current?.focus();return}
     return intent>0?void start(intent===2?'ideas':'note'):asksForCard(value)?
@@ -222,8 +243,10 @@ export function StudioStart({open,dispatch,onNotes,notes,onAgenda}:{open:(id:str
   },[notes,projectSnapshots]);
   const action=automatic?homeAction(value,route,()=>index().choices):'ask';
   const inferred=pasted.has?(raw||draft.channel||value&&action!=='record'?'ask':'record'):clips.length&&(action==='project'||action==='task')?'manage':action;
-  const choice=!pasted.has||draft.action==='ask'||draft.action==='record'?draft.action:undefined;
-  const primary=choice||inferred;
+  const local=isLocalOnly(value);
+  const choice=local&&draft.action!=='record'?undefined:
+    !pasted.has||draft.action==='ask'||draft.action==='record'?draft.action:undefined;
+  const primary=choice||(local?'ask':inferred);
   // Use the action inferred from the current text. The previous keystroke
   // could still have selected a local note, a schedule or a different project.
   useEffect(()=>{
@@ -329,12 +352,23 @@ export function StudioStart({open,dispatch,onNotes,notes,onAgenda}:{open:(id:str
           {label:'发任务',icon:'send',run:()=>inferred==='manage'?capture('manage'):dispatch(payload,work.owner?.project)},
           {label:'记下',icon:'pencil',run:()=>capture('record')},
         ]}/>:<CardButton open={()=>makeCard(true)} disabled={pending}/>)}
-        <CaptureButton inferred={inferred} choice={choice} media={pasted.has} busy={pending}
+        <CaptureButton inferred={local?'ask':inferred} local={local} choice={choice} media={pasted.has} busy={pending}
           discovering={discovering} submit={()=>capture(primary)}
           pick={action=>{edit({action});field.current?.focus()}}/>
       </div>
     </div>
     <ReturningNotes notes={notes} open={open}/>
+    {journeys&&<ModalDialog className="qds-modal" aria-label="选择要继续的旅行" busy={pending}
+        onDismiss={()=>resume(undefined)} initialFocus=".qds-return button">
+      <header><strong>想继续哪次旅行？</strong><DialogCloseButton label="返回" disabled={pending} onClick={()=>resume(undefined)}/></header>
+      <div className="qds-dialog-scroll"><nav className="qds-return" aria-label="已有旅行计划">{journeys.map(m=>
+        <button type="button" key={m.resume} disabled={pending} onClick={()=>void resumeJourney(m)}>
+          <Icon name="map" size={15}/><span>{m.path}</span><b>{m.date}{m.checkDates&&' · 请核对日期'}</b><Icon name="chevron-right" size={13}/>
+        </button>)}</nav></div>
+      <footer><button type="button" className="qds-action" disabled={pending} onClick={()=>{
+        resume(undefined);void start('ideas',-1,undefined,undefined,undefined,true);
+      }}>先单独聊聊</button></footer>
+    </ModalDialog>}
     {arranging&&<WorkArrangementDialog request={value} current={work} clips={clips} close={()=>arrange(false)}
       discuss={()=>{arrange(false);void start('note')}} opened={saved=>{arrange(false);reset();open(saved.id)}}/>}
     {appointment&&<CreateScheduleDialog zone={Intl.DateTimeFormat().resolvedOptions().timeZone} draft={appointment}

@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import {confirmTravelProject} from './fixtures/confirm-travel-project.mjs';
 import {readIdeas} from '../desktop/app/travel-ideas.mjs';
 import {readTravelReceipt} from '../desktop/app/travel-receipt.mjs';
 import {reservationLink} from '../desktop/app/travel-gallery.mjs';
@@ -102,6 +103,15 @@ try{
   assert.ok(await page.evaluate(k=>!window.quandeckDesktop&&!JSON.parse(localStorage.getItem(k))?.notes.length,key));
   await fixtures();
   await start.fill('我想去海湾');await start.press('Enter');
+  const first=await confirmTravelProject(page,key);
+  assert.equal(first.studio.turns[0].dialogue,true);
+  assert.equal(await page.evaluate(()=>window.framesSeen.filter(f=>f.coverOnly).length),0);
+  // This booking fixture exercises recovery of Maps covers from a historical
+  // recommendations turn. New native conversations use only supplied images.
+  await page.evaluate(async()=>{
+    const {mutateKnowledge}=await import('/src/data/knowledgeStore.ts');
+    await mutateKnowledge(lib=>{delete lib.notes[0].studio.turns[0].dialogue});
+  });
   await right.locator('.qds-tile img[data-ready]').nth(1).waitFor();
   await button(right,'查看海湾灯塔').locator('img[data-ready][src*="googleusercontent.com"]').waitFor();
   assert.equal(await page.evaluate(()=>window.framesSeen.filter(r=>r.purpose==='guide'&&r.coverOnly&&r.from.label==='Bay Lighthouse').length),1);

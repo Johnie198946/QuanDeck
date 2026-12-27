@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import {confirmTravelProject} from './fixtures/confirm-travel-project.mjs';
 import {readTravelReceipt} from '../desktop/app/travel-receipt.mjs';
 import {composeStudio} from '../desktop/app/travel-studio.mjs';
 
@@ -84,6 +85,7 @@ try{
   },key);
   await start.fill('我想去海湾');await start.press('Enter');
   await button('想去 · 水岸寺').first().waitFor();
+  await confirmTravelProject(page,key);
   const original=await note();
   assert.equal(requests[0].mode,'ideas');
   assert.ok(original.studio.work?.owner?.project);

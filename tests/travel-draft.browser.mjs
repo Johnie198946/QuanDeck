@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import {confirmTravelProject} from './fixtures/confirm-travel-project.mjs';
 import {composeStudio} from '../desktop/app/travel-studio.mjs';
 import {readTravelReceipt} from '../desktop/app/travel-receipt.mjs';
 
@@ -95,6 +96,7 @@ async function checkTrip(start){
   await prompt.fill('我想去海湾玩四天'+(start?'，2031年1月1日至4日':''));
   await prompt.press('Enter');
   assert.equal(await page.getByRole('dialog',{name:'旅行条件'}).count(),0);
+  await confirmTravelProject(page,key);
   for(const name of names)await button('想去 · '+name).first().click();
   const initial=await waitNote(n=>n.studio.favorites.length===names.length);
   const tab=name=>page.getByRole('tab',{name,exact:true});

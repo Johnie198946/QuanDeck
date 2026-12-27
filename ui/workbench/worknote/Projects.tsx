@@ -16,8 +16,8 @@ import {useWorkdeck} from '../../../src/state/WorkdeckContext';
 import {LoadingState} from '../../../src/components/ui/LoadingState';
 
 export const message=(e:unknown)=>e instanceof Error?e.message:String(e);
-export function Projects({current,references,close,save,skip,conversation,source,schedules,navigate}:{
- current:Membership;references?:boolean;skip?:string;conversation?:Studio;source?:KnowledgeNote;schedules?:boolean;
+export function Projects({current,references,initialScope,close,save,skip,conversation,source,schedules,navigate}:{
+ current:Membership;references?:boolean;initialScope?:WorkScope;skip?:string;conversation?:Studio;source?:KnowledgeNote;schedules?:boolean;
  navigate?:(target:NoteDestination)=>void;close:()=>void;save:(v:Membership,links?:ConnectionEdit)=>Promise<void>|void
 }){
  const {api,projectSnapshots,refreshProjects,toast}=useWorkdeck();
@@ -26,7 +26,7 @@ export function Projects({current,references,close,save,skip,conversation,source
  const [links,updateLinks]=useState(source?.relatedWork??[]);
  const [ready,loaded]=useState(false);
  const [readError,setReadError]=useState(''),[retry,reload]=useState(0);
- const [mode,tab]=useState(!!references),[query,search]=useState(''),[active,browse]=useState('');
+ const [mode,tab]=useState(!!references),[query,search]=useState(''),[active,browse]=useState(()=>scopeKey(initialScope));
  const [creating,create]=useState(false),[title,edit]=useState(''),[parent,under]=useState('');
  const [busy,saving]=useState(false),[error,warn]=useState(''),[notes,setNotes]=useState<KnowledgeNote[]>([]);
  const [projects,update]=useState(projectSnapshots);
@@ -95,11 +95,11 @@ export function Projects({current,references,close,save,skip,conversation,source
    await refreshProjects();update(await api.listProjects());select(scope);edit('');create(false);search('');filterWeek(false);
  }
  return <Modal title="项目与参考资料" onClose={()=>!busy&&close()} foot={<><small role="status">{linkChanges?'确认后保存关联':showLinks?'原任务与日期保持不变':mode?'已选 '+refs.length+' 份材料':'归属和参考资料分别保存'}</small><span className="grow"/>{(!showLinks||dirty)&&<button onClick={close} disabled={busy}>取消</button>}
-   <button className="primary" disabled={busy||creating} onClick={()=>void run(confirm)}>{showLinks&&!dirty?'完成':'确认'}</button></>}>
-   <div className="seg" role="group" aria-label="项目与参考" data-segment-control="">
+   <button className="primary" disabled={busy||creating||!!initialScope&&!refs.length} onClick={()=>void run(confirm)}>{showLinks&&!dirty?'完成':'确认'}</button></>}>
+   {!initialScope&&<div className="seg" role="group" aria-label="项目与参考" data-segment-control="">
     <button aria-pressed={!mode&&!showLinks} onClick={()=>{viewLinks(false);tab(false);search('')}}>所属项目</button>
     {source&&<button aria-pressed={showLinks} onClick={()=>{viewLinks(true);tab(false);search('');create(false)}}>任务与日程</button>}
-    <button aria-pressed={mode} onClick={()=>{viewLinks(false);tab(true);search('');create(false)}}>参考项目{refs.length?' · '+refs.length:''}</button></div>
+    <button aria-pressed={mode} onClick={()=>{viewLinks(false);tab(true);search('');create(false)}}>参考项目{refs.length?' · '+refs.length:''}</button></div>}
    <p className="helper" aria-live="polite">{showLinks?dirty?'确认保存后即可打开原记录。关联不会派发任务或发送正文。':'点标题打开原记录。新增关联只保存链接，不会派发任务或发送正文。':hint}</p>
    {error&&<p className="warn" role="alert">{error}</p>}
    {readError&&<p className="warn" role="alert">{readError} <button type="button" onClick={()=>reload(n=>n+1)}>重新读取</button></p>}

@@ -9,7 +9,7 @@ import {EditingControls} from './StudioInspector';
 import {Icon} from '../../../src/components/ui/Icon';
 
 export interface FormatSource{
-  openDestination?:(target:import('../../../src/data/projections/noteConnections').NoteDestination)=>void;
+  openDestination?:(target:import('../../../src/data/workspaceQuestion').WorkspaceTarget)=>void;
   pane:ReactNode;
   flush:()=>Promise<KnowledgeNote|undefined>;
   preferred:boolean;

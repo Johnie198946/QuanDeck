@@ -32,7 +32,7 @@ function extract(t:StudioTurn){
   const request=excerpt(t.question,360);
   if(!request)return;
   const answer=t.result.work?.answer||t.result.shape?.answer;
-  const suggestion=answer&&!hasSecret(answer)&&!t.result.work?.issue&&t.feedback!=='down'?excerpt(answer,180):'';
+  const suggestion=answer&&!t.result.clarification&&!hasSecret(answer)&&!t.result.work?.issue&&t.feedback!=='down'?excerpt(answer,180):'';
   return {turnId:t.id,at:t.at,request,...suggestion&&{suggestion}};
 }
 

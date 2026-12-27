@@ -52,3 +52,6 @@
   & .qdw-lens svg{height:40px}
  }
 }
+.qdw-organize .qdw-matches{display:grid;gap:6px;min-width:0}
+.qdw-organize .qdw-matches .qdw-organization button{color:var(--qr-ink);background:var(--qr-hover)}
+.qdw-organize .qdw-matches .qdw-organization button:last-child{flex:none;white-space:nowrap}

@@ -160,12 +160,38 @@ test('interpretation may select a contract, never tools, local scope or an arbit
     return success(r,{ask:'这次要交给谁看？'});
   }));
   assert.equal(clarification.shape.answer,'这次要交给谁看？');
+  assert.equal(clarification.clarification,true);
   assert.equal(clarification.shape.document,'');
   assert.equal(clarification.raw,clarification.shape.answer);
   await assert.rejects(composeStudio({...prompt,context:'not for selection'},deps(assert.fail)),/范围无效/);
   const stopped=new AbortController();
   await assert.rejects(composeStudio(q,deps(r=>{stopped.abort();return success(r,{route:'plan'})},
     {signal:stopped.signal})),/abort/i);
+});
+test('unbound intake permits a literal project lookup hint and a single clarification, never a model-supplied target',async()=>{
+  const q={...input('ideas','下周又要讲北岸了，有点乱'),interpret:{scope:'note'}};
+  const decide=(value,req=q)=>composeStudio(req,deps(r=>success(r,value),{photos:assert.fail,evidence:assert.fail}));
+  const decision=await decide({route:'briefing',draft:false,quandeck_lookup:'北岸'});
+  assert.equal(decision.route,'briefing');
+  assert.equal(decision.lookup,'北岸');
+  const question=await decide({ask:'这次要给谁讲？',quandeck_lookup:'北岸'});
+  assert.equal(question.lookup,'北岸');
+  assert.equal(question.clarification,true);
+  const hint={question:q.question,ask:question.shape.answer};
+  const next={...input('ideas','面向业务团队'),interpret:{scope:'note',clarification:hint}};
+  const answer=await composeStudio(next,deps(r=>{
+    assert.match(r.prompt,/下周又要讲北岸了/);
+    assert.match(r.prompt,/这次要给谁讲/);
+    return success(r,{route:'briefing',draft:false,reuse:false});
+  }));
+  assert.equal(answer.route,'briefing');
+  for(const extra of [{quandeck_lookup:'虚构分组'},{quandeck_lookup:'北'},{quandeck_lookup:['北岸']},
+    {quandeck_lookup:'北岸',projectId:'x'},{quandeck_lookup:'北岸',tool:'create'}, {quandeck_lookup:{query:'北岸'}}])
+    await assert.rejects(decide({ask:'哪一份？',...extra}),/回答方式/);
+  await assert.rejects(decide({answer:'收到',quandeck_lookup:'北岸'},next),/回答方式/);
+  await assert.rejects(decide({ask:'哪个项目？',quandeck_lookup:'北岸'},{...q,interpret:{scope:'trip'}}),/回答方式/);
+  for(const clarification of [{...hint,other:'extra'},{...hint,ask:''},{...hint,question:'x'.repeat(601)}])
+    await assert.rejects(composeStudio({...next,interpret:{scope:'note',clarification}},deps(assert.fail)),/范围无效/);
 });
 const place=['v1','星辰公园','北町','公园','看星空','s1','星辰公園'];
 const pic=(i=0)=>({url:'https://img.example.org/star-'+i+'.jpg',page:link,caption:'星空',credit:'公园'});

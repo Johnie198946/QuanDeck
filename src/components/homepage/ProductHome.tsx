@@ -32,7 +32,7 @@ interface Props {
   onProjects:()=>void;
   agendaVisit?:number;
   request?:import('../../data/chat/catalog').ToolCall;
-  onOpenOutcome:(projectId:string)=>void;
+  onOpenOutcome:(projectId:string,tab?:'guide')=>void;
   reportOpen: boolean;
   onCloseReport: () => void;
   taskFocus?:HomeTaskFocus;
@@ -157,7 +157,7 @@ export function ProductHome({ onManageAgents, onNotes, onProjects,agendaVisit,re
       {!expanded&&<div className="qh-start">
         {welcome && <div className="qh-start-art" aria-hidden="true"><QuanDeckMark size={30}/></div>}
         {welcome ? <HomeWelcome onManageAgents={onManageAgents}/> : <h1 className="qd-visually-hidden">首页</h1>}
-        <StudioStart notes={notes} open={onOpenIdea} onNotes={onNotes} onAgenda={(key,at)=>openSchedule(key,at,true)} dispatch={(seed,project)=>setTaskDialog({seed,project})}/>
+        <StudioStart notes={notes} open={onOpenIdea} openGuide={id=>onOpenOutcome(id,'guide')} onNotes={onNotes} onAgenda={(key,at)=>openSchedule(key,at,true)} dispatch={(seed,project)=>setTaskDialog({seed,project})}/>
       </div>}
       <HomeDeleteProvider>
       <HomeCompletionProvider projects={projects} notes={notes} showBriefs={!expanded}>

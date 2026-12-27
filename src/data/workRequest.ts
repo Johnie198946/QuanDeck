@@ -175,7 +175,7 @@ export function makeOffer(input:WorkInput,result:WorkAnswer,turnId:string):WorkO
  return {id:turnId,data,additional:additional.length?additional:undefined,to};
 }
 export function turnOffer(t:StudioTurn,p:Paper):WorkOffer|undefined{
- if(t.impact||t.workspace&&!t.workspaceContent)return;
+ if(t.impact||t.result?.clarification||t.workspace&&!t.workspaceContent)return;
  const result=t.result;
  if(!result)return;
  if(t.work?.offer)return t.work.offer;

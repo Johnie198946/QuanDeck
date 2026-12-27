@@ -1,5 +1,4 @@
 import {useSurfaceChange} from '../../../src/components/ui/surfaceMotion';
-import {ensureTripProject} from '../../../src/data/tripProject';
 import {currentVenues} from '../../../src/data/venueUpdate';
 import {DocumentImpact} from '../DocumentImpact';
 import {detachedTime} from '../../../src/data/guideRecovery';
@@ -73,7 +72,7 @@ function StudioContent({note,library,back,backLabel,formatting,openNote,tripSour
   const [output,chooseOutput]=useState<{kind?:OutputType;text?:string;sent?:()=>void}>();
   const studio=note.studio!,plan=note.projectTripPlan;
   const travel=studio.kind==='travel',result=planResult(studio);
-  const {api,toast,projectSnapshots,refreshProjects}=useWorkdeck();
+  const {toast,projectSnapshots}=useWorkdeck();
   const [arrangement,setArrangement]=useState<{request:string;source:KnowledgeNote;prepared?:boolean}>();
   const initial=initialWork(studio);
   function manage(request:string){
@@ -199,12 +198,8 @@ function StudioContent({note,library,back,backLabel,formatting,openNote,tripSour
   const ask=(mode:StudioMode,q:string,pics?:string[],submission?:StudioSubmission)=>{
     if(!submission?.updateView)side.chat();
     void (async()=>{
-      let target=format?await formatting.flush():note;
+      const target=format?await formatting.flush():note;
       if(!target)throw Error('请先写下一句话。');
-      if(travel&&!(submission?.operation&&submission.updateView&&!submission.bookingFor)&&!submission?.original&&!submission?.workspace&&!submission?.reference&&['ideas','consult','plan','explore'].includes(mode)){
-        try{target=await ensureTripProject(target,api,refreshProjects)}
-        catch{notice('暂未关联项目，本次仅使用这篇旅行笔记。',true)}
-      }
       const edition=!travel&&mode==='write'&&/html|markdown|\.md\b|网页演示|离线网页/iu.test(q)&&!submission?.interpret&&!submission?.workspace&&!submission?.reference&&channelEdition(submission?.channel);
       if(edition&&!pics?.length){chooseOutput({kind:edition,text:q});return}
       if(edition){
@@ -363,7 +358,7 @@ function StudioContent({note,library,back,backLabel,formatting,openNote,tripSour
         <button type="button" aria-pressed={folded} onClick={()=>hide(true)}><Mark name="body" size={14}/>{tabs[tab]}</button>
       </div>}
       <div ref={desk} className="qds-desk" style={{'--qds-part':width+'%'} as React.CSSProperties}>
-        <StudioChat manage={manage} notes={notes} hidden={folded} job={job} close={toggleChat} quote={quote} clear={()=>setQuote('')}/>
+        <StudioChat openNote={(id,guide)=>guide?formatting.openDestination?.({page:'projects',id:guide,guide:true}):openNote(id)} flush={format?formatting.flush:async()=>note} manage={manage} notes={notes} hidden={folded} job={job} close={toggleChat} quote={quote} clear={()=>setQuote('')}/>
         {!compact&&!folded&&<div className="qds-resize" role="separator" aria-label="调整对话宽度" title="拖动调整宽度，双击恢复"
           aria-orientation="vertical" aria-valuemin={25} aria-valuemax={60} aria-valuenow={Math.round(width)} tabIndex={0}
           onKeyDown={e=>{

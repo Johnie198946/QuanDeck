@@ -1,10 +1,11 @@
 import {requestedEdition} from './workBrief';
+import {scopeKey} from './workNote';
 import {itineraryAction,tripCollection} from './tripContinuity';
 import {singleStopRequest} from './tripOperations';
 import {editionChannel,channelFormat,intentText,namedDraft,previousChannel,requestedChannel,turnChannel,usesPriorMaterial,wantsDocument,type ChatChannel} from './chat/channels';
 import {referenceIntent,refersToSavedItems,relativeTripReference,summaryIntent,asksProjectMemory,projectFollowUp} from './chat/query';
 import {isFlightQuery} from './receiptFlightResults';
-import {hasSecret} from './chat/privacy';
+import {hasSecret,isLocalOnly} from './chat/privacy';
 import {hasFlightParameters,isTripFlightSearch} from './studioFlights';
 import {knownDestination,placeIdeaIntent,planIntent,sightseeingIntent,travelIntent,type Studio,type StudioMode,type StudioDecision,type StudioIntent} from './travelStudio';
 
@@ -37,14 +38,34 @@ export function usesCurrentTrip(studio:Studio,text:string,mode?:StudioMode){
 }
 export function startsTrip(text:string,selected?:ChatChannel){
   const intent=intentText(text);
+  if(!selected&&businessVisit(intent))return false;
   const destination=destinationRequest.exec(intent);
   return selected?selected==='travel':!!destination&&/^(?:我(?:们)?)?(?:(?:今|明|后|\d{2,4})年)?(?:过年|新年|春节|国庆|五一|假期|暑假|寒假|周末|\d{1,2}月)?(?:我(?:们)?)?$/u.test(intent.slice(0,destination.index).trim())||
     planIntent(intent,true)||hasFlightParameters(intent)&&travelIntent(intent);
 }
 
+// A place is also a possible meeting venue. Wait for the actual travel request.
+function businessVisit(text:string){
+  return /(?:想去|打算去|准备去|计划去).{1,24}(?:开会|上班|参会|参展|拜访|参加.{0,6}(?:会|评审))/u.test(text)&&
+    !travelIntent(text)&&!/怎么去|路线|交通|安排出差|航班|火车|酒店|住宿|车票|顺便玩/.test(text);
+}
+
 /** Plain chat owns one provider turn. Quoted passages, project references,
  * existing manuscripts and a chosen deliverable retain their context. */
+export function previousClarification(studio?:Studio,admitted?:string){
+  if(admitted&&studio?.turns.at(-1)?.id!==admitted)return;
+  const turn=studio?.turns.at(admitted?-2:-1);
+  if(studio?.kind!=='note'||!turn?.result?.clarification||turn.stopped||turn.error||turn.dismissed||
+     turn.workspace||turn.reference||turn.memoryOmitted||turn.projectDecision==='resumed'||
+     (turn.memoryScope??'')!==scopeKey(studio.work?.owner)||
+     turn.work?.refs.some(key=>!studio.work?.refs.some(ref=>ref.key===key))||
+     hasSecret(turn.question)||isLocalOnly(turn.question)||
+     hasSecret(turn.result.shape.answer))return;
+  return {question:turn.question.slice(0,600),ask:turn.result.shape.answer.slice(0,250)};
+}
+
 export function plainStudioChat(text:string,studio?:Studio,route=studioRoute(text,studio)){
+  if(previousClarification(studio))return false;
   if(studio?.kind==='travel'&&asksTripEdit(text))return false;
   return route.mode==='note'&&!route.channel&&!studio?.work&&!studio?.clips.length&&
     !studio?.fromExisting&&!studio?.generated&&(!studio?.format||studio.format==='灵感笔记')&&
@@ -52,7 +73,7 @@ export function plainStudioChat(text:string,studio?:Studio,route=studioRoute(tex
 }
 
 // The draft suggestion is not a decision. Only explicit choices and structured
-// operations skip the model. Never send prior replies or workspace records to it.
+// operations skip the model. Only a pending clarification may accompany a short reply.
 export function studioIntent(text:string,studio:Studio|undefined,route:StudioRoute,selected?:ChatChannel,
   projectId=studio?.work?.owner?.project):StudioIntent|undefined{
   if(selected&&selected!=='travel'||hasSecret(text)||route.mode==='plan'&&(itineraryAction(text,studio?.kind==='travel')||planIntent(intentText(text),true))||
@@ -85,7 +106,8 @@ export function studioIntent(text:string,studio:Studio|undefined,route:StudioRou
   const previous=channel==='travel'?last?.mode==='pictures'?'consult':last?.mode:channel;
   // A trip can also carry a project membership (studio.work).
   const scope=selected==='travel'?'travel':studio?.kind==='travel'?'trip':studio?.work?'work':'note';
-  return {scope,previous:previous==='write'?undefined:previous};
+  const clarification=!selected?previousClarification(studio):undefined;
+  return {scope,previous:previous==='write'?undefined:previous,...clarification&&{clarification}};
 }
 
 export function decidedRoute(choice:StudioDecision,intent:StudioIntent):StudioRoute{
@@ -107,6 +129,7 @@ export function studioRoute(text:string,studio?:Studio,selected?:ChatChannel):St
   const intent=intentText(text);
   const edition=requestedEdition(text,selected);
   const current=selected||editionChannel(edition)||requestedChannel(text)||(summaryIntent(intent)?'briefing':undefined);
+  if(!current&&businessVisit(intent))return {mode:'note'};
   if(!current&&/翻译|润色|改写|校对|去掉|去除|排版/.test(intent)&&!travelIntent(intent))return {mode:'note'};
   const request=intent.replace(/^(?:请|帮我)?(?:切换?[到为回]|换[到成回]|改[成为]|转[为到])(?:旅行规划|旅行计划|旅行)(?:频道|模式)?[,\s]*/u,'');
   if(studio?.kind==='travel'&&(!current||current==='travel')&&(singleStopRequest(text)||asksTripEdit(text)&&!referenceIntent(text)&&!planIntent(request)))

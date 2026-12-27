@@ -421,7 +421,7 @@ function Workbench() {
   const openWorkspaceSource = (target:WorkspaceTarget) => {
     switch(target.page){
       case 'notes': return openNote(target.id,target.todoId,undefined,undefined,target.selection && {...target.selection},target.answerId);
-      case 'projects': return target.documents?void openProject(target.id,'space',undefined,'documents'):void openBoard(target.id,target.taskId,target.itemId);
+      case 'projects': return target.guide||target.documents?void openProject(target.id,'space',undefined,target.guide?'guide':'documents'):void openBoard(target.id,target.taskId,target.itemId);
       case 'search': return openSearch(target.query);
       case 'monitor': return openMonitor(target.id);
       case 'ideas': {
@@ -542,7 +542,7 @@ function Workbench() {
           {keep('home') && <Activity mode={mode('home')}><PageRenderBoundary label="首页" key={homeRevision}><ProductHome request={homeRequest} onManageAgents={manageAgents} onNotes={()=>openLibraryDestination('notes')} onProjects={()=>openLibraryDestination('projects')} agendaVisit={agendaVisit} reportOpen={reportOpen} onCloseReport={() => {
             setReportOpen(false);
             document.querySelector<HTMLButtonElement>('[data-work-report-nav]')?.focus();
-          }} taskListRequested={taskListRequested} onTaskListOpened={taskListOpened} initialSchedule={sourceSchedule} onOpenBoardTask={openBoard} projects={projects} onOpenNoteTodo={openNote} onOpenQuestion={(noteId,answerId)=>openNote(noteId,undefined,undefined,undefined,undefined,answerId)} onOpenProject={id => void openProject(id)} onOpenOutcome={id=>void openProject(id,'space')} onOpenIdea={id => openNote(id)} onOpenMonitor={id=>id ? inspectReminder(id) : openMonitor()} onCreateProject={()=>createProject()} onWriteNote={writeNote} /></PageRenderBoundary></Activity>}
+          }} taskListRequested={taskListRequested} onTaskListOpened={taskListOpened} initialSchedule={sourceSchedule} onOpenBoardTask={openBoard} projects={projects} onOpenNoteTodo={openNote} onOpenQuestion={(noteId,answerId)=>openNote(noteId,undefined,undefined,undefined,undefined,answerId)} onOpenProject={id => void openProject(id)} onOpenOutcome={(id,tab)=>void openProject(id,'space',undefined,tab)} onOpenIdea={id => openNote(id)} onOpenMonitor={id=>id ? inspectReminder(id) : openMonitor()} onCreateProject={()=>createProject()} onWriteNote={writeNote} /></PageRenderBoundary></Activity>}
 
           {keep('ideas') && <Activity mode={mode('ideas')}><IdeasPage flow={selectedIdea?.flow} boardId={selectedIdea?.boardId} templateId={selectedIdea?.templateId} canvas={selectedIdea?.canvas} noteId={selectedIdea?.noteId} onOpenNote={openNote} /></Activity>}
           {keep('monitor') && <Activity mode={mode('monitor')}><ProductMonitor back={activePage==='monitor'?sourceBack:undefined} onOpenSourceTask={openMonitoredTask} onOpenTask={openBoard} selectedAttentionId={selectedAttention} /></Activity>}

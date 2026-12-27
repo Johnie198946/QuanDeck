@@ -160,7 +160,7 @@ export function routesToWorkspace(text:string,area:ConversationArea,selected?:Ch
   const fromRecords=referenceIntent(intent)||/今天|昨天|(?:本|上|这|下)[周月季年]|最近|工作记录|在项目中|所有项目/.test(intent);
   if(!/(?:新建|创建|保存|存入|写进|填入|写入|记下|添加|放入|派发|提醒我|打开)/.test(intent)){
     if(writing&&wantsDocument(s)&&(usesPriorMaterial(s)&&!referenceIntent(intent)||!fromRecords&&(channel!=='briefing'||/[：:，,\n]/.test(s))))return false;
-    if(channel==='research'&&!fromRecords&&!/笔记|附件|任务|知识库|项目资料|项目进度|项目风险/.test(intent))return false;
+    if(channel==='research'&&!fromRecords&&!/笔记|附件|任务(?!管理(?:系统|软件|工具))|知识库|项目资料|项目进度|项目风险/.test(intent))return false;
     if(!fromRecords&&isFlightQuery(s)&&!isFlightQuery(intent)&&!newTask.test(s)&&!addSchedule.test(s))return false;
   }
   if(summaryIntent(intent)||/跨项目|全局搜索|帮你[管记盯想找]|(?:之前|以前|历史|上周|昨天|最近|所有|全部|今天|明天|我的).{0,16}(?:笔记|记录|日程|待办|项目进度|工作总结|工作情况|做了什么|对话|有哪些任务)/u.test(s))return true;

@@ -7,11 +7,12 @@ import type {EditionKind,WorkScope} from './workNote';
 import type {Snapshot} from './types';
 import type {Studio} from './travelStudio';
 import type {WorkJob} from './workIntake';
+import {projectPaths,uniqueScope} from './projections/studioProjects';
 
 const report=/汇报|简报|述职|路演|周报|月报|年报|复盘会|汇演|工作总结|进度报告|进展报告/u;
 // A single create command has its own local review. A batch, an explicit
 // assignment or a deliverable still needs the work breakdown.
-const delegate=/(?:派发|分派|分配|派给|分给|交给|指派|派工|派单|派任务|拆分|分解|拆解|管理起来|纳入管理|跟踪管理|安排分工|分工并|拆成|加到帮你管)/u;
+const delegate=/(?:派发|分派|分配|派给|分给|交给|指派|派工|派单|派任务|拆分|分解|拆解|管理起来|纳入管理|跟踪管理|安排分工|分工并|拆成|分成.{1,3}项|加到帮你管)/u;
 const assignments=/(?:新?建|建立|创建|新增|添加)(?:(?:一组|一批|多[项个]|[两二三四五六七八九\d]+[项个])(?:项目|任务)|(?:个|一个|一项)?(?:项目|任务)[\s\S]*(?:负责|跟进人|执行人|分工|安排日程|(?:和|并|再|及)(?:新建|创建|安排)?任务))/u;
 const workSignal=/任务|项目|派工|指派|分工|帮你管|负责人|执行人|管理起来|跟踪管理|纳入管理|(?:派给|交给|分给).{0,12}(?:Agent|Codex|Claude|执行|负责|跟进)/iu;
 const doing=/(?:帮我|请|我要|我需要|让你|打算|计划|准备|安排|下周|明天|后天|周[一二三四五六日天]|做一|写一|起草|生成|分工|定于|负责|主讲|交付)/u;
@@ -74,26 +75,8 @@ export function initialWork(studio?:Studio){
   return first.question;
 }
 
-const fold=(text:string)=>text.normalize('NFKC').replace(/\s+/gu,'').toLowerCase();
-function uniqueName<T>(items:T[],input:string,name:(item:T)=>string){
-  const text=fold(intentText(input));
-  const matches=items.filter(item=>{
-    const key=fold(name(item));
-    if(key.length<2)return false;
-    const at=text.indexOf(key);
-    if(at<0)return false;
-    return !(/^[a-z0-9]/.test(key)&&/[a-z0-9]/.test(text[at-1]||''))&&
-      !(/[a-z0-9]$/.test(key)&&/[a-z0-9]/.test(text[at+key.length]||''));
-  });
-  return matches.length===1?matches[0]:undefined;
-}
 export function suggestedScope(text:string,projects:Snapshot[],owner?:WorkScope):WorkScope|undefined{
-  if(owner)return owner;
-  const current=projects.filter(p=>p.project.id&&!p.project.deletedAt);
-  const project=uniqueName(current,text,p=>p.project.name);
-  if(!project)return;
-  const sub=uniqueName(project.projectPlanning?.subprojects||[],text,g=>g.name);
-  return {project:project.project.id,sub:sub?.id};
+  return owner??uniqueScope(projectPaths(text,projects));
 }
 
 const compact=(s:string,max=90)=>s.replace(/\s+/g,' ').trim().slice(0,max);
@@ -109,6 +92,27 @@ function assignmentTitle(who:string,verb:string,detail:string,reporting:boolean)
     .replace(/(.+?)(?:汇报|介绍|讲解|讲|展示|说明|演示)(?:一下|下)?(?=.+)/u,'$1 · ');
   return compact(who+' · '+topic,150);
 }
+// Fill a review, never dispatch. Named people and supplied titles take priority.
+function splitJobs(input:string,now:Date):WorkJob[]{
+  const split=/(?:拆(?:分|解)?|分解|分)[成为]\s*([两二三四五六七八九十]|1[0-6]|[2-9])\s*(?:项|个|条)(?:子?任务)?/u;
+  const hit=split.exec(input);
+  if(!hit||!workSignal.test(input)||advice.test(input))return [];
+  const count=Number(hit[1])||'一二三四五六七八九十'.indexOf(hit[1].replace('两','二'))+1;
+  const rest=input.slice(hit.index+hit[0].length).replace(/^[：:，,、\s]+(?:分别是|分别为)?/u,'');
+  const items=lines(rest).flatMap(s=>s.split('、')).map(s=>s.trim()).filter(Boolean);
+  if(items.length===count)return items.map(s=>({title:compact(s,150),due:deadline(s,now)}));
+  if(rest.trim()&&!/^[。!！\s]*$/u.test(rest))return [];
+  const name=compact(input.slice(0,hit.index).replace(/^(?:请你?|我想|帮我|给我|把|将|先|来|做|安排|\s)+/u,'')
+    .replace(/(?:这个|这项|的)?(?:项目|任务)$/u,''),55);
+  if(!name)return [];
+  const steps=[
+    ['准备并执行','核对结果'],
+    ['确认范围和验收标准','执行并记录进展','验收并整理遗留问题'],
+    ['确认目标与范围','准备材料与分工','执行并记录进展','验收并复盘'],
+    ['确认目标与范围','梳理依赖与风险','准备材料与分工','执行并记录进展','验收并复盘'],
+  ][count-2];
+  return steps?.map(step=>({title:name+' · '+step}))??[];
+}
 export function workBrief(input:string,now=new Date(),chosen?:EditionKind){
   const text=intentText(input);
   const kind=chosen??requestedEdition(input);
@@ -120,7 +124,7 @@ export function workBrief(input:string,now=new Date(),chosen?:EditionKind){
   const subject=isReport?(/年度|今年|全年/.test(text)?'年度进展汇报':'进展汇报'):kind==='study'?'研究报告':'工作安排';
   const title=compact(topic?[topic,subject].join(' · '):isReport||kind==='study'?subject:
     (lines(input)[0]||'').replace(/^(?:请帮我|请你|请|帮我|我想|我要|派发任务|安排分工|分配任务|创建任务|新建任务|任务)[：:\s]*/u,'')||subject,56);
-  const jobs:WorkJob[]=[];
+  const jobs:WorkJob[]=names.length||kind?[]:splitJobs(text,now);
   for(const {who,verb,detail,line} of names){
     const task=assignmentTitle(who,verb,detail,isReport);
     if(task&&!jobs.some(item=>item.title===task))jobs.push({title:task,due:deadline(line,now)});

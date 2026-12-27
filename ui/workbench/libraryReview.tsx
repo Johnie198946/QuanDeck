@@ -100,11 +100,11 @@ function LibraryCard({entry,eager,badge,onOpen,onDelete,onError}:{
   </li>;
 }
 
-export function LibraryReview({ indexRequested,projects,notes,onDesk,entries, onCreate, onOpen, onDelete, badge, returnId, mode, onMode, experience }: {
+export function LibraryReview({ openGuide,indexRequested,projects,notes,onDesk,entries, onCreate, onOpen, onDelete, badge, returnId, mode, onMode, experience }: {
   notes:KnowledgeNote[];
   indexRequested?:boolean;projects:Snapshot[];onDesk?:(view:'projects'|'schedule')=>void;
   mode: 'notes'|'experience'; onMode: (mode: 'notes'|'experience') => void; experience: (searchSlot: HTMLElement | null) => ReactNode;
-  entries: Row[]; onCreate: () => void; onOpen: (id: string) => void;
+  openGuide:(id:string)=>void; entries: Row[]; onCreate: () => void; onOpen: (id: string) => void;
   onDelete: (note: KnowledgeNote) => void; badge: (note: KnowledgeNote) => ReactNode; returnId?: string;
 }) {
   const [all,openAll]=useState(!!indexRequested||!!returnId);
@@ -155,7 +155,7 @@ export function LibraryReview({ indexRequested,projects,notes,onDesk,entries, on
   const createButton = <button type="button" className="qr-new-note qr-primary-action" onClick={onCreate}><Icon name="plus" size={16}/>新建笔记</button>;
   if(showStart)return <section className="qr-library-page qr-record-page" aria-label="帮你记" ref={index}>
     <div className="qr-ink-main">
-      <StudioStart notes={notes} open={onOpen}/>
+      <StudioStart notes={notes} open={onOpen} openGuide={openGuide}/>
       {onDesk&&<div className="qr-ink-entries">
         <button type="button" onClick={()=>onDesk('schedule')}><Icon name="calendar" size={17}/><strong>日程待办</strong>
           <small>{Number(today.slice(5,7))} 月 {Number(today.slice(8))} 日{daily.length?' · '+daily.filter(v=>v.entry.done).length+'/'+daily.length:''}</small><Icon name="chevron-right" size={14}/></button>

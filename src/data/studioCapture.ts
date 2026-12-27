@@ -1,6 +1,6 @@
 import {suggestsWork} from './workBrief';
 import {scheduleDraft} from './chat/query';
-import {toolFor} from './chat/commands';
+import {isLocalOnly,toolFor} from './chat/commands';
 import {intentText} from './chat/channels';
 import {noChange} from './chat/settings';
 import {normalizeTimeText,noteTodoTime} from './noteTodoDue';
@@ -70,6 +70,7 @@ function appointment(text:string){
  * a write. Explicit buttons bypass this suggestion; conversations do not use it. */
 export function homeAction(text:string,route:StudioRoute,choices:Candidates=[]):CaptureAction{
   const value=text.trim();
+  if(isLocalOnly(value))return 'ask';
   const intent=intentText(value);
   if(!value||/[?？]|么[。!]*$|(?:怎么|能否|如何|是否|哪些|什么|有没有|吗)[^。]*$/u.test(intent))return 'ask';
   if(progressCommand(value))return 'progress';

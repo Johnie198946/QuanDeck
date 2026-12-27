@@ -18,7 +18,7 @@ export const areas = { notes:'帮你记', ideas:'帮你想', projects:'项目管
 export type WorkspaceArea = keyof typeof areas;
 export type WorkspaceTarget =
   | {page:'notes'; id:string; selection?:NoteSelection; todoId?:string; answerId?:string}
-  | {page:'projects'; id:string; taskId?:string; itemId?:string; documents?:true}
+  | {page:'projects'; id:string; taskId?:string; itemId?:string; documents?:true; guide?:true}
   | {page:'ideas'; id:string; evidenceKey?:string; canvas?:'note'|'link'; boardId?:string; templateId?:string}
   | {page:'monitor'; id:string}
   | {page:'search'; query:string}

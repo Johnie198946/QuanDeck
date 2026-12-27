@@ -387,8 +387,13 @@ export function stageIntake(note:KnowledgeNote,intake:NonNullable<WorkInfo['inta
     s.work!.intake=intake;
   });
 }
-export function linkStudioProject(note:KnowledgeNote,work:Membership,preview=note.studio,links?:ConnectionEdit){
+export function linkStudioProject(note:KnowledgeNote,work:Membership,preview=note.studio,links?:ConnectionEdit,decision?:StudioTurn){
   return editStudio(note.id,(current,s,lib)=>{
+    const last=s.turns.at(-1);
+    if(decision&&(!last?.projectProposal||last.projectDecision||s.work||current.specProjectId||
+      current.revision!==note.revision||last.id!==decision.id||studioJob(note.id)||
+      JSON.stringify(last.projectProposal)!==JSON.stringify(decision.projectProposal)))
+      throw Error('项目候选已变化，请重新打开核对。');
     if(links){
       if(s.kind!=='note'||current.revision!==note.revision)throw Error('笔记已修改，请重新打开后核对关联。');
       applyConnections(current,lib.notes,links);
@@ -405,7 +410,15 @@ export function linkStudioProject(note:KnowledgeNote,work:Membership,preview=not
       if(JSON.stringify(expected)!==JSON.stringify(conversationInputs(s,work.owner)))
         throw Error('会话内容或归属已变化，请重新打开后核对。');
     }
+    const personal=s.kind==='travel'&&!s.work&&!s.membershipRevision&&work.owner?tripOwner(s):undefined;
     changeMembership(note,s,work);
+    // The first confirmed parent keeps this trip's original preferences.
+    // Changing an already bound trip still isolates all previous parents.
+    if(personal)for(const t of s.turns)if(t.tripOwner===personal)t.tripOwner=tripOwner(s);
+    if(last?.projectProposal){
+      last.projectDecision=work.owner?'linked':work.refs.length?'referenced':'dismissed';
+      delete last.projectProposal;
+    }
   });
 }
 function saveBrief(note:KnowledgeNote,s:Studio,info:TripBrief){
@@ -1007,7 +1020,7 @@ export interface StudioSubmission {
   direct?:boolean;
   expandIdeas?:boolean;
   resumePlan?:string;
-  onFirstTrip?:(saved:KnowledgeNote)=>Promise<void>;
+  suggestProject?:(note:KnowledgeNote,turn:StudioTurn,result:StudioResult,lookup?:string)=>Promise<StudioTurn['projectProposal']>;
   workspace?:import('../state/assistantThread').WorkspaceRequest;
   interpret?:StudioIntent; reuse?:boolean;
   bookingFor?:StudioTurn['bookingFor'];
@@ -1041,10 +1054,10 @@ export async function submitStudio(note:KnowledgeNote,mode:StudioMode,question:s
     submission?.bookingFor&&!(submission.bookingFor.category==='transport'&&operation.kind==='transport')))
     throw Error('请在原来的旅行对话中选择操作。');
   if(direct&&(mode!=='note'||resume||work||pictures||reference||submission.channel||submission.workspace||submission.interpret||submission.sources||
-    submission.bookingFor||submission.expandIdeas||submission.onFirstTrip||submission.prepareWork||submission.reuse!==undefined))
+    submission.bookingFor||submission.expandIdeas||submission.suggestProject||submission.prepareWork||submission.reuse!==undefined))
     throw Error('直接对话只发送本轮文字，请移除附加操作。');
   const user=direct?question:question.trim();
-  if(direct&&isLocalOnly(user))throw Error('这条消息要求仅在本机处理，已停止发送。');
+  if(isLocalOnly(user)&&!submission?.workspace?.scope.localOnly)throw Error('这条消息要求仅在本机处理，已停止发送。');
   if(direct&&hasSecret(user))throw Error('内容可能包含凭据，请先移除后再发送。');
   if(!user.trim()||user.length>6000)throw Error('请输入 1 至 6000 字。');
   if(studioJob(id))throw Error('这篇笔记还有一条回复正在生成。');
@@ -1055,6 +1068,7 @@ export async function submitStudio(note:KnowledgeNote,mode:StudioMode,question:s
   const interpret:StudioIntent|undefined=work?
     hint&&submission?.prepareWork&&(editionChannel(work.selection.action)||['talk','draft','research'].includes(work.selection.action))?
       {...hint,scope:'work'}:undefined:hint&&{scope:hint.scope,previous:hint.previous,
+        ...hint.scope==='note'&&hint.clarification&&{clarification:hint.clarification},
         ...note.studio?.kind==='travel'&&note.projectTripPlan?.days.length&&['trip','travel'].includes(hint.scope)&&{itinerary:true}};
   if(interpret)mode=interpret.scope==='work'?'note':'ideas';
   const writing=mode==='note'||mode==='write';
@@ -1100,18 +1114,6 @@ export async function submitStudio(note:KnowledgeNote,mode:StudioMode,question:s
   const stopped=()=>{const job=ownJob();return !job||!!job.cancelled};
   let active=false;
   let progressSaved=Promise.resolve();
-  // A compact capture can become a trip during interpretation. Link only the
-  // first persisted answer, before the user can start another batch on it.
-  let linkFirst=submission?.onFirstTrip;
-  const linkNewTrip=async(saved:KnowledgeNote)=>{
-    const s=saved.studio,first=s?.turns[0];
-    if(!linkFirst||s?.kind!=='travel'||s.work||first?.id!==requestId||s.turns.length!==1||
-       first.stopped||first.error||first.dismissed||first.question!==s.seed||stopped()||
-       !(first.result||first.candidates))return;
-    const link=linkFirst;
-    linkFirst=undefined;
-    await link(saved).catch(()=>{ /* Association cannot invalidate a saved reply. */ });
-  };
   const off=host&&watchNoteProgress(host,requestId,e=>{
     const job=ownJob();
     if(!job||e.noteId!==id||!e.studio||job.cancelled)return;
@@ -1143,7 +1145,6 @@ export async function submitStudio(note:KnowledgeNote,mode:StudioMode,question:s
           fillEmptyItinerary(current,s,turn,note,library);
         }
       });
-      await linkNewTrip(saved);
       const current=ownJob();
       if(current&&!current.background&&!current.cancelled&&saved.studio?.kind==='travel'&&
          canFinishInBackground(saved.studio.turns.find(t=>t.id===requestId)))publish({...current,background:true});
@@ -1231,12 +1232,13 @@ export async function submitStudio(note:KnowledgeNote,mode:StudioMode,question:s
       if('route' in reply)throw Error('本次回复没有完成，请重试。');
       return reply;
     };
-    let result:StudioResult;
+    let result:StudioResult,lookup:string|undefined;
     if(interpret){
       const reply=await run({interpret,context:interpret.scope==='trip'||interpret.scope==='travel'?
         operationContext(saved,initial)??studioContext(saved,'ideas',undefined,user):undefined});
       if('route' in reply){
         const route=decidedRoute(reply,interpret);
+        lookup=reply.lookup;
         const transfer=!!work&&route.channel==='travel';
         // An explicit reference made by the user takes precedence over an
         // omitted optional model field. The normal source checks still apply.
@@ -1292,7 +1294,10 @@ export async function submitStudio(note:KnowledgeNote,mode:StudioMode,question:s
     const timing=clock.finish();
     if(!initial.dialogue)await verifyStudioPictures(result,stopped);
     await progressSaved;
-    const finalNote=await editStudio(id,(current,s,library)=>{
+    // The resolved turn drops its routing hint. Retain the one admitted
+    // clarification locally for matching without storing another transcript.
+    const proposal=await submission?.suggestProject?.(saved,{...initial,interpret},result,lookup??result.lookup);
+    await editStudio(id,(current,s,library)=>{
       const turn=s.turns.find(t=>t.id===requestId);
       if(!turn||turn.result||stopped())throw Error('本次整理已停止。');
       if(!sameTripRequest(s,turn))throw Error('旅行条件或归属已变化，请在当前项目重新提问。');
@@ -1310,6 +1315,7 @@ export async function submitStudio(note:KnowledgeNote,mode:StudioMode,question:s
       if(turn.filledDays&&checked===turn.candidates&&checked.shape.days.length===turn.filledDays)
         throw Error('后续回复与已填入的行程不一致，请核对后继续。');
       turn.result=withOpenedAlbums(checked,turn.candidates);
+      if(proposal&&!s.work&&!current.specProjectId&&s.turns.at(-1)===turn)turn.projectProposal=proposal;
       if(!resume&&result.stats.length){
         turn.timing=timing;
       }
@@ -1333,7 +1339,6 @@ export async function submitStudio(note:KnowledgeNote,mode:StudioMode,question:s
           !s.activePlanId&&!current.projectTripPlan.days.some(d=>d.items.length)||
           s.turns.find(t=>t.id===s.activePlanId)?.planRevision===current.projectTripPlan.revision))installDraft(current,s,turn);
     });
-    await linkNewTrip(finalNote);
   }catch(ex){
     if(!active)throw ex;
     const cancelled=stopped(),timing=clock.finish();

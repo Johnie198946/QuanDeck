@@ -367,10 +367,11 @@ async function composeTurn(input,{connection,assist,signal,readLibrary,readAttac
     (catalogJob?.guide?'\n'+catalogJob.guide+'本轮给出 '+catalogJob.limit+' 处，宁缺毋滥。':'');
   let shape;
   const output=catalogJob?.seed?{answer:'',sourceIds:[noteId+'@'+revision]}:await ask(guide,pictures,'searching',selector?randomUUID():requestId);
-  const choice=selector&&!catalogJob?.seed?readIntent(output.answer,interpret,mode):undefined;
+  const choice=selector&&!catalogJob?.seed?readIntent(output.answer,interpret,mode,question):undefined;
   if(choice?.route)return {noteId,requestId,revision,stats,sourceIds:output.sourceIds,...choice,
     ...choice.operation?.kind==='adjust'&&{raw:output.answer}};
   if(choice?.answer)return {mode,requestId,noteId,revision,at:new Date().toISOString(),stats,
+    ...choice.clarification&&{clarification:true},...choice.lookup&&{lookup:choice.lookup},
     sourceIds:output.sourceIds,raw:choice.answer,shape:readTravelReceipt({answer:choice.answer})};
   const parsed=catalogJob?.seed??choice?.picks??unpack(output.answer,catalogJob?'ideas':mode);
   if(scoped){

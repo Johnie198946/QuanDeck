@@ -1,5 +1,5 @@
 import {useLayoutEffect,useRef,useState} from 'react';
-import {chooseTripProject,tripProjectName} from '../../../src/data/tripProject';
+import {isLocalOnly} from '../../../src/data/chat/privacy';
 import {DialogCloseButton,ModalDialog} from '../../../src/components/ui/ModalDialog';
 import {Icon} from '../../../src/components/ui/Icon';
 import {checkedBrief,period,suggestBrief,tripDateChange,type TripBrief} from '../../../src/data/tripBrief';
@@ -28,7 +28,7 @@ type Field=typeof details[number][0];
 const firstMissing=(draft:TripBrief)=>details.find(([field])=>!draft[field])?.[0];
 
 export function TripSetup({initial,editing,close,save,saveOnly,context,seed,membership,noteId,back,resume,sourceTitle,inheritedRefs}:Props){
-  const {api,projectSnapshots,refreshProjects}=useWorkdeck();
+  const {projectSnapshots}=useWorkdeck();
   const [draft,set]=useState(resume?.fields||initial),[idea,describe]=useState(resume?.idea??seed);
   const [include,reference]=useState(resume?.include??false);
   const [selected,select]=useState<Field>(),[calendar,open]=useState<'from'|'until'>();
@@ -36,7 +36,6 @@ export function TripSetup({initial,editing,close,save,saveOnly,context,seed,memb
   const refs=link?.refs??inheritedRefs??[];
   const [choosing,choose]=useState(false);
   const [issue,warn]=useState(''),[busy,pending]=useState(false);
-  const [key]=useState(()=>crypto.randomUUID());
   const month=useRef<HTMLDivElement>(null);
   useLayoutEffect(()=>{
     if(calendar)month.current?.scrollIntoView({block:'nearest'});
@@ -48,8 +47,6 @@ export function TripSetup({initial,editing,close,save,saveOnly,context,seed,memb
   const owner=projectSnapshots.find(p=>p.project.id===link?.owner?.project);
   const group=owner?.projectPlanning?.subprojects?.find(s=>s.id===link?.owner?.sub);
   const projectName=group?.name||owner?.project.name;
-  const name=tripProjectName(destination);
-  const auto=!editing&&!link;
   const typed=!start&&when.trim()?suggestBrief(when):undefined;
   const first=start||typed?.start;
   const last=first&&nextDate(first,Math.max(0,(days||1)-1));
@@ -78,12 +75,8 @@ export function TripSetup({initial,editing,close,save,saveOnly,context,seed,memb
       if(link?.owner&&(!owner||(link.owner.sub&&!group)))throw Error('项目已有变化，请重新选择。');
       // A saved edition also owns block IDs, a revision and pending edits.
       // Only carry project membership into the new trip.
-      let work:Membership={owner:link?.owner,refs};
-      if(auto){
-        const project=await chooseTripProject(api,confirmed,key,/新建|另开|新一趟|新的旅行/.test(idea));
-        work={owner:{project},refs};
-        scope(work);await refreshProjects();
-      }
+      if(!editing&&!saveOnly&&isLocalOnly(idea))throw Error('请在一起梳理中发送本机查询。');
+      const work:Membership={owner:link?.owner,refs};
       await save(confirmed,work,idea.trim(),!!sourceTitle&&include);close();
     }catch(e){warn(message(e));pending(false)}
   }
@@ -152,7 +145,7 @@ export function TripSetup({initial,editing,close,save,saveOnly,context,seed,memb
           </section>;
         })}
         <section><button type="button" className="qds-trip-row" onClick={()=>choose(true)}>
-          <Icon name="folder" size={16}/><span>所属项目</span><b title={projectName}>{projectName||(auto?'自动关联 · '+name:link?.owner?'重新选择项目':'选择项目')}{!!refs.length&&' · '+refs.length+' 份参考'}</b>
+          <Icon name="folder" size={16}/><span>所属项目</span><b title={projectName}>{projectName||(link?.owner?'重新选择项目':'个人笔记 · 选择项目')}{!!refs.length&&' · '+refs.length+' 份参考'}</b>
           <Icon name="chevron-right" size={14}/>
         </button></section>
         {issue&&<p role="alert" className="qds-risk">{issue}</p>}

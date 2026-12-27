@@ -1,5 +1,11 @@
 import {writingSources} from '../../../src/state/workspaceChat';
-import {useRef,useState} from 'react';
+import {hasSecret,isLocalOnly} from '../../../src/data/chat/privacy';
+import {keepPersonal,projectPaths,type ProjectMatch} from '../../../src/data/projections/studioProjects';
+import {sameMatch,projectTaskLink,checkReferences} from '../../../src/data/studioProjectChoice';
+import {applyConnections} from '../../../src/data/projections/noteConnections';
+import {readKnowledge} from '../../../src/data/knowledgeStore';
+import {projectSubject} from '../../../src/data/chat/query';
+import {useMemo,useRef,useState} from 'react';
 import {createPortal} from 'react-dom';
 import {Icon,type IconName} from '../../../src/components/ui/Icon';
 import {ModalDialog,DialogCloseButton} from '../../../src/components/ui/ModalDialog';
@@ -47,7 +53,8 @@ export function Organize({kind:initial,autoCreate=false,note,text='',clips,scope
  const {projectSnapshots,api,refreshProjects,toast}=useWorkdeck();
  const [kind,select]=useState(initial),[lens,setLens]=useState<StudyLens>(note?.studio?.work?.edition?.lens||'insight');
  const [membership,assign]=useState(scope||note?.studio?.work);
- const [choose,selectProject]=useState(false);
+ const [choose,selectProject]=useState<boolean|ProjectMatch>(false);
+ const [chosen,match]=useState<ProjectMatch>();
  const [split,arrange]=useState<{note?:KnowledgeNote;request:string;brief:ReturnType<typeof checkedProductionBrief>}>();
  const plan=currentProduction(note?.studio?.work);
  const [more,change]=useState(text||plan?.brief.requirements||'');
@@ -56,8 +63,10 @@ export function Organize({kind:initial,autoCreate=false,note,text='',clips,scope
  const [prior,returnTo]=useState<EditionKind>(initial==='travel'?'study':initial);
  const [issue,warn]=useState(''),[busy,wait]=useState(false),lock=useRef(false);
  const [copy,copyAs]=useState(!!note?.studio?.work?.edition&&note.studio.work.edition.kind!==kind);
- const [projectName,rename]=useState((note?.title||text.split('\n')[0]||'').replace(/^#\s*/,'').slice(0,42));
- const [auto,automatic]=useState(autoCreate&&!membership?.owner);
+ const [projectName,rename]=useState((projectSubject(text)||note?.title||text.split('\n')[0]||'').replace(/^#\s*/,'').slice(0,42));
+ const [createNew,automatic]=useState(autoCreate&&!membership);
+ const candidates=useMemo(()=>!note&&!membership&&more.trim()?projectPaths(more,projectSnapshots):[],[more,projectSnapshots,membership,note]);
+ const auto=createNew&&!candidates.length&&!keepPersonal(more);
  const [requestId]=useState(()=>crypto.randomUUID());
  const dir=writingDirectory(projectSnapshots,[]);
  const project=dir.projects.find(p=>p.id===scopeKey(membership?.owner));
@@ -70,11 +79,13 @@ export function Organize({kind:initial,autoCreate=false,note,text='',clips,scope
     if(studioJob(saved.id))throw Error('当前有一条回复生成中。请等它完成再整理。');
     return saved;
  };
- const create=async (type:OutputType,owner:Membership,original?:KnowledgeNote,trip?:TripBrief,idea?:string,includeSource=false)=>{
+ const create=async (type:OutputType,owner:Membership,original:KnowledgeNote|undefined,blank:KnowledgeNote,
+    travel?:{trip:TripBrief;idea?:string;includeSource?:boolean})=>{
+    const {trip,idea,includeSource}=travel??{};
     const from=original&&sourceSnapshot(original);
     const seed=trip?(idea||[trip.destination,trip.when,trip.companions].filter(Boolean).join('，')):original?
       [original.title,readableDocument(original.body)].join('\n').slice(0,6000):more.trim();
-    return createStudio(blankNote(),seed,!!trip,!trip,type==='travel'?undefined:editionNames[type],
+    return createStudio(blank,seed,!!trip,!trip,type==='travel'?undefined:editionNames[type],
        tripMaterials(clips||original?.studio?.clips||[],includeSource?original:undefined),undefined,{...owner,sourceNote:from},trip,trip?undefined:original);
  };
  if(kind==='travel'){
@@ -84,7 +95,7 @@ export function Organize({kind:initial,autoCreate=false,note,text='',clips,scope
        sourceTitle={reference} inheritedRefs={membership?.refs} resume={resume} back={value=>{remember(value);select(prior)}}
        noteId={note?.id} close={close} save={async (conditions,work,idea,include)=>{
          const prev=await current();
-         const next=await create('travel',work,prev,conditions,idea,include);
+         const next=await create('travel',work,prev,blankNote(),{trip:conditions,idea,includeSource:include});
          sent?.();openNote(next.id);
          const studio=next.studio!;
          const mode=typed&&isTripFlightSearch(studio,studio.seed)?'flights':'ideas';
@@ -100,6 +111,8 @@ export function Organize({kind:initial,autoCreate=false,note,text='',clips,scope
    if(lock.current)return;
    lock.current=true;wait(true);warn('');
    try{
+     if(isLocalOnly(more))throw Error('请在「一起梳理」中使用仅本机查询，未发送给 Agent。');
+     if(hasSecret(more))throw Error('内容可能包含凭据，请先移除后再起草。');
      const original=await current();
      if(!original&&!more.trim())throw Error('请先写下你的想法。');
      if(!copy&&original?.studio?.work?.pending)throw Error('请先处理当前建议，或另存一篇。');
@@ -114,14 +127,24 @@ export function Organize({kind:initial,autoCreate=false,note,text='',clips,scope
      if(auto){
        const name=projectName.trim();
        if(!name)throw Error('请填写新项目名称，或选择已有项目。');
+       if(hasSecret(name))throw Error('请核对项目名称。');
+       if((await api.listProjects()).some(s=>!s.project.deletedAt&&s.project.name.trim()===name&&s.project.id!=='project-'+requestId))
+         throw Error('已有同名项目，请选择已有项目或修改名称。');
        const result=await api.createProject({requestId,name,outcomeNoteTemplate:active==='study'?'research':active});
        if(!result.ok||!result.projectId)throw Error(result.message||'未能创建新项目。');
        work={owner:{project:result.projectId},refs:work.refs};
        assign(work);automatic(false);await refreshProjects();
      }
-     const dir=writingDirectory(await api.listProjects(),[]);
+     const latest=await api.listProjects(),dir=writingDirectory(latest,[]);
+     const blank=blankNote();
+     if(chosen){
+       if(!projectPaths(more,latest).some(m=>sameMatch(m,chosen)))throw Error('候选已变化，请重新选择成稿项目。');
+       const links=projectTaskLink(chosen,blank,latest,[]);
+       if(links)applyConnections(blank,[],links);
+     }
+     if(!note&&!scope&&work.refs.length)checkReferences(work,latest,(await readKnowledge()).notes);
      if(work.owner&&!dir.projects.some(p=>p.id===scopeKey(work.owner)))throw Error('项目已有变化，请重新选择。');
-     const linked=original&&!copy?await linkStudioProject(original,work,note?.studio):await create(active,work,original);
+     const linked=original&&!copy?await linkStudioProject(original,work,note?.studio):await create(active,work,original,blank);
      const saved=await saveProductionBrief(linked,brief);
      const question=more.trim()||guidance[active];
      const input=requestWork(saved,dir,question,active,undefined,undefined,undefined,undefined,{lens,guided:!more.trim()});
@@ -154,10 +177,22 @@ export function Organize({kind:initial,autoCreate=false,note,text='',clips,scope
        <ProductionFields value={{...needs,edition:kind}} change={setNeeds} choose={false} requirements={false}/>
        <label>成稿要求<textarea rows={3} aria-label="成稿要求" placeholder={hint[kind]} maxLength={6000} value={more} onChange={e=>change(e.target.value)} disabled={busy}/></label>
      </fieldset></div>
+     {!!candidates.length&&<div className="qdw-matches" role="group" aria-label="成稿项目建议">
+       <small>{candidates.length>1?'有多个匹配，请选择归属或保留个人笔记。':candidates[0].task?'是这个任务吗？':candidates[0].scope.sub?'是这个子项目吗？':'是同一个项目吗？'}</small>
+       {candidates.slice(0,4).map(item=><div className="qdw-organization" key={item.stamp}>
+         <button type="button" disabled={busy} title={item.path} onClick={()=>{
+           assign({owner:item.scope,refs:[]});match(item);automatic(false);
+         }}><Icon name="folder" size={14}/><span>关联{item.task?'任务':item.scope.sub?'子项目':'项目'} · {item.path}</span></button>
+         <button type="button" disabled={busy} onClick={()=>selectProject(item)}>仅引用</button>
+       </div>)}
+     </div>}
      <div className="qdw-organization">
        <button disabled={busy} onClick={()=>selectProject(true)} type="button" aria-label="选择成稿项目"><Icon name="folder" size={15}/><span>{auto?'新建项目':selected}</span><Icon name="chevron-down" size={12}/></button>
+       {!auto&&!note&&!membership&&!candidates.length&&!keepPersonal(more)&&<button type="button" disabled={busy} onClick={()=>automatic(true)}><Icon name="plus" size={14}/>新建项目</button>}
+       {!!membership?.refs.length&&<small>已引用 {membership.refs.length} 份材料</small>}
        {auto?<input aria-label="新项目名称" value={projectName} onChange={e=>rename(e.target.value)} maxLength={56} placeholder="新项目名称" disabled={busy}/>:!!tasks.length&&kind!=='study'?<small>已完成 {tasks.filter(t=>t.done).length} / {tasks.length} 项任务</small>:null}
      </div>
+     {chosen?.task&&<small>将关联「{chosen.path}」，原任务保持不变。</small>}
      {auto&&!copy&&note?.studio?.kind==='note'&&!!note.studio.turns.length&&<small>起草时，新项目可引用本次会话摘要。原项目的对话不会转入。</small>}
      {!copy&&!note?.studio?.work?.intake&&<button type="button" className="qdw-organize-split" disabled={busy} onClick={()=>void submit(true)}>
        <Icon name="check-square" size={15}/>拆成任务并安排日程<Icon name="chevron-right" size={13}/>
@@ -166,6 +201,6 @@ export function Organize({kind:initial,autoCreate=false,note,text='',clips,scope
    </div>
    <footer><small>{copy?'保留原篇，单独编辑新稿':'先改文案，确认后预览成品'}</small><button type="button" disabled={busy} onClick={()=>void submit()}>{busy?'准备中…':'起草'+editionNames[kind]}<Icon name="arrow-right" size={15}/></button></footer>
  </ModalDialog>
- {choose&&<div className="qd-writing"><Projects current={membership||{refs:[]}} conversation={copy?undefined:note?.studio} skip={note?.id} close={()=>selectProject(false)} save={v=>{assign(v);remember(prev=>prev&&{...prev,link:v});automatic(false);selectProject(false)}}/></div>}
+ {choose&&<div className="qd-writing"><Projects current={membership||{refs:[]}} references={typeof choose==='object'} initialScope={typeof choose==='object'?choose.scope:undefined} conversation={copy?undefined:note?.studio} skip={note?.id} close={()=>selectProject(false)} save={v=>{assign(v);match(undefined);remember(prev=>prev&&{...prev,link:v});automatic(false);selectProject(false)}}/></div>}
  </>,document.body);
 }

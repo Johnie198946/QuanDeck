@@ -23,9 +23,10 @@ import {usableOpenPoint,usableTripPoint,railSource} from './maps/publicTrip';
 
 export type StudioMode='note'|'write'|'ideas'|'consult'|'plan'|'explore'|'pictures'|'flights';
 type AnswerRoute=Exclude<ChatChannel,'travel'>|Exclude<StudioMode,'write'|'pictures'>;
-export type StudioIntent={scope:'trip'|'travel'|'note'|'work';previous?:AnswerRoute;itinerary?:boolean};
+export type StudioIntent={scope:'trip'|'travel'|'note'|'work';previous?:AnswerRoute;itinerary?:boolean;
+  clarification?:{question:string;ask:string}};
 export type StudioDecision=Pick<StudioResult,'requestId'|'noteId'|'revision'|'sourceIds'|'stats'>&
-  {route:AnswerRoute;draft:boolean;reuse:boolean;operation?:import('./tripOperations').TripOperation;raw?:string};
+  {route:AnswerRoute;draft:boolean;reuse:boolean;operation?:import('./tripOperations').TripOperation;raw?:string;lookup?:string};
 export interface StudioRequest {
   dialogue?:boolean;
   recognizeOriginal?:boolean;
@@ -164,6 +165,7 @@ export type Expense={key:string;i:number;k:number;day:string;category:VisitCost|
 export type QuotedExpense=Expense&{low:number;high:number;unit:'person'|'car'|'room';currency:string;note:string;source:string};
 export type RailPass={name:string;length:number;cost:number;currency:string;source:string;detail:string;rides:[number,number][]};
 export interface StudioResult extends StudioAnswers {
+  clarification?:boolean;lookup?:string;
   catalog?:{reused:number;saved:number;offline?:'signed-out'|'connection'};
   reviewTimedOut?:boolean;
   /** Local view only. Never persisted on provider receipts. */
@@ -190,6 +192,8 @@ export interface StudioResult extends StudioAnswers {
   };
 }
 export interface StudioTurn {
+  projectProposal?:import('./projections/studioProjects').ProjectProposal;
+  projectDecision?:'dismissed'|'linked'|'referenced'|'resumed';
   dialogue?:boolean;
   /** Only the identity is saved. Recompute local findings from matching sources. */
   impact?:{revision:number;stamp:string;from:number;through:number};
