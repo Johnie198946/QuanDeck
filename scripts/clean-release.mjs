@@ -8,7 +8,7 @@ export const POLICY_VERSION = 1;
 export const APP_FILES = new Set([
   'online-client.mjs', 'online-materials.mjs', 'travel-catalog.mjs', 'travel-topics.mjs',
   'device-keys.mjs', 'secure-envelope.mjs', 'protected-attachments.mjs', 'protected-backup.mjs',
-  'workspace-protection.mjs', 'workspace-database.mjs',
+  'workspace-protection.mjs', 'workspace-database.mjs', 'folder-identity.mjs',
   'chat-channels.mjs', 'travel-dialogue.mjs', 'window-updates.mjs',
   'package.json', 'package-lock.json', 'main.mjs', 'preload.cjs', 'agent-bridge.mjs', 'workdeck-core.mjs',
   'sentence-agent.mjs', 'card-pictures.mjs', 'worknote-agent.mjs', 'travel-contract.mjs', 'travel-itinerary.mjs', 'travel-draft.mjs', 'travel-plan-checks.mjs', 'travel-plan-sources.mjs', 'travel-flights.mjs', 'ego-flights.mjs', 'google-flights.mjs', 'flight-schedules.mjs', 'travel-ideas.mjs', 'travel-idea-photos.mjs', 'travel-cover-browser.mjs', 'travel-track.mjs', 'rail-stop-name.mjs', 'travel-albums.mjs', 'travel-admission.mjs', 'travel-connections.mjs', 'travel-departures.mjs', 'travel-budget.mjs', 'travel-room-rates.mjs', 'travel-evidence.mjs', 'travel-review.mjs', 'travel-review-sources.mjs', 'travel-season.mjs', 'travel-shuttle.mjs', 'travel-sight.mjs', 'travel-window.mjs', 'travel-studio.mjs', 'travel-locations.mjs', 'travel-directory.mjs', 'travel-gallery.mjs', 'travel-receipt.mjs',

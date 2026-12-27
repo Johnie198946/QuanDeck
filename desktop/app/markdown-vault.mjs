@@ -3,6 +3,7 @@ import {homedir} from 'node:os';
 import {createHash} from 'node:crypto';
 import {constants} from 'node:fs';
 import {lstat,realpath,opendir,mkdir,open,unlink} from 'node:fs/promises';
+import {homeFolderStamp, matchesFolder} from './folder-identity.mjs';
 
 const MAX_DOCS=12000, MAX_CHARS=24000000, PREFIX=96*1024;
 const folder=['QuanDeck','任务成果'];
@@ -37,28 +38,17 @@ async function directory(root,expected) {
   return info;
 }
 
-// macOS can renumber a mounted device across boots. Only a user-owned folder
-// on the home volume can be rebound. Removable volumes keep their strict pin.
 async function binding(root,home) {
   const info=await directory(root);
   const pin=identity(info);
-  if(process.platform!=='darwin'||!root.startsWith(home+path.sep))return {pin};
-  const owner=await lstat(home,{bigint:true});
-  if(!owner.isDirectory() || owner.dev!==info.dev || owner.uid!==info.uid ||
-    owner.uid!==BigInt(process.getuid()) || owner.birthtimeNs<=0n || info.birthtimeNs<=0n)return {pin};
-  return {pin,local:{owner:String(owner.ino)+'/'+owner.birthtimeNs,born:String(info.birthtimeNs)}};
+  const local=await homeFolderStamp(root,home,info);
+  return local ? {pin,local} : {pin};
 }
 
 function acceptsBinding(saved,{pin,local}) {
-  if(saved.local!==undefined){
-    if(!local || local.owner!==saved.local?.owner || local.born!==saved.local?.born)return false;
-  }
-  if(saved.pin===pin)return true;
-  // Legacy records have no birth stamp. Require the exact original inode
-  // and a directory that predates the user's opt-in before upgrading once.
-  const fileId=typeof saved.pin==='string' && /^[1-9]\d*\/([1-9]\d*)$/u.exec(saved.pin)?.[1];
-  return !!local && fileId===pin.split('/')[1] && (saved.local!==undefined ||
-    (Number.isSafeInteger(saved.since) && BigInt(local.born)/1000000n<=BigInt(saved.since)));
+  // Vault opt-in times have millisecond precision.
+  const before=Number.isSafeInteger(saved.since) ? BigInt(saved.since)*1000000n+999999n : undefined;
+  return matchesFolder({identity:saved.pin,local:saved.local},{identity:pin,local},before);
 }
 
 const isPlaceholder=info=>process.platform==='darwin' && info.size>0 && info.blocks===0;

@@ -2,10 +2,12 @@ import path from 'node:path';
 import {createHash, randomUUID} from 'node:crypto';
 import {constants} from 'node:fs';
 import {access, lstat, mkdir, readFile, realpath, rename, unlink, writeFile} from 'node:fs/promises';
+import {homeFolderStamp, matchesFolder} from './folder-identity.mjs';
 
 const hash = value => createHash('sha256').update(value).digest('hex');
 const personal = 'personal-knowledge';
 const locationError = '项目文件夹不可用，请到「我的设置 → 数据管理」重新选择保存位置。';
+const registryError = '项目文件夹设置暂时不可用。请检查系统密钥存储和访问权限后重试，原设置已保留。';
 const downloadsError = '不能在「下载」或它的子文件夹中保存项目，请换一个位置。';
 const compare = value => process.platform === 'linux' ? value : value.normalize('NFC').toLowerCase();
 const within = (parent, child) => {
@@ -27,11 +29,11 @@ export function fileStem(value, fallback = '未命名项目') {
   return /^(con|prn|aux|nul|com[1-9¹²³]|lpt[1-9¹²³])(?:\s*\.|$)/iu.test(stem) ? '_' + stem : stem;
 }
 
-async function identity(directory) {
+async function identity(directory, home) {
   const info = await lstat(directory, {bigint:true});
   if (!info.isDirectory() || compare(await realpath(directory)) !== compare(directory))
     throw Error(locationError);
-  return String(info.dev) + ':' + String(info.ino);
+  return {identity:info.dev + ':' + info.ino, local:await homeFolderStamp(directory, home, info)};
 }
 
 async function availableName(stem, create) {
@@ -56,26 +58,36 @@ export function createProjectFolders({userData, downloads, home, readProject, de
     return result;
   }
   async function read() {
+    const info = await lstat(config, {bigint:true}).catch(error => {
+      if (error.code !== 'ENOENT') throw error;
+    });
+    if (!info) return {state:{version:1, root:defaultRoot, entries:[]}};
     try {
-      const info = await lstat(config);
-      if (!info.isFile() || info.nlink!==1) throw Error(locationError);
+      if (!info.isFile() || info.nlink!==1n) throw Error(locationError);
       const raw=await readFile(config);
       const sealed=raw.subarray(0,4).toString()==='QDF1';
       const state=JSON.parse(sealed ? await devices.readFolders(raw) : raw.toString('utf8'));
-      if (state.version !== 1 || !path.isAbsolute(state.root) || !Array.isArray(state.entries)) throw Error(locationError);
-      if (devices && !sealed) await persist(state);
-      return state;
-    } catch (e) {
-      if (e.code === 'ENOENT') return {version:1, root:defaultRoot, entries:[]};
-      throw Error(locationError);
+      if (state.version !== 1 || !path.isAbsolute(state.root) || !state.identity || typeof state.identity !== 'string' ||
+          !Array.isArray(state.entries) || state.entries.some(entry => typeof entry?.identity !== 'string' ||
+            (entry.legacyBeforeNs !== undefined && !/^\d+$/u.test(entry.legacyBeforeNs)))) throw Error(registryError);
+      return {state, recordedAt:info.mtimeNs, changed:!!devices && !sealed};
+    } catch {
+      throw Error(registryError);
     }
   }
-  async function persist(state) {
+  async function persist({state,changed}) {
+    if (!changed) return;
     const temporary = config + '.' + randomUUID();
     const json=JSON.stringify(state);
     await writeFile(temporary, devices ? await devices.protectFolders(json) : json, {flag:'wx', mode:0o600});
     try { await rename(temporary, config); }
     catch (error) { await unlink(temporary).catch(()=>{}); throw error; }
+  }
+  async function settings() {
+    const registry = await read();
+    // Preserve the one-time protection of plaintext settings on first access.
+    await persist(registry);
+    return registry.state;
   }
   async function outsideDownloads(directory) {
     for (const base of new Set([downloads, path.join(home, 'Downloads')])) {
@@ -83,7 +95,8 @@ export function createProjectFolders({userData, downloads, home, readProject, de
         throw Error(downloadsError);
     }
   }
-  async function checkRoot(state) {
+  async function checkRoot(registry, reselected = false) {
+    const {state,recordedAt} = registry;
     if (!state.identity && state.root === defaultRoot) {
       await outsideDownloads(defaultRoot);
       state.root = path.join(await realpath(userData), '项目文件');
@@ -91,10 +104,25 @@ export function createProjectFolders({userData, downloads, home, readProject, de
       await mkdir(state.root, {mode:0o700}).catch(e=>{if(e.code !== 'EEXIST')throw e;});
     }
     await outsideDownloads(state.root);
-    const stamp = await identity(state.root);
-    if (state.identity && state.identity !== stamp) throw Error(locationError);
-    state.identity = stamp;
+    const stamp = await identity(state.root, home);
+    const same = state.identity && matchesFolder(state, stamp, recordedAt);
+    if (state.identity && !same && !reselected) throw Error(locationError);
     await access(state.root, constants.W_OK | constants.X_OK);
+    if (same && state.identity !== stamp.identity) {
+      // Change only the parent reference. Never rewrite a child's identity
+      // before checking that directory. It might be inactive until a later boot.
+      const device = state.identity.split(':')[0] + ':';
+      for (const entry of state.entries) {
+        if (entry.root !== state.root || entry.parent !== state.identity) continue;
+        entry.parent = stamp.identity;
+        if (entry.local === undefined && entry.identity.startsWith(device))
+          entry.legacyBeforeNs ??= String(recordedAt);
+      }
+    }
+    if (state.identity !== stamp.identity || (!state.local && stamp.local) || reselected) {
+      Object.assign(state, stamp);
+      registry.changed = true;
+    }
   }
   function project(id) {
     if (id === personal) return {id, name:'个人笔记'};
@@ -103,7 +131,8 @@ export function createProjectFolders({userData, downloads, home, readProject, de
       throw Error('项目已移除，请重新选择。');
     return record;
   }
-  async function ensure(state, id, stem, reselected = false, existingOnly = false) {
+  async function ensure(registry, id, stem, reselected = false, existingOnly = false) {
+    const {state} = registry;
     const owner = hash(id);
     const found = state.entries.find(entry => entry.owner === owner && entry.stem === stem &&
       entry.root === state.root && entry.parent === state.identity);
@@ -111,11 +140,17 @@ export function createProjectFolders({userData, downloads, home, readProject, de
       const directory = path.join(state.root, found.name);
       if (path.dirname(directory) !== state.root) throw Error(locationError);
       await outsideDownloads(directory);
-      const stamp = await identity(directory).catch(error=>{
+      const stamp = await identity(directory, home).catch(error=>{
         if (!reselected || (error.code !== 'ENOENT' && error.message !== locationError)) throw error;
       });
-      if (stamp === found.identity) {
+      const before = found.legacyBeforeNs ? BigInt(found.legacyBeforeNs) : undefined;
+      if (stamp && matchesFolder(found, stamp, before)) {
         await access(directory, constants.W_OK | constants.X_OK);
+        if (found.identity !== stamp.identity || (!found.local && stamp.local) || found.legacyBeforeNs) {
+          Object.assign(found, stamp);
+          delete found.legacyBeforeNs;
+          registry.changed = true;
+        }
         return directory;
       }
       // Automatic writes stop at a moved/replaced folder. Explicitly picking
@@ -127,25 +162,25 @@ export function createProjectFolders({userData, downloads, home, readProject, de
       const directory = path.join(state.root, name);
       await outsideDownloads(directory);
       await mkdir(directory, {mode:0o700});
-      const stamp = await identity(directory);
-      state.entries.unshift({owner,stem,name,root:state.root,parent:state.identity,identity:stamp});
+      const stamp = await identity(directory, home);
+      state.entries.unshift({owner,stem,name,root:state.root,parent:state.identity,...stamp});
+      registry.changed = true;
       return directory;
     });
   }
   async function resolve(id) {
-    const state = await read();
+    const registry = await read();
     const stem = fileStem(project(id).name);
-    const count = state.entries.length;
-    await checkRoot(state);
-    const directory = await ensure(state, id, stem);
-    if (count !== state.entries.length) await persist(state);
+    await checkRoot(registry);
+    const directory = await ensure(registry, id, stem);
+    await persist(registry);
     if (fileStem(project(id).name) !== stem) throw Error('项目名称已改变，请重试。');
     return directory;
   }
   async function automatic(id, directory) {
     if (!directory) return true;
     if (compare(directory) === compare(path.join(userData, 'Agent Projects', hash(id)))) return true;
-    const state = await read();
+    const state = await settings();
     return state.entries.some(e => e.owner === hash(id) && compare(path.join(e.root,e.name)) === compare(directory));
   }
   function guarded(work) {
@@ -156,18 +191,17 @@ export function createProjectFolders({userData, downloads, home, readProject, de
   }
   const status = state => ({root:state.root, custom:compare(state.root) !== compare(defaultRoot)});
   return {
-    status: () => guarded(async () => status(await read())),
+    status: () => guarded(async () => status(await settings())),
     prepare: ids => guarded(async () => {
       if (!ids.length) return;
-      const state = await read();
-      const count = state.entries.length;
-      await checkRoot(state);
+      const registry = await read();
+      await checkRoot(registry);
       let issue;
       for (const id of ids) {
-        try { await ensure(state,id,fileStem(project(id).name)); }
+        try { await ensure(registry,id,fileStem(project(id).name)); }
         catch (error) { issue ??= error; }
       }
-      if (count !== state.entries.length) await persist(state);
+      await persist(registry);
       if (issue) throw issue;
     }),
     choose: (selected, ids) => guarded(async () => {
@@ -176,24 +210,26 @@ export function createProjectFolders({userData, downloads, home, readProject, de
       const root = await realpath(selected);
       if (root === path.parse(root).root || [home,userData].some(dir=>compare(dir)===compare(root)))
         throw Error('请选择专门保存项目的文件夹。');
-      const state = {...await read(), root, identity:undefined};
-      await checkRoot(state);
-      for (const id of ids) await ensure(state,id,fileStem(project(id).name),true);
-      await persist(state);
-      return status(state);
+      const registry = await read();
+      if (registry.state.root !== root) Object.assign(registry.state,{root,identity:undefined,local:undefined});
+      await checkRoot(registry,true);
+      for (const id of ids) await ensure(registry,id,fileStem(project(id).name),true);
+      await persist(registry);
+      return status(registry.state);
     }),
     root: () => guarded(async () => {
-      const state = await read();
-      await checkRoot(state);
-      return state.root;
+      const registry = await read();
+      await checkRoot(registry);
+      await persist(registry);
+      return registry.state.root;
     }),
     directory: id => guarded(() => resolve(id)),
     // Typing must never allocate a folder, adopt a replacement or change the registry.
     existing: id => guarded(async () => {
-      const state = await read();
-      if (!state.identity) return;
-      await checkRoot(state);
-      return ensure(state, id, fileStem(project(id).name), false, true);
+      const registry = await read();
+      if (!registry.state.identity) return;
+      await checkRoot(registry);
+      return ensure(registry, id, fileStem(project(id).name), false, true);
     }),
     automatic: (id, directory) => guarded(() => automatic(id, directory)),
     checkWorkspace: async directory => {
