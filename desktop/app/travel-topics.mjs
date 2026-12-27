@@ -100,6 +100,7 @@ const interests={khmer:'高棉风格建筑',temple:'寺庙',heritage:'历史遗�
   rail:'铁路摄影',photo:'摄影',garden:'园林',lunar:'春节出游'};
 const broad=new Map(atlasAreas.flatMap(([name,aliases])=>[name,...aliases].map(a=>[a,name])));
 const atlasCities=new Set(atlasAreas.flatMap(([, ,areas])=>areas.map(([city])=>city)));
+const atlasLabels=new Set(aliases.filter(([,city])=>atlasCities.has(city)).map(([name])=>name));
 const word=label=>/[a-z]/.test(label)?'(?<![a-z])'+label+'(?![a-z])':label;
 const countries=[
   ...atlasAreas.map(([name,aliases,areas])=>[new RegExp([name,...aliases].map(word).join('|'),'iu'),areas.map(([city])=>city).join(' ')]),
@@ -163,8 +164,10 @@ export function catalogRegion(city,region){
   return areas.sort((a,b)=>a.at-b.at).slice(0,2).map(a=>a.city).join('·');
 }
 const exclusions=/[\d@#:\/\\\n]|大城市|大城区|大城县|原文|笔记|项目|素材|攻略|行程|规划|推荐过|历史记录|收藏|刚才|附近|周边|更多|换一|另[外一]|补充|重[查新]|核[查实对]|最新|实时|今天|明天|下周|周末|暑假|寒假|时间|交通|路线|机票|酒店|住宿|票价|门票|预订|预算|免费|便宜|亲子|孩子|老人|朋友|家人|带着|同行|无障碍|过敏|避开|不要|不想|除[了外]|别去|不去|没有|私人|隐私|写一|翻译|分析|研究|报告|公司|住宅|房子|住处|家里|家中|办公室|公寓|姓名|电话|小区|住所|地址|客户|联系人|邻居|单位|校友|同学|老板|自己|见面|出差|返乡|文章|设计|[他她它]的|再来|again|instead|avoid|except|without|nearby/iu;
-const filler=/(?:我(?:们)?|帮忙|帮|请问|请|打算|计划|准备|希望|推荐|建议|给|想要?|这次|主要|喜欢|对|感兴趣|专门|着重|顺便|偏爱|偏好|比较|一去|一看|想了解|了解|为目的|方面|之旅|重点|最|特别|哪些|有什么|有啥|有哪些|哪里|哪儿|哪玩|哪些地方|一些|几个|几处|什么|一下|看看|看一看|看下|看|欣赏|参观|游览|逛逛|游玩|玩玩|探索|体验|找找|找|旅行|旅游|卡片|值得|适合|可以|地方|地点|景点|打卡|去处|怎么玩|玩什么|游|玩|的|了|吧|呢|吗|呀|好玩|想法|风格|特色|为主|风|式|前往|去往|前去|去|到|在)|\b(?:i|we|want|would|like|love|to|go|visit|in|see|explore|things|do|places|for|please|suggest|recommend|sights?|where|can|the|of|and|thailand|japan)\b/giu;
+const filler=/(?:我(?:们)?|帮忙|帮|请问|请|打算|计划|准备|希望|推荐|建议|给|想要?|这次|主要|喜欢|对|感兴趣|专门|着重|顺便|偏爱|偏好|比较|一去|一看|想了解|了解|为目的|方面|之旅|重点|最|特别|哪些|有什么|有啥|有哪些|哪里|哪儿|哪玩|哪些地方|一些|几个|几处|什么|一下|看看|看一看|看下|看|欣赏|参观|游览|逛逛|游玩|玩玩|探索|体验|找找|找|旅行|旅游|卡片|值得|适合|可以|地方|地点|景点|打卡|好去处|去处|怎么玩|玩什么|游|玩|的|了|吧|呢|吗|呀|好玩|想法|风格|特色|为主|风|式|前往|去往|前去|去|到|在)|\b(?:i|we|want|would|like|love|to|go|visit|in|see|explore|things|do|places|for|please|suggest|recommend|sights?|where|can|the|of|and|thailand|japan)\b/giu;
 const countryNames=new RegExp(countryPattern,'giu');
+const wholeCountry=new RegExp('('+countryPattern+')(?:全境|全国)','giu');
+const normalizeScope=value=>clean(value).replace(wholeCountry,(phrase,name)=>broad.has(name)?name:phrase);
 const separators=/[\s,、。.!?;·&+~…“”「」『』'’\-]+|以及|还有|和|与|及|跟|或|并|再/gu;
 
 function destinations(line) {
@@ -205,7 +208,8 @@ function destinations(line) {
 
 export function travelTopics(value){
   if(typeof value!=='string'||value.length>110)return;
-  let q=clean(value);
+  let q=normalizeScope(value);
+  const everyday=/值得一?去|好去处/u.test(q);
   const guide=/攻略/u.test(q);
   // A public guide is eligible only when the whole remaining phrase is
   // a known destination + optional themes, without planning instructions.
@@ -223,10 +227,11 @@ export function travelTopics(value){
     if(next!==q)labels.push(name);
     q=next;
   }
-  if(!labels.length&&!/推荐|旅游|旅行|想去|计划去|打算去|景点|探索|怎么玩|好玩|只见线|只見線|tadami line|places to visit|things to do/u.test(q))return;
+  const explicit=labels.length>0||/推荐|旅游|旅行|想去|计划去|打算去|景点|探索|怎么玩|好玩|只见线|只見線|tadami line|places to visit|things to do/u.test(q);
+  if(!explicit&&!everyday)return;
   const cities=destinations(q);
   if(!cities?.length||cities.length>4||labels.length>3)return;
-  if(guide&&cities.some(city=>!atlasCities.has(city)&&!broad.has(city)))return;
+  if((guide||!explicit)&&cities.some(city=>!atlasCities.has(city)&&!broad.has(city)))return;
   return cities.map(city=>({
     city,interest:labels.map(name=>interests[name]).join('、'),
     key:createHash('sha256').update(JSON.stringify(['qd.venues.1',city,labels])).digest('hex'),
@@ -265,7 +270,7 @@ export function travelRequest(note,input){
     input.channel||input.work||input.operation||input.flight||input.planBrief||input.interpret?.itinerary||
     input.interpret&&!['note','travel','trip'].includes(input.interpret.scope))return;
   if(s.trip?.start||s.trip?.days||s.trip?.companions&&!/^(?:待定|稍后确定|未定)$/.test(s.trip.companions))return;
-  let question=turn.question;
+  let question=turn.question,originMode=turn.mode;
   if(turn.expansion||input.expandIdeas){
     if(!turn.expansion||turn.mode!=='ideas'||input.interpret||!Array.isArray(input.expandIdeas?.seen)||
       !['再推荐一些没看过的地点。','再推荐一批没看过的地点，每处一句玩法。'].includes(turn.question)||
@@ -275,6 +280,14 @@ export function travelRequest(note,input){
       base.operation||base.originalId||(base.basedOnBrief??0)!==(turn.basedOnBrief??0)||(base.basedOnPlan??0)!==(turn.basedOnPlan??0)||
       !['ideas','explore'].includes(base.mode))return;
     question=base.question;
+    originMode=base.mode;
+  }
+  // In the Explore search field a bare, listed destination has an explicit
+  // meaning. Never infer a public query from a place name in an ordinary note.
+  if(s.kind==='travel'&&originMode==='explore'&&typeof question==='string'&&question.length<=64){
+    const label=normalizeScope(question).replace(/[.!?。]+$/u,'').trim();
+    const local=label.replace(countryPrefix,'').trim();
+    if(broad.has(label)||atlasLabels.has(label)||atlasLabels.has(local))question=label+'旅行攻略';
   }
   const topics=travelTopics(question);
   if(s.trip?.when&&!/^(待定|稍后确定|未定)$/u.test(s.trip.when)&&

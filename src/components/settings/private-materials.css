@@ -19,6 +19,7 @@
 .qd-private-list:not([hidden]){display:flex;flex-direction:column;gap:12px;min-height:0}
 .qd-private-list > label{border-radius:10px;padding:0 12px;background:#f6f5f3;color:#706e69;flex-shrink:0}
 .qd-private-list > label:focus-within{outline:2px solid #484743;outline-offset:2px}
+.qd-private-materials .qd-private-list > label:focus-within input:focus-visible{outline:none!important;box-shadow:none}
 .qd-private-list > label input{width:100%;min-width:0;padding:10px 0;border:0;background:none;font-size:14px;outline:none}
 .qd-private-list > div[role="group"]{gap:4px;flex-wrap:wrap}
 .qd-private-list > div[role="group"] button{padding:6px 10px;background:none;border:none;border-radius:7px;font-size:13px;color:#514f4b}

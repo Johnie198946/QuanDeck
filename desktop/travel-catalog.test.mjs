@@ -26,6 +26,33 @@ test('reviewed country guides resolve aliases and everyday questions with no pri
     assert.equal(travelTopics(query),undefined,query);
 });
 
+test('only a listed destination in Explore can stand alone, with privacy guards on follow-up',()=>{
+  const explore=(question,extra={},mode='explore')=>{
+    const turn={id:input.requestId,question,mode};
+    return travelRequest({studio:{kind:'travel',turns:[turn],...extra}},{...input,question,mode});
+  };
+  for(const [q,place] of [['日本','日本'],['京都','京都'],['  Tokyo  ','东京'],['Český Krumlov','捷克克鲁姆洛夫'],
+    ['日本东京','东京'],['日本全境','日本'],['英国湖区','英国湖区'],['曼谷','曼谷'],['布拉格？','布拉格'],['伦敦','伦敦'],['苏黎世','苏黎世'],['赫瓦尔岛','赫瓦尔岛']]){
+    assert.deepEqual(explore(q),travelTopics(place+'旅行攻略'),q);
+    assert.equal(explore(q,{},'ideas'),undefined,q);
+    assert.equal(explore(q,{dates:{start:'2028-02-01'}}),undefined,q);
+    assert.equal(explore(q,{collected:[{}]}),undefined,q);
+    assert.equal(explore(q,{trip:{destination:'上海'}}),undefined,q);
+  }
+  for(const q of ['陌生地名','家庭','王先生','英国东京','我的京都','客户住址','伦敦明天','东京 3 天','京都/大阪','京都办公室','京都 私人'])
+    assert.equal(explore(q),undefined,q);
+  for(const [q,place] of [['日本全境旅行攻略','日本'],['英国全国旅游攻略','英国'],['清迈哪些地方值得去','清迈'],
+    ['东京的好去处','东京'],['京都有啥值得去的','京都']])
+    assert.deepEqual(travelTopics(q),travelTopics(place+'旅行攻略'),q);
+  assert.equal(travelTopics('我家旁边有什么好去处'),undefined);
+  assert.deepEqual(travelTopics('推荐几个巴黎值得去的景点'),travelTopics('推荐几个巴黎景点'));
+  const more='再推荐一些没看过的地点。';
+  const studio={kind:'travel',turns:[{id:'base',mode:'explore',question:'京都',result:{catalog:{reused:6}}},
+    {id:input.requestId,question:more,mode:'ideas',expansion:true,updateView:'ideas'}]};
+  assert.deepEqual(travelRequest({studio},{...input,question:more,expandIdeas:{seen:[['清水寺','日本·京都']]}}),
+    travelTopics('京都旅行攻略'));
+});
+
 test('a checked guide lasts up to 180 days but does not extend the life of volatile facts',async()=>{
   const checked=[0,1].map(i=>record(i,{source:source+i,atlas:1,recorded:now()-50*86400}));
   const hit=await withTravelCatalog(input,options(checked),forbidden);

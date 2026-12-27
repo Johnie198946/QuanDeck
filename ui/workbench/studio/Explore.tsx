@@ -80,6 +80,9 @@ export function Explore({saved=false,memory}:{saved?:boolean;memory:ExploreState
   },[places,current,studio]);
   const active=saved?places.filter(p=>studio.favorites.includes(p.key)):current?ranked.filter(p=>p.turn===round||p.rounds?.includes(round)):ranked;
   const regions=[...new Set(active.map(p=>p.region).filter(Boolean))];
+  // Mixed results can be reordered by a new batch. Only an explicit region
+  // or a single shared destination should narrow the private library.
+  const libraryRegion=regions.includes(group)?group:regions.length===1?regions[0]:'';
   const groups=regions.length>4?[...new Set(active.map(p=>p.kind).filter(Boolean))]:regions;
   const query=filter.trim().toLocaleLowerCase();
   const visible=active.filter(p=>(!group||!groups.includes(group)||p.region===group||p.kind===group)&&
@@ -96,7 +99,7 @@ export function Explore({saved=false,memory}:{saved?:boolean;memory:ExploreState
   return <section className="qds-pad qds-explore">
     <div className="qds-heading"><h2>{saved?'想去清单':'探索目的地'}</h2>
       <div className="qds-actions">
-        {!saved&&<PrivateMaterials compact initial={group||regions[0]?.split('·').at(-1)||''}/>}
+        {!saved&&<PrivateMaterials compact initial={libraryRegion.split('·').at(-1)?.trim()||''}/>}
         {!saved&&<button className="qds-icon" type="button" title="查看来源" aria-label="查看来源" onClick={()=>go('sources')}><Icon name="link" size={16}/></button>}
         {!saved&&<button className="qds-icon" title="探索记录" aria-label="探索记录" type="button" aria-expanded={history}
           onClick={()=>recall(!history)}><Mark name="history" size={16}/></button>}
@@ -274,7 +277,7 @@ export function Inspiration({memory}:{memory:{key?:string;term?:string;suggestio
     <div className="qds-lookup">
       <label><Icon name="search" size={17}/><input aria-label="搜索照片或游记" value={term} onChange={e=>{pick(undefined);searchFor(e.target.value)}} placeholder="搜地点、机位或玩法"/></label>
       <div className="qds-actions">
-        <PrivateMaterials initial={entry??focus?.name??initial?.region.split('·').at(-1)??''}/>
+        <PrivateMaterials initial={entry??focus?.name??''}/>
         <a target="_blank" rel="noreferrer" href={'https://www.xiaohongshu.com/search_result?keyword='+q}><Mark name="guide" size={14}/>小红书 <Icon name="external" size={11}/></a>
         <a target="_blank" rel="noreferrer" href={'https://www.google.com/search?tbm=isch&q='+q}><Icon name="picture" size={15}/>Google 图片 <Icon name="external" size={11}/></a>
         <a target="_blank" rel="noreferrer" href={'https://www.google.com/search?tbm=vid&q='+q}>视频 <Icon name="external" size={11}/></a>

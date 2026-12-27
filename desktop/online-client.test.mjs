@@ -179,7 +179,7 @@ test('private material list uses only an encrypted index, originals require a ve
   await command(login);
   const labels='京都 纸样小径';
   const docs=[
-    ['places.json',Buffer.from(JSON.stringify({places:[{name:'样本花园',region:'测试府'}]})),'text','样本花园'],
+    ['places.json',Buffer.from(JSON.stringify({places:[{name:'样本花园',region:'测试府',门票:0,需要预约:false}]})),'text','样本花园'],
     ['travel.csv',Buffer.from('地点,描述\n样本市,小径'),'text','样本市'],
     ['mock.jpg',Buffer.from([255,216,255,224,34,255,217]),'image'],
     ['mock.mp4',Buffer.from('\0\0\0\x14ftypisom0000'),'video'],
@@ -202,6 +202,10 @@ test('private material list uses only an encrypted index, originals require a ve
     const row=files.find(f=>f.name===n);
     if(snippet)assert.ok(row.snippet.includes(snippet));
     else assert.equal(row.snippet,undefined);
+    if(n==='places.json'){
+      assert.ok(row.snippet.includes('门票 0'));
+      assert.ok(row.snippet.includes('需要预约 false'));
+    }
     const version={op:'readMaterial',id:row.id,revision:row.revision};
     const {material}=await b(version);
     assert.equal(material.type,type);

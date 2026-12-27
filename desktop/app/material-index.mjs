@@ -19,14 +19,14 @@ function outline(data){
   const parts=[],seen=new Set();
   let budget=3000;
   function visit(value,depth,key){
-    if(!value||budget<=0||depth>6)return;
+    if(value==null||value===''||budget<=0||depth>6)return;
     if(typeof value==='object'){
       const entries=Object.entries(value);
       for(const [name,child] of entries.slice(0,120)){
         if(--budget<0)return;
         visit(child,depth+1,Array.isArray(value)?key:name);
       }
-    }else if(typeof value==='string'||typeof value==='number'){
+    }else if(typeof value==='string'||typeof value==='number'||typeof value==='boolean'){
       const label=clean((key?key+' ':'')+String(value)).slice(0,140);
       if(!seen.has(label)){seen.add(label);parts.push(label);budget-=label.length;}
     }
