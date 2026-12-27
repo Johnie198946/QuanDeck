@@ -3,14 +3,14 @@ import {isUnreadReceipt,type ReceiptAnchor} from '../noteReceipts';
 import {isBusinessTask} from '../projectWorkflow';
 import {resultExcerpt} from '../resultExcerpt';
 import {isDiscarded} from '../taskClosure';
-import {reviewableArtifact,taskCloseouts} from '../taskCloseout';
+import {reviewableArtifact} from '../taskCloseout';
 import {taskDisplayTitle} from '../taskDisplayTitle';
 import type {Snapshot} from '../types';
 import {taskKey} from '../workNote';
 import {noteTaskProgress,noteTaskStatus} from './noteTaskProgress';
 import {noteWorkGroups,type NoteWorkRow} from './noteWork';
-import {pathLabel,taskScope,progressByTask,taskForTodo,progressSummary} from './projectProgress';
-import {personalTask,taskActivity} from './subprojects';
+import {pathLabel,taskScope,taskForTodo,progressSummary} from './projectProgress';
+import {projectTaskStatuses} from './taskStatus';
 import {taskDeadline} from '../agentScheduleTime';
 import {visibleWork} from './visibleWork';
 import {explicitTasks} from './noteConnections';
@@ -34,7 +34,7 @@ function chatTask(note:KnowledgeNote,snapshot:Snapshot,row:Source,live?:Live){
     !task.workIntake&&!task.splitApproval&&!task.noteIntakeRequested&&task.inputs?.some(input=>input.noteSource?.noteId===note.id);
   const personal=!saved&&(ledger?.owner??task.owner)==='me'&&!task.scheduleDispatch&&!task.plannedAgentId&&
     !!(task.personalChecklist||task.workIntake||task.owner==='me');
-  const status=noteTaskStatus(task,live,scheduled?'待定时派发':saved?'已保存，未派发':row.status);
+  const status=noteTaskStatus(live,scheduled?'待定时派发':saved?'已保存，未派发':row.status);
   const recent=progress&&!review&&(!latest||progress.at>latest.at)?progress:undefined;
   const excerpt=needsInput?request?.text:live?task.parallel?undefined:[live.progress.stage,live.progress.amount].filter(Boolean).join(' · '):
     review&&latest?.entry?.artifactId!==review?undefined:recent?(recent.nextStep?'下一步 · '+recent.nextStep:recent.text):row.material?.text||latest?.text;
@@ -69,16 +69,16 @@ export function noteChatActivity(note:KnowledgeNote,projects:Snapshot[],anchors:
   for(const project of sources){
     const idSet=explicitTasks(note,project.project.id);
     if(!idSet.size)continue;
-    const states=taskCloseouts(project);
-    const updates=progressByTask(project,{notes:[note],lookup:taskForTodo(sources,undefined,[note])});
+    const states=projectTaskStatuses(project,{notes:[note],lookup:taskForTodo(sources,undefined,[note])});
+    const updates=states.updates();
     for(const id of idSet){
-      const task=project.tasks[id],state=states.get(id);
-      if(!task||!state||existing.has(taskKey(project.project.id,id))||!isBusinessTask(project,id)||
+      const task=project.tasks[id],view=states.get(id);
+      if(!task||!view||existing.has(taskKey(project.project.id,id))||!isBusinessTask(project,id)||
         (work?.owner?.sub&&work.owner.sub!==task.subprojectId&&
           !note.relatedWork?.some(r=>r.kind==='task'&&r.project===project.project.id&&r.task===id))||isDiscarded(task.manualClosure)||
         project.collaboration?.tasks[id]?.archived||(!task.manualClosure&&project.collaboration?.tasks[id]?.status==='cancelled'))continue;
       const {progress,taskNext}=progressSummary(updates.get(id));
-      const status=taskActivity(state.root.label,personalTask(project,task,state),state.done,!!progress);
+      const {state,label:status}=view;
       rows.push(chatTask(note,project,{taskId:id,title:taskDisplayTitle(task,[]),done:state.done,
         status,progress,taskNext,reviewArtifact:reviewableArtifact(state),attention:state.root.pending||state.root.needsUpdate||state.root.returned}));
     }

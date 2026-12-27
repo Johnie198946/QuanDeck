@@ -1,4 +1,5 @@
 import {independentPersonalWork} from './personalActivity';
+import {projectTaskStatuses} from './taskStatus';
 import {parallelView} from '../parallelTask';
 import {taskDisplayTitle} from '../taskDisplayTitle';
 import { rejectedAdmissionStopped } from '../dispatchRecovery';
@@ -19,7 +20,7 @@ import type { AnalysisTaskRun } from './analysisTaskExecution';
 export type BranchTone='neutral'|'done'|'warning'|'interrupted';
 export interface ProjectBranch {
   key:string;projectId:string;taskId:string;itemId?:string;parentKey?:string;title:string;parentTitle?:string;
-  task:Task;item?:WorkItem;row:InboxRow;node:OverviewNode;status:string;tone:BranchTone;percent?:number;detail?:string;started:boolean;
+  task:Task;item?:WorkItem;row:InboxRow;node:OverviewNode;status:string;taskStatus?:string;tone:BranchTone;percent?:number;detail?:string;started:boolean;
 }
 type BaseBranch=Omit<ProjectBranch,'status'|'tone'|'percent'|'started'|'detail'>;
 const snapshots=new WeakMap<Snapshot,BaseBranch[]>();
@@ -29,6 +30,7 @@ function branchesForSnapshot(snapshot:Snapshot):BaseBranch[] {
   if(stored)return stored;
   const result:BaseBranch[]=[];
   if(!snapshot.project.id || snapshot.project.deletedAt)return result;
+  const statuses=projectTaskStatuses(snapshot);
   const rows=new Map(inboxRows([snapshot]).map(row=>[row.task.id,row]));
   function collect(node:OverviewNode,parent?:BaseBranch) {
     const task=node.taskId && snapshot.tasks[node.taskId];
@@ -57,7 +59,11 @@ function branchesForSnapshot(snapshot:Snapshot):BaseBranch[] {
       });
       row={...fallback,item,session,results,problem:item.waiting?.question||item.statusReason,at:session?.lastActivity||item.completedAt||attempt?.startedAt||task.createdAt};
     }else row=scopedAnalysisRow(rows.get(task.id)||fallback);
-    const base={key:node.key,projectId:snapshot.project.id,taskId:task.id,itemId:item?.id,parentKey:parent?.key,parentTitle:parent?.title,title:item?node.title:taskDisplayTitle(task,row.results.map(result=>result.record.title)),task,item,row,node};
+    // Keep execution/command state on the branch. The header and lists show
+    // the same business status as the calendar, including a confirmed reply.
+    const view=!item?statuses.get(task.id):undefined;
+    const taskStatus=view && (view.label!=='待开始'||(!row.session&&node.bucket==='pending'&&!node.automaticReview))?view.label:undefined;
+    const base={taskStatus,key:node.key,projectId:snapshot.project.id,taskId:task.id,itemId:item?.id,parentKey:parent?.key,parentTitle:parent?.title,title:item?node.title:taskDisplayTitle(task,row.results.map(result=>result.record.title)),task,item,row,node};
     result.push(base);
     node.children.forEach(child=>collect(child,base));
   }
@@ -123,7 +129,7 @@ export function buildProjectBranches(snapshot:Snapshot,runs:Readonly<Record<stri
     const percent=done?100:native?.value!==undefined && native.total?Math.round(native.value/native.total*100):
       !session && typeof run?.percent==='number' && Number.isFinite(run.percent)?run.percent:undefined;
     const detail=(submitted && (submitted.unresolved.length ? '本版未完成：'+submitted.unresolved.map(plainDeliveryIssue).join(' ') : '成果已交付，等你验收。')) || ledger?.blockReason || row.problem || native?.stage || run?.error || run?.activity || node.detail || item?.expected;
-    return {...base,tone,status,percent,detail,started:!!run||!!session||done||!!latest||(!manual&&['running','in_review','failed','paused'].includes(state||''))||!!row.results.length};
+    return {...base,taskStatus:!session && run ? undefined : base.taskStatus,tone,status,percent,detail,started:!!run||!!session||done||!!latest||(!manual&&['running','in_review','failed','paused'].includes(state||''))||!!row.results.length};
   });
 }
 

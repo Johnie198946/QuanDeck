@@ -2,6 +2,7 @@ import {isDiscarded} from '../taskClosure';
 import {businessTasks,visibleSubprojects} from '../businessTasks';
 import {reviewableArtifact,taskCloseouts,type TaskCloseout} from '../taskCloseout';
 import type {Snapshot,Task} from '../types';
+import {taskStatus} from './taskStatus';
 
 export function personalTask(snapshot:Snapshot,task:Task,result:TaskCloseout){
   const state=snapshot.collaboration?.tasks[task.id];
@@ -48,7 +49,7 @@ export function subprojectOverview(snapshot:Snapshot) {
     const owner=state?.owner??task.owner;
     const personal=personalTask(snapshot,task,result);
     const running=state?.status==='running'||result.root.relay?.state==='running'||result.root.relay?.state==='queued';
-    const label=result.done?'已完成':result.root.label;
+    const label=result.done?'已完成':result.root.label==='待推进'?result.root.label:taskStatus(result.root);
     const {query,relay,needsUpdate}=result.root;
     const hasReply=!task.manualClosure&&!needsUpdate&&(!!query||relay?.state==='reply_pending'||relay?.state==='reply_confirmed');
     const assignee=taskAssignee(snapshot,task,owner,result.done);

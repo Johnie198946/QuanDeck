@@ -177,7 +177,7 @@ function AgendaCardDetail({origin,recordModal,card,focusKey,focusScope,notes,pro
         </blockquote>)}</section>
 </>;
   function titleBlock(title: string, versionLabel?: string) {
-    const status = card.queryLabel ?? (row ? inboxRowStatus(row) : boardCardStatus(card));
+    const status = row && scope?.itemId ? inboxRowStatus(row) : boardCardStatus(card);
     // A returned or running task also carries delivery history. Keep the current task state visible.
     const historical = versionLabel && !['已收结果','待验收','已验收'].includes(status) && !versionLabel.endsWith(status);
     return <><p className="qhb-dialog-meta"><span className="qhb-context"><Icon name={card.projectId?'folder':'check-square'} size={14}/>{card.project}</span>

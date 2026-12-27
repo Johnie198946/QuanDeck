@@ -329,7 +329,7 @@ function WorkProject({group:{snapshot,rows},dispatched,note,body,onOpen,onNew,on
         alert?reading.readReceipt?.(alert,trigger):task(taskId);
       const team=snapshot.tasks[taskId].parallel;
       const contributors=team && !team.merge && !row.done && parallelAssignee(snapshot,snapshot.tasks[taskId],false);
-      const state=noteTaskStatus(snapshot.tasks[taskId],live,row.status);
+      const state=noteTaskStatus(live,row.status);
       const excerpt=material?resultExcerpt(material.text,100):contributors || !row.done&&!live&&!alert&&
         (row.personal?(progress?'我跟进':'我跟进 · 暂无进展'):snapshot.tasks[taskId].sessionIds.length?'暂无回复':'尚未派发');
       const preview=expanded||selecting?excerpt:progress?.nextStep?'下一步 · '+progress.nextStep:progress?.text||excerpt;

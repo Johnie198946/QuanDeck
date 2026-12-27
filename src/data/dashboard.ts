@@ -1,6 +1,6 @@
 import { taskOverviewRows } from './results';
 import { topItems } from './orchestration';
-import { supersededStoppedSession } from './sessionHistory';
+import { rootExecution, supersededStoppedSession } from './sessionHistory';
 import type { Snapshot } from './types';
 
 export type OverviewBucket = 'running' | 'attention' | 'pending' | 'done' | 'cancelled';
@@ -11,8 +11,11 @@ export const OVERVIEW_LABELS: Record<OverviewBucket, string> = {
 /** A main task occupies one segment; waiting branches take priority over running ones. */
 export function dashboardOverview(snap: Snapshot) {
   const rows = taskOverviewRows(snap).map(row => {
+    // Stopping a relay ends the attempt, not the underlying project task.
+    const stopped=row.status==='cancelled' && snap.collaboration?.tasks[row.task.id]?.status==='ready' &&
+      rootExecution(snap,row.task)?.runtime?.relay;
     const bucket: OverviewBucket = row.task.manualClosure || row.status === 'done' ? 'done'
-      : row.status === 'cancelled' ? 'cancelled'
+      : stopped ? 'attention' : row.status === 'cancelled' ? 'cancelled'
       : row.waiting || ['failed', 'rejected', 'unknown'].includes(row.status) ? 'attention'
       : row.running ? 'running' : 'pending';
     const orchestration = snap.orchestrations?.[row.task.id];

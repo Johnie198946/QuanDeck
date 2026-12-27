@@ -91,7 +91,7 @@ try{
   step('empty profile and keyboard');
   await page.route('**/*',route=>new URL(route.request().url()).origin===url?route.continue():route.abort());
   await page.goto(url);
-  await page.locator('.qds-start.compact textarea').first().waitFor();
+  await page.locator('.qds-start.compact textarea').first().waitFor({timeout:45000});
   assert.equal(await page.locator('.qds-start .qchat-results,.qds-start .qchat-inline,.qd-chat-open').count(),0);
   assert.equal(await page.evaluate(()=>JSON.parse(localStorage.getItem('quandeck.personal-knowledge.v1')||'{"notes":[]}').notes.length),0);
   await page.keyboard.press('Control+j');
@@ -264,7 +264,11 @@ try{
   if(!selected)await top.locator('select').first().selectOption({label:project},{force:true});
   await click('下一步',top);
   assert.match(await top.getByLabel('方案').inputValue(),/展览|展区/);
-  await click('上一步',top);await click('取消',top);
+  await click(/^更换项目 · /,top);
+  await top.getByRole('combobox',{name:'项目'}).waitFor();
+  await click('关闭',top);
+  const discard=page.getByRole('dialog',{name:'放弃新建任务？'});
+  if(await discard.isVisible())await click('放弃修改',discard);
   await say('总结本周的工作，列出已完成、受阻和下一步',/印刷预算已对齐/);
   await say('把今天的工作总结保存为笔记',/印刷预算已对齐/);
   await top.waitFor();

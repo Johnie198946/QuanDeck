@@ -4,7 +4,7 @@ import { MaterialShelf,MaterialButtons } from '../../../ui/workbench/MaterialShe
 import { outcomeDocument } from '../../data/projections/outcomeDocument';
 import { ReviewOutcomeShelf } from '../../../ui/workbench/ReviewOutcomeShelf';
 import { useMemo, useState } from 'react';
-import type { AgendaEntry } from '../../data/agendaSchedule';
+import { agendaStatus, type AgendaEntry } from '../../data/agendaSchedule';
 import type { KnowledgeNote } from '../../data/knowledgeNotes';
 import type { Snapshot } from '../../data/types';
 import { materialTargetKey, type MaterialTarget } from '../../data/materialUse';
@@ -64,7 +64,7 @@ export function ScheduleOutcomes({groups,notes,projects,zone,onRecord,onOpenNote
             <summary><span>查看经过</span> · {trail.length} 条日程</summary>
             <ol aria-label="关联日程">{trail.map(part=><li key={part.entry.key}>
               <div><button type="button" onClick={()=>openEntry(part.entry)}>{part.entry.title}</button>
-                <small>{part.entry.done?'已完成':'未完成'}</small></div>
+                <small>{agendaStatus(part.entry)}</small></div>
               {part.entry.progress?.map(p=><p key={p.id}><time dateTime={p.at}>{stamp(p.at)}</time>{p.text}</p>)}
               {part.resultText && <p><time dateTime={part.at}>{stamp(part.at)}</time>{part.resultText}</p>}
               {part.entry.key!==entry.key && <>

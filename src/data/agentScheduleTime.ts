@@ -1,4 +1,5 @@
 import { localValues } from '../integration/protectedStorage';
+import { activeExecution, isTaskExecution, rootExecution } from './sessionHistory';
 import { dateInZone, instant, timeInZone } from './timeline';
 import type { PlanItem, Snapshot, Task } from './types';
 
@@ -14,12 +15,11 @@ export function isAgentTaskPlan(project:Snapshot,plan:PlanItem) {
   if (!task || plan.workItemId || plan.follows || task.schedulePlanId!==plan.id) return false;
   const record=project.collaboration?.tasks[task.id];
   if (task.owner==='agent' || record?.owner==='agent' || task.scheduleDispatch?.agentId) return true;
-  if (task.owner==='me') return false;
-  if (task.noteWork?.agentId || record?.activeRunId) return true;
-  return task.sessionIds.some(id=>{
-    const session=project.sessions[id], run=session?.runtime;
-    return !session?.linkedAsHistory && run?.purpose==='execution' && run.taskId===task.id && !run.workItemId;
-  });
+  // Project dispatch keeps the person responsible for the task. A run
+  // attached later still belongs to its original calendar entry.
+  if (rootExecution(project,task) || task.parallel?.members.some(member=>
+    member.sessionId && isTaskExecution(project,project.sessions[member.sessionId],task.id,member.id))) return true;
+  return !!activeExecution(project,task.id) || (task.owner!=='me' && !!task.noteWork?.agentId);
 }
 
 export function noteReminder(noteId:string,todoId:string,dueAt:unknown): AgentReminder | undefined {

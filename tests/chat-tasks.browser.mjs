@@ -3,9 +3,8 @@ import {mkdir} from 'node:fs/promises';
 import {join} from 'node:path';
 import {installNoteBridge} from './note-dispatch-fixture.mjs';
 
-const {chromium}=await import(process.env.QUANDECK_PLAYWRIGHT_MODULE||'playwright');
-const browser=await chromium.launch({channel:'chrome',headless:true});
-const page=await browser.newPage({viewport:{width:1380,height:880},locale:'zh-CN',timezoneId:'Asia/Shanghai'});
+import {withIsolatedPage} from './fixtures/isolated-chromium.mjs';
+await withIsolatedPage({viewport:{width:1380,height:880},locale:'zh-CN',timezoneId:'Asia/Shanghai'},async page=>{
 const origin=process.env.QUANDECK_UI_URL||'http://127.0.0.1:4173';
 const out=process.env.QUANDECK_UI_OUTPUT||'output/chat-tasks';
 await mkdir(out,{recursive:true});
@@ -63,7 +62,14 @@ try{
   await tab('批注与任务').click();
   await dispatch(first,'发给 Codex');
   await button('查看进度',card).waitFor();
-  assert.match(await card.innerText(),/已接收|正在执行/);
+  const taskStatus=card.locator('.qd-chat-task-state');
+  await taskStatus.filter({hasText:/^排队中$/}).waitFor();
+  await page.evaluate(async()=>{
+    window.noteDispatchEmit({id:'started',sequence:1,sessionId:'isolated-session',runId:'isolated-run',
+      at:new Date().toISOString(),status:'running'});
+    await window.noteDispatchRuntime.flushRuntime();
+  });
+  await taskStatus.filter({hasText:/^进行中$/}).waitFor();
   assert.equal(await calls(),1);
   await shot('01-sent');
   await button('关闭发送回执',card).click();
@@ -113,12 +119,13 @@ try{
   assert.equal(await calls(),1);
   console.log('PASS dispatch, inline status, keyboard navigation, scoped create, edit in place and explicit second occurrence.');
   await page.evaluate(async answer=>{
-    window.noteDispatchEmit({id:'finished',sequence:1,sessionId:'isolated-session',runId:'isolated-run',
+    window.noteDispatchEmit({id:'finished',sequence:2,sessionId:'isolated-session',runId:'isolated-run',
       at:new Date().toISOString(),status:'done',turnCompleted:true,reply:{id:'result',text:answer}});
     await window.noteDispatchRuntime.flushRuntime();
   },answer);
   const review=button('去验收',card);
   await review.waitFor();
+  await taskStatus.filter({hasText:/^待验收$/}).waitFor();
   await card.getByText(answer,{exact:true}).waitFor();
   await card.locator('[aria-label=有新回复]').waitFor();
   await page.locator('.qd-toasts > *').first().waitFor({state:'hidden'});
@@ -166,4 +173,5 @@ try{
   await shot('failure');
   console.error(errors,(await page.locator('body').innerText()).slice(-780));
   throw e;
-}finally{await browser.close()}
+}
+});

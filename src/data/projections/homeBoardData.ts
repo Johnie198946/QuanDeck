@@ -1,8 +1,9 @@
 import { visibleWork } from './visibleWork';
 import {linkedTasks} from './taskLinks';
-import {relayTaskProgress} from '../relayReply';
+import type {CloseoutEntry} from '../taskCloseout';
+import {statusLookup} from './taskStatus';
 import {closureLabel} from '../taskClosure';
-import {progressByTask,taskScope,taskForTodo} from './projectProgress';
+import {taskScope} from './projectProgress';
 import {publishedMaterials} from './publishedMaterial';
 import { taskDisplayTitle } from '../taskDisplayTitle';
 import { deliveryPresentation, deliverySlotEntry } from '../deliveryPresentation';
@@ -17,7 +18,7 @@ import type { ScheduleProgress } from '../scheduleProgress';
 import { dateInZone, planFinished } from '../timeline';
 import { carriedScheduleAt, scheduleEntries, type AgendaEntry } from '../agendaSchedule';
 import type { Snapshot } from '../types';
-import { manualRestarts, progressIsCurrent } from './personalActivity';
+import { progressIsCurrent } from './personalActivity';
 import { projectRegister, type ProjectRegisterNode } from './projectRegister';
 
 export const boardStates = {
@@ -38,6 +39,7 @@ export interface BoardCard {
   key: string; projectId?: string; taskId?: string; planId?: string; todoId?: string; noteId?: string;
   project: string; subproject?:string; title: string; state: BoardState; owners: BoardOwner[]; ownerName: string; agentIds?:string[];
   queryLabel?: '回复待确认' | '已完成';
+  taskStatus?:string;
   parallelLabel?:string;
   parallelReceipts?:boolean[];
   parallelPhase?:string;
@@ -58,7 +60,11 @@ export function boardLanes(cards: readonly BoardCard[]) {
 }
 
 export function boardCardStatus(card: BoardCard) {
-  return card.parallelLabel ?? card.queryLabel ?? (card.reason==='回复待确认'||card.reason==='已确认回复 · 待交付'||card.reason==='已废止'?card.reason:boardStates[card.state]);
+  if (card.reason==='已废止') return card.reason;
+  if (card.parallelLabel) return card.taskStatus ?? card.parallelLabel;
+  if (card.queryLabel) return card.queryLabel;
+  if (card.reason==='回复待确认'||card.reason==='已确认回复 · 待交付') return card.reason;
+  return card.taskStatus ?? boardStates[card.state];
 }
 
 export function needsHandoff(card: BoardCard) {
@@ -72,7 +78,7 @@ interface BoardSignal {
   reason?: string;
   attention?: ProductAttention;
 }
-function executionLane(snapshot: Snapshot, node: ProjectRegisterNode): BoardSignal {
+function executionLane(snapshot: Snapshot, node: ProjectRegisterNode, relay?:CloseoutEntry['relay']): BoardSignal {
   const closure = node.taskId && snapshot.tasks[node.taskId]?.manualClosure;
   if (closure) return {state:'done',reason:closureLabel(closure)};
   if (node.query) return {state:node.query.confirmed ? 'done' : 'review',reason:node.query.label};
@@ -83,7 +89,6 @@ function executionLane(snapshot: Snapshot, node: ProjectRegisterNode): BoardSign
   if(team && !team.merge && node.taskId){
     if(attention?.kind==='permission'||attention?.kind==='question')
       return {state:'blocked',reason:attention.label,attention};
-    const relay=relayTaskProgress(snapshot,node.taskId);
     if(relay)return {state:relay.state==='parallel_blocked'?'blocked':'running',reason:relay.label,parallelReceipts:relay.receipts,parallelPhase:relay.phase};
   }
   if (attention?.kind === 'partial') return {state:'blocked', reason:attention.label, attention};
@@ -101,10 +106,7 @@ function executionLane(snapshot: Snapshot, node: ProjectRegisterNode): BoardSign
   }
   if (node.workBucket === 'attention' || record?.status === 'blocked' || node.waitingForPeer)
     return {state:'blocked',reason:node.waitingForPeer ? '等待任务分工' : '执行受阻'};
-  if(!node.itemId && node.taskId){
-    const relay=relayTaskProgress(snapshot,node.taskId);
-    if(relay)return {state:relay.state==='reply_pending'?'review':'running',reason:relay.label};
-  }
+  if(relay)return {state:relay.state==='reply_pending'?'review':'running',reason:relay.label};
   const running = node.workBucket === 'running' || record?.status === 'running' || attention?.kind === 'stalled';
   return {state:running ? 'running' : 'pending',reason:attention?.label,attention};
 }
@@ -148,13 +150,14 @@ export function homeBoardCards(projects: Snapshot[], notes: KnowledgeNote[], leg
   const cards: BoardCard[] = [];
   const byNote = new Map(notes.map(note => [note.id, note]));
   const represented = new Set<string>();
-  const ownerOf=taskForTodo(projects,legacy,notes);
-  const links=linkedTasks(projects,legacy);
+  const lookup=statusLookup(projects,notes,legacy);
+  const {ownerOf,statuses}=lookup;
+  const links=linkedTasks(projects,legacy,statuses);
   for (const snapshot of projects) {
-    const register = projectRegister(snapshot, now);
+    const view=statuses(snapshot);
+    const register = projectRegister(snapshot, now, view);
     const deliveries = boardResults(snapshot);
-    const restarts=manualRestarts(snapshot);
-    const progressIndex = progressByTask(snapshot,{notes,lookup:ownerOf});
+    const progressIndex=view.updates();
     const project = snapshot.project.name, projectId = snapshot.project.id;
     for (const node of register.children) {
       if (!node.taskId || node.bucket === 'cancelled' || snapshot.collaboration?.tasks[node.taskId]?.archived) continue;
@@ -191,12 +194,14 @@ export function homeBoardCards(projects: Snapshot[], notes: KnowledgeNote[], leg
       progress.sort((a,b) => a.at.localeCompare(b.at) || a.id.localeCompare(b.id));
       const results = deliveries.get(task.id) ?? [];
       const children = flattenOverview(node.children).filter(child => child.itemId && child.bucket !== 'cancelled');
-      const signals = [node,...children].map(scope => executionLane(snapshot,scope));
+      const {state:{root},label}=view.get(task.id,progress.at(-1)?.at)!;
+      const signals = [executionLane(snapshot,node,root.relay),...children.map(scope => executionLane(snapshot,scope))];
+      const hasProgress=progressIsCurrent(progress.at(-1)?.at,view.restarts.get(task.id));
       let {state} = signals[0];
       if (state !== 'done') {
         if (signals.some(signal=>signal.state==='blocked')) state='blocked';
         else if (signals.some(signal=>signal.state==='review')) state='review';
-        else if (progressIsCurrent(progress.at(-1)?.at,restarts.get(task.id)) || signals.some(signal=>signal.state==='running')) state='running';
+        else if (hasProgress || signals.some(signal=>signal.state==='running')) state='running';
       }
       const matching = signals.filter(signal=>signal.state===state);
       const attention = matching.flatMap(signal => signal.attention ? [signal.attention] : []).sort(compareProductAttention)[0]
@@ -204,6 +209,10 @@ export function homeBoardCards(projects: Snapshot[], notes: KnowledgeNote[], leg
       const manual=snapshot.collaboration?.tasks[task.id];
       const reason = state==='blocked'&&manual?.owner==='me'&&manual.blockReason?manual.blockReason:
         attention?.label ?? matching.find(signal=>signal.reason)?.reason;
+      // An actionable child can move the entire card. Keep that escalation
+      // visible rather than replacing it with the parent's ordinary status.
+      const showRoot=!attention?.itemId && (state===signals[0].state || !children.length) &&
+        (label!=='待开始' || state==='pending') && (label!=='进行中' || state==='running');
       const attentionItem = attention?.itemId ? snapshot.orchestrations?.[task.id]?.items[attention.itemId] : undefined;
       const actionNeedsUser = state === 'review' || attention?.kind === 'permission' || attention?.kind === 'question' || attention?.kind === 'decision';
       const attentionOwner = actionNeedsUser ? 'me' : attention?.entry?.agentId ? 'agent' : attentionItem?.owner ??
@@ -233,6 +242,7 @@ export function homeBoardCards(projects: Snapshot[], notes: KnowledgeNote[], leg
       const at = [task.createdAt, task.completion?.at, task.manualClosure?.at, node.query?.confirmedAt ?? node.query?.at, progress.at(-1)?.at, results[0]?.at].filter((s): s is string => !!s).sort().at(-1)!;
       const planning=planningTask(snapshot,task.id);
       cards.push({key:node.key,projectId,project,subproject:taskScope(snapshot,task).subprojectName,taskId:task.id,title:taskDisplayTitle(task, results.map(result=>result.title)),queryLabel:node.query?.label,
+        ...(showRoot && label!==boardStates[state] && {taskStatus:label}),
         ...(signals[0].parallelReceipts && {parallelReceipts:signals[0].parallelReceipts,parallelPhase:signals[0].parallelPhase}),
         ...(task.parallel && !task.manualClosure && !task.completion && (!task.parallel.merge || reason==='结果已生成' || node.query) &&
           {parallelLabel:node.query ? (node.query.confirmed?'已完成':'结果已生成'):reason}),state,owners:[...owners],ownerName,agentIds:[...agentIds],at,
@@ -277,7 +287,7 @@ export function homeBoardCards(projects: Snapshot[], notes: KnowledgeNote[], leg
         byNoteTodo.set(noteKey(source.noteId, source.todoId), card);
     }
   }
-  for (const entry of scheduleEntries(notes, projects)) {
+  for (const entry of scheduleEntries(notes, projects, lookup)) {
     const target=entry.association;
     const owner=target?.taskId&&!entry.unavailable?byTask.get(JSON.stringify([target.projectId,target.taskId])):undefined;
     const parent = owner??('noteId' in entry ? byNoteTodo.get(noteKey(entry.noteId,entry.todoId))

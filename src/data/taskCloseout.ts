@@ -2,8 +2,11 @@ import { noteQueryOutcome, relayTaskProgress } from './relayReply';
 import { closureLabel } from './taskClosure';
 import { isCollaborationArtifactFresh, taskKey, type CollaborationTask } from './collaboration';
 import { currentChangeRequest } from './deliveryReview';
+import { sessionView } from './derive';
+import { rejectedAdmissionStopped } from './dispatchRecovery';
+import { activeExecution, isTaskExecution, rootExecution } from './sessionHistory';
 import { resultExcerpt } from './resultExcerpt';
-import type { Snapshot } from './types';
+import type { Snapshot, Task } from './types';
 
 export interface CloseoutEntry {
   key: string; itemId?: string; title: string; label: string; summary: string; goal: string;
@@ -21,6 +24,42 @@ export function reviewableArtifact(state?:TaskCloseout){
 const labels: Record<CollaborationTask['status'],string> = {
   draft:'草稿',ready:'待推进',running:'进行中',blocked:'等待条件',paused:'已暂停',in_review:'待验收',done:'已记录完成',failed:'执行失败',cancelled:'已取消',
 };
+
+// A request or an interruption is a display fact. It never confirms a reply,
+// changes the responsible person, or settles the task.
+function executionNotice(s:Snapshot,task:Task,row?:CollaborationTask) {
+  if (s.project.deletedAt || row?.archived || task.completion || task.manualClosure || row?.workItemId ||
+      row && !['ready','running','paused','failed'].includes(row.status)) return;
+  if (row?.activeRunId) {
+    const claim=activeExecution(s,task.id);
+    if (!claim) return;
+    return ({queued:'排队中',waiting_permission:'等我授权',waiting_input:'等我回复',paused:'已暂停',
+      lost:'执行中断',failed:'执行失败',cancelled:'已停止',running:undefined,succeeded:undefined})[claim.status];
+  }
+  if (row && row.status!=='ready' && row.status!=='running') return;
+  if (task.parallel && !task.parallel.merge) {
+    const members=task.parallel.members.flatMap(member=>{
+      const session=member.sessionId && s.sessions[member.sessionId];
+      return session && isTaskExecution(s,session,task.id,member.id)?[sessionView(session)]:[];
+    });
+    if (members.includes('waiting_permission')) return '等我授权';
+    if (members.includes('waiting_reply')) return '等我回复';
+    return;
+  }
+  const session=rootExecution(s,task);
+  const runtime=session?.runtime;
+  if (!session || !runtime?.relay || runtime.handedOffTo) return;
+  if (rejectedAdmissionStopped(session)) return '未发送';
+  if (runtime.disconnected) return '执行中断';
+  const view=sessionView(session);
+  if (view==='unknown') return '受理待核实';
+  if (view==='rejected' || view==='failed' || session.failure) return '执行失败';
+  if (view==='cancelled') return '已停止';
+  if (view==='paused' || runtime.stoppedConfirmed && view==='running') return '已暂停';
+  if (view==='submitting') return '发送中';
+  if (view==='waiting_permission') return '等我授权';
+  if (view==='waiting_reply') return '等我回复';
+}
 
 /** One projection per journal refresh, without projecting historical runs, receipts or usage. */
 export function taskCloseouts(s: Snapshot) {
@@ -54,10 +93,12 @@ export function taskCloseouts(s: Snapshot) {
     const goal=spec?.goal || task.originalTitle || task.title;
     const query = !row?.workItemId ? noteQueryOutcome(s,taskId) : undefined;
     const relay = !query && !row?.workItemId && !returned ? relayTaskProgress(s,taskId) : undefined;
+    const notice = !query && (!returned || row?.activeRunId) && relay?.state!=='reply_confirmed' && relay?.state!=='reply_pending'
+      ? executionNotice(s,task,row) : undefined;
     const recorded = !!query?.confirmed || (row ? row.status==='done' : !!task.completion);
     const summary=handoff?.content?.summary || artifact?.body || published.get(key)?.body;
     return { key, itemId:row?.workItemId, title:row?.title??task.title,
-      query, relay, label: query?.label ?? relay?.label ?? (returned?'待修改':needsUpdate?'需复核':accepted?'已验收':pending?'待验收':recorded?'已记录完成':row?labels[row.status]:'待推进'),
+      query, relay, label: query?.label ?? notice ?? relay?.label ?? (returned?'待修改':needsUpdate?'需复核':accepted?'已验收':pending?'待验收':recorded?'已记录完成':row?labels[row.status]:'待推进'),
       summary:resultExcerpt(query?.text||summary||row?.blockReason||goal), goal, artifactId:artifact?.id, artifactTitle:artifact?.title || published.get(key)?.title,
       criteria:spec?.criteria??[], reviewNote:review?.note, remaining:sub?.unresolved??[],
       returned, pending, accepted, needsUpdate, settled:recorded&&!needsUpdate&&!pending };

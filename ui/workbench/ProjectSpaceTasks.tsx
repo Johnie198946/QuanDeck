@@ -172,7 +172,7 @@ function TaskStatus({ branch }: { branch: ProjectBranch }) {
   const {label,running} = projectSpaceExecutionState(branch);
   const tone = isDiscarded(branch.task.manualClosure) ? 'neutral' : branch.tone === 'neutral' ? (running?'running':'pending') : branch.tone;
   return <span className="qps-task-status" data-tone={tone}>
-    <i aria-hidden="true"/>{label==='未开始'?'待开始':label}
+    <i aria-hidden="true"/>{branch.taskStatus??(label==='未开始'?'待开始':label)}
   </span>;
 }
 

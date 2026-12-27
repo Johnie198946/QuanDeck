@@ -3,7 +3,7 @@ import {isDiscarded,closureLabel} from '../taskClosure';
 import type {KnowledgeLibrary} from '../knowledgeNotes';
 import type {Snapshot,OutputAttachment} from '../types';
 import {businessTasks} from '../businessTasks';
-import {homeBoardCards,boardStates} from './homeBoardData';
+import {homeBoardCards,boardCardStatus} from './homeBoardData';
 import {appointmentsByTask,progressOccurrences} from './progressTargets';
 import {associationScope,progressByTask,taskForTodo} from './projectProgress';
 import {reviewableArtifact,taskCloseouts} from '../taskCloseout';
@@ -69,9 +69,7 @@ export function managementOverview(snapshot:Snapshot,library:KnowledgeLibrary){
     const record=task&&snapshot.collaboration?.tasks[task.id];
     const state=task&&closeouts.get(task.id);
     const accepted=!!state?.root.accepted&&!task?.manualClosure;
-    const status=task?.manualClosure?closureLabel(task.manualClosure):accepted?'已验收':
-      state?.root.needsUpdate?'需复核':state?.root.returned?'待修改':
-      card.queryLabel||card.reason||boardStates[card.state];
+    const status=task?.manualClosure?closureLabel(task.manualClosure):boardCardStatus(card);
     const events=task?progress.get(task.id)??[]:card.progress.map(point=>({...point,origin:'schedule' as const,nextStep:undefined}));
     const latest=events[0]&&task?events[0]:events.at(-1);
     const due=card.due??(card.schedule?.find(p=>!p.cancelled&&!p.done&&(!p.timing||p.timing==='scheduled'||p.timeSource))?.at);

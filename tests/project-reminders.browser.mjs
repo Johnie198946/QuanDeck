@@ -1,17 +1,15 @@
 /** Use the same delivery records as the home board and the project review panel. */
 import assert from 'node:assert/strict';
-const {chromium}=await import(process.env.QUANDECK_PLAYWRIGHT_MODULE||'playwright');
+import {withIsolatedPage} from './fixtures/isolated-chromium.mjs';
 const origin=process.env.QUANDECK_UI_URL||'http://127.0.0.1:4173';
-const browser=await chromium.launch({headless:true,channel:'chrome'});
-try{
-  const page=await browser.newPage({viewport:{width:1440,height:950}});
+await withIsolatedPage({viewport:{width:1440,height:950}},async page=>{
   const errors=[];
   page.setDefaultTimeout(7600);
   page.on('pageerror',error=>errors.push(error.message));
   const button=(name,scope=page)=>scope.getByRole('button',{name,exact:typeof name==='string'});
   await page.route('**/*', route => new URL(route.request().url()).origin===origin ? route.continue() : route.abort());
   await page.goto(origin,{timeout:60000});
-  await button('帮你管').waitFor();
+  await button('帮你管').waitFor({timeout:45000});
   await page.evaluate(async()=>{
     const {localDataSource:api}=await import('/src/data/repository.ts');
     const check=value=>{if(!value.ok)throw Error(value.message);return value;};
@@ -36,7 +34,7 @@ try{
     localStorage.setItem(key,JSON.stringify(library));
   });
   await page.reload({timeout:60000});
-  await button('帮你管').click();
+  await button('帮你管').click({timeout:45000});
   await button('等我处理 2').click();
   await button('打开项目：展厅准备').waitFor();
   await button('打开项目：印刷').waitFor();
@@ -69,28 +67,33 @@ try{
   await page.keyboard.press('Escape');
   await review.waitFor({state:'hidden'});
   await button('概览').click();
-  const attention=page.getByRole('region',{name:'等我处理'});
-  await button('入口动线',attention).waitFor();
+  // Pending versions appear once in the project delivery panel.
+  const results=page.getByRole('region',{name:'项目成果',exact:true});
+  await button(/待验收\s*1/,results).click();
+  const attention=results.getByRole('list',{name:'待验收事项'});
+  const pending=button(/入口动线/,attention);
+  await pending.waitFor();
   assert.doesNotMatch(await attention.innerText(),/照明检查|宣传单定稿/);
   await page.setViewportSize({width:390,height:814});
-  await button('去验收',attention).click();
+  await pending.click();
   await review.getByText('入口动线的验收记录。',{exact:true}).first().waitFor();
   assert.equal(await page.getByRole('main',{name:'帮你盯'}).count(),0);
   async function accept(){
     await button('验收通过',review).click();
-    await review.getByRole('region',{name:'版本记录'}).getByText('v1 · 已验收').waitFor();
-    await button('关闭弹窗',review).click();
-    await review.waitFor({state:'hidden'});
+    const checked=page.getByRole('dialog',{name:'查看成果'});
+    await checked.getByRole('region',{name:'版本记录'}).getByText('v1 · 已验收').waitFor();
+    await button('关闭弹窗',checked).click();
+    await checked.waitFor({state:'hidden'});
   }
   await accept();
   await attention.waitFor({state:'hidden'});
-  await button('任务').waitFor();
+  assert(await button(/待验收\s*0/,results).isDisabled());
   await page.setViewportSize({width:1440,height:950});
   await button('成果笔记').click();
   await panel.getByText('已验收 2').waitFor();
   assert.equal(await button('去验收',panel).count(),0);
   await page.reload({timeout:60000});
-  await button('帮你管').click();
+  await button('帮你管').click({timeout:45000});
   await button('等我处理 1').click();
   assert.equal(await button('打开项目：展厅准备').count(),0);
   await button('去验收',queue).click();
@@ -102,11 +105,11 @@ try{
   await button('成果笔记').click();
   await panel.getByText('已验收 1').waitFor();
   await page.reload({timeout:60000});
-  await button('帮你管').click();
+  await button('帮你管').click({timeout:45000});
   await button('等我处理').click();
   await page.getByRole('status').filter({hasText:'暂时没有需要你处理的事项'}).waitFor();
   await button('查看全部项目').click();
   await button('打开项目：展厅准备').waitFor();
   console.log('PASS project-scoped reminders, direct version review, narrow screen, keyboard, acceptance and persistent counts across three projects.');
   assert.deepEqual(errors,[]);
-}finally{await browser.close();}
+});

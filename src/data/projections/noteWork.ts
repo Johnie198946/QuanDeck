@@ -5,9 +5,10 @@ import {hashText} from '../contentHash';
 import {isCommentReceipt, projectNoteReceipts, type NoteReceipt, type ReceiptAnchor} from '../noteReceipts';
 import {receiptNarrative} from '../receiptNarrative';
 import {isDiscarded} from '../taskClosure';
-import {reviewableArtifact,taskCloseouts} from '../taskCloseout';
-import {personalTask,taskActivity} from './subprojects';
-import {progressByTask,progressSummary,taskForTodo,type ProgressPoint} from './projectProgress';
+import {reviewableArtifact} from '../taskCloseout';
+import {personalTask} from './subprojects';
+import {projectTaskStatuses} from './taskStatus';
+import {progressSummary,taskForTodo,type ProgressPoint} from './projectProgress';
 import {taskDisplayTitle} from '../taskDisplayTitle';
 import type {Snapshot} from '../types';
 import type {ProjectCollectionItem} from './projectSpaceCollection';
@@ -99,13 +100,13 @@ export function noteWorkGroups(note:KnowledgeNote, projects:Snapshot[], anchors:
   for(const [projectId,tasks] of byProject){
     const snapshot=snapshots.get(projectId);
     if(!snapshot||snapshot.project.deletedAt)continue;
-    const states=taskCloseouts(snapshot);
-    const updates=progressByTask(snapshot,{notes:[note],lookup});
+    const states=projectTaskStatuses(snapshot,{notes:[note],lookup});
+    const updates=states.updates();
     const rows:NoteWorkRow[]=[];
     for(const [taskId,sources] of tasks){
-      const task=snapshot.tasks[taskId],state=states.get(taskId);
+      const task=snapshot.tasks[taskId],view=states.get(taskId);
       const ledger=snapshot.collaboration?.tasks[taskId];
-      if(!task||!state||ledger?.archived||isDiscarded(task.manualClosure)||
+      if(!task||!view||ledger?.archived||isDiscarded(task.manualClosure)||
           (ledger?.status==='cancelled'&&!task.manualClosure))continue;
       const title=taskDisplayTitle(task,[]);
       const replies=new Set<string>();
@@ -120,15 +121,16 @@ export function noteWorkGroups(note:KnowledgeNote, projects:Snapshot[], anchors:
         latest=row;
         anchor=source;
       }
+      const {state}=view;
       const {root,children,done}=state;
       const attention=!done&&(!!request||[root,...children].some(item=>item.pending||item.returned||item.needsUpdate||
         (item.query&&!item.query.confirmed)||item.relay?.state==='reply_pending'||item.relay?.state==='parallel_blocked'||
         snapshot.collaboration?.tasks[item.key]?.status==='blocked'||snapshot.collaboration?.tasks[item.key]?.status==='failed'));
       const {progress,taskNext}=progressSummary(updates.get(taskId));
       const personal=personalTask(snapshot,task,state);
-      const status=!done&&request?request.title.split(' · ')[0]:!done&&root.settled?'子任务未完成':root.label;
+      const status=!done&&request?.blockedSessionId?request.title.split(' · ')[0]:!done&&root.settled?'子任务未完成':view.label;
       rows.push({taskId,title,anchor,latest,request:done?undefined:request,replies:replies.size,done,attention,personal,progress,taskNext,
-        status:taskActivity(status,personal,done,!!progress),reviewArtifact:reviewableArtifact(state),
+        status,reviewArtifact:reviewableArtifact(state),
         files:latest&&runDocuments(latest),material:latest&&textMaterial(note,latest,title)});
     }
     rows.sort((a,b)=>Number(b.attention)-Number(a.attention)||Number(a.done)-Number(b.done)||

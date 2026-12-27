@@ -1,4 +1,5 @@
 import {visibleWork} from './visibleWork';
+import {projectTaskStatuses} from './taskStatus';
 import {plainDeliveryIssue} from '../publicResearch';
 import { overviewNodeKey, overviewProject, type OverviewNode } from '../overviewTree';
 import { selectProductAttention, type ProductAttention } from '../productAttention';
@@ -8,6 +9,7 @@ import type { Snapshot } from '../types';
 
 export interface ProjectRegisterNode extends OverviewNode {
   workBucket: OverviewNode['bucket'];
+  taskStatus?:string;
   waitingForPeer?: boolean;
   receiptRepair?: ReturnType<typeof currentReceiptRepair>;
   attention?: ProductAttention;
@@ -15,7 +17,7 @@ export interface ProjectRegisterNode extends OverviewNode {
 }
 
 /** The badge and action on a row refer to the same task or subtask. Parent rows only summarize child attention. */
-export function projectRegister(snapshot: Snapshot, now = Date.now()): ProjectRegisterNode {
+export function projectRegister(snapshot: Snapshot, now = Date.now(), statuses=projectTaskStatuses(visibleWork(snapshot))): ProjectRegisterNode {
   snapshot = visibleWork(snapshot);
   const byKey = new Map<string, ProductAttention>();
   for (const item of selectProductAttention([snapshot], now)) {
@@ -32,8 +34,10 @@ export function projectRegister(snapshot: Snapshot, now = Date.now()): ProjectRe
     if (!byKey.has(key)) byKey.set(key, request);
   }
   function projectNode(source: OverviewNode): ProjectRegisterNode {
-    let node: OverviewNode & {waitingForPeer?:boolean} = source;
+    let node: OverviewNode & {waitingForPeer?:boolean;taskStatus?:string} = source;
     const task = !source.itemId && source.taskId ? snapshot.tasks[source.taskId] : undefined;
+    const view=task && statuses.get(task.id);
+    if (view && (view.label!=='待开始'||source.bucket==='pending')) node={...node,taskStatus:view.label};
     if (task?.noteWork) {
       const executor = snapshot.agents.find(agent=>agent.id===task.noteWork!.agentId)?.name || task.noteWork.agentId;
       // A requested assignee is known even before the external agent acknowledges the job.

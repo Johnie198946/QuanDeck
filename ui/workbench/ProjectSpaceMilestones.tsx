@@ -25,7 +25,7 @@ function MilestoneDetails({snapshot,branch,plan,byTask,cover,onOpen,onClose}:{
 }) {
   const key=taskKey(branch.taskId,branch.itemId);
   const parents=snapshot.collaboration?.tasks[key]?.dependencies || [];
-  const state=projectSpaceExecutionState(branch).label;
+  const state=branch.taskStatus??projectSpaceExecutionState(branch).label;
   const description=branch.item?.expected || branch.task.brief?.background || plan.information || branch.detail;
   const deliverable=plan.deliverable || (!branch.item && branch.task.brief?.deliverable);
   return createPortal(<ModalDialog className="qsm-dialog" aria-label={branch.title} onDismiss={onClose} dismissOnBackdrop>

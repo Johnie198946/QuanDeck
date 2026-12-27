@@ -67,7 +67,8 @@ html[data-workbench=desktop] .qd-product-shell.qd-home-shell .qd-product-home:ha
   .qh-week button i.has-entries{background:currentColor}
   .qh-quick-state{display:flex;align-items:center;gap:2px;flex:none}
   .qh-quick-state button{display:inline-flex;align-items:center;gap:5px;border:none;min-height:0;padding:6px 11px;border-radius:18px;color:var(--qr-note);font:500 13px/1.45 var(--qr-studio-font);white-space:nowrap}
-  .qh-quick-state .qh-respond[aria-pressed=false],.qh-briefs em[data-response]{font-weight:600;color:#975119}
+  .qh-quick-state .qh-respond[aria-pressed=false]{font-weight:600;color:#975119}
+  .qh-briefs em[data-response]{font-weight:600}
   .qh-home-heading-row:has(.qh-respond){flex-wrap:wrap}
   .qh-home-heading-row:has(.qh-respond) .qh-quick-state{max-width:100%;flex-wrap:wrap}
   @media(max-width:560px){
@@ -134,7 +135,7 @@ html[data-workbench=desktop] .qd-product-shell.qd-home-shell .qd-product-home:ha
   .qh-briefs p{font-size:13px;line-height:1.65;font-weight:430}
   .qh-briefs button>span:first-child small{font-weight:440;line-height:1.45}
   .qh-brief-open>span:last-child{margin-top:auto}
-  .qh-briefs em,.qh-briefs b{margin-left:auto;font-size:12px;font-style:normal;color:var(--qr-sienna);white-space:nowrap}
+  .qh-briefs em,.qh-briefs b{margin-left:auto;font-size:12px;font-style:normal;color:var(--state-color,var(--qr-muted,#666));white-space:nowrap}
   .qh-briefs b{font-weight:520;line-height:1.45;padding:4px 11px;border-radius:20px;color:#36624e;background:#e8f1ec}
   .qh-project-notes header button,.qh-project-notes>div>button.qh-create-project{display:flex;align-items:center;gap:9px;font-size:13px;font-weight:450;color:var(--qr-note)}
   .qh-project-notes header{margin-bottom:14px}

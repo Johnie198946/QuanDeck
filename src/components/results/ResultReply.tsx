@@ -237,7 +237,7 @@ function ReplyForm({ snapshot, taskId, entry, draftKey, compact, quietReceipt, o
     {(monitor || annotationText)&&feedbackOverflow(wireText)&&<MonitorFeedbackMeter text={wireText} frozen={!!frozenWire}/>}
     <div role={feedback?.error ? 'alert' : 'status'} className={feedback?.error ? 'is-error' : monitor && !feedback?.answer ? 'qd-visually-hidden' : ''}>
       {sending ? '正在把修改意见发给 ' + agent + ' 的原会话…' :
-        feedback?.text || (recovered && recovered.messageId === draft.messageId ? '修改意见已保存，等待发送到原会话。' : !target ? reason : '')}
+        feedback?.text || (recovered && recovered.messageId === draft.messageId ? '修改意见待发送，内容已保存。重试时会发到原会话。' : !target ? reason : '')}
     </div>
   </form>;
   if (!compact) return form;

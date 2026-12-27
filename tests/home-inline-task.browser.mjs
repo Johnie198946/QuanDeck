@@ -3,13 +3,11 @@ import { mkdir } from 'node:fs/promises';
 import path from 'node:path';
 import { seedNoteAgentSession } from './fixtures/note-agent-session.mjs';
 
-const { chromium } = await import(process.env.QUANDECK_PLAYWRIGHT_MODULE || 'playwright');
+import {withIsolatedPage} from './fixtures/isolated-chromium.mjs';
 const origin = process.env.QUANDECK_UI_URL || 'http://127.0.0.1:4321';
 const output = process.env.QUANDECK_UI_OUTPUT || 'output/dispatch-home-actions/home';
 await mkdir(output, { recursive: true });
-const browser = await chromium.launch({ channel: 'chrome', headless: true });
-try {
-  const page = await browser.newPage({ viewport: { width: 1280, height: 850 } });
+await withIsolatedPage({viewport:{width:1280,height:850}},async page=>{
   page.setDefaultTimeout(10000);
   const errors = [];
   page.on('pageerror', error => errors.push(error.message));
@@ -19,9 +17,13 @@ try {
   await page.goto(origin);
   const board = page.getByRole('region', { name: '任务管理', exact: true });
   const tile = board.getByRole('button', { name: /^查看任务 / });
+  await tile.locator('em').filter({hasText:'待返工'}).waitFor({timeout:45000});
   await tile.click();
   const dialog = page.getByRole('dialog');
   const detail = dialog;
+  await detail.getByRole('tab',{name:'目标与验收',selected:true}).waitFor();
+  await detail.getByText(feedback,{exact:true}).first().waitFor();
+  await detail.getByRole('tab',{name:'任务成果',exact:true}).click();
   await detail.getByText('第一版建议在大阪换乘。', { exact: true }).first().waitFor();
   assert.doesNotMatch(await dialog.locator('h2').first().innerText(), /源代码|\.worktrees/);
 
@@ -29,7 +31,8 @@ try {
   const reply = detail.getByRole('form', { name: '回复成果' });
   await reply.getByRole('textbox').waitFor();
   assert.equal(await reply.getByRole('textbox').inputValue(),feedback);
-  assert.match(await dialog.innerText(), /修改意见待发送/);
+  assert.equal((await dialog.locator('.qps-task-status').first().innerText()).trim(),'待返工');
+  assert.match(await reply.innerText(), /修改意见待发送/);
   await page.evaluate(() => {
     const invoke = window.quandeckDesktop.command;
     const fixture = window.inboxTest;
@@ -74,6 +77,7 @@ try {
     emit(runs[1], { status: 'waiting_permission', request: { id: 'read-test-timetable', kind: 'permission', prompt } });
     await api.flushRuntime();
   }, permissionText);
+  await dialog.locator('.qps-task-status').filter({hasText:'等我授权'}).first().waitFor();
   await detail.getByRole('button',{name:'前往权限设置'}).click();
   const settings=page.getByRole('dialog',{name:'我的设置'});
   const permission = settings.getByRole('region', { name: '操作授权' });
@@ -123,6 +127,7 @@ try {
   const confirm = dialog.getByRole('button', { name: '验收',exact:true });
   await detail.getByRole('button', { name: '结束任务' }).waitFor();
   assert(await confirm.isEnabled());
+  assert.equal((await dialog.locator('.qps-task-status').first().innerText()).trim(),'待验收');
   assert.equal(await acceptance.getByRole('checkbox').count(), 0);
   await dialog.screenshot({ path: path.join(output, 'home-review.png') });
   await confirm.click();
@@ -155,8 +160,7 @@ try {
   await dialog.getByRole('button', { name: '关闭任务面板' }).click();
   await board.getByRole('button',{name:'已完成 1'}).click();
   await tile.waitFor();
+  assert.equal(await tile.locator('em').innerText(),'已完成');
   assert.deepEqual(errors, []);
   console.log('PASS: review, return, answer a permission request, handle a blocker, resume the same task, and accept its revised result directly from Home.');
-} finally {
-  await browser.close();
-}
+});

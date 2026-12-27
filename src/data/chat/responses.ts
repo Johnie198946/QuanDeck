@@ -15,7 +15,7 @@ export function plainReply(answer:string,calls:ToolCall[]=[]):ChatReply{
 
 const labels:Record<string,string>={manual:'手动结束，未验收',discarded:'已废止',accepted:'已验收',submission:'已提交',reply:'历史回复',progress:'进展',done:'已完成',open:'待办',running:'进行中',pending:'待开始',waiting:'等待中',idle:'未开始',blocked:'受阻',paused:'已暂停'};
 export function sourceLabel(row:Citation){
-  const state=row.status&&(labels[row.status]||(/^[a-z]+$/i.test(row.status)?'':row.status));
+  const state=row.statusLabel??(row.status&&(labels[row.status]||(/^[a-z]+$/i.test(row.status)?'':row.status)));
   return join(sourceTypes[row.kind],row.projectName!==row.title&&row.projectName,row.date,state);
 }
 export function referenceText(rows:Citation[],limit=8){

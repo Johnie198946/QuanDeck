@@ -62,7 +62,7 @@ export function WorkMenu({item,actions,status=false}:ItemProps&{status?:boolean}
     const change=moveTo(item,state);
     return change.type!=='unchanged'&&change.type!=='details';
   });
-  const label=item.needsMe&&item.handoff.needsMe?item.handoff.label:card.state==='blocked'?'受阻':card.parallelPhase || item.step.status;
+  const label=card.taskStatus??(item.needsMe&&item.handoff.needsMe&&card.attention?.kind!=='review'?item.handoff.label:card.state==='blocked'?'受阻':card.parallelPhase || item.step.status);
   return <>
     <button type="button" popoverTarget={menu} aria-label={(status?'任务状态 '+label+' · ':'任务操作 · ')+card.title}
       title={status?label:'任务操作'} className={status?'qpw-status':'qpw-more'} disabled={actions.busy===item.key}>

@@ -151,7 +151,7 @@ function BranchList({group,items,onSelect}:{group:keyof typeof branchGroupLabels
     <li key={branch.key} className="qbr-task-card" data-card-tone={group==='attention'?branch.tone:group}
       data-branch-key={branch.key} data-analysis-task={motionId(branch)}>
       <button type="button" aria-label={branch.title} title={branch.title} onClick={()=>onSelect(branch.key)}>
-        <span className="qbr-list-status"><span className="qbr-dot" data-tone={branch.tone} aria-hidden="true"/>{branchLabel(branch.tone,branch.status)}</span>
+        <span className="qbr-list-status"><span className="qbr-dot" data-tone={branch.tone} aria-hidden="true"/>{branchLabel(branch.tone,branch.taskStatus??branch.status)}</span>
         <strong>{branch.title}</strong>{branch.parentTitle && <small>{branch.parentTitle}</small>}
         <Icon name="chevron-right" size={14}/>
       </button>

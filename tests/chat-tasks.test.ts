@@ -75,6 +75,7 @@ rt.finalReplyId=undefined;
 rt.publicReplyIds=[];
 const current=()=>noteChatActivity(note,[running],projectNoteReceipts([running],[note]).get(note.id)!).rows[0];
 assert.equal(current().live?.progress.state,'flowing');
+assert.equal(current().status,'进行中');
 rt.taskInputIds=['foreign'];
 assert.equal(current().live,undefined);
 rt.taskInputIds=['line'];

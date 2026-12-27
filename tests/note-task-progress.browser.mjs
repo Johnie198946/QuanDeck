@@ -1,9 +1,7 @@
 import assert from 'node:assert/strict';
 
-const {chromium}=await import(process.env.QUANDECK_PLAYWRIGHT_MODULE || 'playwright');
-const browser=await chromium.launch({channel:'chrome',headless:true});
-try {
-  const page=await browser.newPage({viewport:{width:1440,height:940},timezoneId:'Asia/Shanghai'});
+import {withIsolatedPage} from './fixtures/isolated-chromium.mjs';
+await withIsolatedPage({viewport:{width:1440,height:940},timezoneId:'Asia/Shanghai'},async page=>{
   const errors=[];
   page.on('pageerror',e=>{errors.push(e.message); console.error(e.message)});
   page.setDefaultTimeout(8500);
@@ -119,7 +117,7 @@ try {
   const annotations=page.getByRole('tab',{name:'批注与任务',exact:true});
   const summary=page.getByRole('region',{name:'本篇任务'});
   await conversation.click();
-  await summary.getByText('等待你的授权',{exact:true}).waitFor();
+  await summary.getByText('等我授权',{exact:true}).waitFor();
   assert.deepEqual(await page.evaluate(()=>window.replies),[]);
   await summary.getByRole('button',{name:'前往权限设置'}).click();
   const settings=page.getByRole('dialog',{name:'我的设置'});
@@ -140,7 +138,7 @@ try {
   },projectId);
   await task.getByText(/等待你的回复/).waitFor();
   await panel.locator('.qn-work-open[aria-expanded=true]').click();
-  await work.getByText('等待你的回复',{exact:true}).waitFor();
+  await work.getByText('等我回复',{exact:true}).waitFor();
   await work.getByRole('button',{name:'处理请求'}).click();
   await task.waitFor();
   assert.deepEqual(await page.evaluate(()=>window.replies),[]);
@@ -179,6 +177,4 @@ try {
   assert.equal(await page.evaluate(()=>window.replies.length),1);
   assert.deepEqual(errors,[]);
   console.log('Note task progress, source requests, in-session handoff and final replies passed.');
-} finally {
-  await browser.close();
-}
+});

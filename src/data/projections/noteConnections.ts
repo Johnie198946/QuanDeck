@@ -1,3 +1,4 @@
+import {agendaStatus} from '../agendaSchedule';
 import {explicitTasks} from '../noteTaskIdentity';
 export {explicitTasks};
 import type {KnowledgeNote} from '../knowledgeNotes';
@@ -72,7 +73,7 @@ export function noteConnections(note:KnowledgeNote,projects:Snapshot[],notes:Kno
     const intrinsic=slot.noteId===note.id||entry.sourceNoteId===note.id||!!row.task&&directTasks.has(row.task);
     const scope=project?{project,sub:slot.subprojectId}:undefined;
     choices.push({id:connectionId(link),link,scope,title:slot.title,path:row.task&&path.endsWith(' / '+slot.title)?path.slice(0,-slot.title.length-3):path,
-      status:entry.done?'已完成':'待办',done:entry.done,when:whenLabel(slot),intrinsic,parentTask:row.task||undefined,
+      status:entry.done?'已完成':agendaStatus(entry),done:entry.done,when:whenLabel(slot),intrinsic,parentTask:row.task||undefined,
       target:{page:'home',key:slot.key,at:slot.at,detail:true},stamp:JSON.stringify([slot,entry.done,path])});
   }
   return choices;

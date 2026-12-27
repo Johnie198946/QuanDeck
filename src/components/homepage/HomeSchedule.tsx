@@ -41,7 +41,8 @@ import { MaterialThumbnail, isBriefImage } from '../../../ui/workbench/BriefAtta
 import { agendaQuestionKey, liveAgendaQuestions, observeAgendaQuestions, projectAgendaQuestions, questionOnDay } from '../../data/agendaQuestions';
 import { scheduleOutcomeGroups } from '../../data/scheduleOutcomeGroups';
 import { occurrences, scheduleDate } from '../../data/scheduleOccurrence';
-import { overdueScheduleDays, scheduleEntries, type AgendaEntry } from '../../data/agendaSchedule';
+import { statusTone } from './statusTone';
+import { agendaStatus, overdueScheduleDays, scheduleEntries, type AgendaEntry } from '../../data/agendaSchedule';
 import { ScheduleProgressLog, progressDraft } from './ScheduleProgressLog';
 import { ScheduleOutcomes } from './ScheduleOutcomes';
 import { ScheduleOutcomeDialog } from './ScheduleOutcomeDialog';
@@ -58,19 +59,8 @@ import './agenda-reading.css';
 
 const reminderLabels = {note:'原待办时间',deadline:'截止',manual:'提醒'} as const;
 
-const statusTones: Record<string,string> = {
-  '已完成':'success', '日程已完成':'success', '已记录完成':'success', '已手动完成':'success', '已验收':'success',
-  '已回答':'answer', '等待回答':'waiting', '进行中':'active', '补齐中':'active',
-  '受阻':'warning', '等待条件':'warning', '执行失败':'danger', '待返工':'warning', '待修改':'warning',
-  '回复待确认':'review', '待验收':'review', '需复核':'review',
-};
-
 function AgendaStatus({label, id}: {label:string; id?:string}) {
-  return <small id={id} className="qh-entry-status qh-record-status" data-tone={statusTones[label] ?? 'neutral'}>{label}</small>;
-}
-
-function entryStatus(entry: AgendaEntry) {
-  return entry.splitStatus ?? entry.taskUpdate?.status ?? (entry.cancelled ? '已取消' : entry.done ? '已完成' : '待办');
+  return <small id={id} className="qh-entry-status qh-record-status" data-tone={statusTone(label)}>{label}</small>;
 }
 
 function RecordButton({deletion, title, label, at, time, status, onClick, path, checkable}: {
@@ -265,8 +255,8 @@ export function HomeSchedule({ compact,expand,review, showResults, setShowResult
     const {entry, at, dayEnd, created} = item.row;
     const lateDays = isToday && !entry.cancelled && !entry.done && !(entry.timing === 'immediate' && !entry.timeSource)
       ? overdueScheduleDays(entry.end ?? entry.at, now, zone) : 0;
-    const status = entryStatus(entry);
-    const label = lateDays && (status === '待办' || status === '待推进') ? '逾期 ' + lateDays + ' 天' : status;
+    const status = agendaStatus(entry);
+    const label = lateDays && (status === '待办' || status === '待开始' || status === '待推进') ? '逾期 ' + lateDays + ' 天' : status;
     return <motion.li key={entry.key} {...rowMotion(item)} data-done={entry.done||undefined} data-agenda-key={entry.key} data-located={spot?.key === entry.key || undefined}
       data-delay={lateDays >= 3 ? 'red' : lateDays >= 1 ? 'orange' : undefined}>
       {item.action ? <HomeTaskCheck action={item.action} done={entry.done} title={entry.title} kind="日程"/>
@@ -304,7 +294,7 @@ export function HomeSchedule({ compact,expand,review, showResults, setShowResult
     const picture = project && task && owner && [...owner.attachments??[],...(owner.inputs??[]).flatMap(input=>input.attachments??[])]
       .map(file=>({storage:project.project.id,file,owner:{kind:'task' as const,taskId:task.id,itemId:item?.id}})).find(isBriefImage);
     const completion = !entry.linkedTask && agenda(entry, true);
-    const status = entryStatus(entry);
+    const status = agendaStatus(entry);
     const completionControl = completion && <label className="qh-entry-completion">
       <input type="checkbox" checked={entry.done} disabled={completion.busy}
         onChange={completion.toggle} aria-label={(entry.done ? '重新打开' : '完成') + '「' + entry.title + '」'}/>

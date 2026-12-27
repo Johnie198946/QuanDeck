@@ -2,7 +2,7 @@ import {todoReminder} from '../linkedTodoSchedule';
 import type {NoteTodo} from '../noteTodos';
 import type {Snapshot,Task} from '../types';
 import {closureLabel,isDiscarded} from '../taskClosure';
-import {taskCloseouts} from '../taskCloseout';
+import {projectTaskStatuses,type ProjectTaskStatuses} from './taskStatus';
 import {writtenProgress} from './projectProgress';
 
 export type LinkedTask={snapshot:Snapshot;task:Task;done:boolean;completedAt?:string;archived:boolean;status:string;artifactId?:string};
@@ -13,7 +13,8 @@ export function canReopenTask(snapshot:Snapshot,task:Task) {
 
 /** A note holds its original wording. State belongs to the linked ledger entries.
  * Multiple tasks from the same sentence remain independent, even after one is archived. */
-export function linkedTasks(projects:Snapshot[],legacy?:ReadonlyMap<string,{noteId:string;todoId?:string}>){
+export function linkedTasks(projects:Snapshot[],legacy?:ReadonlyMap<string,{noteId:string;todoId?:string}>,
+  statuses:(snapshot:Snapshot)=>ProjectTaskStatuses=projectTaskStatuses){
   const links=new Map<string,LinkedTask[]>();
   const index=new Map<string,LinkedTask>();
   const slots=new Map<string,Snapshot['plans'][number]>();
@@ -21,7 +22,7 @@ export function linkedTasks(projects:Snapshot[],legacy?:ReadonlyMap<string,{note
   for(const snapshot of projects){
     if(snapshot.project.deletedAt)continue;
     const plans=new Map(snapshot.plans.map(plan=>[plan.id,plan]));
-    let closeouts:ReturnType<typeof taskCloseouts>|undefined;
+    let view:ProjectTaskStatuses|undefined;
     for(const task of Object.values(snapshot.tasks)){
       if(task.id.startsWith('planning:'))continue;
       const refs=new Set<string>();
@@ -33,11 +34,11 @@ export function linkedTasks(projects:Snapshot[],legacy?:ReadonlyMap<string,{note
       const row=snapshot.collaboration?.tasks[task.id];
       if(!row&&!task.completion&&!task.manualClosure)continue;
       const archived=!!row?.archived||isDiscarded(task.manualClosure);
-      closeouts??=taskCloseouts(snapshot);
-      const state=closeouts.get(task.id)!;
+      view??=statuses(snapshot);
+      const {state,label}=view.get(task.id)!;
       const done=!archived&&state.done;
       const completedAt=done?(task.manualClosure?.at||state.root.query?.confirmedAt||task.completion?.at):undefined;
-      const status=archived?'已废止':task.manualClosure?closureLabel(task.manualClosure):done?'已完成':state.root.label;
+      const status=archived?'已废止':task.manualClosure?closureLabel(task.manualClosure):done?'已完成':label;
       const linked={snapshot,task,done,archived,status,completedAt,artifactId:state.root.pending?state.root.artifactId:undefined};
       const identity=key(snapshot.project.id,task.id);
       index.set(identity,linked);

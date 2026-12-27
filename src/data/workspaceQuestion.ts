@@ -3,7 +3,7 @@ import { methodBoards } from './methodBoards';
 import { noteTaskLabel } from './noteTaskLabel';
 import { scheduleOutcomeGroups } from './scheduleOutcomeGroups';
 import { outcomeShelf } from './projections/outcomeShelf';
-import { scheduleEntries } from './agendaSchedule';
+import { agendaStatus, scheduleEntries } from './agendaSchedule';
 import { occurrences, scheduleDate } from './scheduleOccurrence';
 import { buildKnowledgeIndex, searchKnowledge } from './knowledgeIndex';
 import { makeSelection, locateSelection, type KnowledgeLibrary, type KnowledgeNote, type NoteSelection } from './knowledgeNotes';
@@ -172,8 +172,8 @@ export function queryWorkspace(source:WorkspaceSource,question:string,quote:stri
       function put(node:ProjectRegisterNode){
         if(node.bucket==='cancelled') return;
         if(!(/(?:没|未)完成/.test(text) && node.bucket==='done') && !(/已完成/.test(text) && node.bucket!=='done') &&
-          !(/正在(?:做|执行)|进行中/.test(text) && node.bucket!=='running'))
-          rows.push({group:root.title,label:node.title,detail:[node.state,node.owner,node.description].filter(Boolean).join(' · '),
+          !(/正在(?:做|执行)|进行中/.test(text) && (node.taskStatus?node.taskStatus!=='进行中':node.bucket!=='running')))
+          rows.push({group:root.title,label:node.title,detail:[node.taskStatus??node.state,node.owner,node.description].filter(Boolean).join(' · '),
             target:{page:'projects',id:project.project.id,taskId:node.taskId,itemId:node.itemId}});
         if(includeChildren) node.children.forEach(put);
       }
@@ -214,7 +214,7 @@ export function queryWorkspace(source:WorkspaceSource,question:string,quote:stri
     for(const {entry,at,dayEnd} of agenda){
       if(/未完成|没完成|还要做|今天要做/u.test(text)&&entry.done || /已完成|成果库/u.test(text)&&!entry.done) continue;
       const todo='noteId' in entry ? notes.find(n=>n.id===entry.noteId)?.todos?.find(t=>t.id===entry.todoId) : undefined;
-      rows.push({sourceNoteIds:'noteId' in entry?[entry.noteId]:undefined,group:entry.source,label:entry.title,detail:[dayEnd ? scheduleDate(entry,zone)+' 24:00' : dateInZone(at,zone)+' '+timeInZone(at,zone),entry.done?'已完成':'待办',todo?.outcome?.text||entry.progress?.at(-1)?.text].filter(Boolean).join(' · '),
+      rows.push({sourceNoteIds:'noteId' in entry?[entry.noteId]:undefined,group:entry.source,label:entry.title,detail:[dayEnd ? scheduleDate(entry,zone)+' 24:00' : dateInZone(at,zone)+' '+timeInZone(at,zone),agendaStatus(entry),todo?.outcome?.text||entry.progress?.at(-1)?.text].filter(Boolean).join(' · '),
         target:{page:'home',key:entry.key,at}});
     }
     noun='条日程';

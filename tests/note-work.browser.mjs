@@ -1,9 +1,8 @@
 import assert from 'node:assert/strict';
 import {mkdir,readFile} from 'node:fs/promises';
 import {openProjectReading} from './fixtures/open-project-reading.mjs';
-const {chromium}=await import(process.env.QUANDECK_PLAYWRIGHT_MODULE||'playwright');
-const browser=await chromium.launch({channel:'chrome',headless:true});
-const page=await browser.newPage({viewport:{width:1440,height:920},timezoneId:'Asia/Shanghai',locale:'zh-CN'});
+import {withIsolatedPage} from './fixtures/isolated-chromium.mjs';
+await withIsolatedPage({viewport:{width:1440,height:920},timezoneId:'Asia/Shanghai',locale:'zh-CN'},async page=>{
 const url=process.env.QUANDECK_UI_URL||'http://127.0.0.1:4173';
 const out=process.env.QUANDECK_UI_OUTPUT||'output/daily-work';
 const errors=[];
@@ -14,7 +13,7 @@ const shot=async name=>{await mkdir(out,{recursive:true});await page.screenshot(
 const button=(name,root=page)=>root.getByRole('button',{name,exact:typeof name==='string'});
 try{
   await page.goto(url);
-  await button('帮你记').waitFor();
+  await button('帮你记').waitFor({timeout:45000});
   const seed=await page.evaluate(async()=>{
     const {localDataSource:api}=await import('/src/data/repository.ts');
     const {makeSelection}=await import('/src/data/knowledgeNotes.ts');
@@ -60,14 +59,14 @@ try{
     return {noteId,title,spring,fall,tasks};
   });
   await page.reload();
-  await button('帮你记').waitFor();
+  await button('帮你记').waitFor({timeout:45000});
   const work=page.locator('.qn-work'),group=work.getByRole('article',{name:'春季工作室 · 活动提案'});
   const dialog=name=>page.getByRole('dialog',{name,exact:true});
   const note=()=>page.evaluate(id=>JSON.parse(localStorage.getItem('quandeck.personal-knowledge.v1')).notes.find(n=>n.id===id),seed.noteId);
   const original=(await note()).body;
   const home=button("首页",page.getByRole('navigation',{name:'主导航'}));
   const openNote=async()=>{await openProjectReading(page,seed.title);await work.waitFor();await group.waitFor();};
-  await button('帮你记').waitFor();await shot('home');
+  await button('帮你记').waitFor({timeout:45000});await shot('home');
   await openNote();
   assert.match(await work.innerText(),/日程\s*已完成 3\/3[\s\S]*任务\s*已完成 4\/5/);
   assert.equal(await page.locator('.qnr-inline-receipt:visible').count(),0,'avoid repeating replies below each selected paragraph');
@@ -157,7 +156,7 @@ try{
   assert.equal(await work.locator('time').first().innerText(),'13:25');
   await home.click();
   await page.locator('.qh-schedule').getByText(renamed,{exact:true}).first().waitFor();
-  await page.reload();await openNote();
+  await page.reload();await button('帮你记').waitFor({timeout:45000});await openNote();
   assert.equal(await work.getByLabel('完成日程 · '+renamed).isChecked(),false);
   await work.getByLabel('完成日程 · '+renamed).click();
   await work.getByRole('heading',{name:/日程.*已完成 3\/3/}).waitFor();
@@ -307,7 +306,7 @@ try{
   assert.match(task.inputs[1].text,/原件独有/);assert.match(task.inputs[1].text,/露天展览/);
   assert.doesNotMatch(task.inputs[1].text,/已完成首稿|木工体验课|观众在/);
   assert.equal(task.sessionIds.length,1);
-  await page.reload();await home.click();
+  await page.reload();await home.click({timeout:30000});
   const schedule=page.getByRole('region',{name:'日程',exact:true});
   await button('展开日程',schedule).click();
   await button(/^成果库/,schedule).click();
@@ -360,7 +359,7 @@ try{
   await saveOnly.click();
   await page.getByText(/仅保存任务，尚未派发/).first().waitFor();
   await page.keyboard.press('Escape');
-  await page.reload();await home.click();await openNote();
+  await page.reload();await home.click({timeout:30000});await openNote();
   const newTasks=Object.values((await readProject()).tasks).filter(t=>!seed.tasks.includes(t.id));
   assert.equal(newTasks.length,1);
   assert.equal(newTasks[0].sessionIds.length,0);
@@ -475,7 +474,7 @@ try{
   await page.keyboard.press('Escape');await progress.waitFor({state:'hidden'});
   await back.click();
   await closeRow.getByText(/周五确认讲师/).waitFor();
-  await page.reload();await home.click();await openNote();
+  await page.reload();await home.click({timeout:30000});await openNote();
   await closeRow.getByText(/周五确认讲师/).waitFor();
   await viewClosed.click();await chat.getByText(/先开木工体验/).first().waitFor();
   await back.click();
@@ -499,7 +498,7 @@ try{
   await button('仅保存任务',newTask).click();
   await page.getByText(/仅保存任务，尚未派发/).first().waitFor();
   await work.locator('.qn-work-row[data-recent=true]').getByText(newRequirement,{exact:true}).waitFor();
-  await page.reload();await home.click();await openNote();
+  await page.reload();await home.click({timeout:30000});await openNote();
   const derived=Object.values((await readProject()).tasks).find(t=>t.inputs?.some(i=>i.continuation?.requirement===newRequirement));
   assert.ok(derived);
   assert.equal(derived.sessionIds.length,0);
@@ -539,7 +538,7 @@ try{
     finally{await localDataSource.switchProject(previous);}
   },{projectId:seed.spring,taskId:derived.id,title:'讲师安排',body:originalOutput,status:'published'});
   assert.ok(published.ok,published.message);
-  await page.reload();await home.click();await openNote();
+  await page.reload();await home.click({timeout:30000});await openNote();
   await button('查看成果 · '+newRequirement,group).click();
   assert.equal(await button('审阅成果',chat).count(),1);
   await button('编辑回执',expanded).click();
@@ -551,8 +550,9 @@ try{
   assert.doesNotMatch(await review.innerText(),/增加一位现场助教/);
   assert.equal((await readProject()).collaboration.tasks[derived.id].status,'in_review');
   await button('验收通过',review).click();
-  await review.getByText(/v1 · 已验收/).first().waitFor();
-  await button('关闭弹窗',review).click();
+  const accepted=dialog('查看成果');
+  await accepted.getByText(/v1 · 已验收/).first().waitFor();
+  await button('关闭弹窗',accepted).click();
   await chat.getByText(localCopy,{exact:true}).first().waitFor();
   await button('查看验收结果',chat).waitFor();
   assert.equal((await readProject()).collaboration.tasks[derived.id].status,'done');
@@ -561,4 +561,5 @@ try{
 } catch(error) {
   await shot('error');
   throw error;
-} finally {await browser.close();}
+}
+});

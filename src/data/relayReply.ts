@@ -7,15 +7,14 @@ import { noteDefaultDelivery, noteReplyDelivery, noteRequirement } from './noteR
 import type { RuntimeExecutionMeta } from './runtimeContracts';
 import { declaredOutcomeTemplate } from './outcomeNoteTemplate';
 import { markdownFileReferences } from './projectFilePath';
+import { isTaskExecution, rootExecution } from './sessionHistory';
 import type { Snapshot, Task } from './types';
 
 export function currentRelayReply(snapshot: Snapshot, taskId: string, itemId?: string) {
   const task = snapshot.tasks[taskId];
   if (!task || task.manualClosure || task.completion || snapshot.project.deletedAt ||
       (task.parallel && (itemId || !task.parallel.merge))) return;
-  const sessions = Object.values(snapshot.sessions).filter(session => session.taskId === taskId &&
-    !session.linkedAsHistory && session.runtime?.taskId === taskId && session.runtime.projectId === snapshot.project.id &&
-    session.runtime.workItemId === itemId && session.runtime.purpose === 'execution');
+  const sessions = Object.values(snapshot.sessions).filter(session => isTaskExecution(snapshot,session,taskId,itemId));
   // A new dispatch supersedes the answer being read in another window.
   if (sessions.some(session => ['queued','pending','running'].includes(session.status))) return;
   const latest = sessions.sort((a,b) => (b.startedAt || b.lastActivity).localeCompare(a.startedAt || a.lastActivity))[0];
@@ -38,9 +37,9 @@ export function replyIncludesNoteInput(runtime: RuntimeExecutionMeta, inputId: s
  * submission. Scope live work and visible replies to the task's own execution. */
 export function relayTaskProgress(snapshot:Snapshot,taskId:string) {
   const task=snapshot.tasks[taskId],record=snapshot.collaboration?.tasks[taskId];
-  if(!task?.sessionIds.length || task.manualClosure || task.completion || record?.status!=='ready' ||
-      record.archived || record.latestSubmissionId || record.requiresRevalidation || record.legacyCompletion ||
-      record.blockReason || record.activeRunId || record.acceptedArtifactId || snapshot.project.deletedAt)return;
+  if(!task?.sessionIds.length || task.manualClosure || task.completion || snapshot.project.deletedAt)return;
+  if(record && (record.status!=='ready' || record.archived || record.latestSubmissionId || record.requiresRevalidation ||
+      record.legacyCompletion || record.blockReason || record.activeRunId || record.acceptedArtifactId))return;
   const evidence=task.inputs?.filter((i,index)=>i.noteSource || index===0 && task.splitApproval?.outlineId);
   if(task.parallel && !task.parallel.merge) {
     const view=parallelView(snapshot,task);
@@ -52,15 +51,14 @@ export function relayTaskProgress(snapshot:Snapshot,taskId:string) {
   // not in a note input. Acknowledged execution is their evidence. Split and
   // note tasks still have to match the original input of that dispatch.
   const direct=!task.parallel&&!task.splitApproval&&!task.noteWork&&!evidence?.length;
-  const execution=task.sessionIds.map(id=>snapshot.sessions[id]).filter(session=>session &&
-    session.taskId===taskId && !session.linkedAsHistory && session.runtime?.taskId===taskId &&
-    session.runtime.projectId===snapshot.project.id && !session.runtime.workItemId && session.runtime.purpose==='execution' &&
-    session.runtime.relay && session.dispatchPhase==='acknowledged')
-    .sort((a,b)=>(b.startedAt || b.lastActivity).localeCompare(a.startedAt || a.lastActivity))[0];
+  const execution=rootExecution(snapshot,task);
   const runtime=execution?.runtime;
-  if(!runtime || runtime.disconnected || execution.failure)return;
-  if(['pending','queued','running'].includes(execution.status) && (direct || task.parallel || evidence?.some(i=>runtime.taskInputIds?.includes(i.id))))
+  if(!execution || !runtime?.relay || runtime.handedOffTo || execution.dispatchPhase!=='acknowledged' || runtime.disconnected || execution.failure)return;
+  if(!runtime.stoppedConfirmed && ['pending','queued','running'].includes(execution.status) && (direct || task.parallel || evidence?.some(i=>runtime.taskInputIds?.includes(i.id))))
     return execution.status==='running'?{state:'running' as const,label:'进行中'}:{state:'queued' as const,label:'排队中'};
+  // A legacy snapshot may have a running execution before its first ledger
+  // record. Reporting it must never make a reply eligible for delivery.
+  if(!record)return;
   const answer=currentRelayReply(snapshot,taskId);
   if(!answer || answer.session.id!==execution.id || (!direct && !task.parallel && !evidence?.some(i=>replyIncludesNoteInput(runtime,i.id,answer.round.at))) ||
       task.inputs?.some(i=>!i.autoReviewCheckpointId && Date.parse(i.at)>Date.parse(answer.round.at)))return;

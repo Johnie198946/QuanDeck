@@ -79,7 +79,7 @@ export function DataSettings() {
       <div><strong>本机记录与附件已加密</strong><p>系统保管本机密钥。请单独保存恢复密钥，以便换机或系统钥匙串不可用时恢复备份。</p>{feedback('recovery')}</div>
       <button type="button" className="qd-btn ghost" disabled={!!busy} onClick={() => void run('recovery')}>另存恢复密钥</button>
     </div>}
-    <OnlineSettings key={snap.project.id} projectId={snap.project.id} projectName={snap.project.name}/>
+    <OnlineSettings key={'online:'+snap.project.id} projectId={snap.project.id} projectName={snap.project.name}/>
     <ProjectFolderSettings/>
     <div className="qd-setting-row">
       <div><strong>导出项目和个人笔记</strong><p>JSON 文件包含明文记录和附件清单。恢复工作区请使用完整备份。</p>{feedback('export')}</div>
@@ -94,7 +94,7 @@ export function DataSettings() {
       <button type="button" className="qd-btn ghost" disabled={!!busy} onClick={() => void run('restore')}>{busy === 'restore' ? '恢复中…' : '选择备份'}</button>
     </div>}
     {!host && <p className="qd-settings-hint">备份、恢复和存储清理可在桌面版使用。</p>}
-    {snap.project.id && <ProjectDataControls key={snap.project.id}/>}
+    {snap.project.id && <ProjectDataControls key={'data:'+snap.project.id}/>}
     {(host?.storageFootprint || host?.cleanInstallers) && <details className="qd-settings-group" onToggle={event => { if (event.currentTarget.open) setInspectStorage(true); }}>
       <summary>本机存储与清理</summary>
       {inspectStorage && typeof host?.storageFootprint === 'function' && <StorageFootprint host={host}/>}

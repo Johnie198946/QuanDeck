@@ -58,7 +58,7 @@ export const sourceTypes={
 export type SourceKind=keyof typeof sourceTypes;
 export type Source={
   id:string; kind:SourceKind; title:string; body:string; date:string; target:Target;
-  project?:string; projectName?:string; note?:string; revision?:number; status?:string; travel?:boolean;
+  project?:string; projectName?:string; note?:string; revision?:number; status?:string; statusLabel?:string; travel?:boolean;
   destination?:boolean; region?:string; eventTime?:number; due?:string;
   venueGroup?:string; addressUnclear?:boolean;
   itinerary?:{days:number;filled:number;booked:number;items:number;destination?:string;dated:boolean;upcoming?:boolean};

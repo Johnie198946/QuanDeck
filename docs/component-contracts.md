@@ -23,6 +23,10 @@
 - `ParallelTaskPanel` 只投影任务进度与处理异常。主 Agent 负责确定交付标准和复核，客户端按有效回执转发。补做沿用原进度图，不新增合并页。项目记忆详情显示核对项、主 Agent 决策与复核记录。只将当前任务、当前会话和当前轮次匹配的汇总结果置顶。「查看分工与过程」按需展开分工、旧回复与记忆版本。原有确认动作保留在任务设置中，不会由客户端代为确认。
 - `tests/automatic-routing.browser.mjs` 检查白底对比度、连线与头像对齐、接手前后的任务身份和结果折叠。`tests/task-execution-dialog.browser.mjs` 覆盖单人进展与实时回复。用 `tests/parallel-task.browser.mjs` 核对笔记和项目入口、拖放、授权、取消重试、自动整理、跨视图刷新和窗口缩放。`tests/agent-handoff.browser.mjs` 核对单人执行、减少动态效果与换 Agent。`tests/parallel-task.test.ts` 覆盖恢复、项目隔离和回执边界。`tests/agent-decisions.test.ts` 覆盖补做、文件路径重叠、乱序交付和迟到回复。
 
+## 首页日程和项目任务状态
+
+`HomeSchedule`、`ScheduleOutcomes`、`HomeBoard` 和 `HomeBoardDetail` 用同一业务状态和 `statusTone` 显示任务标签。任务面板和项目列表优先使用同一任务状态，具体执行步骤保留在进展区。日程的「待办」筛选涵盖尚未结束的安排。「看进展」等按钮描述下一步操作，不能用按钮文字推断任务状态。
+
 ## 首页卡片删除
 
 「我的日程」「项目任务」「我的项目」沿用卡片原有点击和键盘打开方式。长按 480 毫秒或聚焦后按 Delete、Backspace、Shift + F10 显示右侧渐变和垃圾桶。拖动、滚动或指针取消会中止长按。点垃圾桶展开确认和取消，按 Esc 也可收起。删除成功后显示勾号，失败保留原卡并说明原因。

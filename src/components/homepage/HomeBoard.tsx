@@ -17,6 +17,7 @@ import type { Snapshot } from '../../data/types';
 import { NoteTaskDialog, type NoteTaskSource } from '../knowledge/NoteTaskDialog';
 import { Icon } from '../ui/Icon';
 import { HomeBoardDetail, type BoardNavigation } from './HomeBoardDetail';
+import { statusTone } from './statusTone';
 import { boardSearchIndex, boardLanes, boardCardStatus, cardTakeaway, cardSource, type BoardCard } from '../../data/projections/homeBoardData';
 import { HomeWorkList } from './HomeWorkList';
 import './home-board.css';
@@ -59,14 +60,15 @@ function ProjectBriefs({cards, digest, openCard}: {
   return <motion.div layoutScroll className="qh-briefs">
     {visible.map(row => {
       const {card, action, done, handoff} = row;
+      const label=handoff.needsMe && card.attention?.kind!=='review' && !card.taskStatus ? handoff.label : boardCardStatus(card);
       const update = cardTakeaway(card);
       const detail = handoff.needsMe ? responsePreview(card) : update?.text;
       const next = handoff.needsMe ? card.attention?.kind==='permission'?'查看请求':card.attention?.kind==='question'?'查看问题':
         handoff.label==='回复待确认'?'查看回复':card.state==='review'?'查看成果':'查看详情' : update?'看结果':'看进展';
       return <motion.div key={card.key} className="qh-brief" {...rowMotion(row)}>
         {action && <HomeTaskCheck action={action} done={done} title={card.title} kind="任务"/>}
-        <HomeCardButton deletion={boardDeletion(card)} className="qh-brief-open" type="button" data-home-card={card.key} aria-label={'查看任务 '+card.title} aria-description={[handoff.label,card.ownerName,detail].filter(Boolean).join('，')} aria-haspopup="dialog" onClick={()=>openCard(card)}>
-          <span><small>{card.project||'个人待办'}</small><em data-response={handoff.needsMe||undefined}>{handoff.needsMe && (digest==='respond'||card.attention?.kind!=='review')?handoff.label:boardCardStatus(card)}</em></span>
+        <HomeCardButton deletion={boardDeletion(card)} className="qh-brief-open" type="button" data-home-card={card.key} aria-label={'查看任务 '+card.title} aria-description={[label,card.ownerName,detail].filter(Boolean).join('，')} aria-haspopup="dialog" onClick={()=>openCard(card)}>
+          <span><small>{card.project||'个人待办'}</small><em data-tone={statusTone(label)} data-response={handoff.needsMe||undefined}>{label}</em></span>
           <strong><span className={action ? 'qh-check-title' : undefined}>{card.title}</span></strong>
           {detail&&<p>{detail}</p>}
           <span>{card.agentIds?.length?<TaskOwnerMark id={card.agentIds[0]} size={17}/>:<Icon name="user" size={15}/>}

@@ -3,7 +3,7 @@ import { hashText } from './contentHash';
 import { discussionSummary } from './discussionSnippets';
 import { parseDiscussionResponse } from './discussionPresentation';
 import type { Session, Snapshot, Task } from "./types";
-import { supersededStoppedSession } from "./sessionHistory";
+import { isTaskExecution, supersededStoppedSession } from "./sessionHistory";
 import { settledDiscussion, pendingDirectionAction } from './settledDiscussion';
 import { idleSessionDelivery } from "./sessionDelivery";
 
@@ -77,6 +77,7 @@ export function taskView(snap: Snapshot, task: Task): TaskView {
   }
   const sessions = taskSessions(snap, task)
     .filter(session => !task.parallel || session.id===task.parallel.merge?.sessionId)
+    .filter(session => !session.runtime?.relay || isTaskExecution(snap,session,task.id))
     .filter(session => !session.linkedAsHistory && !supersededStoppedSession(snap, session) && !settledDiscussion(snap, session));
   const deliveries = sessions.map(session => idleSessionDelivery(snap, session));
   const views: SessionView[] = sessions

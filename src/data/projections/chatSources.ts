@@ -22,7 +22,7 @@ import {noteListItems} from '../noteListItems';
 import {scheduleOutcomeGroups} from '../scheduleOutcomeGroups';
 import {outcomeShelf} from './outcomeShelf';
 import {monitorActivity} from '../monitorActivity';
-import {scheduleEntries} from '../agendaSchedule';
+import {agendaStatus,scheduleEntries} from '../agendaSchedule';
 import {scheduleDate,occurrences} from '../scheduleOccurrence';
 import {tripBrief} from '../tripBrief';
 import {addItinerary,savedLocations,visits,visitText} from './chatItinerary';
@@ -182,7 +182,8 @@ function taskRows(snapshot:Snapshot,zone:string){
     rows.push({...base,id:p.id+':task:'+node.key,kind:'task',title:node.title,
       status:!itemId&&task.manualClosure?isDiscarded(task.manualClosure)?'discarded':'manual':node.workBucket,
       date:localDay(task.completion?.at||task.manualClosure?.at||latest?.at||task.createdAt,zone),
-      body:join(group?.name,node.state,node.owner,fields?.priority,fields?.start,fields?.end,fields?.milestone&&'里程碑',
+      statusLabel:node.taskStatus,
+      body:join(group?.name,node.taskStatus??node.state,node.owner,fields?.priority,fields?.start,fields?.end,fields?.milestone&&'里程碑',
         node.description,node.detail,predecessor&&'前置任务 '+predecessor,latest?.text,requested,latest?.nextStep&&'下一步 '+latest.nextStep)});
     for(const point of progress)rows.push({...base,id:p.id+':'+point.id,kind:'progress',title:node.title,
       body:join(point.text,point.nextStep&&'下一步 '+point.nextStep),date:localDay(point.at,zone)});
@@ -253,9 +254,10 @@ export function agendaSources({projects,library,today,zone}:WorkspaceData,query:
     const time=e.dayEnd?'全天':timeInZone(e.at,zone);
     const todo='noteId' in e?notes.get(e.noteId)?.todos?.find(t=>t.id===e.todoId):undefined;
     const project='projectId' in e?e.projectId:e.linkedTask?.project||todo?.outcome?.projectId;
+    const statusLabel=agendaStatus(e);
     return {id:'agenda:'+e.key,title:e.title,kind:'agenda',date:day||due,project,projectName:projects.find(p=>p.project.id===project)?.project.name,
-      note:'noteId' in e?e.noteId:undefined,status:e.done?'done':'open',
-      body:join(day&&day!==due&&'原定 '+due,time,e.reservedMinutes?e.reservedMinutes+' 分钟':'',e.done?'已完成':'待办',e.source,e.progress?.at(-1)?.text,todo?.outcome?.text),
+      note:'noteId' in e?e.noteId:undefined,statusLabel,status:e.done?'done':statusLabel==='进行中'?'running':'open',
+      body:join(day&&day!==due&&'原定 '+due,time,e.reservedMinutes?e.reservedMinutes+' 分钟':'',statusLabel,e.source,e.progress?.at(-1)?.text,todo?.outcome?.text),
       target:{page:'home',key:e.key,at}};
   });
 }

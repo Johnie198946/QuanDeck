@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { createRuntimeDataSource } from '../src/data/runtimeDataSource';
 import { scheduleEntries } from '../src/data/agendaSchedule';
-import { homeBoardCards } from '../src/data/projections/homeBoardData';
+import { boardCardStatus, homeBoardCards } from '../src/data/projections/homeBoardData';
 import { sendNoteDispatch } from '../src/data/sendNoteDispatch';
 import { deliveryReview, deliveryReviewCommand } from '../src/data/deliveryReview';
 import { selectProductAttention } from '../src/data/productAttention';
@@ -276,6 +276,7 @@ async function main() {
     assert.equal(entries.length,1);
     const cards=homeBoardCards([snapshot],[],new Map(),Date.now()).filter(card=>card.taskId===taskIdForPlan);
     assert.equal(cards.length,1);assert.deepEqual(cards[0].schedule,entries);
+    assert.equal(boardCardStatus(cards[0]),entries[0].taskUpdate?.status);
     return {snapshot,entry:entries[0],alerts:selectProductAttention([snapshot]).filter(row=>row.taskId===taskIdForPlan && row.kind==='review')};
   };
   for (const [title,verdict] of [['第一版','needs_changes'],['第二版','accepted']] as const) {
@@ -291,7 +292,23 @@ async function main() {
     if(verdict==='needs_changes') {
       await restarted.setTaskOwner(taskIdForPlan,'agent');
       restarted.mutateRuntimeProject(projectId,draft=>{const claim=act(draft,taskIdForPlan,'claim',{executor:'codex',runId:'schedule-test-rework'});assert(claim.ok,claim.message);});
+      const queued=await readStage();
+      assert.equal(queued.snapshot.collaboration!.runs['schedule-test-rework'].status,'queued');
+      assert.equal(queued.entry.taskUpdate?.status,'排队中');assert.equal(queued.alerts.length,0);
+      restarted.mutateRuntimeProject(projectId,draft=>{
+        const started=act(draft,taskIdForPlan,'run_status',{runId:'schedule-test-rework',status:'running'});
+        assert(started.ok,started.message);
+      });
       const resumed=await readStage();assert.equal(resumed.entry.taskUpdate?.status,'进行中');assert.equal(resumed.alerts.length,0);
+      for (const [status,label] of [['waiting_permission','等我授权'],['waiting_input','等我回复'],['paused','已暂停'],['running','进行中']]) {
+        restarted.mutateRuntimeProject(projectId,draft=>{
+          const update=act(draft,taskIdForPlan,'run_status',{runId:'schedule-test-rework',status});
+          assert(update.ok,update.message);
+        });
+        const step=await readStage();
+        assert.equal(step.entry.taskUpdate?.status,label);
+        assert.equal(step.entry.done,false);
+      }
     } else assert(next.entry.completedAt);
   }
   }

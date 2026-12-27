@@ -3,7 +3,7 @@ import {DialogCloseButton,ModalDialog} from '../../src/components/ui/ModalDialog
 import {Icon} from '../../src/components/ui/Icon';
 import type {KnowledgeNote} from '../../src/data/knowledgeNotes';
 import type {Snapshot} from '../../src/data/types';
-import {scheduleEntries} from '../../src/data/agendaSchedule';
+import {agendaStatus,scheduleEntries} from '../../src/data/agendaSchedule';
 import {scheduleDate} from '../../src/data/scheduleOccurrence';
 import {MonthGrid,localTime} from './MonthGrid';
 import {NoteTripGuides,type useNoteTrips} from './NoteTripGuides';
@@ -56,7 +56,7 @@ export function NoteCalendar({trips,note,projects}:{trips:ReturnType<typeof useN
           {!day.length&&<p>这一天没有安排。</p>}
           {day.map(row=><div key={row.key} className="qn-calendar-entry">
             <time>{row.dayEnd?'24:00':localTime(new Date(row.at)).slice(11)}</time>
-            <div><strong>{row.title}</strong><small>{row.done?'已完成':row.taskUpdate?.status??row.splitStatus??'待办'}</small></div>
+            <div><strong>{row.title}</strong><small>{agendaStatus(row)}</small></div>
           </div>)}
         </section>
       </div>}
