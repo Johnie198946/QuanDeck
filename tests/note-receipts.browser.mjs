@@ -1,3 +1,4 @@
+import {openWorkspace} from './fixtures/workspace-ready.mjs';
 import assert from 'node:assert/strict';
 import {mkdir} from 'node:fs/promises';
 import path from 'node:path';
@@ -8,7 +9,7 @@ await withIsolatedPage({viewport:{width:1440,height:900},timezoneId:'Asia/Shangh
   const errors=[];
   page.on('pageerror',err=>errors.push(err.message));
   page.setDefaultTimeout(9000);
-  await page.goto(process.env.QUANDECK_UI_URL || 'http://127.0.0.1:4321');
+  await openWorkspace(page,process.env.QUANDECK_UI_URL || 'http://127.0.0.1:4321');
   // Match the same Vite module as the running app, including its HMR cache key.
   await page.addInitScript(() => {
     performance.setResourceTimingBufferSize(5000);
@@ -21,8 +22,7 @@ await withIsolatedPage({viewport:{width:1440,height:900},timezoneId:'Asia/Shangh
       throw Error('Missing active repository: '+modules.map(m=>m.name).join(', '));
     };
   });
-  await page.reload();
-  await page.getByRole('navigation',{name:'主导航'}).waitFor({timeout:30000});
+  await openWorkspace(page);
   const ids = await page.evaluate(async()=>{
     const api=await window.liveRepository();
     const {makeSelection}=await import('/src/data/knowledgeNotes.ts');
@@ -75,7 +75,7 @@ await withIsolatedPage({viewport:{width:1440,height:900},timezoneId:'Asia/Shangh
     return options.length>0&&Array.from(options).filter(o=>o.textContent.includes('未读')).length===count;
   },n);
   const pin=page.locator('.qn-comment-pin');
-  await page.reload();
+  await openWorkspace(page);
   await notes();
   assert.equal(await badge.innerText(),'2');
   assert.equal(await card('draft').locator('.qnr-badge').count(),0);
@@ -118,7 +118,7 @@ await withIsolatedPage({viewport:{width:1440,height:900},timezoneId:'Asia/Shangh
   assert.equal(await history.evaluate(s=>s.selectedIndex),2);
   await earlier.waitFor();
   await result.getByRole('button',{name:'回到最新'}).waitFor();
-  await page.reload();await notes();assert.equal(await badge.innerText(),'1');
+  await openWorkspace(page);await notes();assert.equal(await badge.innerText(),'1');
   await trip.click();await pin.click();await unread(0);
   await result.getByRole('heading',{name:'换乘时刻'}).waitFor();
   await result.getByRole('cell',{name:'京都'}).waitFor();

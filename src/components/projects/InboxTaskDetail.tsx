@@ -164,7 +164,11 @@ export function InboxTaskDetail({row,itemId,resultId,onShowTask,onOpenNote,onAtt
   const retryOpinion = current?.record.id === row.results[0]?.record.id && inboxRowStatus(row)==='修改意见待发送';
   const isLatestReturned = currentArtifact && current?.record.id === row.results[0]?.record.id && ['已退回','修改意见待发送'].includes(inboxRowStatus(row));
   const displayVersion = isLatestReturned ? 'v' + currentArtifact.version + ' · 尚未收到新版' : label;
-  const problem = correcting ? undefined : revisionPending ? '修改意见已保存，重试发送后即可继续。' : row.problem;
+  // The reply form already says the opinion is still on this device. Don't
+  // tell the user to wait for a revision that hasn't been requested yet.
+  const redundantReturn = retryOpinion && !resend && row.attention?.returned &&
+    row.attention.itemId === current?.record.itemId && row.problem === row.attention.detail;
+  const problem = correcting || redundantReturn ? undefined : revisionPending ? '修改意见已保存，重试发送后即可继续。' : row.problem;
   const problemBody = problem && receiptNarrative(problem).body;
   const problemPreview = problemBody && (blocked ? problemBody : resultExcerpt(problemBody, 100));
   const materialForm = session && recoverable && <BlockedTaskMaterials key={session.id} snapshot={row.snapshot} session={session} onDraftChange={rememberContinuation}/>;

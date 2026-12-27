@@ -4,6 +4,7 @@ import {join} from 'node:path';
 import {seedNoteAgentSession} from './fixtures/note-agent-session.mjs';
 
 import {withIsolatedPage} from './fixtures/isolated-chromium.mjs';
+import {openWorkspace} from './fixtures/workspace-ready.mjs';
 const url=process.env.QUANDECK_UI_URL||'http://127.0.0.1:4173';
 const out=process.env.QUANDECK_UI_OUTPUT||'output/agent-handoff';
 await mkdir(out,{recursive:true});
@@ -16,7 +17,7 @@ const button=(name,root=page)=>root.getByRole('button',{name,exact:typeof name==
 const shot=async file=>page.screenshot({path:join(out,file+'.png'),animations:'disabled'});
 try{
   await seedNoteAgentSession(page,{received:true,taskTitle:response,resultBody:'建议在第二站预留十五分钟换乘。'});
-  await page.goto(url);
+  await openWorkspace(page,url);
   await page.waitForFunction(()=>!!window.inboxTest?.taskId,null,{timeout:45000});
   await page.evaluate(async title=>{
     const {base,api,projectId}=window.inboxTest;
@@ -31,7 +32,7 @@ try{
       if(s.collaboration?.tasks[row.id])s.collaboration.tasks[row.id].owner='agent';
     });
   },other);
-  await page.reload();
+  await openWorkspace(page);
   const waiting=button(/^等我回应\s*1$/),first=button('查看任务 '+response),second=button('查看任务 '+other);
   await waiting.waitFor();await first.waitFor();await second.waitFor();
   for(const width of [320,390,880,1080,1440]){

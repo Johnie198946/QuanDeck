@@ -1,5 +1,6 @@
 import type { InboxRow } from './agentInboxData';
 import { taskKey } from '../collaboration';
+import { noteLinkedTaskTitle } from '../taskDisplayTitle';
 import { taskResultEntries } from '../resultPresentation';
 import { sessionProgress } from '../executionProgress';
 import type { Session, Snapshot, Task, WorkItem } from '../types';
@@ -60,7 +61,12 @@ export function methodEvidence(snapshot:Snapshot,task:Task,run?:AnalysisTaskRun,
   const tool=connection ? [connection.tool,connection.model].filter(Boolean).join(' · ') : session?.client || session?.source?.tool || method?.tool;
   const owner=snapshot.collaboration?.tasks[taskKey(task.id,item?.id)];
   const spec=owner && snapshot.collaboration?.specs.find(s=>s.key===owner.key && s.revision===owner.specRevision);
-  const summary=[spec?.goal,item?.expected,!item?task.noteWork?.request:undefined,!item?task.originalTitle:undefined,...inputs.map(i=>i.original)].find(text=>text?.trim() && text.trim()!==data.title.trim());
+  // noteWork.request identifies a dispatch. Only user content belongs in the goal.
+  // A recovered note heading may differ from the stored folder path. Neither
+  // heading should obscure a more specific instruction in the original note.
+  const stored=data.title.trim(),heading=item?stored:noteLinkedTaskTitle(task).trim();
+  const summary=[spec?.goal,item?.expected,!item?task.noteGoal:undefined,!item?task.originalTitle:undefined,...inputs.map(i=>i.original)]
+    .find(text=>text?.trim() && text.trim()!==stored && text.trim()!==heading);
   return {inputs,files,steps,tool,logic:method?.logic,source:method?.source,summary,criteria:spec?.criteria.filter(s=>s.trim())??[]};
 }
 

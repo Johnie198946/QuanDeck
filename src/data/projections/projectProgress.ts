@@ -1,3 +1,4 @@
+import {progressPlanTitle,noteLinkedTaskTitle} from '../taskDisplayTitle';
 import {taskScheduleAt} from '../agentScheduleTime';
 import type {ScheduleAssociation} from '../noteTodos';
 import {isBusinessTask} from '../projectWorkflow';
@@ -20,7 +21,7 @@ export type TaskScope={
 
 export function taskScope(snapshot:Snapshot,task:Task):TaskScope{
   const group=snapshot.projectPlanning?.subprojects?.find(row=>row.id===task.subprojectId);
-  return {project:snapshot.project.id,projectName:snapshot.project.name,task:task.id,taskTitle:task.title,
+  return {project:snapshot.project.id,projectName:snapshot.project.name,task:task.id,taskTitle:noteLinkedTaskTitle(task),
     ...(group&&{subproject:group.id,subprojectName:group.name})};
 }
 export function pathLabel(scope:TaskScope){
@@ -191,7 +192,7 @@ export function progressByTask(snapshot:Snapshot,options?:{
     let occurrence:ProgressPoint['occurrence'];
     try{
       const at=taskScheduleAt(snapshot,plan);
-      occurrence={planId:plan.id,at,dayEnd:Date.parse(plan.scheduleDayEndAt??'')===at,title:plan.scheduleTitle??plan.title};
+      occurrence={planId:plan.id,at,dayEnd:Date.parse(plan.scheduleDayEndAt??'')===at,title:progressPlanTitle(plan,snapshot.tasks[taskId])};
     }catch{/* Keep history readable even when an old clock is invalid. */}
     for(const point of plan.progress)add(taskId,{...point,origin:'schedule',noteId:point.progressOrigin?.noteId,occurrence});
   }

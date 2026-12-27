@@ -10,7 +10,7 @@ import { taskReviewFollowUp } from '../../data/projections/projectTaskDeliveries
 import type {TaskLinkTarget} from '../../data/projections/taskConnections';
 import {taskReplyHistory,replyMaterial} from '../../data/projections/taskReplyHistory';
 import { buildProjectBranches } from '../../data/projections/projectBranches';
-import { inboxRows, type InboxTarget } from '../../data/projections/agentInboxData';
+import { inboxRows, inboxRowStatus, type InboxTarget } from '../../data/projections/agentInboxData';
 import type { Snapshot } from '../../data/types';
 import { useWorkdeck } from '../../state/WorkdeckContext';
 import { useProductAttention } from '../deck/ProductExecution';
@@ -87,6 +87,9 @@ export function LinkedTaskDialog({target,projects,onClose,onAttention,onOpenNote
   const otherAlert=attention&&(!attention.returned||attention.itemId!==scope.itemId);
   const requested=trail.length?undefined:initialTab;
   const directed=scope.replyId||scope.resultId||scope.attentionId||requested===1||otherAlert||row?.receiptRepair;
+  // Only link to a pending reply for the exact result in this task or child.
+  const retry=decision?.kind==='returned'&&row&&row.results[0]?.artifactId===decision.artifact.id&&
+    inboxRowStatus(row)==='修改意见待发送';
   const recover=decision?.kind==='returned'&&decision.supplement&&management;
   const landing=scope.replyId ? 1 : scope.tab??(decision&&!directed ? (recover?3:2) : requested==='latest' ? 1 : requested);
   return <ProjectSpaceTaskDrawer key={JSON.stringify(scope)} snapshot={project} branch={branch} onClose={onClose}
@@ -95,7 +98,7 @@ export function LinkedTaskDialog({target,projects,onClose,onAttention,onOpenNote
     openNote={id=>{onClose();onOpenNote(id)}}
     initialReplyId={scope.replyId} openTask={navigate} back={trail.length?()=>navigate():undefined}
     initialReportId={scope.resultId} recordActions={trail.length?undefined:recordActions} cover={cover}
-    decision={decision} initialTab={landing??(branch.task.parallel && !branch.task.parallel.merge && !scope.itemId && !scope.resultId
+    decision={decision} pendingReviewReply={!!retry} initialTab={landing??(branch.task.parallel && !branch.task.parallel.merge && !scope.itemId && !scope.resultId
       ? 0 : management && (scope.resultId || scope.attentionId || row?.group==='attention') ? 3 : 0)}
     management={management} managementArtifact={artifact}/>;
 }

@@ -1,12 +1,12 @@
+import {openWorkspace} from './fixtures/workspace-ready.mjs';
 import assert from 'node:assert/strict';
 import {mkdir} from 'node:fs/promises';
 import {join} from 'node:path';
 
-const {chromium}=await import(process.env.QUANDECK_PLAYWRIGHT_MODULE||'playwright');
+import {withIsolatedPage} from './fixtures/isolated-chromium.mjs';
 const url=process.env.QUANDECK_UI_URL||'http://127.0.0.1:4173';
 const out=process.env.QUANDECK_UI_OUTPUT||'output/project-tracking';
-const browser=await chromium.launch({channel:'chrome',headless:true});
-const page=await browser.newPage({viewport:{width:1440,height:910},timezoneId:'Asia/Shanghai',locale:'zh-CN'});
+await withIsolatedPage({viewport:{width:1440,height:910},timezoneId:'Asia/Shanghai',locale:'zh-CN'},async page=>{
 page.setDefaultTimeout(8000);
 await mkdir(out,{recursive:true});
 const shot=async name=>{
@@ -44,7 +44,7 @@ const viewport=async(width,height)=>{
 try{
   await page.route('**/*',route=>new URL(route.request().url()).origin===url?route.continue():route.abort());
   await page.clock.setFixedTime(new Date('2027-03-10T10:00:00+08:00'));
-  await page.goto(url,{timeout:60000});
+  await openWorkspace(page,url);
   await button('帮你管').waitFor();
   const ids=await page.evaluate(async({project,title})=>{
     const {localDataSource:api}=await import('/src/data/repository.ts');
@@ -98,7 +98,7 @@ try{
     await saveProjectOutcome(snapshot,undefined,report);
     return {id,checkId,owner,first};
   },{project,title});
-  await page.reload();
+  await openWorkspace(page);
   await button('打开项目：'+project).waitFor();
   await button('帮你管').click();
   await page.getByRole('searchbox',{name:'搜索项目、任务与成果'}).fill('展厅还缺');
@@ -121,7 +121,7 @@ try{
   await lead.press('Enter');
   await desk.getByText(title,{exact:true}).waitFor();
   await button('首页').click();
-  await page.reload();
+  await openWorkspace(page);
   await button('打开项目：'+project).waitFor();
   await shot('home');
   await projectOpen();
@@ -226,7 +226,7 @@ try{
   await shot('create');
   await button('创建任务',create).click();
   await button('关闭任务面板').click();
-  await page.reload();
+  await openWorkspace(page);
   await projectOpen();
   await desk.waitFor();
   await desk.getByText('我的复核意见。').waitFor();
@@ -268,7 +268,7 @@ try{
   // The preview has identical prose. Reload only after the durable write has completed.
   await desk.locator('form.qsg-editor').waitFor({state:'hidden'});
   await desk.locator('.qsg-spread').getByText('我写的计划',{exact:true}).waitFor();
-  await page.reload();
+  await openWorkspace(page);
   await button('打开项目：另一场展览').click();
   await button('资料与成果',nav).click();
   await button('成果笔记').click();
@@ -295,4 +295,5 @@ try{
   await shot('error');
   console.error(errors,await page.locator('body').innerText().then(t=>t.slice(-750)));
   throw e;
-}finally{await browser.close();}
+}
+});

@@ -45,7 +45,7 @@ export function occurrenceResolver(projects:Snapshot[],zone=Intl.DateTimeFormat(
     const scope=snapshot&&task?taskScope(snapshot,task):undefined;
     const subprojectId=scope?.subproject??(!taskId?entry.association?.subprojectId:undefined);
     const sub=scope?.subprojectName??snapshot?.projectPlanning?.subprojects?.find(p=>p.id===subprojectId)?.name;
-    const path=entry.unavailable?'原关联已不可用':snapshot?[snapshot.project.name,sub,task?.title??'仅项目日程'].filter(Boolean).join(' / '):
+    const path=entry.unavailable?'原关联已不可用':snapshot?[snapshot.project.name,sub,scope?.taskTitle??'仅项目日程'].filter(Boolean).join(' / '):
       entry.splitStatus?'原待办 · 已拆分为多项任务':'个人日程';
     const slot:ProgressSlot={key:entry.key,at:entry.at,dayEnd:entry.dayEnd,title:entry.title,projectId,subprojectId,taskId,planId,
       ...('noteId' in entry&&{noteId:entry.noteId,todoId:entry.todoId})};

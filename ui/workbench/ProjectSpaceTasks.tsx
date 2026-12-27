@@ -525,10 +525,11 @@ function TaskAcceptanceButton({snapshot,branch,reportTab,reportId,selectedArtifa
   </button>;
 }
 
-export function ProjectSpaceTaskDrawer({ snapshot, branch, run, onClose,cover,notes,openNote,openGuide,decision,initialTab=0,initialReportId,initialReplyId,openTask,back,recordActions,management,managementArtifact }: Pick<Props,'snapshot'> & {
+export function ProjectSpaceTaskDrawer({ snapshot, branch, run, onClose,cover,notes,openNote,openGuide,decision,pendingReviewReply,initialTab=0,initialReportId,initialReplyId,openTask,back,recordActions,management,managementArtifact }: Pick<Props,'snapshot'> & {
   notes:Pick<import('../../src/data/knowledgeNotes').KnowledgeNote,'id'|'title'>[];openNote:(id:string)=>void;
   openGuide?:(key:string)=>void;
   decision?:ReturnType<typeof taskReviewFollowUp>;
+  pendingReviewReply?:boolean;
   initialReplyId?:string;openTask:(target:TaskLinkTarget,from:{tab:number;replyId?:string;resultId?:string})=>void;back?:()=>void;
   management?:ReactNode; managementArtifact?:string; recordActions?: ReactNode; initialTab?:number; initialReportId?:string; branch: ProjectBranch; run?: AnalysisTaskRun; onClose: () => void; cover?:string;
 }) {
@@ -792,7 +793,15 @@ export function ProjectSpaceTaskDrawer({ snapshot, branch, run, onClose,cover,no
       </details>}
       {active===2&&decision&&!stream.running
         ? <TaskReviewNotice key={decision.review.id} projectId={snapshot.project.id} decision={decision}
-            open={()=>edits.leave(()=>openReport(decision.artifact.id))}>{submit}</TaskReviewNotice>
+            pendingReply={pendingReviewReply}
+            open={()=>edits.leave(()=>openReport(decision.artifact.id))}>
+            {pendingReviewReply&&management&&decision.kind==='returned'&&!decision.supplement
+              ? <button type="button" className="qd-btn" onClick={()=>edits.leave(()=>{
+                  setActive(3);
+                  requestAnimationFrame(()=>document.getElementById(title+'-tab-3')?.focus());
+                })}>前往重试发送<Icon name="arrow-right" size={14}/></button>
+              : submit}
+          </TaskReviewNotice>
         : submit}
       {active===3 && management}
       {(active!==0 || !pendingTeam && !finalEvent) && recordActions}

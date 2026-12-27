@@ -143,7 +143,7 @@ async function exercise(page,mode){
     await drawer.locator('li[data-kind=reply]').getByText('议题清楚',{exact:true}).first().waitFor();
     if(mode==='formal'||mode==='local'){
       await collect('initial-reply',drawer);
-      await button(drawer,'确认回复').waitFor();
+      await button(drawer,mode==='formal'?'确认回复':'确认并完成').waitFor();
     }
     if(empty){
       await hit(drawer,'关闭任务面板');

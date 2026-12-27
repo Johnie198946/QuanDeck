@@ -1,3 +1,4 @@
+import {openWorkspace} from './fixtures/workspace-ready.mjs';
 import assert from 'node:assert/strict';
 import {mkdir} from 'node:fs/promises';
 import {join,resolve} from 'node:path';
@@ -343,7 +344,7 @@ export async function exercise(page,{out,fixture=example,replay,resize,read,veri
     await button(/打开v1.*已退回修改/u,main).click();
     await dialog.getByText(versionOne).first().waitFor();
     await page.keyboard.press('Escape');
-    await page.reload();await open();
+    await openWorkspace(page);await open();
     await checkCounts(2,0);
     await hit('成果笔记',summary);
     await linked.waitFor();await linked.click();await drawer.waitFor();
@@ -404,7 +405,7 @@ if(import.meta.url===pathToFileURL(resolve(process.argv[1])).href){
   await withIsolatedPage({viewport:{width:1440,height:910},locale:'zh-CN'},async page=>{
     await page.route('**/*',route=>new URL(route.request().url()).origin===origin?route.continue():route.abort());
     page.setDefaultTimeout(7000);
-    await page.goto(origin,{timeout:60000});
+    await openWorkspace(page,origin);
     await exercise(page,{out:process.env.QUANDECK_UI_OUTPUT||'output/project-delivery',resize:(width,height)=>page.setViewportSize({width,height})});
   });
 }

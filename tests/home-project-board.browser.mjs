@@ -1,17 +1,16 @@
 import assert from 'node:assert/strict';
 import { mkdir } from 'node:fs/promises';
 import path from 'node:path';
-const {chromium}=await import(process.env.QUANDECK_PLAYWRIGHT_MODULE || 'playwright');
+import {withIsolatedPage} from './fixtures/isolated-chromium.mjs';
+import {openWorkspace} from './fixtures/workspace-ready.mjs';
 const origin=process.env.QUANDECK_UI_URL || 'http://127.0.0.1:4321';
 const output=process.env.QUANDECK_UI_OUTPUT || 'output/home-project-board';
 await mkdir(output,{recursive:true});
-const browser=await chromium.launch({channel:'chrome',headless:true});
-try {
-  const page=await browser.newPage({viewport:{width:1440,height:960},timezoneId:'Asia/Shanghai'});
+await withIsolatedPage({viewport:{width:1440,height:960},timezoneId:'Asia/Shanghai'},async page=>{
   const errors=[];
   page.on('pageerror',err=>errors.push(err.message));
   page.setDefaultTimeout(6500);
-  await page.goto(origin);
+  await openWorkspace(page,origin);
   const ids=await page.evaluate(async()=>{
     const {localDataSource:api}=await import('/src/data/repository.ts');
     if(window.quandeckDesktop || (await api.listProjects()).length) throw Error('Expected a fresh browser profile');
@@ -51,7 +50,7 @@ try {
     localStorage.setItem(key,JSON.stringify(library));
     return {project:p,other,ai};
   });
-  await page.reload();
+  await openWorkspace(page);
   const board=page.getByRole('region',{name:'任务管理',exact:true});
   const tile=title=>board.getByRole('button',{name:'查看任务 '+title,exact:true});
   const dialog=page.getByRole('dialog',{name:/./});
@@ -148,7 +147,7 @@ try {
       note.title='出行草稿 · 第二版';note.body=note.body.replace('河边','南门');note.todos[0].text='确认南门的集合点';
     });
   });
-  await page.reload();
+  await openWorkspace(page);
   await expand();
   assert.equal(await tile('确认南门的集合点').count(),0);
   await tile('确认河边的集合点').click();
@@ -168,7 +167,7 @@ try {
   await wizard.getByRole('button',{name:'创建任务',exact:true}).click();
   await wizard.waitFor({state:'hidden'});
   await tile('核实交通接驳').waitFor();
-  await page.reload();
+  await openWorkspace(page);
   await home();
   await board.getByRole('button',{name:'甘特图',exact:true}).click();
   const chart=board.getByRole('region',{name:'任务时间轴'});
@@ -200,4 +199,4 @@ try {
   await board.screenshot({path:path.join(output,'home-board-mobile.png')});
   assert.deepEqual(errors,[]);
   console.log('OK: unified personal and project task list, five task lanes, task-first brief, expand original evidence, personal progress, AI filters, exact older result, transfer deduplication, completion, project creation, Gantt and narrow layout.');
-} finally {await browser.close();}
+});

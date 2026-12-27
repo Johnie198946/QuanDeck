@@ -1,3 +1,4 @@
+import {progressPlanTitle} from './taskDisplayTitle';
 import { visibleWork } from './projections/visibleWork';
 import {linkedTasks} from './projections/taskLinks';
 import {needsSplitReview} from './splitReview';
@@ -192,10 +193,13 @@ export function scheduleEntries(notes: KnowledgeNote[], projects: Snapshot[], lo
           noteMirror = owner?.project === project.project.id && owner.task === task.id;
         }
       }
+      const defaultTitle=task?.schedulePlanId===plan.id&&!plan.workItemId ? task.title :
+        current ? plan.title : item?.title ?? task?.title ?? plan.title;
       const dayEnd = Date.parse(plan.scheduleDayEndAt ?? '') === at || (sourceKey && dayEndNotes.get(sourceKey) === at);
       entries.push({ ...(linkedTask&&{linkedTask}), ...(noteMirror && {noteMirror:true as const}), ...(dayEnd && {dayEnd:true}), key: 'plan:' + project.project.id + ':' + plan.id, projectId: project.project.id, planId: plan.id, taskId: plan.taskId,
         ...(plan.follows && {followup: true, linkedId: plan.id, progressId: plan.follows.progressId, parentKey: 'plan:'+project.project.id+':'+plan.follows.parentId}),
-        ...(plan.reservedMinutes!==undefined&&{reservedMinutes:plan.reservedMinutes}), ...(plan.calendarEvent && {calendarEvent:plan.calendarEvent}), title: plan.scheduleTitle ?? (task?.schedulePlanId===plan.id&&!plan.workItemId?task.title:current ? plan.title : item?.title ?? task?.title ?? plan.title), source: scope?pathLabel(scope):project.project.name, ...(scope?.subprojectName && {subproject:scope.subprojectName}), at, ...(plan.timing && {timing:plan.timing}),
+        ...(plan.reservedMinutes!==undefined&&{reservedMinutes:plan.reservedMinutes}), ...(plan.calendarEvent && {calendarEvent:plan.calendarEvent}),
+        title:progressPlanTitle(plan,task,defaultTitle), source: scope?pathLabel(scope):project.project.name, ...(scope?.subprojectName && {subproject:scope.subprojectName}), at, ...(plan.timing && {timing:plan.timing}),
         ...(reminder && reminder.source !== 'default' && {remindAt:at,timeSource:reminder.source,reminderSourceKey:sourceKey}),
         ...(plan.timing==='immediate' && task?.firstExecutionAt && {startedAt:Date.parse(task.firstExecutionAt)}), ...(plan.follows || !plan.minutes ? {} : { end: at + plan.minutes * 60000 }),
         ...(current && plan.timing === 'immediate' && task && {createdAt: Date.parse(task.createdAt)}),

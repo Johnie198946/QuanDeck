@@ -1,9 +1,10 @@
 import assert from 'node:assert/strict';
 import {mkdir} from 'node:fs/promises';
 import {join} from 'node:path';
-const {chromium}=await import(process.env.QUANDECK_PLAYWRIGHT_MODULE||'playwright');
-const browser=await chromium.launch({channel:'chrome',headless:true});
-const page=await browser.newPage({viewport:{width:1380,height:850},timezoneId:'Asia/Shanghai'});
+import {withIsolatedPage} from './fixtures/isolated-chromium.mjs';
+import {openWorkspace} from './fixtures/workspace-ready.mjs';
+
+await withIsolatedPage({viewport:{width:1380,height:850},timezoneId:'Asia/Shanghai'},async page=>{
 page.setDefaultTimeout(7000);
 const errors=[];
 page.on('pageerror',e=>errors.push(e.message));
@@ -42,7 +43,7 @@ async function confirm(label){
   await dialog.waitFor({state:'detached'});
 }
 try{
-  await page.goto(url);
+  await openWorkspace(page,url);
   await btn('帮你记').waitFor();
   await page.evaluate(async({task,noteName})=>{
     const {localDataSource:api}=await import('/src/data/repository.ts');
@@ -57,7 +58,7 @@ try{
       noteSource:{noteId,todoId,lineIndex:0},sourceDueAt:at,organization:{expectedRevision:0,name:'预算',personal:true}});
     if(!result.ok)throw Error(result.message);
   },{task,noteName});
-  await page.reload();
+  await openWorkspace(page);
   await checkState(false);
   await btn('帮你记').click();
   await btn(noteName).click();
@@ -84,7 +85,7 @@ try{
   await edit.getByLabel('日程标题').fill(task);
   await btn('保存',edit).click();
   await edit.waitFor({state:'hidden'});
-  await page.reload();
+  await openWorkspace(page);
   await checkState(false);
   await btn('查看日程 '+task,agenda).click();
   await btn('完成任务 · '+task,detail).click();
@@ -104,7 +105,7 @@ try{
   await confirm('确认完成');
   await checkState(true);
   await btn('关闭任务面板',taskPanel).click();
-  await page.reload();
+  await openWorkspace(page);
   await checkState(true);
   await btn('帮你管').click();
   await page.locator('.qdesk-groups').filter({hasText:'预算'}).locator('summary').click();
@@ -116,7 +117,7 @@ try{
   await btn('废止任务 · '+task,group).click();
   await confirm('确认废止');
   await checkState(false,true);
-  await page.reload();
+  await openWorkspace(page);
   await checkState(false,true);
   await btn('帮你记').click();
   await btn(noteName).click();
@@ -128,4 +129,5 @@ try{
   await shot('error');
   console.error(await page.locator('body').innerText().then(t=>t.slice(-900)),errors);
   throw e;
-}finally{await browser.close();}
+}
+});

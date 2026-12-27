@@ -1,3 +1,4 @@
+import {openWorkspace} from './fixtures/workspace-ready.mjs';
 import assert from 'node:assert/strict';
 import { mkdir } from 'node:fs/promises';
 import path from 'node:path';
@@ -11,7 +12,7 @@ await withIsolatedPage({viewport:{width:1280,height:900},timezoneId:'Asia/Shangh
   page.on('pageerror',error=>errors.push(error.message));
   page.setDefaultTimeout(18000);
   await page.clock.setFixedTime(new Date('2026-10-09T09:30:00+08:00'));
-  await page.goto(origin,{waitUntil:'networkidle'});
+  await openWorkspace(page,origin);
   await page.getByRole('region',{name:'任务管理',exact:true}).waitFor();
   const contact=process.env.QUANDECK_UI_FIXTURE_CONTACT || '林同事';
   const asking='向'+contact+'索取试点数据';
@@ -32,7 +33,7 @@ await withIsolatedPage({viewport:{width:1280,height:900},timezoneId:'Asia/Shangh
     localStorage.setItem('quandeck.personal-knowledge.v1',JSON.stringify({schema:1,notes:[{...base,todos,projectQuotes}],decisions:[]}));
     return projectId;
   },{asking,contact});
-  await page.reload();
+  await openWorkspace(page);
   const schedule = page.getByRole('region',{name:'日程',exact:true});
   const rows = schedule.getByRole('list',{name:'日程事项'}).locator(':scope > li');
   const row = title => rows.filter({has:page.getByText(title,{exact:true})});
@@ -50,13 +51,38 @@ await withIsolatedPage({viewport:{width:1280,height:900},timezoneId:'Asia/Shangh
   const url = 'https://example.com/trial-comparison';
   await receipt.getByLabel('结果说明').fill(name);
   await receipt.getByLabel('材料链接（可选）').fill(url);
-  await receipt.getByRole('combobox',{name:'用在哪个项目（可选）'}).fill('TokenOps');
-  await receipt.getByRole('option',{name:/TokenOps/}).click();
+  await page.evaluate(()=>{
+    window.pickerErrors=[];
+    window.addEventListener('error',event=>{
+      if(document.querySelector('.qr-project-options:popover-open') && event.message.includes('ResizeObserver'))
+        window.pickerErrors.push(event.message);
+    });
+  });
+  const field=receipt.getByRole('combobox',{name:'用在哪个项目（可选）'});
+  await field.fill('TokenOps');
+  const option=receipt.getByRole('option',{name:/TokenOps/});
+  await option.waitFor();
+  // The menu stays attached to the input through opening motion and viewport changes.
+  for(const width of [1280,390,1280]){
+    await page.setViewportSize({width,height:900});
+    await page.waitForFunction(()=>{
+      const panel=document.querySelector('.qr-project-options:popover-open');
+      const input=document.querySelector('.qr-outcome-project input[aria-expanded="true"]');
+      if(!panel||!input)return false;
+      const p=panel.getBoundingClientRect(),f=input.getBoundingClientRect();
+      return p.width>0 && Math.abs(p.width-f.width)<2 && p.left>=0 && p.top>=0 &&
+        p.right<=innerWidth && p.bottom<=innerHeight && (p.top>=f.bottom || p.bottom<=f.top);
+    });
+    await option.waitFor();
+    if(width===390)await page.screenshot({path:path.join(output,'project-menu-390.png'),animations:'disabled'});
+  }
+  assert.deepEqual(await page.evaluate(()=>window.pickerErrors),[]);
+  await option.click();
   await receipt.getByLabel('添加材料文件').setInputFiles({name:'试点结果.txt',mimeType:'text/plain',buffer:Buffer.from('两组对照数据已确认')});
   await receipt.getByRole('button',{name:'移除 试点结果.txt'}).waitFor();
   const second = await page.context().newPage();
   await second.clock.setFixedTime(new Date('2026-10-09T09:30:00+08:00'));
-  await second.goto(origin,{waitUntil:'networkidle'});
+  await openWorkspace(second,origin);
   await record(second);
   const older = second.getByRole('dialog',{name:'记录结果'});
   await older.getByRole('button',{name:'移除 试点结果.txt'}).waitFor();
@@ -85,7 +111,7 @@ await withIsolatedPage({viewport:{width:1280,height:900},timezoneId:'Asia/Shangh
   const writingRow=page.getByRole('dialog',{name:writing,exact:true});
   await writingRow.locator('summary').filter({hasText:name}).waitFor();
   assert.equal(await row('预订周末餐厅').locator('.qh-materials').count(),0);
-  await page.reload();
+  await openWorkspace(page);
   await row(writing).getByRole('button',{name:'查看日程 '+writing}).click();
   await writingRow.locator('.qh-materials > summary').click();
   assert.equal(await writingRow.getByRole('link',{name:'打开材料'}).getAttribute('href'),url);
@@ -111,7 +137,7 @@ await withIsolatedPage({viewport:{width:1280,height:900},timezoneId:'Asia/Shangh
   await chosen.getByText('两组对照数据已确认',{exact:true}).waitFor();
   await index.getByRole('button',{name:/向采购要预算清单/}).waitFor();
   await page.screenshot({path:path.join(output,'reused-outcome.png')});
-  await page.reload();
+  await openWorkspace(page);
   await page.getByRole('button',{name:'打开项目：TokenOps',exact:true}).first().click();
   const project=page.locator('.qdesk-overview:visible');
   await project.getByRole('button',{name:'添加第一项任务',exact:true}).click();
@@ -138,7 +164,7 @@ await withIsolatedPage({viewport:{width:1280,height:900},timezoneId:'Asia/Shangh
   await task.locator('.qtm-pinned summary').click();
   const added=task.locator('.qtm-pinned');
   assert((await added.innerText()).includes(name)&&(await added.innerText()).includes('试点结果.txt'));
-  await page.reload();await page.getByRole('button',{name:'打开项目：TokenOps',exact:true}).first().click();
+  await openWorkspace(page);await page.getByRole('button',{name:'打开项目：TokenOps',exact:true}).first().click();
   await project.getByRole('button',{name:'打开任务：'+taskTitle}).click();
   await task.waitFor();
   const persisted=await page.evaluate(async projectId=>{

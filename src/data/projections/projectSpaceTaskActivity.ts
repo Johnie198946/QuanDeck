@@ -88,7 +88,7 @@ export function projectSpaceTaskActivity(snapshot:Snapshot,taskId:string,itemId?
   }
   const looseFiles=owner.attachments?.filter(file=>!relatedFiles.has(file.id));
   if(looseFiles?.length) events.push({id:'files',at:'',actor:'system',kind:'material',title:'任务关联的附件',files:looseFiles});
-  const original = itemId ? tree?.items[itemId]?.expected : task.brief?.background || task.originalTitle || task.noteWork?.request;
+  const original = itemId ? tree?.items[itemId]?.expected : task.brief?.background || task.originalTitle || task.noteGoal;
   if(original && ![...inputs.values()].some(i=>material(i).trim()===original.trim())) events.push({id:'brief',at:atCreated,actor:'system',kind:'material',title:'任务原文',body:original});
   const seenRound = new Set<string>(),seenEvent = new Set<string>();
   const deliveries = taskDeliveries(snapshot,taskId,itemId).filter(delivery=>{

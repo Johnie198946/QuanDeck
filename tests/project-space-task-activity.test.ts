@@ -1,3 +1,6 @@
+import {scheduleEntries} from '../src/data/agendaSchedule';
+import {taskScope,progressByTask} from '../src/data/projections/projectProgress';
+import {progressOccurrences} from '../src/data/projections/progressTargets';
 import assert from 'node:assert/strict';
 import { LocalWorkdeckDataSource } from '../src/data/repository';
 import { createRuntimeDataSource } from '../src/data/runtimeDataSource';
@@ -7,6 +10,7 @@ import { projectSpaceLiveEvents } from '../ui/workbench/projectSpaceLiveEvents';
 import { buildProjectBranches } from '../src/data/projections/projectBranches';
 import { appendTaskReplyPreview, currentSessionProgress, taskExecutionStream } from '../src/data/projections/taskExecutionStream';
 import { createEmptySnapshot } from '../src/data/projectStorage';
+import { inheritedBrief } from '../src/data/projections/taskBriefData';
 import { applyCollaboration } from '../src/data/collaboration';
 import { isCurrentPublishedOutput } from '../src/data/resultPresentation';
 import { projectSpaceTaskReports } from '../ui/workbench/projectSpaceTaskReports';
@@ -18,6 +22,46 @@ Object.defineProperty(globalThis,'localStorage',{configurable:true,value:{
   setItem:(key:string,value:string)=>memory.set(key,value),
   removeItem:(key:string)=>memory.delete(key),
 }});
+
+// A saved note dispatch id is for deduplication, never a user instruction.
+{
+  const projectId='note-goal',title='整理复测安排';
+  const snapshot=createEmptySnapshot({id:projectId,name:'试点'});
+  const taskId=applyCollaboration(snapshot,{projectId,idempotencyKey:'note-task',type:'create_task',
+    payload:{title,goal:title,owner:'me',criteria:['注明时间']}},{kind:'human'}).resourceId!;
+  const task=snapshot.tasks[taskId],request='send-'+'a'.repeat(64);
+  task.noteWork={request,logicKey:'source',agentId:'codex',units:[title],shared:[],waitsFor:[]};
+  delete task.originalTitle;
+  task.inputs=[{id:request,at:'2026-12-12T09:00:00Z',text:'来自笔记《周报》\n'+title,noteSource:{noteId:'weekly',lineIndex:0}}];
+  assert.equal(inheritedBrief(snapshot,task).background,title);
+  assert(!projectSpaceTaskActivity(snapshot,taskId).some(event=>event.body===request));
+  task.noteGoal='核对周五复测时间';
+  assert.equal(inheritedBrief(snapshot,task).background,task.noteGoal);
+  // The same legacy note can be opened from the agenda, the day summary or a progress picker.
+  const stored=task.title='源代码：/local/.worktrees/weekly';
+  const plan:typeof snapshot.plans[number]={
+    id:'weekly-plan',taskId,kind:'fixed',date:'2026-12-12',start:'10:00',minutes:20,actual:[],title:stored,
+    progress:[{id:'progress',at:task.inputs[0].at,text:'完成第一版'}],
+  };
+  task.schedulePlanId=plan.id;
+  snapshot.plans.push(plan);
+  assert.equal(scheduleEntries([],[snapshot])[0].title,title);
+  assert.equal(taskScope(snapshot,task).taskTitle,title);
+  assert.equal(progressByTask(snapshot).get(taskId)?.[0].occurrence?.title,title);
+  const occurrence=progressOccurrences([snapshot],[])[0];
+  assert.equal(occurrence.slot.title,title);
+  assert(occurrence.path.endsWith(' / '+title));
+  assert.equal(plan.title,stored);
+  assert.equal(task.title,stored);
+  plan.scheduleTitle='周报核对会';
+  assert.equal(scheduleEntries([],[snapshot])[0].title,plan.scheduleTitle);
+  assert.equal(progressByTask(snapshot).get(taskId)?.[0].occurrence?.title,plan.scheduleTitle);
+  assert.equal(inheritedBrief(snapshot,task).background,task.noteGoal);
+  assert(projectSpaceTaskActivity(snapshot,taskId).some(event=>event.body===task.noteGoal));
+  const spec=snapshot.collaboration!.specs.find(s=>s.key===taskId)!;
+  spec.goal='交一页复测说明，附温度与签字记录';
+  assert.equal(inheritedBrief(snapshot,task).background,spec.goal);
+}
 
 // A note follow-up can reuse the original relay while a formal delivery still needs a human review.
 for(const pendingDelivery of [false,true]){

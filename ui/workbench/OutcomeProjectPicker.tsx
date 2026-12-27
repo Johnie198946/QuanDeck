@@ -84,7 +84,16 @@ export function OutcomeProjectPicker({ projects, value, disabled, onChange }: Pr
       panel.style.left=offset.left+'px';panel.style.top=offset.top+'px';
     }
     position();
-    const resize = new ResizeObserver(position);
+    // position() changes the observed panel's size. Defer those writes until
+    // the next frame so filtering during the opening motion cannot loop.
+    let pending: number | undefined;
+    const resize = new ResizeObserver(() => {
+      if (pending !== undefined) return;
+      pending = requestAnimationFrame(() => {
+        pending = undefined;
+        position();
+      });
+    });
     resize.observe(field); resize.observe(panel);
     const outside = (event: PointerEvent) => {
       if (event.target instanceof Node && !wrapper.current?.contains(event.target)) close();
@@ -93,7 +102,9 @@ export function OutcomeProjectPicker({ projects, value, disabled, onChange }: Pr
     document.addEventListener('scroll',position,true); window.addEventListener('resize',position);
     viewport?.addEventListener('resize',position); viewport?.addEventListener('scroll',position);
     return () => {
-      resize.disconnect(); document.removeEventListener('pointerdown',outside,true);
+      resize.disconnect();
+      if (pending !== undefined) cancelAnimationFrame(pending);
+      document.removeEventListener('pointerdown',outside,true);
       document.removeEventListener('scroll',position,true); window.removeEventListener('resize',position);
       viewport?.removeEventListener('resize',position); viewport?.removeEventListener('scroll',position);
       if (panel.matches(':popover-open')) panel.hidePopover?.();

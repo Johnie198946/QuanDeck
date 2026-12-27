@@ -241,8 +241,8 @@ export function TaskBriefCards({snapshot,task,item,row,run,runs,children,renderC
   </div>;
 }
 
-export function TaskReviewNotice({projectId,decision,open,children}:{
-  projectId:string;decision:NonNullable<ReturnType<typeof taskReviewFollowUp>>;open:()=>void;children?:ReactNode;
+export function TaskReviewNotice({projectId,decision,open,pendingReply,children}:{
+  projectId:string;decision:NonNullable<ReturnType<typeof taskReviewFollowUp>>;open:()=>void;pendingReply?:boolean;children?:ReactNode;
 }) {
   const {review,artifact,kind}=decision;
   const [error,setError]=useState('');
@@ -256,6 +256,7 @@ export function TaskReviewNotice({projectId,decision,open,children}:{
       <button className="qd-text-btn" type="button" onClick={open}>查看 v{artifact.version} 成果<Icon name="chevron-right" size={13}/></button>
     </div>
     {kind==='previous'&&<small>任务要求已更新，请按新要求核对下一版。</small>}
+    {pendingReply&&!supplement&&kind==='returned'&&<small>意见已保存在本机，还没发给 Agent。</small>}
     {returned&&!note&&!review.attachments?.length&&<p>请查看上版成果中需要补充的内容。</p>}
     {note&&(note.length>200||note.split('\n').length>5
       ? <details>
