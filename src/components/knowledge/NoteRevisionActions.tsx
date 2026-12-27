@@ -76,7 +76,7 @@ export function NoteRevisionActions({ target, markdown, content, selectionFirst 
   const selectedButton = <button type="button" disabled={!selected || pending} title="在建议中划选要采纳的文字"
     onMouseDown={event => event.preventDefault()} onClick={() => void apply(selected)}>用所选内容替换</button>;
   return <>
-    <RewriteReview original={target.selection.quote} suggestion={markdown} busy={pending} onApply={value=>void apply(value)}/>
+    <RewriteReview answerVisible original={target.selection.quote} suggestion={markdown} busy={pending} onApply={value=>void apply(value)}/>
     <div className="qnr-revision-actions">
       {selectionFirst ? selectedButton : fullButton}
       {selectionFirst ? fullButton : selectedButton}

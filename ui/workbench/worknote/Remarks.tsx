@@ -1,5 +1,4 @@
 import {useLayoutEffect} from 'react';
-import {RewriteDiff} from '../../../src/components/ui/ai/RewriteDiff';
 import type {WorkRemark,WorkBlock,WorkQuote,SuggestedChange} from '../../../src/data/workNote';
 import {unchangedQuote} from '../../../src/data/workEditions';
 import {I,Btn} from './common';
@@ -62,7 +61,6 @@ export function Changes({data,update,blocks,source,apply,close,locked}:{data:Sug
   <header><span className="flag"><I n="pencil" size={14}/>核对修改 · {data.length}</span><span className="grow"/><Btn i="close" label="收起预览，保留对话" run={close} size={15} cls="xs"/></header>
   <div className="draftBody">{data.map((c,i)=><section key={i}>
    <label><input type="checkbox" checked={!c.skip} onChange={e=>patch(i,{skip:!e.target.checked})}/> {i+1}. {c.comment}</label>
-   <RewriteDiff original={c.quote.range} suggestion={c.text}/>
    <textarea aria-label={'标记 '+(i+1)+' 的修订'} rows={2} maxLength={4000} value={c.text} onChange={e=>patch(i,{text:e.target.value.replace(/[\r\n]+/g,' ')})}/>
    {!unchangedQuote(c.quote,blocks)?<small role="alert">原段落已变，请取消勾选这项或重新标记。</small>:c.explanation&&<small>{c.explanation}</small>}
   </section>)}</div>

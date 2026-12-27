@@ -1,47 +1,45 @@
-.qd-review-disclosure {margin-block:8px;min-width:0;max-width:100%}
-.qd-review-disclosure>summary {cursor:pointer;font-size:13px;line-height:28px;color:var(--qr-muted)}
 .qd-rewrite {
   font:400 14px/1.8 var(--font-sans);color:var(--qr-copy);background:var(--qr-surface);
-  border:1px solid var(--qr-hairline);margin:5px 0 8px;border-radius:12px;min-width:0;max-width:100%;text-align:start;
+  margin:6px 0 10px;min-width:0;max-width:100%;text-align:start;
 }
 .qd-rewrite-copy {
-  padding:9px 12px;white-space:pre-wrap;overflow-wrap:anywhere;user-select:text;
+  padding:8px 3px 14px;white-space:pre-wrap;overflow-wrap:anywhere;user-select:text;
   max-height:min(15em,34vh);overflow:auto;overscroll-behavior:contain;scrollbar-width:thin;
 }
-.qd-rewrite-change {border-radius:4px;box-decoration-break:clone}
-.qd-rewrite .qd-rewrite-copy del+ins {margin-inline-start:4px}
-.qd-rewrite-change[data-current=true] {outline:1px solid var(--qr-note);outline-offset:2px}
-.qd-rewrite .qd-rewrite-copy :is(del,ins) {
-  display:inline;margin:0;padding:1px;border-radius:3px;font:inherit;
-  text-decoration-thickness:1px;text-decoration-color:currentColor;box-decoration-break:clone;
+.qd-rewrite-copy[data-compact] {display:flex;align-items:center;flex-wrap:wrap;gap:8px;padding-block:8px}
+.qd-rewrite-copy .qd-rewrite-change {
+  padding:2px 1px;border-radius:4px;box-decoration-break:clone;font:inherit;color:var(--qr-success);
+  background:color-mix(in srgb,var(--qr-success) 10%,var(--qr-surface));
 }
-.qd-rewrite .qd-rewrite-copy del {
-  color:var(--qr-danger);background:color-mix(in srgb,var(--qr-danger) 9%,var(--qr-surface));
-  text-decoration-line:line-through;
+.qd-rewrite-copy button.qd-rewrite-change {
+  min-width:28px;max-width:100%;padding:3px 9px;border-radius:7px;white-space:pre-wrap;text-align:start;cursor:pointer;
 }
-.qd-rewrite .qd-rewrite-copy ins {
-  color:var(--qr-success);background:color-mix(in srgb,var(--qr-success) 10%,var(--qr-surface));
-  text-decoration-line:underline;text-underline-offset:3px;
+.qd-rewrite-copy .qd-rewrite-change[data-current=true] {
+  background:color-mix(in srgb,var(--qr-success) 14%,var(--qr-surface));
+  text-decoration:underline;text-underline-offset:4px;text-decoration-thickness:1.5px;
 }
-.qd-rewrite-bar,.qd-rewrite-actions {display:flex;align-items:center;gap:6px;flex-wrap:wrap;padding:7px 9px}
-.qd-rewrite-bar {font-size:12px;color:var(--qr-muted);border-bottom:1px solid var(--qr-hairline)}
-.qd-rewrite-actions {border-top:1px solid var(--qr-hairline)}
-.qd-rewrite-bar span,.qd-rewrite-actions button:first-child {margin-inline-end:auto}
-.qd-rewrite-review :is(.qd-rewrite-bar,.qd-rewrite-actions) button {
-  display:inline-grid;place-items:center;min-width:29px;min-height:29px;padding:4px 9px;
+.qd-rewrite-change:empty {
+  display:inline-block;vertical-align:-.12em;margin-inline:2px;padding:0;width:3px;height:1em;
+  background:var(--qr-line);
+}
+.qd-rewrite-change:empty[data-current=true] {background:var(--qr-forest)}
+.qd-rewrite-actions,.qd-rewrite-nav,.qd-rewrite-options {display:flex;align-items:center;gap:5px}
+.qd-rewrite-actions {flex-wrap:wrap;padding-top:10px;border-top:1px solid var(--qr-hairline)}
+.qd-rewrite-nav {font-variant-numeric:tabular-nums;font-size:12px;gap:2px;color:var(--qr-muted)}
+.qd-rewrite-options {flex-wrap:wrap;margin-inline-start:auto;justify-content:flex-end}
+.qd-rewrite-review .qd-rewrite-actions button {
+  display:inline-grid;place-items:center;min-width:29px;min-height:29px;padding:4px 10px;
   background:var(--qr-subtle);color:var(--qr-copy);border-radius:999px;cursor:pointer;
   font:550 12px/1.55 var(--font-sans);
 }
-.qd-rewrite-review :is(.qd-rewrite-bar,.qd-rewrite-actions) button[aria-label] {padding:4px;background:transparent}
-.qd-rewrite-review :is(.qd-rewrite-bar,.qd-rewrite-actions) button:enabled:hover {background:var(--qr-hover)}
-.qd-rewrite-review .qd-rewrite-actions button:is([data-default],.qd-rewrite-apply):not([aria-label]):enabled {
+.qd-rewrite-review .qd-rewrite-actions button[aria-label] {padding:4px;background:transparent}
+.qd-rewrite-review .qd-rewrite-actions button:enabled:hover {background:var(--qr-hover)}
+.qd-rewrite-review .qd-rewrite-options button:is([data-default],.qd-rewrite-apply):enabled {
   background:var(--qr-cream);color:var(--qr-copper);
 }
 .qd-rewrite-review button:disabled {color:var(--qr-muted);opacity:.65;cursor:default}
-.qd-rewrite-review button:focus-visible,.qd-review-disclosure summary:focus-visible {outline:2px solid var(--qr-info);outline-offset:2px}
+.qd-rewrite-review button:focus-visible {outline:2px solid var(--qr-info);outline-offset:2px}
 @media (prefers-reduced-motion:no-preference) {
-  html:not([data-motion=reduced]) .qd-rewrite {animation:qd-rewrite-in 210ms var(--qr-in)}
-  html:not([data-motion=reduced]) .qd-rewrite-change[data-current=true] {animation:qd-rewrite-spot 240ms var(--qr-in)}
+  html:not([data-motion=reduced]) .qd-rewrite-change[data-current=true] {animation:qd-rewrite-spot 220ms var(--qr-in)}
 }
-@keyframes qd-rewrite-in {from {transform:translateY(3px);opacity:.55}}
-@keyframes qd-rewrite-spot {from {outline-offset:4px;outline-color:transparent}}
+@keyframes qd-rewrite-spot {from {background:transparent}}

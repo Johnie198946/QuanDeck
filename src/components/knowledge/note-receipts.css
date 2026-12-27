@@ -133,7 +133,6 @@ tr[data-note-result-tray] > td {padding-block:0;border-top:0;}
 
 .qnr-answer-card[data-revision] { border-inline-start:3px solid #66977c; }
 .qnr-revision-label { display:flex; align-items:center; gap:4px; font:600 11px/1.5 system-ui,sans-serif; color:#38634b; }
-.qnr-answer-document .qnr-revision-original { border:0; border-inline-start:2px solid #a9bfae; margin:0 0 16px; padding:2px 10px; font:400 13px/1.55 system-ui,sans-serif; color:#526459; max-height:5.3em; overflow:auto; }
 .qnr-revision-actions { display:flex; align-items:center; flex-wrap:wrap; gap:7px; margin:16px 0 0; }
 .qnr-revision-actions button,.qn-revision-feedback button { padding:6px 12px; border:1px solid #d1d8d3; border-radius:99px; font:600 12px/1.4 system-ui,sans-serif; background:white; color:#24362b; cursor:pointer; }
 .qnr-revision-actions .qnr-replace-full { background:#213b2b; border-color:#213b2b; color:white; }

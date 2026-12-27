@@ -1,41 +1,60 @@
-.qd-product-dispatch-choices {min-width:0;margin:0 0 10px;padding:0;border:none;container-type:inline-size}
-.qd-product-dispatch-choices legend {font-weight:600;font-size:13px;margin-bottom:5px}
-.qd-agent-relay {display:flex;min-width:0;--relay-color:var(--qr-sienna)}
-.qd-relay-links {display:flex;align-items:center;flex:none;width:clamp(72px,25%,120px)}
-.qd-relay-links > span {
-  flex:none;display:grid;place-items:center;width:36px;height:36px;border-radius:50%;
-  color:var(--qr-copper);background:var(--qr-apricot);
+.qd-product-dispatch-choices {min-width:0;margin:0 0 10px;padding:0;border:0;container-type:inline-size}
+.qd-product-dispatch-choices legend {width:100%;padding:0;font-weight:600;font-size:14px;line-height:28px}
+.qd-product-dispatch-choices legend span {float:right;font-size:12px;font-weight:400;color:var(--qr-muted)}
+.qd-agent-relay {
+  --qf-radius:clamp(18px,4.75cqi,22px);
+  --hub-size:clamp(44px,12.5cqi,72px);
+  --origin:clamp(24px,10cqi,56px);
+  --fork:clamp(86px,29cqi,166px);
+  position:relative;isolation:isolate;color:var(--qr-copy);background:var(--qr-surface);
 }
-.qd-relay-links > svg {flex:1;min-width:0;align-self:stretch;height:auto;width:0;overflow:visible;stroke:var(--qr-line);stroke-width:1.5}
-.qd-relay-links g[data-active=true] {stroke:color-mix(in srgb,var(--relay-color) 66%,var(--qr-surface))}
-.qd-relay-pulse {opacity:0;stroke:var(--relay-color);stroke-width:3;stroke-dasharray:17 110}
-.qd-relay-people {flex:1;min-width:0;display:grid;grid-auto-rows:1fr;grid-template-columns:minmax(0,1fr)}
-.qd-agent-relay label {
-  display:flex;align-items:center;gap:10px;min-width:0;margin-block:3px;padding:6px 12px;
-  background:var(--qr-surface);border-radius:12px;border:1px solid var(--qr-line);cursor:pointer;
-  font-size:13px;line-height:1.45;color:var(--qr-copy);
+.qd-relay-origin {
+  position:absolute;top:50%;left:var(--origin);transform:translate(-50%,-50%);
+  width:var(--hub-size);height:var(--hub-size);pointer-events:none;
 }
-.qd-agent-relay label:hover:has(input:enabled:not(:checked)) {background:var(--qr-paper)}
-.qd-agent-relay label:has(input:checked) {background:var(--qr-cream);border-color:color-mix(in srgb,var(--qr-sienna) 50%,var(--qr-line))}
-.qd-agent-relay label:has(input:disabled) {color:var(--qr-muted);cursor:default}
-.qd-agent-relay label:has(input:focus-visible) {border-color:var(--qr-sienna)}
-.qd-agent-relay input {flex:none;accent-color:var(--relay-color);width:16px;height:16px;margin:0}
-.qd-relay-name {flex:1;min-width:0;overflow-wrap:anywhere}
-.qd-relay-name small {font-size:12px;color:var(--qr-muted)}
+/* Equal tracks keep each curve centred on its avatar, including wrapped names. */
+.qd-relay-links {
+  position:absolute;top:0;left:var(--origin);height:100%;width:calc(var(--fork) + var(--qf-radius) - var(--origin));
+  overflow:visible;pointer-events:none;
+}
+.qd-agent-relay.qf-routes [data-state=selected] {--qf-tint:var(--qf-sea)}
+.qd-relay-links .qf-strand[data-state=available] .qf-rail {opacity:.3}
+.qd-relay-links .qf-strand[data-active] .qf-rail {stroke-width:1.45;opacity:.83}
+.qd-relay-links .qf-packet path {animation-duration:720ms;animation-delay:0s}
+.qd-relay-people {display:grid;grid-template-columns:minmax(0,1fr);grid-auto-rows:1fr;margin-inline-start:var(--fork)}
+.qd-relay-people label {
+  position:relative;display:flex;align-items:center;gap:clamp(10px,3cqi,16px);
+  min-height:clamp(62px,15.5cqi,80px);min-width:0;padding:9px 6px 9px 0;cursor:pointer;
+  font-size:15px;line-height:1.5;color:var(--qr-copy);border-radius:12px;
+}
+.qd-relay-people label::before {
+  content:"";position:absolute;inset:4px 0 4px -9px;border-radius:14px;z-index:-1;
+}
+.qd-relay-people label:has(input:enabled):hover::before {background:var(--qr-paper)}
+.qd-relay-people label:has(input:focus-visible) .qf-lens {outline:2px solid var(--qr-info);outline-offset:4px}
+.qd-relay-people label:has(input:disabled) {color:var(--qr-muted);cursor:default}
+.qd-relay-people label:has(input:disabled) .qf-lens {opacity:.55}
+/* Retain the native checkbox/radio and its full keyboard behaviour. */
+.qd-relay-people input {
+  position:absolute;inset:0;width:100%;height:100%;margin:0;opacity:0;cursor:inherit;z-index:1;
+}
+.qd-relay-name {display:grid;gap:2px;min-width:0;overflow-wrap:anywhere}
+.qd-relay-name strong {font-weight:500}
+.qd-relay-name small {font-size:13px;color:var(--qr-muted)}
+.qd-relay-people [data-state=selected] strong {font-weight:650}
+.qd-agent-relay[data-single] {--fork:10px}
 @container (max-width:265px) {
-  .qd-relay-links {display:none}
-  .qd-agent-relay label {padding-inline:8px}
+  .qd-agent-relay {--fork:10px}
+  .qd-relay-links,.qd-relay-origin {display:none}
+  .qd-relay-people [data-state=selected]::before {background:var(--qr-subtle)}
 }
 @media (prefers-reduced-motion:no-preference) {
-  html:not([data-motion=reduced]) .qd-agent-relay {
-    & .qd-relay-pulse {animation:qd-relay-signal 430ms cubic-bezier(.28,.08,.25,1) both}
-    & label {transition:background-color 150ms,border-color 150ms}
-    & label.is-selected > :first-child {animation:qd-relay-arrive 280ms var(--qr-in) 230ms}
+  html:not([data-motion=reduced]) .qd-relay-people {
+    & label:has(input:enabled):hover .qf-lens {transform:scale(1.06)}
+    & label[data-state=selected] .qf-lens {animation:qd-relay-arrive .3s var(--qr-in) .36s}
   }
 }
-@keyframes qd-relay-signal {
-  0% {opacity:0;stroke-dashoffset:17}
-  22%,80% {opacity:1}
-  100% {opacity:0;stroke-dashoffset:-101}
+@keyframes qd-relay-arrive {45% {scale:1.1}}
+@media(forced-colors:active) {
+  .qd-relay-people label[data-state=selected] .qf-lens {outline:3px solid Highlight;outline-offset:2px}
 }
-@keyframes qd-relay-arrive {45% {transform:scale(1.1)}}

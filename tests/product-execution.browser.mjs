@@ -44,7 +44,11 @@ try {
   const dock=page.locator('[data-product-dock]');
   await dock.getByRole('button',{name:'我 自己处理'}).click();
   await dialog.waitFor();
-  assert.equal(await dialog.getByRole('radio',{name:/我 自己处理/}).isChecked(),true);
+  const mine=dialog.getByRole('radio',{name:/我 自己处理/});
+  assert.equal(await mine.isChecked(),true);
+  assert.equal(await mine.evaluate(el=>getComputedStyle(el).opacity),'0');
+  await mine.press('Space');
+  assert.equal(await dialog.locator('.qd-relay-people [data-state=selected] .qf-lens').count(),1);
   assert.deepEqual(await current(),{owner:'agent',sessions:0},'drag alone never starts an execution');
   await dialog.getByText(/查看随任务发送的资料/).click();
   await dialog.getByText('预览图请注明测试场景',{exact:true}).waitFor();

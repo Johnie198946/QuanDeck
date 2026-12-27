@@ -74,6 +74,7 @@ function WorkBody({row,editHost}:{row?:NoteWorkRow;editHost?:HTMLElement|null}){
   const latest=thread.latest===turn;
   const [tail,setTail]=useState<HTMLDivElement|null>(null);
   const [error,fail]=useState('');
+  const [visited,visit]=useState(false);
   const content=useRef<HTMLDivElement>(null);
   const project=receipt&&work.projects.find(p=>p.project.id===receipt.projectId);
   const previous=thread.turns[thread.turns.indexOf(turn)-1];
@@ -96,6 +97,7 @@ function WorkBody({row,editHost}:{row?:NoteWorkRow;editHost?:HTMLElement|null}){
   const pending=answer&&conversation.pending.filter(p=>p.parentAnswerId&&work.index.byId.get('answer:'+p.parentAnswerId)===thread);
   const inputs=answer?.ideaInputs??work.ideaRuns.find(run=>run.projectId===receipt?.projectId&&run.taskId===receipt?.taskId)?.inputs;
   const canLocate=turn.selection&&locateRevisionQuote(source,turn.selection)!==undefined;
+  const canRevise=turn.selection && canLocate && !turn.adopted;
   const canUndo=revisionEdit.active&&revisionEdit.commentId===turn.id;
   async function feedback(id:string,value:'up'|'down'){
     fail('');
@@ -140,14 +142,15 @@ function WorkBody({row,editHost}:{row?:NoteWorkRow;editHost?:HTMLElement|null}){
         {turn.adopted&&<small>已采纳</small>}
       </div>
       <time dateTime={turn.at}>{when(turn.at)}</time>
-      <details className="qn-work-secondary">
+      <details className="qn-work-secondary" onToggle={event=>{if(event.currentTarget.open) visit(true)}}>
         <summary onMouseDown={e=>e.preventDefault()}>原文与反馈</summary>
         {answer&&<SavedAnswerStatus connection={answer.agentConnectionId} durationMs={answer.generationDurationMs}/>}
-        {turn.selection&&canLocate||turn.adopted?<button type="button" className="qn-work-quote" title="定位原文"
-          onClick={()=>work.onRecall(turn.adopted??turn.selection)}>{(turn.adopted??turn.selection)?.quote}</button>:<small>原选段已更改</small>}
-        {turn.selection&&canLocate&&!turn.adopted&&<NoteRevisionActions content={content} selectionFirst markdown={body}
+        {(!answer||!canRevise) && (canLocate||turn.adopted?<button type="button" className="qn-work-quote" title="定位原文"
+          onClick={()=>work.onRecall(turn.adopted??turn.selection)}>{(turn.adopted??turn.selection)?.quote}</button>:<small>原选段已更改</small>)}
+        {visited&&turn.selection&&canRevise&&<NoteRevisionActions content={content} selectionFirst markdown={body}
           target={{selection:turn.selection,apply:(selection,replacement)=>revisionEdit.apply(selection,replacement,{commentId:turn.id})}}/>}
         <div className="qn-work-actions-line">
+          {answer&&canRevise&&<button type="button" title="定位原文" onClick={()=>work.onRecall(turn.selection)}>定位原文</button>}
           {(['up','down'] as const).map(value=><button type="button" key={value} aria-label={value==='up'?'有帮助':'无帮助'}
             aria-pressed={note.commentFeedback?.[turn.id]===value} onClick={()=>void feedback(turn.id,value)}>
             <Icon name={value==='up'?'thumb-up':'thumb-down'} size={16}/></button>)}

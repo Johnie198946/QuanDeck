@@ -1,7 +1,11 @@
-import {useId, type CSSProperties} from 'react';
+import {useId, type CSSProperties, type ReactNode} from 'react';
 import './flow-art.css';
 
 export type FlowPoint={x:number;y:number};
+
+export function FlowLens({children,dragging}:{children:ReactNode;dragging?:boolean}) {
+  return <span className="qf-lens" data-drag={dragging||undefined} aria-hidden="true">{children}</span>;
+}
 
 /** A folded sheet in a lens. The same mark carries the task through
  * assignment, the live stream and the compact receipt. */
@@ -53,8 +57,7 @@ type StrandProps={
   active?:boolean;collecting?:boolean;eventKey?:string;
 };
 
-/** Several Bézier strands share their endpoints. Only an execution or a
- * receipt triggers a finite pulse. Paused tasks keep their dashed route. */
+/** Selected routes pulse once. Executions and receipts keep their own timing. */
 export function FlowStrand({from,to,vertical,index,state,active,collecting,eventKey}:StrandProps) {
   const reverse=state==='ready';
   const live=state==='running'||(collecting && reverse);

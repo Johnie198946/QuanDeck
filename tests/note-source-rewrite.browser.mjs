@@ -44,6 +44,7 @@ try {
     localStorage.setItem(key,JSON.stringify({schema:1,notes:[{id:'motion',title,body:original,revision:1,
       attachments:[],expansions,history:[],createdAt:at,updatedAt:at}],decisions:[]}));
   },{title,original,key});
+  const fixture=await page.evaluate(key=>localStorage.getItem(key),key);
   await open();
   const toggle=panel.locator('[data-slot=web-search-trigger]');
   await toggle.click();
@@ -74,12 +75,20 @@ try {
   await stack.screenshot({path:output+'/source-stack.png',animations:'disabled'});
   await page.keyboard.press('Escape');
   await toggle.and(page.locator(':focus')).waitFor();
-  await panel.getByText('原文与反馈',{exact:true}).click();
-  await panel.locator('.qd-review-disclosure summary').click();
+  const summary=panel.getByText('原文与反馈',{exact:true});
+  await summary.click();
   const review=panel.getByRole('group',{name:'逐处核对修改'});
   await review.waitFor();
-  assert.equal(await review.locator('del').count(),2);
-  assert.equal(await review.locator('ins').count(),2);
+  const copy=review.locator('.qd-rewrite-copy');
+  assert.equal((await panel.innerText()).split('周四在一楼开会，时间是下午九点。').length,2);
+  assert.equal(await review.locator('del,ins').count(),0);
+  assert.equal(await panel.locator('.qn-work-secondary').innerText().then(s=>s.includes(original)),false);
+  assert.deepEqual(await copy.locator('button').allTextContents(),['周四','下午']);
+  await copy.getByRole('button',{name:/第 2 处/}).click();
+  assert.equal(await copy.locator('[data-current=true]').innerText(),'下午');
+  await button('上一处修改',review).click();
+  await panel.getByRole('button',{name:'定位原文',exact:true}).waitFor();
+  await panel.screenshot({path:output+'/rewrite-panel.png',animations:'disabled'});
   await review.screenshot({path:output+'/rewrite-diff.png',animations:'disabled'});
   const motion=await page.evaluate(()=>document.documentElement.dataset.motion);
   await page.evaluate(()=>document.documentElement.dataset.motion='reduced');
@@ -92,13 +101,13 @@ try {
   await button('采用建议',review).press('Enter');
   await button('撤销上次选择',review).press('Enter');
   await button('保留原文',review).click();
-  const summary=panel.locator('.qd-review-disclosure summary');
   await summary.click();
   await review.waitFor({state:'hidden'});
   await summary.click();
   await review.waitFor();
-  assert.equal(await review.locator('del').count(),1);
+  assert.deepEqual(await copy.locator('button').allTextContents(),['周四']);
   await button('采用建议',review).click();
+  assert.equal(await copy.textContent(),'周四在一楼开会，时间是上午九点。');
   assert.equal(await read(),original);
   await button('用核对结果替换',review).click();
   const revised='周四在一楼开会，时间是上午九点。';
@@ -106,9 +115,49 @@ try {
   await page.reload();
   await button('帮你记').waitFor();
   assert.equal(await read(),revised);
+  // A deletion has a position, but contributes no copied characters.
+  await page.evaluate(({key,fixture})=>{
+    const data=JSON.parse(fixture);
+    data.notes[0].expansions[0].answer='周五在一楼开会。';
+    localStorage.setItem(key,JSON.stringify(data));
+  },{key,fixture});
+  await open();
+  await summary.click();
+  await review.waitFor();
+  assert.equal(await copy.textContent(),'周五在一楼开会。');
+  assert.ok(await copy.locator('mark:empty').isVisible());
+  assert.match(await review.getByRole('status').innerText(),/删除/);
+  await button('保留原文',review).click();
+  assert.equal(await copy.count(),0);
+  assert.ok(await button('用核对结果替换',review).isDisabled());
+  await button('撤销上次选择',review).click();
+  assert.equal(await copy.textContent(),'周五在一楼开会。');
+  assert.equal(await read(),original);
+  // The original rich answer remains selectable above the compact controls.
+  await page.evaluate(({key,fixture})=>{
+    const data=JSON.parse(fixture);
+    data.notes[0].expansions[0].answer='**星期四** 召开例会。';
+    localStorage.setItem(key,JSON.stringify(data));
+  },{key,fixture});
+  await open();
+  await summary.click();
+  await review.waitFor();
+  const rich=panel.locator('.qn-work-text strong').first();
+  await rich.evaluate(node=>{
+    const range=new Range();
+    range.selectNodeContents(node);
+    getSelection().removeAllRanges();
+    getSelection().addRange(range);
+  });
+  await button('用所选内容替换',panel).click();
+  await button('撤销替换',panel).waitFor();
+  assert.equal(await read(),'**星期四**');
+  await button('撤销替换',panel).click();
+  await button('重做替换',panel).waitFor();
+  assert.equal(await read(),original);
   assert.deepEqual(events,[]);
   assert.deepEqual(external,[]);
-  console.log('PASS source grouping, keyboard paging and focus, review undo, explicit partial replacement, reopen and no external requests');
+  console.log('PASS source grouping, keyboard paging and focus, single-copy changes, deletion, review undo, explicit partial replacement, reopen and no external requests');
 } catch(error) {
   await page.screenshot({path:output+'/reading-issue.png'});
   console.error(events,await page.locator('body').innerText().then(s=>s.slice(-850)));

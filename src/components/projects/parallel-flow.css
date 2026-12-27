@@ -29,17 +29,6 @@
 }
 .qf-stage[data-collecting] .qf-pearl {animation:qf-intake 1.55s ease-in-out alternate 4;}
 .qf-stage .qf-source:is(:hover,[data-near]) .qf-pearl {transform:scale(1.1) rotate(4deg);}
-.qf-stage .qf-lens {
-  position:relative;display:grid;place-items:center;flex:none;width:calc(2 * var(--qf-radius));height:calc(2 * var(--qf-radius));
-  background:var(--qr-surface);border:1px solid var(--qr-hairline);border-radius:50%;
-  box-shadow:0 2px 5px color-mix(in srgb,var(--qr-ink) 5%,transparent);
-  transition:transform .32s cubic-bezier(.16,.84,.25,1.2),box-shadow .3s ease;
-}
-.qf-agent:is([data-state=running],[data-state=selected],[data-state=ready],[data-state=blocked]) .qf-lens {
-  border-color:color-mix(in srgb,var(--qf-tint) 54%,var(--qr-surface));
-  box-shadow:0 0 0 4px color-mix(in srgb,var(--qf-tint) 9%,var(--qr-surface)),
-    0 4px 12px color-mix(in srgb,var(--qf-tint) 18%,transparent);
-}
 .qf-agent[data-state=running] .qf-lens {animation:qf-awake .85s var(--qr-in) both;}
 .qf-agent:is(:focus-visible,:hover,[data-near],[aria-pressed=true]) .qf-lens {
   transform:scale(1.09);
@@ -142,4 +131,4 @@
   .qf-ripple {display:none;}
 }
 .qf-stage[data-archived] * {animation:none;}
-.qf-stage[data-archived] .qf-packet,html[data-motion=reduced] .qf-stage :is(.qf-packet,.qf-ripple) {display:none;}
+.qf-stage[data-archived] .qf-packet,html[data-motion=reduced] .qf-stage .qf-ripple {display:none;}

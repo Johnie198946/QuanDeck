@@ -2,7 +2,7 @@ import {useId,useLayoutEffect,useRef,useState,type CSSProperties,type PointerEve
 import {effectsReduced} from '../ui/useReducedEffects';
 import {AgentLogo} from '../ui/AgentLogo';
 import {Icon} from '../ui/Icon';
-import {FlowDrop,FlowStrand,type FlowPoint as Point} from './FlowArt';
+import {FlowDrop,FlowLens,FlowStrand,type FlowPoint as Point} from './FlowArt';
 import './parallel-flow.css';
 
 export type FlowNode={
@@ -110,7 +110,7 @@ export function ParallelFlow({nodes,selected,onSelect,onDrop,busy,collecting,arc
   const point=move?.point;
   const lift=move?.near;
   const focus=lift??selected;
-  return <div className="qf-stage" ref={surface} data-editable={editing||undefined}
+  return <div className="qf-stage qf-routes" ref={surface} data-editable={editing||undefined}
     data-dragging={!!move||undefined} data-collecting={collecting||undefined} data-compact={small||undefined}
     data-archived={archived||undefined} role="group" aria-label="任务流向"
     style={{height,'--qf-radius':radius+'px','--qf-hub':orb+'px'} as CSSProperties}>
@@ -158,10 +158,10 @@ export function ParallelFlow({nodes,selected,onSelect,onDrop,busy,collecting,arc
       data-near={lift===i||undefined} data-has-step={!!node.stage||undefined} data-lead={node.lead||undefined}
       data-agent={node.agentId} {...handlers(i)} style={editing?{...place(points[i]),width:pitch-3}:
         {left:points[i].x-radius,top:points[i].y-rowHeight/2+2,right:0,height:rowHeight-4}}>
-      <span className="qf-lens" key={node.agentId} data-drag={move?.from===i||undefined} aria-hidden="true">
+      <FlowLens key={node.agentId} dragging={move?.from===i}>
         <AgentLogo agent={{id:node.agentId,name:node.name,color:'var(--qr-muted)'}} size={Math.round(radius*1.16)}/>
         {editing && (node.state==='available'?<b><Icon name="plus" size={13}/></b>:node.lead?<b><Icon name="star" size={11}/></b>:null)}
-      </span>
+      </FlowLens>
       {editing ? <>
         <strong>{node.name}</strong>
         <span className="qf-caption">{node.caption}</span>

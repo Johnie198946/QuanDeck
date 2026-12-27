@@ -318,9 +318,13 @@ try{
   assert.equal(returned.body,waitingForEdit.body);
   await button('查看新回复').click();
   await button('应用 1 处修改').waitFor();
-  const difference=page.getByRole('group',{name:'修改对比'});
-  assert.equal(await difference.locator('del').allTextContents().then(parts=>parts.join('')),'版本正在测试');
-  assert.equal(await difference.locator('ins').allTextContents().then(parts=>parts.join('')),'联调已经开始');
+  const revision=page.getByRole('region',{name:'修改建议'});
+  assert.equal(await revision.locator('del,ins,.qd-rewrite-copy').count(),0);
+  const draft=revision.getByLabel('标记 1 的修订');
+  assert.equal(await draft.inputValue(),'联调已经开始');
+  await draft.fill('已经开始联调');
+  assert.equal(await draft.inputValue(),'已经开始联调');
+  await draft.fill('联调已经开始');
   await button('任务与日程').click();
   await button(/查看工作分工/).click();
   await panel.locator('.qd-tracking-task').filter({hasText:'林青'}).getByText(/演示设备的数量/).waitFor();

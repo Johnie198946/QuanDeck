@@ -139,7 +139,6 @@ export function NoteResultTray({noteId,row,answer,revision,imageUrls=noImages,fi
     {summary}
     <div id={panelId} className="qnr-answer-reveal" inert={!expanded} aria-hidden={!expanded}>
       <div className="qnr-answer-clip">{visited && <div className="qnr-answer-document">
-        {revision && <blockquote className="qnr-revision-original">{revision.selection.quote}</blockquote>}
         <div ref={content}><NoteAnswerBody full text={text} noteId={noteId} files={noteFiles} expansion={answer} library={library} imageUrls={imageUrls}/></div>
         {revision && <NoteRevisionActions target={revision} markdown={text} content={content}/>}
         <div className="qnr-answer-footer">
