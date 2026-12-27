@@ -129,7 +129,7 @@ export function WorkArrangementDialog({request,prepared,preset,existing,current,
         void refreshProjects().catch(()=>undefined);
         toast('Agent 已受理 '+result.started.length+' 项'+(result.failed.length?'，'+result.failed.length+' 项需核对。'+result.failed[0].message:''),
           result.failed.length?'error':undefined);
-      }else toast(receipt.replayed?'已核对原任务，未重复派发。':agents?'任务已保存，请在项目中核对派发状态。':'已关联 '+(linked.length+jobs.length)+' 项任务');
+      }else toast(receipt.replayed?'已核对原任务，未重复派发。':agents?'任务已保存，请在项目中核对派发状态。':'已关联 '+(linked.length+jobs.length)+' 项任务',{noteId:saved.id});
     }catch(e){
       if(saved){if(!presented)opened(saved);toast(message(e),'error')}
       else{

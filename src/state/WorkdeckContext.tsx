@@ -74,8 +74,11 @@ export interface MergeFx {
   reduced: boolean;
 }
 
+type ToastOptions = "info" | "error" | { noteId: string };
+
 interface ToastItem {
   id: number;
+  noteId?: string;
   message: string;
   tone: "info" | "error";
 }
@@ -89,7 +92,8 @@ interface WorkdeckContextValue {
   switchProject: (id: string) => Promise<boolean>;
   api: WorkdeckDataSource;
   agentOf: (id: AgentId) => Agent;
-  toast: (message: string, tone?: "info" | "error", ms?: number) => void;
+  toast: (message: string, options?: ToastOptions, ms?: number) => void;
+  showNoteToasts: (noteId: string) => () => void;
   toasts: ToastItem[];
   /** 在日记中定位同一 Task（跨区域相互定位） */
   locateTask: (taskId: string) => void;
@@ -152,7 +156,23 @@ export function WorkdeckProvider({
   const projectSync = useRef<ReturnType<typeof subscribeWorkbenchSnapshots> | null>(null);
   const [loadError, setLoadError] = useState("");
   const [reload, setReload] = useState(0);
-  const [toasts, setToasts] = useState<ToastItem[]>([]);
+  const [notices, setToasts] = useState<ToastItem[]>([]);
+  const [toastNote, setToastNote] = useState<string>();
+  const toasts = useMemo(() => notices.some(t => t.noteId && t.noteId !== toastNote)
+    ? notices.filter(t => !t.noteId || t.noteId === toastNote) : notices, [notices, toastNote]);
+  // The arrangement dialog can enqueue a receipt before its saved note mounts.
+  // Keep it scoped across that handoff, then discard it when the note is left.
+  const showNoteToasts = useCallback((noteId: string) => {
+    setToastNote(noteId);
+    return () => setToastNote(current => current === noteId ? undefined : current);
+  }, []);
+  // Discard only after a committed change of the visible note. React may
+  // reattach the same editor's layout effects during its first mount.
+  useEffect(() => {
+    if (!toastNote) return;
+    return () => setToasts(list => list.some(t => t.noteId === toastNote)
+      ? list.filter(t => t.noteId !== toastNote) : list);
+  }, [toastNote]);
   const [locatedTask, setLocatedTask] = useState<string | null>(null);
   const [drag, setDrag] = useState<DragPayload>(null);
   const [hoverPlan, setHoverPlan] = useState<string | null>(null);
@@ -171,9 +191,11 @@ export function WorkdeckProvider({
   const nodes = useRef(new Map<string, HTMLElement>());
   const locateTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
 
-  const toast = useCallback((message: string, tone: "info" | "error" = "info", ms = 3600) => {
+  const toast = useCallback((message: string, options: ToastOptions = "info", ms = 3600) => {
     const id = Date.now() + Math.random();
-    setToasts((list) => [...list.slice(-2), { id, message, tone }]);
+    const item: ToastItem = typeof options === "string"
+      ? { id, message, tone: options } : { id, message, tone: "info", noteId: options.noteId };
+    setToasts((list) => [...list.slice(-2), item]);
     setTimeout(() => setToasts((list) => list.filter((t) => t.id !== id)), ms);
   }, []);
 
@@ -433,6 +455,7 @@ export function WorkdeckProvider({
       api: source,
       agentOf: (id) => snap.agents.find((a) => a.id === id) ?? { id, name: id ? "未配置的 Agent" : "选择 Agent", short: "Agent", color: "#7b8681", connection: "offline", connectionNote: "尚未配置", tracked: false, starred: false, pinned: false, today: { minutes: null, tokens: null, sessions: null }, daily14: [], scan: { state: "idle", lastAt: null } },
       toast,
+      showNoteToasts,
       toasts,
       locateTask,
       locatedTask,
@@ -485,6 +508,7 @@ export function WorkdeckProvider({
     snap, projectSnapshots, refreshProjects, switchProject, permissionSettingsTarget, openPermissionSettings,
     source,
     toast,
+    showNoteToasts,
     toasts,
     locateTask,
     locatedTask,

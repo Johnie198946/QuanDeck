@@ -333,6 +333,25 @@ try{
     assert.equal(after.projects.flatMap(p=>p.tasks).length,3);
     assert.deepEqual(after.projects.find(p=>p.id===id).tasks.map(t=>t.id),p.tasks.map(t=>t.id));
   });
+  await check('quick-switch',async({page,nav,btn,seed,submit,dialog,shot,state,calls})=>{
+    const [north]=await seed(['北岸']);
+    await submit('把北岸的发布任务拆成三项','安排工作');
+    await btn('确认保存',dialog('安排工作')).click();
+    const receipt=page.locator('.qd-toast').filter({hasText:'已关联 3 项任务'});
+    await receipt.waitFor();
+    await nav('首页');
+    await receipt.waitFor({state:'detached',timeout:1200});
+    await submit(question,'一起梳理');
+    await waitSaved(page,question);
+    assert.equal(await receipt.count(),0);
+    const {notes,projects}=await state();
+    assert.equal(notes.find(n=>n.studio?.seed===question).studio.work,undefined);
+    assert.equal(projects.find(p=>p.id===north).tasks.length,3);
+    assert.equal(projects.length,1);
+    assert.equal(calls.length,1);
+    assert.equal(calls[0].direct,true);
+    await shot('answer');
+  });
   await check('question',async({page,btn,nav,seed,submit,choice,shot,state,calls,fromNotes,reload})=>{
     await seed(['北岸']);
     await submit(question,'一起梳理');await waitSaved(page,question);

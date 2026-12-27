@@ -63,6 +63,8 @@ const plain:Tab[]=['body','sources'];
 type Tools={backLabel?:string;tripReceipts?:ReceiptAnchor[];tripSources?:boolean;openNote:(id:string)=>void;progressId?:string;note:KnowledgeNote;back:()=>void;formatting:FormatSource};
 
 export function StudioWorkspace(props:Tools&{library:KnowledgeLibrary}){
+  const {showNoteToasts}=useWorkdeck();
+  useLayoutEffect(()=>showNoteToasts(props.note.id),[showNoteToasts,props.note.id]);
   useLayoutEffect(()=>acknowledgeStudioTurn(props.note),[props.note]);
   if(props.note.studio?.kind==='note'&&props.note.studio.work)return <WorkWorkspace {...props} notes={props.library.notes}/>;
   return <StudioContent {...props}/>;

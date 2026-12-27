@@ -80,7 +80,7 @@ export function useWriting(note:KnowledgeNote){
      const p=projectSnapshots.find(s=>s.project.id===x.schedule?.projectId||Object.keys(s.tasks).some(k=>taskKey(s.project.id,k)===x.task));
      const task=p&&Object.values(p.tasks).find(t=>taskKey(p.project.id,t.id)===x.task);
      const path=[p?.project.name,task?.title,x.schedule&&(task?.title===x.schedule.title?whenLabel(x.schedule):slotLabel(x.schedule))].filter(Boolean).join(' / ');
-     toast(rows.length>1?'已同步 '+rows.length+' 条进展':'已记录到 '+(path||'所选目标'));
+     toast(rows.length>1?'已同步 '+rows.length+' 条进展':'已记录到 '+(path||'所选目标'),{noteId:note.id});
    }catch(e){toast('进展已留在笔记，同步未完成。'+message(e),'error')}
    finally{await refreshProjects()}
  }
@@ -117,7 +117,7 @@ export function useWriting(note:KnowledgeNote){
      remember(old=>[snapshot(before,o.to.existing?'更新原表':o.to.replace?'替换选段':updates.length?'记录进展':'插入内容','',updates.length?o.id:undefined),...old.slice(0,23)]);
      done(upcoming.adopted[o.id]);
      if(updates.length)await sync(o.id);
-     else toast(o.to.existing?'已更新原表，可撤销':o.to.replace?'已替换选段，可撤销':'已写入正文，可直接修改');
+     else toast(o.to.existing?'已更新原表，可撤销':o.to.replace?'已替换选段，可撤销':'已写入正文，可直接修改',{noteId:note.id});
    },options.onError);
  }
  function roll(forward=false,withProgress=false){
@@ -136,7 +136,7 @@ export function useWriting(note:KnowledgeNote){
      const reverse=snapshot(old,entry.title,'');
      if(forward){remember(u=>[reverse,...u]);future(v=>v.slice(1))}
      else{future(v=>[reverse,...v]);remember(u=>u.slice(1))}
-     toast((forward?'已重做 · ':'已撤销 · ')+entry.title+(withProgress?'，已撤回进展':''));
+     toast((forward?'已重做 · ':'已撤销 · ')+entry.title+(withProgress?'，已撤回进展':''),{noteId:note.id});
    });
  }
  return {paper,undo,redo,current,source,status,fault,locked,hasEdits:()=>edited.current,modifiedAt:typing,modify,flush,paste,apply,roll,exclusive,sync};

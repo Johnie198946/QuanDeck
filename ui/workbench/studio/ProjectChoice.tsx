@@ -45,14 +45,14 @@ export function ProjectChoice({ref,note,busy,composing,flush,openNote,focus}:Pro
         create(false);rename(pendingProject(saved)?.name||'');
       }else if(action.kind==='dismiss'){
         await closeProposal(current,'dismissed');
-        toast('已保留为个人笔记');focus();
+        toast('已保留为个人笔记',{noteId:note.id});focus();
       }else if(action.kind==='save'||'index' in action){
         const result=await confirmProposal(api,current,action.kind==='save'?{kind:'create',name:awaiting||name}:
           action.kind==='reference'&&refs?{kind:'reference',index:action.index,membership:refs}:
           {kind:'select',index:action.index});
         if(result.open)openNote(result.open,result.guide);
         else{
-          toast(refs?'已引用所选材料，保留个人笔记':action.kind==='save'?awaiting?'已关联现有项目':'已创建并关联项目':'已关联「'+prompt.matches[action.index].path+'」');
+          toast(refs?'已引用所选材料，保留个人笔记':action.kind==='save'?awaiting?'已关联现有项目':'已创建并关联项目':'已关联「'+prompt.matches[action.index].path+'」',{noteId:note.id});
           if(action.kind==='save')void refreshProjects().catch(()=>toast('项目已保存，请重新打开查看。','error'));
           focus();
         }

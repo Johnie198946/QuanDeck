@@ -52,6 +52,11 @@ try{
   const dialog=name=>page.getByRole('dialog',{name,exact:true});
   const choice=page.getByRole('group',{name:'确认项目归属'});
   const goHome=async()=>{await nav('首页');await field.waitFor()};
+  // Change pages before the normal success notice times out. A receipt must
+  // not make the next conversation look like it wrote a project or a task.
+  const notice=message=>page.locator('.qd-toast').filter({hasText:message}).first();
+  const leftNote=message=>notice(message).waitFor({state:'hidden',timeout:1200});
+  const writingNotice='已写入正文，可直接修改',taskNotice='已关联 3 项任务',tripNotice='已创建并关联项目';
   const show=async(name)=>{
     if(!output)return;
     await mkdir(output,{recursive:true});
@@ -126,7 +131,8 @@ try{
   const trip=(await notes()).find(n=>n.id===initial.note.id);
   assert.equal((await project(trip.studio.work.owner.project)).project.outcomeNoteTemplate,'travel');
   assert.equal((await observed()).length,1);
-  await goHome();await submit('继续之前的海湾旅行计划');
+  await notice(tripNotice).waitFor();
+  await goHome();await leftNote(tripNotice);await submit('继续之前的海湾旅行计划');
   await page.locator('.qds-work').waitFor();
   assert.equal((await notes()).length,1);
   assert.equal((await observed()).length,1);
@@ -148,9 +154,9 @@ try{
   await show('briefing-preview');
   await adopt(report,'briefing','下一步需要确认材料。');
   await done();
-  await page.getByText('已写入正文，可直接修改',{exact:true}).first().waitFor({state:'hidden'});
+  await notice(writingNotice).waitFor();
 
-  stage='research';await nav('帮你记');
+  stage='research';await nav('帮你记');await leftNote(writingNotice);
   const research='帮我做一份日本旅游市场研究报告';
   await submit(research,'一起梳理','notes');
   await button('新建项目',form).click();
@@ -171,7 +177,8 @@ try{
   await adopt(study,'study','区分住宿人次和入境人数。');
   await done();
 
-  stage='management';await goHome();
+  await notice(writingNotice).waitFor();
+  stage='management';await goHome();await leftNote(writingNotice);
   const before=(await observed()).length;
   const manage='把北岸的发布任务拆成三项',review=dialog('安排工作');
   await submit(manage,'安排工作');
@@ -188,7 +195,8 @@ try{
   assert.equal(tasks.length,3);
   assert.ok(tasks.every(t=>t.personalChecklist&&!t.plannedAgentId));
   assert.equal((await observed()).length,before);
-  await nav('帮你管');
+  await notice(taskNotice).waitFor();
+  await nav('帮你管');await leftNote(taskNotice);
   await button('打开项目：北岸').click();
   const space=page.getByRole('main',{name:'项目空间'});
   await button('资料与成果',space).click();
@@ -206,6 +214,7 @@ try{
   const result=await received(question);
   assert.equal(result.turn.direct,true);
   assert.equal(result.note.studio.work,undefined);
+  assert.equal(await page.locator('.qd-toast').filter({hasText:/已关联|已创建并关联|已写入正文/}).count(),0);
   assert.equal(await choice.count(),0);
   assert.equal((await observed()).length,before+1);
   await page.getByText('沉没成本是已经付出且无法收回的成本。',{exact:true}).first().waitFor();
