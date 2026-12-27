@@ -3,6 +3,8 @@
 .qps-task-drawer .qps-task-tabs {gap:12px}
 .qps-task-drawer .qps-task-tabs button {display:inline-flex;align-items:center;justify-content:center;gap:5px;min-height:40px}
 .qps-task-tabs .qps-total {font-size:12px;line-height:18px;min-width:18px;border-radius:10px;background:var(--qr-hover);font-variant-numeric:tabular-nums}
+/* A count is supplementary. Keep the tab's text stable across receipts. */
+.qps-task-tabs .qps-total::before {content:attr(data-count)}
 .qps-task-tabs [aria-selected=true] .qps-total {color:var(--qr-copper);background:var(--qr-apricot)}
 .qps-task-drawer .qps-task-location button.qps-go-back {width:auto;display:inline-flex;gap:3px;padding-inline:6px;font-size:13px}
 .qps-task-drawer .qps-task-location button.qps-go-back:hover {background:var(--qr-hover)}

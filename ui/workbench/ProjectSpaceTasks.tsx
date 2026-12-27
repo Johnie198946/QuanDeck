@@ -539,6 +539,7 @@ export function ProjectSpaceTaskDrawer({ snapshot, branch, run, onClose,cover,no
   const [selectedTab, setActive] = useState(()=>stream.running && !initialReportId && !initialReplyId && initialTab===1 ? 0 : initialTab);
   const replies=useMemo(()=>taskReplyHistory(snapshot,branch.taskId,branch.itemId),[snapshot,branch.taskId,branch.itemId]);
   const reports=useMemo(()=>projectSpaceTaskReports(snapshot,branch.taskId,branch.itemId),[snapshot,branch.taskId,branch.itemId]);
+  const resultCount=replies.length+reports.length;
   const [replyId,selectReply]=useState(initialReplyId);
   const [locate,setLocate]=useState<string>();
   const [followUp,setFollowUp]=useState<FollowUpDraft>();
@@ -769,6 +770,7 @@ export function ProjectSpaceTaskDrawer({ snapshot, branch, run, onClose,cover,no
     <div className="qps-task-tabs" role="tablist" aria-label="任务详情" hidden={tabs.length===1}>
       {tabs.map((index,pos) => <button type="button" key={index} id={title+'-tab-'+index} role="tab"
         aria-selected={active===index} tabIndex={active===index?0:-1} aria-controls={title+'-panel'}
+        aria-description={index===1 && resultCount ? replies.length+' 条回复，'+reports.length+' 份正式交付' : undefined}
         onClick={() => {if(index!==active)edits.leave(()=>{setLocate(undefined);setActive(index);})}} onKeyDown={event => {
           const next = {ArrowLeft:(pos+tabs.length-1)%tabs.length, ArrowRight:(pos+1)%tabs.length, Home:0, End:tabs.length-1};
           if (!(event.key in next) || event.altKey || event.ctrlKey || event.metaKey) return;
@@ -778,7 +780,7 @@ export function ProjectSpaceTaskDrawer({ snapshot, branch, run, onClose,cover,no
             setLocate(undefined);setActive(nextIndex);
             document.getElementById(title+'-tab-'+nextIndex)?.focus();
           });
-        }}>{labels[index]}{index===1 && replies.length+reports.length>0 && <span aria-hidden="true" className="qps-total">{replies.length+reports.length}</span>}</button>)}
+        }}>{labels[index]}{index===1 && resultCount>0 && <span aria-hidden="true" className="qps-total" data-count={resultCount}/>}</button>)}
     </div>
     <div key={active} className="qps-task-drawer-body" data-team-progress={!!pendingTeam && active===0 || undefined} id={title+'-panel'} role="tabpanel" tabIndex={0} aria-label={tabs.length===1?labels[active]:undefined} aria-labelledby={tabs.length>1?title+'-tab-'+active:undefined}>
       <TaskConnections branch={branch} open={target=>edits.leave(()=>openLinkedTask(target))}/>

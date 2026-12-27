@@ -132,6 +132,10 @@ async function exercise(page,mode){
       await reload(title);
       await tab(drawer,'任务成果');
       await button(drawer,'正式交付 1').waitFor();
+      const results=drawer.getByRole('tab',{name:'任务成果',exact:true});
+      assert.equal((await results.textContent()).trim(),'任务成果','the native drawer and links use the stable tab title');
+      assert.equal(await results.getAttribute('aria-description'),'1 条回复，1 份正式交付');
+      assert.equal(await results.locator('.qps-total').evaluate(el=>getComputedStyle(el,'::before').content),'"2"');
       await drawer.getByText('正式稿校正后记录为 96 人。',{exact:true}).first().waitFor();
       await shot(drawer,'delivery');
       await hit(drawer,'任务回复 1');
