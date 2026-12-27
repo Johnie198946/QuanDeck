@@ -8,6 +8,7 @@ const names=[
   ['清迈','chiang mai'],['清莱','chiang rai'],['普吉','普吉岛','phuket'],['芭提雅','芭堤雅','pattaya'],
   ['京都','kyoto'],['东京','東京','tokyo'],['奈良','nara'],['大阪','osaka'],['北海道','hokkaido'],
   ['札幌','sapporo'],['小樽','otaru'],['函馆','函館','hakodate'],['旭川','asahikawa'],['富良野','furano'],
+  ['只见线','只見線','只见线沿线','只見線沿線','jr tadami line','tadami line'],
   ['横滨','横浜','yokohama'],['神户','神戸','kobe'],['福冈','福岡','fukuoka'],['冲绳','沖縄','okinawa'],
   ['镰仓','鎌倉','kamakura'],['箱根','hakone'],['名古屋','nagoya'],['长野','長野','nagano'],
   ['金泽','金沢','kanazawa'],['广岛','広島','hiroshima'],['富士山','mount fuji'],
@@ -41,13 +42,45 @@ const interests={khmer:'高棉风格建筑',temple:'寺庙',heritage:'历史遗�
   rail:'铁路摄影',photo:'摄影',garden:'园林',lunar:'春节出游'};
 const countries=[
   [/泰国|\bthailand\b/iu,'曼谷 大城 清迈 清莱 普吉 芭提雅 素可泰 华欣 甲米 武里南'],
-  [/日本|\bjapan\b/iu,'京都 东京 奈良 大阪 北海道 札幌 小樽 函馆 旭川 富良野 横滨 神户 福冈 冲绳 镰仓 箱根 名古屋 长野 金泽 广岛 富士山'],
+  [/日本|\bjapan\b/iu,'京都 东京 奈良 大阪 北海道 札幌 小樽 函馆 旭川 富良野 只见线 横滨 神户 福冈 冲绳 镰仓 箱根 名古屋 长野 金泽 广岛 富士山'],
   [/中国/u,'北京 上海 杭州 香港 香港岛 台北'],[/韩国/u,'首尔'],[/意大利/u,'罗马'],
   [/法国/u,'巴黎'],[/英国/u,'伦敦'],[/越南/u,'河内'],[/柬埔寨/u,'暹粒 金边'],
 ];
 const countryPrefix=/^(?:泰国|日本|中国|韩国|意大利|法国|英国|越南|柬埔寨|thailand|japan)(?=.{2})/iu;
-const clean=s=>s.normalize('NFKC').trim().toLowerCase().replace(/臺/g,'台').replace(/風/g,'风').replace(/國/g,'国');
+const clean=s=>s.normalize('NFKC').trim().toLowerCase().replace(/臺/g,'台').replace(/風/g,'风').replace(/國/g,'国')
+  .replace(/\bjr\s*(?=只見線|只见线)/gu,'');
 const canonical=label=>aliases.find(([alias])=>alias===label)?.[1]??label;
+
+// Cross-script references for public guides that don't print the Thai
+// spelling in their page titles. These are lookup hints, never results.
+// Read the actual article, checking its heading, romanisation AND city.
+const guideKey=s=>String(s||'').normalize('NFKC').toLowerCase().replace(/[\p{P}\p{Z}\s]/gu,'');
+const tourismGuides=[
+  ['曼谷','バンコク','wat-arun','ワット・アルン (暁の寺)','Wat Arun',
+    ['วัดอรุณราชวราราม','วัดอรุณราชวรารามราชวรมหาวิหาร','วัดอรุณ','郑王庙','黎明寺','Wat Arun Ratchawararam']],
+  ['大城','アユタヤ','wat-chai-wattanaram','ワット・チャイワッタナラーム','Wat Chai Wattanaram',
+    ['วัดไชยวัฒนาราม','柴瓦塔那兰寺','柴瓦塔纳兰寺','Wat Chaiwatthanaram']],
+  ['大城','アユタヤ','wat-rajaburana','ワット・ラチャブラナ','Wat Rajaburana',
+    ['วัดราชบูรณะ','拉差布拉纳寺','拉嘉布拉那寺','Wat Ratchaburana']],
+  ['大城','アユタヤ','wat-putthai-sawan','ワット・プッタイサワン','Wat Putthai Sawan',
+    ['วัดพุทไธศวรรย์','普泰沙旺寺','Wat Phutthaisawan']],
+];
+export function publisherGuide({name,local,region}){
+  const nameKey=guideKey(name?.replace(/[（(][^()（）]+[）)]$/u,''));
+  const key=guideKey(local);
+  for(const [city,area,slug,title,latin,aliases] of tourismGuides){
+    if(city!==region)continue;
+    const keys=[...aliases,title,latin].map(guideKey);
+    if(!keys.includes(key||nameKey))continue;
+    // Do not use a contradictory pair of labels for two sites.
+    if(tourismGuides.some(([,,,,,list])=>list.some(n=>guideKey(n)===nameKey))&&!keys.includes(nameKey))return;
+    return {url:'https://www.thailandtravel.or.jp/'+slug+'/',title,local:aliases[0],
+      matches:read=>read?.title?.split('|')[0].trim()===title&&
+        read.text.split('\n').slice(0,8).some(s=>s.trim()===area)&&
+        read.text.split('\n').slice(0,8).some(s=>s.trim()===latin||s.trim().startsWith(latin+' '))};
+  }
+}
+
 // Only a closed set of countries can be used as broad discovery scopes.
 // Keep the public destination on the card, not a traveller's original wording.
 const broad=new Map([['日本','日本'],['japan','日本'],['泰国','泰国'],['thailand','泰国']]);
@@ -124,13 +157,20 @@ export function travelTopics(value){
     if(next!==q)labels.push(name);
     q=next;
   }
-  if(!labels.length&&!/推荐|旅游|旅行|想去|计划去|打算去|景点|探索|怎么玩|places to visit|things to do/u.test(q))return;
+  if(!labels.length&&!/推荐|旅游|旅行|想去|计划去|打算去|景点|探索|怎么玩|只见线|只見線|tadami line|places to visit|things to do/u.test(q))return;
   const cities=destinations(q);
   if(!cities?.length||cities.length>4||labels.length>3)return;
   return cities.map(city=>({
     city,interest:labels.map(name=>interests[name]).join('、'),
     key:createHash('sha256').update(JSON.stringify(['qd.venues.1',city,labels])).digest('hex'),
   }));
+}
+
+// A specific sightseeing theme or a request for suggestions is sufficient.
+// A date and destination alone still start the ordinary travel conversation.
+export function wantsPlaces(question,topics){
+  return /推荐|值得|有哪些|景点|怎么玩|去处|看什么|suggest|recommend|places to visit|things to do/iu.test(question)||
+    topics.some(t=>t.city==='只见线'||!!t.interest&&t.interest!==interests.lunar);
 }
 
 export function matchesCity(city,region){

@@ -1,13 +1,27 @@
 import {publicName} from './travel-locations.mjs';
 import {readableKnowledgeText} from './knowledge-source.mjs';
-import {publicVenuePage,venueFacts,venuePhotoCandidate} from './travel-catalog.mjs';
-import {attachIdeaSource,readIdeas,reviewSource} from './travel-ideas.mjs';
+import {publicVenuePage,venueFacts,venuePhotoCandidate,discoverySubjects} from './travel-catalog.mjs';
+import {attachIdeaSource,readIdeas,reviewSource,requestIdeaSources} from './travel-ideas.mjs';
+import {publisherGuide} from './travel-topics.mjs';
+import {nativeCover} from './travel-idea-photos.mjs';
+import {unpack} from './travel-contract.mjs';
 import {readTravelReceipt,previewIdeas} from './travel-receipt.mjs';
-import {pictureCandidates,separateAlbums,pagePhotos,pool,checkCandidates} from './travel-gallery.mjs';
+import {pictureCandidates,separateAlbums,pagePhotos,pool,checkCandidates,galleryPage} from './travel-gallery.mjs';
 
 // A display attachment is optional. In particular, a question can be the
 // complete answer. Nothing here dispatches work or interprets a command.
 export function dialogueGuide(date,catalogJob){
+  if(catalogJob?.discovery){
+    const destinations=catalogJob.discovery.map(t=>t.city);
+    return [
+      '用户已明确要看地点。先给可选地点卡，日期和个人偏好可以之后再聊。今天是 '+date+'。',
+      catalogJob.guide,
+      '用已有知识先写最值得去的 '+catalogJob.limit+' 处，用户要求更少时按原话。只覆盖尚缺的地区，每地至少一处。玩法和理由各用一句短语，地点要具体，地区以对应目的地开头。当地名给常用全称，未知留空。'+
+        (destinations.includes('只见线')?'只见线沿途的地区写成「只见线·所在市町」。':''),
+      '这一轮展示候选，实景照片、门票和开放时间由客户端随后另行核查。请直接输出简体中文 JSON，picks 放最前面。'+
+        '{"picks":[["中文地名","一句具体玩法","地区","类别","当地名","一句推荐理由"]],"area":"目的地","answer":"一句建议"}'
+    ].filter(Boolean).join('\n');
+  }
   return [
     '今天是 '+date+'。和用户一起梳理旅行想法。按用户原话和最新补充沟通，区分已知条件、设想和建议。',
     '用户只表达了想去哪里、何时去，还没说最在意什么时，先和用户聊，等回复后再定方向。首轮只问最影响选择的一两个问题，比如这趟最想体验什么、从哪里出发或能玩几天。不要自行假定偏好、直接选定路线或先查一批景点。已知条件不用再问。用户明确要求直接推荐或已有清晰需求时，直接回应。',
@@ -81,7 +95,7 @@ export function dialogueShape(raw,attachments=[]){
     const href=publicVenuePage(source?.[2]);
     if(eligible&&href&&fields.length<2&&(!profile.photos.length||typeof data?.quote==='string')){
       const {quote,highlight,play,fee,hours}=data??{};
-      attachments.push({row,profile,ref,href,quote,highlight,play,fee,hours});
+      attachments.push({row,profile,ref,href,quote,highlight,play,fee,hours,title:source[1],alias:data?.sourceName});
     }
     for(const photo of profile.photos)attachIdeaSource(shape,row,photo.credit,photo.page,true);
     delete profile.albums;
@@ -97,72 +111,188 @@ export function dialogueShape(raw,attachments=[]){
   return shape;
 }
 
-// Only open the public page explicitly attached to this card. Reuse the
-// catalog's validators. Never submit a conversation, search for another
-// page, schedule another agent request or keep work for a future session.
-export async function checkDialogueAttachments(result,attachments,{job,signal,page,probe,report}){
-  const pending=attachments.filter(a=>!a.profile.photoLinks?.length||job?.contribute&&a.quote).slice(0,6);
-  if(!pending.length)return;
+// An explicit discovery turn can return compact, unsourced picks. Use a
+// separate public lookup for those only. An ordinary conversation, partial
+// stream, or provider's free-form text must never start another request.
+async function lookupPicks(result,job,subjects,ask,review){
+  const reply=await requestIdeaSources(subjects,guide=>{
+    review.signal.throwIfAborted();
+    if(!job.canEnrich())throw Error('旅行条件已改变。');
+    return ask(guide);
+  },review);
+  const rows=unpack(reply.answer)?.profiles;
+  if(!Array.isArray(rows)||!job.canEnrich())return [];
+  return subjects.flatMap(({id,name,region})=>{
+    const matches=rows.filter(p=>p?.id===id);
+    const data=matches[0],href=publicVenuePage(data?.url);
+    if(matches.length!==1||!href||data.name!==name||data.region!==region||!data.quote)return [];
+    const row=result.shape.places.find(r=>r[0]===id);
+    const profile=result.shape.profiles.find(p=>p.id===id);
+    const {quote,play,highlight,fee,hours,title,alias}=data;
+    return [{row,profile,href,quote,play,highlight,fee,hours,title,alias,region,independent:true}];
+  });
+}
+
+// Treat a foreign source name as a separate, publisher-proven identity.
+// A response label by itself is not evidence. Require the entire title
+// segment, a matching attribution and an independent URL or article anchor.
+function sourceName({href,row,alias,title,profile,region},read,article){
+  const guide=region&&publisherGuide({name:row[1],local:row[6],region});
+  if(guide?.url===href)return guide.matches(read)?guide.title:undefined;
+  const norm=s=>s.normalize('NFKC').trim().toLowerCase().replace(/[\p{P}\p{Z}]/gu,'');
+  const parts=s=>s.split(/\s+[–—-]\s+|[·|｜【】]/u).map(s=>s.trim()).filter(publicName);
+  if(!read?.title||typeof title!=='string')return;
+  const labels=parts(title);
+  const names=[row[1],row[6]].filter(publicName);
+  const ids=s=>s.match(/\d+/gu)?.join('-')||'';
+  const script=s=>/[\p{Script=Hiragana}\p{Script=Katakana}]/u.test(s)?'kana':
+    /\p{Script=Han}/u.test(s)?'han':/\p{Script=Thai}/u.test(s)?'thai':/\p{Script=Latin}/u.test(s)?'latin':'';
+  const segment=parts(read.title)[0];
+  if(!segment||norm(segment).length<4||!script(segment)||
+     names.some(n=>ids(n)!==ids(segment)||script(n)===script(segment)))return;
+  const slugs=new URL(href).pathname.split('/').filter(Boolean);
+  if(labels.some(label=>norm(label)===norm(segment))&&
+    (slugs.some(s=>norm(s)===norm(segment))||alias===segment&&read.text.includes(segment)))return segment;
+  // Bilingual tourism pages often repeat the heading, followed by the
+  // romanised place name. Require that same location in the path, the
+  // attached source label AND an exact on-page picture before accepting it.
+  if(!profile.photoLinks?.length||!names.some(n=>labels.includes(n.replace(/[（(].*$/u,'').trim())))return;
+  const lines=read.text.split('\n').map(s=>s.trim()).filter(Boolean).slice(0,6);
+  const at=lines.indexOf(segment);
+  const latin=lines[at+1]?.replace(/\s*\(.*/u,'');
+  if(at<0||!latin||!/^[\p{Script=Latin}][\p{Script=Latin} ’'-]+$/u.test(latin)||
+     !slugs.some(s=>/^[a-z]+(?:-[a-z]+)+$/iu.test(s)&&
+       (' '+latin.toLowerCase()+' ').startsWith(' '+s.replaceAll('-',' ').toLowerCase()+' ')))return;
+  const images=pictureCandidates(pagePhotos(article,row,[segment]));
+  if(profile.photoLinks.some(p=>p.page===href&&images.some(i=>i.url===p.url)))return segment;
+}
+
+// A late promise cannot write into the next turn. Read the same source
+// once, publish incremental previews and release the UI before waiting.
+export async function checkDialogueAttachments(result,attachments,{job,signal,page,probe,report,ask,searchVenues,covers,nativeImage}){
   const {shape}=result;
-  report('checking',{preview:structuredClone(result),text:shape.answer,update:'正在读取附带的公开来源'});
+  const pending=attachments.filter(a=>!a.profile.photoLinks?.length||job?.contribute&&a.quote).slice(0,6);
+  const discovery=job?.discovery&&shape.places.length&&!shape.sources.length&&
+    Array.isArray(unpack(result.raw,'ideas')?.picks);
+  if(!pending.length&&!discovery)return;
+  const snapshot=update=>report('checking',{preview:structuredClone(result),text:shape.answer,update});
+  const pages=new Map();
+  const articleFor=(href,stop)=>{
+    if(!pages.has(href)){
+      // The quick native search has a shorter timeout than the follow-up
+      // read. Keep a successful page, never cache a failure or an abort.
+      const entry=Promise.resolve().then(()=>page(href,stop));
+      pages.set(href,entry);
+      const forget=()=>{if(pages.get(href)===entry)pages.delete(href)};
+      entry.then(value=>{if(!value?.html||value.page!==href)forget()},forget);
+    }
+    return pages.get(href);
+  };
+  if(discovery){
+    snapshot('地点已可选，正在补充照片和参观资料');
+    const subjects=discoverySubjects(shape,job.discovery);
+    if(!subjects.length||!job.canEnrich())return;
+    const stop=new AbortController();
+    // The native gallery needs only public labels. A blocked picture can
+    // neither delay the source request nor mutate a completed response.
+    if(covers){
+      const safe=readTravelReceipt({places:subjects.map(s=>[s.id,s.name,s.region,'景点','','',s.local])});
+      const photoSignal=AbortSignal.any([signal,stop.signal,AbortSignal.timeout(16000)]);
+      void covers(safe,photoSignal,(_,id,photo)=>{
+        if(photoSignal.aborted||!job.canEnrich())return;
+        const p=shape.profiles.find(p=>p.id===id);
+        if(!p||p.photos.length||!photo)return;
+        p.photos=[photo];
+        snapshot('正在补充参观资料');
+      }).catch(()=>{});
+    }
+    try{
+      const review={signal,searchVenues,interest:job.interest,discovery:true,page:articleFor};
+      pending.push(...await lookupPicks(result,job,subjects,ask,review));
+    }catch{
+      signal.throwIfAborted();
+      shape.check.push('地点已保留，公开资料未能补齐。');
+    }finally{stop.abort()}
+    signal.throwIfAborted();
+    if(!pending.length)return;
+  }else snapshot('正在读取附带的公开来源');
   const budget=new AbortController();
   const stop=AbortSignal.any([signal,budget.signal]);
-  const pages=new Map();
   const checks=new Map();
-  const verify=(profile,photo)=>{
-    if(!probe||!photo||checks.has(photo.url))return;
+  const changed=()=>{
+    if(!stop.aborted&&job?.discovery)snapshot('正在核对照片和参观资料');
+  };
+  const verify=(profile,photos)=>{
+    const candidates=photos.filter(p=>p&&!checks.has(p.url)).slice(0,3);
+    if(!candidates.length||!probe&&!nativeImage)return;
     // Each provenance check has its own reply port. Keep the decoded
     // covers even when another page or image outlives the shared deadline.
-    const entry={id:profile.id,photos:[],candidates:[photo]};
-    const check=checkCandidates([entry],async links=>probe(links,stop),new Map()).then(()=>{
-      if(!stop.aborted&&entry.photos.length)profile.photos=entry.photos;
-    });
-    checks.set(photo.url,check);
+    const entry={id:profile.id,photos:[],candidates};
+    const check=(async()=>{
+      const cover=job?.discovery&&await nativeCover(candidates,nativeImage,stop);
+      if(cover)entry.photos=[cover];
+      else if(!stop.aborted&&probe)await checkCandidates([entry],async links=>probe(links,stop),new Map());
+      if(!stop.aborted&&entry.photos.length){profile.photos=entry.photos;changed()}
+    })();
+    for(const photo of candidates)checks.set(photo.url,check);
   };
   const work=async()=>{
-    await pool(pending,4,stop,async a=>{
+    await pool(pending,6,stop,async a=>{
       const {href,row,profile,ref,quote,play,highlight,fee,hours}=a;
-      if(!pages.has(href))pages.set(href,page(href,stop));
-      const article=await pages.get(href);
+      const article=await articleFor(href,stop);
       if(stop.aborted||article?.page!==href||!article.html)return;
       const read=readableKnowledgeText('text/html',article.html,undefined,60000);
-      const checked=reviewSource(row,{url:href,quote,play},read);
+      if(!read?.text)return;
+      const alias=sourceName(a,read,article);
+      const scope=alias?{names:[alias],regions:[]}:undefined;
+      // A translated railway label often adds “JR” ahead of the Chinese
+      // name. Remove the redundant prefix instead of dropping the whole
+      // translation. Numbers and all other Latin names still need proof.
+      const activity=a.region==='只见线'&&typeof play==='string'?play.replace(/\bJR\s*(?=只见线|只見線)/giu,''):play;
+      const checked=reviewSource(row,{url:href,quote,play:activity},read,scope);
       if(!checked)return;
-      const onPage=pictureCandidates(pagePhotos(article,row)).map(({url,page,credit,caption})=>({url,page,credit,caption}));
+      const onPage=venuePhotos(article,row,checked.names);
       // Keep the agent's selection first. Never transfer its caption, credit
       // or a different off-page URL into the public catalog.
       const links=profile.photoLinks??[];
       const selected=links.map(p=>onPage.find(v=>v.url===p.url)).find(Boolean)??onPage[0];
-      const proof=checked.activity;
+      // A bad translation (for example an unsupported number) is not a
+      // reason to invent a fact. Fall back only to a verified literal.
+      const proof=checked.activity||(a.independent&&reviewSource(row,{url:href,quote,play:quote},read,scope)?.activity);
       if(!job?.contribute||!proof?.matched){
         if(!links.length&&onPage.length)profile.photoLinks=onPage.slice(0,4);
         return;
       }
       const supported=s=>typeof s==='string'&&s.trim()&&(read.title+'\n'+read.text).includes(s.trim());
-      const name=[row[1],row[6]].find(supported);
+      const name=[row[1],row[6],alias].find(supported);
       if(!name){
         if(!links.length&&onPage.length)profile.photoLinks=onPage.slice(0,4);
         return;
       }
-      // This is the same conversational turn and can contain private input.
-      // Only verbatim public snippets may enter the shared text fields.
+      // A conversation can contain private input. Only the detached, public
+      // source request may supply translations. Validate prices and hours
+      // against the publisher in both cases.
       const publicQuote=supported(proof.quote)?proof.quote:'';
-      const facts=await venueFacts({highlight:supported(highlight)?highlight:publicQuote,
-        fee:supported(fee)?fee:'',hours:supported(hours)?hours:''},
-        {...proof,play:supported(play)?play:publicQuote},href,read);
+      const allowed=value=>typeof value==='string'&&(a.independent||supported(value));
+      const facts=await venueFacts({highlight:allowed(highlight)&&highlight?highlight:publicQuote,
+        fee:allowed(fee)?fee:'',hours:allowed(hours)?hours:''},
+        {...proof,play:allowed(proof.play)?proof.play:publicQuote},href,read);
       if(stop.aborted)return;
+      if(a.independent)attachIdeaSource(shape,row,read.title||name,href);
       row[4]=profile.play=proof.play;
-      profile.ideaProof={source:ref,quote:proof.quote,matched:true};
+      profile.ideaProof={source:ref||row[5].split(',')[0],quote:proof.quote,matched:true};
       for(const key of ['fee','hours'])if(facts[key])profile[key]=facts[key];
       if(onPage.length)profile.photoLinks=[...links,...pictureCandidates(onPage,links)].slice(0,8);
-      job.facts.set(row[0],{...facts,name,local:supported(row[6])?row[6]:''});
-      verify(profile,venuePhotoCandidate(selected,name));
+      job.facts.set(row[0],{...facts,name:a.independent?row[1]:name,local:supported(row[6])?row[6]:alias||''});
+      changed();
+      const ordered=selected?[selected,...onPage.filter(p=>p!==selected)]:onPage;
+      verify(profile,ordered.map(photo=>venuePhotoCandidate(photo,name)));
     });
     await Promise.all(checks.values());
   };
   // Never let a slow publisher or a missing display acknowledgement hold
   // the conversation open. A late callback has no access to another turn.
-  const timer=setTimeout(()=>budget.abort(),3000);
+  const timer=setTimeout(()=>budget.abort(),job?.discovery?15000:3000);
   let done;
   try{
     await Promise.race([work(),new Promise(resolve=>{
@@ -182,4 +312,27 @@ export async function checkDialogueAttachments(result,attachments,{job,signal,pa
     p.photos=entry.photos;
     if(entry.candidates?.length)p.photoLinks=entry.candidates;else delete p.photoLinks;
   }
+}
+
+function venuePhotos(article,row,names){
+  return pictureCandidates(pagePhotos(article,row,names))
+    .filter(p=>!/(?:e?mail[-_]?address|メールアドレス|二维码|お問い合わせ)/iu.test(p.url+' '+p.caption))
+    .map(({url,page,credit,caption})=>({url,page,credit,caption}));
+}
+
+// An explicitly requested missing photo can often be recovered without
+// another provider session. Only use the card's verified publisher page.
+export async function recoverVenueCover(card,signal,{nativeImage,page=galleryPage}){
+  if(!nativeImage||!publicVenuePage(card.source))return;
+  const article=await page(card.source,signal);
+  if(signal.aborted||article?.page!==card.source||!article.html)return;
+  const row=['p1',card.name,card.region,card.kind,'','',card.local];
+  const read=readableKnowledgeText('text/html',article.html,undefined,60000);
+  if(!read?.text)return;
+  const guide=publisherGuide(card);
+  const scope=guide?.url===card.source&&guide.matches(read)?{names:[guide.title],regions:[]}:undefined;
+  const verified=reviewSource(row,{url:card.source},read,scope);
+  if(!verified)return;
+  const candidates=venuePhotos(article,row,verified.names).map(p=>venuePhotoCandidate(p,card.name)).filter(Boolean);
+  return nativeCover(candidates,nativeImage,signal);
 }

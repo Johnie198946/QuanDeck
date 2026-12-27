@@ -1723,8 +1723,11 @@ if (ownsInstance) app.whenReady().then(async () => {
           owner&&(!store.hasLiveProject(owner.project)||deletingProjects.has(owner.project)))
           throw Error(trip?'旅行的关联项目已变化，请重新发送。':'笔记的关联项目已变化，请重新发送。');
       };
-      const projectMemory=owner&&!review&&!focused&&!input.interpret?
-        (trip?travelMemoryPacket:studioMemoryPacket)(await readQuestionProject(owner.project,writing?{noteId:note.id,sub:owner.sub,query:input.question}:undefined),owner,input.noteId):undefined;
+      const projectMemory=owner&&!review&&!focused&&!input.interpret?async()=>{
+        const project=await readQuestionProject(owner.project,writing?{noteId:note.id,sub:owner.sub,query:input.question}:undefined);
+        checkOwner();
+        return (trip?travelMemoryPacket:studioMemoryPacket)(project,owner,input.noteId);
+      }:undefined;
       checkOwner();
       const topics=travelRequest(note,input);
       const catalog=topics&&online.travelCatalog();

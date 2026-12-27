@@ -9,7 +9,7 @@ import {outputGuide,unpack,galleryGuide,ideaFormat} from './travel-contract.mjs'
 import {readTravelReceipt,publicLink,previewIdeas,previewSources} from './travel-receipt.mjs';
 import {readIdeas,attachIdeaArticles,findIdeaSources,addedIdeaPages} from './travel-ideas.mjs';
 import {withTravelCatalog} from './travel-catalog.mjs';
-import {dialogueGuide,dialogueShape,dialoguePreview,checkDialogueAttachments} from './travel-dialogue.mjs';
+import {dialogueGuide,dialogueShape,dialoguePreview,checkDialogueAttachments,recoverVenueCover} from './travel-dialogue.mjs';
 import {composeFlights} from './travel-flights.mjs';
 import {gatherIdeaCovers,ideaRegions} from './travel-idea-photos.mjs';
 import {publicStops} from './travel-locations.mjs';
@@ -42,15 +42,20 @@ export async function composeStudio(input,options) {
         input.operation||input.planBrief||input.flight||input.workspace||input.imageIds||options.impactCheck)
       throw Error('请从旅行对话中继续。');
   }
-  if(options.publicTrip)return withTravelCatalog(input,options,composeWithAgent);
+  if(options.publicTrip)return withTravelCatalog(input,options,composeWithAgent,recoverVenueCover);
   return composeWithAgent(input,options);
 }
 
 // Only the optional work after a list of places is ready has a shared time
 // budget. A provider that ignores cancellation cannot hold the note open.
 async function composeWithAgent(input,options){
-  if(input.dialogue||input.mode!=='ideas'&&!(input.mode==='explore'&&options.catalogJob))return composeTurn(input,options);
-  const {signal,ideaReviewMs=30000}=options;
+  // Wait for a miss before reading project documents. Hits need neither
+  // private context nor a provider session.
+  if(typeof options.projectMemory==='function')options={...options,projectMemory:await options.projectMemory()};
+  if(input.dialogue&&!options.catalogJob?.discovery||input.mode!=='ideas'&&!(input.mode==='explore'&&options.catalogJob))return composeTurn(input,options);
+  // Public research runs only after releasing the input. A slow provider
+  // can keep working without holding the next question or the first cards.
+  const {signal,ideaReviewMs=input.dialogue?300000:30000}=options;
   const cutoff=Promise.withResolvers();
   const cancel=()=>cutoff.reject(signal.reason);
   let timer;
@@ -126,6 +131,13 @@ async function composeTurn(input,{connection,assist,signal,readLibrary,readAttac
   if (!original&&(mode==='pictures')!==!!pictures || pictures===null || original&&pictures&&pictures.length!==1) throw Error('读图需要已连接的 Codex 和最多 4 张有效 PNG、JPEG 或 WebP 图片。');
   const stats=[];
   let pendingSource;
+  function finishReview(saved){
+    if(pendingSource)saved.stats.push({provider:connection.tool,model:'',conversation:'new',
+      requestId:pendingSource,policy:'',interrupted:true});
+    saved.reviewTimedOut=true;
+    saved.shape.check.push('已保留核实过的资料。其余项目可在地点详情中单独查。');
+    return saved;
+  }
   const report=(stage,extra={})=>{if(!signal.aborted)progress({stage,provider:connection.tool,...extra})};
   async function ask(guide,images,stage='searching',id=requestId,photoOnly=false,stream,onAccepted){
     if(pasted&&stage==='searching'&&id===requestId)images=pasted;
@@ -156,11 +168,11 @@ async function composeTurn(input,{connection,assist,signal,readLibrary,readAttac
         const jobSignal=budget?AbortSignal.any([signal,budget]):signal;
         // Quick recommendations already include the trip brief and recent interests.
         // A previous flight or itinerary session can contain a long research task.
-        const channel=dialogue?'travel-dialogue':direct?'direct':references?'idea-sources':interpret?.scope==='note'||interpret?.scope==='work'?'studio-intent':
+        const channel=references?'idea-sources':dialogue?'travel-dialogue':direct?'direct':interpret?.scope==='note'||interpret?.scope==='work'?'studio-intent':
           draft?'itinerary-draft':progressive?'itinerary-check':ideas?'travel-ideas':mode==='flights'?'flights':writing?'studio-'+writing:trip?'travel-consult':undefined;
         const inApp=!!input.work&&(input.work.adviceOnly===true||['briefing','management','study','review','draft','rewrite'].includes(input.work.action));
         const outgoing={...request,reportSentPrompt:true,...(channel||scopedWriting||inApp)&&{
-          noteThread:{...request.noteThread,...channel&&{channel},...dialogue&&{dialogueScope},...scopedWriting&&{scopedWriting:true},...inApp&&{inApp:true}}},
+          noteThread:{...request.noteThread,...channel&&{channel},...dialogue&&!references&&{dialogueScope},...scopedWriting&&{scopedWriting:true},...inApp&&{inApp:true}}},
           ...images?.length&&{noteImages:images}};
         let receipt,lastPreview,source;
         const observe=dialogue||mode==='note'||mode==='write'||!!interpret&&!trip;
@@ -182,6 +194,10 @@ async function composeTurn(input,{connection,assist,signal,readLibrary,readAttac
                 if(draft&&e.stage==='accepted')onAccepted?.();
                 return;
               }
+              // A detached public fact pass is not a second conversation.
+              // Its raw JSON, commentary and tool status must never replace
+              // the answer and candidates which the user is already reading.
+              if(dialogue&&references)return;
               // Acknowledgement, source activity and displayable text are
               // independent. Never forward a source payload as the status.
               if(observe){
@@ -279,7 +295,15 @@ async function composeTurn(input,{connection,assist,signal,readLibrary,readAttac
     const attachments=[];
     const result={mode,requestId,noteId,revision,at:new Date().toISOString(),stats,sourceIds,
       raw:answer,shape:dialogueShape(answer,attachments),coverOnly:true,...answers.length&&{answers},...answerIssue&&{answerIssue}};
-    await checkDialogueAttachments(result,attachments,{job:catalogJob,signal,page,probe,report});
+    if(beginReview&&result.shape.places.length)signal=beginReview(()=>{
+      guard();
+      const saved=structuredClone(result);
+      separateAlbums(saved.shape);
+      return finishReview(saved);
+    });
+    await checkDialogueAttachments(result,attachments,{job:catalogJob,signal,page,probe,report,searchVenues,nativeImage,
+      covers:nativeImage&&((shape,stop,progress)=>photos(shape,[],stop,progress,{nativeImage,probe,page})),
+      ask:guide=>ask(guide,undefined,'idea-sources',randomUUID())});
     guard();
     return result;
   }
@@ -412,11 +436,7 @@ async function composeTurn(input,{connection,assist,signal,readLibrary,readAttac
     }
     separateAlbums(saved.shape);
     if(saved.ground)delete saved.ground.tickets;
-    if(pendingSource)saved.stats.push({provider:connection.tool,model:'',conversation:'new',
-      requestId:pendingSource,policy:'',interrupted:true});
-    saved.reviewTimedOut=true;
-    saved.shape.check.push('已保留核实过的资料。其余项目可在地点详情中单独查。');
-    return saved;
+    return finishReview(saved);
   });
   if(coversOnly&&!shape.places.length)return result;
   const shareIdeas=()=>report('photos',{details:true,preview:structuredClone(result)});

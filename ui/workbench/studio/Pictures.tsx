@@ -94,7 +94,7 @@ export function PlaceCover({place,children,count,compact}:{place:StudioPlace;chi
   const visual=<span ref={node} className="qds-visual" data-place-cover="" data-map-photo={active||undefined}>
     {turn?.dialogue?backup?<span className="qds-no-image" role="status" aria-label="正在加载实景"><Icon name="picture" size={24}/></span>:
       <Picture photos={[]} alt={place.name}/>:<PlaceIllustration place={place}/>}
-    {!active&&backup&&<SourceImage key={backup.url} photo={backup} alt={place.name} cover={visible}
+    {!active&&backup&&<SourceImage key={backup.url} photo={backup} alt={place.name} cover={visible} shared={!!place.profile.catalogAt}
       dialogue={turn?.dialogue} onReady={turn?.dialogue&&!local.length?()=>rememberDialogueCover(note.id,place,backup):undefined}
       fail={()=>{if(enabled)fail(backup.url);skip(old=>old.includes(backup.url)?old:[...old,backup.url])}}/>}
     {google&&<SourceImage key={google.url} photo={google} alt={place.name} cover onReady={()=>showMap(google.url)}
@@ -119,7 +119,7 @@ function thumbnail(url:string){
     return task;
   }
 }
-function SourceImage({photo,alt,full,fail,cover,onReady,dialogue}:{dialogue?:boolean;photo:ViewPhoto;alt:string;full?:boolean;fail:()=>void;cover?:boolean;onReady?:()=>void}){
+function SourceImage({photo,alt,full,fail,cover,onReady,dialogue,shared}:{dialogue?:boolean;shared?:boolean;photo:ViewPhoto;alt:string;full?:boolean;fail:()=>void;cover?:boolean;onReady?:()=>void}){
   const failure=useRef(fail);
   failure.current=fail;
   const [rescue,load]=useState<string|undefined>(()=>photo.cached&&!full?undefined:'');
@@ -134,6 +134,16 @@ function SourceImage({photo,alt,full,fail,cover,onReady,dialogue}:{dialogue?:boo
     else load('');
     return ()=>{live=false};
   },[url,rescue]);
+  // Keep fast originals. If the publisher stalls, Chat and Ideas share
+  // one native thumbnail request. Never replace a photo already displayed.
+  useEffect(()=>{
+    if(!url||!cover||!shared||full||ready||rescue!=='')return;
+    let live=true;
+    const timer=setTimeout(()=>{
+      void thumbnail(url)?.then(data=>{if(live&&data)load(data)});
+    },1200);
+    return ()=>{live=false;clearTimeout(timer)};
+  },[url,cover,shared,full,ready,rescue]);
   useEffect(()=>{
     if(!cover||ready)return;
     const timer=setTimeout(()=>failure.current(),dialogue?45000:6000);

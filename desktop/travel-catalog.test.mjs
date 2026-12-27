@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import {travelTopics,travelRequest,matchesCity} from './app/travel-topics.mjs';
-import {venueFacts,withTravelCatalog} from './app/travel-catalog.mjs';
+import {travelTopics,travelRequest,matchesCity,wantsPlaces} from './app/travel-topics.mjs';
+import {discoverySubjects,venueFacts,withTravelCatalog} from './app/travel-catalog.mjs';
 import {pagePhotos} from './app/travel-gallery.mjs';
 import {createTurnCovers,loadIdeaAlbum} from './app/travel-idea-photos.mjs';
 import {readIdeas,findIdeaSources,addedIdeaPages} from './app/travel-ideas.mjs';
@@ -56,6 +56,38 @@ test('city aliases, word order, language and common descriptions give the same p
   assert.equal(matchesCity('曼谷','Bangkoknoi'),false);
 });
 
+test('railway names survive rewording, never erase a season, different intent, country or private condition',()=>{
+  const rail=travelTopics('我想去日本只见线，推荐几个景点');
+  assert.equal(rail[0].city,'只见线');
+  for(const q of ['计划去日本只见线旅行，有哪些值得去的景点？','日本 JR 只見線沿線有哪些好玩的地方？',
+    'JR只见线','只見線','places to visit in the JR Tadami Line']){
+    assert.deepEqual(travelTopics(q),rail,q);
+    assert.ok(wantsPlaces(q,rail));
+  }
+  assert.ok(matchesCity('只见线','日本·JR只見線·三島町'));
+  assert.notDeepEqual(travelTopics('去日本只见线看雪景'),rail);
+  for(const q of ['泰国只见线景点','只见线出行时间','推荐只见线附近的酒店','我想去日本只见线，带孩子']){
+    assert.equal(travelTopics(q),undefined,q);
+  }
+  const lunar='我过年想去日本';
+  assert.equal(wantsPlaces(lunar,travelTopics(lunar)),false);
+  assert.equal(wantsPlaces(question,topics),true);
+  assert.deepEqual(travelTopics('想去泰国大城府和曼谷，有哪些值得看的高棉式古建筑？'),[...topics].reverse());
+});
+
+test('a separate public source request uses fixed ids, sanitized names and a single recognized destination',()=>{
+  const places=[
+    ['p1','临河古塔','泰国曼谷·北岸','古塔','自选活动','','River Tower'],
+    ['p2','朋友住处','曼谷'],['p3','古寺','大城和曼谷'],['p4','客户名单','大城'],
+    ['p5','南岸寺','大城','备注','私人内容','','person@an.example'],
+    ['private-id','东岸寺','大城']
+  ];
+  assert.deepEqual(discoverySubjects({places},topics),[
+    {id:'p1',name:'临河古塔',region:'曼谷',local:'River Tower'},
+    {id:'p5',name:'南岸寺',region:'大城',local:''}
+  ]);
+});
+
 test('a lookup needs a real eligible turn, not private attachments, calendar or project instructions',()=>{
   for(const text of [question+'，下周二去',question+'，带孩子',question+'，结合我的笔记',
     question+'，只去免费的',question+'。不要寺庙','去大城市看建筑','我想去小明家看建筑','日本大城看古迹',
@@ -96,6 +128,40 @@ test('publisher host credit works with www and only a verified attribution survi
   const out=await withTravelCatalog(input,opts,forbidden);
   assert.equal(out.shape.profiles[0].photos[0].credit,'example.org');
   assert.equal(out.shape.profiles[0].photos[0].page,artwork.page);
+});
+
+test('aliases in different scripts select a single site in the same city and topic, without collapsing a different temple',async()=>{
+  const cards=[
+    record(0,{name:'黎明寺',local:'วัดอรุณราชวราราม'}),
+    record(0,{name:'郑王庙',local:'ワット・アルン (暁の寺)',source:'https://tour.example.org/temple'}),
+    record(1,{name:'古塔寺',local:'Old Town Temple'})
+  ];
+  const result=await withTravelCatalog(input,options(cards),forbidden);
+  assert.equal(result.catalog.reused,2);
+  assert.deepEqual(result.shape.places.map(r=>r[1]),['黎明寺','古塔寺']);
+});
+
+test('explicit photo repair only fills the existing public card with a verified same-page cover, without a provider',async()=>{
+  const cards=[record(0,{photo:null}),record(1)];
+  const deps=options(cards),updates=[],published=[];
+  deps.nativeImage={};
+  deps.progress=e=>updates.push(e);
+  deps.publicTrip.catalog.publish=async items=>{published.push(...items);return {saved:items.length}};
+  const request={...input,dialogue:true,question:question+'，附上实景照片'};
+  const run=()=>withTravelCatalog(request,deps,forbidden,async row=>{
+    assert.equal(row.name,cards[0].name);return photo;
+  });
+  const result=await run();
+  assert.deepEqual(result.catalog,{reused:2,saved:1});
+  assert.deepEqual(result.stats,[]);
+  assert.deepEqual(updates[0].preview.shape.profiles[0].photos,[]);
+  assert.equal(result.shape.profiles[0].photos[0].url,photo.url);
+  assert.equal(published.length,1);
+  assert.equal(published[0].local,cards[0].local);
+  assert.equal(published[0].recorded,undefined);
+  deps.publicTrip.canPublish=()=>false;
+  assert.equal((await run()).catalog.saved,0);
+  assert.equal(published.length,1);
 });
 
 test('a partial hit leaves room for the missing city and only contributes confirmed public fields',async()=>{

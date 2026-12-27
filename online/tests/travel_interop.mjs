@@ -75,9 +75,10 @@ async function ask(client,question,{mode='ideas',interpret,skipAgent=false,withA
         assert.match(req.prompt,/公开主题「高棉风格建筑」/);
       }
       else assert.ok(req.prompt.includes(question));
+      const profiles=places.map((_,i)=>({...details(i),...input.dialogue&&{region:topics[i].city}}));
       return {projectId:req.projectId,requestId:req.requestId,connectionId:connection.connectionId,tool:'codex',
         contextPolicy:'new-agent-session',toolPolicy:'agent-defaults',sourceSessionId:'synthetic-session',
-        output:{answer:JSON.stringify(input.dialogue?dialogueCards('泰国',places,places.map((_,i)=>details(i))):lookup?{profiles:places.map((_,i)=>details(i))}:
+        output:{answer:JSON.stringify(lookup?{profiles}:
           {picks:places,area:'泰国',answer:'只留在本次回复的原文'})}};
     },
     page:async url=>{
@@ -173,7 +174,8 @@ try{
     const {exercise}=await import('./travel_ui.mjs');
     await exercise(q,(rendered,index)=>ask([first,second][index],rendered.input.question,
       {rendered,skipAgent:!!index,withAgent:!index}));
-    assert.deepEqual(calls,['travel-dialogue']);
+    assert.deepEqual(calls,['travel-dialogue','idea-sources']);
+    assert.doesNotMatch(JSON.stringify(logs),/私人|只留在本次|synthetic-session|noteId|requestId/);
     assert.deepEqual(logs.map(l=>l.path.split('/').at(-1)),['search','cards','search','search']);
     console.log('PASS · two independent browser contexts → home input → idea cards → explore cards → source sheet and SQLite reuse');
   }else{

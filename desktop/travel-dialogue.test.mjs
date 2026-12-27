@@ -6,6 +6,7 @@ import {asyncQuestions,asyncAnswers,codexQuestionConfig,providerAnswer} from '..
 import {composeStudio} from './app/travel-studio.mjs';
 import {dialogueShape,dialoguePreview,checkDialogueAttachments} from './app/travel-dialogue.mjs';
 import {venuePhotoCandidate} from './app/travel-catalog.mjs';
+import {nativeCover} from './app/travel-idea-photos.mjs';
 import {travelTopics} from './app/travel-topics.mjs';
 
 const connection={tool:'codex',connectionId:'sample'};
@@ -234,6 +235,175 @@ test('public trip miss, a single dialogue, verified public contribution, a later
   assert.equal(hit.stats.length,0);
   assert.deepEqual(order,['catalog','agent','page','decode','publish','catalog']);
   assert.equal(wire.calls.filter(x=>x.method==='turn/start').length,1);
+});
+
+const themed='我想去曼谷，看高棉风建筑';
+const picks={answer:'先看临河古塔。',area:'曼谷',
+  picks:[['临河古塔','先绕塔漫步','曼谷·北岸','古迹','River Tower','私人同行偏好']]};
+const reviewed={id:'p1',name:'临河古塔',region:'曼谷',title:'临河古塔 River Tower',url:page,
+  quote:'沿着步道欣赏临河古塔',play:'沿河看塔身砖纹',highlight:'砖纹沿塔身层层展开',fee:'60 泰铢',hours:'08:00–17:00'};
+const receipt=(req,body)=>({projectId:req.projectId,requestId:req.requestId,connectionId:connection.connectionId,
+  tool:'codex',contextPolicy:'new-agent-session',toolPolicy:'agent-defaults',sourceSessionId:'synthetic',
+  output:{answer:JSON.stringify(body)}});
+
+test('first guest gets selectable picks before detached public review, next guest skips project memory and provider',async()=>{
+  const order=[],events=[],uploads=[],sent=[];
+  const release=Promise.withResolvers(),ready=Promise.withResolvers();
+  const topics=travelTopics(themed);
+  const catalog={async search(){order.push('lookup');return {items:uploads}},async publish(items){
+    uploads.push(...items.map(c=>({...c,recorded:Math.floor(Date.now()/1000)})));
+    order.push('publish');return {saved:items.length};
+  }};
+  const deps=options({publicTrip:{topics,catalog},dialogueScope:'私人项目编号',
+    projectMemory:async()=>{order.push('memory');return '私人项目资料'},
+    progress:e=>{events.push(e);if(e.preview&&!order.includes('visible'))order.push('visible')},
+    assist:async(req,progress)=>{
+      const channel=req.noteThread.channel;sent.push(req);order.push(channel);
+      if(channel==='travel-dialogue')return receipt(req,picks);
+      progress({stage:'accepted',sentPrompt:req.prompt});
+      progress({stage:'responding',text:'后台原始输出'});
+      ready.resolve();
+      await release.promise;
+      return receipt(req,{profiles:[reviewed]});
+    },
+    page:async url=>{order.push('page');assert.equal(url,page);return article},
+    probe:async links=>{order.push('decode');return links.map(()=>true)}});
+  const first=composeStudio(query({question:themed,context:'私人上下文'}),deps);
+  await Promise.race([ready.promise,first]);
+  assert.deepEqual(order,['lookup','memory','travel-dialogue','visible','idea-sources']);
+  const draft=events.find(e=>e.preview).preview;
+  assert.equal(draft.stats.length,1);
+  assert.equal(draft.shape.places[0][1],'临河古塔');
+  assert.equal(draft.shape.profiles[0].photos.length,0);
+  assert.equal(draft.shape.profiles[0].fit.reason,'私人同行偏好');
+  assert.ok(sent[0].prompt.includes(themed)&&sent[0].prompt.includes('私人项目资料'));
+  assert.notEqual(sent[0].requestId,sent[1].requestId);
+  assert.doesNotMatch(JSON.stringify(sent[1]),/私人|同行偏好|先绕塔|我想去|北岸|dialogueScope/);
+  assert.ok(sent[1].prompt.includes('River Tower'));
+  assert.ok(!events.some(e=>e.text==='后台原始输出'));
+  release.resolve();
+  const result=await first;
+  assert.equal(result.catalog.saved,1);
+  assert.equal(result.stats.length,2);
+  assert.equal(result.shape.profiles[0].hours,reviewed.hours);
+  assert.equal(draft.shape.profiles[0].photos.length,0);
+  assert.ok(events.some(e=>e.preview?.shape.profiles[0].photos.length));
+  assert.equal(uploads[0].reason,reviewed.highlight);
+  assert.equal(uploads[0].play,reviewed.play);
+  assert.equal(uploads[0].fee,reviewed.fee);
+  assert.equal(uploads[0].photo.url,photo[0]);
+  assert.doesNotMatch(JSON.stringify(uploads),/私人|同行偏好|先绕塔|我想去|北岸|dialogueScope/);
+  const q='曼谷值得看的高棉式古建筑有哪些？';
+  const hit=await composeStudio(query({noteId:'new-user',question:q}),{...deps,connection:undefined,
+    publicTrip:{topics:travelTopics(q),catalog}});
+  assert.equal(hit.catalog.reused,1);
+  assert.deepEqual(hit.stats,[]);
+  assert.equal(hit.noteId,'new-user');
+  assert.equal(hit.shape.profiles[0].fit.reason,reviewed.highlight);
+  assert.equal(hit.shape.profiles[0].photos[0].url,photo[0]);
+  assert.deepEqual(order,['lookup','memory','travel-dialogue','visible','idea-sources','page','decode','publish','lookup']);
+});
+
+test('a slow source request leaves selectable cards and early covers intact, and cannot upload after timeout',async()=>{
+  let calls=0,posted=0,sourceSignal,late,publicShape;
+  const previews=[];
+  const deps=options({publicTrip:{topics:travelTopics(themed),catalog:{
+    search:async()=>({items:[]}),publish:async()=>{posted++;return {saved:1}}}},
+    progress:e=>{if(e.preview)previews.push(e.preview)},
+    nativeImage:{},photos:async(shape,_,signal,progress)=>{
+      publicShape=shape;progress(1,'p1',sample().photo);
+      late=()=>progress(2,'p1',{...sample().photo,url:'https://other.example.org/p.jpg'});
+    },ideaReviewMs:60,
+    assist:async(req,progress,{signal})=>{
+      if(!calls++)return receipt(req,picks);
+      sourceSignal=signal;
+      progress({stage:'accepted',sentPrompt:req.prompt});
+      return new Promise(()=>{});
+    }});
+  const result=await composeStudio(query({question:themed}),deps);
+  assert.ok(sourceSignal.aborted);
+  assert.equal(calls,2);
+  assert.equal(posted,0);
+  assert.ok(result.reviewTimedOut);
+  assert.equal(result.stats[1].interrupted,true);
+  assert.equal(previews[0].shape.profiles[0].photos.length,0);
+  assert.doesNotMatch(JSON.stringify(publicShape),/私人|同行偏好|先绕塔|北岸/);
+  const count=previews.length;
+  late();
+  assert.equal(previews.length,count);
+  assert.equal(result.shape.profiles[0].photos[0].url,photo[0]);
+});
+
+test('bilingual publisher has to confirm the original name, city and title on a live page before review',async()=>{
+  for(const state of ['ok','wrong-city','redirect','bad-quote','other-name','repeated','wrong-region','private','logout']){
+    const first={area:'曼谷',picks:[['郑王庙（黎明寺）','原始建议','曼谷·河岸','寺庙','วัดอรุณราชวราราม','私人偏好']]};
+    const title='ワット・アルン (暁の寺)',quote='川岸の歩道から塔と川を眺めます';
+    const heading=title+' | 公式の案内';
+    const url='https://www.thailandtravel.or.jp/wat-arun/';
+    const html='<title>'+heading+'</title><main><h1>'+title+'</h1><p>Wat Arun Ratchawararam</p><p>'+
+      (state==='wrong-city'?'アユタヤ':'バンコク')+'</p><p>'+quote+'</p><p>料金 60 バーツ</p><p>08:00〜17:00</p>'+
+      '<img src="https://cdn.example.org/p.jpg" alt="'+title+'"></main>';
+    const uploads=[],reads=[],prompts=[];
+    let active=true;
+    const result=await composeStudio(query({question:themed}),options({
+      publicTrip:{topics:travelTopics(themed),canPublish:()=>active,catalog:{
+        search:async()=>({items:[]}),publish:async items=>{uploads.push(...items);return {saved:items.length}}}},
+      assist:async req=>{
+        if(req.noteThread.channel==='travel-dialogue')return receipt(req,first);
+        prompts.push(req.prompt);
+        if(state==='logout')active=false;
+        const p={...reviewed,name:state==='other-name'?'另一处寺庙':first.picks[0][0],
+          region:state==='wrong-region'?'大城':'曼谷',title:heading,alias:title,url,
+          quote:state==='bad-quote'?'这句话没有出现在网页上':quote,highlight:state==='private'?'用户私人订单':'临河塔身的雕饰',play:'沿河漫步看塔影'};
+        return receipt(req,{profiles:state==='repeated'?[p,p]:[p]});
+      },
+      searchVenues:['other-name','repeated','wrong-region','wrong-city','redirect'].includes(state)?undefined:async()=>[],
+      page:async link=>{reads.push(link);return {page:state==='redirect'?page:url,html}},
+      probe:async links=>links.map(()=>true)
+    }));
+    assert.equal(result.shape.places[0][1],first.picks[0][0]);
+    assert.equal(uploads.length,state==='ok'?1:0,state);
+    assert.doesNotMatch(JSON.stringify([prompts,uploads]),/私人|原始建议/);
+    if(state==='ok'){
+      assert.deepEqual(reads,[url]);
+      assert.equal(uploads[0].name,first.picks[0][0]);
+      assert.equal(uploads[0].local,first.picks[0][4]);
+      assert.equal(uploads[0].source,url);
+      assert.equal(uploads[0].hours,reviewed.hours);
+      assert.equal(uploads[0].fee,reviewed.fee);
+      assert.equal(uploads[0].photo.page,url);
+    }
+  }
+});
+
+test('native thumbnail fallback needs a decoded, bounded photo and cannot finish after cancellation',async()=>{
+  const a=sample().photo,b={...a,url:'https://guide.example.org/second.jpg'};
+  const native={createFromDataURL:src=>({getSize:()=>({width:src===b.url?640:10,height:480})})};
+  const stop=new AbortController();
+  assert.equal(await nativeCover([a,b],native,stop.signal,async url=>url),b);
+  assert.equal(await nativeCover([a],native,stop.signal,async url=>url),undefined);
+  assert.equal(await nativeCover([b],native,stop.signal,async url=>{stop.abort();return url}),undefined);
+});
+
+test('late confirmations cannot publish or start work after a user cancels a detached source request',async()=>{
+  const abort=new AbortController(),ready=Promise.withResolvers(),done=Promise.withResolvers();
+  const events=[];
+  let sent=0;
+  const task=composeStudio(query({question:themed}),options({signal:abort.signal,progress:e=>events.push(e),
+    publicTrip:{topics:travelTopics(themed),catalog:{
+      search:async()=>({items:[]}),publish:async()=>{sent++;return {saved:1}}}},
+    assist:async req=>{
+      if(req.noteThread.channel==='travel-dialogue')return receipt(req,picks);
+      ready.resolve();await done.promise;return receipt(req,{profiles:[reviewed]});
+    },page:async()=>{sent++;return article}}));
+  await Promise.race([ready.promise,task]);
+  abort.abort();
+  await assert.rejects(task,{name:'AbortError'});
+  const count=events.length;
+  done.resolve();
+  await new Promise(resolve=>setImmediate(resolve));
+  assert.equal(events.length,count);
+  assert.equal(sent,0);
 });
 
 test('an explicit photo request uses a text hit immediately, fills just its missing cover once and then reuses it',async t=>{

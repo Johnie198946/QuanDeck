@@ -9,6 +9,23 @@ import {galleryLead,galleryPage,pagePhotos,pictureCandidates,travelPicture,pool,
 
 const bounded=(signal,ms)=>AbortSignal.any([signal,AbortSignal.timeout(ms)]);
 
+// Some public sites serve the renderer a delayed or unusable hotlink.
+// The same pinned reader as the local image viewer can verify the original.
+// A content type, image tag or cached thumbnail alone is never sufficient.
+export async function nativeCover(candidates,nativeImage,signal,picture=travelPicture){
+  if(!nativeImage)return;
+  const stop=bounded(signal,6500);
+  for(const photo of candidates.slice(0,2)){
+    if(stop.aborted)return;
+    try{
+      const data=await picture(photo.url,stop);
+      if(stop.aborted||!data)continue;
+      const {width,height}=nativeImage.createFromDataURL(data).getSize();
+      if(width>=200&&height>=120&&width*height<=48000000)return photo;
+    }catch{/* A different published photo may still be readable. */}
+  }
+}
+
 async function displayCover(probe,url,page,signal){
   if(signal.aborted)return false;
   const stop=bounded(signal,8000);
