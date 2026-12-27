@@ -2,6 +2,7 @@ import {createHash, randomBytes} from 'node:crypto';
 import {constants} from 'node:fs';
 import {lstat, open, realpath, unlink} from 'node:fs/promises';
 import path from 'node:path';
+import {indexedHeader,readIndex,materialLabels,materialPreview} from './material-index.mjs';
 import {keyId, seal, subkey, unseal} from './secure-envelope.mjs';
 
 export const maxBytes = 25*1024*1024;
@@ -34,13 +35,12 @@ function decode(value,max) {
   return bytes;
 }
 
-export function encryptMaterial(master,scope,{name,project,bytes},id=randomBytes(16).toString('hex'),revision=1) {
+export function encryptMaterial(master,scope,{name,project,bytes,labels},id=randomBytes(16).toString('hex'),revision=1) {
   if (!allowed(name) || !Buffer.isBuffer(bytes) || typeof project!=='string' || !project.length || project.length>256) throw denied();
   const prefix={id,revision,keyId:keyId(master),size:bytes.length};
   const identity=aad(scope,prefix), secret=key(master,scope);
   const payload=seal(secret,[...identity,'content'],bytes,'QDM1');
-  const meta=Buffer.from(JSON.stringify({name,project,digest:hash(payload)}));
-  if (meta.length>4096) throw invalid();
+  const meta=indexedHeader({name,project,digest:hash(payload)},bytes,labels);
   const header=seal(secret,[...identity,'header'],meta,'QDM1');
   return {...prefix,header:header.toString('base64'),payload:payload.toString('base64')};
 }
@@ -53,7 +53,7 @@ export function openMaterial(master,scope,record,content=false) {
   try { meta=JSON.parse(metadata.toString('utf8')); } catch { throw invalid(); }
   if (!allowed(meta?.name) || typeof meta.project!=='string' || !meta.project || meta.project.length>256 ||
       !/^[a-f0-9]{64}$/.test(meta.digest)) throw invalid();
-  const result={id:record.id,revision:record.revision,size:record.size,name:meta.name,project:meta.project};
+  const result={id:record.id,revision:record.revision,size:record.size,name:meta.name,project:meta.project,...readIndex(meta)};
   if (!content) return result;
   const payload=decode(record.payload,maxBytes);
   if (payload.length!==record.size+32 || hash(payload)!==meta.digest)throw invalid();
@@ -134,6 +134,12 @@ export function createMaterialSession({subject,devices,dialogs,project,request,a
     }
     const previous=action.op==='upload' && action.id===undefined ? null : selected(action);
     const item=previous && openMaterial(master,subject,previous);
+    if(action.op==='readMaterial'){
+      const record=await request(uri+'/'+item.id,{},36*1024*1024);
+      active();
+      if(record.header!==previous.header || record.revision!==item.revision || record.id!==item.id)throw conflict();
+      return {material:materialPreview(openMaterial(master,subject,record,true))};
+    }
     if(action.op==='remove'){
       const confirm=await dialogs.showMessageBox({type:'warning',message:'移除这份在线资料？',
         detail:item.name+' · 版本 '+item.revision+'\n移除后无法从服务器恢复。本机原文件保留。',
@@ -159,6 +165,7 @@ export function createMaterialSession({subject,devices,dialogs,project,request,a
       await writeSelection(target.root,picked.filePath,bytes,active);
       return {ok:true};
     }
+    const labels=materialLabels(action.labels);
     const pick=await dialogs.showOpenDialog({title:'从当前项目文件夹选择一份资料',defaultPath:target.root,properties:['openFile'],
       filters:[{name:'文档、图片和音视频',extensions}]});
     if(pick.canceled || !pick.filePaths?.[0])return {canceled:true};
@@ -167,7 +174,7 @@ export function createMaterialSession({subject,devices,dialogs,project,request,a
     const confirm=await dialogs.showMessageBox({type:'question',
       message:previous?'替换在线版本？':'加密并上传这份资料？',
       detail:target.name+' · '+file.name+'（'+file.bytes.length+' 字节）'+(item?'\n替换 '+item.project+' · '+item.name+' 的第 '+item.revision+' 版，旧版不可找回。':'')+
-        '\n只发送这份资料。文件名、项目名和内容在本机加密，服务器可见账号标识、大小与版本。',
+        (labels?'\n地点和标签 · '+labels:'')+'\n仅上传所选文件。文件内容、名称、项目名、标签和短文本索引在本机加密，服务器可见账号标识、大小与版本。',
       buttons:['取消',previous?'加密并替换':'加密并上传'],defaultId:0,cancelId:0});
     if(confirm.response!==1)return {canceled:true};
     active();
@@ -180,7 +187,7 @@ export function createMaterialSession({subject,devices,dialogs,project,request,a
     }
     const current=await project(action.projectId);
     if(current.root!==target.root || current.name!==target.name)throw conflict();
-    const record=encryptMaterial(master,subject,{...file,project:target.name},item?.id,(item?.revision??0)+1);
+    const record=encryptMaterial(master,subject,{...file,project:target.name,labels},item?.id,(item?.revision??0)+1);
     const {keyId:ref,header,payload}=record;
     active();
     const saved=await request(uri+'/'+record.id,{method:'PUT',revision:record.revision-1,body:{keyId:ref,header,payload}});

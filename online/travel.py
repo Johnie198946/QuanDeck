@@ -9,6 +9,7 @@ import unicodedata
 from contextlib import contextmanager
 from urllib.parse import parse_qsl, unquote, urlsplit
 
+from .atlas import MEDIA_BASE, Atlas
 from .materials import Problem
 
 # Keep descriptive material longer than volatile visiting information.
@@ -224,6 +225,7 @@ class TravelCatalog:
     def __init__(self, path, clock=time.time):
         self.path = path
         self.clock = clock
+        self.atlas = Atlas(path.with_name("atlas.sqlite"))
 
     @contextmanager
     def connection(self, write=False):
@@ -254,20 +256,37 @@ class TravelCatalog:
         self.path.chmod(0o600)
 
     def ready(self):
+        self.atlas.ready()
         with self.connection() as db:
             db.execute("SELECT recorded FROM places LIMIT 1").fetchone()
 
     def search(self, body):
         keys = body.get("keys")
         require(
-            set(body) == {"keys"} and isinstance(keys, list) and 1 <= len(keys) <= 4
+            set(body) in ({"keys"}, {"keys", "page"})
+            and isinstance(keys, list) and 1 <= len(keys) <= 4
         )
         require(all(isinstance(k, str) and KEY.fullmatch(k) for k in keys))
         require(len(set(keys)) == len(keys))
         now = int(self.clock())
+        page = body.get("page", 0)
+        require(type(page) is int and 0 <= page <= 31)
         items = []
+        curated = self.atlas.search(keys, now, page)
         with self.connection() as db:
             for key in keys:
+                group = curated.get(key, [])
+                items.extend(group)
+                # Additional pages never walk user history or return page 1
+                # again. A short first page may be supplemented by shared facts.
+                if page or len(group) == 6:
+                    continue
+                identities = {
+                    normalized(label)
+                    for value in group
+                    for label in (value["name"], value["local"]) if label
+                }
+                slots = 6 - len(group)
                 rows = db.execute(
                     """SELECT payload, recorded FROM places WHERE topic=? AND recorded>?
                        ORDER BY (recorded>?) DESC, quality DESC, recorded DESC, venue LIMIT 6""",
@@ -275,11 +294,20 @@ class TravelCatalog:
                 )
                 for payload, recorded in rows:
                     value = json.loads(payload)
+                    if group and (
+                        normalized(value["local"]) in identities
+                        or normalized(value["name"]) in identities
+                        or recorded <= now - 86400
+                    ):
+                        continue
                     value["photo"] = venue_photo(value["photo"])
                     if recorded <= now - FACT_AGE:
                         for field in ("fee", "hours", "feeSource", "hoursSource"):
                             value[field] = ""
                     items.append({"key": key, "recorded": recorded, **value})
+                    slots -= 1
+                    if slots == 0:
+                        break
         return {"items": items}
 
     def publish(self, body):
@@ -288,6 +316,9 @@ class TravelCatalog:
             set(body) == {"items"} and isinstance(items, list) and 1 <= len(items) <= 6
         )
         checked = [card(item) for item in items]
+        # A guest cannot claim a trusted, content-addressed local thumbnail.
+        for _, _, row in checked:
+            require(not row["photo"] or not row["photo"]["url"].startswith(MEDIA_BASE))
         now = int(self.clock())
         accepted = 0
         seen = set()

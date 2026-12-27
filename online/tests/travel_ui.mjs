@@ -1,16 +1,20 @@
 // Optional Playwright leg of travel_interop.mjs. Use fresh browser contexts,
 // a temporary server database, synthetic photos and signed-out clients.
 import assert from 'node:assert/strict';
+import {homedir} from 'node:os';
 
 export async function exercise(question,ask,holiday=false){
   const {chromium}=await import(process.env.QUANDECK_PLAYWRIGHT_MODULE||'playwright');
-  const browser=await chromium.launch({channel:'chrome',headless:true});
+  const browser=await chromium.launch(process.platform==='darwin'
+    ?{executablePath:homedir()+'/.codex/browser-tests/chromium'}:{});
   const origin=process.env.QUANDECK_UI_URL||'http://127.0.0.1:4173';
   const key='quandeck.personal-knowledge.v1';
   const errors=[];
   try{
     for(const index of [0,1]){
-      const page=await browser.newPage({viewport:{width:index?1280:1512,height:940},locale:'zh-CN'});
+      const context=await browser.newContext({viewport:{width:index?1280:1512,height:940},locale:'zh-CN'});
+      try{
+      const page=await context.newPage();
       page.setDefaultTimeout(25000);
       page.on('pageerror',e=>{errors.push(e.message);console.error(e.message)});
       const shot=async name=>{
@@ -128,7 +132,8 @@ export async function exercise(question,ask,holiday=false){
         await shot('error');
         console.error((await page.locator('body').innerText()).slice(-900));
         throw error;
-      }finally{await page.close()}
+      }
+      }finally{await context.close()}
     }
     assert.deepEqual(errors,[]);
   }finally{await browser.close()}

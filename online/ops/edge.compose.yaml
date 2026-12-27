@@ -15,6 +15,7 @@ services:
     env_file: [ "${QD_ROOT:-/opt/quandeck/current}/release.env" ]
     volumes:
       - ${QD_ROOT:-/opt/quandeck/current}/online/ops/knowledge_app.py:/app/qd_knowledge.py:ro
+      - ${QD_ROOT:-/opt/quandeck/current}/online/ops/wiki_access.py:/app/qd_wiki_access.py:ro
     environment:
       LEGACY_AGENT_SCHEDULE_ALLOWLIST: ""
       PUBLICATION_AI_TOOLKIT_SCHEDULE_ID: ""

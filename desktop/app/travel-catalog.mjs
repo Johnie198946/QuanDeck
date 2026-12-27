@@ -192,8 +192,9 @@ const full=card=>!!(card.photo&&card.fee&&card.hours);
 // A public street or a hot spring district may not have a single ticket or
 // opening schedule. Leave unknown fields blank, without making everyone
 // immediately repeat an unsuccessful search.
-const currentEnough=card=>full(card)||card.recorded>Date.now()/1000-86400;
+const currentEnough=card=>card.atlas===1||full(card)||card.recorded>Date.now()/1000-86400;
 function sameVenue(a,b){
+  if(a.atlas===1&&b.atlas===1&&a.source===b.source)return true;
   if(a.key!==b.key||fold(a.region)!==fold(b.region))return false;
   const guide=publisherGuide(a);
   return !!guide&&guide.url===publisherGuide(b)?.url||
@@ -209,19 +210,20 @@ function selection(items,topics,limit,seen){
   const groups=topics.map(topic=>{
     const group=[];
     for(const row of items){
+      const reviewed=row?.atlas===1;
       if(row?.key!==topic.key||!matchesCity(topic.city,row.region)||!Number.isSafeInteger(row.recorded)||
-        row.recorded<=0||row.recorded>Date.now()/1000+300||row.recorded<Date.now()/1000-30*86400)continue;
+        row.recorded<=0||row.recorded>Date.now()/1000+300||row.recorded<Date.now()/1000-(reviewed?180:30)*86400)continue;
       const clean=publicCard(row);
       if(!clean||row.photo&&!clean.photo||row.fee&&!clean.fee||row.hours&&!clean.hours||
         seen&&alreadySeen(clean,seen))continue;
       if(row.recorded<Date.now()/1000-7*86400)clean.fee=clean.hours=clean.feeSource=clean.hoursSource='';
-      group.push({...clean,recorded:row.recorded});
+      group.push({...clean,recorded:row.recorded,...reviewed&&{atlas:1}});
     }
     return group.sort((a,b)=>Number(full(b))-Number(full(a))||Number(currentEnough(b))-Number(currentEnough(a))||Number(!!b.photo)-Number(!!a.photo));
   });
   // A city with many hits must not crowd the other destination out.
   const cards=[];
-  for(let i=0;i<6;i++)for(const group of groups){
+  for(let i=0;i<items.length&&cards.length<limit;i++)for(const group of groups){
     const v=group[i];
     if(v&&cards.length<limit&&!cards.some(c=>sameVenue(c,v)))cards.push(v);
   }
@@ -309,9 +311,19 @@ export async function withTravelCatalog(input,options,generate,recoverCover){
   let cards=[],unavailable=false;
   if(catalog){
     try{
-      const result=await catalog.search(topics.map(t=>t.key),AbortSignal.any([signal,AbortSignal.timeout(1800)]));
-      if(!Array.isArray(result?.items)||result.items.length>24)throw Error('invalid catalogue');
-      cards=selection(result.items,topics,limit,seen);
+      const stop=AbortSignal.any([signal,AbortSignal.timeout(1800)]);
+      const keys=topics.map(t=>t.key), all=[];
+      // Keep seen names entirely on device. Ask for the next public page
+      // only after an explicit More, without sending IDs of visited places.
+      for(let page=0;page<32;page++){
+        const result=await catalog.search(keys,stop,page);
+        if(!Array.isArray(result?.items)||result.items.length>24)throw Error('invalid catalogue');
+        guard();
+        all.push(...result.items);
+        cards=selection(all,topics,limit,seen);
+        if(!seen||cards.length>=limit||!keys.some(key=>result.items.filter(
+          row=>row?.key===key&&row.atlas===1).length===6))break;
+      }
     }catch{unavailable=true}
     guard();
   }
@@ -323,7 +335,11 @@ export async function withTravelCatalog(input,options,generate,recoverCover){
   // A fresh text-only card can answer a general request, but it does
   // not satisfy a request that explicitly asks for photos.
   const needsPhoto=input.dialogue&&/照片|相片|图片|实景图|配图/u.test(input.question);
-  const satisfied=c=>currentEnough(c)&&(!needsPhoto||!!c.photo);
+  const liveFields=[];
+  if(/门票|票价/u.test(input.question))liveFields.push('fee');
+  if(/开放时[间段]|营业时间/u.test(input.question))liveFields.push('hours');
+  const satisfied=c=>currentEnough(c)&&(!needsPhoto||!!c.photo)&&
+    (c.atlas!==1||liveFields.every(k=>c[k]));
   if(cached&&(seen||!missing.length&&cards.every(satisfied)))return cached;
   let saved=0;
   async function publish(items){
@@ -375,7 +391,7 @@ export async function withTravelCatalog(input,options,generate,recoverCover){
     // Supply only the public gaps. The provider owns the conversation,
     // including any clarification and all research for those gaps.
     const gaps=refresh.map(c=>[c.name,c.region,
-      (currentEnough(c)?['photo']:['photo','fee','hours']).filter(k=>!c[k])]);
+      (currentEnough(c)?['photo',...liveFields]:['photo','fee','hours']).filter(k=>!c[k])]);
     job.guide=[missing.length&&cached&&'已展示其他地区的公开卡片，尚缺'+focus+'的资料。',
       gaps.length&&'已展示地点中仍缺的资料为'+JSON.stringify(gaps)+'。'].filter(Boolean).join('');
     job.contribute=!!catalog;

@@ -315,7 +315,7 @@ function discoveryOnly(q:string){
 }
 const anotherBatch=(q:string)=>q===moreIdeasQuestion||q==='再推荐一批没看过的地点，每处一句玩法。'||q==='再推荐 3 处没看过的地点，每处一句玩法。'||/^(?:再|还有)?(?:更多|多来几个|换一批|来一组|来几个|来几处|别的吗|还有吗|还有没有)[。?？!！]?$/u.test(q);
 // A short request for sights can start a trip or follow another topic in an existing one.
-export const sightseeingIntent=(s:string)=>/景点|游览|观光|打卡点|名胜古迹|好去处|好[玩逛]|值得一?[逛玩去]|逛一?逛|(?:必[去看逛]|可[逛玩])的地方|去哪[里儿]?逛|(?:能|可以)玩(?:什么|啥)|things to do in|places to visit in|what to (?:see|do) in/i.test(s);
+export const sightseeingIntent=(s:string)=>/(?:线|線|line)\s*(?:沿[线線])?\s*(?:铁路摄影|铁道摄影|火车机位)[。！？!?.\s]*$|景点|游览|观光|打卡点|名胜古迹|好去处|好[玩逛]|值得一?[逛玩去]|逛一?逛|(?:必[去看逛]|可[逛玩])的地方|去哪[里儿]?逛|(?:能|可以)玩(?:什么|啥)|things to do in|places to visit in|what to (?:see|do) in/i.test(s);
 export function placeIdeaIntent(text:string){
   const q=cleanQuestion(text);
   if(!discoveryOnly(q))return false;

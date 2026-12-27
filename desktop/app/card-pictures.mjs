@@ -188,6 +188,7 @@ export function pexelsPhoto(page,provided){
 
 export function fixedPicture(src){
  if(!web(src))return;
+ if(/^https:\/\/www\.t-react\.com\/quandeck\/v1\/travel\/media\/[a-f0-9]{64}\.(?:jpg|webp|png)$/.test(src))return src;
  const u=new URL(src);
  const id=u.pathname.match(/^\/photos\/([1-9]\d{3,10})\/pexels-photo-\1\.jpeg$/)?.[1];
  if(u.origin==='https://images.pexels.com'&&id)return pexelsPhoto('https://www.pexels.com/photo/'+id+'/');

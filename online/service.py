@@ -11,7 +11,7 @@ from pathlib import Path
 
 import httpx
 from fastapi import FastAPI, Request
-from fastapi.responses import JSONResponse
+from fastapi.responses import JSONResponse, Response
 from starlette.concurrency import run_in_threadpool
 
 from .discovery import cards, handoff, term
@@ -152,7 +152,7 @@ def create_app(directory=None, transport=None):
             result = JSONResponse({"error": "native_only"}, status_code=403)
         else:
             result = await call_next(request)
-        result.headers["Cache-Control"] = "no-store"
+        result.headers.setdefault("Cache-Control", "no-store")
         result.headers["X-Content-Type-Options"] = "nosniff"
         return result
 
@@ -199,6 +199,21 @@ def create_app(directory=None, transport=None):
     async def travel_search(request: Request):
         await legacy_travel_session(request)
         return await run_in_threadpool(travel.search, await read_json(request))
+
+    @app.api_route(PREFIX + "/travel/media/{filename}", methods=["GET", "HEAD"])
+    async def travel_media(filename: str, request: Request):
+        content, mime = await run_in_threadpool(
+            travel.atlas.picture, filename, int(travel.clock())
+        )
+        return Response(
+            b"" if request.method == "HEAD" else content,
+            media_type=mime,
+            headers={
+                "Cache-Control": "public, max-age=86400, immutable",
+                "ETag": '"' + filename[:64] + '"',
+                "Content-Length": str(len(content)),
+            },
+        )
 
     @app.post(PREFIX + "/travel/cards")
     async def travel_cards(request: Request):

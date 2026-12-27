@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { PrivateMaterials } from './PrivateMaterials';
 import { desktopHost } from '../../integration/desktop';
 import type { OnlineAction, OnlineResult, OnlineTerms, MaterialRow, Suggestion } from '../../integration/online';
 
@@ -24,6 +25,7 @@ export function OnlineSettings({projectId,projectName}:{projectId:string;project
   const [files,setFiles]=useState<MaterialRow[]>(),[cards,setCards]=useState<Suggestion[]>();
   const [query,setQuery]=useState(''),[kind,setKind]=useState<'flight'|'hotel'>('flight');
   const [preview,setPreview]=useState<OnlineResult['preview']>();
+  const [labels,setLabels]=useState('');
   const [cooldown,setCooldown]=useState(0);
   const generation=useRef(0);
   const start=useRef<HTMLInputElement>(null);
@@ -45,7 +47,7 @@ export function OnlineSettings({projectId,projectName}:{projectId:string;project
   },[cooldown]);
   function clear(){
     setFiles(undefined);setCards(undefined);setTerms(undefined);setPreview(undefined);setQuery('');
-    setPhone('');setCode('');setAgree(false);setPage('files');
+    setPhone('');setCode('');setLabels('');setAgree(false);setPage('files');
   }
   async function run(action:OnlineAction) {
     if(!request || (busy && action.op!=='logout'))return;
@@ -76,6 +78,7 @@ export function OnlineSettings({projectId,projectName}:{projectId:string;project
         const updated=await request({op:'list'});
         if(current!==generation.current)return;
         setFiles(updated.files);
+        if(action.op==='upload')setLabels('');
         setMessage(action.op==='remove'?'在线副本已移除，本机原件保留。':'在线版本已保存。');
       }
     } catch(error) {
@@ -134,9 +137,14 @@ export function OnlineSettings({projectId,projectName}:{projectId:string;project
           {page==='files' && <>
             <p>{projectId?'当前项目为「'+projectName+'」。':'请先选择项目，再上传或下载资料。'}在线列表包含此账号的全部项目。每次只同步所选文件，单份最多 25 MiB，账号共 256 MiB。</p>
             <p>文件名、项目名和内容在本机加密。首次上传需单独保存同步恢复密钥。服务器无法找回密钥，换机解密时需要它。</p>
+            <div className="qd-profile-form">
+              <label>地点和标签（选填）<input value={labels} maxLength={96} onChange={event=>setLabels(event.currentTarget.value)} placeholder="如京都、清水寺、春天"/></label>
+              <p>上传或替换时同时保存。图片和视频可按标签查找，JSON、CSV、Markdown 和纯文本还会生成加密摘要。</p>
+            </div>
             <div className="qd-settings-form-actions">
+              <PrivateMaterials inSettings/>
               <button type="button" className="qd-btn ghost" onClick={()=>void run({op:'list'})}>{files?'刷新列表':'查看在线资料'}</button>
-              <button type="button" className="qd-btn primary" disabled={!projectId} onClick={()=>void run({op:'upload',projectId})}>选择文件上传</button>
+              <button type="button" className="qd-btn primary" disabled={!projectId} onClick={()=>void run({op:'upload',projectId,labels})}>选择文件上传</button>
               {!!files?.length&&<button type="button" className="qd-btn ghost" onClick={()=>void run({op:'syncKey'})}>另存同步密钥</button>}
             </div>
             {files?.length===0 && <p>此账号暂无在线资料。</p>}
@@ -146,7 +154,7 @@ export function OnlineSettings({projectId,projectName}:{projectId:string;project
                 <div><strong>{file.name}</strong><p>{file.project} · 第 {file.revision} 版 · {Math.ceil(file.size/1024)} KiB</p></div>
                 <div className="qd-settings-form-actions" role="group" aria-label={file.name}>
                   <button className="qd-btn ghost" type="button" disabled={!projectId} onClick={()=>void run({op:'download',projectId,...version})}>下载副本</button>
-                  <button className="qd-btn ghost" type="button" disabled={!projectId} onClick={()=>void run({op:'upload',projectId,...version})}>替换</button>
+                  <button className="qd-btn ghost" type="button" disabled={!projectId} onClick={()=>void run({op:'upload',projectId,labels:labels||file.labels,...version})}>替换</button>
                   <button className="qd-btn ghost" type="button" onClick={()=>void run({op:'remove',...version})}>移除</button>
                 </div>
               </div>;

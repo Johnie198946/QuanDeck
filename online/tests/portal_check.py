@@ -1,6 +1,7 @@
 """Optional isolated Playwright check. It cannot reach the login server."""
 
 import argparse
+import sys
 from pathlib import Path
 
 from playwright.sync_api import expect, sync_playwright
@@ -121,18 +122,23 @@ def check(page, width, output):
 def run():
     args = argparse.ArgumentParser()
     args.add_argument("--output", type=Path)
-    args.add_argument("--channel", default=None)
     options = args.parse_args()
     with sync_playwright() as api:
-        browser = api.chromium.launch(channel=options.channel)
+        browser = api.chromium.launch(
+            executable_path=str(Path.home()/".codex/browser-tests/chromium")
+            if sys.platform == "darwin" else None
+        )
         try:
             for width, height in ((320, 720), (768, 900), (1024, 768), (1440, 900)):
-                page = browser.new_page(
+                context = browser.new_context(
                     viewport={"width": width, "height": height}, service_workers="block"
                 )
-                page.set_default_timeout(16000)
-                check(page, width, options.output)
-                page.close()
+                try:
+                    page = context.new_page()
+                    page.set_default_timeout(16000)
+                    check(page, width, options.output)
+                finally:
+                    context.close()
         finally:
             browser.close()
 

@@ -115,7 +115,7 @@ export function createOnlineClient({devices,dialogs,project,openExternal,fetcher
     const {request}=transport(session);
     const post=(path,body,signal)=>request(base+'/travel/'+path,{method:'POST',body,signal,anonymous:true});
     return {
-      search:(keys,signal)=>post('search',{keys},signal),
+      search:(keys,signal,page=0)=>post('search',page?{keys,page}:{keys},signal),
       publish:(items,signal)=>post('cards',{items},signal),
     };
   }
@@ -196,7 +196,7 @@ export function createOnlineClient({devices,dialogs,project,openExternal,fetcher
         await openExternal(url.href);
         return {ok:true};
       }
-      if(!['upload','list','download','remove','syncKey'].includes(action.op))throw invalid();
+      if(!['upload','list','download','remove','syncKey','readMaterial'].includes(action.op))throw invalid();
       const result=await state.materials.transfer(action);
       active();
       return result;

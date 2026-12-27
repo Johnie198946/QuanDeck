@@ -6,6 +6,74 @@ import {pagePhotos,pictureCandidates} from './app/travel-gallery.mjs';
 import {createTurnCovers,loadIdeaAlbum} from './app/travel-idea-photos.mjs';
 import {readIdeas,findIdeaSources,addedIdeaPages} from './app/travel-ideas.mjs';
 
+test('reviewed country guides resolve aliases and everyday questions with no private qualifiers',()=>{
+  for(const [country,alias] of [['日本','japan'],['泰国','Thailand'],['马来西亚','Malaysia'],
+    ['土耳其','Türkiye'],['英国','United Kingdom'],['德国','Deutschland'],['瑞士','Schweiz'],
+    ['捷克','Czechia'],['克罗地亚','Croatia']]){
+    const list=travelTopics(country+'旅行攻略');
+    assert.deepEqual(list.map(r=>r.city),[country]);
+    assert.deepEqual(travelTopics(alias+'旅游攻略'),list);
+  }
+  for(const [query,city] of [['给我一份大阪旅行攻略','大阪'],['英国伦敦有什么好玩的？','伦敦'],
+    ['日本北海道札幌旅行攻略','札幌'],['日本只见线铁路摄影','只见线'],['推荐几个Praha景点','布拉格']]){
+    const picked=travelTopics(query);
+    assert.deepEqual(picked?.map(r=>r.city),[city],query);
+    assert.equal(wantsPlaces(query,picked),true);
+  }
+  for(const query of ['写一篇我的伦敦攻略','公司公寓攻略','日本明天旅行攻略','德国本周末景点攻略',
+    '英国东京攻略','看我的收藏做一份大阪攻略','旅行攻略','我的资料有什么好玩的','日本交通攻略',
+    '京都行程安排','给我一份英国伦敦私人景点攻略','伦敦夜市开放时间','法国巴黎旅行攻略'])
+    assert.equal(travelTopics(query),undefined,query);
+});
+
+test('a checked guide lasts up to 180 days but does not extend the life of volatile facts',async()=>{
+  const checked=[0,1].map(i=>record(i,{source:source+i,atlas:1,recorded:now()-50*86400}));
+  const hit=await withTravelCatalog(input,options(checked),forbidden);
+  assert.equal(hit.catalog.reused,2);
+  assert.ok(hit.shape.profiles.every(p=>!p.fee&&!p.hours&&p.photos[0].url===photo.url));
+  for(const list of [checked.map(c=>({...c,recorded:now()-181*86400})),checked.map(c=>({...c,atlas:undefined}))]){
+    let invoked=false;
+    await withTravelCatalog(input,options(list),(_,o)=>{
+      invoked=true;
+      return fresh(record(),o.catalogJob,false);
+    });
+    assert.equal(invoked,true);
+  }
+  let gaps;
+  await withTravelCatalog({...input,dialogue:true,question:question+'，请给门票和开放时间'},options(checked),(_,o)=>{
+    gaps=o.catalogJob.guide;
+    return fresh(record(),o.catalogJob,false);
+  });
+  assert.match(gaps,/fee/);
+  assert.match(gaps,/hours/);
+});
+
+test('More requests the next public page only after excluding the seen venues on device',async()=>{
+  const opts=options([]);
+  opts.publicTrip.topics=topics.slice(0,1);
+  const pages=[];
+  const card=i=>record(0,{atlas:1,name:'古塔'+i,local:'Tower '+i,source:source+'/'+i});
+  const seen=Array.from({length:6},(_,i)=>[card(i).name,card(i).region,card(i).local]);
+  opts.publicTrip.catalog.search=async (keys,stop,page)=>{
+    assert.deepEqual(keys,[topics[0].key]);
+    assert.equal(stop.aborted,false);
+    pages.push(page);
+    return {items:Array.from({length:6},(_,i)=>card(i+page*6))};
+  };
+  const out=await withTravelCatalog({...input,expandIdeas:{seen}},opts,forbidden);
+  assert.deepEqual(pages,[0,1]);
+  assert.deepEqual(out.shape.places.map(r=>r[1]),Array.from({length:6},(_,i)=>card(i+6).name));
+});
+
+test('only exact content-addressed atlas photos use the fixed image loader',async()=>{
+  const {fixedPicture}=await import('./app/card-pictures.mjs');
+  const url='https://www.t-react.com/quandeck/v1/travel/media/'+'a'.repeat(64)+'.jpg';
+  assert.equal(fixedPicture(url),url);
+  for(const bad of [url+'?id=x',url+'#preview',url.replace('/travel/','/materials/'),url.replace('https','http'),
+    url.replace('t-react.com','t-react.com.example.org'),url.replace('.jpg','.svg'),url.replace('aa','a')])
+    assert.equal(fixedPicture(bad),undefined);
+});
+
 const question='我想去曼谷和大城，看高棉风建筑';
 const topics=travelTopics(question);
 const input={question,mode:'ideas',noteId:'new-note',revision:5,requestId:'holder'};

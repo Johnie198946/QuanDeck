@@ -174,6 +174,71 @@ async function harness(t){
   return {settings,client,command:client()};
 }
 
+test('private material list uses only an encrypted index, originals require a versioned authenticated read',async t=>{
+  const {settings:s,command,client}=await harness(t);
+  await command(login);
+  const labels='京都 纸样小径';
+  const docs=[
+    ['places.json',Buffer.from(JSON.stringify({places:[{name:'样本花园',region:'测试府'}]})),'text','样本花园'],
+    ['travel.csv',Buffer.from('地点,描述\n样本市,小径'),'text','样本市'],
+    ['mock.jpg',Buffer.from([255,216,255,224,34,255,217]),'image'],
+    ['mock.mp4',Buffer.from('\0\0\0\x14ftypisom0000'),'video'],
+  ];
+  for(const [n,data] of docs){
+    s.selected=path.join(s.root,n);
+    await fs.writeFile(s.selected,data);
+    await command({...send,labels});
+  }
+  const b=client();
+  await b(login);
+  const start=s.requests.length;
+  const {files}=await b({op:'list'});
+  assert.equal(files.length,4);
+  assert.equal(s.requests.length,start+1);
+  assert.equal(s.requests.at(-1).pathname,'/quandeck/v1/materials');
+  assert.ok(files.every(f=>f.labels===labels&&!('bytes' in f)&&!('payload' in f)));
+  assert.doesNotMatch(JSON.stringify(s.requests),/京都|纸样小径|样本花园|样本市|mock.mp4|places.json/);
+  for(const [n,data,type,snippet] of docs){
+    const row=files.find(f=>f.name===n);
+    if(snippet)assert.ok(row.snippet.includes(snippet));
+    else assert.equal(row.snippet,undefined);
+    const version={op:'readMaterial',id:row.id,revision:row.revision};
+    const {material}=await b(version);
+    assert.equal(material.type,type);
+    if(type==='text')assert.equal(material.text,data.toString());
+    else assert.deepEqual(Buffer.from(material.src.split(',')[1],'base64'),data);
+    assert.equal(s.requests.at(-1).method,'GET');
+    await assert.rejects(b({...version,revision:999}),/版本已变化/);
+  }
+  const first=files[0];
+  const read={op:'readMaterial',id:first.id,revision:first.revision};
+  await command({...send,id:first.id,revision:first.revision});
+  await assert.rejects(b(read),/版本已变化/);
+  await b({op:'logout'});
+  await assert.rejects(b(read),/重新登录/);
+  assert.equal(s.requests.some(r=>r.pathname.includes('/travel/')),false);
+});
+
+test('bounded private snippets and unsupported media preserve the actual encrypted bytes',async t=>{
+  const master=randomBytes(32);
+  const bytes=Buffer.from(('展览🌳\\\n京都\t文字 ').repeat(7000));
+  const labels='资料'.repeat(48);
+  const record=encryptMaterial(master,subject,{name:'index.md',project,bytes,labels});
+  assert.ok(Buffer.from(record.header,'base64').length<=4128);
+  const result=openMaterial(master,subject,record,true);
+  assert.deepEqual(result.bytes,bytes);
+  assert.equal(result.labels,labels);
+  assert.ok(result.snippet.length>50&&result.snippet.length<=1401&&result.snippet.includes('京都'));
+  const {settings:s,command}=await harness(t);
+  await command(login);
+  s.selected=path.join(s.root,'fake.png');
+  await fs.writeFile(s.selected,'<svg onload="unexpected"></svg>');
+  await assert.rejects(command({...send,labels:'X'.repeat(1000)}),/标签/);
+  await command(send);
+  const [file]=(await command({op:'list'})).files;
+  await assert.rejects(command({...file,op:'readMaterial'}),/预览/);
+});
+
 test('lost acknowledgement retries exactly once, independent device restores, CAS protects writes and deletes',async t=>{
   const {settings:s,command,client}=await harness(t);
   assert.equal((await command({op:'status'})).signedIn,false);
