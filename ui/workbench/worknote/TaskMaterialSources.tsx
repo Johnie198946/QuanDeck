@@ -125,7 +125,7 @@ function ProjectSources({project,library,value,onSource}:Props&{project:Snapshot
     <div className="qprep-options qtm-list" aria-label="可选项目资料">
       {matching.map(({item,key})=><button type="button" key={key} aria-pressed={selected.has(key)} onClick={()=>onSource(item)}>
         <span><I n={item.files?.length?'attachment':'document'} size={15}/><strong>{item.title}</strong><I n={selected.has(key)?'check':'plus'}/></span>
-        <small>{item.files?.length?item.files.length+' 份原件 · 随任务附上':item.text.length>5000?'文字节选':'文字'}</small>
+        <small>{item.id.startsWith('agenda-result:')&&'日程结果 · '}{item.files?.length?item.files.length+' 份原件 · 随任务附上':item.text.length>5000?'文字节选':'文字'}</small>
       </button>)}
       {!matching.length&&<p className="helper">{query?'没有匹配的项目资料。':'这个项目还没有资料，可以添加文件或从笔记取材。'}</p>}
     </div>

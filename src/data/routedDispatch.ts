@@ -47,9 +47,11 @@ export async function dispatchRouted(input:Input):Promise<Result>{
     return input.single(initial,agentId);
   }
   const scope=parallelScope(initial,task);
+  const brief=driver.readRelayBrief?.(initial,taskId);
   const review=async()=>{
     const current=await read();
     if(parallelScope(current,current.tasks[taskId])!==scope || current.tasks[taskId].parallel ||
+      JSON.stringify(brief)!==JSON.stringify(driver.readRelayBrief?.(current,taskId)) ||
       current.tasks[taskId].sessionIds.join()!==task.sessionIds.join()) throw Error(changed);
     return current;
   };
@@ -57,7 +59,7 @@ export async function dispatchRouted(input:Input):Promise<Result>{
   const scheduled=task.scheduleDispatch && initial.plans.some(p=>p.id===task.schedulePlanId && p.timing!=='immediate');
   const locked=mode==='single' || !!task.plannedAgentId || !!scheduled || !!task.workIntake ||
     !!task.inputs?.some(row=>row.continuation) || !!task.breakdownKey || !!task.personalChecklist;
-  const goal=taskObjective(task);
+  const goal=taskObjective(task,brief?.fields);
   const strict=locked || noAutoHandoff(goal);
   const named=mode==='auto' && !task.plannedAgentId ? namedAgent(goal) : undefined;
   const chosen=roster.find(a=>named ? a.tool===named : a.id===agentId);
@@ -147,7 +149,7 @@ export async function dispatchRouted(input:Input):Promise<Result>{
       roster.some(c=>c.id===a.id && c.profile===a.profile);
   });
   if(!usable.some(a=>a.id===leader!.id) || proposal && (selected.some(id=>!usable.some(a=>a.id===id)) ||
-      hashText(dispatchProjectMemory(now,undefined,taskId))!==proposal.memoryHash))throw Error(changed);
+      hashText(dispatchProjectMemory(now,undefined,taskId,brief?.fields))!==proposal.memoryHash))throw Error(changed);
   const make=(reason:string):TaskRouting=>({
     ...recordRoute(strict?'single':'auto',task,usable,reason),...(reference&&{reference}),
     backups:backups.filter(id=>usable.some(a=>a.id===id)),

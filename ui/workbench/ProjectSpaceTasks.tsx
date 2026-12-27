@@ -1,7 +1,7 @@
 import { DialogCloseButton, ModalDialog } from '../../src/components/ui/ModalDialog';
-import {TaskMaterialRow,SavedTaskMaterialPicker,type MaterialView} from './worknote/TaskMaterialPicker';
-import {taskMaterialDraft,needsMaterialReview} from '../../src/data/taskMaterialDraft';
-import {canPrepareMaterials,hasTaskSources} from '../../src/data/taskPreparation';
+import {SavedTaskMaterialRow,SavedTaskMaterialPicker,type MaterialView} from './worknote/TaskMaterialPicker';
+import {needsMaterialReview} from '../../src/data/taskMaterialDraft';
+import {canPrepareMaterials} from '../../src/data/taskPreparation';
 import {ParallelTaskPanel,ParallelTaskSetup} from '../../src/components/projects/ParallelTaskPanel';
 import {newParallelPlan} from '../../src/components/projects/ParallelPlanEditor';
 import {TaskHandoff} from '../../src/components/projects/TaskHandoff';
@@ -20,7 +20,7 @@ import { rehypeReplyPhotos } from '../../src/components/results/rehypeReplyPhoto
 import {BriefAttachmentGallery, isBriefImage} from './BriefAttachmentGallery';
 import {MaterialFileBody} from './MaterialPreview';
 import type {MaterialFile} from '../../src/data/projections/outcomeMaterials';
-import { currentRelayReply } from '../../src/data/relayReply';
+import { confirmedDeliveryReply, currentRelayReply } from '../../src/data/relayReply';
 import { interruptedDispatch, isDiscarded } from '../../src/data/taskClosure';
 import {ReplyResourceImage, ReplyResourceLink, safeResourceUrl} from '../../src/components/results/ReplyResourcePreview';
 import { ResultContent } from '../../src/components/results/ResultDocument';
@@ -38,6 +38,7 @@ import { projectSpaceExecutionState } from '../../src/data/projections/taskExecu
 export { projectSpaceExecutionState };
 import {TaskOutputButton} from '../../src/components/outputs/OutputDialog';
 import {TaskBriefCards} from './TaskBriefCards';
+import {BriefChanges,useBriefGuard} from './TaskBriefGuard';
 import { taskOutputMarkdown } from './taskOutputMarkdown';
 import { useId, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
@@ -369,7 +370,7 @@ function briefSetupPart(message:string) {
   return ['任务背景','验收方案','输出物'].find(label=>message.includes(label) && /^请先填写|中引用的成果/u.test(message));
 }
 
-function TaskExecutionButton({snapshot,branch,agentChoice,onSetup,onExecuting,clearAgentChoice}:{snapshot:Snapshot;branch:ProjectBranch;
+function TaskExecutionButton({snapshot,branch,agentChoice,onSetup,onExecuting,clearAgentChoice,editing}:{snapshot:Snapshot;branch:ProjectBranch;editing:boolean;
   agentChoice:string;onExecuting:(busy:boolean)=>void;clearAgentChoice:()=>void;onSetup:(message:string,part?:string)=>void}) {
   const {api,refreshProjects,toast}=useWorkdeck();
   const command=api as typeof api & Partial<RuntimeCommands>;
@@ -383,7 +384,7 @@ function TaskExecutionButton({snapshot,branch,agentChoice,onSetup,onExecuting,cl
   const available=api.mode==='live' && !!action &&
     (action.kind==='handoff' ? !!api.handoffSession : action.kind==='start' ? !!command.dispatchProjectTask : action.kind==='retry' ? !!api.retryDispatch : !!command.controlSession);
   async function run(confirmedScope?:string) {
-    if (!available || pending.current) return;
+    if (!available || pending.current || editing && !running) return;
     pending.current=true;
     setBusy(true);
     onExecuting(true);
@@ -429,10 +430,11 @@ function TaskExecutionButton({snapshot,branch,agentChoice,onSetup,onExecuting,cl
       onExecuting(false);
     }
   }
-  return <><button ref={trigger} className="qps-task-execution" data-start={!branch.started && action?.kind==='start'||undefined} type="button" aria-label={label}
+  const text=action?.kind==='retry'?'重试任务':!branch.started&&action?.kind==='start'?'开始任务':undefined;
+  return <><button ref={trigger} className="qps-task-execution" data-start={text?true:undefined} type="button" aria-label={label}
     title={available?label:api.mode!=='live'?'请在已连接 Agent 的桌面端操作':'当前状态下不可操作'}
-    disabled={busy || !available} aria-busy={busy || undefined} onClick={()=>void run()}>
-    <Icon name={running && action?.kind!=='handoff'?'pause':'play'} size={16}/>{!branch.started&&action?.kind==='start'&&<span>开始任务</span>}
+    disabled={busy || !available || editing && !running} aria-busy={busy || undefined} onClick={()=>void run()}>
+    <Icon name={running && action?.kind!=='handoff'?'pause':'play'} size={16}/>{text&&<span>{text}</span>}
   </button>
     {picking&&<SavedTaskMaterialPicker project={snapshot} task={branch.task} view="start" returnFocus={trigger} close={()=>pick(false)} after={scope=>void run(scope)}/>}
   </>;
@@ -499,6 +501,8 @@ export function ProjectSpaceTaskDrawer({ snapshot, branch, run, onClose,cover,no
   const tabs=[2,...(started?[0,1]:[]),...(management?[3]:[])];
   const active=tabs.includes(selectedTab)?selectedTab:started?0:2;
   const [setupMessage,setSetupMessage]=useState('');
+  const edits=useBriefGuard();
+  const dismiss=()=>edits.leave(onClose);
   const [agentChoice,setAgentChoice]=useState('');
   const [editingPlan,setEditingPlan]=useState(false);
   const [executing,setExecuting]=useState(false);
@@ -611,11 +615,14 @@ export function ProjectSpaceTaskDrawer({ snapshot, branch, run, onClose,cover,no
   const needsAttention=!!issue && branch.tone!=='done' && !branch.task.manualClosure &&
     (ledgerTask?.status==='blocked' || branch.row.group==='attention' || branch.tone==='interrupted');
   const rejectedEvidence=issue?.includes('验收方案执行记录');
-  return createPortal(<ModalDialog dialogRef={dialog} className="qps-task-drawer" data-parallel={editPlan?'edit':pendingTeam?'active':team?'merged':undefined} data-executing={stream.running || undefined} data-home-record-modal={recordModal || undefined} data-wide={recordModal && wideRecord || undefined} style={recordModal ? undefined : {width:sizing.width}} aria-labelledby={title}
-    busy={!!editPlan && executing} dismissOnBackdrop onBackdropDismiss={editPlan ? closePlan : onClose}
+  const showAttention=!canTransfer && !pendingTeam && needsAttention && !pendingReview && !hasRequest && (active!==3 || rejectedEvidence);
+  const duplicateIssue=showAttention && issue && plainDeliveryIssue(issue)===plainDeliveryIssue(setupMessage);
+  const readyToSubmit=active===0 && pinnedReply && pinnedReply.confirmed && confirmedDeliveryReply(snapshot,branch.taskId);
+  return createPortal(<><ModalDialog dialogRef={dialog} className="qps-task-drawer" data-parallel={editPlan?'edit':pendingTeam?'active':team?'merged':undefined} data-executing={stream.running || undefined} data-home-record-modal={recordModal || undefined} data-wide={recordModal && wideRecord || undefined} style={recordModal ? undefined : {width:sizing.width}} aria-labelledby={title}
+    busy={!!editPlan && executing} dismissOnBackdrop onBackdropDismiss={editPlan ? closePlan : dismiss}
     onDismiss={()=>{
       if (editPlan) closePlan();
-      else if (active !== 1 || !expanded) onClose();
+      else if (active !== 1 || !expanded) dismiss();
       else if (recordModal) setWideRecord(false);
       else sizing.setWidth(sizing.defaultWidth);
     }}>
@@ -625,7 +632,7 @@ export function ProjectSpaceTaskDrawer({ snapshot, branch, run, onClose,cover,no
     {!recordModal && <TaskDrawerResize drawer={dialog} {...sizing} label="调整任务面板宽度"/>}
     <header className="qps-task-drawer-head" role="region" aria-label="任务详情">
       <div className="qps-task-location qd-detail-titlebar">
-        <DialogCloseButton autoFocus label="关闭任务面板" onClick={onClose}/>
+        <DialogCloseButton autoFocus label="关闭任务面板" onClick={dismiss}/>
         <span>{pathLabel(taskScope(snapshot,task))}{branch.parentTitle && ' / '+branch.parentTitle}</span>
         {!team&&<DeleteWorkButton projectId={snapshot.project.id} taskId={task.id} workItemId={item?.id} title={branch.title}/>}
         {team && <div className="qd-team-meta">
@@ -638,11 +645,11 @@ export function ProjectSpaceTaskDrawer({ snapshot, branch, run, onClose,cover,no
       <div className="qps-task-title-line">
         <h2 id={title}>{branch.title}</h2>
         {started&&!pendingTeam&&(!teamResult||moreTaskControls)&&<TaskAcceptanceButton snapshot={snapshot} branch={branch} reportTab={active===1} reportId={reportId} selectedArtifact={active===3?managementArtifact:undefined} onError={setSetupMessage}/>}
-        {personal&&<TaskDispositionButton snapshot={snapshot} taskId={task.id} action="complete" disabled={executing}/>}
-        {!personal&&(!pendingTeam||collecting) && !teamResult && !isDiscarded(task.manualClosure) && <TaskExecutionButton key={branch.key} snapshot={snapshot} branch={branch} agentChoice={selectedAgent} onExecuting={setExecuting} clearAgentChoice={()=>setAgentChoice('')} onSetup={setup}/>}
+        {personal&&<TaskDispositionButton snapshot={snapshot} taskId={task.id} action="complete" disabled={executing||edits.blocked}/>}
+        {!personal&&(!pendingTeam||collecting) && !teamResult && !isDiscarded(task.manualClosure) && <TaskExecutionButton key={branch.key} editing={edits.blocked} snapshot={snapshot} branch={branch} agentChoice={selectedAgent} onExecuting={setExecuting} clearAgentChoice={()=>setAgentChoice('')} onSetup={setup}/>}
       </div>
       {(!team || moreTaskControls) && <div className="qps-task-facts qd-header-controls">{!team && <TaskStatus branch={branch}/>}{!team && <TaskAgentPicker key={branch.key} snapshot={snapshot} branch={branch} value={selectedAgent}
-        busy={executing} select={next=>{setAgentChoice(next);setSetupMessage('');}}
+        busy={executing||edits.blocked} select={next=>{setAgentChoice(next);setSetupMessage('');}}
         edit={mayPlan?()=>void needsMaterialReview(snapshot,task).then(review=>review?pick('parallel'):editParallel()):undefined}/>}
         <button type="button" aria-label={'编辑排期：'+branch.title} onClick={()=>setEditingPlan(true)}>
           <Icon name="calendar" size={13}/>{deadline ? deadline+' 截止' : '排期'}
@@ -650,13 +657,13 @@ export function ProjectSpaceTaskDrawer({ snapshot, branch, run, onClose,cover,no
         <SaveTaskToLibrary projectId={snapshot.project.id} taskId={task.id} itemId={item?.id}/>
         <TaskPriorityStatus snapshot={snapshot} taskId={task.id} itemId={item?.id}/>
         {!item&&<>
-          {!personal&&<TaskDispositionButton key={task.id} snapshot={snapshot} taskId={task.id} action={branch.tone==='done'?'reopen':'complete'} disabled={executing}/>}
-          {branch.tone!=='done'&&!hasDiscardAction&&<TaskDispositionButton snapshot={snapshot} taskId={task.id} disabled={executing} onSaved={onClose}/>}
+          {!personal&&<TaskDispositionButton key={task.id} snapshot={snapshot} taskId={task.id} action={branch.tone==='done'?'reopen':'complete'} disabled={executing||edits.blocked}/>}
+          {branch.tone!=='done'&&!hasDiscardAction&&<TaskDispositionButton snapshot={snapshot} taskId={task.id} disabled={executing||edits.blocked} onSaved={onClose}/>}
         </>}
         {team&&<DeleteWorkButton projectId={snapshot.project.id} taskId={task.id} title={branch.title}/>}
       </div>}
       {!!notes.length&&<nav className="qnc-task-notes" aria-label="关联笔记">
-        {notes.map(n=><button key={n.id} type="button" title={n.title} onClick={()=>openNote(n.id)}>
+        {notes.map(n=><button key={n.id} type="button" title={n.title} onClick={()=>edits.leave(()=>openNote(n.id))}>
           <Icon name="document" size={14}/><span>关联笔记《{n.title||'未命名笔记'}》</span><Icon name="arrow-right" size={13}/>
         </button>)}
       </nav>}
@@ -667,7 +674,8 @@ export function ProjectSpaceTaskDrawer({ snapshot, branch, run, onClose,cover,no
     {!hasRequest && !team && <TaskCardConfirmation snapshot={snapshot} taskId={task.id} itemId={item?.id}/>}
     {requestSession && active!==3 && <ActivityReply key={requestSession.runtime?.runId} requestsOnly projectDialog
       session={requestSession} snapshot={snapshot} onOpen={()=>openSourceSession(requestSession.id)}/>}
-    {setupMessage && <p className="qps-task-issue" role="status">{plainDeliveryIssue(setupMessage)}</p>}
+    {edits.notice}
+    {setupMessage && !duplicateIssue && <p className="qps-task-issue" role="status">{plainDeliveryIssue(setupMessage)}</p>}
     {!!pendingReview?.unresolved.length && <details className="qps-task-issue qi-review-remaining" open>
       <summary>这版还缺什么 · {pendingReview.unresolved.length}</summary>
       <ul>{pendingReview.unresolved.map((item,i)=><li key={i}>{plainDeliveryIssue(item)}</li>)}</ul>
@@ -684,7 +692,7 @@ export function ProjectSpaceTaskDrawer({ snapshot, branch, run, onClose,cover,no
       <TaskHandoff agents={available} busy={executing} session={row.session} transfer={id=>void switchTo(id)}/>
     </section>}
     {!canTransfer && transferIssue && !pendingTeam && <p role="status" className="qps-task-issue">{transferIssue}</p>}
-    {!canTransfer && !pendingTeam && needsAttention && !pendingReview && !hasRequest && (active!==3 || rejectedEvidence) && <section className="qps-task-issue" role="status" aria-label="任务遇阻提示">
+    {showAttention && <section className="qps-task-issue" role="status" aria-label="任务遇阻提示">
       <strong>{rejectedEvidence?'成果未入库':'任务需要处理'}</strong>
       <p>{issue && plainDeliveryIssue(rejectedEvidence ? issue.replace(/^成果未入库[：:]\s*/,'') : issue)}</p>
       {rejectedEvidence && <button type="button" onClick={()=>setActive(2)}>查看验收标准 <Icon name="arrow-right" size={12}/></button>}
@@ -696,13 +704,15 @@ export function ProjectSpaceTaskDrawer({ snapshot, branch, run, onClose,cover,no
     <div className="qps-task-tabs" role="tablist" aria-label="任务详情" hidden={tabs.length===1}>
       {tabs.map((index,pos) => <button type="button" key={index} id={title+'-tab-'+index} role="tab"
         aria-selected={active===index} tabIndex={active===index?0:-1} aria-controls={title+'-panel'}
-        onClick={() => setActive(index)} onKeyDown={event => {
+        onClick={() => {if(index!==active)edits.leave(()=>setActive(index))}} onKeyDown={event => {
           const next = {ArrowLeft:(pos+tabs.length-1)%tabs.length, ArrowRight:(pos+1)%tabs.length, Home:0, End:tabs.length-1};
           if (!(event.key in next) || event.altKey || event.ctrlKey || event.metaKey) return;
           event.preventDefault();
           const nextIndex = tabs[next[event.key as keyof typeof next]];
-          setActive(nextIndex);
-          document.getElementById(title+'-tab-'+nextIndex)?.focus();
+          if(nextIndex!==active)edits.leave(()=>{
+            setActive(nextIndex);
+            document.getElementById(title+'-tab-'+nextIndex)?.focus();
+          });
         }}>{labels[index]}</button>)}
     </div>
     <div key={active} className="qps-task-drawer-body" data-team-progress={!!pendingTeam && active===0 || undefined} id={title+'-panel'} role="tabpanel" tabIndex={0} aria-label={tabs.length===1?labels[active]:undefined} aria-labelledby={tabs.length>1?title+'-tab-'+active:undefined}>
@@ -711,7 +721,7 @@ export function ProjectSpaceTaskDrawer({ snapshot, branch, run, onClose,cover,no
         <blockquote>{action.quote}</blockquote>
         {openGuide&&<button type="button" onClick={()=>openGuide(action.key)}>定位到成果笔记 <Icon name="arrow-right" size={13}/></button>}
       </details>}
-      {(active===2||active===1)&&!pendingTeam&&!task.manualClosure&&!task.completion&&!stream.running&&
+      {(active===2||active===1||readyToSubmit)&&!pendingTeam&&!task.manualClosure&&!task.completion&&!stream.running&&
         <TaskOutputButton taskId={branch.taskId} itemId={branch.itemId} projectId={snapshot.project.id}/>}
       {active===3 && management}
       {(active!==0 || !pendingTeam && !finalEvent) && recordActions}
@@ -724,10 +734,10 @@ export function ProjectSpaceTaskDrawer({ snapshot, branch, run, onClose,cover,no
       {active===2 && <article className="qps-report qps-criteria-report" aria-label="任务验收标准">
         <div className="qps-report-body">
           {personal&&<PersonalProgress key={JSON.stringify([snapshot.project.id,task.id])} snapshot={snapshot} task={task}/>}
-          <TaskBriefCards snapshot={snapshot} task={task} item={item} row={row} run={run} foldDefaults={personal}
-            materials={!item&&(prepare||task.brief?.preparation)&&<TaskMaterialRow value={taskMaterialDraft(task)}
-              project={snapshot} goal={task.title} busy={executing} open={prepare?pick:undefined} other={hasTaskSources(task)}/>}
-            renderCriteria={criteria=><ProjectSpaceCriteria criteria={criteria} scope={scope} projectId={snapshot.project.id} projectName={snapshot.project.name}/>}/>
+          <BriefChanges.Provider value={edits.context}><TaskBriefCards snapshot={snapshot} task={task} item={item} row={row} run={run} foldDefaults={personal}
+            materials={!item&&(prepare||task.brief?.preparation)&&<SavedTaskMaterialRow
+              project={snapshot} task={task} busy={executing} open={prepare?pick:undefined}/>}
+            renderCriteria={criteria=><ProjectSpaceCriteria criteria={criteria} scope={scope} projectId={snapshot.project.id} projectName={snapshot.project.name}/>}/></BriefChanges.Provider>
         </div>
       </article>}
     </div>
@@ -736,5 +746,5 @@ export function ProjectSpaceTaskDrawer({ snapshot, branch, run, onClose,cover,no
       if (part) setup(message,part);
     }}/></HtmlAnnotationScope>}
     </>}
-  </ModalDialog>,document.body);
+  </ModalDialog>{edits.confirmation}</>,document.body);
 }

@@ -29,6 +29,7 @@ try {
     0,
     "slot shows only its own body",
   );
+  await page.getByText("交付清单与发布", { exact: true }).click();
   await page.getByRole("button", { name: "阅读已发布版本", exact: true }).click();
   const published = page.getByRole("dialog", { name: "任务已发布交付", exact: true });
   await published.getByText("正式 v2 的固定正文", { exact: true }).waitFor();
@@ -85,6 +86,7 @@ try {
   );
   await page.keyboard.press("Escape");
   await page.getByRole("button", { name: "无清单任务", exact: true }).click();
+  await page.getByText("交付清单与发布", { exact: true }).click();
   const entry = page.getByRole("button", { name: "定义交付件", exact: true });
   await entry.focus();
   await page.keyboard.press("Enter");

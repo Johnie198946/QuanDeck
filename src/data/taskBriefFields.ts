@@ -11,7 +11,7 @@ export function collectionTaskReference(projectId: string, item: Pick<ProjectCol
   const excerpt = text.length > 5000 ? text.slice(0, 5000).replace(/[\uD800-\uDBFF]$/, '') + '…（节选）' : text;
   const legacy = ['来自项目收藏《' + title + '》', excerpt, item.files?.length ? '附件保留在项目收藏中。' : ''].filter(Boolean).join('\n');
   const previous={background:legacy,fingerprint:hashText(JSON.stringify([projectId,item.id,legacy]))};
-  const label=item.id.startsWith('attachment:')?'项目附件':item.id.startsWith('note-work:')?
+  const label=item.id.startsWith('agenda-result:')?'来自日程结果':item.id.startsWith('attachment:')?'项目附件':item.id.startsWith('note-work:')?
     ('document' in item&&item.document?'来自任务原件':'来自任务回执'):'来自项目收藏';
   const background=[label+'《'+title+'》',excerpt].filter(Boolean).join('\n');
   const files=item.files?.map(file=>[file.id,file.name,file.type,file.size,file.sha256]);
@@ -71,6 +71,14 @@ export function readTaskBriefFields(input: unknown, projectId?:string): TaskBrie
     ...(typeof ref === 'string' && /^[a-f0-9]{64}$/.test(ref) && {collectionFingerprint:ref}),
     background:field('background'),plan:field('plan'),deliverable:field('deliverable'),
     criteria:value.criteria.map(item=>item.trim()).filter(Boolean)};
+}
+
+// Direct task creation keeps the original, formatted brief for audit. Only
+// remove a suffix we can reproduce exactly, never split arbitrary user text.
+export function taskRequestTitle(task:Pick<import('./types').Task,'title'|'originalTitle'|'brief'>) {
+  const original=task.originalTitle||task.title;
+  const suffix=task.brief&&briefOriginal('',task.brief);
+  return suffix&&original.endsWith('\n\n'+suffix)?original.slice(0,-suffix.length-2):original;
 }
 
 export function briefOriginal(title:string, brief:TaskBriefFields) {

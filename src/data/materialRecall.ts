@@ -2,7 +2,7 @@ import type { OutputAttachment } from './types';
 import { materialTargetKey, type MaterialTarget } from './materialUse';
 import type { KnowledgeNote } from './knowledgeNotes';
 import { segmentKnowledgeWords } from './knowledgeWords';
-import { outcomeUrl } from './noteTodos';
+import { outcomeUrl, type NoteTodo } from './noteTodos';
 
 export interface MaterialMatch {
   noteId: string;
@@ -92,15 +92,23 @@ function passages(value: string, field: EvidenceField) {
   return result;
 }
 
+/** A checked reminder and an unreceived follow-up are not evidence. */
+export function reusableOutcome(todo:NoteTodo){
+  const result=todo.outcome;
+  if(!todo.completedAt||!result||todo.followup&&!todo.followup.receivedAt)return;
+  const url=result.url&&outcomeUrl(result.url);
+  if(!result.text.trim()&&!url&&!result.files?.length)return;
+  return {...result,url};
+}
+
 type ProjectName = { id: string; name: string };
 export function createMaterialRecall(notes: readonly KnowledgeNote[], projects: readonly ProjectName[] = []) {
   const projectNames = new Map(projects.map(project => [project.id,project.name.trim()]));
   const candidates = notes.filter(note => !note.archivedAt).flatMap(note =>
     (note.todos ?? []).flatMap(todo => {
-      const outcome = todo.outcome;
-      if (!todo.completedAt || !outcome || (todo.followup && !todo.followup.receivedAt)) return [];
-      const url = outcome.url && outcomeUrl(outcome.url);
-      if (!outcome.text.trim() && !url && !outcome.files?.length) return [];
+      const outcome = reusableOutcome(todo);
+      if (!outcome) return [];
+      const {url} = outcome;
       // Filing the original paragraph does not grant an agent access to its later receipt.
       const filedProjects = new Set(note.projectQuotes?.filter(q =>
         q.lineIndex === todo.lineIndex && q.text === todo.text).map(q => q.projectId));

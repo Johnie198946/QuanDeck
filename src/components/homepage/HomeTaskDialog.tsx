@@ -1,5 +1,5 @@
 import {TaskMaterialPicker,TaskMaterialRow,type MaterialView} from '../../../ui/workbench/worknote/TaskMaterialPicker';
-import {bindTaskMaterials,checkedDraft,hasSelection,taskMaterialDraft,type TaskMaterialDraft} from '../../data/taskMaterialDraft';
+import {bindTaskMaterials,checkedDraft,hasDraftSource,hasSelection,taskMaterialDraft,type TaskMaterialDraft} from '../../data/taskMaterialDraft';
 import {materialQuestion} from '../../data/taskPreparation';
 import type {OutcomeActionDraft} from '../../data/outcomeActions';
 import {visibleSubprojects} from '../../data/businessTasks';
@@ -18,6 +18,7 @@ import {useWorkdeck} from '../../state/WorkdeckContext';
 import type {Snapshot} from '../../data/types';
 import {compactTaskExcerpt,readTaskBriefFields} from '../../data/taskBriefFields';
 import {DialogCloseButton, ModalDialog} from '../ui/ModalDialog';
+import {ConfirmDialog} from '../ui/ConfirmDialog';
 import './home-task-dialog.css';
 
 export function HomeTaskDialog({projects,initialProject,projectLocked=false,materials,initialPlan='',initialTitle='',fromAgent,onCreated,onOpenTask,onClose,action}:{
@@ -54,6 +55,8 @@ export function HomeTaskDialog({projects,initialProject,projectLocked=false,mate
     background:action?.background??excerpts.join('\n\n'),plan:action?.plan??initialPlan,
     deliverable:action?.deliverable??'',criteria:action?.criteria.join('\n')??'',
   });
+  const [initialFields]=useState(fields);
+  const [discard,setDiscard]=useState<{existing?:string}>();
   const [error,setError]=useState('');
   const [busy,setBusy]=useState(false);
   useEffect(()=>{(step===1 ? projectFocus.current : titleFocus.current)?.focus();},[step]);
@@ -74,12 +77,23 @@ export function HomeTaskDialog({projects,initialProject,projectLocked=false,mate
     }else{setDraft(undefined);chooseAgent(value);}
     setError('');
   }
+  function leave(existing?:string){
+    onClose();
+    if(existing)onOpenTask?.(project,existing);
+  }
+  function dismiss(existing?:string){
+    if(pending.current)return;
+    const changed=Object.keys(fields).some(k=>fields[k as keyof typeof fields]!==initialFields[k as keyof typeof fields]);
+    if(Object.values(selections).some(hasSelection)||changed||draft||projectName.trim()||goal.trim()||
+      !existing&&title.trim()!==(action?.title??initialTitle).trim())setDiscard({existing});
+    else leave(existing);
+  }
   async function submit(execute=false,confirmed?:TaskMaterialDraft){
     if(pending.current || !canContinue || !title.trim())return;
     if(execute && (planIssue || chosenAgent && !plan && !available.has(chosenAgent))){
       setError(planIssue||'指定的 Agent 连接已变化。请选择可用连接。');return;
     }
-    if(execute&&!confirmed&&materialQuestion(title)&&!hasSelection(selection)&&(!fields.background.trim()||fields.background.trim()===title.trim())){
+    if(execute&&!confirmed&&!hasDraftSource(selection)&&materialQuestion(title,fields,selection.content)){
       pick('execute');return;
     }
     const draft=confirmed??selection;
@@ -133,7 +147,7 @@ export function HomeTaskDialog({projects,initialProject,projectLocked=false,mate
       maxLength={6000} value={fields[key]} placeholder={key==='criteria'?'每行一条标准':undefined}
       onChange={event=>{const value=event.currentTarget.value;setFields(old=>({...old,[key]:value}));}}/></label>;
   }
-  return <ModalDialog className="qh-task-dialog" aria-labelledby="qh-new-task-title" onDismiss={onClose} busy={busy}>
+  return <><ModalDialog className="qh-task-dialog" aria-labelledby="qh-new-task-title" onDismiss={()=>dismiss()} busy={busy}>
     <form data-adjust={plan ? true : undefined} onSubmit={event=>{event.preventDefault();if(step===1){if(canContinue)setStep(2);}else void submit(mayExecute);}}>
       <header>
         <h2 id="qh-new-task-title">{action?'转为任务':'新建任务'}</h2>
@@ -143,7 +157,7 @@ export function HomeTaskDialog({projects,initialProject,projectLocked=false,mate
             disabled={busy} onClick={()=>{setError('');setStep(1)}}>
             <Icon name="folder" size={15}/><span>{owner}</span><Icon name="chevron-down" size={13}/>
           </button>)}
-        <DialogCloseButton className="qh-task-close" label="关闭" disabled={busy} onClick={onClose}/>
+        <DialogCloseButton className="qh-task-close" label="关闭" disabled={busy} onClick={()=>dismiss()}/>
       </header>
       {step===1 ? <div className="qh-task-fields">
         <label>项目<select ref={projectFocus} value={project} disabled={!!created} onChange={event=>{setProject(event.currentTarget.value);setSub('');changeRoute('');}} required>
@@ -180,14 +194,14 @@ export function HomeTaskDialog({projects,initialProject,projectLocked=false,mate
               event.preventDefault();event.currentTarget.form?.requestSubmit();
             }}}/>
         </TaskComposer>
-        <TaskMaterialRow value={selection} goal={title} project={chosen} busy={busy} open={pick} other={!!materials?.length||!!action}/>
-        {picking&&<TaskMaterialPicker value={selection} project={chosen} goal={title} view={picking} close={()=>pick(undefined)}
+        <TaskMaterialRow fields={fields} value={selection} goal={title} project={chosen} busy={busy} open={pick} other={!!materials?.length||!!action}/>
+        {picking&&<TaskMaterialPicker fields={fields} value={selection} project={chosen} goal={title} view={picking} close={()=>pick(undefined)}
           confirm={next=>{
             keep(prior=>({...prior,[project]:next}));pick(undefined);setError('');
             if(picking==='execute')void submit(true,next);
           }}/>}
         {onOpenTask&&<ExistingTasks rows={existing} busy={busy} hint="已有相同名称或目标。可打开原任务，或单独创建。"
-          open={id=>{onClose();onOpenTask(project,id)}}/>}
+          open={dismiss}/>}
         {plan && <ParallelPlanEditor agents={available} plan={plan} change={setDraft} busy={busy}/>}
         {more && <>
         {compact&&<p role="status">已将 {materials?.length} 份资料的节选放入任务背景。创建前可以编辑，原文仍在项目里。</p>}
@@ -212,5 +226,9 @@ export function HomeTaskDialog({projects,initialProject,projectLocked=false,mate
           title={step===2 && mayExecute ? (available.size>1?'自动决定分工，完成后交付一份结果':'交给 '+available.get(defaultId)):undefined}>
           {busy?(sending?'正在安排…':'正在创建…'):step===1?'下一步':mayExecute?'创建并执行':'创建任务'}</button></footer>
     </form>
-  </ModalDialog>;
+  </ModalDialog>
+    {discard&&<ConfirmDialog destructive="discard" title="放弃新建任务？" confirmLabel={discard.existing?'放弃并打开原任务':'放弃修改'}
+      text="这次填写的要求和选择的素材将不会保存。原笔记和文件会保留。"
+      onClose={()=>setDiscard(undefined)} onConfirm={()=>leave(discard.existing)}/>}
+  </>;
 }

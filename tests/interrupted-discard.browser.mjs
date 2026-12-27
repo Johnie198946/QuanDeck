@@ -23,8 +23,7 @@ async function open(text=quote) {
   await page.waitForFunction(()=>!!window.inboxTest?.taskId);
   await button(page.getByRole('navigation',{name:'主导航'}),'帮你记').click();
   await button(page,'旅行准备').click();
-  await page.locator('.qnr-record-head').first().click();
-  await button(page,'处理提醒').first().click();
+  await button(page,'打开任务继续反馈 · '+title).first().click();
   const drawer=page.locator(drawerSelector);
   await drawer.getByRole('tab',{name:'任务处理',selected:true}).waitFor();
   await drawer.locator('summary').filter({hasText:'原始需求'}).click();

@@ -8,7 +8,7 @@ import type { OutputAttachment, Snapshot } from './types';
 import { createJapanTravelWorkflow } from './japanTravelWorkflow';
 import { taskResultEntries } from './resultPresentation';
 import { hashText } from './contentHash';
-import { activeBriefRefs, type BriefBook, type BriefSection, briefBook, briefKey, briefSources, blankPart, fileKey, inheritedBrief, refKey, scopedFiles } from './projections/taskBriefData';
+import { activeBriefRefs, taskCard, type BriefBook, type BriefSection, briefBook, briefKey, briefSources, blankPart, fileKey, inheritedBrief, refKey, scopedFiles } from './projections/taskBriefData';
 import { workflows, linkedWorkflows, workflowTaskKey } from './projections/taskMethodLinks';
 
 export type WorkbenchFileOwner =
@@ -88,16 +88,12 @@ export type WorkbenchBriefProposal = { fields: Partial<Record<BriefSection,strin
 
 /** User-entered card fields for direct Agent delivery. */
 export function readTaskRelayBrief(snapshot:Snapshot,library:KnowledgeLibrary,taskId:string,itemId?:string) {
-  const projectId=snapshot.project.id;
-  const stored=briefBook(library,projectId)[briefKey(taskId,itemId)] ?? {};
   const task=snapshot.tasks[taskId];
-  const fields=Object.values(stored);
-  const text=[
-    ...(['background','plan','deliverable'] as const).map(section=>stored[section]?.text ?? (!itemId ? task?.brief?.[section] : undefined)),
-    ...(!itemId ? task?.brief?.criteria.filter(criterion=>!isDefaultAcceptanceCriterion(criterion)) ?? [] : []),
-  ].filter((value):value is string=>typeof value==='string' && !!value.trim());
-  const files=scopedFiles(projectId,fields.flatMap(field=>field.extra)).filter(file=>file.storage===projectId).map(({file})=>file);
-  return {text,files};
+  const {fields,files}=taskCard(snapshot,library,task,itemId);
+  const text=[fields.background,fields.plan,fields.deliverable,...fields.criteria.filter(c=>!isDefaultAcceptanceCriterion(c))]
+    .filter(value=>value.trim());
+  const direct=!itemId && task?.brief && !task.noteWork && !task.inputs?.some(input=>input.noteSource);
+  return {text,files,...(direct&&{fields})};
 }
 
 let builtin:ReturnType<typeof createJapanTravelWorkflow>|undefined;

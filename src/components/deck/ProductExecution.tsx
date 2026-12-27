@@ -1,6 +1,5 @@
-import {TaskMaterialRow,SavedTaskMaterialPicker,useTaskMaterialReview,type MaterialView} from '../../../ui/workbench/worknote/TaskMaterialPicker';
-import {canPrepareMaterials,hasTaskSources} from '../../data/taskPreparation';
-import {taskMaterialDraft} from '../../data/taskMaterialDraft';
+import {SavedTaskMaterialRow,SavedTaskMaterialPicker,useTaskMaterialReview,type MaterialView} from '../../../ui/workbench/worknote/TaskMaterialPicker';
+import {canPrepareMaterials} from '../../data/taskPreparation';
 import type { BackAction } from '../ui/BackButton';
 import { DirectoryHeader } from '../../../ui/workbench/DirectoryTitle';
 import {flushSync} from 'react-dom';
@@ -182,7 +181,7 @@ export function ProductDispatchDock({ onManage }: { onManage: () => void }) {
         disabled={pending || running || compareChoices.length < 2} title={compareChoices.length < 2 ? '先连接两位支持只读分析的 Agent' : undefined}
         onClick={() => { setComparison({target}); close(); }}>请多个 Agent 出方案</button>}
       {task&&!item&&selected.length===1&&selected[0]!==self&&canPrepareMaterials(snap,task)&&
-        <TaskMaterialRow project={snap} goal={task.title} value={taskMaterialDraft(task)} other={hasTaskSources(task)} busy={pending} open={pick}/>}
+        <SavedTaskMaterialRow project={snap} task={task} busy={pending} open={pick}/>}
       <details className="qd-product-dispatch-material"><summary>查看随任务发送的资料（{materials.length} 项）</summary><dl>{materials.map(([label,value]) => <div key={label}><dt>{label}</dt><dd>{value}</dd></div>)}</dl></details>
     </ConfirmDialog>}
     {materialReview.dialog}

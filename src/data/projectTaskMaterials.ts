@@ -8,6 +8,9 @@ import {visibleCollection} from './collectionChoices';
 import {desktopHost} from '../integration/desktop';
 import {readKnowledge} from './knowledgeStore';
 import {type KnowledgeLibrary} from './knowledgeNotes';
+import {materialNotes} from './taskExcerpts';
+import {reusableOutcome} from './materialRecall';
+import {hashText} from './contentHash';
 import {copyNoteDispatchFiles} from './noteDispatchPictures';
 import {readOutputBlob} from './outputFiles';
 import {getProjectSpaceCollection,projectTripNote,projectFileItem,type ProjectCollectionItem} from './projections/projectSpaceCollection';
@@ -29,7 +32,18 @@ export {projectFileItem};
 
 export function projectMaterialChoices(snapshot:Snapshot,library:KnowledgeLibrary){
   const id=snapshot.project.id;
-  return visibleCollection(getProjectSpaceCollection(library,id,snapshot),projectTripNote(library,id));
+  const collection=visibleCollection(getProjectSpaceCollection(library,id,snapshot),projectTripNote(library,id));
+  // Offer only results explicitly filed into this project. Never select a
+  // result for the user, or pull in the surrounding note or its other files.
+  const receipts=materialNotes(library,id).flatMap(note=>(note.todos??[]).flatMap((todo):ProjectCollectionItem[]=>{
+    if(todo.outcome?.projectId!==id)return [];
+    const result=reusableOutcome(todo);
+    if(!result)return [];
+    const sourceId=hashText(JSON.stringify([note.id,todo.id,result.at]));
+    return [{id:'agenda-result:'+sourceId,sourceId,source:'note',noteId:note.id,title:todo.text,
+      text:[result.text,result.url].filter(Boolean).join('\n'),files:result.files,at:result.at}];
+  }));
+  return [...collection,...receipts.sort((a,b)=>b.at.localeCompare(a.at))];
 }
 
 function currentMaterials(snapshot:Snapshot,library:KnowledgeLibrary) {

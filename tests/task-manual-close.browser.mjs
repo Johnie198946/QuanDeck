@@ -49,7 +49,6 @@ try {
   await seedNoteAgentSession(page, { received: true, taskTitle: title, resultBody: body });
   await page.goto(origin);
   const board = page.getByRole('region', { name: '任务管理', exact: true });
-  await board.getByRole('button', { name: '任务看板', exact: true }).click();
   await board.getByRole('button', { name: /^查看任务 / }).click();
   const dialog = page.locator('dialog.qps-task-drawer[open]');
   const management = dialog.getByRole('tab',{name:'任务处理',exact:true});
@@ -94,7 +93,7 @@ try {
   await page.evaluate(() => { document.documentElement.style.zoom = '1'; });
   const full = detail.getByText('查看完整成果', { exact: true });
   await full.click();
-  const resultDialog = page.getByRole('dialog',{name:'验收成果',exact:true});
+  const resultDialog = page.getByRole('dialog',{name:'查看成果',exact:true});
   await resultDialog.getByText('资料位置 ' + sourcePath, { exact: true }).waitFor();
   await assertFits(resultDialog.locator('.qmr-document-view'), 'Full result wraps a long path on narrow screen');
   await page.keyboard.press('Escape');
@@ -138,13 +137,14 @@ try {
   assert.equal(result.reminders, 0);
   assert.equal(result.foreignTasks, 0);
   await page.reload();
-  await board.getByRole('button', { name: '任务看板', exact: true }).click();
   await board.getByRole('navigation',{name:'筛选任务状态'}).getByRole('button',{name:/^已完成/}).click();
   await board.getByRole('button', { name: /^查看任务 / }).click();
   await management.click();
   await dialog.getByText(note, { exact: true }).first().waitFor();
   assert.equal(await detail.getByRole('button', { name: '重试发送' }).isVisible(), false);
   assert.equal(await detail.getByText('提修改意见', { exact: true }).isVisible(), false);
+  await dialog.evaluate(el => Promise.allSettled(el.getAnimations({subtree:true})
+    .filter(a => a.effect?.getComputedTiming().endTime < Infinity).map(a => a.finished)));
   await assertFits(dialog, 'Persisted local closure');
   await dialog.screenshot({ path: path.join(output, 'task-closed.png') });
   assert.deepEqual(errors, []);

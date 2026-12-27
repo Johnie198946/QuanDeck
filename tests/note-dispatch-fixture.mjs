@@ -1,6 +1,6 @@
-export async function installNoteBridge(page,{withProject=true,profileKind,projectName,relayTasks=false,multiTurn=false,parallel=false,agentCount=4,decisionPlan,corrections}) {
+export async function installNoteBridge(page,{withProject=true,profileKind,projectName,relayTasks=false,multiTurn=false,parallel=false,agentCount=4,decisionPlan,corrections,withBrief}) {
   // Run the desktop frontend's real command bridge and repository in this isolated browser.
-  await page.addInitScript(({withProject,profileKind,projectName,relayTasks,multiTurn,parallel,agentCount,decisionPlan,corrections})=>{
+  await page.addInitScript(({withProject,profileKind,projectName,relayTasks,multiTurn,parallel,agentCount,decisionPlan,corrections,withBrief})=>{
     let ready;
     async function backend(){
       const {LocalWorkdeckDataSource}=await import('/src/data/repository.ts');
@@ -23,6 +23,9 @@ export async function installNoteBridge(page,{withProject=true,profileKind,proje
         const id='copied-'+(/^[\w-]+$/u.test(stem)?stem:Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',file.bytes)),n=>n.toString(16).padStart(2,'0')).join(''));
         if(!file.contentAddressed) throw Error('缺少稳定附件标识');
         referenceFiles.set(project+':'+id,file);
+        // The real desktop store survives a renderer reload. Keep the scoped
+        // test handle available for the attachment path lookup as well.
+        if(withBrief)sessionStorage.setItem('fixture-file:'+project+':'+id,JSON.stringify({name:file.name,type:file.type,sha256:file.sha256}));
         return {id,name:file.name,type:file.type,size:file.bytes.byteLength};
       };
       const base = new LocalWorkdeckDataSource(profileKind ? {
@@ -71,7 +74,10 @@ export async function installNoteBridge(page,{withProject=true,profileKind,proje
         await window.noteDispatchRuntime.flushRuntime();
       };
       window.agentDecisionRequests=[];
+      const reader=withBrief?await import('/src/data/workbenchTaskBrief.ts'):undefined;
       const runtime=createRuntimeDataSource(base,{
+        ...(reader&&{readRelayBrief:(snapshot,id,item)=>reader.readTaskRelayBrief(snapshot,
+          JSON.parse(localStorage.getItem('quandeck.personal-knowledge.v1')||'{"notes":[]}'),id,item)}),
         relayTasks,
         ...(decisionPlan && {decideTask:async input=>{
           window.agentDecisionRequests.push(input);
@@ -91,7 +97,7 @@ export async function installNoteBridge(page,{withProject=true,profileKind,proje
           return {stoppedConfirmed:run.stoppedConfirmed};
         },
         prepareAttachments:async({projectId,ids,imageIds=[]})=>ids.map(id=>{
-          const file=referenceFiles.get(projectId+':'+id);
+          const file=referenceFiles.get(projectId+':'+id)??(withBrief&&JSON.parse(sessionStorage.getItem('fixture-file:'+projectId+':'+id)));
           if(!file) throw Error('缺少当前项目附件');
           return {id,name:file.name,path:'/isolated/attachments/'+file.name,...(file.sha256 && {sha256:file.sha256}),...(imageIds.includes(id) && {sha256:'a'.repeat(64),imageUrl:'data:image/png;base64,'+window.testNotePng})};
         }),
@@ -174,5 +180,5 @@ export async function installNoteBridge(page,{withProject=true,profileKind,proje
       compareKnowledge:async(old,next)=>{const key='quandeck.personal-knowledge.v1';if(localStorage.getItem(key)!==old)return false;localStorage.setItem(key,next);return true;},
       savePreference:async(key,value)=>localStorage.setItem(key,value)
     };
-  },{withProject,profileKind,projectName,relayTasks,multiTurn,parallel,agentCount,decisionPlan,corrections});
+  },{withProject,profileKind,projectName,relayTasks,multiTurn,parallel,agentCount,decisionPlan,corrections,withBrief});
 }

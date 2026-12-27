@@ -758,7 +758,8 @@ export function buildProjectRelayMemory(
 
 /** The private export preserves historical records. Working turns receive a
  * current, project-local index. Historical bodies cannot override a newer revision. */
-export function agentProjectRecords({ledger,blackboard}:ReturnType<typeof buildProjectRelayMemory>) {
+export function agentProjectRecords({ledger,blackboard}:ReturnType<typeof buildProjectRelayMemory>,
+  inline?:{key:string;delivery:boolean;criteria:string[]}) {
   const notebook={...ledger.notebook};
   delete notebook.todoUpdates;
   const decisions=blackboard.confirmedDecisions??[];
@@ -814,7 +815,13 @@ export function agentProjectRecords({ledger,blackboard}:ReturnType<typeof buildP
       state:row.state, owner:row.owner, specRevision:row.specRevision, acceptedArtifactId:row.acceptedArtifactId,
     };
     const replaced=supersededProgress(row.progress??[]);
-    return {...row,planning:undefined,inputs:row.inputs?.map(({selection,...input})=>({
+    // A direct run already includes the current card. Keep the matching spec
+    // revision, other criteria, every follow-up and all verified dimensions.
+    const sent=inline?.key===row.key ? inline : undefined;
+    return {...row,...(sent && {originalTitle:undefined,background:undefined,approach:undefined,
+      ...(sent.delivery&&{delivery:undefined}),
+      ...(sent.criteria.length && JSON.stringify(sent.criteria)===JSON.stringify(row.criteria) && {criteria:undefined})}),
+      planning:undefined,inputs:row.inputs?.map(({selection,...input})=>({
       ...input,...(replacedSets.some(f=>f.key===row.key&&f.inputId===input.id)&&{fieldsSuperseded:true}),
       ...(selection && {selection:{offset:selection.offset,bodyHash:selection.bodyHash,
         ...(!input.text.includes(selection.text) && {text:selection.text})}})})),progress:row.progress?.filter(p=>!replaced(p)).map((point,i)=>
@@ -831,7 +838,7 @@ export function agentProjectRecords({ledger,blackboard}:ReturnType<typeof buildP
   for(const row of ledger.checkpoints)if(relevant.has(row.key))checkpoints.set(row.key,row);
   return {
     ledger:{...ledger,origins:undefined,fieldsHistory:undefined,useHistory:undefined,
-      automatic:ledger.automatic.filter(row=>applies(row.key)&&Object.keys(row.values).length+row.metrics.length>0)
+      automatic:ledger.automatic.filter(row=>applies(row.key)&&(!inline||row.key!==inline.key||!!row.inputId)&&Object.keys(row.values).length+row.metrics.length>0)
         .map(({key,inputId,values,metrics,basis})=>({key,inputId,basis,
           values:Object.fromEntries(Object.entries(values).map(([k,v])=>[fieldNames.get(k)??k,v])),metrics})),
       dimensions:ledger.dimensions.filter(row=>!row.stale && !row.replacedBy && applies(row.key))
@@ -874,8 +881,11 @@ export function agentProjectRecords({ledger,blackboard}:ReturnType<typeof buildP
 }
 
 /** The exact same projection powers the preview and task dispatch. */
-export function projectDispatchRecords(snapshot:Snapshot,focusKey?:string) {
-  return agentProjectRecords(buildProjectRelayMemory(snapshot,snapshot.project.id,snapshot.project.notebookMemory,focusKey));
+export function projectDispatchRecords(snapshot:Snapshot,focusKey?:string,inlineBrief?:import('./taskBriefFields').TaskBriefFields) {
+  const original=focusKey && snapshot.tasks[focusKey]?.brief;
+  const inline=focusKey && original && inlineBrief ? {key:focusKey,
+    delivery:!!(original.deliverable||inlineBrief.deliverable),criteria:inlineBrief.criteria} : undefined;
+  return agentProjectRecords(buildProjectRelayMemory(snapshot,snapshot.project.id,snapshot.project.notebookMemory,focusKey),inline);
 }
 
 export function renderProjectRelayMemory(

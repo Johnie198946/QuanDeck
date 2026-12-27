@@ -73,8 +73,8 @@ function BindingPicker({label,prompt,icon,options,onPick}:{label:string;prompt:s
 }
 
 type Props={label:string;draft:BriefDraft;setDraft:(value:BriefDraft)=>void;candidates:MaterialFile[];sources:BriefSource[];error:string;
-  saving:boolean;onCancel:()=>void;onSubmit:()=>Promise<void>};
-export function TaskBriefEditor({label,draft,setDraft,candidates,sources,error,saving,onCancel,onSubmit}:Props) {
+  saving:boolean;onCancel:()=>void;onEscape:()=>void;onSubmit:()=>Promise<void>};
+export function TaskBriefEditor({label,draft,setDraft,candidates,sources,error,saving,onCancel,onEscape,onSubmit}:Props) {
   const upload=useRef<HTMLInputElement>(null);
   const fileOptions=useMemo(()=>candidates.filter(f=>!draft.files.some(used=>fileKey(used)===fileKey(f))).map(f=>({
     key:fileKey(f),title:f.file.name,meta:fileSize(f.file.size),
@@ -92,7 +92,7 @@ export function TaskBriefEditor({label,draft,setDraft,candidates,sources,error,s
       action:()=>setDraft({...draft,refs:draft.refs.filter(other=>refKey(other)!==refKey(ref))})})),
   ];
   return <form className="qbg-editor" aria-label={'编辑'+label} onSubmit={submit} onKeyDown={e=>{
-    if(e.key==='Escape'&&!e.defaultPrevented&&!e.nativeEvent.isComposing){e.preventDefault();e.stopPropagation();if(!saving)onCancel();}
+    if(e.key==='Escape'&&!e.defaultPrevented&&!e.nativeEvent.isComposing){e.preventDefault();e.stopPropagation();if(!saving)onEscape();}
   }}>
     <fieldset disabled={saving}>
       <textarea rows={5} aria-label={label+'文字'} placeholder={'写下'+label+'…'} autoFocus value={draft.text} onChange={e=>setDraft({...draft,text:e.target.value})}/>

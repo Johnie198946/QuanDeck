@@ -1,4 +1,5 @@
 import {materialText} from './taskPreparation';
+import {briefOriginal,taskRequestTitle} from './taskBriefFields';
 import {dispatchRouted} from './routedDispatch';
 import {deliveryCheck,type AgentPin,type DispatchMode,type TaskRouting} from './taskRouting';
 import {verifyTarget} from './taskAgentPool';
@@ -928,10 +929,11 @@ class RuntimeSource {
     if (!task || !currentOwner || task.manualClosure || this.removingProjects.has(projectId)) return {ok:false,message:'任务不存在或已手动结束'};
     if (!connection || connection.capabilities?.dispatch === false || !current.agents.some(agent => agent.id === agentId)) return {ok:false,message:'请连接支持发送任务的 Agent'};
     try {
-      const {parts,noteSourceTask,title,inputIds}=await this.relayMaterials(current,taskId,connection,itemId,continuation);
+      const {parts,noteSourceTask,title,inputIds,brief}=await this.relayMaterials(current,taskId,connection,itemId,continuation);
       const latest = await this.base.getProjectSnapshot(projectId);
       if (!latest || taskConnection(latest,taskId,agentId,itemId)?.connectionId !== connection.connectionId || this.removingProjects.has(projectId) || latest.tasks[taskId]?.manualClosure ||
-          JSON.stringify(sourceOwner(latest,taskId,itemId)) !== JSON.stringify(currentOwner))
+          JSON.stringify(sourceOwner(latest,taskId,itemId)) !== JSON.stringify(currentOwner) ||
+          JSON.stringify(brief)!==JSON.stringify(this.driver.readRelayBrief?.(latest,taskId,itemId)))
         return {ok:false,message:'任务在发送前已更新，请重试'};
       const memory:Pick<CollaborationContext,'projectInputPin'>={};
       const fromId=handoff?.fromSessionId ?? (previous && rejectedAdmissionStopped(previous) ? previous.id : undefined);
@@ -939,7 +941,7 @@ class RuntimeSource {
       const bridge=predecessor?.runtime?.relay ? relayHandoff(latest,predecessor) : handoff?.brief;
       const reference=routing?.reference ?? (!itemId && latest.tasks[taskId].routing?.reference);
       const route=routing ?? (!itemId ? latest.tasks[taskId].routing : undefined);
-      const prompt = [...parts,reference,route && deliveryCheck(route.criteria),dispatchProjectMemory(latest,memory,taskKey(taskId,itemId)),preparationContext(latest,taskId,itemId),projectOverlapHint(projectOverlap(latest,latest.tasks[taskId])),bridge].filter(Boolean).join('\n\n');
+      const prompt = [...parts,reference,route && deliveryCheck(route.criteria),dispatchProjectMemory(latest,memory,taskKey(taskId,itemId),brief?.fields),preparationContext(latest,taskId,itemId),projectOverlapHint(projectOverlap(latest,latest.tasks[taskId])),bridge].filter(Boolean).join('\n\n');
       if (bridge && prompt.length>100000) throw Error('交接材料超出这条连接的容量，未截断或发送。');
       const session=makeRelaySession({projectId,taskId,agentId,title,itemId,connection,prompt,inputIds,pin:memory.projectInputPin});
       this.base.mutateRuntimeProject(projectId, d => {
@@ -981,8 +983,9 @@ class RuntimeSource {
     const ids = [...new Set([...(currentOwner.attachments ?? []), ...inputs.flatMap(input => input.attachments ?? [])].map(file => file.id))];
     const title = currentOwner.title;
     const brief = this.driver.readRelayBrief?.(current,taskId,itemId);
-    const sections = brief?.text ?? [];
-    const request = 'expected' in currentOwner ? currentOwner.expected || title : task.originalTitle || title;
+    const sections = brief?.fields ? [] : brief?.text ?? [];
+    const request = 'expected' in currentOwner ? currentOwner.expected || title :
+      brief?.fields ? briefOriginal(taskRequestTitle(task),brief.fields) : task.originalTitle || title;
     const noteSourceTask = inputs.some(input=>input.noteSource);
     const instruction=!itemId && task.noteWork?.instruction;
     const parts = [instruction && instruction!==request ? '本次任务要求\n'+instruction : '',request, ...sections,

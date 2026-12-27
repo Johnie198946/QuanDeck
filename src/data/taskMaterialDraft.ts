@@ -1,7 +1,7 @@
 import {readKnowledge} from './knowledgeStore';
 import {copyNoteDispatchFiles} from './noteDispatchPictures';
 import {verifiedNoteFiles,type TaskNoteFile,verifyMaterialNotes} from './taskExcerpts';
-import {canPrepareMaterials,hasTaskSources,materialQuestion,emptyMaterials,hasMaterials,readPreparedMaterials,type MaterialKind,type PreparedMaterials} from './taskPreparation';
+import {canPrepareMaterials,hasTaskSources,materialQuestion,hasReference,emptyMaterials,hasMaterials,readPreparedMaterials,type MaterialKind,type PreparedMaterials} from './taskPreparation';
 import {resolveTaskMaterials,taskMaterial,type ProjectTaskSource} from './projectTaskMaterials';
 import {saveOutputFile} from './outputFiles';
 import {checkPendingFiles,validateTaskAttachments} from './taskAttachments';
@@ -10,6 +10,7 @@ import type {WorkdeckDataSource} from './repository';
 import type {Snapshot,OutputAttachment,Task} from './types';
 import {parallelScope} from './parallelTask';
 import {taskObjective} from './taskRouting';
+import {taskCard} from './projections/taskBriefData';
 
 // File handles exist only in the picker and the local draft. Resolve them
 // against the owning project on save, not when browsing or cancelling.
@@ -21,6 +22,8 @@ export function taskMaterialDraft(task?:Task):TaskMaterialDraft{
 }
 export const draftFiles=(d:TaskMaterialDraft)=>[...d.files,...d.uploads,...d.noteFiles.map(row=>row.file),...d.sources.flatMap(row=>row.files)];
 export const hasSelection=(d:TaskMaterialDraft)=>hasMaterials(d.content)||draftFiles(d).length>0;
+
+export const hasDraftSource=(d:TaskMaterialDraft)=>hasReference(d.content)||draftFiles(d).length>0;
 
 export function linkedOriginals(content:PreparedMaterials){
   return new Set(content.excerpts.flatMap(row=>row.projectFiles??[]));
@@ -99,8 +102,11 @@ export async function saveTaskMaterials(api:WorkdeckDataSource,snapshot:Snapshot
 
 export async function needsMaterialReview(snapshot:Snapshot,task:Task){
   if(!canPrepareMaterials(snapshot,task))return false;
-  if(!hasTaskSources(task))return !!materialQuestion(taskObjective(task));
   const content=task.brief?.preparation;
+  if(!hasTaskSources(task)){
+    const {fields,files}=taskCard(snapshot,await readKnowledge(),task);
+    return !files.length && !!materialQuestion(taskObjective(task,fields),fields,content);
+  }
   if(content?.excerpts.some(row=>row.note)){
     try{verifyMaterialNotes(content,await readKnowledge())}catch{return true}
   }

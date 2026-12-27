@@ -144,6 +144,9 @@ export function projectSpaceTaskActivity(snapshot:Snapshot,taskId:string,itemId?
     if(!session.runtime && session.dispatchPhase==='acknowledged' && session.origin==='dispatch'){
       events.push({id:'legacy-receipt:'+session.id,at:session.startedAt || '',kind:'receipt',title:'已受理任务',actor:'agent',agentId});
     }
+    // Some hosts batch progress and the final reply with one timestamp.
+    // Stable sorting must leave the reply (or failure) after that progress.
+    for(const update of session.runtime?.progressUpdates??[]) events.push({id:'progress:'+session.id+':'+update.id,actor:'agent',agentId,at:update.at,kind:'progress',title:update.stage||update.label,body:update.amount});
     const turns=[session,...(session.previousTurns??[])];
     for(const round of session.rounds) {
       const turn=turns.find(turn=>turn.runtime && ownedRuntime(turn.runtime,snapshot,taskId,itemId) && turn.runtime.finalReplyId===round.id);
@@ -158,7 +161,6 @@ export function projectSpaceTaskActivity(snapshot:Snapshot,taskId:string,itemId?
     if(session.failure)events.push({id:'failed:'+session.id,at:session.lastActivity,kind:'failure',
       title:session.runtime?.relay && session.dispatchPhase==='rejected' && session.runtime.stoppedConfirmed ? '发送失败' : '执行遇到问题',
       actor:'system',body:session.failure});
-    for(const update of session.runtime?.progressUpdates??[]) events.push({id:'progress:'+session.id+':'+update.id,actor:'agent',agentId,at:update.at,kind:'progress',title:update.stage||update.label,body:update.amount});
   }
   if(itemId) {
     for(const id of tree?.items[itemId]?.attemptIds??[]) {

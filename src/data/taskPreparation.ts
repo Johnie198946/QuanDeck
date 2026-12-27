@@ -90,16 +90,24 @@ export function canPrepareMaterials(snapshot:Snapshot,task:Task){
     (!record||!['running','done','cancelled','in_review'].includes(record.status));
 }
 
-export function hasTaskSources(task:Task){
-  const background=task.brief?.background.trim();
-  return !!(hasMaterials(task.brief?.preparation)||task.attachments?.length||task.inputs?.some(i=>!i.autoReviewCheckpointId&&(i.text.trim()||i.attachments?.length))||
-    task.brief?.materialRefs?.length||task.brief?.outcomeAction||background&&background!==task.title.trim()&&background!==task.originalTitle?.trim());
+// A goal or a writing preference is not a source. An explicitly pasted
+// reference, excerpt, or file is, regardless of the category it was filed in.
+export function hasReference(content?:PreparedMaterials){
+  return !!(content?.data.trim()||content?.excerpts.length);
 }
 
-// This hint only decides when to offer the picker before the first send.
-// It never chooses a source, changes the goal or restricts Agent execution.
-export function materialQuestion(goal:string){
-  if(/(?:无需|不用|不要|不必|不需要|不使用|不参考)(?:任何|额外|我的|提供|添加|参考|使用|读取|查阅|查看|附上|现有|已有|其他|其它|再|的|这些|那些|\s)*(?:笔记|资料|材料|素材|文件|附件|原文)/u.test(goal))return;
-  if(/(?:参考|基于|按照|按|结合|阅读|根据|从|提取|用|查找|查看|整理|分析|汇总|总结|翻译|归纳|对照|写的|已有|此前|之前|现有|我的|这[篇份些]|那些|帮你记).{0,24}(?:笔记|日记|记录|周记|纪要)|(?:笔记|日记|周记|纪要)(?:里|中|上|内容|原文|帮|做|汇总|总结)|\b(?:my|these|from|the|using)\s+notes?\b/iu.test(goal))return 'notes';
-  if(/(?:参考|基于|按照|结合|阅读|根据|从|提取|查看|整理|分析|汇总|总结|翻译|归纳|对照|上传|发的|给的|提供|已有|此前|现有|我的|这[份些个张]|那些).{0,24}(?:材料|素材|资料|文档|附件|文件|报告|原文|照片|图片|表格|数据|录音|截图|PDF|Excel)|附件|\b(?:attached|attachment)\b/iu.test(goal))return 'materials';
+export function hasTaskSources(task:Task){
+  return !!(hasReference(task.brief?.preparation)||task.attachments?.length||task.inputs?.some(i=>!i.autoReviewCheckpointId&&(i.text.trim()||i.attachments?.length))||
+    task.brief?.materialRefs?.length||task.brief?.outcomeAction);
+}
+
+export type MaterialRequestFields={background?:string;plan?:string;deliverable?:string;criteria?:string|string[]};
+// Inspect the same instruction fields before and after saving. Never infer a
+// request from the contents of an excerpt, a selected file, or a pasted source.
+export function materialQuestion(goal:string,fields?:MaterialRequestFields,content?:PreparedMaterials){
+  const criteria=Array.isArray(fields?.criteria)?fields.criteria.join('\n'):fields?.criteria;
+  const raw=[goal,fields?.plan,fields?.background,fields?.deliverable,criteria,content?.idea,content?.method].filter(Boolean).join('\n');
+  const request=raw.replace(/(?:无需|不用|不要|不必|不需要|不使用|不参考)(?:任何|额外|我的|提供|添加|参考|使用|读取|查阅|查看|看|附上|现有|已有|其他|其它|再|的|这些|那些|\s)*(?:笔记|日记|周记|纪要|资料|材料|素材|文件|附件|原文)/gu,'');
+  if(/(?:参考|基于|按照|按|结合|阅读|根据|从|提取|用|查找|查看|整理|分析|汇总|总结|翻译|归纳|对照|写的|写过的|我记的|已有|此前|之前|现有|我的|这[篇份些]|那些|帮你记).{0,24}(?:笔记|日记|记录|周记|纪要)|(?:笔记|日记|周记|纪要)(?:里|中|上|内容|原文|帮|做|汇总|总结|.{0,10}(?:梳理|归纳|提炼|汇总|总结|整理成))|\b(?:my|these|from|the|using)\s+notes?\b/iu.test(request))return 'notes';
+  if(/(?:参考|基于|按照|结合|阅读|根据|从|提取|查看|整理|分析|汇总|总结|翻译|归纳|对照|上传|发的|给的|提供|已有|此前|现有|我的|这[份些个张]|那些).{0,24}(?:材料|素材|资料|文档|附件|文件|报告|原文|照片|图片|表格|数据|录音|截图|PDF|Excel)|附件|\b(?:attached|attachment)\b/iu.test(request))return 'materials';
 }

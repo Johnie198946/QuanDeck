@@ -83,7 +83,10 @@ export function LedgerTable({table,snapshot,onOpen,query,onSearch,openSheet}:Pro
     </div>
     {scope==='待核对'&&<p className="qm-ctx-muted">这批旧版拆分尚未开始。可在项目的「任务」页批量核对。</p>}
     <table aria-label="任务台账明细">
-      <thead><tr><th>任务 / 子项目</th><th>状态 / 负责人</th><th>批注</th><th>最新记录</th><th>交接</th></tr></thead>
+      <thead><tr>
+        <th scope="col">任务 / 子项目</th><th scope="col">状态 / 负责人</th>
+        <th scope="col">批注</th><th scope="col">最新记录</th><th scope="col">交接</th>
+      </tr></thead>
       <tbody>{matches.slice(start,start+pageSize).map(({row,current,status,agent,refs,previous,following})=>
         <tr key={row.key}>
           <th scope="row"><button type="button" aria-label={row.title+' '+status} onClick={()=>onOpen(row.key)}>

@@ -4,6 +4,10 @@ import {emptyKnowledge,KNOWLEDGE_FILES,KNOWLEDGE_STORAGE_KEY,type KnowledgeNote}
 import {attributedChoices,materialNotes,preparationSections,selectNoteFile,verifiedNoteFiles,verifyMaterialNotes} from '../src/data/taskExcerpts';
 import {canPrepareMaterials,emptyMaterials,hasTaskSources,maskExcerpts,materialQuestion,materialText,readPreparedMaterials} from '../src/data/taskPreparation';
 import {readTaskBriefFields} from '../src/data/taskBriefFields';
+import {projectSpaceTaskActivity} from '../src/data/projections/projectSpaceTaskActivity';
+import {confirmedDeliveryReply,currentRelayReply,relayTaskProgress} from '../src/data/relayReply';
+import {boardCardStatus,homeBoardCards} from '../src/data/projections/homeBoardData';
+import {taskCloseouts} from '../src/data/taskCloseout';
 import {taskObjective} from '../src/data/taskRouting';
 import {emptyProjectDraft,projectDraftInput} from '../src/data/projectIntake';
 import {LocalWorkdeckDataSource} from '../src/data/repository';
@@ -63,6 +67,14 @@ assert.equal(materialQuestion('将附件按场次做成表格'),'materials');
 assert.equal(materialQuestion('直接拟一份计划，不需要提供任何素材'),undefined);
 assert.equal(materialQuestion('起草邀请函'),undefined);
 assert.equal(materialQuestion('Summarize my notes'),'notes');
+assert.equal(materialQuestion('把这周写过的几篇周记梳理成工作汇报'),'notes');
+assert.equal(materialQuestion('整理总结',{plan:'参考我最近的笔记'}),'notes');
+assert.equal(materialQuestion('整理总结',{background:'参考我记录的会议纪要'}),'notes');
+assert.equal(materialQuestion('不用附件，按我的笔记写总结'),'notes');
+assert.equal(materialQuestion('不要参考任何笔记，直接写一份提纲'),undefined);
+assert.equal(materialQuestion('帮我写一份会议纪要模板'),undefined);
+assert.equal(materialQuestion('起草邀请函',{}, {...emptyMaterials(),data:'参考我的笔记'}),undefined);
+assert.equal(materialQuestion('备注',{}, {...emptyMaterials(),method:'先阅读我的笔记'}),'notes');
 
 Object.defineProperty(globalThis,'window',{configurable:true,value:{}});
 const store=new Map<string,string>([[KNOWLEDGE_STORAGE_KEY,JSON.stringify(library)]]);
@@ -118,6 +130,12 @@ async function run(){
   const before=await reload(),old=before.tasks[result.taskId!];
   assert(await needsMaterialReview(before,old));
   assert(await needsMaterialReview(before,{...old,brief:{...blank,background:goal}}));
+  const instructions={...emptyMaterials(),method:'先写结论，再列未解决的问题。'};
+  const requirements={...blank,background:'给负责人看。',preparation:instructions};
+  assert(await needsMaterialReview(before,{...old,brief:requirements}));
+  assert(!await needsMaterialReview(before,{...old,brief:{...requirements,preparation:{...instructions,data:line}}}));
+  assert(!await needsMaterialReview(before,{...old,brief:requirements,attachments:[file]}));
+  assert(await needsMaterialReview(before,{...old,title:'汇总本周工作',originalTitle:'汇总本周工作',brief:{...blank,plan:'参考我最近的笔记'}}));
   const withNotes={...taskMaterialDraft(old),content:data};
   const scope=await saveTaskMaterials(api,before,old,withNotes);
   const next=await reload(),bound=next.tasks[old.id];
@@ -126,6 +144,52 @@ async function run(){
   assert.equal(taskObjective(bound),goal);
   assert.equal(bound.originalTitle,goal);
   assert(!bound.inputs?.length);
+  // A project task has no note dispatch input, even when it references a note.
+  // Its real run and reply still have to be visible, independently of review.
+  const copy=structuredClone(next);
+  const direct=copy.tasks[bound.id],taskId=bound.id;
+  direct.sessionIds=['local'];
+  const now=new Date().toISOString();
+  copy.sessions.local={id:'local',taskId,agentId:'codex',origin:'dispatch',title:goal,status:'running',
+    dispatchPhase:'acknowledged',startedAt:now,lastActivity:now,step:null,tokens:null,subAgents:[],rounds:[],
+    runtime:{runId:'run',dispatchId:'dispatch',purpose:'execution',projectId:id,taskId,relay:true,
+      context:{taskTitle:goal,prompt:'',capturedAt:now},sequence:1,eventIds:[],connection:{tool:'codex',connectionId:'test',projectPath:''}}};
+  const state=()=>{
+    const card=homeBoardCards([copy],[],new Map(),Date.now()).find(row=>row.taskId===taskId)!;
+    const close=taskCloseouts(copy).get(taskId)!.root;
+    return [card.state,boardCardStatus(card),close.label,close.accepted];
+  };
+  assert.deepEqual(state(),['running','进行中','进行中',false]);
+  const session=copy.sessions.local;
+  session.status='waiting_reply';session.runtime!.finalReplyId='r1';
+  session.rounds.push({id:'r1',at:now,reply:'首场共开放八十个座位。'});
+  session.runtime!.progressUpdates=[{id:'stage',at:now,stage:'正在执行',label:'进展',amount:''}];
+  assert.deepEqual(projectSpaceTaskActivity(copy,taskId).map(e=>e.kind).slice(-2),['progress','reply']);
+  assert.deepEqual(state(),['review','回复待确认','回复待确认',false]);
+  assert.equal(confirmedDeliveryReply(copy,taskId),undefined);
+  session.runtime!.confirmedReplyId='r1';
+  assert(currentRelayReply(copy,taskId)?.confirmed);
+  assert.deepEqual(state(),['running','已确认回复 · 待交付','已确认回复 · 待交付',false]);
+  assert.equal(confirmedDeliveryReply(copy,taskId)?.reply,session.rounds[0].reply);
+  assert.equal(confirmedDeliveryReply(copy,taskId,'other'),undefined);
+  direct.inputs=[{id:'update',at:new Date(Date.parse(now)+2000).toISOString(),text:'第二场需要单列。'}];
+  assert.equal(confirmedDeliveryReply(copy,taskId),undefined);
+  delete direct.inputs;
+  const ledger=copy.collaboration!.tasks[taskId];
+  ledger.latestSubmissionId='submitted';
+  assert.equal(confirmedDeliveryReply(copy,taskId),undefined);
+  delete ledger.latestSubmissionId;
+  session.dispatchPhase='rejected';
+  assert.equal(confirmedDeliveryReply(copy,taskId),undefined);
+  session.dispatchPhase='acknowledged';
+  session.runtime!.disconnected=true;
+  assert.equal(relayTaskProgress(copy,taskId),undefined);
+  delete session.runtime!.disconnected;
+  session.linkedAsHistory=true;
+  assert.equal(relayTaskProgress(copy,taskId),undefined);
+  delete session.linkedAsHistory;
+  session.runtime!.projectId='other';
+  assert.equal(relayTaskProgress(copy,taskId),undefined);
   assert.equal(materialText(bound.brief?.preparation),prompt);
   await assert.rejects(()=>saveTaskMaterials(api,before,old,taskMaterialDraft()),/变化/);
   assert.equal(materialText((await reload()).tasks[old.id].brief?.preparation),prompt);

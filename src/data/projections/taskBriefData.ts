@@ -1,6 +1,7 @@
 import { explicitNoteDeliverable, noteRequirement } from '../noteRequirement';
 import type {IntakeReport} from '../noteTaskIntake';
 import { taskKey } from '../collaboration';
+import { isDefaultAcceptanceCriterion } from '../taskBriefFields';
 import { hashText } from '../contentHash';
 import type { KnowledgeNote, KnowledgeLibrary } from '../knowledgeNotes';
 import { methodFor } from '../results';
@@ -29,11 +30,32 @@ export const scopedFiles=(project:string,files:MaterialFile[])=>Array.from(new M
 export function briefBook(library:KnowledgeLibrary,project:string):BriefBook {
   return (library.notes.find(n=>n.id===analysisNoteId(project) && !n.archivedAt) as BriefNote|undefined)?.projectTaskBriefs??{};
 }
+function cardSpec(snapshot:Snapshot,taskId:string,itemId?:string) {
+  const owner=snapshot.collaboration?.tasks[taskKey(taskId,itemId)];
+  return owner && snapshot.collaboration?.specs.find(s=>s.key===owner.key && s.revision===owner.specRevision);
+}
+
+/** The same saved overrides and scoped files drive the material prompt and
+ * the desktop hand-off. An intentionally emptied card overrides the old text. */
+export function taskCard(snapshot:Snapshot,library:KnowledgeLibrary,task:Task,itemId?:string) {
+  const projectId=snapshot.project.id;
+  const stored=briefBook(library,projectId)[briefKey(task.id,itemId)]??{};
+  const base=!itemId?task.brief:undefined;
+  const value=(key:BriefSection)=>stored[key]?.text??base?.[key]??'';
+  // Editing or clearing acceptance criteria revises the collaboration spec.
+  // The creation brief is preserved as history, even when the latest edit is blank.
+  const spec=cardSpec(snapshot,task.id,itemId);
+  const criteria=spec?.reason===criteriaEditReason?spec.criteria.filter(c=>!isDefaultAcceptanceCriterion(c)):base?.criteria??[];
+  const fields={background:value('background'),plan:value('plan'),deliverable:value('deliverable'),criteria};
+  const files=scopedFiles(projectId,Object.values(stored).flatMap(part=>part.extra))
+    .filter(file=>file.storage===projectId).map(({file})=>file);
+  return {fields,files};
+}
+
 export function inheritedBrief(snapshot:Snapshot,task:Task,row?:InboxRow,run?:AnalysisTaskRun,item?:WorkItem,intake?:IntakeReport) {
   const entity=item??task,method=methodEvidence(snapshot,task,run,row?.session,item);
   const original=methodFor(snapshot,task.id,item??null);
-  const owner=snapshot.collaboration?.tasks[taskKey(task.id,item?.id)];
-  const spec=owner && snapshot.collaboration?.specs.find(s=>s.key===owner.key && s.revision===owner.specRevision);
+  const spec=cardSpec(snapshot,task.id,item?.id);
   const sourceText=method.inputs.map(i=>i.original).filter(Boolean).join('\n\n');
   const background=method.summary || sourceText || spec?.goal || item?.expected || (!item && task.originalTitle) || '';
   const plan=original.doc?.sections.map(section=>[section.title,...section.lines.map(line=>line.text)].filter(Boolean).join('\n')).join('\n\n') ||

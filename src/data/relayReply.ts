@@ -48,7 +48,10 @@ export function relayTaskProgress(snapshot:Snapshot,taskId:string) {
       label:view.label+' · '+view.sources.length+'/'+view.rows.length,
       receipts:view.rows.map(row=>!!row.source),phase:view.label};
   }
-  if(!task.parallel && !evidence?.length)return;
+  // Tasks created directly in a project carry their requirement on the task,
+  // not in a note input. Acknowledged execution is their evidence. Split and
+  // note tasks still have to match the original input of that dispatch.
+  const direct=!task.parallel&&!task.splitApproval&&!task.noteWork&&!evidence?.length;
   const execution=task.sessionIds.map(id=>snapshot.sessions[id]).filter(session=>session &&
     session.taskId===taskId && !session.linkedAsHistory && session.runtime?.taskId===taskId &&
     session.runtime.projectId===snapshot.project.id && !session.runtime.workItemId && session.runtime.purpose==='execution' &&
@@ -56,13 +59,20 @@ export function relayTaskProgress(snapshot:Snapshot,taskId:string) {
     .sort((a,b)=>(b.startedAt || b.lastActivity).localeCompare(a.startedAt || a.lastActivity))[0];
   const runtime=execution?.runtime;
   if(!runtime || runtime.disconnected || execution.failure)return;
-  if(['pending','queued','running'].includes(execution.status) && (task.parallel || evidence?.some(i=>runtime.taskInputIds?.includes(i.id))))
+  if(['pending','queued','running'].includes(execution.status) && (direct || task.parallel || evidence?.some(i=>runtime.taskInputIds?.includes(i.id))))
     return execution.status==='running'?{state:'running' as const,label:'进行中'}:{state:'queued' as const,label:'排队中'};
   const answer=currentRelayReply(snapshot,taskId);
-  if(!answer || answer.session.id!==execution.id || (!task.parallel && !evidence?.some(i=>replyIncludesNoteInput(runtime,i.id,answer.round.at))) ||
+  if(!answer || answer.session.id!==execution.id || (!direct && !task.parallel && !evidence?.some(i=>replyIncludesNoteInput(runtime,i.id,answer.round.at))) ||
       task.inputs?.some(i=>!i.autoReviewCheckpointId && Date.parse(i.at)>Date.parse(answer.round.at)))return;
   return answer.confirmed ? {state:'reply_confirmed' as const,label:'已确认回复 · 待交付'} :
     {state:'reply_pending' as const,label:task.parallel?'结果已生成':'回复待确认'};
+}
+
+// Only the confirmed reply of the still-current task can seed a first delivery.
+// A work item, a later request, or a version under review must keep its own text.
+export function confirmedDeliveryReply(snapshot:Snapshot,taskId:string,itemId?:string|null){
+  if(itemId || relayTaskProgress(snapshot,taskId)?.state!=='reply_confirmed')return;
+  return currentRelayReply(snapshot,taskId)?.round;
 }
 
 // Keep the original link for the run-scoped host reader, which verifies the real path before opening it.

@@ -1,14 +1,15 @@
 import {useEffect,useLayoutEffect,useMemo,useRef,useState,type RefObject} from 'react';
 import {createPortal} from 'react-dom';
 import {useWorkdeck} from '../../../src/state/WorkdeckContext';
+import {taskCard} from '../../../src/data/projections/taskBriefData';
 import {parallelScope} from '../../../src/data/parallelTask';
 import {useKnowledgeLibrary} from '../../../src/components/knowledge/useKnowledgeLibrary';
 import {ModalDialog,DialogCloseButton} from '../../../src/components/ui/ModalDialog';
 import {checkPendingFiles} from '../../../src/data/taskAttachments';
 import {fileSize} from '../../../src/data/outputFiles';
 import {selectNoteFile,changedExcerpts} from '../../../src/data/taskExcerpts';
-import {saveTaskMaterials,taskMaterialDraft,draftFiles,editMaterialDraft,linkedOriginals,needsMaterialReview,hasSelection,toggleProjectSource,checkedDraft,type TaskMaterialDraft} from '../../../src/data/taskMaterialDraft';
-import {maskExcerpts,materialKinds,materialNames,materialQuestion,excerptLabel,needsMask,type PreparedMaterials} from '../../../src/data/taskPreparation';
+import {saveTaskMaterials,taskMaterialDraft,draftFiles,editMaterialDraft,linkedOriginals,needsMaterialReview,hasDraftSource,hasSelection,toggleProjectSource,checkedDraft,type TaskMaterialDraft} from '../../../src/data/taskMaterialDraft';
+import {maskExcerpts,materialKinds,materialNames,materialQuestion,hasTaskSources,excerptLabel,needsMask,type MaterialRequestFields,type PreparedMaterials} from '../../../src/data/taskPreparation';
 import type {Snapshot,Task} from '../../../src/data/types';
 import {I} from './common';
 import {PreparationFields} from './PreparationFields';
@@ -17,7 +18,7 @@ import './worknote.css';
 import './task-material-picker.css';
 
 export type MaterialView='notes'|'project'|'write'|'review'|'execute'|'start'|'parallel'|'batch';
-type Props={goal:string;value:TaskMaterialDraft;project?:Snapshot};
+type Props={goal:string;fields?:MaterialRequestFields;value:TaskMaterialDraft;project?:Snapshot};
 function summary(value:TaskMaterialDraft){
   const {content}=value;
   const names=new Map(content.excerpts.flatMap(row=>row.note?[[row.note.id,row.note.title] as const]:[]));
@@ -47,11 +48,20 @@ function MaterialPreview({content,placeholder}:{content:PreparedMaterials;placeh
     <span key={i}>{i>0&&'\n\n'}<strong>{group.title}</strong>{'\n'+group.lines.join('\n')}</span>):placeholder}</pre>;
 }
 
-export function TaskMaterialRow({value,project,goal,busy,open,other}:Props&{
+export function SavedTaskMaterialRow({project,task,busy,open}:{
+  project:Snapshot;task:Task;busy?:boolean;open?:(view:MaterialView)=>void;
+}){
+  const {library}=useKnowledgeLibrary();
+  const {fields,files}=taskCard(project,library,task);
+  return <TaskMaterialRow project={project} goal={task.title} fields={fields} value={taskMaterialDraft(task)}
+    other={hasTaskSources(task)||!!files.length} busy={busy} open={open}/>;
+}
+
+export function TaskMaterialRow({value,project,goal,fields,busy,open,other}:Props&{
   busy?:boolean;open?:(view:MaterialView)=>void;other?:boolean;
 }){
   const filled=hasSelection(value);
-  const hint=!filled&&!other&&materialQuestion(goal);
+  const hint=!other&&!hasDraftSource(value)&&materialQuestion(goal,fields,value.content);
   const row=useRef<HTMLElement>(null),previous=useRef(filled);
   useLayoutEffect(()=>{
     if(previous.current===filled)return;
@@ -62,11 +72,12 @@ export function TaskMaterialRow({value,project,goal,busy,open,other}:Props&{
   return <section ref={row} className="qtm-row" aria-label="任务素材" data-needed={hint||undefined}>
     {filled?<div className="qtm-pinned">
       <details>
-        <summary><I n="chevron-right" size={14}/><span>任务素材</span><strong>{summary(value)}</strong></summary>
+        <summary><I n="chevron-right" size={14}/><span>{hint&&open?'已填要求':'任务素材'}</span><strong>{summary(value)}</strong></summary>
         <MaterialPreview content={value.content}/>
         {draftFiles(value).map((f,i)=><p key={i}><I n="attachment" size={14}/>{f.name} · {fileSize(f.size)}</p>)}
       </details>
-      {open&&<button type="button" disabled={busy} onClick={()=>open('review')} aria-haspopup="dialog"><I n="pencil" size={14}/>编辑素材</button>}
+      {open&&<button type="button" disabled={busy} onClick={()=>open(hint==='notes'?'notes':'review')} aria-haspopup="dialog">
+        <I n={hint?'plus':'pencil'} size={14}/>{hint==='notes'?'选择笔记':hint?'添加素材':'编辑素材'}</button>}
     </div>:<>
       <div className="qtm-ask">{other?'补充素材':hint==='notes'?'要参考哪篇笔记？':'要用哪些素材？'}
         {!hint&&!other&&<small>选填</small>}
@@ -81,8 +92,8 @@ export function TaskMaterialRow({value,project,goal,busy,open,other}:Props&{
 }
 
 const failure=(e:unknown)=>e instanceof Error?e.message:'素材未能保存，请重试。';
-export function TaskMaterialPicker({goal,project,value,view,locked=[],close,confirm,returnFocus}:Props&{
-  view:MaterialView;returnFocus?:RefObject<HTMLButtonElement|null>;locked?:string[];close:()=>void;confirm:(draft:TaskMaterialDraft)=>Promise<void>|void;
+export function TaskMaterialPicker({goal,fields,task,project,value,view,locked=[],close,confirm,returnFocus}:Props&{
+  task?:Task;view:MaterialView;returnFocus?:RefObject<HTMLButtonElement|null>;locked?:string[];close:()=>void;confirm:(draft:TaskMaterialDraft)=>Promise<void>|void;
 }){
   const {library,ready,error:loadError}=useKnowledgeLibrary();
   const [initial]=useState(()=>value);
@@ -98,9 +109,11 @@ export function TaskMaterialPicker({goal,project,value,view,locked=[],close,conf
   const filled=hasSelection(draft);
   const send=view==='execute'||view==='start';
   const onward=send||view==='parallel'||view==='batch';
+  const current=project&&task?taskCard(project,library,task):undefined;
+  const missing=onward&&!current?.files.length&&!hasDraftSource(draft)&&materialQuestion(goal,current?.fields??fields,content);
   const label=view==='batch'?'保存并继续':view==='start'?'保存并开始':view==='execute'?'创建并执行':
     view==='parallel'?'继续分工':project&&view==='review'?'保存素材':'确认素材';
-  const skip=view==='batch'?'不加素材，继续':view==='parallel'?'不加素材，继续分工':'不加素材，直接开始';
+  const skip=filled?(send?'不加原文，直接开始':'不加原文，继续'):view==='batch'?'不加素材，继续':view==='parallel'?'不加素材，继续分工':'不加素材，直接开始';
   function update(next:TaskMaterialDraft){
     set(next);issue('');ask(false);
   }
@@ -156,7 +169,7 @@ export function TaskMaterialPicker({goal,project,value,view,locked=[],close,conf
     <ModalDialog className="wide" aria-label="选择任务素材" onDismiss={dismiss} dismissOnBackdrop busy={busy}
       returnFocus={returnFocus} fallbackFocus=".qtm-row .qtm-pinned>button, .qtm-row .qtm-actions button"
       initialFocus={view==='write'?'.qprep-columns textarea':'.find input'}>
-      <header><h2>{onward&&!filled&&materialQuestion(goal)==='notes'?'要参考哪篇笔记？':'选择任务素材'}</h2>
+      <header><h2>{missing==='notes'?'要参考哪篇笔记？':'选择任务素材'}</h2>
         <DialogCloseButton label="关闭素材选择" onClick={dismiss} disabled={busy}/></header>
       <div className="modalBody">
         <div className="qprep-title">
@@ -165,7 +178,7 @@ export function TaskMaterialPicker({goal,project,value,view,locked=[],close,conf
             <I n={preview?'pencil':'document'} size={14}/>{preview?'继续编辑':'预览素材'}
           </button>
         </div>
-        <p className="helper qprep-scope">{view==='batch'?'核对完本批素材后，任务会一起开始。':onward&&!filled?'还没有选择素材。':''}点笔记可挑选段落、待办和附件。「加入正文」只取正文。执行时会带上项目相关背景。</p>
+        <p className="helper qprep-scope">{view==='batch'?'核对完本批素材后，任务会一起开始。':missing&&filled?'已填写要求，还没有提供原文。':onward&&!filled?'还没有选择素材。':''}点笔记可挑选段落、待办和附件。「加入正文」只取正文。执行时会带上项目相关背景。</p>
         {preview&&<div className="qtm-preview">
           <MaterialPreview content={content} placeholder="未添加文字素材"/>
           {draftFiles(draft).map((f,i)=><p key={i}>{f.name} · {fileSize(f.size)}</p>)}
@@ -198,8 +211,8 @@ export function TaskMaterialPicker({goal,project,value,view,locked=[],close,conf
           <button type="button" onClick={close}>放弃修改</button></>:<>
           <small aria-live="polite">{filled?summary(draft):'尚未添加素材'}</small><span className="grow"/>
           <button type="button" disabled={busy} onClick={close}>取消</button>
-          <button type="button" className={filled||!onward?'primary':'flat'} disabled={busy||!!invalid.size||!!flagged.length||!filled&&!hasSelection(value)&&!onward}
-            onClick={()=>void apply()}>{busy?'正在处理…':onward&&!filled?skip:label}
+          <button type="button" className={filled&&!missing||!onward?'primary':'flat'} disabled={busy||!!invalid.size||!!flagged.length||!filled&&!hasSelection(value)&&!onward}
+            onClick={()=>void apply()}>{busy?'正在处理…':onward&&(!filled||missing)?skip:label}
           </button>
         </>}
       </footer>
@@ -213,7 +226,7 @@ export function SavedTaskMaterialPicker({project,task,view,close,after,returnFoc
   const {api,refreshProjects,toast}=useWorkdeck();
   // Freeze the version the user opened, even while another window refreshes.
   const [base]=useState(()=>({project,task,value:taskMaterialDraft(task)}));
-  return <TaskMaterialPicker returnFocus={returnFocus} goal={base.task.title} view={view} project={base.project} value={base.value}
+  return <TaskMaterialPicker returnFocus={returnFocus} goal={base.task.title} task={base.task} view={view} project={base.project} value={base.value}
     locked={base.task.inputs?.flatMap(i=>i.attachments?.map(f=>f.id)??[])??[]}
     close={()=>close()}
     confirm={async next=>{

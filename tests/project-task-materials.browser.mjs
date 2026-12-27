@@ -7,7 +7,7 @@ import {pathToFileURL} from 'node:url';
 import {installNoteBridge} from './note-dispatch-fixture.mjs';
 
 export const project='播映复盘',goal='根据我写的笔记整理一份现场总结';
-const title='放映记录',chosen='首场开放了八十个座位。',other='个人备忘不对外分享';
+export const title='放映记录',chosen='首场开放了八十个座位。',other='个人备忘不对外分享';
 const follow='第二场记录',extra='另有三排备用座。',todo='提醒我去取钥匙',masked='fixture-only';
 const memo='按场次分别列出，再汇总。';
 export function materialsLibrary(){
@@ -23,7 +23,7 @@ export function materialsLibrary(){
   ]};
 }
 
-function controls(page,out){
+export function controls(page,out){
   const button=(name,root=page)=>root.getByRole('button',{name,exact:typeof name==='string'});
   const hit=(name,root)=>button(name,root).click();
   const drawer=page.locator('dialog.qps-task-drawer:visible');

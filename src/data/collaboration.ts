@@ -2679,9 +2679,10 @@ export function advanceAuthorizedPlans(snapshot: Snapshot): CollaborationResult 
 
 /** The complete same-project ledger and current board ride on every managed business turn. */
 export function dispatchProjectMemory(snapshot: Snapshot, context?: Partial<Pick<CollaborationContext,
-    'key'|'discussionTarget'|'projectInputPin'|'projectIndexHash'|'projectArtifactPins'>>, focusKey?:string) {
+    'key'|'discussionTarget'|'projectInputPin'|'projectIndexHash'|'projectArtifactPins'>>, focusKey?:string,
+    inlineBrief?:import('./taskBriefFields').TaskBriefFields) {
   const focus=focusKey ?? context?.discussionTarget?.key ?? context?.key;
-  const records=projectDispatchRecords(snapshot,focus);
+  const records=projectDispatchRecords(snapshot,focus,inlineBrief);
   const document = renderProjectRelayMemory(records);
   if (context) {
     context.projectIndexHash = hashText(document);

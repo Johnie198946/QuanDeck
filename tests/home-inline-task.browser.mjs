@@ -18,7 +18,6 @@ try {
   await seedNoteAgentSession(page, { received: true, returnedNote: feedback, taskTitle: '源代码：/local/.worktrees/quandeck-travel' });
   await page.goto(origin);
   const board = page.getByRole('region', { name: '任务管理', exact: true });
-  await board.getByRole('button', { name: '任务看板', exact: true }).click();
   const tile = board.getByRole('button', { name: /^查看任务 / });
   await tile.click();
   const dialog = page.getByRole('dialog');

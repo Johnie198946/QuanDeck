@@ -9,6 +9,7 @@ import { Icon } from "../ui/Icon";
 import { ConfirmDialog } from "../ui/ConfirmDialog";
 import { taskInputClipboardFiles } from "../../data/taskInput";
 import { TaskDispositionButton } from "../projects/TaskDispositionButton";
+import { confirmedDeliveryReply } from "../../data/relayReply";
 import { projectSubmissionBlock, returnedHumanDelivery } from "../../data/projections/projectTaskDeliveries";
 import { ProjectOutputSources } from "./ProjectOutputSources";
 import "./outputs.css";
@@ -179,6 +180,19 @@ export function OutputDialog({
   const [error, setError] = useState("");
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [deleteError, setDeleteError] = useState("");
+  const [confirmDiscard, setConfirmDiscard] = useState(false);
+  const [initial] = useState(() => ({ title, body, linksText, attachments, deliveryDrafts }));
+  function dismiss() {
+    if (busy) return;
+    if (projectId && (title !== initial.title || body !== initial.body || linksText !== initial.linksText ||
+        files.length || attachments.length !== initial.attachments.length ||
+        slots.some(({ id }) => deliveryDrafts[id].body !== initial.deliveryDrafts[id].body ||
+          deliveryDrafts[id].attachmentKey !== initial.deliveryDrafts[id].attachmentKey))) {
+      setConfirmDiscard(true);
+    } else onClose();
+  }
+  const reply = projectId === snap.project.id && !blocked && !requirementsChanged && !contractChanged &&
+    !output && !revision && !slots.length && !body.trim() ? confirmedDeliveryReply(snap, taskId, itemId) : undefined;
   useEffect(() => {
     alive.current = true;
     const field = bodyField.current;
@@ -344,7 +358,7 @@ export function OutputDialog({
   return createPortal(
     <>
     <ModalDialog className="qd-output-dialog" aria-labelledby={`${fieldId}-heading`}
-      onDismiss={onClose} busy={busy}
+      onDismiss={dismiss} busy={busy}
       onPaste={(event) => {
         const incoming = taskInputClipboardFiles(event.clipboardData);
         if (!incoming.length) return;
@@ -369,7 +383,7 @@ export function OutputDialog({
           className="qd-icon-btn"
           aria-label="关闭成果编辑"
           disabled={busy}
-          onClick={onClose}
+          onClick={dismiss}
         >
           <Icon name="close" size={18} />
         </button>
@@ -405,9 +419,14 @@ export function OutputDialog({
             bodyField.current?.focus();
           }} />
         <div className="qd-output-field">
-          <label htmlFor={`${fieldId}-body`}>
-            {slots.length ? "交付说明（选填）" : "结果内容"}
-          </label>
+          <div className="qd-output-file-heading">
+            <label htmlFor={`${fieldId}-body`}>{slots.length ? "交付说明（选填）" : "结果内容"}</label>
+            {reply && <button type="button" className="qd-btn ghost small" disabled={busy} onClick={() => {
+              setBody(reply.reply);
+              setError("");
+              bodyField.current?.focus();
+            }}><Icon name="document" size={14}/>使用已确认回复</button>}
+          </div>
           <textarea
             id={`${fieldId}-body`}
             ref={bodyField}
@@ -545,6 +564,9 @@ export function OutputDialog({
         </div>
       </footer>
     </ModalDialog>
+    {confirmDiscard && <ConfirmDialog destructive="discard" title="放弃成果修改？" confirmLabel="放弃修改"
+      text="未保存的修改会丢失。你可以取消并存为草稿。"
+      onClose={() => setConfirmDiscard(false)} onConfirm={onClose} />}
     {confirmDelete && output?.status === "draft" && (
       <ConfirmDialog
         destructive

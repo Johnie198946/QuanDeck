@@ -62,8 +62,6 @@ try {
   }
   const board=page.getByRole('region',{name:'任务管理',exact:true});
   await page.setViewportSize({width:1440,height:928});
-  await board.getByRole('button',{name:'任务管理',exact:true}).click();
-  await board.getByRole('button',{name:'任务列表',exact:true}).click();
   await board.getByRole('button',{name:'查看任务 '+title}).click();
   const task=page.getByRole('dialog',{name:title,exact:true});
   const sourceQuestion=task.getByRole('region',{name:'Agent 提问'});

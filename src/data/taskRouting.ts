@@ -1,4 +1,4 @@
-import {briefOriginal} from './taskBriefFields';
+import {taskRequestTitle} from './taskBriefFields';
 import type {Task} from './types';
 import type {RuntimeAssistReceipt} from './runtimeContracts';
 
@@ -31,16 +31,13 @@ export function selectedNoteGoal(task:Task) {
     !n.answerRef && !n.receiptSource && !n.ideaRun) ? goal : undefined;
 }
 
-export function taskObjective(task:Task) {
+export function taskObjective(task:Task,fields=task.brief) {
   // Only task instructions participate. Documents, quoted notes and project memory are context, never routing commands.
   const notes=task.inputs?.some(row=>!!row.noteSource);
-  const suffix=task.brief && briefOriginal('',task.brief);
-  const original=task.originalTitle || task.title;
-  const primary=notes ? task.noteWork?.instruction || selectedNoteGoal(task) : !task.brief || !suffix ? original :
-    original.endsWith('\n\n'+suffix) ? original.slice(0,-suffix.length-2) : task.title;
+  const primary=notes ? task.noteWork?.instruction || selectedNoteGoal(task) : taskRequestTitle(task);
   const input=(task.inputs??[]).filter(row=>!row.noteSource && !row.annotationSource && !row.continuation &&
     !row.autoReviewCheckpointId && !row.materialRefs?.length && !row.blockedSessionId).map(row=>row.text);
-  return [...new Set([primary,task.brief?.plan,task.brief?.deliverable,...input].filter((v):v is string=>!!v?.trim()))].join('\n');
+  return [...new Set([primary,fields?.plan,fields?.deliverable,...input].filter((v):v is string=>!!v?.trim()))].join('\n');
 }
 
 // Explicit user limits on recipients take precedence over a proposal.

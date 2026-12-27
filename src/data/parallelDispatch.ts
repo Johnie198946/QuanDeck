@@ -154,7 +154,7 @@ export async function dispatchParallel(projectId:string,taskId:string,command:Pa
   const prepare=(snapshot:Snapshot)=>{
     const memory:Pick<CollaborationContext,'projectInputPin'>={};
     if (!merging) annotateOverlaps(snapshot,snapshot.tasks[taskId],group.members);
-    const document=dispatchProjectMemory(snapshot,memory,taskId);
+    const document=dispatchProjectMemory(snapshot,memory,taskId,materials.brief?.fields);
     const pin=memory.projectInputPin;
     if (!pin?.indexHash || pin.projectId!==projectId || pin.taskKey!==taskId) throw Error('无法核对项目记忆归属。');
     const criteria=(deps.routing??snapshot.tasks[taskId].routing)?.criteria;
@@ -206,14 +206,14 @@ export async function dispatchParallel(projectId:string,taskId:string,command:Pa
     verifyTarget(before,root,driver,deps.target);
     if(leader?.connectionId!==connections[0].connectionId || leader.projectPath!==group.directory ||
        JSON.stringify(materials.brief)!==JSON.stringify(driver.readRelayBrief?.(before,taskId)))throw Error(changed);
-    const memory=dispatchProjectMemory(before,undefined,taskId);
+    const memory=dispatchProjectMemory(before,undefined,taskId,materials.brief?.fields);
     const context=[...materials.parts,group.reference,memory,preparationContext(before,taskId),
       parallelEvidence(stopped),audit?.detail].filter(Boolean).join('\n\n');
     const sources=stopped.rows.flatMap((row,i)=>row.source ? [i+1]:[]);
     const review=await askForCorrections(driver,projectId,leader,context,sources,root.routing?.criteria).catch(()=>undefined);
     const fresh=await read(),active=check(fresh,taskId,command)!;
     verifyTarget(fresh,fresh.tasks[taskId],driver,deps.target);
-    if(memory!==dispatchProjectMemory(fresh,undefined,taskId))throw Error(changed);
+    if(memory!==dispatchProjectMemory(fresh,undefined,taskId,materials.brief?.fields))throw Error(changed);
     if(review)group.review={receipt:review.receipt,stamp:stopped.stamp,memoryHash:hashText(memory),sources:stopped.sources};
     if(review?.corrections.length){
       const targets=review.corrections.map(({source,instruction})=>{

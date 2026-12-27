@@ -17,6 +17,7 @@ import type { Snapshot, Task, WorkItem } from '../../src/data/types';
 import ReactMarkdown from 'react-markdown';
 import { TaskDetailCard } from './TaskDetailCard';
 import { TaskBriefEditor, type BriefDraft } from './TaskBriefEditor';
+import { useBriefChange } from './TaskBriefGuard';
 import type { AnalysisTaskRun } from '../../src/data/projections/analysisTaskExecution';
 import { downloadMaterialFile, MaterialFileBody } from './MaterialPreview';
 import { fileType, type MaterialFile } from '../../src/data/projections/outcomeMaterials';
@@ -102,6 +103,10 @@ function EditableCard({simple,section,sectionLabel,snapshot,owner,base,taskId,it
   const text=part.text??base;
   const files=useMemo(()=>scopedFiles(project,[...inherited.filter(f=>!part.hidden.includes(fileKey(f))),...part.extra.map(f=>({...f,owner:{kind:'brief' as const,taskId,itemId,section}}))]),[project,inherited,part,taskId,itemId,section]);
   const refs=activeBriefRefs(snapshot,part.refs).filter(ref=>briefKey(ref.task,ref.item)!==owner);
+  const dirty=!!draft&&(draft.text!==text || !!draft.uploads.length ||
+    JSON.stringify(draft.files.map(fileKey))!==JSON.stringify(files.map(fileKey)) ||
+    JSON.stringify(draft.refs.map(refKey))!==JSON.stringify(refs.map(refKey)));
+  const escape=useBriefChange(name,dirty,saving);
   function finish() {setDraft(undefined);setError('');requestAnimationFrame(()=>focus.current?.focus({preventScroll:true}));}
   async function save() {
     if(!draft||lock.current)return;
@@ -111,7 +116,7 @@ function EditableCard({simple,section,sectionLabel,snapshot,owner,base,taskId,it
       for(const upload of draft.uploads)added.push({storage:project,file:await saveOutputFile(project,upload)});
       const selected=scopedFiles(project,[...draft.files,...added]);
       const ids=new Set(selected.map(fileKey)),originals=new Set(inherited.map(fileKey));
-      await saveBriefPart(project,owner,section,{text:draft.text===base?undefined:draft.text,
+      await saveBriefPart(snapshot.project,owner,section,{text:draft.text===base?undefined:draft.text,
         extra:selected.filter(f=>!originals.has(fileKey(f))),hidden:inherited.filter(f=>!ids.has(fileKey(f))).map(fileKey),refs:draft.refs},draft.expected);
       finish();
     } catch(reason){
@@ -131,7 +136,7 @@ function EditableCard({simple,section,sectionLabel,snapshot,owner,base,taskId,it
     action={<button data-qd-dismiss={!!draft || undefined} className="qbc-edit" ref={focus} type="button" aria-label={(draft?'取消编辑':'编辑')+name}
       title={(draft?'取消编辑':'编辑')+name} disabled={!ready||saving} onClick={draft?finish:begin}><Icon name={draft?'close':'pencil'} size={14}/></button>}>
     {draft?<TaskBriefEditor label={name} draft={draft} setDraft={setDraft} candidates={candidates} sources={sources}
-      saving={saving} error={error} onCancel={finish} onSubmit={save}/>:<>
+      saving={saving} error={error} onCancel={finish} onEscape={()=>escape(finish)} onSubmit={save}/>:<>
       {text.trim()&&(text.length>460||text.split('\n').length>8?<details><summary>查看完整{name}</summary><BriefText text={text}/></details>:<BriefText text={text}/>)}
       {!text.trim()&&!files.length&&!refs.length&&<p className="qbc-empty">{section==='plan'?'执行时由 AI 选择核对步骤。':'尚未记录'+name+'。'}</p>}
       {(files.length>0||refs.length>0)&&<BriefBindings label={name} files={files} refs={refs} sources={sources} snapshot={snapshot}/>}
@@ -151,6 +156,7 @@ function CriteriaCard({snapshot,task,item,criteria,children,renderList}:{
   const [draft,setDraft]=useState<{text:string;version:number;goal:string}>();
   const [error,setError]=useState('');
   const [saving,setSaving]=useState(false);
+  const escape=useBriefChange('验收标准',!!draft&&draft.text!==criteria.join('\n'),saving);
   const inputId=useId(),editButton=useRef<HTMLButtonElement>(null),savingLock=useRef(false);
   function close() {
     setDraft(undefined);setError('');
@@ -182,7 +188,11 @@ function CriteriaCard({snapshot,task,item,criteria,children,renderList}:{
       onClick={()=>draft?close():unit&&spec&&setDraft({text:criteria.join('\n'),version:unit.version,goal:spec.goal})}>
       <Icon name={draft?'close':'pencil'} size={14}/>
     </button>}>
-    {draft?<form className="qbc-criteria-editor" onSubmit={event=>{event.preventDefault();void save();}}>
+    {draft?<form className="qbc-criteria-editor" onKeyDown={e=>{
+      if(e.key==='Escape'&&!e.defaultPrevented&&!e.nativeEvent.isComposing){
+        e.preventDefault();e.stopPropagation();if(!saving)escape(close);
+      }
+    }} onSubmit={event=>{event.preventDefault();void save();}}>
       <label htmlFor={inputId}>每行一条验收标准，留空由 AI 判断</label>
       <textarea id={inputId} rows={6} autoFocus value={draft.text} disabled={saving}
         onChange={event=>setDraft({...draft,text:event.target.value})}/>
