@@ -154,12 +154,16 @@ class PublishValidationTest(unittest.TestCase):
 
     def test_public_evidence_omits_private_diagnostic_fields(self):
         self.set_0170_checks()
+        self.change_json("mac-install-check-arm64.json", lambda item: item["launch"].update(
+            knowledge={"ok": True, "externalCollection": True, "excerpt": "private text"}))
         self.change_json("installer-manifest-darwin-arm64.json", lambda item: item.update(localSourcePath="private-local-path", rawPrompt="private conversation"))
         self.change_json("mac-install-check-arm64.json", lambda item: item.update(projects=[{"title": "private project"}], installedAt="private-directory"))
         self.run_publish()
         evidence = Path("output/publish/verification.json").read_text()
         self.assertNotIn("private", evidence)
         record = json.loads(evidence)
+        mac = next(item for item in record["installers"] if item["nativeCheck"]["launch"]["platform"] == "darwin")
+        self.assertEqual(mac["nativeCheck"]["launch"]["knowledge"], {"ok": True, "externalCollection": True})
         self.assertTrue(all(item["manifest"]["cleanRelease"]["ok"] for item in record["installers"]))
 
     def test_future_release_rejects_unexpected_intel_artifact(self):

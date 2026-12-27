@@ -252,7 +252,7 @@ const NoteSource = memo(function NoteSource({ text, legacyRoutes, answerStarts }
           const id = inlineId(href);
           if (id || (href && title === '预览卡片')) return <span contentEditable={false} data-note-line={(node?.position?.start.line ?? 1) - 1}
             data-note-file={id} data-note-link={id ? undefined : href}>{children}</span>;
-          return <a href={href} title={title}>{children}</a>;
+          return <a href={href} title={title || (href && !href.startsWith('#') ? '按住 ⌘ 或 Ctrl 点击打开网页' : undefined)}>{children}</a>;
         }, img: ({ src, alt, node }) => {
           const source = typeof src === 'string' ? src : '';
           const id = inlineId(source);
@@ -483,6 +483,18 @@ export function NoteWriter({ unifiedToolbar, onCardSaved,onSendCard,revisionHist
   const [formatState, setFormatState] = useState({ bold: false, italic: false, strikeThrough: false });
   const [linkError, setLinkError] = useState(false);
   const [clipboardMessage, setClipboardMessage] = useState('');
+  // Native navigation is suppressed in contenteditable. A plain click is
+  // still an edit, and an explicit gesture uses the existing preview window.
+  function openWriterLink(node: Node | null) {
+    const link=(node instanceof Element ? node : node?.parentElement)?.closest('a[href]');
+    if (!link || !content.current?.contains(link)) return false;
+    const href=allowLink(link.getAttribute('href') || '');
+    if (!href) return false;
+    const open=desktopHost()?.openTaskWebPreview;
+    if (open) void open(href,true).catch(()=>setClipboardMessage('暂时打不开原文，请稍后重试。'));
+    else window.open(href,'_blank','noopener,noreferrer');
+    return true;
+  }
   const cards=useWriterSentence({root:content,lastRange,disabled,restore:setRange,capture:async()=>{capture();await onCardSaved?.()},body:()=>writerBody(content.current!)});
   const textStyles=()=> <HeadingMenu style={paragraphStyle} change={tag=>format('formatBlock',tag)} disabled={disabled}/>;
   useEffect(() => {
@@ -1002,6 +1014,12 @@ export function NoteWriter({ unifiedToolbar, onCardSaved,onSendCard,revisionHist
       }}
       onClickCapture={event => {
         const root = event.currentTarget;
+        if ((event.metaKey || event.ctrlKey) && !event.altKey && !event.shiftKey &&
+            event.button===0 && event.target instanceof Node && openWriterLink(event.target)) {
+          event.preventDefault();
+          event.stopPropagation();
+          return;
+        }
         if (!disabled && !readingDetail && event.target === root && root.lastElementChild &&
             event.clientY > root.lastElementChild.getBoundingClientRect().bottom) setRange();
         if (!disabled && readingDetail && event.button === 0 && event.detail === 1 &&
@@ -1024,6 +1042,15 @@ export function NoteWriter({ unifiedToolbar, onCardSaved,onSendCard,revisionHist
         }
       }}
       onKeyDownCapture={event => {
+        if (event.key==='Enter' && (event.metaKey || event.ctrlKey) && !event.altKey && !event.shiftKey &&
+            !event.repeat && !event.nativeEvent.isComposing && event.target===event.currentTarget) {
+          const selection=window.getSelection();
+          if (selection?.isCollapsed && openWriterLink(selection.anchorNode)) {
+            event.preventDefault();
+            event.stopPropagation();
+            return;
+          }
+        }
         if ((event.key === 'Enter' || event.key === ' ') && event.target instanceof HTMLImageElement &&
             event.target.dataset.noteImage) {
           event.preventDefault();

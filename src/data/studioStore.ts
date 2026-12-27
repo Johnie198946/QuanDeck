@@ -198,13 +198,15 @@ export async function editStudio(id:string,edit:StudioEdit){
   if(updated.studio?.activePlanId)continuePhotos(updated,updated.studio.activePlanId);
   return updated;
 }
-export async function collectTripOriginal(id:string,input:TripCapture){
+export async function collectTripOriginal(id:string,input:TripCapture,checkTarget?:(library:KnowledgeLibrary)=>void){
   const entry=newOriginal(input);
   const file=input.file&&await saveOutputFile(KNOWLEDGE_FILES,input.file);
   if(file)entry.fileId=file.id;
   try{
     const saved=await mutateKnowledge(lib=>{
+      checkTarget?.(lib);
       const note=lib.notes.find(n=>n.id===id&&!n.archivedAt);
+      if (note?.projectTripPlan && !note.studio) note.studio=inStudio(note).studio;
       const s=note?.studio;
       if(!note||!s||s.kind!=='travel')throw Error('这篇旅行笔记已变更，请重新选择。');
       const originals=s.collected??=[];

@@ -1,7 +1,10 @@
 import { strToU8, zipSync } from 'fflate';
+import { Menu } from 'electron';
+import { captureExternalSelection } from './external-collect.mjs';
+import { macTrayMenu, windowsTrayMenu } from './tray-menu.mjs';
 
 /** Uses only synthetic content and the desktop smoke profile. */
-export async function checkKnowledge(store, webContents) {
+export async function checkKnowledge(store, webContents, toolbarHost) {
   // This window stays hidden during installation. Drive editor timers and paint
   // at foreground speed so line-end controls and their measured positions settle.
   webContents.setBackgroundThrottling(false);
@@ -667,7 +670,57 @@ export async function checkKnowledge(store, webContents) {
     await openNote('大型工作簿验证');
     await wait(hasWorkbookCard, '重新打开后显示原工作簿卡片');
   }
-  return { ok:true, ...(workbookPath && {nativeLargeWorkbookDrop:true, noteToProjectWorkbook:transferredWorkbook}),
+  // Keep the toolbar hidden. No live selection observer, system clipboard,
+  // global shortcut or app permissions are involved in this installation test.
+  await openLibrary('端外收藏');
+  const externalTitle = '安装验证 · 端外摘录';
+  const externalText = externalTitle+'\n\n区域\t名额\t备注\n一楼\t12\t';
+  const chooser = 'dialog.qd-note-picker[open]';
+  const toolbar = toolbarHost.create();
+  const stop = toolbarHost.listen(()=>toolbar,async()=>{
+    const selection = await captureExternalSelection(process.platform,
+      async()=>({stdout:JSON.stringify(externalText)}),undefined,{helper:'synthetic-selection'});
+    await toolbarHost.send(selection);
+  });
+  try {
+    await toolbar.loadURL(toolbarHost.address);
+    await wait(()=>toolbar.webContents.executeJavaScript(`(() => {
+      const button=document.querySelector('.qd-external-selection-toolbar button');
+      if (button?.textContent.trim()!=='收藏到笔记') return false;
+      button.click();
+      return true;
+    })()`),'从独立浮窗触发收藏');
+    await wait(()=>webContents.executeJavaScript(`document.querySelector('${chooser} .qd-note-picker-preview p')?.textContent===${JSON.stringify(externalText)}`),'选段经主进程送达');
+  } finally {
+    stop();
+    if (!toolbar.isDestroyed()) toolbar.destroy();
+  }
+  const menu = process.platform==='darwin' ? macTrayMenu : windowsTrayMenu;
+  const tray = Menu.buildFromTemplate(menu([],{
+    collectClipboard:()=>toolbarHost.fromClipboard({
+      readText:async()=>'',
+      read:async()=>[{types:['image/png'],getType:async()=>new Blob([bytes],{type:'image/png'})}],
+    }),
+  }).items);
+  await tray.items.find(item=>item.label==='收藏剪贴板').click();
+  await wait(()=>webContents.executeJavaScript(`document.querySelector('${chooser}')?.textContent.includes('还有 1 条待确认')`),'托盘图片排在选段后');
+  await wait(()=>click('新建笔记',chooser),'从选段新建笔记');
+  await wait(()=>webContents.executeJavaScript(`!!document.querySelector('dialog.qd-note-picker[open] img')?.naturalWidth`),'下一份图片预览');
+  await wait(()=>click(externalTitle,chooser),'将图片追加到同一篇笔记');
+  const collected = await wait(()=>read().notes.find(n=>n.title===externalTitle&&n.attachments.length===1),'收藏图片写入附件');
+  const image = collected.attachments[0];
+  if (!image.inline || !collected.body.includes('(attachment:'+image.id+')') ||
+      !Buffer.from(await store.attachment('personal-knowledge',image.id)).equals(Buffer.from(bytes)) ||
+      !collected.deferStoryAnalysis || collected.studio?.work?.bodyRevision!==collected.revision ||
+      collected.expansions.length || collected.studio.turns.length || collected.todos?.length)
+    throw Error('端外摘录、图片、正文版本或对话状态异常');
+  await wait(()=>webContents.executeJavaScript(`!document.querySelector('dialog.qd-note-picker[open]') &&
+    !!document.querySelector('.qd-writer-content img')?.naturalWidth`),'正文读取已收藏的图片');
+  await openNote(externalTitle);
+  await wait(()=>webContents.executeJavaScript(`[...document.querySelectorAll('.qdw-root tr')].some(row=>
+    [...row.cells].map(cell=>cell.textContent.trim()).join('|')==='一楼|12|') &&
+    [...document.querySelectorAll('.qdw-root img')].some(img=>img.naturalWidth===4)`),'重开工作笔记核对表格及图片原件');
+  return { ok:true, externalCollection:true, ...(workbookPath && {nativeLargeWorkbookDrop:true, noteToProjectWorkbook:transferredWorkbook}),
     noteCalendarModal:true, unifiedNoteWork:true, canvasFillsEditor:true, editExistingTextOnly:true, headerPlaceSaved:true, headerCoverSaved:true, screenshotKeepsCover:true,
     directSelection, fullscreenReading:true, removeTodo:true, noteInlineDocument:true, noteInlinePdf:true, noteTodoSchedule:true, scheduleTitleEdit:true, taskSourceFromBoard:true, offlineTaskBrief:true, inspirationCanvas:true, methodTemplateReuse:true, opensCanvasFromDirectory:true, inlineImage:true, flushOnNavigate:true, wholeLibrary:true, selectionQuestionAtText:true, stickyNoteHeader:true, iconOnlyShare:true };
 }

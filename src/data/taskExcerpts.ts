@@ -65,10 +65,13 @@ export function preparationSections(items:PreparationExcerpt[]){
 
 // Use the same library boundary as 帮你记. In particular the private project
 // analysis and setup records must never appear as searchable personal notes.
+export function materialNote(note:KnowledgeNote){
+  return !note.archivedAt&&!isAnalysisNoteId(note.id)&&!('specProjectId' in note);
+}
 export function materialNotes(library:KnowledgeLibrary,projectId?:string){
   const deleted=new Set(library.deletedNoteIds);
   const rank=(n:KnowledgeNote)=>Number(!!projectId&&n.studio?.work?.owner?.project===projectId);
-  return library.notes.filter(note=>!note.archivedAt&&!deleted.has(note.id)&&!isAnalysisNoteId(note.id)&&!('specProjectId' in note))
+  return library.notes.filter(note=>materialNote(note)&&!deleted.has(note.id))
     .sort((a,b)=>rank(b)-rank(a)||b.updatedAt.localeCompare(a.updatedAt));
 }
 

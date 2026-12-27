@@ -94,6 +94,9 @@ function paragraphs(raw:string){
  return out;
 }
 export function formattedBlock(b:WorkBlock){
+ // The plain editor would expose literal Markdown escapes and turn a saved
+ // web address back into inert text when the work note is reopened.
+ if(b.type==='p'&&/(?:https?:\/\/[^\s<>]+|\\[\\*~[\]<>|_&#+=.)-])/i.test(b.text))return true;
  return (b.type==='p'||b.type==='h')&&(b.code||/(?:\*\*|__|~~|[`]|\*[^*\n]+\*|(?:^|\s)_[^_\n]+_|\[[^\n\]]*\]\(|^\s*(?:>|[-+*]\s|\d+[.)]\s|---+\s*$)|\|.*\n.*\|)/m.test(b.text));
 }
 export function blockLine(blocks:WorkBlock[],at:number){

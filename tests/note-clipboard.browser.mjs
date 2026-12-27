@@ -2,19 +2,25 @@ import assert from 'node:assert/strict';
 import { mkdir, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 
-const { chromium }=await import(process.env.QUANDECK_PLAYWRIGHT_MODULE || 'playwright');
+import {withBrowser} from './fixtures/isolated-chromium.mjs';
 const out=process.env.QUANDECK_UI_OUTPUT || 'output/note-clipboard';
 await mkdir(out,{recursive:true});
-const browser=await chromium.launch({channel:'chrome',headless:true});
-try {
-  const page=await browser.newPage({viewport:{width:1380,height:900}});
+await withBrowser(async newPage=>{
+  const page=await newPage({viewport:{width:1380,height:900}});
+  page.setDefaultTimeout(12000);
   const errors=[];
   page.on('pageerror',e=>errors.push(e.message));
   const nav=name=>page.getByRole('navigation',{name:'主导航'}).getByRole('button',{name,exact:true});
   const editor=page.getByRole('textbox',{name:'笔记正文'});
   await page.goto(process.env.QUANDECK_UI_URL || 'http://127.0.0.1:4497');
+  await nav('帮你记').waitFor();
+  await page.evaluate(async()=>{
+    const {mutateKnowledge}=await import('/src/data/knowledgeStore.ts');
+    const {blankNote}=await import('/src/components/knowledge/noteDraft.ts');
+    await mutateKnowledge(library=>library.notes.push({...blankNote(),title:'剪贴板样本'}));
+  });
   await nav('帮你记').click();
-  await page.getByRole('button',{name:'新建笔记',exact:true}).click();
+  await page.getByRole('button',{name:'剪贴板样本',exact:true}).first().click();
   await page.getByRole('textbox',{name:'笔记标题'}).fill('剪贴板验收');
   await editor.fill('行程比较');
   async function paste(data) {
@@ -50,16 +56,23 @@ try {
   assert.deepEqual(await tables.last().locator('tr').nth(1).locator('td').allTextContents(),['确认','11:30','小李']);
   // Put the caret after the last table to paste an independent image.
   await editor.evaluate(el=>{const r=document.createRange(),s=getSelection();r.selectNodeContents(el);r.collapse(false);s.removeAllRanges();s.addRange(r);});
-  await editor.evaluate(async el=>{
+  const expected=await editor.evaluate(async el=>{
     const canvas=document.createElement('canvas');canvas.width=7;canvas.height=4;
     const ctx=canvas.getContext('2d');ctx.fillStyle='#008080';ctx.fillRect(0,0,7,4);
     const blob=await new Promise(done=>canvas.toBlob(done));
-    window.fixturePng=Array.from(new Uint8Array(await blob.arrayBuffer()));
     const clip=new DataTransfer();clip.items.add(new File([blob],'小地图.png',{type:'image/png'}));
     el.dispatchEvent(new ClipboardEvent('paste',{clipboardData:clip,bubbles:true,cancelable:true}));
+    return Array.from(new Uint8Array(await blob.arrayBuffer()));
   });
   await editor.locator('img[src^=blob]').waitFor();
-  await nav('帮你想').click();await nav('帮你记').click();
+  await nav('首页').click();
+  await page.waitForFunction(async()=>{
+    const {readKnowledge}=await import('/src/data/knowledgeStore.ts');
+    return (await readKnowledge()).notes.some(note=>note.title==='剪贴板验收'&&note.attachments.length===1);
+  });
+  await page.reload();
+  await nav('帮你记').click();
+  await page.getByRole('button',{name:'剪贴板验收',exact:true}).first().click();
   await editor.locator('table').first().waitFor();
   assert.equal(await tables.count(),5);
   assert.deepEqual(await tables.last().locator('tr').nth(2).locator('td').allTextContents(),['收件','12:30','小张']);
@@ -88,10 +101,10 @@ try {
   await page.keyboard.press(process.platform==='darwin'?'Meta+c':'Control+c');
   await page.waitForFunction(()=>window.photoCopies?.length===5);
   await reader.getByRole('button',{name:'退出全屏阅读'}).click();
-  const [expected,copies]=await page.evaluate(()=>[window.fixturePng,window.photoCopies]);
+  const copies=await page.evaluate(()=>window.photoCopies);
   assert.deepEqual(copies, Array(5).fill(expected));
   await writeFile(path.join(out,'copied-qa.png'),Buffer.from(copies[1]));
   await page.screenshot({path:path.join(out,'pasted-tables.png'),animations:'disabled'});
   assert.deepEqual(errors,[]);
   console.log('PASS: pasted HTML, selected rows, TSV with empty cells and Markdown tables; pasted a rectangle into an existing table, reopened all five. Editor click/right-click/shortcut and fullscreen click/shortcut each handed the original PNG bytes to the desktop bridge.');
-} finally {await browser.close();}
+});

@@ -5,7 +5,7 @@ import './monitor-review.css';
 
 export function ReviewDialogFrame({title,caption,close,large,children,className='',focusAnswer=false,busy=false}:{title:string;caption?:string;close:()=>void;large?:boolean;children:ReactNode;className?:string;focusAnswer?:boolean;busy?:boolean}){
   return createPortal(<ModalDialog className={'qmr-dialog qmr-frame'+(large?' qmr-large':'')+' '+className} aria-label={title}
-    onDismiss={close} busy={busy} dismissOnBackdrop initialFocus={focusAnswer ? 'input:not(:disabled),textarea:not(:disabled)' : undefined}
+    onDismiss={close} busy={busy} dismissOnBackdrop initialFocus={focusAnswer ? 'input:not(:disabled,[type=checkbox]),textarea:not(:disabled)' : undefined}
     onKeyDown={event=>{
       if(event.key!=='Escape' || event.defaultPrevented || event.nativeEvent.isComposing || !event.currentTarget.contains(event.target as Node))return;
       event.preventDefault();

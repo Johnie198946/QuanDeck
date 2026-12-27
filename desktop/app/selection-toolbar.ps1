@@ -38,6 +38,7 @@ function Get-SelectionState {
     $element = [System.Windows.Automation.AutomationElement]::FocusedElement
     if (!$element -or $element.Current.ProcessId -eq $Owner -or $element.Current.IsPassword) { return $state }
     for ($depth = 0; $element -and $depth -lt 5; $depth++) {
+        if ($element.Current.IsPassword) { return $state }
         $pattern = $null
         $id = $element.GetRuntimeId() -join ':'
         if ($element.TryGetCurrentPattern($textPattern, [ref]$pattern)) {
@@ -51,6 +52,12 @@ function Get-SelectionState {
                 try { $bounds = @($range.GetBoundingRectangles()) } catch { $bounds = @() }
                 if ($bounds.Count) {
                     $rect = $bounds[0]
+                    # A new process cannot compare the live TextPatternRange.
+                    # Include its extent, without reading a single character.
+                    $last = $bounds[-1]
+                    $extent = @($bounds.Count, $rect.Left, $rect.Top, $last.Right, $last.Bottom) |
+                        ForEach-Object { [Math]::Round([double]$_) }
+                    $state.id += '@' + ($extent -join ':')
                     $state.x = $rect.X + $rect.Width / 2
                     $state.y = $rect.Top
                     $state.bottom = $rect.Bottom
@@ -113,6 +120,10 @@ while ($parent -and !$parent.HasExited) {
     }
     $tail--
     try { $state = Get-SelectionState } catch { $state = @{down = $false} }
+    if ($state.id) {
+        # The one-shot Copy process must still be targeting the source window.
+        $state.id = "$($window.ToInt64())|$($state.id)"
+    }
     $line = ConvertTo-Json -InputObject $state -Compress
     if ($line -ne $previous) {
         [Console]::WriteLine($line)

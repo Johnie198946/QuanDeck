@@ -74,7 +74,8 @@ try {
   }
   $env:QUANDECK_SMOKE_OUTPUT = $smoke
   $env:QUANDECK_SMOKE_DATA = $profile
-  $app = Start-Process -FilePath $executable -ArgumentList '--smoke-test' -PassThru
+  $flags = @('--smoke-test', '--use-mock-keychain', '--password-store=basic', ('--user-data-dir="' + $profile + '"'))
+  $app = Start-Process -FilePath $executable -ArgumentList $flags -PassThru
   if (!$app.WaitForExit(90000)) { $app.Kill(); throw 'Application startup timed out' }
   if ($app.ExitCode -ne 0) {
     # The GUI process has no inherited console; retain its isolated smoke failure in CI logs.
@@ -82,7 +83,7 @@ try {
     throw "Application exited with $($app.ExitCode): $detail"
   }
   $launch = Get-Content $smoke -Raw | ConvertFrom-Json
-  if (!$launch.ok -or $launch.version -ne $version) { throw 'Installed application smoke test failed' }
+  if (!$launch.ok -or $launch.version -ne $version -or !$launch.knowledge.externalCollection) { throw 'Installed application smoke test failed' }
   $uninstall = Start-Process -FilePath $uninstaller -ArgumentList @('/S', '/currentuser') -Wait -PassThru
   if ($uninstall.ExitCode -ne 0) { throw "Uninstaller exited with $($uninstall.ExitCode)" }
   $deadline = [DateTime]::UtcNow.AddSeconds(60)

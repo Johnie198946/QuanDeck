@@ -1,47 +1,6 @@
+import { markdownRows, tsvRows } from "../../data/notePaste";
 import { desktopHost } from "../../integration/desktop";
 import { safeNoteUrl } from "./NoteInlineCards";
-
-function tsvRows(text: string): string[][] | undefined {
-  if (!text.includes("\t")) return;
-  const rows: string[][] = [];
-  let row: string[] = [],
-    cell = "",
-    quoted = false;
-  const input = text.replace(/\r\n?/g, "\n");
-  for (let i = 0; i < input.length; i++) {
-    const c = input[i];
-    if (c === '"' && quoted && input[i + 1] === '"') {
-      cell += '"';
-      i++;
-    } else if (c === '"' && (quoted || !cell)) quoted = !quoted;
-    else if (!quoted && (c === "\t" || c === "\n")) {
-      row.push(cell);
-      cell = "";
-      if (c === "\n") {
-        rows.push(row);
-        row = [];
-      }
-    } else cell += c;
-  }
-  if (quoted) return;
-  if (row.length || cell) rows.push([...row, cell]);
-  // Some spreadsheet apps omit the trailing tabs of empty cells.
-  return rows.some(r => r.length > 1) ? rows : undefined;
-}
-
-// Markdown copied from a chat or a document can arrive as plain text only.
-// Require the divider row so prose containing a vertical bar stays prose.
-function markdownRows(text: string): string[][] | undefined {
-  const lines = text.trim().split(/\r?\n/);
-  if (lines.length < 2 || !lines[0].includes("|") || !lines[1].includes("|")) return;
-  const split = (line: string) => line.trim().replace(/^\|/, "").replace(/(?<!\\)\|$/, "")
-    .split(/(?<!\\)\|/).map(cell => cell.trim().replace(/\\\|/g, "|"));
-  const header = split(lines[0]);
-  const divider = split(lines[1]);
-  if (header.length !== divider.length || !divider.every(cell => /^:?-{1,}:?$/.test(cell))) return;
-  if (!lines.slice(2).every(line => line.includes("|"))) return;
-  return [header, ...lines.slice(2).map(split)];
-}
 
 // Retain link targets when a rich fragment is flattened into plain text.
 export function includeNoteLinkAddresses(root: HTMLElement) {

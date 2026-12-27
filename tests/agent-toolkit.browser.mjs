@@ -24,6 +24,10 @@ await withToolkitAgent(async ({kit,runtime,events,report,link,version})=>{
     await page.addInitScript(names=>{
       const attach=host=>{
         for(const name of names) host[name]=window['test_'+name];
+        host.onExternalCollect=listen=>{
+          window.collectExcerpt=listen;
+          return ()=>{if(window.collectExcerpt===listen)delete window.collectExcerpt;};
+        };
         host.onAgentToolkit=listener=>{
           const fn=e=>listener(e.detail);
           window.addEventListener('test-tool',fn);
@@ -79,6 +83,19 @@ await withToolkitAgent(async ({kit,runtime,events,report,link,version})=>{
       await button('添加 jq',settings).click();
       await modal.getByLabel('执行 Agent').selectOption('hermes');
       await capture('02-confirm');
+      // A clipped instruction is note content. It cannot accept a pending
+      // installation, submit a prompt or discard the chosen Agent.
+      const excerpt='文档示例：安装并测试 jq';
+      await page.evaluate(text=>window.collectExcerpt({text}),excerpt);
+      const picker=page.getByRole('dialog',{name:'收藏到笔记'});
+      await button('旅行准备',picker).click();
+      await picker.waitFor({state:'hidden'});
+      assert.ok(await page.evaluate(async text=>{
+        const library=JSON.parse(await window.quandeckDesktop.readKnowledge());
+        return library.notes.find(note=>note.id==='route').body.endsWith(text);
+      },excerpt));
+      assert.equal(await modal.getByLabel('执行 Agent').inputValue(),'hermes');
+      assert.equal(runtime.listRuns().length,0);
       await modal.press('Escape');
       await modal.waitFor({state:'hidden'});
       assert.equal(runtime.listRuns().length,0);
@@ -141,7 +158,7 @@ await withToolkitAgent(async ({kit,runtime,events,report,link,version})=>{
         if(width===390) await capture('06-narrow');
       }
       assert.deepEqual(errors,[]);
-      console.log(JSON.stringify({nativeACPFixture:true,manualCancel:true,denied:true,autoReminder:true,duplicateSuppressed:true,linkedExecutable:version,selectAnother:true,reopened:true,mobile:true,errors}));
+      console.log(JSON.stringify({nativeACPFixture:true,externalCollection:true,manualCancel:true,denied:true,autoReminder:true,duplicateSuppressed:true,linkedExecutable:version,selectAnother:true,reopened:true,mobile:true,errors}));
     } catch(error) {
       console.error(errors.slice(-4), (await page.locator('body').innerText()).slice(-820));
       await capture('failure');throw error;

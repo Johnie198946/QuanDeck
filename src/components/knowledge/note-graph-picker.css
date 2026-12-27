@@ -22,6 +22,29 @@
   overflow-wrap:anywhere;
 }
 .qd-note-picker-preview p { margin:0; }
+.qd-note-picker-preview[data-excerpt] {
+  display:block;
+  max-height:min(180px,26dvh);
+  overflow:auto;
+  overscroll-behavior:contain;
+}
+.qd-note-picker-preview[data-excerpt] p { white-space:pre-wrap; tab-size:4; }
+.qd-note-picker-preview[data-excerpt] img {
+  display:block;
+  margin:auto;
+  max-width:100%;
+  max-height:min(176px,25dvh);
+  object-fit:contain;
+}
+.qd-note-picker-preview[data-excerpt] label {
+  display:flex;
+  align-items:center;
+  gap:7px;
+  margin-top:8px;
+  color:var(--qr-ink);
+}
+.qd-note-picker-preview[data-excerpt] input { accent-color:var(--qr-ink); }
+.qd-note-picker-choices button[aria-describedby] { flex:none; min-height:54px; }
 .qd-note-picker-choices > :is(button,label) {
   display:flex;
   flex-direction:row;

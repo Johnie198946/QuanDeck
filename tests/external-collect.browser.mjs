@@ -1,63 +1,10 @@
 import assert from 'node:assert/strict';
+import {captureExternalSelection} from '../desktop/app/external-collect.mjs';
+import {withBrowser} from './fixtures/isolated-chromium.mjs';
+import {collectionPage,origin} from './fixtures/external-collection.mjs';
 
-const {chromium} = await import(process.env.QUANDECK_PLAYWRIGHT_MODULE || 'playwright');
-const origin = process.env.QUANDECK_UI_URL || 'http://127.0.0.1:4173';
-const browser = await chromium.launch({channel:'chrome',headless:true});
-const key = 'quandeck.personal-knowledge.v1';
-try {
-  const page = await browser.newPage({viewport:{width:1440,height:960}});
-  page.setDefaultTimeout(8000);
-  await page.route('**/*', route => new URL(route.request().url()).origin === origin ? route.continue() : route.abort());
-  await page.addInitScript(key => {
-    if (!localStorage.getItem(key)) {
-      const at = new Date().toISOString();
-      localStorage.setItem(key,JSON.stringify({schema:1,decisions:[],notes:[
-        {id:'route',title:'行前调研',body:'比较机场交通预算。',createdAt:at,updatedAt:at,revision:1,attachments:[],expansions:[],history:[]},
-      ]}));
-    }
-    let data;
-    localStorage.setItem('quandeck.configured-agents.v1',JSON.stringify([
-      {id:'codex',tool:'codex',connectionId:'test',projectPath:'/test'}
-    ]));
-    window.turns = [];
-    window.enableSelectionAccessCalls = 0;
-    window.quandeckDesktop = {
-      bootstrap:async () => {
-        const {localDataSource} = await import('/src/data/repository.ts');
-        data = localDataSource;
-        return {};
-      },
-      getConnection:async () => ({baseUrl:'http://127.0.0.1:1',token:''}),
-      externalSelectionAccessibility: async prompt => {
-        if (prompt) window.enableSelectionAccessCalls++;
-        return !!window.enableSelectionAccessCalls;
-      },
-      onStorageError:() => () => {},
-      onNavigate:() => () => {},
-      onSnapshot:fn => data.subscribe(fn),
-      command:(name,args) => data[name](...args),
-      onExternalCollect:fn => {
-        window.collect = fn;
-        return () => { if (window.collect === fn) delete window.collect; };
-      },
-      readKnowledge:async () => localStorage.getItem(key),
-      compareKnowledge:async (before,next) => {
-        if (localStorage.getItem(key) !== before) return false;
-        localStorage.setItem(key,next);
-        return true;
-      },
-      expandKnowledge:async turn => {
-        window.turns.push(turn);
-        if (window.turns.length === 1) throw Error('测试连接暂时不可用');
-        return {answer:'## 内容概要\n\n- 记录了 **机场列车** 票价。\n\n## 对本篇笔记的意义\n\n可用于 **比较交通预算**。',sourceIds:[turn.noteId]};
-      },
-    };
-  },key);
-  await page.goto(origin);
-  await page.waitForFunction(() => typeof window.collect === 'function');
-  const picker = page.getByRole('dialog',{name:'收藏到笔记'});
-  const notes = () => page.evaluate(key => JSON.parse(localStorage.getItem(key)).notes,key);
-  const capture = text => page.evaluate(text => window.collect({text}),text);
+await withBrowser(async newPage=>{
+  const {page,key,picker,notes,capture,button,close}=await collectionPage(newPage);
   await capture('取消的内容');
   await picker.getByRole('searchbox',{name:'搜索笔记'}).waitFor();
   assert.equal(await picker.evaluate(el=>el.classList.contains('qmr-frame')),true);
@@ -109,16 +56,26 @@ try {
   assert.ok(withImage.body.includes('![收藏图片](attachment:saved-external-image)'));
   assert.equal(withImage.attachments[0].type,'image/png');
   assert.equal(await page.evaluate(()=>window.turns.length),0);
-  await page.getByRole('button',{name:'设置',exact:true}).click();
-  await page.getByRole('button',{name:'工具授权',exact:true}).click();
-  const settings=page.getByRole('dialog',{name:'我的设置'});
-  await settings.getByText('辅助功能权限未开启',{exact:true}).waitFor();
-  await settings.getByRole('button',{name:'启用辅助功能',exact:true}).click();
-  await settings.getByText('辅助功能权限已开启',{exact:true}).waitFor();
-  assert.equal(await page.evaluate(()=>window.enableSelectionAccessCalls),1);
-  const toolbarPage = await browser.newPage({viewport:{width:156,height:56}});
+  // The web page is an intercepted synthetic origin in its own fresh context.
+  // Read only the actual DOM selection at click time, in place of system AX.
+  const site=await newPage({viewport:{width:980,height:640}});
+  const url='https://www.example.org/project-site?post=10&menu=people_read#part-a';
+  await site.route('**/*',route=>route.fulfill({contentType:'text/html; charset=utf-8',
+    body:'<p>'+url.replaceAll('&','&amp;')+'</p><p>其他段落不会收藏。</p>'}));
+  await site.goto('https://example.org/fixture');
+  await site.locator('p').first().click({clickCount:3});
+  assert.equal(await site.evaluate(()=>getSelection().toString().trim()),url);
+  const toolbarPage = await newPage({viewport:{width:156,height:56}});
+  await toolbarPage.exposeFunction('sendSelection',async()=>{
+    const value=await captureExternalSelection('darwin',async(_helper,args)=>{
+      assert.ok(args.includes('12:34:0:68'));
+      return {stdout:JSON.stringify(await site.evaluate(()=>getSelection().toString()))};
+    },undefined,{helper:'synthetic-selection',anchor:'12:34:0:68'});
+    assert.equal(value.text,url);
+    await page.evaluate(value=>window.collect(value),value);
+  });
   await toolbarPage.addInitScript(() => {
-    window.quandeckDesktop = {collectExternalToolbar:async () => { window.toolbarClicked = true; }};
+    window.quandeckDesktop = {collectExternalToolbar:async () => { await window.sendSelection(); window.toolbarClicked = true; }};
   });
   await toolbarPage.goto(origin + '/?selection-toolbar=1');
   const collectButton = toolbarPage.getByRole('toolbar',{name:'端外选段操作'}).getByRole('button',{name:'收藏到笔记'});
@@ -127,4 +84,59 @@ try {
   assert.equal(await toolbarPage.locator('body').evaluate(body => getComputedStyle(body).backgroundColor),'rgba(0, 0, 0, 0)');
   await collectButton.click();
   await toolbarPage.waitForFunction(() => window.toolbarClicked === true);
-} finally { await browser.close(); }
+  await picker.getByText(url,{exact:true}).waitFor();
+  assert.ok(await picker.getByRole('searchbox').evaluate(el=>el===document.activeElement));
+  const preview=picker.getByRole('checkbox',{name:/网页预览/});
+  assert.equal(await preview.isChecked(),false);
+  await button('行前调研',picker).click();
+  await close();
+  const link=page.locator('.qd-writer-content a').filter({hasText:'project-site'}).first();
+  await link.waitFor();
+  assert.equal(await link.getAttribute('href'),url);
+  assert.deepEqual(await page.evaluate(()=>window.previews),[]);
+  assert.ok((await notes()).find(n=>n.id==='route').body.endsWith(url));
+  const arrayLink='https://example.org/search?tag[]=A&tag[]=B';
+  await capture(arrayLink);
+  await button('行前调研',picker).click();
+  await close();
+  const arrayAnchor=page.locator('.qd-writer-content:visible a').filter({hasText:'search?tag'}).first();
+  await arrayAnchor.waitFor();
+  assert.equal(await arrayAnchor.innerText(),arrayLink);
+  assert.equal(decodeURI(await arrayAnchor.getAttribute('href')),arrayLink);
+  const opened=()=>page.evaluate(()=>window.openedPages.map(href=>decodeURI(href)));
+  await arrayAnchor.click();
+  assert.deepEqual(await opened(),[]);
+  await arrayAnchor.click({modifiers:['ControlOrMeta']});
+  assert.deepEqual(await opened(),[arrayLink]);
+  await link.click();
+  await page.keyboard.press('ControlOrMeta+Enter');
+  assert.deepEqual(await opened(),[arrayLink,url]);
+  assert.deepEqual(await page.evaluate(()=>window.previews),[]);
+  await capture('https://example.org/report?token=synthetic-only');
+  await picker.waitFor();
+  assert.equal(await preview.count(),0);
+  await button('取消',picker).click();
+  await capture('https://www.example.org/station');
+  await preview.check();
+  assert.deepEqual(await page.evaluate(()=>window.previews),[]);
+  await button('行前调研',picker).click();
+  await close();
+  await page.waitForFunction(()=>window.previews.includes('https://www.example.org/station'));
+  await page.getByText('车站施工进度',{exact:true}).first().waitFor();
+  assert.equal(await page.evaluate(()=>window.turns.length),0);
+  await page.getByRole('button',{name:'设置',exact:true}).click();
+  await page.getByRole('button',{name:'工具授权',exact:true}).click();
+  const settings=page.getByRole('dialog',{name:'我的设置'});
+  await settings.getByText(/⌘⇧⌥C.*菜单栏.*收藏剪贴板/).waitFor();
+  await settings.getByText('辅助功能权限未开启',{exact:true}).waitFor();
+  await settings.getByRole('button',{name:'启用辅助功能',exact:true}).click();
+  await settings.getByText('辅助功能权限已开启',{exact:true}).waitFor();
+  assert.equal(await page.evaluate(()=>window.enableSelectionAccessCalls),1);
+  const win=await collectionPage(newPage,'win32');
+  await win.button('设置').click();
+  await win.button('工具授权').click();
+  const winSettings=win.page.getByRole('dialog',{name:'我的设置'});
+  await winSettings.getByText(/Ctrl\+Shift\+Alt\+C.*系统托盘.*收藏剪贴板/).waitFor();
+  assert.equal(await win.button('启用辅助功能',winSettings).count(),0);
+  console.log('PASS external selection, toolbar, cancel, new/append, PNG, exact link, optional preview, access settings');
+});

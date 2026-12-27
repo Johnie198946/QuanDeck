@@ -26,13 +26,13 @@ try {
   const bundledVersion = execFileSync('/usr/libexec/PlistBuddy', ['-c', 'Print :CFBundleShortVersionString', path.join(installed, 'Contents/Info.plist')], { encoding: 'utf8' }).trim();
   if (bundledVersion !== version) throw new Error(`Wrong app version: ${bundledVersion}`);
   execFileSync(path.join(installed, 'Contents/MacOS/QuanDeck'), [
-    '--smoke-test', '--user-data-dir='+path.join(temp,'profile'), '--use-mock-keychain', '--password-store=basic',
+    '--smoke-test', '--user-data-dir='+path.join(temp,'profile'), '--use-mock-keychain', '--password-store=basic', '--disable-background-networking',
   ], {
     env: { ...process.env, QUANDECK_SMOKE_OUTPUT: smoke, QUANDECK_SMOKE_DATA: path.join(temp, 'profile') },
     timeout: 90000, stdio: 'inherit',
   });
   const launch = JSON.parse(await readFile(smoke, 'utf8'));
-  if (!launch.ok || launch.version !== version) throw new Error('Installed application smoke test failed');
+  if (!launch.ok || launch.version !== version || !launch.knowledge?.externalCollection) throw new Error('Installed application smoke test failed');
   await rm(installed, { recursive: true });
   const result = { ok: true, installer: path.basename(dmg), dmgVerified: true, applicationsLink: true,
     copiedInstallation: true, signatureVerified: true, launch, removedApplication: true };

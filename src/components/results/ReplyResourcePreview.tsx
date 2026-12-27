@@ -37,7 +37,7 @@ export function ReplyResourceLink({href:value,children,image}:ResourceLinkProps)
   const [failed,setFailed]=useState('');
   const href=safeResourceUrl(value);
   if (!href) return <>{children}</>;
-  const picture=image || /\.(?:avif|bmp|gif|ico|jpe?g|png|webp)$/i.test(new URL(href).pathname);
+  const picture=image ?? /\.(?:avif|bmp|gif|ico|jpe?g|png|webp)$/i.test(new URL(href).pathname);
   const open=preview?.href===href ? preview : undefined;
   if (picture && href.startsWith('https:')) {
     const label=typeof children==='string' && children!==href ? children : '参考图片';

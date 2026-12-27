@@ -192,7 +192,6 @@ function Workbench() {
     return () => window.removeEventListener('keydown', shortcut);
   }, [openSearch, page, workspace]);
 
-  const [externalExcerpt, setExternalExcerpt] = useState<import('./integration/desktop').ExternalCollectContent>();
   const selectNote = useCallback((id: string|{noteId:string;progressId:string}, todoId?: string, lineIndex?: number, quote?: string, selection?: NoteSelection, answerId?: string, tripSources?:boolean) => {
     setSelectedNote({ ...(typeof id==='string'?{id}:{id:id.noteId,progressId:id.progressId}), arrival: ++navigationId.current, todoId, lineIndex, quote, selection, answerId,tripSources });
     setNoteDraft(undefined);
@@ -353,10 +352,6 @@ function Workbench() {
       setTaskListRequested(true);
     }
   }), [host, navigate, writeNote]);
-  useEffect(() => host?.onExternalCollect?.(capture => {
-    if ('error' in capture) toast(capture.error,'error');
-    else setExternalExcerpt(current => current ?? capture);
-  }), [toast]);
   const openPage = (next: MainPage) => {
     if (next === 'search') return openSearch('');
     if (next === 'monitor') return openMonitor();
@@ -516,8 +511,8 @@ function Workbench() {
     <OutlineCenter group={(id,task)=>void openProject(id,'space',task?'task:'+task:'')}
     note={ref=>openNote(ref.noteId,ref.todoId,ref.lineIndex,ref.selection?.quote,ref.selection,ref.answerRef?.id)}>
     <div className={'qd-product-shell' + (activePage === 'home' ? ' qd-home-shell' : activePage === 'notes' ? ' qd-notes-shell' : activePage === 'projects' ? ' qd-projects-shell' : '')}>
-    {externalExcerpt && <ExternalNoteCollect content={externalExcerpt} onClose={() => setExternalExcerpt(undefined)}
-      onCollected={(id, selection) => {setExternalExcerpt(undefined); openNote(id,undefined,undefined,undefined,selection,undefined,!selection);}}/>}
+    {host?.onExternalCollect && <ExternalNoteCollect projects={projects}
+      onCollected={(id, selection) => openNote(id,undefined,undefined,undefined,selection,undefined,!selection)}/>}
     {linkedTask && <LinkedTaskDialog key={JSON.stringify(linkedTask)} target={linkedTask} projects={projects} onClose={()=>setLinkedTask(undefined)}
       onOpenGuide={(id,key)=>void openProject(id,'space',undefined,'guide',{actionKey:key})}
       onOpenNote={openSourceNote} onAttention={inspectReminder}/>}

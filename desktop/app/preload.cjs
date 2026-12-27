@@ -1,19 +1,26 @@
 const { contextBridge, ipcRenderer, webUtils } = require('electron');
 const on = (name, callback) => { const listener = (_event, value) => callback(value); ipcRenderer.on(name, listener); return () => ipcRenderer.removeListener(name, listener); };
 // A notification can reopen a closed window before React has mounted its navigation handlers.
-function bufferedChannel(name) {
+function bufferedChannel(name, capacity = 1) {
   const listeners = new Set();
-  let pending;
+  const pending = [];
   function deliver() {
-    if (!pending || !listeners.size) return;
-    const event = pending;
-    pending = undefined;
-    for (const listener of listeners) listener(event.value);
+    while (pending.length && listeners.size) {
+      const value = pending.shift();
+      for (const listener of listeners) listener(value);
+    }
   }
-  on(name, value => { pending = { value }; deliver(); });
+  on(name, value => {
+    // Navigation only needs the last destination. Distinct collections each
+    // need a decision, including those received while the window starts.
+    if (capacity === 1) pending.length = 0;
+    if (pending.length < capacity) pending.push(value);
+    else if (pending.length === capacity) pending.push({error:'待收藏内容较多，请处理后重新收藏后续选段。'});
+    deliver();
+  });
   return listener => {
     listeners.add(listener);
-    if (pending) queueMicrotask(deliver);
+    if (pending.length) queueMicrotask(deliver);
     return () => listeners.delete(listener);
   };
 }
@@ -68,7 +75,7 @@ async function withPhotoCheck(input,check,invoke){
 
 const onNavigate = bufferedChannel('navigate');
 const onWorkspaceDestination=bufferedChannel('workspace-destination');
-const onExternalCollect = bufferedChannel('external-collect');
+const onExternalCollect = bufferedChannel('external-collect', 8);
 const onTrayAction = bufferedChannel('tray-action');
 const onAgendaReminderClick = bufferedChannel('agenda-reminder-clicked');
 // Google website-restricted credentials are used only inside the app's actual

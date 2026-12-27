@@ -6,7 +6,7 @@ const statuses = {
 };
 const taskLimit = 3;
 
-export function macTrayMenu(active, { open, quickNote, openTasks, openTask, quit }) {
+export function macTrayMenu(active, { open, quickNote, collectClipboard, openTasks, openTask, quit }) {
   const byTask = new Map();
   for (const entry of active) {
     const status = statuses[entry.state];
@@ -21,6 +21,7 @@ export function macTrayMenu(active, { open, quickNote, openTasks, openTask, quit
   const items = [
     { label: '打开 QuanDeck', click: open },
     { label: '快速记一笔', click: quickNote },
+    { label: '收藏剪贴板', click: collectClipboard },
   ];
   if (tasks.length) {
     items.push({ type: 'separator' });
@@ -41,11 +42,11 @@ export function macTrayMenu(active, { open, quickNote, openTasks, openTask, quit
   return { title: waiting ? ` ${waiting}` : '', items, targets };
 }
 
-export function windowsTrayMenu(active, { open, openTask, quit }) {
+export function windowsTrayMenu(active, { open, collectClipboard, openTask, quit }) {
   const running = active.filter(s => s.state === 'running').length;
   const waiting = active.filter(s => s.state.startsWith('waiting')).length;
   const targets = [];
-  const items = [{ label: '打开 QuanDeck', click: open }, { type: 'separator' }];
+  const items = [{ label: '打开 QuanDeck', click: open }, { label: '收藏剪贴板', click: collectClipboard }, { type: 'separator' }];
   for (const entry of active.slice(0, 20)) {
     const status = entry.state.startsWith('waiting') ? '● 等我' : entry.state === 'queued' ? '排队' : '运行';
     const target = { projectId: entry.project.id, taskId: entry.taskId };

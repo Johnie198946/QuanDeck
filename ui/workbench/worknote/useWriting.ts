@@ -1,4 +1,5 @@
 import {useEffect,useRef,useState} from 'react';
+import {registerBlockEditor} from '../../../src/components/knowledge/noteDraft';
 import {useWorkdeck} from '../../../src/state/WorkdeckContext';
 import type {KnowledgeNote} from '../../../src/data/knowledgeNotes';
 import {pastedMarkdown,withPastedImages,type ClipboardPaste} from '../../../src/data/notePaste';
@@ -47,6 +48,7 @@ export function useWriting(note:KnowledgeNote){
    chain.current=pending.catch(()=>{});
    return pending.then(()=>source.current);
  }
+ useEffect(()=>registerBlockEditor(note.id,flush),[note.id]);
  useEffect(()=>{
    const save=()=>{if(edited.current)void flush().catch(()=>{})};
    const blur=()=>{if(document.visibilityState!=='visible')save()};

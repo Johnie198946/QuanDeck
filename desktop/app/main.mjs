@@ -198,19 +198,27 @@ const checkInstalledVersion = app.isPackaged && !smokeTest && installedVersionNo
     });
     return true;
   });
-async function createWindow() {
+let mainReady;
+function createWindow() {
   if (quitting) return;
   window = prepareWindow({ width: 1440, height: 960, minWidth: 680, minHeight: 560, title: 'QuanDeck' });
   if (checkInstalledVersion) window.on('focus', checkInstalledVersion);
-  await window.loadURL('quandeck://app/'); return window;
+  mainReady = window.loadURL('quandeck://app/');
+  return mainReady;
 }
 async function showMain(target, channel = 'navigate') {
   if (quitting) return;
-  if (!window || window.isDestroyed()) await createWindow();
-  if (quitting || !window || window.isDestroyed()) return;
-  if (process.platform==='darwin' && app.dock && !app.dock.isVisible()) await app.dock.show();
-  if (quitting || window.isDestroyed()) return;
-  if (window.isMinimized()) window.restore(); window.show(); window.focus();
+  if (!window || window.isDestroyed()) createWindow();
+  // A second collection can arrive during loadURL, before preload can
+  // buffer it. All callers must wait on the same renderer load.
+  const opened = window;
+  await mainReady;
+  if (quitting || !opened || opened !== window || opened.isDestroyed()) return;
+  if (!smokeTest) {
+    if (process.platform==='darwin' && app.dock && !app.dock.isVisible()) await app.dock.show();
+    if (quitting || opened !== window || opened.isDestroyed()) return;
+    if (window.isMinimized()) window.restore(); window.show(); window.focus();
+  }
   if (target) window.webContents.send(channel, target);
 }
 async function openRun(runId, targetSessionId) {
@@ -457,18 +465,44 @@ async function updateTray() {
   traySync ??= createProjectSnapshotSync(core, renderTray);
   await traySync.refresh();
 }
+const toolbarHost = {
+  address:'quandeck://app/?selection-toolbar=1',
+  create() {
+    const toolbar = new BrowserWindow({...toolbarSize, show:false, frame:false, transparent:true,
+      ...(process.platform === 'darwin' ? {type:'panel',acceptFirstMouse:true} : {}),
+      focusable:false, alwaysOnTop:true, skipTaskbar:true, resizable:false, movable:false, hasShadow:false,
+      fullscreenable:false, webPreferences:{preload:path.join(directory,'preload.cjs'),contextIsolation:true,nodeIntegration:false,sandbox:true}});
+    toolbar.webContents.setWindowOpenHandler(() => ({action:'deny'}));
+    toolbar.webContents.on('will-navigate',event => event.preventDefault());
+    if (process.platform === 'darwin') toolbar.setVisibleOnAllWorkspaces(true,{visibleOnFullScreen:true,skipTransformProcessType:true});
+    return toolbar;
+  },
+  listen(current, collect) {
+    ipcMain.handle('selection-toolbar-collect',event => {
+      const toolbar = current();
+      if (quitting || !toolbar) return;
+      if (event.sender !== toolbar.webContents || event.senderFrame !== event.sender.mainFrame || event.senderFrame.url !== toolbarHost.address)
+        throw new Error('页面来源无效');
+      return collect(toolbar);
+    });
+    return () => ipcMain.removeHandler('selection-toolbar-collect');
+  },
+  send: content => showMain(content,'external-collect'),
+  async fromClipboard(source) {
+    const copied = await readCopiedContent(source, nativeImage.createFromBuffer);
+    await toolbarHost.send(copied ?? {error:'剪贴板没有可收藏的文字或图片。'});
+  },
+};
+const collectClipboard = () => toolbarHost.fromClipboard(clipboard);
 function updateMacTray(active) {
   const menu = macTrayMenu(active, {
     open: () => void showMain(),
     quickNote: () => void showMain('quick-note', 'tray-action'),
+    collectClipboard,
     openTasks: () => void showMain('all-tasks', 'tray-action'),
     openTask: target => void showMain(target),
     quit: () => app.quit(),
   });
-  menu.items.splice(2,0,{label:'收藏剪贴板',click:async()=>{
-    const copied = await readCopiedContent(clipboard, nativeImage.createFromBuffer);
-    await showMain(copied ?? {error:'剪贴板没有可收藏的文字或图片。'}, 'external-collect');
-  }});
   if (!electron.systemPreferences.isTrustedAccessibilityClient(false)) {
     menu.items.splice(2,0,{label:'启用端外收藏工具栏',click:() => electron.systemPreferences.isTrustedAccessibilityClient(true)});
   }
@@ -486,6 +520,7 @@ function renderTray(projects) {
   if (process.platform === 'darwin') { updateMacTray(active); return; }
   presentTray(windowsTrayMenu(active, {
     open: () => void showMain(),
+    collectClipboard,
     openTask: target => void showMain(target),
     quit: () => app.quit(),
   }));
@@ -2348,23 +2383,13 @@ if (ownsInstance) app.whenReady().then(async () => {
     handle('selection-toolbar-accessibility', prompt => electron.systemPreferences.isTrustedAccessibilityClient(prompt === true));
   }
   if (!smokeTest && ['darwin','win32'].includes(process.platform)) {
-    let capturing = false;
-    const address = 'quandeck://app/?selection-toolbar=1';
+    let capturing = false, missedCapture = false;
     const {screen} = electron;
     const panel = selectionPanel({
-      address,
+      address:toolbarHost.address,
+      create:toolbarHost.create,
       reset: () => selection.reset(),
       warn: error => console.warn('Selection toolbar unavailable:', error.message),
-      create() {
-        const toolbar = new BrowserWindow({...toolbarSize, show:false, frame:false, transparent:true,
-          ...(process.platform === 'darwin' ? {type:'panel',acceptFirstMouse:true} : {}),
-          focusable:false, alwaysOnTop:true, skipTaskbar:true, resizable:false, movable:false, hasShadow:false,
-          fullscreenable:false, webPreferences:{preload:path.join(directory,'preload.cjs'),contextIsolation:true,nodeIntegration:false,sandbox:true}});
-        toolbar.webContents.setWindowOpenHandler(() => ({action:'deny'}));
-        toolbar.webContents.on('will-navigate',event => event.preventDefault());
-        if (process.platform === 'darwin') toolbar.setVisibleOnAllWorkspaces(true,{visibleOnFullScreen:true,skipTransformProcessType:true});
-        return toolbar;
-      },
       present(toolbar, anchor) {
         if (quitting || capturing) return;
         const pointer = screen.getCursorScreenPoint();
@@ -2390,22 +2415,22 @@ if (ownsInstance) app.whenReady().then(async () => {
       show: anchor => { if (!quitting && !capturing) void panel.show(anchor); },
     });
     const capture = async anchor => {
-      if (capturing || quitting) return;
+      if (quitting) return;
+      // A second native Copy would race the first pasteboard revision.
+      if (capturing) { missedCapture = true; return; }
       capturing = true;
       if (!anchor) selection.reset();
       try {
         const helper = process.platform === 'darwin' ? macSelectionHelper(app.getPath('exe')) : undefined;
         const content = await captureExternalSelection(process.platform, undefined, clipboard, {helper,anchor,decodeImage:nativeImage.createFromBuffer});
-        await showMain(content, 'external-collect');
+        await toolbarHost.send(content);
+        if (missedCapture && !quitting && window && !window.isDestroyed())
+          window.webContents.send('external-collect',{error:'上一条选段仍在读取，请重新收藏后续选段。'});
       } catch (error) {
         console.error('Could not open external collection:', error);
-      } finally { capturing = false; }
+      } finally { capturing = missedCapture = false; }
     };
-    ipcMain.handle('selection-toolbar-collect',event => {
-      const toolbar = panel.current();
-      if (quitting || !toolbar) return;
-      if (event.sender !== toolbar.webContents || event.senderFrame !== event.sender.mainFrame || event.senderFrame.url !== address)
-        throw new Error('页面来源无效');
+    const stopListening = toolbarHost.listen(panel.current, toolbar => {
       const anchor = toolbar.isVisible() && selection.collect();
       if (anchor) void capture(anchor);
     });
@@ -2416,6 +2441,7 @@ if (ownsInstance) app.whenReady().then(async () => {
     if (!registered) console.warn('Unable to register the external collection shortcut');
     app.once('before-quit', () => {
       selection.dispose();
+      stopListening();
       stopObserving();
       panel.dispose();
       if (registered) electron.globalShortcut.unregister(collectAccelerator);
@@ -2542,7 +2568,7 @@ if (ownsInstance) app.whenReady().then(async () => {
     const { checkKnowledge } = await import('./smoke-knowledge.mjs');
     const nativeShareAvailable = process.platform === 'darwin' &&
       typeof new electron.ShareMenu({ texts: ['QuanDeck smoke test'] }).popup === 'function';
-    const knowledge = { ...await checkKnowledge(store, window.webContents), nativeShareAvailable };
+    const knowledge = { ...await checkKnowledge(store, window.webContents, toolbarHost), nativeShareAvailable };
     const { checkGoalDelivery } = await import('./smoke-goal-delivery.mjs');
     const goalDelivery = await checkGoalDelivery(core, store, window.webContents);
     const { checkMaintenance } = await import('./smoke-maintenance.mjs');

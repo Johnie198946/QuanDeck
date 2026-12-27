@@ -48,7 +48,7 @@ func frontmostPID() -> pid_t {
     NSWorkspace.shared.frontmostApplication?.processIdentifier ?? 0
 }
 
-func selection<T>(pid: pid_t, read: (AXUIElement) -> T?) -> T? {
+func selection<T>(pid: pid_t, protectedFocus: () -> Void = {}, read: (AXUIElement) -> T?) -> T? {
     guard pid > 0, pid != ownPID, AXIsProcessTrusted() else { return nil }
     let systemFocus = selectedElement(attribute(system, kAXFocusedUIElementAttribute))
     let app = AXUIElementCreateApplication(pid)
@@ -61,9 +61,10 @@ func selection<T>(pid: pid_t, read: (AXUIElement) -> T?) -> T? {
     let starts = [appFocus,systemFocus,focusedWindow].compactMap { $0 }.filter {
         AXUIElementGetPid($0, &elementPID) == .success && elementPID == pid
     }
-    guard !starts.isEmpty, !starts.contains(where: {
+    guard !starts.isEmpty else { return nil }
+    if starts.contains(where: {
         (attribute($0, kAXSubroleAttribute) as? String) == kAXSecureTextFieldSubrole
-    }) else { return nil }
+    }) { protectedFocus(); return nil }
 
     var visited = [AXUIElement]()
     for start in starts {
@@ -73,7 +74,10 @@ func selection<T>(pid: pid_t, read: (AXUIElement) -> T?) -> T? {
                   AXUIElementGetPid(element, &elementPID) == .success, pid == elementPID else { break }
             visited.append(element)
             AXUIElementSetMessagingTimeout(element, 0.15)
-            if (attribute(element, kAXSubroleAttribute) as? String) == kAXSecureTextFieldSubrole { return nil }
+            if (attribute(element, kAXSubroleAttribute) as? String) == kAXSecureTextFieldSubrole {
+                protectedFocus()
+                return nil
+            }
             if let value = read(element) { return value }
             guard let parent = selectedElement(attribute(element, kAXParentAttribute)) else { break }
             element = parent
@@ -146,24 +150,31 @@ func selectedText(_ element: AXUIElement) -> String? {
     return nil
 }
 
+func sendText(_ text: String, maxLength: Int) {
+    // Keep enough UTF-16 units to report oversize even at a surrogate boundary.
+    let bounded = String(decoding: text.utf16.prefix(maxLength + 1), as: UTF16.self)
+    if let data = try? JSONEncoder().encode(bounded) { output.write(data) }
+}
+
 func capture(maxLength: Int, anchor: String?) {
     let active = frontmostPID()
     let pid = anchor.flatMap { $0.split(separator: ":").first }.flatMap { Int32($0) } ?? active
     guard pid > 0, pid != ownPID, active == pid || active == ownPID else { return }
 
-    if let text = selection(pid: pid, read: { element -> String? in
+    var matched = anchor == nil
+    if let text = selection(pid: pid, protectedFocus: { matched = false }, read: { element -> String? in
         if let anchor, reportSelection(element, pid: pid)?["id"] as? String != anchor { return nil }
+        matched = true
         return selectedText(element)
     }) {
-        // Keep enough UTF-16 units to report oversize even at a surrogate boundary.
-        let bounded = String(decoding: text.utf16.prefix(maxLength + 1), as: UTF16.self)
-        if let data = try? JSONEncoder().encode(bounded) { output.write(data) }
+        guard frontmostPID() == active else { return }
+        sendText(text, maxLength: maxLength)
         return
     }
 
     // Some apps expose an AX selection but only offer its content via Copy.
     // Target the source process and give its pasteboard provider time to respond.
-    guard AXIsProcessTrusted(), active == pid,
+    guard matched, AXIsProcessTrusted(), active == pid, frontmostPID() == pid,
           let down = CGEvent(keyboardEventSource: nil, virtualKey: 8, keyDown: true),
           let up = CGEvent(keyboardEventSource: nil, virtualKey: 8, keyDown: false) else { return }
     let board = NSPasteboard.general
@@ -174,8 +185,25 @@ func capture(maxLength: Int, anchor: String?) {
     }
     for _ in 0..<35 {
         RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.04))
-        if board.changeCount != before { break }
+        guard frontmostPID() == pid else { return }
+        let version = board.changeCount
+        if version == before { continue }
+        let text = board.string(forType: .string)
+        guard board.changeCount == version, frontmostPID() == pid else { return }
+        if let text, !text.isEmpty {
+            sendText(text, maxLength: maxLength)
+        } else if let data = try? JSONEncoder().encode(["copy": version, "source": Int(pid)]) {
+            // Electron reads the bitmap. It must still be this copy when decoded.
+            output.write(data)
+        }
+        return
     }
+}
+
+if CommandLine.arguments.count == 3, CommandLine.arguments[2] == "--clipboard-version" {
+    let state = ["copy": NSPasteboard.general.changeCount, "source": Int(frontmostPID())]
+    if let data = try? JSONEncoder().encode(state) { output.write(data) }
+    exit(0)
 }
 
 if CommandLine.arguments.count >= 4, CommandLine.arguments[2] == "--capture",

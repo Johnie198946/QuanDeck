@@ -149,6 +149,19 @@ export function unsavedEditTime(noteId:string) {
   const view=sessions.get(noteId)?.view;
   return view?.dirty ? view.editedAt : undefined;
 }
+
+// The block editor has its own short debounce. A second writer must drain
+// that queue too, even when a modal opens before the next autosave tick.
+const blockEditors = new Map<string, () => Promise<KnowledgeNote>>();
+export function registerBlockEditor(id:string, flush:()=>Promise<KnowledgeNote>) {
+  blockEditors.set(id,flush);
+  return () => { if (blockEditors.get(id)===flush) blockEditors.delete(id); };
+}
+export async function flushCollectionDraft(session:DraftSession) {
+  const note = await blockEditors.get(session.noteId)?.();
+  if (note) syncSavedNote(session,note);
+  await flushDraft(session,true);
+}
 function publish(session: DraftSession, update: Partial<DraftView>) {
   const oldMinute = unsavedEditTime(session.noteId)?.slice(0,16);
   session.view = { ...session.view, ...update };

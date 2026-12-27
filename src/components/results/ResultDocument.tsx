@@ -65,7 +65,9 @@ const resultComponents: Components = {
 
 const documentComponents: Components = {...resultComponents,...documentParagraphs};
 const noteComponents: Components = {...documentComponents,
-  a: props=>props.href&&props.title==='预览卡片'?<LinkCard url={props.href} label={String(props.children)}/>:<ReplyResourceLink {...props}/>,
+  // A plain URL in a note is not consent to fetch an image on reopen.
+  // Explicit Markdown images and preview cards still have their own renderers.
+  a: props=>props.href&&props.title==='预览卡片'?<LinkCard url={props.href} label={String(props.children)}/>:<ReplyResourceLink {...props} image={false}/>,
 };
 const itineraryComponents: Components = {...resultComponents, button: ItineraryMention};
 

@@ -7,6 +7,7 @@ function fixture(menu = macTrayMenu) {
   const callbacks = {
     open: () => calls.push('open'),
     quickNote: () => calls.push('quick-note'),
+    collectClipboard: () => calls.push('clipboard'),
     openTasks: () => calls.push('all-tasks'),
     openTask: target => calls.push(target),
     quit: () => calls.push('quit'),
@@ -16,15 +17,23 @@ function fixture(menu = macTrayMenu) {
 const project = { id: 'project', name: '项目' };
 const task = (taskId, state, props = {}) => ({ project, taskId, state, title: taskId, ...props });
 
-test('idle macOS menu has only its three actions and no counter', () => {
+test('idle macOS menu includes clipboard collection and no counter', () => {
   const { build, calls } = fixture();
   const menu = build([task('失败记录', 'failed'), task(undefined, 'running')]);
   assert.equal(menu.title, '');
   assert.deepEqual(menu.items.map(item => item.label ?? item.type), [
-    '打开 QuanDeck', '快速记一笔', 'separator', '退出 QuanDeck',
+    '打开 QuanDeck', '快速记一笔', '收藏剪贴板', 'separator', '退出 QuanDeck',
   ]);
   menu.items.forEach(item => item.click?.());
-  assert.deepEqual(calls, ['open', 'quick-note', 'quit']);
+  assert.deepEqual(calls, ['open', 'quick-note', 'clipboard', 'quit']);
+});
+
+test('collecting the Windows clipboard is an explicit action even with no running tasks', () => {
+  const { build, calls } = fixture(windowsTrayMenu);
+  const menu = build([]);
+  assert.deepEqual(calls, []);
+  menu.items.find(item => item.label === '收藏剪贴板').click();
+  assert.deepEqual(calls, ['clipboard']);
 });
 
 test('macOS menu prioritizes waiting tasks, includes reasons and opens the exact task item', () => {
@@ -36,12 +45,12 @@ test('macOS menu prioritizes waiting tasks, includes reasons and opens the exact
     task('授权', 'waiting_reply', { itemId: '另一个子任务' }),
   ]);
   assert.equal(menu.title, ' 2');
-  assert.deepEqual(menu.items.slice(3, 7).map(item => item.label), [
+  assert.deepEqual(menu.items.slice(4, 8).map(item => item.label), [
     '待授权 · 项目 / 授权 · 需要确认执行权限', '待回复 · 项目 / 回复 · 需要补充 出发日期',
     '运行中 · 项目 / 运行', '查看全部任务',
   ]);
-  menu.items[3].click();
-  menu.items[6].click();
+  menu.items[4].click();
+  menu.items[7].click();
   assert.deepEqual(calls, [{ projectId: 'project', taskId: '授权', itemId: '子任务', view: 'tasks' }, 'all-tasks']);
 });
 
@@ -61,7 +70,7 @@ for (const isMac of [true, false]) test(`${isMac?'macOS':'Windows'} only rebuild
   }, items => { builds++; return items; }, isMac);
   for (let i=0; i<20; i++) present(build([]));
   assert.equal(builds, 1);
-  if (!isMac) assert.deepEqual(menus[0][2], { label:'当前没有运行中的任务', enabled:false });
+  if (!isMac) assert.deepEqual(menus[0][3], { label:'当前没有运行中的任务', enabled:false });
   const entry = task('a', 'running', {title:'相同标题', itemId:'1'});
   for (let i=0; i<20; i++) present(build([{...entry, detail:String(i)}]));
   assert.equal(builds, 2);
