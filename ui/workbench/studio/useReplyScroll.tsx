@@ -12,9 +12,11 @@ export function useReplyScroll(turn:string|undefined,hidden?:boolean){
     const box=thread.current;
     if(!box?.clientHeight)return;
     if(!paused.current){
-      const last=box.firstElementChild?.lastElementChild;
-      const result=last?.querySelector('.qd-studio-question-slot:not(:empty)') ??
-        last?.querySelector('.qfc-travel-list')?.closest('.qds-progress,.qds-answer');
+      const body=box.firstElementChild;
+      // A project choice or task summary may follow the latest reply.
+      // Follow the open question even when it isn't in the last child.
+      const result=body?.querySelector('.qd-studio-question-slot:not(:empty)') ??
+        body?.lastElementChild?.querySelector('.qfc-travel-list')?.closest('.qds-progress,.qds-answer');
       // Keep the question or the first flight visible as the reply grows.
       // Once the reader scrolls, leave the viewport in their control.
       const top=result?box.scrollTop+result.getBoundingClientRect().top-box.getBoundingClientRect().top-8:Infinity;

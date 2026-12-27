@@ -1,31 +1,66 @@
-import {useCallback, useEffect, useState, useSyncExternalStore} from 'react';
+import {useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore} from 'react';
 import {createPortal} from 'react-dom';
 import {desktopHost, type AgentInteraction} from '../../integration/desktop';
 import {TOOL_LABELS, type ToolId} from '../../integration/contracts';
+import type {StudioFollowUp} from '../../data/travelStudio';
 import {AgentGate} from './AgentGate';
 import {DialogCloseButton, ModalDialog} from '../ui/ModalDialog';
 import {RuntimeRequests} from './RuntimeRequests';
 import {useQuestionDraft} from './QuestionSteps';
 
 type Pending=AgentInteraction & {reply:(answer?:unknown)=>void};
+type Form=Extract<Pending,{questions:unknown}>;
+type SlotProps={
+  id:string;
+  followUp?:StudioFollowUp;
+  canReply?:boolean;
+  onReply?:(answers:{index:number;value:string}[])=>void;
+};
+type Slot=SlotProps & {node:HTMLDivElement};
 
-// A question belongs to a single window and turn. When its conversation is
-// off screen the same form remains reachable through the regular dialog.
-const slots=new Map<string,HTMLDivElement>();
+// Only visible conversations register slots. A public async card has one
+// React identity across the live port, the save and the finished message.
+let slots=new Map<string,Slot>();
 const listeners=new Set<()=>void>();
 const watch=(change:()=>void)=>{listeners.add(change);return ()=>{listeners.delete(change)}};
-export function StudioQuestionSlot({id}:{id:string}){
-  const attach=useCallback((node:HTMLDivElement|null)=>{
-    if(!node)return;
-    slots.set(id,node);
-    listeners.forEach(fn=>fn());
-    return ()=>{
-      if(slots.get(id)===node)slots.delete(id);
-      listeners.forEach(fn=>fn());
-    };
-  },[id]);
-  return <div className="qd-studio-question-slot" ref={attach}/>;
+const snapshot=()=>slots;
+function publish(id:string,slot?:Slot){
+  slots=new Map(slots);
+  if(slot)slots.set(id,slot);
+  else slots.delete(id);
+  listeners.forEach(fn=>fn());
 }
+
+export function StudioQuestionSlot({id,followUp,canReply,onReply}:SlotProps){
+  const ref=useRef<HTMLDivElement>(null);
+  const reply=useRef(onReply);
+  useLayoutEffect(()=>{reply.current=onReply},[onReply]);
+  useLayoutEffect(()=>{
+    const node=ref.current!;
+    publish(id,{id,node,followUp,canReply,onReply:values=>reply.current?.(values)});
+    return ()=>{if(slots.get(id)?.node===node)publish(id)};
+  },[id,followUp,canReply]);
+  return <div className="qd-studio-question-slot" ref={ref}/>;
+}
+
+// A settled async card can only submit an ordinary user message or be
+// dismissed locally. It has no path back to an expired RPC or approval.
+function savedForm(slot:Slot,followUp:StudioFollowUp):Form{
+  const {questions}=followUp;
+  return {id:followUp.id,studioRequestId:slot.id,followUpId:followUp.id,tool:'codex',optional:true,questions,
+    reply:input=>{
+      if(!slot.canReply||slots.get(slot.id)!==slot)return;
+      const {answers}=input as {answers:Record<string,{answers:string[]}>};
+      const values=questions.flatMap(({id},index)=>{
+        const value=answers[id]?.answers[0]?.trim();
+        return value?[{index,value}]:[];
+      });
+      slot.onReply?.(values);
+    }};
+}
+
+const formKey=(form:Form)=>form.studioRequestId&&form.followUpId?
+  JSON.stringify([form.studioRequestId,form.followUpId]):form.id;
 
 /** Each window owns its queue. Source cancellation also removes a queued form. */
 export function AgentQuestions(){
@@ -39,29 +74,39 @@ export function AgentQuestions(){
   }),[]);
   const permission=pending.find(item=>'permission' in item);
   const active=pending.find(item=>'questions' in item);
-  const slot=useSyncExternalStore(watch,()=>active?.studioRequestId?slots.get(active.studioRequestId):undefined);
+  const visible=useSyncExternalStore(watch,snapshot);
+  const slot=active?.studioRequestId?visible.get(active.studioRequestId):undefined;
+  const forms=[];
+  if(active&&(slot||!permission))
+    forms.push(<Question key={formKey(active)} active={active} slot={slot?.node}/>);
+  for(const view of visible.values()){
+    if(!view.followUp||view===slot)continue;
+    const form=savedForm(view,view.followUp);
+    forms.push(<Question key={formKey(form)} active={form} slot={view.node} saved waiting={!view.canReply}/>);
+  }
   return <>
-    {active&&(slot||!permission)&&<Question key={active.id} active={active} slot={slot}/>}
+    {forms}
     {permission&&<PermissionDialog key={permission.id} {...permission}/>}
   </>;
 }
 
-function Question({active,slot}:{active:Extract<Pending,{questions:unknown}>;slot?:HTMLDivElement}){
-  // This component survives the move between the thread and its modal.
+function Question({active,slot,waiting=false,saved=false}:{active:Form;slot?:HTMLDivElement;waiting?:boolean;saved?:boolean}){
   const draft=useQuestionDraft();
+  const id=formKey(active);
   const dismiss=()=>active.reply(active.optional?{answers:Object.fromEntries(active.questions.map(q=>[q.id,{answers:[]}]))}:undefined);
   const close=active.optional?'跳过':'取消回答';
-  const form=<RuntimeRequests steps={active.studioRequestId && active.optional ? draft : undefined} optional={active.optional} onSkip={dismiss} requests={[{id:active.id,kind:'question',prompt:'',questions:active.questions}]}
-      runId={active.id} tool={active.tool} inline compact busy={false} onOpenPermissions={()=>{}}
+  const form=<RuntimeRequests steps={active.studioRequestId && active.optional ? {...draft,waiting,saved} : undefined}
+      optional={active.optional} onSkip={dismiss} requests={[{id,kind:'question',prompt:'',questions:active.questions}]}
+      runId={id} tool={active.tool} inline compact busy={false} onOpenPermissions={()=>{}}
       onControl={async(action,value)=>{
         const result=value as {requestId:string;answer:unknown};
-        if(action!=='reply'||result.requestId!==active.id||!result.answer)return false;
+        if(waiting||action!=='reply'||result.requestId!==id||!result.answer)return false;
         active.reply(result.answer);
         return true;
       }}/>;
   if(slot&&!slot.closest('[hidden]'))return createPortal(
-    <div className="qd-agent-question" aria-label="Agent 提问" role="group">{form}</div>,slot,active.id);
-  return <ModalDialog key={active.id} className="qd-agent-question" aria-label="Agent 提问" initialFocus="[data-qd-dismiss]" onDismiss={dismiss}>
+    <div className="qd-agent-question" aria-label="Agent 提问" role="group">{form}</div>,slot,id);
+  return <ModalDialog key={id} className="qd-agent-question" aria-label="Agent 提问" initialFocus="[data-qd-dismiss]" onDismiss={dismiss}>
     <DialogCloseButton label={close} onClick={dismiss}/>
     {form}
   </ModalDialog>;

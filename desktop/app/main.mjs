@@ -1408,7 +1408,7 @@ if (ownsInstance) app.whenReady().then(async () => {
   const assistantRequests = createAssistantRequests();
   const interactionFor = event => (data,signal) => showAgentRequest(data,signal,event);
   askAgentPermission = interactionFor();
-  async function showAgentRequest({tool, summary, choices, questions, unsupported, sourceSessionId, studioRequestId, optional}, signal,event) {
+  async function showAgentRequest({tool, summary, choices, questions, unsupported, sourceSessionId, studioRequestId, optional, followUpId}, signal,event) {
     signal?.throwIfAborted();
     if(event)requireTrusted(event);
     const owner=event?BrowserWindow.fromWebContents(event.sender):window;
@@ -1431,7 +1431,7 @@ if (ownsInstance) app.whenReady().then(async () => {
     }
     // Native message boxes grow with long commands and can push all buttons
     // off screen. The originating window already owns a cancellable prompt queue.
-    const request=questions ? {tool,questions,...studioRequestId&&{studioRequestId},...optional&&{optional:true}} : {tool,permission:{summary,choices:publicApprovalChoices(choices)}};
+    const request=questions ? {tool,questions,...studioRequestId&&{studioRequestId},...optional&&{optional:true},...followUpId&&{followUpId}} : {tool,permission:{summary,choices:publicApprovalChoices(choices)}};
     const result=await askOnPort(new electron.MessageChannelMain(),(question,port)=>{
       if(!owner.webContents.getURL().startsWith('quandeck://app/'))throw Error('页面来源无效');
       owner.webContents.postMessage('agent-question',question,[port]);

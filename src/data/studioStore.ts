@@ -46,7 +46,7 @@ import {settledPlan} from './maps/settledPlan';
 import {captureVisitAdvice} from './visitAdvice';
 import {checkedService} from './studioBudget';
 import {clockMinutes,manualBody,guideHeader,documentAppendix,studioContext,planFromResult,planResult,placeItem,rideItem,studioPlaces,
-  type Studio,type StudioTurn,type StudioMode,type StudioProgress,type StudioResult,type StudioPlace,type TravelPhotoRef,type StudioIntent,type StudioRequest} from './travelStudio';
+  publicFollowUp,type Studio,type StudioTurn,type StudioMode,type StudioProgress,type StudioResult,type StudioPlace,type TravelPhotoRef,type StudioIntent,type StudioRequest} from './travelStudio';
 
 // The bridge receives no draft or note ID. Sending never waits on this hint.
 let nextPreparation=0;
@@ -1010,6 +1010,7 @@ export function openIdeaAlbum(noteId:string,place:StudioPlace,coverSignal?:Abort
 // Requests live outside React so switching tabs, opening another note and Activity
 // remounts can never submit a second run or deliver to the selected note by mistake.
 export interface StudioSubmission {
+  replyTo?:StudioTurn['replyTo'];
   impact?:Omit<NonNullable<StudioTurn['impact']>,'revision'>&{context:string};
   paste?:NotePaste;
   media?:TurnMedia;
@@ -1083,6 +1084,9 @@ export async function submitStudio(note:KnowledgeNote,mode:StudioMode,question:s
   const dialogue=(mode==='ideas'||mode==='consult')&&!interpret&&!query&&!reference&&!work&&!operation&&
     !pictures&&!original&&!media&&!submission?.bookingFor&&!submission?.sources&&
     (note.studio?.kind==='travel'||!note.studio?.format||note.studio.format==='灵感笔记');
+  const replyTo=submission?.replyTo;
+  if(replyTo&&(!dialogue||mode!=='consult'||hasSecret(user)||isLocalOnly(user)))
+    throw Error('请检查回答，移除可能的凭据或仅限本机的文字。');
   const controller=query?new AbortController():undefined;
   if(note.studio?.kind==='note'||note.studio?.kind==='travel'&&submission?.updateView)rememberTurn(id,requestId);
   publish({id:requestId,progress:{stage:'searching'},controller});
@@ -1094,7 +1098,7 @@ export async function submitStudio(note:KnowledgeNote,mode:StudioMode,question:s
     ...submission?.bookingFor&&{bookingFor:submission.bookingFor},
     basedOnPlan:mode==='plan'||mode==='ideas'||submission?.bookingFor||operation?note.projectTripPlan?.revision??0:undefined,
     basedOnBrief:['plan','ideas','flights','consult'].includes(mode)||submission?.updateView?note.studio?.briefRevision||0:undefined});
-  const initial:StudioTurn={id:requestId,...impact&&{impact:{revision:note.revision,stamp:impact.stamp,from:impact.from,through:impact.through},memoryOmitted:true},...original&&{originalId:original.id},...direct&&{direct:true},
+  const initial:StudioTurn={id:requestId,...replyTo&&{replyTo},...impact&&{impact:{revision:note.revision,stamp:impact.stamp,from:impact.from,through:impact.through},memoryOmitted:true},...original&&{originalId:original.id},...direct&&{direct:true},
     ...note.studio?.kind==='travel'&&submission?.updateView&&{updateView:submission.updateView},
     ...note.studio?.kind==='note'&&{memoryScope:scopeKey(note.studio.work?.owner),
       ...direct&&(submission?.explicitDirect||note.studio.work?.owner)&&{memoryOmitted:true}},question:query&&hasSecret(user)?'已隐藏可能包含凭据的消息':user,...query&&{workspace:query.scope},
@@ -1156,6 +1160,13 @@ export async function submitStudio(note:KnowledgeNote,mode:StudioMode,question:s
       if(!sameTripRequest(s,initial))throw Error('旅行条件或归属已变化，请重新发送。');
       if((initial.bookingFor||initial.operation||interpret?.itinerary)&&(current.projectTripPlan?.revision??0)!==initial.basedOnPlan)throw Error('行程已更新，请重新选择时段。');
       if(reference)checkReference(current,reference);
+      if(replyTo){
+        const previous=s.turns.at(-1),form=publicFollowUp(previous?.result?.followUp);
+        if(!previous?.dialogue||previous.id!==replyTo.turnId||previous.skippedFollowUp||
+          !sameTripRequest(s,previous)||!form||form.id!==replyTo.formId||!replyTo.indices.length||
+          replyTo.indices.some(i=>!Number.isInteger(i)||!form.questions[i]))
+          throw Error('这组问题已经变化，请回到最新对话。');
+      }
       checkWork(s);
       if(!interpret)setKind(s);
       if(mode==='ideas'){

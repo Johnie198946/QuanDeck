@@ -93,7 +93,7 @@ async function composeTurn(input,{connection,assist,signal,readLibrary,readAttac
   const ideas=mode==='ideas'||mode==='explore'&&!!catalogJob;
   const dialogue=input.dialogue===true;
   const answers=[];
-  let answerIssue;
+  let answerIssue,followUp;
   const original=input.recognizeOriginal===true;
   if(original&&(!trip||!ideas||input.interpret||input.workspace||input.work||input.expandIdeas||input.channel||!context))
     throw Error('请从旅行素材中选择要识别的原件。');
@@ -208,7 +208,9 @@ async function composeTurn(input,{connection,assist,signal,readLibrary,readAttac
                 else if(e?.stage==='responding'&&source!=='output')signalSource('responding');
               }
               if(dialogue){
-                if(e?.answers?.length){
+                if(e&&Object.hasOwn(e,'followUp')){
+                  report(stage,{followUp:e.followUp});
+                }else if(e?.answers?.length){
                   answers.push(...e.answers);
                   report(stage,{answers:[...answers],text:'',update:undefined});
                 }else if(e?.answerIssue){
@@ -254,6 +256,7 @@ async function composeTurn(input,{connection,assist,signal,readLibrary,readAttac
           throw error;
         }
         jobSignal.throwIfAborted();
+        if(dialogue&&!references&&receipt.tool==='codex')followUp=receipt.followUp;
         if(id===pendingSource)pendingSource=undefined;
         stats.push({provider:receipt.tool,model:receipt.effectiveModel||'',conversation:receipt.noteConversation||'new',
           ...(receipt.modelSource==='codex-account-default'&&{modelSource:receipt.modelSource,
@@ -294,7 +297,14 @@ async function composeTurn(input,{connection,assist,signal,readLibrary,readAttac
     const {answer,sourceIds}=await ask(dialogueGuide(dayStr(),catalogJob));
     const attachments=[];
     const result={mode,requestId,noteId,revision,at:new Date().toISOString(),stats,sourceIds,
-      raw:answer,shape:dialogueShape(answer,attachments),coverOnly:true,...answers.length&&{answers},...answerIssue&&{answerIssue}};
+      raw:answer,shape:dialogueShape(answer,attachments),coverOnly:true,
+      ...answers.length&&{answers},...answerIssue&&{answerIssue},...followUp&&{followUp}};
+    // A question with provisional picks is still a clarification. Don't
+    // dispatch another public research request while the user is deciding.
+    if(followUp&&!result.shape.sources.length){
+      guard();
+      return result;
+    }
     if(beginReview&&result.shape.places.length)signal=beginReview(()=>{
       guard();
       const saved=structuredClone(result);

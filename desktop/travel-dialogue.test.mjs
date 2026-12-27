@@ -89,6 +89,7 @@ test('two sets of native questions steer one turn, followed by scoped resume for
   assert.ok(events.some(e=>e.update==='我在看几种路线。'));
   assert.ok(events.every(e=>!e.text?.includes('quandeck-travel')));
   assert.deepEqual(result.answers,[{question:'喜欢什么？',answer:'自然和温泉'},{question:'从哪里出发？',answer:'海港，两个人'}]);
+  assert.equal(result.followUp,undefined);
   assert.equal(result.shape.answer,'适合边走边看雪。');
   assert.equal(result.stats.length,1);
   assert.equal(result.stats[0].policy,'agent-defaults');
@@ -120,6 +121,7 @@ test('source RPC questions retain IDs, use the original request, and omit secret
     params:{threadId:params.threadId,questions:[{id:'origin',question:'从哪出发？'},{id:'pin',question:'保密项',isSecret:true}]}}));
   const answers={origin:{answers:['北港']},pin:{answers:['hidden']}};
   const result=await composeStudio(query(),options({assist:wire.assist,askAgentPermission:async()=>({answers})}));
+  assert.equal(result.followUp,undefined);
   assert.deepEqual(wire.responses,[{id:31,value:{answers}}]);
   assert.deepEqual(result.answers,[{question:'从哪出发？',answer:'北港'}]);
   assert.ok(!JSON.stringify(result).includes('hidden'));
@@ -166,6 +168,84 @@ test('a skipped, unanswered or expired question never turns into an approval or 
     assert.equal(result.answers,undefined);
     assert.deepEqual(wire.responses,[]);
   }
+});
+
+test('a completed reply retains unanswered async choices for the next user message, never a live port',{timeout:5000},async t=>{
+  const events=[],requests=[];
+  let count=0;
+  const wire=transport(t,({item,finish})=>{
+    if(count++)return finish('那我们先按你的偏好继续聊。');
+    item(asyncItem('private-provider-item-id',start));
+    item(asyncItem('private-provider-item-id',start));
+    setImmediate(()=>finish('可以按直觉选，我们再慢慢挑。'));
+  });
+  const deps=options({assist:wire.assist,dialogueScope:'A',progress:e=>events.push(e),
+    askAgentPermission:(form,signal)=>new Promise(resolve=>requests.push({form,signal,resolve}))});
+  const first=query();
+  const result=await composeStudio(first,deps);
+  assert.equal(result.shape.answer,'可以按直觉选，我们再慢慢挑。');
+  assert.equal(requests.length,1);
+  const [{form,signal,resolve}]=requests;
+  assert.equal(form.studioRequestId,first.requestId);
+  assert.ok(signal.aborted);
+  assert.ok(form.followUpId);
+  assert.deepEqual(result.followUp,{id:form.followUpId,questions:form.questions});
+  assert.ok(!JSON.stringify(result.followUp).includes('private-provider-item-id'));
+  assert.deepEqual(events.find(e=>e.followUp)?.followUp,result.followUp);
+  assert.deepEqual(JSON.parse(JSON.stringify(result.followUp)).questions[1].options.map(o=>o.label),['自然和温泉','逛街']);
+  resolve({answers:{q0:{answers:[]},q1:{answers:['逛街']}}});
+  await new Promise(setImmediate);
+  assert.deepEqual(wire.calls.map(c=>c.method),['thread/start','turn/start']);
+  const next=await composeStudio(query({mode:'consult',question:'第 2 题选自然和温泉'}),deps);
+  assert.equal(next.stats[0].conversation,'resumed');
+  assert.equal(wire.calls.at(-1).params.threadId,wire.calls[1].params.threadId);
+  assert.equal(wire.calls.filter(c=>c.method==='turn/start').length,2);
+  assert.equal(next.followUp,undefined);
+});
+
+test('only unanswered non-secret async questions transfer, grouped in order with independent field IDs',async t=>{
+  const wire=transport(t,({item,finish})=>{
+    item(asyncItem('a',start));
+    item(asyncItem('b',origin));
+    item(asyncItem('secret',[{title:'不要保存',isSecret:true}]));
+    item(asyncItem('wrong',origin),{turnId:'other'});
+    setImmediate(()=>finish('可以稍后回答。'));
+  });
+  const result=await composeStudio(query(),options({assist:wire.assist,askAgentPermission:()=>new Promise(()=>{})}));
+  assert.deepEqual(result.followUp.questions.map(q=>q.question),[...start,...origin].map(q=>q.title));
+  assert.equal(new Set(result.followUp.questions.map(q=>q.id)).size,3);
+  assert.ok(!JSON.stringify(result).includes('不要保存'));
+});
+
+test('settle only an already submitted answer when turn completion overtakes the steer receipt',{timeout:5000},async t=>{
+  for(const same of [true,false]){
+    const wire=transport(t,({item})=>item(asyncItem('race',origin)),({finish},params)=>{
+      finish('继续聊吧。');
+      return new Promise(resolve=>setImmediate(()=>resolve({turnId:same?params.expectedTurnId:'other'})));
+    });
+    const result=await composeStudio(query(),options({assist:wire.assist,
+      askAgentPermission:async()=>({answers:{q0:{answers:['南港']}}})}));
+    assert.equal(wire.calls.filter(c=>c.method==='turn/start').length,1);
+    assert.equal(wire.calls.filter(c=>c.method==='turn/steer').length,1);
+    if(same){
+      assert.deepEqual(result.answers,[{question:'从哪里出发？',answer:'南港'}]);
+      assert.equal(result.followUp,undefined);
+    }else{
+      assert.equal(result.answers,undefined);
+      assert.equal(result.followUp.questions[0].question,origin[0].title);
+      assert.match(result.answerIssue,/未获 Agent 确认/);
+    }
+  }
+});
+
+test('explicitly skipped async choices stay skipped when the provider finishes',async t=>{
+  const wire=transport(t,({item,finish})=>{
+    item(asyncItem('a',start));setImmediate(()=>finish('可以另说。'));
+  });
+  const result=await composeStudio(query(),options({assist:wire.assist,askAgentPermission:async()=>({answers:{q0:{answers:[]},q1:{answers:[]}}})}));
+  assert.equal(result.followUp,undefined);
+  assert.equal(result.answers,undefined);
+  assert.equal(wire.calls.length,2);
 });
 
 test('ignore invalid or forged form data',()=>{
@@ -245,6 +325,22 @@ const reviewed={id:'p1',name:'临河古塔',region:'曼谷',title:'临河古塔 
 const receipt=(req,body)=>({projectId:req.projectId,requestId:req.requestId,connectionId:connection.connectionId,
   tool:'codex',contextPolicy:'new-agent-session',toolPolicy:'agent-defaults',sourceSessionId:'synthetic',
   output:{answer:JSON.stringify(body)}});
+
+test('catalog miss plus pending choices cannot initiate another turn to investigate provisional picks',async()=>{
+  const calls=[];
+  const catalog={search:async()=>{calls.push('lookup');return {items:[]}},
+    publish:async()=>{calls.push('publish');return {saved:0}}};
+  const form={id:'form1',questions:asyncQuestions(asyncItem('ask',start))};
+  const result=await composeStudio(query({question:themed}),options({
+    publicTrip:{topics:travelTopics(themed),catalog},
+    assist:async req=>{
+      calls.push(req.noteThread.channel);
+      return {...receipt(req,picks),followUp:form};
+    }}));
+  assert.deepEqual(calls,['lookup','travel-dialogue']);
+  assert.equal(result.shape.places.length,1);
+  assert.deepEqual(result.followUp,form);
+});
 
 test('first guest gets selectable picks before detached public review, next guest skips project memory and provider',async()=>{
   const order=[],events=[],uploads=[],sent=[];

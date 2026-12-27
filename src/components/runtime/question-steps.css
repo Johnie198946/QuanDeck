@@ -39,6 +39,20 @@
   offset-rotate:auto 38deg;background:var(--qr-surface);border-radius:50%;width:25px;height:25px;
 }
 .qd-question-route>span svg {fill:var(--question-wash)}
+.qd-question-route>i {
+  position:absolute;top:0;left:0;width:7px;height:7px;border-radius:50%;
+  border:1px solid color-mix(in srgb,currentColor 55%,transparent);
+  background:var(--qr-surface);offset-rotate:0deg;
+}
+.qd-question-route>i[data-done] {background:currentColor;box-shadow:0 0 0 3px var(--question-wash)}
+.qd-studio-question-slot:not(:empty)+.qds-reply-tools {margin-top:-14px}
+.qd-question-body {position:relative}
+.qd-question-body::after {
+  content:"";pointer-events:none;position:absolute;inset:0 var(--question-pad) auto;
+  height:var(--row-height,0);transform:translateY(var(--row-top,0));opacity:0;
+  border-radius:12px;box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--question-tone) 30%,transparent);
+}
+.qd-question-body[data-pointing]::after {opacity:1}
 .qd-agent-question .qd-question-steps .qd-question-body {padding:3px var(--question-pad) 0}
 .qd-agent-question .qd-question-steps fieldset {margin:0;padding:0;min-inline-size:0;width:100%}
 .qd-agent-question .qd-question-steps legend {
@@ -106,10 +120,36 @@
 @keyframes qd-question-land {from{offset-distance:0%}}
 @keyframes qd-question-line {from{stroke-dashoffset:1}}
 @keyframes qd-question-in {from{opacity:0;transform:translateX(var(--step-shift,12px))}}
-@keyframes qd-question-check {0%{transform:scale(.85)}55%{transform:scale(1.16)}100%{transform:scale(1)}}
+@keyframes qd-question-check {
+  0%{transform:scale(.75)}
+  50%{transform:scale(1.22)}
+  76%{transform:scale(.96)}
+  100%{transform:scale(1)}
+}
+@keyframes qd-question-arrive {
+  from{opacity:.55;transform:translateY(7px) scale(.992)}
+  to{opacity:1;transform:translateY(0) scale(1)}
+}
+@keyframes qd-question-row {
+  from{opacity:.25;translate:0 8px}
+  to{opacity:1;translate:0 0}
+}
+@keyframes qd-question-ring {
+  from{opacity:.55;transform:scale(.8)}
+  to{opacity:0;transform:scale(1.9)}
+}
+@keyframes qd-question-tick {
+  from{clip-path:inset(0 100% 0 0)}
+  to{clip-path:inset(0)}
+}
 @keyframes qd-question-roll {from{opacity:0;transform:translateY(6px)}}
 @media (prefers-reduced-motion:no-preference) {
+  html:not([data-motion=reduced]) .qd-studio-question-slot .qd-agent-question:has(.qd-question-steps) {
+    transform-origin:50% 0;
+    animation:qd-question-arrive .28s var(--question-ease,cubic-bezier(.2,.8,.2,1));
+  }
   html:not([data-motion=reduced]) .qd-question-steps {
+    & .qd-question-route>i {transition:background-color .2s,box-shadow .24s}
     & .qd-question-route>span {
       animation:qd-question-land .6s var(--question-ease);
       transition:offset-distance .44s var(--question-ease);
@@ -122,7 +162,23 @@
     & .qd-question-count b {animation:qd-question-roll .19s var(--question-ease)}
     & .qd-question-body {animation:qd-question-in .24s var(--question-ease)}
     & .qd-runtime-option, & button {transition:background-color .16s,border-color .16s,transform .16s var(--question-ease)}
-    & .qd-runtime-option input:checked {animation:qd-question-check .24s var(--question-ease)}
+    & .qd-runtime-option {
+      animation:qd-question-row .25s var(--question-ease) var(--row-delay,0s) backwards;
+    }
+    & .qd-question-body::after {transition:opacity .13s}
+    & .qd-question-body[data-pointing]::after {
+      transition:transform .2s var(--question-ease),height .2s var(--question-ease),opacity .12s;
+    }
+    & .qd-runtime-option input:checked {position:relative;animation:qd-question-check .32s var(--question-ease)}
+    & .qd-runtime-option input:checked::before {
+      content:"";position:absolute;inset:-1px;pointer-events:none;
+      border-radius:inherit;border:1px solid var(--question-tone);
+      animation:qd-question-ring .38s ease-out both;
+    }
+    & .qd-runtime-option input:checked::after {animation:qd-question-tick .16s ease-out .055s backwards}
+    & .qd-question-partial {animation:qd-question-roll .18s var(--question-ease)}
+    & .qd-question-submit:enabled {animation:qd-question-arrive .2s var(--question-ease)}
+    & .qd-question-submit[aria-label]:enabled:hover svg {transform:translate(2px,-1px)}
     & .qd-runtime-option:active, & button:enabled:active {transform:scale(.985)}
     & .qd-question-submit svg {transition:transform .22s var(--question-ease)}
     & .qd-question-submit:enabled:hover svg {transform:translateX(2px)}

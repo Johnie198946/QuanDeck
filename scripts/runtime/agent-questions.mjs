@@ -57,11 +57,22 @@ export function asyncQuestions(item) {
   const questions=[];
   for(const [index,row] of item.questions.entries()){
     const options=row?.options??[];
-    if(!text(row?.title)||row.title.length>2000||!Array.isArray(options)||options.length>100||
+    if(row?.isSecret||row?.is_secret||!text(row?.title)||row.title.length>2000||!Array.isArray(options)||options.length>100||
       options.some(v=>!text(v)||v.length>2000))return;
     questions.push({id:'q'+index,question:row.title,options:options.map(label=>({label}))});
   }
   return providerQuestions(questions,'codex');
+}
+
+// Only the source's public question text and choices can leave this turn.
+// Keep the leading form's local field IDs stable if the user is typing when
+// a second batch arrives. Never persist a port, RPC id or provider item id.
+export function openFollowUp(groups){
+  const [first,...rest]=groups.values();
+  if(!first)return;
+  if(!rest.length)return first;
+  return {id:first.id,questions:[...first.questions,...rest.flatMap(group=>
+    group.questions.map(q=>({...q,id:group.id+'-'+q.id})))]};
 }
 
 // These are ordinary user messages. There is deliberately no command,

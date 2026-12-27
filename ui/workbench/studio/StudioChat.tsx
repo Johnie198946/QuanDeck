@@ -55,7 +55,7 @@ import {TOOL_LABELS,type ToolId} from '../../../src/integration/contracts';
 import {ResultMarkdown} from '../../../src/components/results/ResultDocument';
 import {sentStudioPreviews,sentStudioText,editStudio,applyDraft,acceptItinerary,linkedGuide,stopStudio,type studioJob} from '../../../src/data/studioStore';
 import {dayHeading,dayBody,discoveryOrder,subjectCover,modeName,planFromResult,resultPlaces,referenceSources,placeIdeaIntent,
-  draftDayLabel,previousIdeaPlaces,isPlaceRecommendation,type StudioPlace,type StudioTurn,type StudioMode,type StudioProgress,type StudioResult} from '../../../src/data/travelStudio';
+  draftDayLabel,previousIdeaPlaces,isPlaceRecommendation,publicFollowUp,type StudioPlace,type StudioTurn,type StudioMode,type StudioProgress,type StudioResult} from '../../../src/data/travelStudio';
 import {ReceiptFlightCards,TravelFlightList} from '../ReceiptFlightCards';
 import {FlightWebSearch} from '../FlightWebSearch';
 import {Picture,PlaceCover} from './Pictures';
@@ -363,7 +363,20 @@ function Reply({turn,live,visible,onWrite}:{turn:StudioTurn;live?:Job;visible:bo
   const answerMessage=<MessageText role="answer" id={turn.id}><StreamingResponse text={display} active={typing}>
     <ResultMarkdown text={typing?streamingMarkdownPreview(display):display}/>
   </StreamingResponse></MessageText>;
-  const writtenQuestion=turn.dialogue && !busy && studio.turns.at(-1)?.id===turn.id && s && !doc &&
+  const latest=studio.turns.at(-1)?.id===turn.id;
+  // The IPC write can finish before the refreshed note reaches this
+  // window. Keep this turn's form mounted across that gap. Only the new
+  // receipt can enable sending, including when the port has already closed.
+  const [savingForm,holdForm]=useState<StudioProgress['followUp']>();
+  const running=!!live&&!live.cancelled;
+  useLayoutEffect(()=>{
+    if(receipt||turn.error||turn.stopped||live?.cancelled)holdForm(undefined);
+    else if(running)holdForm(p?.followUp);
+  },[receipt,turn.error,turn.stopped,live?.cancelled,running,p?.followUp]);
+  const followUp=latest?publicFollowUp(receipt?receipt.followUp:live?p?.followUp:savingForm):undefined;
+  const showFollowUp=visible&&turn.dialogue&&latest&&followUp&&!turn.skippedFollowUp&&
+    !turn.stopped&&!turn.dismissed&&!turn.error&&!live?.cancelled&&sameTripRequest(studio,turn);
+  const writtenQuestion=turn.dialogue && !busy && latest && !followUp && s && !doc &&
     !s.places.length && answer.length<=500 && /[?？][\s*_]*$/u.test(answer);
   const replyText=writtenQuestion?<WrittenQuestion onWrite={onWrite}>{answerMessage}</WrittenQuestion>:answerMessage;
   const resume=!live&&turn.filledDays&&resumablePlan(note,turn.id);
@@ -422,6 +435,13 @@ function Reply({turn,live,visible,onWrite}:{turn:StudioTurn;live?:Job;visible:bo
     const t=s.turns.find(t=>t.id===turn.id);
     if(t)t.feedback=t.feedback===v?undefined:v;
   }).catch(e=>notify(message(e),true));
+  const replyTools=receipt&&s&&!typing&&<div className="qds-reply-tools" data-slot="streaming-response-actions">
+        <SaveReply turn={turn}/>
+        <CopyAction value={()=>s.answer}/>
+        {!turn.impact&&!turn.imageCount&&<RetryAction disabled={busy} onRetry={retry}/>}
+        <button type="button" aria-label="有帮助" title="有帮助" aria-pressed={turn.feedback==='up'} onClick={()=>vote('up')}><Icon name="thumb-up" size={14}/></button>
+        <button type="button" aria-label="没帮助" title="没帮助" aria-pressed={turn.feedback==='down'} onClick={()=>vote('down')}><Icon name="thumb-down" size={14}/></button>
+      </div>;
   return <article className="qds-turn" id={side?side.id+'-reply-'+turn.id:undefined} tabIndex={side?-1:undefined}>
     <div className="qds-me">{turn.reference&&<ReferencePreview value={turn.reference}/>}{!!turn.imageCount&&<small>{turn.originalId?'素材':'时刻表'} · {turn.imageCount} 张</small>}<MessageText role="question" id={turn.id}>{questionCaption(turn.question,turn.media)}</MessageText><NoteMessageMedia note={note} media={turn.media}/></div>
     {turn.dialogue&&replies?.map(({question,answer},i)=><div className="qds-me" key={i}><small>{question}</small>{answer}</div>)}
@@ -480,15 +500,9 @@ function Reply({turn,live,visible,onWrite}:{turn:StudioTurn;live?:Job;visible:bo
       {(receipt.catalog||receipt.reviewTimedOut)&&<CatalogStatus result={receipt}/>}
       {!doc&&!!remainingReview(receipt).length&&<button className="qds-text qds-risk" type="button" onClick={()=>go('sources')}><Icon name="alert" size={13}/>{remainingReview(receipt).length} 项需核对</button>}
       {!doc&&!!checks?.length&&<details className="qds-sources"><summary>还需确认</summary>{checks.map((x,i)=><p key={i}>{x}</p>)}</details>}
-      <div className="qds-reply-tools" data-slot="streaming-response-actions">
-        <SaveReply turn={turn}/>
-        <CopyAction value={()=>s.answer}/>
-        {!turn.impact&&!turn.imageCount&&<RetryAction disabled={busy} onRetry={retry}/>}
-        <button type="button" aria-label="有帮助" title="有帮助" aria-pressed={turn.feedback==='up'} onClick={()=>vote('up')}><Icon name="thumb-up" size={14}/></button>
-        <button type="button" aria-label="没帮助" title="没帮助" aria-pressed={turn.feedback==='down'} onClick={()=>vote('down')}><Icon name="thumb-down" size={14}/></button>
-      </div>
+      {!showFollowUp&&replyTools}
       </>}
-    </div>:<div className="qds-interrupted">
+    </div>:showFollowUp?null:<div className="qds-interrupted">
       {turn.candidates?.planning&&<PlanProgress paused saved={turn.candidates} filled={filled}/>}
       {turn.mode!=='plan'&&turn.candidates&&<Responses result={turn.candidates} turn={turn}/>}
       <p>{answered?'这次未发送。下方已有重试后的回复。':legacyAccountError
@@ -497,7 +511,23 @@ function Reply({turn,live,visible,onWrite}:{turn:StudioTurn;live?:Job;visible:bo
       <InterruptedContent noteId={note.id} turn={turn}/>
       {answered?null:turn.originalId?<button className="qds-action" type="button" onClick={()=>go('sources')}>重新选择素材</button>:turn.imageCount?<button className="qds-action" type="button" onClick={()=>go('traffic')}>重新选择图片</button>:
         <button type="button" className="qds-action" disabled={busy} onClick={retry}>{resume?'从第 '+(resume.shape.days.length+1)+' 天继续排':'重试'}<Icon name="refresh" size={14}/></button>}</div>}
-    {visible&&turn.dialogue&&live&&!receipt&&!live.cancelled&&<StudioQuestionSlot id={turn.id}/>}
+    {(showFollowUp||visible&&turn.dialogue&&live&&!receipt&&!live.cancelled)&&
+      <StudioQuestionSlot id={turn.id} followUp={followUp} canReply={!!receipt&&!busy&&latest}
+        onReply={values=>{
+          if(!followUp||!latest||busy||!receipt)return;
+          if(!values.length){
+            void editStudio(note.id,(_,current)=>{
+              const last=current.turns.at(-1);
+              if(last?.id!==turn.id||last.result?.followUp?.id!==followUp.id||!sameTripRequest(current,last))
+                throw Error('问题已更新，请查看最新对话。');
+              last.skippedFollowUp=true;
+            }).catch(e=>notify(message(e),true));
+            return;
+          }
+          const text=values.map(v=>v.value).join('\n');
+          ask('consult',text,undefined,{replyTo:{turnId:turn.id,formId:followUp.id,indices:values.map(v=>v.index)}});
+        }}/>}
+    {showFollowUp&&replyTools}
     {review&&<Draft turn={turn} close={()=>show(false)}/>}
   </article>;
 }

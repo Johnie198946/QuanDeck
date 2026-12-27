@@ -1,7 +1,7 @@
 import { hasSecret } from '../../data/chat/privacy';
 import { RuntimeChoice } from '../../../ui/workbench/RuntimeChoice';
 import { redactRuntimeText } from '../../data/runtimePresentation';
-import { useId, useState } from 'react';
+import { useId, useState, type CSSProperties } from 'react';
 import type { RuntimeRequest, RuntimePermissionOption } from '../../integration/desktop';
 import { MarkdownMessage } from './RichMessage';
 import { AgentGate } from './AgentGate';
@@ -57,6 +57,10 @@ function RuntimeRequestForm({ steps, request, runId, tool, busy, onControl, comp
       setError(optional?'可以只回答已确定的部分，或选择跳过。':'请填写每个问题后再发送');
       return;
     }
+    if(steps?.saved&&questions.map(q=>answers[q.id]?.text.trim()||answers[q.id]?.selected.join('、')).filter(Boolean).join('\n').length>6000){
+      setError('合并后的回答请控制在 6000 字以内。');
+      return;
+    }
     const value = tool === 'dsh'
       ? { answers: questions.map(q => ({ id: q.id, selected: answers[q.id]?.selected ?? [], ...(answers[q.id]?.text.trim() ? { custom: answers[q.id].text.trim() } : {}) })) }
       : { answers: Object.fromEntries(questions.map(q => [q.id, { answers: [...(answers[q.id]?.selected ?? []), ...(answers[q.id]?.text.trim() ? [answers[q.id].text.trim()] : [])] }])) };
@@ -78,7 +82,8 @@ function RuntimeRequestForm({ steps, request, runId, tool, busy, onControl, comp
     }));
     return <fieldset key={id} disabled={busy}>
       <legend>{label}</legend>
-      {question.options?.map(option => <label className="qd-runtime-option" key={option.label}>
+      {question.options?.map((option,index) => <label className="qd-runtime-option" key={option.label}
+        style={steps?{'--row-delay':Math.min(index,5)*32+'ms'} as CSSProperties:undefined}>
         <input type={multi ? 'checkbox' : 'radio'} name={fieldGroup+':'+id}
           checked={answers[id]?.selected.includes(option.label) || false}
           onChange={event=>choose(option.label,event.target.checked)}/>

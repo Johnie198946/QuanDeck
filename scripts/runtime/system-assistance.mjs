@@ -1,7 +1,7 @@
 import { openAcpSession } from './acp.mjs';
 import { createCodexConversations, confirmCodexAccount } from './codex-conversations.mjs';
 import { openCodexThread } from './codex-approval-mode.mjs';
-import { providerQuestions, providerAnswer, asyncQuestions, asyncAnswers, codexQuestionConfig } from './agent-questions.mjs';
+import { providerQuestions, providerAnswer, asyncQuestions, asyncAnswers, openFollowUp, codexQuestionConfig } from './agent-questions.mjs';
 import { approvalChoices } from './approval-options.mjs';
 import { codexSessionModel, codexTurnOptions, accountDefaultNotice } from './codex-model.mjs';
 import { createTravelPreparation, startTravelSession } from './travel-preparation.mjs';
@@ -704,27 +704,44 @@ export function createSystemAssistant({ getConversationDirectory, markdownContex
       const statusItems=new Set(),delivered=new Set();
       let lastQuestion='',lastQuestionId;
       const earlyQuestions=[];
+      const pendingForms=new Map(),steering=new Set();
+      const showFirst=()=>noteProgress?.({stage:'responding',followUp:pendingForms.values().next().value});
+      const answered=item=>{
+        if(pendingForms.delete(item.id))showFirst();
+      };
       // Async messages do not hold an RPC request open. Keep listening to
       // the provider, and steer ONLY the still-active source turn on submit.
-      const receiveQuestion=async (item,questions,turnId)=>{
+      const receiveQuestion=async (item,questions,turnId,followUpId)=>{
         const key=Symbol(item.id),controller=new AbortController();
         const signal=AbortSignal.any([abort.signal,controller.signal]);
-        interactions.set(key,{controller});
+        interactions.set(key,{controller,asyncQuestion:true});
         try{
-          const answer=await askAgentPermission({tool:'codex',questions,optional:true,...questionContext},signal);
+          const answer=await askAgentPermission({tool:'codex',questions,optional:true,...questionContext,
+            ...followUpId&&{followUpId}},signal);
+          if(signal.aborted||closed||completedModel||userSignal?.aborted||sourceTurnId!==turnId)return;
           const pairs=asyncAnswers(questions,answer);
-          if(!pairs||signal.aborted||closed||completedModel||userSignal?.aborted||sourceTurnId!==turnId)return;
+          if(!pairs){
+            // Losing a port is not the same as the user explicitly skipping.
+            if(providerAnswer(questions,'codex',answer,true)&&questions.every(q=>!answer.answers[q.id].answers.length))
+              answered(item);
+            return;
+          }
           // The question belongs to the provider. Quoting the prompt as a
           // user instruction would turn an agent's own words into authority.
           const text='以下是我对本轮提问的补充。question 只标识原问题，answer 是我的回答。\n'+JSON.stringify(pairs);
-          const accepted=await rpc.call('turn/steer',{threadId,expectedTurnId:turnId,input:[{type:'text',text,text_elements:[]}]});
-          if(accepted?.turnId!==turnId)throw Error('回复的轮次已变化');
-          if(!signal.aborted&&!closed&&!completedModel){
-            if(lastQuestionId===item.id)lastQuestion='';
-            recordAnswers(pairs);
-          }
+          const sending=rpc.call('turn/steer',{threadId,expectedTurnId:turnId,input:[{type:'text',text,text_elements:[]}]},dialogue?5000:undefined);
+          steering.add(sending);
+          try{
+            const accepted=await sending;
+            if(accepted?.turnId!==turnId)throw Error('回复的轮次已变化');
+            if(!signal.aborted&&!closed&&!userSignal?.aborted){
+              answered(item);
+              if(lastQuestionId===item.id)lastQuestion='';
+              recordAnswers(pairs);
+            }
+          }finally{steering.delete(sending)}
         }catch{
-          if(!signal.aborted&&!closed&&!completedModel)
+          if(!signal.aborted&&!closed&&!userSignal?.aborted)
             noteProgress?.({stage:'responding',answerIssue:'这次补充未获 Agent 确认，请在对话中重新发送。'});
         }finally{resolveInteraction(key)}
       };
@@ -810,8 +827,13 @@ export function createSystemAssistant({ getConversationDirectory, markdownContex
               if(questions){
                 lastQuestion=text||questions.map(q=>q.question).join('\n');
                 lastQuestionId=item.id;
+                const followUpId=dialogue?'form'+delivered.size:undefined;
+                if(followUpId){
+                  pendingForms.set(item.id,{id:followUpId,questions});
+                  showFirst();
+                }
                 if(askAgentPermission){
-                  void receiveQuestion(item,questions,sourceTurnId);
+                  void receiveQuestion(item,questions,sourceTurnId,followUpId);
                   return;
                 }
               }
@@ -957,7 +979,12 @@ export function createSystemAssistant({ getConversationDirectory, markdownContex
       if(sourceTurnId)for(const event of earlyQuestions.splice(0))handlers.onNotification('item/completed',event);
       if(modelSource)accountDefaultNotice(effectiveModel,onModelFallback,fallbackEffort,configuredModel);
       acknowledge();
-      return { output: await completed, toolPolicy: codexWeb ? 'native-web-search' : 'read-only-isolated', ...(effectiveModel && {effectiveModel}), ...(modelSource && {modelSource,configuredModel}), ...(fallbackEffort && {fallbackEffort}) };
+      const answerText=await completed;
+      // Never hold a finished turn open waiting for the human. Only finish
+      // accounting for a reply they already sent before turn/completed.
+      if(steering.size)await Promise.allSettled(steering);
+      const followUp=openFollowUp(pendingForms);
+      return { output:answerText, ...followUp&&{followUp}, toolPolicy: codexWeb ? 'native-web-search' : 'read-only-isolated', ...(effectiveModel && {effectiveModel}), ...(modelSource && {modelSource,configuredModel}), ...(fallbackEffort && {fallbackEffort}) };
     };
     try {
       const result = await Promise.race([work(), cancelled, new Promise((_, reject) => {
@@ -1002,7 +1029,8 @@ export function createSystemAssistant({ getConversationDirectory, markdownContex
     } finally {
       userSignal?.removeEventListener('abort', cancelUserRequest);
       clearTimeout(timer); clearTimeout(previewFlush); closed = true; active.delete(input.requestId);
-      const settled=interactions.size===0;
+      // Async messages are notifications, not outstanding RPC requests.
+      const settled=[...interactions.values()].every(entry=>dialogue&&entry.asyncQuestion);
       for(const id of interactions.keys())resolveInteraction(id);
       const retain=settled && received && chatSaved && chatKey && noteThreads.get(chatKey)?.sourceSessionId===sourceSessionId && finishedNormally && !shuttingDown && !abort.signal.aborted &&
         !userSignal?.aborted && !blockedProjects.has(input.projectId) && !sourceNoteIds.some(id=>deletedNotes.has(id));

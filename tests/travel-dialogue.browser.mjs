@@ -17,7 +17,9 @@ const shape=dialogueShape(answer+'\n'+String.fromCharCode(96).repeat(3)+'quandec
 })+'\n'+String.fromCharCode(96).repeat(3));
 const errors=[];
 try{
-  for(const home of [true,false]){
+  for(const scenario of ['handoff','restore','skip','home','note']){
+    const delayed=scenario!=='home'&&scenario!=='note';
+    const home=scenario!=='note'&&scenario!=='skip';
     const page=await browser.newPage({viewport:{width:1512,height:875},locale:'zh-CN'});
     page.setDefaultTimeout(12000);
     page.on('pageerror',e=>{errors.push(e.message);console.error(e.message)});
@@ -30,7 +32,7 @@ try{
       await image.promise;
       await route.fulfill({contentType:'image/svg+xml',body:'<svg xmlns="http://www.w3.org/2000/svg" width="640" height="420"><rect width="640" height="420" fill="#bbcddc"/></svg>'});
     });
-    await page.addInitScript(({key,shape,follow})=>{
+    await page.addInitScript(({key,shape,follow,delayed})=>{
       let data,question,notify,finish;
       window.requests=[];window.lookups=[];window.answers=[];
       window.ask=(id,questions)=>new Promise(resolve=>{
@@ -46,7 +48,13 @@ try{
         bootstrap:async()=>{data=(await import('/src/data/repository.ts')).localDataSource;return {}},
         getConnection:async()=>({baseUrl:'http://127.0.0.1:1',token:''}),
         onStorageError:()=>()=>{},onNavigate:()=>()=>{},onSnapshot:fn=>data.subscribe(fn),command:(name,args)=>data[name](...args),
-        readKnowledge:async()=>localStorage.getItem(key),
+        readKnowledge:async()=>{
+          // The desktop commits first and broadcasts the change. IPC can
+          // deliver the refreshed note after the in-memory job has ended.
+          if(window.delayRefresh&&JSON.parse(localStorage.getItem(key)||'{}')?.notes?.[0]?.studio?.turns?.[0]?.result)
+            await window.delayRefresh;
+          return localStorage.getItem(key);
+        },
         compareKnowledge:async(a,b)=>{if(localStorage.getItem(key)!==a)return false;localStorage.setItem(key,b);return true},
         onNoteAnswerProgress:fn=>{notify=fn;return ()=>{if(notify===fn)notify=undefined}},
         onAgentQuestion:fn=>{question=fn;return ()=>{if(question===fn)question=undefined}},
@@ -59,6 +67,19 @@ try{
           const events=studio=>notify({requestId,noteId,stage:'responding',studio:{stage:'searching',provider:'codex',...studio}});
           const response={mode,requestId,noteId,revision,at:new Date().toISOString(),sourceIds:[noteId+'@'+revision],
             shape:follow,raw:follow.answer,stats:[{provider:'codex',requestId}],coverOnly:true};
+          if(delayed){
+            if(input.mode==='consult')return response;
+            const questions=[{id:'q0',question:'想体验什么？',options:['自然风景和温泉','城市漫步','地方小吃','雪场滑雪','小镇和庭园','还没想好'].map(label=>({label}))},
+              {id:'q1',question:'大概几天？',options:[]}];
+            const followUp={id:'form1',questions};
+            events({followUp});
+            const id='native-only';
+            question({id,tool:'codex',questions,optional:true,studioRequestId:requestId,followUpId:followUp.id},reply=>window.answers.push(reply));
+            await new Promise(resolve=>{window.closePort=()=>{question({id,closed:true});resolve()}});
+            await new Promise(resolve=>{finish=resolve});
+            const text='可以按直觉选，我们再慢慢挑。';
+            return {...response,followUp,shape:{...follow,answer:text},raw:text};
+          }
           if(window.requests.length>1)return response;
           events({source:'responding',update:'我先了解你喜欢的旅行方式。'});
           const answers=[];
@@ -76,7 +97,7 @@ try{
           return {...response,answers,shape,raw:shape.answer};
         }
       };
-    },{key,shape,follow:dialogueShape('这趟更看重安静还是交通方便？')});
+    },{key,shape,delayed,follow:dialogueShape('这趟更看重安静还是交通方便？')});
     try{
       await page.goto(origin);
       const nav=page.getByRole('navigation',{name:'主导航'});
@@ -93,6 +114,130 @@ try{
       assert.equal(first[0].question,'我过年想去日本');
       assert.equal(first[0].dialogue,true);
       assert.ok(!first[0].interpret);
+      if(delayed){
+        const finishForm=async()=>{
+          await page.evaluate(()=>window.closePort());
+          await page.waitForFunction(()=>document.querySelector('.qd-question-submit:disabled')||
+            document.querySelector('.qd-question-footer button:disabled'));
+          await page.evaluate(()=>{
+            window.delayRefresh=new Promise(resolve=>{window.refreshNote=resolve});
+            window.originalSteps=document.querySelector('.qd-question-steps');
+            window.finish();
+          });
+          await page.waitForFunction(k=>JSON.parse(localStorage.getItem(k))?.notes[0]?.studio?.turns[0]?.result&&
+            !document.querySelector('.qds-progress'),key);
+          assert.ok(await page.evaluate(()=>window.originalSteps?.isConnected),'keep one form until the note arrives');
+          await page.evaluate(()=>window.refreshNote());
+          await page.locator('.qds-answer .qds-process').waitFor();
+          await page.waitForFunction(()=>document.querySelector('.qd-question-footer button:not(:disabled)'));
+          await panel.waitFor();
+          assert.ok(await page.evaluate(()=>window.originalSteps===document.querySelector('.qd-question-steps')));
+          assert.equal(await page.getByRole('dialog').count(),0);
+        };
+        const reopen=async()=>{
+          await page.reload();
+          await nav.waitFor();
+          await nav.getByRole('button',{name:'帮你记',exact:true}).click();
+          if(!await page.locator('.qds-work').isVisible())await page.getByText('我过年想去日本',{exact:true}).first().click();
+          await page.locator('.qds-answer .qds-process').last().waitFor();
+          assert.deepEqual(await page.evaluate(()=>window.requests),[]);
+        };
+        const firstChoice=panel.getByLabel('自然风景和温泉');
+        const second=panel.getByRole('textbox',{name:/大概几天/});
+        if(scenario==='handoff'){
+          const rows=panel.locator('.qd-runtime-option');
+          const motion=()=>panel.evaluate(el=>{
+            const row=el.querySelectorAll('.qd-runtime-option');
+            const css=(target,key)=>getComputedStyle(target).getPropertyValue(key);
+            return [css(row[0],'animation-name'),css(row[5],'animation-delay'),
+              css(el.querySelector('.qd-question-route>span'),'animation-name')];
+          });
+          assert.deepEqual(await motion(),['qd-question-row','0.16s','qd-question-land']);
+          await rows.nth(3).hover();
+          assert.equal(await firstChoice.isChecked(),false);
+          assert.equal(await rows.nth(3).evaluate(el=>{
+            const panel=el.closest('.qd-question-body');
+            return panel.hasAttribute('data-pointing')&&el.offsetParent===panel&&
+              panel.style.getPropertyValue('--row-top')===el.offsetTop+'px';
+          }),true);
+          await page.emulateMedia({reducedMotion:'reduce'});
+          assert.deepEqual(await motion(),['none','0s','none']);
+          await page.emulateMedia({reducedMotion:'no-preference'});
+          await page.evaluate(()=>document.documentElement.dataset.motion='reduced');
+          assert.deepEqual(await motion(),['none','0s','none']);
+          await page.evaluate(()=>delete document.documentElement.dataset.motion);
+          await firstChoice.check();
+          assert.equal(await firstChoice.evaluate(el=>getComputedStyle(el,'::before').animationName),'qd-question-ring');
+          assert.equal(await panel.locator('.qd-question-route i[data-done]').count(),1);
+          await firstChoice.press('ArrowDown');
+          assert.ok(await rows.nth(1).locator('input').isChecked());
+          await rows.nth(1).locator('input').press('ArrowUp');
+          assert.ok(await firstChoice.isChecked());
+          await button('下一题').click();
+          await second.fill('还在考虑，可能 5 天');
+          await second.evaluate(el=>{window.typing=el;el.setSelectionRange(3,5)});
+          await finishForm();
+          assert.deepEqual(await second.evaluate(el=>[el===window.typing,el===document.activeElement,el.selectionStart,el.selectionEnd]),[true,true,3,5]);
+          assert.equal(await second.inputValue(),'还在考虑，可能 5 天');
+          assert.ok(!JSON.stringify(await read()).includes('还在考虑'));
+          await button('上一题').click();
+          assert.ok(await firstChoice.isChecked());
+          await capture('handoff');
+          await button('下一题').press('Enter');
+          await second.fill('香港出发，5 天');
+          await second.press('Control+Enter');
+          await page.getByText('这趟更看重安静还是交通方便？',{exact:true}).first().waitFor();
+          const requests=await page.evaluate(()=>window.requests);
+          assert.equal(requests.length,2);
+          assert.equal(requests[1].question,'自然风景和温泉\n香港出发，5 天');
+          assert.ok(requests[1].dialogue&&requests[1].mode==='consult');
+          assert.equal(requests[1].noteId,requests[0].noteId);
+          assert.match(requests[1].context,/想体验什么？.*大概几天？/u);
+          assert.equal(await panel.count(),0);
+          await reopen();
+          assert.equal(await panel.count(),0);
+        }else{
+          await finishForm();
+          const checkVisible=async()=>{
+            await page.getByRole('group',{name:'确认项目归属'}).waitFor({state:'attached'});
+            // A project confirmation can be appended below the answer.
+            // It must not force the question header out of the viewport.
+            const inset=await panel.evaluate(async el=>{
+              await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));
+              return el.querySelector('legend').getBoundingClientRect().top-
+                el.closest('.qds-thread').getBoundingClientRect().top;
+            });
+            assert.ok(inset>=0&&inset<400,'question is still in view, top '+inset);
+          };
+          if(scenario==='restore')await checkVisible();
+          assert.equal((await read()).studio.turns[0].result.followUp.questions.length,2);
+          await reopen();
+          await panel.waitFor();
+          if(scenario==='restore')await checkVisible();
+          await capture('restored');
+          if(scenario==='skip'){
+            await button('跳过').click();
+            await panel.waitFor({state:'hidden'});
+            assert.equal((await read()).studio.turns[0].skippedFollowUp,true);
+            assert.deepEqual(await page.evaluate(()=>window.requests),[]);
+            await reopen();
+            assert.equal(await panel.count(),0);
+          }else{
+            await button('下一题').press('Enter');
+            await second.fill('五天');
+            await button('发送回答').click();
+            await page.getByText('这趟更看重安静还是交通方便？',{exact:true}).first().waitFor();
+            const requests=await page.evaluate(()=>window.requests);
+            assert.equal(requests.length,1);
+            assert.equal(requests[0].question,'五天');
+            assert.match(requests[0].context,/大概几天？/u);
+            assert.doesNotMatch(requests[0].context,/想体验什么？/u);
+          }
+        }
+        assert.deepEqual(await page.evaluate(()=>window.answers),[]);
+        console.log(scenario,'passed');
+        continue;
+      }
       const option=panel.getByLabel('自然风景和温泉');
       const step=panel.locator('legend');
       assert.equal(await step.count(),1);

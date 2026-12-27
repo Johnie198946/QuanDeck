@@ -9,11 +9,12 @@ export function useQuestionDraft(){
   const step=useState(0);
   return {answers,step};
 }
-export type QuestionDraft=ReturnType<typeof useQuestionDraft>;
+export type QuestionDraft=ReturnType<typeof useQuestionDraft> & {waiting?:boolean;saved?:boolean};
 
 // Its position reflects the question being read, never Agent progress.
-function Route({position}:{position:number}){
+function Route({position,stops}:{position:number;stops?:boolean[]}){
   const path="M6 28 C35 0 55 43 89 23 S125 9 155 16";
+  const offsetPath='path("'+path+'")';
   return <span className="qd-question-route" aria-hidden="true">
     <svg width="166" height="42" viewBox="0 0 166 42" fill="none">
         <path d={path} stroke="currentColor" strokeDasharray="2 4" strokeWidth="1.6" strokeLinecap="round" opacity=".38"/>
@@ -21,14 +22,16 @@ function Route({position}:{position:number}){
         <circle cx="6" cy="28" r="3" fill="currentColor"/>
         <circle cx="155" cy="16" r="3.2" stroke="currentColor" strokeWidth="1.5"/>
     </svg>
-    <span style={{offsetPath:'path("'+path+'")',offsetDistance:position*100+'%'}}><Icon name="plane" size={21}/></span>
+    {stops&&stops.length>1&&stops.length<=6&&stops.map((done,i)=>
+      <i key={i} data-done={done||undefined} style={{offsetPath,offsetDistance:(i+1)*100/(stops.length+1)+'%'}}/>)}
+    <span style={{offsetPath,offsetDistance:position*100+'%'}}><Icon name="plane" size={21}/></span>
   </span>;
 }
 
-function QuestionHeader({index,count}:{index:number;count:number}){
+function QuestionHeader({index,count,stops}:{index:number;count:number;stops?:boolean[]}){
   return <header className="qd-question-head">
       <span aria-live="polite">一起梳理{count>1&&<span className="qd-question-count"><b key={index}>{index+1}</b> / {count}</span>}</span>
-      <Route position={(index+1)/(count+1)}/>
+      <Route position={(index+1)/(count+1)} stops={stops}/>
     </header>;
 }
 
@@ -57,8 +60,24 @@ export function QuestionSteps({questions,draft,field,onSkip,onAnswer,busy,error,
   const count=questions.length;
   const q=questions[index];
   const answered=(item:Question)=>!!(answers[item.id]?.selected.length||answers[item.id]?.text.trim());
-  const ready=questions.filter(answered).length;
+  const stops=questions.map(answered);
+  const ready=stops.filter(Boolean).length;
   const last=index===count-1;
+  const waiting=busy||draft.waiting;
+  // One indicator follows the pointer or keyboard. Never select on hover,
+  // and never update React state for pointer motion.
+  const point=(target:EventTarget|null)=>{
+    const panel=body.current;
+    if(!panel)return;
+    const row=target instanceof Element?target.closest<HTMLElement>('.qd-runtime-option'):null;
+    if(!row||!panel.contains(row)){
+      delete panel.dataset.pointing;
+      return;
+    }
+    panel.style.setProperty('--row-top',row.offsetTop+'px');
+    panel.style.setProperty('--row-height',row.offsetHeight+'px');
+    panel.dataset.pointing='true';
+  };
   const move=(next:number)=>{
     clearError();
     focusStep.current=true;
@@ -75,21 +94,23 @@ export function QuestionSteps({questions,draft,field,onSkip,onAnswer,busy,error,
   },[index]);
   return <section className="qd-runtime-request qd-question-steps" aria-label="Agent 提问"
     onChange={clearError} onKeyDown={event=>{
-      if(event.nativeEvent.isComposing||busy)return;
+      if(event.nativeEvent.isComposing||waiting)return;
       if(event.key==='Enter'&&(event.metaKey||event.ctrlKey)&&ready){
         event.preventDefault();void onAnswer();
       }
     }}>
-    <QuestionHeader index={index} count={count}/>
-    <div className="qd-question-body" key={q.id} ref={body} data-back={direction<0||undefined} data-free={!q.options?.length||undefined}>
+    <QuestionHeader index={index} count={count} stops={stops}/>
+    <div className="qd-question-body" key={q.id} ref={body} data-back={direction<0||undefined} data-free={!q.options?.length||undefined}
+      onPointerOver={e=>{if(e.pointerType==='mouse')point(e.target)}}
+      onPointerLeave={()=>point(null)} onFocus={e=>point(e.target)} onBlur={()=>point(null)}>
       {field(q)}
     </div>
     {error&&<p className="qd-runtime-error" role="alert">{error}</p>}
     <footer className="qd-question-footer">
       {index>0&&<button type="button" disabled={busy} onClick={()=>move(index-1)}><Icon name="chevron-left" size={15}/>上一题</button>}
-      {(!index || !ready) && <button type="button" disabled={busy} onClick={onSkip} title="跳过这组问题">跳过</button>}
+      {(!index || !ready) && <button type="button" disabled={waiting} onClick={onSkip} title="跳过这组问题">跳过</button>}
       <div className="qd-question-nav">
-        {(ready>0||last)&&<button type="button" className={last?'qd-question-submit':undefined} disabled={busy||!ready}
+        {(ready>0||last)&&<button type="button" className={last?'qd-question-submit':'qd-question-partial'} disabled={waiting||!ready}
           onClick={()=>void onAnswer()} title={ready<count?'只发送已回答的部分':'发送回答'} aria-label="发送回答">
           发送回答{last&&<Icon name="send" size={15}/>}
         </button>}
