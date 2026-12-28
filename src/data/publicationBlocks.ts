@@ -1,4 +1,5 @@
 import type {WorkBlock,WorkLink} from './workNote';
+import {chartNames,chartSvg} from './workChart';
 import {readDrawing} from './workNote';
 import type {CardPart,CardPicture} from './agentCard';
 import {publicImageLink} from './publicImageLink';
@@ -62,7 +63,18 @@ export function publicationBlock(b:WorkBlock,pretty:Render,o:PublicationOptions,
    return '<h'+level+'>'+pretty(text)+'</h'+level+'>';
  }
  if(type==='quote')return '<blockquote class="quote">'+pretty(text)+'</blockquote>';
- if(type==='matrix'&&b.cells?.length)return partTitle(text)+matrix(b.cells[0],b.cells.slice(1),pretty);
+ if(type==='matrix'&&b.cells?.length){
+   const table=matrix(b.cells[0],b.cells.slice(1),pretty);
+   const spec=b.chart,svg=spec&&chartSvg(b.cells,spec,text);
+   if(!spec)return partTitle(text)+table;
+   if(!svg)return partTitle(text+(spec.unit?'（'+spec.unit+'）':''))+table+
+     (spec.caption?'<p class="caption">'+pretty(spec.caption)+'</p>':'')+
+     (spec.source?'<p class="caption">来源 · '+pretty(spec.source)+'</p>':'');
+   return '<figure class="chart"><header><h4>'+pretty(text)+'</h4><span>'+chartNames[spec.kind]+(spec.unit?' · '+escapeText(spec.unit):'')+'</span></header>'+
+     '<div class="plot" role="group" aria-label="图表绘图区" tabindex="0">'+svg+'</div><figcaption>'+(spec.caption?'<b>'+pretty(spec.caption)+'</b>':'')+
+     (spec.source?'<small>来源 · '+pretty(spec.source)+'</small>':'')+'</figcaption>'+
+     '<details><summary>查看数据表</summary>'+table+'</details></figure>';
+ }
  if(type==='flow')return partTitle(text)+track(b.items||[],pretty);
  if(type==='checklist')return partTitle(text)+checks(b.items||[],b.ticks||[],pretty);
  if(type==='photo'&&b.images?.length)return b.images.map(i=>i.photo?figure(i.photo,i.caption,o):'').join('');

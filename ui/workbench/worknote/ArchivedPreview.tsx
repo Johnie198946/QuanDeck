@@ -42,7 +42,7 @@ export function ArchivedPreview({noteId,archive,close}:{noteId:string;archive:Ar
     <header><strong>{archive.file.name}</strong><span>归档于 {new Date(archive.at).toLocaleString()}</span>
       <DialogCloseButton label="返回工作笔记" onClick={close}/></header>
     <div className="qdw-proof-content">
-      {html?<HtmlPreview html={html} name={archive.file.name} artifactId={archive.id}/>:!error&&<LoadingState>正在读取归档文件</LoadingState>}
+      {html?<HtmlPreview staticFigures html={html} name={archive.file.name} artifactId={archive.id}/>:!error&&<LoadingState>正在读取归档文件</LoadingState>}
     </div>
     <footer>{error&&<p role="alert">{error}</p>}<div><button type="button" className="qr-primary-action"
       onClick={()=>void downloadOutputFile(KNOWLEDGE_FILES,archive.file).catch(e=>warn(message(e)))}>下载归档文件</button></div></footer>

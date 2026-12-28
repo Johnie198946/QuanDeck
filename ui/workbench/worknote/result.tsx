@@ -1,9 +1,11 @@
 import React,{useState} from 'react';
 import {BrandDots,Btn,Editable,I} from './common';
+import {ChartEditor} from './ChartEditor';
 import {Changes} from './Remarks';
 import {Media} from './Media';
 import {SavedSentence} from '../../../src/components/knowledge/SentenceMaker';
 import {checkDestination,ProgressDestination} from '../ProgressDestination';
+import {chartSeries} from '../../../src/data/workChart';
 import {type WorkLink,type Block,type Note,type Offer} from './model';
 import {markAt} from '../../../src/data/workPaper';
 type Props={data:Block;change:(b:Block)=>void;source:(k:WorkLink[])=>void;preview?:boolean;log?:{scope:string;text:string;title:string};openLog?:()=>void};
@@ -31,7 +33,7 @@ function List({data:b,change}:Props){
 export function Result(props:Props){
  const {data:b,change,preview,source,log,openLog}=props;
  const update=(text:string)=>change({...b,text});
- const [extra,expand]=useState(false);
+ const [extra,expand]=useState(false),[dataOpen,showData]=useState(()=>!!b.chart&&!chartSeries(b.cells||[],b.chart));
  const [row,pick]=useState(1),[full,expandAll]=useState(false);
  if(b.type==='card'&&b.card)return <SavedSentence fields={b.card} change={card=>{if(typeof card==='object')change({...b,text:card.text,card});else if(typeof card==='string')change({id:b.id,type:'p',text:card});else change({id:b.id,type:'p',text:''})}}/>;
  if(b.type==='photo'||b.type==='illustration')return <Media data={b} change={change} preview={preview}/>;
@@ -41,9 +43,12 @@ export function Result(props:Props){
  const selRow=Math.min(row,grid.length-1);
  const setCell=(i:number,j:number,s:string)=>change({...b,cells:grid.map((r,k)=>k!==i?r:r.map((v,a)=>a===j?s:v))});
  const multi=grid[0].length;
- return <div className={'matrix cols'+multi+(full?' showGrid':'')}>
- <header><Editable text={b.text} write={update} name="表格标题" single cls="miniTitle"/><span className="grow"/><button className="switchTable"  onClick={()=>expandAll(!full)}><I n={full?'toc':'table'} size={14}/>{full?'逐行':'表格'}</button>{!!b.sources?.length&&<button className="smallSource" onClick={()=>source(b.sources!)}><BrandDots links={b.sources}/>{b.sources.length} 条来源</button>}<Btn label="调整行列" i="options" size={15} cls="xs" pressed={extra} run={()=>expand(!extra)}/></header>
- <div className="matrixRow">
+ const editing=!b.chart||dataOpen;
+ return <div className={'matrix cols'+multi+(full||b.chart?' showGrid':'')+(b.chart?' chartMatrix':'')}>
+ <header><Editable text={b.text} write={update} name="表格标题" single cls="miniTitle"/><span className="grow"/>{!b.chart&&multi===2&&<button type="button" className="smallSource" onClick={()=>{change({...b,chart:{kind:'bar',source:'',caption:'',unit:''}});showData(true)}}><I n="chart" size={14}/>转为图表</button>}
+ {!b.chart&&<button className="switchTable"  onClick={()=>expandAll(!full)}><I n={full?'toc':'table'} size={14}/>{full?'逐行':'表格'}</button>}{!!b.sources?.length&&<button className="smallSource" onClick={()=>source(b.sources!)}><BrandDots links={b.sources}/>{b.sources.length} 条来源</button>}{editing&&<Btn label="调整行列" i="options" size={15} cls="xs" pressed={extra} run={()=>expand(!extra)}/>}</header>
+ {b.chart&&<ChartEditor block={b} change={change} spec={b.chart} editing={dataOpen} toggle={showData}/>}
+ {editing&&<><div className="matrixRow">
   <div className="pickCompany">{grid.length<6?grid.slice(1).map((r,j)=><button aria-label={'查看第'+(j+1)+'行 '+r[0]} key={j} aria-pressed={selRow===j+1} onClick={()=>pick(j+1)}>{r[0]||'第 '+(j+1)+' 行'}</button>):<>
     <Btn label="上一行" i="chevron-left" cls="xs" disabled={selRow===1} run={()=>pick(selRow-1)}/><b>{selRow} / {grid.length-1}</b><Btn label="下一行" i="chevron-right" cls="xs" disabled={selRow===grid.length-1} run={()=>pick(selRow+1)}/></>}
   </div>
@@ -54,7 +59,7 @@ export function Result(props:Props){
  <tbody>{grid.slice(1).map((row,i)=><tr key={i}>{row.map((s,j)=><td key={j}>
  <Editable text={s} name={'第'+(i+1)+'行 '+grid[0][j]} write={v=>change({...b,cells:grid.map((r,a)=>a===i+1?r.map((c,k)=>k===j?v:c):r)})}/>{!j&&b.sources?.map((ref,k)=>ref.row===i+1&&<button key={ref.url} className="cite" title={ref.title} aria-label={s+'的出处 '+(k+1)} onClick={()=>source([ref])}>{k+1}</button>)}</td>)}</tr>)}</tbody></table></div>
  {b.origin&&<small className="originInfo">参考《{b.origin}》中的做法</small>}
- {extra&&<div className="editTable"><button disabled={grid.length>=15} onClick={()=>change({...b,cells:[...grid,grid[0].map(()=>'' )]})}>＋ 行</button><button disabled={grid[0].length>=6} onClick={()=>change({...b,cells:grid.map((r,i)=>[...r,i===0?'新维度':''])})}>＋ 列</button><button disabled={grid.length<3} onClick={()=>change({...b,cells:grid.slice(0,-1),sources:b.sources?.filter(s=>s.row!==grid.length-1)})}>删除末行</button><button disabled={grid[0].length<=2} onClick={()=>change({...b,cells:grid.map(r=>r.slice(0,-1))})}>删除末列</button><button onClick={()=>expand(false)}>完成</button></div>}
+ {extra&&<div className="editTable"><button disabled={grid.length>=15} onClick={()=>change({...b,cells:[...grid,grid[0].map(()=>'' )]})}>＋ 行</button><button disabled={!!b.chart||grid[0].length>=6} onClick={()=>change({...b,cells:grid.map((r,i)=>[...r,i===0?'新维度':''])})}>＋ 列</button><button disabled={grid.length<3} onClick={()=>change({...b,cells:grid.slice(0,-1),sources:b.sources?.filter(s=>s.row!==grid.length-1)})}>删除末行</button><button disabled={grid[0].length<=2} onClick={()=>change({...b,cells:grid.map(r=>r.slice(0,-1))})}>删除末列</button><button onClick={()=>expand(false)}>完成</button></div>}</>}
  </div>
  }
  return <div className={'excerpt '+b.type}>
@@ -111,7 +116,7 @@ export function Preview({n,cursor,change,source,close,apply}:{n:Note;cursor:stri
  if(!targets.some(t=>t.label===o.to.label&&t.after===o.to.after))targets.unshift(o.to);
  const index=targets.findIndex(t=>t.label===o.to.label&&t.after===o.to.after);
  const progress=b.type==='progress', label=o.edition?'采用整篇初稿':o.to.existing?'更新原表':o.to.replace?'替换选段':progress?o.sync?(o.alsoBody===false?'同步进展':'写入并同步'):o.alsoBody===false?'同步进展':'只写正文':o.additional?.length?'插入 '+(o.additional.length+1)+' 项内容':b.gallery?.length?'插入 '+b.gallery.length+' 张图':'插入正文';
- return <section id="pending" aria-label="原位预览" className={'draft'+(o.edition?' editionPreview':'')} key={o.id}>
+ return <section id="pending" data-edition={o.edition?.kind} aria-label="原位预览" className={'draft'+(o.edition?' editionPreview':'')} key={o.id}>
  <header><span className="flag"><I n="ask-ai" size={15}/>{o.edition?o.to.label+' · '+[b,...o.additional||[]].filter(x=>x.type==='h').length+' 节':o.to.existing?'待更新':o.to.replace?'待替换':o.alsoBody===false?'待同步':'待插入'}</span>
  {!o.edition&&o.alsoBody!==false&&<label className="plainSelect" title="更改写入位置">{o.to.label}<I n="chevron-down" size={14}/>
  <select aria-label="写入位置" value={index} onChange={e=>change({...o,alternative:previous,to:targets[Number(e.target.value)]})}>{targets.map((t,i)=><option key={i} value={i}>{previous?.existing&&!t.existing?'另插一张 · ':''}{t.label}</option>)}</select></label>}

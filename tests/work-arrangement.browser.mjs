@@ -1,11 +1,13 @@
 import assert from 'node:assert/strict';
+import {homedir} from 'node:os';
 import {readTravelReceipt} from '../desktop/app/travel-receipt.mjs';
 import {pickWorkLink} from './fixtures/pick-work-link.mjs';
 
 const {chromium}=await import(process.env.QUANDECK_PLAYWRIGHT_MODULE||'playwright');
-const browser=await chromium.launch({channel:'chrome',headless:true});
+const browser=await chromium.launch({executablePath:homedir()+'/.codex/browser-tests/chromium'});
 const url=process.env.QUANDECK_UI_URL||'http://127.0.0.1:4173';
-const page=await browser.newPage({viewport:{width:1440,height:925},locale:'zh-CN',timezoneId:'Asia/Shanghai',reducedMotion:'reduce'});
+const context=await browser.newContext({viewport:{width:1440,height:925},locale:'zh-CN',timezoneId:'Asia/Shanghai',reducedMotion:'reduce'});
+const page=await context.newPage();
 const errors=[],key='quandeck.personal-knowledge.v1';
 page.setDefaultTimeout(11000);
 page.on('pageerror',error=>{errors.push(error.message);console.error(error.message)});
@@ -20,7 +22,9 @@ const dialog=name=>page.getByRole('dialog',{name,exact:true});
 async function checkControls(limit){
   const host=page.locator('.qd-writing.app');
   assert.equal(await host.locator('.projectName:visible').count(),1);
-  const count=await host.locator('.top button:visible, .paperArea>.bar button:visible').count();
+  const tabs=host.getByRole('tablist',{name:'文档视图'});
+  assert.deepEqual((await tabs.getByRole('tab').allTextContents()).map(s=>s.trim()),['正文','来源','成品']);
+  const count=await host.locator('.top button:visible, .paperArea>.bar button:visible:not(#work-tab-edition)').count();
   assert.ok(count<=limit,'unexpected extra action in the writing header: '+count);
   assert.equal(await button('整理成',host).count(),0);
 }
@@ -396,4 +400,4 @@ try{
   console.log('Managed review, task capture, adopted copy, proof annotations, revision and archive passed');
 } catch(error){
   await shot('error');console.error((await page.locator('body').innerText()).slice(-520));throw error;
-} finally{await browser.close()}
+} finally{try{await context.close()}finally{await browser.close()}}

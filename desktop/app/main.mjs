@@ -1721,7 +1721,7 @@ if (ownsInstance) app.whenReady().then(async () => {
     const askAgentPermission=interactionFor(event);
     if(maintenanceActive)throw Error('正在维护数据，请稍后重试。');
     return assistantRequests.run(event.sender.id,input?.requestId,async signal=>{
-      const [{composeStudio},{resolveTripMaterial,reusableAgentProfiles,parseWorkAnswer,readCardMedia,readAgentFlightReply,tripFlightInstructions,itineraryBrief,operationContext,tripOperationContext,readAlternatives,attachDirectNoteReply,studioClock,projectFollowUp,isLocalOnly,previousClarification,checkNoteContinuation,outlineScope,methodGuidance}]=await Promise.all([
+      const [{composeStudio},{resolveTripMaterial,reusableAgentProfiles,checkResearchRequest,parseWorkAnswer,readCardMedia,readAgentFlightReply,tripFlightInstructions,itineraryBrief,operationContext,tripOperationContext,readAlternatives,attachDirectNoteReply,studioClock,projectFollowUp,isLocalOnly,previousClarification,checkNoteContinuation,outlineScope,methodGuidance}]=await Promise.all([
         import('./travel-studio.mjs'),import('./workdeck-core.mjs')]);
       if(isLocalOnly(input?.question||''))throw Error('这条消息要求仅在本机处理，已停止发送。');
       const directClock=input.direct===true?studioClock():undefined;
@@ -1735,6 +1735,7 @@ if (ownsInstance) app.whenReady().then(async () => {
       const trip=input.direct!==true&&studio?.kind==='travel'&&!input.work&&!input.channel&&['ideas','consult','plan','explore','note'].includes(input.mode);
       const savedTurn=studio?.turns.find(turn=>turn.id===input.requestId);
       if(savedTurn?.continuation)checkNoteContinuation(studio,savedTurn,input);
+      const checkStudy=checkResearchRequest(note,savedTurn,input);
       if(savedTurn?.media?.photoBrief!==input.photoBrief)
         throw Error('照片整理方式已变化，请重新发送。');
       if(input.interpret?.clarification){
@@ -1819,7 +1820,7 @@ if (ownsInstance) app.whenReady().then(async () => {
         outlineScope(studio,savedTurn,note.projectTripPlan);
       const catalog=(topics||route)&&online.travelCatalog(topics?localAtlasPage:undefined);
       const covers=topics&&catalog&&!input.dialogue?turnCovers.begin(event.sender.id,input):undefined;
-      const result=await composeStudio(input,{connection,signal,askAgentPermission,searchVenues,nativeImage,parseWorkAnswer,readCardMedia,railCache:app.getPath('userData'),
+      const result=await composeStudio(input,{connection,signal,askAgentPermission,searchVenues,nativeImage,parseWorkAnswer,checkStudy,readCardMedia,railCache:app.getPath('userData'),
         // Structured studies already get the same selected lens from editionContext.
         methodGuide:!input.direct&&!input.interpret&&input.work?.action!=='study'&&savedTurn&&
           savedTurn.question===input.question&&savedTurn.channel===input.channel&&

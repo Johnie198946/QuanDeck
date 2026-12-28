@@ -9,10 +9,13 @@ import {CardGlyph} from '../../../src/components/knowledge/SentenceCard';
 import {currentProduction} from '../../../src/data/workProduction';
 import {TaskEntry} from '../../../src/components/projects/TaskEntry';
 import type {WorkTarget} from '../../../src/data/projections/workWriting';
-import {editionNames} from '../../../src/data/workEditions';
+import {editionNames,studyModes} from '../../../src/data/workEditions';
+import {publicationArt} from '../../../src/data/editionPlates';
+import './editorial.css';
 import {NoteMenu} from './NoteMenu';
 import {blockLine,formattedBlock,markdown,workQuoteSelection} from '../../../src/data/workPaper';
 import {useSidebar} from '../studio/StudioInspector';
+import {EditionStatus} from '../studio/EditionReader';
 import {paperCaptions,type Caption} from '../../../src/data/photoCaption';
 import {PhotoCaption} from '../../../src/components/knowledge/PhotoCaption';
 import {ResultMarkdown} from '../../../src/components/results/ResultDocument';
@@ -36,7 +39,9 @@ function savedTarget(n:Note,id?:string){
  return {scope:options.length>1?'查看本次关联':receipt.updates[0].schedule?'查看关联日程':'查看任务',
    text:options.length>1?'已关联 '+options.length+' 处':options[0],title:options.join('\n')};
 }
-type Props={owner?:Project;assignments:WorkTarget[];paste:(at:Pick<Quote,'id'|'before'|'start'|'end'>,input:ClipboardPaste)=>void;sourceNote?:()=>void;annotate:(q:Quote)=>void;marks?:WorkRemark[];format:(at?:number)=>void;n:Note;cursor:string;setCursor:(s:string)=>void;open:(v:DialogType,seed?:string)=>void;peek:(ids:WorkLink[])=>void;pending:(o?:Offer)=>void;apply:()=>void;edit:(b:Block,label?:string)=>void;title:(t:string)=>void;add:(b:Block,split?:number,end?:number)=>void;remove:(b:Block)=>void;quote:(q?:Quote)=>void;toggle:()=>void;solo:boolean;go:(id:string)=>void;suggest:(s:string,k?:string,q?:Quote)=>void;message:(s:string)=>void;sourceTab:boolean;switchSource:(s:boolean)=>void;selectRef:(p:WorkReference)=>void};
+export type WorkView='body'|'sources'|'outline'|'edition';
+const views={outline:['提纲','toc'],body:['正文','document'],sources:['来源','link'],edition:['成品','box']} as const;
+type Props={owner?:Project;assignments:WorkTarget[];paste:(at:Pick<Quote,'id'|'before'|'start'|'end'>,input:ClipboardPaste)=>void;sourceNote?:()=>void;annotate:(q:Quote)=>void;marks?:WorkRemark[];format:(at?:number)=>void;n:Note;cursor:string;setCursor:(s:string)=>void;open:(v:DialogType,seed?:string)=>void;peek:(ids:WorkLink[])=>void;pending:(o?:Offer)=>void;apply:()=>void;edit:(b:Block,label?:string)=>void;title:(t:string)=>void;add:(b:Block,split?:number,end?:number)=>void;remove:(b:Block)=>void;quote:(q?:Quote)=>void;toggle:()=>void;solo:boolean;go:(id:string)=>void;suggest:(s:string,k?:string,q?:Quote)=>void;message:(s:string)=>void;view:WorkView;chooseView:(s:WorkView)=>void;outline?:React.ReactNode;edition?:React.ReactNode;selectRef:(p:WorkReference)=>void};
 export function focusBlock(id:string,start=true){
  const node=document.querySelector<HTMLElement>('[data-focus="'+id+'"]');
  if(!node)return;
@@ -108,12 +113,19 @@ function Preparation({rows}:{rows:WorkTarget[]}){
 }
 export function Paper(props:Props){
  const side=useSidebar()!;
- const {n,open,peek,solo,go,edit,cursor,setCursor,pending,apply,sourceTab,switchSource}=props;
+ const {n,open,peek,solo,go,edit,cursor,setCursor,pending,apply,view,chooseView,outline,edition}=props;
+ const sourceTab=view==='sources';
+ const tabs=(Object.keys(views) as WorkView[]).filter(v=>v==='outline'?outline:v==='edition'?edition:true);
+ const activeView=tabs.includes(view)?view:'body';
+ const panel=activeView==='outline'?outline:activeView==='edition'?edition:undefined;
  const {blocks}=n.paper;
- useRemarkMarks(blocks,props.marks||[],sourceTab);
+ useRemarkMarks(blocks,props.marks||[],sourceTab||!!panel);
  const [typing,type]=useState('');
  const plan=currentProduction(n.info);
  const brief=plan?.brief;
+ const kind=n.paper.edition?.kind||brief?.edition;
+ const lens=n.paper.edition?.lens||brief?.lens;
+ const art=React.useMemo(()=>kind?'data:image/svg+xml;charset=utf-8,'+encodeURIComponent(publicationArt(kind)):'',[kind]);
  const last=blocks.at(-1);
  const blank=blocks.length===1&&last?.type==='p'&&!last.code&&!last.text.trim();
  const insert=useRef<HTMLButtonElement>(null);
@@ -124,7 +136,7 @@ export function Paper(props:Props){
  useCloseOutside(()=>setMenu(''),!!menu);
  const active=blocks.find(b=>b.id===cursor);
  const headers=blocks.filter(b=>b.type==='h');
- const tab=(v:boolean)=>{switchSource(v);setMenu('')};
+ const tab=(v:WorkView)=>{if(activeView!==v)chooseView(v);setMenu('');mark(undefined)};
  function paste(event:React.ClipboardEvent<HTMLElement>){
    const field=(event.target as Element).closest<HTMLElement>('.editable[data-focus]');
    const b=field&&blocks.find(block=>block.id===field.dataset.focus);
@@ -185,9 +197,9 @@ export function Paper(props:Props){
    const here=headers.filter(x=>(document.getElementById('b'+x.id)?.getBoundingClientRect().top??Infinity)<top).at(-1);
    track(node.scrollTop>10&&node.scrollTop+node.clientHeight>=node.scrollHeight-3?headers.at(-1)?.id||'':here?.id||'')
  }
- useEffect(()=>{locate()},[n.id,sourceTab]);
+ useEffect(()=>{locate()},[n.id,activeView]);
  const promptSelection=(s:string)=>{if(!sel)return;const q=sel;mark(undefined); getSelection()?.removeAllRanges();props.suggest(s,undefined,q)};
- const tools=!sourceTab&&<div className="tools" role="toolbar" aria-label="文档工具栏">
+ const tools=activeView==='body'&&<div className="tools" role="toolbar" aria-label="文档工具栏">
     <button type="button" aria-label="排版与插入" title="格式刷、加粗、斜体、列表、链接、表格与附件" onClick={()=>props.format(active?blockLine(blocks,blocks.indexOf(active)):undefined)}><I n="paragraph" size={15}/>排版</button>
     <NoteMenu name="插入 · 添加组件" className="insertMenu" anchor={insert} shortcut={format} hint="插入组件或调整标题，空行按 / 打开"
       label={<><I n="plus" size={15}/>插入</>}>
@@ -198,6 +210,8 @@ export function Paper(props:Props){
               onClick={()=>choose(()=>format(i))}>{i?'H'+i:'正文'}</button>)}
         </div>
         <button type="button" className="makeCard" onClick={()=>choose(()=>{if(sel)carry();open('cards',sel?.range)})}><CardGlyph/>一句话成卡</button>
+        <button type="button" onClick={()=>choose(()=>props.add(block('matrix','数据对比',{cells:[['类别','数值'],['',''],['','']],
+          chart:{kind:'bar',unit:'',caption:'',source:''}})))}><I n="chart"/>插入图表</button>
         {([['p','paragraph','新段落'],['matrix','table','空白表格'],['checklist','check-square','待办清单'],['photo','picture','找张照片'],['illustration','paintbrush','生成插画'],['flow','flow','画流程图']] as const)
           .map(([k,i,t])=><button type="button" key={k} onClick={()=>choose(()=>{
             if(k==='p')props.add(block('p',''));
@@ -216,7 +230,7 @@ export function Paper(props:Props){
  const paperFocus=(b:Block)=>{setCursor(b.id);if(sel&&sel.id!==b.id)mark(undefined)};
  const captions=React.useMemo(()=>paperCaptions(blocks,n.chat),[blocks,n.chat]);
  const paragraph=(b:Block,j:number,caption?:Caption)=><React.Fragment key={b.id}>
- <div id={'b'+b.id} data-type={b.type} data-updating={n.pending?.to.existing?.id===b.id||undefined} className={'paragraph '+(b.type==='h'?'heading':b.type==='p'?'plain':'element')} onFocus={()=>paperFocus(b)}>
+ <div id={'b'+b.id} data-type={b.type} data-level={b.type==='h'?b.level||2:undefined} data-numbered={b.type==='h'&&/^(?:[一二三四五六七八九十百]+、|第[一二三四五六七八九十百0-9]+[章节]|[0-9]{1,2}[.、 ]\s*)/u.test(b.text)||undefined} data-updating={n.pending?.to.existing?.id===b.id||undefined} className={'paragraph '+(b.type==='h'?'heading':b.type==='p'?'plain':'element')} onFocus={()=>paperFocus(b)}>
  <div className="blockGrip" data-pop=""><Btn i="grip" size={15} label={'段落操作 '+(j+1)} cls="xs" run={()=>{setCursor(b.id);setMenu(menu===b.id?'':b.id)}}/>
  {menu===b.id&&<div className="popup">
  <button onClick={()=>{setMenu('');props.add(block('p',''))}}><I n="plus"/>在下方写一段</button>
@@ -246,10 +260,26 @@ export function Paper(props:Props){
  </React.Fragment>;
  return <main className="paperArea" aria-label="工作笔记正文"><header className="bar">
  {solo&&<Btn i="panel" label="展开批注与对话" cls="restore" run={props.toggle}><span>批注与对话</span></Btn>}
- <div className="pageTabs"><button aria-pressed={!sourceTab} onClick={()=>tab(false)}><I n="document" size={15}/>正文</button><button aria-pressed={sourceTab} onClick={()=>tab(true)}><I n="link" size={15}/>来源</button><i style={{transform:'translateX('+(sourceTab?100:0)+'%)'}}/></div>
+ <div className="pageTabs" role="tablist" aria-label="文档视图" style={{'--views':tabs.length} as React.CSSProperties}
+    onKeyDown={e=>{
+      if(!['Home','End','ArrowLeft','ArrowRight'].includes(e.key))return;
+      e.preventDefault();
+      const i=e.key==='Home'?0:e.key==='End'?tabs.length-1:(tabs.indexOf(activeView)+(e.key==='ArrowLeft'?-1:1)+tabs.length)%tabs.length;
+      tab(tabs[i]);e.currentTarget.querySelectorAll('button')[i]?.focus();
+    }}>
+   {tabs.map(v=><button key={v} type="button" role="tab" id={'work-tab-'+v} aria-controls="work-view"
+     aria-selected={activeView===v} tabIndex={activeView===v?0:-1} onClick={()=>tab(v)}>
+      <I n={views[v][1]} size={15}/>{views[v][0]}
+   </button>)}
+ </div>
  <span className="grow"/>
- {tools}</header>
- <div className="pageScroll scroll" ref={scroller} onScroll={locate} key={String(sourceTab)}>
+ {tools}
+ {activeView==='edition'&&<div className="tools editionReturn">
+   <EditionStatus note={side.note}/>
+   <button type="button" onClick={()=>tab('body')}><I n="pencil" size={14}/>返回正文</button>
+ </div>}</header>
+ <div className="workView" id="work-view" role="tabpanel" aria-labelledby={'work-tab-'+activeView} key={activeView}>
+ {panel||<div className="pageScroll scroll" ref={scroller} onScroll={locate}>
  {sourceTab?<article className="paper sources"><h1>来源与参考</h1>
  {n.info.sourceNote&&<><h3>从这篇笔记整理</h3><button className="hintAct" disabled={!props.sourceNote} onClick={props.sourceNote}>
   <I n="document"/>{n.info.sourceNote.title} · {props.sourceNote?'打开原稿':'原稿不可用'}</button></>}
@@ -257,7 +287,7 @@ export function Paper(props:Props){
  {!!citations.length&&<><h3>正文引用</h3>{citations.map(b=><div key={b.id} className="line extraLink">{b.origin}</div>)}</>}
  <h3>公开资料</h3>{!urls.length?<p>在左侧请助手查资料后，出处会留在这里。</p>:<SourceList ids={urls}/>}
  {blocks.flatMap(b=>b.images||[]).map((v,i)=>v.photo?<div key={i} className="line extraLink"><a href={v.photo.page} target="_blank" rel="noreferrer">{v.title} · {v.photo.credit||hostOf(v.photo.page)} <I n="external"/></a></div>:null)}
- </article>:<><article className="paper" onPointerUp={e=>{if(!(e.target as Element).closest('button,.selectionActions,.blockGrip,.draft'))selection()}} onKeyUp={e=>{if(e.shiftKey||(e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='a')selection()}}
+ </article>:<><article className="paper" data-edition={kind} data-adopted={!!n.paper.edition||undefined} onPointerUp={e=>{if(!(e.target as Element).closest('button,.selectionActions,.blockGrip,.draft'))selection()}} onKeyUp={e=>{if(e.shiftKey||(e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='a')selection()}}
   onKeyDown={e=>{
     if((e.metaKey||e.ctrlKey)&&e.shiftKey&&!e.altKey&&e.key.toLowerCase()==='m'&&!e.nativeEvent.isComposing&&!e.defaultPrevented){
       e.preventDefault();
@@ -266,12 +296,12 @@ export function Paper(props:Props){
   }}>
  <header className="pageLead">
  <div className="pageInfo">
- {brief&&<div className="paperEdition">
-   <span>{editionNames[brief.edition]}</span><i/>{brief.format==='html'?'HTML':'Markdown'}
-   {brief.audience&&<small title={brief.audience}>{brief.audience}</small>}
+ {kind&&<div className="paperEdition">
+   <span>{editionNames[kind]}</span><i/>{kind==='study'?studyModes[lens||'insight'].name:brief?.format==='md'?'Markdown':'HTML'}
+   {brief?.audience&&<small title={brief.audience}>{brief.audience}</small>}
  </div>}
  <Editable tag="h1" cls="docName" text={n.paper.title} write={props.title} name="笔记标题" placeholder="无标题笔记" focusId="title" single/></div>
- <Cover cls="watercolor"/>
+ {art?<img className="editionPlate" alt="" aria-hidden="true" src={art}/>:<Cover cls="watercolor"/>}
  </header>
  <section className="bodyContent" aria-label="可编辑正文" onPaste={paste} onBeforeInput={e=>{if(n.locked)e.preventDefault()}}>
  {blocks.map((b,j)=>{
@@ -288,5 +318,6 @@ export function Paper(props:Props){
  {brief&&blank&&!n.pending&&!n.info.pending&&!!props.assignments.length&&<Preparation rows={props.assignments}/>}
  </article>
  {!!headers.length&&<nav className="railToc" aria-label="小节导航"><button className="tocTop" onClick={()=>go('title')}><I n="toc" size={16}/><span>文档目录</span></button>{headers.map(h=><button key={h.id} className={h.id===tracking?'reading':''} onClick={()=>go(h.id)} title={h.text} style={{'--level':(h.level||2)-1} as React.CSSProperties}><i/><span>{h.text||'未命名小节'}</span></button>)}</nav>}</>}
+ </div>}
  </div></main>
 }

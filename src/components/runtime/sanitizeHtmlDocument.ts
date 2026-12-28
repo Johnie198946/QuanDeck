@@ -1,12 +1,39 @@
+// Only for HTML emitted by the built-in publication templates. Plain #links
+// otherwise resolve to the host page when embedded in a srcdoc frame.
+const frameAnchor = (fragment: string) => 'about:srcdoc' + fragment;
+export function publicationFrameHtml(html: string) {
+  return html.replace(/(<a\s[^<>]*?\bhref=")(#[\w-]+)"/g, (_, prefix, id) => prefix + frameAnchor(id) + '"');
+}
+
+// Publication proofs retain geometric shapes and labels. Do not accept embedded
+// documents, SVG image resources, links, animations, scripts or event handlers.
+const figureTags = new Set('svg title desc g path circle ellipse rect text'.split(' '));
+const figureAttrs = new Set(('class role aria-label aria-hidden viewBox preserveAspectRatio width height x y rx ry cx cy r d opacity transform ' +
+  'stroke-linejoin stroke-linecap stroke-width stroke-dasharray stroke-opacity fill-opacity text-anchor font-family font-size font-weight').split(' '));
+function staticFigure(node: Element) {
+  if (!figureTags.has(node.localName)) { node.remove(); return; }
+  for (const {name,value} of [...node.attributes]) {
+    if (figureAttrs.has(name)) continue;
+    if ((name === 'stroke' || name === 'fill') && /^(?:none|#[a-f\d]{3}|#[a-f\d]{6})$/i.test(value)) continue;
+    if (name === 'data-chart' && /^(?:pie|bar|line)$/.test(value)) continue;
+    node.removeAttribute(name);
+  }
+}
+
 /** A passive document, rebuilt from an allowlist, inside a second sandbox boundary. */
-export function prepareHtmlPreview(source: string, externalImages = false) {
+export function prepareHtmlPreview(source: string, externalImages = false, staticFigures = false) {
   const doc = new DOMParser().parseFromString(source, 'text/html');
   const maps: { title: string; url: string }[] = [];
   let hasExternalImages = false;
-  const tags = new Set('html head body title style main header footer nav section article aside div span p h1 h2 h3 h4 h5 h6 strong b em i u s small sub sup mark blockquote pre code br hr ul ol li dl dt dd figure figcaption img picture table caption colgroup col thead tbody tfoot tr th td details summary a input label'.split(' '));
+  const tags = new Set('html head body title style main header footer nav section article aside time div span p h1 h2 h3 h4 h5 h6 strong b em i u s small sub sup mark blockquote pre code br hr ul ol li dl dt dd figure figcaption img picture table caption colgroup col thead tbody tfoot tr th td details summary a input label'.split(' '));
   const attrs = new Set('class id title lang dir role aria-label aria-labelledby aria-describedby alt width height colspan rowspan scope open start reversed datetime'.split(' '));
   const https = (value: string) => { try { const url = new URL(value); return url.protocol === 'https:' && !url.username && !url.password ? url.href : ''; } catch { return ''; } };
   for (const node of [...doc.querySelectorAll('*')]) {
+    if (node.namespaceURI === 'http://www.w3.org/2000/svg') {
+      if (staticFigures) staticFigure(node);
+      else node.remove();
+      continue;
+    }
     const tag = node.tagName.toLowerCase();
     if (tag === 'iframe') {
       const url = https(node.getAttribute('src') ?? '');
@@ -34,7 +61,7 @@ export function prepareHtmlPreview(source: string, externalImages = false) {
     if (tag === 'a' && node.hasAttribute('href')) {
       const href = node.getAttribute('href')!;
       // A bare fragment in srcdoc resolves against the host page, leaving the presentation.
-      if (href.startsWith('#')) node.setAttribute('href', 'about:srcdoc' + href);
+      if (href.startsWith('#')) node.setAttribute('href', frameAnchor(href));
       else { node.setAttribute('target', '_blank'); node.setAttribute('rel', 'noopener noreferrer'); }
     }
     if (tag === 'img') { node.setAttribute('loading', 'lazy'); node.setAttribute('referrerpolicy', 'no-referrer'); }

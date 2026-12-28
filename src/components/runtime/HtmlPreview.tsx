@@ -5,10 +5,10 @@ import { prepareHtmlPreview } from './sanitizeHtmlDocument';
 import { useHtmlAnnotations } from './HtmlAnnotationContext';
 import { htmlAnnotationRange, htmlVersion, selectedHtmlPassage, type HtmlDocumentIdentity } from './htmlAnnotation';
 
-type Props = Omit<HtmlDocumentIdentity,'version'> & { html: string; showSourcePhotos?:boolean; onMarked?: () => void };
+type Props = Omit<HtmlDocumentIdentity,'version'> & { html: string; staticFigures?:boolean; showSourcePhotos?:boolean; onMarked?: () => void };
 type Passage = NonNullable<ReturnType<typeof selectedHtmlPassage>>;
 
-export function HtmlPreview({ html, name, path, artifactId, runId, onMarked,showSourcePhotos=false }: Props) {
+export function HtmlPreview({ html, name, path, artifactId, runId, onMarked,staticFigures=false,showSourcePhotos=false }: Props) {
   const { controls, scale } = usePreviewZoom('网页');
   const annotations = useHtmlAnnotations();
   const enabled = Boolean(annotations);
@@ -24,7 +24,7 @@ export function HtmlPreview({ html, name, path, artifactId, runId, onMarked,show
   const [position, setPosition] = useState({ left: 0, top: 0 });
   const [editing, setEditing] = useState(false), [comment, setComment] = useState('');
   const viewport = useRef<HTMLDivElement>(null), tool = useRef<HTMLDivElement>(null);
-  const document = useMemo(() => prepareHtmlPreview(html, network), [html, network]);
+  const document = useMemo(() => prepareHtmlPreview(html, network, staticFigures), [html, network, staticFigures]);
 
   useEffect(() => {
     let active = true;

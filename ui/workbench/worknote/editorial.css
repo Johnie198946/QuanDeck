@@ -1,0 +1,62 @@
+/* Keep chapter numbers and the jacket out of the selectable manuscript. */
+.qd-writing.qd-writing .paperArea{
+ [data-edition=study]{--edition-ink:#1a3451;--edition-tint:#eff4fc;--edition-accent:#3159a0;--edition-rule:#d8e2f1}
+ [data-edition=briefing]{--edition-ink:#372340;--edition-tint:#f7f1f7;--edition-accent:#784b74;--edition-rule:#e4dae6}
+ [data-edition=management]{--edition-ink:#163b33;--edition-tint:#edf6f2;--edition-accent:#256656;--edition-rule:#d5e3dc}
+ .editionPlate{width:clamp(96px,16cqw,173px);aspect-ratio:1.62;object-fit:cover;border-radius:5px;user-select:none;pointer-events:none;flex:none}
+ .paper[data-edition]{
+   .pageLead{padding:clamp(21px,3.1cqw,36px) 0;gap:22px;border-bottom:1.5px solid var(--edition-ink)}
+   .docName{color:var(--edition-ink);font-weight:710;line-height:1.35;font-size:clamp(24px,3.6cqw,37px)}
+   .paperEdition{font-size:13px;letter-spacing:.015em;flex-wrap:wrap;gap:5px 10px}
+   .paperEdition span{color:var(--edition-accent)}
+   .paperEdition i{background:var(--edition-rule)}
+   .paperEdition small{max-width:min(100%,28ch);font-size:12px}
+   .bodyContent{counter-reset:chapter}
+   &[data-adopted] .bodyContent>.plain:first-child:not(:has(p:empty)) {
+     padding:0 0 clamp(16px,2.4cqw,25px);
+     border-bottom:1px solid var(--edition-rule);
+     border-radius:0;margin-bottom:24px;
+     >p,>.qdw-rich{color:var(--edition-ink);font-weight:535;line-height:1.84;font-size:1.08em}
+   }
+   .heading{margin-top:1.65em}
+   .heading:first-child{margin-top:0}
+   .heading .editable,.miniTitle{color:var(--edition-ink)}
+   .heading[data-level="2"]{counter-increment:chapter}
+   &[data-adopted] .heading[data-level="2"]:not([data-numbered]){
+     padding-left:2.45em;
+     &::before{content:counter(chapter,decimal-leading-zero);font:italic 1.33em/1.46 Georgia,serif;color:var(--edition-accent);position:absolute;top:0;left:0;user-select:none}
+   }
+   .paragraph>.listBlock{border:0;padding:5px 0 0;border-radius:0}
+   .process .step{background:var(--edition-tint);color:var(--edition-ink);border-radius:9px}
+   .process .stepGlyph{color:var(--edition-accent);background:var(--sheet)}
+   .excerpt.quote{background:var(--edition-tint);color:var(--edition-ink);border-left-color:var(--edition-accent);padding:18px 22px;font-weight:530}
+   .tableScroll{border-color:var(--edition-rule);border-radius:7px}
+   .tableScroll th{background:var(--edition-tint);color:var(--edition-ink);font-weight:620;padding-block:12px}
+   .tableScroll td{border-top-color:var(--edition-rule);padding-block:11px}
+   .tableScroll td:first-child{color:var(--edition-accent)}
+   .matrix>header,.listBlock>header{margin-bottom:12px}
+   .asset figcaption{margin-top:10px;color:var(--edition-ink)}
+ }
+ .paper[data-edition=briefing] .editionPlate{border-radius:60% 60% 2px 2px;aspect-ratio:1.45}
+ .paper[data-edition=management] .editionPlate{border-radius:10px}
+ .paper[data-edition=management] .heading[data-level="2"]:not([data-numbered])::before{
+   font:600 .85em/1.85 var(--font-sans);top:.25em;background:var(--edition-tint);border-radius:5px;text-align:center;width:2.15em;
+ }
+ .draft.editionPreview{border-color:var(--edition-rule);border-radius:12px;box-shadow:0 3px 13px #28345006,0 0 0 3px var(--edition-tint)}
+ .editionPreview>header{color:var(--edition-accent);background:var(--edition-tint);border-color:var(--edition-rule)}
+ .editionPreview .draftBody{padding:clamp(15px,2.65cqw,28px)}
+ .editionPreview .editionTitle{color:var(--edition-ink);font-size:clamp(21px,3cqw,28px)}
+ .editionPreview .draftBody>.excerpt.p{background:transparent;font-weight:525;font-size:16px;color:var(--edition-ink);padding:0}
+ .editionPreview .moreFlow[data-kind=h]{margin-top:24px;border-color:var(--edition-rule)}
+ .editionPreview .excerpt.h{color:var(--edition-ink);font-size:19px}
+ .editionPreview .moreFlow[data-kind=quote] .quote{border-left-color:var(--edition-accent);background:var(--edition-tint);color:var(--edition-ink)}
+ .editionPreview .moreFlow[data-kind=matrix]{padding-top:18px}
+ .editionPreview .moreFlow>.flat{background:var(--sheet);z-index:2}
+ @container writer (max-width:540px){
+   .paper[data-edition] .pageLead{gap:12px}
+   .paper[data-edition] .docName{font-size:24px}
+   .editionPlate{width:80px;aspect-ratio:1.15}
+   .paper[data-edition] .draftBody{padding:13px}
+ }
+ @container writer (max-width:435px){.paper .editionPlate{display:none}}
+}

@@ -1,3 +1,4 @@
+import {chartNames,readWorkChart} from './workChart';
 import {makeSelection,type KnowledgeNote} from './knowledgeNotes';
 import {documentSpans} from './documentText';
 import {sentenceBlock,cardMarkdown,composedFields,readSentence,readableCard,type SentenceFields} from './sentenceCards';
@@ -15,6 +16,7 @@ export function readWorkBlock(id:string,f:SentenceFields):WorkBlock{
  if(w.type==='matrix'){
   if(!part.columns.length||!part.rows.length)return newBlock('card',readableCard(f),{id,card:f});
   data.cells=[part.columns,...part.rows];data.sources=sources;
+  if(w.chart)data.chart=w.chart;
  }else if(w.type==='photo'||w.type==='illustration'){
   data.images=[{title:card.title,caption:part.rows[0]?.[0]??'',photo,drawing}];
  }else if(w.type==='checklist'||w.type==='flow'){
@@ -28,7 +30,8 @@ function fields(b:WorkBlock):SentenceFields{
  if(type==='card'&&b.card)return b.card;
  if(type==='p'||type==='h'||type==='card')throw Error('这段文字还没有组成卡片。');
  const image=images[0];
- const label=nameOf[type];
+ const chart=type==='matrix'?readWorkChart(b.chart):undefined;
+ const label=chart?chartNames[chart.kind]:nameOf[type];
  const name=(type==='progress'||type==='quote'?label:text.trim()||label);
  const part:CardPart={kind:'paragraph',title:'',columns:[],rows:[[text]]};
  if(type==='matrix'){
@@ -41,10 +44,11 @@ function fields(b:WorkBlock):SentenceFields{
  }else if(image)part.rows=[[image.caption]];
  else if(type==='quote')part.kind='quote';
  if(name.length>100||part.rows.length>14||part.rows.flat().some(v=>v.length>2400))throw Error('卡片内容过长，请分成两张卡片。');
- const design:CardDesign={v:1,label,title:name,summary:'',parts:[part],
+ const summary=chart?[chart.caption,chart.unit&&'单位 · '+chart.unit,chart.source&&'来源 · '+chart.source].filter(Boolean).join('　'):'';
+ const design:CardDesign={v:1,label,title:name,summary,parts:[part],
   references:sources.map(({title,url})=>({title,url})),provider:b.provider||''};
  const value=composedFields(text.slice(0,2400)||name,design,image?.photo?{pictures:[image.photo]}:undefined);
- value.work={type,origin:b.origin,turn:b.turn,drawing:image?.drawing,rows:sources.map(l=>l.row||0)};
+ value.work={type,...chart&&{chart},origin:b.origin,turn:b.turn,drawing:image?.drawing,rows:sources.map(l=>l.row||0)};
  if(type==='checklist')value.checks=items.map((_,i)=>b.ticks?.[i]?'1':'0').join('');
  return value;
 }

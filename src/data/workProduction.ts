@@ -1,3 +1,4 @@
+import {outlineReview} from './researchOutline';
 import {intentText} from './requestRouting';
 import {studyLens} from './requestMethods';
 import type {HtmlAnnotation} from './htmlAnnotationFeedback';
@@ -102,13 +103,15 @@ export function productionStep(note:KnowledgeNote){
   if(!plan)return;
   if(info?.intake?.pending)return 'sync';
   if(info?.pending)return 'review';
+  if(plan.brief.edition==='study'&&outlineReview(note))return 'outline';
   const accepted=currentApproval(note);
   if(accepted)return plan.editions?.some(a=>a.approvalId===accepted.id)?'archived':'preview';
   if(plan.approval?.marks.length)return 'stale';
+  if(plan.brief.edition==='study'&&info?.edition?.kind!=='study')return 'prepare';
   // A progress log or an adopted subsection is not the complete deliverable.
   return info?.edition||!info?.intake&&note.revision>plan.baseRevision?'edit':'prepare';
 }
-export const productionLabels={sync:'待同步',stale:'原稿有改动',prepare:'准备材料',review:'核对建议',edit:'修改文案',preview:'成品校对',archived:'已归档'};
+export const productionLabels={outline:'核对提纲',sync:'待同步',stale:'原稿有改动',prepare:'准备材料',review:'核对建议',edit:'修改文案',preview:'成品校对',archived:'已归档'};
 
 // A preview mark may point to a chart, a repeated phrase or several blocks.
 // An in-place replacement is allowed only at an unambiguous verified location.

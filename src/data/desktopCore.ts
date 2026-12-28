@@ -84,6 +84,7 @@ export { analysisNoteId as projectAnalysisNoteId } from "./projectAnalysisIdenti
 export {readOutlineResponse,readOutlineContent,planningContext} from './projectOutlines';
 export {validateTaskAttachments} from './taskAttachments';
 
+export {checkResearchRequest} from './researchOutline';
 export {parseWorkAnswer} from './workNote';
 export { readCardDesign,readCardMedia } from './agentCard';
 export {markdownResults} from './markdownResults';

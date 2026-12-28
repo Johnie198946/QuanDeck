@@ -4,7 +4,7 @@ import type {KnowledgeNote} from '../../../src/data/knowledgeNotes';
 import type {Studio,StudioMode,StudioPlace,StudioResult} from '../../../src/data/travelStudio';
 import type {TripPlan,TripItem} from '../../../src/data/tripPlan';
 
-export const tabs={ideas:'想法',bookings:'预订',media:'音视频',body:'正文',traffic:'交通',guide:'手册',schedule:'行程',explore:'探索',saved:'想去',calendar:'日历',map:'地图',inspire:'灵感',sources:'来源'};
+export const tabs={edition:'成品',ideas:'想法',bookings:'预订',media:'音视频',body:'正文',traffic:'交通',guide:'手册',schedule:'行程',explore:'探索',saved:'想去',calendar:'日历',map:'地图',inspire:'灵感',sources:'来源'};
 export type Tab=keyof typeof tabs;
 export interface StudioTools {
   library:import('../../../src/data/knowledgeNotes').KnowledgeLibrary;

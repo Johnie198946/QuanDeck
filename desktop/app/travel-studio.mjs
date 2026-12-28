@@ -88,7 +88,7 @@ async function composeWithAgent(input,options){
 }
 
 async function composeTurn(input,{connection,assist,signal,readLibrary,readAttachment,askAgentPermission,progress=()=>{},current,findBrowser,lookup,previousFlights,readAgentFlightReply,tripFlightInstructions,tripStatus,readAlternatives,catalogJob,beginReview,searchVenues,
-  trip=false,recommendationCatalog,dialogueScope,projectMemory,photoContext,methodGuide,impactCheck=false,scopedWriting=false,railCache,nativeImage,parseWorkAnswer,readCardMedia,evidence=enrich,photos,page=galleryPage,locate=publicStops,probe,shuttles=enrichShuttles,reader=readPublicKnowledgeSource}) {
+  trip=false,recommendationCatalog,dialogueScope,projectMemory,photoContext,methodGuide,impactCheck=false,scopedWriting=false,railCache,nativeImage,parseWorkAnswer,checkStudy,readCardMedia,evidence=enrich,photos,page=galleryPage,locate=publicStops,probe,shuttles=enrichShuttles,reader=readPublicKnowledgeSource}) {
   const {mode,noteId,requestId,revision,question,context=''}=input || {};
   if(impactCheck&&(trip||mode!=='note'||!context||input.work||input.direct||input.interpret||
     input.workspace||input.channel||input.pictures||input.imageIds||input.operation))
@@ -268,7 +268,7 @@ async function composeTurn(input,{connection,assist,signal,readLibrary,readAttac
               if(stage!=='searching')return report(stage);
               if(input.work){
                 if(typeof e?.text!=='string'||!e.text)return;
-                const partial=previewWork(e.text);
+                const partial=previewWork(e.text,input.work.action==='study'&&input.work.studyPhase!=='write');
                 if(!partial)return;
                 const key=JSON.stringify(partial);
                 if(key!==lastPreview)report(stage,partial);
@@ -361,7 +361,7 @@ async function composeTurn(input,{connection,assist,signal,readLibrary,readAttac
   }
   if(mode==='flights')return composeFlights(input,{signal,guard,progress,ask,stats,connection,findBrowser,lookup,previousFlights,readAgentFlightReply,tripFlightInstructions,tripStatus,today:dayStr()});
   if(input.work){
-    return workReply({action:input.work.action,ask,stats,report,signal,guard,parseWorkAnswer,readCardMedia,
+    return workReply({action:input.work.action,ask,stats,report,signal,guard,parseWorkAnswer,checkStudy,readCardMedia,
       nativeImage,cacheDir:railCache,request:input,reader});
   }
   const intent=[context.split('\n').find(s=>s.startsWith('最初想法：'))?.slice(0,950),

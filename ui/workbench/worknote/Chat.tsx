@@ -40,9 +40,9 @@ import {BrandDots,Btn,I,type DialogType} from './common';
 import {type Note,type Offer,type Quote,type WorkLink,blockName} from './model';
 import {Visual} from './Media';
 
-export type ChatDraft={text:string;noteAction?:NoteAction;retryOf?:string;media?:TurnMedia;guided?:boolean;feedback?:string;direct?:boolean;retry?:string;channel?:ChatChannel;remarks?:WorkRemark[];lens?:StudyLens;action?:WorkAction;quote?:Quote;decision?:{reuse:boolean}};
+export type ChatDraft={text:string;research?:import('../../../src/data/researchOutline').ResearchCommand;noteAction?:NoteAction;retryOf?:string;media?:TurnMedia;guided?:boolean;feedback?:string;direct?:boolean;retry?:string;channel?:ChatChannel;remarks?:WorkRemark[];lens?:StudyLens;action?:WorkAction;quote?:Quote;decision?:{reuse:boolean}};
 type Inputs={
- project?:string;format:boolean;plan:()=>WorkInput;prepare:(p:NotePoint)=>void;refresh:(m:StudioTurn)=>void;
+ outlineId?:string;showOutline:()=>void;project?:string;format:boolean;plan:()=>WorkInput;prepare:(p:NotePoint)=>void;refresh:(m:StudioTurn)=>void;
  assignments:WorkTarget[];track:()=>void;changed:boolean;record:(task:WorkTarget)=>void;
  suggested?:ChatChannel;
  n:Note;go:(id:string)=>void;draft:ChatDraft;update:(d:ChatDraft)=>void;hide:()=>void;pin:(id?:string)=>void;
@@ -65,7 +65,7 @@ const hints:Partial<Record<WorkAction,string>>={
 };
 export function retryDraft(m:StudioTurn):ChatDraft{
  return {text:m.question,noteAction:m.work?.noteAction,media:m.media,retryOf:m.id,retry:m.workspace?m.id:undefined,
-   guided:m.work?.guided,feedback:m.work?.feedback,direct:m.direct,action:m.interpret||m.direct?undefined:m.work?.action??'talk',
+   research:m.error?m.work?.research:undefined,guided:m.work?.guided,feedback:m.work?.feedback,direct:m.direct,action:m.interpret||m.direct?undefined:m.work?.action??'talk',
    decision:m.resolved?{reuse:!!m.reuse}:undefined,channel:m.channel,quote:m.work?.quote,remarks:m.work?.remarks,lens:m.work?.lens};
 }
 function Turn({p,m,last}:{p:Inputs;m:StudioTurn;last:boolean}){
@@ -81,14 +81,14 @@ function Turn({p,m,last}:{p:Inputs;m:StudioTurn;last:boolean}){
  const typing=text!==answer;
  const progress=live?.progress,search=['research','photo','table','study'].includes(action);
  const label=progress&&studioWaitLabel(progress)||(m.impact?'正在检查修改影响':progress?.stage==='rechecking'?action==='photo'?'正在补找照片':'正在复核结果':progress?.stage==='photos'?'正在核对原图':progress?.stage==='checking'?'正在核对结果':
-   doing[action]);
+   m.work?.research?.phase==='revise'?'按批注修订提纲':m.work?.research?.phase==='outline'?'梳理研究提纲':doing[action]);
  const refs=m.work?.refs.flatMap((key,i)=>info?.used?.includes('R'+(i+1))?n.info.refs.filter(r=>r.key===key).map(v=>v.title+' · '+v.label):[])||[];
  const shown=previewing?n.pending!.data:b;
  const picture=shown?.images?.[shown.gallery?.[0]??0];
  const chosen=shown?.gallery?.length||0;
  const delivery=n.info.deliveries?.[m.id];
  return <>
-  <div className="userLine"><div className="bubble">{m.reference&&<ReferencePreview value={m.reference}/>}{m.work?.quote&&<small>「{m.work.quote.range}」</small>}{m.work?.remarks?.map((r,i)=><small key={i}><b>{i+1} · {r.quote.range}</b><br/>{r.comment}</small>)}<TurnQuestion note={side.note} turn={m}/></div></div>
+  <div className="userLine"><div className="bubble">{m.reference&&<ReferencePreview value={m.reference}/>}{m.work?.research?.comments?.map(c=><small key={c.section}><b>{c.section?'第 '+c.section+' 节':'全篇'}</b>　{c.text}</small>)}{m.work?.quote&&<small>「{m.work.quote.range}」</small>}{m.work?.remarks?.map((r,i)=><small key={i}><b>{i+1} · {r.quote.range}</b><br/>{r.comment}</small>)}<TurnQuestion note={side.note} turn={m}/></div></div>
   <article className="answer" tabIndex={-1} id={side.id+'-reply-'+m.id}>
    <div className="authorRow"><Author name={reply?.stats[0]?.provider||progress?.provider} turn={reply?{...m,applied:!!done}:undefined}/>
     <span className="grow"/>{reply&&<Btn i="pin" label="专注时固定这条回复" cls="xs" pressed={n.info.pin===m.id} run={()=>p.pin(m.id)} size={15}/>}</div>
@@ -108,8 +108,16 @@ function Turn({p,m,last}:{p:Inputs;m:StudioTurn;last:boolean}){
     {!!refs.length&&<small className="usedScope">参考了 {refs.join('、')}</small>}
     <div className="say"><MessageText role="answer" id={m.id}><StreamingResponse text={text} active={typing}><ResultMarkdown text={typing?streamingMarkdownPreview(text):text}/></StreamingResponse></MessageText></div>
     {m.media?.photoBrief&&<PhotoBriefSources note={side.note} turn={m}/>}
-    {!typing&&<ReadingResult turn={m} n={n} go={p.go} prepare={p.prepare} refresh={()=>p.refresh(m)} busy={!!job||n.locked}/>}
-    {!typing&&info?.verifiedImages!==undefined&&<small className="usedScope">{info.verifiedImages?'初稿附有 '+info.verifiedImages+' 张已载入的参考照':'没有通过原页和图片核对的照片，初稿保留图表。'}</small>}
+    {!typing&&!info?.outline&&<ReadingResult turn={m} n={n} go={p.go} prepare={p.prepare} refresh={()=>p.refresh(m)} busy={!!job||n.locked}/>}
+    {info?.outline&&m.work?.research&&<>{p.outlineId===m.id?
+      <button type="button" className="artifact" onClick={p.showOutline}><span className="gly"><I n="toc" size={20}/></span>
+       <span className="desc"><strong>{info.outline.title}</strong><small>提纲第 {m.work.research.version} 版 · {info.outline.sections.length} 节 · 查看与批注</small></span>
+       <I n="chevron-right" size={16}/></button>:
+      <details className="outlineHistory"><summary>查看提纲第 {m.work.research.version} 版</summary>
+        <strong>{info.outline.title}</strong><p>{info.outline.focus}</p>
+        {info.outline.sections.map((s,i)=><p key={i}>{i+1}. {s.title}　{s.point}　{s.evidence}{s.visual&&' · '+s.visual}</p>)}
+      </details>}</>}
+    {!typing&&info?.verifiedImages!==undefined&&<small className="usedScope">{info.verifiedImages?'初稿附有 '+info.verifiedImages+' 张已载入的参考照':'没有通过原页和图片核对的照片。'}</small>}
     {!typing&&last&&info?.verifiedImages===0&&<button className="follow" onClick={()=>p.pick('photo')}><I n="picture" size={14}/>补找照片</button>}
     {!typing&&last&&action==='photo'&&info?.issue&&!offer&&!job&&<button className="follow" onClick={()=>p.pick('illustration')}><I n="picture" size={14}/>改用插画</button>}
     {info?.issue&&info.issue!==answer&&<small className="warn">{info.issue}</small>}

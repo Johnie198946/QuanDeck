@@ -1669,7 +1669,7 @@ test('day advice, a chosen option, external facts, transport and galleries keep 
   assert.ok(facts.shape.sources.length);
 });
 
-test('writing sends one scoped copy request and accepts text before optional illustrations',async()=>{
+test('confirmed writing sends one scoped copy request for the complete edition',async()=>{
   const {studioMemoryPacket}=await import('./app/note-project-research.mjs');
   const owner={project:'show',sub:'primary'};
   const discussion={id:'show',ledger:{project:{id:'show',name:'下一届',workspace:'/local-only'},
@@ -1697,8 +1697,9 @@ test('writing sends one scoped copy request and accepts text before optional ill
   assert.doesNotMatch(memory,/local-only|别组|跨组|暂存答复|另一份材料|07:46/);
   assert.throws(()=>studioMemoryPacket(discussion,{project:'detached'},'report'));
   for(const action of ['briefing','management','study']){
-    const request={...input('note','帮我写一份进展汇报 HTML'),work:{action},context:'五分钟，先说明当前卡点'};
+    const request={...input('note','帮我写一份进展汇报 HTML'),work:{action,...action==='study'&&{studyPhase:'write'}},context:'五分钟，先说明当前卡点'};
     const data={answer:'有一处尚待确认。',blocks:[{type:'h',title:'演示排期'},{type:'p',text:'发布日期待确认。'}]};
+    if(action==='study')data.blocks.push({type:'illustration',title:'示意图'});
     const calls=[],events=[];
     const answer=await composeStudio(request,deps(async(req,tick)=>{
       calls.push(req);
@@ -1712,7 +1713,7 @@ test('writing sends one scoped copy request and accepts text before optional ill
     assert.equal(events.filter(e=>e.outline?.[0]==='演示排期').length,1);
     assert.equal(events.some(e=>e.stage==='rechecking'),false);
     assert.equal(answer.work.issue,undefined);
-    assert.equal(answer.work.blocks.length,2);
+    assert.equal(answer.work.blocks.length,action==='study'?3:2);
   }
 });
 

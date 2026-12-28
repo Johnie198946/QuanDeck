@@ -214,12 +214,17 @@ input[type=checkbox]{width:16px;height:16px;accent-color:var(--ink)}
 .mobileTabs{display:none}
 /* Write on the same page, even while reviewing a suggestion. */
 .paperArea{flex:1;min-width:0;display:flex;flex-direction:column;container:writer / inline-size}
-.pageTabs{display:grid;position:relative;grid-template-columns:repeat(2,1fr);background:#f4f4f3;border-radius:12px;isolation:isolate;padding:3px}
+.workView{display:flex;flex:1;min-height:0;flex-direction:column;min-width:0}
+.outlineHistory{font-size:13px;line-height:1.75;padding:9px 12px;background:var(--soft);border-radius:10px;margin-block:10px;overflow-wrap:anywhere}
+.outlineHistory summary{cursor:pointer;color:var(--brand);font-weight:550}
+.outlineHistory p{margin-top:8px}
+.pageTabs{display:grid;position:relative;grid-template-columns:repeat(var(--views),1fr);background:#f4f4f3;border-radius:12px;isolation:isolate;padding:3px}
 .pageTabs button{font-size:13.5px;gap:6px;min-height:29px;border-radius:9px;padding:4px 14px;color:#72706e;font-weight:560}
-.pageTabs button[aria-pressed=true]{color:#151515;font-weight:620}
+.pageTabs button[aria-selected=true],.pageTabs button[aria-selected=true]:hover:enabled{color:#151515;font-weight:620;background:var(--sheet);box-shadow:0 1px 4px #24231d1b,0 0 1px #24231d20}
+.editionReturn .editionStatus{color:var(--muted);font-size:12px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+@container writer (width < 650px){.editionReturn .editionStatus{display:none}}
+@container writer (width < 466px){.editionReturn button{display:none}}
 .pageTabs button:hover:enabled{background:transparent}
-.pageTabs i{position:absolute;inset:3px auto 3px 3px;width:calc(50% - 3px);background:#fff;z-index:-1;border-radius:9px;box-shadow:0 1px 4px #24231d1b,0 0 1px #24231d20;transition:transform .42s cubic-bezier(.28,1.4,.42,1)}
-.pageTabs:active i{scale:1.05 .93}
 .restore{font-size:13px;font-weight:530}
 .pageScroll{flex:1;min-height:0;overflow:auto;position:relative;padding:clamp(14px,2.2cqw,26px) clamp(14px,3.1cqw,44px);display:flex;align-items:flex-start;justify-content:center;gap:24px;scroll-padding:20px 12px 30px;background:var(--back)}
 .paper{position:relative;background:var(--sheet);border:1px solid #e8e7e4;box-shadow:0 3px 16px #27180304,0 1px 2px #27180304;border-radius:17px;padding:0 clamp(35px,5.6cqw,68px) 61px;min-width:0;flex:1;max-width:1020px;min-height:100%;animation:qdw-appear .3s var(--ease);--body-size:var(--qd-document-size)}

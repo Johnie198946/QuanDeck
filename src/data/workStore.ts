@@ -1,3 +1,4 @@
+import {checkResearchAdoption} from './researchOutline';
 import {createStudio,editStudio} from './studioStore';
 import type {Studio} from './travelStudio';
 import type {OutputAttachment} from './types';
@@ -104,6 +105,7 @@ export function saveWriting(note:KnowledgeNote,p:Paper,visit:string,offer?:WorkO
    if(offer){
      if((offer.edition||offer.changes)&&offer.owner!==scopeKey(info.owner))throw Error('所属项目已经改变。请在当前项目中重新发起。');
      if(offer.edition){
+       if(offer.edition.kind==='study')checkResearchAdoption(current,s.turns.find(t=>t.id===offer.id));
        if(offer.edition.revision!==current.revision)throw Error('起草后你又修改过正文。请基于最新版本重新起草，或从预览中复制需要的内容。');
        if(!current.history.some(h=>h.revision===current.revision))current.history.push({revision:current.revision,title:current.title,body:current.body,at:current.updatedAt});
      }

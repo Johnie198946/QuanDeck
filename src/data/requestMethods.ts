@@ -125,7 +125,7 @@ export function studioRequest(text:string,studio?:Studio,selected?:ChatChannel){
 }
 
 export function studioMethodPlan(studio:Studio|undefined,question:string,args:{
-  channel?:ChatChannel;mode:StudioMode;action?:WorkAction;lens?:StudyLens;photos?:boolean;resolved?:boolean;
+  channel?:ChatChannel;mode:StudioMode;action?:WorkAction;studyPhase?:import('./researchOutline').ResearchStep['phase'];lens?:StudyLens;photos?:boolean;resolved?:boolean;
 }){
   const {mode,action,photos,lens,resolved}=args;
   if(action&&!['talk','draft','study','research','briefing','management'].includes(action)&&!photos)return;
@@ -134,7 +134,8 @@ export function studioMethodPlan(studio:Studio|undefined,question:string,args:{
   const travel=mode!=='note'&&mode!=='write';
   const channel=travel?'travel':args.channel??(outlineStage(request.stage)?request.channel:undefined);
   const drafting=mode==='write'||action==='study'||action==='briefing'||action==='management';
-  const stage=!travel&&!resolved&&discussionStage(request.stage)?request.stage:drafting?'draft':'answer';
+  const stage=action==='study'?(args.studyPhase==='write'?'draft':'outline'):
+    !travel&&!resolved&&discussionStage(request.stage)?request.stage:drafting?'draft':'answer';
   const production=studio?.work?.production;
   const brief=production?.scope===scopeKey(studio?.work?.owner)?production.brief:undefined;
   const previous=previousMethodTurn(studio);

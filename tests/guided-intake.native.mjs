@@ -28,7 +28,7 @@ try{
   }finally{store.close()}
   stage='launch';
   // A disposable test profile and a local protocol peer. No user credentials.
-  app=await _electron.launch({executablePath,timeout:30000,args:['--use-mock-keychain'],
+  app=await _electron.launch({executablePath,timeout:30000,args:['--use-mock-keychain','--password-store=basic','--user-data-dir='+profile],
     env:{...process.env,HOME:home,TMPDIR:root,CODEX_HOME:home,QUANDECK_TEST_DATA:profile}});
   stage='check profile';
   assert.equal(await app.evaluate(({app})=>app.getPath('userData')),profile);
@@ -165,8 +165,26 @@ try{
   await form.getByLabel('最终格式').selectOption('md');
   await form.getByLabel('希望研究回答什么问题？').fill('哪些市场数据可以比较？');
   assert.equal((await projects()).length,3);
-  await button('起草研究报告',form).click();
-  const study=await received(research);
+  const priorCalls=(await observed()).length;
+  await button('生成研究提纲',form).click();
+  const firstOutline=await received(research);
+  assert.equal(firstOutline.turn.work.research.phase,'outline');
+  assert.equal(firstOutline.turn.work.offer,undefined);
+  assert.ok(!firstOutline.note.studio.work.pending);
+  await button('批注第 2 节').click();
+  await page.getByLabel('第 2 节批注').fill('按季节分组');
+  await button('按批注修改提纲').click();
+  const revision=await received('请按批注修订第 1 版研究提纲，先给我看修改后的提纲。');
+  assert.equal(revision.note.body,firstOutline.note.body);
+  assert.equal(revision.turn.result.work.outline.sections[1].title,'按季节分组');
+  assert.equal(revision.turn.work.offer,undefined);
+  await button('确认提纲并生成正文').click();
+  const study=await received('确认第 2 版研究提纲，按这版提纲生成研究报告正文。');
+  assert.equal(study.note.body,firstOutline.note.body);
+  const steps=(await observed()).slice(priorCalls);
+  assert.equal(steps.length,3);
+  assert.ok(steps[0].outline&&!steps[0].article&&steps[1].outline&&steps[1].revised&&!steps[1].article);
+  assert.ok(steps[2].article&&steps[2].approved&&!steps[2].outline);
   assert.equal(study.note.studio.format,'研究报告');
   assert.equal(study.turn.work.action,'study');
   const researchProject=await project(study.note.studio.work.owner.project);
@@ -255,10 +273,15 @@ try{
   await button(study.note.title).click();
   await page.locator('.qdw-root').filter({visible:true}).waitFor();
   await page.getByText('区分住宿人次和入境人数。',{exact:true}).filter({visible:true}).first().waitFor();
+  await page.getByRole('tab',{name:'成品',exact:true}).click();
+  const reader=page.frameLocator('iframe[title="研究报告阅读版"]');
+  await reader.locator('svg[data-chart="line"]').waitFor();
+  await reader.locator('svg[aria-label="行旅示意"]').waitFor();
+  assert.equal(await reader.getByText('请核对统计口径。').count(),0);
   const saved=await notes();
   for(const item of [study,report]){
     assert.equal(saved.find(n=>n.id===item.note.id).body,item.note.body);
-    assert.equal(saved.find(n=>n.id===item.note.id).studio.turns.length,1);
+    assert.equal(saved.find(n=>n.id===item.note.id).studio.turns.length,item===study?3:1);
   }
   assert.equal(Object.keys((await project(south)).tasks).length,0);
   assert.deepEqual(Object.keys((await project(north)).tasks).sort(),tasks.map(t=>t.id).sort());

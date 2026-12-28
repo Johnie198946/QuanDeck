@@ -1,4 +1,5 @@
 import type {KnowledgeNote} from './knowledgeNotes';
+import {chapterLabel} from './researchOutline';
 import {workCitations} from './workCitations';
 import type {WorkBlock} from './workNote';
 import {editionNames,studyModes} from './workEditions';
@@ -40,13 +41,16 @@ export function workPublication(note:KnowledgeNote,options:PublicationOptions={}
  const titleText=title||name;
  const twoLines=titleText.match(/^(.{2,20}：)(.{3,24})$/u);
  const coverTitle=twoLines?esc(twoLines[1])+'<br>'+esc(twoLines[2]):esc(titleText);
- const top=[options.project,name,lens].filter(Boolean).join(' · ');
+ const study=mode==='study';
+ const top=[options.project,study?'':name,lens].filter(Boolean).join(' · ');
+ const intro=lead?'<p>'+pretty(lead)(lead.text)+'</p>':'';
+ const chapterCount=rows.filter(c=>c.title).length;
  const date=Number.isFinite(Date.parse(note.updatedAt))?new Date(note.updatedAt).toLocaleDateString('zh-CN',{year:'numeric',month:'long',day:'numeric'}):'';
  let count=0;
  const labels=rows.map((c,i)=>c.title?'<a href="#ch-'+i+'">'+esc(c.title)+'</a>':'').join('');
  const content=rows.map((c,i)=>{
-   const label=c.title.replace(/^(?:[一二三四五六七八九十百]+、|(?:第[一二三四五六七八九十百0-9]+[章节])\s*|[0-9]{1,2}[.、]\s+)/u,'');
-   const heading=c.title?'<h2><span>'+String(++count).padStart(2,'0')+'</span>'+esc(label||c.title)+'</h2>':'';
+   const label=chapterLabel(c.title);
+   const heading=c.title?'<h2><span>'+String(++count).padStart(2,'0')+'</span>'+esc(label)+'</h2>':'';
    return '<section class="chapter" id="ch-'+i+'">'+heading+c.blocks.map(b=>publicationBlock(b,pretty(b),options,sources)).join('')+'</section>';
  }).join('');
  const sites=sources.length?'<section class="chapter" id="sources"><h2>资料来源</h2><ol class="sources">'+sources.map((l,i)=>
@@ -57,6 +61,8 @@ export function workPublication(note:KnowledgeNote,options:PublicationOptions={}
    '<title>'+esc(title||name)+'</title><style>'+publicationStyle+'</style></head><body class="'+esc(mode)+'" id="top">'+
    '<nav aria-label="目录"><div><a href="#top">'+esc(name)+'</a>'+labels+(sites?'<a href="#sources">资料来源</a>':'')+'</div></nav>'+
    '<main><header class="cover"><div><span class="kicker">'+esc(top)+'</span><h1>'+coverTitle+'</h1>'+
-   (lead?'<p>'+pretty(lead)(lead.text)+'</p>':'')+'<time>'+esc(date)+'</time></div><figure>'+publicationArt(mode)+'</figure></header>'+
+   (study?'':intro)+'<time>'+esc(date)+'</time>'+(study&&chapterCount?'<small>·　'+chapterCount+' 个章节</small>':'')+
+   '</div><figure>'+publicationArt(mode)+'</figure></header>'+
+   (study&&intro?'<div class="abstract"><strong>摘要</strong>'+intro+'</div>':'')+
    content+sites+'</main><footer class="end"><span>'+esc(options.project||title||name)+'</span><a href="#top">回到开头 ↑</a></footer></body></html>';
 }

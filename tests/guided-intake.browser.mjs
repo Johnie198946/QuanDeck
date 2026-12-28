@@ -1,6 +1,7 @@
 // Exercise the real launcher, note, project and storage paths with a fresh
 // browser profile. Only the desktop transport and the provider are synthetic.
 import assert from 'node:assert/strict';
+import {homedir} from 'node:os';
 import {mkdir} from 'node:fs/promises';
 import {readTravelReceipt} from '../desktop/app/travel-receipt.mjs';
 import {readIntent} from '../desktop/app/chat-channels.mjs';
@@ -12,7 +13,7 @@ assert.match(url,/^http:\/\/127\.0\.0\.1:\d+$/);
 const out=process.env.QUANDECK_UI_OUTPUT;
 if(out)await mkdir(out,{recursive:true});
 const key='quandeck.personal-knowledge.v1';
-const browser=await chromium.launch({channel:'chrome',headless:true});
+const browser=await chromium.launch({executablePath:homedir()+'/.codex/browser-tests/chromium'});
 const failures=[];
 const benchmark='下周又要讲北岸了，有点乱';
 const marker='合成摘录，仅北岸项目可见';
@@ -25,7 +26,8 @@ const waitSaved=(page,seed,count=1)=>page.waitForFunction(({key,seed,count})=>{
 },{key,seed,count});
 async function check(id,run){
   if(process.env.QD_INTAKE_CASES&&!process.env.QD_INTAKE_CASES.split(',').includes(id))return;
-  const page=await browser.newPage({viewport:{width:1440,height:900},locale:'zh-CN',timezoneId:'Asia/Shanghai',reducedMotion:'reduce',serviceWorkers:'block'});
+  const context=await browser.newContext({viewport:{width:1440,height:900},locale:'zh-CN',timezoneId:'Asia/Shanghai',reducedMotion:'reduce',serviceWorkers:'block'});
+  const page=await context.newPage();
   const errors=[],calls=[];
   page.setDefaultTimeout(9500);
   page.on('pageerror',e=>errors.push(e.message));
@@ -135,6 +137,15 @@ async function check(id,run){
       const result=work&&{answer:'供审阅的初稿',title:channel==='research'?'旅行市场研究':'北岸阶段汇报',links:[],used:[],updates:[],
         blocks:['study','briefing','management'].includes(work.action)?[{id:crypto.randomUUID(),type:'h',text:'阶段成果'},
           {id:crypto.randomUUID(),type:'p',text:channel==='research'?'先区分样本覆盖与可比性。':'风险清单仍需项目负责人核对。'}]:[]};
+      if(work?.action==='study'){
+        if(work.studyPhase==='outline'){
+          result.answer='先核对指标。';
+          result.outline={title:'市场研究',focus:'哪些指标可比？',sections:[
+            {title:'阶段成果',point:'说明阶段发现',evidence:'汇总表'},
+            {title:'样本覆盖',point:'核查统计周期',evidence:'月度数据'}]};
+          result.blocks=[];
+        }else result.blocks.push({id:crypto.randomUUID(),type:'h',text:'样本覆盖'},{id:crypto.randomUUID(),type:'p',text:'比对统计周期。'});
+      }
       return {...base,...extra,mode,shape,work:result,raw:shape.answer};
     });
     await page.goto(url,timeouts);await input.waitFor();
@@ -149,7 +160,7 @@ async function check(id,run){
     console.error('FAIL',id,e.message.slice(0,550),e.stack?.split('\n').find(l=>l.includes('browser.mjs')),errors,
       (await page.locator('body').innerText().catch(()=>'' )).slice(-580));
     await shot('failed').catch(()=>{});
-  }finally{await page.close()}
+  }finally{await context.close()}
 }
 try{
   await check('travel',async({page,btn,submit,shot,choice,state,calls,fromNotes,fromProject,reload,fits})=>{
@@ -293,15 +304,22 @@ try{
     await form.getByLabel('希望研究回答什么问题？').fill('哪些市场数据可以比较？');
     await fits(form);await shot('prepare');
     assert.equal(calls.length,0);assert.equal((await state()).projects.length,0);
-    await btn('起草研究报告',form).click();await waitSaved(page,q);
+    await btn('生成研究提纲',form).click();await waitSaved(page,q);
     const s=await state(),n=s.notes[0],p=s.projects[0];
     assert.equal(s.projects.length,1);assert.equal(p.name,'旅游市场研究');
     assert.equal(p.template,'research');assert.equal(n.studio.kind,'note');
     assert.equal(n.studio.work.owner.project,p.id);assert.equal(n.studio.format,'研究报告');
     assert.equal(calls.at(-1).work.action,'study');
+    assert.equal(calls.at(-1).work.studyPhase,'outline');
+    assert.equal(n.studio.turns[0].work.offer,undefined);
+    await btn('确认提纲并生成正文').click();await waitSaved(page,q,2);
+    assert.equal(calls.at(-1).work.studyPhase,'write');
+    const current=(await state()).notes[0];
+    assert.equal(current.body,n.body);
+    assert.equal(current.studio.turns.length,2);
     assert.equal(p.documents[0].id,n.id);assert.equal(p.tasks.length,0);
     await page.locator('.qdw-root').waitFor();await page.getByText(/供审阅的初稿|先区分样本覆盖与可比性/).first().waitFor();
-    await shot('draft');await fromNotes(n);await fromProject(p.name,n);
+    await shot('draft');await fromNotes(current);await fromProject(p.name,current);
     assert.equal((await state()).projects.length,1);
   });
   await check('management',async({page,btn,seed,submit,dialog,shot,state,calls,fromNotes,fromProject,fits})=>{

@@ -1,3 +1,4 @@
+import {researchContext,researchStep,type ResearchCommand} from './researchOutline';
 import {discussionStage,outlineStage,routeRequest} from './requestRouting';
 import {outlineExcerpt,studyLens} from './requestMethods';
 import {currentProduction,productionContext} from './workProduction';
@@ -42,7 +43,7 @@ function tableFor(p:Paper,q:string,cursor?:string){
  if(target)return target;
  if(/再加|补充|按.{0,6}表|原表|这个表|这张表|上一张|[增添补加改删]加?.{0,6}[行列]|第.{1,3}列|更新表/.test(q))return tables.at(-1);
 }
-export function requestWork(note:KnowledgeNote,dir:WorkDirectory,question:string,hint?:WorkAction,cursor?:string,quote?:WorkQuote,paper=readPaper(note),draftTable?:WorkBlock,extras:Pick<WorkSelection,'remarks'|'lens'|'feedback'|'guided'|'noteAction'>&{channel?:ChatChannel;preview?:WorkOffer;decision?:{reuse:boolean};referenceChars?:number}={}):WorkInput{
+export function requestWork(note:KnowledgeNote,dir:WorkDirectory,question:string,hint?:WorkAction,cursor?:string,quote?:WorkQuote,paper=readPaper(note),draftTable?:WorkBlock,extras:Pick<WorkSelection,'remarks'|'lens'|'feedback'|'guided'|'noteAction'>&{research?:ResearchCommand;channel?:ChatChannel;preview?:WorkOffer;decision?:{reuse:boolean};referenceChars?:number}={}):WorkInput{
  const {studio}=note;
  if(!studio?.work)throw Error('请重新打开工作笔记。');
  const {owner,refs}=studio.work;
@@ -57,9 +58,10 @@ export function requestWork(note:KnowledgeNote,dir:WorkDirectory,question:string
  if(extras.feedback&&!feedback)throw Error('成品批注已经变化，请从当前版本重试。');
  const selection:WorkSelection={action,guided:extras.guided,feedback:extras.feedback,cursor,quote,remarks:extras.remarks,lens:action==='study'?extras.lens??studyLens(question,currentProduction(studio.work)?.brief.lens??studio.work.edition?.lens):undefined,revision:note.revision,owner:scopeKey(owner),refs:refs.map(v=>v.key),base};
  if(noteAction)selection.noteAction=noteAction;
+ if(action==='study')selection.research=researchStep(note,extras.research);
  if(quote)selection.anchor=workQuoteSelection(paper.blocks,quote,note.body);
  const options=action==='progress'?candidates(dir,owner,question+' '+(quote?.range||''),refs):[];
- const table=current&&action==='table'?JSON.stringify({id:current.id,title:current.text,cells:current.cells,sources:current.sources?.map(s=>s.url)}):'';
+ const table=current&&action==='table'?JSON.stringify({id:current.id,title:current.text,cells:current.cells,chart:current.chart,sources:current.sources?.map(s=>s.url)}):'';
  if(table.length>7200)throw Error('原表太长，请先缩短内容或分表。');
  // A selection already includes its two neighbours in remarkContext.
  // Keep broader context for requests that explicitly refer to it.
@@ -71,6 +73,7 @@ export function requestWork(note:KnowledgeNote,dir:WorkDirectory,question:string
  if(related.length)selection.assignmentStamp=assignmentStamp(related);
  const parts=[
    '工作笔记 '+JSON.stringify(note.title),
+   selection.research&&researchContext(note,selection.research),
    project&&'当前归属 '+[project.group,project.title].filter(Boolean).join(' / '),
    productionContext(brief&&brief.requirements===question?{...brief,requirements:''}:brief),
    !localEdit&&editionContext(action,selection.lens,dir.tasks,owner,isEdition(action)||brief?related:[]),
@@ -174,6 +177,7 @@ export function makeOffer(input:WorkInput,result:WorkAnswer,turnId:string):WorkO
      to:{label:'逐处核对',after:changes[0].quote.id}};
  }
  if(isEdition(action)){
+   if(action==='study'&&input.selection.research?.phase!=='write')return;
    if(result.issue||!b||!result.blocks.some(x=>x.type==='h')||!result.blocks.some(x=>x.type==='p')){
      result.issue||='未收到完整初稿，原文已保留。可以补充要求再试。';return;
    }
@@ -202,11 +206,13 @@ export function makeOffer(input:WorkInput,result:WorkAnswer,turnId:string):WorkO
  }else if(data.type==='matrix'&&base&&(!result.target||result.target===base.id)){
    to={after:base.id,existing:base,label:'更新原表'};
    data=retainedEdit(base,data,question);
+   if(base.chart&&!data.chart&&data.cells?.[0].length===2)data={...data,chart:base.chart};
    if(!data.sources?.length)data={...data,sources:base.sources};
  }
  return {id:turnId,data,additional:additional.length?additional:undefined,to};
 }
 export function turnOffer(t:StudioTurn,p:Paper):WorkOffer|undefined{
+ if(t.work?.research&&t.work.research.phase!=='write')return;
  if(t.impact||t.work?.noteAction==='questions'||discussionStage(t.methodPlan?.stage)||t.result?.clarification||t.workspace&&!t.workspaceContent)return;
  const result=t.result;
  if(!result)return;

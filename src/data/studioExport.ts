@@ -1,3 +1,4 @@
+import {journalPlate} from './editionPlates';
 import {currentReminder} from './tripReminders';
 import {visitPin} from './maps/personalPin';
 import {workPublication} from './workPublication';
@@ -17,7 +18,7 @@ import {tripRows,csvTravel,byItem,type TripTable} from './studioTable';
 import {railCoverage,optionalCosts,stayCaution,stayReferences,money,priceBasis,expenseType,sumExpenses,categoryTotals} from './studioBudget';
 
 const esc=(s?:string)=>String(s||'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;').replace(/'/g,'&#39;');
-const link=(name:string,href:string)=>publicImageLink(href)?'<a rel="noreferrer" href="'+esc(href)+'">'+esc(name)+'</a>':esc(name);
+const link=(name:string,href:string)=>publicImageLink(href)?'<a target="_blank" rel="noreferrer noopener" href="'+esc(href)+'">'+esc(name)+'</a>':esc(name);
 const para=(s?:string)=>s?'<p>'+esc(s)+'</p>':'';
 function renderDocument(text:string){
   return documentSpans(text).map(span=>{
@@ -193,7 +194,7 @@ export function exportStudio(note:KnowledgeNote,format:'md'|'csv'|'html',images?
           '<small>'+esc(shot.credit)+(page?'　'+link('原页 ↗',page):'')+'</small>'+license+'</li>');
         return '';
       }
-      return '<div><a rel="noreferrer" href="'+esc(page||shot.url)+'"><img loading="lazy" alt="'+esc(shot.caption)+
+      return '<div><a target="_blank" rel="noreferrer noopener" href="'+esc(page||shot.url)+'"><img loading="lazy" alt="'+esc(shot.caption)+
         '" src="'+src+'"><small>'+esc(shot.credit)+'</small></a>'+license+'</div>';
     }).join('');
     const morePhotos=external.length?'<details class="online"><summary>联网看原图 · '+external.length+
@@ -209,10 +210,15 @@ export function exportStudio(note:KnowledgeNote,format:'md'|'csv'|'html',images?
   const linked=!!plan&&!!result&&studio?.generated?.body===body&&!studio.manual;
   const text=linked?[changed,lead,...changed?[]:result.shape.assumptions].filter(Boolean).join('\n'):body;
   const coverSrc=cover&&imageSource(cover.photo.url);
-  const heading=cover&&coverSrc?
-    '<div class="cover"><img alt="'+esc(cover.photo.caption)+'" src="'+coverSrc+'">'+
-    '<h1>'+esc(title)+'</h1><a href="#site'+places.findIndex(p=>p.key===cover.place.key)+'">'+esc(cover.place.name)+' ↗</a></div>':
-    '<h1>'+esc(title)+'</h1>';
+  const travel=studio?.kind==='travel'||!!plan;
+  const days=plan?.days.length||0;
+  const dates=start&&days?[start,days>1&&travelDay(start,days-1)].filter(Boolean).join(' — '):'';
+  const detailsLine=['旅行手记',dates,days&&days+' 天'].filter(Boolean).join('　/　');
+  const heading=travel?
+    '<div class="cover">'+(cover&&coverSrc?'<img alt="'+esc(cover.photo.caption)+'" src="'+coverSrc+'">':journalPlate())+
+    '<div><span>'+esc(detailsLine)+'</span><h1>'+esc(title)+'</h1></div>'+
+    (cover&&coverSrc?'<a href="#site'+places.findIndex(p=>p.key===cover.place.key)+'">'+esc(cover.place.name)+' ↗</a>':
+      '<small>封面插画</small>')+'</div>':'<h1>'+esc(title)+'</h1>';
   const links=plan?.days.map((d,i)=>{
     const date=travelDay(start,i);
     return '<a href="#day'+i+'"><time>'+esc(date?date.slice(5).replace('-',' / '):'第 '+(i+1)+' 天')+'</time>'+
@@ -240,23 +246,50 @@ section:target{background:#fff7e9;outline:8px solid #fff7e9;border-radius:6px}
 .locator small{font-size:10px;margin-top:4px}ol{font-size:14px;flex:1 1 205px;padding-left:2em}li::marker{font-weight:650}.route li{padding:3px 0;overflow-wrap:anywhere}.route li span{display:inline-block;padding-left:5px;font-size:12px;white-space:nowrap}.route li span a{color:#5d6b64}
 dl{display:grid;grid-template-columns:5em 1fr;gap:13px}dt{font-weight:650}dd{margin:0}
 .departure{margin:12px 0;font-size:13px}.risk{color:#96431e}aside.risk{background:#fef4e7}b{font-size:18px}
-a:hover{text-decoration-thickness:2px}.cover{border-radius:22px;background:#203532;position:relative;overflow:hidden;isolation:isolate;display:flex;align-items:end;
- min-height:clamp(222px,26vw,326px);margin:1em 0 1.35em;padding:clamp(20px,3.6vw,38px);color:white;break-inside:avoid}
-.cover img,.cover:after{position:absolute;inset:0;height:100%;z-index:-2}.cover:after{content:"";background:linear-gradient(180deg,transparent 12%,#0b1a3055 50%,#061424df);z-index:-1}
+a:hover{text-decoration-thickness:2px}.cover{border-radius:12px;background:#203532;position:relative;overflow:hidden;isolation:isolate;display:flex;align-items:end;
+ min-height:clamp(245px,37vw,387px);margin:0 0 1.8em;padding:clamp(22px,4.4vw,54px);color:white;break-inside:avoid}
+.cover img,.cover .journal-art,.cover:after{position:absolute;inset:0;height:100%;width:100%;z-index:-2;border-radius:0}
+.cover:after{content:"";background:linear-gradient(180deg,transparent 19%,#10283130 49%,#061b22df);z-index:-1}
+.cover>div{max-width:94%}.cover span{display:block;font-size:13px;font-weight:580;letter-spacing:.11em;margin-bottom:10px}
+.cover>small{position:absolute;right:18px;bottom:14px;color:#ffffffc9;font-size:11px}
+.cover:has(.journal-art):after{background:linear-gradient(35deg,#08262cef 2%,#08262c88 36%,transparent 63%)}
+.cover h1{font-size:clamp(32px,5.15vw,61px);line-height:1.25;font-family:Georgia,"Songti SC","Noto Serif CJK SC",serif}
 .cover h1{margin:0;color:white;text-wrap:balance}.cover a{position:absolute;right:16px;top:16px;background:#ffffffe8;text-decoration:none;padding:5px 12px;font-size:13px;border-radius:20px;max-width:80%;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
-nav.index{padding:0;background:transparent;margin:1.7em 0}nav.index div{margin-top:10px;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));column-gap:30px}
-nav.index a{display:flex;align-items:baseline;margin:0;gap:16px;padding:10px 0;border-top:1px solid #e3e8e5;text-decoration:none;color:#15231f}
-nav.index a:hover span{text-decoration:underline}nav.index time{flex:none;color:#775536;font-size:13px;font-weight:600}
+.journal{font-family:-apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC",sans-serif;color:#1a3533}
+.journal .note-body:not(:empty){padding:0 clamp(0px,2vw,24px);line-height:1.94}
+.journal .note-body>:first-child{margin-top:0}
+.journal .note-body :is(h1,h2,h3),.journal article h2{font-family:Georgia,"Songti SC","Noto Serif CJK SC",serif;font-weight:700}
+.journal article{padding-top:clamp(32px,6vw,75px)}
+.journal article header{border-top:1px solid #bed1c7;padding-top:19px}
+.journal article header small{display:flex;align-items:center;gap:10px;font-size:13px;color:#a04727}
+.journal article header small:before{content:"";width:20px;height:2px;background:currentColor}
+.journal article header a{text-decoration:none;font-size:12px}
+.journal article h2{font-size:clamp(24px,3.3vw,36px);line-height:1.5;margin-bottom:20px}
+.journal article section{border-bottom-color:#e3ebe6}
+.journal article section time{font-weight:670;color:#315a54}
+.journal time small{font-weight:450;margin-top:4px}
+.journal .route{margin-bottom:16px}
+.journal .links{margin-top:10px}
+.journal article figure:not(:empty){margin-block:26px;gap:16px}
+.journal article figure>div:first-child:nth-last-child(3){grid-column:span 2}
+.journal article figure>div:first-child:nth-last-child(3) img{aspect-ratio:16/9}
+.journal article figure small{padding-top:6px}
+.journal article figure a{text-decoration:none}
+.journal article figure a:hover{text-decoration:underline}
+nav.index{padding:clamp(19px,3vw,34px);background:#f4f5ef;border-radius:9px;margin:1.7em 0}
+nav.index>b{color:#31534a;font-size:15px;letter-spacing:.09em}nav.index div{margin-top:10px;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));column-gap:30px}
+nav.index a{display:flex;align-items:baseline;margin:0;gap:16px;padding:10px 0;border-top:1px solid #dce4d9;text-decoration:none;color:#15231f}
+nav.index a:hover span{text-decoration:underline}nav.index time{flex:none;color:#9e492b;font-size:13px;font-weight:600}
 aside.ledger{font-size:14px}.ledger p{border-top:1px solid #e1e5e3;padding:.45em 0;break-inside:avoid}.ledger details{padding-top:.7em}.ledger summary{font-weight:600;cursor:pointer}
 @media(max-width:670px){nav.index div{grid-template-columns:1fr}.cover{padding-top:76px}.cover h1{font-size:28px}section{grid-template-columns:1fr;gap:4px}time small{display:inline;margin-left:8px}}
-@media print{.cover{min-height:150px;print-color-adjust:exact;-webkit-print-color-adjust:exact}.cover h1{font-size:25px}.cover a{display:none}nav.index a{padding:5px 0}article{break-before:page;padding-top:0}body{padding:0;font-size:11pt}header a{display:none}figure{break-inside:avoid}}
+@media print{.cover{min-height:150px;print-color-adjust:exact;-webkit-print-color-adjust:exact}.cover h1{font-size:25px}.cover a{display:none}nav.index a{padding:5px 0}.journal article,article{break-before:page;padding-top:0}body{padding:0;font-size:11pt}header a{display:none}figure{break-inside:avoid}}
 .note-body :is(h1,h2,h3,h4,h5,h6){line-height:1.45;margin:1.4em 0 .55em;letter-spacing:-.01em}
 .note-body h1{font-size:28px}.note-body h2{font-size:24px}.note-body h3{font-size:21px}.note-body h4{font-size:19px}.note-body h5{font-size:17px}.note-body h6{font-size:16px}
 .activity-pic{float:right;width:min(26%,145px);margin:0 0 9px 16px}.activity-pic img{display:block;width:100%;height:auto;aspect-ratio:1.4;object-fit:cover;border-radius:10px}
 .note-body pre{white-space:pre-wrap;overflow-wrap:anywhere}
 .note-card{border:1px solid #e9e4dd;border-radius:15px;background:#fbfaf7;padding:16px 20px;margin:1em 0;break-inside:avoid}
 .note-card>b{font-size:13px;color:#9e4b21}
-</style><body id="top">${heading}<div class="note-body">${renderDocument(text)}</div>
+</style><body id="top" class="${travel?'journal':'document'}">${heading}<div class="note-body">${renderDocument(text)}</div>
 ${links?'<nav class="index"><b>每日行程</b><div>'+links+'</div></nav>':''}
 ${costIndex(report)}
 ${gallery?'<nav><b>地点与实景</b><br>'+gallery+'</nav>':''}

@@ -83,6 +83,18 @@ for(const q of ['解释一下PPT是什么','总结一下这份PPT','做一个PPT
   assert.equal(routeRequest(q).stage,'answer',q);
 }
 assert.equal(routeRequest('大纲已确认，现在写全文',undefined,{stage:'outline',channel:'research'}).edition,'study');
+const studyText='将这些资料整理成研究报告';
+const step=(phase?:'revise'|'write')=>studioMethodPlan(undefined,studyText,{
+  mode:'note',channel:'research',action:'study',studyPhase:phase,lens:'benchmark'});
+assert.equal(step()?.stage,'outline');
+assert.equal(step('revise')?.stage,'outline');
+assert.equal(step('write')?.stage,'draft');
+assert.equal(step('write')?.method,'research.benchmark');
+assert.equal(studioInput(studyText).route.channel,'research');
+assert.equal(studioInput('摘录“将这些资料整理成研究报告”，我只想讨论可比性').route.mode,'note');
+assert.equal(routeRequest(studyText,'briefing').edition,'briefing');
+assert.equal(studioMethodPlan(undefined,'报告的结论可靠吗？',{mode:'note',action:'talk',channel:'research'})?.stage,'answer');
+assert.equal(studioMethodPlan(undefined,'大纲已确认，现在写全文',{mode:'note',action:'study',channel:'research'})?.stage,'outline');
 assert.equal(routeRequest('大纲已确认，现在写全文',undefined,{stage:'presentation-outline',channel:'briefing'}).edition,undefined);
 assert.equal(homeAction('只记下明天汇报哪些事？',studioRoute('只记下明天汇报哪些事？')),'record');
 assert.equal(homeAction('只记下给总经理做工作汇报',studioRoute('只记下给总经理做工作汇报')),'record');

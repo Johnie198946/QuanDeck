@@ -5,6 +5,7 @@ import { isChecklist, templates, type TemplateId } from '../../data/sentenceTemp
 import { Icon, type IconName } from '../ui/Icon';
 import type {CardDesign} from '../../data/agentCard';
 import {AgentFace, Carrier} from './AgentCard';
+import {WorkChartImage} from './WorkChartImage';
 import {WorkArt} from './WorkArt';
 import {CardAlbum} from './CardAlbum';
 import './sentence-card.css';
@@ -304,6 +305,7 @@ export function SentenceCard({
         )}
       </div>
       <div className="qsentence-face">
+        {fields.work?.chart&&design?.parts[0]?.kind==='matrix'&&<WorkChartImage title={design.title} spec={fields.work.chart} cells={[design.parts[0].columns,...design.parts[0].rows]}/>}
         {fields.work?.drawing&&<WorkArt art={fields.work.drawing} name={design?.title||text}/>}
         {media && <CardAlbum media={media} />}
         {design?<AgentFace card={design} checks={checks} toggle={toggle} change={changeDesign}/>:<CardBody data={view} checks={checks} toggle={toggle} />}

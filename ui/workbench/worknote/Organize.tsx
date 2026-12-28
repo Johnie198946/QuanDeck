@@ -201,7 +201,7 @@ export function Organize({kind:initial,autoCreate=false,note,text='',clips,scope
      </button>}
      {issue&&<p role="alert">{issue}</p>}
    </div>
-   <footer><small>{copy?'保留原篇，单独编辑新稿':'先改文案，确认后预览成品'}</small><button type="button" disabled={busy} onClick={()=>void submit()}>{busy?'准备中…':'起草'+editionNames[kind]}<Icon name="arrow-right" size={15}/></button></footer>
+   <footer><small>{kind==='study'?'先批注提纲，确认后再写正文':copy?'保留原篇，单独编辑新稿':'先改文案，确认后预览成品'}</small><button type="button" disabled={busy} onClick={()=>void submit()}>{busy?'准备中…':kind==='study'?'生成研究提纲':'起草'+editionNames[kind]}<Icon name="arrow-right" size={15}/></button></footer>
  </ModalDialog>
  {choose&&<div className="qd-writing"><Projects current={membership||{refs:[]}} references={typeof choose==='object'} initialScope={typeof choose==='object'?choose.scope:undefined} conversation={copy?undefined:note?.studio} skip={note?.id} close={()=>selectProject(false)} save={v=>{assign(v);match(undefined);remember(prev=>prev&&{...prev,link:v});automatic(false);selectProject(false)}}/></div>}
  </>,document.body);

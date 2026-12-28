@@ -15,9 +15,9 @@ import {ArchivedPreview} from './ArchivedPreview';
 type Props={
   note:KnowledgeNote;tasks:WorkTarget[];project?:string;disabled:boolean;pending:boolean;inlineReview:boolean;working:boolean;changedInputs:boolean;waiting:boolean;
   flush:()=>Promise<KnowledgeNote>;changed:(note:KnowledgeNote)=>void;
-  ask:(d:ChatDraft)=>void;preview:(note:KnowledgeNote)=>void;showReview:()=>void;
+  ask:(d:ChatDraft)=>void;preview:(note:KnowledgeNote)=>void;showOutline:()=>void;showReview:()=>void;
 };
-export function ProductionBar({note,tasks,project,disabled,pending,inlineReview,working,changedInputs,waiting,flush,changed,ask,preview,showReview}:Props){
+export function ProductionBar({note,tasks,project,disabled,pending,inlineReview,working,changedInputs,waiting,flush,changed,ask,preview,showOutline,showReview}:Props){
   const {toast}=useWorkdeck();
   const info=note.studio!.work!,plan=currentProduction(info)!;
   const step=pending?'review':productionStep(note)!;
@@ -40,6 +40,7 @@ export function ProductionBar({note,tasks,project,disabled,pending,inlineReview,
   const close=()=>{if(!busy)show(undefined)};
   const revise=()=>void action(async saved=>changed(await reopenCopy(saved)));
   function primary(){
+    if(step==='outline'){showOutline();return}
     if(step==='review'){showReview();return}
     if(stale){void action(async saved=>{changed(await reopenCopy(saved));show('history')});return}
     if(step==='prepare'){
@@ -56,13 +57,14 @@ export function ProductionBar({note,tasks,project,disabled,pending,inlineReview,
       const approved=await approveCopy(saved,project);changed(approved);preview(approved);
     });
   }
-  const phase=step==='archived'?3:step==='preview'?2:step==='prepare'||step==='sync'?0:1;
+  const study=plan.brief.edition==='study';
+  const phase=step==='prepare'||step==='sync'?0:step==='outline'?1:(study?1:0)+(step==='archived'?3:step==='preview'?2:1);
   const label=working?'等待回复':productionLabels[step];
   const hint=changedInputs?working?'新材料将在下一轮使用':'材料有更新，当前稿件采用发送时的内容':
     working?'可以先离开，稍后从首页回来':step==='prepare'?readiness:stale?'批注保留在上一版':'';
   const needs=()=>{edit(plan.brief);show('needs')};
   const canEdit=!blocked&&!pending&&!reviewing&&!stale;
-  const steps=['准备','文案','校对','归档'];
+  const steps=['准备',...study?['提纲']:[],'文案','校对','归档'];
   return <div className="qd-production" role="group" aria-label="材料进度">
     {hint&&<small className={changedInputs?'materialChanged':''} title={hint}>{hint}</small>}
     <NoteMenu name={'材料进度 · '+label} className="stageMenu" hint="查看材料需求、批注与归档"
@@ -89,7 +91,7 @@ export function ProductionBar({note,tasks,project,disabled,pending,inlineReview,
         text:'请按当前材料需求审阅文案，优先列出最影响交付的补证、删改或澄清建议，每条附简短理由。最多五条，先给意见。'})}>请审稿</button>}
       <button type="button" disabled={blocked} className={step==='review'?'jumpToReview':'primary'}
         aria-label={step==='edit'?'确认文案并预览':undefined} onClick={primary}>
-        {stale?'查看旧版批注':step==='prepare'?'起草文案':step==='review'?'查看建议':reviewing?'查看成品':'确认并预览'}<I n="chevron-right" size={14}/>
+        {stale?'查看旧版批注':step==='outline'?'查看提纲':step==='prepare'?study?'生成研究提纲':'起草文案':step==='review'?'查看建议':reviewing?'查看成品':'确认并预览'}<I n="chevron-right" size={14}/>
       </button>
     </>}
     {dialog==='needs'&&<Modal title="材料需求" onClose={close} foot={<>

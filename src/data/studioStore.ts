@@ -15,6 +15,7 @@ import {checkedPhotoCheckpoint,checkedPhotoPages,initialPhotoBody,type PhotoPurp
 import {isLocalOnly} from './chat/commands';
 import {channelEdition,channelFormat,editionChannel,mentionsLastAnswer,requestedChannel,type ChatChannel} from './chat/channels';
 import {markdown,readPaper,stampPaper} from './workPaper';
+import {checkResearchStep,matchesResearchDraft,outlineReview,readResearchOutline} from './researchOutline';
 import {makeOffer,type WorkInput} from './workRequest';
 import {verifiedPoints} from './noteReading';
 import {acceptsLastDraft,itineraryAction,sameTripOwner,sameTripRequest,tripOwner} from './tripContinuity';
@@ -1141,7 +1142,7 @@ export async function submitStudio(note:KnowledgeNote,mode:StudioMode,question:s
   const resumedPlan=failed&&failed.id===link?.turnId&&failed.question===user?failed.methodPlan:undefined;
   const fields=(resolved=false)=>({mode,
     methodPlan:direct||query||impact||original||reference||operation||work?.selection.noteAction||interpret&&!resolved?undefined:
-      resumedPlan??studioMethodPlan(note.studio,authored,{mode,channel:profile,action:work?.selection.action,lens:work?.selection.lens,photos:!!photoBrief,resolved}),
+      (work?.selection.research?undefined:resumedPlan)??studioMethodPlan(note.studio,authored,{mode,channel:profile,action:work?.selection.action,studyPhase:work?.selection.research?.phase,lens:work?.selection.lens,photos:!!photoBrief,resolved}),
     ...dialogue&&{dialogue:true},channel:profile,work:work?.selection,flight:tickets?.flight,...operation&&{operation},
     ...note.studio?.kind==='travel'&&{tripOwner:tripOwner(note.studio),tripDestination:note.studio.trip?.destination},
     ...mode==='ideas'&&submission?.expandIdeas&&!reference&&!work&&!query&&{expansion:true},
@@ -1236,6 +1237,7 @@ export async function submitStudio(note:KnowledgeNote,mode:StudioMode,question:s
           throw Error('这组问题已经变化，请回到最新对话。');
       }
       checkWork(s);
+      if(work)checkResearchStep(current,work.selection);
       if(!interpret)setKind(s);
       if(mode==='ideas'){
         initial.basedOnPlan=current.projectTripPlan?.revision??0;
@@ -1310,7 +1312,7 @@ export async function submitStudio(note:KnowledgeNote,mode:StudioMode,question:s
         ...initial.expansion&&saved.studio&&{expandIdeas:{
           seen:studioPlaces(saved.studio).slice(0,240).map(p=>[p.name,p.region,p.local] as [string,string,string])}},
         ...mode==='plan'&&!work&&{planBrief:itineraryBrief(saved,context,resume)},pictures,
-        work:work&&{action:work.selection.action,...work.selection.noteAction&&{noteAction:work.selection.noteAction},
+        work:work&&{action:work.selection.action,...work.selection.research&&{studyPhase:work.selection.research.phase},...work.selection.noteAction&&{noteAction:work.selection.noteAction},
           ...work.selection.action==='talk'&&(work.selection.guided||work.selection.feedback)&&{adviceOnly:true}}});
       if('route' in reply)throw Error('本次回复没有完成，请重试。');
       return reply;
@@ -1350,6 +1352,7 @@ export async function submitStudio(note:KnowledgeNote,mode:StudioMode,question:s
           if(current.revision!==saved.revision||s.briefRevision!==saved.studio?.briefRevision||
             current.projectTripPlan?.revision!==saved.projectTripPlan?.revision)throw Error('笔记或行程已更新，请从最新版本继续。');
           checkWork(s);
+          if(work)checkResearchStep(current,work.selection);
           if(!sameTripRequest(s,initial))throw Error('旅行条件或归属已变化，请重新发送。');
           if(transfer){
             // The editor may not be mounted yet, or the user may have switched notes.
@@ -1396,6 +1399,19 @@ export async function submitStudio(note:KnowledgeNote,mode:StudioMode,question:s
           setKind(s);
           turn.resolved=true;
           delete turn.interpret;
+        }
+      }
+      if(turn.work?.action==='study'){
+        checkResearchStep(current,turn.work);
+        if(turn.work.research?.phase!=='write'){
+          const outline=readResearchOutline(result.work?.outline);
+          if(!outline||!result.work)throw Error('未收到完整研究提纲，原稿和批注已保留，请重试。');
+          result.work.outline=outline;
+          result.work.blocks=[];
+          delete result.work.changes;
+          result.work.updates=[];
+        }else if(!matchesResearchDraft(outlineReview(current)!.outline,result.work)){
+          throw Error('初稿章节与确认的提纲不符，请重试。原文未改动。');
         }
       }
       const checked=checkedDraft(turn,result);

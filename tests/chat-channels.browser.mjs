@@ -1,15 +1,18 @@
 import assert from 'node:assert/strict';
+import {homedir} from 'node:os';
 import {readTravelReceipt} from '../desktop/app/travel-receipt.mjs';
 
 const {chromium}=await import(process.env.QUANDECK_PLAYWRIGHT_MODULE||'playwright');
-const browser=await chromium.launch({channel:'chrome',headless:true});
+const browser=await chromium.launch({executablePath:homedir()+'/.codex/browser-tests/chromium'});
 const url=process.env.QUANDECK_UI_URL||'http://127.0.0.1:4173';
 const key='quandeck.personal-knowledge.v1';
 const errors=[];
 try{
   for(const home of [true,false]){
-    const page=await browser.newPage({viewport:{width:1440,height:950},locale:'zh-CN',reducedMotion:'reduce'});
-    page.setDefaultTimeout(9000);
+    const context=await browser.newContext({viewport:{width:1440,height:950},locale:'zh-CN',reducedMotion:'reduce'});
+    try{
+    const page=await context.newPage();
+    page.setDefaultTimeout(14000);
     page.setDefaultNavigationTimeout(60000);
     page.on('pageerror',e=>{errors.push(e.message);console.error(e.message)});
     await page.route('**/*',route=>new URL(route.request().url()).origin===url?route.continue():route.abort());
@@ -75,6 +78,14 @@ try{
             {id:crypto.randomUUID(),type:'h',text:'第一节'},
             {id:crypto.randomUUID(),type:'p',text:channel==='research'?'研究正文标记':'汇报正文标记'}
           ]:[]};
+          if(input.work?.action==='study'){
+            if(input.work.studyPhase==='outline'){
+              work.outline={title:shape.title,focus:'哪些资料可信？',sections:[
+                {title:'第一节',point:'梳理资料',evidence:'原始数据'},
+                {title:'第二节',point:'核对数据',evidence:'用户资料'}]};
+              work.blocks=[];
+            }else work.blocks.push({id:crypto.randomUUID(),type:'h',text:'第二节'},{id:crypto.randomUUID(),type:'p',text:'核对来源。'});
+          }
           return {noteId,revision,requestId,mode,at:new Date().toISOString(),shape,work,raw:'test',
             sourceIds:[noteId+'@'+revision],stats:[{provider:'codex',requestId,model:'synthetic-default'}]};
         }
@@ -125,7 +136,7 @@ try{
       await needs.getByLabel('主要给谁看？').waitFor();
       assert.equal(await needs.getByLabel('成稿要求').inputValue(),question);
       assert.deepEqual(await requests(),[]);
-      await needs.getByRole('button',{name:'起草研究报告'}).click();
+      await needs.getByRole('button',{name:'生成研究提纲'}).click();
     }else await button('一起梳理').click();
     const first=await wait(0);
     assert.equal(first.question,question);
@@ -142,14 +153,20 @@ try{
       assert.equal(initial.studio.turns.length,1);
       assert.equal(initial.studio.turns[0].result.stats.length,2);
     }
-    if(home)assert.equal(initial.studio.turns[0].work.offer.edition.kind,'study');
+    if(home){
+      assert.equal(initial.studio.turns[0].work.offer,undefined);
+      assert.equal(first.work.studyPhase,'outline');
+      await button('确认提纲并生成正文').click();
+      assert.equal((await wait(1)).work.studyPhase,'write');
+      assert.equal((await read()).studio.turns[1].work.offer.edition.kind,'study');
+    }
     await next.waitFor();
     if(!await picker.isVisible())await page.getByRole('tab',{name:'对话',exact:true}).click();
     await next.fill('把刚才的研究报告改成工作汇报');
     assert.match(await picker.locator('option').first().textContent(),/工作汇报/);
     await shot('switch');
     await next.press('Enter');
-    const second=await wait(1);
+    const second=await wait(home?2:1);
     assert.equal(second.channel,'briefing');
     assert.equal(second.mode,home?'note':'write');
     if(home){
@@ -165,10 +182,10 @@ try{
       assert.equal(await picker.inputValue(),'management');
       await next.fill('先列出需要协调的事情');
     }
-    assert.equal((await requests()).length,2);
+    assert.equal((await requests()).length,home?3:2);
     assert.ok(await next.evaluate(el=>document.activeElement===el));
     await page.locator(home?'.promptArea':'.qds-compose').getByRole('button',{name:'发送',exact:true}).click();
-    const third=await wait(2);
+    const third=await wait(home?3:2);
     assert.equal(third.channel,'management');
     assert.doesNotMatch(third.context,/研究正文标记|汇报正文标记/);
     assert.equal(await picker.inputValue(),'');
@@ -184,7 +201,7 @@ try{
       await include.check();
       assert.equal(await include.isChecked(),true);
       await page.keyboard.press('Escape');
-      assert.equal((await requests()).length,3);
+      assert.equal((await requests()).length,4);
     }else{
       const fourth=await wait(3);
       assert.equal(fourth.mode,'ideas');
@@ -192,18 +209,18 @@ try{
     }
     const retry=page.locator(home?'.assistant .answer':'.qds-answer').filter({hasText:'项目答复标记'}).getByRole('button',{name:'重新生成'});
     await retry.click();
-    const again=await wait(home?3:4);
+    const again=await wait(4);
     assert.equal(again.channel,'management');
     assert.equal(again.question,third.question);
     assert.equal((await read()).body,initial.body);
     assert.equal((await read()).studio.kind,'note');
     assert.equal((await read()).studio.format,'研究报告');
-    assert.equal((await requests()).length,home?4:5);
+    assert.equal((await requests()).length,5);
     if(home){
       await decide('management',true);
       await next.fill('把这项事交到三组人手里，给我一份可以照着执行的底稿');
       await next.press('Enter');
-      const draft=await wait(4);
+      const draft=await wait(5);
       const [probe]=await page.evaluate(()=>window.decisions);
       assert.equal(probe.interpret.scope,'work');
       assert.equal(probe.context,undefined);
@@ -230,7 +247,7 @@ try{
       await page.keyboard.press('Escape');
       await page.waitForFunction(k=>!JSON.parse(localStorage.getItem(k)).notes[0].studio.work.travelQuestion,key);
       assert.equal(await next.inputValue(),changeTrip);
-      assert.equal((await read()).studio.turns.length,5);
+      assert.equal((await read()).studio.turns.length,6);
       assert.equal((await read()).body,initial.body);
     }
     if(!home){
@@ -539,7 +556,11 @@ try{
     assert.ok(project.timing.acceptedMs<=project.timing.firstTextMs&&project.timing.firstTextMs<=project.timing.receivedMs);
     assert.equal(project.timing.retries,undefined);
     assert.match(project.label,/受理.*收到首段/);
-    await page.close();
+    }catch(error){
+      const page=context.pages()[0];
+      if(page)console.error('Channel scenario',home?'home':'note',(await page.locator('body').innerText({timeout:2000}).catch(()=>'')).slice(-900));
+      throw error;
+    }finally{await context.close()}
   }
   assert.deepEqual(errors,[]);
   console.log('Chat channels: direct relay, local-only override, ephemeral receipt, both captures, keyboard and pointer, responsive widths, scoped prompts, retry after a switch, saved note and reload passed');

@@ -1,3 +1,4 @@
+import {journalPlate} from '../../../src/data/editionPlates';
 import { effectsReduced } from '../../../src/components/ui/useReducedEffects';
 import {materialLabel} from '../../../src/data/materialLabel';
 import {tripChecks} from '../../../src/data/studioConnections';
@@ -101,6 +102,8 @@ export function Document({job,edit,quote,undo}:{job:Job;edit:(component?:string)
   const last=start&&plan&&travelDay(start,plan.days.length-1);
   const range=last&&start?shortDate(start)+' – '+(start.slice(0,7)===last.slice(0,7)?Number(last.slice(8))+' 日':shortDate(last)):'';
   const headline=guide&&plan?plan.title||note.title:note.title;
+  const jacket=travel&&!scene&&!!(plan||studio.generated||studio.fromExisting);
+  const art=useMemo(()=>jacket?'data:image/svg+xml;charset=utf-8,'+encodeURIComponent(journalPlate()):'',[jacket]);
   const linked=linkedGuide(note);
   const tools=useDocumentEdits(linked,undo);
   const [editing,showTools]=useState(false);
@@ -123,10 +126,11 @@ export function Document({job,edit,quote,undo}:{job:Job;edit:(component?:string)
     if(e.target instanceof Element&&e.target.closest('.qds-shelf,.qds-quote-btn,dialog,.qsentence-card,button,input,textarea'))return;
     if(content.current)tools.select(content.current);
   }
-  return <article className="qds-pad qds-doc" ref={content} onMouseUp={selected} onKeyUp={selected}>
+  return <article className="qds-pad qds-doc" data-travel={travel||undefined} ref={content} onMouseUp={selected} onKeyUp={selected}>
     {ready&&hero&&scene&&<button type="button" className="qds-cover qds-visual" onClick={()=>open(hero,scene.url)} aria-label={'查看封面地点 '+hero.name}>
       <Picture photos={[scene]} full alt={hero.name} onFail={url=>skip(old=>new Set(old).add(url))}/>{!guide&&<span><Icon name="map-pin" size={13}/>{hero.name}</span>}
     </button>}
+    {art&&<div className="qds-cover qds-journal-art"><img src={art} alt=""/><span>封面插画</span></div>}
     {docHead}
     {!guide&&!firstPlan&&<div className="qds-actions qds-shelf" role="toolbar" aria-label="文档工具栏">
       {ready&&<button type="button" className="qds-text" aria-expanded={editing} onClick={()=>showTools(!editing)}>

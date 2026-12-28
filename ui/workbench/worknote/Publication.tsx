@@ -12,6 +12,7 @@ import {desktopHost} from '../../../src/integration/desktop';
 import {saveProjectDocument} from '../../../src/integration/projectDocuments';
 import type {KnowledgeNote} from '../../../src/data/knowledgeNotes';
 import {I} from './common';
+import {publicationFrameHtml} from '../../../src/components/runtime/sanitizeHtmlDocument';
 import './publication.css';
 
 // The preview and the file share the same saved snapshot. No script, account
@@ -54,6 +55,6 @@ export function Publication({note,project,close,review}:{note:KnowledgeNote;proj
      <DialogCloseButton label="返回编辑" onClick={close}/>
    </header>
    {(issue||notice)&&<p role={issue?'alert':'status'}>{issue||notice}</p>}
-   <div><iframe title="网页成稿" className={narrow?'narrow':''} sandbox="allow-popups allow-popups-to-escape-sandbox" referrerPolicy="no-referrer" srcDoc={html}/></div>
+   <div><iframe title="网页成稿" className={narrow?'narrow':''} sandbox="allow-popups allow-popups-to-escape-sandbox" referrerPolicy="no-referrer" srcDoc={publicationFrameHtml(html)}/></div>
  </ModalDialog>,document.body);
 }

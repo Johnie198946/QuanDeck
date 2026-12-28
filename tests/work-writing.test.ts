@@ -123,12 +123,24 @@ assert.deepEqual(spread[1].images![0].drawing,drawing);
  assert.throws(()=>requestWork(note,dir,'修订','review',undefined,undefined,paper,undefined,{remarks:[mark(1,3),mark(2,4)]}),/重叠/);
  assert.equal(makeOffer(request,parseWorkAnswer({answer:'错位',changes:[{index:1,text:'a'},{index:1,text:'b'}]},'test')!,'mismatch'),undefined);
  for(const mode of ['study','briefing','management'] as const){
-   const plan=requestWork(note,dir,'使用花园资料',mode,undefined,undefined,paper,undefined,{lens:'benchmark'});
+   let plan=requestWork(note,dir,'使用花园资料',mode,undefined,undefined,paper,undefined,{lens:'benchmark'});
+   if(mode==='study'){
+     const study=structuredClone(note);
+     const review=parseWorkAnswer({outline:{title:'试验窗口',focus:'如何核对种植效果？',sections:[
+       {title:'利用率',point:'比较各品种',evidence:'种植记录'},
+       {title:'下一步',point:'准备复查',evidence:'实地观察'},
+     ]}},'test')!;
+     assert.equal(makeOffer(plan,review,'outline'),undefined);
+     study.studio!.turns=[{id:'outline',question:plan.question,mode:'note',at,work:plan.selection,
+       result:{work:review,shape:{answer:'请核对样本',sources:[]}} as any}];
+     plan=requestWork(study,dir,'按提纲写作',mode,undefined,undefined,paper,undefined,
+       {lens:'benchmark',research:{phase:'write',base:'outline'}});
+   }
    const answer=parseWorkAnswer({answer:'初稿完成',title:'试验 <script>窗口',blocks:[
      {type:'p',text:'种植期 [1]'},{type:'h',level:2,title:'利用率'},{type:'flow',title:'过程',items:['育苗','观察','记录']},
      {type:'illustration',title:'实验步骤',labels:['选苗','<script>','记录'],paths:[['M0 1L2 4','#aabbcc'],['M2 4L5 7','#bb1334'],['M5 7L0 1','#ff2211']]},
      {type:'matrix',title:'交付',cells:[['品种','结果'],['A','<iframe>']]},
-     {type:'checklist',title:'下一步',items:['记录','收集']}
+     {type:'h',title:'下一步'},{type:'checklist',title:'下一步',items:['记录','收集']}
     ],sources:[{title:'记录',url:'https://example.org/public'}]},'test')!;
    const edit=makeOffer(plan,answer,'edition')!;
    const draft=structuredClone(note);

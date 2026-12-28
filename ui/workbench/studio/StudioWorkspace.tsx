@@ -41,6 +41,7 @@ import {Bookings,type BookingView} from './Bookings';
 import {TripMedia} from './TripMedia';
 import {PlanEditor} from './PlanEditor';
 import {DayPreview} from './TripChoices';
+import {EditionReader} from './EditionReader';
 import {Document,Sources,ExportDocument,TextEditor} from './Document';
 import {Organize,type OutputType} from '../worknote/Organize';
 import {WorkWorkspace} from '../worknote/WorkWorkspace';
@@ -55,11 +56,11 @@ import './itinerary.css';
 import './trip-choices.css';
 import './stop-edit.css';
 
-const glyph:Record<Tab,IconName>={ideas:'bulb',bookings:'bed',media:'picture',body:'box',traffic:'train',guide:'bookmark',schedule:'list-bullets',explore:'map-pin',
+const glyph:Record<Tab,IconName>={edition:'box',ideas:'bulb',bookings:'bed',media:'picture',body:'document',traffic:'train',guide:'bookmark',schedule:'list-bullets',explore:'map-pin',
   saved:'star',calendar:'calendar',map:'map',inspire:'picture',sources:'link'};
 const travelTabs:Tab[]=['ideas','explore','schedule','map','calendar','bookings','sources'];
 const secondary:Tab[]=['saved','traffic','inspire','media','guide'];
-const plain:Tab[]=['body','sources'];
+const plain:Tab[]=['body','sources','edition'];
 type Tools={backLabel?:string;tripReceipts?:ReceiptAnchor[];tripSources?:boolean;openNote:(id:string)=>void;progressId?:string;note:KnowledgeNote;back:()=>void;formatting:FormatSource};
 
 export function StudioWorkspace(props:Tools&{library:KnowledgeLibrary}){
@@ -203,8 +204,10 @@ function StudioContent({note,library,back,backLabel,formatting,openNote,tripSour
     void (async()=>{
       const target=format?await formatting.flush():note;
       if(!target)throw Error('请先写下一句话。');
-      const edition=!travel&&mode==='write'&&/html|markdown|\.md\b|网页演示|离线网页/iu.test(q)&&!submission?.interpret&&!submission?.workspace&&!submission?.reference&&channelEdition(submission?.channel);
-      if(edition&&!pics?.length){chooseOutput({kind:edition,text:q});return}
+      const outputKind=channelEdition(submission?.channel);
+      const edition=!travel&&mode==='write'&&(outputKind==='study'||/html|markdown|\.md\b|网页演示|离线网页/iu.test(q))&&
+        !submission?.interpret&&!submission?.workspace&&!submission?.reference&&outputKind;
+      if(edition&&!pics?.length){chooseOutput({kind:edition,text:q,sent:submission?.onSaved});return}
       if(edition){
         const linked=await linkStudioProject(target,{refs:[]});
         const input=requestWork(linked,writingDirectory(projectSnapshots,[]),q,edition);
@@ -265,7 +268,7 @@ function StudioContent({note,library,back,backLabel,formatting,openNote,tripSour
   const name=note.title||'未命名笔记';
   const latest=[...studio.turns].reverse().find(t=>t.applied);
   const items=travel?[...travelTabs,...(completed||studio.generated||studio.fromExisting||tab==='body'?['body' as const]:[]),
-    ...secondary.includes(tab)?[tab]:[]]:plain;
+    'edition' as const,...secondary.includes(tab)?[tab]:[]]:plain;
   const reversible=!!latest?.previous&&canSync(note)&&(latest.mode!=='plan'||latest.planRevision===plan?.revision);
   const toggleChat=()=>{
     if(folded){openChat();return}
@@ -275,6 +278,9 @@ function StudioContent({note,library,back,backLabel,formatting,openNote,tripSour
   };
   const activate=(t:Tab)=>{
     if(chatting&&t===tab){hide(true);return}
+    if(t==='edition'&&format&&tab==='body'){
+      void formatting.flush().then(()=>go(t),e=>notice(message(e),true));return;
+    }
     if(t==='map'){locate(undefined);mapScope(scheduled&&['schedule','body','calendar','traffic','guide'].includes(tab))}
     go(t);
   };
@@ -405,7 +411,7 @@ function StudioContent({note,library,back,backLabel,formatting,openNote,tripSour
               <button type="button" className="qds-action" onClick={finish}>查看影响</button>
             </div>}
             {travel&&tab==='schedule'&&<div className="qds-schedule-proposal"><Proposal/></div>}
-            {tab==='body'&&format&&!travel?<FormatPane source={formatting} at={formatAt} done={()=>{locateFormat(undefined);formattingOpen(false)}}/>:tab==='ideas'?<Ideas/>:tab==='media'?<TripMedia/>:tab==='bookings'?<Bookings memory={bookingView.current}/>:tab==='body'||tab==='guide'?<Document key={tab} job={job} undo={undo} edit={part=>part?editing(part):openEdit()}
+            {tab==='edition'?<EditionReader note={note} project={project} onEdit={()=>go(travel&&!studio.generated&&!studio.fromExisting?'schedule':'body')} onExport={()=>saveAs(true)}/>:tab==='body'&&format&&!travel?<FormatPane source={formatting} at={formatAt} done={()=>{locateFormat(undefined);formattingOpen(false)}}/>:tab==='ideas'?<Ideas/>:tab==='media'?<TripMedia/>:tab==='bookings'?<Bookings memory={bookingView.current}/>:tab==='body'||tab==='guide'?<Document key={tab} job={job} undo={undo} edit={part=>part?editing(part):openEdit()}
               quote={v=>{setQuote(v);side.chat()}}/>:tab==='explore'||tab==='saved'?<Explore key={tab} memory={filters.current[tab]} saved={tab==='saved'}/>:
               tab==='inspire'?<Inspiration memory={ideaFilter.current}/>:tab==='calendar'?<Calendar/>:tab==='traffic'?<Transit/>:
               tab==='schedule'?<Schedule/>:tab==='map'?<MapPage key={located?.key||JSON.stringify(mapKeys)||String(single)} located={located} origin={mapOrigin} single={single} subset={!!mapKeys} keys={mapKeys??(mapOrigin==='explore'||mapOrigin==='saved'?filters.current[mapOrigin].keys:undefined)}/>:<Sources append={value=>editing('\n\n'+value)}/>}

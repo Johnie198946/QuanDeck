@@ -2,17 +2,20 @@
 import assert from 'node:assert/strict';
 import { mkdir, writeFile } from 'node:fs/promises';
 import path from 'node:path';
+import {homedir} from 'node:os';
 const { chromium } = await import(process.env.QUANDECK_PLAYWRIGHT_MODULE || 'playwright');
 const output = process.env.QUANDECK_UI_OUTPUT || 'output/results-immersive/ui';
 await mkdir(output, { recursive: true });
-const browser = await chromium.launch({ headless: true, channel: 'chrome' });
-const page = await browser.newPage({ viewport: { width: 1440, height: 1000 } });
-const errors = [], network = [];
-page.on('pageerror', error => errors.push(error.message));
-page.on('request', request => { if (!request.url().startsWith('http://127.0.0.1:') && !/^https:\/\/fonts\.(?:googleapis|gstatic)\.com\//.test(request.url())) network.push(request.url()); });
-const image = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jRZkAAAAASUVORK5CYII=';
-const html = `<!doctype html><html><head><title>旅行图文</title><style>body{font:16px/1.7 sans-serif;background:#f6f3ed;color:#183e34;padding:32px}main{max-width:1100px;margin:auto}h1{font-size:40px}.hero{display:grid;grid-template-columns:1fr 1fr;gap:32px}img{width:100%;height:200px;object-fit:cover;background:#bbccc0}section{padding:24px 0;border-top:1px solid #ccc}@media(max-width:600px){body{padding:16px}.hero{display:block}h1{font-size:28px}}</style></head><body><main><div class="hero"><div><p>双城慢旅行</p><h1>曼谷与芭提雅</h1><p>老街、河畔艺术与海边日常。</p></div><img src="${image}" alt="离线照片" /></div><section><h2>每天怎么走</h2><p>周四 · 曼谷老城；周五 · 海边；周六 · 渔村。</p><a href="https://www.google.com/maps/dir/?api=1&destination=Bangkok">Google 路线</a></section><iframe title="路线总览" src="https://www.google.com/maps/embed?pb=fixture"></iframe></main><script>window.parent.__xss=true</script><img src="https://example.invalid/tracker.png" onerror="window.parent.__xss=true"><a href="javascript:alert(1)">坏链接</a><form action="https://example.invalid/send"><input></form><iframe srcdoc="<script>alert(1)</script>"></iframe><meta http-equiv="refresh" content="0;url=https://example.invalid"><base href="https://example.invalid/"></body></html>`;
+const browser = await chromium.launch({executablePath:homedir()+'/.codex/browser-tests/chromium'});
+let context;
 try {
+  context=await browser.newContext({ viewport: { width: 1440, height: 1000 } });
+  const page=await context.newPage();
+  const errors = [], network = [];
+  page.on('pageerror', error => errors.push(error.message));
+  page.on('request', request => { if (!request.url().startsWith('http://127.0.0.1:') && !/^https:\/\/fonts\.(?:googleapis|gstatic)\.com\//.test(request.url())) network.push(request.url()); });
+  const image = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jRZkAAAAASUVORK5CYII=';
+  const html = `<!doctype html><html><head><title>旅行图文</title><style>body{font:16px/1.7 sans-serif;background:#f6f3ed;color:#183e34;padding:32px}main{max-width:1100px;margin:auto}h1{font-size:40px}.hero{display:grid;grid-template-columns:1fr 1fr;gap:32px}img{width:100%;height:200px;object-fit:cover;background:#bbccc0}section{padding:24px 0;border-top:1px solid #ccc}@media(max-width:600px){body{padding:16px}.hero{display:block}h1{font-size:28px}}</style></head><body><main><div class="hero"><div><p>双城慢旅行</p><h1>曼谷与芭提雅</h1><p>老街、河畔艺术与海边日常。</p></div><img src="${image}" alt="离线照片" /></div><section><h2>每天怎么走</h2><p>周四 · 曼谷老城；周五 · 海边；周六 · 渔村。</p><a href="https://www.google.com/maps/dir/?api=1&destination=Bangkok">Google 路线</a></section><iframe title="路线总览" src="https://www.google.com/maps/embed?pb=fixture"></iframe></main><script>window.parent.__xss=true</script><img src="https://example.invalid/tracker.png" onerror="window.parent.__xss=true"><a href="javascript:alert(1)">坏链接</a><form action="https://example.invalid/send"><input></form><iframe srcdoc="<script>alert(1)</script>"></iframe><meta http-equiv="refresh" content="0;url=https://example.invalid"><base href="https://example.invalid/"></body></html>`;
   await page.goto(process.env.QUANDECK_UI_URL || 'http://127.0.0.1:4198');
   const sanitized = await page.evaluate(async source => { const { prepareHtmlPreview } = await import('/src/components/runtime/sanitizeHtmlDocument.ts'); return prepareHtmlPreview(source); }, html);
   assert.equal(sanitized.maps.length, 1); assert.equal(sanitized.hasExternalImages, true);
@@ -21,6 +24,16 @@ try {
   assert.match(sanitized.html, /data:image\/png/);
   const rejected = await page.evaluate(async () => { const { prepareHtmlPreview } = await import('/src/components/runtime/sanitizeHtmlDocument.ts'); return prepareHtmlPreview('<iframe src="https://www.google.com.evil.test/maps/embed"></iframe><iframe src="https://user:password@www.google.com/maps/embed"></iframe><iframe src="https://www.google.com/search?q=attack"></iframe><img src="file:///private/secret"><img src="data:image/svg+xml;base64,PHN2Zz4="><a href="java&#x73;cript:alert(1)">unsafe</a><div onmouseover="alert(1)">safe</div>'); });
   assert.equal(rejected.maps.length, 0); assert.doesNotMatch(rejected.html, /file:|javascript:|onmouseover|data:image\/svg|<iframe/);
+  const charts=await page.evaluate(async()=>{
+    const {prepareHtmlPreview}=await import('/src/components/runtime/sanitizeHtmlDocument.ts');
+    const figure='<svg viewBox="0 0 720 326" data-chart="line" onload="alert(1)"><desc>合成数据</desc><g><path fill="#efefef" d="M0 0H5" stroke="url(https://example.invalid/drawing)"/><text>一月</text></g>'+
+      '<foreignObject><p>意外内容</p></foreignObject><image href="https://example.invalid/pixel"/><use href="#old"/><animate attributeName="href"/><script>bad()</script></svg>';
+    return [prepareHtmlPreview(figure).html,prepareHtmlPreview(figure,false,true).html];
+  });
+  assert.doesNotMatch(charts[0],/<svg/);
+  assert.match(charts[1],/viewBox="0 0 720 326" data-chart="line"/);
+  assert.match(charts[1],/合成数据.*<path fill="#efefef" d="M0 0H5".*一月/);
+  assert.doesNotMatch(charts[1],/onload|<script|bad\(|foreignObject|意外内容|<image|example\.invalid|<use|<animate|href=/i);
   await page.evaluate(async source => {
     const {localDataSource:api} = await import('/src/data/repository.ts');
     const {saveOutputFile} = await import('/src/data/outputFiles.ts');
@@ -80,4 +93,4 @@ try {
   const result = { responsive: [1920, 1440, 1024, 768, 320], htmlStoredInOutput: true, passiveSandbox: true, externalNetworkBeforeConsent: network, errors };
   await writeFile(path.join(output, 'checks.json'), JSON.stringify(result, null, 2));
   console.log(JSON.stringify(result));
-} finally { await browser.close(); }
+} finally { try { await context?.close(); } finally { await browser.close(); } }
