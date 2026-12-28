@@ -177,7 +177,12 @@ async function scenario(width,kind){
       if(width===1440)await shot('shortcuts');
       await check(area);
     }
-    const upload=button('上传照片',area);
+    const addPhotos=async()=>{
+      assert.equal(await button('上传照片',area).count(),0);
+      await button('添加素材',area).press('Enter');
+      return button('从本机选择照片，可多选',page.getByRole('dialog',{name:'添加素材'}));
+    };
+    const upload=kind==='study'?await addPhotos():button('上传照片',area);
     if(kind==='single'){
       const [picker]=await Promise.all([page.waitForEvent('filechooser'),upload.click()]);
       await picker.setFiles(photos.slice(0,1));
@@ -236,7 +241,11 @@ async function scenario(width,kind){
       await picker.setFiles(photos.slice(0,6));
     }
     await area.locator('.qn-paste-thumb').nth(5).waitFor();
-    if(width===320){
+    if(kind==='study'){
+      const more=await addPhotos();
+      const [picker]=await Promise.all([page.waitForEvent('filechooser'),more.press('Enter')]);
+      await picker.setFiles([photos[6]]);
+    }else if(width===320){
       await area.locator('.qds-prompt').evaluate((el,s)=>{
         const d=new DataTransfer();
         d.items.add(new File([Uint8Array.from(atob(s),c=>c.charCodeAt(0))],'补充.png',{type:'image/png'}));

@@ -194,6 +194,6 @@ dialog.qds-add-source[open]{width:min(430px,93vw);padding:22px}
   .qds-start.compact .qds-prompt .qds-actions:has(.qd-fold[data-expanded=true]){flex-wrap:wrap}
   .qds-start .qds-photo-options{gap:6px 10px}
   .qds-photo-options>span{margin-inline-start:0;width:100%}
-  .qds-start .qds-prompt button.qn-upload span{display:none}
+  .qds-start.compact .qds-prompt button.qn-upload span{display:none}
   .qds-start.compact .qds-prompt:has(.qds-photo-options) .qds-home-notes{display:none}
 }

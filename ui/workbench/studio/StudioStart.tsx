@@ -360,7 +360,7 @@ export function StudioStart({open,openGuide,dispatch,onNotes,notes,onAgenda}:{op
         }}
         placeholder={raw?'只发原话，不附加笔记或格式要求…':images.length?'补充背景和要求，例如图 3 是修订版，请提炼明年重点…':options[intent]?.placeholder||(compact?'写下想法，或交代一件事…':'写下一闪而过的想法，或告诉我你想做什么…')}/>
       <div className="qds-actions">
-        {compact&&!pasted.has?pasted.photoInput:pasted.upload}
+        {compact&&pasted.has?pasted.upload:pasted.photoInput}
         {!compact&&<button type="button" className="qds-action qds-attach" onClick={()=>attach(true)} aria-label="添加素材" title="添加素材">
           <Icon name="plus" size={19}/></button>}
         {!compact&&!pasted.has&&<><button type="button" className="qds-action qds-put" popoverTarget={menuId}>

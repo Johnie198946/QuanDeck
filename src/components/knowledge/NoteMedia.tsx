@@ -139,10 +139,8 @@ export function useNotePaste(field:RefObject<HTMLTextAreaElement|null>,warn:(tex
       if(active.current===request){active.current=null;setWaiting(false);focus()}
     }
   }
-  const upload=<>
-    <input hidden ref={chooser} type="file" accept={photoAccept} multiple aria-label="选择照片文件" disabled={locked}
-      onChange={e=>{const input=e.currentTarget;if(input.files)addImages(input.files);input.value=''}}/>
-  </>;
+  const photoInput=<input hidden ref={chooser} type="file" accept={photoAccept} multiple aria-label="选择照片文件" disabled={locked}
+    onChange={e=>{const input=e.currentTarget;if(input.files)addImages(input.files);input.value=''}}/>;
   const uploadButton=<button type="button" className="qn-upload" aria-label="上传照片" title={'上传照片，可多选或拖入，最多 '+photoLimit+' 张'} onClick={openPhotos} disabled={locked||waiting}>
       <Icon name="picture" size={17}/><span>照片</span>
     </button>;
@@ -190,5 +188,5 @@ export function useNotePaste(field:RefObject<HTMLTextAreaElement|null>,warn:(tex
     images:v.images.filter(f=>!draft.images.includes(f)),links:v.links.filter(l=>!draft.links.includes(l)),
   });
   const question=(text:string)=>pasteQuestion(text,draft.links,draft.images.length);
-  return {has,draft:has?draft:undefined,tray,paste,clear,question,upload:<>{upload}{uploadButton}</>,photoInput:upload,openPhotos,drop};
+  return {has,draft:has?draft:undefined,tray,paste,clear,question,photoInput,upload:<>{photoInput}{uploadButton}</>,openPhotos,drop};
 }
