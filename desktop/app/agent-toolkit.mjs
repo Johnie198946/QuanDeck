@@ -12,8 +12,8 @@ const feedback = {
 };
 const active = new Set(['sending','running','permission','checking','stopping']);
 const scope = (target, toolId) => JSON.stringify([target.agentId,target.connectionId,toolId]);
-function publicTool({id,name,summary,icon,url,check,note}, found) {
-  return {id,name,summary,icon,url,check,note,present:!!found};
+function publicTool({id,name,summary,icon,url,check,note,remote,existingOnly}, found) {
+  return {id,name,summary,icon,url,check,note,present:!!found,...(remote?{remote:true,existingOnly:!!existingOnly}:{})};
 }
 
 export function createAgentToolkit({runtime,store,profiles,connections,notify,locate=locateTool,verify=verifyTool,
@@ -70,7 +70,7 @@ export function createAgentToolkit({runtime,store,profiles,connections,notify,lo
     const id=scope(target,tool.id), token=JSON.stringify([id,origin]);
     if (offers.has(id) || seen.has(token) || refusals.get(id)>now()) return;
     seen.add(token); if (seen.size>500) seen.delete(seen.values().next().value);
-    const found=await locate(tool);
+    const found=tool.remote?null:await locate(tool);
     if (!suggestions || !targetFor(target) || jobs.has(tool.id) || offers.has(id) || refusals.get(id)>now()) return;
     offers.set(id,{...target,provider:target.tool,offerId:randomUUID(),at:now(),tool:publicTool(tool,found)});
     const row=results.get(id);
@@ -124,6 +124,18 @@ export function createAgentToolkit({runtime,store,profiles,connections,notify,lo
     job.evaluating=true;
     if (!event.turnCompleted || run.status==='failed') return settle(job,'failed','源 Agent 未完成操作。请检查连接或在源会话中查看原因。');
     const result=parseFeedback(run.lastReply,job.dispatchId);
+    if(job.tool.remote) {
+      if (!targetFor(job.target)) return settle(job,'failed','Agent 连接已更改，请重新测试。');
+      if (result.code==='USER' || (result.code==='MISSING' && job.tool.existingOnly))
+        return settle(job,'user','请先在此 Agent 端配置授权连接，再回来测试。');
+      if (result.code!=='OK') return settle(job,'failed',result.code==='DENIED'?feedback.DENIED:
+        'Agent 未确认可用的查询工具。请检查授权和工具列表，再重新测试。');
+      if (![job.tool.capability,...job.tool.alternatives||[]].includes(result.version))
+        return settle(job,'failed','源端回执与请求的查询能力不符，请重新测试。');
+      const label={'HOTELS+FLIGHTS':'酒店与机票',STAYS:'住宿',FLIGHTS:'机票',DINING:'餐厅'}[result.version];
+      return settle(job,'ready','Agent 已核对'+label+'查询工具。实际价格和供应情况在查询时确认。',
+        {version:label,stamp:'agent:'+job.tool.id+':1'});
+    }
     if(result.code!=='OK') return settle(job,result.code==='USER'?'user':'failed',feedback[result.code]);
     job.stage('checking');
     try {
@@ -168,7 +180,7 @@ export function createAgentToolkit({runtime,store,profiles,connections,notify,lo
   }
   return {
     async read() {
-      const available=await Promise.all(tools.map(async tool=>publicTool(tool,await locate(tool))));
+      const available=await Promise.all(tools.map(async tool=>publicTool(tool,tool.remote?null:await locate(tool))));
       const rows=[];
       const agents=targets();
       for (const row of results.values()) {
@@ -176,7 +188,11 @@ export function createAgentToolkit({runtime,store,profiles,connections,notify,lo
         const {stamp,...record}=row;
         if (row.stage==='ready') {
           const tool=tools.find(t=>t.id===row.toolId);
-          if (!tool || stamp!==(await locate(tool))?.stamp) {
+          if (tool?.remote) {
+            if (stamp!=='agent:'+tool.id+':1' || !row.finishedAt || now()-row.finishedAt>=86400000) {
+              record.stage='stale';record.detail='请让当前 Agent 重新检查查询权限。';
+            }
+          } else if (!tool || stamp!==(await locate(tool))?.stamp) {
             record.stage='stale'; record.detail='安装已变化，请重新测试。';
           }
         }
@@ -200,7 +216,7 @@ export function createAgentToolkit({runtime,store,profiles,connections,notify,lo
     },
     start(input) {
       const tool=tools.find(item=>item.id===input?.toolId), target=targetFor(input);
-      if (!tool || !target || !canStart() || !['install','test'].includes(input.action) ||
+      if (!tool || !target || (tool.existingOnly && input.action!=='test') || !canStart() || !['install','test'].includes(input.action) ||
           typeof input.requestId!=='string' || !/^[a-f0-9-]{36}$/u.test(input.requestId)) throw Error('工具或 Agent 连接已变更，请重新选择。');
       const id=scope(target,tool.id), last=results.get(id);
       if (last?.requestId===input.requestId && last.action===input.action) return;
@@ -208,7 +224,7 @@ export function createAgentToolkit({runtime,store,profiles,connections,notify,lo
       if (input.offerId) {
         const offer=offerFor();
         if (!offer || offer.offerId!==input.offerId || id!==scope(offer,offer.tool.id) ||
-            input.action!==(offer.tool.present?'test':'install')) throw Error('这条建议已失效，请在工具库中重新确认。');
+            input.action!==((offer.tool.present||offer.tool.existingOnly)?'test':'install')) throw Error('这条建议已失效，请在工具库中重新确认。');
       }
       const job={target,tool,action:input.action,requestId:input.requestId,startedAt:now(),dispatchId:randomUUID(),
         stage(stage) {

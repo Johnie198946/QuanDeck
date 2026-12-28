@@ -12,6 +12,8 @@ export interface ToolkitItem {
   icon: 'link' | 'play' | 'search' | 'document' | 'sliders';
   url: string;
   present: boolean;
+  remote?: boolean;
+  existingOnly?: boolean;
   summary: string;
   check: string;
   note?: string;

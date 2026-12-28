@@ -35,6 +35,9 @@ process.stdin.on('data',data=>{
       const text=params.prompt[0].text;
       current={id,sessionId:params.sessionId,token:text.match(/QD_TOOL_[a-f\d-]{36}/)?.[0]};
       if(!current.token){answer(text==='missing'?'zsh: command not found: jq':'web_extract failed: HTTP 403');continue;}
+      if(text.includes('https://ext-agent-api.trip.com/mcp') && text.includes('tools/list')){
+        answer(current.token+' OK HOTELS+FLIGHTS');continue;
+      }
       if(!text.includes('https://jqlang.org/download/')){answer(current.token+' MISSING');continue;}
       if(fs.existsSync(process.env.TOOLKIT_TEST_LINK)){check();continue;}
       if(!text.includes('用户已确认')){answer(current.token+' MISSING');continue;}

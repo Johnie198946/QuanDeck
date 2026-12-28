@@ -14,10 +14,11 @@ import jq from '../../assets/tools/jq.svg';
 import './agent-toolkit.css';
 
 const artwork:Record<string,string>={'ego-lite':ego,ffmpeg,pandoc,jq};
+const badges:Record<string,string>={'trip-mcp':'T.', 'booking-mcp':'B.', 'ctrip-business-mcp':'携', 'agoda-partner':'a', 'tabelog-restaurant':'食'};
 function ToolLogo({tool}:{tool:ToolkitItem}) {
   return <span className="qd-toolkit-logo" data-tool={tool.id} aria-hidden="true">
     {artwork[tool.id] ? <img src={artwork[tool.id]} alt="" draggable={false}/> :
-      tool.id==='ripgrep' ? <b>rg</b> : <Icon name={tool.icon} size={22}/>}
+      tool.id==='ripgrep' ? <b>rg</b> : badges[tool.id] ? <i>{badges[tool.id]}</i> : <Icon name={tool.icon} size={22}/>}
   </span>;
 }
 
@@ -39,7 +40,7 @@ function ToolAction({choice,agents,onClose,onSubmitted}:{
   const {tool,action,offerId}=choice;
   const installing=action==='install';
   const name=identity(choice.target).name;
-  const title=offerId ? installing ? name+' 缺少 '+tool.name+'，要安装吗？' : name+' 找不到 '+tool.name+'，要测试吗？'
+  const title=tool.remote ? (offerId?name+' · ':'')+(installing?'连接 ':'测试 ')+tool.name : offerId ? installing ? name+' 缺少 '+tool.name+'，要安装吗？' : name+' 找不到 '+tool.name+'，要测试吗？'
     : (installing?'安装 ':'测试 ')+tool.name;
   const submit=async()=>{
     const host=desktopHost();
@@ -50,8 +51,8 @@ function ToolAction({choice,agents,onClose,onSubmitted}:{
       onSubmitted(target);
     } catch(err) { setError(errorText(err));setBusy(false); }
   };
-  return <ConfirmDialog title={title} className="qd-tool-confirm" confirmLabel={installing?'安装并测试':'开始测试'}
-    text={installing?'Agent 会先检查现有版本，只在缺少时安装到本机。其他 Agent 也可能使用这份安装。':
+  return <ConfirmDialog title={title} className="qd-tool-confirm" confirmLabel={installing?(tool.remote?'连接并测试':'安装并测试'):'开始测试'}
+    text={tool.remote?(installing?'让所选 Agent 在自己的环境中配置并检查连接。授权和密钥只在 Agent 端处理。':'让所选 Agent 只检查已有连接和查询权限，不更改配置。') : installing?'Agent 会先检查现有版本，只在缺少时安装到本机。其他 Agent 也可能使用这份安装。':
       (offerId?'本机已有安装。':'')+'让 Agent 运行工具，再由 QuanDeck 独立复测。不会安装或升级软件。'}
     busy={busy} error={error} confirmDisabled={!target} onConfirm={()=>void submit()} onClose={onClose}>
     {!offerId && <div className="qd-tool-agent"><span>执行 Agent</span>
@@ -59,8 +60,8 @@ function ToolAction({choice,agents,onClose,onSubmitted}:{
     </div>}
     <div className="qd-tool-scope">
       <div className="qd-toolkit-preview"><ToolLogo tool={tool}/><div><strong>{tool.name}</strong><span>{tool.check}</span></div></div>
-      {installing && <span><Icon name="link" size={15}/>安装来源为 {new URL(tool.url).hostname} 或系统包管理器</span>}
-      {installing && tool.note && <span>{tool.note}</span>}
+      {installing && !tool.remote && <span><Icon name="link" size={15}/>安装来源为 {new URL(tool.url).hostname} 或系统包管理器</span>}
+      {(installing||tool.remote) && tool.note && <span>{tool.note}</span>}
       <span>沿用 Agent 的授权设置，可能消耗模型额度。{offerId?'取消后一天内不再提醒此项。':''}</span>
     </div>
   </ConfirmDialog>;
@@ -103,7 +104,7 @@ export function AgentToolPrompts() {
   if(!offer || blocked) return null;
   const target={agentId:offer.agentId,connectionId:offer.connectionId,tool:offer.provider,displayName:offer.displayName};
   return <ToolAction key={offer.offerId} agents={[target]}
-    choice={{tool:offer.tool,target,offerId:offer.offerId,action:offer.tool.present?'test':'install'}}
+    choice={{tool:offer.tool,target,offerId:offer.offerId,action:(offer.tool.present||offer.tool.existingOnly)?'test':'install'}}
     onClose={()=>{setOffer(null);void host?.dismissAgentTool?.(offer.offerId).catch(()=>toast('未能保存提醒设置。','error'));}}
     onSubmitted={()=>{setOffer(null);toast('已提交给 '+identity(target).name+'，可在工具库查看进度。','info');}}/>;
 }
@@ -131,7 +132,7 @@ export function AgentToolkit({onAgents,onPermissions,selected,setSelected}:{
     return ()=>{version.current++;off?.();window.removeEventListener('focus',refresh);};
   },[host,refresh]);
   if(!host?.readAgentToolkit) return <p>请在最新版 QuanDeck 桌面端安装和测试工具。</p>;
-  if(!data && !error) return <LoadingState>正在检查本机安装</LoadingState>;
+  if(!data && !error) return <LoadingState>正在读取工具状态</LoadingState>;
   const current=selected ?? data?.results.at(-1)?.agentId ?? snap.defaultAgent;
   const target=data?.agents.find(t=>t.agentId===current) ?? data?.agents[0];
   const rows=data?.results.filter(r=>r.connectionId===target?.connectionId && r.agentId===target?.agentId) || [];
@@ -153,12 +154,13 @@ export function AgentToolkit({onAgents,onPermissions,selected,setSelected}:{
         <AgentSelect label="查看 Agent" agents={data.agents.map(identity)} value={target.agentId} onChange={setSelected}/>
       </div> : <div className="qd-agent-intro"><div><strong>先连接一个 Agent</strong><p>连接后即可让它安装和测试下方工具。</p></div>
         <button className="qd-btn primary" onClick={onAgents}>配置 Agent</button></div>}
-      <ul className="qd-toolkit-tools" aria-label="本机工具">
+      <ul className="qd-toolkit-tools" aria-label={data.tools.some(t=>t.remote)?'Agent 工具':'本机工具'}>
         {data.tools.map(tool=>{
           const result=rows.find(r=>r.toolId===tool.id);
           const running=data.active.includes(tool.id), mine=running && result && !result.finishedAt && result.stage!=='interrupted';
-          const state=running&&!mine?'其他 Agent 正在处理':result?status[result.stage]:tool.present?'待测试':'';
-          const install=!tool.present && result?.stage!=='user' && result?.stage!=='interrupted';
+          const state=running&&!mine?'其他 Agent 正在处理':result?(tool.remote&&result.stage==='ready'?'Agent 已验证':status[result.stage]):tool.existingOnly?'需授权连接':tool.present?'待测试':'';
+          const install=!tool.present && !tool.existingOnly && !(tool.remote && (result?.stage==='ready'||result?.stage==='stale')) &&
+            result?.stage!=='user' && result?.stage!=='interrupted';
           const open=()=>{if(target)setChoice({target,tool,action:install?'install':'test'});};
           return <li key={tool.id} className="qd-tool-item">
             <ToolLogo tool={tool}/>

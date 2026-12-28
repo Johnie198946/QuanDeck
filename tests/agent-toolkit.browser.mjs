@@ -59,7 +59,7 @@ await withToolkitAgent(async ({kit,runtime,events,report,link,version})=>{
       await button('设置').click();
       await button('工具库',page.locator('#qd-account-menu')).click();
       await settings.getByRole('tab',{name:'工具库',selected:true}).waitFor();
-      await settings.getByRole('list',{name:'本机工具'}).waitFor();
+      await settings.getByRole('list',{name:'Agent 工具'}).waitFor();
     }
     const close=async()=>{await button('关闭我的设置',settings).click();await settings.waitFor({state:'hidden'});};
     async function decide(name) {
@@ -74,9 +74,9 @@ await withToolkitAgent(async ({kit,runtime,events,report,link,version})=>{
       await page.goto(origin);
       await open();
       assert.deepEqual(await settings.getByRole('tab').allTextContents(),['个人资料','Agent 管理','工具库','工具授权','本地知识库','地图服务','提醒','数据管理']);
-      assert.equal(await settings.locator('.qd-tool-item').count(),5);
+      assert.equal(await settings.locator('.qd-tool-item').count(),10);
       await settings.locator('.qd-toolkit-logo img').evaluateAll(imgs=>Promise.all(imgs.map(img=>img.decode())));
-      assert.equal(await settings.locator('.qd-toolkit-logo').count(),5);
+      assert.equal(await settings.locator('.qd-toolkit-logo').count(),10);
       assert.equal(await settings.locator('.qd-toolkit-logo img').count(),4);
       assert.equal(await button('添加 jq',settings).evaluate(el=>getComputedStyle(el).borderWidth),'0px');
       await capture('01-tools');
@@ -144,6 +144,18 @@ await withToolkitAgent(async ({kit,runtime,events,report,link,version})=>{
       await page.reload();
       await open();
       await settings.getByText('可用 · '+version,{exact:true}).waitFor();
+      await button('测试 食べログ',settings).click();
+      await modal.getByText(/只检查已有连接/).waitFor();
+      await button('取消',modal).click();
+      await button('添加 Trip.com',settings).click();
+      await modal.getByLabel('执行 Agent').selectOption('hermes');
+      await modal.getByText(/密钥只在 Agent 端处理/).waitFor();
+      await capture('07-mcp-confirm');
+      await button('连接并测试',modal).click();
+      await settings.getByText('Agent 已验证 · 酒店与机票',{exact:true}).waitFor();
+      await capture('08-mcp-tools');
+      await settings.getByLabel('查看 Agent').selectOption('local-a');
+      await button('添加 Trip.com',settings).waitFor();
       await page.setViewportSize({width:390,height:760});
       await page.emulateMedia({colorScheme:'dark',reducedMotion:'reduce'});
       await settings.getByText('可用 · '+version,{exact:true}).scrollIntoViewIfNeeded();

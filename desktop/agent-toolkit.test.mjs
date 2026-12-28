@@ -165,3 +165,51 @@ test('source permission and cancellation stay with their request, then timeout a
   assert.equal((await restored.read()).results[0].stage,'interrupted');
   assert.equal(h.calls.length,1);restored.dispose();
 });
+
+test('MCP requests stay in one selected agent and have a short-lived capability receipt',async()=>{
+  const f=fake({stamp:'irrelevant',fail:true});
+  assert.equal(await f.offer('Trip.com MCP HTTP 403','error'),null);
+  const offer=await f.offer('缺少工具：Trip.com MCP','absent');
+  assert.equal(offer.tool.id,'trip-mcp');
+  assert.equal(offer.tool.present,false);
+  assert.equal(f.calls.length,0);
+  f.kit.start(request(sample,{toolId:offer.tool.id,offerId:offer.offerId}));
+  await tick();
+  assert.equal(f.calls.length,1);
+  const {prompt,connectionId}=f.calls[0];
+  assert.equal(connectionId,'h1');
+  for(const text of ['tools/list','search_hotels','search_flights','https://ext-agent-api.trip.com/mcp','工具列表为空'])assert.ok(prompt.includes(text));
+  f.complete('OK HOTELS+FLIGHTS');await tick();
+  const snap=await f.kit.read();
+  assert.deepEqual(snap.results.map(r=>[r.connectionId,r.stage,r.version]),[['h1','ready','酒店与机票']]);
+  assert.ok(!JSON.stringify(snap).includes('ext-agent-api'));
+  f.waitDay();
+  assert.equal((await f.kit.read()).results[0].stage,'stale');
+  f.kit.dispose();
+});
+
+test('a missing or empty list, wrong nonce, raw message and partial Trip.com discovery cannot pass',async()=>{
+  for(const [answer,token] of [['OK STAYS'],['FAILED'],['OK'],['OK HOTELS+FLIGHTS',randomUUID()],['OK randomsecret']]) {
+    const f=fake();
+    f.kit.start(request(sample,{toolId:'trip-mcp',action:'test'}));await tick();
+    assert.match(f.calls[0].prompt,/不安装，不改动配置/);
+    f.complete(answer,token);await tick();
+    const snap=await f.kit.read();
+    assert.equal(snap.results[0].stage,'failed');
+    assert.ok(!JSON.stringify(snap).includes('randomsecret'));
+    f.kit.dispose();
+  }
+});
+
+test('partner entries can only check existing MCPs and never request tokens in chat',async()=>{
+  for(const [toolId,answer,expected] of [['agoda-partner','MISSING','user'],['ctrip-business-mcp','OK FLIGHTS','ready'],['tabelog-restaurant','OK STAYS','failed'],['booking-mcp','USER','user']]) {
+    const f=fake();
+    if(toolId!=='booking-mcp') assert.throws(()=>f.kit.start(request(second,{toolId})),/工具或 Agent/);
+    f.kit.start(request(second,{toolId,action:'test'}));await tick();
+    assert.equal(f.calls[0].connectionId,'c2');
+    assert.match(f.calls[0].prompt,/不得在对话/);
+    f.complete(answer);await tick();
+    assert.equal((await f.kit.read()).results[0].stage,expected);
+    f.kit.dispose();
+  }
+});

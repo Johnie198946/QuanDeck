@@ -63,6 +63,7 @@ import { readFile, writeFile, readdir, realpath, stat, lstat, unlink, mkdtemp, r
 import { gatewayCall, createBridgeServer, createBridgeService, findBinary, connectWorkBuddy } from './agent-bridge.mjs';
 import { protectDraft } from './secure-envelope.mjs';
 import { createOnlineClient } from './online-client.mjs';
+import { createRecommendationCatalog } from './travel-recommendations.mjs';
 import { travelRequest } from './travel-topics.mjs';
 import { createDeviceKeys } from './device-keys.mjs';
 import { openProtectedStore } from './workspace-protection.mjs';
@@ -1668,6 +1669,7 @@ if (ownsInstance) app.whenReady().then(async () => {
     });
   });
   const searchCovers=createCoverSearch({BrowserWindow,session:electron.session});
+  const recommendationCatalog=createRecommendationCatalog(()=>online.travelCatalog());
   const searchVenues=createVenueSearch({BrowserWindow,session:electron.session});
   const turnCovers=createTurnCovers();
   ipcMain.handle('knowledge-idea-album', (event,input) => {
@@ -1816,6 +1818,7 @@ if (ownsInstance) app.whenReady().then(async () => {
       const catalog=(topics||route)&&online.travelCatalog();
       const covers=topics&&catalog&&!input.dialogue?turnCovers.begin(event.sender.id,input):undefined;
       const result=await composeStudio(input,{connection,signal,askAgentPermission,searchVenues,nativeImage,parseWorkAnswer,readCardMedia,railCache:app.getPath('userData'),
+        recommendationCatalog,
         dialogueScope:input.dialogue?JSON.stringify([owner?.project,owner?.sub,scopeRevision,briefRevision]):undefined,
         route:route&&{...route,catalog},
         publicTrip:topics&&{topics,catalog,cover:covers?.read,canPublish:()=>{
