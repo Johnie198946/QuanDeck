@@ -85,7 +85,7 @@ export function useCapturePhotos(place:StudioPlace|undefined,source:string|undef
       warn(added.length<files.length?'只加入了前 '+added.length+' 张照片。':'');
     }catch(e){warn(message(e))}
   }
-  return {edit,items,add,pick,loading:google.loading,issue:issue||(available.length>albumLimit?'最多保存 8 张本机和网页照片，可移除后替换。':''),drop:(id:string)=>{
+  return {edit,items,add,pick,loading:google.loading,issue:issue||(available.length>albumLimit?'最多保存 8 张附件，可移除后替换。':''),drop:(id:string)=>{
     warn('');remove(list=>[...list,id]);if(id===picked)pick('');
   },restore:removed.length?()=>remove(list=>list.slice(0,-1)):undefined};
 }
@@ -114,7 +114,7 @@ export function CapturePhotos({album,loading,failed}:{album:ReturnType<typeof us
         <button type="button" aria-label={'将第 '+(i+1)+' 张设为封面'} aria-pressed={i===0} title={i?'设为封面':'当前封面'}
           onClick={()=>album.pick(item.key)}>
           <CaptureThumbnail item={item}/>
-          {i===0?<small>封面</small>:item.original?.google&&<small translate="no">Google</small>}
+          {i===0&&<small>封面</small>}
         </button>
         <button type="button" className="qds-remove-photo" aria-label={'移除第 '+(i+1)+' 张照片'} title="移除照片" onClick={()=>album.drop(item.key)}>
           <Icon name="close" size={12}/></button>
@@ -127,12 +127,13 @@ export function CapturePhotos({album,loading,failed}:{album:ReturnType<typeof us
         e.currentTarget.value='';
       }}/>
     </div>
-    {(loading||album.loading||failed||album.items.length>1||album.restore||album.issue)&&<div className="qds-capture-photo-hint">
-      <span>{album.issue||(loading?'正在提取网页图片…':album.loading?'正在添加 Google 地图照片…':failed?'未读到网页图片，可直接添加':album.items.length>1?'点选图片设为封面':'')}</span>
+    {(loading||album.loading||failed&&!album.items.length||album.items.length>1||album.restore||album.issue)&&<div className="qds-capture-photo-hint">
+      <span>{album.issue||(loading||album.loading?'正在添加照片…':failed&&!album.items.length?'未找到照片，可直接添加':album.items.length>1?'点选图片设为封面':'')}</span>
       {album.restore&&<button type="button" className="qds-text" onClick={album.restore}>撤销移除</button>}
     </div>}
     {google.length>0&&<details className="qds-where-credit">
-      <summary><span translate="no">Google Maps</span> · {google.length} 张 · 照片来源</summary>
+      <summary aria-label="照片信息">ⓘ</summary>
+      <span translate="no">Google Maps</span>
       {google.map(({photo,i})=><div key={photo.url}><a href={photo.page} target="_blank" rel="noreferrer">第 {i+1} 张</a>
         {' · '}{photo.authors?.length?photo.authors.map(a=>a.url?<a key={a.name} href={a.url} target="_blank" rel="noreferrer">{a.name} </a>:
           <span key={a.name}>{a.name} </span>):photo.credit}</div>)}

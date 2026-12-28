@@ -128,7 +128,7 @@ export function ReadingPlaceSearch({places,onChoose,onDirty,initialQuery,picker=
     const search=region&&!trimmed.includes(region)&&trimmed.length<40?trimmed+' '+region:trimmed;
     return lookupPlaces(host,search,results=>{
       setRemote(results.map(({thumbnail,mapSummary:_,...place})=>({
-        place, detail:place.address || 'Google Maps', origin:'online',
+        place, detail:place.address || (googleOnly?'':'Google Maps'), origin:'online',
         ...(thumbnail && {photo:thumbnail}),
       })));
       setLooking(false);
@@ -205,13 +205,14 @@ export function ReadingPlaceSearch({places,onChoose,onDirty,initialQuery,picker=
             : picker || placesOnly || item.origin==='online' && resolvedRemote!==remote ? <span className="qr-place-visual" aria-hidden="true"><Icon name={picker ? item.origin==='manual'?'plus':'map-pin' : 'pin'} size={19}/></span>
             : <PlaceThumb place={item.place} resolve={item.origin==='online'}/>}<span><strong>{item.origin==='manual' ? (picker?'仅记录名称':'记录「'+item.place.label+'」')
               : picker ? <MatchedName name={item.place.label} query={trimmed}/> : item.place.label}</strong>
-            <small title={item.detail}>{picker && item.origin==='manual' ? '不在地图上定位' : item.detail}</small></span>
+            {(item.detail||!googleOnly)&&<small title={item.detail}>{picker && item.origin==='manual' ? '不在地图上定位' : item.detail}</small>}</span>
         </li>;})}
       </ul>
-      {allowText && (!placesOnly || displayedPhotos.length>0 || offerSearch || googleOnly&&matches.length>0) && <div className="qr-place-online">
-        {placesOnly ? <span>{options.some(item=>item.origin==='online') ? 'Google Maps' : reviewed?'在线地点库':'已记录地点'}</span> : <PlaceMapLinks place={{label:trimmed}}/>}
+      {allowText && (!placesOnly || displayedPhotos.length>0 || offerSearch) && <div className="qr-place-online">
+        {!googleOnly&&(placesOnly ? <span>{options.some(item=>item.origin==='online') ? 'Google Maps' : reviewed?'在线地点库':'已记录地点'}</span> : <PlaceMapLinks place={{label:trimmed}}/>)}
         {offerSearch&&<button type="button" onClick={()=>{requestOnline(trimmed);input.current?.focus()}}>继续查地图</button>}
-        {displayedPhotos.length>0 && <details className="qr-place-photo-credits"><summary>照片来源</summary>
+        {displayedPhotos.length>0 && <details className="qr-place-photo-credits"><summary aria-label={googleOnly?'照片信息':undefined}>{googleOnly?'ⓘ':'照片来源'}</summary>
+          {googleOnly&&<span translate="no">Google Maps</span>}
           {displayedPhotos.map(p=><p key={p.source}><a href={p.source} target="_blank" rel="noreferrer">{p.caption} · {p.credit}</a>
             {p.license && <> · <a href={p.licenseUrl} target="_blank" rel="noreferrer">{p.license}</a>（缩略图）</>}</p>)}</details>}
       </div>}

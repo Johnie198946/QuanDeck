@@ -284,7 +284,7 @@ export function Gallery({place,photos,loading,first,intent="",issue,retry}:{inte
       {loading&&list.length<8&&<LoadingState size="inline">正在加载更多照片</LoadingState>}
       {mosaic?<button type="button" onClick={()=>enlarge(true)}>查看照片与出处 <Icon name="chevron-right" size={12}/></button>:null}
       {active.authors?.length?active.authors.map(a=><a key={a.name+a.url} href={a.url||active.page} rel="noreferrer" target="_blank">{a.name}</a>):null}
-      {active.page?<a target="_blank" rel="noreferrer" translate={active.google?'no':undefined} href={active.page}>{active.google?'Google Maps':active.credit||'图片来源'} <Icon name="external" size={11}/></a>:<span>{active.credit}</span>}
+      {!active.fileId&&(active.page?<a target="_blank" rel="noreferrer" translate={active.google?'no':undefined} href={active.page}>{active.google?'Google Maps':active.credit||'图片来源'} <Icon name="external" size={11}/></a>:<span>{active.credit}</span>)}
       {!atlasCover(active.url)&&atlasPreview(active)&&<small>预览图经缩放</small>}
       {active.license&&<a href={active.license} target="_blank" rel="noreferrer">{active.lic||'许可'}</a>}
     </figcaption>

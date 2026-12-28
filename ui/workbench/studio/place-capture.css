@@ -31,8 +31,12 @@ html[data-workbench=desktop] .qds-capture-where .qr-place-options{border:0;paddi
 .qds-where-card,.qds-where-main,.qds-where-main small{display:flex;align-items:center;min-width:0}
 .qds-where-card{border:1px solid var(--qr-line);border-radius:13px;padding-right:7px}
 .qds-where-card:hover{border-color:var(--qr-muted)}
-.qds-where-credit{display:block;font-size:11px;color:var(--qr-muted);margin:4px 6px;overflow-wrap:anywhere}
-.qds-where-credit summary{cursor:pointer}
+.qds-where-credit{font-size:12px;color:var(--qr-muted);overflow-wrap:anywhere}
+.qds-capture-where .qr-place-photo-credits{margin-left:auto}
+.qds-where-credit summary,.qds-capture-where .qr-place-photo-credits summary{cursor:pointer;list-style:none;font-size:16px;line-height:22px;width:24px;text-align:center;margin-left:auto}
+.qds-where-credit summary::-webkit-details-marker,.qds-capture-where .qr-place-photo-credits summary::-webkit-details-marker{display:none}
+.qds-capture-photo-hint:has(+.qds-where-credit){padding-right:30px;min-height:22px}
+.qds-capture-photo-hint+.qds-where-credit{margin-top:-22px}
 .qds-where-credit a{text-decoration:underline}
 .qds-where-main{flex:1;text-align:left;padding:7px;gap:6px}
 .qds-where-main .qr-place-name{gap:4px}

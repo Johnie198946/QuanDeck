@@ -228,6 +228,12 @@ await withIsolatedPage({viewport:{width:1440,height:910},locale:'zh-CN',reducedM
     assert.equal(await form.locator('.qds-capture-photo').count(),4);
     await button('将第 4 张设为封面').click();
     await form.locator('.qds-capture-photo img').evaluateAll(nodes=>Promise.all(nodes.map(img=>img.decode())));
+    const strip=form.locator('.qds-capture-pictures');
+    assert.deepEqual(await strip.locator('.qds-capture-photo small').allTextContents(),['封面']);
+    assert.doesNotMatch(await strip.innerText(),/Google|来源|来自/);
+    await strip.locator('summary').click();
+    assert.match(await strip.innerText(),/示例作者/);
+    await strip.locator('summary').click();
     await snap('combined');
     await button('移除第 4 张照片').click();
     assert.equal(await googlePhotos.count(),1);
