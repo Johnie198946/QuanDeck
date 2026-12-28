@@ -150,6 +150,8 @@ function CatalogStatus({result}:{result:NonNullable<StudioTurn['result']>}) {
   const c=result.catalog;
   const text=[
     c?.reused&&(c.local?'从本机地点库取回 ':c.outline?.local?'从地点库及本机快照取回 ':'从共享地点库取回 ')+c.reused+' 张卡片',
+    c?.advice==='failed'&&'Agent 未能补充建议，地点已保留',
+    c?.advice==='stopped'&&'已停止补充建议',
     c?.saved&&'共享地点库已新增或补全 '+c.saved+' 张公开卡片',
     c?.offline==='connection'&&'共享地点库连接未完成，回复已保存在笔记中',
     c?.offline==='signed-out'&&'这次历史推荐仅保存在本机',
@@ -163,6 +165,7 @@ const travelMode=(turn:StudioTurn)=>['ideas','explore','consult','plan'].include
 function studioActivity(job:NonNullable<Job>,turn?:StudioTurn) {
   const p=job.progress;
   const travel=!!turn&&travelMode(turn);
+  if(turn?.candidates?.catalog?.ready)return {looking:false,label:'Agent 正在结合行程给建议',detail:undefined,state:'analyzing'} as const;
   if(turn?.dialogue&&job.background)return {looking:false,label:p.update||'正在读取公开来源',detail:undefined,state:'analyzing'} as const;
   if(turn?.dialogue)return {looking:false,label:studioWaitLabel(p)||(p.text?'正在回复':'正在梳理'),
     detail:undefined,state:p.text?'writing':'thinking'} as const;
@@ -218,19 +221,19 @@ function PreviousIdeas({question}:{question:string}){
 }
 
 function Responses({result,turn}:{result:StudioResult;turn:StudioTurn}){
-  const {go,places,studio,mapPlaces}=useStudio();
+  const {exploreRound,places,studio,mapPlaces}=useStudio();
   const s=result.shape;
   const ideas=isPlaceRecommendation(turn);
   const latest=ideas&&studio.turns.at(-1)?.id===result.requestId;
   const found=resultPlaces(result);
-  const options=turn.dialogue?found:turn.mode==='consult'||ideas?discoveryOrder(found,turn.question):found;
+  const options=turn.dialogue||result.catalog?.search?found:turn.mode==='consult'||ideas?discoveryOrder(found,turn.question):found;
   const matches=options.map(place=>findVenue(places,place)||place)
     .filter((p,i,all)=>all.findIndex(x=>x.key===p.key)===i);
   return <>
     {matches.length>0&&<div className="qds-suggestions">
       <SavedSuggestions matches={matches} ideas={ideas} selectable={studio.kind==='travel'&&!!(turn.result||turn.candidates)}/>
       {studio.kind==='travel'&&ideas&&<button type="button" className="qds-text" onClick={()=>mapPlaces(matches)}><Icon name="map" size={14}/>在地图上看这 {matches.length} 处</button>}
-      {(!latest||matches.length>3)&&<button type="button" className="qds-text" onClick={()=>go('explore')}>看全部地点 <Icon name="arrow-right" size={14}/></button>}
+      {(!latest||matches.length>3)&&<button type="button" className="qds-text" onClick={()=>exploreRound(turn.id)}>看全部地点 <Icon name="arrow-right" size={14}/></button>}
       {latest&&<MoreIdeas/>}
     </div>}
     {s.legs.map(([a,b,m,title,from,to,info,,sources,basis,fee,backup],i)=><details className="qds-leg-answer" key={i}>
@@ -378,7 +381,7 @@ function Reply({turn,live,visible,onWrite}:{turn:StudioTurn;live?:Job;visible:bo
   const answer=s&&hasFlightTable(s)?s.answer.match(/^[^|\n]{1,180}(?=\r?\n)/)?.[0]||'':s?.answer||'';
   const replies=receipt?.answers??p?.answers;
   const issue=receipt?.answerIssue??p?.answerIssue;
-  const display=useVisibleReply(answer,!turn.dialogue&&!!receipt&&fresh.current&&!received.current&&turn.mode!=='flights'&&!receipt.planning);
+  const display=useVisibleReply(answer,!turn.dialogue&&!!receipt&&!receipt.catalog?.reused&&fresh.current&&!received.current&&turn.mode!=='flights'&&!receipt.planning);
   const typing=display!==answer;
   const doc=!!s&&(!!s.document||!!s.days.length);
   const written=!doc&&s&&note.projectTripPlan&&sameTripRequest(studio,turn)&&(!turn.operation||currentOperation(note,turn))?writtenOptions(turn):[];
@@ -504,7 +507,7 @@ function Reply({turn,live,visible,onWrite}:{turn:StudioTurn;live?:Job;visible:bo
         turn.candidates&&(live.background||turn.mode==='ideas'||turn.dialogue)?<Responses result={turn.candidates} turn={turn}/>:turn.mode==='ideas'&&<IdeaText/>}
       {!flightSearch&&(!activity?.looking||live.background)&&<div className={live.background?'qds-status qds-actions':'qds-status'}>{!activity?.looking&&<StudioStatus job={live} turn={turn}/>}
         {live.background&&<button type="button" className="qds-text" disabled={live.cancelled}
-          onClick={()=>void stopStudio(note.id,turn.id).catch(e=>notify(message(e),true))}>{turn.dialogue?'停止同步':'停止补充'}</button>}
+          onClick={()=>void stopStudio(note.id,turn.id).catch(e=>notify(message(e),true))}>{turn.candidates?.catalog?.ready?'停止建议':turn.dialogue?'停止同步':'停止补充'}</button>}
       </div>}
       {turn.mode==='plan'&&turn.candidates&&!turn.applied&&!turn.dismissed&&!live.cancelled&&<button type="button" className="qds-proposal"
         onClick={()=>preview({...turn,result:turn.candidates})}>查看 {turn.candidates.shape.days.length} 天建议 · 实景图补充中<Icon name="chevron-right" size={14}/></button>}
@@ -512,7 +515,7 @@ function Reply({turn,live,visible,onWrite}:{turn:StudioTurn;live?:Job;visible:bo
         <summary>{draftDayLabel(p)}</summary>
         {p.outline.map((v,i)=><p key={i}>{i+1}　{v}</p>)}</details>}
     </div>:receipt&&s?<div className="qds-answer" data-fresh={fresh.current||undefined}>
-      <Author name={receipt.stats[0]?.provider??(receipt.catalog?.reused?'共享地点库':receipt.mode==='flights'&&s.flightCards?.length?'Ego Lite':undefined)} turn={turn}/>
+      <Author name={receipt.stats[0]?.provider??(receipt.catalog?.local?'本机地点库':receipt.catalog?.reused?'共享地点库':receipt.mode==='flights'&&s.flightCards?.length?'Ego Lite':undefined)} turn={turn}/>
       {s.flightCards?.length?<FlightWebSearch rows={s.sources} cards={s.flightCards}/>:!receipt.catalog?.outline&&<WebSearch rows={s.sources}/>}
       {pendingDays?<><p>本轮只填入了前 {turn.filledDays} 天。后续安排保留为建议，当前行程不变。</p>
         <details className="qds-sources"><summary>查看建议说明和核对进度</summary>

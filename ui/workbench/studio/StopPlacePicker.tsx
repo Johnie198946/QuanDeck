@@ -2,6 +2,8 @@ import {useMemo,useState} from 'react';
 import {Icon} from '../../../src/components/ui/Icon';
 import {tripBrief} from '../../../src/data/tripBrief';
 import type {ReadingPlace} from '../../../src/data/maps/readingPlace';
+import {atlasPlace} from '../../../src/data/tripCatalog';
+import {tripSearchArea} from '../../../src/data/tripPlaceScope';
 import {selectedPlace} from '../../../src/data/tripEdits';
 import type {StudioPlace} from '../../../src/data/travelStudio';
 import {ReadingPlaceSearch} from '../ReadingPlaceSearch';
@@ -15,24 +17,25 @@ type PickerProps={
   onText?:(text:string)=>void;
 };
 
-// Both the itinerary and a collected excerpt use the same local places,
+// Both the itinerary and a collected excerpt use the same online results,
 // official map lookup, keyboard navigation and stale-response guard.
 export function StopPlacePicker({initial='',onChoose,onName,onText,label,searchOnOpen=false}:PickerProps){
   const {places,studio,plan}=useStudio();
   const [seed]=useState(initial);
   const [query,change]=useState(seed),[error,warn]=useState('');
   const points=useMemo<ReadingPlace[]>(()=>places.map(p=>({...p.point,label:p.name,address:p.profile.address||p.point.address||p.region})),[places]);
-  const area=tripBrief(studio,plan).destination?.trim()||'';
+  const area=tripBrief(studio,plan).destination?.trim()||tripSearchArea(studio);
   const region=area.length<=40&&!hasSecret(area)&&/^[\p{L}\p{M}·\s-]+$/u.test(area)?area:'';
   const saved=places.filter(p=>studio.favorites.includes(p.key));
   const quick=(saved.length?saved:places).slice(0,4);
   return <div className="qds-stop-search">
     <ReadingPlaceSearch picker placesOnly={!onText} places={points} initialQuery={seed} region={region}
       inputLabel={label} openInitially={searchOnOpen} onDirty={(_,value)=>{change(value);onName?.(value);warn('')}}
-      onChoose={(point,text,origin)=>{
+      onChoose={(point,text,origin,row)=>{
         if(origin==='manual'){onText?.(text);return}
         const local=points.indexOf(point);
-        try{onChoose(local>=0?places[local]:selectedPlace(point,region,places,origin))}
+        const hit=origin==='atlas'&&row&&atlasPlace(row,places);
+        try{onChoose(local>=0?places[local]:hit||selectedPlace(point,region,places,origin))}
         catch(e){warn(message(e))}
       }}/>
     {error&&<div role="alert" className="qds-risk">{error}</div>}

@@ -30,7 +30,8 @@ import {mutateKnowledge} from './knowledgeStore';
 import {mutateStudio,readDiscovery} from './discoveryStore';
 import {saveOutputFile,removeOutputFile} from './outputFiles';
 import {guidePicture,newOriginal,linkOriginal,matchOriginal,recognitionContext,type TripCapture} from './tripMaterials';
-import {capturePlaces} from './tripCatalog';
+import {capturePlaces,captureQuery} from './tripCatalog';
+import {lookupTripPlaces} from './tripAtlas';
 import type {OutputAttachment} from './types';
 import {KNOWLEDGE_FILES,updateNote,type KnowledgeLibrary,type KnowledgeNote} from './knowledgeNotes';
 import {projectTripNote} from './projections/projectSpaceCollection';
@@ -220,6 +221,12 @@ export async function collectTripOriginal(id:string,input:TripCapture,checkTarge
       }
       entry.guide.imageIds=pictures.map(f=>f.id);
     }
+    // Verify the chosen names once more before opening a local transaction.
+    // Never hold a library mutation open over a network read.
+    const detected=entry.guide?entry.title:file&&input.detected||'';
+    const verified=input.cards?.length?await lookupTripPlaces({
+      question:captureQuery(entry.body,entry.url||'',detected),kind:'material'
+    },desktopHost()?.travelPlaces):undefined;
     const saved=await mutateStudio(id,lib=>{
       checkTarget?.(lib);
       const note=lib.notes.find(n=>n.id===id&&!n.archivedAt);
@@ -238,9 +245,9 @@ export async function collectTripOriginal(id:string,input:TripCapture,checkTarge
       const places=studioPlaces(s);
       if(input.cards?.length){
         const chosen=new Set(input.cards);
-        const hits=capturePlaces(entry.body,entry.url||'',entry.guide?entry.title:file&&input.detected||'',places);
+        const hits=capturePlaces(entry.body,entry.url||'',detected,places,verified?.rows);
         for(const p of hits)if(chosen.has(JSON.stringify([p.name,p.region])))linkOriginal(s,entry.id,p,places);
-        if(entry.placeKeys?.length!==chosen.size)throw Error('地点匹配有变化，请重新选择。');
+        if(entry.placeKeys?.length!==chosen.size)throw Error(verified?.unavailable?'暂时连不上在线地点库，请重试或只保存原件。':'地点匹配有变化，请重新选择。');
       }else if(!input.cards){
         const hit=matchOriginal(entry,places,tripBrief(s,note.projectTripPlan).destination);
         if(hit)linkOriginal(s,entry.id,hit,places);
@@ -1494,6 +1501,13 @@ export async function submitStudio(note:KnowledgeNote,mode:StudioMode,question:s
           t.error=cancelled?'已停止。':message.slice(0,180);
           t.stopped=cancelled;
         }
+      }else if(t?.candidates?.catalog?.ready&&!t.result){
+        // The Agent may stop or be unavailable after the user has already
+        // pinned one of these cards. Keep that exact batch and its identity.
+        const {ready:_,...catalog}=t.candidates.catalog;
+        t.result={...t.candidates,catalog:{...catalog,advice:cancelled?'stopped':'failed'}};
+        delete t.candidates;
+        if(timing.acceptedMs!==undefined)t.timing=timing;
       }else if(t?.applied&&t.candidates&&!t.result){
         t.result=t.candidates;delete t.candidates;
       }else if(t&&!t.result){

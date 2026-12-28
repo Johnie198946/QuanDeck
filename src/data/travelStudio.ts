@@ -1,3 +1,4 @@
+import {asksForPlaces} from '../../desktop/app/travel-query.mjs';
 import {outlineExcerpt,sameMethodScope} from './requestMethods';
 import {outlineStage} from './requestRouting';
 import {editContext} from './tripEdits';
@@ -195,7 +196,7 @@ export type RailPass={name:string;length:number;cost:number;currency:string;sour
 export interface StudioResult extends StudioAnswers {
   photoPages?:import('./photoBrief').PhotoPage[];
   clarification?:boolean;lookup?:string;
-  catalog?:{reused:number;saved:number;local?:boolean;offline?:'signed-out'|'connection';outline?:import('./tripOutline').TripOutline};
+  catalog?:{reused:number;saved:number;local?:boolean;search?:boolean;ready?:boolean;advice?:'failed'|'stopped';offline?:'signed-out'|'connection';outline?:import('./tripOutline').TripOutline};
   reviewTimedOut?:boolean;
   /** Local view only. Never persisted on provider receipts. */
   byDay?:ReadonlyMap<number,StudioResult>;
@@ -333,7 +334,7 @@ const anotherBatch=(q:string)=>q===moreIdeasQuestion||q==='再推荐一批没看
 const venueRequest=/^(?:请|麻烦)?(?:给我|帮我|为我)?推荐(?:几[家处个座]|一些)?[\p{Script=Han}\p{Script=Latin}· -]{2,20}(?:美术馆|艺术馆|博物馆|画廊|寺庙|神社|历史遗迹|历史古迹|历史建筑|历史遗址|园林|夜市|海滩)[。！？!?.\s]*$/u;
 const asksForSights=/^(?:请问[，, ]*)?[\p{Script=Han}\p{Script=Latin}· -]{2,20}(?:有哪些|有什么|有啥)(?:美术馆|艺术馆|博物馆|画廊|寺庙|神社|历史遗迹|历史古迹|历史建筑|历史遗址|园林|夜市|海滩|温泉|地方适合(?:徒步|登山|拍照|摄影|看日落|看樱花|看红叶|赏樱|看雪景))[。！？!?.\s]*$/u;
 const destinationQuestion=(s:string)=>asksForSights.test(s)&&!/笔记|素材|记录|文档|项目|清单|历史记录|收藏|相册|我的|上次|之前|去过|提过|提到|报告|文章|书里|翻译|分析|研究|任务|客户|数据库/.test(s);
-export const sightseeingIntent=(s:string)=>venueRequest.test(s)||destinationQuestion(s)||/(?:线|線|line)\s*(?:沿[线線])?\s*(?:铁路摄影|铁道摄影|火车机位)[。！？!?.\s]*$|景点|游览|观光|打卡点|名胜古迹|好去处|好[玩逛]|值得一?[逛玩去]|逛一?逛|(?:必[去看逛]|可[逛玩])的地方|去哪[里儿]?逛|(?:能|可以)玩(?:什么|啥)|things to do in|places to visit in|what to (?:see|do) in/i.test(s);
+export const sightseeingIntent=(s:string)=>venueRequest.test(s)||asksForPlaces(s)||destinationQuestion(s)||/(?:线|線|line)\s*(?:沿[线線])?\s*(?:铁路摄影|铁道摄影|火车机位)[。！？!?.\s]*$|景点|游览|观光|打卡点|名胜古迹|好去处|好[玩逛]|值得一?[逛玩去]|逛一?逛|(?:必[去看逛]|可[逛玩])的地方|去哪[里儿]?逛|(?:能|可以)玩(?:什么|啥)|things to do in|places to visit in|what to (?:see|do) in/i.test(s);
 export function placeIdeaIntent(text:string){
   const q=cleanQuestion(text);
   if(!discoveryOnly(q))return false;
@@ -344,7 +345,7 @@ export function placeIdeaIntent(text:string){
 /** A place-only reply with real activities can also be recognized by its
  * contents. Keep the saved receipt, including legacy consultations, intact. */
 export function isPlaceRecommendation(turn:StudioTurn){
-  if(turn.dialogue)return !!(turn.result??turn.candidates)?.shape.places.length;
+  if(turn.dialogue||(turn.result??turn.candidates)?.catalog?.search)return !!(turn.result??turn.candidates)?.shape.places.length;
   if(turn.mode==='ideas')return true;
   if(turn.resolved||turn.mode!=='consult'||turn.reference||turn.work||turn.imageCount||turn.stopped||turn.dismissed)return false;
   const s=(turn.result??turn.candidates)?.shape;

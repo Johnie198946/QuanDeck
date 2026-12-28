@@ -66,7 +66,7 @@ import { protectDraft } from './secure-envelope.mjs';
 import { createOnlineClient } from './online-client.mjs';
 import { createRecommendationCatalog } from './travel-recommendations.mjs';
 import { travelRequest } from './travel-topics.mjs';
-import { localAtlasPage } from './travel-outline.mjs';
+import { placeReader,queryPlaces } from './travel-search.mjs';
 import { createDeviceKeys } from './device-keys.mjs';
 import { openProtectedStore } from './workspace-protection.mjs';
 import { decodeApplePhoto, previewOwnedAttachment, knowledgeAttachment, watchNotePictures, previewKnowledgeAttachment, createAttachmentPreview, previewTaskAttachment, previewOutputAttachment, previewDiscussionAttachment, PREVIEW_EXTENSIONS } from './attachment-preview.mjs';
@@ -1595,9 +1595,14 @@ if (ownsInstance) app.whenReady().then(async () => {
         return readKnowledge().notes.find(note => note.id === noteId);
       },
       readInitialMemory:readQuestionProject, readCurrentMemory:readQuestionProject,
-      readTravelContext: async note => {
-        const {tripPlanningInstruction, savedTripOutline} = await import('./workdeck-core.mjs');
-        return {instruction:tripPlanningInstruction, outline:savedTripOutline(note.projectTripPlan)};
+      readTravelContext: async (note,turn) => {
+        const {tripPlanningInstruction,savedTripOutline,projectPlaceAnswer}=await import('./workdeck-core.mjs');
+        const places=!turn.quote&&!turn.scope&&!turn.materials?.length&&!turn.workspace&&
+          await projectPlaceAnswer(turn.question,note.projectAnalysisChat.slice(0,note.projectAnalysisChat.indexOf(turn)),
+            request=>queryPlaces(online.travelCatalog(),request,signal));
+        signal.throwIfAborted();
+        if(places)progress({stage:'places',text:places});
+        return {instruction:tripPlanningInstruction,outline:savedTripOutline(note.projectTripPlan),places:places||undefined};
       },
       readProjectBriefSource: async id=>(await readQuestionProject(id))?.ledger.project.goal,
       readTaskIntakes:async note => (await import('./workdeck-core.mjs')).projectIntakeMemory(note),
@@ -1630,8 +1635,15 @@ if (ownsInstance) app.whenReady().then(async () => {
     catch{throw Error('本机未识别到文字，请粘贴摘录或先保存原件。')}
     finally{readingTravelUpload=false}
   });
+  const readPlaces=placeReader(()=>online.travelCatalog());
+  handle('knowledge-travel-places', input=>{
+    if(maintenanceActive||!input||!['suggest','material','near'].includes(input.kind))return {rows:[]};
+    const {kind,question,center,area}=input;
+    return readPlaces({kind,question,center,area});
+  });
   handle('knowledge-travel-picture', async (url,full=false) => {
-    if(!full){
+    const serverImage=typeof url==='string'&&/^https:\/\/www\.t-react\.com\/quandeck\/v1\/travel\/media\/[a-f0-9]{64}\.(?:jpg|webp|png)$/.test(url);
+    if(!full&&!serverImage){
       const {readCardThumbnail}=await import('./card-pictures.mjs');
       const cached=await readCardThumbnail(app.getPath('userData'),url);
       if(cached)return cached;
@@ -1756,7 +1768,7 @@ if (ownsInstance) app.whenReady().then(async () => {
     const askAgentPermission=interactionFor(event);
     if(maintenanceActive)throw Error('正在维护数据，请稍后重试。');
     return assistantRequests.run(event.sender.id,input?.requestId,async signal=>{
-      const [{composeStudio},{resolveTripMaterial,reusableAgentProfiles,checkResearchRequest,parseWorkAnswer,readCardMedia,readAgentFlightReply,tripFlightInstructions,itineraryBrief,operationContext,tripOperationContext,readAlternatives,attachDirectNoteReply,studioClock,projectFollowUp,isLocalOnly,previousClarification,checkNoteContinuation,outlineScope,methodGuidance,admitDiscovery,discoverySource}]=await Promise.all([
+      const [{composeStudio},{resolveTripMaterial,reusableAgentProfiles,checkResearchRequest,parseWorkAnswer,readCardMedia,readAgentFlightReply,tripFlightInstructions,itineraryBrief,operationContext,tripOperationContext,readAlternatives,attachDirectNoteReply,studioClock,projectFollowUp,isLocalOnly,previousClarification,checkNoteContinuation,outlineScope,tripPlaceScope,methodGuidance,admitDiscovery,discoverySource}]=await Promise.all([
         import('./travel-studio.mjs'),import('./workdeck-core.mjs')]);
       if(isLocalOnly(input?.question||''))throw Error('这条消息要求仅在本机处理，已停止发送。');
       const directClock=input.direct===true?studioClock():undefined;
@@ -1852,11 +1864,13 @@ if (ownsInstance) app.whenReady().then(async () => {
       }:undefined;
       checkOwner();
       const topics=travelRequest(note,input);
+      const discovery=trip&&savedTurn&&!review&&savedTurn.question===input.question&&savedTurn.mode===input.mode&&
+        tripPlaceScope(studio,savedTurn);
       const route=trip&&savedTurn&&!review&&!input.interpret&&!input.workspace&&!input.pictures&&!input.imageIds&&
         !input.operation&&!input.flight&&!input.expandIdeas&&savedTurn.question===input.question&&savedTurn.mode===input.mode&&
         (input.dialogue||input.mode==='plan'&&input.planBrief&&!input.planBrief.resumeDays)&&
         outlineScope(studio,savedTurn,note.projectTripPlan);
-      const catalog=(topics||route)&&online.travelCatalog(topics?localAtlasPage:undefined);
+      const catalog=(topics||route||discovery)&&online.travelCatalog();
       const covers=topics&&catalog&&!input.dialogue?turnCovers.begin(event.sender.id,input):undefined;
       const result=await composeStudio(input,{connection,signal,askAgentPermission,searchVenues,nativeImage,parseWorkAnswer,checkStudy,readCardMedia,railCache:app.getPath('userData'),
         // Structured studies already get the same selected lens from editionContext.
@@ -1865,6 +1879,7 @@ if (ownsInstance) app.whenReady().then(async () => {
           methodGuidance(savedTurn.methodPlan),
         recommendationCatalog,
         dialogueScope:input.dialogue?JSON.stringify([owner?.project,owner?.sub,scopeRevision,briefRevision]):undefined,
+        discovery:discovery&&{...discovery,catalog},
         route:route&&{...route,catalog},
         publicTrip:topics&&{topics,catalog,cover:covers?.read,canPublish:()=>{
           checkOwner();

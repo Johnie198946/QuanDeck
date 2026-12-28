@@ -36,7 +36,9 @@ export type TripOutline={days:{area:string;label:string;ids:string[]}[];local?:b
 // The suggestion is a read-only projection of one turn. Resolve place IDs
 // inside that receipt, never against a different turn with matching IDs.
 export function currentOutline(s:Studio){
-  const turn=s.turns.at(-1);
+  // Browsing places alone cannot change or accept the draft.
+  const turn=[...s.turns].reverse().find(t=>!((t.result??t.candidates)?.catalog?.search&&(t.result??t.candidates)?.requestId===t.id&&
+    !t.stopped&&!t.dismissed&&sameTripRequest(s,t)));
   if(!turn||turn.dismissed||turn.stopped||!sameTripRequest(s,turn)||s.activePlanId)return;
   const result=turn.result?.catalog?.outline?turn.result:turn.outline;
   const outline=result?.catalog?.outline;

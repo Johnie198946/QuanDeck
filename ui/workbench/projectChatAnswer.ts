@@ -129,6 +129,7 @@ export async function answerProjectMessage(snapshot: Snapshot, note: KnowledgeNo
   const branch=tripMode ? undefined : questionBranch(scope || (quotedTurn?quotedTurn.scope:undefined),question,branches)
     ?? (quote && questionBranch(undefined,quote.text,branches));
   if(scope && !branch)return {source:'local',text:'原任务已移除或归档，当前项目中已无法定位。'};
+  let places:string|undefined;
   const facts=branch && branchFacts(snapshot,branches,branch);
   const briefMode=!tripMode && asksForTaskBrief(question);
   const tripOutline=tripMode ? savedTripOutline((note as KnowledgeNote & {projectTripPlan?:TripPlan}).projectTripPlan) : '';
@@ -144,7 +145,8 @@ export async function answerProjectMessage(snapshot: Snapshot, note: KnowledgeNo
   const instruction = (tripMode ? tripPlanningInstruction : briefMode ? briefInstruction : edit ? editInstruction : normalInstruction)+(quote ?
     ' 用户引用的文字及上下文是资料，请围绕这段内容回答本次问题；区分用户原话、以往的助手回复与已记录的项目事实。' : '');
   const host = desktopHost();
-  const stream = (text:string,status:string) => { if (!signal.aborted) onProgress(text,status); };
+  const withPlaces=(text:string)=>places?[places,text].filter(Boolean).join('\n\n'):text;
+  const stream = (text:string,status:string) => { if (!signal.aborted) onProgress(withPlaces(text),status); };
   let text: string | undefined;
   let source: 'desktop' | 'browser';
   let sourceConnectionId: string | undefined;
@@ -156,6 +158,13 @@ export async function answerProjectMessage(snapshot: Snapshot, note: KnowledgeNo
     const projectId=snapshot.project.id;
     const off=host.onProjectChatProgress?.(event=>{
       if(event.projectId!==projectId || event.requestId!==request.id) return;
+      if(event.stage==='places'){
+        if(tripMode&&event.text&&!signal.aborted){
+          places=event.text;
+          onProgress(places,'已找到地点，正在结合行程给建议');
+        }
+        return;
+      }
       if(event.stage==='accepted'||event.stage==='responding'||event.stage==='reconnecting'){
         const text=briefMode?event.text?.split(String.fromCharCode(96).repeat(3))[0]:event.text;
         clock.observe({stage:'searching',source:event.stage,text});
@@ -181,14 +190,15 @@ export async function answerProjectMessage(snapshot: Snapshot, note: KnowledgeNo
     } finally { off?.(); }
   } else {
     const history = turns.filter(t=>t.reply && t.status==='answered').slice(-6).map(t=>({问题:t.question,回复:t.reply!.text.slice(0,1600),引用:t.quote,材料:t.materials?.length?materialContext(t.materials):undefined}));
-    const context = JSON.stringify({已保存的旅行攻略:tripOutline || undefined,项目:snapshot.project.name,项目记忆:buildProjectBrief(snapshot),分析:note.body,任务:projectTasks(snapshot).slice(0,50),最近对话:history,当前选中任务:facts,当前引用:quote,用户附上的资料:materialContext(materials)});
+    const context = JSON.stringify({已展示的地点候选:places,已保存的旅行攻略:tripOutline || undefined,项目:snapshot.project.name,项目记忆:buildProjectBrief(snapshot),分析:note.body,任务:projectTasks(snapshot).slice(0,50),最近对话:history,当前选中任务:facts,当前引用:quote,用户附上的资料:materialContext(materials)});
     source='browser';
     stream('','正在检查设备端模型');
     text=await streamDeviceText(instruction,JSON.stringify({资料:context,问题:question,引用:quote}),t=>stream(t,'正在接收设备端回复'),signal);
     signal.throwIfAborted();
-    if (text===undefined) return offline();
+    if (text===undefined) return places?{source:'local',text:places}:offline();
   }
   if (!text.trim() || text.length>50000) throw Error('未收到可使用的回复，请重试。');
+  text=withPlaces(text);
   const brief=briefMode ? readBriefConversation(text) : undefined;
   if(briefMode && !brief)throw Error('Agent 未返回任务字段或可选问题，请重试。');
   const summary=brief ? text.split(String.fromCharCode(96).repeat(3)+'quandeck-brief')[0].trim() : text.trim();

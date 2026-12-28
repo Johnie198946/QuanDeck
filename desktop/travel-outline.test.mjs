@@ -4,7 +4,8 @@ import {randomUUID} from 'node:crypto';
 import {composeStudio} from './app/travel-studio.mjs';
 import {selection} from './app/travel-catalog.mjs';
 import {outlineRequest,travelRequest,travelTopics} from './app/travel-topics.mjs';
-import {localAtlasPage,routeReceipt,withTripOutline} from './app/travel-outline.mjs';
+import {fixtureCatalog,fixturePage,fixtureRows} from '../tests/fixtures/atlas/catalog.mjs';
+import {routeReceipt,withTripOutline} from './app/travel-outline.mjs';
 
 const first='日本春节旅行，从香港往返大阪，十一天，留几天去京都？';
 const more='京都只做短暂观光，主要在山里玩雪和泡温泉。';
@@ -15,7 +16,7 @@ test('dated requests only send public venue keys, never publish or invoke a miss
   const calls=[];
   const q=input();
   const route={days:11,statements:[first],catalog:{
-    async search(keys){calls.push(keys);return {items:[]}},
+    async search(keys){calls.push(keys);return fixtureCatalog.search(keys)},
     publish(){assert.fail('never contribute private turns')},
   }};
   const r=await composeStudio(q,options({route,assist(){assert.fail('no connection')}}));
@@ -34,7 +35,7 @@ test('dated requests only send public venue keys, never publish or invoke a miss
 test('a second message changes the split before the original agent responds',async()=>{
   const q={...input(more),mode:'consult'};
   const events=[];
-  const route={days:11,statements:[first,more],catalog:{async search(){throw Error('offline')}}};
+  const route={days:11,statements:[first,more],catalog:fixtureCatalog};
   const result=await composeStudio(q,options({route,connection:{tool:'codex',connectionId:'test'},
     progress:p=>{if(p.preview?.catalog)events.push(p.preview)},
     assist:async req=>{
@@ -64,7 +65,8 @@ test('unrecognised or excluded scopes cannot fall back to unrelated cities and g
     assert.equal(outlineRequest({days:6,statements:[s]}),undefined);
   }
   const request=outlineRequest({days:4,statements:['泰国曼谷四天']});
-  assert.equal(routeReceipt({},request,[]).catalog.outline.days.length,4);
+  assert.equal(routeReceipt({},request,[]),undefined);
+  assert.equal(routeReceipt({},request,fixtureRows(request)).catalog.outline.days.length,4);
   assert.equal(outlineRequest({days:4,statements:['东京都4天']}).places.length,1);
   assert.equal(outlineRequest({days:4,statements:['东京都4天']}).places[0].city,'东京');
   assert.equal(outlineRequest({days:4,statements:['大阪4天'],area:'柏林'}),undefined);
@@ -96,24 +98,24 @@ test('home discovery hands explicit recommendations and guides to the approved c
     assert.ok(topics);
     const calls=[];
     const catalog={
-      search(keys,signal,page){calls.push(keys);return localAtlasPage(keys,page)},
-      publish(){assert.fail('a local hit must not write')}
+      search(keys,signal,page){calls.push(keys);return fixtureCatalog.search(keys,signal,page)},
+      publish(){assert.fail('a guest hit must not write')}
     };
     const result=await composeStudio(q,options({
       route:{discovery:true,statements:[question],catalog},
-      publicTrip:{topics,catalog},assist(){assert.fail('a local hit must not run the Agent')}
+      publicTrip:{topics,catalog},assist(){assert.fail('a guest hit must not run the Agent')}
     }));
     assert.deepEqual(calls,[topics.map(t=>t.key)]);
-    assert.ok(result.catalog.local);
+    assert.equal(result.catalog.local,undefined);
     assert.equal(result.catalog.reused,3);
     assert.equal(result.shape.days.length,0);
     assert.equal(result.stats.length,0);
   }
 });
 
-test('an undated holiday idea is usable offline without an agent or invented dates',async()=>{
+test('an undated holiday idea uses the server without an agent or invented dates',async()=>{
   const q=input('我想过年去日本玩');
-  const result=await composeStudio(q,options({route:{discovery:true,statements:[q.question]},
+  const result=await composeStudio(q,options({route:{discovery:true,statements:[q.question],catalog:fixtureCatalog},
     assist(){assert.fail('plain discovery should not wait for a provider')}}));
   assert.equal(result.stats.length,0);
   assert.equal(result.shape.days.length,0);
@@ -122,47 +124,34 @@ test('an undated holiday idea is usable offline without an agent or invented dat
   assert.match(result.shape.answer,/地图/);
   const {discoverPlaces}=await import('./app/travel-outline.mjs');
   for(const text of ['我不想去日本','春节去日本航班多少钱？','我想去日本11天','我想查日本的交通']){
-    assert.equal(discoverPlaces(input(text)),undefined);
+    assert.equal(await discoverPlaces(input(text),fixtureCatalog),undefined);
   }
 });
 
-test('a stalled lookup cannot hold either draft or replace it after the user has read it',async t=>{
+test('unreachable servers never synthesize a guest itinerary or a broad first page',async t=>{
   t.mock.timers.enable({apis:['setTimeout']});
-  for(const statements of [[first],[first,more]]){
-    const previews=[],delayed=Promise.withResolvers();
+  for(const route of [{days:11,statements:[first]},{discovery:true,statements:['我想去日本']}]){
     let pending;
-    const route={days:11,statements,catalog:{search(keys,stop){
-      pending=stop;
-      assert.deepEqual(keys,outlineRequest(route).keys.map(k=>k.key));
-      return delayed.promise; // Simulate a transport which ignores abort.
-    }}};
-    const request=composeStudio(input(statements.at(-1)),options({route,
-      progress:p=>previews.push(p.preview),assist(){assert.fail('unexpected Agent call')}}));
+    const slow=Promise.withResolvers();
+    const request=composeStudio(input(route.statements[0]),options({
+      route:{...route,catalog:{search(_,stop){pending=stop;return slow.promise}}},
+      progress:()=>assert.fail('No local preview')
+    }));
     await new Promise(resolve=>setImmediate(resolve));
-    t.mock.timers.tick(124);
-    assert.equal(pending.aborted,false);
-    t.mock.timers.tick(1);
-    assert.equal(pending.aborted,true);
-    const r=await request;
-    const days=r.catalog.outline.days;
-    assert.equal(days.length,11);
-    assert.equal(days.filter(d=>d.area==='京都').length,statements.length===1?4:1);
-    assert.equal(r.catalog.outline.local,true);
-    assert.equal(r.ground.points.length,r.shape.places.length);
-    assert.equal(r.shape.days.length,0);
-    delayed.resolve({items:[]});
-    await new Promise(resolve=>setImmediate(resolve));
-    assert.deepEqual(previews,[r]);
+    t.mock.timers.tick(2200);
+    await assert.rejects(request,/在线地点库/);
+    assert(pending.aborted);
+    slow.resolve({items:[]});
   }
 });
 
-test('a complete, fresh online draft wins before the local deadline; a changed note never gets a preview',async t=>{
+test('a complete, fresh online draft wins before the network deadline; a changed note never gets a preview',async t=>{
   t.mock.timers.enable({apis:['setTimeout']});
   const route={days:1,statements:['京都一日游']};
   let pending,valid=true;
   route.catalog={async search(keys,stop){
     pending=stop;
-    const row=localAtlasPage(keys).items[0];
+    const row=fixturePage(keys).items[0];
     return {items:[{...row,name:'新展厅',local:''}]};
   }};
   const r=await composeStudio(input(),options({route}));
@@ -173,17 +162,17 @@ test('a complete, fresh online draft wins before the local deadline; a changed n
   route.catalog.search=()=>{valid=false;return new Promise(()=>{})};
   const changed=composeStudio(input(),options({route,current:()=>valid,progress(){assert.fail('stale')}}));
   await new Promise(resolve=>setImmediate(resolve));
-  t.mock.timers.tick(125);
+  t.mock.timers.tick(2200);
   await assert.rejects(changed,/旅行条件已更新/);
 });
 
-test('when the local collection cannot cover the whole trip retain the longer lookup and Agent path',async t=>{
+test('a timed out server keeps the connected Agent path',async t=>{
   t.mock.timers.enable({apis:['setTimeout']});
   let pending;
   const route={days:21,statements:['京都21天'],catalog:{search(_,stop){pending=stop;return new Promise(()=>{})}}};
-  const r=withTripOutline(input(),options({route,progress(){assert.fail('partial draft')}}),()=> 'continue');
+  const r=withTripOutline(input(),options({route,connection:{connectionId:'test'},progress(p){assert(!p.preview)}}),()=> 'continue');
   await new Promise(resolve=>setImmediate(resolve));
-  t.mock.timers.tick(849);
+  t.mock.timers.tick(2199);
   assert.equal(pending.aborted,false);
   t.mock.timers.tick(1);
   assert.equal(await r,'continue');
@@ -192,13 +181,13 @@ test('when the local collection cannot cover the whole trip retain the longer lo
 
 test('the full city index supplies pins outside the short itinerary list and both pages of winter baths',()=>{
   const request=outlineRequest({days:2,statements:['伦敦两天']});
-  const r=routeReceipt(input(),request,[]);
-  assert.equal(r.catalog.outline.local,true);
+  const r=routeReceipt(input(),request,fixtureRows(request));
+  assert.equal(r.catalog.outline.local,undefined);
   assert.equal(r.catalog.outline.days.length,2);
   assert.ok(r.ground.points.every(p=>p.region.includes('伦敦')));
   const keys=travelTopics('日本玩雪泡温泉').map(t=>t.key);
   const checked=Date.parse('2026-12-28T09:05:00Z')/1000;
-  const rows=[0,1].flatMap(page=>localAtlasPage(keys,page,checked).items);
+  const rows=[0,1].flatMap(page=>fixturePage(keys,page,checked).items);
   assert.equal(new Set(rows.map(v=>v.source)).size,11);
   assert.ok(rows.every(v=>v.point.length===2&&v.photo.credit&&v.recorded<=checked));
 });

@@ -35,7 +35,7 @@ export function PlaceTile({place,choose}:{place:StudioPlace;choose?:{label:strin
   const fit=placeFit(place,studio,plan);
   const info=place.profile;
   const dialogue=studio.turns.some(t=>t.id===place.turn&&t.dialogue);
-  const showVisit=place.suggested&&!placeService(place)&&(!dialogue&&info.ideaProof!==undefined||info.catalogAt||info.fee||info.hours);
+  const showVisit=place.suggested&&!placeService(place)&&(!dialogue&&info.ideaProof!==undefined||info.fee||info.hours);
   const pass=!visit?routeArrival(plan,place.key):undefined;
   const camera=!visit&&!pass&&studio.favorites.includes(place.key)?relatedViewpoints(plan,places,place)[0]:undefined;
   const day=visit?.day??pass?.day??camera?.day??-1;
@@ -47,7 +47,7 @@ export function PlaceTile({place,choose}:{place:StudioPlace;choose?:{label:strin
       </PlaceCover>
       <strong>{place.name}</strong>
       <span className="qds-meta">{[place.region,place.kind].filter(Boolean).join(' · ')}</span>
-      {fit&&<span className="qds-fit">{(fit.label||showVisit)&&<em>{fit.label||'推荐理由'}</em>}{fit.reason}</span>}
+      {fit&&<span className="qds-fit">{(fit.label||showVisit||info.catalogAt)&&<em>{fit.label||'推荐理由'}</em>}{fit.reason}</span>}
       <span className="qds-summary">{place.summary||place.profile.play||place.profile.intro}</span>
       {showVisit&&<span className="qds-visit">
         <span><span>门票</span><span>{info.fee||'待核实'}</span></span>
@@ -62,17 +62,34 @@ export function PlaceTile({place,choose}:{place:StudioPlace;choose?:{label:strin
   </article>;
 }
 
-export interface ExploreState {word?:string;group?:string;limit?:number;round?:string;rows?:boolean;filter?:string;keys?:string[]}
+export interface ExploreState {latest?:string;word?:string;group?:string;limit?:number;round?:string;rows?:boolean;filter?:string;keys?:string[]}
 export function Explore({saved=false,memory}:{saved?:boolean;memory:ExploreState}){
   const {places,studio,ask,busy,go,job}=useStudio();
-  const searching=!!job&&studio.turns.some(t=>t.id===job.id&&t.mode==='explore'&&!t.operation);
+  const last=studio.turns.at(-1);
+  const searchTurn=last&&!last.stopped&&!last.dismissed&&!last.operation&&!last.originalId&&
+    (last.mode==='explore'||(last.result??last.candidates)?.catalog?.search)?last:undefined;
+  const searching=!!job&&searchTurn?.id===job.id&&!searchTurn.result&&!searchTurn.candidates?.catalog?.ready;
+  const latest=searchTurn?.id;
+  // A completed lookup is its own round. Navigation, photo updates and
+  // reopening the map must not undo a deliberate return to all places.
+  const seen=useRef(memory.latest);
   const [word,input]=useState(memory.word||''),[group,choose]=useState(memory.group||''),[limit,more]=useState(memory.limit||6);
   const [rows,layout]=useState(!!memory.rows),[filter,find]=useState(memory.filter||'');
   const [narrow,show]=useState(!!filter);
   const [history,recall]=useState(false),[round,pick]=useState(memory.round||'');
-  const rounds=[...studio.turns].reverse().filter(t=>t.result?.shape.places.length);
-  const current=rounds.find(t=>t.id===round);
+  const rounds=[...studio.turns].reverse().filter(t=>!t.dismissed&&!t.stopped&&(t.result?.shape.places.length||t.candidates?.catalog?.ready));
+  const current=rounds.find(t=>t.id===round)??(round===latest?searchTurn:undefined);
+  useLayoutEffect(()=>{
+    if(saved||!latest||seen.current===latest)return;
+    seen.current=memory.latest=latest;
+    choose('');more(6);find('');show(false);pick(latest);recall(false);
+  },[latest,saved,memory]);
   const ranked=useMemo(()=>{
+    const batch=current?.result??current?.candidates;
+    if(batch?.catalog?.search){
+      const order=new Map(batch.shape.places.map((p,i)=>[p[1],i]));
+      return [...places].sort((a,b)=>(order.get(a.name)??Infinity)-(order.get(b.name)??Infinity));
+    }
     const originals=new Set(studio.collected?.filter(c=>!c.archived).map(c=>c.id));
     const turns=new Set(studio.turns.filter(t=>t.originalId&&originals.has(t.originalId)).map(t=>t.id));
     const keys=new Set(studio.collected?.flatMap(c=>c.archived?[]:c.placeKeys??[]));
@@ -112,7 +129,7 @@ export function Explore({saved=false,memory}:{saved?:boolean;memory:ExploreState
     {history&&<div className="qds-rounds">
       {!rounds.length&&<p>找到的地点会按每次提问保存在这里。</p>}
       {rounds.map(t=><button type="button" key={t.id} onClick={()=>{reset();pick(t.id);recall(false)}}>
-        <span>{t.question}</span><small>{t.result?.shape.places.length} 处</small>
+        <span>{t.question}</span><small>{(t.result??t.candidates)?.shape.places.length} 处</small>
       </button>)}
     </div>}
     {!saved&&<form className="qds-discover" onSubmit={e=>{
@@ -123,7 +140,7 @@ export function Explore({saved=false,memory}:{saved?:boolean;memory:ExploreState
     </form>}
     {!saved&&current&&<div className="qds-section-head qds-scope">
       <button className="qds-text" type="button" onClick={()=>{reset();recall(false)}}><Icon name="chevron-left" size={12}/>全部探索</button>
-      <span>{current.question}</span>
+      <span>{current.expansion?'更多地点':current.question}</span>
     </div>}
     <TripRecheck scope={saved?'saved':'explore'} rows={venueChecks(list,saved?'saved':'explore')}
       feedback={!saved&&<TripFeedback view="explore"/>}>
@@ -145,9 +162,9 @@ export function Explore({saved=false,memory}:{saved?:boolean;memory:ExploreState
     {visible.length>limit&&<button type="button" className="qds-more qds-action" onClick={()=>{firstNew.current=limit;more(limit+6)}}>再看 {Math.min(visible.length-limit,6)} 处<Icon name="chevron-down" size={14}/></button>}
     {!list.length&&(saved||!searching)&&<div className="qds-empty">
       {saved?<Mark name="saved" size={23}/>:<Icon name="map" size={26}/>}
-      <h3>{active.length?'没找到匹配的地点':saved?'把心动的地方先存起来':'先说说你期待的体验'}</h3>
+      <h3>{active.length||!saved&&current?'没找到匹配的地点':saved?'把心动的地方先存起来':'先说说你期待的体验'}</h3>
       {active.length?<button type="button" className="qds-action" onClick={reset}>清除筛选</button>:saved?<><p>在探索里点爱心，喜欢的地点就会出现在这里。</p>
-        <button type="button" className="qr-primary-action" onClick={()=>go('explore')}>去探索</button></>:<p>查到的地点会带上实景、玩法和路线。</p>}</div>}
+        <button type="button" className="qr-primary-action" onClick={()=>go('explore')}>去探索</button></>:current?<p>换个关键词，或返回全部探索查看之前的地点。</p>:<p>查到的地点会带上实景、玩法和路线。</p>}</div>}
   </section>;
 }
 

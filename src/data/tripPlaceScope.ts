@@ -1,0 +1,47 @@
+import {areaOf} from '../../desktop/app/travel-query.mjs';
+import {hasSecret,isLocalOnly} from './chat/privacy';
+import {outsideTrip,sameTripRequest} from './tripContinuity';
+import type {Studio,StudioTurn} from './travelStudio';
+
+const safe=(q:string)=>q&&!hasSecret(q)&&!outsideTrip(q)&&!isLocalOnly(q);
+const plain=(t:StudioTurn)=>['ideas','explore','consult'].includes(t.mode)&&
+  !t.stopped&&!t.dismissed&&!t.error&&!t.reference&&!t.workspace&&!t.direct&&!t.media&&!t.imageCount&&!t.originalId&&
+  !t.work&&!t.operation&&!t.channel&&!t.bookingFor&&!t.replyTo&&!t.interpret&&!t.continuation&&!t.impact;
+
+// Resolve a local filter only from this trip's own words. Never use a
+// generated answer, a project title, an attachment or an imported note.
+export function tripSearchArea(s:Studio){
+  if(s.kind!=='travel')return '';
+  const destination=s.trip?.destination;
+  if(destination)return areaOf(destination)||destination;
+  if(s.fromExisting)return '';
+  const seed=safe(s.seed)?areaOf(s.seed):'';
+  if(seed)return seed;
+  for(let i=s.turns.length-1;i>=0;i--){
+    const t=s.turns[i];
+    if(t.result&&sameTripRequest(s,t)&&plain(t)&&safe(t.question)){
+      const area=areaOf(t.question);
+      if(area)return area;
+    }
+  }
+  // An unknown destination is not permission to drop the requested area.
+  return /想去|打算去|准备去|计划去/.test(s.seed)&&!/^我?想去(?:小众|冷门)?温泉[。！]?$/u.test(s.seed)?s.seed:'';
+}
+
+// This gate authorizes no network operation. Only the committed latest turn
+// may short-circuit the provider, and only on a fully matched, read-only query.
+export function tripPlaceScope(s:Studio,t:StudioTurn){
+  if(s.kind!=='travel'||s.turns.at(-1)!==t||!sameTripRequest(s,t)||!plain(t)||t.result||t.candidates||
+    t.fillItinerary||t.acceptedDraftId||!safe(t.question)||t.question.length>110)return;
+  let origin=t;
+  if(t.expansion){
+    if(t.mode!=='ideas'||t.updateView!=='ideas'||
+      !['再推荐一些没看过的地点。','再推荐一批没看过的地点，每处一句玩法。'].includes(t.question))return;
+    const base=s.turns.slice(0,-1).reverse().find(item=>!item.expansion);
+    const batch=base?.result??base?.candidates;
+    if(!base||!batch?.catalog?.search||batch.requestId!==base.id||!sameTripRequest(s,base)||
+      !plain(base)||!safe(base.question)||(base.basedOnPlan??0)!==(t.basedOnPlan??0))return;
+    origin=base;
+  }
+  return {question:origin.question,area:tripSearchArea(s),more:!!t.expansion};
+}

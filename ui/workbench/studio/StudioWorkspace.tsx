@@ -115,6 +115,7 @@ function StudioContent({note,library,back,backLabel,formatting,openNote,tripSour
   const canFinish=scheduled&&!fillingItinerary(note);
   const finish=()=>{if(completed)go('body');else if(!scheduled)go('schedule');else prepare(true)};
   const [current,setDay]=useState(returning?.bookingFor?.day??(returning?.operation?.day??1)-1);
+  const [exploreVisit,visitRound]=useState(0);
   const filters=useRef<{explore:ExploreState;saved:ExploreState}>({explore:{},saved:{}});
   const ideaFilter=useRef<{key?:string;term?:string}>({});
   const savedPositions=useRef<Partial<Record<Tab,number>>>({});
@@ -314,6 +315,13 @@ function StudioContent({note,library,back,backLabel,formatting,openNote,tripSour
   const table=useMemo(()=>tripRows(note),[note]);
   const entries=useMemo(()=>byItem(table),[table]);
   const tools={note,studio,library,range,closedDays,foldDay,plan,result,places,entries,ledger:table.ledger,go,tab,day,selectDay,legId,chooseLeg,busy:!!job,job,jobs,ask,
+    exploreRound:(id:string)=>{
+      filters.current.explore={round:id,latest:studio.turns.at(-1)?.id,rows:filters.current.explore.rows};
+      savedPositions.current.explore=0;
+      visitRound(n=>n+1);
+      go('explore');
+      if(tab==='explore')main.current?.scrollTo(0,0);
+    },
     mapPlaces:(group:StudioPlace[])=>{setMapKeys(group.map(p=>p.key));locate(undefined);mapScope(false);go('map')},
     organize:(text?:string,sent?:()=>void)=>chooseOutput({text,sent}),
     brief:()=>configure(note),canFinish,finish,preview:viewDraft,budget:()=>estimate(true),addMaterial:()=>adding({}),
@@ -429,7 +437,7 @@ function StudioContent({note,library,back,backLabel,formatting,openNote,tripSour
             </div>}
             {travel&&tab==='schedule'&&<div className="qds-schedule-proposal"><Proposal/></div>}
             {tab==='edition'?<EditionReader note={note} project={project} onEdit={()=>go(travel&&!studio.generated&&!studio.fromExisting?'schedule':'body')} onExport={()=>saveAs(true)}/>:tab==='body'&&format&&!travel?<FormatPane source={formatting} at={formatAt} done={()=>{locateFormat(undefined);formattingOpen(false)}}/>:tab==='ideas'?<Ideas/>:tab==='media'?<TripMedia/>:tab==='bookings'?<Bookings memory={bookingView.current}/>:tab==='body'||tab==='guide'?<Document key={tab} job={job} undo={undo} edit={part=>part?editing(part):openEdit()}
-              quote={v=>{setQuote(v);side.chat()}}/>:tab==='explore'||tab==='saved'?<Explore key={tab} memory={filters.current[tab]} saved={tab==='saved'}/>:
+              quote={v=>{setQuote(v);side.chat()}}/>:tab==='explore'||tab==='saved'?<Explore key={tab+exploreVisit} memory={filters.current[tab]} saved={tab==='saved'}/>:
               tab==='inspire'?<Inspiration memory={ideaFilter.current}/>:tab==='calendar'?<Calendar/>:tab==='traffic'?<Transit/>:
               tab==='schedule'?<Schedule/>:tab==='map'?<MapPage key={located?.key||JSON.stringify(mapKeys)||String(single)} located={located} origin={mapOrigin} single={single} subset={!!mapKeys} keys={mapKeys??(mapOrigin==='explore'||mapOrigin==='saved'?filters.current[mapOrigin].keys:undefined)}/>:<Sources append={value=>editing('\n\n'+value)}/>}
           </div>

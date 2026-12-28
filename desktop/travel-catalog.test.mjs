@@ -580,21 +580,36 @@ test('a delayed native cover follows its exact turn, with no access to personal 
 });
 
 test('offline public index keeps immutable rows, exact topics and distinct pages until expiry',async()=>{
-  const {localAtlasPage}=await import('./app/travel-outline.mjs');
+  const {fixturePage}=await import('../tests/fixtures/atlas/catalog.mjs');
   const checked=Date.parse('2026-12-28T04:00:00Z')/1000;
   const key=travelTopics('日本旅行攻略')[0].key;
-  const query=()=>localAtlasPage([key],0,checked);
+  const query=()=>fixturePage([key],0,checked);
   const initial=query();
-  assert.equal(initial.local,true);assert.equal(initial.items.length,6);
+  assert.equal(initial.local,undefined);assert.equal(initial.items.length,6);
   assert.ok(initial.items.every(r=>r.atlas===1&&r.key===key&&r.recorded<=checked));
   const {name,photo}=initial.items[0];
   const caption=photo.caption;photo.caption='private edit';initial.items[0].name='edited';
   assert.equal(query().items[0].name,name);
   assert.equal(query().items[0].photo.caption,caption);
-  const next=localAtlasPage([key],1,checked);
+  const next=fixturePage([key],1,checked);
   assert.ok(next.items.length&&!next.items.some(x=>initial.items.some(y=>x.source===y.source)));
-  for(const keys of [[],['private'],[key,key],[key,'1'.repeat(64)]])assert.equal(localAtlasPage(keys,0,checked),undefined);
-  for(const page of [-1,1.5,32])assert.equal(localAtlasPage([key],page,checked),undefined);
-  assert.equal(localAtlasPage([key],0,checked+181*86400),undefined);
-  assert.equal(localAtlasPage([key],0,1),undefined);
+  for(const keys of [[],['private'],[key,key],[key,'1'.repeat(64)]])assert.equal(fixturePage(keys,0,checked),undefined);
+  for(const page of [-1,1.5,32])assert.equal(fixturePage([key],page,checked),undefined);
+  assert.equal(fixturePage([key],0,checked+181*86400),undefined);
+  assert.equal(fixturePage([key],0,1),undefined);
+});
+
+test('a private modifier never becomes a destination or a public publication key',()=>{
+  const question='小众温泉';
+  const input={requestId:'r',question,mode:'consult',dialogue:true};
+  const turn={id:'r',mode:'consult',question,dialogue:true};
+  const studio={kind:'travel',seed:'我想去日本',turns:[turn]},scope={question,area:'日本'};
+  assert.equal(travelTopics(question),undefined);
+  assert.equal(travelRequest({studio},input),undefined);
+  assert.deepEqual(travelRequest({studio},input,scope),travelTopics('日本温泉'));
+  for(const extra of [{trip:{days:11}},{clips:[{}]},{work:{refs:[{}]}},{collected:[{}]},{trip:{destination:'英国'}}])
+    assert.equal(travelRequest({studio:{...studio,...extra}},input,scope),undefined);
+  assert.equal(travelRequest({studio},input,{...scope,area:'私人小区'}),undefined);
+  assert.equal(travelRequest({studio},{...input,workspace:{}},scope),undefined);
+  assert.equal(travelRequest({studio},{...input,question:'别的内容'},scope),undefined);
 });

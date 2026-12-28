@@ -1,6 +1,6 @@
 """Export a small read-only first page from an approved public atlas.
 
-Run python -m online.atlas_preview ATLAS [THUMBNAILS] > desktop/app/travel-atlas.json.
+Run python -m online.atlas_preview ATLAS [THUMBNAILS] > tests/fixtures/atlas/travel-atlas.json.
 Only the published fields are included, never the guest store or image bytes.
 """
 

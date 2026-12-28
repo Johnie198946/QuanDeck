@@ -1,3 +1,4 @@
+import {useTripPlaces} from './useTripPlaces';
 import {hasSecret} from '../../src/data/chat/privacy';
 import { InlineAiStatus } from '../../src/components/ui/ai/InlineAiStatus';
 import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react';
@@ -24,7 +25,7 @@ export function PlaceThumb({place,resolve=false}:{place:ReadingPlace;resolve?:bo
 
 export function ReadingPlaceSearch({places,onChoose,onDirty,initialQuery,picker=false,placesOnly=false,region='',inputLabel='搜索地点或地址',openInitially=false}:{
   picker?:boolean;placesOnly?:boolean;places:ReadingPlace[];initialQuery?:string;region?:string;inputLabel?:string;openInitially?:boolean;
-  onChoose:(p:ReadingPlace,query:string,origin:PlaceChoice['origin'])=>void;onDirty:(yes:boolean,query:string)=>void
+  onChoose:(p:ReadingPlace,query:string,origin:PlaceChoice['origin'],row?:PlaceChoice['row'])=>void;onDirty:(yes:boolean,query:string)=>void
 }) {
   const [query,setQuery]=useState(initialQuery??'');
   const [open,setOpen]=useState(openInitially);
@@ -35,6 +36,7 @@ export function ReadingPlaceSearch({places,onChoose,onDirty,initialQuery,picker=
   const [resolvedRemote,setResolvedRemote]=useState<PlaceChoice[]>();
   const [failedPhotos,setFailedPhotos]=useState(new Set<string>());
   const [looking,setLooking]=useState(false);
+  const [requested,requestOnline]=useState('');
   const [message,setMessage]=useState('');
   const input=useRef<HTMLInputElement>(null);
   const wrapper=useRef<HTMLDivElement>(null);
@@ -42,11 +44,15 @@ export function ReadingPlaceSearch({places,onChoose,onDirty,initialQuery,picker=
   const id=useId();
   const trimmed=query.trim();
   const direct=useMemo(()=>directPlace(trimmed),[trimmed]);
-  const local=useMemo(()=>!open || composing || !trimmed || direct.choice || direct.error ? [] : exactAtlasChoices(trimmed,localChoices(trimmed,places,false)),[open,composing,trimmed,places,direct]);
+  const ready=open&&!composing&&!direct.choice&&!direct.error;
+  const lookup=useTripPlaces(ready?trimmed:'',region);
+  const local=useMemo(()=>!ready?[]:exactAtlasChoices(trimmed,localChoices(trimmed,places),lookup.rows),
+    [ready,trimmed,places,lookup.rows]);
   const matches=useMemo(()=>direct.choice ? [direct.choice] : placeMatches(trimmed,remote,local),[trimmed,direct,remote,local]);
   // Resolve known public atlas entries while the provider is finding the
   // other candidates. Never send arbitrary saved places to a photo service.
-  const atlasPlace=local.find(item=>item.origin==='atlas')?.place;
+  const reviewed=lookup.rows.length>0;
+  const atlasPlace=local.find(item=>item.origin==='atlas'&&!item.photo)?.place;
   useEffect(()=>{
     if (placesOnly || !open || !atlasPlace)return;
     const controller=new AbortController();
@@ -77,7 +83,7 @@ export function ReadingPlaceSearch({places,onChoose,onDirty,initialQuery,picker=
   const photoFor=(item:PlaceChoice):PlacePhoto|undefined=>{
     // A packaged, coordinate-checked thumbnail is available even in the
     // compact route and calendar pickers. Do not wait for an online photo.
-    const bundled=landmarkPhoto(item.place);
+    const bundled=!item.row&&landmarkPhoto(item.place);
     if(bundled && !failedPhotos.has(bundled.url))return bundled;
     if(item.photo && !failedPhotos.has(item.photo.url))return {...item.photo,caption:item.place.label};
     const photo=placesOnly ? undefined : articlePhotos.get(photoKey(item.place)) ?? cachedPlacePhoto(item.place);
@@ -103,11 +109,12 @@ export function ReadingPlaceSearch({places,onChoose,onDirty,initialQuery,picker=
   },[active,show,id,current]);
   function edit(text:string) {
     setQuery(text);
-    if(text.trim()!==trimmed) {setHighlight(undefined);setRemote([]);setArticlePhotos(new Map());setFailedPhotos(new Set());setMessage('');}
+    if(text.trim()!==trimmed) {requestOnline('');setHighlight(undefined);setRemote([]);setArticlePhotos(new Map());setFailedPhotos(new Set());setMessage('');}
     setOpen(Boolean(text.trim()));
     if(!composing)onDirty(Boolean(text.trim()) && text.trim()!==initialQuery,text);
   }
-  const canSearch=allowText && show;
+  const offerSearch=(reviewed||!!lookup.unavailable)&&requested!==trimmed;
+  const canSearch=allowText && show && !offerSearch && !lookup.loading;
   useEffect(()=>{
     if(!canSearch) {setLooking(false);return;}
     if(picker&&(hasSecret(trimmed)||trimmed.length>160||/https?:|[\r\n]/i.test(trimmed))){
@@ -141,8 +148,8 @@ export function ReadingPlaceSearch({places,onChoose,onDirty,initialQuery,picker=
       event.preventDefault();event.stopPropagation();
       // Pressing Enter while the map is still loading must not silently
       // turn the search into an unlocated activity.
-      if(picker&&looking&&current?.origin==='manual'&&!highlight)return;
-      if (show && current) onChoose(current.place,trimmed,current.origin);
+      if((lookup.loading||picker&&looking)&&current?.origin==='manual'&&!highlight)return;
+      if (show && current) onChoose(current.place,trimmed,current.origin,current.row);
       else setOpen(!!trimmed);
     }
   }
@@ -181,14 +188,15 @@ export function ReadingPlaceSearch({places,onChoose,onDirty,initialQuery,picker=
     {show && <div className="qr-place-options" onKeyDown={e=>{
       if (e.key==='Escape') {e.preventDefault();e.stopPropagation();setOpen(false);input.current?.focus();}
     }}>
+      {lookup.status&&requested!==trimmed&&<p className="qr-place-hint" role="status">{lookup.status}</p>}
       {(direct.error || ((looking || message) && (!picker || !matches.length))) && <p className="qr-place-hint" role="status">{direct.error || (looking?<InlineAiStatus state="researching" label="正在搜索地点…" announced/>:message)}</p>}
       <ul id={id} role="listbox" aria-label="地点搜索结果">
         {options.map((item,i)=>{
           const photo=photoFor(item);
           return <li key={optionKey(item)} role="option" id={id+'-'+i} aria-selected={active===i}
           onPointerMove={e=>{if(e.pointerType==='mouse') select(i);}}
-          onMouseDown={e=>e.preventDefault()} onClick={()=>onChoose(item.place,query.trim(),item.origin)}>
-          {photo ? <span className="qr-place-visual" data-visual-kind="photo" data-photo-provider={photo.url===item.photo?.url?'google':undefined}><img src={photo.url} alt={photo.caption} decoding="async" fetchPriority={i<2?'high':'auto'}
+          onMouseDown={e=>e.preventDefault()} onClick={()=>onChoose(item.place,query.trim(),item.origin,item.row)}>
+          {photo ? <span className="qr-place-visual" data-visual-kind="photo" data-photo-provider={item.origin==='online'&&photo.url===item.photo?.url?'google':undefined}><img src={photo.url} alt={photo.caption} decoding="async" fetchPriority={i<2?'high':'auto'}
             referrerPolicy="no-referrer" onError={()=>setFailedPhotos(previous=>new Set(previous).add(photo.url))}/></span>
             : picker || placesOnly || item.origin==='online' && resolvedRemote!==remote ? <span className="qr-place-visual" aria-hidden="true"><Icon name={picker ? item.origin==='manual'?'plus':'map-pin' : 'pin'} size={19}/></span>
             : <PlaceThumb place={item.place} resolve={item.origin==='online'}/>}<span><strong>{item.origin==='manual' ? (picker?'仅记录名称':'记录「'+item.place.label+'」')
@@ -196,8 +204,9 @@ export function ReadingPlaceSearch({places,onChoose,onDirty,initialQuery,picker=
             <small title={item.detail}>{picker && item.origin==='manual' ? '不在地图上定位' : item.detail}</small></span>
         </li>;})}
       </ul>
-      {allowText && (!placesOnly || displayedPhotos.length>0) && <div className="qr-place-online">
-        {placesOnly ? <span>{options.some(item=>item.origin==='online') ? 'Google Maps' : '本地地图'}</span> : <PlaceMapLinks place={{label:trimmed}}/>}
+      {allowText && (!placesOnly || displayedPhotos.length>0 || offerSearch) && <div className="qr-place-online">
+        {placesOnly ? <span>{options.some(item=>item.origin==='online') ? 'Google Maps' : reviewed?'在线地点库':'已记录地点'}</span> : <PlaceMapLinks place={{label:trimmed}}/>}
+        {offerSearch&&<button type="button" onClick={()=>{requestOnline(trimmed);input.current?.focus()}}>继续查地图</button>}
         {displayedPhotos.length>0 && <details className="qr-place-photo-credits"><summary>照片来源</summary>
           {displayedPhotos.map(p=><p key={p.source}><a href={p.source} target="_blank" rel="noreferrer">{p.caption} · {p.credit}</a>
             {p.license && <> · <a href={p.licenseUrl} target="_blank" rel="noreferrer">{p.license}</a>（缩略图）</>}</p>)}</details>}

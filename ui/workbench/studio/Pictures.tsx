@@ -71,7 +71,8 @@ export function PlaceCover({place,children,count,compact}:{place:StudioPlace;chi
   },[visible]);
   const turn=studio.turns.find(t=>t.id===place.turn);
   const lookup=jobs?.find(j=>j.id===place.turn);
-  const enabled=!turn?.dialogue&&!lookup?.cancelled&&!turn?.stopped&&!turn?.dismissed&&!place.point.personalPin&&(!place.added||place.added.lookup);
+  const serverCover=!!place.profile.catalogAt&&place.profile.photos.some(p=>atlasCover(p.url));
+  const enabled=!serverCover&&!turn?.dialogue&&!lookup?.cancelled&&!turn?.stopped&&!turn?.dismissed&&!place.point.personalPin&&(!place.added||place.added.lookup);
   const {key,cover,online,fail,repair}=usePlaceCover(note.id,place,enabled,!visible);
   const [broken,skip]=useState<string[]>([]);
   const [ready,showMap]=useState('');
@@ -125,7 +126,9 @@ type ImageProps={dialogue?:boolean;shared?:boolean;photo:ViewPhoto;alt:string;fu
 
 function SourceImage(props:ImageProps){
   const {photo,zoom,alt,cover,full,onReady}=props;
-  const id=atlasPreview(photo);
+  // A live server cover is authoritative. Only supplementary guide photos
+  // may use their packaged preview, never the cover of a search result.
+  const id=atlasCover(photo.url)?undefined:atlasPreview(photo);
   const [broken,skip]=useState(false);
   const [ready,show]=useState(false);
   const [expanded,expand]=useState('');
@@ -258,7 +261,7 @@ export function Gallery({place,photos,loading,first,intent="",issue,retry}:{inte
       {mosaic?<button type="button" onClick={()=>enlarge(true)}>查看照片与出处 <Icon name="chevron-right" size={12}/></button>:null}
       {active.authors?.length?active.authors.map(a=><a key={a.name+a.url} href={a.url||active.page} rel="noreferrer" target="_blank">{a.name}</a>):null}
       <a target="_blank" rel="noreferrer" translate={active.google?'no':undefined} href={active.page}>{active.google?'Google Maps':active.credit||'图片来源'} <Icon name="external" size={11}/></a>
-      {atlasPreview(active)&&<small>预览图经缩放</small>}
+      {!atlasCover(active.url)&&atlasPreview(active)&&<small>预览图经缩放</small>}
       {active.license&&<a href={active.license} target="_blank" rel="noreferrer">{active.lic||'许可'}</a>}
     </figcaption>
   </figure>;

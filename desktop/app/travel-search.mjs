@@ -1,0 +1,105 @@
+import {readFileSync} from 'node:fs';
+import {readTravelPage} from './online-client.mjs';
+import {selection} from './travel-catalog.mjs';
+import {filterKey,permitSearch} from './travel-place-keys.mjs';
+import {areaOf,atlasLabels,broad,browseQuery,textKey,normalizeScope} from './travel-query.mjs';
+import {travelTopics} from './travel-topics.mjs';
+
+let gate;
+function plan({question,area='',kind='chat',center}){
+  if(!['chat','suggest','material','near'].includes(kind)||typeof question!=='string'||
+    question.length>(kind==='material'?50000:110)||typeof area!=='string'||area.length>640)return;
+  // This file only permits public tokens. It has no venue, coordinate,
+  // ranking or mapping to a result. Only the HTTPS response supplies rows.
+  gate??=permitSearch(JSON.parse(readFileSync(new URL('./travel-search-allow.json',import.meta.url),'utf8')));
+  if(kind==='near'){
+    if(typeof center!=='string'||center.length>1200)return;
+    const key=gate.approved('near',center);
+    if(key)return {keys:[key],limit:24};
+    return;
+  }
+  if(kind==='material')return {keys:gate.mentions(question),limit:16};
+  const q=question.trim();
+  if(q.length<2)return;
+  const literal=textKey(q.replace(/^(?:请|帮我|我)?(?:查一下|找一下|搜索|搜一下|看看|想去|查查|找找|查|搜|找)/u,'').replace(/[?？。!！]+$/u,''));
+  const named=gate.approved('name',literal);
+  if(named)return {keys:[named],named:true,preferred:areaOf(area)};
+  const filter=browseQuery(q,area);
+  if(filter)return {...filter,keys:[filterKey(filter)]};
+  const label=normalizeScope(q).replace(/[.!?。]+$/u,'').trim();
+  if(broad.has(label)||atlasLabels.has(label)){
+    const topic=travelTopics(label+'旅行攻略')?.[0];
+    if(topic)return {keys:[topic.key],city:topic.city};
+  }
+  if(kind==='suggest'){
+    const key=gate.approved('start',literal);
+    if(key)return {keys:[key],named:true,preferred:areaOf(area)};
+    return {keys:gate.mentions(q),named:true};
+  }
+}
+
+function reviewed(items,keys,city,seen){
+  const rows=[];
+  for(const key of keys){
+    const group=items.filter(row=>row?.atlas===1&&row.key===key&&typeof row.region==='string');
+    if(group.length>6)throw Error('Invalid page');
+    for(const item of group){
+      const country=city||item.region.split('·')[0];
+      if(!country||country.length>64)continue;
+      const [card]=selection([item],[{city:country,key}],1,seen);
+      if(card?.point&&card.photo)rows.push(card);
+    }
+  }
+  return rows;
+}
+
+// Public search is a read-only operation. No profile, bearer, labels of
+// seen places or text is posted. Abort limits the whole lookup including
+// additional pages. Distinguish a miss from loss of connectivity.
+export async function queryPlaces(catalog,request,signal,seen){
+  signal?.throwIfAborted();
+  const spec=request&&plan(request);
+  if(!spec?.keys.length)return {rows:[]};
+  const {keys,limit=6}=spec;
+  const failure={rows:[],unavailable:true};
+  if(!catalog)return failure;
+  try{
+    return await readTravelPage(signal,async stop=>{
+      const rows=[],sources=new Set();
+      for(let start=0;start<keys.length&&rows.length<limit;start+=4){
+        const batch=keys.slice(start,start+4);
+        const pages=seen?32:request.kind==='near'?4:1;
+        for(let page=0;page<pages;page++){
+          stop.throwIfAborted();
+          const result=await catalog.search(batch,stop,page);
+          if(result?.local||!Array.isArray(result?.items)||result.items.length>batch.length*6)throw Error('Invalid catalogue');
+          for(const row of reviewed(result.items,batch,spec.city,seen)){
+            if(!sources.has(row.source)){rows.push(row);sources.add(row.source)}
+          }
+          if(rows.length>=limit||result.items.filter(r=>r?.atlas===1).length<6)break;
+        }
+      }
+      const scoped=spec.preferred&&rows.filter(r=>r.region.split('·').includes(spec.preferred));
+      const found=(scoped?.length?scoped:rows).slice(0,limit);
+      const countries=[...new Set(found.map(r=>r.region.split('·')[0]))];
+      return {rows:found,city:spec.city||countries.join('、'),named:spec.named,
+        labels:spec.labels??[],secluded:spec.secluded};
+    },2200);
+  }catch{
+    signal?.throwIfAborted();
+    return failure;
+  }
+}
+
+// Independent lookups can share a pending transport only. A new action after
+// completion always goes back to the server, even for the exact same key.
+export function placeReader(getCatalog){
+  const pending=new Map();
+  return (request,signal)=>{
+    const key=JSON.stringify(request);
+    if(pending.has(key))return pending.get(key);
+    const job=queryPlaces(getCatalog(),request,signal).finally(()=>pending.delete(key));
+    pending.set(key,job);
+    return job;
+  };
+}

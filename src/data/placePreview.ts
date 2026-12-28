@@ -130,6 +130,12 @@ export function placePreview(event:StudioProgress,turn:StudioTurn,noteId:string,
   const {shape}=result;
   if(result.catalog?.outline&&event.stage==='checking'&&result.catalog.reused===shape.places.length&&
     !result.stats.length&&!shape.days.length&&(turn.dialogue||turn.mode==='plan'))return {...result,raw:''};
+  // A fully matched read-only batch is available while the Agent considers
+  // the selection. Keep the vetted photographs, coordinates and attribution.
+  if(result.catalog?.ready){
+    if(event.stage!=='checking'||!completeBatch(turn,result))return;
+    return {...result,raw:''};
+  }
   // A catalog preview is a complete public receipt for the available cities.
   // Do not discard its photos while the same turn supplies missing places.
   if(turn.dialogue){
@@ -152,6 +158,15 @@ export function placePreview(event:StudioProgress,turn:StudioTurn,noteId:string,
   return {...result,raw:'',ground,shape:{...shape,profiles,document:'',days:[],legs:[],flights:[],tables:[]}};
 }
 
+function completeBatch(turn:StudioTurn,result:StudioResult){
+  const {shape,catalog}=result;
+  return !!catalog?.ready&&catalog.reused>0&&catalog.reused===shape.places.length&&
+    !result.stats.length&&!catalog.outline&&!shape.days.length&&!shape.legs.length&&!shape.document&&
+    result.requestId===turn.id&&result.mode===turn.mode&&['ideas','consult','explore'].includes(turn.mode)&&
+    !turn.dismissed&&!turn.stopped&&!turn.operation&&!turn.bookingFor&&!turn.workspace&&!turn.reference&&!turn.work&&
+    shape.places.every(([id],i)=>shape.profiles[i]?.id===id&&shape.profiles[i].catalogAt);
+}
+
 // A complete day-by-day draft may finish its fact and cost checks in the
 // background. Keep work revisions, selections and partial drafts attached.
 export function canFinishInBackground(turn:StudioTurn|undefined){
@@ -161,6 +176,7 @@ export function canFinishInBackground(turn:StudioTurn|undefined){
   // No provider text, clarification or partial day is treated as an answer.
   if(turn.dialogue&&!turn.stopped&&!turn.dismissed&&turn.outline?.requestId===turn.id&&
     turn.outline.mode===turn.mode&&turn.outline.catalog?.outline?.days.length)return true;
+  if(draft?.catalog?.ready)return completeBatch(turn,draft);
   // A partial cache hit is displayed while the provider is still speaking.
   // Only the provider's completed receipt can release this input.
   if(turn.dialogue&&!draft?.stats.length)return false;

@@ -86,6 +86,11 @@ try{
   assert.equal(await editor.getByLabel('开始时间',{exact:true}).inputValue(),'11:45');
   const field=editor.getByLabel('名称',{exact:true});
   await field.fill(place);
+  // The test host has no online library. Never fall back to an automatic
+  // third-party lookup, and let the user explicitly continue with the map.
+  await editor.getByText('暂时连不上在线地点库',{exact:true}).waitFor();
+  assert.equal(await page.evaluate(()=>window.lookups.length),0);
+  await button(editor,'继续查地图').click();
   const first=editor.getByRole('option',{name:/古港/});
   await first.waitFor();await shot('search');
   await button(editor,'仅记名称').waitFor();

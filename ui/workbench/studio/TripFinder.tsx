@@ -1,6 +1,8 @@
+import {useTripPlaces} from '../useTripPlaces';
 import {useEffect,useId,useMemo,useState} from 'react';
 import {Icon} from '../../../src/components/ui/Icon';
 import {matchTripPlaces} from '../../../src/data/tripCatalog';
+import {tripSearchArea} from '../../../src/data/tripPlaceScope';
 import {newTripItem} from '../../../src/data/tripPlan';
 import {plannedVisits} from '../../../src/data/studioSchedule';
 import {placeItem} from '../../../src/data/travelStudio';
@@ -15,7 +17,9 @@ export function TripFinder(){
   const [query,type]=useState('');
   const [active,highlight]=useState(-1);
   const id=useId();
-  const results=useMemo(()=>matchTripPlaces(query,places),[query,places]);
+  const area=tripSearchArea(studio);
+  const lookup=useTripPlaces(query,area);
+  const results=useMemo(()=>matchTripPlaces(query,places,false,lookup.rows),[query,places,lookup.rows]);
   const text=query.trim();
   const [importing,showImport]=useState(false);
   const link=guideLink(text);
@@ -35,6 +39,7 @@ export function TripFinder(){
       e.preventDefault();
       const place=results[active]??results[0];
       if(link||/^https?:/i.test(text))showImport(true);
+      else if(lookup.loading)explore();
       else if(place)open(place);
       else if(text)collectText(text);
     }}>
@@ -54,7 +59,7 @@ export function TripFinder(){
       <button type="button" className="qds-action" aria-haspopup="dialog" onClick={()=>showImport(true)}><Icon name="attachment" size={15}/>导入攻略</button>
     </form>
     {!!text&&<div className="qds-trip-hits" id={id}>
-      <div className="qds-heading"><span role="status" className="qds-meta">{results.length?'本次旅行和地点库 · '+results.length+' 处':'本地未找到匹配地点'}</span>
+      <div className="qds-heading"><span role="status" className="qds-meta">{lookup.status||(results.length?(lookup.rows.length?'在线地点库':'本次旅行')+' · '+results.length+' 处':'未找到匹配地点')}</span>
         {link||/^https?:/i.test(text)?<button type="button" className="qds-text" onClick={()=>showImport(true)}>预览攻略</button>:
         <button type="button" className="qds-text" disabled={busy||text.length>260} onClick={explore}>去探索更多<Icon name="arrow-right" size={14}/></button>}
       </div>
@@ -70,7 +75,7 @@ export function TripFinder(){
             <button type="button" className="qds-action" onClick={()=>arrange(placeItem(p),day,undefined,undefined,p.added?p:undefined)}>加入行程</button>}
         </div>;
       })}
-      {!link&&!results.length&&text.length<=180&&!/^https?:/i.test(text)&&<button type="button" className="qds-action"
+      {!link&&!lookup.loading&&!results.length&&text.length<=180&&!/^https?:/i.test(text)&&<button type="button" className="qds-action"
         onClick={()=>arrange(newTripItem(text),day)}><Icon name="plus" size={14}/>作为自定义安排加入行程</button>}
     </div>}
   </section>;

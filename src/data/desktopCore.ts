@@ -1,6 +1,6 @@
 export {methodGuidance} from './requestMethods';
 export {guidePhotoQuery,venuePhotoRequest,readVenuePhotos} from './projections/guidePlaces';
-export { tripPlanningInstruction, savedTripOutline } from './tripChatContext';
+export { tripPlanningInstruction, savedTripOutline, projectPlaceAnswer } from './tripChatContext';
 export { resolveNoteTodoDue } from './noteTodoDue';
 export { LocalWorkdeckDataSource } from './repository';
 export { createRuntimeDataSource } from './runtimeDataSource';
@@ -14,6 +14,7 @@ export { tripFlightInstructions } from './publicResearch';
 export { readAgentFlightReply } from './flightReplyFormats';
 export { readAgentTravelReply } from './agentTravelCards';
 export { itineraryBrief } from './itineraryDraft';
+export { tripPlaceScope } from './tripPlaceScope';
 export { outlineScope } from './tripOutline';
 export {operationContext,tripOperationContext} from './tripOperations';
 export {readAlternatives} from './tripAlternatives';

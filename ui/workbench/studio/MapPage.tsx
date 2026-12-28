@@ -1,3 +1,4 @@
+import {useTripPlaces} from '../useTripPlaces';
 import {VisitRoute} from './VisitRoute';
 import {desktopHost} from '../../../src/integration/desktop';
 import {mayPin,personalStops,pinMode} from '../../../src/data/maps/personalPin';
@@ -24,6 +25,7 @@ import {PlanRecheck} from './TripUpdate';
 import {compactDate} from './Schedule';
 import {Favorite} from './PlaceFavorite';
 import {mapCandidates,distanceKm} from '../../../src/data/tripCatalog';
+import {tripSearchArea} from '../../../src/data/tripPlaceScope';
 import {unappliedOutline} from '../../../src/data/tripOutline';
 import {pastedShare} from '../../../src/data/notePaste';
 import './map-query.css';
@@ -51,7 +53,10 @@ export function MapPage({located,origin,single,keys,subset}:{located?:StudioPlac
   const [expanded,expand]=useState(false);
   const input=useRef<HTMLInputElement>(null);
   const search=!!query.trim()||!!center;
-  const matches=useMemo(()=>search?mapCandidates(query,places,center,radius):[],[query,places,center,radius,search]);
+  const area=tripSearchArea(studio);
+  const lookup=useTripPlaces(center?'':query,area,center?'near':'suggest',center?.point.openSource);
+  const matches=useMemo(()=>search?mapCandidates(query,places,center,radius,lookup.rows):[],
+    [query,places,center,radius,lookup.rows,search]);
   function reset(){near(undefined);type('');focus(undefined);expand(false)}
   function lookAround(place:StudioPlace){
     near(place);within(5);type('');focus(undefined);expand(true);input.current?.focus();
@@ -186,6 +191,7 @@ export function MapPage({located,origin,single,keys,subset}:{located?:StudioPlac
       <form onSubmit={e=>{
         e.preventDefault();
         if(link)collectText(query);
+        else if(lookup.loading)expand(true);
         else if(matches.length)pickHit(current);
         else if(query.trim())collectText(query.trim());
       }}>
@@ -207,7 +213,7 @@ export function MapPage({located,origin,single,keys,subset}:{located?:StudioPlac
         <select aria-label="附近距离" value={radius} onChange={e=>{within(+e.target.value);focus(undefined);expand(true)}}>
         {[1,5,20,50].map(n=><option key={n} value={n}>{n} 公里</option>)}</select></div>}
       {openResults&&<div className="qds-map-options">
-        <div className="qds-near-label"><span role="status">{link?'分享链接':matches.length?'地点库 · '+matches.length+' 处':center?'附近暂无匹配，试试扩大范围':'未找到匹配的本地地点'}</span>
+        <div className="qds-near-label"><span role="status">{link?'分享链接':lookup.status|| (matches.length?(lookup.rows.length?'在线地点库':'本次旅行')+' · '+matches.length+' 处':center?'附近暂无匹配，试试扩大范围':'未找到匹配地点')}</span>
           <button type="button" className="qds-text" onClick={()=>expand(false)}>收起</button></div>
         {link?<button type="button" className="qds-text" onClick={()=>collectText(query)}>识别分享中的地点</button>:matches.map((p,i)=>
           <div key={p.key} data-active={current===i||undefined} id={'qds-map-option-'+i}>

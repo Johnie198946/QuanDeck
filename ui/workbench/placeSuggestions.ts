@@ -1,24 +1,10 @@
+import type {AtlasRow} from '../../src/data/tripAtlas';
 import photoAtlas from './map/landmarks/catalog.json';
-import {atlasPlaces} from '../../src/data/maps/atlasPlaces';
 import type {PlaceSearchResult} from '../../src/data/noteMap';
-import catalog from './shanghaiPlaces.json';
 import {isAmapHost, type ReadingPlace} from '../../src/data/maps/readingPlace';
 
-export interface PlaceChoice { place: ReadingPlace; photo?:PlaceSearchResult['thumbnail']; detail: string; origin: 'local'|'atlas'|'direct'|'online'|'manual' }
+export interface PlaceChoice { row?:AtlasRow; place: ReadingPlace; photo?:PlaceSearchResult['thumbnail']&{license?:string;licenseUrl?:string}; detail: string; origin: 'local'|'atlas'|'direct'|'online'|'manual' }
 const normalize = (text: string) => text.normalize('NFKC').trim().toLowerCase();
-const categories: Record<string,string> = {
-  road:'道路', library:'图书馆', museum:'博物馆', cafe:'咖啡馆', park:'公园', shop:'商店',
-  office:'办公', restaurant:'餐厅', bus:'公交站', bank:'银行', lodging:'住宿', school:'学校',
-  theatre:'剧场', art_gallery:'美术馆', hospital:'医院', railway:'车站', cinema:'影院',
-  attraction:'景点', pharmacy:'药房', garden:'花园', bar:'酒吧', post:'邮政', bakery:'面包店',
-};
-const nearby = catalog.rows.map(([rawName,rawLat,rawLon,category,alias]) => {
-  const label = String(rawName);
-  const kind = /书店|书城/.test(label) ? '书店' : categories[String(category)] || '地点';
-  const place: ReadingPlace = {label, lat:Number(rawLat), lon:Number(rawLon), address:'上海市'};
-  const detail = `上海市 · ${kind} · ${place.lat!.toFixed(4)}, ${place.lon!.toFixed(4)}`;
-  return {choice:{place,detail,origin:'local'} as PlaceChoice, search:normalize([label, alias,kind,'上海市'].join(' '))};
-});
 export function keyOfPlace(p: ReadingPlace) {
   return p.placeId || (p.lat !== undefined && p.lon !== undefined ? JSON.stringify([normalize(p.label),p.lat.toFixed(5),p.lon.toFixed(5)]) : p.url || JSON.stringify([normalize(p.label),normalize(p.address || p.label)]));
 }
@@ -56,33 +42,33 @@ function relevance(place:ReadingPlace,terms:string[],extra='') {
 }
 const termsOf=(text:string)=>normalize(text).split(/\s+/).map(fold).filter(Boolean);
 
-export function localChoices(query:string, places:ReadingPlace[] = [],includeNearby=true):PlaceChoice[] {
+export function localChoices(query:string, places:ReadingPlace[] = []):PlaceChoice[] {
   const terms=termsOf(query);
   if(!terms.length)return [];
   const known = places.map(place=>({
     choice:{place,detail:describePlace(place),origin:'local'} as PlaceChoice,search:'',
   }));
-  const ranked=(includeNearby ? [...known,...nearby] : known).map(({choice,search})=>({
+  const ranked=known.map(({choice,search})=>({
     choice,score:relevance(choice.place,terms,search && fold(search)),
   })).filter(row=>row.score<6).sort((a,b)=>a.score-b.score);
   return uniqueChoices(ranked.map(row=>row.choice)).slice(0,7);
 }
-// Exact names and aliases only. A city-only match is never a substitute
+// Prefer server hits and preserve the user’s existing pins. A city-only match is never a substitute
 // for a business in that city, even when online lookup is unavailable.
-export function exactAtlasChoices(query:string,known:PlaceChoice[]):PlaceChoice[] {
+export function exactAtlasChoices(query:string,known:PlaceChoice[],rows:AtlasRow[]=[]):PlaceChoice[] {
   const term=fold(query);
   if(!term)return known;
-  const atlas:PlaceChoice[]=atlasPlaces.flatMap(entry=>{
-    if(!('lat' in entry) || !('lon' in entry) || ![entry.label,...entry.aliases].some(alias=>fold(alias)===term))return [];
-    const place={label:entry.label,lat:entry.lat,lon:entry.lon,address:entry.region};
-    return [{place,origin:'atlas',detail:entry.region+' · 本地地图'}];
-  });
-  for(const entry of photoAtlas){
-    if(![entry.label,...entry.aliases].some(alias=>fold(alias)===term) || atlas.length)continue;
-    atlas.push({place:{label:entry.label,lat:entry.lat,lon:entry.lon,address:entry.region},
-      origin:'atlas',detail:entry.region+' · 本地地图'});
+  if(rows.length){
+    const list:PlaceChoice[]=rows.slice(0,6).map(row=>{
+      const {photo,point:[lon,lat]}=row;
+      return {row,place:{label:row.name,lat,lon,address:row.region,openSource:row.source},
+        origin:'atlas',detail:row.region+' · '+row.kind,
+        photo:{url:photo.url,credit:photo.credit,source:photo.page,license:photo.lic,licenseUrl:photo.license}};
+    });
+    // Preserve the identity of the user's own pin when already present.
+    return [...list.filter(item=>!known.some(k=>sameSuggestion(k.place,item.place)&&k.place.lat!==undefined)),...known];
   }
-  return [...atlas.filter(item=>!known.some(row=>fold(row.place.label)===fold(item.place.label) && row.place.lat!==undefined)),...known];
+  return known;
 }
 export function uniqueChoices(choices:PlaceChoice[]) {
   const seen = new Set<string>();

@@ -210,6 +210,7 @@ contextBridge.exposeInMainWorld('quandeckDesktop', {
   composeStudio: (input,check) => withPhotoCheck(input,check,()=>ipcRenderer.invoke('knowledge-studio',input)),
   loadIdeaAlbum: (input,check) => withPhotoCheck(input,check,()=>ipcRenderer.invoke('knowledge-idea-album',input)),
   composeSentence: (input,check) => withPhotoCheck(input,check,()=>ipcRenderer.invoke('knowledge-sentence-card',input)),
+  travelPlaces: input => ipcRenderer.invoke('knowledge-travel-places', input),
   travelPicture: (url,full) => ipcRenderer.invoke('knowledge-travel-picture', url,full),
   ...(process.platform==='darwin'&&{travelUploadText: bytes => ipcRenderer.invoke('knowledge-travel-upload-text',bytes)}),
   expandKnowledge: input => ipcRenderer.invoke('knowledge-expand', input),

@@ -11,7 +11,7 @@ import {readTravelReceipt,publicLink,previewIdeas,previewSources} from './travel
 import {readIdeas,attachIdeaArticles,findIdeaSources,addedIdeaPages} from './travel-ideas.mjs';
 import {travelRecommendations} from './travel-recommendations.mjs';
 import {withTravelCatalog} from './travel-catalog.mjs';
-import {withTripOutline} from './travel-outline.mjs';
+import {offlinePlaces,placeAdviceGuide,searchPlaces,withTripOutline} from './travel-outline.mjs';
 import {dialogueGuide,dialogueShape,dialoguePreview,checkDialogueAttachments,recoverVenueCover} from './travel-dialogue.mjs';
 import {composeFlights} from './travel-flights.mjs';
 import {gatherIdeaCovers,ideaRegions} from './travel-idea-photos.mjs';
@@ -45,12 +45,37 @@ export async function composeStudio(input,options) {
         input.operation||input.planBrief||input.flight||input.workspace||input.imageIds||options.impactCheck)
       throw Error('请从旅行对话中继续。');
   }
-  // The first home message may satisfy both matchers. Keep loose inspiration
-  // local, but pass an explicit guide request through its already vetted
-  // public topics on a discovery miss. Dated plans retain their own path.
-  if(options.route)return withTripOutline(input,options,
-    options.route.discovery?composePlaceRequest:composeWithAgent);
-  return composePlaceRequest(input,options);
+  const eligible=options.discovery&&options.trip&&!options.impactCheck&&['ideas','consult','explore'].includes(input.mode)&&
+    !input.work&&!input.interpret&&!input.direct&&!input.channel&&!input.recognizeOriginal&&!input.pictures&&
+    !input.operation&&!input.planBrief&&!input.flight&&!input.workspace&&!input.imageIds;
+  if(eligible){
+    options.signal.throwIfAborted();
+    if(!options.current(input.noteId,input.revision,true))throw Error('旅行条件已更新，请按最新条件继续。');
+    const result=await searchPlaces(input,options.discovery,options.signal);
+    options.signal.throwIfAborted();
+    if(!options.current(input.noteId,input.revision,true))throw Error('旅行条件已更新，请按最新条件继续。');
+    if(result?.unavailable)return offlinePlaces(input,options,composeWithAgent);
+    if(result)return adviseOnPlaces(input,options,result);
+  }
+  // Dated outlines and broad destination requests use their approved topics.
+  const result=await (options.route?withTripOutline(input,options,
+    options.route.discovery?composePlaceRequest:composeWithAgent):composePlaceRequest(input,options));
+  if(eligible&&result?.catalog?.reused&&!result.catalog.outline&&!result.stats.length)
+    return adviseOnPlaces(input,options,result);
+  return result;
+}
+
+// First paint and conversation have separate lifetimes. Bind a complete
+// read-only batch before starting the normal, cancellable provider turn.
+async function adviseOnPlaces(input,options,result){
+  if(!options.connection?.connectionId)return result;
+  const {signal,progress,current}=options;
+  signal.throwIfAborted();
+  if(!current(input.noteId,input.revision,true))throw Error('旅行条件已更新，请按最新条件继续。');
+  progress?.({stage:'checking',provider:options.connection.tool,
+    preview:{...structuredClone(result),coverOnly:true,catalog:{...result.catalog,ready:true}}});
+  const guide=placeAdviceGuide(result,options.discovery);
+  return composeWithAgent(input,{...options,catalogJob:{advice:result,guide}});
 }
 
 function composePlaceRequest(input,options){
@@ -61,11 +86,10 @@ function composePlaceRequest(input,options){
 // Only the optional work after a list of places is ready has a shared time
 // budget. A provider that ignores cancellation cannot hold the note open.
 async function composeWithAgent(input,options){
-  // Wait for a miss before reading project documents. Hits need neither
-  // private context nor a provider session.
+  // Do not wait on project memory before delivering a server preview.
   if(input.mode==='flights')options={...options,projectMemory:undefined};
   else if(typeof options.projectMemory==='function')options={...options,projectMemory:await options.projectMemory()};
-  if(input.dialogue&&!options.catalogJob?.discovery||input.mode!=='ideas'&&!(input.mode==='explore'&&options.catalogJob))return composeTurn(input,options);
+  if(options.catalogJob?.advice||input.dialogue&&!options.catalogJob?.discovery||input.mode!=='ideas'&&!(input.mode==='explore'&&options.catalogJob))return composeTurn(input,options);
   // Public research runs only after releasing the input. A slow provider
   // can keep working without holding the next question or the first cards.
   const {signal,ideaReviewMs=input.dialogue?300000:30000}=options;
@@ -165,7 +189,7 @@ async function composeTurn(input,{connection,assist,signal,readLibrary,readAttac
     const query={noteId,revision,requestId:id,notePurpose:'idea',agentConnectionId,selection:{quote:''},
       question:extracting?'请逐张读取本组照片，列出可以核实的内容。':references?'核对推荐地点的公开资料。':costs?(progressive?'核对下列费用和适用条件。':'核对旅行手册的按日费用及通票方案。'):picturesOnly?'为旅行手册中实景图不足的地点补充实景照片。':question,
       ideaInputContext:extracting||focused||draft?undefined:context};
-    const recommended=trip&&!direct&&!operation&&!original&&!photoBrief&&!input.work&&!selector&&
+    const recommended=trip&&!catalogJob?.advice&&!direct&&!operation&&!original&&!photoBrief&&!input.work&&!selector&&
       ['ideas','explore','consult'].includes(mode)&&stage==='searching'&&id===requestId&&
       await travelRecommendations(question,recommendationCatalog,signal);
     const priorPhotos=photoBrief&&!extracting&&photoContext?await photoContext(question):'';
@@ -259,6 +283,7 @@ async function composeTurn(input,{connection,assist,signal,readLibrary,readAttac
                 }
                 return;
               }
+              if(catalogJob?.advice){if(e?.text)report(stage,{text:dialoguePreview(e.text).text});return}
               if(direct){if(e?.text)report(stage,{text:e.text});return}
               if(stage==='searching'&&mode==='consult'&&e?.commentary){
                 report(stage,{update:e.commentary});return;
@@ -333,6 +358,16 @@ async function composeTurn(input,{connection,assist,signal,readLibrary,readAttac
     // command to change this note and is not a bounded travel-card field.
     return {mode,requestId,noteId,revision,at:new Date().toISOString(),stats,sourceIds,
       raw:answer,shape:{...readTravelReceipt({}),answer}};
+  }
+  if(catalogJob?.advice){
+    const cards=catalogJob.advice;
+    report('searching');
+    const {answer,sourceIds}=await ask(catalogJob.guide);
+    const text=dialogueShape(answer).answer.trim();
+    if(!text&&!followUp)throw Error('未收到地点建议。');
+    guard();
+    return {...cards,sourceIds,raw:answer,stats,shape:{...cards.shape,answer:text||cards.shape.answer},
+      ...answers.length&&{answers},...answerIssue&&{answerIssue},...followUp&&{followUp}};
   }
   if(dialogue){
     report('searching');

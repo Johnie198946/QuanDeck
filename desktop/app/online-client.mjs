@@ -18,9 +18,8 @@ const errors={
 };
 const unavailable='连接失败，请检查网络。上传或移除遇到中断时，请刷新列表核对结果。';
 
-// Give a newer public page a short lead over a usable local result. A
-// transport can ignore abort while connecting, so also end the caller's wait.
-export async function readTravelPage(signal,search,waitMs=125){
+// Bound the wait even for transports which ignore abort during connection.
+export async function readTravelPage(signal,search,waitMs=2200){
   signal?.throwIfAborted();
   const deadline=new AbortController();
   const stop=signal?AbortSignal.any([signal,deadline.signal]):deadline.signal;
@@ -133,32 +132,14 @@ export function createOnlineClient({devices,dialogs,project,openExternal,fetcher
   // Only the native travel flow gets these two operations. Capture the current
   // lifetime so logout/shutdown cancels pending work, even for a guest. Neither
   // operation ever sends a bearer, even while an account is connected.
-  function travelCatalog(localPage){
+  function travelCatalog(){
     const {request,active}=transport(session);
-    // This object belongs to one public lookup. Stay on the same edition
-    // for subsequent pages after a slow connection, never for a new turn.
-    let local=false;
     const post=(path,body,signal)=>request(base+'/travel/'+path,{method:'POST',body,signal,anonymous:true});
     return {
       async search(keys,signal,page=0){
         active();
         signal?.throwIfAborted();
-        const snapshot=localPage?.(keys,page);
-        if(snapshot&&page&&local)return snapshot;
-        local=false;
-        // On the first screen, allow a short head start for a newer page.
-        // A packaged result must never mask a refusal or logout.
-        const read=stop=>post('search',page?{keys,page}:{keys},stop);
-        if(!snapshot)return read(signal);
-        try{
-          return await readTravelPage(signal,read);
-        }catch(error){
-          active();
-          signal?.throwIfAborted();
-          if(error.status||error.message!==unavailable)throw error;
-          local=true;
-          return snapshot;
-        }
+        return post('search',page?{keys,page}:{keys},signal);
       },
       publish:(items,signal)=>post('cards',{items},signal),
     };

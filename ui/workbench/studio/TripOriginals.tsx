@@ -1,3 +1,4 @@
+import {useTripPlaces} from '../useTripPlaces';
 import { LoadingState } from '../../../src/components/ui/LoadingState';
 import {lazy,Suspense,useEffect,useMemo,useRef,useState} from 'react';
 import {useWorkdeck} from '../../../src/state/WorkdeckContext';
@@ -19,7 +20,7 @@ import {DeferredNoteImage} from '../../../src/components/knowledge/NoteThumbnail
 import {guideLink,type GuidePreview,attachedPlaces,recognitionContext,type TripOriginal} from '../../../src/data/tripMaterials';
 import {placeItem,type StudioPlace} from '../../../src/data/travelStudio';
 import {plannedVisits} from '../../../src/data/studioSchedule';
-import {capturePlaces,tripShare} from '../../../src/data/tripCatalog';
+import {capturePlaces,captureQuery,tripShare} from '../../../src/data/tripCatalog';
 import {desktopHost} from '../../../src/integration/desktop';
 import {PlaceCover} from './Pictures';
 import {Favorite} from './PlaceFavorite';
@@ -86,7 +87,7 @@ export function TripCollector({close,initial='',saved,guide=false}:{close:()=>vo
   const [file,choose]=useState<File>();
   const [manual,write]=useState(false);
   const href=guideLink(url);
-  const local=useMemo(()=>!!href&&capturePlaces('',href,'',places).length>0,[href,places]);
+  const local=useMemo(()=>!!href&&places.some(p=>p.point.openSource===href),[href,places]);
   const quick=!!href&&(local||!guide&&!!tripShare(url));
   const [requested,request]=useState('');
   const auto=!file&&!manual&&(!quick||requested===url||!local&&!body)&&(guide||!!href&&!body&&!/\/maps(?:\/|$)|maps\.app\.goo\.gl/iu.test(href));
@@ -95,7 +96,10 @@ export function TripCollector({close,initial='',saved,guide=false}:{close:()=>vo
   const reading=!!file&&!extracted;
   const content=preview?.body??body;
   const target=href||url;
-  const matches=useMemo(()=>capturePlaces(content,target,preview?.title||extracted?.text||'',places),[preview,content,target,extracted,places]);
+  const detected=preview?.title||extracted?.text||'';
+  const lookup=useTripPlaces(loading?'':captureQuery(content,target,detected),'','material');
+  const matches=useMemo(()=>capturePlaces(content,target,detected,places,lookup.rows),
+    [content,target,detected,places,lookup.rows]);
   const [skipped,skip]=useState<string[]>([]);
   const label=(p:StudioPlace)=>JSON.stringify([p.name,p.region]);
   const cards=matches.map(label).filter(key=>!skipped.includes(key));
@@ -168,8 +172,9 @@ export function TripCollector({close,initial='',saved,guide=false}:{close:()=>vo
       </>}
       {reading&&<span className="qds-meta" role="status">正在本机识别文字，也可以先保存原件…</span>}
       {extracted?.partial&&extracted.text&&<span className="qds-meta">已识别部分文字，请核对地点。</span>}
+      {lookup.status&&<span className="qds-meta" role="status">{lookup.status}，可先保存原件</span>}
       {(!auto||preview)&&matches.length>0?<div className="qds-import-choices">
-        <span className="qds-meta" role="status">本机识别到 {matches.length} 处，选择要保留的地点</span>
+        <span className="qds-meta" role="status">识别到 {matches.length} 处，选择要保留的地点</span>
         <div>{matches.map(p=>{
           const day=plannedVisits(plan,p.key)[0]?.day??-1;
           const state=day>=0?'已排第 '+(day+1)+' 天':studio.favorites.includes(p.key)?'已想去':'未安排';
@@ -178,7 +183,7 @@ export function TripCollector({close,initial='',saved,guide=false}:{close:()=>vo
             <Icon name={cards.includes(label(p))?'check-circle':'plus'} size={15}/><span>{p.name}</span><small>{state}</small>
           </button>;
         })}</div>
-      </div>:!auto&&!guide&&!reading&&(file||url.trim()||body.trim())&&<span className="qds-meta">{file&&!extracted?.text?'本机未能读出文字。':'地点库暂未匹配。'}可粘贴摘录，或保存后手动关联地点。</span>}
+      </div>:!lookup.status&&!auto&&!guide&&!reading&&(file||url.trim()||body.trim())&&<span className="qds-meta">{file&&!extracted?.text?'本机未能读出文字。':'地点库暂未匹配。'}可粘贴摘录，或保存后手动关联地点。</span>}
       {warning&&<p role="alert">{warning}</p>}
       <footer><span>{auto?'保存到本次旅行的素材':'保存后再选日期'}</span><button type="submit" disabled={saving||auto&&!preview||!file&&!body.trim()&&!url.trim()} className="qr-primary-action">{auto?'保存攻略':cards.length?'保存并生成 '+cards.length+' 张卡片':'保存原件'}</button></footer>
     </form>

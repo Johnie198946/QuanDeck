@@ -269,3 +269,35 @@ console.log('Request routing passed ·',grid.length,'cross-entry examples, scope
  studio.work!.owner={project:'second'};
  assert(!studioInput('还是刚才那个',{studio}).follow);
 }
+
+import {byName} from './fixtures/atlas/ui';
+import {projectPlaceAnswer} from '../src/data/tripChatContext';
+{
+  const seed='我想去日本',question='小众温泉';
+  assert(studioInput(seed).discovery);
+  const first={mode:'ideas',dialogue:true,question:seed,result:{shape:{places:[]}}} as unknown as StudioTurn;
+  const studio={kind:'travel',seed,turns:[first],favorites:[],clips:[]} as Studio;
+  for(const text of [question,'找日本小众温泉','我想去日本找些小众温泉']){
+    const route=studioInput(text,{studio}).route;
+    assert.equal(route.channel,'travel');
+    assert.equal(studioIntent(text,studio,route),undefined);
+    assert.equal(studioInput(text,{studio,selected:'research'}).route.channel,'research');
+    assert.equal(studioInput(text).route.channel,'travel');
+  }
+  const prior={tripMode:true,question:seed,status:'answered'} as ProjectChatTurn;
+  assert.equal(projectRequest('温泉',undefined,prior).channel,'travel');
+  assert.notEqual(projectRequest('温泉',undefined,{...prior,workspace:{} as ProjectChatTurn['workspace']}).channel,'travel');
+  void (async()=>{
+    const found=await projectPlaceAnswer(question,[prior],async input=>{
+      assert.equal(input.area,'日本');
+      return {rows:[byName('福地温泉')],city:'日本'};
+    });
+    assert.match(found!,/福地温泉/);
+    assert.equal(await projectPlaceAnswer('实时温泉票价',[prior]),undefined);
+    assert.equal(await projectPlaceAnswer('温泉',[{...prior,scope:{} as ProjectChatTurn['scope']}]),undefined);
+  })();
+  assert.equal(studioInput('帮我写一份日本温泉行业研究报告').route.channel,'research');
+  assert.notEqual(studioInput('京都历史遗迹').route.channel,'travel');
+  assert.notEqual(studioInput('翻译「小众温泉」').route.channel,'travel');
+  assert.equal(studioInput(question,{selected:'management'}).route.channel,'management');
+}

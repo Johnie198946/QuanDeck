@@ -161,9 +161,9 @@ export async function relayProjectChat(input, {agentRelay, noteBrowserPrompt, me
   const describeMaterials = entries => entries?.map(item => item.kind === 'link' ? {链接:item.url} :
     {文件名:item.file.name, 类型:item.kind === 'receipt' ? '凭证' : '附件', 正文摘录:item.excerpt});
   const materials = describeMaterials(turn.materials);
-  const travel = turn.tripMode ? await readTravelContext?.(note) : undefined;
+  const travel = turn.tripMode ? await readTravelContext?.(note,turn) : undefined;
   const context = {用户引用:turn.quote, 当前选中任务:turn.scope, 本次附加资料:materials?.length ? materials : undefined,
-    已保存的旅行攻略:travel?.outline || undefined, 项目分析:edit && !travel ? note.body : undefined};
+    已展示的地点候选:travel?.places,已保存的旅行攻略:travel?.outline || undefined, 项目分析:edit && !travel ? note.body : undefined};
   const briefSource=turn.briefMode && await readProjectBriefSource?.(projectId);
   const briefInstruction=turn.briefMode && [
     '根据项目说明和用户本轮要求，填写项目任务的背景、方案、输出物和验收标准。只拟定任务字段，不执行任务。',

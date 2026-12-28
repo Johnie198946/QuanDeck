@@ -332,7 +332,7 @@ test('sign-in and agreement are explicit, expiry clears the session and booking 
   assert.equal((await command({op:'status'})).signedIn,false);
 });
 
-test('public travel snapshots tolerate a slow first page, never cancellation, logout or a refusal',async()=>{
+test('public searches never fall back to bundled results after failure, cancellation, logout or refusal',async()=>{
   const keys=['d'.repeat(64)];
   let sends=0,mode='slow';
   const client=createOnlineClient({async fetcher(url,{signal,headers,body}){
@@ -347,11 +347,10 @@ test('public travel snapshots tolerate a slow first page, never cancellation, lo
   }});
   const snapshot=(_,page)=>({local:true,items:[page]});
   const guest=client.travelCatalog(snapshot);
-  assert.deepEqual(await guest.search(keys),{local:true,items:[0]});
-  assert.deepEqual(await guest.search(keys,undefined,1),{local:true,items:[1]});
+  await assert.rejects(guest.search(keys,AbortSignal.timeout(40)),/连接|timeout|aborted/i);
   assert.equal(sends,1);
   const c=new AbortController(), pending=guest.search(keys,c.signal);
-  c.abort();await assert.rejects(pending,{name:'AbortError'});
+  c.abort();await assert.rejects(pending,/连接|aborted/i);
   const active=guest.search(keys);
   client.logout();await assert.rejects(active,/登录已结束/);
   await assert.rejects(guest.search(keys),/登录已结束/);
@@ -360,23 +359,24 @@ test('public travel snapshots tolerate a slow first page, never cancellation, lo
   assert.deepEqual(await client.travelCatalog(snapshot).search(keys),{items:['current']});
 });
 
-test('an unresponsive public transport cannot block the snapshot or mutate the next page',async t=>{
+test('an unresponsive public transport cannot supply a snapshot or mutate the next page',async t=>{
+  const {readTravelPage}=await import('./app/online-client.mjs');
   t.mock.timers.enable({apis:['setTimeout']});
   const slow=Promise.withResolvers(),key=['a'.repeat(64)];
   let signal,calls=0;
   const client=createOnlineClient({fetcher:(_url,options)=>{
     calls++;
     signal=options.signal;
-    return slow.promise;
+    return calls===1?slow.promise:response({items:['new page']});
   }});
   const catalog=client.travelCatalog((_,page)=>({items:[page],local:true}));
-  const first=catalog.search(key);
+  const first=readTravelPage(undefined,stop=>catalog.search(key,stop));
   await new Promise(resolve=>setImmediate(resolve));
-  t.mock.timers.tick(125);
+  t.mock.timers.tick(2200);
   assert.ok(signal.aborted);
-  assert.deepEqual(await first,{items:[0],local:true});
+  await assert.rejects(first,/连接/);
   slow.resolve(response({items:['late']}));
   await new Promise(resolve=>setImmediate(resolve));
-  assert.deepEqual(await catalog.search(key,undefined,1),{items:[1],local:true});
-  assert.equal(calls,1);
+  assert.deepEqual(await catalog.search(key,undefined,1),{items:['new page']});
+  assert.equal(calls,2);
 });
