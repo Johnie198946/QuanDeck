@@ -46,7 +46,7 @@
  }
  dialog.qf-manage>footer .grow{display:none}
  dialog.qf-manage>footer button:first-of-type:not(.primary){margin-right:auto;padding-left:5px;color:var(--brand)}
- .qf-line,.qf-setting,.qf-settings .qf-select,.qf-setting>span,.qf-tools,.qf-choice,.qf-target,.qf-diff,.qf-receipt,.qf-summary,.qf-meta strong{
+ .qf-line,.qf-setting,.qf-settings .qf-select,.qf-setting>span,.qf-tools,.qf-choice,.qf-target,.qf-diff,.qf-follow-receipt,.qf-summary,.qf-meta strong{
    display:flex;align-items:center;gap:8px;min-width:0
  }
  .qf-line,.qf-tools,.qf-diff{flex-wrap:wrap}
@@ -65,7 +65,7 @@
    button[aria-pressed=true]{font-weight:650}
    button[aria-pressed=true] svg{color:var(--brand)}
  }
- .qf-trigger>p,.qf-trigger small,.qf-detail,.qf-scope,.qf-entry small,.qf-history,.qf-target{color:var(--muted);font-size:13px;line-height:1.65;font-weight:430}
+ .qf-trigger>p,.qf-trigger small,.qf-follow-detail,.qf-scope,.qf-entry small,.qf-history,.qf-target{color:var(--muted);font-size:13px;line-height:1.65;font-weight:430}
  .qf-trigger>p{margin:-4px 1px 1px}
  .qf-field{display:grid;gap:7px;font-size:14px;font-weight:610;grid-template-columns:minmax(0,1fr)}
  .qf-field :is(textarea,input),.qf-time :is(input,select),.qds-add-source form :is(input,textarea){
@@ -114,7 +114,7 @@
  .qf-meta .qf-link{min-width:0;max-width:54%;display:block;color:var(--muted);text-overflow:ellipsis;white-space:nowrap;overflow:hidden;min-height:24px;padding:2px 5px;font-size:13px}
  .qf-link svg{display:inline-block}
  .qf-entry h3{margin:9px 0 4px;line-height:1.6;font-size:17px;font-weight:640;white-space:pre-wrap}
- .qf-detail{margin-bottom:11px}
+ .qf-follow-detail{margin-bottom:11px}
  .qf-summary{justify-content:space-between;margin:14px 0 8px;padding-top:11px;border-top:1px solid var(--line);font-weight:540;white-space:pre-line}
  .qf-summary button{min-height:26px;padding:3px 5px;font-size:13px;color:var(--green)}
  .qf-edit{display:grid;grid-template-columns:minmax(0,1fr);gap:9px;padding:15px 17px;margin-block:10px;border:1px solid var(--line);border-radius:15px;transition:background .2s,border-color .2s}
@@ -128,11 +128,11 @@
  .qf-edit[data-picked=false] ins{color:var(--muted)}
  .qf-edit blockquote{margin:1px 0 0 28px;line-height:1.7;border:0;padding:0}
  .qf-edit blockquote small{display:inline-flex;align-items:center;vertical-align:middle;gap:4px;margin-right:5px;font-size:12px}
- .qf-unsure,.qf-end,.qf-receipt{font-size:13px;line-height:1.6;margin:13px 0 4px;background:var(--blush);border-radius:12px;padding:11px 15px}
+ .qf-unsure,.qf-end,.qf-follow-receipt{font-size:13px;line-height:1.6;margin:13px 0 4px;background:var(--blush);border-radius:12px;padding:11px 15px}
  .qf-unsure strong{display:flex;gap:6px;align-items:center;color:var(--brand)}
  .qf-unsure p{padding-left:21px;margin-top:3px}
- .qf-receipt{background:var(--qf-wash);color:var(--green);margin-bottom:11px}
- .qf-receipt small{margin-left:auto}
+ .qf-follow-receipt{background:var(--qf-wash);color:var(--green);margin-bottom:11px}
+ .qf-follow-receipt small{margin-left:auto}
  .qf-tools{border:0;min-inline-size:0;margin:12px 0 0;padding:0;gap:4px}
  .qf-tools button,.qf-end button{padding:6px 8px;min-height:32px;font-size:13px;color:var(--muted);border-radius:9px}
  .qf-tools button.qf-add,.qf-tools button.qf-add:hover{background:var(--blush);color:var(--brand)}
@@ -146,7 +146,10 @@
  .qf-history .qf-entry{margin-top:16px}
  .qf-empty{display:grid;justify-items:center;gap:11px;padding:21px 4px 29px;color:var(--muted)}
  [role=alert]{width:100%;color:var(--brand);font-size:13px;overflow-wrap:anywhere}
- .qds-add-source form{padding:22px;gap:14px}
+ dialog.qds-add-source{padding:0;overflow:auto}
+ .qds-add-source form{padding:24px;gap:14px}
+ .qds-add-source form footer .qr-primary-action{min-height:36px;border-radius:22px;background:var(--ink);padding-inline:19px;color:var(--sheet)}
+ .qds-add-source form footer .qr-primary-action:hover{background:var(--qr-muted);color:var(--sheet)}
  .qds-add-source form header{padding:0;border:0}
  .qds-add-source form header b{font-size:19px}
  .qds-add-source form textarea{min-height:140px}
@@ -159,6 +162,7 @@
    dialog.qf-window>footer{padding-block:12px;gap:3px}
    dialog.qf-window>footer button,dialog.qf-window>footer button.primary{padding-inline:12px;font-size:13px;min-height:36px}
    .qf-modes button{font-size:13px;gap:4px}
+   .qds-add-source form{padding:16px}
    .qf-form{gap:13px}
    .qf-field textarea{font-size:14px}
    .qf-edit{padding:12px;gap:7px}
@@ -168,7 +172,7 @@
    .qf-tools{gap:2px}
    .qf-tools button{padding:5px 6px}
    .qf-time small{width:100%}
-   .qf-receipt{flex-wrap:wrap}
+   .qf-follow-receipt{flex-wrap:wrap}
  }
  @media(max-width:399px){.qf-modes svg{display:none}.qf-modes button{font-size:12.5px}.qf-setting{gap:7px}}
 }
@@ -187,9 +191,9 @@
   dialog.qf-window.qf-leaving[open]{animation:qf-out .14s ease-in both;pointer-events:none}
   dialog.qf-window.qf-leaving::backdrop{animation:qf-shade .14s ease-in reverse both}
   .qf-modes::before{transition:transform .29s cubic-bezier(.23,.82,.28,1)}
-  .qf-modes [aria-pressed=true] svg,.qf-actions .primary span,.qf-receipt svg,.qf-meta strong i{animation:qf-pop .31s var(--ease)}
+  .qf-modes [aria-pressed=true] svg,.qf-actions .primary span,.qf-follow-receipt svg,.qf-meta strong i{animation:qf-pop .31s var(--ease)}
   .qf-window .modalBody{animation:qf-rise .22s var(--ease)}
-  .qf-window :is(.qf-trigger,.qf-target,.qf-receipt,.qf-edit,.qf-end,.qf-emblem,.qf-meta strong,h2){animation-name:qf-rise;animation-duration:.24s;animation-fill-mode:backwards;animation-timing-function:var(--ease)}
+  .qf-window :is(.qf-trigger,.qf-target,.qf-follow-receipt,.qf-edit,.qf-end,.qf-emblem,.qf-meta strong,h2){animation-name:qf-rise;animation-duration:.24s;animation-fill-mode:backwards;animation-timing-function:var(--ease)}
   .qf-choice input::before{transition:transform .2s var(--ease)}
   .qf-window>footer button{transition:transform .18s,background .18s,box-shadow .18s}
  }

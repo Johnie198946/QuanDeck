@@ -170,6 +170,12 @@ try{
      await button('全选',list).click();await button('采纳 2 处').waitFor();
      await list.getByRole('checkbox',{name:/采纳第 1 行/}).uncheck();
      await button('采纳 1 处').click();await button('撤销采纳').waitFor();await shot('accepted');
+     const receipt=list.locator('.qf-follow-receipt');
+     for(const width of [320,390,768,1400]){
+       await setWidth(width,list);
+       assert(await receipt.evaluate(el=>el.clientWidth>200&&el.scrollHeight<=el.clientHeight+1&&el.scrollWidth<=el.clientWidth+1),'Receipt must wrap without overlap');
+     }
+     console.log('PASS review receipt at 320, 390, 768 and 1400');
      const latest=await page.evaluate(async key=>{
        const {readPaper}=await import('/src/data/workPaper.ts');
        const n=JSON.parse(localStorage.getItem(key)).notes.find(n=>n.id==='brief');

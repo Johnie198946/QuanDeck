@@ -83,11 +83,11 @@ function Entry({row,open,busy,issue,run,add,visit,footer,edit}:{edit:()=>void;fo
     <small>{f.review?dateLabel(f.review.at):when}</small>
   </div>
   <h3>{f.review&&f.target.kind==='matrix'?f.label:f.goal}</h3>
-  <p className="qf-detail">{!(f.review&&f.target.kind==='matrix')&&f.label+' · '} {followSummary(t)}{t.kind==='weekly'&&t.project?'（含所属项目进展）':''} · {f.agent.name}{f.until&&' · 截至 '+f.until}</p>
+  <p className="qf-follow-detail">{!(f.review&&f.target.kind==='matrix')&&f.label+' · '} {followSummary(t)}{t.kind==='weekly'&&t.project?'（含所属项目进展）':''} · {f.agent.name}{f.until&&' · 截至 '+f.until}</p>
   {!!f.error&&<p role="alert">{f.error}</p>}
   {f.review&&(open?<button type="button" className="primary" onClick={open}>查看建议{f.review.edits.length?' · '+f.review.edits.length+' 处':''}</button>:
     <Review footer={footer} note={note} f={f} r={f.review} key={f.review.id} run={run} busy={busy} issue={issue}/>)}
-  {!f.review&&f.last&&<p className="qf-receipt" key={f.last.at}><I n="check-circle" size={16}/><span>{f.last.text}</span><small>{dateLabel(f.last.at)}</small></p>}
+  {!f.review&&f.last&&<p className="qf-follow-receipt" key={f.last.at}><I n="check-circle" size={16}/><span>{f.last.text}</span><small>{dateLabel(f.last.at)}</small></p>}
   {issue&&<p role="alert">{issue}</p>}
   {ending?<div className="qf-line qf-end"><span>结束后将停止跟进{f.review?'并放弃待确认的建议':''}。</span>
     <button type="button" onClick={()=>confirm(false)}>取消</button><button type="button" disabled={busy} onClick={()=>{confirm(false);run('end')}}>确认结束</button>
