@@ -23,7 +23,8 @@ function videoPost(state,id){
     if(!post||id&&post.aweme_id&&String(post.aweme_id)!==id)continue;
     const video=post.video;
     const urls=(img)=>[img?.url_list,img?.urlList].find(Array.isArray)?.slice(0,5)??[];
-    return {title:post.desc||post.title,source:post.author?.nickname,
+    return {title:post.desc||post.title,source:post.author?.nickname,body:post.desc,heading:post.title,
+      gallery:Array.isArray(post.images)?post.images.slice(0,18).map(img=>urls(img)[0]):[],
       covers:[...urls(post.images?.[0]),...urls(video?.cover),...urls(video?.origin_cover),...urls(video?.originCover)]};
   }
 }
@@ -33,7 +34,8 @@ function redNote(state,id){
   const post=notes?.[id]?.note??state?.noteData?.data?.noteData??state?.note?.noteDetail;
   if(!post||id&&post.noteId&&String(post.noteId)!==id)return;
   const image=post.imageList?.[0];
-  return {title:post.title||post.desc,description:post.desc,source:post.user?.nickname,
+  return {title:post.title||post.desc,description:post.desc,source:post.user?.nickname,body:post.desc,
+    gallery:Array.isArray(post.imageList)?post.imageList.slice(0,18).map(img=>img?.urlDefault||img?.url||img?.urlPre||img?.infoList?.[0]?.url):[],
     covers:[image?.urlDefault,image?.urlPre,image?.url,
       ...Array.isArray(image?.infoList)?image.infoList.slice(0,4).map(row=>row?.url):[]]};
 }
@@ -49,9 +51,9 @@ function ldPost(data){
     const images=[item.image,item.thumbnailUrl,item.primaryImageOfPage].flat();
     if(item['@type']==='ImageObject')images.push(item);
     const covers=images.slice(0,5).map(img=>typeof img==='string'?img:img?.contentUrl||img?.url||img?.thumbnailUrl).filter(Boolean);
-    if(!covers.length)continue;
+    if(!covers.length&&!item.articleBody)continue;
     const author=[item.author].flat()[0];
-    return {covers,title:item.headline||item.name,description:item.description,source:typeof author==='string'?author:author?.name};
+    return {covers,body:item.articleBody,title:item.headline||item.name,description:item.description,source:typeof author==='string'?author:author?.name};
   }
 }
 
@@ -105,7 +107,7 @@ function bodyPictures(markup){
   return covers;
 }
 
-export function readShareDocument(html,site='',url){
+export function readShareDocument(html,site='',url,guide=false){
   const tags=new Map(),metaImages=[],linked=[];
   const markup=html.replace(/<!--[\s\S]*?-->|<(script|style|svg|template)\b[^>]*>[\s\S]*?<\/\1\s*>/giu,' ');
   for(const [tag] of markup.matchAll(/<(?:meta|link)\b[^>]{1,8192}>/giu)){
@@ -138,7 +140,10 @@ export function readShareDocument(html,site='',url){
   // Social pages have unrelated recommended feeds. Avoid their thumbnails.
   if(!['小红书','抖音'].includes(site))candidates.push(...bodyPictures(markup));
   const covers=[...new Set(candidates.map(clean).filter(Boolean))].slice(0,12);
-  return {title:title.slice(0,180),description:description.slice(0,480),covers,...source&&{source}};
+  const record=post??article;
+  const details=guide?{body:typeof record?.body==='string'?record.body:'',heading:clean(record?.heading),
+    gallery:record?.gallery?.map(clean).filter(Boolean)??[],post:!!post,declared:[...metaImages,cdn,...article?.covers??[],...linked].map(clean).filter(Boolean)}:{};
+  return {title:title.slice(0,180),description:description.slice(0,480),covers,...source&&{source},...details};
 }
 
 export function shareMetadata(html){

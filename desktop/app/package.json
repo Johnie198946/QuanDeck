@@ -1,7 +1,7 @@
 {
   "name": "quandeck",
   "productName": "QuanDeck",
-  "version": "0.34.333",
+  "version": "0.34.334",
   "description": "QuanDeck workspace for notes, planning, and tasks",
   "main": "main.mjs",
   "type": "module",

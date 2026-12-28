@@ -80,3 +80,13 @@ dialog.qds-project-picker[open]{width:min(580px,94vw)}
 .qds-project-entry strong{font-size:14px;font-weight:560}
 .qds-project-entry small{color:var(--qr-muted);font-size:12px}
 .qds-project-picker [role=alert]{color:var(--qr-sienna);font-size:14px}
+.qds-guide-preview{display:grid;min-width:0;gap:9px;overflow-wrap:anywhere}
+.qds-guide-preview strong{color:var(--qr-ink);font-size:16px;line-height:1.45}
+.qds-guide-preview small{font-size:12px;color:var(--qr-muted)}
+.qds-guide-images{display:flex;gap:8px;overflow-x:auto;min-width:0;padding-bottom:3px}
+.qds-guide-images>img,.qds-guide-images .qn-media-open img{width:115px;height:92px;object-fit:cover;border-radius:10px;flex:none}
+.qds-guide-images .qn-media-image{flex:none}
+.qds-guide-preview .qds-captured-text{max-height:22dvh;overflow:auto;font-size:14px}
+.qds-guide-cover{width:60px;height:60px;object-fit:cover;border-radius:9px}
+.qds-guide-error .qds-text{margin:8px 14px 0 0}
+.qds-collect form{grid-template-columns:minmax(0,1fr)}

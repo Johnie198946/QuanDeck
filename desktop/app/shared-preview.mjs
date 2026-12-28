@@ -16,7 +16,7 @@ const cdnOrigin={'微信':'https://mp.weixin.qq.com','小红书':'https://www.xi
 const maxImage=5*1024*1024;
 function domain(host,names){return names.some(name=>host===name||host.endsWith('.'+name));}
 function platformFor(host){return platforms.find(p=>domain(host,p.pages))}
-function address(value,platform,image){
+export function address(value,platform,image){
   if(!platform.pages)return publicKnowledgeUrl(value,{agentReference:true});
   const url=new URL(value);
   // RedNote puts its default red logo before the actual post in og:image.
@@ -38,8 +38,15 @@ export function shareThumbnail(nativeImage,bytes,BrowserWindow){
   return (Math.max(width,height)>640?picture.resize(width>height?{width:640}:{height:640}):picture).toJPEG(84);
 }
 
-export function createSharedPreview({resolve=waitForAddress,fetchPage=getTextPage,readRedNote,read=()=>{},write=()=>{},compress=bytes=>bytes}={}){
-  const active=new Map(),cache=new Map();
+export function shareTarget(raw){
+  if(typeof raw!=='string'||raw.length>4096)throw Error('分享地址过长。');
+  const {hostname}=new URL(raw);
+  const platform=platformFor(hostname)??{name:hostname.replace(/^www\./iu,'')};
+  return {url:address(raw,platform,false),platform};
+}
+
+export function createShareReader({resolve=waitForAddress,fetchPage=getTextPage,readRedNote,compress=bytes=>bytes}={}){
+
   async function load(url,platform,image,signal){
     const seen=new Set();
     for(let i=0;i<=5;i++){
@@ -70,6 +77,13 @@ export function createSharedPreview({resolve=waitForAddress,fetchPage=getTextPag
     const type=output?.length&&output.length<=420000&&imageType(output);
     if(type)return 'data:'+type+';base64,'+output.toString('base64');
   }
+  return {load,thumbnail};
+}
+
+export function createSharedPreview(options={}){
+  const {load,thumbnail}=createShareReader(options);
+  const {read=()=>{},write=()=>{}}=options;
+  const active=new Map(),cache=new Map();
   async function card(url,platform,hint){
     const signal=AbortSignal.timeout(15500);
     let info={},image,base=url;
@@ -121,10 +135,7 @@ export function createSharedPreview({resolve=waitForAddress,fetchPage=getTextPag
       description:info.description||'',image};
   }
   return async function sharedPreview(raw,hint){
-    if(typeof raw!=='string'||raw.length>4096)throw Error('分享地址过长。');
-    const {hostname}=new URL(raw);
-    const platform=platformFor(hostname)??{name:hostname.replace(/^www\./iu,'')};
-    const url=address(raw,platform,false);
+    const {url,platform}=shareTarget(raw);
     const key=createHash('sha256').update(url.href).digest('hex');
     const saved=cache.get(key)??read(key);
     // Older builds occasionally saved login and site logos as posters.

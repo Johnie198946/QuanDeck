@@ -1,3 +1,4 @@
+import {createTripGuideReader} from './trip-guide.mjs';
 import {createSharedPreview,shareThumbnail} from './shared-preview.mjs';
 import {createAgentToolkit} from './agent-toolkit.mjs';
 import { installedVersionNotice, windowUpdates } from './window-updates.mjs';
@@ -684,8 +685,12 @@ if (ownsInstance) app.whenReady().then(async () => {
     findBrowser: () => findBinary('ego-browser'),
   });
   const cacheFolder=path.join(app.getPath('userData'),'Cache','QuanDeckShared');
-  const sharedPreview=createSharedPreview({
+  const publicMedia={
     readRedNote:createRedNoteReader({BrowserWindow,session:electron.session}),
+    compress:bytes=>shareThumbnail(nativeImage,bytes,BrowserWindow),
+  };
+  const sharedPreview=createSharedPreview({
+    ...publicMedia,
     read:key=>{try{return JSON.parse(readFileSync(path.join(cacheFolder,key+'.json'),'utf8'));}catch{return undefined;}},
     write:(key,value)=>{
       mkdirSync(cacheFolder,{recursive:true});
@@ -697,9 +702,9 @@ if (ownsInstance) app.whenReady().then(async () => {
         for(const {file} of times.sort((a,b)=>a.at-b.at).slice(0,-120))await unlink(path.join(cacheFolder,file));
       }).catch(()=>{});
     },
-    compress:bytes=>shareThumbnail(nativeImage,bytes,BrowserWindow),
   });
   handle('note-shared-preview',sharedPreview);
+  handle('trip-read-guide',createTripGuideReader(publicMedia));
   const openTaskWebPreview = createTaskWebPreview(BrowserWindow);
   ipcMain.handle('task-web-preview', (event, url, modal) => {
     requireTrusted(event);

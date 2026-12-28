@@ -24,7 +24,7 @@ import {desktopHost} from '../integration/desktop';
 import {watchNoteProgress} from '../integration/assistantQuestions';
 import {mutateKnowledge} from './knowledgeStore';
 import {saveOutputFile,removeOutputFile} from './outputFiles';
-import {newOriginal,linkOriginal,matchOriginal,recognitionContext,type TripCapture} from './tripMaterials';
+import {guidePicture,newOriginal,linkOriginal,matchOriginal,recognitionContext,type TripCapture} from './tripMaterials';
 import {matchTripPlaces} from './tripCatalog';
 import type {OutputAttachment} from './types';
 import {KNOWLEDGE_FILES,updateNote,type KnowledgeLibrary,type KnowledgeNote} from './knowledgeNotes';
@@ -208,7 +208,14 @@ export async function collectTripOriginal(id:string,input:TripCapture,checkTarge
   const entry=newOriginal(input);
   const file=input.file&&await saveOutputFile(KNOWLEDGE_FILES,input.file);
   if(file)entry.fileId=file.id;
+  const pictures:OutputAttachment[]=[];
   try{
+    if(entry.guide&&input.guide){
+      for(const [i,data] of input.guide.images.entries()){
+        pictures.push(await saveOutputFile(KNOWLEDGE_FILES,guidePicture(data,i)));
+      }
+      entry.guide.imageIds=pictures.map(f=>f.id);
+    }
     const saved=await mutateKnowledge(lib=>{
       checkTarget?.(lib);
       const note=lib.notes.find(n=>n.id===id&&!n.archivedAt);
@@ -216,15 +223,18 @@ export async function collectTripOriginal(id:string,input:TripCapture,checkTarge
       const s=note?.studio;
       if(!note||!s||s.kind!=='travel')throw Error('这篇旅行笔记已变更，请重新选择。');
       const originals=s.collected??=[];
+      if(entry.guide&&originals.some(c=>c.guide&&c.url===entry.url))
+        throw Error('这篇攻略已导入，请在素材或「已收起」中查看。');
       if(originals.some(c=>c.body===entry.body&&c.url===entry.url&&(!file?!c.fileId:
         file.sha256&&note.attachments.some(f=>f.id===c.fileId&&f.sha256===file.sha256))))
         throw Error('这份原件已在素材收集站。');
       originals.unshift(entry);
       if(file)note.attachments.push(file);
+      note.attachments.push(...pictures);
       const places=studioPlaces(s);
       if(input.cards?.length){
         const chosen=new Set(input.cards);
-        const hits=matchTripPlaces([entry.body,entry.url,file?input.detected:''].join('\n'),places,true);
+        const hits=matchTripPlaces([entry.guide?entry.title:'',entry.body,entry.url,file?input.detected:''].join('\n'),places,true);
         for(const p of hits)if(chosen.has(JSON.stringify([p.name,p.region])))linkOriginal(s,entry.id,p,places);
         if(entry.placeKeys?.length!==chosen.size)throw Error('地点匹配有变化，请重新选择。');
       }else if(!input.cards){
@@ -237,6 +247,7 @@ export async function collectTripOriginal(id:string,input:TripCapture,checkTarge
     return saved.notes.find(n=>n.id===id)!;
   }catch(e){
     if(file)await removeOutputFile(KNOWLEDGE_FILES,file.id).catch(()=>{});
+    await Promise.allSettled(pictures.map(f=>removeOutputFile(KNOWLEDGE_FILES,f.id)));
     throw e;
   }
 }

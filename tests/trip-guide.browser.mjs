@@ -1,0 +1,85 @@
+import {homedir} from 'node:os';
+import assert from 'node:assert/strict';
+import {createTripGuideReader} from '../desktop/app/trip-guide.mjs';
+const {chromium}=await import(process.env.QUANDECK_PLAYWRIGHT_MODULE||'playwright');
+const browser=await chromium.launch({executablePath:homedir()+'/.codex/browser-tests/chromium'});
+const origin=process.env.QUANDECK_UI_URL||'http://127.0.0.1:4173';
+const key='quandeck.personal-knowledge.v1';
+const png=Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=','base64');
+const calls=[];
+const read=createTripGuideReader({resolve:async()=>[{address:'8.8.8.8',family:4}],fetchPage:async(url,_,signal,image)=>{
+  if(image)return {bytes:Buffer.concat([png,Buffer.from(url.pathname)])};
+  calls.push(url.pathname);
+  if(url.pathname==='/bad')return {text:'<title>安全验证</title>'};
+  if(url.pathname==='/slow')await new Promise(done=>setTimeout(done,1400));
+  return {text:'<article><h1>'+(url.pathname==='/slow'?'旧链接':'海湾散步攻略')+'</h1><p>从小巷走到灯塔。</p><p>黄昏看日落。</p><img src="/a.jpg"><img data-src="/b.jpg"></article>'};
+}});
+let context;
+try{
+  context=await browser.newContext({viewport:{width:1360,height:860},locale:'zh-CN'});
+  const page=await context.newPage();
+  page.setDefaultTimeout(7000);
+  page.on('pageerror',e=>console.error(e.message));
+  await page.route('**/*',r=>new URL(r.request().url()).origin===origin?r.continue():r.abort());
+  await page.exposeFunction('guideReader',read);
+  const button=(name,parent=page)=>parent.getByRole('button',{name,exact:true}).first();
+  const open=async()=>{
+    await button('帮你记',page.getByRole('navigation',{name:'主导航'})).click();
+    await button('海湾三站').click();
+    await page.getByRole('tab',{name:'行程',exact:true}).click();
+  };
+  await page.goto(origin);
+  await page.getByRole('navigation',{name:'主导航'}).waitFor();
+  await page.evaluate(async k=>{
+    const {newStudio}=await import('/src/data/studioStore.ts');
+    const {newTripDay}=await import('/src/data/tripPlan.ts');
+    const at=new Date().toISOString();
+    const note={id:'trip-guide',title:'海湾三站',body:'原稿',revision:1,attachments:[],history:[],expansions:[],createdAt:at,updatedAt:at,
+      studio:{...newStudio('海湾',true),trip:{destination:'海湾',days:1,when:'六月'}},
+      projectTripPlan:{title:'海湾三站',revision:2,ideas:[],days:[newTripDay('出发')]}};
+    localStorage.setItem(k,JSON.stringify({schema:1,decisions:[],notes:[note]}));
+  },key);
+  await page.reload();await open();
+  await page.evaluate(k=>{
+    const files=new Map();window.asks=0;
+    window.quandeckDesktop={readTripGuide:window.guideReader,readKnowledge:async()=>localStorage.getItem(k),
+      compareKnowledge:async(a,b)=>{if(localStorage.getItem(k)!==a)return false;localStorage.setItem(k,b);return true},
+      onNoteAnswerProgress:()=>()=>{},composeStudio:async()=>{window.asks++;throw Error('unexpected agent')},
+      saveAttachment:async(_,f)=>{const id=crypto.randomUUID();files.set(id,f.bytes);return {id,name:f.name,type:f.type,size:f.bytes.byteLength}},
+      readKnowledgeImage:async(_,id)=>new Uint8Array(files.get(id)),removeAttachment:async(_,id)=>files.delete(id)};
+    window.countFiles=()=>files.size;
+  },key);
+  const modal=page.getByRole('dialog',{name:'导入攻略'});
+  const url=modal.getByLabel('网页链接');
+  await button('导入攻略').click();await url.fill('https://travel.example.org/bad');
+  await button('重新读取',modal).waitFor();
+  await url.fill('https://travel.example.org/slow');await page.waitForTimeout(480);
+  await url.fill('https://travel.example.org/guide');
+  await modal.getByText('海湾散步攻略').waitFor();
+  await page.waitForTimeout(1200);
+  assert.equal(await modal.getByRole('img').count(),2);
+  assert.match(await modal.innerText(),/海湾散步攻略/);
+  assert.doesNotMatch(await modal.innerText(),/Agent|旧链接/);
+  if(process.env.QUANDECK_UI_OUTPUT)await page.screenshot({path:process.env.QUANDECK_UI_OUTPUT+'/guide.png'});
+  await button('保存攻略',modal).click();
+  const card=page.locator('.qds-original-open').filter({hasText:'海湾散步攻略'}).first();
+  await card.click();
+  const reader=page.getByRole('dialog',{name:'素材原件'});
+  await reader.getByText(/黄昏看日落/).waitFor();
+  await page.waitForFunction(()=>document.querySelectorAll('.qds-original-reader img[src^="blob:"]').length===2);
+  assert.doesNotMatch(await reader.innerText(),/Agent/);
+  await page.keyboard.press('Escape');
+  await page.getByRole('tab',{name:'行程',exact:true}).click();
+  await page.getByLabel('搜索旅行地点',{exact:true}).fill('https://travel.example.org/guide');
+  await modal.getByText('海湾散步攻略').waitFor();
+  await button('保存攻略',modal).click();
+  await modal.getByText(/已导入/).waitFor();
+  const result=await page.evaluate(k=>({note:JSON.parse(localStorage.getItem(k)).notes[0],asks:window.asks,files:window.countFiles()}),key);
+  assert.equal(result.asks,0);assert.equal(result.files,2);assert.equal(result.note.studio.collected.length,1);
+  assert.equal(result.note.body,'原稿');assert.equal(result.note.studio.turns.length,0);
+  assert.equal(result.note.studio.collected[0].body,'从小巷走到灯塔。\n黄昏看日落。');
+  assert.equal(result.note.attachments.length,2);
+  console.log('PASS',calls,'two local images, title, body, retry, stale response, duplicate rollback, zero Agent calls');
+} catch(error){
+  console.error(await context?.pages()[0]?.locator('body').innerText().catch(()=>''));throw error;
+} finally {await context?.close();await browser.close()}

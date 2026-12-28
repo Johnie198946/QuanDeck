@@ -14,7 +14,9 @@ import {KNOWLEDGE_FILES} from '../../../src/data/knowledgeNotes';
 import {readNoteFilePreview} from '../../../src/data/noteFilePreview';
 import {downloadOutputFile,fileSize} from '../../../src/data/outputFiles';
 import {archiveTripOriginal,attachTripPlace,collectTripOriginal} from '../../../src/data/studioStore';
-import {attachedPlaces,recognitionContext,type TripOriginal} from '../../../src/data/tripMaterials';
+import {NoteImage} from '../../../src/components/knowledge/NoteMedia';
+import {DeferredNoteImage} from '../../../src/components/knowledge/NoteThumbnail';
+import {guideLink,type GuidePreview,attachedPlaces,recognitionContext,type TripOriginal} from '../../../src/data/tripMaterials';
 import {placeItem,type StudioPlace} from '../../../src/data/travelStudio';
 import {plannedVisits} from '../../../src/data/studioSchedule';
 import {matchTripPlaces} from '../../../src/data/tripCatalog';
@@ -54,14 +56,42 @@ function useLocalText(file?:File){
   return file&&result?.file===file?result:undefined;
 }
 
-export function TripCollector({close,initial='',saved}:{close:()=>void;initial?:string;saved?:()=>void}){
+function useGuide(url?:string){
+  const [attempt,retry]=useState(0);
+  const [result,finish]=useState<{url:string;attempt:number;value?:GuidePreview;error?:string}>();
+  useEffect(()=>{
+    if(!url){finish(undefined);return}
+    let active=true;
+    const timer=window.setTimeout(async()=>{
+      const read=desktopHost()?.readTripGuide;
+      if(!read){finish({url,attempt,error:'请在新版桌面客户端中读取攻略。'});return}
+      try{
+        const value=await read(url);
+        if(active)finish({url,attempt,value});
+      }catch{
+        if(active)finish({url,attempt,error:'未能读取公开图文。请检查网络和链接，或粘贴原文。需要登录或验证的页面无法自动导入。'});
+      }
+    },350);
+    return ()=>{active=false;window.clearTimeout(timer)};
+  },[url,attempt]);
+  const current=result?.url===url&&result?.attempt===attempt?result:undefined;
+  return {preview:current?.value,error:current?.error,loading:!!url&&!current,retry:()=>retry(i=>i+1)};
+}
+
+export function TripCollector({close,initial='',saved,guide=false}:{close:()=>void;initial?:string;saved?:()=>void;guide?:boolean}){
   const {note,go,notify,places,plan,studio}=useStudio();
-  const isLink=/^https?:\/\/\S+$/i.test(initial);
+  const isLink=guide||!!guideLink(initial)||/^https?:\/\/\S+$/i.test(initial);
   const [body,text]=useState(isLink?'':initial),[url,link]=useState(isLink?initial:'');
   const [file,choose]=useState<File>();
+  const [manual,write]=useState(false);
+  const href=guideLink(url);
+  const auto=!file&&!manual&&(guide||!!href&&!body&&!/\/maps(?:\/|$)|maps\.app\.goo\.gl/iu.test(href));
+  const {preview,error,loading,retry}=useGuide(auto?href:undefined);
   const extracted=useLocalText(file);
   const reading=!!file&&!extracted;
-  const matches=useMemo(()=>matchTripPlaces([body,url,extracted?.text].join('\n'),places,true),[body,url,extracted,places]);
+  const content=preview?.body??body;
+  const target=href||url;
+  const matches=useMemo(()=>matchTripPlaces([preview?.title,content,target,extracted?.text].join('\n'),places,true),[preview,content,target,extracted,places]);
   const [skipped,skip]=useState<string[]>([]);
   const label=(p:StudioPlace)=>JSON.stringify([p.name,p.region]);
   const cards=matches.map(label).filter(key=>!skipped.includes(key));
@@ -70,7 +100,7 @@ export function TripCollector({close,initial='',saved}:{close:()=>void;initial?:
   const [warning,flag]=useState(''),[saving,wait]=useState(false);
   const picker=useRef<HTMLInputElement>(null),pending=useRef(false);
   function files(list:FileList|null){
-    if(saving||!list?.length)return;
+    if(guide||saving||!list?.length)return;
     if(list.length>1){flag('每次保存一份原件，方便分别识别。');return}
     const selected=list[0];
     if(/\.(?:txt|md)$/i.test(selected.name)){
@@ -88,33 +118,51 @@ export function TripCollector({close,initial='',saved}:{close:()=>void;initial?:
     choose(selected);skip([]);flag('');
   }
   async function submit(){
-    if(pending.current)return;
+    if(pending.current||saving||auto&&!preview)return;
     pending.current=true;wait(true);
     try{
-      const result=await collectTripOriginal(note.id,{body,url,file,detected:extracted?.text,cards:matches.length?cards:undefined});
+      const result=await collectTripOriginal(note.id,{body:content,url:target,file,guide:preview,detected:extracted?.text,cards:matches.length?cards:undefined});
       saved?.();close();go('sources');
       const total=result.studio?.collected?.[0].placeKeys?.length;
-      notify(total?'已关联 '+total+' 张地点卡，现有行程未改动':'已保存素材，打开原件可继续识别地点');
+      notify(preview?'攻略已保存到素材，含 '+preview.images.length+' 张图片':total?'已关联 '+total+' 张地点卡，现有行程未改动':'已保存素材，打开原件可继续识别地点');
     }catch(e){flag(message(e));pending.current=false;wait(false)}
   }
   if(picking)return <TripProjectPicker close={()=>pick(false)} done={()=>{close();go('sources')}}/>;
-  return <ModalDialog className="qds-modal qds-add-source qds-collect" aria-label="添加素材" onDismiss={close}
-    initialFocus="textarea" busy={saving} dismissOnBackdrop>
+  return <ModalDialog className="qds-modal qds-add-source qds-collect" aria-label={guide?'导入攻略':'添加素材'} onDismiss={close}
+    initialFocus={guide?'input':'textarea'} busy={saving} dismissOnBackdrop>
     <form onSubmit={e=>{e.preventDefault();void submit()}} onDragOver={e=>e.preventDefault()}
       onDrop={e=>{if(e.dataTransfer.files.length){e.preventDefault();files(e.dataTransfer.files)}}}
       onPaste={e=>{if(e.clipboardData.files.length){e.preventDefault();files(e.clipboardData.files)}}}>
-      <header><b>添加素材</b><DialogCloseButton label="关闭" onClick={close}/></header>
-      {project&&!file&&!body&&!url&&<button type="button" className="qds-action" onClick={()=>pick(true)}><Icon name="folder" size={15}/>从项目资料引用</button>}
-      <textarea value={body} onChange={e=>text(e.target.value)} rows={4} maxLength={50000} aria-label="素材内容" placeholder="粘贴摘录，或写下想去的地方"/>
-      <input type="url" value={url} aria-label="网页链接" onChange={e=>link(e.target.value)} placeholder="原网页或地图链接（选填）"/>
+      <header><b>{guide?'导入攻略':'添加素材'}</b><DialogCloseButton label="关闭" onClick={close}/></header>
+      {!guide&&project&&!file&&!body&&!url&&<button type="button" className="qds-action" onClick={()=>pick(true)}><Icon name="folder" size={15}/>从项目资料引用</button>}
+      <input type="text" inputMode="url" value={url} aria-label="网页链接" autoComplete="off" disabled={saving} maxLength={8192}
+        onChange={e=>{link(e.target.value);flag('');skip([]);if(!body)write(false)}} placeholder={guide?'粘贴攻略链接或分享口令':'原网页或地图链接（选填）'}/>
+      {auto&&<>
+        {!url.trim()&&<span className="qds-meta">粘贴公开链接后，自动读取标题、正文和图片。</span>}
+        {!!url.trim()&&!href&&<span role="alert">请粘贴一条可公开访问的网页链接。</span>}
+        {loading&&<span role="status" className="qds-meta">正在读取标题、正文和图片…</span>}
+        {error&&<div className="qds-guide-error"><p role="alert">{error}</p>
+          <button type="button" className="qds-text" onClick={retry}>重新读取</button>
+          <button type="button" className="qds-text" onClick={()=>write(true)}>手动摘录或仅存链接</button>
+        </div>}
+        {preview&&<div className="qds-guide-preview">
+          <strong>{preview.title}</strong>
+          <small role="status">{preview.summary?'网页摘要':'已读取'} · {preview.body.length} 字 · {preview.images.length} 张图片{preview.partial?' · 部分内容未能导入':''}</small>
+          {!!preview.images.length&&<div className="qds-guide-images">{preview.images.map((src,i)=><img key={i} src={src} alt={'攻略配图 '+(i+1)}/>)}</div>}
+          {preview.body&&<p className="qds-captured-text" tabIndex={0}>{preview.body}</p>}
+        </div>}
+      </>}
+      {!auto&&<textarea value={body} onChange={e=>text(e.target.value)} rows={4} maxLength={50000} aria-label="素材内容" placeholder="粘贴摘录，或写下想去的地方"/>}
+      {!guide&&!auto&&<>
       <input ref={picker} hidden type="file" accept=".txt,.md,application/pdf,image/png,image/jpeg,image/webp" aria-label="添加原件"
         onChange={e=>{files(e.currentTarget.files);e.currentTarget.value=''}}/>
       {file?<div className="qds-section-head"><span>{file.name} · {fileSize(file.size)}</span>
         <button type="button" className="qds-icon" aria-label="取消附件" onClick={()=>choose(undefined)}><Icon name="close" size={15}/></button></div>:
         <button type="button" className="qds-drop-original" disabled={saving} onClick={()=>picker.current?.click()}><Icon name="attachment" size={16}/>拖放或选择 PDF、图片、TXT、Markdown</button>}
+      </>}
       {reading&&<span className="qds-meta" role="status">正在本机识别文字，也可以先保存原件…</span>}
       {extracted?.partial&&extracted.text&&<span className="qds-meta">已识别部分文字，请核对地点。</span>}
-      {matches.length>0?<div className="qds-import-choices">
+      {(!auto||preview)&&matches.length>0?<div className="qds-import-choices">
         <span className="qds-meta" role="status">本机识别到 {matches.length} 处，选择要保留的地点</span>
         <div>{matches.map(p=>{
           const day=plannedVisits(plan,p.key)[0]?.day??-1;
@@ -124,9 +172,9 @@ export function TripCollector({close,initial='',saved}:{close:()=>void;initial?:
             <Icon name={cards.includes(label(p))?'check-circle':'plus'} size={15}/><span>{p.name}</span><small>{state}</small>
           </button>;
         })}</div>
-      </div>:!reading&&(file||url.trim()||body.trim())&&<span className="qds-meta">{file&&!extracted?.text?'本机未能读出文字。':'地点库暂未匹配。'}可粘贴摘录，或保存后打开原件交给 Agent 识别。</span>}
+      </div>:!auto&&!guide&&!reading&&(file||url.trim()||body.trim())&&<span className="qds-meta">{file&&!extracted?.text?'本机未能读出文字。':'地点库暂未匹配。'}可粘贴摘录，或保存后手动关联地点。</span>}
       {warning&&<p role="alert">{warning}</p>}
-      <footer><span>保存后再选日期</span><button type="submit" disabled={saving||!file&&!body.trim()&&!url.trim()} className="qr-primary-action">{cards.length?'保存并生成 '+cards.length+' 张卡片':'保存原件'}</button></footer>
+      <footer><span>{auto?'保存到本次旅行的素材':'保存后再选日期'}</span><button type="submit" disabled={saving||auto&&!preview||!file&&!body.trim()&&!url.trim()} className="qr-primary-action">{auto?'保存攻略':cards.length?'保存并生成 '+cards.length+' 张卡片':'保存原件'}</button></footer>
     </form>
   </ModalDialog>;
 }
@@ -229,6 +277,13 @@ function OriginalReader({source,close,mark,material,confirm}:{source:TripOrigina
         {file&&<button type="button" className="qds-text" onClick={()=>void download().catch(e=>warn(message(e)))}>
           <Icon name="attachment" size={14}/>下载原件 · {fileSize(file.size)}</button>}
         {source.fileId&&!file&&<p role="alert">未找到这份原件，仍可查看已关联的地点。</p>}
+        {source.guide&&<>
+          <small>{source.guide.summary?'网页摘要':'网页攻略'} · {source.guide.imageIds.length} 张图片{source.guide.partial?' · 部分内容':''}</small>
+          {!!source.guide.imageIds.length&&<div className="qds-guide-images">{source.guide.imageIds.map(id=>{
+            const photo=note.attachments.find(f=>f.id===id);
+            return photo?<NoteImage key={id} noteId={note.id} file={photo}/>:<small key={id}>图片已移除</small>;
+          })}</div>}
+        </>}
         {body&&<p className="qds-captured-text">{body}</p>}
         {url&&<a href={url} target="_blank" rel="noreferrer">打开 {new URL(url).hostname} ↗</a>}
         {links.map(p=><button className="qds-action" type="button" key={p.key} onClick={()=>{close();open(p)}}><Icon name="map-pin" size={14}/>{p.name}</button>)}
@@ -247,7 +302,7 @@ function OriginalReader({source,close,mark,material,confirm}:{source:TripOrigina
       {mode==='read'?<>
         <button type="button" className="qds-text" onClick={()=>set('archive')}>{ref?'解除引用':'收起原件'}</button>
         <button type="button" className="qds-action" disabled={unavailable} onClick={()=>set('search')}>关联地点</button>
-        <button type="button" disabled={busy||saving||!ready} className="qr-primary-action" onClick={()=>void review()}>{pdf?'识别这一页':'让 Agent 识别'}</button>
+        {!source.guide&&<button type="button" disabled={busy||saving||!ready} className="qr-primary-action" onClick={()=>void review()}>{pdf?'识别这一页':'让 Agent 识别'}</button>}
       </>:<>
         <button type="button" className="qds-action" onClick={()=>{set('read');warn('')}}>返回原件</button>
         {mode==='review'&&<button type="button" disabled={busy||saving} className="qr-primary-action" onClick={send}>发送并识别地点</button>}
@@ -303,7 +358,8 @@ export function TripOriginals({compact=false}:{compact?:boolean}){
       const linked=attachedPlaces(studio,places,c);
       const material=resolve(c),missing=!!c.projectRef&&!material;
       const file=material?.file??(!c.projectRef&&c.fileId?note.attachments.find(f=>f.id===c.fileId):undefined);
-      const type=file?.name.split('.').at(-1)?.toUpperCase()||kind[c.kind];
+      const cover=c.guide&&note.attachments.find(f=>f.id===c.guide?.imageIds[0]);
+      const type=c.guide?'攻略 · '+c.guide.imageIds.length+' 张图片':file?.name.split('.').at(-1)?.toUpperCase()||kind[c.kind];
       const meta=missing?'原件已更改或移除':[
         c.projectRef?'项目资料':'本篇笔记',type,file&&fileSize(file.size)
       ].filter(Boolean).join(' · ');
@@ -311,7 +367,7 @@ export function TripOriginals({compact=false}:{compact?:boolean}){
       return <div key={c.id} className="qds-original-card">
         <button className="qds-original-open" type="button" onClick={()=>read({id:c.id,mark:false})}
           title={(missing?'查看引用':'查看与识别')+' · '+c.title} aria-haspopup="dialog">
-          <TripMaterialGlyph kind={c.kind} unavailable={missing}/>
+          {cover?<DeferredNoteImage noteId={note.id} file={cover} alt="" className="qds-guide-cover" thumbnail/>:<TripMaterialGlyph kind={c.kind} unavailable={missing}/>}
           <span className="qds-original-copy">
             <strong>{c.title}</strong>
             <span>{meta}{compact&&' · '+date}</span>
@@ -330,7 +386,7 @@ export function TripOriginals({compact=false}:{compact?:boolean}){
             </>}
           </div>;
         })}
-        {!linked.length&&!compact&&!missing&&<button type="button" className="qds-action" onClick={()=>read({id:c.id,mark:false})}>查看并识别地点</button>}
+        {!linked.length&&!compact&&!missing&&<button type="button" className="qds-action" onClick={()=>read({id:c.id,mark:false})}>{c.guide?'查看攻略':'查看并识别地点'}</button>}
         {!linked.length&&!compact&&!c.projectRef&&c.kind==='text'&&c.body.trim().length<48&&
           <button type="button" className="qds-text" onClick={()=>read({id:c.id,mark:true})}>
             <Icon name="map-pin" size={14}/>关联地点</button>}

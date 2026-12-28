@@ -1,30 +1,40 @@
-import {useId,useMemo,useState} from 'react';
+import {useEffect,useId,useMemo,useState} from 'react';
 import {Icon} from '../../../src/components/ui/Icon';
 import {matchTripPlaces} from '../../../src/data/tripCatalog';
 import {newTripItem} from '../../../src/data/tripPlan';
 import {plannedVisits} from '../../../src/data/studioSchedule';
 import {placeItem} from '../../../src/data/travelStudio';
+import {guideLink} from '../../../src/data/tripMaterials';
+import {TripCollector} from './TripOriginals';
 import {PlaceCover} from './Pictures';
 import {Favorite} from './PlaceFavorite';
 import {useStudio} from './context';
 
 export function TripFinder(){
-  const {places,studio,plan,collectText,open,arrange,day,ask,busy,go,showDay}=useStudio();
+  const {places,studio,plan,open,arrange,day,ask,busy,go,showDay}=useStudio();
   const [query,type]=useState('');
   const [active,highlight]=useState(-1);
   const id=useId();
   const results=useMemo(()=>matchTripPlaces(query,places),[query,places]);
   const text=query.trim();
+  const [importing,showImport]=useState(false);
+  const link=guideLink(text);
+  useEffect(()=>{
+    if(!link)return;
+    const timer=window.setTimeout(()=>showImport(true),450);
+    return ()=>window.clearTimeout(timer);
+  },[link]);
   function update(value:string){type(value);highlight(-1)}
   function explore(){
     if(!text||busy)return;
     ask('explore',text,undefined,{updateView:'explore'});go('explore');
   }
   return <section className="qds-trip-finder" aria-label="搜索与导入">
+    {importing&&<TripCollector guide initial={link||(/^https?:/i.test(text)?text:'')} close={()=>showImport(false)} saved={()=>update('')}/>}
     <form className="qds-discover" onSubmit={e=>{
       e.preventDefault();
       const place=results[active]??results[0];
-      if(/^https?:/i.test(text))collectText(text);
+      if(link||/^https?:/i.test(text))showImport(true);
       else if(place)open(place);
     }}>
       <Icon name="search" size={17}/>
@@ -40,11 +50,11 @@ export function TripFinder(){
           document.getElementById(id+'-'+i)?.scrollIntoView({block:'nearest'});
         }} onChange={e=>update(e.target.value)}/>
       {!!studio.favorites.length&&<button type="button" className="qds-text" onClick={()=>go('saved')}>想去 {studio.favorites.length}</button>}
-      <button type="button" className="qds-action" onClick={()=>collectText(text)}><Icon name="attachment" size={15}/>导入攻略</button>
+      <button type="button" className="qds-action" aria-haspopup="dialog" onClick={()=>showImport(true)}><Icon name="attachment" size={15}/>导入攻略</button>
     </form>
     {!!text&&<div className="qds-trip-hits" id={id}>
       <div className="qds-heading"><span role="status" className="qds-meta">{results.length?'本次旅行和地点库 · '+results.length+' 处':'本地未找到匹配地点'}</span>
-        {/^https?:/i.test(text)?<button type="button" className="qds-text" onClick={()=>collectText(text)}>保存链接并识别</button>:
+        {link||/^https?:/i.test(text)?<button type="button" className="qds-text" onClick={()=>showImport(true)}>预览攻略</button>:
         <button type="button" className="qds-text" disabled={busy||text.length>260} onClick={explore}>去探索更多<Icon name="arrow-right" size={14}/></button>}
       </div>
       {results.map((p,i)=>{
@@ -58,7 +68,7 @@ export function TripFinder(){
             <button type="button" className="qds-action" onClick={()=>arrange(placeItem(p),day,undefined,undefined,p.added?p:undefined)}>加入行程</button>}
         </div>;
       })}
-      {!results.length&&text.length<=180&&!/^https?:/i.test(text)&&<button type="button" className="qds-action"
+      {!link&&!results.length&&text.length<=180&&!/^https?:/i.test(text)&&<button type="button" className="qds-action"
         onClick={()=>arrange(newTripItem(text),day)}><Icon name="plus" size={14}/>作为自定义安排加入行程</button>}
     </div>}
   </section>;

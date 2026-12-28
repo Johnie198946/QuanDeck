@@ -1,3 +1,4 @@
+import {pastedShare} from './notePaste';
 import {hasSecret} from './chat/privacy';
 import {linkedPlace,mapCoordinateQuery} from './maps/readingPlace';
 import {publicImageLink} from './publicImageLink';
@@ -14,6 +15,7 @@ export interface TripOriginal {
   body:string;
   url?:string;
   fileId?:string;
+  guide?:{imageIds:string[];summary?:boolean;partial?:boolean};
   projectRef?:TripProjectRef;
   at:string;
   placeKeys?:string[];
@@ -21,12 +23,23 @@ export interface TripOriginal {
 }
 // Detected text is a transient input to local matching. newOriginal never
 // copies it into the note, an Agent prompt or the shared catalogue.
-export type TripCapture={body:string;url?:string;file?:File;cards?:string[];detected?:string};
+export type GuidePreview={title:string;body:string;images:string[];summary:boolean;partial:boolean};
+export function guideLink(value:string){
+  const raw=pastedShare(value)?.url;
+  if(raw)return publicImageLink(raw.replace(/^http:/iu,'https:'));
+}
+export function guidePicture(data:string,index:number){
+  const match=data.length<=560040&&/^data:image\/(jpeg|png|webp|gif);base64,([a-z0-9+/=]+)$/iu.exec(data);
+  if(!match)throw Error('配图格式无效，请重新读取。');
+  const bytes=Uint8Array.from(atob(match[2]),ch=>ch.charCodeAt(0));
+  return new File([bytes],'攻略配图-'+(index+1)+'.'+(match[1]==='jpeg'?'jpg':match[1]),{type:'image/'+match[1]});
+}
+export type TripCapture={body:string;guide?:GuidePreview;url?:string;file?:File;cards?:string[];detected?:string};
 const fold=(v:string)=>v.normalize('NFKC').toLowerCase().replace(/\s/g,'');
 
 // Preserve the captured text verbatim. Only a separate validated link can
 // become a clickable URL. Never execute or render captured markup.
-export function newOriginal({body,url,file}:TripCapture):TripOriginal{
+export function newOriginal({body,url,file,guide}:TripCapture):TripOriginal{
   if(!file&&!body.trim()&&!url?.trim())throw Error('请先粘贴文字、链接或添加原件。');
   if(body.length>50000)throw Error('摘录超过 50,000 字，请分段收藏。');
   const link=publicImageLink(url?.trim()||body.trim());
@@ -35,8 +48,10 @@ export function newOriginal({body,url,file}:TripCapture):TripOriginal{
     throw Error('请选择 25 MB 以内的 PDF、PNG、JPEG 或 WebP 文件。');
   const kind=file?/\.pdf$/i.test(file.name)?'pdf':'image':link?'link':'text';
   const first=body.trim().split(/\r?\n/)[0];
-  const title=file?.name||(link&&(!first||first===body.trim()&&publicImageLink(first))?new URL(link).hostname:first.slice(0,55));
-  return {id:crypto.randomUUID(),at:new Date().toISOString(),kind,title,body,...link&&{url:link}};
+  if(guide&&(!link||file||guide.images.length>12||!guide.title.trim()||!body.trim()&&!guide.images.length))
+    throw Error('请检查攻略链接与图文内容。');
+  const title=guide?.title.trim().slice(0,180)||file?.name||(link&&(!first||first===body.trim()&&publicImageLink(first))?new URL(link).hostname:first.slice(0,55));
+  return {id:crypto.randomUUID(),at:new Date().toISOString(),kind,title,body,...link&&{url:link},...guide&&{guide:{imageIds:[],summary:guide.summary,partial:guide.partial}}};
 }
 
 export function attachedPlaces(studio:Studio,places:StudioPlace[],source:TripOriginal){

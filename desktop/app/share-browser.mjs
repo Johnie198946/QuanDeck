@@ -17,10 +17,11 @@ function inspectPost(){
   for(const el of document.querySelectorAll('meta[property="og:image"],meta[name="twitter:image"],.note-slider-img,.cover img')){
     const source=el.content||el.getAttribute('data-src')||el.getAttribute('src');
     if(source&&source.length<=4096&&!covers.includes(source))covers.push(source);
-    if(covers.length===8)break;
+    if(covers.length===16)break;
   }
   return {title:text('#detail-title')||meta('og:title')||document.title.slice(0,180),
     source:text('.author .name, .author-wrapper .name')||meta('author'),
+    body:document.querySelector('#detail-desc, .note-content .desc')?.textContent?.trim().slice(0,50001),
     description:meta('og:description')||meta('description'),covers};
 }
 
@@ -77,7 +78,7 @@ export function createRedNoteReader({BrowserWindow,session}){
       const title=clean(info.title);
       if(!title||blockedPage(title,'小红书')||!info.covers?.length)return;
       return {title:title.replace(/\s*[-–—]\s*小红书$/u,'').slice(0,180),
-        description:clean(info.description).slice(0,480),source:clean(info.source).slice(0,80),covers:info.covers};
+        description:clean(info.description).slice(0,480),source:clean(info.source).slice(0,80),covers:info.covers,...info.body&&{body:info.body}};
     }finally{
       targets.delete(key);signal.removeEventListener('abort',close);close();
     }
