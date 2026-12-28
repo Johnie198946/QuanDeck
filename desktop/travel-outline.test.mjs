@@ -4,7 +4,7 @@ import {randomUUID} from 'node:crypto';
 import {composeStudio} from './app/travel-studio.mjs';
 import {selection} from './app/travel-catalog.mjs';
 import {outlineRequest,travelRequest} from './app/travel-topics.mjs';
-import {routeReceipt} from './app/travel-outline.mjs';
+import {localAtlasPage,routeReceipt} from './app/travel-outline.mjs';
 
 const first='日本春节旅行，从香港往返大阪，十一天，留几天去京都？';
 const more='京都只做短暂观光，主要在山里玩雪和泡温泉。';
@@ -87,6 +87,28 @@ test('online records take priority and only atlas evidence can supply a pin',asy
     search(){controller.abort();return Promise.resolve({items:[card]})},
   }};
   await assert.rejects(composeStudio(input(),options({signal:controller.signal,route,progress:()=>assert.fail()})),/abort/i);
+});
+
+test('home discovery hands explicit recommendations and guides to the approved catalogue before requiring an Agent',async()=>{
+  for(const question of ['我想去日本，推荐几个景点','京都旅行攻略','克罗地亚旅行攻略']){
+    const q=input(question);
+    const topics=travelRequest({studio:{kind:'travel',turns:[{id:q.requestId,...q}]}},q);
+    assert.ok(topics);
+    const calls=[];
+    const catalog={
+      search(keys,signal,page){calls.push(keys);return localAtlasPage(keys,page)},
+      publish(){assert.fail('a local hit must not write')}
+    };
+    const result=await composeStudio(q,options({
+      route:{discovery:true,statements:[question],catalog},
+      publicTrip:{topics,catalog},assist(){assert.fail('a local hit must not run the Agent')}
+    }));
+    assert.deepEqual(calls,[topics.map(t=>t.key)]);
+    assert.ok(result.catalog.local);
+    assert.equal(result.catalog.reused,3);
+    assert.equal(result.shape.days.length,0);
+    assert.equal(result.stats.length,0);
+  }
 });
 
 test('an undated holiday idea is usable offline without an agent or invented dates',async()=>{

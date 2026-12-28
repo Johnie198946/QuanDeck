@@ -45,7 +45,15 @@ export async function composeStudio(input,options) {
         input.operation||input.planBrief||input.flight||input.workspace||input.imageIds||options.impactCheck)
       throw Error('请从旅行对话中继续。');
   }
-  if(options.route)return withTripOutline(input,options,composeWithAgent);
+  // The first home message may satisfy both matchers. Keep loose inspiration
+  // local, but pass an explicit guide request through its already vetted
+  // public topics on a discovery miss. Dated plans retain their own path.
+  if(options.route)return withTripOutline(input,options,
+    options.route.discovery?composePlaceRequest:composeWithAgent);
+  return composePlaceRequest(input,options);
+}
+
+function composePlaceRequest(input,options){
   if(options.publicTrip)return withTravelCatalog(input,options,composeWithAgent,recoverVenueCover);
   return composeWithAgent(input,options);
 }
