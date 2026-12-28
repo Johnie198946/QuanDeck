@@ -108,7 +108,7 @@ const countries=[
 ];
 const countryPattern=countries.map(([pattern])=>pattern.source).join('|');
 const countryPrefix=new RegExp('^(?:'+countryPattern+')(?=.{2})','iu');
-const clean=s=>s.normalize('NFKC').trim().toLowerCase().replace(/臺/g,'台').replace(/風/g,'风').replace(/國/g,'国').replace(/東京都|东京都/gu,'东京')
+const clean=s=>s.normalize('NFKC').trim().toLowerCase().replace(/臺/g,'台').replace(/風/g,'风').replace(/國/g,'国').replace(/東京都|东京都/gu,'东京').replace(/群馬/gu,'群马')
   .replace(/\bjr\s*(?=只見線|只见线)/gu,'');
 const canonical=label=>aliases.find(([alias])=>alias===label)?.[1]??label;
 
@@ -175,6 +175,26 @@ function destinations(line) {
   if(!place||line.replace(place,'').replace(filler,'').replace(separators,''))return;
   const parts=place.split(/、|和|与|及|以及|跟/).map(s=>s.trim().replace(countryPrefix,'').replace(/市$/u,''));
   return parts.every(s=>/^[\p{Script=Han}·]{2,10}$/u.test(s)&&!/(?:家|路|街|村|巷|号|楼|室|区内|门口|那里|这里|推荐|喜欢|那个)$/u.test(s)&&!countries.some(([re])=>re.test(s)))?[...new Set(parts.map(canonical))]:undefined;
+}
+
+// Only a complete sightseeing question supplies route order. Do not strip
+// negatives, dates, people's names, quoted text or unknown waypoints. A
+// return to an earlier stop affects the advice but needs no duplicate key.
+export function routeQuery(value){
+  if(typeof value!=='string'||value.length>110||/[\r\n]/.test(value))return;
+  const line=normalizeScope(value).replace(/[?!.。]+$/u,'').trim();
+  const match=/^(?:请问|帮我看看|想知道|推荐一下)?\s*(?:从|由)?(.+?)\s*[,、]?\s*(?:这条路|这条线|这一路|这条线路|一线|沿线|沿途|一路上|路上|途中)?\s*[,、]?\s*(?:(?:都有|有|都能|能|可以|都)?(?:哪些|什么|啥)(?:好玩(?:儿)?的(?:地方|景点)?|可玩(?:的)?|好去处|值得(?:一)?去的地方|景点|地方值得去)|(?:可以|能)?玩(?:什么|啥)|怎么玩|推荐(?:哪些|几个)?景点|景点推荐)(?:吗|呢)?$/u.exec(line);
+  if(!match)return;
+  const parts=match[1].split(/\s*(?:[-—–]+>?|→|⇒|至|到|途经|经过|经由|经|再去|再到|前往|返回|、)\s*/u);
+  if(parts.length<2||parts.length>8)return;
+  const cities=[];
+  for(const part of parts){
+    const label=atlasLabels.has(part)?part:part.replace(/[县縣県市府]$/u,'');
+    if(!atlasLabels.has(label))return;
+    const city=canonical(label);
+    if(cities.at(-1)!==city)cities.push(city);
+  }
+  if(cities.length>=2&&new Set(cities).size<=4)return cities;
 }
 
 export function publicQuery(value){
@@ -301,6 +321,7 @@ export function browseQuery(value,scope=''){
 // A bare subject can be an ordinary note. Require an expressed search or
 // travel action at a general entry; an existing travel view needs no verb.
 export function asksForPlaces(value){
+  if(routeQuery(value))return true;
   const query=browseQuery(value);
   if(!query)return false;
   return query.secluded&&query.labels.includes('onsen')||

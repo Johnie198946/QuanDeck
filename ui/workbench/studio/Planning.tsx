@@ -1,3 +1,5 @@
+import {routeQuery} from '../../../desktop/app/travel-query.mjs';
+import {SavedTime} from './TimeRail';
 import {useState} from 'react';
 import {Icon} from '../../../src/components/ui/Icon';
 import {DialogCloseButton,ModalDialog} from '../../../src/components/ui/ModalDialog';
@@ -44,6 +46,7 @@ export function Ideas(){
   const outline=unappliedOutline(studio,plan);
   const more=orderedIdeas(studio,places).filter(p=>!studio.favorites.includes(p.key)&&!fresh.includes(p)&&
     !(outline&&outline.places.some(item=>item.key===p.key)));
+  const route=routeQuery(studio.seed);
   const title=setup.destination||'我的旅行';
   const scheduled=plan?.days.some(d=>d.items.length);
   const idea=studio.seed.replace(/^我?(想去|打算去|想逛逛|准备去|计划去)\s*/u,'').replace(/[。！!？?]+$/u,'').trim();
@@ -65,13 +68,13 @@ export function Ideas(){
         {!!places.length&&!outline&&<MoreIdeas inHeader/>}
         {outline?null:scheduled?<button type="button" className="qr-primary-action" onClick={()=>go('schedule')}>查看行程<Icon name="arrow-right" size={14}/></button>:
           !places.length?!busy&&<button type="button" className="qr-primary-action" onClick={()=>ask('ideas','结合刚才的讨论，推荐适合我的地点和体验。',undefined,{updateView:'ideas'})}><Icon name="map-pin" size={14}/>找好玩的地方</button>:
-          <>{!!saved.length&&<button type="button" className="qds-action" onClick={()=>go('schedule')}><Icon name="list-bullets" size={14}/>去排行程 · {saved.length}</button>}
-            {!nextProposal(studio)&&<SuggestRoute primary/>}</>}
+          !nextProposal(studio)&&<SuggestRoute primary/>}
       </div>
     </div>
     <TripFinder/>
+    {!!saved.length&&<SavedTime places={saved}/>}
     {outline&&<TripOutline key={outline.id} route={outline}/>}
-    {original&&!outline&&<div className="qds-intent">
+    {original&&!outline&&(!route||change)&&<div className="qds-intent">
       {change&&<div className="qds-intent-revision">
         <span>最初想法</span><span><Icon name="calendar" size={14}/>已调整
           <del>{change.before}</del><Icon name="arrow-right" size={13}/><strong>{change.after}</strong></span>
@@ -91,8 +94,11 @@ export function Ideas(){
       <div className="qds-grid">{fresh.map(p=><PlaceTile key={p.key} place={p}/>)}</div>
     </section>}
     {!!saved.length&&<>
-      <div className="qds-heading"><h3>想去 · {saved.length}</h3>
-        <button className="qds-text" type="button" onClick={()=>go('saved')}>查看全部<Icon name="chevron-right" size={13}/></button>
+      <div className="qds-heading"><h3>想去</h3>
+        <div className="qds-actions">
+          {!scheduled&&!outline&&<button type="button" className="qds-action" onClick={()=>go('schedule')}><Icon name="list-bullets" size={14}/>去排行程 · {saved.length}</button>}
+          <button className="qds-text" type="button" onClick={()=>go('saved')}>查看全部<Icon name="chevron-right" size={13}/></button>
+        </div>
       </div>
       <div className="qds-grid">{saved.slice(0,6).map(p=><PlaceTile key={p.key} place={p}/>)}</div>
     </>}

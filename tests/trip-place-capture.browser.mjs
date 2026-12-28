@@ -55,7 +55,12 @@ await withIsolatedPage({viewport:{width:1440,height:910},locale:'zh-CN',reducedM
   const button=(name,scope=page)=>scope.getByRole('button',{name,exact:true}).first();
   const field=name=>page.getByLabel(name,{exact:true});
   const form=page.getByRole('form',{name:'地点资料'});
-  const search=field('搜索地图地点');
+  const search=page.getByRole('searchbox',{name:'搜索地图地点'});
+  const showSearch=async()=>{
+    const open=button('搜索地图地点');
+    if(await open.isVisible())await open.click();
+    await search.waitFor();
+  };
   const readNote=()=>page.evaluate(k=>JSON.parse(localStorage.getItem(k)).notes[0],key);
   const open=async()=>{
     await page.reload();
@@ -86,7 +91,7 @@ await withIsolatedPage({viewport:{width:1440,height:910},locale:'zh-CN',reducedM
       compareKnowledge:async(a,b)=>{if(localStorage.getItem(k)!==a)return false;localStorage.setItem(k,b);return true},
       onNoteAnswerProgress:()=>()=>{}};
     },key);
-    await search.waitFor();
+    await showSearch();
   };
   const transfer=async(locator,value,event='paste')=>locator.evaluate((el,{value,event})=>{
     const data=new DataTransfer();
@@ -123,7 +128,7 @@ await withIsolatedPage({viewport:{width:1440,height:910},locale:'zh-CN',reducedM
     const base=(await readNote()).studio.turns;
     await button('补资料 · 白沙温泉').waitFor();
     await snap('initial');
-    await search.fill('篝火海滩');
+    await showSearch();await search.fill('篝火海滩');
     await button('存到想去',form).waitFor();
     await snap('quick');
     await search.press('Enter');
@@ -132,7 +137,7 @@ await withIsolatedPage({viewport:{width:1440,height:910},locale:'zh-CN',reducedM
     assert.deepEqual(studio.favorites,[studio.userPlaces[0].key]);
     assert.equal(studio.userPlaces[0].name,'篝火海滩');
     assert.equal(studio.userPlaces[0].point.lat,undefined);
-    await transfer(search,'https://reserve.example.org/client/8');
+    await showSearch();await transfer(search,'https://reserve.example.org/client/8');
     await page.locator('input[aria-label="地点开放时间"][value="09:00–20:00"]').waitFor();
     await button('将第 2 张设为封面',form).click();
     await form.locator('.qds-capture-photo img').first().evaluate(el=>el.decode());
@@ -196,7 +201,7 @@ await withIsolatedPage({viewport:{width:1440,height:910},locale:'zh-CN',reducedM
     await button('保存补充',form).click();
     await form.waitFor({state:'hidden'});
     assert.equal((await readNote()).studio.userPlaces[3].profile.tips,'');
-    await search.fill('https://reserve.example.org/bad');
+    await showSearch();await search.fill('https://reserve.example.org/bad');
     await button('重试',form).waitFor();
     await field('地点名称').fill('松岛小馆');
     assert.equal(await field('地点地址').count(),0);
@@ -252,7 +257,7 @@ await withIsolatedPage({viewport:{width:1440,height:910},locale:'zh-CN',reducedM
     assert.match(chosen.album.cover,/^google:/);
     assert.match(chosen.album.hidden[0],/^google:/);
     await page.setViewportSize({width:1100,height:690});
-    await transfer(search,'潮汐露台\n住所：码头路 8 号\n営業時間：09:00〜16:00\n料金：無料');
+    await showSearch();await transfer(search,'潮汐露台\n住所：码头路 8 号\n営業時間：09:00〜16:00\n料金：無料');
     await field('地点开放时间').waitFor();
     await button('更换地点 · 潮汐露台',form).waitFor();
     await button('补资料',form).click();
@@ -279,7 +284,7 @@ await withIsolatedPage({viewport:{width:1440,height:910},locale:'zh-CN',reducedM
     assert.deepEqual(errors,[]);
     assert.equal(note.attachments.length,4);
     assert.equal(JSON.stringify(note).includes('googleusercontent.com'),false);
-    await search.fill('https://reserve.example.org/slow-match');
+    await showSearch();await search.fill('https://reserve.example.org/slow-match');
     await page.waitForFunction(()=>!!window.resume);
     await field('地点名称').fill('月见温泉');
     await button('补资料',form).click();

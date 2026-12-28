@@ -1,3 +1,5 @@
+import {selectedConnection,selectionTime} from './tripAtlas';
+import {timeHints} from '../../desktop/app/travel-timing.mjs';
 import {asksForPlaces} from '../../desktop/app/travel-query.mjs';
 import {outlineExcerpt,sameMethodScope} from './requestMethods';
 import {outlineStage} from './requestRouting';
@@ -151,6 +153,7 @@ export interface TravelProfile {
   photoLinks?:TravelPhotoRef[];
   /** Original public snapshot date, independent of the current note's timestamp. */
   catalogAt?:string;
+  timing?:import('./tripAtlas').VenueTiming;
   fit?:{reason:string;day?:number;start?:string};
   aliases?:string[];
   reservation?:{url:string;source:string};
@@ -522,7 +525,10 @@ export function studioPlaces(studio:Studio):StudioPlace[] {
         const photos=[...prev.profile.photos,...place.profile.photos].filter(p=>!seen.has(p.url)&&seen.add(p.url)).slice(0,8);
         const linked=new Set<string>();
         const links=[...(prev.profile.links||[]),...(place.profile.links||[])].filter(([,url])=>!linked.has(url)&&linked.add(url)).slice(0,6);
-        prev.profile={...prev.profile,photos,links};
+        const timing=place.profile.timing;
+        const refresh=timing&&timing.checked>(prev.profile.timing?.checked??0)&&prev.point.openSource&&
+          prev.point.openSource===place.point.openSource;
+        prev.profile={...prev.profile,photos,links,...refresh&&{timing}};
         if(!prev.profile.fit&&place.profile.fit){
           prev.profile.fit=place.profile.fit;
           prev.fitTurn=place.turn;
@@ -825,9 +831,12 @@ export function studioContext(note:KnowledgeNote,mode?:StudioMode,channel?:ChatC
   }
   // Do not lose e.g. a closure mentioned on the card when the user starts
   // a plan before the photo batch finishes. Only selected places, no albums.
-  const constraints=mode==='plan'&&selected.filter(p=>p.sources.length).flatMap(p=>{
-    const info=[p.profile.hours&&one(p.profile.hours,110),p.profile.transport&&one(p.profile.transport,75)].filter(Boolean);
-    return info.length?[one(p.local,40)+' · '+info.join(' · ')]:[];
+  const checked=mode==='plan'||mode==='consult'?selected.filter(p=>p.sources.length):[];
+  const example=selectedConnection(checked);
+  const stay=selectionTime(checked);
+  const constraints=checked.flatMap(p=>{
+    const info=[...timeHints(p.profile.timing),p.profile.hours&&one(p.profile.hours,110),p.profile.transport&&one(p.profile.transport,75)].filter(Boolean);
+    return info.length?[one(p.local||p.name,40)+' · '+info.join(' · ')]:[];
   }).slice(0,8).join('\n');
   const rows=[head&&'最初想法：'+one(head,950),brief,
     !writing&&studio.kind==='travel'&&mode!=='explore'&&mode!=='flights'&&mode!=='pictures'&&editContext(plan,studio,mode==='consult'?question:''),
@@ -837,6 +846,9 @@ export function studioContext(note:KnowledgeNote,mode?:StudioMode,channel?:ChatC
     references,
     plan?.preface&&'用户修改的导语：'+one(plan.preface,480),
     wanted.length&&'用户想去（尚未预订）：'+wanted.join('、').slice(0,840),
+    stay.known&&('停留参考合计，仅含有依据的 '+stay.known+' 处。'+stay.label+'，不含路程。'),
+    example&&'一个已知方向的走法，尚未排定顺序。'+example.stops.join(' → ')+'，'+example.text+'，合计约 '+example.minutes+' 分钟，未计等车与换乘。不要反推回程，需另核班次、用餐和住宿。',
+    constraints&&'按路程、停留和转乘核算具体到达时刻，逐一检查用餐、入住和末班。交通参考仅限所列两端，不能当作门到门用时。时间不够先给少改动的方案和节省的分钟数，保留已订和锁定安排。',
     constraints&&'已收藏地点的参考资料（按出行日期复核，休馆或无法到达时说明原因并给备选）：\n'+constraints.slice(0,1500),
     seen,clips,
     plan&&'当前日程，保留用户安排：\n'+plan.days.map((d,i)=>one([i+1,d.title,...d.items.map(t=>[t.visitTime?.start,t.visitTime&&'–'+arrivalLabel(t),t.title,

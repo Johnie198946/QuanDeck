@@ -14,7 +14,7 @@ import {directPlace} from '../placeSuggestions';
 
 type Result={key:string;rows:PlaceSearchResult[];failed?:boolean};
 const none:PlaceSearchResult[]=[];
-export function useMapSearch(query:string,places:StudioPlace[],center:StudioPlace|undefined,radius:number,composing:boolean,catalog:AtlasRow[]){
+export function useMapSearch(query:string,places:StudioPlace[],center:StudioPlace|undefined,radius:number,composing:boolean,catalog:AtlasRow[],lookingUp=false){
   const term=query.trim(),host=desktopHost();
   const direct=useMemo(()=>directPlace(term),[term]);
   const local=useMemo(()=>{
@@ -28,7 +28,9 @@ export function useMapSearch(query:string,places:StudioPlace[],center:StudioPlac
   const nearby=center&&!center.point.personalPin&&lat!=null&&lon!=null&&Number.isFinite(lat)&&Number.isFinite(lon);
   // Search only a typed place. Never attach the note, an address taken from
   // a private stop, or a share link. A radius query uses its own cache scope.
-  const allowed=!composing&&term.length>=2&&term.length<=120&&!direct.choice&&!direct.error&&
+  // A matching server card already has reviewed coordinates. Avoid
+  // starting a second service while the Atlas lookup is in progress.
+  const allowed=!lookingUp&&!(catalog.length&&local.length)&&!composing&&term.length>=2&&term.length<=120&&!direct.choice&&!direct.error&&
     !isLocalOnly(term)&&!hasSecret(term)&&!/[@\r\n<>\/\\]|(?:www\.|https?:|file:|blob:|data:)|(?:\d[- ]?){7}/iu.test(term)&&
     !!(center?nearby&&host?.googleNoteMapFrame:host?.googleNoteMapFrame||host?.searchEgoNotePlaces);
   const key=allowed?JSON.stringify([term,center&&[lat,lon,radius]]):'';

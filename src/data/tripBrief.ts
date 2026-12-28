@@ -1,3 +1,4 @@
+import {routeQuery} from '../../desktop/app/travel-query.mjs';
 import {sameTripOwner,tripTurns} from './tripContinuity';
 import {retainedDays} from './tripRevisions';
 import type {TripPlan} from './tripPlan';
@@ -116,7 +117,9 @@ export function tripBrief(studio:Studio,plan?:TripPlan,pending?:StudioTurn){
   const info=studio.trip?{...studio.trip}:suggestBrief(studio.seed);
   if(!studio.trip){
     const area=studio.turns.find(t=>t.id===studio.activePlanId)?.result?.shape.area;
+    const route=routeQuery(studio.seed);
     if(area?.trim())info.destination=area.trim();
+    else if(route)info.destination=route.join(' → ');
   }
   for(const t of tripTurns(studio,pending)){
     const q=t.question;

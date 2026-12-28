@@ -65,6 +65,21 @@ test('only approved public tokens leave the client, including material mentions 
   const near=await queryPlaces(catalog,{kind:'near',question:'',center:pin.source});
   assert(near.rows.some(r=>r.name==='平汤民俗馆'));
   assert(!near.rows.some(r=>r.source===pin.source));
+  const center={kind:'near',question:'',center:pin.source};
+  const all=[];
+  const start=calls.length;
+  for(let nearPage=0;nearPage<4;nearPage++){
+    const next=await queryPlaces(catalog,{...center,nearPage});
+    assert.equal(calls.length,start+1+nearPage);
+    all.push(...next.rows);
+    if(!next.nextNearPage)break;
+    assert.equal(next.nextNearPage,nearPage+1);
+  }
+  assert.deepEqual(all,near.rows);
+  const count=calls.length;
+  for(const nearPage of [-1,1.2,4,'1'])assert.deepEqual(await queryPlaces(catalog,{...center,nearPage}),{rows:[]});
+  assert.deepEqual(await queryPlaces(catalog,{...request,nearPage:1}),{rows:[]});
+  assert.equal(calls.length,count);
   assert((await queryPlaces(catalog,{...request,area:'英国'})).rows.length===0);
   const a=await queryPlaces(catalog,request);
   assert.equal(a.rows.length,6);

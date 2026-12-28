@@ -1,3 +1,4 @@
+import {routeQuery} from '../../desktop/app/travel-query.mjs';
 import {followIntent,planningTopic,requestedEdition,outlineStage,type DeliveryStage} from './requestRouting';
 import {sameMethodScope,studioRequest} from './requestMethods';
 import {photoPurpose,type PhotoFile} from './photoBrief';
@@ -186,7 +187,7 @@ export function studioInput(text:string,{studio,selected,images=[],direct=false}
   const reuse=(outlineStage(route.stage)||route.mode==='write')&&studioRequest(text,studio,selected).via==='context';
   const follow=!direct&&!selected&&!images.length&&studio?.kind!=='travel'&&!hasSecret(text)&&!isLocalOnly(text)?followIntent(text):undefined;
   const discovery=!follow&&!studio&&!selected&&!direct&&!images.length&&!route.stage&&route.channel==='travel'&&
-    route.mode==='ideas'&&bareDestination(text.trim());
+    route.mode==='ideas'&&text.trim().length<=64&&(bareDestination(text.trim())||!!routeQuery(text));
   return {auto,route,purpose,photoChannel,reuse,discovery,...follow&&{follow}};
 }
 

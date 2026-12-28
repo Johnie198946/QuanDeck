@@ -3,6 +3,7 @@ import {checkContext,type CheckFocus} from './tripRecheck';
 import {clean,hasSecret} from './chat/privacy';
 import {intentText} from './chat/channels';
 import {mentionsTripDay,outsideTrip,sameTripRequest,priorEditorChange,tripCollection} from './tripContinuity';
+import {initialVisitTime,suggestedStay,timeFix,previewTimes,visitChoices,nextOpenDay,timelineFor} from './tripTiming';
 import {dayChoices,fixedReason,reviewDay,type TimeChoice} from './dayReflow';
 import {clockLabel,clockMinutes,timeWindow,travelDay} from './travelTime';
 import {placeItem,studioPlaces,type StudioResult,type StudioTurn} from './travelStudio';
@@ -115,16 +116,31 @@ export function changeProposal(note:KnowledgeNote,change:TripChange,question?:st
   if(reason)return {answer:'「'+item.title+'」'+(reason==='固定班次'?'是':'')+reason+'，已保留原安排。请先在行程中核对。'};
   const prior=item.visitTime;
   if(change.shift!==undefined&&!prior)return {answer:'这项还没有开始时间。请告诉我希望几点开始。'};
-  const start=change.start??(prior?clockLabel(clockMinutes(prior.start)+(change.shift??0)):'');
-  const minutes=change.minutes??prior?.minutes??60;
+  const date=travelDay(plan.schedule?.startDate,day);
+  const timing=!item.reviewAddress&&item.journey?.mode==='visit'?
+    places.find(p=>p.key===item.journey?.placeKey)?.profile.timing:undefined;
+  const minutes=change.minutes??prior?.minutes??suggestedStay(timing)??60;
+  const start=change.start??(prior?clockLabel(clockMinutes(prior.start)+(change.shift??0)):
+    timing&&change.add?initialVisitTime(plan.days[day],item,minutes,timing,date,undefined,places):'');
   if(!start)return {answer:'「'+item.title+'」希望几点开始？'};
   if(!Number.isFinite(clockMinutes(start))||!Number.isInteger(minutes)||minutes<=0||clockMinutes(start)+minutes>=1440)
     return {answer:'这个时段超出了当天，请核对开始时间和停留时长。'};
   if(existing?.day===day&&prior?.start===start&&prior.minutes===minutes)return {answer:'「'+item.title+'」已经在 '+timeWindow(item)+'，无需重复填写。'};
   const check=reviewDay(plan,item,day,start,minutes);
-  const choices=dayChoices(plan,item,day,start,minutes);
-  const when=travelDay(plan.schedule?.startDate,day)||'第 '+(day+1)+' 天';
-  const answer=[when+' · '+item.title,check.issues[0],choices.length?'选择时段可预览调整，保存后才会改动行程。':'没有找到能保留原有约束的时段。可以换一天或修改停留时长。'].filter(Boolean).join('\n');
+  const choices=visitChoices(dayChoices(plan,item,day,start,minutes),timing,date,{day:plan.days[day],item,places});
+  const {main,message}=previewTimes(plan.days[day],item,start,minutes,check,places,date,plan.days[day+1],plan.days[day-1]);
+  if(!choices.length&&timing){
+    const fix=timeFix(plan,item,day,date,start,minutes,timing,check,main,places);
+    if(fix)choices.push({...fix,shifts:[]});
+  }
+  const when=date||'第 '+(day+1)+' 天';
+  const other=!choices.length&&!check.issues.length&&nextOpenDay(plan,item,day,plan.days.length,date,minutes,timing,main);
+  if(other){
+    const {day:target,...slot}=other;
+    return {item,day:target,choices:[{...slot,shifts:[]}],
+      answer:[when+' · '+item.title,message,'可以预览第 '+(target+1)+' 天 '+slot.start+'。住宿和次日交通还需核对，保存后才会改动。'].join('\n')};
+  }
+  const answer=[when+' · '+item.title,message,choices.length?'选择时段可预览调整，保存后才会改动行程。':'没有找到能保留原有约束的时段。可以换一天或修改停留时长。'].filter(Boolean).join('\n');
   return {item,day,choices,answer};
 }
 
@@ -165,13 +181,22 @@ export function tripOperationContext(note:KnowledgeNote,turn:StudioTurn){
     const destination=[safe(trip?.destination),plan?.schedule?.startDate||safe(trip?.when),plan?.days.length&&plan.days.length+' 天'].filter(Boolean).join(' · ');
     return op.kind==='facts'&&op.focus?[destination,checkContext(note,op.focus)].filter(Boolean).join('\n'):destination;
   }
+  const places=op.kind==='review'&&note.studio?studioPlaces(note.studio):[];
   const rows=(plan?.days??[]).flatMap((d,i)=>{
     if(focus!==undefined&&focus!==i)return [];
-    return [['第 '+(i+1)+' 天',travelDay(plan?.schedule?.startDate,i),safe(d.title)].filter(Boolean).join(' '),
+    // Only facts derived from this day's already shareable fields. Never
+    // bring a private booking description or another day into a review.
+    const date=travelDay(plan?.schedule?.startDate,i);
+    const checks=op.kind==='review'?timelineFor(d.items.map(t=>({...t,title:safe(t.title),body:'',
+      travelerNote:sharedStopNote(t)})),places,date).alerts
+      .filter(a=>['access','deadline','connect','closed','cutoff','early','close','last','notice','departure'].includes(a.code))
+      .slice(0,4).map(a=>safe(a.text)).filter(Boolean):[];
+    return [['第 '+(i+1)+' 天',date,safe(d.title)].filter(Boolean).join(' '),
       ...d.items.map((it,n)=>['#'+(n+1),timeWindow(it),safe(it.title),it.userEdited&&'手动安排',fixedReason(it),it.journey?.mode,
         it.journey?.mode!=='visit'&&it.journey&&[safe(it.journey.from),safe(it.journey.to)].filter(Boolean).join('→'),
         op.kind==='review'&&sharedVisitAddress(it,note.studio,turn.question),
-        it.reviewTime&&'时间待核',(op.kind==='review'||op.kind==='option'||op.kind==='adjust')&&sharedStopNote(it)].filter(Boolean).join(' '))];
+        it.reviewTime&&'时间待核',(op.kind==='review'||op.kind==='option'||op.kind==='adjust')&&sharedStopNote(it)].filter(Boolean).join(' ')),
+      ...checks.map(line=>'用时参考（需复核） '+line)];
   });
   const info=[safe(trip?.destination),safe(trip?.companions)].filter(Boolean).join(' · ');
   const text=[info,op.kind==='option'&&selectedOption(note,op),...rows].filter(Boolean).join('\n');

@@ -4,7 +4,8 @@ import {currentOperation,optionRequest} from './tripOperations';
 import {fixedReason,reviewDay} from './dayReflow';
 import {boardingMargin,reviseRide,scheduleEntry} from './studioSchedule';
 import {captureVisitAdvice} from './visitAdvice';
-import {clockMinutes} from './travelTime';
+import {clockMinutes,travelDay} from './travelTime';
+import {timelineFor} from './tripTiming';
 import {visitDetour} from './visitLinks';
 import {newRide,newTripItem,type TripItem} from './tripPlan';
 import {placeItem,studioPlaces,type JourneyMode,type StudioTurn} from './travelStudio';
@@ -114,12 +115,17 @@ export function previewAlternative(note:KnowledgeNote,id:string,index:number){
   }
   restoreAdvice();
   const changed=new Map(changes.map(c=>[c.item.id,c.before]));
+  const summary=timelineFor(target.items,studioPlaces(s),travelDay(next.schedule?.startDate,day),next.days[day+1],next.days[day-1]);
+  for(const alert of summary.alerts){
+    if(!changed.has(alert.id)&&!(alert.from&&changed.has(alert.from)))continue;
+    if(alert.level==='late'||['access','notice','overnight','departure','short'].includes(alert.code))warnings.add(alert.text);
+  }
   const lines=target.items.filter(t=>changed.has(t.id)).map(after=>({before:changed.get(after.id),after}));
   const kept=target.items.filter(t=>!changed.has(t.id));
   // A concurrently returned place recommendation can change the resolved
   // branch without a plan edit. New row IDs are random, compare the actual
   // proposed changes and resolved places, not ephemeral preview IDs.
-  const binding=JSON.stringify([choice,lines.map(({before,after})=>[before?.id,after.title,after.journey?.placeKey,
+  const binding=JSON.stringify([choice,[...warnings],lines.map(({before,after})=>[before?.id,after.title,after.journey?.placeKey,
     after.journey?.from,after.journey?.to,after.map?.from])]);
   return {day,target,lines,kept,warnings:[...warnings],title:choice.title,binding};
 }

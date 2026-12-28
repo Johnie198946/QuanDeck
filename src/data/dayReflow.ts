@@ -1,3 +1,4 @@
+import {serviceDeadline,stopKind} from '../../desktop/app/travel-timing.mjs';
 import {applyChange,manualTrainSearch,sameRequest,transferSearch,type ChangeRide,type MissedRide} from './nextDeparture';
 import {onward} from './studioConnections';
 import {type WalkChoice,type WalkOptions,transferChoices,walkingLeg,walkingSlot} from './visitTransfer';
@@ -57,7 +58,7 @@ const finish=(i:TripItem)=>begin(i)+i.visitTime!.minutes;
 const label=(i:TripItem)=>i.visitTime!.start+' '+i.title;
 const reference=(i:TripItem)=>/\d{1,2}[:：]\d{2}/.test(i.body)||i.journey?.mode&&i.journey.mode!=='visit';
 const isVisit=(item:TripItem)=>!item.flight&&(!item.journey||item.journey.mode==='visit');
-const visitGap=10;
+export const visitGap=10;
 
 // Analyse the whole day using the original order. Moving a leg past two later
 // stops must not quietly swap their order. Existing breaks absorb the delay.
@@ -296,6 +297,20 @@ export function reviewDay(plan:TripPlan|undefined,item:TripItem,day:number,start
       const prior=originalIndex>=0?onward(source,originalIndex):undefined;
       const worse=!prior||prior.nextId!==link.nextId||prior.slack>link.slack;
       (link.slack<0&&worse&&fixedReason(next)?issues:notes).push(note);
+    }
+  }
+  // Check the actual projected arrival, including ripple shifts. An
+  // existing unrelated problem cannot prevent editing another stop.
+  for(const row of [moving,...known]){
+    const move=shifts.find(s=>s.id===row.id);
+    if(!move&&row!==moving)continue;
+    const kind=stopKind(row.journey?.mode,row.category,row.title);
+    const limit=serviceDeadline(kind,[row.title,row.body,row.travelerNote].filter(Boolean).join('。'));
+    if(limit==null)continue;
+    const arrive=move?clockMinutes(move.to):begin(row);
+    const prior=entries.find(t=>t.id===row.id);
+    if(arrive>limit&&(!prior||!timed(prior)||arrive>begin(prior))){
+      issues.push('「'+row.title+'」最晚 '+clockLabel(limit)+(kind==='meal'?' 用餐':' 入住')+'，按当前安排会晚 '+(arrive-limit)+' 分钟。');
     }
   }
   if(review.provisional?.length)notes.unshift(review.provisional.length+' 段公交按预计乘车时段顺延，班次待核实。');

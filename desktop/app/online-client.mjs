@@ -38,6 +38,32 @@ export async function readTravelPage(signal,search,waitMs=2200){
   }
 }
 
+// Only the public, read-only Atlas query uses this transport. A normal
+// request is sent once. If even the headers of page one are still missing,
+// allow one identical attempt inside the original deadline. The first HTTP
+// response wins, including refusal or throttling. Never race a write.
+async function searchHeaders(fetcher,url,init,firstPage){
+  const {signal}=init;
+  const first=new AbortController();
+  const attempt=controller=>fetcher(url,{...init,signal:AbortSignal.any([signal,controller.signal])});
+  let timer,original,early;
+  try{
+    original=Promise.resolve(attempt(first));
+    early=firstPage?await Promise.race([original,new Promise(resolve=>{timer=setTimeout(resolve,800)})]):await original;
+  }catch(error){
+    signal.throwIfAborted();
+    if(!['ECONNREFUSED','ECONNRESET','EPIPE','UND_ERR_SOCKET','EAI_AGAIN'].includes(error?.cause?.code))throw error;
+    return fetcher(url,init);
+  }finally{clearTimeout(timer)}
+  if(early!==undefined)return early;
+  signal.throwIfAborted();
+  const second=new AbortController();
+  const winner=await Promise.any([original.then(response=>({response,other:second})),
+    Promise.resolve().then(()=>{signal.throwIfAborted();return attempt(second)}).then(response=>({response,other:first}))]);
+  winner.other.abort();
+  return winner.response;
+}
+
 const phone=value=>{
   if (typeof value!=='string' || !/^(?:\+86)?1[3-9]\d{9}$/.test(value.trim())) throw Error('请输入有效的中国大陆手机号。');
   return value.trim();
@@ -100,9 +126,12 @@ export function createOnlineClient({devices,dialogs,project,openExternal,fetcher
         active();
         let response,data;
         try{
-          response=await fetcher(platform+path,{method,body:payload,headers,cache:'no-store',credentials:'omit',
+          const init={method,body:payload,headers,cache:'no-store',credentials:'omit',
             referrerPolicy:'no-referrer',redirect:'error',
-            signal:AbortSignal.any([state.controller.signal,signal??AbortSignal.timeout(transfer?90000:16000)])});
+            signal:AbortSignal.any([state.controller.signal,signal??AbortSignal.timeout(transfer?90000:16000)])};
+          response=anonymous&&path===base+'/travel/search'&&method==='POST'?
+            await searchHeaders(fetcher,platform+path,init,!body.page&&!!signal):
+            await fetcher(platform+path,init);
           if(response.ok) data=await limited(response,limit);
           else await response.body?.cancel();
         }catch{

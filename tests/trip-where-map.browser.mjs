@@ -124,6 +124,7 @@ await withIsolatedPage({viewport:{width:1440,height:928},locale:'zh-CN'},async p
     await button(atlas,'下一站').click();await shot('06-dining');
     await restaurants.click();
     const search=atlas.getByRole('searchbox');
+    if(!await search.isVisible())await button(atlas,'搜索地图地点').click();
     await search.fill('茶屋');
     const result=atlas.locator('.qds-map-option').filter({hasText:'北山茶屋'});
     await result.waitFor();

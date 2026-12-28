@@ -301,3 +301,46 @@ import {projectPlaceAnswer} from '../src/data/tripChatContext';
   assert.notEqual(studioInput('翻译「小众温泉」').route.channel,'travel');
   assert.equal(studioInput(question,{selected:'management'}).route.channel,'management');
 }
+
+import {tripPlaceScope} from '../src/data/tripPlaceScope';
+import {routeQuery} from '../desktop/app/travel-query.mjs';
+{
+  const question='东京-群马县-岩手县一线有哪些好玩的？';
+  const {discovery,route}=studioInput(question);
+  assert.equal(discovery,true);
+  assert.equal(route.channel,'travel');
+  assert.equal(route.mode,'ideas');
+  assert.equal(homeAction(question,route),'ask');
+  assert.equal(projectRequest(question).channel,'travel');
+  assert.equal(projectRequest(question).methodPlan?.method,'travel.ideas');
+  assert.deepEqual(routeQuery(question),['东京','群马','岩手']);
+  for(const text of ['不去东京-群马县-岩手县，先别推荐','帮我翻译“'+question+'”',
+    '> '+question+'\n请写工作周报','只记下'+question,'东京-群马县-岩手县安排五天，帮我核对末班车',
+    '东京-群马县-岩手县一线有哪些好玩的？\n私人资料','东京-群马县-岩手县一线有哪些好玩的？我的手机号是13800000000']){
+    assert.equal(studioInput(text).discovery,false,text);
+    assert.equal(routeQuery(text),undefined,text);
+  }
+  for(const options of [{direct:true},{images},{selected:'research' as const},{selected:'travel' as const}])
+    assert.equal(studioInput(question,options).discovery,false);
+  assert.equal(studioInput(question,{selected:'research'}).route.channel,'research');
+  const input={discovery:true as const,dialogue:true,question,mode:'ideas' as const,revision:1,
+    noteId:crypto.randomUUID(),requestId:crypto.randomUUID(),context:'其他范围引用的资料'};
+  const {note,context}=admitDiscovery(input);
+  assert.doesNotMatch(context,/其他范围/);
+  const studio=note.studio,turn=studio.turns[0];
+  assert.equal(tripPlaceScope(studio,turn)?.question,question);
+  assert.equal(studioInput(question,{studio}).discovery,false);
+  assert.throws(()=>admitDiscovery({...input,question:'只记下 '+question}));
+  const follow='我选了中尊寺和净土滨，晚上要回盛冈，赶得上晚餐吗？';
+  const check=studioInput(follow,{studio});
+  assert.equal(check.route.channel,'travel');
+  assert.equal(check.discovery,false);
+  assert.equal(routeQuery(follow),undefined);
+  assert.equal(studioInput('换个话题，做一份工作周报',{studio}).route.channel,'briefing');
+  studio.turns.push({...turn,question:follow,id:'test-other-turn'});
+  assert.equal(tripPlaceScope(studio,turn),undefined);
+  assert.equal(studio.turns.length,2);
+  const saved=JSON.parse(JSON.stringify(studio)) as Studio;
+  assert.deepEqual(saved.turns.map(t=>t.question),[question,follow]);
+  assert.deepEqual(saved.favorites,[]);
+}

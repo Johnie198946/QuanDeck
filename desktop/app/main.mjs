@@ -1646,8 +1646,9 @@ if (ownsInstance) app.whenReady().then(async () => {
   const readPlaces=placeReader(()=>online.travelCatalog());
   handle('knowledge-travel-places', input=>{
     if(maintenanceActive||!input||!['suggest','material','near'].includes(input.kind))return {rows:[]};
-    const {kind,question,center,area}=input;
-    return readPlaces({kind,question,center,area});
+    const {kind,question,center,area,nearPage}=input;
+    if(nearPage!==undefined&&(kind!=='near'||!Number.isInteger(nearPage)||nearPage<0||nearPage>3))return {rows:[]};
+    return readPlaces({kind,question,center,area,nearPage});
   });
   handle('knowledge-travel-picture', async (url,full=false) => {
     const serverImage=typeof url==='string'&&/^https:\/\/www\.t-react\.com\/quandeck\/v1\/travel\/media\/[a-f0-9]{64}\.(?:jpg|webp|png)$/.test(url);

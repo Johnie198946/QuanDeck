@@ -1,10 +1,25 @@
+import {timeRefs} from '../../desktop/app/travel-timing.mjs';
 import {articleAlias as article,freshPlace as fresh,textKey as clean} from '../../desktop/app/travel-query.mjs';
 import type {AtlasRow} from './tripAtlas';
 import {pastedShare,shareSite} from './notePaste';
 import {publicImageLink} from './publicImageLink';
 import {hasSecret} from './chat/privacy';
 import {selectedPlace} from './tripEdits';
-import type {StudioPlace} from './travelStudio';
+import type {StudioPlace,StudioResult} from './travelStudio';
+
+// Keep the server's order across the map and the gallery. A name alone
+// might recur in more than one city. Only project the selected turn.
+export function searchRound(places:StudioPlace[],batch:StudioResult){
+  const order=new Map<string,number>();
+  const key=(name:string,region:string)=>JSON.stringify([name,region]);
+  batch.shape.places.forEach(([,name,region,,,,local],i)=>{
+    order.set(key(name,region),i);
+    if(local)order.set(key(local,region),i);
+  });
+  const rank=(p:StudioPlace)=>order.get(key(p.name,p.region))??order.get(key(p.local,p.region))??Infinity;
+  return places.filter(p=>p.turn===batch.requestId||p.rounds?.includes(batch.requestId))
+    .sort((a,b)=>rank(a)-rank(b));
+}
 
 // Project validated server rows into the existing editable trip model.
 // No new subject may be inferred from a clipping that only mentions a theme.
@@ -18,12 +33,21 @@ function fromRow(row:AtlasRow){
     place.profile.fit={reason:row.reason};
     place.profile.catalogAt=new Date(row.recorded*1000).toISOString();
     place.sources=[['atlas',row.name,row.source]];
-    place.profile.sources='atlas';
+    if(row.timing){
+      place.profile.timing=row.timing;
+      timeRefs(row.timing).forEach((ref,i)=>place.sources.push(['time'+i,'时间依据 · '+row.name,ref]));
+    }
+    place.profile.sources=place.sources.map(s=>s[0]).join(',');
     place.added={lookup:false};
     return place;
 }
 function existingRow(row:AtlasRow,current:StudioPlace[]){
-  return current.find(p=>p.point.openSource===row.source||p.name===row.name&&p.region===row.region);
+  const old=current.find(p=>p.point.openSource===row.source||p.name===row.name&&p.region===row.region);
+  if(!old||!row.timing||old.point.openSource!==row.source||old.capture?.pin||
+    old.capture?.fields.some(f=>f==='hours'||f==='address')||
+    (old.profile.timing?.checked??0)>=row.timing.checked)return old;
+  const extra=fromRow(row).sources.filter(s=>!old.sources.some(ref=>ref[2]===s[2]));
+  return {...old,profile:{...old.profile,timing:row.timing},sources:[...old.sources,...extra]};
 }
 export function atlasPlace(row:AtlasRow,current:StudioPlace[]){
   if(fresh(row))return existingRow(row,current)??fromRow(row);

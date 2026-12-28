@@ -120,9 +120,10 @@ try{
   await centered('渔人码头');
   assert.ok(requests.at(-1).expandIdeas.seen.some(p=>p[0]==='旧城南门'));
   await tab('探索').click();
-  await page.getByLabel('说说想玩什么').fill('沿江');
+  assert.equal(await page.getByLabel('说说想玩什么').count(),0);
+  await field.fill('沿江');
   await tab('地图').click();await tab('探索').click();
-  assert.equal(await page.getByLabel('说说想玩什么').inputValue(),'沿江');
+  assert.equal(await field.inputValue(),'沿江');
   await shot('explore');
   await send('我收藏的这些够了吗？怎么安排合理一点');
   await page.locator('.qds-proposal').first().waitFor();

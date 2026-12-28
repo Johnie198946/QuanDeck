@@ -7,7 +7,7 @@ import { fileURLToPath } from 'node:url';
 export const POLICY_VERSION = 1;
 export const APP_FILES = new Set([
   'agent-tool-library.mjs', 'agent-toolkit.mjs', 'ego-browser-rules.mjs', 'trip-mcp.mjs',
-  'online-client.mjs', 'online-materials.mjs', 'material-index.mjs', 'travel-catalog.mjs', 'travel-topics.mjs', 'travel-query.mjs',
+  'online-client.mjs', 'online-materials.mjs', 'material-index.mjs', 'travel-catalog.mjs', 'travel-timing.mjs', 'travel-topics.mjs', 'travel-query.mjs',
   'travel-outline.mjs', 'travel-place-keys.mjs', 'travel-search.mjs', 'travel-search-allow.json',
   'device-keys.mjs', 'secure-envelope.mjs', 'protected-attachments.mjs', 'protected-backup.mjs',
   'workspace-protection.mjs', 'workspace-database.mjs', 'folder-identity.mjs',

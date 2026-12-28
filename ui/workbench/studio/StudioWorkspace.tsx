@@ -316,7 +316,7 @@ function StudioContent({note,library,back,backLabel,formatting,openNote,tripSour
   };
   const table=useMemo(()=>tripRows(note),[note]);
   const entries=useMemo(()=>byItem(table),[table]);
-  const tools={note,studio,library,range,closedDays,foldDay,plan,result,places,entries,ledger:table.ledger,go,tab,day,selectDay,legId,chooseLeg,busy:!!job,job,jobs,ask,
+  const tools={travelPrompt:travel&&!folded&&!side.selected,note,studio,library,range,closedDays,foldDay,plan,result,places,entries,ledger:table.ledger,go,tab,day,selectDay,legId,chooseLeg,busy:!!job,job,jobs,ask,
     exploreRound:(id:string)=>{
       filters.current.explore={round:id,latest:studio.turns.at(-1)?.id,rows:filters.current.explore.rows};
       savedPositions.current.explore=0;

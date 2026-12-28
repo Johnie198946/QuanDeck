@@ -2,7 +2,7 @@ import {readFileSync} from 'node:fs';
 import {readTravelPage} from './online-client.mjs';
 import {selection} from './travel-catalog.mjs';
 import {filterKey,permitSearch} from './travel-place-keys.mjs';
-import {areaOf,atlasLabels,broad,browseQuery,textKey,normalizeScope} from './travel-query.mjs';
+import {areaOf,atlasLabels,broad,browseQuery,textKey,normalizeScope,routeQuery} from './travel-query.mjs';
 import {travelTopics} from './travel-topics.mjs';
 
 let gate;
@@ -21,6 +21,12 @@ function plan({question,area='',kind='chat',center}){
   if(kind==='material')return {keys:gate.mentions(question),limit:16};
   const q=question.trim();
   if(q.length<2)return;
+  const route=routeQuery(q);
+  if(route){
+    const topics=[...new Set(route)].map(city=>travelTopics(city+'旅行攻略')?.[0]);
+    if(topics.every(t=>t?.key))return {keys:topics.map(t=>t.key),topics,route};
+    return;
+  }
   const literal=textKey(q.replace(/^(?:请|帮我|我)?(?:查一下|找一下|搜索|搜一下|看看|想去|查查|找找|查|搜|找)/u,'').replace(/[?？。!！]+$/u,''));
   const named=gate.approved('name',literal);
   if(named)return {keys:[named],named:true,preferred:areaOf(area)};
@@ -53,6 +59,26 @@ function reviewed(items,keys,city,seen){
   return rows;
 }
 
+// Preserve direction even on loops. Rotate the first results across regions
+// so the first visible row covers the route, then continue from the same set
+// of keys on More. Never fill an absent region with a neighbouring one.
+async function alongRoute(catalog,{route,topics,keys},stop,seen){
+  const items=[];
+  let rows=[];
+  for(let page=0;page<(seen?32:1);page++){
+    stop.throwIfAborted();
+    const result=await catalog.search(keys,stop,page);
+    if(result?.local||!Array.isArray(result?.items)||result.items.length>keys.length*6)throw Error('Invalid catalogue');
+    const groups=topics.map(topic=>result.items.filter(r=>r?.atlas===1&&r.key===topic.key));
+    if(groups.some(g=>g.length>6))throw Error('Invalid page');
+    items.push(...groups.flat().filter(r=>r.photo&&r.point));
+    rows=selection(items,topics,6,seen).filter(r=>r.point&&r.photo);
+    if(rows.length===6||groups.every(g=>g.length<6))break;
+  }
+  const missing=topics.filter(t=>!rows.some(r=>r.key===t.key)).map(t=>t.city);
+  return {rows,city:route.join(' → '),route,missing,labels:[]};
+}
+
 // Public search is a read-only operation. No profile, bearer, labels of
 // seen places or text is posted. Abort limits the whole lookup including
 // additional pages. Distinguish a miss from loss of connectivity.
@@ -61,15 +87,19 @@ export async function queryPlaces(catalog,request,signal,seen){
   const spec=request&&plan(request);
   if(!spec?.keys.length)return {rows:[]};
   const {keys,limit=6}=spec;
+  const {nearPage}=request;
+  if(nearPage!==undefined&&(request.kind!=='near'||!Number.isInteger(nearPage)||nearPage<0||nearPage>3))return {rows:[]};
   const failure={rows:[],unavailable:true};
   if(!catalog)return failure;
   try{
     return await readTravelPage(signal,async stop=>{
+      if(spec.route)return alongRoute(catalog,spec,stop,seen);
+      let nextNearPage;
       const rows=[],sources=new Set();
       for(let start=0;start<keys.length&&rows.length<limit;start+=4){
         const batch=keys.slice(start,start+4);
-        const pages=seen?32:request.kind==='near'?4:1;
-        for(let page=0;page<pages;page++){
+        const pages=nearPage!==undefined?nearPage+1:seen?32:request.kind==='near'?4:1;
+        for(let page=nearPage??0;page<pages;page++){
           stop.throwIfAborted();
           const result=await catalog.search(batch,stop,page);
           if(result?.local||!Array.isArray(result?.items)||result.items.length>batch.length*6)throw Error('Invalid catalogue');
@@ -77,12 +107,13 @@ export async function queryPlaces(catalog,request,signal,seen){
             if(!sources.has(row.source)){rows.push(row);sources.add(row.source)}
           }
           if(rows.length>=limit||result.items.filter(r=>r?.atlas===1).length<6)break;
+          if(nearPage!==undefined&&page<3)nextNearPage=page+1;
         }
       }
       const scoped=spec.preferred&&rows.filter(r=>r.region.split('·').includes(spec.preferred));
       const found=(scoped?.length?scoped:rows).slice(0,limit);
       const countries=[...new Set(found.map(r=>r.region.split('·')[0]))];
-      return {rows:found,city:spec.city||countries.join('、'),named:spec.named,
+      return {rows:found,...nextNearPage&&{nextNearPage},city:spec.city||countries.join('、'),named:spec.named,
         labels:spec.labels??[],secluded:spec.secluded};
     },2200);
   }catch{

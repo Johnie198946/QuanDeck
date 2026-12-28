@@ -1,0 +1,293 @@
+// Pure calculations shared by the desktop trip audit and the editable day.
+// Calendar dates and clocks are local to the place. Never substitute the
+// computer's day for an undated trip, or infer travel times from coordinates.
+const timeRE=/^(?:[01]\d|2[0-3]):[0-5]\d$/;
+const isClock=v=>typeof v==='string'&&timeRE.test(v);
+const minute=t=>isClock(t)?Number(t.slice(0,2))*60+Number(t.slice(-2)):NaN;
+const day=v=>typeof v==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(v)&&Number.isFinite(Date.parse(v))&&new Date(v).toISOString().startsWith(v);
+const md=v=>typeof v==='string'&&v.length===5&&day('2000-'+v);
+const inside=(date,a,b)=>a<=b?date>=a&&date<=b:date>=a||date<=b;
+const positive=v=>Number.isInteger(v)&&v>0&&v<1440;
+const period=(list,date)=>day(date)?list?.find(row=>inside(date.slice(5),row.from,row.to)):undefined;
+const isList=(v,n)=>Array.isArray(v)&&v.length>0&&v.length<=n;
+const dateSpan=(a,b)=>day(a)&&day(b)&&b>=a;
+const stamp=now=>Math.floor((now??Date.now())/1000);
+
+export function currentTiming(timing,now){
+  if(!Number.isSafeInteger(timing?.checked))return;
+  const age=stamp(now)-timing.checked;
+  return age>=-300&&age<=90*86400?timing:undefined;
+}
+
+// Review-only data. An invalid extension loses just the extension. Copy
+// known fields only. Do not pass a server object straight into an Agent turn.
+export function readTiming(input,url,plain,now){
+  if(!currentTiming(input,now))return;
+  const out={checked:input.checked};
+  const ref=s=>typeof s==='string'&&s.startsWith('https://')&&url(s);
+  const label=(s,n=32)=>typeof s==='string'&&s===plain(s,n)&&s;
+  const {visit,gate,access,notice,sailing}=input;
+  if(visit){
+    const {low,high,scope,source}=visit;
+    if(!positive(low)||!positive(high)||low>high||!label(scope)||!ref(source))return;
+    out.visit={low,high,scope,source:ref(source)};
+  }
+  if(access){
+    if(!isList(access,4))return;
+    out.access=[];
+    for(const a of access){
+      if(!a||!label(a.from)||!label(a.to)||a.from===a.to||!positive(a.minutes)||
+        !['train','bus','walk','boat','car'].includes(a.mode)||!ref(a.source)||a.line!=null&&!label(a.line))return;
+      out.access.push({from:a.from,to:a.to,minutes:a.minutes,mode:a.mode,source:ref(a.source),...a.line&&{line:a.line}});
+    }
+  }
+  if(notice){
+    const {from,to,text,source}=notice;
+    if(!dateSpan(from,to)||!label(text,108)||!ref(source))return;
+    out.notice={from,to,text,source:ref(source)};
+  }
+  if(gate&&sailing)return;
+  for(const [key,rules] of [['gate',gate],['sailing',sailing]]){
+    if(!rules)continue;
+    const {scope,source,periods,closed=[]}=rules;
+    if(!label(scope)||!ref(source)||!isList(periods,12)||!Array.isArray(closed)||closed.length>31||!closed.every(md))return;
+    const checked=[];
+    for(const r of periods){
+      if(!r||!md(r.from)||!md(r.to)||checked.some(p=>inside(r.from,p.from,p.to)||inside(p.from,r.from,r.to)))return;
+      const {from,to}=r;
+      if(key==='gate'){
+        const {open,close,last,cutoff}=r;
+        if(!isClock(open)||!isClock(close)||open>=close)return;
+        if((last!=null||cutoff!=null)&&(!isClock(last)||last<open||last>close||!['entry','ticket'].includes(cutoff)))return;
+        checked.push({from,to,open,close,...last&&{last,cutoff}});
+      }else{
+        if(!isList(r.departures,36)||!r.departures.every((v,i,a)=>isClock(v)&&(!i||a[i-1]<v)))return;
+        checked.push({from,to,departures:[...r.departures]});
+      }
+    }
+    out[key]={scope,source:ref(source),periods:checked,closed:[...closed]};
+  }
+  if(Object.keys(out).length>1)return out;
+}
+
+export function timeRefs(timing){
+  if(!timing)return [];
+  return [...new Set([timing.visit,timing.gate,timing.sailing,timing.notice,...Array.isArray(timing.access)?timing.access:[]].flatMap(x=>x?.source?[x.source]:[]))];
+}
+
+export function timingOn(timing,date,now){
+  // A stored note might predate the current schema. Validate again before
+  // using it, even though new rows have also passed the native source gate.
+  const t=readTiming(timing,s=>/^https:\/\/[^\s/@]+\.[^\s/@]+(?:\/[^\s]*)?$/u.test(s)&&s.length<=1200?s:'',
+    (s,n)=>s.length<=n&&!/[\p{C}<>@{}]|(?:https?|file|data|javascript):/iu.test(s)?s:'',now);
+  if(!t)return;
+  if(!day(date))date='';
+  const rule=t.gate||t.sailing;
+  const notice=t.notice&&(!date||date>=t.notice.from&&date<=t.notice.to)?t.notice:undefined;
+  const closed=!!(rule&&day(date)&&rule.closed.includes(date.slice(5)));
+  const hours=!closed&&period(t.gate?.periods,date)||undefined;
+  const departures=!closed&&period(t.sailing?.periods,date)?.departures||undefined;
+  return {visit:t.visit,access:t.access,scope:rule?.scope,notice,closed,hours,departures,
+    unresolved:!!rule&&!closed&&!hours&&!departures,undated:!date};
+}
+
+const modeLabel={walk:'步行',train:'铁路',bus:'巴士',car:'驾车',boat:'乘船'};
+export function timeHints(timing,date='',now){
+  const x=timingOn(timing,date,now);
+  if(!x)return [];
+  const {visit,access,scope,hours,closed,notice,departures}=x;
+  const items=[];
+  if(notice)items.push((!x.undated?'':notice.from+' 至 '+notice.to+' ')+notice.text);
+  if(closed)items.push(scope+'当日例休');
+  if(visit)items.push(visit.scope+'约 '+visit.low+(visit.low===visit.high?'':'–'+visit.high)+' 分钟');
+  if(hours)items.push(scope+' '+hours.open+'–'+hours.close+(hours.last?'，'+hours.last+(hours.cutoff==='ticket'?' 停止发券':' 最后入场'):''));
+  if(departures)items.push(scope+'常规末班 '+departures.at(-1)+'，当日运行待核');
+  if(x.unresolved&&timing.gate){
+    const rows=timing.gate.periods;
+    const closes=[...new Set(rows.map(p=>p.close))].sort();
+    items.push(scope+(closes.length>1?'按季节最早 ':'通常 ')+closes[0]+' 结束');
+  }
+  if(x.unresolved&&timing.sailing)items.push(scope+'班次按日期核对');
+  for(const a of access||[])items.push(a.from+' → '+a.to+' '+modeLabel[a.mode]+(a.line?'（'+a.line+'）':'')+'约 '+a.minutes+' 分钟');
+  return items;
+}
+
+export function fitsWindow(info,start,length){
+  if(!info)return true;
+  if(info.closed)return false;
+  const h=info.hours;
+  if(h&&(start<minute(h.open)||h.last&&start>minute(h.last)||start+length>minute(h.close)))return false;
+  return !info.departures||info.departures.some(t=>minute(t)===start);
+}
+
+const fmt=n=>String(Math.floor(n/60)).padStart(2,'0')+':'+String(n%60).padStart(2,'0');
+export function durationText(n){
+  return n<60?n+' 分钟':Math.floor(n/60)+' 小时'+(n%60?' '+n%60+' 分':'');
+}
+export function stopKind(mode,category,title=''){
+  if(mode&&mode!=='visit'||category==='transport')return 'road';
+  if(category==='food'||/早餐|早饭|午餐|午饭|晚餐|晚饭|晚膳|用餐|吃饭|食堂|餐厅|餐馆/.test(title))return 'meal';
+  if(category==='stay'||/入住|住宿|退房|办理入住|前台登记|回(?:到)?(?:酒店|旅馆|民宿)|check[- ]?in/i.test(title))return 'hotel';
+  if(/^(?:候车|候机|等车|等候|换乘缓冲|同址机动时间|机动时间)/.test(title))return 'wait';
+  return 'visit';
+}
+
+// Match a named deadline in the same clause. A time in a body, an old
+// reservation, and the end of a lunch slot are not arrival deadlines.
+export function serviceDeadline(kind,text){
+  if(!['meal','hotel'].includes(kind)||typeof text!=='string')return;
+  const service=kind==='meal'?/(?:入座|入席|到店|点餐|点单|用餐|供餐|晚餐|午餐|晚饭|午饭|开餐)/:/(?:入住|到店|抵店|抵达酒店|报到|前台|check[- ]?in)/i;
+  const clock=/(?<!\d)((?:[01]?\d|2[0-3]):[0-5]\d)(?!\d)/;
+  let found;
+  for(const clause of text.slice(0,1800).normalize('NFKC').split(/[。，,；;\n!?！？]/)){
+    if(kind==='hotel'&&/用餐|晚餐|晚饭|早餐|午餐|入座|入席|点餐|点单|开餐|供餐/.test(clause)||
+      kind==='meal'&&/入住|前台|check[- ]?in/i.test(clause))continue;
+    if(!service.test(clause)||/取消|放弃|无需|不必|不需要|不用|不须|不需|不再|未要求|无要求|不限|不一定|并非|不要|不考虑|能否|是否|吗|原定|已改|备选|待核|可能|如果|另选|原计划|尚未确定|还没定|退房|延迟到|不是|非必|无须|提醒|例如|不确定|不限制|不要求|不设|没有|可延后|无最晚|建议|预计/.test(clause))continue;
+    const m=clock.exec(clause);
+    if(!m||clock.test(clause.slice(m.index+m[0].length)))continue;
+    const before=clause.slice(0,m.index).trim(),after=clause.slice(m.index+m[0].length).trim();
+    if(!/(?:最迟|最晚|不晚于|限时至|截止|截止到|截止至|务必在|必须在|最晚到店|最晚入住|最晚入座|最后点餐|最后点单|停止点餐|停止接待|入住截止时间|入住截止|晚餐截止|点餐截止|入席截止)(?:时间)?\s*[:为是到]?$/.test(before)&&
+       !/^(?:之?前(?:务必|必须)?(?:到店|入住|办理入住|入座|入席|点餐|点单|抵达酒店|报到)|(?:停止接待|停止点餐|最后点餐|截止|停止办理入住|停止办理|最后入住|停止入场|前$))/.test(after))continue;
+    const at=minute(m[1].padStart(5,'0'));
+    if(found==null||at<found)found=at;
+  }
+  return found;
+}
+
+const rideModes=['train','bus','flight','boat','car'];
+const priority={late:0,tight:1,missing:2,note:3};
+const realDuration=t=>Number.isInteger(t.start)&&t.start>=0&&t.start<1440&&positive(t.length)&&t.end<=1440;
+// Explore only the reviewed, directed legs on the two venues. An exact
+// named interchange is required: never bridge two stations by proximity,
+// reverse a leg, count an unverified last mile or claim a timed connection.
+const station=name=>typeof name==='string'?name.normalize('NFKC').replace(/\s+/g,''):'';
+export function referenceTrip(from,to,now){
+  const start=station(from.name),end=station(to.name);
+  if(!start||!end||start===end||from.country&&to.country&&from.country!==to.country)return;
+  const edges=[...timingOn(from.timing,'',now)?.access||[],...timingOn(to.timing,'',now)?.access||[]];
+  if(!edges.length)return;
+  const paths=[{at:start,minutes:0,legs:[],used:[start]}];
+  let example;
+  for(const path of paths){
+    if(path.legs.length>=5)continue;
+    for(const a of edges){
+      const at=station(a.to),minutes=path.minutes+a.minutes;
+      if(station(a.from)!==path.at||path.used.includes(at)||example&&minutes>=example.minutes)continue;
+      const legs=[...path.legs,a];
+      if(at===end){
+        const timed=legs.some(e=>!['walk','car'].includes(e.mode));
+        example={minutes,legs,timed,
+          stops:[legs[0].from,...legs.map(e=>e.to)],
+          text:legs.map(e=>modeLabel[e.mode]+(e.line?'（'+e.line+'）':'')+' '+e.minutes+' 分钟').join(' + ')};
+      }else paths.push({at,minutes,legs,used:[...path.used,at]});
+    }
+  }
+  return example;
+}
+function checkVisit(st,info,add){
+  if(!info)return;
+  const {hours:h,departures,closed,scope,visit,notice}=info;
+  const {start,end,title}=st;
+  if(notice)add('notice','note',st,(info.undated?notice.from+' 至 '+notice.to+' ':'')+notice.text);
+  if(info.unresolved)add('calendar','missing',st,title+' · '+(info.undated?'选定日期后核对':'还需核对当日')+scope+'时间。');
+  if(closed)add('closed','late',st,title+' · '+scope+'当日例休，建议换一天。');
+  else if(h){
+    const first=minute(h.open),last=minute(h.last),finish=minute(h.close);
+    if(start<first)add('early','late',st,title+' · '+scope+' '+h.open+' 开放，早了 '+(first-start)+' 分钟。',first-start);
+    else if(start>last)add('cutoff','late',st,title+' · '+h.last+(h.cutoff==='ticket'?' 停止发券':' 最后入场')+'，晚了 '+(start-last)+' 分钟。',start-last);
+    else if(end>finish)add('close','late',st,title+' · '+scope+' '+h.close+' 结束，超出 '+(end-finish)+' 分钟。',end-finish);
+  }
+  if(departures){
+    const choice=departures.find(t=>minute(t)>=start);
+    if(!choice)add('last','late',st,title+' · 常规末班 '+departures.at(-1)+'，晚了 '+(start-minute(departures.at(-1)))+' 分钟。');
+    else if(minute(choice)!==start)add('departure','tight',st,title+' · 下一班参考时间 '+choice+'，需等 '+(minute(choice)-start)+' 分钟。');
+  }
+  if(visit&&st.length<visit.low)add('short','tight',st,title+' · '+visit.scope+'建议至少留 '+durationText(visit.low)+'，还差 '+(visit.low-st.length)+' 分钟。',visit.low-st.length);
+}
+
+// The calendar, inline editor and draft audit project the same sequence.
+// Missing transport is never zero minutes. No blanket assumption about
+// mealtimes, hotel policies, time zones or the user's available day length.
+export function dayTiming(stops,date='',now,prior){
+  const blocks=[],alerts=[];
+  const minutes={road:0,visit:0,meal:0,hotel:0,wait:0,gap:0};
+  let first=1440,end=0,previous,occupied,missingTimes=0,unlinked=0,reference=0,buffers=0;
+  const add=(code,level,st,text,delta,from,path)=>alerts.push({code,level,id:st.id,text,delta,from,...path&&{path}});
+  for(const raw of stops){
+    const kind=stopKind(raw.mode,raw.category,raw.title);
+    const st={...raw,kind,start:minute(raw.at)};
+    st.end=st.start+st.length;
+    if(st.pending||!realDuration(st)){
+      missingTimes++;
+      previous=undefined;
+      add('untimed','missing',st,st.title+(st.pending?' · 实际抵达时间待核。':' · 时间待定。'));
+      continue;
+    }
+    first=Math.min(first,st.start);
+    if(occupied&&st.start<end){
+      const overlap=end-st.start;
+      add('overlap','late',st,occupied.title+'结束后再去'+st.title+'，会晚 '+overlap+' 分钟。',overlap,occupied.id);
+    }
+    if(occupied&&st.start>end)minutes.gap+=st.start-end;
+    if(st.end>end){end=st.end;occupied=st}
+    minutes[kind]+=st.length;
+    if(kind==='road'&&st.reference)reference++;
+    const block={id:st.id,title:st.title,kind,start:st.start,end:st.end};
+    blocks.push(block);
+    if(kind!=='road'){
+      checkVisit(st,timingOn(st.timing,date,now),add);
+      const limit=serviceDeadline(kind,st.title+'。'+(st.detail||''));
+      if(limit!=null){
+        const slip=st.start-limit;
+        const target=kind==='meal'?'用餐':'入住';
+        if(slip>0)add('deadline','late',st,st.title+' · '+fmt(limit)+' 前'+target+'，晚了 '+slip+' 分钟。',slip);
+        else if(slip>=-15)add('deadline','tight',st,st.title+' · 距 '+fmt(limit)+' '+target+'截止仅余 '+(-slip)+' 分钟。',slip);
+      }
+    }
+    // A new day resolves a same-day clash, but never supplies an overnight
+    // transfer. A confirmed hotel or an intervening ride breaks the pair.
+    if(raw===stops[0]&&prior?.place&&st.place&&prior.place!==st.place&&
+      kind==='visit'&&stopKind(prior.mode,prior.category,prior.title)==='visit'&&!prior.pending&&
+      isClock(prior.at)&&positive(prior.length)&&minute(prior.at)+prior.length<=1440){
+      const path=referenceTrip({...prior,name:prior.name||prior.title},{...st,name:st.name||st.title},now);
+      if(path){
+        unlinked++;
+        add('overnight','missing',st,'前一天的'+prior.title+' → '+st.title+'，'+
+          (path.stops.length>2?'经'+path.stops.slice(1,-1).join('、'):'')+'移动约 '+durationText(path.minutes)+
+          '。住宿地点和次日出发时间待核。',undefined,prior.id);
+      }
+    }
+    if(previous){
+      const gap=st.start-previous.end;
+      const buffer=Number.isInteger(st.margin)&&st.margin>0?st.margin:0;
+      const left=gap-buffer;
+      buffers+=Math.min(buffer,Math.max(gap,0));
+      if(gap>=0&&buffer>0&&left<10){
+        const target=st.mode==='flight'?'登机':'接驳';
+        add('connect',left<0?'late':'tight',st,fmt(st.start)+' '+st.title+' · '+target+'预留 '+buffer+' 分钟，'+
+            (left<0?'还差 '+(-left):'仅余 '+left)+' 分钟。',-left,previous.id);
+      }
+      const direct=st.place&&previous.place&&st.place!==previous.place&&kind!=='road'&&previous.kind!=='road'&&kind!=='wait'&&previous.kind!=='wait';
+      if(direct&&gap>=0){
+        const path=referenceTrip({...previous,name:previous.name||previous.title},{...st,name:st.name||st.title},now);
+        if(path){
+          const left=gap-path.minutes;
+          const short=left<0?'比间隔多 '+durationText(-left):'扣除后余 '+durationText(left);
+          const kind=path.legs.length===1?modeLabel[path.legs[0].mode]:'移动';
+          const detail=path.stops.join(' → ')+' '+kind+'约 '+durationText(path.minutes)+'，'+short+'。';
+          if(path.timed)unlinked++;
+          add('access',left<0?'late':left<10?'tight':path.timed?'missing':'note',st,detail+
+            (path.timed?'未计等车和换乘，班次待核。':''),-left,previous.id,path);
+        }else{
+          unlinked++;
+          add('route','missing',st,previous.title+' → '+st.title+' 间隔 '+durationText(gap)+'，路程待核。',undefined,previous.id);
+        }
+      }else if(gap>=0&&['meal','hotel'].includes(kind)&&gap<10&&previous.kind==='road'&&rideModes.includes(previous.mode)){
+        add('arrival','tight',st,previous.title+'后仅留 '+gap+' 分钟，确认到'+st.title+'的路程。',undefined,previous.id);
+      }
+    }
+    previous=st;
+  }
+  alerts.sort((a,b)=>priority[a.level]-priority[b.level]);
+  return {blocks,alerts,minutes,first:blocks.length?first:0,end,missingTimes,unlinked,reference,buffers};
+}

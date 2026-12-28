@@ -121,6 +121,7 @@ export function withPlaceDetails(base:StudioPlace|undefined,local:StudioPlace):S
   const point=edit.pin?{...local.point}:changed?{label:base.point.label,kind:base.point.kind}: {...base.point};
   if(profile.address)point.address=profile.address;
   if(changed||edit.pin)delete profile.mapMarker;
+  if(changed||edit.pin||edit.fields.includes('hours'))delete profile.timing;
   const sources=[...base.sources.filter(s=>!(changed||edit.pin)||s[2]!==base.profile.mapMarker?.url),
     ...local.sources.filter(s=>!base.sources.some(b=>b[2]===s[2]))];
   return {...base,profile,point,sources,capture:edit,...(changed||edit.pin)&&{pinLabel:undefined}};
@@ -142,10 +143,12 @@ function writeDetails(place:StudioPlace,input:PlaceDetails){
     if(placeFold(input.address)!==placeFold(place.point.address||'')){
       place.point={label:place.local||place.name,kind:place.kind};
       delete capture.pin;
+      delete place.profile.timing;
     }
     place.point.address=place.profile.address;
   }
   if(input.hours!==undefined)delete place.profile.admission;
+  if(input.hours!==undefined||input.coordinates!==undefined||input.placeId)delete place.profile.timing;
   if(input.coordinates||input.placeId){
     const pin=placePin(input.coordinates);
     place.point={label:place.local||place.name,address:place.profile.address,kind:place.kind,...pin,

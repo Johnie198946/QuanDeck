@@ -10,10 +10,24 @@ export function useTripPlaces(question:string,area='',kind:AtlasSearch['kind']='
   useEffect(()=>{
     if(!enabled)return;
     let active=true;
-    const timer=window.setTimeout(()=>{
-      void lookupTripPlaces(request,desktopHost()?.travelPlaces).then(reply=>{
+    const timer=window.setTimeout(async()=>{
+      const read=desktopHost()?.travelPlaces;
+      if(kind!=='near'){
+        const reply=await lookupTripPlaces(request,read);
         if(active)setDone({request,reply});
-      });
+        return;
+      }
+      // Nearby data may span several pages. Show each verified page as it
+      // arrives. Changing the centre retires this entire chain of reads.
+      const found=new Map<string,AtlasReply['rows'][number]>();
+      for(let nearPage=0;active&&nearPage<4;nearPage++){
+        const reply=await lookupTripPlaces({...request,nearPage},read);
+        if(!active)return;
+        if(reply.unavailable&&found.size)break;
+        for(const row of reply.rows)if(!found.has(row.source))found.set(row.source,row);
+        setDone({request,reply:{...reply,rows:[...found.values()]}});
+        if(reply.nextNearPage!==nearPage+1)break;
+      }
     },kind==='near'?0:kind==='material'?240:125);
     return ()=>{active=false;window.clearTimeout(timer)};
   },[enabled,kind,request]);

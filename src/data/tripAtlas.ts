@@ -1,14 +1,25 @@
-import type {TravelPhotoRef} from './travelStudio';
+import {timingOn,durationText,referenceTrip,type ReferenceTrip} from '../../desktop/app/travel-timing.mjs';
+import type {StudioPlace,TravelPhotoRef} from './travelStudio';
 import {hasSecret,isLocalOnly} from './chat/privacy';
 
 // The desktop bridge supplies validated rows from a live public response.
 // No catalogue, venue fallback, or search result cache in the renderer.
+export type VenueTiming={
+  checked:number;
+  visit?:{low:number;high:number;scope:string;source:string};
+  gate?:{scope:string;source:string;closed:string[];periods:GateHours[]};
+  sailing?:{scope:string;source:string;closed:string[];periods:{from:string;to:string;departures:string[]}[]};
+  access?:{from:string;to:string;line?:string;mode:'walk'|'bus'|'car'|'boat'|'train';minutes:number;source:string}[];
+  notice?:{from:string;to:string;text:string;source:string};
+};
+export type GateHours={from:string;to:string;open:string;close:string;last?:string;cutoff?:'entry'|'ticket'};
 export type AtlasRow={
+  timing?:VenueTiming;
   name:string;local:string;kind:string;region:string;reason:string;play:string;source:string;
   point:[number,number];photo:TravelPhotoRef;recorded:number;
 };
-export type AtlasSearch={question:string;area?:string;kind:'chat'|'material'|'suggest'|'near';center?:string};
-export type AtlasReply={rows:AtlasRow[];city?:string;unavailable?:boolean;secluded?:boolean;labels?:string[]};
+export type AtlasSearch={question:string;area?:string;kind:'chat'|'material'|'suggest'|'near';center?:string;nearPage?:number};
+export type AtlasReply={rows:AtlasRow[];city?:string;nextNearPage?:number;route?:string[];missing?:string[];unavailable?:boolean;secluded?:boolean;labels?:string[]};
 export type AtlasReader=(input:AtlasSearch)=>Promise<AtlasReply>;
 
 export function permittedLookup({kind,question,center}:AtlasSearch){
@@ -24,4 +35,30 @@ export async function lookupTripPlaces(input:AtlasSearch,read?:AtlasReader):Prom
     if(result&&Array.isArray(result.rows))return result;
   }catch{/* A transport failure must not become an empty successful search. */}
   return {rows:[],unavailable:true};
+}
+
+export const timingEndpoint=(p:StudioPlace)=>({name:p.name,country:p.region.split('·')[0],timing:p.profile.timing});
+
+// A saved set has no user-defined order. Show a single sourced example,
+// with its direction visible, without treating the set as a booked route.
+export function selectedConnection(places:StudioPlace[]){
+  const endpoints=places.filter(p=>p.profile.timing?.access?.length).map(timingEndpoint);
+  let longest:ReferenceTrip|undefined;
+  for(const a of endpoints)for(const b of endpoints){
+    if(a===b)continue;
+    const ref=referenceTrip(a,b);
+    if(ref&&(!longest||ref.minutes>longest.minutes))longest=ref;
+  }
+  return longest;
+}
+
+// Separate membership from sequence. A heart saves a place, not a date,
+// route, room or ticket. Only sum the explicitly sourced visit ranges.
+export function selectionTime(places:StudioPlace[]){
+  const costs=places.map(p=>timingOn(p.profile.timing)?.visit);
+  const known=costs.filter((cost):cost is NonNullable<typeof cost>=>!!cost);
+  const low=known.reduce((n,c)=>n+c.low,0),high=known.reduce((n,c)=>n+c.high,0);
+  return {low,high,known:known.length,total:places.length,
+    label:known.length?(known.length===places.length?'停留':known.length+' 处停留')+'约 '+durationText(low)+(low===high?'':' – '+durationText(high)):'',
+    pending:places.length-known.length};
 }

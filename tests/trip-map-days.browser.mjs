@@ -1,8 +1,6 @@
 import assert from 'node:assert/strict';
-const {chromium}=await import(process.env.QUANDECK_PLAYWRIGHT_MODULE || 'playwright');
-const browser=await chromium.launch({channel:'chrome',headless:true});
-try {
-  const page=await browser.newPage({viewport:{width:1440,height:760}});
+import {withIsolatedPage} from './fixtures/isolated-chromium.mjs';
+await withIsolatedPage({viewport:{width:1440,height:760}},async page=>{
   page.setDefaultTimeout(7000);
   let frameLoads=0;
   await page.route('**/trip-map-reopen-frame/*',route=>{
@@ -149,4 +147,4 @@ try {
   assert.deepEqual(guides,[...new Set(guides)],'day-cover queries are deduplicated as well');
   assert.ok(guides.every(label=>['海岸公园','海边咖啡馆','海湾博物馆','海湾酒店'].includes(label)));
   console.log('PASS day scope, sticky navigation, route endpoint focus, empty day, restoring the day overview, and retaining both pending and loaded maps');
-} finally {await browser.close();}
+});

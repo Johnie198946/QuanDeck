@@ -1,3 +1,5 @@
+import {routeQuery} from '../../../desktop/app/travel-query.mjs';
+import {DayTime} from './TimeRail';
 import { effectsReduced } from '../../../src/components/ui/useReducedEffects';
 import {PlanRecheck} from './TripUpdate';
 import {gapBefore} from '../../../src/data/tripEdits';
@@ -163,7 +165,7 @@ function AgendaDay({d,i,reading,target}:{d:TripDay;i:number;reading:boolean;targ
   const date=dateLabel(iso,i),label=reading?'guide':'schedule',key=label+'/'+d.id;
   const [map,toggle]=useState(false);
   const closed=closedDays.has(key);
-  const content=<>{d.items.map((item,k)=><AgendaItem key={item.id} item={item} index={i} reading={reading} previous={d.items[k-1]} next={d.items[k+1]}/>)}
+  const content=<><DayTime day={d} index={i} date={iso}/>{d.items.map((item,k)=><AgendaItem key={item.id} item={item} index={i} reading={reading} previous={d.items[k-1]} next={d.items[k+1]}/>)}
     {!d.items.length&&<button type="button" className={reading?'qds-action':'qds-empty-day'} onClick={()=>arrange(newTripItem(),i)}>
       {!reading&&<Icon name="plus" size={14}/>}添加第一站{!reading&&!!studio.favorites.length&&'，或拖入想去的地点'}</button>}
   </>;
@@ -235,7 +237,7 @@ export function Schedule(){
   const count=days.reduce((n,d)=>n+d.items.length,0);
   const outline=unappliedOutline(studio,plan);
   return <section className="qds-pad qds-agenda" ref={root}>
-    <div className="qds-heading"><h2>{plan?.title||note.title}</h2><div className="qds-actions">
+    <div className="qds-heading"><h2>{routeQuery(plan?.title||note.title)?.join(' → ')||plan?.title||note.title}</h2><div className="qds-actions">
       {!!count&&<PlanRecheck/>}
       {!outline&&<button type="button" className="qds-icon" aria-label="看地图" onClick={()=>mapDay(day)}><Icon name="map" size={16}/></button>}
       <button type="button" className="qds-action" onClick={()=>arrange(newTripItem(),day)}><Icon name="plus" size={14}/>加一站</button>

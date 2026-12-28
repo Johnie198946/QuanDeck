@@ -49,9 +49,13 @@ try{
       readKnowledgeImage:async(_,id)=>new Uint8Array(files.get(id)),removeAttachment:async(_,id)=>files.delete(id)};
     window.countFiles=()=>files.size;
   },key);
-  const modal=page.getByRole('dialog',{name:'导入攻略'});
+  const modal=page.getByRole('dialog',{name:'添加素材'});
   const url=modal.getByLabel('网页链接');
-  await button('导入攻略').click();await url.fill('https://travel.example.org/bad');
+  const prompt=page.getByLabel('继续梳理',{exact:true});
+  await prompt.fill('https://travel.example.org/bad');
+  await prompt.press('Enter');
+  await url.waitFor();
+  assert.equal(await url.inputValue(),'https://travel.example.org/bad');
   await button('重新读取',modal).waitFor();
   await url.fill('https://travel.example.org/slow');await page.waitForTimeout(480);
   await url.fill('https://travel.example.org/guide');
@@ -70,7 +74,9 @@ try{
   assert.doesNotMatch(await reader.innerText(),/Agent/);
   await page.keyboard.press('Escape');
   await page.getByRole('tab',{name:'行程',exact:true}).click();
-  await page.getByLabel('搜索旅行地点',{exact:true}).fill('https://travel.example.org/guide');
+  assert.equal(await page.getByLabel('搜索旅行地点',{exact:true}).count(),0);
+  await button('添加素材',page.locator('.qds-chat')).click();
+  await url.fill('https://travel.example.org/guide');
   await modal.getByText('海湾散步攻略').waitFor();
   await button('保存攻略',modal).click();
   await modal.getByText(/已导入/).waitFor();

@@ -1,8 +1,6 @@
 import assert from 'node:assert/strict';
-const {chromium}=await import(process.env.QUANDECK_PLAYWRIGHT_MODULE||'playwright');
-const browser=await chromium.launch({headless:true,channel:'chrome'});
-try {
-  const page=await browser.newPage({viewport:{width:1440,height:836}});
+import {withIsolatedPage} from './fixtures/isolated-chromium.mjs';
+await withIsolatedPage({viewport:{width:1440,height:836}},async page=>{
   await page.clock.setFixedTime(new Date('2026-12-12T12:00:00Z'));
   await page.goto(process.env.QUANDECK_UI_URL||'http://127.0.0.1:4173');
   const nav=page.getByRole('navigation',{name:'主导航'});
@@ -220,4 +218,4 @@ try {
   await grid.getByRole('button',{name:'撤销',exact:true}).click();
   await added.waitFor({state:'hidden'});
   console.log('Travel outcomes embed the original daily reader, keep wishlist and editing separate, and preserve automatic scheduling, overflow and dates across note and project.');
-} finally {await browser.close();}
+});

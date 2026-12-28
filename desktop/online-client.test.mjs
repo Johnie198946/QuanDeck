@@ -367,7 +367,7 @@ test('an unresponsive public transport cannot supply a snapshot or mutate the ne
   const client=createOnlineClient({fetcher:(_url,options)=>{
     calls++;
     signal=options.signal;
-    return calls===1?slow.promise:response({items:['new page']});
+    return JSON.parse(options.body).page===1?response({items:['new page']}):slow.promise;
   }});
   const catalog=client.travelCatalog((_,page)=>({items:[page],local:true}));
   const first=readTravelPage(undefined,stop=>catalog.search(key,stop));
@@ -379,4 +379,50 @@ test('an unresponsive public transport cannot supply a snapshot or mutate the ne
   await new Promise(resolve=>setImmediate(resolve));
   assert.deepEqual(await catalog.search(key,undefined,1),{items:['new page']});
   assert.equal(calls,2);
+});
+
+test('an isolated first-page connection stall gets one bounded read and no late response',async t=>{
+  t.mock.timers.enable({apis:['setTimeout']});
+  const sent=[],late=Promise.withResolvers();
+  const client=createOnlineClient({fetcher:(url,options)=>{
+    sent.push({url,options});
+    if(sent.length===1)return late.promise;
+    return response({items:['current']});
+  }});
+  const keys=['b'.repeat(64)],signal=new AbortController().signal;
+  const read=client.travelCatalog().search(keys,signal);
+  t.mock.timers.tick(799);
+  assert.equal(sent.length,1);
+  t.mock.timers.tick(1);
+  assert.deepEqual(await read,{items:['current']});
+  assert.equal(sent.length,2);
+  assert.equal(sent[0].options.signal.aborted,true);
+  assert.equal(sent[1].options.signal.aborted,false);
+  assert.equal(sent[0].url,sent[1].url);
+  assert.equal(sent[0].options.body,sent[1].options.body);
+  assert.equal(sent[1].options.headers.Authorization,undefined);
+  late.resolve(response({items:['stale']}));
+  await new Promise(resolve=>setImmediate(resolve));
+  t.mock.timers.tick(10000);
+  assert.equal(sent.length,2);
+});
+
+test('only a refused or reset anonymous place read retries once on the same scope',async()=>{
+  const key='a'.repeat(64);
+  for(const scenario of ['reset','refused','cancelled','response','publish']){
+    const stop=new AbortController(),sent=[];
+    const api=createOnlineClient({fetcher:async(url,init)=>{
+      sent.push({url,body:init.body});
+      assert.equal(init.headers.Authorization,undefined);
+      if(scenario==='cancelled')stop.abort();
+      if(scenario==='response')return new Response('',{status:503});
+      if(scenario==='reset'&&sent.length===2)return Response.json({items:[]});
+      throw Object.assign(new TypeError('fetch failed'),{cause:{code:scenario==='reset'?'ECONNRESET':'ECONNREFUSED'}});
+    }}).travelCatalog();
+    if(scenario==='publish')await assert.rejects(api.publish([]));
+    else if(scenario==='reset')assert.deepEqual(await api.search([key],stop.signal,2),{items:[]});
+    else await assert.rejects(api.search([key],stop.signal,2));
+    assert.equal(sent.length,['reset','refused'].includes(scenario)?2:1);
+    if(sent.length===2)assert.deepEqual(sent[0],sent[1]);
+  }
 });

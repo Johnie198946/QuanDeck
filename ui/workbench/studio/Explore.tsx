@@ -1,7 +1,9 @@
+import {PlaceTime,SavedTime} from './TimeRail';
 import {PrivateMaterials} from '../../../src/components/settings/PrivateMaterials';
 import {coverList} from '../../../src/data/placePreview';
 import {proposalPrompt} from './SuggestRoute';
 import {centerNewRow} from './IdeaBatch';
+import {searchRound} from '../../../src/data/tripCatalog';
 import {TripFeedback,TripRecheck} from './TripUpdate';
 import {venueChecks} from '../../../src/data/tripRecheck';
 import {materialLabel} from '../../../src/data/materialLabel';
@@ -28,7 +30,7 @@ import {compactDate} from './Schedule';
 import {guideAlbum} from '../../../src/data/atlasGuide';
 import {GuideReferences,useVisitGuide,VisitGuide} from './VisitGuide';
 import {Gallery,Picture,PlaceCover,useGuide} from './Pictures';
-import {useStudio,message} from './context';
+import {useStudio,message,useTripSearch} from './context';
 
 export function PlaceTile({place,choose}:{place:StudioPlace;choose?:{label:string;act:()=>void}}){
   const {open,arrange,plan,studio,places,capturePlace}=useStudio();
@@ -50,6 +52,7 @@ export function PlaceTile({place,choose}:{place:StudioPlace;choose?:{label:strin
       </PlaceCover>
       <strong>{place.name}</strong>
       <span className="qds-meta">{[place.region,place.kind].filter(Boolean).join(' · ')}</span>
+      <PlaceTime place={place} date={date}/>
       {fit&&<span className="qds-fit">{(fit.label||showVisit||info.catalogAt)&&<em>{fit.label||'推荐理由'}</em>}{fit.reason}</span>}
       {summary&&<span className="qds-summary">{summary}</span>}
       {showVisit&&<span className="qds-visit">
@@ -67,7 +70,7 @@ export function PlaceTile({place,choose}:{place:StudioPlace;choose?:{label:strin
 
 export interface ExploreState {latest?:string;word?:string;group?:string;limit?:number;round?:string;rows?:boolean;filter?:string;keys?:string[]}
 export function Explore({saved=false,memory}:{saved?:boolean;memory:ExploreState}){
-  const {places,studio,ask,busy,go,job}=useStudio();
+  const {places,studio,ask,busy,go,job,travelPrompt}=useStudio();
   const last=studio.turns.at(-1);
   const searchTurn=last&&!last.stopped&&!last.dismissed&&!last.operation&&!last.originalId&&
     (last.mode==='explore'||(last.result??last.candidates)?.catalog?.search)?last:undefined;
@@ -77,6 +80,7 @@ export function Explore({saved=false,memory}:{saved?:boolean;memory:ExploreState
   // reopening the map must not undo a deliberate return to all places.
   const seen=useRef(memory.latest);
   const [word,input]=useState(memory.word||''),[group,choose]=useState(memory.group||''),[limit,more]=useState(memory.limit||6);
+  const {submit}=useTripSearch(word.trim()||'根据我们刚才的想法，再找 6 个合适的真实地点，不要重复。');
   const [rows,layout]=useState(!!memory.rows),[filter,find]=useState(memory.filter||'');
   const [narrow,show]=useState(!!filter);
   const [history,recall]=useState(false),[round,pick]=useState(memory.round||'');
@@ -89,10 +93,7 @@ export function Explore({saved=false,memory}:{saved?:boolean;memory:ExploreState
   },[latest,saved,memory]);
   const ranked=useMemo(()=>{
     const batch=current?.result??current?.candidates;
-    if(batch?.catalog?.search){
-      const order=new Map(batch.shape.places.map((p,i)=>[p[1],i]));
-      return [...places].sort((a,b)=>(order.get(a.name)??Infinity)-(order.get(b.name)??Infinity));
-    }
+    if(batch?.catalog?.search)return searchRound(places,batch);
     const originals=new Set(studio.collected?.filter(c=>!c.archived).map(c=>c.id));
     const turns=new Set(studio.turns.filter(t=>t.originalId&&originals.has(t.originalId)).map(t=>t.id));
     const keys=new Set(studio.collected?.flatMap(c=>c.archived?[]:c.placeKeys??[]));
@@ -135,8 +136,8 @@ export function Explore({saved=false,memory}:{saved?:boolean;memory:ExploreState
         <span>{t.question}</span><small>{(t.result??t.candidates)?.shape.places.length} 处</small>
       </button>)}
     </div>}
-    {!saved&&<form className="qds-discover" onSubmit={e=>{
-      e.preventDefault();if(!busy){ask('explore',word.trim()||'根据我们刚才的想法，再找 6 个合适的真实地点，不要重复。',undefined,{updateView:'explore'});input('');reset();recall(false)}
+    {!saved&&!travelPrompt&&<form className="qds-discover" onSubmit={e=>{
+      e.preventDefault();if(submit()){input('');reset();recall(false)}
     }}><Mark name="spark" size={16}/><input aria-label="说说想玩什么" value={word} onChange={e=>input(e.target.value)}
       placeholder="说说想找的，比如拍车机位、小众温泉、少走路…" maxLength={2800}/>
       <button className="qr-primary-action" disabled={busy}>{searching?'查找中':'帮我找'}<Icon name="arrow-right" size={14}/></button>
@@ -145,6 +146,7 @@ export function Explore({saved=false,memory}:{saved?:boolean;memory:ExploreState
       <button className="qds-text" type="button" onClick={()=>{reset();recall(false)}}><Icon name="chevron-left" size={12}/>全部探索</button>
       <span>{current.expansion?'更多地点':current.question}</span>
     </div>}
+    <SavedTime places={places.filter(p=>studio.favorites.includes(p.key))}/>
     <TripRecheck scope={saved?'saved':'explore'} rows={venueChecks(list,saved?'saved':'explore')}
       feedback={!saved&&<TripFeedback view="explore"/>}>
       {active.length>0&&<div className="qds-filters">
@@ -255,6 +257,7 @@ export function PlaceSheet({initial,close,photo}:{initial:StudioPlace;close:()=>
           {places.some(item=>item.key===place.key)&&<button type="button" className="qds-text qds-edit-venue" onClick={()=>capturePlace({place})}>
             <Icon name="pencil" size={14}/>{place.capture?'编辑资料':'补资料'}</button>}
         </div>
+        <PlaceTime place={place} date={scheduled?travelDay(plan?.schedule?.startDate,visits[0].day):''} full/>
         {place.capture&&<div className="qds-captured-source">
           <span><Icon name="check" size={14}/>我的补充 · 仅本次旅行</span>
           {place.capture.url&&<a target="_blank" rel="noreferrer" href={place.capture.url}>{new URL(place.capture.url).hostname} <Icon name="external" size={12}/></a>}

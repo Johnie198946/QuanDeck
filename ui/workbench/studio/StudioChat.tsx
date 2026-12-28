@@ -1,3 +1,4 @@
+import {PlaceTime} from './TimeRail';
 import {useFollowing} from '../worknote/FollowContext';
 import {tripShare} from '../../../src/data/tripCatalog';
 import {WrittenQuestion} from '../../../src/components/runtime/QuestionSteps';
@@ -68,7 +69,7 @@ import {FlightWebSearch} from '../FlightWebSearch';
 import {Picture,PlaceCover} from './Pictures';
 import {currentRecommendation,placeFit} from '../../../src/data/tripBookings';
 import {MoreIdeas,IdeaText} from './IdeaBatch';
-import {useStudio,message} from './context';
+import {useStudio,useTripSearch,message} from './context';
 import {useMemo} from 'react';
 import {budgetFor} from '../../../src/data/studioBudget';
 import {ComposeAs,Mark} from './StudioTools';
@@ -199,7 +200,7 @@ function Suggestions({matches,ideas}:{matches:StudioPlace[];ideas:boolean}){
   return matches.slice(0,3).map(p=>{
     const fit=ideas&&placeFit(p,studio,plan);
     return <button type="button" key={p.key} onClick={()=>open(p)}>
-    <PlaceCover place={p}/><span>{p.name}
+    <PlaceCover place={p}/><span>{p.name}<PlaceTime place={p}/>
       {ideas&&p.summary?<small className="qds-idea-play">{fit?[fit.label,fit.reason].filter(Boolean).join(' · '):p.summary}</small>:<small>{p.kind}</small>}
     </span>
   </button>});
@@ -598,6 +599,11 @@ export function StudioChat({notes,hidden,job,close,quote,clear,manage,flush,open
   const travel=!direct&&route.channel==='travel',busy=!!job;
   const {thread,latest,jump}=useReplyScroll(studio.turns.at(-1)?.id,hidden||!!side?.selected);
   const visible=!hidden&&!side?.selected;
+  const plainTrip=studio.kind==='travel'&&visible&&!direct&&!pasted.has&&!quote&&!reference&&(!channel||channel==='travel');
+  const question=plainTrip?text.trim():'';
+  const search=useTripSearch(question);
+  const clearSent=()=>change(current=>current===text?'':current);
+  const linkOnly=/^https?:\/\/\S+$/i.test(question)&&!requiresLocalHandling(question);
   const replies=useMemo(()=>studio.turns.map(t=><Reply key={t.id} turn={t}
     onWrite={()=>field.current?.focus()} visible={visible} live={jobs?.find(j=>j.id===t.id)}/>),[studio.turns,field,visible,jobs]);
   function openProgress(){
@@ -636,6 +642,10 @@ export function StudioChat({notes,hidden,job,close,quote,clear,manage,flush,open
       }});
     };
     if(onlyText&&direct&&!isLocalOnly(q))return replyDirect();
+    if(onlyText&&linkOnly){collectText(q,clearSent);return}
+    if((onlyText||action==='explore')&&search.route){
+      latest();search.dispatch(()=>{clearSent();pick(undefined)});return;
+    }
     if(onlyText&&follow&&following&&!pasted.has&&!requiresLocalHandling(q)){
       following.start({intent:follow,saved:()=>change(current=>current===text?'':current)});
       return;
@@ -714,10 +724,11 @@ export function StudioChat({notes,hidden,job,close,quote,clear,manage,flush,open
       {reference&&<ReferencePreview value={reference} remove={()=>side.attach(undefined)}/>}
       {quote&&<button type="button" className="qds-quote" onClick={clear} aria-label="移除选段">{quote.slice(0,60)} <Icon name="close" size={13}/></button>}
       {pasted.tray}
-      {travel&&!pasted.has&&!quote&&!reference&&(/^https?:\/\/\S+$/i.test(text.trim())||!!tripShare(text))&&
+      {search.route&&<span className="qds-route-intent" role="status"><Icon name="map" size={14}/>{search.route.join(' → ')} · 沿线找地点</span>}
+      {(linkOnly||travel&&!pasted.has&&!quote&&!reference&&!!tripShare(text))&&
         <button className="qds-quote" type="button" onClick={()=>collectText(text.trim(),()=>change(current=>current===text?'':current))}>
           <Icon name="link" size={14}/> 识别链接中的地点，添加到本次旅行 <Icon name="chevron-right" size={14}/></button>}
-      <PromptField nativeDraft onPaste={e=>{if(travel&&!e.clipboardData.files.length&&tripShare(e.clipboardData.getData('text/plain')))return;pasted.paste(e)}} hints={quote||reference||side?.selected?undefined:studio.kind==='travel'?['说说你最期待的体验…','补充出发地、时间，或继续问…']:['把这一段整理成清单…','还想补充哪些细节？']} ref={field} value={text}
+      <PromptField nativeDraft onPaste={e=>{if(travel&&!e.clipboardData.files.length&&tripShare(e.clipboardData.getData('text/plain')))return;pasted.paste(e)}} hints={quote||reference||side?.selected?undefined:studio.kind==='travel'?['记想法、搜地点，或贴攻略链接…','说说路线，或问问时间够不够…']:['把这一段整理成清单…','还想补充哪些细节？']} ref={field} value={text}
         onChange={e=>{
           change(e.target.value);
           if(!travel&&!busy&&e.target.value.trim()&&!isLocalOnly(e.target.value))prepareConversation(studio.work?.owner?.project||note.specProjectId);

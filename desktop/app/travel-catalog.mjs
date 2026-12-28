@@ -1,5 +1,6 @@
 // A public venue is never a saved StudioTurn. Build a new local response,
 // with the recipient's revision and new IDs, on each read.
+import {readTiming,timeRefs} from './travel-timing.mjs';
 import {publicLink,readTravelReceipt} from './travel-receipt.mjs';
 import {publicName} from './travel-locations.mjs';
 import {catalogRegion,matchesCity,publisherGuide,wantsPlaces} from './travel-topics.mjs';
@@ -220,7 +221,8 @@ export function selection(items,topics,limit,seen){
       const point=reviewed&&/^https:\/\/(?:ja|en|th)\.wikipedia\.org\/wiki\//.test(clean.source)&&
         Array.isArray(row.point)&&row.point.length===2&&row.point.every((x,i)=>Number.isFinite(x)&&Math.abs(x)<=(i?90:180))&&
         row.point.some(x=>x!==0)?row.point:undefined;
-      group.push({...clean,recorded:row.recorded,...reviewed&&{atlas:1},...point&&{point}});
+      const timing=reviewed&&point&&readTiming(row.timing,url,plain);
+      group.push({...clean,...timing&&{timing},recorded:row.recorded,...reviewed&&{atlas:1},...point&&{point}});
     }
     return group.sort((a,b)=>Number(full(b))-Number(full(a))||Number(currentEnough(b))-Number(currentEnough(a))||Number(!!b.photo)-Number(!!a.photo));
   });
@@ -239,7 +241,8 @@ export function recalled(input,topics,cards){
   for(const [i,card] of cards.entries()){
     const id='venue'+(i+1);
     const refs=[];
-    for(const [ref,title] of [[card.source,card.name],[card.feeSource,'门票 · '+card.name],[card.hoursSource,'开放时间 · '+card.name]]){
+    for(const [ref,title] of [[card.source,card.name],[card.feeSource,'门票 · '+card.name],[card.hoursSource,'开放时间 · '+card.name],
+      ...timeRefs(card.timing).map(ref=>[ref,'时间依据 · '+card.name])]){
       if(!ref)continue;
       let s=sources.find(r=>r[2]===ref);
       if(!s){s=['venueRef'+(sources.length+1),title,ref];sources.push(s)}
@@ -253,6 +256,7 @@ export function recalled(input,topics,cards){
   for(const [i,profile] of shape.profiles.entries()){
     const card=cards[i];
     if(card.photo)profile.photos=[card.photo];
+    if(card.timing)profile.timing=card.timing;
     profile.fit={reason:card.reason};
     profile.catalogAt=new Date(card.recorded*1000).toISOString();
   }

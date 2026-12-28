@@ -1,4 +1,4 @@
-import {asksForPlaces,browseQuery} from '../../desktop/app/travel-query.mjs';
+import {asksForPlaces,browseQuery,routeQuery} from '../../desktop/app/travel-query.mjs';
 import {briefingAudiences,briefingSchedule,type BriefingAudience} from './leadershipBriefing';
 import {discussionStage,intentText,leadershipRequest,outlineStage,planningTopic,routeRequest,type DeliveryStage,type RequestRoute} from './requestRouting';
 import type {AnswerProfile,ChatChannel} from './chat/channels';
@@ -231,9 +231,11 @@ export function projectRequest(question:string,previous?:ProjectChatTurn,last?:P
   const prior=last?.status==='answered'&&!last.workspace&&!last.scope&&!last.quote&&!last.execution&&!last.briefMode&&
     knownMethod(last.methodPlan)&&outlineStage(last.methodPlan.stage)?{channel:last.channel,stage:last.methodPlan?.stage}:undefined;
   const route=routeRequest(question,undefined,prior);
+  if(route.stage==='answer'&&(!route.channel||route.channel==='travel')&&routeQuery(question))
+    return {channel:'travel',methodPlan:selectMethod(question,{...route,channel:'travel'},{mode:'ideas'})};
   if(!route.channel&&route.stage==='answer'){
     const query=browseQuery(question);
-    if(query&&(asksForPlaces(question)||last?.tripMode&&last.status==='answered'&&!last.scope&&!last.workspace&&
+    if(asksForPlaces(question)||query&&(last?.tripMode&&last.status==='answered'&&!last.scope&&!last.workspace&&
       !last.quote&&!last.materials?.length&&!last.execution))return {channel:'travel'};
   }
   const methodPlan=selectMethod(question,route);

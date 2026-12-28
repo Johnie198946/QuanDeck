@@ -1,3 +1,4 @@
+import {dayTiming} from './travel-timing.mjs';
 import {reviewSources} from './travel-review-sources.mjs';
 // Domain-independent reconciliation. This module has no named destinations or prefilled times.
 import {photoWindow,waitingInfo,railPhotoVisit,stationPhotoWindow,descentRisk,photoReturn} from './travel-window.mjs';
@@ -164,6 +165,19 @@ export function planAudit(plan,request,evidence={},planning){
   const date=floating?'':when(plan.start,i);
   const w=date?new Date(date+'T12:00Z').getUTCDay():-1,holiday=daysOff.has(date);
   let bookingFlag=false;
+  // Use the same meal/check-in cutoffs as the editor. An access estimate
+  // from a regional station is never a confirmed door-to-door connection.
+  const timeline=dayTiming(events.map((row,k)=>{
+    const e=Array.isArray(row)?row:[];
+    return {id:String(k),at:e[0],length:minutes(e[1])-minutes(e[0]),mode:e[2],title:e[3]||'',detail:e[6],place:e[7]};
+  }),date);
+  for(const warn of timeline.alerts){
+    if(warn.code==='deadline'&&warn.level==='late')put('serviceWindow',i,warn.text+' 保留预约，调整前一段或更换合适的时段。',8);
+    // Missing evidence is an advisory. Only a verified conflict should
+    // trigger a paid repair pass and potentially move the user's stops.
+    if(warn.code==='route'&&events[Number(warn.id)]?.[0]===events[Number(warn.from)]?.[1])
+      put('missingTransfer',i,warn.text+' 先核对两地之间的移动时间。',2);
+  }
   const reviewedCars=new Set();
   for(const [k,e] of events.entries()){
    if(!Array.isArray(e)){put('fields',i,'缺少该项目的时段与起讫。',15);continue}
