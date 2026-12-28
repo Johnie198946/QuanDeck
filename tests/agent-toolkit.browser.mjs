@@ -147,12 +147,33 @@ await withToolkitAgent(async ({kit,runtime,events,report,link,version})=>{
       await button('测试 食べログ',settings).click();
       await modal.getByText(/只检查已有连接/).waitFor();
       await button('取消',modal).click();
+      await enable.uncheck();
+      await close();await report('trip-missing');assert.equal(kit.offer(),null);
+      await open();await enable.check();await close();
+      await report('trip-paused');assert.equal(kit.offer(),null);
+      await report('trip-missing');
+      await modal.getByText('Hermes · 连接 Trip.com',{exact:true}).waitFor();
+      assert.equal(await modal.getByLabel('执行 Agent').count(),0);
+      await capture('07-trip-consent');
+      await modal.press('Escape');await modal.waitFor({state:'hidden'});
+      await report('trip-missing');assert.equal(kit.offer(),null);
+      await open();
       await button('添加 Trip.com',settings).click();
       await modal.getByLabel('执行 Agent').selectOption('hermes');
       await modal.getByText(/密钥只在 Agent 端处理/).waitFor();
       await capture('07-mcp-confirm');
       await button('连接并测试',modal).click();
+      await settings.getByText('服务暂不可用',{exact:true}).waitFor();
+      await settings.getByText(/无需重新添加，服务恢复后可重新测试/).scrollIntoViewIfNeeded();
+      assert.equal((await kit.read()).results.filter(r=>r.stage==='ready').length,2);
+      await capture('08-trip-unavailable');
+      await button('重新测试 Trip.com',settings).press('Enter');
+      await modal.getByText(/不更改配置/).waitFor();
+      await button('开始测试',modal).click();
       await settings.getByText('Agent 已验证 · 酒店与机票',{exact:true}).waitFor();
+      await settings.getByText(/Agent 已核对酒店与机票查询工具/).scrollIntoViewIfNeeded();
+      assert.equal((await kit.read()).results.filter(r=>r.stage==='ready').length,3);
+      await capture('09-trip-verified');
       await capture('08-mcp-tools');
       await settings.getByLabel('查看 Agent').selectOption('local-a');
       await button('添加 Trip.com',settings).waitFor();
@@ -170,7 +191,7 @@ await withToolkitAgent(async ({kit,runtime,events,report,link,version})=>{
         if(width===390) await capture('06-narrow');
       }
       assert.deepEqual(errors,[]);
-      console.log(JSON.stringify({nativeACPFixture:true,externalCollection:true,manualCancel:true,denied:true,autoReminder:true,duplicateSuppressed:true,linkedExecutable:version,selectAnother:true,reopened:true,mobile:true,errors}));
+      console.log(JSON.stringify({nativeACPFixture:true,tripServiceRecovery:true,externalCollection:true,manualCancel:true,denied:true,autoReminder:true,duplicateSuppressed:true,linkedExecutable:version,selectAnother:true,reopened:true,mobile:true,errors}));
     } catch(error) {
       console.error(errors.slice(-4), (await page.locator('body').innerText()).slice(-820));
       await capture('failure');throw error;

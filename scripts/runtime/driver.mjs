@@ -866,6 +866,23 @@ export function createRuntimeDriver({ getConversationDirectory, markdownContext,
     },
     // Read-only completion observers never alter prompts, provider decisions or the original promise.
     subscribeAssistance(listener) { assistanceListeners.add(listener); return ()=>assistanceListeners.delete(listener); },
+    // Only the live toolkit operation can inspect its own source thread.
+    // Do not expose the inventory through snapshots, logs or the renderer.
+    async hasToolkitMcp(runId, dispatchId, matches) {
+      const run=runs.get(runId);
+      if (!run?.input.toolkitId || run.input.dispatchId!==dispatchId || !run.sessionId ||
+          run.connection.tool!=='codex' || !run.rpc) return false;
+      const {rpc,sessionId}=run;
+      let cursor;
+      for(let page=0;page<5;page++){
+        const result=await rpc.call('mcpServerStatus/list',{threadId:sessionId,detail:'toolsAndAuthOnly',limit:100,cursor},5000);
+        if (run.rpc!==rpc || sessionId!==run.sessionId || !Array.isArray(result?.data)) return false;
+        if (result.data.some(matches)) return true;
+        if (!result.nextCursor) return false;
+        cursor=result.nextCursor;
+      }
+      return false;
+    },
     assist(input,...args) {
       const promise=system.assist(input,...args);
       if (assistanceListeners.size) {

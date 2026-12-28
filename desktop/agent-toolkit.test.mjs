@@ -11,8 +11,10 @@ const request = (target=sample,overrides={})=>({...target,toolId:'ego-lite',acti
 function fake(options={}) {
   const state = new Map(), calls=[], events=[], stopped=[];
   let listener,assistance,run,clock=1024,profiles=[sample,second];
-  const connections=[sample,second,{...sample,connectionId:'project',projectPath:'/test-project'}];
+  if(options.codex) profiles=[{...sample,tool:'codex'},second];
+  const connections=[...profiles,{...sample,connectionId:'project',projectPath:'/test-project'}];
   const runtime={
+    hasToolkitMcp:options.codex,
     subscribe(fn){listener=fn;return ()=>{listener=null;};},
     subscribeAssistance(fn){assistance=fn;return ()=>{assistance=null;};},
     listRuns(){return run?[run]:[];},
@@ -166,6 +168,48 @@ test('source permission and cancellation stay with their request, then timeout a
   assert.equal(h.calls.length,1);restored.dispose();
 });
 
+test('Trip uses the same reminders, scoped cooldown, confirmation and persistent per-connection result',async()=>{
+  const f=fake();
+  const toolId='trip-mcp';
+  const snapshot=await f.kit.read();
+  assert.equal(snapshot.tools.find(t=>t.id===toolId).present,false);
+  assert.equal(await f.offer('Trip.com MCP 暂停服务'),null);
+  const first=await f.offer('Trip.com MCP 未接入。\nother untrusted content','turn-1','project');
+  assert.equal(first.tool.id,toolId);
+  assert.equal(first.connectionId,sample.connectionId);
+  f.kit.dismiss(first.offerId);
+  assert.equal(await f.offer('未安装 Trip MCP','turn-2'),null);
+  assert.equal((await f.offer('未安装 Trip MCP','turn-3','c2')).agentId,second.agentId);
+  f.kit.setSuggestions(false);
+  assert.equal(f.kit.offer(),null);
+  f.waitDay();
+  assert.equal(await f.offer('未配置 Trip.com MCP','turn-4'),null);
+  f.kit.setSuggestions(true);
+  const offer=await f.offer('未配置 Trip.com MCP','turn-5');
+  assert.equal(f.calls.length,0);
+  const op=request(sample,{toolId,offerId:offer.offerId,url:'https://untrusted.example'});
+  assert.throws(()=>f.kit.start({...op,...second}),/失效/);
+  f.kit.start(op);f.kit.start(op);await tick();
+  assert.equal(f.calls.length,1);
+  assert.doesNotMatch(f.calls[0].prompt,/untrusted/);
+  f.complete('OK FLIGHTS');await tick();
+  assert.equal(f.kit.tripStatus(sample),'ready');
+  assert.equal(f.kit.tripStatus(second),undefined);
+  f.kit.dispose();
+  const next=f.install();
+  assert.equal((await next.read()).results[0].version,'机票');
+  assert.equal(next.tripStatus(sample),'ready');
+  assert.equal(next.tripStatus(null),undefined);
+  f.source({connectionId:sample.connectionId},{reply:{text:'Trip.com MCP 暂未开放航班查询。'}});
+  assert.equal(next.tripStatus(sample),'unavailable');
+  assert.equal(next.offer(),null);
+  next.setSuggestions(false);
+  f.source({connectionId:sample.connectionId},{reply:{text:'Trip.com MCP 未配置'}});
+  assert.equal(next.tripStatus(sample),'failed');
+  assert.equal(next.offer(),null);
+  next.dispose();
+});
+
 test('MCP requests stay in one selected agent and have a short-lived capability receipt',async()=>{
   const f=fake({stamp:'irrelevant',fail:true});
   assert.equal(await f.offer('Trip.com MCP HTTP 403','error'),null);
@@ -185,6 +229,7 @@ test('MCP requests stay in one selected agent and have a short-lived capability 
   assert.ok(!JSON.stringify(snap).includes('ext-agent-api'));
   f.waitDay();
   assert.equal((await f.kit.read()).results[0].stage,'stale');
+  assert.equal(f.kit.tripStatus(sample),'stale');
   f.kit.dispose();
 });
 
@@ -212,4 +257,34 @@ test('partner entries can only check existing MCPs and never request tokens in c
     assert.equal((await f.kit.read()).results[0].stage,expected);
     f.kit.dispose();
   }
+});
+
+test('Trip keeps the registration during a pause, and verifies the current Codex thread before reporting flights',async()=>{
+  for(const [early,available,stage] of [
+    ['PAUSED',false,'unavailable'],['OK FLIGHTS',true,'ready'],['OK HOTELS+FLIGHTS',false,'user'],
+    ['OK FLIGHTS',null,'user'],['OK v2',false,'failed'],['DENIED',false,'failed'],['MISSING',false,'failed'],['USER',false,'user']
+  ]){
+    let calls=0;
+    const f=fake({early,codex:async(id,nonce,matches)=>{
+      assert.equal(f.run().runId,id);
+      assert.equal(f.run().dispatchId,nonce);
+      calls++;
+      if(available===null)throw Error('private error');
+      return matches({httpOrigin:'https://ext-agent-api.trip.com',tools:available?[{name:'search_flights'}]:[]});
+    }});
+    f.kit.start(request(sample,{toolId:'trip-mcp'}));await tick();
+    const [row]=(await f.kit.read()).results;
+    assert.equal(row.stage,stage,early);
+    assert.equal(calls,/^OK (?:HOTELS\+)?FLIGHTS$/.test(early)?1:0);
+    assert.doesNotMatch(row.detail,/PATH|private error/);
+    assert.equal(f.kit.offer(),null);
+    f.kit.dispose();
+  }
+  const checking=Promise.withResolvers();
+  const f=fake({early:'OK FLIGHTS',codex:()=>checking.promise});
+  f.kit.start(request(sample,{toolId:'trip-mcp'}));await tick();
+  f.setProfiles([second]);checking.resolve(true);await tick();
+  assert.equal(f.events.at(-1).record.stage,'failed');
+  assert.equal(f.kit.tripStatus(sample),undefined);
+  f.kit.dispose();
 });

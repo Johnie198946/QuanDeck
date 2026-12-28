@@ -63,7 +63,8 @@ function composePlaceRequest(input,options){
 async function composeWithAgent(input,options){
   // Wait for a miss before reading project documents. Hits need neither
   // private context nor a provider session.
-  if(typeof options.projectMemory==='function')options={...options,projectMemory:await options.projectMemory()};
+  if(input.mode==='flights')options={...options,projectMemory:undefined};
+  else if(typeof options.projectMemory==='function')options={...options,projectMemory:await options.projectMemory()};
   if(input.dialogue&&!options.catalogJob?.discovery||input.mode!=='ideas'&&!(input.mode==='explore'&&options.catalogJob))return composeTurn(input,options);
   // Public research runs only after releasing the input. A slow provider
   // can keep working without holding the next question or the first cards.
@@ -86,7 +87,7 @@ async function composeWithAgent(input,options){
   finally{clearTimeout(timer);signal.removeEventListener('abort',cancel)}
 }
 
-async function composeTurn(input,{connection,assist,signal,readLibrary,readAttachment,askAgentPermission,progress=()=>{},current,findBrowser,lookup,previousFlights,readAgentTravelReply,readAlternatives,catalogJob,beginReview,searchVenues,
+async function composeTurn(input,{connection,assist,signal,readLibrary,readAttachment,askAgentPermission,progress=()=>{},current,findBrowser,lookup,previousFlights,readAgentFlightReply,tripFlightInstructions,tripStatus,readAlternatives,catalogJob,beginReview,searchVenues,
   trip=false,recommendationCatalog,dialogueScope,projectMemory,photoContext,methodGuide,impactCheck=false,scopedWriting=false,railCache,nativeImage,parseWorkAnswer,readCardMedia,evidence=enrich,photos,page=galleryPage,locate=publicStops,probe,shuttles=enrichShuttles,reader=readPublicKnowledgeSource}) {
   const {mode,noteId,requestId,revision,question,context=''}=input || {};
   if(impactCheck&&(trip||mode!=='note'||!context||input.work||input.direct||input.interpret||
@@ -358,7 +359,7 @@ async function composeTurn(input,{connection,assist,signal,readLibrary,readAttac
     guard();
     return result;
   }
-  if(mode==='flights')return composeFlights(input,{signal,guard,progress,ask,stats,connection,findBrowser,lookup,previousFlights,readAgentTravelReply,today:dayStr()});
+  if(mode==='flights')return composeFlights(input,{signal,guard,progress,ask,stats,connection,findBrowser,lookup,previousFlights,readAgentFlightReply,tripFlightInstructions,tripStatus,today:dayStr()});
   if(input.work){
     return workReply({action:input.work.action,ask,stats,report,signal,guard,parseWorkAnswer,readCardMedia,
       nativeImage,cacheDir:railCache,request:input,reader});

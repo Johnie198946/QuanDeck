@@ -1,4 +1,5 @@
-import {readAgentFlightCard,isFlightQuery,type AgentFlightCard,type FlightPriceReference,type ReceiptFlightOption,type ReceiptFlightResults} from './receiptFlightResults';
+import {readAgentFlightCard,isFlightQuery,receiptFlightResults,type AgentFlightCard,type FlightPriceReference,type ReceiptFlightOption,type ReceiptFlightResults} from './receiptFlightResults';
+import {readAgentTravelReply} from './agentTravelCards';
 import {flightReplyPresentation,type FlightReplyPlan} from './flightReplyPresentation';
 import {flightProsePlans,flightBulletPlans} from './flightProsePlans';
 
@@ -24,6 +25,21 @@ export function embeddedFlightCards(body:string,request:string):AgentFlightCard[
     }catch{ /* A partial or malformed result is still readable in the original message. */ }
   }
   return cards;
+}
+
+// Only used for an admitted flight search. Prefer the normal envelope and
+// accept the same JSON or table a task reply can show, never double-count it.
+export function readAgentFlightReply(answer:string,tripOnly=false) {
+  const {reply,travelCards}=readAgentTravelReply(answer);
+  const flights=travelCards?.filter(card=>card.kind==='flights')??[];
+  if(!flights.length&&!travelCards)flights.push(...embeddedFlightCards(reply,'查询航班'));
+  if(!flights.length){
+    const table=receiptFlightResults({body:reply,request:'查询航班'});
+    if(table)flights.push({...table,kind:'flights'});
+  }
+  // An explicit MCP query keeps the same price policy if an Agent omits the source tag.
+  if(tripOnly)return {reply,flights:flights.flatMap(card=>readAgentFlightCard({...card,source:'trip-mcp'})??[])};
+  return {reply,flights};
 }
 
 export function textFlightPlans(body:string,dates?:readonly string[],routes?:readonly {from:string;to:string;date:string}[]) {

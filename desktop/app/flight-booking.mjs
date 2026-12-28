@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { isAnalysisReceipt, questionRequest } from './assistant-protocol.mjs';
 import { publicKnowledgeUrl } from './knowledge-source.mjs';
 import {egoFlights} from './ego-flights.mjs';
+import {mayUseFlightBrowser,tripOnlyGuide} from './trip-mcp.mjs';
 
 const cabins = ['经济舱', '高端经济舱', '商务舱', '头等舱'];
 const airport = value => typeof value === 'string' && /^[A-Z]{3}$/.test(value);
@@ -124,11 +125,10 @@ function mergeOffers(rows) {
   return offers;
 }
 
-export async function lookupFlightReferences(query, {connection, assist, flightCardSchema, readAgentTravelReply, receiptFlightResults,
+export async function lookupFlightReferences(query, {connection, tripStatus, assist, flightCardSchema, readAgentFlightReply,
   findBrowser,signal,progress,lookup=egoFlights}) {
   const criteria = flightParams(query);
-  const binary=await findBrowser?.();
-  if(binary){
+  async function browserSearch(binary) {
     const current=cards=>cards.find(c=>c.from===criteria.from&&c.to===criteria.to&&c.date===criteria.date&&
       c.returnDate===criteria.returnDate&&c.adults===criteria.adults&&c.cabin===criteria.cabin&&
       (!criteria.nonstop||c.offers.every(o=>o.stops===0&&!o.via&&!(o.returnSegments?.length>1))));
@@ -138,6 +138,14 @@ export async function lookupFlightReferences(query, {connection, assist, flightC
     if(card)return {card,message};
     return {message:message+' [查看查询条件]('+url+')'};
   }
+  const tripOnly=query.sourceOnly==='trip-mcp';
+  const browserOnly=query.sourceOnly==='browser';
+  const preferAgent=tripOnly || (!browserOnly && connection?.connectionId && tripStatus==='ready');
+  if(!preferAgent){
+    const binary=await findBrowser?.();
+    if(binary)return browserSearch(binary);
+    if(browserOnly)throw Error('本次仅使用网页查询，请先启动 Ego Lite。');
+  }
   if (!connection) throw new Error('请在设置中连接用于查询航班的 Agent。');
 
   const {from, to, date, returnDate, adults, cabin, nonstop} = criteria;
@@ -146,24 +154,29 @@ export async function lookupFlightReferences(query, {connection, assist, flightC
     '请查询 ' + date + ' 从 ' + from + ' 到 ' + to + ' 的航班，' + itinerary + '，' +
       adults + ' 位成人，' + cabins[cabin - 1] + (nonstop ? '，仅直飞。' : '，经停不限。'),
     '直接回答查询结果和可以核对的来源。无法核对时说明原因，班次、余票和价格分别说明核实情况。界面会先展示卡片，再展示正文。正文无需重复制表或指示卡片位置。',
-    '优先用 Ego Lite 查看对应日期的航司或订票网站。尽量列出 3–6 个不同去程，覆盖不同航司和时段。往返总价仅限同一方案，未核实总价时保留对应班次的网页参考价。只有一班时说明覆盖范围，不补造其他班次。',
+    '尽量列出 3–6 个不同去程，覆盖不同航司和时段。往返总价仅限同一方案，未核实总价时保留对应班次的参考价。只有一班时说明覆盖范围，不补造其他班次。',
     '有航班候选时在正文末尾附一个 quandeck-travel Markdown 围栏，JSON 结构为 {"version":1,"cards":[...]}。卡片按本次机场代码、日期、人数和舱等填写。',
-    flightCardSchema,
+    flightCardSchema(tripOnly),
+    ...(tripOnly?[tripOnlyGuide]:[]),
   ].join('\n');
-  const request = questionRequest({kind:'flight-lookup', requestId:randomUUID(), projectId:'flight-search', connection, prompt});
+  const request = questionRequest({kind:'flight-lookup', requestId:randomUUID(), projectId:'flight-search', connection, prompt, agentRelay:true});
   const receipt = await assist(request);
-  if (!isAnalysisReceipt(receipt, request) || typeof receipt.output?.answer !== 'string' || !receipt.output.answer.trim()) {
+  if (!isAnalysisReceipt(receipt, request, 'new-agent-session') || typeof receipt.output?.answer !== 'string' || !receipt.output.answer.trim()) {
     throw Error('未收到本次航班查询的有效回执，请重试。');
   }
 
   // A valid answer can be prose, a timetable without a fare, or a set of priced options.
-  const {reply, travelCards} = readAgentTravelReply(receipt.output.answer);
-  const cards = travelCards?.filter(card => card.kind === 'flights') ?? [];
-  if (!cards.length) {
-    const table = receiptFlightResults({body:reply, request:'查询航班'});
-    if (table) cards.push({...table, kind:'flights'});
+  const {reply,flights} = readAgentFlightReply(receipt.output.answer,tripOnly);
+  const result=matchingFlights(flights,criteria);
+  if(preferAgent&&!tripOnly&&!result.card&&mayUseFlightBrowser(reply)){
+    signal?.throwIfAborted();
+    const binary=await findBrowser?.();
+    if(binary){
+      const fallback=await browserSearch(binary);
+      return {...fallback,message:reply+'\n'+fallback.message};
+    }
   }
-  return {message:reply,...matchingFlights(cards,criteria)};
+  return {message:reply,...result};
 }
 
 export function matchingFlights(cards,criteria) {

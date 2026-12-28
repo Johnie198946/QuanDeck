@@ -25,14 +25,13 @@ function fixture(cards, tool = 'codex') {
   return {
     requests,
     connection:{connectionId:'test', tool},
-    flightCardSchema:'flights: fixture',
-    readAgentTravelReply:answer=>({reply:answer, travelCards:cards}),
-    receiptFlightResults:()=>undefined,
+    flightCardSchema:tripOnly=>tripOnly?'flights: search_flights':'flights: fixture',
+    readAgentFlightReply:answer=>({reply:answer, flights:cards??[]}),
     async assist(request) {
       requests.push(request);
       return {
-        ...request, sourceSessionId:'isolated', contextPolicy:'new-isolated-session',
-        toolPolicy:tool === 'dsh' ? 'isolated-no-tool-plugins' : 'native-web-search',
+        ...request, sourceSessionId:'flight', contextPolicy:'new-agent-session',
+        toolPolicy:'agent-defaults',
         webLookupCompleted:false, output:{answer:reply},
       };
     },
@@ -46,6 +45,7 @@ test('one-way direct search sends the query only to the Agent and preserves an u
   assert.equal(deps.requests.length,1);
   const [request] = deps.requests;
   assert.equal(request.kind,'flight-lookup');
+  assert.equal(request.agentRelay,true);
   assert.equal(request.noteLinks,undefined);
   assert.equal(request.noteThread,undefined);
   assert.match(request.prompt,/2027-02-04 从 HKG 到 KIX 的航班，单程，1 位成人，经济舱，仅直飞/);
@@ -67,11 +67,11 @@ test('round trips pass all preferences and preserve the actual reply even withou
   }
 });
 
-test('extracts a returned table when the Agent omitted the optional card', async () => {
+test('matches a decoded table when the Agent omitted the optional card', async () => {
   const deps = fixture();
-  deps.receiptFlightResults = input => {
-    assert.equal(input.body,reply);
-    return {...query,offers:[candidate]};
+  deps.readAgentFlightReply = answer => {
+    assert.equal(answer,reply);
+    return {reply,flights:[{kind:'flights',...query,offers:[candidate]}]};
   };
   const result = await lookupFlightReferences(query,deps);
   assert.equal(result.card.offers[0].flightNumber,candidate.flightNumber);
@@ -96,6 +96,38 @@ test('travel cards isolate mismatched flights and prevent private sources from b
   assert.equal(row.sourceUrl,undefined);
   assert.equal(row.additionalPrice,undefined);
   assert.equal(row.otherQuotes.length,0);
+});
+
+test('a verified Trip connection precedes the browser and a refused request never triggers a second lookup',async()=>{
+  for(const [message,browser] of [['Trip.com MCP 暂未开放航班查询。',true],['Trip.com MCP 未接入。',true],
+    ['未获授权，Trip.com MCP 未接入。',false],['Trip.com MCP 没有匹配的班次。',false]]){
+    const deps=fixture([]);
+    let count=0;
+    const result=await lookupFlightReferences(query,{...deps,tripStatus:'ready',
+      readAgentFlightReply:()=>({reply:message,flights:[]}),
+      findBrowser:async()=>{assert.equal(deps.requests.length,1);count++;return 'browser'},
+      lookup:async()=>({message:'已核对网页',cards:[{...query,adults:1,cabin:1,offers:[candidate]}]})});
+    assert.equal(count,Number(browser));
+    assert.equal(!!result.card,browser);
+  }
+});
+
+test('explicit form sources survive missing tools, an outage and a ready connection',async()=>{
+  for(const tripStatus of [undefined,'unavailable','ready']){
+    const deps=fixture([]);
+    const result=await lookupFlightReferences({...query,sourceOnly:'trip-mcp'},{...deps,tripStatus,
+      findBrowser:()=>assert.fail('Trip-only request must not open a browser'),
+      readAgentFlightReply:(_,tripOnly)=>{
+        assert.equal(tripOnly,true);
+        return {reply:'Trip.com MCP 未接入。',flights:[]};
+      }});
+    assert.match(deps.requests[0].prompt,/search_flights.*\n用户限定只用 Trip\.com 官方 MCP/);
+    assert.equal(result.card,undefined);
+    const web=await lookupFlightReferences({...query,sourceOnly:'browser'},{...deps,tripStatus,
+      findBrowser:async()=>'browser',lookup:async()=>({message:'已核对网页',cards:[{...query,adults:1,cabin:1,offers:[candidate]}]})});
+    assert.equal(web.card.offers[0].flightNumber,candidate.flightNumber);
+    assert.equal(deps.requests.length,1);
+  }
 });
 
 test('combines competing Agent quotes only for matching flights', async () => {

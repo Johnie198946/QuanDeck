@@ -2,6 +2,18 @@ import {publicImageLink as publicLink} from './publicImageLink';
 
 export interface FlightQuote {price:number;currency:string;sourceUrl:string;priceBasis?:string}
 
+// A tool endpoint or checkout session is not a public quote source.
+export function tripFareLink(value?:string) {
+  const href=publicLink(value);
+  if(!href)return;
+  const url=new URL(href);
+  if(!/(^|\.)trip\.com$/i.test(url.hostname) || url.hostname==='ext-agent-api.trip.com' ||
+    /\/mcp(?:\/|$)/i.test(url.pathname) || [...url.searchParams.keys()].some(key=>
+      /auth|token|secret|password|credential|session|signature|key|^sig$|^code$|^x-amz-/i.test(key)))return;
+  url.hash='';
+  return url.href;
+}
+
 // Result pages may format the amount as "¥12,345". Require the currency
 // reported by the site and never infer it from the locale or the hostname.
 function displayedAmount(value:unknown,unit:string) {

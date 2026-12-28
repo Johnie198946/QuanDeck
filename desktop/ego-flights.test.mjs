@@ -83,7 +83,7 @@ test('assisted results retain local currency, incomplete party terms and route-o
     connection:{connectionId:'example',tool:'codex'},guard:()=>{},progress:()=>{},ask:async guide=>{
       assert.match(guide,/referenceFare/);assert.match(guide,/JPY/);
       return {answer:'test'};
-    },readAgentTravelReply:()=>({reply:'仅供参考',travelCards:[
+    },readAgentFlightReply:()=>({reply:'仅供参考',flights:[
       {...base,offers,references:refs},{...base,adults:1,offers:[exact]},{...base,offers:[],references:[{...refs[0],sourceUrl:'https://localhost/test'}]}
     ]})});
   for(const [row,expected] of [
@@ -341,6 +341,50 @@ test('a recheck can immediately show earlier departures with their original time
   }
 });
 
+test('confirmed Trip searches use the selected Agent and enforce the route, party, dates and local departure windows',async()=>{
+  const connection={connectionId:'registered',tool:'codex'};
+  const guide='Trip.com 官方 MCP search_flights';
+  const input={...search({departurePeriod:'晚上',returnPeriod:'上午'}),question:'查两人往返，不要中转'};
+  const deps=host({connection,tripStatus:'ready',tripFlightInstructions:guide,findBrowser:unexpected,
+    projectMemory:unexpected,readAgentFlightReply:()=>({reply:'查询结果',flights:[
+      {...cards[0],date:'2035-12-29'},{...cards[0],adults:1},{...cards[0],cabin:2},{...cards[0],to:'DDD'},cards[0]
+    ]}),assist:async request=>{
+      assert.equal(request.agentRelay,true);
+      assert.equal(request.noteThread.channel,'flights');
+      assert.ok(request.prompt.includes(guide));
+      return {...request,contextPolicy:'new-agent-session',toolPolicy:'agent-defaults',sourceSessionId:'test',output:{answer:'查询结果'}};
+    }});
+  const result=await composeStudio(input,deps);
+  assert.equal(result.shape.flightCards.length,1);
+  assert.equal(result.shape.flightCards[0].offers[0].returnSegments[0].number,'QA222');
+  for(const override of [{departurePeriod:'下午'},{returnPeriod:'下午'}]){
+    const next=await composeStudio({...input,flight:{...input.flight,...override}},deps);
+    assert.equal(next.shape.flightCards,undefined);
+  }
+  const partial=await composeStudio(search({date:undefined}),{...deps,assist:unexpected});
+  assert.match(partial.shape.answer,/哪天出发/);
+});
+
+test('only a missing Trip registration or service pause allows an implicit browser fallback',async()=>{
+  for(const [question,reply,fallback] of [
+    ['查航班','Trip.com MCP 未接入。',true],['查往返，不要中转','Trip.com MCP 暂未开放航班查询。',true],
+    ['查机票','Trip.com MCP 暂停，用户拒绝浏览器授权。',false],['查机票','查不到匹配的班次。',false],
+    ['只用 Trip.com MCP','Trip.com MCP 暂时不可用。',false],['禁止用浏览器','Trip.com MCP 未接入。',false]
+  ]){
+    let calls=0;
+    const result=await composeFlights({...search(),question},{connection:{connectionId:'one',tool:'claude'},guard:()=>{},
+      tripStatus:'ready',today:'2035-01-01',progress:()=>{},ask:async()=>({answer:reply}),
+      readAgentFlightReply:()=>({reply,flights:[]}),findBrowser:fallback?async()=>'browser':unexpected,
+      lookup:async()=>{calls++;return {message:'已核对网页',cards}}});
+    assert.equal(calls,Number(fallback),question);
+    assert.equal(!!result.shape.flightCards,fallback);
+    assert.ok(result.shape.answer.includes(reply));
+  }
+  const paused=await composeStudio(search(),host({connection:{connectionId:'one',tool:'codex'},tripStatus:'unavailable',
+    lookup:async()=>({message:'已核对网页',cards})}));
+  assert.equal(paused.shape.flightCards.length,1);
+});
+
 test('complex ticket requirements get one focused prompt and preserve provider approvals and card validation',async()=>{
   const connection={connectionId:'test-provider',tool:'codex'},approve=()=>false;
   const input={...search({assisted:true}),context:'之前要求两人直飞',question:'只看允许托运的航班'};
@@ -356,7 +400,7 @@ test('complex ticket requirements get one focused prompt and preserve provider a
       return {projectId:req.projectId,requestId:req.requestId,connectionId:connection.connectionId,tool:connection.tool,
         contextPolicy:'new-agent-session',toolPolicy:'agent-defaults',sourceSessionId:'synthetic',output:{answer:agentReply}};
     },
-    readAgentTravelReply:()=>({reply:agentReply,travelCards:[
+    readAgentFlightReply:()=>({reply:agentReply,flights:[
       {...cards[0],date:'2035-12-24'},cards[0],{...cards[0],to:'DDD'},
       {...cards[0],offers:[{...cards[0].offers[0],returnSegments:undefined}]}
     ]})

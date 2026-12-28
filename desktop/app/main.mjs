@@ -1574,17 +1574,17 @@ if (ownsInstance) app.whenReady().then(async () => {
   ipcMain.handle('flight-reference-search', async (event,query,requestId) => {
     requireTrusted(event);
     if (maintenanceActive) throw Error('正在维护数据，请稍后重试。');
-    const { flightCardSchema, readAgentTravelReply, receiptFlightResults, reusableAgentProfiles } = await import('./workdeck-core.mjs');
-    const { profiles } = reusableAgentProfiles(store.read('quandeck.configured-agents.v1', []));
-    const connection = configuredAnalysisConnection(profiles, service.exportConnections(), store.defaultAgentId() || undefined);
+    const { flightCardSchema, readAgentFlightReply, reusableAgentProfiles } = await import('./workdeck-core.mjs');
+    const connection=studioConnection(reusableAgentProfiles);
+    const askAgentPermission=interactionFor(event);
     return lookupFlightReferences(query, {
-      connection, flightCardSchema, readAgentTravelReply, receiptFlightResults,
+      connection, tripStatus:toolkit.tripStatus(connection), flightCardSchema, readAgentFlightReply,
       findBrowser:()=>findBinary('ego-browser'),signal:graphShutdown.signal,
       progress:card=>{
         if(typeof requestId==='string'&&requestId.length===36&&!event.sender.isDestroyed())
           event.sender.send('flight-reference-progress',{requestId,card});
       },
-      assist: request => service.runtime.assist(request, undefined, {signal:graphShutdown.signal}),
+      assist: request => service.runtime.assist(request, undefined, {signal:graphShutdown.signal,askAgentPermission}),
     });
   });
   let readingTravelUpload=false;
@@ -1721,7 +1721,7 @@ if (ownsInstance) app.whenReady().then(async () => {
     const askAgentPermission=interactionFor(event);
     if(maintenanceActive)throw Error('正在维护数据，请稍后重试。');
     return assistantRequests.run(event.sender.id,input?.requestId,async signal=>{
-      const [{composeStudio},{resolveTripMaterial,reusableAgentProfiles,parseWorkAnswer,readCardMedia,readAgentTravelReply,itineraryBrief,operationContext,tripOperationContext,readAlternatives,attachDirectNoteReply,studioClock,projectFollowUp,isLocalOnly,previousClarification,checkNoteContinuation,outlineScope,methodGuidance}]=await Promise.all([
+      const [{composeStudio},{resolveTripMaterial,reusableAgentProfiles,parseWorkAnswer,readCardMedia,readAgentFlightReply,tripFlightInstructions,itineraryBrief,operationContext,tripOperationContext,readAlternatives,attachDirectNoteReply,studioClock,projectFollowUp,isLocalOnly,previousClarification,checkNoteContinuation,outlineScope,methodGuidance}]=await Promise.all([
         import('./travel-studio.mjs'),import('./workdeck-core.mjs')]);
       if(isLocalOnly(input?.question||''))throw Error('这条消息要求仅在本机处理，已停止发送。');
       const directClock=input.direct===true?studioClock():undefined;
@@ -1835,7 +1835,8 @@ if (ownsInstance) app.whenReady().then(async () => {
         readLibrary:readKnowledge,readAttachment:id=>store.attachment(knowledgeFiles,id),
         photoContext:query=>markdownVault.context(query),
         trip,projectMemory,impactCheck:!!review,readAlternatives,scopedWriting:writing&&!!(owner||scopeRevision||studio.work?.intake||studio.work?.production),
-        findBrowser:()=>findBinary('ego-browser'),readAgentTravelReply,
+        findBrowser:()=>findBinary('ego-browser'),readAgentFlightReply,tripFlightInstructions,
+        tripStatus:input.mode==='flights'?toolkit.tripStatus(connection):undefined,
         previousFlights:(noteId,turnId)=>readKnowledge().notes.find(n=>n.id===noteId&&!n.archivedAt)?.studio
           ?.turns.find(t=>t.id===turnId&&t.mode==='flights'&&!t.stopped&&!t.dismissed)?.result?.shape.flightCards,
         probe:photoProbe(event,input.requestId,signal),

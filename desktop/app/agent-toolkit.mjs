@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto';
+import {hasTripFlights,tripServicePaused} from './trip-mcp.mjs';
 import { tools, locateTool, verifyTool, reportedMissing, toolRequest, parseFeedback } from './agent-tool-library.mjs';
 
 const key = 'runtime.agentToolkit.v1';
@@ -11,6 +12,7 @@ const feedback = {
   INVALID:'Agent 没有返回可核对的版本，请查看源会话后重试。'
 };
 const active = new Set(['sending','running','permission','checking','stopping']);
+const staleRemote=(row,now)=>row.stamp!=='agent:'+row.toolId+':1'||!row.finishedAt||now-row.finishedAt>=86400000;
 const scope = (target, toolId) => JSON.stringify([target.agentId,target.connectionId,toolId]);
 function publicTool({id,name,summary,icon,url,check,note,remote,existingOnly}, found) {
   return {id,name,summary,icon,url,check,note,present:!!found,...(remote?{remote:true,existingOnly:!!existingOnly}:{})};
@@ -59,14 +61,30 @@ export function createAgentToolkit({runtime,store,profiles,connections,notify,lo
     return null;
   };
   async function observe({connectionId,agentId,tool:provider,origin,text}) {
-    if (!suggestions || !origin || !connectionId || !text) return;
+    if (!origin || !connectionId || !text) return;
     const tool=reportedMissing(text);
-    if (!tool || jobs.has(tool.id)) return;
+    const paused=typeof text==='string' && tripServicePaused(text.slice(-6000));
+    if (!tool && !paused) return;
     // Project dispatch can use a derived workspace connection. Match only the same application identity.
     const conn=connections().find(c=>c.connectionId===connectionId);
     if (!conn || (provider && provider!==conn.tool) || (agentId && agentId!==(conn.agentId||conn.tool))) return;
     const target=targets().find(p=>p.tool===conn.tool && p.agentId===(conn.agentId||conn.tool));
     if (!target) return;
+    // Keep a cached capability accurate even with suggestions switched off.
+    const tripId=scope(target,'trip-mcp'),trip=results.get(tripId);
+    if(!jobs.has('trip-mcp')){
+      if(paused){
+        const pending=offers.delete(tripId);
+        if(trip?.stage==='ready'){
+          trip.stage='unavailable';
+          trip.detail='Trip.com 暂未开放航班查询，服务恢复后可重新测试。';
+          update();
+        }else if(pending)update({type:'suggestion'});
+      }else if(tool?.id==='trip-mcp' && ['ready','unavailable'].includes(trip?.stage)){
+        trip.stage='failed';trip.detail='Agent 报告未接入，请核对连接。';update();
+      }
+    }
+    if(!suggestions || !tool || jobs.has(tool.id) || paused && tool.id==='trip-mcp')return;
     const id=scope(target,tool.id), token=JSON.stringify([id,origin]);
     if (offers.has(id) || seen.has(token) || refusals.get(id)>now()) return;
     seen.add(token); if (seen.size>500) seen.delete(seen.values().next().value);
@@ -126,12 +144,24 @@ export function createAgentToolkit({runtime,store,profiles,connections,notify,lo
     const result=parseFeedback(run.lastReply,job.dispatchId);
     if(job.tool.remote) {
       if (!targetFor(job.target)) return settle(job,'failed','Agent 连接已更改，请重新测试。');
+      if (job.tool.id==='trip-mcp' && result.code==='PAUSED')
+        return settle(job,'unavailable','Trip.com 已连接，暂未开放航班查询。无需重新添加，服务恢复后可重新测试。');
       if (result.code==='USER' || (result.code==='MISSING' && job.tool.existingOnly))
         return settle(job,'user','请先在此 Agent 端配置授权连接，再回来测试。');
       if (result.code!=='OK') return settle(job,'failed',result.code==='DENIED'?feedback.DENIED:
         'Agent 未确认可用的查询工具。请检查授权和工具列表，再重新测试。');
       if (![job.tool.capability,...job.tool.alternatives||[]].includes(result.version))
         return settle(job,'failed','源端回执与请求的查询能力不符，请重新测试。');
+      if (job.tool.id==='trip-mcp' && job.target.tool==='codex') {
+        job.stage('checking');
+        try {
+          const native=await runtime.hasToolkitMcp(job.runId,job.dispatchId,hasTripFlights);
+          if(!targetFor(job.target))return settle(job,'failed','Agent 连接已更改，请重新测试。');
+          if(!native)return settle(job,'user','请在源 Agent 中确认 Trip.com 连接已生效，再重新测试。');
+        } catch {
+          return settle(job,'user','无法核对当前 Agent 的工具清单，请确认连接后重新测试。');
+        }
+      }
       const label={'HOTELS+FLIGHTS':'酒店与机票',STAYS:'住宿',FLIGHTS:'机票',DINING:'餐厅'}[result.version];
       return settle(job,'ready','Agent 已核对'+label+'查询工具。实际价格和供应情况在查询时确认。',
         {version:label,stamp:'agent:'+job.tool.id+':1'});
@@ -152,7 +182,7 @@ export function createAgentToolkit({runtime,store,profiles,connections,notify,lo
       if (!canStart() || !targetFor(job.target)) throw Object.assign(Error(),{rejected:true});
       const run=await runtime.run({dispatchId:job.dispatchId,agentId:job.target.agentId,connectionId:job.target.connectionId,
         toolkitId:job.tool.id,relay:true,title:(job.action==='install'?'安装并测试 ':'测试 ')+job.tool.name,
-        prompt:toolRequest(job.tool,job.action,job.dispatchId)});
+        prompt:toolRequest(job.tool,job.action,job.dispatchId,job.target.tool)});
       if (run.dispatchId!==job.dispatchId || run.connectionId!==job.target.connectionId || run.acceptance!=='acknowledged' ||
           !run.runId || (job.runId && job.runId!==run.runId)) throw Error('unconfirmed');
       job.runId=run.runId; job.accepted=true;
@@ -189,7 +219,7 @@ export function createAgentToolkit({runtime,store,profiles,connections,notify,lo
         if (row.stage==='ready') {
           const tool=tools.find(t=>t.id===row.toolId);
           if (tool?.remote) {
-            if (stamp!=='agent:'+tool.id+':1' || !row.finishedAt || now()-row.finishedAt>=86400000) {
+            if (staleRemote(row,now())) {
               record.stage='stale';record.detail='请让当前 Agent 重新检查查询权限。';
             }
           } else if (!tool || stamp!==(await locate(tool))?.stamp) {
@@ -201,6 +231,13 @@ export function createAgentToolkit({runtime,store,profiles,connections,notify,lo
       return {agents,tools:available,results:rows,suggestions,active:[...jobs.keys()]};
     },
     offer:offerFor,
+    tripStatus(connection) {
+      if(!connection?.connectionId)return;
+      const target=targets().find(t=>t.connectionId===connection.connectionId && t.tool===connection.tool);
+      const row=target && results.get(scope(target,'trip-mcp'));
+      if(row?.stage==='ready' && staleRemote(row,now()))return 'stale';
+      return row?.stage;
+    },
     setSuggestions(value) {
       if(typeof value!=='boolean') throw Error('提醒选项无效。');
       suggestions=value;

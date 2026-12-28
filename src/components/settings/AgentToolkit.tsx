@@ -24,7 +24,7 @@ function ToolLogo({tool}:{tool:ToolkitItem}) {
 
 const status:Record<ToolResult['stage'],string> = {
   sending:'正在发送',running:'等待回复',permission:'待你确认',checking:'本机复测中',stopping:'正在停止',
-  failed:'未通过',interrupted:'待核对',ready:'可用',user:'需你操作',stale:'待复测'
+  failed:'未通过',interrupted:'待核对',ready:'可用',user:'需你操作',stale:'待复测',unavailable:'服务暂不可用'
 };
 const identity=(target:ToolTarget)=>configuredAgentIdentity(target.tool,target);
 const errorText=(err:unknown)=>err instanceof Error ? err.message.replace(/^Error invoking remote method '[^']+': (?:Error: )?/,'') : '操作失败，请稍后再试。';
@@ -159,7 +159,7 @@ export function AgentToolkit({onAgents,onPermissions,selected,setSelected}:{
           const result=rows.find(r=>r.toolId===tool.id);
           const running=data.active.includes(tool.id), mine=running && result && !result.finishedAt && result.stage!=='interrupted';
           const state=running&&!mine?'其他 Agent 正在处理':result?(tool.remote&&result.stage==='ready'?'Agent 已验证':status[result.stage]):tool.existingOnly?'需授权连接':tool.present?'待测试':'';
-          const install=!tool.present && !tool.existingOnly && !(tool.remote && (result?.stage==='ready'||result?.stage==='stale')) &&
+          const install=!tool.present && !tool.existingOnly && !(tool.remote && (result?.stage==='ready'||result?.stage==='stale'||result?.stage==='unavailable')) &&
             result?.stage!=='user' && result?.stage!=='interrupted';
           const open=()=>{if(target)setChoice({target,tool,action:install?'install':'test'});};
           return <li key={tool.id} className="qd-tool-item">

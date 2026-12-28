@@ -85,6 +85,7 @@ export function ReceiptFlightOptions({result,receipt,choose,pick,tagFor}:{result
       const selection=pick && selectReference(result,o,{from:fields.from,to:fields.to});
       const carrier=o.airline.replace(/\s*等航司$/,'');
       const basis=ref?referenceLabel(ref):o.startingPrice?o.priceBasis?.replace('往返起价','往返'):o.priceBasis;
+      const provider=source&&sourceName(source);
       return <FlightOptionRow key={[o.airline,o.departure,o.arrival,i].join('|')} tag={tagFor?.(o)} carriers={o.segments?.length?o.segments:[{airline:carrier,number:o.flightNumber||''}]} offeredLogo={o.airlineLogo}
         actions={receipt?.projectId && receipt.taskId && <div className="qfc-agent-actions">
           <small>{date||'日期待核对'}{source?' · '+sourceName(source):''}</small>
@@ -93,7 +94,7 @@ export function ReceiptFlightOptions({result,receipt,choose,pick,tagFor}:{result
         date={date?date.slice(5).replace('-','/'): '日期待核对'} bound="出发航班" times={from||to?(from||'待查')+'–'+(to||'待查'):'时间待核对'} returning={returning}
         dayOffset={offerDayOffset(o)} carrier={[o.airline,o.flightNumber].filter(Boolean).join(' · ')} duration={o.durationMinutes?durationText(o.durationMinutes):'时长待核对'}
         route={outbound} stops={o.stops===0&&!o.via?'直飞':o.stops!==undefined&&o.stops>0?o.stops+' 次中转':o.via?'转机':'经停待核对'}
-        via={o.via==='转机'?undefined:o.via} price={offerPrice(o)} priceBasis={source && (o.price!==undefined||o.startingPrice||ref) ? [basis,sourceName(source)].filter(Boolean).join(' · ') : o.additionalPrice||basis||'参考价'}>
+        via={o.via==='转机'?undefined:o.via} price={offerPrice(o)} priceBasis={provider && (o.price!==undefined||o.startingPrice||ref) ? [basis,!basis?.includes(provider)&&provider].filter(Boolean).join(' · ') : o.additionalPrice||basis||'参考价'}>
         {o.segments && <FlightSegments segments={o.segments}/>}
         {o.returnSegments && <FlightSegments segments={o.returnSegments}/>}
         <div className="qfc-agent-detail">

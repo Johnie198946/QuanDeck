@@ -32,7 +32,7 @@ export function isAnalysisReceipt(receipt, request, contextPolicy = 'new-isolate
   return receipt?.requestId===request.requestId && receipt.projectId===request.projectId && receipt.connectionId===request.connectionId &&
     receipt.tool===request.tool && typeof receipt.sourceSessionId==='string' && !!receipt.sourceSessionId.trim() &&
     receipt.contextPolicy===contextPolicy && (Object.hasOwn(policies,request.tool) ||
-      request.agentRelay===true && nativeChat(request.tool) && (request.tool==='antigravity'||selection||request.kind==='project-chat') && ['new-agent-session','resumed-agent-session'].includes(contextPolicy)) &&
+      request.agentRelay===true && nativeChat(request.tool) && (request.tool==='antigravity'||selection||request.kind==='project-chat'||request.kind==='flight-lookup') && ['new-agent-session','resumed-agent-session'].includes(contextPolicy)) &&
     receipt.toolPolicy===expectedPolicy;
 }
 

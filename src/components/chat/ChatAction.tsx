@@ -28,7 +28,7 @@ import {HomeTaskDialog} from '../homepage/HomeTaskDialog';
 import {requestProductDispatch} from '../deck/ProductExecution';
 import {DeleteNoteDialog} from '../knowledge/DeleteNoteDialog';
 import {blankNote,noteDraftSession,editDraft,flushDraft} from '../knowledge/noteDraft';
-import {flightRequestDraft} from '../../data/receiptFlightResults';
+import {flightRequestDraft,flightSourceForRequest} from '../../data/receiptFlightResults';
 import {CheckFlightDialog} from '../../../ui/workbench/CheckFlight';
 import {receiptSearchFields} from '../../../ui/workbench/ReceiptFlightOptions';
 import {flightBlockMarkdown} from '../../../ui/workbench/NoteBlocks';
@@ -151,7 +151,7 @@ export function ChatAction({request,close,change,saved,go,navigate,projects,loca
     fields.to=fields.to||airportDraft(fields.toCity);
     fields.date=call.date||'';fields.end=call.returnDate||'';
     fields.round=String(/往返|来回|回程|返程/.test(call.text||''));
-    return <CheckFlightDialog fields={fields} onClose={close} onSave={async value=>{
+    return <CheckFlightDialog fields={fields} sourceOnly={flightSourceForRequest(call.text||'')} onClose={close} onSave={async value=>{
       const session=noteDraftSession(blankNote(id),false);
       const title=[value.from,value.to].filter(Boolean).join(' → ')+' 航班';
       const body=flightBlockMarkdown(id,value);

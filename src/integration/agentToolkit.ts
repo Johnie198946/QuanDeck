@@ -25,7 +25,7 @@ export type ToolRequest = Pick<ToolTarget,'agentId'|'connectionId'> & {
   offerId?: string;
 };
 export interface ToolResult extends ToolRequest {
-  stage: 'sending'|'running'|'permission'|'checking'|'stopping'|'failed'|'interrupted'|'ready'|'user'|'stale';
+  stage: 'sending'|'running'|'permission'|'checking'|'stopping'|'failed'|'interrupted'|'ready'|'user'|'stale'|'unavailable';
   runId?: string;
   detail?: string;
   version?: string;

@@ -1,5 +1,5 @@
 import {isStayList,stayContract,stayTopic} from './maps/stayInfo';
-import {flightBrowserInstructions} from './publicResearch';
+import {flightBrowserInstructions,tripFlightInstructions} from './publicResearch';
 import type {AgentTravelCard} from './agentTravelCards';
 import type {RuntimeExecutionMeta} from './runtimeContracts';
 import type {NoteExpansion} from './knowledgeNotes';
@@ -106,7 +106,7 @@ export function noteTravelFollowup(task:Task,session:Session,rt:RuntimeExecution
 }
 
 const flightChoices='展示范围以用户本轮条件为准。按出发日期和航线分卡，列出当天各程查到的全部班次，含暂无报价的班次。往返查询时，去程和返程都要逐班列入卡片，不能只在正文中列出返程。不同航班号、时刻或返程分别保留。只有单段时按该段的实际方向和出发日分别列入 segments，省略 returnDate，不拼成往返价。时刻表中的每一班也要列入 offers，报价附对应 sourceUrl 和 checkedAt。网页上该方案有金额但未核实总价时，用独立的 referenceFare 对象填 price 数字、currency 币种代码、priceBasis 每人或网页展示价等口径、sourceUrl 公开原页，不填顶层 price。正文注明覆盖范围和缺失的航线；提到特定航司时说明该航司的匹配情况。';
-export const flightCardSchema = flightBrowserInstructions+'\nflights: {"kind":"flights","from":"出发机场或城市","to":"到达机场或城市","date":"YYYY-MM-DD","returnDate":"YYYY-MM-DD","adults":1,"cabin":1,"directOnly":true,"sourceUrl":"来源网页","offers":[{"airline":"真实航司名","flightNumber":"航班号","departure":"当地 HH:mm","arrival":"当地 HH:mm","arrivalDayOffset":1,"durationMinutes":90,"stops":0,"via":"中转地点","referenceFare":{"price":150,"currency":"USD","priceBasis":"网页展示价","sourceUrl":"对应报价网页"},"airlineLogo":"公开图片地址"}]}，字段值仅示意。returnDate 仅用于往返，adults 仅在已知成人数为 1 至 9 时填写，cabin 仅在舱等已知时填 1 经济、2 超经、3 商务、4 头等。arrivalDayOffset 为到达日期相对出发日期的天数，当天到达填 0。已核实的单程价或配对总价才改用顶层 price、currency、priceBasis、sourceUrl，沿用来源口径。只有航线起价时写入 references 数组，包含 route、fare（含币种）、detail、sourceUrl。按本轮查询填入已核实的机场代码、航班时刻和来源。只有班次时也返回卡片，未显示金额时省略价格，航线起价不可作为逐班票价。若选项含换乘或往返，按来源填写 segments（去程）、returnSegments（回程）和可选 returnDurationMinutes。每个航段含 from、to、airline、number、departure、arrival，时间为机场当地 YYYY-MM-DDTHH:mm。往返报价须涵盖同一方案的两程，priceBasis 标明往返及人数口径，不同返程各自填成独立候选。directOnly 表示用户筛选，stops=0 仅在该候选确实直飞时填写。'+flightChoices;
+export const flightCardSchema = (tripOnly=false)=>(tripOnly?tripFlightInstructions:flightBrowserInstructions)+'\nflights: {"kind":"flights","from":"出发机场或城市","to":"到达机场或城市","date":"YYYY-MM-DD","returnDate":"YYYY-MM-DD","adults":1,"cabin":1,"directOnly":true,"sourceUrl":"来源网页","offers":[{"airline":"真实航司名","flightNumber":"航班号","departure":"当地 HH:mm","arrival":"当地 HH:mm","arrivalDayOffset":1,"durationMinutes":90,"stops":0,"via":"中转地点","referenceFare":{"price":150,"currency":"USD","priceBasis":"网页展示价","sourceUrl":"对应报价网页"},"airlineLogo":"公开图片地址"}]}，字段值仅示意。returnDate 仅用于往返，adults 仅在已知成人数为 1 至 9 时填写，cabin 仅在舱等已知时填 1 经济、2 超经、3 商务、4 头等。arrivalDayOffset 为到达日期相对出发日期的天数，当天到达填 0。已核实的单程价或配对总价才改用顶层 price、currency、priceBasis、sourceUrl，沿用来源口径。只有航线起价时写入 references 数组，包含 route、fare（含币种）、detail、sourceUrl。按本轮查询填入已核实的机场代码、航班时刻和来源。只有班次时也返回卡片，未显示金额时省略价格，航线起价不可作为逐班票价。若选项含换乘或往返，按来源填写 segments（去程）、returnSegments（回程）和可选 returnDurationMinutes。每个航段含 from、to、airline、number、departure、arrival，时间为机场当地 YYYY-MM-DDTHH:mm。往返报价须涵盖同一方案的两程，priceBasis 标明往返及人数口径，不同返程各自填成独立候选。directOnly 表示用户筛选，stops=0 仅在该候选确实直飞时填写。'+flightChoices;
 
 const flightContract='flights: {"kind":"flights","from":"出发地","to":"抵达地","date":"YYYY-MM-DD","returnDate":"YYYY-MM-DD","offers":[],"references":[]}。offers 为具体航班，字段为 airline、flightNumber、departure、arrival（当地 HH:mm）、arrivalDayOffset（抵达日与出发日相差天数）、durationMinutes、stops、price（数字）、currency、priceBasis、sourceUrl、segments（去程）、returnSegments（回程）。每个方案独立一项，各航段含 from、to（机场三字码）、airline、number、departure、arrival（当地 YYYY-MM-DDTHH:mm）。每个方案展示各程的航空公司、航班号、起降时间及对应报价，未知字段省略。references 为未对应具体班次的参考信息，字段为 route、fare（保留币种和单程或合计口径）、detail、sourceUrl，可选 airline、date、returnDate 表示该报价实际航司和日期，区别于查询日期。'+flightChoices;
 const placesContract='places: {"kind":"places","title":"标题","places":[{"name":"地点名称","description":"这处地点的玩法","address":"地址","placeId":"Google Place ID","sourceUrl":"来源网页","photoUrl":"该地点真实图片 URL","lat":0,"lon":0}]}。只列实际推荐的具体地点，未知坐标或图像字段省略。'+'\n'+'旅行地点卡可继续用于项目攻略。能查到原站照片时，返回对应门店、景点或酒店的实景图和刊载页面，优先官方相册。住宿可分别查外观、客房、餐饮和设施。没有可信的图片直链就省略，切勿拼接链接。';
@@ -137,7 +137,7 @@ export function noteTravelCardInstructions(text:string,requestedAt?:string,zone?
   const flightOnly = !directions && !planning && !alwaysSendContract && flightQuery
     && !/路线|路線|线路|景点|景點|游玩|遊玩|攻略|行程规划|itinerary|places|sights|route\b/i.test(text);
   return [
-    noteBrowserPrompt, noteContextGuide,
+    !flightOnly && noteBrowserPrompt, noteContextGuide,
     placeRequest.test(text)&&'推荐去处时，开头说明首选和取舍，再按街区或主题分段。每处用简短的加粗名称、适合谁、值得去的理由和必要提醒，区分备选和既定计划。正文之后必须把推荐的具体景点、餐厅和咖啡店逐个放入 places 卡，顺序与正文一致。用 area 写街区，category 选 attraction、restaurant、cafe、shopping 或 station。description 写一条独有的亮点。请用浏览器核对对外公开的地点页，能核实的才附地址、坐标、实景照片 HTTPS 直链和原始来源页 sourceUrl。缺失资料留空。没有确定游览顺序时不生成路线。',
     !flightOnly && (placeRequest.test(text)||planning) && '用当地语言交叉查地点官网、观光协会和公开摄影游记。找灵感时按偏好推荐约六处，单点提问只详述该处。补充当地名、地址、由来、游览顺序、适合时段、票价与预约限制。旅馆看房型餐食与接送，车站看出口换乘，餐厅看招牌菜和末单，雪场看雪季票种与租具。优先附有真实照片且和分店一致的专页，保留图片出处，查不到不编。按天排程时分段写起点、终点、当地时刻、班次适用日、换乘和备选，注意周末及节假日，参考时间与已核对的出行日时刻分开。按最新要求复算总天数，购物、拍摄等专用时间不可挤占。',
     planning && planTemplate,

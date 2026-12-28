@@ -4,7 +4,7 @@ import {type ReactNode, useContext, useMemo, useState} from 'react';
 import {createPortal} from 'react-dom';
 import {DialogCloseButton} from '../../src/components/ui/ModalDialog';
 import {Icon} from '../../src/components/ui/Icon';
-import type {FlightSegment} from '../../src/integration/desktop';
+import type {FlightQuery,FlightSegment} from '../../src/integration/desktop';
 import {AtlasModeIcon} from './routeAtlasModes';
 import {FlightSearch} from './FlightSearch';
 import {AgentAnswerMarkdown} from './AgentAnswerMarkdown';
@@ -128,7 +128,7 @@ function ManualFlight({fields,save,busy}:{fields:Fields;save:(f:Fields)=>Promise
   </form>;
 }
 
-export function CheckFlightDialog({fields,onSave,onClose,reference,sourceBlockId,initialManual=false,initialSelection}:{fields:Fields;onSave?:(f:Fields)=>Promise<boolean>;onClose:()=>void;reference?:ReceiptFlightResults;sourceBlockId?:string;initialManual?:boolean;initialSelection?:ReferenceSelection}){
+export function CheckFlightDialog({fields,sourceOnly,onSave,onClose,reference,sourceBlockId,initialManual=false,initialSelection}:{fields:Fields;sourceOnly?:FlightQuery['sourceOnly'];onSave?:(f:Fields)=>Promise<boolean>;onClose:()=>void;reference?:ReceiptFlightResults;sourceBlockId?:string;initialManual?:boolean;initialSelection?:ReferenceSelection}){
   const [manual,setManual]=useState(initialManual),[saving,setSaving]=useState(false),[error,setError]=useState('');
   const [manualSeed,setManualSeed]=useState(fields);
   const [reviewHeader,setReviewHeader]=useState<HTMLDivElement|null>(null);
@@ -143,12 +143,12 @@ export function CheckFlightDialog({fields,onSave,onClose,reference,sourceBlockId
     catch{setError('航班未能保存，请重试。');}finally{setSaving(false);}
   }
   return createPortal(<FlightWorkspace busy={saving} onClose={onClose}>
-    <header className="qfc-dialog-head"><DialogCloseButton label="关闭航班窗口" className="qfc-icon" onClick={onClose} disabled={saving}/><AtlasModeIcon mode="flight" size={20}/><strong>航班</strong>
+    <header className="qfc-dialog-head"><DialogCloseButton label="关闭航班窗口" className="qfc-icon" onClick={onClose} disabled={saving}/><AtlasModeIcon mode="flight" size={20}/><strong>航班{sourceOnly==='trip-mcp'?' · Trip.com MCP':sourceOnly==='browser'?' · 网页':''}</strong>
       <div className="qfc-review-header" ref={setReviewHeader}/>
       {onSave&&<button type="button" className="qfc-manual-toggle" disabled={saving} onClick={()=>{setManualSeed(fields);setManual(!manual);setError('');}}>{manual?'返回找航班':'录入已确认航班'}</button>}</header>
     {manual&&<ManualFlight fields={manualSeed} busy={saving} save={save}/>}
     <div hidden={manual} inert={saving||manual}>
-      <FlightSearch fields={fields} reviewHeader={reviewHeader} initialSelection={initialSelection} save={onSave?save:undefined} reference={reference||savedReference}
+      <FlightSearch fields={fields} sourceOnly={sourceOnly} reviewHeader={reviewHeader} initialSelection={initialSelection} save={onSave?save:undefined} reference={reference||savedReference}
         chooseReference={onSave?next=>{setManualSeed(next);setManual(true);setError('');}:undefined}/>
     </div>
     {error&&<p role="alert" className="qfc-error">{error}</p>}

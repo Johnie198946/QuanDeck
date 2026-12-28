@@ -3,12 +3,12 @@ import {composeStudio} from '../desktop/app/travel-studio.mjs';
 import {readTravelReceipt} from '../desktop/app/travel-receipt.mjs';
 import {farePage,flightCards} from '../desktop/app/ego-flights.mjs';
 import {googleFarePage} from '../desktop/app/google-flights.mjs';
+import {startFlightNote,flightLibraryKey as key} from './fixtures/flight-note.mjs';
+import {withIsolatedPage} from './fixtures/isolated-chromium.mjs';
 
-const {chromium}=await import(process.env.QUANDECK_PLAYWRIGHT_MODULE||'playwright');
-const browser=await chromium.launch({channel:'chrome',headless:true});
 const origin=process.env.QUANDECK_UI_URL||'http://127.0.0.1:4173';
-const page=await browser.newPage({viewport:{width:1440,height:960},locale:'zh-CN',serviceWorkers:'block'});
-const key='quandeck.personal-knowledge.v1',requests=[],errors=[];
+await withIsolatedPage({viewport:{width:1440,height:960},locale:'zh-CN',serviceWorkers:'block'},async page=>{
+const requests=[],errors=[];
 const shot=async name=>{
   if(process.env.QUANDECK_UI_OUTPUT)await page.screenshot({path:process.env.QUANDECK_UI_OUTPUT+'/'+name+'.png',animations:'disabled'});
 };
@@ -102,33 +102,7 @@ try{
       return result;
     }finally{jobs.delete(requestId)}
   });
-  await page.goto(origin);
-  const nav=page.getByRole('navigation',{name:'主导航'});
-  const notes=nav.getByRole('button',{name:'帮你记',exact:true});
-  await notes.click();
-  const prompt=page.getByLabel('写下想法',{exact:true});
-  await prompt.waitFor();
-  await page.evaluate(key=>{
-    if(window.quandeckDesktop||localStorage.getItem(key)&&JSON.parse(localStorage.getItem(key)).notes.length)throw Error('Use a fresh test context');
-    window.quandeckDesktop={
-      readKnowledge:async()=>localStorage.getItem(key),compareKnowledge:async(before,after)=>{
-        if(localStorage.getItem(key)!==before)return false;
-        localStorage.setItem(key,after);return true;
-      },
-      onNoteAnswerProgress:handler=>{window.emit=handler;return ()=>{window.emit=undefined}},
-      composeStudio:input=>window.localStudio(input),stopAssistant:id=>window.cancelStudio(id),
-    };
-  },key);
-  await prompt.fill('我想去曼谷玩');
-  await button('整理成').click();
-  await button('规划旅行').click();
-  const setup=page.getByRole('dialog',{name:'旅行条件'});
-  await setup.getByRole('button',{name:/出行日期/}).click();
-  await setup.getByLabel('出行日期',{exact:true}).fill('2035年12月29日');
-  await setup.getByLabel('共几天').fill('12');
-  await setup.getByRole('button',{name:/同行人/}).click();
-  await setup.getByRole('button',{name:'稍后决定',exact:true}).click();
-  await setup.getByText('开始梳理').click();
+  const {nav,notes}=await startFlightNote(page,origin);
   await chat.getByText(/先看看海湾/).first().waitFor();
   await ask('帮我查机票');
   await chat.getByText('从哪个城市或机场出发？',{exact:true}).waitFor();
@@ -353,4 +327,5 @@ try{
   console.error(requests.map(r=>r.mode),errors,(await page.locator('body').innerText()).slice(-740));
   await shot('flight-error');
   throw error;
-}finally{await browser.close()}
+}
+});

@@ -1,11 +1,65 @@
 import assert from 'node:assert/strict';
 import {noteTravelCardInstructions} from '../src/data/noteTravelContext';
 import {receiptFlightResults} from '../src/data/receiptFlightResults';
-import {combineReplyPlans,orderTimetable,timetableGroups,completeFlightOffer,embeddedFlightCards,needsFlightFormat,textFlightPlans} from '../src/data/flightReplyFormats';
+import {readAgentTravelReply} from '../src/data/agentTravelCards';
+import {readAgentFlightReply,combineReplyPlans,orderTimetable,timetableGroups,completeFlightOffer,embeddedFlightCards,needsFlightFormat,textFlightPlans} from '../src/data/flightReplyFormats';
 
 const request='比较航班';
 const leg={airline:'Sample Air',from:'SIN',to:'HKG',departure:'2031-07-02T7:25',arrival:'2031-07-02T12:00',number:'XY125'};
 const offer={segments:[leg],price:112,currency:'USD',priceBasis:'单程'};
+const tripUrl='https://www.trip.com/flights/showfarefirst?dcity=SIN&acity=HKG';
+const tripReply=(fields:Record<string,unknown>)=>{
+  const row={kind:'flights',from:'SIN',to:'HKG',date:'2031-07-02',offers:[{...offer,source:'trip-mcp',sourceUrl:tripUrl,...fields}]};
+  const parsed=readAgentTravelReply(['候选航班','```quandeck-travel',JSON.stringify({version:1,cards:[row]}),'```'].join('\n'));
+  assert.equal(parsed.reply,'候选航班');
+  const card=parsed.travelCards![0];
+  if(card.kind!=='flights')throw Error('Missing flight card');
+  return card.offers[0];
+};
+const cached=tripReply({priceBasis:'1 人单程总价',additionalPrice:'USD 20',otherQuotes:[offer]});
+assert.equal(cached.price,undefined);
+assert.equal(cached.otherQuotes,undefined);
+assert.equal(cached.additionalPrice,undefined);
+assert.equal(cached.referenceFare?.price,112);
+assert.equal(cached.referenceFare?.sourceUrl,tripUrl);
+assert.match(cached.referenceFare!.priceBasis!,/Trip.com 缓存/);
+assert.equal(tripReply({source:undefined,priceBasis:'Trip.com MCP 单程 USD'}).price,undefined);
+const nested=tripReply({source:undefined,referenceFare:cached.referenceFare});
+assert.equal(nested.price,undefined);
+assert.deepEqual(nested.referenceFare,cached.referenceFare);
+const cachedCard={kind:'flights',source:'trip-mcp',from:'SIN',to:'HKG',date:'2031-07-02',offers:[{...offer,sourceUrl:tripUrl}],
+  references:[{route:'SIN → HKG',fare:'USD 90 起',sourceUrl:tripUrl},{route:'SIN → HKG',fare:'USD 80 起',sourceUrl:tripUrl+'&sessionId=extra'}]};
+for(const code of ['json','quandeck-travel']){
+  const answer=['当天有一班。','```'+code,JSON.stringify({version:1,cards:[cachedCard]}),'```'].join('\n');
+  const decoded=readAgentFlightReply(answer);
+  assert.equal(decoded.flights.length,1);
+  assert.equal(decoded.flights[0].references?.length,1);
+  assert.equal(decoded.flights[0].offers[0].referenceFare?.price,112);
+  assert.equal(decoded.flights[0].offers[0].price,undefined);
+}
+const unmarked=JSON.stringify({...cachedCard,source:undefined});
+const tripOnly=readAgentFlightReply(unmarked,true).flights[0].offers[0];
+assert.equal(tripOnly.referenceFare?.price,112);
+assert.equal(tripOnly.price,undefined);
+assert.equal(readAgentFlightReply(unmarked).flights[0].offers[0].price,112);
+const mixedSources=readAgentFlightReply(JSON.stringify({...cachedCard,source:undefined,sourceUrl:'https://example.org/other',
+  offers:[{...offer,source:'trip-mcp'}]})).flights[0];
+assert.equal(mixedSources.sourceUrl,undefined);
+assert.equal(mixedSources.offers[0].referenceFare,undefined);
+assert.equal(readAgentFlightReply('Trip.com MCP 服务暂停。').flights.length,0);
+assert.equal(readAgentFlightReply(JSON.stringify({...cachedCard,kind:'places'})).flights.length,0);
+const tableReply=readAgentFlightReply(['2031-07-02 SIN 到 HKG','| 航司 | 当地时间 | 时长 | 单程价格 |','|---|---|---|---|',
+  '| 示例航空直飞 | 09:10 出发，11:25 抵达 | 1 小时 15 分 | EUR 207 |'].join('\n'));
+assert.equal(tableReply.flights[0].offers[0].airline,'示例航空');
+for(const sourceUrl of ['https://trip.com.evil.example/flights','https://www.trip.com/flights?sessionId=abc',
+  'https://ext-agent-api.trip.com/mcp','https://fly.trip.com/flight/mcp','https://localhost/flights']){
+  const row=tripReply({sourceUrl});
+  assert.equal(row.sourceUrl,undefined);
+  assert.equal(row.referenceFare,undefined);
+  assert.equal(row.flightNumber,'XY125');
+}
+assert.match(noteTravelCardInstructions('搜一下香港到迪拜的飞机'),/Trip\.com 官方 MCP.*search_flights.*referenceFare/);
+assert.doesNotMatch(noteTravelCardInstructions('查一下高铁票价'),/search_flights/);
 const card={kind:'flights',offers:[offer]};
 const raw=JSON.stringify(card);
 const json='查询结果\n\x60\x60\x60json\n'+raw+'\n\x60\x60\x60\n请核对报价';

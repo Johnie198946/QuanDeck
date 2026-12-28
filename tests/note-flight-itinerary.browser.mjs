@@ -1,13 +1,13 @@
 // Both entry points must retain the same flight, including its connection, after reopening.
 import assert from 'node:assert/strict';
 import {mkdir} from 'node:fs/promises';
-const {chromium}=await import(process.env.QUANDECK_PLAYWRIGHT_MODULE || 'playwright');
+import {withIsolatedPage} from './fixtures/isolated-chromium.mjs';
 const origin=process.env.QUANDECK_UI_URL || 'http://127.0.0.1:4173';
 const out=process.env.QUANDECK_UI_OUTPUT;
 if(out)await mkdir(out,{recursive:true});
-const browser=await chromium.launch({channel:'chrome',headless:true});
-const page=await browser.newPage({viewport:{width:1440,height:920},deviceScaleFactor:1});
-page.setDefaultTimeout(8000);
+await withIsolatedPage({viewport:{width:1440,height:920},deviceScaleFactor:1,serviceWorkers:'block'},async page=>{
+await page.route('**/*',r=>new URL(r.request().url()).origin===origin?r.continue():r.abort());
+page.setDefaultTimeout(20000);
 const nav=name=>page.getByRole('navigation',{name:'主导航'}).getByRole('button',{name,exact:true});
 const dialog=()=>page.getByRole('dialog',{name:'查航班',exact:true});
 const title='航班记录回归';
@@ -29,7 +29,7 @@ async function fillTicket() {
 async function openNote(){await nav('帮你记').click();await page.getByRole('button',{name:title,exact:true}).click();}
 async function openProject(name){
  await nav('帮你管').click();await page.getByRole('button',{name:'打开项目：'+name,exact:true}).click();
- await page.getByRole('button',{name:'行程攻略',exact:true}).click();
+ await page.getByRole('button',{name:name===projectName?'行程攻略':'成果笔记',exact:true}).click();
 }
 async function confirmed(){
  const card=page.getByRole('region',{name:'航班行程',exact:true});
@@ -50,12 +50,22 @@ try{
  const id=await page.evaluate(async({title,projectName,genericName,shelf})=>{
    const {localDataSource:api}=await import('/src/data/repository.ts');
    const {projectId}=await api.createProject({name:projectName,outcomeNoteTemplate:'travel'});
-   await api.createProject({name:genericName,outcomeNoteTemplate:'notebook'});
+   const {projectId:generic}=await api.createProject({name:genericName,outcomeNoteTemplate:'notebook'});
    const {analysisNoteId}=await import('/src/data/projectAnalysisIdentity.ts');
    const {blankNote}=await import('/src/components/knowledge/noteDraft.ts');
    const {emptyTripPlan,newTripDay}=await import('/src/data/tripPlan.ts');
    const {mutateKnowledge}=await import('/src/data/knowledgeStore.ts');
    const plan=emptyTripPlan(projectName);plan.days.push(newTripDay());plan.revision=1;
+   // In a general notebook the flight section is shown only once a search
+   // or itinerary has been saved. Start with a cached reference, then add
+   // a separate manually confirmed flight and verify both survive reopening.
+   const sourceUrl='https://hk.trip.com/flights/showfarefirst?dcity=HKG&acity=KIX';
+   const query={kind:'flights',from:'HKG',to:'KIX',date:'2035-02-03',adults:1,cabin:1,
+     offers:[{source:'trip-mcp',airline:'测试航空',flightNumber:'QA590',departure:'07:30',arrival:'12:00',stops:0,
+       price:2140,currency:'HKD',priceBasis:'每人单程',sourceUrl}]};
+   await mutateKnowledge(l=>l.notes.push({...blankNote(analysisNoteId(generic)),title:genericName,projectFlights:[
+     {id:'reference',revision:'1',fields:{category:'航班',from:query.from,to:query.to,date:query.date,flightReference:JSON.stringify(query)}}
+   ]}));
    await mutateKnowledge(l=>l.notes.push({...blankNote(analysisNoteId(projectId)),title:projectName,projectTripPlan:plan},{...blankNote('flight-qa'),title,body:'出发安排\n\n转机备忘\n\n---\n\n核对起飞时间'}));
    return analysisNoteId(projectId);
  },{title,projectName,genericName,shelf});
@@ -182,6 +192,11 @@ try{
  assert.equal(days[0].items.length,0);assert.equal(days[1].items.length,1);assertSnapshot(days[1].items[0].flight);
  await nav('首页').click();await openProject(genericName);await page.getByRole('button',{name:'找航班',exact:true}).click();await fillTicket();await confirmed();
  await page.reload({timeout:60000});await openProject(genericName);await confirmed();
+ const reference=page.getByRole('region',{name:'项目航班'}).locator('.qd-flight-row').filter({hasText:'QA590'});
+ await reference.waitFor();
+ assert.match(await reference.innerText(),/HKD 2,140.*Trip\.com 缓存参考价/s);
+ await reference.locator('summary').press('Enter');
+ assert.equal(await reference.getByRole('button',{name:'选这班'}).count(),0);
  // Reopening a saved search shows its options in the note itself. A different
  // date must never inherit the price from another flight search.
  await page.evaluate(async date=>{
@@ -258,4 +273,4 @@ try{
  }
  console.log('PASS check flight: saved/reopened search, personal note, travel project Day 2, ordinary project, manual HKG–ICN–KIX segments Agent responses with and without prices, and round-trip selection.');
 }catch(e){console.error((await page.locator('body').innerText()).slice(-2300));if(out)await page.screenshot({path:out+'/failure.png'});throw e;}
-finally{await browser.close();}
+});

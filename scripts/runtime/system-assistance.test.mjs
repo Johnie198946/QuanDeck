@@ -99,6 +99,26 @@ test('standalone flight lookup uses the public web tool without a saved notebook
   } finally { await driver.close(); }
 });
 
+test('an interactive flight search allows native MCP and user approvals in a fresh thread without project or vault context',async()=>{
+  const unexpected=()=>assert.fail('a flight form cannot read a project directory or the vault');
+  const driver=createRuntimeDriver({getConnection:()=>connection,markdownContext:unexpected,getConversationDirectory:unexpected});
+  let approvals=0;
+  try{
+    const askAgentPermission=async ({choices})=>{
+      approvals++;
+      return choices.findIndex(choice=>choice.scope==='deny');
+    };
+    const query=id=>driver.assist({...input,kind:'flight-lookup',agentRelay:true,projectId:'flight-search',
+      requestId:id,prompt:'Trip.com MCP search_flights'},undefined,{askAgentPermission});
+    const first=await query('form-1'),second=await query('form-2');
+    assert.equal(first.toolPolicy,'agent-defaults');
+    assert.equal(first.contextPolicy,'new-agent-session');
+    assert.equal(first.output.answer,'choice=decline');
+    assert.equal(approvals,2);
+    assert.notEqual(first.sourceSessionId,second.sourceSessionId);
+  }finally{await driver.close();}
+});
+
 test('Claude flight searches expose native search without any preselected websites', async () => {
   const sdk = {query:({options})=>({close(){},async *[Symbol.asyncIterator](){
     assert.deepEqual(options.tools,['WebSearch']);

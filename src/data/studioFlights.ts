@@ -1,6 +1,6 @@
 import {airportGroups} from './flightAirports';
 import {cardEvidence} from './projections/chatCards';
-import {directFlightRequest,flightDateIn,flightParty,flightRequestDraft,isFlightQuery} from './receiptFlightResults';
+import {directFlightRequest,flightDateIn,flightParty,flightRequestDraft,flightSourceForRequest,isFlightQuery} from './receiptFlightResults';
 import {suggestBrief,tripBrief} from './tripBrief';
 import {travelDay} from './travelTime';
 import type {KnowledgeNote} from './knowledgeNotes';
@@ -13,6 +13,7 @@ export interface FlightSearch {
   adults:number; cabin:number; nonstop:boolean;
   departurePeriod?:DeparturePeriod; returnPeriod?:DeparturePeriod;
   cities?:string[];
+  sourceOnly?:ReturnType<typeof flightSourceForRequest>;
   // Questions with conditions outside the search form go to the dedicated flight prompt.
   assisted?:boolean;
 }
@@ -47,13 +48,18 @@ function portSelection(s:string){
 // more permissive ticket parser is for filling the form *after* routing.
 const ticketOption=new RegExp('^(?:只看|只要)?(?:'+oneWay.source+'|'+roundTrip.source+')(?:[早晚]一点)?$','i');
 const fields=(text:string)=>text.trim().split(/[，,。；;！!？?\n]/u).map(v=>v.trim()).filter(Boolean);
+// Recognize a provider prefix only on the local routing copy. The Agent
+// receives the original source preference, including any restrictions.
+const providerPrefix=/^(?:(?:请|帮我)\s*)?(?:(?:只|仅)?(?:使用|用|通过|调用)\s*)?trip(?:\.com)?(?:\s*[- ]?\s*mcp)?\b\s*/i;
 export function hasFlightParameters(text:string){
   const parts=fields(text);
-  return !!parts.length&&parts.every(part=>{
+  return !!parts.length&&parts.every(field=>{
+    const part=field.replace(providerPrefix,'');
     if(directFlightRequest.test(part)||flightParty.test(part)||ticketOption.test(part)||timedLeg(part)||
-      /^(?:直[飞飛]|non[- ]?stop|(?:头等|商务|公务|高端经济|超经|经济)舱)$/i.test(part)||
+      /^(?:只看|只要)?(?:直[飞飛]|non[- ]?stop|(?:头等|商务|公务|高端经济|超经|经济)舱)$/i.test(part)||
       part.match(dayPattern)?.includes(part))return true;
     const route=part.replace(portPattern,'@');
+    if(!part.includes('@')&&/^(?:请|帮我)?(?:重新)?(?:查(?:询)?|搜(?:索)?|看)(?:一下)?\s*从?\s*@\s*(?:到|飞往|去|至|[-—→])\s*@\s*的?(?:直飞|往返|单程)?(?:机票|航班|飞机)$/.test(route))return true;
     return /^(?:从|去|到)?\s*@(?:国际)?(?:机场)?(?:出发|起飞|\s*(?:飞往|直飞|飞|到|至|[-—→])\s*@(?:国际)?(?:机场)?)?$/.test(route)&&!part.includes('@');
   });
 }
@@ -136,8 +142,13 @@ function dates(text:string,now:Date,previous?:string,needsReturn=false):Pick<Fli
 }
 
 function update(search:FlightSearch,text:string,now:Date){
-  const s=text.normalize('NFKC').replace(/直飛/g,'直飞').replace(/杜拜/g,'迪拜')
+  // A provider name in a request such as “用 Trip.com MCP 查机票” isn't an airport.
+  const s=text.normalize('NFKC').replace(/\btrip(?:\.com)?[ -]*mcp\b|\btrip\.com\b/gi,'')
+    .replace(/直飛/g,'直飞').replace(/杜拜/g,'迪拜')
     .replace(/\b[a-z]{3}\b/g,code=>airportGroups.some(group=>group.airports.some(([key])=>key===code.toUpperCase()))?code.toUpperCase():code);
+  const source=flightSourceForRequest(text);
+  if(source)search.sourceOnly=source;
+  else if(/来源不限|不限来源|其他来源也可以|网页也可以/.test(text))delete search.sourceOnly;
   const draft=flightRequestDraft(s);
   const ports=mentionedPorts(s);
   if(draft.from&&draft.to&&airport(draft.from)&&airport(draft.to)){

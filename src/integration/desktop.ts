@@ -34,7 +34,7 @@ export interface TaskAgentComparisonInput {
 }
 export type TaskAgentAlternative = { agentId: string; error: string } |
   { agentId: string; title: string; summary: string; body: string; sourceSessionId: string };
-export type FlightQuery = { nonstop?:boolean; from: string; to: string; date: string; returnDate?: string; adults?: number; cabin?: number };
+export type FlightQuery = { sourceOnly?:'trip-mcp'|'browser'; nonstop?:boolean; from: string; to: string; date: string; returnDate?: string; adults?: number; cabin?: number };
 export type FlightSegment = { airlineLogo?: string; from: string; to: string; airline: string; number: string; departure: string; arrival: string };
 export type FlightOffer = { id: string; airlineLogo?: string; airline: string; number: string; departure: string; arrival: string; minutes: number; stops: number; price: number;
   currency: string; segments: FlightSegment[]; };

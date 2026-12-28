@@ -4,7 +4,7 @@ import {createPortal} from 'react-dom';
 import {matchingReturns,quoteLabel,type ReferenceSelection,type SelectedFlight,type SourcedFare} from './flightReferenceSelection';
 import { useEffect, useId, useRef, useState } from 'react';
 import { Icon } from '../../src/components/ui/Icon';
-import { desktopHost, type FlightFare } from '../../src/integration/desktop';
+import { desktopHost, type FlightFare, type FlightQuery } from '../../src/integration/desktop';
 import './flight-booking.css';
 import {AtlasModeIcon} from './routeAtlasModes';
 import {FlightSegments} from './FlightSegments';
@@ -73,8 +73,9 @@ function CurrencyNote({fare}:{fare:FlightFare}) {
 import {matchesSearch} from '../../src/data/flightSearchContext';
 export {matchesSearch} from '../../src/data/flightSearchContext';
 
-export function FlightSearch({fields,save,reference,chooseReference,initialSelection,reviewHeader}: {
+export function FlightSearch({fields,sourceOnly,save,reference,chooseReference,initialSelection,reviewHeader}: {
   reviewHeader?:HTMLElement|null;
+  sourceOnly?:FlightQuery['sourceOnly'];
   fields: Record<string,string>; save?: (fields: Record<string,string>)=>void;
   initialSelection?:ReferenceSelection; reference?:ReceiptFlightResults; chooseReference?:(fields:Record<string,string>)=>void;
 }) {
@@ -192,7 +193,7 @@ export function FlightSearch({fields,save,reference,chooseReference,initialSelec
     setError('');
     setMaxRows(4);
     try {
-      const result=await host.lookupFlightReferences(query,partial=>{
+      const result=await host.lookupFlightReferences(sourceOnly ? {...query,sourceOnly} : query,partial=>{
         if(sequence===request.current&&partial?.offers?.length&&matchesSearch(receiptSearchFields({...partial,directOnly:!!partial.directOnly}),query))
           setPreview({...partial,directOnly:!!partial.directOnly});
       });

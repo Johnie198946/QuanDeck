@@ -1,7 +1,6 @@
 import assert from 'node:assert/strict';
 
-const {chromium}=await import(process.env.QUANDECK_PLAYWRIGHT_MODULE || 'playwright');
-const browser=await chromium.launch({channel:'chrome',headless:true});
+import {withIsolatedPage} from './fixtures/isolated-chromium.mjs';
 const title='旅行航班回执测试';
 const request='查机票，2034年2月4日从深圳或者香港出发，先到大阪，2月15日从东京或者大阪返程，按价格比较。';
 const response=[
@@ -19,12 +18,13 @@ const card={
   offers:[{price:2800,currency:'HKD',priceBasis:'每人往返',sourceUrl:'https://example.org/book',
     segments:[leg('HKG','KIX','2034-02-04','QA101')],returnSegments:[leg('NRT','HKG','2034-02-15','QA102')]}],
 };
-try {
-  const page=await browser.newPage({viewport:{width:1440,height:940},timezoneId:'Asia/Shanghai'});
-  page.setDefaultTimeout(8500);
+await withIsolatedPage({viewport:{width:1440,height:940},timezoneId:'Asia/Shanghai',serviceWorkers:'block'},async page=>{
+  const origin=process.env.QUANDECK_UI_URL || 'http://127.0.0.1:4173';
+  await page.route('**/*',r=>new URL(r.request().url()).origin===origin?r.continue():r.abort());
+  page.setDefaultTimeout(20000);
   const errors=[];
   page.on('pageerror',error=>errors.push(error.message));
-  await page.goto(process.env.QUANDECK_UI_URL || 'http://127.0.0.1:4173');
+  await page.goto(origin);
   const library=page.getByRole('button',{name:'帮你记',exact:true});
   await library.waitFor();
   const projectId=await page.evaluate(async ({title,request,response})=>{
@@ -34,7 +34,7 @@ try {
     localStorage.setItem('quandeck.personal-knowledge.v1',JSON.stringify({schema:1,decisions:[],notes:[{
       id:noteId,title,body:request,revision:1,createdAt:at,updatedAt:at,attachments:[],history:[],expansions:[],
     }]}));
-    const {projectId}=await api.createProject({name:title});
+    const {projectId}=await api.createProject({name:title,outcomeNoteTemplate:'travel'});
     const source={noteId,lineIndex:0,selection:{quote:request,offset:0}};
     const {taskId}=await api.createTaskWithAttachments(request,[],projectId,{
       key:noteSelectionTaskKey(source,request),title,noteSource:source,dispatch:{agentId:'codex',logic:[]},
@@ -330,6 +330,13 @@ try {
   await partial.getByRole('button',{name:'已收藏'}).waitFor();
 
   card.offers[0].returnSegments[0].from='KIX';
+  await setReply('由 Trip.com MCP 返回缓存参考价。',{...card,source:'trip-mcp',offers:[{
+    ...card.offers[0],sourceUrl:'https://hk.trip.com/flights/showfarefirst?dcity=HKG&acity=KIX',
+  }]});
+  await plans.getByText(/Trip\.com 缓存参考价/).first().waitFor();
+  assert.match(await plans.innerText(),/HKD 2,800/);
+  assert.equal(await plans.getByRole('button',{name:'选这班'}).count(),0);
+  if(process.env.QUANDECK_UI_OUTPUT)await page.screenshot({path:process.env.QUANDECK_UI_OUTPUT+'/trip-receipt.png'});
   await setReply('更新为原机场返程。',card);
   await plans.getByRole('button',{name:'选这班'}).waitFor();
   await plans.getByRole('button',{name:'查看航班'}).click();
@@ -352,6 +359,4 @@ try {
   assert.match(await savedReturn.innerText(),/返程/);
   assert.deepEqual(errors,[]);
   console.log('Task comments preserve fare-only replies, empty results, actual return airports and complete flight selection.');
-} finally {
-  await browser.close();
-}
+});

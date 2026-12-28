@@ -136,7 +136,7 @@ export function createSystemAssistant({ getConversationDirectory, markdownContex
   // Travel recommendations carry their own brief. Background lookups contain
   // only public subjects. Neither should read the vault or resume/replace the
   // note's (potentially long) consultation and planning session.
-  const standalone = input => input.workspaceChat || (input.agentRelay === true &&
+  const standalone = input => input.workspaceChat || input.kind==='flight-lookup' || (input.agentRelay === true &&
     input.kind === 'note-question' && (input.noteThread?.scopedWriting === true || ['travel-ideas','idea-sources','flights','itinerary-draft','itinerary-check','studio-intent','travel-consult'].includes(input.noteThread?.channel)));
   const selectionKey = input => input.kind === 'note-question' && !standalone(input) && input.noteThread?.selectionSession
     ? (input.agentRelay ? 'agent-note:' : 'note-selection-v2:') + createHash('sha256').update(JSON.stringify([
@@ -167,7 +167,7 @@ export function createSystemAssistant({ getConversationDirectory, markdownContex
     const selection = input.kind === 'note-question' && input.noteThread?.selectionSession;
     const organizing = input.kind === 'subproject-plan';
     const taskDecision = input.kind === 'task-decision' && input.agentRelay === true;
-    const relay = input.agentRelay === true && (selection || isChat || taskDecision);
+    const relay = input.agentRelay === true && (selection || isChat || taskDecision || flightLookup);
     const agentSearch = !relay && (flightLookup || guidePhotos || (selection && input.noteAgentWeb === true));
     let webLookupCompleted = false;
     const plainAnswer = isChat || input.kind === 'note-question' || flightLookup;

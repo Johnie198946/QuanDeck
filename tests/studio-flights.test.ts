@@ -20,6 +20,24 @@ const studio:Studio={kind:'travel',seed:'出国玩十二天',trip:{destination:'
 note.studio=studio;
 const input=(q:string)=>studioFlightInput(note,q,'current',now);
 const search=(q:string)=>input(q).flight;
+const mcpSearch=search('请用 Trip.com MCP 查询机票，从香港出发');
+assert.deepEqual(mcpSearch.from,['HKG']);
+assert.equal(mcpSearch.sourceOnly,'trip-mcp');
+assert.equal(search('不用 Trip.com MCP 查一下机票').sourceOnly,'browser');
+assert.equal(search('查一下机票').sourceOnly,undefined);
+const followUp={...note,studio:{...studio,turns:[...studio.turns,{...ask('只用 Trip.com MCP 查机票'),flight:mcpSearch}]}};
+assert.equal(studioFlightInput(followUp,'2人','current',now).flight.sourceOnly,'trip-mcp');
+assert.equal(studioFlightInput(followUp,'来源不限','current',now).flight.sourceOnly,undefined);
+assert.deepEqual(mcpSearch.to,['BKK','DMK']);
+assert.deepEqual(search('用 Trip.com MCP 查询机票').from,[]);
+for(const q of ['请用 Trip.com MCP 查询机票，从香港出发','只用 Trip.com MCP 重新查一下机票',
+  '查一下从香港到曼谷的往返机票，2人，只看直飞','用 Trip MCP 搜一下香港到迪拜的飞机']){
+  assert.ok(hasFlightParameters(q),q);
+}
+for(const q of ['Trip.com MCP 怎么用','如果 Trip.com MCP 查不到机票怎么办','不要用 Trip MCP 查机票','只看直飞是不是更贵']){
+  assert.ok(!hasFlightParameters(q),q);
+}
+assert.deepEqual(search('查一下 MCP 到 GRU 的航班').from,['MCP']);
 for(const q of ['查一下机票','搜一下香港到迪拜的飞机','香港','2人','从香港出发，两位成人，直飞','12月30日去','改成单程','1月7日回来','转机也可以','只看商务舱']){
   assert.ok(isTripFlightSearch(studio,q),q);
 }

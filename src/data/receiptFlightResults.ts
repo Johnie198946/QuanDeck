@@ -1,7 +1,7 @@
 import {safeDiscussionUrl} from './discussion';
-import {invalidFareBasis,readReferenceFare,unpairedBasis,type FlightQuote} from './flightReferenceFare';
+import {invalidFareBasis,readReferenceFare,tripFareLink,unpairedBasis,type FlightQuote} from './flightReferenceFare';
 
-import type {FlightSegment} from '../integration/desktop';
+import type {FlightQuery,FlightSegment} from '../integration/desktop';
 
 export type {FlightQuote} from './flightReferenceFare';
 export interface ReceiptFlightOption {
@@ -97,32 +97,45 @@ function readSegments(value:unknown):FlightSegment[]|undefined {
   }
   return legs;
 }
-function referenceOption(item:unknown,round=false,cardUrl?:string):ReceiptFlightOption|undefined {
+function referenceOption(item:unknown,round=false,cardUrl?:string,tripCard=false):ReceiptFlightOption|undefined {
   if(!obj(item))return;
   const segments=readSegments(item.segments),returnSegments=readSegments(item.returnSegments);
   // The original flight prompt used [] to mean "return not found". Accept
   // that spelling only alongside a valid outbound. Never salvage a broken leg.
   const emptyReturn=Array.isArray(item.returnSegments)&&!item.returnSegments.length&&!!segments;
   if((item.segments!==undefined&&!segments)||(item.returnSegments!==undefined&&!returnSegments&&!emptyReturn))return;
-  const source=str(item.sourceUrl,2000)??cardUrl;
   const basis=str(item.priceBasis,60);
-  const indicative=typeof item.price==='string'||!!basis&&(invalidFareBasis(basis)||/参考|预估|估算|估计|展示价|估价|estimate|indicative/i.test(basis));
-  const referenceFare=readReferenceFare(item.referenceFare??(indicative||round&&emptyReturn?item:undefined),source);
+  const refBasis=obj(item.referenceFare)?str(item.referenceFare.priceBasis,60):undefined;
+  const trip=tripCard||item.source==='trip-mcp'||[basis,refBasis].some(label=>
+    label&&/trip(?:\.com)?[ -]*mcp|trip\.com\s*(?:缓存|cached)/i.test(label));
+  const url=str(item.sourceUrl,2000);
+  const source=trip?tripFareLink(url??cardUrl):url??cardUrl;
+  const indicative=trip||typeof item.price==='string'||!!basis&&(invalidFareBasis(basis)||/参考|预估|估算|估计|展示价|估价|缓存|cached|estimate|indicative/i.test(basis));
+  let referenceFare=readReferenceFare(item.referenceFare??(indicative||round&&emptyReturn?item:undefined),source);
   if(referenceFare&&round&&!returnSegments)referenceFare.priceBasis=unpairedBasis(referenceFare.priceBasis);
+  // Cached fares cannot become selectable by changing the amount field or
+  // adding another quote. Preserve the timetable even without a public link.
+  if(trip){
+    const link=tripFareLink(referenceFare?.sourceUrl);
+    const label=referenceFare?.priceBasis?.replace(/^Trip(?:\.com)?[ -]*(?:MCP|缓存|cached)(?:参考价)?\s*·?\s*/i,'');
+    referenceFare=referenceFare&&link?{...referenceFare,sourceUrl:link,
+      priceBasis:['Trip.com 缓存',label].filter(Boolean).join(' · ').slice(0,60)}:undefined;
+  }
+  const sourceUrl=trip?source??referenceFare?.sourceUrl:safeDiscussionUrl(url)??undefined;
   if(round&&emptyReturn){
     return {airline:segments[0].airline,flightNumber:segments[0].number,segments,
       departure:segments[0].departure,arrival:segments.at(-1)!.arrival,stops:segments.length-1,
       durationMinutes:integer(item.durationMinutes,1),priceBasis:'仅核实去程时刻',
       ...referenceFare&&{referenceFare},
-      sourceUrl:safeDiscussionUrl(str(item.sourceUrl,2000))??undefined};
+      sourceUrl};
   }
   const airline=str(item.airline)||segments?.[0]?.airline||returnSegments?.[0]?.airline,flightNumber=str(item.flightNumber,16)||segments?.[0]?.number||returnSegments?.[0]?.number;
   if(!airline&&!flightNumber)return;
   const currency=str(item.currency,3)?.toUpperCase();
   const quoted=!indicative&&typeof item.price==='number' && Number.isFinite(item.price) && item.price>=0 && currency && /^[A-Z]{3}$/.test(currency);
-  const startingPrice=!quoted&&!returnSegments&&currency&&/^[A-Z]{3}$/.test(currency)&&
+  const startingPrice=!trip&&!quoted&&!returnSegments&&currency&&/^[A-Z]{3}$/.test(currency)&&
     str(item.priceBasis,30)?.includes('往返起价')?integer(item.startingPrice,1,999999999):undefined;
-  const otherQuotes:FlightQuote[]=(Array.isArray(item.otherQuotes)?item.otherQuotes:[]).slice(0,12).flatMap(quote=>{
+  const otherQuotes:FlightQuote[]=(!trip&&Array.isArray(item.otherQuotes)?item.otherQuotes:[]).slice(0,12).flatMap(quote=>{
     if (!obj(quote) || typeof quote.price!=='number' || !Number.isFinite(quote.price) || quote.price<=0) return [];
     const unit=str(quote.currency,3)?.toUpperCase(), url=safeDiscussionUrl(str(quote.sourceUrl,2000));
     return unit && /^[A-Z]{3}$/.test(unit) && url ? [{price:quote.price,currency:unit,sourceUrl:url,priceBasis:str(quote.priceBasis,50)}] : [];
@@ -131,7 +144,7 @@ function referenceOption(item:unknown,round=false,cardUrl?:string):ReceiptFlight
     arrivalDayOffset:integer(item.arrivalDayOffset,-2,7),durationMinutes:integer(item.durationMinutes,1),
     stops:segments || returnSegments ? Math.max(segments?.length??1,returnSegments?.length??1)-1 : integer(item.stops,0,20),via:str(item.via),price:quoted?item.price as number:undefined,currency:quoted?currency:undefined,
     ...!quoted&&!startingPrice&&referenceFare&&{referenceFare},
-    ...(startingPrice&&{startingPrice,currency}),priceBasis:str(item.priceBasis,30),additionalPrice:str(item.additionalPrice,50),sourceUrl:safeDiscussionUrl(str(item.sourceUrl,2000))??undefined,airlineLogo:str(item.airlineLogo,2000)};
+    ...(startingPrice&&{startingPrice,currency}),priceBasis:trip?undefined:str(item.priceBasis,30),additionalPrice:trip?undefined:str(item.additionalPrice,50),sourceUrl,airlineLogo:str(item.airlineLogo,2000)};
 }
 function priceReference(row:unknown):FlightPriceReference[] {
   if(!obj(row))return [];
@@ -159,10 +172,20 @@ export function outboundLegs(row:ReceiptFlightOption,from:string,to:string,date:
 }
 export function readAgentFlightCard(raw:unknown):AgentFlightCard|undefined {
   if(!obj(raw)||raw.kind!=='flights')return;
-  const references=Array.isArray(raw.references)?raw.references.flatMap(priceReference):[];
+  const trip=raw.source==='trip-mcp';
+  // Shared links may be reused by the booking panel for offers that have no
+  // individual URL. A mixed card must not lend another site's URL to Trip.
+  const tripSource=trip||Array.isArray(raw.offers)&&raw.offers.some(o=>obj(o)&&o.source==='trip-mcp');
+  const sourceUrl=tripSource?tripFareLink(str(raw.sourceUrl,2000)):safeDiscussionUrl(str(raw.sourceUrl,2000))??undefined;
+  const references=Array.isArray(raw.references)?raw.references.flatMap(row=>{
+    const refs=priceReference(row);
+    if(!trip&&!(obj(row)&&row.source==='trip-mcp'))return refs;
+    const link=tripFareLink(refs[0]?.sourceUrl??sourceUrl);
+    return link&&refs.length?[{...refs[0],sourceUrl:link}]:[];
+  }):[];
   const rows=raw.offers===undefined && references.length ? [] : raw.offers;
   if(!Array.isArray(rows))return;
-  const offers=rows.map(row=>referenceOption(row,!!raw.returnDate,str(raw.sourceUrl,2000))).filter((item):item is AgentFlightOffer=>!!item);
+  const offers=rows.map(row=>referenceOption(row,!!raw.returnDate,sourceUrl,trip)).filter((item):item is AgentFlightOffer=>!!item);
   if(rows.length&&!offers.length&&!references.length)return;
   const date=isoDate(raw.date), end=isoDate(raw.returnDate);
   // An Agent may describe a direct flight at the offer level. The arrival
@@ -185,7 +208,7 @@ export function readAgentFlightCard(raw:unknown):AgentFlightCard|undefined {
   const checkedAt=str(raw.checkedAt,30);
   return {kind:'flights',...(checkedAt && /^\d{4}-\d\d-\d\dT/.test(checkedAt) && Number.isFinite(Date.parse(checkedAt)) && {checkedAt}),from,to,date,returnDate:end&&(!date||end>=date)?end:undefined,
     adults:integer(raw.adults,1,9),cabin:integer(raw.cabin,1,4),directOnly:raw.directOnly===true,
-    sourceUrl:safeDiscussionUrl(str(raw.sourceUrl,2000))??undefined,offers,...(references.length && {references})};
+    sourceUrl,offers,...(references.length && {references})};
 }
 function stopsIn(value:string) {
   const count=/(?:^|\s)(\d+)\s*(?:次\s*(?:中转|转机)|stops?|connections?)\b/i.exec(value)??/(\d+)\s*次\s*(?:中转|转机)/.exec(value);
@@ -342,6 +365,13 @@ function routeIn(s:string) {
   const from=/(?:出发地|出发城市|出发机场|origin)\s*[:：]\s*([^\s,，。;；|、\n]{2,40})/i.exec(s)?.[1];
   const to=/(?:目的地|到达城市|到达机场|destination)\s*[:：]\s*([^\s,，。;；|、\n]{2,40})/i.exec(s)?.[1];
   return {from,to};
+}
+// Preserve an explicit source restriction through the editable flight form.
+// Only the fixed choice crosses IPC. The original conversation stays in place.
+export function flightSourceForRequest(request:string):FlightQuery['sourceOnly'] {
+  const text=request.normalize('NFKC');
+  if(/(?:不用|不要|不许|禁止|别|排除|不要使用|不要用|不使用|不通过)\s*trip(?:\.com)?(?:[ -]*mcp)?\b|(?:只|仅|限)用(?:网页|浏览器)/i.test(text))return 'browser';
+  if(/\btrip(?:\.com)?[ -]*mcp\b|\bsearch_flights\b|(?:使用|用|通过|via|use)\s*trip(?:\.com)?\b/i.test(text))return 'trip-mcp';
 }
 export const isFlightQuery=(request:string)=>/机票|機票|航班|airfare|\bflights?\b/i.test(request)||/(?:查|搜|看|有|列).{0,50}(?:飞机|飛機)|(?:飞机|飛機).{0,25}(?:有|列|全部|航司|选择)/.test(request);
 const flightAction=String.raw`(?:请|帮我|麻烦|我想|先|只|单独|\s)*(?:查询?|搜(?:索)?|找|看看?|预订|订|买)`;
