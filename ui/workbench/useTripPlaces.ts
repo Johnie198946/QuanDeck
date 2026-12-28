@@ -10,13 +10,18 @@ export function useTripPlaces(question:string,area='',kind:AtlasSearch['kind']='
   useEffect(()=>{
     if(!enabled)return;
     let active=true;
+    let retry:number|undefined;
+    const read=desktopHost()?.travelPlaces;
+    const find=(again:boolean)=>void lookupTripPlaces(request,read).then(reply=>{
+      if(!active)return;
+      setDone({request,reply});
+      // Only retry a failed transport while this picker is still showing
+      // the same query. Empty, successful responses are authoritative.
+      if(!again&&reply.unavailable&&kind==='suggest'&&read&&navigator.onLine)
+        retry=window.setTimeout(()=>find(true),750);
+    });
     const timer=window.setTimeout(async()=>{
-      const read=desktopHost()?.travelPlaces;
-      if(kind!=='near'){
-        const reply=await lookupTripPlaces(request,read);
-        if(active)setDone({request,reply});
-        return;
-      }
+      if(kind!=='near'){find(false);return}
       // Nearby data may span several pages. Show each verified page as it
       // arrives. Changing the centre retires this entire chain of reads.
       const found=new Map<string,AtlasReply['rows'][number]>();
@@ -29,7 +34,7 @@ export function useTripPlaces(question:string,area='',kind:AtlasSearch['kind']='
         if(reply.nextNearPage!==nearPage+1)break;
       }
     },kind==='near'?0:kind==='material'?240:125);
-    return ()=>{active=false;window.clearTimeout(timer)};
+    return ()=>{active=false;window.clearTimeout(timer);window.clearTimeout(retry)};
   },[enabled,kind,request]);
   // A stale response or the previous render's suggestions must never be
   // selectable for a different search. Do not wait for the effect to reset.

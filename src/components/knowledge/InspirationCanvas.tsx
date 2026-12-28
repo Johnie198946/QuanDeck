@@ -516,21 +516,27 @@ function CanvasEditor({directory,setDirectory,initialSelection, initialTemplateI
     }, true);
   }
 
-  async function writeMethod(method: CanvasMethod, expected?: CanvasMethod) {
+  async function writeMethod(method: CanvasMethod, expected?: CanvasMethod, places?:InspirationNode['transitPlaces']) {
     if (!selectedNode) return false;
     return !!await edit(draft => {
       const node = draft.nodes.find(item => item.noteId === selectedNode.noteId);
       if (!node) throw Error("该节点已删除。");
       if (expected && JSON.stringify(node.methodCall) !== JSON.stringify(expected)) throw Error("方法已修改，请重新运行。");
       node.methodCall = method;
+      if(method.tool!=='google-transit')delete node.transitPlaces;
+      else if(places)node.transitPlaces=places;
     });
   }
-  async function configure(patch: Partial<NodeConfiguration>) {
+  async function configure(patch: Partial<NodeConfiguration>,place?:InspirationNode['locationPlace']) {
     if (!selectedNode) return false;
     const saved = await edit(draft => {
       const node = draft.nodes.find(item => item.noteId === selectedNode.noteId);
       if (!node) throw Error("这个节点已被移除。");
       node.configuration = { ...(node.configuration ?? createNodeConfiguration()), ...patch };
+      if ('location' in patch) {
+        if(place && place.label===patch.location)node.locationPlace=place;
+        else delete node.locationPlace;
+      }
     });
     return !!saved;
   }
@@ -561,7 +567,7 @@ function CanvasEditor({directory,setDirectory,initialSelection, initialTemplateI
       {hotelCount > 0 && <button type="button" className="qd-card-edit" title="逐家查询 Booking、Agoda、Trip.com"
         onClick={()=>void addHotelSteps(selectedNode.noteId)}><Icon name="search" size={14}/>添加 {hotelCount} 个酒店核实节点</button>}
       {!selectedNode.resultCard && (selectedNode.configuration || (!selectedNode.dataset && !selectedNode.methodCall)) &&
-        <NodeCapabilityEditor key={"params:" + selectedNode.noteId} configuration={selectedNode.configuration} defaultOutput={selectedNode.idea?.method?.output} save={configure}/>}
+        <NodeCapabilityEditor key={"params:" + selectedNode.noteId} configuration={selectedNode.configuration} locationPlace={selectedNode.locationPlace} defaultOutput={selectedNode.idea?.method?.output} save={configure}/>}
       {(!selectedNode.resultCard && !selectedNode.dataset && !selectedNode.methodCall || selectedNode.idea?.method) && <details className="qd-node-origin" key={"source:" + selectedNode.noteId} open={selectedNode.idea?.origin !== "manual"}>
         <summary>内容与来源</summary>
         <EvidenceNote node={selectedNode} library={library} step={notes.get(selectedNode.noteId)!.typeLabel} open={onOpenNote} />

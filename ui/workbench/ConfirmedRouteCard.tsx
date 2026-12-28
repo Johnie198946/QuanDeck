@@ -1,8 +1,10 @@
 import {Fragment, useEffect, useId, useRef, useState, type CSSProperties} from 'react';
+import {PlaceThumb} from './map/PlaceVisual';
 import {Icon} from '../../src/components/ui/Icon';
 import {atlasMapMode, atlasNoteMap, type AtlasLeg, type AtlasMode, type AtlasRouteInput, type AtlasStop} from '../../src/data/maps/confirmedRoute';
 import {officialAtlasService} from '../../src/data/maps/officialAtlasService';
 import {drivingRouteStory} from '../../src/data/maps/drivingRouteStory';
+import {RouteNavigation} from './RouteNavigation';
 import {DrivingRouteCard} from './DrivingRouteCard';
 import {loadItineraryDiagram,loadRouteAtlasPreview, type AtlasArtwork} from '../../src/data/maps/routeAtlasArtwork';
 import type {GoogleNotePoint,GoogleNoteRoute} from '../../src/data/noteMap';
@@ -84,7 +86,7 @@ function StopRow({stop,index,src,node,selected,onStop}:{
   return <div className="qca-stop-row" data-active={selected || undefined}>
     <span className="qca-number" aria-hidden="true">{index+1}</span>
     <button type="button" className="qca-stop-detail" data-stop-id={stop.id} onClick={()=>onStop(stop)} aria-label={'查看'+stop.label} aria-description={imageTitle}>
-      {src && node && <span aria-hidden="true" className="qca-thumb" title={imageTitle} style={stopThumbnail(src,node)}/>}
+      {src && node && !stop.catalogPhoto ? <span aria-hidden="true" className="qca-thumb" title={imageTitle} style={stopThumbnail(src,node)}/> : <PlaceThumb place={stop}/>}
       <span className="qca-stop-copy"><strong>{stop.label}</strong>{feature && <span>{feature}</span>}{node?.activity && <span>{node.activity}</span>}</span>
     </button>
     {source && <a className="qca-source" href={source} target="_blank" rel="noopener noreferrer"
@@ -149,9 +151,8 @@ function ConfirmedRouteContent({route,artwork,onFocus,onOverview,onRestore}:Prop
   const metric=flight ? (carriers.length===1?carriers[0]:active.length+' 段航程') : duration??distance??active.length+' 段行程';
   const stopover=route.stops.length===3?'经停'+route.stops[1].label:route.stops.length>2?'经停 '+(route.stops.length-2)+' 站':'直达';
   const secondary=flight?stopover:(duration&&distance?distance:route.stops.length+' 站');
-  const navigate=single && single!=='flight' && single!=='ferry' && route.stops.length>=2 && route.stops.length<=11 &&
-    (route.stops.length===2 || !['rail','bus','transit'].includes(single)) ?
-      travelMapsUrl(route.stops[0],route.stops[route.stops.length-1],atlasMapMode(single),route.stops.slice(1,-1)):undefined;
+  const navigate=single && single!=='flight' && single!=='ferry' && route.stops.length>=2 &&
+    (route.stops.length===2 || !['rail','bus','transit'].includes(single)) && atlasMapMode(single);
   const toggleDetails=()=>setExpanded(open=>!open);
   function scopedMap(options=preview) {
     const legs=route.legs.map((leg,i)=>({...leg,...legChoices(leg)[options[i]??0]}));
@@ -170,7 +171,7 @@ function ConfirmedRouteContent({route,artwork,onFocus,onOverview,onRestore}:Prop
     const entry=stops.get(id);
     return entry && <StopRow {...entry} src={src} node={nodes.get(id)} selected={selection===id} onStop={chooseStop}/>;
   }
-  if(!artwork.diagram && !unavailable && artwork.registeredPlate && single==='driving' && !route.legs.some(leg=>leg.alternatives?.length)) {
+  if(!unavailable && artwork.registeredPlate && single==='driving' && !route.legs.some(leg=>leg.alternatives?.length)) {
     const map=atlasNoteMap(route);
     const {story}=drivingRouteStory(map,route.instructions ?? '',[route.title,route.legs[0]?.label,route.instructions].filter(Boolean).join(' '));
     if(story.asset===artwork.registeredPlate){
@@ -180,6 +181,9 @@ function ConfirmedRouteContent({route,artwork,onFocus,onOverview,onRestore}:Prop
         distance={verification?.distanceMeters!==undefined?Number((verification.distanceMeters/1000).toFixed(1))+' 公里':undefined}
         confirmed description={<div className="qca-map-provenance">{queryCaption(verification)}
           {onRestore&&verification?.status!=='verified'&&<button type="button" onClick={restore} disabled={restoring}>重新核对</button>}
+          {restoreError&&<p role="alert">{restoreError}</p>}
+          {artwork.diagram&&diagramSrc&&<ItineraryDiagramPicture route={route} diagram={artwork.diagram} src={diagramSrc} onStop={chooseStop}
+            onOverview={onOverview && (()=>onOverview(map))}/>}
         </div>}/>;
     }
   }
@@ -195,7 +199,7 @@ function ConfirmedRouteContent({route,artwork,onFocus,onOverview,onRestore}:Prop
         <button type="button" className="qca-summary-toggle qdr-metrics" aria-expanded={expanded} aria-controls={detailId}
           aria-label="查看分段行程" onClick={toggleDetails}><strong>{metric}</strong><span>{secondary}</span><Icon name="chevron-down" size={13}/></button> :
         <div className="qdr-metrics"><strong>{metric}</strong><span>{secondary}</span></div>}
-      {navigate ? <a className="qdr-navigation" href={navigate} target="_blank" rel="noopener noreferrer"><svg width="15" height="15" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M21 3 2.5 10l7.8 2.8 2.8 8.2L21 3Z"/></svg>Google 地图导航</a> :
+      {navigate ? <RouteNavigation stops={route.stops} mode={navigate}/> :
         <button type="button" className="qdr-navigation qca-detail-trigger" aria-expanded={expanded} aria-controls={detailId} onClick={toggleDetails}>
           <AtlasModeIcon mode={modes[0]} size={15}/>{flight?'航段详情':'分段行程'}<Icon name="chevron-down" size={12}/>
         </button>}

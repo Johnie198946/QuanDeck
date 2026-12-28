@@ -100,7 +100,12 @@ export interface InspirationNode extends CanvasPoint {
   displayTitle?: string;
   resultCard?: { expectation: string; result?: CanvasMethodResult; failure?: {message:string; at:string} };
   configuration?: NodeConfiguration;
+  // The map selection belongs to the node UI. Method inputs receive only
+  // the existing location string from configuration, never the image data.
+  locationPlace?: import('./maps/readingPlace').ReadingPlace;
   dataset?: CanvasDataset;
+  // Lookup metadata belongs to this card, outside reusable method inputs.
+  transitPlaces?:Partial<Record<'origin'|'destination',import('./maps/readingPlace').ReadingPlace>>;
   methodCall?: CanvasMethod;
 }
 export interface InspirationLink {

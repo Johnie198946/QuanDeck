@@ -1,4 +1,7 @@
 import type {AtlasRow} from '../../src/data/tripAtlas';
+import {areaReference,areaKind,isAreaPoint} from '../../src/data/maps/areaReference';
+import {areaCover,catalogPhoto} from '../../src/data/maps/placeMedia';
+import {destinationArea} from '../../desktop/app/travel-query.mjs';
 import photoAtlas from './map/landmarks/catalog.json';
 import type {PlaceSearchResult} from '../../src/data/noteMap';
 import {isAmapHost, type ReadingPlace} from '../../src/data/maps/readingPlace';
@@ -61,14 +64,39 @@ export function exactAtlasChoices(query:string,known:PlaceChoice[],rows:AtlasRow
   if(rows.length){
     const list:PlaceChoice[]=rows.slice(0,6).map(row=>{
       const {photo,point:[lon,lat]}=row;
-      return {row,place:{label:row.name,lat,lon,address:row.region,openSource:row.source},
+      return {row,place:{label:row.name,lat,lon,address:row.region,openSource:row.source,
+          locationType:row.kind,catalogPhoto:catalogPhoto(row.photo)},
         origin:'atlas',detail:row.region+' · '+row.kind,
         photo:{url:photo.url,credit:photo.credit,source:photo.page,license:photo.lic,licenseUrl:photo.license}};
     });
     // Preserve the identity of the user's own pin when already present.
-    return [...list.filter(item=>!known.some(k=>sameSuggestion(k.place,item.place)&&k.place.lat!==undefined)),...known];
+    return [...list.filter(item=>!known.some(k=>k.place.openSource===item.place.openSource||
+      sameSuggestion(k.place,item.place)&&k.place.lat!==undefined)),...known];
   }
   return known;
+}
+// A whole city or country gets its own row. Keep the map identity when one
+// exists, never attach the coordinates of a landmark shown on its cover.
+export function withDestination(query:string,items:PlaceChoice[],rows:AtlasRow[]){
+  const area=destinationArea(query);
+  if(!area)return items;
+  const name=area.city;
+  const art=areaCover(query,rows);
+  const isCountry=name===area.country;
+  const suitable=items.find(item=>{
+    const {locationType,openSource,label,personalPin}=item.place;
+    if(item.row||personalPin||openSource&&!isAreaPoint(item.place))return false;
+    if(locationType&&!areaKind(locationType))return false;
+    // A homonymous business with an unknown category is still an
+    // independent result. Keep the city above it, with its own photo.
+    if(!locationType&&(item.place.placeId||item.place.lat!=null||item.place.lon!=null))return false;
+    return destinationArea(label)?.city===name;
+  });
+  if(!suitable&&(!art&&!areaReference(name)||items.some(i=>i.row&&fold(i.place.label)===fold(name))))return items;
+  const first:PlaceChoice=suitable||{place:{label:name,...!isCountry&&{address:area.country},locationType:isCountry?'国家':'地区'},
+    detail:isCountry?'国家或地区':area.country+' · 城市或地区',origin:art?'atlas':'local'};
+  const hit=art&&first.origin!=='local'&&!first.place.catalogPhoto?{...first,place:{...first.place,catalogPhoto:art}}:first;
+  return [hit,...items.filter(item=>item!==suitable)];
 }
 export function uniqueChoices(choices:PlaceChoice[]) {
   const seen = new Set<string>();
@@ -109,14 +137,14 @@ export function placeMatches(query:string,remote:PlaceChoice[],local:PlaceChoice
   for(const item of [...remote,...local]){
     if(item.origin==='atlas'){
       const entry=photoAtlas.find(p=>p.label===item.place.label);
-      const index=combined.findIndex(row=>row.origin==='online' && (fold(row.place.label)===fold(item.place.label) ||
-        entry && entry.aliases.some(alias=>fold(alias)===fold(row.place.label)) && row.place.lat!==undefined &&
-        row.place.lon!==undefined && Math.hypot(row.place.lat-entry.lat,row.place.lon-entry.lon)<.012));
-      const online=combined[index];
-      if(online){
-        const city=fold(item.place.address?.split(',')[0]||'');
-        if(online.place.lat===undefined && city && fold(online.place.address||'').includes(city))
-          combined[index]={...online,place:{...online.place,lat:item.place.lat,lon:item.place.lon}};
+      const index=combined.findIndex(({origin,place})=>origin==='online'&&place.lat!=null&&place.lon!=null&&
+        item.place.lat!=null&&item.place.lon!=null&&
+        (fold(place.label)===fold(item.place.label)||entry?.aliases.some(alias=>fold(alias)===fold(place.label)))&&
+        Math.hypot(place.lat-item.place.lat,place.lon-item.place.lon)<.00025);
+      if(index>=0){
+        // Prefer an independently sourced match so the same point can be
+        // found from Ideas, the itinerary and a public map without Maps.
+        combined[index]=item;
         continue;
       }
     }

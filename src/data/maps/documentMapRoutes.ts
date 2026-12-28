@@ -1,3 +1,4 @@
+import {areaPoint} from './areaReference';
 import { noteBlockRoutes, type NoteRouteVersion } from './noteRouteCards';
 import {routeLegs, routeStops} from '../noteMap';
 import {locateSelection, type NoteSelection} from '../knowledgeNotes';
@@ -19,10 +20,12 @@ export function mapForTravelRoute(route:TravelRoute):GoogleNoteRoute {
 }
 
 export function mapForLocation({place,itinerary}:ReadingLocation):GoogleNoteRoute|undefined {
-  const stops=itinerary?.stops ?? (place?[place]:[]);
+  const list=itinerary?.stops?.length?itinerary.stops:place?[place]:[];
+  const stops:GoogleNotePoint[]=list.map(({label,address,placeId,lat,lon,locationType,openSource,personalPin,photo})=>
+    areaPoint({label,address,placeId,lat,lon,kind:locationType,openSource,personalPin,photo},true));
   if (!stops.length) return;
   const mode=itinerary?.roadTrip?'driving':'walking';
-  return {from:stops[0], mode, stops, legs:stops.slice(1).map((_,i)=>({from:i,to:i+1,mode:itinerary?.stops[i].travelMode ?? mode}))};
+  return {from:stops[0], mode, stops, showSequence:stops.length>1, legs:stops.slice(1).map((_,i)=>({from:i,to:i+1,mode:itinerary?.stops[i].travelMode ?? mode}))};
 }
 
 function mapPoint({label,address,lat,lon,placeId,kind,photo,openSource,personalPin,matchNames,priceTier,planned}:GoogleNotePoint) {

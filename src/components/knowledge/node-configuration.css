@@ -19,6 +19,8 @@
 .qd-node-budget legend { padding: 0; margin: 0 0 5px; }
 .qd-node-budget-row { display: grid; grid-template-columns: 65px minmax(44px,1fr) 66px; gap: 4px; }
 .qd-node-budget small { display:block; color:#943f36; }
+.qd-location-field { display:grid;gap:5px;font-size:12px;font-weight:550;color:#455b6a }
+.qd-node-location .qr-single-place { flex:1 }
 .qd-node-location { display: flex; align-items: center; gap: 5px; border: 1px solid #cbd7df; border-radius: 5px; padding-inline: 8px; }
 .qd-node-location:focus-within { outline: 2px solid #4777cc; }
 .qd-node-location > svg, .qd-node-location a { flex: none; color: #4d7478; }

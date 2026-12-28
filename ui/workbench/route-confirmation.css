@@ -2,9 +2,17 @@
 .qatlas-confirm-fields header, .qatlas-edit-service, .qatlas-edit-stop { display:flex; align-items:center; gap:8px; flex-wrap:wrap; }
 .qatlas-confirm-fields header { justify-content:space-between; padding:0; }
 .qatlas-confirm-fields ol { display:grid; gap:4px; list-style:none; margin:0; padding:0; }
-.qatlas-confirm-fields li { display:grid; gap:4px; }
-.qatlas-confirm-fields li>span { font-weight:600; }
-.qatlas-confirm-fields small { color:var(--muted,#565956); margin:2px 0; }
+.qatlas-confirm-fields ol>li { display:grid; gap:5px; min-width:0; }
+.qatlas-confirm-fields .qatlas-place {display:flex;align-items:flex-start;gap:10px;min-width:0}
+.qatlas-place>.qr-place-search {flex:1;min-width:0}
+.qatlas-place>strong {align-self:center;overflow-wrap:anywhere}
+.qatlas-point-index {display:grid;place-items:center;background:var(--secondary);border-radius:8px;font-variant-numeric:tabular-nums}
+.qatlas-place>.qr-place-visual,.qatlas-point-index,.qpa-cal-picked>.qr-place-visual,.qtrip-file>span>.qr-place-visual,.qca-stop-detail>.qr-place-visual {width:46px;height:38px;flex:none}
+.qatlas-edit-stop>button {display:grid;place-items:center;width:29px;height:29px;border-radius:8px;color:var(--muted-foreground)}
+.qatlas-edit-stop>button:hover {background:var(--secondary)}
+.qatlas-edit-stop>button:disabled {opacity:.3}
+.qatlas-edit-service {margin:4px 0}
+.qatlas-confirm-fields ol>li>small { color:var(--muted,#565956); margin:2px 0; }
 .qatlas-confirm-fields .qatlas-edit-stop input, .qatlas-confirm-fields .qatlas-edit-service input { width:auto; flex:1 1 110px; min-width:0; }
 .qatlas-confirm-fields select { max-width:110px; }
 .qatlas-confirm-fields>button { justify-self:start; }

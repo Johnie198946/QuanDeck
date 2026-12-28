@@ -15,6 +15,7 @@ export function noteMapRequest(input,glyphs=travelSymbols) {
       result.lat = raw.lat; result.lon = raw.lon;
     }
     if (['place','cafe','station','airport','attraction','restaurant','hotel'].includes(raw.kind)) result.kind=raw.kind;
+    if(Number.isInteger(raw.areaZoom)&&raw.areaZoom>=3&&raw.areaZoom<=12)result.areaZoom=raw.areaZoom;
     if(input.atlas===true&&raw.planned===true)result.planned=true;
     if(input.atlas===true&&Number.isInteger(raw.priceTier)&&raw.priceTier>=0&&raw.priceTier<=4)result.priceTier=raw.priceTier;
     if (typeof raw.glyph==='string' && Object.hasOwn(glyphs,raw.glyph)) result.glyph=raw.glyph;
@@ -595,6 +596,10 @@ export async function runNoteMap(queryJourney, referenceJourney, getPlaceGuide, 
           ...(gaps.size?['灰点线连接地点标记与步行路线端点，仅示意两者的间隔。站内通道、出入口请以现场标识为准。']:[]),
           ...(connectors.size?['点线仅连接站点。查到的行驶路线为实线，步行为短虚线。']:[])].join('\n');
       }
+      function areaScale(index){
+        const zoom=stops[index]?.areaZoom;
+        return zoom&&zoom<=7&&Math.min(area.clientHeight,area.clientWidth)<380?Math.max(2,zoom-1):zoom;
+      }
       function report(onPositioned) {
         updatePendingLayers();
         if(!located && !marks.size && !drawnLegs)return;
@@ -612,7 +617,7 @@ export async function runNoteMap(queryJourney, referenceJourney, getPlaceGuide, 
             const timeout=setTimeout(()=>{finish.remove();onPositioned(false);},8000);
           }
           if(points.every(p=>p.lat===points[0].lat && p.lng===points[0].lng)){
-            map.setCenter(points[0]);map.setZoom(15);
+            map.setCenter(points[0]);map.setZoom(areaScale(0)??15);
           } else {
             const bounds=new google.maps.LatLngBounds();
             points.forEach(p=>bounds.extend(p));
@@ -641,7 +646,8 @@ export async function runNoteMap(queryJourney, referenceJourney, getPlaceGuide, 
         if(!position || (centeredPosition?.lat===position.lat && centeredPosition?.lng===position.lng))return;
         centeredPosition=position;
         map.setCenter(position);
-        if((map.getZoom() ?? 0)<15)map.setZoom(15);
+        const zoom=areaScale(cameraStop);
+        if(zoom!=null || (map.getZoom() ?? 0)<15)map.setZoom(zoom??15);
       }
       const drag=map.addListener('dragstart',userMovedMap);
       const area=document.getElementById('map');
@@ -1022,7 +1028,7 @@ export async function runNoteMap(queryJourney, referenceJourney, getPlaceGuide, 
 export async function queryJourney(note, request) {
   function waypoint(p){
     if(p.placeId)return {placeId:p.placeId};
-    if(Number.isFinite(p.lat) && Number.isFinite(p.lon))return {location:{latLng:{latitude:p.lat,longitude:p.lon}}};
+    if(!p.areaZoom && Number.isFinite(p.lat) && Number.isFinite(p.lon))return {location:{latLng:{latitude:p.lat,longitude:p.lon}}};
     return {address:[p.label,p.address].filter(Boolean).join(' ')};
   }
   const modes={walking:'WALK',driving:'DRIVE',transit:'TRANSIT',bicycling:'BICYCLE'};
@@ -1171,6 +1177,10 @@ export function noteMapPage(nonce) {
       .route-focus #pending-layers{left:12px;bottom:32px;max-width:calc(100% - 24px)}}
     .atlas.route-focus #pending-layers{bottom:126px;right:67px;left:auto;max-width:calc(100% - 84px)}
     @media(max-width:460px){.atlas.route-focus #pending-layers{bottom:151px}}
+    @media(max-height:390px){
+      .atlas.route-focus #pending-layers{bottom:30px;right:12px;left:auto;max-width:calc(100% - 24px)}
+      .atlas.route-focus #pending-layers:not([open]){max-height:32px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+    }
     .atlas.route-focus #status{top:auto;bottom:42%;max-width:70%}
     .atlas.route-focus #retry{top:auto;bottom:34%}
     #pending-names{white-space:pre-line;padding-top:4px}

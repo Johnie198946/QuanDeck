@@ -37,7 +37,7 @@ export async function preparePlacePhotos(edit?:PhotoEdit){
     const album=place.capture.album??={photos:[],hidden:[]};
     const existing=album.photos.filter(p=>note.attachments.some(f=>f.id===p.fileId));
     const kept=existing.filter(p=>!edit.remove.includes(p.fileId));
-    const publicPhotos=[...visible?.profile.photos??[],...visible?.profile.photoLinks??[]];
+    const publicPhotos=[...place.profile.photos,...visible?.profile.photos??[],...visible?.profile.photoLinks??[]];
     // A Google photo is always resolved from the selected place at render
     // time. Only the preference for a specific picture survives a session.
     const known=(id:string)=>publicPhotos.some(p=>p.url===id)||/^google:[\da-f]{64}$/u.test(id)&&edit.google?.includes(id);

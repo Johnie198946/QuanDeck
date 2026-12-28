@@ -1,3 +1,4 @@
+import {isAreaPoint} from './areaReference';
 import {desktopHost} from '../../integration/desktop';
 import {routeLegs,routeStops,type GoogleNotePoint,type GoogleNoteRoute} from '../noteMap';
 import type {LonLat} from './atlasProjection';
@@ -40,7 +41,7 @@ export function publicTripLayers(route:GoogleNoteRoute){
     const mode=l.mode==='bicycling'?'cycling':l.transitMode==='RAIL'?'rail':l.transitMode==='BUS'?'bus':l.mode;
     const track=l.railway;
     const joins=(p:LonLat,q:GoogleNotePoint)=>Math.hypot((p[0]-q.lon!)*Math.cos(p[1]*Math.PI/180),p[1]-q.lat!)<.006;
-    if(a.personalPin||b.personalPin){
+    if(a.personalPin||b.personalPin||isAreaPoint(a)||isAreaPoint(b)){
       paths.push({leg,mode,points:[[a.lon,a.lat],[b.lon,b.lat]],schematic:true,localOnly:true});
     }else if(mode==='rail'&&l.mode==='transit'&&track?.edition==='N02-25'&&Array.isArray(track.points)&&track.points.length>=2&&
         track.points.length<=640&&track.points.every(p=>Array.isArray(p)&&p.length===2&&p.every(Number.isFinite)&&p[0]>120&&p[0]<154&&p[1]>20&&p[1]<47)&&

@@ -7,6 +7,10 @@ import { removeOutputFile, saveOutputFile } from '../../src/data/outputFiles';
 import type { MaterialFile } from '../../src/data/projections/outcomeMaterials';
 import {urlImages, type TripSource} from '../../src/data/tripPlan';
 import {collectMapPhoto} from '../../src/data/maps/tripCoverPhotos';
+import {pickedPoint} from '../../src/data/maps/routeEditing';
+import {fieldLocation} from '../../src/data/maps/tripWhere';
+import type {ReadingPlace} from '../../src/data/maps/readingPlace';
+import {travelMapsUrl} from '../../src/data/travelRoute';
 import {clipMapTitle} from '../../src/data/maps/tripClipGeography';
 import { analysisNoteId } from '../../src/data/projectAnalysisIdentity';
 import { getProjectSpaceCollection, type CollectionSource, type ProjectCollectionItem } from '../../src/data/projections/projectSpaceCollection';
@@ -172,12 +176,17 @@ export function addTravelMapRecord(project:Snapshot['project'],record:NoteRecord
   },sourceNoteId);
 }
 
-export async function addProjectCollectionRecord(project:Snapshot['project'],title:string,body:string,folderId?:string) {
+export async function addProjectCollectionRecord(project:Snapshot['project'],title:string,body:string,folderId?:string,selection?:ReadingPlace) {
   const text=body.trim();
   if (!text) throw Error('请填写资料内容。');
   const record=newRecord(project,title.trim() || text.split('\n')[0].slice(0,100),text);
+  const chosen=selection&&fieldLocation(selection);
+  if(chosen){
+    const from=pickedPoint(chosen);
+    if(travelMapsUrl(from)===text.split('\n')[0].trim())record.tripMap={from,mode:'walking'};
+  }
   const saved=await storeRecords(project,[record],folderId);
-  collectMapPhoto(text,record.tripMap,record.title);
+  if(!record.tripMap||(!chosen?.personalPin&&!chosen?.catalogPhoto))collectMapPhoto(text,record.tripMap,record.title);
   return saved;
 }
 

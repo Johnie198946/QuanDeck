@@ -167,14 +167,26 @@ export function priorRideTime(plan:TripPlan|undefined,day:number,mode:JourneyMod
   return match;
 }
 
-export function reviseRide(item:TripItem,method:JourneyMode,origin:string,target:string){
+// Absent means untouched. A manual edit explicitly clears a pin, even
+// if the user then types another branch with the same display name.
+export type RideEndpoints=Partial<Record<'from'|'to',NonNullable<TripItem['map']>['from']|null>>;
+export function reviseRide(item:TripItem,method:JourneyMode,origin:string,target:string,points:RideEndpoints={}){
   const from=origin.trim(),to=target.trim(),j=item.journey;
   if(!j||method==='visit'||!from||!to)throw Error('请填写出发地和目的地。');
-  if(!item.title.trim())item.title=modeName[method]+' · '+from+' → '+to;
-  if(from===j.from&&to===j.to&&method===j.mode)return;
+  const oldTitle=modeName[j.mode]+' · '+j.from+' → '+j.to;
+  const auto=!item.title.trim()||(!j.customTitle&&item.title===oldTitle);
+  if(from===j.from&&to===j.to&&method===j.mode&&points.from===undefined&&points.to===undefined){
+    if(!item.title.trim())item.title=modeName[method]+' · '+from+' → '+to;
+    return;
+  }
   invalidateService(item);
-  const src=from===j.from&&item.map?.from||{label:from},dest=to===j.to&&item.map?.to||{label:to};
-  if(to!==j.to){delete j.placeKey;item.images=[]}
+  if(auto)item.title=modeName[method]+' · '+from+' → '+to;
+  const endpoint=(field:'from'|'to',label:string)=>{
+    const point=points[field]===undefined&&label===j[field]?item.map?.[field]:points[field];
+    return point&&point.label===label?point:{label};
+  };
+  const src=endpoint('from',from),dest=endpoint('to',to);
+  if(to!==j.to||points.to!==undefined){delete j.placeKey;item.images=[]}
   Object.assign(j,{mode:method,from,to,sources:[],backup:'',fare:''});
   delete item.routeAtlas;
   const mode=journeyMode(method);

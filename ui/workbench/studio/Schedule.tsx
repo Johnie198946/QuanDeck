@@ -10,11 +10,14 @@ import {visitDetour} from '../../../src/data/visitLinks';
 import {AlbumReview,RouteReview} from './PlanReview';
 import {VenueReview} from './VenueReview';
 import {useLayoutEffect,useMemo,useRef,useState} from 'react';
+import {TripPlaceThumb} from './TripPlaceThumb';
+import {placeIcon} from '../../../src/data/maps/placeSymbol';
 import {Icon,type IconName} from '../../../src/components/ui/Icon';
 import {newTripItem,type TripDay,type TripItem} from '../../../src/data/tripPlan';
 import {tripPhotos,modeName,travelDay,daySubject} from '../../../src/data/travelStudio';
 import {betweenVisits,directions,legNotice,visitWindow} from '../../../src/data/maps/studioRoute';
 import {Picture,PlaceCover} from './Pictures';
+import {linkedVisitCover} from '../../../src/data/activityPictures';
 import {albumVenue} from '../../../src/data/reviewAlbumTargets';
 import {useStudio} from './context';
 import {PlanPrompt,ChangedDates,glyph,DayMap,DayAdvice,Evidence} from './Journey';
@@ -43,7 +46,8 @@ export function DateRange({soft=false}:{soft?:boolean}){
 export function iconFor(item:TripItem):IconName{
   const mode=item.journey?.mode;
   if(mode&&mode!=='visit')return glyph[mode];
-  return item.category==='stay'?'bed':item.category==='food'?'fork-knife':'map-pin';
+  const point=item.map?.from;
+  return item.category==='stay'?'bed':item.category==='food'&&(!point?.kind||point.kind==='地点')?'fork-knife':placeIcon(point?.kind||item.category,point?.label||item.title);
 }
 function colorFor(item:TripItem){
   const mode=item.journey?.mode;
@@ -59,7 +63,8 @@ function useAgendaDays(){
 }
 
 export function Calendar(){
-  const {plan,range,day,arrange,selectDay,go}=useStudio();
+  const {plan,range,day,arrange,selectDay,go,places}=useStudio();
+  const cards=new Map(places.map(p=>[p.key,p]));
   const days=useAgendaDays();
   const grid=useRef<HTMLDivElement>(null),initial=useRef(day);
   function jump(i:number){
@@ -93,6 +98,8 @@ export function Calendar(){
           <small>{week(iso)}</small><b>{label}</b></button>
           <button type="button" className="qds-icon" aria-label={'添加安排 · '+label} onClick={()=>arrange(newTripItem(),i)}><Icon name="plus" size={15}/></button></header>
         {d.items.map(item=><button type="button" key={item.id} className="qds-block" onClick={()=>arrange(item,i)} data-color={colorFor(item)}>
+          {item.journey?.mode==='visit'&&item.journey.placeKey&&item.map?.from&&
+            <TripPlaceThumb place={cards.get(item.journey.placeKey)} point={item.map.from}/>}
           <span><Icon name={iconFor(item)} size={13}/>{visitWindow(item)}</span>
           <strong>{item.title}</strong><small>{item.journey&&item.journey.mode!=='visit'?modeName[item.journey.mode]+' · ':''}{pendingArrival(item)?'抵达待核':item.visitTime?item.visitTime.minutes+' 分钟':'安排时间'}</small>{item.travelerNote&&<small className="qds-calendar-note">{item.travelerNote}</small>}
         </button>)}
@@ -117,9 +124,9 @@ function AgendaItem({item,index,reading,previous,next}:{item:TripItem;index:numb
   const leg=move&&trip.from&&trip.to?trip.from+' → '+trip.to:item.title;
   // An activity-specific photo, even an intentionally filtered one, owns
   // this slot. Only empty, named visits can borrow a live place preview.
-  const preview=place&&trip?.mode==='visit'&&!place.profile.photos.length&&(place.added?.lookup||albumVenue(place))&&
+  const preview=place&&trip?.mode==='visit'&&(linkedVisitCover(place,item)||!place.profile.photos.length&&(place.added?.lookup||albumVenue(place))&&
     !item.map?.from?.personalPin&&!item.map?.to?.personalPin&&!item.confirmedBooking&&
-    !/^(?:同址)?机动时间$|换乘缓冲|值机|出境|入境|提取行李|登机口/.test(item.title);
+    !/^(?:同址)?机动时间$|换乘缓冲|值机|出境|入境|提取行李|登机口/.test(item.title));
   const title=<><b>{leg}</b>
     <small>{move?[item.title,trip.basis==='plan'?'建议时段':trip.basis==='dated'?'有日期来源':'参考时刻'].join(' · '):text||place?.summary||place?.profile.address}</small>
     {reading&&quote?.fare&&<small className="qds-slot-cost">{quote.fare}</small>}</>;

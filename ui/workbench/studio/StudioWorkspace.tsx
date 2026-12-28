@@ -456,7 +456,7 @@ function StudioContent({note,library,back,backLabel,formatting,openNote,tripSour
           await linkStudioProject(source,scope,studio,links);
           notice(links?'已保存笔记关联':'已保存项目与参考资料');
         }}/></div>}
-      {trip&&<TripSetup editing membership={trip.studio!.work} noteId={trip.id} seed={trip.studio!.seed} initial={tripBrief(trip.studio!,trip.projectTripPlan)} close={()=>configure(undefined)}
+      {trip&&<TripSetup editing openDestination={tab==='map'} membership={trip.studio!.work} noteId={trip.id} seed={trip.studio!.seed} initial={tripBrief(trip.studio!,trip.projectTripPlan)} close={()=>configure(undefined)}
         save={async (value,scope)=>{await updateBrief(trip,value,scope);notice('已保存旅行条件，后续建议会沿用')}}/>}
       {finishing&&(diff?<ReconcileGuide remember={restore} close={()=>prepare(false)}/>:<FinishGuide close={()=>prepare(false)}/>)}
       {costs&&<Budget close={()=>estimate(false)}/>}

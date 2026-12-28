@@ -12,6 +12,7 @@ import {currentReminder} from './tripReminders';
 import {suspectWalkSources} from './maps/walkEvidence';
 import {completeAnswer,currentChecks,itineraryLead} from './segmentSummary';
 import {dailyExpense} from './dailyCosts';
+import {visiblePlacePhotos} from './maps/placeMedia';
 import {reviewedAlbum,venueOrder} from './activityPictures';
 import {findVenue,refinedIdea,citedAlias,sharedAddress,sharedAlbum,addressCandidate,streetLine} from './placeContinuity';
 import {readableDocument} from './documentText';
@@ -579,7 +580,7 @@ function activityType(kind:string,title:string):TripItem['category']{
 }
 export function placeItem(p:StudioPlace):TripItem{
   const point=p.suggested?recommendationPoint(p):p.point;
-  return {id:crypto.randomUUID(),title:p.name,body:p.summary||p.profile.play||'',images:p.profile.photos.map(t=>({url:t.url,name:t.caption})),
+  return {id:crypto.randomUUID(),title:p.name,body:p.summary||p.profile.play||'',images:visiblePlacePhotos(p).map(t=>({url:t.url,name:t.caption})),
     category:activityType(p.kind,p.name),map:{from:point,stops:[point],mode:'walking'},
     journey:{mode:'visit',from:'',to:p.local,turn:p.turn,placeKey:p.key,basis:'plan',end:'',fare:p.profile.fee,backup:'',sources:p.sources}};
 }
@@ -616,7 +617,7 @@ export function journeyItem(e:JourneyRow,result:StudioResult,i:number,k:number,p
     {from:src,to:dest,mode:how,stops:[src,dest],legs:[{from:0,to:1,mode:how,label:title,...(mode==='train'?{transitMode:'RAIL',railway}:mode==='bus'?{transitMode:'BUS'}:{})}]};
   const minutes=clockMinutes(end)-clockMinutes(start);
   return {id:crypto.randomUUID(),title,body:detail,category:mode==='visit'?activityType(target?.kind||'',title):'transport',
-    images:target?.profile.photos.map(t=>({url:t.url,name:t.caption}))??[],map,
+    images:target?visiblePlacePhotos(target).map(t=>({url:t.url,name:t.caption})):[],map,
     ...(minutes>0&&{visitTime:{start,minutes}}),journey:{mode,from,to,turn:result.requestId,placeKey:target?.key,basis,end,fare,backup,
       original:[i,k],sources:referenceSources(result.shape.sources,refs)}};
 }

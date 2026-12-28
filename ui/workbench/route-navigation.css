@@ -1,0 +1,11 @@
+.qroute-links {max-width:100%;min-width:0;font-size:12px}
+.qroute-links summary,.qroute-links li>a {display:flex;gap:6px;align-items:center;line-height:1.4;cursor:pointer}
+.qroute-links summary {font-weight:600;min-height:32px;white-space:nowrap}
+.qroute-links summary::-webkit-details-marker {display:none}
+.qroute-links ol {list-style:none;padding:0;margin:3px 0;display:grid;gap:2px}
+.qroute-links li>a {padding:6px;border-radius:8px;color:inherit}
+.qroute-links li>a:hover {background:var(--secondary)}
+.qroute-links li>a span {min-width:0;overflow-wrap:anywhere}
+.qroute-links li>a svg {flex:none}
+.qroute-links li>a b {font-variant-numeric:tabular-nums;color:var(--muted-foreground)}
+.qdr-summary:has(.qroute-links[open]) {align-items:flex-start;flex-wrap:wrap}

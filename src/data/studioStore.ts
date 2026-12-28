@@ -4,7 +4,8 @@ import {checkPhotoSet} from './photoUpload';
 import {verifyPreparedSource} from './notePreparation';
 import {applyConnections,type ConnectionEdit} from './projections/noteConnections';
 import {finishCapturedPlace,keepCapturedPlace,keepPlace,noteLimit,reconcilePlaces,type PlaceDraft} from './tripEdits';
-import type {PlaceClip} from './tripPlaceCapture';
+import {matchingPlace,type PlaceClip} from './tripPlaceCapture';
+import {linkDestination,refreshScheduledPlace} from './maps/tripLocationSync';
 import {preparePlacePhotos,webPictures,type PhotoEdit} from './tripPlacePhotos';
 import {relatedViewpoints} from './placeContinuity';
 import {bookingRow,recommendationDays,rideOptions} from './tripBookings';
@@ -680,14 +681,28 @@ export function saveGuideText(note:KnowledgeNote,title:string,lead:string,extra:
     saveLinked(current,s,plan.title,manualBody(plan,planResult(s)),extra.trimEnd(),files);
   });
 }
+function syncTripPlace(current:KnowledgeNote,s:Studio,key:string,previous?:StudioPlace){
+  const place=studioPlaces(s).find(p=>p.key===key);
+  if(!place)return;
+  linkDestination(s,place,previous);
+  const plan=current.projectTripPlan;
+  if(!previous||!plan||!refreshScheduledPlace(plan,previous,place))return;
+  delete s.lastAdjustment;
+  if(linkedGuide(current))saveLinked(current,s,current.title,manualBody(plan,planResult(s)));
+}
 export async function saveTripPlace(id:string,draft:PlaceDraft,reading?:Promise<PlaceClip>,album?:PhotoEdit){
   const pictures=await preparePlacePhotos(album);
   let key='',note:KnowledgeNote;
   try{
     note=await editStudio(id,(current,s)=>{
       const before=studioPlaces(s);
+      // User-place records may be mutated in place. Snapshot just the
+      // selected record, never the rest of the trip or past revisions.
+      const selected=draft.target?before.find(p=>p.key===draft.target?.key)??draft.target:matchingPlace(draft.fields,before);
+      const prior=selected&&structuredClone(selected);
       key=keepCapturedPlace(s,before,draft);
-      pictures.apply(current,s.userPlaces?.find(p=>p.key===key),before.find(p=>p.key===key));
+      pictures.apply(current,s.userPlaces?.find(p=>p.key===key),prior);
+      syncTripPlace(current,s,key,prior);
     });
   }catch(error){await pictures.rollback();throw error}
   await pictures.finish(note);
@@ -700,9 +715,10 @@ export async function saveTripPlace(id:string,draft:PlaceDraft,reading?:Promise<
       const updated=await mutateStudio(id,library=>{
         const current=library.notes.find(n=>n.id===id&&!n.archivedAt),s=current?.studio;
         if(!current||s?.kind!=='travel'||(s.briefRevision??0)!==(draft.brief??0)||(s.membershipRevision??0)!==(draft.membership??0))return;
-        const saved=finishCapturedPlace(s,place,fields,studioPlaces(s).find(p=>p.key===key));
+        const prior=structuredClone(studioPlaces(s).find(p=>p.key===key));
+        const saved=finishCapturedPlace(s,place,fields,prior);
         late.apply(current,saved,undefined,true);
-        if(saved)current.updatedAt=now();
+        if(saved){syncTripPlace(current,s,key,prior);current.updatedAt=now()}
       },true);
       await late.finish(updated.notes.find(n=>n.id===id));
     }catch(error){await late.rollback();throw error}
@@ -715,6 +731,7 @@ export function setFavorite(id:string,key:string,value:boolean,source?:{place:St
       if(s.kind!=='travel'||source.place.key!==key||(s.briefRevision??0)!==(source.brief??0))
         throw Error('旅行条件已变化，请重新搜索。');
       keepPlace(s,source.place);
+      linkDestination(s,source.place);
     }
     if(value&&!s.favorites.includes(key))s.favorites.push(key);
     if(!value)s.favorites=s.favorites.filter(k=>k!==key);
@@ -739,6 +756,10 @@ export function setStudioPlan(note:KnowledgeNote,change:(plan:TripPlan,studio:St
     delete s.lastAdjustment;
     change(plan,s);
     if(trip)saveBrief(note,s,trip);
+    if(s.trip?.where){
+      const keys=new Set(plan.days.flatMap(d=>d.items.map(t=>t.journey?.placeKey)));
+      for(const place of s.userPlaces??[])if(keys.has(place.key))linkDestination(s,place);
+    }
     if(dates){
       if(!/^\d{4}-\d\d-\d\d$/.test(dates.start)||!Number.isFinite(Date.parse(dates.start+'T12:00Z'))||new Date(dates.start+'T12:00Z').toISOString().slice(0,10)!==dates.start)throw Error('请选择有效的出发日期。');
       const changed=plan.schedule?.startDate!==dates.start;

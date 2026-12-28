@@ -70,6 +70,12 @@
  .qds-trip-nav .qds-tabs{flex:1}
  .qds-work .qds-trip-nav .qds-toolbar .qds-tabs button{flex:1 0 auto;padding-inline:4px;min-width:35px}
 }
+/* Leave primary travel views reachable when counters and an extra
+   context tab would otherwise push the current view beyond the edge. */
+@container paper (max-width:480px){
+ .qds-trip-nav .qds-tabs .qds-tab-total{display:none}
+ .qds-work .qds-trip-nav .qds-toolbar .qds-tabs button{flex:1 1 0;min-width:30px;font-size:12px;padding-inline:1px;gap:0}
+}
 .qds-mobile{display:flex;gap:3px;padding:4px;flex:none;min-height:41px;margin:7px auto;width:min(312px,94%);border-radius:24px;background:var(--qr-hover)}
 .qds-mobile button{display:flex;align-items:center;justify-content:center;gap:6px;flex:1;font-size:13px;color:var(--qr-note);border-radius:22px;font-weight:550}
 .qds-mobile button[aria-pressed=true]{box-shadow:0 1px 4px #0001;background:var(--qr-surface);color:var(--qr-ink)}

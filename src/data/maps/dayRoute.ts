@@ -46,7 +46,7 @@ export function scheduledDayRoute(day:TripDay):DayRouteCard|undefined {
   }
   if(visits<2 || stops.length<2)return;
   const route={title:stops[0].label+' → '+stops.at(-1)!.label,stops,legs};
-  const signature=JSON.stringify([stops.map(s=>[s.label,s.placeId,s.lat,s.lon,s.kind,s.landmark,s.motif]),legs.map(l=>[l.mode,l.label,l.minutes,l.alternatives?.map(a=>[a.mode,a.label])])]);
+  const signature=JSON.stringify([stops.map(s=>[s.label,s.placeId,s.lat,s.lon,s.kind,s.landmark,s.motif,s.address,s.openSource,s.personalPin,s.catalogPhoto?.url]),legs.map(l=>[l.mode,l.label,l.minutes,l.alternatives?.map(a=>[a.mode,a.label])])]);
   return {signature,route,status:'pending'};
 }
 

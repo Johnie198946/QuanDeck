@@ -70,7 +70,7 @@ try {
   await query.fill('搜索中的途经点');
   await card.getByRole('combobox',{name:'第 1 段交通方式'}).selectOption('walking');
   const draftOrder=await ids();
-  await page.getByRole('button',{name:'返回笔记库'}).click();
+  await page.getByRole('navigation',{name:'主导航'}).getByRole('button',{name:'帮你记',exact:true}).click();
   await page.getByRole('button',{name:title,exact:true}).click();
   assert.deepEqual(await ids(),draftOrder);
   assert.equal(await query.inputValue(),'搜索中的途经点');
@@ -94,7 +94,7 @@ try {
   assert.equal(await card.locator('.qnr-place strong').first().textContent(),'34.7, 135.49');
   await card.getByRole('button',{name:'取消'}).click();
   assert.equal(await editor.locator('[data-qd-block]').count(),0);
-  await page.getByRole('button',{name:'返回笔记库'}).click();
+  await page.getByRole('navigation',{name:'主导航'}).getByRole('button',{name:'帮你记',exact:true}).click();
   await page.getByRole('button',{name:title,exact:true}).click();
   assert.equal(await editor.locator('strong').textContent(),'原文开头');
   assert((await editor.innerText()).includes('原文结尾'));
@@ -118,7 +118,7 @@ try {
   await query.fill('无效的新终点');
   assert(await card.getByRole('button',{name:'保存路线'}).isDisabled());
   await card.getByRole('combobox',{name:'第 1 段交通方式'}).selectOption('cycling');
-  await page.getByRole('button',{name:'返回笔记库'}).click();
+  await page.getByRole('navigation',{name:'主导航'}).getByRole('button',{name:'帮你记',exact:true}).click();
   await page.getByRole('button',{name:verifiedTitle,exact:true}).click();
   assert.equal(await query.inputValue(),'无效的新终点');
   assert.equal(await card.getByRole('combobox',{name:'第 1 段交通方式'}).inputValue(),'cycling');

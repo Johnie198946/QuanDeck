@@ -190,8 +190,11 @@ function ItineraryVisits({items,project,onOpenWorkflow,onFlight,onConfirmRoute,o
         {sections.map(({text,drive},index)=>{
           const content=text && <ResultContent key={index} text={text} itineraryPlaces={itineraryPlaces}/>;
           if(!drive)return content;
-          if(atlas)return <Fragment key={index}>{content}{index===routeSection && atlas}</Fragment>;
           const {story,absorbed}=drivingRouteStory(drive.route,text,body);
+          if(atlas){
+            const onPlate=absorbed&&story.asset&&story.asset===confirmed?.artwork.registeredPlate;
+            return <Fragment key={index}>{!onPlate&&content}{index===routeSection && atlas}</Fragment>;
+          }
           return <DrivingRouteCard key={index} {...drive} story={story} description={absorbed ? undefined : content}
             onFocus={onLocate && (point=>onLocate(point,drive.route))} onOverview={onOverview && (()=>onOverview(drive.route))}/>;
         })}

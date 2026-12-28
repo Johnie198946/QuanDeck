@@ -9,14 +9,26 @@ import {tripPhotos,dateNotice,dayHeading,modeName,travelDay,journeyMode,type Jou
 import {dailyJourney,legNotice,transitUrl,directions,travelConnections,connectionQuestion,visitWindow} from '../../../src/data/maps/studioRoute';
 import {travelMapsUrl} from '../../../src/data/travelRoute';
 import {TripMap} from '../TripMap';
+import {placeIcon} from '../../../src/data/maps/placeSymbol';
+import {scheduledDayRoute} from '../../../src/data/maps/dayRoute';
+import {pickerPlace} from '../../../src/data/maps/tripDestinations';
+import {pickedPoint} from '../../../src/data/maps/routeEditing';
+import {reviseRide} from '../../../src/data/studioSchedule';
+import {sameMapPlace} from '../../../src/data/maps/replyMapLayers';
+import {ConfirmedRouteCard} from '../ConfirmedRouteCard';
+import {RouteDiagram} from './DestinationRoute';
+import {RouteNavigation} from '../RouteNavigation';
 import {tripChecks} from '../../../src/data/studioConnections';
 import {TransportBoard,TransportList} from './TransportBoard';
 import {FlightReplies} from './StudioChat';
 import {hasStudioFlights} from '../../../src/data/studioFlights';
-import {Picture} from './Pictures';
+import {Picture,PlaceCover} from './Pictures';
+import {linkedVisitCover} from '../../../src/data/activityPictures';
 import {useStudio} from './context';
+import {SinglePlaceField} from '../SinglePlaceField';
+import type {ReadingPlace} from '../../../src/data/maps/readingPlace';
 
-export const glyph:Record<JourneyMode,IconName>={train:'train',bus:'train',car:'map',bike:'map',walk:'map-pin',boat:'map',flight:'plane',visit:'pin'};
+export const glyph:Record<JourneyMode,IconName>={train:'train',bus:'bus',car:'driving',bike:'cycling',walk:'walking',boat:'ferry',flight:'airplane',visit:'map-pin'};
 import {SuggestRoute} from './SuggestRoute';
 export function PlanPrompt(){
   const {studio,busy,go,dates}=useStudio();
@@ -34,13 +46,24 @@ export function RouteRibbon({items,pick,index}:{items:TripItem[];pick?:(i:number
   if(!stops.length)return null;
   return <div className="qds-ribbon" aria-label="路线顺序">{stops.map((s,i)=><span key={i}>
     {i>0&&<i aria-label={modes[i-1]?modeName[modes[i-1]!]:'衔接待查'} title={modes[i-1]?modeName[modes[i-1]!]:'衔接待查'}><Icon name={modes[i-1]?glyph[modes[i-1]!]:'arrow-right'} size={12}/></i>}
-    <button type="button" aria-pressed={i===index} onClick={()=>pick?.(i)} disabled={!pick}><b>{i+1}</b>{s.label}</button>
+    <button type="button" aria-pressed={i===index} onClick={()=>pick?.(i)} disabled={!pick}><b>{i+1}</b><Icon name={placeIcon(s.kind,s.label)} size={13}/>{s.label}</button>
   </span>)}</div>;
 }
 export function DayMap({day,index,embedded=false,active,onPick}:{day:TripDay;index:number;embedded?:boolean;active?:string;onPick?:(id:string)=>void}){
   const {note,mapDay,places}=useStudio();
   const [focused,set]=useState<number>();
   const route=useMemo(()=>dailyJourney(day.items,places),[day.items,places]);
+  const [diagram,illustrate]=useState(false);
+  const card=useMemo(()=>day.routeCard?.status==='ready'&&day.routeCard.artwork&&
+    scheduledDayRoute(day)?.signature===day.routeCard.signature?day.routeCard:undefined,[day]);
+  const drive=route.stops.length>1&&route.route?.legs?.length===route.stops.length-1&&
+    route.route.legs.every((l,i)=>l.mode==='driving'&&l.from===i&&l.to===i+1);
+  const photos=useMemo(()=>route.stops.map((p,i)=>{
+    const key=day.items.find(t=>t.id===route.visitIds[i])?.journey?.placeKey;
+    const place=places.find(item=>item.key===key&&sameMapPlace(item.point,p));
+    return place?pickerPlace(place):{...p,locationType:p.kind};
+  }),[route,places,day.items]);
+  const showDiagram=!!(card||drive)&&diagram;
   const cursor=active?(focused!=null&&route.visitIds[focused]===active?focused:route.stopByItem.get(active)):focused;
   const camera=cursor!=null&&cursor>=0?{point:route.stops[cursor],revision:cursor+1}:{revision:0};
   const [collapsed,collapse]=useState<boolean>();
@@ -56,17 +79,31 @@ export function DayMap({day,index,embedded=false,active,onPick}:{day:TripDay;ind
     return ()=>observer.disconnect();
   },[embedded]);
   const hidden=collapsed??(embedded&&!wide);
-  function pick(i:number){if(i<0)return;set(i);if(route.visitIds[i])onPick?.(route.visitIds[i]);}
+  function pick(i:number){if(i<0)return;illustrate(false);set(i);if(route.visitIds[i])onPick?.(route.visitIds[i]);}
   return <div className="qds-daily" ref={frame} data-embedded={embedded||undefined}>
     {embedded&&<div className="qds-section-head">
       <button type="button" className="qds-text" aria-expanded={!hidden} onClick={()=>collapse(!hidden)}>
         <Icon name="map" size={15}/>当天路线 <Icon name={hidden?'chevron-right':'chevron-down'} size={14}/></button>
       <button type="button" className="qds-text" onClick={()=>mapDay(index)}>展开地图<Icon name="expand" size={14}/></button>
     </div>}
-    {!hidden&&(route.route?<><div className="qds-map">
-      <TripMap owner={note.id} defer={embedded} items={day.items} scopeRoute={route.route} camera={camera}
-        onFocus={point=>pick(route.stops.indexOf(point))}/>
-    </div>
+    {!hidden&&(route.route?<>{(card||drive)&&<div className="qds-journey-actions">
+      <div role="group" aria-label="当天路线视图">
+        <button type="button" aria-pressed={!showDiagram} onClick={()=>illustrate(false)}>地图</button>
+        <button type="button" aria-pressed={showDiagram} onClick={()=>illustrate(true)}>路线图</button>
+      </div>
+      {drive&&<RouteNavigation stops={route.stops} mode="driving" label="全程导航" className="qds-directions"/>}
+    </div>}
+    {showDiagram?card?.artwork?
+      <ConfirmedRouteCard route={card.route} artwork={card.artwork} onOverview={()=>{set(undefined);illustrate(false)}}
+        onFocus={(point,scope)=>{
+          const index=scope.stops?.indexOf(point)??-1;
+          pick(index>=0&&route.stops[index]&&sameMapPlace(route.stops[index],point)?index:route.stops.findIndex(p=>sameMapPlace(point,p)));
+        }}/>:
+      <RouteDiagram route={route.route} photos={photos} locate={point=>pick(route.stops.indexOf(point))}/>:
+      <div className="qds-map">
+        <TripMap owner={note.id} defer={embedded} items={day.items} scopeRoute={route.route} camera={camera}
+          onFocus={point=>pick(route.stops.indexOf(point))}/>
+      </div>}
     <RouteRibbon items={day.items} index={cursor} pick={pick}/></>:<p className="qds-meta">这天还没有可定位的地点。</p>)}
   </div>;
 }
@@ -101,7 +138,7 @@ function Row({item,prev,i,day,onFocus,active,traffic=false}:{item:TripItem;prev?
   const transit=j&&j.mode!=='visit';
   const notice=legNotice(item,prev),url=directions(item);
   const mark=traffic&&transit?j.basis==='dated'?'有日期来源':j.basis==='reference'?'参考时刻':'建议时段':'';
-  const photos=tripPhotos(p,item);
+  const photos=tripPhotos(p,item),cover=linkedVisitCover(p,item);
   return <article className="qds-row" data-active={active||undefined} aria-current={active?true:undefined} data-stop={item.id}>
     {notice&&<div className={notice.risk?'qds-risk':'qds-meta'}>{notice.text}</div>}
     <div className="qds-row-main">
@@ -128,7 +165,9 @@ function Row({item,prev,i,day,onFocus,active,traffic=false}:{item:TripItem;prev?
         </div>
         {traffic?<Evidence item={item}/>:!!(j?.backup||j?.sources.length)&&<details className="qds-sources"><summary>{j?.backup?'备选与来源':'资料来源'}</summary><Evidence item={item}/></details>}
       </div>
-      {!!photos.length&&!traffic&&<button type="button" className="qds-visual qds-row-picture" aria-label={'看看'+p!.name} onClick={()=>open(p!)}><Picture photos={photos} alt={p!.name}/></button>}
+      {(cover||!!photos.length)&&!traffic&&p&&<button type="button" className="qds-visual qds-row-picture" aria-label={'看看'+p.name} onClick={()=>open(p)}>
+        {cover?<PlaceCover place={p}/>:<Picture photos={photos} alt={p.name}/>}
+      </button>}
     </div>
   </article>;
 }
@@ -165,9 +204,10 @@ function Neighbor({item,label}:{item:TripItem;label:string}){
   return <div className="qds-neighbor"><span>{label}</span><time>{visitWindow(item)}</time><span>{item.title}</span></div>;
 }
 export function Transit(){
-  const {plan,result,ask,busy,go,studio,day,legId,chooseLeg,arrange}=useStudio();
+  const {plan,result,ask,busy,go,studio,day,legId,chooseLeg,arrange,places}=useStudio();
+  const options=useMemo(()=>places.map(pickerPlace),[places]);
   const [fileError,fail]=useState('');
-  const [picked,choose]=useState<JourneyMode>(),[from,setFrom]=useState<string>(),[to,setTo]=useState<string>();
+  const [picked,choose]=useState<JourneyMode>(),[from,setFrom]=useState<ReadingPlace>(),[to,setTo]=useState<ReadingPlace>();
   const routePicker=useRef<HTMLSelectElement>(null);
   const {legs,current}=travelConnections(plan?.days||[],day,legId);
   const first=current?.item;
@@ -179,7 +219,17 @@ export function Transit(){
     requestAnimationFrame(()=>heading.current?.scrollIntoView({block:'nearest'}));
   };
   function add(){
-    arrange(newRide(),day);
+    const item=newRide();
+    // Only carry a query the reader has edited. Merely viewing a saved
+    // connection must not duplicate it when the reader starts another.
+    if(view==='query'&&(from||to||picked)){
+      item.journey!.mode=method;
+      if(origin.trim()&&target.trim()){
+        reviseRide(item,method,origin,target,{from:from?pickedPoint(from):departure,to:to?pickedPoint(to):arrival});
+        item.title='';
+      }
+    }
+    arrange(item,day);
   }
   const when=(item:TripItem,i:number)=>[travelDay(plan?.schedule?.startDate,i)||'第 '+(i+1)+' 天',item.visitTime?.start].filter(Boolean).join(' ');
   function chooseRoute(id:string,focus=false){
@@ -191,8 +241,9 @@ export function Transit(){
       routePicker.current?.scrollIntoView({block:'start'});
     }
   }
-  const origin=from??first?.journey?.from??'',target=to??first?.journey?.to??'',method=picked??first?.journey?.mode??'train';
-  const planned=!!current&&!!first?.journey&&origin===first.journey.from&&target===first.journey.to;
+  const origin=from?.label??first?.journey?.from??'',target=to?.label??first?.journey?.to??'',method=picked??first?.journey?.mode??'train';
+  const planned=!!current&&!!first?.journey&&!from&&!to;
+  const departure=from??first?.map?.from,arrival=to??first?.map?.to;
   const start=planned?when(first,current.day):'';
   const question=planned&&plan?connectionQuestion(plan.days,first.id,travelDay(plan.schedule?.startDate,current.day),method):undefined;
   const others=plan?.days.flatMap((d,i)=>{
@@ -200,7 +251,7 @@ export function Transit(){
     return remaining.length?[{d,i,remaining}]:[];
   })??[];
   const url=origin&&target&&(transitUrl(method,origin,target)||travelMapsUrl(
-    (planned&&first.map?.from)||{label:origin},(planned&&first.map?.to)||{label:target},journeyMode(method)));
+    departure||{label:origin},arrival||{label:target},journeyMode(method)));
   async function images(files:FileList|null){
     if(!files?.length)return;
     fail('');
@@ -233,8 +284,10 @@ export function Transit(){
       {(legs.length>1||(!first&&legs.length>0))&&<select aria-label="选行程中的路段" ref={routePicker} value={first?.id||''} onChange={e=>chooseRoute(e.target.value)}>
         {!first&&<option disabled value="">当天没有交通段，选择其他日期的路段</option>}
         {legs.map(({item,day:i})=><option key={item.id} value={item.id}>{when(item,i)}　{item.journey?.from} → {item.journey?.to}</option>)}</select>}
-      <div className="qds-pair"><input aria-label="出发地" placeholder="出发地" value={origin} onChange={e=>setFrom(e.target.value)}/>
-        <input aria-label="目的地" placeholder="目的地" value={target} onChange={e=>setTo(e.target.value)}/></div>
+      <div className="qds-pair">
+        <SinglePlaceField label="出发地" value={origin} choices={options} place={departure} change={(label,p)=>setFrom(p||{label})}/>
+        <SinglePlaceField label="目的地" value={target} choices={options} place={arrival} change={(label,p)=>setTo(p||{label})}/>
+      </div>
       <div className="qds-pills">{(['train','bus','flight','car','bike','walk','boat'] as const).map(m=>
         <button type="button" key={m} aria-pressed={method===m} onClick={()=>choose(m)}>{modeName[m]}</button>)}</div>
       {start&&(method==='bus'||method==='train')&&<span className="qds-meta">计划 {start} 出发。打开地图后，把「立即出发」换为行程日期和当地时间。</span>}

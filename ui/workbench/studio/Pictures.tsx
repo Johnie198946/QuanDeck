@@ -1,6 +1,10 @@
+import {areaLandmark,packagedPhoto} from '../map/placeSearchPhotos';
+import {areaKind} from '../../../src/data/maps/areaReference';
+import {currentPlacePhoto} from '../../../src/integration/placeLookup';
+import {desktopHost} from '../../../src/integration/desktop';
 import {atlasPreview} from '../../../src/data/atlasGuide';
 import {rememberDialogueCover} from '../../../src/data/studioStore';
-import {atlasCover,canFindCover,createAtlasPreviews,publicCover} from '../../../src/data/placePreview';
+import {atlasCover,canFindCover,publicCover} from '../../../src/data/placePreview';
 import {LoadingState} from '../../../src/components/ui/LoadingState';
 import {PlaceIllustration} from './PlaceIllustration';
 import {guidePhotos,placeAlbum,usePlaceCover,viewPhotoId,type ViewPhoto} from './placeCovers';
@@ -9,14 +13,20 @@ import {useStudio} from './context';
 import {sceneHint} from '../../../src/data/placeContinuity';
 import {useEffect,useRef,useState,useSyncExternalStore,type ReactNode} from 'react';
 import {Icon} from '../../../src/components/ui/Icon';
-import {desktopHost} from '../../../src/integration/desktop';
+import {RemoteImage,type ImageProps} from '../map/RemoteImage';
 import {publicImageLink} from '../../../src/data/outcomePictures';
 import {recommendationPoint,type StudioPlace} from '../../../src/data/travelStudio';
 import {noteMapGeneration,subscribeNoteMapGeneration} from '../map/noteMapSession';
-import type {PlaceGuide} from '../../../src/data/noteMap';
+import type {PlaceGuide,PlaceSearchResult} from '../../../src/data/noteMap';
 import {loadGuide} from '../PlaceGuidePanel';
 
 export type {ViewPhoto} from './placeCovers';
+function areaImage(place:StudioPlace):ViewPhoto|undefined{
+  const {point,capture}=place;
+  if(capture?.album?.hidden.length||!areaKind(point.kind))return;
+  const ref=areaLandmark({...point,locationType:point.kind});
+  if(ref)return {url:ref.url,caption:ref.caption,credit:ref.credit,page:ref.source,license:ref.licenseUrl,lic:ref.license};
+}
 export function useGuide(place:StudioPlace,enabled=true,first?:string){
   const {note,studio}=useStudio();
   const [resolved,receive]=useState<{key:string;guide?:PlaceGuide;issue?:string}>();
@@ -49,6 +59,8 @@ export function useGuide(place:StudioPlace,enabled=true,first?:string){
   // Loading Maps must not displace a photo the reader explicitly opened.
   const chosen=place.profile.photos.find(p=>p.url===first);
   if(chosen&&!photos.some(p=>p.url===first))photos.splice(7,1,chosen);
+  const area=!photos.length&&!place.capture?.album?.photos.length&&areaImage(place);
+  if(area)photos.push(area);
   const album=placeAlbum(place,photos);
   return {guide,photos:album,loading:lookup&&online&&!!(cover?.searching||cover?.repairing||(enabled||attempt)&&!result),
     issue:!lookup?undefined:online?result?.issue||cover?.issue:'已离线，联网后自动重试。',retry:()=>{
@@ -58,7 +70,7 @@ export function useGuide(place:StudioPlace,enabled=true,first?:string){
     }};
 }
 
-export function PlaceCover({place,children,count,compact}:{place:StudioPlace;children?:ReactNode;count?:boolean;compact?:boolean|'slot'}){
+export function PlaceCover({place,children,count,compact,preview,placeArt}:{place:StudioPlace;placeArt?:boolean;preview?:PlaceSearchResult['thumbnail'];children?:ReactNode;count?:boolean;compact?:boolean|'slot'}){
   const {note,studio,jobs}=useStudio();
   const node=useRef<HTMLSpanElement>(null);
   const [visible,show]=useState(false);
@@ -80,12 +92,19 @@ export function PlaceCover({place,children,count,compact}:{place:StudioPlace;chi
   const [ready,showMap]=useState('');
   useEffect(()=>{if(online)skip([])},[place.key,online]);
   const album=place.capture?.album;
-  const google=enabled&&cover?.google&&(!album?.photos.length&&!album?.cover||viewPhotoId(cover.google)===album?.cover)?cover.google:undefined;
+  // Reuse the exact short-lived search image only on screen. It never
+  // becomes a saved photo, cover selection or native thumbnail request.
+  const hit=enabled&&!album&&(preview||currentPlacePhoto(desktopHost(),place.point));
+  const recent:ViewPhoto|undefined=hit&&!broken.includes(hit.url)&&publicImageLink(hit.url)?
+    {url:hit.url,page:hit.source,credit:hit.credit,caption:place.name,google:true,authors:[{name:hit.credit,url:hit.source}]}:undefined;
+  const google=enabled&&cover?.google&&(!album?.photos.length&&!album?.cover||viewPhotoId(cover.google)===album?.cover)?cover.google:recent;
   const local=placeAlbum(place,place.profile.photos).filter(p=>!broken.includes(p.url));
   const linked=place.profile.photoLinks?.filter(p=>!broken.includes(p.url)&&!album?.hidden.includes(p.url)&&!!publicCover(p));
   const selected=album?.cover&&linked?.find(p=>p.url===album.cover);
   const attached=turn?.dialogue&&!turn.stopped&&!turn.dismissed&&linked?.[0];
-  const backup=selected||local[0]||attached||(!turn?.dialogue&&(cover?.wiki||cover?.preview));
+  const ref=areaImage(place);
+  const area=ref&&!broken.includes(ref.url)&&ref;
+  const backup=selected||local[0]||attached||area||(!turn?.dialogue&&(cover?.wiki||cover?.preview));
   const missing=visible&&enabled&&online&&!google&&!backup&&(place.added?.lookup||canFindCover(turn));
   const delay=cover?.searching&&!cover.issue?800:0;
   useEffect(()=>{
@@ -96,37 +115,21 @@ export function PlaceCover({place,children,count,compact}:{place:StudioPlace;chi
   },[note.id,place.turn,key,place.profile.id,missing,!!cover,cover?.recheck,delay]);
   const active=!!google&&ready===google.url;
   const credit=active&&<span className="qds-photo-credit"><span translate="no">Google Maps</span>
-    {google.authors?.map(a=><span key={a.name+a.url}>{a.name}</span>)}</span>;
+    {google.authors?.filter(a=>a.name!=='Google Maps').map(a=><span key={a.name+a.url}>{a.name}</span>)}</span>;
   const visual=<span ref={node} className="qds-visual" data-place-cover="" data-map-photo={active||undefined}>
-    {turn?.dialogue?backup?<span className="qds-no-image" role="status" aria-label="正在加载实景"><Icon name="picture" size={24}/></span>:
+    {turn?.dialogue&&!placeArt?backup?<span className="qds-no-image" role="status" aria-label="正在加载实景"><Icon name="picture" size={24}/></span>:
       <Picture photos={[]} alt={place.name}/>:<PlaceIllustration place={place}/>}
-    {!active&&backup&&<SourceImage key={backup.url} photo={backup} alt={place.name} cover={visible} shared={!!place.profile.catalogAt}
-      dialogue={turn?.dialogue} onReady={turn?.dialogue&&!local.length?()=>rememberDialogueCover(note.id,place,backup):undefined}
+    {!active&&backup&&<SourceImage key={backup.url} photo={backup} alt={place.name} cover={visible} shared={!!place.profile.catalogAt||atlasCover(backup.url)}
+      dialogue={turn?.dialogue} onReady={turn?.dialogue&&!local.length&&backup!==area?()=>rememberDialogueCover(note.id,place,backup):undefined}
       fail={()=>{if(enabled)fail(backup.url);skip(old=>old.includes(backup.url)?old:[...old,backup.url])}}/>}
-    {google&&<SourceImage key={google.url} photo={google} alt={place.name} cover onReady={()=>showMap(google.url)}
-      fail={()=>{showMap('');fail(google.url)}}/>}
+    {google&&<SourceImage key={google.url} photo={google} alt={place.name} cover searchThumb={google===recent} onReady={()=>showMap(google.url)}
+      fail={()=>{showMap('');if(google===recent)skip(old=>[...old,google.url]);else fail(google.url)}}/>}
     {count&&local.length>1&&!active&&<small><Icon name="picture" size={12}/>{local.length}</small>}
     {!compact&&credit}
     {!compact&&children}
   </span>;
   return compact?<>{visual}<span className={compact==='slot'?'qds-slot-title':undefined}>{children}{credit}</span></>:visual;
 }
-
-// The same verified cover can appear in chat and in the grid. Share the
-// native thumbnail read and only use the remote URL if that read fails.
-const previews=createAtlasPreviews();
-const thumbnails=new Map<string,Promise<string>>();
-function thumbnail(url:string){
-  const prior=thumbnails.get(url);
-  if(prior)return prior;
-  const request=desktopHost()?.travelPicture?.(url);
-  if(request){
-    const task=request.catch(()=>'').finally(()=>thumbnails.delete(url));
-    thumbnails.set(url,task);
-    return task;
-  }
-}
-type ImageProps={dialogue?:boolean;shared?:boolean;photo:ViewPhoto;alt:string;full?:boolean;zoom?:boolean;fail:()=>void;cover?:boolean;onReady?:()=>void};
 
 function SourceImage(props:ImageProps){
   if(props.photo.fileId)return <SavedImage {...props}/>;
@@ -169,78 +172,18 @@ function PublishedImage(props:ImageProps){
     image.src=url;
     return ()=>{image.onload=null};
   },[id,zoom,expanded,photo.url,photo.preview]);
+  if(packagedPhoto(photo.url))return <img alt={alt} src={photo.url} decoding="async" data-ready={ready||undefined}
+    onLoad={()=>{show(true);onReady?.()}} onError={props.fail}/>;
   if(!id||broken)return <RemoteImage {...props}/>;
   return <img loading={full||cover?'eager':'lazy'} decoding="async" alt={alt} referrerPolicy="no-referrer"
     crossOrigin={expanded?'anonymous':undefined} data-ready={ready||undefined}
     src={expanded||import.meta.env.BASE_URL+'travel/'+id+'.webp'}
     onLoad={()=>{show(true);onReady?.()}} onError={()=>expanded?expand(''):skip(true)}/>;
 }
-function RemoteImage({photo,alt,full,fail,cover,onReady,dialogue,shared}:ImageProps){
-  const failure=useRef(fail);
-  failure.current=fail;
-  const url=publicImageLink(photo.url);
-  const atlas=!!(shared&&!full&&!photo.cached&&!photo.google&&url&&url===photo.url&&atlasCover(url)&&desktopHost()?.travelPicture);
-  const [rescue,load]=useState<string|undefined>(()=>(photo.cached&&!full||atlas)?undefined:'');
-  const [ready,show]=useState(false);
-  useEffect(()=>{
-    if(!url){fail();return}
-    if(rescue!==undefined||atlas&&!cover)return;
-    // The desktop catalogue connection is already warm. Wait for visible
-    // covers only, and fall back to HTTPS if the native read stalls.
-    const cached=atlas&&previews.get(url);
-    if(cached){load(cached);return}
-    let live=true;
-    const timer=atlas?setTimeout(()=>{live=false;load('')},450):undefined;
-    const task=thumbnail(url);
-    if(task)void task.then(data=>{if(live){clearTimeout(timer);load(data||'')}});
-    else {clearTimeout(timer);load('')}
-    return ()=>{live=false;clearTimeout(timer)};
-  },[url,rescue,atlas,cover]);
-  // Keep fast originals. If the publisher stalls, Chat and Ideas share
-  // one native thumbnail request. Never replace a photo already displayed.
-  useEffect(()=>{
-    if(!url||!cover||!shared||atlas||full||ready||rescue!=='')return;
-    let live=true;
-    const timer=setTimeout(()=>{
-      void thumbnail(url)?.then(data=>{if(live&&data)load(data)});
-    },1200);
-    return ()=>{live=false;clearTimeout(timer)};
-  },[url,cover,shared,atlas,full,ready,rescue]);
-  useEffect(()=>{
-    if(!cover||ready)return;
-    const timer=setTimeout(()=>failure.current(),dialogue?45000:6000);
-    return ()=>clearTimeout(timer);
-  },[url,ready,cover,dialogue]);
-  if(!url||rescue===undefined)return null;
-  // The public Commons CDN may set its own cookies. Never send those back
-  // from the reader, even when the user cycles through the whole album.
-  const anonymous=/^https:\/\/(?:thumb|upload)\.wikimedia\.org\//.test(url);
-  return <img loading={full||cover?'eager':'lazy'} decoding="async" referrerPolicy="no-referrer"
-    crossOrigin={anonymous?'anonymous':undefined} alt={alt}
-    src={rescue||url} data-ready={ready||undefined} onLoad={e=>{
-      const {naturalWidth:w,naturalHeight:h}=e.currentTarget;
-      if(dialogue?w<200||h<120||w*h>48000000:w<150||h<96){
-        if(atlas&&rescue){previews.remove(url);load('')}else fail();
-        return;
-      }
-      if(atlas&&rescue&&!previews.get(url))previews.put(url,rescue);
-      show(true);onReady?.();
-    }} onError={()=>{
-      if(atlas){
-        if(rescue){previews.remove(url);load('')}else fail();
-        return;
-      }
-      const host=desktopHost();
-      if(rescue||photo.google||photo.cached&&!full||!host?.travelPicture){fail();return}
-      const retry=full?host.travelPicture(url,true):thumbnail(url);
-      if(!retry){fail();return}
-      void retry.then(data=>data?load(data):fail(),fail);
-    }}/>;
-}
 export function Picture({photos,alt,full,zoom,onFail}:{photos:ViewPhoto[];alt:string;full?:boolean;zoom?:boolean;onFail?:(url:string)=>void}){
   const [bad,skip]=useState<string[]>([]);
   const photo=photos.find(p=>!bad.includes(p.url));
-  return photo?<SourceImage key={photo.url} photo={photo} alt={alt} full={full} zoom={zoom}
+  return photo?<SourceImage key={photo.url} photo={photo} alt={alt} full={full} zoom={zoom} shared={!full&&atlasCover(photo.url)} cover={!full&&atlasCover(photo.url)}
     fail={()=>{skip(old=>[...old,photo.url]);onFail?.(photo.url)}}/>:
     <span className="qds-no-image" role="img" aria-label={photos.length?'照片加载失败':'还没有可用的实景'}>
       <Icon name="picture" size={27}/><span aria-hidden="true">{photos.length?'照片加载失败':'暂无实景'}</span>

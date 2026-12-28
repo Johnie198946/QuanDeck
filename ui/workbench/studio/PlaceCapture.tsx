@@ -59,7 +59,8 @@ function usePage(url?:string){
 
 export function PlaceCapture({place,files,text='',inline,full,formRef,done}:Props){
   const {studio,note,places,notify,jobs}=useStudio();
-  const [scope]=useState({brief:studio.briefRevision,membership:studio.membershipRevision});
+  const [scope]=useState(()=>({brief:studio.briefRevision,membership:studio.membershipRevision,
+    transient:!!place?.added&&!places.some(p=>p.key===place.key)}));
   const [extra,paste]=useState(inline?'':text);
   const [expanded,expand]=useState(false);
   const [editing,focusField]=useState<typeof editable[number]>();
@@ -90,9 +91,9 @@ export function PlaceCapture({place,files,text='',inline,full,formRef,done}:Prop
   const google=edits.provider===undefined?
     target&&(target.capture?.google||target.point.placeId&&target.added?.lookup)?{point:target.point}:undefined:
     edits.provider?location:undefined;
-  const album=useCapturePhotos(target,url,held?undefined:page.current?.images,files,google);
+  const album=useCapturePhotos(target,url,held?undefined:page.current?.images,files,google,edits.catalog,edits.provider!==undefined);
   const picked:PlaceDetails={name:target?.name||name,...(url||edits.url)&&{url:url||edits.url},
-    placeId:edits.provider!==undefined?edits.placeId:!held?candidate.placeId:undefined,provider:edits.provider};
+    placeId:edits.provider!==undefined?edits.placeId:!held?candidate.placeId:undefined,provider:edits.provider,catalog:edits.catalog};
   for(const key of editable){
     if(edits[key]!==undefined)picked[key]=edits[key];
     else if(!held&&candidate[key]&&!(key==='coordinates'?target?.point.lat!=null||target?.point.placeId:target?.profile[key]))
@@ -110,7 +111,7 @@ export function PlaceCapture({place,files,text='',inline,full,formRef,done}:Prop
   const fields=detailFields.filter(k=>k!=='address'&&(expanded||editing===k||field(k).trim()));
   const already=target&&studio.favorites.includes(target.key);
   const submit=already?'保存补充':busy?'先存到想去':'存到想去';
-  const update=(patch:PlaceDetails)=>{edit(e=>({...e,...patch}));fail('')};
+  const update=(patch:PlaceDetails)=>{edit(e=>({...e,...patch,...patch.provider!==undefined&&{catalog:patch.catalog}}));fail('')};
   function changeText(s:string){paste(s);confirm(false);fail('')}
   function chooseLocation(patch:PlaceDetails,point:PhotoSelection['point'],thumbnail?:PhotoSelection['thumbnail']){
     setLocation(patch.provider?{point,thumbnail}:undefined);

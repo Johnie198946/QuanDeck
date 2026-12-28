@@ -20,6 +20,18 @@ function browserSearch(host:MapBridge,key:string,query:string) {
   return result;
 }
 
+// A selected row can reuse the same live thumbnail while its search is
+// current. Never export it, cache it on disk or match it by name alone.
+export function currentPlacePhoto(host:MapBridge|undefined,point:GoogleNotePoint){
+  if(!host||point.personalPin||point.openSource)return;
+  for(const entry of recent.get(host)?.values()??[]){
+    if(entry.until<=Date.now())continue;
+    const hit=entry.results.find(p=>p.thumbnail&&(point.placeId?p.placeId===point.placeId:
+      point.lat!=null&&point.lon!=null&&p.label===point.label&&p.lat===point.lat&&p.lon===point.lon));
+    if(hit?.thumbnail)return hit.thumbnail;
+  }
+}
+
 // Reuse the provider's editorial card, never a review or a same-name
 // branch. This text is only shown in the sheet, never stored on the trip.
 export async function mapOverview(host:MapBridge|undefined,point:GoogleNotePoint,region:string,refresh=false){

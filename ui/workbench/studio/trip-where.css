@@ -1,8 +1,8 @@
 .qds-where{min-width:0;display:grid;gap:9px;container-type:inline-size}
-.qds-where ol{list-style:none;padding:0;margin:0;display:grid;gap:6px;min-width:0}
-.qds-where ol>li{display:flex;align-items:center;gap:6px;padding:8px 7px;border:1px solid var(--qr-line);border-radius:13px;min-width:0;flex-wrap:wrap}
-.qds-where ol>li[data-editing]{border-color:var(--qr-accent)}
-.qds-where ol>li[data-moving]{opacity:.55}
+.qds-where>ol{list-style:none;padding:0;margin:0;display:grid;gap:6px;min-width:0}
+.qds-where>ol>li{display:flex;align-items:center;gap:6px;padding:8px 7px;border:1px solid var(--qr-line);border-radius:13px;min-width:0;flex-wrap:wrap}
+.qds-where>ol>li[data-editing]{border-color:var(--qr-accent)}
+.qds-where>ol>li[data-moving]{opacity:.55}
 .qds-where .qr-place-visual{width:44px;height:44px;flex:none;overflow:hidden;border-radius:9px;background:var(--qr-hover)}
 .qds-where .qr-place-visual img{width:100%;height:100%;object-fit:cover}
 .qds-where .qds-where-name{flex:1;min-width:0;display:grid;gap:2px;text-align:left;padding:2px}
@@ -42,11 +42,21 @@ html[data-workbench=desktop] .qds-where .qr-place-options{margin:6px 0 0;max-hei
 .qds-where .qr-place-options li :is(strong,small){white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .qds-where .qr-place-hint,.qds-where .qr-place-online{font-size:12px;padding:7px;color:var(--qr-muted)}
 @container(max-width:354px){
- .qds-where ol>li{column-gap:4px;padding:6px}
- .qds-where ol>li>.qr-place-visual{width:30px;height:30px}
- .qds-where ol>li .qds-where-name{min-width:calc(100% - 95px)}
- .qds-where ol>li>.qds-icon{order:2}
- .qds-where ol>li>.qds-where-days{order:3;margin-left:auto}
- .qds-where ol>li>.qds-where-mode{order:4}
- .qds-where ol>li>.qds-where-order{order:5}
+ .qds-where>ol>li{column-gap:4px;padding:6px}
+ .qds-where>ol>li>.qr-place-visual{width:30px;height:30px}
+ .qds-where>ol>li .qds-where-name{min-width:calc(100% - 95px)}
+ .qds-where>ol>li>.qds-icon{order:2}
+ .qds-where>ol>li>.qds-where-days{order:3;margin-left:auto}
+ .qds-where>ol>li>.qds-where-mode{order:4}
+ .qds-where>ol>li>.qds-where-order{order:5}
 }
+
+.qds-where .qr-place-photo-credits{padding-inline:4px;font-size:11px}
+.qds-where .qr-place-photo-credits p{margin-block:6px}
+.qds-where-recent{display:flex;gap:7px;overflow-x:auto;scrollbar-width:thin;padding:2px}
+.qds-where-recent:empty{display:none}
+.qds-where-recent button{display:flex;align-items:center;gap:6px;border:1px solid var(--qr-line);border-radius:10px;min-width:0;max-width:145px;padding:4px 9px 4px 4px;flex:none;font-size:12px}
+.qds-where-recent button>span:last-child{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.qds-where .qr-place-visual>.qds-visual{width:100%;height:100%;border-radius:inherit}
+.qds-where-recent .qds-visual,.qds-stop-recent .qds-visual{position:relative;flex:none;display:block;height:26px;width:26px;overflow:hidden;border-radius:6px}
+.qds-where-recent .qds-illustration>span,.qds-stop-recent .qds-illustration>span{display:none}

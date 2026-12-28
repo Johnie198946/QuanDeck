@@ -1,12 +1,45 @@
 import {useEffect,useRef,useState} from 'react';
 import {desktopHost,type GoogleNotePoint} from '../../../src/integration/desktop';
-import {placeIcon} from '../../../src/data/maps/placeSymbol';
-import {Icon} from '../../../src/components/ui/Icon';
+import {PlaceIllustration} from '../studio/PlaceIllustration';
+import type {ReadingPlace} from '../../../src/data/maps/readingPlace';
+import {atlasCover} from '../../../src/data/maps/placeMedia';
+import {currentPlacePhoto} from '../../../src/integration/placeLookup';
+import {catalogVisual,areaLandmark,landmarkPhoto,cachedPlacePhoto,type PlacePhoto} from './placeSearchPhotos';
+import {RemoteImage} from './RemoteImage';
 import './place-visual.css';
 
 type VisualState={key:string;url?:string;kind?:'photo'|'map'};
 
-export function PlaceVisual({place,large=false,resolve=false}:{place:GoogleNotePoint;large?:boolean;resolve?:boolean}) {
+function Illustration({place}:{place:GoogleNotePoint&{locationType?:string}}){
+  return <PlaceIllustration place={{key:place.label,name:place.label,kind:place.locationType||place.kind||''}}/>;
+}
+
+type ThumbProps={place:ReadingPlace;resolve?:boolean;photo?:PlacePhoto;option?:boolean;priority?:boolean;google?:boolean;onFailure?:(url:string)=>void};
+export function PlaceThumb({place,resolve=false,photo,option=false,priority=false,google,onFailure}:ThumbProps){
+  const [failed,skip]=useState<string[]>([]);
+  const current=!photo&&currentPlacePhoto(desktopHost(),place);
+  const view=[photo,catalogVisual(place),landmarkPhoto(place),current&&{...current,caption:place.label},
+    cachedPlacePhoto(place),areaLandmark(place)].find((p):p is PlacePhoto=>!!p&&!failed.includes(p.url));
+  if(!view&&!option&&(resolve||!!place.placeId||place.lat!=null&&!place.openSource&&!place.personalPin))
+    return <FrameVisual place={place} resolve={resolve}/>;
+  const atlas=view&&atlasCover(view.url);
+  const commons=view?.url.startsWith('https://thumb.wikimedia.org/');
+  const provider=atlas?'atlas':google||current&&view?.url===current.url?'google':commons?'commons':undefined;
+  function fail(){
+    if(!view)return;
+    skip(prior=>prior.includes(view.url)?prior:[...prior,view.url]);
+    onFailure?.(view.url);
+  }
+  return <span className="qr-place-visual" data-visual-kind={view?'photo':'illustration'} data-photo-provider={provider}
+    title={view?[view.caption,view.credit,view.license].filter(Boolean).join(' · '):place.label+' · 示意图'}>
+    <Illustration place={place}/>
+    {view&&(atlas?<RemoteImage key={view.url} photo={{url:view.url,credit:view.credit,caption:view.caption,page:view.source}} alt={view.caption} shared cover fail={fail}/>:
+      <img key={view.url} src={view.url} alt={view.caption} crossOrigin={commons?'anonymous':undefined} decoding="async" fetchPriority={priority?'high':'auto'}
+        referrerPolicy="no-referrer" onLoad={e=>{e.currentTarget.dataset.ready='true'}} onError={fail}/>)}
+  </span>;
+}
+
+function FrameVisual({place,large=false,resolve=false}:{place:GoogleNotePoint;large?:boolean;resolve?:boolean}) {
   const {label,address,lat,lon,placeId}=place;
   const pointKey=JSON.stringify([label,address,lat,lon,placeId]);
   const [view,setView]=useState<VisualState>();
@@ -76,8 +109,8 @@ export function PlaceVisual({place,large=false,resolve=false}:{place:GoogleNoteP
     };
   },[label,address,lat,lon,placeId,pointKey,resolve,place.personalPin]);
   return <span ref={shell} className={'qr-place-visual'+(large?' qr-place-visual-large':'')}
-    data-visual-kind={current?.kind ?? 'icon'}>
-    {!current?.kind && <span className="qr-place-visual-placeholder" aria-hidden="true"><Icon name={placeIcon(place.kind,label)} size={large?38:19}/></span>}
+    data-visual-kind={current?.kind ?? 'illustration'}>
+    {!current?.kind && <Illustration place={place}/>}
     {current?.url && <iframe ref={frame} title={(current.kind==='photo'?'地点实拍 · ':'地图预览 · ')+label}
       src={current.url} aria-hidden={!current.kind || undefined} data-loading={!current.kind || undefined}
       tabIndex={large && current.kind==='photo'?0:-1} sandbox="allow-scripts allow-same-origin" referrerPolicy="no-referrer"/>}

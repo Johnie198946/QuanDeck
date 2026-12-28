@@ -37,20 +37,34 @@ export function noteMapDirectionsRequest(question, quote, previousQuestion = '')
 }
 
 function snapshotText(snapshot) {
-  return Array.from(snapshot.matchAll(/^\s*text ("(?:[^"\\]|\\.)*")\s*$/gm), match => JSON.parse(match[1]))
+  return Array.from(snapshot.matchAll(/^[ \t]*(?:(?:text|h[1-6]) )?("(?:[^"\\]|\\.)*")[ \t]*$/gm), match => JSON.parse(match[1]))
     .filter(text => !/^[\uE000-\uF8FF]+$/.test(text));
 }
 
-export function readDirectionsSnapshot(snapshot) {
+// Ego Lite 2.3 prints @ references, CSS labels and bare text. Keep the
+// previous accessibility format for clients still on the older release.
+function routeEndpoints(snapshot) {
+  const endpoints = [];
+  for (const [,field,quoted] of snapshot.matchAll(/^[ \t]*textbox (?:@\d+ [^\n]*?aria-label=)?"(出发地|目的地|Starting point|Destination|Choose starting point|Choose destination)\s+((?:[^"\\]|\\.)+)"(?:\s+\[ref=|\])/gmi)) {
+    const index = /^(?:出发地|(?:choose )?starting point)$/i.test(field) ? 0 : 1;
+    const label=JSON.parse('"'+quoted+'"').trim();
+    if(label&&!endpoints[index])endpoints[index]=label;
+  }
+  return endpoints[0]&&endpoints[1]?endpoints:[];
+}
+
+export function readDirectionsSnapshot(snapshot,mode) {
   const panel = snapshot.match(/^([ \t]*)main "(?:路线|Directions)"[^\n]*\n([\s\S]*)/mi);
   if (!panel) return [];
   const lines = panel[2].split('\n');
   const end = lines.findIndex(line => line.trim() && line.search(/\S/) <= panel[1].length);
   const inside = lines.slice(0, end === -1 ? undefined : end).join('\n');
-  const cards = inside.split(/^([ \t]*)(?:link|button)(?: "[^"]*")? \[ref=\d+[^\n]*\]\n\1  image "(?:驾车|步行|公共交通|骑行|骑车|Driving|Walking|Transit|Cycling|Bicycling)"[^\n]*\n/gmi);
+  const cards = inside.split(/^([ \t]*)(?:link|button)(?: "[^"]*")? (?:\[ref=\d+[^\n]*\]|@\d+[^\n]*)\n\1  image "(驾车|步行|公共交通|骑行|骑车|Driving|Walking|Transit|Cycling|Bicycling)"[^\n]*\n/gmi);
   const routes = [];
-  for (let i = 2; i < cards.length; i += 2) {
-    const indent = cards[i - 1].length;
+  const labels={driving:/^(?:驾车|driving)$/i,walking:/^(?:步行|walking)$/i,transit:/^(?:公共交通|transit)$/i,bicycling:/^(?:骑行|骑车|cycling|bicycling)$/i};
+  for (let i = 3; i < cards.length; i += 3) {
+    if(mode&&!labels[mode]?.test(cards[i-1]))continue;
+    const indent = cards[i - 2].length;
     const siblings = cards[i].split('\n');
     const limit = siblings.findIndex(line => line.trim() && line.search(/\S/) <= indent);
     const text = snapshotText(siblings.slice(0, limit === -1 ? undefined : limit).join('\n'));
@@ -91,15 +105,16 @@ const task = await (typeof createTaskSpace==='function'?createTaskSpace:taskSpac
 const page = task.page("p1");
 try {
   await page.goto(${JSON.stringify(url)}, {timeout: 20000});
-  await page.waitForFunction(() => /(?:\\d\\s*(?:分钟|小时|公里|mins?|hours?|km|mi)|找不到路线|couldn.t find|no route)/i.test(document.body?.innerText ?? ""), undefined, {timeout: 20000}).catch(() => {});
+  await page.waitForFunction(() => /(?:\\d\\s*(?:分钟|小时|公里|mins?|hours?|km|mi)|找不到路线|无法计算从|couldn.t find|no route)/i.test(document.body?.innerText ?? ""), undefined, {timeout: 20000}).catch(() => {});
   // Maps may show a time in the mode selector while both endpoint fields
   // are still empty. Only accept the card once the two labels also exist.
+  const routeEndpoints = ${routeEndpoints.toString()};
   let snapshot;
   for(let n=0;n<12;n++){
     snapshot = await page.snapshot({scope:"full_page"});
-    if((snapshot.match(/textbox "(?:出发地|目的地|Starting point|Destination|Choose starting point|Choose destination)\\s+/gi)?.length>=2 &&
+    if((routeEndpoints(snapshot).length===2 &&
         /main "(?:路线|Directions)"/i.test(snapshot) && /image "(?:驾车|步行|公共交通|骑行|骑车|Driving|Walking|Transit|Cycling|Bicycling)"/i.test(snapshot)) ||
-        /找不到路线|couldn.t find|no route/i.test(snapshot))break;
+        /找不到路线|无法计算从|couldn.t find|no route/i.test(snapshot))break;
     if(n<11)await new Promise(resolve=>setTimeout(resolve,300));
   }
   console.log("QUANDECK_MAP_RESULT " + JSON.stringify({snapshot,transitOptions:${withTransitOptions?'await page.evaluate('+visibleTransitOptions.toString()+')':'[]'}}));
@@ -136,12 +151,11 @@ export async function lookupNoteMapDirections(request, { findBrowser, signal, ru
     signal?.throwIfAborted();
     throw Error('Ego Lite 未能读取 Google Maps。请检查 Ego Lite 是否已启动、Google Maps 是否可访问，然后重试。');
   }
-  const routes = typeof page?.snapshot === 'string' ? readDirectionsSnapshot(page.snapshot) : [];
-  const places = typeof page?.snapshot === 'string'
-    ? Array.from(page.snapshot.matchAll(/^\s*textbox "(?:出发地|目的地|Starting point|Destination|Choose starting point|Choose destination)\s+((?:[^"\\]|\\.)+)" \[ref=/gmi),
-      match => JSON.parse('"' + match[1] + '"')).slice(0, 2)
-    : [];
+  const routes = typeof page?.snapshot === 'string' ? readDirectionsSnapshot(page.snapshot,mode) : [];
+  const places = typeof page?.snapshot === 'string' ? routeEndpoints(page.snapshot) : [];
   if (!routes.length || places.length !== 2 || (mode !== 'transit' && !routes.some(item => item.length))) {
+    if(places.length===2&&/找不到路线|无法计算从|couldn.t find|no route/i.test(page.snapshot))
+      throw Error('Google Maps 未提供这两站之间的'+modes[mode]+'路线。请改用其他出行方式或核对站点。');
     throw Error('Google Maps 没有返回可用的路线数据。请核对出发地、目的地或出行方式后重试。');
   }
 
@@ -179,16 +193,36 @@ try {
   // search URL with a marker. Wait briefly for the precise pin, never /@.
   if(await page.evaluate(()=>!!document.querySelector('h1')&&!document.querySelector('[role="feed"] a[aria-label][href*="/maps/place/"]')&&!location.pathname.includes('!3d')))
     await page.waitForFunction(()=>location.pathname.includes('!3d')||!!document.querySelector('[role="feed"] a[aria-label][href*="/maps/place/"]'),undefined,{timeout:3600}).catch(()=>{});
-  // A missing photo must not hold up the name, address or map link.
+  // Maps fills lazy images and types after the links. Give them one short
+  // window, without blocking on a broken photo or scrolling the results.
+  await page.waitForFunction(()=>{
+    const cards=[...document.querySelectorAll('[role="feed"] a[aria-label][href*="/maps/place/"]')].slice(0,4);
+    const ready=root=>[...(root?.querySelectorAll('img')??[])].some(img=>(img.currentSrc||img.src).includes('.googleusercontent.com/'));
+    return cards.length ? cards.every(a=>ready(a.closest('[role="article"], .Nv2PK')??a.parentElement))
+      : ready(document.querySelector('button[jsaction*="heroHeaderImage"],button[jsaction*="placeHeroHeaderImage"]')) ||
+        /没有找到|未找到结果|no results|can.t find/i.test(document.body?.innerText??'');
+  },undefined,{timeout:800}).catch(()=>{});
   const result = await page.evaluate(() => {
     const photoIn = root => [...(root?.querySelectorAll('img') ?? [])].flatMap(img=>[img.currentSrc,img.src])
       .find(src=>{try{const url=new URL(src);return url.hostname.endsWith('.googleusercontent.com') && ['/p/','/gps-cs-s/','/grass-cs/','/places/'].some(path=>url.pathname.startsWith(path));}catch{return false;}});
+    const hotel=text=>/^[1-5]\\s*(?:星[级級]酒店|星[级級]飯店|[- ]?star hotel)$/i.test(text.trim());
     const feed=document.querySelector('[role="feed"]');
     const rows = [...(feed??document).querySelectorAll('a[aria-label][href*="/maps/place/"]')].flatMap(link=>{
       const card=link.closest('[role="article"], .Nv2PK') ?? link.parentElement;
       const sponsored=(card?.innerText??'').split(/\\r?\\n/).some(line=>
         /^(赞助商|贊助商|赞助内容|廣告|广告|スポンサー(?:広告)?|sponsored|ad|advertisement)$/i.test(line.trim()));
-      return sponsored ? [] : [{url:link.href,label:link.getAttribute('aria-label'),image:photoIn(card)}];
+      if(sponsored)return [];
+      // Use only the public category and street line. Additional rows can
+      // contain opening hours, snippets or a different nearby business.
+      const lines=[...(card?.querySelectorAll('.W4Efsd')??[])].map(n=>n.innerText.split('\\n')[0]);
+      const fields=lines.find(line=>line.includes('·')&&!/^\\s*\\d/.test(line))?.split('·')
+        .map(value=>value.replace(/[\\uE000-\\uF8FF]/g,'').trim()).filter(Boolean)??[];
+      const [category,...rest]=fields;
+      const kind=lines.some(hotel)?'hotel':category;
+      const address=rest.filter(text=>!/^[$¥₩€£]|^(?:已结束营业|营业中|Open|Closed)/i.test(text)).at(-1);
+      const star=card?.querySelector('[role="img"][aria-label*="星级"],[role="img"][aria-label*="stars" i]')?.getAttribute('aria-label');
+      const rating=Number(star?.match(/^([0-5](?:[.,]\\d+)?)\\s*(?:星级|stars)/i)?.[1]?.replace(',','.'));
+      return [{url:link.href,label:link.getAttribute('aria-label'),image:photoIn(card),address,kind,rating}];
     }).slice(0,8);
     if (rows.length) return {rows};
     // Maps can render a complete single-place sheet while retaining the original
@@ -199,7 +233,9 @@ try {
       // Only the editorial overview on the single-place sheet. Do not
       // collect ratings, visitor reviews, ads or other businesses nearby.
       const overview=document.querySelector('[role="main"] .y0K5Df .PYvSYb')?.innerText?.trim();
-      return {rows:[{label:document.querySelector('h1')?.textContent,address,url:location.href,image:photoIn(hero),overview}]};
+      const kind=document.querySelector('button[jsaction*="category"]')?.textContent?.trim() ||
+        (document.querySelector('[role="main"]')?.innerText.split('\\n').slice(0,10).some(hotel)?'hotel':undefined);
+      return {rows:[{label:document.querySelector('h1')?.textContent,address,kind,url:location.href,image:photoIn(hero),overview}]};
     }
     return {rows,empty:/没有找到|未找到结果|no results|can.t find/i.test(document.body?.innerText ?? '')};
   });
@@ -221,7 +257,9 @@ try {
     try {
       const link=new URL(row.url);
       if (link.origin!=='https://www.google.com' || link.username || link.password) return [];
-      const address=typeof row.address==='string' ? row.address.trim().slice(0,250) : '';
+      const address=typeof row.address==='string'&&!/[<>@\r\n]|https?:/i.test(row.address) ? row.address.trim().slice(0,250) : '';
+      const kind=typeof row.kind==='string'&&/^[\p{L}][\p{L}\p{M} _-]{0,63}$/u.test(row.kind)
+        ? row.kind.trim().toLocaleLowerCase().replaceAll(' ','_') : undefined;
       link.search=''; link.hash='';
       if (!link.pathname.startsWith('/maps/place/')) {
         if (!address || link.pathname!=='/maps/search/') return [];
@@ -234,10 +272,11 @@ try {
       const placeId=link.pathname.match(/!19s([\w-]+)(?:!|$)/)?.[1];
       return [{label:row.label.trim().slice(0,150),url:link.href,...(address && {address}),
         ...(Number.isFinite(lat)&&Number.isFinite(lon)&&Math.abs(lat)<=90&&Math.abs(lon)<=180&&{lat,lon}),
-        ...(placeId && {placeId}),
+        ...(placeId && {placeId}),...(kind&&{kind}),
+        ...(Number.isFinite(row.rating)&&row.rating>0&&row.rating<=5&&{rating:row.rating}),
         ...(payload.rows.length===1&&point&&typeof row.overview==='string'&&row.overview.length<=300&&
           !/[<>@\uE000-\uF8FF]|https?:/i.test(row.overview)&&{mapSummary:row.overview.trim()}),
-        ...(typeof row.image==='string' && /^https:\/\/[\w.-]+\.googleusercontent\.com\/(?:p|gps-cs-s|grass-cs|places)\//.test(row.image) &&
+        ...(typeof row.image==='string' && row.image.length<=2048 && /^https:\/\/lh\d+\.googleusercontent\.com\/(?:p|gps-cs-s|grass-cs|places)\/[\w=@.-]+$/.test(row.image) &&
           {thumbnail:{url:row.image,source:link.href,credit:'Google Maps'}})}];
     } catch { return []; }
   });

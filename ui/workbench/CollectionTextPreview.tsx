@@ -3,15 +3,17 @@ import {HtmlPreview} from '../../src/components/runtime/HtmlPreview';
 import {ResultMarkdown} from '../../src/components/results/ResultDocument';
 import {SavedDirectionsMap} from './TaskResultRouteMap';
 import {Icon} from '../../src/components/ui/Icon';
-import {collectionPlace} from './collectionPlace';
+import {collectionPlace,collectionStop} from './collectionPlace';
+import {PlaceThumb} from './map/PlaceVisual';
+import type {GoogleNotePoint} from '../../src/data/noteMap';
 import {collectionTextFormat} from './collectionText';
 import {excerpt} from './collectionPresentation';
 
-type PreviewProps={text:string;title:string;quote?:boolean;sample?:boolean};
+type PreviewProps={text:string;title:string;quote?:boolean;sample?:boolean;point?:GoogleNotePoint};
 export function CollectionTextPreview(props:PreviewProps) {
   return <><CollectionBody {...props}/>{!props.sample && <SavedDirectionsMap text={props.text}/>}</>;
 }
-function CollectionBody({text,title,quote=false,sample=false}:PreviewProps) {
+function CollectionBody({text,title,quote=false,sample=false,point}:PreviewProps) {
   const format=collectionTextFormat(text,quote);
   const plain=useMemo(()=>{
     if (format==='HTML' && sample) {
@@ -25,10 +27,12 @@ function CollectionBody({text,title,quote=false,sample=false}:PreviewProps) {
   },[format,text,sample]);
   const place=collectionPlace(text);
   if(place){
-    const copy=<><span className="qcl-place-pin"><Icon name="pin" size={19}/></span><span><strong>{place.label||place.point||'地图地点'}</strong><small>{[place.provider,place.label&&place.point].filter(Boolean).join(' · ')}</small></span></>;
+    const selected=collectionStop(place.url,point);
+    const name=selected?.label||place.label||place.point;
+    const copy=<>{name?<PlaceThumb place={selected||{label:name}} option/>:<span className="qcl-place-pin"><Icon name="pin" size={19}/></span>}<span><strong>{name||'地图地点'}</strong><small>{[place.provider,selected?.address||place.label&&place.point].filter(Boolean).join(' · ')}</small></span></>;
     if(sample)return <div className="qcl-place is-sample">{copy}</div>;
     const notes=text.trim().split('\n').slice(1).join('\n').trim();
-    return <><a className="qcl-place" aria-label={'打开地图 '+(place.label||place.point||place.provider)} href={place.url} target="_blank" rel="noopener noreferrer">{copy}<Icon name="external" size={14}/></a>
+    return <><a className="qcl-place" aria-label={'打开地图 '+(name||place.provider)} href={place.url} target="_blank" rel="noopener noreferrer">{copy}<Icon name="external" size={14}/></a>
       {notes && <ResultMarkdown text={notes}/>}</>;
   }
   if(format==='高亮')return <div className={'qcl-highlight'+(sample?' qcl-clamp':'')}><mark>{sample?excerpt(plain):plain}</mark></div>;

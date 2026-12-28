@@ -1,5 +1,6 @@
 import {useMemo,useState} from 'react';
-import {Icon} from '../../../src/components/ui/Icon';
+import {PlaceCover} from './Pictures';
+import {pickerPlace} from '../../../src/data/maps/tripDestinations';
 import {tripBrief} from '../../../src/data/tripBrief';
 import type {ReadingPlace} from '../../../src/data/maps/readingPlace';
 import {atlasPlace} from '../../../src/data/tripCatalog';
@@ -23,7 +24,7 @@ export function StopPlacePicker({initial='',onChoose,onName,onText,label,searchO
   const {places,studio,plan}=useStudio();
   const [seed]=useState(initial);
   const [query,change]=useState(seed),[error,warn]=useState('');
-  const points=useMemo<ReadingPlace[]>(()=>places.map(p=>({...p.point,label:p.name,address:p.profile.address||p.point.address||p.region})),[places]);
+  const points=useMemo<ReadingPlace[]>(()=>places.map(pickerPlace),[places]);
   const area=tripBrief(studio,plan).destination?.trim()||tripSearchArea(studio);
   const region=area.length<=40&&!hasSecret(area)&&/^[\p{L}\p{M}·\s-]+$/u.test(area)?area:'';
   const saved=places.filter(p=>studio.favorites.includes(p.key));
@@ -42,7 +43,7 @@ export function StopPlacePicker({initial='',onChoose,onName,onText,label,searchO
     {!query.trim()&&quick.length>0&&<div className="qds-stop-recent">
       <span>{saved.length?'想去':'本次旅行'}</span>
       {quick.map(p=><button type="button" key={p.key} className="qds-action" onClick={()=>onChoose(p)}
-        title={[p.name,p.profile.address||p.region].filter(Boolean).join(' · ')}><Icon name="map-pin" size={12}/><span>{p.name}</span></button>)}
+        title={[p.name,p.profile.address||p.region].filter(Boolean).join(' · ')}><PlaceCover place={p} placeArt/><span>{p.name}</span></button>)}
     </div>}
   </div>;
 }

@@ -17,7 +17,7 @@ export type TripSetupDraft={
 type Props={
   resume?:TripSetupDraft;back?:(value:TripSetupDraft)=>void;
   sourceTitle?:string;inheritedRefs?:Membership['refs'];
-  initial:TripBrief;saveOnly?:boolean;context?:string;editing?:boolean;seed:string;membership?:Membership;noteId?:string;
+  openDestination?:boolean;initial:TripBrief;saveOnly?:boolean;context?:string;editing?:boolean;seed:string;membership?:Membership;noteId?:string;
   close:()=>void;save:(value:TripBrief,scope:Membership,idea:string,includeSource:boolean)=>Promise<unknown>
 };
 const details=[
@@ -27,11 +27,11 @@ const details=[
 ] as const;
 type Field=typeof details[number][0];
 
-export function TripSetup({initial,editing,close,save,saveOnly,context,seed,membership,noteId,back,resume,sourceTitle,inheritedRefs}:Props){
+export function TripSetup({initial,editing,openDestination,close,save,saveOnly,context,seed,membership,noteId,back,resume,sourceTitle,inheritedRefs}:Props){
   const {projectSnapshots,api}=useWorkdeck();
   const [draft,set]=useState(resume?.fields||initial),[idea,describe]=useState(resume?.idea??seed);
   const [include,reference]=useState(resume?.include??false);
-  const [selected,select]=useState<Field>(),[calendar,open]=useState<HTMLButtonElement>();
+  const [selected,select]=useState<Field|undefined>(openDestination?'destination':undefined),[calendar,open]=useState<HTMLButtonElement>();
   const [link,scope]=useState<Membership|undefined>(resume?resume.link:membership);
   const refs=link?.refs??inheritedRefs??[];
   const [choosing,choose]=useState(false);

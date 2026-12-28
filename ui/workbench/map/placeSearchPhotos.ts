@@ -1,4 +1,8 @@
 import photos from './landmarks/catalog.json';
+import areaPhotos from './areaPhotos.json';
+import {destinationArea} from '../../../desktop/app/travel-query.mjs';
+import {areaKind,areaReference,isAreaPoint} from '../../../src/data/maps/areaReference';
+import {catalogPhoto} from '../../../src/data/maps/placeMedia';
 import mosqueUrl from './abu-dhabi-mosque.webp';
 import type { ReadingPlace } from '../../../src/data/maps/readingPlace';
 
@@ -15,6 +19,8 @@ function distance(place:ReadingPlace,lat:number,lon:number) {
 }
 // URLs point at packaged thumbnails. Only the browser-selected image is decoded.
 const thumbnails=import.meta.glob<string>('./landmarks/*.jpg',{eager:true,import:'default'});
+const bundledPhotos=new Set([mosqueUrl,...Object.values(thumbnails)]);
+export const packagedPhoto=(url:string)=>bundledPhotos.has(url);
 const names=new Map(photos.flatMap(p=>[p.label,...p.aliases].map(name=>[normal(name),p] as const)));
 export function landmarkPhoto(place:ReadingPlace):PlacePhoto|undefined {
   const photo=names.get(normal(place.label));
@@ -23,6 +29,33 @@ export function landmarkPhoto(place:ReadingPlace):PlacePhoto|undefined {
     return {url:thumbnails['./landmarks/'+photo.image],credit,license,licenseUrl,source,caption:photo.label};
   }
   if (abuDhabi.has(normal(place.label)) && distance(place,24.46,54.37)<0.30) return mosque;
+}
+export function catalogVisual(place:ReadingPlace):PlacePhoto|undefined{
+  const p=catalogPhoto(place.catalogPhoto);
+  if(p)return {url:p.url,source:p.page,caption:p.caption,credit:p.credit,license:p.lic,licenseUrl:p.license};
+}
+// Offline art is a photograph captioned with its own subject. This never
+// creates a destination or supplies a pin for the city that contains it.
+export function areaLandmark(place:ReadingPlace):PlacePhoto|undefined{
+  if(place.personalPin||place.openSource&&!isAreaPoint(place)||
+    (place.placeId||place.locationType)&&!areaKind(place.locationType))return;
+  if(place.lat!=null||place.lon!=null){
+    const ref=areaReference(place.label);
+    if(!ref||place.lat==null||place.lon==null||distance(place,ref.lat,ref.lon)>.5)return;
+  }
+  const area=destinationArea(place.label),name=area?.city||normal(place.label);
+  const subjects:Record<string,string>={'京都':'京都塔','大阪':'大阪城','东京':'东京晴空塔','日本':'东京塔','上海':'上海站','上海市':'上海站','shanghai':'上海站'};
+  const subject=names.get(subjects[name]);
+  if(subject&&!(place.lat!=null&&place.lon!=null&&name!=='日本'&&distance(place,subject.lat,subject.lon)>.5))return landmarkPhoto(subject);
+  const photoName=areaReference(place.label)?.subject||name;
+  if(!area||!Object.prototype.hasOwnProperty.call(areaPhotos,photoName))return;
+  // Only exact, closed-vocabulary areas have a public Commons reference.
+  // These are thumbnails linked to the licensed file, not a venue locator.
+  const [path,width,credit,license,terms]=areaPhotos[photoName as keyof typeof areaPhotos];
+  const file=String(path).split('/').pop()!;
+  return {url:'https://thumb.wikimedia.org/wikipedia/commons/thumb/'+path+'/'+width+'px-'+file,
+    caption:photoName+' · 城市风貌',credit:String(credit),source:'https://commons.wikimedia.org/wiki/File:'+file,
+    license:String(license),licenseUrl:'https://creativecommons.org/'+terms};
 }
 export const photoKey = (p:ReadingPlace) => JSON.stringify([p.label,p.lat,p.lon]);
 type QueryPage = { title:string; pageimage?:string; thumbnail?:{source:string}; pageprops?:{disambiguation?:string}; coordinates?:{lat:number;lon:number}[] };

@@ -10,7 +10,9 @@ import {placeIcon,symbolGroup} from '../../../src/data/maps/placeSymbol';
 import type {AtlasRow} from '../../../src/data/tripAtlas';
 import type {StudioPlace} from '../../../src/data/travelStudio';
 import type {PlaceSearchResult} from '../../../src/data/noteMap';
-import {directPlace} from '../placeSuggestions';
+import {directPlace,withDestination} from '../placeSuggestions';
+import {areaKind,areaReference} from '../../../src/data/maps/areaReference';
+import {publicImageLink} from '../../../src/data/publicImageLink';
 
 type Result={key:string;rows:PlaceSearchResult[];failed?:boolean};
 const none:PlaceSearchResult[]=[];
@@ -54,7 +56,7 @@ export function useMapSearch(query:string,places:StudioPlace[],center:StudioPlac
   const rows=current?.rows??none;
   const {matches,details}=useMemo(()=>{
     const found=[...local];
-    const details=new Map<string,{priceTier?:number;rating?:number;reviews?:number}>();
+    const details=new Map<string,{priceTier?:number;rating?:number;reviews?:number;thumbnail?:PlaceSearchResult['thumbnail']}>();
     for(const hit of rows){
       if(typeof hit?.label!=='string'||!hit.label.trim()||hasSecret(hit.label)||/[\r\n<>]|https?:/i.test(hit.label)||
         hit.lat==null||hit.lon==null||!Number.isFinite(hit.lat)||!Number.isFinite(hit.lon)||Math.abs(hit.lat)>90||Math.abs(hit.lon)>180)continue;
@@ -62,21 +64,34 @@ export function useMapSearch(query:string,places:StudioPlace[],center:StudioPlac
       const known=places.find(p=>sameMapPlace(p.point,hit));
       const place=known??selectedPlace(hit,hit.address||'',[],'online');
       if(!known){
-        const kind=typeof hit.kind==='string'&&/^[a-z_]{2,64}$/.test(hit.kind)?hit.kind:undefined;
+        const kind=typeof hit.kind==='string'&&/^[\p{L}][\p{L}\p{M}_-]{0,63}$/u.test(hit.kind)?hit.kind:undefined;
         place.kind=symbolGroup[placeIcon(kind,hit.label)];
         place.point.kind=kind||place.kind;
       }
       if(center&&(sameMapPlace(center.point,place.point)||distanceKm(place,center)>radius))continue;
       const alias=found.find(p=>p.key===place.key||sameMapPlace(p.point,place.point));
       if(!alias)found.push(place);
-      const {priceTier,rating,reviewCount}=hit;
+      const {priceTier,rating,reviewCount,thumbnail}=hit;
       details.set((alias||place).key,{
+        ...thumbnail&&publicImageLink(thumbnail.url)&&publicImageLink(thumbnail.source)&&{thumbnail},
         ...Number.isInteger(priceTier)&&priceTier!>=0&&priceTier!<=4&&{priceTier},
         ...Number.isFinite(rating)&&rating!>0&&rating!<=5&&{rating},
         ...Number.isInteger(reviewCount)&&reviewCount!>=0&&{reviews:reviewCount}
       });
     }
+    const area=!center&&!composing&&!direct.choice&&areaReference(term);
+    if(area){
+      const index=found.findIndex(p=>areaKind(p.point.kind||p.kind)&&!p.point.personalPin&&areaReference(p.name)?.city===area.city);
+      if(index>=0)found.unshift(...found.splice(index,1));
+      else{
+        const result=withDestination(term,[],catalog)[0];
+        if(result){
+          const place=selectedPlace(result.place,area.country,places,result.origin==='atlas'?'atlas':'local');
+          if(!found.some(p=>p.key===place.key))found.unshift(place);
+        }
+      }
+    }
     return {matches:found,details};
-  },[rows,local,center,places,radius]);
-  return {matches,details,loading:!!key&&!current,failed:current?.failed,localCount:local.length,remoteCount:matches.length-local.length};
+  },[rows,local,center,places,radius,term,composing,direct,catalog]);
+  return {matches,details,loading:!!key&&!current,failed:current?.failed,localCount:matches.length-details.size,remoteCount:details.size};
 }

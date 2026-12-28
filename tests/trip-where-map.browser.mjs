@@ -1,3 +1,4 @@
+import {installTravelRenderer} from './fixtures/travel-renderer.mjs';
 import {strict as assert} from 'node:assert';
 import {readTravelReceipt} from '../desktop/app/travel-receipt.mjs';
 import {withIsolatedPage} from './fixtures/isolated-chromium.mjs';
@@ -35,24 +36,7 @@ await withIsolatedPage({viewport:{width:1440,height:928},locale:'zh-CN'},async p
   try{
     await page.route('**/*',r=>new URL(r.request().url()).origin===origin?r.continue():r.abort());
     const {calls,sessions}=await installTripProvider(page,origin,points);
-    await page.exposeFunction('answerTrip',({noteId,requestId,revision,mode})=>(
-      {mode,noteId,revision,requestId,at:new Date().toISOString(),sourceIds:[noteId+'@'+revision],shape,stats:[],raw:''}));
-    await page.addInitScript(key=>{
-      if(window.top!==window)return;
-      let data;
-      window.quandeckDesktop={
-        bootstrap:async()=>{const {localDataSource}=await import('/src/data/repository.ts');data=localDataSource;return {}},
-        getConnection:async()=>({baseUrl:'http://127.0.0.1:1',token:''}),
-        onStorageError:()=>()=>{},onNavigate:()=>()=>{},onSnapshot:fn=>data.subscribe(fn),command:(name,args)=>data[name](...args),
-        readKnowledge:async()=>localStorage.getItem(key),
-        compareKnowledge:async(a,b)=>{if(localStorage.getItem(key)!==a)return false;localStorage.setItem(key,b);return true},
-        onNoteAnswerProgress:()=>()=>{},composeStudio:window.answerTrip,
-        googleNoteMapFrame:input=>window.mapFrame(input),
-        notePlaceGuide:async place=>({title:place.label,items:[],photos:[]}),
-        noteDeviceLocation:async()=>({status:'denied'}),
-        loadIdeaAlbum:async input=>({...input,photos:[]}),travelPicture:async()=>'',
-      };
-    },key);
+    await installTravelRenderer(page,key,shape);
     await page.goto(origin,{timeout:60000});
     const start=page.getByLabel('写下想法',{exact:true});
     await start.fill('我想去日本');await start.press('Enter');

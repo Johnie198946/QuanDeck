@@ -1,14 +1,23 @@
 import type {GoogleNotePoint, GoogleNoteMode} from '../noteMap';
 import { noteLinks } from '../knowledgeNotes';
+import type {TravelPhotoRef} from '../travelStudio';
+import {stopRoles,type StopRole} from './tripWhere';
+import {publicSource} from './placeMedia';
 
 export interface ReadingPlace extends Omit<GoogleNotePoint, 'kind' | 'photoUrl'> {
   url?: string;
   example?: boolean;
+  /** Immutable public image only. Map-provider thumbnails are display-only. */
+  catalogPhoto?:TravelPhotoRef;
+  locationType?:string;
+  /** Same-trip identity. Never included in a shared map URL. */
+  placeKey?:string;
 }
 export interface ReadingStop extends ReadingPlace {
   travelMode?: GoogleNoteMode;
   days?: number;
   kind?: 'stay' | 'via';
+  role?:StopRole;
 }
 export type LocatedStop = ReadingStop & {lat:number; lon:number};
 
@@ -112,11 +121,15 @@ function cleanStop(value: unknown): ReadingStop | undefined {
   if (typeof stop.lat === 'number' && typeof stop.lon === 'number' && Number.isFinite(stop.lat) &&
     Number.isFinite(stop.lon) && Math.abs(stop.lat) <= 90 && Math.abs(stop.lon) <= 180) {
     place.lat = stop.lat; place.lon = stop.lon;
+    if(!stop.placeId&&publicSource(stop.openSource))place.openSource=stop.openSource;
+    if(!stop.placeId&&!place.openSource&&stop.personalPin===true)place.personalPin=true;
   }
   if (typeof stop.placeId==='string' && /^[\w-]{1,256}$/.test(stop.placeId)) place.placeId=stop.placeId;
   if (typeof stop.url === 'string' && supportedMap(stop.url)) place.url = stop.url;
   if (stop.travelMode && ['walking','driving','transit','bicycling'].includes(stop.travelMode)) place.travelMode=stop.travelMode;
   if (stop.kind === 'via' || stop.kind === 'stay') place.kind = stop.kind;
+  if(stop.role&&Object.prototype.hasOwnProperty.call(stopRoles,stop.role))place.role=stop.role;
+  if(typeof stop.locationType==='string'&&/^[a-z_\p{Script=Han}]{1,64}$/u.test(stop.locationType))place.locationType=stop.locationType;
   if (stop.kind !== 'via' && typeof stop.days === 'number' && Number.isFinite(stop.days) && stop.days >= 0) place.days = stop.days;
   if (stop.example && place.lat === 31.23529 && place.lon === 121.47696) place.example = true;
   return place;

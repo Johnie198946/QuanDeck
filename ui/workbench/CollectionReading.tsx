@@ -61,7 +61,7 @@ export function CollectionReading({item,body=item.text,related=[],choose}:{item:
   const copy=body===item.text ? collectionCopy(item) : undefined;
   if(copy?.rows || copy?.paragraphs)return <CollectionProse copy={copy} original={body}/>;
   const rich=item.answerSnapshot || /\|[ :]*-{2,}/.test(body);
-  if(!rich)return <CollectionTextPreview text={body} quote={!!item.quoteId} title={item.title}/>;
+  if(!rich)return <CollectionTextPreview text={body} quote={!!item.quoteId} title={item.title} point={item.tripMap?.from}/>;
   const sketch=!cards?.some(c=>c.kind==='route') && /关西(?:国际)?机场\s*(?:→|至|到)\s*难波\s*OCAT/i.test(body);
   const lead=body.replace(/\*\*/g,'').split(/(?:运营商时刻表|发车时段|出发时段|大阪站|梅田)/)[0].slice(0,260);
   const facts=[['乘车点',lead.match(/(?:T[12]\s*)?(?:乘车点[：:]\s*)?\d+\s*号站台/)?.[0]?.replace(/乘车点[：:]\s*/,'')],

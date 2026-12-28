@@ -27,6 +27,10 @@ import {CollectionTextPreview} from './CollectionTextPreview';
 import {CollectionPreviewHeader, CollectionRow, type CollectionPreviewMode} from './CollectionPreviewHeader';
 import { CollectionAddMenu, CollectionMenu } from './CollectionMenus';
 import {collectionPlace} from './collectionPlace';
+import {PlaceSelect} from './SinglePlaceField';
+import type {ReadingPlace} from '../../src/data/maps/readingPlace';
+import {pickedPoint} from '../../src/data/maps/routeEditing';
+import {travelMapsUrl} from '../../src/data/travelRoute';
 import {draftLabels,formatDraft,type DraftKind} from './collectionText';
 import {ConfirmDialog} from '../../src/components/ui/ConfirmDialog';
 import {createPortal} from 'react-dom';
@@ -184,6 +188,7 @@ export function NewCollectionRecord({snapshot,mode,folder,onClose,onSaved,initia
   const [files,setFiles]=useState<File[]>(initialFiles??[]),[error,setError]=useState(''),[busy,setBusy]=useState(false),[progress,setProgress]=useState(0);
   const saving=useRef(false);
   const href=safeNoteUrl(link.trim());
+  const [picked,pick]=useState<ReadingPlace>();
   function append(batch:File[]) {
     setFiles(prev=>[...prev,...batch.filter(file=>!prev.some(old=>old.name===file.name && old.size===file.size && old.lastModified===file.lastModified))]);
     setError('');
@@ -198,7 +203,7 @@ export function NewCollectionRecord({snapshot,mode,folder,onClose,onSaved,initia
         if(!href)throw Error('请输入有效的 http 或 https 链接。');
         const place=collectionPlace(href);
         if(mode==='place' && !place)throw Error('请粘贴含地点名、地点编号或坐标的地图链接。');
-        await addProjectCollectionRecord(snapshot.project,title.trim() || place?.label || place?.point || new URL(href).hostname,[href,note.trim()].filter(Boolean).join('\n\n'),folder?.id);
+        await addProjectCollectionRecord(snapshot.project,title.trim() || picked?.label || place?.label || place?.point || new URL(href).hostname,[href,note.trim()].filter(Boolean).join('\n\n'),folder?.id,picked);
       }else await addProjectCollectionRecord(snapshot.project,title,formatDraft(mode,title,body),folder?.id);
       onSaved();
     }catch(cause){setError(cause instanceof Error?cause.message:'保存失败，请重试。');}
@@ -211,7 +216,11 @@ export function NewCollectionRecord({snapshot,mode,folder,onClose,onSaved,initia
       {isText && <><label>资料标题{mode==='section'?'':'（可选）'}<input aria-label="资料标题" autoFocus={mode==='section'} disabled={busy} maxLength={150} placeholder="填写标题" value={title} onChange={event=>setTitle(event.target.value)}/></label>
         <textarea className="qsc-note-input" aria-label="内容" disabled={busy} autoFocus={mode!=='section'} required rows={7} placeholder={placeholders[mode]} value={body} onChange={event=>setBody(event.target.value)}/>
         <small className="qcl-counter">{Array.from(body).length} 字</small></>}
-      {isLink && <label>{mode==='place'?'地图链接':'网页地址'}<input aria-label={mode==='place'?'地图链接':'网页地址'} disabled={busy} type="url" required autoFocus placeholder="https://" value={link} onChange={event=>setLink(event.target.value)}/></label>}
+      {mode==='place'&&<div className="qsc-select-place">
+        <PlaceSelect label="地点" value={picked?.label??''} place={picked} disabled={busy} caption={picked?.label||'搜索地点'}
+          onPick={p=>{pick(p);setLink(travelMapsUrl(pickedPoint(p)));setError('')}}/>
+      </div>}
+      {isLink && <label>{mode==='place'?'地图链接':'网页地址'}<input aria-label={mode==='place'?'地图链接':'网页地址'} disabled={busy} type="url" required autoFocus placeholder="https://" value={link} onChange={event=>{pick(undefined);setLink(event.target.value);setError('')}}/></label>}
       {mode==='file'?<>
         <CollectionFileDrop choose={append} busy={busy}/>
         {files.length>0 && <ul className="qsc-pending">{files.map((file,index)=><li key={index}><span>{file.name}</span><small>{fileSize(file.size)}</small><button type="button" disabled={busy} aria-label={(busy?(index<progress?'已保存 ':index===progress?'正在保存 ':'等待保存 '):'移除 ')+file.name}
@@ -248,7 +257,7 @@ function CollectionCard({item,projectId,library,tags,open}:{
       file?<ProjectCollectionFileSample source={collectionFile(projectId,item,file)}/>:
       link?<span className="qsc-sample-prose">{notes || (copy.title!==new URL(link).hostname ? new URL(link).hostname : link)}</span>:
       copy.summary!==undefined ? copy.summary && <span className="qsc-sample-prose">{copy.summary}</span>:
-      <CollectionTextPreview text={item.text} title={item.title} quote={!!item.quoteId} sample/>}
+      <CollectionTextPreview text={item.text} title={item.title} quote={!!item.quoteId} sample point={item.tripMap?.from}/>}
     <div className="qsc-card-foot">
       {item.source!=='project' && <span>{item.flight?'任务收藏':collectionSourceLabels[item.source]}</span>}
       {receipt&&<span className="qor-file-status" data-status={receipt.status}>{item.projectFile?'项目原件 · ':''}{receipt.label}</span>}

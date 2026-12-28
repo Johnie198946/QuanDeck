@@ -2,6 +2,8 @@ import type { ReactNode } from 'react';
 import { DirectorySearch } from '../../src/components/ui/DirectorySearch';
 import { Icon } from '../../src/components/ui/Icon';
 import { MediaRowButton } from '../../src/components/ui/MediaRowButton';
+import {collectionPlace,collectionStop} from './collectionPlace';
+import {PlaceThumb} from './map/PlaceVisual';
 import { collectionCopy } from '../../src/data/collectionCopy';
 import { resultExcerpt } from '../../src/data/resultExcerpt';
 import { FormatGlyph, formatsFor, materialFormat } from './collectionPresentation';
@@ -48,10 +50,14 @@ export function CollectionRow({item, insight, selected, onOpen}:{
 }) {
   const copy=collectionCopy(item);
   const format=formatsFor(item)[0];
-  const excerpt=insight || copy.summary || (!['HTML','表格'].includes(format) && resultExcerpt(item.text,150));
+  const map=item.tripMap;
+  const link=map&&!map.to&&collectionPlace(item.text);
+  const point=link&&collectionStop(link.url,map?.from);
+  const excerpt=insight || copy.summary || (point?[point.locationType,point.address].filter(Boolean).join(' · ')||'地图地点':
+    !['HTML','表格'].includes(format) && resultExcerpt(item.text,150));
   const detail=excerpt && excerpt!==copy.title ? excerpt : [materialFormat(item),item.noteTitle].filter(Boolean).join(' · ');
   return <MediaRowButton className="qsc-row" aria-current={selected||undefined} onClick={onOpen}
-    aria-label={copy.title} thumbnail={<span className="qsc-row-icon"><FormatGlyph format={format}/></span>}
+    aria-label={copy.title} thumbnail={<span className="qsc-row-icon">{point?<PlaceThumb place={point} option/>:<FormatGlyph format={format}/>}</span>}
     trailing={<Icon name="chevron-right" size={14}/>}>
     <span className="qsc-row-copy"><strong title={copy.title}>{copy.title}</strong><small>{detail}</small></span>
   </MediaRowButton>;

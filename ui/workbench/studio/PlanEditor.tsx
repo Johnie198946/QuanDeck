@@ -1,5 +1,10 @@
 import {EditTime} from './TimeRail';
 import { effectsReduced } from '../../../src/components/ui/useReducedEffects';
+import {TripPlaceThumb} from './TripPlaceThumb';
+import {SinglePlaceField} from '../SinglePlaceField';
+import {pickerPlace} from '../../../src/data/maps/tripDestinations';
+import {pickedPoint} from '../../../src/data/maps/routeEditing';
+import type {RideEndpoints} from '../../../src/data/studioSchedule';
 import {StopPlacePicker} from './StopPlacePicker';
 import {noteLimit} from '../../../src/data/tripEdits';
 import {budgetNote} from '../../../src/data/budgetNote';
@@ -125,7 +130,10 @@ function EntryForm({item,initialDay,close,applied,children,base,filling,prefill,
   const ride=item?.journey&&item.journey.mode!=='visit'?item.journey:undefined;
   const [mode,method]=useState<JourneyMode>(ride?.mode??'train');
   const [origin,leave]=useState(ride?.from??''),[target,arrive]=useState(ride?.to??'');
-  const query=item&&ride&&requested&&mode==='train'&&day===(initialDay??currentDay)&&
+  const [points,changePoint]=useState<RideEndpoints>({});
+  const picked=points.from!==undefined||points.to!==undefined;
+  const rideOptions=ride?places.map(pickerPlace):[];
+  const query=!picked&&item&&ride&&requested&&mode==='train'&&day===(initialDay??currentDay)&&
     plan?.days[day]?.items.some(row=>row.id===item.id)&&ride.from===origin.trim()&&ride.to===target.trim()
     ?manualTrainSearch(item,date,requested):undefined;
   const service=query&&directChoice(query,train);
@@ -137,7 +145,7 @@ function EntryForm({item,initialDay,close,applied,children,base,filling,prefill,
   const [searching,search]=useState(!!item&&!ride&&!item.journey&&!item.title);
   const swapped=!!item&&!!placeKey&&placeKey!==item.journey?.placeKey;
   const candidate=swapped&&place?replaceVisit(item,place):item;
-  const album=candidate&&place?tripPhotos(place,{...candidate,title:service?.offer.train||title,
+  const album=candidate&&place&&points.to===undefined&&(!ride||target.trim()===ride.to)?tripPhotos(place,{...candidate,title:service?.offer.train||title,
     journey:ride?{...ride,mode,from:origin.trim(),to:target.trim()}:candidate.journey}):[];
   const quote=candidate?.journey?.personalFare;
   const previousFare=quote||candidate?.journey?.priorFare;
@@ -147,7 +155,7 @@ function EntryForm({item,initialDay,close,applied,children,base,filling,prefill,
   const changedList=useRef<HTMLDivElement>(null);
   const [fare,price]=useState<string>(),[currency,money]=useState(previousFare?.currency||'JPY');
   const [unit,basis]=useState(previousFare?.unit||'person');
-  const reset=!!service||swapped||!!candidate?.journey&&day!==(initialDay??currentDay)||!!ride&&((initialDay??currentDay)!==day||time!==item?.visitTime?.start||duration!==item.visitTime?.minutes||
+  const reset=picked||!!service||swapped||!!candidate?.journey&&day!==(initialDay??currentDay)||!!ride&&((initialDay??currentDay)!==day||time!==item?.visitTime?.start||duration!==item.visitTime?.minutes||
     ride.mode!==mode||ride.from!==origin.trim()||ride.to!==target.trim());
   const amount=fare??(!reset&&quote?String(quote.amount):'');
   const suggestion=!reset&&draftBody===undefined&&originalBody===visibleBody&&candidate?.journey?.customDetail&&amount.trim()
@@ -225,7 +233,7 @@ function EntryForm({item,initialDay,close,applied,children,base,filling,prefill,
           if(openFlight)j.pendingArrival=pending;
           if(body!==item.body)j.customDetail=true;
           if(item.title&&item.title!==title.trim())j.customTitle=true;
-          reviseRide(adjusted,mode,origin,target);
+          reviseRide(adjusted,mode,origin,target,points);
         }
         if(adjusted.journey){
           const j=adjusted.journey={...adjusted.journey};
@@ -310,7 +318,7 @@ function EntryForm({item,initialDay,close,applied,children,base,filling,prefill,
               onChoose={changePlace} onName={replacing?undefined:name}
               onText={replacing?undefined:value=>{name(value);search(false);focusTime()}}/>:
               place?<div className="qds-picked-stop">
-                <Icon name="map-pin" size={17}/><span><strong>{place.name}</strong>
+                <TripPlaceThumb place={place} point={place.point}/><span><strong>{place.name}</strong>
                 <small>{place.profile.address||place.point.address||place.region||'待核对地址'}</small></span>
               </div>:<input aria-label="名称" value={title} onChange={e=>name(e.target.value)} maxLength={180} placeholder="添加活动或地点"/>}
             {swapped&&editing&&!!memo&&<small className="qds-meta">将替换地点资料，保留你的备注。</small>}
@@ -320,10 +328,18 @@ function EntryForm({item,initialDay,close,applied,children,base,filling,prefill,
             {ride&&<span className="qds-arrival-caption">到达处 · {place.name}</span>}</div>}
           {arrival&&<span className="qds-meta">{arrival} 途经这里。添加停留会保留后面的安排。</span>}
           {ride&&<>
-            <div className="qds-pills" aria-label="交通方式">{(['train','bus','car','flight','walk','bike','boat'] as const).map(m=>
+            <div className="qds-pills qds-ride-modes" aria-label="交通方式">{(['train','bus','car','flight','walk','bike','boat'] as const).map(m=>
               <button key={m} type="button" aria-pressed={mode===m} onClick={()=>method(m)}>{modeName[m]}</button>)}</div>
-            <div className="qds-pair"><label>出发地<input value={origin} onChange={e=>leave(e.target.value)} maxLength={120}/></label>
-              <label>目的地<input value={target} onChange={e=>arrive(e.target.value)} maxLength={120}/></label></div>
+            <div className="qds-pair">{(['from','to'] as const).map(field=>{
+              const label=field==='from'?'出发地':'目的地';
+              const point=points[field]===undefined?item?.map?.[field]:points[field];
+              return <div key={field} className="qr-labelled-place">{label}
+                <SinglePlaceField label={label} value={field==='from'?origin:target} choices={rideOptions} limit={120}
+                  place={point?{...point,locationType:point.kind}:undefined} change={(text,p)=>{
+                    (field==='from'?leave:arrive)(text);warn('');chooseTrain(undefined);
+                    changePoint(previous=>({...previous,[field]:p?pickedPoint(p):null}));
+                  }}/>
+              </div>})}</div>
           </>}
           {ride&&<label>车次或名称<input value={title} onChange={e=>name(e.target.value)} maxLength={180} placeholder="选填，默认使用起终点"/></label>}
           {canDefer&&<div className="qds-time-lock">

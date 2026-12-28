@@ -1,17 +1,15 @@
-import type symbols from '../../../desktop/app/travel-symbols.json';
-
-export type PlaceSymbol=keyof typeof symbols;
+export type PlaceSymbol=keyof typeof symbolGroup;
 type Theme='餐饮'|'游玩'|'住宿'|'交通'|'购物'|'地点';
-export const symbolGroup:Record<PlaceSymbol,Theme>={
+export const symbolGroup={
   'map-pin':'地点',flag:'地点','fork-knife':'餐饮',coffee:'餐饮',bar:'餐饮',bed:'住宿',
   airplane:'交通',train:'交通',bus:'交通',ferry:'交通','shopping-bag':'购物',
   landmark:'游玩',temple:'游玩',shrine:'游玩',park:'游玩',mountain:'游玩',coast:'游玩',camera:'游玩',onsen:'游玩',star:'游玩',
-};
+} as const satisfies Record<string,Theme>;
 const types:[PlaceSymbol,RegExp][]=[
   ['flag',/^(?:国家|國家|country)$/i],
   ['coffee',/咖啡|café|茶屋|茶馆|喫茶|甜品|面包店|カフェ|\b(?:cafe|coffee|bakery|tea house|dessert)\b/iu],
   ['bar',/酒吧|居酒屋|酒馆|清吧|\b(?:bar|pub|brewery|night club)\b/iu],
-  ['fork-knife',/餐[廳厅馆館饮飲]|美食|早午餐|[早餐中午晚夜]餐|饭[店馆]|食堂|食事|[料割]理|寿司|鮨|[拉荞]面|烧肉|焼肉|烤肉|大排档|小吃|火锅|餃子|蕎麦|うどん|ラーメン|レストラン|飲食店|\b(?:restaurant|dining|eatery|lunch|dinner|breakfast|ramen|sushi|bistro|food|meal takeaway)\b/iu],
+  ['fork-knife',/餐[廳厅馆館饮飲]|美食|早午餐|猪排店|牛排店|炸物店|天妇罗|[早餐中午晚夜]餐|饭[店馆]|食堂|食事|[料割]理|寿司|鮨|[拉荞]面|烧肉|焼肉|烤肉|大排档|小吃|火锅|餃子|蕎麦|うどん|ラーメン|レストラン|飲食店|\b(?:restaurant|dining|eatery|lunch|dinner|breakfast|ramen|sushi|bistro|food|meal takeaway)\b/iu],
   ['bed',/住宿|入住|住在|宿于|温泉旅[馆館]|酒店|旅[馆館店]|民宿|度假村|客栈|旅舍|ホテル|\b(?:stay|hotel|resort|hostel|lodging|motel|ryokan|guest house|staying at)\b/iu],
   ['airplane',/机场|機場|空港|航站楼|\bairport\b/iu],
   ['bus',/公交|巴士|客运站|バス|\bbus\b/iu],

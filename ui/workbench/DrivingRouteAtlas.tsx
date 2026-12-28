@@ -1,4 +1,4 @@
-import {useId, useLayoutEffect, useRef, useState} from 'react';
+import {useId, useLayoutEffect, useRef, useState,type ReactNode,type RefObject} from 'react';
 import {AtlasModeIcon} from './routeAtlasModes';
 import {Icon} from '../../src/components/ui/Icon';
 import type {DrivingRouteStory} from '../../src/data/maps/drivingRouteStory';
@@ -56,10 +56,48 @@ function AtlasPaper({id}:{id:string}) {
   </svg>;
 }
 
-export function DrivingRouteAtlas({story,stops,onFocus,onOverview}:{
+// Keep the pager outside the scrolling content, so the next group of
+// stops is also reachable with a mouse or keyboard on a narrow panel.
+function RoutePages({pan,count,size}:{pan:RefObject<HTMLDivElement|null>;count:number;size:Size}){
+  const [view,update]=useState<{first:number;last:number;prev?:number;next?:number}>();
+  useLayoutEffect(()=>{
+    const node=pan.current, drawing=node?.firstElementChild;
+    if(!node||!drawing)return;
+    function measure(){
+      if(!node||!node.clientWidth||node.scrollWidth<=node.clientWidth+1){update(undefined);return}
+      const left=node.scrollLeft,right=left+node.clientWidth;
+      const cells=Array.from(node.querySelectorAll<HTMLElement>('.qdr-stage'),el=>{
+        return {left:el.offsetLeft-el.offsetWidth/2,right:el.offsetLeft+el.offsetWidth/2};
+      });
+      const first=Math.max(0,cells.findIndex(c=>c.left>=left-1));
+      let last=first;
+      while(cells[last+1]&&cells[last+1].right<=right+1)last++;
+      update({first,last,prev:left>1?Math.max(0,(cells[first-1]?.right??0)+12-node.clientWidth):undefined,
+        next:right<node.scrollWidth-1?Math.min(node.scrollWidth-node.clientWidth,(cells[last+1]?.left??node.scrollWidth)-12):undefined});
+    }
+    measure();
+    const obs=new ResizeObserver(measure);
+    obs.observe(node);obs.observe(drawing);
+    node.addEventListener('scroll',measure,{passive:true});
+    return ()=>{obs.disconnect();node.removeEventListener('scroll',measure)};
+  },[pan,count,size]);
+  function turn(left?:number){
+    if(left!=null)pan.current?.scrollTo({left,behavior:window.matchMedia('(prefers-reduced-motion: reduce)').matches?'instant':'smooth'});
+  }
+  if(!view)return null;
+  return <div className="qdr-pages" role="group" aria-label="路线图翻页">
+    <button type="button" aria-label="查看前面的站点" disabled={view.prev==null} onClick={()=>turn(view.prev)}><Icon name="chevron-left" size={15}/></button>
+    <span>{view.first+1}{view.last!==view.first?'–'+(view.last+1):''} / {count}</span>
+    <button type="button" aria-label="查看后面的站点" disabled={view.next==null} onClick={()=>turn(view.next)}><Icon name="chevron-right" size={15}/></button>
+  </div>;
+}
+
+export function DrivingRouteAtlas({story,stops,onFocus,onOverview,stopVisual}:{
+  stopVisual?:(index:number)=>ReactNode;
   story:DrivingRouteStory;stops:GoogleNotePoint[];onFocus?:(stop:GoogleNotePoint)=>void;onOverview?:()=>void
 }) {
   const atlas=useRef<HTMLDivElement>(null);
+  const pan=useRef<HTMLDivElement>(null);
   const [layout,setLayout]=useState<{size:Size;labels:Size[];reserved:Box[]}>({size:{width:660,height:275},labels:[],reserved:[]});
   const [selected,setSelected]=useState<number>();
   const [failedImage,setFailedImage]=useState<string>();
@@ -88,8 +126,9 @@ export function DrivingRouteAtlas({story,stops,onFocus,onOverview}:{
     return ()=>observer.disconnect();
   },[story,showArtwork]);
   const {width,height}=layout.size;
-  const centers=labelCenters(story,layout.size,layout.labels,layout.reserved);
   const points=story.stages.map(({anchor})=>({x:anchor.x*width,y:anchor.y*height}));
+  const reserved=stopVisual&&!image?[...layout.reserved,...points.map(p=>({x:p.x-9,y:p.y-9,width:18,height:18}))]:layout.reserved;
+  const centers=labelCenters(story,layout.size,layout.labels,reserved);
   const hasRoad=story.path.length>1;
   const route=hasRoad?story.path.map(p=>({x:p.x*width,y:p.y*height})):points;
   const svgPoints=route.map(p=>p.x.toFixed(2)+','+p.y.toFixed(2)).join(' ');
@@ -100,9 +139,11 @@ export function DrivingRouteAtlas({story,stops,onFocus,onOverview}:{
     if(stopIndex!==undefined && stops[stopIndex])onFocus?.(stops[stopIndex]);
   }
   return <>
-    <div className="qdr-pan">
+    {stopVisual&&!image&&<RoutePages pan={pan} count={story.stages.length} size={layout.size}/>}
+    <div className="qdr-pan" ref={pan}>
       <div className="qdr-atlas" data-scene={story.scene} data-schematic={!showArtwork || undefined}
-        style={!image && story.stages.length>4 ? {minWidth:story.stages.length*93}:undefined}>
+        data-visual-stops={!image&&!!stopVisual||undefined}
+        style={!image && (story.stages.length>4||stopVisual) ? {minWidth:story.stages.length*(stopVisual?96:93)}:undefined}>
         <div className="qdr-plot" ref={atlas}>
           {showArtwork ? <img className="qdr-atlas-image" src={image} alt="" draggable={false} onError={()=>setFailedImage(image)}/>
             : <AtlasPaper id={id+'-paper'}/>}
@@ -130,6 +171,7 @@ export function DrivingRouteAtlas({story,stops,onFocus,onOverview}:{
               aria-label={label} aria-description={plain(stage.markdown)} title={plain(stage.markdown)}
               aria-expanded={selected===i} aria-controls={selected===i?id+'-step':undefined}
               onClick={()=>selectStage(i)}>
+              {!image&&stage.stopIndex!=null&&stopVisual?.(stage.stopIndex)}
               <span className="qdr-role" aria-hidden="true">{stage.role==='via'?i+1:role[0]}</span>
               <span className="qdr-step-name">{stepText(stage.label)}</span>
             </button>;

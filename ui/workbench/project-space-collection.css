@@ -310,3 +310,9 @@
 @container (max-width:450px){
   .qsc-collection .qpm-uploaded .qpm-material-actions,.qsc-collection .qpm-uploaded button.qsc-to-trip{grid-column:1/-1;justify-self:start}
 }
+
+.qsc-select-place>button{display:flex;align-items:center;gap:10px;border:1px solid var(--qr-line,#dededb);border-radius:12px;padding:7px 12px;min-height:42px;color:inherit;max-width:100%;text-align:left}
+.qsc-select-place>button:hover{background:var(--qr-hover,#f3f4f0)}
+.qsc-select-place>button>span:last-child{min-width:0;overflow-wrap:anywhere}
+.qsc-select-place .qr-place-visual,.qcl-place>.qr-place-visual{display:block;flex:none;width:44px;height:42px;border-radius:8px;overflow:hidden}
+.qsc-row-icon>.qr-place-visual {display:block;width:36px;height:36px;border-radius:9px;overflow:hidden}

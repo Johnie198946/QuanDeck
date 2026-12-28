@@ -17,9 +17,8 @@ export function publicCover(photo:TravelPhotoRef){
 
 // Only immutable public Atlas thumbnails may cross travel views in memory.
 // Full-size photos, third-party links and private material never use this store.
-export function atlasCover(url:string){
-  return /^https:\/\/www\.t-react\.com\/quandeck\/v1\/travel\/media\/[a-f0-9]{64}\.(?:jpg|png|webp)$/.test(url);
-}
+import {atlasCover} from './maps/placeMedia';
+export {atlasCover};
 
 export function createAtlasPreviews(budget=4*1024*1024,now=Date.now){
   const previews=new Map<string,{data:string;expires:number}>();

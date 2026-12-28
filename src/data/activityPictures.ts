@@ -1,5 +1,7 @@
 import type {StudioPlace,TravelPhotoRef,TravelProfile} from './travelStudio';
 import type {TripItem} from './tripPlan';
+import {visiblePlacePhotos} from './maps/placeMedia';
+import {areaKind} from './maps/areaReference';
 
 const retail=/商场|购物|商城|购物中心|商店街|百货|ショッピング|mall|department store/i;
 const building=/外观|店外|店铺门口|店面入口|正门|外立面|商场入口|玻璃入口|入口与通道|楼层导览|フロアガイド|外観|facade|main entrance/i;
@@ -117,11 +119,26 @@ function arrivalPictures(place:StudioPlace,item:TripItem){
     .filter(v=>v.score>0).sort((a,b)=>b.score-a.score).map(v=>v.photo);
 }
 
+// Private albums and regional photographs are view-only. Restrict them
+// to a visit with the same name, not a meal, transfer or separate pin.
+export function linkedVisitCover(place:StudioPlace|undefined,item:TripItem){
+  if(!place||item.journey?.mode!=='visit'||item.journey.placeKey!==place.key||
+    item.confirmedBooking||item.title!==place.name)return false;
+  const pin=item.map?.from;
+  if(pin?.personalPin&&(!place.point.personalPin||pin.lat!==place.point.lat||pin.lon!==place.point.lon))return false;
+  const album=place.capture?.album;
+  return !!album?.photos.length||(!place.profile.photos.length&&areaKind(place.point.kind));
+}
+
 // An arrival image describes the exact destination. Do not guess from
 // a nearby venue, a transit station, a previous stop or a changed address.
 export function tripPhotos(place:StudioPlace|undefined,item:TripItem){
   const j=item.journey;
   if(!place||!j||j.placeKey!==place.key)return [];
+  return visiblePlacePhotos(place,journeyPhotos(place,item,j));
+}
+
+function journeyPhotos(place:StudioPlace,item:TripItem,j:NonNullable<TripItem['journey']>){
   if(j.mode==='visit')return activityPhotos(place,item.title);
   if(!j.to||j.to===j.from||![place.local,place.name,place.point.label].includes(j.to))return [];
   if(j.mode==='train')return arrivalPictures(place,item);

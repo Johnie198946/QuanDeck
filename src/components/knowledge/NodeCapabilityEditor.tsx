@@ -3,15 +3,19 @@ import {
   createNodeConfiguration, googleMapsSearchUrl, NODE_CAPABILITIES, NODE_CAPABILITY_LABELS,
   NODE_CONFIGURATION_LIMITS, ONSEN_LABELS, type NodeConfiguration,
 } from "../../data/inspirationCanvas";
+import { SinglePlaceField } from "../../../ui/workbench/SinglePlaceField";
+import { mapQuery, type ReadingPlace } from "../../data/maps/readingPlace";
+import { fieldLocation } from "../../data/maps/tripWhere";
 import { Icon } from "../ui/Icon";
 
 type Parameters = Partial<NodeConfiguration>;
 type Budget = NonNullable<NodeConfiguration["budget"]>;
 
-export function NodeCapabilityEditor({ configuration, defaultOutput, save }: {
+export function NodeCapabilityEditor({ configuration, locationPlace, defaultOutput, save }: {
   configuration?: NodeConfiguration;
   defaultOutput?: string;
-  save: (patch: Parameters) => Promise<boolean>;
+  locationPlace?:ReadingPlace;
+  save: (patch: Parameters,place?:ReadingPlace) => Promise<boolean>;
 }) {
   const [local, setLocal] = useState<Parameters>({});
   const [failed, setFailed] = useState<Parameters>({});
@@ -34,12 +38,14 @@ export function NodeCapabilityEditor({ configuration, defaultOutput, save }: {
     });
   }, [configuration]);
 
-  async function persist(patch: Parameters) {
+  const [draftPlace,setDraftPlace]=useState<ReadingPlace>();
+  async function persist(patch: Parameters,place?:ReadingPlace) {
+    if ('location' in patch) setDraftPlace(place);
     const keys = Object.keys(patch) as (keyof NodeConfiguration)[];
     const ticket = ++sequence.current;
     for (const key of keys) latest.current.set(key, ticket);
     setLocal(previous => ({ ...previous, ...patch }));
-    const success = await save(patch);
+    const success = await save(patch,place);
     const active = keys.filter(key => latest.current.get(key) === ticket);
     if (!active.length) return;
     for (const key of active) latest.current.delete(key);
@@ -58,7 +64,9 @@ export function NodeCapabilityEditor({ configuration, defaultOutput, save }: {
   const [unit, setUnit] = useState<Budget["unit"]>(current.budget?.unit ?? (hotel ? "night" : "total"));
   const [rawAmount, setRawAmount] = useState<string | null>(null);
   const [budgetError, setBudgetError] = useState("");
-  const mapUrl = googleMapsSearchUrl(current.location ?? "");
+  const selected='location' in local?draftPlace:locationPlace&&fieldLocation(locationPlace);
+  const place=selected&&selected.label===current.location?selected:undefined;
+  const mapUrl = place?mapQuery(place):googleMapsSearchUrl(current.location ?? "");
   const currencyValue = current.budget?.currency ?? currency;
   const unitValue = current.budget?.unit ?? unit;
 
@@ -110,13 +118,13 @@ export function NodeCapabilityEditor({ configuration, defaultOutput, save }: {
         </div>
         {budgetError && <small role="alert">{budgetError}</small>}
       </fieldset>
-      <label>位置
-        <span className="qd-node-location"><Icon name="pin" size={15}/>
-          <input aria-label="位置" value={current.location ?? ""} placeholder="城市、车站或地址" maxLength={NODE_CONFIGURATION_LIMITS.location}
-            onChange={event => void persist({ location: event.target.value })}/>
+      <div className="qd-location-field">位置
+        <span className="qd-node-location">
+          <SinglePlaceField label="位置" value={current.location??""} place={place} placeholder="城市、车站或地址"
+            limit={NODE_CONFIGURATION_LIMITS.location} change={(location,point)=>void persist({location},point)}/>
           {mapUrl && <a href={mapUrl} target="_blank" rel="noreferrer" title="在 Google Maps 搜索位置" aria-label="在 Google Maps 搜索位置"><Icon name="external" size={14}/></a>}
         </span>
-      </label>
+      </div>
       {hotel && <label>温泉偏好
         <select aria-label="温泉偏好" value={current.onsen ?? "none"} onChange={event => void persist({ onsen: event.target.value as NodeConfiguration["onsen"] })}>
           {Object.entries(ONSEN_LABELS).map(([value, name]) => <option key={value} value={value}>{name}</option>)}
@@ -132,6 +140,6 @@ export function NodeCapabilityEditor({ configuration, defaultOutput, save }: {
       <textarea aria-label="期望产出" rows={2} maxLength={NODE_CONFIGURATION_LIMITS.output} value={current.output ?? defaultOutput ?? ""} placeholder="这一步应交给下一步什么？"
         onChange={event => void persist({ output: event.target.value })}/>
     </label>
-    {Object.keys(failed).length > 0 && <button type="button" className="qd-logic-retry" onClick={() => void persist(failed)}>重试保存节点配置</button>}
+    {Object.keys(failed).length > 0 && <button type="button" className="qd-logic-retry" onClick={() => void persist(failed,draftPlace)}>重试保存节点配置</button>}
   </section>;
 }

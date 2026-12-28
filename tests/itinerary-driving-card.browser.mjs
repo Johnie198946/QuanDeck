@@ -133,7 +133,9 @@ try {
   await page.setViewportSize({width:1150,height:860});
   await card.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));
   const splitWidth=(await card.boundingBox()).width;
-  assert.ok(splitWidth>=440 && splitWidth<=450,'narrow split keeps the route card near 445px wide, received '+splitWidth);
+  const columnWidth=(await copy.boundingBox()).width;
+  assert.ok(Math.abs(splitWidth-columnWidth)<2&&splitWidth>350&&splitWidth<470,'route card fills its narrow split column');
+  if(process.env.QUANDECK_UI_OUTPUT)await page.screenshot({path:process.env.QUANDECK_UI_OUTPUT+'/driving-guide.png'});
   await verifyJapan();
 
   // Inspect the browser's actual new-tab request independently of Google's eventual redirect.

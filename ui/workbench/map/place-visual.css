@@ -12,3 +12,9 @@
 .qr-place-photo-credits {max-width:100%;font-size:11px;color:var(--qr-muted,#62645e)}
 .qr-place-photo-credits summary {cursor:pointer}
 .qr-place-photo-credits a {text-decoration:underline}
+
+.qr-place-visual .qds-illustration,.qr-place-visual .qds-illustration>svg,.qr-place-visual>img{position:absolute;display:block;inset:0;width:100%;height:100%;pointer-events:none}
+.qr-place-visual .qds-illustration>span,.qr-place-visual:has(>img[data-ready])>.qds-illustration{display:none}
+.qr-place-visual>img:not([data-ready]),.qr-place-visual iframe[data-loading]{visibility:hidden}
+.qr-place-visual:has(>.qds-illustration){isolation:isolate}
+.qr-place-photo-credits p{overflow-wrap:anywhere}

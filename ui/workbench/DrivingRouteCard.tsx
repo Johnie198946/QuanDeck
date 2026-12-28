@@ -2,7 +2,7 @@ import {useEffect, useRef, useState, type ReactNode} from 'react';
 import {desktopHost} from '../../src/integration/desktop';
 import {routeLegs, routeStops, type GoogleNotePoint, type GoogleNoteRoute} from '../../src/data/noteMap';
 import {readJourneyPlans, type JourneyReply} from '../../src/data/noteTimetable';
-import {travelMapsUrl} from '../../src/data/travelRoute';
+import {RouteNavigation} from './RouteNavigation';
 import {mapRequest} from '../../src/data/maps/documentMapRoutes';
 import type {DrivingRouteStory} from '../../src/data/maps/drivingRouteStory';
 import {DrivingRouteAtlas} from './DrivingRouteAtlas';
@@ -80,7 +80,6 @@ function DrivingRouteContent({route,request,story,description,duration,distance,
   const travelTime=duration ?? estimates.duration ?? reference.duration;
   const length=distance ?? estimates.distance ?? reference.distance;
   const usesReference=(!duration && !estimates.duration && reference.duration) || (!distance && !estimates.distance && reference.distance);
-  const href=navigationUrl ?? travelMapsUrl(stops[0],stops[stops.length-1],'driving',stops.slice(1,-1));
   return <section ref={card} className="qdr-card" aria-label="驾车路线">
     <DrivingRouteAtlas story={story} stops={stops} onFocus={onFocus} onOverview={onOverview}/>
     <div className="qdr-details">
@@ -92,10 +91,7 @@ function DrivingRouteContent({route,request,story,description,duration,distance,
           </button> : <div className="qdr-metrics">{travelTime && <strong>{travelTime}</strong>}{length && <span>{length}</span>}</div>}
           {usesReference && <div className="qdr-estimate-caption">OSRM 路线估算</div>}
         </div>
-        <a className="qdr-navigation" href={href} target="_blank" rel="noopener noreferrer">
-          <svg width="15" height="15" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="m21.2 2.8-7.5 18.4-3.4-7.5-7.5-3.4z"/></svg>
-          Google 地图导航
-        </a>
+        <RouteNavigation stops={stops} mode="driving" navigationUrl={navigationUrl}/>
       </div>
       {description && (!confirmed || detailsOpen) && <div className="qdr-description">{description}</div>}
     </div>

@@ -115,3 +115,38 @@ html[data-motion=reduced] .qr-place-picker[open] { animation:none; }
 .qr-place-online select, .qr-map-key input { border:1px solid var(--qr-line,#dededb); border-radius:7px; padding:4px 6px; background:#fff; font:inherit; }
 .qr-map-key { flex-basis:100%; display:flex; gap:4px; }
 .qr-map-key input { min-width:0; flex:1; }
+.qr-place-picker button.qr-place-name{text-align:left;color:inherit;padding:0;display:grid}
+.qr-place-picker .qr-place-name strong,.qr-place-picker .qr-place-name small{white-space:nowrap;text-overflow:ellipsis;overflow:hidden}
+.qr-place-picker .qr-place-actions{flex-wrap:wrap;justify-content:flex-start;gap:5px}
+.qr-place-picker .qr-place-road{display:flex;align-items:center;gap:7px;margin-left:auto;padding:5px 2px;font-size:12px}
+.qr-place-road span{width:33px;height:19px;padding:2px;border-radius:99px;background:color-mix(in srgb,var(--qr-copy) 24%,var(--qr-surface))}
+.qr-place-road span:before{content:"";display:block;width:15px;height:15px;background:var(--qr-surface);border-radius:50%}
+.qr-place-road[aria-checked=true] span,.qr-place-picker .qr-place-add[aria-expanded=true]{background:var(--qr-copy);color:var(--qr-surface)}
+.qr-place-road[aria-checked=true] span:before{transform:translateX(14px)}
+.qr-place-picker .qds-destination-preview{margin:0 0 14px}
+.qr-place-stops [draggable=true]{cursor:grab}
+.qr-place-stops>li[data-moving]{opacity:.55}
+.qr-place-picker .qr-place-stop-details{flex-wrap:wrap}
+.qr-place-move{width:100%;display:flex;gap:8px}
+.qr-place-move button{padding:4px 9px;border-radius:12px;background:var(--qr-hover);font-size:12px}
+.qr-place-move button:disabled{opacity:.35}
+
+.qr-single-place {display:flex;align-items:center;min-width:0;position:relative;gap:4px}
+.qr-single-place>button {flex:none;display:grid;place-items:center;padding:0;color:var(--qr-muted,#62645f);width:32px;height:32px;cursor:pointer;border-radius:8px}
+.qr-single-place>button:hover,.qr-place-shortcuts>button:hover {color:var(--qr-copy);background:var(--qr-hover)}
+.qr-single-place .qr-place-visual,.qr-place-shortcuts .qr-place-visual {width:30px;height:30px;border-radius:7px;flex:none}
+.qr-place-shortcuts {display:flex;flex-wrap:wrap;gap:6px;margin-top:12px}
+.qr-place-shortcuts>button {display:flex;gap:6px;align-items:center;max-width:100%;border:1px solid var(--qr-line);border-radius:10px;padding:4px 9px 4px 4px}
+.qr-place-shortcuts>button>span:last-child {font-size:13px;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+.qr-place-picker:has(.qr-place-options) .qr-place-shortcuts {display:none}
+.qds-work .qds-route-input .qr-single-place>button {position:absolute;left:4px}
+.qds-work .qds-route-input .qr-single-place>input {padding-left:42px;width:100%;min-height:42px}
+@container (max-width:410px){.qds-route-input .qds-pair{grid-template-columns:minmax(0,1fr)}}
+
+.qr-labelled-place {display:grid;gap:5px;min-width:0;color:var(--qr-muted,#41576a);font-size:12.5px}
+.qr-labelled-place .qr-single-place>input {flex:1;min-width:0}
+.qd-method-card-editor .qd-method-stations {grid-template-columns:repeat(2,minmax(0,1fr))}
+.qd-method-card-editor .qd-method-stations .qr-single-place>button {display:grid;place-items:center;width:32px;height:32px;border:0;border-radius:8px;padding:0}
+.qds-plan-editor .qds-fields .qds-ride-modes {flex-wrap:wrap;gap:5px;overflow:visible;padding-inline:0}
+.qds-plan-editor .qds-fields .qds-ride-modes button{flex:1 0 42px;justify-content:center;padding:6px 7px}
+.qd-method-stations .qr-place-visual {width:30px;height:30px}

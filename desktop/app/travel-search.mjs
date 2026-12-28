@@ -2,7 +2,7 @@ import {readFileSync} from 'node:fs';
 import {readTravelPage} from './online-client.mjs';
 import {selection} from './travel-catalog.mjs';
 import {filterKey,permitSearch} from './travel-place-keys.mjs';
-import {areaOf,atlasLabels,broad,browseQuery,textKey,normalizeScope,routeQuery} from './travel-query.mjs';
+import {areaOf,atlasLabels,broad,browseQuery,destinationArea,textKey,normalizeScope,routeQuery} from './travel-query.mjs';
 import {travelTopics} from './travel-topics.mjs';
 
 let gate;
@@ -32,7 +32,7 @@ function plan({question,area='',kind='chat',center}){
   if(named)return {keys:[named],named:true,preferred:areaOf(area)};
   const filter=browseQuery(q,area);
   if(filter)return {...filter,keys:[filterKey(filter)]};
-  const label=normalizeScope(q).replace(/[.!?。]+$/u,'').trim();
+  const label=(kind==='suggest'&&destinationArea(q)?.city)||normalizeScope(q).replace(/[.!?。]+$/u,'').trim();
   if(broad.has(label)||atlasLabels.has(label)){
     const topic=travelTopics(label+'旅行攻略')?.[0];
     if(topic)return {keys:[topic.key],city:topic.city};

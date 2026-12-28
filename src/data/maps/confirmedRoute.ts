@@ -7,6 +7,8 @@ export type AtlasMode='flight'|'rail'|'bus'|'walking'|'driving'|'taxi'|'cycling'
 export interface AtlasStop {
   travelGuide?:import('../../integration/mapBridge').TravelLandmarkGuide;
   id:string; label:string; kind?:string; landmark?:string; motif?:string;
+  catalogPhoto?:import('../travelStudio').TravelPhotoRef;
+  openSource?:string; personalPin?:true;
   lat?:number; lon?:number; placeId?:string; source?:string; address?:string; region?:string; searchName?:string; transitStop?:string; googleName?:string; originPoint?:{label:string;lat?:number;lon?:number;region?:string};
 }
 export interface GoogleAtlasStep {
@@ -158,6 +160,8 @@ function fromMap(title:string,map:GoogleNoteRoute):AtlasRouteInput|undefined {
     const scene=matchingPlace(p.label);
     const stop=occurrence({...scene&&placeStop(scene),id:scene?.id || 'point-'+(index+1),label:p.label,
       ...(p.kind && {kind:p.kind}),...(p.placeId && {placeId:p.placeId}),
+      ...(p.address && {address:p.address}),...(p.openSource&&!p.placeId&&{openSource:p.openSource}),
+      ...(p.personalPin&&!p.placeId&&{personalPin:true as const}),
       ...(p.lat!==undefined && p.lon!==undefined && {lat:p.lat,lon:p.lon})},stops);
     stops.push(stop);
   }
@@ -177,13 +181,15 @@ export function inferAtlasRoute(title:string,body:string,map?:GoogleNoteRoute):A
   if(!route)return mapped;
   const stops=route.stops.map(stop=>{
     const exact=map&&routeStops(map).find(p=>normalized(p.label)===normalized(stop.label)||matchingPlace(p.label)?.id===stop.id);
-    return {...stop,...(exact?.lat!==undefined&&exact.lon!==undefined&&{lat:exact.lat,lon:exact.lon}),...(exact?.placeId&&{placeId:exact.placeId})};
+    return {...stop,...(exact?.address&&{address:exact.address}),...(exact?.openSource&&!exact.placeId&&{openSource:exact.openSource}),
+      ...(exact?.personalPin&&!exact.placeId&&{personalPin:true as const}),...(exact?.lat!==undefined&&exact.lon!==undefined&&{lat:exact.lat,lon:exact.lon}),...(exact?.placeId&&{placeId:exact.placeId})};
   });
   return {...route,stops};
 }
 /** Preserve named but unlocated stops for the existing map's provider lookup. Flights only have pins there. */
 export function atlasNoteMap(route:AtlasRouteInput):GoogleNoteRoute {
-  const stops=route.stops.map(s=>routeWaypoint({label:s.label,kind:s.kind,address:s.address,lat:s.lat,lon:s.lon,placeId:s.placeId}));
+  const stops=route.stops.map(s=>routeWaypoint({label:s.label,kind:s.kind,address:s.address,lat:s.lat,lon:s.lon,placeId:s.placeId,
+    ...!s.placeId&&s.openSource&&{openSource:s.openSource},...!s.placeId&&!s.openSource&&s.personalPin&&{personalPin:true}}));
   const legs=route.legs.flatMap((leg,index)=>{
     if(leg.mode==='flight'||leg.mode==='ferry')return [];
     const mode=atlasMapMode(leg.mode);

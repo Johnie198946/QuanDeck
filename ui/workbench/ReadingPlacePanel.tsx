@@ -1,4 +1,7 @@
 import {routeLegs, routeStops} from '../../src/data/noteMap';
+import {RouteNavigation} from './RouteNavigation';
+import {stopRoles,stopRole} from '../../src/data/maps/tripWhere';
+import {mapForLocation} from '../../src/data/maps/documentMapRoutes';
 import {travelMapsUrl} from '../../src/data/travelRoute';
 import type { GoogleNotePoint, GoogleNoteRoute } from '../../src/integration/desktop';
 import { Icon } from '../../src/components/ui/Icon';
@@ -16,11 +19,7 @@ export function ReadingPlacePanel({place, itinerary, mapRoute, stopIndex=0, pres
   if (!place) return <p className="qr-reading-empty">这篇笔记尚未记录地点。</p>;
   const noteStops = itinerary?.stops ?? noStops;
   const selected = noteStops[stopIndex];
-  const defaultMode = itinerary?.roadTrip ? 'driving' : 'walking';
-  const route:GoogleNoteRoute = mapRoute ?? {
-    from:noteStops[0] ?? place, stops:noteStops, mode:defaultMode,
-    legs:noteStops.slice(1).map((_,i)=>({from:i,to:i+1,mode:noteStops[i].travelMode ?? defaultMode})),
-  };
+  const route=mapRoute??mapForLocation({place,itinerary})??{from:place,mode:'walking' as const};
   const stops = routeStops(route);
   const legs = routeLegs(route);
   const leg = legs.find(row=>row.from===stopIndex) ?? legs.find(row=>row.to===stopIndex);
@@ -48,11 +47,13 @@ export function ReadingPlacePanel({place, itinerary, mapRoute, stopIndex=0, pres
           <button type="button" aria-label="下一个地点" title="下一个地点" disabled={stopIndex>=stops.length-1} onClick={()=>select(stopIndex+1)}><Icon name="chevron-right" size={16}/></button>
         </div>}
       </div>
-      {(place.address || selected?.kind==='via' || !!selected?.days) && <p>{[place.address, selected?.kind==='via'?'经停':selected?.days?'停留 '+selected.days+' 天':''].filter(Boolean).join(' · ')}</p>}
+      {(place.address || selected?.kind==='via' || !!selected?.days) && <p>{[place.address, selected?.kind==='via'?stopRoles[stopRole(selected)]:selected?.days?'停留 '+selected.days+' 天':''].filter(Boolean).join(' · ')}</p>}
       <div className="qr-place-map-links">
         <button className="qr-map-edit" type="button" onClick={()=>select(stopIndex)}>地点攻略</button>
         {!readOnly && <button className="qr-map-edit" type="button" onClick={e=>context?.configurePlace(e.currentTarget)}>编辑地点</button>}
         <a href={providerMapUrl('google',place)} target="_blank" rel="noreferrer">Google 地图<Icon name="external" size={12}/></a>
+        {stops.length>2&&legs.length===stops.length-1&&legs.every((l,i)=>l.from===i&&l.to===i+1&&l.mode==='driving')&&
+          <RouteNavigation stops={stops} mode="driving" label="全程导航" className="qr-route-nav"/>}
         {from && to && <a href={travelMapsUrl(from,to,mode)} target="_blank" rel="noreferrer" title={from.label+' → '+to.label}>{{driving:'驾车路线',walking:'步行路线',transit:'公共交通路线',bicycling:'骑行路线'}[mode]}<Icon name="external" size={12}/></a>}
       </div>
 

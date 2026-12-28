@@ -264,7 +264,9 @@ export function InspirationStage({
   function pointerDown(event: PointerEvent<HTMLDivElement>) {
     if (![0,1].includes(event.button) || !event.isPrimary || !frame.current) return;
     const target = event.target as Element;
-    if (target.closest(".qd-node-expanded, [data-card-action]")) return;
+    // A portalled picker is part of this React tree, but its gestures
+    // belong to the dialog. Capturing them here steals the option click.
+    if (!event.currentTarget.contains(target) || target.closest("dialog, .qd-node-expanded, [data-card-action]")) return;
     if(event.button===1)event.preventDefault();
     const source = target.closest<HTMLElement>("[data-output]");
     const node = target.closest<HTMLElement>("[data-drag-note], [data-move-card]");

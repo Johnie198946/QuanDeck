@@ -1,4 +1,13 @@
 import {isAmapHost,linkedPlace} from '../../src/data/maps/readingPlace';
+import {fieldLocation} from '../../src/data/maps/tripWhere';
+import type {GoogleNotePoint} from '../../src/data/noteMap';
+import {travelMapsUrl} from '../../src/data/travelRoute';
+
+// Only use the picked cover while it still belongs to this exact link.
+export function collectionStop(url:string,point?:GoogleNotePoint){
+  const selected=point&&fieldLocation({...point,locationType:point.kind});
+  return selected&&travelMapsUrl(selected)===url?selected:undefined;
+}
 
 /** Only an explicit map link in the saved material may create a place card. */
 export function collectionPlace(text:string) {

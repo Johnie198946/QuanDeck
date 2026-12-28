@@ -1,5 +1,5 @@
 import {hasSecret,isLocalOnly} from './chat/privacy';
-import {linkedPlace,mapCoordinateQuery} from './maps/readingPlace';
+import {linkedPlace,mapCoordinateQuery,type ReadingPlace} from './maps/readingPlace';
 import {pastedShare} from './notePaste';
 import {publicImageLink} from './publicImageLink';
 import type {GuidePreview} from './tripMaterials';
@@ -9,7 +9,7 @@ import type {StudioPlace} from './travelStudio';
 // search query, or renderer-provided markup is a place or an Agent request.
 export const detailFields=['address','hours','fee','transport','tips'] as const;
 export type DetailField=typeof detailFields[number];
-export type PlaceDetails=Partial<Record<DetailField|'name'|'coordinates'|'url'|'placeId',string>> & {provider?:boolean};
+export type PlaceDetails=Partial<Record<DetailField|'name'|'coordinates'|'url'|'placeId',string>> & {provider?:boolean;catalog?:ReadingPlace};
 export type PlaceClip={fields:PlaceDetails;warning?:string;map?:boolean;images?:string[];imageIssue?:boolean};
 export type PlacePhoto={fileId:string;source?:string};
 export type PlaceAlbum={photos:PlacePhoto[];hidden:string[];cover?:string};

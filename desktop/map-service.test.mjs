@@ -4,8 +4,27 @@ import {mkdtemp, readdir, rm} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import path from 'node:path';
 import {registerMapService} from './app/map-service.mjs';
-import {noteMapRequest} from './app/note-google-map.mjs';
-import {lookupNoteMapDirections} from './app/note-map-directions.mjs';
+import {noteMapRequest,queryJourney} from './app/note-google-map.mjs';
+import {lookupNoteMapDirections,lookupNoteMapPlaces} from './app/note-map-directions.mjs';
+
+test('a regional viewport never becomes a street address in Google directions',async()=>{
+  const area={label:'大阪',address:'日本',lat:34.69,lon:135.50,areaZoom:11};
+  const exact={label:'清水寺',lat:34.995,lon:135.785};
+  async function directions(from,to){
+    let query;
+    const note=noteMapRequest({from,to,mode:'driving'});
+    await queryJourney(note,async(url,fields,body)=>{query=body;return {routes:[]}});
+    return query;
+  }
+  const result=await directions(area,exact);
+  assert.deepEqual(result.origin,{address:'大阪 日本'});
+  assert.deepEqual(result.destination,{location:{latLng:{latitude:exact.lat,longitude:exact.lon}}});
+  assert.equal(result.travelMode,'DRIVE');
+  const back=await directions({...exact,placeId:'temple'},area);
+  assert.deepEqual(back.origin,{placeId:'temple'});
+  assert.deepEqual(back.destination,result.origin);
+  for(const bad of [2,13,10.5,'5'])assert.equal(noteMapRequest({from:{...area,areaZoom:bad},mode:'walking'}).from.areaZoom,undefined);
+});
 
 test('directions retain a ferry advisory and reject cards without identified endpoints',async()=>{
   const card='  main "路线"\n    link [ref=10]\n      image "步行"\n      container\n        text "15 分钟"\n        text "900 米"\n        text "此路线含有轮渡。"';
@@ -85,4 +104,46 @@ test('Settings distinguish a saved map key from denied automatic access',async t
   assert.deepEqual(await readdir(profileDir),['google-maps-browser.key']);
   await assert.rejects(handlers.get('google-maps-authorize')());
   assert.deepEqual(await handlers.get('google-maps-status')(),status);
+});
+
+test('both generations of Ego Lite require distinct route endpoints, matching travel mode and actual card data',async()=>{
+  const fields='  textbox @21 css:input[aria-label="出发地 茶园"]\n  textbox @26 css:input[aria-label="目的地 博物馆"]\n';
+  const panel=[
+    '  main "路线"','    pointer','      link @31','        image "驾车"',
+    '          "20 分钟"','          "8.7 公里"','          h1','            "途经"','            "外环"',
+    '          h6 "此路线有收费站"','    pointer','      button @32 [pointer=clipped, focusable]',
+    '        image "驾车"','          "25 分钟"','          "12.2 公里"','          "途经中街"',
+    '    pointer','      button @33','        image "步行"','          "2 小时"','          "7 公里"',
+    '  region "地图"','    link @34','      image "驾车"','        "99 分钟"','        "123 公里"'
+  ].join('\n');
+  const lookup=(snapshot,mode='driving')=>lookupNoteMapDirections({origin:'茶园',destination:'博物馆',mode,structured:true},
+    {findBrowser:()=>'/browser',run:async()=>({stdout:'QUANDECK_MAP_RESULT '+JSON.stringify({snapshot})})});
+  const {summary}=await lookup(fields+panel);
+  assert.deepEqual(summary.places,['茶园','博物馆']);
+  assert.deepEqual(summary.options.map(({eta,length,via})=>[eta,length,via]),[['20 分钟','8.7 公里','外环'],['25 分钟','12.2 公里','中街']]);
+  assert.match(summary.options[0].tolls,/收费站/);
+  assert.equal((await lookup(fields+panel,'walking')).summary.options[0].length,'7 公里');
+  await assert.rejects(lookup(fields.replace('目的地','出发地')+panel),/没有返回可用/);
+  await assert.rejects(lookup(fields+panel,'bicycling'),/没有返回可用/);
+  await assert.rejects(lookup(fields+'  main "路线"\n    alert\n      "抱歉，无法计算从"','bicycling'),/未提供.*骑行/);
+});
+
+test('temporary public thumbnails stay on their own result and only explicit place pins count',async()=>{
+  const url='https://www.google.com/maps/place/Sample/@44,2/data=!3d35.4!4d135.8!19sPlace_1';
+  const image='https://lh3.googleusercontent.com/grass-cs/Test-photo=w114-h86-k-no';
+  const rows=[
+    {url,image,label:'咖啡馆',address:'公园南街',kind:'Coffee shop',rating:4.7},
+    {url,image,label:'duplicate'},
+    {url:'https://www.google.com/maps/place/Region/@30,29',image:'https://lh3.googleusercontent.com/avatar/person',label:'城市',kind:'error<body>',rating:8},
+    {url:'https://www.google.com/maps/place/Temple/data=!3d-45.2!4d12.1',image:'https://lh3.googleusercontent.com/p/abc?token=private',label:'寺院',kind:'佛教寺庙'},
+    {url:'https://www.google.com.example/maps/place/Sample',label:'unsafe',image}
+  ];
+  const found=await lookupNoteMapPlaces('候选地点',{findBrowser:()=>'/browser',run:async()=>({
+    stdout:'QUANDECK_PLACE_RESULT '+JSON.stringify({rows})})});
+  assert.equal(found.length,3);
+  assert.deepEqual(found[0],{url,label:'咖啡馆',address:'公园南街',kind:'coffee_shop',rating:4.7,placeId:'Place_1',lat:35.4,lon:135.8,
+    thumbnail:{url:image,source:url,credit:'Google Maps'}});
+  assert.deepEqual(found[1],{url:rows[2].url,label:'城市'});
+  assert.equal(found[2].kind,'佛教寺庙');
+  assert.equal(found[2].thumbnail,undefined);
 });

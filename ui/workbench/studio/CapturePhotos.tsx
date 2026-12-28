@@ -1,6 +1,9 @@
 import {useEffect,useMemo,useRef,useState} from 'react';
 import {Icon} from '../../../src/components/ui/Icon';
 import {checkPhotoSet,photoAccept} from '../../../src/data/photoUpload';
+import {areaLandmark} from '../map/placeSearchPhotos';
+import {catalogPhoto} from '../../../src/data/maps/placeMedia';
+import type {ReadingPlace} from '../../../src/data/maps/readingPlace';
 import {albumLimit} from '../../../src/data/tripPlaceCapture';
 import {publicImageLink} from '../../../src/data/publicImageLink';
 import type {GoogleNotePoint,PlaceSearchResult} from '../../../src/data/noteMap';
@@ -48,7 +51,7 @@ function useGooglePhotos(selection?:PhotoSelection){
   return {photos,loading:!!key&&!!host?.googleNoteMapFrame&&!current};
 }
 
-export function useCapturePhotos(place:StudioPlace|undefined,source:string|undefined,images:string[]|undefined,initial?:File[],selection?:PhotoSelection){
+export function useCapturePhotos(place:StudioPlace|undefined,source:string|undefined,images:string[]|undefined,initial?:File[],selection?:PhotoSelection,selected?:ReadingPlace,relocating=false){
   const google=useGooglePhotos(selection);
   const [uploads,change]=useState<PhotoInput[]>(()=>initial?.slice(0,albumLimit).map(file=>({file,key:crypto.randomUUID()}))??[]);
   const [removed,remove]=useState<string[]>([]);
@@ -59,7 +62,12 @@ export function useCapturePhotos(place:StudioPlace|undefined,source:string|undef
     try{return webPictures(images,source).map(item=>({...item,key:crypto.randomUUID()}))}
     catch{return []}
   },[images,source]);
-  const originals=place?placeAlbum(place,[...place.profile.photos,...place.profile.photoLinks??[]]):[];
+  const area=selected&&areaLandmark(selected);
+  const chosen=selected&&catalogPhoto(selected.catalogPhoto);
+  const sourcePhoto=chosen||(area&&publicImageLink(area.url)&&{url:area.url,caption:area.caption,credit:area.credit,page:area.source,license:area.licenseUrl,lic:area.license});
+  const previous=place?.profile.photos.filter(p=>!relocating||!catalogPhoto(p))??[];
+  const existing=place?placeAlbum(place,[...previous,...place.profile.photoLinks??[]]):[];
+  const originals=sourcePhoto?[sourcePhoto as ViewPhoto,...existing]:existing;
   const local:Item[]=[...uploads.map(added=>({key:added.key,added})),
     ...originals.filter(p=>p.fileId).map(original=>({key:original.fileId!,original})),
     ...web.map(added=>({key:added.key,added}))];
@@ -106,11 +114,12 @@ export function CapturePhotos({album,loading,failed}:{album:ReturnType<typeof us
   const input=useRef<HTMLInputElement>(null);
   const roll=useRef<HTMLDivElement>(null);
   useEffect(()=>{if(roll.current)roll.current.scrollLeft=0},[album.items[0]?.key]);
+  const publicPhotos=album.items.flatMap((item,i)=>item.original?.license&&!item.original.google?[{photo:item.original,i}]:[]);
   const google=album.items.flatMap((item,i)=>item.original?.google?[{photo:item.original,i}]:[]);
   return <div className="qds-capture-pictures" role="group" aria-label="地点照片">
     <div className="qds-capture-photo-line">
       {album.items.length>0&&<div className="qds-capture-roll" ref={roll}>{album.items.map((item,i)=><span className="qds-capture-photo" key={item.key}
-        data-origin={item.original?.google?'google':item.added?.source?'link':undefined}>
+        data-origin={item.original?.google?'google':item.original?.license?'catalog':item.added?.source?'link':undefined}>
         <button type="button" aria-label={'将第 '+(i+1)+' 张设为封面'} aria-pressed={i===0} title={i?'设为封面':'当前封面'}
           onClick={()=>album.pick(item.key)}>
           <CaptureThumbnail item={item}/>
@@ -131,9 +140,11 @@ export function CapturePhotos({album,loading,failed}:{album:ReturnType<typeof us
       <span>{album.issue||(loading||album.loading?'正在添加照片…':failed&&!album.items.length?'未找到照片，可直接添加':album.items.length>1?'点选图片设为封面':'')}</span>
       {album.restore&&<button type="button" className="qds-text" onClick={album.restore}>撤销移除</button>}
     </div>}
-    {google.length>0&&<details className="qds-where-credit">
+    {(google.length>0||publicPhotos.length>0)&&<details className="qds-where-credit">
       <summary aria-label="照片信息">ⓘ</summary>
-      <span translate="no">Google Maps</span>
+      {publicPhotos.map(({photo,i})=><div key={photo.url}>第 {i+1} 张 · <a href={photo.page} target="_blank" rel="noreferrer">{photo.credit}</a>
+        {' · '}<a href={photo.license} target="_blank" rel="noreferrer">{photo.lic||'许可'}</a></div>)}
+      {google.length>0&&<span translate="no">Google Maps</span>}
       {google.map(({photo,i})=><div key={photo.url}><a href={photo.page} target="_blank" rel="noreferrer">第 {i+1} 张</a>
         {' · '}{photo.authors?.length?photo.authors.map(a=>a.url?<a key={a.name} href={a.url} target="_blank" rel="noreferrer">{a.name} </a>:
           <span key={a.name}>{a.name} </span>):photo.credit}</div>)}

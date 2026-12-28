@@ -1,3 +1,4 @@
+import {areaZoom} from '../../../src/data/maps/areaReference';
 import {placeIcon} from '../../../src/components/ui/TravelStopLabel';
 import { LoadingDots } from '../../../src/components/ui/LoadingDots';
 import './place-map.css';
@@ -310,7 +311,7 @@ function MapContents({orderedDay,saved,snapshotOwner,request,selected,onSelect,p
       timer=window.setTimeout(()=>fail('Google 地图暂时没有响应。'),35000);
       try {
         const mapRoute=nativeDirections?{...route,nativeJourneys:true}:route;
-        const stops=routeStops(mapRoute).map(stop=>({...stop,glyph:placeIcon(stop.kind,stop.label)}));
+        const stops=routeStops(mapRoute).map(stop=>({...stop,areaZoom:areaZoom(stop),glyph:placeIcon(stop.kind,stop.label)}));
         const display={...mapRoute,...(mapRoute.stops && {stops}),...(selection.current.cameraMode&&{atlas:true})};
         if(routeToken && frame.current){
           origin=new URL(frame.current.src).origin;
@@ -373,7 +374,7 @@ function MapContents({orderedDay,saved,snapshotOwner,request,selected,onSelect,p
     const original=JSON.parse(request) as GoogleNoteRoute;
     if(!publicDirections&&!initial&&!journeyData?.some(j=>j?.routes?.length)&&routeStops(original).some(usableTripPoint))
       return <Suspense fallback={<div className="qr-place-prompt" role="status"><LoadingDots/>正在打开行程地图…</div>}>
-        <PublicTripMap key={request} request={request} selected={selected} onSelect={onSelect}/>
+        <PublicTripMap key={request} request={request} selected={selected} onSelect={onSelect} cameraMode={cameraMode} cameraRevision={cameraRevision}/>
       </Suspense>;
     const route=withSavedPins(original,initial);
     return <RouteOutline orderedDay={orderedDay} centerSelected={cameraMode==='stop'} route={route} journeys={journeyData} guides={guides} selected={selected} onSelect={onSelect}

@@ -1,5 +1,6 @@
 import type {ReadingPlace,ReadingStop} from './readingPlace';
 import {hasSecret} from '../chat/privacy';
+import {catalogPhoto,publicSource} from './placeMedia';
 
 /** A destination is a preference. It does not create a visit, booking or day. */
 export const stopRoles={stay:'停留',visit:'游览',depart:'出发',transit:'中转',return:'返回'} as const;
@@ -14,22 +15,37 @@ export function destinationNames(stops:readonly ReadingStop[]){
   return stops.map(p=>p.label.trim()).join(' → ');
 }
 
-// Only selected fields can leave the picker. Thumbnails, URLs, attributions
-// and the query text belong to the transient Places session.
+// Never save a Places thumbnail or search term. A public catalogue cover
+// has its own content address and licence, independent of Google Maps.
 export function destinationStop(place:ReadingPlace,previous?:DestinationStop):DestinationStop{
   const role=stopRole(previous);
+  const placeKey=typeof place.placeKey==='string'&&place.placeKey.length<=450&&!/[<>\p{C}]|https?:/iu.test(place.placeKey)?place.placeKey:'';
   const label=place.label.trim();
   const address=place.address?.trim();
   const placeId=place.placeId;
+  const cover=!place.personalPin&&catalogPhoto(place.catalogPhoto);
+  const locationType=typeof place.locationType==='string'&&/^[a-z_\p{Script=Han}]{1,64}$/u.test(place.locationType)?place.locationType:'';
   const {lat,lon}=place;
   const camera=place.url&&(/\/@[-\d.]+,|#map=/.test(place.url)&&!/!3d|[?&]mlat=/.test(place.url));
   const position=!camera&&Number.isFinite(lat)&&Number.isFinite(lon)&&Math.abs(lat!)<=90&&Math.abs(lon!)<=180;
   return {label,...address&&address!==label&&address.length<=320&&!hasSecret(address)&&!/[<>\n\r]|https?:/i.test(address)&&{address},
     ...placeId&&/^[\w-]{1,256}$/.test(placeId)&&{placeId},...position&&{lat,lon},
-    ...position&&place.personalPin&&{personalPin:true},
-    ...position&&place.openSource&&/^https:\/\/(?:en|ja|zh)\.wikipedia\.org\/wiki\/[^?#\s]+$/.test(place.openSource)&&{openSource:place.openSource},
+    ...position&&!placeId&&place.personalPin&&{personalPin:true},
+    ...position&&!placeId&&!place.personalPin&&publicSource(place.openSource)&&{openSource:place.openSource},
+    ...cover&&{catalogPhoto:cover},...locationType&&{locationType},...placeKey&&{placeKey},
     kind:role==='stay'?'stay':'via',role,
     ...role==='stay'&&previous?.days!=null&&{days:previous.days}};
+}
+
+// A field can store a place, but never a route role, a provider thumbnail,
+// a temporary link or a reference to the originating note's attachment.
+export function fieldLocation(place:ReadingPlace):ReadingPlace|undefined{
+  if(typeof place?.label!=='string'||place.address!=null&&typeof place.address!=='string'||
+    place.url!=null&&typeof place.url!=='string'||place.placeId!=null&&typeof place.placeId!=='string')return;
+  try{
+    const {role,kind,days,placeKey,...point}=checkWhere({roadTrip:false,stops:[place]}).stops[0];
+    return point;
+  }catch{return}
 }
 
 export function checkWhere(input:TripWherePlan,days?:number):TripWherePlan{

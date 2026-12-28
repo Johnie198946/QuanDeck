@@ -26,6 +26,8 @@ export async function routeAtlasKey(route: AtlasRouteInput): Promise<string> {
     route.legs.map(leg => [leg.from, leg.to, leg.mode, leg.label, leg.minutes,routeEvidence(leg.google),
       leg.alternatives?.map(service => [service.mode, service.label, routeEvidence(service.google)]) ?? []]),
   ];
+  const positions=route.stops.flatMap(s=>s.address||s.openSource||s.personalPin?[[s.id,s.address,s.openSource,s.personalPin]]:[]);
+  if(positions.length)input.push(JSON.stringify(positions));
   const guides=route.stops.flatMap(stop=>stop.travelGuide?[[stop.id, stop.travelGuide.revision]]:[]);
   if(guides.length)input.push(JSON.stringify(guides));
   if(sharedLandmarkPortraits(route.stops).some(Boolean))input.push('shared-landmark-portraits/1');
@@ -64,7 +66,10 @@ export async function renderPreparedRouteAtlas(noteId:string,route:AtlasRouteInp
     const geo=previous?.geography;
     const missingTrack=geo?.tracks.some(t=>t.source==='schematic'&&[route.legs[t.leg],...route.legs[t.leg]?.alternatives??[]][t.option]?.mode!=='flight');
     const availableSeed=geo?.recipe&&!geo.landscapeSeed&&geo.illustration!=='generated' && registerLandscapeSeed(geo.recipe.parameters,geo.recipe.style,(await import('./routeAtlasSprites.mjs')).landscapeSeeds);
-    const reusable=!availableSeed && (!geo || (geo.terrain==='complete'&&!missingTrack&&!(enabled&&geo.model==='disabled')&&geo.illustration!=='failed'&&!geo.sceneFailures));
+    // When the desktop provider isn't connected, confirming the same
+    // day again must not replace a complete saved pair with a new fallback.
+    // The file checks below still repair either missing image.
+    const reusable=!availableSeed && (!geo || !desktopHost() || (geo.terrain==='complete'&&!missingTrack&&!(enabled&&geo.model==='disabled')&&geo.illustration!=='failed'&&!geo.sceneFailures));
     if (previous?.diagram && previous.version === 1 && previous.key === key && previous.noteId === noteId && reusable) {
       // A plan may have been restored or moved without its binary. A new confirmation repairs it.
       try {

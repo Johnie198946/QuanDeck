@@ -1,6 +1,6 @@
 import symbols from '../../../desktop/app/travel-symbols.json';
-import { airplanePath } from '../../data/maps/transportShapes';
-import type { ReactNode } from "react";
+import { airplanePath,transportShapes } from '../../data/maps/transportShapes';
+import { createElement,type ReactNode } from "react";
 
 export type IconName =
   | "onsen" | "landmark" | "temple" | "shrine" | "park" | "mountain" | "coast" | "camera" | "bar" | "bus" | "ferry" | "flag"
@@ -23,7 +23,7 @@ export type IconName =
   | "contract"
   | "trash"
   | "plane"
-  | "airplane"
+  | "airplane" | "driving" | "cycling" | "walking"
   | "shopping-bag"
   | "fork-knife"
   | "bed"
@@ -84,7 +84,12 @@ export const airplaneGlyph = <g transform="rotate(38 12 12)">
     <path strokeWidth="1.65" d={airplanePath}/>
   </g>;
 
+const transportGlyph=(name:'driving'|'walking'|'cycling')=>
+  transportShapes[name].map(({tag,attrs},i)=>createElement(tag,{...attrs,key:i}));
 const PATHS: Record<IconName, ReactNode> = {
+  walking: transportGlyph('walking'),
+  cycling: transportGlyph('cycling'),
+  driving: transportGlyph('driving'),
   onsen: <path d={symbols.onsen}/>,
   landmark: <path d={symbols.landmark}/>,
   temple: <path d={symbols.temple}/>,

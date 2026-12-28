@@ -2,18 +2,18 @@ import { sessionValues } from '../../src/integration/protectedStorage';
 import {queueUnownedNoteFiles} from '../../src/data/noteArtworkFiles';
 import {useEffect,useLayoutEffect,useRef,useState} from 'react';
 import {Icon} from '../../src/components/ui/Icon';
-import {flightSearchSeed,atlasModeNames,atlasNoteMap,atlasStopForName,type AtlasMode,type AtlasRouteInput,type AtlasStop} from '../../src/data/maps/confirmedRoute';
+import {flightSearchSeed,atlasModeNames,atlasNoteMap,type AtlasMode,type AtlasRouteInput,type AtlasStop} from '../../src/data/maps/confirmedRoute';
 import {resolveGoogleAtlasRoute} from '../../src/data/maps/googleAtlasRoute';
 import {atlasFileIds} from '../../src/data/maps/routeAtlasTypes';
 import {officialAtlasService} from '../../src/data/maps/officialAtlasService';
 import {ensureRouteAtlas} from '../../src/data/maps/routeAtlasArtwork';
 import type {NoteRouteVersion} from '../../src/data/maps/noteRouteCards';
-import {providerMapUrl,type ReadingPlace} from '../../src/data/maps/readingPlace';
+import {routeStop,stopIdentity} from '../../src/data/maps/routeEditing';
+import type {ReadingPlace} from '../../src/data/maps/readingPlace';
 import type {GoogleNotePoint,GoogleNoteRoute} from '../../src/data/noteMap';
 import {CheckFlightDialog,FlightItineraryCard} from './CheckFlight';
 import {ConfirmedRouteCard} from './ConfirmedRouteCard';
 import {useReadingDetail} from './ReadingDetailContext';
-import {directPlace} from './placeSuggestions';
 import {PlaceThumb,ReadingPlaceSearch} from './ReadingPlaceSearch';
 import './note-route-block.css';
 
@@ -35,6 +35,13 @@ function pickerFor(row:Row) {return {id:row.id,initialQuery:row.query ?? row.pla
 function emptyRow():Row {return {id:crypto.randomUUID(),mode:'driving'};}
 function rowsOf(route?:AtlasRouteInput):Row[] {
   return route?.stops.map((place,i)=>({id:place.id,place,mode:route.legs[i-1]?.mode ?? 'driving',service:route.legs[i-1]?.label})) ?? [emptyRow(),emptyRow()];
+}
+function connectRows(old:Row[],next:Row[]){
+  const same=(a?:Row,b?:Row)=>a?.id===b?.id&&(!a?.place&&!b?.place||a?.place&&b?.place&&stopIdentity(a.place)===stopIdentity(b.place));
+  return next.map((row,i)=>{
+    const before=old.findIndex(r=>r.id===row.id);
+    return !row.service||before>=0&&same(old[before],row)&&same(old[before-1],next[i-1])?row:{...row,service:undefined};
+  });
 }
 function stopLabel(i:number,n:number) {return i===0?'起点':i===n-1?'终点':'途经点 '+i;}
 
@@ -86,15 +93,12 @@ export function NoteRouteBlock({noteId,blockId,versionId,title,onSave,onRemove}:
     setRows(previous=>{
       const next=previous.slice();
       [next[i],next[j]]=[next[j],next[i]];
-      return next;
+      return connectRows(previous,next);
     });
   }
-  function choose(row:Row,place:ReadingPlace,query:string) {
-    const {label,lat,lon,placeId,address}=place;
-    const typedCoordinates=/^[+-]?[\d.]+\s*[,，]\s*[+-]?[\d.]+$/.test(query) ? directPlace(query).choice?.place : undefined;
-    const originPoint={label:query || label,lat:typedCoordinates?.lat,lon:typedCoordinates?.lon};
-    const stop={...atlasStopForName(label,row.id),lat,lon,placeId,address,kind:(place as GoogleNotePoint).kind,source:providerMapUrl('google',place),originPoint};
-    setRows(previous=>previous.map(r=>r.id===row.id ? {...r,place:stop,query:undefined}:r));
+  function choose(row:Row,place:ReadingPlace,direct:boolean) {
+    const stop=routeStop(place,row.id,direct);
+    setRows(previous=>connectRows(previous,previous.map(r=>r.id===row.id ? {...r,place:stop,query:undefined}:r)));
     setPicker(undefined);setError('');
     requestAnimationFrame(()=>form.current?.querySelector<HTMLButtonElement>('[data-row="'+row.id+'"] .qnr-place')?.focus());
   }
@@ -177,10 +181,10 @@ export function NoteRouteBlock({noteId,blockId,versionId,title,onSave,onRemove}:
             {i>0 && i<rows.length-1 && <div className="qnr-row-actions">
               {i>1 && <button type="button" aria-label={'上移'+label} onClick={()=>move(i,i-1)}>↑</button>}
               {i<rows.length-2 && <button type="button" aria-label={'下移'+label} onClick={()=>move(i,i+1)}>↓</button>}
-              <button type="button" aria-label={'移除'+label} onClick={()=>setRows(previous=>previous.filter(r=>r.id!==row.id))}><Icon name="close" size={14}/></button>
+              <button type="button" aria-label={'移除'+label} onClick={()=>setRows(previous=>connectRows(previous,previous.filter(r=>r.id!==row.id)))}><Icon name="close" size={14}/></button>
             </div>}
           </div>
-          {picker?.id===row.id && <ReadingPlaceSearch placesOnly places={noPlaces} initialQuery={picker.initialQuery} onChoose={(p,query)=>choose(row,p,query)}
+          {picker?.id===row.id && <ReadingPlaceSearch route placesOnly places={noPlaces} initialQuery={picker.initialQuery} onChoose={(p,_,origin)=>choose(row,p,origin==='direct')}
               onDirty={(_,query)=>{
                 setRows(previous=>previous.map(item=>item.id===row.id && query!==(item.place?.label ?? item.query) ? {...item,place:undefined,query}:item));
                 setError('');
@@ -188,7 +192,7 @@ export function NoteRouteBlock({noteId,blockId,versionId,title,onSave,onRemove}:
         </li>;
       })}</ol>
       <button type="button" className="qnr-add" onClick={()=>{
-        const row=emptyRow();setRows(previous=>[...previous.slice(0,-1),row,previous[previous.length-1]]);setPicker(pickerFor(row));
+        const row=emptyRow();setRows(previous=>connectRows(previous,[...previous.slice(0,-1),row,previous[previous.length-1]]));setPicker(pickerFor(row));
       }}><Icon name="plus" size={14}/>添加途经点</button>
     </fieldset>
     {phase && <p role="status">{phase}</p>}{error && <p role="alert">{error}</p>}

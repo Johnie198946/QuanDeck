@@ -1,3 +1,4 @@
+import {directionPoint,isAreaPoint} from './areaReference';
 import {atlasPlaces} from './atlasPlaces';
 import {desktopHost} from '../../integration/desktop';
 import type {MapBridge} from '../../integration/mapBridge';
@@ -12,7 +13,7 @@ const coordinatesOf = (points?:number[][]):[number,number][] => points?.length &
 const normalized = (name:string) => name.normalize('NFKC').toLocaleLowerCase().replace(/[^\p{L}\p{N}]/gu,'');
 const hasPoint = (p:{lat?:number;lon?:number}) => Number.isFinite(p.lat) && Number.isFinite(p.lon);
 function mapsQuery(p:AtlasStop) {
-  return !p.placeId && hasPoint(p) ? p.lat+','+p.lon : p.googleName || p.label;
+  return !p.placeId && hasPoint(p) && !isAreaPoint(p) ? p.lat+','+p.lon : p.googleName || p.label;
 }
 function directionUrl(from:AtlasStop,to:AtlasStop,mode:AtlasMode) {
   const url=new URL('https://www.google.com/maps/dir/');
@@ -47,15 +48,17 @@ async function resolveStop(stop:AtlasStop,host:MapBridge,hasGuideAnchor=false):P
   const originPoint=stop.originPoint || (stop.placeId || /google\./i.test(stop.source || '')
     ? {label:stop.label} : {label:stop.label,lat:stop.lat,lon:stop.lon,region:stop.region});
   const base={...stop,originPoint};
-  if(stop.placeId && hasPoint(stop))return base;
+  if(stop.personalPin && hasPoint(stop))return base;
+  const resolved={...base,openSource:undefined,personalPin:undefined};
+  if(stop.placeId && hasPoint(stop))return resolved;
   if(host.googleNoteMapFrame && typeof document!=='undefined'){
     try{
       const point=await locateGoogleNoteStop(host.googleNoteMapFrame,stop.searchName ? {...stop,label:stop.searchName} : stop,new AbortController().signal);
       // Preserve the selected provider identity. A nearby spelling match in another country must never replace it.
       const samePlace=!stop.placeId || point?.placeId===stop.placeId;
-      const nearAnchor=!hasGuideAnchor || (point && hasPoint(point) &&
+      const nearAnchor=(!hasGuideAnchor&&!stop.openSource) || (point && hasPoint(point) &&
         Math.hypot(point.lat!-stop.lat!,(point.lon!-stop.lon!)*Math.cos(stop.lat!*Math.PI/180))<.015);
-      if(point?.placeId && samePlace && nearAnchor)return {...base,...point,label:stop.label,googleName:point.label || stop.label};
+      if(point?.placeId && samePlace && nearAnchor)return {...resolved,...point,label:stop.label,googleName:point.label || stop.label};
     }catch{/* A browser-key restriction or offline Places API can still allow public Google Maps. */}
   }
   const query=(stop.searchName || [stop.label,stop.address || stop.region].filter(Boolean).join(', ')).slice(0,200);
@@ -67,7 +70,7 @@ async function resolveStop(stop:AtlasStop,host:MapBridge,hasGuideAnchor=false):P
     if(!search)continue;
     try{
       const match=nearestNamedPlace(stop,await search());
-      if(match)return {...base,lat:match.lat ?? stop.lat,lon:match.lon ?? stop.lon,placeId:match.placeId,googleName:match.label,address:match.address || stop.address};
+      if(match)return {...resolved,lat:match.lat ?? stop.lat,lon:match.lon ?? stop.lon,placeId:match.placeId,googleName:match.label,address:match.address || stop.address};
     }catch{/* Remaining providers can still resolve this same stop. */}
   }
   return base;
@@ -127,7 +130,7 @@ async function verifyLeg(from:AtlasStop,to:AtlasStop,service:AtlasService,host:M
   let issue='Google Maps 暂未提供这段路线。';
   if(host.noteRouteChoices){
     try{
-      const result=await host.noteRouteChoices({from,to,mode,googleOnly:true,
+      const result=await host.noteRouteChoices({from:directionPoint(from),to:directionPoint(to),mode,googleOnly:true,
         transitMode:service.mode==='bus'?'BUS':service.mode==='rail'?'RAIL':undefined});
       if([result.geocodingResults?.origin,result.geocodingResults?.destination].some(p=>p?.geocoderStatus?.code))
         throw Error('Google 只能部分匹配地点，请从候选中确认具体站点。');
@@ -200,9 +203,9 @@ export function resolveGoogleAtlasRoute(route:AtlasRouteInput,options:{force?:bo
       return {...leg,google,...(alternatives && {alternatives})};
     });
     const matchedStops=stops.map((stop,i)=>{
-      if(stop.placeId)return stop;
+      if(stop.placeId||stop.personalPin)return stop;
       const ids=new Set([legs[i-1]?.google.destinationPlaceId,legs[i]?.google.originPlaceId].filter((id):id is string=>!!id));
-      return ids.size===1 ? {...stop,placeId:[...ids][0]} : stop;
+      return ids.size===1 ? {...stop,placeId:[...ids][0],openSource:undefined} : stop;
     });
     return {...route,stops:matchedStops,legs};
   })();

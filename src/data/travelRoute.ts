@@ -1,3 +1,4 @@
+import {isAreaPoint} from './maps/areaReference';
 const kinds = ['place','restaurant','hotel','cafe','airport','station','attraction'] as const;
 export type TravelKind = typeof kinds[number];
 export interface TravelPhoto { url:string; source:string; credit:string }
@@ -83,7 +84,7 @@ export function readTravelRoute(value:unknown):TravelRoute {
   return {title:label(value.title,120) || '行程路线',...(subtitle && {subtitle}),...(tips.length && {tips}),stops,legs};
 }
 
-type MapUrlPoint = Pick<TravelStop,'label'|'lat'|'lon'|'placeId'> & {address?:string;openSource?:string};
+export type MapUrlPoint = Pick<TravelStop,'label'|'lat'|'lon'|'placeId'> & {address?:string;openSource?:string};
 // A profile may include directions and caveats after the mailing address.
 // Keep those visible on the card, never append them to a map query.
 export function routeAddress(address?:string){
@@ -93,6 +94,7 @@ export function routeAddress(address?:string){
 export function travelMapsUrl(origin:MapUrlPoint, destination?:MapUrlPoint,mode:TravelMode='transit', waypoints:MapUrlPoint[]=[]) {
   const location=(stop:MapUrlPoint)=>{
     const address=routeAddress(stop.address);
+    if(isAreaPoint(stop))return [stop.label,address].filter(Boolean).join(' ');
     // A coordinate inside a station may snap to a shop or restaurant on a
     // different floor. Keep the pin, but open directions to the station itself.
     // A stop-area pin does not distinguish directions or platforms.
@@ -111,7 +113,12 @@ export function travelMapsUrl(origin:MapUrlPoint, destination?:MapUrlPoint,mode:
     url.searchParams.set('travelmode',mode);
     url.searchParams.set('origin',location(origin));
     url.searchParams.set('destination',location(destination));
-    if (waypoints.length) url.searchParams.set('waypoints',waypoints.slice(0,9).map(location).join('|'));
+    if (waypoints.length) {
+      url.searchParams.set('waypoints',waypoints.map(location).join('|'));
+      // A partial id list shifts every later id to the wrong stop.
+      if(waypoints.every(p=>p.placeId&&/^[\w-]{1,256}$/.test(p.placeId)))
+        url.searchParams.set('waypoint_place_ids',waypoints.map(p=>p.placeId).join('|'));
+    }
     if(origin.placeId)url.searchParams.set('origin_place_id',origin.placeId);
     if(destination.placeId)url.searchParams.set('destination_place_id',destination.placeId);
   } else {
@@ -119,4 +126,30 @@ export function travelMapsUrl(origin:MapUrlPoint, destination?:MapUrlPoint,mode:
     if(origin.placeId)url.searchParams.set('query_place_id',origin.placeId);
   }
   return url.href;
+}
+
+export interface MapSection {from:number;to:number;url?:string}
+// Google Maps URLs support 9 intermediates on desktop, 3 in mobile
+// browsers and at most 2048 encoded characters. Repeat each join point.
+// Do not infer a direct route past an inaccessible or oversized segment.
+export function travelMapSections(stops:readonly MapUrlPoint[],mode:TravelMode, mobile=false):MapSection[]{
+  const sections:MapSection[]=[];
+  const step=mode==='transit'?1:mobile?4:10;
+  for(let from=0;from<stops.length-1;){
+    let to=Math.min(from+step,stops.length-1);
+    let url:string|undefined;
+    for(;to>from;to--){
+      const via=stops.slice(from+1,to);
+      const values=via.map(p=>!!p.placeId);
+      // Keep IDs at the end points of a segment when only some stops
+      // have them. A pipe is a waypoint separator, even after encoding.
+      if(values.includes(true)&&values.includes(false)||via.some(p=>/[|]/.test(p.label+(p.address||''))))continue;
+      const candidate=travelMapsUrl(stops[from],stops[to],mode,via);
+      if(candidate.length<=2048){url=candidate;break;}
+    }
+    if(to===from)to++;
+    sections.push({from,to,url});
+    from=to;
+  }
+  return sections;
 }

@@ -3,7 +3,10 @@ import {
   methodLookupUrl, methodSourceUrl, methodToolLabels, methodSteps, type CanvasMethod,
   type CanvasMethodResult, type MethodTool,
 } from '../../data/canvasMethod';
-import type { InspirationBoard } from '../../data/inspirationCanvas';
+import type { InspirationBoard,InspirationNode } from '../../data/inspirationCanvas';
+import { SinglePlaceField } from '../../../ui/workbench/SinglePlaceField';
+import { fieldLocation } from '../../data/maps/tripWhere';
+import { travelMapsUrl } from '../../data/travelRoute';
 import type { KnowledgeNote } from '../../data/knowledgeNotes';
 import { HotelCheckEditor } from './HotelCheckEditor';
 import { MethodStepsEditor } from './MethodStepsEditor';
@@ -12,10 +15,12 @@ import './canvas-method.css';
 interface Props {
   nodeId: string; board: InspirationBoard; notes: KnowledgeNote[]; method: CanvasMethod;
   saveGroupStay?: (stay: NonNullable<CanvasMethod['hotelCheck']>['stay']) => Promise<boolean>;
-  save: (value:CanvasMethod, expected?:CanvasMethod)=>Promise<boolean>;
+  save: (value:CanvasMethod, expected?:CanvasMethod, places?:InspirationNode['transitPlaces'])=>Promise<boolean>;
 }
 export function CanvasMethodEditor({nodeId,board,notes,method,save,saveGroupStay}: Props) {
   const [draft, setDraft] = useState(method);
+  const endpoints=board.nodes.find(n=>n.noteId===nodeId)?.transitPlaces;
+  const [points,setPoints]=useState<NonNullable<InspirationNode['transitPlaces']>>(endpoints??{});
   const [error, setError] = useState('');
   const [writing, setWriting] = useState(false);
   const [saving,setSaving] = useState(false);
@@ -39,16 +44,16 @@ export function CanvasMethodEditor({nodeId,board,notes,method,save,saveGroupStay
     return ()=>{mounted.current=false;};
   },[]);
   useEffect(()=>{
-    if (!outstanding.current){latest.current=method;setDraft(method);}
-  },[method]);
+    if (!outstanding.current){latest.current=method;setDraft(method);setPoints(endpoints??{});}
+  },[method,endpoints]);
 
-  function persist(next: CanvasMethod, expected?: CanvasMethod) {
+  function persist(next: CanvasMethod, expected?: CanvasMethod,places?:InspirationNode['transitPlaces']) {
     latest.current=next;
     setDraft(next);
     const turn=++ticket.current;
     outstanding.current++;
     setSaving(true);
-    pending.current=pending.current.catch(()=>false).then(()=>save(next,expected)).catch(()=>false).then(ok=>{
+    pending.current=pending.current.catch(()=>false).then(()=>save(next,expected,places)).catch(()=>false).then(ok=>{
       outstanding.current--;
       if (mounted.current && !outstanding.current) setSaving(false);
       if (mounted.current && turn===ticket.current && !ok)setError('保存失败，重新打开卡片核对后重试。');
@@ -56,12 +61,20 @@ export function CanvasMethodEditor({nodeId,board,notes,method,save,saveGroupStay
     });
     return pending.current;
   }
-  function change(patch:Partial<CanvasMethod>){
+  function change(patch:Partial<CanvasMethod>,places?:InspirationNode['transitPlaces']){
     setError('');
     const {result, ...settings}=latest.current;
-    void persist({...settings,...patch});
+    if(patch.tool&&patch.tool!=='google-transit')setPoints({});
+    if(places)setPoints(places);
+    void persist({...settings,...patch},undefined,places);
   }
-  const url=methodLookupUrl(draft);
+  const stop=(field:'origin'|'destination')=>{
+    const raw=points[field];
+    return raw&&raw.label===draft[field]?fieldLocation(raw):undefined;
+  };
+  const url=draft.tool==='google-transit'&&draft.origin.trim()&&draft.destination.trim()
+    ?travelMapsUrl(stop('origin')??{label:draft.origin.trim()},stop('destination')??{label:draft.destination.trim()},'transit')
+    :methodLookupUrl(draft);
   const steps = methodSteps(draft);
   const title = (id:string) => board.nodes.find(n=>n.noteId===id)?.idea?.title || notes.find(n=>n.id===id)?.title || '已移除的节点';
   const inputs=board.links.filter(edge=>edge.to===nodeId);
@@ -86,8 +99,13 @@ export function CanvasMethodEditor({nodeId,board,notes,method,save,saveGroupStay
       {Object.entries(methodToolLabels).map(([id,label])=><option key={id} value={id}>{label}</option>)}
     </select></label>
     {draft.tool==='google-transit'?<div className="qd-method-stations">
-      <label>起点<input aria-label="起点" value={draft.origin} maxLength={500} placeholder="大阪站" onChange={e=>change({origin:e.target.value})}/></label>
-      <label>终点<input aria-label="终点" value={draft.destination} maxLength={500} placeholder="京都站" onChange={e=>change({destination:e.target.value})}/></label>
+      {(['origin','destination'] as const).map(field=>{
+        const label=field==='origin'?'起点':'终点';
+        return <div className="qr-labelled-place" key={field}>{label}
+          <SinglePlaceField label={label} value={draft[field]} place={stop(field)} placeholder={field==='origin'?'大阪站':'京都站'}
+            change={(text,p)=>change({[field]:text},{...points,[field]:p})}/>
+        </div>;
+      })}
     </div> : draft.tool === 'google-search' ? <label>搜索词<textarea aria-label="搜索词" rows={2} maxLength={2000}
       placeholder="奈良井宿 観光案内" value={draft.query} onChange={e=>change({query:e.target.value})}/></label> :
       <MethodStepsEditor steps={steps} onChange={next=>change({steps:next, query:''})}/>}

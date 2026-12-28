@@ -24,6 +24,7 @@ export function isOnLocalMap(place: LocatedStop) {
 }
 
 type Props = {
+  zooms?:(number|undefined)[];cameraMode?:'overview'|'stop';cameraRevision?:number;
   glyphs?:(keyof typeof symbols)[];numbers?:number[][];paths?:PublicPath[];onVector?:(yes:boolean)=>void;
   selected: LocatedStop; stops: ReadingStop[]; stopIndex: number; local: boolean; frameStops?: boolean; onSelect: (index: number) => void;
 };
@@ -42,21 +43,36 @@ function withLineBounds(bounds:L.LatLngBounds,paths?:PublicPath[]){
   }
   return bounds;
 }
-export function PlaceMap({selected, stops, stopIndex, local, frameStops = false, onSelect,glyphs,numbers,paths,onVector}: Props) {
+export function PlaceMap({selected, stops, stopIndex, local, frameStops = false, onSelect,glyphs,numbers,paths,onVector,zooms,cameraMode,cameraRevision}: Props) {
   const canvas = useRef<HTMLDivElement>(null);
   const instance = useRef<L.Map | null>(null);
   const markers = useRef(new Map<number, L.Marker>());
   const [limits, setLimits] = useState({minus: false, plus: false});
   const [tileStatus, setTileStatus] = useState<'ready'|'loading'|'failed'>('ready');
   const initialSelection = useRef<string | undefined>(undefined);
+  const adjusted=useRef(false);
+  const selectedZoom=zooms?.[stopIndex];
   const { preferences: { avatar } } = usePreferences();
   const source = stops.length ? stops : [selected];
   // The editor re-parses the stored Markdown on selection. Keep the same map
   // and keyboard focus when that returns an equivalent set of places.
-  const markerData = JSON.stringify(source.map(({label, lat, lon},i) => [label, lat, lon,numbers?.[i],glyphs?.[i]]));
+  const markerData = JSON.stringify(source.map(({label, lat, lon},i) => [label, lat, lon,numbers?.[i],glyphs?.[i],zooms?.[i]]));
   const getSource = useEffectEvent(() => source);
+  const fitOverview=useEffectEvent((map:L.Map)=>showAll(map));
   const reportVector=useEffectEvent((used:boolean)=>onVector?.(used));
-  const getLines = useEffectEvent(() => paths);
+  function frameZoom(map:L.Map){
+    const {x,y}=map.getSize();
+    return selectedZoom&&selectedZoom<=7&&Math.min(x,y)<380?Math.max(2,selectedZoom-1):selectedZoom;
+  }
+  function showAll(map:L.Map,animate=false){
+    adjusted.current=false;
+    const bounds=L.latLngBounds(source.filter(hasPoint).map(s=>L.latLng(s.lat,s.lon)));
+    if(!bounds.isValid())return;
+    if(bounds.getNorthEast().equals(bounds.getSouthWest())){
+      map.setView(bounds.getCenter(),frameZoom(map)??15,{animate});return;
+    }
+    map.fitBounds(withLineBounds(bounds,paths),{...routeInsets(map),maxZoom:17,animate});
+  }
   const getCenter = useEffectEvent(() => L.latLng(selected.lat, selected.lon));
   const select = useEffectEvent((index: number) => onSelect(index));
   const arrange = useEffectEvent(() => {
@@ -154,13 +170,13 @@ export function PlaceMap({selected, stops, stopIndex, local, frameStops = false,
     const positions = getSource().filter(hasPoint).map(stop => L.latLng(stop.lat, stop.lon));
     const bounds = L.latLngBounds(positions);
     const frameAll = frameStops && positions.length > 1 && !bounds.getNorthEast().equals(bounds.getSouthWest());
-    let adjusted = false;
+    adjusted.current=cameraMode==='stop'&&stopIndex>=0;
     const host = canvas.current.parentElement!;
-    const manual = () => { adjusted = true; };
+    const manual = () => { adjusted.current = true; };
     host.addEventListener('pointerdown', manual);
     host.addEventListener('keydown', manual);
-    if(frameAll)map.fitBounds(withLineBounds(bounds,getLines()),{...routeInsets(map),maxZoom:17,animate:false});
-    else map.setView(getCenter(), local ? 17 : 15, {animate:false});
+    if(frameAll&&!adjusted.current)fitOverview(map);
+    else map.setView(getCenter(), local ? 17 : frameZoom(map)??15, {animate:false});
     const updateSize = () => {
       map.invalidateSize({animate:false});
       const size = map.getSize();
@@ -169,12 +185,11 @@ export function PlaceMap({selected, stops, stopIndex, local, frameStops = false,
         const min = map.getBoundsZoom(localBounds, true);
         if (!Number.isFinite(min)) return;
         map.setMinZoom(min);
-        if (adjusted) map.panInsideBounds(localBounds,{animate:false});
+        if (adjusted.current) map.panInsideBounds(localBounds,{animate:false});
         else if (!frameAll) map.setView(getCenter(), Math.min(19, min+0.9), {animate:false});
       }
-      if (!adjusted && frameAll) {
-        map.fitBounds(withLineBounds(L.latLngBounds(positions),getLines()), { ...routeInsets(map), maxZoom:17, animate:false });
-      } else if (!adjusted && !local) map.panTo(getCenter(),{animate:false});
+      if (!adjusted.current && frameAll)fitOverview(map);
+      else if (!adjusted.current && !local) map.panTo(getCenter(),{animate:false});
     };
     const updateZoom = () => setLimits({
       minus: map.getZoom() <= map.getMinZoom()+0.0001, plus: map.getZoom() >= map.getMaxZoom()-0.0001,
@@ -247,17 +262,19 @@ export function PlaceMap({selected, stops, stopIndex, local, frameStops = false,
     };
   }, [local, markerData, avatar, frameStops]);
   useLayoutEffect(() => {
-    const key = [selected.lat,selected.lon,stopIndex].join(',');
+    const key = [selected.lat,selected.lon,stopIndex,cameraMode,cameraRevision].join(',');
     if (initialSelection.current !== undefined && initialSelection.current !== key) {
       const map=instance.current;
-      if(numbers&&map&&stopIndex>=0){
+      if(cameraMode==='overview'&&map)showAll(map,!effectsReduced());
+      else if(numbers&&map&&stopIndex>=0){
+        adjusted.current=true;
         const animate=!effectsReduced();
-        map.setView([selected.lat,selected.lon],Math.max(14,map.getZoom()),{animate,duration:.26});
+        map.setView([selected.lat,selected.lon],frameZoom(map)??Math.max(14,map.getZoom()),{animate,duration:.26});
       }else map?.panTo([selected.lat,selected.lon], {animate:false});
     }
     initialSelection.current = key;
     arrange();
-  }, [selected.lat,selected.lon,stopIndex,markerData,local,avatar,frameStops]);
+  }, [selected.lat,selected.lon,stopIndex,markerData,local,avatar,frameStops,cameraMode,cameraRevision,selectedZoom]);
   useLayoutEffect(()=>{
     const map=instance.current;
     if(!map||!paths?.length)return;
@@ -279,8 +296,7 @@ export function PlaceMap({selected, stops, stopIndex, local, frameStops = false,
     <div className="qr-map-zoom" data-fit-stops={numbers&&stops.length>1||undefined} role="group" aria-label="地图工具">
       {numbers&&stops.length>1&&<button type="button" aria-label="查看全部站点" title="查看全部站点" onClick={()=>{
         const map=instance.current;
-        if(map)map.fitBounds(withLineBounds(L.latLngBounds(stops.filter(hasPoint).map(s=>L.latLng(s.lat,s.lon))),paths),
-          {...routeInsets(map),maxZoom:17,animate:!effectsReduced()});
+        if(map)showAll(map,!effectsReduced());
       }}><Icon name="expand" size={15}/></button>}
       <button type="button" aria-label="回到选中地点" title="回到选中地点" onClick={()=>instance.current?.panTo([selected.lat,selected.lon],{animate:false})}><Icon name="pin" size={16}/></button>
       <button type="button" aria-label="放大地图" title="放大地图" disabled={limits.plus} onClick={()=>instance.current?.zoomIn()}><Icon name="plus" size={16}/></button>

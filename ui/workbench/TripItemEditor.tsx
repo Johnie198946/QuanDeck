@@ -6,7 +6,8 @@ import {MaterialThumbnail} from './BriefAttachmentGallery';
 import {safeResourceUrl} from '../../src/components/results/ReplyResourcePreview';
 import type {TripDay,TripItem} from '../../src/data/tripPlan';
 import {Icon} from '../../src/components/ui/Icon';
-import {ReadingPlaceSearch} from './ReadingPlaceSearch';
+import {pickedPoint} from '../../src/data/maps/routeEditing';
+import {PlaceThumb,ReadingPlaceSearch} from './ReadingPlaceSearch';
 import {hasPoint,type ReadingPlace} from '../../src/data/maps/readingPlace';
 import {tripItemMap} from '../../src/data/maps/tripMapData';
 import {TripMap} from './TripMap';
@@ -30,9 +31,10 @@ export function TripItemEditor({draft,days,places,busy,project,onChange,onCancel
     const textChanged=patch.body!==undefined || patch.title!==undefined;
     onChange({...draft,item:{...item,...(textChanged&&{routeDraft:undefined}),...patch}});
   }
-  function choose(place:ReadingPlace) {
-    if(!hasPoint(place)){setIssue('这个地点尚无坐标。可联网查找，或直接输入纬度、经度。');return;}
-    update({place:{label:place.label,lat:place.lat,lon:place.lon,placeId:place.placeId,address:place.address,photo:place.photo}});setSearch(false);setIssue('');
+  function choose(place:ReadingPlace,_query:string,origin:string) {
+    const point=pickedPoint(place,origin==='direct');
+    if(!hasPoint(point)){setIssue('这个地点尚无坐标。可联网查找，或直接输入纬度、经度。');return;}
+    update({place:{...point,photo:place.photo}});setSearch(false);setIssue('');
   }
   return <form className="qtrip-editor" onSubmit={e=>{e.preventDefault();if(busy || !item.title.trim())return;
     try {if(route)validateAtlasRoute(route);onSave({...item,routeDraft:route&&{...route,title:item.title.trim()}});}
@@ -42,9 +44,9 @@ export function TripItemEditor({draft,days,places,busy,project,onChange,onCancel
       <label className="qtrip-edit-title">标题<input autoFocus required value={item.title} placeholder="地点、活动或一条灵感" onChange={e=>update({title:e.target.value})}/></label>
       <label>安排到<select aria-label="安排到" value={draft.to} onChange={e=>onChange({...draft,to:e.target.value})}><option value="ideas">待安排</option>{days.map((day,i)=><option key={day.id} value={day.id}>Day {i+1}{day.title?' · '+day.title:''}</option>)}</select></label>
       <TripRichText key={item.id} value={item.body} disabled={busy} onChange={body=>update({body})}/>
-      <RouteConfirmationFields title={item.title} route={route} onChange={routeDraft=>update({routeDraft})}/>
+      <RouteConfirmationFields places={places} title={item.title} route={route} onChange={routeDraft=>update({routeDraft})}/>
       <div className="qtrip-editor-field"><strong>地点</strong>
-        {item.place&&<div className="qtrip-file"><span><Icon name="pin" size={15}/>{item.place.label}</span><button type="button" aria-label="移除地点" onClick={()=>update({place:undefined})}><Icon name="close" size={14}/></button></div>}
+        {item.place&&<div className="qtrip-file"><span><PlaceThumb place={item.place}/>{item.place.label}</span><button type="button" aria-label="移除地点" onClick={()=>update({place:undefined})}><Icon name="close" size={14}/></button></div>}
         {search?<><ReadingPlaceSearch places={places} onDirty={()=>{}} onChoose={choose}/><button type="button" className="qtrip-link" onClick={()=>{setSearch(false);setIssue('');}}>取消查找</button></>:<button type="button" className="qtrip-sub" onClick={()=>setSearch(true)}><Icon name="pin" size={15}/>{item.place?'更换地点':'添加地点'}</button>}
         {tripItemMap(item)&&<><button type="button" className="qtrip-link" aria-expanded={mapOpen} onClick={()=>setMapOpen(!mapOpen)}><Icon name="pin" size={15}/>{mapOpen?'收起地点预览':'预览地点地图'}</button>{mapOpen&&<TripMap items={[item]}/>}</>}
       </div>

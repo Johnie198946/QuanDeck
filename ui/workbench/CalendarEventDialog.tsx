@@ -3,7 +3,7 @@ import {useKnowledgeLibrary} from '../../src/components/knowledge/useKnowledgeLi
 import { DialogCloseButton, ModalDialog } from '../../src/components/ui/ModalDialog';
 import {nextDate} from '../../src/data/timeline';
 import {Icon} from '../../src/components/ui/Icon';
-import {ReadingPlaceSearch} from './ReadingPlaceSearch';
+import {PlaceThumb,ReadingPlaceSearch} from './ReadingPlaceSearch';
 import {mapQuery,notePlaces,type ReadingPlace} from '../../src/data/maps/readingPlace';
 
 export type CalendarSlot={date:string;start:string;duration?:number};
@@ -72,14 +72,15 @@ export function CalendarEventDialog({slot,zone,onClose,onSave,choices,selected,r
       </div>}
       {pickingExisting && itemId && !selected && <button type="button" className="qtrip-sub" onClick={()=>setItemId(undefined)}>更换条目</button>}
       {mode==='search' && choosing&&<div className="qpa-calendar-place">
-        <ReadingPlaceSearch placesOnly={quickPlace} places={places} onDirty={setSearching} onChoose={value=>{
+        <ReadingPlaceSearch placesOnly={quickPlace} places={places} onDirty={setSearching} onChoose={(chosen,_,origin)=>{
+          const value=origin==='direct'&&!chosen.url&&chosen.lat!=null?{...chosen,personalPin:true as const}:chosen;
           setPlace(value);setTitle(value.label);setSearching(false);
           if(quickPlace && !undatedDays)void save({date,start,title:value.label,minutes,place:value});
         }}/>
         {!searching&&<div className="qpa-cal-search-empty"><Icon name="search" size={24}/><p>搜索地点或地址</p></div>}
       </div>}
       {mode==='search' && place && <div className="qpa-cal-picked">
-        <Icon name="pin" size={18}/><div><strong>{place.label}</strong>{place.address&&<small>{place.address}</small>}</div>
+        <PlaceThumb place={place}/><div><strong>{place.label}</strong>{place.address&&<small>{place.address}</small>}</div>
         <button type="button" onClick={()=>{setPlace(undefined);setSearching(false);}}>更换地点</button>
       </div>}
       <fieldset className="qpa-cal-event-fields" disabled={choosing} hidden={choosing}>

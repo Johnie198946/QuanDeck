@@ -3,6 +3,9 @@ import {detailFields,matchingPlace,placeFold,placePin,samePlaceName,validatePlac
 import {clockLabel,clockMinutes,timeWindow} from './travelTime';
 import type {GoogleNotePoint} from './noteMap';
 import type {ReadingPlace} from './maps/readingPlace';
+import {areaPoint,areaKind,isAreaPoint} from './maps/areaReference';
+import {catalogPhoto,publicSource} from './maps/placeMedia';
+import {placeIcon,symbolGroup} from './maps/placeSymbol';
 import type {Studio,StudioPlace} from './travelStudio';
 import type {TripItem,TripPlan} from './tripPlan';
 
@@ -55,8 +58,10 @@ export function gapBefore(before:TripItem|undefined,item:TripItem){
   return {gap,minutes,start:clockLabel(end+Math.floor((gap-minutes)/10)*5)};
 }
 
-function samePoint(point:GoogleNotePoint,other:GoogleNotePoint){
+export function samePoint(point:GoogleNotePoint,other:GoogleNotePoint){
   if(point.placeId||other.placeId)return !!point.placeId&&point.placeId===other.placeId;
+  if(point.openSource&&point.openSource===other.openSource&&publicSource(point.openSource)&&
+    point.lat!=null&&point.lon!=null&&point.lat===other.lat&&point.lon===other.lon)return true;
   return normalize(point.label)===normalize(other.label)&&point.lat===other.lat&&point.lon===other.lon&&
     normalize(point.address)===normalize(other.address)&&!!(point.address||point.lat!=null);
 }
@@ -75,11 +80,13 @@ export function selectedPlace(input:ReadingPlace,region:string,places:StudioPlac
   if(coords&&!center){
     point.lat=input.lat;point.lon=input.lon;
     if(pin)point.personalPin=true;
-    else if(input.openSource)point.openSource=input.openSource;
+    else if(publicSource(input.openSource))point.openSource=input.openSource;
   }
   if(origin==='direct'&&!point.placeId&&point.lat==null&&!point.address)
     throw Error('这条链接没有具体定位，请输入地点名，或粘贴带标记的地图链接。');
-  const prior=places.find(p=>samePoint(point,p.point));
+  if(areaKind(input.locationType))Object.assign(point,areaPoint({...point,kind:input.locationType}));
+  const prior=places.find(p=>origin==='local'&&input.placeKey===p.key&&[p.name,p.local].includes(name))||
+    places.find(p=>samePoint(point,p.point));
   if(prior)return prior;
   const token=crypto.randomUUID();
   const id='m'+token.replace(/-/g,'').slice(0,14);
@@ -89,6 +96,16 @@ export function selectedPlace(input:ReadingPlace,region:string,places:StudioPlac
   const place:StudioPlace={key:'map:'+token,turn:'map:'+token,at:new Date().toISOString(),added:{lookup},
     name,local:name,region:area,kind:'地点',summary:'',point,
     sources:[],profile:{id,address,intro:'',history:'',play:'',season:'',hours:'',fee:'',transport:'',booking:'',tips:'',sources:'',photos:[],links:[]}};
+  const kind=input.locationType;
+  if(kind&&/^[a-z_\p{Script=Han}]{1,64}$/u.test(kind)){
+    point.kind=isAreaPoint(point)?'区域参考':kind;
+    place.kind=/\p{Script=Han}/u.test(kind)?kind:symbolGroup[placeIcon(kind,name)];
+  }
+  const cover=!pin&&catalogPhoto(input.catalogPhoto);
+  if(cover){
+    place.profile.photos=[cover];
+    if(place.added&&!point.placeId)place.added.lookup=false;
+  }
   return place;
 }
 
@@ -120,16 +137,24 @@ export function withPlaceDetails(base:StudioPlace|undefined,local:StudioPlace):S
   // Never pair a corrected street with a stale marker from another branch.
   const point=edit.pin?{...local.point}:changed?{label:base.point.label,kind:base.point.kind}: {...base.point};
   if(profile.address)point.address=profile.address;
-  if(changed||edit.pin)delete profile.mapMarker;
+  if(changed||edit.pin){
+    delete profile.mapMarker;
+    const covers=local.profile.photos.filter(p=>catalogPhoto(p));
+    profile.photos=[...covers,...profile.photos.filter(p=>!catalogPhoto(p))];
+  }
   if(changed||edit.pin||edit.fields.includes('hours'))delete profile.timing;
   const sources=[...base.sources.filter(s=>!(changed||edit.pin)||s[2]!==base.profile.mapMarker?.url),
     ...local.sources.filter(s=>!base.sources.some(b=>b[2]===s[2]))];
-  return {...base,profile,point,sources,capture:edit,...(changed||edit.pin)&&{pinLabel:undefined}};
+  return {...base,profile,point,sources,capture:edit,...edit.pin&&point.openSource&&{kind:local.kind},...(changed||edit.pin)&&{pinLabel:undefined}};
 }
 
 function writeDetails(place:StudioPlace,input:PlaceDetails){
   const capture=place.capture!;
   if(input.provider!==undefined){
+    // A replacement search invalidates the former catalogue thumbnail.
+    // Keep personal uploads, including a cover chosen by the traveller.
+    place.profile.photos=place.profile.photos.filter(p=>!catalogPhoto(p));
+    delete place.profile.mapMarker;
     capture.google=input.provider;
     if(place.added)place.added.lookup=input.provider;
   }
@@ -151,8 +176,16 @@ function writeDetails(place:StudioPlace,input:PlaceDetails){
   if(input.hours!==undefined||input.coordinates!==undefined||input.placeId)delete place.profile.timing;
   if(input.coordinates||input.placeId){
     const pin=placePin(input.coordinates);
+    const row=input.catalog;
+    const source=!input.provider&&!input.placeId&&pin&&row&&!row.personalPin&&row.lat===pin.lat&&row.lon===pin.lon&&publicSource(row.openSource);
+    if(row&&!source)throw Error('地点位置已变化，请重新选择。');
+    const kind=source&&row?.locationType;
+    if(kind&&/^[a-z_\p{Script=Han}]{1,64}$/u.test(kind))
+      place.kind=/\p{Script=Han}/u.test(kind)?kind:symbolGroup[placeIcon(kind,place.name)];
     place.point={label:place.local||place.name,address:place.profile.address,kind:place.kind,...pin,
-      ...input.placeId&&{placeId:input.placeId},...!input.provider&&!input.url&&!input.placeId&&{personalPin:true}};
+      ...input.placeId&&{placeId:input.placeId},...source?{openSource:source}:!input.provider&&!input.url&&!input.placeId&&{personalPin:true}};
+    const cover=source&&catalogPhoto(row?.catalogPhoto);
+    if(cover)place.profile.photos.unshift(cover);
     capture.pin=true;
   }else if(input.coordinates===''){
     place.point={label:place.local||place.name,address:place.profile.address,kind:place.kind};
@@ -165,14 +198,19 @@ function writeDetails(place:StudioPlace,input:PlaceDetails){
   }
 }
 
-export type PlaceDraft={fields:PlaceDetails;target?:StudioPlace;brief?:number;membership?:number};
+export type PlaceDraft={fields:PlaceDetails;target?:StudioPlace;brief?:number;membership?:number;transient?:boolean};
 export function keepCapturedPlace(studio:Studio,places:StudioPlace[],draft:PlaceDraft){
   const {fields,target,brief,membership}=draft;
   if(studio.kind!=='travel'||(studio.briefRevision??0)!==(brief??0)||(studio.membershipRevision??0)!==(membership??0))
     throw Error('旅行已变化，请重新打开地点。');
   const name=validatePlace(fields);
   const error='地点资料已变更，请重新打开再保存。';
-  const found=target?places.find(p=>p.key===target.key):matchingPlace(fields,places);
+  let found=target?places.find(p=>p.key===target.key):matchingPlace(fields,places);
+  if(!found&&draft.transient&&target?.added&&!target.added.hidden&&!target.capture&&target.name===name&&
+     !studio.userPlaces?.some(p=>p.key===target.key)&&!places.some(p=>samePoint(target.point,p.point))){
+    keepPlace(studio,target);
+    found=target;
+  }
   if(target&&(!found||found.turn!==target.turn||found.profile.id!==target.profile.id||
       found.capture?.version!==target.capture?.version||found.name!==name))throw Error(error);
   if(!target&&!found&&!fields.address&&!fields.coordinates&&places.some(p=>samePlaceName(name,p.name,p.local)))
@@ -230,5 +268,10 @@ export function reconcilePlaces(studio:Studio,plan?:TripPlan){
     p.added.hidden=true;
     return true;
   });
+  // A preference survives removing the last favourite. Drop only the
+  // orphaned map link so a later exact re-selection can attach a new key.
+  for(const stop of studio.trip?.where?.stops??[]){
+    if(stop.placeKey?.startsWith('map:')&&!studio.userPlaces.some(p=>p.key===stop.placeKey&&!p.added?.hidden))delete stop.placeKey;
+  }
   if(!studio.userPlaces.length)delete studio.userPlaces;
 }

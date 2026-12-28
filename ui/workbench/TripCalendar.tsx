@@ -8,6 +8,7 @@ import {dateInZone,dayBounds,instant,nextDate} from '../../src/data/timeline';
 import {tripCoverPoint} from '../../src/data/maps/tripCoverPhotos';
 import {ItemPicture} from './TripItemPicture';
 import {CalendarGrid,type CalendarEntry} from './CalendarGrid';
+import {pickedPoint} from '../../src/data/maps/routeEditing';
 import {CalendarEventDialog,type CalendarChoice,type CalendarSlot} from './CalendarEventDialog';
 
 export function TripCalendar({plan,zone,onChange,projectId,travel}:{
@@ -110,8 +111,9 @@ export function TripCalendar({plan,zone,onChange,projectId,travel}:{
           const base=first && !current.schedule?.startDate ? {...current,schedule:{
             automaticIds:[],heldIdeaIds:[],...current.schedule,startDate:first,
           }} : current;
+          const point=place&&pickedPoint(place);
           return placeCalendarVisit(base,date,{...item,title,visitTime:{start,minutes},
-            ...(place && {map:{from:place,stops:[place],legs:[],mode:'walking'}})},dayIndex);
+            ...(point && {map:{from:point,stops:[point],legs:[],mode:'walking'}})},dayIndex);
         },'已保存日历安排');
         if(!ok){pendingDate.current=undefined;throw Error('日历安排未保存，请重试。');}
         if(newItem)setAdded({id:newItem.id,title,revision:slot.revision+1});

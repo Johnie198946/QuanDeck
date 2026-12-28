@@ -251,6 +251,58 @@ const geography=atlasAreas.flatMap(([name,other,areas])=>[
   ...[name,...other].map(alias=>[alias,name,name]),
   ...areas.flatMap(([city,...rest])=>[city,...rest].map(alias=>[alias,city,name])),
 ]).sort(([a],[b])=>b.length-a.length);
+// These names are also usable as destinations outside the public atlas.
+// They must not enlarge the discovery / contribution scopes above.
+const extraDestinations=[
+  ['中国','中国','china'],
+  ['法国','法国','france'],
+  ['意大利','意大利','italy'],
+  ['阿联酋','阿联酋','uae','united arab emirates','阿拉伯联合酋长国'],
+  ['韩国','韩国','south korea'],
+  ['美国','美国','usa','united states','united states of america'],
+  ['加拿大','加拿大','canada'],
+  ['西班牙','西班牙','spain'],
+  ['荷兰','荷兰','netherlands','the netherlands'],
+  ['葡萄牙','葡萄牙','portugal'],
+  ['奥地利','奥地利','austria'],
+  ['澳大利亚','澳大利亚','australia','澳洲'],
+  ['新西兰','新西兰','new zealand','紐西蘭'],
+  ['印度尼西亚','印度尼西亚','indonesia','印尼'],
+  ['柬埔寨','柬埔寨','cambodia'],
+  ['越南','越南','vietnam'],
+  ['中国','北京','beijing'],['中国','上海','shanghai'],['中国','杭州','hangzhou'],
+  ['中国','香港','hong kong'],['中国','台北','taipei'],['韩国','首尔','首爾','seoul'],
+  ['法国','巴黎','paris'],['意大利','罗马','rome'],['阿联酋','迪拜','杜拜','dubai'],
+  ['新加坡','新加坡','singapore'],['柬埔寨','暹粒','siem reap'],['柬埔寨','金边','phnom penh'],
+  ['越南','河内','hanoi'],['美国','纽约','紐約','new york','new york city','nyc'],
+  ['美国','旧金山','舊金山','三藩市','san francisco'],['美国','洛杉矶','洛杉磯','los angeles'],
+  ['澳大利亚','悉尼','雪梨','sydney'],['澳大利亚','墨尔本','墨爾本','melbourne'],
+  ['中国','重庆','重慶','chongqing'],['中国','深圳','shenzhen'],['中国','广州','廣州','guangzhou'],
+  ['中国','成都','chengdu'],['中国','西安',"xi'an",'xi’an','xian'],['中国','苏州','蘇州','suzhou'],
+  ['中国','武汉','武漢','wuhan'],['中国','厦门','廈門','xiamen'],['韩国','釜山','busan'],['韩国','济州','濟州','jeju city','jeju'],
+  ['日本','富士河口湖','富士河口湖町','fujikawaguchiko'],['日本','涩谷','渋谷','澀谷','shibuya'],['日本','新宿','shinjuku'],
+  ['奥地利','维也纳','維也納','vienna'],['西班牙','巴塞罗那','巴塞隆納','barcelona'],['西班牙','马德里','馬德里','madrid'],
+  ['荷兰','阿姆斯特丹','amsterdam'],['葡萄牙','里斯本','lisbon'],['意大利','米兰','米蘭','milan','milano'],
+  ['意大利','威尼斯','venice','venezia'],['意大利','佛罗伦萨','佛羅倫斯','florence','firenze'],
+  ['美国','圣迭戈','聖地牙哥','san diego'],['加拿大','温哥华','溫哥華','vancouver'],
+  ['新西兰','奥克兰','奧克蘭','auckland'],['印度尼西亚','巴厘岛','峇里島','bali'],
+];
+const pickerDestinations=[...geography,...extraDestinations.flatMap(([country,city,...aliases])=>
+  [city,...aliases].map(alias=>[alias,city,country]))];
+const municipalities=new Set(('青森 秋田 山形 福岛 水户 宇都宫 埼玉 千叶 横滨 新潟 富山 福井 长野 岐阜 静冈 名古屋 津 大津 京都 大阪 神户 奈良 和歌山 鸟取 冈山 广岛 山口 德岛 高松 高知 福冈 佐贺 长崎 熊本 大分 宫崎 鹿儿岛 札幌 小樽 函馆 旭川 富良野 登别 仙台 日光 镰仓 金泽 高山 飞驒高山 下吕 加贺 北京 上海 杭州 台北 重庆 深圳 广州 成都 西安 苏州 武汉 厦门 釜山 济州').split(' '));
+// The picker accepts a whole public name, never a mention in private text.
+// A photograph of a landmark in a city is not a coordinate for the city.
+export function destinationArea(value){
+  if(typeof value!=='string'||value.length>80||/[\r\n]/.test(value))return;
+  const name=clean(value);
+  const entry=pickerDestinations.find(([alias])=>alias===name)||
+    pickerDestinations.find(([alias,city,country])=>city!==country&&(
+      (municipalities.has(city)&&(name===alias+'市'||name===country+alias+'市')&&!alias.endsWith('市')&&/^\p{Script=Han}+$/u.test(alias))||
+      name===country+alias||name===country+'·'+alias||name===alias+','+country||name===alias+', '+country));
+  if(!entry)return;
+  const [,city,country]=entry;
+  return {city,country};
+}
 const placePattern=new RegExp(geography.map(([alias])=>word(alias)).join('|'),'giu');
 export function publicAreas(value){
   const line=clean(value).replace(/(?:从|由)\s*[\p{L}· ]{1,24}?(?=出发|启程|飞往|前往|去往|往返|来回|到|去)/gu,'')
