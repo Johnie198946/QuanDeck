@@ -6,7 +6,7 @@ import {createMarkdownVault} from './markdown-vault.mjs';
 import { registerMapService } from './map-service.mjs';
 import {createCoverSearch,createVenueSearch} from './travel-cover-browser.mjs';
 import {createTurnCovers,loadIdeaAlbum} from './travel-idea-photos.mjs';
-import { cancelMacCover, chooseMacCover } from './mac-cover-panel.mjs';
+import { cancelMacCover, chooseMacCover, pickNotePhotos } from './mac-cover-panel.mjs';
 import { boundSelectionToolbar, macSelectionHelper, observeExternalSelection, selectionPanel, selectionToolbarState, toolbarSize } from './selection-toolbar.mjs';
 import { imageType } from './note-question-images.mjs';
 import { captureExternalSelection, collectAccelerator, readCopiedContent, readCopiedImage } from './external-collect.mjs';
@@ -975,6 +975,11 @@ if (ownsInstance) app.whenReady().then(async () => {
   const coverTypes = new Map(Object.entries({
     jpg: 'image/jpeg', jpeg: 'image/jpeg', png: 'image/png', webp: 'image/webp', gif: 'image/gif', avif: 'image/avif',
   }));
+  ipcMain.handle('note-photos:pick', (event, id, action) => {
+    requireTrusted(event);
+    const owner = BrowserWindow.fromWebContents(event.sender);
+    return owner && process.platform === 'darwin' ? pickNotePhotos(owner, id, action) : null;
+  });
   ipcMain.handle('note-cover:cancel', event => {
     requireTrusted(event);
     cancelMacCover(BrowserWindow.fromWebContents(event.sender));

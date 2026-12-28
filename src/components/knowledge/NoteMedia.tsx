@@ -1,4 +1,5 @@
 import {useEffect,useRef,useState,type ClipboardEvent,type DragEvent,type RefObject} from 'react';
+import {desktopHost} from '../../integration/desktop';
 import type {KnowledgeNote} from '../../data/knowledgeNotes';
 import {pasteQuestion,questionCaption,type NotePaste,type TurnMedia} from '../../data/notePaste';
 import {checkPhotoSet,photoAccept,photoLimit} from '../../data/photoUpload';
@@ -74,7 +75,7 @@ export function useNotePaste(field:RefObject<HTMLTextAreaElement|null>,warn:(tex
   const [dragging,drag]=useState(false);
   const has=!!(draft.images.length||draft.links.length);
   const focus=()=>field.current?.focus({preventScroll:true});
-  function addImages(files:FileList){
+  function addImages(files:FileList|File[]){
     if(locked||!files.length)return;
     try{
       const images=Array.from(files,file=>{
@@ -86,12 +87,49 @@ export function useNotePaste(field:RefObject<HTMLTextAreaElement|null>,warn:(tex
       focus();
     }catch(e){warn(e instanceof Error?e.message:'照片未添加，请重试。')}
   }
-  const openPhotos=()=>chooser.current?.click();
+  const [waiting,setWaiting]=useState(false);
+  const active=useRef<AbortController|null>(null);
+  const stop=()=>{
+    const request=active.current;
+    active.current=null;
+    request?.abort();
+    setWaiting(false);
+  };
+  useEffect(()=>()=>{active.current?.abort();active.current=null},[]);
+  useEffect(()=>{if(locked)stop()},[locked]);
+  async function openPhotos(){
+    if(locked||active.current)return;
+    const pick=desktopHost()?.pickNotePhotos;
+    if(!pick){chooser.current?.click();return}
+    const id=crypto.randomUUID(),request=new AbortController();
+    active.current=request;
+    request.signal.addEventListener('abort',()=>{void pick(id,'cancel').catch(()=>{})},{once:true});
+    setWaiting(true);
+    try{
+      const files:File[]=[];
+      for(;;){
+        const result=await pick(id,files.length?'next':'open');
+        if(request.signal.aborted||!result)return;
+        files.push(new File([result.bytes],result.name,{type:result.type}));
+        if(!result.remaining)break;
+        if(draft.images.length+files.length+result.remaining>photoLimit)
+          throw Error('一次最多添加 '+photoLimit+' 张照片，请分批选择。');
+      }
+      addImages(files);
+    }catch(error){
+      if(!request.signal.aborted){
+        request.abort();
+        warn(error instanceof Error?error.message.replace(/^Error invoking remote method '[^']+': (?:Error: )?/, ''):'照片未添加，请重试或从访达拖入。');
+      }
+    }finally{
+      if(active.current===request){active.current=null;setWaiting(false);focus()}
+    }
+  }
   const upload=<>
     <input hidden ref={chooser} type="file" accept={photoAccept} multiple aria-label="选择照片文件" disabled={locked}
       onChange={e=>{const input=e.currentTarget;if(input.files)addImages(input.files);input.value=''}}/>
   </>;
-  const uploadButton=<button type="button" className="qn-upload" aria-label="上传照片" title={'上传照片，可多选或拖入，最多 '+photoLimit+' 张'} onClick={openPhotos} disabled={locked}>
+  const uploadButton=<button type="button" className="qn-upload" aria-label="上传照片" title={'上传照片，可多选或拖入，最多 '+photoLimit+' 张'} onClick={openPhotos} disabled={locked||waiting}>
       <Icon name="picture" size={17}/><span>照片</span>
     </button>;
   const drop={
@@ -107,14 +145,14 @@ export function useNotePaste(field:RefObject<HTMLTextAreaElement|null>,warn:(tex
     onDrop:(event:DragEvent<HTMLElement>)=>{
       drag(false);
       if(!event.dataTransfer.files.length)return;
-      event.preventDefault();event.stopPropagation();addImages(event.dataTransfer.files);
+      event.preventDefault();event.stopPropagation();stop();addImages(event.dataTransfer.files);
     },
   };
   function paste(event:ClipboardEvent<HTMLTextAreaElement>){
     const target=event.currentTarget;
     acceptNotePaste(event,({images,links,text})=>{
       if(!target.isConnected)return;
-      if(images.length)checkPhotoSet([...draft.images,...images]);
+      if(images.length){checkPhotoSet([...draft.images,...images]);stop()}
       if(text&&target.maxLength>=0&&target.value.length+text.length-(target.selectionEnd-target.selectionStart)>target.maxLength)
         throw Error('文字过长，请分段粘贴。');
       if(text&&(document.activeElement!==target||!document.execCommand('insertText',false,text)))
@@ -124,7 +162,9 @@ export function useNotePaste(field:RefObject<HTMLTextAreaElement|null>,warn:(tex
   }
   const remove=(label:string,run:()=>void)=><button type="button" className="qn-paste-remove" aria-label={label} disabled={locked}
     title={label} onClick={()=>{run();focus()}}><Icon name="close" size={13}/></button>;
-  const tray=has&&<div className="qn-paste-tray" role="group" aria-label="待发送的图片和链接">
+  const tray=(waiting||has)&&<div className="qn-paste-tray" role="group" aria-label="待发送的图片和链接">
+    {waiting&&<div className="qn-photo-wait"><span role="status">正在选择照片，也可从访达拖入</span>
+      <button type="button" className="qn-upload" onClick={()=>{stop();focus()}}>停止等待</button></div>}
     {draft.links.map(link=><div key={link.url}><SharedLinkCard href={link.url} label={link.label} compact/>
       {remove('移除链接',()=>write(v=>({...v,links:v.links.filter(l=>l!==link)})))}</div>)}
     {draft.images.map((image,i)=><div key={i} className="qn-paste-thumb qn-numbered" title={image.name}>

@@ -57,3 +57,45 @@ test('only the requesting window can cancel its pending panel', async () => {
   assert.equal(await result, null);
   assert.ok(child.killed);
 });
+
+import {pickNotePhotos} from './app/mac-cover-panel.mjs';
+import {mkdtemp,writeFile,rm} from 'node:fs/promises';
+import {tmpdir} from 'node:os';
+import path from 'node:path';
+
+test('photo panel keeps paths private, isolates requests and streams selected files in order', async t=>{
+  const {owner}=fixture();
+  const dir=await mkdtemp(path.join(tmpdir(),'photo-panel-'));
+  t.after(()=>rm(dir,{recursive:true,force:true}));
+  const paths=['图 1.png','2.HEIC'].map(name=>path.join(dir,name));
+  await Promise.all(paths.map((name,i)=>writeFile(name,Buffer.from([i+1]))));
+  const run=(_cmd,args,_options,done)=>{
+    assert.ok(args.includes('photos'));
+    queueMicrotask(()=>done(null,JSON.stringify(paths)));
+    return {stderr:new EventEmitter()};
+  };
+  const open=pickNotePhotos(owner,'a','open',run);
+  assert.equal(await pickNotePhotos(owner,'b','open',run),null);
+  assert.deepEqual(await open,{name:'图 1.png',type:'image/png',bytes:new Uint8Array([1]),remaining:1});
+  assert.equal(await pickNotePhotos(owner,'b','next'),null);
+  assert.equal(await pickNotePhotos(fixture().owner,'a','next'),null);
+  assert.deepEqual(await pickNotePhotos(owner,'a','next'),{name:'2.HEIC',type:'image/heic',bytes:new Uint8Array([2]),remaining:0});
+  assert.equal(await pickNotePhotos(owner,'a','next'),null);
+  assert.equal(owner.listenerCount('closed'),0);
+});
+
+test('unresponsive photo panel can be stopped, timed out and retried',async()=>{
+  const {owner,child}=fixture();
+  const run=(_cmd,_args,_options,done)=>{child.done=done;return child};
+  const open=pickNotePhotos(owner,'a','open',run);
+  await pickNotePhotos(owner,'b','cancel');
+  assert.ok(!child.killed);
+  await pickNotePhotos(owner,'a','cancel');
+  assert.equal(await open,null);
+  assert.ok(child.killed);
+  await assert.rejects(pickNotePhotos(owner,'b','open',run,15),/响应较慢/);
+  const retry=pickNotePhotos(owner,'c','open',run);
+  child.done(null,JSON.stringify(Array(61).fill('/tmp/test.jpg')));
+  await assert.rejects(retry,/最多选择/);
+  assert.equal(owner.listenerCount('closed'),0);
+});

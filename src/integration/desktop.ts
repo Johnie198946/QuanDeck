@@ -144,6 +144,7 @@ export interface DesktopHost extends AssistantQuestionBridge, MapBridge, AgentTo
   projectFolder?(action:'status'|'choose'|'open',projectId?:string):Promise<{root:string;custom:boolean;directory?:string;automatic?:boolean}|null>;
   saveProjectDocument?(input:import('./projectDocuments').ProjectDocument):Promise<string>;
   chooseDirectory(): Promise<string | null>;
+  pickNotePhotos?(id:string, action:'open'|'next'|'cancel'): Promise<{name:string; type:string; bytes:Uint8Array<ArrayBuffer>; remaining:number} | null>;
   cancelNoteCover?(): Promise<void>;
   chooseNoteCover?(): Promise<{name:string; type:string; bytes:Uint8Array<ArrayBuffer>} | null>;
   chooseExecutable(): Promise<string | null>;
