@@ -7,10 +7,10 @@ import {Icon, type IconName} from '../ui/Icon';
 import {StatusPill} from '../ui/StatusPill';
 import './daily-report.css';
 
-const symbols = {delivered: 'check-circle', progress: 'clock', decisions: 'check-square', attention: 'alert', next: 'arrow-right', context: 'folder'} as const satisfies Record<DailySection, IconName>;
+const symbols = {delivered: 'check-circle', progress: 'clock', decisions: 'check-square', attention: 'alert', next: 'arrow-right', closed: 'pause', context: 'folder'} as const satisfies Record<DailySection, IconName>;
 function Topic({item, open, claims}: {item: DailyTopic; open: OpenSource; claims: Claim[]}) {
   const {rows, title, section, label} = item;
-  const status = section === 'attention' ? 'waiting_reply' : section === 'progress' ? 'running'
+  const status = section === 'closed' ? 'paused' : section === 'attention' ? 'waiting_reply' : section === 'progress' ? 'running'
     : rows[0].kind === 'submission' ? 'acknowledged' : 'done';
   const isNext = section === 'next';
   const related = claims.filter(claim => claim.rows.some(source => rows.some(row => source.id === row.id)));
@@ -51,8 +51,8 @@ export function DailyReportView({model, draft, open, edit, finalized, claims}: {
   }
   const outcomes = section('delivered'), progress = section('progress');
   const decisions = section('decisions', draft.decisions), attention = section('attention');
-  const next = section('next', draft.next);
-  const empty = !outcomes && !progress && !decisions && !attention && !next && !draft.summary.trim();
+  const next = section('next', draft.next), closed = section('closed');
+  const empty = !outcomes && !progress && !decisions && !closed && !attention && !next && !draft.summary.trim();
   return <div className="qr-day">
     {draft.summary.trim() && <p className="qr-day-lead">{draft.summary}</p>}
     {empty ? <section className="qr-day-empty">
@@ -60,7 +60,7 @@ export function DailyReportView({model, draft, open, edit, finalized, claims}: {
       <h2>这一天还没有汇报内容</h2>
       {!finalized && <button type="button" onClick={edit}>写下今日成果</button>}
     </section> : <div className="qr-day-grid">
-      <div>{outcomes}{progress}{decisions}</div>
+      <div>{outcomes}{progress}{decisions}{closed}</div>
       <div>{attention}{next}{!next && !finalized && <button type="button" className="qr-day-add" onClick={edit}><Icon name="plus" size={15}/>补充下一步安排</button>}</div>
     </div>}
     {model.context.length > 0 && <details className="qr-day-context">

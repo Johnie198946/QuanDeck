@@ -19,9 +19,9 @@ for (const id of ['a','b','c']) {
     completion:null, firstExecutionAt:at('03'), manualLock:true,
     inputs:[{id:'question-'+id, text:'原始问题'+id, at:later}]};
 }
-s.tasks.a.personalRecords = [{id:'update', text:'A 场地可用', at:earlier}];
-s.tasks.b.personalRecords = [{id:'update', text:'**B 场地**可用，已确认时段。', at:later},
-  {id:'later',text:'第二天的内容',at:at('16')}];
+s.tasks.a.personalRecords = [{id:'update', progressOrigin:{kind:'project'}, text:'A 场地可用', at:earlier}];
+s.tasks.b.personalRecords = [{id:'update', progressOrigin:{kind:'project'}, text:'**B 场地**可用，已确认时段。', at:later},
+  {id:'later',progressOrigin:{kind:'project'},text:'第二天的内容',at:at('16')}];
 const ledger = ensureCollaboration(s);
 ledger.checkpoints.push({id:'plan', key:'a', runId:'one', completed:['核对了座位数'], remaining:['确认预算'], note:'', at:at('06')});
 const before = structuredClone(s);
@@ -34,7 +34,7 @@ assert.deepEqual(new Set(day.progress[0].rows.map(row => row.task)),new Set(['a'
 assert.deepEqual(day.next.map(x => x.detail),['确认预算']);
 assert.equal(day.context[0].title,'对接场地','Creating, starting and asking alone are not progress');
 assert(!facts.some(row=>row.detail.includes('第二天')));
-assert(!workReport([s],[],undefined,date,date,'Asia/Shanghai').some(row=>row.detail.includes('B 场地')),'Month and home inputs are unchanged');
+assert(workReport([s],[],undefined,date,date,'Asia/Shanghai').some(row=>row.detail.includes('B 场地')),'Explicit progress is public in every period');
 const draft = {summary:'',decisions:'',next:'明早与负责人确认'};
 const text = dailyReportText(date,day,draft);
 assert(!text.includes('对接场地') && !text.includes('原始问题') && !text.includes('**'));

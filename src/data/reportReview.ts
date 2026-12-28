@@ -1,5 +1,5 @@
 import {dailyExcerpt, type DailyReport} from './dailyWorkReport';
-import {kindLabels, type ReportFact} from './workReport';
+import {reportFactLabel, type ReportFact} from './workReport';
 import type {WeeklyFact} from './weeklyWorkFacts';
 
 type Series = {id: string; title: string; items: ReportFact[]};
@@ -10,13 +10,18 @@ export type ReviewProject = {
 
 export const factTime = (row: ReportFact) => Date.parse(row.at || row.date) || 0;
 export const weeklyKind = (row: ReportFact) => (row as Partial<WeeklyFact>).weeklyKind;
-export const showsProgress = (row: ReportFact) => !row.discarded && !row.manual && !row.privateMemo &&
-  !['plan', 'created', 'started'].includes(row.action ?? '') && ['progress', 'submission', 'accepted', 'revision', 'done'].includes(row.kind);
+export function showsProgress(row: ReportFact) {
+  if (row.discarded || row.manual || row.privateMemo || ['plan', 'created', 'started'].includes(row.action ?? '')) return false;
+  const weekly = weeklyKind(row);
+  return weekly ? ['progress', 'milestone', 'submitted', 'accepted', 'completed'].includes(weekly)
+    : ['progress', 'submission', 'accepted', 'revision', 'done'].includes(row.kind);
+}
 export const taskCount = (rows: ReportFact[]) =>
   new Set(rows.filter(row => row.task && row.project).map(row => JSON.stringify([row.project, row.task]))).size;
 
 /** A checkpoint may appear both as a topic and as an explicit next step. */
 export function visibleReportRows(rows: ReportFact[], day?: DailyReport) {
+  rows = rows.filter(row => !row.privateMemo);
   if (!day) return rows;
   const admitted = new Set(Object.values(day).flat().flatMap(topic => topic.rows.map(row => row.id)));
   return rows.filter(row => admitted.has(row.id));
@@ -39,7 +44,7 @@ function needsCheck(row: ReportFact, recent: ReportFact[]) {
 /** Keep task, work item and delivery identity. They cannot be inferred from the displayed title. */
 export function reviewProjects(rows: ReportFact[]): ReviewProject[] {
   const projects = new Map<string, ReviewProject>();
-  const points = rows.filter(row => row.project && row.task && !row.task.startsWith('planning:') &&
+  const points = rows.filter(row => !row.privateMemo && row.project && row.task && !row.task.startsWith('planning:') &&
     (row.progressSource || ['progress', 'done', 'block', 'revision', 'submission', 'accepted', 'decision'].includes(row.kind)));
   points.sort((a, b) => factTime(b) - factTime(a));
   for (const point of points) {
@@ -66,7 +71,7 @@ export function deliveryReview(rows: ReportFact[]) {
   function distinct(kind: 'accepted' | 'submission') {
     const index = new Map<string, ReportFact>();
     for (const row of rows) {
-      if (!row.delivery || row.kind !== kind) continue;
+      if (row.privateMemo || row.manual || row.discarded || !row.delivery || row.kind !== kind) continue;
       const previous = index.get(key(row));
       if (!previous || factTime(row) > factTime(previous)) index.set(key(row), row);
     }
@@ -91,9 +96,4 @@ export function nextCheck(row: ReportFact) {
   return dailyExcerpt(row.nextSteps?.[0] || row.unresolved?.[0] || '', 42);
 }
 
-export function shortEvent(row: ReportFact) {
-  if (row.discarded) return '已废止';
-  if (row.manual) return '手动结束';
-  return row.action === 'created' ? '新建任务' : row.action === 'started' ? '启动执行'
-    : row.action === 'reply' ? '任务回复' : kindLabels[row.kind];
-}
+export const shortEvent = reportFactLabel;

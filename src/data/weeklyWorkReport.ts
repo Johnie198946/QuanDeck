@@ -1,3 +1,4 @@
+import {showsProgress as isProgress} from './reportReview';
 import { nextDate } from './timeline';
 import { weeklyFactLabels, type WeeklyFact, type WeeklyKind } from './weeklyWorkFacts';
 
@@ -47,9 +48,7 @@ function uniqueBy(rows: WeeklyFact[], key: (row: WeeklyFact) => string) {
 const taskKey = (row: WeeklyFact) => JSON.stringify([row.project, row.task]);
 const scopeKey = (row: WeeklyFact) => JSON.stringify([row.project, row.task, row.item]);
 const dated = (row: WeeklyFact) => Date.parse(row.at ?? row.date);
-const isCompletion = (row: WeeklyFact) => row.weeklyKind === 'completed';
-const isProgress = (row: WeeklyFact) =>
-  ['started', 'progress', 'milestone', 'submitted', 'accepted', 'completed'].includes(row.weeklyKind);
+const isCompletion = (row: WeeklyFact) => row.weeklyKind === 'completed' && !row.manual && !row.discarded;
 const isIssue = (row: WeeklyFact) => ['failed', 'waiting', 'blocked', 'returned', 'repair'].includes(row.weeklyKind);
 const isDirection = (row: WeeklyFact) => ['plan', 'input', 'spec', 'decision', 'withdrawn', 'note', 'canvas'].includes(row.weeklyKind);
 
@@ -73,13 +72,13 @@ function deliveryCard(rows: WeeklyFact[]): WeeklyCard | undefined {
   const deliveryRows = rows.filter(row => isCompletion(row) || ['submitted', 'accepted', 'todoCompleted'].includes(row.weeklyKind));
   const categories = [
     { label: '任务完成', rows: uniqueBy(deliveryRows.filter(row => row.task && isCompletion(row)), taskKey) },
-    { label: '成果提交', rows: uniqueBy(deliveryRows.filter(row => row.weeklyKind === 'submitted' && row.delivery), row => row.delivery!) },
-    { label: '验收通过', rows: uniqueBy(deliveryRows.filter(row => row.weeklyKind === 'accepted' && row.delivery), row => row.delivery!) },
+    { label: '成果提交', rows: uniqueBy(deliveryRows.filter(row => row.weeklyKind === 'submitted' && row.delivery), row => JSON.stringify([row.project, row.delivery])) },
+    { label: '验收通过', rows: uniqueBy(deliveryRows.filter(row => row.weeklyKind === 'accepted' && row.delivery), row => JSON.stringify([row.project, row.delivery])) },
     { label: '个人待办完成', rows: deliveryRows.filter(row => row.weeklyKind === 'todoCompleted') },
   ].filter(column => column.rows.length);
   if (!categories.length) return;
   const source = categories.flatMap(column => column.rows);
-  const personal = source.filter(row => row.weeklyKind === 'todoCompleted');
+  const personal = source.filter(row => row.weeklyKind === 'todoCompleted' && !row.project);
   const groups = [...byProject(source), ...(personal.length ? [personal] : [])];
   return {
     kind: 'delivery', title: '本周交付',
@@ -204,6 +203,7 @@ function nextWeek(rows: WeeklyFact[]): WeeklyRecommendation[] {
 }
 
 export function weeklyWorkReport(rows: WeeklyFact[], start: string, end: string): WeeklyReport {
+  rows = rows.filter(row => !row.privateMemo);
   const days: string[] = [];
   for (let day = start; day <= end && days.length < 7; day = nextDate(day)) days.push(day);
   const cards = [
@@ -217,7 +217,7 @@ export function weeklyWorkReport(rows: WeeklyFact[], start: string, end: string)
   const metrics = [
     { label: '推进项目', evidence: uniqueBy(rows.filter(row => row.project && isProgress(row)), row => row.project!) },
     { label: '任务完成', evidence: uniqueBy(rows.filter(row => row.task && !row.item && isCompletion(row)), taskKey) },
-    { label: '验收通过', evidence: uniqueBy(rows.filter(row => row.weeklyKind === 'accepted' && row.delivery), row => row.delivery!) },
+    { label: '验收通过', evidence: uniqueBy(rows.filter(row => row.weeklyKind === 'accepted' && row.delivery), row => JSON.stringify([row.project, row.delivery])) },
   ].filter(item => item.evidence.length).map(item => ({ ...item, value: item.evidence.length }));
   return {
     cards, recommendations, metrics,

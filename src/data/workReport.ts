@@ -2,7 +2,7 @@ import { visibleWork } from './projections/visibleWork';
 import {isDiscarded} from './taskClosure';
 import {associationScope,planRoots,taskForTodo,taskScope,replyProgress} from './projections/projectProgress';
 import { dateInZone, dayBounds, nextDate } from './timeline';
-import type { Snapshot } from './types';
+import type { Snapshot, TaskActivityNote } from './types';
 import { legacyNoteSources } from './noteTaskSource';
 import { reportNoteEdits, type KnowledgeNote } from './knowledgeNotes';
 import type { ActivityReview } from './activityReview';
@@ -22,6 +22,26 @@ export type ReportFact = {
   at?: string; taskTitle?: string; todoId?: string; action?: 'created' | 'started' | 'reply' | 'waiting' | 'plan';
   nextSteps?: string[]; unresolved?: string[];
 };
+// Fail closed for old, untyped personal records as well as "记给自己".
+export function isReportProgress(note: TaskActivityNote): note is TaskActivityNote & Required<Pick<TaskActivityNote, 'progressOrigin'>> {
+  const origin = note.progressOrigin;
+  return !!note.text?.trim() && !!origin && (origin.kind === 'home' || origin.kind === 'project' ||
+    origin.kind === 'reply' || (origin.kind === 'note' && !!origin.noteId));
+}
+
+// The status is shared by the page, evidence drawer, archive and HTML exports.
+export function reportFactLabel(row: ReportFact) {
+  if (row.discarded) return '已废止';
+  if (row.manual) return '手动结束';
+  if (row.action === 'plan') return '下一步';
+  if (row.action === 'reply') return '任务回复';
+  if (row.action === 'waiting') return '等待回应';
+  if (row.action === 'created') return '新建任务';
+  if (row.action === 'started') return '启动执行';
+  if (row.kind === 'done' && row.todoId) return '待办完成';
+  return kindLabels[row.kind];
+}
+
 export function reportRange(date: string, period: ReportPeriod) {
   if (period === 'day') return { start: date, end: date };
   if (period === 'week') {
@@ -78,12 +98,15 @@ export function workReport(projects: Snapshot[], notes: KnowledgeNote[], archive
       else if (task.completion||task.manualClosure) add({ ...source, id: project + ':done:' + task.id, kind: 'done',
         ...(task.manualClosure&&{manual:true}),detail: task.manualClosure?.note || (task.manualClosure?'手动结束任务，未验收':'任务已标记完成') }, task.manualClosure?.at??task.completion?.at);
       for (const input of task.inputs ?? []) {
-        if (daily && (input.autoReviewCheckpointId || input.blockedSessionId || input.resultReference)) continue;
+        if (input.autoReviewCheckpointId || input.blockedSessionId || input.resultReference) continue;
         if (input.text.trim()) add({ ...source, id: project + ':input:' + input.id, kind: 'request', detail: input.text }, input.at);
       }
       for (const note of task.personalRecords ?? []) {
-        if ((daily||note.progressOrigin) && note.text.trim()) add({ ...source, id: project + ':record:' + task.id + ':' + note.id, kind: 'progress', detail: note.text,
-          ...(!note.progressOrigin&&{privateMemo:true}),...(note.progressOrigin && {progressSource:note.progressOrigin.kind,note:note.progressOrigin.noteId,...(note.nextStep && {nextSteps:[note.nextStep]})}) }, note.at);
+        // “记给自己” shares the task's record store, but has no public progress origin.
+        if (!isReportProgress(note)) continue;
+        add({ ...source, id: project + ':record:' + task.id + ':' + note.id, kind: 'progress', detail: note.text,
+          progressSource: note.progressOrigin.kind, note: note.progressOrigin.noteId,
+          ...(note.nextStep && {nextSteps: [note.nextStep]}) }, note.at);
       }
       if (!daily) continue;
       for (const id of task.sessionIds) {
@@ -116,7 +139,7 @@ export function workReport(projects: Snapshot[], notes: KnowledgeNote[], archive
       if(!task?.personalChecklist)continue;
       const status=event.type==='task_reopened'?'reopen':event.type==='human_task_state'?event.detail:'';
       const label=({running:'开始推进',paused:'暂停推进',blocked:'遇到阻碍',done:'已完成',reopen:'重新开启'} as Record<string,string>)[status];
-      if(!label || (status==='done' && task.completion?.at===event.at))continue;
+      if(!label || (status==='done' && (task.completion?.at===event.at || task.manualClosure?.at===event.at)))continue;
       taskFact(event.taskKey,'state:'+event.id,event.at,status==='done'?'done':status==='blocked'?'block':'progress',label,{progressSource:'status'});
     }
     const artifacts = new Map(ledger.artifacts.map(item => [item.id, item]));

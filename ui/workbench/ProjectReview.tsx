@@ -1,6 +1,6 @@
 import {useId, useState} from 'react';
 import {dailyExcerpt} from '../../src/data/dailyWorkReport';
-import {kindLabels, type ReportFact, type ReportPeriod} from '../../src/data/workReport';
+import {type ReportFact, type ReportPeriod} from '../../src/data/workReport';
 import {factTime, nextCheck, shortEvent, weeklyKind, type ReviewProject} from '../../src/data/reportReview';
 import {isPlace, type Claim} from '../../src/data/reportBrief';
 import type {Shift} from '../../src/data/reportShifts';
@@ -51,7 +51,7 @@ function TaskList({project, open, id}: {project: ReviewProject; open: OpenEviden
             <span><span>{dailyExcerpt(point.detail, 155) || point.title}</span>
               {point.progressSource && point.nextSteps?.map((step, index) => <span key={index} className="q-project-review-next">下一步 · {step}</span>)}
             </span>
-            <small>{point.progressSource ? location[point.progressSource] : kindLabels[point.kind]}</small>
+            <small>{point.progressSource ? location[point.progressSource] : shortEvent(point)}</small>
             <Icon name="chevron-right" size={13}/>
           </button>
         </li>)}</ol>

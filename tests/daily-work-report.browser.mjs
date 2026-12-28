@@ -35,7 +35,7 @@ try {
     const sample = await create('确定试装场地', '为展台确定试装场地。');
     base.mutateRuntimeProject(other, s => {
       s.tasks[meeting].completion = {at,reason:'manual'};
-      s.tasks[meeting].personalRecords = [{id:'update',at,text:'已确定使用磨砂玻璃，供应商承诺周五交付首套样板。'}];
+      s.tasks[meeting].personalRecords = [{id:'update',at,progressOrigin:{kind:'project'},text:'已确定使用磨砂玻璃，供应商承诺周五交付首套样板。'}];
       const ledger = s.collaboration;
       ledger.tasks[meeting].status = 'done';
       ledger.checkpoints.push({id:'guide',key:catalog,runId:'run',at,completed:['已补充三条入场路线，完成中英文校对。'],remaining:['周四前将新版手册交给设计部门排版'],note:''});

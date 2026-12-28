@@ -5,7 +5,7 @@ import type { KnowledgeNote } from '../../data/knowledgeNotes';
 import type { Snapshot } from '../../data/types';
 import { reconcileRecapRows, workCategory, type WorkCategory } from '../../data/dailyRecap';
 import { nextDate } from '../../data/timeline';
-import { kindLabels, workReport } from '../../data/workReport';
+import { reportFactLabel, workReport } from '../../data/workReport';
 import { desktopHost } from '../../integration/desktop';
 import { Icon, type IconName } from '../ui/Icon';
 import { activityModuleNames } from './ActivityReview';
@@ -239,8 +239,8 @@ export function DailyRecap(props: Props) {
     ? archive.rows : reconcileRecapRows(archive.rows, projects), [archive, projects]);
   const items: Item[] = archive ? rows.map(row => ({ ...row,
     sources: row.sources.map(source => ({ ...source, label: [activityModuleNames[source.module], source.projectName].filter(Boolean).join(' · '), open: openArchiveSource(source.ref, props, source.projectId) })),
-  })) : facts.map(fact => ({ id: fact.id, title: fact.title, details: [fact.detail || kindLabels[fact.kind]],
-    sources: [{ ref: fact.id, module: fact.note ? 'notes' : 'projects', title: fact.title, label: [kindLabels[fact.kind], fact.projectName].filter(Boolean).join(' · '),
+  })) : facts.map(fact => ({ id: fact.id, title: fact.title, details: [fact.detail || reportFactLabel(fact)],
+    sources: [{ ref: fact.id, module: fact.note ? 'notes' : 'projects', title: fact.title, label: [reportFactLabel(fact), fact.projectName].filter(Boolean).join(' · '),
       open: fact.task && fact.project ? () => onTask(fact.project!, fact.task!, fact.item, fact.output)
         : fact.note ? () => onNote(fact.note!) : fact.project ? () => onProject(fact.project!) : undefined }],
   }));

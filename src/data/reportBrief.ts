@@ -1,3 +1,4 @@
+import {qualifyHighlight, supportsMetrics} from './reportMetricEvidence';
 import {hashText} from './contentHash';
 import {dailyExcerpt, dailyLabel, dailyWorkReport, type DailyReport, type DailyTopic} from './dailyWorkReport';
 import {factTime, weeklyKind} from './reportReview';
@@ -165,6 +166,7 @@ export function reportBriefRequest(input: BriefInput) {
     '每个有依据的项目给一条 step。title 直接写建议的动作，text 写如何解决或核对，明确先后顺序。建议写给本人，明确具体要核对的日期、对象或条件，不写“请核对用户意愿”等套话。下单、付款或重试前，先确认是否需要、是否已经办过。历史受阻不能推断仍然失败，留意较晚的修订、撤回、废止与通过记录。',
     'items 中每条用 refs 列 1 至 6 个实际支持这句话的 ref 编号。除全期摘要外不得跨 group，0 是个人事项。每条独立可读，总计不超过 32 条。没有依据时省略。',
     'title 最多 20 字，text 最多 66 字，不复制长段、不写 Markdown。highlight 取 text 中最关键的连续短语，保留完整的否定词与待办状态。tone 选 jade 表示明确决定或交付，blue 表示进展或建议，amber 表示待核对。',
+    '数值逐一对应原始依据和单位，保留目标、预算、预测、基线或实测等限定。不得把目标写成已达成或实测结果，不得把未实测改成实测。',
     '保留日期、金额、单位和否定词。计划、选择、预订、提交、验收严格区分。不要把选择当成已预订、报价当成实时可用。日期是记录日期，不代表出行日期。sequence 越大记录越晚。ref 只用于引用。',
     records,
   ].join('\n');
@@ -175,20 +177,19 @@ function supported(item: Insight, sources: Source[]) {
   const prose = item.title + ' ' + item.text;
   const content = sources.map(row => [row.project, row.title, row.event, row.detail].join(' ')).join('\n');
   if (item.kind === 'delivery' && sources.some(row => !['提交成果', '待办完成', '个人待办完成', '验收通过', '任务完成'].includes(row.event))) return false;
-  if (sources.every(row => row.event.startsWith('已废止') || row.event.startsWith('手动结束')) &&
-      (['result', 'step', 'follow'].includes(item.kind) || /已(?:经)?(?:完成|交付|实现|提交)|通过验收|验收通过/.test(prose))) return false;
+  const ended = sources.filter(row => row.event.startsWith('已废止') || row.event.startsWith('手动结束'));
+  if (ended.length && /(?:任务完成|完成了|已(?:经)?(?:完成|交付|实现|提交)|通过验收|验收通过|已办结)/.test(prose)) return false;
+  if (ended.length === sources.length &&
+      ['result', 'step', 'follow'].includes(item.kind)) return false;
   if (item.kind === 'topic' && new Set(sources.map(row => row.topic.replace(/\d+$/, ''))).size !== 1) return false;
   if (isPlace(item) && !content.includes(item.title)) return false;
   if (/(?:已(?:经)?(?:预订|下单|付款|订好)|预订成功|订单已确认)/.test(prose) &&
       !/(?:已(?:经)?(?:预订|下单|付款|订好)|预订成功|订单已确认)/.test(content)) return false;
   if (/验收通过|通过(?:了)?验收|已验收/.test(prose) && !sources.some(row => row.event === '验收通过')) return false;
-  const compact = (text: string) => text.replace(/\s+/g, '').replace(/(\d)[,，](?=\d{3})/g, '$1');
-  const amounts = (text: string): string[] => compact(text).match(/\d+(?:\.\d+)?(?:万美元|万日元|万元|美元|港币|日元|元|人民币|小时|分钟|%)/g) ?? [];
-  const recordedAmounts = new Set(amounts(content));
-  if (amounts(prose).some(value => !recordedAmounts.has(value))) return false;
+  if (!supportsMetrics(item.title, item.text, sources)) return false;
   const selected = /已(?:经)?选(?:择|定)?|选定了|选择了/;
   if (isPlace(item) && selected.test(prose) && !/(?:我选|已选|选定|确认|决定|选了|选择了|改选|入住安排|首选)/.test(content)) return false;
-  const numbers = (text: string) => text.replace(/(\d),(?=\d{3})/g, '$1').match(/\d+(?:\.\d+)?/g)?.map(Number) ?? [];
+  const numbers = (text: string) => text.normalize('NFKC').replace(/(\d),(?=\d{3})/g, '$1').match(/\d+(?:\.\d+)?/g)?.map(Number) ?? [];
   const values = new Set(numbers(content + ' ' + sources.map(row => row.day).join(' ')));
   return numbers(prose).every(number => values.has(number));
 }
@@ -205,7 +206,7 @@ function emphasis(text: string, proposed: string, tone: Insight['tone']) {
     const phrase = text.slice(Math.min(start, match.index), Math.max(start + highlight.length, end));
     return {highlight: phrase.length <= 24 ? phrase : match[0], tone: 'amber' as const};
   }
-  return {highlight, tone};
+  return qualifyHighlight(text, highlight) ?? {highlight, tone};
 }
 
 /** Treat model responses and stored versions alike. Reject dangling references, never silently rebind them. */
@@ -222,7 +223,7 @@ export function readBrief(scope: BriefScope, value: unknown): Brief | undefined 
     const text = item.text.trim(), highlight = item.highlight.trim();
     const title = item.kind === 'project' && sources[0].project === item.title.trim()
       ? dailyExcerpt(text.split(/[。；！？]/)[0], 34) : item.title.trim();
-    if (!title || !text || title.length > 44 || /\*\*|\x60\x60|\.\.\.|…/.test(text) || !supported(item, sources) || [title, text].some(s => s.replace(privatePart, '') !== s)) continue;
+    if (!title || !text || title.length > 44 || /\*\*|\x60\x60|\.\.\.|…/.test(text) || !supported({...item, title, text}, sources) || [title, text].some(s => s.replace(privatePart, '') !== s)) continue;
     if (items.some(other => other.kind === item.kind && other.title === title && other.refs[0] === refs[0])) continue;
     items.push({kind: item.kind, title, text, refs, ...emphasis(text, highlight, item.tone)});
   }

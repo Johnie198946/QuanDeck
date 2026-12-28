@@ -7,7 +7,7 @@ type Options = { names: boolean; behavior: boolean; excerpts: boolean };
 const special: Record<string, string> = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' };
 function escape(value: string) { return value.replace(/[&<>"']/g, character => special[character]); }
 
-const isDelivery = (row: ReportFact) => ['done', 'submission', 'accepted'].includes(row.kind);
+const isDelivery = (row: ReportFact) => !row.manual && !row.discarded && ['done', 'submission', 'accepted'].includes(row.kind);
 const isWeekly = (row: ReportFact): row is WeeklyFact => 'weeklyKind' in row;
 
 function deliveryTotals(card: WeeklyCard | undefined, rows: ReportFact[]) {
@@ -39,7 +39,7 @@ function seriesTable(card: WeeklyCard, names: boolean) {
 }
 
 function evidenceList(rows: ReportFact[], excerpts: boolean) {
-  const unique = [...new Map(rows.map(row => [row.id, row])).values()];
+  const unique = [...new Map(rows.filter(row => !row.privateMemo).map(row => [row.id, row])).values()];
   if (!unique.length) return '';
   return '<ul>' + unique.map(row => {
     const changes = isWeekly(row) && excerpts
@@ -53,6 +53,7 @@ function evidenceList(rows: ReportFact[], excerpts: boolean) {
 }
 
 export function weeklyReportHtml(range: string, through: string, end: string, text: Text, report: WeeklyReport, rows: ReportFact[], options: Options, review = '') {
+  rows = rows.filter(row => !row.privateMemo);
   const delivery = report.cards.find(card => card.kind === 'delivery');
   const legacyDelivery = rows.filter(row => !isWeekly(row) && isDelivery(row));
   const selected = report.cards.filter(card => card.kind === 'delivery' ? options.names : options.behavior);

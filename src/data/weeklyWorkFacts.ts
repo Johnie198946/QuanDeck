@@ -9,10 +9,10 @@ import { weeklyNoteChanges } from './weeklyNoteChanges';
 import { automaticRepairActor } from './receiptRepairInstruction';
 import { dateInZone, dayBounds } from './timeline';
 import type { Session, Snapshot } from './types';
-import type { ReportFact } from './workReport';
+import { isReportProgress, type ReportFact } from './workReport';
 
 export const weeklyFactLabels = {
-  created: '新建任务', completed: '任务完成', todoCompleted: '个人待办完成', reopened: '重新开启', cancelled: '取消任务', closed: '结束任务',
+  created: '新建任务', completed: '任务完成', todoCompleted: '个人待办完成', reopened: '重新开启', cancelled: '取消任务', closed: '手动结束',
   submitted: '提交成果', accepted: '验收通过', returned: '验收退回', repair: '格式补齐',
   started: '开始执行', progress: '记录进展', milestone: '计划节点', failed: '执行失败', waiting: '等待回应',
   blocked: '工作受阻', plan: '计划调整', input: '我的要求', spec: '需求修订', decision: '确认决定', withdrawn: '撤回决定',
@@ -77,14 +77,19 @@ function collectProjectFacts(snapshot: Snapshot, add: Add, until: number, zone: 
     add(source, 'created:' + task.id, 'created', task.createdAt, '新建任务');
     recordStart(source, 'started:' + task.id, task.firstExecutionAt);
     if(task.manualClosure&&isDiscarded(task.manualClosure))add(source,'discard:'+task.id,'cancelled',task.manualClosure.at,'已废止，不计为完成'+(task.manualClosure.note?'。'+task.manualClosure.note:''),{discarded:true});
+    else if (task.manualClosure) add(source, 'closed:' + task.id, 'closed', task.manualClosure.at, task.manualClosure.note || '手动结束任务，未验收', {manual: true});
     else if (task.completion) add(source, 'done:' + task.id, 'completed', task.completion.at, '任务已标记完成');
-    else if(task.manualClosure)add(source,'closed:'+task.id,'closed',task.manualClosure.at,task.manualClosure.note||'手动结束任务，未验收',{manual:true});
     recordRequirements(source, task.inputs);
-    for (const note of task.personalRecords ?? []) add(source, 'task-note:' + note.id, 'progress', note.at, note.text, note.progressOrigin?{progressSource:note.progressOrigin.kind,note:note.progressOrigin.noteId,...(note.nextStep && {nextSteps:[note.nextStep]})}:{privateMemo:true});
+    for (const note of task.personalRecords ?? []) {
+      if (!isReportProgress(note)) continue;
+      add(source, 'task-note:' + note.id, 'progress', note.at, note.text, {
+        progressSource: note.progressOrigin.kind, note: note.progressOrigin.noteId,
+        ...(note.nextStep && {nextSteps: [note.nextStep]}),
+      });
+    }
     for (const item of Object.values(snapshot.orchestrations?.[task.id]?.items ?? {})) {
       const itemSource = taskFields(task.id, item.id);
       recordRequirements(itemSource, item.inputs);
-      for (const note of item.personalRecords ?? []) add(itemSource, 'item-note:' + note.id, 'progress', note.at, note.text,{privateMemo:true});
     }
   }
 
@@ -158,12 +163,12 @@ function collectProjectFacts(snapshot: Snapshot, add: Add, until: number, zone: 
     if (!source || source.task?.startsWith('planning:')) continue;
     const task=source.task?snapshot.tasks[source.task]:undefined;
     if(task && task.personalChecklist && event.type==='human_task_state'){
-      if(event.detail==='done' && task.completion?.at!==event.at)add(source,'event:'+event.id,'completed',event.at,'已完成',{progressSource:'status'});
+      if(event.detail==='done' && task.completion?.at!==event.at && task.manualClosure?.at!==event.at)add(source,'event:'+event.id,'completed',event.at,'已完成',{progressSource:'status'});
       if(event.detail==='paused')add(source,'event:'+event.id,'progress',event.at,'暂停推进',{progressSource:'status'});
     }
     if (event.type === 'task_reopened' && !source.item) add(source, 'event:' + event.id, 'reopened', event.at, event.detail);
     if ((event.type === 'task_cancelled' || event.type === 'cancel') && !source.item) add(source, 'event:' + event.id, 'cancelled', event.at, event.detail);
-    if (event.type === 'task_ended' && !source.item && task?.manualClosure?.at!==event.at) add(source, 'event:' + event.id, 'closed', event.at, event.detail);
+    if (event.type === 'task_ended' && !source.item && task?.manualClosure?.at!==event.at) add(source, 'event:' + event.id, 'closed', event.at, event.detail, {manual: true});
     if (event.type === 'human_task_state' && event.detail === 'running') recordStart(source, 'event:' + event.id, event.at);
     if ((event.type === 'human_task_state' || event.type === 'dependency_state_changed') && event.detail === 'blocked') {
       add(source, 'event:' + event.id, 'blocked', event.at, event.type === 'dependency_state_changed' ? '等待前置任务' : '任务被标记为受阻');

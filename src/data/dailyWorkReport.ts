@@ -1,4 +1,4 @@
-import {kindLabels, type ReportFact} from './workReport';
+import {reportFactLabel, type ReportFact} from './workReport';
 
 export const dailyHeadings = {
   delivered: '完成与交付',
@@ -6,6 +6,7 @@ export const dailyHeadings = {
   decisions: '已确认的决定',
   attention: '需要跟进',
   next: '下一步',
+  closed: '结束与废止',
   context: '其他记录',
 } as const;
 export type DailySection = keyof typeof dailyHeadings;
@@ -17,16 +18,7 @@ export type DailyReport = Record<DailySection, DailyTopic[]>;
 export type DailyDraft = {summary: string; decisions: string; next: string};
 
 export function dailyLabel(row: ReportFact) {
-  if (row.discarded) return '已废止';
-  if (row.manual) return '手动结束';
-  if (row.action === 'plan') return '下一步';
-  if (row.action === 'reply') return '任务回复';
-  if (row.action === 'waiting') return '等待回应';
-  if (row.action === 'created') return '新建任务';
-  if (row.action === 'started') return '启动执行';
-  if (row.kind === 'done' && row.todoId) return '待办完成';
-  if (row.kind === 'decision') return '已确认';
-  return kindLabels[row.kind];
+  return row.kind === 'decision' ? '已确认' : reportFactLabel(row);
 }
 
 // Keep the full multiline evidence on the source. Only the reading surface gets a short excerpt.
@@ -62,12 +54,12 @@ function groupBy(rows: ReportFact[], key: (row: ReportFact) => unknown[]) {
 
 /** Keep the identities of tasks, outputs and replies until the last (presentation) grouping. */
 export function dailyWorkReport(facts: ReportFact[], omitted: readonly string[] = []): DailyReport {
-  const groups: DailyReport = {delivered: [], progress: [], decisions: [], attention: [], next: [], context: []};
+  const groups: DailyReport = {delivered: [], progress: [], decisions: [], attention: [], next: [], closed: [], context: []};
   const topics = new Map<string, DailyTopic>();
   function add(section: DailySection, lead: ReportFact, rows: ReportFact[], detail: string, label = dailyLabel(lead)) {
     const title = lead.taskTitle || lead.title;
     const id = JSON.stringify([section, lead.project, lead.note, title.trim().replace(/\s+/g, ' '),
-      section === 'decisions' || section === 'next' ? detail : undefined,...(lead.subproject?[lead.task]:[])]);
+      section === 'decisions' || section === 'next' ? detail : undefined,...(lead.subproject?[lead.task]:[]), ...(section === 'closed' ? [label] : [])]);
     if (omitted.includes(id)) return;
     const prior = topics.get(id);
     if (prior) {
@@ -85,7 +77,7 @@ export function dailyWorkReport(facts: ReportFact[], omitted: readonly string[] 
       if (step.trim()) add('next', plan, [plan], dailyExcerpt(step), '下一步');
     }
   }
-  const ordered = [...facts].sort(latest);
+  const ordered = facts.filter(row => !row.privateMemo).sort(latest);
   for (const row of ordered) if (row.kind === 'decision') add('decisions', row, [row], dailyExcerpt(row.detail));
   const firstSignal = (rows: ReportFact[]) => rows.find(isSignal) ?? rows[0];
   const tasks = groupBy(ordered.filter(row => row.kind !== 'decision'), subject);
@@ -107,7 +99,7 @@ export function dailyWorkReport(facts: ReportFact[], omitted: readonly string[] 
       continue;
     }
     const lead = signals[0];
-    const section = lead.kind === 'block' || lead.kind === 'revision' ? 'attention'
+    const section = lead.manual || lead.discarded ? 'closed' : lead.kind === 'block' || lead.kind === 'revision' ? 'attention'
       : ['done', 'accepted', 'submission'].includes(lead.kind) ? 'delivered' : 'progress';
     const evidence = [lead, ...rows.filter(row => row !== lead)];
     const detail = (row: ReportFact) => {
@@ -138,7 +130,7 @@ export function dailyWorkReport(facts: ReportFact[], omitted: readonly string[] 
 export function dailyReportSections(model: DailyReport, draft: DailyDraft) {
   const sections: {heading?: string; lines: string[]}[] = [];
   if (draft.summary.trim()) sections.push({lines:[draft.summary.trim()]});
-  for (const key of ['delivered', 'progress', 'decisions', 'attention', 'next'] as const) {
+  for (const key of ['delivered', 'progress', 'decisions', 'attention', 'next', 'closed'] as const) {
     const extra = key === 'decisions' ? draft.decisions : key === 'next' ? draft.next : '';
     if (!model[key].length && !extra.trim()) continue;
     const lines: string[] = [];

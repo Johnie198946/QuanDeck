@@ -2,6 +2,11 @@
   "schema": 1,
   "assets": [
     {
+      "path": "src/assets/work-report-scenes.webp",
+      "sha256": "0cd7b8de65ca4953944bb5ac2aca4122ca2154f2e5fdc75d94f1e0b6efc49e91",
+      "category": "product-illustration"
+    },
+    {
       "path": "src/assets/tools/ego-lite.png",
       "sha256": "2822b28752520f2a5506cb0693c8db2fd1ec0345806454b5f92d999b84b5bc1f",
       "category": "product-brand"
