@@ -174,8 +174,8 @@ export function selectedNoteImage(root: HTMLElement | null) {
   if (images.length === 1) return images[0];
 }
 
-async function clipboardPng(image: HTMLImageElement) {
-  const src = image.getAttribute("src");
+async function clipboardPng(image: HTMLImageElement | string) {
+  const src = typeof image === "string" ? image : image.getAttribute("src");
   if (!src || !src.startsWith("blob:")) throw Error("请等图片加载完成，再复制。");
   const blob = await (await fetch(src)).blob();
   if (blob.type === "image/png") return blob;
@@ -198,7 +198,7 @@ async function clipboardPng(image: HTMLImageElement) {
   }
 }
 
-export async function copyNoteImage(image: HTMLImageElement) {
+export async function copyNoteImage(image: HTMLImageElement | string) {
   const host = desktopHost();
   if (host?.copyKnowledgeImage) {
     const png = await clipboardPng(image);

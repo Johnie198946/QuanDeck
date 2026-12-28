@@ -211,6 +211,19 @@ export async function previewDiscussionAttachment({ snapshot, attachment }, proj
   return { name: file.name, path: '', size: bytes.length, ...parsed };
 }
 
+// Keep only attachment metadata between previews. watchDocument checks both
+// local and external writes, including removal and recreation of a note.
+export function watchNotePictures(store, knowledgeKey) {
+  const files = store.watchDocument(knowledgeKey, library => {
+    const byNote = new Map();
+    for (const note of library?.notes ?? []) {
+      if (!note.archivedAt && note.attachments?.length) byNote.set(note.id, note.attachments);
+    }
+    return byNote;
+  });
+  return (noteId, fileId) => files().get(noteId)?.find(file => file.id === fileId);
+}
+
 export async function previewKnowledgeAttachment({ readLibrary, readBytes, thumbnail }, noteId, fileId) {
   const library = readLibrary();
   const file = knowledgeAttachment(library, noteId, fileId);

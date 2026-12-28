@@ -30,10 +30,25 @@ export function Modal({title,onClose,wide,children,foot,lead}:{title:string;lead
 }
 export function Editable({text,tag='div',name,write,start,done,cls='',single=false,placeholder,keyboard,focusId}:{text:string;tag?:string;name:string;write:(s:string)=>void;start?:()=>void;done?:()=>void;cls?:string;single?:boolean;placeholder?:string;keyboard?:(e:React.KeyboardEvent<HTMLElement>)=>void;focusId?:string}){
  const ref=useRef<HTMLElement>(null);
- useLayoutEffect(()=>{const e=ref.current;if(e&&(e.innerText!==text&&e.textContent!==text||!text&&e.innerHTML==='<br>'))e.textContent=text},[text,tag]);
+ // Mount the text with the rest of the document, before the sidebar measures
+ // its input. Keep this child stable so React won't reset the caret on edits.
+ const [initialText]=React.useState(text);
+ useLayoutEffect(()=>{
+   const el=ref.current;
+   if(!el)return;
+   // Reading innerText after each sibling's write forces a layout per paragraph.
+   // Only browser-inserted line breaks need a rendered-text comparison.
+   if(!text&&el.innerHTML==='<br>'){el.replaceChildren();return}
+   if(el.textContent===text||el.childElementCount&&el.innerText===text)return;
+   el.textContent=text;
+ },[text,tag]);
  return React.createElement(tag,{ref,'data-focus':focusId,className:'editable '+cls,contentEditable:'plaintext-only',suppressContentEditableWarning:true,'aria-label':name,'data-placeholder':placeholder,role:'textbox','aria-multiline':!single,spellCheck:false,
- onFocus:start,onBlur:done,onInput:(e:React.FormEvent<HTMLElement>)=>{const el=e.currentTarget;const value=el.innerText==='\n'?'':el.innerText;write(single?value.replace(/\n/g,' '):value)},
- onKeyDown:(e:React.KeyboardEvent<HTMLElement>)=>{if(e.nativeEvent.isComposing||e.keyCode===229)return;if(single&&e.key==='Enter'){e.preventDefault();e.currentTarget.blur()}else keyboard?.(e)}})
+ onFocus:start,onBlur:done,onInput:(e:React.FormEvent<HTMLElement>)=>{
+   const el=e.currentTarget;
+   const value=el.childElementCount?el.innerText:el.textContent;
+   write(value==='\n'?'':single?value.replace(/\n/g,' '):value);
+ },
+ onKeyDown:(e:React.KeyboardEvent<HTMLElement>)=>{if(e.nativeEvent.isComposing||e.keyCode===229)return;if(single&&e.key==='Enter'){e.preventDefault();e.currentTarget.blur()}else keyboard?.(e)}},initialText)
 }
 export function useCloseOutside(close:()=>void,on:boolean){
  useEffect(()=>{if(!on)return;const key=(e:KeyboardEvent)=>{

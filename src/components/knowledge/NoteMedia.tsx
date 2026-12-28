@@ -8,7 +8,7 @@ import {PhotoDialog} from '../discussion/VisualMedia';
 import {Icon} from '../ui/Icon';
 import {acceptNotePaste} from './notePaste';
 import {copyNoteImage} from './noteClipboard';
-import {DeferredNoteImage,isPreviewableNotePicture} from './NoteThumbnail';
+import {acquireNotePicture,DeferredNoteImage,isPreviewableNotePicture} from './NoteThumbnail';
 import {SharedLinkCard} from './SharedLinkCard';
 import './note-media.css';
 
@@ -25,10 +25,22 @@ function LocalImage({file}:{file:File}){
     <img src={url||undefined} loading="lazy" decoding="async" alt={file.name} onError={()=>fail(true)}/>;
 }
 
-export function NoteImage({noteId,file}:{noteId:string;file:OutputAttachment|File}){
+export function NoteImage({noteId,file,thumbnail=false}:{noteId:string;file:OutputAttachment|File;thumbnail?:boolean}){
   const ref=useRef<HTMLSpanElement>(null);
-  const [url,open]=useState('');
+  const [url,open]=useState<string>();
+  const [detail,setDetail]=useState('');
   const [notice,show]=useState('');
+  const compact=thumbnail&&'id' in file&&desktopHost()?.readKnowledgePicturePreview?file:undefined;
+  useEffect(()=>{
+    if(url===undefined||!compact)return;
+    // Show the available thumbnail immediately, then upgrade the open dialog.
+    const handle=acquireNotePicture(noteId,compact);
+    let active=true;
+    void handle.url.then(src=>{if(active)setDetail(src)},()=>{
+      if(active&&!url){open(undefined);show('无法读取这张图片，请重试。')}
+    });
+    return ()=>{active=false;handle.release()};
+  },[url,noteId,compact?.id,compact?.type,compact?.size]);
   useEffect(()=>{
     if(!notice)return;
     const timer=window.setTimeout(()=>show(''),1800);
@@ -36,21 +48,23 @@ export function NoteImage({noteId,file}:{noteId:string;file:OutputAttachment|Fil
   },[notice]);
   const picture=()=>ref.current?.querySelector('img');
   async function copy(){
+    const original=compact&&acquireNotePicture(noteId,compact);
     try{
-      const image=picture();
-      if(!image?.src)throw Error('请等图片加载后再复制。');
+      const image=original?await original.url:picture();
+      if(!image)throw Error('请等图片加载后再复制。');
       await copyNoteImage(image);show('图片已复制');
     }catch(error){show(error instanceof Error?error.message:'图片复制失败')}
+    finally{original?.release()}
   }
   return <span className="qn-media-image" ref={ref} onClick={e=>e.stopPropagation()}
     onKeyDown={e=>{if((e.metaKey||e.ctrlKey)&&e.key.toLowerCase()==='c'){e.preventDefault();void copy()}}}>
     <button type="button" className="qn-media-open" aria-label={'放大图片 '+file.name}
-      onClick={()=>open(picture()?.src||'')}>
-      {'id' in file?<DeferredNoteImage noteId={noteId} file={file} alt={file.name}/>:<LocalImage file={file}/>}
+      onClick={()=>{const src=picture()?.getAttribute('src');if(src||compact)open(src||'')}}>
+      {'id' in file?<DeferredNoteImage noteId={noteId} file={file} alt={file.name} thumbnail={!!compact}/>:<LocalImage file={file}/>}
     </button>
     <button type="button" aria-label="复制图片" title="复制图片" className="qn-media-copy" onClick={()=>void copy()}><Icon name="copy" size={15}/></button>
     {notice&&<span role="status">{notice}</span>}
-    {url&&<PhotoDialog url={url} alt={file.name} onClose={()=>open('')}/>}
+    {url!==undefined&&<PhotoDialog url={detail||url} alt={file.name} onClose={()=>{open(undefined);setDetail('')}}/>}
   </span>;
 }
 
@@ -61,7 +75,7 @@ export function NoteMessageMedia({note,media,first=1}:{note:PictureOwner;media?:
     {media.imageIds?.map((id,i)=>{
       const file=note.attachments.find(f=>f.id===id);
       if(!file||!isPreviewableNotePicture(file))return <span key={id}>原图已移除</span>;
-      const image=<NoteImage noteId={note.id} key={id} file={file}/>;
+      const image=<NoteImage noteId={note.id} key={id} file={file} thumbnail={!!media.photoBrief}/>;
       return media.photoBrief?<span className="qn-numbered" key={id}>{image}<small>图 {first+i}</small></span>:image;
     })}
   </span>;

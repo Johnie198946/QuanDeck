@@ -6,6 +6,7 @@ import path from 'node:path';
 import os from 'node:os';
 import { DatabaseSync } from 'node:sqlite';
 import { createLocalStore } from './app/local-store.mjs';
+import { watchNotePictures } from './app/attachment-preview.mjs';
 import { fingerprintFile } from './app/storage-maintenance.mjs';
 const key = 'quandeck.projects.v1';
 const library = () => ({ schema: 1, projects: { real: { collaboration: { specs: [], decisions: [], artifacts: [], submissions: [], reviews: [], checkpoints: [], events: [], contextPackages: [], receipts: {} } } }, agents: [] });
@@ -30,6 +31,27 @@ test('a request reuses only its read projection until a local or external write,
   other.write(notes,{notes:[{revision:4}]});
   assert.equal(current(),4);
   assert.throws(()=>store.watchDocument(key,()=>{}),/分区/);
+}));
+
+test('photo previews reuse a library read and respect ownership, archival and replacements', () => fixture(async (_directory, open) => {
+  const store = open(), other = open(), key = 'quandeck.personal-knowledge.v1';
+  const attachments = Array.from({length: 12}, (_, i) => ({id: 'photo-' + i, type: 'image/heic', size: 100 + i}));
+  const note = {id: 'paper', attachments};
+  store.write(key, {notes: [note, {id: 'elsewhere', attachments: []}]});
+  let reads = 0;
+  const read = store.storage.getItem;
+  store.storage.getItem = k => { if (k === key) reads++; return read(k); };
+  const picture = watchNotePictures(store, key);
+  for (const file of attachments) assert.deepEqual(picture(note.id, file.id), file);
+  assert.equal(picture('elsewhere', attachments[0].id), undefined);
+  assert.equal(reads, 1);
+  store.write(key, {notes: [{...note, archivedAt: '2026-01-01'}]});
+  assert.equal(picture(note.id, attachments[0].id), undefined);
+  other.storage.removeItem(key);
+  assert.equal(picture(note.id, attachments[0].id), undefined);
+  other.write(key, {notes: [{...note, attachments: [{...attachments[0], size: 333}]}]});
+  assert.equal(picture(note.id, attachments[0].id).size, 333);
+  assert.equal(picture(note.id, attachments[1].id), undefined);
 }));
 
 test('fresh user data contains no project, execution, conversation or local configuration', () => fixture(async (_directory, open) => {

@@ -21,7 +21,7 @@ export function PhotoBriefSources({note,turn}:{note:KnowledgeNote;turn:StudioTur
           {(issues?flagged:pages).map(page=>{
             const file=note.attachments.find(f=>f.id===page.fileId);
             return <div key={page.fileId} className="qn-photo-entry">
-              {file?<NoteImage noteId={note.id} file={file}/>:<span>原图已移除</span>}
+              {file?<NoteImage noteId={note.id} file={file} thumbnail/>:<span>原图已移除</span>}
               <PhotoCaption caption={{number:page.number,text:page.text,issue:page.uncertain,original:photoEvidence(page)}}/>
             </div>;
           })}

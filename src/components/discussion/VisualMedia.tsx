@@ -38,7 +38,7 @@ export function PhotoDialog({ url, alt, caption, source, onClose }: { url: strin
     <header><h2 id={titleId}>{alt}</h2>{controls}<button data-qd-dismiss type="button" aria-label="关闭图片" onClick={onClose}><Icon name="close" size={18} /></button></header>
     <div className="qd-photo-scroll" tabIndex={0} role="region" aria-label="图片预览">
       {!ratio && !failed && <LoadingState>正在读取图片</LoadingState>}
-      {failed ? <p role="status">图片未能载入。<button type="button" onClick={()=>setFailed(false)}>重新加载图片</button></p> : <img src={url} alt={alt} referrerPolicy="no-referrer" onError={()=>setFailed(true)}
+      {failed ? <p role="status">图片未能载入。<button type="button" onClick={()=>setFailed(false)}>重新加载图片</button></p> : url&&<img src={url} alt={alt} referrerPolicy="no-referrer" onError={()=>setFailed(true)}
         onLoad={({currentTarget}) => setRatio(currentTarget.naturalWidth / currentTarget.naturalHeight)}
         style={{display:ratio ? undefined : 'none',width:scale*100+'%',maxWidth:ratio ? `calc((100dvh - 150px) * ${scale * ratio})` : undefined}} />}
     </div>

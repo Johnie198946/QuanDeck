@@ -68,7 +68,7 @@ import { travelRequest } from './travel-topics.mjs';
 import { localAtlasPage } from './travel-outline.mjs';
 import { createDeviceKeys } from './device-keys.mjs';
 import { openProtectedStore } from './workspace-protection.mjs';
-import { decodeApplePhoto, previewOwnedAttachment, knowledgeAttachment, previewKnowledgeAttachment, createAttachmentPreview, previewTaskAttachment, previewOutputAttachment, previewDiscussionAttachment, PREVIEW_EXTENSIONS } from './attachment-preview.mjs';
+import { decodeApplePhoto, previewOwnedAttachment, knowledgeAttachment, watchNotePictures, previewKnowledgeAttachment, createAttachmentPreview, previewTaskAttachment, previewOutputAttachment, previewDiscussionAttachment, PREVIEW_EXTENSIONS } from './attachment-preview.mjs';
 import { prepareTaskFiles, prepareContextFiles } from './task-attachments.mjs';
 import { createProjectionPreparer } from './projection-worker.mjs';
 import { preparedProjectionAdapter, storageDigest, createCoalescedDrain, writeWorkspaceExport } from './storage-maintenance.mjs';
@@ -1202,9 +1202,9 @@ if (ownsInstance) app.whenReady().then(async () => {
     const item = new electron.ClipboardItem({ 'image/png': new Blob([bytes], { type: 'image/png' }) });
     await electron.clipboard.write([item]);
   });
+  const notePicture = watchNotePictures(store, knowledgeKey);
   handle('knowledge-picture-preview', async (noteId, fileId, enlarged) => {
-    const note = readKnowledge().notes.find(note => note.id === noteId && !note.archivedAt);
-    const file = note?.attachments.find(file => file.id === fileId);
+    const file = notePicture(noteId, fileId);
     const extension = /\.hei[cf]$/i.exec(file?.name ?? '')?.[0].toLowerCase();
     const ext = { 'image/jpeg': '.jpg', 'image/png': '.png', 'image/webp': '.webp', 'image/gif': '.gif',
       'image/heic': '.heic', 'image/heif': '.heif' }[file?.type] ?? extension;

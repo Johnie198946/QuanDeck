@@ -13,6 +13,25 @@ import { isNotePicture } from './noteDraft';
 type Picture = { owners: number; url: Promise<string> };
 const pictures = new Map<string, Picture>();
 
+// A single visible photo grid can otherwise launch a native HEIC conversion
+// for every cell at once. Pass each slot directly to the next waiting reader.
+const pendingPictures: Array<() => void> = [];
+let activePictures = 0;
+async function readPreview(load: () => Promise<Blob>, thumbnail: boolean) {
+  if (activePictures < 2) activePictures++;
+  else await new Promise<void>(start => {
+    if (thumbnail) pendingPictures.push(start);
+    else pendingPictures.unshift(start);
+  });
+  try {
+    return await load();
+  } finally {
+    const next = pendingPictures.shift();
+    if (next) next();
+    else activePictures--;
+  }
+}
+
 export const isPreviewableNotePicture = (file: {type:string; name?:string}) => isNotePicture(file) || /^image\/hei[cf]$/i.test(file.type) || /\.hei[cf]$/i.test(file.name ?? '');
 
 export function acquireNotePicture(noteId: string, file: OutputAttachment, size?: 'thumbnail'|'enlarged') {
@@ -23,10 +42,19 @@ export function acquireNotePicture(noteId: string, file: OutputAttachment, size?
     const original = () => host?.readKnowledgeImage
       ? host.readKnowledgeImage(noteId, file.id).then(bytes => new Blob([Uint8Array.from(bytes)], { type: file.type }))
       : readOutputBlob(KNOWLEDGE_FILES, file.id);
-    const preview = host?.readKnowledgePicturePreview && (size || !isNotePicture(file));
-    const blob = preview
-      ? host.readKnowledgePicturePreview!(noteId,file.id,size!=='thumbnail').then(bytes=>new Blob([Uint8Array.from(bytes)],{type:'image/jpeg'}))
-          .catch(error=>{if(isNotePicture(file))return original();throw error;})
+    const preview = host?.readKnowledgePicturePreview;
+    const blob = preview && (size || !isNotePicture(file))
+      ? readPreview(async () => {
+          // A queued image may have disappeared on navigation or on scroll.
+          if (picture?.owners === 0) throw new DOMException('预览已关闭', 'AbortError');
+          try {
+            const bytes = await preview(noteId, file.id, size !== 'thumbnail');
+            return new Blob([Uint8Array.from(bytes)], { type: 'image/jpeg' });
+          } catch (error) {
+            if (picture?.owners && isNotePicture(file)) return original();
+            throw error;
+          }
+        }, size === 'thumbnail')
       : original();
     picture = { owners: 0, url: blob.then(bytes => URL.createObjectURL(bytes)) };
     pictures.set(key, picture);
