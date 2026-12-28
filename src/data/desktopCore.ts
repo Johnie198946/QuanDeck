@@ -33,6 +33,7 @@ export { savedProjectBriefInput, savedProjectDiscussion } from './projectBriefAg
 export { projectFollowUp } from './chat/query';
 export { isLocalOnly } from './chat/privacy';
 export { previousClarification } from './studioIntents';
+export { checkNoteContinuation } from './noteContinuation';
 export { reconcileRecapRows } from './dailyRecap';
 export { reportNoteEdits } from './knowledgeNotes';
 export { studioClock } from './studioProgress';

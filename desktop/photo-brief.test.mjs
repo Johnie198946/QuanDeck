@@ -270,3 +270,25 @@ test('12 photos expose the active range before the first receipt and resume from
   assert.match(requests[2].prompt,/图号依次是 9、10、11、12/);
   assert.equal(requests.length,4);
 });
+
+test('explicit continuation recovers a verified photo prefix even after an old contextless clarification',async()=>{
+  const {note,input,options,requests,events,turn,reads}=fixture(15,'notes');
+  await assert.rejects(composeStudio(input,{...options,assist:async(r,tick)=>{
+    if(requests.length===1)throw Error('测试连接中断');
+    return options.assist(r,tick);
+  }}),/测试连接中断/);
+  turn.error='测试连接中断';
+  turn.photoCheckpoint=events.find(e=>e.photoCheckpoint)?.photoCheckpoint;
+  assert.equal(turn.photoCheckpoint.length,4);
+  const continued={...turn,id:randomUUID(),error:undefined,photoCheckpoint:undefined,
+    continuation:{turnId:turn.id,text:'继续'}};
+  note.studio.turns.push({id:randomUUID(),question:'继续',mode:'note',result:{shape:{answer:'你想继续哪项任务？'}}},continued);
+  const result=await composeStudio({...input,requestId:continued.id},options);
+  assert.deepEqual(requests.map(r=>r.noteImages?.length??0),[4,4,4,3,0]);
+  assert.deepEqual(reads.slice(-15),input.imageIds);
+  assert.deepEqual(result.photoPages.map(p=>p.fileId),input.imageIds);
+  const final=requests.at(-1).prompt;
+  assert.ok(final.startsWith(turn.question));
+  assert.ok(!final.includes('哪项任务'));
+  for(let i=1;i<=15;i++)assert.equal(final.split('信号'+i+'号').length,2);
+});

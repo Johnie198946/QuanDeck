@@ -82,7 +82,9 @@ function firstNumber(note,turn,files){
 
 // Only an explicit retry of the identical turn may use a saved prefix.
 function resumePages(note,turn,files,start,method){
-  const prior=note.studio.turns[note.studio.turns.indexOf(turn)-1];
+  const turns=note.studio.turns;
+  const prior=turn.continuation?turns.slice(0,turns.indexOf(turn)).find(t=>t.id===turn.continuation.turnId):
+    turns[turns.indexOf(turn)-1];
   const rows=prior?.photoCheckpoint;
   if(!Array.isArray(rows)||!rows.length||rows.length>files.length||prior.result||prior.dismissed||
       prior.memoryScope!==turn.memoryScope||prior.question!==turn.question||

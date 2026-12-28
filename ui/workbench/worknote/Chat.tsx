@@ -27,7 +27,7 @@ import {streamingMarkdownPreview} from '../../../src/components/ui/ai/streamPaci
 import {InlineAiStatus} from '../../../src/components/ui/ai/InlineAiStatus';
 import {WebSearch} from '../../../src/components/ui/ai/WebSearch';
 import {ResultMarkdown} from '../../../src/components/results/ResultDocument';
-import {Author,InterruptedContent} from '../studio/StudioChat';
+import {Author,InterruptedContent,TurnQuestion} from '../studio/StudioChat';
 import {MessageText} from '../studio/MessageSelection';
 import {ChatTasks} from '../studio/ChatTasks';
 import {NoteSidebarHead,ReferencePreview,SaveReply,useSidebar} from '../studio/StudioInspector';
@@ -36,7 +36,7 @@ import {BrandDots,Btn,I,type DialogType} from './common';
 import {type Note,type Offer,type Quote,type WorkLink,blockName} from './model';
 import {Visual} from './Media';
 
-export type ChatDraft={text:string;media?:TurnMedia;guided?:boolean;feedback?:string;direct?:boolean;retry?:string;channel?:ChatChannel;remarks?:WorkRemark[];lens?:StudyLens;action?:WorkAction;quote?:Quote;decision?:{reuse:boolean}};
+export type ChatDraft={text:string;retryOf?:string;media?:TurnMedia;guided?:boolean;feedback?:string;direct?:boolean;retry?:string;channel?:ChatChannel;remarks?:WorkRemark[];lens?:StudyLens;action?:WorkAction;quote?:Quote;decision?:{reuse:boolean}};
 type Inputs={
  assignments:WorkTarget[];track:()=>void;changed:boolean;record:(task:WorkTarget)=>void;
  suggested?:ChatChannel;
@@ -58,6 +58,11 @@ const hints:Partial<Record<WorkAction,string>>={
  research:'想查哪些资料、比较哪些做法？',photo:'想找什么场景的实景照片？',illustration:'说说画面、风格和张数…',
  flow:'描述流程，或让助手根据上文绘制…',progress:'今天推进了什么？直接写下进展…',table:'希望比较哪些维度？'
 };
+export function retryDraft(m:StudioTurn):ChatDraft{
+ return {text:m.question,media:m.media,retryOf:m.id,retry:m.workspace?m.id:undefined,
+   guided:m.work?.guided,feedback:m.work?.feedback,direct:m.direct,action:m.interpret||m.direct?undefined:m.work?.action??'talk',
+   decision:m.resolved?{reuse:!!m.reuse}:undefined,channel:m.channel,quote:m.work?.quote,remarks:m.work?.remarks,lens:m.work?.lens};
+}
 function Turn({p,m,last}:{p:Inputs;m:StudioTurn;last:boolean}){
  const side=useSidebar()!;
  const {n,job}=p,reply=m.result,live=job?.id===m.id&&!reply?job:undefined;
@@ -78,7 +83,7 @@ function Turn({p,m,last}:{p:Inputs;m:StudioTurn;last:boolean}){
  const chosen=shown?.gallery?.length||0;
  const delivery=n.info.deliveries?.[m.id];
  return <>
-  <div className="userLine"><div className="bubble">{m.reference&&<ReferencePreview value={m.reference}/>}{m.work?.quote&&<small>「{m.work.quote.range}」</small>}{m.work?.remarks?.map((r,i)=><small key={i}><b>{i+1} · {r.quote.range}</b><br/>{r.comment}</small>)}<MessageText role="question" id={m.id}>{questionCaption(m.question,m.media)}</MessageText><NoteMessageMedia note={side.note} media={m.media} first={reply?.photoPages?.[0]?.number??m.photoCheckpoint?.[0]?.number}/></div></div>
+  <div className="userLine"><div className="bubble">{m.reference&&<ReferencePreview value={m.reference}/>}{m.work?.quote&&<small>「{m.work.quote.range}」</small>}{m.work?.remarks?.map((r,i)=><small key={i}><b>{i+1} · {r.quote.range}</b><br/>{r.comment}</small>)}<TurnQuestion note={side.note} turn={m}/></div></div>
   <article className="answer" tabIndex={-1} id={side.id+'-reply-'+m.id}>
    <div className="authorRow"><Author name={reply?.stats[0]?.provider||progress?.provider} turn={reply?{...m,applied:!!done}:undefined}/>
     <span className="grow"/>{reply&&<Btn i="pin" label="专注时固定这条回复" cls="xs" pressed={n.info.pin===m.id} run={()=>p.pin(m.id)} size={15}/>}</div>
@@ -111,8 +116,7 @@ function Turn({p,m,last}:{p:Inputs;m:StudioTurn;last:boolean}){
      <I n={done?'check-circle':previewing?'arrow-right':'chevron-right'} size={17}/></button>}
     {!typing&&last&&action==='research'&&!!info?.links.length&&<button className="follow" onClick={()=>p.pick('table')}><I n="table" size={14}/>整理成对比表</button>}
    </>:<><p className="workIssue">{m.error==='系统分析未成功完成'?'Agent 这次没有完成回复，正文已保留。可点下方「重新生成」重试。':m.error||'上次请求未完成，原话已保留。'}</p>{!!m.photoCheckpoint?.length&&last&&<small>已读 {m.photoCheckpoint.length} 张，重新生成时会核对原图后继续。</small>}<InterruptedContent noteId={n.id} turn={m}/></>}
-   {!live&&!typing&&<div className="workActions"><SaveReply turn={m}/>{reply&&<CopyAction value={()=>answer}/>}{(!m.impact||!reply)&&<RetryAction disabled={!!job||n.locked} onRetry={()=>m.impact?void side.check.run():p.send({text:m.question,media:m.media,retry:m.workspace?m.id:undefined,
-     guided:m.work?.guided,feedback:m.work?.feedback,direct:m.direct,action:m.interpret||m.direct?undefined:action,decision:m.resolved?{reuse:!!m.reuse}:undefined,channel:m.channel,quote:m.work?.quote,remarks:m.work?.remarks,lens:m.work?.lens},m.reference)}/>}</div>}
+   {!live&&!typing&&<div className="workActions"><SaveReply turn={m}/>{reply&&<CopyAction value={()=>answer}/>}{(!m.impact||!reply)&&<RetryAction disabled={!!job||n.locked} onRetry={()=>m.impact?void side.check.run():p.send(retryDraft(m),m.reference)}/>}</div>}
   </article>
  </>;
 }

@@ -2,6 +2,7 @@ import {currentProduction,productionContext} from './workProduction';
 import {turnScope} from './projections/conversationMemory';
 import {documentImpact} from './projections/documentImpact';
 import {photoContext} from './photoBrief';
+import {missedContinuation} from './noteContinuation';
 import type {KnowledgeNote} from './knowledgeNotes';
 import type {StudioTurn} from './travelStudio';
 import {channelEdition,editionChannel,requestedChannel,turnChannel,usesLastAnswer,usesNoteBody,wantsDocument,type ChatChannel} from './chat/channels';
@@ -79,7 +80,7 @@ export function requestWork(note:KnowledgeNote,dir:WorkDirectory,question:string
  if(parts.length>11100)throw Error('所选摘录、表格和选段较长，请先减少参考材料。');
  const channel=editionChannel(action)??extras.channel;
  const reuse=extras.decision?.reuse??usesLastAnswer(question);
- const complete=studio.turns.filter(t=>!t.workspace&&t.result&&!t.error&&!t.stopped);
+ const complete=studio.turns.filter(t=>!t.workspace&&t.result&&!t.error&&!t.stopped&&!missedContinuation(t));
  // A direct follow-up may cite the last check while its evidence is current.
  // Keep these opinions out of unrelated work and durable project memory.
  const last=complete.at(-1);

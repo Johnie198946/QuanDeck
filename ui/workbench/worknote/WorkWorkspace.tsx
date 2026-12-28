@@ -32,7 +32,8 @@ import {SentenceMaker} from '../../../src/components/knowledge/SentenceMaker';
 import {AddMaterial} from '../studio/AddMaterial';
 import {block,blockName,type Note,type Block,type Offer,type Quote,type WorkLink,type WorkReference} from './model';
 import {Btn,I,type DialogType} from './common';
-import {Chat,Pinned,type ChatDraft} from './Chat';
+import {failedNoteTurn,missedContinuation} from '../../../src/data/noteContinuation';
+import {Chat,Pinned,retryDraft,type ChatDraft} from './Chat';
 import {pasteQuestion,type NotePaste} from '../../../src/data/notePaste';
 import {photoPurpose} from '../../../src/data/photoBrief';
 import {Paper,focusBlock} from './Paper';
@@ -274,31 +275,39 @@ export function WorkWorkspace({note,notes,openNote,back,backLabel,formatting,pro
    if(q){void send({text:s,quote:q});return}
    update({...draft,action:k as WorkAction});askFocus();
  }
- async function send(d:ChatDraft,reference?:NoteReference,paste?:NotePaste,clear?:()=>void){
+ async function send(submitted:ChatDraft,reference?:NoteReference,paste?:NotePaste,clear?:()=>void){
+   const last=note.studio?.turns.at(-1);
+   const retryMissed=last&&submitted.retryOf===last.id&&missedContinuation(last);
+   const plain=submitted===draft&&!reference&&!paste&&!submitted.media&&!submitted.direct&&!submitted.channel&&
+     !submitted.action&&!submitted.quote&&!submitted.remarks?.length&&!submitted.lens&&!submitted.feedback&&!submitted.guided;
+   const prior=plain||retryMissed?failedNoteTurn(note.studio,submitted.text):undefined;
+   const continuation=prior?{turnId:prior.id,text:submitted.text.trim()}:undefined;
+   const d=prior?retryDraft(prior):submitted;
+   if(prior)reference=prior.reference;
    const text=d.text.trim()||(d.remarks?.length?generalReview:'');
    const question=paste?pasteQuestion(d.direct?d.text:text,paste.links,paste.images.length):d.direct&&d.media?d.text:text;
    const withMedia=!!(paste||d.media);
    if(guard.current||locked||job||!question)return;
    const simple=!d.remarks?.length&&!d.quote&&!d.action&&!reference;
    const conversational=simple&&!withMedia;
-   if(!withMedia&&!reference&&!d.remarks?.length&&!d.direct&&!d.channel&&(d.action==='progress'&&d===draft||
+   if(!prior&&!withMedia&&!reference&&!d.remarks?.length&&!d.direct&&!d.channel&&(d.action==='progress'&&d===draft||
      conversational&&progressCommand(question))){
      record({text:progressText(d.text),quote:d.quote,source:d});return;
    }
-   const next=conversational&&!d.direct&&channelSwitch(question);
+   const next=!prior&&conversational&&!d.direct&&channelSwitch(question);
    if(next){update({text:'',channel:next==='auto'?undefined:next});askFocus();return}
    guard.current=true;
    try{
      const formatted=format?await formatting.flush():undefined;
      const saved=formatted||await w.flush();
-     if(conversational&&!d.direct&&!d.channel&&!d.retry&&!info.intake&&!isLocalOnly(question)&&suggestsWork(question)){
+     if(!prior&&conversational&&!d.direct&&!d.channel&&!d.retry&&!info.intake&&!isLocalOnly(question)&&suggestsWork(question)){
        arrange({request:question,source:saved,draft:d});return;
      }
      if(simple&&d.direct===true&&!isLocalOnly(question)){
        sent.current=Date.now();notify('');side.chat();
-       await submitStudio(saved,'note',withMedia?question:d.text,undefined,undefined,{media:d.media,paste,direct:true,explicitDirect:true,onSaved:()=>{
+       await submitStudio(saved,'note',withMedia?question:d.text,undefined,undefined,{media:d.media,paste,direct:true,explicitDirect:prior?prior.memoryOmitted:true,continuation,onSaved:()=>{
          clear?.();
-         if(currentDraft.current===d)update({text:''});
+         if(currentDraft.current===submitted)update({text:''});
        }});
        return;
      }
@@ -306,33 +315,33 @@ export function WorkWorkspace({note,notes,openNote,back,backLabel,formatting,pro
      if(q&&!w.current.current.blocks.some(b=>b.id===q.id&&b.text===q.before))throw Error('原选段已改动，请重新选择。');
      if(reference)checkReference(saved,reference);
      const context=referenceContext([q?.range,...info.refs.map(r=>r.title+' · '+r.text)].filter(Boolean).join('\n'),reference);
-     const recall=conversational&&!d.channel&&!d.retry&&!!info.owner&&!requiresLocalHandling(question)&&asksProjectMemory(question);
-     const workspace=withMedia?undefined:prepareQuestion({area:'note',text:d.text,context,channel:d.channel,retry:d.retry,
+     const recall=!prior&&conversational&&!d.channel&&!d.retry&&!!info.owner&&!requiresLocalHandling(question)&&asksProjectMemory(question);
+     const workspace=prior||withMedia?undefined:prepareQuestion({area:'note',text:d.text,context,channel:d.channel,retry:d.retry,
        retryScope:d.retry?saved.studio?.turns.find(turn=>turn.id===d.retry)?.workspace:undefined,parent:saved.studio?.turns.at(-1)?.id,
        origin:{noteId:saved.id,projectId:info.owner?.project},explicitOnly:recall||!!reference||!!pending||!!d.remarks?.length||!!d.lens||!!d.action&&d.action!=='talk'});
-     const route=conversational?studioRoute(question,saved.studio,d.channel):undefined;
+     const route=!prior&&conversational?studioRoute(question,saved.studio,d.channel):undefined;
      if(!workspace&&route?.channel==='travel'&&startsTrip(question,d.channel)){chooseOutput('travel');return}
      const priorPhotos=withMedia?[...saved.studio?.turns??[]].reverse().find(t=>t.media?.photoBrief&&!t.stopped&&!t.dismissed):undefined;
      const purpose=d.media?.photoBrief??(paste&&simple?photoPurpose(question,paste.images,d.channel??requestedChannel(question)??priorPhotos?.channel,d.direct):undefined);
-     const channel=purpose?(purpose==='notes'?undefined:purpose):route?.channel??(d.action||withMedia?d.channel:undefined);
+     const channel=prior?prior.channel:purpose?(purpose==='notes'?undefined:purpose):route?.channel??(d.action||withMedia?d.channel:undefined);
      const full=!workspace&&!plan&&!pending&&route?.mode==='write'&&channelEdition(channel);
      if(full&&!d.retry){chooseOutput(full);return}
      const action=workspace||recall||withMedia&&!d.action&&!q?'talk':route?.mode==='write'?channelEdition(channel):d.action;
      const table=pending?.data.type==='matrix'?pending.data:undefined;
      const paper=formatted&&formatted.revision!==note.revision?undefined:w.current.current;
      const input=requestWork(saved,{...dir,tasks},question,purpose?'talk':action,cursor,q,paper,table,{remarks:d.remarks,lens:d.lens,channel,preview:pending,decision:purpose?{reuse:true}:recall?{reuse:false}:d.decision,feedback:d.feedback,guided:d.guided});
-     const interpret=route&&!workspace&&!recall&&!d.lens?
+     const interpret=prior?prior.interpret:route&&!workspace&&!recall&&!d.lens?
        studioIntent(question,saved.studio,route,d.channel):undefined;
      if(!workspace&&pending){await storePreview(pending,false);setPending(undefined);pendingRef.current=undefined}
      sent.current=Date.now();notify('');side.chat();
      if(plan&&format)formattingOpen(false);
-     await submitStudio(saved,'note',input.question,undefined,input,{paste,media:d.media,photoBrief:purpose,workspace,reference,channel,interpret,reuse:d.decision?.reuse,
+     await submitStudio(saved,'note',input.question,undefined,input,{continuation,paste,media:d.media,photoBrief:purpose,workspace,reference,channel,interpret,reuse:d.decision?.reuse,
        prepareWork:(action,channel,reuse)=>requestWork(saved,{...dir,tasks},question,action,cursor,undefined,paper,table,
          {channel,preview:pending,decision:{reuse}}),
-       sources:withMedia?undefined:writingSources(api,d.text,info.owner?.project),onSaved:()=>{
+       sources:prior||withMedia?undefined:writingSources(api,d.text,info.owner?.project),onSaved:()=>{
        clear?.();
-       if(d===draft){
-         if(currentDraft.current===d)update({text:''});
+       if(submitted===draft){
+         if(currentDraft.current===submitted)update({text:''});
          side.attach(current=>current===reference?undefined:current);
        }
      }});

@@ -38,6 +38,7 @@ import {adoptedPhotoPass,appendIdeaPhotos,appendPlacePhotos,canFinishInBackgroun
 import {studioFlightInput} from './studioFlights';
 import {withFlightHistory} from './studioFlightHistory';
 import {decidedRoute} from './studioIntents';
+import {checkNoteContinuation} from './noteContinuation';
 import {changeReceipt,currentOperation,operationContext,singleStopRequest,tripOperationContext,type TripOperation} from './tripOperations';
 import {previewAlternative} from './tripAlternatives';
 import {studioClock} from './studioProgress';
@@ -1042,6 +1043,7 @@ export function openIdeaAlbum(noteId:string,place:StudioPlace,coverSignal?:Abort
 // Requests live outside React so switching tabs, opening another note and Activity
 // remounts can never submit a second run or deliver to the selected note by mistake.
 export interface StudioSubmission {
+  continuation?:StudioTurn['continuation'];
   photoBrief?:PhotoPurpose;
   replyTo?:StudioTurn['replyTo'];
   impact?:Omit<NonNullable<StudioTurn['impact']>,'revision'>&{context:string};
@@ -1136,7 +1138,7 @@ export async function submitStudio(note:KnowledgeNote,mode:StudioMode,question:s
     ...submission?.bookingFor&&{bookingFor:submission.bookingFor},
     basedOnPlan:mode==='plan'||mode==='ideas'||submission?.bookingFor||operation?note.projectTripPlan?.revision??0:undefined,
     basedOnBrief:['plan','ideas','flights','consult'].includes(mode)||submission?.updateView?note.studio?.briefRevision||0:undefined});
-  const initial:StudioTurn={id:requestId,...replyTo&&{replyTo},...impact&&{impact:{revision:note.revision,stamp:impact.stamp,from:impact.from,through:impact.through},memoryOmitted:true},...original&&{originalId:original.id},...direct&&{direct:true},
+  const initial:StudioTurn={id:requestId,...submission?.continuation&&{continuation:submission.continuation},...replyTo&&{replyTo},...impact&&{impact:{revision:note.revision,stamp:impact.stamp,from:impact.from,through:impact.through},memoryOmitted:true},...original&&{originalId:original.id},...direct&&{direct:true},
     ...note.studio?.kind==='travel'&&submission?.updateView&&{updateView:submission.updateView},
     ...note.studio?.kind==='note'&&{memoryScope:scopeKey(note.studio.work?.owner),
       ...direct&&(submission?.explicitDirect||note.studio.work?.owner)&&{memoryOmitted:true}},question:query&&hasSecret(user)?'已隐藏可能包含凭据的消息':user,...query&&{workspace:query.scope},
@@ -1249,6 +1251,7 @@ export async function submitStudio(note:KnowledgeNote,mode:StudioMode,question:s
         current.attachments.push(...files);
       }
       s.turns.push({...initial});
+      checkNoteContinuation(s,initial);
     }));
     active=true;
     submission?.onSaved?.();

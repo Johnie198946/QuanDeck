@@ -218,6 +218,8 @@ export interface StudioResult extends StudioAnswers {
   };
 }
 export interface StudioTurn {
+  /** The command shown in chat and the failed turn explicitly requested by the user. */
+  continuation?:{turnId:string;text:string};
   projectProposal?:import('./projections/studioProjects').ProjectProposal;
   projectDecision?:'dismissed'|'linked'|'referenced'|'resumed';
   dialogue?:boolean;

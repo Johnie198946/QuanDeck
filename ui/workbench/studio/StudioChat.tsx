@@ -26,6 +26,7 @@ import {plainStudioChat,studioIntent,studioRoute,usesCurrentTrip} from '../../..
 import {channelNames,channelSwitch,turnChannel,type ChatChannel} from '../../../src/data/chat/channels';
 import {ChannelPicker} from './ChannelPicker';
 import {photoPurpose} from '../../../src/data/photoBrief';
+import {failedNoteTurn,missedContinuation} from '../../../src/data/noteContinuation';
 import {remainingReview} from '../../../src/data/tripReview';
 import {directionReading,isLocalOnly,routesToWorkspace} from '../../../src/data/chat/commands';
 import {Favorite} from './PlaceFavorite';
@@ -91,6 +92,23 @@ export function InterruptedContent({noteId,turn}:{noteId:string;turn:StudioTurn}
     <div><span>{timingLabel(turn.timing)}</span></div>
   </details>}{received.map((sent,index)=><SentContent key={sent.source} sent={sent} index={index} count={received.length}/>)}</>;
 }
+function resumeSubmission(prior:StudioTurn,text:string){
+  return {continuation:{turnId:prior.id,text},reference:prior.reference,media:prior.media,
+    channel:prior.channel,direct:prior.direct,explicitDirect:prior.memoryOmitted,
+    interpret:prior.interpret,reuse:prior.reuse};
+}
+
+export function TurnQuestion({note,turn}:{note:KnowledgeNote;turn:StudioTurn}){
+  const {continuation,media}=turn;
+  const count=media?.imageIds?.length;
+  return <>
+    {continuation&&<small>{continuation.text} · 沿用原问题{count?'和 '+count+' 张图片':''}</small>}
+    <MessageText role="question" id={turn.id}>{questionCaption(turn.question,media)}</MessageText>
+    {continuation&&count?null:<NoteMessageMedia note={note} media={media}
+      first={turn.result?.photoPages?.[0]?.number??turn.photoCheckpoint?.[0]?.number}/>}
+  </>;
+}
+
 export function Author({name,turn}:{name?:string;turn?:StudioTurn}){
   name=name||(turn?.workspace||turn?.acceptedDraftId||turn?.operation?.kind==='adjust'?'本机':undefined);
   const title=name&&Object.prototype.hasOwnProperty.call(TOOL_LABELS,name)?TOOL_LABELS[name as ToolId]:name;
@@ -394,6 +412,8 @@ function Reply({turn,live,visible,onWrite}:{turn:StudioTurn;live?:Job;visible:bo
   // Older versions saved both setup and typed discovery as consultations.
   const retry=()=>{
     if(turn.impact){void side?.check.run();return}
+    const failed=latest&&missedContinuation(turn)?failedNoteTurn(studio,turn.question):undefined;
+    if(failed){ask(failed.mode,failed.question,undefined,resumeSubmission(failed,turn.question));return}
     if(turn.media){
       ask('note',turn.question,undefined,{media:turn.media,reference:turn.reference,channel:turn.channel,direct:turn.direct,explicitDirect:turn.memoryOmitted});return;
     }
@@ -449,7 +469,7 @@ function Reply({turn,live,visible,onWrite}:{turn:StudioTurn;live?:Job;visible:bo
         <button type="button" aria-label="没帮助" title="没帮助" aria-pressed={turn.feedback==='down'} onClick={()=>vote('down')}><Icon name="thumb-down" size={14}/></button>
       </div>;
   return <article className="qds-turn" id={side?side.id+'-reply-'+turn.id:undefined} tabIndex={side?-1:undefined}>
-    <div className="qds-me">{turn.reference&&<ReferencePreview value={turn.reference}/>}{!!turn.imageCount&&<small>{turn.originalId?'素材':'时刻表'} · {turn.imageCount} 张</small>}<MessageText role="question" id={turn.id}>{questionCaption(turn.question,turn.media)}</MessageText><NoteMessageMedia note={note} media={turn.media} first={receipt?.photoPages?.[0]?.number}/></div>
+    <div className="qds-me">{turn.reference&&<ReferencePreview value={turn.reference}/>}{!!turn.imageCount&&<small>{turn.originalId?'素材':'时刻表'} · {turn.imageCount} 张</small>}<TurnQuestion note={note} turn={turn}/></div>
     {turn.dialogue&&replies?.map(({question,answer},i)=><div className="qds-me" key={i}><small>{question}</small>{answer}</div>)}
     {turn.dialogue&&issue&&<p className="qds-meta" role="status">{issue}</p>}
     {side&&<ImpactFindings check={side.check} turn={turn}/>}
@@ -599,6 +619,13 @@ export function StudioChat({notes,hidden,job,close,quote,clear,manage,flush,open
       }});
     };
     if(onlyText&&direct&&!isLocalOnly(q))return replyDirect();
+    const prior=onlyText&&!direct&&!channel?failedNoteTurn(studio,q):undefined;
+    if(prior){
+      latest();
+      ask(prior.mode,prior.question,undefined,{...resumeSubmission(prior,q),
+        onSaved:()=>{change(current=>current===text?'':current);pick(undefined)}});
+      return;
+    }
     if(onlyText&&!direct&&!channel&&decision.current?.receive(q,()=>change(current=>current===text?'':current)))return;
     if(onlyText&&!direct&&!channel&&studio.kind==='note'&&!isLocalOnly(q)&&progressCommand(q)){openProgress();return}
     if(onlyText&&!direct&&!channel&&studio.kind==='note'&&!isLocalOnly(q)&&suggestsWork(q)){manage(q);return}

@@ -4,6 +4,7 @@ import assert from 'node:assert/strict';
 import {homedir} from 'node:os';
 import {mkdir,writeFile} from 'node:fs/promises';
 import {composeStudio} from '../desktop/app/travel-studio.mjs';
+import {readTravelReceipt} from '../desktop/app/travel-receipt.mjs';
 
 const {chromium}=await import(process.env.QUANDECK_PLAYWRIGHT_MODULE||'playwright');
 const url=process.env.QUANDECK_UI_URL||'http://127.0.0.1:4173';
@@ -26,7 +27,9 @@ const makePhotos=async(page,n)=>{
 };
 async function scenario(width,kind){
   const context=await browser.newContext({viewport:{width,height:940},locale:'zh-CN',timezoneId:'Asia/Shanghai',reducedMotion:'reduce'});
-  const page=await context.newPage(),errors=[],calls=[];
+  const page=await context.newPage(),errors=[],calls=[],inputs=[];
+  const legacy=kind==='legacy'||kind==='retry';
+  const continuing=kind==='continue'||legacy;
   const button=(name,area=page)=>area.getByRole('button',{name,exact:true});
   const home=page.locator('.qds-start.compact');
   const fileBox=area=>area.locator('input[type=file][multiple][aria-label="选择照片文件"]');
@@ -53,8 +56,16 @@ async function scenario(width,kind){
       },
       readKnowledgeImage:async(_,id)=>Uint8Array.from(atob(sessionStorage.getItem('img:'+id)),c=>c.charCodeAt(0)),
       removeAttachment:async(_,id)=>sessionStorage.removeItem('img:'+id),
-      composeStudio:async input=>window.runFixture(input,JSON.parse(localStorage.getItem(k)),
-        input.imageIds.map(id=>sessionStorage.getItem('img:'+id))),
+      composeStudio:async input=>{
+        const library=JSON.parse(localStorage.getItem(k));
+        const studio=library.notes.find(n=>n.id===input.noteId).studio;
+        const saved=studio.turns.find(t=>t.id===input.requestId);
+        if(saved?.continuation){
+          const {checkNoteContinuation}=await import('/src/data/noteContinuation.ts');
+          checkNoteContinuation(studio,saved,input);
+        }
+        return window.runFixture(input,library,(input.imageIds??[]).map(id=>sessionStorage.getItem('img:'+id)));
+      },
       onNoteAnswerProgress:f=>{window.photoTick=f;return ()=>{window.photoTick=()=>{}}},
     };
   },key);
@@ -65,6 +76,11 @@ async function scenario(width,kind){
     let interrupted=false;
     await page.exposeFunction('runFixture',async(input,library,encoded)=>{
       assert.ok(!JSON.stringify(input).includes('base64'));
+      inputs.push(input);
+      if(kind==='plain'){
+        const {mode,noteId,revision,requestId}=input,answer='测试结论。';
+        return {mode,noteId,revision,requestId,sourceIds:[noteId+'@'+revision],at:new Date().toISOString(),raw:answer,stats:[],shape:readTravelReceipt({answer})};
+      }
       const ticks=[];
       const progress=studio=>{
         if(studio.photoCheckpoint)ticks.push(page.evaluate(e=>window.photoTick(e),
@@ -77,6 +93,14 @@ async function scenario(width,kind){
         assist:async req=>{
           calls.push(req.noteImages?.length??0);
           const ids=req.prompt.match(/图号依次是 ([\d、]+)/u)?.[1].split('、').map(Number);
+          if(continuing&&!interrupted&&ids?.[0]===(legacy?5:1)){
+            interrupted=true;throw Error('读取 Codex 模型列表超时，本次内容尚未发送，原文已保留。');
+          }
+          if(continuing&&!ids){
+            assert.ok(req.prompt.startsWith(inputs[0].question));
+            assert.ok(!req.prompt.includes('哪项任务'));
+            for(let n=1;n<=15;n++)assert.equal(req.prompt.split('样本信号 '+n+' 号资料').length,2);
+          }
           if(kind==='batch'&&!interrupted&&ids?.[0]===5){
             interrupted=true;throw Error('测试连接中断');
           }
@@ -88,6 +112,28 @@ async function scenario(width,kind){
       })}finally{await Promise.all(ticks)}
     });
     await page.goto(url);await home.waitFor();
+    if(kind==='plain'){
+      const title='文字提问示例',original='归纳今年的三个设计目标。';
+      await page.evaluate(({key,title,original})=>{
+        const at=new Date().toISOString(),body='年度目标与试点进度。';
+        const turn={id:crypto.randomUUID(),at,mode:'note',memoryScope:'',direct:true,question:original,error:'连接失败，尚未发送。'};
+        const note={id:crypto.randomUUID(),title,body,revision:1,createdAt:at,updatedAt:at,attachments:[],expansions:[],history:[],
+          studio:{kind:'note',seed:body,fromExisting:true,manual:true,clips:[],turns:[turn],favorites:[]}};
+        localStorage.setItem(key,JSON.stringify({schema:1,decisions:[],notes:[note]}));
+      },{key,title,original});
+      await page.reload();await home.waitFor();await install();
+      await button('打开帮你记',home).click();await button(title).click();
+      await page.getByRole('tablist',{name:'笔记侧栏'}).getByRole('tab',{name:'对话'}).click();
+      const field=page.getByRole('textbox',{name:/继续梳理|向 Agent 提问/});
+      await field.fill('请继续。');await field.press('Enter');
+      await page.waitForFunction(k=>!!JSON.parse(localStorage.getItem(k)).notes[0].studio.turns[1]?.result,key);
+      assert.deepEqual(inputs.map(i=>i.question),[original]);
+      assert.ok(inputs[0].direct);
+      assert.equal(await field.inputValue(),'');
+      await page.getByText('请继续。 · 沿用原问题',{exact:true}).waitFor();
+      await shot(kind);assert.deepEqual(errors,[]);
+      console.log('PASS ordinary note, original text and delivery mode preserved');return;
+    }
     if(kind!=='study'){
       assert.equal(await page.locator('[data-welcome]').count(),1);
       await page.evaluate(async()=>{
@@ -106,7 +152,7 @@ async function scenario(width,kind){
       }
     }
     await install();
-    const photos=await makePhotos(page,8);
+    const photos=await makePhotos(page,continuing?15:8);
     if(width===1440)for(const [i,file] of photos.entries())await writeFile(out+'/ocr-example-'+(i+1)+'.png',file.buffer);
     if(kind==='study'){
       await button('打开帮你记',home).click();
@@ -114,7 +160,7 @@ async function scenario(width,kind){
     }
     const area=kind==='study'?page.locator('.qds-start:not(.compact)'):home;
     const text=area.getByLabel('写下想法',{exact:true}),primary=area.locator('.qds-capture-action button');
-    if(kind==='home'){
+    if(kind==='home'||continuing){
       await button('所属项目',home).click();
       const dialog=page.getByRole('dialog',{name:'项目与参考资料'});
       await dialog.getByText('产品规划示例',{exact:true}).click();
@@ -166,6 +212,66 @@ async function scenario(width,kind){
       assert.equal(calls.length,0);
     }
     if(kind==='layout'){console.log('PASS',width,kind);return}
+    if(continuing){
+      const original=kind==='retry'?'这是一组系统架构草稿，帮我研究一下。':'这些是年度产品规划，请逐图研究重点和里程碑。';
+      await fileBox(area).setInputFiles(photos.slice(6));
+      await area.locator('.qn-paste-thumb').nth(14).waitFor({state:'attached'});
+      await text.fill(original);await text.press('Enter');
+      await page.waitForFunction(k=>JSON.parse(localStorage.getItem(k))?.notes[0]?.studio?.turns[0]?.error,key);
+      const [broken]=await notes(),source=broken.studio.turns[0];
+      assert.equal(broken.attachments.length,15);
+      assert.equal(source.media.imageIds.length,15);
+      if(kind==='retry')assert.equal(source.media.photoBrief,'notes');
+      assert.equal(source.photoCheckpoint?.length??0,legacy?4:0);
+      assert.equal(inputs.length,1);
+      if(legacy){
+        // Existing installations can already contain an unhelpful reply to "继续".
+        await page.evaluate(k=>{
+          const library=JSON.parse(localStorage.getItem(k)),n=library.notes[0];
+          const t=n.studio.turns[0],id=crypto.randomUUID(),answer='你想继续哪项任务？';
+          n.studio.turns.push({id,question:'继续',at:t.at,mode:'note',memoryScope:t.memoryScope,
+            work:t.work,result:{at:t.at,mode:'note',requestId:id,noteId:n.id,revision:n.revision,
+              sourceIds:[],stats:[],raw:answer,clarification:true,shape:{answer,sources:[],places:[],days:[],tables:[],legs:[],flights:[],profiles:[],assumptions:[],check:[],document:'',title:'',area:''}}});
+          localStorage.setItem(k,JSON.stringify(library));
+        },key);
+      }
+      await page.reload();await home.waitFor();await install();
+      await button('打开帮你记',home).click();await button(broken.title).click();
+      await page.getByRole('tablist',{name:'笔记侧栏'}).getByRole('tab',{name:'对话'}).click();
+      const composer=page.locator('.qd-writing .composer');
+      const field=composer.getByLabel('向 Agent 提问');
+      await field.waitFor();
+      assert.equal(inputs.length,1,'opening a note must not replay a failed request');
+      if(kind==='retry'){
+        await field.fill('下一条草稿');
+        await button('重新生成').last().click();
+      }else{
+        await field.fill('继续');
+        if(legacy)await button('发送',composer).click();else await field.press('Enter');
+      }
+      await page.waitForFunction(({k,n})=>{
+        const t=JSON.parse(localStorage.getItem(k)).notes[0].studio.turns[n];return !!(t?.result||t?.error);
+      },{k:key,n:legacy?2:1});
+      const [saved]=await notes(),latest=saved.studio.turns.at(-1);
+      assert.ok(latest.result,latest.error);
+      assert.deepEqual(latest.continuation,{text:'继续',turnId:source.id});
+      assert.equal(latest.question,original);
+      assert.deepEqual(latest.media,source.media);
+      assert.equal(latest.channel,source.channel);
+      assert.equal(latest.memoryScope,source.memoryScope);
+      assert.equal(saved.attachments.length,15);
+      assert.deepEqual(latest.result.photoPages.map(p=>p.fileId),source.media.imageIds);
+      assert.equal(saved.studio.turns[0].photoCheckpoint,undefined);
+      assert.equal(inputs.length,2);
+      assert.deepEqual(inputs[1].imageIds,inputs[0].imageIds);
+      assert.deepEqual(calls,[4,4,4,4,3,0]);
+      if(legacy)assert.equal(saved.body,broken.body);
+      await page.getByText('继续 · 沿用原问题和 15 张图片',{exact:true}).waitFor();
+      assert.equal(await field.inputValue(),kind==='retry'?'下一条草稿':'');
+      await check(composer);await shot(kind);
+      assert.deepEqual(errors,[]);
+      console.log('PASS',kind,original,inputs.length,'requests / 15 photos / one synthesis');return;
+    }
     if(kind==='batch'){
       const more=Array.from({length:54},(_,i)=>({...photos[i%8],name:'示例-'+(i+7)+'.png'}));
       await fileBox(area).setInputFiles(more);
@@ -249,5 +355,5 @@ async function scenario(width,kind){
 }
 try{
   await mkdir(out,{recursive:true});
-  for(const [width,kind] of [[1440,'home'],[1024,'study'],[1260,'batch'],[768,'layout'],[320,'layout']])await scenario(width,kind);
+  for(const [width,kind] of [[1280,'plain'],[1320,'retry'],[1442,'legacy'],[1366,'continue'],[1440,'home'],[1024,'study'],[1260,'batch'],[768,'layout'],[320,'layout']])await scenario(width,kind);
 }finally{await browser.close()}
