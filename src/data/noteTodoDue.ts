@@ -78,7 +78,10 @@ function calendarDay(text: string, now: Date) {
  * reminder, an undated statement has no default deadline. */
 export function mentionedDay(input: string, writtenOn: string) {
   const day = calendarDay(normalizeTimeText(input), new Date(writtenOn+'T12:00:00'))?.date;
-  if (!day) return;
+  if (day) return localDate(day);
+}
+
+function localDate(day: Date) {
   return [day.getFullYear(), String(day.getMonth()+1).padStart(2,'0'), String(day.getDate()).padStart(2,'0')].join('-');
 }
 
@@ -134,7 +137,7 @@ function clockTime(text: string) {
     const cue = period[0];
     const hour = /下班|收工|傍晚/.test(cue) ? 18 : /午休|中午|正午|午间|午饭|午餐/.test(cue) ? 12 : /下午|午后/.test(cue) ? 15 :
       /晚|夜间|夜里|深夜/.test(cue) ? 20 : /午夜|凌晨|半夜/.test(cue) ? 0 : 9;
-    return { hour, minute: 0, cue };
+    return { hour, minute: 0, cue, periodOnly: true };
   }
 }
 
@@ -149,8 +152,7 @@ interface NoteTodoTime {
   invalid?: true;
 }
 
-export function noteTodoTime(input: string, now: Date): NoteTodoTime {
-  const normalized = normalizeTimeText(input.replace(/https?:\/\/[^\s，。；！？]+/gi, ' '));
+function todoTimeParts(normalized: string, now: Date) {
   const clauses = normalized.split(/[，,。；;！？!?\n]/);
   const deadline = clauses.find(clause => /截止|最迟|最晚|不晚于|(?:下班|[点时分半刻日号天0-9])\s*(?:[以之]前|前(?!往))/.test(clause));
   const text = deadline ?? normalized;
@@ -159,11 +161,47 @@ export function noteTodoTime(input: string, now: Date): NoteTodoTime {
     const count = duration[1] ? Number(duration[1]) + (duration[2] ? 0.5 : 0) : 0.5;
     const milliseconds = count * (duration[3] === '分钟' ? 60_000 : HOUR);
     const date = new Date(now.getTime() + milliseconds);
-    if (Number.isFinite(date.getTime())) return { dueAt: date.toISOString(), cue: duration[0] };
+    if (Number.isFinite(date.getTime())) return { relative: date, cue: duration[0] };
   }
   const localDay = calendarDay(text, now);
   const day = localDay === undefined && deadline ? calendarDay(normalized, now) : localDay;
-  const clock = clockTime(text);
+  return { day, clock: clockTime(text) };
+}
+
+function timingText(input: string) {
+  return normalizeTimeText(input.replace(/https?:\/\/[^\s，。；！？]+/gi, ' '));
+}
+
+/** A new appointment already has a selected day and time. Suggest only the
+ * fields the writer specified, without a note's fallback deadline or rollover. */
+export function scheduleTitleFields(input: string, now = new Date()): {day?: string; time?: string} {
+  const text = timingText(input)
+    // Room numbers and counts can follow an hour directly (“9点 3号楼”).
+    .replace(/(?<![\d:])\d{1,4}\s*号(?=楼|线|门|口|厅|馆|会议室|教室|房间|窗口|桌|座|车厢)/g, ' ')
+    .replace(/([点时]钟?)\s*\d+(?:\s*[-~至到]\s*\d+)?\s*(?=楼|层|人|位|名|份|件|间|个)/g, '$1 ')
+    .replace(/([点时])([零〇][一二三四五六七八九]|[一二三四五]?十[一二三四五六七八九]?)(?![月日号点时人个])/g, (_,unit,minute:string)=>unit+chineseNumber(minute))
+    .replace(/\d+\s*-\s*\d+\s*日内/g, ' ')
+    .replace(/(?:比例|画幅|宽高比)\s*\d+:\d+|\d+:\d+\s*(?:比例|画幅|宽高比)/g, ' ')
+    // A time span like 09:30-10:00 must not supply a month and day of 30-10.
+    .replace(/(\d{1,2}:\d{2})\s*-\s*(?=\d{1,2}:\d{2})/g, '$1 至 ')
+    .replace(/(?<![\d.])(\d{4})\.(\d{1,2})\.(\d{1,2})(?![\d.])/g, '$1-$2-$3')
+    .replace(/(?<![\w.])(\d{1,2})\.(\d{1,2})(?![\d.])(?=\s*(?:[日号]|[上下中]午|早|晚|凌晨|\d{1,2}\s*[:点时]))/g, '$1月$2');
+  const { relative, day, clock } = todoTimeParts(text, now);
+  const hhmm = (hour: number, minute: number) => [hour,minute].map(n=>String(n).padStart(2,'0')).join(':');
+  if (relative) return { day: localDate(relative), time: hhmm(relative.getHours(), relative.getMinutes()) };
+  if (day === null) return {};
+  const fields: {day?: string; time?: string} = day ? { day: localDate(day.date) } : {};
+  // Avoid guessing an hour from “下午”, a ratio like 16:9 or an unfinished clock.
+  if (!clock || clock.periodOnly || /:\s*\d(?!\d)/.test(clock.cue)) return fields;
+  const hour = clock.ambiguous && clock.hour < 7 ? clock.hour + 12 : clock.hour;
+  if (hour >= 24) fields.day = localDate(addDays(day?.date ?? now, 1));
+  fields.time = hhmm(hour % 24, clock.minute);
+  return fields;
+}
+
+export function noteTodoTime(input: string, now: Date): NoteTodoTime {
+  const { relative, cue, day, clock } = todoTimeParts(timingText(input), now);
+  if (relative) return { dueAt: relative.toISOString(), cue };
   if (day === null || clock === null) return { dueAt: new Date(now.getTime() + 8 * HOUR).toISOString(), cue:'', invalid:true };
   if (!day && !clock) return { dueAt: new Date(now.getTime() + 8 * HOUR).toISOString(), cue: '' };
   const anchor = day?.date ?? now;

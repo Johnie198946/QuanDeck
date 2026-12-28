@@ -1,15 +1,16 @@
 import {pickWorkLink} from './fixtures/pick-work-link.mjs';
+import {withIsolatedPage} from './fixtures/isolated-chromium.mjs';
 import assert from 'node:assert/strict';
 
-const {chromium} = await import(process.env.QUANDECK_PLAYWRIGHT_MODULE || 'playwright');
-const browser = await chromium.launch({channel:'chrome', headless:true});
-try {
-  const page = await browser.newPage({locale:'zh-CN', timezoneId:'Asia/Shanghai', viewport:{width:1440, height:840}});
+const origin = process.env.QUANDECK_UI_URL || 'http://127.0.0.1:4173';
+const options = {locale:'zh-CN', timezoneId:'Asia/Shanghai', viewport:{width:1440, height:840}};
+await withIsolatedPage(options, async page => {
   page.setDefaultTimeout(10000);
   const errors = [];
   page.on('pageerror', error => errors.push(error.message));
   await page.clock.setFixedTime(new Date('2026-12-21T23:55:00+08:00'));
-  await page.goto(process.env.QUANDECK_UI_URL || 'http://127.0.0.1:4173');
+  await page.route('**/*', route=>new URL(route.request().url()).origin===origin ? route.continue() : route.abort());
+  await page.goto(origin,{timeout:60000});
   const button = (name, root=page) => root.getByRole('button',{name, exact:true});
   const add = button('添加日程');
   const dialog = page.getByRole('dialog',{name:'新建待办', exact:true});
@@ -124,6 +125,100 @@ try {
   assert.equal(await prompt.inputValue(),'确认展览场地');
   assert.deepEqual(errors,[]);
   console.log('Todo composer verified across split/expanded views, narrow and short windows, keyboard, pickers, overnight adjustments, cancellation and all-day persistence.');
-} finally {
-  await browser.close();
-}
+});
+
+await withIsolatedPage({...options,reducedMotion:'reduce'}, async page => {
+  const errors = [];
+  page.on('pageerror', error => errors.push(error.message));
+  page.setDefaultTimeout(10000);
+  await page.route('**/*', route=>new URL(route.request().url()).origin===origin ? route.continue() : route.abort());
+  await page.clock.setFixedTime(new Date('2026-12-28T10:07:00+08:00'));
+  await page.goto(origin,{timeout:60000});
+  const button = (name, root=page) => root.getByRole('button',{name,exact:true});
+  const create = page.getByRole('dialog',{name:'新建待办',exact:true});
+  const title = create.getByLabel('待办内容');
+  const add = button('添加日程');
+  const check = async (date,time,root=create) => {
+    await button('选择待办日期，'+date,root).waitFor();
+    await button('选择待办时间，'+time,root).waitFor();
+  };
+  const meeting = '今天下午4点钟展览项目启动会';
+  await add.click();
+  await check('2026-12-28','10:07');
+  await title.dispatchEvent('compositionstart');
+  await title.fill('明天下午三点半');
+  await check('2026-12-28','10:07');
+  await title.dispatchEvent('compositionend');
+  await check('2026-12-29','15:30');
+  await title.fill('下周一上午九点一刻碰头');
+  await check('2027-01-04','09:15');
+  await title.fill('下周一碰头');
+  await check('2027-01-04','10:07');
+  await title.fill('18:05 碰头');
+  await check('2026-12-28','18:05');
+  await title.fill('梳理三点建议');
+  await check('2026-12-28','10:07');
+  await title.fill('');
+  for (const part of ['今天','下午','4','点','钟','展览项目启动会']) await page.keyboard.insertText(part);
+  await check('2026-12-28','16:00');
+  assert.equal(await title.inputValue(),meeting);
+  assert(await title.evaluate(input=>input===document.activeElement));
+  await create.getByText('16:00 提醒',{exact:true}).waitFor();
+  if (process.env.QUANDECK_UI_OUTPUT) await create.screenshot({path:process.env.QUANDECK_UI_OUTPUT+'/todo-time.png',animations:'disabled'});
+  await title.press('Enter');
+  await create.waitFor({state:'detached'});
+  const saved = button('查看日程 '+meeting);
+  await saved.waitFor();
+  await page.reload();
+  await saved.click();
+  await button('编辑日程「'+meeting+'」').click();
+  const edit = page.getByRole('dialog',{name:'编辑日程',exact:true});
+  await check('2026-12-28','16:00',edit);
+  await edit.getByLabel('日程标题').fill('明天上午8点另开一次');
+  await check('2026-12-28','16:00',edit);
+  await button('取消',edit).click();
+  await page.reload();
+
+  await add.click();
+  await title.fill('明天15:30 交稿');
+  await button('选择待办日期，2026-12-29',create).click();
+  const calendar = page.getByRole('dialog',{name:/选择日期/});
+  await button('2026-12-31',calendar).click();
+  await button('确定',calendar).click();
+  await title.fill('后天17:20 交稿');
+  await check('2026-12-31','17:20');
+  await button('推后 15 分钟',create).click();
+  await title.fill('明天 13:30 提交终稿');
+  await check('2026-12-31','17:35');
+  await button('取消',create).click();
+
+  await add.click();
+  await title.fill('今天上午九点核对');
+  await button('选择待办时间，09:00',create).click();
+  const picker=page.getByRole('dialog',{name:'选择时间',exact:true});
+  await picker.getByRole('spinbutton',{name:'小时'}).fill('14');
+  await picker.getByRole('spinbutton',{name:'分钟'}).fill('45');
+  await button('确定',picker).click();
+  await title.fill('明天上午九点核对资料');
+  await check('2026-12-29','14:45');
+  await button('设为全天',create).click();
+  await title.fill('后天上午九点核对资料');
+  await check('2026-12-30','全天');
+  await button('创建待办',create).click();
+  await create.waitFor({state:'detached'});
+  await button('查看日程 后天上午九点核对资料').waitFor();
+  await add.click();
+  await title.fill('上午8点准备展板');
+  await check('2026-12-30','08:00');
+  await button('取消',create).click();
+  const todos = await page.evaluate(async () => {
+    const {readKnowledge}=await import('/src/data/knowledgeStore.ts');
+    return (await readKnowledge()).notes.flatMap(n=>n.todos??[]).map(t=>[t.text,t.dueAt,t.dayEnd]);
+  });
+  assert.deepEqual(todos.sort((a,b)=>a[1].localeCompare(b[1])),[
+    [meeting,'2026-12-28T08:00:00.000Z',false],
+    ['后天上午九点核对资料','2026-12-30T16:00:00.000Z',true],
+  ]);
+  assert.deepEqual(errors,[]);
+  console.log('Date/time autofill, IME, deletion, manual overrides, all-day, selected dates and persisted reminders passed.');
+});

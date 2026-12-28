@@ -5,6 +5,7 @@ import { LoadingState } from '../../src/components/ui/LoadingState';
 import {adjustSlot, clockLabel, quarter} from '../../src/data/weekSchedule';
 import {registerProjectTodo,scheduleAssociation,type ScheduleChoice} from '../../src/data/projectTodo';
 import {sameAssociation} from '../../src/data/noteTodos';
+import {scheduleTitleFields} from '../../src/data/noteTodoDue';
 import {subprojectOverview} from '../../src/data/projections/subprojects';
 import {taskKey} from '../../src/data/workNote';
 import {taskAppointments,whenLabel,type Occurrence} from '../../src/data/projections/progressTargets';
@@ -81,7 +82,18 @@ export function ScheduleTodoComposer({ date, initial, another, seed, initialProj
   const titleInput = useRef<HTMLInputElement>(null);
   const dateButton = useRef<HTMLButtonElement>(null), timeButton = useRef<HTMLButtonElement>(null);
   const [picker, setPicker] = useState<'date' | 'time'>();
-  const [title,setTitle] = useState(initial?.title ?? seed ?? ''), [day,setDay] = useState(date), [time,setTime] = useState(initial?.time ?? defaultTime);
+  const [title,setTitle] = useState(initial?.title ?? seed ?? '');
+  const composing = useRef(false);
+  const [suggested,suggest] = useState<ReturnType<typeof scheduleTitleFields>>({});
+  // A picker choice (including an empty string for all-day) wins independently
+  // for the rest of this draft. Removing a phrase restores the original default.
+  const [pickedDay,setDay] = useState<string>(), [pickedTime,setTime] = useState<string>();
+  const day = pickedDay ?? suggested.day ?? date;
+  const time = pickedTime ?? suggested.time ?? initial?.time ?? defaultTime;
+  function inputTitle(value: string) {
+    setTitle(value);
+    if (!initial && !composing.current) suggest(scheduleTitleFields(value));
+  }
   const [minutes,setMinutes] = useState(defaultMinutes);
   const [h,m]=time.split(':').map(Number), start=h*60+m;
   function step(direction:-1|1, resize=false){
@@ -91,7 +103,7 @@ export function ScheduleTodoComposer({ date, initial, another, seed, initialProj
   const [error,setError] = useState(''), [saving,setSaving] = useState(false);
   const locked = useRef(false);
   async function save() {
-    if (locked.current || invalid || !title.trim() || !day || (!allowAllDay && !time)) return;
+    if (locked.current || composing.current || invalid || !title.trim() || !day || (!allowAllDay && !time)) return;
     locked.current = true; setSaving(true); setError('');
     try { await onSave(title.trim(), day, time,choice,time?minutes:0); }
     catch (cause) { setError(cause instanceof Error ? cause.message : '待办未能保存，请重试。'); }
@@ -104,7 +116,10 @@ export function ScheduleTodoComposer({ date, initial, another, seed, initialProj
     <form onSubmit={e=>{e.preventDefault(); void save();}}>
       <header><h2>{heading}</h2><button data-qd-dismiss aria-label={'关闭'+heading} type="button" disabled={saving} onClick={close}><Icon name="close" size={17}/></button></header>
       <div className="qr-todo-fields">
-        <label>{initial||preset ? '日程标题' : '待办内容'}<input ref={titleInput} required readOnly={saving} value={title} placeholder="需要做什么？" onChange={e=>setTitle(e.target.value)}/></label>
+        <label>{initial||preset ? '日程标题' : '待办内容'}<input ref={titleInput} required readOnly={saving} value={title} placeholder="需要做什么？"
+          onCompositionStart={()=>{composing.current=true}}
+          onCompositionEnd={e=>{composing.current=false;inputTitle(e.currentTarget.value)}}
+          onChange={e=>inputTitle(e.currentTarget.value)}/></label>
         <div className="qr-todo-when">
           <div className="qr-todo-picker"><span>日期</span>
             <button type="button" ref={dateButton} disabled={saving} aria-label={'选择待办日期，'+day} aria-haspopup="dialog" aria-expanded={picker === 'date'} onClick={() => setPicker('date')}>
