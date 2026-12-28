@@ -19,7 +19,7 @@ export interface TripOriginal {
   placeKeys?:string[];
   archived?:boolean;
 }
-export type TripCapture={body:string;url?:string;file?:File};
+export type TripCapture={body:string;url?:string;file?:File;cards?:string[]};
 const fold=(v:string)=>v.normalize('NFKC').toLowerCase().replace(/\s/g,'');
 
 // Preserve the captured text verbatim. Only a separate validated link can

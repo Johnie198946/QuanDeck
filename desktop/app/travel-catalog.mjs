@@ -206,7 +206,7 @@ function alreadySeen(card,seen){
     (matchesCity(card.region,r[1])||fold(r[1])===fold(card.region))&&
     (fold(card.name)===fold(r[0])||sameVenue(card,{key:card.key,region:card.region,name:r[0],local:typeof r[2]==='string'?r[2]:''})));
 }
-function selection(items,topics,limit,seen){
+export function selection(items,topics,limit,seen){
   const groups=topics.map(topic=>{
     const group=[];
     for(const row of items){
@@ -217,7 +217,10 @@ function selection(items,topics,limit,seen){
       if(!clean||row.photo&&!clean.photo||row.fee&&!clean.fee||row.hours&&!clean.hours||
         seen&&alreadySeen(clean,seen))continue;
       if(row.recorded<Date.now()/1000-7*86400)clean.fee=clean.hours=clean.feeSource=clean.hoursSource='';
-      group.push({...clean,recorded:row.recorded,...reviewed&&{atlas:1}});
+      const point=reviewed&&/^https:\/\/(?:ja|en|th)\.wikipedia\.org\/wiki\//.test(clean.source)&&
+        Array.isArray(row.point)&&row.point.length===2&&row.point.every((x,i)=>Number.isFinite(x)&&Math.abs(x)<=(i?90:180))&&
+        row.point.some(x=>x!==0)?row.point:undefined;
+      group.push({...clean,recorded:row.recorded,...reviewed&&{atlas:1},...point&&{point}});
     }
     return group.sort((a,b)=>Number(full(b))-Number(full(a))||Number(currentEnough(b))-Number(currentEnough(a))||Number(!!b.photo)-Number(!!a.photo));
   });
@@ -230,7 +233,7 @@ function selection(items,topics,limit,seen){
   return cards;
 }
 
-function recalled(input,topics,cards){
+export function recalled(input,topics,cards){
   const {noteId,revision,requestId,mode}=input;
   const rows=[],sources=[],profiles=[];
   for(const [i,card] of cards.entries()){
@@ -253,7 +256,10 @@ function recalled(input,topics,cards){
     profile.fit={reason:card.reason};
     profile.catalogAt=new Date(card.recorded*1000).toISOString();
   }
+  const points=cards.flatMap((c,i)=>c.point?[{id:rows[i][0],name:c.name,labels:[c.local||c.name],matched:c.local||c.name,
+    region:c.region,reference:c.source,xy:c.point}]:[]);
   return {mode,noteId,revision,requestId,sourceIds:[noteId+'@'+revision],raw:'',stats:[],
+    ...points.length&&{ground:{points,media:[],rail:[],windows:[],shuttles:[],holidays:[]}},
     at:new Date().toISOString(),shape,catalog:{reused:cards.length,saved:0}};
 }
 

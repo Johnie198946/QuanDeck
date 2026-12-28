@@ -145,7 +145,9 @@ def checked_item(item, root, now):
     )
     require(bool(value["photo"]) == bool(row["photo"]))
     filename, data = verified_photo(row["photo"], root)
-    payload = json.dumps(row, ensure_ascii=False, sort_keys=True, separators=(",", ":"))
+    # Only the reviewed index can supply coordinates. The public submission
+    # schema stays unchanged, including its rejection of additional fields.
+    payload = location_payload(row, item["lon"], item["lat"])
     return (
         uid,
         identity,
@@ -158,6 +160,15 @@ def checked_item(item, root, now):
         payload,
         filename,
     ), data
+
+
+def location_payload(row, lon, lat):
+    return json.dumps(
+        {**row, "point": [float(lon), float(lat)]},
+        ensure_ascii=False,
+        sort_keys=True,
+        separators=(",", ":"),
+    )
 
 
 def build(root, output, previous=None, clock=time.time):
@@ -182,6 +193,18 @@ def build(root, output, previous=None, clock=time.time):
             db.execute("PRAGMA foreign_keys=ON")
             db.executescript(SCHEMA)
             with db:
+                # Upgrade old snapshots from their own verified columns. Do
+                # not refresh checked/revision, priority or media on migration.
+                if previous:
+                    for uid, lon, lat, payload in db.execute(
+                        "SELECT id,lon,lat,payload FROM venues"
+                    ).fetchall():
+                        row = json.loads(payload)
+                        if "point" not in row:
+                            db.execute(
+                                "UPDATE venues SET payload=? WHERE id=?",
+                                (location_payload(row, lon, lat), uid),
+                            )
                 for item in spec["items"]:
                     values, data = checked_item(item, root, now)
                     uid = values[0]

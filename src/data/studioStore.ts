@@ -23,6 +23,7 @@ import {watchNoteProgress} from '../integration/assistantQuestions';
 import {mutateKnowledge} from './knowledgeStore';
 import {saveOutputFile,removeOutputFile} from './outputFiles';
 import {newOriginal,linkOriginal,matchOriginal,recognitionContext,type TripCapture} from './tripMaterials';
+import {matchTripPlaces} from './tripCatalog';
 import type {OutputAttachment} from './types';
 import {KNOWLEDGE_FILES,updateNote,type KnowledgeLibrary,type KnowledgeNote} from './knowledgeNotes';
 import {projectTripNote} from './projections/projectSpaceCollection';
@@ -216,8 +217,15 @@ export async function collectTripOriginal(id:string,input:TripCapture,checkTarge
       originals.unshift(entry);
       if(file)note.attachments.push(file);
       const places=studioPlaces(s);
-      const hit=matchOriginal(entry,places,tripBrief(s,note.projectTripPlan).destination);
-      if(hit)linkOriginal(s,entry.id,hit,places);
+      if(input.cards?.length){
+        const chosen=new Set(input.cards);
+        const hits=matchTripPlaces([entry.body,entry.url].join('\n'),places,true);
+        for(const p of hits)if(chosen.has(JSON.stringify([p.name,p.region])))linkOriginal(s,entry.id,p,places);
+        if(entry.placeKeys?.length!==chosen.size)throw Error('地点匹配有变化，请重新选择。');
+      }else if(!input.cards){
+        const hit=matchOriginal(entry,places,tripBrief(s,note.projectTripPlan).destination);
+        if(hit)linkOriginal(s,entry.id,hit,places);
+      }
       note.deferStoryAnalysis=true;
       note.updatedAt=now();
     },id);
@@ -1146,6 +1154,10 @@ export async function submitStudio(note:KnowledgeNote,mode:StudioMode,question:s
       const saved=await editStudio(id,(current,s,library)=>{
         const turn=s.turns.find(v=>v.id===requestId);
         if(turn&&!turn.error&&!turn.result&&!stopped()&&sameTripRequest(s,turn)){
+          if(partial.catalog?.outline){
+            if(s.turns.at(-1)===turn&&!current.projectTripPlan?.days.some(d=>d.items.length))turn.outline=partial;
+            return;
+          }
           if(turn.interpret&&partial.mode==='ideas'&&partial.shape.places.length)setKind(s);
           turn.candidates=withOpenedAlbums(checkedDraft(turn,partial),turn.candidates);
           fillEmptyItinerary(current,s,turn,note,library);
@@ -1328,8 +1340,9 @@ export async function submitStudio(note:KnowledgeNote,mode:StudioMode,question:s
       if(turn.filledDays&&checked===turn.candidates&&checked.shape.days.length===turn.filledDays)
         throw Error('后续回复与已填入的行程不一致，请核对后继续。');
       turn.result=withOpenedAlbums(checked,turn.candidates);
+      if(turn.result.catalog?.outline)delete turn.outline;
       if(proposal&&!s.work&&!current.specProjectId&&s.turns.at(-1)===turn)turn.projectProposal=proposal;
-      if(!resume&&result.stats.length){
+      if(!resume&&(result.stats.length||result.catalog?.outline)){
         turn.timing=timing;
       }
       delete turn.candidates;

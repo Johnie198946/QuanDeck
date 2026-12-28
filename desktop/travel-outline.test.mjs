@@ -1,0 +1,90 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {randomUUID} from 'node:crypto';
+import {composeStudio} from './app/travel-studio.mjs';
+import {selection} from './app/travel-catalog.mjs';
+import {outlineRequest,travelRequest} from './app/travel-topics.mjs';
+import {routeReceipt} from './app/travel-outline.mjs';
+
+const first='日本春节旅行，从香港往返大阪，十一天，留几天去京都？';
+const more='京都只做短暂观光，主要在山里玩雪和泡温泉。';
+const input=(question=first)=>({question,requestId:randomUUID(),noteId:'test',revision:4,dialogue:true,mode:'ideas'});
+const options=(extra={})=>({trip:true,signal:new AbortController().signal,current:()=>true,...extra});
+
+test('dated requests only send public venue keys, never publish or invoke a missing provider',async()=>{
+  const calls=[];
+  const q=input();
+  const route={days:11,statements:[first],catalog:{
+    async search(keys){calls.push(keys);return {items:[]}},
+    publish(){assert.fail('never contribute private turns')},
+  }};
+  const r=await composeStudio(q,options({route,assist(){assert.fail('no connection')}}));
+  assert.equal(calls.length,1);
+  assert.deepEqual(calls[0],outlineRequest({days:11,statements:['大阪往返，京都几天？'],area:'日本'}).keys.map(t=>t.key));
+  assert(calls[0].every(k=>/^[0-9a-f]{64}$/.test(k)));
+  assert.equal(r.catalog.outline.days.length,11);
+  assert.match(r.shape.answer,/京都建议留 4 天/);
+  assert.equal(r.shape.days.length,0);
+  assert.equal(r.stats.length,0);
+  assert.equal(r.ground.points.length,r.shape.places.length);
+  assert.deepEqual(r.catalog.outline.days.at(-1).ids,[]);
+  assert.equal(travelRequest({studio:{kind:'travel',turns:[{...q,id:q.requestId}]}},q),undefined);
+});
+
+test('a second message changes the split before the original agent responds',async()=>{
+  const q={...input(more),mode:'consult'};
+  const events=[];
+  const route={days:11,statements:[first,more],catalog:{async search(){throw Error('offline')}}};
+  const result=await composeStudio(q,options({route,connection:{tool:'codex',connectionId:'test'},
+    progress:p=>{if(p.preview?.catalog)events.push(p.preview)},
+    assist:async req=>{
+      assert.equal(events.length,1);
+      assert.equal(req.noteThread.channel,'travel-dialogue');
+      assert(JSON.stringify(req).includes('地点库参考'));
+      assert(JSON.stringify(req).includes(more));
+      return {projectId:req.projectId,requestId:req.requestId,connectionId:'test',tool:'codex',contextPolicy:'new-agent-session',
+        toolPolicy:'agent-defaults',sourceSessionId:'synthetic',output:{answer:'给京都留一天，山里多住几天。'}};
+    }}));
+  const cached=events[0],days=cached.catalog.outline.days;
+  assert.equal(days.length,11);
+  assert.equal(days.filter(d=>d.area==='京都').length,1);
+  assert.equal(days.filter(d=>/飞驒/.test(d.area)).length,7);
+  assert.equal(days[9].area,'大阪');
+  assert.match(cached.shape.answer,/雪场/);
+  assert.match(cached.shape.answer,/温泉/);
+  assert.equal(new Set(days.flatMap(d=>d.ids)).size,cached.shape.places.length);
+  assert.equal(new Set(cached.ground.points.map(p=>p.reference)).size,cached.shape.places.length);
+  assert.equal(result.stats.length,1);
+  assert.equal(result.shape.answer,'给京都留一天，山里多住几天。');
+  assert.equal(result.catalog,undefined);
+});
+
+test('unrecognised or excluded scopes cannot fall back to unrelated cities and guesses',()=>{
+  for(const s of ['从东京往返伦敦曼谷','不去京都','日本玩几天','不在索引的山村']){
+    assert.equal(outlineRequest({days:6,statements:[s]}),undefined);
+  }
+  const request=outlineRequest({days:4,statements:['泰国曼谷四天']});
+  assert.equal(routeReceipt({},request,[]).catalog.outline.days.length,4);
+  assert.equal(outlineRequest({days:4,statements:['东京都4天']}).places.length,1);
+  assert.equal(outlineRequest({days:4,statements:['东京都4天']}).places[0].city,'东京');
+  assert.equal(outlineRequest({days:4,statements:['大阪4天'],area:'柏林'}),undefined);
+});
+
+test('online records take priority and only atlas evidence can supply a pin',async()=>{
+  const request=outlineRequest({days:1,statements:['京都一日游']});
+  const key=request.keys[0].key;
+  const card={key,name:'测试庭院',region:'日本·京都',source:'https://ja.wikipedia.org/wiki/Example',
+    reason:'院子里能看到山林',play:'沿着庭院步道散步',kind:'园林',atlas:1,point:[135,35],recorded:Math.floor(Date.now()/1000)};
+  const r=routeReceipt(input(),request,[card]);
+  assert.equal(r.shape.places[0][1],card.name);
+  assert.equal(r.catalog.outline.local,undefined);
+  assert.deepEqual(r.ground.points[0].xy,card.point);
+  for(const overwrite of [{atlas:0},{point:[0,0]},{point:[181,0]},{point:[1,2,3]},{source:'https://example.org/guide'}]){
+    assert.equal(selection([{...card,...overwrite}],request.keys,1)[0]?.point,undefined);
+  }
+  const controller=new AbortController();
+  const route={days:1,statements:['京都一日游'],catalog:{
+    search(){controller.abort();return Promise.resolve({items:[card]})},
+  }};
+  await assert.rejects(composeStudio(input(),options({signal:controller.signal,route,progress:()=>assert.fail()})),/abort/i);
+});

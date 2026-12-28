@@ -107,6 +107,9 @@ class AtlasTest(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(first[0]["name"], "样本庭园1")
         self.assertEqual(first[6]["name"], "样本庭园8")
         self.assertTrue(all(row["atlas"] == 1 for row in first))
+        self.assertEqual(first[0]["point"], [139.8, 35.0])
+        with self.assertRaises(Problem):
+            travel.publish({"items": [dict(rows[0]["card"], key=self.key, point=[0, 0])]})
         extra = travel.search({"keys": [self.key], "page": 1})["items"]
         self.assertEqual([x["name"] for x in extra], ["样本庭园7", "样本庭园8"])
         self.assertNotIn("revision", first[0])
@@ -139,6 +142,20 @@ class AtlasTest(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(travel.search({"keys": [self.key]})["items"], [])
         with self.assertRaises(Problem):
             Atlas(self.file).picture(self.filename, self.now)
+
+    def test_existing_coordinates_migrate_without_refreshing_an_old_review(self):
+        row = self.place(2)
+        self.publish([row])
+        with sqlite3.connect(self.file) as db:
+            db.execute("UPDATE venues SET payload=json_remove(payload, '$.point')")
+        db.close()
+        replacement = self.root / "new.sqlite"
+        self.now += 12
+        self.assertEqual(self.publish([self.place(1)], replacement, self.file)["changed"], 1)
+        self.assertNotIn("point", Atlas(self.file).search([self.key], self.now)[self.key][0])
+        migrated = Atlas(replacement).search([self.key], self.now)[self.key][1]
+        self.assertEqual(migrated["point"], [139.8, 35.0])
+        self.assertEqual(migrated["recorded"], self.now - 12)
 
     def test_rejects_bad_source_license_duplicate_personal_and_corrupt_bytes(self):
         for field, value in (

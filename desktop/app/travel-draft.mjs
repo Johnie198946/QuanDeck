@@ -244,6 +244,7 @@ export async function draftItinerary(input,deps){
   const {report,guard,ask,stats,intent}=deps;
   const {noteId,revision,requestId}=input;
   const material=inventory(input,intent);
+  if(deps.outline)material.info.地点库草案=deps.outline;
   const {planning,shape}=material;
   if(input.planBrief.resumeDays!==undefined)restoreDays(material,input.planBrief.resumeDays);
   const result={mode:'plan',requestId,noteId,revision,at:new Date().toISOString(),stats,shape,planning,raw:''};

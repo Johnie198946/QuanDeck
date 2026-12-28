@@ -1692,7 +1692,7 @@ if (ownsInstance) app.whenReady().then(async () => {
     const askAgentPermission=interactionFor(event);
     if(maintenanceActive)throw Error('正在维护数据，请稍后重试。');
     return assistantRequests.run(event.sender.id,input?.requestId,async signal=>{
-      const [{composeStudio},{resolveTripMaterial,reusableAgentProfiles,parseWorkAnswer,readCardMedia,readAgentTravelReply,itineraryBrief,operationContext,tripOperationContext,readAlternatives,attachDirectNoteReply,studioClock,projectFollowUp,isLocalOnly,previousClarification}]=await Promise.all([
+      const [{composeStudio},{resolveTripMaterial,reusableAgentProfiles,parseWorkAnswer,readCardMedia,readAgentTravelReply,itineraryBrief,operationContext,tripOperationContext,readAlternatives,attachDirectNoteReply,studioClock,projectFollowUp,isLocalOnly,previousClarification,outlineScope}]=await Promise.all([
         import('./travel-studio.mjs'),import('./workdeck-core.mjs')]);
       if(isLocalOnly(input?.question||''))throw Error('这条消息要求仅在本机处理，已停止发送。');
       const directClock=input.direct===true?studioClock():undefined;
@@ -1781,10 +1781,15 @@ if (ownsInstance) app.whenReady().then(async () => {
       }:undefined;
       checkOwner();
       const topics=travelRequest(note,input);
-      const catalog=topics&&online.travelCatalog();
-      const covers=catalog&&!input.dialogue?turnCovers.begin(event.sender.id,input):undefined;
+      const route=trip&&savedTurn&&!review&&!input.interpret&&!input.workspace&&!input.pictures&&!input.imageIds&&
+        !input.operation&&!input.flight&&!input.expandIdeas&&savedTurn.question===input.question&&savedTurn.mode===input.mode&&
+        (input.dialogue||input.mode==='plan'&&input.planBrief&&!input.planBrief.resumeDays)&&
+        outlineScope(studio,savedTurn,note.projectTripPlan);
+      const catalog=(topics||route)&&online.travelCatalog();
+      const covers=topics&&catalog&&!input.dialogue?turnCovers.begin(event.sender.id,input):undefined;
       const result=await composeStudio(input,{connection,signal,askAgentPermission,searchVenues,nativeImage,parseWorkAnswer,readCardMedia,railCache:app.getPath('userData'),
         dialogueScope:input.dialogue?JSON.stringify([owner?.project,owner?.sub,scopeRevision,briefRevision]):undefined,
+        route:route&&{...route,catalog},
         publicTrip:topics&&{topics,catalog,cover:covers?.read,canPublish:()=>{
           checkOwner();
           const latest=travelRequest(readTrip(),input);

@@ -188,7 +188,7 @@ export type QuotedExpense=Expense&{low:number;high:number;unit:'person'|'car'|'r
 export type RailPass={name:string;length:number;cost:number;currency:string;source:string;detail:string;rides:[number,number][]};
 export interface StudioResult extends StudioAnswers {
   clarification?:boolean;lookup?:string;
-  catalog?:{reused:number;saved:number;offline?:'signed-out'|'connection'};
+  catalog?:{reused:number;saved:number;offline?:'signed-out'|'connection';outline?:import('./tripOutline').TripOutline};
   reviewTimedOut?:boolean;
   /** Local view only. Never persisted on provider receipts. */
   byDay?:ReadonlyMap<number,StudioResult>;
@@ -253,6 +253,7 @@ export interface StudioTurn {
   work?:import('./workNote').WorkSelection;
   id:string;question:string;mode:StudioMode;at:string;result?:StudioResult;error?:string;
   candidates?:StudioResult;
+  outline?:StudioResult;
   basedOnPlan?:number; basedOnBrief?:number; dismissed?:boolean;
   stopped?:boolean; feedback?:'up'|'down'; applied?:boolean; priorPlan?:TripPlan;
   previous?:{title:string;body:string;manual?:boolean;appendixSize?:number}; imageCount?:number; planRevision?:number;
@@ -446,10 +447,11 @@ export function studioPlaces(studio:Studio):StudioPlace[] {
   let afterPlan=!!base;
   const tripMonth=start?Number(start.slice(5,7)):undefined;
   for(const turn of [...studio.turns].reverse()){
-    const result=turn.result??turn.candidates;
+    const result=turn.result??turn.candidates??turn.outline;
     if(!result)continue;
     if(result===base)afterPlan=false;
-    for(const place of resultPlaces(result)){
+    const other=turn.outline&&turn.outline!==result?resultPlaces(turn.outline):[];
+    for(const place of [...resultPlaces(result),...other]){
       const original=afterPlan&&accepted.get(place.key);
       // An accepted itinerary must retain its own address and image set
       // until the reader approves a newer source, even on an exact key.
@@ -837,7 +839,7 @@ export function studioContext(note:KnowledgeNote,mode?:StudioMode,channel?:ChatC
   }).slice(-8);
   const context=rows.filter(Boolean).join('\n');
   const history=completed.map(t=>{
-    const s=(t.result??t.candidates)!.shape;
+    const s=(t.result??t.candidates??t.outline)!.shape;
     const names=t.mode==='ideas'?s.places.map(p=>p[1]).join('、'):'';
     const source=reuse&&t===replies.at(-1)&&s.document;
     return one(t.question,160)+' → '+(source?one(source,2100):one([names,s.answer].filter(Boolean).join(' · '),210));

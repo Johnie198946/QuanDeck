@@ -57,7 +57,7 @@ export function tripTurns(studio:Studio){
     !t.error&&(!t.channel||t.channel==='travel')&&t.mode!=='write'&&t.mode!=='pictures'&&t.mode!=='explore'&&
     t.mode!=='flights'&&(!studio.fromExisting||t.mode!=='note')&&
     ((t.basedOnBrief??0)===(studio.briefRevision??0)||t.tripDestination&&t.tripDestination===studio.trip?.destination||
-      !studio.trip&&!!studio.dates)&&!!(t.result||t.candidates)&&
+      !studio.trip&&!!studio.dates)&&!!(t.result||t.candidates||t.dialogue&&t.outline?.catalog?.outline)&&
     !hasSecret(t.question)&&!outsideTrip(t.question)&&!/^再推荐(?:\s*\d+\s*处|一批|一些)没看过的地点|^(更多|换一批|还有吗)[？?。!！]*$/u.test(t.question));
 }
 const preference=/想|喜欢|偏好|感兴趣|爱|希望|想要|想看|想吃|想逛|必去|一定|优先|也要|还要|更爱|偏爱|为主|改成|保留|取消|不[想去看吃要用]|别[去排忘]|避免|只[去要看逛吃住]|少走|慢|休息|预算|自理|同行|带着|亲子|忌口|过敏|不耐受|素食|清真|吃素|不辣|无障碍|人均|每晚|安静|口味|allerg|vegetarian|vegan|halal/i;

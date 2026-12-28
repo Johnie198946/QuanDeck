@@ -23,6 +23,9 @@ const atlasAreas = [
     ['横滨','横浜','yokohama'],['神户','神戸','kobe'],['镰仓','鎌倉','kamakura'],['箱根','hakone'],
     ['名古屋','nagoya'],['金泽','金沢','kanazawa'],['富士山','mount fuji','mt fuji'],['石垣岛','石垣島','ishigaki'],
     ['屋久岛','屋久島','yakushima'],
+    ['奥飞驒','奥飛騨','奥飞騨','okuhida'],['飞驒高山','飛騨高山','高山市','takayama'],
+    ['下吕','下呂','gero'],['城崎','kinosaki'],['神锅高原','神鍋高原','kannabe'],
+    ['加贺','加賀','kaga'],['白马','白馬','hakuba'],['草津','kusatsu'],['越后汤泽','越後湯沢','echigo yuzawa'],
   ]],
   ['泰国', ['thailand'], [
     ['曼谷','bangkok','กรุงเทพมหานคร','krung thep'],
@@ -87,7 +90,7 @@ const themes=[
   ['food',/本地小吃|当地小吃|小吃|美食|美味|street food|food/giu],
   ['museum',/博物馆|博物院|museums?/giu],['art',/美术馆|画廊|艺术馆|艺术展|galleries/giu],
   ['sakura',/赏樱花?|樱花|櫻花|cherry blossoms?/giu],['autumn',/赏枫|枫叶|红叶|秋色|autumn leaves/giu],
-  ['snow',/雪景|冬雪|看雪|snow/giu],['onsen',/泡温泉|温泉|温泉浴场|hot springs?|onsen/giu],
+  ['snow',/雪景|冬雪|看雪|玩雪|赏雪|雪山|雪地|snow/giu],['onsen',/泡温泉|温泉浴场|温泉|泡汤|hot springs?|onsen/giu],
   ['sea',/海滨|海滩|海边|沙滩|beaches|beach/giu],['hiking',/登山|爬山|徒步|远足|hiking/giu],
   ['night',/夜景|夜色|night views?/giu],['sunset',/夕阳|日落|落日|sunsets?/giu],
   ['rail',/铁路摄影|拍火车|铁道摄影|铁路风光|火车机位/gu],
@@ -303,4 +306,71 @@ export function travelRequest(note,input){
     !(/^(过年|春节|农历新年)$/u.test(s.trip.when)&&topics?.every(t=>t.interest.includes(interests.lunar))))return;
   if(!topics||s.trip?.destination&&!topics.every(t=>matchesCity(t.city,s.trip.destination)))return;
   return topics;
+}
+
+// This is a read-only, closed-vocabulary lookup. An itinerary can name several
+// cities, an origin, and a holiday without being safe to publish as a new card.
+const geography=atlasAreas.flatMap(([name,other,areas])=>[
+  ...[name,...other].map(alias=>[alias,name,name]),
+  ...areas.flatMap(([city,...rest])=>[city,...rest].map(alias=>[alias,city,name])),
+]).sort(([a],[b])=>b.length-a.length);
+const placePattern=new RegExp(geography.map(([alias])=>word(alias)).join('|'),'giu');
+function publicAreas(value){
+  const line=clean(value).replace(/(?:从|由)\s*[\p{L}· ]{1,24}?(?=出发|启程|飞往|前往|去往|往返|来回|到|去)/gu,'')
+    .replace(/[\p{L}· ]{2,12}(?:出发|起飞)(?=[,。!?\n]|$)/gu,'');
+  return [...line.matchAll(placePattern)].flatMap(m=>{
+    const [,city,country]=geography.find(([a])=>a===m[0])??[];
+    if(!city||city==='大城'&&/^[市区县]/.test(line.slice(m.index+m[0].length)))return [];
+    const lead=line.slice(0,m.index).slice(-12);
+    const tail=line.slice(m.index+m[0].length,m.index+m[0].length+12);
+    return [{city,country,round:/往返|来回|进出/.test(lead.slice(-3)+tail.slice(0,4)),
+      brief:/短暂|短游|逛一下|过一下|半天|只留一[天晚]|一晚|一天就够|匆匆/.test(tail)||
+        /短暂|短游|只留一天去/.test(lead),
+      asked:/几天|几晚|多久/.test(lead+tail)}];
+  });
+}
+export function outlineRequest({days,statements,area}){
+  const q=statements.join('\n');
+  if(!Number.isInteger(days)||days<1||days>21||
+    /不去|不要去|不想去|不想玩|别去|排除|避开|不泡|不要温泉|不要雪|取消|只去|只在|不要推荐|不要安排|不排行程|except|avoid|instead of/i.test(q))return;
+  const all=statements.flatMap(publicAreas);
+  const explicit=area?publicAreas(area):[];
+  if(!all.length)all.push(...explicit);
+  if(!all.length||new Set(all.map(t=>t.country)).size>1||area&&(!explicit.length||
+    !explicit.some(t=>all.some(a=>a.city===t.city||t.city===a.country))))return;
+  const byCity=new Map();
+  for(const item of all){
+    if(item.city===item.country)continue;
+    const first=byCity.get(item.city);
+    byCity.set(item.city,{...item,brief:item.brief||!!first?.brief,round:item.round||!!first?.round,asked:item.asked||!!first?.asked});
+  }
+  if(!byCity.size||byCity.size>4||byCity.size>days)return;
+  const places=[...byCity.values()];
+  const gate=places.find(t=>t.round)??places[0];
+  if(gate.round&&gate!==places[0])places.unshift(...places.splice(places.indexOf(gate),1));
+  // A holiday is a window, never evidence of an event or of opening hours.
+  const labels=themes.filter(([name,re])=>name!=='lunar'&&q.search(re)>=0).map(([name])=>name);
+  const snow=labels.includes('snow')||/滑雪|雪场|打雪仗/.test(q);
+  const spa=labels.includes('onsen');
+  const mountains=places.every(t=>['大阪','京都','神户','名古屋','奈良','东京','金泽'].includes(t.city));
+  if((snow||spa)&&mountains&&days>=places.length+3&&!/只玩|不出|市内|不要离开|不想出/.test(q)){
+    // Adjacency selects regional indices. No itinerary, venue IDs, hotel,
+    // transport, prices or day counts are stored in the gateway table.
+    const nearby=gate.city==='东京'?['白马']:days>=7&&snow?['飞驒高山','奥飞驒']:
+      snow?['神锅高原']:['城崎'];
+    for(const city of nearby.slice(0,4-places.length))places.push({city,extra:true});
+  }
+  const keys=[];
+  const add=(city,tags=[])=>{
+    const topic={city,key:createHash('sha256').update(JSON.stringify(['qd.venues.1',city,tags])).digest('hex')};
+    keys.push(topic);
+    return topic;
+  };
+  for(const p of places)p.base=add(p.city);
+  for(const p of places){
+    if(keys.length>=4)break;
+    const tags=labels.filter(t=>!['snow','onsen'].includes(t)||!places.some(v=>v.extra));
+    if(tags.length)p.theme=add(p.city,tags.slice(0,2));
+  }
+  return {days,keys,places,snow,spa,gate};
 }

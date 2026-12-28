@@ -20,6 +20,9 @@ import {BudgetButton} from './Budget';
 import {TravelDates} from './TravelDates';
 import {SuggestRoute} from './SuggestRoute';
 import {TravelStrip} from './TravelStrip';
+import {currentOutline} from '../../../src/data/tripOutline';
+import {TripOutline} from './TripOutline';
+import {TripFinder} from './TripFinder';
 import {ScheduleFavorites,useFavoriteDrops,type DayTarget} from './ScheduleFavorites';
 
 export const week=(iso:string)=>iso?'周'+'日一二三四五六'[new Date(iso+'T12:00:00Z').getUTCDay()]:'';
@@ -230,10 +233,11 @@ export function Schedule(){
     else if(i&&days[i])document.getElementById('qds-agenda-'+days[i].id)?.scrollIntoView({block:'start'});
   },[]);
   const count=days.reduce((n,d)=>n+d.items.length,0);
+  const outline=!count&&!days.some(d=>d.title||d.routeCard)&&currentOutline(studio);
   return <section className="qds-pad qds-agenda" ref={root}>
     <div className="qds-heading"><h2>{plan?.title||note.title}</h2><div className="qds-actions">
       {!!count&&<PlanRecheck/>}
-      <button type="button" className="qds-icon" aria-label="看地图" onClick={()=>mapDay(day)}><Icon name="map" size={16}/></button>
+      {!outline&&<button type="button" className="qds-icon" aria-label="看地图" onClick={()=>mapDay(day)}><Icon name="map" size={16}/></button>}
       <button type="button" className="qds-action" onClick={()=>arrange(newTripItem(),day)}><Icon name="plus" size={14}/>加一站</button>
       {!count&&<SuggestRoute/>}</div></div>
     <div className="qds-actions qds-facts">
@@ -242,14 +246,15 @@ export function Schedule(){
       <BudgetButton/>
     </div>
     <ChangedDates/>
+    <TripFinder/>
     <VenueReview/>
     <RouteReview/>
-    <div className="qds-run" data-dragging={!!drop.moving||undefined}>
+    {outline?<TripOutline key={outline.id} route={outline}/>:<div className="qds-run" data-dragging={!!drop.moving||undefined}>
       {(!!studio.favorites.length||!count)&&<ScheduleFavorites days={days} drop={drop}/>}
       <div><TravelStrip/>
         <AgendaDays rows={days} target={drop.target}/>
       </div>
-    </div>
+    </div>}
     <AlbumReview suggest={canFinish}/>
   </section>;
 }

@@ -1,0 +1,53 @@
+import {hasSecret,isLocalOnly} from './chat/privacy';
+import {suggestBrief,tripBrief} from './tripBrief';
+import {outsideTrip,sameTripRequest,tripStatements} from './tripContinuity';
+import {placeItem,resultPlaces,type Studio,type StudioTurn} from './travelStudio';
+import type {TripPlan} from './tripPlan';
+
+// Only the main process reads this scope, from the committed turn. Free text
+// stays local. The catalogue transport accepts fixed public topic hashes only.
+export function outlineScope(s:Studio,t:StudioTurn,plan?:TripPlan){
+  if(s.kind!=='travel'||s.turns.at(-1)!==t||!sameTripRequest(s,t)||t.stopped||t.dismissed||t.result||
+     !t.dialogue&&t.mode!=='plan'||t.reference||t.bookingFor||t.workspace||t.media||t.originalId||
+     t.operation||t.work||t.channel||t.expansion||s.activePlanId||plan?.days.some(d=>d.items.length)||
+     s.fromExisting&&!s.trip||s.work?.refs?.length||s.clips?.length||s.collected?.length)return;
+  const q=t.question;
+  if(!q||q.length>640||outsideTrip(q)||hasSecret(q)||isLocalOnly(q)||
+     /酒店订单|机票|航班|签证|票价|班次|预订|预算|多少钱|天气预报|时刻表|开放时间|交通方式|翻译|取消|不要排|先不排|别排|只问|暂不安排|换一批|再推荐/.test(q))return;
+  const brief=tripBrief(s,plan);
+  const seed=s.fromExisting?s.trip?.destination:s.seed;
+  const statements=[...new Set([seed,...tripStatements(s).slice(-8),q].filter((a):a is string=>!!a))];
+  if(statements.some(a=>hasSecret(a)||isLocalOnly(a)||outsideTrip(a)||
+    /[@#\\]|https?:|电话|姓名|住宅|家庭住址|私人|隐私|客户|联系人|地址|办公室|公司|护照|账号|订单|密码|小区|公寓|住处|工作地/.test(a)))return;
+  const days=brief.days??suggestBrief(q).days;
+  if(!days||days>21||days<1)return;
+  if(t.mode!=='plan'&&!/天|几日|日游|行程|安排|旅行|短暂|观光|少留|多留|待多久|玩|过夜|温泉|泡汤|雪|出发|往返|赏|想去|游览|度假|过年|春节|更喜欢|为主|主要|风景|trip|days?\b/i.test(q))return;
+  return {days,statements,area:s.trip?.destination};
+}
+
+export type TripOutline={days:{area:string;label:string;ids:string[]}[];local?:boolean};
+
+// The suggestion is a read-only projection of one turn. Resolve place IDs
+// inside that receipt, never against a different turn with matching IDs.
+export function currentOutline(s:Studio){
+  const turn=s.turns.at(-1);
+  if(!turn||turn.dismissed||turn.stopped||!sameTripRequest(s,turn)||s.activePlanId)return;
+  const result=turn.result?.catalog?.outline?turn.result:turn.outline;
+  const outline=result?.catalog?.outline;
+  if(!result||!outline||result.requestId!==turn.id||!Array.isArray(outline.days)||!outline.days.length||
+    outline.days.length>21||outline.days.length!==tripBrief(s).days)return;
+  const places=resultPlaces(result);
+  const days=outline.days.map(day=>({...day,places:day.ids.flatMap(id=>places.filter(p=>p.profile.id===id))}));
+  if(days.some(d=>d.places.length!==d.ids.length)||!places.length)return;
+  return {id:turn.id,days,places,summary:result.shape.answer,local:outline.local};
+}
+
+export function applyOutline(plan:TripPlan,s:Studio,id:string){
+  const route=currentOutline(s);
+  if(!route||route.id!==id||plan.days.length!==route.days.length||
+    plan.days.some(d=>d.items.length||d.title?.trim()||d.routeCard))throw Error('行程或条件已有变化，请先查看最新安排。');
+  for(const [index,day] of route.days.entries()){
+    plan.days[index].title=day.label;
+    plan.days[index].items=day.places.map(placeItem);
+  }
+}

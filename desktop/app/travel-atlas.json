@@ -1,0 +1,3716 @@
+{
+ "38774a9fe1284246fb2b250bba2f956b351ac7bff4c6e6cd26ecb623b7241f59": [
+  {
+   "name": "道顿堀",
+   "local": "道頓堀",
+   "region": "日本·大阪",
+   "kind": "街区",
+   "source": "https://en.wikipedia.org/wiki/D%C5%8Dtonbori",
+   "photo": {
+    "caption": "道顿堀",
+    "credit": "Type specimen",
+    "lic": "CC BY-SA 3.0",
+    "license": "https://creativecommons.org/licenses/by-sa/3.0",
+    "page": "https://commons.wikimedia.org/wiki/File:Osaka_Dotonbori_Ebisu_Bridge.jpg",
+    "url": "https://www.t-react.com/quandeck/v1/travel/media/814f558d098d2d3f02e476a082d2d514b8843949c144d3218abcf9983fc7200d.jpg"
+   },
+   "point": [
+    135.501308,
+    34.668708
+   ],
+   "recorded": 1798367093,
+   "reason": "巨型招牌沿道顿堀运河排开，入夜后灯光映在水面上。",
+   "play": "先从桥上看两岸招牌，再沿街找感兴趣的大阪小吃。"
+  },
+  {
+   "name": "大阪城",
+   "local": "大坂城",
+   "region": "日本·大阪",
+   "kind": "古迹",
+   "source": "https://en.wikipedia.org/wiki/Osaka_Castle",
+   "photo": {
+    "caption": "大阪城",
+    "credit": "663highland",
+    "lic": "CC BY 2.5",
+    "license": "https://creativecommons.org/licenses/by/2.5",
+    "page": "https://commons.wikimedia.org/wiki/File:Osaka_Castle_03bs3200.jpg",
+    "url": "https://www.t-react.com/quandeck/v1/travel/media/0831e85ddb3215c9ce25c9b702e8f406644fa64cdcd78a00e284d61c28749028.jpg"
+   },
+   "point": [
+    135.52583333,
+    34.68722222
+   ],
+   "recorded": 1798367093,
+   "reason": "这座城堡曾是十六世纪日本统一进程中的重要据点，如今天守周围是现代楼群。",
+   "play": "沿石垣和护城河看城郭的防御布局，再找天守与高楼同框的位置。"
+  },
+  {
+   "name": "梅田蓝天大厦",
+   "local": "梅田スカイビル",
+   "region": "日本·大阪",
+   "kind": "建筑",
+   "source": "https://en.wikipedia.org/wiki/Umeda_Sky_Building",
+   "photo": {
+    "caption": "梅田蓝天大厦",
+    "credit": "Kakidai",
+    "lic": "CC BY-SA 4.0",
+    "license": "https://creativecommons.org/licenses/by-sa/4.0",
+    "page": "https://commons.wikimedia.org/wiki/File:2018_Umeda_Sky_Building.jpg",
+    "url": "https://www.t-react.com/quandeck/v1/travel/media/76c6ddb3f4693d06565327b3210d42e1c9166102e5dc432dba63f1ffd32272fb.jpg"
+   },
+   "point": [
+    135.48972222,
+    34.70527778
+   ],
+   "recorded": 1798367093,
+   "reason": "两栋高楼在顶部由空中通道连接，中间留出巨大的开口。",
+   "play": "从楼下抬头看横跨两塔的结构，再从远处看整体轮廓。"
+  },
+  {
+   "name": "四天王寺",
+   "local": "",
+   "region": "日本·大阪",
+   "kind": "寺庙",
+   "source": "https://en.wikipedia.org/wiki/Shitenn%C5%8D-ji",
+   "photo": {
+    "caption": "四天王寺",
+    "credit": "名古屋太郎",
+    "lic": "CC BY-SA 3.0",
+    "license": "https://creativecommons.org/licenses/by-sa/3.0",
+    "page": "https://commons.wikimedia.org/wiki/File:Shitennoji_%26_Abeno_Harukas.jpg",
+    "url": "https://www.t-react.com/quandeck/v1/travel/media/55d0ef7aade23e15553ce448ffa73c6dcdf61dc697f50e76ff31ea27600bc634.jpg"
+   },
+   "point": [
+    135.51645,
+    34.6539
+   ],
+   "recorded": 1798367093,
+   "reason": "大阪的古老佛寺历经重建，塔和殿堂在开阔庭院里并列展开。",
+   "play": "从正面和侧面分别看五重塔，比较塔檐与殿堂屋檐的高度。"
+  },
+  {
+   "name": "大阪海游馆",
+   "local": "海遊館",
+   "region": "日本·大阪",
+   "kind": "展馆",
+   "source": "https://en.wikipedia.org/wiki/Osaka_Aquarium_Kaiyukan",
+   "photo": {
+    "caption": "大阪海游馆",
+    "credit": "Sakai Yayoi",
+    "lic": "CC0",
+    "license": "https://creativecommons.org/publicdomain/zero/1.0/",
+    "page": "https://commons.wikimedia.org/wiki/File:Kaiy%C5%ABkan.jpg",
+    "url": "https://www.t-react.com/quandeck/v1/travel/media/fe232a0f6a9869c0020846e6da5e157c13b8ec83b90e332feae12184fa8e5c24.jpg"
+   },
+   "point": [
+    135.42888889,
+    34.65447222
+   ],
+   "recorded": 1798367093,
+   "reason": "临港而建的水族馆于1990年开放，外墙上有醒目的蓝红色块。",
+   "play": "先从港边看馆舍的造型，再比较不同水域里的鱼群如何移动。"
+  },
+  {
+   "name": "新世界",
+   "local": "",
+   "region": "日本·大阪",
+   "kind": "街区",
+   "source": "https://en.wikipedia.org/wiki/Shinsekai",
+   "photo": {
+    "caption": "新世界",
+    "credit": "Dick Thomas Johnson from Tokyo, Japan",
+    "lic": "CC BY 2.0",
+    "license": "https://creativecommons.org/licenses/by/2.0",
+    "page": "https://commons.wikimedia.org/wiki/File:Shinsekai_and_Tsutenkaku_at_night_2019-04-12.jpg",
+    "url": "https://www.t-react.com/quandeck/v1/travel/media/8095f47f45b6730138d45e245b853249191a305cbc3fe64a73314b85910fa0a9.jpg"
+   },
+   "point": [
+    135.50611111,
+    34.65222222
+   ],
+   "recorded": 1798367093,
+   "reason": "通天阁周围的街区始于二十世纪初，入夜后招牌一路延伸到塔下。",
+   "play": "顺着塔身找主街，比较街边近处的招牌和高处的灯光。"
+  }
+ ],
+ "d6c12cb8312603eff9d2bfb756a160c573868bd2466d90e81b9d640b4d2a8d55": [
+  {
+   "name": "清水寺",
+   "local": "",
+   "region": "日本·京都",
+   "kind": "寺庙",
+   "source": "https://en.wikipedia.org/wiki/Kiyomizu-dera",
+   "photo": {
+    "caption": "清水寺",
+    "credit": "Jordy Meow",
+    "lic": "CC BY-SA 3.0",
+    "license": "https://creativecommons.org/licenses/by-sa/3.0",
+    "page": "https://commons.wikimedia.org/wiki/File:Kiyomizu.jpg",
+    "url": "https://www.t-react.com/quandeck/v1/travel/media/4a73124be726680baa1cff713c4252ac6a18eab60bf70e8ab12dd83ec12dbec0.jpg"
+   },
+   "point": [
+    135.785,
+    34.995
+   ],
+   "recorded": 1798367093,
+   "reason": "京都东山的寺院以伸出山坡的木造舞台闻名，殿堂和林木相互遮映。",
+   "play": "从侧面看舞台下的木柱排列，再对照远处的京都街区。"
+  },
+  {
+   "name": "伏见稻荷大社",
+   "local": "伏見稲荷大社",
+   "region": "日本·京都",
+   "kind": "神庙",
+   "source": "https://en.wikipedia.org/wiki/Fushimi_Inari-taisha",
+   "photo": {
+    "caption": "伏见稻荷大社",
+    "credit": "Basile Morin",
+    "lic": "CC BY-SA 4.0",
+    "license": "https://creativecommons.org/licenses/by-sa/4.0",
+    "page": "https://commons.wikimedia.org/wiki/File:Torii_path_with_lantern_at_Fushimi_Inari_Taisha_Shrine,_Kyoto,_Japan.jpg",
+    "url": "https://www.t-react.com/quandeck/v1/travel/media/b360828e120fb1f72e1cea5c50d3f9c2c282322496c9ed38196e4468f81a9d9f.jpg"
+   },
+   "point": [
+    135.77277778,
+    34.96722222
+   ],
+   "recorded": 1798367093,
+   "reason": "成片朱红色鸟居沿参道排列，弯道处看起来像一条隧道。",
+   "play": "沿通行方向慢走，留意鸟居间隙的光线如何随弯道变化。"
+  },
+  {
+   "name": "岚山",
+   "local": "嵐山",
+   "region": "日本·京都",
+   "kind": "街区",
+   "source": "https://en.wikipedia.org/wiki/Arashiyama",
+   "photo": {
+    "caption": "岚山",
+    "credit": "lumoplank",
+    "lic": "CC0",
+    "license": "https://creativecommons.org/publicdomain/zero/1.0/",
+    "page": "https://commons.wikimedia.org/wiki/File:Arashiyama,_Part_II_-_Arashiyama7534.jpg",
+    "url": "https://www.t-react.com/quandeck/v1/travel/media/929a4cc2f9ce4a5c1c4539d6eaac6222ce724db16b90fc69d7cc75e8be4deb2c.jpg"
+   },
+   "point": [
+    135.670667,
+    35.015096
+   ],
+   "recorded": 1798367093,
+   "reason": "京都西郊的河面、长桥和山坡连成一片，秋色从山脚铺向山顶。",
+   "play": "从对岸看桥的水平线与起伏的山脊，再沿河看枫叶。"
+  },
+  {
+   "name": "金阁寺",
+   "local": "鹿苑寺",
+   "region": "日本·京都",
+   "kind": "寺庙",
+   "source": "https://en.wikipedia.org/wiki/Kinkaku-ji",
+   "photo": {
+    "caption": "金阁寺",
+    "credit": "Nacaru",
+    "lic": "CC BY-SA 4.0",
+    "license": "https://creativecommons.org/licenses/by-sa/4.0",
+    "page": "https://commons.wikimedia.org/wiki/File:Golden_Pavilion_Kinkaku-ji_water_mirror_2024.jpg",
+    "url": "https://www.t-react.com/quandeck/v1/travel/media/b336141e1d6c3d3229e8ec9db0f25cf37d995d69d1490349f21aaeb67972a357.jpg"
+   },
+   "point": [
+    135.7285,
+    35.0395
+   ],
+   "recorded": 1798367093,
+   "reason": "鹿苑寺的舍利殿上面两层贴有金箔，金色楼阁映在池水中。",
+   "play": "沿池边换几个角度，比较金阁本身和水中倒影的层次。"
+  },
+  {
+   "name": "祇园",
+   "local": "祇園",
+   "region": "日本·京都",
+   "kind": "街区",
+   "source": "https://en.wikipedia.org/wiki/Gion",
+   "photo": {
+    "caption": "祇园",
+    "credit": "663highland",
+    "lic": "CC BY 2.5",
+    "license": "https://creativecommons.org/licenses/by/2.5",
+    "page": "https://commons.wikimedia.org/wiki/File:150124_Gion_Kyoto_Japan01s3.jpg",
+    "url": "https://www.t-react.com/quandeck/v1/travel/media/e65401806d44b3b0ea1bb2e12ae3cc5e68fd574c41413696632989123fb7e645.jpg"
+   },
+   "point": [
+    135.775051,
+    35.003496
+   ],
+   "recorded": 1798367093,
+   "reason": "八坂神社前发展起来的街区，街边还能看到成排的木格门面。",
+   "play": "沿可通行的主街看町屋、格窗与屋檐，尊重巷道的拍摄提示。"
+  },
+  {
+   "name": "二条城",
+   "local": "元離宮二条城",
+   "region": "日本·京都",
+   "kind": "宫殿",
+   "source": "https://en.wikipedia.org/wiki/Nij%C5%8D_Castle",
+   "photo": {
+    "caption": "二条城",
+    "credit": "Wikimedia Commons",
+    "lic": "Public domain",
+    "license": "https://creativecommons.org/publicdomain/mark/1.0/",
+    "page": "https://commons.wikimedia.org/wiki/File:NinomaruPalace.jpg",
+    "url": "https://www.t-react.com/quandeck/v1/travel/media/88bcf7001d30e7fe713801c2e989c16796998282f1d97999d4f509061d23f21b.jpg"
+   },
+   "point": [
+    135.7475,
+    35.01416667
+   ],
+   "recorded": 1798367093,
+   "reason": "两重防御结构围绕着御殿和庭园，城门上布满雕饰。",
+   "play": "对照城图找内外两道防线，再近看唐门的金色纹样。"
+  }
+ ],
+ "7bdccfc5cf54f6969ae203b4f2cef275e9adf0cfdf0547d1368e8e32156d2b72": [
+  {
+   "name": "东大寺",
+   "local": "東大寺",
+   "region": "日本·奈良",
+   "kind": "寺庙",
+   "source": "https://en.wikipedia.org/wiki/T%C5%8Ddai-ji",
+   "photo": {
+    "caption": "东大寺",
+    "credit": "Wiiii",
+    "lic": "CC BY-SA 3.0",
+    "license": "https://creativecommons.org/licenses/by-sa/3.0",
+    "page": "https://commons.wikimedia.org/wiki/File:T%C5%8Ddai-ji_Kon-d%C5%8D.jpg",
+    "url": "https://www.t-react.com/quandeck/v1/travel/media/936406e8dd42af02235ee788ef4a9f482b93f4d43917fe21bbb34b6756bf26f7.jpg"
+   },
+   "point": [
+    135.83972222,
+    34.68916667
+   ],
+   "recorded": 1798367093,
+   "reason": "大佛殿中供奉巨大的青铜卢舍那佛像，殿前宽阔的参道直指正门。",
+   "play": "从参道尽头看大殿的尺度，再观察造像和木柱的比例。"
+  },
+  {
+   "name": "奈良公园",
+   "local": "奈良公園",
+   "region": "日本·奈良",
+   "kind": "公园",
+   "source": "https://en.wikipedia.org/wiki/Nara_Park",
+   "photo": {
+    "caption": "奈良公园",
+    "credit": "Feri88",
+    "lic": "CC BY 3.0",
+    "license": "https://creativecommons.org/licenses/by/3.0",
+    "page": "https://commons.wikimedia.org/wiki/File:Nara_Park_-_panoramio_(2).jpg",
+    "url": "https://www.t-react.com/quandeck/v1/travel/media/c82ecd37ab74c32c89d6ca9d5f6a3ab8a81f19929ea078a87c10b9a3f90d1869.jpg"
+   },
+   "point": [
+    135.85,
+    34.685
+   ],
+   "recorded": 1798367093,
+   "reason": "野生梅花鹿在公园里活动，水池、树林和亭子分布在园路两边。",
+   "play": "绕池边走一段，远观鹿群的活动，给动物留出空间。"
+  },
+  {
+   "name": "春日大社",
+   "local": "",
+   "region": "日本·奈良",
+   "kind": "神庙",
+   "source": "https://en.wikipedia.org/wiki/Kasuga-taisha",
+   "photo": {
+    "caption": "春日大社",
+    "credit": "663highland",
+    "lic": "CC BY 2.5",
+    "license": "https://creativecommons.org/licenses/by/2.5",
+    "page": "https://commons.wikimedia.org/wiki/File:Kasuga-taisha11bs3200.jpg",
+    "url": "https://www.t-react.com/quandeck/v1/travel/media/ab329c2927a322c4b43492d95eb64aed2cc168be2f2166f0e234b7a4715f9e85.jpg"
+   },
+   "point": [
+    135.84833333,
+    34.68138889
+   ],
+   "recorded": 1798367093,
+   "reason": "参道两旁有成排的石灯笼，社殿附近则能看到青铜灯笼。",
+   "play": "沿参道比较石灯笼的高度，再留意金属灯笼的镂空纹样。"
+  },
+  {
+   "name": "依水园",
+   "local": "依水園",
+   "region": "日本·奈良",
+   "kind": "园林",
+   "source": "https://en.wikipedia.org/wiki/Isui-en",
+   "photo": {
+    "caption": "依水园",
+    "credit": "Kimon Berlin ( Gribeco )",
+    "lic": "CC BY-SA 4.0",
+    "license": "https://creativecommons.org/licenses/by-sa/4.0",
+    "page": "https://commons.wikimedia.org/wiki/File:Isuien_and_Nandaimon.JPG",
+    "url": "https://www.t-react.com/quandeck/v1/travel/media/f17cf81714bec9963ca4caa4e3d5e5c0b2655f91ce4fdbd6f4c07a42513483d5.jpg"
+   },
+   "point": [
+    135.837674,
+    34.685646
+   ],
+   "recorded": 1798367093,
+   "reason": "回游式庭园分前园和后园，池水让岸边树木和石头多了一层倒影。",
+   "play": "沿池岸比较前后两园的开阔程度，秋天留意枫叶的颜色。"
+  },
+  {
+   "name": "吉野山",
+   "local": "",
+   "region": "日本·奈良",
+   "kind": "山海",
+   "source": "https://en.wikipedia.org/wiki/Mount_Yoshino",
+   "photo": {
+    "caption": "吉野山",
+    "credit": "Luka Peternel",
+    "lic": "CC BY-SA 4.0",
+    "license": "https://creativecommons.org/licenses/by-sa/4.0",
+    "page": "https://commons.wikimedia.org/wiki/File:Yoshino-yama-hills-cherry-blossom-2018-Luka-Peternel.jpg",
+    "url": "https://www.t-react.com/quandeck/v1/travel/media/6d22699e83bef01d07247c588856bd7edff60a1490d385525c2b08f08d7ae33f.jpg"
+   },
+   "point": [
+    135.87055556,
+    34.35666667
+   ],
+   "recorded": 1798367093,
+   "reason": "樱树沿着山脊和山坡成片分布，山间还有多座寺庙与神社。",
+   "play": "按不同高度的花况选择区域，从远处看樱花带穿过山林。"
+  },
+  {
+   "name": "奈良国立博物馆",
+   "local": "奈良国立博物館",
+   "region": "日本·奈良",
+   "kind": "博物馆",
+   "source": "https://en.wikipedia.org/wiki/Nara_National_Museum",
+   "photo": {
+    "caption": "奈良国立博物馆",
+    "credit": "663highland",
+    "lic": "CC BY 2.5",
+    "license": "https://creativecommons.org/licenses/by/2.5",
+    "page": "https://commons.wikimedia.org/wiki/File:140927_Nara_National_Museum_Nara_Japan03bs5.jpg",
+    "url": "https://www.t-react.com/quandeck/v1/travel/media/d72dc0d48948dbb69e02f9301e53c49040a28a47ba16ba72c58898bf6cb6bfa6.jpg"
+   },
+   "point": [
+    135.8364,
+    34.6837
+   ],
+   "recorded": 1798367093,
+   "reason": "奈良的国立艺术博物馆，西式馆舍与附近的寺院风格迥异。",
+   "play": "先看馆舍入口两侧的石柱，再挑一组展品和寺院艺术对照。"
+  }
+ ],
+ "12cf5e44a053ee9d2d44745c81f1be08afb8024f1f9db9dc67b3705427ece81b": [
+  {
+   "name": "神户港塔",
+   "local": "神戸ポートタワー",
+   "region": "日本·兵库·神户",
+   "kind": "地标",
+   "source": "https://en.wikipedia.org/wiki/Kobe_Port_Tower",
+   "photo": {
+    "caption": "神户港塔",
+    "credit": "663highland",
+    "lic": "CC BY 2.5",
+    "license": "https://creativecommons.org/licenses/by/2.5",
+    "page": "https://commons.wikimedia.org/wiki/File:Kobe_port_tower12s3200.jpg",
+    "url": "https://www.t-react.com/quandeck/v1/travel/media/0fa01152640d21a3b144117e2e8e0a4d092728c59a6ec9f44f1c7ea8d298ab9c.jpg"
+   },
+   "point": [
+    135.18669444,
+    34.68263889
+   ],
+   "recorded": 1798367093,
+   "reason": "1963年建成的港口地标，红色钢管在中部收拢成纤细的腰身。",
+   "play": "从港边看整座塔，再近看交叉钢管怎样织成菱形。"
+  },
+  {
+   "name": "北野异人馆街",
+   "local": "北野町",
+   "region": "日本·兵库·神户",
+   "kind": "街区",
+   "source": "https://en.wikipedia.org/wiki/Kitano-ch%C5%8D",
+   "photo": {
+    "caption": "北野异人馆街",
+    "credit": "663highland",
+    "lic": "CC BY 2.5",
+    "license": "https://creativecommons.org/licenses/by/2.5",
+    "page": "https://commons.wikimedia.org/wiki/File:Kobe_kitano_thomas_house07_2816.jpg",
+    "url": "https://www.t-react.com/quandeck/v1/travel/media/520430354c819cf4136d2902069c789b446fe5a7fca3853b14ab94900e6fecc8.jpg"
+   },
+   "point": [
+    135.19027778,
+    34.69833333
+   ],
+   "recorded": 1798367093,
+   "reason": "明治到大正时期的西式宅邸集中在山坡一带，尖顶和烟囱格外显眼。",
+   "play": "沿公共街道看不同宅邸的窗框、屋顶和门廊。"
+  },
+  {
+   "name": "有马温泉",
+   "local": "有馬温泉",
+   "region": "日本·兵库·神户",
+   "kind": "温泉",
+   "source": "https://en.wikipedia.org/wiki/Arima_Onsen",
+   "photo": {
+    "caption": "有马温泉",
+    "credit": "663highland",
+    "lic": "CC BY 2.5",
+    "license": "https://creativecommons.org/licenses/by/2.5",
+    "page": "https://commons.wikimedia.org/wiki/File:170811_Rokko-Arima_Ropeway_Kobe_Japan00n.jpg",
+    "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/2/2c/170811_Rokko-Arima_Ropeway_Kobe_Japan00n.jpg/500px-170811_Rokko-Arima_Ropeway_Kobe_Japan00n.jpg"
+   },
+   "point": [
+    135.2475,
+    34.79805556
+   ],
+   "recorded": 1798367093,
+   "reason": "这处山间温泉在平安时代的《枕草子》中已有记载。",
+   "play": "从温泉街的高低差看旅馆如何依山而建，再选一处汤池。"
+  },
+  {
+   "name": "六甲山",
+   "local": "",
+   "region": "日本·兵库·神户",
+   "kind": "山海",
+   "source": "https://en.wikipedia.org/wiki/Mount_Rokk%C5%8D",
+   "photo": {
+    "caption": "六甲山",
+    "credit": "663highland",
+    "lic": "CC BY 2.5",
+    "license": "https://creativecommons.org/licenses/by/2.5",
+    "page": "https://commons.wikimedia.org/wiki/File:Mt_rokko01s2816.jpg",
+    "url": "https://www.t-react.com/quandeck/v1/travel/media/a5b4ef6b2e7ed6326a71ce6ff7ad26b19fc4a091cca451b0e255e483ce7d508d.jpg"
+   },
+   "point": [
+    135.26388888889,
+    34.777777777778
+   ],
+   "recorded": 1798367093,
+   "reason": "六甲山是兵库县东南部的一片山脉，几个峰顶沿山脊相连。",
+   "play": "从开阔处观察山脊的起伏，分辨近山与远山。"
+  },
+  {
+   "name": "生田神社",
+   "local": "",
+   "region": "日本·兵库·神户",
+   "kind": "神庙",
+   "source": "https://en.wikipedia.org/wiki/Ikuta_Shrine",
+   "photo": {
+    "caption": "生田神社",
+    "credit": "Saigen Jiro",
+    "lic": "CC0",
+    "license": "https://creativecommons.org/publicdomain/zero/1.0/",
+    "page": "https://commons.wikimedia.org/wiki/File:Ikuta-jinja,_haiden-1.jpg",
+    "url": "https://www.t-react.com/quandeck/v1/travel/media/eb0ef1cc8f2a536cfb8990dac85e139ad73285b3c1afa97e48d973835f88dbfc.jpg"
+   },
+   "point": [
+    135.19055556,
+    34.695
+   ],
+   "recorded": 1798367093,
+   "reason": "神户市区的神社，朱红色的社殿与周围林木形成鲜明对比。",
+   "play": "从正面看弧形的入口屋檐，再留意林荫中的建筑色彩。"
+  },
+  {
+   "name": "美利坚公园",
+   "local": "メリケンパーク",
+   "region": "日本·兵库·神户",
+   "kind": "公园",
+   "source": "https://en.wikipedia.org/wiki/Meriken_Park",
+   "photo": {
+    "caption": "美利坚公园",
+    "credit": "663highland",
+    "lic": "CC BY 2.5",
+    "license": "https://creativecommons.org/licenses/by/2.5",
+    "page": "https://commons.wikimedia.org/wiki/File:Kobe_Mosaic03s4s4272.jpg",
+    "url": "https://www.t-react.com/quandeck/v1/travel/media/340bb98c4d19f6aace9681f438178ccabf95cd13c37064cd743cfb1855c58b48.jpg"
+   },
+   "point": [
+    135.18833333,
+    34.68166667
+   ],
+   "recorded": 1798367093,
+   "reason": "神户港塔、海洋博物馆与阪神大地震纪念设施都在这座滨水公园一带。",
+   "play": "沿水边依次辨认港塔和白色的博物馆屋顶。"
+  }
+ ],
+ "6b649505fb95db658ec9595cf38acee9b3db967e7102ca789935fa8218a86393": [
+  {
+   "name": "浅草寺",
+   "local": "",
+   "region": "日本·东京",
+   "kind": "寺庙",
+   "source": "https://en.wikipedia.org/wiki/Sens%C5%8D-ji",
+   "photo": {
+    "caption": "浅草寺",
+    "credit": "Akonnchiroll",
+    "lic": "CC0",
+    "license": "https://creativecommons.org/publicdomain/zero/1.0/",
+    "page": "https://commons.wikimedia.org/wiki/File:Sensoji_2023.jpg",
+    "url": "https://www.t-react.com/quandeck/v1/travel/media/dd2665a8f05d547e39d423f5b617d67bc0acba06a0ac6e430e239c1f6f5afcca.jpg"
+   },
+   "point": [
+    139.79675,
+    35.71472222
+   ],
+   "recorded": 1798367093,
+   "reason": "从仲见世商店街走向供奉观音的本堂，街道与寺院连成一线。",
+   "play": "顺着商店街看本堂逐渐露出，再从侧面看朱柱和瓦顶。"
+  },
+  {
+   "name": "涩谷十字路口",
+   "local": "渋谷スクランブル交差点",
+   "region": "日本·东京",
+   "kind": "地标",
+   "source": "https://en.wikipedia.org/wiki/Shibuya_Crossing",
+   "photo": {
+    "caption": "涩谷十字路口",
+    "credit": "David Kernan",
+    "lic": "CC BY 4.0",
+    "license": "https://creativecommons.org/licenses/by/4.0",
+    "page": "https://commons.wikimedia.org/wiki/File:Shibuya_Crossing,_Aerial.jpg",
+    "url": "https://www.t-react.com/quandeck/v1/travel/media/38da9eb13e30c50078bede44444b5cf7e463f8ffd44950bcc2f14c417c54ffc1.jpg"
+   },
+   "point": [
+    139.70056,
+    35.6595
+   ],
+   "recorded": 1798367093,
+   "reason": "多条斑马线在商业街中心交汇，行人可以同时向不同方向过街。",
+   "play": "在不挡路的地方观察一轮信号灯，看看人流如何交汇再散开。"
+  },
+  {
+   "name": "新宿御苑",
+   "local": "",
+   "region": "日本·东京",
+   "kind": "园林",
+   "source": "https://en.wikipedia.org/wiki/Shinjuku_Gyo-en",
+   "photo": {
+    "caption": "新宿御苑",
+    "credit": "Kakidai",
+    "lic": "CC BY-SA 3.0",
+    "license": "https://creativecommons.org/licenses/by-sa/3.0",
+    "page": "https://commons.wikimedia.org/wiki/File:Shinjuku_Gyoen_National_Garden_-_sakura_3.JPG",
+    "url": "https://www.t-react.com/quandeck/v1/travel/media/e35a16ca897983ec1d33ee4d3b9c75dc30c7c5a0aa33c9f7f17c8b8979f15edd.jpg"
+   },
+   "point": [
+    139.71,
+    35.685
+   ],
+   "recorded": 1798367093,
+   "reason": "江户时代的内藤家旧宅地如今是国立庭园，池畔有成片樱树。",
+   "play": "花期沿池畔散步，把树梢后的高楼和水面一起收入画面。"
+  },
+  {
+   "name": "东京晴空塔",
+   "local": "東京スカイツリー",
+   "region": "日本·东京",
+   "kind": "地标",
+   "source": "https://en.wikipedia.org/wiki/Tokyo_Skytree",
+   "photo": {
+    "caption": "东京晴空塔",
+    "credit": "Kakidai",
+    "lic": "CC BY-SA 3.0",
+    "license": "https://creativecommons.org/licenses/by-sa/3.0",
+    "page": "https://commons.wikimedia.org/wiki/File:Tokyo_Skytree_2014_%E2%85%A2.jpg",
+    "url": "https://www.t-react.com/quandeck/v1/travel/media/fbaaa57dbcfefdc0d86d524f62991ed328f6ea7bc5f9823abdeb0a654933f184.jpg"
+   },
+   "point": [
+    139.8107,
+    35.7101
+   ],
+   "recorded": 1798367093,
+   "reason": "这座高634米的广播电视塔从宽阔的塔基逐渐收成尖顶。",
+   "play": "先在远处看完整轮廓，再近看钢架如何向上收束。"
+  },
+  {
+   "name": "东京国立博物馆",
+   "local": "東京国立博物館",
+   "region": "日本·东京",
+   "kind": "博物馆",
+   "source": "https://en.wikipedia.org/wiki/Tokyo_National_Museum",
+   "photo": {
+    "caption": "东京国立博物馆",
+    "credit": "Wiiii",
+    "lic": "CC BY-SA 3.0",
+    "license": "https://creativecommons.org/licenses/by-sa/3.0",
+    "page": "https://commons.wikimedia.org/wiki/File:Tokyo_National_Museum,_Honkan_2010.jpg",
+    "url": "https://www.t-react.com/quandeck/v1/travel/media/83ea91e2fc9eb41023c3ea63e9b25b759d49a36c35afe456259005ebb3975087.jpg"
+   },
+   "point": [
+    139.7764,
+    35.7189
+   ],
+   "recorded": 1798367093,
+   "reason": "上野的国立博物馆收藏日本和亚洲各地的艺术品及考古文物。",
+   "play": "按当期展览选一类器物，对比不同时期的造型和纹饰。"
+  },
+  {
+   "name": "东京站丸之内站舍",
+   "local": "東京駅",
+   "region": "日本·东京",
+   "kind": "建筑",
+   "source": "https://en.wikipedia.org/wiki/Tokyo_Station",
+   "photo": {
+    "caption": "东京站丸之内站舍",
+    "credit": "MaedaAkihiko",
+    "lic": "CC BY-SA 4.0",
+    "license": "https://creativecommons.org/licenses/by-sa/4.0",
+    "page": "https://commons.wikimedia.org/wiki/File:Tokyo-STA_Marunouchi-Entrance_2023.jpg",
+    "url": "https://www.t-react.com/quandeck/v1/travel/media/bc7f49f5ed5c8f3fa1dcb4ef85c74d546fed7778a129e06916865ace333c1ecf.jpg"
+   },
+   "point": [
+    139.76694444,
+    35.68083333
+   ],
+   "recorded": 1798367093,
+   "reason": "东京站于1914年启用，丸之内一面的红砖站舍横向展开。",
+   "play": "站在广场看中央入口与两端的屋顶，比较老站房和周围高楼。"
+  }
+ ],
+ "c258e6374e143c65f67c80a7aca4d0e58689f9e8081909500a1ac06f7a8707cd": [
+  {
+   "name": "芦之湖",
+   "local": "芦ノ湖",
+   "region": "日本·神奈川·箱根",
+   "kind": "山海",
+   "source": "https://en.wikipedia.org/wiki/Lake_Ashi",
+   "photo": {
+    "caption": "芦之湖",
+    "credit": "663highland",
+    "lic": "CC BY-SA 4.0",
+    "license": "https://creativecommons.org/licenses/by-sa/4.0",
+    "page": "https://commons.wikimedia.org/wiki/File:260505_Moto-Hakone_Hakone_Japan01s3.jpg",
+    "url": "https://www.t-react.com/quandeck/v1/travel/media/94f6eb7def3b13d72cc7546afabbdb81f9760ba98d79b8d04bef11d9ade8795e.jpg"
+   },
+   "point": [
+    139.00444444,
+    35.20972222
+   ],
+   "recorded": 1798367093,
+   "reason": "箱根的火山口湖环绕着山林，天气好时可以远望富士山。",
+   "play": "先沿岸辨认湖湾，再留意湖面上的帆船造型游船。"
+  },
+  {
+   "name": "大涌谷",
+   "local": "",
+   "region": "日本·神奈川·箱根",
+   "kind": "自然",
+   "source": "https://en.wikipedia.org/wiki/%C5%8Cwakudani",
+   "photo": {
+    "caption": "大涌谷",
+    "credit": "Ajay Suresh from New York, NY, USA",
+    "lic": "CC BY 2.0",
+    "license": "https://creativecommons.org/licenses/by/2.0",
+    "page": "https://commons.wikimedia.org/wiki/File:Owakudani_-_Hakone_(27369344357).jpg",
+    "url": "https://www.t-react.com/quandeck/v1/travel/media/d267e5a4178fab9fd6689493a95f0d2d26665a22534e3efca6a5ba9fc9f25bc1.jpg"
+   },
+   "point": [
+    139.020667,
+    35.241916
+   ],
+   "recorded": 1798367093,
+   "reason": "裸露的火山谷地散布着硫磺喷气口，温泉煮出的蛋壳会变黑。",
+   "play": "按当日开放范围远看浅色地表和蒸气，留意它们与周围山林的反差。"
+  },
+  {
+   "name": "箱根雕刻之森美术馆",
+   "local": "箱根 彫刻の森美術館",
+   "region": "日本·神奈川·箱根",
+   "kind": "美术馆",
+   "source": "https://en.wikipedia.org/wiki/Hakone_Open-Air_Museum",
+   "photo": {
+    "caption": "箱根雕刻之森美术馆",
+    "credit": "leon&mae",
+    "lic": "CC BY 2.0",
+    "license": "https://creativecommons.org/licenses/by/2.0",
+    "page": "https://commons.wikimedia.org/wiki/File:Hakone5.jpg",
+    "url": "https://www.t-react.com/quandeck/v1/travel/media/08b5071880bf0e5354b6f252b59287cad229ce82e248b28fc71246f37b7f01c7.jpg"
+   },
+   "point": [
+    139.05138889,
+    35.24472222
+   ],
+   "recorded": 1798367093,
+   "reason": "户外雕塑散布在草坪和山林之间，另设毕加索馆。",
+   "play": "绕一件立体作品走半圈，看山景如何改变雕塑的轮廓。"
+  },
+  {
+   "name": "箱根神社",
+   "local": "",
+   "region": "日本·神奈川·箱根",
+   "kind": "寺庙",
+   "source": "https://en.wikipedia.org/wiki/Hakone_Shrine",
+   "photo": {
+    "caption": "箱根神社",
+    "credit": "Aimaimyi",
+    "lic": "CC BY-SA 3.0",
+    "license": "https://creativecommons.org/licenses/by-sa/3.0",
+    "page": "https://commons.wikimedia.org/wiki/File:Hakonejinja_-01.jpg",
+    "url": "https://www.t-react.com/quandeck/v1/travel/media/ffa8aba0d15105b0076a0f32af0b639802c590abd8ea6d2fb70df98f0ebc1751.jpg"
+   },
+   "point": [
+    139.02555556,
+    35.20388889
+   ],
+   "recorded": 1798367093,
+   "reason": "芦之湖畔的神社也叫箱根权现，朱柱和深色屋顶藏在杉树之间。",
+   "play": "把湖岸散步和神社放在一起，观察从水边到林间的光线变化。"
+  },
+  {
+   "name": "箱根空中缆车",
+   "local": "箱根ロープウェイ",
+   "region": "日本·神奈川·箱根",
+   "kind": "地标",
+   "source": "https://en.wikipedia.org/wiki/Hakone_Ropeway",
+   "photo": {
+    "caption": "箱根空中缆车",
+    "credit": "Ikusuki",
+    "lic": "CC BY 2.0",
+    "license": "https://creativecommons.org/licenses/by/2.0",
+    "page": "https://commons.wikimedia.org/wiki/File:Hakone_ropeway_(cropped).jpg",
+    "url": "https://www.t-react.com/quandeck/v1/travel/media/e0335110f2673b2054db03d073f4a1c2a94e5ec841d568d030f510d2454bdd4e.jpg"
+   },
+   "point": [
+    139.01911111,
+    35.24436111
+   ],
+   "recorded": 1798367093,
+   "reason": "连接早云山与桃源台的空中索道途经大涌谷。",
+   "play": "按当日运行情况选区段，留意山林向火山裸地过渡的地方。"
+  },
+  {
+   "name": "宝丽美术馆",
+   "local": "ポーラ美術館",
+   "region": "日本·神奈川·箱根",
+   "kind": "美术馆",
+   "source": "https://en.wikipedia.org/wiki/Pola_Museum_of_Art",
+   "photo": {
+    "caption": "宝丽美术馆",
+    "credit": "663highland",
+    "lic": "CC BY 2.5",
+    "license": "https://creativecommons.org/licenses/by/2.5",
+    "page": "https://commons.wikimedia.org/wiki/File:191103_Pola_Museum_of_Art_Hakone_Japan02s3.jpg",
+    "url": "https://www.t-react.com/quandeck/v1/travel/media/bcf30ee65defb48756f9c3b87f987c166979c2812a18f06f5e29df9c2747c750.jpg"
+   },
+   "point": [
+    139.02111111,
+    35.25694444
+   ],
+   "recorded": 1798367093,
+   "reason": "馆藏中有不少法国印象派画作，玻璃入口掩映在林间。",
+   "play": "先核对当期展单，再比较画里的光色和馆外的林景。"
+  }
+ ],
+ "edb0f4dbd2996b6437e70a9eb1dcc3bcfd3a18aaa5280dbfaa0663e566bae5c8": [
+  {
+   "name": "大通公园",
+   "local": "大通公園",
+   "region": "日本·北海道·札幌",
+   "kind": "公园",
+   "source": "https://en.wikipedia.org/wiki/Odori_Park",
+   "photo": {
+    "caption": "大通公园",
+    "credit": "Nkns",
+    "lic": "CC BY-SA 3.0",
+    "license": "https://creativecommons.org/licenses/by-sa/3.0/",
+    "page": "https://commons.wikimedia.org/wiki/File:Hokkaido_Sapporo_Odori_Park.jpg",
+    "url": "https://www.t-react.com/quandeck/v1/travel/media/751c61275a77f6aa00b3be5599867e59fa9e113d3df3df46c13e3739e353a639.jpg"
+   },
+   "point": [
+    141.34638889,
+    43.05972222
+   ],
+   "recorded": 1798367093,
+   "reason": "约一公里半的带状公园横贯市中心，把札幌分成南北两半。",
+   "play": "沿东西方向选几段散步，回头看电视塔与街道的轴线。"
+  },
+  {
+   "name": "札幌啤酒博物馆",
+   "local": "サッポロビール博物館",
+   "region": "日本·北海道·札幌",
+   "kind": "博物馆",
+   "source": "https://en.wikipedia.org/wiki/Sapporo_Beer_Museum",
+   "photo": {
+    "caption": "札幌啤酒博物馆",
+    "credit": "The original uploader was K. Takeda at Japanese Wikipedia .",
+    "lic": "CC BY-SA 3.0",
+    "license": "https://creativecommons.org/licenses/by-sa/3.0/",
+    "page": "https://commons.wikimedia.org/wiki/File:Sapporo_Beer_Museum.JPG",
+    "url": "https://www.t-react.com/quandeck/v1/travel/media/3fb70e5072b266b05730c71c37882bd385d89f4feb1faafad53e4d601c4c7b50.jpg"
+   },
+   "point": [
+    141.368889,
+    43.071524
+   ],
+   "recorded": 1798367093,
+   "reason": "红砖山墙和细长的烟囱保留着昔日厂房的模样。",
+   "play": "先从外面辨认拱窗，再从啤酒展览了解札幌的酿造史。"
+  },
+  {
+   "name": "札幌市钟楼",
+   "local": "札幌市時計台",
+   "region": "日本·北海道·札幌",
+   "kind": "地标",
+   "source": "https://en.wikipedia.org/wiki/Sapporo_Clock_Tower",
+   "photo": {
+    "caption": "札幌市钟楼",
+    "credit": "Bjørn Christian Tørrissen",
+    "lic": "CC BY-SA 4.0",
+    "license": "https://creativecommons.org/licenses/by-sa/4.0",
+    "page": "https://commons.wikimedia.org/wiki/File:Sapporo-Clock-Tower-2018.jpg",
+    "url": "https://www.t-react.com/quandeck/v1/travel/media/a2904c5567b51f01cc57742963e5041fe188f8fa0d5fe3f3862b588453899767.jpg"
+   },
+   "point": [
+    141.353681,
+    43.062602
+   ],
+   "recorded": 1798367093,
+   "reason": "低矮的木结构钟楼夹在现代楼群之间，尖顶上托着钟面。",
+   "play": "从街对面看钟楼和高楼的高度差，再细看屋檐。"
+  },
+  {
+   "name": "北海道神宫",
+   "local": "北海道神宮",
+   "region": "日本·北海道·札幌",
+   "kind": "寺庙",
+   "source": "https://en.wikipedia.org/wiki/Hokkaid%C5%8D_Shrine",
+   "photo": {
+    "caption": "北海道神宫",
+    "credit": "S5A-0043",
+    "lic": "CC BY 4.0",
+    "license": "https://creativecommons.org/licenses/by/4.0",
+    "page": "https://commons.wikimedia.org/wiki/File:(JPN-Hokkaido)_Hokkaido_Shrine_2026-06-06.jpg",
+    "url": "https://www.t-react.com/quandeck/v1/travel/media/92166d757295bde0353910d97ec93780cade0492a64e8c97a1d24a83e73feb91.jpg"
+   },
+   "point": [
+    141.30770534,
+    43.05423527
+   ],
+   "recorded": 1798367093,
+   "reason": "圆山公园里的神社供奉四位神祇，包括明治天皇。",
+   "play": "从正面看屋脊交叉的构件和两侧林木的对称关系。"
+  },
+  {
+   "name": "藻岩山",
+   "local": "",
+   "region": "日本·北海道·札幌",
+   "kind": "山海",
+   "source": "https://en.wikipedia.org/wiki/Mount_Moiwa",
+   "photo": {
+    "caption": "藻岩山",
+    "credit": "Nikm",
+    "lic": "Public domain",
+    "license": "https://creativecommons.org/publicdomain/mark/1.0/",
+    "page": "https://commons.wikimedia.org/wiki/File:Moiwa_Mountain_in_Sapporo_in_2009.jpg",
+    "url": "https://www.t-react.com/quandeck/v1/travel/media/3f1ac7a555fea334e08f1a13916a1fccc18fe82c6a6e58bb77c2a690f6b446e1.jpg"
+   },
+   "point": [
+    141.32222222,
+    43.0225
+   ],
+   "recorded": 1798367093,
+   "reason": "距札幌市中心约五公里，山上有展望台和滑雪场。",
+   "play": "把山麓街区和冬季山坡上的雪道放在一起看。"
+  },
+  {
+   "name": "札幌艺术之森",
+   "local": "札幌芸術の森",
+   "region": "日本·北海道·札幌",
+   "kind": "艺术馆",
+   "source": "https://en.wikipedia.org/wiki/Sapporo_Art_Park",
+   "photo": {
+    "caption": "札幌艺术之森",
+    "credit": "札幌芸術の森美術館",
+    "lic": "CC0",
+    "license": "https://creativecommons.org/publicdomain/zero/1.0/",
+    "page": "https://commons.wikimedia.org/wiki/File:Sapporo_art_museum.jpg",
+    "url": "https://www.t-react.com/quandeck/v1/travel/media/1b8f3ef2213681b8f242e801cab0afbc355785a76116cbccd357120e1822af7a.jpg"
+   },
+   "point": [
+    141.18158,
+    42.94712
+   ],
+   "recorded": 1798367093,
+   "reason": "美术展示、雕塑和工作室分散在札幌南部的林地里。",
+   "play": "选几件户外雕塑，比较树木和开阔草地两种背景。"
+  }
+ ],
+ "f15bf6cd060f2d106e296f7f7ff797a73d2586bec43b7d33bc36ce0e5158bcbf": [
+  {
+   "name": "白川乡",
+   "local": "白川郷",
+   "region": "日本·岐阜",
+   "kind": "街区",
+   "source": "https://en.wikipedia.org/wiki/Shirakawa_Village",
+   "photo": {
+    "caption": "白川乡",
+    "credit": "Alpsdake",
+    "lic": "CC BY-SA 4.0",
+    "license": "https://creativecommons.org/licenses/by-sa/4.0",
+    "page": "https://commons.wikimedia.org/wiki/File:Shirakawa-go_(2017-07-22).jpg",
+    "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/a/a2/Shirakawa-go_%282017-07-22%29.jpg/500px-Shirakawa-go_%282017-07-22%29.jpg"
+   },
+   "point": [
+    136.90666667,
+    36.2575
+   ],
+   "recorded": 1798367093,
+   "reason": "合掌造民居散布在山间田地中，茅草屋顶以两面陡坡相接。",
+   "play": "从村外看聚落与田块的布局，再沿公共道路近看屋脊。"
+  },
+  {
+   "name": "飞驒民俗村",
+   "local": "飛驒民俗村",
+   "region": "日本·岐阜",
+   "kind": "展馆",
+   "source": "https://en.wikipedia.org/wiki/Hida_Minzoku_Mura_Folk_Village",
+   "photo": {
+    "caption": "飞驒民俗村",
+    "credit": "Ryan Cragun",
+    "lic": "Public domain",
+    "license": "https://creativecommons.org/publicdomain/mark/1.0/",
+    "page": "https://commons.wikimedia.org/wiki/File:Hida_Folk_Village.jpg",
+    "url": "https://www.t-react.com/quandeck/v1/travel/media/946086f81f385ce77692661c872d30c094f55a8c2cbba96ba42683064e261e04.jpg"
+   },
+   "point": [
+    137.234438,
+    36.132246
+   ],
+   "recorded": 1798367093,
+   "reason": "露天博物馆汇集了从各地迁来的老农舍，其中包括合掌造民居。",
+   "play": "比较几栋房屋的屋顶坡度、窗户和底层开口。"
+  },
+  {
+   "name": "新穗高空中缆车",
+   "local": "新穂高ロープウェイ",
+   "region": "日本·岐阜",
+   "kind": "观景台",
+   "source": "https://en.wikipedia.org/wiki/Shinhotaka_Ropeway",
+   "photo": {
+    "caption": "新穗高空中缆车",
+    "credit": "663highland",
+    "lic": "CC BY 2.5",
+    "license": "https://creativecommons.org/licenses/by/2.5",
+    "page": "https://commons.wikimedia.org/wiki/File:Shinhotaka_ropeway01s3200.jpg",
+    "url": "https://www.t-react.com/quandeck/v1/travel/media/03a11af8fafb931626b4ec73d0ca86da3f235c8b77c9ebd7a07e3445b0f09d86.jpg"
+   },
+   "point": [
+    137.58036111,
+    36.28277778
+   ],
+   "recorded": 1798367093,
+   "reason": "缆车向飞驒山脉的穗高岳山坡上升，冬天沿线林木常被白雪覆盖。",
+   "play": "先查运行情况和能见度，再从开放观景区辨认周围山峰。"
+  },
+  {
+   "name": "高山阵屋",
+   "local": "高山陣屋",
+   "region": "日本·岐阜",
+   "kind": "古迹",
+   "source": "https://en.wikipedia.org/wiki/Takayama_Jin'ya",
+   "photo": {
+    "caption": "高山阵屋",
+    "credit": "K.F.",
+    "lic": "CC BY 2.5",
+    "license": "https://creativecommons.org/licenses/by/2.5",
+    "page": "https://commons.wikimedia.org/wiki/File:Takayama_jinya.jpg",
+    "url": "https://www.t-react.com/quandeck/v1/travel/media/a3114d9d046ea660fa1814b7b78f02f71f0137cf31a931283a7562e7c1817dd6.jpg"
+   },
+   "point": [
+    137.25752778,
+    36.13969444
+   ],
+   "recorded": 1798367093,
+   "reason": "这里曾是江户时期管理飞驒地区的官署，木门围合着院落。",
+   "play": "穿过开放的院落，留意官署建筑如何划分前后空间。"
+  },
+  {
+   "name": "养老瀑布",
+   "local": "養老の滝",
+   "region": "日本·岐阜",
+   "kind": "山海",
+   "source": "https://en.wikipedia.org/wiki/Y%C5%8Dr%C5%8D_Falls",
+   "photo": {
+    "caption": "养老瀑布",
+    "credit": "alpsdake",
+    "lic": "CC0",
+    "license": "https://creativecommons.org/publicdomain/zero/1.0/",
+    "page": "https://commons.wikimedia.org/wiki/File:Yoro_Falls_2008-11-26.jpg",
+    "url": "https://www.t-react.com/quandeck/v1/travel/media/b7c5259208b3e623578a9d2fe2aab0042173df8f6ae5993dfcc942822ce0cc15.jpg"
+   },
+   "point": [
+    136.53416667,
+    35.28
+   ],
+   "recorded": 1798367093,
+   "reason": "养老公园的峡谷里，一线瀑流从两侧岩壁之间落下。",
+   "play": "从步道开放处观察瀑流上方的岩缝和下方的水雾。"
+  },
+  {
+   "name": "马笼宿",
+   "local": "馬籠宿",
+   "region": "日本·岐阜",
+   "kind": "街区",
+   "source": "https://en.wikipedia.org/wiki/Magome-juku",
+   "photo": {
+    "caption": "马笼宿",
+    "credit": "Chensiyuan",
+    "lic": "CC BY-SA 4.0",
+    "license": "https://creativecommons.org/licenses/by-sa/4.0",
+    "page": "https://commons.wikimedia.org/wiki/File:1_magome_juku_2024.jpg",
+    "url": "https://www.t-react.com/quandeck/v1/travel/media/933120e6b73048bae54ab141359074f518ca6568ef8867c007d07a6248b3446e.jpg"
+   },
+   "point": [
+    137.56806667,
+    35.526775
+   ],
+   "recorded": 1798367093,
+   "reason": "中山道上的第四十三处驿站，石板路在山中的木屋之间延伸。",
+   "play": "沿坡道走一段，回头看街道怎样把远山框在尽头。"
+  }
+ ],
+ "f76df72e0f9eb905f62983e417d77a167b78fe205abb8a9a0e41e5c9ccbaf2a4": [
+  {
+   "name": "姬路城",
+   "local": "姫路城",
+   "region": "日本·兵库",
+   "kind": "古迹",
+   "source": "https://en.wikipedia.org/wiki/Himeji_Castle",
+   "photo": {
+    "caption": "姬路城",
+    "credit": "Nikos Kitsakis",
+    "lic": "CC BY-SA 4.0",
+    "license": "https://creativecommons.org/licenses/by-sa/4.0",
+    "page": "https://commons.wikimedia.org/wiki/File:Himeji_castle_in_may_2015.jpg",
+    "url": "https://www.t-react.com/quandeck/v1/travel/media/29b5fd56373e9e31a4325c1fc10e89c511c5038c1c3060cbe7c92beb9f6ffc6b.jpg"
+   },
+   "point": [
+    134.69388889,
+    34.83944444
+   ],
+   "recorded": 1798367093,
+   "reason": "一层层白色城墙和屋檐为它赢得白鹭城的别称，城内防御结构复杂。",
+   "play": "先远看天守群的层次，再沿参观路线数一数城门和转折。"
+  },
+  {
+   "name": "神户港塔",
+   "local": "神戸ポートタワー",
+   "region": "日本·兵库·神户",
+   "kind": "地标",
+   "source": "https://en.wikipedia.org/wiki/Kobe_Port_Tower",
+   "photo": {
+    "caption": "神户港塔",
+    "credit": "663highland",
+    "lic": "CC BY 2.5",
+    "license": "https://creativecommons.org/licenses/by/2.5",
+    "page": "https://commons.wikimedia.org/wiki/File:Kobe_port_tower12s3200.jpg",
+    "url": "https://www.t-react.com/quandeck/v1/travel/media/0fa01152640d21a3b144117e2e8e0a4d092728c59a6ec9f44f1c7ea8d298ab9c.jpg"
+   },
+   "point": [
+    135.18669444,
+    34.68263889
+   ],
+   "recorded": 1798367093,
+   "reason": "1963年建成的港口地标，红色钢管在中部收拢成纤细的腰身。",
+   "play": "从港边看整座塔，再近看交叉钢管怎样织成菱形。"
+  },
+  {
+   "name": "好古园",
+   "local": "好古園",
+   "region": "日本·兵库",
+   "kind": "园林",
+   "source": "https://en.wikipedia.org/wiki/K%C5%8Dko-en",
+   "photo": {
+    "caption": "好古园",
+    "credit": "663highland",
+    "lic": "CC BY 2.5",
+    "license": "https://creativecommons.org/licenses/by/2.5",
+    "page": "https://commons.wikimedia.org/wiki/File:Himeji_Koukoen32n4592.jpg",
+    "url": "https://www.t-react.com/quandeck/v1/travel/media/1132ab91bd3bb230380a0e863ce4caa9f5ae4add88b492a0ef4e875a124c6b76.jpg"
+   },
+   "point": [
+    134.68972222,
+    34.83805556
+   ],
+   "recorded": 1798367093,
+   "reason": "姬路城旁的日式庭园，池水、廊屋和枫树相互映衬。",
+   "play": "把城堡和庭园顺路安排，秋天绕池看红叶和倒影。"
+  },
+  {
+   "name": "竹田城遗址",
+   "local": "竹田城",
+   "region": "日本·兵库",
+   "kind": "遗址",
+   "source": "https://en.wikipedia.org/wiki/Takeda_Castle",
+   "photo": {
+    "caption": "竹田城遗址",
+    "credit": "Wae35244",
+    "lic": "CC BY-SA 4.0",
+    "license": "https://creativecommons.org/licenses/by-sa/4.0",
+    "page": "https://commons.wikimedia.org/wiki/File:%E7%AB%B9%E7%94%B0%E5%9F%8E.JPG",
+    "url": "https://www.t-react.com/quandeck/v1/travel/media/ebbd40337fbe1c6f1c46695285d255e2020571feba4fb390d4ebf06b180e1b1b.jpg"
+   },
+   "point": [
+    134.82888889,
+    35.3
+   ],
+   "recorded": 1798367093,
+   "reason": "山脊上保留着战国时期城堡的石垣和地基，山谷横陈其下。",
+   "play": "从指定路线辨认不同高度的平台，看它们怎样顺应山势。"
+  },
+  {
+   "name": "书写山圆教寺",
+   "local": "圓教寺",
+   "region": "日本·兵库",
+   "kind": "寺庙",
+   "source": "https://en.wikipedia.org/wiki/Engy%C5%8D-ji",
+   "photo": {
+    "caption": "书写山圆教寺",
+    "credit": "663highland",
+    "lic": "CC BY 2.5",
+    "license": "https://creativecommons.org/licenses/by/2.5",
+    "page": "https://commons.wikimedia.org/wiki/File:Engyoji02st3200.jpg",
+    "url": "https://www.t-react.com/quandeck/v1/travel/media/2145cc94bf81042151614c3b426540f21fc70f742866426dbf5769633fc4d7a5.jpg"
+   },
+   "point": [
+    134.65813889,
+    34.89113889
+   ],
+   "recorded": 1798367093,
+   "reason": "山上的天台宗寺院是西国观音巡礼途中的一站。",
+   "play": "沿开放参道看木构殿堂与山坡的连接，秋天留意林间红叶。"
+  },
+  {
+   "name": "明石海峡大桥",
+   "local": "明石海峡大橋",
+   "region": "日本·兵库",
+   "kind": "地标",
+   "source": "https://en.wikipedia.org/wiki/Akashi_Kaikyo_Bridge",
+   "photo": {
+    "caption": "明石海峡大桥",
+    "credit": "clear_and_sunny",
+    "lic": "CC BY 3.0",
+    "license": "https://creativecommons.org/licenses/by/3.0",
+    "page": "https://commons.wikimedia.org/wiki/File:%E6%98%8E%E7%9F%B3%E6%B5%B7%E5%B3%A1%E5%A4%A7%E6%A9%8B_-_panoramio_(1)_(cropped).jpg",
+    "url": "https://www.t-react.com/quandeck/v1/travel/media/1f1f2bc5b613abfd0560c2b0ffe182a7aa108d5a044ff5efb946f671cb358fef.jpg"
+   },
+   "point": [
+    135.0205,
+    34.6162
+   ],
+   "recorded": 1798367093,
+   "reason": "悬索桥跨越明石海峡，把神户和淡路岛连接起来。",
+   "play": "从岸上看两座桥塔之间的主缆，入夜后再找灯光勾出的曲线。"
+  }
+ ],
+ "4660b115445f323153c4a4bf0cfce0aabb5bb9b539a186d21912804fec21e7f4": [
+  {
+   "name": "松本城",
+   "local": "",
+   "region": "日本·长野",
+   "kind": "古迹",
+   "source": "https://en.wikipedia.org/wiki/Matsumoto_Castle",
+   "photo": {
+    "caption": "松本城",
+    "credit": "Lightning toothed whale ( 稲妻ノ歯鯨 ) This photo was taken with Canon EOS 500D",
+    "lic": "CC BY-SA 4.0",
+    "license": "https://creativecommons.org/licenses/by-sa/4.0",
+    "page": "https://commons.wikimedia.org/wiki/File:Matsumoto_Castle_Keep_Tower.jpg",
+    "url": "https://www.t-react.com/quandeck/v1/travel/media/71d1a48cd5a521c78b4ce4871aee6671e8b457ac279b9e8ae3bb2ae46f3c8054.jpg"
+   },
+   "point": [
+    137.96916667,
+    36.23888889
+   ],
+   "recorded": 1798367093,
+   "reason": "黑色外墙和白色山墙层层交错，天守内保留着旧时木构。",
+   "play": "先隔水看天守的层次，再留意墙上大小不一的射击孔。"
+  },
+  {
+   "name": "上高地",
+   "local": "",
+   "region": "日本·长野",
+   "kind": "山海",
+   "source": "https://en.wikipedia.org/wiki/Kamik%C5%8Dchi",
+   "photo": {
+    "caption": "上高地",
+    "credit": "lumoplank",
+    "lic": "CC0",
+    "license": "https://creativecommons.org/publicdomain/zero/1.0/",
+    "page": "https://commons.wikimedia.org/wiki/File:Kamikochi_-_Kamikochi6538.jpg",
+    "url": "https://www.t-react.com/quandeck/v1/travel/media/ffbe2b67107e236cc653eab414b48c0634712a272a771a28ad2b988ac4474a9c.jpg"
+   },
+   "point": [
+    137.633333,
+    36.246968
+   ],
+   "recorded": 1798367093,
+   "reason": "飞驒山脉间的河谷，山峰、树林和清澈的河水层层展开。",
+   "play": "沿开放步道观察河上的桥与山峰，秋天留意河岸树叶的颜色。"
+  },
+  {
+   "name": "地狱谷野猿公苑",
+   "local": "地獄谷野猿公苑",
+   "region": "日本·长野",
+   "kind": "公园",
+   "source": "https://en.wikipedia.org/wiki/Jigokudani_Monkey_Park",
+   "photo": {
+    "caption": "地狱谷野猿公苑",
+    "credit": "User: (WT-shared) NY066 at  wts wikivoyage",
+    "lic": "CC BY-SA 3.0",
+    "license": "https://creativecommons.org/licenses/by-sa/3.0",
+    "page": "https://commons.wikimedia.org/wiki/File:Jigokudani_Hotspring_Gorakuen.JPG",
+    "url": "https://www.t-react.com/quandeck/v1/travel/media/4d12bc2af2f2d0c3153bfef9b793e84739fc1ac29d015fca7bab78f506f3d5bb.jpg"
+   },
+   "point": [
+    138.4627,
+    36.732797222222
+   ],
+   "recorded": 1798367093,
+   "reason": "山谷冬季积雪，地热水汽从岩缝升起，这里也是野生猕猴的活动区。",
+   "play": "在规定范围远观猕猴，留意林间升起的水汽。"
+  },
+  {
+   "name": "善光寺",
+   "local": "",
+   "region": "日本·长野",
+   "kind": "寺庙",
+   "source": "https://en.wikipedia.org/wiki/Zenk%C5%8D-ji",
+   "photo": {
+    "caption": "善光寺",
+    "credit": "663highland",
+    "lic": "CC BY 2.5",
+    "license": "https://creativecommons.org/licenses/by/2.5",
+    "page": "https://commons.wikimedia.org/wiki/File:160501_Zenkoji_Nagano_Japan06s3.jpg",
+    "url": "https://www.t-react.com/quandeck/v1/travel/media/1b82d5a208fa95eb7640f92ba34e8486ec478db53e82e9929faa18d59095935f.jpg"
+   },
+   "point": [
+    138.18777778,
+    36.66166667
+   ],
+   "recorded": 1798367093,
+   "reason": "长野的古寺将本尊阿弥陀佛像作为秘佛供奉，正殿有层叠的宽檐。",
+   "play": "从院落正面看三角形山墙，再细看檐下的木构。"
+  },
+  {
+   "name": "奈良井宿",
+   "local": "",
+   "region": "日本·长野",
+   "kind": "街区",
+   "source": "https://en.wikipedia.org/wiki/Narai-juku",
+   "photo": {
+    "caption": "奈良井宿",
+    "credit": "Chensiyuan",
+    "lic": "CC BY-SA 4.0",
+    "license": "https://creativecommons.org/licenses/by-sa/4.0",
+    "page": "https://commons.wikimedia.org/wiki/File:1_naraijuku_2024.jpg",
+    "url": "https://www.t-react.com/quandeck/v1/travel/media/8597c136bf247d00feea69ea1e6d7b21d2c55642a49903944bce25595bec50c0.jpg"
+   },
+   "point": [
+    137.81138889,
+    35.96527778
+   ],
+   "recorded": 1798367093,
+   "reason": "中山道的第三十四处驿站，沿街木屋的屋檐一层层伸向路中。",
+   "play": "从街道一端看檐口的起伏，再走近看木格窗和招牌。"
+  },
+  {
+   "name": "白马八方尾根滑雪场",
+   "local": "白馬八方尾根スキー場",
+   "region": "日本·长野",
+   "kind": "景点",
+   "source": "https://en.wikipedia.org/wiki/Hakuba_Happo-one_Snow_Resort",
+   "photo": {
+    "caption": "白马八方尾根滑雪场",
+    "credit": "Ski Mania",
+    "lic": "Public domain",
+    "license": "https://creativecommons.org/publicdomain/mark/1.0/",
+    "page": "https://commons.wikimedia.org/wiki/File:Hakuba_Happo-one_Winter_Resort.JPG",
+    "url": "https://www.t-react.com/quandeck/v1/travel/media/9808044d2c87171dff2e30daaf4e97641a695e0bf7edb690b72175a50e617977.jpg"
+   },
+   "point": [
+    137.837133,
+    36.702077
+   ],
+   "recorded": 1798367093,
+   "reason": "这里曾举办长野冬奥会高山滑雪比赛，雪道背后是连绵雪峰。",
+   "play": "先对照雪场图，看比赛坡面和周围山谷的高低差。"
+  }
+ ],
+ "830c6ffe26c6a7abab04abc3344346d9ebeca21deb2cc62b9b4a8b9ae11fa826": [
+  {
+   "name": "白马岩岳雪场",
+   "local": "白馬岩岳スノーフィールド",
+   "region": "日本·长野·白马",
+   "kind": "景点",
+   "source": "https://ja.wikipedia.org/wiki/%E7%99%BD%E9%A6%AC%E5%B2%A9%E5%B2%B3%E3%82%B9%E3%83%8E%E3%83%BC%E3%83%95%E3%82%A3%E3%83%BC%E3%83%AB%E3%83%89",
+   "photo": {
+    "caption": "白马岩岳雪场",
+    "credit": "Ski Mania",
+    "lic": "Public domain",
+    "license": "https://creativecommons.org/publicdomain/mark/1.0/",
+    "page": "https://commons.wikimedia.org/wiki/File:Hakuba_Iwatake_Snow_Field.JPG",
+    "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/9/99/Hakuba_Iwatake_Snow_Field.JPG/500px-Hakuba_Iwatake_Snow_Field.JPG"
+   },
+   "point": [
+    137.85361111,
+    36.7175
+   ],
+   "recorded": 1798419183,
+   "reason": "岩岳山上的视野朝向白马群峰，雪季山谷的层次很清楚。",
+   "play": "挑云量少的半天上山，先确认观景区和缆车运行状况。"
+  },
+  {
+   "name": "白马五龙滑雪场",
+   "local": "白馬五竜スキー場",
+   "region": "日本·长野·白马",
+   "kind": "景点",
+   "source": "https://ja.wikipedia.org/wiki/%E7%99%BD%E9%A6%AC%E4%BA%94%E7%AB%9C%E3%82%B9%E3%82%AD%E3%83%BC%E5%A0%B4",
+   "photo": {
+    "caption": "白马五龙滑雪场",
+    "credit": "苗場山",
+    "lic": "CC BY-SA 3.0",
+    "license": "https://creativecommons.org/licenses/by-sa/3.0",
+    "page": "https://commons.wikimedia.org/wiki/File:%E4%BA%94%E7%AB%9C%E3%81%8B%E3%82%89%E3%81%BF%E3%81%9F%E7%99%BD%E9%A6%AC.jpg",
+    "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/c/c3/%E4%BA%94%E7%AB%9C%E3%81%8B%E3%82%89%E3%81%BF%E3%81%9F%E7%99%BD%E9%A6%AC.jpg/500px-%E4%BA%94%E7%AB%9C%E3%81%8B%E3%82%89%E3%81%BF%E3%81%9F%E7%99%BD%E9%A6%AC.jpg"
+   },
+   "point": [
+    137.83333333333334,
+    36.66305555555556
+   ],
+   "recorded": 1798419183,
+   "reason": "白马村内的山地雪场，上下区分布着不同坡度的雪道。",
+   "play": "先看雪场当天的分区图和风况，留够时间回到山脚。"
+  },
+  {
+   "name": "白马八方温泉",
+   "local": "白馬八方温泉",
+   "region": "日本·长野·白马",
+   "kind": "温泉",
+   "source": "https://ja.wikipedia.org/wiki/%E7%99%BD%E9%A6%AC%E5%85%AB%E6%96%B9%E6%B8%A9%E6%B3%89",
+   "photo": {
+    "caption": "白马八方温泉",
+    "credit": "Soica2001 ( talk )",
+    "lic": "Public domain",
+    "license": "https://creativecommons.org/publicdomain/mark/1.0/",
+    "page": "https://commons.wikimedia.org/wiki/File:Hakuba-happo_spa_Obinata_no_yu_2008.jpg",
+    "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/2/2b/Hakuba-happo_spa_Obinata_no_yu_2008.jpg/500px-Hakuba-happo_spa_Obinata_no_yu_2008.jpg"
+   },
+   "point": [
+    137.82728,
+    36.71975
+   ],
+   "recorded": 1798419183,
+   "reason": "八方山脚的温泉与白马雪场相邻，便于雪后放松。",
+   "play": "在附近玩雪后回村，按当天开放情况挑一处浴场。"
+  },
+  {
+   "name": "白马跳台滑雪场",
+   "local": "白馬ジャンプ競技場",
+   "region": "日本·长野·白马",
+   "kind": "地标",
+   "source": "https://ja.wikipedia.org/wiki/%E7%99%BD%E9%A6%AC%E3%82%B8%E3%83%A3%E3%83%B3%E3%83%97%E7%AB%B6%E6%8A%80%E5%A0%B4",
+   "photo": {
+    "caption": "白马跳台滑雪场",
+    "credit": "武田信徳",
+    "lic": "CC BY 4.0",
+    "license": "https://creativecommons.org/licenses/by/4.0",
+    "page": "https://commons.wikimedia.org/wiki/File:Hakuba_Jumping_Stadium20250822f.jpg",
+    "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/5/5f/Hakuba_Jumping_Stadium20250822f.jpg/500px-Hakuba_Jumping_Stadium20250822f.jpg"
+   },
+   "point": [
+    137.83545,
+    36.69508
+   ],
+   "recorded": 1798419183,
+   "reason": "跳台的长坡与山谷形成明显高差，能看出比赛设施的尺度。",
+   "play": "从开放的参观区域看助滑道与着陆坡，赛时先核对参观限制。"
+  }
+ ],
+ "b2ddbace67d7936448769c3585d8eea97dc21dec0dfecc3ed00324dd7d5b8b17": [
+  {
+   "name": "高山三町老街",
+   "local": "三町",
+   "region": "日本·岐阜·飞驒高山",
+   "kind": "街区",
+   "source": "https://ja.wikipedia.org/wiki/%E4%B8%89%E7%94%BA_(%E9%AB%98%E5%B1%B1%E5%B8%82)",
+   "photo": {
+    "caption": "高山三町老街",
+    "credit": "Tomio344456",
+    "lic": "CC BY-SA 4.0",
+    "license": "https://creativecommons.org/licenses/by-sa/4.0",
+    "page": "https://commons.wikimedia.org/wiki/File:Kamisannomachi,_Takayama_City_2015.jpg",
+    "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/9/91/Kamisannomachi%2C_Takayama_City_2015.jpg/500px-Kamisannomachi%2C_Takayama_City_2015.jpg"
+   },
+   "point": [
+    137.25946111,
+    36.140175
+   ],
+   "recorded": 1798419183,
+   "reason": "三町是高山保存传统町屋的街区，深色木格窗沿街相连。",
+   "play": "顺着街边水渠慢走，从一条横巷折回，比较不同店铺的格窗。"
+  },
+  {
+   "name": "宫川朝市",
+   "local": "宮川朝市",
+   "region": "日本·岐阜·飞驒高山",
+   "kind": "市场",
+   "source": "https://ja.wikipedia.org/wiki/%E5%AE%AE%E5%B7%9D%E6%9C%9D%E5%B8%82",
+   "photo": {
+    "caption": "宫川朝市",
+    "credit": "Opqr",
+    "lic": "CC BY-SA 3.0",
+    "license": "https://creativecommons.org/licenses/by-sa/3.0",
+    "page": "https://commons.wikimedia.org/wiki/File:Miyagawa_asaichi.jpg",
+    "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/8/89/Miyagawa_asaichi.jpg/500px-Miyagawa_asaichi.jpg"
+   },
+   "point": [
+    137.25916667,
+    36.14058333
+   ],
+   "recorded": 1798419183,
+   "reason": "摊位沿高山市区的宫川河岸排开，适合排在老街散步之前。",
+   "play": "早上沿河看应季农产和小吃，留意当天实际出摊情况。"
+  },
+  {
+   "name": "飞驒朴之木平滑雪场",
+   "local": "飛騨ほおのき平スキー場",
+   "region": "日本·岐阜·飞驒高山",
+   "kind": "景点",
+   "source": "https://ja.wikipedia.org/wiki/%E9%A3%9B%E9%A8%A8%E3%81%BB%E3%81%8A%E3%81%AE%E3%81%8D%E5%B9%B3%E3%82%B9%E3%82%AD%E3%83%BC%E5%A0%B4",
+   "photo": {
+    "caption": "飞驒朴之木平滑雪场",
+    "credit": "Mamusi Taka",
+    "lic": "CC BY-SA 3.0",
+    "license": "https://creativecommons.org/licenses/by-sa/3.0",
+    "page": "https://commons.wikimedia.org/wiki/File:%E9%A3%9B%E9%A8%A8%E3%81%BB%E3%81%86%E3%81%AE%E3%81%8D%E5%B9%B3%E3%82%B9%E3%82%AD%E3%83%BC%E5%A0%B4_-_panoramio.jpg",
+    "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/b/b2/%E9%A3%9B%E9%A8%A8%E3%81%BB%E3%81%86%E3%81%AE%E3%81%8D%E5%B9%B3%E3%82%B9%E3%82%AD%E3%83%BC%E5%A0%B4_-_panoramio.jpg/500px-%E9%A3%9B%E9%A8%A8%E3%81%BB%E3%81%86%E3%81%AE%E3%81%8D%E5%B9%B3%E3%82%B9%E3%82%AD%E3%83%BC%E5%A0%B4_-_panoramio.jpg"
+   },
+   "point": [
+    137.49192222,
+    36.175725
+   ],
+   "recorded": 1798419183,
+   "reason": "滑雪场在高山市丹生川一带，可作为进出奥飞驒途中的雪场候选。",
+   "play": "给雪场留半天，先看积雪和开放区域，再决定玩雪或滑雪。"
+  },
+  {
+   "name": "飞驒高山街区博物馆",
+   "local": "飛騨高山まちの博物館",
+   "region": "日本·岐阜·飞驒高山",
+   "kind": "博物馆",
+   "source": "https://ja.wikipedia.org/wiki/%E9%A3%9B%E9%A8%A8%E9%AB%98%E5%B1%B1%E3%81%BE%E3%81%A1%E3%81%AE%E5%8D%9A%E7%89%A9%E9%A4%A8",
+   "photo": {
+    "caption": "飞驒高山街区博物馆",
+    "credit": "663highland",
+    "lic": "CC BY-SA 4.0",
+    "license": "https://creativecommons.org/licenses/by-sa/4.0",
+    "page": "https://commons.wikimedia.org/wiki/File:260124_Takayama_Museum_of_History_and_Art_Takayama_Gifu_pref_Japan01s3.jpg",
+    "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/1/1d/260124_Takayama_Museum_of_History_and_Art_Takayama_Gifu_pref_Japan01s3.jpg/500px-260124_Takayama_Museum_of_History_and_Art_Takayama_Gifu_pref_Japan01s3.jpg"
+   },
+   "point": [
+    137.261375,
+    36.14220833
+   ],
+   "recorded": 1798419183,
+   "reason": "旧仓库改成的展室串起高山的街道变迁和节庆。",
+   "play": "先看老城的展陈，再到街上辨认刚刚看到的町屋细节。"
+  },
+  {
+   "name": "樱山八幡宫",
+   "local": "桜山八幡宮",
+   "region": "日本·岐阜·飞驒高山",
+   "kind": "寺庙",
+   "source": "https://ja.wikipedia.org/wiki/%E6%A1%9C%E5%B1%B1%E5%85%AB%E5%B9%A1%E5%AE%AE",
+   "photo": {
+    "caption": "樱山八幡宫",
+    "credit": "663highland",
+    "lic": "CC BY 2.5",
+    "license": "https://creativecommons.org/licenses/by/2.5",
+    "page": "https://commons.wikimedia.org/wiki/File:Sakurayama-hachimangu_Takayama_Gifu_pref04s3s3990.jpg",
+    "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/3/3d/Sakurayama-hachimangu_Takayama_Gifu_pref04s3s3990.jpg/500px-Sakurayama-hachimangu_Takayama_Gifu_pref04s3s3990.jpg"
+   },
+   "point": [
+    137.26088889,
+    36.14819444
+   ],
+   "recorded": 1798419183,
+   "reason": "这座神社位于高山老城北侧，与秋季高山祭相连。",
+   "play": "从参道走到拜殿，顺路到旁边的屋台会馆看祭典花车。"
+  },
+  {
+   "name": "高山祭屋台会馆",
+   "local": "高山祭屋台会館",
+   "region": "日本·岐阜·飞驒高山",
+   "kind": "展馆",
+   "source": "https://ja.wikipedia.org/wiki/%E9%AB%98%E5%B1%B1%E7%A5%AD%E5%B1%8B%E5%8F%B0%E4%BC%9A%E9%A4%A8",
+   "photo": {
+    "caption": "高山祭屋台会馆",
+    "credit": "大野 一将",
+    "lic": "CC BY-SA 4.0",
+    "license": "https://creativecommons.org/licenses/by-sa/4.0",
+    "page": "https://commons.wikimedia.org/wiki/File:Takayama_festival_floats_exhibition_hall,_Takayama,_2015.jpg",
+    "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/6/60/Takayama_festival_floats_exhibition_hall%2C_Takayama%2C_2015.jpg/500px-Takayama_festival_floats_exhibition_hall%2C_Takayama%2C_2015.jpg"
+   },
+   "point": [
+    137.26013889,
+    36.14833333
+   ],
+   "recorded": 1798419183,
+   "reason": "祭典上巡行的华丽屋台，也是高山木雕和金工的展示。",
+   "play": "绕着屋台看木雕、车轮和织物，留意当期展出的不同花车。"
+  }
+ ],
+ "81038785904c488a61de211c71667350491edc7bbec3e5af14cc5685a200a3aa": [
+  {
+   "name": "平汤温泉",
+   "local": "平湯温泉",
+   "region": "日本·岐阜·奥飞驒",
+   "kind": "温泉",
+   "source": "https://ja.wikipedia.org/wiki/%E5%B9%B3%E6%B9%AF%E6%B8%A9%E6%B3%89",
+   "photo": {
+    "caption": "平汤温泉",
+    "credit": "663highland",
+    "lic": "CC BY 2.5",
+    "license": "https://creativecommons.org/licenses/by/2.5",
+    "page": "https://commons.wikimedia.org/wiki/File:Hirayu_onsen02n3872.jpg",
+    "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/1/1f/Hirayu_onsen02n3872.jpg/500px-Hirayu_onsen02n3872.jpg"
+   },
+   "point": [
+    137.55253,
+    36.19217
+   ],
+   "recorded": 1798419183,
+   "reason": "平汤的温泉街就在奥飞驒山间，适合做几晚的落脚点。",
+   "play": "放下行李先沿街认路，晚饭前留出整段时间泡汤。"
+  },
+  {
+   "name": "福地温泉",
+   "local": "",
+   "region": "日本·岐阜·奥飞驒",
+   "kind": "温泉",
+   "source": "https://ja.wikipedia.org/wiki/%E7%A6%8F%E5%9C%B0%E6%B8%A9%E6%B3%89",
+   "photo": {
+    "caption": "福地温泉",
+    "credit": "Jenny from Taipei",
+    "lic": "CC BY 2.0",
+    "license": "https://creativecommons.org/licenses/by/2.0",
+    "page": "https://commons.wikimedia.org/wiki/File:Flickr_-_JennyHuang_-_i_love_winter_and_snow.......jpg",
+    "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/b/bb/Flickr_-_JennyHuang_-_i_love_winter_and_snow.......jpg/500px-Flickr_-_JennyHuang_-_i_love_winter_and_snow.......jpg"
+   },
+   "point": [
+    137.53136,
+    36.22494
+   ],
+   "recorded": 1798419183,
+   "reason": "山谷里旅馆分散，冬天能看到屋檐和田地上的积雪。",
+   "play": "选一晚住进山里的温泉旅馆，天黑前在村里走一小圈。"
+  },
+  {
+   "name": "新穗高温泉",
+   "local": "新穂高温泉",
+   "region": "日本·岐阜·奥飞驒",
+   "kind": "温泉",
+   "source": "https://ja.wikipedia.org/wiki/%E6%96%B0%E7%A9%82%E9%AB%98%E6%B8%A9%E6%B3%89",
+   "photo": {
+    "caption": "新穗高温泉",
+    "credit": "KAMUI",
+    "lic": "CC BY-SA 3.0",
+    "license": "https://creativecommons.org/licenses/by-sa/3.0/",
+    "page": "https://commons.wikimedia.org/wiki/File:ShinHodaka-no-Yu.jpg",
+    "url": "https://upload.wikimedia.org/wikipedia/commons/6/68/ShinHodaka-no-Yu.jpg"
+   },
+   "point": [
+    137.56261,
+    36.26539
+   ],
+   "recorded": 1798419183,
+   "reason": "山脚的温泉地与新穗高缆车在同一片山谷。",
+   "play": "从山上下来后回旅馆泡汤，乘车前核对回程班次。"
+  },
+  {
+   "name": "栃尾温泉",
+   "local": "",
+   "region": "日本·岐阜·奥飞驒",
+   "kind": "温泉",
+   "source": "https://ja.wikipedia.org/wiki/%E6%A0%83%E5%B0%BE%E6%B8%A9%E6%B3%89",
+   "photo": {
+    "caption": "栃尾温泉",
+    "credit": "Soica2001 ( talk )",
+    "lic": "Public domain",
+    "license": "https://creativecommons.org/publicdomain/mark/1.0/",
+    "page": "https://commons.wikimedia.org/wiki/File:Totio_spa_Koujin_no_yu_2008.jpg",
+    "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/1/1b/Totio_spa_Koujin_no_yu_2008.jpg/500px-Totio_spa_Koujin_no_yu_2008.jpg"
+   },
+   "point": [
+    137.51572,
+    36.24822
+   ],
+   "recorded": 1798419183,
+   "reason": "温泉沿奥飞驒的河谷分布，能把山景与泡汤放在一起。",
+   "play": "留半天看河谷，再找对外开放的浴场，先确认日归入浴条件。"
+  },
+  {
+   "name": "平汤大瀑布",
+   "local": "平湯大滝",
+   "region": "日本·岐阜·奥飞驒",
+   "kind": "自然",
+   "source": "https://ja.wikipedia.org/wiki/%E5%B9%B3%E6%B9%AF%E5%A4%A7%E6%BB%9D",
+   "photo": {
+    "caption": "平汤大瀑布",
+    "credit": "photo: Qurren ( talk ) Taken with Canon IXY 10S (Digital IXUS 210)",
+    "lic": "CC BY-SA 3.0",
+    "license": "https://creativecommons.org/licenses/by-sa/3.0",
+    "page": "https://commons.wikimedia.org/wiki/File:Hirayu_Falls_1.jpg",
+    "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/8/82/Hirayu_Falls_1.jpg/500px-Hirayu_Falls_1.jpg"
+   },
+   "point": [
+    137.559444,
+    36.176944
+   ],
+   "recorded": 1798419183,
+   "reason": "瀑布从高约六十四米的崖壁落下，严冬可能出现冰瀑。",
+   "play": "在开放的观瀑区远看冰壁与水流，出发前确认冬季步道状况。"
+  },
+  {
+   "name": "平汤民俗馆",
+   "local": "平湯民俗館",
+   "region": "日本·岐阜·奥飞驒",
+   "kind": "博物馆",
+   "source": "https://ja.wikipedia.org/wiki/%E5%B9%B3%E6%B9%AF%E6%B0%91%E4%BF%97%E9%A4%A8",
+   "photo": {
+    "caption": "平汤民俗馆",
+    "credit": "663highland",
+    "lic": "CC BY 2.5",
+    "license": "https://creativecommons.org/licenses/by/2.5",
+    "page": "https://commons.wikimedia.org/wiki/File:Hirayu-minzokukan02ds3872.jpg",
+    "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/2/26/Hirayu-minzokukan02ds3872.jpg/500px-Hirayu-minzokukan02ds3872.jpg"
+   },
+   "point": [
+    137.55431389,
+    36.19190278
+   ],
+   "recorded": 1798419183,
+   "reason": "平汤温泉街上的老民居保留了山村生活的痕迹。",
+   "play": "先看屋顶坡度和木梁结构，再进展室看山里人家的日常器具。"
+  }
+ ],
+ "d008cb0f117870ffc493e7c038402bb019038fe5c57dbbdd9c3a3be2d9912fd8": [
+  {
+   "name": "城崎温泉",
+   "local": "",
+   "region": "日本·兵库·城崎",
+   "kind": "温泉",
+   "source": "https://ja.wikipedia.org/wiki/%E5%9F%8E%E5%B4%8E%E6%B8%A9%E6%B3%89",
+   "photo": {
+    "caption": "城崎温泉",
+    "credit": "663highland",
+    "lic": "CC BY 2.5",
+    "license": "https://creativecommons.org/licenses/by/2.5",
+    "page": "https://commons.wikimedia.org/wiki/File:Kinosaki_onsen02_1920.jpg",
+    "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/6/65/Kinosaki_onsen02_1920.jpg/500px-Kinosaki_onsen02_1920.jpg"
+   },
+   "point": [
+    134.8,
+    35.627778
+   ],
+   "recorded": 1798419183,
+   "reason": "小桥、柳树和沿河温泉街构成城崎最容易辨认的景色。",
+   "play": "沿大谿川散步，挑一两家当天开放的外汤慢慢泡。"
+  },
+  {
+   "name": "城崎温泉缆车",
+   "local": "城崎ロープウェイ",
+   "region": "日本·兵库·城崎",
+   "kind": "观景台",
+   "source": "https://ja.wikipedia.org/wiki/%E5%9F%8E%E5%B4%8E%E3%83%AD%E3%83%BC%E3%83%97%E3%82%A6%E3%82%A7%E3%82%A4",
+   "photo": {
+    "caption": "城崎温泉缆车",
+    "credit": "663highland",
+    "lic": "CC BY-SA 4.0",
+    "license": "https://creativecommons.org/licenses/by-sa/4.0",
+    "page": "https://commons.wikimedia.org/wiki/File:241230_Kinosaki_Ropeway_Toyooka_Hyogo_pref_Japan01s3.jpg",
+    "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/c/c8/241230_Kinosaki_Ropeway_Toyooka_Hyogo_pref_Japan01s3.jpg/500px-241230_Kinosaki_Ropeway_Toyooka_Hyogo_pref_Japan01s3.jpg"
+   },
+   "point": [
+    134.803924,
+    35.625263
+   ],
+   "recorded": 1798419183,
+   "reason": "缆车把温泉街一侧和大师山连在一起，沿途能俯看山谷。",
+   "play": "看清天气和运行公告再上山，下山时给温泉寺留一站。"
+  },
+  {
+   "name": "城崎温泉寺",
+   "local": "温泉寺",
+   "region": "日本·兵库·城崎",
+   "kind": "古寺",
+   "source": "https://ja.wikipedia.org/wiki/%E6%B8%A9%E6%B3%89%E5%AF%BA_(%E8%B1%8A%E5%B2%A1%E5%B8%82)",
+   "photo": {
+    "caption": "城崎温泉寺",
+    "credit": "663highland",
+    "lic": "CC BY 2.5",
+    "license": "https://creativecommons.org/licenses/by/2.5",
+    "page": "https://commons.wikimedia.org/wiki/File:161030_Onsenji_Toyooka_Hyogo_pref_Japan01n.jpg",
+    "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/d/d6/161030_Onsenji_Toyooka_Hyogo_pref_Japan01n.jpg/500px-161030_Onsenji_Toyooka_Hyogo_pref_Japan01n.jpg"
+   },
+   "point": [
+    134.80051,
+    35.62424
+   ],
+   "recorded": 1798419183,
+   "reason": "古寺建在城崎温泉街背后的山坡上。",
+   "play": "先在山脚看山门，再按体力决定是否前往半山的本堂。"
+  },
+  {
+   "name": "玄武洞",
+   "local": "",
+   "region": "日本·兵库·城崎",
+   "kind": "自然",
+   "source": "https://ja.wikipedia.org/wiki/%E7%8E%84%E6%AD%A6%E6%B4%9E",
+   "photo": {
+    "caption": "玄武洞",
+    "credit": "Hashi photo",
+    "lic": "CC BY-SA 3.0",
+    "license": "https://creativecommons.org/licenses/by-sa/3.0",
+    "page": "https://commons.wikimedia.org/wiki/File:Genbudo_Park_in_Toyooka_Hyogo.JPG",
+    "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/1/10/Genbudo_Park_in_Toyooka_Hyogo.JPG/500px-Genbudo_Park_in_Toyooka_Hyogo.JPG"
+   },
+   "point": [
+    134.80492778,
+    35.58843333
+   ],
+   "recorded": 1798419183,
+   "reason": "洞口周围的玄武岩呈现出成片的柱状节理。",
+   "play": "退到能看清整面岩壁的位置，观察石柱转折和弧度的变化。"
+  }
+ ],
+ "0c5f47a8dbc1f67c6aeee7ae98af3bd83dbf8bdf6d2fd1555d09164b9af20d97": [
+  {
+   "name": "下吕温泉",
+   "local": "下呂温泉",
+   "region": "日本·岐阜·下吕",
+   "kind": "温泉",
+   "source": "https://ja.wikipedia.org/wiki/%E4%B8%8B%E5%91%82%E6%B8%A9%E6%B3%89",
+   "photo": {
+    "caption": "下吕温泉",
+    "credit": "663highland",
+    "lic": "CC BY-SA 4.0",
+    "license": "https://creativecommons.org/licenses/by-sa/4.0",
+    "page": "https://commons.wikimedia.org/wiki/File:260125_Gero_Onsen_Gero_Gifu_pref_Japan01s3.jpg",
+    "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/1/1b/260125_Gero_Onsen_Gero_Gifu_pref_Japan01s3.jpg/500px-260125_Gero_Onsen_Gero_Gifu_pref_Japan01s3.jpg"
+   },
+   "point": [
+    137.24358,
+    35.80889
+   ],
+   "recorded": 1798419183,
+   "reason": "温泉街分布在飞驒川两岸，桥上可以看见河谷两侧的旅馆。",
+   "play": "沿河走到桥边看山，晚些时候回温泉街泡汤。"
+  },
+  {
+   "name": "下吕温泉合掌村",
+   "local": "下呂温泉合掌村",
+   "region": "日本·岐阜·下吕",
+   "kind": "博物馆",
+   "source": "https://ja.wikipedia.org/wiki/%E4%B8%8B%E5%91%82%E6%B8%A9%E6%B3%89%E5%90%88%E6%8E%8C%E6%9D%91",
+   "photo": {
+    "caption": "下吕温泉合掌村",
+    "credit": "Miyuki Meinaka",
+    "lic": "CC BY-SA 4.0",
+    "license": "https://creativecommons.org/licenses/by-sa/4.0",
+    "page": "https://commons.wikimedia.org/wiki/File:Gero_Onsen_Gassho-mura_1.jpg",
+    "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/b/b2/Gero_Onsen_Gassho-mura_1.jpg/500px-Gero_Onsen_Gassho-mura_1.jpg"
+   },
+   "point": [
+    137.25025,
+    35.80870278
+   ],
+   "recorded": 1798419183,
+   "reason": "村里集中展示陡屋顶的合掌造民居，能近看山村建筑。",
+   "play": "沿坡道看茅草屋顶，再进开放的民居辨认梁柱的连接方式。"
+  },
+  {
+   "name": "下吕温泉寺",
+   "local": "温泉寺",
+   "region": "日本·岐阜·下吕",
+   "kind": "古寺",
+   "source": "https://ja.wikipedia.org/wiki/%E6%B8%A9%E6%B3%89%E5%AF%BA_(%E4%B8%8B%E5%91%82%E5%B8%82)",
+   "photo": {
+    "caption": "下吕温泉寺",
+    "credit": "Asturio Cantabrio",
+    "lic": "CC BY-SA 4.0",
+    "license": "https://creativecommons.org/licenses/by-sa/4.0",
+    "page": "https://commons.wikimedia.org/wiki/File:Onsen-ji_Temple_in_Gero_city_ac.jpg",
+    "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/b/b1/Onsen-ji_Temple_in_Gero_city_ac.jpg/500px-Onsen-ji_Temple_in_Gero_city_ac.jpg"
+   },
+   "point": [
+    137.240875,
+    35.811474
+   ],
+   "recorded": 1798419183,
+   "reason": "山坡上的寺院与下吕温泉的传说有关。",
+   "play": "从温泉街拾级而上，参拜后回望河谷和旅馆。"
+  }
+ ],
+ "23a24e107b2675387b2812a8449134cb44bab782b9e77d89419862aef81ae5ec": [
+  {
+   "name": "兼六园",
+   "local": "兼六園",
+   "region": "日本·石川·金泽",
+   "kind": "园林",
+   "source": "https://en.wikipedia.org/wiki/Kenroku-en",
+   "photo": {
+    "caption": "兼六园",
+    "credit": "Japanexperterna",
+    "lic": "CC BY-SA 3.0",
+    "license": "https://creativecommons.org/licenses/by-sa/3.0",
+    "page": "https://commons.wikimedia.org/wiki/File:Stone_lantern_Kenrokuen.jpg",
+    "url": "https://www.t-react.com/quandeck/v1/travel/media/c9af78e0c6f5260ec060c5b865d203e25c64225e4dedd868fa8ebbe2240a482f.jpg"
+   },
+   "point": [
+    136.6625,
+    36.561944
+   ],
+   "recorded": 1798367093,
+   "reason": "前田家营建的回游式庭园，曲径串起池塘和茶屋。",
+   "play": "沿池畔走一圈，看石灯笼、枝叶和对岸茶屋怎样重叠。"
+  },
+  {
+   "name": "金泽21世纪美术馆",
+   "local": "金沢21世紀美術館",
+   "region": "日本·石川·金泽",
+   "kind": "美术馆",
+   "source": "https://en.wikipedia.org/wiki/21st_Century_Museum_of_Contemporary_Art,_Kanazawa",
+   "photo": {
+    "caption": "金泽21世纪美术馆",
+    "credit": "ajari from Japan",
+    "lic": "CC BY 2.0",
+    "license": "https://creativecommons.org/licenses/by/2.0",
+    "page": "https://commons.wikimedia.org/wiki/File:Inside_the_Swimming_Pool,_21st_Century_Museum_of_Contemporary_Art.jpg",
+    "url": "https://www.t-react.com/quandeck/v1/travel/media/f345590821a89aa56f9ceecf6d1fb5776360dc220c5872fa87327e03d1ebc75f.jpg"
+   },
+   "point": [
+    136.65805556,
+    36.56083333
+   ],
+   "recorded": 1798367093,
+   "reason": "妹岛和世与西泽立卫设计的当代美术馆于2004年建成。",
+   "play": "从建筑和艺术装置两个角度看展，留意透明界面怎样影响视线。"
+  },
+  {
+   "name": "尾山神社",
+   "local": "",
+   "region": "日本·石川·金泽",
+   "kind": "神庙",
+   "source": "https://en.wikipedia.org/wiki/Oyama_Shrine_(Kanazawa)",
+   "photo": {
+    "caption": "尾山神社",
+    "credit": "Fg2",
+    "lic": "Public domain",
+    "license": "https://creativecommons.org/publicdomain/mark/1.0/",
+    "page": "https://commons.wikimedia.org/wiki/File:Kanazawa-C-2852.jpg",
+    "url": "https://www.t-react.com/quandeck/v1/travel/media/7ae66ee8e8433bf6579688da2c01aa2427ce6810b41cf7439e669cbf4ffe172c.jpg"
+   },
+   "point": [
+    136.65527778,
+    36.56638889
+   ],
+   "recorded": 1798367093,
+   "reason": "神门融合多种建筑风格，顶层嵌着彩色玻璃。",
+   "play": "从下往上看三层门楼，比较石材、木构和彩色玻璃。"
+  },
+  {
+   "name": "金泽城",
+   "local": "金沢城",
+   "region": "日本·石川·金泽",
+   "kind": "古迹",
+   "source": "https://en.wikipedia.org/wiki/Kanazawa_Castle",
+   "photo": {
+    "caption": "金泽城",
+    "credit": "663highland",
+    "lic": "CC BY 2.5",
+    "license": "https://creativecommons.org/licenses/by/2.5",
+    "page": "https://commons.wikimedia.org/wiki/File:131109_Kanazawa_Castle_Kanazawa_Ishikawa_pref_Japan01s5p.jpg",
+    "url": "https://www.t-react.com/quandeck/v1/travel/media/f4b65e4d418e75f79d63aedaab875e918aa36ee32226e7d9e88b7d595807b379.jpg"
+   },
+   "point": [
+    136.659228,
+    36.564317
+   ],
+   "recorded": 1798367093,
+   "reason": "前田家在加贺的居城与兼六园相邻，白色长墙沿着石垣伸展。",
+   "play": "从城墙转角看连续的屋顶，再走到兼六园对照旧城与外苑。"
+  },
+  {
+   "name": "妙立寺",
+   "local": "",
+   "region": "日本·石川·金泽",
+   "kind": "寺庙",
+   "source": "https://en.wikipedia.org/wiki/My%C5%8Dry%C5%AB-ji",
+   "photo": {
+    "caption": "妙立寺",
+    "credit": "Irina Gelbukh",
+    "lic": "CC BY-SA 3.0",
+    "license": "https://creativecommons.org/licenses/by-sa/3.0",
+    "page": "https://commons.wikimedia.org/wiki/File:Ninja-dera_1.jpg",
+    "url": "https://www.t-react.com/quandeck/v1/travel/media/cfd6fc9aed7ffdb8fd88304fca598b403c8a956b27b2b5ac53137f5fc5e03b3c.jpg"
+   },
+   "point": [
+    136.64902778,
+    36.55536111
+   ],
+   "recorded": 1798367093,
+   "reason": "因防御机关而得名忍者寺，寺院本身和忍者并无关系。",
+   "play": "按寺方参观要求了解防御设计，再看外观为何显得平常。"
+  },
+  {
+   "name": "石川县立美术馆",
+   "local": "石川県立美術館",
+   "region": "日本·石川·金泽",
+   "kind": "美术馆",
+   "source": "https://en.wikipedia.org/wiki/Ishikawa_Prefectural_Museum_of_Art",
+   "photo": {
+    "caption": "石川县立美术馆",
+    "credit": "ほぶ",
+    "lic": "Public domain",
+    "license": "https://creativecommons.org/publicdomain/mark/1.0/",
+    "page": "https://commons.wikimedia.org/wiki/File:Ishikawa_Prefectural_Museum_of_Art.JPG",
+    "url": "https://www.t-react.com/quandeck/v1/travel/media/28c0a86642c19a1aa5fbfe4d65ed83d0ed78bd0253a71ecdb0aae786ef020be5.jpg"
+   },
+   "point": [
+    136.66138889,
+    36.56
+   ],
+   "recorded": 1798367093,
+   "reason": "馆藏包含前田家旧藏的美术品，适合与金泽城一起看。",
+   "play": "从当期陈列里找前田家相关展品，把器物与城主的生活联系起来。"
+  }
+ ],
+ "980519141a18409a7b84ebae3cdc9ec6f04450b147516e9de7ac9800a0836932": [
+  {
+   "name": "名古屋城",
+   "local": "",
+   "region": "日本·爱知·名古屋",
+   "kind": "古迹",
+   "source": "https://en.wikipedia.org/wiki/Nagoya_Castle",
+   "photo": {
+    "caption": "名古屋城",
+    "credit": "Fckmarcsaar",
+    "lic": "CC BY-SA 4.0",
+    "license": "https://creativecommons.org/licenses/by-sa/4.0",
+    "page": "https://commons.wikimedia.org/wiki/File:Burg_Nagoya_Mai_2026.jpg",
+    "url": "https://www.t-react.com/quandeck/v1/travel/media/aec4a4a57fe55dc5ae128c2e740953f04cfbc683fe13f6e58a0f68edf362b7d6.jpg"
+   },
+   "point": [
+    136.89861111,
+    35.18555556
+   ],
+   "recorded": 1798367093,
+   "reason": "尾张藩在江户初期修建的城堡，绿色屋瓦沿着白墙逐层向上收窄。",
+   "play": "从外侧看石垣与天守的比例，再找屋脊两端的金色装饰。"
+  },
+  {
+   "name": "热田神宫",
+   "local": "熱田神宮",
+   "region": "日本·爱知·名古屋",
+   "kind": "神庙",
+   "source": "https://en.wikipedia.org/wiki/Atsuta_Shrine",
+   "photo": {
+    "caption": "热田神宫",
+    "credit": "Bariston",
+    "lic": "CC BY-SA 4.0",
+    "license": "https://creativecommons.org/licenses/by-sa/4.0",
+    "page": "https://commons.wikimedia.org/wiki/File:Atsuta_Shrine.jpg",
+    "url": "https://www.t-react.com/quandeck/v1/travel/media/77d55e66d1ac4ca0f9fbc1ebb1e0751033c71749bc244e4b39379c6b051bba98.jpg"
+   },
+   "point": [
+    136.908698,
+    35.126509
+   ],
+   "recorded": 1798367093,
+   "reason": "神宫因供奉草薙剑而闻名，低垂的屋檐隐在高大树木之间。",
+   "play": "沿参道留意林荫如何过渡到殿前的开阔空间。"
+  },
+  {
+   "name": "德川美术馆",
+   "local": "徳川美術館",
+   "region": "日本·爱知·名古屋",
+   "kind": "博物馆",
+   "source": "https://en.wikipedia.org/wiki/Tokugawa_Art_Museum",
+   "photo": {
+    "caption": "德川美术馆",
+    "credit": "Tomio344456",
+    "lic": "CC BY-SA 4.0",
+    "license": "https://creativecommons.org/licenses/by-sa/4.0",
+    "page": "https://commons.wikimedia.org/wiki/File:View_of_Tokugawa_Art_Museum_(1),_Tokugawa-cho_Higashi_Ward_Nagoya_2021.jpg",
+    "url": "https://www.t-react.com/quandeck/v1/travel/media/2d3a667ad82b8c679d0132a92cf2bd097f128055897eb24d8f61b450bed1a189.jpg"
+   },
+   "point": [
+    136.933189,
+    35.183692
+   ],
+   "recorded": 1798367093,
+   "reason": "刀剑、甲胄、能乐面具和漆器呈现出武家生活的不同侧面。",
+   "play": "按展单挑一件武具和一件日用品，比较纹样与材料。"
+  },
+  {
+   "name": "大须观音",
+   "local": "大須観音",
+   "region": "日本·爱知·名古屋",
+   "kind": "寺庙",
+   "source": "https://en.wikipedia.org/wiki/%C5%8Csu_Kannon",
+   "photo": {
+    "caption": "大须观音",
+    "credit": "Asturio Cantabrio",
+    "lic": "CC BY-SA 4.0",
+    "license": "https://creativecommons.org/licenses/by-sa/4.0",
+    "page": "https://commons.wikimedia.org/wiki/File:Osu_Kannon_main_hall_2025-02_ac_(1).jpg",
+    "url": "https://www.t-react.com/quandeck/v1/travel/media/ec9179b2e8106a802fe5973e2c10fae9f2f490bbc76c85e6848ba3d94139bf80.jpg"
+   },
+   "point": [
+    136.9,
+    35.1598
+   ],
+   "recorded": 1798367093,
+   "reason": "名古屋大须街区的真言宗寺院，朱红楼梯和柱子正对广场。",
+   "play": "从广场看两侧旗幡和屋脊，再转向周围街巷。"
+  },
+  {
+   "name": "名古屋港水族馆",
+   "local": "名古屋港水族館",
+   "region": "日本·爱知·名古屋",
+   "kind": "展馆",
+   "source": "https://en.wikipedia.org/wiki/Port_of_Nagoya_Public_Aquarium",
+   "photo": {
+    "caption": "名古屋港水族馆",
+    "credit": "Tomio344456",
+    "lic": "CC BY-SA 4.0",
+    "license": "https://creativecommons.org/licenses/by-sa/4.0",
+    "page": "https://commons.wikimedia.org/wiki/File:Port_of_Nagoya_Public_Aquarium_Exterior_(1),_Minato-machi_Minato_Ward_Nagoya_2022.jpg",
+    "url": "https://www.t-react.com/quandeck/v1/travel/media/50853914e2f7db416aec1333f3cf6f430490456340a9787f6341885c03fa5e3d.jpg"
+   },
+   "point": [
+    136.8782,
+    35.0906
+   ],
+   "recorded": 1798367093,
+   "reason": "海港边的水族馆设有大型水池，几座圆顶馆舍相互连接。",
+   "play": "在观察窗前停留一会儿，比较不同动物游动和转向的姿态。"
+  },
+  {
+   "name": "名古屋电视塔",
+   "local": "名古屋テレビ塔",
+   "region": "日本·爱知·名古屋",
+   "kind": "地标",
+   "source": "https://en.wikipedia.org/wiki/Nagoya_TV_Tower",
+   "photo": {
+    "caption": "名古屋电视塔",
+    "credit": "Bariston",
+    "lic": "CC BY-SA 4.0",
+    "license": "https://creativecommons.org/licenses/by-sa/4.0",
+    "page": "https://commons.wikimedia.org/wiki/File:Nagoya_TV_Tower2.jpg",
+    "url": "https://www.t-react.com/quandeck/v1/travel/media/a8e3b3c05fcf27e824b08410f424bd7fc975e937284a23d6ccdeec626c2c5966.jpg"
+   },
+   "point": [
+    136.90833333,
+    35.17241667
+   ],
+   "recorded": 1798367093,
+   "reason": "这座市中心的钢架电视塔也叫中部电力未来塔。",
+   "play": "沿广场的水景向塔身望去，看看塔尖和倒影能否同框。"
+  }
+ ],
+ "49e37872f938cd6981aeb7668bc5c33126e3bd318228259bbc75fb770f40d5fc": [
+  {
+   "name": "曼谷大皇宫",
+   "local": "พระบรมมหาราชวัง",
+   "region": "泰国·曼谷",
+   "kind": "宫殿",
+   "source": "https://en.wikipedia.org/wiki/Grand_Palace",
+   "photo": {
+    "caption": "曼谷大皇宫",
+    "credit": "Preecha.MJ",
+    "lic": "CC BY-SA 4.0",
+    "license": "https://creativecommons.org/licenses/by-sa/4.0",
+    "page": "https://commons.wikimedia.org/wiki/File:0005574_-_Wat_Phra_Kaew_006.jpg",
+    "url": "https://www.t-react.com/quandeck/v1/travel/media/5c234e741805280d5181a4ccbfc1f3e152b695b1d667fb80e28bf42341199acf.jpg"
+   },
+   "point": [
+    100.492,
+    13.7501
+   ],
+   "recorded": 1798366248,
+   "reason": "自十八世纪末作为暹罗王室的宫殿，建筑群至今仍承担礼仪功能。",
+   "play": "先确认当日开放区域，再从殿前比较不同屋顶的形制。"
+  },
+  {
+   "name": "郑王庙",
+   "local": "วัดอรุณราชวรารามราชวรมหาวิหาร",
+   "region": "泰国·曼谷",
+   "kind": "寺庙",
+   "source": "https://en.wikipedia.org/wiki/Wat_Arun",
+   "photo": {
+    "caption": "郑王庙",
+    "credit": "Mastertongapollo",
+    "lic": "CC BY-SA 4.0",
+    "license": "https://creativecommons.org/licenses/by-sa/4.0",
+    "page": "https://commons.wikimedia.org/wiki/File:%E0%B9%80%E0%B8%88%E0%B8%94%E0%B8%B5%E0%B8%A2%E0%B9%8C%E0%B8%9B%E0%B8%A3%E0%B8%B0%E0%B8%98%E0%B8%B2%E0%B8%99%E0%B8%97%E0%B8%A3%E0%B8%87%E0%B8%9B%E0%B8%A3%E0%B8%B2%E0%B8%87%E0%B8%84%E0%B9%8C%E0%B8%A7%E0%B8%B1%E0%B8%94%E0%B8%AD%E0%B8%A3%E0%B8%B8%E0%B8%932.jpg",
+    "url": "https://www.t-react.com/quandeck/v1/travel/media/347796c9a2d0d91bbde553af8c067517fc9ebd0cf3493282e664effe3412e675.jpg"
+   },
+   "point": [
+    100.48888889,
+    13.74361111
+   ],
+   "recorded": 1798366248,
+   "reason": "又称黎明寺，湄南河西岸的中央高塔周围环绕着数座小塔。",
+   "play": "从河对岸看群塔的轮廓，再到寺内细看塔身装饰。"
+  },
+  {
+   "name": "吉姆·汤普森故居",
+   "local": "พิพิธภัณฑ์บ้านจิม ทอมป์สัน",
+   "region": "泰国·曼谷",
+   "kind": "博物馆",
+   "source": "https://en.wikipedia.org/wiki/Jim_Thompson_House",
+   "photo": {
+    "caption": "吉姆·汤普森故居",
+    "credit": "Photograph by Don Ramey Logan",
+    "lic": "CC BY-SA 3.0",
+    "license": "https://creativecommons.org/licenses/by-sa/3.0",
+    "page": "https://commons.wikimedia.org/wiki/File:Main_House_of_Jim_Thompson_photo_Don_Ramey_Logan.jpg",
+    "url": "https://www.t-react.com/quandeck/v1/travel/media/45c1adff1dbe5b90c9291547d0068f86bb46c2041fb3ea472030a1a3da4f52e4.jpg"
+   },
+   "point": [
+    100.52833333,
+    13.74916667
+   ],
+   "recorded": 1798366248,
+   "reason": "丝绸商人的传统木屋收藏着来自东南亚不同地方的雕像与绘画。",
+   "play": "先看木屋如何围绕树木布置，再挑两件不同地区的藏品作比较。"
+  },
+  {
+   "name": "曼谷艺术文化中心",
+   "local": "หอศิลปวัฒนธรรมแห่งกรุงเทพมหานคร",
+   "region": "泰国·曼谷",
+   "kind": "艺术馆",
+   "source": "https://en.wikipedia.org/wiki/Bangkok_Art_and_Culture_Centre",
+   "photo": {
+    "caption": "曼谷艺术文化中心",
+    "credit": "m-louis .® from Osaka, Japan",
+    "lic": "CC BY-SA 2.0",
+    "license": "https://creativecommons.org/licenses/by-sa/2.0",
+    "page": "https://commons.wikimedia.org/wiki/File:Bangkok_Art_and_Culture_Centre_(19405194938).jpg",
+    "url": "https://www.t-react.com/quandeck/v1/travel/media/62f379dc1ed3cd4495a30038f78cde6101218de64d69547575154358d131c9ab.jpg"
+   },
+   "point": [
+    100.53,
+    13.74666667
+   ],
+   "recorded": 1798366248,
+   "reason": "螺旋形的公共空间串起多层展厅，从上方向下能看到连贯的弧形走廊。",
+   "play": "沿公共走廊换几个高度，看看展厅和中庭之间的视角变化。"
+  },
+  {
+   "name": "伦披尼公园",
+   "local": "สวนลุมพินี",
+   "region": "泰国·曼谷",
+   "kind": "公园",
+   "source": "https://en.wikipedia.org/wiki/Lumphini_Park",
+   "photo": {
+    "caption": "伦披尼公园",
+    "credit": "Terence Ong",
+    "lic": "CC BY 2.5",
+    "license": "https://creativecommons.org/licenses/by/2.5",
+    "page": "https://commons.wikimedia.org/wiki/File:Aerial_view_of_Lumphini_Park.jpg",
+    "url": "https://www.t-react.com/quandeck/v1/travel/media/36fb43c9c1b39bbd99240b666c9fed386f800e14f111d51534e0684c6c1c57da.jpg"
+   },
+   "point": [
+    100.54166667,
+    13.73055556
+   ],
+   "recorded": 1798366248,
+   "reason": "人工湖和环湖步道坐落在曼谷高楼之间，绿地延伸到水岸。",
+   "play": "沿湖走一段，透过树冠寻找远处的城市天际线。"
+  },
+  {
+   "name": "乍都乍周末市场",
+   "local": "ตลาดนัดจตุจักร",
+   "region": "泰国·曼谷",
+   "kind": "市场",
+   "source": "https://en.wikipedia.org/wiki/Chatuchak_Weekend_Market",
+   "photo": {
+    "caption": "乍都乍周末市场",
+    "credit": "Azreey",
+    "lic": "CC BY-SA 3.0",
+    "license": "https://creativecommons.org/licenses/by-sa/3.0",
+    "page": "https://commons.wikimedia.org/wiki/File:Bangkok_-_Jatujak_Market_02.JPG",
+    "url": "https://www.t-react.com/quandeck/v1/travel/media/924b07b1f7620c48443e8207bf61f6cb1a4e6d28182a575c39df278ddf291832.jpg"
+   },
+   "point": [
+    100.55138889,
+    13.80083333
+   ],
+   "recorded": 1798366248,
+   "reason": "市场分成多个区域，服饰、植物、书籍和食品摊位各有分布。",
+   "play": "先标记入口和想逛的分区，把相邻的几条巷子串起来。"
+  }
+ ],
+ "8b7b9491a91781caf881ed83a6161831042b2ea31f2cf91befdf8ec9aca4292d": [
+  {
+   "name": "素贴山双龙寺",
+   "local": "วัดพระธาตุดอยสุเทพราชวรวิหาร",
+   "region": "泰国·清迈",
+   "kind": "寺庙",
+   "source": "https://en.wikipedia.org/wiki/Wat_Phra_That_Doi_Suthep",
+   "photo": {
+    "caption": "素贴山双龙寺",
+    "credit": "ผู้สร้างสรรค์ผลงาน/ส่งข้อมูลเก็บในคลังข้อมูลเสรีวิกิมีเดียคอมมอนส์ - เทวประภาส มากคล้าย",
+    "lic": "CC BY 3.0",
+    "license": "https://creativecommons.org/licenses/by/3.0",
+    "page": "https://commons.wikimedia.org/wiki/File:Phra_That_Doi_Suthep_01.jpg",
+    "url": "https://www.t-react.com/quandeck/v1/travel/media/09e256feaa60f2b322da1d1942cc00ea0690a6a8fa349ce437da67b10082c10c.jpg"
+   },
+   "point": [
+    98.92156,
+    18.80498
+   ],
+   "recorded": 1798366248,
+   "reason": "金色佛塔立在素贴山上，能见度好时可以望见清迈市区。",
+   "play": "先环看金塔周围的屋脊，再从开放观景处寻找古城方向。"
+  },
+  {
+   "name": "清迈夜市",
+   "local": "เชียงใหม่ไนท์บาซาร์",
+   "region": "泰国·清迈",
+   "kind": "夜市",
+   "source": "https://en.wikipedia.org/wiki/Chiang_Mai_Night_Bazaar",
+   "photo": {
+    "caption": "清迈夜市",
+    "credit": "calflier001",
+    "lic": "CC BY-SA 2.0",
+    "license": "https://creativecommons.org/licenses/by-sa/2.0",
+    "page": "https://commons.wikimedia.org/wiki/File:CHIANG_MAI_NIGHT_BAZAAR_THAILAND_FEB_2012_(6869571256).jpg",
+    "url": "https://www.t-react.com/quandeck/v1/travel/media/430c5d7855095cddfced94d82f8e5e711559248b9d7b0b3c635b93caad4d53e5.jpg"
+   },
+   "point": [
+    99.0007,
+    18.7859
+   ],
+   "recorded": 1798366248,
+   "reason": "市场沿长康路展开，位于城壕与平河之间，常见手工艺品和肖像画。",
+   "play": "从主路挑一段慢逛，比较几家摊位的手工图案和画作。"
+  },
+  {
+   "name": "塔佩门",
+   "local": "ประตูท่าแพ",
+   "region": "泰国·清迈",
+   "kind": "地标",
+   "source": "https://en.wikipedia.org/wiki/Tha_Phae_Gate",
+   "photo": {
+    "caption": "塔佩门",
+    "credit": "Stefan Fussan",
+    "lic": "CC BY-SA 3.0",
+    "license": "https://creativecommons.org/licenses/by-sa/3.0",
+    "page": "https://commons.wikimedia.org/wiki/File:Chiang_Mai_-_East_gate_of_the_city_wall_-_0001.jpg",
+    "url": "https://www.t-react.com/quandeck/v1/travel/media/efcb4d229e49d07a5610371ab0b5e64b1099943b6a9c5fbf96fefb79f357aad0.jpg"
+   },
+   "point": [
+    98.99333333,
+    18.78777778
+   ],
+   "recorded": 1798366248,
+   "reason": "古城东侧的主要城门，今天看到的砖墙与门楼在二十世纪八十年代重建。",
+   "play": "先看砖墙与城门的比例，再在地图上找旧城壕的方形轮廓。"
+  },
+  {
+   "name": "瓦洛洛市场",
+   "local": "ตลาดวโรรส",
+   "region": "泰国·清迈",
+   "kind": "市场",
+   "source": "https://en.wikipedia.org/wiki/Warorot_Market",
+   "photo": {
+    "caption": "瓦洛洛市场",
+    "credit": "Department of Tourism Thailand: LannaPhoto",
+    "lic": "CC BY-SA 3.0",
+    "license": "https://creativecommons.org/licenses/by-sa/3.0",
+    "page": "https://commons.wikimedia.org/wiki/File:Warorot_Market_01.jpg",
+    "url": "https://www.t-react.com/quandeck/v1/travel/media/93e3333264c20660a55a57eb40db9958988700ed9f57faccf43a5f6196f27135.jpg"
+   },
+   "point": [
+    99.000657,
+    18.79022183
+   ],
+   "recorded": 1798366248,
+   "reason": "清迈的室内市场有多层摊位，能看到泰北香肠、绿辣椒酱等地方食品。",
+   "play": "先从上层看摊位分布，再到食品区比较当地酱料和干货。"
+  },
+  {
+   "name": "素贴山国家公园",
+   "local": "อุทยานแห่งชาติดอยสุเทพ-ปุย",
+   "region": "泰国·清迈",
+   "kind": "公园",
+   "source": "https://en.wikipedia.org/wiki/Doi_Suthep%E2%80%93Pui_National_Park",
+   "photo": {
+    "caption": "素贴山国家公园",
+    "credit": "Hdamm",
+    "lic": "CC BY-SA 3.0",
+    "license": "https://creativecommons.org/licenses/by-sa/3.0",
+    "page": "https://commons.wikimedia.org/wiki/File:Doisuthepnationalpark0408b.jpg",
+    "url": "https://www.t-react.com/quandeck/v1/travel/media/2638f7c2c2637d6302370a13588c7f430852796ebbcffd554958ad6587c236fe.jpg"
+   },
+   "point": [
+    98.91583333,
+    18.80944444
+   ],
+   "recorded": 1798366248,
+   "reason": "山林中分布着溪流、寺庙和蒲屏宫等人文景观。",
+   "play": "按当日开放信息挑一处林间景观，再和双龙寺顺路安排。"
+  },
+  {
+   "name": "契迪龙寺",
+   "local": "วัดเจดีย์หลวงวรวิหาร",
+   "region": "泰国·清迈",
+   "kind": "寺庙",
+   "source": "https://en.wikipedia.org/wiki/Wat_Chedi_Luang",
+   "photo": {
+    "caption": "契迪龙寺",
+    "credit": "Kingkidton",
+    "lic": "CC BY-SA 4.0",
+    "license": "https://creativecommons.org/licenses/by-sa/4.0",
+    "page": "https://commons.wikimedia.org/wiki/File:%E0%B9%80%E0%B8%88%E0%B8%94%E0%B8%B5%E0%B8%A2%E0%B9%8C%E0%B8%AB%E0%B8%A5%E0%B8%A7%E0%B8%87.jpg",
+    "url": "https://www.t-react.com/quandeck/v1/travel/media/d5bb32cc1e518711efbdebc2eb3a06e9f47e36c259ac2fb983abe2c137b515dd.jpg"
+   },
+   "point": [
+    98.98638889,
+    18.78694444
+   ],
+   "recorded": 1798366248,
+   "reason": "位于清迈古城中心，寺内的砖砌大塔保留了厚重的基座与残缺的上部。",
+   "play": "绕塔基比较几面的台阶、砖墙和雕刻。"
+  }
+ ],
+ "91cd4eaa4a43df762836ef773210c6654f8f68f7e2f910bbb8b78422b04bbdb4": [
+  {
+   "name": "吉隆坡双峰塔",
+   "local": "Menara Berkembar Petronas",
+   "region": "马来西亚·吉隆坡",
+   "kind": "地标",
+   "source": "https://en.wikipedia.org/wiki/Petronas_Towers",
+   "photo": {
+    "caption": "吉隆坡双峰塔",
+    "credit": "AwOiSoAk KaOsIoWa",
+    "lic": "CC BY-SA 3.0",
+    "license": "https://creativecommons.org/licenses/by-sa/3.0",
+    "page": "https://commons.wikimedia.org/wiki/File:Kuala_Lumpur_-_panoramio_(18).jpg",
+    "url": "https://www.t-react.com/quandeck/v1/travel/media/d5766caad8b5d5abcf319c06b037c3de877bc598bee077f0075d2f05126b62fe.jpg"
+   },
+   "point": [
+    101.7117,
+    3.1578
+   ],
+   "recorded": 1798366248,
+   "reason": "两栋八十八层的塔楼并肩升起，空中连桥横跨两塔之间。",
+   "play": "先从公园一侧看完整轮廓，再走近看金属立面重复的水平线。"
+  },
+  {
+   "name": "黑风洞",
+   "local": "Batu Caves",
+   "region": "马来西亚·吉隆坡",
+   "kind": "寺庙",
+   "source": "https://en.wikipedia.org/wiki/Batu_Caves",
+   "photo": {
+    "caption": "黑风洞",
+    "credit": "Chainwit.",
+    "lic": "CC BY-SA 4.0",
+    "license": "https://creativecommons.org/licenses/by-sa/4.0",
+    "page": "https://commons.wikimedia.org/wiki/File:Batu_Caves_stairs_2022-05.jpg",
+    "url": "https://www.t-react.com/quandeck/v1/travel/media/b96f86e86bcaafad96edd8457d18028b79047e38da016dbe2569a86e20576f5d.jpg"
+   },
+   "point": [
+    101.6839,
+    3.2374
+   ],
+   "recorded": 1798366248,
+   "reason": "吉隆坡北郊的石灰岩洞穴中有印度教寺庙，彩色台阶旁是金色穆卢干神像。",
+   "play": "先从山脚看岩壁、神像和台阶的比例，再按体力决定参观范围。"
+  },
+  {
+   "name": "苏丹阿都沙末大厦",
+   "local": "Bangunan Sultan Abdul Samad",
+   "region": "马来西亚·吉隆坡",
+   "kind": "建筑",
+   "source": "https://en.wikipedia.org/wiki/Sultan_Abdul_Samad_Building",
+   "photo": {
+    "caption": "苏丹阿都沙末大厦",
+    "credit": "Gerold Kogler",
+    "lic": "CC BY-SA 3.0",
+    "license": "https://creativecommons.org/licenses/by-sa/3.0/",
+    "page": "https://commons.wikimedia.org/wiki/File:Kuala_Lumpur_Sultan_Abdul_Building.jpg",
+    "url": "https://www.t-react.com/quandeck/v1/travel/media/aed4e9dc5e006e7b56883d3f77b782e0b386314c33649f38ceded54250145fcc.jpg"
+   },
+   "point": [
+    101.69444444,
+    3.14861111
+   ],
+   "recorded": 1798366248,
+   "reason": "十九世纪末的旧行政建筑，中央钟楼和两侧连续的拱廊面向独立广场。",
+   "play": "从广场看立面的对称关系，再走近比较大小拱券。"
+  },
+  {
+   "name": "茨厂街",
+   "local": "Jalan Petaling",
+   "region": "马来西亚·吉隆坡",
+   "kind": "街区",
+   "source": "https://en.wikipedia.org/wiki/Petaling_Street",
+   "photo": {
+    "caption": "茨厂街",
+    "credit": "Shesmax",
+    "lic": "CC BY-SA 4.0",
+    "license": "https://creativecommons.org/licenses/by-sa/4.0",
+    "page": "https://commons.wikimedia.org/wiki/File:Kuala_Lumpur._Jalan_Petaling._2019-12-07_15-24-49.jpg",
+    "url": "https://www.t-react.com/quandeck/v1/travel/media/204883673485d7bd1909fb4e7d8b162212ea563267c01d6180bd5476a16c0e74.jpg"
+   },
+   "point": [
+    101.6975,
+    3.144444
+   ],
+   "recorded": 1798366248,
+   "reason": "唐人街的餐馆和小吃摊聚集在有醒目牌楼的街道两侧。",
+   "play": "由牌楼往里走，先看一圈摊位再分几样小吃尝鲜。"
+  },
+  {
+   "name": "吉隆坡城中城公园",
+   "local": "Taman KLCC",
+   "region": "马来西亚·吉隆坡",
+   "kind": "公园",
+   "source": "https://en.wikipedia.org/wiki/KLCC_Park",
+   "photo": {
+    "caption": "吉隆坡城中城公园",
+    "credit": "Wiki Farazi",
+    "lic": "CC0",
+    "license": "https://creativecommons.org/publicdomain/zero/1.0/",
+    "page": "https://commons.wikimedia.org/wiki/File:Taman_KLCC,_Kuala_Lumpur_20260428_102802.jpg",
+    "url": "https://www.t-react.com/quandeck/v1/travel/media/306d4c06a7b5ee5a6ae1f31d46b0b5f71a451c10e40b9fb1417865d5d5fa13b3.jpg"
+   },
+   "point": [
+    101.71499722222,
+    3.1556472222222
+   ],
+   "recorded": 1798366248,
+   "reason": "双峰塔周围的城市绿地，水面和树冠后方就是高楼群。",
+   "play": "沿水边散步，找一处能把水景和高楼同时收入镜头的位置。"
+  },
+  {
+   "name": "吉隆坡水族馆",
+   "local": "Aquaria KLCC",
+   "region": "马来西亚·吉隆坡",
+   "kind": "展馆",
+   "source": "https://en.wikipedia.org/wiki/Aquaria_KLCC",
+   "photo": {
+    "caption": "吉隆坡水族馆",
+    "credit": "Phalinn Ooi from Kuala Lumpur, Malaysia",
+    "lic": "CC BY 2.0",
+    "license": "https://creativecommons.org/licenses/by/2.0",
+    "page": "https://commons.wikimedia.org/wiki/File:Underwater_tunnel_in_Aquaria_KLCC.jpg",
+    "url": "https://www.t-react.com/quandeck/v1/travel/media/f280407783d467e37a5f4b50f14c081fd5320f17c153156fae0927fb9b1cba3c.jpg"
+   },
+   "point": [
+    101.713078,
+    3.1533927
+   ],
+   "recorded": 1798366248,
+   "reason": "位于吉隆坡会展中心下方，透明水下通道能看到游过头顶的鱼群。",
+   "play": "穿过通道时留意鱼群游动的不同深度，拍摄时关掉闪光灯。"
+  }
+ ],
+ "87cc7c62e43215aa1d553875a5303a9b2f0d099f9a42c9512ac21e520d3cf7ca": [
+  {
+   "name": "伦敦塔桥",
+   "local": "Tower Bridge",
+   "region": "英国·伦敦",
+   "kind": "地标",
+   "source": "https://en.wikipedia.org/wiki/Tower_Bridge",
+   "photo": {
+    "caption": "伦敦塔桥",
+    "credit": "Fuzzypiggy",
+    "lic": "CC BY-SA 3.0",
+    "license": "https://creativecommons.org/licenses/by-sa/3.0",
+    "page": "https://commons.wikimedia.org/wiki/File:Tower_Bridge_at_Dawn.jpg",
+    "url": "https://www.t-react.com/quandeck/v1/travel/media/a49999ec07151cbb4448c8574d1c932656729f61080f3462e78fc93d7599fdfd.jpg"
+   },
+   "point": [
+    -0.0753,
+    51.5056
+   ],
+   "recorded": 1798367085,
+   "reason": "两座桥塔由上层通道相连，中间的活动桥面能抬起让船只通过。",
+   "play": "从河岸侧看整座桥，想看开桥可提前核对公布的船期。"
+  },
+  {
+   "name": "大英博物馆",
+   "local": "British Museum",
+   "region": "英国·伦敦",
+   "kind": "博物馆",
+   "source": "https://en.wikipedia.org/wiki/British_Museum",
+   "photo": {
+    "caption": "大英博物馆",
+    "credit": "Ham",
+    "lic": "CC BY-SA 3.0",
+    "license": "https://creativecommons.org/licenses/by-sa/3.0/",
+    "page": "https://commons.wikimedia.org/wiki/File:British_Museum_from_NE_2.JPG",
+    "url": "https://www.t-react.com/quandeck/v1/travel/media/c58b20a783a72570647519c679a24980b1a4d79840c69236a97e956e36539490.jpg"
+   },
+   "point": [
+    -0.1269,
+    51.5194
+   ],
+   "recorded": 1798367085,
+   "reason": "馆藏包括罗塞塔石碑与帕特农神庙雕塑，来自多个古代文明。",
+   "play": "优先选两个相邻展区，对照馆内平面图找重点展品。"
+  },
+  {
+   "name": "伦敦塔",
+   "local": "Tower of London",
+   "region": "英国·伦敦",
+   "kind": "古迹",
+   "source": "https://en.wikipedia.org/wiki/Tower_of_London",
+   "photo": {
+    "caption": "伦敦塔",
+    "credit": "[Duncan] from Nottingham, UK",
+    "lic": "CC BY 2.0",
+    "license": "https://creativecommons.org/licenses/by/2.0",
+    "page": "https://commons.wikimedia.org/wiki/File:Tower_of_London_from_the_Shard_(8515883950).jpg",
+    "url": "https://www.t-react.com/quandeck/v1/travel/media/e91d71d0c746916d7c2b29463132a007a24bd692821277e3ba053a4bb57fe812.jpg"
+   },
+   "point": [
+    -0.07611111,
+    51.50805556
+   ],
+   "recorded": 1798367085,
+   "reason": "白塔外有两重防御城墙与护城河，保留着城堡不同时期的结构。",
+   "play": "先看城堡平面图，从外墙一路往白塔辨认防御层次。"
+  },
+  {
+   "name": "威斯敏斯特教堂",
+   "local": "Westminster Abbey",
+   "region": "英国·伦敦",
+   "kind": "建筑",
+   "source": "https://en.wikipedia.org/wiki/Westminster_Abbey",
+   "photo": {
+    "caption": "威斯敏斯特教堂",
+    "credit": "Antiquary",
+    "lic": "CC BY 4.0",
+    "license": "https://creativecommons.org/licenses/by/4.0",
+    "page": "https://commons.wikimedia.org/wiki/File:Westminster_Abbey,_Westminster.jpg",
+    "url": "https://www.t-react.com/quandeck/v1/travel/media/c0de4e1ba7c2914fbcaa1ea7c54d17253fdb538f7c13e0bd0d1f8c67fbfe685e.jpg"
+   },
+   "point": [
+    -0.1275,
+    51.49944444
+   ],
+   "recorded": 1798367085,
+   "reason": "英国君主的加冕场所，高耸双塔与细长窗饰展现哥特式建筑特征。",
+   "play": "从西侧看双塔，参观前先核对宗教活动和访客时间。"
+  },
+  {
+   "name": "英国国家美术馆",
+   "local": "National Gallery",
+   "region": "英国·伦敦",
+   "kind": "美术馆",
+   "source": "https://en.wikipedia.org/wiki/National_Gallery",
+   "photo": {
+    "caption": "英国国家美术馆",
+    "credit": "Diego Delso",
+    "lic": "CC BY-SA 4.0",
+    "license": "https://creativecommons.org/licenses/by-sa/4.0",
+    "page": "https://commons.wikimedia.org/wiki/File:Galer%C3%ADa_Nacional,_Londres,_Inglaterra,_2014-08-07,_DD_036.JPG",
+    "url": "https://www.t-react.com/quandeck/v1/travel/media/f6ded30d956d7dab6ad004a60570d770375557292aac33c8fe5530171cab611a.jpg"
+   },
+   "point": [
+    -0.1283,
+    51.5089
+   ],
+   "recorded": 1798367085,
+   "reason": "特拉法加广场上的美术馆，收藏跨越数百年的欧洲绘画。",
+   "play": "先选一个世纪，比较几位画家如何处理人物和光影。"
+  },
+  {
+   "name": "泰特现代美术馆",
+   "local": "Tate Modern",
+   "region": "英国·伦敦",
+   "kind": "艺术馆",
+   "source": "https://en.wikipedia.org/wiki/Tate_Modern",
+   "photo": {
+    "caption": "泰特现代美术馆",
+    "credit": "Acabashi",
+    "lic": "CC BY-SA 4.0",
+    "license": "https://creativecommons.org/licenses/by-sa/4.0",
+    "page": "https://commons.wikimedia.org/wiki/File:Tate_Modern_-_Bankside_Power_Station.jpg",
+    "url": "https://www.t-react.com/quandeck/v1/travel/media/44687e4de592570ff7d4109f297c061244dabdcfb1b2aa00be884c622201cf12.jpg"
+   },
+   "point": [
+    -0.0994,
+    51.5078
+   ],
+   "recorded": 1798367085,
+   "reason": "泰晤士河畔的旧发电站改成现代艺术馆，仍保留高耸的烟囱。",
+   "play": "从对岸看工业建筑轮廓，进馆后留意大尺度空间里的作品。"
+  }
+ ],
+ "57d3ba2488a15e3b1316e572a778ffa6d84339c7366c292eb74981d8dff94916": [
+  {
+   "name": "爱丁堡城堡",
+   "local": "Edinburgh Castle",
+   "region": "英国·爱丁堡",
+   "kind": "古迹",
+   "source": "https://en.wikipedia.org/wiki/Edinburgh_Castle",
+   "photo": {
+    "caption": "爱丁堡城堡",
+    "credit": "瑞丽江的河水",
+    "lic": "CC BY-SA 4.0",
+    "license": "https://creativecommons.org/licenses/by-sa/4.0",
+    "page": "https://commons.wikimedia.org/wiki/File:Edinburgh_Castle_-_aerial_-_2025-04-19_01_(cropped).jpg",
+    "url": "https://www.t-react.com/quandeck/v1/travel/media/ad396b7c0ccb998922b73cb8b619d1f7d44981fd361c76bf4249d37323440527.jpg"
+   },
+   "point": [
+    -3.20083333,
+    55.94861111
+   ],
+   "recorded": 1798367085,
+   "reason": "建在城堡岩上的王家要塞，石墙顺着岩坡层层升高。",
+   "play": "从城下看岩石和城墙的交界，再沿皇家一英里上行至城堡。"
+  },
+  {
+   "name": "皇家一英里",
+   "local": "Royal Mile",
+   "region": "英国·爱丁堡",
+   "kind": "街区",
+   "source": "https://en.wikipedia.org/wiki/Royal_Mile",
+   "photo": {
+    "caption": "皇家一英里",
+    "credit": "Kim Traynor",
+    "lic": "CC BY-SA 3.0",
+    "license": "https://creativecommons.org/licenses/by-sa/3.0",
+    "page": "https://commons.wikimedia.org/wiki/File:High_Street,_Edinburgh.JPG",
+    "url": "https://www.t-react.com/quandeck/v1/travel/media/696d9b9604f2b65f0118d80b64b568f06bc8648599d83968baf10be6a7919fe6.jpg"
+   },
+   "point": [
+    -3.18555556,
+    55.95055556
+   ],
+   "recorded": 1798367085,
+   "reason": "多段老城街道相接，从城堡一路通往荷里路德宫。",
+   "play": "从城堡一端顺坡向下，沿途挑几条公共小巷看看。"
+  },
+  {
+   "name": "亚瑟王座",
+   "local": "Arthur's Seat",
+   "region": "英国·爱丁堡",
+   "kind": "山海",
+   "source": "https://en.wikipedia.org/wiki/Arthur's_Seat",
+   "photo": {
+    "caption": "亚瑟王座",
+    "credit": "Kim Traynor",
+    "lic": "CC BY-SA 3.0",
+    "license": "https://creativecommons.org/licenses/by-sa/3.0",
+    "page": "https://commons.wikimedia.org/wiki/File:Arthur's_Seat,_Edinburgh.JPG",
+    "url": "https://www.t-react.com/quandeck/v1/travel/media/2938b5102e2fb4565708330690483864ca8076572cd4f941a37f0c572273fe7f.jpg"
+   },
+   "point": [
+    -3.16194444,
+    55.94416667
+   ],
+   "recorded": 1798367085,
+   "reason": "市区东侧的古火山高地，山顶能俯看爱丁堡。",
+   "play": "按风力和路况决定是否登高，穿防滑鞋并预留返程时间。"
+  },
+  {
+   "name": "卡尔顿山",
+   "local": "Calton Hill",
+   "region": "英国·爱丁堡",
+   "kind": "地标",
+   "source": "https://en.wikipedia.org/wiki/Calton_Hill",
+   "photo": {
+    "caption": "卡尔顿山",
+    "credit": "Saffron Blaze",
+    "lic": "CC BY 3.0",
+    "license": "https://creativecommons.org/licenses/by/3.0",
+    "page": "https://commons.wikimedia.org/wiki/File:Edinburgh_Calton_Hill.jpg",
+    "url": "https://www.t-react.com/quandeck/v1/travel/media/bac4d8d328c8bfe610c7477fff6d2953570ec4614e789c8de074fd15a88813ec.jpg"
+   },
+   "point": [
+    -3.18222222,
+    55.95527778
+   ],
+   "recorded": 1798367085,
+   "reason": "山丘上分布着纳尔逊纪念塔和国家纪念碑，视野延伸到远处海湾。",
+   "play": "先绕纪念建筑走一圈，再从不同方向看老城和海岸。"
+  },
+  {
+   "name": "苏格兰国立博物馆",
+   "local": "National Museum of Scotland",
+   "region": "英国·爱丁堡",
+   "kind": "博物馆",
+   "source": "https://en.wikipedia.org/wiki/National_Museum_of_Scotland",
+   "photo": {
+    "caption": "苏格兰国立博物馆",
+    "credit": "No machine-readable author provided. Maccoinnich~commonswiki assumed (based on copyright claims).",
+    "lic": "CC BY-SA 3.0",
+    "license": "https://creativecommons.org/licenses/by-sa/3.0/",
+    "page": "https://commons.wikimedia.org/wiki/File:Museum_of_Scotland.jpg",
+    "url": "https://www.t-react.com/quandeck/v1/travel/media/b0c63bda8db7fddbcacf026a1f669280190a5e4cd3381c919ae0ba4238bf3402.jpg"
+   },
+   "point": [
+    -3.19,
+    55.94694444
+   ],
+   "recorded": 1798367085,
+   "reason": "由两座博物馆合并而来，馆藏连起了苏格兰历史和世界文化。",
+   "play": "先从苏格兰历史展厅了解当地，再选一个世界文化展区。"
+  },
+  {
+   "name": "荷里路德宫",
+   "local": "Holyrood Palace",
+   "region": "英国·爱丁堡",
+   "kind": "宫殿",
+   "source": "https://en.wikipedia.org/wiki/Holyrood_Palace",
+   "photo": {
+    "caption": "荷里路德宫",
+    "credit": "瑞丽江的河水",
+    "lic": "CC BY-SA 4.0",
+    "license": "https://creativecommons.org/licenses/by-sa/4.0",
+    "page": "https://commons.wikimedia.org/wiki/File:Holyrood_Palace_-_aerial_-_2025-04-19_01_(cropped).jpg",
+    "url": "https://www.t-react.com/quandeck/v1/travel/media/f3ec98df04809c0622c51407bac4675bebbc553ebd20a2ec0f20ee9e279186cc.jpg"
+   },
+   "point": [
+    -3.1725,
+    55.9525
+   ],
+   "recorded": 1798367085,
+   "reason": "皇家一英里另一端的苏格兰王宫，旁边是修道院遗迹。",
+   "play": "先从入口看对称的正面，计划入内须确认王室活动安排。"
+  }
+ ],
+ "f959df09e7cbb7405cdf9082359e68a91aec0e2b8d724c0a4b679039b3aafc70": [
+  {
+   "name": "圣索菲亚大清真寺",
+   "local": "Ayasofya",
+   "region": "土耳其·伊斯坦布尔",
+   "kind": "建筑",
+   "source": "https://en.wikipedia.org/wiki/Hagia_Sophia",
+   "photo": {
+    "caption": "圣索菲亚大清真寺",
+    "credit": "Adli Wahid",
+    "lic": "CC BY-SA 3.0",
+    "license": "https://creativecommons.org/licenses/by-sa/3.0",
+    "page": "https://commons.wikimedia.org/wiki/File:Hagia_Sophia_(228968325).jpeg",
+    "url": "https://www.t-react.com/quandeck/v1/travel/media/9a97466dcde2925b4bd07c3ef55d1284504dcbfa0d91521b329feb592c3eafa3.jpg"
+   },
+   "point": [
+    28.98,
+    41.00833333
+   ],
+   "recorded": 1798366248,
+   "reason": "六世纪教堂的巨大穹顶由帆拱承托，外部还可见多层半圆顶。",
+   "play": "先从广场看穹顶层次，再按参观区域和礼拜安排规划入内。"
+  },
+  {
+   "name": "托普卡帕宫",
+   "local": "Topkapı Sarayı",
+   "region": "土耳其·伊斯坦布尔",
+   "kind": "宫殿",
+   "source": "https://en.wikipedia.org/wiki/Topkap%C4%B1_Palace",
+   "photo": {
+    "caption": "托普卡帕宫",
+    "credit": "Carlos Delgado",
+    "lic": "CC BY-SA 3.0",
+    "license": "https://creativecommons.org/licenses/by-sa/3.0",
+    "page": "https://commons.wikimedia.org/wiki/File:Topkap%C4%B1_-_01.jpg",
+    "url": "https://www.t-react.com/quandeck/v1/travel/media/d93df6889618a1ac24c4d1d75e5c2cba93618adf135fcbc1efc62bbc666daa19.jpg"
+   },
+   "point": [
+    28.984,
+    41.013
+   ],
+   "recorded": 1798366248,
+   "reason": "奥斯曼帝国的旧行政中心，宫殿坐落在临水的林木之间。",
+   "play": "进宫前看庭院分布，留出一段时间从高处看海峡。"
+  },
+  {
+   "name": "地下水宫",
+   "local": "Yerebatan Sarnıcı",
+   "region": "土耳其·伊斯坦布尔",
+   "kind": "古迹",
+   "source": "https://en.wikipedia.org/wiki/Basilica_Cistern",
+   "photo": {
+    "caption": "地下水宫",
+    "credit": "Diego Delso",
+    "lic": "CC BY-SA 4.0",
+    "license": "https://creativecommons.org/licenses/by-sa/4.0",
+    "page": "https://commons.wikimedia.org/wiki/File:Cisterna_Bas%C3%ADlica,_Estambul,_Turqu%C3%ADa,_2024-09-28,_DD_58-60_HDR.jpg",
+    "url": "https://www.t-react.com/quandeck/v1/travel/media/d6a16d3eb775aef4b39c32745dba896e98743fcf2cbc69c4bd147a081b2b4426.jpg"
+   },
+   "point": [
+    28.97777778,
+    41.00805556
+   ],
+   "recorded": 1798366248,
+   "reason": "六世纪修建的蓄水池内排列着成排石柱，灯光映在浅水中。",
+   "play": "顺着栈道从不同角度看柱列和倒影，暗处留意脚下。"
+  },
+  {
+   "name": "加拉塔塔",
+   "local": "Galata Kulesi",
+   "region": "土耳其·伊斯坦布尔",
+   "kind": "地标",
+   "source": "https://en.wikipedia.org/wiki/Galata_Tower",
+   "photo": {
+    "caption": "加拉塔塔",
+    "credit": "Carlos Delgado",
+    "lic": "CC BY-SA 3.0",
+    "license": "https://creativecommons.org/licenses/by-sa/3.0",
+    "page": "https://commons.wikimedia.org/wiki/File:Galata,_Beyo%C4%9Flu_-_Aerial_view_-_01.jpg",
+    "url": "https://www.t-react.com/quandeck/v1/travel/media/c41c7d25259f12cab08749b718751c48b5112afee1832f08fe57f000e994b66c.jpg"
+   },
+   "point": [
+    28.974153190722507,
+    41.02563232486636
+   ],
+   "recorded": 1798366248,
+   "reason": "热那亚人在中世纪修建的瞭望塔，曾是加拉塔防御工事的一部分。",
+   "play": "先在街巷中找塔顶，再走到塔下看石砌墙面。"
+  },
+  {
+   "name": "大巴扎",
+   "local": "Kapalıçarşı",
+   "region": "土耳其·伊斯坦布尔",
+   "kind": "市场",
+   "source": "https://en.wikipedia.org/wiki/Grand_Bazaar,_Istanbul",
+   "photo": {
+    "caption": "大巴扎",
+    "credit": "Mickey Mystique",
+    "lic": "CC BY-SA 4.0",
+    "license": "https://creativecommons.org/licenses/by-sa/4.0",
+    "page": "https://commons.wikimedia.org/wiki/File:Bazaar_Kapal%C4%B1%C3%A7ar%C5%9F%C4%B1_in_Istanbul,_15.jpg",
+    "url": "https://www.t-react.com/quandeck/v1/travel/media/ca57f6582b87f003689b43a7a2f6e6041212e232b5be174c11b85a083deb8c6e.jpg"
+   },
+   "point": [
+    28.96793333,
+    41.01058056
+   ],
+   "recorded": 1798366248,
+   "reason": "数十条有顶街道在集市内交错，店铺沿通道成片分布。",
+   "play": "记下进门的编号或名字，再挑一条主通道和两条支巷逛。"
+  },
+  {
+   "name": "独立大街",
+   "local": "İstiklal Caddesi",
+   "region": "土耳其·伊斯坦布尔",
+   "kind": "街区",
+   "source": "https://en.wikipedia.org/wiki/%C4%B0stiklal_Avenue",
+   "photo": {
+    "caption": "独立大街",
+    "credit": "Antimuonium",
+    "lic": "CC BY-SA 4.0",
+    "license": "https://creativecommons.org/licenses/by-sa/4.0",
+    "page": "https://commons.wikimedia.org/wiki/File:Istanbul,_%C4%B0stikl%C3%A2l_Caddesi,_2023.jpg",
+    "url": "https://www.t-react.com/quandeck/v1/travel/media/347e587a50a67198b59b5ac83cdf3bed9b87ee36273368a9e189872d2c982104.jpg"
+   },
+   "point": [
+    28.97888889,
+    41.03416667
+   ],
+   "recorded": 1798366248,
+   "reason": "晚期奥斯曼建筑分列步行街两侧，中间有一条有轨电车轨道。",
+   "play": "沿街边走，抬头比较老楼的窗框和阳台，留意经过的电车。"
+  }
+ ],
+ "a559584532fafdf7b62672df71aba452f873da1eedb457dd06b51ab5478542df": [
+  {
+   "name": "勃兰登堡门",
+   "local": "Brandenburger Tor",
+   "region": "德国·柏林",
+   "kind": "地标",
+   "source": "https://en.wikipedia.org/wiki/Brandenburg_Gate",
+   "photo": {
+    "caption": "勃兰登堡门",
+    "credit": "W. Bulach",
+    "lic": "CC BY-SA 4.0",
+    "license": "https://creativecommons.org/licenses/by-sa/4.0",
+    "page": "https://commons.wikimedia.org/wiki/File:00_2486_Quadriga_-_Brandenburger_Tor_(Berlin).jpg",
+    "url": "https://www.t-react.com/quandeck/v1/travel/media/c6d9d471b4f9353778ad62431dd70729882da059e7cc2bf94ab60d51a2d0d3f0.jpg"
+   },
+   "point": [
+    13.3777,
+    52.5163
+   ],
+   "recorded": 1798367085,
+   "reason": "十八世纪新古典主义城门，顶端立着一组青铜四马战车雕塑。",
+   "play": "先从巴黎广场看柱列，走近后抬头找战车和浮雕。"
+  },
+  {
+   "name": "博物馆岛",
+   "local": "Museumsinsel",
+   "region": "德国·柏林",
+   "kind": "展馆",
+   "source": "https://en.wikipedia.org/wiki/Museum_Island",
+   "photo": {
+    "caption": "博物馆岛",
+    "credit": "Ksaraf",
+    "lic": "CC BY 3.0",
+    "license": "https://creativecommons.org/licenses/by/3.0",
+    "page": "https://commons.wikimedia.org/wiki/File:Berliner_Dom_Museum_Island.jpg",
+    "url": "https://www.t-react.com/quandeck/v1/travel/media/d22e82e190f0ec1cff8f4d983697afc69b2d6d117de6ce7737f63870cc46ab84.jpg"
+   },
+   "point": [
+    13.39555556,
+    52.52138889
+   ],
+   "recorded": 1798367085,
+   "reason": "施普雷河岛北端聚集了五座主要博物馆，建筑群列入世界遗产。",
+   "play": "先绕河岸看各馆外观，再按兴趣和修缮进度选一到两馆。"
+  },
+  {
+   "name": "德国国会大厦",
+   "local": "Reichstagsgebäude",
+   "region": "德国·柏林",
+   "kind": "建筑",
+   "source": "https://en.wikipedia.org/wiki/Reichstag_building",
+   "photo": {
+    "caption": "德国国会大厦",
+    "credit": "Jörg Braukmann",
+    "lic": "CC BY-SA 4.0",
+    "license": "https://creativecommons.org/licenses/by-sa/4.0",
+    "page": "https://commons.wikimedia.org/wiki/File:Reichstagsgeb%C3%A4ude_von_Westen.jpg",
+    "url": "https://www.t-react.com/quandeck/v1/travel/media/d0125b62c1b3cacbebabaf39c84ed91f6eab2b481aa3a1530ea8ce492d389241.jpg"
+   },
+   "point": [
+    13.37611111,
+    52.51861111
+   ],
+   "recorded": 1798367085,
+   "reason": "德国联邦议院所在的新文艺复兴建筑，历史石砌立面上方是玻璃穹顶。",
+   "play": "先在草坪一侧看全貌，想上穹顶可查实名预约要求。"
+  },
+  {
+   "name": "夏洛滕堡宫",
+   "local": "Schloss Charlottenburg",
+   "region": "德国·柏林",
+   "kind": "宫殿",
+   "source": "https://en.wikipedia.org/wiki/Schloss_Charlottenburg",
+   "photo": {
+    "caption": "夏洛滕堡宫",
+    "credit": "ernstol",
+    "lic": "CC BY-SA 3.0",
+    "license": "https://creativecommons.org/licenses/by-sa/3.0",
+    "page": "https://commons.wikimedia.org/wiki/File:Charlottenburg_Hohenzollern_2.jpg",
+    "url": "https://www.t-react.com/quandeck/v1/travel/media/0323dfb13fe7cd08a6fee63200646e0fe3f35b23800350023001a16ae4769d3f.jpg"
+   },
+   "point": [
+    13.2957,
+    52.5209
+   ],
+   "recorded": 1798367085,
+   "reason": "巴洛克和洛可可装饰的宫殿后方，规整花园逐渐过渡到树林。",
+   "play": "先选一个开放的宫殿区域，再从花园中轴回望宫殿。"
+  },
+  {
+   "name": "御林广场",
+   "local": "Gendarmenmarkt",
+   "region": "德国·柏林",
+   "kind": "街区",
+   "source": "https://en.wikipedia.org/wiki/Gendarmenmarkt",
+   "photo": {
+    "caption": "御林广场",
+    "credit": "Marek Heise Fotografie, Berlin",
+    "lic": "CC BY-SA 4.0",
+    "license": "https://creativecommons.org/licenses/by-sa/4.0",
+    "page": "https://commons.wikimedia.org/wiki/File:Gendarmenmarkt_Panorama.jpg",
+    "url": "https://www.t-react.com/quandeck/v1/travel/media/eb414db75a5fa513e1c9ae1ba522f59113fc53cb460d8f0da800a31729000853.jpg"
+   },
+   "point": [
+    13.39278,
+    52.51361
+   ],
+   "recorded": 1798367085,
+   "reason": "音乐厅与两座教堂围住广场，中央有诗人席勒的纪念像。",
+   "play": "从广场两端分别看穹顶的对称关系，入夜再看建筑照明。"
+  },
+  {
+   "name": "柏林大教堂",
+   "local": "Berliner Dom",
+   "region": "德国·柏林",
+   "kind": "古迹",
+   "source": "https://en.wikipedia.org/wiki/Berlin_Cathedral",
+   "photo": {
+    "caption": "柏林大教堂",
+    "credit": "W. Bulach",
+    "lic": "CC BY-SA 4.0",
+    "license": "https://creativecommons.org/licenses/by-sa/4.0",
+    "page": "https://commons.wikimedia.org/wiki/File:.00_1039_Berliner_Dom,_Altar.jpg",
+    "url": "https://www.t-react.com/quandeck/v1/travel/media/6bcde5fdad223d6109c459a84699e5dab4b56ee342f388c334aa6d8a701fd9e1.jpg"
+   },
+   "point": [
+    13.40111111,
+    52.51916667
+   ],
+   "recorded": 1798367085,
+   "reason": "大型新教教堂内设有霍亨索伦王朝墓室，主穹顶下装饰繁复。",
+   "play": "先看大殿和穹顶，其他区域按当天开放安排参观。"
+  }
+ ],
+ "da173037f2a0095ac6430d396c1b214eeb8f056ef65174ac35bbe67f5e7fa471": [
+  {
+   "name": "玛利亚广场",
+   "local": "Marienplatz",
+   "region": "德国·慕尼黑",
+   "kind": "地标",
+   "source": "https://en.wikipedia.org/wiki/Marienplatz",
+   "photo": {
+    "caption": "玛利亚广场",
+    "credit": "Diliff",
+    "lic": "CC BY-SA 3.0",
+    "license": "https://creativecommons.org/licenses/by-sa/3.0",
+    "page": "https://commons.wikimedia.org/wiki/File:Rathaus_and_Marienplatz_from_Peterskirche_-_August_2006.jpg",
+    "url": "https://www.t-react.com/quandeck/v1/travel/media/b3703cce5b60812d3474b272799ab3c6b43fbd74b1e78fd73f36840cc70af2b4.jpg"
+   },
+   "point": [
+    11.5755,
+    48.1373
+   ],
+   "recorded": 1798367085,
+   "reason": "中世纪以来一直是慕尼黑老城的中心，广场北侧矗立着新市政厅。",
+   "play": "从南侧看钟楼与广场，再从街角观察周边屋顶。"
+  },
+  {
+   "name": "宁芬堡宫",
+   "local": "Schloss Nymphenburg",
+   "region": "德国·慕尼黑",
+   "kind": "宫殿",
+   "source": "https://en.wikipedia.org/wiki/Nymphenburg_Palace",
+   "photo": {
+    "caption": "宁芬堡宫",
+    "credit": "Original: Richard Bartz , Munich aka Makro Freak Derivative work: Crassic",
+    "lic": "CC BY-SA 2.5",
+    "license": "https://creativecommons.org/licenses/by-sa/2.5",
+    "page": "https://commons.wikimedia.org/wiki/File:Image-Schloss_Nymphenburg_Munich_CC_edit3.jpg",
+    "url": "https://www.t-react.com/quandeck/v1/travel/media/06fc4b4160388c6226051ce978a9a397c0e5d033599e12ea4619b822659becd3.jpg"
+   },
+   "point": [
+    11.503611,
+    48.158056
+   ],
+   "recorded": 1798367085,
+   "reason": "维特尔斯巴赫家族的巴洛克夏宫，主楼两侧伸展出长长的翼楼。",
+   "play": "从正中的步道看建筑轴线，再到花园一侧看水景。"
+  },
+  {
+   "name": "英国花园",
+   "local": "Englischer Garten",
+   "region": "德国·慕尼黑",
+   "kind": "公园",
+   "source": "https://en.wikipedia.org/wiki/Englischer_Garten",
+   "photo": {
+    "caption": "英国花园",
+    "credit": "Carsten Steger",
+    "lic": "CC BY-SA 4.0",
+    "license": "https://creativecommons.org/licenses/by-sa/4.0",
+    "page": "https://commons.wikimedia.org/wiki/File:Aerial_image_of_Englischer_Garten_in_Munich_(view_from_the_southwest).jpg",
+    "url": "https://www.t-react.com/quandeck/v1/travel/media/0f4d1e159d9a77f9e592591cc85bd44c211f16e31cb6cc333357fd71d40f8ca7.jpg"
+   },
+   "point": [
+    11.59194444,
+    48.15277778
+   ],
+   "recorded": 1798367085,
+   "reason": "十八世纪末依照英式风景园理念开辟，林地间穿插开阔草甸。",
+   "play": "按出入口选一段路线，沿草地边缘的树荫慢走。"
+  },
+  {
+   "name": "德意志博物馆",
+   "local": "Deutsches Museum",
+   "region": "德国·慕尼黑",
+   "kind": "博物馆",
+   "source": "https://en.wikipedia.org/wiki/Deutsches_Museum",
+   "photo": {
+    "caption": "德意志博物馆",
+    "credit": "Burkhard Mücke",
+    "lic": "CC BY-SA 4.0",
+    "license": "https://creativecommons.org/licenses/by-sa/4.0",
+    "page": "https://commons.wikimedia.org/wiki/File:Deutsches_Museum_Portrait_4.jpg",
+    "url": "https://www.t-react.com/quandeck/v1/travel/media/0ca90322177d5488984f7365ff40a3b33493ac134b65cccf46f0ce0fde2c069b.jpg"
+   },
+   "point": [
+    11.5833,
+    48.13
+   ],
+   "recorded": 1798367085,
+   "reason": "从工程机械到基础科学，馆藏实物覆盖多个科技领域。",
+   "play": "先按主题挑两个相邻展区，再为现场演示留出时间。"
+  },
+  {
+   "name": "安联球场",
+   "local": "Allianz-Arena",
+   "region": "德国·慕尼黑",
+   "kind": "建筑",
+   "source": "https://en.wikipedia.org/wiki/Allianz_Arena",
+   "photo": {
+    "caption": "安联球场",
+    "credit": "2015 Michael 2015",
+    "lic": "CC BY-SA 4.0",
+    "license": "https://creativecommons.org/licenses/by-sa/4.0",
+    "page": "https://commons.wikimedia.org/wiki/File:Allianz_Arena_2008-02-09.jpg",
+    "url": "https://www.t-react.com/quandeck/v1/travel/media/f496508296b7882ef17ece38c54a8b49abb51884acaa1a1f4aff425af7daa9fe.jpg"
+   },
+   "point": [
+    11.62475278,
+    48.218775
+   ],
+   "recorded": 1798367085,
+   "reason": "拜仁慕尼黑的主场，整圈充气外墙面板可以呈现不同色彩。",
+   "play": "从广场看菱形面板，按比赛和导览日程选择到访时间。"
+  },
+  {
+   "name": "宝马世界",
+   "local": "BMW Welt",
+   "region": "德国·慕尼黑",
+   "kind": "展馆",
+   "source": "https://en.wikipedia.org/wiki/BMW_Welt",
+   "photo": {
+    "caption": "宝马世界",
+    "credit": "Diego Delso",
+    "lic": "CC BY-SA 3.0",
+    "license": "https://creativecommons.org/licenses/by-sa/3.0",
+    "page": "https://commons.wikimedia.org/wiki/File:BMW_Welt,_M%C3%BAnich,_Alemania16.jpg",
+    "url": "https://www.t-react.com/quandeck/v1/travel/media/3efd1e81e52ebf7188efa59a5678c639515fcd8c75b65b372d106a5d5b16bdd6.jpg"
+   },
+   "point": [
+    11.55666667,
+    48.17694444
+   ],
+   "recorded": 1798367085,
+   "reason": "奥林匹克公园旁的展馆有大面积悬挑屋顶，建筑外部呈流动曲线。",
+   "play": "从广场看屋顶支撑结构，再顺路去附近的汽车博物馆。"
+  }
+ ],
+ "d8dec2d4f6e255f268256cd7b586739370969e46529fdfc552902df793f1214e": [
+  {
+   "name": "苏黎世湖",
+   "local": "Zürichsee",
+   "region": "瑞士·苏黎世",
+   "kind": "山海",
+   "source": "https://en.wikipedia.org/wiki/Lake_Zurich",
+   "photo": {
+    "caption": "苏黎世湖",
+    "credit": "Roland zh",
+    "lic": "CC BY-SA 3.0",
+    "license": "https://creativecommons.org/licenses/by-sa/3.0",
+    "page": "https://commons.wikimedia.org/wiki/File:Pfannenstiel_-_Z%C3%BCrichsee_-_Sihltal_-_Albis_Baldern_IMG_5316.jpg",
+    "url": "https://www.t-react.com/quandeck/v1/travel/media/3b327dcf24ace6fd026d805662c0ef36a46f59593593708f5998bd8c5734d6c7.jpg"
+   },
+   "point": [
+    8.6775,
+    47.2475
+   ],
+   "recorded": 1798367085,
+   "reason": "湖面从城市向东南伸展，半岛与堤道将湖区划成两部分。",
+   "play": "先从市区湖滨步道看山水，再按天气和船班选择水上路线。"
+  },
+  {
+   "name": "苏黎世大教堂",
+   "local": "Grossmünster",
+   "region": "瑞士·苏黎世",
+   "kind": "建筑",
+   "source": "https://en.wikipedia.org/wiki/Grossm%C3%BCnster",
+   "photo": {
+    "caption": "苏黎世大教堂",
+    "credit": "Ilya Hirschberg (Kreecher)",
+    "lic": "CC BY-SA 4.0",
+    "license": "https://creativecommons.org/licenses/by-sa/4.0",
+    "page": "https://commons.wikimedia.org/wiki/File:Grossm%C3%BCnster_Zurich_Switzerland_24Jun2021.jpg",
+    "url": "https://www.t-react.com/quandeck/v1/travel/media/2496c736a1d333e68495a9a77b01e89f1da2c2377a448def43456f3de442a513.jpg"
+   },
+   "point": [
+    8.54399,
+    47.37014
+   ],
+   "recorded": 1798367085,
+   "reason": "利马特河畔的罗马式教堂以并排双塔为标志，也与宗教改革关系密切。",
+   "play": "先从对岸看双塔，再沿河走向石砌入口。"
+  },
+  {
+   "name": "林登霍夫山",
+   "local": "Lindenhof",
+   "region": "瑞士·苏黎世",
+   "kind": "地标",
+   "source": "https://en.wikipedia.org/wiki/Lindenhof_hill",
+   "photo": {
+    "caption": "林登霍夫山",
+    "credit": "Roland zh",
+    "lic": "CC BY-SA 3.0",
+    "license": "https://creativecommons.org/licenses/by-sa/3.0",
+    "page": "https://commons.wikimedia.org/wiki/File:K%C3%A4ferberg_-_Lindenhof_-_Schipfe_-_Limmat_-_Sicht_vom_Grossm%C3%BCnster_Karlsturm_IMG_6425.JPG",
+    "url": "https://www.t-react.com/quandeck/v1/travel/media/3840a479ef7549c3e8e9c9aad1bf7c83447adc397da6f7c409927a29c874da2d.jpg"
+   },
+   "point": [
+    8.54083333,
+    47.37305556
+   ],
+   "recorded": 1798367085,
+   "reason": "老城高地曾有罗马时期的设施，如今可俯看利马特河和对岸屋顶。",
+   "play": "沿老城巷子上行，从临河一侧寻找桥梁和钟楼。"
+  },
+  {
+   "name": "瑞士国家博物馆",
+   "local": "Landesmuseum Zürich",
+   "region": "瑞士·苏黎世",
+   "kind": "博物馆",
+   "source": "https://en.wikipedia.org/wiki/Swiss_National_Museum",
+   "photo": {
+    "caption": "瑞士国家博物馆",
+    "credit": "Burkhard Mücke",
+    "lic": "CC BY-SA 4.0",
+    "license": "https://creativecommons.org/licenses/by-sa/4.0",
+    "page": "https://commons.wikimedia.org/wiki/File:Landesmuseum_Z%C3%BCrich,_2017.jpg",
+    "url": "https://www.t-react.com/quandeck/v1/travel/media/eb8f3904938733a6b8de1198f2d40897b091afba33ad1e1c3cd246c4da8b2606.jpg"
+   },
+   "point": [
+    8.53972222,
+    47.37916667
+   ],
+   "recorded": 1798367085,
+   "reason": "中央火车站旁的历史博物馆，馆舍的尖塔和庭院像一座城堡。",
+   "play": "从车站步行到庭院，按展览时间线了解瑞士历史。"
+  },
+  {
+   "name": "车站大街",
+   "local": "Bahnhofstrasse",
+   "region": "瑞士·苏黎世",
+   "kind": "街区",
+   "source": "https://en.wikipedia.org/wiki/Bahnhofstrasse",
+   "photo": {
+    "caption": "车站大街",
+    "credit": "KeanoManu",
+    "lic": "CC BY-SA 4.0",
+    "license": "https://creativecommons.org/licenses/by-sa/4.0",
+    "page": "https://commons.wikimedia.org/wiki/File:Bahnhofstrasse-2019.jpg",
+    "url": "https://www.t-react.com/quandeck/v1/travel/media/0ca0eeb246838c9a6819756113ec5d704766ff84da52d56f8969d9b8a87769df.jpg"
+   },
+   "point": [
+    8.53865,
+    47.37138611
+   ],
+   "recorded": 1798367085,
+   "reason": "从中央火车站附近延伸的商业大街，沿线有商店和电车轨道。",
+   "play": "从车站一端出发，沿人行道逛一段再转入老城。"
+  },
+  {
+   "name": "苏黎世美术馆",
+   "local": "Kunsthaus Zürich",
+   "region": "瑞士·苏黎世",
+   "kind": "艺术馆",
+   "source": "https://en.wikipedia.org/wiki/Kunsthaus_Z%C3%BCrich",
+   "photo": {
+    "caption": "苏黎世美术馆",
+    "credit": "Roland zh",
+    "lic": "CC BY-SA 3.0",
+    "license": "https://creativecommons.org/licenses/by-sa/3.0",
+    "page": "https://commons.wikimedia.org/wiki/File:Kunsthaus_Z%C3%BCrich_2011-08-06_17-33-46.jpg",
+    "url": "https://www.t-react.com/quandeck/v1/travel/media/dcaa845627216335cd93313d10d0db2a04767bc45c610a58d0b2c1d12e9e1709.jpg"
+   },
+   "point": [
+    8.5481,
+    47.3703
+   ],
+   "recorded": 1798367085,
+   "reason": "馆藏从中世纪延续到当代，尤其重视瑞士艺术家的作品。",
+   "play": "先选瑞士艺术展区，再对照同一时期欧洲其他地区的作品。"
+  }
+ ],
+ "9ab72f639daac66cb88dce80785f04c40aab70ef76c82b1c4811e372b87b9182": [
+  {
+   "name": "卡佩尔廊桥",
+   "local": "Kappelbrücke",
+   "region": "瑞士·卢塞恩",
+   "kind": "建筑",
+   "source": "https://en.wikipedia.org/wiki/Kapellbr%C3%BCcke",
+   "photo": {
+    "caption": "卡佩尔廊桥",
+    "credit": "Simon Koopmann",
+    "lic": "CC BY-SA 2.5",
+    "license": "https://creativecommons.org/licenses/by-sa/2.5",
+    "page": "https://commons.wikimedia.org/wiki/File:Kapellbruecke.JPG",
+    "url": "https://www.t-react.com/quandeck/v1/travel/media/a1b3632bf1ce3d84d5ce79b395f8d61732009212e5e25286f23e0cf0f499f982.jpg"
+   },
+   "point": [
+    8.3075,
+    47.05166667
+   ],
+   "recorded": 1798367085,
+   "reason": "木结构有顶桥横跨河面，梁架间保留着部分历史画作。",
+   "play": "从河岸看廊桥与水塔，再走进桥内抬头找梁间的画。"
+  },
+  {
+   "name": "瑞吉山",
+   "local": "Rigi",
+   "region": "瑞士·卢塞恩",
+   "kind": "山海",
+   "source": "https://en.wikipedia.org/wiki/Rigi",
+   "photo": {
+    "caption": "瑞吉山",
+    "credit": "Roland Zumbühl",
+    "lic": "CC BY-SA 3.0",
+    "license": "https://creativecommons.org/licenses/by-sa/3.0/",
+    "page": "https://commons.wikimedia.org/wiki/File:Lauerzersee.jpg",
+    "url": "https://www.t-react.com/quandeck/v1/travel/media/be75e94f0b13fb8bb390c90f66c952c914331e5a47b6f775b1c60ab4d56c580a.jpg"
+   },
+   "point": [
+    8.48555556,
+    47.05666667
+   ],
+   "recorded": 1798367085,
+   "reason": "山体三面临湖，早期登山铁路把湖边与高处观景点连接起来。",
+   "play": "对照游船和登山列车的时刻，选一段开阔山路看湖。"
+  },
+  {
+   "name": "狮子纪念碑",
+   "local": "Löwendenkmal",
+   "region": "瑞士·卢塞恩",
+   "kind": "古迹",
+   "source": "https://en.wikipedia.org/wiki/Lion_Monument",
+   "photo": {
+    "caption": "狮子纪念碑",
+    "credit": "Gürkan Sengün",
+    "lic": "Public domain",
+    "license": "https://creativecommons.org/publicdomain/mark/1.0/",
+    "page": "https://commons.wikimedia.org/wiki/File:Lion_Monument.jpg",
+    "url": "https://www.t-react.com/quandeck/v1/travel/media/2947aa67d291e05d4e3b2c3dc51642d58429241b9f9925180627f5910c750994.jpg"
+   },
+   "point": [
+    8.31055556,
+    47.05833333
+   ],
+   "recorded": 1798367085,
+   "reason": "岩壁上的负伤狮子浮雕纪念法国大革命中阵亡的瑞士卫兵。",
+   "play": "从水池对面静看狮子的神情与盾牌，再读石壁铭文。"
+  },
+  {
+   "name": "瑞士交通博物馆",
+   "local": "Verkehrshaus der Schweiz",
+   "region": "瑞士·卢塞恩",
+   "kind": "博物馆",
+   "source": "https://en.wikipedia.org/wiki/Swiss_Museum_of_Transport",
+   "photo": {
+    "caption": "瑞士交通博物馆",
+    "credit": "W. Bulach",
+    "lic": "CC BY-SA 4.0",
+    "license": "https://creativecommons.org/licenses/by-sa/4.0",
+    "page": "https://commons.wikimedia.org/wiki/File:00_9020_Luzern_(CH)_-_Verkehrshaus.jpg",
+    "url": "https://www.t-react.com/quandeck/v1/travel/media/10161008e8c7d4d4d38c4ca0170ddfc1136b13eadb5f806c3dfc1f60fb3450e7.jpg"
+   },
+   "point": [
+    8.33583333,
+    47.05277778
+   ],
+   "recorded": 1798367085,
+   "reason": "展馆集中展示火车、汽车、船舶与飞机等多种交通工具。",
+   "play": "先挑两种出行方式，比较早期车辆与现代设备。"
+  },
+  {
+   "name": "斯普洛耶桥",
+   "local": "Spreuerbrücke",
+   "region": "瑞士·卢塞恩",
+   "kind": "地标",
+   "source": "https://en.wikipedia.org/wiki/Spreuer_Bridge",
+   "photo": {
+    "caption": "斯普洛耶桥",
+    "credit": "Delsener",
+    "lic": "CC BY 3.0",
+    "license": "https://creativecommons.org/licenses/by/3.0",
+    "page": "https://commons.wikimedia.org/wiki/File:Spreuerbruecke_Delsener.jpg",
+    "url": "https://www.t-react.com/quandeck/v1/travel/media/0ffb26a9686bad94dd904cacdfda09bf79ec59de727eaf697cc831d5cba9c2c1.jpg"
+   },
+   "point": [
+    8.30180556,
+    47.05197222
+   ],
+   "recorded": 1798367085,
+   "reason": "卢塞恩保留下来的另一座有顶木桥，桥身在水面上略有转折。",
+   "play": "沿河从卡佩尔廊桥走来，比较两座桥的木构和走向。"
+  },
+  {
+   "name": "卢塞恩湖",
+   "local": "Vierwaldstättersee",
+   "region": "瑞士·卢塞恩",
+   "kind": "山海",
+   "source": "https://en.wikipedia.org/wiki/Lake_Lucerne",
+   "photo": {
+    "caption": "卢塞恩湖",
+    "credit": "Ttrainer",
+    "lic": "CC BY-SA 3.0",
+    "license": "https://creativecommons.org/licenses/by-sa/3.0",
+    "page": "https://commons.wikimedia.org/wiki/File:Vierwaldstaettersee.jpg",
+    "url": "https://www.t-react.com/quandeck/v1/travel/media/2ab16c56c0937e7b4ef17566823bf57371353dc649d43084c20dc7661c351231.jpg"
+   },
+   "point": [
+    8.4011,
+    47.0194
+   ],
+   "recorded": 1798367085,
+   "reason": "湖面在群山之间分出多条弯曲水湾，又称四森林州湖。",
+   "play": "从城内码头看群山，按沿途停靠点挑一段游船路线。"
+  }
+ ],
+ "aadc600aa494b36a14c57d3f8b1335757c6c2589110a430d60f036d12295bda2": [
+  {
+   "name": "神锅高原",
+   "local": "神鍋高原",
+   "region": "日本·兵库·神锅高原",
+   "kind": "自然",
+   "source": "https://ja.wikipedia.org/wiki/%E7%A5%9E%E9%8D%8B%E9%AB%98%E5%8E%9F",
+   "photo": {
+    "caption": "神锅高原",
+    "credit": "663highland",
+    "lic": "CC BY-SA 4.0",
+    "license": "https://creativecommons.org/licenses/by-sa/4.0",
+    "page": "https://commons.wikimedia.org/wiki/File:230504_Hyogo_Prefectural_Road_Route_712_Kannabe_highlands_Toyooka_Hyogo_pref_Japan01s3.jpg",
+    "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/1/1a/230504_Hyogo_Prefectural_Road_Route_712_Kannabe_highlands_Toyooka_Hyogo_pref_Japan01s3.jpg/500px-230504_Hyogo_Prefectural_Road_Route_712_Kannabe_highlands_Toyooka_Hyogo_pref_Japan01s3.jpg"
+   },
+   "point": [
+    134.675,
+    35.50694444444444
+   ],
+   "recorded": 1798419183,
+   "reason": "火山地形与冬季雪场让神锅高原有不同的季节玩法。",
+   "play": "冬日先看开放雪区，其他季节可挑一段高原步道。"
+  },
+  {
+   "name": "神锅温泉",
+   "local": "神鍋温泉",
+   "region": "日本·兵库·神锅高原",
+   "kind": "温泉",
+   "source": "https://ja.wikipedia.org/wiki/%E7%A5%9E%E9%8D%8B%E6%B8%A9%E6%B3%89",
+   "photo": {
+    "caption": "神锅温泉",
+    "credit": "663highland",
+    "lic": "CC BY-SA 4.0",
+    "license": "https://creativecommons.org/licenses/by-sa/4.0",
+    "page": "https://commons.wikimedia.org/wiki/File:230503_Kannabe_Onsen_Yutorogi_Michinoeki_Kannabe_Kogen_Kannabe_Highland_Toyooka_Hyogo_pref_Japan01s3.jpg",
+    "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/9/94/230503_Kannabe_Onsen_Yutorogi_Michinoeki_Kannabe_Kogen_Kannabe_Highland_Toyooka_Hyogo_pref_Japan01s3.jpg/500px-230503_Kannabe_Onsen_Yutorogi_Michinoeki_Kannabe_Kogen_Kannabe_Highland_Toyooka_Hyogo_pref_Japan01s3.jpg"
+   },
+   "point": [
+    134.67519444,
+    35.49933333
+   ],
+   "recorded": 1798419183,
+   "reason": "位于神锅高原，适合与附近的雪地活动放在同一天。",
+   "play": "从雪场回来后安排泡汤，出发前确认浴场营业和接驳。"
+  }
+ ],
+ "4180bb1029550768c071022f8fddac4139e8a5a8be62f17758c6ea17aae7584d": [
+  {
+   "name": "山中温泉",
+   "local": "",
+   "region": "日本·石川·加贺",
+   "kind": "温泉",
+   "source": "https://ja.wikipedia.org/wiki/%E5%B1%B1%E4%B8%AD%E6%B8%A9%E6%B3%89",
+   "photo": {
+    "caption": "山中温泉",
+    "credit": "663highland",
+    "lic": "CC BY-SA 4.0",
+    "license": "https://creativecommons.org/licenses/by-sa/4.0",
+    "page": "https://commons.wikimedia.org/wiki/File:260606_Kikuno-yu_Yamanaka_Onsen_Kaga_Ishikawa_pref_Japan01s3.jpg",
+    "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/4/40/260606_Kikuno-yu_Yamanaka_Onsen_Kaga_Ishikawa_pref_Japan01s3.jpg/500px-260606_Kikuno-yu_Yamanaka_Onsen_Kaga_Ishikawa_pref_Japan01s3.jpg"
+   },
+   "point": [
+    136.37279722222,
+    36.247119444444
+   ],
+   "recorded": 1798419183,
+   "reason": "加贺的山间温泉街靠近鹤仙溪，溪谷和浴场可串着逛。",
+   "play": "沿开放的溪谷路走一段，再回街上喝茶泡汤。"
+  },
+  {
+   "name": "山代温泉",
+   "local": "",
+   "region": "日本·石川·加贺",
+   "kind": "温泉",
+   "source": "https://ja.wikipedia.org/wiki/%E5%B1%B1%E4%BB%A3%E6%B8%A9%E6%B3%89",
+   "photo": {
+    "caption": "山代温泉",
+    "credit": "Asturio Cantabrio",
+    "lic": "CC BY-SA 4.0",
+    "license": "https://creativecommons.org/licenses/by-sa/4.0",
+    "page": "https://commons.wikimedia.org/wiki/File:Ko-Soyu_ac_(1).jpg",
+    "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/0/08/Ko-Soyu_ac_%281%29.jpg/500px-Ko-Soyu_ac_%281%29.jpg"
+   },
+   "point": [
+    136.36133333333,
+    36.288722222222
+   ],
+   "recorded": 1798419183,
+   "reason": "以公共浴场为中心的街区保留着老温泉镇的格局。",
+   "play": "绕古总汤看外墙和屋顶，再选适合的浴场入浴。"
+  },
+  {
+   "name": "片山津温泉",
+   "local": "",
+   "region": "日本·石川·加贺",
+   "kind": "温泉",
+   "source": "https://ja.wikipedia.org/wiki/%E7%89%87%E5%B1%B1%E6%B4%A5%E6%B8%A9%E6%B3%89",
+   "photo": {
+    "caption": "片山津温泉",
+    "credit": "663highland",
+    "lic": "CC BY-SA 4.0",
+    "license": "https://creativecommons.org/licenses/by-sa/4.0",
+    "page": "https://commons.wikimedia.org/wiki/File:260718_Katayamazu_Onsen_Kaga_Ishikawa_pref_Japan01s3.jpg",
+    "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/2/25/260718_Katayamazu_Onsen_Kaga_Ishikawa_pref_Japan01s3.jpg/500px-260718_Katayamazu_Onsen_Kaga_Ishikawa_pref_Japan01s3.jpg"
+   },
+   "point": [
+    136.36777778,
+    36.34527778
+   ],
+   "recorded": 1798419183,
+   "reason": "温泉面向柴山潟，水边视野与加贺其他山间温泉不同。",
+   "play": "在湖畔留一段散步时间，回镇上泡汤休息。"
+  }
+ ],
+ "c7e3ebdadc8c12d26b90dd3681983bcda4b1c28165c09429b6886f8e484e88e5": [
+  {
+   "name": "GALA 汤泽滑雪场",
+   "local": "ガーラ湯沢スキー場",
+   "region": "日本·新潟·越后汤泽",
+   "kind": "景点",
+   "source": "https://ja.wikipedia.org/wiki/%E3%82%AC%E3%83%BC%E3%83%A9%E6%B9%AF%E6%B2%A2%E3%82%B9%E3%82%AD%E3%83%BC%E5%A0%B4",
+   "photo": {
+    "caption": "GALA 汤泽滑雪场",
+    "credit": "Roodee",
+    "lic": "CC BY 2.0",
+    "license": "https://creativecommons.org/licenses/by/2.0",
+    "page": "https://commons.wikimedia.org/wiki/File:Gala_Yuzawa_03.jpg",
+    "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/e/e3/Gala_Yuzawa_03.jpg/500px-Gala_Yuzawa_03.jpg"
+   },
+   "point": [
+    138.77861111,
+    36.95138889
+   ],
+   "recorded": 1798419183,
+   "reason": "越后汤泽一带与铁路车站相接的山地雪场。",
+   "play": "先确认雪季列车和缆车的运行情况，给租借装备留出时间。"
+  },
+  {
+   "name": "汤泽高原滑雪场",
+   "local": "湯沢高原スキー場",
+   "region": "日本·新潟·越后汤泽",
+   "kind": "景点",
+   "source": "https://ja.wikipedia.org/wiki/%E6%B9%AF%E6%B2%A2%E9%AB%98%E5%8E%9F%E3%82%B9%E3%82%AD%E3%83%BC%E5%A0%B4",
+   "photo": {
+    "caption": "汤泽高原滑雪场",
+    "credit": "Abasaa",
+    "lic": "Public domain",
+    "license": "https://creativecommons.org/publicdomain/mark/1.0/",
+    "page": "https://commons.wikimedia.org/wiki/File:Yuzawa_Kogen_Ski_Area.JPG",
+    "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/6/6d/Yuzawa_Kogen_Ski_Area.JPG/500px-Yuzawa_Kogen_Ski_Area.JPG"
+   },
+   "point": [
+    138.79388889,
+    36.94111111
+   ],
+   "recorded": 1798419183,
+   "reason": "山上能看到汤泽盆地和周围山脉，山脚靠近温泉街。",
+   "play": "看当天积雪与山顶风力，选适合的雪区后再上山。"
+  },
+  {
+   "name": "岩原滑雪场",
+   "local": "岩原スキー場",
+   "region": "日本·新潟·越后汤泽",
+   "kind": "景点",
+   "source": "https://ja.wikipedia.org/wiki/%E5%B2%A9%E5%8E%9F%E3%82%B9%E3%82%AD%E3%83%BC%E5%A0%B4",
+   "photo": {
+    "caption": "岩原滑雪场",
+    "credit": "Famifamifami",
+    "lic": "Public domain",
+    "license": "https://creativecommons.org/publicdomain/mark/1.0/",
+    "page": "https://commons.wikimedia.org/wiki/File:Iwappara.jpg",
+    "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/9/94/Iwappara.jpg/500px-Iwappara.jpg"
+   },
+   "point": [
+    138.84444444,
+    36.93888889
+   ],
+   "recorded": 1798419183,
+   "reason": "开阔的坡面是岩原一带雪场容易辨认的景色。",
+   "play": "对照当天雪道图选择坡度，留出在山脚休息的时间。"
+  },
+  {
+   "name": "汤泽中里雪场",
+   "local": "湯沢中里スノーリゾート",
+   "region": "日本·新潟·越后汤泽",
+   "kind": "景点",
+   "source": "https://ja.wikipedia.org/wiki/%E6%B9%AF%E6%B2%A2%E4%B8%AD%E9%87%8C%E3%82%B9%E3%83%8E%E3%83%BC%E3%83%AA%E3%82%BE%E3%83%BC%E3%83%88",
+   "photo": {
+    "caption": "汤泽中里雪场",
+    "credit": "くろふね",
+    "lic": "CC BY 3.0",
+    "license": "https://creativecommons.org/licenses/by/3.0",
+    "page": "https://commons.wikimedia.org/wiki/File:%E8%B6%8A%E5%BE%8C%E4%B8%AD%E9%87%8C%E4%BB%98%E8%BF%91%E3%81%AE%E9%A2%A8%E6%99%AF_-_panoramio_(1).jpg",
+    "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/1/1d/%E8%B6%8A%E5%BE%8C%E4%B8%AD%E9%87%8C%E4%BB%98%E8%BF%91%E3%81%AE%E9%A2%A8%E6%99%AF_-_panoramio_%281%29.jpg/500px-%E8%B6%8A%E5%BE%8C%E4%B8%AD%E9%87%8C%E4%BB%98%E8%BF%91%E3%81%AE%E9%A2%A8%E6%99%AF_-_panoramio_%281%29.jpg"
+   },
+   "point": [
+    138.84888888889,
+    36.909722222222
+   ],
+   "recorded": 1798419183,
+   "reason": "雪场位于越后中里一带，山脚能看见铁路沿线的雪景。",
+   "play": "先确认开放的玩雪及滑雪区域，回程预留换装时间。"
+  },
+  {
+   "name": "雪国馆",
+   "local": "湯沢町歴史民俗資料館 「雪国館」",
+   "region": "日本·新潟·越后汤泽",
+   "kind": "博物馆",
+   "source": "https://ja.wikipedia.org/wiki/%E6%B9%AF%E6%B2%A2%E7%94%BA%E6%AD%B4%E5%8F%B2%E6%B0%91%E4%BF%97%E8%B3%87%E6%96%99%E9%A4%A8_%E3%80%8C%E9%9B%AA%E5%9B%BD%E9%A4%A8%E3%80%8D",
+   "photo": {
+    "caption": "雪国馆",
+    "credit": "うなぎや",
+    "lic": "CC BY-SA 4.0",
+    "license": "https://creativecommons.org/licenses/by-sa/4.0",
+    "page": "https://commons.wikimedia.org/wiki/File:Yuzawa_Yukigunikan.jpg",
+    "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/a/a5/Yuzawa_Yukigunikan.jpg/500px-Yuzawa_Yukigunikan.jpg"
+   },
+   "point": [
+    138.80550556,
+    36.93898611
+   ],
+   "recorded": 1798419183,
+   "reason": "汤泽的历史民俗资料馆记录了当地人如何度过漫长雪季。",
+   "play": "在展厅看雪地生活用具，再找一找文学作品里的汤泽。"
+  }
+ ],
+ "08efcd24f23f9d74ccc70a7f3abf759e501a9ccdd917ade7b2a65917ea5651cc": [
+  {
+   "name": "草津温泉",
+   "local": "",
+   "region": "日本·群马·草津",
+   "kind": "温泉",
+   "source": "https://ja.wikipedia.org/wiki/%E8%8D%89%E6%B4%A5%E6%B8%A9%E6%B3%89",
+   "photo": {
+    "caption": "草津温泉",
+    "credit": "おにく",
+    "lic": "CC0",
+    "license": "https://creativecommons.org/publicdomain/zero/1.0/",
+    "page": "https://commons.wikimedia.org/wiki/File:Yubatake_(Kusatsu_Onsen).jpg",
+    "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/6/6b/Yubatake_%28Kusatsu_Onsen%29.jpg/500px-Yubatake_%28Kusatsu_Onsen%29.jpg"
+   },
+   "point": [
+    138.596639,
+    36.622806
+   ],
+   "recorded": 1798419183,
+   "reason": "汤畑的木槽与蒸汽是群马草津温泉街的标志。",
+   "play": "绕汤畑走一圈，看看温泉水如何沿木槽流下，再到浴场休息。"
+  }
+ ]
+}

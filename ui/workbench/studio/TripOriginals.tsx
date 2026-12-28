@@ -16,6 +16,7 @@ import {downloadOutputFile,fileSize} from '../../../src/data/outputFiles';
 import {archiveTripOriginal,attachTripPlace,collectTripOriginal} from '../../../src/data/studioStore';
 import {attachedPlaces,recognitionContext,type TripOriginal} from '../../../src/data/tripMaterials';
 import {placeItem,type StudioPlace} from '../../../src/data/travelStudio';
+import {matchTripPlaces} from '../../../src/data/tripCatalog';
 import {publicImageLink} from '../../../src/data/publicImageLink';
 import {message,useStudio} from './context';
 import {StopPlacePicker} from './StopPlacePicker';
@@ -25,8 +26,12 @@ const PdfPreview=lazy(()=>import('../../../src/components/runtime/PdfPreview'));
 const kind={pdf:'PDF',text:'摘录',link:'网页',image:'图片'};
 
 export function TripCollector({close}:{close:()=>void}){
-  const {note,go,notify}=useStudio();
+  const {note,go,notify,places}=useStudio();
   const [body,text]=useState(''),[url,link]=useState('');
+  const matches=useMemo(()=>matchTripPlaces([body,url].join('\n'),places,true),[body,url,places]);
+  const [skipped,skip]=useState<string[]>([]);
+  const label=(p:StudioPlace)=>JSON.stringify([p.name,p.region]);
+  const cards=matches.map(label).filter(key=>!skipped.includes(key));
   const [file,choose]=useState<File>();
   const [picking,pick]=useState(false);
   const project=useTripProject();
@@ -35,15 +40,26 @@ export function TripCollector({close}:{close:()=>void}){
   function files(list:FileList|null){
     if(!list?.length)return;
     if(list.length>1){flag('每次保存一份原件，方便分别识别。');return}
-    choose(list[0]);flag('');
+    const selected=list[0];
+    if(/\.(?:txt|md)$/i.test(selected.name)){
+      if(selected.size>200000){flag('文字文件过大，请选择一段摘录');return}
+      wait(true);
+      void selected.text().then(value=>{
+        if(!value.trim()||value.includes('\u0000')||value.length+body.length+1>50000)throw Error('请上传不超过 50,000 字的纯文本摘录');
+        text([body,value].filter(Boolean).join('\n'));flag('');
+      }).catch(e=>flag(message(e))).finally(()=>wait(false));
+      return;
+    }
+    choose(selected);flag('');
   }
   async function submit(){
     if(pending.current)return;
     pending.current=true;wait(true);
     try{
-      const result=await collectTripOriginal(note.id,{body,url,file});
+      const result=await collectTripOriginal(note.id,{body,url,file,cards:matches.length?cards:undefined});
       close();go('sources');
-      notify(result.studio?.collected?.[0].placeKeys?.length?'已保存原件，地点可在想法和探索中查看':'已保存到素材收集站');
+      const total=result.studio?.collected?.[0].placeKeys?.length;
+      notify(total?'已生成 '+total+' 张地点卡，点加号选择日期':'已保存素材，打开原件可继续识别地点');
     }catch(e){flag(message(e));pending.current=false;wait(false)}
   }
   if(picking)return <TripProjectPicker close={()=>pick(false)} done={()=>{close();go('sources')}}/>;
@@ -56,13 +72,19 @@ export function TripCollector({close}:{close:()=>void}){
       {project&&!file&&!body&&!url&&<button type="button" className="qds-action" onClick={()=>pick(true)}><Icon name="folder" size={15}/>从项目资料引用</button>}
       <textarea value={body} onChange={e=>text(e.target.value)} rows={4} maxLength={50000} aria-label="素材内容" placeholder="粘贴摘录，或写下想去的地方"/>
       <input type="url" value={url} aria-label="网页链接" onChange={e=>link(e.target.value)} placeholder="原网页或地图链接（选填）"/>
-      <input ref={picker} hidden type="file" accept="application/pdf,image/png,image/jpeg,image/webp" aria-label="添加原件"
+      <input ref={picker} hidden type="file" accept=".txt,.md,application/pdf,image/png,image/jpeg,image/webp" aria-label="添加原件"
         onChange={e=>{files(e.currentTarget.files);e.currentTarget.value=''}}/>
       {file?<div className="qds-section-head"><span>{file.name} · {fileSize(file.size)}</span>
         <button type="button" className="qds-icon" aria-label="取消附件" onClick={()=>choose(undefined)}><Icon name="close" size={15}/></button></div>:
-        <button type="button" className="qds-drop-original" onClick={()=>picker.current?.click()}><Icon name="attachment" size={16}/>拖放或选择 PDF、图片</button>}
+        <button type="button" className="qds-drop-original" disabled={saving} onClick={()=>picker.current?.click()}><Icon name="attachment" size={16}/>拖放或选择 PDF、图片、TXT、Markdown</button>}
+      {matches.length>0?<div className="qds-import-choices">
+        <span className="qds-meta">在本机匹配到 {matches.length} 处，选择要保留的地点</span>
+        <div>{matches.map(p=><button type="button" key={label(p)} aria-pressed={cards.includes(label(p))}
+          onClick={()=>skip(old=>old.includes(label(p))?old.filter(k=>k!==label(p)):[...old,label(p)])}>
+          {cards.includes(label(p))&&<Icon name="check" size={13}/>}{p.name}</button>)}</div>
+      </div>:(file||url.trim()||body.trim())&&<span className="qds-meta">未匹配到具体地点。保存后可选择网页、图片或 PDF 页面交给 Agent 识别。</span>}
       {warning&&<p role="alert">{warning}</p>}
-      <footer><span>原件留在本机，按需交给 Agent</span><button type="submit" disabled={saving} className="qr-primary-action">保存原件</button></footer>
+      <footer><span>本地匹配，按需交给 Agent</span><button type="submit" disabled={saving} className="qr-primary-action">{cards.length?'保存并生成 '+cards.length+' 张卡片':'保存原件'}</button></footer>
     </form>
   </ModalDialog>;
 }
@@ -260,6 +282,7 @@ export function TripOriginals({compact=false}:{compact?:boolean}){
           <button type="button" className="qds-text" onClick={()=>open(p)}><Icon name="map-pin" size={14}/><span>{p.name}</span></button>
           {!compact&&<button type="button" className="qds-icon" aria-label={'安排行程 '+p.name} title="加入行程" onClick={()=>arrange(placeItem(p))}><Icon name="plus" size={16}/></button>}
         </div>)}
+        {!linked.length&&!compact&&!missing&&<button type="button" className="qds-action" onClick={()=>read({id:c.id,mark:false})}>查看并识别地点</button>}
         {!linked.length&&!compact&&!c.projectRef&&c.kind==='text'&&c.body.trim().length<48&&
           <button type="button" className="qds-text" onClick={()=>read({id:c.id,mark:true})}>
             <Icon name="map-pin" size={14}/>关联地点</button>}

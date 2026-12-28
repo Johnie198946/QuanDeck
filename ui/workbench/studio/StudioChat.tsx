@@ -124,7 +124,7 @@ export function Author({name,turn}:{name?:string;turn?:StudioTurn}){
 function CatalogStatus({result}:{result:NonNullable<StudioTurn['result']>}) {
   const c=result.catalog;
   const text=[
-    c?.reused&&'从共享地点库取回 '+c.reused+' 张卡片',
+    c?.reused&&(c.outline?.local?'从地点库及本机快照取回 ':'从共享地点库取回 ')+c.reused+' 张卡片',
     c?.saved&&'共享地点库已新增或补全 '+c.saved+' 张公开卡片',
     c?.offline==='connection'&&'共享地点库连接未完成，回复已保存在笔记中',
     c?.offline==='signed-out'&&'这次历史推荐仅保存在本机',
@@ -342,6 +342,8 @@ function Reply({turn,live,visible,onWrite}:{turn:StudioTurn;live?:Job;visible:bo
   const side=useSidebar();
   const [review,show]=useState(false);
   const receipt=turn.result,s=receipt&&completeAnswer(receipt).shape;
+  const early=turn.outline;
+  const outline=(receipt?.catalog?.outline??early?.catalog?.outline);
   const p=live?.progress;
   const activity=live&&studioActivity(live,turn);
   const fresh=useRef(!receipt);
@@ -447,6 +449,11 @@ function Reply({turn,live,visible,onWrite}:{turn:StudioTurn;live?:Job;visible:bo
     {turn.dialogue&&replies?.map(({question,answer},i)=><div className="qds-me" key={i}><small>{question}</small>{answer}</div>)}
     {turn.dialogue&&issue&&<p className="qds-meta" role="status">{issue}</p>}
     {side&&<ImpactFindings check={side.check} turn={turn}/>}
+    {outline&&<div className="qds-trip-outline-answer">
+      {early&&!receipt&&<><strong>地点库建议</strong><p>{early.shape.answer}</p></>}
+      {early&&!receipt&&latest&&!note.projectTripPlan?.days.some(d=>d.items.length)&&!turn.stopped&&
+        <button type="button" className="qds-text" onClick={()=>go('schedule')}>查看 {outline.days.length} 天草案和地图<Icon name="chevron-right" size={14}/></button>}
+    </div>}
     {live&&p?.planning&&!receipt?<div className="qds-progress">
       <Author name={p.provider}/>
       <PlanProgress compact progress={p} saved={turn.candidates} paused={live.cancelled} filled={filled}/>
@@ -457,12 +464,12 @@ function Reply({turn,live,visible,onWrite}:{turn:StudioTurn;live?:Job;visible:bo
     </div>:live&&p&&!receipt?<div className="qds-progress" aria-busy="true">
       <Author name={p.provider}/>
       {flightSearch?<FlightWebSearch searching startedAt={turn.at} cards={p.flightCards} summary={p.flightSummary} label="正在用 Ego Lite 查航班"/>:
-        <WebSearch startedAt={turn.at} rows={p.preview?.shape.sources??p.sources} searching={activity?.looking} defaultOpen={activity?.looking}
+        <WebSearch startedAt={turn.at} rows={p.preview?.catalog?.outline?p.sources:p.preview?.shape.sources??p.sources} searching={activity?.looking&&!outline} defaultOpen={activity?.looking&&!outline}
           label={activity?.looking?[activity.label,activity.detail].filter(Boolean).join(' · '):undefined}/>}
       {flightSearch&&!!p.flightCards?.length&&<TravelFlightList cards={p.flightCards} inline/>}
       {p.update&&!p.text&&!live.cancelled&&<p className="qds-meta" role="status">{p.update}</p>}
       {p.text&&<StreamingResponse text={p.text} className="qds-stream" active={!live.cancelled&&!live.background}><ResultMarkdown text={streamingMarkdownPreview(p.text)}/></StreamingResponse>}
-      {turn.mode==='ideas'&&p.stage==='searching'&&!p.text&&!p.ideas?.length&&!turn.candidates&&!live.cancelled&&<PreviousIdeas question={turn.question}/>}
+      {turn.mode==='ideas'&&p.stage==='searching'&&!outline&&!p.text&&!p.ideas?.length&&!turn.candidates&&!live.cancelled&&<PreviousIdeas question={turn.question}/>}
       {live.background&&turn.mode==='plan'?
         active&&<button type="button" className="qds-text" onClick={()=>go(studio.planning?'schedule':'body')}>
           {studio.planning?'行程已采用，可继续查交通':'查看正文'} <Icon name="arrow-right" size={14}/></button>:
@@ -478,12 +485,14 @@ function Reply({turn,live,visible,onWrite}:{turn:StudioTurn;live?:Job;visible:bo
         {p.outline.map((v,i)=><p key={i}>{i+1}　{v}</p>)}</details>}
     </div>:receipt&&s?<div className="qds-answer" data-fresh={fresh.current||undefined}>
       <Author name={receipt.stats[0]?.provider??(receipt.catalog?.reused?'共享地点库':receipt.mode==='flights'&&s.flightCards?.length?'Ego Lite':undefined)} turn={turn}/>
-      {s.flightCards?.length?<FlightWebSearch rows={s.sources} cards={s.flightCards}/>:<WebSearch rows={s.sources}/>}
+      {s.flightCards?.length?<FlightWebSearch rows={s.sources} cards={s.flightCards}/>:!receipt.catalog?.outline&&<WebSearch rows={s.sources}/>}
       {pendingDays?<><p>本轮只填入了前 {turn.filledDays} 天。后续安排保留为建议，当前行程不变。</p>
         <details className="qds-sources"><summary>查看建议说明和核对进度</summary>
           {replyText}{receipt.planning&&<PlanChecks value={receipt.planning}/>}
         </details></>:replyText}
       {!typing&&<>
+      {outline&&latest&&!note.projectTripPlan?.days.some(d=>d.items.length)&&!turn.stopped&&
+        <button type="button" className="qds-text" onClick={()=>go('schedule')}>查看 {outline.days.length} 天草案和地图<Icon name="chevron-right" size={14}/></button>}
       {!pendingDays&&receipt.planning&&<PlanChecks value={receipt.planning}/>}
       {receipt.unstructured&&<p className="qds-meta">已保留原回复，这次未生成结构化卡片。</p>}
       {!!turn.findings?.length&&<details className="qds-finding-reply"><summary>{findingSummary(turn.findings)}</summary><TripFindingList turn={turn}/></details>}
@@ -495,7 +504,7 @@ function Reply({turn,live,visible,onWrite}:{turn:StudioTurn;live?:Job;visible:bo
         <span><small>{s.days.length?'行程建议 · '+s.days.length+' 天 · '+s.days.reduce((n,d)=>n+d.events.length,0)+' 项活动':'可编辑文档'}</small>
           <b>{s.title||note.title}</b>{!pendingDays&&<span className="qds-brief">{s.answer||s.document?.slice(0,88)}</span>}
           <em>{pendingDays?'查看建议':active?turn.mode==='plan'&&studio.planning?'查看行程':'打开正文':turn.applied?'回看这版':s.days.length?'查看并选择':'预览新稿'} <Icon name="external" size={12}/></em></span>
-      </button>:written.length&&(s.places.length||s.legs.length)?<details className="qds-sources">
+      </button>:receipt.catalog?.outline?null:written.length&&(s.places.length||s.legs.length)?<details className="qds-sources">
         <summary>参考地点与交通</summary><Responses result={receipt} turn={turn}/></details>:<Responses result={receipt} turn={turn}/>}
       {(receipt.catalog||receipt.reviewTimedOut)&&<CatalogStatus result={receipt}/>}
       {!doc&&!!remainingReview(receipt).length&&<button className="qds-text qds-risk" type="button" onClick={()=>go('sources')}><Icon name="alert" size={13}/>{remainingReview(receipt).length} 项需核对</button>}

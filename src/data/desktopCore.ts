@@ -12,6 +12,7 @@ export { noteStayHistory, noteTravelCardInstructions, flightCardSchema, noteBrow
 export { receiptFlightResults } from './receiptFlightResults';
 export { readAgentTravelReply } from './agentTravelCards';
 export { itineraryBrief } from './itineraryDraft';
+export { outlineScope } from './tripOutline';
 export {operationContext,tripOperationContext} from './tripOperations';
 export {readAlternatives} from './tripAlternatives';
 export { readContextEvidence } from './contextEvidence';

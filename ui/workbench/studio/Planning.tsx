@@ -17,6 +17,9 @@ import {TripOriginals} from './TripOriginals';
 import {ProjectReferenceButton} from './TripProjectPicker';
 import {TripFeedback} from './TripUpdate';
 import {SuggestRoute} from './SuggestRoute';
+import {currentOutline} from '../../../src/data/tripOutline';
+import {TripOutline} from './TripOutline';
+import {TripFinder} from './TripFinder';
 export function Proposal(){
   const {studio,preview}=useStudio();
   const turn=nextProposal(studio);
@@ -38,7 +41,9 @@ export function Ideas(){
   const {batch,latest:round}=recommendedPlaces(studio,places);
   const fresh=plan?.days.some(d=>d.items.length)&&round&&!round.expansion&&
     studio.turns.indexOf(round)>studio.turns.findIndex(t=>t.id===studio.activePlanId)?batch.filter(p=>!studio.favorites.includes(p.key)):[];
-  const more=orderedIdeas(studio,places).filter(p=>!studio.favorites.includes(p.key)&&!fresh.includes(p));
+  const outline=!plan?.days.some(d=>d.items.length||d.title||d.routeCard)&&currentOutline(studio);
+  const more=orderedIdeas(studio,places).filter(p=>!studio.favorites.includes(p.key)&&!fresh.includes(p)&&
+    !(outline&&outline.places.some(item=>item.key===p.key)));
   const title=setup.destination||'我的旅行';
   const scheduled=plan?.days.some(d=>d.items.length);
   const idea=studio.seed.replace(/^我?(想去|打算去|想逛逛|准备去|计划去)\s*/u,'').replace(/[。！!？?]+$/u,'').trim();
@@ -57,14 +62,16 @@ export function Ideas(){
         </div>
       </div>
       <div className="qds-actions">
-        {!!places.length&&<MoreIdeas inHeader/>}
-        {scheduled?<button type="button" className="qr-primary-action" onClick={()=>go('schedule')}>查看行程<Icon name="arrow-right" size={14}/></button>:
+        {!!places.length&&!outline&&<MoreIdeas inHeader/>}
+        {outline?null:scheduled?<button type="button" className="qr-primary-action" onClick={()=>go('schedule')}>查看行程<Icon name="arrow-right" size={14}/></button>:
           !places.length?!busy&&<button type="button" className="qr-primary-action" onClick={()=>ask('ideas','结合刚才的讨论，推荐适合我的地点和体验。',undefined,{updateView:'ideas'})}><Icon name="map-pin" size={14}/>找好玩的地方</button>:
           <>{!!saved.length&&<button type="button" className="qds-action" onClick={()=>go('schedule')}><Icon name="list-bullets" size={14}/>去排行程 · {saved.length}</button>}
             {!nextProposal(studio)&&<SuggestRoute primary/>}</>}
       </div>
     </div>
-    {original&&<div className="qds-intent">
+    <TripFinder/>
+    {outline&&<TripOutline key={outline.id} route={outline}/>}
+    {original&&!outline&&<div className="qds-intent">
       {change&&<div className="qds-intent-revision">
         <span>最初想法</span><span><Icon name="calendar" size={14}/>已调整
           <del>{change.before}</del><Icon name="arrow-right" size={13}/><strong>{change.after}</strong></span>

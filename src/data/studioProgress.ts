@@ -47,7 +47,7 @@ export function studioClock(now=()=>performance.now()){
       if(text?.trim()||excerpt?.text.trim())times.firstTextMs??=elapsed();
       // A streamed title or partial event can be shown, but only parsed
       // previews establish how many days are actually available for reuse.
-      if(firstActivity||draftDays?.length||ideas?.length||flightCards?.length)times.firstPreviewMs??=elapsed();
+      if(firstActivity||draftDays?.length||ideas?.length||flightCards?.length||preview?.catalog?.outline?.days.length)times.firstPreviewMs??=elapsed();
       if(preview?.mode==='plan'&&preview.shape.days.length){
         times.firstDayMs??=elapsed();
         if(preview.shape.days.length===(planning?.total??preview.planning?.total))times.allDaysMs??=elapsed();

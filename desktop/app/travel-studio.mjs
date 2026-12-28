@@ -9,6 +9,7 @@ import {outputGuide,unpack,galleryGuide,ideaFormat} from './travel-contract.mjs'
 import {readTravelReceipt,publicLink,previewIdeas,previewSources} from './travel-receipt.mjs';
 import {readIdeas,attachIdeaArticles,findIdeaSources,addedIdeaPages} from './travel-ideas.mjs';
 import {withTravelCatalog} from './travel-catalog.mjs';
+import {withTripOutline} from './travel-outline.mjs';
 import {dialogueGuide,dialogueShape,dialoguePreview,checkDialogueAttachments,recoverVenueCover} from './travel-dialogue.mjs';
 import {composeFlights} from './travel-flights.mjs';
 import {gatherIdeaCovers,ideaRegions} from './travel-idea-photos.mjs';
@@ -42,6 +43,7 @@ export async function composeStudio(input,options) {
         input.operation||input.planBrief||input.flight||input.workspace||input.imageIds||options.impactCheck)
       throw Error('请从旅行对话中继续。');
   }
+  if(options.route)return withTripOutline(input,options,composeWithAgent);
   if(options.publicTrip)return withTravelCatalog(input,options,composeWithAgent,recoverVenueCover);
   return composeWithAgent(input,options);
 }
@@ -358,7 +360,7 @@ async function composeTurn(input,{connection,assist,signal,readLibrary,readAttac
   const reviewDeps={ask,guard,check,connection,reader,signal,intent,report,days};
   if(progressive){
     try{
-      return await draftItinerary(input,{...reviewDeps,stats,railCache});
+      return await draftItinerary(input,{...reviewDeps,stats,railCache,outline:catalogJob?.outline});
     }finally{
       // A stopped or malformed later segment must also release its checks.
       controller.abort();

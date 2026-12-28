@@ -128,6 +128,8 @@ export function placePreview(event:StudioProgress,turn:StudioTurn,noteId:string,
   if(draft&&(!Number.isInteger(draft.total)||draft.total<1||draft.total>60||!result.shape.days.length||
     result.shape.days.length>draft.total||result.shape.days.some(d=>!d.events.length)))return;
   const {shape}=result;
+  if(result.catalog?.outline&&event.stage==='checking'&&result.catalog.reused===shape.places.length&&
+    !result.stats.length&&!shape.days.length&&(turn.dialogue||turn.mode==='plan'))return {...result,raw:''};
   // A catalog preview is a complete public receipt for the available cities.
   // Do not discard its photos while the same turn supplies missing places.
   if(turn.dialogue){
@@ -155,6 +157,10 @@ export function placePreview(event:StudioProgress,turn:StudioTurn,noteId:string,
 export function canFinishInBackground(turn:StudioTurn|undefined){
   if(!turn||turn.work||turn.reference||turn.error||turn.result)return false;
   const draft=turn.candidates;
+  // A complete editable catalogue route can take a refinement immediately.
+  // No provider text, clarification or partial day is treated as an answer.
+  if(turn.dialogue&&!turn.stopped&&!turn.dismissed&&turn.outline?.requestId===turn.id&&
+    turn.outline.mode===turn.mode&&turn.outline.catalog?.outline?.days.length)return true;
   // A partial cache hit is displayed while the provider is still speaking.
   // Only the provider's completed receipt can release this input.
   if(turn.dialogue&&!draft?.stats.length)return false;

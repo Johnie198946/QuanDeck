@@ -109,6 +109,9 @@ export function tripBrief(studio:Studio,plan?:TripPlan){
   }
   for(const t of tripTurns(studio)){
     const q=t.question;
+    const festival=q.match(/20\d\d\s*年\s*(?:过年|春节|农历新年)(?:前后|期间)?(?:\s*[（(]\s*(?:1[0-2]|0?[1-9])\s*月\s*[）)])?/u);
+    if(festival&&!studio.trip?.when&&!info.start&&!/如果|假如|可能|不去|[？?]/u.test(q))
+      info.when=festival[0].replace(/\s+/g,'');
     if(q===studio.seed||/比如|举例|假如|如果|可能|要不要|还是|[?？]|不去|不想|改天|改签/.test(q))continue;
     const duration=/(?:待|玩|留在|一共|全程|总共|总计|旅行|出游|改为|改成|行程|共|^)\s*[0-9一二两三四五六七八九十]{1,3}\s*(?:天|日游)/u.test(q);
     const range=/\d{1,2}\s*[月./-]\s*\d{1,2}\s*[日号]?\s*(?:到|至|[-~—～])\s*\d/.test(q);
