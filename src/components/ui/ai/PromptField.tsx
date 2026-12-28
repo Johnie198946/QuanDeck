@@ -18,7 +18,7 @@ const LIFT = [0.32, 0.72, 0, 1] as const
 // the words rise toward the thread above the box, where the sent message lands
 const RISE = 32
 
-type Props=ComponentProps<'textarea'> & {hints?:readonly string[];grow?:boolean};
+type Props=ComponentProps<'textarea'> & {hints?:readonly string[];grow?:boolean;nativeDraft?:boolean};
 type Layer={box:CSSProperties;copy:CSSProperties};
 
 function measure(field:HTMLTextAreaElement):Layer {
@@ -99,7 +99,7 @@ function watchCaret(el: HTMLTextAreaElement) {
 
 // Keep the native textarea as the actual editing surface. The presentation
 // layer has no selectable content, form value, focus or pointer handling.
-export function PromptField({ref,hints,placeholder,value,grow=true,onFocus,onBlur,onKeyDown,...field}:Props) {
+export function PromptField({ref,hints,placeholder,value,grow=true,nativeDraft=false,onFocus,onBlur,onKeyDown,...field}:Props) {
   const input=useRef<HTMLTextAreaElement>(null);
   useImperativeHandle(ref,()=>input.current!,[]);
   const reduced=useReducedEffects();
@@ -109,6 +109,10 @@ export function PromptField({ref,hints,placeholder,value,grow=true,onFocus,onBlu
   const [ghost,show]=useState<ReturnType<typeof fly>>();
   const pending=useRef<ReturnType<typeof fly>|undefined>(undefined);
   const text=typeof value==='string'?value:'';
+  // In long notes React's controlled textarea also replaces the default text
+  // node on every keystroke. That invalidates distant :has() styles. Keep the
+  // browser's live value and only write back a restore, preset or clear.
+  const sizeInJS=grow&&!(nativeDraft&&CSS.supports('field-sizing','content'));
   const hintCount=!reduced && !text && !focused && !field.disabled && placeholder ? hints?.length ?? 0 : 0;
   const hint=hintCount && index ? hints?.[index-1] : undefined;
   const showingHint=!!hint;
@@ -119,18 +123,19 @@ export function PromptField({ref,hints,placeholder,value,grow=true,onFocus,onBlu
   useLayoutEffect(()=>{
     const el=input.current;
     if (!el) return;
+    if (nativeDraft && el.value!==text) el.value=text;
     if (!text && pending.current && !reduced) show(pending.current);
     else if (text||reduced) show(undefined);
     pending.current=undefined;
-    if (!grow) return;
+    if (!sizeInJS) return;
     // Empty single-line composers already have a CSS minimum. Measuring
     // one during startup would synchronously lay out the entire dashboard.
     if (text || el.rows !== 1 || el.style.height) fitInput(el,measured.current && !reduced);
     measured.current=true;
-  },[text,grow,reduced]);
+  },[text,nativeDraft,sizeInJS,reduced]);
   useLayoutEffect(()=>{
     const el=input.current;
-    if(!el || !grow)return;
+    if(!el || !sizeInJS)return;
     let width:number|undefined, frame=0;
     const observer=new ResizeObserver(([entry])=>{
       const next=entry.contentRect.width;
@@ -145,7 +150,7 @@ export function PromptField({ref,hints,placeholder,value,grow=true,onFocus,onBlu
     });
     observer.observe(el);
     return ()=>{observer.disconnect();cancelAnimationFrame(frame);};
-  },[grow]);
+  },[sizeInJS]);
   useLayoutEffect(()=>{
     const el=input.current;
     if (!el||!showingHint) return;
@@ -215,7 +220,7 @@ export function PromptField({ref,hints,placeholder,value,grow=true,onFocus,onBlu
     return ()=>{parent.removeEventListener('click',press,true);parent.removeEventListener('submit',submit,true);};
   },[reduced]);
   return <>
-    <textarea {...field} ref={input} data-slot="prompt-box-input" value={value} placeholder={placeholder}
+    <textarea {...field} ref={input} data-slot="prompt-box-input" value={nativeDraft?undefined:value} placeholder={placeholder}
       data-hint={hint && layer && !ghost ? true:undefined}
       onInput={e=>{pending.current=undefined;field.onInput?.(e)}}
       onFocus={e=>{focus(true);onFocus?.(e)}}

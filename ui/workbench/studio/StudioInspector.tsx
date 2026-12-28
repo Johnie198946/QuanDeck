@@ -94,8 +94,12 @@ export function InspectorActions({selection}:{selection?:NoteSelection}){
       aria-controls={side.id+'-work'} aria-label="查看批注与任务" title={selection?'给选段加批注':'查看批注与任务'}
       onMouseDown={e=>e.preventDefault()} onClick={()=>{
         if(selection){side.work({id:'annotation',selection});return}
+        const previous=document.activeElement;
         side.work();
         requestAnimationFrame(()=>{
+          // A click or a new selection can put the caret back in the editor
+          // or the chat field before the sidebar's first frame.
+          if(document.activeElement!==previous&&document.activeElement!==document.body)return;
           const pane=side.host?.querySelector<HTMLElement>('.qn-work');
           const draft=pane?.querySelector<HTMLElement>('.qn-work-annotation textarea');
           if(pane&&!draft)pane.scrollTop=0;

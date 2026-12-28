@@ -332,6 +332,7 @@ ModalDialog 接收 `aria-label` 或 `aria-labelledby`，可通过 `aria-describe
 - 笔记库保留全部检索内容、列表行、标题与键盘入口。连续滚动时保留卡片尺寸和默认插画，停止滚动后按最终可见范围加载附近的预览和操作。键盘聚焦时立即显示操作，保留已聚焦、正在操作或打开弹窗的行。按原笔记 ID 恢复阅读位置。
 - 长文复用未改动的段落和标题。输入、粘贴、撤销及节点移位后，在读取正文前处理待送达的 DOM 变动。带复选框的段落重新读取实时状态。没有批注或回执时，跳过对应的定位与高亮测量。
 - 工作笔记把标题和段落的初始文字随页面一起挂载。输入时保留光标，只有浏览器插入换行元素时才读取排版后的文字。照片对话和逐图摘录先显示缩略图，放大和复制沿用正文的清晰图片。打开、退出、编辑和重开回归见 `tests/worknote-open.browser.mjs`。
+- 笔记对话通过 `PromptField` 的 `nativeDraft` 保留原生输入、选区和输入法组词。恢复、预填和清空时才回写变化的值。优先用 `field-sizing: content` 随文字增高。输入和发送按钮状态变化时，样式计算应限于相关控件。两种动效设置、中文组词、跨笔记草稿和迟到的发送回执见 `tests/note-chat-typing.browser.mjs`。
 - 回归用例见 `tests/idle-performance.browser.mjs`、`tests/dock-idle.browser.mjs`、`tests/agent-wait-performance.browser.mjs` 和 `tests/note-writer-performance.browser.mjs`。
 
 ## 导航、进展与 AI 反馈

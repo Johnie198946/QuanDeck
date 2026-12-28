@@ -505,7 +505,7 @@ dialog>.modalBody{display:block;width:100%;overflow:auto;min-height:0;padding:20
 .projectField input{flex:1;width:0;min-width:0;color:var(--ink);caret-color:var(--brand);outline:none;box-shadow:none;border:0;padding:0;font:inherit}
 .projectField input::placeholder{color:var(--muted)}
 .projectField .projectReturn{color:var(--muted)}
-.projectField:has(input:placeholder-shown) .projectReturn{opacity:0}
+.projectField input:placeholder-shown + .projectReturn{opacity:0}
 .projectEntry .warn{margin:4px 0 4px 44px;font-size:12px}
 .hintAct.addProject{border:0;padding-inline:10px;color:var(--muted)}
 @media(hover:hover) and (pointer:fine){
@@ -521,7 +521,7 @@ dialog>.modalBody{display:block;width:100%;overflow:auto;min-height:0;padding:20
    .projectEntry .projectBranch path{animation:qd-child-branch .22s var(--ease) both}
    .projectEntry .projectField{animation:qd-child-appear .22s 45ms var(--ease) both}
    .projectField .projectReturn{transition:opacity .15s,translate .18s var(--ease)}
-   .projectField:has(input:placeholder-shown) .projectReturn{translate:-4px 0}
+   .projectField input:placeholder-shown + .projectReturn{translate:-4px 0}
  }
 }
 .indent{color:#a7a39e}

@@ -597,6 +597,9 @@ export function StudioChat({notes,hidden,job,close,quote,clear,manage,flush,open
   const {auto,route,purpose,reuse,follow}=studioInput(text,{studio,selected:channel,images:!quote&&!reference?pasted.draft?.images:undefined,direct});
   const travel=!direct&&route.channel==='travel',busy=!!job;
   const {thread,latest,jump}=useReplyScroll(studio.turns.at(-1)?.id,hidden||!!side?.selected);
+  const visible=!hidden&&!side?.selected;
+  const replies=useMemo(()=>studio.turns.map(t=><Reply key={t.id} turn={t}
+    onWrite={()=>field.current?.focus()} visible={visible} live={jobs?.find(j=>j.id===t.id)}/>),[studio.turns,field,visible,jobs]);
   function openProgress(){
     const {choices}=progressSuggestions(notes,projectSnapshots);
     const body=progressText(text);
@@ -683,7 +686,7 @@ export function StudioChat({notes,hidden,job,close,quote,clear,manage,flush,open
       {!!(note.expansions.length||note.records?.length)&&<button className="qds-past qds-action" type="button" onClick={()=>go('sources')}>
         <Icon name="message" size={14}/>原笔记 · {[note.expansions.length?note.expansions.length+' 轮问答':'',note.records?.length?note.records.length+' 条摘录':''].filter(Boolean).join('、')} <Icon name="chevron-right" size={13}/>
       </button>}
-      {studio.turns.map(t=><Reply key={t.id} turn={t} onWrite={()=>field.current?.focus()} visible={!hidden&&!side?.selected} live={jobs?.find(j=>j.id===t.id)}/>)}
+      {replies}
       {studio.kind==='travel'&&<RecentTripMaterial/>}
       {studio.turns.at(-1)?.projectProposal&&<ProjectChoice key={studio.turns.at(-1)?.id} ref={decision}
         note={note} busy={busy} composing={!!(text.trim()||reference||quote||pasted.has)} flush={flush} openNote={openNote} focus={()=>field.current?.focus()}/>}
@@ -714,7 +717,7 @@ export function StudioChat({notes,hidden,job,close,quote,clear,manage,flush,open
       {travel&&!pasted.has&&!quote&&!reference&&(/^https?:\/\/\S+$/i.test(text.trim())||!!tripShare(text))&&
         <button className="qds-quote" type="button" onClick={()=>collectText(text.trim(),()=>change(current=>current===text?'':current))}>
           <Icon name="link" size={14}/> 识别链接中的地点，添加到本次旅行 <Icon name="chevron-right" size={14}/></button>}
-      <PromptField onPaste={e=>{if(travel&&!e.clipboardData.files.length&&tripShare(e.clipboardData.getData('text/plain')))return;pasted.paste(e)}} hints={quote||reference||side?.selected?undefined:studio.kind==='travel'?['说说你最期待的体验…','补充出发地、时间，或继续问…']:['把这一段整理成清单…','还想补充哪些细节？']} ref={field} value={text}
+      <PromptField nativeDraft onPaste={e=>{if(travel&&!e.clipboardData.files.length&&tripShare(e.clipboardData.getData('text/plain')))return;pasted.paste(e)}} hints={quote||reference||side?.selected?undefined:studio.kind==='travel'?['说说你最期待的体验…','补充出发地、时间，或继续问…']:['把这一段整理成清单…','还想补充哪些细节？']} ref={field} value={text}
         onChange={e=>{
           change(e.target.value);
           if(!travel&&!busy&&e.target.value.trim()&&!isLocalOnly(e.target.value))prepareConversation(studio.work?.owner?.project||note.specProjectId);

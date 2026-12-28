@@ -35,10 +35,10 @@
 .qd-relay-people label::before {
   content:"";position:absolute;inset:4px 0 4px -9px;border-radius:14px;z-index:-1;
 }
-.qd-relay-people label:has(input:enabled):hover::before {background:var(--qr-paper)}
+.qd-relay-people label:not([data-disabled]):hover::before {background:var(--qr-paper)}
 .qd-relay-people label:has(input:focus-visible) .qf-lens {outline:2px solid var(--qr-info);outline-offset:4px}
-.qd-relay-people label:has(input:disabled) {color:var(--qr-muted);cursor:default}
-.qd-relay-people label:has(input:disabled) .qf-lens {opacity:.55}
+.qd-relay-people label[data-disabled] {color:var(--qr-muted);cursor:default}
+.qd-relay-people label[data-disabled] .qf-lens {opacity:.55}
 /* Retain the native checkbox/radio and its full keyboard behaviour. */
 .qd-relay-people input {
   position:absolute;inset:0;width:100%;height:100%;margin:0;opacity:0;cursor:inherit;z-index:1;
@@ -56,7 +56,7 @@
 @media (prefers-reduced-motion:no-preference) {
   html:not([data-motion=reduced]) .qd-relay-people {
     & .qf-lens {transition-duration:.42s;transition-timing-function:ease-in-out}
-    & label:has(input:enabled):hover .qf-lens {transform:scale(1.035)}
+    & label:not([data-disabled]):hover .qf-lens {transform:scale(1.035)}
     & label[data-state=selected] .qf-lens {animation:qd-relay-arrive .56s ease-in-out calc(var(--qd-relay-duration) * .77)}
   }
 }

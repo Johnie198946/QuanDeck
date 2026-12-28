@@ -31,7 +31,7 @@
     transition:transform 260ms var(--qr-in);
   }
   html:not([data-motion=reduced]) :is(.qd-agent-approval,.qd-permission-group .qd-runtime-request):has(
-    details[open],.qd-approval-choice button:enabled:is(:hover,:focus-visible),footer button[data-scope]:is(:hover,:focus-visible)
+    details[open],.qd-approval-choices:not([data-responding]) .qd-approval-choice button:is(:hover,:focus-visible),footer button[data-scope]:is(:hover,:focus-visible)
   ) .qd-agent-gate {
     transform:rotate(0deg);
     & .qd-gate-paper {transform:translateY(-5px) rotate(5deg)}

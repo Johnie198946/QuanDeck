@@ -110,7 +110,7 @@ function RuntimeRequestForm({ steps, request, runId, tool, busy, onControl, comp
     {!compact && request.targetSessionId && <small>来源会话 {request.targetSessionId}</small>}
     {request.kind === 'permission' ? <>
       {error && <p role="alert" className="qd-runtime-error">{error}</p>}
-      <div className="qd-approval-choices" aria-label="源 Agent 提供的授权范围">
+      <div className="qd-approval-choices" data-responding={busy||undefined} aria-label="源 Agent 提供的授权范围">
         {permissionOptions.filter(option => !['deny', 'cancel'].includes(option.scope)).map(option => <div className="qd-approval-choice" key={option.id}>
           <button type="button" disabled={busy} onClick={() => void respond(option)}><strong>{option.label}</strong><small>{option.description}</small></button>
           {option.rule && <details><summary>{option.detailLabel || `查看要记住的${option.label.includes('网站') ? '网站' : '命令前缀'}`}</summary><pre>{redactRuntimeText(option.rule)}</pre></details>}

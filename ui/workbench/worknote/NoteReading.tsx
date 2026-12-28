@@ -1,4 +1,4 @@
-import {useRef,useState} from 'react';
+import {useMemo,useRef,useState} from 'react';
 import {locateNotePoint,noteActions,readingChange} from '../../../src/data/noteReading';
 import type {NoteAction,NotePoint} from '../../../src/data/workNote';
 import type {StudioTurn} from '../../../src/data/travelStudio';
@@ -19,9 +19,12 @@ export function NoteReading({plan,project,choose,active,refs,quote,format,canCho
 }){
  const [expanded,toggle]=useState(false);
  const trigger=useRef<HTMLButtonElement>(null);
- // Calculated locally from the live paper. No IPC or model call on edit.
- let reading:WorkInput|undefined,issue='';
- try{reading=plan()}catch(e){issue=e instanceof Error?e.message:'请核对正文和引用。'}
+ // Cache errors too. An oversized selection should not make each key retry
+ // the entire reading plan before the next preview or document edit.
+ const {reading,issue}=useMemo(()=>{
+   try{return {reading:plan()}}
+   catch(e){return {issue:e instanceof Error?e.message:'请核对正文和引用。'}}
+ },[plan]);
  const range=reading?.selection.reading;
  if(!range?.total&&!quote&&!active&&!issue&&!format)return null;
  const label=format?'排版正文 · 发送前保存':issue?'核对本篇材料':!range?'本轮参考材料':

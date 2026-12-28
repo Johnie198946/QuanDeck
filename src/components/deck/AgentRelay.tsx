@@ -23,7 +23,7 @@ export function AgentRelay({choices, selected, multiple, busy, onToggle}:{
       </>}
       <div className="qd-relay-people">
         {people.map(({id,title,logo,detail,disabled,active},index)=>
-          <label key={id} data-slot={index} data-state={active?'selected':'available'}>
+          <label key={id} data-slot={index} data-disabled={disabled||busy||undefined} data-state={active?'selected':'available'}>
             <input type={multiple?'checkbox':'radio'} name="product-executor" checked={active}
               disabled={disabled} onChange={()=>onToggle(id)}/>
             <FlowLens>{logo}</FlowLens>

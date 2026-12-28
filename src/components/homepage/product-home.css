@@ -73,7 +73,8 @@
   .qh-entry-copy { padding-left:8px; }
 }
 
-/* Expanded dashboards keep regular text. The split overview uses its own type scale. */
-.qd-product-home .qh-workspace:not(:has(> .qh-modules[data-panel-focus=split])) :where(*):not(:where(svg, svg *, dialog, dialog *, .qh-recap-topic b, .qh-recap-topic strong)) {
+/* Keep the expanded state on the dashboard. A :has() ancestor of a universal
+   selector invalidates unrelated document subtrees on textarea edits. */
+.qd-product-home:not([data-dashboard-view=split]) .qh-workspace :where(*):not(:where(svg, svg *, dialog, dialog *, .qh-recap-topic b, .qh-recap-topic strong)) {
   font-weight: 400 !important;
 }

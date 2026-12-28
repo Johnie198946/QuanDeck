@@ -150,7 +150,7 @@ export function ProductHome({ onManageAgents, onNotes, onProjects,agendaVisit,re
   if (reportOpen) return <WorkReports key={request?.date+'-'+request?.period} chatDraft={request?.reportDraft} initialDate={request?.date||today} initialPeriod={request?.period} today={today} projects={projects} notes={notes}
     onBack={onCloseReport}
     onTask={onOpenBoardTask} onProject={onOpenProject} onNote={onOpenNoteTodo} onIdea={onOpenIdea}/>;
-  return <main className="qd-product-home">
+  return <main className="qd-product-home" data-dashboard-view={expanded ?? 'split'}>
     <div className="qh-workspace"
       data-dashboard=''
       data-welcome={!expanded && welcome ? '' : undefined}

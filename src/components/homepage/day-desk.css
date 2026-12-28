@@ -5,7 +5,7 @@
 .qh-choose-date>svg{color:var(--qr-note)}
 .qh-choose-date:is(:hover,[aria-expanded=true])>svg{color:var(--qr-sienna)}
 /* Overview and expanded boards use the same agenda, detail dialogs and card ids. */
-html[data-workbench=desktop] .qd-product-shell.qd-home-shell .qd-product-home:has(.qh-modules[data-panel-focus=split]){
+html[data-workbench=desktop] .qd-product-shell.qd-home-shell .qd-product-home[data-dashboard-view=split]{
   --desk-gap:clamp(13px,1.3vw,23px); --desk-pad:clamp(16px,1.6vw,26px);
   background:#faf9f8;color:var(--qr-copy);padding:0;font:400 14px/1.55 var(--qr-studio-font);max-width:none;
   .qh-workspace[data-dashboard]{gap:var(--desk-gap);padding:clamp(14px,1.7vw,28px);margin:0;scrollbar-width:thin}

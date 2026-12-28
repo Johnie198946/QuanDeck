@@ -1,5 +1,7 @@
 import {useFollowing} from './FollowContext';
-import {useLayoutEffect,useRef} from 'react';
+import {useCallback,useLayoutEffect,useMemo,useRef,useSyncExternalStore} from 'react';
+import {studioRoute} from '../../../src/data/studioIntents';
+import type {useChatDraft} from './useChatDraft';
 import {studioWaitLabel} from '../../../src/data/studioProgress';
 import {prepareConversation} from '../../../src/integration/assistantQuestions';
 import {isLocalOnly} from '../../../src/data/chat/privacy';
@@ -43,10 +45,9 @@ import {Visual} from './Media';
 
 export type ChatDraft={text:string;research?:import('../../../src/data/researchOutline').ResearchCommand;noteAction?:NoteAction;retryOf?:string;media?:TurnMedia;guided?:boolean;feedback?:string;direct?:boolean;retry?:string;channel?:ChatChannel;remarks?:WorkRemark[];lens?:StudyLens;action?:WorkAction;quote?:Quote;decision?:{reuse:boolean}};
 type Inputs={
- outlineId?:string;showOutline:()=>void;project?:string;format:boolean;plan:()=>WorkInput;prepare:(p:NotePoint)=>void;refresh:(m:StudioTurn)=>void;
+ outlineId?:string;showOutline:()=>void;project?:string;format:boolean;plan:(draft:ChatDraft)=>WorkInput;prepare:(p:NotePoint)=>void;refresh:(m:StudioTurn)=>void;
  assignments:WorkTarget[];track:()=>void;changed:boolean;record:(task:WorkTarget)=>void;
- suggested?:ChatChannel;
- n:Note;go:(id:string)=>void;draft:ChatDraft;update:(d:ChatDraft)=>void;hide:()=>void;pin:(id?:string)=>void;
+ n:Note;go:(id:string)=>void;drafts:ReturnType<typeof useChatDraft>;hide:()=>void;pin:(id?:string)=>void;
  link:(l:WorkLink[])=>void;open:(m:DialogType)=>void;omit:(key:string)=>void;
  hidden:boolean;preview:(o:Offer)=>void;locate:(o:Offer)=>void;send:(draft:ChatDraft,reference?:NoteReference,paste?:NotePaste,clear?:()=>void)=>void;
  job:ReturnType<typeof studioJob>;pick:(a:'research'|'table'|'photo'|'illustration')=>void;
@@ -147,8 +148,17 @@ function Turn({p,m,last}:{p:Inputs;m:StudioTurn;last:boolean}){
 }
 
 export function Chat(p:Inputs){
+ return <ChatPanel p={p}>{p.n.chat.map((m,i)=><Turn p={p} m={m} key={m.id} last={i===p.n.chat.length-1}/>)}</ChatPanel>;
+}
+
+// Pass history as children so a local keystroke doesn't reparse earlier
+// Markdown replies. Progress, note edits and real turn changes still flow in.
+function ChatPanel({p,children}:{p:Inputs;children:React.ReactNode}){
  const side=useSidebar()!;
- const {n,job,draft,update,open}=p,scope=n.info.refs,{action,text,quote}=draft;
+ const {n,job,drafts,open}=p,scope=n.info.refs;
+ const {draft,preview}=useSyncExternalStore(drafts.subscribe,drafts.view);
+ const {action,text,quote}=draft,{update}=drafts;
+ const plan=useCallback(()=>p.plan(preview),[p.plan,preview]);
  const {thread,latest,jump}=useReplyScroll(n.chat.at(-1)?.id,p.hidden||side.selected);
  const {toast}=useWorkdeck();
  const pasted=useNotePaste(side.field,s=>toast(s,'error'),n.locked);
@@ -158,14 +168,15 @@ export function Chat(p:Inputs){
  const local=requiresLocalHandling(text);
  const command=/^\/(?:chat|工作台)\s/iu.test(text.trim());
  const canChoose=!hasMarks&&!direct&&!local&&!command&&(!action||!!draft.noteAction)&&!pasted.has;
- const starters=canChoose&&!needs&&!side.hasTasks&&!n.chat.length&&!!readingBlocks(n.paper).length;
+ const hasBody=useMemo(()=>!n.chat.length&&!!readingBlocks(n.paper).length,[n.paper,n.chat.length]);
+ const starters=canChoose&&!needs&&!side.hasTasks&&hasBody;
  function choose(noteAction:NoteAction){
    const custom=text.trim()&&(!draft.noteAction||text!==notePrompts[draft.noteAction]);
    update({text:custom?text:notePrompts[noteAction],quote,noteAction,action:noteAction==='organize'?'table':'talk'});
    side.chat();requestAnimationFrame(()=>side.field.current?.focus());
  }
  const ready=hasMarks?draft.remarks!.every(r=>r.comment.trim()):!!text.trim()||pasted.has;
- const submit=()=>{if(!job&&ready&&!n.locked){latest();p.send(draft,side.reference,pasted.draft,pasted.clear)}};
+ const submit=()=>{if(!job&&ready&&!n.locked){drafts.flush();latest();p.send(drafts.read(),side.reference,pasted.draft,pasted.clear)}};
  return <aside className="assistant" aria-label="批注与对话" hidden={p.hidden}>
   <NoteSidebarHead busy={!!job} close={<Btn i="panel" label="收起侧栏" run={p.hide} cls="fold-chat"/>}
    extra={<button className="slim" onClick={()=>open('references')}><I n="attachment" size={15}/>参考项目{!!scope.length&&<b className="num">{scope.length}</b>}</button>}/>
@@ -178,14 +189,14 @@ export function Chat(p:Inputs){
     {starters&&<NoteActions choose={choose}/>}
     <div className={'emptyActions'+(starters?' moreNoteActions':'')}><button onClick={()=>p.pick('research')}><I n="globe" size={15}/>查找资料</button>
      <button onClick={()=>open('references')}><I n="attachment" size={15}/>引用其他项目</button></div></div>}
-   {n.chat.map((m,i)=><Turn p={p} m={m} key={m.id} last={i===n.chat.length-1}/>)}
+   {children}
    {side.hasTasks&&<ChatTasks latest={latest}/>}
   </div></div>
   <div className="promptArea">
    {jump&&<div className="qds-work-tools">{jump}</div>}
    <div className="composer" data-slot="prompt-box" {...pasted.drop}>
     {local?<small className="readingLocal">本机处理 · 不附加正文</small>:direct?<small className="readingLocal">{pasted.has?'直接对话 · 包含所选附件':'直接对话 · 只发原话'}</small>:command?<small className="readingLocal">工作台查询</small>:
-     !hasMarks&&!side.selected&&<NoteReading plan={p.plan} project={p.project} choose={choose} active={draft.noteAction}
+     !hasMarks&&!side.selected&&<NoteReading plan={plan} project={p.project} choose={choose} active={draft.noteAction}
        refs={scope.length} quote={quote?.range} format={p.format} canChoose={canChoose} tools={!starters} automatic={!action&&!quote&&!side.reference}/>}
     {side.reference&&<ReferencePreview value={side.reference} remove={()=>side.attach(undefined)}/>}
     {!direct&&(!!scope.length||quote||action)&&<div className="included">
@@ -197,14 +208,14 @@ export function Chat(p:Inputs){
       <button aria-pressed={action==='illustration'} onClick={()=>p.pick('illustration')}>生成插画</button></div>}
     {hasMarks&&<Comments marks={draft.remarks!} go={p.go} blocks={n.paper.blocks} write={remarks=>update({...draft,remarks:remarks.length?remarks:undefined})}/>}
     {pasted.tray}
-    <PromptField onPaste={pasted.paste} ref={side.field} id="work-prompt" aria-label="向 Agent 提问" rows={2} maxLength={6000}
+    <PromptField nativeDraft onPaste={pasted.paste} ref={side.field} id="work-prompt" aria-label="向 Agent 提问" rows={2} maxLength={6000}
      placeholder={hasMarks?'可补充整体要求，点发送统一修改…':action&&hints[action]||(side.reference?.kind==='annotation'?'围绕这条批注，问问 Agent…':side.reference?.kind==='message'?'围绕这段对话追问…':quote||side.reference?'说说这段想怎么改…':side.selected?'和 Agent 聊聊这篇笔记…':'找资料、改选段，或写一句进展…')} value={text}
-     onChange={e=>{
-       update({...draft,text:e.target.value});
+     onBlur={drafts.flush} onChange={e=>{
+       drafts.type(e.target.value);
        if(!job&&!n.locked&&e.target.value.trim()&&!isLocalOnly(e.target.value))prepareConversation(n.info.owner?.project);
      }} onKeyDown={e=>{if(e.key==='Enter'&&!e.shiftKey&&!e.nativeEvent.isComposing&&e.keyCode!==229){e.preventDefault();if(!e.repeat)submit()}}}/>
     <div className="composeTools"><Btn i="attachment" label="添加参考资料" run={()=>open('attachment')}/>{pasted.upload}
-     {!action&&!hasMarks&&!quote&&!side.reference&&!side.selected&&<ChannelPicker selected={draft.channel} suggested={p.suggested}
+     {!action&&!hasMarks&&!quote&&!side.reference&&!side.selected&&<ChannelPicker selected={draft.channel} suggested={studioRoute(text,side.note.studio).channel}
        direct={draft.direct} pick={(channel,direct)=>{update({...draft,channel,direct});side.field.current?.focus()}}/>}
      <span className="grow"/><PromptButton className="send" stopping={!!job} aria-label={job?'停止生成':'发送'} disabled={job?job.cancelled:!ready||n.locked}
       onClick={()=>job?void stopStudio(n.id):submit()}/></div>

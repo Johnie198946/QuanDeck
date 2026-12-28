@@ -186,6 +186,14 @@ async function roundtrip(kind){
     await button('给选段加批注').click();
   }else{
     await editor.waitFor();
+    // A late frame from the sidebar must not take focus from a newer edit.
+    assert.ok(await field.evaluate(async el=>{
+      document.querySelector('.qds-comment-entry').click();
+      el.focus();
+      await new Promise(requestAnimationFrame);
+      return document.activeElement===el;
+    }),'the chat caret stays in place after reopening the sidebar');
+    assert.equal(await field.inputValue(),question);
     await select(line);
     await button('跟进选段').waitFor();
     await button('将选段带到对话').waitFor();
