@@ -20,7 +20,13 @@ export function outlineScope(s:Studio,t:StudioTurn,plan?:TripPlan){
   if(statements.some(a=>hasSecret(a)||isLocalOnly(a)||outsideTrip(a)||
     /[@#\\]|https?:|电话|姓名|住宅|家庭住址|私人|隐私|客户|联系人|地址|办公室|公司|护照|账号|订单|密码|小区|公寓|住处|工作地/.test(a)))return;
   const days=brief.days??suggestBrief(q).days;
-  if(!days||days>21||days<1)return;
+  if(!days){
+    // An idea can precede a date. Only a plain first travel message is eligible.
+    if(t.mode!=='ideas'||!t.dialogue||s.turns.length!==1||s.fromExisting||s.trip?.days||
+      /不要|别去|不想|不去|只去|避开|查一下|帮我查|核实|联网|搜索|比较|为什么|怎么|哪里|哪些|吗|[？?]/u.test(q))return;
+    return {statements:[q],discovery:true};
+  }
+  if(days>21||days<1)return;
   if(t.mode!=='plan'&&!/天|几日|日游|行程|安排|旅行|短暂|观光|少留|多留|待多久|玩|过夜|温泉|泡汤|雪|出发|往返|赏|想去|游览|度假|过年|春节|更喜欢|为主|主要|风景|trip|days?\b/i.test(q))return;
   return {days,statements,area:s.trip?.destination};
 }

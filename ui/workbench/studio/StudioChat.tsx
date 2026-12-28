@@ -1,3 +1,4 @@
+import {tripShare} from '../../../src/data/tripCatalog';
 import {WrittenQuestion} from '../../../src/components/runtime/QuestionSteps';
 import {StudioQuestionSlot} from '../../../src/components/runtime/AgentQuestions';
 import {ImpactFindings} from '../DocumentImpact';
@@ -664,10 +665,10 @@ export function StudioChat({notes,hidden,job,close,quote,clear,manage,flush,open
       {reference&&<ReferencePreview value={reference} remove={()=>side.attach(undefined)}/>}
       {quote&&<button type="button" className="qds-quote" onClick={clear} aria-label="移除选段">{quote.slice(0,60)} <Icon name="close" size={13}/></button>}
       {pasted.tray}
-      {travel&&!pasted.has&&!quote&&!reference&&/^https?:\/\/\S+$/i.test(text.trim())&&
+      {travel&&!pasted.has&&!quote&&!reference&&(/^https?:\/\/\S+$/i.test(text.trim())||!!tripShare(text))&&
         <button className="qds-quote" type="button" onClick={()=>collectText(text.trim(),()=>change(current=>current===text?'':current))}>
           <Icon name="link" size={14}/> 识别链接中的地点，添加到本次旅行 <Icon name="chevron-right" size={14}/></button>}
-      <PromptField onPaste={pasted.paste} hints={quote||reference||side?.selected?undefined:studio.kind==='travel'?['说说你最期待的体验…','补充出发地、时间，或继续问…']:['把这一段整理成清单…','还想补充哪些细节？']} ref={field} value={text}
+      <PromptField onPaste={e=>{if(travel&&!e.clipboardData.files.length&&tripShare(e.clipboardData.getData('text/plain')))return;pasted.paste(e)}} hints={quote||reference||side?.selected?undefined:studio.kind==='travel'?['说说你最期待的体验…','补充出发地、时间，或继续问…']:['把这一段整理成清单…','还想补充哪些细节？']} ref={field} value={text}
         onChange={e=>{
           change(e.target.value);
           if(!travel&&!busy&&e.target.value.trim()&&!isLocalOnly(e.target.value))prepareConversation(studio.work?.owner?.project||note.specProjectId);

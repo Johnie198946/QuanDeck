@@ -1,0 +1,19 @@
+.qds-map-find{position:absolute;top:65px;left:14px;width:min(348px,calc(100% - 78px));background:var(--qr-surface);color:var(--qr-copy);border:1px solid var(--qr-line);border-radius:17px;box-shadow:0 3px 15px #20211f16;z-index:5;overflow:hidden}
+.qds-map-find form,.qds-near-label,.qds-map-options>div{display:flex;align-items:center;gap:9px;padding:6px 12px}
+.qds-map-find form{min-height:42px}.qds-map-find form>svg{color:var(--qr-accent);flex:none}
+.qds-map-find input{flex:1;min-width:0;width:auto;font-size:13px;border:0;background:none;color:inherit;outline:none}
+.qds-map-find:focus-within{border-color:var(--qr-accent)}.qds-map-find input::-webkit-search-cancel-button{display:none}
+.qds-map-find .qds-text,.qds-map-card .qds-around{font-size:12px;white-space:nowrap;color:var(--qr-accent)}
+.qds-map-options{overflow:auto;max-height:min(285px,35vh);overscroll-behavior:contain;border-top:1px solid var(--qr-line);padding-bottom:5px}
+.qds-map-options>button{padding:10px 14px}.qds-map-options>div[data-active],.qds-map-options>div:hover{background:var(--qr-hover)}
+.qds-map-option{display:flex;align-items:center;gap:11px;min-width:0;flex:1;text-align:left}
+.qds-map-option>span:first-child{border-radius:50%;background:var(--qr-copy);color:var(--qr-surface);width:22px;height:22px;line-height:22px;text-align:center;font-size:12px;flex:none}
+.qds-map-option>span+span{display:grid;flex:1;min-width:0;font-size:13px}
+.qds-map-option :is(b,small){white-space:nowrap;text-overflow:ellipsis;overflow:hidden}
+.qds-map-option small,.qds-near-label{font-size:12px;color:var(--qr-muted)}
+.qds-near-label{justify-content:space-between}.qds-near-label button{overflow:hidden;white-space:nowrap;text-overflow:ellipsis}.qds-near-label select{background:transparent;border:0;color:inherit}
+.qds-map-options .qds-fave,.qds-map-card .qds-fave{width:30px;height:30px;color:var(--qr-muted);flex:none}
+.qds-atlas .qds-fave[aria-pressed=true]{color:var(--qr-coral)}
+.qds-map-options .qds-fave:hover,.qds-map-card .qds-fave:hover{background:var(--qr-hover);border-radius:50%}
+@container(max-width:580px){.qds-atlas .qds-map-card{gap:6px}.qds-map-card:has(.qds-around) .qds-pager{display:none}}
+@container(max-width:420px){.qds-map-find{width:calc(100% - 40px);top:65px}.qds-atlas .qds-map-card .qds-card-link{min-width:0}.qds-map-card .qds-around{font-size:11px}}

@@ -11,7 +11,7 @@ import {Favorite} from './PlaceFavorite';
 import {useStudio} from './context';
 
 export function TripFinder(){
-  const {places,studio,plan,open,arrange,day,ask,busy,go,showDay}=useStudio();
+  const {places,studio,plan,locate,collectText,open,arrange,day,ask,busy,go,showDay}=useStudio();
   const [query,type]=useState('');
   const [active,highlight]=useState(-1);
   const id=useId();
@@ -36,6 +36,7 @@ export function TripFinder(){
       const place=results[active]??results[0];
       if(link||/^https?:/i.test(text))showImport(true);
       else if(place)open(place);
+      else if(text)collectText(text);
     }}>
       <Icon name="search" size={17}/>
       <input type="search" aria-label="搜索旅行地点" placeholder="搜地点、玩法或粘贴链接" value={query} maxLength={2048}
@@ -63,6 +64,7 @@ export function TripFinder(){
           <button type="button" className="qds-hit-info" onClick={()=>open(p)}>
             <PlaceCover place={p}/><span><b>{p.name}</b><small>{p.region} · {p.kind}</small></span>
           </button>
+          <button type="button" className="qds-text" aria-label={'地图查看 '+p.name} onClick={()=>locate(p)}><Icon name="map-pin" size={15}/></button>
           <Favorite place={p} search/>
           {scheduled>=0?<button type="button" className="qds-text" onClick={()=>showDay(scheduled)}>第 {scheduled+1} 天<Icon name="chevron-right" size={14}/></button>:
             <button type="button" className="qds-action" onClick={()=>arrange(placeItem(p),day,undefined,undefined,p.added?p:undefined)}>加入行程</button>}

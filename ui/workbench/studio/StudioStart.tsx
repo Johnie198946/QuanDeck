@@ -13,7 +13,7 @@ import {asksProjectMemory} from '../../../src/data/chat/query';
 import {hasSecret} from '../../../src/data/chat/privacy';
 import {blankNote} from '../../../src/components/knowledge/noteDraft';
 import type {KnowledgeNote} from '../../../src/data/knowledgeNotes';
-import {plainStudioChat,startsTrip,studioIntent,studioIntents as options,studioRoute} from '../../../src/data/studioIntents';
+import {plainStudioChat,studioIntent,studioIntents as options,studioRoute} from '../../../src/data/studioIntents';
 import {channelEdition,channelSwitch,isChannel,type ChatChannel} from '../../../src/data/chat/channels';
 import {ChannelPicker} from './ChannelPicker';
 import {previousTrips,sameMatch,suggestProject} from '../../../src/data/studioProjectChoice';
@@ -28,7 +28,7 @@ import {Organize,type OutputType} from '../worknote/Organize';
 import {isTripFlightSearch} from '../../../src/data/studioFlights';
 import {TripSetup} from './TripSetup';
 import {suggestBrief,type TripBrief} from '../../../src/data/tripBrief';
-import {sightseeingIntent,type StudioMode} from '../../../src/data/travelStudio';
+import {type StudioMode} from '../../../src/data/travelStudio';
 import {CreateScheduleDialog} from '../ScheduleTodoComposer';
 import {captureHeading,captureSchedule,homeAction,progressText,recordPrefix,type CaptureAction} from '../../../src/data/studioCapture';
 import {appendSelectedProgress,captureProgress,deliverWriting,type ProgressEntry} from '../../../src/data/workStore';
@@ -124,7 +124,7 @@ export function StudioStart({open,openGuide,dispatch,onNotes,notes,onAgenda}:{op
   const selected=draft.channel??(intent===1?'research':intent===3?'briefing':intent===4?'management':intent===2?'travel':undefined);
   const purpose=photoPurpose(value,images,selected,raw);
   const photoChannel=purpose==='notes'?undefined:purpose;
-  const travel=intent===2||!raw&&(intent===-1&&route?.channel==='travel'&&(compact||startsTrip(value,draft.channel)||sightseeingIntent(value)));
+  const travel=intent===2||!raw&&(intent===-1&&route?.channel==='travel');
   function edit(patch:Partial<Draft>){
     const next={...draft,...patch};
     update(next);
@@ -175,7 +175,7 @@ export function StudioStart({open,openGuide,dispatch,onNotes,notes,onAgenda}:{op
       if(!prompt){field.current?.focus();return}
       menu.current?.hidePopover();chooseOutput(deliverable);return;
     }
-    const naturalTrip=resumeTrip||!reading&&i===-1&&travel&&!trip&&mode!=='record'&&(compact||mode==='ideas'||mode==='consult');
+    const naturalTrip=resumeTrip||!reading&&i===-1&&travel&&!trip&&mode!=='record'&&['ideas','consult','plan'].includes(mode);
     if(!naturalTrip&&!reading&&mode!=='record'&&(i===2||i===-1&&travel)&&!trip){
       menu.current?.hidePopover();configure(suggestBrief(value));return;
     }
@@ -265,7 +265,7 @@ export function StudioStart({open,openGuide,dispatch,onNotes,notes,onAgenda}:{op
     if(compact&&automatic&&!route.channel&&!clips.length&&!work.owner)prepareConversation(undefined,'intent');
     else prepareConversation(work.owner?.project);
   },[value,pending,primary,travel,compact,automatic,route.channel,clips.length,work.owner]);
-  const discovering=!pasted.has&&compact&&travel&&primary==='ask'&&!draft.action&&/^我?(?:想去|准备去|打算去|想逛逛)/.test(value);
+  const discovering=!pasted.has&&travel&&primary==='ask'&&!draft.action&&/^我?(?:想去|准备去|打算去|想逛逛)/.test(value);
   async function captureMedia(record:boolean){
     if(!pasted.draft||lock.current)return;
     lock.current=true;busy(true);

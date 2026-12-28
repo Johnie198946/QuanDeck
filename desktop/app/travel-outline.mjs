@@ -1,6 +1,6 @@
 import {readFileSync} from 'node:fs';
 import {recalled,selection} from './travel-catalog.mjs';
-import {outlineRequest} from './travel-topics.mjs';
+import {outlineRequest,travelTopics} from './travel-topics.mjs';
 
 // A first page, exported from the same approved snapshot. The original
 // review time and attribution travel with it. Never refresh its TTL locally.
@@ -147,8 +147,52 @@ async function readPages(catalog,keys,signal){
   }catch{return []}
 }
 
+// A loose travel idea gets a browseable set, never an invented trip length.
+// The ordinary conversation still handles explicit questions, misses and edits.
+export function discoverPlaces(input){
+  const q=input.question;
+  if(!input.dialogue||input.mode!=='ideas'||typeof q!=='string'||q.length>80||
+    !/想|打算|旅行|旅游|过年|春节|准备|计划去|度假/u.test(q)||
+    /[?？]|不要|不想|不去|只去|避开|预算|预订|攻略|生成|核实|推荐|查|联网|安排|几天|多少钱|票价|帮我|具体|开放|交通|航班|地址|酒店|[0-9一二三四五六七八九十]+[天日]/u.test(q))return;
+  const topics=travelTopics(q);
+  if(topics?.length!==1)return;
+  const [topic]=topics;
+  const tagged=/温泉|泡汤|玩雪|滑雪|雪景|赏雪/u.test(q);
+  if(topic.interest&&!tagged&&topic.interest!=='春节出游')return;
+  firstPage(topic.key);
+  const pool=Object.values(pages).flat().filter(row=>{
+    if(!row.point||!row.photo||!row.region.split('·').includes(topic.city))return false;
+    const text=row.kind+row.name+row.play;
+    return !tagged||(/温泉|泡汤/.test(q)&&/温泉|泡汤/.test(text))||(/雪/.test(q)&&/雪/.test(text));
+  });
+  const ranked=pool.sort((a,b)=>{
+    const season=r=>Number(/过年|春节|冬天/.test(q)&&/雪|温泉/.test(r.name+r.kind));
+    return season(b)-season(a);
+  });
+  const areas=new Set();
+  const diverse=ranked.filter(r=>{
+    if(areas.has(r.region))return false;
+    areas.add(r.region);return true;
+  });
+  const mix=!tagged&&topic.city==='日本'?[...diverse.slice(0,2),...diverse.filter(r=>!/雪|温泉/.test(r.kind+r.name)).slice(0,4)]:[];
+  const items=[...mix,...diverse,...ranked].map(r=>({...r,atlas:1,key:topic.key}));
+  const cards=selection(items,topics,6).filter(c=>c.point);
+  if(!cards.length)return;
+  const result=recalled(input,topics,cards);
+  if(!result.shape.places.length)return;
+  result.shape.answer='先看看'+topic.city+'的这几处。点爱心记下想去的地方，也可以在地图上查附近。确定天数后再排路线。';
+  return result;
+}
+
 export async function withTripOutline(input,options,generate){
   const {route,signal,current}=options;
+  if(route.discovery&&route.statements.length===1&&route.statements[0]===input.question){
+    signal.throwIfAborted();
+    if(!current(input.noteId,input.revision,true))throw Error('旅行条件已更新，请按最新条件继续。');
+    const result=discoverPlaces(input);
+    if(result)return result;
+    return generate(input,options);
+  }
   const request=outlineRequest(route);
   if(!request)return generate(input,options);
   const check=()=>{

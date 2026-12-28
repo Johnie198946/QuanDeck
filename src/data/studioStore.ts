@@ -25,7 +25,7 @@ import {watchNoteProgress} from '../integration/assistantQuestions';
 import {mutateKnowledge} from './knowledgeStore';
 import {saveOutputFile,removeOutputFile} from './outputFiles';
 import {guidePicture,newOriginal,linkOriginal,matchOriginal,recognitionContext,type TripCapture} from './tripMaterials';
-import {matchTripPlaces} from './tripCatalog';
+import {capturePlaces} from './tripCatalog';
 import type {OutputAttachment} from './types';
 import {KNOWLEDGE_FILES,updateNote,type KnowledgeLibrary,type KnowledgeNote} from './knowledgeNotes';
 import {projectTripNote} from './projections/projectSpaceCollection';
@@ -234,7 +234,7 @@ export async function collectTripOriginal(id:string,input:TripCapture,checkTarge
       const places=studioPlaces(s);
       if(input.cards?.length){
         const chosen=new Set(input.cards);
-        const hits=matchTripPlaces([entry.guide?entry.title:'',entry.body,entry.url,file?input.detected:''].join('\n'),places,true);
+        const hits=capturePlaces(entry.body,entry.url||'',entry.guide?entry.title:file&&input.detected||'',places);
         for(const p of hits)if(chosen.has(JSON.stringify([p.name,p.region])))linkOriginal(s,entry.id,p,places);
         if(entry.placeKeys?.length!==chosen.size)throw Error('地点匹配有变化，请重新选择。');
       }else if(!input.cards){

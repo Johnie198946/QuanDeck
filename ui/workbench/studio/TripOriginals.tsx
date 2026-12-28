@@ -19,7 +19,7 @@ import {DeferredNoteImage} from '../../../src/components/knowledge/NoteThumbnail
 import {guideLink,type GuidePreview,attachedPlaces,recognitionContext,type TripOriginal} from '../../../src/data/tripMaterials';
 import {placeItem,type StudioPlace} from '../../../src/data/travelStudio';
 import {plannedVisits} from '../../../src/data/studioSchedule';
-import {matchTripPlaces} from '../../../src/data/tripCatalog';
+import {capturePlaces,tripShare} from '../../../src/data/tripCatalog';
 import {desktopHost} from '../../../src/integration/desktop';
 import {PlaceCover} from './Pictures';
 import {Favorite} from './PlaceFavorite';
@@ -81,17 +81,21 @@ function useGuide(url?:string){
 export function TripCollector({close,initial='',saved,guide=false}:{close:()=>void;initial?:string;saved?:()=>void;guide?:boolean}){
   const {note,go,notify,places,plan,studio}=useStudio();
   const isLink=guide||!!guideLink(initial)||/^https?:\/\/\S+$/i.test(initial);
-  const [body,text]=useState(isLink?'':initial),[url,link]=useState(isLink?initial:'');
+  const share=tripShare(initial);
+  const [body,text]=useState(isLink?share?.hint.title||'':initial),[url,link]=useState(isLink?share?.url||initial:'');
   const [file,choose]=useState<File>();
   const [manual,write]=useState(false);
   const href=guideLink(url);
-  const auto=!file&&!manual&&(guide||!!href&&!body&&!/\/maps(?:\/|$)|maps\.app\.goo\.gl/iu.test(href));
+  const local=useMemo(()=>!!href&&capturePlaces('',href,'',places).length>0,[href,places]);
+  const quick=!!href&&(local||!guide&&!!tripShare(url));
+  const [requested,request]=useState('');
+  const auto=!file&&!manual&&(!quick||requested===url||!local&&!body)&&(guide||!!href&&!body&&!/\/maps(?:\/|$)|maps\.app\.goo\.gl/iu.test(href));
   const {preview,error,loading,retry}=useGuide(auto?href:undefined);
   const extracted=useLocalText(file);
   const reading=!!file&&!extracted;
   const content=preview?.body??body;
   const target=href||url;
-  const matches=useMemo(()=>matchTripPlaces([preview?.title,content,target,extracted?.text].join('\n'),places,true),[preview,content,target,extracted,places]);
+  const matches=useMemo(()=>capturePlaces(content,target,preview?.title||extracted?.text||'',places),[preview,content,target,extracted,places]);
   const [skipped,skip]=useState<string[]>([]);
   const label=(p:StudioPlace)=>JSON.stringify([p.name,p.region]);
   const cards=matches.map(label).filter(key=>!skipped.includes(key));
@@ -141,6 +145,7 @@ export function TripCollector({close,initial='',saved,guide=false}:{close:()=>vo
         {!url.trim()&&<span className="qds-meta">粘贴公开链接后，自动读取标题、正文和图片。</span>}
         {!!url.trim()&&!href&&<span role="alert">请粘贴一条可公开访问的网页链接。</span>}
         {loading&&<span role="status" className="qds-meta">正在读取标题、正文和图片…</span>}
+        {quick&&!error&&!preview&&<button type="button" className="qds-text" onClick={()=>write(true)}>先存链接或手动摘录</button>}
         {error&&<div className="qds-guide-error"><p role="alert">{error}</p>
           <button type="button" className="qds-text" onClick={retry}>重新读取</button>
           <button type="button" className="qds-text" onClick={()=>write(true)}>手动摘录或仅存链接</button>
@@ -152,6 +157,7 @@ export function TripCollector({close,initial='',saved,guide=false}:{close:()=>vo
           {preview.body&&<p className="qds-captured-text" tabIndex={0}>{preview.body}</p>}
         </div>}
       </>}
+      {!auto&&quick&&!file&&<button type="button" className="qds-text" onClick={()=>{write(false);request(url)}}>读取公开页面</button>}
       {!auto&&<textarea value={body} onChange={e=>text(e.target.value)} rows={4} maxLength={50000} aria-label="素材内容" placeholder="粘贴摘录，或写下想去的地方"/>}
       {!guide&&!auto&&<>
       <input ref={picker} hidden type="file" accept=".txt,.md,application/pdf,image/png,image/jpeg,image/webp" aria-label="添加原件"

@@ -127,7 +127,9 @@ export function readShareDocument(html,site='',url,guide=false){
   if(blockedPage(heading,site))return {blocked:true,covers:[]};
   const id=url?.pathname.match(/\/(?:item|explore|video|note|slides)\/([\w-]+)/u)?.[1];
   const {post,article}=embeddedPosts(html,site,id);
-  const title=clean(post?.title)||heading||clean(article?.title)||clean(markup.match(/<h1\b[^>]*>([\s\S]{1,1000}?)<\/h1>/iu)?.[1]);
+  const inn=url&&['www.hitou.or.jp','hitou.or.jp'].includes(url.hostname)&&/^\/(?:provider\/|hotel\b)/.test(url.pathname);
+  const name=inn&&clean(markup.match(/<h1\b[^>]*\bid=["']providerName["'][^>]*>([\s\S]{1,1000}?)<\/h1>/iu)?.[1]);
+  const title=name||clean(post?.title)||heading||clean(article?.title)||clean(markup.match(/<h1\b[^>]*>([\s\S]{1,1000}?)<\/h1>/iu)?.[1]);
   const description=get('og:description')||get('description')||get('twitter:description')||clean(post?.description)||clean(article?.description)||
     clean(html.match(/\bmsg_desc\s*=\s*['"]([^'"\n]{1,1000})/u)?.[1]);
   const cdn=html.match(/\b(?:msg_cdn_url|cdn_url|msg_cover)\s*=\s*['"]([^'"\n]{1,2048})/u)?.[1];
@@ -140,10 +142,12 @@ export function readShareDocument(html,site='',url,guide=false){
   // Social pages have unrelated recommended feeds. Avoid their thumbnails.
   if(!['小红书','抖音'].includes(site))candidates.push(...bodyPictures(markup));
   const covers=[...new Set(candidates.map(clean).filter(Boolean))].slice(0,12);
+  const address=inn?[...markup.matchAll(/<tr\b[^>]*>([\s\S]{1,3600}?)<\/tr>/giu)]
+    .map(m=>clean(m[1])).filter(s=>/^(住所|温泉地|交通\/電車|所在地|アクセス)/u.test(s)).slice(0,4).join(' '):'';
   const record=post??article;
   const details=guide?{body:typeof record?.body==='string'?record.body:'',heading:clean(record?.heading),
     gallery:record?.gallery?.map(clean).filter(Boolean)??[],post:!!post,declared:[...metaImages,cdn,...article?.covers??[],...linked].map(clean).filter(Boolean)}:{};
-  return {title:title.slice(0,180),description:description.slice(0,480),covers,...source&&{source},...details};
+  return {title:title.slice(0,180),description:[address,description].filter(Boolean).join(' ').slice(0,480),covers,...source&&{source},...details};
 }
 
 export function shareMetadata(html){

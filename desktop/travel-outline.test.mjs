@@ -88,3 +88,18 @@ test('online records take priority and only atlas evidence can supply a pin',asy
   }};
   await assert.rejects(composeStudio(input(),options({signal:controller.signal,route,progress:()=>assert.fail()})),/abort/i);
 });
+
+test('an undated holiday idea is usable offline without an agent or invented dates',async()=>{
+  const q=input('我想过年去日本玩');
+  const result=await composeStudio(q,options({route:{discovery:true,statements:[q.question]},
+    assist(){assert.fail('plain discovery should not wait for a provider')}}));
+  assert.equal(result.stats.length,0);
+  assert.equal(result.shape.days.length,0);
+  assert.ok(result.shape.places.length>=3);
+  assert.equal(result.catalog.outline,undefined);
+  assert.match(result.shape.answer,/地图/);
+  const {discoverPlaces}=await import('./app/travel-outline.mjs');
+  for(const text of ['我不想去日本','春节去日本航班多少钱？','我想去日本11天','我想查日本的交通']){
+    assert.equal(discoverPlaces(input(text)),undefined);
+  }
+});
