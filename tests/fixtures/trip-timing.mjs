@@ -154,6 +154,48 @@ export async function runRoute({page,b,tab,data,jobs,searches,calls,nav,live}){
   const updated=(await data())[0].projectTripPlan;
   assert.equal(updated.days[1].items[0].title,'净土滨');
   assert.deepEqual(updated.days[0].items,schedule.days[0].items);
+  // The first empty interval before a visit might be hours before dinner.
+  // Correct the cutoff locally and verify that "pick" alone doesn't save.
+  for(const [title,at,rule,late,offer,frame] of [
+    ['晚餐','18:25','最晚 18:00 入席',25,'17:45','05c-dinner'],
+    ['旅馆入住','19:30','前台最迟 19:00 入住',30,'18:45','05d-checkin']
+  ]){
+    await b('加一站').click();
+    await editor.waitFor();
+    await editor.getByLabel('安排到哪天',{exact:true}).selectOption('0');
+    const name=editor.getByLabel('名称',{exact:true});
+    await name.fill(title);
+    assert.equal(await name.getAttribute('aria-expanded'),'false');
+    assert.equal(await editor.getByRole('listbox').count(),0);
+    if(title==='晚餐'){
+      await name.fill('晚餐小馆');
+      assert.equal(await name.getAttribute('aria-expanded'),'true');
+      await name.fill(title);
+      assert.equal(await name.getAttribute('aria-expanded'),'false');
+    }
+    await start.fill(at);
+    const memo=editor.getByLabel('我的备注',{exact:true});
+    await memo.fill('已取消'+rule);
+    const warning=editor.getByText(new RegExp('会晚 '+late+' 分钟'));
+    assert.equal(await warning.count(),0);
+    const begin=performance.now();
+    await memo.fill(rule);
+    await warning.first().waitFor();
+    const pick=preview.getByRole('button',{name:new RegExp('^试试 '+offer)});
+    await pick.waitFor();
+    console.log('deadline preview ms',title,Math.round(performance.now()-begin));
+    assert.equal(await warning.count(),1);
+    assert.equal(await editor.locator('.qds-time-choices button').count(),0);
+    await shot(frame);
+    await pick.click();
+    assert.equal(await start.inputValue(),offer);
+    await warning.first().waitFor({state:'hidden'});
+    await preview.waitFor();
+    assert.ok(await b('加入行程',editor).isEnabled());
+    await b('取消',editor).click();
+    assert.deepEqual((await data())[0].projectTripPlan,updated);
+    assert.equal(calls.length,1);
+  }
   await tab('地图').click();
   const map=page.getByRole('searchbox',{name:'搜索地图地点'});
   const prompt=page.getByLabel('继续梳理',{exact:true});

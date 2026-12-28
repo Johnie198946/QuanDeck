@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
-import {reviewDay,rescheduleDay} from '../src/data/dayReflow';
+import {dayChoices,reviewDay,rescheduleDay} from '../src/data/dayReflow';
 import {newTripItem,emptyTripPlan,newTripDay,type TripItem} from '../src/data/tripPlan';
-import {initialVisitTime,previewTimes,selectionTime,suggestedStay,timeFix,timelineFor,visitChoices} from '../src/data/tripTiming';
+import {initialVisitTime,previewTimes,selectionTime,serviceLabel,suggestedStay,timeFix,timelineFor,visitChoices} from '../src/data/tripTiming';
 import {changeProposal} from '../src/data/tripOperations';
 import {atlasPlace} from '../src/data/tripCatalog';
 import {discoveryNote} from '../src/data/tripDiscovery';
@@ -64,6 +64,32 @@ assert.equal(atlasPlace(row,[{...stale,point:{...stale.point,openSource:undefine
   assert.deepEqual(draft.choices?.[0],{...offer,shifts:[]});
   assert.equal(changeProposal({...note,projectTripPlan:plan},action).choices?.[0]?.start,'09:30');
   assert.deepEqual(plan,snapshot);
+}
+
+{
+  for(const value of ['晚餐','旅馆入住','早餐','办理入住','Check in'])assert.ok(serviceLabel(value));
+  for(const value of ['早餐店','晚餐小馆','酒店','午餐附近','入住酒店 秋田','清水寺'])assert.equal(serviceLabel(value),false);
+  const dayPlan=emptyTripPlan('餐宿时间');
+  dayPlan.days[0].items=[stop('参观','15:00',90)];
+  const meal={...stop('晚餐','18:25',60),travelerNote:'最晚 18:00 入席'};
+  const hotel={...stop('办理入住','19:30',30),travelerNote:'前台最迟 19:00 入住'};
+  const suggestions=(item:TripItem,at:string,minutes=60)=>dayChoices(dayPlan,item,0,at,minutes).map(c=>c.start);
+  assert.deepEqual(suggestions(meal,'18:25'),['17:45']);
+  assert.deepEqual(suggestions(hotel,'19:30',30),['18:45']);
+  assert.deepEqual(suggestions({...meal,title:'早餐',travelerNote:'最晚 08:00 入席'},'08:30'),['07:45']);
+  assert.deepEqual(suggestions({...meal,travelerNote:'已取消最晚 18:00 入席'},'18:25'),['18:25']);
+  assert.deepEqual(suggestions({...meal,timeLocked:true},'18:25'),[]);
+  // No nearby gap. Neither the shared picker nor its fallback may suggest
+  // 13:50 for dinner, move the reservation, or leave an impossible transfer.
+  dayPlan.days[0].items.push({...stop('火车','16:45',120,'train'),timeLocked:true});
+  const blocked=structuredClone(dayPlan);
+  assert.deepEqual(suggestions(meal,'18:25'),[]);
+  const impact=reviewDay(dayPlan,meal,0,'18:25',60);
+  assert.ok(impact.issues.length>0);
+  assert.equal(timeFix(dayPlan,meal,0,date,'18:25',60,undefined,impact),undefined);
+  assert.deepEqual(dayPlan,blocked);
+  dayPlan.days[0].items=[stop('散步','16:00',100)];
+  assert.deepEqual(suggestions(meal,'18:25'),['17:50']);
 }
 
 {

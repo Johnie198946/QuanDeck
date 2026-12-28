@@ -29,7 +29,7 @@ export type DayReview={
   shifts:Shift[];issues:string[];notes:string[];spare?:number;checked:number;fixed?:string;
   transfer?:MissedRide;change?:ChangeRide;service?:ChangeRide;
   nearbyMeal?:string;crossings?:WalkChoice[];slot?:ReturnType<typeof walkingSlot>;
-  gate?:{title:string;deadline:string;minutes:number};
+  gate?:{title:string;deadline:string;minutes:number};serviceConflict?:string;
   photo?:{title:string;minutes:number;deadline:string};
   earlier?:{title:string;at:string;margin:number};boardingGap?:number;
   approach?:{title:string;at:string;margin:number;idle:number};wait?:string; provisional?:string[]; meal?:{title:string;minutes:number};
@@ -59,6 +59,26 @@ const label=(i:TripItem)=>i.visitTime!.start+' '+i.title;
 const reference=(i:TripItem)=>/\d{1,2}[:：]\d{2}/.test(i.body)||i.journey?.mode&&i.journey.mode!=='visit';
 const isVisit=(item:TripItem)=>!item.flight&&(!item.journey||item.journey.mode==='visit');
 export const visitGap=10;
+
+function serviceAt(item:TripItem){
+  const kind=stopKind(item.journey?.mode,item.category,item.title);
+  const limit=serviceDeadline(kind,[item.title,item.body,item.travelerNote].filter(Boolean).join('。'));
+  return {kind,limit};
+}
+
+// Rank suggestions around the traveller's time, never reinterpret a free
+// afternoon as dinner. These bounds are for suggestions, not booking rules.
+export function serviceSlot(item:TripItem,at:number){
+  const {kind,limit}=serviceAt(item);
+  if(kind!=='meal'&&kind!=='hotel')return;
+  const radius=kind==='meal'?90:180;
+  const earliest=Math.max(0,at-radius);
+  const latest=Math.min(at+radius,limit??1439);
+  // Prefer a quarter-hour of slack when correcting a missed cutoff. A
+  // tighter fit is still possible and is labelled as such by the timeline.
+  const preferred=limit!=null&&at>limit?Math.max(earliest,limit-15):at;
+  return {earliest,latest,preferred};
+}
 
 // Analyse the whole day using the original order. Moving a leg past two later
 // stops must not quietly swap their order. Existing breaks absorb the delay.
@@ -304,12 +324,12 @@ export function reviewDay(plan:TripPlan|undefined,item:TripItem,day:number,start
   for(const row of [moving,...known]){
     const move=shifts.find(s=>s.id===row.id);
     if(!move&&row!==moving)continue;
-    const kind=stopKind(row.journey?.mode,row.category,row.title);
-    const limit=serviceDeadline(kind,[row.title,row.body,row.travelerNote].filter(Boolean).join('。'));
+    const {kind,limit}=serviceAt(row);
     if(limit==null)continue;
     const arrive=move?clockMinutes(move.to):begin(row);
     const prior=entries.find(t=>t.id===row.id);
     if(arrive>limit&&(!prior||!timed(prior)||arrive>begin(prior))){
+      review.serviceConflict=row.id;
       issues.push('「'+row.title+'」最晚 '+clockLabel(limit)+(kind==='meal'?' 用餐':' 入住')+'，按当前安排会晚 '+(arrive-limit)+' 分钟。');
     }
   }
@@ -349,14 +369,17 @@ export function dayChoices(plan:TripPlan,item:TripItem,day:number,start:string,m
   }
   if(choices.length&&!choices[0].shifts.length)return choices;
   const gaps:number[]=[];
-  let free=Math.min(at,9*60);
+  const service=serviceSlot(item,at);
+  const preferred=service?.preferred??at;
+  let free=service?.earliest??Math.min(at,9*60);
   for(let i=0;i<=rows.length;i++){
     const row=rows[i];
     const end=row?begin(row)-Math.max(visitGap,boardingMargin(item,row)):Math.min(1439,Math.max(at+minutes,21*60));
-    if(free+minutes<=end)gaps.push(Math.max(free,Math.min(at,end-minutes)));
+    const latest=Math.min(end-minutes,service?.latest??1439);
+    if(free<=latest)gaps.push(Math.max(free,Math.min(preferred,latest)));
     if(row)free=Math.max(free,finish(row)+Math.max(visitGap,boardingMargin(row,item)));
   }
-  for(const n of gaps.sort((a,b)=>Math.abs(a-at)-Math.abs(b-at)||b-a)){
+  for(const n of gaps.sort((a,b)=>Math.abs(a-preferred)-Math.abs(b-preferred)||b-a)){
     if(choices.length>=2)break;
     push(n);
   }

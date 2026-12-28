@@ -23,13 +23,14 @@ export function PlaceThumb({place,resolve=false}:{place:ReadingPlace;resolve?:bo
   return <PlaceVisual place={place} resolve={resolve}/>;
 }
 
-export function ReadingPlaceSearch({places,onChoose,onDirty,initialQuery,picker=false,placesOnly=false,region='',inputLabel='搜索地点或地址',destination=false,placeholder='地点、地址或地图链接',openInitially=false,googleOnly=false,autoFocus=true}:{
-  picker?:boolean;placesOnly?:boolean;places:ReadingPlace[];initialQuery?:string;region?:string;inputLabel?:string;destination?:boolean;placeholder?:string;openInitially?:boolean;
+export function ReadingPlaceSearch({places,onChoose,onDirty,initialQuery,picker=false,placesOnly=false,textOnly=false,region='',inputLabel='搜索地点或地址',destination=false,placeholder='地点、地址或地图链接',openInitially=false,googleOnly=false,autoFocus=true}:{
+  picker?:boolean;placesOnly?:boolean;textOnly?:boolean;places:ReadingPlace[];initialQuery?:string;region?:string;inputLabel?:string;destination?:boolean;placeholder?:string;openInitially?:boolean;
   googleOnly?:boolean;autoFocus?:boolean;
   onChoose:(p:ReadingPlace,query:string,origin:PlaceChoice['origin'],row?:PlaceChoice['row'],photo?:PlaceChoice['photo'])=>void;onDirty:(yes:boolean,query:string)=>void
 }) {
   const [query,setQuery]=useState(initialQuery??'');
-  const [open,setOpen]=useState(openInitially);
+  const [expanded,setOpen]=useState(openInitially);
+  const open=expanded&&!textOnly;
   const [highlight,setHighlight]=useState<string>();
   const [remote,setRemote]=useState<PlaceChoice[]>([]);
   const host = desktopHost();
@@ -140,6 +141,13 @@ export function ReadingPlaceSearch({places,onChoose,onDirty,initialQuery,picker=
   },[canSearch,host,trimmed,picker,region,googleOnly]);
   function keydown(event:KeyboardEvent<HTMLInputElement>) {
     if (composing || event.nativeEvent.isComposing || event.nativeEvent.keyCode===229) return;
+    if(textOnly){
+      if(event.key==='Enter'&&trimmed&&!placesOnly){
+        event.preventDefault();event.stopPropagation();
+        onChoose(manualPlace(trimmed).place,trimmed,'manual');
+      }
+      return;
+    }
     if (event.key==='Escape' && open) {
       event.preventDefault();event.stopPropagation();setOpen(false);
     } else if (event.key==='ArrowDown' || event.key==='ArrowUp') {
@@ -178,7 +186,7 @@ export function ReadingPlaceSearch({places,onChoose,onDirty,initialQuery,picker=
     <div className="qr-place-query">
       {picker && <Icon name="search" size={17}/>}
       <input ref={input} role="combobox" aria-label={inputLabel} placeholder={placeholder}
-        value={query} autoComplete="off" enterKeyHint="search" aria-autocomplete="list" aria-expanded={show}
+        value={query} autoComplete="off" enterKeyHint={textOnly?'next':'search'} aria-autocomplete={textOnly?'none':'list'} aria-expanded={show}
         aria-controls={show?id:undefined} aria-activedescendant={show&&current?id+'-'+active:undefined}
         onChange={e=>edit(e.target.value)} onClick={()=>{if(trimmed && (openInitially||trimmed!==initialQuery))setOpen(true);}} onKeyDown={keydown}
         onCompositionStart={()=>setComposing(true)} onCompositionEnd={event=>{

@@ -11,7 +11,7 @@ import {message,useStudio} from './context';
 import {hasSecret} from '../../../src/data/chat/privacy';
 
 type PickerProps={
-  initial?:string;label?:string;searchOnOpen?:boolean;
+  initial?:string;label?:string;searchOnOpen?:boolean;activity?:boolean;
   onName?:(value:string)=>void;
   onChoose:(place:StudioPlace)=>void;
   onText?:(text:string)=>void;
@@ -19,7 +19,7 @@ type PickerProps={
 
 // Both the itinerary and a collected excerpt use the same online results,
 // official map lookup, keyboard navigation and stale-response guard.
-export function StopPlacePicker({initial='',onChoose,onName,onText,label,searchOnOpen=false}:PickerProps){
+export function StopPlacePicker({initial='',onChoose,onName,onText,label,searchOnOpen=false,activity=false}:PickerProps){
   const {places,studio,plan}=useStudio();
   const [seed]=useState(initial);
   const [query,change]=useState(seed),[error,warn]=useState('');
@@ -29,8 +29,8 @@ export function StopPlacePicker({initial='',onChoose,onName,onText,label,searchO
   const saved=places.filter(p=>studio.favorites.includes(p.key));
   const quick=(saved.length?saved:places).slice(0,4);
   return <div className="qds-stop-search">
-    <ReadingPlaceSearch picker placesOnly={!onText} places={points} initialQuery={seed} region={region}
-      inputLabel={label} openInitially={searchOnOpen} onDirty={(_,value)=>{change(value);onName?.(value);warn('')}}
+    <ReadingPlaceSearch picker textOnly={activity} placesOnly={!onText} places={points} initialQuery={seed} region={region}
+      inputLabel={label} placeholder={onText?'活动名称、地点或地图链接':undefined} openInitially={searchOnOpen} onDirty={(_,value)=>{change(value);onName?.(value);warn('')}}
       onChoose={(point,text,origin,row)=>{
         if(origin==='manual'){onText?.(text);return}
         const local=points.indexOf(point);

@@ -2,7 +2,7 @@ import {dayTiming,durationText,fitsWindow,timeHints,timingOn,referenceTrip,type 
   type TimingAlert,type TimingResult} from '../../desktop/app/travel-timing.mjs';
 import {availableTime,boardingMargin} from './studioSchedule';
 import {onward} from './studioConnections';
-import {fixedReason,reviewDay,visitGap,type DayReview,type TimeChoice} from './dayReflow';
+import {fixedReason,reviewDay,serviceSlot,visitGap,type DayReview,type TimeChoice} from './dayReflow';
 import {clockLabel,clockMinutes,pendingArrival,travelDay} from './travelTime';
 import type {TripDay,TripItem,TripPlan} from './tripPlan';
 import type {StudioPlace} from './travelStudio';
@@ -19,6 +19,12 @@ const visit=(r:TripItem)=>!r.flight&&(!r.journey||r.journey.mode==='visit')&&r.c
 export function suggestedStay(timing?:VenueTiming){
   const span=timingOn(timing)?.visit;
   if(span)return Math.round((span.low+span.high)/2);
+}
+
+// Exact activity labels only. Keep the field editable so that adding a
+// restaurant or hotel name resumes the usual place search in the same box.
+export function serviceLabel(value:string){
+  return /^(?:早[餐饭]|午[餐饭]|晚[餐饭膳]|用餐|办理入住|入住|退房|(?:酒店|旅馆|民宿)(?:入住|退房)|入住(?:酒店|旅馆|民宿)|check[- ]?in)$/i.test(value.trim());
 }
 
 export {selectedConnection,selectionTime} from './tripAtlas';
@@ -159,7 +165,9 @@ export function timeFix(plan:TripPlan|undefined,item:TripItem,day:number,date:st
   // Match the same changeover floor used by dayChoices. This is just
   // room to change stops, never a verified journey duration.
   const gap=(a:TripItem,b:TripItem)=>Math.max(visitGap,boardingMargin(a,b));
+  const service=serviceSlot(item,start);
   const valid=(n:number,m:number)=>{
+    if(service&&(n<service.earliest||n>service.latest))return false;
     if(n<0||n+m>=1440||n===start&&m===duration||!fitsWindow(info,n,m))return false;
     if(rows.some(r=>r.id!==item.id&&r.visitTime&&
       n<end(r)+gap(r,item)&&n+m+gap(item,r)>at(r)))return false;
@@ -175,6 +183,7 @@ export function timeFix(plan:TripPlan|undefined,item:TripItem,day:number,date:st
     return;
   }
   const slots=new Set<number>();
+  if(service)slots.add(service.preferred);
   if(info?.hours){
     slots.add(clockMinutes(info.hours.open));
     slots.add(Math.min(clockMinutes(info.hours.close)-duration,clockMinutes(info.hours.last||info.hours.close)));

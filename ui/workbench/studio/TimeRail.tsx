@@ -114,13 +114,14 @@ export function SavedTime({places}:{places:StudioPlace[]}){
   </div>;
 }
 
-export function EditTime({plan,places,timing,result,day,count,start,date,duration,draft,impact,apply,allowFix}:{
+export function EditTime({plan,places,timing,result,day,count,start,date,duration,draft,impact,apply,allowFix,suggested}:{
+  suggested?:{start:string;minutes:number};
   plan?:TripPlan;places:StudioPlace[];timing?:VenueTiming;result:ReturnType<typeof previewTimes>;day:number;start:string;date:string;duration:number;draft:TripItem;
   impact:DayReview;count:number;apply:(time:string,minutes:number,day?:number)=>void;allowFix:boolean;
 }){
   const {main,message}=result;
   const info=timingOn(timing,date);
-  const offer=allowFix?timeFix(plan,draft,day,date,start,duration,timing,impact,main,places):undefined;
+  const offer=suggested??(allowFix?timeFix(plan,draft,day,date,start,duration,timing,impact,main,places):undefined);
   const other=allowFix&&!offer&&!impact.issues.length?nextOpenDay(plan,draft,day,count,date,duration,timing,main):undefined;
   const reason=message||timeHints(timing,date)[0];
   const level=impact.issues.length?'late':main?.level;
