@@ -239,13 +239,18 @@ export function MapPage({located,origin,single,keys,subset}:{located?:StudioPlac
     const d=distanceKm(center,place);
     return '直线 '+(d<1?Math.round(d*1000)+' 米':d.toFixed(1)+' 公里');
   };
-  function pickHit(i:number){focus(i);input.current?.focus();expand(false);browseList(false)}
+  function pickHit(i:number){focus(i);(input.current??searchButton.current)?.focus({preventScroll:true});expand(false);browseList(false)}
   const layer=search&&matches.length>0;
   const openResults=expanded&&(search||creating);
   const newPlace=creating||!projectedSearch&&!composing&&(!!query.trim()&&!matches.length&&!center||block);
   const panel=!creating&&!search&&browse&&entries.length>0;
   const minimized=travelPrompt&&!search&&!creating&&!editingQuery&&!panel;
   const searchButton=useRef<HTMLButtonElement>(null);
+  // Keep a conversation result on the map as a collapsible list, without
+  // turning the question into a second editor or starting another lookup.
+  const chatLayer=travelPrompt&&!!round&&!center&&!creating;
+  const heading=along?along.join(' → '):'本次推荐';
+  const summary=heading+' · '+(matches.length?matches.length+' 处':busy?'正在查找…':'暂无可定位的地点');
   function collapseSearch(){
     reset();editQuery(false);
     requestAnimationFrame(()=>searchButton.current?.focus());
@@ -301,11 +306,11 @@ export function MapPage({located,origin,single,keys,subset}:{located?:StudioPlac
       <div className="qds-empty"><Icon name="map" size={22}/>还没有可以定位的地点
         <button className="qds-action" type="button" onClick={()=>go('explore')}>去探索</button></div>}
     <section className="qds-map-find" data-minimized={minimized||undefined} aria-label="地图查找" onKeyDown={e=>{
-      if(e.key==='Escape'&&!e.nativeEvent.isComposing){e.preventDefault();input.current?.focus();if(openResults)expand(false);else collapseSearch()}
+      if(e.key==='Escape'&&!e.nativeEvent.isComposing){e.preventDefault();(input.current??searchButton.current)?.focus({preventScroll:true});if(openResults)expand(false);else collapseSearch()}
     }}>
       <form onSubmit={e=>{
         e.preventDefault();
-        if(composing)return;
+        if(composing||chatLayer)return;
         if(along&&!matches.length){expand(true);submit();return}
         if(newPlace){
           if(!openResults)expand(true);
@@ -316,7 +321,10 @@ export function MapPage({located,origin,single,keys,subset}:{located?:StudioPlac
         else if(matches.length)pickHit(current);
         else if(query.trim())expand(true);
       }}>
-        {minimized?<button type="button" ref={searchButton} className="qds-icon qds-search-trigger" aria-label="搜索地图地点" title="搜索地图地点"
+        {chatLayer?<button type="button" ref={searchButton} className="qds-map-disclosure" aria-label={summary} aria-expanded={openResults}
+          onClick={()=>expand(!openResults)}>
+          <Icon name="map" size={15}/><span role="status">{summary}</span><Icon name="chevron-down" size={14}/>
+        </button>:minimized?<button type="button" ref={searchButton} className="qds-icon qds-search-trigger" aria-label="搜索地图地点" title="搜索地图地点"
           onClick={()=>{editQuery(true);requestAnimationFrame(()=>input.current?.focus())}}><Icon name="search" size={16}/>{scope==='where'&&whereRoute&&<span>搜索地点</span>}</button>:<>
         <Icon name="search" size={16}/>
         <input ref={input} type="search" aria-label="搜索地图地点" placeholder={center?'筛选附近地点':'搜地点，或粘贴链接、介绍'} maxLength={8192}
@@ -367,9 +375,9 @@ export function MapPage({located,origin,single,keys,subset}:{located?:StudioPlac
           {place&&<Favorite place={place}/>}
         </div>)}
       </div>}
-      {openResults&&<div className="qds-map-options" data-creating={newPlace||undefined}>
-        <div className="qds-near-label"><span role="status">{along?along.join(' → ')+(matches.length?' · '+matches.length+' 处':busy&&round?' · 正在查找…':''):round?'本次推荐 · '+matches.length+' 处':link?new URL(link).hostname:creating?'创建地点':composing?'正在输入…':loading?(localCount?'地点库 · '+localCount+' 处，查找更多…':'正在查找地点…'):remoteCount?'Google Maps · '+remoteCount+' 处'+(localCount?'，本地 '+localCount+' 处':''):lookup.status|| (matches.length?(lookup.rows.length?'在线地点库':'本次旅行')+' · '+matches.length+' 处':failed?'地图服务暂不可用，可先记下地点':center?'附近暂无匹配，试试扩大范围':'本次旅行 · 可先存名字')}</span>
-          <button type="button" className="qds-text" onClick={()=>expand(false)}>收起</button></div>
+      {openResults&&(!chatLayer||!!matches.length)&&<div className="qds-map-options" data-creating={newPlace||undefined}>
+        {!chatLayer&&<div className="qds-near-label"><span role="status">{round?summary:along?heading:link?new URL(link).hostname:creating?'创建地点':composing?'正在输入…':loading?(localCount?'地点库 · '+localCount+' 处，查找更多…':'正在查找地点…'):remoteCount?'Google Maps · '+remoteCount+' 处'+(localCount?'，本地 '+localCount+' 处':''):lookup.status|| (matches.length?(lookup.rows.length?'在线地点库':'本次旅行')+' · '+matches.length+' 处':failed?'地图服务暂不可用，可先记下地点':center?'附近暂无匹配，试试扩大范围':'本次旅行 · 可先存名字')}</span>
+          <button type="button" className="qds-text" onClick={()=>expand(false)}>收起</button></div>}
         {newPlace?<PlaceCapture key={query} text={query} inline full={creating} formRef={creation} done={saved}/>:matches.map((p,i)=>
           <div key={p.key} data-active={current===i||undefined} id={'qds-map-option-'+i}>
             <button className="qds-map-option" type="button" aria-pressed={current===i} onClick={()=>pickHit(i)}>

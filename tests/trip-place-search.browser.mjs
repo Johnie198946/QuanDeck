@@ -250,6 +250,12 @@ await withBrowser(async newPage=>{
         await names.filter({hasText:'平汤温泉'}).first().waitFor();
         assert.equal(searches.length,before+1);
         assert.equal(calls.length,3);
+        assert.equal(await map.getByRole('searchbox').count(),0);
+        await b('本次推荐 · 1 处',map).click();
+        assert.equal(await names.count(),0);
+        await b('本次推荐 · 1 处',map).click();
+        assert.equal(await names.count(),1);
+        assert.equal(searches.length,before+1);
         await b('清除地图搜索',map).click();
         jobs.get(calls[2]).done.resolve('可从车站前往平汤温泉。');
         await page.getByText('可从车站前往平汤温泉。',{exact:true}).first().waitFor();

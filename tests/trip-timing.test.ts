@@ -170,6 +170,16 @@ assert.equal(atlasPlace(row,[{...stale,point:{...stale.point,openSource:undefine
   const moved=previewTimes(day2,two,'09:00',60,{shifts:[],issues:[]},all,date,undefined,first);
   assert.match(moved.message||'',/住宿地点和次日/);
   assert.equal(moved.result.minutes.road,0);
+  const dinner=stop('晚餐','17:45',60),hotel=stop('旅馆入住','18:55',30);
+  const tomorrow=(last:TripItem)=>timelineFor([{...two,visitTime:{start:'09:00',minutes:60}}],all,date,undefined,
+    {...first,items:[one,dinner,last]});
+  const afterDinner=tomorrow(hotel);
+  assert.match(afterDinner.alerts[0].text,/移动约 3 小时，未计餐宿绕行。住宿地点和次日出发时间待核/);
+  assert.equal(afterDinner.minutes.road,0);
+  for(const known of [{...hotel,confirmedBooking:true},{...hotel,title:'河畔旅馆入住'},
+    {...hotel,journey:{...hotel.journey!,placeKey:'named'}},stop('夜车','19:00',45,'train')]){
+    assert.ok(!tomorrow(known).alerts.some(a=>a.code==='overnight'));
+  }
   const answer=studioContext(note,'consult','travel','我选了这两处，来得及吗？');
   assert.match(answer,/180 分钟，未计等车与换乘/);
   assert.doesNotMatch(studioContext(note,'write','research','写个摘要'),/180 分钟/);

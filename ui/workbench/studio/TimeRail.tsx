@@ -1,4 +1,4 @@
-import {useMemo} from 'react';
+import {useMemo,useRef} from 'react';
 import {Icon} from '../../../src/components/ui/Icon';
 import {publicImageLink} from '../../../src/data/publicImageLink';
 import {clockLabel} from '../../../src/data/travelTime';
@@ -115,33 +115,43 @@ export function SavedTime({places}:{places:StudioPlace[]}){
 }
 
 export function EditTime({plan,places,timing,result,day,count,start,date,duration,draft,impact,apply,allowFix,suggested}:{
-  suggested?:{start:string;minutes:number};
+  suggested?:{start:string;minutes:number}[];
   plan?:TripPlan;places:StudioPlace[];timing?:VenueTiming;result:ReturnType<typeof previewTimes>;day:number;start:string;date:string;duration:number;draft:TripItem;
   impact:DayReview;count:number;apply:(time:string,minutes:number,day?:number)=>void;allowFix:boolean;
 }){
+  const group=useRef<HTMLDivElement>(null);
+  // The suggested time button disappears after applying it. Keep keyboard
+  // focus on the updated preview, so Tab continues inside the same editor.
+  const pick=(at:string,minutes:number,target?:number)=>{
+    group.current?.focus({preventScroll:true});
+    apply(at,minutes,target);
+  };
   const {main,message}=result;
   const info=timingOn(timing,date);
-  const offer=suggested??(allowFix?timeFix(plan,draft,day,date,start,duration,timing,impact,main,places):undefined);
+  const offer=suggested?.[0]??(allowFix?timeFix(plan,draft,day,date,start,duration,timing,impact,main,places):undefined);
   const other=allowFix&&!offer&&!impact.issues.length?nextOpenDay(plan,draft,day,count,date,duration,timing,main):undefined;
   const reason=message||timeHints(timing,date)[0];
   const level=impact.issues.length?'late':main?.level;
   const range=info?.visit;
   const current=result.result.blocks.find(b=>b.id===draft.id);
   const next=current&&result.result.blocks[result.result.blocks.indexOf(current)+1];
-  const slot=current&&next&&next.start>=current.end&&!['route','connect','access','arrival'].includes(main?.code||'')?
+  const slot=current&&next&&next.start>=current.end&&!(main?.code==='deadline'&&main.from===draft.id)&&!['route','connect','access','arrival'].includes(main?.code||'')?
     '到 '+clockLabel(next.start)+' '+next.title+' 间隔 '+durationText(next.start-current.end):'';
   const more=impact.shifts[0];
   const effect=more&&more.from!==more.to?more.title+' 将从 '+more.from+' 调至 '+more.to:'';
   if(!reason&&!slot&&!effect&&!timing&&result.result.blocks.length<2)return null;
-  return <div className="qds-time-rail qds-rail-preview" aria-label="时间预览" role="group">
+  return <div className="qds-time-rail qds-rail-preview" aria-label="时间预览" role="group" ref={group} tabIndex={-1}>
     <Rail value={result.result} focus={draft.id}/>
     <div aria-live="polite" aria-atomic="true">
       {main&&!impact.issues.length?<TimingNote item={main}/>:reason&&<div className="qds-rail-note" data-level={level}>{reason}</div>}
       {!impact.issues.length&&!!(effect||slot)&&<div className="qds-rail-note">{effect||slot}</div>}
     </div>
-    {offer?<button className="qds-text" type="button" onClick={()=>apply(offer.start,offer.minutes)}>
+    {suggested&&suggested.length>1?<div className="qds-offset" role="group" aria-label="可选时段">
+      {suggested.map(c=><button type="button" key={c.start} onClick={()=>pick(c.start,c.minutes)}>试试 {c.start}</button>)}
+      <span>其他安排不变</span>
+    </div>:offer?<button className="qds-text" type="button" onClick={()=>pick(offer.start,offer.minutes)}>
       <Icon name="clock" size={14}/>试试 {offer.start} · 停留 {durationText(offer.minutes)}
-    </button>:other?<button className="qds-text" type="button" onClick={()=>apply(other.start,other.minutes,other.day)}>
+    </button>:other?<button className="qds-text" type="button" onClick={()=>pick(other.start,other.minutes,other.day)}>
       <Icon name="calendar" size={14}/>试试第 {other.day+1} 天 {other.start}
     </button>:allowFix&&range&&range.low!==range.high&&!impact.issues.length&&main?.code!=='access'?
       <div className="qds-offset" role="group" aria-label="参考停留时长">{[range.low,Math.round((range.low+range.high)/2),range.high]

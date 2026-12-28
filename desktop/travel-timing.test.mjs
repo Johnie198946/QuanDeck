@@ -139,6 +139,23 @@ test('only explicit, relevant deadlines constrain a meal or check-in',()=>{
   assert.ok(warnings.some(w=>w.kind==='missingTransfer'&&w.level<3));
 });
 
+test('show the shortest service margin first, separate from the time between stops',()=>{
+  const dinner=stop('晚餐','17:45',60,{place:undefined,detail:'最晚 18:00 入席'});
+  const inn=stop('办理入住','18:55',30,{place:undefined,detail:'前台最迟 19:00 入住'});
+  const result=dayTiming([dinner,inn]);
+  assert.equal(result.minutes.gap,10);
+  assert.equal(result.minutes.road,0);
+  assert.deepEqual(result.alerts.map(a=>a.delta),[-5,-15]);
+  assert.equal(result.alerts[0].from,dinner.id);
+  assert.match(result.alerts[0].text,/晚餐 → 办理入住 间隔 10 分钟，路程待核。距 19:00 入住截止仅余 5 分钟/);
+  const same=dayTiming([dinner,inn].map(s=>({...s,place:'同一旅馆'})));
+  assert.doesNotMatch(same.alerts[0].text,/路程待核/);
+  assert.equal(dayTiming([dinner,{...inn,at:'19:05'}]).alerts[0].level,'late');
+  assert.equal(dayTiming([dinner,{...inn,at:'18:25'}]).alerts[0].code,'overlap');
+  assert.equal(dayTiming([dinner,{...inn,detail:'已取消最晚 19:00 入住'}]).alerts.length,1);
+  assert.equal(dayTiming([{...dinner,detail:'最晚 17:45 入席'},inn]).alerts[0].id,dinner.id);
+});
+
 test('reviewed legs join in the published direction and never supply a return or a room',()=>{
   const leg=(from,to,minutes,mode='train')=>({from,to,minutes,mode,source});
   const a=stop('古寺','15:00',90,{country:'甲国',timing:{checked,access:[leg('古寺','甲站',20,'walk'),leg('甲站','乙站',80)]}});

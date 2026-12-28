@@ -210,7 +210,7 @@ export async function runRoute({page,b,tab,data,jobs,searches,calls,nav,live}){
   const names=page.locator('.qds-map-options b');
   await names.nth(5).waitFor();
   assert.deepEqual((await names.allTextContents()).slice(0,3),['中尊寺','富冈制丝厂','浅草寺']);
-  assert.match(await page.locator('.qds-map-options [role=status]').innerText(),/岩手 → 群马 → 东京/);
+  assert.match(await page.locator('.qds-map-find [role=status]').innerText(),/岩手 → 群马 → 东京/);
   console.log('map route ms',Math.round(performance.now()-mapBegin),'server ms',searches.at(-1)?.ms);
   assert.equal(await tab('地图').getAttribute('aria-selected'),'true');
   assert.equal(searches.length,2);
@@ -225,7 +225,31 @@ export async function runRoute({page,b,tab,data,jobs,searches,calls,nav,live}){
     },null,{timeout:14000});
     console.log('map rendered',await page.locator('.leaflet-tile-loaded').count());
   }
+  const results=page.getByRole('button',{name:'岩手 → 群马 → 东京 · 6 处',exact:true});
+  await results.waitFor();
+  assert.equal(await map.count(),0);
+  if(!live){
+    const warning=page.locator('.qds-atlas .qr-map-unavailable');
+    await warning.filter({hasText:'底图暂时无法载入'}).waitFor();
+    const status=await warning.boundingBox();
+    const credits=await page.locator('.qds-atlas .qr-map-source').boundingBox();
+    const bar=await page.locator('.qds-map-head').boundingBox();
+    assert.ok(status.y>bar.y+bar.height&&status.x+status.width<=credits.x);
+  }
   await shot('06-map');
+  await results.press('Enter');
+  assert.equal(await results.getAttribute('aria-expanded'),'false');
+  assert.equal(await names.count(),0);
+  await results.press('Space');
+  await names.nth(5).waitFor();
+  await page.locator('.qds-map-option').first().press('Escape');
+  assert.ok(await results.evaluate(el=>el===document.activeElement));
+  assert.equal(await results.getAttribute('aria-expanded'),'false');
+  await results.click();
+  await names.nth(5).waitFor();
+  assert.equal(await map.count(),0);
+  assert.equal(searches.length,2);
+  assert.equal(calls.length,2);
   jobs.get(calls[1]).done.resolve('这次从岩手出发。');
   await chat.getByText('这次从岩手出发。',{exact:true}).first().waitFor();
   assert.deepEqual((await data())[0].projectTripPlan,updated);
@@ -241,5 +265,76 @@ export async function runRoute({page,b,tab,data,jobs,searches,calls,nav,live}){
   const reopened=(await data())[0];
   assert.deepEqual(reopened.projectTripPlan,updated);
   assert.equal(reopened.studio.favorites.length,3);
+  const openSaved=async()=>{
+    await b('展开导航').click();
+    await b('笔记库',page.getByRole('dialog',{name:'工作台导航'})).click();
+    await page.getByLabel('搜索笔记',{exact:true}).waitFor();
+    await page.locator('[data-library-id="'+reopened.id+'"]').click();
+    await tab('行程').click();
+    await rail.waitFor();
+    assert.equal(calls.length,2);
+    assert.equal(searches.length,2);
+  };
+  await openSaved();
+  await page.getByRole('group',{name:'第 2 天用时'}).getByText(/住宿地点和次日出发时间待核/).waitFor();
+  await shot('08-return');
+  assert.deepEqual((await data())[0].projectTripPlan,updated);
+  await page.setViewportSize({width:1440,height:900});
+  await shot('09-return-wide');
+  console.log('PASS open saved note through library, both days visible, no extra agent and search');
+
+  for(const [label,at,minutes,rule,expect,late,frame] of [
+    ['晚餐','18:25',60,'最晚 18:00 入席','17:45',25,'10-save-dinner'],
+    ['旅馆入住','19:30',30,'前台最迟 19:00 入住','18:55',30,'11-save-checkin']
+  ]){
+    const before=(await data())[0].projectTripPlan;
+    await b('加一站').click();
+    await editor.getByLabel('安排到哪天',{exact:true}).selectOption('0');
+    await editor.getByLabel('名称',{exact:true}).fill(label);
+    await duration.fill(String(minutes));
+    await start.fill(at);
+    await editor.getByLabel('我的备注',{exact:true}).fill(rule);
+    const warning=editor.getByText(new RegExp('会晚 '+late+' 分钟'));
+    await warning.first().waitFor();
+    assert.equal(await warning.count(),1);
+    assert.equal(await editor.getByRole('region',{name:'当天衔接'}).count(),0);
+    if(label==='旅馆入住'){
+      const options=preview.getByRole('group',{name:'可选时段'});
+      assert.deepEqual(await options.getByRole('button').allTextContents(),['试试 18:55','试试 17:05']);
+      await shot('11a-two-options');
+    }
+    await preview.getByRole('button',{name:new RegExp('^试试 '+expect)}).press('Enter');
+    await warning.first().waitFor({state:'hidden'});
+    assert.equal(await start.inputValue(),expect);
+    assert.ok(await preview.evaluate(el=>el===document.activeElement));
+    assert.deepEqual((await data())[0].projectTripPlan,before);
+    if(label==='旅馆入住')assert.match(await preview.innerText(),/间隔 10 分钟，路程待核.*仅余 5 分钟/);
+    await shot(frame);
+    await b('加入行程',editor).click();
+    await editor.waitFor({state:'hidden'});
+    const saved=(await data())[0].projectTripPlan;
+    const picked=saved.days[0].items.find(i=>i.title===label);
+    assert.equal(picked.visitTime.start,expect);
+    assert.equal(picked.visitTime.minutes,minutes);
+    assert.equal(picked.travelerNote,rule);
+    assert.deepEqual(saved.days[0].items[0],updated.days[0].items[0]);
+    assert.deepEqual(saved.days[1],updated.days[1]);
+    console.log('PASS confirmed',label,expect,minutes,'minutes, no effect on first stop or second day');
+  }
+  const settled=(await data())[0].projectTripPlan;
+  assert.deepEqual(settled.days[0].items.map(i=>i.visitTime.start),['15:00','17:45','18:55']);
+  await page.reload();
+  await nav.waitFor();
+  await openSaved();
+  assert.deepEqual((await data())[0].projectTripPlan,settled);
+  await rail.getByText(/间隔 10 分钟，路程待核.*仅余 5 分钟/).waitFor();
+  await page.getByRole('group',{name:'第 2 天用时'}).getByText(/未计餐宿绕行/).waitFor();
+  await shot('12-services-reopened');
+  await rail.locator('summary').first().click();
+  await rail.getByText(/仅余 15 分钟/).waitFor();
+  await shot('13-time-detail');
+  assert.equal(calls.length,2);
+  assert.equal(searches.length,2);
+  console.log('PASS second reopen, four entries and both deadlines, no extra agent or search');
   console.log('PASS route preview, delayed provider, selection, correction before save, undo by cancel, map route, compact and reload');
 }

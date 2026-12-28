@@ -207,12 +207,12 @@ function EntryForm({item,initialDay,close,applied,children,base,filling,prefill,
       known,date,plan?.days[day+1],plan?.days[day-1]):undefined;
   const late=!conflicts&&preview?.main?.level==='late';
   const tight=impact?.boardingGap!=null;
-  // One isolated service cutoff needs only the rail and its one checked
-  // choice. Retain the full impact view for shifts, transfers and locks.
-  const quickTime=preview&&impact&&draft&&impact.serviceConflict===draft.id&&conflicts===1&&
+  // A simple meal or check-in can offer both nearby gaps beside the clock.
+  // Keep the full impact view for shifts, transfers, bookings and locks.
+  const quickTimes=preview&&impact&&draft&&impact.serviceConflict===draft.id&&conflicts===1&&
     !shifted&&!tight&&!impact.fixed&&!impact.notes.length&&!impact.crossings?.length&&
-    choices.length===1&&!choices[0].insertBefore&&!choices[0].shifts.length&&!locked&&!filling
-    ?choices[0]:undefined;
+    choices.length&&choices.every(c=>!c.insertBefore&&!c.shifts.length)&&!locked&&!filling
+    ?choices:undefined;
   const remove=async()=>{
     if(!item||saving)return;
     if(!removing){confirm(true);return}
@@ -351,7 +351,7 @@ function EntryForm({item,initialDay,close,applied,children,base,filling,prefill,
             <label>停留（分钟）<input aria-label="停留分钟" type="number" min={1} max={1439} value={duration||''} onChange={e=>{warn('');editedDuration.current=true;if(options.insertBefore)adjust({});setDuration(+e.target.value)}}/></label>}
           </div>}
           {preview&&impact&&draft&&
-            <EditTime plan={plan} suggested={quickTime} places={known} day={day} count={count} date={date} timing={visitTiming} result={preview} draft={draft} impact={impact}
+            <EditTime plan={plan} suggested={quickTimes} places={known} day={day} count={count} date={date} timing={visitTiming} result={preview} draft={draft} impact={impact}
               start={time} duration={duration} allowFix={!choices.length&&!ride&&!locked&&!item.confirmedBooking&&!item.timeLocked&&!filling&&keepOrder&&!options.insertBefore}
               apply={(next,m,d)=>{editedDuration.current=true;adjust({});if(d!=null)select(d);moveStart(next);setDuration(m)}}/>}
           {editing&&ride&&<div className="qds-offset" role="group" aria-label="调整出发时间">
@@ -405,7 +405,7 @@ function EntryForm({item,initialDay,close,applied,children,base,filling,prefill,
         </>}
         {setting&&<p className="qds-meta">选择出发日与天数。更改日期后，原有班次需按新日期复核。</p>}
       </div>
-      {impact&&!quickTime&&changesTime&&time&&!invalidEnd&&(conflicts>0||shifted>0||impact.notes.length>0||!!(preview?.crossings??impact.crossings)?.length||tight||!!impact.fixed)&&<div className="qds-impact" data-conflict={conflicts>0||undefined} ref={changedList} tabIndex={-1} role="region" aria-label="当天衔接" aria-live="polite">
+      {impact&&!quickTimes&&changesTime&&time&&!invalidEnd&&(conflicts>0||shifted>0||impact.notes.length>0||!!(preview?.crossings??impact.crossings)?.length||tight||!!impact.fixed)&&<div className="qds-impact" data-conflict={conflicts>0||undefined} ref={changedList} tabIndex={-1} role="region" aria-label="当天衔接" aria-live="polite">
         {conflicts?<header><strong>时间冲突</strong><span>已检查当天 {impact.checked} 项</span></header>:<strong>当天衔接 · 检查 {impact.checked} 项</strong>}
         {impact.issues.map((t,i)=><p key={i} className="qds-risk">{t}</p>)}
         {!!choices.length&&<TimeChoices choices={choices} action="选用" disabled={saving}
@@ -421,7 +421,7 @@ function EntryForm({item,initialDay,close,applied,children,base,filling,prefill,
     </div>
     <footer>
       {issue?<span role="alert" className="qds-risk">{issue}</span>:<button className="qds-action" type="button" onClick={close}>取消</button>}
-      {!quickTime&&(!!shifted||!!conflicts||tight)&&changesTime&&time&&!invalidEnd&&<button type="button" className={'qds-text qds-review-jump'+(conflicts||tight?' qds-risk':'')} onClick={()=>{
+      {!quickTimes&&(!!shifted||!!conflicts||tight)&&changesTime&&time&&!invalidEnd&&<button type="button" className={'qds-text qds-review-jump'+(conflicts||tight?' qds-risk':'')} onClick={()=>{
         const el=changedList.current;
         el?.focus({preventScroll:true});el?.scrollIntoView({block:'start',behavior:effectsReduced()?'auto':'smooth'});
       }}>{conflicts?'核对 '+conflicts+' 处冲突':tight?'上车仅余 '+impact.boardingGap+' 分钟':'查看调整明细'}<Icon name="chevron-down" size={14}/></button>}

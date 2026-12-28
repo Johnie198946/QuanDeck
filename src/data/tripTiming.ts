@@ -86,8 +86,20 @@ function toStops(items:TripItem[],places:StudioPlace[]):TimedStop[]{
 }
 
 export function timelineFor(items:TripItem[],places:StudioPlace[],date='',nextDay?:TripDay,priorDay?:TripDay):TimingResult{
-  const prior=priorDay?.items.at(-1);
-  const summary=dayTiming(toStops(items,places),date,undefined,prior&&toStops([prior],places)[0]);
+  // A generic meal/check-in doesn't give us a new point of departure.
+  // Keep the last known intercity reference until a ride, named stay,
+  // booking or location actually breaks that pair.
+  const before=priorDay?.items??[];
+  let i=before.length-1;
+  while(i>=0){
+    const stop=before[i];
+    if(!visit(stop)||!stop.visitTime||!serviceLabel(stop.title)||stop.journey?.placeKey||
+      stop.map||stop.place||stop.confirmedBooking||stop.reviewAddress||stop.reviewTime)break;
+    i--;
+  }
+  const prior=i>=0?toStops([before[i]],places)[0]:undefined;
+  if(prior&&i<before.length-1)prior.viaService=true;
+  const summary=dayTiming(toStops(items,places),date,undefined,prior);
   // Existing connection logic includes walks and tickets between two
   // different rides. Prefer its net margin over the final adjacent gap.
   for(const [index,row] of items.entries()){

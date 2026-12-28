@@ -156,6 +156,10 @@ export function serviceDeadline(kind,text){
 
 const rideModes=['train','bus','flight','boat','car'];
 const priority={late:0,tight:1,missing:2,note:3};
+// Within warnings, a known five-minute margin is more urgent than a
+// fifteen-minute one. Stay-length recommendations have no such deadline.
+const slack=a=>a.level==='tight'&&a.delta<=0?-a.delta:1441;
+const servicePair=(a,b)=>a==='meal'&&b==='hotel'||a==='hotel'&&b==='meal';
 const realDuration=t=>Number.isInteger(t.start)&&t.start>=0&&t.start<1440&&positive(t.length)&&t.end<=1440;
 // Explore only the reviewed, directed legs on the two venues. An exact
 // named interchange is required: never bridge two stations by proximity,
@@ -241,7 +245,14 @@ export function dayTiming(stops,date='',now,prior){
         const slip=st.start-limit;
         const target=kind==='meal'?'用餐':'入住';
         if(slip>0)add('deadline','late',st,st.title+' · '+fmt(limit)+' 前'+target+'，晚了 '+slip+' 分钟。',slip);
-        else if(slip>=-15)add('deadline','tight',st,st.title+' · 距 '+fmt(limit)+' '+target+'截止仅余 '+(-slip)+' 分钟。',slip);
+        else if(slip>=-15){
+          // Generic “dinner” and “check in” have no resolved door-to-door
+          // route. The interval between them and the deadline margin differ.
+          const pair=previous&&servicePair(previous.kind,kind)&&st.start>=previous.end&&
+            (!previous.place||!st.place);
+          const lead=pair?previous.title+' → '+st.title+' 间隔 '+durationText(st.start-previous.end)+'，路程待核。':st.title+' · ';
+          add('deadline','tight',st,lead+'距 '+fmt(limit)+' '+target+'截止仅余 '+(-slip)+' 分钟。',slip,pair?previous.id:undefined);
+        }
       }
     }
     // A new day resolves a same-day clash, but never supplies an overnight
@@ -254,7 +265,7 @@ export function dayTiming(stops,date='',now,prior){
         unlinked++;
         add('overnight','missing',st,'前一天的'+prior.title+' → '+st.title+'，'+
           (path.stops.length>2?'经'+path.stops.slice(1,-1).join('、'):'')+'移动约 '+durationText(path.minutes)+
-          '。住宿地点和次日出发时间待核。',undefined,prior.id);
+          (prior.viaService?'，未计餐宿绕行。':'。')+'住宿地点和次日出发时间待核。',undefined,prior.id);
       }
     }
     if(previous){
@@ -288,6 +299,6 @@ export function dayTiming(stops,date='',now,prior){
     }
     previous=st;
   }
-  alerts.sort((a,b)=>priority[a.level]-priority[b.level]);
+  alerts.sort((a,b)=>priority[a.level]-priority[b.level]||slack(a)-slack(b));
   return {blocks,alerts,minutes,first:blocks.length?first:0,end,missingTimes,unlinked,reference,buffers};
 }

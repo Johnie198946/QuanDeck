@@ -4,7 +4,7 @@ declare module '*/travel-timing.mjs' {
     notice?:Timing['notice'];hours?:import('../data/tripAtlas').GateHours;departures?:string[]};
   export type TimingKind='road'|'visit'|'meal'|'hotel'|'wait';
   export type TimedStop={id:string;title:string;mode?:string;category?:string;at?:string;length?:number;detail?:string;
-    place?:string;name?:string;country?:string;timing?:Timing;pending?:boolean;margin?:number;reference?:boolean};
+    place?:string;name?:string;country?:string;timing?:Timing;pending?:boolean;margin?:number;reference?:boolean;viaService?:boolean};
   export type TimeBlock={id:string;title:string;kind:TimingKind;start:number;end:number};
   export type TimingAlert={code:string;level:'late'|'tight'|'missing'|'note';id:string;text:string;delta?:number;from?:string;path?:ReferenceTrip};
   export type TimingResult={blocks:TimeBlock[];alerts:TimingAlert[];minutes:Record<TimingKind|'gap',number>;
