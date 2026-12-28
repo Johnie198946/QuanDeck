@@ -145,6 +145,8 @@ export interface GuideCrop {x:number;y:number;zoom:number}
 export interface GuideCoverSettings {coverId:string;albumId?:string;originalUrl?:string;crop:GuideCrop}
 
 export interface KnowledgeNote {
+  /** Explicit, device-local delegations. Never implicit context for an ordinary conversation. */
+  agentFollows?:import('./noteFollow').NoteFollow[];
   /** Local working draft, never part of an ordinary Agent request or export. */
   taskPreparation?:import('./notePreparation').TaskPreparation;
   relatedWork?:import('./projections/noteConnections').NoteConnection[];

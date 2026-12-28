@@ -1,3 +1,4 @@
+import {useFollowing} from '../worknote/FollowContext';
 import {tripShare} from '../../../src/data/tripCatalog';
 import {WrittenQuestion} from '../../../src/components/runtime/QuestionSteps';
 import {StudioQuestionSlot} from '../../../src/components/runtime/AgentQuestions';
@@ -28,7 +29,7 @@ import {channelNames,channelSwitch,turnChannel,type ChatChannel} from '../../../
 import {ChannelPicker} from './ChannelPicker';
 import {failedNoteTurn,missedContinuation} from '../../../src/data/noteContinuation';
 import {remainingReview} from '../../../src/data/tripReview';
-import {directionReading,isLocalOnly,routesToWorkspace} from '../../../src/data/chat/commands';
+import {directionReading,isLocalOnly,requiresLocalHandling,routesToWorkspace} from '../../../src/data/chat/commands';
 import {Favorite} from './PlaceFavorite';
 import {ChatOutline,RecentTripMaterial} from './TripOutline';
 import {findVenue} from '../../../src/data/placeContinuity';
@@ -364,6 +365,7 @@ function Reply({turn,live,visible,onWrite}:{turn:StudioTurn;live?:Job;visible:bo
   const {busy,ask,go,note,notify,studio,preview}=useStudio();
   const {api}=useWorkdeck();
   const side=useSidebar();
+  const following=useFollowing();
   const [review,show]=useState(false);
   const receipt=turn.result,s=receipt&&completeAnswer(receipt).shape;
   const early=turn.outline;
@@ -465,6 +467,7 @@ function Reply({turn,live,visible,onWrite}:{turn:StudioTurn;live?:Job;visible:bo
   }).catch(e=>notify(message(e),true));
   const replyTools=receipt&&s&&!typing&&<div className="qds-reply-tools" data-slot="streaming-response-actions">
         <SaveReply turn={turn}/>
+        {latest&&following&&!turn.direct&&!turn.impact&&turn.applied&&<button type="button" title="根据后续材料核对笔记" disabled={busy} onClick={()=>following.start()}><Icon name="clock" size={14}/>持续跟进</button>}
         <CopyAction value={()=>s.answer}/>
         {!turn.impact&&!turn.imageCount&&<RetryAction disabled={busy} onRetry={retry}/>}
         <button type="button" aria-label="有帮助" title="有帮助" aria-pressed={turn.feedback==='up'} onClick={()=>vote('up')}><Icon name="thumb-up" size={14}/></button>
@@ -580,7 +583,8 @@ export function StudioChat({notes,hidden,job,close,quote,clear,manage,flush,open
   const pasted=useNotePaste(field,s=>notify(s,true));
   const reference=side?.reference;
   const prepareQuestion=useWorkspaceRequest();
-  const {auto,route,purpose,reuse}=studioInput(text,{studio,selected:channel,images:!quote&&!reference?pasted.draft?.images:undefined,direct});
+  const following=useFollowing();
+  const {auto,route,purpose,reuse,follow}=studioInput(text,{studio,selected:channel,images:!quote&&!reference?pasted.draft?.images:undefined,direct});
   const travel=!direct&&route.channel==='travel',busy=!!job;
   const {thread,latest,jump}=useReplyScroll(studio.turns.at(-1)?.id,hidden||!!side?.selected);
   function openProgress(){
@@ -619,6 +623,10 @@ export function StudioChat({notes,hidden,job,close,quote,clear,manage,flush,open
       }});
     };
     if(onlyText&&direct&&!isLocalOnly(q))return replyDirect();
+    if(onlyText&&follow&&following&&!pasted.has&&!requiresLocalHandling(q)){
+      following.start({intent:follow,saved:()=>change(current=>current===text?'':current)});
+      return;
+    }
     const prior=onlyText&&!direct&&!channel?failedNoteTurn(studio,q):undefined;
     if(prior){
       latest();

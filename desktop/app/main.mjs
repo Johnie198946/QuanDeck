@@ -42,6 +42,7 @@ import { createCanvasWorkflowRunner } from './canvas-workflow.mjs';
 import { createCanvasMethodRunner, readGoogleMethod } from './canvas-method.mjs';
 import { createMethodImporter } from './method-import.mjs';
 import { createInspirationExtractor } from './inspiration-extractor.mjs';
+import {createNoteFollower,preserveFollows} from './note-follow.mjs';
 import { configuredAnalysisConnection, configuredRelayConnection, isAnalysisReceipt, createAssistantRequests, askOnPort, askWorkspaceChat, workspaceSourceGuard } from './assistant-protocol.mjs';
 import { createKnowledgeGraphGenerator, scheduleKnowledgeReviews } from './knowledge-graph-agent.mjs';
 import { shareKnowledgeNote } from './knowledge-sharing.mjs';
@@ -149,7 +150,10 @@ function requireTrusted(event) {
 function openExternal(value) {
   try { const url = new URL(value); if (['https:', 'http:'].includes(url.protocol) && !url.username && !url.password) void shell.openExternal(url.href); } catch {}
 }
-function broadcast(name, value) { for (const {send} of windows.values()) send(name, value); }
+function broadcast(name, value) {
+  if(name==='knowledge-changed')noteFollower?.changed();
+  for (const {send} of windows.values()) send(name, value);
+}
 function prepareWindow(options) {
   if (quitting) throw new Error('应用正在退出');
   const w = new BrowserWindow({ backgroundColor: '#040b1b', show: false, ...options,
@@ -256,7 +260,8 @@ function syncProjectLocation(snapshot, directory = store.discussionSourceDirecto
   });
 }
 
-let refreshTodoProgress;
+let refreshTodoProgress,noteFollower,writeFollowKnowledge;
+const followWrite=Symbol('follow-write');
 async function ensureCore() {
   if (quitting) throw new Error('应用正在退出，请稍后重新打开');
   if (!corePromise) corePromise = (async () => {
@@ -375,6 +380,22 @@ async function ensureCore() {
       mutate: (id, operation) => { if (maintenanceActive || deletingProjects.has(id)) throw new Error("该项目正在维护，请稍后重试"); return core.mutateRuntimeProject(id, operation); },
     });
     if (!smokeTest) {
+      noteFollower=createNoteFollower({
+        domain:module,read:()=>store.storage.getItem(knowledgeKey),compare:(before,value)=>writeFollowKnowledge(before,value,followWrite),
+        connection:agentId=>configuredRelayConnection(module.reusableAgentProfiles(store.read('quandeck.configured-agents.v1',[])).profiles,
+          service.exportConnections(),agentId),
+        project:id=>!deletingProjects.has(id)&&store.hasLiveProject(id)?store.readProject(id):undefined,
+        assist:(request,signal)=>service.runtime.assist(request,undefined,{signal:AbortSignal.any([graphShutdown.signal,signal]),askAgentPermission}),
+        enabled:()=>!!askAgentPermission&&!quitting&&!maintenanceActive,
+        onError:()=>broadcast('storage-error','笔记跟进暂时中断，请重新打开客户端检查。'),
+        notify:()=>{
+          if(Notification.isSupported()&&store.read('quandeck.preferences.v1',{}).notifications!==false&&!window?.isFocused()){
+            const notice=new Notification({title:'笔记跟进',body:'有新的建议待确认，可在任务中心查看。',silent:true});
+            notice.on('click',()=>void showMain());notice.show();
+          }
+        }
+      });
+      electron.powerMonitor.on('resume',noteFollower.changed);
       const key = 'quandeck.agenda-reminders.v1';
       agendaNotifier = createAgendaNotifier({
         projectEntries: module.scheduleEntries, evaluate: module.agendaReminders,
@@ -442,6 +463,7 @@ async function ensureCore() {
       syncProjectLocation(await core.getProjectSnapshot(snapshot.project.id));
     }
     await core.syncRuntime(); await updateTray(); scheduleProjections();
+    noteFollower?.changed();
     if (!smokeTest) scanActiveSources();
     scanTimer = setInterval(() => {
       void flushProjections().catch(error => broadcast('storage-error', error.message));
@@ -1120,7 +1142,7 @@ if (ownsInstance) app.whenReady().then(async () => {
   });
   const compareKnowledge = async (expected, value, reason, signal) => {
     const source = await ensureCore();
-    const { projectDiscussionRecords } = await import('./workdeck-core.mjs');
+    const { projectDiscussionRecords,syncFollowScope } = await import('./workdeck-core.mjs');
     signal?.throwIfAborted();
     if (maintenanceActive) throw new Error('正在维护数据，请稍后重试');
     if (store.storage.getItem(knowledgeKey) !== expected) return false;
@@ -1132,6 +1154,10 @@ if (ownsInstance) app.whenReady().then(async () => {
           !Array.isArray(note.history) || !Array.isArray(note.expansions))) throw new Error('笔记数据无效');
     const previousLibrary = expected ? JSON.parse(expected) : { notes: [], decisions: [] };
     const previous = previousLibrary.notes;
+    if(reason!==followWrite&&preserveFollows(previous,library.notes,syncFollowScope,Date.now())){
+      value=JSON.stringify(library);
+      if(Buffer.byteLength(value)>25*1024*1024)throw Error('笔记文本超过存储上限，请先导出');
+    }
     const noteSources = (library.deletedNoteIds ?? []).filter(id => !(previousLibrary.deletedNoteIds ?? []).includes(id))
       .flatMap(id => ['note:' + id, 'note-answer:' + id, 'note-todo:' + id, 'note-progress:' + id, 'note-record:' + id, 'note-outcome:' + id, 'followup:' + id, 'project-chat:' + id, 'canvas:' + id]);
     const removedRows = removedNoteActivity(previous, library.notes);
@@ -1169,10 +1195,16 @@ if (ownsInstance) app.whenReady().then(async () => {
     }
     for (const id of library.orphanedNoteFiles ?? []) graphFiles.forget(id);
     agendaNotifier?.setNotes(library.notes);
-    if (reason !== 'manual-graph-links') knowledgeReviews?.changed();
+    if (reason !== 'manual-graph-links' && (reason!==followWrite||library.notes.some(n=>n.agentFollows?.length&&previous.find(p=>p.id===n.id)?.revision!==n.revision))) knowledgeReviews?.changed();
     broadcast('knowledge-changed', null);
     return true;
   };
+  writeFollowKnowledge=compareKnowledge;
+  handle('knowledge-follow',async input=>{
+    await ensureCore();
+    if(!noteFollower)throw Error('请在桌面应用中管理跟进。');
+    return noteFollower.command(input);
+  });
   handle('knowledge-compare', (expected,value,reason)=>compareKnowledge(expected,value,reason));
   handle('knowledge-attachment-preview', (noteId, fileId) => previewKnowledgeAttachment({
     readLibrary: readKnowledge, readBytes: id => store.attachment(knowledgeFiles, id),
@@ -2638,7 +2670,7 @@ app.on('before-quit', event => {
   if (!service) return;
   event.preventDefault();
   if (quitting) return;
-  quitting = true; graphShutdown.abort(); outcomeOrganizer?.stop(); knowledgeReviews?.stop(); agendaNotifier?.stop(); activityReview?.stop(); clearInterval(scanTimer); clearTimeout(projectionTimer);
+  quitting = true; noteFollower?.stop(); graphShutdown.abort(); outcomeOrganizer?.stop(); knowledgeReviews?.stop(); agendaNotifier?.stop(); activityReview?.stop(); clearInterval(scanTimer); clearTimeout(projectionTimer);
   void (async () => {
     core?.stopIntelligence?.();
     await core?.stopGoalAutomation?.();

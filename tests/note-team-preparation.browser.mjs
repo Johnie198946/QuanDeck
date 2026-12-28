@@ -1,11 +1,12 @@
 import assert from 'node:assert/strict';
 import {mkdir} from 'node:fs/promises';
 import {join} from 'node:path';
+import {homedir} from 'node:os';
 import {installNoteBridge} from './note-dispatch-fixture.mjs';
 import {pickWorkLink} from './fixtures/pick-work-link.mjs';
 
 const {chromium}=await import(process.env.QUANDECK_PLAYWRIGHT_MODULE||'playwright');
-const browser=await chromium.launch({channel:'chrome',headless:true});
+const browser=await chromium.launch({executablePath:homedir()+'/.codex/browser-tests/chromium'});
 const url=process.env.QUANDECK_UI_URL||'http://127.0.0.1:4173';
 const out=process.env.QUANDECK_UI_OUTPUT||'output/note-team-preparation';
 await mkdir(out,{recursive:true});
@@ -13,7 +14,10 @@ const projectName='开放日筹备',title='场地手记',goal='准备开放日�
 const chosen='我负责会前确认座位，周三要留出十个座位。',other='私人提醒，晚上取快递。';
 const errors=[];
 async function prepare(mode){
-  const page=await browser.newPage({viewport:{width:1440,height:920},locale:'zh-CN',reducedMotion:'reduce'});
+  const context=await browser.newContext({viewport:{width:1440,height:920},locale:'zh-CN',reducedMotion:'reduce'});
+  assert.match(url,/^http:\/\/127\.0\.0\.1:\d+$/);
+  const page=await context.newPage();
+  await page.route('**/*',r=>new URL(r.request().url()).origin===url?r.continue():r.abort());
   page.on('pageerror',e=>errors.push(e.message));
   page.setDefaultTimeout(12000);
   const button=(name,root=page)=>root.getByRole('button',{name,exact:typeof name==='string'});
@@ -42,8 +46,8 @@ async function prepare(mode){
     await installNoteBridge(page,{projectName,relayTasks:true,parallel:true,agentCount:4,decisionPlan});
     await page.goto(url);
     await button('帮你记',nav).click();
-    if(!await button('交给 Agent').isVisible())await button(title).first().click();
-    await button('交给 Agent').click();
+    if(!await button('任务与日程').isVisible())await button(title).first().click();
+    await button('任务与日程').click();await button(/^(交给 Agent|继续任务草稿)$/).click();
     const edit=dialog('准备任务');
     const objective=mode==='auto'?'调研会场的交通条件，评估活动预算，核对场地容量，汇总成一份建议':goal;
     await edit.getByLabel('希望 Agent 交付什么？').fill(objective);
@@ -89,7 +93,7 @@ async function prepare(mode){
       const [run]=await calls();
       assert.equal(run.agentId,'antigravity');
       assert.equal((await snapshot()).length,before+1);
-      await button('交给 Agent').click();
+      await button('任务与日程').click();await button(/^(交给 Agent|继续任务草稿)$/).click();
       const original=button(/打开原任务/,edit);
       await original.waitFor();
       assert.equal(await button('发送任务',edit).count(),0);
@@ -246,7 +250,7 @@ async function prepare(mode){
   }catch(e){
     console.error((await page.locator('body').innerText()).slice(-850));
     await shot('error-'+mode);throw e;
-  }finally{await page.close()}
+  }finally{await context.close()}
 }
 try{
   await prepare('auto');

@@ -1,3 +1,4 @@
+import {FollowCenter} from '../../../ui/workbench/worknote/NoteFollow';
 import { Icon } from '../ui/Icon';
 import { useSurfaceChange } from '../ui/surfaceMotion';
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
@@ -52,6 +53,7 @@ export function HomeProjects({ heading, expandControl, cards, initialView = 'boa
         <Icon name="plus" size={16}/><span>新建任务</span>
       </button>} expand={expandControl}/>
     <div ref={results} className="qh-panel-scroll" id={props.scopeProjectId ? undefined : "home-projects-content"}>
+      <FollowCenter notes={props.notes} project={props.scopeProjectId} visit={props.onOpenNote}/>
       {digest?<HomeBoard {...props} cards={projectsOnly} mode="board" digest={filter} project="" setProject={setProject}/>:mode === 'gantt' ? <HomeProjectGantt {...props} cards={cards}/> : <HomeBoard {...props} cards={cards} mode={mode} project={project} setProject={setProject}/>}
     </div>
   </div>;

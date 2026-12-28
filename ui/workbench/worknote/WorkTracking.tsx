@@ -25,7 +25,8 @@ export function WorkDuringReply({rows,changed,track,locked,record}:{
   </div>;
 }
 
-export function WorkTracking({note,rows,updates,disabled,locked,show,view,arrange,openTask,ask,record,organize,open,log}:{
+export function WorkTracking({prepare,follow,note,rows,updates,disabled,locked,show,view,arrange,openTask,ask,record,organize,open,log}:{
+  prepare:()=>void;follow:()=>void;
   open:(dialog:'tasks'|'schedules')=>void;log:()=>void;
   locked:boolean;show:boolean;view:(show:boolean)=>void;
   note:KnowledgeNote;rows:WorkTarget[];updates:ReadonlySet<string>;disabled:boolean;arrange:()=>void;organize:()=>void;
@@ -43,6 +44,9 @@ export function WorkTracking({note,rows,updates,disabled,locked,show,view,arrang
         hint={active?'已完成 '+done+' 项，共 '+rows.length+' 项':'查看关联、安排工作与记录进展'}
         label={<><I n="calendar" size={15}/><span>任务<span>与日程</span></span>{active&&<small>{done}/{rows.length}</small>}</>}>
         {choose=><>
+          <button type="button" disabled={locked} onClick={()=>choose(follow)}><I n="clock"/>{note.agentFollows?.length?'管理跟进':'持续跟进'}</button>
+          <button type="button" disabled={locked} aria-label="交给 Agent" onClick={()=>choose(prepare)}><I n="plane"/>{note.taskPreparation?'继续任务草稿':'交给 Agent'}<small>一次</small></button>
+          <hr/>
           {active?<button type="button" aria-label={'查看工作分工，已完成 '+done+' 项，共 '+rows.length+' 项'}
             onClick={()=>choose(()=>view(true))}><I n="check-square"/>查看分工<small>{done}/{rows.length}</small></button>:
            (!entry||entry.pending)&&<button type="button" disabled={disabled} onClick={()=>choose(arrange)}>

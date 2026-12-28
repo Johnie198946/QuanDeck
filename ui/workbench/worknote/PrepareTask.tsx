@@ -181,7 +181,7 @@ function PrepareDialog({note,point,close,saved}:{note:KnowledgeNote;point?:NoteP
   </Modal></div>;
 }
 
-export function PrepareTask({flush,disabled,arrange,prepare}:{flush:()=>Promise<KnowledgeNote|undefined>;disabled?:boolean;arrange:(item:Assignment)=>void;prepare?:Ref<(p:NotePoint)=>void>}){
+export function PrepareTask({flush,disabled,arrange,prepare}:{flush:()=>Promise<KnowledgeNote|undefined>;disabled?:boolean;arrange:(item:Assignment)=>void;prepare:Ref<(p?:NotePoint)=>void>}){
   const side=useSidebar()!;
   const {toast}=useWorkdeck();
   const [note,edit]=useState<KnowledgeNote>();
@@ -203,8 +203,6 @@ export function PrepareTask({flush,disabled,arrange,prepare}:{flush:()=>Promise<
     finally{wait(false)}
   }
   return <>
-    <button type="button" className="qds-text qnc-delegate" aria-label="交给 Agent" disabled={busy||disabled} aria-haspopup="dialog"
-      title={side.note.taskPreparation?'继续准备已保存的任务草稿':'整理想法、方法和数据，确认后派发'} onClick={()=>void begin()}><I n="plane" size={15}/><span>交给 Agent</span></button>
     {source?<NoteTaskDialog source={source} onClose={()=>review(undefined)} onOpenTask={target=>{review(undefined);edit(undefined);side.openReceipt({...target,originNoteId:side.note.id})}}
       onDispatched={receipt=>{review(undefined);edit(undefined);side.dispatched(receipt)}}/>:
       note&&createPortal(<PrepareDialog note={note} point={point} close={()=>edit(undefined)} saved={(next,send,agentId)=>{

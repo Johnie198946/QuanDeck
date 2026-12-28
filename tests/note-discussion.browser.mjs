@@ -1,11 +1,14 @@
 // Run against the dev server. Never contact an Agent or the user's local storage.
 import assert from 'node:assert/strict';
 import {mkdir} from 'node:fs/promises';
+import {homedir} from 'node:os';
 const {chromium}=await import(process.env.QUANDECK_PLAYWRIGHT_MODULE||'playwright');
 const url=process.env.QUANDECK_UI_URL||'http://127.0.0.1:4173';
 const out=process.env.QUANDECK_UI_OUTPUT||'output/note-discussion';
-const browser=await chromium.launch({channel:'chrome',headless:true});
-const page=await browser.newPage({viewport:{width:1440,height:900},locale:'zh-CN',timezoneId:'Asia/Shanghai',reducedMotion:'reduce'});
+assert.match(url,/^http:\/\/127\.0\.0\.1:\d+$/);
+const browser=await chromium.launch({executablePath:homedir()+'/.codex/browser-tests/chromium'});
+const context=await browser.newContext({viewport:{width:1440,height:900},locale:'zh-CN',timezoneId:'Asia/Shanghai',reducedMotion:'reduce'});
+const page=await context.newPage();
 page.setDefaultTimeout(9000);
 const errors=[];
 page.on('pageerror',error=>{errors.push(error.message);console.error(error.message)});
@@ -93,7 +96,7 @@ async function noteTools(kind){
   const more=button(direct?'更多操作':'更多',page.locator(direct?'.qd-writing .top':'.qds-header'));
   if(direct){
     await chat.click();
-    const row=page.locator('.emptyActions');
+    const row=page.locator('.emptyActions').filter({has:button('查找资料')});
     await field.waitFor();
     assert.equal(await page.locator('.promptArea [aria-label^="写作工具"]').count(),0);
     const channel=page.getByLabel('本轮频道');
@@ -179,10 +182,12 @@ async function roundtrip(kind){
   if(kind==='direct'){
     const block=page.locator('.bodyContent [data-focus]').filter({hasText:line}).first();
     await select(line,block);
+    await button('跟进选段').waitFor();
     await button('给选段加批注').click();
   }else{
     await editor.waitFor();
     await select(line);
+    await button('跟进选段').waitFor();
     await button('将选段带到对话').waitFor();
     await shot('selection');
     await button('将选段带到对话').click();
@@ -325,4 +330,4 @@ try{
   await schedule();
   assert.deepEqual(errors,[]);
 }catch(error){await shot('failure');throw error}
-finally{await browser.close()}
+finally{try{await context.close()}finally{await browser.close()}}

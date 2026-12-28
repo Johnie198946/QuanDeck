@@ -11,6 +11,8 @@ import {useWorkspaceRequest} from '../../../src/components/chat/WorkspaceAssista
 import {isLocalOnly,requiresLocalHandling,workspaceIntent} from '../../../src/data/chat/commands';
 import {asksProjectMemory} from '../../../src/data/chat/query';
 import {hasSecret} from '../../../src/data/chat/privacy';
+import {FollowSetupDialog,enableFollow,followMessage} from '../worknote/FollowSetup';
+import {newStudio} from '../../../src/data/studioStore';
 import {blankNote} from '../../../src/components/knowledge/noteDraft';
 import type {KnowledgeNote} from '../../../src/data/knowledgeNotes';
 import {plainStudioChat,studioIntent,studioIntents as options,studioInput,intentChannel} from '../../../src/data/studioIntents';
@@ -103,6 +105,7 @@ export function StudioStart({open,openGuide,dispatch,onNotes,notes,onAgenda}:{op
   const [journeys,resume]=useState<ProjectMatch[]>();
   const [card,makeCard]=useState(false);
   const [appointment,schedule]=useState<ReturnType<typeof captureSchedule>&{id:string}>();
+  const [following,configureFollow]=useState<KnowledgeNote>();
   const [arranging,arrange]=useState(false);
   const [progress,record]=useState<{text:string;title?:string}>();
   const key='quandeck.pending-capture.v1.'+(compact?'home':'notes');
@@ -121,7 +124,7 @@ export function StudioStart({open,openGuide,dispatch,onNotes,notes,onAgenda}:{op
   const raw=!compact&&draft.direct===true&&intent===-1&&!clips.length;
   const images=pasted.draft?.images||[];
   const selected=draft.channel??intentChannel(intent);
-  const {auto,route,purpose,photoChannel}=studioInput(value,{selected,images,direct:raw});
+  const {auto,route,purpose,photoChannel,follow}=studioInput(value,{selected,images,direct:raw});
   const travel=!route.stage&&(intent===2||!raw&&(intent===-1&&route.channel==='travel'));
   function edit(patch:Partial<Draft>){
     const next={...draft,...patch};
@@ -252,6 +255,7 @@ export function StudioStart({open,openGuide,dispatch,onNotes,notes,onAgenda}:{op
     raw||draft.channel||photoChannel||purpose&&value||value&&action!=='record'?'ask':'record'):clips.length&&(action==='project'||action==='task')?'manage':action;
   const choice=keepPhotos?'record':local&&draft.action!=='record'?undefined:
     !pasted.has||draft.action==='ask'||draft.action==='record'?draft.action:undefined;
+  const followRequest=automatic&&!pasted.has&&!requiresLocalHandling(value)?follow:undefined;
   const primary=choice||(local?'ask':inferred);
   // Use the action inferred from the current text. The previous keystroke
   // could still have selected a local note, a schedule or a different project.
@@ -279,6 +283,13 @@ export function StudioStart({open,openGuide,dispatch,onNotes,notes,onAgenda}:{op
         .catch(error=>toast(error.message,'error'));
     }catch(error){toast(error instanceof Error?error.message:'未能保存，请重试。','error')}
     finally{lock.current=false;busy(false)}
+  }
+  function submitCapture(){
+    if(lock.current)return;
+    if(followRequest&&!choice){
+      configureFollow({...blankNote(),title:value.slice(0,36),body:value,studio:{...newStudio(value,false),clips,work}});return;
+    }
+    capture(primary);
   }
   function capture(action:CaptureAction){
     if(lock.current)return;
@@ -356,7 +367,7 @@ export function StudioStart({open,openGuide,dispatch,onNotes,notes,onAgenda}:{op
           const next=e.target.value;
           edit({text:next,...value&&!next.trim()&&{action:undefined}});
         }} onKeyDown={e=>{
-          if(e.key==='Enter' && !e.shiftKey && !e.nativeEvent.isComposing && e.keyCode!==229){e.preventDefault();if(!e.repeat)capture(primary)}
+          if(e.key==='Enter' && !e.shiftKey && !e.nativeEvent.isComposing && e.keyCode!==229){e.preventDefault();if(!e.repeat)submitCapture()}
         }}
         placeholder={raw?'只发原话，不附加笔记或格式要求…':images.length?'补充背景和要求，例如图 3 是修订版，请提炼明年重点…':options[intent]?.placeholder||(compact?'写下想法，或交代一件事…':'写下一闪而过的想法，或告诉我你想做什么…')}/>
       <div className="qds-actions">
@@ -379,11 +390,18 @@ export function StudioStart({open,openGuide,dispatch,onNotes,notes,onAgenda}:{op
           {label:'发任务',icon:'send',run:()=>inferred==='manage'?capture('manage'):dispatch(payload,work.owner?.project)},
           {label:'记下',icon:'pencil',run:()=>capture('record')},
         ]}/>:<CardButton open={()=>makeCard(true)} disabled={pending}/>)}
-        <CaptureButton inferred={local&&!keepPhotos?'ask':inferred} local={local} recordOnly={keepPhotos} choice={choice} media={pasted.has} busy={pending}
-          discovering={discovering} submit={()=>capture(primary)}
+        <CaptureButton follow={!!followRequest} inferred={local&&!keepPhotos?'ask':inferred} local={local} recordOnly={keepPhotos} choice={choice} media={pasted.has} busy={pending}
+          discovering={discovering} submit={submitCapture}
           pick={action=>{edit({action});field.current?.focus()}}/>
       </div>
     </div>
+    {following&&followRequest&&<FollowSetupDialog fresh note={following} start={{intent:followRequest}} close={()=>configureFollow(undefined)}
+      save={async setup=>{
+        const note=await createStudio(blankNote(following.id),value,false,false,undefined,clips,undefined,work);
+        try{await enableFollow(note,setup);toast('已开启跟进')}
+        catch(e){toast('笔记已保存，跟进未开启。'+followMessage(e),'error')}
+        configureFollow(undefined);reset();open(note.id);
+      }}/>}
     <ReturningNotes notes={notes} open={open}/>
     {journeys&&<ModalDialog className="qds-modal" aria-label="选择要继续的旅行" busy={pending}
         onDismiss={()=>resume(undefined)} initialFocus=".qds-return button">

@@ -69,6 +69,7 @@ export interface DesktopHost extends AssistantQuestionBridge, MapBridge, AgentTo
   distillProjectBrief?(projectId: string, evidenceKey: string): Promise<import('../data/projectBriefInsight').ProjectBriefInsight>;
   resolveNoteTodoDue?(text: string): Promise<string>;
   readKnowledge?(): Promise<string | null>;
+  changeNoteFollow?(input:import('../data/noteFollow').FollowCommand):Promise<string>;
   compareKnowledge?(expected: string | null, value: string, reason?: 'manual-graph-links'): Promise<boolean>;
   onAgendaReminderClick?(listener: () => void): () => void;
   onKnowledgeChange?(listener: () => void): () => void;

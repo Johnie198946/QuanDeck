@@ -127,6 +127,7 @@ contextBridge.exposeInMainWorld('quandeckDesktop', {
   generateOutcomeGuide: (projectId,requestId,proof) => ipcRenderer.invoke('project-outcome-guide',projectId,requestId,proof),
   readCoverAlbum: () => ipcRenderer.invoke('workbench-cover-album'),
   readKnowledge: () => ipcRenderer.invoke('knowledge-read'),
+  changeNoteFollow: input => ipcRenderer.invoke('knowledge-follow', input),
   compareKnowledge: (expected, value, reason) => ipcRenderer.invoke('knowledge-compare', expected, value, reason),
   onAgendaReminderClick,
   resumeActivityReview: () => ipcRenderer.invoke('activity-review-online'),

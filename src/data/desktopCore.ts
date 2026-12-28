@@ -89,3 +89,7 @@ export {parseWorkAnswer} from './workNote';
 export { readCardDesign,readCardMedia } from './agentCard';
 export {markdownResults} from './markdownResults';
 export {reportBriefRequest} from './reportBrief';
+
+export {changeFollow,claimFollow,failFollow,finishFollow,syncFollowScope} from './noteFollowCommands';
+export {followPlan} from './noteFollowPlan';
+export {followLimit} from './noteFollow';

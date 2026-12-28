@@ -1,3 +1,4 @@
+import {useFollowing} from './FollowContext';
 import React,{useState} from 'react';
 import {BrandDots,Btn,Editable,I} from './common';
 import {ChartEditor} from './ChartEditor';
@@ -32,6 +33,7 @@ function List({data:b,change}:Props){
 }
 export function Result(props:Props){
  const {data:b,change,preview,source,log,openLog}=props;
+ const following=useFollowing();
  const update=(text:string)=>change({...b,text});
  const [extra,expand]=useState(false),[dataOpen,showData]=useState(()=>!!b.chart&&!chartSeries(b.cells||[],b.chart));
  const [row,pick]=useState(1),[full,expandAll]=useState(false);
@@ -59,7 +61,7 @@ export function Result(props:Props){
  <tbody>{grid.slice(1).map((row,i)=><tr key={i}>{row.map((s,j)=><td key={j}>
  <Editable text={s} name={'第'+(i+1)+'行 '+grid[0][j]} write={v=>change({...b,cells:grid.map((r,a)=>a===i+1?r.map((c,k)=>k===j?v:c):r)})}/>{!j&&b.sources?.map((ref,k)=>ref.row===i+1&&<button key={ref.url} className="cite" title={ref.title} aria-label={s+'的出处 '+(k+1)} onClick={()=>source([ref])}>{k+1}</button>)}</td>)}</tr>)}</tbody></table></div>
  {b.origin&&<small className="originInfo">参考《{b.origin}》中的做法</small>}
- {extra&&<div className="editTable"><button disabled={grid.length>=15} onClick={()=>change({...b,cells:[...grid,grid[0].map(()=>'' )]})}>＋ 行</button><button disabled={!!b.chart||grid[0].length>=6} onClick={()=>change({...b,cells:grid.map((r,i)=>[...r,i===0?'新维度':''])})}>＋ 列</button><button disabled={grid.length<3} onClick={()=>change({...b,cells:grid.slice(0,-1),sources:b.sources?.filter(s=>s.row!==grid.length-1)})}>删除末行</button><button disabled={grid[0].length<=2} onClick={()=>change({...b,cells:grid.map(r=>r.slice(0,-1))})}>删除末列</button><button onClick={()=>expand(false)}>完成</button></div>}</>}
+ {extra&&<div className="editTable"><button disabled={grid.length>=15} onClick={()=>change({...b,cells:[...grid,grid[0].map(()=>'' )]})}>＋ 行</button><button disabled={!!b.chart||grid[0].length>=6} onClick={()=>change({...b,cells:grid.map((r,i)=>[...r,i===0?'新维度':''])})}>＋ 列</button><button disabled={grid.length<3} onClick={()=>change({...b,cells:grid.slice(0,-1),sources:b.sources?.filter(s=>s.row!==grid.length-1)})}>删除末行</button><button disabled={grid[0].length<=2} onClick={()=>change({...b,cells:grid.map(r=>r.slice(0,-1))})}>删除末列</button>{!preview&&following&&<button disabled={following.disabled} onClick={()=>{expand(false);following.start({target:{kind:'matrix',id:b.id}})}}><I n="clock" size={14}/>跟进这张表</button>}<button onClick={()=>expand(false)}>完成</button></div>}</>}
  </div>
  }
  return <div className={'excerpt '+b.type}>

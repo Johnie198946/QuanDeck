@@ -1,3 +1,4 @@
+import {useFollowing} from './FollowContext';
 import {useLayoutEffect,useRef} from 'react';
 import {studioWaitLabel} from '../../../src/data/studioProgress';
 import {prepareConversation} from '../../../src/integration/assistantQuestions';
@@ -70,9 +71,12 @@ export function retryDraft(m:StudioTurn):ChatDraft{
 }
 function Turn({p,m,last}:{p:Inputs;m:StudioTurn;last:boolean}){
  const side=useSidebar()!;
+ const following=useFollowing();
  const {n,job}=p,reply=m.result,live=job?.id===m.id&&!reply?job:undefined;
  const action=m.work?.action||'talk',info=reply?.work;
  const offer=m.media?.photoBrief&&m.applied?undefined:turnOffer(m,n.paper),b=offer?.data,done=n.paper.adopted[m.id];
+ const written=done&&n.paper.blocks.find(block=>done.includes(block.id)&&block.type==='matrix');
+ const tracking=written&&side.note.agentFollows?.some(f=>!f.ended&&f.target.kind==='matrix'&&f.target.id===written.id);
  const previewing=offer&&n.pending?.id===offer.id;
  const answer=info?.answer||reply?.shape.answer||'';
  const received=useRef(!!reply);
@@ -128,6 +132,13 @@ function Turn({p,m,last}:{p:Inputs;m:StudioTurn;last:boolean}){
      <span className="desc"><strong>{offer.changes?offer.data.text:offer.edition?offer.edition.title:picture?picture.title+(chosen>1?' 等 '+chosen+' 张':''):['p','h','quote','progress'].includes(b.type)?blockName[b.type]:b.text}</strong>
       <small>{done?delivery&&!delivery.cancelled?delivery.done?'已同步 · 查看任务':n.locked?'正在同步…':'同步未完成，点击核对':'已写入 · 查看位置':previewing?'预览中 · '+n.pending!.to.label:'打开预览 · '+offer.to.label}</small></span>
      <I n={done?'check-circle':previewing?'arrow-right':'chevron-right'} size={17}/></button>}
+    {!typing&&following&&written&&!tracking&&<button className="follow" disabled={following.disabled}
+      onClick={()=>following.start({target:{kind:'matrix',id:written.id}})}><I n="clock" size={14}/>有新材料时，帮我核对这张表</button>}
+    {!typing&&last&&!written&&following&&!m.direct&&!m.impact&&!!done&&<button className="follow" disabled={following.disabled}
+      onClick={()=>{
+        const b=n.paper.blocks.find(block=>done.includes(block.id)&&block.type==='p'&&!block.code&&block.text.trim()&&block.text.length<=3600);
+        following.start(b?{blocks:n.paper.blocks,quote:{id:b.id,before:b.text,range:b.text,start:0,end:b.text.length}}:{});
+      }}><I n="clock" size={14}/>持续跟进</button>}
     {!typing&&last&&action==='research'&&!!info?.links.length&&<button className="follow" onClick={()=>p.pick('table')}><I n="table" size={14}/>整理成对比表</button>}
    </>:<><p className="workIssue">{m.error==='系统分析未成功完成'?'Agent 这次没有完成回复，正文已保留。可点下方「重新生成」重试。':m.error||'上次请求未完成，原话已保留。'}</p>{!!m.photoCheckpoint?.length&&last&&<small>已读 {m.photoCheckpoint.length} 张，重新生成时会核对原图后继续。</small>}<InterruptedContent noteId={n.id} turn={m}/></>}
    {!live&&!typing&&<div className="workActions"><SaveReply turn={m}/>{reply&&<CopyAction value={()=>answer}/>}{(!m.impact||!reply)&&<RetryAction disabled={!!job||n.locked} onRetry={()=>m.impact?void side.check.run():p.send(retryDraft(m),m.reference)}/>}</div>}

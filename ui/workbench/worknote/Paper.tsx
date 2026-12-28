@@ -1,3 +1,4 @@
+import {useFollowing} from './FollowContext';
 import React,{useEffect,useRef,useState} from 'react';
 import {I,Btn,hostOf,Editable,Cover,useCloseOutside,type DialogType} from './common';
 import {SourceStack} from '../../../src/components/ui/ai/SourceStack';
@@ -112,6 +113,7 @@ function Preparation({rows}:{rows:WorkTarget[]}){
  </aside>;
 }
 export function Paper(props:Props){
+ const following=useFollowing();
  const side=useSidebar()!;
  const {n,open,peek,solo,go,edit,cursor,setCursor,pending,apply,view,chooseView,outline,edition}=props;
  const sourceTab=view==='sources';
@@ -168,7 +170,7 @@ export function Paper(props:Props){
    const limit=scroller.current?.getBoundingClientRect().top||0;
    const bottom=scroller.current?.getBoundingClientRect().bottom||innerHeight;
    const top=rpos.top>=limit+50?rpos.top-bounds.y-44:Math.min(bottom-47,rpos.bottom+6)-bounds.y;
-   moveFloat({top,left:Math.min(Math.max(rpos.x-bounds.x,0),Math.max(0,bounds.width-398))});
+   moveFloat({top,left:Math.min(Math.max(rpos.x-bounds.x,0),Math.max(0,bounds.width-(following?468:398)))});
    mark({id:b.id,range:s.toString(),start,end,before:b.text});
  }
  function carry(q=sel){
@@ -235,6 +237,9 @@ export function Paper(props:Props){
  {menu===b.id&&<div className="popup">
  <button onClick={()=>{setMenu('');props.add(block('p',''))}}><I n="plus"/>在下方写一段</button>
  <button onClick={()=>{setMenu('');carry({id:b.id,range:b.text,start:0,end:b.text.length,before:b.text})}}><I n="message"/>引用这段</button>
+ {following&&(b.type==='matrix'||['p','h'].includes(b.type)&&!b.code&&!!b.text.trim()&&b.text.length<=3600)&&<button disabled={following.disabled}
+    onClick={()=>{setMenu('');following.start(b.type==='matrix'?{target:{kind:'matrix',id:b.id}}:{blocks,quote:{id:b.id,range:b.text,start:0,end:b.text.length,before:b.text}})}}>
+   <I n="clock"/>{b.type==='matrix'?'跟进这张表':'跟进这段'}</button>}
  <button onClick={()=>{setMenu('');props.remove(b)}}><I n="trash"/>移除这段</button>
  </div>}</div>
  {caption?<PhotoCaption caption={caption} focusId={b.id} edit={n.locked?undefined:()=>props.format(blockLine(blocks,j))}/>:
@@ -255,6 +260,7 @@ export function Paper(props:Props){
    <button aria-label="标记选段" onClick={()=>{props.annotate(sel);mark(undefined);getSelection()?.removeAllRanges()}}><I n="ask-ai" size={14}/>标记</button>
    <button aria-label="给选段加批注" onClick={()=>annotate(sel)}><I n="pencil" size={14}/>批注</button>
    <button aria-label="将选段带到对话" onClick={()=>carry()}><I n="message" size={14}/>对话</button>
+   {following&&!b.code&&<button aria-label="跟进选段" disabled={following.disabled} onClick={()=>{following.start({blocks,quote:sel});mark(undefined);getSelection()?.removeAllRanges()}}><I n="clock" size={14}/>跟进</button>}
    <button onClick={()=>promptSelection('精简选段')}>精简</button><button onClick={()=>promptSelection('整理成待办清单')}>变清单</button><button onClick={()=>promptSelection('把这段记为进展')}>记进展</button></div>}
  </div>{savingAt===b.id&&pendingBlock}
  </React.Fragment>;

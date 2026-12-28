@@ -44,7 +44,7 @@
   }
   .qds-work .qds-header:has(.qnc-schedules) .qds-trip-owner span {max-width:22vw}
   .qds-work .qds-header:has(.qnc-schedules) .qds-name {min-width:clamp(34px,14cqw,130px);max-width:40vw}
-  .qds-work .qds-header:has(.qnc-schedules) :is(.qnc-schedules,.qnc-arrange,.qd-impact-slot,.qnc-delegate) {order:2}
+  .qds-work .qds-header:has(.qnc-schedules) :is(.qds-menu:has(.qnc-schedules),.qnc-arrange,.qd-impact-slot,.qf-badge) {order:2}
 }
 @container qds (max-width:540px){
   .qds-work.qds-work .qds-header:has(.qnc-schedules) {

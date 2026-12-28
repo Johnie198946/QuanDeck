@@ -23,6 +23,8 @@ import {Transit} from './Journey';
 import {Schedule,Calendar} from './Schedule';
 import {Budget} from './Budget';
 import {MapPage} from './MapPage';
+import {FollowContext} from '../worknote/FollowContext';
+import {FollowStatus,useFollowPanel} from '../worknote/NoteFollow';
 import {PrepareTask} from '../worknote/PrepareTask';
 import {WorkArrangementDialog} from '../worknote/WorkArrangementDialog';
 import {initialWork} from '../../../src/data/workBrief';
@@ -88,6 +90,8 @@ function StudioContent({note,library,back,backLabel,formatting,openNote,tripSour
   const jobs=useSyncExternalStore(watchStudio,()=>studioJobs(note.id));
   const job=studioJob(note.id);
   const [format,formattingOpen]=useState(!travel&&(formatting.preferred||!!studio.fromExisting||formatting.hasWork));
+  const prepareTask=useRef<(()=>void)|null>(null);
+  const following=useFollowPanel(note,format?formatting.flush:async()=>note,!!job);
   const [formatAt,locateFormat]=useState<{line:number}>();
   const [returning]=useState(()=>{
     const last=studio.turns.at(-1);
@@ -342,7 +346,7 @@ function StudioContent({note,library,back,backLabel,formatting,openNote,tripSour
         ...(canFinish?[{icon:'document' as const,name:completed?'查看文档':'生成文档',run:finish}]:[])
       ]}/>:<ComposeAs/>}
     </div>;
-  return <ReceiptNote.Provider value={note}><StudioContext.Provider value={tools}><NoteSidebar.Provider value={side}>
+  return <ReceiptNote.Provider value={note}><StudioContext.Provider value={tools}><NoteSidebar.Provider value={side}><FollowContext value={travel?undefined:following.controls}>{!travel&&following.dialog}
     {output&&<Organize kind={output.kind||'study'} note={note} text={output.text} close={()=>chooseOutput(undefined)} openNote={openNote} sent={output.sent}
       flush={format?async()=>(await formatting.flush())||note:undefined}/>}
     <section ref={panel} className="qds-work" aria-label="一起梳理与笔记" data-focus={focus||undefined} data-folded={folded||undefined} data-compact={compact||undefined}
@@ -358,12 +362,16 @@ function StudioContent({note,library,back,backLabel,formatting,openNote,tripSour
         <button className="qds-name" type="button" onClick={()=>travel&&!completed?configure(true):openEdit()} title={name}>{name}<Icon name="chevron-down" size={12}/></button>
         <button disabled={!travel&&!!job} className="qds-text qds-trip-owner" type="button" aria-label={'所属项目'+(project?' · '+project:'')} title={project||'关联项目'} onClick={()=>chooseProject(true)}>
           <Icon name="folder" size={14}/><span>{project||'关联项目'}</span></button>
-        {!travel&&<button type="button" className="qds-text qnc-schedules" aria-haspopup="dialog" onClick={()=>chooseProject('schedules')}>
-          <Icon name="calendar" size={15}/>任务与日程</button>}
+        {!travel&&<Choices name="任务与日程" button="qds-text qnc-schedules" trigger={<><Icon name="calendar" size={15}/>任务与日程<Icon name="chevron-down" size={12}/></>} options={[
+          {icon:'clock',name:note.agentFollows?.length?'管理跟进':'持续跟进',run:()=>note.agentFollows?.length?following.controls.manage():following.controls.start()},
+          {icon:'plane',name:note.taskPreparation?'继续任务草稿':'交给 Agent',disabled:!!job,run:()=>prepareTask.current?.()},
+          {icon:'link',name:'关联任务与日程',run:()=>chooseProject('schedules')}
+        ]}/>}
+        {!travel&&<FollowStatus note={note} open={following.controls.manage}/>}
         {!travel&&<button type="button" disabled={!!job} className="qds-text qnc-arrange" title="拆分多项任务，安排分工和时间" onClick={()=>manage(initial||note.title||studio.seed)}>
           <Icon name="check-square" size={14}/>安排工作</button>}
         {!travel&&<div className="qd-impact-actions">
-          <PrepareTask arrange={setArrangement} disabled={!!job} flush={format?formatting.flush:async()=>note}/>
+          <PrepareTask prepare={prepareTask} arrange={setArrangement} disabled={!!job} flush={format?formatting.flush:async()=>note}/>
           <DocumentImpact check={side.check} editing={side.editing}/>
         </div>}
         <span className="qds-state"><Icon name="check" size={13}/>{job?'已保存提问':'已存本机'}</span>
@@ -447,5 +455,5 @@ function StudioContent({note,library,back,backLabel,formatting,openNote,tripSour
           else if(!picker.item||picker.prefill||tab==='ideas')go('schedule');
         }}/>}
     </section>
-  </NoteSidebar.Provider></StudioContext.Provider></ReceiptNote.Provider>;
+  </FollowContext></NoteSidebar.Provider></StudioContext.Provider></ReceiptNote.Provider>;
 }

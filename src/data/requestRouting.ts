@@ -1,3 +1,4 @@
+import {scheduleTitleFields} from './noteTodoDue';
 import {suggestOutcomeTemplate} from './outcomeNoteTemplate';
 import type {ChatChannel} from './chat/channels';
 import type {EditionKind} from './workNote';
@@ -154,4 +155,20 @@ export function requestedEdition(text:string,channel?:ChatChannel){return routeR
 export function wantsDocument(text:string){
   const s=intentText(text);
   return wantsCopy(s)&&!discussionStage(routeRequest(text).stage)&&!noDraft.test(s)&&!holdCopy.test(text.split(/[，,。;；\n]/u).filter(Boolean).at(-1)??'');
+}
+/** An invitation to review an editable delegation, never an authorization.
+ * Only the current author's plain message can open this flow. */
+export type FollowIntent={goal:string;trigger:import('./noteFollow').FollowTrigger;table?:boolean};
+export function followIntent(text:string):FollowIntent|undefined{
+ const goal=text.trim(),q=intentText(goal);
+ if(!q||goal.length>800||/[\r\n]|^\/|[?？]|(?:别|不要|不用|停止|取消|暂停|不必|无需|暂不|先不|只记|仅记录|记下|只存|只需|举例|例如|比如|假设|解释|翻译|改写|如何|怎么|能不能|讨论|模拟|如果我说|原文|引用|指令[：:]|他说|她说|材料[：:]|示例|提醒我|只问|只做一次)/u.test(goal))return;
+ const week=q.match(/每(?:周|星期)([一二三四五六日天])/u);
+ if(week&&/(?:帮我|替我|给我|自动|定时|生成|准备|整理|写|起草|汇总).{0,24}(?:周报|汇报|报告|简报|复盘|进展|小结)/u.test(q)){
+   const time=scheduleTitleFields(q).time??'16:00';
+   return {goal,trigger:{kind:'weekly',day:'日一二三四五六天'.indexOf(week[1])%7,time,project:false}};
+ }
+ const match=q.match(/(?:等(?:到)?|收到|拿到|有了)([^,。!;]{1,30}?)(?:到(?:了|齐)?|发来|齐了|补齐|收到|后|时|一来)(?:后|时|了)?\s*[,，]?\s*(?:再|就|请|自动|帮我|替我|开始).{0,24}(?:算|分析|对比|写|核|汇总|生成|做|更新|整理|准备|查)/u);
+ if(match)return {goal,trigger:{kind:'condition',keywords:match[1].trim()},table:/这张表|此表/u.test(q)};
+ if(/(?:持续|定期|以后|今后|有新(?:的)?(?:材料|资料|信息|数据)|有变化|有更新|每次.{0,6}新增).{0,22}(?:跟进|跟踪|维护|更新|核对|检查|复核|比对)/u.test(q))
+   return {goal,trigger:{kind:'change'},table:/这张表|此表|表格/u.test(q)};
 }

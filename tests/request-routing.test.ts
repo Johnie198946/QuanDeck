@@ -206,3 +206,26 @@ const stale=agentInput(data,{...reading,matches:[{...reading.matches[0],revision
 assert.equal(stale.history.length,0);
 assert.notEqual(stale.methodPlan?.stage,'presentation-outline');
 console.log('Request routing passed ·',grid.length,'cross-entry examples, scoped revisions, safe photo intake, manual overrides and methodology guides');
+// A follow-up is a proposed command. Neither prior context nor a quoted
+// example can enroll a rule or override a manually selected path.
+{
+ const weekly='每周五下午三点半帮我准备汇报';
+ const suggestion=studioInput(weekly).follow;
+ assert.deepEqual(suggestion?.trigger,{kind:'weekly',day:5,time:'15:30',project:false});
+ assert.equal(studioInput('这张表以后帮我维护').follow?.table,true);
+ assert.deepEqual(studioInput('等财务报价到了再算 ROI').follow?.trigger,{kind:'condition',keywords:'财务报价'});
+ assert.equal(studioInput('有新材料时，帮我核对这张表').follow?.trigger.kind,'change');
+ for(const example of ['问一下预算是多少','我想做一个表格','仅本机 '+weekly,'不要'+weekly,'只记下 '+weekly,
+   '怎么设置持续跟进？','把“'+weekly+'”翻译一下','> '+weekly,'「'+weekly+'」','再详细些','这周五帮我准备汇报',
+   '每周五提醒我写周报','取消持续跟进','帮我问问进展','财务报价到了，帮我计算 ROI']){
+   assert(!studioInput(example).follow,example);
+ }
+ const studio:Studio={seed:weekly,kind:'note',turns:[],favorites:[],clips:[],work:{refs:[],owner:{project:'first'}}};
+ assert(studioInput(weekly,{studio}).follow);
+ assert(!studioInput('再来一次',{studio}).follow);
+ assert(!studioInput(weekly,{direct:true}).follow);
+ assert(!studioInput(weekly,{selected:'management'}).follow);
+ assert(!studioInput(weekly,{studio:{...studio,kind:'travel'}}).follow);
+ studio.work!.owner={project:'second'};
+ assert(!studioInput('还是刚才那个',{studio}).follow);
+}

@@ -61,14 +61,13 @@ input[type=checkbox]{width:16px;height:16px;accent-color:var(--ink)}
 @container qds (max-width:990px){
  .top .saved{display:none}
  .top .breadcrumb{max-width:20cqw}
- .top>.workMenu>button,.top>.qnc-delegate,.top>.slim,.top .qd-impact-trigger{gap:4px;padding-inline:6px}
+ .top>.workMenu>button,.top>.slim,.top .qd-impact-trigger{gap:4px;padding-inline:6px}
  .top:has(.qd-production) .breadcrumb{max-width:20cqw}
 }
 @container qds (max-width:950px){
  .top>.breadcrumb .ownerGroup{display:none}
  .top .qd-production .stageMenu>button{gap:6px}
- .top>.qnc-delegate span,.top>.workMenu>button>span span{display:none}
- .top>.qnc-delegate{width:32px;justify-content:center}
+ .top>.workMenu>button>span span{display:none}
  .top>.breadcrumb{padding-inline:5px}
  .top>.workMenu>button>svg:first-child{display:none}
  .top:has(.qd-production)>.breadcrumb{max-width:19cqw}

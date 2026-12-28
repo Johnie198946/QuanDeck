@@ -153,6 +153,7 @@ function useImageUrls(noteId:string, files:OutputAttachment[], sheet: React.RefO
   return urls;
 }
 
+import {useFollowing} from '../../../ui/workbench/worknote/FollowContext';
 import {InspectorActions,useSidebar} from '../../../ui/workbench/studio/StudioInspector';
 import {unreadTripCount} from '../../data/projections/tripUpdates';
 import {inStudio} from '../../data/studioStore';
@@ -205,6 +206,7 @@ function NoteEditor({ backControl, embedded = false, note, library, onOpenWorksp
   const [passage, setPassage] = useState<SelectedPassage>();
   const [favoritePassage, setFavoritePassage] = useState<Pick<SelectedPassage, 'selection' | 'label'> | ReceiptPassage | {label:string; excerpt:IdeaExcerpt}>();
   const side=useSidebar();
+  const following=useFollowing();
   const [workRequest,showWork]=useState<import('../../../ui/workbench/ReadingDetailContext').WorkTarget | undefined>(()=>
     initialAnswerId&&note.expansions.some(e=>e.id===initialAnswerId)?{id:'answer:'+initialAnswerId,exact:true}:undefined);
   const [drawerPassage,setDrawerPassage] = useState<SelectedPassage>();
@@ -909,7 +911,9 @@ function NoteEditor({ backControl, embedded = false, note, library, onOpenWorksp
         await applyReceiptBodyAction(session,selectedReceipt.receiptSource,passage.selection,kind);
         dismissPassage();
       }) : undefined);
-    })} onDiscuss={embedded&&side&&!passage.pictures&&!passage.receipt?()=>{
+    })} onFollow={embedded&&following&&!following.disabled&&!passage.pictures&&!passage.receipt&&passage.selection.quote.length<=3600?()=>{
+      following.start({target:{kind:'quote',selection:passage.selection}});dismissPassage();
+    }:undefined} onDiscuss={embedded&&side&&!passage.pictures&&!passage.receipt?()=>{
       side.cite({kind:'passage',selection:passage.selection});dismissPassage();
     }:undefined} onAnnotate={!passage.pictures&&!passage.receipt?()=>{
       showWork({id:'annotation',selection:passage.selection});dismissPassage();

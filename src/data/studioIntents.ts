@@ -1,4 +1,4 @@
-import {planningTopic,requestedEdition,outlineStage,type DeliveryStage} from './requestRouting';
+import {followIntent,planningTopic,requestedEdition,outlineStage,type DeliveryStage} from './requestRouting';
 import {sameMethodScope,studioRequest} from './requestMethods';
 import {photoPurpose,type PhotoFile} from './photoBrief';
 import {scopeKey} from './workNote';
@@ -172,7 +172,8 @@ export function studioInput(text:string,{studio,selected,images=[],direct=false}
   const purpose=photoPurpose(text,images,selected,direct,studio);
   const photoChannel=purpose==='notes'?undefined:purpose;
   const reuse=(outlineStage(route.stage)||route.mode==='write')&&studioRequest(text,studio,selected).via==='context';
-  return {auto,route,purpose,photoChannel,reuse};
+  const follow=!direct&&!selected&&!images.length&&studio?.kind!=='travel'&&!hasSecret(text)&&!isLocalOnly(text)?followIntent(text):undefined;
+  return {auto,route,purpose,photoChannel,reuse,...follow&&{follow}};
 }
 
 export function intentChannel(index:number):ChatChannel|undefined{

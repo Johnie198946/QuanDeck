@@ -10,24 +10,24 @@ const actions:CaptureAction[]=['record','schedule','progress','manage','ask'];
 
 /** The single visible action matches Enter. Changing a mistaken prediction
  * is local to this draft and cannot itself send or save anything. */
-export function CaptureButton({inferred,choice,discovering,busy,pick,submit,media,local,recordOnly}:{
-  recordOnly?:boolean;
+export function CaptureButton({inferred,follow,choice,discovering,busy,pick,submit,media,local,recordOnly}:{
+  recordOnly?:boolean;follow?:boolean;
   inferred:CaptureAction;choice?:CaptureAction;media?:boolean;local?:boolean;discovering:boolean;busy:boolean;
   pick:(choice?:CaptureAction)=>void;submit:()=>void;
 }){
   const action=choice||inferred;
-  const name=local&&action==='ask'?'仅在本机查询':discovering?'探索地点':labels[action];
+  const name=follow&&!choice?'设置跟进':local&&action==='ask'?'仅在本机查询':discovering?'探索地点':labels[action];
   const ask=local?'仅在本机查询':hints.ask;
   return <div className="qds-capture-action">
     <PromptButton type="button" className="qr-primary-action" disabled={busy}
-      aria-keyshortcuts="Enter" title={(action==='ask'?ask:hints[action])+'（Enter）'} onClick={submit} glyph="enter" size={14}>
+      aria-keyshortcuts="Enter" title={(follow&&!choice?'确认条件、材料和 Agent':action==='ask'?ask:hints[action])+'（Enter）'} onClick={submit} glyph="enter" size={14}>
       {busy?'正在打开':name}
     </PromptButton>
     {!recordOnly&&<label className="qds-capture-switch" title="更改本次操作">
       <Icon name="chevron-down" size={14}/>
       <select aria-label="更改本次操作" value={choice||''} disabled={busy}
         onChange={e=>pick(e.target.value as CaptureAction||undefined)}>
-        <option value="">自动识别（{local?ask:labels[inferred]}）</option>
+        <option value="">自动识别（{follow?'设置跟进':local?ask:labels[inferred]}）</option>
         {actions.filter(key=>!media&&!local||key==='record'||key==='ask').map(key=><option key={key} value={key}>{labels[key]} · {key==='ask'?local?'仅在本机查询':'交给 Agent':key==='manage'?'先核对分工':'不调用 Agent'}</option>)}
       </select>
     </label>}

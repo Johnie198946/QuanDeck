@@ -5,6 +5,8 @@ import {ResearchOutline} from './ResearchOutline';
 import {EditionReader} from '../studio/EditionReader';
 import {outlineReview,type ResearchCommand} from '../../../src/data/researchOutline';
 import {ProductionBar} from './ProductionBar';
+import {FollowContext} from './FollowContext';
+import {FollowStatus,useFollowPanel} from './NoteFollow';
 import {PrepareTask} from './PrepareTask';
 import {WorkTracking} from './WorkTracking';
 import {WorkArrangementDialog} from './WorkArrangementDialog';
@@ -102,7 +104,8 @@ export function WorkWorkspace({note,notes,openNote,back,backLabel,formatting,pro
  const [pending,setPending]=useState<Offer>(),[waiting,notify]=useState('');
  const arrived=useRef(false),last=useRef(''),sent=useRef(0),guard=useRef(false),ref=useRef<HTMLDivElement>(null);
  const pinTurn=studio.turns.find(m=>m.id===info.pin&&m.result);
- const prepare=useRef<((point:NotePoint)=>void)|null>(null);
+ const prepare=useRef<((point?:NotePoint)=>void)|null>(null);
+ const following=useFollowPanel(note,format?formatting.flush:w.flush,locked||!!job);
  const stamp=useMemo(()=>readingStamp(paper),[paper]);
  const proposed=pending&&studio.turns.find(t=>t.id===pending.id)?.work;
  const stalePending=proposed?.noteAction?readingChange(proposed,stamp,info):undefined;
@@ -307,6 +310,11 @@ export function WorkWorkspace({note,notes,openNote,back,backLabel,formatting,pro
    const question=paste?pasteQuestion(d.direct?d.text:text,paste.links,paste.images.length):d.direct&&d.media?d.text:text;
    const withMedia=!!(paste||d.media);
    if(guard.current||locked||job||!question)return;
+   const follow=plain&&!submitted.research&&!prior&&!requiresLocalHandling(question)?studioInput(question,{studio}).follow:undefined;
+   if(follow){
+     following.controls.start({intent:follow,saved:()=>{if(currentDraft.current.text===submitted.text)update({text:''})}});
+     return;
+   }
    const simple=!d.remarks?.length&&!d.quote&&!d.action&&!reference;
    const conversational=simple&&!withMedia;
    if(!prior&&!withMedia&&!reference&&!d.remarks?.length&&!d.direct&&!d.channel&&(d.action==='progress'&&d===draft||
@@ -412,7 +420,7 @@ export function WorkWorkspace({note,notes,openNote,back,backLabel,formatting,pro
  const changed=updates.size>0;
  const ownerName=owner?[owner.group,owner.title].filter(Boolean).join(' / '):'关联项目';
  const retries=locked?[]:Object.entries(info.deliveries||{}).filter(([,d])=>!d.done&&!d.cancelled);
- return <NoteSidebar.Provider value={side}><section className="qds-work qdw-root" aria-label="工作笔记" data-focus={focus||undefined}>
+ return <NoteSidebar.Provider value={side}><FollowContext value={following.controls}>{following.dialog}<section className="qds-work qdw-root" aria-label="工作笔记" data-focus={focus||undefined}>
   <div ref={ref} className={'qd-writing app'+(focus?' zen':'')+(solo?' folded':'')+(showChat?' showChat':'')} style={{'--chat':width?width+'px':undefined} as CSSProperties}>
   <div className="work">
    <header className="top">
@@ -421,12 +429,13 @@ export function WorkWorkspace({note,notes,openNote,back,backLabel,formatting,pro
     <button className="breadcrumb projectName" aria-label={'所属项目'+(owner?' · '+ownerName:'')} title={owner?ownerName:'选择所属项目'} aria-haspopup="dialog" onClick={()=>open('project')}>
      <I n="folder"/><span>{owner?.group&&<span className="ownerGroup">{owner.group} / </span>}{owner?.title||'关联项目'}</span><I n="chevron-down" size={13}/>
     </button>
-    <WorkTracking open={open} log={()=>record({text:''})} note={note} rows={related} updates={updates} disabled={!!job||locked||!!pending||!!info.pending}
+    <WorkTracking prepare={()=>prepare.current?.()} follow={()=>note.agentFollows?.length?following.controls.manage():following.controls.start()} open={open} log={()=>record({text:''})} note={note} rows={related} updates={updates} disabled={!!job||locked||!!pending||!!info.pending}
       locked={locked} show={tracking} view={track}
       openTask={(projectId,taskId)=>formatting.openReceipt({projectId,taskId,originNoteId:note.id})}
       arrange={()=>leave(()=>arrange({request:info.intake?.pending?.request||draft.text.trim()||w.source.current.title||studio.seed,source:w.source.current}))}
       organize={()=>chooseOutput('briefing')} record={recordTask}
       ask={d=>{returnChat();void send(d)}}/>
+    <FollowStatus note={note} open={following.controls.manage}/>
     <PrepareTask prepare={prepare} arrange={arrange} flush={format?formatting.flush:w.flush} disabled={locked||!!job}/>
     <DocumentImpact check={side.check} editing={side.editing}/>
     <span className="grow"/>
@@ -504,5 +513,5 @@ export function WorkWorkspace({note,notes,openNote,back,backLabel,formatting,pro
     context={[paper.title,readableDocument(note.body).slice(0,1800),...info.refs.map(v=>v.text)].join('\n').slice(0,4000)}
     close={close} insert={async fields=>{add(readWorkBlock(crypto.randomUUID(),fields));await w.flush();update({...draft,quote:undefined})}}/>}
   {dialog==='attachment'&&<AddMaterial existing={studio.clips} close={close} save={c=>{void editStudio(note.id,(_,s)=>{s.clips.push(c)}).catch(alert);close()}}/>}
- </section></NoteSidebar.Provider>
+ </section></FollowContext></NoteSidebar.Provider>
 }

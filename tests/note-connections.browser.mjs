@@ -1,14 +1,18 @@
 import assert from 'node:assert/strict';
 import {mkdir} from 'node:fs/promises';
 import {join} from 'node:path';
+import {homedir} from 'node:os';
 import {installNoteBridge} from './note-dispatch-fixture.mjs';
 
 const {chromium}=await import(process.env.QUANDECK_PLAYWRIGHT_MODULE||'playwright');
-const browser=await chromium.launch({channel:'chrome',headless:true});
+const browser=await chromium.launch({executablePath:homedir()+'/.codex/browser-tests/chromium'});
 const origin=process.env.QUANDECK_UI_URL||'http://127.0.0.1:4173';
 const out=process.env.QUANDECK_UI_OUTPUT||'output/note-connections';
 await mkdir(out,{recursive:true});
-const page=await browser.newPage({viewport:{width:1380,height:868},locale:'zh-CN',timezoneId:'Asia/Shanghai',reducedMotion:'reduce'});
+const context=await browser.newContext({viewport:{width:1380,height:868},locale:'zh-CN',timezoneId:'Asia/Shanghai',reducedMotion:'reduce'});
+assert.match(origin,/^http:\/\/127\.0\.0\.1:\d+$/);
+const page=await context.newPage();
+await page.route('**/*',r=>new URL(r.request().url()).origin===origin?r.continue():r.abort());
 const title='参观准备情况',task='校对演示计划',project='新客户拓展',privateLine='家庭照片备份';
 const other='独立的演练事项',separate='核对展厅桌牌',goal='编制一页提纲',key='quandeck.personal-knowledge.v1';
 const errors=[];
@@ -27,18 +31,18 @@ const read=()=>page.evaluate(async key=>({
 }),key);
 async function open(){
   await button('帮你记',nav).click();
-  if(!await button('交给 Agent').isVisible())await button(title).first().click();
-  await button('交给 Agent').waitFor();
+  if(!await button('任务与日程').isVisible())await button(title).first().click();
+  await button('任务与日程').waitFor();
 }
 async function links(){
   await button('任务与日程').press('Enter');
-  if(await page.locator('.workMenu').count())await button('关联任务与日程').press('Enter');
+  await button('关联任务与日程').press('Enter');
   await connections.getByLabel('搜索任务和日程').waitFor();
 }
 async function widths(prefix){
   for(const width of [320,390,768,1024,1440]){
     await page.setViewportSize({width,height:840});
-    const header=page.locator('header:visible').filter({has:button('交给 Agent')}).last();
+    const header=page.locator('header:visible').filter({has:button('任务与日程')}).last();
     await header.waitFor();
     const issue=await header.evaluate(el=>{
       const bounds=el.getBoundingClientRect();
@@ -151,9 +155,11 @@ try{
   await book.waitFor();
   assert.ok(!(await book.innerText()).includes(privateLine));
   await shot('project-library');await book.click();
-  await button('交给 Agent').waitFor();
+  await button('任务与日程').waitFor();
   console.log('PASS new appointment, explicit project confirmation, unchanged reminders, project book and return.');
 
+  assert.equal(await button('交给 Agent').count(),0);
+  await button('任务与日程').press('Enter');
   await button('交给 Agent').press('Enter');
   await edit.getByLabel('希望 Agent 交付什么？').fill(goal);
   await edit.getByLabel('搜索正文和素材').fill('暂不外传');
@@ -191,7 +197,7 @@ try{
   await button('保存草稿',edit).click();await edit.waitFor({state:'detached'});
   assert.equal((await read()).calls,0);
   await page.reload();await open();
-  await button('交给 Agent').click();await edit.waitFor();
+  await button('任务与日程').click();await button(/^(交给 Agent|继续任务草稿)$/).click();await edit.waitFor();
   assert.equal(await edit.getByLabel('希望 Agent 交付什么？').inputValue(),goal);
   await shot('preparation');
   await page.setViewportSize({width:390,height:844});
@@ -230,7 +236,7 @@ try{
   assert.ok(await button('打开任务 '+goal).isVisible());
   await executor.fill('');await shot('receipt');
   await page.keyboard.press('Escape');
-  await button('交给 Agent').click();
+  await button('任务与日程').click();await button(/^(交给 Agent|继续任务草稿)$/).click();
   const original=button(/打开原任务/,edit);
   await original.waitFor();
   assert.match(await original.innerText(),/编制一页提纲/);
@@ -250,4 +256,4 @@ try{
   console.log('PASS persisted preparation, mobile review, precise Agent inputs, receipts and idempotent send.');
 }catch(e){
   console.error((await page.locator('body').innerText()).slice(-620));await shot('error');throw e;
-}finally{await browser.close()}
+}finally{try{await context.close()}finally{await browser.close()}}

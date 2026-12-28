@@ -18,7 +18,7 @@ export function AddMaterial({close,save,existing,photos}:{close:()=>void;save:(c
       if(url.trim()&&!href){flag('请使用可公开访问的 HTTPS 链接');return}
       if(!href&&!memo.trim()){flag('写一段文字，或粘贴原网页链接');return}
       if(existing.some(c=>href?c.url===href:!c.url&&c.body===memo.trim())){flag('这份素材已添加');return}
-      save({id:crypto.randomUUID(),title:href?new URL(href).hostname:memo.trim().slice(0,22),body:memo.trim(),url:href||''});
+      save({id:crypto.randomUUID(),addedAt:new Date().toISOString(),title:href?new URL(href).hostname:memo.trim().slice(0,22),body:memo.trim(),url:href||''});
     }}>
       <header><b>添加素材</b><button type="button" onClick={close} aria-label="关闭" className="qds-icon"><Icon name="close" size={17}/></button></header>
       {photos&&!memo&&!url&&<button type="button" className="qds-action" onClick={photos}><Icon name="picture" size={16}/>从本机选择照片，可多选</button>}
