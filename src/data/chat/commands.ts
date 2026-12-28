@@ -1,13 +1,15 @@
+import {workspaceContinuation} from '../requestMethods';
+import {routeRequest,discussionStage} from '../requestRouting';
 import {toolLabels,toolGroups,type Tool,type ToolCall,type Origin,type ChatTurn,type Query} from './catalog';
 import {reportRange} from '../workReport';
 import {settingsFor,noChange} from './settings';
-import {namedRows,periodFor,todayIn,quoted,historyWording,referenceIntent,summaryIntent,scheduleDraft,classify,continuesQuery,projectFollowUp} from './query';
+import {usesVaultSources,namedRows,periodFor,todayIn,quoted,historyWording,referenceIntent,summaryIntent,scheduleDraft,classify,continuesQuery,projectFollowUp} from './query';
 import {chatBranches,type WorkspaceData} from '../projections/chatSources';
 import {startsFlightRequest,isFlightQuery} from '../receiptFlightResults';
 import {noteFormats} from '../studioIntents';
 import {answerDraft} from './drafts';
 import {hasSecret,localPrefix,isLocalOnly} from './privacy';
-import {dispatchRequest,intentText,newProject,projectWithGoal,requestedChannel,usesPriorMaterial,wantsDocument,type ChatChannel} from './channels';
+import {dispatchRequest,intentText,newProject,projectWithGoal,usesPriorMaterial,wantsDocument,type ChatChannel} from './channels';
 
 const launch=/^(?:帮我|请问|请你?|给我|麻烦|替我|我要|我想|可以|能不能|能否|一下|\s)*(?:打开|带我去|跳转到|进入|切换到|转到|前往|调出|启动|去看|去|查看一下)/u;
 const bodyStart=(s:string)=>s.replace(/^(?:[：:\s，,]|叫做?|名为|题为|内容是|标题是|为|一下|一个|一条|一篇)+/u,'').trim();
@@ -134,6 +136,8 @@ function keepNativeRequest(text:string){
 export function workspaceIntent(text:string,area:ConversationArea,selected:boolean,previous?:ChatTurn,wasLocal=false,channel?:ChatChannel,projectId?:string){
   const raw=text.trim(),question=raw.replace(localPrefix,'').trim();
   const local=raw!==question;
+  if(!local&&!selected&&!requiresLocalHandling(raw)&&workspaceContinuation(question,previous,channel))
+    return {text:question,localOnly:wasLocal};
   if(!local&&!selected&&!hasSecret(raw)&&!/^\/(?:chat|工作台)\s/iu.test(raw)&&keepNativeRequest(raw))return;
   const follow=!!previous?.reply?.query&&continuesQuery(question);
   if(projectId&&!selected&&!local&&!(follow&&wasLocal)&&!requiresLocalHandling(raw)&&projectFollowUp(question)&&!toolFor(question))return;
@@ -155,10 +159,12 @@ export function routesToWorkspace(text:string,area:ConversationArea,selected?:Ch
   if(settingsFor(s).length)return true;
   // A supplied title and body are a note command. Keep its confirmation card.
   if(newNote.test(s)&&quoted(s).length&&/(?:内容|正文)(?:是|为|[：:])/.test(s))return true;
-  const intent=intentText(s),channel=selected||requestedChannel(s);
+  const intent=intentText(s),route=routeRequest(s,selected),channel=route.channel;
   const writing=channel&&channel!=='travel';
   const fromRecords=referenceIntent(intent)||/今天|昨天|(?:本|上|这|下)[周月季年]|最近|工作记录|在项目中|所有项目/.test(intent);
   if(!/(?:新建|创建|保存|存入|写进|填入|写入|记下|添加|放入|派发|提醒我|打开)/.test(intent)){
+    if(discussionStage(route.stage)&&usesVaultSources(s))return true;
+    if(discussionStage(route.stage)&&!fromRecords&&!/知识库|项目资料|项目数据|工作台/.test(intent))return false;
     if(writing&&wantsDocument(s)&&(usesPriorMaterial(s)&&!referenceIntent(intent)||!fromRecords&&(channel!=='briefing'||/[：:，,\n]/.test(s))))return false;
     if(channel==='research'&&!fromRecords&&!/笔记|附件|任务(?!管理(?:系统|软件|工具))|知识库|项目资料|项目进度|项目风险/.test(intent))return false;
     if(!fromRecords&&isFlightQuery(s)&&!isFlightQuery(intent)&&!newTask.test(s)&&!addSchedule.test(s))return false;

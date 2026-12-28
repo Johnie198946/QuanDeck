@@ -1,4 +1,7 @@
-import {intentText,requestedChannel,type ChatChannel} from './chat/channels';
+import {discussionStage,intentText} from './requestRouting';
+import {previousMethodTurn,studioRequest} from './requestMethods';
+import {hasSecret,isLocalOnly} from './chat/privacy';
+import type {ChatChannel} from './chat/channels';
 import {pastedMarkdown} from './notePaste';
 import type {KnowledgeNote} from './knowledgeNotes';
 import type {Studio,StudioTurn} from './travelStudio';
@@ -8,18 +11,22 @@ export type PhotoPage={fileId:string;number:number;text:string;uncertain?:string
 export const planningPrompt='请按图号梳理明年的业务重点、目标和里程碑，说明营销该做什么，写出一版对外材料草稿和分阶段执行方案。区分原始依据、建议与待确认项。';
 
 export type PhotoFile={size:number;type:string;name?:string};
-// Keep ordinary pastes and direct conversation unchanged. A selected format
-// wins over inferred subject words, including a travel-related research topic.
-export function photoPurpose(text:string,files:PhotoFile[],selected?:ChatChannel,direct=false):PhotoPurpose|undefined{
-  if(!files.length||direct||selected==='travel')return;
+// One photo is sufficient for evidence work. An attached image alone is
+// neither a request to read it nor permission to publish it to another vault.
+const photoAnalysis=/(?:逐[图张页]|按图号|图文整理|读图|看图|识图|提取文字|文字识别|摘录|提炼|归纳|汇总|总结|梳理|整理|分析|入库|存入知识库|归档|写入知识库|[存放加].{0,3}知识库|ocr\b)/iu;
+const continuePhotos=/(?:再|还|追加|补充|接着|继续|合并|一起|前面|上次|同样|刚才|这一批|这批|第.{1,4}张|图\s*\d)/u;
+export function photoPurpose(text:string,files:PhotoFile[],selected?:ChatChannel,direct=false,studio?:Studio):PhotoPurpose|undefined{
+  if(!files.length||direct||selected==='travel'||studio?.kind==='travel'||hasSecret(text)||isLocalOnly(text))return;
   if(selected)return selected;
   const intent=intentText(text);
-  const inferred=requestedChannel(text);
-  if(inferred==='research'||inferred==='briefing'||inferred==='management'&&/项目计划|项目管理|分工表|甘特图/u.test(intent))return inferred;
-  if(inferred!=='travel'&&/(?:明年|来年|下年度|下一年|年度|全年|业务|战略|市场|产品|品牌|营销).{0,18}(?:规划|重点|计划|目标|策略|怎么做|做什么|做啥|方案|材料|打法)|营销|市场推广|年度规划|业务规划|路线图|商业计划|季度规划|市场计划|go[- ]to[- ]market|annual plan|roadmap/iu.test(intent))
-    return 'briefing';
-  if(inferred==='management')return inferred;
-  if(files.length>4||files.reduce((sum,file)=>sum+file.size,0)>8*1024*1024)return 'notes';
+  const {channel,stage}=studioRequest(text,studio);
+  if(channel==='travel')return;
+  if(channel)return channel;
+  const prior=previousMethodTurn(studio);
+  if(prior?.media?.photoBrief&&(!text.trim()||continuePhotos.test(intent)))return prior.media.photoBrief;
+  if(/营销/u.test(intent))return 'briefing';
+  if(photoAnalysis.test(intent)||discussionStage(stage)||
+    files.length>4||files.reduce((sum,file)=>sum+file.size,0)>8*1024*1024)return 'notes';
 }
 
 export function checkedPhotoPages(turn:StudioTurn){
@@ -43,9 +50,14 @@ export function photoEvidence(page:PhotoPage){
 
 export function photoKnowledge(studio?:Studio){
   if(!studio?.turns.some(t=>t.media?.photoBrief))return '';
+  const owners=new Set<string>();
   return studio.turns.flatMap(t=>{
-    if(!t.result||t.stopped||t.dismissed||t.workspace||t.impact||t.memoryOmitted)return [];
-    return [t.question,t.result.work?.answer||t.result.shape.answer,...(checkedPhotoPages(t)||[]).map(photoEvidence)];
+    if(!t.result||t.error||t.direct||t.stopped||t.dismissed||t.workspace||t.impact||t.memoryOmitted||t.result.clarification)return [];
+    const owner=t.memoryScope??t.work?.owner??'';
+    const pages=checkedPhotoPages(t);
+    if(t.media?.photoBrief&&!pages)return [];
+    if(pages)owners.add(owner);
+    return owners.has(owner)?[t.question,t.result.work?.answer||t.result.shape.answer,...(pages??[]).map(photoEvidence)]:[];
   }).join('\n');
 }
 
@@ -55,7 +67,7 @@ export function photoContext(turns:StudioTurn[],question:string,room:number){
   if(room<200)return '';
   const pages=new Map<number,PhotoPage>();
   for(const t of turns){
-    if(t.dismissed||t.stopped||t.workspace||t.impact||t.memoryOmitted)continue;
+    if(t.error||t.direct||t.dismissed||t.stopped||t.workspace||t.impact||t.memoryOmitted||t.result?.clarification)continue;
     for(const p of checkedPhotoPages(t)??[])pages.set(p.number,p);
   }
   if(!pages.size)return '';
@@ -93,7 +105,7 @@ export function photoContext(turns:StudioTurn[],question:string,room:number){
 // same searchable conversation and never replace a reviewed manuscript.
 export function initialPhotoBody(note:KnowledgeNote,turn:StudioTurn){
   const pages=checkedPhotoPages(turn),studio=note.studio;
-  if(!pages||!studio||studio.manual||studio.fromExisting||studio.turns.at(-1)?.id!==turn.id||
+  if(!pages||discussionStage(turn.methodPlan?.stage)||!studio||studio.manual||studio.fromExisting||studio.turns.at(-1)?.id!==turn.id||
     studio.turns.some(t=>t.id!==turn.id&&(t.result||!t.media?.photoBrief||
       JSON.stringify(t.media.imageIds)!==JSON.stringify(turn.media?.imageIds))))return;
   const original=note.body.trimEnd();

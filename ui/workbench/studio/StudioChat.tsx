@@ -22,10 +22,10 @@ import {needsGuidance} from '../../../src/data/projections/studioProjects';
 import {suggestProject} from '../../../src/data/studioProjectChoice';
 import {ProjectChoice,type ProjectReply} from './ProjectChoice';
 import type {FormatSource} from './FormatPane';
-import {plainStudioChat,studioIntent,studioRoute,usesCurrentTrip} from '../../../src/data/studioIntents';
+import {methodLabel} from '../../../src/data/requestMethods';
+import {plainStudioChat,studioIntent,studioRoute,studioInput,usesCurrentTrip} from '../../../src/data/studioIntents';
 import {channelNames,channelSwitch,turnChannel,type ChatChannel} from '../../../src/data/chat/channels';
 import {ChannelPicker} from './ChannelPicker';
-import {photoPurpose} from '../../../src/data/photoBrief';
 import {failedNoteTurn,missedContinuation} from '../../../src/data/noteContinuation';
 import {remainingReview} from '../../../src/data/tripReview';
 import {directionReading,isLocalOnly,routesToWorkspace} from '../../../src/data/chat/commands';
@@ -113,6 +113,7 @@ export function Author({name,turn}:{name?:string;turn?:StudioTurn}){
   name=name||(turn?.workspace||turn?.acceptedDraftId||turn?.operation?.kind==='adjust'?'本机':undefined);
   const title=name&&Object.prototype.hasOwnProperty.call(TOOL_LABELS,name)?TOOL_LABELS[name as ToolId]:name;
   const channel=turn&&turnChannel(turn);
+  const method=turn?.methodPlan&&methodLabel(turn.methodPlan);
   return <div className="qds-author">
     {name&&title?<AgentLogo agent={{id:name,name:title,color:'var(--qr-ink)'}} tool={name} size={22}/>:<Icon name="message" size={18}/>}
     <b>{title||'一起梳理'}</b>
@@ -123,6 +124,7 @@ export function Author({name,turn}:{name?:string;turn?:StudioTurn}){
         {turn.direct&&<span>直接对话 · 只发送本轮原话</span>}
         {turn.dialogue&&!!turn.result.stats.length&&<span>一起梳理 · {turn.result.stats[0].conversation==='resumed'?'继续原对话':'开始对话'}</span>}
         {channel&&<span>本轮频道　{channelNames[channel]}</span>}
+        {method&&<span>本轮方法　{method}</span>}
         {turn.operation&&<span>本轮操作　{operationNames[turn.operation.kind]}</span>}
         {(turn.resolved||turn.interpret)&&!turn.result.catalog?.reused&&<span>Agent 按本轮意图选择　{turn.work?.offer?.edition?'整篇预览':presentation[turn.mode]}</span>}
         {turn.result.shape.sources.length>0&&<span>返回 {turn.result.shape.sources.length} 个来源</span>}
@@ -578,8 +580,7 @@ export function StudioChat({notes,hidden,job,close,quote,clear,manage,flush,open
   const pasted=useNotePaste(field,s=>notify(s,true));
   const reference=side?.reference;
   const prepareQuestion=useWorkspaceRequest();
-  const auto=studioRoute(text,studio);
-  const route=channel?studioRoute(text,studio,channel):auto;
+  const {auto,route,purpose,reuse}=studioInput(text,{studio,selected:channel,images:!quote&&!reference?pasted.draft?.images:undefined,direct});
   const travel=!direct&&route.channel==='travel',busy=!!job;
   const {thread,latest,jump}=useReplyScroll(studio.turns.at(-1)?.id,hidden||!!side?.selected);
   function openProgress(){
@@ -596,7 +597,6 @@ export function StudioChat({notes,hidden,job,close,quote,clear,manage,flush,open
       const raw=direct&&!quote&&!reference;
       const content=pasted.question(raw?text:[quote&&'引用正文「'+quote+'」',text.trim()].filter(Boolean).join('\n'));
       latest();
-      const purpose=studio.kind==='note'&&pasted.draft&&(text.trim()||channel)?photoPurpose(content,pasted.draft.images,channel,raw):undefined;
       ask('note',content,undefined,{paste:pasted.draft,photoBrief:purpose,reference,direct:raw,explicitDirect:raw,channel:raw||purpose==='notes'?undefined:purpose??channel,
         onSaved:()=>{
           change(current=>current===text?'':current);pasted.clear();
@@ -628,7 +628,7 @@ export function StudioChat({notes,hidden,job,close,quote,clear,manage,flush,open
     }
     if(onlyText&&!direct&&!channel&&decision.current?.receive(q,()=>change(current=>current===text?'':current)))return;
     if(onlyText&&!direct&&!channel&&studio.kind==='note'&&!isLocalOnly(q)&&progressCommand(q)){openProgress();return}
-    if(onlyText&&!direct&&!channel&&studio.kind==='note'&&!isLocalOnly(q)&&suggestsWork(q)){manage(q);return}
+    if(onlyText&&!direct&&!channel&&!route.stage&&studio.kind==='note'&&!isLocalOnly(q)&&suggestsWork(q)){manage(q);return}
     const next=onlyText&&channelSwitch(q);
     if(next){pick(next==='auto'?undefined:next);change('');field.current?.focus();return}
     const currentTrip=usesCurrentTrip(studio,q,choice);
@@ -636,7 +636,7 @@ export function StudioChat({notes,hidden,job,close,quote,clear,manage,flush,open
     try{
       workspace=prepareQuestion({area:'note',text:q,origin:{noteId:note.id,projectId:studio.work?.owner?.project||note.specProjectId},
         parent:studio.turns.at(-1)?.id,channel,context:referenceContext(quote,reference),
-        explicitOnly:!!action||!!reference||currentTrip});
+        explicitOnly:!!action||!!reference||currentTrip||reuse});
     }catch(error){notify(message(error),true);return}
     const sources=currentTrip?undefined:writingSources(api,text,studio.work?.owner?.project||note.specProjectId);
     if(onlyText&&!channel&&!workspace&&!sources&&!needsGuidance(q)&&plainStudioChat(q,studio,route))return replyDirect();
@@ -645,6 +645,7 @@ export function StudioChat({notes,hidden,job,close,quote,clear,manage,flush,open
     latest();
     const interpret=onlyText&&!workspace?studioIntent(q,studio,route,channel):undefined;
     ask(workspace?'note':choice,content,undefined,{reference,workspace,interpret,channel:onlyText?route.channel:undefined,
+      ...onlyText&&!workspace&&reuse&&{reuse:true},
       suggestProject:onlyText&&!workspace&&!studio.work&&!sources?suggestProject(api):undefined,
       sources,onSaved:()=>{
       change(current=>current===text?'':current);

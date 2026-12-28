@@ -1,3 +1,5 @@
+import {workspaceContinuation} from '../data/requestMethods';
+import {discussionStage,routeRequest} from '../data/requestRouting';
 import {readKnowledge} from '../data/knowledgeStore';
 import {workspaceExperiences} from '../data/experienceStore';
 import {chatQuery,localZone,todayIn,summaryIntent,referenceIntent,refersToCurrentProject,projectFollowUp} from '../data/chat/query';
@@ -86,6 +88,7 @@ function requestScope(input:TurnInput,data:WorkspaceData,previous?:ChatTurn){
       throw Error('所选笔记已有变化，请重新查询并选择来源。');
     return {...existing?.query,kind:existing?.query?.kind||'general' as const,text:existing?.query?.text||text,focus:focus.map(r=>r.id)};
   }
+  if(existing?.query&&workspaceContinuation(text,previous,input.channel))return existing.query;
   const q=chatQuery(text,data.today,existing?.query);
   if(input.localOnly&&origin?.projectId&&projectFollowUp(text))q.projectIds=[origin.projectId];
   if(q.kind==='management'&&origin?.projectId&&!/全部项目|各个项目|所有项目|跨项目|哪些项目/.test(text))
@@ -185,7 +188,8 @@ export async function answerWorkspace(ctx:ChatContext,input:TurnInput):Promise<C
   // A “use past trips to write a report” command narrows the lookup to past
   // trips. Keep the original requested output when choosing its answer guide.
   const scope=requestScope({...input,text:source||text},data,previous);
-  const channel=input.channel||(!scope.parts&&wantsDocument(text)?requestedChannel(text):undefined);
+  const route=routeRequest(text,input.channel);
+  const channel=input.channel||(!scope.parts&&(discussionStage(route.stage)||wantsDocument(text))?route.channel:undefined);
   const query=channel&&!input.page?{...scope,channel}:scope;
   // Keep the explicit /chat instruction visible to the host's scope check.
   const reply=await readAndAnswer(data,query,ctx,{...input,text:input.text.trim()});
@@ -211,7 +215,8 @@ async function readAndAnswer(data:WorkspaceData,query:Query,ctx:ChatContext,inpu
   const reading=await read(query);
   const local=localReply(reading,offset);
   if(query.kind==='annotations'&&!query.focus?.length||query.focus?.length&&!reading.matches.length||input.page||input.localOnly)return local;
-  const synthesis=['briefing','general','reference','summary','travel','management'].includes(query.kind)||/建议|比较|分析|为什么|总结|怎么|怎么做|如何|写一|提炼|归纳|整理|生成|提取|内容|帮我做|根据|区别|展开|结合|接着|具体|详细/.test(text);
+  const synthesis=discussionStage(routeRequest(text,input.channel).stage)||!!workspaceContinuation(text,prior.at(-1),input.channel)||
+    ['briefing','general','reference','summary','travel','management'].includes(query.kind)||/建议|比较|分析|为什么|总结|怎么|怎么做|如何|写一|提炼|归纳|整理|生成|提取|内容|帮我做|根据|区别|展开|结合|接着|具体|详细/.test(text);
   if(!synthesis||(!local.total&&['summary','history','files'].includes(query.kind)))return local;
   if(!host?.askWorkspaceChat){
     if(query.kind==='general'&&!local.total)return plainReply('当前使用本机记录。可以查笔记、任务、旅行和设置。连接桌面版 Agent 后可以继续自由提问。',[{tool:'agents'}]);
@@ -265,7 +270,7 @@ async function readAndAnswer(data:WorkspaceData,query:Query,ctx:ChatContext,inpu
       }
       if(!parsed.answer||!parsed.calls)throw Error('未收到有效回答。');
       const totals=query.kind==='summary'&&!query.focus?.length&&!parsed.answer.includes(reading.summary)?reading.summary+'\n\n':'';
-      return {...result,provider:receipt.provider,providerRequestId:receipt.requestId,answer:totals+parsed.answer,calls:parsed.calls};
+      return {...result,...request.methodPlan&&{methodPlan:request.methodPlan},provider:receipt.provider,providerRequestId:receipt.requestId,answer:totals+parsed.answer,calls:parsed.calls};
     }catch(reason){
       signal.throwIfAborted();
       if(reason instanceof Error&&/已变更|已删除|已变化|已移除|重新读取|已停止/.test(reason.message))throw Error('相关资料已更新或请求已停止，请重新读取。');

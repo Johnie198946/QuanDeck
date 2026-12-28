@@ -19,7 +19,7 @@ import { taskKey } from '../../src/data/collaboration';
 import { asksAboutTrip } from '../../src/data/tripChatContext';
 import {useWorkspaceRequest} from '../../src/components/chat/WorkspaceAssistant';
 import {hasSecret,isLocalOnly} from '../../src/data/chat/privacy';
-import {requestedChannel} from '../../src/data/chat/channels';
+import {projectRequest} from '../../src/data/requestMethods';
 import { tripSourceFromTurn, type TripPlan } from '../../src/data/tripPlan';
 import type { CollectedReply } from './ProjectCollectionDrawer';
 import type { ChatNote } from '../../src/data/projectChatRecords';
@@ -223,10 +223,10 @@ export function ProjectAnalysisChat({ snapshot, ready, generation, onStopGenerat
     const question=(choice ? '继续填写任务字段。原请求：'+choice.turn.question+'\n待确认：'+choice.question+'\n我的选择：'+choice.value : previous?.question ?? draft).trim() || (attached?.length?'请查看这些项目资料。':'');
     if(!ready || !note || !question || uploading || sending.current || generation || action.current)return;
     const messageQuote=choice ? choice.turn.quote : previous ? previous.quote : quote;
-    const channel=previous?previous.channel:requestedChannel(question);
+    const {channel,methodPlan,reuse}=projectRequest(question,previous,!scope&&!messageQuote?history.at(-1):undefined);
     const hasSavedTrip=!!(note as typeof note & {projectTripPlan?:TripPlan}).projectTripPlan;
     const refersToDay=/(?:\bday\s*\d+|第[零一二两三四五六七八九十0-9]+天|行程)/iu.test(question);
-    const tripMode=previous ? !!previous.tripMode : !choice && !scope && (channel?channel==='travel':travelOpen || asksAboutTrip(question) || hasSavedTrip && refersToDay) &&
+    const tripMode=previous ? !!previous.tripMode : !choice && !scope && (!methodPlan||methodPlan.stage==='answer') && (channel?channel==='travel':travelOpen || asksAboutTrip(question) || hasSavedTrip && refersToDay) &&
       !/(?:创建|新建|执行|续做|启动).{0,8}任务/u.test(question);
     const execution=!tripMode && !choice && (previous?.execution || asksToContinueTask(question,branches.map(branch=>branch.title)));
     const namedBranch=!tripMode && !execution&&!choice&&!previous ? questionBranch(undefined,question,branches) : undefined;
@@ -250,12 +250,14 @@ export function ProjectAnalysisChat({ snapshot, ready, generation, onStopGenerat
     const controller=new ProjectAssistantRequest(),attempt=controller.id;
     const replacing=previous && previous.status!=='answered';
     const workspace=!execution&&!choice&&!selectedTask&&!attached?.length&&prepareQuestion({
-      text:question,area:'project',channel,localOnly,origin:{projectId:id,...messageScope},
+      text:question,area:'project',channel,localOnly,explicitOnly:reuse,origin:{projectId:id,...messageScope},
       parent:history.at(-1)?.id,retry:previous?.workspace?previous.id:undefined,retryScope:previous?.workspace,context:[currentBranch?.title,messageQuote?.text].filter(Boolean).join('\n'),
     });
+    const briefMode=!tripMode&&!execution&&asksForTaskBrief(question);
     const turn:ProjectChatTurn={id:replacing ? previous.id : crypto.randomUUID(),attempt,question:workspace&&hasSecret(question)?'已隐藏可能包含凭据的消息':question,...(attached?.length && {materials:attached}),
       ...(!choice&&!execution&&!tripMode&&channel&&{channel}),...workspace&&{workspace:workspace.scope},
-      at:replacing ? previous.at : new Date().toISOString(),quote:messageQuote,scope:taskTarget??messageScope,briefMode:!tripMode&&!execution&&asksForTaskBrief(question),...(tripMode&&{tripMode:true}),...(execution&&{execution:true}),status:'working'};
+      ...(!choice&&!execution&&!tripMode&&!workspace&&!briefMode&&methodPlan&&{methodPlan}),
+      at:replacing ? previous.at : new Date().toISOString(),quote:messageQuote,scope:taskTarget??messageScope,briefMode,...(tripMode&&{tripMode:true}),...(execution&&{execution:true}),status:'working'};
     const pending:Busy={id:turn.id,attempt,controller,visible:'',activity:['正在保存消息']};
     sending.current=pending;
     freshAttempt.current=attempt;

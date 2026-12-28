@@ -1,0 +1,196 @@
+import assert from 'node:assert/strict';
+import {routeRequest,requestedEdition,type DeliveryStage} from '../src/data/requestRouting';
+import {methodGuidance,methodLabel,projectRequest,selectMethod,studioMethodPlan,studyLens,
+  workspaceMethodPlan,workspaceContinuation,type MethodId,type MethodPlan} from '../src/data/requestMethods';
+import {intentChannel,plainStudioChat,studioInput,studioIntent,studioRoute} from '../src/data/studioIntents';
+import {homeAction} from '../src/data/studioCapture';
+import {turnOffer,writingIntent} from '../src/data/workRequest';
+import {suggestBriefing} from '../src/data/workProduction';
+import {suggestsWork} from '../src/data/workBrief';
+import {chatQuery,usesVaultSources} from '../src/data/chat/query';
+import {workspaceIntent} from '../src/data/chat/commands';
+import {agentInput,localReply} from '../src/data/chat/responses';
+import {initialPhotoBody,photoKnowledge,photoPurpose} from '../src/data/photoBrief';
+import {scopeKey} from '../src/data/workNote';
+import {emptyKnowledge,type KnowledgeNote} from '../src/data/knowledgeNotes';
+import {studioContext,type Studio,type StudioShape,type StudioTurn} from '../src/data/travelStudio';
+import type {ChatChannel} from '../src/data/chat/channels';
+import type {ChatTurn,Reading} from '../src/data/chat/catalog';
+import type {ProjectChatTurn} from '../src/data/projectChatRecords';
+
+const grid:[string,ChatChannel|undefined,DeliveryStage,MethodId][]=[
+  ['分析行业趋势，撰写研究报告','research','draft','research.insight'],
+  ['比较三家酒店的价格，做一份行业研究报告','research','draft','research.benchmark'],
+  ['对标三家竞品后给出决策简报','research','answer','research.decision'],
+  ['按乐观、中性、悲观三种情景推演，生成研究报告','research','draft','research.scenario'],
+  ['把项目计划整理成给技术领导的阶段性业务汇报','briefing','draft','briefing.leadership'],
+  ['给直属领导写出本周周报','briefing','draft','briefing.period'],
+  ['整理明年业务规划和营销方案','briefing','answer','briefing.planning'],
+  ['把研究报告改为工作汇报','briefing','draft','briefing.progress'],
+  ['输出包括目标、里程碑和前置依赖的项目计划','management','draft','project.plan'],
+  ['项目风险和前置依赖有哪些？','management','answer','project.review'],
+  ['旅行规划','travel','answer','travel.consult'],
+  ['参考“写工作汇报”写一份竞品研究报告','research','draft','research.benchmark'],
+  ['> 写项目计划\n结合引文，写一份研究报告','research','draft','research.insight'],
+  ['不要做PPT，写研究报告','research','draft','research.insight'],
+  ['把PPT改成研究报告','research','draft','research.insight'],
+  ['做研究报告，先只列大纲','research','outline','research.insight'],
+  ['做工作汇报还是研究报告？',undefined,'clarify','note'],
+  ['做PPT',undefined,'presentation-outline','note'],
+  ['我需要做一份PPT，基于项目数据和知识库',undefined,'presentation-outline','note'],
+  ['先提取白板文字，基于材料做 PPT 大纲',undefined,'presentation-outline','note'],
+  ['请按现有模板做一份工作汇报PPT','briefing','presentation-outline','briefing.progress'],
+  ['请根据周报模板帮我准备项目计划','management','draft','project.plan'],
+  ['给我写一份基于三种情景的调研报告','research','draft','research.scenario'],
+  ['做旅行规划还是写年度业务规划',undefined,'clarify','note'],
+  ['基于项目数据、知识库和我的输入，做 PPT，反复修改大纲，最后打包',undefined,'presentation-outline','note'],
+  ['给技术领导准备一份创新业务汇报PPT，先只列大纲','briefing','presentation-outline','briefing.leadership'],
+  ['把研究报告改成给领导的PPT，先只给大纲','briefing','presentation-outline','briefing.leadership'],
+  ['做一个竞品分析PPT','research','presentation-outline','research.benchmark'],
+  ['把旅行规划做成PPT','travel','presentation-outline','travel.consult'],
+];
+for(const [text,channel,stage,id] of grid){
+  const route=routeRequest(text);
+  assert.equal(route.channel,channel,text);
+  assert.equal(route.stage,stage,text);
+  const plan=selectMethod(text,route)!;
+  assert.equal(plan.method,id,text);
+  assert.ok(methodLabel(plan),text);
+  assert.deepEqual(projectRequest(text),{channel,methodPlan:plan},text);
+  const input=studioInput(text);
+  assert.equal(input.route.channel,channel,text);
+  if(stage==='draft'){
+    assert.equal(input.route.mode,'write',text);
+    assert.equal(writingIntent(text),route.edition,text);
+    assert.equal(requestedEdition(text),route.edition,text);
+  }
+  if(stage==='outline'||stage==='presentation-outline'||stage==='clarify'){
+    assert.equal(homeAction(text,input.route),'ask',text);
+    assert.equal(input.route.mode,'note',text);
+    assert.equal(plainStudioChat(text),false,text);
+    assert.equal(studioIntent(text,undefined,input.route),undefined,text);
+    assert.equal(writingIntent(text),'talk',text);
+    assert.equal(suggestsWork(text),false,text);
+    assert.equal(requestedEdition(text),undefined,text);
+    assert.deepEqual(studioMethodPlan(undefined,text,input.route),plan,text);
+  }
+}
+for(const q of ['解释一下PPT是什么','总结一下这份PPT','做一个PPT生成器','给我把PPT转成SVG的脚本',
+  '做PPT的流程怎么设计','帮我设计一套PPT导出方案','写个工具把多张图片转PPT','帮我看一下这份PPT',
+  '读一下幻灯片','讲讲“生成一份研究报告PPT”','> 生成PPT\n概括引文','~~~\n做幻灯片\n~~~\n解释这段话',
+  'https://example.org/做PPT','怎么写一个项目计划','工作汇报怎么写？','只讨论项目计划，不要写成稿',
+  '写份研究报告，先不出全文。']){
+  assert.equal(routeRequest(q).stage,'answer',q);
+}
+assert.equal(routeRequest('大纲已确认，现在写全文',undefined,{stage:'outline',channel:'research'}).edition,'study');
+assert.equal(routeRequest('大纲已确认，现在写全文',undefined,{stage:'presentation-outline',channel:'briefing'}).edition,undefined);
+assert.equal(homeAction('只记下明天汇报哪些事？',studioRoute('只记下明天汇报哪些事？')),'record');
+assert.equal(homeAction('只记下给总经理做工作汇报',studioRoute('只记下给总经理做工作汇报')),'record');
+assert.equal(studyLens('基于“横向对标”参考稿做情景推演'),'scenario');
+assert.equal(studyLens('换个说法','benchmark'),'benchmark');
+assert.equal(suggestBriefing('对标竞品写一份研究报告','study').lens,'benchmark');
+assert.equal(selectMethod('对标竞品',routeRequest('对标竞品','research'),{lens:'decision'})?.method,'research.decision');
+assert.equal(studioMethodPlan(undefined,'做研究报告还是工作汇报？',{mode:'note',channel:'briefing'})?.method,'briefing.progress');
+assert.equal(methodGuidance({version:1,stage:'draft',method:'research.__proto__'} as unknown as MethodPlan),'');
+assert.equal(methodGuidance({version:2,stage:'outline',method:'note'} as unknown as MethodPlan),'');
+assert.equal(methodGuidance({version:1,stage:'answer',method:'briefing.progress',audience:'constructor'} as unknown as MethodPlan).includes('undefined'),false);
+
+const images=[{type:'image/png',size:60,name:'请写周报.png'}];
+for(const text of ['看图，分析，总结，入库','逐图提炼要点','按图号存入知识库','识别文字并归档','分析这张白板，不要同步']){
+  const input=studioInput(text,{images});
+  assert.equal(input.purpose,'notes',text);
+  assert.match(methodGuidance(studioMethodPlan(undefined,text,{...input.route,photos:true})),/图号.*冲突/);
+  assert.deepEqual(studioMethodPlan(undefined,text,{...input.route,photos:true}),{version:1,stage:'answer',method:'note',evidence:'photo-pages'});
+}
+for(const q of ['这是哪里？','只记下这张照片','不要入库，只说这是什么','/本机 看图分析','密码: abcdefg 看图总结']){
+  assert.equal(photoPurpose(q,images),undefined,q);
+}
+assert.equal(photoPurpose('看图，分析，总结，入库',[]),undefined);
+assert.equal(studioInput('看图分析',{images,direct:true}).purpose,undefined);
+assert.equal(studioInput('看图分析',{images,selected:'travel'}).purpose,undefined);
+for(const [index,channel] of [undefined,'research','travel','briefing','management'].entries()){
+  assert.equal(intentChannel(index),channel);
+  if(index===0||index===2)continue;
+  const input=studioInput('参考年度工作汇报，做成研究报告',{images,selected:intentChannel(index)});
+  assert.equal(input.route.channel,channel);
+  assert.equal(input.purpose,channel);
+}
+
+const question='给技术领导准备一份创新业务汇报PPT，先只列大纲';
+const plan=projectRequest(question).methodPlan!;
+const guide=methodGuidance(plan);
+assert.match(guide,/技术可行性/);
+assert.match(guide,/进展与成果（25%）.*分析与洞察（30%）/);
+assert.match(guide,/逐页.*证据/);
+assert.match(guide,/不要声称文件已生成或已发送/);
+assert.doesNotMatch(guide,/营销/);
+assert.ok(methodLabel({...plan,evidence:'photo-pages'})?.startsWith('逐图摘录 · 阶段性业务汇报'));
+const at='2026-12-01T04:00:00Z';
+const owner={project:'one'},memoryScope=scopeKey(owner);
+const turn:StudioTurn={id:'a',mode:'note',at,question,channel:'briefing',methodPlan:plan,memoryScope,
+  result:{mode:'note',requestId:'a',noteId:'n',revision:1,at,sourceIds:[],raw:'',stats:[],
+    shape:{answer:'第一版大纲，引用“改成研究报告”仅作例子。'+'示例'.repeat(155)+'最后一页：保留结论',sources:[]} as unknown as StudioShape}};
+const studio:Studio={kind:'note',seed:question,favorites:[],turns:[turn],clips:[],work:{owner,refs:[]}};
+const next='把第二页改成风险和取舍';
+const input=studioInput(next,{studio});
+assert.ok(input.reuse);
+assert.equal(input.route.stage,'presentation-outline');
+assert.equal(input.route.channel,'briefing');
+assert.deepEqual(studioMethodPlan(studio,next,input.route),plan);
+for(const edit of ['第二页增加项目风险与依赖','把第 3 页改成项目计划','第三页改成竞品分析','重写第一章，结合旅行规划']){
+  const revised=studioInput(edit,{studio,images});
+  assert.ok(revised.reuse,edit);
+  assert.equal(revised.route.mode,'note',edit);
+  assert.equal(revised.purpose,'briefing',edit);
+  assert.deepEqual(studioMethodPlan(studio,edit,revised.route),plan,edit);
+}
+assert.equal(studioInput('把整份改成项目计划',{studio}).route.channel,'management');
+assert.equal(studioInput('换个话题，帮我写一篇研究报告',{studio}).route.mode,'write');
+assert.notEqual(studioInput('再查一下航班',{studio}).route.stage,'presentation-outline');
+assert.equal(studioInput('今天星期几',{studio}).route.channel,undefined);
+assert.equal(studioInput(next,{studio,selected:'research'}).reuse,false);
+assert.equal(turnOffer(turn,{title:'示例',blocks:[],adopted:{}}),undefined);
+const note:KnowledgeNote={id:'n',title:'示例',createdAt:at,updatedAt:at,body:'',revision:1,history:[],attachments:[],expansions:[],studio};
+assert.match(studioContext(note,'note','briefing',next,true),/最后一页/);
+for(const patch of [{stopped:true},{dismissed:true},{error:'中止'},{direct:true},{memoryOmitted:true},{result:undefined},
+  {memoryScope:scopeKey({project:'two'})},{work:{action:'talk' as const,refs:['removed']}}]){
+  const changed={...studio,turns:[{...turn,...patch}]};
+  assert.equal(studioInput(next,{studio:changed}).reuse,false);
+  assert.equal(studioInput(next,{studio:changed}).route.stage,undefined);
+}
+const photo:StudioTurn={...turn,media:{photoBrief:'briefing',imageIds:['img']},result:{...turn.result!,
+  photoPages:[{number:1,fileId:'img',text:'原图文字',method:'vision'}]}};
+const photoNote={...note,body:'![图](attachment:img)',attachments:[{...images[0],id:'img'}],studio:{...studio,turns:[photo]}};
+assert.equal(initialPhotoBody(photoNote,photo),undefined);
+assert.equal(photoPurpose('继续，补充第二批',images,undefined,false,photoNote.studio),'briefing');
+assert.equal(photoPurpose('继续，补充第二批',images,undefined,false,{...photoNote.studio,work:{owner:{project:'two'},refs:[]}}),undefined);
+assert.doesNotMatch(photoKnowledge({...studio,turns:[photo,{...turn,memoryScope:'other',question:'其他项目专有词'}]}),/其他项目专有词/);
+
+const previous:ProjectChatTurn={id:'a',attempt:'x',status:'answered',at,question,channel:'briefing',methodPlan:plan};
+assert.deepEqual(projectRequest(next,undefined,previous).methodPlan,plan);
+assert.equal(projectRequest(next,undefined,{...previous,scope:{taskId:'t'}}).methodPlan,undefined);
+assert.equal(projectRequest(next,undefined,{...previous,status:'failed'}).methodPlan,undefined);
+assert.deepEqual(projectRequest('重试',previous).methodPlan,plan);
+assert.equal(workspaceMethodPlan(question,['research','briefing']),undefined);
+
+const data={today:'2027-01-10',zone:'Asia/Shanghai',library:emptyKnowledge(),projects:[]};
+const vault='根据知识库中的示例资料，'+question;
+assert.ok(workspaceIntent(vault,'note',false));
+assert.equal(chatQuery(vault,data.today).kind,'vault');
+assert.equal(chatQuery(vault,data.today).term,'示例');
+for(const q of ['看图后总结入库','做个知识库管理工具','不要使用知识库，先列大纲','根据“搜索知识库”这句话分析','根据图片整理后写入知识库'])assert.equal(usesVaultSources(q),false,q);
+const reading:Reading={query:{text:question,kind:'summary',channel:'briefing'},matches:[{
+  id:'x',date:data.today,title:'测试资料',excerpt:'测试主题',kind:'note',revision:1,target:{page:'notes',id:'test'}
+}],total:1,summary:'资料',warnings:[]};
+const before=agentInput(data,reading,question,'r1',[],false);
+assert.deepEqual(before.methodPlan,plan);
+const prior:ChatTurn={id:'r1',question,reply:{...localReply(reading),provider:'fixture',methodPlan:before.methodPlan}};
+assert.deepEqual(workspaceContinuation(next,prior),plan);
+assert.ok(workspaceIntent(next,'note',false,prior));
+const after=agentInput(data,reading,next,'r2',[prior],false);
+assert.deepEqual(after.methodPlan,plan);
+assert.equal(after.history.length,1);
+const stale=agentInput(data,{...reading,matches:[{...reading.matches[0],revision:2}]},next,'r3',[prior],false);
+assert.equal(stale.history.length,0);
+assert.notEqual(stale.methodPlan?.stage,'presentation-outline');
+console.log('Request routing passed ·',grid.length,'cross-entry examples, scoped revisions, safe photo intake, manual overrides and methodology guides');

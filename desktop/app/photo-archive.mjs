@@ -15,7 +15,10 @@ const line=value=>plain(value).replace(/[\r\n]+/gu,' ').trim();
 // Only new, completed photo work and its follow-ups are eligible. A
 // project binding, automatic-save cutoff or folder change starts a new scope.
 // Never expand the scope to a previously existing note or unrelated files.
-const eligible=t=>t.result&&!t.error&&!t.stopped&&!t.dismissed&&!t.workspace&&!t.impact&&!t.memoryOmitted&&!t.direct;
+// A per-turn refusal can only narrow the configured automatic scope. A
+// positive request in the note never enables or connects a vault.
+const keepLocal=/(?:不|别|无需|不必|禁止)(?:要|用|需要|必|再|自动|把.{0,12}){0,3}(?:入库|归档|另存|同步|[写存放加导].{0,5}知识库)|仅保存在笔记|只存(?:在)?本地/u;
+const eligible=t=>t.result&&!t.result.clarification&&!keepLocal.test(t.question)&&!t.error&&!t.stopped&&!t.dismissed&&!t.workspace&&!t.impact&&!t.memoryOmitted&&!t.direct;
 export function photoArchiveRequests(library,since){
   const pending=[];
   for(const note of library?.notes??[]){

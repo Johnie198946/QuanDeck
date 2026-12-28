@@ -1,3 +1,4 @@
+import {studyLens} from '../../../src/data/requestMethods';
 import {writingSources} from '../../../src/state/workspaceChat';
 import {hasSecret,isLocalOnly} from '../../../src/data/chat/privacy';
 import {keepPersonal,projectPaths,type ProjectMatch} from '../../../src/data/projections/studioProjects';
@@ -51,13 +52,14 @@ type Props={
 };
 export function Organize({kind:initial,autoCreate=false,note,text='',clips,scope,close,openNote,flush,sent}:Props){
  const {projectSnapshots,api,refreshProjects,toast}=useWorkdeck();
- const [kind,select]=useState(initial),[lens,setLens]=useState<StudyLens>(note?.studio?.work?.edition?.lens||'insight');
+ const [kind,select]=useState(initial),[chosenLens,setLens]=useState<StudyLens>();
  const [membership,assign]=useState(scope||note?.studio?.work);
  const [choose,selectProject]=useState<boolean|ProjectMatch>(false);
  const [chosen,match]=useState<ProjectMatch>();
  const [split,arrange]=useState<{note?:KnowledgeNote;request:string;brief:ReturnType<typeof checkedProductionBrief>}>();
  const plan=currentProduction(note?.studio?.work);
  const [more,change]=useState(text||plan?.brief.requirements||'');
+ const lens=chosenLens??studyLens(more,plan?.brief.lens??note?.studio?.work?.edition?.lens);
  const [needs,setNeeds]=useState(()=>plan?.brief||suggestBriefing(text,initial==='travel'?'study':initial));
  const [resume,remember]=useState<TripSetupDraft>();
  const [prior,returnTo]=useState<EditionKind>(initial==='travel'?'study':initial);

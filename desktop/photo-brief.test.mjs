@@ -6,6 +6,7 @@ import {tmpdir} from 'node:os';
 import path from 'node:path';
 import {composeStudio} from './app/travel-studio.mjs';
 import {composePhotoBrief,readPages} from './app/photo-brief.mjs';
+import {photoArchiveRequests} from './app/photo-archive.mjs';
 import {createMarkdownVault} from './app/markdown-vault.mjs';
 
 const png=Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+y4eUAAAAASUVORK5CYII=','base64');
@@ -269,6 +270,52 @@ test('12 photos expose the active range before the first receipt and resume from
   assert.equal(result.photoPages.length,12);
   assert.match(requests[2].prompt,/图号依次是 9、10、11、12/);
   assert.equal(requests.length,4);
+});
+
+test('photo synthesis uses the selected method only after extraction and rejects unsupported citations',async()=>{
+  const {input,options,requests}=fixture(1);
+  const methodGuide='阶段性汇报示例，先讨论大纲。';
+  const result=await composeStudio(input,{...options,methodGuide});
+  assert.equal(result.shape.answer,answer);
+  assert.ok(!requests[0].prompt.includes(methodGuide));
+  const final=requests.at(-1).prompt;
+  assert.equal(final.split(methodGuide).length,2);
+  assert.doesNotMatch(final,/对外文案草稿/);
+  assert.match(final,/不声称已经入库/);
+  for(const text of ['错引〔图 99〕','错引【图 1、图 2】','错引[图 ０]']){
+    const f=fixture(1);
+    await assert.rejects(composeStudio(f.input,{...f.options,assist:(r,tick)=>r.noteImages?
+      f.options.assist(r,tick):f.receipt(r,{answer:text})}),/没有对应摘录/);
+    assert.equal(f.events.findLast(e=>e.photoCheckpoint).photoCheckpoint.length,1);
+  }
+});
+test('a cited earlier batch must still be visible and in the same project',async()=>{
+  const f=fixture(1);
+  const prior={...f.turn,id:'earlier',media:{photoBrief:'briefing',imageIds:['unselected']},
+    result:{photoPages:[{number:1,fileId:'unselected',text:'首图信息',method:'vision'}]}};
+  f.note.studio.turns.unshift(prior);
+  const result=await composeStudio(f.input,f.options);
+  assert.equal(result.photoPages[0].number,2);
+  assert.equal(result.shape.answer,answer);
+  prior.memoryScope='different';
+  await assert.rejects(composeStudio(f.input,f.options),/没有对应摘录/);
+});
+test('automatic export skips opt-outs and clarification without creating a new eligible conversation',async()=>{
+  const f=fixture(1,'notes');
+  f.turn.result=await composeStudio(f.input,f.options);
+  const requests=()=>photoArchiveRequests(f.library,Date.parse(at)-1);
+  assert.equal(requests().length,1);
+  f.note.studio.turns.push({id:'later',at,question:'仅作跟进',result:{shape:{answer:'内容'}}});
+  for(const q of ['只分析不要入库','看图，不用同步到知识库','不要自动另存','不需要归档','请别存入知识库']){
+    f.turn.question=q;
+    assert.deepEqual(requests(),[],q);
+  }
+  f.turn.question='总结并入库';
+  f.turn.result.clarification=true;
+  assert.deepEqual(requests(),[]);
+  f.turn.result.clarification=false;
+  f.note.studio.turns[1].question='别同步';
+  assert.deepEqual(requests().map(r=>r.turnId),[f.turn.id]);
 });
 
 test('explicit continuation recovers a verified photo prefix even after an old contextless clarification',async()=>{

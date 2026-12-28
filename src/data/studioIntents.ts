@@ -1,8 +1,10 @@
-import {requestedEdition} from './workBrief';
+import {planningTopic,requestedEdition,outlineStage,type DeliveryStage} from './requestRouting';
+import {sameMethodScope,studioRequest} from './requestMethods';
+import {photoPurpose,type PhotoFile} from './photoBrief';
 import {scopeKey} from './workNote';
 import {itineraryAction,tripCollection} from './tripContinuity';
 import {singleStopRequest} from './tripOperations';
-import {editionChannel,channelFormat,intentText,namedDraft,previousChannel,requestedChannel,turnChannel,usesPriorMaterial,wantsDocument,type ChatChannel} from './chat/channels';
+import {channelFormat,intentText,namedDraft,previousChannel,requestedChannel,turnChannel,usesPriorMaterial,type ChatChannel} from './chat/channels';
 import {referenceIntent,refersToSavedItems,relativeTripReference,summaryIntent,asksProjectMemory,projectFollowUp} from './chat/query';
 import {isFlightQuery} from './receiptFlightResults';
 import {hasSecret,isLocalOnly} from './chat/privacy';
@@ -20,7 +22,7 @@ export const studioIntents=[
 export const noteFormats=studioIntents.map(o=>o.kind).filter(kind=>kind!=='旅行手册');
 
 const destinationRequest=/(?:想去|打算去|准备去|计划去|想逛逛)\s*(?!掉|除|重|查|找|写|做|处理|开会|上班|改|分析|研究|学习|参加|拜访|办|了解|试|听|读|问|购买|买|下载|设置|更新)[\p{L}\p{M}][\p{L}\p{M}· -]{1,27}(?:[，。！？,!?]|$)/u;
-export type StudioRoute={channel?:ChatChannel;mode:StudioMode;format?:Studio['format']};
+export type StudioRoute={channel?:ChatChannel;mode:StudioMode;format?:Studio['format'];stage?:DeliveryStage};
 
 const asksTripEdit=(v:string)=>/(?:我的?刚(?:刚|才)?(?:加|改|写|标|换|排)|(?:这|那|上|下|每|前|后)(?:一)?站|(?:我的?|行程|地点|站点|那条|这条|游玩|旅行|添加的?|写的?)备注|(?:备注|手动安排|手排).{0,6}(?:什么|哪|有|时间|提醒|冲突|行程|记得|注意))/u.test(v);
 export function usesCurrentTrip(studio:Studio,text:string,mode?:StudioMode){
@@ -65,7 +67,7 @@ export function previousClarification(studio?:Studio,admitted?:string){
 }
 
 export function plainStudioChat(text:string,studio?:Studio,route=studioRoute(text,studio)){
-  if(previousClarification(studio))return false;
+  if(route.stage||previousClarification(studio))return false;
   if(studio?.kind==='travel'&&asksTripEdit(text))return false;
   return route.mode==='note'&&!route.channel&&!studio?.work&&!studio?.clips.length&&
     !studio?.fromExisting&&!studio?.generated&&(!studio?.format||studio.format==='灵感笔记')&&
@@ -76,9 +78,9 @@ export function plainStudioChat(text:string,studio?:Studio,route=studioRoute(tex
 // operations skip the model. Only a pending clarification may accompany a short reply.
 export function studioIntent(text:string,studio:Studio|undefined,route:StudioRoute,selected?:ChatChannel,
   projectId=studio?.work?.owner?.project):StudioIntent|undefined{
-  if(selected&&selected!=='travel'||hasSecret(text)||route.mode==='plan'&&(itineraryAction(text,studio?.kind==='travel')||planIntent(intentText(text),true))||
+  if(route.stage||route.channel==='briefing'&&planningTopic.test(intentText(text))||selected&&selected!=='travel'||hasSecret(text)||route.mode==='plan'&&(itineraryAction(text,studio?.kind==='travel')||planIntent(intentText(text),true))||
     route.mode==='flights'&&hasFlightParameters(text)||
-    route.mode==='write'&&(namedDraft(text,route.channel)||requestedEdition(text,selected)))return;
+    route.mode==='write'&&(namedDraft(text,route.channel)||requestedEdition(text,selected)||studioRequest(text,studio,selected).via==='context'))return;
   // A scoped recall already has a destination. The classifier has no
   // access to that memory and would add an entire extra provider round.
   if(projectId&&studio?.kind!=='travel'&&route.mode==='note'&&!selected&&asksProjectMemory(text))return;
@@ -89,7 +91,8 @@ export function studioIntent(text:string,studio:Studio|undefined,route:StudioRou
     // At Home the user can select a project before the note exists.
     if(projectId&&projectFollowUp(text)&&!requestedChannel(text))return;
   }
-  const last=studio&&[...studio.turns].reverse().find(t=>!t.workspace&&!t.error&&!t.stopped&&(t.result||t.candidates));
+  const last=studio&&[...studio.turns].reverse().find(t=>!t.workspace&&!t.error&&!t.stopped&&!t.dismissed&&!t.direct&&!t.memoryOmitted&&
+    (studio.kind==='travel'||sameMethodScope(t,studio))&&(t.result||t.candidates));
   // In a mixed work/travel note, inheriting the previous tab alone
   // cannot identify the recipient of a new, unrelated question.
   const mixed=studio?.turns.some(t=>!t.error&&!t.stopped&&!t.dismissed&&t.result&&
@@ -127,8 +130,10 @@ export function decidedRoute(choice:StudioDecision,intent:StudioIntent):StudioRo
 // command retain their own contracts. The trip setup screen always starts with ideas.
 export function studioRoute(text:string,studio?:Studio,selected?:ChatChannel):StudioRoute{
   const intent=intentText(text);
-  const edition=requestedEdition(text,selected);
-  const current=selected||editionChannel(edition)||requestedChannel(text)||(summaryIntent(intent)?'briefing':undefined);
+  const {edition,stage,channel:requested}=studioRequest(text,studio,selected);
+  if(stage==='clarify')return {mode:'note',stage};
+  if(outlineStage(stage))return {channel:requested,mode:'note',format:channelFormat(requested),stage};
+  const current=requested||(summaryIntent(intent)?'briefing':undefined);
   if(!current&&businessVisit(intent))return {mode:'note'};
   if(!current&&/翻译|润色|改写|校对|去掉|去除|排版/.test(intent)&&!travelIntent(intent))return {mode:'note'};
   const request=intent.replace(/^(?:请|帮我)?(?:切换?[到为回]|换[到成回]|改[成为]|转[为到])(?:旅行规划|旅行计划|旅行)(?:频道|模式)?[,\s]*/u,'');
@@ -146,7 +151,7 @@ export function studioRoute(text:string,studio?:Studio,selected?:ChatChannel):St
     studio.turns[0]?.question===studio.seed&&destinationRequest.test(intentText(studio.seed));
   const trip=named||travelIntent(intent)||destinationRequest.test(intent)||sightseeingIntent(intent)||
     studio?.kind==='travel'&&discovery||legacyTrip;
-  const channel=current||(trip?'travel':studio?previousChannel(studio):undefined);
+  const channel=current||(trip?'travel':studio&&!outlineStage(studio.turns.at(-1)?.methodPlan?.stage)?previousChannel(studio):undefined);
   if(channel==='travel'){
     const action=itineraryAction(request,studio?.kind==='travel');
     const mode=action?'plan':!studio?'ideas':planIntent(request)?'plan':
@@ -154,5 +159,23 @@ export function studioRoute(text:string,studio?:Studio,selected?:ChatChannel):St
     return {channel,mode};
   }
   const format=channelFormat(channel);
-  return {channel,format,mode:format&&(edition||wantsDocument(text))?'write':'note'};
+  return {channel,format,mode:format&&edition?'write':'note'};
+}
+
+// Home, Notes and the two editors use the same draft decision. Use only the
+// author's text here, before adding quoted selections and pasted URL suffixes.
+export function studioInput(text:string,{studio,selected,images=[],direct=false}:{
+  studio?:Studio;selected?:ChatChannel;images?:PhotoFile[];direct?:boolean;
+}={}){
+  const auto=studioRoute(text,studio);
+  const route=selected?studioRoute(text,studio,selected):auto;
+  const purpose=photoPurpose(text,images,selected,direct,studio);
+  const photoChannel=purpose==='notes'?undefined:purpose;
+  const reuse=(outlineStage(route.stage)||route.mode==='write')&&studioRequest(text,studio,selected).via==='context';
+  return {auto,route,purpose,photoChannel,reuse};
+}
+
+export function intentChannel(index:number):ChatChannel|undefined{
+  const output=studioIntents[index]?.output;
+  return output==='study'?'research':output;
 }

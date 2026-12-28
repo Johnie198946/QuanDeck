@@ -1,3 +1,5 @@
+import {discussionStage} from './requestRouting';
+import {studioMethodPlan} from './requestMethods';
 import {checkPhotoSet} from './photoUpload';
 import {verifyPreparedSource} from './notePreparation';
 import {applyConnections,type ConnectionEdit} from './projections/noteConnections';
@@ -8,7 +10,7 @@ import {currentVenues} from './venueUpdate';
 import {tripFindings,turnFocus} from './tripRecheck';
 import {cardMarkdown,sentenceBlock,type SentenceFields} from './sentenceCards';
 import {hasSecret} from './chat/privacy';
-import {chatFiles,checkChatImages,pastedMarkdown,pasteQuestion,shareSite,turnMedia,withPastedImages,type NotePaste,type TurnMedia} from './notePaste';
+import {chatFiles,checkChatImages,pastedMarkdown,pasteQuestion,questionCaption,shareSite,turnMedia,withPastedImages,type NotePaste,type TurnMedia} from './notePaste';
 import {checkedPhotoCheckpoint,checkedPhotoPages,initialPhotoBody,type PhotoPurpose} from './photoBrief';
 import {isLocalOnly} from './chat/commands';
 import {channelEdition,channelFormat,editionChannel,mentionsLastAnswer,requestedChannel,type ChatChannel} from './chat/channels';
@@ -38,7 +40,7 @@ import {adoptedPhotoPass,appendIdeaPhotos,appendPlacePhotos,canFinishInBackgroun
 import {studioFlightInput} from './studioFlights';
 import {withFlightHistory} from './studioFlightHistory';
 import {decidedRoute} from './studioIntents';
-import {checkNoteContinuation} from './noteContinuation';
+import {checkNoteContinuation,failedNoteTurn} from './noteContinuation';
 import {changeReceipt,currentOperation,operationContext,singleStopRequest,tripOperationContext,type TripOperation} from './tripOperations';
 import {previewAlternative} from './tripAlternatives';
 import {studioClock} from './studioProgress';
@@ -1130,7 +1132,16 @@ export async function submitStudio(note:KnowledgeNote,mode:StudioMode,question:s
   const controller=query?new AbortController():undefined;
   if(note.studio?.kind==='note'||note.studio?.kind==='travel'&&submission?.updateView)rememberTurn(id,requestId);
   publish({id:requestId,progress:{stage:'searching'},controller});
-  const fields=()=>({mode,...dialogue&&{dialogue:true},channel:profile,work:work?.selection,flight:tickets?.flight,...operation&&{operation},
+  const authored=questionCaption(user,media??(paste?{links:paste.links}:undefined));
+  // A retry of “change slide 2” still belongs to the same outline. Only the
+  // exact failed turn may supply its plan. Admission rechecks the saved turn.
+  const link=submission?.continuation;
+  const failed=link&&failedNoteTurn(note.studio,link.text);
+  const resumedPlan=failed&&failed.id===link?.turnId&&failed.question===user?failed.methodPlan:undefined;
+  const fields=(resolved=false)=>({mode,
+    methodPlan:direct||query||impact||original||reference||operation||interpret&&!resolved?undefined:
+      resumedPlan??studioMethodPlan(note.studio,authored,{mode,channel:profile,action:work?.selection.action,lens:work?.selection.lens,photos:!!photoBrief,resolved}),
+    ...dialogue&&{dialogue:true},channel:profile,work:work?.selection,flight:tickets?.flight,...operation&&{operation},
     ...note.studio?.kind==='travel'&&{tripOwner:tripOwner(note.studio),tripDestination:note.studio.trip?.destination},
     ...mode==='ideas'&&submission?.expandIdeas&&!reference&&!work&&!query&&{expansion:true},
     ...mode==='plan'&&{selectedKeys:[...note.studio?.favorites??[]],
@@ -1264,7 +1275,8 @@ export async function submitStudio(note:KnowledgeNote,mode:StudioMode,question:s
         if(!turn||turn.result||stopped())throw Error('本次整理已停止。');
         // Let the standard editor preview usable writing. A setting, command
         // acknowledgement or missing record must not propose a paragraph.
-        if(reply.query&&reply.citations.length&&!reply.requested)turn.workspaceContent=true;
+        if(reply.methodPlan)turn.methodPlan=reply.methodPlan;
+        if(reply.query&&reply.citations.length&&!reply.requested&&!discussionStage(reply.methodPlan?.stage))turn.workspaceContent=true;
         turn.result={mode,requestId,noteId:id,revision:saved.revision,at:now(),raw:text,
           sourceIds:reply.citations.map(c=>c.id),
           stats:reply.provider&&reply.providerRequestId?[{provider:reply.provider,requestId:reply.providerRequestId,model:'',conversation:'',policy:''}]:[],
@@ -1328,7 +1340,7 @@ export async function submitStudio(note:KnowledgeNote,mode:StudioMode,question:s
         }
         profile=route.channel==='travel'?undefined:route.channel;
         tickets=mode==='flights'?studioFlightInput(saved,user,requestId):undefined;
-        Object.assign(initial,fields(),{resolved:true,reuse,interpret:undefined});
+        Object.assign(initial,fields(true),{resolved:true,reuse,interpret:undefined});
         await progressSaved;
         saved=await editStudio(id,(current,s)=>{
           const turn=s.turns.find(t=>t.id===requestId);
@@ -1384,6 +1396,7 @@ export async function submitStudio(note:KnowledgeNote,mode:StudioMode,question:s
       if(turn.filledDays&&checked===turn.candidates&&checked.shape.days.length===turn.filledDays)
         throw Error('后续回复与已填入的行程不一致，请核对后继续。');
       turn.result=withOpenedAlbums(checked,turn.candidates);
+      if(turn.methodPlan?.stage==='clarify')turn.result.clarification=true;
       if(photoBrief){
         const pages=checkedPhotoPages(turn);
         if(!pages||!turn.result.shape.answer.trim()||pages.some(p=>!current.attachments.some(f=>f.id===p.fileId)))
@@ -1409,7 +1422,7 @@ export async function submitStudio(note:KnowledgeNote,mode:StudioMode,question:s
       fillEmptyItinerary(current,s,turn,note,library);
       if(work&&turn.work&&s.work){
         if(result.work){
-          const offer=makeOffer(work,result.work,turn.id);
+          const offer=!discussionStage(turn.methodPlan?.stage)&&makeOffer(work,result.work,turn.id);
           if(offer){turn.work.offer=offer;s.work.pending=turn.id;}
           delete turn.work.base;
           result.work.blocks=[];
@@ -1417,7 +1430,7 @@ export async function submitStudio(note:KnowledgeNote,mode:StudioMode,question:s
         return;
       }
       // An automatically routed follow-up is a preview, even if the initial body is still just the seed.
-      if(!interpret&&!turn.resolved&&(!profile||s.turns.length===1)&&current.revision===saved.revision&&current.projectTripPlan?.revision===saved.projectTripPlan?.revision&&
+      if(!discussionStage(turn.methodPlan?.stage)&&!interpret&&!turn.resolved&&(!profile||s.turns.length===1)&&current.revision===saved.revision&&current.projectTripPlan?.revision===saved.projectTripPlan?.revision&&
         canSync(current)&&mode==='write'&&s.kind!=='travel'&&!s.generated&&!documentAppendix(s)&&(!current.projectTripPlan||
           !s.activePlanId&&!current.projectTripPlan.days.some(d=>d.items.length)||
           s.turns.find(t=>t.id===s.activePlanId)?.planRevision===current.projectTripPlan.revision))installDraft(current,s,turn);

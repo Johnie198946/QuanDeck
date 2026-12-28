@@ -1541,7 +1541,7 @@ if (ownsInstance) app.whenReady().then(async () => {
       return outcomeOrganizer.generate(projectId,requestId,signal,proof);
     });
   });
-  ipcMain.handle('project-chat:ask', (event, input) => {
+  ipcMain.handle('project-chat:ask', async (event, input) => {
     requireTrusted(event);
     const askAgentPermission=interactionFor(event);
     if (maintenanceActive) throw Error('正在维护数据，请稍后重试。');
@@ -1549,8 +1549,9 @@ if (ownsInstance) app.whenReady().then(async () => {
     const progress = update => {
       if (!event.sender.isDestroyed()) event.sender.send('project-chat:progress', {...update, projectId, requestId});
     };
+    const {noteBrowserPrompt,methodGuidance}=await import('./workdeck-core.mjs');
     return assistantRequests.run(event.sender.id, requestId, async signal => relayProjectChat(input, {
-      agentRelay:true, noteBrowserPrompt:(await import('./workdeck-core.mjs')).noteBrowserPrompt,
+      agentRelay:true,noteBrowserPrompt,methodGuidance,
       connection:configuredRelayConnection(store.read('quandeck.configured-agents.v1', []), service.exportConnections()),
       readNote:(id, noteId) => {
         if (maintenanceActive || deletingProjects.has(id) || !store.hasLiveProject(id)) throw Error('项目已移除或正在维护。');
@@ -1649,14 +1650,14 @@ if (ownsInstance) app.whenReady().then(async () => {
     const askAgentPermission=interactionFor(event);
     if(maintenanceActive)throw Error('正在维护数据，请稍后重试。');
     return assistantRequests.run(event.sender.id,input?.requestId,async signal=>{
-      const {reusableAgentProfiles,projectFollowUp,isLocalOnly}=await import('./workdeck-core.mjs');
+      const {reusableAgentProfiles,projectFollowUp,isLocalOnly,methodGuidance}=await import('./workdeck-core.mjs');
       if(isLocalOnly(input?.question||''))throw Error('这条消息要求仅在本机处理，已停止发送。');
       const configured=store.read('quandeck.configured-agents.v1',[]);
       const profiles=reusableAgentProfiles(configured).profiles;
       const connection=input?.agentConnectionId===undefined?
         configuredRelayConnection(profiles,service.exportConnections(),store.defaultAgentId()||undefined):
         configuredRelayConnection(profiles.filter(p=>p.connectionId===input.agentConnectionId),service.exportConnections());
-      return askWorkspaceChat(input,{connection,signal,askAgentPermission,readKnowledge,projectFollowUp,
+      return askWorkspaceChat(input,{connection,signal,askAgentPermission,readKnowledge,projectFollowUp,methodGuidance,
         project:id=>store.readProject(id),
         assist:(request,progress,options)=>service.runtime.assist(request,progress,options),
         progress:stage=>{
@@ -1717,7 +1718,7 @@ if (ownsInstance) app.whenReady().then(async () => {
     const askAgentPermission=interactionFor(event);
     if(maintenanceActive)throw Error('正在维护数据，请稍后重试。');
     return assistantRequests.run(event.sender.id,input?.requestId,async signal=>{
-      const [{composeStudio},{resolveTripMaterial,reusableAgentProfiles,parseWorkAnswer,readCardMedia,readAgentTravelReply,itineraryBrief,operationContext,tripOperationContext,readAlternatives,attachDirectNoteReply,studioClock,projectFollowUp,isLocalOnly,previousClarification,checkNoteContinuation,outlineScope}]=await Promise.all([
+      const [{composeStudio},{resolveTripMaterial,reusableAgentProfiles,parseWorkAnswer,readCardMedia,readAgentTravelReply,itineraryBrief,operationContext,tripOperationContext,readAlternatives,attachDirectNoteReply,studioClock,projectFollowUp,isLocalOnly,previousClarification,checkNoteContinuation,outlineScope,methodGuidance}]=await Promise.all([
         import('./travel-studio.mjs'),import('./workdeck-core.mjs')]);
       if(isLocalOnly(input?.question||''))throw Error('这条消息要求仅在本机处理，已停止发送。');
       const directClock=input.direct===true?studioClock():undefined;
@@ -1816,6 +1817,10 @@ if (ownsInstance) app.whenReady().then(async () => {
       const catalog=(topics||route)&&online.travelCatalog();
       const covers=topics&&catalog&&!input.dialogue?turnCovers.begin(event.sender.id,input):undefined;
       const result=await composeStudio(input,{connection,signal,askAgentPermission,searchVenues,nativeImage,parseWorkAnswer,readCardMedia,railCache:app.getPath('userData'),
+        // Structured studies already get the same selected lens from editionContext.
+        methodGuide:!input.direct&&!input.interpret&&input.work?.action!=='study'&&savedTurn&&
+          savedTurn.question===input.question&&savedTurn.channel===input.channel&&
+          methodGuidance(savedTurn.methodPlan),
         dialogueScope:input.dialogue?JSON.stringify([owner?.project,owner?.sub,scopeRevision,briefRevision]):undefined,
         route:route&&{...route,catalog},
         publicTrip:topics&&{topics,catalog,cover:covers?.read,canPublish:()=>{

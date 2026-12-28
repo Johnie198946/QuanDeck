@@ -45,6 +45,23 @@ for (const file of sources) {
   }
 }
 
+// Components may preview the same decision as submit. Do not independently
+// infer a channel, a draft action, or a photo purpose from the surface's text.
+const intakeInternals=new Set(['requestedChannel','requestedEdition','writingIntent','photoPurpose','routeRequest','selectMethod']);
+for(const file of sources){
+  if(!/^(ui\/|src\/components\/)/.test(file)||!read(file).match(/requestedChannel|requestedEdition|writingIntent|photoPurpose|routeRequest|selectMethod/))continue;
+  for(const node of syntax(file).statements){
+    if(!ts.isImportDeclaration(node))continue;
+    const target=resolvedPath(file,node.moduleSpecifier.text);
+    if(!target?.startsWith('src/data/'))continue;
+    const names=node.importClause?.namedBindings;
+    if(names&&ts.isNamedImports(names))for(const spec of names.elements){
+      const name=spec.propertyName?.text??spec.name.text;
+      if(intakeInternals.has(name))failures.push(file+' imports '+name+' directly. Use studioInput or projectRequest for the full decision.');
+    }
+  }
+}
+
 const invoked = new Set();
 const registered = new Set();
 const exposed = new Set();

@@ -1,4 +1,4 @@
-import {dispatchRequest,intentText,projectWithGoal,requestedChannel,wantsDocument,type ChatChannel} from './chat/channels';
+import {dispatchRequest,intentText,projectWithGoal} from './chat/channels';
 import {noChange} from './chat/settings';
 import {hasSecret,isLocalOnly} from './chat/privacy';
 import {noteTodoTime} from './noteTodoDue';
@@ -9,7 +9,8 @@ import type {Studio} from './travelStudio';
 import type {WorkJob} from './workIntake';
 import {projectPaths,uniqueScope} from './projections/studioProjects';
 
-const report=/汇报|简报|述职|路演|周报|月报|年报|复盘会|汇演|工作总结|进度报告|进展报告/u;
+import {reportTopic as report,requestedEdition,routeRequest,discussionStage} from './requestRouting';
+export {requestedEdition} from './requestRouting';
 // A single create command has its own local review. A batch, an explicit
 // assignment or a deliverable still needs the work breakdown.
 const delegate=/(?:派发|分派|分配|派给|分给|交给|指派|派工|派单|派任务|拆分|分解|拆解|管理起来|纳入管理|跟踪管理|安排分工|分工并|拆成|分成.{1,3}项|加到帮你管)/u;
@@ -42,28 +43,18 @@ export function suggestsWork(input:string){
     /^(?:帮我)?(?:记下|记录一下|写进展|写日程|提醒我|翻译|改写|润色|解释|转述)|^(?:昨天|上周|昨日|此前|已经|已完成|已提交)/u.test(raw))return false;
   const text=intentText(raw);
   if(projectWithGoal.test(text))return false;
+  const route=routeRequest(raw);
+  if(discussionStage(route.stage))return false;
   if(dispatchRequest.test(text)&&/任务/u.test(text)&&!/[，,。；;\n].*\S|拆分|拆解|拆成|分工|一批|一组|分别|各自|新建|创建/u.test(text))return false;
   if(!text||noChange.test(text)||/^(?:请)?(?:问|查询|查看|列出|分析一下)|(?:已经|已)(?:派发|分配|安排|完成|交给|提交)|(?:派发|分配|安排|交给|汇报)了/u.test(text))return false;
   if((delegate.test(text)&&workSignal.test(text)||assignments.test(text))&&!/(?:任务管理|项目管理|派发|分工)(?:功能|原理|流程|方案|工具|系统|软件|介绍)/u.test(text))return true;
   // A requested final deliverable needs a brief and a proof, even when the
   // author has not named a team. Leave quick drafts and code discussions alone.
-  if(requestedEdition(raw)&&/(?:html|markdown|\.md\b|演示稿|成稿|成品|正式版|汇报材料|述职材料|提交给|交付给|给领导|向领导|给客户|董事会)/iu.test(text)&&
+  if(route.edition&&/(?:html|markdown|\.md\b|演示稿|成稿|成品|正式版|汇报材料|述职材料|提交给|交付给|给领导|向领导|给客户|董事会)/iu.test(text)&&
     !/(?:代码|语法|脚本|模板|例子|示例|范文|写法|草稿即可|仅需初稿|只要初稿|先写初稿|不用排版)/u.test(text))return true;
   const speakers=roles(text);
   return doing.test(text)&&(speakers.length>=2&&new Set(speakers.map(r=>r.who)).size>=2||
     speakers.length>=1&&report.test(text)&&/(?:负责|代表|主讲|分工|统筹)/u.test(text));
-}
-
-export function requestedEdition(input:string,channel?:ChatChannel):EditionKind|undefined{
-  const text=intentText(input);
-  if(!text||channel==='travel'||/[?？]|怎么|如何|为什么|写法|举例|(?:只|先)(?:要|看|列|讨论|梳理|给).{0,4}(?:思路|建议|提纲|大纲)|(?:不要|不用|先不|暂不|无需).{0,6}(?:写|起草|做|生成)/u.test(input))return;
-  const html=/(?:写|做|生成|输出|整理|改|转|给|起草|导出|形成|准备|制作).{0,45}(?:html|markdown|\.md\b|网页|演示稿)|(?:html|markdown|\.md\b|网页).{0,16}(?:报告|汇报|简报|项目计划)/iu.test(text);
-  const type=channel??requestedChannel(text);
-  if(!wantsDocument(input)&&!html&&!/(?:做|写|起草|制定|生成|整理成|输出).{0,24}(?:项目方案|执行计划|汇报材料|述职材料|演示稿)/u.test(text))return;
-  if(type==='research')return 'study';
-  if(type==='briefing'||report.test(text)||/演示稿|述职材料/u.test(text))return 'briefing';
-  if(type==='management'||/项目方案|执行计划|分工计划/.test(text))return 'management';
-  if(html&&/报告|总结稿|演讲稿|发言稿/u.test(text))return 'briefing';
 }
 
 // Recover only a previous *user request* in a plain note. Do not infer a

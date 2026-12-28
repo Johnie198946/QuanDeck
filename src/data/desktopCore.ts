@@ -1,3 +1,4 @@
+export {methodGuidance} from './requestMethods';
 export {guidePhotoQuery,venuePhotoRequest,readVenuePhotos} from './projections/guidePlaces';
 export { tripPlanningInstruction, savedTripOutline } from './tripChatContext';
 export { resolveNoteTodoDue } from './noteTodoDue';

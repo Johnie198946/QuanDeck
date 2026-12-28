@@ -13,14 +13,14 @@ import {asksProjectMemory} from '../../../src/data/chat/query';
 import {hasSecret} from '../../../src/data/chat/privacy';
 import {blankNote} from '../../../src/components/knowledge/noteDraft';
 import type {KnowledgeNote} from '../../../src/data/knowledgeNotes';
-import {plainStudioChat,studioIntent,studioIntents as options,studioRoute} from '../../../src/data/studioIntents';
+import {plainStudioChat,studioIntent,studioIntents as options,studioInput,intentChannel} from '../../../src/data/studioIntents';
 import {channelEdition,channelSwitch,isChannel,type ChatChannel} from '../../../src/data/chat/channels';
 import {ChannelPicker} from './ChannelPicker';
 import {previousTrips,sameMatch,suggestProject} from '../../../src/data/studioProjectChoice';
 import {continuingTrip,keepPersonal,needsGuidance,type ProjectMatch} from '../../../src/data/projections/studioProjects';
 import {DialogCloseButton,ModalDialog} from '../../../src/components/ui/ModalDialog';
 import {useNotePaste} from '../../../src/components/knowledge/NoteMedia';
-import {photoPurpose,planningPrompt} from '../../../src/data/photoBrief';
+import {planningPrompt} from '../../../src/data/photoBrief';
 import {createPastedStudio,createStudio,submitStudio,studioJob,studioReturns,watchStudio} from '../../../src/data/studioStore';
 import {currentUpdate,updateTitle} from '../../../src/data/projections/tripUpdates';
 import {FoldActions} from '../../../src/components/ui/FoldActions';
@@ -117,14 +117,12 @@ export function StudioStart({open,openGuide,dispatch,onNotes,notes,onAgenda}:{op
   const [targets,show]=useState<'refs'|'owner'>();
   const work=draft.work||{refs:[]},project=projectSnapshots.find(p=>p.project.id===work.owner?.project);
   const name=project?.projectPlanning?.subprojects?.find(g=>g.id===work.owner?.sub)?.name||project?.project.name;
-  const value=text.trim(),auto=studioRoute(value);
-  const route=auto&&draft.channel?studioRoute(value,undefined,draft.channel):auto;
+  const value=text.trim();
   const raw=!compact&&draft.direct===true&&intent===-1&&!clips.length;
   const images=pasted.draft?.images||[];
-  const selected=draft.channel??(intent===1?'research':intent===3?'briefing':intent===4?'management':intent===2?'travel':undefined);
-  const purpose=photoPurpose(value,images,selected,raw);
-  const photoChannel=purpose==='notes'?undefined:purpose;
-  const travel=intent===2||!raw&&(intent===-1&&route?.channel==='travel');
+  const selected=draft.channel??intentChannel(intent);
+  const {auto,route,purpose,photoChannel}=studioInput(value,{selected,images,direct:raw});
+  const travel=!route.stage&&(intent===2||!raw&&(intent===-1&&route.channel==='travel'));
   function edit(patch:Partial<Draft>){
     const next={...draft,...patch};
     update(next);
@@ -167,7 +165,7 @@ export function StudioStart({open,openGuide,dispatch,onNotes,notes,onAgenda}:{op
     const lookup=!resumeTrip&&!recall&&(!raw&&draft.action!=='ask'||requiresLocalHandling(prompt))&&sending&&workspaceIntent(prompt,'note',false,undefined,false,draft.channel,projectId);
     const reading=lookup&&(lookup.localOnly||i===-1&&!trip&&mode!=='write');
     const kind=options[i]?.output;
-    if(!reading&&mode!=='record'&&kind&&kind!=='travel'){
+    if(!route.stage&&!reading&&mode!=='record'&&kind&&kind!=='travel'){
       menu.current?.hidePopover();chooseOutput(kind);return;
     }
     const deliverable=!reading&&!trip&&i===-1&&mode==='write'&&channelEdition(route?.channel);
@@ -176,7 +174,7 @@ export function StudioStart({open,openGuide,dispatch,onNotes,notes,onAgenda}:{op
       menu.current?.hidePopover();chooseOutput(deliverable);return;
     }
     const naturalTrip=resumeTrip||!reading&&i===-1&&travel&&!trip&&mode!=='record'&&['ideas','consult','plan'].includes(mode);
-    if(!naturalTrip&&!reading&&mode!=='record'&&(i===2||i===-1&&travel)&&!trip){
+    if(!route.stage&&!naturalTrip&&!reading&&mode!=='record'&&(i===2||i===-1&&travel)&&!trip){
       menu.current?.hidePopover();configure(suggestBrief(value));return;
     }
     const question=prompt||(trip?'想去'+trip.destination+'，'+trip.when+'，'+trip.companions+'。一起看看有哪些玩法。':'');
@@ -217,9 +215,9 @@ export function StudioStart({open,openGuide,dispatch,onNotes,notes,onAgenda}:{op
       open(note.id);
       if(!direct){
         const dir=membership&&!trip&&!naturalTrip?writingDirectory(projectSnapshots,[]):undefined;
-        const input=dir?requestWork(note,dir,question,recall?'talk':undefined,undefined,undefined,undefined,undefined,
-          recall?{decision:{reuse:false}}:undefined):undefined;
-        const channel=resumeTrip?'travel':i===-1?route?.channel:undefined;
+        const input=dir?requestWork(note,dir,question,recall||route.stage?'talk':undefined,undefined,undefined,undefined,undefined,
+          recall||route.stage?{channel:route.channel,decision:{reuse:false}}:undefined):undefined;
+        const channel=resumeTrip?'travel':i===-1||route.stage?route.channel:undefined;
         const flight=(trip||naturalTrip)&&mode==='ideas'&&note.studio&&isTripFlightSearch(note.studio,question);
         const sources=naturalTrip?undefined:writingSources(api,question,membership?.owner?.project);
         void submitStudio(note,flight?'flights':resumeTrip?'ideas':mode,question,undefined,input,{channel,sources,interpret,
@@ -234,6 +232,7 @@ export function StudioStart({open,openGuide,dispatch,onNotes,notes,onAgenda}:{op
     if(raw||isLocalOnly(value))return void start('note');
     const next=!compact&&intent===-1&&channelSwitch(value);
     if(next){edit({text:'',channel:next==='auto'?undefined:next});field.current?.focus();return}
+    if(route.stage)return void start('note');
     return intent>0?void start(intent===2?'ideas':'note'):asksForCard(value)?
     makeCard(true):void start(travel?route?.mode==='plan'?'plan':'ideas':intent===-1&&route?route.mode:'note');
   };
@@ -250,7 +249,7 @@ export function StudioStart({open,openGuide,dispatch,onNotes,notes,onAgenda}:{op
   const local=isLocalOnly(value);
   const keepPhotos=images.length>0&&(local||hasSecret(value));
   const inferred=pasted.has?(keepPhotos||images.length&&recordPrefix.test(value)?'record':
-    raw||draft.channel||photoChannel||value&&action!=='record'?'ask':'record'):clips.length&&(action==='project'||action==='task')?'manage':action;
+    raw||draft.channel||photoChannel||purpose&&value||value&&action!=='record'?'ask':'record'):clips.length&&(action==='project'||action==='task')?'manage':action;
   const choice=keepPhotos?'record':local&&draft.action!=='record'?undefined:
     !pasted.has||draft.action==='ask'||draft.action==='record'?draft.action:undefined;
   const primary=choice||(local?'ask':inferred);
@@ -348,6 +347,7 @@ export function StudioStart({open,openGuide,dispatch,onNotes,notes,onAgenda}:{op
             if(next.length>6000){toast('请缩短说明后再添加整理要求。','error');return}
             edit({text:next,channel:'briefing',intent:-1,direct:undefined,action:'ask'});field.current?.focus();
           }}><Icon name="plus" size={14}/>年度规划与营销方案</button>}
+        {primary!=='record'&&purpose==='notes'&&<span>逐图摘录与总结</span>}
         {primary!=='record'&&photoChannel&&!selected&&<span>预计整理为{{briefing:'工作汇报',research:'研究报告',management:'项目计划'}[photoChannel]}</span>}
       </div>}
       {pasted.tray}
