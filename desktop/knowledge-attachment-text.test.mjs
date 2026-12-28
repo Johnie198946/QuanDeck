@@ -3,10 +3,25 @@ import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { zipSync, strToU8 } from "./app/node_modules/fflate/esm/index.mjs";
 import { readNoteQuestionAttachments } from "./app/note-question-images.mjs";
-import { createKnowledgeFileReader } from "./app/knowledge-attachment-text.mjs";
+import { createKnowledgeFileReader, travelUploadText } from "./app/knowledge-attachment-text.mjs";
 import { createKnowledgeGraphGenerator } from "./app/knowledge-graph-agent.mjs";
 
 const digest = (text) => createHash("sha256").update(text).digest("hex");
+
+test("Travel upload accepts bounded bytes only and caps native OCR output",async()=>{
+  const reject=()=>assert.fail("Invalid file reached native OCR");
+  for(const value of ["/test/path.pdf",new Uint8Array(),Buffer.from("not an image"),new Uint8Array(25*1024*1024+1)])
+    await assert.rejects(travelUploadText(value,reject));
+  for(const [sig,type] of [["255044462d",".pdf"],["89504e470d0a1a0a",".png"],["ffd8ff",".jpg"],["524946460000000057454250",".webp"]]){
+    const bytes=Buffer.from(sig,"hex");
+    const result=await travelUploadText(bytes,async(input,ext,limit)=>{
+      assert.equal(input,bytes);assert.equal(ext,type);assert.equal(limit,8);
+      return {text:"a".repeat(31000)};
+    });
+    assert.equal(result.text.length,30000);
+    assert.equal(result.partial,true);
+  }
+});
 const buffer = (data) => (Buffer.isBuffer(data) ? data : Buffer.from(data));
 const meta = (id, bytes) => ({
   id,

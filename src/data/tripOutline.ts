@@ -51,3 +51,32 @@ export function applyOutline(plan:TripPlan,s:Studio,id:string){
     plan.days[index].items=day.places.map(placeItem);
   }
 }
+
+// The first manual stop must not strand the rest of an unapplied route.
+// A day with any user or guide content is always left intact.
+export function remainingOutline(s:Studio,plan?:TripPlan){
+  if(!plan||!plan.days.some(d=>d.items.length)||s.activePlanId||s.planning||
+    plan.days.some(d=>d.title?.trim()||d.routeCard))return;
+  const route=currentOutline(s);
+  if(!route||plan.days.length!==route.days.length)return;
+  const visits=plan.days.flatMap(d=>d.items.filter(t=>t.journey?.mode==='visit'));
+  const rows=route.days.flatMap((d,i)=>{
+    const day=plan.days[i];
+    if(day.items.length||day.advice||day.allowance)return [];
+    const places=d.places.filter(p=>!visits.some(t=>t.journey?.placeKey===p.key||
+      p.point.openSource&&p.point.openSource===t.map?.from.openSource));
+    if(d.places.length&&!places.length)return [];
+    return [{i,places,title:places.length===d.places.length?d.label:d.area+' · '+places[0].name}];
+  });
+  return rows.length?{id:route.id,rows}:undefined;
+}
+
+export function fillOutline(plan:TripPlan,s:Studio,id:string){
+  const rest=remainingOutline(s,plan);
+  if(!rest||rest.id!==id)throw Error('行程或条件已有变化，请先查看最新安排。');
+  for(const row of rest.rows){
+    const day=plan.days[row.i];
+    day.title=row.title;
+    day.items=row.places.map(placeItem);
+  }
+}

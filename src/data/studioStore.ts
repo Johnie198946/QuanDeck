@@ -42,7 +42,7 @@ import {studioClock} from './studioProgress';
 import {captureHeading} from './studioCapture';
 import {detachedTime} from './guideRecovery';
 import {rescheduleDay,reviewDay,fixedReason,type ShiftOptions} from './dayReflow';
-import {scheduleEntry,rideConflict,invalidateService,plannedVisits,availableTime,routeArrival} from './studioSchedule';
+import {scheduleEntry,scheduleFlexibleStop,rideConflict,invalidateService,plannedVisits,availableTime,routeArrival} from './studioSchedule';
 import {settledPlan} from './maps/settledPlan';
 import {captureVisitAdvice} from './visitAdvice';
 import {checkedService} from './studioBudget';
@@ -219,7 +219,7 @@ export async function collectTripOriginal(id:string,input:TripCapture,checkTarge
       const places=studioPlaces(s);
       if(input.cards?.length){
         const chosen=new Set(input.cards);
-        const hits=matchTripPlaces([entry.body,entry.url].join('\n'),places,true);
+        const hits=matchTripPlaces([entry.body,entry.url,file?input.detected:''].join('\n'),places,true);
         for(const p of hits)if(chosen.has(JSON.stringify([p.name,p.region])))linkOriginal(s,entry.id,p,places);
         if(entry.placeKeys?.length!==chosen.size)throw Error('地点匹配有变化，请重新选择。');
       }else if(!input.cards){
@@ -645,8 +645,13 @@ export function saveGuideText(note:KnowledgeNote,title:string,lead:string,extra:
     saveLinked(current,s,plan.title,manualBody(plan,planResult(s)),extra.trimEnd(),files);
   });
 }
-export function setFavorite(id:string,key:string,value:boolean){
+export function setFavorite(id:string,key:string,value:boolean,source?:{place:StudioPlace;brief?:number}){
   return editStudio(id,(_,s)=>{
+    if(value&&source?.place.added){
+      if(s.kind!=='travel'||source.place.key!==key||(s.briefRevision??0)!==(source.brief??0))
+        throw Error('旅行条件已变化，请重新搜索。');
+      keepPlace(s,source.place);
+    }
     if(value&&!s.favorites.includes(key))s.favorites.push(key);
     if(!value)s.favorites=s.favorites.filter(k=>k!==key);
   });
@@ -740,7 +745,7 @@ export function setStopNote(note:KnowledgeNote,id:string,text:string){
     else delete item.travelerNote;
   });
 }
-export function scheduleItem(note:KnowledgeNote,item:TripItem,day:number,start:string,duration:number,dates?:{start:string;days:number},explicitFare=false,move?:{keepOrder:boolean}&ShiftOptions,selection?:StudioPlace){
+export function scheduleItem(note:KnowledgeNote,item:TripItem,day:number,start:string,duration:number,dates?:{start:string;days:number},explicitFare=false,move?:{keepOrder:boolean;untimed?:boolean}&ShiftOptions,selection?:StudioPlace){
   return setStudioPlan(note,(plan,s)=>{
     const ride=item.journey;
     const prior=plan.days.flatMap(d=>d.items).find(t=>t.id===item.id);
@@ -765,10 +770,11 @@ export function scheduleItem(note:KnowledgeNote,item:TripItem,day:number,start:s
       verified=rideItem(proposal).journey;
     }
     if(!dates&&note.projectTripPlan&&move)rememberAdjustment(plan,s,day,item.id);
-    if(move)rescheduleDay(plan,{...item,userEdited:true},day,start,duration,explicitFare,move.keepOrder,move);
+    if(move&&!move.untimed)rescheduleDay(plan,{...item,userEdited:true},day,start,duration,explicitFare,move.keepOrder,move);
     else {
       const refresh=plan.days.filter((d,i)=>i===day||d.items.some(row=>row.id===item.id)).map(captureVisitAdvice);
-      scheduleEntry(plan,item,day,start,duration,explicitFare);
+      if(move?.untimed)scheduleFlexibleStop(plan,{...item,userEdited:true},day);
+      else scheduleEntry(plan,item,day,start,duration,explicitFare);
       refresh.forEach(update=>update());
     }
     if(verified){

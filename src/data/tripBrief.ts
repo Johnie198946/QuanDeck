@@ -73,6 +73,12 @@ export function suggestBrief(seed:string,today=new Date()):TripBrief{
   const when=start?period(start,days):[relative?.[0],days?days+' 天':''].filter(Boolean).join(' · ')||date?.[0]||'';
   return {destination:destination.length<=24?destination:'',when,companions:people,start:start||undefined,days:days||undefined};
 }
+// Leave optional choices open, using the same values as the explicit “later”
+// buttons. The stored brief stays compatible with existing travel notes.
+export function openBrief(input:TripBrief){
+  return checkedBrief({...input,destination:input.destination.trim()||'一起找目的地',
+    when:input.when.trim()||'日期灵活',companions:input.companions.trim()||'稍后决定'});
+}
 export function checkedBrief(input:TripBrief):TripBrief{
   const destination=input.destination.trim(),when=input.when.trim(),companions=input.companions.trim();
   if(!destination||!when||!companions)throw Error('请补充目的地、时间和同行人，也可以选择稍后确定。');
@@ -110,7 +116,8 @@ export function tripBrief(studio:Studio,plan?:TripPlan){
   for(const t of tripTurns(studio)){
     const q=t.question;
     const festival=q.match(/20\d\d\s*年\s*(?:过年|春节|农历新年)(?:前后|期间)?(?:\s*[（(]\s*(?:1[0-2]|0?[1-9])\s*月\s*[）)])?/u);
-    if(festival&&!studio.trip?.when&&!info.start&&!/如果|假如|可能|不去|[？?]/u.test(q))
+    const flexible=!studio.trip?.when||/^(?:日期灵活|过年|春节|农历新年)(?:\s*·\s*\d+\s*天)?$/.test(studio.trip.when);
+    if(festival&&flexible&&!info.start&&!/如果|假如|可能|不去|[？?]/u.test(q))
       info.when=festival[0].replace(/\s+/g,'');
     if(q===studio.seed||/比如|举例|假如|如果|可能|要不要|还是|[?？]|不去|不想|改天|改签/.test(q))continue;
     const duration=/(?:待|玩|留在|一共|全程|总共|总计|旅行|出游|改为|改成|行程|共|^)\s*[0-9一二两三四五六七八九十]{1,3}\s*(?:天|日游)/u.test(q);

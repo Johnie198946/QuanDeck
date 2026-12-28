@@ -250,7 +250,7 @@ export function PlaceSheet({initial,close,photo}:{initial:StudioPlace;close:()=>
       </div>
     </div>
     <footer><button type="button" className="qds-action" onClick={()=>{close();locate(place)}}><Icon name="map" size={16}/>地图定位</button>
-      <button type="button" className="qr-primary-action" onClick={()=>arrange(placeItem(place),pass?.day??fit?.day)}><Icon name={scheduled?'pencil':'plus'} size={16}/>{scheduled?'调整安排':pass?'添加停留':cameras.length?'另排一次':'安排到哪天'}</button></footer>
+      <button type="button" className="qr-primary-action" onClick={()=>arrange(placeItem(place),pass?.day??fit?.day,undefined,undefined,place.added&&!scheduled?place:undefined)}><Icon name={scheduled?'pencil':'plus'} size={16}/>{scheduled?'调整安排':pass?'添加停留':cameras.length?'另排一次':'安排到哪天'}</button></footer>
   </ModalDialog>;
 }
 

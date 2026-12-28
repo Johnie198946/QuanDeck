@@ -13,7 +13,8 @@ export interface StudioTools {
   ledger:TripTable['ledger']; entries:Map<TripItem,TripRow>;
   organize:(text?:string,sent?:()=>void)=>void;
   brief:()=>void;canFinish:boolean;finish:()=>void;preview:(t:import('../../../src/data/travelStudio').StudioTurn)=>void;
-  budget:()=>void;addMaterial:()=>void;mapDay:(day:number)=>void;go:(t:Tab)=>void;tab:Tab;day:number;selectDay:(index:number)=>void;
+  budget:()=>void;addMaterial:()=>void;collectText:(value:string,saved?:()=>void)=>void;
+  mapDay:(day:number)=>void;go:(t:Tab)=>void;tab:Tab;day:number;selectDay:(index:number)=>void;
   closedDays:ReadonlySet<string>;foldDay:(id:string,closed:boolean)=>void;
   legId?:string;chooseLeg:(id:string,index:number)=>void;
   ask:(mode:StudioMode,question:string,images?:string[],submission?:import('../../../src/data/studioStore').StudioSubmission)=>void;busy:boolean;
@@ -21,7 +22,8 @@ export interface StudioTools {
   jobs?:ReturnType<typeof import('../../../src/data/studioStore').studioJobs>;
   open:(place:StudioPlace,photo?:string)=>void;locate:(p:StudioPlace)=>void;
   mapPlaces:(places:StudioPlace[])=>void;
-  arrange:(item:TripItem,day?:number,slot?:string,prefill?:import('../../../src/data/tripOperations').TimeDraft)=>void;dates:()=>void;
+  arrange:(item:TripItem,day?:number,slot?:string,prefill?:import('../../../src/data/tripOperations').TimeDraft,selection?:StudioPlace)=>void;dates:()=>void;
+  showDay:(index:number)=>void;
   previewDay:(id:string,index:number)=>void;
   notify:(msg:string,error?:boolean)=>void;
 }

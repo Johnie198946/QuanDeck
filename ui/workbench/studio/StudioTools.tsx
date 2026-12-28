@@ -72,7 +72,7 @@ export function History({choose,close}:{choose:(v:StudioTurn)=>void;close:()=>vo
     <footer><button className="qds-action" type="button" onClick={()=>{close();go('sources')}}>原稿与来源</button></footer>
   </ModalDialog>;
 }
-export function Attach({close}:{close:()=>void}){
+export function Attach({close,initial,saved}:{close:()=>void;initial?:string;saved?:()=>void}){
   const {note,studio,notify}=useStudio();
   async function save(clip:Clip){
     try{
@@ -83,6 +83,6 @@ export function Attach({close}:{close:()=>void}){
       close();notify('已添加到来源，下次提问时一同参考');
     }catch(e){notify(message(e),true)}
   }
-  if(studio.kind==='travel')return <TripCollector close={close}/>;
+  if(studio.kind==='travel')return <TripCollector close={close} initial={initial} saved={saved}/>;
   return <AddMaterial existing={studio.clips} save={v=>void save(v)} close={close}/>;
 }

@@ -17,11 +17,21 @@ const repositoryClean = requireClean(await auditRepository(root), 'repository');
 const cachedRuntime = process.env.QUANDECK_ELECTRON_CACHE || path.join(output, 'electron-runtime');
 const appMetadata = JSON.parse(await readFile(path.join(here, 'app/package.json'), 'utf8'));
 const toolsMetadata = JSON.parse(await readFile(path.join(here, 'package.json'), 'utf8'));
-const electronVersion = toolsMetadata.devDependencies.electron;
 const archArgument = process.argv.find(argument => argument.startsWith('--arch='))?.split('=')[1];
-if (archArgument && !['arm64', 'x64'].includes(archArgument)) throw new Error('Supported architectures: arm64, x64');
+if (archArgument && !['arm64', 'x64','ia32'].includes(archArgument)) throw new Error('Supported architectures: arm64, x64, ia32');
 if (process.argv.includes('--mac') && archArgument && archArgument !== 'arm64') throw new Error('macOS installers support Apple Silicon (arm64) only.');
-if (process.argv.includes('--win') && archArgument && archArgument !== 'x64') throw new Error('Windows installers support x64 only.');
+if (process.argv.includes('--win') && archArgument && !['x64','ia32'].includes(archArgument)) throw new Error('Windows installers support x64 and ia32 only.');
+// The standard runtime has no Windows x86 distribution. Only the explicit
+// compatibility build uses the separately pinned and verified archive.
+const x86 = archArgument === 'ia32';
+if (x86 && !process.argv.includes('--win')) throw new Error('Specify --win --arch=ia32 for the standalone Windows x86 build.');
+const electronVersion = x86 ? '43.10.1' : toolsMetadata.devDependencies.electron;
+if (x86) {
+  const runtime = path.join(cachedRuntime, `electron-v${electronVersion}-win32-ia32.zip`);
+  const digest = createHash('sha256');
+  for await (const chunk of createReadStream(runtime)) digest.update(chunk);
+  if (digest.digest('hex') !== '78cf4392c22765c0ce50c9e91458e742df9f05bb3600fe68376e268a0ed6c2cb') throw new Error('Unexpected Electron Windows ia32 archive.');
+}
 if (!existsSync(path.join(root, 'dist/index.html'))) throw new Error('Build the frontend first: pnpm build');
 process.env.ELECTRON_BUILDER_CACHE ||= path.join(output, 'builder-cache');
 process.env.CSC_IDENTITY_AUTO_DISCOVERY ||= 'false';

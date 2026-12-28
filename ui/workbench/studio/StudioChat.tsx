@@ -26,6 +26,7 @@ import {ChannelPicker} from './ChannelPicker';
 import {remainingReview} from '../../../src/data/tripReview';
 import {directionReading,isLocalOnly,routesToWorkspace} from '../../../src/data/chat/commands';
 import {Favorite} from './PlaceFavorite';
+import {ChatOutline,RecentTripMaterial} from './TripOutline';
 import {findVenue} from '../../../src/data/placeContinuity';
 import {useWorkdeck} from '../../../src/state/WorkdeckContext';
 import {checkProposal,preserveStops} from '../../../src/data/tripBrief';
@@ -451,8 +452,7 @@ function Reply({turn,live,visible,onWrite}:{turn:StudioTurn;live?:Job;visible:bo
     {side&&<ImpactFindings check={side.check} turn={turn}/>}
     {outline&&<div className="qds-trip-outline-answer">
       {early&&!receipt&&<><strong>地点库建议</strong><p>{early.shape.answer}</p></>}
-      {early&&!receipt&&latest&&!note.projectTripPlan?.days.some(d=>d.items.length)&&!turn.stopped&&
-        <button type="button" className="qds-text" onClick={()=>go('schedule')}>查看 {outline.days.length} 天草案和地图<Icon name="chevron-right" size={14}/></button>}
+      {early&&!receipt&&latest&&!turn.stopped&&<ChatOutline/>}
     </div>}
     {live&&p?.planning&&!receipt?<div className="qds-progress">
       <Author name={p.provider}/>
@@ -491,8 +491,7 @@ function Reply({turn,live,visible,onWrite}:{turn:StudioTurn;live?:Job;visible:bo
           {replyText}{receipt.planning&&<PlanChecks value={receipt.planning}/>}
         </details></>:replyText}
       {!typing&&<>
-      {outline&&latest&&!note.projectTripPlan?.days.some(d=>d.items.length)&&!turn.stopped&&
-        <button type="button" className="qds-text" onClick={()=>go('schedule')}>查看 {outline.days.length} 天草案和地图<Icon name="chevron-right" size={14}/></button>}
+      {outline&&latest&&!turn.stopped&&<ChatOutline/>}
       {!pendingDays&&receipt.planning&&<PlanChecks value={receipt.planning}/>}
       {receipt.unstructured&&<p className="qds-meta">已保留原回复，这次未生成结构化卡片。</p>}
       {!!turn.findings?.length&&<details className="qds-finding-reply"><summary>{findingSummary(turn.findings)}</summary><TripFindingList turn={turn}/></details>}
@@ -541,7 +540,7 @@ function Reply({turn,live,visible,onWrite}:{turn:StudioTurn;live?:Job;visible:bo
   </article>;
 }
 export function StudioChat({notes,hidden,job,close,quote,clear,manage,flush,openNote}:{openNote:(id:string,guide?:string)=>void;flush:FormatSource['flush'];manage:(q:string)=>void;notes:KnowledgeNote[];hidden:boolean;job:Job;close:()=>void;quote:string;clear:()=>void}){
-  const {studio,ask,go,notify,note,addMaterial,jobs}=useStudio();
+  const {studio,ask,go,notify,note,addMaterial,collectText,jobs}=useStudio();
   const [text,change]=useState('');
   const {api,projectSnapshots,refreshProjects,toast}=useWorkdeck();
   const [channel,setChannel]=useState<ChatChannel>();
@@ -634,6 +633,7 @@ export function StudioChat({notes,hidden,job,close,quote,clear,manage,flush,open
         <Icon name="message" size={14}/>原笔记 · {[note.expansions.length?note.expansions.length+' 轮问答':'',note.records?.length?note.records.length+' 条摘录':''].filter(Boolean).join('、')} <Icon name="chevron-right" size={13}/>
       </button>}
       {studio.turns.map(t=><Reply key={t.id} turn={t} onWrite={()=>field.current?.focus()} visible={!hidden&&!side?.selected} live={jobs?.find(j=>j.id===t.id)}/>)}
+      {studio.kind==='travel'&&<RecentTripMaterial/>}
       {studio.turns.at(-1)?.projectProposal&&<ProjectChoice key={studio.turns.at(-1)?.id} ref={decision}
         note={note} busy={busy} composing={!!(text.trim()||reference||quote||pasted.has)} flush={flush} openNote={openNote} focus={()=>field.current?.focus()}/>}
       {side?.hasTasks&&<ChatTasks latest={latest}/>}
@@ -660,6 +660,9 @@ export function StudioChat({notes,hidden,job,close,quote,clear,manage,flush,open
       {reference&&<ReferencePreview value={reference} remove={()=>side.attach(undefined)}/>}
       {quote&&<button type="button" className="qds-quote" onClick={clear} aria-label="移除选段">{quote.slice(0,60)} <Icon name="close" size={13}/></button>}
       {pasted.tray}
+      {travel&&!pasted.has&&!quote&&!reference&&/^https?:\/\/\S+$/i.test(text.trim())&&
+        <button className="qds-quote" type="button" onClick={()=>collectText(text.trim(),()=>change(current=>current===text?'':current))}>
+          <Icon name="link" size={14}/> 识别链接中的地点，添加到本次旅行 <Icon name="chevron-right" size={14}/></button>}
       <PromptField onPaste={pasted.paste} hints={quote||reference||side?.selected?undefined:studio.kind==='travel'?['说说你最期待的体验…','补充出发地、时间，或继续问…']:['把这一段整理成清单…','还想补充哪些细节？']} ref={field} value={text}
         onChange={e=>{
           change(e.target.value);

@@ -19,7 +19,9 @@ export interface TripOriginal {
   placeKeys?:string[];
   archived?:boolean;
 }
-export type TripCapture={body:string;url?:string;file?:File;cards?:string[]};
+// Detected text is a transient input to local matching. newOriginal never
+// copies it into the note, an Agent prompt or the shared catalogue.
+export type TripCapture={body:string;url?:string;file?:File;cards?:string[];detected?:string};
 const fold=(v:string)=>v.normalize('NFKC').toLowerCase().replace(/\s/g,'');
 
 // Preserve the captured text verbatim. Only a separate validated link can

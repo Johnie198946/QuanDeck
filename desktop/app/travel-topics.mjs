@@ -281,7 +281,7 @@ export function travelRequest(note,input){
     input.direct||input.workspace||input.imageIds||input.pictures||input.recognizeOriginal||
     input.channel||input.work||input.operation||input.flight||input.planBrief||input.interpret?.itinerary||
     input.interpret&&!['note','travel','trip'].includes(input.interpret.scope))return;
-  if(s.trip?.start||s.trip?.days||s.trip?.companions&&!/^(?:待定|稍后确定|未定)$/.test(s.trip.companions))return;
+  if(s.trip?.start||s.trip?.days||s.trip?.companions&&!/^(?:待定|稍后确定|稍后决定|未定)$/.test(s.trip.companions))return;
   let question=turn.question,originMode=turn.mode;
   if(turn.expansion||input.expandIdeas){
     if(!turn.expansion||turn.mode!=='ideas'||input.interpret||!Array.isArray(input.expandIdeas?.seen)||

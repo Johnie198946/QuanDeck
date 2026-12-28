@@ -181,6 +181,30 @@ export function reviseRide(item:TripItem,method:JourneyMode,origin:string,target
   item.map={from:src,to:dest,stops:[src,dest],mode,legs:[{from:0,to:1,mode,label:item.title,
     ...(method==='train'?{transitMode:'RAIL' as const}:method==='bus'?{transitMode:'BUS' as const}:{})}]};
 }
+// A flexible stop belongs to a numbered day without reserving a time slot.
+// Never let this path remove a known time or sidestep a booking or a lock.
+export function canLeaveTimeOpen(item:TripItem){
+  return !item.visitTime&&!item.timeLocked&&!item.confirmedBooking&&
+    (!item.journey||item.journey.mode==='visit'&&!item.journey.end&&item.journey.bookingOption==null);
+}
+export function scheduleFlexibleStop(plan:TripPlan,item:TripItem,day:number){
+  const target=plan.days[day];
+  if(!target)throw Error('请选择行程日期。');
+  const previous=plan.days.find(d=>d.items.some(t=>t.id===item.id));
+  const prior=previous?.items.find(t=>t.id===item.id);
+  if(!canLeaveTimeOpen(item)||prior&&!canLeaveTimeOpen(prior))
+    throw Error('这项安排已有时间或预订，请在原时段调整。');
+  if(previous===target){
+    target.items=target.items.map(t=>t.id===item.id?item:t);
+  }else{
+    if(previous){
+      previous.items=previous.items.filter(t=>t.id!==item.id);
+      delete previous.routeCard;
+    }
+    target.items.push(item);
+  }
+  delete target.routeCard;
+}
 export function scheduleEntry(plan:TripPlan,item:TripItem,day:number,start:string,duration:number,explicitFare=false) {
   const min=clockMinutes(start),target=plan.days[day];
   if(!Number.isInteger(duration)||duration<1||!Number.isFinite(min)||min+duration>=1440)throw Error('请设置当天之内的有效起止时间。');

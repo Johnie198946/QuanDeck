@@ -35,7 +35,7 @@ import { changedTodoProgress, changedRecordProjects, changedAnalysisNotes, proje
 import { relayNoteQuestion } from './knowledge-source.mjs';
 import { createTaskWebPreview } from './task-web-preview.mjs';
 import { createTransitPlanner } from './google-transit-planner.mjs';
-import { createKnowledgeFileReader } from './knowledge-attachment-text.mjs';
+import { createKnowledgeFileReader, travelUploadText } from './knowledge-attachment-text.mjs';
 import { readHotelPlatformPage } from './canvas-hotel-check.mjs';
 import { createCanvasWorkflowRunner } from './canvas-workflow.mjs';
 import { createCanvasMethodRunner, readGoogleMethod } from './canvas-method.mjs';
@@ -1566,6 +1566,14 @@ if (ownsInstance) app.whenReady().then(async () => {
       },
       assist: request => service.runtime.assist(request, undefined, {signal:graphShutdown.signal}),
     });
+  });
+  let readingTravelUpload=false;
+  handle('knowledge-travel-upload-text',async bytes=>{
+    if(process.platform!=='darwin'||maintenanceActive||readingTravelUpload)throw Error('本机识别暂时不可用。');
+    readingTravelUpload=true;
+    try{return await travelUploadText(bytes)}
+    catch{throw Error('本机未识别到文字，请粘贴摘录或先保存原件。')}
+    finally{readingTravelUpload=false}
   });
   handle('knowledge-travel-picture', async (url,full=false) => {
     if(!full){

@@ -2,7 +2,7 @@ import {useLayoutEffect,useRef,useState} from 'react';
 import {isLocalOnly} from '../../../src/data/chat/privacy';
 import {DialogCloseButton,ModalDialog} from '../../../src/components/ui/ModalDialog';
 import {Icon} from '../../../src/components/ui/Icon';
-import {checkedBrief,period,suggestBrief,tripDateChange,type TripBrief} from '../../../src/data/tripBrief';
+import {openBrief,period,suggestBrief,tripDateChange,type TripBrief} from '../../../src/data/tripBrief';
 import {dateInZone,nextDate} from '../../../src/data/timeline';
 import {useWorkdeck} from '../../../src/state/WorkdeckContext';
 import {ReviewCalendarGrid} from '../ReviewDatePicker';
@@ -25,7 +25,6 @@ const details=[
   ['companions','同行人','user','稍后决定'],
 ] as const;
 type Field=typeof details[number][0];
-const firstMissing=(draft:TripBrief)=>details.find(([field])=>!draft[field])?.[0];
 
 export function TripSetup({initial,editing,close,save,saveOnly,context,seed,membership,noteId,back,resume,sourceTitle,inheritedRefs}:Props){
   const {projectSnapshots}=useWorkdeck();
@@ -43,6 +42,7 @@ export function TripSetup({initial,editing,close,save,saveOnly,context,seed,memb
   const touched=useRef(new Set<Field>(resume?.touched));
   const today=dateInZone(Date.now(),Intl.DateTimeFormat().resolvedOptions().timeZone);
   const {destination,companions,when,start,days}=draft;
+  const ready=!!(idea.trim()||destination.trim()||when.trim()||companions.trim()||days||start);
   const adjusted=tripDateChange(idea,draft);
   const owner=projectSnapshots.find(p=>p.project.id===link?.owner?.project);
   const group=owner?.projectPlanning?.subprojects?.find(s=>s.id===link?.owner?.sub);
@@ -62,16 +62,11 @@ export function TripSetup({initial,editing,close,save,saveOnly,context,seed,memb
       ...touched.current.has('when')&&{when:old.when,start:old.start,days:old.days}}));
   }
   async function submit(){
-    if(busy)return;
-    const missing=firstMissing(draft);
-    if(missing){
-      select(missing);open(undefined);
-      warn('请补充'+details.find(([f])=>f===missing)![1]+'，也可以稍后决定。');return;
-    }
+    if(busy||!ready)return;
     pending(true);
     try{
       if(typed?.start&&typed.days&&days&&typed.days!==days)throw Error('日期范围为 '+typed.days+' 天，请核对天数或调整日期。');
-      const confirmed=checkedBrief(typed?.start?{...draft,start:typed.start,days:typed.days||days,when:period(typed.start,typed.days||days||1)}:draft);
+      const confirmed=openBrief(typed?.start?{...draft,start:typed.start,days:typed.days||days,when:period(typed.start,typed.days||days||1)}:draft);
       if(link?.owner&&(!owner||(link.owner.sub&&!group)))throw Error('项目已有变化，请重新选择。');
       // A saved edition also owns block IDs, a revision and pending edits.
       // Only carry project membership into the new trip.
@@ -111,7 +106,7 @@ export function TripSetup({initial,editing,close,save,saveOnly,context,seed,memb
           return <section key={field} data-open={active}>
             <button type="button" className="qds-trip-row" aria-expanded={active} onClick={()=>{select(active?undefined:field);open(undefined);warn('')}}>
               <Icon name={icon} size={16}/><span>{label}</span>
-              <b data-blank={!draft[field]}>{draft[field]||hint}{field==='when'&&days&&(first||when==='日期灵活')?' · '+days+' 天':''}</b>
+              <b data-blank={!draft[field]&&!(field==='when'&&days)}>{draft[field]||hint}{field==='when'&&days&&!/\d+\s*天$/.test(when)?' · '+days+' 天':''}</b>
               <Icon name="chevron-down" size={14}/>
             </button>
             {active&&<div className="qds-trip-fields">
@@ -150,8 +145,8 @@ export function TripSetup({initial,editing,close,save,saveOnly,context,seed,memb
         </button></section>
         {issue&&<p role="alert" className="qds-risk">{issue}</p>}
       </form>
-      <footer><small aria-live="polite">{adjusted?'将按新条件规划 · '+adjusted.before+' → '+adjusted.after:editing?'后续建议会沿用新条件':'先收藏喜欢的地点，再决定怎么走'}</small>
-        <button form="qds-trip-setup" type="submit" className="qr-primary-action" disabled={busy}>{editing?'保存条件':saveOnly?'创建旅行笔记':'开始梳理'}<Icon name="arrow-right" size={14}/></button></footer>
+      <footer><small aria-live="polite">{adjusted?'将按新条件规划 · '+adjusted.before+' → '+adjusted.after:editing?'后续建议会沿用新条件':'没定的条件可以稍后补充'}</small>
+        <button form="qds-trip-setup" type="submit" className="qr-primary-action" disabled={busy||!ready}>{editing?'保存条件':saveOnly?'创建旅行笔记':'开始梳理'}<Icon name="arrow-right" size={14}/></button></footer>
     </ModalDialog>
     {choosing&&<div className="qd-writing"><Projects skip={noteId} current={link||{refs}} close={()=>choose(false)} save={scope}/></div>}
   </>;

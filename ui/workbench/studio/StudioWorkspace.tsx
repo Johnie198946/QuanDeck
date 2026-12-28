@@ -135,7 +135,7 @@ function StudioContent({note,library,back,backLabel,formatting,openNote,tripSour
   const [width,resize]=useState(37);
   const [past,history]=useState(false),[viewing,viewDraft]=useState<StudioTurn>();
   const [costs,estimate]=useState(false);
-  const [material,adding]=useState(false);
+  const [material,adding]=useState<{initial?:string;saved?:()=>void}>();
   const manualCollapse=useRef(false);
   const narrowRef=useRef(false);
   useLayoutEffect(()=>{
@@ -160,7 +160,8 @@ function StudioContent({note,library,back,backLabel,formatting,openNote,tripSour
   const bookingView=useRef<BookingView>({service:returning?.bookingFor?.category??(scope==='stay'||scope==='food'?scope:
     scope==='transport'||scope==='flights'?'transport':undefined),slot:returning?.bookingFor?.item});
   const [mapOrigin,remember]=useState<Tab>('schedule'),[single,mapScope]=useState(returning?.updateView==='map');
-  const [picker,arrange]=useState<{item?:TripItem;day?:number;slot?:string;prefill?:import('../../../src/data/tripOperations').TimeDraft}>();
+  const [picker,arrange]=useState<{item?:TripItem;day?:number;slot?:string;prefill?:import('../../../src/data/tripOperations').TimeDraft;selection?:StudioPlace}>();
+  const [jump,requestJump]=useState<{index:number}>();
   const [proposal,previewDay]=useState<{id:string;index:number}>();
   const [quote,setQuote]=useState('');
   const main=useRef<HTMLDivElement>(null),nav=useRef<HTMLElement>(null);
@@ -280,6 +281,19 @@ function StudioContent({note,library,back,backLabel,formatting,openNote,tripSour
   const undo=reversible?()=>void undoDraft(note).then(()=>{go('body');notice('已撤销成稿，回复仍在对话中')},e=>notice(message(e),true)):undefined;
   const adjust=(value:number)=>resize(Math.min(60,Math.max(25,value)));
   const enter=(p:StudioPlace,photo?:string)=>view({p,photo});
+  const showDay=(index:number)=>{
+    selectDay(index);
+    if(plan?.days[index])foldDay('schedule/'+plan.days[index].id,false);
+    go('schedule');
+    requestJump({index});
+  };
+  useLayoutEffect(()=>{
+    if(!jump||tab!=='schedule'||chatting)return;
+    const row=main.current?.querySelectorAll<HTMLElement>('.qds-trip-outline-day, .qds-agenda-day')[jump.index];
+    row?.focus({preventScroll:true});
+    row?.scrollIntoView({block:'start'});
+    requestJump(undefined);
+  },[jump,tab,chatting]);
   const chooseLeg=(id:string,index:number)=>{
     setDay(index);setLeg(id);savedPositions.current.traffic=0;
     if(plan?.days[index])foldDay('schedule/'+plan.days[index].id,false);
@@ -291,9 +305,13 @@ function StudioContent({note,library,back,backLabel,formatting,openNote,tripSour
   const tools={note,studio,library,range,closedDays,foldDay,plan,result,places,entries,ledger:table.ledger,go,tab,day,selectDay,legId,chooseLeg,busy:!!job,job,jobs,ask,
     mapPlaces:(group:StudioPlace[])=>{setMapKeys(group.map(p=>p.key));locate(undefined);mapScope(false);go('map')},
     organize:(text?:string,sent?:()=>void)=>chooseOutput({text,sent}),
-    brief:()=>configure(true),canFinish,finish,preview:viewDraft,budget:()=>estimate(true),addMaterial:()=>adding(true),mapDay:(i:number)=>{selectDay(i);mapScope(true);go('map')},open:enter,locate:(p:StudioPlace)=>{locate(p);go('map')},
+    brief:()=>configure(true),canFinish,finish,preview:viewDraft,budget:()=>estimate(true),addMaterial:()=>adding({}),
+    collectText:(initial:string,saved?:()=>void)=>adding({initial,saved}),
+    mapDay:(i:number)=>{selectDay(i);mapScope(true);go('map')},open:enter,locate:(p:StudioPlace)=>{locate(p);go('map')},
     previewDay:(id:string,index:number)=>previewDay({id,index}),
-    arrange:(item:TripItem,day?:number,slot?:string,prefill?:import('../../../src/data/tripOperations').TimeDraft)=>arrange({item,day,slot,prefill}),dates:()=>arrange({}),notify:notice};
+    showDay,arrange:(item:TripItem,day?:number,slot?:string,prefill?:import('../../../src/data/tripOperations').TimeDraft,selection?:StudioPlace)=>arrange({item,day,slot,prefill,selection}),dates:()=>arrange({}),notify:notice};
+  const eventCount=travel?plan?.days.reduce((sum,d)=>sum+d.items.length,0)??0:0;
+  const totals:Partial<Record<Tab,number>>={schedule:eventCount,calendar:eventCount,sources:studio.collected?.filter(c=>!c.archived).length};
   const toolbar=<div className="qds-toolbar">
       {compactTrip&&!focus&&<button className="qds-text qds-trip-chat" type="button" ref={chatSwitch} aria-label="对话"
         aria-pressed={chatting} title={chatting?'返回上一个旅行视图':'打开对话'} onClick={toggleChat}>
@@ -307,7 +325,8 @@ function StudioContent({note,library,back,backLabel,formatting,openNote,tripSour
       }}>
         {items.map(t=><button type="button" key={t} role="tab" aria-selected={!chatting&&tab===t}
           id={'qds-tab-'+t} aria-controls="qds-article" tabIndex={t===tab?0:-1}
-          onClick={()=>activate(t)}>{t==='body'||t==='guide'||t==='saved'||t==='inspire'?<Mark name={t==='inspire'?'guide':t} size={14}/>:<Icon name={glyph[t]} size={14}/>}{travel&&t==='sources'?'素材':tabs[t]}{t==='saved'&&studio.favorites.length>0&&' '+studio.favorites.length}</button>)}
+          onClick={()=>activate(t)}>{t==='body'||t==='guide'||t==='saved'||t==='inspire'?<Mark name={t==='inspire'?'guide':t} size={14}/>:<Icon name={glyph[t]} size={14}/>}{travel&&t==='sources'?'素材':tabs[t]}{t==='saved'&&studio.favorites.length>0&&' '+studio.favorites.length}
+          {travel&&!!totals[t]&&<small aria-hidden="true" className="qds-tab-total">{totals[t]}</small>}</button>)}
       </nav>
       {!chatting&&(tab==='body'||tab==='guide')&&<DocumentContents key={note.id+'-'+tab} reader={main} plan={plan}
         visitDay={i=>{if(tab==='guide'&&plan?.days[i])foldDay('guide/'+plan.days[i].id,false);selectDay(i)}}/>}
@@ -408,14 +427,19 @@ function StudioContent({note,library,back,backLabel,formatting,openNote,tripSour
         save={async (value,scope)=>{await updateBrief(note,value,scope);notice('已保存旅行条件，后续建议会沿用')}}/>}
       {finishing&&(diff?<ReconcileGuide remember={restore} close={()=>prepare(false)}/>:<FinishGuide close={()=>prepare(false)}/>)}
       {costs&&<Budget close={()=>estimate(false)}/>}
-      {material&&<Attach close={()=>adding(false)}/>}
+      {material&&<Attach {...material} close={()=>adding(undefined)}/>}
       {past&&<History choose={t=>{history(false);viewDraft(t)}} close={()=>history(false)}/>}
       {viewing&&<Draft turn={viewing} close={()=>viewDraft(undefined)}/>}
       {edit&&<TextEditor append={typeof edit==='string'?edit:undefined} close={()=>editing(false)}/>}
       {proposal&&<DayPreview {...proposal} close={()=>previewDay(undefined)}/>}
       {download&&<ExportDocument close={()=>saveAs(false)}/>}
       {sheet&&<PlaceSheet initial={sheet.p} photo={sheet.photo} close={()=>view(undefined)}/>}
-      {picker&&<PlanEditor item={picker.item} initialDay={picker.day} slot={picker.slot} prefill={picker.prefill} close={()=>arrange(undefined)} applied={previous=>{restore(previous);arrange(undefined);view(undefined);if(!picker.item||picker.prefill||tab==='ideas')go('schedule')}}/>}
+      {picker&&<PlanEditor item={picker.item} initialDay={picker.day} slot={picker.slot} prefill={picker.prefill} initialPlace={picker.selection}
+        close={()=>arrange(undefined)} applied={(previous,destination)=>{
+          restore(previous);arrange(undefined);view(undefined);
+          if(destination!=null&&['ideas','schedule','sources','saved','explore'].includes(tab))showDay(destination);
+          else if(!picker.item||picker.prefill||tab==='ideas')go('schedule');
+        }}/>}
     </section>
   </NoteSidebar.Provider></StudioContext.Provider></ReceiptNote.Provider>;
 }

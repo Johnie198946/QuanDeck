@@ -4,14 +4,35 @@ import { getDocument, GlobalWorkerOptions, type PDFDocumentProxy, type RenderTas
 import workerUrl from 'pdfjs-dist/build/pdf.worker.min.mjs?url';
 GlobalWorkerOptions.workerSrc = workerUrl;
 
+function openPdf(bytes:Uint8Array){
+  const assets=new URL(`${import.meta.env.BASE_URL}pdfjs/`,window.location.href).href;
+  return getDocument({data:Uint8Array.from(bytes),useSystemFonts:true,enableXfa:false,cMapUrl:assets+'cmaps/',cMapPacked:true,standardFontDataUrl:assets+'standard_fonts/',wasmUrl:assets+'wasm/'});
+}
+
+export async function pdfExcerpt(bytes:Uint8Array){
+  const task=openPdf(bytes);
+  try{
+    const pdf=await task.promise;
+    let text='',partial=pdf.numPages>8;
+    for(let i=1;i<=Math.min(8,pdf.numPages)&&text.length<30000;i++){
+      const page=await pdf.getPage(i);
+      const content=await page.getTextContent();
+      const value=content.items.map(item=>'str' in item?item.str:'').join(' ').trim();
+      if(!value)partial=true;
+      text+=value+'\n';
+      page.cleanup();
+    }
+    return {text:text.slice(0,30000).trim(),partial:partial||text.length>=30000};
+  }finally{await task.destroy()}
+}
+
 export type PreviewPage={page:number;text:string;canvas:HTMLCanvasElement};
 export default function PdfPreview({ bytes, name, onPage }: { bytes: Uint8Array; name: string; onPage?:(page?:PreviewPage)=>void }) {
   const [document, setDocument] = useState<PDFDocumentProxy | null>(null), [page, setPage] = useState(1), [error, setError] = useState(''), [rendering, setRendering] = useState(true), [pageText, setPageText] = useState('');
   const canvas = useRef<HTMLCanvasElement>(null);
   useEffect(() => {
     let active = true; setError(''); setPage(1); setDocument(null); setRendering(true); setPageText('');
-    const assets = new URL(`${import.meta.env.BASE_URL}pdfjs/`, window.location.href).href;
-    const task = getDocument({ data: Uint8Array.from(bytes), useSystemFonts: true, enableXfa: false, cMapUrl: assets + 'cmaps/', cMapPacked: true, standardFontDataUrl: assets + 'standard_fonts/', wasmUrl: assets + 'wasm/' });
+    const task = openPdf(bytes);
     task.promise.then(value => { if (active) setDocument(value); }).catch(reason => { if (active) setError(reason?.name === 'PasswordException' ? '此 PDF 已加密，请在本地 PDF 阅读器中打开。' : 'PDF 暂时无法读取，请查看原文件。'); });
     return () => { active = false; void task.destroy(); };
   }, [bytes]);

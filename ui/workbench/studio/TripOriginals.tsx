@@ -16,7 +16,11 @@ import {downloadOutputFile,fileSize} from '../../../src/data/outputFiles';
 import {archiveTripOriginal,attachTripPlace,collectTripOriginal} from '../../../src/data/studioStore';
 import {attachedPlaces,recognitionContext,type TripOriginal} from '../../../src/data/tripMaterials';
 import {placeItem,type StudioPlace} from '../../../src/data/travelStudio';
+import {plannedVisits} from '../../../src/data/studioSchedule';
 import {matchTripPlaces} from '../../../src/data/tripCatalog';
+import {desktopHost} from '../../../src/integration/desktop';
+import {PlaceCover} from './Pictures';
+import {Favorite} from './PlaceFavorite';
 import {publicImageLink} from '../../../src/data/publicImageLink';
 import {message,useStudio} from './context';
 import {StopPlacePicker} from './StopPlacePicker';
@@ -25,20 +29,48 @@ import './trip-originals.css';
 const PdfPreview=lazy(()=>import('../../../src/components/runtime/PdfPreview'));
 const kind={pdf:'PDF',text:'摘录',link:'网页',image:'图片'};
 
-export function TripCollector({close}:{close:()=>void}){
-  const {note,go,notify,places}=useStudio();
-  const [body,text]=useState(''),[url,link]=useState('');
-  const matches=useMemo(()=>matchTripPlaces([body,url].join('\n'),places,true),[body,url,places]);
+async function localText(file:File){
+  const bytes=new Uint8Array(await file.arrayBuffer());
+  if(/\.pdf$/i.test(file.name)){
+    const {pdfExcerpt}=await import('../../../src/components/runtime/PdfPreview');
+    const excerpt=await pdfExcerpt(bytes).catch(()=>undefined);
+    if(excerpt?.text)return excerpt;
+  }
+  return desktopHost()?.travelUploadText?.(bytes);
+}
+
+// Superseded results must never attach to a replacement file. A user can
+// always store the original without waiting for OCR or using an Agent.
+function useLocalText(file?:File){
+  const [result,finish]=useState<{file:File;text:string;partial:boolean}>();
+  useEffect(()=>{
+    if(!file){finish(undefined);return}
+    let active=true;
+    void localText(file).catch(()=>undefined).then(value=>{
+      if(active)finish({file,text:value?.text??'',partial:value?.partial??false});
+    });
+    return ()=>{active=false};
+  },[file]);
+  return file&&result?.file===file?result:undefined;
+}
+
+export function TripCollector({close,initial='',saved}:{close:()=>void;initial?:string;saved?:()=>void}){
+  const {note,go,notify,places,plan,studio}=useStudio();
+  const isLink=/^https?:\/\/\S+$/i.test(initial);
+  const [body,text]=useState(isLink?'':initial),[url,link]=useState(isLink?initial:'');
+  const [file,choose]=useState<File>();
+  const extracted=useLocalText(file);
+  const reading=!!file&&!extracted;
+  const matches=useMemo(()=>matchTripPlaces([body,url,extracted?.text].join('\n'),places,true),[body,url,extracted,places]);
   const [skipped,skip]=useState<string[]>([]);
   const label=(p:StudioPlace)=>JSON.stringify([p.name,p.region]);
   const cards=matches.map(label).filter(key=>!skipped.includes(key));
-  const [file,choose]=useState<File>();
   const [picking,pick]=useState(false);
   const project=useTripProject();
   const [warning,flag]=useState(''),[saving,wait]=useState(false);
   const picker=useRef<HTMLInputElement>(null),pending=useRef(false);
   function files(list:FileList|null){
-    if(!list?.length)return;
+    if(saving||!list?.length)return;
     if(list.length>1){flag('每次保存一份原件，方便分别识别。');return}
     const selected=list[0];
     if(/\.(?:txt|md)$/i.test(selected.name)){
@@ -50,16 +82,19 @@ export function TripCollector({close}:{close:()=>void}){
       }).catch(e=>flag(message(e))).finally(()=>wait(false));
       return;
     }
-    choose(selected);flag('');
+    if(!selected.size||selected.size>25*1024*1024||!(/\.(?:pdf|png|jpe?g|webp)$/i.test(selected.name))){
+      flag('请选择 25 MB 以内的 PDF、PNG、JPEG 或 WebP 文件。');return;
+    }
+    choose(selected);skip([]);flag('');
   }
   async function submit(){
     if(pending.current)return;
     pending.current=true;wait(true);
     try{
-      const result=await collectTripOriginal(note.id,{body,url,file,cards:matches.length?cards:undefined});
-      close();go('sources');
+      const result=await collectTripOriginal(note.id,{body,url,file,detected:extracted?.text,cards:matches.length?cards:undefined});
+      saved?.();close();go('sources');
       const total=result.studio?.collected?.[0].placeKeys?.length;
-      notify(total?'已生成 '+total+' 张地点卡，点加号选择日期':'已保存素材，打开原件可继续识别地点');
+      notify(total?'已关联 '+total+' 张地点卡，现有行程未改动':'已保存素材，打开原件可继续识别地点');
     }catch(e){flag(message(e));pending.current=false;wait(false)}
   }
   if(picking)return <TripProjectPicker close={()=>pick(false)} done={()=>{close();go('sources')}}/>;
@@ -77,14 +112,21 @@ export function TripCollector({close}:{close:()=>void}){
       {file?<div className="qds-section-head"><span>{file.name} · {fileSize(file.size)}</span>
         <button type="button" className="qds-icon" aria-label="取消附件" onClick={()=>choose(undefined)}><Icon name="close" size={15}/></button></div>:
         <button type="button" className="qds-drop-original" disabled={saving} onClick={()=>picker.current?.click()}><Icon name="attachment" size={16}/>拖放或选择 PDF、图片、TXT、Markdown</button>}
+      {reading&&<span className="qds-meta" role="status">正在本机识别文字，也可以先保存原件…</span>}
+      {extracted?.partial&&extracted.text&&<span className="qds-meta">已识别部分文字，请核对地点。</span>}
       {matches.length>0?<div className="qds-import-choices">
-        <span className="qds-meta">在本机匹配到 {matches.length} 处，选择要保留的地点</span>
-        <div>{matches.map(p=><button type="button" key={label(p)} aria-pressed={cards.includes(label(p))}
-          onClick={()=>skip(old=>old.includes(label(p))?old.filter(k=>k!==label(p)):[...old,label(p)])}>
-          {cards.includes(label(p))&&<Icon name="check" size={13}/>}{p.name}</button>)}</div>
-      </div>:(file||url.trim()||body.trim())&&<span className="qds-meta">未匹配到具体地点。保存后可选择网页、图片或 PDF 页面交给 Agent 识别。</span>}
+        <span className="qds-meta" role="status">本机识别到 {matches.length} 处，选择要保留的地点</span>
+        <div>{matches.map(p=>{
+          const day=plannedVisits(plan,p.key)[0]?.day??-1;
+          const state=day>=0?'已排第 '+(day+1)+' 天':studio.favorites.includes(p.key)?'已想去':'未安排';
+          return <button type="button" key={label(p)} aria-pressed={cards.includes(label(p))}
+            onClick={()=>skip(old=>old.includes(label(p))?old.filter(k=>k!==label(p)):[...old,label(p)])}>
+            <Icon name={cards.includes(label(p))?'check-circle':'plus'} size={15}/><span>{p.name}</span><small>{state}</small>
+          </button>;
+        })}</div>
+      </div>:!reading&&(file||url.trim()||body.trim())&&<span className="qds-meta">{file&&!extracted?.text?'本机未能读出文字。':'地点库暂未匹配。'}可粘贴摘录，或保存后打开原件交给 Agent 识别。</span>}
       {warning&&<p role="alert">{warning}</p>}
-      <footer><span>本地匹配，按需交给 Agent</span><button type="submit" disabled={saving} className="qr-primary-action">{cards.length?'保存并生成 '+cards.length+' 张卡片':'保存原件'}</button></footer>
+      <footer><span>保存后再选日期</span><button type="submit" disabled={saving||!file&&!body.trim()&&!url.trim()} className="qr-primary-action">{cards.length?'保存并生成 '+cards.length+' 张卡片':'保存原件'}</button></footer>
     </form>
   </ModalDialog>;
 }
@@ -217,7 +259,7 @@ function OriginalReader({source,close,mark,material,confirm}:{source:TripOrigina
 }
 
 export function TripOriginals({compact=false}:{compact?:boolean}){
-  const {note,studio,library,places,open,arrange,notify,addMaterial,go}=useStudio();
+  const {note,studio,library,places,open,arrange,notify,addMaterial,go,plan,showDay}=useStudio();
   const project=useTripProject();
   const linkedItems=useMemo(()=>{
     const refs=new Set(studio.collected?.flatMap(c=>c.projectRef?[c.projectRef.itemId]:[]));
@@ -278,10 +320,16 @@ export function TripOriginals({compact=false}:{compact?:boolean}){
           {!compact&&<time dateTime={c.at}>{date}</time>}
           <Icon name="chevron-right" size={14}/>
         </button>
-        {linked.map(p=><div className="qds-original-link" key={p.key}>
-          <button type="button" className="qds-text" onClick={()=>open(p)}><Icon name="map-pin" size={14}/><span>{p.name}</span></button>
-          {!compact&&<button type="button" className="qds-icon" aria-label={'安排行程 '+p.name} title="加入行程" onClick={()=>arrange(placeItem(p))}><Icon name="plus" size={16}/></button>}
-        </div>)}
+        {linked.map(p=>{
+          const day=plannedVisits(plan,p.key)[0]?.day??-1;
+          return <div className="qds-original-link" key={p.key}>
+            <button type="button" className="qds-text" onClick={()=>open(p)}>{compact?<Icon name="map-pin" size={14}/>:<PlaceCover place={p}/>}<span>{p.name}</span></button>
+            {!compact&&<><Favorite place={p}/>
+              {day>=0?<button type="button" className="qds-text" onClick={()=>showDay(day)}>第 {day+1} 天<Icon name="chevron-right" size={14}/></button>:
+                <button type="button" className="qds-action" aria-label={'安排行程 '+p.name} onClick={()=>arrange(placeItem(p))}>加入行程</button>}
+            </>}
+          </div>;
+        })}
         {!linked.length&&!compact&&!missing&&<button type="button" className="qds-action" onClick={()=>read({id:c.id,mark:false})}>查看并识别地点</button>}
         {!linked.length&&!compact&&!c.projectRef&&c.kind==='text'&&c.body.trim().length<48&&
           <button type="button" className="qds-text" onClick={()=>read({id:c.id,mark:true})}>

@@ -1,11 +1,11 @@
-param([string]$Installer)
+param([string]$Installer, [ValidateSet('x64','ia32')][string]$Arch='x64')
 $ErrorActionPreference = 'Stop'
 # NSIS updates per-user uninstall registration and shortcuts: run only in a disposable CI VM.
 if ($env:CI -ne 'true') { throw 'Run this installer test in a disposable CI Windows VM with CI=true.' }
 $root = Split-Path $PSScriptRoot -Parent
 $metadata = Get-Content (Join-Path $PSScriptRoot 'app/package.json') -Raw | ConvertFrom-Json
 $version = $metadata.version
-if (!$Installer) { $Installer = Join-Path $root "output/installers/QuanDeck-$version-win-x64-Setup.exe" }
+if (!$Installer) { $Installer = Join-Path $root "output/installers/QuanDeck-$version-win-$Arch-Setup.exe" }
 $Installer = (Resolve-Path $Installer).Path
 $temp = Join-Path ([IO.Path]::GetTempPath()) ("QuanDeck-InstallCheck-" + [guid]::NewGuid().ToString('N'))
 $installDir = Join-Path $temp 'Application'
@@ -55,6 +55,15 @@ try {
   if ($setup.ExitCode -ne 0) { throw "Installer exited with $($setup.ExitCode)" }
   $executable = Join-Path $installDir 'QuanDeck.exe'
   if (!(Test-Path $executable)) { throw 'Installed executable missing' }
+  # The installer stub is a 32-bit PE even for x64. Inspect the actual app.
+  $reader = [IO.BinaryReader]::new([IO.File]::OpenRead($executable))
+  try {
+    $reader.BaseStream.Position = 0x3c
+    $reader.BaseStream.Position = $reader.ReadUInt32()
+    if ($reader.ReadUInt32() -ne 0x4550) { throw 'Invalid PE header' }
+    $machine = $reader.ReadUInt16()
+    if ($machine -ne (@{ia32=0x014c; x64=0x8664}[$Arch])) { throw "Incorrect installed PE architecture $machine for $Arch" }
+  } finally { $reader.Dispose() }
   $uninstaller = Join-Path $installDir 'Uninstall QuanDeck.exe'
   if (!(Test-Path $uninstaller -PathType Leaf)) { throw 'Uninstall QuanDeck.exe missing' }
   foreach ($file in @($Installer, $executable, $uninstaller)) { Assert-QuanDeckIcon $file }
@@ -83,6 +92,7 @@ try {
     throw "Application exited with $($app.ExitCode): $detail"
   }
   $launch = Get-Content $smoke -Raw | ConvertFrom-Json
+  if ($launch.arch -ne $Arch -or $launch.platform -ne 'win32') { throw "Unexpected runtime architecture for $Arch" }
   if (!$launch.ok -or $launch.version -ne $version -or !$launch.knowledge.externalCollection) { throw 'Installed application smoke test failed' }
   $uninstall = Start-Process -FilePath $uninstaller -ArgumentList @('/S', '/currentuser') -Wait -PassThru
   if ($uninstall.ExitCode -ne 0) { throw "Uninstaller exited with $($uninstall.ExitCode)" }
@@ -92,7 +102,7 @@ try {
   if (Test-Path -LiteralPath $registration.PSPath) { throw 'Uninstaller did not remove Windows Settings entry' }
   if (!(Test-Path $marker)) { throw 'Uninstaller removed user task data' }
   $result = @{ ok=$true; installer=(Split-Path $Installer -Leaf); installed=$true; launch=$launch; uninstalled=$true; userDataPreserved=$true
-    installerBranding=$true; uninstallRegistration=$true; productDescription=$true }
+    installerBranding=$true; uninstallRegistration=$true; productDescription=$true; peMachine=$machine }
   $result | ConvertTo-Json -Depth 8 | Set-Content (Join-Path $root 'output/windows-install-check.json')
   $result | ConvertTo-Json -Depth 8 | Write-Output
 } finally {

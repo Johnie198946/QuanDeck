@@ -60,8 +60,9 @@ function run(argv) {
   const doc = $.PDFDocument.alloc.initWithURL(url);
   if (!doc || doc.isLocked) throw Error('无法读取 PDF');
   const start=Date.now(), pages=[];
-  let partial=false, ocr=false;
-  for (let i=0; i<doc.pageCount; i++) {
+  const count=Math.min(doc.pageCount,Number(argv[2])||doc.pageCount);
+  let partial=doc.pageCount>count, ocr=false;
+  for (let i=0; i<count; i++) {
     if (Date.now()-start>75000) {partial=true;break;}
     const page=doc.pageAtIndex(i);
     let content=ObjC.unwrap(page.string) || '';
@@ -78,20 +79,35 @@ function run(argv) {
   }
   return JSON.stringify({text:pages.join('\\n\\n'),partial,ocr});
 }`;
-export async function macAttachmentText(bytes, ext) {
+export async function macAttachmentText(bytes, ext, pageLimit = 0) {
   const dir = await mkdtemp(path.join(tmpdir(), "quandeck-note-text-"));
   try {
     const file = path.join(dir, "input" + ext);
     await writeFile(file, bytes, { flag: "wx", mode: 0o600 });
     const { stdout } = await exec(
       "/usr/bin/osascript",
-      ["-l", "JavaScript", "-e", nativeText, file, ext === ".pdf" ? "pdf" : "image"],
-      { timeout: 90000, maxBuffer: 16 * 1024 * 1024 },
+      ["-l", "JavaScript", "-e", nativeText, file, ext === ".pdf" ? "pdf" : "image", String(pageLimit)],
+      { timeout: pageLimit ? 18000 : 90000, maxBuffer: 16 * 1024 * 1024 },
     );
     return JSON.parse(stdout);
   } finally {
     await rm(dir, { recursive: true, force: true });
   }
+}
+
+// Only inspect the bytes the user has dropped into the travel collector.
+// The renderer cannot supply a file name, a local path or an interpreter option.
+export async function travelUploadText(bytes, read = macAttachmentText) {
+  if (!(bytes instanceof Uint8Array) || !bytes.length || bytes.length > 25 * 1024 * 1024)
+    throw Error("请使用 25 MB 以内的图片或 PDF。");
+  const head = Buffer.from(bytes.subarray(0, 12)).toString("hex");
+  const ext = head.startsWith("89504e470d0a1a0a") ? ".png"
+    : head.startsWith("ffd8ff") ? ".jpg"
+    : /^52494646.{8}57454250$/.test(head) ? ".webp"
+    : head.startsWith("255044462d") ? ".pdf" : "";
+  if (!ext) throw Error("暂时无法识别这种文件。");
+  const result = await read(bytes, ext, 8);
+  return {text:result.text.slice(0, 30000),partial:!!result.partial || result.text.length > 30000};
 }
 
 function officeText(preview) {

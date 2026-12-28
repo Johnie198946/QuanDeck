@@ -1,0 +1,54 @@
+name: Windows 32-bit compatibility installer
+
+# Deliberately separate from the normal x64/arm64 release and its updater.
+on: workflow_dispatch
+permissions:
+  contents: read
+
+jobs:
+  compatibility:
+    runs-on: windows-latest
+    timeout-minutes: 30
+    env:
+      ELECTRON_SKIP_BINARY_DOWNLOAD: '1'
+      CSC_IDENTITY_AUTO_DISCOVERY: 'false'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+        with:
+          version: '10'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: pnpm
+      - name: Clean release audit
+        run: node scripts/clean-release.mjs
+      - run: pnpm install --frozen-lockfile
+      - run: npm ci --prefix desktop --no-audit --no-fund
+      - run: npm ci --prefix desktop/app --omit=optional --ignore-scripts --no-audit --no-fund
+      - run: pnpm exec tsc --noEmit
+      - run: pnpm build
+      - name: Fetch official x86 runtime
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force output/electron-runtime | Out-Null
+          $file = 'electron-v43.10.1-win32-ia32.zip'
+          Invoke-WebRequest -Uri "https://github.com/electron/electron/releases/download/v43.10.1/$file" -OutFile "output/electron-runtime/$file"
+      - name: Build verified x86 installer
+        run: node desktop/package.mjs --win --arch=ia32
+      - name: Verify Windows DSH Desktop launcher
+        run: node desktop/check-windows-dsh-launcher.mjs --arch=ia32
+      - name: Install, verify x86 binary, launch and uninstall
+        shell: pwsh
+        run: ./desktop/check-windows-install.ps1 -Arch ia32
+      - name: Upload separate x86 installer and evidence
+        uses: actions/upload-artifact@v4
+        with:
+          name: QuanDeck-win-ia32
+          path: |
+            output/installers/*-win-ia32-Setup.exe
+            output/installer-manifest-win32-ia32.json
+            output/windows-install-check.json
+            output/dsh-launcher-install-check.json
+          if-no-files-found: error
+          retention-days: 14

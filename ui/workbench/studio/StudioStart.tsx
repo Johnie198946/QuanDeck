@@ -325,7 +325,8 @@ export function StudioStart({open,openGuide,dispatch,onNotes,notes,onAgenda}:{op
       {(compact||intent===-1)&&<div className="qds-capture-tools">
         {compact?<><button type="button" title={name||'选择所属项目'} aria-label={'所属项目'+(name?' · '+name:'')} className="qds-inline-owner" onClick={()=>show('owner')}>
           <Icon name="folder" size={15}/>{name&&<span>{name}</span>}</button>
-          {discovering&&<span className="qds-trip-kind"><Icon name="map-pin" size={15}/>旅行</span>}</>:
+          {travel&&!local&&!pasted.has&&primary==='ask'&&<button type="button" className="qds-trip-kind" aria-label="调整旅行条件" disabled={pending}
+            onClick={()=>configure(suggestBrief(value))}><Icon name="map-pin" size={15}/>旅行<Icon name="chevron-down" size={12}/></button>}</>:
           <ChannelPicker selected={draft.channel} suggested={auto.channel}
             direct={raw} canDirect={!clips.length} pick={(channel,direct)=>{edit({channel,direct,action:undefined});field.current?.focus()}}/>}
       </div>}
@@ -351,6 +352,7 @@ export function StudioStart({open,openGuide,dispatch,onNotes,notes,onAgenda}:{op
         {!saved&&<span role="status">暂存本页</span>}
         {!pasted.has&&(compact?<FoldActions icon="plus" label="快捷操作" compact disabled={pending} actions={[
           {label:'附件',icon:'attachment',run:()=>attach(true)},
+          {label:'规划旅行',icon:'map',run:()=>configure(suggestBrief(value))},
           {label:'待办',icon:'calendar-plus',run:()=>capture('schedule')},
           {label:'发任务',icon:'send',run:()=>inferred==='manage'?capture('manage'):dispatch(payload,work.owner?.project)},
           {label:'记下',icon:'pencil',run:()=>capture('record')},

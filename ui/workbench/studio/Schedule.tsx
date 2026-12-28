@@ -21,7 +21,7 @@ import {TravelDates} from './TravelDates';
 import {SuggestRoute} from './SuggestRoute';
 import {TravelStrip} from './TravelStrip';
 import {currentOutline} from '../../../src/data/tripOutline';
-import {TripOutline} from './TripOutline';
+import {RemainingOutline,TripOutline} from './TripOutline';
 import {TripFinder} from './TripFinder';
 import {ScheduleFavorites,useFavoriteDrops,type DayTarget} from './ScheduleFavorites';
 
@@ -247,6 +247,7 @@ export function Schedule(){
     </div>
     <ChangedDates/>
     <TripFinder/>
+    {!!count&&<RemainingOutline/>}
     <VenueReview/>
     <RouteReview/>
     {outline?<TripOutline key={outline.id} route={outline}/>:<div className="qds-run" data-dragging={!!drop.moving||undefined}>
