@@ -29,7 +29,16 @@ export async function checkProjectWorkspaceFromInbox(webContents, projectId, exp
     open.click();
     await wait(summary, 'project overview');
     const views = [...document.querySelectorAll('.qspace-nav [data-view]')].map(button=>button.textContent.trim());
-    if (views.join('/') !== '概览/任务/看板/时间线/资料与成果') throw Error('Incomplete project views');
+    if (views.join('/') !== '概览/任务/日程/看板/时间线/资料与成果') throw Error('Incomplete project views');
+    const visit = async (view, content) => {
+      const tab = await wait(() => document.querySelector('.qspace-nav [data-view="' + view + '"]'), view + ' entry');
+      tab.click();
+      return wait(() => tab.getAttribute('aria-current') === 'page'
+        && document.querySelector('.qspace[data-project-view="' + view + '"] ' + content), view + ' content');
+    };
+    await visit('agenda', '.qpa select[aria-label="筛选项目日程"]');
+    await visit('board', '.qpw-board .qpw-lane');
+    await visit('timeline', '.qpt .qhg-grid .qhg-task');
     const plan = await wait(() => document.querySelector('.qspace-nav [data-view="overview"]'), 'project plan entry');
     plan.click();
     await wait(() => plan.getAttribute('aria-current') === 'page', 'project plan selected');
@@ -64,9 +73,11 @@ export async function checkProjectWorkspaceFromInbox(webContents, projectId, exp
     const directoryRow = await wait(entry, 'project directory after task modal');
     directoryRow.click();
     await wait(summary, 'project overview after Home');
-    document.querySelector('.qspace-nav [data-view="documents"]').click();
-    const guide = await wait(() => document.querySelector('.qdesk-destinations button'), 'outcome entry');
-    if (!['成果笔记','行程攻略'].includes(guide.textContent.trim())) throw Error('Missing project outcome');
+    const directory = await visit('documents', '.qpr');
+    if (!directory.querySelector('input[aria-label="搜索资料与成果"]')) throw Error('Missing project resource search');
+    const guide = [...directory.querySelectorAll('header button')].find(button =>
+      ['成果笔记','行程攻略'].includes(button.textContent.trim()));
+    if (!guide) throw Error('Missing project outcome');
     guide.click();
     await wait(()=>document.querySelector('.qspace[data-project-view="guide"] .qspace-nav [data-view="documents"][aria-current="page"]'),'project guide entry');
     if(document.querySelector('button[aria-label="打开项目工具"], nav[aria-label="项目页签"]'))
