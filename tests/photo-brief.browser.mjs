@@ -8,6 +8,7 @@ import {readTravelReceipt} from '../desktop/app/travel-receipt.mjs';
 
 const {chromium}=await import(process.env.QUANDECK_PLAYWRIGHT_MODULE||'playwright');
 const url=process.env.QUANDECK_UI_URL||'http://127.0.0.1:4173';
+assert.match(url,/^http:\/\/127\.0\.0\.1:\d+$/);
 const out=process.env.QUANDECK_UI_OUTPUT||'output/photo-brief';
 const key='quandeck.personal-knowledge.v1';
 const browser=await chromium.launch({executablePath:homedir()+'/.codex/browser-tests/chromium'});
@@ -105,7 +106,7 @@ async function scenario(width,kind){
             interrupted=true;throw Error('测试连接中断');
           }
           if(!ids&&input.imageIds.length===2)assert.match(req.prompt,/样本信号 6 号资料/);
-          const answer=ids?{pages:ids.map(number=>({number,text:'样本信号 '+number+' 号资料',uncertain:number===2?'口径待确认':''}))}:{answer:summary};
+          const answer=ids?{pages:ids.map(number=>({number,text:'样本信号 '+number+' 号资料',uncertain:number===2?'口径待确认':''}))}:{answer:kind==='single'?'## 白板要点\n\n整理出一个信号〔图 1〕。':summary};
           return {projectId:req.projectId,requestId:req.requestId,connectionId:req.connectionId,tool:'codex',
             contextPolicy:'new-agent-session',toolPolicy:'agent-defaults',sourceSessionId:'synthetic',output:{answer:JSON.stringify(answer)}};
         }
@@ -174,6 +175,30 @@ async function scenario(width,kind){
       await check(area);
     }
     const upload=button('上传照片',area);
+    if(kind==='single'){
+      const [picker]=await Promise.all([page.waitForEvent('filechooser'),upload.click()]);
+      await picker.setFiles(photos.slice(0,1));
+      await text.fill('看图，分析，总结，入库');
+      await area.getByText('逐图摘录与总结',{exact:true}).waitFor();
+      await text.press('Enter');
+      await page.waitForFunction(k=>JSON.parse(localStorage.getItem(k))?.notes[0]?.studio?.turns[0]?.result,key);
+      const [note]=await notes(),turn=note.studio.turns[0];
+      assert.deepEqual(calls,[1,0]);
+      assert.equal(turn.media.photoBrief,'notes');
+      assert.deepEqual(turn.methodPlan,{version:1,stage:'answer',method:'note',evidence:'photo-pages'});
+      assert.match(note.body,/白板要点/);
+      assert.equal(turn.result.photoPages[0].fileId,note.attachments[0].id);
+      await page.reload();await home.waitFor();await install();
+      const searchable=await page.evaluate(async k=>{
+        const {buildKnowledgeIndex,searchKnowledge}=await import('/src/data/knowledgeIndex.ts');
+        const library=JSON.parse(localStorage.getItem(k));
+        return searchKnowledge(buildKnowledgeIndex(library,[]),'样本信号 1 号资料').map(row=>row.noteId);
+      },key);
+      assert.ok(searchable.includes(note.id));
+      assert.deepEqual(errors,[]);
+      console.log('PASS',width,'single photo, evidence, summary, persisted local index');
+      return;
+    }
     if(width===1440){
       await upload.focus();
       const [picker]=await Promise.all([page.waitForEvent('filechooser'),upload.press('Enter')]);
@@ -255,6 +280,7 @@ async function scenario(width,kind){
       const [saved]=await notes(),latest=saved.studio.turns.at(-1);
       assert.ok(latest.result,latest.error);
       assert.deepEqual(latest.continuation,{text:'继续',turnId:source.id});
+      assert.deepEqual(latest.methodPlan,source.methodPlan);
       assert.equal(latest.question,original);
       assert.deepEqual(latest.media,source.media);
       assert.equal(latest.channel,source.channel);
@@ -305,6 +331,8 @@ async function scenario(width,kind){
     await page.waitForFunction(k=>JSON.parse(localStorage.getItem(k))?.notes[0]?.studio?.turns[0]?.result,key);
     const [saved]=await notes(),turn=saved.studio.turns[0];
     assert.equal(turn.channel,kind==='study'?'research':'briefing');
+    assert.equal(turn.methodPlan.evidence,'photo-pages');
+    assert.equal(turn.methodPlan.method,kind==='study'?'research.insight':'briefing.planning');
     assert.deepEqual(calls,[4,2,0]);
     assert.equal(saved.attachments.length,6);
     if(kind==='home')assert.ok(saved.studio.work.owner.project);
@@ -355,5 +383,5 @@ async function scenario(width,kind){
 }
 try{
   await mkdir(out,{recursive:true});
-  for(const [width,kind] of [[1280,'plain'],[1320,'retry'],[1442,'legacy'],[1366,'continue'],[1440,'home'],[1024,'study'],[1260,'batch'],[768,'layout'],[320,'layout']])await scenario(width,kind);
+  for(const [width,kind] of [[1180,'single'],[1280,'plain'],[1320,'retry'],[1442,'legacy'],[1366,'continue'],[1440,'home'],[1024,'study'],[1260,'batch'],[768,'layout'],[320,'layout']])await scenario(width,kind);
 }finally{await browser.close()}

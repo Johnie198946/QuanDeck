@@ -1,15 +1,11 @@
+import {studyModes} from './requestMethods';
 import type {EditionKind,StudyLens,WorkAnswer,WorkBlock,WorkQuote,WorkRemark,SuggestedChange,WorkAction,WorkScope} from './workNote';
 import {writingExcerpt} from './projectMemoryFacts';
 import {activityLabel,taskTimingLabel,inScope,type WorkTarget} from './projections/workWriting';
 
 export const editionNames={study:'研究报告',briefing:'工作汇报',management:'项目管理'} as const;
 export const editionLabels:Record<EditionKind|'travel',string>={study:'做研究报告',travel:'规划旅行',briefing:'准备工作汇报',management:'项目管理'};
-export const studyModes:Record<StudyLens,{name:string;detail:string;method:string}>={
- insight:{name:'趋势洞察',detail:'信号、证据和影响',method:'从一组带时间与出处的信号提炼核心判断，列出反例，说明哪些判断可能改变。'},
- benchmark:{name:'横向对标',detail:'对象、维度和差距',method:'以相同口径比较案例，解释选择理由、样本差异与不可比项。单列可借鉴的具体做法。'},
- scenario:{name:'情景推演',detail:'假设、情景和预警',method:'列出关键不确定性，对比至少两种可能情景和对应策略，为每种情景设置可观察的触发条件。'},
- decision:{name:'决策简报',detail:'选项、取舍和行动',method:'先说要决定什么，再用证据对照几个备选方案的可行性、代价和风险。指出决定前最值得核实的一个问题。'}
-};
+export {studyModes} from './requestMethods';
 export const isEdition=(a?:WorkAction):a is EditionKind=>!!a&&Object.prototype.hasOwnProperty.call(editionNames,a);
 export const generalReview='请逐条核对我的标记，给出原位修改建议。';
 export function editionContext(action:WorkAction,lens:StudyLens|undefined,tasks:WorkTarget[],owner?:WorkScope,related:WorkTarget[]=[]){

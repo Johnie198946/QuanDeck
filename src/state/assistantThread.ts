@@ -2,6 +2,7 @@ import type {ChatContext,TurnInput} from './workspaceChat';
 import {answerWorkspace} from './workspaceChat';
 import type {ChatReply,ChatTurn,Citation,Origin,Proposal,Target,ToolCall,WorkspaceScope} from '../data/chat/catalog';
 import {workspaceIntent,type ConversationArea,requiresLocalHandling} from '../data/chat/commands';
+import {workspaceContinuation} from '../data/requestMethods';
 import {continuesQuery} from '../data/chat/query';
 import {answerDraft} from '../data/chat/drafts';
 import {hasSecret} from '../data/chat/privacy';
@@ -38,7 +39,7 @@ export function workspaceConversation(context:()=>ChatContext|Promise<ChatContex
     if(!retry&&!routed)return;
     if(!retry&&explicitOnly&&!requiresLocalHandling(text)&&!/^\/(?:chat|工作台)\s/iu.test(text.trim()))return;
     const question=intent?.text||text;
-    const follow=!!(open||more||sourceFollow||continuesQuery(question)||/刚才|上一个|上面|上条/.test(question));
+    const follow=!!(open||more||sourceFollow||workspaceContinuation(question,previous,channel)||continuesQuery(question)||/刚才|上一个|上面|上条/.test(question));
     const local=!!(localOnly||retryScope?.localOnly||original?.local||intent?.localOnly||follow&&recent?.local);
     const scope={localOnly:local,parent:follow&&last?parent:retryScope?.parent};
     async function request({id,signal,stage}:ReplyOptions):Promise<WorkspaceAnswer>{

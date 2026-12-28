@@ -10,8 +10,8 @@ import {isLocalOnly,requiresLocalHandling} from '../../../src/data/chat/commands
 import {asksProjectMemory} from '../../../src/data/chat/query';
 import {writingSources} from '../../../src/state/workspaceChat';
 import {useWorkspaceRequest} from '../../../src/components/chat/WorkspaceAssistant';
-import {startsTrip,studioIntent,studioRoute} from '../../../src/data/studioIntents';
-import {channelEdition,channelSwitch,isChannel,requestedChannel,usesPriorMaterial} from '../../../src/data/chat/channels';
+import {startsTrip,studioInput,studioIntent,studioRoute} from '../../../src/data/studioIntents';
+import {channelEdition,channelSwitch,isChannel,usesPriorMaterial} from '../../../src/data/chat/channels';
 import {DocumentImpact} from '../DocumentImpact';
 import {FormatPane,type FormatSource} from '../studio/FormatPane';
 import {NoteSidebar,useNoteSidebar} from '../studio/StudioInspector';
@@ -35,7 +35,6 @@ import {Btn,I,type DialogType} from './common';
 import {failedNoteTurn,missedContinuation} from '../../../src/data/noteContinuation';
 import {Chat,Pinned,retryDraft,type ChatDraft} from './Chat';
 import {pasteQuestion,type NotePaste} from '../../../src/data/notePaste';
-import {photoPurpose} from '../../../src/data/photoBrief';
 import {Paper,focusBlock} from './Paper';
 import {useWriting} from './useWriting';
 import {Projects,message,type Membership} from './Projects';
@@ -300,7 +299,8 @@ export function WorkWorkspace({note,notes,openNote,back,backLabel,formatting,pro
    try{
      const formatted=format?await formatting.flush():undefined;
      const saved=formatted||await w.flush();
-     if(!prior&&conversational&&!d.direct&&!d.channel&&!d.retry&&!info.intake&&!isLocalOnly(question)&&suggestsWork(question)){
+     const incoming=studioInput(d.text,{studio:saved.studio,selected:d.channel,images:simple?paste?.images:undefined,direct:d.direct});
+     if(!prior&&conversational&&!incoming.route.stage&&!d.direct&&!d.channel&&!d.retry&&!info.intake&&!isLocalOnly(question)&&suggestsWork(question)){
        arrange({request:question,source:saved,draft:d});return;
      }
      if(simple&&d.direct===true&&!isLocalOnly(question)){
@@ -318,18 +318,17 @@ export function WorkWorkspace({note,notes,openNote,back,backLabel,formatting,pro
      const recall=!prior&&conversational&&!d.channel&&!d.retry&&!!info.owner&&!requiresLocalHandling(question)&&asksProjectMemory(question);
      const workspace=prior||withMedia?undefined:prepareQuestion({area:'note',text:d.text,context,channel:d.channel,retry:d.retry,
        retryScope:d.retry?saved.studio?.turns.find(turn=>turn.id===d.retry)?.workspace:undefined,parent:saved.studio?.turns.at(-1)?.id,
-       origin:{noteId:saved.id,projectId:info.owner?.project},explicitOnly:recall||!!reference||!!pending||!!d.remarks?.length||!!d.lens||!!d.action&&d.action!=='talk'});
-     const route=!prior&&conversational?studioRoute(question,saved.studio,d.channel):undefined;
-     if(!workspace&&route?.channel==='travel'&&startsTrip(question,d.channel)){chooseOutput('travel');return}
-     const priorPhotos=withMedia?[...saved.studio?.turns??[]].reverse().find(t=>t.media?.photoBrief&&!t.stopped&&!t.dismissed):undefined;
-     const purpose=d.media?.photoBrief??(paste&&simple?photoPurpose(question,paste.images,d.channel??requestedChannel(question)??priorPhotos?.channel,d.direct):undefined);
+       origin:{noteId:saved.id,projectId:info.owner?.project},explicitOnly:recall||incoming.reuse||!!reference||!!pending||!!d.remarks?.length||!!d.lens||!!d.action&&d.action!=='talk'});
+     const route=!prior&&conversational?incoming.route:undefined;
+     if(!workspace&&!route?.stage&&route?.channel==='travel'&&startsTrip(question,d.channel)){chooseOutput('travel');return}
+     const purpose=d.media?.photoBrief??incoming.purpose;
      const channel=prior?prior.channel:purpose?(purpose==='notes'?undefined:purpose):route?.channel??(d.action||withMedia?d.channel:undefined);
      const full=!workspace&&!plan&&!pending&&route?.mode==='write'&&channelEdition(channel);
      if(full&&!d.retry){chooseOutput(full);return}
-     const action=workspace||recall||withMedia&&!d.action&&!q?'talk':route?.mode==='write'?channelEdition(channel):d.action;
+     const action=workspace||recall||route?.stage||withMedia&&!d.action&&!q?'talk':route?.mode==='write'?channelEdition(channel):d.action;
      const table=pending?.data.type==='matrix'?pending.data:undefined;
      const paper=formatted&&formatted.revision!==note.revision?undefined:w.current.current;
-     const input=requestWork(saved,{...dir,tasks},question,purpose?'talk':action,cursor,q,paper,table,{remarks:d.remarks,lens:d.lens,channel,preview:pending,decision:purpose?{reuse:true}:recall?{reuse:false}:d.decision,feedback:d.feedback,guided:d.guided});
+     const input=requestWork(saved,{...dir,tasks},question,purpose?'talk':action,cursor,q,paper,table,{remarks:d.remarks,lens:d.lens,channel,preview:pending,decision:purpose?{reuse:true}:route?.stage?{reuse:incoming.reuse}:recall?{reuse:false}:d.decision,feedback:d.feedback,guided:d.guided});
      const interpret=prior?prior.interpret:route&&!workspace&&!recall&&!d.lens?
        studioIntent(question,saved.studio,route,d.channel):undefined;
      if(!workspace&&pending){await storePreview(pending,false);setPending(undefined);pendingRef.current=undefined}

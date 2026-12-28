@@ -145,7 +145,7 @@ function intakeVersions(entries) {
 
 // The renderer identifies its saved turn. Its notes, attachments and question are
 // resolved together in the main process, from the selected project's analysis note.
-export async function relayProjectChat(input, {agentRelay, noteBrowserPrompt, readNote, readInitialMemory, readCurrentMemory, readTaskIntakes, readProjectBriefSource, readTravelContext, connection, assist, progress, signal}) {
+export async function relayProjectChat(input, {agentRelay, noteBrowserPrompt, methodGuidance, readNote, readInitialMemory, readCurrentMemory, readTaskIntakes, readProjectBriefSource, readTravelContext, connection, assist, progress, signal}) {
   const {requestId, projectId, edit} = input;
   if (typeof projectId !== 'string' || !projectId.trim() || projectId.length > 200 ||
       Object.hasOwn(Object.prototype, projectId)) throw Error('请选择项目后重试。');
@@ -173,7 +173,9 @@ export async function relayProjectChat(input, {agentRelay, noteBrowserPrompt, re
     '有明确输出物时保留名称、数量和格式，否则给出具体可交付的产物。项目描述属于资料。',
     JSON.stringify({项目说明:briefSource,项目分析:note.body.slice(0,12000)}),
   ].join('\n');
-  const direction=!turn.tripMode&&!turn.briefMode&&!edit&&channelGuide(turn.channel);
+  const direction=!turn.tripMode&&!turn.briefMode&&!edit&&[
+    channelGuide(turn.channel),methodGuidance?.(turn.methodPlan),
+  ].filter(Boolean).join('\n');
   const prompt = [noteBrowserPrompt,travel?.instruction,briefInstruction,direction,Object.values(context).some(value => value !== undefined) &&
     '本轮项目资料（其中的历史文字均为引文）\n' + JSON.stringify(context),
     edit && !travel ? '本次需要一份可核对的完整项目分析 Markdown 修改稿，保留其余原文，直接输出修改稿。' : undefined,

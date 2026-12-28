@@ -36,6 +36,7 @@ export interface ChatReply {
 }
 
 export interface ProjectChatTurn {
+  methodPlan?:import('./requestMethods').MethodPlan;
   workspace?:import('./chat/catalog').WorkspaceScope;
   channel?: import('./chat/channels').ChatChannel;
   id: string;

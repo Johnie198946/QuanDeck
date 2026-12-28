@@ -1,3 +1,5 @@
+import {discussionStage,outlineStage,routeRequest} from './requestRouting';
+import {outlineExcerpt,studyLens} from './requestMethods';
 import {currentProduction,productionContext} from './workProduction';
 import {turnScope} from './projections/conversationMemory';
 import {documentImpact} from './projections/documentImpact';
@@ -5,7 +7,7 @@ import {photoContext} from './photoBrief';
 import {missedContinuation} from './noteContinuation';
 import type {KnowledgeNote} from './knowledgeNotes';
 import type {StudioTurn} from './travelStudio';
-import {channelEdition,editionChannel,requestedChannel,turnChannel,usesLastAnswer,usesNoteBody,wantsDocument,type ChatChannel} from './chat/channels';
+import {editionChannel,turnChannel,usesLastAnswer,usesNoteBody,type ChatChannel} from './chat/channels';
 import {readableDocument} from './documentText';
 import {editionContext,editionNames,isEdition,matchingChanges,remarkContext} from './workEditions';
 import {newBlock,scopeKey,type WorkAction,type WorkAnswer,type WorkBlock,type WorkQuote,type WorkScope,type WorkOffer,type WorkSelection} from './workNote';
@@ -14,8 +16,9 @@ import {readPaper,recommend,workQuoteSelection,type Paper} from './workPaper';
 
 export function writingIntent(text:string,chosen?:WorkAction,q?:WorkQuote):WorkAction{
  if(chosen&&chosen!=='talk'&&!(chosen==='research'&&/对比表|表格|矩阵|比较表/.test(text)))return chosen;
- const edition=channelEdition(requestedChannel(text));
- if(edition&&wantsDocument(text))return edition;
+ const {edition,stage}=routeRequest(text);
+ if(discussionStage(stage))return 'talk';
+ if(edition)return edition;
  if(/写进展|记录进展|记为进展|记进展|回填|同步.{0,10}任务|更新.{0,6}进展|^进展[：:]/.test(text))return 'progress';
  if(/流程图|流程示意|画.{0,12}流程/.test(text))return 'flow';
  if(/插画|手绘|画一[张幅组]|生成.{0,8}配图/.test(text))return 'illustration';
@@ -51,7 +54,7 @@ export function requestWork(note:KnowledgeNote,dir:WorkDirectory,question:string
  if(owner&&!project)throw Error('所属项目不可用，请重新选择。');
  const feedback=extras.feedback&&currentProduction(studio.work)?.feedback?.find(item=>item.approvalId===extras.feedback);
  if(extras.feedback&&!feedback)throw Error('成品批注已经变化，请从当前版本重试。');
- const selection:WorkSelection={action,guided:extras.guided,feedback:extras.feedback,cursor,quote,remarks:extras.remarks,lens:action==='study'?extras.lens||'insight':undefined,revision:note.revision,owner:scopeKey(owner),refs:refs.map(v=>v.key),base};
+ const selection:WorkSelection={action,guided:extras.guided,feedback:extras.feedback,cursor,quote,remarks:extras.remarks,lens:action==='study'?extras.lens??studyLens(question,currentProduction(studio.work)?.brief.lens??studio.work.edition?.lens):undefined,revision:note.revision,owner:scopeKey(owner),refs:refs.map(v=>v.key),base};
  if(quote)selection.anchor=workQuoteSelection(paper.blocks,quote,note.body);
  const options=action==='progress'?candidates(dir,owner,question+' '+(quote?.range||''),refs):[];
  const table=current&&action==='table'?JSON.stringify({id:current.id,title:current.text,cells:current.cells,sources:current.sources?.map(s=>s.url)}):'';
@@ -95,7 +98,9 @@ export function requestWork(note:KnowledgeNote,dir:WorkDirectory,question:string
    const result=t.result!;
    const content=t===prior&&offer?.edition&&[offer.data,...offer.additional||[]].map(b=>
      [b.text,...b.items||[],...(b.cells||[]).map(row=>row.join(' | '))].join('\n')).join('\n');
-   return JSON.stringify([trimText(t.question,340),content?trimText(content,3000):trimText(result.work?.answer||result.shape.answer,820),result.shape.sources.slice(0,7).map(([,t,u])=>[t,u])]);
+   const answer=result.work?.answer||result.shape.answer;
+   const priorText=t===prior&&outlineStage(t.methodPlan?.stage)?outlineExcerpt(trimText(answer,answer.length),3000):trimText(answer,820);
+   return JSON.stringify([trimText(t.question,340),content?trimText(content,3000):priorText,result.shape.sources.slice(0,7).map(([,t,u])=>[t,u])]);
  });
  const doc=onlyDraft||localEdit?'':trimText(readableDocument(note.body),8000);
  const data=[parts,onlyDraft?'根据上一版草稿改写。':'已有小节 '+paper.blocks.filter(b=>b.type==='h').map(b=>b.text).join(' / ').slice(0,370)];
@@ -181,7 +186,7 @@ export function makeOffer(input:WorkInput,result:WorkAnswer,turnId:string):WorkO
  return {id:turnId,data,additional:additional.length?additional:undefined,to};
 }
 export function turnOffer(t:StudioTurn,p:Paper):WorkOffer|undefined{
- if(t.impact||t.result?.clarification||t.workspace&&!t.workspaceContent)return;
+ if(t.impact||discussionStage(t.methodPlan?.stage)||t.result?.clarification||t.workspace&&!t.workspaceContent)return;
  const result=t.result;
  if(!result)return;
  if(t.work?.offer)return t.work.offer;

@@ -2,6 +2,8 @@ import {placeSets,planOverlaps} from './itineraryEvidence';
 import {sourceTypes,toolLabels,type Citation,type ChatReply,type ChatTurn,type Reading,type Tool,type ToolCall} from './catalog';
 import {workBrief,workReference} from './workBrief';
 import {travelBrief} from './travelBrief';
+import {outlineStage} from '../requestRouting';
+import {outlineExcerpt,workspaceMethodPlan} from '../requestMethods';
 import {workspaceChannels} from './channels';
 import {rewriteLast} from './query';
 import {clamp,clean,cleanAnswer,hasSecret} from './privacy';
@@ -135,9 +137,11 @@ export function agentInput(data:WorkspaceData,reading:Reading,question:string,id
       return !!same&&r.excerpt===same.excerpt&&r.title===same.title&&r.revision===same.revision;
     }));
   const {records,summary}=numberedEvidence(reading);
-  return {requestId:id,question,channels,adaptPresentation:!reading.query.channel&&!reading.query.parts,date:data.today,summary,
+  const latest=history.at(-1);
+  const methodPlan=workspaceMethodPlan(question,channels,latest&&prior.includes(latest)?latest:undefined);
+  return {requestId:id,question,channels,...methodPlan&&{methodPlan},adaptPresentation:!reading.query.channel&&!reading.query.parts,date:data.today,summary,
     notes,projects:data.projects.filter(s=>projects.has(s.project.id)).map(s=>({id:s.project.id,version:s.version})),records,
-    history:prior.slice(-4).map(t=>clamp(clean(t.question),450)+'\n'+clamp(clean(t.reply!.answer),1600)),
+    history:prior.slice(-4).map(t=>clamp(clean(t.question),450)+'\n'+(outlineStage(t.reply?.methodPlan?.stage)?outlineExcerpt(clean(t.reply!.answer),1900):clamp(clean(t.reply!.answer),1600))),
     tools:Object.entries(toolLabels).map(([id,label])=>id+' '+label),allowLookup};
 }
 

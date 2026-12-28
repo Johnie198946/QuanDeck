@@ -70,5 +70,5 @@ export type ReadKind='briefing'|'summary'|'reference'|'travel'|'management'|'not
 export type Period={start:string;end:string};
 export type Query={kind:ReadKind;channel?:ChatChannel;parts?:Query[];text:string;period?:Period;term?:string;status?:'open'|'done'|'running';missingProject?:string;taskId?:string;itemId?:string;projectIds?:string[];notes?:string[];focus?:string[]};
 export type Reading={query:Query;parts?:Reading[];matches:Citation[];total:number;summary:string;warnings:string[]};
-export type ChatReply={requested?:ToolCall;providerRequestId?:string;answer:string;citations:Citation[];total:number;calls:ToolCall[];changes:Proposal[];query?:Query;warnings:string[];provider?:string;issue?:string;offset?:number};
+export type ChatReply={methodPlan?:import('../requestMethods').MethodPlan;requested?:ToolCall;providerRequestId?:string;answer:string;citations:Citation[];total:number;calls:ToolCall[];changes:Proposal[];query?:Query;warnings:string[];provider?:string;issue?:string;offset?:number};
 export type ChatTurn={id:string;question:string;reply?:ChatReply;stopped?:boolean;error?:string;origin?:Origin;confirmation?:{label:string;target?:Target};completed?:Tool[];review?:Record<string,string>};

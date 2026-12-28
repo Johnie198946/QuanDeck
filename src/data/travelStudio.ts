@@ -1,3 +1,5 @@
+import {outlineExcerpt,sameMethodScope} from './requestMethods';
+import {outlineStage} from './requestRouting';
 import {editContext} from './tripEdits';
 import {tripWindow} from './tripBrief';
 import {venueCategory} from './tripBookings';
@@ -218,6 +220,7 @@ export interface StudioResult extends StudioAnswers {
   };
 }
 export interface StudioTurn {
+  methodPlan?:import('./requestMethods').MethodPlan;
   /** The command shown in chat and the failed turn explicitly requested by the user. */
   continuation?:{turnId:string;text:string};
   projectProposal?:import('./projections/studioProjects').ProjectProposal;
@@ -836,6 +839,7 @@ export function studioContext(note:KnowledgeNote,mode?:StudioMode,channel?:ChatC
     .sort((a,b)=>b.createdAt.localeCompare(a.createdAt)).slice(0,14)
     .map(r=>one(r.title,26)+' '+one(r.body,75)).join('\n'));
   const replies=studio.turns.filter(t=>!t.workspace&&sameTripOwner(studio,t)&&
+    (!outlineStage(t.methodPlan?.stage)||!t.error&&!t.stopped&&!t.dismissed&&!t.memoryOmitted&&sameMethodScope(t,studio))&&
     (!t.impact||reuse&&t.impact.revision===note.revision)&&
     (!travel||!t.reference&&!t.work&&!t.stopped&&!t.dismissed&&matchesBrief(studio,t))&&(t.result||canFinishInBackground(t)));
   const completed=replies.filter(t=>{
@@ -849,6 +853,8 @@ export function studioContext(note:KnowledgeNote,mode?:StudioMode,channel?:ChatC
     const s=(t.result??t.candidates??t.outline)!.shape;
     const names=t.mode==='ideas'?s.places.map(p=>p[1]).join('、'):'';
     const source=reuse&&t===replies.at(-1)&&s.document;
+    if(reuse&&t===replies.at(-1)&&outlineStage(t.methodPlan?.stage))
+      return one(t.question,160)+' → '+outlineExcerpt(t.result?.work?.answer||s.answer,2900);
     return one(t.question,160)+' → '+(source?one(source,2100):one([names,s.answer].filter(Boolean).join(' · '),210));
   }).join('\n');
   const rest=12000-context.length-48;

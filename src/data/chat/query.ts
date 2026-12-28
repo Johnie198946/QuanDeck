@@ -162,10 +162,17 @@ export function relativeTripReference(s:string){
   return !!marker&&continuesQuery(s.slice(marker.index))&&!referenceIntent(s.replace(past,''))&&
     !/记录|笔记|资料|行程|订单|收藏|项目|任务|附件/u.test(s)&&classify(s)==='travel';
 }
+// Distinguish an instruction to use a library from a request to build a
+// library or save something to it. A pasted link or quotation cannot opt in.
+export function usesVaultSources(text:string){
+  const intent=intentText(text);
+  if(/(?:存入|写入|导入|放入|存到|写到|同步到|归档到|添加到).{0,6}知识库/u.test(intent))return false;
+  return /(?:根据|基于|结合|参考|查阅|使用|利用|从|查找|检索|搜索|查看|阅读|用).{0,18}(?:本地)?(?:知识库|Obsidian|Markdown 库)(?!管理|功能|系统|软件|产品|工具|架构|方案|怎么|如何|建设)/iu.test(intent);
+}
 export function classify(s:string):ReadKind {
   if(strikeIntent.test(s))return 'checklist';
   if(/个人批注|笔记批注|我写的批注|我的批注|查.{0,8}批注|看.{0,8}批注|有哪些批注|批注记录/.test(s))return 'annotations';
-  if(/知识库|Obsidian|Markdown 库/iu.test(s)&&/搜|查找|查询|关于|找找|参考|摘录|检索|查一下/.test(s))return 'vault';
+  if(usesVaultSources(s)||/知识库|Obsidian|Markdown 库/iu.test(intentText(s))&&/搜|查找|查询|关于|找找|参考|摘录|检索|查一下/.test(s))return 'vault';
   if(/(?:已保存|历史|以前|上次|过往|定稿|之前的|查找|查阅).{0,6}(?:日报|周报|月报|工作汇报)|(?:日报|周报|月报|工作汇报).{0,6}(?:定稿|历史版本|原稿|草稿|未定稿)/.test(s))return 'history';
   if(/(?:新(?:的)?工作|工作)参考/.test(s)&&!/(?:周报|工作总结)/.test(s))return 'reference';
   const management=requestedChannel(s)==='management'&&!/查找|搜索|检索|项目对话|历史记录|资料收藏|任务列表|新建任务/.test(s);
@@ -221,6 +228,10 @@ function extractTerm(text:string,kind:ReadKind){
   if(kind==='files'){
     const word=text.match(/(?:附件|文件)(?:里面|里|内|中|正文|内容|当中|的)*(?:查找|查询|搜索|查|找找|找|搜|提到|包含)(?:一下|过)?[：:\s]*(.+?)(?:的(?:附件|文件|内容|资料|记录))?[。？！?]*$/u)?.[1];
     if(word&&!/什么|哪些|有[没无]|一下|多少/.test(word))return word.trim();
+  }
+  if(kind==='vault'&&usesVaultSources(text)){
+    const topic=text.match(/(?:知识库|obsidian|markdown 库)(?:里面|中|里|内)?的?(?:关于)?([^，。；,;\n]{2,40}?)(?:相关)?(?:资料|记录|笔记|文件|内容)(?=[，。；,;\n\s]|$)/iu)?.[1];
+    if(topic&&!/^(?:全部|所有|我的|已有|相关|保存的|历史|当前|项目|中的)$/u.test(topic))return topic.trim();
   }
   const term=text.match(/(?:全局搜索|帮你找|检索|搜索|查找|搜一?下|找一?下|找找|搜一搜|帮我找|搜搜)(?:一下)?[：:\s]*(.+)/u)?.[1]||
     text.match(/(?:有关|关于|涉及|提到过?|包含)\s*(.+?)(?:的)?(?:笔记|资料|记录|文件|内容|问答|项目|讨论)/u)?.[1]||

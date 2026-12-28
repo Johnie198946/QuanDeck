@@ -1,3 +1,4 @@
+import {leadershipRequest} from './requestRouting';
 import {suggestsWork} from './workBrief';
 import {scheduleDraft} from './chat/query';
 import {isLocalOnly,toolFor} from './chat/commands';
@@ -32,7 +33,7 @@ export function progressText(text:string){
 }
 const schedulePrefix=/^(?:(?:请)?帮我|请|我想)?(?:写|记|记录)(?:一个|一条|个)?日程[：:，,\s]*/u;
 const arrange=/^(?:(?:请)?帮我|请|给我|我想)?安排(?:一下)?\s*/u;
-export const recordPrefix=/^(?:(?:请)?帮我|请)?(?:记下|记一下|记录一下|随手记[：:]|记录[：:])/u;
+export const recordPrefix=/^(?:(?:请)?帮我|请)?(?:(?:只|仅|先)?记下|记一下|记录一下|随手记[：:]|记录[：:])/u;
 const fact=/^(?:今天|今日|昨天|昨日|刚刚|本周|上周)?(?:我|我们)?(?:已(?:经)?(?:完成|确认|提交|整理|发出|跟进|交付|核对|更新|对齐)|(?:完成|确认|提交|整理|跟进|交付|核对|更新|对齐)了)/u;
 const furtherRequest=/帮我|帮忙|请你|告诉我|查一下|查询|搜索|推荐|制定|整理成|生成|分析一下|想知道|有空(?![了啦])|有会|有哪些|多少|列出|总结一下/u;
 const instruction=/(?:^|[,。;!\n]\s*)(?:请|麻烦|帮|给我|为我|能不能|我想|我要|替我|你|根据|结合|基于|参考|用|把|整理|总结|分析|设计|起草|写一|做一|做成|规划|制定|列出|(?:来)?看看|查看|查下|查查|搜索|翻译|润色|改写|复盘|提醒|通知|新增|新建|修改|删除|取消|改到|推迟|提前)|给(?:我|出)?(?:个|些|点|一份)?建议|有什么建议|该怎么办|想想办法|能不能|能帮|可不可以/u;
@@ -71,12 +72,14 @@ function appointment(text:string){
 export function homeAction(text:string,route:StudioRoute,choices:Candidates=[]):CaptureAction{
   const value=text.trim();
   if(isLocalOnly(value))return 'ask';
+  if(/^(?:(?:请)?帮我|请)?(?:只|仅)记下/u.test(value))return 'record';
   const intent=intentText(value);
   if(!value||/[?？]|么[。!]*$|(?:怎么|能否|如何|是否|哪些|什么|有没有|吗)[^。]*$/u.test(intent))return 'ask';
   if(progressCommand(value))return 'progress';
   if(schedulePrefix.test(value))return 'schedule';
   if(recordPrefix.test(value))return 'record';
   if(!intent||noChange.test(intent)||value.startsWith('/')||/^我的(?:日程|待办|项目进展)$/u.test(value))return 'ask';
+  if(route.stage)return 'ask';
   if(route.channel!=='travel'&&suggestsWork(value))return 'manage';
   // A named single creation must reach the same confirmation as a chat
   // command, even if its title ends in “规划” or mentions a calendar date.
@@ -91,6 +94,7 @@ export function homeAction(text:string,route:StudioRoute,choices:Candidates=[]):
   if(/^(?:请|帮|给我|为我|我想|麻烦)/u.test(value)||furtherRequest.test(intent))return 'ask';
   if(!captureHeading(value)&&followUp(intent,value,choices))return 'progress';
   if(appointment(intent))return 'schedule';
+  if(route.channel==='briefing'&&leadershipRequest.test(intent))return 'ask';
   if(captureHeading(value)&&!prompt.test(value.split('\n',1)[0].trim()))return 'record';
   return 'ask';
 }

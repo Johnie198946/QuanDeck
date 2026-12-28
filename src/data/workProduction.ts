@@ -1,3 +1,5 @@
+import {intentText} from './requestRouting';
+import {studyLens} from './requestMethods';
 import type {HtmlAnnotation} from './htmlAnnotationFeedback';
 import type {KnowledgeNote} from './knowledgeNotes';
 import type {OutputAttachment,Snapshot} from './types';
@@ -22,11 +24,12 @@ export type WorkProduction={
   approval?:CopyApproval;editions?:ArchivedCopy[];
   feedback?:{approvalId:string;revision:number;at:string;marks:HtmlAnnotation[]}[];
 };
-export function suggestBriefing(text:string,edition:EditionKind):ProductionBrief{
-  const audience=text.match(/(?:给|向|面向|写给|供)(领导|管理层|客户|团队|同事|投资人|董事会|老板|总经理|决策者|合作伙伴|内部员工)/u)?.[1]||'';
+export function suggestBriefing(request:string,edition:EditionKind):ProductionBrief{
+  const text=intentText(request);
+  const audience=text.match(/(?:给|向|面向|写给|供)(公司高层|部门领导|直属领导|技术领导|技术负责人|公司领导|高层|领导|管理层|客户|团队|同事|投资人|董事会|老板|总经理|决策者|合作伙伴|内部员工)/u)?.[1]||'';
   const goal=text.match(/(?:目的是|希望(?:大家|对方|领导)?|目标是|重点是|需要(?:领导|对方))([^，。；\n]{2,70})/u)?.[1]||
     (edition==='briefing'&&/进度|进展/u.test(text)?'说明当前进展和下一步安排':'');
-  return {edition,format:/markdown|\.md\b/iu.test(text)?'md':'html',audience,goal,requirements:''};
+  return {edition,...edition==='study'&&{lens:studyLens(request)},format:/markdown|\.md\b/iu.test(text)?'md':'html',audience,goal,requirements:''};
 }
 export function checkedProductionBrief(brief:ProductionBrief):ProductionBrief{
   if(!brief||!['study','management','briefing'].includes(brief.edition)||!['md','html'].includes(brief.format)||
