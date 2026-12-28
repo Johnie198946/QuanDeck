@@ -8,7 +8,7 @@ import {missedContinuation} from './noteContinuation';
 import type {KnowledgeNote} from './knowledgeNotes';
 import type {StudioTurn} from './travelStudio';
 import {editionChannel,turnChannel,usesLastAnswer,usesNoteBody,type ChatChannel} from './chat/channels';
-import {readableDocument} from './documentText';
+import {readForTurn} from './noteReading';
 import {editionContext,editionNames,isEdition,matchingChanges,remarkContext} from './workEditions';
 import {newBlock,scopeKey,type WorkAction,type WorkAnswer,type WorkBlock,type WorkQuote,type WorkScope,type WorkOffer,type WorkSelection} from './workNote';
 import {type WorkDirectory,type WorkTarget,matchUpdates,candidates,pathFor,arrangedTasks,assignmentStamp} from './projections/workWriting';
@@ -31,7 +31,7 @@ export function writingIntent(text:string,chosen?:WorkAction,q?:WorkQuote):WorkA
  return 'talk';
 }
 export type WorkInput={
- scope?:WorkScope;selection:WorkSelection;context:string;requiredContextChars:number;options:WorkTarget[];paper:Paper;question:string;
+ scope?:WorkScope;selection:WorkSelection;context:string;requiredContextChars:number;options:WorkTarget[];paper:Paper;question:string;excerpt?:string;
 };
 const trimText=(s:string,n:number)=>s.replace(/(?:attachment|file|blob|data):\S+/g,'').slice(0,n);
 function tableFor(p:Paper,q:string,cursor?:string){
@@ -42,19 +42,21 @@ function tableFor(p:Paper,q:string,cursor?:string){
  if(target)return target;
  if(/再加|补充|按.{0,6}表|原表|这个表|这张表|上一张|[增添补加改删]加?.{0,6}[行列]|第.{1,3}列|更新表/.test(q))return tables.at(-1);
 }
-export function requestWork(note:KnowledgeNote,dir:WorkDirectory,question:string,hint?:WorkAction,cursor?:string,quote?:WorkQuote,paper=readPaper(note),draftTable?:WorkBlock,extras:Pick<WorkSelection,'remarks'|'lens'|'feedback'|'guided'>&{channel?:ChatChannel;preview?:WorkOffer;decision?:{reuse:boolean}}={}):WorkInput{
+export function requestWork(note:KnowledgeNote,dir:WorkDirectory,question:string,hint?:WorkAction,cursor?:string,quote?:WorkQuote,paper=readPaper(note),draftTable?:WorkBlock,extras:Pick<WorkSelection,'remarks'|'lens'|'feedback'|'guided'|'noteAction'>&{channel?:ChatChannel;preview?:WorkOffer;decision?:{reuse:boolean};referenceChars?:number}={}):WorkInput{
  const {studio}=note;
  if(!studio?.work)throw Error('请重新打开工作笔记。');
  const {owner,refs}=studio.work;
- const action=extras.remarks?.length?'review':extras.decision&&hint?hint:writingIntent(question,hint,quote);
+ const noteAction=extras.remarks?.length?undefined:extras.noteAction;
+ const action=extras.remarks?.length?'review':noteAction==='organize'?'table':noteAction==='questions'?'talk':extras.decision&&hint?hint:writingIntent(question,hint,quote);
  if(action==='review'&&!extras.remarks?.length)throw Error('请先选中要修改的字句并添加标记。');
- const base=action==='table'?tableFor(paper,question,cursor):undefined;
- const current=base||draftTable;
+ const base=!noteAction&&action==='table'?tableFor(paper,question,cursor):undefined;
+ const current=base||(noteAction?undefined:draftTable);
  const project=dir.projects.find(p=>p.id===scopeKey(owner));
  if(owner&&!project)throw Error('所属项目不可用，请重新选择。');
  const feedback=extras.feedback&&currentProduction(studio.work)?.feedback?.find(item=>item.approvalId===extras.feedback);
  if(extras.feedback&&!feedback)throw Error('成品批注已经变化，请从当前版本重试。');
  const selection:WorkSelection={action,guided:extras.guided,feedback:extras.feedback,cursor,quote,remarks:extras.remarks,lens:action==='study'?extras.lens??studyLens(question,currentProduction(studio.work)?.brief.lens??studio.work.edition?.lens):undefined,revision:note.revision,owner:scopeKey(owner),refs:refs.map(v=>v.key),base};
+ if(noteAction)selection.noteAction=noteAction;
  if(quote)selection.anchor=workQuoteSelection(paper.blocks,quote,note.body);
  const options=action==='progress'?candidates(dir,owner,question+' '+(quote?.range||''),refs):[];
  const table=current&&action==='table'?JSON.stringify({id:current.id,title:current.text,cells:current.cells,sources:current.sources?.map(s=>s.url)}):'';
@@ -102,9 +104,11 @@ export function requestWork(note:KnowledgeNote,dir:WorkDirectory,question:string
    const priorText=t===prior&&outlineStage(t.methodPlan?.stage)?outlineExcerpt(trimText(answer,answer.length),3000):trimText(answer,820);
    return JSON.stringify([trimText(t.question,340),content?trimText(content,3000):priorText,result.shape.sources.slice(0,7).map(([,t,u])=>[t,u])]);
  });
- const doc=onlyDraft||localEdit?'':trimText(readableDocument(note.body),8000);
+ const max=12000-(extras.referenceChars||0);
+ if(parts.length>max)throw Error('引用和参考材料过长，请缩短选段或减少参考材料。');
  const data=[parts,onlyDraft?'根据上一版草稿改写。':'已有小节 '+paper.blocks.filter(b=>b.type==='h').map(b=>b.text).join(' / ').slice(0,370)];
- let remaining=11950-data.join('\n').length;
+ const remainingRoom=()=>Math.max(0,max-50-data.join('\n').length);
+ let remaining=remainingRoom();
  const inherited=studio.work.sourceNote;
  if(isEdition(action)&&inherited?.links?.length){
    const links=inherited.links.map((l,i)=>JSON.stringify([i+1,l.title,l.url]));
@@ -113,17 +117,28 @@ export function requestWork(note:KnowledgeNote,dir:WorkDirectory,question:string
    for(const line of links){if(line.length>room)break;room-=line.length+1;included.push(line)}
    if(included.length){
      data.push('来自已选原稿的公开资料。逐一核对，沿用事实时将对应原页加入本次 sources，按新稿顺序重新编号。不要沿用未核实的数字和图注。',...included);
-     remaining=11950-data.join('\n').length;
+     remaining=remainingRoom();
    }
  }
  if(!localEdit&&!onlyDraft){
    const evidence=photoContext(replies,question,Math.min(5400,Math.floor(remaining*.55)));
-   if(evidence){data.push(evidence);remaining=11950-data.join('\n').length}
+   if(evidence){data.push(evidence);remaining=remainingRoom()}
  }
  const recent=history.join('\n');
- if(recent){data.push('往轮讨论，最近一轮在前 '+recent.slice(0,Math.min(4200,Math.floor(remaining*.63))));remaining=11950-data.join('\n').length}
- if(!localEdit)data.push('正在编辑的正文 '+(doc.length<=remaining?doc:doc.slice(0,Math.ceil(remaining*.58))+'\n…\n'+doc.slice(-Math.floor(remaining*.41))));
- return {scope:owner,selection,context:data.join('\n').slice(0,12000),requiredContextChars:parts.length,options,paper,question};
+ if(recent&&remaining>60){
+   const room=noteAction?Math.max(0,remaining-8020):remaining;
+   if(room>60)data.push('往轮讨论，最近一轮在前 '+recent.slice(0,Math.min(4200,Math.floor(room*.63))));
+   remaining=remainingRoom();
+ }
+ let excerpt:string|undefined;
+ if(!localEdit&&!onlyDraft){
+   const {reading,text}=readForTurn(paper,note.body,remaining,quote);
+   if(noteAction&&!text)throw Error(reading.total?'正文没有足够的可用空间，请减少引用或选段后再试。':'请先在右侧写下正文。');
+   if(reading.total)selection.reading=reading;
+   excerpt=text;
+   data.push((reading.partial?'正在编辑的正文（节选，未提供的内容不能作为依据） ':'正在编辑的正文 ')+text);
+ }
+ return {scope:owner,selection,context:data.join('\n').slice(0,max),requiredContextChars:parts.length,options,paper,question,excerpt};
 }
 function retainedEdit(base:WorkBlock,proposal:WorkBlock,q:string){
  if(!/加.{0,4}列|增加一列|添加列|补一列|新增.{0,6}维度/.test(q)||!base.cells||!proposal.cells)return proposal;
@@ -145,6 +160,12 @@ function retainedEdit(base:WorkBlock,proposal:WorkBlock,q:string){
 
 export function makeOffer(input:WorkInput,result:WorkAnswer,turnId:string):WorkOffer|undefined{
  const {question,paper,options,selection:{action,cursor,quote,base,owner}}=input;
+ if(input.selection.noteAction==='questions')return;
+ if(input.selection.noteAction==='organize'){
+   const table=result.blocks.find(row=>row.type==='matrix');
+   if(!table){result.issue||='这次没有可编辑的表格，已保留回答。可以重新梳理。';return}
+   return {id:turnId,data:table,owner,to:{after:'',label:'文末'}};
+ }
  const [b,...rest]=result.blocks;
  if(action==='review'){
    const changes=matchingChanges(input.selection.remarks||[],result);
@@ -186,7 +207,7 @@ export function makeOffer(input:WorkInput,result:WorkAnswer,turnId:string):WorkO
  return {id:turnId,data,additional:additional.length?additional:undefined,to};
 }
 export function turnOffer(t:StudioTurn,p:Paper):WorkOffer|undefined{
- if(t.impact||discussionStage(t.methodPlan?.stage)||t.result?.clarification||t.workspace&&!t.workspaceContent)return;
+ if(t.impact||t.work?.noteAction==='questions'||discussionStage(t.methodPlan?.stage)||t.result?.clarification||t.workspace&&!t.workspaceContent)return;
  const result=t.result;
  if(!result)return;
  if(t.work?.offer)return t.work.offer;

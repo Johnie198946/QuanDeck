@@ -1,4 +1,4 @@
-import {useMemo,useRef,useState} from 'react';
+import {useImperativeHandle,useMemo,useRef,useState,type Ref} from 'react';
 import {TaskComposer,ExecutionPicker} from '../../../src/components/projects/TaskComposer';
 import {ExistingTasks,useExistingTasks} from '../../../src/components/projects/TaskEntry';
 import {useTaskAgents} from '../../../src/components/projects/OutlineReview';
@@ -8,10 +8,10 @@ import {createPortal} from 'react-dom';
 import {NoteTaskDialog,type NoteTaskSource} from '../../../src/components/knowledge/NoteTaskDialog';
 import type {KnowledgeNote} from '../../../src/data/knowledgeNotes';
 import {readKnowledge} from '../../../src/data/knowledgeStore';
-import {materialNames,emptyPreparation,preparationChoices,preparationText,savePreparation,verifyPreparedSource,needsMask,maskExcerpts,
+import {materialNames,emptyPreparation,checkQuestionDraft,preparationChoices,preparationText,savePreparation,verifyPreparedSource,needsMask,maskExcerpts,
   type TaskPreparation} from '../../../src/data/notePreparation';
 import {ExcerptPicker,PreparationFields} from './PreparationFields';
-import {scopeKey} from '../../../src/data/workNote';
+import {scopeKey,type NotePoint} from '../../../src/data/workNote';
 import {useWorkdeck} from '../../../src/state/WorkdeckContext';
 import {useSidebar} from '../studio/StudioInspector';
 import {I,Modal} from './common';
@@ -21,8 +21,9 @@ const message=(e:unknown)=>e instanceof Error?e.message:String(e);
 
 type Next='save'|'send'|'arrange'|'parallel';
 type Assignment={source:KnowledgeNote;request:string;prepared:true};
-function PrepareDialog({note,close,saved}:{note:KnowledgeNote;close:()=>void;saved:(source:KnowledgeNote,next:Next,agentId?:string)=>void}){
-  const [value,set]=useState<TaskPreparation>(()=>note.taskPreparation??emptyPreparation());
+function PrepareDialog({note,point,close,saved}:{note:KnowledgeNote;point?:NotePoint;close:()=>void;saved:(source:KnowledgeNote,next:Next,agentId?:string)=>void}){
+  const [value,set]=useState<TaskPreparation>(()=>note.taskPreparation??(point?checkQuestionDraft(note,point):emptyPreparation()));
+  const [merge,choose]=useState(point&&note.taskPreparation?point:undefined);
   const {snap,projectSnapshots,refreshProjects,toast}=useWorkdeck();
   const side=useSidebar()!;
   const owner=note.studio?.work?.owner;
@@ -140,8 +141,19 @@ function PrepareDialog({note,close,saved}:{note:KnowledgeNote;close:()=>void;sav
     {!closing&&direct&&!existing.length&&<button type="button" className="primary" onClick={()=>void dispatch()}
       disabled={busy||!value.goal.trim()}>{pending.current?'正在发送…':'发送任务'}<I n="plane" size={14}/></button>}
   </>;
-  return <div className="qd-writing qprep"><Modal wide title="准备任务" onClose={dismiss} foot={foot}>
-    <div className="qprep-title">
+  return <div className="qd-writing qprep"><Modal wide title="准备任务" onClose={dismiss} foot={merge?error?<p role="alert">{error}</p>:null:foot}>
+    {merge?<div className="qprep-merge">
+      <p>已有任务草稿。要加入这条待核实的问题吗？</p>
+      <p>{merge.question}</p>
+      <button type="button" onClick={()=>choose(undefined)}>保留原草稿</button>
+      <button type="button" className="primary" onClick={()=>{
+        try{change(checkQuestionDraft(note,merge,value));choose(undefined);show(false)}
+        catch(e){issue(message(e))}
+      }}>追加到草稿</button>
+    </div>:point&&!preview&&!note.taskPreparation&&<p className="helper qprep-scope">
+      {value.excerpts.length?'请核对问题和选中的正文摘录，确认前不会派发。':'请核对问题并选择要带入的原文。'}
+    </p>}
+    {!merge&&<><div className="qprep-title">
       <label htmlFor="qprep-goal">希望 Agent 交付什么？</label>
       <button type="button" onClick={()=>show(!preview)} aria-pressed={preview} disabled={busy}><I n={preview?'pencil':'document'} size={14}/>{preview?'继续编辑':'预览任务'}</button>
     </div>
@@ -161,29 +173,32 @@ function PrepareDialog({note,close,saved}:{note:KnowledgeNote;close:()=>void;sav
     {existing.length?<ExistingTasks rows={existing} hint="本篇已有这项任务。修改会保留在草稿里，补充材料请打开原任务。" busy={busy} open={id=>void openOriginal(id)}/>:
       <p className="helper qprep-scope">{note.studio?.work?.intake?'仅发送目标和选中的材料。':'发送一项任务，交付一份结果。需要分别跟进或排期时，选「分项安排」。'}</p>}
     <div hidden={preview}>
-      <PreparationFields value={value} change={change} invalid={invalid} busy={busy} source={kind=><>
+      <PreparationFields value={value} change={change} invalid={invalid} busy={busy} defaultKind={point?'data':'idea'} source={kind=><>
         <div className="qprep-title"><h3>从笔记取材</h3><small>点选加入「{materialNames[kind]}」</small></div>
         <ExcerptPicker kind={kind} choices={choices} value={value} change={change}/>
       </>}/>
-    </div>
+    </div></>}
   </Modal></div>;
 }
 
-export function PrepareTask({flush,disabled,arrange}:{flush:()=>Promise<KnowledgeNote|undefined>;disabled?:boolean;arrange:(item:Assignment)=>void}){
+export function PrepareTask({flush,disabled,arrange,prepare}:{flush:()=>Promise<KnowledgeNote|undefined>;disabled?:boolean;arrange:(item:Assignment)=>void;prepare?:Ref<(p:NotePoint)=>void>}){
   const side=useSidebar()!;
   const {toast}=useWorkdeck();
   const [note,edit]=useState<KnowledgeNote>();
   const [source,review]=useState<NoteTaskSource>();
   const [busy,wait]=useState(false);
-  async function begin(){
-    if(busy)return;
+  const [point,selectPoint]=useState<NotePoint>();
+  useImperativeHandle(prepare,()=>p=>void begin(p));
+  async function begin(seed?:NotePoint){
+    if(disabled||busy||note||source)return;
     wait(true);
     try{
       const written=await flush();
       const latest=(await readKnowledge()).notes.find(n=>n.id===side.note.id&&!n.archivedAt);
       if(!written||!latest)throw Error('请先保存笔记。');
       if(latest.revision!==written.revision)throw Error('正文已修改，请重新打开核对。');
-      edit(latest);
+      if(seed&&scopeKey(latest.studio?.work?.owner)!==scopeKey(side.note.studio?.work?.owner))throw Error('所属项目已变化，请重新核对。');
+      selectPoint(seed);edit(latest);
     }catch(e){toast(message(e),'error')}
     finally{wait(false)}
   }
@@ -192,14 +207,14 @@ export function PrepareTask({flush,disabled,arrange}:{flush:()=>Promise<Knowledg
       title={side.note.taskPreparation?'继续准备已保存的任务草稿':'整理想法、方法和数据，确认后派发'} onClick={()=>void begin()}><I n="plane" size={15}/><span>交给 Agent</span></button>
     {source?<NoteTaskDialog source={source} onClose={()=>review(undefined)} onOpenTask={target=>{review(undefined);edit(undefined);side.openReceipt({...target,originNoteId:side.note.id})}}
       onDispatched={receipt=>{review(undefined);edit(undefined);side.dispatched(receipt)}}/>:
-      note&&createPortal(<PrepareDialog note={note} close={()=>edit(undefined)} saved={(next,send,agentId)=>{
+      note&&createPortal(<PrepareDialog note={note} point={point} close={()=>edit(undefined)} saved={(next,send,agentId)=>{
         if(send==='save'){edit(undefined);toast('已保存任务草稿');return}
         const draft=next.taskPreparation!,owner=next.studio?.work?.owner;
         if(send==='arrange'){
           edit(undefined);arrange({source:next,request:preparationText(draft),prepared:true});return;
         }
         const candidates=new Set(side.activity?.rows.map(row=>row.snapshot.project.id));
-        edit(next);
+        selectPoint(undefined);edit(next);
         review({noteId:next.id,noteTitle:next.title,lineIndex:0,prepared:true,text:preparationText(draft),
           preparation:{goal:draft.goal,agentId,parallel:send==='parallel',revision:next.revision,scope:scopeKey(owner),project:owner?.project??(candidates.size===1?[...candidates][0]:undefined),sub:owner?.sub}});
       }}/>,document.body)}

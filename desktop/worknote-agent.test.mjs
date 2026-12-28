@@ -3,6 +3,14 @@ import assert from 'node:assert/strict';
 import {fixedPicture,pexelsPhoto,publishedPhoto} from './app/card-pictures.mjs';
 import {desiredPhotos,previewWork,workGuide,workReply} from './app/worknote-agent.mjs';
 
+test('explicit note actions constrain output and require verifiable source phrases',()=>{
+ assert.match(workGuide('talk',false,'questions'),/notePoints.*blocks 为空数组/);
+ assert.match(workGuide('table',false,'organize'),/notePoints.*可编辑的表格/);
+ assert.throws(()=>workGuide('talk',false,'organize'),/本篇操作/);
+ assert.throws(()=>workGuide('table',false,'questions'),/本篇操作/);
+ assert.doesNotMatch(workGuide('talk'),/notePoints/);
+});
+
 test('a progress answer with no match is final, but a malformed payload can still be repaired',async()=>{
  for(const updates of [[],undefined,'invalid']){
    const repair=updates==='invalid';

@@ -15,7 +15,11 @@ import {ChannelPicker} from '../studio/ChannelPicker';
 import type {ChatChannel} from '../../../src/data/chat/channels';
 import {Comments} from './Remarks';
 import {editionNames} from '../../../src/data/workEditions';
-import type {WorkAction,WorkRemark,StudyLens} from '../../../src/data/workNote';
+import type {WorkAction,WorkRemark,StudyLens,NotePoint,NoteAction} from '../../../src/data/workNote';
+import {noteActions,notePrompts,readingBlocks} from '../../../src/data/noteReading';
+import {requiresLocalHandling} from '../../../src/data/chat/commands';
+import {NoteActions,NoteReading,ReadingResult} from './NoteReading';
+import type {WorkInput} from '../../../src/data/workRequest';
 import type {StudioTurn} from '../../../src/data/travelStudio';
 import {stopStudio,type studioJob} from '../../../src/data/studioStore';
 import {turnOffer} from '../../../src/data/workRequest';
@@ -36,8 +40,9 @@ import {BrandDots,Btn,I,type DialogType} from './common';
 import {type Note,type Offer,type Quote,type WorkLink,blockName} from './model';
 import {Visual} from './Media';
 
-export type ChatDraft={text:string;retryOf?:string;media?:TurnMedia;guided?:boolean;feedback?:string;direct?:boolean;retry?:string;channel?:ChatChannel;remarks?:WorkRemark[];lens?:StudyLens;action?:WorkAction;quote?:Quote;decision?:{reuse:boolean}};
+export type ChatDraft={text:string;noteAction?:NoteAction;retryOf?:string;media?:TurnMedia;guided?:boolean;feedback?:string;direct?:boolean;retry?:string;channel?:ChatChannel;remarks?:WorkRemark[];lens?:StudyLens;action?:WorkAction;quote?:Quote;decision?:{reuse:boolean}};
 type Inputs={
+ project?:string;format:boolean;plan:()=>WorkInput;prepare:(p:NotePoint)=>void;refresh:(m:StudioTurn)=>void;
  assignments:WorkTarget[];track:()=>void;changed:boolean;record:(task:WorkTarget)=>void;
  suggested?:ChatChannel;
  n:Note;go:(id:string)=>void;draft:ChatDraft;update:(d:ChatDraft)=>void;hide:()=>void;pin:(id?:string)=>void;
@@ -59,7 +64,7 @@ const hints:Partial<Record<WorkAction,string>>={
  flow:'描述流程，或让助手根据上文绘制…',progress:'今天推进了什么？直接写下进展…',table:'希望比较哪些维度？'
 };
 export function retryDraft(m:StudioTurn):ChatDraft{
- return {text:m.question,media:m.media,retryOf:m.id,retry:m.workspace?m.id:undefined,
+ return {text:m.question,noteAction:m.work?.noteAction,media:m.media,retryOf:m.id,retry:m.workspace?m.id:undefined,
    guided:m.work?.guided,feedback:m.work?.feedback,direct:m.direct,action:m.interpret||m.direct?undefined:m.work?.action??'talk',
    decision:m.resolved?{reuse:!!m.reuse}:undefined,channel:m.channel,quote:m.work?.quote,remarks:m.work?.remarks,lens:m.work?.lens};
 }
@@ -103,6 +108,7 @@ function Turn({p,m,last}:{p:Inputs;m:StudioTurn;last:boolean}){
     {!!refs.length&&<small className="usedScope">参考了 {refs.join('、')}</small>}
     <div className="say"><MessageText role="answer" id={m.id}><StreamingResponse text={text} active={typing}><ResultMarkdown text={typing?streamingMarkdownPreview(text):text}/></StreamingResponse></MessageText></div>
     {m.media?.photoBrief&&<PhotoBriefSources note={side.note} turn={m}/>}
+    {!typing&&<ReadingResult turn={m} n={n} go={p.go} prepare={p.prepare} refresh={()=>p.refresh(m)} busy={!!job||n.locked}/>}
     {!typing&&info?.verifiedImages!==undefined&&<small className="usedScope">{info.verifiedImages?'初稿附有 '+info.verifiedImages+' 张已载入的参考照':'没有通过原页和图片核对的照片，初稿保留图表。'}</small>}
     {!typing&&last&&info?.verifiedImages===0&&<button className="follow" onClick={()=>p.pick('photo')}><I n="picture" size={14}/>补找照片</button>}
     {!typing&&last&&action==='photo'&&info?.issue&&!offer&&!job&&<button className="follow" onClick={()=>p.pick('illustration')}><I n="picture" size={14}/>改用插画</button>}
@@ -129,6 +135,16 @@ export function Chat(p:Inputs){
  const pasted=useNotePaste(side.field,s=>toast(s,'error'),n.locked);
  const hasMarks=!!draft.remarks?.length;
  const needs=currentProduction(n.info)?.brief;
+ const direct=draft.direct&&!action&&!hasMarks&&!quote&&!side.reference;
+ const local=requiresLocalHandling(text);
+ const command=/^\/(?:chat|工作台)\s/iu.test(text.trim());
+ const canChoose=!hasMarks&&!direct&&!local&&!command&&(!action||!!draft.noteAction)&&!pasted.has;
+ const starters=canChoose&&!needs&&!side.hasTasks&&!n.chat.length&&!!readingBlocks(n.paper).length;
+ function choose(noteAction:NoteAction){
+   const custom=text.trim()&&(!draft.noteAction||text!==notePrompts[draft.noteAction]);
+   update({text:custom?text:notePrompts[noteAction],quote,noteAction,action:noteAction==='organize'?'table':'talk'});
+   side.chat();requestAnimationFrame(()=>side.field.current?.focus());
+ }
  const ready=hasMarks?draft.remarks!.every(r=>r.comment.trim()):!!text.trim()||pasted.has;
  const submit=()=>{if(!job&&ready&&!n.locked){latest();p.send(draft,side.reference,pasted.draft,pasted.clear)}};
  return <aside className="assistant" aria-label="批注与对话" hidden={p.hidden}>
@@ -139,8 +155,9 @@ export function Chat(p:Inputs){
     {needs?<><b>{needs.goal||'先准备材料，再一起改文案'}</b>
       <p>{[needs.audience&&'面向'+needs.audience,needs.format==='html'?'HTML 网页':'Markdown 文档'].filter(Boolean).join(' · ')}</p>
       <p>{n.info.intake?'从上方任务逐项补进展或起草小节。':''}也可以在这里补充事实，等材料齐了再起草整篇。</p>
-    </>:<><b>接着这篇笔记，一起梳理</b><p>你可以先写正文。需要资料、配图或流程图时，随时在这里问。</p></>}
-    <div className="emptyActions"><button onClick={()=>p.pick('research')}><I n="globe" size={15}/>查找资料</button>
+    </>:<><b>接着这篇笔记，一起梳理</b><p>{starters?'从整篇开始，或选中正文里的一句话继续问。':'你可以先写正文。需要资料、配图或流程图时，随时在这里问。'}</p></>}
+    {starters&&<NoteActions choose={choose}/>}
+    <div className={'emptyActions'+(starters?' moreNoteActions':'')}><button onClick={()=>p.pick('research')}><I n="globe" size={15}/>查找资料</button>
      <button onClick={()=>open('references')}><I n="attachment" size={15}/>引用其他项目</button></div></div>}
    {n.chat.map((m,i)=><Turn p={p} m={m} key={m.id} last={i===n.chat.length-1}/>)}
    {side.hasTasks&&<ChatTasks latest={latest}/>}
@@ -148,9 +165,12 @@ export function Chat(p:Inputs){
   <div className="promptArea">
    {jump&&<div className="qds-work-tools">{jump}</div>}
    <div className="composer" data-slot="prompt-box" {...pasted.drop}>
+    {local?<small className="readingLocal">本机处理 · 不附加正文</small>:direct?<small className="readingLocal">{pasted.has?'直接对话 · 包含所选附件':'直接对话 · 只发原话'}</small>:command?<small className="readingLocal">工作台查询</small>:
+     !hasMarks&&!side.selected&&<NoteReading plan={p.plan} project={p.project} choose={choose} active={draft.noteAction}
+       refs={scope.length} quote={quote?.range} format={p.format} canChoose={canChoose} tools={!starters} automatic={!action&&!quote&&!side.reference}/>}
     {side.reference&&<ReferencePreview value={side.reference} remove={()=>side.attach(undefined)}/>}
-    {(!!scope.length||quote||action)&&<div className="included">
-      {action&&<button title="清除工具" aria-label={'清除工具 '+brief[action]} onClick={()=>update({...draft,action:undefined})}><span>{brief[action]}</span><I n="close" size={12}/></button>}
+    {!direct&&(!!scope.length||quote||action)&&<div className="included">
+      {action&&<button title="清除工具" aria-label={'清除工具 '+(draft.noteAction?noteActions[draft.noteAction]:brief[action])} onClick={()=>update({...draft,action:undefined,noteAction:undefined})}><span>{draft.noteAction?noteActions[draft.noteAction]:brief[action]}</span><I n="close" size={12}/></button>}
       {quote&&<button title="移除选段" onClick={()=>update({...draft,quote:undefined})}><span>「{quote.range}」</span><I n="close" size={12}/></button>}
       {scope.map(r=><button key={r.key} title={'移除参考 '+r.label} onClick={()=>p.omit(r.key)}><I n="folder" size={13}/><span>{r.title} · {r.label}</span><I n="close" size={12}/></button>)}</div>}
     {(action==='photo'||action==='illustration')&&<div className="imageMode" data-segment-control="" role="group" aria-label="配图方式">

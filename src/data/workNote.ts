@@ -27,7 +27,10 @@ export type WorkPlace={after:string;label:string;replace?:WorkQuote;existing?:Wo
 export type WorkUpdate={schedule?:import('./projections/progressTargets').ProgressSlot;text:string;task:string;selected:boolean;state?:string;version?:number;reason?:string;key:string};
 export type WorkOffer={id:string;data:WorkBlock;additional?:WorkBlock[];to:WorkPlace;alternative?:WorkPlace;
  changes?:SuggestedChange[];edition?:Edition&{title:string;revision:number};fromBody?:WorkQuote;parts?:WorkUpdate[];owner?:string;matched?:string;alsoBody?:boolean;sync?:boolean;retryOnly?:boolean};
-export type WorkSelection={action:WorkAction;assignmentStamp?:Record<string,string>;guided?:boolean;feedback?:string;remarks?:WorkRemark[];lens?:StudyLens;revision?:number;cursor?:string;quote?:WorkQuote;anchor?:import('./knowledgeNotes').NoteSelection;owner?:string;refs:string[];base?:WorkBlock;offer?:WorkOffer};
+export type NoteAction='organize'|'questions';
+export type NotePoint={quote:string;question:string};
+export type WorkSelection={action:WorkAction;noteAction?:NoteAction;reading?:{total:number;partial:boolean;quoteCut:boolean;stamp:string};
+ assignmentStamp?:Record<string,string>;guided?:boolean;feedback?:string;remarks?:WorkRemark[];lens?:StudyLens;revision?:number;cursor?:string;quote?:WorkQuote;anchor?:import('./knowledgeNotes').NoteSelection;owner?:string;refs:string[];base?:WorkBlock;offer?:WorkOffer};
 export type WorkBinding={
  production?:import('./workProduction').WorkProduction;
  intake?:import('./workIntake').WorkArrangement;
@@ -39,12 +42,13 @@ export type WorkInfo=WorkBinding&{
  deliveries?:Record<string,{updates:WorkUpdate[];quote?:WorkQuote;done?:boolean;cancelled?:boolean}>;
 };
 export type WorkAnswer={
+ notePoints?:NotePoint[];
  verifiedImages?:number;
  title?:string;changes?:{index:number;text:string;explanation?:string}[];answer:string;section?:string;target?:string;links:WorkLink[];blocks:WorkBlock[];used:string[];
  updates:{text:string;match:string;reason?:string;state?:string;certain:boolean}[];
  issue?:string;
 };
-export type WorkRequest={action:WorkAction;adviceOnly?:boolean};
+export type WorkRequest={action:WorkAction;adviceOnly?:boolean;noteAction?:NoteAction};
 export const newBlock=(type:WorkKind,text:string,fields:Partial<WorkBlock>={}):WorkBlock=>({id:crypto.randomUUID(),type,text,...fields});
 export const scopeKey=(s?:WorkScope)=>s?JSON.stringify([s.project,s.sub||'']):'';
 export const taskKey=(project:string,task:string)=>JSON.stringify([project,task]);
@@ -99,6 +103,14 @@ export function parseWorkAnswer(v:unknown,provider:string):WorkAnswer|undefined{
  const out:WorkAnswer={answer,links,section:clean(v.section,100),target:clean(v.target,100),used:arr(v.used).map(x=>clean(x,16)).filter(Boolean).slice(0,8),blocks:[],updates:[]};
  const title=clean(v.title,85);
  if(title)out.title=title;
+ if(Array.isArray(v.notePoints)){
+   const points:NotePoint[]=[];
+   for(const row of v.notePoints.slice(0,6)){
+     if(record(row)&&typeof row.quote==='string'&&row.quote.length<=180&&typeof row.question==='string'&&row.question.length<=300)
+       points.push({quote:row.quote.trim(),question:row.question.trim()});
+   }
+   if(points.length)out.notePoints=points;
+ }
  if(Array.isArray(v.changes)){
    const rows=arr(v.changes).map(x=>record(x)?x:{});
    if(rows.length<=8&&rows.every(x=>Number.isInteger(x.index)&&Number(x.index)>0&&Number(x.index)<=8&&

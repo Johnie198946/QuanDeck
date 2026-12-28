@@ -1,10 +1,22 @@
 import type {KnowledgeNote} from './knowledgeNotes';
 import {mutateKnowledge} from './knowledgeStore';
-import {scopeKey} from './workNote';
+import {scopeKey,type NotePoint} from './workNote';
+import {emptyPreparation} from './taskPreparation';
 import {materialKinds,preparationText,maskedExcerpt,checkMaterialText,type TaskPreparation} from './taskPreparation';
 import {preparationChoices} from './taskExcerpts';
 export * from './taskPreparation';
 export * from './taskExcerpts';
+
+// This is an editable proposal. Only the caller's existing save/send gestures
+// can persist it. A suggested question never becomes a source excerpt.
+export function checkQuestionDraft(note:KnowledgeNote,point:NotePoint,base=emptyPreparation()){
+  const goal=base.goal.split('\n').includes(point.question)?base.goal:[base.goal,point.question].filter(Boolean).join('\n');
+  if(goal.length>1000)throw Error('合并后目标超过 1,000 字，请先精简原草稿。');
+  const matches=point.quote?preparationChoices(note).filter(row=>row.source==='正文'&&row.text.includes(point.quote)):[];
+  const row=matches.length===1&&matches[0].text.indexOf(point.quote)===matches[0].text.lastIndexOf(point.quote)?matches[0]:undefined;
+  const excerpts=row&&!base.excerpts.some(x=>x.key===row.key)?[...base.excerpts,{...row,kind:'data' as const}]:base.excerpts;
+  return {...base,goal,excerpts};
+}
 
 export function checkPreparation(note:KnowledgeNote,value:TaskPreparation){
   if(!value.goal.trim())throw Error('请先写下希望 Agent 交付的结果。');

@@ -20,11 +20,12 @@ import {useEffect,useLayoutEffect,useMemo,useRef,useState,useSyncExternalStore,t
 import {useWorkdeck} from '../../../src/state/WorkdeckContext';
 import type {KnowledgeNote} from '../../../src/data/knowledgeNotes';
 import {editStudio,linkStudioProject,studioJob,submitStudio,watchStudio} from '../../../src/data/studioStore';
-import {blockAtLine,markAt,readWorkBlock} from '../../../src/data/workPaper';
+import {readingStamp,readingChange} from '../../../src/data/noteReading';
+import {blockAtLine,markAt,paperText,readWorkBlock} from '../../../src/data/workPaper';
 import {appendSelectedProgress,changeWork,manualProgress,type ProgressEntry} from '../../../src/data/workStore';
 import {progressCommand,progressText} from '../../../src/data/studioCapture';
 import {generalReview,validateRemarks} from '../../../src/data/workEditions';
-import {scopeKey,type WorkAction} from '../../../src/data/workNote';
+import {scopeKey,type WorkAction,type NotePoint} from '../../../src/data/workNote';
 import {requestWork,turnOffer} from '../../../src/data/workRequest';
 import {arrangedTasks,assignmentChanges,writingDirectory} from '../../../src/data/projections/workWriting';
 import {readableDocument} from '../../../src/data/documentText';
@@ -87,7 +88,11 @@ export function WorkWorkspace({note,notes,openNote,back,backLabel,formatting,pro
  const [pending,setPending]=useState<Offer>(),[waiting,notify]=useState('');
  const arrived=useRef(false),last=useRef(''),sent=useRef(0),guard=useRef(false),ref=useRef<HTMLDivElement>(null);
  const pinTurn=studio.turns.find(m=>m.id===info.pin&&m.result);
- const n:Note={id:note.id,paper,undo,redo,info,pending,owner:scopeKey(info.owner),project:info.owner,chat:studio.turns,tasks,occurrences,locked};
+ const prepare=useRef<((point:NotePoint)=>void)|null>(null);
+ const stamp=useMemo(()=>readingStamp(paper),[paper]);
+ const proposed=pending&&studio.turns.find(t=>t.id===pending.id)?.work;
+ const stalePending=proposed?.noteAction?readingChange(proposed,stamp,info):undefined;
+ const n:Note={stamp,stalePending,id:note.id,paper,undo,redo,info,pending,owner:scopeKey(info.owner),project:info.owner,chat:studio.turns,tasks,occurrences,locked};
  const alert=(e:unknown)=>toast(message(e),'error');
  function update(d:ChatDraft){
    write(d);
@@ -163,6 +168,7 @@ export function WorkWorkspace({note,notes,openNote,back,backLabel,formatting,pro
  };
  function apply(){
    if(!pending)return;
+   if(stalePending){toast(stalePending+'，请按最新正文重问。');return}
    void w.apply(pending,ids=>{
      setPending(undefined);notify('');pendingRef.current=undefined;
      if(ids.length){point(ids.at(-1)!);go(ids[0])}
@@ -272,7 +278,7 @@ export function WorkWorkspace({note,notes,openNote,back,backLabel,formatting,pro
  function suggest(s:string,k?:string,q?:Quote){
    if(s==='把这段记为进展'){record({text:k||'',quote:q});return}
    if(q){void send({text:s,quote:q});return}
-   update({...draft,action:k as WorkAction});askFocus();
+   update({...draft,action:k as WorkAction,noteAction:undefined,direct:undefined});askFocus();
  }
  async function send(submitted:ChatDraft,reference?:NoteReference,paste?:NotePaste,clear?:()=>void){
    const last=note.studio?.turns.at(-1);
@@ -297,6 +303,7 @@ export function WorkWorkspace({note,notes,openNote,back,backLabel,formatting,pro
    if(next){update({text:'',channel:next==='auto'?undefined:next});askFocus();return}
    guard.current=true;
    try{
+     if(d.noteAction&&withMedia)throw Error('本篇操作只处理文字，请移除附件或清除本篇操作。');
      const formatted=format?await formatting.flush():undefined;
      const saved=formatted||await w.flush();
      const incoming=studioInput(d.text,{studio:saved.studio,selected:d.channel,images:simple?paste?.images:undefined,direct:d.direct});
@@ -318,7 +325,8 @@ export function WorkWorkspace({note,notes,openNote,back,backLabel,formatting,pro
      const recall=!prior&&conversational&&!d.channel&&!d.retry&&!!info.owner&&!requiresLocalHandling(question)&&asksProjectMemory(question);
      const workspace=prior||withMedia?undefined:prepareQuestion({area:'note',text:d.text,context,channel:d.channel,retry:d.retry,
        retryScope:d.retry?saved.studio?.turns.find(turn=>turn.id===d.retry)?.workspace:undefined,parent:saved.studio?.turns.at(-1)?.id,
-       origin:{noteId:saved.id,projectId:info.owner?.project},explicitOnly:recall||incoming.reuse||!!reference||!!pending||!!d.remarks?.length||!!d.lens||!!d.action&&d.action!=='talk'});
+       origin:{noteId:saved.id,projectId:info.owner?.project},explicitOnly:!!d.noteAction||recall||incoming.reuse||!!reference||!!pending||!!d.remarks?.length||!!d.lens||!!d.action&&d.action!=='talk'});
+     if(d.noteAction&&!workspace&&requiresLocalHandling(question))throw Error('请清除本篇操作后再使用本机指令。');
      const route=!prior&&conversational?incoming.route:undefined;
      if(!workspace&&!route?.stage&&route?.channel==='travel'&&startsTrip(question,d.channel)){chooseOutput('travel');return}
      const purpose=d.media?.photoBrief??incoming.purpose;
@@ -328,7 +336,8 @@ export function WorkWorkspace({note,notes,openNote,back,backLabel,formatting,pro
      const action=workspace||recall||route?.stage||withMedia&&!d.action&&!q?'talk':route?.mode==='write'?channelEdition(channel):d.action;
      const table=pending?.data.type==='matrix'?pending.data:undefined;
      const paper=formatted&&formatted.revision!==note.revision?undefined:w.current.current;
-     const input=requestWork(saved,{...dir,tasks},question,purpose?'talk':action,cursor,q,paper,table,{remarks:d.remarks,lens:d.lens,channel,preview:pending,decision:purpose?{reuse:true}:route?.stage?{reuse:incoming.reuse}:recall?{reuse:false}:d.decision,feedback:d.feedback,guided:d.guided});
+     const input=requestWork(saved,{...dir,tasks},question,purpose?'talk':action,cursor,q,paper,table,{
+       noteAction:workspace?undefined:d.noteAction,referenceChars:reference?referenceContext('',reference).length:0,remarks:d.remarks,lens:d.lens,channel,preview:pending,decision:purpose?{reuse:true}:route?.stage?{reuse:incoming.reuse}:recall?{reuse:false}:d.decision,feedback:d.feedback,guided:d.guided});
      const interpret=prior?prior.interpret:route&&!workspace&&!recall&&!d.lens?
        studioIntent(question,saved.studio,route,d.channel):undefined;
      if(!workspace&&pending){await storePreview(pending,false);setPending(undefined);pendingRef.current=undefined}
@@ -337,7 +346,7 @@ export function WorkWorkspace({note,notes,openNote,back,backLabel,formatting,pro
      await submitStudio(saved,'note',input.question,undefined,input,{continuation,paste,media:d.media,photoBrief:purpose,workspace,reference,channel,interpret,reuse:d.decision?.reuse,
        prepareWork:(action,channel,reuse)=>requestWork(saved,{...dir,tasks},question,action,cursor,undefined,paper,table,
          {channel,preview:pending,decision:{reuse}}),
-       sources:prior||withMedia?undefined:writingSources(api,d.text,info.owner?.project),onSaved:()=>{
+       sources:prior||withMedia||d.noteAction?undefined:writingSources(api,d.text,info.owner?.project),onSaved:()=>{
        clear?.();
        if(submitted===draft){
          if(currentDraft.current===submitted)update({text:''});
@@ -361,6 +370,12 @@ export function WorkWorkspace({note,notes,openNote,back,backLabel,formatting,pro
    revealEditor:compact?()=>onChat(false):undefined,
    reveal:returnChat,edit:()=>leave(()=>formattingOpen(true)),empty:!formatting.hasWork,
    startInChat:!formatting.hasWork||!!job||!!info.pending||!!progressId||!!draft.remarks?.length||!!draft.quote||!!draft.action||!!draft.text.trim()});
+ const planReading=useMemo(()=>{
+   let cached:ReturnType<typeof requestWork>|undefined;
+   return ()=>cached??=requestWork({...note,title:paper.title,body:paperText(paper.blocks)},{...dir,tasks},
+     draft.text.trim(),draft.action,cursor,draft.quote,paper,pending?.data.type==='matrix'?pending.data:undefined,
+     {noteAction:draft.noteAction,channel:draft.channel,preview:pending,referenceChars:side.reference?referenceContext('',side.reference).length:0});
+ },[note,paper,dir,tasks,draft,cursor,pending,side.reference]);
  const related=useMemo(()=>arrangedTasks(info,note.id,tasks),[info,note.id,tasks]);
  const recordTask=(task:typeof tasks[number])=>record({text:'',task});
  const sourceStamp=studio.turns.find(t=>t.id===(job?.id||info.pending))?.work?.assignmentStamp;
@@ -383,7 +398,7 @@ export function WorkWorkspace({note,notes,openNote,back,backLabel,formatting,pro
       arrange={()=>leave(()=>arrange({request:info.intake?.pending?.request||draft.text.trim()||w.source.current.title||studio.seed,source:w.source.current}))}
       organize={()=>chooseOutput('briefing')} record={recordTask}
       ask={d=>{returnChat();void send(d)}}/>
-    <PrepareTask arrange={arrange} flush={format?formatting.flush:w.flush} disabled={locked||!!job}/>
+    <PrepareTask prepare={prepare} arrange={arrange} flush={format?formatting.flush:w.flush} disabled={locked||!!job}/>
     <DocumentImpact check={side.check} editing={side.editing}/>
     <span className="grow"/>
     <small className="saved" title={w.status}><I n={w.fault?'alert':w.status==='保存中'?'clock':'check'} size={14}/><span>{w.status}</span></small>
@@ -403,18 +418,24 @@ export function WorkWorkspace({note,notes,openNote,back,backLabel,formatting,pro
    {!focus&&(format||showChat&&!solo)&&<div className="mobileTabs"><button aria-pressed={showChat&&!solo} onClick={returnChat}>批注与对话</button><button aria-pressed={!showChat||solo} onClick={()=>onChat(false)}>正文{n.pending&&' · 待插入'}</button></div>}
    <div className="workspace">
     {focus&&pinTurn&&<Pinned m={pinTurn} exit={returnChat} unpin={()=>void patch({pin:undefined}).catch(alert)} link={source}/>}
-    <Chat hidden={focus||solo} n={n} assignments={related} record={recordTask} track={()=>track(true)} changed={changed} suggested={studioRoute(draft.text,studio).channel} go={go} draft={draft} update={update} hide={()=>collapse(true)} open={open} link={source} preview={preview} locate={locate} job={job} send={send}
+    <Chat format={format} project={owner?ownerName:undefined} plan={planReading} prepare={p=>prepare.current?.(p)}
+     refresh={m=>{
+       if(draft.text.trim()||draft.action||draft.quote||draft.remarks?.length){toast('请先处理输入框中的草稿。');return}
+       const action=m.work?.noteAction;
+       update({text:m.question,noteAction:action,action:action?m.work?.action:undefined});
+       side.chat();askFocus();
+     }} hidden={focus||solo} n={n} assignments={related} record={recordTask} track={()=>track(true)} changed={changed} suggested={studioRoute(draft.text,studio).channel} go={go} draft={draft} update={update} hide={()=>collapse(true)} open={open} link={source} preview={preview} locate={locate} job={job} send={send}
      pin={pin=>{void patch({pin}).catch(alert);fullscreen(true);onChat(false);sourceTab(false)}}
      pick={action=>{
        if(draft.remarks?.length){toast('请先发送或移除标记');return}
-       update({...draft,action,channel:undefined,direct:undefined});askFocus();
+       update({...draft,action,noteAction:undefined,channel:undefined,direct:undefined});askFocus();
      }}
      omit={key=>void saveProject({owner:info.owner,refs:info.refs.filter(a=>a.key!==key)}).catch(alert)}/>
     {!focus&&!solo&&<div className="resizer" role="separator" aria-label="调整对话宽度" aria-orientation="vertical" tabIndex={0} aria-valuemin={280} aria-valuemax={620} aria-valuenow={width||382} onKeyDown={e=>{if(e.key.startsWith('Arrow')){e.preventDefault();resize(Math.max(280,Math.min(620,(width||382)+(e.key==='ArrowLeft'?-25:25))))}}} onDoubleClick={()=>resize(0)}
      onPointerDown={e=>{e.preventDefault();e.currentTarget.setPointerCapture(e.pointerId)}} onPointerMove={e=>{if(e.currentTarget.hasPointerCapture(e.pointerId))resize(Math.max(280,Math.min(innerWidth*.48,620,e.clientX-e.currentTarget.parentElement!.getBoundingClientRect().x)))}}/>}
     {format?<FormatPane source={formatting} at={formatAt} done={()=>{formattingOpen(false);locateFormat(undefined)}}/>:<Paper owner={owner} assignments={related} sourceNote={info.sourceNote&&notes.some(m=>m.id===info.sourceNote!.id)?()=>leave(()=>openNote(info.sourceNote!.id)):undefined} annotate={annotate} marks={draft.remarks||pending?.changes?.filter(m=>!m.skip)||(job?studio.turns.at(-1)?.work?.remarks:undefined)} format={at=>leave(()=>{locateFormat(at===undefined?undefined:{line:at});formattingOpen(true)})} n={n} cursor={cursor} setCursor={point} open={open} peek={source} pending={preview} apply={apply} edit={edit}
      paste={(at,input)=>void w.paste(at,input,id=>{point(id);requestAnimationFrame(()=>focusBlock(id))})}
-     title={t=>modify('title',p=>({...p,title:t}),'修改标题')} add={add} remove={remove} quote={q=>{if(draft.remarks?.length){toast('请先发送或移除标记');return}update({...draft,quote:q});askFocus()}}
+     title={t=>modify('title',p=>({...p,title:t}),'修改标题')} add={add} remove={remove} quote={q=>{if(draft.remarks?.length){toast('请先发送或移除标记');return}update({...draft,quote:q,direct:undefined});askFocus()}}
      toggle={compact?returnChat:()=>collapse(false)} solo={(compact||solo)&&!focus} go={go} suggest={suggest} message={s=>toast(s)} sourceTab={tab} switchSource={sourceTab} selectRef={refQuote}/>}
    </div>
   </div>

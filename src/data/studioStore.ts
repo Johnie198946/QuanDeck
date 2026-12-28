@@ -16,6 +16,7 @@ import {isLocalOnly} from './chat/commands';
 import {channelEdition,channelFormat,editionChannel,mentionsLastAnswer,requestedChannel,type ChatChannel} from './chat/channels';
 import {markdown,readPaper,stampPaper} from './workPaper';
 import {makeOffer,type WorkInput} from './workRequest';
+import {verifiedPoints} from './noteReading';
 import {acceptsLastDraft,itineraryAction,sameTripOwner,sameTripRequest,tripOwner} from './tripContinuity';
 import {checkReference,referenceContext,type NoteReference} from './noteDiscussion';
 import {scopeKey,type WorkAction,type WorkInfo,type WorkBlock} from './workNote';
@@ -1116,7 +1117,7 @@ export async function submitStudio(note:KnowledgeNote,mode:StudioMode,question:s
   if(interpret)mode=interpret.scope==='work'?'note':'ideas';
   const writing=mode==='note'||mode==='write';
   const channel=writing?(editionChannel(work?.selection.action)??submission?.channel??(work?.selection.action==='research'?'research':
-    work&&['draft','talk','table'].includes(work.selection.action)?requestedChannel(user):undefined)):undefined;
+    work&&!work.selection.noteAction&&['draft','talk','table'].includes(work.selection.action)?requestedChannel(user):undefined)):undefined;
   let profile=photoBrief?submission?.channel:interpret||channel==='travel'?undefined:channel;
   const context=reference?referenceContext(work?.context??studioContext(inStudio(note),mode,profile,user),reference,work?.requiredContextChars):undefined;
   let tickets=mode==='flights'?studioFlightInput(inStudio(note),user,requestId):undefined;
@@ -1139,7 +1140,7 @@ export async function submitStudio(note:KnowledgeNote,mode:StudioMode,question:s
   const failed=link&&failedNoteTurn(note.studio,link.text);
   const resumedPlan=failed&&failed.id===link?.turnId&&failed.question===user?failed.methodPlan:undefined;
   const fields=(resolved=false)=>({mode,
-    methodPlan:direct||query||impact||original||reference||operation||interpret&&!resolved?undefined:
+    methodPlan:direct||query||impact||original||reference||operation||work?.selection.noteAction||interpret&&!resolved?undefined:
       resumedPlan??studioMethodPlan(note.studio,authored,{mode,channel:profile,action:work?.selection.action,lens:work?.selection.lens,photos:!!photoBrief,resolved}),
     ...dialogue&&{dialogue:true},channel:profile,work:work?.selection,flight:tickets?.flight,...operation&&{operation},
     ...note.studio?.kind==='travel'&&{tripOwner:tripOwner(note.studio),tripDestination:note.studio.trip?.destination},
@@ -1309,7 +1310,8 @@ export async function submitStudio(note:KnowledgeNote,mode:StudioMode,question:s
         ...initial.expansion&&saved.studio&&{expandIdeas:{
           seen:studioPlaces(saved.studio).slice(0,240).map(p=>[p.name,p.region,p.local] as [string,string,string])}},
         ...mode==='plan'&&!work&&{planBrief:itineraryBrief(saved,context,resume)},pictures,
-        work:work&&{action:work.selection.action,...work.selection.action==='talk'&&(work.selection.guided||work.selection.feedback)&&{adviceOnly:true}}});
+        work:work&&{action:work.selection.action,...work.selection.noteAction&&{noteAction:work.selection.noteAction},
+          ...work.selection.action==='talk'&&(work.selection.guided||work.selection.feedback)&&{adviceOnly:true}}});
       if('route' in reply)throw Error('本次回复没有完成，请重试。');
       return reply;
     };
@@ -1373,6 +1375,11 @@ export async function submitStudio(note:KnowledgeNote,mode:StudioMode,question:s
     // Include routing, waiting, any user authorization and provider retries.
     // Capture before saving the answer so an unrelated storage delay stays separate.
     const timing=clock.finish();
+    if(result.work?.notePoints){
+      const checked=work?.selection.noteAction?verifiedPoints(result.work.notePoints,work.paper,work.excerpt||'',work.selection.quote):[];
+      if(checked.length)result.work.notePoints=checked;
+      else delete result.work.notePoints;
+    }
     if(!initial.dialogue)await verifyStudioPictures(result,stopped);
     await progressSaved;
     // The resolved turn drops its routing hint. Retain the one admitted
