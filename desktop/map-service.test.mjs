@@ -4,8 +4,51 @@ import {mkdtemp, readdir, rm} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import path from 'node:path';
 import {registerMapService} from './app/map-service.mjs';
-import {noteMapRequest,queryJourney} from './app/note-google-map.mjs';
+import {noteMapRequest,queryJourney,routeOverlay} from './app/note-google-map.mjs';
 import {lookupNoteMapDirections,lookupNoteMapPlaces} from './app/note-map-directions.mjs';
+
+test('responsive map labels avoid panels without moving or reidentifying the stop',async()=>{
+  class OverlayView{
+    static preventMapHitsFrom(){}
+    getPanes(){return {overlayMouseTarget:{append(){}}}}
+    getMap(){return this.map}
+    getProjection(){return {fromLatLngToDivPixel:()=>({x:225,y:260}),fromLatLngToContainerPixel:()=>({x:225,y:260})}}
+    setMap(map){this.map=map;this.onAdd();this.draw()}
+  }
+  const map={getDiv:()=>({clientWidth:450,clientHeight:620})};
+  const Marker=routeOverlay({OverlayView,LatLng:class{}});
+  function pin(atlas){
+    const attributes={},style={setProperty(k,v){this[k]=v}};
+    const content={style,setAttribute(k,v){attributes[k]=v},remove(){}};
+    const marker=new Marker({map,position:{lat:35, lng:135},content,zIndex:1,atlas,index:0,title:'巴士总站'});
+    return {attributes,style,marker};
+  }
+  const stop=pin(true);
+  await Promise.resolve();
+  const {left,top}=stop.style,caption=stop.style['--caption-x'];
+  assert.equal(stop.attributes['data-caption'],'on');
+  Marker.setControlBoxes([[120,237,204,280]]);
+  await Promise.resolve();
+  assert.notEqual(stop.style['--caption-x'],caption);
+  const moved=stop.style['--caption-x'];
+  for(const boxes of [null,[[NaN,0,0,0]],[['invalid',0,20,20]],[[234,0,50,22]],Array(13).fill([0,0,20,30])]){
+    Marker.setControlBoxes(boxes);await Promise.resolve();
+    assert.equal(stop.style['--caption-x'],moved);
+  }
+  Marker.setControlBoxes([]);await Promise.resolve();
+  assert.equal(stop.style['--caption-x'],caption);
+  assert.equal(stop.style.left,left);assert.equal(stop.style.top,top);
+  assert.deepEqual(stop.marker.point,{lat:35,lng:135});
+  stop.marker.onRemove();
+  const route=pin(false);
+  await Promise.resolve();
+  assert.equal(route.attributes['data-below'],'false');
+  Marker.setControlBoxes([[0,190,450,240]]);
+  await Promise.resolve();
+  assert.equal(route.attributes['data-below'],'true');
+  assert.equal(route.style.left,left);assert.equal(route.style.top,top);
+  route.marker.onRemove();
+});
 
 test('a regional viewport never becomes a street address in Google directions',async()=>{
   const area={label:'大阪',address:'日本',lat:34.69,lon:135.50,areaZoom:11};

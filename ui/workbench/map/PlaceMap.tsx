@@ -10,7 +10,7 @@ import type {PublicPath} from '../../../src/data/maps/publicTrip';
 import { hasPoint, type LocatedStop, type ReadingStop } from '../../../src/data/maps/readingPlace';
 import streets from '../reading-shanghai-map.svg';
 import './place-map.css';
-import {placeTripLabels} from './tripLabels';
+import {placeTripLabels,watchTripControls,type TripControlBox} from './tripLabels';
 import {tripLayer,rasterLayer} from './tripTerrain';
 
 // The bundled OpenFreeMap drawing covers precisely tile 13720/6694 at zoom 14.
@@ -51,6 +51,7 @@ export function PlaceMap({selected, stops, stopIndex, local, frameStops = false,
   const [tileStatus, setTileStatus] = useState<'ready'|'loading'|'failed'>('ready');
   const initialSelection = useRef<string | undefined>(undefined);
   const adjusted=useRef(false);
+  const controls=useRef<TripControlBox[]>([]);
   const selectedZoom=zooms?.[stopIndex];
   const { preferences: { avatar } } = usePreferences();
   const source = stops.length ? stops : [selected];
@@ -83,7 +84,7 @@ export function PlaceMap({selected, stops, stopIndex, local, frameStops = false,
       index, marker, el:marker.getElement(), point:map.latLngToContainerPoint(marker.getLatLng()),
     }));
     if(numbers&&map.getContainer().closest('.qds-atlas')){
-      placeTripLabels(entries,viewport,stopIndex,!paths?.length);
+      placeTripLabels(entries,viewport,stopIndex,!paths?.length,controls.current);
       return;
     }
     if(numbers){
@@ -251,8 +252,11 @@ export function PlaceMap({selected, stops, stopIndex, local, frameStops = false,
       });
     });
     map.on('move zoomend resize viewreset', arrange);
+    const unwatch=numbers?watchTripControls(map.getContainer(),boxes=>{controls.current=boxes;arrange()}):undefined;
     arrange();
     return () => {
+      unwatch?.();
+      controls.current=[];
       observer.disconnect();
       host.removeEventListener('pointerdown', manual);
       host.removeEventListener('keydown', manual);

@@ -35,6 +35,15 @@ await withIsolatedPage({viewport:{width:1440,height:928},locale:'zh-CN'},async p
   }
   try{
     await page.route('**/*',r=>new URL(r.request().url()).origin===origin?r.continue():r.abort());
+    // Only numeric rectangles should be sent to the map frame, including
+    // after it is reused or the parent list expands without resizing it.
+    await page.addInitScript(()=>{
+      if(window===window.top)return;
+      window.seenBoxes=[];
+      addEventListener('message',event=>{
+        if(event.source===window.parent&&Array.isArray(event.data?.controlBoxes))window.seenBoxes.push(event.data.controlBoxes);
+      });
+    });
     const {calls,sessions}=await installTripProvider(page,origin,points);
     await installTravelRenderer(page,key,shape);
     await page.goto(origin,{timeout:60000});
@@ -86,11 +95,36 @@ await withIsolatedPage({viewport:{width:1440,height:928},locale:'zh-CN'},async p
     const cluster=pins.and(frame.locator('[data-count="2"]')).first();
     await cluster.waitFor();
     await page.getByText('已保存旅行条件，后续建议会沿用',{exact:true}).waitFor({state:'hidden'});
+    async function checkControls(){
+      await page.waitForFunction(()=>{
+        const frame=document.querySelector('.qds-atlas iframe[data-note-map-frame]');
+        if(!frame?.contentWindow?.seenBoxes?.length)return false;
+        const boxes=frame.contentWindow.seenBoxes.at(-1),base=frame.getBoundingClientRect();
+        const find=document.querySelector('.qds-atlas .qds-map-find').getBoundingClientRect();
+        return boxes.some(([l,t,r,b])=>Math.abs(l+base.x-find.left)<2&&Math.abs(b+base.y-find.bottom)<2);
+      });
+      const layout=await frame.locator('body').evaluate(()=>{
+        const boxes=window.seenBoxes.at(-1);
+        const names=Array.from(document.querySelectorAll('.pin[data-caption=on]:not([hidden]) .name'));
+        return {boxes,count:names.length,collisions:names.filter(name=>{
+          const r=name.getBoundingClientRect();
+          return boxes.some(([x,y,right,bottom])=>r.left<right&&r.right>x&&r.top<bottom&&r.bottom>y);
+        }).map(name=>name.textContent)};
+      });
+      assert.ok(layout.boxes.length>=3&&layout.boxes.every(b=>b.length===4&&b.every(Number.isFinite)));
+      assert.ok(layout.count>=2);
+      assert.deepEqual(layout.collisions,[]);
+    }
+    await checkControls();
+    const dialogIcons=await page.locator('.qds-chat .qds-suggestions .qds-no-image[data-symbol]').evaluateAll(nodes=>nodes.map(el=>el.dataset.symbol));
+    assert.deepEqual(dialogIcons.slice(0,3),['park','onsen','fork-knife']);
     await shot('04-atlas');
     await button(atlas,'地点列表').click();
     const list=atlas.getByRole('group',{name:'地图地点列表'});
     assert.equal(await list.locator('.qds-map-option').count(),10);
+    await checkControls();
     await shot('list');await button(list,'收起').click();
+    await checkControls();
     await cluster.click();
     await pins.and(frame.locator('[data-glyph="fork-knife"]')).click();
     await atlas.locator('.qds-map-card').getByText('山水寿司',{exact:true}).waitFor();

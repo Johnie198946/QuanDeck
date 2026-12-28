@@ -124,6 +124,20 @@
 :is(.qds-work,.qds-modal) .qds-visual img:not([data-ready]),.qds-gallery button img:not([data-ready]){opacity:0}
 :is(.qds-work,.qds-modal) button:hover .qds-visual img,.qds-work button.qds-visual:hover img{transform:scale(1.035)}
 .qds-no-image{display:grid;place-items:center;color:var(--qr-muted);background:linear-gradient(145deg,var(--qr-canvas),var(--qr-hover))}
+.qds-no-image[data-symbol]{
+  --place-ink:#566c7e;
+  background:color-mix(in srgb,var(--place-ink) 12%,var(--qr-surface));
+  color:color-mix(in srgb,var(--place-ink) 76%,var(--qr-copy));
+}
+.qds-no-image[data-category="游玩"]{--place-ink:#377765}
+.qds-no-image[data-category="住宿"]{--place-ink:#776196}
+.qds-no-image[data-category="餐饮"]{--place-ink:#aa572d}
+.qds-no-image[data-category="购物"]{--place-ink:#975773}
+.qds-no-image[data-category="交通"]{--place-ink:#316da4}
+.qds-no-image[data-symbol]>svg{
+  width:clamp(21px,32cqw,46px);height:auto;aspect-ratio:1;box-sizing:border-box;
+  padding:clamp(3px,6cqw,10px);border-radius:50%;background:var(--qr-surface);box-shadow:0 1px 3px #17202714;
+}
 .qds-illustration,.qds-illustration>svg,.qds-visual[data-place-cover]>img{position:absolute;inset:0;width:100%;height:100%;display:block;pointer-events:none}
 .qds-illustration>span{position:absolute;top:7px;left:7px;font:500 11px/1.45 system-ui;white-space:nowrap;color:white;background:#101114bf;border-radius:6px;padding:2px 6px}
 .qds-visual:has(>img[data-ready])>.qds-no-image,.qds-visual:has(>img[data-ready])>.qds-illustration,.qds-shot:has(>img[data-ready])>.qds-illustration{display:none}

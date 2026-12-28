@@ -178,7 +178,29 @@ await withIsolatedPage({viewport:{width:1400,height:930},locale:'zh-CN',reducedM
       await map.locator('.leaflet-tile-loaded').first().waitFor();
       assert.equal(await map.locator('.qr-map-marker').count(),3);
       await page.waitForFunction(()=>[...document.querySelectorAll('#qds-article .leaflet-tile')].every(i=>i.complete));
-      await shot('04-main');
+      async function checkLabels(){
+        await page.waitForFunction(()=>{
+          const area=document.querySelector('#qds-article .qds-atlas');
+          const rects=selector=>Array.from(area.querySelectorAll(selector),el=>el.getBoundingClientRect()).filter(r=>r.width&&r.height);
+          const cards=rects('.qr-map-marker:not([hidden]) > span');
+          const controls=rects('.qr-map-zoom, .qds-position, .qds-map-head, .qds-map-card, .qds-map-find');
+          return cards.length===3&&controls.length>=4&&cards.every(r=>controls.every(c=>
+            r.right<=c.left||r.left>=c.right||r.bottom<=c.top||r.top>=c.bottom));
+        });
+      }
+      await checkLabels();await shot('04-main');
+      await page.setViewportSize({width:930,height:752});
+      await button(atlas,'查看全部站点').click();
+      await checkLabels();
+      const covered=await atlas.evaluate(el=>{
+        const box=el.getBoundingClientRect();
+        return [...document.querySelectorAll('.qd-toasts:not(.is-project-space) .qd-toast')].some(n=>n.getBoundingClientRect().right>box.left);
+      });
+      assert.equal(covered,false,'a saved-conditions notice must not cover the route in split view');
+      await shot('04-controls');
+      await page.setViewportSize({width:1400,height:930});
+      await button(atlas,'查看全部站点').click();
+      await checkLabels();
     }
     await button(atlas,'路线图 · 4 站').click();
     await atlas.locator('.qdr-stage').nth(2).click();

@@ -8,6 +8,7 @@ import {desktopHost, type GoogleNoteRoute, type GoogleNotePoint, type PlaceGuide
 import {attachNoteMap,noteMapGeneration,releaseNoteMap,subscribeNoteMapGeneration,type NoteMapView} from './noteMapSession';
 import {usableTripPoint} from '../../../src/data/maps/publicTrip';
 import {RouteOutline} from './RouteOutline';
+import {watchTripControls} from './tripLabels';
 import {ReceiptNote} from '../../../src/components/results/receiptMarkdownSections';
 import {hashText} from '../../../src/data/contentHash';
 import {mapGeometry,mergeMap,updateTravelSnapshots,validMapPins,type SavedMap} from '../../../src/data/noteTravelSnapshots';
@@ -198,6 +199,7 @@ function MapContents({orderedDay,saved,snapshotOwner,request,selected,onSelect,p
     function post(data:Record<string,unknown>){
       if(active && origin)frame.current?.contentWindow?.postMessage({...data,routeToken},origin);
     }
+    let unwatch:(()=>void)|undefined;
     let ready=false;
     let available:JourneyReply[] | undefined;
     function publish(journeys:JourneyReply[]){
@@ -263,6 +265,9 @@ function MapContents({orderedDay,saved,snapshotOwner,request,selected,onSelect,p
         ready=true;
         setState(previous=>previous.ready?previous:{...previous,ready:true});
         if(msg.replaceable && route.showSequence && frame.current)frame.current.dataset.replaceable='1';
+        if(frame.current&&selection.current.cameraMode&&!unwatch){
+          unwatch=watchTripControls(frame.current,controlBoxes=>post({controlBoxes}));
+        }
         if(available)post({journeys:available});
         post({focusStop:selection.current.selected,camera:selection.current.cameraMode});
         if(!started && !nativeDirections){started=true;void sendJourneys();}
@@ -345,7 +350,7 @@ function MapContents({orderedDay,saved,snapshotOwner,request,selected,onSelect,p
         fail(reason);
       }
     });
-    return ()=>{active=false;clearTimeout(timer);window.removeEventListener('message',message);};
+    return ()=>{active=false;unwatch?.();clearTimeout(timer);window.removeEventListener('message',message);};
   },[request,attempt,publicDirections,snapshotOwner,initial,nativeDirections]);
   useEffect(()=>{
     if(state.url)frame.current?.contentWindow?.postMessage({focusStop:selected,camera:cameraMode,routeToken:frame.current?.dataset.routeToken},new URL(state.url).origin);

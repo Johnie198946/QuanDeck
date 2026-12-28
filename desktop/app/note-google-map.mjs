@@ -60,11 +60,25 @@ export function routeOverlay(maps) {
   // A station and a hotel can be a pixel apart on an airport-scale map.
   // Offset only their buttons. Leave the real path and locations intact.
   const visible=new Set();
-  let scheduled=false;
+  let scheduled=false,hostBoxes=[];
+  // The zoom, layers and fit controls live inside this frame. The search
+  // and selection panels belong to the embedding application. Both sets
+  // may move when a responsive card wraps or the map is resized.
+  function controlBoxes(){
+    const boxes=hostBoxes.slice();
+    const controls=typeof document==='undefined'?null:document.getElementById('map-controls');
+    for(const control of controls?.querySelectorAll?.('button')||[]){
+      const r=control.getBoundingClientRect();
+      if(r.width&&r.height)boxes.push([r.left,r.top,r.right,r.bottom]);
+    }
+    return boxes;
+  }
+  const obstructed=(boxes,x,y,w,h)=>boxes.some(([a,b,c,d])=>x<c+4&&x+w+4>a&&y<d+4&&y+h+4>b);
+  const captionWidth=(label,width)=>Math.min(164,width*.46,Math.ceil(Array.from(label).reduce((n,c)=>n+(c.charCodeAt(0)>255?12.5:7.6),20)));
   // Independent recommendations must stay at their projected point. Only
   // their captions may change sides. Cluster against a real member, never
   // against a centroid out at sea, and promote a newly chosen member.
-  function arrangeAtlas(markers){
+  function arrangeAtlas(markers,controls){
     const groups=[];
     markers.sort((a,b)=>b.priority-a.priority||a.index-b.index);
     for(const pin of markers){
@@ -84,12 +98,13 @@ export function routeOverlay(maps) {
       const count=members.length;
       node.setAttribute('data-count',count>1?String(count):'');
       node.setAttribute('aria-label',count>1?label+'等 '+count+' 个地点，展开查看':label);
-      const w=Math.min(164,width*.46,Math.ceil(Array.from(label).reduce((n,c)=>n+(c.charCodeAt(0)>255?12.5:7.6),20)));
+      const w=captionWidth(label,width);
       const gap=pin.wide?38:22;
       const right=[x+gap,y-14],left=[x-w-gap,y-14],above=[x-w/2,y-50],below=[x-w/2,y+22];
       const candidates=x<width/2?[right,left,above,below]:[left,right,above,below];
       const position=candidates.find(([l,t])=>l>=4&&t>=4&&l+w<=width-4&&t+28<=height-4&&
-        !(l<Math.min(width-12,370)&&t<122)&&!(t+28>height-120&&width>380)&&
+        (hostBoxes.length||(!(l<Math.min(width-12,370)&&t<122)&&!(t+28>height-120&&width>380)))&&
+        !obstructed(controls,l,t,w,28)&&
         !boxes.some(([a,b,c,d])=>l<c+2&&l+w+2>a&&t<d+2&&t+30>b));
       node.setAttribute('data-caption',position?'on':'off');
       if(!position)continue;
@@ -104,7 +119,8 @@ export function routeOverlay(maps) {
     scheduled=false;
     const placed=[];
     const atlas=Array.from(visible).filter(p=>p.atlas&&p.pixel);
-    if(atlas.length)arrangeAtlas(atlas);
+    const controls=atlas.length||hostBoxes.length?controlBoxes():[];
+    if(atlas.length)arrangeAtlas(atlas,controls);
     for(const pin of visible){
       if(!pin.pixel||pin.atlas)continue;
       const {x,y,width,height}=pin.pixel;
@@ -113,8 +129,23 @@ export function routeOverlay(maps) {
         (!dx || x+dx>=22 && x+dx<width-22) &&
         placed.every(p=>Math.abs(p.x-x-dx)>=40 || Math.abs(p.y-y)>=40)) ?? 0;
       placed.push({x:x+shift,y});
-      const side=x+shift>width*.58?'left':x+shift<width*.42?'right':'center';
-      const below=y<Math.min(158,height*.4);
+      let side=x+shift>width*.58?'left':x+shift<width*.42?'right':'center';
+      let below=y<Math.min(158,height*.4);
+      if(controls.length&&pin.label){
+        const w=captionWidth(pin.label,width)+6;
+        const order=[side,...['center','left','right'].filter(s=>s!==side)];
+        // The route number and its link to the original point stay put.
+        // Only flip the selected/hovered caption around the button.
+        for(const down of [below,!below]){
+          const t=y+(down?22:-52);
+          if(t<4||t+30>height-4)continue;
+          const clear=order.find(s=>{
+            const l=x+shift+(s==='left'?19-w:s==='right'?-19:-w/2);
+            return l>=4&&l+w<=width-4&&!obstructed(controls,l,t,w,30);
+          });
+          if(clear){side=clear;below=down;break;}
+        }
+      }
       if(pin.offset!==shift){
         pin.offset=shift;
         pin.node.style.transform='translate(-50%,-50%) translateX('+shift+'px)';
@@ -130,6 +161,12 @@ export function routeOverlay(maps) {
     void Promise.resolve().then(arrange);
   }
   return class RouteMarker extends maps.OverlayView {
+    static setControlBoxes(boxes){
+      if(!Array.isArray(boxes)||boxes.length>12||!boxes.every(r=>Array.isArray(r)&&r.length===4&&
+        r.every(n=>Number.isFinite(n)&&Math.abs(n)<100000)&&r[2]>r[0]&&r[3]>r[1]))return;
+      hostBoxes=boxes;
+      refresh();
+    }
     constructor({map,position,content,zIndex,atlas,index,title}){
       super();
       this.atlas=atlas;this.index=index;this.label=title;this.wide=!!content.querySelector?.('.price');
@@ -690,6 +727,10 @@ export async function runNoteMap(queryJourney, referenceJourney, getPlaceGuide, 
       };
       handleLayer=event=>{
         if(event.origin!=='quandeck://app' || event.source!==parent)return;
+        if(quiet&&noteMap.atlas&&event.data?.controlBoxes){
+          Marker.setControlBoxes(event.data.controlBoxes);
+          return;
+        }
         if(Number.isInteger(event.data?.focusStop)){
           const i=event.data.focusStop;
           if(i<0 || i>=stops.length)return;

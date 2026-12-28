@@ -116,6 +116,15 @@ body:has(.qds-atlas .qds-map-card):not(:has(.qds-map-find [data-creating])) .qd-
 @media(max-width:1080px){
  body:has(.qds-atlas .qds-map-card):not(:has(.qds-map-find [data-creating])) .qd-toasts:not(.is-project-space){bottom:196px}
 }
+/* In split view, the travel save receipt belongs over the chat, outside
+   the route. Keep the centered fallback for maps without a visible chat. */
+@supports (left:anchor(center)){
+ .qds-work:has(.qds-atlas) .qds-chat:not([hidden]){anchor-name:--qd-map-chat}
+ body:has(.qds-atlas .qds-map-card):not(:has(.qds-map-find [data-creating])) .qd-toasts:not(.is-project-space){
+  position-anchor:--qd-map-chat;left:anchor(center,50%);max-width:calc(anchor-size(width,100vw) - 32px)
+ }
+ body:has(.qds-atlas .qds-map-card) .qd-toasts:not(.is-project-space) .qd-toast{max-width:100%;overflow-wrap:anywhere}
+}
 .qds-work .qds-map-find>form input:focus-visible{outline:none}
 .qds-map-find:has(input:focus-visible){box-shadow:0 0 0 2px var(--qr-copy),0 5px 18px #1821211a}
 .qds-atlas .qds-map-options:not([data-creating]){max-height:min(360px,43dvh,calc(100dvh - 440px));min-height:100px}

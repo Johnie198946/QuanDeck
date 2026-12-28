@@ -1,5 +1,6 @@
 import {areaLandmark,packagedPhoto} from '../map/placeSearchPhotos';
 import {areaKind} from '../../../src/data/maps/areaReference';
+import {placeIcon,symbolGroup} from '../../../src/data/maps/placeSymbol';
 import {currentPlacePhoto} from '../../../src/integration/placeLookup';
 import {desktopHost} from '../../../src/integration/desktop';
 import {atlasPreview} from '../../../src/data/atlasGuide';
@@ -70,6 +71,17 @@ export function useGuide(place:StudioPlace,enabled=true,first?:string){
     }};
 }
 
+// A dialogue may provide only a name and a category. Reuse its map symbol
+// until a real photo arrives, without creating an album item or a lookup.
+function CategoryCover({place,loading}:{place:StudioPlace;loading:boolean}){
+  const symbol=placeIcon(place.point.kind||place.kind,place.name);
+  return <span className="qds-no-image" data-symbol={symbol} data-category={symbolGroup[symbol]}
+    role={loading?'status':'img'} aria-label={loading?'正在加载实景':'还没有可用的实景'}>
+    <Icon name={symbol} size={24}/>
+    {!loading&&<span aria-hidden="true">暂无实景</span>}
+  </span>;
+}
+
 export function PlaceCover({place,children,count,compact,preview,placeArt}:{place:StudioPlace;placeArt?:boolean;preview?:PlaceSearchResult['thumbnail'];children?:ReactNode;count?:boolean;compact?:boolean|'slot'}){
   const {note,studio,jobs}=useStudio();
   const node=useRef<HTMLSpanElement>(null);
@@ -117,8 +129,7 @@ export function PlaceCover({place,children,count,compact,preview,placeArt}:{plac
   const credit=active&&<span className="qds-photo-credit"><span translate="no">Google Maps</span>
     {google.authors?.filter(a=>a.name!=='Google Maps').map(a=><span key={a.name+a.url}>{a.name}</span>)}</span>;
   const visual=<span ref={node} className="qds-visual" data-place-cover="" data-map-photo={active||undefined}>
-    {turn?.dialogue&&!placeArt?backup?<span className="qds-no-image" role="status" aria-label="正在加载实景"><Icon name="picture" size={24}/></span>:
-      <Picture photos={[]} alt={place.name}/>:<PlaceIllustration place={place}/>}
+    {turn?.dialogue&&!placeArt?<CategoryCover place={place} loading={!!(backup||google)}/>:<PlaceIllustration place={place}/>}
     {!active&&backup&&<SourceImage key={backup.url} photo={backup} alt={place.name} cover={visible} shared={!!place.profile.catalogAt||atlasCover(backup.url)}
       dialogue={turn?.dialogue} onReady={turn?.dialogue&&!local.length&&backup!==area?()=>rememberDialogueCover(note.id,place,backup):undefined}
       fail={()=>{if(enabled)fail(backup.url);skip(old=>old.includes(backup.url)?old:[...old,backup.url])}}/>}

@@ -3,9 +3,48 @@ type Pin={index:number;marker:L.Marker;el:HTMLElement|undefined;point:L.Point};
 type Anchor={x:number;y:number;half:number};
 const clamp=(n:number,min:number,max:number)=>Math.max(min,Math.min(max,n));
 
+// Both renderers sit behind the same controls. Share only their rectangles
+// in map pixels. A search, a collapsed list or a wrapped card can move the
+// available space without resizing the map itself.
+export type TripControlBox=[number,number,number,number];
+export function watchTripControls(surface:HTMLElement,change:(boxes:TripControlBox[])=>void){
+  const atlas=surface.closest('.qds-atlas');
+  if(!atlas)return;
+  let previous='';
+  let controls:Element[]=[];
+  function measure(){
+    const base=surface.getBoundingClientRect();
+    if(!base.width||!base.height)return;
+    const sx=surface.clientWidth/base.width,sy=surface.clientHeight/base.height;
+    const boxes:TripControlBox[]=[];
+    for(const el of controls){
+      const r=el.getBoundingClientRect();
+      if(!r.width||!r.height||r.right<=base.left||r.left>=base.right||r.top>=base.bottom||r.bottom<=base.top)continue;
+      boxes.push([Math.floor((r.left-base.left)*sx),Math.floor((r.top-base.top)*sy),
+        Math.ceil((r.right-base.left)*sx),Math.ceil((r.bottom-base.top)*sy)]);
+    }
+    const key=JSON.stringify(boxes);
+    if(key===previous)return;
+    previous=key;
+    change(boxes);
+  }
+  const sizes=new ResizeObserver(measure);
+  function observe(){
+    sizes.disconnect();
+    sizes.observe(surface);
+    controls=Array.from(atlas!.querySelectorAll(':scope > :is(.qds-map-head,.qds-map-find,.qds-position,.qds-map-filters,.qds-unknown,.qds-map-card),.qd-public-trip .qr-map-zoom'));
+    for(const element of controls)sizes.observe(element);
+    measure();
+  }
+  const panels=new MutationObserver(observe);
+  panels.observe(atlas,{childList:true});
+  observe();
+  return ()=>{sizes.disconnect();panels.disconnect()};
+}
+
 // Keep the dot on the geographic point. Only the label is moved. On a wide
 // overview dense clusters expand on click; individual days keep visit numbers.
-export function placeTripLabels(entries:Pin[],view:L.Point,selected:number,overview:boolean){
+export function placeTripLabels(entries:Pin[],view:L.Point,selected:number,overview:boolean,controls:TripControlBox[]){
   const groups:{pin:Pin;size:number;members:number[]}[]=[],taken:Anchor[]=[];
   const top=Math.min(182,view.y*.28),bottom=view.y-Math.min(142,view.y*.36);
   entries.sort((a,b)=>Number(b.index===selected)-Number(a.index===selected));
@@ -26,7 +65,7 @@ export function placeTripLabels(entries:Pin[],view:L.Point,selected:number,overv
   for(const [i,{pin:{el,point,marker,index},size}] of groups.entries()){
     const active=index===selected;
     const free=(x:number,y:number,h:number)=>x-h>6&&x+h<view.x-6&&y>=top&&y<=bottom&&
-      !(x+h>view.x-71&&y<168)&&!(x-h<165&&y<104&&el?.closest('.qds-atlas')?.querySelector('.qds-unknown'))&&
+      !controls.some(([left,top,right,bottom])=>x+h+8>left&&x-h-8<right&&y+20>top&&y-20<bottom)&&
       !taken.some(b=>Math.abs(x-b.x)<h+b.half+8&&Math.abs(y-b.y)<38);
     let fit:Anchor|undefined;
     for(const half of [widths[i],17]){
