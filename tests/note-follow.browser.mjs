@@ -108,6 +108,27 @@ try{
      assert.equal(await button('交给 Agent').count(),0);
      const suggestion=button('有新材料时，帮我核对这张表');
      await suggestion.waitFor();await shot('work');
+     const followButton=button('跟进',page.locator('header').filter({has:button('任务与日程')}));
+     await followButton.press('Enter');await setup.waitFor();
+     assert.equal(await setup.evaluate(el=>getComputedStyle(el).animationName),'none');
+     await button('等材料到齐',setup).click();await setup.getByPlaceholder('例如，财务报价').waitFor();
+     await button('每周交付',setup).click();await setup.getByLabel('交付时间').waitFor();
+     await page.keyboard.press('Escape');await setup.waitFor({state:'detached'});
+     assert(await followButton.evaluate(el=>el===document.activeElement));
+     await page.emulateMedia({reducedMotion:'no-preference'});
+     await page.evaluate(()=>{
+       window.followAnimations=[];
+       document.addEventListener('animationstart',e=>{if(e.animationName.startsWith('qf-'))window.followAnimations.push(e.animationName)});
+     });
+     await followButton.click();await setup.waitFor();
+     await page.waitForFunction(()=>window.followAnimations.includes('qf-enter'));
+     await button('每周交付',setup).click();
+     assert.notEqual(await setup.locator('.qf-modes').evaluate(el=>getComputedStyle(el,'::before').transitionDuration),'0s');
+     await setup.getByLabel('交付时间').waitFor();await button('取消',setup).click();
+     await setup.waitFor({state:'detached'});
+     assert(await page.evaluate(()=>window.followAnimations.includes('qf-out')&&window.followAnimations.includes('qf-rise')));
+     await page.emulateMedia({reducedMotion:'reduce'});
+     console.log('PASS direct follow, mode switch, opening, exit, keyboard focus return, reduced motion');
      await suggestion.press('Enter');
      await setup.waitFor();await shot('scope');
      await setWidth(390,setup);await shot('scope-mobile');
@@ -120,7 +141,7 @@ try{
      await button('段落操作 2').click();
      await button('跟进这张表').click();await setup.waitFor();
      await button('确认跟进',setup).click();
-     await button('暂停',list).click();await button('继续跟进',list).waitFor();
+     await shot('manage');await button('暂停',list).click();await button('继续跟进',list).waitFor();
      assert.equal(calls.length,0);assert.equal(paper().agentFollows.length,1);assert(paper().agentFollows[0].paused);
      const ruleId=paper().agentFollows[0].id;
      await button('修改跟进',list).click();
@@ -131,7 +152,7 @@ try{
      assert.equal(paper().agentFollows[0].id,ruleId);assert(paper().agentFollows[0].paused);
      await button('继续跟进',list).click();await button('补充材料',list).click();
      const add=dialog('添加素材');
-     await add.getByLabel('素材内容').fill('评审纪要明确，预算已通过评审，核算改为每日。');
+     await shot('material');await add.getByLabel('素材内容').fill('评审纪要明确，预算已通过评审，核算改为每日。');
      await button('添加',add).click();
      await add.waitFor({state:'detached'});
      const accept=button('采纳 2 处');
@@ -145,8 +166,10 @@ try{
      await button(/笔记跟进.*待确认/).first().waitFor();
      await shot('center');
      await button(/笔记跟进.*待确认/).first().click();await accept.waitFor();await shot('home');
+     await button('取消全选',list).click();assert(await button('采纳 0 处').isDisabled());
+     await button('全选',list).click();await button('采纳 2 处').waitFor();
      await list.getByRole('checkbox',{name:/采纳第 1 行/}).uncheck();
-     await button('采纳 1 处').click();await button('撤销采纳').waitFor();
+     await button('采纳 1 处').click();await button('撤销采纳').waitFor();await shot('accepted');
      const latest=await page.evaluate(async key=>{
        const {readPaper}=await import('/src/data/workPaper.ts');
        const n=JSON.parse(localStorage.getItem(key)).notes.find(n=>n.id==='brief');

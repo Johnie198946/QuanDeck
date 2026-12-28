@@ -9,7 +9,7 @@ import {publicImageLink} from '../../../src/data/outcomePictures';
 import type {Studio} from '../../../src/data/travelStudio';
 
 export type Clip=Studio['clips'][number];
-export function AddMaterial({close,save,existing,photos}:{close:()=>void;save:(clip:Clip)=>void;existing:Clip[];photos?:()=>void}){
+export function AddMaterial({close,save,existing,photos,follow}:{follow?:boolean;close:()=>void;save:(clip:Clip)=>void;existing:Clip[];photos?:()=>void}){
   const [url,link]=useState(''),[memo,text]=useState(''),[warning,flag]=useState('');
   return <ModalDialog className="qds-modal qds-add-source" aria-label="添加素材" onDismiss={close} initialFocus="textarea" dismissOnBackdrop>
     <form onSubmit={e=>{
@@ -22,10 +22,10 @@ export function AddMaterial({close,save,existing,photos}:{close:()=>void;save:(c
     }}>
       <header><b>添加素材</b><button type="button" onClick={close} aria-label="关闭" className="qds-icon"><Icon name="close" size={17}/></button></header>
       {photos&&!memo&&!url&&<button type="button" className="qds-action" onClick={photos}><Icon name="picture" size={16}/>从本机选择照片，可多选</button>}
-      <textarea value={memo} onChange={e=>text(e.target.value)} rows={4} maxLength={2000} aria-label="素材内容" placeholder="记下想参考的细节…"/>
-      <input type="url" value={url} aria-label="网页链接" onChange={e=>link(e.target.value)} placeholder="粘贴游记、地图或视频链接"/>
+      <textarea value={memo} onChange={e=>text(e.target.value)} rows={4} maxLength={2000} aria-label="素材内容" placeholder={follow?"粘贴新收到的材料，或写下最新进展…":"记下想参考的细节…"}/>
+      <input type="url" value={url} aria-label="网页链接" onChange={e=>link(e.target.value)} placeholder={follow?"来源链接（选填）":"粘贴游记、地图或视频链接"}/>
       {warning&&<p role="alert">{warning}</p>}
-      <footer><span>发送时会一同交给 Agent</span><button type="submit" className="qr-primary-action">添加</button></footer>
+      <footer><span>{follow?'添加到笔记后，按跟进条件核对':'发送时会一同交给 Agent'}</span><button type="submit" className="qr-primary-action">添加</button></footer>
     </form>
   </ModalDialog>;
 }
