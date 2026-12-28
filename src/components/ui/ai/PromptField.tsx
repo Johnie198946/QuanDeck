@@ -123,17 +123,24 @@ export function PromptField({ref,hints,placeholder,value,grow=true,onFocus,onBlu
     else if (text||reduced) show(undefined);
     pending.current=undefined;
     if (!grow) return;
-    fitInput(el,measured.current && !reduced);
+    // Empty single-line composers already have a CSS minimum. Measuring
+    // one during startup would synchronously lay out the entire dashboard.
+    if (text || el.rows !== 1 || el.style.height) fitInput(el,measured.current && !reduced);
     measured.current=true;
   },[text,grow,reduced]);
   useLayoutEffect(()=>{
     const el=input.current;
     if(!el || !grow)return;
-    let width=el.offsetWidth, frame=0;
-    const observer=new ResizeObserver(()=>{
-      if(width===el.offsetWidth)return;
-      width=el.offsetWidth;
+    let width:number|undefined, frame=0;
+    const observer=new ResizeObserver(([entry])=>{
+      const next=entry.contentRect.width;
+      if(width===next)return;
+      const first=width===undefined;
+      width=next;
       cancelAnimationFrame(frame);
+      if (!next || (first && el.style.height)) return;
+      // Let a wrapped placeholder grow after the browser's initial layout.
+      if (!el.value && !el.style.height && el.scrollHeight<=el.clientHeight) return;
       frame=requestAnimationFrame(()=>fitInput(el,false));
     });
     observer.observe(el);

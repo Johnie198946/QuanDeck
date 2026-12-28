@@ -1,11 +1,10 @@
 import assert from 'node:assert/strict';
 import {mkdir} from 'node:fs/promises';
+import {withBrowser} from './fixtures/isolated-chromium.mjs';
 
 // Run against Vite with a fresh browser profile. Simulate a slow local database
 // without real projects, requests to external services, or delays in the UI.
-const {chromium} = await import(process.env.QUANDECK_PLAYWRIGHT_MODULE || 'playwright');
 const origin = new URL(process.env.QUANDECK_UI_URL || 'http://127.0.0.1:4173').origin;
-const browser = await chromium.launch({channel:'chrome', headless:true});
 const errors = [];
 const capture = process.env.QUANDECK_LAUNCH_SCREENSHOTS;
 async function shot(page, name) {
@@ -13,9 +12,12 @@ async function shot(page, name) {
   await mkdir(capture, {recursive:true});
   await page.screenshot({path:capture + '/' + name + '.png', animations:'disabled'});
 }
-async function fixture(options = {}) {
-  const page = await browser.newPage({viewport:{width:1200,height:730}, locale:'zh-CN', ...options});
+async function preparePage(newPage, options = {}) {
+  const page = await newPage({viewport:{width:1200,height:730}, locale:'zh-CN', ...options});
   page.on('pageerror', e => errors.push(e.message));
+  page.on('console', message => {
+    if (message.type() === 'error' && /hydrat/i.test(message.text())) errors.push(message.text());
+  });
   page.setDefaultTimeout(60000);
   await page.route(/^https?:/, r => new URL(r.request().url()).origin === origin ? r.continue() : r.abort());
   return page;
@@ -53,7 +55,8 @@ async function checkHomePalette(page, welcome) {
   }
 }
 
-try {
+await withBrowser(async newPage => {
+  const fixture = options => preparePage(newPage, options);
   const initial = await fixture({javaScriptEnabled:false});
   await initial.goto(origin);
   await initial.locator('main.qd-launch [role=status]').waitFor();
@@ -73,6 +76,7 @@ try {
   const desktop = await fixture();
   await desktop.addInitScript(() => {
     let repository;
+    const bootstrap = new Promise(resolve => { window.startReading = resolve; });
     const ready = new Promise(resolve => { window.ready = resolve; });
     const library = new Promise(resolve => { window.openLibrary = resolve; });
     window.quandeckDesktop = {
@@ -82,6 +86,7 @@ try {
           sessionStorage.setItem('retried','1');
           throw Error('测试数据暂时不可用');
         }
+        await bootstrap;
         repository = (await import('/src/data/repository.ts')).localDataSource;
         return {};
       },
@@ -103,16 +108,45 @@ try {
   assert.deepEqual(await motion(desktop), []);
   await shot(desktop, 'error');
   await button(desktop,'重新连接').press('Enter');
+  // Keep the same DOM node AND animation object, even if two React
+  // commits happen before the browser gets a chance to paint a frame.
+  await desktop.waitForFunction(() => document.querySelector('.qd-launch [role=status]') &&
+    document.getAnimations().some(a => a.animationName === 'qd-signal-turn' && a.currentTime > 0));
+  await desktop.evaluate(() => {
+    window.launchNode = document.querySelector('.qd-launch');
+    window.turn = document.getAnimations().find(a => a.animationName === 'qd-signal-turn');
+    window.elapsed = window.turn.currentTime;
+    window.startReading();
+  });
   await desktop.locator('.qd-launch [role=status]').filter({hasText:'正在打开工作台'}).waitFor();
+  assert.equal(await desktop.evaluate(() =>
+    document.querySelector('.qd-launch') === window.launchNode &&
+    document.getAnimations().includes(window.turn) && window.turn.currentTime >= window.elapsed), true);
   const animations = await motion(desktop);
   assert.ok(animations.some(([name]) => name === 'qd-signal-turn'));
+  assert.ok(animations.some(([name]) => name === 'qd-signal-orbit'));
   assert.ok(animations.every(([,iterations]) => Number.isFinite(iterations)));
   await shot(desktop, 'workbench');
   await desktop.evaluate(() => window.ready());
   await desktop.getByRole('alert').filter({hasText:'工作台读取失败'}).waitFor();
-  await desktop.evaluate(() => { window.retryRead = true; });
+  assert.deepEqual(await motion(desktop), []);
+  await desktop.evaluate(() => {
+    window.retryRead = true;
+    const observer = new MutationObserver(() => {
+      const node = document.querySelector('.qd-launch[inert]');
+      if (!node) return;
+      // The exit is decorative. It must never hold up navigation or hit testing.
+      window.exitReady = !!document.querySelector('.qh-start textarea') &&
+        node.getAnimations().some(a => a.id === 'qd-boot-out') &&
+        getComputedStyle(node).pointerEvents === 'none';
+      observer.disconnect();
+    });
+    observer.observe(document.body, {subtree:true, attributes:true, attributeFilter:['inert']});
+  });
   await button(desktop,'重新连接').click();
   await desktop.locator('.qh-schedule .qd-load-state').waitFor();
+  await desktop.locator('.qd-launch').waitFor({state:'detached'});
+  assert.equal(await desktop.evaluate(() => window.exitReady), true);
   assert.equal(await desktop.locator('[data-welcome]').count(),0);
   await shot(desktop, 'schedule');
   await button(desktop, '帮你记').click();
@@ -180,6 +214,7 @@ try {
     if (reduced === 'system') await button(run,'重新连接').click();
     else await run.evaluate(() => window.notify({runId:'test'}));
     await run.locator('main.qd-runtime').waitFor();
+    assert.equal(await run.locator('.qd-launch').count(),0);
     assert.equal(await run.locator('.qd-runtime-error').count(),0);
     assert.equal(await run.evaluate(() => localStorage.getItem('quandeck.reply-draft.v1:test')), '未发送的本地草稿');
     await run.close();
@@ -192,18 +227,33 @@ try {
   await checkHomePalette(home, true);
   for (const [width,height] of [[1440,900],[1200,730],[1024,768],[900,608],[680,560],[390,844],[320,600]]) {
     await home.setViewportSize({width,height});
-    assert.ok(await home.locator('.qh-start').evaluate(node => {
+    const fits = () => home.locator('.qh-start').evaluate(node => {
       const {left,right} = node.getBoundingClientRect();
       const controls = node.querySelectorAll('button,textarea,h1');
       return node.scrollWidth <= node.clientWidth+1 && document.documentElement.scrollWidth <= innerWidth &&
         [...controls].every(el => {
+          if (el.closest('[inert]')) return true;
           const rect = el.getBoundingClientRect();
           return !rect.width || (rect.left >= left - 1 && rect.right <= right + 1);
         });
-    }), 'welcome actions clipped at ' + width);
+    });
+    assert.ok(await fits(), 'welcome actions clipped at ' + width);
+    if (width === 900) {
+      await button(home,'快捷操作').press('Enter');
+      await home.locator('.qh-start .qd-fold-track:not([inert])').waitFor();
+      assert.ok(await fits(), 'expanded welcome actions clipped');
+      await home.keyboard.press('Escape');
+      await home.locator('.qh-start .qd-fold-track[inert]').waitFor({state:'attached'});
+    }
     await shot(home, 'welcome-' + width);
   }
   await home.setViewportSize({width:1200,height:730});
+  const input = home.locator('.qh-start textarea');
+  const lineHeight = (await input.boundingBox()).height;
+  await input.fill('第一行\n第二行\n第三行');
+  assert.ok((await input.boundingBox()).height > lineHeight);
+  await input.fill('');
+  assert.equal((await input.boundingBox()).height, lineHeight);
   const connect = button(home,'连接 Agent');
   await connect.focus();
   await home.keyboard.press('Enter');
@@ -227,7 +277,4 @@ try {
   await home.close();
   assert.deepEqual(errors, []);
   console.log('Launch HTML, selection toolbar, retries, schedule, notes, detached runtime, reduced motion, welcome and returning home passed.');
-} finally {
-  if (errors.length) console.error(errors.slice(0,4));
-  await browser.close();
-}
+});

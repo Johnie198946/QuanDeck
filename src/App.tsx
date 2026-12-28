@@ -32,7 +32,7 @@ import { Toasts } from './components/ui/Toasts';
 import { useSurfaceChange } from './components/ui/surfaceMotion';
 import { MergeFxLayer } from './components/journal/MergeFx';
 import { Workspace } from './components/workspace/Workspace';
-import { LaunchScreen } from './components/ui/LaunchScreen';
+import { LaunchStatus } from './components/ui/LaunchBoundary';
 import { switchMethodBoard } from './data/methodBoards';
 import { markNoteReceiptsRead, mutateKnowledge } from './data/knowledgeStore';
 import type { WorkspaceTarget } from './data/workspaceQuestion';
@@ -327,10 +327,14 @@ function Workbench() {
   useActivityUsage(activePage);
   const [visitedNotes, setVisitedNotes] = useState(false);
   useEffect(() => { if (activePage === 'notes') setVisitedNotes(true); }, [activePage]);
+  const previousPage = useRef({activePage, projectView});
   useLayoutEffect(() => {
+    const previous = previousPage.current;
+    previousPage.current = {activePage, projectView};
     const origin=restoring.current;
     restoring.current=null;
     if (!origin) {
+      if (previous.activePage === activePage && previous.projectView === projectView) return;
       if (window.scrollY) window.scrollTo(0,0);
       return;
     }
@@ -580,7 +584,7 @@ export default function App() {
     void dataSourcePromise.then(source => { if (active) setDataSource(source); }).catch(error => { if (active) setLoadError(error instanceof Error ? error.message : '数据读取失败'); });
     return () => { active = false; };
   }, []);
-  if (loadError) return <LaunchScreen error={loadError} onRetry={() => location.reload()}/>;
-  if (!dataSource) return <LaunchScreen/>;
-  return <WorkdeckProvider source={dataSource} fallback={<LaunchScreen label="正在打开工作台"/>}><Workbench /></WorkdeckProvider>;
+  if (loadError) return <LaunchStatus error={loadError} onRetry={() => location.reload()}/>;
+  if (!dataSource) return <LaunchStatus/>;
+  return <WorkdeckProvider source={dataSource} fallback={<LaunchStatus label="正在打开工作台"/>}><Workbench /></WorkdeckProvider>;
 }

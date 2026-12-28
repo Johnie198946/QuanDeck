@@ -129,7 +129,12 @@ export function ProductHome({ onManageAgents, onNotes, onProjects,agendaVisit,re
     onTaskListOpened();
   }, [taskListRequested, onTaskListOpened]);
 
-  useEffect(() => { window.scrollTo({ top: 0 }); }, [expanded]);
+  const previousPanel = useRef(expanded);
+  useEffect(() => {
+    if (previousPanel.current === expanded) return;
+    previousPanel.current = expanded;
+    window.scrollTo({ top: 0 });
+  }, [expanded]);
 
   const toggle = (section: Section) => setSelection(expanded === section ? undefined : section);
   function expandButton(section: 'projects' | 'schedule', label: string) {

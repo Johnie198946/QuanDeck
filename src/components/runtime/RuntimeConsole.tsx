@@ -1,5 +1,5 @@
 import { localValues } from '../../integration/protectedStorage';
-import { LaunchScreen } from '../ui/LaunchScreen';
+import { LaunchStatus } from '../ui/LaunchBoundary';
 import {interleaveAnswers} from '../../data/chat/transcript';
 import {useRunQuestions,type RunMessage} from '../chat/useRunQuestions';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
@@ -118,7 +118,7 @@ export function RuntimeConsole({ runId }: { runId: string }) {
     });
   }, [run, childView, targetSessionId]);
   function retryRead() { setError(''); setReadError(''); void refresh(); }
-  if (!run) return <LaunchScreen label="正在打开 Agent 会话" error={error} onRetry={retryRead}/>;
+  if (!run) return <LaunchStatus label="正在打开 Agent 会话" error={error} onRetry={retryRead}/>;
   const lastAnswer = [...messages].reverse().find(event => event.message?.role !== 'user' && (event.message || event.reply));
   const issue = run?.submissionIssue;
   const issueReply = issue?.messageId ? messages.find(event => (event.message?.id ?? event.reply?.id) === issue.messageId) : undefined;

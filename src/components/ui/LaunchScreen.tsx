@@ -1,22 +1,29 @@
+import type { Ref } from 'react';
 import { QuanDeckMark } from '../brand/QuanDeckLogo';
 
 // Also rendered into index.html by Vite. Keep this module independent of the
 // workbench, browser APIs and data stores so it can paint before bootstrap.
-export function SignalCore() {
+function SignalCore() {
   return <span className="qd-signal-core" aria-hidden="true">
+    <span className="qd-signal-orbit"/>
+    <span className="qd-signal-pulse"/>
     <QuanDeckMark size={56}/>
   </span>;
 }
 
-type LaunchProps = {
+export type LaunchProps = {
   label?: string;
   error?: string;
   onRetry?: () => void;
 };
 
-export function LaunchScreen({ label = '正在启动', error, onRetry }: LaunchProps) {
-  return <main className="qd-launch" data-failed={error ? '' : undefined}>
+export function LaunchScreen({ label = '正在启动', error, onRetry, ref, exiting }: LaunchProps & {
+  ref?: Ref<HTMLElement>;
+  exiting?: boolean;
+}) {
+  return <main ref={ref} className="qd-launch" data-failed={error ? '' : undefined} inert={exiting}>
     <div className="qd-launch-scene">
+      <div className="qd-signal-current" aria-hidden="true"/>
       <SignalCore/>
       <div className="qd-launch-copy">
         <strong>QuanDeck</strong>

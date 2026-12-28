@@ -12,6 +12,7 @@ import { gateway, saveGatewaySettings } from './integration/gateway';
 import { AgentQuestions } from './components/runtime/AgentQuestions';
 import { RuntimeConsole } from './components/runtime/RuntimeConsole';
 import { installSegmentMotion } from './components/ui/segmentMotion';
+import { LaunchBoundary } from './components/ui/LaunchBoundary';
 
 import { installCustomDropdowns } from '../ui/workbench/customDropdowns';
 import '../ui/workbench/design.css';
@@ -56,5 +57,10 @@ export async function startWorkbench(applyMotion: () => void) {
   if (host) applyMotion();
   const disposeSegments = installSegmentMotion();
   import.meta.hot?.dispose(disposeSegments);
-  ReactDOM.createRoot(document.getElementById('root')!).render(<React.StrictMode>{host && <AgentQuestions/>}{run && host ? <RuntimeConsole runId={run} /> : <App />}</React.StrictMode>);
+  ReactDOM.hydrateRoot(document.getElementById('root')!, <React.StrictMode>
+    <LaunchBoundary>
+      {host && <AgentQuestions/>}
+      {run && host ? <RuntimeConsole runId={run} /> : <App />}
+    </LaunchBoundary>
+  </React.StrictMode>);
 }

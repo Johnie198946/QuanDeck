@@ -2,7 +2,7 @@
 
 ## 运行入口与数据所有者
 
-主窗口和独立会话共用 `src/components/ui/LaunchScreen.tsx`。Vite 将组件的静态标记写入 `index.html`，先加载本地启动样式。Electron 首帧也使用同一背景色。端外选段工具条在解析 HTML 时就跳过这层画面，保留透明窗口。
+主窗口和独立会话共用 `src/components/ui/LaunchScreen.tsx`。Vite 将组件的静态标记写入 `index.html`，先加载本地启动样式。Electron 首帧也使用同一背景色。`startWorkbench` 用 `hydrateRoot` 接管首帧，`LaunchBoundary` 随后挂载依赖本机数据的组件。各阶段通过 `LaunchStatus` 更新同一画面的说明和重试入口，保留光环节点和动画时间。端外选段工具条在解析 HTML 时就跳过这层画面，保留透明窗口。
 
 启动时依次等待 `startWorkbench` 读取本机配置、`App` 选择数据源和 `WorkdeckProvider` 收到工作台快照。独立会话只等自己的 `getRun`。启动失败时可重载，快照或会话读取失败时只重试对应读取。就绪后立即显示内容，动画不控制读取时序。
 
