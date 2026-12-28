@@ -14,6 +14,7 @@ import {hasSecret} from '../../../src/data/chat/privacy';
 import {FollowSetupDialog,enableFollow,followMessage} from '../worknote/FollowSetup';
 import {newStudio} from '../../../src/data/studioStore';
 import {blankNote} from '../../../src/components/knowledge/noteDraft';
+import {beginDiscovery} from '../../../src/data/discoveryStore';
 import type {KnowledgeNote} from '../../../src/data/knowledgeNotes';
 import {plainStudioChat,studioIntent,studioIntents as options,studioInput,intentChannel} from '../../../src/data/studioIntents';
 import {channelEdition,channelSwitch,isChannel,type ChatChannel} from '../../../src/data/chat/channels';
@@ -124,7 +125,7 @@ export function StudioStart({open,openGuide,dispatch,onNotes,notes,onAgenda}:{op
   const raw=!compact&&draft.direct===true&&intent===-1&&!clips.length;
   const images=pasted.draft?.images||[];
   const selected=draft.channel??intentChannel(intent);
-  const {auto,route,purpose,photoChannel,follow}=studioInput(value,{selected,images,direct:raw});
+  const {auto,route,purpose,photoChannel,follow,discovery}=studioInput(value,{selected,images,direct:raw});
   const travel=!route.stage&&(intent===2||!raw&&(intent===-1&&route.channel==='travel'));
   function edit(patch:Partial<Draft>){
     const next={...draft,...patch};
@@ -212,7 +213,9 @@ export function StudioStart({open,openGuide,dispatch,onNotes,notes,onAgenda}:{op
         studioIntent(question,undefined,route,draft.channel,projectId):undefined;
       const membership=naturalTrip?draft.work:selection??(direct?work:mode==='note'||interpret?draft.work:undefined);
       const format=options[i]?.kind??(!direct&&!interpret?route?.format:undefined);
-      const note=await createStudio(blankNote(),question,!!trip||naturalTrip,direct?'capture':false,
+      const preview=discovery&&automatic&&naturalTrip&&!resumeTrip&&mode==='ideas'&&!draft.action&&!membership&&
+        !selection&&!separate&&!clips.length&&!pasted.has&&question===value;
+      const note=preview?beginDiscovery(question):await createStudio(blankNote(),question,!!trip||naturalTrip,direct?'capture':false,
         format==='旅行手册'?undefined:format,clips,undefined,membership,trip);
       reset();
       open(note.id);

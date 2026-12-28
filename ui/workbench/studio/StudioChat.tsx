@@ -464,7 +464,7 @@ function Reply({turn,live,visible,onWrite}:{turn:StudioTurn;live?:Job;visible:bo
   const vote=(v:'up'|'down')=>void editStudio(note.id,(_,s)=>{
     const t=s.turns.find(t=>t.id===turn.id);
     if(t)t.feedback=t.feedback===v?undefined:v;
-  }).catch(e=>notify(message(e),true));
+  },true).catch(e=>notify(message(e),true));
   const replyTools=receipt&&s&&!typing&&<div className="qds-reply-tools" data-slot="streaming-response-actions">
         <SaveReply turn={turn}/>
         {latest&&following&&!turn.direct&&!turn.impact&&turn.applied&&<button type="button" title="根据后续材料核对笔记" disabled={busy} onClick={()=>following.start()}><Icon name="clock" size={14}/>持续跟进</button>}
@@ -558,7 +558,7 @@ function Reply({turn,live,visible,onWrite}:{turn:StudioTurn;live?:Job;visible:bo
               if(last?.id!==turn.id||last.result?.followUp?.id!==followUp.id||!sameTripRequest(current,last))
                 throw Error('问题已更新，请查看最新对话。');
               last.skippedFollowUp=true;
-            }).catch(e=>notify(message(e),true));
+            },true).catch(e=>notify(message(e),true));
             return;
           }
           const text=values.map(v=>v.value).join('\n');

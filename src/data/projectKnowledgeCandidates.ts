@@ -1,4 +1,5 @@
 import { methodBoards } from './methodBoards';
+import { retainedNotes } from './deleteKnowledgeNote';
 import { buildKnowledgeIndex, buildNoteGraph, knowledgeKindLabels } from './knowledgeIndex';
 import { segmentKnowledgeWords } from './knowledgeWords';
 import type { KnowledgeLibrary } from './knowledgeNotes';
@@ -21,7 +22,7 @@ function queryTerms(query: string) {
 export function projectKnowledgeCandidates(library: KnowledgeLibrary, projects: readonly Snapshot[], query: string): ProjectKnowledgeCandidate[] {
   const terms = queryTerms(query);
   if (!query.trim()) return [];
-  const activeNotes = library.notes.filter(note => !note.archivedAt);
+  const activeNotes = retainedNotes(library).filter(note => !note.archivedAt);
   const rows = buildKnowledgeIndex({...library,notes:activeNotes}, projects)
     .filter(source => ['note','memory','decision','plan','artifact'].includes(source.kind))
     .map(source => ({

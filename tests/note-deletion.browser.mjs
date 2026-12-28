@@ -1,17 +1,15 @@
 import assert from 'node:assert/strict';
 import path from 'node:path';
 import { mkdir } from 'node:fs/promises';
-const { chromium } = await import(process.env.QUANDECK_PLAYWRIGHT_MODULE || 'playwright');
+import { withIsolatedPage } from './fixtures/isolated-chromium.mjs';
 const output = process.env.QUANDECK_UI_OUTPUT || 'output/note-deletion';
 await mkdir(output,{recursive:true});
 const origin=process.env.QUANDECK_UI_URL || 'http://127.0.0.1:4319';
-const browser=await chromium.launch({headless:true,channel:'chrome'});
-const context=await browser.newContext({viewport:{width:1360,height:900}});
-const page=await context.newPage();
-const errors=[];
-context.on('weberror',e=>errors.push(e.error().message));
-const openNotes=async page=>{await page.goto(origin);await page.getByRole('button',{name:'帮你记',exact:true}).click();};
-try {
+await withIsolatedPage({viewport:{width:1360,height:900}},async page=>{
+  const context=page.context();
+  const errors=[];
+  context.on('weberror',e=>errors.push(e.error().message));
+  const openNotes=async page=>{await page.goto(origin);await page.getByRole('button',{name:'帮你记',exact:true}).click();};
   await page.goto(origin);
   await page.getByRole('navigation',{name:'主导航'}).waitFor();
   await page.evaluate(async()=>{
@@ -65,6 +63,15 @@ try {
   };
   await enterLibrary();
   const list=page.getByRole('region',{name:'笔记库'});
+  const search=async title=>{
+    await page.keyboard.press('Control+k');
+    const field=page.getByLabel('搜索项目、笔记、任务或成果');
+    await field.fill(title);
+    await field.press('Enter');
+    await page.locator('.qd-knowledge-hits').locator('ol,.qd-knowledge-empty').first().waitFor();
+    return page.locator('.qd-knowledge-hit');
+  };
+  const original=await page.evaluate(()=>JSON.parse(localStorage.getItem('quandeck.personal-knowledge.v1')).notes[0]);
   const row=list.locator('.qr-library-row').filter({hasText:'行程备忘'});
   const trash=row.getByRole('button',{name:'删除笔记「行程备忘」',exact:true});
   await row.hover();
@@ -111,7 +118,11 @@ try {
     return [questions.activeNoteQuestion(window.retained), questions.pendingNoteAnswer(window.retained), questions.noteQuestionState(window.retained)].map(Boolean);
   }),[false,false,false]);
   await page.reload();await enterLibrary();
+  await list.getByLabel('搜索笔记').fill('行程备忘');
+  await list.getByText('没有找到匹配的笔记').waitFor();
   assert.equal(await list.getByText('行程备忘',{exact:true}).count(),0);
+  assert.equal(await (await search('行程备忘')).count(),0);
+  await enterLibrary();
   await page.getByRole('button',{name:'新建笔记',exact:true}).click();
   await page.getByRole('textbox',{name:'笔记标题'}).fill('临时灵感');
   await enterLibrary();
@@ -120,6 +131,31 @@ try {
   await page.getByRole('dialog',{name:'删除「临时灵感」？'}).getByRole('button',{name:'删除笔记',exact:true}).click();
   await draft.waitFor({state:'detached'});
   assert.ok(await page.evaluate(()=>Object.keys(localStorage).filter(k=>k.startsWith('quandeck.note-draft.v1.')).every(key=>!localStorage[key].includes('临时灵感'))));
+  await stale.close();
+  // The old row, its attachments and a late draft must lose to the deletion ID.
+  // A separate note with the same title must still be found and opened.
+  const raw=await page.evaluate(original=>{
+    const key='quandeck.personal-knowledge.v1';
+    const library=JSON.parse(localStorage.getItem(key));
+    library.notes.push(original,{...original,id:'different',body:'独立的备忘',todos:[],attachments:[]});
+    localStorage.setItem('quandeck.note-draft.v1.'+original.id+'.old',JSON.stringify({
+      title:original.title,body:'未保存的旧内容',incoming:[],editedAt:original.updatedAt,
+    }));
+    localStorage.setItem(key,JSON.stringify(library));
+    return localStorage.getItem(key);
+  },original);
+  await page.reload();await enterLibrary();
+  await list.getByLabel('搜索笔记').fill('行程备忘');
+  await list.locator('[data-library-id="different"]').waitFor();
+  await list.locator('[data-library-id="keep"]').waitFor({state:'detached'});
+  assert.equal(await list.locator('[data-library-id]').count(),1);
+  const hits=await search('行程备忘');
+  assert.equal(await hits.count(),1);
+  await hits.getByText('独立的备忘').waitFor();
+  assert.equal(await page.evaluate(()=>localStorage.getItem('quandeck.personal-knowledge.v1')),raw);
+  await hits.click();
+  await page.getByLabel('笔记标题',{exact:true}).waitFor();
+  assert.equal(await page.getByLabel('笔记标题',{exact:true}).inputValue(),'行程备忘');
   assert.deepEqual(errors,[]);
-  console.log('PASS hover, keyboard, cancel, confirm, draft deletion, late autosave and late Agent answer in another window, cross-note references, note todo/reminder removal, orphan-only files, graph history and independently authored cards');
-} finally {await browser.close();}
+  console.log('PASS deletion, drafts, late autosave and Agent answer, references, reminders, shared files, graph history, library and global search after reload, stale rows and same-title notes');
+});

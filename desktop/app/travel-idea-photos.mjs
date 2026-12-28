@@ -195,6 +195,30 @@ async function browserLead(row,known,signal,search,probe,sources){
   if(!signal.aborted&&photos.length)return {id:row[0],photos};
 }
 
+// Albums for an unsaved lookup can only use places from this window's last
+// public receipt. Keep no question, conversation, credentials or note body.
+export function discoveryAlbums(){
+  const windows=new WeakMap();
+  return {
+    keep(sender,result){
+      const {noteId,requestId,mode,shape,revision,sourceIds,ground}=result;
+      const {places,profiles,sources,start}=shape;
+      const receipt={noteId,requestId,mode,revision,sourceIds,shape:{places,profiles,sources,start},ground};
+      windows.set(sender,{id:noteId,studio:{kind:'travel',turns:[{id:requestId,mode,result:receipt}]}});
+    },
+    read(sender,id,library){
+      if(library.deletedNoteIds?.includes(id))return;
+      const saved=library.notes.find(n=>n.id===id);
+      if(saved)return saved.archivedAt?undefined:saved;
+      const current=windows.get(sender);
+      if(current?.id===id)return current;
+    },
+    close(sender,requestId){
+      if(windows.get(sender)?.studio.turns[0].id===requestId)windows.delete(sender);
+    }
+  };
+}
+
 // A tile can finish decoding in a separate album request before the public
 // article check ends. Accept only that native result, bound to this window,
 // turn and exact location. Never read a user-saved photo from the note.

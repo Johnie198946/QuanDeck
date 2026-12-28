@@ -1,7 +1,10 @@
 import assert from 'node:assert/strict';
-import { emptyKnowledge, type KnowledgeLibrary } from '../src/data/knowledgeNotes';
+import { emptyKnowledge, parseKnowledge, type KnowledgeLibrary, type KnowledgeNote } from '../src/data/knowledgeNotes';
+import { buildKnowledgeIndex, buildNoteGraph, buildPersonalNoteGraph, searchKnowledge } from '../src/data/knowledgeIndex';
+import { eraseKnowledgeNote } from '../src/data/deleteKnowledgeNote';
+import { projectKnowledgeCandidates } from '../src/data/projectKnowledgeCandidates';
 import { createKnowledgeSubscription } from '../src/data/knowledgeUpdates';
-import { mutateKnowledge, onKnowledgeChange } from '../src/data/knowledgeStore';
+import { mutateKnowledge, onKnowledgeChange, readKnowledge } from '../src/data/knowledgeStore';
 import { unpublishedNotes } from '../src/components/knowledge/noteDraft';
 
 function unopenedDrafts() {
@@ -50,7 +53,7 @@ async function writerNotifications() {
     assert.equal(signal, undefined);
     Reflect.deleteProperty(bridge, 'onKnowledgeChange');
     const local = onKnowledgeChange(() => events++);
-    await mutateKnowledge(library => { library.deletedNoteIds = ['second']; });
+    await mutateKnowledge(library => { (library.deletedNoteIds ??= []).push('second'); });
     local();
     assert.equal(events, 3, 'hosts without notifications keep the local refresh');
   } finally {
@@ -58,8 +61,73 @@ async function writerNotifications() {
   }
 }
 
+async function deletedNotesStayDeleted() {
+  const at = '2026-11-24T09:00:00Z';
+  const file = {id:'common', name:'共用.txt', type:'text/plain', size:2};
+  const old: KnowledgeNote = {
+    id:'gone', title:'冬日旅行', body:'林区车站备忘', createdAt:at, updatedAt:at,
+    revision:1, attachments:[file,{...file,id:'old-file',name:'车站备忘.txt'}], expansions:[], history:[],
+  };
+  const kept = {...old,id:'keep',body:'港口步行路线',attachments:[file]};
+  const conflict: KnowledgeLibrary = {...emptyKnowledge(),notes:[old,kept],deletedNoteIds:[old.id],
+    manualGraphLinks:[[old.id,kept.id]]};
+  const raw = JSON.stringify(conflict);
+  const index = buildKnowledgeIndex(conflict,[]);
+  assert.deepEqual(searchKnowledge(index,'冬日旅行').filter(row=>row.kind==='note').map(row=>row.noteId),[kept.id]);
+  assert.deepEqual(searchKnowledge(index,'车站备忘'),[]);
+  assert.deepEqual(index.map(row=>row.id),['note:keep','note:keep:file:common']);
+  for (const graph of [buildNoteGraph(conflict),buildPersonalNoteGraph(conflict)]) {
+    assert.deepEqual(graph.notes,[kept]);
+    assert.equal(graph.edges.length,0);
+  }
+  assert.ok(!projectKnowledgeCandidates(conflict,[],'林区车站备忘').some(row=>row.id==='note:gone'));
+  assert.equal(JSON.stringify(conflict),raw,'indexing must not mutate the source');
+  const view = parseKnowledge(raw);
+  assert.deepEqual(view.notes,[kept]);
+  assert.deepEqual(view.deletedNoteIds,[old.id]);
+  assert.equal(view.orphanedNoteFiles,undefined,'reading cannot schedule file removal');
+  assert.throws(()=>parseKnowledge(JSON.stringify({...conflict,deletedNoteIds:[null]})),/删除记录/);
+
+  let stored=raw, compares=0;
+  const bridge = {
+    readKnowledge: async () => stored,
+    compareKnowledge: async (expected:string,next:string) => {
+      compares++;
+      assert.equal(expected,stored,'compare the original snapshot, not the filtered view');
+      if (compares===2) {
+        const concurrent = parseKnowledge(stored);
+        eraseKnowledgeNote(concurrent,kept.id);
+        stored=JSON.stringify(concurrent);
+        return false;
+      }
+      stored=next;
+      return true;
+    },
+  };
+  Object.assign(globalThis,{window:Object.assign(new EventTarget(),{quandeckDesktop:bridge})});
+  try {
+    assert.deepEqual((await readKnowledge()).notes,[kept]);
+    assert.equal(stored,raw);
+    await mutateKnowledge(library=>{library.notes[0].libraryStarred=true;});
+    const saved = JSON.parse(stored);
+    assert.deepEqual(saved.notes,[{...kept,libraryStarred:true}]);
+    assert.deepEqual(saved.orphanedNoteFiles,['old-file']);
+    assert.deepEqual(saved.manualGraphLinks,[]);
+    await assert.rejects(mutateKnowledge(lib=>{lib.notes.push(old)}),/已删除/);
+    await assert.rejects(mutateKnowledge(lib=>{delete lib.deletedNoteIds}),/已删除/);
+    assert.equal(compares,1,'do not submit a stale replacement');
+
+    // Another window deletes the remaining note between reading and committing.
+    await assert.rejects(mutateKnowledge(lib=>{lib.notes=[kept]}),/已删除/);
+    assert.equal(compares,2,'the retry must check the new deletion record');
+    assert.deepEqual((await readKnowledge()).notes,[]);
+    assert.deepEqual(JSON.parse(stored).deletedNoteIds,[old.id,kept.id]);
+  } finally { Reflect.deleteProperty(globalThis,'window'); }
+}
+
 async function main() {
   unopenedDrafts();
+  await deletedNotesStayDeleted();
   const reads: Array<{resolve: (value: KnowledgeLibrary) => void; reject: (reason: Error) => void}> = [];
   const watched = new Set<() => void>();
   const subscribe = createKnowledgeSubscription(

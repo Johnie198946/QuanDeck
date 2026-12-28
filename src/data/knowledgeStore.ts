@@ -11,7 +11,7 @@ import { canFilePersonalProgress, outcomeUrl, todoLineText, type NoteTodo, valid
 import { checkSlot, checkScheduleEdit, type ScheduleEdit } from './scheduleEdit';
 import { instant } from './timeline';
 import { desktopHost } from '../integration/desktop';
-import { eraseKnowledgeNote, unreferencedNoteFiles, generatedAndOutcomeFileIds } from './deleteKnowledgeNote';
+import { checkNoteDeletions, eraseKnowledgeNote, unreferencedNoteFiles, generatedAndOutcomeFileIds } from './deleteKnowledgeNote';
 import { removeOutputFile } from './outputFiles';
 import { emptyKnowledge, KNOWLEDGE_FILES, KNOWLEDGE_STORAGE_KEY, locateSelection, parseKnowledge, updateNote, type NoteSelection, type NoteRecord, type ReceiptClipSource, type KnowledgeNote, type KnowledgeLibrary } from './knowledgeNotes';
 
@@ -122,12 +122,14 @@ export function mutateKnowledge(
     if (host && (!host.readKnowledge || !host.compareKnowledge)) throw new Error('桌面版暂未提供笔记存储');
     for (let attempt = 0; attempt < 4; attempt++) {
       const before = host?.readKnowledge ? await host.readKnowledge() : localValues.getItem(KNOWLEDGE_STORAGE_KEY);
-      const library = parseKnowledge(before);
+      const library = parseKnowledge(before, 'edit');
+      const previousDeletions = library.deletedNoteIds?.slice();
       const previousManagedFiles=library.notes.flatMap(generatedAndOutcomeFileIds);
       const edited=modifiedNoteId ? library.notes.find(note=>note.id===modifiedNoteId) : undefined;
       const details=()=>edited && JSON.stringify([edited.todos ?? [], edited.projectQuotes ?? [], edited.records ?? [], edited.expansions, edited.coverId, edited.noteDate, edited.receiptEdits, edited.ideaFlow]);
       const previousDetails=details();
       mutate(library);
+      checkNoteDeletions(library, previousDeletions);
       if (edited && details()!==previousDetails) edited.updatedAt=new Date().toISOString();
       if (previousManagedFiles.length) {
         const retained=new Set(library.notes.flatMap(generatedAndOutcomeFileIds));

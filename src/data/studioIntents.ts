@@ -9,6 +9,7 @@ import {referenceIntent,refersToSavedItems,relativeTripReference,summaryIntent,a
 import {isFlightQuery} from './receiptFlightResults';
 import {hasSecret,isLocalOnly} from './chat/privacy';
 import {hasFlightParameters,isTripFlightSearch} from './studioFlights';
+import {suggestBrief} from './tripBrief';
 import {knownDestination,placeIdeaIntent,planIntent,sightseeingIntent,travelIntent,type Studio,type StudioMode,type StudioDecision,type StudioIntent} from './travelStudio';
 
 /** Keep order stable for existing capture drafts. */
@@ -21,8 +22,19 @@ export const studioIntents=[
 ] as const;
 export const noteFormats=studioIntents.map(o=>o.kind).filter(kind=>kind!=='旅行手册');
 
-const destinationRequest=/(?:想去|打算去|准备去|计划去|想逛逛)\s*(?!掉|除|重|查|找|写|做|处理|开会|上班|改|分析|研究|学习|参加|拜访|办|了解|试|听|读|问|购买|买|下载|设置|更新)[\p{L}\p{M}][\p{L}\p{M}· -]{1,27}(?:[，。！？,!?]|$)/u;
+const destinationRequest=/(想去|打算去|准备去|计划去|想逛逛)\s*(?!掉|除|重|查|找|写|做|处理|开会|上班|改|分析|研究|学习|参加|拜访|办|了解|试|听|读|问|购买|买|下载|设置|更新)([\p{L}\p{M}][\p{L}\p{M}· -]{1,27})(?:[，。！？,!?]|$)/u;
 export type StudioRoute={channel?:ChatChannel;mode:StudioMode;format?:Studio['format'];stage?:DeliveryStage};
+
+// Only a whole, unquoted destination opener is a preview. A trip with dates,
+// companions or an itinerary is already planning work that the author can resume.
+function bareDestination(text:string){
+  const match=destinationRequest.exec(text);
+  if(!match||match[1]==='计划去'||!/^(?:我(?:们)?)?$/.test(text.slice(0,match.index).trim())||
+    match.index+match[0].length!==text.length||hasSecret(text)||isLocalOnly(text))return false;
+  const place=match[2].trim();
+  const brief=suggestBrief('想去'+place);
+  return !!place&&brief.destination===place&&!brief.when&&!brief.companions&&!planIntent(text,true);
+}
 
 const asksTripEdit=(v:string)=>/(?:我的?刚(?:刚|才)?(?:加|改|写|标|换|排)|(?:这|那|上|下|每|前|后)(?:一)?站|(?:我的?|行程|地点|站点|那条|这条|游玩|旅行|添加的?|写的?)备注|(?:备注|手动安排|手排).{0,6}(?:什么|哪|有|时间|提醒|冲突|行程|记得|注意))/u.test(v);
 export function usesCurrentTrip(studio:Studio,text:string,mode?:StudioMode){
@@ -173,7 +185,9 @@ export function studioInput(text:string,{studio,selected,images=[],direct=false}
   const photoChannel=purpose==='notes'?undefined:purpose;
   const reuse=(outlineStage(route.stage)||route.mode==='write')&&studioRequest(text,studio,selected).via==='context';
   const follow=!direct&&!selected&&!images.length&&studio?.kind!=='travel'&&!hasSecret(text)&&!isLocalOnly(text)?followIntent(text):undefined;
-  return {auto,route,purpose,photoChannel,reuse,...follow&&{follow}};
+  const discovery=!follow&&!studio&&!selected&&!direct&&!images.length&&!route.stage&&route.channel==='travel'&&
+    route.mode==='ideas'&&bareDestination(text.trim());
+  return {auto,route,purpose,photoChannel,reuse,discovery,...follow&&{follow}};
 }
 
 export function intentChannel(index:number):ChatChannel|undefined{

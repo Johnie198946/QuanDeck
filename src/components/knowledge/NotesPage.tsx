@@ -156,7 +156,8 @@ function useImageUrls(noteId:string, files:OutputAttachment[], sheet: React.RefO
 import {useFollowing} from '../../../ui/workbench/worknote/FollowContext';
 import {InspectorActions,useSidebar} from '../../../ui/workbench/studio/StudioInspector';
 import {unreadTripCount} from '../../data/projections/tripUpdates';
-import {inStudio} from '../../data/studioStore';
+import {inStudio,stopStudio} from '../../data/studioStore';
+import {readDiscovery,visitDiscovery,watchDiscovery} from '../../data/discoveryStore';
 
 // A local editor chunk typically loads within a frame. Reveal it immediately
 // instead of keeping a Suspense fallback visible for another 300 ms.
@@ -1180,7 +1181,11 @@ export function NotesWorkspace({ backAction, tripSources,onDesk,noteIndex, libra
   },[library.notes, latest, deletionIds]);
   // The desktop editor replaces the directory. Updates to an open saved note
   // don't need to merge every draft, sort the library or format its dates.
-  const opened = selected ? saved.get(selected) : undefined;
+  const savedSelection=selected?saved.get(selected):undefined;
+  const previewId=selected&&!savedSelection&&!deletionIds.has(selected)?selected:undefined;
+  const preview=useSyncExternalStore(watchDiscovery,()=>readDiscovery(previewId));
+  useLayoutEffect(()=>previewId?visitDiscovery(previewId,()=>{void stopStudio(previewId).catch(()=>{})}):undefined,[previewId]);
+  const opened = savedSelection??preview;
   const visible = opened ? [] : [...saved.values(), ...unpublishedNotes(new Set([...saved.keys(),...deletionIds]))]
     .map(note => {
       const draftAt = unsavedEditTime(note.id);
@@ -1267,7 +1272,7 @@ export function NotesWorkspace({ backAction, tripSources,onDesk,noteIndex, libra
       badge={note => <ReceiptBadge count={unreadTripCount(note)+unreadReceiptCount(receipts.get(note.id), note.readReceiptIds)+(outlineCounts?.get(note.id)??0)}/>}
       onCreate={() => { returnId.current = undefined; create(); window.scrollTo(0, 0); }}
     /> : unified ? (StudioWorkspace ?
-      <StudioWorkspace backLabel={sourceBack?.label} tripReceipts={receipts.get(chosen.id)} tripSources={chosen.id===target&&tripSources} key={chosen.id} openNote={openFromLibrary} progressId={chosen.id===target?progressId:undefined}
+      <StudioWorkspace discovery={!!preview} backLabel={sourceBack?.label} tripReceipts={receipts.get(chosen.id)} tripSources={chosen.id===target&&tripSources} key={chosen.id} openNote={openFromLibrary} progressId={chosen.id===target?progressId:undefined}
         library={library} note={inStudio(chosen)} back={sourceBack?.onClick??(()=>showLibrary(new CustomEvent('return',{detail:chosen.id})))}
         formatting={{openDestination:onOpenWorkspaceSource,pane:noteEditor,preferred,hasWork,activity,openReceipt:onOpenReceipt,flush:()=>flushDraft(noteDraftSession(chosen,saved.has(chosen.id)),true)}}/>
       : <LoadingState size="page">正在读取笔记</LoadingState>) :

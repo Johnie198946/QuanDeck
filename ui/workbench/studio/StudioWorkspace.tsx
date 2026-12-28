@@ -10,6 +10,7 @@ import {Icon,type IconName} from '../../../src/components/ui/Icon';
 import {ReceiptNote} from '../../../src/components/results/receiptMarkdownSections';
 import {useWorkdeck} from '../../../src/state/WorkdeckContext';
 import type {KnowledgeLibrary,KnowledgeNote} from '../../../src/data/knowledgeNotes';
+import {saveDiscovery} from '../../../src/data/discoveryStore';
 import type {TripItem} from '../../../src/data/tripPlan';
 import {planResult,studioPlaces,type StudioMode,type StudioPlace,type StudioTurn} from '../../../src/data/travelStudio';
 import {previousAdjustment} from '../../../src/data/dayReflow';
@@ -63,7 +64,7 @@ const glyph:Record<Tab,IconName>={edition:'box',ideas:'bulb',bookings:'bed',medi
 const travelTabs:Tab[]=['ideas','explore','schedule','map','calendar','bookings','sources'];
 const secondary:Tab[]=['saved','traffic','inspire','media','guide'];
 const plain:Tab[]=['body','sources','edition'];
-type Tools={backLabel?:string;tripReceipts?:ReceiptAnchor[];tripSources?:boolean;openNote:(id:string)=>void;progressId?:string;note:KnowledgeNote;back:()=>void;formatting:FormatSource};
+type Tools={discovery?:boolean;backLabel?:string;tripReceipts?:ReceiptAnchor[];tripSources?:boolean;openNote:(id:string)=>void;progressId?:string;note:KnowledgeNote;back:()=>void;formatting:FormatSource};
 
 export function StudioWorkspace(props:Tools&{library:KnowledgeLibrary}){
   const {showNoteToasts}=useWorkdeck();
@@ -72,8 +73,9 @@ export function StudioWorkspace(props:Tools&{library:KnowledgeLibrary}){
   if(props.note.studio?.kind==='note'&&props.note.studio.work)return <WorkWorkspace {...props} notes={props.library.notes}/>;
   return <StudioContent {...props}/>;
 }
-function StudioContent({note,library,back,backLabel,formatting,openNote,tripSources,tripReceipts}:Tools&{library:KnowledgeLibrary}){
+function StudioContent({note,library,back,backLabel,formatting,openNote,tripSources,tripReceipts,discovery}:Tools&{library:KnowledgeLibrary}){
   const {notes}=library;
+  const [saving,setSaving]=useState(false);
   const [output,chooseOutput]=useState<{kind?:OutputType;text?:string;sent?:()=>void}>();
   const studio=note.studio!,plan=note.projectTripPlan;
   const travel=studio.kind==='travel',result=planResult(studio);
@@ -374,7 +376,15 @@ function StudioContent({note,library,back,backLabel,formatting,openNote,tripSour
           <PrepareTask prepare={prepareTask} arrange={setArrangement} disabled={!!job} flush={format?formatting.flush:async()=>note}/>
           <DocumentImpact check={side.check} editing={side.editing}/>
         </div>}
-        <span className="qds-state"><Icon name="check" size={13}/>{job?'已保存提问':'已存本机'}</span>
+        {discovery?<><span className="qds-state">临时探索</span>
+          <button className="qds-action" type="button" disabled={saving} title="离开后清空，收藏地点或继续规划会保存为笔记"
+            onClick={async()=>{
+              setSaving(true);
+              try{await saveDiscovery(note.id)}
+              catch(e){notice(message(e),true)}
+              finally{setSaving(false)}
+            }}>{saving?'正在保存':'保存为笔记'}</button></>:
+          <span className="qds-state"><Icon name="check" size={13}/>{job?'已保存提问':'已存本机'}</span>}
         {travel&&<TripInbox anchors={tripReceipts} open={formatting.openReceipt}/>}
         <button className="qds-icon" type="button" onClick={()=>expand(!focus)} aria-pressed={focus}
           aria-label={focus?'退出专注':'专注'} title={focus?'退出专注':'专注'}><Icon name={focus?'contract':'expand'} size={17}/></button>

@@ -4,6 +4,7 @@ import {methodGuidance,methodLabel,projectRequest,selectMethod,studioMethodPlan,
   workspaceMethodPlan,workspaceContinuation,type MethodId,type MethodPlan} from '../src/data/requestMethods';
 import {intentChannel,plainStudioChat,studioInput,studioIntent,studioRoute} from '../src/data/studioIntents';
 import {homeAction} from '../src/data/studioCapture';
+import {admitDiscovery,discoverySource} from '../src/data/tripDiscovery';
 import {turnOffer,writingIntent} from '../src/data/workRequest';
 import {suggestBriefing} from '../src/data/workProduction';
 import {suggestsWork} from '../src/data/workBrief';
@@ -108,6 +109,45 @@ assert.equal(methodGuidance({version:2,stage:'outline',method:'note'} as unknown
 assert.equal(methodGuidance({version:1,stage:'answer',method:'briefing.progress',audience:'constructor'} as unknown as MethodPlan).includes('undefined'),false);
 
 const images=[{type:'image/png',size:60,name:'请写周报.png'}];
+{
+  const question='我想去海湾';
+  for(const q of [question,'想去古城','我打算去山城。','我准备去北岸','想逛逛海湾']){
+    const {discovery,route}=studioInput(q);
+    assert.equal(discovery,true,q);
+    assert.equal(homeAction(q,route),'ask');
+    assert.equal(route.mode,'ideas');
+  }
+  for(const q of ['只记下我想去海湾','我想去海湾玩四天','我想去海湾，给我一份行程','过年想去海湾',
+    '我想去海湾和朋友','计划去海湾','> 我想去海湾\n帮我改写','“我想去海湾”怎么翻译','/本机 我想去海湾']){
+    assert.equal(studioInput(q).discovery,false,q);
+  }
+  for(const options of [{images},{direct:true},{selected:'travel' as const},{selected:'research' as const}])
+    assert.equal(studioInput(question,options).discovery,false);
+  const request={discovery:true as const,dialogue:true,question,mode:'ideas' as const,revision:1,
+    noteId:crypto.randomUUID(),requestId:crypto.randomUUID(),context:'不能采纳的其他项目资料'};
+  const {note,context}=admitDiscovery(request);
+  assert.equal(note.studio.turns[0].methodPlan?.method,'travel.ideas');
+  assert.equal(note.studio.turns[0].question,question);
+  assert.doesNotMatch(context,/不能采纳/);
+  assert.equal(studioInput(question,{studio:note.studio}).discovery,false);
+  assert.equal(studioInput('继续安排下一天',{studio:note.studio}).discovery,false);
+  assert.equal(studioInput('换个话题，做成研究报告',{studio:note.studio}).discovery,false);
+  for(const patch of [{revision:2},{question:'我想去海湾玩三天'},{noteId:'old-note'},{requestId:''},
+    {dialogue:false},{direct:true},{imageIds:['img']},{channel:'travel' as const},{mode:'plan' as const}])
+    assert.throws(()=>admitDiscovery({...request,...patch}),/探索地点/);
+  const library=emptyKnowledge();
+  assert.equal(discoverySource(library,note),note);
+  library.notes.push({...note,archivedAt:note.createdAt});
+  assert.equal(discoverySource(library,note),undefined);
+  library.notes=[{...note,studio:undefined}];
+  assert.equal(discoverySource(library,note),undefined);
+  library.notes=[note];
+  assert.equal(discoverySource(library,note),note);
+  library.deletedNoteIds=[note.id];
+  assert.equal(discoverySource(library,note),undefined);
+  library.notes=[];
+  assert.equal(discoverySource(library,note),undefined);
+}
 for(const text of ['看图，分析，总结，入库','逐图提炼要点','按图号存入知识库','识别文字并归档','分析这张白板，不要同步']){
   const input=studioInput(text,{images});
   assert.equal(input.purpose,'notes',text);

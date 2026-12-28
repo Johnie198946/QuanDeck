@@ -1,9 +1,8 @@
 import assert from 'node:assert/strict';
 import {readTravelReceipt} from '../desktop/app/travel-receipt.mjs';
-const {chromium}=await import(process.env.QUANDECK_PLAYWRIGHT_MODULE||'playwright');
+import {withIsolatedPage} from './fixtures/isolated-chromium.mjs';
 const origin=process.env.QUANDECK_UI_URL||'http://127.0.0.1:4173';
-const browser=await chromium.launch({channel:'chrome',headless:true});
-const page=await browser.newPage({viewport:{width:1440,height:870},locale:'zh-CN'});
+await withIsolatedPage({viewport:{width:1440,height:870},locale:'zh-CN'},async page=>{
 page.setDefaultTimeout(7500);
 const key='quandeck.personal-knowledge.v1',errors=[],prompts=[];
 const shot=async name=>{if(process.env.QUANDECK_UI_OUTPUT)await page.screenshot({path:process.env.QUANDECK_UI_OUTPUT+'/edit-'+name+'.png',animations:'disabled'})};
@@ -76,7 +75,9 @@ try{
   const start=page.getByLabel('写下想法',{exact:true});
   await start.waitFor();await start.fill('我想去海湾');await shot('home');await start.press('Enter');
   await button(right,'想去 · 海湾塔').first().waitFor();await shot('ideas');
+  assert.equal(await page.evaluate(k=>JSON.parse(localStorage.getItem(k))?.notes.length??0,key),0);
   await button(right,'想去 · 海湾塔').first().click();
+  await page.waitForFunction(k=>JSON.parse(localStorage.getItem(k))?.notes[0]?.studio?.favorites?.length===1,key);
   await send('帮我生成行程');
   await right.locator('.qds-proposal').click();await button(page,'采用到行程').click();
   await button(page,'加一站').waitFor();await shot('schedule');
@@ -211,7 +212,7 @@ try{
   assert.equal(prompts.at(-1).pictures[0],'data:image/png;base64,'+image.toString('base64'));
   assert.ok(!JSON.stringify(await read()).includes('base64,'));
   assert.equal((await read()).body,linked.body);
-  const printer=await browser.newPage();
+  const printer=await page.context().newPage();
   await printer.setContent('<p>Garden Pier</p><p style="break-before:page">Do not send page two</p>');
   const pdf=await printer.pdf();await printer.close();
   await tab('素材');
@@ -237,4 +238,5 @@ try{
   await shot('failure');
   console.error((await page.locator('body').innerText()).slice(-700));
   throw e;
-}finally{await browser.close()}
+}
+});

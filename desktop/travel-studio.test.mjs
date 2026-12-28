@@ -4,7 +4,7 @@ import {EventEmitter} from 'node:events';
 import {randomUUID} from 'node:crypto';
 import {composeStudio} from './app/travel-studio.mjs';
 import {readIdeas} from './app/travel-ideas.mjs';
-import {gatherIdeaCovers,loadIdeaAlbum} from './app/travel-idea-photos.mjs';
+import {discoveryAlbums,gatherIdeaCovers,loadIdeaAlbum} from './app/travel-idea-photos.mjs';
 import {namedCovers} from './app/travel-albums.mjs';
 import {readTravelReceipt,publicLink,previewSources,previewIdeas} from './app/travel-receipt.mjs';
 import {publicStops,selectPublicPoint} from './app/travel-locations.mjs';
@@ -683,6 +683,24 @@ test('new official source is tried only for a place still without a cover and be
   assert.deepEqual(result.shape.profiles.map(p=>p.photos[0].url),[pic(1).url,'https://example.org/gardens.jpg']);
   assert.equal(result.shape.profiles.some(p=>p.candidates),false);
   assert.equal(calls.length,2);
+});
+test('a discovery album is limited to the original window and cannot shadow a deleted or saved note',async()=>{
+  const {noteId,requestId:turnId,revision}=input('ideas');
+  const request={requestId:randomUUID(),turnId,noteId,placeId:'v1'};
+  const shape=readTravelReceipt({...base,places:[place],profiles:[{id:'v1',photos:[pic(1)]}]});
+  const albums=discoveryAlbums(),sender={},library={notes:[]};
+  albums.keep(sender,{mode:'ideas',shape,requestId:turnId,revision,noteId,sourceIds:[noteId+'@'+revision]});
+  const opts={signal:new AbortController().signal,readNote:id=>albums.read(sender,id,library),
+    lookup:async()=>[],collect:async()=>[{id:'v1',photos:[pic(2)]}],probe:async()=>[true]};
+  assert.equal(albums.read({},noteId,library),undefined);
+  assert.equal(albums.read(sender,noteId,{...library,deletedNoteIds:[noteId]}),undefined);
+  const saved={id:noteId};
+  assert.equal(albums.read(sender,noteId,{notes:[saved]}),saved);
+  assert.equal(albums.read(sender,noteId,{notes:[{...saved,archivedAt:'now'}]}),undefined);
+  albums.close(sender,'another');
+  assert.equal((await loadIdeaAlbum(request,opts)).photos.length,1);
+  albums.close(sender,turnId);
+  await assert.rejects(loadIdeaAlbum(request,opts),/移除/);
 });
 test('opening one saved idea limits the album to that place, skips its cover and rejects stale or deleted records',async()=>{
   const {noteId,requestId:turnId,revision}=input('ideas');

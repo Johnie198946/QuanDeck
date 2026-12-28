@@ -2,11 +2,10 @@ import assert from 'node:assert/strict';
 import {readTravelReceipt} from '../desktop/app/travel-receipt.mjs';
 import {composeStudio} from '../desktop/app/travel-studio.mjs';
 
-const {chromium}=await import(process.env.QUANDECK_PLAYWRIGHT_MODULE||'playwright');
+import {withIsolatedPage} from './fixtures/isolated-chromium.mjs';
 const origin=process.env.QUANDECK_UI_URL||'http://127.0.0.1:4173';
 const key='quandeck.personal-knowledge.v1';
-const browser=await chromium.launch({channel:'chrome',headless:true});
-const page=await browser.newPage({viewport:{width:1440,height:850},locale:'zh-CN'});
+await withIsolatedPage({viewport:{width:1440,height:850},locale:'zh-CN'},async page=>{
 page.setDefaultTimeout(12000);
 const errors=[],requests=[],prompts=[];
 page.on('pageerror',e=>errors.push(e.message));
@@ -76,7 +75,10 @@ try{
   assert.ok(await page.evaluate(k=>!window.quandeckDesktop&&!JSON.parse(localStorage.getItem(k))?.notes.length,key));
   await inject();
   await start.fill('我想去海湾');await start.press('Enter');
+  await button(right,'想去 · 海湾塔').first().waitFor();
+  assert.equal(await page.evaluate(k=>JSON.parse(localStorage.getItem(k))?.notes.length??0,key),0);
   await button(right,'想去 · 海湾塔').first().click();
+  await page.waitForFunction(k=>JSON.parse(localStorage.getItem(k))?.notes[0]?.studio?.favorites?.length===1,key);
   await send('帮我生成行程');
   await right.locator('.qds-proposal').click();await button(page,'采用到行程').click();
   await button(page,'加一站').waitFor();
@@ -193,10 +195,9 @@ try{
   await page.reload({timeout:60000});
   await page.getByRole('navigation',{name:'主导航'}).waitFor();
   await inject();
-  if(!await page.locator('.qds-work').count()){
-    await button(page.getByRole('navigation',{name:'主导航'}),'帮你记').click();
-    await page.getByText(savedNote.title,{exact:true}).first().click();
-  }
+  await button(page,'展开导航').click();
+  await button(page.getByRole('dialog',{name:'工作台导航'}),'笔记库').click();
+  await page.locator('[data-library-id="'+savedNote.id+'"]').click();
   await page.getByRole('tab',{name:'行程',exact:true}).click();
   assert.deepEqual(await plan(),savedNote.projectTripPlan);
   assert.equal(await saved.count(),0);
@@ -207,4 +208,5 @@ try{
   console.log('PASS local choice in '+Math.round(elapsed)+'ms including browser action, zero provider calls; typed edit one call, compare, cancel, confirm, calendar, undo, isolated legacy option, keyboard focus, compact layout and reload');
 }catch(e){
   await shot('error');console.error(errors,requests.map(x=>x.operation?.kind||x.mode),await page.locator('body').innerText().then(s=>s.slice(-1300)));throw e;
-}finally{await browser.close()}
+}
+});

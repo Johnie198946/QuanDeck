@@ -1,4 +1,5 @@
 import { deletedKey, visibleWork } from './projections/visibleWork';
+import { retainedNotes } from './deleteKnowledgeNote';
 import {projectGoal} from './projectGoal';
 import { segmentKnowledgeWords } from './knowledgeWords';
 import {photoKnowledge} from './photoBrief';
@@ -135,7 +136,7 @@ function projectIndex(snapshot: Snapshot): KnowledgeSource[] {
 
 export function buildKnowledgeIndex(library: KnowledgeLibrary, projects: readonly Snapshot[]) {
   return [
-    ...library.notes.flatMap(noteIndex),
+    ...retainedNotes(library).flatMap(noteIndex),
     ...projects.filter(project => project.project.id && !project.project.deletedAt).flatMap(projectIndex),
   ];
 }
@@ -254,7 +255,7 @@ export type KnowledgeGraphEdge = { from: string; to: string; members: string[]; 
 
 /** All notes stay in the map, including old archived notes and notes with no links. */
 export function buildNoteGraph(library: KnowledgeLibrary, showDismissed = false) {
-  const notes = [...library.notes].sort((a, b) => b.updatedAt.localeCompare(a.updatedAt) || a.id.localeCompare(b.id));
+  const notes = [...retainedNotes(library)].sort((a, b) => b.updatedAt.localeCompare(a.updatedAt) || a.id.localeCompare(b.id));
   const sources = notes.map(note => relationTarget(noteIndex(note)[0]));
   const edges = new Map<string, KnowledgeGraphEdge>();
   if (library.agentGraph?.reasoning?.version !== 2) {
@@ -326,7 +327,7 @@ export function buildNoteGraph(library: KnowledgeLibrary, showDismissed = false)
 
 /** Each personal graph contains only note pairs explicitly linked by its owner. */
 export function buildPersonalNoteGraph(library: KnowledgeLibrary) {
-  const notes = library.notes.filter(note => !note.archivedAt);
+  const notes = retainedNotes(library).filter(note => !note.archivedAt);
   const sources = new Map(notes.map(note => [note.id, noteIndex(note)[0]]));
   const edges = new Map<string, KnowledgeGraphEdge>();
   for (const pair of library.manualGraphLinks ?? []) {

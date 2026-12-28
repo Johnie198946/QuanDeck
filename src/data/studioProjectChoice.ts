@@ -1,6 +1,7 @@
 import type {KnowledgeNote} from './knowledgeNotes';
 import type {WorkdeckDataSource} from './repository';
 import {readKnowledge} from './knowledgeStore';
+import {readDiscovery} from './discoveryStore';
 import {editStudio,linkStudioProject,studioJob,type Membership,type StudioSubmission} from './studioStore';
 import {checkTripDates,keepPersonal,projectTopic,proposeProject,travelSubject,tripPaths,type ProjectMatch,type ProjectProposal} from './projections/studioProjects';
 import {writingDirectory} from './projections/workWriting';
@@ -87,7 +88,7 @@ export async function closeProposal(note:KnowledgeNote,decision:'dismissed'|'res
     const turn=s.turns.at(-1)!;
     turn.projectDecision=decision;
     delete turn.projectProposal;
-  });
+  },true);
 }
 export async function refreshProposal(api:Source,note:KnowledgeNote){
   const prompt=pendingProject(note);
@@ -98,7 +99,7 @@ export async function refreshProposal(api:Source,note:KnowledgeNote){
   return editStudio(note.id,(current,s)=>{
     sameTurn(current,note);
     s.turns.at(-1)!.projectProposal=updated;
-  });
+  },true);
 }
 
 export function sameMatch(a:ProjectMatch,b:ProjectMatch){
@@ -107,7 +108,7 @@ export function sameMatch(a:ProjectMatch,b:ProjectMatch){
 }
 async function live(api:Source,note:KnowledgeNote,prompt:ProjectProposal){
   const {projects,notes,all}=await directory(api,!!prompt.trip);
-  const current=notes.find(n=>n.id===note.id);
+  const current=notes.find(n=>n.id===note.id)??readDiscovery(note.id);
   if(!current||current.archivedAt||!pendingProject(current))throw Error(stale);
   sameTurn(current,note);
   const found=proposeProject(prompt.query,projects,notes,note.id,prompt.trip,prompt.lookup);

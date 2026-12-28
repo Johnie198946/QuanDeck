@@ -27,6 +27,7 @@ import {publicImageLink} from './outcomePictures';
 import {desktopHost} from '../integration/desktop';
 import {watchNoteProgress} from '../integration/assistantQuestions';
 import {mutateKnowledge} from './knowledgeStore';
+import {mutateStudio,readDiscovery} from './discoveryStore';
 import {saveOutputFile,removeOutputFile} from './outputFiles';
 import {guidePicture,newOriginal,linkOriginal,matchOriginal,recognitionContext,type TripCapture} from './tripMaterials';
 import {capturePlaces} from './tripCatalog';
@@ -53,7 +54,7 @@ import {scheduleEntry,scheduleFlexibleStop,rideConflict,invalidateService,planne
 import {settledPlan} from './maps/settledPlan';
 import {captureVisitAdvice} from './visitAdvice';
 import {checkedService} from './studioBudget';
-import {clockMinutes,manualBody,guideHeader,documentAppendix,studioContext,planFromResult,planResult,placeItem,rideItem,studioPlaces,
+import {newStudio,clockMinutes,manualBody,guideHeader,documentAppendix,studioContext,planFromResult,planResult,placeItem,rideItem,studioPlaces,
   publicFollowUp,type Studio,type StudioTurn,type StudioMode,type StudioProgress,type StudioResult,type StudioPlace,type TravelPhotoRef,type StudioIntent,type StudioRequest} from './travelStudio';
 
 // The bridge receives no draft or note ID. Sending never waits on this hint.
@@ -65,9 +66,7 @@ export function prepareTravelIdeas(){
   void host.prepareTravelIdeas().catch(()=>{});
 }
 
-export const newStudio=(seed:string,travel:boolean):Studio=>({
-  kind:travel?'travel':'note',seed,turns:[],favorites:[],clips:[]
-});
+export {newStudio};
 const now=()=>new Date().toISOString();
 const gone='原笔记已移除，请返回笔记库。';
 type Job={id:string;progress:StudioProgress;controller?:AbortController;cancelled?:boolean;background?:boolean};
@@ -193,8 +192,8 @@ export function inStudio(note:KnowledgeNote):KnowledgeNote{
   return {...note,studio:{...newStudio(note.body||note.title,trip),manual:true,fromExisting:true}};
 }
 type StudioEdit=(note:KnowledgeNote,studio:Studio,library:KnowledgeLibrary)=>void;
-export async function editStudio(id:string,edit:StudioEdit){
-  const saved=await mutateKnowledge(lib=>{
+export async function editStudio(id:string,edit:StudioEdit,passive=false){
+  const saved=await mutateStudio(id,lib=>{
     const note=lib.notes.find(n=>n.id===id&&!n.archivedAt);
     if(!note)throw Error(gone);
     note.studio??=inStudio(note).studio!;
@@ -204,7 +203,7 @@ export async function editStudio(id:string,edit:StudioEdit){
     reconcilePlaces(note.studio,note.projectTripPlan);
     if(note.projectTripPlan&&note.studio.activePlanId)note.projectTripPlan=settledPlan(note.projectTripPlan,planResult(note.studio));
     note.updatedAt=now();
-  },id);
+  },passive);
   const updated=saved.notes.find(n=>n.id===id)!;
   if(updated.studio?.activePlanId)continuePhotos(updated,updated.studio.activePlanId);
   return updated;
@@ -221,7 +220,7 @@ export async function collectTripOriginal(id:string,input:TripCapture,checkTarge
       }
       entry.guide.imageIds=pictures.map(f=>f.id);
     }
-    const saved=await mutateKnowledge(lib=>{
+    const saved=await mutateStudio(id,lib=>{
       checkTarget?.(lib);
       const note=lib.notes.find(n=>n.id===id&&!n.archivedAt);
       if (note?.projectTripPlan && !note.studio) note.studio=inStudio(note).studio;
@@ -248,7 +247,7 @@ export async function collectTripOriginal(id:string,input:TripCapture,checkTarge
       }
       note.deferStoryAnalysis=true;
       note.updatedAt=now();
-    },id);
+    });
     return saved.notes.find(n=>n.id===id)!;
   }catch(e){
     if(file)await removeOutputFile(KNOWLEDGE_FILES,file.id).catch(()=>{});
@@ -971,7 +970,7 @@ export function rememberDialogueCover(noteId:string,place:StudioPlace,photo:Trav
   if(!publicCover(photo)||place.profile.photos.some(p=>p.url===photo.url))return;
   const id=place.profile.id,key=JSON.stringify([noteId,place.turn,id,'display',photo.url]);
   if(pendingAlbums.has(key))return;
-  const task=mutateKnowledge(lib=>{
+  const task=mutateStudio(noteId,lib=>{
     const s=lib.notes.find(n=>n.id===noteId&&!n.archivedAt)?.studio;
     const turn=s?.turns.find(t=>t.id===place.turn);
     const result=turn?.result??turn?.candidates;
@@ -982,7 +981,7 @@ export function rememberDialogueCover(noteId:string,place:StudioPlace,photo:Trav
     const profile=result.shape.profiles.find(p=>p.id===id);
     const link=profile?.photoLinks?.find(p=>p.url===photo.url&&p.page===photo.page);
     if(link)appendIdeaPhotos(result,id,[link],true);
-  },noteId).then(()=>undefined,()=>undefined).finally(()=>pendingAlbums.delete(key));
+  },true).then(()=>undefined,()=>undefined).finally(()=>pendingAlbums.delete(key));
   pendingAlbums.set(key,task);
 }
 export function openIdeaAlbum(noteId:string,place:StudioPlace,coverSignal?:AbortSignal){
@@ -1031,11 +1030,11 @@ export function openIdeaAlbum(noteId:string,place:StudioPlace,coverSignal?:Abort
       };
       if(coverOnly){
         // A background cover must not change note order or trigger a plan edit.
-        await mutateKnowledge(lib=>{
+        await mutateStudio(noteId,lib=>{
           const studio=lib.notes.find(n=>n.id===noteId&&!n.archivedAt)?.studio;
           if(studio)merge(studio);
-        },noteId);
-      }else await editStudio(noteId,(_,studio)=>merge(studio));
+        },true);
+      }else await editStudio(noteId,(_,studio)=>merge(studio),true);
     }).finally(()=>{
       coverSignal?.removeEventListener('abort',cancel);
       if(pendingAlbums.get(key)===task)pendingAlbums.delete(key);
@@ -1128,6 +1127,10 @@ export async function submitStudio(note:KnowledgeNote,mode:StudioMode,question:s
   const dialogue=(mode==='ideas'||mode==='consult')&&!interpret&&!query&&!reference&&!work&&!operation&&
     !pictures&&!original&&!media&&!submission?.bookingFor&&!submission?.sources&&
     (note.studio?.kind==='travel'||!note.studio?.format||note.studio.format==='灵感笔记');
+  // Retrying the original lookup has exactly the same lifetime as sending it.
+  const discovery=dialogue&&mode==='ideas'&&!submission?.expandIdeas&&!submission?.updateView&&
+    readDiscovery(id)?.studio?.seed===user;
+  const editTurn=(edit:StudioEdit)=>editStudio(id,edit,discovery);
   const replyTo=submission?.replyTo;
   if(replyTo&&(!dialogue||mode!=='consult'||hasSecret(user)||isLocalOnly(user)))
     throw Error('请检查回答，移除可能的凭据或仅限本机的文字。');
@@ -1188,7 +1191,7 @@ export async function submitStudio(note:KnowledgeNote,mode:StudioMode,question:s
     const {photoCheckpoint,...update}=e.studio;
     if(photoBrief&&photoCheckpoint){
       progressSaved=progressSaved.then(async()=>{
-        await editStudio(id,(current,s)=>{
+        await editTurn((current,s)=>{
           const turn=s.turns.find(t=>t.id===requestId);
           if(!turn||turn.result||turn.dismissed||turn.error||turn.memoryScope!==initial.memoryScope)return;
           const pages=checkedPhotoCheckpoint(turn,photoCheckpoint);
@@ -1206,7 +1209,7 @@ export async function submitStudio(note:KnowledgeNote,mode:StudioMode,question:s
     const partial=placePreview(e.studio,initial,id,note.revision);
     if(partial)progressSaved=progressSaved.then(async()=>{
       if(stopped())return;
-      const saved=await editStudio(id,(current,s,library)=>{
+      const saved=await editTurn((current,s,library)=>{
         const turn=s.turns.find(v=>v.id===requestId);
         if(turn&&!turn.error&&!turn.result&&!stopped()&&sameTripRequest(s,turn)){
           if(partial.catalog?.outline){
@@ -1224,7 +1227,7 @@ export async function submitStudio(note:KnowledgeNote,mode:StudioMode,question:s
     }).catch(()=>{ /* the final receipt is still saved and validated below */ });
   });
   try{
-    let saved=await withPastedImages(paste?.images??[],files=>editStudio(id,(current,s,library)=>{
+    let saved=await withPastedImages(paste?.images??[],files=>editTurn((current,s,library)=>{
       if(current.revision!==note.revision)throw Error('正文已更新，请从最新版本继续。');
       if(!sameTripRequest(s,initial))throw Error('旅行条件或归属已变化，请重新发送。');
       if((initial.bookingFor||initial.operation||interpret?.itinerary)&&(current.projectTripPlan?.revision??0)!==initial.basedOnPlan)throw Error('行程已更新，请重新选择时段。');
@@ -1273,7 +1276,7 @@ export async function submitStudio(note:KnowledgeNote,mode:StudioMode,question:s
     if(query&&controller){
       const {text,reply}=await query({id:requestId,signal:controller.signal});
       controller.signal.throwIfAborted();
-      await editStudio(id,(_,s)=>{
+      await editTurn((_,s)=>{
         const turn=s.turns.find(t=>t.id===requestId);
         if(!turn||turn.result||stopped())throw Error('本次整理已停止。');
         // Let the standard editor preview usable writing. A setting, command
@@ -1294,7 +1297,7 @@ export async function submitStudio(note:KnowledgeNote,mode:StudioMode,question:s
     const run=async(input:Pick<StudioRequest,'recognizeOriginal'|'operation'|'expandIdeas'|'interpret'|'context'|'channel'|'pictures'|'work'|'workspace'|'flight'|'previousFlightId'|'planBrief'>)=>{
       if(!compose)throw Error('请在新版 QuanDeck 桌面端连接 Agent 后重试。');
       if(stopped())throw Error('已停止');
-      const reply=await compose({mode,question:user,noteId:id,revision:saved.revision,requestId,...direct&&{direct:true},...initial.dialogue&&{dialogue:true},
+      const reply=await compose({mode,question:user,noteId:id,revision:saved.revision,requestId,...discovery&&{discovery:true},...direct&&{direct:true},...initial.dialogue&&{dialogue:true},
         ...initial.media?.imageIds&&{imageIds:initial.media.imageIds},...photoBrief&&{photoBrief},...input},links=>probeStudioLinks(links,stopped));
       if(stopped())throw Error('已停止');
       if(reply.noteId!==id||reply.revision!==saved.revision||reply.requestId!==requestId||
@@ -1346,7 +1349,7 @@ export async function submitStudio(note:KnowledgeNote,mode:StudioMode,question:s
         tickets=mode==='flights'?studioFlightInput(saved,user,requestId):undefined;
         Object.assign(initial,fields(true),{resolved:true,reuse,interpret:undefined});
         await progressSaved;
-        saved=await editStudio(id,(current,s)=>{
+        saved=await editTurn((current,s)=>{
           const turn=s.turns.find(t=>t.id===requestId);
           if(!turn||turn.result||turn.candidates||stopped())throw Error('本次整理已停止。');
           if(current.revision!==saved.revision||s.briefRevision!==saved.studio?.briefRevision||
@@ -1388,7 +1391,7 @@ export async function submitStudio(note:KnowledgeNote,mode:StudioMode,question:s
     // The resolved turn drops its routing hint. Retain the one admitted
     // clarification locally for matching without storing another transcript.
     const proposal=await submission?.suggestProject?.(saved,{...initial,interpret},result,lookup??result.lookup);
-    await editStudio(id,(current,s,library)=>{
+    await editTurn((current,s,library)=>{
       const turn=s.turns.find(t=>t.id===requestId);
       if(!turn||turn.result||stopped())throw Error('本次整理已停止。');
       if(!sameTripRequest(s,turn))throw Error('旅行条件或归属已变化，请在当前项目重新提问。');
@@ -1460,11 +1463,12 @@ export async function submitStudio(note:KnowledgeNote,mode:StudioMode,question:s
     });
   }catch(ex){
     if(!active)throw ex;
+    if(discovery&&!readDiscovery(id)&&stopped())return;
     const cancelled=stopped(),timing=clock.finish();
     await progressSaved;
     const covers=ownJob()?.progress.covers;
     const message=ex instanceof Error?ex.message.replace(/^Error invoking remote method '[^']+': (?:Error: )?/,''):'未收到回复。';
-    await editStudio(id,(_,s)=>{
+    await editTurn((_,s)=>{
       const t=s.turns.find(v=>v.id===requestId);
       if(t&&!sameTripRequest(s,t)&&!t.result){
         t.stopped=true;t.error='旅行条件或归属已变化，已停止本次更新。';

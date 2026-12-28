@@ -3,7 +3,8 @@ import {atlasFileIds} from '../../data/maps/routeAtlasTypes';
 import type { OutputAttachment } from '../../data/types';
 import { hashText } from '../../data/contentHash';
 import { sameTableSizes, type NoteTableSizes } from '../../data/noteTableSizes';
-import { KNOWLEDGE_FILES, noteDisplayTitle, updateNote, type KnowledgeNote } from '../../data/knowledgeNotes';
+import { blankNote, KNOWLEDGE_FILES, noteDisplayTitle, updateNote, type KnowledgeNote } from '../../data/knowledgeNotes';
+export { blankNote };
 import { mutateKnowledge } from '../../data/knowledgeStore';
 import { normalFileLimit, removeOutputFile, saveOutputFile } from '../../data/outputFiles';
 
@@ -64,10 +65,6 @@ const parseDraft = (key: string): Draft | undefined => {
     return draft && typeof draft.title === 'string' && typeof draft.body === 'string' && Array.isArray(draft.incoming) ? draft : undefined;
   } catch { return; }
 };
-export function blankNote(id: string = crypto.randomUUID()): KnowledgeNote {
-  const at = new Date().toISOString();
-  return { id, title: '未命名', body: '', createdAt: at, updatedAt: at, revision: 1, attachments: [], expansions: [], history: [] };
-}
 function scratchNoteId(key: string) {
   return key.slice(prefix.length).split('.')[0];
 }

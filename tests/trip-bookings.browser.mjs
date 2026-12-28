@@ -3,11 +3,10 @@ import {confirmTravelProject} from './fixtures/confirm-travel-project.mjs';
 import {readIdeas} from '../desktop/app/travel-ideas.mjs';
 import {readTravelReceipt} from '../desktop/app/travel-receipt.mjs';
 import {reservationLink} from '../desktop/app/travel-gallery.mjs';
-const {chromium}=await import(process.env.QUANDECK_PLAYWRIGHT_MODULE||'playwright');
+import {withIsolatedPage} from './fixtures/isolated-chromium.mjs';
 const origin=process.env.QUANDECK_UI_URL||'http://127.0.0.1:4173';
 const key='quandeck.personal-knowledge.v1';
-const browser=await chromium.launch({channel:'chrome',headless:true});
-const page=await browser.newPage({viewport:{width:1440,height:868},locale:'zh-CN'});
+await withIsolatedPage({viewport:{width:1440,height:868},locale:'zh-CN'},async page=>{
 const requests=[],errors=[];
 let noLighthouse=false;
 page.setDefaultTimeout(11000);
@@ -103,7 +102,7 @@ try{
   assert.ok(await page.evaluate(k=>!window.quandeckDesktop&&!JSON.parse(localStorage.getItem(k))?.notes.length,key));
   await fixtures();
   await start.fill('我想去海湾');await start.press('Enter');
-  const first=await confirmTravelProject(page,key);
+  const first=await confirmTravelProject(page,key,requests);
   assert.equal(first.studio.turns[0].dialogue,true);
   assert.equal(await page.evaluate(()=>window.framesSeen.filter(f=>f.coverOnly).length),0);
   // This booking fixture exercises recovery of Maps covers from a historical
@@ -248,4 +247,5 @@ try{
   console.error('Requests',requests.map(r=>r.mode),errors);
   console.error((await page.locator('body').innerText()).slice(-1150));
   await shot('failed');throw e;
-}finally{await browser.close()}
+}
+});

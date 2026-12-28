@@ -2,6 +2,7 @@ import {useImperativeHandle,useRef,useState,type Ref} from 'react';
 import {Icon} from '../../../src/components/ui/Icon';
 import {useWorkdeck} from '../../../src/state/WorkdeckContext';
 import type {KnowledgeNote} from '../../../src/data/knowledgeNotes';
+import {readDiscovery} from '../../../src/data/discoveryStore';
 import {closeProposal,confirmProposal,pendingProject,ProjectAwaitingLink,refreshProposal} from '../../../src/data/studioProjectChoice';
 import {projectAnswer,type ProjectAnswer} from '../../../src/data/projections/studioProjects';
 import {Projects,message,type Membership} from '../worknote/Projects';
@@ -45,7 +46,7 @@ export function ProjectChoice({ref,note,busy,composing,flush,openNote,focus}:Pro
         create(false);rename(pendingProject(saved)?.name||'');
       }else if(action.kind==='dismiss'){
         await closeProposal(current,'dismissed');
-        toast('已保留为个人笔记',{noteId:note.id});focus();
+        toast(readDiscovery(note.id)?'暂不关联项目':'已保留为个人笔记',{noteId:note.id});focus();
       }else if(action.kind==='save'||'index' in action){
         const result=await confirmProposal(api,current,action.kind==='save'?{kind:'create',name:awaiting||name}:
           action.kind==='reference'&&refs?{kind:'reference',index:action.index,membership:refs}:
@@ -109,7 +110,8 @@ export function ProjectChoice({ref,note,busy,composing,flush,openNote,focus}:Pro
     </div>}
     {(unavailable||error)&&<div>{error&&<small role="alert">{error}</small>}
       <button type="button" disabled={disabled} className="qds-text" onClick={()=>void resolve({kind:'refresh'})}>重新查找</button></div>}
-    {!unavailable&&<small>{note.studio?.kind==='travel'?'可以继续聊，行程会保存在这篇笔记中。':'关联后，项目可引用这篇笔记的会话摘要。'}</small>}
+    {!unavailable&&<small>{readDiscovery(note.id)?'离开后清空。继续聊、收藏地点或关联项目时会保存为笔记。':
+      note.studio?.kind==='travel'?'可以继续聊，行程会保存在这篇笔记中。':'关联后，项目可引用这篇笔记的会话摘要。'}</small>}
     {reference!==undefined&&matches[reference]&&<div className="qd-writing">
       <Projects current={{refs:[]}} references initialScope={matches[reference].scope} skip={note.id} close={()=>browse(undefined)}
         save={refs=>resolve({kind:'reference',index:reference},undefined,refs)}/>

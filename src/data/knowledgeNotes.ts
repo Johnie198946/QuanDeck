@@ -1,4 +1,5 @@
 import { isAnalysisNoteId } from './projectAnalysisIdentity';
+import { eraseKnowledgeNote, retainedNotes } from './deleteKnowledgeNote';
 import { hashText } from './contentHash';
 import { noteTextSplices } from './noteTextEdits';
 import {keepProjectRevisionPositions} from './projections/projectRevisionPositions';
@@ -286,8 +287,12 @@ export interface KnowledgeLibrary {
   notes: KnowledgeNote[];
   decisions: KnowledgeDecision[];
 }
+export function blankNote(id: string = crypto.randomUUID()): KnowledgeNote {
+  const at = new Date().toISOString();
+  return { id, title: '未命名', body: '', createdAt: at, updatedAt: at, revision: 1, attachments: [], expansions: [], history: [] };
+}
 export const emptyKnowledge = (): KnowledgeLibrary => ({ schema: 1, notes: [], decisions: [] });
-export function parseKnowledge(raw: string | null): KnowledgeLibrary {
+export function parseKnowledge(raw: string | null, mode: 'read' | 'edit' = 'read'): KnowledgeLibrary {
   if (raw === null) return emptyKnowledge();
   const value = JSON.parse(raw);
   if (value?.schema !== 1 || !Array.isArray(value.notes) || !Array.isArray(value.decisions)) throw new Error('识别不了笔记数据，已保留原文件');
@@ -347,6 +352,14 @@ export function parseKnowledge(raw: string | null): KnowledgeLibrary {
       throw new Error('识别不了笔记中的项目引用，已保留原文件');
   }
   if (value.agentGraph && !isAgentGraph(value.agentGraph)) delete value.agentGraph;
+  if (value.deletedNoteIds?.length) {
+    // Reads must not enqueue file cleanup. On a real edit, retire conflicting
+    // rows and references against this exact snapshot before the compare/write.
+    if (mode === 'edit') {
+      const deleted = new Set<string>(value.deletedNoteIds);
+      for (const note of value.notes) if (deleted.has(note.id)) eraseKnowledgeNote(value, note.id);
+    } else value.notes = retainedNotes(value);
+  }
   return value;
 }
 

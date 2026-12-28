@@ -6,7 +6,7 @@ import {createRedNoteReader} from './share-browser.mjs';
 import {createMarkdownVault} from './markdown-vault.mjs';
 import { registerMapService } from './map-service.mjs';
 import {createCoverSearch,createVenueSearch} from './travel-cover-browser.mjs';
-import {createTurnCovers,loadIdeaAlbum} from './travel-idea-photos.mjs';
+import {createTurnCovers,discoveryAlbums,loadIdeaAlbum} from './travel-idea-photos.mjs';
 import { cancelMacCover, chooseMacCover, pickNotePhotos } from './mac-cover-panel.mjs';
 import { boundSelectionToolbar, macSelectionHelper, observeExternalSelection, selectionPanel, selectionToolbarState, toolbarSize } from './selection-toolbar.mjs';
 import { imageType } from './note-question-images.mjs';
@@ -1142,7 +1142,7 @@ if (ownsInstance) app.whenReady().then(async () => {
   });
   const compareKnowledge = async (expected, value, reason, signal) => {
     const source = await ensureCore();
-    const { projectDiscussionRecords,syncFollowScope } = await import('./workdeck-core.mjs');
+    const { checkNoteDeletions,projectDiscussionRecords,syncFollowScope } = await import('./workdeck-core.mjs');
     signal?.throwIfAborted();
     if (maintenanceActive) throw new Error('正在维护数据，请稍后重试');
     if (store.storage.getItem(knowledgeKey) !== expected) return false;
@@ -1153,6 +1153,7 @@ if (ownsInstance) app.whenReady().then(async () => {
           typeof note.body !== 'string' || !Number.isSafeInteger(note.revision) || !Array.isArray(note.attachments) ||
           !Array.isArray(note.history) || !Array.isArray(note.expansions))) throw new Error('笔记数据无效');
     const previousLibrary = expected ? JSON.parse(expected) : { notes: [], decisions: [] };
+    checkNoteDeletions(library, previousLibrary.deletedNoteIds);
     const previous = previousLibrary.notes;
     if(reason!==followWrite&&preserveFollows(previous,library.notes,syncFollowScope,Date.now())){
       value=JSON.stringify(library);
@@ -1506,6 +1507,7 @@ if (ownsInstance) app.whenReady().then(async () => {
     return savedProjectDiscussion(snapshot, readKnowledge().notes,undefined,typeof focus==='object'?focus:undefined);
   }
   const assistantRequests = createAssistantRequests();
+  const previewAlbums=discoveryAlbums();
   const interactionFor = event => (data,signal) => showAgentRequest(data,signal,event);
   askAgentPermission = interactionFor();
   async function showAgentRequest({tool, summary, choices, questions, unsupported, sourceSessionId, studioRequestId, optional, followUpId}, signal,event) {
@@ -1544,6 +1546,7 @@ if (ownsInstance) app.whenReady().then(async () => {
   }
   ipcMain.handle('assistant-stop', (event, id) => {
     requireTrusted(event);
+    previewAlbums.close(event.sender,id);
     return assistantRequests.stop(event.sender.id, id);
   });
   ipcMain.handle('guide:photos',(event,projectId,ids,requestId)=>{
@@ -1712,7 +1715,7 @@ if (ownsInstance) app.whenReady().then(async () => {
     return assistantRequests.run(event.sender.id,input?.requestId,async signal=>{
       return loadIdeaAlbum(input,{signal,nativeImage,searchCovers,probe:photoProbe(event,input.requestId,signal),
         onCover:turnCovers.capture(event.sender.id,input),
-        readNote:id=>!deletedNoteQuestions.has(id)&&readKnowledge().notes.find(n=>n.id===id&&!n.archivedAt)});
+        readNote:id=>!deletedNoteQuestions.has(id)&&previewAlbums.read(event.sender,id,readKnowledge())});
     });
   });
   function studioConnection(reusableAgentProfiles){
@@ -1753,14 +1756,17 @@ if (ownsInstance) app.whenReady().then(async () => {
     const askAgentPermission=interactionFor(event);
     if(maintenanceActive)throw Error('正在维护数据，请稍后重试。');
     return assistantRequests.run(event.sender.id,input?.requestId,async signal=>{
-      const [{composeStudio},{resolveTripMaterial,reusableAgentProfiles,checkResearchRequest,parseWorkAnswer,readCardMedia,readAgentFlightReply,tripFlightInstructions,itineraryBrief,operationContext,tripOperationContext,readAlternatives,attachDirectNoteReply,studioClock,projectFollowUp,isLocalOnly,previousClarification,checkNoteContinuation,outlineScope,methodGuidance}]=await Promise.all([
+      const [{composeStudio},{resolveTripMaterial,reusableAgentProfiles,checkResearchRequest,parseWorkAnswer,readCardMedia,readAgentFlightReply,tripFlightInstructions,itineraryBrief,operationContext,tripOperationContext,readAlternatives,attachDirectNoteReply,studioClock,projectFollowUp,isLocalOnly,previousClarification,checkNoteContinuation,outlineScope,methodGuidance,admitDiscovery,discoverySource}]=await Promise.all([
         import('./travel-studio.mjs'),import('./workdeck-core.mjs')]);
       if(isLocalOnly(input?.question||''))throw Error('这条消息要求仅在本机处理，已停止发送。');
       const directClock=input.direct===true?studioClock():undefined;
       const connection=studioConnection(reusableAgentProfiles);
       const check=input?.workspace&&workspaceSourceGuard(input.workspace,{signal,readKnowledge,project:id=>store.readProject(id)});
       check?.();
-      const readTrip=store.watchDocument(knowledgeKey,library=>library?.notes.find(n=>n.id===input.noteId&&!n.archivedAt));
+      const preview=input.discovery===undefined?undefined:admitDiscovery(input);
+      if(preview)input={...input,context:preview.context};
+      const readTrip=store.watchDocument(knowledgeKey,library=>preview?discoverySource(library,preview.note):
+        library?.notes.find(n=>n.id===input.noteId&&!n.archivedAt));
       const note=readTrip(),studio=note?.studio;
       if(studio?.turns.find(turn=>turn.id===input.requestId)?.media?.imageIds?.length&&!input.imageIds?.length)
         throw Error('请重新附上本轮图片。');
@@ -1892,6 +1898,8 @@ if (ownsInstance) app.whenReady().then(async () => {
       }).finally(()=>covers?.close());
       check?.();
       checkOwner();
+      if(preview&&!signal.aborted&&result.shape?.places.length&&readTrip()===preview.note)
+        previewAlbums.keep(event.sender,result);
       // Persist a completed personal reply before handing it back to the window.
       // A competing edit may change the library but must never replay the request.
       if(input.direct===true&&studio?.kind==='note'&&!studio.work?.owner&&!note.specProjectId&&

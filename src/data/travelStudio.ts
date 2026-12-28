@@ -30,6 +30,7 @@ export type StudioIntent={scope:'trip'|'travel'|'note'|'work';previous?:AnswerRo
 export type StudioDecision=Pick<StudioResult,'requestId'|'noteId'|'revision'|'sourceIds'|'stats'>&
   {route:AnswerRoute;draft:boolean;reuse:boolean;operation?:import('./tripOperations').TripOperation;raw?:string;lookup?:string};
 export interface StudioRequest {
+  discovery?:true;
   photoBrief?:import('./photoBrief').PhotoPurpose;
   dialogue?:boolean;
   recognizeOriginal?:boolean;
@@ -268,6 +269,9 @@ export interface StudioTurn {
   stopped?:boolean; feedback?:'up'|'down'; applied?:boolean; priorPlan?:TripPlan;
   previous?:{title:string;body:string;manual?:boolean;appendixSize?:number}; imageCount?:number; planRevision?:number;
 }
+export const newStudio=(seed:string,travel:boolean):Studio=>({
+  kind:travel?'travel':'note',seed,turns:[],favorites:[],clips:[]
+});
 export interface Studio {
   /** Confirmed places from the map picker have no Agent turn. */
   userPlaces?:StudioPlace[];

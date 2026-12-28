@@ -27,6 +27,7 @@ export { isDirectionRetrospective } from './discussionAuthority';
 export { settledDiscussion } from './settledDiscussion';
 export { discussionContextIssue } from './discussionContext';
 export { buildKnowledgeIndex } from './knowledgeIndex';
+export { checkNoteDeletions } from './deleteKnowledgeNote';
 export { projectKnowledgeCandidates } from './projectKnowledgeCandidates';
 export { projectAnalysisSchema, readProjectAnalysis } from './projectAnalysis';
 
@@ -35,6 +36,7 @@ export { savedProjectBriefInput, savedProjectDiscussion } from './projectBriefAg
 export { projectFollowUp } from './chat/query';
 export { isLocalOnly } from './chat/privacy';
 export { previousClarification } from './studioIntents';
+export {admitDiscovery,discoverySource} from './tripDiscovery';
 export { checkNoteContinuation } from './noteContinuation';
 export { reconcileRecapRows } from './dailyRecap';
 export { reportNoteEdits } from './knowledgeNotes';

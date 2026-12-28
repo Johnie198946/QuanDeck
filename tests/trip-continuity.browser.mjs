@@ -3,16 +3,15 @@ import {confirmTravelProject} from './fixtures/confirm-travel-project.mjs';
 import {readTravelReceipt} from '../desktop/app/travel-receipt.mjs';
 import {composeStudio} from '../desktop/app/travel-studio.mjs';
 
-const {chromium}=await import(process.env.QUANDECK_PLAYWRIGHT_MODULE||'playwright');
+import {withIsolatedPage} from './fixtures/isolated-chromium.mjs';
 const origin=process.env.QUANDECK_UI_URL||'http://127.0.0.1:4173';
 const key='quandeck.personal-knowledge.v1';
-const browser=await chromium.launch({channel:'chrome',headless:true});
 const names=['水岸寺','星光夜市','林间塔','大湾公园','湖边步道','山脚广场','旧城南门','石桥街','山顶车站','渔人码头','港口广场','美术馆'];
 const reply=(req,data)=>({projectId:req.projectId,requestId:req.requestId,connectionId:req.connectionId,
   tool:'codex',contextPolicy:'new-agent-session',toolPolicy:'agent-defaults',sourceSessionId:'fixture',
   output:{answer:JSON.stringify(data)}});
 const requests=[],errors=[];
-const page=await browser.newPage({viewport:{width:1440,height:920},locale:'zh-CN'});
+await withIsolatedPage({viewport:{width:1440,height:920},locale:'zh-CN'},async page=>{
 page.setDefaultTimeout(22000);
 page.on('pageerror',error=>errors.push(error.message));
 const shot=async name=>{if(process.env.QUANDECK_UI_OUTPUT)await page.screenshot({path:process.env.QUANDECK_UI_OUTPUT+'/'+name+'.png',animations:'disabled'})};
@@ -85,7 +84,7 @@ try{
   },key);
   await start.fill('我想去海湾');await start.press('Enter');
   await button('想去 · 水岸寺').first().waitFor();
-  await confirmTravelProject(page,key);
+  await confirmTravelProject(page,key,requests);
   const original=await note();
   assert.equal(requests[0].mode,'ideas');
   assert.ok(original.studio.work?.owner?.project);
@@ -182,4 +181,5 @@ try{
 }catch(e){
   console.log('modes',requests.map(r=>r.mode),errors,await page.locator('body').innerText().then(s=>s.slice(-900)));
   await shot('trip-error');throw e;
-}finally{await browser.close()}
+}
+});

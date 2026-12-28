@@ -2,6 +2,24 @@ import { atlasFileIds } from './maps/routeAtlasTypes';
 import { methodBoards, methodFileIds } from './methodBoards';
 import type { AgentKnowledgeGraph, KnowledgeLibrary, NoteExpansion } from './knowledgeNotes';
 
+// Imported or older snapshots may contain both a note and its deletion record.
+// Preserve the order and identity of other notes, including prior archives and namesakes.
+export function retainedNotes({notes, deletedNoteIds}: KnowledgeLibrary) {
+  if (!deletedNoteIds?.length) return notes;
+  const deleted = new Set(deletedNoteIds);
+  return notes.filter(note => !deleted.has(note.id));
+}
+
+/** A delayed editor must neither restore a deleted row nor drop its deletion record. */
+export function checkNoteDeletions(library: KnowledgeLibrary, previous: readonly string[] = []) {
+  const ids = library.deletedNoteIds;
+  if (ids !== undefined && (!Array.isArray(ids) || ids.some(id => typeof id !== 'string')))
+    throw Error('识别不了笔记删除记录，已保留原文件');
+  const deleted = new Set(ids);
+  if (previous.some(id => !deleted.has(id)) || (deleted.size && library.notes.some(note => deleted.has(note.id))))
+    throw Error('这篇笔记已删除，请重新打开笔记库。');
+}
+
 type StoredReasoning = {
   version: number;
   atoms?: { id:string; noteId:string }[];
