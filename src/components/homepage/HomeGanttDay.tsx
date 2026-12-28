@@ -42,7 +42,8 @@ export function GanttBand({type, left, right, text, description, state, onOpen, 
     : <span {...props} aria-label={description}>{content}</span>;
 }
 
-export function DayTrack({axis, at, until, availableAt, state, dateOnly, pointLabel, estimate, now, onOpen, title, originalAt, closed}: {
+export function DayTrack({axis, at, until, availableAt, state, dateOnly, pointLabel, estimate, booking, now, onOpen, title, originalAt, closed}: {
+  booking?:{start:number;end:number;open:()=>void};
   axis: Axis; at?: number; until?: number; availableAt?: number; state?: string; dateOnly?: string; closed?: boolean; estimate?:boolean;
   now: number; onOpen?: () => void; title?: string; originalAt?: number; pointLabel?: string;
 }) {
@@ -55,11 +56,15 @@ export function DayTrack({axis, at, until, availableAt, state, dateOnly, pointLa
   const label = scheduled ? range : (closed ? '完成 ' : (pointLabel || '截止')+' ')+range;
   const detail = available ? (closed ? '从创建到实际完成' : '可办窗口从记录创建到本次截止') : scheduled ? (estimate?'创建至预计结束':'已排时段') : closed ? '实际完成' : pointLabel || '仅有截止时间';
   const original = originalAt !== undefined ? '，原定 '+new Date(originalAt).toLocaleString('zh-CN',{timeZone:axis.zone}) : '';
-  return <span className="qhg-track qht-day-track">
+  const booked=booking&&time(booking.start)+' – '+time(Math.min(booking.end,axis.end));
+  const band=start!==undefined&&end!==undefined&&<GanttBand type={scheduled?(estimate?'window':'planned'):available?'window':'deadline'}
+    left={axis.position(start)} right={axis.position(end)} text={label} description={title+' · '+detail+' · '+label+original}
+    action={'打开日程 '+title+' '+range} state={state} onOpen={onOpen}/>;
+  return <span className={'qhg-track qht-day-track'+(booking?' qgt-period':'')} data-stack={!!booking||undefined}>
     {now >= axis.start && now < axis.end && <i className="qhg-today" aria-hidden="true" style={{left:axis.position(now)+'%'}}/>}
-    {start !== undefined && end !== undefined && <GanttBand type={scheduled?(estimate?'window':'planned'):available?'window':'deadline'}
-      left={axis.position(start)} right={axis.position(end)} text={label} description={title+' · '+detail+' · '+label+original}
-      action={'打开日程 '+title+' '+range} state={state} onOpen={onOpen}/>}
+    {booking?<><span className="qgt-lane">{band}</span><span className="qgt-lane"><GanttBand type="planned"
+      left={axis.position(booking.start)} right={axis.position(booking.end)} text={booked!} description={title+' · 已排时段 · '+booked}
+      action={'打开日程 '+title+' '+booked} state={state} onOpen={booking.open}/></span></>:band}
     {dateOnly && <GanttBand type="calendar" left={0} right={100} text={dateOnly} state={state} onOpen={onOpen}
       description={title+' · '+dateOnly} />}
   </span>;

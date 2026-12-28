@@ -3,11 +3,14 @@ import { LoadingState } from '../../src/components/ui/LoadingState';
 import {useSurfaceChange} from '../../src/components/ui/surfaceMotion';
 import {Activity,useEffect,useMemo,useRef,useState,type ReactNode} from 'react';
 import {ProjectMemoryButton} from '../../src/components/projects/ProjectMemoryDialog';
-import {cachedMaterialInsight} from '../../src/data/materialInsight';
-import {CollectionRow} from './CollectionPreviewHeader';
-import {ProjectLibrary} from './ProjectLibrary';
+import {ProjectResources,resourceView} from './ProjectResources';
+import {projectResources} from '../../src/data/projections/projectResources';
 import {projectWriting} from '../../src/data/projections/projectWriting';
 import {ProjectSubprojects} from './ProjectSubprojects';
+import {NewSubproject,ScopeActions,ScopeSelect} from './ProjectScope';
+import {AgendaPreview,ProjectAgenda} from './ProjectAgenda';
+import {subprojectOverview} from '../../src/data/projections/subprojects';
+import {projectAgenda} from '../../src/data/projections/projectAgenda';
 import {collectMissingTripPhoto} from '../../src/data/maps/tripCoverPhotos';
 import {useKnowledgeLibrary} from '../../src/components/knowledge/useKnowledgeLibrary';
 import {Icon,type IconName} from '../../src/components/ui/Icon';
@@ -27,8 +30,8 @@ import {TripPlanner} from './TripPlanner';
 import type {TripView} from './TripHeader';
 import {projectTripSummary,workspaceNoteTemplate} from './projectSpaceGuideData';
 import {ProjectSpaceGuide} from './ProjectSpaceGuide';
-import {ProjectSpaceCollection,materialReadReceipt,type CollectionNavigation,type OpenCollectionNote} from './ProjectSpaceCollection';
-import {collectionTripSource,isTripMaterial,getProjectSpaceCollection} from './projectSpaceCollectionData';
+import {ProjectSpaceCollection,type CollectionNavigation,type OpenCollectionNote} from './ProjectSpaceCollection';
+import {collectionTripSource,isTripMaterial,getProjectSpaceCollection,projectCollectionIndex} from './projectSpaceCollectionData';
 import {ProjectSpaceMilestones} from './ProjectSpaceMilestones';
 import {useTaskBoardData} from '../../src/components/homepage/HomeProjects';
 import {HomeProjectGantt} from '../../src/components/homepage/HomeProjectGantt';
@@ -41,6 +44,7 @@ import './project-space.css';
 const views=[
   {id:'summary',label:'概览',icon:'folder'},
   {id:'overview',label:'任务',icon:'check-square'},
+  {id:'agenda',label:'日程',icon:'calendar'},
   {id:'board',label:'看板',icon:'kanban'},
   {id:'timeline',label:'时间线',icon:'gantt'},
   {id:'documents',label:'资料与成果',icon:'document'},
@@ -49,7 +53,7 @@ const views=[
 // 'overview' remains the plan destination for saved links and the planning tool.
 type View=typeof views[number]['id']|'guide'|'collection';
 const parentTab=(view:View)=>view==='guide'||view==='collection'?'documents':view;
-type ProjectLocation={view:View;presentation?:boolean;actionKey?:string;itemId?:string;tripDestination?:string;tripView?:TripView};
+type ProjectLocation={view:View;agendaTask?:string;presentation?:boolean;actionKey?:string;itemId?:string;tripDestination?:string;tripView?:TripView};
 type Props={
   snapshot:Snapshot;
   now:number;
@@ -78,13 +82,19 @@ export function ProjectSpace({snapshot,now,onEdit,requested,initialSubproject,re
   const history=useRef<{location:ProjectLocation;top:number;trigger:Element|null}[]>([]);
   const [backRevision,setBackRevision]=useState(0);
   const [mapButtonHost,setMapButtonHost]=useState<HTMLDivElement|null>(null);
+  const [newGroup,addGroup]=useState(false);
+  const [selection,select]=useState(initialSubproject);
+  useEffect(()=>select(initialSubproject),[initialSubproject]);
+  const subprojects=useMemo(()=>subprojectOverview(snapshot),[snapshot]);
+  const selectedId=selection?.startsWith('task:')?snapshot.tasks[selection.slice(5)]?.subprojectId:selection;
+  const current=subprojects.groups.find(row=>row.id===selectedId);
   const [creating,setCreating]=useState(false),[focus,setFocus]=useState(false);
   const [discussion,talk]=useState(false);
   const [guideVisited,visitGuide]=useState(false);
   const container=useRef<HTMLElement>(null),focusButton=useRef<HTMLButtonElement>(null);
   const discussionButton=useRef<HTMLButtonElement>(null);
   const {library,ready,error}=useKnowledgeLibrary();
-  const {toast}=useWorkdeck();
+  const {toast,projectSnapshots}=useWorkdeck();
   useEffect(()=>{
     if(location.view!=='guide'||!location.actionKey||!ready)return;
     const frame=requestAnimationFrame(()=>{
@@ -105,11 +115,27 @@ export function ProjectSpace({snapshot,now,onEdit,requested,initialSubproject,re
   const chosenCover=useNoteCover(analysis?.coverId);
   const cover=useNoteCover(analysis?.coverId??projectCoverId(project.id));
   const projects=useMemo(()=>[snapshot],[snapshot]);
-  const boardData=useTaskBoardData(projects,library.notes,undefined,project.id);
+  const directory=useMemo(()=>[snapshot,...projectSnapshots.filter(s=>s.project.id!==project.id&&!s.project.deletedAt)],[snapshot,projectSnapshots,project.id]);
+  const boardData=useTaskBoardData(directory,library.notes,undefined,project.id);
+  const agenda=useMemo(()=>projectAgenda(projects,boardData.calendarEntries),[projects,boardData.calendarEntries]);
+  const dates=useMemo(()=>current?agenda.filter(row=>row.slot.subprojectId===current.id):agenda,[agenda,current]);
+  const byTask=useMemo(()=>{
+    const groups=new Map<string,typeof dates>();
+    for(const row of dates)if(row.slot.taskId){
+      const list=groups.get(row.slot.taskId)??[];
+      list.push(row);
+      groups.set(row.slot.taskId,list);
+    }
+    return groups;
+  },[dates]);
   const desk=useMemo(()=>projectDesk(project,boardData.cards,reminders,now),[project,boardData.cards,reminders,now]);
   const {total,done}=desk;
-  const scope=useMemo(()=>[{snapshot,desk}],[snapshot,desk]);
+  const cards=useMemo(()=>current?boardData.cards.filter(card=>card.taskId&&snapshot.tasks[card.taskId]?.subprojectId===current.id):boardData.cards,[boardData.cards,current,snapshot]);
+  const scope=useMemo(()=>[{snapshot,desk:current?projectDesk(project,cards,reminders,now):desk}],[current,project,snapshot,desk,cards,reminders,now]);
   const items=useMemo(()=>getProjectSpaceCollection(library,project.id,snapshot),[library,project.id,snapshot]);
+  const index=useMemo(()=>projectCollectionIndex(library,project.id),[library,project.id]);
+  const resources=useMemo(()=>projectResources(items,index,documents,results.all),[items,index,documents,results.all]);
+  const [resourceState,browse]=useState(()=>resourceView());
   const template=useMemo(()=>workspaceNoteTemplate(snapshot,items,!!projectTripSummary(analysis)||analysis?.projectOutcome?.template==='travel'),[snapshot,items,analysis]);
   const trip=template==='travel';
   const branches=useMemo(()=>buildProjectBranches(snapshot),[snapshot]);
@@ -136,11 +162,13 @@ export function ProjectSpace({snapshot,now,onEdit,requested,initialSubproject,re
   }
   function choose(next:View,itemId?:string,tripDestination?:string,presentation?:boolean){
     if(next===view&&!itemId&&!tripDestination)return;
+    if(next==='documents')browse(resourceView());
     // The overview is the project root. Back there always returns to the
     // folder list, while source links preserve the previous reader position.
     if(next!=='summary'&&(next==='guide'||next==='collection'||view==='guide'||view==='collection'))remember();
     else history.current=[];
     setFocus(false);
+    if(next==='summary')select(undefined);
     setLocation({view:next,itemId,tripDestination,presentation});
     container.current?.scrollTo({top:0});
   }
@@ -187,12 +215,46 @@ export function ProjectSpace({snapshot,now,onEdit,requested,initialSubproject,re
     }}/>;
   const writing=<><ProjectScheduleButton project={snapshot}/>
     <ProgressButton onOpenNote={onOpenNote} projects={[snapshot]} notes={library.notes} origin={{kind:'project'}}/></>;
+  function enterGroup(id:string){
+    addGroup(false);
+    select(id);
+    choose('overview');
+    container.current?.scrollTo({top:0});
+    requestAnimationFrame(()=>{
+      const row=container.current?.querySelector<HTMLButtonElement>('.qsub-list [aria-pressed=true]');
+      row?.scrollIntoView({block:'nearest',inline:'nearest'});
+      container.current?.querySelector<HTMLButtonElement>('.qsub-current .qr-primary-action')?.focus({preventScroll:true});
+    });
+  }
+  function relatedDates(taskId:string){
+    const list=byTask.get(taskId);
+    if(!list?.length)return null;
+    const title=snapshot.tasks[taskId].title;
+    const row=list.find(r=>!r.entry.done&&r.date>=desk.today)??list.at(-1)!;
+    const when=row.date===desk.today?'今天':row.date.slice(5).replace('-','/');
+    return <button className="qpa-related" type="button" aria-label={'查看关联日程 · '+title+' · '+list.length+' 项'}
+      title={row.slot.title+' · '+row.date+' '+row.time} onClick={()=>{
+        remember();setLocation({view:'agenda',agendaTask:taskId});container.current?.scrollTo({top:0});
+      }}>
+      <Icon name="calendar" size={13}/><span>{when} {row.time.split(' – ')[0]} · {row.slot.title}</span>
+      {list.length>1&&<small>+{list.length-1}</small>}
+    </button>;
+  }
+  const pickScope=<ScopeSelect groups={subprojects.groups} selected={current?.id} select={select}/>;
   const panel=(mode:'tasks'|'timeline'|'board')=><section className="qpw-section" aria-label="任务进展">
-    <ProjectWorkPanel key={mode} mode={mode} scopes={scope} cards={boardData.cards} notes={library.notes} note={onOpenNote}
+    <ProjectWorkPanel key={mode+':'+(current?.id??'')} mode={mode} relatedDates={relatedDates} scopes={scope} cards={cards} notes={library.notes} note={onOpenNote}
       create={()=>setCreating(true)} step={openStep} project={()=>choose('summary')}
-      schedule={<HomeProjectGantt {...boardData} onCreateTask={()=>setCreating(true)} onOpenNote={onOpenNote} onOpenMonitor={onHandleReminder}
-        onOpenSchedule={onOpenSchedule} onOpenProject={()=>choose('summary')}
-        onOpenBoardTask={(_projectId,taskId,childId,resultId)=>onOpenWorkflow(taskId,childId,resultId)}/>}/>
+      schedule={(items,actions,query)=>{
+        const term=query.term?.trim().toLocaleLowerCase();
+        const appointments=dates.filter(row=>(!query.owner||query.owner==='me')&&
+          (!term||[row.slot.title,row.taskTitle,row.group].some(label=>label?.toLocaleLowerCase().includes(term))));
+        return <div className="qpt qh-panel-projects"><HomeProjectGantt {...boardData} projects={projects} today={desk.today}
+          cards={items.map(item=>item.card)} appointments={appointments}
+          planning={{byCard:new Map(items.map(item=>[item.card.key,item])),actions}}
+          onCreateTask={()=>setCreating(true)} onOpenNote={onOpenNote} onOpenMonitor={onHandleReminder}
+          onOpenSchedule={onOpenSchedule} onOpenProject={()=>choose('summary')}
+          onOpenBoardTask={(_projectId,taskId,childId,resultId)=>onOpenWorkflow(taskId,childId,resultId)}/></div>;
+      }}/>
   </section>;
   const title=<header className="qspace-short"><h1>{project.name}</h1>
     {!!total&&<span>已完成 {done} / {total} 项任务</span>}
@@ -232,15 +294,27 @@ export function ProjectSpace({snapshot,now,onEdit,requested,initialSubproject,re
       </header>
       <div ref={contents} className="qspace-inner">
         {view==='summary'&&<ProjectSpaceSummary desk={desk} introduction={introduction} cover={chosenCover} snapshot={snapshot} results={results} showResult={showResult} documents={documents} attention={attention}
+          agenda={<AgendaPreview rows={agenda} today={desk.today} open={onOpenSchedule} all={()=>{select(undefined);choose('agenda')}}/>}
+          branches={branches} counts={resources.counts} groups={subprojects.groups} enterGroup={enterGroup} newGroup={()=>addGroup(true)}
           tools={<>{writing}<ProjectMemoryButton snapshot={snapshot}/></>} edit={onEdit} open={openStep} openTask={openTask} tasks={()=>choose('overview')} board={()=>choose('board')} timeline={()=>choose('timeline')} create={()=>setCreating(true)}
-          trip={trip} materialCount={items.length} read={onOpenNote} guide={()=>choose('guide')} resources={()=>choose('documents')} materials={()=>choose('collection')}/>}
+          trip={trip} materialCount={items.length} read={onOpenNote} guide={()=>choose('guide')} resources={filter=>{choose('documents');browse(resourceView(filter))}} materials={()=>choose('collection')}/>}
         {(view==='timeline'||view==='board')&&<div>
-          <div className="qspace-plan-title"><h1>{view==='timeline'?'时间线':'看板'}</h1><div className="qspace-tools">{writing}</div></div>
+          <div className="qspace-plan-title"><div className="qscope-heading"><h1>{view==='timeline'?'甘特图':'看板'}</h1>{pickScope}</div></div>
           {panel(view)}
         </div>}
+        {view==='agenda'&&<div>
+          <div className="qspace-plan-title"><div className="qscope-heading"><h1>日程</h1>{pickScope}</div></div>
+          {error?<p role="alert">{error}</p>:!ready?<LoadingState size="page">正在读取日程</LoadingState>:
+            <ProjectAgenda key={current?.id} initialTask={location.agendaTask} rows={dates} selected={current?.id} today={desk.today} snapshot={snapshot}
+              notes={library.notes} open={onOpenSchedule} note={onOpenNote} task={openTask}/>}
+        </div>}
         {view==='overview'&&<div>
-          <div className="qspace-plan-title"><h1>任务</h1><div className="qspace-tools">{writing}</div></div>
-          <ProjectSubprojects notes={library.notes} key={initialSubproject} snapshot={snapshot} initial={initialSubproject} openTask={openTask} openNote={onOpenNote}>
+          <div className="qspace-plan-title"><div className="qscope-heading"><h1>任务</h1>
+            {!current&&!!total&&<small>已完成 {done} / {total} 项</small>}
+            <ScopeActions snapshot={snapshot} create={()=>addGroup(true)}/>
+          </div></div>
+          <ProjectSubprojects notes={library.notes} key={current?.id} snapshot={snapshot} initial={selection}
+            selected={current?.id} select={select} agenda={dates} groups={subprojects} create={()=>setCreating(true)} openTask={openTask} openNote={onOpenNote}>
           {all=><div className="qspace-columns">
             {attention}
             {all&&panel('tasks')}
@@ -252,28 +326,10 @@ export function ProjectSpace({snapshot,now,onEdit,requested,initialSubproject,re
           </ProjectSubprojects>
         </div>}
         {view==='documents'&&<div className="qdesk-resources">
-          <div className="qspace-plan-title"><h1>资料与成果</h1><div className="qspace-tools">{writing}</div></div>
-          {error?<p role="alert">{error}</p>:!ready?<LoadingState size="page">正在打开资料</LoadingState>:<>
-            <div className="qdesk-destinations">
-              <button type="button" onClick={()=>choose('guide')}>
-                <Icon name={trip?'map':'list-bullets'} size={19}/>{trip?'行程攻略':'成果笔记'}<Icon name="chevron-right" size={15}/>
-              </button>
-              <button type="button" aria-label="资料收藏" onClick={()=>choose('collection')}>
-                <Icon name="bookmark" size={19}/>资料收藏<small>{items.length}</small><Icon name="chevron-right" size={15}/>
-              </button>
-            </div>
-            {!!documents.length&&<ProjectLibrary documents={documents} notes={library.notes} open={onOpenNote}/>}
-            {!!items.length&&<section className="qspace-recent-section">
-              <header className="qspace-section-heading">
-                <h2>最近收藏</h2>
-                <button type="button" onClick={()=>choose('collection')}>查看全部<Icon name="chevron-right" size={14}/></button>
-              </header>
-              <ul className="qspace-recent">{items.slice(0,3).map(item=>
-                <li key={item.id}><CollectionRow item={item} insight={materialReadReceipt(library,project.id,item)?.label??cachedMaterialInsight(library,project.id,item)?.points[0]?.text}
-                  onOpen={()=>choose('collection',item.id)}/></li>
-              )}</ul>
-            </section>}
-          </>}
+          {error?<p role="alert">{error}</p>:!ready?<LoadingState size="page">正在打开资料</LoadingState>:
+            <ProjectResources snapshot={snapshot} notes={library.notes} items={items} index={index} directory={resources} trip={trip}
+              view={resourceState} change={browse} read={onOpenNote} guide={()=>choose('guide')}
+              collection={id=>choose('collection',id)} show={showResult}/>}
         </div>}
         {view==='collection'&&<ProjectSpaceCollection snapshot={snapshot} initialItemId={itemId} navigation={collection} title="全部资料" travel={trip} onOpenNote={onOpenNote} onOpenTask={openTask}
           onGuide={()=>choose('guide')} onOpenTrip={destination=>choose('guide',undefined,destination)}/>}
@@ -287,7 +343,8 @@ export function ProjectSpace({snapshot,now,onEdit,requested,initialSubproject,re
           <ProjectSpaceGuide requestedEdition={view==='guide'?location:undefined} onOpenNote={onOpenNote} canOrganize template={template} snapshot={snapshot} onOpenWorkflow={openTask}
             onPlan={()=>choose('overview')} onShowPanel={()=>setFocus(false)} onOpenMaterial={id=>choose('collection',id)}/>
         </Activity>}
-        {creating&&<HomeTaskDialog projects={projects} initialProject={project.id} projectLocked onOpenTask={(_,id)=>openTask(id)} onCreated={id=>openTask(id)} onClose={()=>setCreating(false)}/>}
+        {newGroup&&<NewSubproject snapshot={snapshot} enter={enterGroup} close={()=>addGroup(false)}/>}
+        {creating&&<HomeTaskDialog projects={projects} initialProject={project.id} initialSub={view==='summary'?undefined:current?.id} projectLocked onOpenTask={(_,id)=>openTask(id)} onCreated={id=>openTask(id)} onClose={()=>setCreating(false)}/>}
       </div>
     </main>
     </Activity>

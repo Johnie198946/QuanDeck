@@ -1111,7 +1111,7 @@ export class SampleWorkdeckDataSource implements WorkdeckDataSource {
         const same=prior.subprojectId===placement?.subprojectId&&prior.originalTitle===briefOriginal(text.trim(),brief)&&
           JSON.stringify(prior.followUp)===JSON.stringify(placement?.followUp)&&
           JSON.stringify(prior.brief)===JSON.stringify(brief)&&JSON.stringify(prior.attachments??[])===JSON.stringify(validated);
-        return same?{ok:true,taskId:prior.id,...(prior.followUp&&{dispatchMode:'existing' as const})}:{ok:false,message:'这次创建已保存，请在任务列表确认。'};
+        return same?{ok:true,taskId:prior.id,...((prior.followUp||prior.subprojectId)&&{dispatchMode:'existing' as const})}:{ok:false,message:'这次创建已保存，请在任务列表确认。'};
       }
     }
     let followUp:TaskFollowUp|undefined;
@@ -3831,7 +3831,7 @@ export class LocalWorkdeckDataSource {
           planning=snapshot.projectPlanning!;
           c=ensureCollaboration(snapshot);
         } else if (edit.kind==='subproject'||edit.kind==='outline') {
-          const result=edit.kind==='outline'?editOutline(snapshot,edit):editSubproject(snapshot,edit,eventId);
+          const result=edit.kind==='outline'?editOutline(snapshot,edit):editSubproject(snapshot,edit,eventId,this.trusted?.progressNotes);
           if(typeof result==='string')detail=result;
           else {detail=result.detail;subprojectId=result.subprojectId;}
           planning=snapshot.projectPlanning!;

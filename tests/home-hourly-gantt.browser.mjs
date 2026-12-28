@@ -2,16 +2,17 @@ import assert from 'node:assert/strict';
 import {mkdir} from 'node:fs/promises';
 import path from 'node:path';
 
-const {chromium} = await import(process.env.QUANDECK_PLAYWRIGHT_MODULE || 'playwright');
+import {withIsolatedPage} from './fixtures/isolated-chromium.mjs';
 const output = process.env.QUANDECK_UI_OUTPUT || 'output/agenda';
 await mkdir(output, {recursive:true});
-const browser = await chromium.launch({channel:'chrome',headless:true});
-try {
-  const page = await browser.newPage({viewport:{width:1440,height:1000},timezoneId:'Asia/Shanghai'});
+await withIsolatedPage({viewport:{width:1440,height:1000},timezoneId:'Asia/Shanghai'},async page=>{
+  const origin=process.env.QUANDECK_UI_URL || 'http://127.0.0.1:4546';
+  await page.route('**/*',r=>new URL(r.request().url()).origin===origin?r.continue():r.abort());
+  page.setDefaultTimeout(10000);
   const errors = [];
   page.on('pageerror', e => errors.push(e.message));
   await page.clock.setFixedTime(new Date('2026-11-27T10:45:00+08:00'));
-  await page.goto(process.env.QUANDECK_UI_URL || 'http://127.0.0.1:4546');
+  await page.goto(origin,{timeout:60000});
   await page.getByRole('region',{name:'任务管理',exact:true}).waitFor();
   await page.evaluate(async () => {
     const {localDataSource:api} = await import('/src/data/repository.ts');
@@ -60,8 +61,13 @@ try {
   await page.reload();
   const schedule=page.getByRole('region',{name:'日程',exact:true});
   const board=page.getByRole('region',{name:'任务管理',exact:true});
-  await board.getByRole('button',{name:'甘特图',exact:true}).click();
-  await board.getByRole('button',{name:'日视图',exact:true}).click();
+  async function expand(){
+    await board.getByRole('button',{name:'展开任务管理',exact:true}).click();
+    await board.getByRole('button',{name:'甘特图',exact:true}).click();
+    await board.getByRole('button',{name:'日视图',exact:true}).click();
+  }
+  await checkPrimaryCards();
+  await expand();
   const chart=board.getByRole('region',{name:'任务时间轴'});
   const row=title=>chart.locator('.qhg-task').filter({hasText:title});
   const closing = row('周五晚上十二点归还钥匙').getByRole('button',{name:'打开日程 周五晚上十二点归还钥匙 24:00'});
@@ -69,6 +75,7 @@ try {
   const midnightRow=schedule.locator('[data-agenda-key="note:review:night"][data-located]');
   await midnightRow.getByText('24:00',{exact:true}).waitFor();
   assert.equal(await midnightRow.locator('time').first().getAttribute('datetime'),'2026-11-27T16:00:00.000Z');
+  await expand();
   await row('周五晚上十二点归还钥匙').getByText(/11-27 24:00/).waitFor();
   console.log('PASS: explicit end-of-day note appears at 24:00 on its named date in the agenda and daily Gantt and both point to the original midnight instant.');
   await row('整理客户案例').getByText(/开始执行 11-27 09:11/).waitFor();
@@ -90,9 +97,11 @@ try {
       assert(Math.abs(agenda.x - tasks.x) < 2 && Math.abs(agenda.width - tasks.width) < 2);
     }
   }
-  await checkPrimaryCards();
   assert.equal(await chart.locator('.qhg-head time').count(),24);
   const aiBar = row('整理客户案例').getByRole('button',{name:'打开日程 整理客户案例 08:30 – 15:00'});
+  const actualSlot=row('整理客户案例').getByRole('button',{name:'打开日程 整理客户案例 13:30 – 15:00'});
+  assert.equal(await actualSlot.getAttribute('data-type'),'planned');
+  assert.deepEqual(await actualSlot.evaluate(b=>[parseFloat(b.style.left),parseFloat(b.style.width)]),[56.25,6.25]);
   const rect = await aiBar.evaluate(el=>[parseFloat(el.style.left),parseFloat(el.style.width)]);
   assert(Math.abs(rect[0] - 8.5/24*100)<0.001 && Math.abs(rect[1] - 6.5/24*100)<0.001);
   await row('导出昨日指标').getByRole('button',{name:'打开日程 导出昨日指标 00:00 – 01:00'}).waitFor();
@@ -119,9 +128,11 @@ try {
   assert.equal(await chart.locator('.qhg-task').count(),2);
   await row('提前交付邀请函').getByRole('button',{name:/打开日程 提前交付邀请函/}).click();
   await schedule.locator('[data-agenda-key="note:review:early"][data-located]').waitFor();
+  await expand();
   await row('收到黄映乾的材料').getByRole('button',{name:/打开日程 收到黄映乾的材料/}).click();
   await schedule.locator('[data-agenda-key="note:review:done"][data-located]').waitFor();
-  assert.equal(await schedule.getByRole('button',{name:/27/}).first().getAttribute('aria-pressed'),'true');
+  assert.equal(await schedule.getByRole('group',{name:'选择日程日期'}).getByRole('button',{name:/^2026-11-27 今天/}).getAttribute('aria-pressed'),'true');
+  await expand();
   await filter.selectOption('open');
   await row('收到黄映乾的材料').waitFor({state:'hidden'});
   await row('整理客户案例').waitFor();
@@ -141,6 +152,7 @@ try {
   assert.equal(await row('周末审批').locator('.qgt-band').getAttribute('data-type'),'calendar');
   await row('周末审批').getByText('截止日 11/29',{exact:true}).waitFor();
   assert.equal(await row('整理客户案例').locator('.qgt-band[data-type=window]').count(),1);
+  assert.equal(await row('整理客户案例').locator('.qgt-band[data-type=planned]').count(),1);
   const overnightStart = await row('导出昨日指标').locator('.qgt-band').evaluate(el=>parseFloat(el.style.left));
   assert(Math.abs(overnightStart - (3+23/24)/7*100)<.001);
   await row('确认案例引用许可').locator('.qgt-band[data-type=window]').waitFor();
@@ -151,13 +163,13 @@ try {
   assert.equal(sixWeekWidth,11.9);
   await board.getByRole('button',{name:'日视图',exact:true}).click();
   await filter.selectOption('all');
+  await board.getByRole('button',{name:'收起任务管理'}).click();
   await page.setViewportSize({width:390,height:844});
   await checkPrimaryCards();
+  await expand();
   assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
   await board.screenshot({path:path.join(output,'hourly-gantt-mobile.png')});
   assert.deepEqual(errors,[]);
   console.log('PASS first actual start survives reload (09:11 versus a 13:30 plan), prior discussion and retries (09:05), and unsent tasks have no execution timestamp.');
   console.log('PASS desktop side-by-side and narrow stacked cards; both completion states; daily 24-hour placement, half-hour starts, durations, midnight clipping, date-only work, AI and carried notes; completed on a later day; completion filters, anchor navigation, day/week/six-week bar length, source colors, availability windows, calendar deadlines and cross-period clipping.');
-} finally {
-  await browser.close();
-}
+});

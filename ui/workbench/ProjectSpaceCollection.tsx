@@ -177,7 +177,7 @@ function CollectionFileDrop({choose,empty,busy}:{choose:(files:File[])=>void;emp
   </>;
 }
 
-function NewCollectionRecord({snapshot,mode,folder,onClose,onSaved,initialFiles}:{snapshot:Snapshot;mode:DraftKind;folder?:CollectionFolder;onClose:()=>void;onSaved:(ids?:string[],count?:number)=>void;initialFiles?:File[]}) {
+export function NewCollectionRecord({snapshot,mode,folder,onClose,onSaved,initialFiles}:{snapshot:Snapshot;mode:DraftKind;folder?:CollectionFolder;onClose:()=>void;onSaved:(ids?:string[],count?:number)=>void;initialFiles?:File[]}) {
   const isLink=mode==='link' || mode==='place';
   const isText=!isLink && mode!=='file';
   const [title,setTitle]=useState(''),[body,setBody]=useState(''),[link,setLink]=useState(''),[note,setNote]=useState('');

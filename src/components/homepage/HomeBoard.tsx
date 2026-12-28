@@ -26,6 +26,7 @@ export interface HomeTaskFocus { projectId:string; taskId:string; itemId?:string
 export interface BoardProps extends BoardNavigation {
   digest?:'done'|'open'|'respond';
   scopeProjectId?: string;
+  calendarEntries?:import('../../data/agendaSchedule').AgendaEntry[];
   taskFocus?: HomeTaskFocus;
   focusAgenda?: { key:string; nonce:number }; onAgendaFocused?: () => void;
   projects: Snapshot[]; notes: KnowledgeNote[]; legacyNoteSources: ReadonlyMap<string,NoteSourceRef>;

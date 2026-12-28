@@ -24,7 +24,7 @@ import {WorkLinkPicker,projectOptions} from './WorkLinkPicker';
 import './progress-destination.css';
 import './schedule-review.css';
 
-type ScheduleDefaults={initialProject?:string;initialTask?:string;initialSub?:string;sourceNoteId?:string};
+type ScheduleDefaults={initialProject?:string;initialTask?:string;initialSub?:string;sourceNoteId?:string;projectEvent?:boolean};
 function defaultMode(project?:Snapshot){
   if(!project)return 'new';
   const {groups,loose}=subprojectOverview(project);
@@ -45,9 +45,9 @@ function PreviousAppointments({project,task,disabled,done}:{
   </section>;
 }
 
-export function ScheduleTodoComposer({ date, initial, another, seed, initialProject, initialTask, initialSub, independent, allowProject, linked, history, personalProgress, defaultMinutes=0, durationLocked=false, defaultTime = '', allowAllDay = true, close, onSave }: {
+export function ScheduleTodoComposer({ date, initial, another, seed, initialProject, initialTask, initialSub, projectEvent, independent, allowProject, linked, history, personalProgress, defaultMinutes=0, durationLocked=false, defaultTime = '', allowAllDay = true, close, onSave }: {
   date: string; initialProject?:string;initialTask?:string;initialSub?:string;
-  independent?:boolean;
+  projectEvent?:boolean; independent?:boolean;
   initial?: {title: string; time: string}; seed?:string; another?:()=>void;
   defaultTime?: string; defaultMinutes?:number; durationLocked?:boolean;
   allowAllDay?: boolean;
@@ -60,9 +60,10 @@ export function ScheduleTodoComposer({ date, initial, another, seed, initialProj
   const projects=projectSnapshots.filter(row=>!row.project.deletedAt);
   const [projectId,choose]=useState(initialProject??'');
   const project=projects.find(s=>s.project.id===projectId);
-  const [mode,chooseMode]=useState<ScheduleChoice['mode']>(()=>initialTask?'existing':independent?'project':defaultMode(project));
+  const [mode,chooseMode]=useState<ScheduleChoice['mode']>(()=>initialTask?'existing':independent||projectEvent?'project':defaultMode(project));
   const [taskId,chooseTask]=useState(initialTask??'');
-  const [sub,chooseSub]=useState(initialSub??'');
+  const [sub,chooseSub]=useState(()=>initialTask&&project?.tasks[initialTask]?
+    project.tasks[initialTask].subprojectId??'':initialSub??'');
   const {groups,loose}=useMemo(()=>project?subprojectOverview(project):{groups:[],loose:[]},[project]);
   const all=[{id:'',name:'直属任务',tasks:loose},...groups];
   const grouped=all.filter(g=>g.tasks.length).length>1;
@@ -78,7 +79,7 @@ export function ScheduleTodoComposer({ date, initial, another, seed, initialProj
   const [changing,changeLink]=useState(false);
   const preset=!!initialTask&&!!initialProject&&!initial;
   const brief=(preset||!!another)&&!changing&&allowProject&&!invalid&&project&&chosen&&mode==='existing';
-  const heading = initial ? '编辑日程' : preset ? '安排日程' : '新建待办';
+  const heading = initial ? '编辑日程' : preset ? '安排日程' : projectEvent?'新建日程':'新建待办';
   const titleInput = useRef<HTMLInputElement>(null);
   const dateButton = useRef<HTMLButtonElement>(null), timeButton = useRef<HTMLButtonElement>(null);
   const [picker, setPicker] = useState<'date' | 'time'>();
@@ -116,7 +117,7 @@ export function ScheduleTodoComposer({ date, initial, another, seed, initialProj
     <form onSubmit={e=>{e.preventDefault(); void save();}}>
       <header><h2>{heading}</h2><button data-qd-dismiss aria-label={'关闭'+heading} type="button" disabled={saving} onClick={close}><Icon name="close" size={17}/></button></header>
       <div className="qr-todo-fields">
-        <label>{initial||preset ? '日程标题' : '待办内容'}<input ref={titleInput} required readOnly={saving} value={title} placeholder="需要做什么？"
+        <label>{initial||preset||projectEvent ? '日程标题' : '待办内容'}<input ref={titleInput} required readOnly={saving} value={title} placeholder="需要做什么？"
           onCompositionStart={()=>{composing.current=true}}
           onCompositionEnd={e=>{composing.current=false;inputTitle(e.currentTarget.value)}}
           onChange={e=>inputTitle(e.currentTarget.value)}/></label>
@@ -211,7 +212,7 @@ export function ScheduleTodoComposer({ date, initial, another, seed, initialProj
       {error && <p role="alert">{error}</p>}
       <footer>{another?<button type="button" className="qr-add-slot" disabled={saving} onClick={another}>另加一次</button>:project&&!brief&&<span className="qr-short-target">{[project.project.name,groups.find(g=>g.id===sub)?.name,
         mode==='existing'?chosen?.task.title||'请选择任务':mode==='new'?'新建任务':'仅项目日程'].filter(Boolean).join(' / ')}</span>}
-        <button type="button" disabled={saving} onClick={close}>取消</button><button type="submit" disabled={saving || invalid || !title.trim() || !day || (!allowAllDay && !time)}>{saving ? '保存中…' : personalProgress&&project ? '保存并关联' : initial ? '保存' : preset ? '加入日程' : '创建待办'}</button></footer>
+        <button type="button" disabled={saving} onClick={close}>取消</button><button type="submit" disabled={saving || invalid || !title.trim() || !day || (!allowAllDay && !time)}>{saving ? '保存中…' : personalProgress&&project ? '保存并关联' : initial ? '保存' : preset||projectEvent ? '加入日程' : '创建待办'}</button></footer>
     </form>
   </ModalDialog>, document.body);
 }
@@ -261,12 +262,11 @@ export function useScheduleCommands(zone:string){
 
 /** Keep the date, title and transition from personal to project work identical
  * when editing a note line or the same appointment on the home page. */
-export function EditScheduleTodo({entry,close,onMove,onSaved,proposed,another}:{
-  another?:()=>void;
+export function EditScheduleTodo({entry,close,onMove,onSaved,proposed,another,zone=Intl.DateTimeFormat().resolvedOptions().timeZone}:{
+  zone?:string;another?:()=>void;
   proposed?:{date?:string;time?:string};onSaved?:()=>void;
   entry:AgendaEntry;close:()=>void;onMove?:(day:string)=>void;
 }){
-  const zone=Intl.DateTimeFormat().resolvedOptions().timeZone;
   const {revise}=useScheduleCommands(zone);
   const date=scheduleDate(entry,zone);
   const initialTime=entry.dayEnd&&date!==dateInZone(entry.at,zone)?'':timeInZone(entry.at,zone);
@@ -287,12 +287,12 @@ export function EditScheduleTodo({entry,close,onMove,onSaved,proposed,another}:{
     }}/>;
 }
 
-export function CreateScheduleDialog({draft,zone,seed,initialProject,initialTask,initialSub,sourceNoteId,close,onSaved}:ScheduleDefaults&{
+export function CreateScheduleDialog({draft,zone,seed,initialProject,initialTask,initialSub,projectEvent,sourceNoteId,close,onSaved}:ScheduleDefaults&{
   draft:{date:string;time:string;minutes?:number;id:string};zone:string;seed?:string;close:()=>void;
   onSaved:(day:string,ref:{noteId:string;todoId:string})=>void;
 }){
   const {create}=useScheduleCommands(zone);
-  return <ScheduleTodoComposer initialProject={initialProject} initialTask={initialTask} initialSub={initialSub} date={draft.date} seed={seed} allowProject defaultMinutes={draft.minutes} defaultTime={draft.time} close={close} onSave={async (title,day,time,choice,minutes)=>{
+  return <ScheduleTodoComposer projectEvent={projectEvent} initialProject={initialProject} initialTask={initialTask} initialSub={initialSub} date={draft.date} seed={seed} allowProject defaultMinutes={draft.minutes} defaultTime={draft.time} close={close} onSave={async (title,day,time,choice,minutes)=>{
       const ref=await create(draft.id,title,day,time,choice,minutes,sourceNoteId);
       onSaved(day,ref);close();
     }}/>;
@@ -317,7 +317,7 @@ export function ProjectScheduleButton({project,taskId,subprojectId,sourceNoteId,
   const label=current?shortAppointment(current)+(rows.length>1?' +'+(rows.length-1):''):'写日程';
   const single=rows.length===1?current:undefined;
   return <>
-    <NewScheduleTodo zone={Intl.DateTimeFormat().resolvedOptions().timeZone} initialProject={project.project.id}
+    <NewScheduleTodo zone={Intl.DateTimeFormat().resolvedOptions().timeZone} initialProject={project.project.id} projectEvent={!taskId&&!sourceNoteId}
       initialSub={task?.subprojectId??subprojectId} initialTask={taskId} seed={task?.title} sourceNoteId={sourceNoteId}
       launcher={open=><><button type="button" className={sourceNoteId?'qn-work-schedule':'q-work-progress-trigger'} data-from={sourceNoteId?'note':'project'} aria-haspopup="dialog"
         title={current?(single?'调整原日程 · ':'查看已有安排 · ')+current.label:undefined}

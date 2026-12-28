@@ -1,4 +1,4 @@
-import {useState} from 'react';
+import {useState,type ReactNode} from 'react';
 import type {Snapshot} from '../../src/data/types';
 import {Icon} from '../../src/components/ui/Icon';
 import {planGroups,type WorkItem} from '../../src/data/projections/projectWork';
@@ -7,7 +7,9 @@ import {redactRuntimeText} from '../../src/data/runtimePresentation';
 import {WorkOwner,WorkDate,WorkMenu,WorkTitle,WorkPriority} from './ProjectWorkControls';
 import type {WorkActions} from './ProjectWorkActions';
 
-function TaskRow({item,actions}:{item:WorkItem;actions:WorkActions}){
+type Links={relatedDates?:(taskId:string)=>ReactNode};
+function TaskRow({item,actions,relatedDates}:Links&{item:WorkItem;actions:WorkActions}){
+  const dates=item.task&&relatedDates?.(item.task.id);
   const parent=item.parents[0];
   const conflicts=item.parents.some(p=>p.conflict||p.waiting);
   const takeaway=cardTakeaway(item.card);
@@ -18,7 +20,12 @@ function TaskRow({item,actions}:{item:WorkItem;actions:WorkActions}){
     <WorkTitle item={item} actions={actions} details={detail}/>
     <WorkMenu item={item} actions={actions} status/>
     <WorkOwner item={item} actions={actions}/>
-    <WorkDate item={item} actions={actions} range/>
+    <div className="qpw-when">
+      {(!dates||item.start||item.end)&&<WorkDate item={item} actions={actions} range/>}
+      {dates}
+      {dates&&!item.start&&!item.end&&item.active&&<button type="button" className="qpw-set-plan" onClick={()=>actions.plan(item)}
+        aria-label={'设置排期 · '+item.card.title}>设置排期</button>}
+    </div>
     <WorkPriority item={item} actions={actions}/>
     <button type="button" className="qpw-requires" data-warning={conflicts||undefined} data-empty={!parent||undefined}
       title={item.parents.map(p=>p.title+(p.waiting?' · 等待验收':p.conflict?' · 日期冲突':p.blocking?' · 执行依赖':' · 排期前置')).join('\n')||'关联前置任务'}
@@ -30,7 +37,7 @@ function TaskRow({item,actions}:{item:WorkItem;actions:WorkActions}){
   </li>;
 }
 
-export function ProjectTaskTable({items,actions,snapshot}:{items:WorkItem[];actions:WorkActions;snapshot:Snapshot}){
+export function ProjectTaskTable({items,actions,snapshot,relatedDates}:Links&{items:WorkItem[];actions:WorkActions;snapshot:Snapshot}){
   const groups=planGroups(snapshot,items);
   const [folded,fold]=useState<string[]>([]);
   return <div className="qpw-table">
@@ -45,7 +52,7 @@ export function ProjectTaskTable({items,actions,snapshot}:{items:WorkItem[];acti
           <Icon name={collapsed?'chevron-right':'chevron-down'} size={15}/>{group.name}
           <small>{group.items.filter(i=>!i.active).length} / {group.items.length}</small>
         </button></h3>}
-        {!collapsed&&<ul>{group.items.map(item=><TaskRow key={item.key} item={item} actions={actions}/>)}</ul>}
+        {!collapsed&&<ul>{group.items.map(item=><TaskRow key={item.key} item={item} relatedDates={relatedDates} actions={actions}/>)}</ul>}
       </section>;
     })}
   </div>;

@@ -1,7 +1,7 @@
 import {useTaskMaterialReview} from './worknote/TaskMaterialPicker';
 import {personalOwnerLabel,TaskOwnerMark} from '../../src/components/projects/TaskOwnerMark';
 import {TaskDispositionButton} from '../../src/components/projects/TaskDispositionButton';
-import {OutlineInbox,useOutlineReview,useTaskAgents} from '../../src/components/projects/OutlineReview';
+import {OutlineInbox,useTaskAgents} from '../../src/components/projects/OutlineReview';
 import {ReviewSplitTasks} from './ReviewSplitTasks';
 import {startableSplit,startSubprojectTasks} from '../../src/data/startSubprojectTasks';
 import {ProgressButton} from './ProjectProgress';
@@ -10,34 +10,35 @@ import type {KnowledgeNote} from '../../src/data/knowledgeNotes';
 import {progressByTask,taskForTodo,writingProgress} from '../../src/data/projections/projectProgress';
 import {useEffect,useMemo,useRef,useState,type ReactNode} from 'react';
 import {taskKey} from '../../src/data/workNote';
-import {taskAppointments} from '../../src/data/projections/progressTargets';
+import {appointmentsByTask,type Occurrence} from '../../src/data/projections/progressTargets';
 import {SelectedResultDialog,selectResultReview,type ResultReviewSelection} from './ResultReviewEntry';
 import {Icon} from '../../src/components/ui/Icon';
 import {useWorkdeck} from '../../src/state/WorkdeckContext';
 import type {Snapshot} from '../../src/data/types';
-import type {PlanningResult} from '../../src/data/projectPlanning';
-import type {SubprojectEdit} from '../../src/data/subprojects';
+import {hasSubprojectRecords,type SubprojectEdit} from '../../src/data/subprojects';
 import {subprojectOverview,taskActivity} from '../../src/data/projections/subprojects';
 import type {OpenCollectionNote} from './ProjectSpaceCollection';
 import './subprojects.css';
 
-type Props={children:(all:boolean)=>ReactNode;snapshot:Snapshot;notes?:KnowledgeNote[];initial?:string;openTask:(id:string)=>void;openNote:OpenCollectionNote};
+type Props={agenda:Occurrence[];selected?:string;select:(id?:string)=>void;create:()=>void;groups:ReturnType<typeof subprojectOverview>;children:(all:boolean)=>ReactNode;snapshot:Snapshot;notes?:KnowledgeNote[];initial?:string;openTask:(id:string)=>void;openNote:OpenCollectionNote};
 type Row=ReturnType<typeof subprojectOverview>['loose'][number];
 type EditInput<T=SubprojectEdit>=T extends SubprojectEdit?Omit<T,'kind'|'expectedRevision'>:never;
-type Draft={mode:'add'|'rename'|'task';value:string;scope?:string;id?:string;goal?:string;agentId?:string;version?:number};
+type Draft={mode:'rename'|'task';value:string;scope?:string;id?:string;goal?:string;agentId?:string;version?:number};
 
-export function ProjectSubprojects({snapshot,initial,openTask,openNote,notes,children}:Props) {
+export function ProjectSubprojects({snapshot,initial,agenda,openTask,openNote,notes,children,groups:{groups,loose},selected,select,create}:Props) {
   const {api,refreshProjects,toast}=useWorkdeck();
-  const {groups,loose}=useMemo(()=>subprojectOverview(snapshot),[snapshot]);
-  const [selected,select]=useState(()=>initial?.startsWith('task:')?snapshot.tasks[initial.slice(5)]?.subprojectId:initial);
   const [draft,edit]=useState<Draft>();
   const [manage,setManage]=useState(false);
   const [busy,setBusy]=useState(false);
   const [error,setError]=useState('');
   const pending=useRef(false);
-  const current=groups.find(group=>group.id===selected||'name:'+group.name===selected);
+  const current=groups.find(group=>group.id===selected);
   const [review,inspect]=useState<ResultReviewSelection>();
-  const appointments=useMemo(()=>current?taskAppointments([snapshot],notes??[]):undefined,[snapshot,notes,current]);
+  const appointments=useMemo(()=>{
+    if(!current)return;
+    const now=Date.now();
+    return appointmentsByTask(agenda.slice().sort((a,b)=>Math.abs(now-a.slot.at)-Math.abs(now-b.slot.at)),now);
+  },[agenda,current]);
   function switchGroup(id?:string){
     select(id);edit(undefined);remove(undefined);setError('');setManage(false);pick(false);check([]);setBatch('');
   }
@@ -55,7 +56,6 @@ export function ProjectSubprojects({snapshot,initial,openTask,openNote,notes,chi
   const projectId=snapshot.project.id;
   const materials=useTaskMaterialReview();
   const {runtime,available}=useTaskAgents(snapshot);
-  const {start}=useOutlineReview();
   const [picking,pick]=useState(false);
   const [checked,check]=useState<string[]>([]);
   const [removing,remove]=useState<string>();
@@ -79,13 +79,13 @@ export function ProjectSubprojects({snapshot,initial,openTask,openNote,notes,chi
   }
   const expectedRevision=snapshot.projectPlanning?.revision??0;
 
-  async function perform(command:()=>Promise<PlanningResult>,onSaved?:(result:PlanningResult)=>void) {
+  async function perform(command:()=>Promise<{ok:boolean;message?:string}>,onSaved?:()=>void) {
     if(pending.current)return;
     pending.current=true;setBusy(true);setError('');
     try{
       const result=await command();
       if(!result.ok)throw Error(result.message||'暂时无法保存，请重试。');
-      onSaved?.(result);
+      onSaved?.();
       if(result.message)toast(result.message);
     }catch(cause){setError(cause instanceof Error?cause.message:'无法保存这次调整。');}
     finally{
@@ -93,7 +93,7 @@ export function ProjectSubprojects({snapshot,initial,openTask,openNote,notes,chi
       pending.current=false;setBusy(false);
     }
   }
-  function save(change:EditInput,onSaved?:(result:PlanningResult)=>void) {
+  function save(change:EditInput,onSaved?:()=>void) {
     if(!api.updateProjectPlanning){setError('当前版本不支持编辑子项目。');return;}
     void perform(()=>api.updateProjectPlanning!(projectId,{...change,kind:'subproject',expectedRevision}),onSaved);
   }
@@ -105,13 +105,12 @@ export function ProjectSubprojects({snapshot,initial,openTask,openNote,notes,chi
   function input() {
     if(!draft)return;
     const {mode,scope,value}=draft;
-    const label=mode==='task'?'任务名称':mode==='rename'?'修改子项目名称':'子项目名称';
+    const label=mode==='task'?'任务名称':'修改子项目名称';
     return <form className="qsub-entry" onSubmit={event=>{
       event.preventDefault();
       const name=value.trim();
       if(!name||busy)return;
-      if(mode==='add')save({action:'add',name},result=>{edit(undefined);select(result.subprojectId??'name:'+name.replace(/\s+/gu,' '));setManage(false);});
-      else if(current && scope===current.id){
+      if(current && scope===current.id){
         const agentId=draft.agentId||undefined;
         const goal=draft.goal?.trim()||name;
         if(mode==='rename')save({action:'rename',id:scope,name},()=>edit(undefined));
@@ -190,15 +189,8 @@ export function ProjectSubprojects({snapshot,initial,openTask,openNote,notes,chi
   const total=loose.length+groups.reduce((n,g)=>n+g.total,0);
   const completed=loose.filter(row=>row.done).length+groups.reduce((n,g)=>n+g.done,0);
   return <>{materials.dialog}<section ref={anchor} aria-label="子项目" className="qsub">
-    <header>
-      {groups.length>0?<h2><Icon name="folder" size={18}/>子项目 <small>{groups.length}</small></h2>:
-        <span className="qsub-summary">{total?'已完成 '+completed+' / '+total+' 项':'按阶段拆分任务'}</span>}
-      <button type="button" disabled={busy} onClick={()=>start(snapshot)}><Icon name="ask-ai" size={15}/>拆子项目</button>
-      <button type="button" disabled={busy} onClick={()=>edit({mode:'add',value:''})}><Icon name="plus" size={15}/>新建子项目</button>
-    </header>
     <OutlineInbox projects={[snapshot]}/>
     <ReviewSplitTasks snapshot={snapshot} openNote={openNote}/>
-    {draft?.mode==='add' && input()}
     {!!groups.length&&<div className="qsub-list" role="group" aria-label="选择子项目">
       {[{id:undefined,name:'全部任务',total,done:completed,running:0},...groups].map(g=>
         <button type="button" key={g.id??'all'} aria-pressed={current?.id===g.id}
@@ -217,20 +209,21 @@ export function ProjectSubprojects({snapshot,initial,openTask,openNote,notes,chi
         {!manage && (picking||ready.length>1) && <button type="button" disabled={busy||!chosen.length} className="qsub-primary" onClick={()=>void begin()}>
           <Icon name="plane" size={14}/>{picking?'开始所选':'全部开始'} {chosen.length}</button>}
         {!picking&&<button type="button" disabled={busy} onClick={()=>{setManage(!manage);edit(undefined);remove(undefined);}}>{manage?'完成管理':'管理'}</button>}
-        {!picking&&<button type="button" disabled={busy} onClick={()=>edit({mode:'task',scope:current.id,value:''})}><Icon name="plus" size={14}/>添加任务</button>}
+        {!picking&&(manage?<button type="button" disabled={busy} onClick={()=>edit({mode:'task',scope:current.id,value:''})}><Icon name="plus" size={14}/>添加任务</button>:
+          <button type="button" className="qr-primary-action" disabled={busy} onClick={create} aria-haspopup="dialog"><Icon name="plus" size={15}/>新建任务</button>)}
       </header>
       {batch&&<p role="status">{batch}</p>}
       {!manage&&!busy&&chosen.length>0&&(ready.length>1||picking)&&<p className="qsub-counts">本次开始　我 {chosen.length-selectedAgents} 项 · Agent {selectedAgents} 项</p>}
       {manage && <div className="qsub-tools">
         <button type="button" disabled={busy} onClick={()=>edit({mode:'rename',scope:current.id,value:current.name})}>重命名</button>
-        {current.total===0 && <button type="button" disabled={busy} onClick={()=>save({action:'remove',id:current.id},()=>{edit(undefined);setManage(false);})}>移除空子项目</button>}
+        {current.total===0&&hasSubprojectRecords(projectId,current.id,notes??[])?<small>移除前请先调整日程或文档归属</small>:current.total===0 && <button type="button" disabled={busy} onClick={()=>save({action:'remove',id:current.id},()=>switchGroup())}>移除空子项目</button>}
         {loose.length>0 && <select value="" disabled={busy} aria-label="移入已有任务" onChange={e=>{if(e.target.value)save({action:'move',taskId:e.target.value,id:current.id});}}>
           <option value="">移入已有任务</option>
           {loose.map(({task})=><option key={task.id} value={task.id}>{task.title}</option>)}
         </select>}
       </div>}
-      {draft?.mode!=='add' && input()}
-      {current.total>0?<ul aria-label={current.name+'的任务'}>{current.tasks.map(renderRow)}</ul>:<p>添加任务并选择负责人，或在「管理」里移入已有任务。</p>}
+      {input()}
+      {current.total>0?<ul aria-label={current.name+'的任务'}>{current.tasks.map(renderRow)}</ul>:<p>在这里新建任务，或从「管理」移入已有任务。项目记忆与主项目共享。</p>}
     </>}
     {error&&<p role="alert">{error}</p>}
   </section>

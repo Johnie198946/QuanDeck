@@ -124,7 +124,15 @@ export function canPlanOwner(snapshot:Snapshot,id:string){
     (state.owner==='me'||state.owner==='agent'&&!!task.plannedAgentId);
 }
 
-export function editSubproject(snapshot:Snapshot,edit:SubprojectEdit,eventId:string) {
+/** Task-linked dates move with the task. Standalone dates and documents
+ * still refer directly to the group even if its task list is empty. */
+export function hasSubprojectRecords(projectId:string,id:string,notes:readonly import('./knowledgeNotes').KnowledgeNote[]){
+  return notes.some(note=>!note.archivedAt&&(
+    note.studio?.work?.owner?.project===projectId&&note.studio.work.owner.sub===id||
+    note.todos?.some(({association:ref})=>ref?.projectId===projectId&&ref.subprojectId===id&&!ref.taskId)));
+}
+
+export function editSubproject(snapshot:Snapshot,edit:SubprojectEdit,eventId:string,notes?:()=>import('./knowledgeNotes').KnowledgeNote[]) {
   const all=snapshot.projectPlanning?.subprojects??[];
   if(edit.action==='assign'){
     const task=snapshot.tasks[edit.taskId],ledger=snapshot.collaboration;
@@ -197,6 +205,7 @@ export function editSubproject(snapshot:Snapshot,edit:SubprojectEdit,eventId:str
     return '子项目更名为「'+name+'」';
   }
   if(edit.action!=='remove' || Object.values(snapshot.tasks).some(t=>t.subprojectId===target.id && !snapshot.collaboration?.tasks[t.id]?.archived))throw Error('请先移出子项目里的任务。');
+  if(notes&&hasSubprojectRecords(snapshot.project.id,target.id,notes()))throw Error('请先调整子项目中的日程或文档归属。');
   snapshot.projectPlanning!.subprojects=all.filter(item=>item!==target);
   return '移除空子项目「'+target.name+'」';
 }

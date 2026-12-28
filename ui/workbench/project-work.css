@@ -33,7 +33,7 @@
 .qdesk:not([data-index-view=directory]) .qdesk-heading .qr-primary-action:hover{background:var(--qr-paper)}
 .qspace:is([data-project-view=board],[data-project-view=timeline],[data-project-view=overview])>.qspace-inner{width:min(100%,1490px)}
 .qspace .qspace-plan-title h1{font-size:clamp(24px,2.3cqi,30px);font-weight:660;letter-spacing:-.03em;margin:0}
-.qpw-toolbar,.qpw-toolbar>div,.qpw-search,.qpw-timing,.qpw-day-group h3 button,.qpw-table h3 button,
+.qpw-toolbar,.qpw-toolbar>div,.qpw-search,.qpw-day-group h3 button,.qpw-table h3 button,
 .qpw-owner,.qpw-source,.qpw-date,.qpw-requires,.qpw-status,.qpw-more,.qpw-priority,.qpw-empty button,.qpw-menu-summary{
   display:flex;align-items:center;min-width:0;gap:7px;
 }
@@ -52,9 +52,6 @@
 .qpw-toolbar select:is(:hover,[data-selected]),.qpw-mine:hover{border-color:var(--qr-line);color:var(--qr-ink)}
 .qpw-toolbar .qpw-mine[aria-pressed=true]{background:var(--qr-subtle);color:var(--qr-ink)}
 .qpw .qpw-toolbar .qr-primary-action{font-size:14px;min-height:35px;border-radius:11px;padding:6px 14px}
-.qpw-timing{border-radius:10px;gap:2px;flex-wrap:nowrap;padding:2px;background:var(--qr-subtle)}
-.qpw-timing button{border-radius:8px;color:var(--qr-muted);font-size:13px;font-weight:540;padding:5px 12px}
-.qpw-timing button[aria-pressed=true]{color:var(--qr-ink);background:var(--qr-surface);box-shadow:0 1px 2px #0002}
 .qpw-empty{padding:clamp(45px,11vh,95px) 14px;text-align:center;border-top:1px solid var(--qr-hairline)}
 .qpw-empty p{margin:0 0 14px;color:var(--qr-muted);font-size:15px}
 .qpw-empty button{margin:auto;color:var(--qr-info)}
@@ -92,6 +89,13 @@
 .qpw-owner[data-self] i{background:var(--qr-cream);color:var(--qr-copper)}
 .qpw-owner>i[data-agent]{color:var(--qr-info);background:color-mix(in srgb,var(--qr-info) 9%,transparent)}
 .qpw-source>i{width:8px;height:8px;flex:none;border-radius:3px}
+.qpw-when{display:grid;min-width:0;justify-items:start;gap:3px}
+.qpw-when>*{min-width:0;max-width:100%}
+.qpw-when .qpa-related{display:flex;gap:5px;align-items:center;color:var(--qr-forest);font-size:13px;text-align:left;padding:2px 0}
+.qpa-related svg,.qpa-related small{flex:none}
+.qpa-related span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
+.qpw-set-plan{font-size:12px;color:var(--qr-muted)}
+.qpw-when :is(.qpa-related,.qpw-set-plan):hover{text-decoration:underline;text-underline-offset:3px}
 .qpw-date{font-variant-numeric:tabular-nums;gap:5px}
 .qpw-date[data-late],.qpw-date[data-late]:hover{color:var(--qr-danger)}
 .qpw-date .qpw-late{font-size:12px;flex:none}
@@ -132,7 +136,7 @@
   .qpw-tr .qpw-more{grid-column:5;grid-row:1/3}
   .qpw-tr .qpw-status{grid-column:2;grid-row:1}
   .qpw-tr .qpw-owner{grid-column:2;grid-row:2}
-  .qpw-tr .qpw-date{grid-column:3/5;grid-row:1}
+  .qpw-tr .qpw-when{grid-column:3/5;grid-row:1}
   .qpw-tr .qpw-priority{grid-column:4;grid-row:2}
   .qpw-tr .qpw-requires{grid-column:3;grid-row:2}
   .qpw-toolbar>div{gap:7px}
@@ -148,7 +152,7 @@
   .qpw-tr .qpw-status{grid-column:1;grid-row:2}
   .qpw-tr .qpw-owner{grid-column:2;grid-row:2}
   .qpw-tr .qpw-priority{grid-column:3/5;grid-row:2}
-  .qpw-tr .qpw-date{grid-column:1/3;grid-row:3}
+  .qpw-tr .qpw-when{grid-column:1/3;grid-row:3}
   .qpw-tr .qpw-requires{grid-column:3/5;grid-row:3}
   .qpw-status>svg{display:none}
   .qpw .qpw-toolbar .qr-primary-action{font-size:13px;padding-inline:11px}

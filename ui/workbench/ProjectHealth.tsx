@@ -4,16 +4,16 @@ import {Icon} from '../../src/components/ui/Icon';
 import type {Snapshot} from '../../src/data/types';
 import type {ProjectStep} from '../../src/data/projections/projectDesk';
 import type {ProjectFacts} from '../../src/data/projections/projectPortfolio';
-import type {ProjectLogEntry} from '../../src/data/projectLog';
+import type {LogKind,ProjectLogEntry} from '../../src/data/projectLog';
 import {managementAgenda,managementOverview} from '../../src/data/projections/projectManagement';
 import {useKnowledgeLibrary} from '../../src/components/knowledge/useKnowledgeLibrary';
 import {ProjectLogDialog} from './ProjectLogDialog';
 
 /** Only build the detailed agenda while the user is editing a risk. */
-export function ProjectRiskDialog({snapshot,entry,close}:{snapshot:Snapshot;entry?:ProjectLogEntry;close:()=>void}){
+export function ProjectRiskDialog({snapshot,entry,initialKind,close}:{snapshot:Snapshot;initialKind?:LogKind;entry?:ProjectLogEntry;close:()=>void}){
   const {library}=useKnowledgeLibrary();
   const agenda=useMemo(()=>managementAgenda(managementOverview(snapshot,library),snapshot.project.timeZone||'Asia/Shanghai',Date.now()),[snapshot,library]);
-  return createPortal(<ProjectLogDialog snapshot={snapshot} agenda={agenda} entry={entry} onClose={close}/>,document.body);
+  return createPortal(<ProjectLogDialog snapshot={snapshot} agenda={agenda} initialKind={initialKind} entry={entry} onClose={close}/>,document.body);
 }
 
 export function ProjectHealth({snapshot,facts,step,edit}:{snapshot:Snapshot;facts:ProjectFacts;step:(step:ProjectStep)=>void;edit:()=>void}){

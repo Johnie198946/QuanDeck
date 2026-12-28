@@ -156,6 +156,13 @@ export function boardResults(snapshot: Snapshot) {
 }
 
 export function homeBoardCards(projects: Snapshot[], notes: KnowledgeNote[], legacy: ReadonlyMap<string, NoteSourceRef>, now: number) {
+  return homeBoardModel(projects,notes,legacy,now).cards;
+}
+
+/** Resolve the calendar once. Project-only entries have no task card but are
+ * still part of the calendar and Gantt views. */
+export function homeBoardModel(projects: Snapshot[], notes: KnowledgeNote[], legacy: ReadonlyMap<string, NoteSourceRef>, now: number,scopeProjectId?:string) {
+  notes=notes.filter(note=>!note.archivedAt);
   projects = projects.filter(s => !s.project.deletedAt).map(visibleWork);
   const cards: BoardCard[] = [];
   const byNote = new Map(notes.map(note => [note.id, note]));
@@ -164,6 +171,9 @@ export function homeBoardCards(projects: Snapshot[], notes: KnowledgeNote[], leg
   const {ownerOf,statuses}=lookup;
   const links=linkedTasks(projects,legacy,statuses);
   for (const snapshot of projects) {
+    // Ownership is resolved over the directory. Build costly task cards only
+    // for the visible project without changing ambiguous reference handling.
+    if(scopeProjectId&&snapshot.project.id!==scopeProjectId)continue;
     const view=statuses(snapshot);
     const register = projectRegister(snapshot, now, view);
     const deliveries = boardResults(snapshot);
@@ -272,6 +282,7 @@ export function homeBoardCards(projects: Snapshot[], notes: KnowledgeNote[], leg
   }
   for (const note of notes) {
     for (const todo of note.todos ?? []) {
+      if(scopeProjectId&&!todo.follows)continue;
       const key = noteKey(note.id,todo.id);
       // Project-only meetings belong to the calendar. Task appointments are
       // appended to their existing card below. Neither creates another task.
@@ -297,10 +308,13 @@ export function homeBoardCards(projects: Snapshot[], notes: KnowledgeNote[], leg
         byNoteTodo.set(noteKey(source.noteId, source.todoId), card);
     }
   }
-  for (const entry of scheduleEntries(notes, projects, lookup)) {
+  const entries=scheduleEntries(notes,projects,lookup);
+  for (const entry of entries) {
+    if(entry.unavailable||entry.cancelled||entry.splitStatus)continue;
     const target=entry.association;
     const owner=target?.taskId&&!entry.unavailable?byTask.get(JSON.stringify([target.projectId,target.taskId])):undefined;
-    const parent = owner??('noteId' in entry ? byNoteTodo.get(noteKey(entry.noteId,entry.todoId))
+    const parent = target ? owner : entry.linkedTask ? byTask.get(JSON.stringify([entry.linkedTask.project,entry.linkedTask.task]))
+      : ('noteId' in entry ? byNoteTodo.get(noteKey(entry.noteId,entry.todoId))
       : entry.taskId ? byTask.get(JSON.stringify([entry.projectId, entry.taskId]))
       : byKey.get(JSON.stringify([entry.projectId, 'plan', entry.planId])));
     if (parent) {
@@ -332,9 +346,10 @@ export function homeBoardCards(projects: Snapshot[], notes: KnowledgeNote[], leg
       parentKey = parent.schedule?.[0]?.parentKey;
     }
   }
-  return cards.sort((a,b) => a.state.localeCompare(b.state) || Number(!!b.reason)-Number(!!a.reason) ||
+  cards.sort((a,b) => a.state.localeCompare(b.state) || Number(!!b.reason)-Number(!!a.reason) ||
     (a.state === 'done' && b.state === 'done' ? b.at.localeCompare(a.at) : (a.due ?? '9999').localeCompare(b.due ?? '9999')) ||
     b.at.localeCompare(a.at) || a.key.localeCompare(b.key));
+  return {cards,entries};
 }
 
 export function cardSource(card: BoardCard) {

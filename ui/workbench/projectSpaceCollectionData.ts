@@ -85,7 +85,7 @@ function editableIndex(note:KnowledgeNote) {
   return index;
 }
 
-type SaveEntry = {original?:CollectionFolder|CollectionTag;kind:'folder'|'tag';name:string;icon:CollectionIcon;color:TagColor;id?:string;tagIds:string[];beforeTagIds:string[]};
+type SaveEntry = {initialItemId?:string;original?:CollectionFolder|CollectionTag;kind:'folder'|'tag';name:string;icon:CollectionIcon;color:TagColor;id?:string;tagIds:string[];beforeTagIds:string[]};
 export function saveCollectionEntry(project:Snapshot['project'],input:SaveEntry) {
   const name=input.name.trim(),id=input.id ?? crypto.randomUUID();
   if(!name)throw Error('请填写名称。');
@@ -101,7 +101,7 @@ export function saveCollectionEntry(project:Snapshot['project'],input:SaveEntry)
       const folder=index.folders.find(entry=>entry.id===id);
       const tagIds=mergeMembership(folder?.tagIds??[],input.beforeTagIds,input.tagIds).filter(key=>index.tags.some(tag=>tag.id===key));
       if(folder)Object.assign(folder,{name:nextName,icon:nextIcon,tagIds});
-      else index.folders.push({id,name,icon:input.icon,tagIds,itemIds:[]});
+      else index.folders.push({id,name,icon:input.icon,tagIds,itemIds:input.initialItemId?[input.initialItemId]:[]});
     }else if(current && 'color' in current){
       const color=input.original && 'color' in input.original && input.original.color===input.color ? current.color : input.color;
       Object.assign(current,{name:nextName,icon:nextIcon,color});

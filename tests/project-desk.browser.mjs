@@ -87,7 +87,7 @@ async function verify(mode){
     }
     await click('创建项目',form);
     await task(first,summary).waitFor();
-    assert.deepEqual((await nav.getByRole('button').allInnerTexts()).map(t=>t.trim()),['概览','任务','看板','时间线','资料与成果']);
+    assert.deepEqual((await nav.getByRole('button').allInnerTexts()).map(t=>t.trim()),['概览','任务','日程','看板','时间线','资料与成果']);
     await click('返回上一页',space);
     const title=btn('打开项目：'+project,main);
     await title.waitFor();await settle();
@@ -228,10 +228,12 @@ async function verify(mode){
     await page.getByText('已存本机',{exact:true}).first().waitFor();
     await click('首页');await click('打开项目：'+project);await summary.waitFor();
     const backlink=btn('返回项目');
-    await click(note,summary);
+    await click(/关联笔记/,summary);
+    await click('打开项目文档 '+note,space);
     await paragraph.waitFor();
     assert.equal(await page.locator('.qd-product-legacy-bar:visible').count(),0);
-    await backlink.click();await summary.waitFor();
+    await backlink.click();await space.waitFor();
+    await click('概览',nav);await summary.waitFor();
     await click('返回上一页',space);
     await btn('打开项目：'+project).waitFor();
     assert.equal(await main.count(),0);

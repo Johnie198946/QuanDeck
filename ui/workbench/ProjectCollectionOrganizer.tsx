@@ -10,7 +10,7 @@ import { fileCollectionMaterial, fileFolderMaterials, materialMembership, saveCo
 export const unfiledMaterials='@unfiled';
 type Project=Snapshot['project'];
 export type OrganizerPanel =
-  | {mode:'folder';entry?:CollectionFolder}
+  | {mode:'folder';entry?:CollectionFolder;initialItem?:ProjectCollectionItem}
   | {mode:'tag';entry?:CollectionTag}
   | {mode:'tags'}
   | {mode:'items';folder:CollectionFolder}
@@ -43,15 +43,17 @@ function EntryDialog({panel,project,index,onClose,onSaved}:{panel:Extract<Organi
   const [selected,setSelected]=useState(originalTags);
   const [iconsOpen,setIconsOpen]=useState(false),[busy,setBusy]=useState(false),[error,setError]=useState('');
   const type=panel.mode==='folder'?'收藏夹':'标签';
+  const filing=panel.mode==='folder'&&!original?panel.initialItem:undefined;
   async function submit(event:FormEvent) {
     event.preventDefault();if(busy)return;
     setBusy(true);setError('');
-    try {await saveCollectionEntry(project,{id:original?.id,original,kind:panel.mode,name,icon,color,beforeTagIds:originalTags,tagIds:selected});onSaved();}
+    try {await saveCollectionEntry(project,{initialItemId:filing?.id,id:original?.id,original,kind:panel.mode,name,icon,color,beforeTagIds:originalTags,tagIds:selected});onSaved();}
     catch(cause){setError(cause instanceof Error?cause.message:'保存失败。');}
     finally{setBusy(false);}
   }
   return <CollectionDialog title={(original?'编辑':'新建')+type} onClose={onClose} busy={busy}>
     <form className="qsc-form" onSubmit={submit}>
+      {filing&&<p>同时归入「{filing.title}」</p>}
       <div className="qcf-title-input"><button type="button" className="qcf-icon-picker" aria-expanded={iconsOpen} aria-label="更换图标" onClick={()=>setIconsOpen(!iconsOpen)}><CollectionGlyph name={icon} size={22}/><Icon name="chevron-down" size={12}/></button>
         <input autoFocus aria-label={type+'名称'} placeholder={type+'名称'} maxLength={80} required disabled={busy} value={name} onChange={event=>setName(event.target.value)}/></div>
       {iconsOpen && <div className="qcf-icons" role="group" aria-label="选择图标">{collectionIcons.map(key=><button type="button" key={key} aria-label={iconNames[key]+'图标'} title={iconNames[key]} aria-pressed={key===icon}
@@ -59,7 +61,7 @@ function EntryDialog({panel,project,index,onClose,onSaved}:{panel:Extract<Organi
       {panel.mode==='tag' && <div className="qcf-colors" role="group" aria-label="标签颜色">{tagColors.map(value=><button type="button" key={value} data-color={value} aria-label={colorNames[value]+'色'} title={colorNames[value]} aria-pressed={value===color} onClick={()=>setColor(value)}>{value===color&&<Icon name="check" size={13}/>}</button>)}</div>}
       {panel.mode==='folder' && index.tags.length>0 && <div className="qcf-checks" role="group" aria-label="收藏夹标签">{index.tags.map(tag=><button key={tag.id} type="button" aria-pressed={selected.includes(tag.id)} onClick={()=>setSelected(toggle(selected,tag.id))}><TagChip tag={tag}/></button>)}</div>}
       {error && <p role="alert">{error}</p>}
-      <footer className="qsc-form-actions"><span><Icon name="folder" size={14}/>{project.name}</span><button className="qsc-primary" disabled={!name.trim()||busy}>{original?'保存修改':'创建'+type}</button></footer>
+      <footer className="qsc-form-actions"><span><Icon name="folder" size={14}/>{project.name}</span><button className="qsc-primary" disabled={!name.trim()||busy}>{original?'保存修改':filing?'创建并归档':'创建'+type}</button></footer>
     </form>
   </CollectionDialog>;
 }

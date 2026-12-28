@@ -437,7 +437,7 @@ function Workbench() {
     }
   };
   const openProjectSchedule = (key:string,at:number) => {
-    openWorkspaceSource({page:'home',key,at});
+    openWorkspaceSource({page:'home',key,at,detail:true});
   };
   const createProject = () => {
     navigationId.current++;

@@ -33,7 +33,7 @@ function order(a:ProjectStep,b:ProjectStep){
 }
 
 export function countedProjectTask(card:BoardCard){
-  return boardCardStatus(card)!=='已废止';
+  return !!card.taskId&&boardCardStatus(card)!=='已废止';
 }
 
 /** The board owns task states. Closing the last task does not approve the project. */

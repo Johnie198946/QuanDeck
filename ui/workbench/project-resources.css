@@ -1,0 +1,38 @@
+.qpr{margin:12px auto 36px}
+.qpr :is(header,.qpr-tools,.qpr-tools>div,.qpr-tools label,.qpr-file,li,button){display:flex;align-items:center;gap:8px;min-width:0}
+.qpr button{font-size:14px;font-weight:520;white-space:nowrap;border-radius:9px;color:var(--qr-copy);padding:8px 11px;line-height:1.4}
+.qpr button:hover{background:var(--qr-hover)}
+.qpr button.qr-primary-action{background:var(--qr-ink);color:var(--qr-surface);padding-inline:14px}
+.qpr header,.qpr-tools,.qpr-tools>div,.qpr-file{flex-wrap:wrap}
+.qpr header h1{margin-right:auto}
+.qpr-tools{margin:30px 0 12px;justify-content:space-between}
+.qpr-tools>div{gap:2px!important}
+.qpr-tools button,.qpr-tools button small,.qpr time,.qpr p,.qpr-read>svg,.qpr-file{color:var(--qr-muted);font-variant-numeric:tabular-nums}
+.qpr-tools button[aria-pressed=true]{background:var(--qr-subtle);color:var(--qr-ink);font-weight:630}
+.qpr-tools label{border:1px solid var(--qr-line);border-radius:10px;color:var(--qr-muted);padding:8px 11px;min-width:min(235px,100%);max-width:100%}
+.qpr-tools label:focus-within{border-color:var(--qr-muted)}
+.qpr-tools input{color:var(--qr-copy);border:0;background:none;outline:none;font-size:14px;min-width:0;flex:1}
+.qpr-file,.qpr p{font-size:14px;line-height:1.6}
+.qpr-file{margin:14px 0}
+.qpr-file span{margin-right:auto}
+.qpr ul{list-style:none;padding:0;margin:0 0 14px}
+.qpr li{border-top:1px solid var(--qr-hairline);padding-right:4px}
+.qpr li button.qpr-read{flex:1;text-align:left;padding:13px 10px;gap:15px}
+.qpr-read span{flex:1;min-width:0}
+.qpr-read :is(small,strong){display:block;text-overflow:ellipsis;overflow:hidden;white-space:nowrap}
+.qpr-read strong{font-size:16px;font-weight:560}
+.qpr-read small,.qpr-read time,.qpr li button:last-child{font-size:13px;color:var(--qr-muted);font-weight:440}
+.qpr-read small{margin-top:3px}
+.qpr li button:last-child{width:66px;justify-content:center}
+.qpr li button:last-child:hover{color:var(--qr-ink)}
+.qpr-empty{border-top:1px solid var(--qr-line);padding:40px 0;text-align:center}
+.qpr-empty button{margin:auto}
+@media(max-width:820px){
+  .qpr header h1{width:100%;margin-bottom:12px}
+  .qpr header{gap:2px}
+  .qpr header button,.qpr-tools button{font-size:13px;padding:7px}
+  .qpr-tools label{flex:1 1 100%}
+  .qpr time{display:none}
+  .qpr-file span{width:100%}
+  .qpr li button.qpr-read{padding-inline:0;gap:8px}
+}

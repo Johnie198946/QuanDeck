@@ -195,12 +195,14 @@ try{
   await page.setViewportSize({width:1440,height:900});
   await shot('04-tasks');
   await click('时间线',inner);
+  await click('两周',space);
   await space.locator('.qpt-links g').first().waitFor({state:'attached'});await shot('05-timeline');
   const bar=button(new RegExp('调整时间线 · '+first),space);
   async function shift(){
     const r=await bar.boundingBox();
-    const days=await space.locator('.qpt-days time').count();
-    const axis=await space.locator('.qpt-days').boundingBox();
+    const days=await space.locator('.qr-period-axis time').count();
+    assert.equal(days,14);
+    const axis=await space.locator('.qr-period-axis').boundingBox();
     const x=r.x+r.width/2,y=r.y+r.height/2;
     await page.mouse.move(x,y);await page.mouse.down();
     await page.mouse.move(x+2*axis.width/days,y,{steps:10});await page.mouse.up();
@@ -218,10 +220,11 @@ try{
   assert.equal(moved.booking.tasks[ids.a].end,ids.moved);
   assert.equal(moved.booking.tasks[ids.b].start,ids.followStart);
   assert.equal(moved.booking.tasks[ids.b].end,ids.followEnd);
-  await click('6 周',space);assert.equal(await space.locator('.qpt-days time').count(),42);
-  await click('2 周',space);
-  await click('日程',space);await space.getByLabel('甘特图完成状态').waitFor();
-  await click('项目排期',space);
+  await click('六周',space);assert.equal(await space.locator('.qr-period-axis time').count(),6);
+  await click('一周',space);assert.equal(await space.locator('.qr-period-axis time').count(),7);
+  await space.getByLabel('甘特图完成状态').waitFor();
+  await click('日程',inner);await space.getByLabel('筛选项目日程').waitFor();
+  await click('时间线',inner);
   await back();
   await button('项目总览',nav).press('End');
   await card('pending',first).waitFor();

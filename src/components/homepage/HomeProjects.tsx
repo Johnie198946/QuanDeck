@@ -5,7 +5,7 @@ import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { HomePanelToolbar } from './HomePanelToolbar';
 import { HomeBoard, type BoardProps } from './HomeBoard';
 import { legacyNoteSources } from '../../data/noteTaskSource';
-import { homeBoardCards, type BoardCard } from '../../data/projections/homeBoardData';
+import { homeBoardModel, type BoardCard } from '../../data/projections/homeBoardData';
 import { briefHandoff } from '../../data/projections/projectBriefs';
 import { HomeProjectGantt } from './HomeProjectGantt';
 import './home-task-desk.css';
@@ -20,11 +20,9 @@ type View = typeof views[number]['value'];
 
 export function useTaskBoardData(projects: BoardProps['projects'], notes: BoardProps['notes'], today?: string, scopeProjectId?: string) {
   const sources = useMemo(() => legacyNoteSources(projects, notes), [projects, notes]);
-  const cards = useMemo(() => {
-    const all = homeBoardCards(projects, notes, sources, Date.now());
-    return scopeProjectId ? all.filter(card => card.projectId === scopeProjectId) : all;
-  }, [projects, notes, sources, today, scopeProjectId]);
-  return {projects, notes, legacyNoteSources: sources, cards, today, scopeProjectId};
+  const model = useMemo(() => homeBoardModel(projects,notes,sources,Date.now(),scopeProjectId),[projects, notes, sources, today,scopeProjectId]);
+  const cards = useMemo(()=>scopeProjectId?model.cards.filter(card=>card.projectId===scopeProjectId):model.cards,[model,scopeProjectId]);
+  return {projects, notes, legacyNoteSources: sources, cards, calendarEntries:model.entries, today, scopeProjectId};
 }
 
 export function HomeProjects({ heading, expandControl, cards, initialView = 'board', ...props }: BoardProps & { cards: BoardCard[]; heading?: ReactNode; expandControl?: ReactNode; initialView?: View }) {

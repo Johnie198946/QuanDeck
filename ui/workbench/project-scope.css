@@ -1,0 +1,19 @@
+.qscope-dialog :is(input,select){box-sizing:border-box;width:100%;padding:10px 12px;border:1px solid var(--qr-line);border-radius:10px;font-size:15px;color:var(--qr-ink);background:var(--qr-surface)}
+.qscope-dialog :is(input,select):focus{outline:2px solid var(--qr-info);outline-offset:1px}
+.qscope-heading,.qscope-trigger,.qscope-select,.qscope-popup button{display:flex;align-items:center;gap:7px;min-width:0}
+.qscope-heading{gap:14px;flex-wrap:wrap}
+.qscope-heading>small{font-size:13px;color:var(--qr-muted);font-variant-numeric:tabular-nums}
+.qscope-trigger,.qscope-select{position:relative;color:var(--qr-copy);font-size:14px;font-weight:540;padding:6px 10px;border-radius:8px;max-width:100%}
+.qscope-trigger:hover,.qscope-select:hover,.qscope-popup button:hover{background:var(--qr-subtle)}
+.qscope-select>span{max-width:28ch;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+.qscope-select svg{flex:none}
+.qscope-select select{position:absolute;inset:0;width:100%;opacity:0;cursor:pointer}
+.qscope-select:focus-within{outline:2px solid var(--qr-info);outline-offset:1px}
+.qscope-popup{position:fixed;inset:auto;margin:0;padding:5px;width:190px;border:1px solid var(--qr-hairline);background:var(--qr-surface);color:var(--qr-copy);border-radius:12px;box-shadow:0 5px 22px #0001}
+.qscope-popup button{width:100%;min-height:38px;font-size:14px;font-weight:520;border-radius:8px;padding:7px 11px}
+.qscope-popup button svg{color:var(--qr-muted);margin-right:3px}
+.qsub:empty{display:none}
+.qsub .qsub-current .qr-primary-action{border-radius:10px;padding:7px 14px;color:var(--qr-surface);background:var(--qr-ink)}
+.qsub .qsub-current .qr-primary-action:hover{background:var(--qr-copy)}
+.qsub .qsub-current h3{flex-wrap:wrap}
+.qsub .qsub-current h3 small{margin-left:0}

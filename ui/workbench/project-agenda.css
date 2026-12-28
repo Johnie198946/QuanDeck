@@ -1,0 +1,31 @@
+.qpa-day h2,.qpa-day li,.qpa-content>div,.qpa-tools,.qpa-day button,.qpa-preview li button{display:flex;align-items:center;gap:10px;min-width:0}
+.qpa-day h2{font-size:16px;font-weight:630;padding:12px 0;color:var(--qr-ink)}
+.qpa-day h2 small,.qpa-preview h2 small{font-size:13px;font-weight:470;color:var(--qr-muted);font-variant-numeric:tabular-nums}
+.qpa-day+.qpa-day{margin-top:20px}
+.qpa-day ul,.qpa-preview ul{margin:0;padding:0;list-style:none}
+.qpa-day li{border-top:1px solid var(--qr-hairline);padding:15px 6px;gap:16px}
+.qpa-day li>time,.qpa-preview li time{font-variant-numeric:tabular-nums;color:var(--qr-copy);font-size:14px;flex:none;width:140px}
+.qpa-content{flex:1;min-width:0}
+.qpa-content>div{font-size:13px;color:var(--qr-muted);gap:8px 16px;flex-wrap:wrap}
+.qpa-day button{text-align:left;gap:6px;overflow-wrap:anywhere}
+.qpa-day button:hover,.qpa-preview li button:hover strong{text-decoration:underline;text-underline-offset:3px}
+.qpa-day .qpa-name{font-size:16px;color:var(--qr-ink);padding:3px 0;gap:12px;flex-wrap:wrap}
+.qpa-name strong,.qpa-preview strong{font-weight:580}
+.qpa-name small,.qpa-preview li small{font-size:12px;color:var(--qr-muted);flex:none}
+.qpa-name small[data-done],.qpa-preview small[data-done]{color:var(--qr-forest)}
+.qpa-tools{flex:none;gap:12px}
+.qpa-tools button{padding:8px 4px;font-size:13px;color:var(--qr-copy)}
+.qpa-content svg{flex:none}
+.qpa-content p{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;margin:6px 0 0;font-size:13px;color:var(--qr-muted)}
+.qpa-preview{padding-top:22px;margin-top:20px;border-top:1px solid var(--qr-hairline)}
+.qpa-preview li button{width:100%;text-align:left;gap:14px;padding:9px 0}
+.qpa-preview li time{width:auto;min-width:52px;font-size:13px}
+.qpa-preview li button>span{display:grid;flex:1;min-width:0;gap:3px}
+.qpa-preview li strong,.qpa-preview li button>span small{white-space:nowrap;text-overflow:ellipsis;overflow:hidden}
+.qpa-preview li strong{font-size:15px}
+@container work (max-width:620px){
+  .qpa-day li{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4px;padding:9px 0}
+  .qpa-content{grid-column:1/-1;grid-row:2}
+  .qpa-tools{gap:8px}
+  .qpa-day li>time{width:auto;overflow-wrap:anywhere}
+}

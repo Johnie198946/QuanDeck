@@ -51,13 +51,17 @@ function MilestoneDetails({snapshot,branch,plan,byTask,cover,onOpen,onClose}:{
   </ModalDialog>,document.body);
 }
 
+export function milestoneRows(snapshot:Snapshot,branches:ProjectBranch[]){
+  return branches.map(branch=>({branch,plan:planningTask(snapshot,branch.taskId,branch.itemId)}))
+    .filter(({plan})=>plan.milestone)
+    .sort((a,b)=>(a.plan.end || a.plan.start || '9999').localeCompare(b.plan.end || b.plan.start || '9999'));
+}
+
 export function ProjectSpaceMilestones({snapshot,branches,onOpen,cover}:{
   snapshot:Snapshot; branches:ProjectBranch[]; onOpen:(key:string)=>void;cover?:string;
 }) {
   const [selected,setSelected]=useState<string>();
-  const milestones=branches.map(branch=>({branch,plan:planningTask(snapshot,branch.taskId,branch.itemId)}))
-    .filter(({plan})=>plan.milestone)
-    .sort((a,b)=>(a.plan.end || a.plan.start || '9999').localeCompare(b.plan.end || b.plan.start || '9999'));
+  const milestones=milestoneRows(snapshot,branches);
   if(!milestones.length)return null;
   const active=milestones.find(({branch})=>branch.key===selected);
   const byTask=new Map(branches.map(branch=>[taskKey(branch.taskId,branch.itemId),branch]));

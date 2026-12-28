@@ -15,12 +15,12 @@ const suggestions={
   change:['希望调整什么？','原方案和建议调整','采纳或拒绝的内容及原因'],
 };
 
-export function ProjectLogDialog({snapshot,agenda,entry,onClose}:{
-  snapshot:Snapshot;agenda:ManagementAgenda;entry?:ProjectLogEntry;onClose:()=>void;
+export function ProjectLogDialog({snapshot,agenda,entry,initialKind='risk',onClose}:{
+  snapshot:Snapshot;agenda:ManagementAgenda;initialKind?:LogKind;entry?:ProjectLogEntry;onClose:()=>void;
 }) {
   const {api,refreshProjects,toast}=useWorkdeck();
   const [base]=useState(()=>({revision:snapshot.projectPlanning?.revision??0,id:entry?.id??crypto.randomUUID(),entry}));
-  const [fields,update]=useState<ProjectLogFields>(entry??{kind:'risk',subject:'',owner:'',impact:'',action:''});
+  const [fields,update]=useState<ProjectLogFields>(entry??{kind:initialKind,subject:'',owner:'',impact:'',action:''});
   const [resolving,resolve]=useState(false);
   const [resolution,conclude]=useState('');
   const [busy,save]=useState(false),[error,fail]=useState('');

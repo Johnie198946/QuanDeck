@@ -1,7 +1,9 @@
 import {useId,useMemo,useRef,useState,type ReactNode} from 'react';
 import {projectFacts} from '../../src/data/projections/projectPortfolio';
-import {ProjectHealth,ProjectRiskDialog} from './ProjectHealth';
-import {logKinds,type ProjectLogEntry} from '../../src/data/projectLog';
+import {ProjectHealth} from './ProjectHealth';
+import {OverviewFollowUp,OverviewMilestones} from './ProjectOverviewTracking';
+import type {ProjectBranch} from '../../src/data/projections/projectBranches';
+import type {ResourceIndex,ResourceFilter} from '../../src/data/projections/projectResources';
 import type {Snapshot} from '../../src/data/types';
 import {moveTo,workItem} from '../../src/data/projections/projectWork';
 import {TaskDispositionButton} from '../../src/components/projects/TaskDispositionButton';
@@ -17,11 +19,14 @@ import './project-overview.css';
 type Props = {
   snapshot:Snapshot; desk:ProjectDesk; cover?:string; documents:ReturnType<typeof projectWriting>;
   results:ProjectDeliverables;showResult:(row:ProjectResult)=>void; introduction:ReturnType<typeof projectIntroduction>;
+  branches:ProjectBranch[];counts:ResourceIndex['counts'];
+  groups:ReturnType<typeof import('../../src/data/projections/subprojects').subprojectOverview>['groups'];
+  enterGroup:(id:string)=>void;newGroup:()=>void;agenda:ReactNode;
   tools:ReactNode; attention:ReactNode; trip:boolean; materialCount:number;
   openTask:(taskId:string,itemId?:string)=>void;
   edit:()=>void; create:()=>void; open:(step:ProjectStep)=>void; tasks:()=>void;
   timeline:()=>void; board:()=>void;
-  read:(id:string)=>void; materials:()=>void; guide:()=>void; resources:()=>void;
+  read:(id:string)=>void; materials:()=>void; guide:()=>void; resources:(filter?:ResourceFilter)=>void;
 };
 
 function SummaryFolder({project,cover,complete,documents,materials,resources,guide,read,trip,results,showResult}:Pick<Props,'results'|'showResult'|'cover'|'documents'|'materials'|'resources'|'guide'|'read'|'trip'>&{project:Snapshot['project'];complete:boolean}){
@@ -60,7 +65,7 @@ function SummaryFolder({project,cover,complete,documents,materials,resources,gui
       </button>)}
       <button type="button" onClick={()=>go(guide)}><Icon name={trip?'map':'list-bullets'} size={16}/>{trip?'行程攻略':'成果笔记'}</button>
       <button type="button" onClick={()=>go(materials)}><Icon name="bookmark" size={16}/>资料收藏</button>
-      <button type="button" onClick={()=>go(resources)}>全部资料与成果<Icon name="arrow-right" size={14}/></button>
+      <button type="button" onClick={()=>go(()=>resources())}>全部资料与成果<Icon name="arrow-right" size={14}/></button>
     </div>
   </>;
 }
@@ -103,13 +108,11 @@ function Step({step,desk,open,first,snapshot,revision}:{revision?:{version:numbe
   </li>;
 }
 
-export function ProjectSpaceSummary({snapshot,desk,introduction,cover,documents,results,showResult,attention,tools,edit,create,open,openTask,tasks,read,trip,materialCount,materials,guide,resources,timeline,board}:Props){
+export function ProjectSpaceSummary({snapshot,desk,branches,counts,groups,enterGroup,newGroup,agenda,introduction,cover,documents,results,showResult,attention,tools,edit,create,open,openTask,tasks,read,trip,materialCount,materials,guide,resources,timeline,board}:Props){
   const {today,project,total,done,steps,responses}=desk;
   const {goal,waiting}=introduction;
   const facts=useMemo(()=>projectFacts(snapshot,desk,!!results.latest),[snapshot,desk,results.latest]);
-  const [log,record]=useState<{entry?:ProjectLogEntry}>();
   const deadline=facts.target;
-  const upcoming=facts.milestones.slice().sort((a,b)=>(a.due??'9999').localeCompare(b.due??'9999')).slice(0,3);
   const lead=project.ownerName?.trim();
   const revision=(step:ProjectStep)=>step.card.taskId?results.changes.get(step.card.taskId):undefined;
   const pending=steps.filter(s=>!s.reminder).sort((a,b)=>Number(!!revision(b))-Number(!!revision(a))).slice(0,4);
@@ -150,49 +153,33 @@ export function ProjectSpaceSummary({snapshot,desk,introduction,cover,documents,
           {!!pending.length&&<ul>{pending.map((step,i)=><Step key={step.card.key} snapshot={snapshot} step={step} open={open} desk={desk} first={i===0} revision={revision(step)}/>)}</ul>}
           <button type="button" className="qdesk-link" onClick={tasks}>查看全部任务<Icon name="chevron-right" size={14}/></button>
         </>}
-        {(!!total||!!facts.log.length||!!facts.resolved.length)&&<div className="qpf-watch">
-          <div className="qdesk-subhead"><h2>风险与决策</h2>
-            <button type="button" className="qdesk-link" onClick={()=>record({})}><Icon name="plus" size={15}/>登记风险</button>
-          </div>
-          {facts.log.length?<ul>{facts.log.map(entry=><li key={entry.id}>
-            <button type="button" onClick={()=>record({entry})}><span><strong>{entry.subject}</strong>
-              <small>{[logKinds[entry.kind],entry.owner,entry.due&&deskDue(entry.due,today)+' 截止'].filter(Boolean).join(' · ')}</small>
-            </span><Icon name="chevron-right" size={15}/></button>
-          </li>)}</ul>:!facts.resolved.length&&<p>暂无待跟进的记录</p>}
-          {!!facts.resolved.length&&<details>
-            <summary>已处理 · {facts.resolved.length}</summary>
-            <ul>{facts.resolved.map(entry=><li key={entry.id}>
-              <button type="button" onClick={()=>record({entry})}>
-                <span><strong>{entry.subject}</strong><small>{entry.resolution}</small></span>
-                <Icon name="chevron-right" size={15}/>
-              </button>
-            </li>)}</ul>
-          </details>}
-        </div>}
+        {agenda}
+        <OverviewFollowUp snapshot={snapshot} today={today} facts={facts} open={open}/>
       </section>
       <aside aria-label="项目资料">
-        {!!total&&<section className="qpf-keydates">
-          <div className="qdesk-subhead"><h2>里程碑</h2>
-            <button type="button" className="qdesk-link" onClick={timeline}>时间线<Icon name="chevron-right" size={13}/></button>
+        <section className="qpf-groups" aria-label="子项目进度">
+          <div className="qdesk-subhead"><h2>子项目{!!groups.length&&<small> {groups.length}</small>}</h2>
+            <button type="button" className="qdesk-link" onClick={newGroup}><Icon name="plus" size={15}/>新建子项目</button>
           </div>
-          {upcoming.length?<ul>{upcoming.map(step=><li key={step.card.key}>
-            <button type="button" onClick={()=>open(step)} aria-label={'查看里程碑 '+step.card.title}>
-              <i/><span>{step.card.title}</span><ProjectWhen step={step} today={today}/>
-            </button></li>)}</ul>:<button type="button" className="qdesk-link" onClick={timeline}>{allDone?'查看已完成的计划':'从任务中设置里程碑'}<Icon name="arrow-right" size={14}/></button>}
-        </section>}
+          {!!groups.length&&<ul>{groups.map(group=><li key={group.id}>
+            <button type="button" onClick={()=>enterGroup(group.id)} aria-label={'进入子项目 '+group.name}>
+              <Icon name="folder" size={16}/><span>{group.name}</span>
+              <small>{group.total?group.done+' / '+group.total+' 完成':'添加任务'}</small><Icon name="chevron-right" size={14}/>
+            </button></li>)}</ul>}
+        </section>
+        <OverviewMilestones snapshot={snapshot} today={today} branches={branches} open={openTask} create={create} timeline={timeline}/>
         <div className="qdesk-subhead"><h2>资料与成果</h2>
-          <button type="button" className="qdesk-link" onClick={resources}>全部<Icon name="chevron-right" size={13}/></button>
+          <button type="button" className="qdesk-link" onClick={()=>resources()}>全部<Icon name="chevron-right" size={13}/></button>
         </div>
         <ul className="qdesk-references">
-          {documents.slice(0,3).map(doc=><li key={doc.id}>
-            <button type="button" onClick={()=>read(doc.id)} title={doc.title}><Icon name="document" size={16}/><span>{doc.title}</span></button>
-          </li>)}
-          <li><button type="button" onClick={guide}><Icon name={trip?'map':'list-bullets'} size={16}/>{trip?'行程攻略':'成果笔记'}</button></li>
-          <li><button type="button" aria-label="资料收藏" onClick={materials}><Icon name="bookmark" size={16}/>资料收藏{!!materialCount&&<small>{materialCount}</small>}</button></li>
+          {!!counts.unfiled&&<li><button type="button" onClick={()=>resources('unfiled')}><Icon name="folder" size={16}/><span>待归档</span><small>{counts.unfiled}</small></button></li>}
+          <li><button type="button" aria-label="资料收藏" onClick={materials}><Icon name="bookmark" size={16}/><span>资料收藏</span><small>{counts.materials}</small></button></li>
+          <li><button type="button" onClick={()=>resources('notes')}><Icon name="document" size={16}/><span>关联笔记</span><small>{counts.notes}</small></button></li>
+          <li><button type="button" onClick={()=>resources('results')}><Icon name="check-circle" size={16}/><span>交付与成果</span><small>{counts.results}</small></button></li>
+          <li><button type="button" onClick={guide}><Icon name={trip?'map':'list-bullets'} size={16}/><span>{trip?'行程攻略':'成果笔记'}</span><Icon name="chevron-right" size={14}/></button></li>
         </ul>
         <div className="qdesk-writing">{tools}</div>
       </aside>
     </div>
-    {log&&<ProjectRiskDialog snapshot={snapshot} entry={log.entry} close={()=>record(undefined)}/>}
   </div>;
 }

@@ -54,14 +54,19 @@ export function workItem({snapshot,desk}:WorkScope,step:ProjectStep,completed?:M
 export function projectWork(scopes:readonly WorkScope[]){
   return scopes.flatMap(scope=>{
     const open=scope.desk.steps.map(step=>workItem(scope,step));
-    const completed=new Map<string,string>();
-    for(const event of scope.snapshot.collaboration?.events??[]){
-      if(event.taskKey&&event.type==='human_task_state'&&event.detail==='done')completed.set(event.taskKey,event.at);
-      if(event.taskKey&&event.type==='task_reopened')completed.delete(event.taskKey);
-    }
+    const completed=completedTaskTimes(scope.snapshot);
     const closed=scope.desk.closed.map(card=>workItem(scope,{card,status:boardCardStatus(card),late:false},completed));
     return open.concat(closed);
   });
+}
+
+export function completedTaskTimes(snapshot:Snapshot){
+  const completed=new Map<string,string>();
+  for(const event of snapshot.collaboration?.events??[]){
+    if(event.taskKey&&event.type==='human_task_state'&&event.detail==='done')completed.set(event.taskKey,event.at);
+    if(event.taskKey&&event.type==='task_reopened')completed.delete(event.taskKey);
+  }
+  return completed;
 }
 
 export function discardedWork(scope:WorkScope,cards:BoardCard[]){

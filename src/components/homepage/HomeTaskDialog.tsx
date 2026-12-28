@@ -121,7 +121,7 @@ export function HomeTaskDialog({projects,initialProject,initialSub,projectLocked
       const preparation=await checkedDraft(draft,chosen?.project.id);
       const brief=readTaskBriefFields({...fields,preparation,
         ...(refs?.length && {materialRefs:refs}),
-        ...((followUp||materials?.length||action||hasSelection(draft)) && {materialRequestId:requestId.current}),
+        ...((followUp||materials?.length||action||group||hasSelection(draft)) && {materialRequestId:requestId.current}),
         ...(action&&{outcomeAction:action.source}),
         criteria:fields.criteria.split(/\r?\n/u)});
       let id=created ?? chosen?.project.id;
