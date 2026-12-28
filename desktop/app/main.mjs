@@ -1,5 +1,6 @@
 import {createTripGuideReader} from './trip-guide.mjs';
 import {createSharedPreview,shareThumbnail} from './shared-preview.mjs';
+import {configureBrowserRule} from './ego-browser-rules.mjs';
 import {createAgentToolkit} from './agent-toolkit.mjs';
 import { installedVersionNotice, windowUpdates } from './window-updates.mjs';
 import {createRedNoteReader} from './share-browser.mjs';
@@ -645,6 +646,11 @@ if (ownsInstance) app.whenReady().then(async () => {
   const toolkit=createAgentToolkit({
     runtime:service.runtime, store, profiles:()=>toolkitProfiles(store.read('quandeck.configured-agents.v1',[])).profiles,
     connections:()=>service.exportConnections(), canStart:()=>!quitting && !maintenanceActive,
+    async configureBrowser(connection,current){
+      const file=await configureBrowserRule(connection,true,{current});
+      if(connection.tool==='codex')store.write('runtime.codexBrowserMode','ego-lite');
+      return file;
+    },
     notify:event=>broadcast('agent-toolkit-event',event)
   });
   app.once('will-quit',()=>toolkit.dispose());
@@ -658,6 +664,8 @@ if (ownsInstance) app.whenReady().then(async () => {
   handle('codex-browser-save', async mode => {
     if (!['auto', 'ego-lite'].includes(mode)) throw new Error('无效的浏览器设置');
     if (mode === 'ego-lite' && !await findBinary('ego-browser')) throw new Error('未找到 ego-browser，请先安装 ego-lite。');
+    try{await configureBrowserRule({tool:'codex'},mode==='ego-lite')}
+    catch{throw new Error('未能更新 Codex 的 AGENTS.md，请检查文件和写入权限。')}
     store.write('runtime.codexBrowserMode', mode);
   });
   handle('codex-approval-read', () => approvalSettings.get('codex'));

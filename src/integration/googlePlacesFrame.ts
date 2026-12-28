@@ -53,8 +53,8 @@ export function locateGoogleNoteStop(createFrame:CreateFrame,point:GoogleNotePoi
   });
 }
 
-export function searchGoogleNotePlaces(createFrame:CreateFrame,query:string,signal:AbortSignal,onMatches:(matches:PlaceSearchResult[])=>void,textOnly=false) {
-  return queryPlacesFrame(createFrame,{from:{label:query},mode:'walking',purpose:'search',textOnly},signal,reply=>{
+export function searchGoogleNotePlaces(createFrame:CreateFrame,query:string,signal:AbortSignal,onMatches:(matches:PlaceSearchResult[])=>void,textOnly=false,near?:{lat:number;lon:number;radiusKm:number},mapDetails=false) {
+  return queryPlacesFrame(createFrame,{from:{label:query,...near&&{lat:near.lat,lon:near.lon}},mode:'walking',purpose:'search',textOnly,...mapDetails&&{mapDetails},...near&&{radiusKm:near.radiusKm}},signal,reply=>{
     if(Array.isArray(reply.matches))onMatches(reply.matches);
     if(Array.isArray(reply.results))return reply.results;
   });

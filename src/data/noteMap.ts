@@ -9,6 +9,9 @@ export interface GoogleNotePoint {
   lon?: number;
   placeId?: string;
   kind?: string;
+  /** Temporary map presentation only, omitted from saved place records. */
+  priceTier?:number;
+  planned?:true;
   photo?: TravelPhoto;
   photoUrl?: string;
   receiptPhotos?: string[];
@@ -24,6 +27,8 @@ export interface GoogleNotePoint {
 export type PlaceSearchResult = GoogleNotePoint & {
   /** Display-only editorial text. Kept in the same short-lived search cache. */
   mapSummary?: string;
+  rating?:number;
+  reviewCount?:number;
   url:string;
   thumbnail?:{url:string; credit:string; source:string};
 };
@@ -57,8 +62,8 @@ export interface GoogleNoteRoute {
 }
 
 export type GoogleNoteFrameRequest = GoogleNoteRoute & (
-  | {purpose?: 'map'; nativeJourneys?: boolean}
-  | {purpose:'search';textOnly?:boolean}
+  | {purpose?: 'map'; nativeJourneys?: boolean;atlas?:boolean}
+  | {purpose:'search';textOnly?:boolean;radiusKm?:number;mapDetails?:boolean}
   | {purpose:'guide';coverOnly?:boolean}
   | {purpose: 'directions' | 'locate' | 'preview'}
 );

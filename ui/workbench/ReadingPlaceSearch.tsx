@@ -1,5 +1,5 @@
 import {useTripPlaces} from './useTripPlaces';
-import {hasSecret} from '../../src/data/chat/privacy';
+import {hasSecret,isLocalOnly} from '../../src/data/chat/privacy';
 import { InlineAiStatus } from '../../src/components/ui/ai/InlineAiStatus';
 import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react';
 import { Icon } from '../../src/components/ui/Icon';
@@ -23,8 +23,8 @@ export function PlaceThumb({place,resolve=false}:{place:ReadingPlace;resolve?:bo
   return <PlaceVisual place={place} resolve={resolve}/>;
 }
 
-export function ReadingPlaceSearch({places,onChoose,onDirty,initialQuery,picker=false,placesOnly=false,region='',inputLabel='搜索地点或地址',openInitially=false}:{
-  picker?:boolean;placesOnly?:boolean;places:ReadingPlace[];initialQuery?:string;region?:string;inputLabel?:string;openInitially?:boolean;
+export function ReadingPlaceSearch({places,onChoose,onDirty,initialQuery,picker=false,placesOnly=false,region='',inputLabel='搜索地点或地址',destination=false,placeholder='地点、地址或地图链接',openInitially=false}:{
+  picker?:boolean;placesOnly?:boolean;places:ReadingPlace[];initialQuery?:string;region?:string;inputLabel?:string;destination?:boolean;placeholder?:string;openInitially?:boolean;
   onChoose:(p:ReadingPlace,query:string,origin:PlaceChoice['origin'],row?:PlaceChoice['row'])=>void;onDirty:(yes:boolean,query:string)=>void
 }) {
   const [query,setQuery]=useState(initialQuery??'');
@@ -113,11 +113,11 @@ export function ReadingPlaceSearch({places,onChoose,onDirty,initialQuery,picker=
     setOpen(Boolean(text.trim()));
     if(!composing)onDirty(Boolean(text.trim()) && text.trim()!==initialQuery,text);
   }
-  const offerSearch=(reviewed||!!lookup.unavailable)&&requested!==trimmed;
-  const canSearch=allowText && show && !offerSearch && !lookup.loading;
+  const offerSearch=!destination&&(reviewed||!!lookup.unavailable)&&requested!==trimmed;
+  const canSearch=allowText && show && !offerSearch && (destination||!lookup.loading);
   useEffect(()=>{
     if(!canSearch) {setLooking(false);return;}
-    if(picker&&(hasSecret(trimmed)||trimmed.length>160||/https?:|[\r\n]/i.test(trimmed))){
+    if(picker&&(hasSecret(trimmed)||isLocalOnly(trimmed)||trimmed.length>160||/https?:|[\r\n]/i.test(trimmed))){
       setLooking(false);setMessage('请只输入要查找的地点或地址。');return;
     }
     setLooking(true);
@@ -173,7 +173,7 @@ export function ReadingPlaceSearch({places,onChoose,onDirty,initialQuery,picker=
   return <div className="qr-place-search" ref={wrapper}>
     <div className="qr-place-query">
       {picker && <Icon name="search" size={17}/>}
-      <input ref={input} role="combobox" aria-label={inputLabel} placeholder="地点、地址或地图链接"
+      <input ref={input} role="combobox" aria-label={inputLabel} placeholder={placeholder}
         value={query} autoComplete="off" enterKeyHint="search" aria-autocomplete="list" aria-expanded={show}
         aria-controls={show?id:undefined} aria-activedescendant={show&&current?id+'-'+active:undefined}
         onChange={e=>edit(e.target.value)} onClick={()=>{if(trimmed && (openInitially||trimmed!==initialQuery))setOpen(true);}} onKeyDown={keydown}
@@ -188,7 +188,7 @@ export function ReadingPlaceSearch({places,onChoose,onDirty,initialQuery,picker=
     {show && <div className="qr-place-options" onKeyDown={e=>{
       if (e.key==='Escape') {e.preventDefault();e.stopPropagation();setOpen(false);input.current?.focus();}
     }}>
-      {lookup.status&&requested!==trimmed&&<p className="qr-place-hint" role="status">{lookup.status}</p>}
+      {lookup.status&&requested!==trimmed&&(!destination||!matches.length&&!lookup.unavailable)&&<p className="qr-place-hint" role="status">{lookup.status}</p>}
       {(direct.error || ((looking || message) && (!picker || !matches.length))) && <p className="qr-place-hint" role="status">{direct.error || (looking?<InlineAiStatus state="researching" label="正在搜索地点…" announced/>:message)}</p>}
       <ul id={id} role="listbox" aria-label="地点搜索结果">
         {options.map((item,i)=>{

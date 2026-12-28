@@ -3,6 +3,7 @@ import { LoadingDots } from '../../../src/components/ui/LoadingDots';
 import { useEffectEvent, useLayoutEffect, useRef, useState } from 'react';
 import * as L from 'leaflet';
 import 'leaflet/dist/leaflet.css';
+import symbols from '../../../desktop/app/travel-symbols.json';
 import { Icon } from '../../../src/components/ui/Icon';
 import { usePreferences } from '../../../src/state/preferences';
 import type {PublicPath} from '../../../src/data/maps/publicTrip';
@@ -23,7 +24,7 @@ export function isOnLocalMap(place: LocatedStop) {
 }
 
 type Props = {
-  numbers?:number[][];paths?:PublicPath[];onVector?:(yes:boolean)=>void;
+  glyphs?:(keyof typeof symbols)[];numbers?:number[][];paths?:PublicPath[];onVector?:(yes:boolean)=>void;
   selected: LocatedStop; stops: ReadingStop[]; stopIndex: number; local: boolean; frameStops?: boolean; onSelect: (index: number) => void;
 };
 // A map with floating day tabs and a bottom place card has a smaller safe
@@ -41,7 +42,7 @@ function withLineBounds(bounds:L.LatLngBounds,paths?:PublicPath[]){
   }
   return bounds;
 }
-export function PlaceMap({selected, stops, stopIndex, local, frameStops = false, onSelect,numbers,paths,onVector}: Props) {
+export function PlaceMap({selected, stops, stopIndex, local, frameStops = false, onSelect,glyphs,numbers,paths,onVector}: Props) {
   const canvas = useRef<HTMLDivElement>(null);
   const instance = useRef<L.Map | null>(null);
   const markers = useRef(new Map<number, L.Marker>());
@@ -52,7 +53,7 @@ export function PlaceMap({selected, stops, stopIndex, local, frameStops = false,
   const source = stops.length ? stops : [selected];
   // The editor re-parses the stored Markdown on selection. Keep the same map
   // and keyboard focus when that returns an equivalent set of places.
-  const markerData = JSON.stringify(source.map(({label, lat, lon},i) => [label, lat, lon,numbers?.[i]]));
+  const markerData = JSON.stringify(source.map(({label, lat, lon},i) => [label, lat, lon,numbers?.[i],glyphs?.[i]]));
   const getSource = useEffectEvent(() => source);
   const reportVector=useEffectEvent((used:boolean)=>onVector?.(used));
   const getLines = useEffectEvent(() => paths);
@@ -189,6 +190,16 @@ export function PlaceMap({selected, stops, stopIndex, local, frameStops = false,
       const visits=numbers?.[index]?.join('·')||String(index+1);
       pin.className='qr-map-pin-face'; pin.textContent=visits.length>6?numbers![index][0]+'…':visits;
       if(visits.length>2)pin.dataset.group='true';
+      const glyph=glyphs?.[index];
+      if(glyph&&canvas.current?.closest('.qds-atlas')){
+        const svg=document.createElementNS('http://www.w3.org/2000/svg','svg');
+        const path=document.createElementNS('http://www.w3.org/2000/svg','path');
+        for(const [key,value] of Object.entries({viewBox:'0 0 24 24',width:'17',height:'17',stroke:'currentColor',
+          'stroke-linecap':'round','stroke-linejoin':'round','stroke-width':'1.8',fill:'none'}))svg.setAttribute(key,value);
+        path.setAttribute('d',symbols[glyph]);
+        if(glyph==='airplane')path.setAttribute('transform','rotate(38 12 12)');
+        svg.append(path);pin.replaceChildren(svg);pin.dataset.glyph=glyph;
+      }
       if (!numbers && avatar && getSource().length === 1) {
         const image = document.createElement('img');
         image.src = avatar; image.alt = '';
@@ -205,7 +216,13 @@ export function PlaceMap({selected, stops, stopIndex, local, frameStops = false,
       marker.getElement()?.setAttribute('aria-label', '第 '+visits+' 站，'+stop.label);
       const activate=()=>{
         if(marker.getElement()?.dataset.cluster){
-          map.setView(marker.getLatLng(),Math.min(map.getZoom()+4,map.getMaxZoom()),{animate:false});
+          const members=marker.getElement()?.dataset.members?.split(',').map(Number)??[];
+          if(map.getZoom()>=map.getMaxZoom()||members.every(i=>markers.current.get(i)?.getLatLng().equals(marker.getLatLng()))){
+            if(members.length>1){select(members[(members.indexOf(index)+1)%members.length]);return}
+          }else{
+            map.setView(marker.getLatLng(),Math.min(map.getZoom()+4,map.getMaxZoom()),{animate:false});
+            return;
+          }
         }
         select(index);
       };

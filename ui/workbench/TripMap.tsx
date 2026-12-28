@@ -12,7 +12,7 @@ import {Icon} from '../../src/components/ui/Icon';
 
 export function TripMap({items,days,scopeRoute,camera,onFocus,onCloseOverview,owner,defer}:{
   owner?:string;defer?:boolean;items:TripItem[];days?:TripItem[][];scopeRoute?:GoogleNoteRoute;camera?:{point?:GoogleNotePoint;revision:number};
-  onFocus?:(point:GoogleNotePoint)=>void;onCloseOverview?:()=>void;
+  onFocus?:(point:GoogleNotePoint,resolved?:GoogleNotePoint)=>void;onCloseOverview?:()=>void;
 }) {
   const note=useContext(ReceiptNote);
   const [selectedKey,setSelectedKey]=useState('');
@@ -22,9 +22,9 @@ export function TripMap({items,days,scopeRoute,camera,onFocus,onCloseOverview,ow
   const focusPoint=camera?.point;
   const focusIndex=focusPoint ? stops.includes(focusPoint)?stops.indexOf(focusPoint):stops.findIndex(point=>sameMapPlace(point,focusPoint)) : -1;
   const index=camera ? Math.max(0,focusIndex) : Math.max(0,keys.indexOf(selectedKey));
-  function select(i:number) {
+  function select(i:number,resolved?:GoogleNotePoint) {
     if(!stops[i])return;
-    if(onFocus)onFocus(stops[i]);
+    if(onFocus)onFocus(stops[i],resolved);
     else setSelectedKey(keys[i]);
   }
   const selected=stops[index];

@@ -3,6 +3,7 @@ import { airplanePath } from '../../data/maps/transportShapes';
 import type { ReactNode } from "react";
 
 export type IconName =
+  | "onsen" | "landmark" | "temple" | "shrine" | "park" | "mountain" | "coast" | "camera" | "bar" | "bus" | "ferry" | "flag"
   | "bookmark"
   | "add-square"
   | "calendar-plus"
@@ -84,6 +85,18 @@ export const airplaneGlyph = <g transform="rotate(38 12 12)">
   </g>;
 
 const PATHS: Record<IconName, ReactNode> = {
+  onsen: <path d={symbols.onsen}/>,
+  landmark: <path d={symbols.landmark}/>,
+  temple: <path d={symbols.temple}/>,
+  shrine: <path d={symbols.shrine}/>,
+  park: <path d={symbols.park}/>,
+  mountain: <path d={symbols.mountain}/>,
+  coast: <path d={symbols.coast}/>,
+  camera: <path d={symbols.camera}/>,
+  bar: <path d={symbols.bar}/>,
+  bus: <path d={symbols.bus}/>,
+  ferry: <path d={symbols.ferry}/>,
+  flag: <path d={symbols.flag}/>,
   "shopping-bag": <path d={symbols["shopping-bag"]}/>,
   "fork-knife": <path d={symbols["fork-knife"]}/>,
   bed: <path d={symbols["bed"]}/>,

@@ -22,6 +22,7 @@ export type ToolRequest = Pick<ToolTarget,'agentId'|'connectionId'> & {
   action: 'install' | 'test';
   toolId: string;
   requestId: string;
+  configureBrowser?: boolean;
   offerId?: string;
 };
 export interface ToolResult extends ToolRequest {

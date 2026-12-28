@@ -39,19 +39,22 @@ function ToolAction({choice,agents,onClose,onSubmitted}:{
   const target=agents.find(t=>t.agentId===agent);
   const {tool,action,offerId}=choice;
   const installing=action==='install';
+  const browser=tool.id==='ego-lite';
+  const rules=target?.tool==='claude'?'CLAUDE.md':target?.tool==='antigravity'?'GEMINI.md':'AGENTS.md';
+  const workspace=target?.tool==='workbuddy'||target?.tool==='dsh';
   const name=identity(choice.target).name;
-  const title=tool.remote ? (offerId?name+' · ':'')+(installing?'连接 ':'测试 ')+tool.name : offerId ? installing ? name+' 缺少 '+tool.name+'，要安装吗？' : name+' 找不到 '+tool.name+'，要测试吗？'
+  const title=browser?(installing?'安装并配置 Ego Lite':'配置 Ego Lite'):tool.remote ? (offerId?name+' · ':'')+(installing?'连接 ':'测试 ')+tool.name : offerId ? installing ? name+' 缺少 '+tool.name+'，要安装吗？' : name+' 找不到 '+tool.name+'，要测试吗？'
     : (installing?'安装 ':'测试 ')+tool.name;
   const submit=async()=>{
     const host=desktopHost();
     if(!target || busy || !host?.startAgentTool) return;
     setBusy(true);setError('');
     try {
-      await host.startAgentTool({requestId:requestId.current,toolId:tool.id,agentId:agent,connectionId:target.connectionId,action,offerId});
+      await host.startAgentTool({requestId:requestId.current,toolId:tool.id,agentId:agent,connectionId:target.connectionId,action,offerId,...browser&&{configureBrowser:true}});
       onSubmitted(target);
     } catch(err) { setError(errorText(err));setBusy(false); }
   };
-  return <ConfirmDialog title={title} className="qd-tool-confirm" confirmLabel={installing?(tool.remote?'连接并测试':'安装并测试'):'开始测试'}
+  return <ConfirmDialog title={title} className="qd-tool-confirm" confirmLabel={browser?(installing?'安装并配置':'测试并配置'):installing?(tool.remote?'连接并测试':'安装并测试'):'开始测试'}
     text={tool.remote?(installing?'让所选 Agent 在自己的环境中配置并检查连接。授权和密钥只在 Agent 端处理。':'让所选 Agent 只检查已有连接和查询权限，不更改配置。') : installing?'Agent 会先检查现有版本，只在缺少时安装到本机。其他 Agent 也可能使用这份安装。':
       (offerId?'本机已有安装。':'')+'让 Agent 运行工具，再由 QuanDeck 独立复测。不会安装或升级软件。'}
     busy={busy} error={error} confirmDisabled={!target} onConfirm={()=>void submit()} onClose={onClose}>
@@ -60,6 +63,7 @@ function ToolAction({choice,agents,onClose,onSubmitted}:{
     </div>}
     <div className="qd-tool-scope">
       <div className="qd-toolkit-preview"><ToolLogo tool={tool}/><div><strong>{tool.name}</strong><span>{tool.check}</span></div></div>
+      {browser&&target&&<span>测试通过后，将“浏览器统一使用 Ego Lite”和隔离测试规则写入{identity(target).name} 的{workspace?'当前工作目录':'用户配置目录'}下的 {rules}。保留其他内容，新会话生效。{workspace?'此目录的规则文件可能由多个 Agent 共用。':''}</span>}
       {installing && !tool.remote && <span><Icon name="link" size={15}/>安装来源为 {new URL(tool.url).hostname} 或系统包管理器</span>}
       {(installing||tool.remote) && tool.note && <span>{tool.note}</span>}
       <span>沿用 Agent 的授权设置，可能消耗模型额度。{offerId?'取消后一天内不再提醒此项。':''}</span>
@@ -181,9 +185,9 @@ export function AgentToolkit({onAgents,onPermissions,selected,setSelected}:{
             {mine ? <button type="button" className="qd-toolkit-action" disabled={result.stage==='stopping'||result.stage==='checking'}
               onClick={()=>void host.stopAgentTool?.(result.requestId).catch(fail)}>停止</button> :
               <button type="button" className="qd-toolkit-action" disabled={!target||running}
-                aria-label={(install?'添加 ':result?'重新测试 ':'测试 ')+tool.name} onClick={open}>
+                aria-label={(install?'添加 ':tool.id==='ego-lite'?'配置 ':result?'重新测试 ':'测试 ')+tool.name} onClick={open}>
                 <Icon name={install?'plus':result?'refresh':'play'} size={15}/>
-                {install?'添加':result?'重新测试':'测试'}
+                {install?'添加':tool.id==='ego-lite'?'配置':result?'重新测试':'测试'}
               </button>}
           </li>;
         })}

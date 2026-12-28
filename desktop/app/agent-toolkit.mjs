@@ -18,7 +18,7 @@ function publicTool({id,name,summary,icon,url,check,note,remote,existingOnly}, f
   return {id,name,summary,icon,url,check,note,present:!!found,...(remote?{remote:true,existingOnly:!!existingOnly}:{})};
 }
 
-export function createAgentToolkit({runtime,store,profiles,connections,notify,locate=locateTool,verify=verifyTool,
+export function createAgentToolkit({runtime,store,profiles,connections,notify,configureBrowser,locate=locateTool,verify=verifyTool,
   now=Date.now,deadline=12*60*1000,canStart=()=>true}) {
   const saved = store.read(key,{});
   let suggestions = saved.suggestions !== false;
@@ -40,6 +40,7 @@ export function createAgentToolkit({runtime,store,profiles,connections,notify,lo
     });
   };
   const targetFor = input => targets().find(p=>p.agentId===input?.agentId && p.connectionId===input?.connectionId);
+  const liveConnection=target=>targetFor(target)&&connections().find(c=>c.tool===target.tool&&c.connectionId===target.connectionId&&(c.agentId||c.tool)===target.agentId);
   const save = (target,tool,job,fields) => {
     const id=scope(target,tool.id);
     const record={agentId:target.agentId,connectionId:target.connectionId,toolId:tool.id,requestId:job.requestId,
@@ -134,6 +135,17 @@ export function createAgentToolkit({runtime,store,profiles,connections,notify,lo
         if (run.dispatchId!==job.dispatchId || (!run.stoppedConfirmed && !(await runtime.control(job.runId,'stop'))?.stoppedConfirmed))
           return finish(job,'interrupted','尚未确认源端已停止。请先核对源会话，避免重复安装。');
       } catch { return finish(job,'interrupted','未能确认源端已停止。请核对源会话。'); }
+    }
+    if(stage==='ready'&&job.configure){
+      const current=()=>{
+        const live=liveConnection(job.target);
+        return !!live&&live.projectPath===job.directory&&jobs.get(job.tool.id)===job&&!job.cancel&&canStart();
+      };
+      if(!current())return finish(job,'failed','Agent 或工作目录已更改，请重新选择。');
+      try{
+        const file=await configureBrowser({tool:job.target.tool,projectPath:job.directory},current);
+        detail='测试通过，已将 Ego Lite 浏览器规则写入 '+file+'。新会话生效。';
+      }catch{return finish(job,'failed','Ego Lite 测试通过，但未能确认浏览器规则。请检查所选 Agent 的规则文件及写入权限后重试。')}
     }
     finish(job,stage,detail,extra);
   }
@@ -255,6 +267,8 @@ export function createAgentToolkit({runtime,store,profiles,connections,notify,lo
       const tool=tools.find(item=>item.id===input?.toolId), target=targetFor(input);
       if (!tool || !target || (tool.existingOnly && input.action!=='test') || !canStart() || !['install','test'].includes(input.action) ||
           typeof input.requestId!=='string' || !/^[a-f0-9-]{36}$/u.test(input.requestId)) throw Error('工具或 Agent 连接已变更，请重新选择。');
+      const configure=input.configureBrowser===true;
+      if(configure&&(tool.id!=='ego-lite'||typeof configureBrowser!=='function'))throw Error('无法配置此工具的浏览器规则。');
       const id=scope(target,tool.id), last=results.get(id);
       if (last?.requestId===input.requestId && last.action===input.action) return;
       if (jobs.has(tool.id)) throw Error('此工具正在处理，请等本次操作结束。');
@@ -263,7 +277,7 @@ export function createAgentToolkit({runtime,store,profiles,connections,notify,lo
         if (!offer || offer.offerId!==input.offerId || id!==scope(offer,offer.tool.id) ||
             input.action!==((offer.tool.present||offer.tool.existingOnly)?'test':'install')) throw Error('这条建议已失效，请在工具库中重新确认。');
       }
-      const job={target,tool,action:input.action,requestId:input.requestId,startedAt:now(),dispatchId:randomUUID(),
+      const job={target,tool,configure,directory:liveConnection(target)?.projectPath,action:input.action,requestId:input.requestId,startedAt:now(),dispatchId:randomUUID(),
         stage(stage) {
           if (jobs.get(tool.id)!==job || job.settling || (job.cancel && stage!=='stopping') || job.current===stage) return;
           job.current=stage;

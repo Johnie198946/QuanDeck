@@ -3,6 +3,7 @@ import {outlineExcerpt,sameMethodScope} from './requestMethods';
 import {outlineStage} from './requestRouting';
 import {editContext} from './tripEdits';
 import {tripWindow} from './tripBrief';
+import {whereSummary} from './maps/tripWhere';
 import {venueCategory} from './tripBookings';
 import {priorEditorChange,tripMemory,tripStatements,sameTripOwner,ideaItinerary} from './tripContinuity';
 import {currentReminder} from './tripReminders';
@@ -765,7 +766,7 @@ export function studioContext(note:KnowledgeNote,mode?:StudioMode,channel?:ChatC
   const head=separate?'':studio.fromExisting?note.title:studio.seed;
   const trip=!writing&&studio.trip;
   const choosing=mode==='ideas'&&studio.turns.at(-1)?.interpret;
-  const brief=trip&&['本次旅行',trip.destination,trip.when,trip.companions,trip.days&&trip.days+' 天'].filter(Boolean).join(' · ')+
+  const brief=trip&&['本次旅行',trip.destination,trip.when,trip.companions,trip.days&&trip.days+' 天',whereSummary(trip.where)].filter(Boolean).join(' · ')+
     (choosing?'（优先于旧资料）':'。规划页确认的条件优先于旧描述和参考资料。本轮另有明确要求时，按新要求提议调整。');
   const seen=all.length&&(mode==='explore'?'已看过的地点（点名补图时保留原名和地区，找新地点时避开）：':'已看过的地点（再找一批时避开）：')+all.map(p=>
     mode==='ideas'&&p.name!==p.local?p.name+' / '+p.local:p.local).join('、').slice(0,640);

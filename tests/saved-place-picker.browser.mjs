@@ -1,9 +1,7 @@
 import assert from 'node:assert/strict';
-const {chromium}=await import(process.env.QUANDECK_PLAYWRIGHT_MODULE || 'playwright');
+import {withIsolatedPage} from './fixtures/isolated-chromium.mjs';
 const origin=process.env.QUANDECK_UI_URL || 'http://127.0.0.1:4173';
-const browser=await chromium.launch({channel:'chrome',headless:true});
-try {
-  const page=await browser.newPage({viewport:{width:1440,height:860},reducedMotion:'reduce'});
+await withIsolatedPage({viewport:{width:1440,height:860},reducedMotion:'reduce'},async page=>{
   const errors=[];
   page.on('pageerror',e=>errors.push(e.message));
   page.setDefaultTimeout(7000);
@@ -73,8 +71,13 @@ try {
   await options.filter({hasText:'海湾站东门'}).waitFor();
   assert.ok(Math.abs((await input.boundingBox()).y-top)<1);
   assert.doesNotMatch(await dialog.innerText(),/河口展馆|旧址/);
-  await input.fill('旧地址');await page.waitForFunction(()=>!!window.late);
-  await input.fill('海湾');await page.waitForFunction(()=>window.queries.includes('海湾'));
+  // This fixture has no shared place service. When it is unavailable the
+  // saved-place picker waits for an explicit online lookup.
+  await input.fill('旧地址');
+  await btn('继续查地图',dialog).waitFor();
+  assert.equal(await page.evaluate(()=>window.queries.includes('旧地址')),false);
+  await btn('继续查地图',dialog).click();await page.waitForFunction(()=>!!window.late);
+  await input.fill('海湾');await btn('继续查地图',dialog).click();await page.waitForFunction(()=>window.queries.includes('海湾'));
   await page.evaluate(()=>window.late());
   await options.filter({hasText:'海湾站东门'}).waitFor();
   assert.deepEqual(await dialog.locator('[role=option] strong').allTextContents(),['海湾站','海湾站东门','仅记录名称']);
@@ -83,7 +86,7 @@ try {
   assert.equal(await dialog.locator('li[aria-selected=true] strong').innerText(),'海湾站东门');
   await input.press('Escape');await dialog.waitFor();
   assert.equal(await dialog.getByRole('listbox').count(),0);
-  await input.fill('未定位地点');
+  await input.fill('未定位地点');await btn('继续查地图',dialog).click();
   await dialog.getByText('暂时连不上地图，可以先记下地点名称。').waitFor();
   await btn('清除地点搜索',dialog).click();
   assert.equal(await options.count(),0);
@@ -106,6 +109,4 @@ try {
   await btn(/查看地点或路线 · 35, 135/).waitFor();
   assert.deepEqual(errors,[]);
   console.log('PASS idle, IME, fuzzy match, duplicates, stale response, keys, offline, clear, narrow layout, save and reload');
-} finally {
-  await browser.close();
-}
+});

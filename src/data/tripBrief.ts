@@ -4,7 +4,9 @@ import type {TripPlan} from './tripPlan';
 import type {Studio,StudioTurn,StudioResult} from './travelStudio';
 import {clockMinutes,clockLabel,travelDay} from './travelTime';
 
-export interface TripBrief {destination:string;when:string;companions:string;start?:string;days?:number}
+import {checkWhere,destinationNames,type TripWherePlan} from './maps/tripWhere';
+
+export interface TripBrief {destination:string;when:string;companions:string;start?:string;days?:number;where?:TripWherePlan}
 const numeric=(n:string)=>{
   if(/^\d+$/.test(n))return +n;
   const one=(s:string)=>'零一二三四五六七八九'.indexOf(s.replace('两','二'));
@@ -80,12 +82,13 @@ export function openBrief(input:TripBrief){
     when:input.when.trim()||'日期灵活',companions:input.companions.trim()||'稍后决定'});
 }
 export function checkedBrief(input:TripBrief):TripBrief{
-  const destination=input.destination.trim(),when=input.when.trim(),companions=input.companions.trim();
+  const where=input.where&&checkWhere(input.where,input.days);
+  const destination=where?destinationNames(where.stops):input.destination.trim(),when=input.when.trim(),companions=input.companions.trim();
   if(!destination||!when||!companions)throw Error('请补充目的地、时间和同行人，也可以选择稍后确定。');
   if([destination,when,companions].some(s=>s.length>180))throw Error('请把每项控制在 180 字以内。');
   if(input.start&&travelDay(input.start,0)!==input.start)throw Error('请核对出发日期。');
   if(input.days!=null&&(!Number.isInteger(input.days)||input.days<1||input.days>60))throw Error('请填写 1 至 60 天的行程。');
-  return {...input,destination,when,companions};
+  return {...input,destination,when,companions,...where&&{where}};
 }
 // Preserve the original message for the history, even when a date picker
 // supersedes it. Never present a change for a flexible or unparsed date.

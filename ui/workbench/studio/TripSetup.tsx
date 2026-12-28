@@ -8,6 +8,7 @@ import {useWorkdeck} from '../../../src/state/WorkdeckContext';
 import {TripDatePicker} from './TripDatePicker';
 import {Projects,type Membership} from '../worknote/Projects';
 import {message} from './context';
+import {TripWhere} from './TripWhere';
 import './planning.css';
 
 export type TripSetupDraft={
@@ -47,7 +48,7 @@ export function TripSetup({initial,editing,close,save,saveOnly,context,seed,memb
   function intent(text:string){
     describe(text);warn('');
     const info=suggestBrief(text);
-    set(old=>({...info,...touched.current.has('destination')&&{destination:old.destination},
+    set(old=>({...info,...touched.current.has('destination')&&{destination:old.destination,where:old.where},
       ...touched.current.has('companions')&&{companions:old.companions},
       ...touched.current.has('when')&&{when:old.when,start:old.start,days:old.days}}));
   }
@@ -87,14 +88,11 @@ export function TripSetup({initial,editing,close,save,saveOnly,context,seed,memb
             <button type="button" className="qds-trip-row" aria-expanded={active} aria-haspopup={field==='when'?'dialog':undefined}
               onClick={e=>{if(field==='when')open(e.currentTarget);else select(active?undefined:field);warn('')}}>
               <Icon name={icon} size={16}/><span>{label}</span>
-              <b data-blank={!draft[field]&&!(field==='when'&&days)}>{draft[field]||hint}{field==='when'&&days&&!/\d+\s*天$/.test(when)?' · '+days+' 天':''}</b>
+              <b data-blank={!draft[field]&&!(field==='when'&&days)}>{draft[field]||hint}{field==='destination'&&draft.where?.roadTrip?'（自驾）':''}{field==='when'&&days&&!/\d+\s*天$/.test(when)?' · '+days+' 天':''}</b>
               <Icon name={field==='when'?'chevron-right':'chevron-down'} size={14}/>
             </button>
             {active&&field!=='when'&&<div className="qds-trip-fields">
-              {field==='destination'&&<>
-                <input autoFocus aria-label={label} value={destination} placeholder="城市、地区，也可以是沿途的一条铁路线" maxLength={180} onChange={e=>change({destination:e.target.value})}/>
-                <div className="qds-pills">{option('还没想好',destination==='一起找目的地',()=>change({destination:'一起找目的地'}))}</div>
-              </>}
+              {field==='destination'&&<TripWhere value={draft} change={change} editing={editing}/>}
               {field==='companions'&&<>
                 <input autoFocus aria-label={label} value={companions} placeholder="人数、同行人，或需要照顾的偏好" maxLength={180} onChange={e=>change({companions:e.target.value})}/>
                 <div className="qds-pills">{['一个人','两个人','和家人','和朋友','稍后决定'].map(c=>option(c,companions===c,()=>change({companions:c})))}</div>

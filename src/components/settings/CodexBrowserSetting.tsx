@@ -31,9 +31,9 @@ export function CodexBrowserSetting() {
     try {
       await host.setCodexBrowserMode(value);
       setMode(value);
-      setFeedback('已保存，下轮任务生效');
+      setFeedback('已更新 AGENTS.md，新会话生效');
     } catch (cause) {
-      setError(cause instanceof Error && cause.message.includes('ego-browser') ? '未找到 ego-browser，请先安装 ego-lite。' : '保存失败，请重试。');
+      setError(cause instanceof Error && cause.message.includes('ego-browser') ? '未找到 ego-browser，请先安装 ego-lite。' : '请检查 AGENTS.md 和配置目录写入权限后重试。');
     } finally { setSaving(false); }
   }
 
@@ -44,7 +44,7 @@ export function CodexBrowserSetting() {
       <div><strong>Codex 任务浏览器</strong>
         {error ? <p role="alert">{error}{!mode && <button type="button" className="qd-link" onClick={() => setRetry(n => n+1)}>重试</button>}</p>
           : !mode && !saving && !feedback ? <LoadingState size="inline">正在读取浏览器设置</LoadingState>
-          : <p role="status">{saving ? '正在保存…' : feedback || '用于网页搜索和操作。'}</p>}
+          : <p role="status">{saving ? '正在保存…' : feedback || '选择 Ego Lite 会写入 AGENTS.md，切回自动只移除 QuanDeck 写入的规则。'}</p>}
       </div>
     </div>
     {mode && <select aria-label="Codex 任务浏览器" value={mode} disabled={saving} onChange={event => void save(event.target.value as BrowserMode)}>

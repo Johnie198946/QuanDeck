@@ -15,6 +15,8 @@ export function noteMapRequest(input,glyphs=travelSymbols) {
       result.lat = raw.lat; result.lon = raw.lon;
     }
     if (['place','cafe','station','airport','attraction','restaurant','hotel'].includes(raw.kind)) result.kind=raw.kind;
+    if(input.atlas===true&&raw.planned===true)result.planned=true;
+    if(input.atlas===true&&Number.isInteger(raw.priceTier)&&raw.priceTier>=0&&raw.priceTier<=4)result.priceTier=raw.priceTier;
     if (typeof raw.glyph==='string' && Object.hasOwn(glyphs,raw.glyph)) result.glyph=raw.glyph;
     if (typeof raw.photo?.url==='string' && /^https:\/\/(?:upload|thumb)\.wikimedia\.org\/wikipedia\/commons\//.test(raw.photo.url) &&
         typeof raw.photo.source==='string' && raw.photo.source.startsWith('https://commons.wikimedia.org/') && typeof raw.photo.credit==='string') {
@@ -43,8 +45,10 @@ export function noteMapRequest(input,glyphs=travelSymbols) {
   return {
     from: stop(input.from), ...(input.to && {to:stop(input.to)}), mode:input.mode,
     ...(stops && {stops}), ...((legs || legacySegments) && {legs:legs || legacySegments}),
-    ...(input.showSequence===true && !operation && {showSequence:true}),
+    ...(input.showSequence===true && !operation && {showSequence:true,...(input.atlas===true&&{atlas:true})}),
     ...(operation==='guide' && input.coverOnly===true && {coverOnly:true}),
+    ...(operation==='lookup' && input.mapDetails===true && {mapDetails:true}),
+    ...(operation==='lookup' && [1,5,20,50].includes(input.radiusKm) && {radiusKm:input.radiusKm}),
     ...(operation==='lookup' && input.textOnly===true && {textOnly:true}), ...(operation==='routeOnly' && input.googleOnly===true && {googleOnly:true}), ...(operation && {[operation]:true}), ...(input.nativeJourneys === true && !operation && {nativeJourneys:true}),
   };
 }
@@ -56,11 +60,52 @@ export function routeOverlay(maps) {
   // Offset only their buttons. Leave the real path and locations intact.
   const visible=new Set();
   let scheduled=false;
+  // Independent recommendations must stay at their projected point. Only
+  // their captions may change sides. Cluster against a real member, never
+  // against a centroid out at sea, and promote a newly chosen member.
+  function arrangeAtlas(markers){
+    const groups=[];
+    markers.sort((a,b)=>b.priority-a.priority||a.index-b.index);
+    for(const pin of markers){
+      const {x,y,width,height}=pin.pixel;
+      pin.members=[];
+      if(x<-21||y<-21||x>width+21||y>height+21){pin.node.hidden=true;continue;}
+      const parent=groups.find(p=>Math.hypot(x-p.pixel.x,y-p.pixel.y)<(pin.wide||p.wide?67:43));
+      pin.node.hidden=!!parent;
+      if(parent){parent.members.push(pin);continue;}
+      pin.members.push(pin);
+      groups.push(pin);
+    }
+    const boxes=groups.map(({pixel:{x,y},wide})=>[x-(wide?36:20),y-20,x+(wide?36:20),y+20]);
+    for(const pin of groups){
+      const {x,y,width,height}=pin.pixel;
+      const {node,members,label}=pin;
+      const count=members.length;
+      node.setAttribute('data-count',count>1?String(count):'');
+      node.setAttribute('aria-label',count>1?label+'等 '+count+' 个地点，展开查看':label);
+      const w=Math.min(164,width*.46,Math.ceil(Array.from(label).reduce((n,c)=>n+(c.charCodeAt(0)>255?12.5:7.6),20)));
+      const gap=pin.wide?38:22;
+      const right=[x+gap,y-14],left=[x-w-gap,y-14],above=[x-w/2,y-50],below=[x-w/2,y+22];
+      const candidates=x<width/2?[right,left,above,below]:[left,right,above,below];
+      const position=candidates.find(([l,t])=>l>=4&&t>=4&&l+w<=width-4&&t+28<=height-4&&
+        !(l<Math.min(width-12,370)&&t<122)&&!(t+28>height-120&&width>380)&&
+        !boxes.some(([a,b,c,d])=>l<c+2&&l+w+2>a&&t<d+2&&t+30>b));
+      node.setAttribute('data-caption',position?'on':'off');
+      if(!position)continue;
+      const [l,t]=position;
+      boxes.push([l,t,l+w,t+28]);
+      node.style.setProperty('--caption-x',Math.round(l-x)+'px');
+      node.style.setProperty('--caption-y',Math.round(t-y)+'px');
+      node.style.setProperty('--caption-w',w+'px');
+    }
+  }
   function arrange(){
     scheduled=false;
     const placed=[];
+    const atlas=Array.from(visible).filter(p=>p.atlas&&p.pixel);
+    if(atlas.length)arrangeAtlas(atlas);
     for(const pin of visible){
-      if(!pin.pixel)continue;
+      if(!pin.pixel||pin.atlas)continue;
       const {x,y,width,height}=pin.pixel;
       const step=x<width/2 ? 42 : -42;
       const shift=[0,step,-step,2*step,-2*step,3*step,-3*step,4*step,-4*step].find(dx=>
@@ -84,8 +129,9 @@ export function routeOverlay(maps) {
     void Promise.resolve().then(arrange);
   }
   return class RouteMarker extends maps.OverlayView {
-    constructor({map,position,content,zIndex}){
+    constructor({map,position,content,zIndex,atlas,index,title}){
       super();
+      this.atlas=atlas;this.index=index;this.label=title;this.wide=!!content.querySelector?.('.price');
       this.point=position;this.node=content;
       content.style.position='absolute';
       content.style.transform='translate(-50%,-50%)';
@@ -114,7 +160,7 @@ export function routeOverlay(maps) {
     }
     onRemove(){visible.delete(this);this.node.remove();refresh();}
     set position(next){this.point=next;if(this.getMap())this.draw();}
-    set zIndex(z){this.node.style.zIndex=String(z);}
+    set zIndex(z){this.node.style.zIndex=String(z);this.priority=z;if(this.atlas)refresh();}
   };
 }
 
@@ -186,13 +232,20 @@ export async function runNoteMap(queryJourney, referenceJourney, getPlaceGuide, 
     }
     if (noteMap.lookup) {
       try {
-        const fields='places.id,places.location,places.displayName,places.formattedAddress'+(noteMap.textOnly?'':',places.photos');
-        const data=await request('https://places.googleapis.com/v1/places:searchText',fields,{textQuery:from.label,languageCode:'zh-CN',pageSize:5});
+        const fields='places.id,places.location,places.displayName,places.formattedAddress,places.primaryType'+(noteMap.mapDetails?',places.priceLevel,places.rating,places.userRatingCount':'')+(noteMap.textOnly?'':',places.photos');
+        const bias=noteMap.radiusKm&&Number.isFinite(from.lat)&&Number.isFinite(from.lon)
+          ? {circle:{center:{latitude:from.lat,longitude:from.lon},radius:noteMap.radiusKm*1000}}:undefined;
+        const data=await request('https://places.googleapis.com/v1/places:searchText',fields,{textQuery:from.label,languageCode:'zh-CN',
+          pageSize:bias?12:5,...bias&&{locationBias:bias}});
         const places=(data.places || []).filter(p=>p.id && p.displayName?.text && p.location);
         const matches=places.map(p=>{
           const url=new URL('https://www.google.com/maps/search/');
           url.search=new URLSearchParams({api:'1',query:p.displayName.text,query_place_id:p.id}).toString();
-          return {label:p.displayName.text,placeId:p.id,address:p.formattedAddress,lat:p.location.latitude,lon:p.location.longitude,url:url.href};
+          const priceTier=['FREE','INEXPENSIVE','MODERATE','EXPENSIVE','VERY_EXPENSIVE'].indexOf(p.priceLevel?.replace(/^PRICE_LEVEL_/,''));
+          return {label:p.displayName.text,placeId:p.id,address:p.formattedAddress,lat:p.location.latitude,lon:p.location.longitude,url:url.href,
+            ...noteMap.mapDetails&&priceTier>=0&&{priceTier},
+            ...noteMap.mapDetails&&Number.isFinite(p.rating)&&{rating:p.rating,reviewCount:p.userRatingCount},
+            ...(/^[a-z][a-z_]{1,63}$/.test(p.primaryType||'')&&{kind:p.primaryType})};
         });
         if(noteMap.textOnly){parent.postMessage({results:matches},'quandeck://app');return;}
         if(places.some(p=>p.photos?.length))parent.postMessage({matches},'quandeck://app');
@@ -409,15 +462,33 @@ export async function runNoteMap(queryJourney, referenceJourney, getPlaceGuide, 
         {elementType:'labels.text.fill',stylers:[{color:'#737a7a'}]},
       ]} : {mapId:'DEMO_MAP_ID'};
     if(noteMap.showSequence)document.body.classList.add('route-focus');
-    const map = new GoogleMap(document.getElementById('map'), {center:Number.isFinite(from.lat)?{lat:from.lat,lng:from.lon}:{lat:0,lng:0},zoom:Number.isFinite(from.lat)?11:2,...appearance,mapTypeControl:false,streetViewControl:false,fullscreenControl:false,scaleControl:true,zoomControl:false});
+    if(quiet&&noteMap.atlas){
+      document.body.classList.add('atlas');
+      appearance.clickableIcons=true;
+      appearance.gestureHandling='greedy';
+      appearance.styles=[
+        {featureType:'landscape',elementType:'geometry',stylers:[{color:'#f6f6f3'}]},
+        {featureType:'landscape.natural.landcover',elementType:'geometry',stylers:[{color:'#d9efda'}]},
+        {featureType:'poi.park',elementType:'geometry',stylers:[{color:'#c4ebce'}]},
+        {featureType:'poi.business',stylers:[{saturation:-46},{lightness:12}]},
+        {featureType:'road',elementType:'geometry',stylers:[{saturation:-70},{lightness:26}]},
+        {featureType:'water',elementType:'geometry',stylers:[{color:'#a6d9f4'}]},
+        {elementType:'labels.text.fill',stylers:[{color:'#58656e'}]},
+      ];
+    }
+    const map = new GoogleMap(document.getElementById('map'), {center:Number.isFinite(from.lat)?{lat:from.lat,lng:from.lon}:{lat:0,lng:0},zoom:Number.isFinite(from.lat)?11:2,...appearance,mapTypeControl:false,streetViewControl:false,fullscreenControl:false,scaleControl:true,zoomControl:false,cameraControl:false});
 
     const controls=document.getElementById('map-controls');
     if(controls){
       controls.hidden=false;
+      let layer=0;
+      const types=noteMap.atlas?['roadmap','terrain','hybrid']:['roadmap','terrain'];
       document.getElementById('map-layers').onclick=event=>{
-        const terrain=event.currentTarget.getAttribute('aria-pressed')!=='true';
-        map.setMapTypeId(terrain?'terrain':'roadmap');
-        event.currentTarget.setAttribute('aria-pressed',String(terrain));
+        layer=(layer+1)%types.length;
+        map.setMapTypeId(types[layer]);
+        event.currentTarget.setAttribute('aria-pressed',String(layer!==0));
+        event.currentTarget.querySelector('span').textContent=layer===0?'图层':layer===1?'地形':'卫星';
+        event.currentTarget.title='切换到'+['标准地图','地形图','卫星图'][(layer+1)%types.length];
       };
       document.getElementById('map-plus').onclick=()=>map.setZoom(Math.min(21,(map.getZoom()??11)+1));
       document.getElementById('map-minus').onclick=()=>map.setZoom(Math.max(2,(map.getZoom()??11)-1));
@@ -436,7 +507,7 @@ export async function runNoteMap(queryJourney, referenceJourney, getPlaceGuide, 
         // An explicit empty leg list is a collection of independent pins
         // (e.g. a batch of ideas or all days), never a request for directions.
         const pinsOnly=next.legs?.length===0 && !next.to;
-        if(!next.showSequence || next.nativeJourneys || !next.stops?.length || (!next.legs?.length && !pinsOnly))return;
+        if(!!next.atlas!==!!noteMap.atlas || !next.showSequence || next.nativeJourneys || !next.stops?.length || (!next.legs?.length && !pinsOnly))return;
         retire();
         tokenForLayer=routeToken;
         void paint(next,routeToken).catch(()=>{
@@ -460,7 +531,8 @@ export async function runNoteMap(queryJourney, referenceJourney, getPlaceGuide, 
       const drawn=new Set(), retried=new Set();
       let journeyReplies;
 
-      const stays=noteMap.showSequence && !legs.length && stops.every(stop=>stop.kind==='hotel');
+      const atlasPins=quiet&&noteMap.atlas&&!legs.length;
+      const stays=!noteMap.atlas && noteMap.showSequence && !legs.length && stops.every(stop=>stop.kind==='hotel');
       let selected=stays?-1:0, manual=false,received=false,located=false,fit=false,fittedCount=0,drawnLegs=0;
       const info=document.getElementById('credits');
       function credit(name,url) {
@@ -552,13 +624,18 @@ export async function runNoteMap(queryJourney, referenceJourney, getPlaceGuide, 
               bounds.extend({lat:center.lat(),lng:center.lng()-span});
               bounds.extend({lat:center.lat(),lng:center.lng()+span});
             }
-            map.fitBounds(bounds,stays ? {top:56,left:48,bottom:58,right:54}:quiet ? {top:area.clientHeight>=410?132:40,left:48,bottom:72,right:54}:{top:35,left:30,bottom:38,right:Math.min(145,Math.round(area.clientWidth*.3))});
+            const pad=noteMap.atlas&&area.clientHeight>320 ? {
+              top:Math.min(196,Math.round(area.clientHeight*.29)),bottom:Math.min(legs.length?195:152,Math.round(area.clientHeight*(legs.length ? .31 : .26))),
+              left:Math.min(72,Math.round(area.clientWidth*.15)),right:Math.min(88,Math.round(area.clientWidth*.19))}:null;
+            map.fitBounds(bounds,pad ?? (stays ? {top:56,left:48,bottom:58,right:54}:quiet ? {top:area.clientHeight>=410?132:40,left:48,bottom:72,right:54}:{top:35,left:30,bottom:38,right:Math.min(145,Math.round(area.clientWidth*.3))}));
           }
         } else if(onPositioned) onPositioned(false);
         if(!onPositioned && !(noteMap.nativeJourneys && drawnLegs))notice.hidden=true;
       }
       let cameraStop,centeredPosition;
       function userMovedMap(){manual=true;cameraStop=undefined;}
+      const fitButton=document.getElementById('map-fit');
+      if(fitButton&&noteMap.atlas)fitButton.onclick=()=>{manual=false;cameraStop=undefined;fit=false;report();};
       function centerRequestedStop(){
         const position=marks.get(cameraStop)?.position;
         if(!position || (centeredPosition?.lat===position.lat && centeredPosition?.lng===position.lng))return;
@@ -568,6 +645,18 @@ export async function runNoteMap(queryJourney, referenceJourney, getPlaceGuide, 
       }
       const drag=map.addListener('dragstart',userMovedMap);
       const area=document.getElementById('map');
+      // The split pane can resize after the initial idle event. Refit only
+      // an untouched overview, never a traveller's manually adjusted camera.
+      let viewWidth=area.clientWidth,viewHeight=area.clientHeight;
+      const observer=noteMap.atlas&&typeof ResizeObserver!=='undefined'?new ResizeObserver(()=>{
+        if(disposed||!area.clientWidth||!area.clientHeight)return;
+        if(viewWidth===area.clientWidth&&viewHeight===area.clientHeight)return;
+        viewWidth=area.clientWidth;viewHeight=area.clientHeight;
+        if(!manual){fit=false;report()}
+      }):null;
+      observer?.observe(area);
+      const zoomButtons=noteMap.atlas?['map-plus','map-minus'].map(id=>document.getElementById(id)):[];
+      for(const btn of zoomButtons)btn?.addEventListener('click',userMovedMap);
       area.addEventListener('pointerdown',userMovedMap);
       area.addEventListener('wheel',userMovedMap,{passive:true});
       function select(index){
@@ -580,6 +669,8 @@ export async function runNoteMap(queryJourney, referenceJourney, getPlaceGuide, 
       }
       retire=()=>{
         disposed=true;
+        observer?.disconnect();
+        for(const btn of zoomButtons)btn?.removeEventListener('click',userMovedMap);
         drag?.remove();
         area.removeEventListener('wheel',userMovedMap);
         area.removeEventListener('pointerdown',userMovedMap);
@@ -757,12 +848,36 @@ export async function runNoteMap(queryJourney, referenceJourney, getPlaceGuide, 
           disc.append(number);
           const name=document.createElement('span');name.className='name';name.textContent=place.label;
           node.append(disc,name);node.setAttribute('aria-label',stops.length>1?'第 '+(i+1)+' 站，'+place.label:place.label);node.setAttribute('aria-pressed',String(i===selected));
+          if(atlasPins){
+            node.setAttribute('data-atlas','true');
+            if(place.planned)node.setAttribute('data-planned','true');
+            if(place.priceTier!=null){
+              const price=document.createElement('span');
+              price.className='price';price.textContent=place.priceTier?'¥'.repeat(place.priceTier):'免费';
+              price.title=place.priceTier?'Google Maps 价格档位 '+place.priceTier+' / 4':'Google Maps 标注免费';
+              node.append(price);
+            }
+          }
           node.onclick=()=>{
-            const index=marks.get(selected)===slot?selected:i;
+            let index=marks.get(selected)===slot?selected:i;
+            const members=slot.marker.members;
+            if(members?.length>1){
+              const zoom=map.getZoom()??8;
+              if(zoom<19&&members.some(m=>m.point.lat!==slot.position.lat||m.point.lng!==slot.position.lng)){
+                userMovedMap();
+                const nearest=Math.min(...members.slice(1).map(m=>Math.hypot(m.pixel.x-members[0].pixel.x,m.pixel.y-members[0].pixel.y)).filter(d=>d>0));
+                const delta=Number.isFinite(nearest)?Math.ceil(Math.log2(52/nearest)):7;
+                map.setCenter(slot.position);map.setZoom(Math.min(19,zoom+Math.max(2,delta)));return;
+              }
+              // Co-located venues stay separately reachable at maximum zoom.
+              const choices=members.map(m=>m.index).sort((a,b)=>a-b);
+              index=choices[(choices.indexOf(index)+1)%choices.length];
+            }
             select(index);
-            emit({stop:index,coordinate:{lat:slot.position.lat,lon:slot.position.lng,placeId:slot.placeId}});
+            const chosen=marks.get(index);
+            emit({stop:index,coordinate:{lat:chosen.position.lat,lon:chosen.position.lng,placeId:chosen.placeId}});
           };
-          const marker=new Marker({map,position,title:place.label,content:node,anchorLeft:stops.length>1?"-16px":"-8px",anchorTop:"-50%",zIndex:i===selected?1000:1});
+          const marker=new Marker({map,position,title:place.label,content:node,...(quiet&&{atlas:atlasPins,index:i}),anchorLeft:stops.length>1?"-16px":"-8px",anchorTop:"-50%",zIndex:i===selected?1000:1});
           slot={node,disc,marker,rank,position};marks.set(i,slot);
         } else if(rank>slot.rank){
           if(stops.length===1 && (slot.position.lat!==position.lat || slot.position.lng!==position.lng))fit=false;
@@ -1006,6 +1121,21 @@ export function noteMapPage(nonce) {
     .route-focus .pin[data-below=true] .name{top:calc(100% + 7px);bottom:auto}
     .route-focus .pin[data-side=left] .name{left:auto;right:-4px;transform:none}
     .route-focus .pin[data-side=right] .name{left:-4px;transform:none}
+    .route-focus .pin[hidden],.route-focus .pin[data-atlas] .stop-number{display:none}
+    .route-focus .pin[data-atlas]{background:#fff;border-color:#fff;color:#222;transition:box-shadow .16s}
+    .route-focus .pin[data-atlas]:has(.price){width:auto;padding-right:7px;gap:2px;border-radius:20px}
+    .route-focus .pin[data-atlas] .price{font-size:11px;line-height:14px}
+    .route-focus .pin[data-atlas]:has(.price):is([aria-pressed=true],:hover,:focus-visible){background:#191919;color:white}
+    .route-focus .pin[data-atlas][data-planned=true][data-count=""]:after{content:'✓';display:block;position:absolute;left:auto;right:-6px;top:-5px;bottom:auto;transform:none;border-radius:50%;
+      width:16px;height:16px;box-sizing:border-box;color:white;background:#288afa;border:1.5px solid white;font:700 11px/13px system-ui}
+    .route-focus .pin[data-atlas]:is(:hover,:focus-visible){z-index:2000!important;box-shadow:0 2px 10px #121a2f44}
+    .route-focus .pin[data-atlas]:is(:hover,:focus-visible) .photo{color:white;background:#222}
+    .route-focus .pin[data-atlas][data-count]:not([data-count=""]):after{content:attr(data-count);position:absolute;display:block;transform:none;left:auto;bottom:auto;width:auto;height:auto;right:-7px;top:-7px;
+      box-sizing:border-box;min-width:18px;height:18px;padding-inline:3px;border:1.5px solid white;border-radius:20px;background:#181818;color:white;font:700 10px/15px system-ui}
+    .route-focus .pin[data-caption=on] .name{display:block;left:calc(50% + var(--caption-x));top:calc(50% + var(--caption-y));bottom:auto;
+      transform:none;max-width:var(--caption-w);box-sizing:border-box;padding:5px 8px;line-height:17px;pointer-events:auto;font-weight:600}
+    .route-focus .pin[data-atlas][aria-pressed=true] .name{background:#191919;color:white}
+    .route-focus .pin[data-caption=off]:not(:hover,:focus-visible) .name{display:none}
     .place-visual #map>img{display:block;width:100%;height:100%;object-fit:cover}
     .visual-credit{position:absolute;bottom:0;left:0;right:0;padding:2px 4px;background:#fffe;display:flex;gap:2px 5px;flex-wrap:wrap;
       color:#252525;font:10px/1.2 system-ui}
@@ -1019,6 +1149,19 @@ export function noteMapPage(nonce) {
     #map-controls div button{font-size:18px;min-width:34px}#map-controls div button+button{border-top:1px solid #e8e8eb}
     #map-layers{position:absolute;bottom:44px;left:10px;border-radius:10px;box-shadow:0 2px 7px #18232132}
     #map-controls button[aria-pressed=true]{background:#eee}
+    #map-controls svg{vertical-align:middle}
+    #map-controls #map-fit{display:none}
+    .atlas #map-controls button{cursor:pointer}
+    .atlas #map-controls div,.atlas #map-controls #map-fit,.atlas #map-layers{box-shadow:0 2px 9px #18232122;border-radius:13px;right:14px;left:auto}
+    .atlas #map-controls div{bottom:136px}
+    .atlas #map-controls div button{width:38px;height:38px;padding:0;font-size:20px}
+    .atlas #map-controls #map-fit,.atlas #map-layers{position:absolute;display:grid;place-items:center;width:38px;height:38px;padding:0;bottom:222px}
+    .atlas #map-layers{bottom:270px}
+    .atlas #map-layers span{position:absolute;clip-path:inset(50%);width:1px;height:1px;overflow:hidden}
+    .atlas #map-controls button:hover{background:#f2f3f3}
+    .atlas #map-controls button:focus-visible{outline-offset:-3px;outline:2px solid #212121}
+    @media(max-height:510px){.atlas #map-controls div{bottom:110px}.atlas #map-controls #map-fit{bottom:193px}.atlas #map-layers{bottom:238px}}
+    @media(max-height:390px){.atlas #map-controls #map-fit,.atlas #map-controls #map-layers{display:none}}
     #status,#retry,#credits,#pending-layers{position:absolute;background:white;border:1px solid #ddd;border-radius:10px;padding:6px 10px;box-shadow:0 1px 5px #0002}
     #status{top:8px;left:10px;right:10px;width:fit-content;max-height:24%;overflow:auto;margin:auto}#retry{top:60px;left:45%}
     #pending-layers{max-width:calc(100% - 32px);top:62px;right:14px;max-height:28%;overflow:auto}
@@ -1026,10 +1169,14 @@ export function noteMapPage(nonce) {
     .route-focus #pending-layers[open]{max-height:48%;border-radius:12px}
     @media(max-height:390px){.route-focus #map-controls div{display:none}.route-focus #map-layers{display:none}
       .route-focus #pending-layers{left:12px;bottom:32px;max-width:calc(100% - 24px)}}
+    .atlas.route-focus #pending-layers{bottom:126px;right:67px;left:auto;max-width:calc(100% - 84px)}
+    @media(max-width:460px){.atlas.route-focus #pending-layers{bottom:151px}}
+    .atlas.route-focus #status{top:auto;bottom:42%;max-width:70%}
+    .atlas.route-focus #retry{top:auto;bottom:34%}
     #pending-names{white-space:pre-line;padding-top:4px}
     #credits{bottom:22px;left:8px;font-size:10px;max-width:85%;max-height:20%;overflow:auto}#sources a{display:block;color:inherit}
   </style><div id="map" aria-label="Google 地图"></div><p id="status" role="status">正在加载行程地图…</p><button id="retry" hidden>重试地图</button>
-  <div id="map-controls" hidden><button id="map-layers" type="button" aria-pressed="false">◇ 图层</button><div><button id="map-plus" type="button" aria-label="放大地图">＋</button><button id="map-minus" type="button" aria-label="缩小地图">−</button></div></div>
+  <div id="map-controls" hidden><button id="map-layers" type="button" aria-label="切换地图图层" title="切换到地形图" aria-pressed="false"><svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round"><path d="m2 8 10-5 10 5-10 5zM2 12l10 5 10-5M2 16l10 5 10-5"/></svg> <span>图层</span></button><button id="map-fit" type="button" aria-label="显示全部地点" title="显示全部地点"><svg aria-hidden="true" width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M3 9V4h5m8 0h5v5m0 6v5h-5m-8 0H3v-5"/><circle cx="12" cy="12" r="3"/></svg></button><div><button id="map-plus" type="button" aria-label="放大地图">＋</button><button id="map-minus" type="button" aria-label="缩小地图">−</button></div></div>
   <details id="pending-layers" hidden><summary id="pending-count"></summary><div id="pending-names"></div></details>
   <details id="credits" hidden><summary>图片与路线来源</summary><div id="sources"></div></details><script nonce="${nonce}">(${runNoteMap.toString()})(${queryJourney.toString()},${referenceJourney.toString()},${googlePlaceGuide.toString()},${matchGooglePlace.toString()},${JSON.stringify(travelSymbols)},${routeOverlay.toString()},${noteMapRequest.toString()});</script></html>`;
 }

@@ -32,7 +32,7 @@ function fake(options={}) {
       assert.equal(action,'stop');stopped.push(id);return {stoppedConfirmed:!options.uncertain};
     }
   };
-  const install = ()=>createAgentToolkit({runtime,connections:()=>connections,profiles:()=>profiles,now:()=>clock,deadline:options.deadline,
+  const install = ()=>createAgentToolkit({runtime,configureBrowser:options.configureBrowser,connections:()=>connections,profiles:()=>profiles,now:()=>clock,deadline:options.deadline,
     store:{read:(k,f)=>structuredClone(state.get(k)??f),write:(k,v)=>state.set(k,structuredClone(v))},
     notify:e=>events.push(e),locate:async ()=>options.stamp ? {stamp:options.stamp} : null,
     verify:async ()=>{if(options.fail)throw Error('secret text');return '2.1';}});
@@ -287,4 +287,23 @@ test('Trip keeps the registration during a pause, and verifies the current Codex
   assert.equal(f.events.at(-1).record.stage,'failed');
   assert.equal(f.kit.tripStatus(sample),undefined);
   f.kit.dispose();
+});
+
+test('Ego Lite configuration requires explicit intent, live connection, local verification and confirmed stop',async()=>{
+  for(const [configure,opts,stage,count] of [[true,{},'ready',1],[false,{},'ready',0],[true,{fail:true},'failed',0],
+    [true,{uncertain:true},'interrupted',0],[true,{writeError:true},'failed',1]]){
+    const calls=[];
+    const f=fake({...opts,stamp:'bin',early:'OK 2.1',configureBrowser:async (connection,current)=>{
+      assert.ok(current());calls.push(connection);if(opts.writeError)throw Error('private');
+      return 'AGENTS.md';
+    }});
+    f.kit.start(request(sample,{configureBrowser:configure,projectPath:'untrusted',action:'test'}));
+    await tick();
+    const row=(await f.kit.read()).results[0];
+    assert.equal(row.stage,stage);assert.equal(calls.length,count);
+    if(count)assert.deepEqual(calls[0],{tool:'hermes',projectPath:sample.projectPath});
+    if(stage==='ready'&&configure)assert.match(row.detail,/AGENTS.md/);
+    assert.doesNotMatch(row.detail,/private/);
+    f.kit.dispose();
+  }
 });

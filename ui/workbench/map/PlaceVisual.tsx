@@ -1,5 +1,6 @@
 import {useEffect,useRef,useState} from 'react';
 import {desktopHost,type GoogleNotePoint} from '../../../src/integration/desktop';
+import {placeIcon} from '../../../src/data/maps/placeSymbol';
 import {Icon} from '../../../src/components/ui/Icon';
 import './place-visual.css';
 
@@ -14,7 +15,7 @@ export function PlaceVisual({place,large=false,resolve=false}:{place:GoogleNoteP
   const current=view?.key===pointKey?view:undefined;
   useEffect(()=>{
     const host=desktopHost();
-    if(!host?.googleNoteMapFrame || !(resolve || placeId || (Number.isFinite(lat)&&Number.isFinite(lon))))return;
+    if(place.personalPin || !host?.googleNoteMapFrame || !(resolve || placeId || (Number.isFinite(lat)&&Number.isFinite(lon))))return;
     let active=true;
     let origin='';
     let timer:number|undefined;
@@ -73,10 +74,10 @@ export function PlaceVisual({place,large=false,resolve=false}:{place:GoogleNoteP
       window.removeEventListener('offline',refresh);
       document.removeEventListener('visibilitychange',refresh);
     };
-  },[label,address,lat,lon,placeId,pointKey,resolve]);
+  },[label,address,lat,lon,placeId,pointKey,resolve,place.personalPin]);
   return <span ref={shell} className={'qr-place-visual'+(large?' qr-place-visual-large':'')}
     data-visual-kind={current?.kind ?? 'icon'}>
-    {!current?.kind && <span className="qr-place-visual-placeholder" aria-hidden="true"><Icon name="pin" size={large?38:19}/></span>}
+    {!current?.kind && <span className="qr-place-visual-placeholder" aria-hidden="true"><Icon name={placeIcon(place.kind,label)} size={large?38:19}/></span>}
     {current?.url && <iframe ref={frame} title={(current.kind==='photo'?'地点实拍 · ':'地图预览 · ')+label}
       src={current.url} aria-hidden={!current.kind || undefined} data-loading={!current.kind || undefined}
       tabIndex={large && current.kind==='photo'?0:-1} sandbox="allow-scripts allow-same-origin" referrerPolicy="no-referrer"/>}

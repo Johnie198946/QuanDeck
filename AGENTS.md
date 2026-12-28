@@ -2,6 +2,12 @@
 
 React + Vite + Tailwind CSS application, originally created in Figma Make, with an Electron desktop shell.
 
+## 浏览器与 Agent 工具配置
+
+网页走查与页面验收统一使用 Ego Lite。开始前运行 `ego-browser skill`，使用独立任务空间。页面测试和截图采用一次性隔离实例、测试数据、新的临时目录和服务名，启用 `--use-mock-keychain` 与 `--password-store=basic`，结束后关闭并清理。不得导入个人资料、读取凭据或替用户授予系统权限。
+
+用户在工具库确认配置 Ego Lite 后，由桌面主进程核对所选连接和测试结果，在相应 Agent 的规则文件中更新 QuanDeck 管理段。保留用户原有内容。普通检测、查看工具和失败的安装不写入。该设置不更改 Agent 的授权机制。
+
 ## Development Server
 
 Check for an existing server before starting one. Use `pnpm dev --host 127.0.0.1 --port 4173` for local preview.
