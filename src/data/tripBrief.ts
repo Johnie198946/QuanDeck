@@ -107,25 +107,32 @@ export function tripWindow(studio:Studio,plan?:TripPlan):Pick<TripBrief,'start'|
   return {start,days};
 }
 
-export function tripBrief(studio:Studio,plan?:TripPlan){
+// Only a draft lookup may include its current, unanswered message. Other
+// readers still wait for a receipt before changing the provisional dates.
+export function tripBrief(studio:Studio,plan?:TripPlan,pending?:StudioTurn){
   const info=studio.trip?{...studio.trip}:suggestBrief(studio.seed);
   if(!studio.trip){
     const area=studio.turns.find(t=>t.id===studio.activePlanId)?.result?.shape.area;
     if(area?.trim())info.destination=area.trim();
   }
-  for(const t of tripTurns(studio)){
+  for(const t of tripTurns(studio,pending)){
     const q=t.question;
     const festival=q.match(/20\d\d\s*年\s*(?:过年|春节|农历新年)(?:前后|期间)?(?:\s*[（(]\s*(?:1[0-2]|0?[1-9])\s*月\s*[）)])?/u);
     const flexible=!studio.trip?.when||/^(?:日期灵活|过年|春节|农历新年)(?:\s*·\s*\d+\s*天)?$/.test(studio.trip.when);
     if(festival&&flexible&&!info.start&&!/如果|假如|可能|不去|[？?]/u.test(q))
       info.when=festival[0].replace(/\s+/g,'');
-    if(q===studio.seed||/比如|举例|假如|如果|可能|要不要|还是|[?？]|不去|不想|改天|改签/.test(q))continue;
+    if(q===studio.seed||/比如|举例|假如|如果|可能|要不要|还是|不去|不想|改天|改签/.test(q))continue;
+    // A duration in its own clause can precede a question about one city.
+    // “11 天，京都几天？” gives a total. “11 天够吗？” does not.
+    const total=q.match(/(?:^|[，,。；;\n])\s*(?:全程|一共|总共|总计|行程|共|旅行|出游|改为|改成)?\s*([0-9一二两三四五六七八九十]{1,3})\s*(?:天|日游)\s*(?=[，,。；;\n]|$)/u);
+    if(!total&&/[?？]/.test(q))continue;
     const duration=/(?:待|玩|留在|一共|全程|总共|总计|旅行|出游|改为|改成|行程|共|^)\s*[0-9一二两三四五六七八九十]{1,3}\s*(?:天|日游)/u.test(q);
     const range=/\d{1,2}\s*[月./-]\s*\d{1,2}\s*[日号]?\s*(?:到|至|[-~—～])\s*\d/.test(q);
-    if(!duration&&!range)continue;
+    if(!total&&!duration&&!range)continue;
     const parsed=suggestBrief(q,new Date(t.at));
-    if(!parsed.days)continue;
-    if(!info.days||!studio.trip&&!studio.dates)info.days=parsed.days;
+    const days=total&&!range?numeric(total[1]):parsed.days;
+    if(!days||days<1||days>60)continue;
+    if(!info.days||!studio.trip&&!studio.dates)info.days=days;
     if(range&&parsed.start&&!studio.trip?.start&&!studio.dates)info.start=parsed.start;
   }
   const start=plan?.schedule?.startDate||studio.dates?.start||info.start;

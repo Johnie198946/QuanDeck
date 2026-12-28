@@ -1,5 +1,5 @@
 import {hasSecret,isLocalOnly} from './chat/privacy';
-import {suggestBrief,tripBrief} from './tripBrief';
+import {tripBrief} from './tripBrief';
 import {outsideTrip,sameTripRequest,tripStatements} from './tripContinuity';
 import {placeItem,resultPlaces,type Studio,type StudioTurn} from './travelStudio';
 import type {TripPlan} from './tripPlan';
@@ -14,12 +14,12 @@ export function outlineScope(s:Studio,t:StudioTurn,plan?:TripPlan){
   const q=t.question;
   if(!q||q.length>640||outsideTrip(q)||hasSecret(q)||isLocalOnly(q)||
      /酒店订单|机票|航班|签证|票价|班次|预订|预算|多少钱|天气预报|时刻表|开放时间|交通方式|翻译|取消|不要排|先不排|别排|只问|暂不安排|换一批|再推荐/.test(q))return;
-  const brief=tripBrief(s,plan);
+  const brief=tripBrief(s,plan,t);
   const seed=s.fromExisting?s.trip?.destination:s.seed;
   const statements=[...new Set([seed,...tripStatements(s).slice(-8),q].filter((a):a is string=>!!a))];
   if(statements.some(a=>hasSecret(a)||isLocalOnly(a)||outsideTrip(a)||
     /[@#\\]|https?:|电话|姓名|住宅|家庭住址|私人|隐私|客户|联系人|地址|办公室|公司|护照|账号|订单|密码|小区|公寓|住处|工作地/.test(a)))return;
-  const days=brief.days??suggestBrief(q).days;
+  const days=brief.days;
   if(!days){
     // An idea can precede a date. Only a plain first travel message is eligible.
     if(t.mode!=='ideas'||!t.dialogue||s.turns.length!==1||s.fromExisting||s.trip?.days||
@@ -48,10 +48,17 @@ export function currentOutline(s:Studio){
   return {id:turn.id,days,places,summary:result.shape.answer,local:outline.local};
 }
 
-export function applyOutline(plan:TripPlan,s:Studio,id:string){
+// Ideas, the map and the schedule offer exactly the same unadopted draft.
+// The chat can still link to individual visits after a manual change.
+export function unappliedOutline(s:Studio,plan?:TripPlan){
+  if(plan?.days.some(d=>d.items.length||d.title?.trim()||d.routeCard))return;
   const route=currentOutline(s);
-  if(!route||route.id!==id||plan.days.length!==route.days.length||
-    plan.days.some(d=>d.items.length||d.title?.trim()||d.routeCard))throw Error('行程或条件已有变化，请先查看最新安排。');
+  if(!plan||plan.days.length===route?.days.length)return route;
+}
+
+export function applyOutline(plan:TripPlan,s:Studio,id:string){
+  const route=unappliedOutline(s,plan);
+  if(!route||route.id!==id)throw Error('行程或条件已有变化，请先查看最新安排。');
   for(const [index,day] of route.days.entries()){
     plan.days[index].title=day.label;
     plan.days[index].items=day.places.map(placeItem);

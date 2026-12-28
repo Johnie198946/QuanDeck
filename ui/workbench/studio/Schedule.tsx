@@ -20,7 +20,7 @@ import {BudgetButton} from './Budget';
 import {TravelDates} from './TravelDates';
 import {SuggestRoute} from './SuggestRoute';
 import {TravelStrip} from './TravelStrip';
-import {currentOutline} from '../../../src/data/tripOutline';
+import {unappliedOutline} from '../../../src/data/tripOutline';
 import {RemainingOutline,TripOutline} from './TripOutline';
 import {TripFinder} from './TripFinder';
 import {ScheduleFavorites,useFavoriteDrops,type DayTarget} from './ScheduleFavorites';
@@ -233,7 +233,7 @@ export function Schedule(){
     else if(i&&days[i])document.getElementById('qds-agenda-'+days[i].id)?.scrollIntoView({block:'start'});
   },[]);
   const count=days.reduce((n,d)=>n+d.items.length,0);
-  const outline=!count&&!days.some(d=>d.title||d.routeCard)&&currentOutline(studio);
+  const outline=unappliedOutline(studio,plan);
   return <section className="qds-pad qds-agenda" ref={root}>
     <div className="qds-heading"><h2>{plan?.title||note.title}</h2><div className="qds-actions">
       {!!count&&<PlanRecheck/>}

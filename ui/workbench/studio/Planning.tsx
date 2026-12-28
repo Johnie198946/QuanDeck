@@ -17,7 +17,7 @@ import {TripOriginals} from './TripOriginals';
 import {ProjectReferenceButton} from './TripProjectPicker';
 import {TripFeedback} from './TripUpdate';
 import {SuggestRoute} from './SuggestRoute';
-import {currentOutline} from '../../../src/data/tripOutline';
+import {unappliedOutline} from '../../../src/data/tripOutline';
 import {TripOutline} from './TripOutline';
 import {TripFinder} from './TripFinder';
 export function Proposal(){
@@ -41,7 +41,7 @@ export function Ideas(){
   const {batch,latest:round}=recommendedPlaces(studio,places);
   const fresh=plan?.days.some(d=>d.items.length)&&round&&!round.expansion&&
     studio.turns.indexOf(round)>studio.turns.findIndex(t=>t.id===studio.activePlanId)?batch.filter(p=>!studio.favorites.includes(p.key)):[];
-  const outline=!plan?.days.some(d=>d.items.length||d.title||d.routeCard)&&currentOutline(studio);
+  const outline=unappliedOutline(studio,plan);
   const more=orderedIdeas(studio,places).filter(p=>!studio.favorites.includes(p.key)&&!fresh.includes(p)&&
     !(outline&&outline.places.some(item=>item.key===p.key)));
   const title=setup.destination||'我的旅行';

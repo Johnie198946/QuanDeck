@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import {matchTripPlaces} from '../src/data/tripCatalog';
 import {linkOriginal,newOriginal} from '../src/data/tripMaterials';
-import {outlineScope,applyOutline} from '../src/data/tripOutline';
+import {outlineScope,applyOutline,unappliedOutline} from '../src/data/tripOutline';
 import {newTripDay,newTripItem} from '../src/data/tripPlan';
 import {placeItem} from '../src/data/travelStudio';
 import {openBrief,tripBrief} from '../src/data/tripBrief';
@@ -67,6 +67,53 @@ const undated={...s,seed:loose.question,turns:[loose],collected:[],trip:undefine
 assert.equal(outlineScope(undated,loose)?.discovery,true);
 const hirayu=mapCandidates('平湯温泉',[])[0];
 assert.equal(hirayu.name,'平汤温泉');
+// Start with an idea and a saved map pin. The pending lookup and the
+// completed receipt must agree on how many days the traveller just gave.
+const later=(question:string)=>({...follow,question,result:undefined,at:'2026-12-28T08:00:00.000Z'});
+const pinned={...undated,favorites:[hirayu.key],userPlaces:[hirayu]};
+const request=later('从香港往返大阪，11天，需要留几天去京都');
+const receipt={requestId:request.id,mode:request.mode,at:request.at,
+  shape:{answer:'先去温泉',days:[],area:'日本',sources:[],places:[['p',hirayu.name,hirayu.region,hirayu.kind,'','','',hirayu.point.lon,hirayu.point.lat]],
+    profiles:[{...hirayu.profile,id:'p'}]},
+  catalog:{outline:{days:Array.from({length:11},(_,i)=>({area:'日本',label:'第 '+(i+1)+' 天',ids:i===0?['p']:[]}))}}} as unknown as NonNullable<StudioTurn['result']>;
+const answered={...pinned,turns:[loose,{...request,result:receipt}]};
+const blank={...plan,days:Array.from({length:11},()=>newTripDay())};
+assert.equal(unappliedOutline({...pinned,turns:[loose,{...request,outline:receipt}]})?.days.length,11);
+assert.equal(unappliedOutline(answered)?.days[0].places[0].name,hirayu.name);
+assert.equal(unappliedOutline(answered,{...blank,days:blank.days.slice(1)}),undefined);
+assert.equal(unappliedOutline({...answered,dates:{start:'2027-02-03',days:9}}),undefined);
+const manual=structuredClone(blank);
+manual.days[3].title='家人见面';
+assert.equal(unappliedOutline(answered,manual),undefined);
+assert.throws(()=>applyOutline(manual,answered,request.id));
+assert.equal(manual.days[3].title,'家人见面');
+applyOutline(blank,answered,request.id);
+assert.equal(blank.days[0].items[0].title,hirayu.name);
+assert.equal(unappliedOutline(answered,blank),undefined);
+assert.throws(()=>applyOutline(blank,answered,request.id));
+assert.equal(blank.days[0].items.length,1);
+for(const q of ['从香港往返大阪，11天，需要留几天去京都','从香港往返大阪，十一天，需要留几天去京都？',
+  '香港往返大阪, 11 天, 京都几天？','香港往返大阪\n11天\n京都短停','全程 11 天，京都几天？']){
+  const next=later(q);
+  const pending={...pinned,turns:[loose,next]};
+  assert.equal(outlineScope(pending,next)?.days,11,q);
+  assert.equal(tripBrief(pending).days,undefined);
+  const done={...follow,question:q};
+  const after={...pending,turns:[loose,done]};
+  assert.equal(tripBrief(after).days,11,q);
+  const edit=later('京都只短暂停留，主要时间在山里玩雪泡温泉');
+  assert.equal(outlineScope({...after,turns:[...after.turns,edit]},edit)?.days,11);
+  assert.equal(tripBrief({...after,dates:{start:'2027-02-03',days:6}}).days,6);
+  assert.equal(tripBrief({...after,trip:{...incomplete,days:8}}).days,8);
+  assert.equal(tripBrief({...after,turns:[loose,{...done,stopped:true}]}).days,undefined);
+  assert.deepEqual(after.favorites,[hirayu.key]);
+}
+for(const q of ['京都只留一天，去清水寺','大阪往返，2天去京都','往返大阪，11天够吗？','如果总共11天，怎么排？',
+  '往返大阪，11天还是9天','第 2 天去京都','大阪往返，11天后出发','大阪往返，留 1 天买东西']){
+  const next=later(q);
+  assert.equal(outlineScope({...pinned,turns:[loose,next]},next),undefined,q);
+  assert.equal(tripBrief({...pinned,turns:[loose,{...follow,question:q}]}).days,undefined,q);
+}
 assert.equal(mapCandidates('Hirayu Onsen',[hirayu])[0].key,hirayu.key);
 const around=mapCandidates('',[hirayu],hirayu,5);
 assert(around.length>0);

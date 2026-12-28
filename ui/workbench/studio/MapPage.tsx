@@ -24,6 +24,7 @@ import {PlanRecheck} from './TripUpdate';
 import {compactDate} from './Schedule';
 import {Favorite} from './PlaceFavorite';
 import {mapCandidates,distanceKm} from '../../../src/data/tripCatalog';
+import {unappliedOutline} from '../../../src/data/tripOutline';
 import {pastedShare} from '../../../src/data/notePaste';
 import './map-query.css';
 
@@ -33,6 +34,7 @@ type Scope='all'|'places'|'picks'|number;
 export function MapPage({located,origin,single,keys,subset}:{located?:StudioPlace;origin:Tab;single:boolean;keys?:string[];subset?:boolean}){
   const {plan,day,selectDay,places,note,go,arrange,open,studio,entries:byItem,collectText,busy,ask}=useStudio();
   const suggestions=useMemo(()=>recommendedPlaces(studio,places).all,[studio,places]);
+  const draft=useMemo(()=>unappliedOutline(studio,plan),[studio,plan]);
   const [scope,show]=useState<Scope>(()=>{
     if(keys&&!located)return 'places';
     if(located&&['schedule','calendar','guide','body','traffic'].includes(origin)){
@@ -239,6 +241,8 @@ export function MapPage({located,origin,single,keys,subset}:{located?:StudioPlac
       <button className="qds-btn" type="button" onClick={()=>go(from)}><Icon name="chevron-left" size={13}/>{tabs[from]}</button>
       <div className="qds-map-tabs" role="group" aria-label="选择地图日期"><TravelDates active={scope}>{buttons.map(([key,text])=>
         <button key={key} type="button" aria-pressed={scope===key} onClick={()=>choose(key)}>{text}</button>)}</TravelDates></div>
+      {draft&&<button type="button" className="qds-btn" onClick={()=>go('schedule')}>
+        {draft.days.length} 天草案<Icon name="chevron-right" size={13}/></button>}
       {typeof scope==='number'&&!!plan&&plan.days[scope]?.items.length>1&&<PlanRecheck day={scope}/>}
       {scope!=='places'&&scope!=='picks'&&<CheckStations/>}
     </div>
