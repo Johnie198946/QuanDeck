@@ -141,7 +141,18 @@ try{
   await tab('地图');await right.getByText(place,{exact:true}).first().waitFor();
   const card=right.locator('.qds-map-card');
   await button(card,'下一站').click();
-  await card.getByText('进殿前换鞋',{exact:true}).waitFor();
+  const reminder=card.getByText('进殿前换鞋',{exact:true});
+  await reminder.waitFor();
+  for(const width of [1440,1090,920,1440]){
+    await page.setViewportSize({width,height:870});
+    await page.waitForFunction(()=>{
+      const card=document.querySelector('.qds-map-card');
+      const caption=card?.querySelector('.qds-card-link strong'),note=card?.querySelector('.qds-map-note');
+      return !!caption&&!!note&&caption.clientWidth>=60&&note.clientWidth>=60&&card.scrollWidth<=card.clientWidth+1;
+    });
+    if(width===920)await shot('day-compact');
+  }
+  await shot('day-reminder');
   await button(card,'下一站').click();
   await card.getByText(noteText,{exact:true}).waitFor();await shot('map');
   assert.equal(await card.getByText('进殿前换鞋',{exact:true}).count(),0);
