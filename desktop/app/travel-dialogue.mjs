@@ -170,6 +170,53 @@ function sourceName({href,row,alias,title,profile,region},read,article){
   if(profile.photoLinks.some(p=>p.page===href&&images.some(i=>i.url===p.url)))return segment;
 }
 
+// Use the same Google Maps provider as the place picker. Only a catalogue
+// miss can start this pass. Never send the question, URLs, hints or edits.
+export async function fillPublicPins(result,job,signal,update){
+  if(!job?.places||!job.missing?.length||!job.canEnrich()||result.followUp||signal.aborted)return;
+  const {shape}=result;
+  const subjects=discoverySubjects(shape,job.missing).filter(({id})=>{
+    const profile=shape.profiles.find(p=>p.id===id);
+    return profile&&!profile.catalogAt&&!profile.address&&!profile.mapMarker;
+  });
+  if(!subjects.length)return;
+  update('地点可先保存，正在 Google 地图查找位置');
+  const stop=AbortSignal.any([signal,AbortSignal.timeout(20000)]);
+  const fold=s=>s.normalize('NFKC').toLowerCase().replace(/[\s·・]/gu,'')
+    .replace(/東/gu,'东').replace(/湯/gu,'汤').replace(/館/gu,'馆').replace(/県/gu,'县');
+  // The provider owns these coordinates. They may be used by Maps but
+  // must not turn into open-data pins, public facts or a hotel booking.
+  const work=pool(subjects,2,stop,async ({id,name,local,region})=>{
+    if(!job.canEnrich())return;
+    const rows=await job.places([local||name,region].join(' '),stop);
+    if(stop.aborted||!job.canEnrich())return;
+    const exact=rows.filter(row=>row.address&&row.address.length<=250&&
+      !/[<>\n@]|https?:|(?:\d[ -]?){10}/iu.test(row.address)&&
+      [local,name].filter(Boolean).some(label=>fold(label)===fold(row.label))&&
+      fold(row.address).includes(fold(region.split('·').at(-1))));
+    if(exact.length!==1)return;
+    const row=exact[0],address=row.address.trim();
+    const profile=shape.profiles.find(p=>p.id===id);
+    if(!profile||profile.address||profile.catalogAt)return;
+    const placeId=typeof row.placeId==='string'&&/^[\w-]{1,256}$/.test(row.placeId)?row.placeId:undefined;
+    const pin=Number.isFinite(row.lat)&&Math.abs(row.lat)<=85.05&&Number.isFinite(row.lon)&&Math.abs(row.lon)<=180&&
+      (row.lat||row.lon)&&(placeId||/!3d-?[\d.]+!4d-?[\d.]+(?:!|$)/u.test(row.url));
+    const search=new URL('https://www.google.com/maps/search/');
+    search.search=new URLSearchParams({api:'1',query:row.label+' '+address});
+    profile.address=address;
+    if(placeId)search.searchParams.set('query_place_id',placeId);
+    profile.mapMarker={url:search.href,...pin&&{lat:row.lat,lon:row.lon},...placeId&&{placeId}};
+    update('已在 Google 地图找到位置');
+  });
+  // A late external process cannot extend the review budget or write again.
+  let done;
+  try{await Promise.race([work,new Promise(resolve=>{
+    done=resolve;
+    if(stop.aborted)resolve();else stop.addEventListener('abort',done,{once:true});
+  })])}
+  finally{stop.removeEventListener('abort',done)}
+}
+
 // A late promise cannot write into the next turn. Read the same source
 // once, publish incremental previews and release the UI before waiting.
 export async function checkDialogueAttachments(result,attachments,{job,signal,page,probe,report,ask,searchVenues,covers,nativeImage}){

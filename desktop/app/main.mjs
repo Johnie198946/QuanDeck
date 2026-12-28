@@ -1871,9 +1871,9 @@ if (ownsInstance) app.whenReady().then(async () => {
         return (trip?travelMemoryPacket:studioMemoryPacket)(project,owner,input.noteId);
       }:undefined;
       checkOwner();
-      const topics=travelRequest(note,input);
       const discovery=trip&&savedTurn&&!review&&savedTurn.question===input.question&&savedTurn.mode===input.mode&&
         tripPlaceScope(studio,savedTurn);
+      const topics=travelRequest(note,input,discovery)||travelRequest(note,input);
       const route=trip&&savedTurn&&!review&&!input.interpret&&!input.workspace&&!input.pictures&&!input.imageIds&&
         !input.operation&&!input.flight&&!input.expandIdeas&&savedTurn.question===input.question&&savedTurn.mode===input.mode&&
         (input.dialogue||input.mode==='plan'&&input.planBrief&&!input.planBrief.resumeDays)&&
@@ -1889,9 +1889,10 @@ if (ownsInstance) app.whenReady().then(async () => {
         dialogueScope:input.dialogue?JSON.stringify([owner?.project,owner?.sub,scopeRevision,briefRevision]):undefined,
         discovery:discovery&&{...discovery,catalog},
         route:route&&{...route,catalog},
-        publicTrip:topics&&{topics,catalog,cover:covers?.read,canPublish:()=>{
+        publicTrip:topics&&{topics,catalog,cover:covers?.read,places:mapService.publicPlaces,canPublish:()=>{
           checkOwner();
-          const latest=travelRequest(readTrip(),input);
+          const current=readTrip();
+          const latest=travelRequest(current,input,discovery)||travelRequest(current,input);
           return latest?.length===topics.length&&latest.every((t,i)=>t.key===topics[i].key);
         }},
         readLibrary:readKnowledge,readAttachment:id=>store.attachment(knowledgeFiles,id),

@@ -89,5 +89,15 @@ export function registerMapService(handle, {
     return result.summary;
   });
   handle('note-place-ego-search', query => lookupNoteMapPlaces(query, {findBrowser}));
-  return { close: () => googleMapsPilot.close() };
+  // Passive public suggestions use the same Google place service as the
+  // picker. Never ask the user to unlock anything for a background lookup.
+  async function publicPlaces(query,signal){
+    if(configured()){
+      const rows=await notePlaces.search('google',query,{allowUnlock:false}).catch(()=>[]);
+      if(rows.length)return rows;
+    }
+    signal.throwIfAborted();
+    return lookupNoteMapPlaces(query,{findBrowser});
+  }
+  return { publicPlaces,close: () => googleMapsPilot.close() };
 }

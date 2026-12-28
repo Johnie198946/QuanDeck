@@ -3,7 +3,9 @@ import {studioMethodPlan} from './requestMethods';
 import {checkPhotoSet} from './photoUpload';
 import {verifyPreparedSource} from './notePreparation';
 import {applyConnections,type ConnectionEdit} from './projections/noteConnections';
-import {keepPlace,noteLimit,reconcilePlaces} from './tripEdits';
+import {finishCapturedPlace,keepCapturedPlace,keepPlace,noteLimit,reconcilePlaces,type PlaceDraft} from './tripEdits';
+import type {PlaceClip} from './tripPlaceCapture';
+import {preparePlacePhotos,webPictures,type PhotoEdit} from './tripPlacePhotos';
 import {relatedViewpoints} from './placeContinuity';
 import {bookingRow,recommendationDays,rideOptions} from './tripBookings';
 import {currentVenues} from './venueUpdate';
@@ -675,6 +677,35 @@ export function saveGuideText(note:KnowledgeNote,title:string,lead:string,extra:
     }
     saveLinked(current,s,plan.title,manualBody(plan,planResult(s)),extra.trimEnd(),files);
   });
+}
+export async function saveTripPlace(id:string,draft:PlaceDraft,reading?:Promise<PlaceClip>,album?:PhotoEdit){
+  const pictures=await preparePlacePhotos(album);
+  let key='',note:KnowledgeNote;
+  try{
+    note=await editStudio(id,(current,s)=>{
+      const before=studioPlaces(s);
+      key=keepCapturedPlace(s,before,draft);
+      pictures.apply(current,s.userPlaces?.find(p=>p.key===key),before.find(p=>p.key===key));
+    });
+  }catch(error){await pictures.rollback();throw error}
+  await pictures.finish(note);
+  const place=studioPlaces(note.studio!).find(p=>p.key===key)!;
+  const url=place.capture?.url;
+  if(reading&&url)void reading.then(async({fields,warning,images})=>{
+    if(warning||!fields.name)return;
+    const late=await preparePlacePhotos(images?.length?{add:webPictures(images,url),remove:[]}:undefined);
+    try{
+      const updated=await mutateStudio(id,library=>{
+        const current=library.notes.find(n=>n.id===id&&!n.archivedAt),s=current?.studio;
+        if(!current||s?.kind!=='travel'||(s.briefRevision??0)!==(draft.brief??0)||(s.membershipRevision??0)!==(draft.membership??0))return;
+        const saved=finishCapturedPlace(s,place,fields,studioPlaces(s).find(p=>p.key===key));
+        late.apply(current,saved,undefined,true);
+        if(saved)current.updatedAt=now();
+      },true);
+      await late.finish(updated.notes.find(n=>n.id===id));
+    }catch(error){await late.rollback();throw error}
+  }).catch(()=>{/* Retain the confirmed card if the optional lookup fails. */});
+  return place;
 }
 export function setFavorite(id:string,key:string,value:boolean,source?:{place:StudioPlace;brief?:number}){
   return editStudio(id,(_,s)=>{

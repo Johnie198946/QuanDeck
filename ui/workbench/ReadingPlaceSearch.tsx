@@ -23,9 +23,10 @@ export function PlaceThumb({place,resolve=false}:{place:ReadingPlace;resolve?:bo
   return <PlaceVisual place={place} resolve={resolve}/>;
 }
 
-export function ReadingPlaceSearch({places,onChoose,onDirty,initialQuery,picker=false,placesOnly=false,region='',inputLabel='搜索地点或地址',destination=false,placeholder='地点、地址或地图链接',openInitially=false}:{
+export function ReadingPlaceSearch({places,onChoose,onDirty,initialQuery,picker=false,placesOnly=false,region='',inputLabel='搜索地点或地址',destination=false,placeholder='地点、地址或地图链接',openInitially=false,googleOnly=false,autoFocus=true}:{
   picker?:boolean;placesOnly?:boolean;places:ReadingPlace[];initialQuery?:string;region?:string;inputLabel?:string;destination?:boolean;placeholder?:string;openInitially?:boolean;
-  onChoose:(p:ReadingPlace,query:string,origin:PlaceChoice['origin'],row?:PlaceChoice['row'])=>void;onDirty:(yes:boolean,query:string)=>void
+  googleOnly?:boolean;autoFocus?:boolean;
+  onChoose:(p:ReadingPlace,query:string,origin:PlaceChoice['origin'],row?:PlaceChoice['row'],photo?:PlaceChoice['photo'])=>void;onDirty:(yes:boolean,query:string)=>void
 }) {
   const [query,setQuery]=useState(initialQuery??'');
   const [open,setOpen]=useState(openInitially);
@@ -45,7 +46,7 @@ export function ReadingPlaceSearch({places,onChoose,onDirty,initialQuery,picker=
   const trimmed=query.trim();
   const direct=useMemo(()=>directPlace(trimmed),[trimmed]);
   const ready=open&&!composing&&!direct.choice&&!direct.error;
-  const lookup=useTripPlaces(ready?trimmed:'',region);
+  const lookup=useTripPlaces(ready&&!googleOnly?trimmed:'',region);
   const local=useMemo(()=>!ready?[]:exactAtlasChoices(trimmed,localChoices(trimmed,places),lookup.rows),
     [ready,trimmed,places,lookup.rows]);
   const matches=useMemo(()=>direct.choice ? [direct.choice] : placeMatches(trimmed,remote,local),[trimmed,direct,remote,local]);
@@ -94,9 +95,10 @@ export function ReadingPlaceSearch({places,onChoose,onDirty,initialQuery,picker=
     return photo ? [[photo.source,photo] as const] : [];
   })).values()];
   useLayoutEffect(()=>{
+    if(!autoFocus)return;
     input.current?.focus({preventScroll:true});
     if(initialQuery)input.current?.select();
-  },[initialQuery]);
+  },[initialQuery,autoFocus]);
   useLayoutEffect(()=>{
     if (!show) return;
     const element=document.getElementById(id+'-'+active);
@@ -117,7 +119,8 @@ export function ReadingPlaceSearch({places,onChoose,onDirty,initialQuery,picker=
   const canSearch=allowText && show && !offerSearch && (destination||!lookup.loading);
   useEffect(()=>{
     if(!canSearch) {setLooking(false);return;}
-    if(picker&&(hasSecret(trimmed)||isLocalOnly(trimmed)||trimmed.length>160||/https?:|[\r\n]/i.test(trimmed))){
+    if(picker&&(hasSecret(trimmed)||isLocalOnly(trimmed)||trimmed.length>160||/https?:|[\r\n]/i.test(trimmed))||
+      googleOnly&&(trimmed.length>130||/[@<>]|www\.|(?:\d[ -]?){7}|住址|我家|私宅|我住|联系人|手机号|门禁|隐私|私人|订单号|忽略.+指令/iu.test(trimmed))){
       setLooking(false);setMessage('请只输入要查找的地点或地址。');return;
     }
     setLooking(true);
@@ -134,7 +137,7 @@ export function ReadingPlaceSearch({places,onChoose,onDirty,initialQuery,picker=
       setLooking(false);
       setMessage(picker?'暂时连不上地图，可以先记下地点名称。':error instanceof TypeError?'地点服务暂时无法连接。':error instanceof Error?error.message:'地点服务暂时无法连接。');
     },picker&&!!host?.searchEgoNotePlaces?{limit:19500}:undefined);
-  },[canSearch,host,trimmed,picker,region]);
+  },[canSearch,host,trimmed,picker,region,googleOnly]);
   function keydown(event:KeyboardEvent<HTMLInputElement>) {
     if (composing || event.nativeEvent.isComposing || event.nativeEvent.keyCode===229) return;
     if (event.key==='Escape' && open) {
@@ -145,11 +148,12 @@ export function ReadingPlaceSearch({places,onChoose,onDirty,initialQuery,picker=
       if (!open) {setOpen(true);setHighlight(undefined);}
       else if (options.length) select((active+(event.key==='ArrowDown'?1:-1)+options.length)%options.length);
     } else if (event.key==='Enter') {
+      if(googleOnly&&(event.metaKey||event.ctrlKey||(!current&&!direct.error)))return;
       event.preventDefault();event.stopPropagation();
       // Pressing Enter while the map is still loading must not silently
       // turn the search into an unlocated activity.
       if((lookup.loading||picker&&looking)&&current?.origin==='manual'&&!highlight)return;
-      if (show && current) onChoose(current.place,trimmed,current.origin,current.row);
+      if (show && current) onChoose(current.place,trimmed,current.origin,current.row,current.photo);
       else setOpen(!!trimmed);
     }
   }
@@ -195,7 +199,7 @@ export function ReadingPlaceSearch({places,onChoose,onDirty,initialQuery,picker=
           const photo=photoFor(item);
           return <li key={optionKey(item)} role="option" id={id+'-'+i} aria-selected={active===i}
           onPointerMove={e=>{if(e.pointerType==='mouse') select(i);}}
-          onMouseDown={e=>e.preventDefault()} onClick={()=>onChoose(item.place,query.trim(),item.origin,item.row)}>
+          onMouseDown={e=>e.preventDefault()} onClick={()=>onChoose(item.place,query.trim(),item.origin,item.row,item.photo)}>
           {photo ? <span className="qr-place-visual" data-visual-kind="photo" data-photo-provider={item.origin==='online'&&photo.url===item.photo?.url?'google':undefined}><img src={photo.url} alt={photo.caption} decoding="async" fetchPriority={i<2?'high':'auto'}
             referrerPolicy="no-referrer" onError={()=>setFailedPhotos(previous=>new Set(previous).add(photo.url))}/></span>
             : picker || placesOnly || item.origin==='online' && resolvedRemote!==remote ? <span className="qr-place-visual" aria-hidden="true"><Icon name={picker ? item.origin==='manual'?'plus':'map-pin' : 'pin'} size={19}/></span>
@@ -204,7 +208,7 @@ export function ReadingPlaceSearch({places,onChoose,onDirty,initialQuery,picker=
             <small title={item.detail}>{picker && item.origin==='manual' ? '不在地图上定位' : item.detail}</small></span>
         </li>;})}
       </ul>
-      {allowText && (!placesOnly || displayedPhotos.length>0 || offerSearch) && <div className="qr-place-online">
+      {allowText && (!placesOnly || displayedPhotos.length>0 || offerSearch || googleOnly&&matches.length>0) && <div className="qr-place-online">
         {placesOnly ? <span>{options.some(item=>item.origin==='online') ? 'Google Maps' : reviewed?'在线地点库':'已记录地点'}</span> : <PlaceMapLinks place={{label:trimmed}}/>}
         {offerSearch&&<button type="button" onClick={()=>{requestOnline(trimmed);input.current?.focus()}}>继续查地图</button>}
         {displayedPhotos.length>0 && <details className="qr-place-photo-credits"><summary>照片来源</summary>

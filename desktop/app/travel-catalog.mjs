@@ -391,6 +391,7 @@ export async function withTravelCatalog(input,options,generate,recoverCover){
   const refresh=missing.length&&!input.dialogue?[]:cards.filter(c=>!satisfied(c));
   const focus=missing.map(t=>t.city).join('、');
   const job={facts,interest:topics[0].interest,limit:missing.length?limit-cards.length:limit,
+    missing,places:options.publicTrip.places,canEnrich:()=>{guard();return options.publicTrip.canPublish?.()??true},
     guide:focus&&!seen?(cached?'已有部分结果，本次只补这些目的地：'+focus+'。':'用户点名的目的地分别覆盖。')+
       '地区写所在国家和城市，原名用当地全名，优先有公开参观资料的地点。':'',
     seed:refresh.length?{area:cached.shape.area,picks:refresh.map(c=>[c.name,c.play,c.region,c.kind,c.local,c.reason])}:undefined};
@@ -404,7 +405,6 @@ export async function withTravelCatalog(input,options,generate,recoverCover){
     job.contribute=!!catalog;
     if(catalog&&!seen&&input.mode==='ideas'&&missing.length&&!refresh.length&&wantsPlaces(input.question,topics)){
       job.discovery=missing;
-      job.canEnrich=()=>{guard();return options.publicTrip.canPublish?.()??true};
     }
   }
   let result;

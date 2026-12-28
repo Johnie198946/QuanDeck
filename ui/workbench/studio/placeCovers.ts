@@ -2,6 +2,7 @@ import {useEffect,useState,useSyncExternalStore} from 'react';
 import {useOnline} from '../../../src/components/layout/useOnline';
 import {pointUrl,recommendationPoint,type StudioPlace,type TravelPhotoRef} from '../../../src/data/travelStudio';
 import {publicImageLink} from '../../../src/data/publicImageLink';
+import {hashText} from '../../../src/data/contentHash';
 import {openIdeaAlbum} from '../../../src/data/studioStore';
 import type {GoogleNotePoint,PlaceGuide} from '../../../src/data/noteMap';
 import {desktopHost} from '../../../src/integration/desktop';
@@ -9,9 +10,29 @@ import {readGoogleNoteGuide} from '../map/searchGoogleNotePlaces';
 import {noteMapGeneration,subscribeNoteMapGeneration} from '../map/noteMapSession';
 import {guideIssue} from '../PlaceGuidePanel';
 
-export type ViewPhoto=TravelPhotoRef & {preview?:string;authors?:PlaceGuide['photos'][number]['authors'];google?:boolean;cached?:boolean};
+export type ViewPhoto=TravelPhotoRef & {fileId?:string;preview?:string;authors?:PlaceGuide['photos'][number]['authors'];google?:boolean;cached?:boolean};
 
-export function guidePhotos(place:StudioPlace,guide?:PlaceGuide){
+export function viewPhotoId(p:ViewPhoto){
+  if(!p.google)return p.fileId||p.url;
+  const url=new URL(p.url);
+  // Search, cover and full-size results often differ only by their size.
+  return 'google:'+hashText(url.hostname+url.pathname.replace(/=(?:s|w|h)\d+.*$/u,''));
+}
+
+export function placeAlbum(place:StudioPlace,original:ViewPhoto[]):ViewPhoto[]{
+  const album=place.capture?.album;
+  if(!album)return original;
+  const local=album.photos.map(({fileId,source}):ViewPhoto=>({
+    fileId,url:'attachment:'+fileId,page:source||'',caption:place.name,
+    credit:source?new URL(source).hostname:'我的照片',
+  }));
+  const photos=[...local,...original.filter(p=>!album.hidden.includes(viewPhotoId(p)))];
+  const at=photos.findIndex(p=>viewPhotoId(p)===album.cover);
+  if(at>0)photos.unshift(...photos.splice(at,1));
+  return photos;
+}
+
+export function guidePhotos(place:Pick<StudioPlace,'point'|'name'>,guide?:PlaceGuide){
   const photos:ViewPhoto[]=[];
   if(guide)for(const p of guide.photos){
     const url=publicImageLink(p.url);
@@ -53,10 +74,14 @@ function startCover(place:StudioPlace,point:GoogleNotePoint){
     if(!host?.googleNoteMapFrame||signal.aborted)return;
     const {label,placeId,address,lat,lon,matchNames}=point;
     try{
+      const album=place.capture?.album;
+      const custom=album?.cover?.startsWith('google:')||album?.hidden.some(id=>id.startsWith('google:'));
       const guide=await readGoogleNoteGuide(route=>host.googleNoteMapFrame!(route),
-        {label,placeId,address,lat,lon,matchNames},signal,true);
-      const photo=guidePhotos(place,guide)[0];
+        {label,placeId,address,lat,lon,matchNames},signal,!custom);
+      const choices=guidePhotos(place,guide);
+      const photo=custom?placeAlbum(place,choices).find(p=>p.google):choices[0];
       if(photo)publish({google:photo,issue:undefined,searching:false});
+      else if(custom&&choices.length)publish({searching:false});
       else if(guide.photosUnavailable||guide.photos.length)recover('地点照片暂时无法加载。');
       else publish({searching:false,issue:'Google Maps 暂无这个地点的照片。'});
     }catch(error){
@@ -112,7 +137,7 @@ export function usePlaceCover(noteId:string,place:StudioPlace,enabled:boolean,ex
   const online=useOnline();
   const point=recommendationPoint(place);
   const key=JSON.stringify([generation,noteId,place.key,point.label,point.address,point.matchNames,point.placeId,
-    point.lat,point.lon,point.openSource,point.personalPin]);
+    point.lat,point.lon,point.openSource,point.personalPin,place.capture?.album?.cover,place.capture?.album?.hidden]);
   const [result,set]=useState<{key:string;cover:Cover}>();
   const cover=result?.key===key?result.cover:undefined;
   const subscribed=enabled&&(online||!!cover?.google);

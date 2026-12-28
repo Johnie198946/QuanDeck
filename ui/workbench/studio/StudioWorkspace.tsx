@@ -24,6 +24,7 @@ import {Transit} from './Journey';
 import {Schedule,Calendar} from './Schedule';
 import {Budget} from './Budget';
 import {MapPage} from './MapPage';
+import {PlaceCaptureDialog,type PlaceEditor} from './PlaceCapture';
 import {FollowContext} from '../worknote/FollowContext';
 import {FollowStatus,useFollowPanel} from '../worknote/NoteFollow';
 import {PrepareTask} from '../worknote/PrepareTask';
@@ -162,6 +163,7 @@ function StudioContent({note,library,back,backLabel,formatting,openNote,tripSour
   const [edit,editing]=useState<boolean|string>(false),[download,saveAs]=useState(false);
   const openEdit=()=>{if(!travel){go('body');formattingOpen(true)}else editing(true)};
   const [sheet,view]=useState<{p:StudioPlace;photo?:string}>();
+  const [placeEditor,capturePlace]=useState<PlaceEditor>();
   const [located,locate]=useState<StudioPlace>();
   const [mapKeys,setMapKeys]=useState<string[]>();
   const bookingView=useRef<BookingView>({service:returning?.bookingFor?.category??(scope==='stay'||scope==='food'?scope:
@@ -322,7 +324,7 @@ function StudioContent({note,library,back,backLabel,formatting,openNote,tripSour
       go('explore');
       if(tab==='explore')main.current?.scrollTo(0,0);
     },
-    mapPlaces:(group:StudioPlace[])=>{setMapKeys(group.map(p=>p.key));locate(undefined);mapScope(false);go('map')},
+    capturePlace,mapPlaces:(group:StudioPlace[])=>{setMapKeys(group.map(p=>p.key));locate(undefined);mapScope(false);go('map')},
     organize:(text?:string,sent?:()=>void)=>chooseOutput({text,sent}),
     brief:()=>configure(note),canFinish,finish,preview:viewDraft,budget:()=>estimate(true),addMaterial:()=>adding({}),
     collectText:(initial:string,saved?:()=>void)=>adding({initial,saved}),
@@ -465,6 +467,7 @@ function StudioContent({note,library,back,backLabel,formatting,openNote,tripSour
       {proposal&&<DayPreview {...proposal} close={()=>previewDay(undefined)}/>}
       {download&&<ExportDocument close={()=>saveAs(false)}/>}
       {sheet&&<PlaceSheet initial={sheet.p} photo={sheet.photo} close={()=>view(undefined)}/>}
+      {placeEditor&&<PlaceCaptureDialog editor={placeEditor} close={()=>capturePlace(undefined)}/>}
       {picker&&<PlanEditor item={picker.item} initialDay={picker.day} slot={picker.slot} prefill={picker.prefill} initialPlace={picker.selection}
         close={()=>arrange(undefined)} applied={(previous,destination)=>{
           restore(previous);arrange(undefined);view(undefined);

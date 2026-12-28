@@ -27,12 +27,14 @@ import {Favorite} from './PlaceFavorite';
 import {distanceKm} from '../../../src/data/tripCatalog';
 import {tripSearchArea} from '../../../src/data/tripPlaceScope';
 import {unappliedOutline} from '../../../src/data/tripOutline';
-import {pastedShare} from '../../../src/data/notePaste';
 import {useMapSearch} from './useMapSearch';
 import {selectedPlace} from '../../../src/data/tripEdits';
 import {placeIcon,symbolGroup,type PlaceSymbol} from '../../../src/data/maps/placeSymbol';
 import {stopRole,stopRoles} from '../../../src/data/maps/tripWhere';
 import {useNoteDeviceLocation} from '../map/useNoteDeviceLocation';
+import {placeClip} from '../../../src/data/tripPlaceCapture';
+import {PlaceCapture,dropText} from './PlaceCapture';
+import {droppedPictures} from './CapturePhotos';
 import './map-query.css';
 
 interface Option {day:number;item:TripItem}
@@ -58,7 +60,7 @@ function ratingLine(detail?:{rating?:number;reviews?:number;priceTier?:number}){
   return [rating&&'★ '+rating.toFixed(1)+(reviews?' ('+reviews.toLocaleString()+')':''),priceTier!=null&&(priceTier?'¥'.repeat(priceTier):'免费')].filter(Boolean).join(' · ');
 }
 export function MapPage({located,origin,single,keys,subset}:{located?:StudioPlace;origin:Tab;single:boolean;keys?:string[];subset?:boolean}){
-  const {plan,day,selectDay,places,note,go,arrange,open,studio,entries:byItem,collectText,busy,ask,notify}=useStudio();
+  const {plan,day,selectDay,places,note,go,arrange,open,studio,entries:byItem,collectText,busy,ask,notify,capturePlace,locate}=useStudio();
   const suggestions=useMemo(()=>recommendedPlaces(studio,places).all,[studio,places]);
   const draft=useMemo(()=>unappliedOutline(studio,plan),[studio,plan]);
   const where=studio.trip?.where;
@@ -85,7 +87,12 @@ export function MapPage({located,origin,single,keys,subset}:{located?:StudioPlac
   const [radius,within]=useState(5);
   const [expanded,expand]=useState(false);
   const input=useRef<HTMLInputElement>(null);
+  const creation=useRef<HTMLFormElement>(null);
+  const [creating,create]=useState(false);
   const search=!!query.trim()||!!center;
+  const clip=useMemo(()=>placeClip(query),[query]);
+  const link=clip.fields.url;
+  const block=!!link||!!clip.warning||/[\r\n]/u.test(query);
   const [composing,compose]=useState(false);
   const [filter,filterBy]=useState('');
   const [browse,browseList]=useState(false);
@@ -101,8 +108,8 @@ export function MapPage({located,origin,single,keys,subset}:{located?:StudioPlac
   },[nearMe,position]);
   const [pinHit,hit]=useState<{key:string;point:GoogleNotePoint}>();
   const area=tripSearchArea(studio);
-  const lookup=useTripPlaces(center||composing?'':query,area,center?'near':'suggest',center?.point.openSource);
-  const {matches,loading,failed,localCount,remoteCount,details}=useMapSearch(query,places,center,radius,composing,lookup.rows);
+  const lookup=useTripPlaces(center||composing||block?'':query,area,center?'near':'suggest',center?.point.openSource);
+  const {matches,loading,failed,localCount,remoteCount,details}=useMapSearch(block?'':query,places,center,radius,composing||block,lookup.rows);
   const group=useMemo(()=>{
     const base=scope==='picks'?suggestions:
       (keys?keys.flatMap(key=>places.find(p=>p.key===key)??[]):places).filter(p=>subset||origin!=='saved'||studio.favorites.includes(p.key));
@@ -111,9 +118,11 @@ export function MapPage({located,origin,single,keys,subset}:{located?:StudioPlac
   },[scope,places,suggestions,keys,subset,origin,studio.favorites,located]);
   const groups=filters.filter(([name])=>group.some(p=>category(p)===name));
   const applied=groups.some(([name])=>name===filter)?filter:'';
-  function reset(){browseList(false);requestPosition(false);near(undefined);type('');focus(undefined);expand(false)}
+  function reset(){browseList(false);requestPosition(false);near(undefined);type('');focus(undefined);expand(false);create(false)}
+  function change(text:string){browseList(false);requestPosition(false);type(text);focus(undefined);expand(true);toggleRaw(false);create(false)}
+  function saved(place:StudioPlace){reset();show('places');locate(place)}
   function lookAround(place:StudioPlace){
-    browseList(false);near(place);within(5);type('');focus(undefined);expand(true);input.current?.focus();
+    create(false);browseList(false);near(place);within(5);type('');focus(undefined);expand(true);input.current?.focus();
   }
   const [picking,pick]=useState(false);
   const [pin,setPin]=useState<{point:GoogleNotePoint;day:number}>();
@@ -188,7 +197,6 @@ export function MapPage({located,origin,single,keys,subset}:{located?:StudioPlac
   },[current,scope,showRaw,walking]);
   function choose(value:Scope){reset();filterBy('');toggleRaw(false);guide(false);show(value);focus(undefined);if(typeof value==='number')selectDay(value)}
   function step(by:number){focus((current+by+entries.length)%entries.length)}
-  const link=pastedShare(query)?.url;
   const pins=route&&note.travelSnapshots?.maps?.[hashText(mapRequest(route))]?.pins;
   const pinKey=(row:Stop)=>JSON.stringify([row.place?.key,row.point.label,row.point.address,row.point.placeId]);
   const resolved=target&&(pinHit?.key===pinKey(target)?pinHit.point:pins?.[current]);
@@ -201,8 +209,9 @@ export function MapPage({located,origin,single,keys,subset}:{located?:StudioPlac
   };
   function pickHit(i:number){focus(i);input.current?.focus();expand(false);browseList(false)}
   const layer=search&&matches.length>0;
-  const openResults=expanded&&search;
-  const panel=!search&&browse&&entries.length>0;
+  const openResults=expanded&&(search||creating);
+  const newPlace=creating||!composing&&(!!query.trim()&&!matches.length&&!center||block);
+  const panel=!creating&&!search&&browse&&entries.length>0;
   const meter=target?.place&&layer?ratingLine(details.get(target.place.key)):'';
 
   const buttons:[Scope,string][]=[];
@@ -214,7 +223,7 @@ export function MapPage({located,origin,single,keys,subset}:{located?:StudioPlac
   const from=origin==='map'||origin==='body'&&plan&&!located&&!single?'schedule':origin;
   // The traveller picked a specific marker, even if Google omitted its ID.
   // Do not convert it into an open-data point or a user-entered coordinate.
-  const selectedMarker=(row:Stop)=>row.place?.added&&row.point.lat!=null&&row.point.lon!=null;
+  const selectedMarker=(row:Stop)=>(row.place?.added||row.place?.capture?.pin||row.place?.profile.mapMarker)&&row.point.lat!=null&&row.point.lon!=null;
   const unknown=entries.filter((e,i)=>!usableTripPoint(e.point)&&!e.point.placeId&&!pins?.[i]&&pinHit?.key!==pinKey(e)&&!selectedMarker(e));
   const pending=pendingLocations(unknown.map(e=>e.point));
   const sequence=!layer&&route&&typeof scope==='number'&&singlePinJourney(route)?stopSequence(route):[];
@@ -253,21 +262,38 @@ export function MapPage({located,origin,single,keys,subset}:{located?:StudioPlac
       <div className="qds-empty"><Icon name="map" size={22}/>还没有可以定位的地点
         <button className="qds-action" type="button" onClick={()=>go('explore')}>去探索</button></div>}
     <section className="qds-map-find" aria-label="地图查找" onKeyDown={e=>{
-      if(e.key==='Escape'){e.preventDefault();input.current?.focus();if(openResults)expand(false);else reset()}
+      if(e.key==='Escape'&&!e.nativeEvent.isComposing){e.preventDefault();input.current?.focus();if(openResults)expand(false);else reset()}
     }}>
       <form onSubmit={e=>{
         e.preventDefault();
         if(composing)return;
-        if(link)collectText(query);
+        if(newPlace){
+          if(!openResults)expand(true);
+          else if(creation.current?.querySelector('button[type=submit]:enabled'))creation.current.requestSubmit();
+          else creation.current?.querySelector<HTMLInputElement>('[role=combobox]')?.focus();
+        }
         else if(lookup.loading)expand(true);
         else if(matches.length)pickHit(current);
         else if(query.trim())expand(true);
       }}>
         <Icon name="search" size={16}/>
-        <input ref={input} type="search" aria-label="搜索地图地点" placeholder={center?'筛选附近地点':'搜地点、玩法或粘贴分享链接'} maxLength={2048}
+        <input ref={input} type="search" aria-label="搜索地图地点" placeholder={center?'筛选附近地点':'搜地点，或粘贴链接、介绍'} maxLength={8192}
           value={query} onClick={()=>expand(true)} onFocus={()=>expand(true)}
           onCompositionStart={()=>compose(true)} onCompositionEnd={()=>compose(false)}
-          onChange={e=>{browseList(false);requestPosition(false);type(e.target.value);focus(undefined);expand(true);toggleRaw(false)}}
+          onChange={e=>change(e.target.value)}
+          onPaste={e=>{
+            const files=droppedPictures(e.clipboardData.files);
+            if(files.length){e.preventDefault();e.stopPropagation();capturePlace({text:query,files,saved});return}
+            const text=e.clipboardData.getData('text/plain');
+            if(/[\r\n]/u.test(text)||placeClip(text).fields.url){
+              e.preventDefault();e.stopPropagation();change(text.trim());
+            }
+          }}
+          onDrop={e=>{
+            const files=droppedPictures(e.dataTransfer.files);
+            if(files.length){e.preventDefault();e.stopPropagation();capturePlace({text:query,files,saved});return}
+            const text=dropText(e);if(text)change(text);
+          }}
           onKeyDown={e=>{
             if(e.nativeEvent.isComposing||!matches.length||!['ArrowDown','ArrowUp'].includes(e.key))return;
             e.preventDefault();expand(true);
@@ -275,8 +301,10 @@ export function MapPage({located,origin,single,keys,subset}:{located?:StudioPlac
             focus(next);
             requestAnimationFrame(()=>document.getElementById('qds-map-option-'+next)?.scrollIntoView({block:'nearest'}));
           }}/>
-        {search&&<button type="button" className="qds-icon" aria-label="清除地图搜索" onClick={()=>{reset();input.current?.focus()}}><Icon name="close" size={15}/></button>}
-        {!search&&!!entries.length&&<button type="button" className="qds-icon" title="地点列表" aria-label="地点列表" aria-expanded={panel}
+        {search||creating?<button type="button" className="qds-icon" aria-label="清除地图搜索" onClick={()=>{reset();input.current?.focus()}}><Icon name="close" size={15}/></button>:
+          <button type="button" className="qds-text" onClick={()=>{browseList(false);create(true);expand(true);requestAnimationFrame(()=>creation.current?.querySelector('input')?.focus())}}>
+            <Icon name="plus" size={13}/>建地点</button>}
+        {!search&&!creating&&!!entries.length&&<button type="button" className="qds-icon" title="地点列表" aria-label="地点列表" aria-expanded={panel}
           onClick={()=>browseList(!panel)}><Icon name="list-bullets" size={17}/></button>}
         <button type="button" className="qds-text" onClick={()=>collectText(query.trim())}>随手记</button>
       </form>
@@ -293,18 +321,19 @@ export function MapPage({located,origin,single,keys,subset}:{located?:StudioPlac
           {place&&<Favorite place={place}/>}
         </div>)}
       </div>}
-      {openResults&&<div className="qds-map-options">
-        <div className="qds-near-label"><span role="status">{link?'分享链接':composing?'正在输入…':loading?(localCount?'地点库 · '+localCount+' 处，查找更多…':'正在查找地点…'):remoteCount?'Google Maps · '+remoteCount+' 处'+(localCount?'，本地 '+localCount+' 处':''):lookup.status|| (matches.length?(lookup.rows.length?'在线地点库':'本次旅行')+' · '+matches.length+' 处':failed?'地图服务暂不可用，可先记下地点':center?'附近暂无匹配，试试扩大范围':'未找到匹配的地点')}</span>
+      {openResults&&<div className="qds-map-options" data-creating={newPlace||undefined}>
+        <div className="qds-near-label"><span role="status">{link?new URL(link).hostname:creating?'创建地点':composing?'正在输入…':loading?(localCount?'地点库 · '+localCount+' 处，查找更多…':'正在查找地点…'):remoteCount?'Google Maps · '+remoteCount+' 处'+(localCount?'，本地 '+localCount+' 处':''):lookup.status|| (matches.length?(lookup.rows.length?'在线地点库':'本次旅行')+' · '+matches.length+' 处':failed?'地图服务暂不可用，可先记下地点':center?'附近暂无匹配，试试扩大范围':'本次旅行 · 可先存名字')}</span>
           <button type="button" className="qds-text" onClick={()=>expand(false)}>收起</button></div>
-        {link?<button type="button" className="qds-text" onClick={()=>collectText(query)}>识别分享中的地点</button>:matches.map((p,i)=>
+        {newPlace?<PlaceCapture key={query} text={query} inline full={creating} formRef={creation} done={saved}/>:matches.map((p,i)=>
           <div key={p.key} data-active={current===i||undefined} id={'qds-map-option-'+i}>
             <button className="qds-map-option" type="button" aria-pressed={current===i} onClick={()=>pickHit(i)}>
               <span><Icon name={placeIcon(p.point.kind||p.kind,p.name)} size={16}/></span><span><b>{p.name}</b><small>{distance(p)} · {p.kind}{ratingLine(details.get(p.key))&&' · '+ratingLine(details.get(p.key))}</small></span>
             </button><Favorite place={p}/>
           </div>)}
-        {!link&&query.trim()&&<div className="qds-near-label">
-          <button className="qds-text" type="button" onClick={()=>collectText(query.trim())}>先记下原文</button>
-          <button className="qds-text" type="button" disabled={busy||query.length>260} onClick={()=>{ask('explore',query.trim(),undefined,{updateView:'explore'});go('explore')}}>去探索更多</button>
+        {query.trim()&&<div className="qds-near-label">
+          <button className="qds-text" type="button" onClick={()=>collectText(query.trim())}>{link?'从整页提取多个地点':'先记下原文'}</button>
+          {!newPlace&&<button className="qds-text" type="button" onClick={()=>create(true)}>新建地点</button>}
+          {!block&&<button className="qds-text" type="button" disabled={busy||query.length>260} onClick={()=>{ask('explore',query.trim(),undefined,{updateView:'explore'});go('explore')}}>去探索更多</button>}
         </div>}
       </div>}
     </section>
@@ -363,6 +392,7 @@ export function MapPage({located,origin,single,keys,subset}:{located?:StudioPlac
         return <div className="qds-unknown-choice" key={i}>
           <button type="button" aria-pressed={current===i} onClick={()=>focus(i)}>{i+1}　{e.point.label}</button>
           {pinButton(e,true)}
+          {e.place&&<button type="button" className="qds-text" onClick={()=>capturePlace({place:e.place})}>补资料</button>}
           <a href={pointUrl(e.point)} target="_blank" rel="noreferrer" aria-label={'在地图中查找'+e.point.label}>↗</a>
         </div>
       })}</div>
@@ -381,6 +411,7 @@ export function MapPage({located,origin,single,keys,subset}:{located?:StudioPlac
       </div>}
       {items&&pos>0&&<VisitRoute compact before={items[pos-1]} item={items[pos]}/>}
       {target.place&&<Favorite place={target.place}/>}
+      {target.place&&!target.place.profile.catalogAt&&<button type="button" className="qds-text qds-around" onClick={()=>capturePlace({place:target.place})}>补资料</button>}
       {nearby&&<button type="button" className="qds-text qds-around" onClick={()=>lookAround(nearby)}>查附近</button>}
       {selectedPoint&&<a className="qds-icon qds-open-map" aria-label={'用 Google 地图导航到'+target.point.label} title="在 Google 地图中导航" target="_blank" rel="noreferrer" href={navigate(selectedPoint)}><Icon name="external" size={16}/></a>}
       {pinButton(target)}

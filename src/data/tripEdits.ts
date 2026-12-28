@@ -1,4 +1,5 @@
 import {clean,hasSecret} from './chat/privacy';
+import {detailFields,matchingPlace,placeFold,placePin,samePlaceName,validatePlace,type PlaceDetails} from './tripPlaceCapture';
 import {clockLabel,clockMinutes,timeWindow} from './travelTime';
 import type {GoogleNotePoint} from './noteMap';
 import type {ReadingPlace} from './maps/readingPlace';
@@ -102,6 +103,111 @@ export function keepPlace(studio:Studio,p:StudioPlace){
   }
   if(known.some(other=>!other.added?.hidden&&samePoint(p.point,other.point)))throw Error('已添加这个地点，请从本次旅行中选择。');
   known.push(structuredClone(p));
+}
+
+// A saved supplement has the original key and only the fields the traveller
+// chose. Later receipts can add evidence and photos without replacing edits.
+export function withPlaceDetails(base:StudioPlace|undefined,local:StudioPlace):StudioPlace{
+  const edit=local.capture;
+  if(!base||!edit?.parent||
+     (local.turn!==base.turn&&!base.rounds?.includes(local.turn))||
+     (local.turn===base.turn&&local.profile.id!==base.profile.id))return local;
+  const profile={...base.profile};
+  for(const field of edit.fields)profile[field]=local.profile[field];
+  if(edit.fields.includes('hours'))delete profile.admission;
+  const changed=edit.fields.includes('address')&&
+    placeFold(profile.address)!==placeFold(base.profile.address);
+  // Never pair a corrected street with a stale marker from another branch.
+  const point=edit.pin?{...local.point}:changed?{label:base.point.label,kind:base.point.kind}: {...base.point};
+  if(profile.address)point.address=profile.address;
+  if(changed||edit.pin)delete profile.mapMarker;
+  const sources=[...base.sources.filter(s=>!(changed||edit.pin)||s[2]!==base.profile.mapMarker?.url),
+    ...local.sources.filter(s=>!base.sources.some(b=>b[2]===s[2]))];
+  return {...base,profile,point,sources,capture:edit,...(changed||edit.pin)&&{pinLabel:undefined}};
+}
+
+function writeDetails(place:StudioPlace,input:PlaceDetails){
+  const capture=place.capture!;
+  if(input.provider!==undefined){
+    capture.google=input.provider;
+    if(place.added)place.added.lookup=input.provider;
+  }
+  for(const key of detailFields){
+    const value=input[key]?.trim();
+    if(value===undefined)continue;
+    place.profile[key]=value;
+    if(!capture.fields.includes(key))capture.fields.push(key);
+  }
+  if(input.address!==undefined){
+    if(placeFold(input.address)!==placeFold(place.point.address||'')){
+      place.point={label:place.local||place.name,kind:place.kind};
+      delete capture.pin;
+    }
+    place.point.address=place.profile.address;
+  }
+  if(input.hours!==undefined)delete place.profile.admission;
+  if(input.coordinates||input.placeId){
+    const pin=placePin(input.coordinates);
+    place.point={label:place.local||place.name,address:place.profile.address,kind:place.kind,...pin,
+      ...input.placeId&&{placeId:input.placeId},...!input.provider&&!input.url&&!input.placeId&&{personalPin:true}};
+    capture.pin=true;
+  }else if(input.coordinates===''){
+    place.point={label:place.local||place.name,address:place.profile.address,kind:place.kind};
+    capture.pin=true;
+  }
+  if(input.url){
+    capture.url=input.url;
+    if(!place.sources.some(s=>s[2]===input.url))
+      place.sources.push(['local-'+capture.version,'我的链接 · '+new URL(input.url).hostname,input.url]);
+  }
+}
+
+export type PlaceDraft={fields:PlaceDetails;target?:StudioPlace;brief?:number;membership?:number};
+export function keepCapturedPlace(studio:Studio,places:StudioPlace[],draft:PlaceDraft){
+  const {fields,target,brief,membership}=draft;
+  if(studio.kind!=='travel'||(studio.briefRevision??0)!==(brief??0)||(studio.membershipRevision??0)!==(membership??0))
+    throw Error('旅行已变化，请重新打开地点。');
+  const name=validatePlace(fields);
+  const error='地点资料已变更，请重新打开再保存。';
+  const found=target?places.find(p=>p.key===target.key):matchingPlace(fields,places);
+  if(target&&(!found||found.turn!==target.turn||found.profile.id!==target.profile.id||
+      found.capture?.version!==target.capture?.version||found.name!==name))throw Error(error);
+  if(!target&&!found&&!fields.address&&!fields.coordinates&&places.some(p=>samePlaceName(name,p.name,p.local)))
+    throw Error('有同名地点，请选中对应的卡片，或补充地址。');
+  if(!target&&found?.capture&&detailFields.some(k=>fields[k]&&found.profile[k]&&fields[k]!==found.profile[k]))
+    throw Error('想去中已有同名地点，请在原卡上补充。');
+  const known=studio.userPlaces??=[];
+  const existing=found&&known.find(p=>p.key===found.key);
+  if(existing?.added?.hidden)throw Error(error);
+  const place=existing??selectedPlace({label:found?.local||name},found?.region||studio.trip?.destination||'',[],'local');
+  if(!existing&&found){
+    Object.assign(place,{key:found.key,name:found.name,kind:found.kind,turn:found.turn,at:found.at});
+    place.profile.id=found.profile.id;
+  }
+  place.capture={fields:[],...!existing&&found&&{parent:true},...place.capture,version:crypto.randomUUID()};
+  writeDetails(place,fields);
+  if(!existing)keepPlace(studio,place);
+  if(!studio.favorites.includes(place.key))studio.favorites.push(place.key);
+  return place.key;
+}
+
+// Re-check the selection inside the note transaction. A delayed preview
+// may only fill blanks on the still-saved card from that exact submission.
+export function finishCapturedPlace(studio:Studio,saved:StudioPlace,data:PlaceDetails,visible:StudioPlace|undefined){
+  const place=studio.userPlaces?.find(p=>p.key===saved.key&&!p.added?.hidden);
+  if(!place?.capture||!visible||visible.capture?.version!==saved.capture?.version||
+      place.capture.version!==saved.capture?.version||!place.capture.url||place.capture.url!==saved.capture.url||
+      !studio.favorites.includes(saved.key)||!data.name||!samePlaceName(data.name,place.name,place.local))return;
+  if(data.address&&visible.profile.address&&placeFold(data.address)!==placeFold(visible.profile.address))return;
+  const input:PlaceDetails={name:place.name};
+  for(const key of detailFields)if(data[key]&&!visible.profile[key]&&!place.capture.fields.includes(key))input[key]=data[key];
+  if(data.coordinates&&!visible.point.placeId&&visible.point.lat==null&&!place.capture.pin){
+    input.coordinates=data.coordinates;
+    input.url=place.capture.url;
+  }
+  validatePlace(input);
+  writeDetails(place,input);
+  return place;
 }
 
 // Keep exactly the pins needed for live selections or one-step undo. Do

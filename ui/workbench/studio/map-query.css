@@ -1,10 +1,19 @@
 .qds-map-find{position:absolute;top:65px;left:14px;width:min(348px,calc(100% - 78px));background:var(--qr-surface);color:var(--qr-copy);border:1px solid var(--qr-line);border-radius:17px;box-shadow:0 3px 15px #20211f16;z-index:5;overflow:hidden}
-.qds-map-find form,.qds-near-label,.qds-map-options>div{display:flex;align-items:center;gap:9px;padding:6px 12px}
-.qds-map-find form{min-height:42px}.qds-map-find form>svg{color:var(--qr-accent);flex:none}
-.qds-map-find input{flex:1;min-width:0;width:auto;font-size:13px;border:0;background:none;color:inherit;outline:none}
+.qds-map-find>form,.qds-near-label,.qds-map-options>div{display:flex;align-items:center;gap:9px;padding:6px 12px}
+.qds-map-find>form{min-height:42px}.qds-map-find>form>svg{color:var(--qr-accent);flex:none}
+.qds-map-find>form input{flex:1;min-width:0;width:auto;font-size:13px;border:0;background:none;color:inherit;outline:none}
 .qds-map-find:focus-within{border-color:var(--qr-accent)}.qds-map-find input::-webkit-search-cancel-button{display:none}
 .qds-map-find .qds-text,.qds-map-card .qds-around{font-size:12px;white-space:nowrap;color:var(--qr-accent)}
 .qds-map-options{overflow:auto;max-height:min(285px,35vh);overscroll-behavior:contain;border-top:1px solid var(--qr-line);padding-bottom:5px}
+.qds-map-find:has([data-creating]){max-height:calc(100% - 84px);display:flex;flex-direction:column}
+.qds-map-options[data-creating]{min-height:0;max-height:min(590px,68dvh);scrollbar-width:thin}
+.qds-map-options[data-creating]>.qds-near-label{padding-block:3px}
+.qds-map-options[data-creating]>.qds-near-label:last-child{margin:0 4px;border-top:1px solid var(--qr-line);padding:4px}
+.qds-map-options[data-creating]>.qds-near-label>span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.qds-map-find>form .qds-text{padding-inline:6px}
+.qds-map-options[data-creating]>.qds-near-label:last-child .qds-text{color:var(--qr-muted)}
+.qds-map-find>form>button{flex:none}
+.qds-map-card .qds-around{flex:none}
 .qds-map-options>button{padding:10px 14px}.qds-map-options>div[data-active],.qds-map-options>div:hover{background:var(--qr-hover)}
 .qds-map-option{display:flex;align-items:center;gap:11px;min-width:0;flex:1;text-align:left}
 .qds-map-option>span:first-child{border-radius:50%;background:var(--qr-copy);color:var(--qr-surface);width:22px;height:22px;line-height:22px;text-align:center;font-size:12px;flex:none}

@@ -1,7 +1,7 @@
 import {asksForPlaces} from '../../desktop/app/travel-query.mjs';
 import {outlineExcerpt,sameMethodScope} from './requestMethods';
 import {outlineStage} from './requestRouting';
-import {editContext} from './tripEdits';
+import {editContext,withPlaceDetails} from './tripEdits';
 import {tripWindow} from './tripBrief';
 import {whereSummary} from './maps/tripWhere';
 import {venueCategory} from './tripBookings';
@@ -145,6 +145,8 @@ export function publicHours(p:TravelProfile){
   return period+(p.hours.includes(h.start)&&p.hours.includes(h.end)&&!/[。；]|清[掃扫]|不同|有异|休[館馆]|维护|最[晚后]/.test(p.hours)?'':p.hours);
 }
 export interface TravelProfile {
+  /** Exact Google Maps result from the public lookup, never an open coordinate. */
+  mapMarker?:{url:string;lat?:number;lon?:number;placeId?:string};
   /** Unverified display links. Promote only after an image loads successfully. */
   photoLinks?:TravelPhotoRef[];
   /** Original public snapshot date, independent of the current note's timestamp. */
@@ -292,6 +294,7 @@ export interface Studio {
 }
 export type StudioPlace={
   added?:{lookup:boolean;hidden?:boolean};
+  capture?:import('./tripPlaceCapture').PlaceChange;
   // Only the live itinerary projection can identify an earlier empty card.
   earlierIdea?:{key:string;turn:string};
   /** The original advice can outlive the photo or itinerary response displaying it. */
@@ -364,7 +367,7 @@ export function recommendationPoint(place:StudioPlace):GoogleNotePoint{
     n.length>=2&&n.length<=120&&!/[@\n\r<>]|https?:|(?:\d[- ]?){7}/i.test(n)).slice(0,3);
   // Coordinates on an old suggestion can be estimates. Consult Places by
   // name instead of anchoring the pin or photo to those unverified numbers.
-  if(!place.added&&!usableTripPoint(point)){
+  if(!place.added&&!place.capture?.pin&&!place.profile.mapMarker&&!usableTripPoint(point)){
     const {lat,lon,...search}=point;
     return {...search,matchNames};
   }
@@ -431,18 +434,22 @@ export function resultPlaces(result:StudioResult):StudioPlace[] {
     const open=result.ground?.points?.find(q=>q.id===id&&!suspect.has(q.reference));
     const building=!open&&!geo&&/餐饮|餐厅|餐馆|料理|食堂|咖啡|午餐|早餐|晚餐|拉面|レストラン|飲食店|restaurant|cafe/i.test(kind)?
       insideLodging(result,profile):undefined;
-    const coords=open?.xy??geo?.xy??building?.xy??(x!==null&&y!==null && (x||y)?[x,y]:undefined);
+    const coords=open?.xy??geo?.xy??building?.xy??(!profile.mapMarker&&x!==null&&y!==null && (x||y)?[x,y]:undefined);
     const venue=open?.venue&&fold(open.matched)===fold(local||name)&&!!profile.address&&
       referenceSources(shape.sources,profile.sources+','+refs).some(v=>v[2]===open.reference);
+    const marker=!coords&&profile.mapMarker;
     const point:GoogleNotePoint={...(venue&&{venueRecord:true}),label:local||name,address:profile.address||[region,local||name].join(' ').trim(),kind,
+      ...marker&&{lat:marker.lat,lon:marker.lon,placeId:marker.placeId},
       ...(geo?.matched&&geo.matched!==(local||name)&&!building&&{matchNames:[geo.matched]}),
       ...(coords&&{lon:coords[0],lat:coords[1],openSource:open?.reference||geo?.geo||geo?.reference||building?.reference})};
     const key=fold(local||name)+'|'+fold(region||shape.area);
     const pinLabel=building?'按建筑定位 · '+building.label:open?.matched&&/ビューポイント|展望台|摄影点|拍摄点|観景台|观景点|viewpoint/i.test(open.matched)&&
       fold(open.matched)!==fold(local||name)?open.matched:undefined;
+    const sources=referenceSources(shape.sources,profile.sources||refs);
+    if(profile.mapMarker)sources.push(['map-'+id,'Google 地图 · 地址',profile.mapMarker.url]);
     return [{key,name,local:local||name,region:region||shape.area,kind,summary,profile,point,pinLabel,
       ...['ideas','consult','explore'].includes(result.mode)&&{suggested:true},
-      sources:referenceSources(shape.sources,profile.sources||refs),turn:requestId,at}];
+      sources,turn:requestId,at}];
   });
 }
 // A corrected address, region or branch is a new location. Coordinates and
@@ -534,9 +541,9 @@ export function studioPlaces(studio:Studio):StudioPlace[] {
   }
   // A map selection owns its exact pin. Never let a later name-only
   // recommendation silently redirect the traveller to another branch.
-  for(const p of studio.userPlaces??[])if(!p.added?.hidden)unique.set(p.key,p);
+  for(const p of studio.userPlaces??[])if(!p.added?.hidden)unique.set(p.key,withPlaceDetails(unique.get(p.key),p));
   return Array.from(unique.values(),raw=>{
-    const place=tripMonth?{...raw,tripMonth}:raw;
+    const place={...raw,...tripMonth&&{tripMonth}};
     const line=streetLine(place.profile.address||'');
     if(line&&line!==place.profile.address)place.point={...place.point,address:line};
     const ordered=venueOrder(place);

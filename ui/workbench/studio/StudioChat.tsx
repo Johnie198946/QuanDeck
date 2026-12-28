@@ -31,6 +31,7 @@ import {failedNoteTurn,missedContinuation} from '../../../src/data/noteContinuat
 import {remainingReview} from '../../../src/data/tripReview';
 import {directionReading,isLocalOnly,requiresLocalHandling,routesToWorkspace} from '../../../src/data/chat/commands';
 import {Favorite} from './PlaceFavorite';
+import {placeDrop} from './PlaceCapture';
 import {ChatOutline,RecentTripMaterial} from './TripOutline';
 import {findVenue} from '../../../src/data/placeContinuity';
 import {useWorkdeck} from '../../../src/state/WorkdeckContext';
@@ -207,9 +208,15 @@ function Suggestions({matches,ideas}:{matches:StudioPlace[];ideas:boolean}){
 // Keep the contact sheet in charge of selection. The same place renderer
 // is used by the live batch, reopened replies and earlier suggestions.
 function SavedSuggestions({matches,ideas,selectable=false}:{matches:StudioPlace[];ideas:boolean;selectable?:boolean}){
-  return matches.slice(0,3).map(p=><div className="qds-suggestion" key={p.key}>
+  const {capturePlace,places}=useStudio();
+  return matches.slice(0,3).map(p=><div className="qds-suggestion" key={p.key} {...selectable&&placeDrop(capturePlace,p)}>
     <Suggestions matches={[p]} ideas={ideas}/>
     {selectable&&<Favorite place={p} chat/>}
+    {selectable&&!p.profile.catalogAt&&places.some(v=>v.key===p.key)&&
+      <button type="button" className="qds-supplement" aria-label={'补资料 · '+p.name}
+        title="可以把链接或一段介绍拖到这张卡上" onClick={()=>capturePlace({place:p})}>
+        <Icon name={p.capture?'check':'pencil'} size={12}/>{p.capture?'已补充':'我来补'}
+      </button>}
   </div>);
 }
 
@@ -227,7 +234,7 @@ function Responses({result,turn}:{result:StudioResult;turn:StudioTurn}){
   const latest=ideas&&studio.turns.at(-1)?.id===result.requestId;
   const found=resultPlaces(result);
   const options=turn.dialogue||result.catalog?.search?found:turn.mode==='consult'||ideas?discoveryOrder(found,turn.question):found;
-  const matches=options.map(place=>findVenue(places,place)||place)
+  const matches=options.map(place=>places.find(p=>p.capture?.parent&&p.key===place.key&&p.turn===place.turn)||findVenue(places,place)||place)
     .filter((p,i,all)=>all.findIndex(x=>x.key===p.key)===i);
   return <>
     {matches.length>0&&<div className="qds-suggestions">

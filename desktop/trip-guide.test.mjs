@@ -7,6 +7,46 @@ const resolve=async()=>[{address:'8.8.8.8',family:4}];
 const png=Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+y4eUAAAAASUVORK5CYII=','base64');
 const image=i=>Buffer.concat([png,Buffer.from([i])]);
 
+test('a single venue yields its fields before the image pass, which retains order and rejects private redirects',async()=>{
+  const calls=[];
+  const hotel={'@type':'Hotel',name:'白沙温泉',address:{addressRegion:'海湾',streetAddress:'北岸路 8 号'},
+    geo:{latitude:'33.125',longitude:131.236},image:[{contentUrl:'/pool.jpg'},'/entry.jpg'],
+    openingHoursSpecification:[{dayOfWeek:['Monday','Tuesday'],opens:'09:00',closes:'18:00'}]};
+  const read=createTripGuideReader({resolve:async host=>host==='private.example.org'?[{address:'127.0.0.1'}]:resolve(),
+    fetchPage:async(url,_,signal,asset)=>{
+      calls.push(url.pathname);
+      if(url.pathname==='/reroute.jpg')return {redirect:'https://private.example.org/secret.jpg'};
+      if(asset)return {bytes:image(url.pathname==='/pool.jpg'?1:2)};
+      return {text:'<title>预订</title><script type="application/ld+json">'+JSON.stringify({'@graph':[hotel,{'@type':'Person',name:'游客'}]})+
+        '</script><article><table><tr><th>入浴料</th><td>800 円</td></tr></table><img src="/pool.jpg"><img src="logo.jpg">'+
+        '<img src="/reroute.jpg"><img src="https://a.googleusercontent.com/p/temporary"></article>'};
+    }});
+  const preview=await read(root,'place');
+  assert.deepEqual(calls,['/post']);
+  assert.deepEqual(preview.venue,{name:'白沙温泉',address:'海湾 北岸路 8 号',hours:'Monday Tuesday 09:00–18:00',coordinates:'33.125, 131.236'});
+  assert.deepEqual(preview.images,[]);
+  assert.match(preview.body,/入浴料\s+800 円/);
+  assert.ok(preview.photoKey);
+  const [a,b]=await Promise.all([read(preview.photoKey,'place-images'),read(preview.photoKey,'place-images')]);
+  assert.deepEqual(a,b);
+  assert.deepEqual(a.images,[1,2].map(i=>'data:image/png;base64,'+image(i).toString('base64')));
+  assert.deepEqual(calls,['/post','/pool.jpg','/entry.jpg','/reroute.jpg']);
+  await assert.rejects(read(preview.photoKey,'place-images'));
+  await assert.rejects(read(root,'place-images'));
+  await assert.rejects(read('https://private.example.org/no','place'));
+});
+
+test('a property list, challenge page or multiple ratings cannot silently create a venue',async()=>{
+  const listings=[{'@type':'Hotel',name:'海湾店'},{'@type':'Hotel',name:'东城店'}];
+  const read=createTripGuideReader({resolve,fetchPage:async url=>url.pathname==='/bad'?{text:'<title>安全验证</title>'}:
+    {text:'<h1>酒店列表</h1><script type="application/ld+json">'+JSON.stringify(listings)+'</script><img src="/first.jpg">'}});
+  const list=await read(root,'place');
+  assert.equal(list.multiple,true);
+  assert.equal(list.venue,undefined);
+  assert.equal(list.photoKey,undefined);
+  await assert.rejects(read('https://travel.example.org/bad','place'));
+});
+
 test('article title, paragraphs and lazy gallery survive redirects and image failures',async()=>{
   const seen=[];
   const read=createTripGuideReader({resolve,fetchPage:async(url,_,signal,asset)=>{

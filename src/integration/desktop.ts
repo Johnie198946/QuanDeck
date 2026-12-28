@@ -48,7 +48,7 @@ export type ExternalCollectContent = {text:string} | {image:ArrayBuffer};
 export type VaultStatus={connected:boolean;suggested?:string;matches?:{file:string;text:string}[];folder?:string;count?:number;automatic?:boolean;scanning?:boolean;partial?:boolean;unavailable?:number;updatedAt?:number;issue?:string};
 export interface DesktopHost extends AssistantQuestionBridge, MapBridge, AgentToolkitBridge {
   openTaskWebPreview?(url:string,modal?:boolean):Promise<void>;
-  readTripGuide?(url:string):Promise<import('../data/tripMaterials').GuidePreview>;
+  readTripGuide?(url:string,mode?:'place'|'place-images'):Promise<import('../data/tripMaterials').GuidePreview>;
   sharedPreview?(url:string,hint?:{title?:string;source?:string;cover?:string}):Promise<{platform:string;source?:string;title?:string;description?:string;image?:string}>;
   lookupFlightReferences?(query: FlightQuery,progress?:(card:import('../data/agentTravelCards').AgentFlightCard)=>void):
     Promise<{card?:import('../data/agentTravelCards').AgentFlightCard; message?:string}>;

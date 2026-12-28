@@ -7,7 +7,7 @@ import {randomUUID} from 'node:crypto';
 import {createSystemAssistant} from '../scripts/runtime/system-assistance.mjs';
 import {asyncQuestions,asyncAnswers,codexQuestionConfig,providerAnswer} from '../scripts/runtime/agent-questions.mjs';
 import {composeStudio} from './app/travel-studio.mjs';
-import {dialogueShape,dialoguePreview,checkDialogueAttachments} from './app/travel-dialogue.mjs';
+import {dialogueShape,dialoguePreview,checkDialogueAttachments,fillPublicPins} from './app/travel-dialogue.mjs';
 import {venuePhotoCandidate} from './app/travel-catalog.mjs';
 import {nativeCover} from './app/travel-idea-photos.mjs';
 import {travelTopics} from './app/travel-topics.mjs';
@@ -328,6 +328,57 @@ const reviewed={id:'p1',name:'临河古塔',region:'曼谷',title:'临河古塔 
 const receipt=(req,body)=>({projectId:req.projectId,requestId:req.requestId,connectionId:connection.connectionId,
   tool:'codex',contextPolicy:'new-agent-session',toolPolicy:'agent-defaults',sourceSessionId:'synthetic',
   output:{answer:JSON.stringify(body)}});
+
+test('only public venue labels reach Maps and exact pins never turn into catalogue contributions',async()=>{
+  const searches=[],updates=[];
+  const row={label:'River Tower',address:'曼谷 北岸路 2 号',lat:13.74,lon:100.49,placeId:'Tower2',url:'https://www.google.com/maps/search/'};
+  const result={shape:dialogueShape(JSON.stringify(picks))};
+  const job={missing:travelTopics(themed),canEnrich:()=>true,places:async q=>{searches.push(q);return [row]},facts:new Map()};
+  const stop=new AbortController();
+  await fillPublicPins(result,job,stop.signal,s=>updates.push(s));
+  assert.deepEqual(searches,['River Tower 曼谷']);
+  assert.equal(updates.length,2);
+  assert.equal(result.shape.profiles[0].address,row.address);
+  assert.equal(result.shape.profiles[0].mapMarker.placeId,row.placeId);
+  assert.equal(result.shape.profiles[0].mapMarker.lon,row.lon);
+  assert.equal(job.facts.size,0);
+  assert.doesNotMatch(JSON.stringify(result.shape.profiles[0].mapMarker),/同行|私人/);
+  for(const rows of [[row,{...row,placeId:'Tower3'}],[{...row,address:'其他城市'}],[{...row,label:'River Tower II'}],[]]){
+    const next={shape:dialogueShape(JSON.stringify(picks))};
+    await fillPublicPins(next,{...job,places:async()=>rows},stop.signal,()=>{});
+    assert.ok(!next.shape.profiles[0].address);
+    assert.equal(next.shape.profiles[0].mapMarker,undefined);
+  }
+  const camera={shape:dialogueShape(JSON.stringify(picks))};
+  await fillPublicPins(camera,{...job,places:async()=>[{...row,placeId:undefined,url:'https://www.google.com/maps/place/Test/@1,2,3z'}]},stop.signal,()=>{});
+  assert.equal(camera.shape.profiles[0].mapMarker.lat,undefined);
+  for(const p of [{...job,canEnrich:()=>false},{...job,missing:[]}]){
+    await fillPublicPins({shape:dialogueShape(JSON.stringify(picks))},p,stop.signal,()=>{});
+  }
+  await fillPublicPins({shape:dialogueShape(JSON.stringify(picks)),followUp:{}},job,stop.signal,()=>{});
+  await fillPublicPins(result,job,stop.signal,()=>{});
+  assert.equal(searches.length,1);
+});
+
+test('address search is independent from the Agent and cannot mutate a cancelled review',async()=>{
+  const stop=new AbortController();
+  let complete;
+  const result={shape:dialogueShape(JSON.stringify(picks))};
+  const job={missing:travelTopics(themed),canEnrich:()=>true,places:()=>new Promise(done=>{complete=done})};
+  const task=fillPublicPins(result,job,stop.signal,()=>{});
+  stop.abort();
+  await task;
+  complete([{label:'River Tower',address:'曼谷 北岸',placeId:'tower'}]);
+  await new Promise(done=>setImmediate(done));
+  assert.equal(result.shape.profiles[0].mapMarker,undefined);
+  let asked=0,mapped=0;
+  const reply=await composeStudio(query({question:themed}),options({
+    publicTrip:{topics:travelTopics(themed),places:async()=>{mapped++;return [{label:'River Tower',address:'曼谷 北岸',placeId:'tower'}]}},
+    assist:async req=>{asked++;return receipt(req,picks)},
+  }));
+  assert.equal(reply.shape.profiles[0].mapMarker.placeId,'tower');
+  assert.equal(asked,1);assert.equal(mapped,1);
+});
 
 test('catalog miss plus pending choices cannot initiate another turn to investigate provisional picks',async()=>{
   const calls=[];

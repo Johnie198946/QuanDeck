@@ -1,0 +1,296 @@
+import assert from 'node:assert/strict';
+import {dialogueShape} from '../desktop/app/travel-dialogue.mjs';
+import {createTripGuideReader} from '../desktop/app/trip-guide.mjs';
+import {withIsolatedPage} from './fixtures/isolated-chromium.mjs';
+
+const origin=process.env.QUANDECK_UI_URL||'http://127.0.0.1:4173';
+const key='quandeck.personal-knowledge.v1';
+const shape=dialogueShape(JSON.stringify({area:'海湾',answer:'在北岸看过海，再去泡汤。',picks:[
+  ['白沙温泉','看潮水漫过石滩','海湾·北岸','温泉','白沙温泉',''],
+  ['海风温泉','沿松林步道去露天池','海湾·南岸','温泉','海風温泉',''],
+  ['星野汤屋','夜晚在木屋泡汤','海湾·西岸','温泉','星野湯屋',''],
+]}));
+const requests=[],images=[];
+const read=createTripGuideReader({resolve:async()=>[{address:'8.8.8.8',family:4}],fetchPage:async(url,_,signal,image)=>{
+  if(image)return {bytes:Buffer.from(images[url.pathname==='/a.jpg'?0:1],'base64')};
+  requests.push(url.pathname);
+  if(url.pathname==='/bad')throw Error('blocked');
+  const data={'@type':'Hotel',name:url.pathname==='/slow-match'?'月见温泉':url.pathname==='/other'?'海風温泉':'白沙温泉',
+    address:{addressLocality:'海湾市',streetAddress:'北岸路 8 号'},openingHours:'09:00–20:00',
+    geo:{latitude:33.4567,longitude:132.3456}};
+  if(url.pathname==='/both'){data.name='松岛小馆';delete data.geo;delete data.address}
+  return {text:'<title>住宿预订</title><script type="application/ld+json">'+JSON.stringify(data)+
+    '</script><article><p>入浴料：800 円</p><img src="/a.jpg"><img src="/b.jpg"></article>'};
+}});
+await withIsolatedPage({viewport:{width:1440,height:910},locale:'zh-CN',reducedMotion:'reduce'},async page=>{
+  page.setDefaultTimeout(6500);
+  const errors=[];
+  page.on('pageerror',e=>errors.push(e.message));
+  await page.route('**/*',r=>{
+    const url=new URL(r.request().url());
+    if(url.hostname==='lh3.googleusercontent.com'&&url.pathname.startsWith('/p/test-Port'))
+      return r.fulfill({contentType:'image/png',body:Buffer.from(images[url.pathname.includes('-0=')?2:3],'base64')});
+    if(url.origin!==origin)return r.abort();
+    if(url.pathname==='/__guide-test'){
+      const id=url.searchParams.get('id');
+      const guide={title:'松岛小馆',summaryProvider:'Google Maps',items:[],map:'https://www.google.com/maps/place/'+id,
+        photos:[0,1].map(i=>({url:'https://lh3.googleusercontent.com/p/test-'+id+'-'+i+'=w760',credit:'示例作者 '+i,authors:[{name:'示例作者 '+i}]}))};
+      return r.fulfill({contentType:'text/html',body:'<script>parent.postMessage('+JSON.stringify({guide})+',location.origin)</script>'});
+    }
+    if(url.pathname==='/__place-test')return r.fulfill({contentType:'text/html',body:
+      '<script>parent.postMessage({results:[{label:"松岛小馆",address:"码头路 1 号",placeId:"Port1",lat:36,lon:132,url:"https://www.google.com/maps/place/example"},'+
+      '{label:"松岛小馆",address:"北岸路 16 号",placeId:"Port2",lat:35,lon:133,url:"https://www.google.com/maps/place/other"}]'+
+      '.map((r,i)=>({...r,thumbnail:{url:"https://lh3.googleusercontent.com/p/test-"+r.placeId+"-0=w80",credit:"示例图片",source:r.url}}))},location.origin)</script>'});
+    return r.continue();
+  });
+  await page.exposeFunction('placeReader',read);
+  const snap=async name=>{
+    if(!process.env.QUANDECK_CAPTURE_DIR)return;
+    const path=process.env.QUANDECK_CAPTURE_DIR+'/'+name;
+    await page.screenshot({path:path+'.png',animations:'disabled'});
+    if(['where','where-selected','link','compact','combined'].includes(name)){
+      await page.locator('.qds-map-find').screenshot({path:path+'-panel.png',animations:'disabled'});
+    }
+  };
+  const button=(name,scope=page)=>scope.getByRole('button',{name,exact:true}).first();
+  const field=name=>page.getByLabel(name,{exact:true});
+  const form=page.getByRole('form',{name:'地点资料'});
+  const search=field('搜索地图地点');
+  const readNote=()=>page.evaluate(k=>JSON.parse(localStorage.getItem(k)).notes[0],key);
+  const open=async()=>{
+    await page.reload();
+    await page.getByRole('navigation',{name:'主导航'}).waitFor({timeout:45000});
+    await button('帮你记',page.getByRole('navigation',{name:'主导航'})).click();
+    await button('海湾假日').click();
+    await page.getByRole('tab',{name:'地图',exact:true}).click();
+    await page.evaluate(k=>{
+      window.lookups=[];
+      window.quandeckDesktop={readTripGuide:async(url,mode)=>{
+        if(mode!=='place'&&mode!=='place-images')throw Error('expected a place');
+        if(url.includes('/slow'))await new Promise(resolve=>{window.resume=resolve});
+        return window.placeReader(url,mode);
+      },googleNoteMapFrame:async request=>{
+        if(request.purpose==='guide'&&/^Port[12]$/.test(request.from.placeId))return location.origin+'/__guide-test?id='+request.from.placeId;
+        if(request.purpose!=='search')throw Error('offline map');
+        window.lookups.push(request.from.label);
+        if(!request.from.label.startsWith('松岛小馆'))throw Error('no matching result');
+        return location.origin+'/__place-test';
+      },saveAttachment:async(_,file)=>{
+        const id=crypto.randomUUID();
+        localStorage.setItem('attachment:'+id,JSON.stringify(Array.from(new Uint8Array(file.bytes))));
+        return {id,name:file.name,type:file.type,size:file.bytes.byteLength};
+      },removeAttachment:async(_,id)=>localStorage.removeItem('attachment:'+id),
+      readKnowledgeImage:async(_,id)=>new Uint8Array(JSON.parse(localStorage.getItem('attachment:'+id))),
+      composeStudio:async()=>{window.lookups.push('unexpected agent');throw Error('unexpected agent')
+      },readKnowledge:async()=>localStorage.getItem(k),
+      compareKnowledge:async(a,b)=>{if(localStorage.getItem(k)!==a)return false;localStorage.setItem(k,b);return true},
+      onNoteAnswerProgress:()=>()=>{}};
+    },key);
+    await search.waitFor();
+  };
+  const transfer=async(locator,value,event='paste')=>locator.evaluate((el,{value,event})=>{
+    const data=new DataTransfer();
+    data.setData('text/plain',value);
+    if(event==='paste')el.dispatchEvent(new ClipboardEvent('paste',{clipboardData:data,bubbles:true,cancelable:true}));
+    else el.dispatchEvent(new DragEvent('drop',{dataTransfer:data,bubbles:true,cancelable:true}));
+  },{value,event});
+  try{
+    await page.goto(origin);
+    await page.getByRole('navigation',{name:'主导航'}).waitFor({timeout:45000});
+    images.push(...await page.evaluate(()=>[0,1,2,3].map(i=>{
+      const canvas=document.createElement('canvas');
+      canvas.width=360;canvas.height=240;
+      const c=canvas.getContext('2d');
+      c.fillStyle=['#95cfcb','#e2af80','#bbc7dc','#cb9bad'][i];c.fillRect(0,0,360,240);
+      c.beginPath();c.arc(74+90*i,64,40,0,2*Math.PI);c.fillStyle='#ffefbd';c.fill();
+      for(let j=0;j<3;j++){
+        c.fillStyle=['#88a197','#577f7a','#284b4d'][j];
+        c.beginPath();c.moveTo(0,240);c.lineTo(0,90+42*j);
+        c.quadraticCurveTo(80+j*30,210-i*28,360,50+j*55);c.lineTo(360,240);c.fill();
+      }
+      return canvas.toDataURL('image/png').split(',')[1];
+    })));
+    await page.getByRole('navigation',{name:'主导航'}).waitFor();
+    await page.evaluate(async({key,shape})=>{
+      const {newStudio}=await import('/src/data/studioStore.ts');
+      const at=new Date().toISOString();
+      const note={id:'quick-demo',title:'海湾假日',body:'原稿',revision:1,attachments:[],history:[],expansions:[],createdAt:at,updatedAt:at,
+        studio:{...newStudio('海湾',true),trip:{destination:'海湾',days:3},turns:[{id:'q1',at,question:'小众温泉',mode:'ideas',dialogue:true,basedOnBrief:0,
+          result:{noteId:'quick-demo',requestId:'q1',mode:'ideas',revision:1,at,shape,raw:shape.answer,sourceIds:['quick-demo@1'],stats:[],coverOnly:true}}]}};
+      localStorage.setItem(key,JSON.stringify({schema:1,decisions:[],notes:[note]}));
+    },{key,shape});
+    await open();
+    const base=(await readNote()).studio.turns;
+    await button('补资料 · 白沙温泉').waitFor();
+    await snap('initial');
+    await search.fill('篝火海滩');
+    await button('存到想去',form).waitFor();
+    await snap('quick');
+    await search.press('Enter');
+    await form.waitFor({state:'hidden'});
+    let studio=(await readNote()).studio;
+    assert.deepEqual(studio.favorites,[studio.userPlaces[0].key]);
+    assert.equal(studio.userPlaces[0].name,'篝火海滩');
+    assert.equal(studio.userPlaces[0].point.lat,undefined);
+    await transfer(search,'https://reserve.example.org/client/8');
+    await page.locator('input[aria-label="地点开放时间"][value="09:00–20:00"]').waitFor();
+    await button('将第 2 张设为封面',form).click();
+    await form.locator('.qds-capture-photo img').first().evaluate(el=>el.decode());
+    await snap('link');
+    assert.match(await field('保存到哪个地点').locator('option:checked').innerText(),/补到「白沙温泉」/);
+    assert.equal(await field('地点费用').inputValue(),'800 円');
+    await field('地点费用').fill('900 円');
+    await button('存到想去',form).click();
+    await form.waitFor({state:'hidden'});
+    studio=(await readNote()).studio;
+    assert.equal(studio.userPlaces.length,2);
+    assert.equal(studio.userPlaces[1].profile.fee,'900 円');
+    assert.equal(studio.userPlaces[1].capture.parent,true);
+    assert.equal(studio.userPlaces[1].point.lon,132.3456);
+    const saved=studio.userPlaces[1].capture.album;
+    assert.equal(saved.photos.length,2);
+    assert.equal(saved.cover,saved.photos[0].fileId);
+    assert.equal((await readNote()).attachments.length,2);
+    await page.locator('.qds-suggestion img[src^="blob:"]').first().waitFor();
+    await button('补资料 · 白沙温泉').click();
+    await button('移除第 2 张照片').click();
+    await button('撤销移除').click();
+    await button('移除第 1 张照片').click();
+    await form.locator('input[type=file]').setInputFiles({name:'own.png',mimeType:'image/png',buffer:Buffer.from(images[2],'base64')});
+    await button('保存补充',form).click();
+    await form.waitFor({state:'hidden'});
+    const edited=await readNote();
+    assert.equal(edited.attachments.length,2);
+    assert.equal(edited.attachments.some(f=>f.name==='own.png'),true);
+    assert.equal(await page.evaluate(id=>localStorage.getItem('attachment:'+id),saved.cover),null);
+    assert.notEqual(edited.studio.userPlaces[1].capture.album.cover,saved.cover);
+    await transfer(button('补资料 · 海风温泉'),'地址：南岸路 7 号\n时间：10:00～17:00\n门票：500 円','drop');
+    await field('粘贴地点资料').waitFor();
+    assert.equal(await field('地点地址').inputValue(),'南岸路 7 号');
+    await snap('supplement');
+    await field('粘贴地点资料').press('Control+Enter');
+    await form.waitFor({state:'hidden'});
+    await transfer(button('补资料 · 星野汤屋'),'https://reserve.example.org/slow');
+    await page.waitForFunction(()=>!!window.resume);
+    await field('地点备注').fill('看星星');
+    await button('先存到想去',form).click();
+    await form.waitFor({state:'hidden'});
+    await page.evaluate(()=>window.resume());
+    await page.waitForFunction(k=>JSON.parse(localStorage.getItem(k)).notes[0].studio.userPlaces.length===4,key);
+    await button('补资料 · 星野汤屋').click();
+    assert.equal(await field('地点备注').inputValue(),'看星星');
+    assert.equal(await field('地点地址').inputValue(),'');
+    await button('取消填写').click();
+    await search.fill('https://reserve.example.org/bad');
+    await button('重试',form).waitFor();
+    await field('地点名称').fill('松岛小馆');
+    assert.equal(await field('地点地址').count(),0);
+    await form.getByText('码头路 1 号').waitFor();
+    await snap('where');
+    await form.getByText('北岸路 16 号').click();
+    await button('更换地点 · 松岛小馆',form).waitFor();
+    assert.equal(await form.getByRole('combobox',{name:'地点名称'}).count(),0);
+    await button('更换地点 · 松岛小馆',form).click();
+    await form.getByText('码头路 1 号').click();
+    const googlePhotos=form.locator('.qds-capture-photo[data-origin=google]');
+    await googlePhotos.nth(1).waitFor();
+    await form.locator('.qds-where-card img').evaluate(el=>el.decode());
+    await snap('where-selected');
+    await button('清除地点',form).click();
+    assert.equal(await field('地点名称').inputValue(),'');
+    await field('地点名称').fill('松岛小馆');
+    await form.getByText('北岸路 16 号').waitFor();
+    await field('地点名称').press('ArrowDown');
+    await field('地点名称').press('Enter');
+    await form.getByText('北岸路 16 号').waitFor();
+    await googlePhotos.nth(1).waitFor();
+    assert.equal(await googlePhotos.count(),2);
+    assert.equal(await form.locator('img[src*="test-Port1"]').count(),0);
+    await button('补资料',form).click();
+    await field('粘贴地点资料').fill('https://reserve.example.org/both');
+    await form.locator('.qds-capture-photo[data-origin=link]').nth(1).waitFor();
+    await button('精简',form).click();
+    assert.equal(await form.locator('.qds-capture-photo').count(),4);
+    await button('将第 4 张设为封面').click();
+    await form.locator('.qds-capture-photo img').evaluateAll(nodes=>Promise.all(nodes.map(img=>img.decode())));
+    await snap('combined');
+    await button('移除第 4 张照片').click();
+    assert.equal(await googlePhotos.count(),1);
+    assert.equal(await form.locator('.qds-capture-photo[data-origin=link]').count(),2);
+    await button('存到想去',form).click();
+    await form.waitFor({state:'hidden'});
+    const searches=await page.evaluate(()=>window.lookups);
+    assert.deepEqual(searches.filter(q=>!/^篝火海滩(?: 海湾)?$/.test(q)),['松岛小馆 海湾']);
+    const pin=(await readNote()).studio.userPlaces[4].point;
+    assert.equal(pin.placeId,'Port2');
+    assert.equal(pin.address,'北岸路 16 号');
+    assert.equal(pin.personalPin,undefined);
+    const chosen=(await readNote()).studio.userPlaces[4].capture;
+    assert.equal(chosen.google,true);
+    assert.equal(chosen.album.photos.length,2);
+    assert.match(chosen.album.cover,/^google:/);
+    assert.match(chosen.album.hidden[0],/^google:/);
+    await page.setViewportSize({width:1100,height:690});
+    await transfer(search,'潮汐露台\n住所：码头路 8 号\n営業時間：09:00〜16:00\n料金：無料');
+    await field('地点开放时间').waitFor();
+    await button('更换地点 · 潮汐露台',form).waitFor();
+    await button('补资料',form).click();
+    await snap('compact');
+    assert.equal(await form.evaluate(el=>el.scrollWidth<=el.clientWidth),true);
+    await button('存到想去',form).click();
+    await form.waitFor({state:'hidden'});
+    await open();
+    await button('补资料 · 白沙温泉').click();
+    assert.equal(await field('地点费用').inputValue(),'900 円');
+    assert.equal(await form.locator('.qds-capture-photo').count(),2);
+    await form.locator('.qds-capture-photo img').first().evaluate(el=>el.decode());
+    await snap('reopened');
+    await button('取消填写').click();
+    const note=await readNote();
+    assert.equal(note.studio.userPlaces.length,6);
+    assert.equal(note.studio.favorites.length,6);
+    assert.deepEqual(note.studio.turns,base);
+    assert.equal(note.body,'原稿');
+    assert.equal(note.projectTripPlan,undefined);
+    assert.deepEqual(requests,['/client/8','/slow','/bad','/both']);
+    assert.deepEqual(errors,[]);
+    assert.equal(note.attachments.length,4);
+    assert.equal(JSON.stringify(note).includes('googleusercontent.com'),false);
+    await search.fill('https://reserve.example.org/slow-match');
+    await page.waitForFunction(()=>!!window.resume);
+    await field('地点名称').fill('月见温泉');
+    await button('补资料',form).click();
+    await field('地点费用').fill('本人填写');
+    await button('先存到想去',form).click();
+    await form.waitFor({state:'hidden'});
+    assert.equal((await readNote()).studio.userPlaces[6].profile.address,'');
+    await page.evaluate(()=>window.resume());
+    await page.waitForFunction(k=>JSON.parse(localStorage.getItem(k)).notes[0].attachments.length===6,key);
+    const late=await readNote();
+    assert.equal(late.studio.userPlaces.length,7);
+    assert.equal(late.studio.userPlaces[6].profile.fee,'本人填写');
+    assert.equal(late.studio.userPlaces[6].profile.address,'海湾市 北岸路 8 号');
+    assert.equal(late.studio.userPlaces[6].capture.album.photos.length,2);
+    assert.deepEqual(late.studio.turns,base);
+    await button('建地点').click();
+    await transfer(field('地点名称'),'南山小屋\n营业时间：11:00–20:00');
+    await button('更换地点 · 南山小屋',form).waitFor();
+    assert.equal(await field('地点开放时间').inputValue(),'11:00–20:00');
+    await form.getByText('手填地址或坐标').click();
+    await field('地点地址').fill('山下路 17 号');
+    await button('存到想去',form).click();
+    await form.waitFor({state:'hidden'});
+    const manual=(await readNote()).studio.userPlaces[7];
+    assert.equal(manual.point.address,'山下路 17 号');
+    assert.equal(manual.point.placeId,undefined);
+    assert.equal(manual.point.lat,undefined);
+    assert.equal((await page.evaluate(()=>window.lookups)).includes('unexpected agent'),false);
+    assert.deepEqual(errors,[]);
+    console.log('PASS additive link + Google photos, Google cover and hide, slow links, keyboard reselection, no stored Maps thumbnails');
+    console.log('PASS quick enter, paste, link gallery, cover, add/remove, drop, late mismatch, Google Maps, compact, reopen');
+  }catch(e){
+    await snap('failure');
+    console.error(errors,await page.locator('body').innerText().then(s=>s.slice(-950)));
+    throw e;
+  }
+});

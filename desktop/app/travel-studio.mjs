@@ -12,7 +12,7 @@ import {readIdeas,attachIdeaArticles,findIdeaSources,addedIdeaPages} from './tra
 import {travelRecommendations} from './travel-recommendations.mjs';
 import {withTravelCatalog} from './travel-catalog.mjs';
 import {offlinePlaces,placeAdviceGuide,searchPlaces,withTripOutline} from './travel-outline.mjs';
-import {dialogueGuide,dialogueShape,dialoguePreview,checkDialogueAttachments,recoverVenueCover} from './travel-dialogue.mjs';
+import {dialogueGuide,dialogueShape,dialoguePreview,checkDialogueAttachments,recoverVenueCover,fillPublicPins} from './travel-dialogue.mjs';
 import {composeFlights} from './travel-flights.mjs';
 import {gatherIdeaCovers,ideaRegions} from './travel-idea-photos.mjs';
 import {publicStops} from './travel-locations.mjs';
@@ -388,9 +388,12 @@ async function composeTurn(input,{connection,assist,signal,readLibrary,readAttac
       separateAlbums(saved.shape);
       return finishReview(saved);
     });
+    const pins=fillPublicPins(result,catalogJob,signal,
+      update=>report('checking',{text:result.shape.answer,preview:structuredClone(result),update})).catch(()=>{});
     await checkDialogueAttachments(result,attachments,{job:catalogJob,signal,page,probe,report,searchVenues,nativeImage,
       covers:nativeImage&&((shape,stop,progress)=>photos(shape,[],stop,progress,{nativeImage,probe,page})),
       ask:guide=>ask(guide,undefined,'idea-sources',randomUUID())});
+    await pins;
     guard();
     return result;
   }
@@ -528,6 +531,7 @@ async function composeTurn(input,{connection,assist,signal,readLibrary,readAttac
   if(coversOnly&&!shape.places.length)return result;
   const shareIdeas=()=>report('photos',{details:true,preview:structuredClone(result)});
   report('checking',{text:shape.answer,outline:shape.days.map(d=>d.name),preview:coversOnly?structuredClone(result):result});
+  const pins=ideas&&fillPublicPins(result,catalogJob,signal,shareIdeas).catch(()=>{});
   // The source pass and native image search start together. Read a late
   // page for photos only when its location is still missing a cover.
   const sources=ideas&&findIdeaSources(shape,guide=>ask(guide,undefined,'idea-sources',randomUUID()),
@@ -679,6 +683,7 @@ async function composeTurn(input,{connection,assist,signal,readLibrary,readAttac
     }
     delete p.albums;
   }
+  if(pins)await pins;
   const railway=await tracks;
   if(railway.length)ground.tracks=railway;
   guard();

@@ -3,7 +3,8 @@ import {rememberDialogueCover} from '../../../src/data/studioStore';
 import {atlasCover,canFindCover,createAtlasPreviews,publicCover} from '../../../src/data/placePreview';
 import {LoadingState} from '../../../src/components/ui/LoadingState';
 import {PlaceIllustration} from './PlaceIllustration';
-import {guidePhotos,usePlaceCover,type ViewPhoto} from './placeCovers';
+import {guidePhotos,placeAlbum,usePlaceCover,viewPhotoId,type ViewPhoto} from './placeCovers';
+import {acquireNotePicture} from '../../../src/components/knowledge/NoteThumbnail';
 import {useStudio} from './context';
 import {sceneHint} from '../../../src/data/placeContinuity';
 import {useEffect,useRef,useState,useSyncExternalStore,type ReactNode} from 'react';
@@ -25,7 +26,7 @@ export function useGuide(place:StudioPlace,enabled=true,first?:string){
   const key=JSON.stringify([place.key,point.label,point.address,point.matchNames,point.placeId,point.lat,point.lon,point.openSource,generation,attempt]);
   // Reuse an already displayed cover while the full album is loading.
   const dialogue=studio.turns.some(t=>t.id===place.turn&&t.dialogue);
-  const lookup=(!dialogue||!!attempt)&&!place.point.personalPin&&(!place.added||place.added.lookup||!!point.placeId);
+  const lookup=(!dialogue||!!attempt||!!place.capture?.google)&&!place.point.personalPin&&(!place.added||place.added.lookup||!!point.placeId);
   const {cover,online,repair}=usePlaceCover(note.id,place,lookup,true);
   useEffect(()=>{
     if(!online||!lookup||!enabled&&!attempt)return;
@@ -48,7 +49,8 @@ export function useGuide(place:StudioPlace,enabled=true,first?:string){
   // Loading Maps must not displace a photo the reader explicitly opened.
   const chosen=place.profile.photos.find(p=>p.url===first);
   if(chosen&&!photos.some(p=>p.url===first))photos.splice(7,1,chosen);
-  return {guide,photos,loading:lookup&&online&&!!(cover?.searching||cover?.repairing||(enabled||attempt)&&!result),
+  const album=placeAlbum(place,photos);
+  return {guide,photos:album,loading:lookup&&online&&!!(cover?.searching||cover?.repairing||(enabled||attempt)&&!result),
     issue:!lookup?undefined:online?result?.issue||cover?.issue:'已离线，联网后自动重试。',retry:()=>{
       retry(i=>i+1);
       const turn=studio.turns.find(t=>t.id===place.turn);
@@ -72,16 +74,18 @@ export function PlaceCover({place,children,count,compact}:{place:StudioPlace;chi
   const turn=studio.turns.find(t=>t.id===place.turn);
   const lookup=jobs?.find(j=>j.id===place.turn);
   const serverCover=!!place.profile.catalogAt&&place.profile.photos.some(p=>atlasCover(p.url));
-  const enabled=!serverCover&&!turn?.dialogue&&!lookup?.cancelled&&!turn?.stopped&&!turn?.dismissed&&!place.point.personalPin&&(!place.added||place.added.lookup);
+  const enabled=(!serverCover&&!turn?.dialogue||!!place.capture?.google)&&!lookup?.cancelled&&!turn?.stopped&&!turn?.dismissed&&!place.point.personalPin&&(!place.added||place.added.lookup);
   const {key,cover,online,fail,repair}=usePlaceCover(note.id,place,enabled,!visible);
   const [broken,skip]=useState<string[]>([]);
   const [ready,showMap]=useState('');
   useEffect(()=>{if(online)skip([])},[place.key,online]);
-  const google=enabled&&cover?.google||undefined;
-  const local=place.profile.photos.filter(p=>!broken.includes(p.url));
-  const attached=turn?.dialogue&&!turn.stopped&&!turn.dismissed&&
-    place.profile.photoLinks?.find(p=>!broken.includes(p.url)&&!!publicCover(p));
-  const backup=local[0]||attached||(!turn?.dialogue&&(cover?.wiki||cover?.preview));
+  const album=place.capture?.album;
+  const google=enabled&&cover?.google&&(!album?.photos.length&&!album?.cover||viewPhotoId(cover.google)===album?.cover)?cover.google:undefined;
+  const local=placeAlbum(place,place.profile.photos).filter(p=>!broken.includes(p.url));
+  const linked=place.profile.photoLinks?.filter(p=>!broken.includes(p.url)&&!album?.hidden.includes(p.url)&&!!publicCover(p));
+  const selected=album?.cover&&linked?.find(p=>p.url===album.cover);
+  const attached=turn?.dialogue&&!turn.stopped&&!turn.dismissed&&linked?.[0];
+  const backup=selected||local[0]||attached||(!turn?.dialogue&&(cover?.wiki||cover?.preview));
   const missing=visible&&enabled&&online&&!google&&!backup&&(place.added?.lookup||canFindCover(turn));
   const delay=cover?.searching&&!cover.issue?800:0;
   useEffect(()=>{
@@ -125,6 +129,26 @@ function thumbnail(url:string){
 type ImageProps={dialogue?:boolean;shared?:boolean;photo:ViewPhoto;alt:string;full?:boolean;zoom?:boolean;fail:()=>void;cover?:boolean;onReady?:()=>void};
 
 function SourceImage(props:ImageProps){
+  if(props.photo.fileId)return <SavedImage {...props}/>;
+  return <PublishedImage {...props}/>;
+}
+
+function SavedImage({photo,alt,full,fail,onReady}:ImageProps){
+  const {note}=useStudio();
+  const file=note.attachments.find(f=>f.id===photo.fileId);
+  const [url,show]=useState('');
+  const failed=useRef(fail);
+  failed.current=fail;
+  useEffect(()=>{
+    if(!file){failed.current();return}
+    let live=true;
+    const image=acquireNotePicture(note.id,file,full?'enlarged':'thumbnail');
+    void image.url.then(src=>{if(live)show(src)},()=>{if(live)failed.current()});
+    return ()=>{live=false;image.release()};
+  },[file?.id,note.id,full]);
+  return url?<img src={url} alt={alt} data-ready onLoad={onReady} onError={fail}/>:null;
+}
+function PublishedImage(props:ImageProps){
   const {photo,zoom,alt,cover,full,onReady}=props;
   // A live server cover is authoritative. Only supplementary guide photos
   // may use their packaged preview, never the cover of a search result.
@@ -260,7 +284,7 @@ export function Gallery({place,photos,loading,first,intent="",issue,retry}:{inte
       {loading&&list.length<8&&<LoadingState size="inline">正在加载更多照片</LoadingState>}
       {mosaic?<button type="button" onClick={()=>enlarge(true)}>查看照片与出处 <Icon name="chevron-right" size={12}/></button>:null}
       {active.authors?.length?active.authors.map(a=><a key={a.name+a.url} href={a.url||active.page} rel="noreferrer" target="_blank">{a.name}</a>):null}
-      <a target="_blank" rel="noreferrer" translate={active.google?'no':undefined} href={active.page}>{active.google?'Google Maps':active.credit||'图片来源'} <Icon name="external" size={11}/></a>
+      {active.page?<a target="_blank" rel="noreferrer" translate={active.google?'no':undefined} href={active.page}>{active.google?'Google Maps':active.credit||'图片来源'} <Icon name="external" size={11}/></a>:<span>{active.credit}</span>}
       {!atlasCover(active.url)&&atlasPreview(active)&&<small>预览图经缩放</small>}
       {active.license&&<a href={active.license} target="_blank" rel="noreferrer">{active.lic||'许可'}</a>}
     </figcaption>

@@ -140,7 +140,7 @@ contextBridge.exposeInMainWorld('quandeckDesktop', {
   importNoteDispatchFile: (project, file) => ipcRenderer.invoke('note-send-import-file', project, webUtils.getPathForFile(file), file.size, file.type),
   onOutcomeGuideProgress: callback => on('project-outcome-progress', callback),
   openTaskWebPreview: (url,modal) => ipcRenderer.invoke('task-web-preview', url,modal),
-  readTripGuide: url => ipcRenderer.invoke('trip-read-guide',url),
+  readTripGuide: (url,mode) => ipcRenderer.invoke('trip-read-guide',url,mode),
   sharedPreview: (url,hint) => ipcRenderer.invoke('note-shared-preview',url,hint),
   openGoogleTransitPlanner: input => ipcRenderer.invoke('google-transit-planner', input),
   noteRouteChoices,

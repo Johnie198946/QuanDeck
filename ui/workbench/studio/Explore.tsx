@@ -21,6 +21,7 @@ import {mapOverview} from '../../../src/integration/placeLookup';
 import {StopNote} from './StopNote';
 import {editStudio,openIdeaAlbum} from '../../../src/data/studioStore';
 import {Favorite} from './PlaceFavorite';
+import {placeDrop} from './PlaceCapture';
 import {placeFit,placeService} from '../../../src/data/tripBookings';
 import {Mark} from './StudioTools';
 import {compactDate} from './Schedule';
@@ -30,7 +31,7 @@ import {Gallery,Picture,PlaceCover,useGuide} from './Pictures';
 import {useStudio,message} from './context';
 
 export function PlaceTile({place,choose}:{place:StudioPlace;choose?:{label:string;act:()=>void}}){
-  const {open,arrange,plan,studio,places}=useStudio();
+  const {open,arrange,plan,studio,places,capturePlace}=useStudio();
   const visit=plannedVisits(plan,place.key)[0];
   const fit=placeFit(place,studio,plan);
   const info=place.profile;
@@ -40,7 +41,7 @@ export function PlaceTile({place,choose}:{place:StudioPlace;choose?:{label:strin
   const camera=!visit&&!pass&&studio.favorites.includes(place.key)?relatedViewpoints(plan,places,place)[0]:undefined;
   const day=visit?.day??pass?.day??camera?.day??-1;
   const date=day>=0?travelDay(plan?.schedule?.startDate,day):'';
-  return <article className="qds-tile" data-idea-key={place.key}>
+  return <article className="qds-tile" data-idea-key={place.key} {...placeDrop(capturePlace,place)}>
     <button type="button" className="qds-tile-open" aria-label={'查看'+place.name} onClick={()=>open(place)}>
       <PlaceCover place={place} count>
         {day>=0&&<b>{date?compactDate(date,day):'第 '+(day+1)+' 天'} {pass?'途经':camera?.label||'已排'}</b>}
@@ -173,7 +174,7 @@ const search=(p:StudioPlace,site:'social'|'web'|'image')=>{
   return site==='social'?'https://www.xiaohongshu.com/search_result?keyword='+key:'https://www.google.com/search?'+(site==='image'?'tbm=isch&':'')+'q='+key;
 };
 export function PlaceSheet({initial,close,photo}:{initial:StudioPlace;close:()=>void;photo?:string}){
-  const {note,places,arrange,locate,ask,busy,plan,studio}=useStudio();
+  const {note,places,arrange,locate,ask,busy,plan,studio,capturePlace}=useStudio();
   const [stack,set]=useState<{place:StudioPlace;top:number}[]>([{place:initial,top:0}]);
   const current=stack.at(-1)!;
   const place=places.find(p=>p.key===current.place.key)||current.place;
@@ -239,7 +240,15 @@ export function PlaceSheet({initial,close,photo}:{initial:StudioPlace;close:()=>
     <div className="qds-dialog-scroll" ref={box} key={place.key}>
       <Gallery intent={studio.seed} key={place.key} first={first} place={place} photos={album} loading={fetching||loading} issue={issue} retry={retry}/>
       <div className="qds-desc">
-        <span className="qds-meta">{[place.region,place.kind,place.local!==place.name?place.local:''].filter(Boolean).join(' · ')}</span>
+        <div className="qds-section-head">
+          <span className="qds-meta">{[place.region,place.kind,place.local!==place.name?place.local:''].filter(Boolean).join(' · ')}</span>
+          {places.some(item=>item.key===place.key)&&<button type="button" className="qds-text qds-edit-venue" onClick={()=>capturePlace({place})}>
+            <Icon name="pencil" size={14}/>{place.capture?'编辑资料':'补资料'}</button>}
+        </div>
+        {place.capture&&<div className="qds-captured-source">
+          <span><Icon name="check" size={14}/>我的补充 · 仅本次旅行</span>
+          {place.capture.url&&<a target="_blank" rel="noreferrer" href={place.capture.url}>{new URL(place.capture.url).hostname} <Icon name="external" size={12}/></a>}
+        </div>}
         <a href={pointUrl(personal||place.point)} target="_blank" rel="noreferrer" className="qds-address"><Icon name="map-pin" size={15}/>{[personal&&'我的坐标',address,place.pinLabel&&'定位点 · '+place.pinLabel].filter(Boolean).join('　')||'在 Google 地图查看位置'}<Icon name="external" size={12}/></a>
         {visits.map(v=><div className="qds-place-memo" key={v.item.id}>
           <button type="button" className="qds-text" onClick={()=>arrange(v.item,v.day)}>

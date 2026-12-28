@@ -1,5 +1,5 @@
 import {useTripPlaces} from '../useTripPlaces';
-import {useEffect,useId,useMemo,useState} from 'react';
+import {useEffect,useId,useMemo,useRef,useState} from 'react';
 import {Icon} from '../../../src/components/ui/Icon';
 import {matchTripPlaces} from '../../../src/data/tripCatalog';
 import {tripSearchArea} from '../../../src/data/tripPlaceScope';
@@ -13,7 +13,7 @@ import {Favorite} from './PlaceFavorite';
 import {useStudio} from './context';
 
 export function TripFinder(){
-  const {places,studio,plan,locate,collectText,open,arrange,day,ask,busy,go,showDay}=useStudio();
+  const {places,studio,plan,locate,capturePlace,open,arrange,day,ask,busy,go,showDay}=useStudio();
   const [query,type]=useState('');
   const [active,highlight]=useState(-1);
   const id=useId();
@@ -22,11 +22,12 @@ export function TripFinder(){
   const results=useMemo(()=>matchTripPlaces(query,places,false,lookup.rows),[query,places,lookup.rows]);
   const text=query.trim();
   const [importing,showImport]=useState(false);
+  const autoImport=useRef<number|undefined>(undefined);
   const link=guideLink(text);
   useEffect(()=>{
     if(!link)return;
-    const timer=window.setTimeout(()=>showImport(true),450);
-    return ()=>window.clearTimeout(timer);
+    autoImport.current=window.setTimeout(()=>showImport(true),450);
+    return ()=>window.clearTimeout(autoImport.current);
   },[link]);
   function update(value:string){type(value);highlight(-1)}
   function explore(){
@@ -39,9 +40,8 @@ export function TripFinder(){
       e.preventDefault();
       const place=results[active]??results[0];
       if(link||/^https?:/i.test(text))showImport(true);
-      else if(lookup.loading)explore();
       else if(place)open(place);
-      else if(text)collectText(text);
+      else if(text)capturePlace({text,saved:()=>update('')});
     }}>
       <Icon name="search" size={17}/>
       <input type="search" aria-label="搜索旅行地点" placeholder="搜地点、玩法或粘贴链接" value={query} maxLength={2048}
@@ -75,8 +75,10 @@ export function TripFinder(){
             <button type="button" className="qds-action" onClick={()=>arrange(placeItem(p),day,undefined,undefined,p.added?p:undefined)}>加入行程</button>}
         </div>;
       })}
-      {!link&&!lookup.loading&&!results.length&&text.length<=180&&!/^https?:/i.test(text)&&<button type="button" className="qds-action"
-        onClick={()=>arrange(newTripItem(text),day)}><Icon name="plus" size={14}/>作为自定义安排加入行程</button>}
+      {!results.length&&(link||!lookup.loading&&text.length<=180&&!/^https?:/i.test(text))&&<div className="qds-actions">
+        <button type="button" className="qds-action" onClick={()=>{window.clearTimeout(autoImport.current);capturePlace({text,saved:()=>update('')})}}><Icon name="map-pin" size={14}/>创建地点</button>
+        {!link&&<button type="button" className="qds-action" onClick={()=>arrange(newTripItem(text),day)}><Icon name="plus" size={14}/>作为自定义安排加入行程</button>}
+      </div>}
     </div>}
   </section>;
 }

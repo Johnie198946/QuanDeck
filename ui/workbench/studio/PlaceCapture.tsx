@@ -1,0 +1,238 @@
+import {useEffect,useMemo,useRef,useState,type RefObject,type DragEvent} from 'react';
+import {Icon} from '../../../src/components/ui/Icon';
+import {ModalDialog,DialogCloseButton} from '../../../src/components/ui/ModalDialog';
+import {saveTripPlace} from '../../../src/data/studioStore';
+import {detailFields,fieldTitle,matchingPlace,pagePlace,placeClip,placeFold,samePlaceName,
+  type PlaceClip,type PlaceDetails} from '../../../src/data/tripPlaceCapture';
+import {CaptureLocation} from './CaptureLocation';
+import {CapturePhotos,droppedPictures,useCapturePhotos,type PhotoSelection} from './CapturePhotos';
+import type {StudioPlace} from '../../../src/data/travelStudio';
+import {desktopHost} from '../../../src/integration/desktop';
+import {message,useStudio} from './context';
+import './place-capture.css';
+
+export type PlaceEditor={place?:StudioPlace;text?:string;files?:File[];saved?:(place:StudioPlace)=>void};
+type Props=PlaceEditor&{inline?:boolean;full?:boolean;formRef?:RefObject<HTMLFormElement|null>;done:(place:StudioPlace)=>void};
+const editable=[...detailFields,'coordinates'] as const;
+const failed:PlaceClip={warning:'没读到公开资料，可以先填名字或粘贴原文。',fields:{}};
+
+function readPage(url:string){
+  const open=desktopHost()?.readTripGuide;
+  const text=Promise.resolve().then(async()=>{
+    if(!open)throw Error();
+    const preview=await open(url,'place');
+    const clip=pagePlace(preview);
+    return {clip:{...clip,images:preview.images},key:!clip.warning&&preview.photoKey};
+  }).catch(()=>({clip:failed,key:undefined}));
+  const complete=text.then(async({clip,key}):Promise<PlaceClip>=>{
+    if(!key||!open)return clip;
+    try{return {...clip,images:(await open(key,'place-images')).images}}
+    catch{return {...clip,imageIssue:true}}
+  });
+  return {text,complete};
+}
+function usePage(url?:string){
+  const [attempt,setAttempt]=useState(0);
+  const [result,show]=useState<{url:string;attempt:number;clip:PlaceClip;gallery?:boolean}>();
+  const current=result?.url===url&&result?.attempt===attempt?result:undefined;
+  const pending=useRef<{url:string;attempt:number;reading:ReturnType<typeof readPage>}|undefined>(undefined);
+  function read(){
+    if(!url)return;
+    if(pending.current?.url===url&&pending.current.attempt===attempt)return pending.current.reading;
+    const reading=readPage(url);
+    pending.current={url,attempt,reading};
+    return reading;
+  }
+  useEffect(()=>{
+    if(!url)return;
+    let live=true;
+    const id=window.setTimeout(()=>{
+      const job=read()!;
+      void job.text.then(({clip,key})=>{if(live)show({url,attempt,clip,gallery:!!key})});
+      void job.complete.then(clip=>{if(live)show({url,attempt,clip})});
+    },250);
+    return ()=>{live=false;window.clearTimeout(id)};
+  },[url,attempt]);
+  return {current:current?.clip,gallery:current?.gallery,loading:!!url&&!current,
+    retry:()=>setAttempt(n=>n+1),read:()=>read()?.complete};
+}
+
+export function PlaceCapture({place,files,text='',inline,full,formRef,done}:Props){
+  const {studio,note,places,notify,jobs}=useStudio();
+  const [scope]=useState({brief:studio.briefRevision,membership:studio.membershipRevision});
+  const [extra,paste]=useState(inline?'':text);
+  const [expanded,expand]=useState(!inline||!!full);
+  const [edits,edit]=useState<PlaceDetails>({});
+  const [location,setLocation]=useState<PhotoSelection>();
+  const [selected,select]=useState('');
+  const [pastes,resetPicker]=useState(0);
+  const [confirmSource,confirm]=useState(false);
+  const [error,fail]=useState('');
+  const [saving,save]=useState(false);
+  const lock=useRef(false);
+  const original=useMemo(()=>placeClip(inline?text:''),[inline,text]);
+  const clip=useMemo(()=>placeClip(extra),[extra]);
+  const input={...original.fields,...clip.fields};
+  const url=input.url;
+  const page=usePage(clip.map||!clip.fields.url&&original.map?undefined:url);
+  const fromWeb=page.current?.fields;
+  const candidate={...fromWeb,...input};
+  const name=edits.name??candidate.name??'';
+  const available=places.filter(p=>!p.profile.catalogAt&&p.suggested);
+  const match=matchingPlace({...candidate,...edits,name},places);
+  const chosen=place||places.find(p=>p.key===selected)||match;
+  const target=(chosen&&places.find(p=>p.key===chosen.key))??chosen;
+  const different=!!(target&&candidate.name&&!samePlaceName(candidate.name,target.name,target.local)||
+    fromWeb?.name&&input.name&&!samePlaceName(fromWeb.name,input.name,target?.local));
+  const conflict=!!target&&!!candidate.address&&!!target.profile.address&&placeFold(candidate.address)!==placeFold(target.profile.address);
+  const held=(different||conflict)&&!confirmSource;
+  const google=edits.provider===undefined?
+    target&&(target.capture?.google||target.point.placeId&&target.added?.lookup)?{point:target.point}:undefined:
+    edits.provider?location:undefined;
+  const album=useCapturePhotos(target,url,held?undefined:page.current?.images,files,google);
+  const picked:PlaceDetails={name:target?.name||name,...(url||edits.url)&&{url:url||edits.url},
+    placeId:edits.provider!==undefined?edits.placeId:!held?candidate.placeId:undefined,provider:edits.provider};
+  for(const key of editable){
+    if(edits[key]!==undefined)picked[key]=edits[key];
+    else if(!held&&candidate[key]&&!(key==='coordinates'?target?.point.lat!=null||target?.point.placeId:target?.profile[key]))
+      picked[key]=candidate[key];
+  }
+  const count=editable.filter(k=>picked[k]&&edits[k]===undefined).length;
+  const active=!!target&&jobs?.some(j=>j.id===target.turn&&j.background);
+  const warning=original.warning||clip.warning||(page.current===failed&&picked.name?.trim()?
+    '网页暂时无法读取，已保留链接。':page.current?.warning);
+  const quick=!!(inline&&!expanded&&!url&&!count&&name&&!target&&!original.warning&&edits.provider===undefined);
+  const busy=page.loading||page.gallery||active;
+  const field=(key:typeof editable[number])=>picked[key]??(key==='coordinates'?
+    target?.point.lat!=null&&target.point.lon!=null?target.point.lat+', '+target.point.lon:'':target?.profile[key]||'');
+  const fields=detailFields.filter(k=>k!=='address'&&(expanded||picked[k]!==undefined));
+  const already=target&&studio.favorites.includes(target.key);
+  const submit=already?'保存补充':busy?'先存到想去':'存到想去';
+  const update=(patch:PlaceDetails)=>{edit(e=>({...e,...patch}));fail('')};
+  function changeText(s:string){paste(s);confirm(false);fail('')}
+  function chooseLocation(patch:PlaceDetails,point:PhotoSelection['point'],thumbnail?:PhotoSelection['thumbnail']){
+    setLocation(patch.provider?{point,thumbnail}:undefined);
+    update(patch);
+  }
+  async function submitPlace(values=picked){
+    if(lock.current)return;
+    if(!values.name?.trim()){fail('填个地点名就能先保存。');return}
+    lock.current=true;save(true);fail('');
+    try{
+      const saved=await saveTripPlace(note.id,{...scope,fields:values,target:place||target},
+        (page.loading||page.gallery)&&!held?page.read():undefined,album.edit);
+      notify(saved.name+(already?' 的资料已更新':' 已存到想去'));
+      done(saved);
+    }catch(e){lock.current=false;save(false);fail(message(e))}
+  }
+  return <form className="qds-place-capture" aria-label="地点资料" ref={formRef}
+    onPaste={e=>{
+      const items=droppedPictures(e.clipboardData.files);
+      if(items.length){e.preventDefault();e.stopPropagation();album.add(items);return}
+      const text=e.clipboardData.getData('text/plain').trim();
+      if(e.target instanceof HTMLInputElement&&e.target.role==='combobox'&&/[\r\n]|https?:\/\//iu.test(text)){
+        e.preventDefault();e.stopPropagation();
+        changeText(text);
+        resetPicker(n=>n+1);
+      }
+    }}
+    onDragOver={e=>{if(e.dataTransfer.types.includes('Files')){e.preventDefault();e.stopPropagation()}}}
+    onDrop={e=>{
+      const items=droppedPictures(e.dataTransfer.files);
+      if(items.length){e.preventDefault();e.stopPropagation();album.add(items)}
+    }}
+    onSubmit={e=>{e.preventDefault();void submitPlace()}}
+    onKeyDown={e=>{
+      if(e.key==='Enter'&&!e.nativeEvent.isComposing&&(e.metaKey||e.ctrlKey)){
+        e.preventDefault();void submitPlace();
+      }
+    }}>
+    <div className="qds-capture-body">
+      {(!inline||expanded)&&<textarea aria-label="粘贴地点资料" placeholder="粘贴官网、地图链接，或一整段介绍" rows={2} maxLength={8192}
+        value={extra} onChange={e=>changeText(e.target.value)}
+        onDrop={e=>{const value=dropText(e);if(value)changeText(value)}}/>}
+      {inline&&url&&!place&&available.length>0&&<label className="qds-capture-target">
+        <Icon name="map-pin" size={14}/>
+        <select aria-label="保存到哪个地点" value={selected} onChange={e=>{select(e.target.value);confirm(false);edit({});fail('')}}>
+          <option value="">{match?'补到「'+match.name+'」':'新建地点'}</option>
+          {available.filter(p=>p.key!==match?.key).map(p=><option key={p.key} value={p.key}>补到「{p.name}」{p.region&&' · '+p.region}</option>)}
+        </select>
+      </label>}
+      {!quick&&<CaptureLocation key={selected+pastes} fixed={!!(place||selected)} name={picked.name||''} local={target?.local}
+        region={target?.region||studio.trip?.destination} address={field('address')} cover={album.items[0]}
+        located={!!(field('coordinates')||picked.placeId||edits.provider===undefined&&target?.point.placeId)}
+        change={update} pick={chooseLocation}/>}
+      {(!quick||album.items.length>0)&&<CapturePhotos album={album} loading={page.gallery} failed={page.current?.imageIssue}/>}
+      {(url||warning||active||count>0)&&<div className="qds-capture-status" role="status">
+        <span>{warning|| (page.loading?'正在读网页，可先保存':held?'资料与原卡不同，暂时只保留链接':count?'已填入 '+count+' 项，可直接修改':
+          active?'正在补充公开资料，只填空白项':url?'链接将保留在地点卡里':'')}</span>
+        {page.current===failed&&<button type="button" className="qds-text" onClick={page.retry}>重试</button>}
+        {held&&!warning&&<button type="button" className="qds-text" onClick={()=>confirm(true)}>仍用这份资料</button>}
+      </div>}
+      {held&&candidate.name&&<small className="qds-meta">识别为「{candidate.name}」{conflict&&' · '+candidate.address}</small>}
+      {fields.map(key=><label key={key} className="qds-capture-line" data-filled={!!picked[key]&&edits[key]===undefined||undefined}>
+        <span>{fieldTitle[key]}</span>
+        <input aria-label={'地点'+fieldTitle[key]} value={field(key)} maxLength={key==='tips'?500:260}
+          placeholder="选填" onChange={e=>update({[key]:e.target.value})}/>
+      </label>)}
+      {expanded&&<details className="qds-capture-manual">
+        <summary>手填地址或坐标</summary>
+        <label className="qds-capture-line"><span>地址</span><input aria-label="地点地址" maxLength={260} placeholder="选填"
+          value={field('address')} onChange={e=>update({address:e.target.value,coordinates:'',placeId:undefined,provider:false})}/></label>
+        <label className="qds-capture-line"><span>坐标</span><input aria-label="地点坐标" maxLength={60} placeholder="纬度, 经度"
+          value={field('coordinates')} onChange={e=>update({coordinates:e.target.value,placeId:undefined,provider:false})}/></label>
+      </details>}
+      {error&&<span role="alert">{error}</span>}
+    </div>
+    <div className="qds-capture-actions">
+      {inline?<button type="button" className="qds-text" aria-expanded={expanded} onClick={()=>expand(!expanded)}>
+        <Icon name={expanded?'chevron-down':'pencil'} size={14}/>{expanded?'精简':'补资料'}</button>:
+        <span className="qds-meta">只存本次旅行</span>}
+      <button type="submit" className="qr-primary-action" disabled={saving||!picked.name?.trim()}>
+        <Icon name={already?'check':'plus'} size={15}/>{saving?'正在保存':submit}
+      </button>
+    </div>
+  </form>;
+}
+
+export function PlaceCaptureDialog({editor,close}:{editor:PlaceEditor;close:()=>void}){
+  const title=editor.place?'补充「'+editor.place.name+'」':'创建地点';
+  return <ModalDialog className="qds-modal qds-capture-dialog" aria-label={title} onDismiss={close} initialFocus="textarea" dismissOnBackdrop>
+    <header><strong>{title}</strong><DialogCloseButton label="取消填写" onClick={close}/></header>
+    <PlaceCapture {...editor} done={p=>{close();editor.saved?.(p)}}/>
+  </ModalDialog>;
+}
+
+export function dropText(e:DragEvent){
+  if(e.dataTransfer.files.length)return;
+  const text=e.dataTransfer.getData('text/uri-list').split(/\r?\n/u).find(line=>line&&!line.startsWith('#'))||
+    e.dataTransfer.getData('text/plain');
+  if(text){e.preventDefault();e.stopPropagation();return text.trim()}
+}
+
+// No clipboard reads on hover. Only the data in this paste or drop event
+// enters the preview, and the user confirms before anything is written.
+export function placeDrop(open:(value:PlaceEditor)=>void,place:StudioPlace){
+  return {
+    onDragOver:(e:DragEvent<HTMLElement>)=>{
+      if(!e.dataTransfer.types.some(t=>t==='text/plain'||t==='text/uri-list'||t==='Files'))return;
+      e.preventDefault();e.stopPropagation();e.dataTransfer.dropEffect='copy';e.currentTarget.dataset.drop='true';
+    },
+    onDragLeave:(e:DragEvent<HTMLElement>)=>{
+      if(!e.currentTarget.contains(e.relatedTarget as Node|null))delete e.currentTarget.dataset.drop;
+    },
+    onDrop:(e:DragEvent<HTMLElement>)=>{
+      delete e.currentTarget.dataset.drop;
+      const files=droppedPictures(e.dataTransfer.files);
+      if(files.length){e.preventDefault();e.stopPropagation();open({place,files});return}
+      const text=dropText(e);
+      if(text)open({place,text});
+    },
+    onPaste:(e:React.ClipboardEvent<HTMLElement>)=>{
+      const files=droppedPictures(e.clipboardData.files);
+      if(files.length){e.stopPropagation();e.preventDefault();open({place,files});return}
+      const text=e.clipboardData.getData('text/plain').trim();
+      if(text){e.stopPropagation();e.preventDefault();open({place,text})}
+    },
+  };
+}
