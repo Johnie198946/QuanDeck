@@ -65,6 +65,7 @@ import { protectDraft } from './secure-envelope.mjs';
 import { createOnlineClient } from './online-client.mjs';
 import { createRecommendationCatalog } from './travel-recommendations.mjs';
 import { travelRequest } from './travel-topics.mjs';
+import { localAtlasPage } from './travel-outline.mjs';
 import { createDeviceKeys } from './device-keys.mjs';
 import { openProtectedStore } from './workspace-protection.mjs';
 import { decodeApplePhoto, previewOwnedAttachment, knowledgeAttachment, previewKnowledgeAttachment, createAttachmentPreview, previewTaskAttachment, previewOutputAttachment, previewDiscussionAttachment, PREVIEW_EXTENSIONS } from './attachment-preview.mjs';
@@ -1816,7 +1817,7 @@ if (ownsInstance) app.whenReady().then(async () => {
         !input.operation&&!input.flight&&!input.expandIdeas&&savedTurn.question===input.question&&savedTurn.mode===input.mode&&
         (input.dialogue||input.mode==='plan'&&input.planBrief&&!input.planBrief.resumeDays)&&
         outlineScope(studio,savedTurn,note.projectTripPlan);
-      const catalog=(topics||route)&&online.travelCatalog();
+      const catalog=(topics||route)&&online.travelCatalog(topics?localAtlasPage:undefined);
       const covers=topics&&catalog&&!input.dialogue?turnCovers.begin(event.sender.id,input):undefined;
       const result=await composeStudio(input,{connection,signal,askAgentPermission,searchVenues,nativeImage,parseWorkAnswer,readCardMedia,railCache:app.getPath('userData'),
         // Structured studies already get the same selected lens from editionContext.

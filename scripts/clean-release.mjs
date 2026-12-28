@@ -8,7 +8,7 @@ export const POLICY_VERSION = 1;
 export const APP_FILES = new Set([
   'agent-tool-library.mjs', 'agent-toolkit.mjs',
   'online-client.mjs', 'online-materials.mjs', 'material-index.mjs', 'travel-catalog.mjs', 'travel-topics.mjs',
-  'travel-outline.mjs', 'travel-atlas.json',
+  'travel-outline.mjs', 'travel-atlas.json', 'travel-index.json',
   'device-keys.mjs', 'secure-envelope.mjs', 'protected-attachments.mjs', 'protected-backup.mjs',
   'workspace-protection.mjs', 'workspace-database.mjs', 'folder-identity.mjs',
   'chat-channels.mjs', 'travel-dialogue.mjs', 'travel-recommendations.mjs', 'travel-recommendations.json', 'window-updates.mjs',

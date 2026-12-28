@@ -9,7 +9,7 @@ import {readGoogleNoteGuide} from '../map/searchGoogleNotePlaces';
 import {noteMapGeneration,subscribeNoteMapGeneration} from '../map/noteMapSession';
 import {guideIssue} from '../PlaceGuidePanel';
 
-export type ViewPhoto=TravelPhotoRef & {authors?:PlaceGuide['photos'][number]['authors'];google?:boolean;cached?:boolean};
+export type ViewPhoto=TravelPhotoRef & {preview?:string;authors?:PlaceGuide['photos'][number]['authors'];google?:boolean;cached?:boolean};
 
 export function guidePhotos(place:StudioPlace,guide?:PlaceGuide){
   const photos:ViewPhoto[]=[];

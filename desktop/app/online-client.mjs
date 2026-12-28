@@ -111,11 +111,33 @@ export function createOnlineClient({devices,dialogs,project,openExternal,fetcher
   // Only the native travel flow gets these two operations. Capture the current
   // lifetime so logout/shutdown cancels pending work, even for a guest. Neither
   // operation ever sends a bearer, even while an account is connected.
-  function travelCatalog(){
-    const {request}=transport(session);
+  function travelCatalog(localPage){
+    const {request,active}=transport(session);
+    // This object belongs to one public lookup. Stay on the same edition
+    // for subsequent pages after a slow connection, never for a new turn.
+    let local=false;
     const post=(path,body,signal)=>request(base+'/travel/'+path,{method:'POST',body,signal,anonymous:true});
     return {
-      search:(keys,signal,page=0)=>post('search',page?{keys,page}:{keys},signal),
+      async search(keys,signal,page=0){
+        active();
+        signal?.throwIfAborted();
+        const snapshot=localPage?.(keys,page);
+        if(snapshot&&page&&local)return snapshot;
+        local=false;
+        // On the first screen, allow a short head start for a newer page.
+        // A packaged result must never mask a refusal or logout.
+        const deadline=snapshot&&AbortSignal.timeout(125);
+        const stop=deadline&&signal?AbortSignal.any([signal,deadline]):deadline||signal;
+        try{
+          return await post('search',page?{keys,page}:{keys},stop);
+        }catch(error){
+          active();
+          signal?.throwIfAborted();
+          if(!snapshot||error.status||error.message!==unavailable)throw error;
+          local=true;
+          return snapshot;
+        }
+      },
       publish:(items,signal)=>post('cards',{items},signal),
     };
   }

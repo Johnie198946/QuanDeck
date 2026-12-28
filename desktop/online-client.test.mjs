@@ -331,3 +331,31 @@ test('sign-in and agreement are explicit, expiry clears the session and booking 
   await assert.rejects(command(search),/登录/);
   assert.equal((await command({op:'status'})).signedIn,false);
 });
+
+test('public travel snapshots tolerate a slow first page, never cancellation, logout or a refusal',async()=>{
+  const keys=['d'.repeat(64)];
+  let sends=0,mode='slow';
+  const client=createOnlineClient({async fetcher(url,{signal,headers,body}){
+    sends++;
+    assert.ok(url.endsWith('/travel/search'));assert.ok(!headers.Authorization);
+    assert.deepEqual(JSON.parse(body),{keys});
+    if(mode==='slow') await new Promise((resolve,reject)=>{
+      const timeout=setTimeout(()=>reject(Error('test timeout')),1400);
+      signal.addEventListener('abort',()=>{clearTimeout(timeout);reject(signal.reason);},{once:true});
+    });
+    return response({items:['current']},mode);
+  }});
+  const snapshot=(_,page)=>({local:true,items:[page]});
+  const guest=client.travelCatalog(snapshot);
+  assert.deepEqual(await guest.search(keys),{local:true,items:[0]});
+  assert.deepEqual(await guest.search(keys,undefined,1),{local:true,items:[1]});
+  assert.equal(sends,1);
+  const c=new AbortController(), pending=guest.search(keys,c.signal);
+  c.abort();await assert.rejects(pending,{name:'AbortError'});
+  const active=guest.search(keys);
+  client.logout();await assert.rejects(active,/登录已结束/);
+  await assert.rejects(guest.search(keys),/登录已结束/);
+  for(mode of [401,403,428,429])await assert.rejects(client.travelCatalog(snapshot).search(keys),{status:mode});
+  mode=200;
+  assert.deepEqual(await client.travelCatalog(snapshot).search(keys),{items:['current']});
+});

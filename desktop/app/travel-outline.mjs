@@ -9,6 +9,32 @@ function firstPage(key){
   pages??=JSON.parse(readFileSync(new URL('./travel-atlas.json',import.meta.url),'utf8'));
   return (pages[key]??[]).map(row=>({...row,key,atlas:1}));
 }
+// Only anonymous, public trips can request this snapshot. Extra memberships
+// refer back to the compact itinerary pages when their cards are identical.
+let index,bySource;
+export function localAtlasPage(keys,page=0,now=Date.now()/1000){
+  if(!Array.isArray(keys)||!keys.length||keys.length>4||new Set(keys).size!==keys.length||
+    !keys.every(k=>typeof k==='string'&&/^[0-9a-f]{64}$/.test(k))||
+    !Number.isInteger(page)||page<0||page>31)return;
+  try{
+    index??=JSON.parse(readFileSync(new URL('./travel-index.json',import.meta.url),'utf8'));
+    pages??=JSON.parse(readFileSync(new URL('./travel-atlas.json',import.meta.url),'utf8'));
+    bySource??=new Map(Object.values(pages).flat().map(row=>[row.source,row]));
+    const items=[];
+    for(const key of keys){
+      const group=index.topics[key];
+      if(!group&&!pages[key])return;
+      const raw=group?group.map(id=>{
+        const row=index.places[id];
+        return typeof row==='string'?bySource.get(row):row;
+      }):pages[key];
+      const live=raw.filter(v=>v&&v.recorded>now-180*86400&&v.recorded<=now+300);
+      if(!live.length)return;
+      for(const row of live.slice(page*6,page*6+6))items.push({...row,key,atlas:1});
+    }
+    return {items:structuredClone(items),local:true};
+  }catch{return}
+}
 function groupsFor(request,rows){
   let local=false;
   const seen=new Set();

@@ -314,7 +314,7 @@ export async function withTravelCatalog(input,options,generate,recoverCover){
   }
   guard(true);
   const facts=new Map();
-  let cards=[],unavailable=false;
+  let cards=[],unavailable=false,snapshot=false;
   if(catalog){
     try{
       const stop=AbortSignal.any([signal,AbortSignal.timeout(1800)]);
@@ -325,6 +325,7 @@ export async function withTravelCatalog(input,options,generate,recoverCover){
         const result=await catalog.search(keys,stop,page);
         if(!Array.isArray(result?.items)||result.items.length>24)throw Error('invalid catalogue');
         guard();
+        if(result.local===true)snapshot=true;
         all.push(...result.items);
         cards=selection(all,topics,limit,seen);
         if(!seen||cards.length>=limit||!keys.some(key=>result.items.filter(
@@ -338,6 +339,7 @@ export async function withTravelCatalog(input,options,generate,recoverCover){
   // Reserve at least one slot per missing destination.
   if(!seen)cards=cards.slice(0,limit-missing.length);
   let cached=cards.length?recalled(input,topics,cards):undefined;
+  if(cached&&snapshot)cached.catalog.local=true;
   // A fresh text-only card can answer a general request, but it does
   // not satisfy a request that explicitly asks for photos.
   const needsPhoto=input.dialogue&&/照片|相片|图片|实景图|配图/u.test(input.question);
@@ -422,7 +424,7 @@ export async function withTravelCatalog(input,options,generate,recoverCover){
   if(!result.shape||!result.shape.places.length&&!cached)return result;
   result=combine(result,cached,input.dialogue?36:limit,input.dialogue);
   if(catalog)await publish(cardsToPublish(topics,result.shape,facts,cards,options.publicTrip.cover));
-  result.catalog={reused:result.catalog?.reused??0,saved,
+  result.catalog={reused:result.catalog?.reused??0,saved,...snapshot&&{local:true},
     ...(!catalog||unavailable)?{offline:'connection'}:{}};
   return result;
 }

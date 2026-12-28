@@ -578,3 +578,23 @@ test('a delayed native cover follows its exact turn, with no access to personal 
   assert.equal(next.read(['p1','临河古塔','曼谷']),undefined);
   next.close();
 });
+
+test('offline public index keeps immutable rows, exact topics and distinct pages until expiry',async()=>{
+  const {localAtlasPage}=await import('./app/travel-outline.mjs');
+  const checked=Date.parse('2026-12-28T04:00:00Z')/1000;
+  const key=travelTopics('日本旅行攻略')[0].key;
+  const query=()=>localAtlasPage([key],0,checked);
+  const initial=query();
+  assert.equal(initial.local,true);assert.equal(initial.items.length,6);
+  assert.ok(initial.items.every(r=>r.atlas===1&&r.key===key&&r.recorded<=checked));
+  const {name,photo}=initial.items[0];
+  const caption=photo.caption;photo.caption='private edit';initial.items[0].name='edited';
+  assert.equal(query().items[0].name,name);
+  assert.equal(query().items[0].photo.caption,caption);
+  const next=localAtlasPage([key],1,checked);
+  assert.ok(next.items.length&&!next.items.some(x=>initial.items.some(y=>x.source===y.source)));
+  for(const keys of [[],['private'],[key,key],[key,'1'.repeat(64)]])assert.equal(localAtlasPage(keys,0,checked),undefined);
+  for(const page of [-1,1.5,32])assert.equal(localAtlasPage([key],page,checked),undefined);
+  assert.equal(localAtlasPage([key],0,checked+181*86400),undefined);
+  assert.equal(localAtlasPage([key],0,1),undefined);
+});

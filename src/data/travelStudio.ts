@@ -194,7 +194,7 @@ export type RailPass={name:string;length:number;cost:number;currency:string;sour
 export interface StudioResult extends StudioAnswers {
   photoPages?:import('./photoBrief').PhotoPage[];
   clarification?:boolean;lookup?:string;
-  catalog?:{reused:number;saved:number;offline?:'signed-out'|'connection';outline?:import('./tripOutline').TripOutline};
+  catalog?:{reused:number;saved:number;local?:boolean;offline?:'signed-out'|'connection';outline?:import('./tripOutline').TripOutline};
   reviewTimedOut?:boolean;
   /** Local view only. Never persisted on provider receipts. */
   byDay?:ReadonlyMap<number,StudioResult>;

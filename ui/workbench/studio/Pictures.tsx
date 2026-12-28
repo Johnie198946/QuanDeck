@@ -1,3 +1,4 @@
+import {atlasPreview} from '../../../src/data/atlasGuide';
 import {rememberDialogueCover} from '../../../src/data/studioStore';
 import {atlasCover,canFindCover,createAtlasPreviews,publicCover} from '../../../src/data/placePreview';
 import {LoadingState} from '../../../src/components/ui/LoadingState';
@@ -120,7 +121,34 @@ function thumbnail(url:string){
     return task;
   }
 }
-function SourceImage({photo,alt,full,fail,cover,onReady,dialogue,shared}:{dialogue?:boolean;shared?:boolean;photo:ViewPhoto;alt:string;full?:boolean;fail:()=>void;cover?:boolean;onReady?:()=>void}){
+type ImageProps={dialogue?:boolean;shared?:boolean;photo:ViewPhoto;alt:string;full?:boolean;zoom?:boolean;fail:()=>void;cover?:boolean;onReady?:()=>void};
+
+function SourceImage(props:ImageProps){
+  const {photo,zoom,alt,cover,full,onReady}=props;
+  const id=atlasPreview(photo);
+  const [broken,skip]=useState(false);
+  const [ready,show]=useState(false);
+  const [expanded,expand]=useState('');
+  useEffect(()=>{
+    // Display the packaged preview immediately even when offline. A user
+    // must expand a photo before a higher resolution is requested.
+    if(!id||!zoom||expanded||!photo.preview)return;
+    const url=publicImageLink(photo.url);
+    if(!url||!/^https:\/\/(?:thumb|upload)\.wikimedia\.org\//.test(url))return;
+    const image=new Image();
+    image.referrerPolicy='no-referrer';
+    image.crossOrigin='anonymous';
+    image.onload=()=>{if(image.naturalWidth>300)expand(url)};
+    image.src=url;
+    return ()=>{image.onload=null};
+  },[id,zoom,expanded,photo.url,photo.preview]);
+  if(!id||broken)return <RemoteImage {...props}/>;
+  return <img loading={full||cover?'eager':'lazy'} decoding="async" alt={alt} referrerPolicy="no-referrer"
+    crossOrigin={expanded?'anonymous':undefined} data-ready={ready||undefined}
+    src={expanded||import.meta.env.BASE_URL+'travel/'+id+'.webp'}
+    onLoad={()=>{show(true);onReady?.()}} onError={()=>expanded?expand(''):skip(true)}/>;
+}
+function RemoteImage({photo,alt,full,fail,cover,onReady,dialogue,shared}:ImageProps){
   const failure=useRef(fail);
   failure.current=fail;
   const url=publicImageLink(photo.url);
@@ -157,7 +185,11 @@ function SourceImage({photo,alt,full,fail,cover,onReady,dialogue,shared}:{dialog
     return ()=>clearTimeout(timer);
   },[url,ready,cover,dialogue]);
   if(!url||rescue===undefined)return null;
-  return <img loading={full||cover?'eager':'lazy'} decoding="async" referrerPolicy="no-referrer" alt={alt}
+  // The public Commons CDN may set its own cookies. Never send those back
+  // from the reader, even when the user cycles through the whole album.
+  const anonymous=/^https:\/\/(?:thumb|upload)\.wikimedia\.org\//.test(url);
+  return <img loading={full||cover?'eager':'lazy'} decoding="async" referrerPolicy="no-referrer"
+    crossOrigin={anonymous?'anonymous':undefined} alt={alt}
     src={rescue||url} data-ready={ready||undefined} onLoad={e=>{
       const {naturalWidth:w,naturalHeight:h}=e.currentTarget;
       if(dialogue?w<200||h<120||w*h>48000000:w<150||h<96){
@@ -178,10 +210,10 @@ function SourceImage({photo,alt,full,fail,cover,onReady,dialogue,shared}:{dialog
       void retry.then(data=>data?load(data):fail(),fail);
     }}/>;
 }
-export function Picture({photos,alt,full,onFail}:{photos:ViewPhoto[];alt:string;full?:boolean;onFail?:(url:string)=>void}){
+export function Picture({photos,alt,full,zoom,onFail}:{photos:ViewPhoto[];alt:string;full?:boolean;zoom?:boolean;onFail?:(url:string)=>void}){
   const [bad,skip]=useState<string[]>([]);
   const photo=photos.find(p=>!bad.includes(p.url));
-  return photo?<SourceImage key={photo.url} photo={photo} alt={alt} full={full}
+  return photo?<SourceImage key={photo.url} photo={photo} alt={alt} full={full} zoom={zoom}
     fail={()=>{skip(old=>[...old,photo.url]);onFail?.(photo.url)}}/>:
     <span className="qds-no-image" role="img" aria-label={photos.length?'照片加载失败':'还没有可用的实景'}>
       <Icon name="picture" size={27}/><span aria-hidden="true">{photos.length?'照片加载失败':'暂无实景'}</span>
@@ -206,7 +238,7 @@ export function Gallery({place,photos,loading,first,intent="",issue,retry}:{inte
     <div className="qds-stage" data-mosaic={mosaic||undefined}>
       <button type="button" className="qds-shot" aria-label={large?'缩小照片':'放大照片'} onClick={()=>enlarge(!large)}>
         <PlaceIllustration place={place}/>
-        <Picture photos={[active]} full alt={active.caption||place.name} onFail={s=>drop(prev=>[...prev,s])}/>
+        <Picture photos={[active]} full zoom={large} alt={active.caption||place.name} onFail={s=>drop(prev=>[...prev,s])}/>
       </button>
       {mosaic&&[1,2,3,4].map(offset=>{
         const i=(n+offset)%list.length;
@@ -226,6 +258,7 @@ export function Gallery({place,photos,loading,first,intent="",issue,retry}:{inte
       {mosaic?<button type="button" onClick={()=>enlarge(true)}>查看照片与出处 <Icon name="chevron-right" size={12}/></button>:null}
       {active.authors?.length?active.authors.map(a=><a key={a.name+a.url} href={a.url||active.page} rel="noreferrer" target="_blank">{a.name}</a>):null}
       <a target="_blank" rel="noreferrer" translate={active.google?'no':undefined} href={active.page}>{active.google?'Google Maps':active.credit||'图片来源'} <Icon name="external" size={11}/></a>
+      {atlasPreview(active)&&<small>预览图经缩放</small>}
       {active.license&&<a href={active.license} target="_blank" rel="noreferrer">{active.lic||'许可'}</a>}
     </figcaption>
   </figure>;

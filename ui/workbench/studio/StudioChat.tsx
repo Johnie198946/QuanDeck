@@ -148,7 +148,7 @@ export function Author({name,turn}:{name?:string;turn?:StudioTurn}){
 function CatalogStatus({result}:{result:NonNullable<StudioTurn['result']>}) {
   const c=result.catalog;
   const text=[
-    c?.reused&&(c.outline?.local?'从地点库及本机快照取回 ':'从共享地点库取回 ')+c.reused+' 张卡片',
+    c?.reused&&(c.local?'从本机地点库取回 ':c.outline?.local?'从地点库及本机快照取回 ':'从共享地点库取回 ')+c.reused+' 张卡片',
     c?.saved&&'共享地点库已新增或补全 '+c.saved+' 张公开卡片',
     c?.offline==='connection'&&'共享地点库连接未完成，回复已保存在笔记中',
     c?.offline==='signed-out'&&'这次历史推荐仅保存在本机',
