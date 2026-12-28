@@ -1,4 +1,5 @@
 import {readFileSync} from 'node:fs';
+import {readTravelPage} from './online-client.mjs';
 import {recalled,selection} from './travel-catalog.mjs';
 import {outlineRequest,travelTopics} from './travel-topics.mjs';
 
@@ -42,7 +43,8 @@ function groupsFor(request,rows){
     const cards=[];
     for(const topic of [place.theme,place.base].filter(Boolean)){
       const remote=selection(rows,[topic],6).filter(c=>c.atlas);
-      const offline=selection(firstPage(topic.key),[topic],6);
+      const compact=firstPage(topic.key);
+      const offline=selection(compact.length?compact:localAtlasPage([topic.key])?.items??[],[topic],6);
       const selected=remote.length?remote.flatMap(c=>{
         if(c.point)return [c];
         // Previous service editions have the same source but omit the pin.
@@ -163,12 +165,10 @@ export function routeReceipt(input,request,rows){
   return cached;
 }
 
-async function readPages(catalog,keys,signal){
+async function readPages(catalog,keys,signal,ready){
   if(!catalog)return [];
-  const end=AbortSignal.any([signal,AbortSignal.timeout(850)]);
   try{
-    const reply=await Promise.race([catalog.search(keys,end),
-      new Promise(resolve=>end.addEventListener('abort',()=>resolve(null),{once:true}))]);
+    const reply=await readTravelPage(signal,stop=>catalog.search(keys,stop),ready?undefined:850);
     return Array.isArray(reply?.items)&&reply.items.length<=24?reply.items:[];
   }catch{return []}
 }
@@ -226,9 +226,12 @@ export async function withTripOutline(input,options,generate){
     if(!current(input.noteId,input.revision,true))throw Error('旅行条件已更新，请按最新条件继续。');
   };
   check();
-  const rows=await readPages(route.catalog,request.keys.map(t=>t.key),signal);
+  // Only shorten the wait if every requested day can actually be filled.
+  // Publish a single draft so late replies cannot move a selected stop.
+  const local=routeReceipt(input,request,[]);
+  const rows=await readPages(route.catalog,request.keys.map(t=>t.key),signal,!!local);
   check();
-  const cached=routeReceipt(input,request,rows);
+  const cached=rows.length?routeReceipt(input,request,rows)??local:local;
   if(!cached)return generate(input,options);
   const outline=cached.catalog.outline.days.map((day,i)=>
     [i+1,day.area,day.ids.map(id=>cached.shape.places.find(v=>v[0]===id)[1])]);

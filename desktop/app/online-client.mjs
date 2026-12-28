@@ -17,6 +17,28 @@ const errors={
   507:'服务器可用空间不足，未保存资料。',
 };
 const unavailable='连接失败，请检查网络。上传或移除遇到中断时，请刷新列表核对结果。';
+
+// Give a newer public page a short lead over a usable local result. A
+// transport can ignore abort while connecting, so also end the caller's wait.
+export async function readTravelPage(signal,search,waitMs=125){
+  signal?.throwIfAborted();
+  const deadline=new AbortController();
+  const stop=signal?AbortSignal.any([signal,deadline.signal]):deadline.signal;
+  let interrupt;
+  const stopped=new Promise((_,reject)=>{
+    interrupt=()=>reject(stop.reason);
+    stop.addEventListener('abort',interrupt,{once:true});
+  });
+  const timer=setTimeout(()=>deadline.abort(Error(unavailable)),waitMs);
+  try{
+    const pending=Promise.resolve().then(()=>{stop.throwIfAborted();return search(stop)});
+    return await Promise.race([pending,stopped]);
+  }finally{
+    clearTimeout(timer);
+    stop.removeEventListener('abort',interrupt);
+  }
+}
+
 const phone=value=>{
   if (typeof value!=='string' || !/^(?:\+86)?1[3-9]\d{9}$/.test(value.trim())) throw Error('请输入有效的中国大陆手机号。');
   return value.trim();
@@ -126,14 +148,14 @@ export function createOnlineClient({devices,dialogs,project,openExternal,fetcher
         local=false;
         // On the first screen, allow a short head start for a newer page.
         // A packaged result must never mask a refusal or logout.
-        const deadline=snapshot&&AbortSignal.timeout(125);
-        const stop=deadline&&signal?AbortSignal.any([signal,deadline]):deadline||signal;
+        const read=stop=>post('search',page?{keys,page}:{keys},stop);
+        if(!snapshot)return read(signal);
         try{
-          return await post('search',page?{keys,page}:{keys},stop);
+          return await readTravelPage(signal,read);
         }catch(error){
           active();
           signal?.throwIfAborted();
-          if(!snapshot||error.status||error.message!==unavailable)throw error;
+          if(error.status||error.message!==unavailable)throw error;
           local=true;
           return snapshot;
         }

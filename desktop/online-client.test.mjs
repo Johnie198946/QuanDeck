@@ -359,3 +359,24 @@ test('public travel snapshots tolerate a slow first page, never cancellation, lo
   mode=200;
   assert.deepEqual(await client.travelCatalog(snapshot).search(keys),{items:['current']});
 });
+
+test('an unresponsive public transport cannot block the snapshot or mutate the next page',async t=>{
+  t.mock.timers.enable({apis:['setTimeout']});
+  const slow=Promise.withResolvers(),key=['a'.repeat(64)];
+  let signal,calls=0;
+  const client=createOnlineClient({fetcher:(_url,options)=>{
+    calls++;
+    signal=options.signal;
+    return slow.promise;
+  }});
+  const catalog=client.travelCatalog((_,page)=>({items:[page],local:true}));
+  const first=catalog.search(key);
+  await new Promise(resolve=>setImmediate(resolve));
+  t.mock.timers.tick(125);
+  assert.ok(signal.aborted);
+  assert.deepEqual(await first,{items:[0],local:true});
+  slow.resolve(response({items:['late']}));
+  await new Promise(resolve=>setImmediate(resolve));
+  assert.deepEqual(await catalog.search(key,undefined,1),{items:[1],local:true});
+  assert.equal(calls,1);
+});
