@@ -1,3 +1,5 @@
+import {paperCaptions,captionParts,captionRows} from '../src/data/photoCaption';
+import {readPaper,paperText} from '../src/data/workPaper';
 import {checkPhotoSet} from '../src/data/photoUpload';
 import assert from 'node:assert/strict';
 import {checkedPhotoPages,initialPhotoBody,photoContext,photoKnowledge,photoPurpose,planningPrompt,type PhotoPage} from '../src/data/photoBrief';
@@ -46,6 +48,21 @@ const original=['原始年度说明',...pastedMarkdown([],files)].join('\n\n');
 const note:KnowledgeNote={id:'source',title:'营运计划',body:original,createdAt:at,updatedAt:at,revision:1,history:[],expansions:[],
   attachments:files,studio:{kind:'note',seed:'营运计划',favorites:[],turns:[turn],clips:[],work:{refs:[]}}};
 const body=initialPhotoBody(note,turn)!;
+const {blocks}=readPaper({...note,body});
+const captions=paperCaptions(blocks,[turn]);
+assert.equal(captions.size,60);
+const [first,caption]=[...captions][0];
+assert.equal(caption.text,pages[0].text);
+assert.equal(captions.get(first+60)?.issue,'数量缺单位');
+assert.equal(paperText(blocks),body);
+const pair=blocks.slice(first,first+2);
+assert.equal(paperCaptions(pair,[]).size,0);
+assert.equal(paperCaptions([pair[0],blocks[first+3]],[turn]).size,0);
+assert.equal(paperCaptions([{...pair[0],code:true},pair[1]],[turn]).size,0);
+assert.equal(paperCaptions([{...pair[0],text:'图 1 新说明'},pair[1]],[turn]).get(0)?.text,'新说明');
+assert.deepEqual(captionParts('规划回顾 最近修改：12月14日 10:59 【分组】试验 | 方案'),{
+  title:'规划回顾',modified:'最近修改：12月14日 10:59',rest:'【分组】试验 | 方案'});
+assert.equal(captionParts('正文没有明确标题').rest,'正文没有明确标题');
 assert.ok(body.startsWith('年度业务总结'));
 assert.ok(body.length<=50000&&body.includes('原始年度说明'));
 assert.equal(body.match(/attachment:/g)?.length,60);
@@ -85,3 +102,8 @@ console.log('Photo brief routing, limits, provenance, full-text indexing and sco
 
 assert.match(studioWaitLabel({stage:'searching',source:'accepted',readingPhotos:{done:0,total:12,method:'vision',phase:'reading',first:1,last:4}})!,/正在读取图 1–4 · 共 12 张/);
 assert.match(studioWaitLabel({stage:'searching',source:'output',readingPhotos:{done:8,total:12,method:'vision',phase:'reading',first:9,last:12}})!,/接收图 9–12 · 已读 8/);
+
+assert.deepEqual(captionRows('名称 | 进度 | 时间\n项目 | | 周一'),[['名称','进度','时间'],['项目','','周一']]);
+assert.equal(captionRows('零散 | 词语 | 不应成为表格'),undefined);
+assert.equal(captionRows('名称 | 进度 | 时间\n项目 | 周一'),undefined);
+assert.equal(captionParts('【要点】说明 【下一步】建议').title,'');

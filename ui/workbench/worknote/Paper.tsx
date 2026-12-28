@@ -13,6 +13,8 @@ import {editionNames} from '../../../src/data/workEditions';
 import {NoteMenu} from './NoteMenu';
 import {blockLine,formattedBlock,markdown,workQuoteSelection} from '../../../src/data/workPaper';
 import {useSidebar} from '../studio/StudioInspector';
+import {paperCaptions,type Caption} from '../../../src/data/photoCaption';
+import {PhotoCaption} from '../../../src/components/knowledge/PhotoCaption';
 import {ResultMarkdown} from '../../../src/components/results/ResultDocument';
 import {rangeOffset,useRemarkMarks} from './Remarks';
 import type {WorkRemark} from '../../../src/data/workNote';
@@ -171,6 +173,36 @@ export function Paper(props:Props){
  const urls=[...new Map([...n.info.sourceNote?.links||[],...n.chat.flatMap(m=>m.result?.work?.links||[]),...blocks.flatMap(b=>b.sources||[])].map(l=>[l.url,l])).values()];
  const savingAt=n.pending?.to.after;
  const paperFocus=(b:Block)=>{setCursor(b.id);if(sel&&sel.id!==b.id)mark(undefined)};
+ const captions=React.useMemo(()=>paperCaptions(blocks,n.chat),[blocks,n.chat]);
+ const paragraph=(b:Block,j:number,caption?:Caption)=><React.Fragment key={b.id}>
+ <div id={'b'+b.id} data-type={b.type} data-updating={n.pending?.to.existing?.id===b.id||undefined} className={'paragraph '+(b.type==='h'?'heading':b.type==='p'?'plain':'element')} onFocus={()=>paperFocus(b)}>
+ <div className="blockGrip" data-pop=""><Btn i="grip" size={15} label={'段落操作 '+(j+1)} cls="xs" run={()=>{setCursor(b.id);setMenu(menu===b.id?'':b.id)}}/>
+ {menu===b.id&&<div className="popup">
+ <button onClick={()=>{setMenu('');props.add(block('p',''))}}><I n="plus"/>在下方写一段</button>
+ <button onClick={()=>{setMenu('');carry({id:b.id,range:b.text,start:0,end:b.text.length,before:b.text})}}><I n="message"/>引用这段</button>
+ <button onClick={()=>{setMenu('');props.remove(b)}}><I n="trash"/>移除这段</button>
+ </div>}</div>
+ {caption?<PhotoCaption caption={caption} focusId={b.id} edit={n.locked?undefined:()=>props.format(blockLine(blocks,j))}/>:
+ typing!==b.id&&formattedBlock(b)?<div data-focus={b.id} role="button" tabIndex={0} className="qdw-rich" title="编辑这一段" aria-label={'编辑已排版的第 '+(j+1)+' 段'}
+   onClick={e=>{if((e.target as Element).closest('a,button,input')||!getSelection()?.isCollapsed)return;props.format(blockLine(blocks,j))}}
+   onKeyDown={e=>{if(e.target===e.currentTarget&&(e.key==='Enter'||e.key===' ')){e.preventDefault();props.format(blockLine(blocks,j))}}}>
+   <ResultMarkdown documentBody note={side.note} text={markdown(b)}/></div>:
+ b.type==='p'||b.type==='h'?<Editable start={()=>type(b.id)} done={()=>type('')} focusId={b.id} name={b.type==='h'?'小节标题 '+b.text:'正文段落 '+(j+1)} tag={b.type==='h'?'h'+(b.level||2):'p'} text={b.text} write={text=>{mark(undefined);edit({...b,text})}} placeholder={b.type==='h'?'新标题':'在这里写…'}
+ keyboard={e=>{
+ if(!b.code&&e.key==='Enter'&&!e.shiftKey&&!e.metaKey&&!e.ctrlKey){e.preventDefault();const s=window.getSelection();
+ if(s&&s.rangeCount){const r=s.getRangeAt(0),range=r.cloneRange();range.selectNodeContents(e.currentTarget);range.setEnd(r.startContainer,r.startOffset);const start=range.toString().length;props.add(block('p',''),start,start+r.toString().length)}}
+ if(e.key==='Backspace'&&!b.text&&blocks.length>1){e.preventDefault();props.remove(b);const prev=blocks[j-1];if(prev)requestAnimationFrame(()=>focusBlock(prev.id,false))}
+ if(e.key==='/'&&!b.text){e.preventDefault();insert.current?.focus();insert.current?.click()}
+ if(e.altKey&&e.key==='F10'){e.preventDefault();insert.current?.focus()}
+ }}/>:
+ <Result data={b} change={next=>edit(next)} source={peek} log={b.type==='progress'?savedTarget(n,b.turn):undefined} openLog={()=>open('tasks',b.turn)}/>}
+ {sel?.id===b.id&&<div className="selectionActions" style={floatStyle} onMouseDown={e=>e.preventDefault()}>
+   <button aria-label="标记选段" onClick={()=>{props.annotate(sel);mark(undefined);getSelection()?.removeAllRanges()}}><I n="ask-ai" size={14}/>标记</button>
+   <button aria-label="给选段加批注" onClick={()=>annotate(sel)}><I n="pencil" size={14}/>批注</button>
+   <button aria-label="将选段带到对话" onClick={()=>carry()}><I n="message" size={14}/>对话</button>
+   <button onClick={()=>promptSelection('精简选段')}>精简</button><button onClick={()=>promptSelection('整理成待办清单')}>变清单</button><button onClick={()=>promptSelection('把这段记为进展')}>记进展</button></div>}
+ </div>{savingAt===b.id&&pendingBlock}
+ </React.Fragment>;
  return <main className="paperArea" aria-label="工作笔记正文"><header className="bar">
  {solo&&<Btn i="panel" label="展开批注与对话" cls="restore" run={props.toggle}><span>批注与对话</span></Btn>}
  <div className="pageTabs"><button aria-pressed={!sourceTab} onClick={()=>tab(false)}><I n="document" size={15}/>正文</button><button aria-pressed={sourceTab} onClick={()=>tab(true)}><I n="link" size={15}/>来源</button><i style={{transform:'translateX('+(sourceTab?100:0)+'%)'}}/></div>
@@ -203,34 +235,14 @@ export function Paper(props:Props){
  <Cover cls="watercolor"/>
  </header>
  <section className="bodyContent" aria-label="可编辑正文" onPaste={paste} onBeforeInput={e=>{if(n.locked)e.preventDefault()}}>
- {blocks.map((b,j)=><React.Fragment key={b.id}>
- <div id={'b'+b.id} data-type={b.type} data-updating={n.pending?.to.existing?.id===b.id||undefined} className={'paragraph '+(b.type==='h'?'heading':b.type==='p'?'plain':'element')} onFocus={()=>paperFocus(b)}>
- <div className="blockGrip" data-pop=""><Btn i="grip" size={15} label={'段落操作 '+(j+1)} cls="xs" run={()=>{setCursor(b.id);setMenu(menu===b.id?'':b.id)}}/>
- {menu===b.id&&<div className="popup">
- <button onClick={()=>{setMenu('');props.add(block('p',''))}}><I n="plus"/>在下方写一段</button>
- <button onClick={()=>{setMenu('');carry({id:b.id,range:b.text,start:0,end:b.text.length,before:b.text})}}><I n="message"/>引用这段</button>
- <button onClick={()=>{setMenu('');props.remove(b)}}><I n="trash"/>移除这段</button>
- </div>}</div>
- {typing!==b.id&&formattedBlock(b)?<div data-focus={b.id} role="button" tabIndex={0} className="qdw-rich" title="编辑这一段" aria-label={'编辑已排版的第 '+(j+1)+' 段'}
-   onClick={e=>{if((e.target as Element).closest('a,button,input')||!getSelection()?.isCollapsed)return;props.format(blockLine(blocks,j))}}
-   onKeyDown={e=>{if(e.target===e.currentTarget&&(e.key==='Enter'||e.key===' ')){e.preventDefault();props.format(blockLine(blocks,j))}}}>
-   <ResultMarkdown documentBody note={side.note} text={markdown(b)}/></div>:
- b.type==='p'||b.type==='h'?<Editable start={()=>type(b.id)} done={()=>type('')} focusId={b.id} name={b.type==='h'?'小节标题 '+b.text:'正文段落 '+(j+1)} tag={b.type==='h'?'h'+(b.level||2):'p'} text={b.text} write={text=>{mark(undefined);edit({...b,text})}} placeholder={b.type==='h'?'新标题':'在这里写…'}
- keyboard={e=>{
- if(!b.code&&e.key==='Enter'&&!e.shiftKey&&!e.metaKey&&!e.ctrlKey){e.preventDefault();const s=window.getSelection();
- if(s&&s.rangeCount){const r=s.getRangeAt(0),range=r.cloneRange();range.selectNodeContents(e.currentTarget);range.setEnd(r.startContainer,r.startOffset);const start=range.toString().length;props.add(block('p',''),start,start+r.toString().length)}}
- if(e.key==='Backspace'&&!b.text&&blocks.length>1){e.preventDefault();props.remove(b);const prev=blocks[j-1];if(prev)requestAnimationFrame(()=>focusBlock(prev.id,false))}
- if(e.key==='/'&&!b.text){e.preventDefault();insert.current?.focus();insert.current?.click()}
- if(e.altKey&&e.key==='F10'){e.preventDefault();insert.current?.focus()}
- }}/>:
- <Result data={b} change={next=>edit(next)} source={peek} log={b.type==='progress'?savedTarget(n,b.turn):undefined} openLog={()=>open('tasks',b.turn)}/>}
- {sel?.id===b.id&&<div className="selectionActions" style={floatStyle} onMouseDown={e=>e.preventDefault()}>
-   <button aria-label="标记选段" onClick={()=>{props.annotate(sel);mark(undefined);getSelection()?.removeAllRanges()}}><I n="ask-ai" size={14}/>标记</button>
-   <button aria-label="给选段加批注" onClick={()=>annotate(sel)}><I n="pencil" size={14}/>批注</button>
-   <button aria-label="将选段带到对话" onClick={()=>carry()}><I n="message" size={14}/>对话</button>
-   <button onClick={()=>promptSelection('精简选段')}>精简</button><button onClick={()=>promptSelection('整理成待办清单')}>变清单</button><button onClick={()=>promptSelection('把这段记为进展')}>记进展</button></div>}
- </div>{savingAt===b.id&&pendingBlock}
- </React.Fragment>)}
+ {blocks.map((b,j)=>{
+   if(captions.has(j-1))return null;
+   const caption=captions.get(j);
+   return caption?<figure className="qn-paper-photo" key={b.id}>
+     {paragraph(blocks[j+1],j+1)}
+     <figcaption>{paragraph(b,j,caption)}</figcaption>
+   </figure>:paragraph(b,j);
+ })}
  {(!savingAt||!blocks.some(x=>x.id===savingAt))&&pendingBlock}
  {(last?.type!=='p'||last.code||formattedBlock(last))&&<button className="addLine" onClick={()=>props.add(block('p',''),-1)}><I n="plus" size={15}/>继续写</button>}
  </section>

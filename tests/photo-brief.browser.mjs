@@ -71,7 +71,7 @@ async function scenario(width,kind){
     };
   },key);
   try{
-    page.setDefaultTimeout(kind==='batch'?75000:18000);
+    page.setDefaultTimeout(kind==='batch'?75000:35000);
     page.on('pageerror',e=>errors.push(e.message));
     await page.route('**/*',route=>new URL(route.request().url()).origin===url?route.continue():route.abort());
     let interrupted=false;
@@ -106,7 +106,10 @@ async function scenario(width,kind){
             interrupted=true;throw Error('测试连接中断');
           }
           if(!ids&&input.imageIds.length===2)assert.match(req.prompt,/样本信号 6 号资料/);
-          const answer=ids?{pages:ids.map(number=>({number,text:'样本信号 '+number+' 号资料',uncertain:number===2?'口径待确认':''}))}:{answer:kind==='single'?'## 白板要点\n\n整理出一个信号〔图 1〕。':summary};
+          const sample='年度规划与渠道试点 最近修改：12月14日 10:59 【功能对比表】 样本信号 1 号资料，按季度核对各区域的试点进度与培训安排。\n'+
+            '区域 | 试点范围 | 实施阶段 | 负责人 | 交付时间\n华东 | 伙伴培训 | 小范围验证 | 项目组 | 一季度\n华南 | 方案演示 | 联合评审 | 项目组 | 二季度\n'+
+            '【下一步】整理试点反馈，核实目标与交付时间，再确定推广批次。';
+          const answer=ids?{pages:ids.map(number=>({number,text:kind==='single'?sample:'样本信号 '+number+' 号资料',uncertain:number===2?'口径待确认':''}))}:{answer:kind==='single'?'## 白板要点\n\n整理出一个信号〔图 1〕。':summary};
           return {projectId:req.projectId,requestId:req.requestId,connectionId:req.connectionId,tool:'codex',
             contextPolicy:'new-agent-session',toolPolicy:'agent-defaults',sourceSessionId:'synthetic',output:{answer:JSON.stringify(answer)}};
         }
@@ -187,6 +190,31 @@ async function scenario(width,kind){
       assert.equal(turn.media.photoBrief,'notes');
       assert.deepEqual(turn.methodPlan,{version:1,stage:'answer',method:'note',evidence:'photo-pages'});
       assert.match(note.body,/白板要点/);
+      const figure=page.locator('.bodyContent .qn-paper-photo');
+      await figure.waitFor();
+      const cap=figure.locator('figcaption'),toggle=cap.locator('.qn-caption-toggle');
+      assert.equal(await cap.locator('.qn-caption-head strong').innerText(),'年度规划与渠道试点');
+      assert.equal(await figure.locator('img').getAttribute('alt'),'计划-1.png');
+      await figure.locator('img').evaluate(el=>el.decode());
+      await toggle.waitFor();
+      assert.equal(await toggle.getAttribute('aria-expanded'),'false');
+      await figure.screenshot({path:out+'/caption.png',animations:'disabled'});
+      await toggle.press('Enter');
+      assert.equal(await toggle.getAttribute('aria-expanded'),'true');
+      assert.match(await cap.innerText(),/整理试点反馈/);
+      assert.equal(await cap.locator('table tbody tr').count(),2);
+      await figure.screenshot({path:out+'/expanded.png',animations:'disabled'});
+      await toggle.click();
+      await page.evaluate(()=>Object.defineProperty(navigator,'clipboard',{value:{writeText:async s=>{window.copiedCaption=s}}}));
+      await button('复制图 1 的说明',cap).click();
+      assert.ok((await page.evaluate(()=>window.copiedCaption)).includes(turn.result.photoPages[0].text));
+      await button('放大图片 计划-1.png',figure).click();
+      await button('关闭图片').waitFor();await page.keyboard.press('Escape');
+      await page.setViewportSize({width:620,height:880});
+      await figure.screenshot({path:out+'/narrow.png',animations:'disabled'});
+      assert.ok(await cap.evaluate(el=>el.scrollWidth<=el.clientWidth+1));
+      await page.setViewportSize({width,height:940});
+      assert.equal((await notes())[0].body,note.body);
       assert.equal(turn.result.photoPages[0].fileId,note.attachments[0].id);
       await page.reload();await home.waitFor();await install();
       const searchable=await page.evaluate(async k=>{
@@ -347,6 +375,7 @@ async function scenario(width,kind){
       await button('打开帮你记',home).click();await button(saved.title).click();
       await page.locator('.bodyContent').getByText('明年重点',{exact:true}).first().waitFor();
       await page.getByRole('tablist',{name:'笔记侧栏'}).getByRole('tab',{name:'对话'}).click();
+      assert.equal(await page.locator('.bodyContent .qn-paper-photo').count(),6);
       const source=page.locator('.qn-photo-sources').first();
       await source.locator('summary').click();
       await source.getByLabel('只看待核对').check();
