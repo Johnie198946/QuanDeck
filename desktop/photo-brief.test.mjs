@@ -249,3 +249,24 @@ test('retry after a lost batch verifies every original, resumes from the last co
   await composeStudio(retry,options);
   assert.deepEqual(requests.map(r=>r.noteImages?.length||0),[4,4,1,0]);
 });
+
+test('12 photos expose the active range before the first receipt and resume from photo 9 after two batches',async()=>{
+  const {note,input,options,requests,events,turn}=fixture(12);
+  await assert.rejects(composeStudio(input,{...options,assist:async(r,tick)=>{
+    const progress=events.filter(e=>e.readingPhotos).at(-1).readingPhotos;
+    assert.equal(progress.first,requests.length*4+1);
+    assert.equal(progress.last,requests.length*4+4);
+    assert.equal(progress.done,requests.length*4);
+    if(requests.length===2)throw Error('interrupted batch');
+    return options.assist(r,tick);
+  }}),/interrupted batch/);
+  turn.photoCheckpoint=events.filter(e=>e.photoCheckpoint).at(-1).photoCheckpoint;
+  assert.equal(turn.photoCheckpoint.length,8);
+  turn.error='interrupted batch';
+  const next={...turn,id:randomUUID(),error:undefined,photoCheckpoint:undefined};
+  note.studio.turns.push(next);
+  const result=await composeStudio({...input,requestId:next.id},options);
+  assert.equal(result.photoPages.length,12);
+  assert.match(requests[2].prompt,/图号依次是 9、10、11、12/);
+  assert.equal(requests.length,4);
+});

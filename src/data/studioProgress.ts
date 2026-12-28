@@ -99,7 +99,14 @@ export function studioWaitLabel(p:StudioProgress){
   if(p.source==='retrying')return 'Agent 正在重试';
   if(p.source==='https')return '已切换为 HTTPS，等待回复';
   if(p.readingPhotos){
-    const {done,total,method}=p.readingPhotos;
+    const {done,total,method,phase,first,last,prepared}=p.readingPhotos;
+    if(done<total&&method==='vision'&&phase){
+      if(phase==='prepare')return '正在准备照片 · 已准备 '+(prepared??done)+' / '+total+' 张';
+      const range=first===last?String(first):first+'–'+last;
+      const action=phase==='retry'?'重新读取':p.source==='output'?'正在接收':p.source==='accepted'||p.source==='responding'?'正在读取':
+        p.source==='connecting'||p.source==='opening'?'正在连接，待发送':'正在发送';
+      return action+'图 '+range+' · '+(done?'已读 '+done+' / '+total+' 张':'共 '+total+' 张');
+    }
     return done===total?'正在汇总 '+total+' 张照片的内容':
       (method==='ocr'?'本机识别文字':'正在逐图核对')+' · 已处理 '+done+' / '+total+' 张';
   }

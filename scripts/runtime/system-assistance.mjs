@@ -4,7 +4,7 @@ import { createCodexConversations, confirmCodexAccount } from './codex-conversat
 import { openCodexThread } from './codex-approval-mode.mjs';
 import { providerQuestions, providerAnswer, asyncQuestions, asyncAnswers, openFollowUp, codexQuestionConfig } from './agent-questions.mjs';
 import { approvalChoices } from './approval-options.mjs';
-import { codexSessionModel, codexTurnOptions, accountDefaultNotice } from './codex-model.mjs';
+import { codexSessionModel } from './codex-model.mjs';
 import { createTravelPreparation, startTravelSession } from './travel-preparation.mjs';
 /** System analysis and user-directed dialogue have distinct provider policies. Neither creates a business task. */
 import { createHash, randomUUID } from 'node:crypto';
@@ -97,7 +97,7 @@ async function prepareCodexSystemSession(rpc, cwd, conversation, systemPrompt = 
   if (!threadId || (conversation?.resume && threadId !== conversation.resume) || start.sandbox?.type !== 'readOnly' || start.sandbox.networkAccess === true || start.approvalPolicy !== 'never' || !Array.isArray(start.instructionSources) || start.instructionSources.length) throw error('SYSTEM_ADAPTER_UNSUPPORTED', '源端未确认只读隔离与空指令上下文，未启动系统模型请求');
   const servers = await rpc.call('mcpServerStatus/list', { threadId, detail: 'toolsAndAuthOnly', limit: 100 });
   if (!Array.isArray(servers?.data) || servers.nextCursor || servers.data.some(server => Object.keys(server.tools ?? {}).length || server.toolsError || server.runtimeStatus && !['disabled','stopped'].includes(server.runtimeStatus))) throw error('SYSTEM_ADAPTER_UNSUPPORTED', '源端仍有可用 MCP 连接，未启动系统模型请求');
-  return {threadId,...await codexSessionModel(rpc,cwd,start,config)};
+  return {threadId,...codexSessionModel(start)};
 }
 /** Non-inference capability probe: initializes an ephemeral thread but never starts a model turn. */
 export async function probeCodexSystemConnection(connection, { initializeRuntime, commandInvocation, spawnProcess } = {}) {
@@ -1047,7 +1047,7 @@ export function createSystemAssistant({ getConversationDirectory, markdownContex
       const open = relay ? async () => {
         if (quickIdeas || presentation || dayDraft) return startTravelSession(rpc,cwd,approvalMode);
         if(codexEntry?.session && resumeId===codexEntry.threadId)
-          return {threadId:resumeId,...await codexSessionModel(rpc,cwd,codexEntry.session)};
+          return {threadId:resumeId,...codexSessionModel(codexEntry.session)};
         const config=dialogue&&askAgentPermission&&pooledCodex?await codexQuestionConfig(rpc,cwd):undefined;
         abort.signal.throwIfAborted();
         const session = await openCodexThread(rpc,resumeId ? 'thread/resume' : 'thread/start',{
@@ -1062,7 +1062,7 @@ export function createSystemAssistant({ getConversationDirectory, markdownContex
           codexEntry.threadId=threadId;
           codexEntry.session={model,modelProvider,reasoningEffort};
         }
-        return {threadId,...await codexSessionModel(rpc,cwd,session)};
+        return {threadId,...codexSessionModel(session)};
       } : () => prepareCodexSystemSession(rpc, cwd, (isChat || thread) ? { resume: resumeId } : undefined, systemPrompt, files?.tools, codexWeb);
       try { ({threadId,effectiveModel,configuredModel,modelSource,fallbackEffort} = warm || await open()); }
       catch (failure) {
@@ -1087,7 +1087,7 @@ export function createSystemAssistant({ getConversationDirectory, markdownContex
         throw preflight('CODEX_APPROVAL_CHANGED','工具授权方式已更改，本次内容未发送。请重新发送。');
       beginTurn();
       const started = await rpc.call('turn/start', {
-        threadId, ...codexTurnOptions({modelSource,effectiveModel,fallbackEffort}),
+        threadId,
         input: [{ type: 'text', text: prompt },...(images??[]).map(url=>({type:'image',url}))],
         ...(!relay && {environments: [], sandboxPolicy: { type: 'readOnly', networkAccess: false }, approvalPolicy: 'never', approvalsReviewer: 'user'}),
         ...(plainAnswer ? {} : { outputSchema: input.outputSchema }),
@@ -1096,7 +1096,6 @@ export function createSystemAssistant({ getConversationDirectory, markdownContex
         throw error('SYSTEM_RECEIPT_INVALID','Codex 回复对应的轮次不一致，请到源会话核对。');
       sourceTurnId = started?.turn?.id ?? sourceTurnId;
       if(sourceTurnId)for(const event of earlyQuestions.splice(0))handlers.onNotification('item/completed',event);
-      if(modelSource)accountDefaultNotice(effectiveModel,onModelFallback,fallbackEffort,configuredModel);
       acknowledge();
       const answerText=await completed;
       // Never hold a finished turn open waiting for the human. Only finish

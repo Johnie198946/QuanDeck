@@ -82,3 +82,6 @@ assert.ok(request().context.length<=12000);
 turn.memoryScope='other';
 assert.ok(!request().context.includes('春季合作伙伴大会'));
 console.log('Photo brief routing, limits, provenance, full-text indexing and scoped follow-ups passed.');
+
+assert.match(studioWaitLabel({stage:'searching',source:'accepted',readingPhotos:{done:0,total:12,method:'vision',phase:'reading',first:1,last:4}})!,/正在读取图 1–4 · 共 12 张/);
+assert.match(studioWaitLabel({stage:'searching',source:'output',readingPhotos:{done:8,total:12,method:'vision',phase:'reading',first:9,last:12}})!,/接收图 9–12 · 已读 8/);

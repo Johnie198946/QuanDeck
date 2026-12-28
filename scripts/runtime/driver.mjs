@@ -1,5 +1,5 @@
 import { acpAgent, initializeAcp, openAcpSession } from './acp.mjs';
-import { codexSessionModel, codexTurnOptions, accountDefaultNotice } from './codex-model.mjs';
+import { codexSessionModel } from './codex-model.mjs';
 import { parallelOutputNames, prepareTaskWorktree, sameGitPath, taskWorktreeInstructions, verifyTaskWorktree } from './task-worktree.mjs';
 import { openCodexThread } from './codex-approval-mode.mjs';
 import { approvalChoices, chooseApproval, publicApprovalChoices } from './approval-options.mjs';
@@ -604,10 +604,9 @@ export function createRuntimeDriver({ getConversationDirectory, markdownContext,
           throw ownershipError('SOURCE_SESSION_MISMATCH：恢复回执不是原执行的源会话');
         assertSourceOwner(run, response.thread.id);
         if (isCodex) {
-          const selected = await codexSessionModel(rpc,run.connection.projectPath,response);
+          const selected = codexSessionModel(response);
           run.effectiveModel = selected.effectiveModel;
-          run.modelSource = selected.modelSource;
-          run.codexSelection = selected;
+          run.modelSource = undefined;
           run.codexApprovalMode = mode;
           run.supportsApprovalSwitch = mode === 'manual' && response.sandbox?.type === 'workspaceWrite' &&
             response.approvalsReviewer === 'user' && response.approvalPolicy === 'on-request';
@@ -706,15 +705,9 @@ export function createRuntimeDriver({ getConversationDirectory, markdownContext,
         });
       });
     }
-    const {configuredModel} = run.codexSelection ?? {};
-    const options = codexTurnOptions(run.codexSelection);
-    run.codexSelection = undefined;
-    const result = await run.rpc.call('turn/start', { threadId: run.sessionId, ...options, input: [{ type: 'text', text: message }, ...images.map(image=>({type:'image',url:image.url}))] });
+    const result = await run.rpc.call('turn/start', { threadId: run.sessionId, input: [{ type: 'text', text: message }, ...images.map(image=>({type:'image',url:image.url}))] });
     if (!result?.turn?.id) throw new Error('源端没有返回本轮执行标识，受理结果未知。');
     run.turnId = result.turn.id;
-    if(options.model){
-      emit(run,{notice:accountDefaultNotice(options.model,onModelFallback,options.effort,configuredModel)},false);
-    }
     return result;
   };
   // The native reviewer is fixed during a turn. Stop the pending operation without

@@ -236,13 +236,13 @@ test('a downgrade during prompt preparation never sends the note with an earlier
   }finally{await f.service.close()}
 });
 
-test('bound direct turns share only a healthy verified process, with fresh model checks and per-turn usage',async()=>{
+test('bound direct turns share only a healthy verified process, without model checks and per-turn usage',async()=>{
   const f=fixture();
   try{
     const a=await f.ask('first'),b=await f.ask('second');
     assert.equal(a.sourceSessionId,b.sourceSessionId);
     assert.equal(f.clients.length,1);
-    if(!process.env.OPENAI_BASE_URL)assert.equal(f.clients[0].checks,2);
+    assert.equal(f.clients[0].checks??0,0);
     assert.equal(a.actualTokens,7);assert.equal(b.actualTokens,7);
     assert.equal(f.turns.length,2);
     assert.equal(f.turns[1].input[0].text,'second');
@@ -483,14 +483,14 @@ test('a new directory or tool schema creates a fresh process and a fresh thread'
   }finally{await f.service.close()}
 });
 
-test('a stale native catalog does not let the next prompt leave on an idle client',async t=>{
+test('a stale catalog cannot block a native turn on an idle client',async t=>{
   if(process.env.OPENAI_BASE_URL)return t.skip('custom provider');
   const f=fixture();
   try{
     await f.ask('first');
     f.model('different');
-    await assert.rejects(f.ask('pending'),{code:'CODEX_MODEL_UNAVAILABLE',acceptance:'rejected'});
-    assert.equal(f.turns.length,1);assert.ok(f.clients[0].closed);
+    await f.ask('pending');
+    assert.equal(f.turns.length,2);assert.equal(f.clients[0].checks??0,0);
   }finally{await f.service.close()}
 });
 

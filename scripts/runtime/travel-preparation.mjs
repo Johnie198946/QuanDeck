@@ -11,7 +11,7 @@ async function openThread(rpc,cwd,mode){
 }
 
 async function checkedSession(rpc,cwd,session){
-  return {threadId:session.thread.id,...await codexSessionModel(rpc,cwd,session)};
+  return {threadId:session.thread.id,...codexSessionModel(session)};
 }
 
 export async function startTravelSession(rpc,cwd,mode){

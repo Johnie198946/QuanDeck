@@ -88,64 +88,22 @@ test('startup corrects only matching, stopped preflight diagnostics without chan
   }
 });
 
-test('an unavailable openai model uses only the account default, records its source and never replays a prompt', async t => {
-  const previous=process.env.OPENAI_BASE_URL;
-  delete process.env.OPENAI_BASE_URL;
-  t.after(()=>{if(previous!==undefined)process.env.OPENAI_BASE_URL=previous});
-  const notices=[];
-  const h=await harness({relay:true,modelProvider:'openai',onModelFallback:message=>{
-    notices.push(message);
-    throw Error('closed window');
-  }});
-  try {
-    const turns=h.writes.filter(m=>m.method==='turn/start');
-    assert.equal(turns.length,1);
-    assert.equal(turns[0].params.model,'fixture-model');
-    assert.ok(!Object.hasOwn(turns[0].params,'effort'));
-    const run=h.read();
-    assert.equal(run.acceptance,'acknowledged');
-    assert.equal(run.model,'fixture-model');
-    assert.equal(run.modelSource,'codex-account-default');
-    assert.equal(notices.length,1);
-    assert.match(notices[0],/Codex 账户默认模型 fixture-model/);
-    assert.ok(run.events.some(event=>event.notice===notices[0]));
-  } finally {await h.close();}
-});
-
-test('the fallback task emits exactly one turn with compatible effort, original prompt and explicit notice', async t=>{
-  const previous=process.env.OPENAI_BASE_URL;
-  delete process.env.OPENAI_BASE_URL;
-  t.after(()=>{if(previous!==undefined)process.env.OPENAI_BASE_URL=previous});
-  const notices=[];
-  const h=await harness({relay:true,modelProvider:'openai',reasoningEffort:'persistent',onModelFallback:m=>notices.push(m),
-    catalogEntry:{model:'alt',isDefault:true,supportedReasoningEfforts:[{reasoningEffort:'low'}],defaultReasoningEffort:'low'}});
-  try {
-    const turns=h.writes.filter(m=>m.method==='turn/start');
-    assert.equal(turns.length,1);
-    assert.equal(turns[0].params.effort,'low');
-    assert.equal(turns[0].params.model,'alt');
-    assert.deepEqual(turns[0].params.input,[{type:'text',text:'Create the requested guide'}]);
-    assert.match(notices[0],/agent-model.*alt.*low/);
-  } finally {await h.close();}
-});
-
-test('two spaced account server rejections and stable missing model stop before submitting the task', async t => {
-  const previous=process.env.OPENAI_BASE_URL;
-  delete process.env.OPENAI_BASE_URL;
-  t.after(()=>{if(previous!==undefined)process.env.OPENAI_BASE_URL=previous});
-  const reads=[];
-  const {run,writes}=await harness({relay:true,modelProvider:'openai',expectFailure:true,failure:method=>{
-    if (method!=='account/read') return;
-    reads.push(performance.now());
-    return {code:-32000,message:'temporary account failure'};
-  }});
-  assert.equal(reads.length,2);
-  assert.ok(reads[1]-reads[0]>=700);
-  assert.equal(writes.filter(m=>m.method==='model/list').length,2);
-  assert.equal(writes.filter(m=>m.method==='thread/start').length,1);
-  assert.equal(run.acceptance,'rejected');
-  assert.equal(run.stoppedConfirmed,true);
-  assert.ok(!writes.some(m=>m.method==='turn/start'));
+test('native Codex sends once without querying a catalog or substituting a model or effort',async()=>{
+  for(const reasoningEffort of [undefined,'persistent']){
+    const notices=[];
+    const h=await harness({relay:true,modelProvider:'openai',reasoningEffort,
+      failure:method=>['model/list','account/read','config/read'].includes(method)&&timeout,
+      onModelFallback:value=>notices.push(value)});
+    try{
+      const turns=h.writes.filter(m=>m.method==='turn/start');
+      assert.equal(turns.length,1);
+      assert.ok(!h.writes.some(m=>['model/list','account/read','config/read'].includes(m.method)));
+      assert.ok(!Object.hasOwn(turns[0].params,'model'));
+      assert.ok(!Object.hasOwn(turns[0].params,'effort'));
+      assert.equal(h.read().acceptance,'acknowledged');
+      assert.deepEqual(notices,[]);
+    }finally{await h.close()}
+  }
 });
 
 test('task startup without a known provider skips discovery and never replays legacy model fields', async () => {

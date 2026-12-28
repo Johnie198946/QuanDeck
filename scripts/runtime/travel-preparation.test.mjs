@@ -198,17 +198,17 @@ test('an expired, changed, failed or closed preparation falls back before sendin
   }
 });
 
-test('a prepared empty thread verifies the live catalog when claimed and never retries a user turn',async t=>{
+test('a prepared thread sends exactly once without fetching the model catalog',async t=>{
   if(process.env.OPENAI_BASE_URL)return t.skip('custom provider');
   const catalog=[{model:'chosen'}],f=fixture({catalog});
   try{
     await f.prepareTravelIdeas('current');
     assert.deepEqual(f.clients[0].calls.map(c=>c.method),['thread/start']);
     catalog[0].model='other';
-    await assert.rejects(f.assist(idea('unavailable')),{code:'CODEX_MODEL_UNAVAILABLE',acceptance:'rejected'});
-    assert.equal(f.turns().length,0);
+    await f.assist(idea('unavailable'));
+    assert.equal(f.turns().length,1);
     assert.equal(f.clients.length,1);
-    assert.ok(f.clients[0].closed);
+    assert.ok(!f.clients[0].calls.some(c=>c.method==='model/list'));
   }finally{await f.shutdown()}
 });
 

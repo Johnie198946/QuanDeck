@@ -114,7 +114,7 @@ export async function composePhotoBrief(input,{library,readAttachment,tool,nativ
     guard();
     photoExtension(file,await verifiedPhoto(file,readAttachment));
   }
-  const update=()=>report('searching',{readingPhotos:{done:photoPages.length,total:files.length,method},
+  const update=()=>report('searching',{readingPhotos:{done:photoPages.length,total:files.length,method,phase:'prepare'},
     ...photoPages.length>0&&(photoPages.length%batchSize===0||photoPages.length===files.length)&&{photoCheckpoint:[...photoPages]}});
   update();
   for(let i=photoPages.length;i<files.length;){
@@ -127,7 +127,10 @@ export async function composePhotoBrief(input,{library,readAttachment,tool,nativ
       const bytes=await verifiedPhoto(file,readAttachment);
       const extension=photoExtension(file,bytes);
       guard();
-      if(method==='vision')images.push(await forVision(file,bytes,nativeImage));
+      if(method==='vision'){
+        images.push(await forVision(file,bytes,nativeImage));
+        report('searching',{readingPhotos:{done:photoPages.length,total:files.length,method,phase:'prepare',prepared:i+images.length}});
+      }
       else{
         const result=await recognize(bytes,extension).catch(()=>undefined);
         guard();
@@ -144,6 +147,8 @@ export async function composePhotoBrief(input,{library,readAttachment,tool,nativ
       ].join('\n');
       let rows;
       for(let attempt=0;attempt<2&&!rows;attempt++){
+        report('searching',{source:undefined,readingPhotos:{done:photoPages.length,total:files.length,method,
+          phase:attempt?'retry':'reading',first:numbers[0],last:numbers.at(-1)}});
         const {answer}=await ask(instructions+(attempt?'\n上次图号或格式不完整，请逐一核对并只返回 JSON。':''),
           images,'searching',randomUUID());
         rows=readPages(answer,numbers);

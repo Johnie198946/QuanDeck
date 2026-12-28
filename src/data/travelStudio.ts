@@ -70,7 +70,7 @@ interface StudioAnswers {
   answerIssue?:string;
 }
 export interface StudioProgress extends StudioAnswers {
-  readingPhotos?:{done:number;total:number;method:'vision'|'ocr'};
+  readingPhotos?:{done:number;total:number;method:'vision'|'ocr';phase?:'prepare'|'reading'|'retry';prepared?:number;first?:number;last?:number};
   photoCheckpoint?:import('./photoBrief').PhotoPage[];
   source?:'connecting'|'opening'|'opened'|'dispatching'|'accepted'|'responding'|'restoring'|'reconnecting'|'retrying'|'https'|'output';
   sourceSetup?:'opened'|'prepared'|'reused';
