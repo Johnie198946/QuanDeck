@@ -16,7 +16,7 @@ const types:[PlaceSymbol,RegExp][]=[
   ['ferry',/码头|碼頭|渡口|渡轮|轮渡|フェリー|\b(?:ferry|pier|marina)\b/iu],
   ['train',/地铁|地鐵|高铁|列车|火车|动车|铁路|车站|車站|站(?:西口|东口|南口|北口|出口|入口|地图|检票口|[（( ]|$)|駅|\b(?:rail|subway|metro|train|railway|station)\b/iu],
   ['shopping-bag',/商场|商場|商城|购物|購物|百货|百貨|商店|商圈|市场|市場|夜市|书店|書店|デパート|\b(?:mall|shop|store|shopping|market|department store|outlets?)\b/iu],
-  ['onsen',/温泉|溫泉|泡汤|足汤|浴場|銭湯|湯屋|汤屋|温浴|泡湯|水疗|\b(?:onsen|spa|hot springs?|bathhouse)\b/iu],
+  ['onsen',/温泉|溫泉|泡汤|足汤|室[内外]浴场|露天浴场|浴場|銭湯|湯屋|汤屋|温浴|泡湯|水疗|\b(?:onsen|spa|hot springs?|bathhouse)\b/iu],
   ['shrine',/神社|神宫|神宮|鸟居|鳥居|大社|\bshrine\b/iu],
   ['landmark',/教堂|清真寺|\b(?:church|mosque|cathedral|synagogue)\b/iu],
   ['temple',/[寺庙廟祠]|\btemple\b/iu],
@@ -25,7 +25,7 @@ const types:[PlaceSymbol,RegExp][]=[
   ['coast',/海[滨边灘滩岸]|沙滩|海水浴|海岛|湖畔|海景|瀑布|\b(?:beach|lake|waterfall|island|seaside)\b/iu],
   ['mountain',/登山|徒步|峡谷|山峰|雪山|滑雪|火山|高原|步道|[山岳]$|\b(?:mountain|hiking|ski|natural feature|trail|volcano)\b/iu],
   ['camera',/观景|攝影|摄影|拍摄|拍照|展望|打卡|\b(?:viewpoint|observation deck|photography|scenic spot)\b/iu],
-  ['star',/景点|景區|景区|游玩|观光|體驗|体验|活动|游乐|主題樂園|\b(?:sight|attraction|activity|experience|amusement)\b/iu],
+  ['star',/景点|景點|景區|景区|旅游胜地|旅遊勝地|观光胜地|觀光勝地|游玩|观光|體驗|体验|活动|游乐|主題樂園|\b(?:sight|attraction|activity|experience|amusement)\b/iu],
 ];
 
 // A provider type outranks guesses from the name. Generic experiences can

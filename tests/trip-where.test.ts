@@ -42,6 +42,10 @@ const cases:[string,string,PlaceSymbol][]=[
   ['','海水浴场','coast'],['observation_deck','山麓','camera'],['碳酸温泉','旅馆','onsen'],['体验','散步','star'],
 ];
 assert.equal(placeIcon('寺庙','伏見稲荷大社'),'shrine');
+assert.equal(placeIcon('旅游胜地','观光设施'),'star');
+assert.equal(placeIcon('旅遊勝地','山谷溫泉'),'onsen');
+assert.equal(placeIcon('室外浴场','海边公园'),'onsen');
+assert.equal(placeIcon('海水浴场','海边公园'),'coast');
 assert.deepEqual(cases.map(c=>c[2]).sort(),Object.keys(symbols).sort());
 for(const [kind,label,glyph] of cases){
   assert.equal(placeIcon(kind,label),glyph,label);

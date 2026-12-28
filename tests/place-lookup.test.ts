@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import {lookupPlaces,mapOverview} from '../src/integration/placeLookup';
+import {currentPlacePhoto,lookupPlaces,mapOverview} from '../src/integration/placeLookup';
 import type {PlaceSearchResult} from '../src/data/noteMap';
 import {setImmediate as flush, setTimeout as wait} from 'node:timers/promises';
 
@@ -98,6 +98,15 @@ async function exercise() {
   assert.equal(await mapOverview(sheet,{...marker,lat:13},'海港'),undefined);
   assert.equal(await mapOverview(sheet,{...marker,personalPin:true},'海港',true),undefined);
   assert.equal(count,1);
+  const source='https://www.google.com/maps/place/gate';
+  const thumbnail={url:'https://lh3.googleusercontent.com/p/place',source,credit:'Google Maps'};
+  const store={searchEgoNotePlaces:async()=>[{...marker,url:source,thumbnail}]};
+  await new Promise<void>(resolve=>lookupPlaces(store,marker.label,()=>resolve(),()=>assert.fail(),options));
+  assert.equal(currentPlacePhoto(store,marker),thumbnail);
+  for(const other of [{label:marker.label},{...marker,lon:46},{...marker,label:'另一座门'},
+    {...marker,personalPin:true as const},{...marker,openSource:'https://www.openstreetmap.org/node/100'},
+    {...marker,placeId:'different'}])assert.equal(currentPlacePhoto(store,other),undefined);
+  assert.equal(currentPlacePhoto(sheet,marker),undefined);
 }
 const guard=setTimeout(()=>assert.fail('place lookup did not settle'),10_000);
 void exercise().then(()=>{

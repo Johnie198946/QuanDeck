@@ -82,6 +82,16 @@ function CategoryCover({place,loading}:{place:StudioPlace;loading:boolean}){
   </span>;
 }
 
+// A Google result may identify a venue by its exact name and coordinates
+// without an ID. Reuse that live image on screen without enabling background
+// lookups for a local stop or adding a URL to a note, album or export.
+function searchPhoto(place:StudioPlace,preview?:PlaceSearchResult['thumbnail']):ViewPhoto|undefined{
+  if(place.capture?.album||place.point.personalPin||place.point.openSource)return;
+  if(!preview&&(place.profile.photos.length||place.profile.photoLinks?.length))return;
+  const hit=preview||currentPlacePhoto(desktopHost(),place.point);
+  if(hit&&publicImageLink(hit.url))return {url:hit.url,page:hit.source,credit:hit.credit,caption:place.name,google:true};
+}
+
 export function PlaceCover({place,children,count,compact,preview,placeArt}:{place:StudioPlace;placeArt?:boolean;preview?:PlaceSearchResult['thumbnail'];children?:ReactNode;count?:boolean;compact?:boolean|'slot'}){
   const {note,studio,jobs}=useStudio();
   const node=useRef<HTMLSpanElement>(null);
@@ -98,17 +108,15 @@ export function PlaceCover({place,children,count,compact,preview,placeArt}:{plac
   const turn=studio.turns.find(t=>t.id===place.turn);
   const lookup=jobs?.find(j=>j.id===place.turn);
   const serverCover=!!place.profile.catalogAt&&place.profile.photos.some(p=>atlasCover(p.url));
-  const enabled=(!serverCover&&!turn?.dialogue||!!place.capture?.google)&&!lookup?.cancelled&&!turn?.stopped&&!turn?.dismissed&&!place.point.personalPin&&(!place.added||place.added.lookup);
+  const eligible=(!serverCover&&!turn?.dialogue||!!place.capture?.google)&&!lookup?.cancelled&&!turn?.stopped&&!turn?.dismissed&&!place.point.personalPin;
+  const enabled=eligible&&(!place.added||place.added.lookup);
   const {key,cover,online,fail,repair}=usePlaceCover(note.id,place,enabled,!visible);
   const [broken,skip]=useState<string[]>([]);
   const [ready,showMap]=useState('');
   useEffect(()=>{if(online)skip([])},[place.key,online]);
   const album=place.capture?.album;
-  // Reuse the exact short-lived search image only on screen. It never
-  // becomes a saved photo, cover selection or native thumbnail request.
-  const hit=enabled&&!album&&(preview||currentPlacePhoto(desktopHost(),place.point));
-  const recent:ViewPhoto|undefined=hit&&!broken.includes(hit.url)&&publicImageLink(hit.url)?
-    {url:hit.url,page:hit.source,credit:hit.credit,caption:place.name,google:true,authors:[{name:hit.credit,url:hit.source}]}:undefined;
+  const hit=eligible&&(enabled||!place.capture)&&searchPhoto(place,enabled?preview:undefined);
+  const recent=hit&&!broken.includes(hit.url)?hit:undefined;
   const google=enabled&&cover?.google&&(!album?.photos.length&&!album?.cover||viewPhotoId(cover.google)===album?.cover)?cover.google:recent;
   const local=placeAlbum(place,place.profile.photos).filter(p=>!broken.includes(p.url));
   const linked=place.profile.photoLinks?.filter(p=>!broken.includes(p.url)&&!album?.hidden.includes(p.url)&&!!publicCover(p));
@@ -202,13 +210,14 @@ export function Picture({photos,alt,full,zoom,onFail}:{photos:ViewPhoto[];alt:st
 }
 export function Gallery({place,photos,loading,first,intent="",issue,retry}:{intent?:string;place:StudioPlace;photos:ViewPhoto[];loading:boolean;first?:string;issue?:string;retry?:()=>void}){
   const [selected,select]=useState(first),[failed,drop]=useState<string[]>([]),[large,enlarge]=useState(!!first);
-  const list=photos.filter(p=>!failed.includes(p.url)),n=Math.max(0,list.findIndex(p=>p.url===selected));
+  const recent=!photos.length&&place.added&&!place.capture&&searchPhoto(place);
+  const list=(recent?[recent]:photos).filter(p=>!failed.includes(p.url)),n=Math.max(0,list.findIndex(p=>p.url===selected));
   const pick=(index:number)=>select(list[index]?.url);
   const active=list[n],step=(inc:number)=>pick((n+inc+list.length)%list.length);
   if(!active)return <div className="qds-empty-gallery">
     <span className="qds-visual"><Picture photos={[]} alt={place.name}/></span>
-    {loading?<LoadingState size="inline">正在找现场照片</LoadingState>:photos.length?'照片加载失败':issue||'暂未找到可核实的实景照片'}
-    {!loading&&(retry||photos.length>0)&&<button type="button" className="qds-action" onClick={()=>{drop([]);pick(0);retry?.()}}>重试</button>}
+    {loading?<LoadingState size="inline">正在找现场照片</LoadingState>:photos.length||recent?'照片加载失败':issue||'暂未找到可核实的实景照片'}
+    {!loading&&(retry||photos.length>0||recent)&&<button type="button" className="qds-action" onClick={()=>{drop([]);pick(0);retry?.()}}>重试</button>}
     {!loading&&place.sources[0]&&<a className="qds-action" rel="noreferrer" target="_blank" href={place.sources[0][2]}>查看来源<Icon name="external" size={12}/></a>}
   </div>;
   const mosaic=!large&&list.length>=5&&!list.some(p=>p.google);
