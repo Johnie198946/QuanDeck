@@ -65,8 +65,13 @@ export async function codexSessionModel(rpc, cwd, session, knownConfig) {
       passDeadline = deadline;
     }
     try {
-      let list, catalogTimeout;
-      try { list = await catalog(read, model); }
+      let list, catalogTimeout, firstPageTimeout;
+      try {
+        list = await catalog((method, params, limit) => {
+          firstPageTimeout = !params.cursor;
+          return read(method, params, limit);
+        }, model);
+      }
       catch (failure) {
         // A legacy server without model/list has no evidence of absence.
         if (!attempt && failure.rpcCode === -32601) return native;
@@ -87,6 +92,10 @@ export async function codexSessionModel(rpc, cwd, session, knownConfig) {
         throw uncertain('account/read');
       }
       if (!['chatgpt','chatgptAuthTokens'].includes(type)) return native;
+      // A first-page timeout says nothing about the model already selected
+      // by this thread. Keep Codex in control, without overriding model or
+      // effort. Never discard a partial list or a failed prior verification.
+      if (!attempt && catalogTimeout && firstPageTimeout && !rpc.closed) return native;
       if (!list && catalogTimeout) throw blocked('CODEX_CATALOG_UNVERIFIED', '读取 Codex 模型列表超时，请检查所选程序及网络连接。');
       if (!list) throw uncertain('model/list');
       if (list.match) throw blocked('CODEX_EFFORT_UNSUPPORTED', '当前 Codex 连接的模型不支持所选推理强度，请检查程序版本和推理设置。','model');

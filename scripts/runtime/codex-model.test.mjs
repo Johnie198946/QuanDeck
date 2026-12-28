@@ -54,13 +54,43 @@ test('an empty, partial, looping or ambiguous catalog and discovery failures sto
     {pages:[{data:[{...standard,hidden:true}]}]},
     {pages:[{...missing,nextCursor:'1'},{data:[{model:'other'}],nextCursor:'1'}]},
     {pages:[{...missing,nextCursor:'1'},{data:[]}]},
-    {fail:'model/list'},{fail:'config/read'},{fail:'account/read'},
+    {fail:'config/read'},{fail:'account/read'},
   ]){
     const rpc=fixture(args);
     await assert.rejects(codexSessionModel(rpc,'/work',original),e=>e.codexPreflight && /尚未发送/.test(e.message) &&
       (args.fail!=='model/list' || /模型列表超时/.test(e.message)));
     assert.ok(rpc.calls.filter(x=>x==='account/read').length<=2);
     assert.ok(!rpc.calls.includes('turn/start'));
+  }
+});
+
+test('a first-page timeout keeps the live thread model without a second lookup or turn override',async t=>{
+  const previous=process.env.OPENAI_BASE_URL;
+  delete process.env.OPENAI_BASE_URL;
+  t.after(()=>{if(previous!==undefined)process.env.OPENAI_BASE_URL=previous});
+  for(const type of ['chatgpt','chatgptAuthTokens']){
+    const rpc=fixture({type,fail:'model/list'});
+    const selection=await codexSessionModel(rpc,'/work',original);
+    assert.deepEqual(selection,native);
+    assert.deepEqual(codexTurnOptions(selection),{});
+    assert.deepEqual(rpc.calls,['model/list','config/read','account/read']);
+  }
+  for(const scenario of ['partial','expired','unknown','closed','unavailable','ambiguous']){
+    const base=fixture({type:scenario==='unknown'?null:'chatgpt'});
+    let calls=0;
+    const rpc={async call(method,params){
+      if(method==='model/list'){
+        calls++;
+        if(scenario==='partial'&&!params.cursor)return {...missing,nextCursor:'1'};
+        if(scenario==='ambiguous'&&calls===1)return {data:[]};
+        if(scenario==='closed')this.closed=true;
+        throw Error(scenario==='unavailable'?'service unavailable':'Agent 连接准备超时（model/list）');
+      }
+      if(method==='account/read'&&scenario==='expired')return {account:null,requiresOpenaiAuth:true};
+      return base.call(method,params);
+    }};
+    await assert.rejects(codexSessionModel(rpc,'/work',original),e=>e.codexPreflight&&
+      (scenario!=='expired'||e.incident==='login')&&(scenario!=='partial'||/模型列表超时/.test(e.message)));
   }
 });
 
