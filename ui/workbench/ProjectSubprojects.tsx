@@ -15,6 +15,7 @@ import {SelectedResultDialog,selectResultReview,type ResultReviewSelection} from
 import {Icon} from '../../src/components/ui/Icon';
 import {useWorkdeck} from '../../src/state/WorkdeckContext';
 import type {Snapshot} from '../../src/data/types';
+import type {PlanningResult} from '../../src/data/projectPlanning';
 import type {SubprojectEdit} from '../../src/data/subprojects';
 import {subprojectOverview,taskActivity} from '../../src/data/projections/subprojects';
 import type {OpenCollectionNote} from './ProjectSpaceCollection';
@@ -78,13 +79,13 @@ export function ProjectSubprojects({snapshot,initial,openTask,openNote,notes,chi
   }
   const expectedRevision=snapshot.projectPlanning?.revision??0;
 
-  async function perform(command:()=>Promise<{ok:boolean;message?:string}>,onSaved?:()=>void) {
+  async function perform(command:()=>Promise<PlanningResult>,onSaved?:(result:PlanningResult)=>void) {
     if(pending.current)return;
     pending.current=true;setBusy(true);setError('');
     try{
       const result=await command();
       if(!result.ok)throw Error(result.message||'暂时无法保存，请重试。');
-      onSaved?.();
+      onSaved?.(result);
       if(result.message)toast(result.message);
     }catch(cause){setError(cause instanceof Error?cause.message:'无法保存这次调整。');}
     finally{
@@ -92,7 +93,7 @@ export function ProjectSubprojects({snapshot,initial,openTask,openNote,notes,chi
       pending.current=false;setBusy(false);
     }
   }
-  function save(change:EditInput,onSaved?:()=>void) {
+  function save(change:EditInput,onSaved?:(result:PlanningResult)=>void) {
     if(!api.updateProjectPlanning){setError('当前版本不支持编辑子项目。');return;}
     void perform(()=>api.updateProjectPlanning!(projectId,{...change,kind:'subproject',expectedRevision}),onSaved);
   }
@@ -109,7 +110,7 @@ export function ProjectSubprojects({snapshot,initial,openTask,openNote,notes,chi
       event.preventDefault();
       const name=value.trim();
       if(!name||busy)return;
-      if(mode==='add')save({action:'add',name},()=>{edit(undefined);select('name:'+name);setManage(false);});
+      if(mode==='add')save({action:'add',name},result=>{edit(undefined);select(result.subprojectId??'name:'+name.replace(/\s+/gu,' '));setManage(false);});
       else if(current && scope===current.id){
         const agentId=draft.agentId||undefined;
         const goal=draft.goal?.trim()||name;

@@ -50,6 +50,7 @@ export function taskConfirmationHoldsSchedule(snapshot:Snapshot,taskId:string) {
   return !!assessment && (!!assessment.executionInputId || assessment.status==='question' && !plan?.tasks[taskId]?.priority);
 }
 
+export type PlanningResult = import('./types').CommandResult & {subprojectId?:string};
 export type PlanningEdit =
   | import('./workIntake').WorkIntakeEdit
   | import('./projectLog').ProjectLogEdit

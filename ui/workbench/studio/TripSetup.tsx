@@ -1,11 +1,11 @@
-import {useLayoutEffect,useRef,useState} from 'react';
+import {useRef,useState} from 'react';
+import {workScopePath,requireWorkScope} from '../../../src/data/projections/workWriting';
 import {isLocalOnly} from '../../../src/data/chat/privacy';
 import {DialogCloseButton,ModalDialog} from '../../../src/components/ui/ModalDialog';
 import {Icon} from '../../../src/components/ui/Icon';
-import {openBrief,period,suggestBrief,tripDateChange,type TripBrief} from '../../../src/data/tripBrief';
-import {dateInZone,nextDate} from '../../../src/data/timeline';
+import {openBrief,suggestBrief,tripDateChange,type TripBrief} from '../../../src/data/tripBrief';
 import {useWorkdeck} from '../../../src/state/WorkdeckContext';
-import {ReviewCalendarGrid} from '../ReviewDatePicker';
+import {TripDatePicker} from './TripDatePicker';
 import {Projects,type Membership} from '../worknote/Projects';
 import {message} from './context';
 import './planning.css';
@@ -27,29 +27,19 @@ const details=[
 type Field=typeof details[number][0];
 
 export function TripSetup({initial,editing,close,save,saveOnly,context,seed,membership,noteId,back,resume,sourceTitle,inheritedRefs}:Props){
-  const {projectSnapshots}=useWorkdeck();
+  const {projectSnapshots,api}=useWorkdeck();
   const [draft,set]=useState(resume?.fields||initial),[idea,describe]=useState(resume?.idea??seed);
   const [include,reference]=useState(resume?.include??false);
-  const [selected,select]=useState<Field>(),[calendar,open]=useState<'from'|'until'>();
+  const [selected,select]=useState<Field>(),[calendar,open]=useState<HTMLButtonElement>();
   const [link,scope]=useState<Membership|undefined>(resume?resume.link:membership);
   const refs=link?.refs??inheritedRefs??[];
   const [choosing,choose]=useState(false);
   const [issue,warn]=useState(''),[busy,pending]=useState(false);
-  const month=useRef<HTMLDivElement>(null);
-  useLayoutEffect(()=>{
-    if(calendar)month.current?.scrollIntoView({block:'nearest'});
-  },[calendar]);
   const touched=useRef(new Set<Field>(resume?.touched));
-  const today=dateInZone(Date.now(),Intl.DateTimeFormat().resolvedOptions().timeZone);
   const {destination,companions,when,start,days}=draft;
   const ready=!!(idea.trim()||destination.trim()||when.trim()||companions.trim()||days||start);
   const adjusted=tripDateChange(idea,draft);
-  const owner=projectSnapshots.find(p=>p.project.id===link?.owner?.project);
-  const group=owner?.projectPlanning?.subprojects?.find(s=>s.id===link?.owner?.sub);
-  const projectName=group?.name||owner?.project.name;
-  const typed=!start&&when.trim()?suggestBrief(when):undefined;
-  const first=start||typed?.start;
-  const last=first&&nextDate(first,Math.max(0,(days||1)-1));
+  const projectName=workScopePath(projectSnapshots,link?.owner);
   function change(patch:Partial<TripBrief>){
     if(selected)touched.current.add(selected);
     set(d=>({...d,...patch}));warn('');
@@ -65,9 +55,8 @@ export function TripSetup({initial,editing,close,save,saveOnly,context,seed,memb
     if(busy||!ready)return;
     pending(true);
     try{
-      if(typed?.start&&typed.days&&days&&typed.days!==days)throw Error('日期范围为 '+typed.days+' 天，请核对天数或调整日期。');
-      const confirmed=openBrief(typed?.start?{...draft,start:typed.start,days:typed.days||days,when:period(typed.start,typed.days||days||1)}:draft);
-      if(link?.owner&&(!owner||(link.owner.sub&&!group)))throw Error('项目已有变化，请重新选择。');
+      const confirmed=openBrief(draft);
+      if(link?.owner)requireWorkScope(await api.listProjects(),link.owner);
       // A saved edition also owns block IDs, a revision and pending edits.
       // Only carry project membership into the new trip.
       if(!editing&&!saveOnly&&isLocalOnly(idea))throw Error('请在一起梳理中发送本机查询。');
@@ -76,15 +65,6 @@ export function TripSetup({initial,editing,close,save,saveOnly,context,seed,memb
     }catch(e){warn(message(e));pending(false)}
   }
   const option=(s:string,chosen:boolean,run:()=>void)=><button key={s} type="button" aria-pressed={chosen} onClick={run}>{s}</button>;
-  const pick=(date:string)=>{
-    if(calendar==='until'&&first){
-      const count=(Date.parse(date)-Date.parse(first))/86400000+1;
-      change({start:first,days:count,when:period(first,count)});open(undefined);
-    }else{
-      change({start:date,when:period(date,days||1)});
-      open(days?undefined:'until');
-    }
-  };
   return <>
     <ModalDialog aria-label="旅行条件" className="qds-modal qds-trip-setup" busy={busy}
       onDismiss={close} initialFocus={!editing&&!idea?'textarea':'.qds-trip-row'}>
@@ -102,14 +82,15 @@ export function TripSetup({initial,editing,close,save,saveOnly,context,seed,memb
           <span>参考原稿</span><b title={sourceTitle}>{sourceTitle}</b>
         </label>}
         {details.map(([field,label,icon,hint])=>{
-          const active=field===selected;
+          const active=field==='when'?!!calendar:field===selected;
           return <section key={field} data-open={active}>
-            <button type="button" className="qds-trip-row" aria-expanded={active} onClick={()=>{select(active?undefined:field);open(undefined);warn('')}}>
+            <button type="button" className="qds-trip-row" aria-expanded={active} aria-haspopup={field==='when'?'dialog':undefined}
+              onClick={e=>{if(field==='when')open(e.currentTarget);else select(active?undefined:field);warn('')}}>
               <Icon name={icon} size={16}/><span>{label}</span>
               <b data-blank={!draft[field]&&!(field==='when'&&days)}>{draft[field]||hint}{field==='when'&&days&&!/\d+\s*天$/.test(when)?' · '+days+' 天':''}</b>
-              <Icon name="chevron-down" size={14}/>
+              <Icon name={field==='when'?'chevron-right':'chevron-down'} size={14}/>
             </button>
-            {active&&<div className="qds-trip-fields">
+            {active&&field!=='when'&&<div className="qds-trip-fields">
               {field==='destination'&&<>
                 <input autoFocus aria-label={label} value={destination} placeholder="城市、地区，也可以是沿途的一条铁路线" maxLength={180} onChange={e=>change({destination:e.target.value})}/>
                 <div className="qds-pills">{option('还没想好',destination==='一起找目的地',()=>change({destination:'一起找目的地'}))}</div>
@@ -117,24 +98,6 @@ export function TripSetup({initial,editing,close,save,saveOnly,context,seed,memb
               {field==='companions'&&<>
                 <input autoFocus aria-label={label} value={companions} placeholder="人数、同行人，或需要照顾的偏好" maxLength={180} onChange={e=>change({companions:e.target.value})}/>
                 <div className="qds-pills">{['一个人','两个人','和家人','和朋友','稍后决定'].map(c=>option(c,companions===c,()=>change({companions:c})))}</div>
-              </>}
-              {field==='when'&&<>
-                <div className="qds-brief-time">
-                  <input aria-label="出行日期" maxLength={180} placeholder="例如春节、明年二月" value={when}
-                    onChange={e=>{change({when:e.target.value,start:undefined});open(undefined)}}/>
-                  <label><input type="number" min="1" max="60" aria-label="共几天" value={days??''} placeholder="待定"
-                    onChange={e=>{const n=e.target.value?+e.target.value:undefined;change({days:n,...first&&n&&n<=60?{start:first,when:period(first,n)}:
-                      !first&&/\d+\s*天$/.test(when)?{when:when.replace(/(\s*·\s*)?\d+\s*天$/,(_,dot='')=>n?dot+n+' 天':'')}:{}})}}/> 天</label>
-                </div>
-                <div className="qds-pills">
-                  {option('选出发日',calendar==='from',()=>open(calendar==='from'?undefined:'from'))}
-                  {first&&option('选返程日',calendar==='until',()=>open(calendar==='until'?undefined:'until'))}
-                  {option('日期灵活',when==='日期灵活',()=>{change({when:'日期灵活',start:undefined});open(undefined)})}
-                </div>
-                {calendar&&<div ref={month} className="qds-trip-month"><ReviewCalendarGrid key={calendar} value={(calendar==='from'?first:last)||today}
-                  min={calendar==='until'?first:undefined} max={calendar==='until'&&first?nextDate(first,59):undefined}
-                  today={today} range={first&&last?{start:first,end:last}:undefined}
-                  marked={new Set([first,last].filter(Boolean) as string[])} onPick={pick}/></div>}
               </>}
             </div>}
           </section>;
@@ -148,6 +111,8 @@ export function TripSetup({initial,editing,close,save,saveOnly,context,seed,memb
       <footer><small aria-live="polite">{adjusted?'将按新条件规划 · '+adjusted.before+' → '+adjusted.after:editing?'后续建议会沿用新条件':'没定的条件可以稍后补充'}</small>
         <button form="qds-trip-setup" type="submit" className="qr-primary-action" disabled={busy||!ready}>{editing?'保存条件':saveOnly?'创建旅行笔记':'开始梳理'}<Icon name="arrow-right" size={14}/></button></footer>
     </ModalDialog>
+    {calendar&&<TripDatePicker anchor={calendar} initial={{when,start,days}} close={()=>open(undefined)}
+      apply={dates=>{touched.current.add('when');set(old=>({...old,...dates}));warn('')}}/>}
     {choosing&&<div className="qd-writing"><Projects skip={noteId} current={link||{refs}} close={()=>choose(false)} save={scope}/></div>}
   </>;
 }

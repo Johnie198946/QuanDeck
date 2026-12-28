@@ -263,6 +263,12 @@ function EntryForm({item,initialDay,close,applied,children,base,filling,prefill,
           </div>}
         </>}
         {(setting||ride||calendar)&&<ReviewCalendarGrid value={(setting?start:date)||today} today={today} marked={marked}
+        range={setting&&start&&end?{start,end}:undefined}
+        onRange={setting?dates=>{
+          const length=span(dates.start,dates.end)+1;
+          if(length>60){warn('请选择 1 至 60 天的行程。');return}
+          warn('');confirm(false);choose(dates.start);days(length);select(0);
+        }:undefined}
         min={setting?undefined:first} max={setting||!first?undefined:end} busy={saving}
         onPick={d=>{warn('');confirm(false);if(setting||!first){choose(setting?d:travelDay(d,-day));if(setting)select(0)}else {const next=span(start,d);if(next!==day)setTime(undefined);select(next)}}}/>}
         {ride&&plan&&<p className="qds-meta">第 {day+1} 天　{plan.days[day]?.title} · {plan.days[day]?.items.length||0} 项安排</p>}
@@ -270,7 +276,7 @@ function EntryForm({item,initialDay,close,applied,children,base,filling,prefill,
             onChange={choice=>{chooseTrain(choice);adjust({});warn('')}}/>}
       </div>
       <div className="qds-fields">
-        {(setting||!first&&(ride||calendar))&&<><strong>{start?start+' 至 '+end:setting?'请选择出发日':'暂不定日期，按第几天安排'}</strong>
+        {(setting||!first&&(ride||calendar))&&<><strong>{start?start+' 至 '+end:setting?'点选出发日或拖动选择日期':'暂不定日期，按第几天安排'}</strong>
           {ride&&!start&&count>1&&<label>安排到<select value={day} onChange={e=>{select(+e.target.value);setTime(undefined)}}>
             {Array.from({length:Math.min(60,count)},(_,i)=><option key={i} value={i}>第 {i+1} 天</option>)}
           </select></label>}

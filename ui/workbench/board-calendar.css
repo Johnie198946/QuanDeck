@@ -44,3 +44,16 @@ html[data-workbench="desktop"] .qr-board-calendar {
   .qr-date-heading { min-height: 69px; padding-block: 15px; }
   .qr-board-calendar footer { padding: 14px 16px 16px; }
 }
+
+/* Range selection uses the same calendar, keyboard navigation and day targets. */
+.qr-date-body[data-range-picker] .qr-calendar-days { user-select:none; -webkit-user-select:none; touch-action:none; }
+.qr-date-body[data-range-picker] .qr-calendar-days button { position:relative; font-variant-numeric:tabular-nums; }
+.qr-date-body[data-range-picker] .qr-calendar-days button:is([data-in-range],[data-endpoint])::before {
+  content:""; position:absolute; z-index:-1; inset:0 -35%; background:var(--qr-selected,#eeeeeb); pointer-events:none;
+}
+.qr-date-body[data-range-picker] .qr-calendar-days button:is(:nth-child(7n + 1),:first-of-type)::before { left:0; border-radius:18px 0 0 18px; }
+.qr-date-body[data-range-picker] .qr-calendar-days button:is(:nth-child(7n),:last-of-type)::before { right:0; border-radius:0 18px 18px 0; }
+.qr-date-body[data-range-picker] .qr-calendar-days button[data-endpoint=start]::before { left:50%; }
+.qr-date-body[data-range-picker] .qr-calendar-days button[data-endpoint=end]::before { right:50%; }
+.qr-date-body[data-range-picker] .qr-calendar-days { isolation:isolate; }
+.qr-date-body[data-range-picker] .qr-calendar-days button[aria-pressed=true] { background:var(--qr-ink,#111);color:var(--qr-surface,#fff);font-weight:650; }

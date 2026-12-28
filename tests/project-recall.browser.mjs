@@ -3,12 +3,11 @@ import assert from 'node:assert/strict';
 import {mkdir} from 'node:fs/promises';
 import {join} from 'node:path';
 import * as projectMemory from '../desktop/app/note-project-research.mjs';
-const {chromium}=await import(process.env.QUANDECK_PLAYWRIGHT_MODULE||'playwright');
+import {withIsolatedPage} from './fixtures/isolated-chromium.mjs';
 const url=process.env.QUANDECK_UI_URL||'http://127.0.0.1:4173';
 const out=process.env.QUANDECK_UI_OUTPUT||'output/project-recall';
 await mkdir(out,{recursive:true});
-const browser=await chromium.launch({channel:'chrome',headless:true});
-const page=await browser.newPage({timezoneId:'Asia/Shanghai',locale:'zh-CN',viewport:{width:1420,height:900}});
+await withIsolatedPage({timezoneId:'Asia/Shanghai',locale:'zh-CN',viewport:{width:1420,height:900}},async page=>{
 const button=(name,root=page)=>root.getByRole('button',{name,exact:true});
 const modal=name=>page.getByRole('dialog',{name,exact:true});
 const picker=modal('项目与参考资料');
@@ -38,7 +37,7 @@ const confirm=async()=>{
   await button('确认',picker).click();
   await picker.waitFor({state:'hidden'});
 };
-try{
+{
   await page.route('**/*',r=>new URL(r.request().url()).origin===new URL(url).origin?r.continue():r.abort());
   await page.clock.setFixedTime(new Date('2031-04-09T09:20:00+08:00'));
   await page.goto(url);
@@ -169,4 +168,5 @@ try{
   }
   assert.deepEqual(errors,[]);
   console.log('Project-first and late binding through create/link, idempotency, scoped ordinary recall, board switch, archive, restore and reload passed');
-}finally{await browser.close()}
+}
+});

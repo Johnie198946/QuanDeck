@@ -23,10 +23,10 @@ import {DialogCloseButton, ModalDialog} from '../ui/ModalDialog';
 import {ConfirmDialog} from '../ui/ConfirmDialog';
 import './home-task-dialog.css';
 
-export function HomeTaskDialog({projects,initialProject,projectLocked=false,materials,initialPlan='',initialTitle='',fromAgent,onCreated,onOpenTask,onClose,action,followUp}:{
+export function HomeTaskDialog({projects,initialProject,initialSub,projectLocked=false,materials,initialPlan='',initialTitle='',fromAgent,onCreated,onOpenTask,onClose,action,followUp}:{
   followUp?:FollowUpDraft;
   action?:OutcomeActionDraft;
-  projects:Snapshot[];initialProject?:string;projectLocked?:boolean;onOpenTask?:(project:string,task:string)=>void;
+  projects:Snapshot[];initialProject?:string;initialSub?:string;projectLocked?:boolean;onOpenTask?:(project:string,task:string)=>void;
   materials?:ProjectTaskSource[];initialPlan?:string;initialTitle?:string;fromAgent?:boolean;onCreated?:(taskId:string,project:string,executed?:boolean)=>void;onClose:()=>void;
 }) {
   const {api,refreshProjects,toast}=useWorkdeck();
@@ -39,7 +39,7 @@ export function HomeTaskDialog({projects,initialProject,projectLocked=false,mate
   const [quoteReply,setQuoteReply]=useState(!!followUp?.reply);
   const pending=useRef(false);
   const [project,setProject]=useState(initialProject ?? (projects.length ? '' : 'new'));
-  const [sub,setSub]=useState(followUp?.subprojectId??'');
+  const [sub,setSub]=useState(followUp?.subprojectId??initialSub??'');
   const [picking,pick]=useState<MaterialView>();
   const [initialSelection]=useState<Record<string,TaskMaterialDraft>>(()=>initialProject && followUp?.draft?.attachments?.length ?
     {[initialProject]:{...taskMaterialDraft(),files:followUp.draft.attachments}} : {});
@@ -69,7 +69,7 @@ export function HomeTaskDialog({projects,initialProject,projectLocked=false,mate
   const groups=chosen?.projectPlanning?.subprojects?.length?visibleSubprojects(chosen):[];
   const group=groups.find(row=>row.id===sub);
   const existing=useExistingTasks(step===2&&onOpenTask?chosen:undefined,title,sub||undefined);
-  const canContinue=(!sub||!!group)&&!!(chosen || created || project==='new' && projectName.trim());
+  const canContinue=(step===1||!sub||!!group)&&!!(chosen || created || project==='new' && projectName.trim());
   const {available,defaultId,runtime}=useTaskAgents(chosen);
   const mayExecute=!!defaultId && !materials?.length && !fromAgent && !action;
   const canAdjust=mayExecute && available.size>1 && !!runtime.runParallelTask;

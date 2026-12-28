@@ -65,7 +65,7 @@ function HomeWelcome({ onManageAgents }: Pick<Props, 'onManageAgents'>) {
 
 export function ProductHome({ onManageAgents, onNotes, onProjects,agendaVisit,request, reportOpen, onCloseReport, taskFocus, taskListRequested, onTaskListOpened, initialSchedule, projects, onOpenProject, onOpenOutcome, onOpenIdea, onOpenNoteTodo, onOpenQuestion, onCreateProject, onWriteNote, onOpenBoardTask, onOpenMonitor }: Props) {
   const [showRecap,reviewDay]=useState(false);
-  const [taskDialog,setTaskDialog]=useState<{project?:string;seed?:string}>();
+  const [taskDialog,setTaskDialog]=useState<{project?:string;sub?:string;seed?:string}>();
   const [selection, setSelection] = useState<Section | 'outcomes'>();
   useEffect(()=>{if(agendaVisit){changeResults(false);setSelection('schedule')}},[agendaVisit]);
   const [taskListRevision, setTaskListRevision] = useState(0);
@@ -162,7 +162,7 @@ export function ProductHome({ onManageAgents, onNotes, onProjects,agendaVisit,re
       {!expanded&&<div className="qh-start">
         {welcome && <div className="qh-start-art" aria-hidden="true"><QuanDeckMark size={30}/></div>}
         {welcome ? <HomeWelcome onManageAgents={onManageAgents}/> : <h1 className="qd-visually-hidden">首页</h1>}
-        <StudioStart notes={notes} open={onOpenIdea} openGuide={id=>onOpenOutcome(id,'guide')} onNotes={onNotes} onAgenda={(key,at)=>openSchedule(key,at,true)} dispatch={(seed,project)=>setTaskDialog({seed,project})}/>
+        <StudioStart notes={notes} open={onOpenIdea} openGuide={id=>onOpenOutcome(id,'guide')} onNotes={onNotes} onAgenda={(key,at)=>openSchedule(key,at,true)} dispatch={(seed,project,sub)=>setTaskDialog({seed,project,sub})}/>
       </div>}
       <HomeDeleteProvider>
       <HomeCompletionProvider projects={projects} notes={notes} showBriefs={!expanded}>
@@ -195,7 +195,7 @@ export function ProductHome({ onManageAgents, onNotes, onProjects,agendaVisit,re
         {showRecap&&<div ref={recapContainer} className="qh-return">{recap}</div>}
       </>}
     </div>
-    {taskDialog && <HomeTaskDialog projects={projects} initialProject={taskDialog.project} initialTitle={taskDialog.seed?.split('\n')[0].slice(0,80)}
+    {taskDialog && <HomeTaskDialog projects={projects} initialProject={taskDialog.project} initialSub={taskDialog.sub} initialTitle={taskDialog.seed?.split('\n')[0].slice(0,80)}
       initialPlan={taskDialog.seed} onOpenTask={onOpenBoardTask} onCreated={(id,project,executed)=>{if(executed)onOpenBoardTask(project,id);}} onClose={()=>setTaskDialog(undefined)}/>}
   </main>;
 }

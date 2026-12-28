@@ -42,7 +42,7 @@ import {CaptureButton} from './CaptureButton';
 import {InkArt} from './InkArt';
 import {AddMaterial,type Clip} from './AddMaterial';
 import {Projects,type Membership} from '../worknote/Projects';
-import {writingDirectory} from '../../../src/data/projections/workWriting';
+import {writingDirectory,workScopePath,requireWorkScope} from '../../../src/data/projections/workWriting';
 import {requestWork} from '../../../src/data/workRequest';
 import '../worknote/worknote.css';
 import './studio.css';
@@ -99,7 +99,7 @@ function ReturningNotes({notes,open}:{notes:KnowledgeNote[];open:(id:string)=>vo
   return items.length?<nav className="qds-return" aria-label="继续处理笔记">{items}</nav>:null;
 }
 
-export function StudioStart({open,openGuide,dispatch,onNotes,notes,onAgenda}:{open:(id:string)=>void;openGuide:(id:string)=>void;onNotes?:()=>void;onAgenda?:(key:string,at:number)=>void;dispatch?:(text:string,projectId?:string)=>void;notes:KnowledgeNote[]}){
+export function StudioStart({open,openGuide,dispatch,onNotes,notes,onAgenda}:{open:(id:string)=>void;openGuide:(id:string)=>void;onNotes?:()=>void;onAgenda?:(key:string,at:number)=>void;dispatch?:(text:string,projectId?:string,subprojectId?:string)=>void;notes:KnowledgeNote[]}){
   const compact=!!dispatch;
   const [output,chooseOutput]=useState<OutputType>();
   const [setup,configure]=useState<TripBrief>();
@@ -119,8 +119,8 @@ export function StudioStart({open,openGuide,dispatch,onNotes,notes,onAgenda}:{op
   const pasted=useNotePaste(field,s=>toast(s,'error'),pending);
   const prepare=useWorkspaceRequest();
   const [targets,show]=useState<'refs'|'owner'>();
-  const work=draft.work||{refs:[]},project=projectSnapshots.find(p=>p.project.id===work.owner?.project);
-  const name=project?.projectPlanning?.subprojects?.find(g=>g.id===work.owner?.sub)?.name||project?.project.name;
+  const work=draft.work||{refs:[]};
+  const name=work.owner?workScopePath(projectSnapshots,work.owner)||'重新选择项目':undefined;
   const value=text.trim();
   const raw=!compact&&draft.direct===true&&intent===-1&&!clips.length;
   const images=pasted.draft?.images||[];
@@ -186,6 +186,8 @@ export function StudioStart({open,openGuide,dispatch,onNotes,notes,onAgenda}:{op
     if(lock.current)return;
     lock.current=true;busy(true);menu.current?.hidePopover();
     try{
+      const owner=(selection??draft.work)?.owner;
+      if(owner&&!trip)requireWorkScope(await api.listProjects(),owner);
       if(resumeTrip&&!separate){
         const previous=await previousTrips(api,question);
         if(previous.length===1&&!previous[0].checkDates){showJourney(previous[0]);return}
@@ -390,7 +392,7 @@ export function StudioStart({open,openGuide,dispatch,onNotes,notes,onAgenda}:{op
           {label:'附件',icon:'attachment',run:()=>attach(true)},
           {label:'规划旅行',icon:'map',run:()=>configure(suggestBrief(value))},
           {label:'待办',icon:'calendar-plus',run:()=>capture('schedule')},
-          {label:'发任务',icon:'send',run:()=>inferred==='manage'?capture('manage'):dispatch(payload,work.owner?.project)},
+          {label:'发任务',icon:'send',run:()=>inferred==='manage'?capture('manage'):dispatch(payload,work.owner?.project,work.owner?.sub)},
           {label:'记下',icon:'pencil',run:()=>capture('record')},
         ]}/>:<CardButton open={()=>makeCard(true)} disabled={pending}/>)}
         <CaptureButton follow={!!followRequest} inferred={local&&!keepPhotos?'ask':inferred} local={local} recordOnly={keepPhotos} choice={choice} media={pasted.has} busy={pending}

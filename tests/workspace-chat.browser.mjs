@@ -77,6 +77,8 @@ async function sized(width,height=780){
   assert.deepEqual(overflow,[],'horizontal overflow at '+width+' '+JSON.stringify(overflow));
 }
 async function tripInput(label){
+  const calendar=page.getByRole('dialog',{name:'出行日期',exact:true});
+  if(!['出行日期','共几天'].includes(label)&&await calendar.isVisible())await click('确定',calendar);
   const field=top.getByLabel(label,{exact:true});
   if(!await field.isVisible())await top.locator('.qds-trip-row').filter({hasText:label==='共几天'?'出行日期':label}).click();
   await field.waitFor();

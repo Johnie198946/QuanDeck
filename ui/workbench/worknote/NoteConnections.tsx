@@ -38,8 +38,10 @@ export function NoteConnections({rows,links,change,open,owner,chooseOwner,noteId
     const list=grouped.get(row.parentTask)??[];
     list.push(row);grouped.set(row.parentTask,list);
   }
+  const priority=(row:ConnectionChoice)=>!owner||row.scope?.project!==owner.project?0:
+    row.scope.sub===owner.sub?2:1;
   const matches=rows.filter(row=>!row.intrinsic&&!keys.has(row.id)&&match(row))
-    .sort((a,b)=>Number(b.scope?.project===owner?.project)-Number(a.scope?.project===owner?.project)||Number(a.done)-Number(b.done));
+    .sort((a,b)=>priority(b)-priority(a)||Number(a.done)-Number(b.done));
   function remove(id:string){change(links.filter(link=>connectionId(link)!==id))}
   function line(row:ConnectionChoice,connected:boolean,parent?:ConnectionChoice){
     const pending=connected&&!row.intrinsic&&!saved.has(row.id);

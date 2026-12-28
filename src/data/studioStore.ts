@@ -388,6 +388,7 @@ function changeMembership(note:KnowledgeNote,s:Studio,work?:Membership){
   if(scope(note.studio?.work)!==scope(s.work))throw Error('项目或参考资料已有修改，请重开后再选择。');
   if(s.work?.intake?.pending&&JSON.stringify(s.work.owner)!==JSON.stringify(work.owner))throw Error('请先处理未同步的工作安排。');
   const initial=!s.work;
+  const personal=s.kind==='travel'&&!s.work?.owner&&!s.membershipRevision&&work.owner?tripOwner(s):undefined;
   if(scopeKey(s.work?.owner)!==scopeKey(work.owner)){
     if(s.kind==='note'){
       if(studioJob(note.id))throw Error('请等本轮结束或停止后再变更所属项目。');
@@ -397,7 +398,11 @@ function changeMembership(note:KnowledgeNote,s:Studio,work?:Membership){
     if(s.kind==='note'||s.work)s.membershipRevision=(s.membershipRevision??0)+1;
   }
   s.work={...s.work,owner:work.owner,refs:work.refs};
+  // The first confirmed owner keeps personal preferences whichever picker
+  // was used. Later moves must not import turns from a previous project.
+  if(personal)for(const t of s.turns)if(t.tripOwner===personal)t.tripOwner=tripOwner(s);
   if(initial&&s.kind==='note')stampPaper(s.work,readPaper(note),note.revision);
+  if(s.kind==='travel'&&(work.owner||work.refs.length))settleProposal(s,work);
 }
 export function stageIntake(note:KnowledgeNote,intake:NonNullable<WorkInfo['intake']>,refs:WorkInfo['refs'],prepared=false){
   const batch=intake.pending!;
@@ -425,7 +430,7 @@ export function linkStudioProject(note:KnowledgeNote,work:Membership,preview=not
       JSON.stringify(last.projectProposal)!==JSON.stringify(decision.projectProposal)))
       throw Error('项目候选已变化，请重新打开核对。');
     if(links){
-      if(s.kind!=='note'||current.revision!==note.revision)throw Error('笔记已修改，请重新打开后核对关联。');
+      if(current.revision!==note.revision)throw Error('笔记已修改，请重新打开后核对关联。');
       applyConnections(current,lib.notes,links);
       // A shortcut-only save never rebinds project memory, even if a second
       // window just changed the owner while this picker was open.
@@ -433,23 +438,22 @@ export function linkStudioProject(note:KnowledgeNote,work:Membership,preview=not
     }
     // Saving the editor before linking may have refreshed the note after
     // the picker opened. Never include a new answer without review.
-    if(s.kind==='note'&&(scopeKey(preview?.work?.owner)!==scopeKey(s.work?.owner)||
-      JSON.stringify(preview?.work?.refs??[])!==JSON.stringify(s.work?.refs??[])))throw Error('项目或参考资料已有修改，请重开后再选择。');
+    if(scopeKey(preview?.work?.owner)!==scopeKey(s.work?.owner)||
+      JSON.stringify(preview?.work?.refs??[])!==JSON.stringify(s.work?.refs??[]))throw Error('项目或参考资料已有修改，请重开后再选择。');
     if(s.kind==='note'&&work.owner&&scopeKey(work.owner)!==scopeKey(s.work?.owner)){
       const expected=preview?conversationInputs(preview,work.owner):[];
       if(JSON.stringify(expected)!==JSON.stringify(conversationInputs(s,work.owner)))
         throw Error('会话内容或归属已变化，请重新打开后核对。');
     }
-    const personal=s.kind==='travel'&&!s.work&&!s.membershipRevision&&work.owner?tripOwner(s):undefined;
     changeMembership(note,s,work);
-    // The first confirmed parent keeps this trip's original preferences.
-    // Changing an already bound trip still isolates all previous parents.
-    if(personal)for(const t of s.turns)if(t.tripOwner===personal)t.tripOwner=tripOwner(s);
-    if(last?.projectProposal){
-      last.projectDecision=work.owner?'linked':work.refs.length?'referenced':'dismissed';
-      delete last.projectProposal;
-    }
+    settleProposal(s,work);
   });
+}
+function settleProposal(s:Studio,work:Membership){
+  const last=s.turns.at(-1);
+  if(!last?.projectProposal)return;
+  last.projectDecision=work.owner?'linked':work.refs.length?'referenced':'dismissed';
+  delete last.projectProposal;
 }
 function saveBrief(note:KnowledgeNote,s:Studio,info:TripBrief){
   if((note.studio?.briefRevision??0)!==(s.briefRevision??0))throw Error('旅行条件已有更新，请核对后再修改。');

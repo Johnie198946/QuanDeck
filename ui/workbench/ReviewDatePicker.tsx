@@ -1,4 +1,4 @@
-import { useId, useLayoutEffect, useRef, useState, type KeyboardEvent } from 'react';
+import { useId, useLayoutEffect, useRef, useState, type KeyboardEvent, type PointerEvent, type ReactNode } from 'react';
 import { ModalDialog } from '../../src/components/ui/ModalDialog';
 import { createPortal } from 'react-dom';
 import { useSurfaceChange } from '../../src/components/ui/surfaceMotion';
@@ -16,13 +16,22 @@ function monthDays(date: string, step: number) {
   return month.toISOString().slice(0,10);
 }
 
-export function ReviewDatePicker({ anchor, value, min, title, time, timeRequired, initiallyUnset, projectSpace=false, applyLabel = '确定', today: projectToday, onClear, onClose, onApply }: {
+type DayRange = {start:string;end:string};
+type RangeSelection = {
+  selected?:DayRange;
+  description:string;
+  fields?:ReactNode;
+  onPick:(date:string)=>void;
+  onRange:(range:DayRange)=>void;
+};
+export function ReviewDatePicker({ anchor, value, min, title, range, time, timeRequired, initiallyUnset, projectSpace=false, applyLabel = '确定', today: projectToday, onClear, onClose, onApply }: {
   anchor: HTMLButtonElement; value: string; min?: string; title: string; applyLabel?: string;
-  time?:string; timeRequired?:boolean; initiallyUnset?:boolean; projectSpace?:boolean;
+  range?:RangeSelection; time?:string; timeRequired?:boolean; initiallyUnset?:boolean; projectSpace?:boolean;
   today?: string; onClear?: () => void | Promise<void>;
   onClose: () => void; onApply: (date: string, time?:string) => void | Promise<void>;
 }) {
   const [draft,setDraft] = useState(value);
+  const [preview,setPreview]=useState<DayRange>();
   const [clock,setClock]=useState(time);
   const [editClock,setEditClock]=useState(false);
   const timeButton=useRef<HTMLButtonElement>(null);
@@ -41,11 +50,11 @@ export function ReviewDatePicker({ anchor, value, min, title, time, timeRequired
   }, []);
   async function save(clear = false) {
     if (saving.current) return;
-    if (!clear && draft === value && clock===time && !initiallyUnset) {onClose();return;}
+    if (!range && !clear && draft === value && clock===time && !initiallyUnset) {onClose();return;}
     saving.current = true;setBusy(true);setError('');
     try {
       if (clear) await onClear?.();
-      else await onApply(draft,clock);
+      else await onApply(range?.selected?.start??draft,clock);
       onClose();
     }
     catch (error) {setError(error instanceof Error ? error.message : '日期未保存，请重试');}
@@ -56,10 +65,14 @@ export function ReviewDatePicker({ anchor, value, min, title, time, timeRequired
     busy={busy} dismissOnBackdrop onDismiss={()=>{if(!saving.current)onClose();}}>
     <header className="qr-date-heading">
       <button data-qd-dismiss type="button" aria-label="关闭日期选择" disabled={busy} onClick={onClose}><Icon name="close" size={15}/></button>
-      <h2 id={titleId}>选择日期<span className="qr-calendar-sr">，{title}</span></h2>
-      <p aria-live="polite">{selectedLabel}</p>
+      <h2 id={titleId}>{range?title:<>选择日期<span className="qr-calendar-sr">，{title}</span></>}</h2>
+      <p aria-live="polite">{preview?preview.start+' 至 '+preview.end+' · '+(dateDay(preview.end)!-dateDay(preview.start)!+1)+' 天':range?.description??selectedLabel}</p>
     </header>
-    <ReviewCalendarGrid value={draft} min={min} today={today} compact={compact} busy={busy} onPick={date=>{setDraft(date);setError('');}}/>
+    <ReviewCalendarGrid value={range?value:draft} min={min} today={today} compact={compact} busy={busy}
+      range={range?.selected} onPreview={range?setPreview:undefined}
+      onRange={range?dates=>{setError('');range.onRange(dates)}:undefined}
+      onPick={date=>{setError('');if(range)range.onPick(date);else setDraft(date)}}/>
+    {range?.fields}
     {clock!==undefined && <div className="qr-calendar-time"><span>{timeRequired ? '开始时间':'时间'}</span>
       <button ref={timeButton} type="button" aria-haspopup="dialog" aria-expanded={editClock} disabled={busy} onClick={()=>setEditClock(true)}>
         <Icon name="clock" size={14}/>{clock || '全天'}<Icon name="chevron-down" size={12}/>
@@ -74,20 +87,80 @@ export function ReviewDatePicker({ anchor, value, min, title, time, timeRequired
   </ModalDialog>,document.body);
 }
 
-export function ReviewCalendarGrid({value,min,max,today,compact=true,busy=false,onPick,marked,range}:{
+export function ReviewCalendarGrid({value,min,max,today,compact=true,busy=false,onPick,marked,range,onRange,onPreview}:{
   value:string;min?:string;max?:string;today?:string;compact?:boolean;busy?:boolean;
-  onPick:(date:string)=>void;marked?:ReadonlySet<string>;range?:{start:string;end:string};
+  onPick:(date:string)=>void;marked?:ReadonlySet<string>;range?:DayRange;
+  onRange?:(dates:DayRange)=>void;onPreview?:(dates?:DayRange)=>void;
 }){
   const grid=useRef<HTMLDivElement>(null);
+  const drag=useRef<{id:number;start:string;last:string;timer?:number}>(undefined);
+  const [preview,showPreview]=useState<DayRange>();
+  const displayed=preview??range;
+  const suppressClick=useRef(false);
+  const ordered=(a:string,b:string)=>a<b?{start:a,end:b}:{start:b,end:a};
+  useLayoutEffect(()=>()=>{window.clearTimeout(drag.current?.timer)},[]);
+  function hit(e:PointerEvent){
+    const el=document.elementFromPoint(e.clientX,e.clientY);
+    if(!el||!grid.current?.contains(el))return;
+    return el.closest<HTMLButtonElement>('button:enabled');
+  }
+  function begin(e:PointerEvent<HTMLButtonElement>,date:string){
+    if(!onRange||busy||!e.isPrimary||e.button!==0||drag.current)return;
+    suppressClick.current=false;
+    drag.current={id:e.pointerId,start:date,last:date};
+    e.currentTarget.setPointerCapture(e.pointerId);
+  }
+  function move(e:PointerEvent<HTMLDivElement>){
+    const d=drag.current;
+    if(!d||e.pointerId!==d.id)return;
+    const button=hit(e);
+    const date=button?.dataset.day;
+    if(date&&d.last!==date){
+      d.last=date;
+      const next=ordered(d.start,date);
+      showPreview(next);onPreview?.(next);
+    }
+    // On a one-month screen the arrows double as drag targets. The grid
+    // owns capture before changing pages because the original day unmounts.
+    const step=button?.matches('.qr-next-month')?1:button?.matches('.qr-prev-month')?-1:0;
+    if(!step){window.clearTimeout(d.timer);d.timer=undefined}
+    else if(!d.timer)d.timer=window.setTimeout(()=>{
+      d.timer=undefined;
+      if(drag.current!==d||!grid.current)return;
+      grid.current.setPointerCapture(d.id);
+      pageMonth(step);
+    },450);
+  }
+  function end(e?:PointerEvent<HTMLDivElement>,apply=false){
+    const d=drag.current;
+    if(!d||e&&d.id!==e.pointerId)return;
+    drag.current=undefined;
+    window.clearTimeout(d.timer);
+    const date=apply&&e?hit(e)?.dataset.day:undefined;
+    showPreview(undefined);onPreview?.(undefined);
+    // The browser sends a click to the capture target after pointerup.
+    // Only a stationary press should reach the ordinary click handler.
+    suppressClick.current=!date||date!==d.start||d.last!==d.start;
+    if(suppressClick.current&&date&&!busy){
+      focusDay(date);
+      onRange?.(ordered(d.start,date));
+    }
+  }
   const [cursor,setCursor] = useState(value);
   const [month,setMonth] = useState(() => monthDays(value,0));
   const calendar = useSurfaceChange<HTMLDivElement>(month, 'week');
   const months = compact ? [month] : [month, monthDays(month,1)];
+  const movingFocus=useRef(false);
+  useLayoutEffect(()=>{
+    if(!movingFocus.current)return;
+    movingFocus.current=false;
+    grid.current?.querySelector<HTMLButtonElement>('[data-cursor=true]')?.focus({preventScroll:true});
+  },[cursor,month]);
   function focusDay(date: string) {
     const to = min && date<min ? min : max && date>max ? max : date;
     if (!months.includes(monthDays(to,0))) setMonth(monthDays(to,0));
+    movingFocus.current=to!==cursor;
     setCursor(to);
-    requestAnimationFrame(() => grid.current?.querySelector<HTMLButtonElement>('[data-cursor=true]')?.focus({preventScroll:true}));
   }
   function pageMonth(step: number) {
     const to = monthDays(month,step);
@@ -107,7 +180,14 @@ export function ReviewCalendarGrid({value,min,max,today,compact=true,busy=false,
     if(date) {event.preventDefault();focusDay(date);}
   }
   return (
-    <div className="qr-date-body" ref={grid}>
+    <div className="qr-date-body" ref={grid} data-range-picker={onRange?true:undefined}
+      onPointerMove={onRange?move:undefined} onPointerUp={onRange?e=>end(e,true):undefined}
+      onPointerCancel={onRange?e=>end(e):undefined}
+      onLostPointerCapture={onRange?e=>{if(!grid.current?.hasPointerCapture(e.pointerId))end(e)}:undefined}
+      onKeyDown={e=>{if(e.key==='Escape'&&drag.current){e.preventDefault();end()}}}
+      onClickCapture={e=>{if(onRange&&e.detail&&suppressClick.current&&e.target instanceof Element&&e.target.closest('[data-day]')){
+        suppressClick.current=false;e.preventDefault();e.stopPropagation();
+      }}}>
       <div ref={calendar} className="qr-months">
         {months.map(shownMonth => {
           const first=dateDay(shownMonth)!;
@@ -122,8 +202,12 @@ export function ReviewCalendarGrid({value,min,max,today,compact=true,busy=false,
               {Array.from({length:count},(_,i)=>{
                 const date=dayText(first+i);
                 return <button type="button" key={date} data-day={date}
-                  data-in-range={range&&date>range.start&&date<range.end||undefined} data-marked={marked?.has(date)||undefined} data-cursor={date===cursor}
-                  disabled={busy || !!min && date<min || !!max && date>max} aria-label={date} aria-pressed={date===value}
+                  data-in-range={displayed&&date>displayed.start&&date<displayed.end||undefined}
+                  data-endpoint={displayed&&displayed.start!==displayed.end?(date===displayed.start?'start':date===displayed.end?'end':undefined):undefined}
+                  data-marked={marked?.has(date)||undefined} data-cursor={date===cursor}
+                  disabled={busy || !!min && date<min || !!max && date>max} aria-label={date}
+                  aria-pressed={onRange?date===displayed?.start||date===displayed?.end:date===value}
+                  onPointerDown={onRange?e=>begin(e,date):undefined}
                   aria-current={date===today ? 'date' : undefined} tabIndex={date===cursor ? 0 : -1}
                   onKeyDown={keyDay} onClick={()=>{setCursor(date);onPick(date);}}>{i+1}</button>;
               })}

@@ -40,7 +40,7 @@ try{
     },key);
     await button('帮你记').click();
     await button(title).first().click();
-    await button('来源').click();
+    await page.getByRole('tab',{name:'来源',exact:true}).click();
     await sheet.waitFor();
   }
   async function choose(name){
@@ -97,7 +97,7 @@ try{
   assert.match(await preview.innerText(),/八点到场布置/);
   assert.equal((await read()).body,linked.body);
   await button('暂不插入',preview).click();
-  await button('来源').press('Enter');
+  await page.getByRole('tab',{name:'来源',exact:true}).press('Enter');
   assert.deepEqual(await read(),linked);
   await open();
   assert.match(await sheet.innerText(),/春季展览/);

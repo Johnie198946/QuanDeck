@@ -1,3 +1,5 @@
+import {visibleSubprojects} from '../businessTasks';
+import {visibleWork} from './visibleWork';
 import {hashText} from '../contentHash';
 import type {KnowledgeNote} from '../knowledgeNotes';
 import type {Snapshot} from '../types';
@@ -21,6 +23,20 @@ export const activityLabel=(t:WorkTarget)=>taskActivity(t.status,t.personal,t.do
 export function taskTimingLabel({deadline,slot}:Pick<WorkTarget,'deadline'|'slot'>){
  return [deadline&&'截止 '+deadline,slot&&[(slot.reminder?'提醒':'日程'),slot.date,slot.start].filter(Boolean).join(' '),
    slot&&slot.minutes>0&&'预留 '+slot.minutes+' 分钟'].filter(Boolean).join(' · ')||'未排期';
+}
+// A stale child must never silently become a selection of the entire parent.
+export function workScopePath(projects:Snapshot[],owner?:WorkScope){
+ if(!owner)return;
+ const parent=projects.find(s=>s.project.id===owner.project&&!s.project.deletedAt);
+ if(!parent)return;
+ if(!owner.sub)return parent.project.name;
+ const group=visibleSubprojects(visibleWork(parent)).find(g=>g.id===owner.sub);
+ if(group)return parent.project.name+' / '+group.name;
+}
+export function requireWorkScope(projects:Snapshot[],owner:WorkScope){
+ const path=workScopePath(projects,owner);
+ if(!path)throw Error('所属项目或子项目已变化，请重新选择。');
+ return path;
 }
 export type WorkProject={id:string;title:string;group:string;scope:WorkScope;materials:WorkReference[]};
 export type WorkDirectory={projects:WorkProject[];tasks:WorkTarget[]};

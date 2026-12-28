@@ -69,7 +69,7 @@ import { createEmptySnapshot, readProjectLibrary, persistProjectLibrary, project
 import { registerTaskPriorities } from './taskPriority';
 import { recordProjectLog, logKinds } from './projectLog';
 import {planningImpact,checkScheduleLink} from './planningImpact';
-import { optionalDate, rescheduleAppointment, setPlanningDeadline, validatePlannedTask, type PlanningEdit } from './projectPlanning';
+import { optionalDate, rescheduleAppointment, setPlanningDeadline, validatePlannedTask, type PlanningEdit, type PlanningResult } from './projectPlanning';
 import { readConfirmedUnderstanding, type ProjectUnderstanding } from './projectUnderstanding';
 import { memoryTaskScope } from './projectMemory';
 import { saveOutputFile, removeOutputFile } from './outputFiles';
@@ -161,7 +161,7 @@ export interface WorkdeckDataSource {
   collaborate(command: CollaborationCommand): Promise<CollaborationResult>;
   replyToResult(input: import('./resultReply').ResultReplyInput): Promise<CommandResult & {sessionId?:string}>;
   startReview(submissionId: string, agentId?: string): Promise<CommandResult & {sessionId?: string}>;
-  updateProjectPlanning?(projectId: string, edit: PlanningEdit): Promise<CommandResult>;
+  updateProjectPlanning?(projectId: string, edit: PlanningEdit): Promise<PlanningResult>;
   createProject(input: ProjectInput): Promise<ProjectCreateResult>;
   switchProject(id: string): Promise<CommandResult>;
   updateProject(id: string, patch: Partial<ProjectInput>): Promise<CommandResult>;
@@ -3810,7 +3810,8 @@ export class LocalWorkdeckDataSource {
     this.emit();
     return { ok: true, projectId, ...(workspace?.issues.length ? { message:'项目已建立；部分 Agent 待连接，可在项目设置中重试' } : {}) };
   }
-  async updateProjectPlanning(projectId: string, edit: PlanningEdit): Promise<CommandResult> {
+  async updateProjectPlanning(projectId: string, edit: PlanningEdit): Promise<PlanningResult> {
+    let subprojectId:string|undefined;
     if (this.readError) throw this.readError;
     if (!this.library.projects[projectId] || this.library.projects[projectId].project.deletedAt) return {ok:false,message:'项目不存在'};
     try {
@@ -3830,7 +3831,9 @@ export class LocalWorkdeckDataSource {
           planning=snapshot.projectPlanning!;
           c=ensureCollaboration(snapshot);
         } else if (edit.kind==='subproject'||edit.kind==='outline') {
-          detail=edit.kind==='outline'?editOutline(snapshot,edit):editSubproject(snapshot,edit,eventId);
+          const result=edit.kind==='outline'?editOutline(snapshot,edit):editSubproject(snapshot,edit,eventId);
+          if(typeof result==='string')detail=result;
+          else {detail=result.detail;subprojectId=result.subprojectId;}
           planning=snapshot.projectPlanning!;
           c=ensureCollaboration(snapshot);
         } else if (edit.kind === 'order') {
@@ -3895,7 +3898,7 @@ export class LocalWorkdeckDataSource {
         planning.revision++;
         c.events.push({id:eventId, sequence:++c.sequence, type:'project_planning_changed', actor:'local-user', at:new Date().toISOString(), taskKey:key, detail});
       });
-      return {ok:true};
+      return subprojectId?{ok:true,subprojectId}:{ok:true};
     } catch(error) {return {ok:false,message:error instanceof Error ? error.message : '项目计划未保存'};}
   }
 

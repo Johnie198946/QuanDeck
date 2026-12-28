@@ -179,8 +179,8 @@ export function editSubproject(snapshot:Snapshot,edit:SubprojectEdit,eventId:str
       return '在「'+name+'」添加任务 '+title;
     }
     if(all.some(item=>fold(item.name)===fold(name)))throw Error('已有同名子项目。');
-    scopeOf(snapshot,name);
-    return '新建子项目「'+name+'」';
+    const created=scopeOf(snapshot,name);
+    return {detail:'新建子项目「'+name+'」',subprojectId:created.id};
   }
   const target=all.find(group=>group.id===edit.id);
   if(edit.action==='move') {

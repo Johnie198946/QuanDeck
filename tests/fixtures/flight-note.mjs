@@ -25,8 +25,10 @@ export async function startFlightNote(page,origin) {
   await button('规划旅行').click();
   const setup=page.getByRole('dialog',{name:'旅行条件'});
   await setup.getByRole('button',{name:/出行日期/}).click();
-  await setup.getByLabel('出行日期',{exact:true}).fill('2035年12月29日');
-  await setup.getByLabel('共几天').fill('12');
+  const calendar=page.getByRole('dialog',{name:'出行日期'});
+  await calendar.getByLabel('出行日期',{exact:true}).fill('2035年12月29日');
+  await calendar.getByLabel('共几天').fill('12');
+  await calendar.getByRole('button',{name:'确定',exact:true}).click();
   await setup.getByRole('button',{name:/同行人/}).click();
   await setup.getByRole('button',{name:'稍后决定',exact:true}).click();
   await setup.getByText('开始梳理').click();

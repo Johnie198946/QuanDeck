@@ -31,7 +31,7 @@ import {WorkArrangementDialog} from '../worknote/WorkArrangementDialog';
 import {initialWork} from '../../../src/data/workBrief';
 import {requestWork} from '../../../src/data/workRequest';
 import {channelEdition} from '../../../src/data/chat/channels';
-import {writingDirectory} from '../../../src/data/projections/workWriting';
+import {writingDirectory,workScopePath} from '../../../src/data/projections/workWriting';
 import {StudioChat,Draft} from './StudioChat';
 import {NoteSidebar,useNoteSidebar} from './StudioInspector';
 import type {StudioSubmission} from '../../../src/data/studioStore';
@@ -87,8 +87,7 @@ function StudioContent({note,library,back,backLabel,formatting,openNote,tripSour
   }
   const [projects,chooseProject]=useState<false|true|'schedules'>(false);
   const owner=studio.work?.owner;
-  const parent=projectSnapshots.find(p=>p.project.id===owner?.project);
-  const project=parent?.projectPlanning?.subprojects?.find(g=>g.id===owner?.sub)?.name||parent?.project.name;
+  const project=owner?workScopePath(projectSnapshots,owner)||'重新选择项目':undefined;
   const jobs=useSyncExternalStore(watchStudio,()=>studioJobs(note.id));
   const job=studioJob(note.id);
   const [format,formattingOpen]=useState(!travel&&(formatting.preferred||!!studio.fromExisting||formatting.hasWork));
@@ -105,7 +104,7 @@ function StudioContent({note,library,back,backLabel,formatting,openNote,tripSour
     if(returning?.updateView)return scope==='saved'?'saved':returning.originalId?'ideas':returning.updateView;
     return travel&&!linkedGuide(note)&&(!studio.generated||studio.planning)?plan?.days.some(d=>d.items.length)?'schedule':'ideas':'body';
   });
-  const [trip,configure]=useState(false),[finishing,prepare]=useState(false);
+  const [trip,configure]=useState<KnowledgeNote>(),[finishing,prepare]=useState(false);
   const [inSession,restore]=useState<KnowledgeNote>();
   const before=inSession?.projectTripPlan&&inSession.projectTripPlan.revision+1===plan?.revision?
     inSession:previousAdjustment(note);
@@ -317,7 +316,7 @@ function StudioContent({note,library,back,backLabel,formatting,openNote,tripSour
   const tools={note,studio,library,range,closedDays,foldDay,plan,result,places,entries,ledger:table.ledger,go,tab,day,selectDay,legId,chooseLeg,busy:!!job,job,jobs,ask,
     mapPlaces:(group:StudioPlace[])=>{setMapKeys(group.map(p=>p.key));locate(undefined);mapScope(false);go('map')},
     organize:(text?:string,sent?:()=>void)=>chooseOutput({text,sent}),
-    brief:()=>configure(true),canFinish,finish,preview:viewDraft,budget:()=>estimate(true),addMaterial:()=>adding({}),
+    brief:()=>configure(note),canFinish,finish,preview:viewDraft,budget:()=>estimate(true),addMaterial:()=>adding({}),
     collectText:(initial:string,saved?:()=>void)=>adding({initial,saved}),
     mapDay:(i:number)=>{selectDay(i);mapScope(true);go('map')},open:enter,locate:(p:StudioPlace)=>{locate(p);go('map')},
     previewDay:(id:string,index:number)=>previewDay({id,index}),
@@ -344,7 +343,7 @@ function StudioContent({note,library,back,backLabel,formatting,openNote,tripSour
         visitDay={i=>{if(tab==='guide'&&plan?.days[i])foldDay('guide/'+plan.days[i].id,false);selectDay(i)}}/>}
       {travel?<Choices name="其他旅行视图" trigger={<Mark name="more" size={18}/>} button="qds-icon" options={[
         ...secondary.map(t=>({icon:glyph[t],name:tabs[t],run:()=>go(t)})),
-        {icon:'calendar',name:'旅行条件',run:()=>configure(true)},{icon:'grid',name:'费用',run:()=>estimate(true)},
+        {icon:'calendar',name:'旅行条件',run:()=>configure(note)},{icon:'grid',name:'费用',run:()=>estimate(true)},
         ...(canFinish?[{icon:'document' as const,name:completed?'查看文档':'生成文档',run:finish}]:[])
       ]}/>:<ComposeAs/>}
     </div>;
@@ -361,7 +360,7 @@ function StudioContent({note,library,back,backLabel,formatting,openNote,tripSour
       <header className="qds-header">
         {backLabel?<BackButton label={backLabel} onClick={back}/>:<><button className="qds-text" type="button" onClick={back}>帮你记</button>
           <Icon name="chevron-right" size={12}/></>}
-        <button className="qds-name" type="button" onClick={()=>travel&&!completed?configure(true):openEdit()} title={name}>{name}<Icon name="chevron-down" size={12}/></button>
+        <button className="qds-name" type="button" onClick={()=>travel&&!completed?configure(note):openEdit()} title={name}>{name}<Icon name="chevron-down" size={12}/></button>
         <button disabled={!travel&&!!job} className="qds-text qds-trip-owner" type="button" aria-label={'所属项目'+(project?' · '+project:'')} title={project||'关联项目'} onClick={()=>chooseProject(true)}>
           <Icon name="folder" size={14}/><span>{project||'关联项目'}</span></button>
         {!travel&&<Choices name="任务与日程" button="qds-text qnc-schedules" trigger={<><Icon name="calendar" size={15}/>任务与日程<Icon name="chevron-down" size={12}/></>} options={[
@@ -389,7 +388,7 @@ function StudioContent({note,library,back,backLabel,formatting,openNote,tripSour
         <button className="qds-icon" type="button" onClick={()=>expand(!focus)} aria-pressed={focus}
           aria-label={focus?'退出专注':'专注'} title={focus?'退出专注':'专注'}><Icon name={focus?'contract':'expand'} size={17}/></button>
         <Choices name="更多" button="qds-icon" noteTools={!travel&&side.editing?side.options:undefined} trigger={<Mark name="more" size={17}/>} options={[
-          ...travel?[{icon:'map-pin' as const,name:'调整旅行条件',run:()=>configure(true)}]:[],
+          ...travel?[{icon:'map-pin' as const,name:'调整旅行条件',run:()=>configure(note)}]:[],
           ...(travel&&!completed&&!studio.generated?[]:[{icon:'pencil' as const,name:'编辑正文',run:openEdit}]),
           {icon:'clock',name:'成稿记录',run:()=>history(true)},
           {icon:'box',name:'导出笔记',run:()=>saveAs(true)},
@@ -418,7 +417,7 @@ function StudioContent({note,library,back,backLabel,formatting,openNote,tripSour
         <div className="qds-paper" hidden={compact&&!folded}>
           {!compactTrip&&toolbar}
           {travel&&(tab==='schedule'||tab==='calendar'||tab==='guide'||tab==='body'&&(!completed||canUndo))&&<div className="qds-plan-actions">
-            <button type="button" className="qds-text" onClick={()=>configure(true)}><Icon name="map-pin" size={14}/>{tripBrief(studio,plan).destination||'旅行条件'}</button>
+            <button type="button" className="qds-text" onClick={()=>configure(note)}><Icon name="map-pin" size={14}/>{tripBrief(studio,plan).destination||'旅行条件'}</button>
             {undoFill&&<button type="button" className="qds-text" onClick={()=>void undoFilledItinerary(note).then(()=>{selectDay(0);go('ideas');notice('已撤销填入，收藏和建议仍在')},e=>notice(message(e),true))}>撤销填入</button>}
             {canUndo&&before&&<button type="button" className="qds-text" onClick={()=>void undoScheduleEdit(note,before).then(()=>{restore(undefined);notice('已恢复调整前的行程')},e=>notice(message(e),true))}>撤销调整</button>}
             {canFinish&&!(completed&&tab==='body')&&<button type="button" className="qr-primary-action" onClick={finish}><Mark name="body" size={14}/>{completed?'查看文档':diff?'同步时间':studio.generated?'更新文档':'生成文档'}</button>}
@@ -439,7 +438,7 @@ function StudioContent({note,library,back,backLabel,formatting,openNote,tripSour
       {arrangement&&<WorkArrangementDialog prepared={arrangement.prepared} request={arrangement.request} existing={arrangement.source}
         close={()=>setArrangement(undefined)} opened={()=>setArrangement(undefined)}/>}
       {projects&&<div className="qd-writing"><Projects current={studio.work||{refs:[]}} conversation={studio} skip={note.id}
-        source={travel?undefined:note} schedules={projects==='schedules'} navigate={target=>{
+        source={discovery?undefined:note} schedules={projects==='schedules'} navigate={target=>{
           void (async()=>{if(format)await formatting.flush();formatting.openDestination?.(target)})().catch(e=>notice(message(e),true));
         }} close={()=>chooseProject(false)} save={async (scope,links)=>{
           const source=format?await formatting.flush():note;
@@ -447,8 +446,8 @@ function StudioContent({note,library,back,backLabel,formatting,openNote,tripSour
           await linkStudioProject(source,scope,studio,links);
           notice(links?'已保存笔记关联':'已保存项目与参考资料');
         }}/></div>}
-      {trip&&<TripSetup editing membership={studio.work} noteId={note.id} seed={studio.seed} initial={tripBrief(studio,plan)} close={()=>configure(false)}
-        save={async (value,scope)=>{await updateBrief(note,value,scope);notice('已保存旅行条件，后续建议会沿用')}}/>}
+      {trip&&<TripSetup editing membership={trip.studio!.work} noteId={trip.id} seed={trip.studio!.seed} initial={tripBrief(trip.studio!,trip.projectTripPlan)} close={()=>configure(undefined)}
+        save={async (value,scope)=>{await updateBrief(trip,value,scope);notice('已保存旅行条件，后续建议会沿用')}}/>}
       {finishing&&(diff?<ReconcileGuide remember={restore} close={()=>prepare(false)}/>:<FinishGuide close={()=>prepare(false)}/>)}
       {costs&&<Budget close={()=>estimate(false)}/>}
       {material&&<Attach {...material} close={()=>adding(undefined)}/>}

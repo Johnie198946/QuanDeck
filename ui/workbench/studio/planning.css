@@ -20,8 +20,6 @@ dialog.qds-modal.qds-trip-setup[open] {width:min(508px,calc(100vw - 28px));borde
 .qds-modal.qds-trip-setup :is(input,textarea){font:440 14px/1.62 var(--font-sans,system-ui);border:1px solid var(--qr-line);background:var(--qr-surface);width:100%;border-radius:11px;padding:8px 11px;min-width:0}
 .qds-modal.qds-trip-setup textarea{field-sizing:content;resize:vertical;max-height:max(114px,23dvh);min-height:114px;border-radius:15px;background:color-mix(in srgb,var(--qr-hover) 44%,var(--qr-surface));padding:13px 15px;margin-bottom:6px;font-size:15px}
 .qds-modal.qds-trip-setup :is(input,textarea):focus{outline:none;border-color:var(--qr-accent);box-shadow:0 0 0 2px color-mix(in srgb,var(--qr-accent) 10%,transparent)}
-.qds-brief-time{display:grid;grid-template-columns:minmax(0,1fr) 88px;gap:8px}
-.qds-brief-time label{display:flex;align-items:center;gap:5px;white-space:nowrap;font-size:13px}
 .qds-trip-setup .qds-pills{display:flex;flex-wrap:wrap;gap:5px}
 .qds-trip-setup .qds-pills button{font-size:13px;padding:5px 9px}
 .qds-modal.qds-trip-setup>footer{justify-content:space-between;border:0;padding:17px 24px 22px}
@@ -183,23 +181,17 @@ dialog.qds-modal.qds-trip-setup[open] {width:min(508px,calc(100vw - 28px));borde
 .qds-trip-source span{flex:none}
 .qds-trip-source b{min-width:0;font-weight:420;color:var(--qr-muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 
-/* The shared calendar can show two months. Setup always uses one. */
-.qds-trip-month{min-width:0;scroll-margin-block:8px}
-.qds-trip-month .qr-date-body{padding:8px 0 0;border-top:1px solid var(--qr-hairline);position:relative}
-.qds-trip-month .qr-months{grid-template-columns:minmax(0,1fr)}
-.qds-trip-month .qr-month{margin:0;padding:0;border:0;box-shadow:none}
-.qds-trip-month .qr-month h3{margin:0 0 4px;font:620 14px/1.4 var(--font-sans,system-ui)}
-.qds-trip-month .qr-date-body>button{top:8px}
-.qds-trip-month .qr-prev-month{left:0}
-.qds-trip-month .qr-next-month{right:0}
-.qds-trip-month button:disabled{opacity:.27}
-.qds-trip-month button:enabled:hover{background:var(--qr-hover)}
-.qds-trip-month .qr-calendar-week span{color:var(--qr-muted);font-size:12px}
-.qds-trip-month .qr-calendar-days{min-height:204px;grid-auto-rows:34px;font-variant-numeric:tabular-nums}
-.qds-trip-month .qr-calendar-days button{width:100%;height:32px;border-radius:9px;font:490 13px/1.3 var(--font-sans,system-ui)}
-.qds-trip-month .qr-calendar-days button[data-in-range]{background:var(--qr-hover);border-radius:0}
-.qds-trip-month .qr-calendar-days button[data-marked]{background:var(--qr-ink);color:var(--qr-surface);font-weight:620}
-.qds-trip-month .qr-calendar-days button:focus-visible{outline:2px solid var(--qr-accent);outline-offset:-2px}
+.qr-board-calendar .qds-range-fields{display:flex;align-items:center;gap:10px;margin:6px clamp(14px,2.1vw,30px) 0;padding-top:16px;border-top:1px solid var(--qr-hairline);font-size:13px}
+.qr-board-calendar .qds-range-fields button{flex:none;padding:8px 13px;border:1px solid var(--qr-line);border-radius:999px}
+.qr-board-calendar .qds-range-fields button[aria-pressed=true]{background:var(--qr-hover);border-color:var(--qr-ink)}
+.qds-range-fields label{display:flex;align-items:center;gap:6px}
+.qds-range-fields input{min-width:0;flex:1;border:1px solid var(--qr-line);border-radius:10px;padding:8px 10px;font:inherit;color:inherit}
+.qds-range-fields input:focus{outline:1px solid var(--qr-ink)}
+.qds-range-fields input[type=number]{width:72px}
+@media(max-width:520px){
+ .qr-board-calendar .qds-range-fields{flex-wrap:wrap;justify-content:space-between}
+ .qds-range-fields>input{order:-1;flex-basis:100%}
+}
 
 .qds-intent-revision,.qds-intent-revision span{display:flex;align-items:center;gap:7px;flex-wrap:wrap}
 .qds-intent-revision{justify-content:space-between;color:var(--qr-muted);font-size:13px;margin-bottom:10px}

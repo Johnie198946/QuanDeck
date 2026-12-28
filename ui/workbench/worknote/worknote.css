@@ -475,6 +475,20 @@ dialog>.modalBody{display:block;width:100%;overflow:auto;min-height:0;padding:20
 .tree button[aria-pressed=true]{background:#f7f4f0;font-weight:580}
 .tree button[aria-pressed=true]>svg{color:var(--brand)}
 .tree .child{padding-left:23px}
+.tree .projectChoice{display:flex;align-items:center;gap:3px;min-width:0}
+.tree .projectChoice>button:first-child{flex:1 1 auto;min-width:0}
+.tree .projectChoice svg{flex:none}
+.tree .projectChoice .addChild{width:auto;min-height:32px;gap:3px;padding:5px 8px;font-size:12px;color:var(--muted);white-space:nowrap}
+.tree .projectChoice .addChild span{white-space:nowrap}
+.tree .projectChoice .addChild:is(:hover,:focus-visible,[aria-expanded=true]){background:var(--blush);color:var(--brand)}
+.projectEntry{min-width:0;scroll-margin:8px}
+.projectEntry input{min-width:0;width:100%}
+.tree .projectEntry{margin:2px 0 8px 23px;gap:8px;padding:12px}
+.tree .projectEntry .line button{width:auto;min-height:32px;padding:6px 12px;font-weight:560}
+@media(hover:hover){
+ .tree .projectChoice:not(:hover,:focus-within,:has([aria-pressed=true],[aria-expanded=true])) .addChild span{display:none}
+ .tree .projectChoice:not(:hover,:focus-within,:has([aria-pressed=true],[aria-expanded=true])) .addChild{color:var(--muted);margin-left:38px}
+}
 .indent{color:#a7a39e}
 .tree small{display:block;margin-top:2px;font-size:12.5px}
 .tree button>span{min-width:0}

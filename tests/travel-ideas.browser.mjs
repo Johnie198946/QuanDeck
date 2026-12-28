@@ -1,8 +1,7 @@
 import assert from 'node:assert/strict';
 import {readTravelReceipt} from '../desktop/app/travel-receipt.mjs';
 
-const {chromium}=await import(process.env.QUANDECK_PLAYWRIGHT_MODULE || 'playwright');
-const browser=await chromium.launch({channel:'chrome',headless:true});
+import {withBrowser} from './fixtures/isolated-chromium.mjs';
 const origin=process.env.QUANDECK_UI_URL||'http://127.0.0.1:4173';
 const key='quandeck.personal-knowledge.v1';
 const names=['海湾公园','山顶花园','白塔古城','沿海步道','中央美术馆','十里街','日出码头','旧城广场'];
@@ -11,9 +10,9 @@ const batch=indices=>readTravelReceipt({answer:'去海湾公园看落日。',are
   places:indices.map((i,k)=>['p'+k,names[i],'海湾','景点','傍晚沿岸散步','s'+i,names[i]])});
 const batches=[batch([0,1,2]),batch([0,3,4]),batch([5,6,7])];
 const errors=[];
-try{
+await withBrowser(async newPage=>{
   for(const home of [true,false]){
-    const page=await browser.newPage({viewport:{width:1512,height:945},locale:'zh-CN'});
+    const page=await newPage({viewport:{width:1512,height:945},locale:'zh-CN'});
     page.setDefaultTimeout(12000);
     page.on('pageerror',error=>{errors.push(error.message);console.error(error.message)});
     page.on('console',msg=>{
@@ -116,8 +115,10 @@ try{
       await button('规划旅行').click();
       const setup=page.getByRole('dialog',{name:'旅行条件'});
       await setup.getByRole('button',{name:/出行日期/}).click();
-      await setup.getByRole('button',{name:'日期灵活',exact:true}).click();
-      await setup.getByLabel('共几天').fill('12');
+      const calendar=page.getByRole('dialog',{name:'出行日期'});
+      await calendar.getByRole('button',{name:'日期灵活',exact:true}).click();
+      await calendar.getByLabel('共几天').fill('12');
+      await calendar.getByRole('button',{name:'确定',exact:true}).click();
       await setup.getByRole('button',{name:/同行人/}).click();
       await setup.getByRole('button',{name:'两个人',exact:true}).click();
       assert.deepEqual(await page.evaluate(()=>[window.requests,window.preparations]),[[],[]]);
@@ -451,4 +452,4 @@ try{
   }
   assert.deepEqual(errors,[]);
   console.log('Travel ideas: typed follow-ups and legacy retry in the itinerary, earlier cards, text before sources, both More buttons, overlapping batches, one cover per tile, on-demand albums across overlapping requests, independent cancellation, drag, move, undo, calendar and reload passed');
-}finally{await browser.close()}
+});
