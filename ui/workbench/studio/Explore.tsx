@@ -36,7 +36,9 @@ export function PlaceTile({place,choose}:{place:StudioPlace;choose?:{label:strin
   const fit=placeFit(place,studio,plan);
   const info=place.profile;
   const dialogue=studio.turns.some(t=>t.id===place.turn&&t.dialogue);
-  const showVisit=place.suggested&&!placeService(place)&&(!dialogue&&info.ideaProof!==undefined||info.fee||info.hours);
+  const fee=info.fee?.trim(),hours=publicHours(info)?.trim();
+  const showVisit=place.suggested&&!placeService(place)&&(fee||hours||!place.capture&&!dialogue&&info.ideaProof!==undefined);
+  const summary=place.summary||place.profile.play||place.profile.intro;
   const pass=!visit?routeArrival(plan,place.key):undefined;
   const camera=!visit&&!pass&&studio.favorites.includes(place.key)?relatedViewpoints(plan,places,place)[0]:undefined;
   const day=visit?.day??pass?.day??camera?.day??-1;
@@ -49,10 +51,10 @@ export function PlaceTile({place,choose}:{place:StudioPlace;choose?:{label:strin
       <strong>{place.name}</strong>
       <span className="qds-meta">{[place.region,place.kind].filter(Boolean).join(' · ')}</span>
       {fit&&<span className="qds-fit">{(fit.label||showVisit||info.catalogAt)&&<em>{fit.label||'推荐理由'}</em>}{fit.reason}</span>}
-      <span className="qds-summary">{place.summary||place.profile.play||place.profile.intro}</span>
+      {summary&&<span className="qds-summary">{summary}</span>}
       {showVisit&&<span className="qds-visit">
-        <span><span>门票</span><span>{info.fee||'待核实'}</span></span>
-        <span><span>开放时间</span><span>{publicHours(info)||'待核实'}</span></span>
+        {(fee||!place.capture)&&<span><span>门票</span><span>{fee||'待核实'}</span></span>}
+        {(hours||!place.capture)&&<span><span>开放时间</span><span>{hours||'待核实'}</span></span>}
       </span>}
     </button>
     <Favorite place={place}/>
@@ -220,7 +222,7 @@ export function PlaceSheet({initial,close,photo}:{initial:StudioPlace;close:()=>
   const back=()=>stack.length>1?set(prev=>prev.slice(0,-1)):close();
   const service=placeService(place),restaurant=service==='food',hotel=service==='stay',station=/车站|站点|駅/.test(place.kind);
   const fit=placeFit(place,studio,plan);
-  const address=p.address||guide?.address;
+  const address=p.address?.trim()||(!place.capture?.fields.includes('address')&&guide?.address);
   const personal=visitPin(plan,place.point);
   const feeTitle=restaurant?'人均参考':hotel?'住宿参考':station?'票价':'门票与费用';
   const playTitle=restaurant?'点什么':hotel?'住在这里':station?'进站与换乘':'怎么玩';
@@ -232,8 +234,16 @@ export function PlaceSheet({initial,close,photo}:{initial:StudioPlace;close:()=>
     {personalized&&<><h3>{visit?.reason?'与行程的关系':'推荐理由'}{fit.label&&' · '+fit.label}</h3><p>{fit.reason}</p></>}
     {play&&(!visit?.stops?.length||proof)&&<><h3>{proof&&visit?.stops?.length?'灵感玩法':playTitle}</h3><p>{play}</p></>}
   </>;
-  const fee=p.fee||visit?.fee;
-  const hours=publicHours(p)||visit?.hours||guide?.hours?.join(' · ');
+  const fallback=(key:'fee'|'hours'|'transport'|'tips'|'address',value?:string)=>
+    place.capture?.fields.includes(key)?undefined:value;
+  const fee=p.fee?.trim()||fallback('fee',visit?.fee);
+  const hours=publicHours(p)?.trim()||fallback('hours',visit?.hours||guide?.hours?.join(' · '));
+  const missing=!place.capture&&!visit?'暂未核实':'';
+  const rows=[[feeTitle,fee||missing],['开放时间',hours||missing],
+    ['交通',p.transport||fallback('transport',visit?.access||guide?.access)],['预约',p.booking],
+    ['提醒',p.tips||fallback('tips',visit?.tips)]].filter(([,value])=>value?.trim());
+  const confirmVisit=visit&&!place.capture&&(!fee||!hours);
+  const showAddress=!place.capture||personal||address||place.pinLabel||place.point.placeId||lat!=null&&lon!=null;
   return <ModalDialog aria-label={place.name+' · 地点详情'} className="qds-modal qds-place-sheet" onDismiss={back} dismissOnBackdrop>
     <header>{stack.length>1&&<button type="button" className="qds-action" onClick={back}><Icon name="chevron-left" size={16}/>返回</button>}
       <strong>{place.name}</strong><Favorite place={place}/><DialogCloseButton label="关闭详情" onClick={close}/></header>
@@ -249,7 +259,7 @@ export function PlaceSheet({initial,close,photo}:{initial:StudioPlace;close:()=>
           <span><Icon name="check" size={14}/>我的补充 · 仅本次旅行</span>
           {place.capture.url&&<a target="_blank" rel="noreferrer" href={place.capture.url}>{new URL(place.capture.url).hostname} <Icon name="external" size={12}/></a>}
         </div>}
-        <a href={pointUrl(personal||place.point)} target="_blank" rel="noreferrer" className="qds-address"><Icon name="map-pin" size={15}/>{[personal&&'我的坐标',address,place.pinLabel&&'定位点 · '+place.pinLabel].filter(Boolean).join('　')||'在 Google 地图查看位置'}<Icon name="external" size={12}/></a>
+        {showAddress&&<a href={pointUrl(personal||place.point)} target="_blank" rel="noreferrer" className="qds-address"><Icon name="map-pin" size={15}/>{[personal&&'我的坐标',address,place.pinLabel&&'定位点 · '+place.pinLabel].filter(Boolean).join('　')||'在 Google 地图查看位置'}<Icon name="external" size={12}/></a>}
         {visits.map(v=><div className="qds-place-memo" key={v.item.id}>
           <button type="button" className="qds-text" onClick={()=>arrange(v.item,v.day)}>
             <Icon name="calendar" size={14}/>第 {v.day+1} 天　{v.item.visitTime?.start}<Icon name="chevron-right" size={12}/>
@@ -269,12 +279,10 @@ export function PlaceSheet({initial,close,photo}:{initial:StudioPlace;close:()=>
           <p>{p.intro||guide?.summary||excerpt}</p>{p.history&&<p>{p.history}</p>}
           {!p.intro&&!p.history&&<a className="qds-meta" target="_blank" rel="noreferrer" href={guide?.summary&&guide.summarySource||pointUrl(place.point)}>
             {guide?.summary&&guide.summaryProvider||'Google 地图'} ↗</a>}</>}
-        <dl ref={facts} className={visit?'qds-atlas-guide-facts':undefined} tabIndex={visit?-1:undefined}>
-          {[[feeTitle,fee||(!visit&&'暂未核实')],['开放时间',hours||(!visit&&'暂未核实')],
-            ['交通',p.transport||visit?.access||guide?.access],['预约',p.booking],['提醒',p.tips||visit?.tips]]
-            .map(([k,v])=>v&&<div key={String(k)}><dt>{k}</dt><dd>{v}</dd></div>)}
-          {visit&&(!fee||!hours)&&<div><dt>行前确认</dt><dd>{!fee&&!hours?'票价和开放时间':!fee?'门票与费用':'开放时间'}待核实。可用下方“查开放时间与费用”核对出行当天的信息。</dd></div>}
-        </dl>
+        {(rows.length>0||confirmVisit)&&<dl ref={facts} className={visit?'qds-atlas-guide-facts':undefined} tabIndex={visit?-1:undefined}>
+          {rows.map(([k,v])=><div key={k}><dt>{k}</dt><dd>{v}</dd></div>)}
+          {confirmVisit&&<div><dt>行前确认</dt><dd>{!fee&&!hours?'票价和开放时间':!fee?'门票与费用':'开放时间'}待核实。可用下方“查开放时间与费用”核对出行当天的信息。</dd></div>}
+        </dl>}
         {visit&&<GuideReferences guide={visit}/>}
         <div className="qds-actions qds-links">
           <a href={search(place,'social')} target="_blank" rel="noreferrer">小红书照片 <Icon name="external" size={11}/></a>

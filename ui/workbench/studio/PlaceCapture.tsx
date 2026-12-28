@@ -61,7 +61,8 @@ export function PlaceCapture({place,files,text='',inline,full,formRef,done}:Prop
   const {studio,note,places,notify,jobs}=useStudio();
   const [scope]=useState({brief:studio.briefRevision,membership:studio.membershipRevision});
   const [extra,paste]=useState(inline?'':text);
-  const [expanded,expand]=useState(!inline||!!full);
+  const [expanded,expand]=useState(false);
+  const [editing,focusField]=useState<typeof editable[number]>();
   const [edits,edit]=useState<PlaceDetails>({});
   const [location,setLocation]=useState<PhotoSelection>();
   const [selected,select]=useState('');
@@ -101,11 +102,12 @@ export function PlaceCapture({place,files,text='',inline,full,formRef,done}:Prop
   const active=!!target&&jobs?.some(j=>j.id===target.turn&&j.background);
   const warning=original.warning||clip.warning||(page.current===failed&&picked.name?.trim()?
     '网页暂时无法读取，已保留链接。':page.current?.warning);
-  const quick=!!(inline&&!expanded&&!url&&!count&&name&&!target&&!original.warning&&edits.provider===undefined);
+  const quick=!!(inline&&!full&&!expanded&&!url&&!count&&name&&!target&&!original.warning&&edits.provider===undefined);
   const busy=page.loading||page.gallery||active;
   const field=(key:typeof editable[number])=>picked[key]??(key==='coordinates'?
     target?.point.lat!=null&&target.point.lon!=null?target.point.lat+', '+target.point.lon:'':target?.profile[key]||'');
-  const fields=detailFields.filter(k=>k!=='address'&&(expanded||picked[k]!==undefined));
+  // Keep the active input mounted while replacing its text, including IME composition.
+  const fields=detailFields.filter(k=>k!=='address'&&(expanded||editing===k||field(k).trim()));
   const already=target&&studio.favorites.includes(target.key);
   const submit=already?'保存补充':busy?'先存到想去':'存到想去';
   const update=(patch:PlaceDetails)=>{edit(e=>({...e,...patch}));fail('')};
@@ -126,11 +128,14 @@ export function PlaceCapture({place,files,text='',inline,full,formRef,done}:Prop
     }catch(e){lock.current=false;save(false);fail(message(e))}
   }
   return <form className="qds-place-capture" aria-label="地点资料" ref={formRef}
+    onClickCapture={e=>{if(e.target instanceof Element&&e.target.closest('button'))focusField(undefined)}}
     onPaste={e=>{
       const items=droppedPictures(e.clipboardData.files);
       if(items.length){e.preventDefault();e.stopPropagation();album.add(items);return}
       const text=e.clipboardData.getData('text/plain').trim();
-      if(e.target instanceof HTMLInputElement&&e.target.role==='combobox'&&/[\r\n]|https?:\/\//iu.test(text)){
+      const onPicker=e.target instanceof HTMLInputElement&&e.target.role==='combobox';
+      if(text&&(onPicker&&/[\r\n]|https?:\/\//iu.test(text)||
+        !inline&&!(e.target instanceof HTMLInputElement||e.target instanceof HTMLTextAreaElement))){
         e.preventDefault();e.stopPropagation();
         changeText(text);
         resetPicker(n=>n+1);
@@ -148,7 +153,7 @@ export function PlaceCapture({place,files,text='',inline,full,formRef,done}:Prop
       }
     }}>
     <div className="qds-capture-body">
-      {(!inline||expanded)&&<textarea aria-label="粘贴地点资料" placeholder="粘贴官网、地图链接，或一整段介绍" rows={2} maxLength={8192}
+      {(expanded||!inline&&!!text)&&<textarea aria-label="粘贴地点资料" placeholder="粘贴官网、地图链接，或一整段介绍" rows={2} maxLength={8192}
         value={extra} onChange={e=>changeText(e.target.value)}
         onDrop={e=>{const value=dropText(e);if(value)changeText(value)}}/>}
       {inline&&url&&!place&&available.length>0&&<label className="qds-capture-target">
@@ -173,9 +178,13 @@ export function PlaceCapture({place,files,text='',inline,full,formRef,done}:Prop
       {fields.map(key=><label key={key} className="qds-capture-line" data-filled={!!picked[key]&&edits[key]===undefined||undefined}>
         <span>{fieldTitle[key]}</span>
         <input aria-label={'地点'+fieldTitle[key]} value={field(key)} maxLength={key==='tips'?500:260}
+          onFocus={()=>focusField(key)} onBlur={e=>{
+            // Keep actions under the pointer until their click is delivered.
+            if(!(e.relatedTarget instanceof HTMLButtonElement))focusField(undefined);
+          }}
           placeholder="选填" onChange={e=>update({[key]:e.target.value})}/>
       </label>)}
-      {expanded&&<details className="qds-capture-manual">
+      {(expanded||full)&&<details className="qds-capture-manual">
         <summary>手填地址或坐标</summary>
         <label className="qds-capture-line"><span>地址</span><input aria-label="地点地址" maxLength={260} placeholder="选填"
           value={field('address')} onChange={e=>update({address:e.target.value,coordinates:'',placeId:undefined,provider:false})}/></label>
@@ -185,9 +194,8 @@ export function PlaceCapture({place,files,text='',inline,full,formRef,done}:Prop
       {error&&<span role="alert">{error}</span>}
     </div>
     <div className="qds-capture-actions">
-      {inline?<button type="button" className="qds-text" aria-expanded={expanded} onClick={()=>expand(!expanded)}>
-        <Icon name={expanded?'chevron-down':'pencil'} size={14}/>{expanded?'精简':'补资料'}</button>:
-        <span className="qds-meta">只存本次旅行</span>}
+      <button type="button" className="qds-text" aria-expanded={expanded} onClick={()=>expand(!expanded)}>
+        <Icon name={expanded?'chevron-down':'pencil'} size={14}/>{expanded?'精简':'补资料'}</button>
       <button type="submit" className="qr-primary-action" disabled={saving||!picked.name?.trim()}>
         <Icon name={already?'check':'plus'} size={15}/>{saving?'正在保存':submit}
       </button>
@@ -197,7 +205,7 @@ export function PlaceCapture({place,files,text='',inline,full,formRef,done}:Prop
 
 export function PlaceCaptureDialog({editor,close}:{editor:PlaceEditor;close:()=>void}){
   const title=editor.place?'补充「'+editor.place.name+'」':'创建地点';
-  return <ModalDialog className="qds-modal qds-capture-dialog" aria-label={title} onDismiss={close} initialFocus="textarea" dismissOnBackdrop>
+  return <ModalDialog className="qds-modal qds-capture-dialog" aria-label={title} onDismiss={close} initialFocus="textarea, .qds-where-main, [role=combobox]" dismissOnBackdrop>
     <header><strong>{title}</strong><DialogCloseButton label="取消填写" onClick={close}/></header>
     <PlaceCapture {...editor} done={p=>{close();editor.saved?.(p)}}/>
   </ModalDialog>;
