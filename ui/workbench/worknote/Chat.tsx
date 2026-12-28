@@ -6,6 +6,7 @@ import {WorkDuringReply} from './WorkTracking';
 import type {WorkTarget} from '../../../src/data/projections/workWriting';
 import {ImpactFindings} from '../DocumentImpact';
 import {NoteMessageMedia,questionCaption,useNotePaste} from '../../../src/components/knowledge/NoteMedia';
+import {PhotoBriefSources} from '../../../src/components/knowledge/PhotoBriefSources';
 import type {NotePaste,TurnMedia} from '../../../src/data/notePaste';
 import {useWorkdeck} from '../../../src/state/WorkdeckContext';
 import {currentProduction} from '../../../src/data/workProduction';
@@ -61,7 +62,7 @@ function Turn({p,m,last}:{p:Inputs;m:StudioTurn;last:boolean}){
  const side=useSidebar()!;
  const {n,job}=p,reply=m.result,live=job?.id===m.id&&!reply?job:undefined;
  const action=m.work?.action||'talk',info=reply?.work;
- const offer=turnOffer(m,n.paper),b=offer?.data,done=n.paper.adopted[m.id];
+ const offer=m.media?.photoBrief&&m.applied?undefined:turnOffer(m,n.paper),b=offer?.data,done=n.paper.adopted[m.id];
  const previewing=offer&&n.pending?.id===offer.id;
  const answer=info?.answer||reply?.shape.answer||'';
  const received=useRef(!!reply);
@@ -77,7 +78,7 @@ function Turn({p,m,last}:{p:Inputs;m:StudioTurn;last:boolean}){
  const chosen=shown?.gallery?.length||0;
  const delivery=n.info.deliveries?.[m.id];
  return <>
-  <div className="userLine"><div className="bubble">{m.reference&&<ReferencePreview value={m.reference}/>}{m.work?.quote&&<small>「{m.work.quote.range}」</small>}{m.work?.remarks?.map((r,i)=><small key={i}><b>{i+1} · {r.quote.range}</b><br/>{r.comment}</small>)}<MessageText role="question" id={m.id}>{questionCaption(m.question,m.media)}</MessageText><NoteMessageMedia note={side.note} media={m.media}/></div></div>
+  <div className="userLine"><div className="bubble">{m.reference&&<ReferencePreview value={m.reference}/>}{m.work?.quote&&<small>「{m.work.quote.range}」</small>}{m.work?.remarks?.map((r,i)=><small key={i}><b>{i+1} · {r.quote.range}</b><br/>{r.comment}</small>)}<MessageText role="question" id={m.id}>{questionCaption(m.question,m.media)}</MessageText><NoteMessageMedia note={side.note} media={m.media} first={reply?.photoPages?.[0]?.number??m.photoCheckpoint?.[0]?.number}/></div></div>
   <article className="answer" tabIndex={-1} id={side.id+'-reply-'+m.id}>
    <div className="authorRow"><Author name={reply?.stats[0]?.provider||progress?.provider} turn={reply?{...m,applied:!!done}:undefined}/>
     <span className="grow"/>{reply&&<Btn i="pin" label="专注时固定这条回复" cls="xs" pressed={n.info.pin===m.id} run={()=>p.pin(m.id)} size={15}/>}</div>
@@ -96,6 +97,7 @@ function Turn({p,m,last}:{p:Inputs;m:StudioTurn;last:boolean}){
    </div>:reply?<>{!!info?.links.length&&<button className="refs" onClick={()=>p.link(info.links)}><BrandDots links={info.links}/>{info.links.length} 个来源<I n="chevron-right" size={12}/></button>}
     {!!refs.length&&<small className="usedScope">参考了 {refs.join('、')}</small>}
     <div className="say"><MessageText role="answer" id={m.id}><StreamingResponse text={text} active={typing}><ResultMarkdown text={typing?streamingMarkdownPreview(text):text}/></StreamingResponse></MessageText></div>
+    {m.media?.photoBrief&&<PhotoBriefSources note={side.note} turn={m}/>}
     {!typing&&info?.verifiedImages!==undefined&&<small className="usedScope">{info.verifiedImages?'初稿附有 '+info.verifiedImages+' 张已载入的参考照':'没有通过原页和图片核对的照片，初稿保留图表。'}</small>}
     {!typing&&last&&info?.verifiedImages===0&&<button className="follow" onClick={()=>p.pick('photo')}><I n="picture" size={14}/>补找照片</button>}
     {!typing&&last&&action==='photo'&&info?.issue&&!offer&&!job&&<button className="follow" onClick={()=>p.pick('illustration')}><I n="picture" size={14}/>改用插画</button>}
@@ -108,7 +110,7 @@ function Turn({p,m,last}:{p:Inputs;m:StudioTurn;last:boolean}){
       <small>{done?delivery&&!delivery.cancelled?delivery.done?'已同步 · 查看任务':n.locked?'正在同步…':'同步未完成，点击核对':'已写入 · 查看位置':previewing?'预览中 · '+n.pending!.to.label:'打开预览 · '+offer.to.label}</small></span>
      <I n={done?'check-circle':previewing?'arrow-right':'chevron-right'} size={17}/></button>}
     {!typing&&last&&action==='research'&&!!info?.links.length&&<button className="follow" onClick={()=>p.pick('table')}><I n="table" size={14}/>整理成对比表</button>}
-   </>:<><p className="workIssue">{m.error==='系统分析未成功完成'?'Agent 这次没有完成回复，正文已保留。可点下方「重新生成」重试。':m.error||'上次请求未完成，原话已保留。'}</p><InterruptedContent noteId={n.id} turn={m}/></>}
+   </>:<><p className="workIssue">{m.error==='系统分析未成功完成'?'Agent 这次没有完成回复，正文已保留。可点下方「重新生成」重试。':m.error||'上次请求未完成，原话已保留。'}</p>{!!m.photoCheckpoint?.length&&last&&<small>已读 {m.photoCheckpoint.length} 张，重新生成时会核对原图后继续。</small>}<InterruptedContent noteId={n.id} turn={m}/></>}
    {!live&&!typing&&<div className="workActions"><SaveReply turn={m}/>{reply&&<CopyAction value={()=>answer}/>}{(!m.impact||!reply)&&<RetryAction disabled={!!job||n.locked} onRetry={()=>m.impact?void side.check.run():p.send({text:m.question,media:m.media,retry:m.workspace?m.id:undefined,
      guided:m.work?.guided,feedback:m.work?.feedback,direct:m.direct,action:m.interpret||m.direct?undefined:action,decision:m.resolved?{reuse:!!m.reuse}:undefined,channel:m.channel,quote:m.work?.quote,remarks:m.work?.remarks,lens:m.work?.lens},m.reference)}/>}</div>}
   </article>
@@ -120,7 +122,7 @@ export function Chat(p:Inputs){
  const {n,job,draft,update,open}=p,scope=n.info.refs,{action,text,quote}=draft;
  const {thread,latest,jump}=useReplyScroll(n.chat.at(-1)?.id,p.hidden||side.selected);
  const {toast}=useWorkdeck();
- const pasted=useNotePaste(side.field,s=>toast(s,'error'));
+ const pasted=useNotePaste(side.field,s=>toast(s,'error'),n.locked);
  const hasMarks=!!draft.remarks?.length;
  const needs=currentProduction(n.info)?.brief;
  const ready=hasMarks?draft.remarks!.every(r=>r.comment.trim()):!!text.trim()||pasted.has;
@@ -141,7 +143,7 @@ export function Chat(p:Inputs){
   </div></div>
   <div className="promptArea">
    {jump&&<div className="qds-work-tools">{jump}</div>}
-   <div className="composer" data-slot="prompt-box">
+   <div className="composer" data-slot="prompt-box" {...pasted.drop}>
     {side.reference&&<ReferencePreview value={side.reference} remove={()=>side.attach(undefined)}/>}
     {(!!scope.length||quote||action)&&<div className="included">
       {action&&<button title="清除工具" aria-label={'清除工具 '+brief[action]} onClick={()=>update({...draft,action:undefined})}><span>{brief[action]}</span><I n="close" size={12}/></button>}
@@ -158,7 +160,7 @@ export function Chat(p:Inputs){
        update({...draft,text:e.target.value});
        if(!job&&!n.locked&&e.target.value.trim()&&!isLocalOnly(e.target.value))prepareConversation(n.info.owner?.project);
      }} onKeyDown={e=>{if(e.key==='Enter'&&!e.shiftKey&&!e.nativeEvent.isComposing&&e.keyCode!==229){e.preventDefault();if(!e.repeat)submit()}}}/>
-    <div className="composeTools"><Btn i="attachment" label="添加参考资料" run={()=>open('attachment')}/>
+    <div className="composeTools"><Btn i="attachment" label="添加参考资料" run={()=>open('attachment')}/>{pasted.upload}
      {!action&&!hasMarks&&!quote&&!side.reference&&!side.selected&&<ChannelPicker selected={draft.channel} suggested={p.suggested}
        direct={draft.direct} pick={(channel,direct)=>{update({...draft,channel,direct});side.field.current?.focus()}}/>}
      <span className="grow"/><PromptButton className="send" stopping={!!job} aria-label={job?'停止生成':'发送'} disabled={job?job.cancelled:!ready||n.locked}

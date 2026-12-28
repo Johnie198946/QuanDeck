@@ -4,6 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createKnowledgeFileReader } from "./knowledge-attachment-text.mjs";
 import { decodeApplePhoto } from "./attachment-preview.mjs";
+import limits from './question-limits.json' with {type:'json'};
 
 const imageRef = /!\[[^\]\n]*\]\(attachment:([\w-]+)\)/gu;
 const maxBytes = 8 * 1024 * 1024;
@@ -189,21 +190,55 @@ function explicitFiles(refs, library) {
 
 // Resolve just the images attached to this specific, saved chat turn. Do not
 // infer pictures from the note body, other turns, or a renderer-supplied path.
-export async function readStudioImages(input, library, readAttachment, tool) {
+export function studioImageFiles(input, library) {
   const {imageIds, noteId, revision, requestId} = input;
-  const note = library?.notes.find(n => n.id === noteId && !n.archivedAt && n.revision === revision);
+  const note = library?.notes.find(n => n.id === noteId && !n.archivedAt && n.revision === revision && !library.deletedNoteIds?.includes(noteId));
   const turn = note?.studio?.turns.find(t => t.id === requestId);
+  const brief=input.photoBrief;
   if (input.mode !== 'note' || input.pictures || input.interpret || input.workspace || input.operation ||
       !turn || turn.question !== input.question || turn.mode !== input.mode || turn.stopped || turn.error || turn.dismissed || turn.result ||
-      !!turn.direct !== !!input.direct || !Array.isArray(imageIds) || !imageIds.length || imageIds.length > maxAttachments ||
+      brief!==turn.media?.photoBrief || brief!==undefined&&(
+        !['briefing','research','management','notes'].includes(brief)||note.studio.kind!=='note'||input.direct||
+        turn.channel!==input.channel||input.channel!==(brief==='notes'?undefined:brief)||
+        input.work&&input.work.action!=='talk'||input.recognizeOriginal||input.flight||input.planBrief||input.dialogue) ||
+      !!turn.direct !== !!input.direct || !Array.isArray(imageIds) || !imageIds.length || imageIds.length > (brief?limits.photoCount:maxAttachments) ||
       new Set(imageIds).size !== imageIds.length || JSON.stringify(turn.media?.imageIds) !== JSON.stringify(imageIds) ||
       imageIds.some(id => typeof id !== 'string' || !note.attachments.some(file => file.id === id && /^image\/(?:png|jpeg|webp|gif|heic|heif)$/i.test(file.type)))) {
     throw Error('图片或对话已变化，请重新选择。');
   }
+  return {note,turn,files:imageIds.map(id=>note.attachments.find(file=>file.id===id))};
+}
+
+export async function readStudioImages(input, library, readAttachment, tool) {
+  const {imageIds,noteId,revision}=input;
+  studioImageFiles(input,library);
   const attachmentRefs = imageIds.map(fileId => ({noteId, revision, fileId}));
   const {images} = await readNoteQuestionAttachments({attachmentRefs}, library, readAttachment, tool);
   if (images.length !== imageIds.length) throw Error('未能读取本轮图片，请重新选择。');
   return images.map(image => image.url);
+}
+
+export async function verifiedPhoto(file,readAttachment){
+  if(!Number.isSafeInteger(file.size)||file.size<=0||file.size>limits.photoFileMegabytes*1024*1024)
+    throw Error('「'+file.name+'」为空或超过单张 25 MB 的限制。');
+  let bytes;
+  try { bytes = Buffer.from(await readAttachment(file.id)); }
+  catch { throw Error("无法读取图片「" + file.name + "」，请检查附件后重试。"); }
+  if (bytes.length !== file.size || (file.sha256 &&
+    createHash("sha256").update(bytes).digest("hex") !== file.sha256.toLowerCase()))
+    throw Error("「" + file.name + "」的图片内容与已保存的版本不一致，请重新选择。");
+  return bytes;
+}
+
+export async function applePhotoJpeg(file,bytes){
+  const folder = await mkdtemp(join(tmpdir(),"quandeck-note-question-"));
+  try {
+    const source = join(folder, /heif/i.test(file.type+' '+file.name) ? "picture.heif" : "picture.heic");
+    await writeFile(source,bytes,{mode:0o600});
+    return await decodeApplePhoto(source,join(folder,"picture.jpg"),2048);
+  } finally {
+    await rm(folder,{recursive:true,force:true});
+  }
 }
 
 export async function readNoteQuestionAttachments(input, library, readAttachment, tool) {
@@ -237,21 +272,9 @@ export async function readNoteQuestionAttachments(input, library, readAttachment
       continue;
     }
     if (tool !== "codex") throw Error("「" + file.name + "」需要图片输入；当前连接暂未支持，请选择 Codex 连接。");
-    let bytes;
-    try { bytes = Buffer.from(await readAttachment(file.id)); }
-    catch { throw Error("无法读取图片「" + file.name + "」，请检查附件后重试。"); }
-    if (bytes.length !== file.size || (file.sha256 &&
-      createHash("sha256").update(bytes).digest("hex") !== file.sha256.toLowerCase()))
-      throw Error("「" + file.name + "」的图片内容与已保存的版本不一致，请重新选择。");
+    let bytes=await verifiedPhoto(file,readAttachment);
     if (convert) {
-      const folder = await mkdtemp(join(tmpdir(),"quandeck-note-question-"));
-      try {
-        const source = join(folder, /heif/i.test(file.type+' '+file.name) ? "picture.heif" : "picture.heic");
-        await writeFile(source,bytes,{mode:0o600});
-        bytes = await decodeApplePhoto(source,join(folder,"picture.jpg"),2048);
-      } finally {
-        await rm(folder,{recursive:true,force:true});
-      }
+      bytes=await applePhotoJpeg(file,bytes);
       total += bytes.length;
       if (total > maxBytes) throw Error("本轮所选附件合计最多支持 8 MB，请缩小选择范围。");
     }

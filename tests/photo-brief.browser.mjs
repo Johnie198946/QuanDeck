@@ -1,0 +1,253 @@
+// Run against the local preview with the test-only Chromium wrapper. No network
+// requests, real files, account data or OS clipboard are used by this test.
+import assert from 'node:assert/strict';
+import {homedir} from 'node:os';
+import {mkdir,writeFile} from 'node:fs/promises';
+import {composeStudio} from '../desktop/app/travel-studio.mjs';
+
+const {chromium}=await import(process.env.QUANDECK_PLAYWRIGHT_MODULE||'playwright');
+const url=process.env.QUANDECK_UI_URL||'http://127.0.0.1:4173';
+const out=process.env.QUANDECK_UI_OUTPUT||'output/photo-brief';
+const key='quandeck.personal-knowledge.v1';
+const browser=await chromium.launch({executablePath:homedir()+'/.codex/browser-tests/chromium'});
+const summary='## 明年重点\n\n先做渠道试点〔图 1〕，再做季度客户培训〔图 6〕。\n\n## 营销材料草稿\n\n让每次试用都能验证业务价值。\n\n## 执行方案\n\n首季度制作演示稿，负责人待确认。';
+const makePhotos=async(page,n)=>{
+  const images=await page.evaluate(n=>Array.from({length:n},(_,i)=>{
+    const canvas=document.createElement('canvas');canvas.width=820;canvas.height=480;
+    const ctx=canvas.getContext('2d');
+    ctx.fillStyle=['#123a46','#2f5142','#865035','#334574'][i%4];ctx.fillRect(0,0,820,480);
+    ctx.fillStyle='#fff';ctx.font='bold 42px sans-serif';ctx.fillText('年度规划  /  '+(i+1),45,80);
+    ctx.font='30px sans-serif';ctx.fillText(['渠道试点','上半年培训','合作伙伴','行业材料','产品演示','季度客户培训'][i%6],45,152);
+    ctx.fillText('Phase '+(i+1)+'    客户体验',45,222);
+    for(let j=1;j<5;j++){ctx.fillStyle='#a6c9c2';ctx.fillRect(50+153*(j-1),425-j*36,95,j*36)}
+    return canvas.toDataURL().split(',')[1];
+  }),n);
+  return images.map((s,i)=>({name:'计划-'+(i+1)+'.png',mimeType:'image/png',buffer:Buffer.from(s,'base64')}));
+};
+async function scenario(width,kind){
+  const context=await browser.newContext({viewport:{width,height:940},locale:'zh-CN',timezoneId:'Asia/Shanghai',reducedMotion:'reduce'});
+  const page=await context.newPage(),errors=[],calls=[];
+  const button=(name,area=page)=>area.getByRole('button',{name,exact:true});
+  const home=page.locator('.qds-start.compact');
+  const fileBox=area=>area.locator('input[type=file][multiple][aria-label="选择照片文件"]');
+  const shot=name=>page.screenshot({path:out+'/'+width+'-'+name+'.png',animations:'disabled'});
+  const notes=()=>page.evaluate(k=>JSON.parse(localStorage.getItem(k))?.notes||[],key);
+  const check=async area=>{
+    const bad=await area.evaluate(el=>[el,...el.querySelectorAll('.qds-actions,.qds-photo-options,.qds-prompt,.qn-message-media,.composer,.composeTools')]
+      .filter(v=>v.clientWidth&&v.scrollWidth>v.clientWidth+3).map(v=>[v.className,v.clientWidth,v.scrollWidth]));
+    assert.deepEqual(bad,[]);
+  };
+  const install=()=>page.evaluate(k=>{
+    window.photoTick=()=>{};
+    window.quandeckDesktop={
+      readKnowledge:async()=>localStorage.getItem(k),
+      compareKnowledge:async(before,json)=>{
+        if(localStorage.getItem(k)!==before)return false;
+        localStorage.setItem(k,json);return true;
+      },
+      saveAttachment:async(project,{name,bytes,type})=>{
+        const id=crypto.randomUUID();
+        sessionStorage.setItem('img:'+id,btoa(Array.from(new Uint8Array(bytes),v=>String.fromCharCode(v)).join('')));
+        const digest=await crypto.subtle.digest('SHA-256',bytes);
+        return {id,name,type,size:bytes.byteLength,sha256:Array.from(new Uint8Array(digest),n=>n.toString(16).padStart(2,'0')).join('')};
+      },
+      readKnowledgeImage:async(_,id)=>Uint8Array.from(atob(sessionStorage.getItem('img:'+id)),c=>c.charCodeAt(0)),
+      removeAttachment:async(_,id)=>sessionStorage.removeItem('img:'+id),
+      composeStudio:async input=>window.runFixture(input,JSON.parse(localStorage.getItem(k)),
+        input.imageIds.map(id=>sessionStorage.getItem('img:'+id))),
+      onNoteAnswerProgress:f=>{window.photoTick=f;return ()=>{window.photoTick=()=>{}}},
+    };
+  },key);
+  try{
+    page.setDefaultTimeout(kind==='batch'?75000:18000);
+    page.on('pageerror',e=>errors.push(e.message));
+    await page.route('**/*',route=>new URL(route.request().url()).origin===url?route.continue():route.abort());
+    let interrupted=false;
+    await page.exposeFunction('runFixture',async(input,library,encoded)=>{
+      assert.ok(!JSON.stringify(input).includes('base64'));
+      const ticks=[];
+      const progress=studio=>{
+        if(studio.photoCheckpoint)ticks.push(page.evaluate(e=>window.photoTick(e),
+          {noteId:input.noteId,requestId:input.requestId,stage:'responding',studio}));
+      };
+      try{return await composeStudio(input,{progress,
+        connection:{tool:'codex',connectionId:'synthetic'},signal:new AbortController().signal,
+        current:()=>true,readLibrary:()=>library,
+        readAttachment:async id=>Buffer.from(encoded[input.imageIds.indexOf(id)],'base64'),
+        assist:async req=>{
+          calls.push(req.noteImages?.length??0);
+          const ids=req.prompt.match(/图号依次是 ([\d、]+)/u)?.[1].split('、').map(Number);
+          if(kind==='batch'&&!interrupted&&ids?.[0]===5){
+            interrupted=true;throw Error('测试连接中断');
+          }
+          if(!ids&&input.imageIds.length===2)assert.match(req.prompt,/样本信号 6 号资料/);
+          const answer=ids?{pages:ids.map(number=>({number,text:'样本信号 '+number+' 号资料',uncertain:number===2?'口径待确认':''}))}:{answer:summary};
+          return {projectId:req.projectId,requestId:req.requestId,connectionId:req.connectionId,tool:'codex',
+            contextPolicy:'new-agent-session',toolPolicy:'agent-defaults',sourceSessionId:'synthetic',output:{answer:JSON.stringify(answer)}};
+        }
+      })}finally{await Promise.all(ticks)}
+    });
+    await page.goto(url);await home.waitFor();
+    if(kind!=='study'){
+      assert.equal(await page.locator('[data-welcome]').count(),1);
+      await page.evaluate(async()=>{
+        const {localDataSource:api}=await import('/src/data/repository.ts');
+        const {projectId}=await api.createProject({name:'产品规划示例'});
+        await api.createTaskWithAttachments('整理季度演示稿',[],projectId);
+        await api.createProject({name:'市场活动示例'});
+      });
+      await page.reload();await home.waitFor();
+      await page.locator('[data-dashboard]:not([data-welcome])').waitFor();
+      await button('快捷操作',home).waitFor();
+      await check(home);
+      if(width===1440){
+        assert.ok(await home.locator('.qds-prompt').evaluate(el=>el.clientHeight<78));
+        await shot('dashboard');
+      }
+    }
+    await install();
+    const photos=await makePhotos(page,8);
+    if(width===1440)for(const [i,file] of photos.entries())await writeFile(out+'/ocr-example-'+(i+1)+'.png',file.buffer);
+    if(kind==='study'){
+      await button('打开帮你记',home).click();
+      await page.getByRole('button',{name:/^做研究报告/}).click();
+    }
+    const area=kind==='study'?page.locator('.qds-start:not(.compact)'):home;
+    const text=area.getByLabel('写下想法',{exact:true}),primary=area.locator('.qds-capture-action button');
+    if(kind==='home'){
+      await button('所属项目',home).click();
+      const dialog=page.getByRole('dialog',{name:'项目与参考资料'});
+      await dialog.getByText('产品规划示例',{exact:true}).click();
+      await button('确认',dialog).click();
+      await button('所属项目 · 产品规划示例',home).waitFor();
+    }
+    if(kind!=='study'){
+      await button('快捷操作',home).click();
+      await button('上传照片',area).waitFor();
+      if(width===1440)await shot('shortcuts');
+      await check(area);
+    }
+    const upload=button('上传照片',area);
+    if(width===1440){
+      await upload.focus();
+      const [picker]=await Promise.all([page.waitForEvent('filechooser'),upload.press('Enter')]);
+      await picker.setFiles(photos.slice(0,6));
+    }else{
+      const [picker]=await Promise.all([page.waitForEvent('filechooser'),upload.click()]);
+      await picker.setFiles(photos.slice(0,6));
+    }
+    await area.locator('.qn-paste-thumb').nth(5).waitFor();
+    if(width===320){
+      await area.locator('.qds-prompt').evaluate((el,s)=>{
+        const d=new DataTransfer();
+        d.items.add(new File([Uint8Array.from(atob(s),c=>c.charCodeAt(0))],'补充.png',{type:'image/png'}));
+        el.dispatchEvent(new DragEvent('drop',{dataTransfer:d,bubbles:true,cancelable:true}));
+      },photos[6].buffer.toString('base64'));
+    }else await fileBox(area).setInputFiles([photos[6]]);
+    assert.equal(await area.locator('.qn-paste-thumb').count(),7);
+    await button('移除图片 7',area).click();
+    assert.equal(await area.locator('.qn-paste-thumb').count(),6);
+    await area.locator('.qn-paste-thumb .qn-media-open').first().click();
+    await button('关闭图片').waitFor();await page.keyboard.press('Escape');
+    assert.equal((await notes()).length,0);
+    if(kind==='study'){
+      await text.fill('分析行业策略和证据边界');
+      assert.equal(await area.getByLabel('本轮频道').inputValue(),'research');
+    }else{
+      await text.fill('产品线年度规划\n图 3 为旧版本，请总结明年重点。');
+      if(kind==='home')await button('年度规划与营销方案',area).click();
+    }
+    await check(area);await shot('intake');
+    if(width===768){
+      await text.fill('仅本机 年度规划照片');assert.equal((await primary.innerText()).trim(),'记下');
+      await text.press('Enter');
+      await page.waitForFunction(k=>JSON.parse(localStorage.getItem(k))?.notes[0]?.attachments?.length===6,key);
+      assert.equal((await notes())[0].studio.turns.length,0);
+      assert.equal(calls.length,0);
+    }
+    if(kind==='layout'){console.log('PASS',width,kind);return}
+    if(kind==='batch'){
+      const more=Array.from({length:54},(_,i)=>({...photos[i%8],name:'示例-'+(i+7)+'.png'}));
+      await fileBox(area).setInputFiles(more);
+      await area.locator('.qn-paste-thumb').nth(59).waitFor({state:'attached'});
+      await fileBox(area).setInputFiles(photos.slice(0,1));
+      assert.equal(await area.locator('.qn-paste-thumb').count(),60,'a failed add must preserve all previously selected photos');
+      await text.fill('年度规划，请做一份工作汇报。');await text.press('Enter');
+      await page.waitForFunction(k=>JSON.parse(localStorage.getItem(k))?.notes[0]?.studio?.turns[0]?.error,key);
+      const [broken]=await notes();
+      assert.equal(broken.studio.turns[0].photoCheckpoint.length,4);
+      assert.equal(broken.attachments.length,60);
+      await page.getByRole('tablist',{name:'笔记侧栏'}).getByRole('tab',{name:'对话'}).click();
+      await button('重新生成').last().click();
+      await page.waitForFunction(k=>{
+        const t=JSON.parse(localStorage.getItem(k)).notes[0]?.studio?.turns[1];return !!(t?.result||t?.error);
+      },key,{polling:250,timeout:90000});
+      const [finished]=await notes();
+      assert.ok(finished.studio.turns[1].result,finished.studio.turns[1].error);
+      assert.equal(finished.attachments.length,60);
+      assert.equal(finished.studio.turns[1].result.photoPages.length,60);
+      assert.equal(finished.studio.turns[0].photoCheckpoint,undefined);
+      assert.equal(finished.studio.turns[1].photoCheckpoint,undefined);
+      assert.deepEqual(calls,[...Array(16).fill(4),0]);
+      assert.ok(finished.body.includes('样本信号 60 号资料'));
+      assert.deepEqual(errors,[]);
+      console.log('PASS',width,'60 photos, rejected overflow and resumed partial batch');
+      return;
+    }
+    assert.equal((await primary.innerText()).trim(),'一起梳理');
+    await text.press('Enter');
+    await page.waitForFunction(k=>JSON.parse(localStorage.getItem(k))?.notes[0]?.studio?.turns[0]?.result,key);
+    const [saved]=await notes(),turn=saved.studio.turns[0];
+    assert.equal(turn.channel,kind==='study'?'research':'briefing');
+    assert.deepEqual(calls,[4,2,0]);
+    assert.equal(saved.attachments.length,6);
+    if(kind==='home')assert.ok(saved.studio.work.owner.project);
+    assert.equal(turn.result.photoPages.length,6);
+    assert.match(saved.body,/样本信号 6 号资料/);
+    assert.match(saved.body,/营销材料草稿/);
+    assert.equal((saved.body.match(/\(attachment:/g)||[]).length,6);
+    await page.locator('.bodyContent').getByText('明年重点',{exact:true}).first().waitFor();
+    await shot('result');
+    if(kind==='home'){
+      await page.reload();await home.waitFor();await install();
+      await button('打开帮你记',home).click();await button(saved.title).click();
+      await page.locator('.bodyContent').getByText('明年重点',{exact:true}).first().waitFor();
+      await page.getByRole('tablist',{name:'笔记侧栏'}).getByRole('tab',{name:'对话'}).click();
+      const source=page.locator('.qn-photo-sources').first();
+      await source.locator('summary').click();
+      await source.getByLabel('只看待核对').check();
+      assert.equal(await source.locator('.qn-photo-entry').count(),1);
+      assert.match(await source.innerText(),/口径待确认/);
+      assert.equal(await page.getByText(/另存到本地知识库|已存入笔记库/).count(),0);
+      await source.locator('summary').click();
+      const composer=page.locator('.qd-writing .composer');
+      const field=composer.getByLabel('向 Agent 提问');
+      await field.waitFor();
+      await fileBox(composer).setInputFiles(photos.slice(6));
+      await field.fill('补充两张照片，请更新执行方案。');await field.press('Enter');
+      await page.waitForFunction(k=>JSON.parse(localStorage.getItem(k)).notes[0]?.studio?.turns[1]?.result,key);
+      const [next]=await notes();
+      assert.equal(next.attachments.length,8);assert.equal(next.body,saved.body);
+      assert.deepEqual(next.studio.turns[1].result.photoPages.map(p=>p.number),[7,8]);
+      await check(composer);await shot('followup');
+      assert.equal(await page.locator('[role=dialog]:visible').count(),0);
+      await button('重新生成').last().click();
+      await page.waitForFunction(k=>JSON.parse(localStorage.getItem(k)).notes[0]?.studio?.turns[2]?.result,key);
+      const [again]=await notes();
+      assert.equal(again.attachments.length,8);
+      assert.deepEqual(again.studio.turns[2].media,again.studio.turns[1].media);
+      assert.deepEqual(again.studio.turns[2].result.photoPages.map(p=>p.number),[7,8]);
+    }
+    assert.deepEqual(errors,[]);
+    console.log('PASS',width,kind,calls);
+  }catch(error){
+    console.log('last saved result',JSON.stringify((await notes()).map(n=>n.studio?.turns.map(t=>[t.channel,t.error,t.photoCheckpoint?.length,t.result?.photoPages?.length]))));
+    await shot('failure').catch(()=>{});
+    console.log('fixture diagnostics',width,errors,calls,(await notes()).map(n=>[n.title,n.studio?.turns.map(t=>[t.channel,t.error])]));
+    throw error;
+  }finally{await context.close()}
+}
+try{
+  await mkdir(out,{recursive:true});
+  for(const [width,kind] of [[1440,'home'],[1024,'study'],[1260,'batch'],[768,'layout'],[320,'layout']])await scenario(width,kind);
+}finally{await browser.close()}

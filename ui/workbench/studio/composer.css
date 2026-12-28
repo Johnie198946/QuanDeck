@@ -167,3 +167,33 @@ dialog.qds-add-source[open]{width:min(430px,93vw);padding:22px}
  .qds-start.compact .qds-capture-tools{margin-inline-start:auto}
  .qds-start.compact .qds-prompt .qds-actions{order:3;justify-content:space-between}
 }
+
+.qds-start .qds-photo-options{
+  display:flex;align-items:center;flex-wrap:wrap;gap:6px 12px;flex-basis:100%;min-width:0;
+  order:-2;padding:2px 6px;font-size:13px;color:var(--qr-copy)
+}
+.qds-photo-options>strong{font-weight:600}
+.qds-photo-options>span{margin-inline-start:auto;color:var(--qr-muted);font-size:12px}
+.qds-photo-options .qds-channel,.qds-start .qds-photo-options button.qds-photo-plan{
+  display:inline-flex;align-items:center;gap:4px;min-height:30px;font-size:13px;
+  color:var(--qr-accent);font-weight:500
+}
+.qds-start .qds-photo-options button.qds-photo-plan{
+  border:1px solid var(--qr-hairline);padding:4px 10px;border-radius:18px;background:var(--qr-surface);cursor:pointer
+}
+.qds-start .qds-photo-options button.qds-photo-plan:hover{background:var(--qr-subtle)}
+.qds-start .qn-paste-tray:has(.qn-paste-thumb){max-width:100%;padding-block:9px}
+.qds-start .qn-paste-tray:has(.qn-paste-thumb):not(:has(.qn-share)){flex-wrap:nowrap}
+.qds-start.compact .qds-prompt:has(.qds-photo-options) textarea{
+  order:0;flex:1 0 100%;width:100%;max-height:174px;min-height:52px;padding-inline:6px
+}
+.qds-start.compact .qds-prompt:has(.qds-photo-options) :is(.qds-home-notes,.qds-capture-tools,.qds-actions){order:1}
+.qds-start.compact .qds-prompt:has(.qds-photo-options) .qds-actions{margin-inline-start:auto;flex-basis:auto}
+.qds-start.compact .qds-prompt:has(.qds-photo-options) .qds-capture-tools{margin-inline-start:0}
+@container (max-width:600px){
+  .qds-start.compact .qds-prompt .qds-actions:has(.qd-fold[data-expanded=true]){flex-wrap:wrap}
+  .qds-start .qds-photo-options{gap:6px 10px}
+  .qds-photo-options>span{margin-inline-start:0;width:100%}
+  .qds-start .qds-prompt button.qn-upload span{display:none}
+  .qds-start.compact .qds-prompt:has(.qds-photo-options) .qds-home-notes{display:none}
+}

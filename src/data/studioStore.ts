@@ -1,3 +1,4 @@
+import {checkPhotoSet} from './photoUpload';
 import {verifyPreparedSource} from './notePreparation';
 import {applyConnections,type ConnectionEdit} from './projections/noteConnections';
 import {keepPlace,noteLimit,reconcilePlaces} from './tripEdits';
@@ -8,8 +9,9 @@ import {tripFindings,turnFocus} from './tripRecheck';
 import {cardMarkdown,sentenceBlock,type SentenceFields} from './sentenceCards';
 import {hasSecret} from './chat/privacy';
 import {chatFiles,checkChatImages,pastedMarkdown,pasteQuestion,shareSite,turnMedia,withPastedImages,type NotePaste,type TurnMedia} from './notePaste';
+import {checkedPhotoCheckpoint,checkedPhotoPages,initialPhotoBody,type PhotoPurpose} from './photoBrief';
 import {isLocalOnly} from './chat/commands';
-import {channelEdition,editionChannel,mentionsLastAnswer,requestedChannel,type ChatChannel} from './chat/channels';
+import {channelEdition,channelFormat,editionChannel,mentionsLastAnswer,requestedChannel,type ChatChannel} from './chat/channels';
 import {markdown,readPaper,stampPaper} from './workPaper';
 import {makeOffer,type WorkInput} from './workRequest';
 import {acceptsLastDraft,itineraryAction,sameTripOwner,sameTripRequest,tripOwner} from './tripContinuity';
@@ -156,17 +158,20 @@ export async function createStudio(blank:KnowledgeNote,text:string,travel:boolea
   });
   return note;
 }
-export async function createPastedStudio(blank:KnowledgeNote,text:string,paste:NotePaste,record:boolean,clips:Studio['clips'],work?:WorkInfo){
+export async function createPastedStudio(blank:KnowledgeNote,text:string,paste:NotePaste,record:boolean,clips:Studio['clips'],work?:WorkInfo,photoBrief?:PhotoPurpose){
   const question=pasteQuestion(text,paste.links,paste.images.length);
+  if(record)photoBrief=undefined;
   if(!record){
-    checkChatImages(paste.images);
+    if(photoBrief)checkPhotoSet(paste.images);else checkChatImages(paste.images);
     if(question.length>6000)throw Error('文字和链接合计最多 6000 字。');
     if(isLocalOnly(question)||hasSecret(question))throw Error('这条消息仅适合本机保存，请选择「记下」。');
   }
   return withPastedImages(paste.images,async files=>{
     const media=turnMedia(paste.links,files);
+    if(media&&photoBrief)media.photoBrief=photoBrief;
+    const format=photoBrief&&photoBrief!=='notes'?channelFormat(photoBrief):undefined;
     const note=await createStudio({...blank,attachments:files.map(file=>({...file,inline:true}))},text,false,
-      record?'capture':false,undefined,clips,undefined,work,undefined,undefined,media);
+      record?'capture':false,format,clips,undefined,work??(photoBrief?{refs:[]}:undefined),undefined,undefined,media);
     return {note,question,media};
   });
 }
@@ -1026,6 +1031,7 @@ export function openIdeaAlbum(noteId:string,place:StudioPlace,coverSignal?:Abort
 // Requests live outside React so switching tabs, opening another note and Activity
 // remounts can never submit a second run or deliver to the selected note by mistake.
 export interface StudioSubmission {
+  photoBrief?:PhotoPurpose;
   replyTo?:StudioTurn['replyTo'];
   impact?:Omit<NonNullable<StudioTurn['impact']>,'revision'>&{context:string};
   paste?:NotePaste;
@@ -1052,11 +1058,16 @@ export async function submitStudio(note:KnowledgeNote,mode:StudioMode,question:s
   const original=submission?.original;
   const reference=submission?.reference;
   const {paste,media}=submission??{};
+  const photoBrief=media?.photoBrief??submission?.photoBrief;
+  if(photoBrief&&(!(paste||media)||submission?.direct||note.studio?.kind!=='note'||
+      submission?.channel!==(photoBrief==='notes'?undefined:photoBrief)||work&&work.selection.action!=='talk'))
+    throw Error('请在工作笔记中选择照片和整理方式。');
   if(paste||media){
     if(paste&&media||mode!=='note'||pictures||submission?.workspace||submission?.sources||
        submission?.interpret||original||submission?.resumePlan)throw Error('请在本轮对话中发送图片或链接。');
     if(isLocalOnly(question)||hasSecret(question))throw Error('这条消息仅适合本机保存，请检查内容。');
-    checkChatImages(paste?.images??chatFiles(note,media?.imageIds??[]));
+    const images=paste?.images??chatFiles(note,media?.imageIds??[]);
+    if(photoBrief)checkPhotoSet(images);else checkChatImages(images);
   }
   if(original&&(mode!=='ideas'||note.studio?.kind!=='travel'||reference||work||submission?.direct||submission?.interpret||
       submission?.operation||submission?.workspace||submission?.sources||submission?.expandIdeas||submission?.bookingFor||submission?.channel||
@@ -1091,7 +1102,7 @@ export async function submitStudio(note:KnowledgeNote,mode:StudioMode,question:s
   const writing=mode==='note'||mode==='write';
   const channel=writing?(editionChannel(work?.selection.action)??submission?.channel??(work?.selection.action==='research'?'research':
     work&&['draft','talk','table'].includes(work.selection.action)?requestedChannel(user):undefined)):undefined;
-  let profile=interpret||channel==='travel'?undefined:channel;
+  let profile=photoBrief?submission?.channel:interpret||channel==='travel'?undefined:channel;
   const context=reference?referenceContext(work?.context??studioContext(inStudio(note),mode,profile,user),reference,work?.requiredContextChars):undefined;
   let tickets=mode==='flights'?studioFlightInput(inStudio(note),user,requestId):undefined;
   const publish=(job?:Job)=>announce(id,requestId,job);
@@ -1148,7 +1159,19 @@ export async function submitStudio(note:KnowledgeNote,mode:StudioMode,question:s
         source:e.studio.source??job.progress.source??'accepted'}});
       return;
     }
-    publish({...job,progress:{...job.progress,...e.studio}});
+    const {photoCheckpoint,...update}=e.studio;
+    if(photoBrief&&photoCheckpoint){
+      progressSaved=progressSaved.then(async()=>{
+        await editStudio(id,(current,s)=>{
+          const turn=s.turns.find(t=>t.id===requestId);
+          if(!turn||turn.result||turn.dismissed||turn.error||turn.memoryScope!==initial.memoryScope)return;
+          const pages=checkedPhotoCheckpoint(turn,photoCheckpoint);
+          if(pages&&pages.length>(turn.photoCheckpoint?.length??0)&&pages.every(p=>current.attachments.some(f=>f.id===p.fileId)))
+            turn.photoCheckpoint=pages;
+        });
+      }).catch(()=>{ /* final receipt is checked independently below */ });
+    }
+    publish({...job,progress:{...job.progress,...update}});
     // Overlap the next empty connection with the rest of this batch. This
     // doesn't reserve a job, start a turn, or block More on photos or sources.
     if(!dialogue&&mode==='ideas'&&!job.progress.ideas?.length&&e.studio.ideas?.length)prepareTravelIdeas();
@@ -1211,6 +1234,7 @@ export async function submitStudio(note:KnowledgeNote,mode:StudioMode,question:s
         if(stopped())throw Error('已停止。');
         if(media?.imageIds)chatFiles(current,media.imageIds);
         initial.media=media??turnMedia(paste!.links,files);
+        if(initial.media&&photoBrief)initial.media={...initial.media,photoBrief};
         current.attachments.push(...files);
       }
       s.turns.push({...initial});
@@ -1242,7 +1266,7 @@ export async function submitStudio(note:KnowledgeNote,mode:StudioMode,question:s
       if(!compose)throw Error('请在新版 QuanDeck 桌面端连接 Agent 后重试。');
       if(stopped())throw Error('已停止');
       const reply=await compose({mode,question:user,noteId:id,revision:saved.revision,requestId,...direct&&{direct:true},...initial.dialogue&&{dialogue:true},
-        ...initial.media?.imageIds&&{imageIds:initial.media.imageIds},...input},links=>probeStudioLinks(links,stopped));
+        ...initial.media?.imageIds&&{imageIds:initial.media.imageIds},...photoBrief&&{photoBrief},...input},links=>probeStudioLinks(links,stopped));
       if(stopped())throw Error('已停止');
       if(reply.noteId!==id||reply.revision!==saved.revision||reply.requestId!==requestId||
         !reply.sourceIds.includes(id+'@'+saved.revision)||'mode' in reply&&reply.mode!==mode)throw Error('回复没有匹配到这篇笔记，请重试。');
@@ -1346,6 +1370,19 @@ export async function submitStudio(note:KnowledgeNote,mode:StudioMode,question:s
       if(turn.filledDays&&checked===turn.candidates&&checked.shape.days.length===turn.filledDays)
         throw Error('后续回复与已填入的行程不一致，请核对后继续。');
       turn.result=withOpenedAlbums(checked,turn.candidates);
+      if(photoBrief){
+        const pages=checkedPhotoPages(turn);
+        if(!pages||!turn.result.shape.answer.trim()||pages.some(p=>!current.attachments.some(f=>f.id===p.fileId)))
+          throw Error('照片与逐图摘录没有一一对应，请重新生成。');
+        for(const old of s.turns)if(old.photoCheckpoint&&old.memoryScope===turn.memoryScope&&
+          JSON.stringify(old.media?.imageIds)===JSON.stringify(turn.media?.imageIds))delete old.photoCheckpoint;
+        const body=current.revision===saved.revision&&current.body===saved.body&&initialPhotoBody(current,turn);
+        if(body){
+          saveText(current,current.title,body);
+          if(s.work)stampPaper(s.work,readPaper(current),current.revision);
+          turn.applied=true;
+        }
+      }
       if(turn.result.catalog?.outline)delete turn.outline;
       if(proposal&&!s.work&&!current.specProjectId&&s.turns.at(-1)===turn)turn.projectProposal=proposal;
       if(!resume&&(result.stats.length||result.catalog?.outline)){

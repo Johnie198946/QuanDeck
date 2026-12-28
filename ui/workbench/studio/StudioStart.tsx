@@ -20,6 +20,7 @@ import {previousTrips,sameMatch,suggestProject} from '../../../src/data/studioPr
 import {continuingTrip,keepPersonal,needsGuidance,type ProjectMatch} from '../../../src/data/projections/studioProjects';
 import {DialogCloseButton,ModalDialog} from '../../../src/components/ui/ModalDialog';
 import {useNotePaste} from '../../../src/components/knowledge/NoteMedia';
+import {photoPurpose,planningPrompt} from '../../../src/data/photoBrief';
 import {createPastedStudio,createStudio,submitStudio,studioJob,studioReturns,watchStudio} from '../../../src/data/studioStore';
 import {currentUpdate,updateTitle} from '../../../src/data/projections/tripUpdates';
 import {FoldActions} from '../../../src/components/ui/FoldActions';
@@ -29,7 +30,7 @@ import {TripSetup} from './TripSetup';
 import {suggestBrief,type TripBrief} from '../../../src/data/tripBrief';
 import {sightseeingIntent,type StudioMode} from '../../../src/data/travelStudio';
 import {CreateScheduleDialog} from '../ScheduleTodoComposer';
-import {captureHeading,captureSchedule,homeAction,progressText,type CaptureAction} from '../../../src/data/studioCapture';
+import {captureHeading,captureSchedule,homeAction,progressText,recordPrefix,type CaptureAction} from '../../../src/data/studioCapture';
 import {appendSelectedProgress,captureProgress,deliverWriting,type ProgressEntry} from '../../../src/data/workStore';
 import {progressSuggestions} from '../../../src/data/projections/progressSuggestions';
 import {NoteProgress} from '../worknote/NoteProgress';
@@ -111,7 +112,7 @@ export function StudioStart({open,openGuide,dispatch,onNotes,notes,onAgenda}:{op
   const field=useRef<HTMLTextAreaElement>(null),menu=useRef<HTMLDivElement>(null),menuId=useId();
   const lock=useRef(false);
   const {api,toast,projectSnapshots,refreshProjects}=useWorkdeck();
-  const pasted=useNotePaste(field,s=>toast(s,'error'));
+  const pasted=useNotePaste(field,s=>toast(s,'error'),pending);
   const prepare=useWorkspaceRequest();
   const [targets,show]=useState<'refs'|'owner'>();
   const work=draft.work||{refs:[]},project=projectSnapshots.find(p=>p.project.id===work.owner?.project);
@@ -119,6 +120,10 @@ export function StudioStart({open,openGuide,dispatch,onNotes,notes,onAgenda}:{op
   const value=text.trim(),auto=studioRoute(value);
   const route=auto&&draft.channel?studioRoute(value,undefined,draft.channel):auto;
   const raw=!compact&&draft.direct===true&&intent===-1&&!clips.length;
+  const images=pasted.draft?.images||[];
+  const selected=draft.channel??(intent===1?'research':intent===3?'briefing':intent===4?'management':intent===2?'travel':undefined);
+  const purpose=photoPurpose(value,images,selected,raw);
+  const photoChannel=purpose==='notes'?undefined:purpose;
   const travel=intent===2||!raw&&(intent===-1&&route?.channel==='travel'&&(compact||startsTrip(value,draft.channel)||sightseeingIntent(value)));
   function edit(patch:Partial<Draft>){
     const next={...draft,...patch};
@@ -242,9 +247,11 @@ export function StudioStart({open,openGuide,dispatch,onNotes,notes,onAgenda}:{op
     return ()=>cached??=progressSuggestions(notes,projectSnapshots);
   },[notes,projectSnapshots]);
   const action=automatic?homeAction(value,route,()=>index().choices):'ask';
-  const inferred=pasted.has?(raw||draft.channel||value&&action!=='record'?'ask':'record'):clips.length&&(action==='project'||action==='task')?'manage':action;
   const local=isLocalOnly(value);
-  const choice=local&&draft.action!=='record'?undefined:
+  const keepPhotos=images.length>0&&(local||hasSecret(value));
+  const inferred=pasted.has?(keepPhotos||images.length&&recordPrefix.test(value)?'record':
+    raw||draft.channel||photoChannel||value&&action!=='record'?'ask':'record'):clips.length&&(action==='project'||action==='task')?'manage':action;
+  const choice=keepPhotos?'record':local&&draft.action!=='record'?undefined:
     !pasted.has||draft.action==='ask'||draft.action==='record'?draft.action:undefined;
   const primary=choice||(local?'ask':inferred);
   // Use the action inferred from the current text. The previous keystroke
@@ -263,12 +270,13 @@ export function StudioStart({open,openGuide,dispatch,onNotes,notes,onAgenda}:{op
     if(!pasted.draft||lock.current)return;
     lock.current=true;busy(true);
     try{
-      const {note,question,media}=await createPastedStudio(blankNote(),raw&&!record?text:value,pasted.draft,record,clips,draft.work);
+      const {note,question,media}=await createPastedStudio(blankNote(),raw&&!record?text:value,pasted.draft,record,clips,draft.work,purpose);
       reset();pasted.clear();open(note.id);
       if(record)return;
-      const direct=raw||!draft.work&&!draft.channel&&!clips.length;
-      const input=!direct&&draft.work?requestWork(note,writingDirectory(projectSnapshots,[]),question,'talk'):undefined;
-      void submitStudio(note,'note',question,undefined,input,{media,direct,explicitDirect:raw,channel:direct?undefined:draft.channel})
+      const direct=!purpose&&(raw||!draft.work&&!draft.channel&&!clips.length);
+      const input=!direct&&draft.work?requestWork(note,writingDirectory(projectSnapshots,[]),question,'talk',
+        undefined,undefined,undefined,undefined,purpose?{channel:photoChannel,decision:{reuse:false}}:undefined):undefined;
+      void submitStudio(note,'note',question,undefined,input,{media,direct,explicitDirect:raw,channel:purpose?photoChannel:direct?undefined:draft.channel})
         .catch(error=>toast(error.message,'error'));
     }catch(error){toast(error instanceof Error?error.message:'未能保存，请重试。','error')}
     finally{lock.current=false;busy(false)}
@@ -320,9 +328,9 @@ export function StudioStart({open,openGuide,dispatch,onNotes,notes,onAgenda}:{op
   }
   return <section className={'qds-start'+(compact?' compact':'')} aria-label="帮你记">
     {!compact&&<h1><span className="qds-quill"><InkArt/></span>今天想记点什么？</h1>}
-    <div className="qds-prompt" data-slot="prompt-box" data-trip={discovering||undefined}>
+    <div className="qds-prompt" data-slot="prompt-box" data-trip={discovering||undefined} {...pasted.drop}>
       {compact&&<button type="button" className="qds-home-notes" aria-label="打开帮你记" onClick={onNotes}><InkArt/>帮你记</button>}
-      {(compact||intent===-1)&&<div className="qds-capture-tools">
+      {(compact||intent===-1&&!images.length)&&<div className="qds-capture-tools">
         {compact?<><button type="button" title={name||'选择所属项目'} aria-label={'所属项目'+(name?' · '+name:'')} className="qds-inline-owner" onClick={()=>show('owner')}>
           <Icon name="folder" size={15}/>{name&&<span>{name}</span>}</button>
           {travel&&!local&&!pasted.has&&primary==='ask'&&<button type="button" className="qds-trip-kind" aria-label="调整旅行条件" disabled={pending}
@@ -330,16 +338,29 @@ export function StudioStart({open,openGuide,dispatch,onNotes,notes,onAgenda}:{op
           <ChannelPicker selected={draft.channel} suggested={auto.channel}
             direct={raw} canDirect={!clips.length} pick={(channel,direct)=>{edit({channel,direct,action:undefined});field.current?.focus()}}/>}
       </div>}
+      {!!images.length&&<div className="qds-photo-options">
+        <strong role="status">{images.length} 张照片</strong>
+        <ChannelPicker selected={selected} suggested={photoChannel} direct={raw} canDirect={!compact&&!clips.length}
+          pick={(channel,direct)=>{edit({intent:-1,channel,direct,action:undefined});field.current?.focus()}}/>
+        {!raw&&!keepPhotos&&selected!=='travel'&&!value.includes(planningPrompt)&&
+          <button type="button" disabled={pending} className="qds-photo-plan" onClick={()=>{
+            const next=[value,planningPrompt].filter(Boolean).join('\n');
+            if(next.length>6000){toast('请缩短说明后再添加整理要求。','error');return}
+            edit({text:next,channel:'briefing',intent:-1,direct:undefined,action:'ask'});field.current?.focus();
+          }}><Icon name="plus" size={14}/>年度规划与营销方案</button>}
+        {primary!=='record'&&photoChannel&&!selected&&<span>预计整理为{{briefing:'工作汇报',research:'研究报告',management:'项目计划'}[photoChannel]}</span>}
+      </div>}
       {pasted.tray}
-      <PromptField onPaste={pasted.paste} hints={intent<0 ? compact?['写下笔记标题，或直接问 Agent…','我想去旅行，沿海边慢慢走几天…','明天下午三点开评审会…']:['给我一份旅行计划，想慢慢逛几天…','帮我把零散的进展整理成汇报…']:undefined} ref={field} rows={1} maxLength={6000} value={text} aria-label="写下想法" disabled={pending}
+      <PromptField onPaste={pasted.paste} hints={intent<0&&!images.length ? compact?['写下笔记标题，或直接问 Agent…','我想去旅行，沿海边慢慢走几天…','明天下午三点开评审会…']:['给我一份旅行计划，想慢慢逛几天…','帮我把零散的进展整理成汇报…']:undefined} ref={field} rows={1} maxLength={6000} value={text} aria-label="写下想法" disabled={pending}
         onChange={e=>{
           const next=e.target.value;
           edit({text:next,...value&&!next.trim()&&{action:undefined}});
         }} onKeyDown={e=>{
           if(e.key==='Enter' && !e.shiftKey && !e.nativeEvent.isComposing && e.keyCode!==229){e.preventDefault();if(!e.repeat)capture(primary)}
         }}
-        placeholder={raw?'只发原话，不附加笔记或格式要求…':options[intent]?.placeholder||(compact?'写下想法，或交代一件事…':'写下一闪而过的想法，或告诉我你想做什么…')}/>
+        placeholder={raw?'只发原话，不附加笔记或格式要求…':images.length?'补充背景和要求，例如图 3 是修订版，请提炼明年重点…':options[intent]?.placeholder||(compact?'写下想法，或交代一件事…':'写下一闪而过的想法，或告诉我你想做什么…')}/>
       <div className="qds-actions">
+        {compact&&!pasted.has?pasted.photoInput:pasted.upload}
         {!compact&&<button type="button" className="qds-action qds-attach" onClick={()=>attach(true)} aria-label="添加素材" title="添加素材">
           <Icon name="plus" size={19}/></button>}
         {!compact&&!pasted.has&&<><button type="button" className="qds-action qds-put" popoverTarget={menuId}>
@@ -351,13 +372,14 @@ export function StudioStart({open,openGuide,dispatch,onNotes,notes,onAgenda}:{op
           </div></>}
         {!saved&&<span role="status">暂存本页</span>}
         {!pasted.has&&(compact?<FoldActions icon="plus" label="快捷操作" compact disabled={pending} actions={[
+          {label:'上传照片',icon:'picture',run:pasted.openPhotos},
           {label:'附件',icon:'attachment',run:()=>attach(true)},
           {label:'规划旅行',icon:'map',run:()=>configure(suggestBrief(value))},
           {label:'待办',icon:'calendar-plus',run:()=>capture('schedule')},
           {label:'发任务',icon:'send',run:()=>inferred==='manage'?capture('manage'):dispatch(payload,work.owner?.project)},
           {label:'记下',icon:'pencil',run:()=>capture('record')},
         ]}/>:<CardButton open={()=>makeCard(true)} disabled={pending}/>)}
-        <CaptureButton inferred={local?'ask':inferred} local={local} choice={choice} media={pasted.has} busy={pending}
+        <CaptureButton inferred={local&&!keepPhotos?'ask':inferred} local={local} recordOnly={keepPhotos} choice={choice} media={pasted.has} busy={pending}
           discovering={discovering} submit={()=>capture(primary)}
           pick={action=>{edit({action});field.current?.focus()}}/>
       </div>
@@ -404,6 +426,6 @@ export function StudioStart({open,openGuide,dispatch,onNotes,notes,onAgenda}:{op
           reset();open(note.id);
         }finally{busy(false);lock.current=false}
       }}/>}
-    {adding&&<AddMaterial existing={clips} close={()=>attach(false)} save={clip=>{edit({clips:[...clips,clip]});attach(false)}}/>}
+    {adding&&<AddMaterial existing={clips} photos={()=>{attach(false);pasted.openPhotos()}} close={()=>attach(false)} save={clip=>{edit({clips:[...clips,clip]});attach(false)}}/>}
   </section>;
 }

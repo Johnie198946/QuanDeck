@@ -163,11 +163,12 @@ async function previewMatches(data, query, active) {
   return exact.length?exact:retrieve(data,query);
 }
 
-// Export only recorded task results. The renderer can select a folder and
-// identify an existing task but cannot supply a filename or arbitrary output.
-export function createMarkdownVault({read,write,readResults,notify=()=>{},clock=Date.now,home=homedir()}) {
+// Export only persisted records. The renderer can identify a task or photo
+// note but cannot supply a filename, attachment bytes or arbitrary output.
+export function createMarkdownVault({read,write,readResults,readPhotoLibrary,readPhotoAttachment,notify=()=>{},clock=Date.now,home=homedir()}) {
   let config=read(),data,generation=0,indexing,scanned=0,issue='',saveIssue='',timer,archiving=Promise.resolve();
-  const seen=new Set(),revisions=new Map();
+  const seen=new Set(),revisions=new Map(),photoTurns=new Set();
+  let photoIssue='',photoTimer;
   let verified;
   async function reopen(current){
     if(verified===current)return;
@@ -184,7 +185,7 @@ export function createMarkdownVault({read,write,readResults,notify=()=>{},clock=
   function status(){
     if(!config)return {connected:false};
     return {connected:true,folder:config.root,automatic:!!config.automatic,count:data?.docs.size??0,
-      unavailable:data?.unavailable??0,partial:!!data?.partial,scanning:!!indexing,updatedAt:scanned||undefined,issue:issue||saveIssue||undefined};
+      unavailable:data?.unavailable??0,partial:!!data?.partial,scanning:!!indexing,updatedAt:scanned||undefined,issue:issue||saveIssue||photoIssue||undefined};
   }
   function refresh(){
     if(!config)return Promise.resolve(status());
@@ -201,6 +202,7 @@ export function createMarkdownVault({read,write,readResults,notify=()=>{},clock=
   }
   function reset(next){
     write(next);
+    clearTimeout(photoTimer);photoTimer=undefined;photoIssue='';photoTurns.clear();
     generation++;clearTimeout(timer);timer=undefined;config=verified=next;data=undefined;scanned=0;issue='';saveIssue='';indexing=undefined;seen.clear();revisions.clear();
   }
   async function connect(selected,automatic){
@@ -218,7 +220,7 @@ export function createMarkdownVault({read,write,readResults,notify=()=>{},clock=
       if(verified===config)verified=next;
       config=next;revisions.clear();
       if(verified!==next){generation++;indexing=undefined;void refresh();}
-      if(!value){clearTimeout(timer);timer=undefined;}
+      if(!value){clearTimeout(timer);timer=undefined;clearTimeout(photoTimer);photoTimer=undefined;photoIssue='';photoTurns.clear();}
     }
     return status();
   }
@@ -346,13 +348,62 @@ export function createMarkdownVault({read,write,readResults,notify=()=>{},clock=
     timer=setTimeout(()=>{timer=undefined;void enqueue();},1200);
     timer.unref?.();
   }
-  if(config)void refresh();
-  return {status,connect,disconnect,setAutomatic,context,refresh,schedule,
+  // Queue behind task exports, never behind note editing. No renderer IPC,
+  // confirmation, toast or dependency on a live window. The saved turn id
+  // is stable through reloads. Reopening retries interrupted copies.
+  function enqueuePhotos(){
+    const current=config;
+    if(!current?.automatic||!readPhotoLibrary||!readPhotoAttachment)return;
+    const valid=()=>config===current&&current.automatic;
+    const job=archiving.then(async()=>{
+      if(!valid())return;
+      const {archivePhotoNote,photoArchiveRequests}=await import('./photo-archive.mjs');
+      const pending=photoArchiveRequests(readPhotoLibrary(),current.since).filter(r=>!photoTurns.has(r.turnId));
+      if(!pending.length||!valid())return;
+      await reopen(current);
+      if(!valid())return;
+      const readNote=id=>{
+        const library=readPhotoLibrary();
+        if(library&&!library.deletedNoteIds?.includes(id))return library.notes.find(n=>n.id===id&&!n.archivedAt);
+      };
+      const added=[];
+      let failed=false;
+      for(const request of pending){
+        if(!valid())return;
+        try{
+          const result=await archivePhotoNote({current,valid,directory,safeName,readNote,readAttachment:readPhotoAttachment,request});
+          if(!valid())return;
+          photoTurns.add(request.turnId);
+          if(!result.existing)added.push(result);
+        }catch{failed=true}
+      }
+      if(added.length){
+        if(indexing)await indexing;
+        if(valid())await refresh();
+      }
+      if(!valid())return;
+      const partial=added.some(r=>Array.from({length:r.documents},(_,i)=>
+        r.folder+'/note-'+String(i+1).padStart(2,'0')+'.md').some(key=>!data?.docs.has(key)));
+      photoIssue=failed?'部分照片未能写入此文件夹，原件保留在帮你记。':partial?'部分照片笔记未完成索引。':'';
+    });
+    archiving=job.catch(()=>{if(valid())photoIssue='照片笔记暂未同步，原件保留在帮你记。'});
+    return archiving;
+  }
+  function schedulePhotos(){
+    if(!config?.automatic||!readPhotoLibrary||photoTimer)return;
+    photoTimer=setTimeout(()=>{photoTimer=undefined;void enqueuePhotos();},750);
+    photoTimer.unref?.();
+  }
+  if(config){void refresh();schedulePhotos()}
+  return {status,connect,disconnect,setAutomatic,context,refresh,schedule,schedulePhotos,
     async preview(query){
       if(!config||typeof query!=='string'||query.length>160)return [];
       return (await excerpts(query,true)).map(row=>({file:row.出处,text:row.摘录.slice(0,400)}));
     },
-    async flush(){clearTimeout(timer);timer=undefined;return enqueue();},
+    async flush(){
+      clearTimeout(timer);timer=undefined;clearTimeout(photoTimer);photoTimer=undefined;
+      await enqueuePhotos();return enqueue();
+    },
     async saveTask(projectId,taskId,itemId){
       if(!config)throw Error('请先在设置中连接知识库。');
       if(![projectId,taskId].every(key=>typeof key==='string'&&key.trim()) || (itemId!=null&&typeof itemId!=='string'))throw Error('请打开需要保存的任务。');

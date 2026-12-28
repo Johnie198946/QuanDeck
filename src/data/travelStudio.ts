@@ -28,6 +28,7 @@ export type StudioIntent={scope:'trip'|'travel'|'note'|'work';previous?:AnswerRo
 export type StudioDecision=Pick<StudioResult,'requestId'|'noteId'|'revision'|'sourceIds'|'stats'>&
   {route:AnswerRoute;draft:boolean;reuse:boolean;operation?:import('./tripOperations').TripOperation;raw?:string;lookup?:string};
 export interface StudioRequest {
+  photoBrief?:import('./photoBrief').PhotoPurpose;
   dialogue?:boolean;
   recognizeOriginal?:boolean;
   operation?:import('./tripOperations').TripOperation;
@@ -69,6 +70,8 @@ interface StudioAnswers {
   answerIssue?:string;
 }
 export interface StudioProgress extends StudioAnswers {
+  readingPhotos?:{done:number;total:number;method:'vision'|'ocr'};
+  photoCheckpoint?:import('./photoBrief').PhotoPage[];
   source?:'connecting'|'opening'|'opened'|'dispatching'|'accepted'|'responding'|'restoring'|'reconnecting'|'retrying'|'https'|'output';
   sourceSetup?:'opened'|'prepared'|'reused';
   proxyHint?:boolean;
@@ -187,6 +190,7 @@ export type Expense={key:string;i:number;k:number;day:string;category:VisitCost|
 export type QuotedExpense=Expense&{low:number;high:number;unit:'person'|'car'|'room';currency:string;note:string;source:string};
 export type RailPass={name:string;length:number;cost:number;currency:string;source:string;detail:string;rides:[number,number][]};
 export interface StudioResult extends StudioAnswers {
+  photoPages?:import('./photoBrief').PhotoPage[];
   clarification?:boolean;lookup?:string;
   catalog?:{reused:number;saved:number;offline?:'signed-out'|'connection';outline?:import('./tripOutline').TripOutline};
   reviewTimedOut?:boolean;
@@ -226,6 +230,7 @@ export interface StudioTurn {
   addedPlaces?:number;
   updateView?:'schedule'|'map'|'ideas'|'explore'|'bookings'|'sources';
   media?:import('./notePaste').TurnMedia;
+  photoCheckpoint?:import('./photoBrief').PhotoPage[];
   retainedOrigins?:Record<number,string>;
   originalId?:string;
   /** From submission, or IPC admission for replies saved by the desktop host. */

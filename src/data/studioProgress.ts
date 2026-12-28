@@ -98,6 +98,11 @@ export function studioWaitLabel(p:StudioProgress){
   if(p.source==='reconnecting')return p.proxyHint?'Codex 多次重连，可在连接设置中检查系统代理':'连接中断，正在重连';
   if(p.source==='retrying')return 'Agent 正在重试';
   if(p.source==='https')return '已切换为 HTTPS，等待回复';
+  if(p.readingPhotos){
+    const {done,total,method}=p.readingPhotos;
+    return done===total?'正在汇总 '+total+' 张照片的内容':
+      (method==='ocr'?'本机识别文字':'正在逐图核对')+' · 已处理 '+done+' / '+total+' 张';
+  }
   if(p.source==='restoring')return '正在恢复对话';
   if(p.stage!=='searching'||p.text?.trim()||p.excerpt)return;
   if(p.source==='connecting')return '正在连接 Agent';

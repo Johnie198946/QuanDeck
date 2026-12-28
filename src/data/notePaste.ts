@@ -5,7 +5,7 @@ import type {OutputAttachment} from './types';
 export type PastedLink={url:string;label:string};
 export type NotePaste={images:File[];links:PastedLink[]};
 export type ClipboardPaste=NotePaste&{text?:string};
-export type TurnMedia={imageIds?:string[];links?:PastedLink[]};
+export type TurnMedia={imageIds?:string[];links?:PastedLink[];photoBrief?:import('./photoBrief').PhotoPurpose};
 
 // Markdown copied from a chat or a document can arrive as plain text only.
 // Require the divider row so prose containing a vertical bar stays prose.

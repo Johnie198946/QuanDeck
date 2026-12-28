@@ -1,6 +1,7 @@
 import {currentProduction,productionContext} from './workProduction';
 import {turnScope} from './projections/conversationMemory';
 import {documentImpact} from './projections/documentImpact';
+import {photoContext} from './photoBrief';
 import type {KnowledgeNote} from './knowledgeNotes';
 import type {StudioTurn} from './travelStudio';
 import {channelEdition,editionChannel,requestedChannel,turnChannel,usesLastAnswer,usesNoteBody,wantsDocument,type ChatChannel} from './chat/channels';
@@ -108,6 +109,10 @@ export function requestWork(note:KnowledgeNote,dir:WorkDirectory,question:string
      data.push('来自已选原稿的公开资料。逐一核对，沿用事实时将对应原页加入本次 sources，按新稿顺序重新编号。不要沿用未核实的数字和图注。',...included);
      remaining=11950-data.join('\n').length;
    }
+ }
+ if(!localEdit&&!onlyDraft){
+   const evidence=photoContext(replies,question,Math.min(5400,Math.floor(remaining*.55)));
+   if(evidence){data.push(evidence);remaining=11950-data.join('\n').length}
  }
  const recent=history.join('\n');
  if(recent){data.push('往轮讨论，最近一轮在前 '+recent.slice(0,Math.min(4200,Math.floor(remaining*.63))));remaining=11950-data.join('\n').length}

@@ -583,6 +583,8 @@ if (ownsInstance) app.whenReady().then(async () => {
       writeFileSync(file,JSON.stringify(data),{mode:0o600,flag:'wx'});
       renameSync(file,vaultConfig);
     },
+    readPhotoLibrary:()=>maintenanceActive?undefined:readKnowledge(),
+    readPhotoAttachment:id=>store.attachment(knowledgeFiles,id),
     readResults:async(projectId,taskId,itemId,since,changed)=>{
       if(maintenanceActive)return [];
       const {markdownResults}=await import('./workdeck-core.mjs');
@@ -946,7 +948,7 @@ if (ownsInstance) app.whenReady().then(async () => {
       if(target!==await openObsidianFolder()){
         const confirm=await dialog.showMessageBox(BrowserWindow.getFocusedWindow()||window,{
           type:'question',buttons:['连接知识库','取消'],cancelId:1,defaultId:0,message:'将这个文件夹用于所有项目？',
-          detail:target+'\n\nAgent 可参考相关 Markdown 摘录。'+(value.automatic?'新任务成果会写入此文件夹。':'')
+          detail:target+'\n\nAgent 可参考相关 Markdown 摘录。'+(value.automatic?'新任务成果、照片笔记和原图会自动写入此文件夹。':'')
         });
         if(confirm.response!==0)return markdownVault.status();
       }
@@ -1129,6 +1131,11 @@ if (ownsInstance) app.whenReady().then(async () => {
       if (changedChats.has('project-analysis-' + createHash('sha256').update(id).digest('hex'))) linkedProjects.add(id);
     }
     store.storage.setItem(knowledgeKey, value);
+    if(markdownVault?.status().automatic){
+      const before=new Map(previous.map(n=>[n.id,n.updatedAt]));
+      if(library.notes.some(n=>n.updatedAt!==before.get(n.id)&&n.studio?.turns?.some(t=>t?.media?.photoBrief&&t.result)))
+        markdownVault.schedulePhotos();
+    }
     if(changedTodoProgress(previous,library.notes))refreshTodoProgress();
     if (oldActivity !== nextActivity) {
       store.storage.setItem(activityReviewKey, nextActivity);
@@ -1713,6 +1720,8 @@ if (ownsInstance) app.whenReady().then(async () => {
         throw Error('请重新附上本轮图片。');
       const trip=input.direct!==true&&studio?.kind==='travel'&&!input.work&&!input.channel&&['ideas','consult','plan','explore','note'].includes(input.mode);
       const savedTurn=studio?.turns.find(turn=>turn.id===input.requestId);
+      if(savedTurn?.media?.photoBrief!==input.photoBrief)
+        throw Error('照片整理方式已变化，请重新发送。');
       if(input.interpret?.clarification){
         const prior=previousClarification(studio,input.requestId);
         if(!prior||!savedTurn||savedTurn.question!==input.question||savedTurn.stopped||savedTurn.result||
@@ -1804,6 +1813,7 @@ if (ownsInstance) app.whenReady().then(async () => {
           return latest?.length===topics.length&&latest.every((t,i)=>t.key===topics[i].key);
         }},
         readLibrary:readKnowledge,readAttachment:id=>store.attachment(knowledgeFiles,id),
+        photoContext:query=>markdownVault.context(query),
         trip,projectMemory,impactCheck:!!review,readAlternatives,scopedWriting:writing&&!!(owner||scopeRevision||studio.work?.intake||studio.work?.production),
         findBrowser:()=>findBinary('ego-browser'),readAgentTravelReply,
         previousFlights:(noteId,turnId)=>readKnowledge().notes.find(n=>n.id===noteId&&!n.archivedAt)?.studio

@@ -1,6 +1,7 @@
 import { deletedKey, visibleWork } from './projections/visibleWork';
 import {projectGoal} from './projectGoal';
 import { segmentKnowledgeWords } from './knowledgeWords';
+import {photoKnowledge} from './photoBrief';
 import type { OutputAttachment, Snapshot } from './types';
 import { projectMemoryNotes } from './projectMemoryNotes';
 import { knowledgeAnchorText, noteLinks, type AgentKnowledgeEdge, type KnowledgeLibrary, type KnowledgeNote } from './knowledgeNotes';
@@ -32,7 +33,7 @@ function noteIndex(note: KnowledgeNote): KnowledgeSource[] {
   const noteSource = { noteId: note.id, at: note.updatedAt };
   return [
     { ...noteSource, id: 'note:' + note.id, kind: 'note', title: note.title,
-      text: [note.body, ...note.expansions.flatMap(expansion => [expansion.answer, ...(expansion.sources ?? []).map(source => source.title + ' ' + source.excerpt)])].join('\n') },
+      text: [note.body, ...note.expansions.flatMap(expansion => [expansion.answer, ...(expansion.sources ?? []).map(source => source.title + ' ' + source.excerpt)]),photoKnowledge(note.studio)].filter(Boolean).join('\n') },
     ...note.attachments.map(file => ({
       ...noteSource, id: `note:${note.id}:file:${file.id}`, kind: 'file' as const, title: file.name, text: note.title, file,
     })),

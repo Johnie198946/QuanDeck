@@ -10,7 +10,8 @@ const actions:CaptureAction[]=['record','schedule','progress','manage','ask'];
 
 /** The single visible action matches Enter. Changing a mistaken prediction
  * is local to this draft and cannot itself send or save anything. */
-export function CaptureButton({inferred,choice,discovering,busy,pick,submit,media,local}:{
+export function CaptureButton({inferred,choice,discovering,busy,pick,submit,media,local,recordOnly}:{
+  recordOnly?:boolean;
   inferred:CaptureAction;choice?:CaptureAction;media?:boolean;local?:boolean;discovering:boolean;busy:boolean;
   pick:(choice?:CaptureAction)=>void;submit:()=>void;
 }){
@@ -22,13 +23,13 @@ export function CaptureButton({inferred,choice,discovering,busy,pick,submit,medi
       aria-keyshortcuts="Enter" title={(action==='ask'?ask:hints[action])+'（Enter）'} onClick={submit} glyph="enter" size={14}>
       {busy?'正在打开':name}
     </PromptButton>
-    <label className="qds-capture-switch" title="更改本次操作">
+    {!recordOnly&&<label className="qds-capture-switch" title="更改本次操作">
       <Icon name="chevron-down" size={14}/>
       <select aria-label="更改本次操作" value={choice||''} disabled={busy}
         onChange={e=>pick(e.target.value as CaptureAction||undefined)}>
         <option value="">自动识别（{local?ask:labels[inferred]}）</option>
         {actions.filter(key=>!media&&!local||key==='record'||key==='ask').map(key=><option key={key} value={key}>{labels[key]} · {key==='ask'?local?'仅在本机查询':'交给 Agent':key==='manage'?'先核对分工':'不调用 Agent'}</option>)}
       </select>
-    </label>
+    </label>}
   </div>;
 }

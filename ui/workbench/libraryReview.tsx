@@ -1,3 +1,4 @@
+import {photoKnowledge} from '../../src/data/photoBrief';
 import { useSurfaceChange } from '../../src/components/ui/surfaceMotion';
 import type {Snapshot} from '../../src/data/types';
 import {scheduleEntries} from '../../src/data/agendaSchedule';
@@ -138,6 +139,7 @@ export function LibraryReview({ openGuide,indexRequested,projects,notes,onDesk,e
       const n=entry.note;
       if(tab==='收藏'?!n.libraryStarred:tab!=='全部'&&isDraft(entry)!==(tab==='梳理中'))return false;
       return !filter||n.title.toLocaleLowerCase().includes(filter)||n.body.toLocaleLowerCase().includes(filter)||
+        photoKnowledge(n.studio).toLocaleLowerCase().includes(filter)||
         n.studio?.turns.some(t=>(t.question+' '+(t.result?.shape.answer||'')).toLocaleLowerCase().includes(filter));
     });
     return rows.map((entry,i)=><LibraryCard key={entry.note.id} entry={entry} eager={i<12} badge={badge}

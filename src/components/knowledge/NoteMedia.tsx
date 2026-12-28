@@ -1,7 +1,7 @@
-import {useEffect,useRef,useState,type ClipboardEvent,type RefObject} from 'react';
+import {useEffect,useRef,useState,type ClipboardEvent,type DragEvent,type RefObject} from 'react';
 import type {KnowledgeNote} from '../../data/knowledgeNotes';
 import {pasteQuestion,questionCaption,type NotePaste,type TurnMedia} from '../../data/notePaste';
-import {normalFileLimit} from '../../data/outputFiles';
+import {checkPhotoSet,photoAccept,photoLimit} from '../../data/photoUpload';
 import type {OutputAttachment} from '../../data/types';
 import {PhotoDialog} from '../discussion/VisualMedia';
 import {Icon} from '../ui/Icon';
@@ -21,7 +21,7 @@ function LocalImage({file}:{file:File}){
     return ()=>URL.revokeObjectURL(src);
   },[file]);
   return failed?<span className="qn-local-filename" title={file.name}><Icon name="picture" size={20}/><span>{file.name}</span></span>:
-    <img src={url||undefined} alt={file.name} onError={()=>fail(true)}/>;
+    <img src={url||undefined} loading="lazy" decoding="async" alt={file.name} onError={()=>fail(true)}/>;
 }
 
 export function NoteImage({noteId,file}:{noteId:string;file:OutputAttachment|File}){
@@ -53,28 +53,68 @@ export function NoteImage({noteId,file}:{noteId:string;file:OutputAttachment|Fil
   </span>;
 }
 
-export function NoteMessageMedia({note,media}:{note:PictureOwner;media?:TurnMedia}){
+export function NoteMessageMedia({note,media,first=1}:{note:PictureOwner;media?:TurnMedia;first?:number}){
   if(!media)return null;
-  return <span className="qn-message-media">
+  return <span className="qn-message-media" data-photos={media.photoBrief||undefined}>
     {media.links?.map(({url,label},i)=><SharedLinkCard key={url+i} href={url} label={label}/>)}
-    {media.imageIds?.map(id=>{
+    {media.imageIds?.map((id,i)=>{
       const file=note.attachments.find(f=>f.id===id);
-      return file&&isPreviewableNotePicture(file)?<NoteImage noteId={note.id} key={id} file={file}/>:<span key={id}>原图已移除</span>;
+      if(!file||!isPreviewableNotePicture(file))return <span key={id}>原图已移除</span>;
+      const image=<NoteImage noteId={note.id} key={id} file={file}/>;
+      return media.photoBrief?<span className="qn-numbered" key={id}>{image}<small>图 {first+i}</small></span>:image;
     })}
   </span>;
 }
 export {questionCaption};
 
 const blank:NotePaste={links:[],images:[]};
-export function useNotePaste(field:RefObject<HTMLTextAreaElement|null>,warn:(text:string)=>void){
+export function useNotePaste(field:RefObject<HTMLTextAreaElement|null>,warn:(text:string)=>void,locked=false){
   const [draft,write]=useState(blank);
+  const chooser=useRef<HTMLInputElement>(null);
+  const [dragging,drag]=useState(false);
   const has=!!(draft.images.length||draft.links.length);
   const focus=()=>field.current?.focus({preventScroll:true});
+  function addImages(files:FileList){
+    if(locked||!files.length)return;
+    try{
+      const images=Array.from(files,file=>{
+        const apple=!file.type&&file.name.match(/\.(hei[cf])$/iu)?.[1];
+        return apple?new File([file],file.name,{type:'image/'+apple.toLowerCase(),lastModified:file.lastModified}):file;
+      });
+      checkPhotoSet([...draft.images,...images]);
+      write(current=>({...current,images:[...current.images,...images]}));
+      focus();
+    }catch(e){warn(e instanceof Error?e.message:'照片未添加，请重试。')}
+  }
+  const openPhotos=()=>chooser.current?.click();
+  const upload=<>
+    <input hidden ref={chooser} type="file" accept={photoAccept} multiple aria-label="选择照片文件" disabled={locked}
+      onChange={e=>{const input=e.currentTarget;if(input.files)addImages(input.files);input.value=''}}/>
+  </>;
+  const uploadButton=<button type="button" className="qn-upload" aria-label="上传照片" title={'上传照片，可多选或拖入，最多 '+photoLimit+' 张'} onClick={openPhotos} disabled={locked}>
+      <Icon name="picture" size={17}/><span>照片</span>
+    </button>;
+  const drop={
+    'data-photo-drop':dragging||undefined,
+    onDragOver:(event:DragEvent<HTMLElement>)=>{
+      if(!event.dataTransfer.types.includes('Files'))return;
+      event.preventDefault();event.stopPropagation();
+      event.dataTransfer.dropEffect=locked?'none':'copy';drag(!locked);
+    },
+    onDragLeave:(event:DragEvent<HTMLElement>)=>{
+      if(!event.currentTarget.contains(event.relatedTarget as Node|null))drag(false);
+    },
+    onDrop:(event:DragEvent<HTMLElement>)=>{
+      drag(false);
+      if(!event.dataTransfer.files.length)return;
+      event.preventDefault();event.stopPropagation();addImages(event.dataTransfer.files);
+    },
+  };
   function paste(event:ClipboardEvent<HTMLTextAreaElement>){
     const target=event.currentTarget;
     acceptNotePaste(event,({images,links,text})=>{
       if(!target.isConnected)return;
-      if(images.some(f=>!f.size||f.size>normalFileLimit))throw Error('每张图片需在 25 MB 以内。');
+      if(images.length)checkPhotoSet([...draft.images,...images]);
       if(text&&target.maxLength>=0&&target.value.length+text.length-(target.selectionEnd-target.selectionStart)>target.maxLength)
         throw Error('文字过长，请分段粘贴。');
       if(text&&(document.activeElement!==target||!document.execCommand('insertText',false,text)))
@@ -82,18 +122,19 @@ export function useNotePaste(field:RefObject<HTMLTextAreaElement|null>,warn:(tex
       write(current=>({images:[...current.images,...images],links:[...current.links,...links.filter(link=>!current.links.some(l=>l.url===link.url))]}));
     },warn);
   }
-  const remove=(label:string,run:()=>void)=><button type="button" className="qn-paste-remove" aria-label={label}
+  const remove=(label:string,run:()=>void)=><button type="button" className="qn-paste-remove" aria-label={label} disabled={locked}
     title={label} onClick={()=>{run();focus()}}><Icon name="close" size={13}/></button>;
   const tray=has&&<div className="qn-paste-tray" role="group" aria-label="待发送的图片和链接">
     {draft.links.map(link=><div key={link.url}><SharedLinkCard href={link.url} label={link.label} compact/>
       {remove('移除链接',()=>write(v=>({...v,links:v.links.filter(l=>l!==link)})))}</div>)}
-    {draft.images.map((image,i)=><div key={i} className="qn-paste-thumb"><LocalImage file={image}/>
-      {remove('移除图片 '+(i+1),()=>write(v=>({...v,images:v.images.filter(f=>f!==image)})))}</div>)}
+    {draft.images.map((image,i)=><div key={i} className="qn-paste-thumb qn-numbered" title={image.name}>
+      <NoteImage noteId="" file={image}/><small>图 {i+1}</small>
+      {remove('移除图片 '+(i+1),()=>write(v=>({...v,images:v.images.filter((_,j)=>j!==i)})))}</div>)}
   </div>;
   // A late acknowledgement must not clear images pasted into the next draft.
   const clear=()=>write(v=>v===draft?blank:{
     images:v.images.filter(f=>!draft.images.includes(f)),links:v.links.filter(l=>!draft.links.includes(l)),
   });
   const question=(text:string)=>pasteQuestion(text,draft.links,draft.images.length);
-  return {has,draft:has?draft:undefined,tray,paste,clear,question};
+  return {has,draft:has?draft:undefined,tray,paste,clear,question,upload:<>{upload}{uploadButton}</>,photoInput:upload,openPhotos,drop};
 }

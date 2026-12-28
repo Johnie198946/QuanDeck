@@ -10,6 +10,7 @@ import {resumablePlan} from '../../../src/data/itineraryDraft';
 import {writingSources} from '../../../src/state/workspaceChat';
 import {MessageText} from './MessageSelection';
 import {NoteMessageMedia,questionCaption,useNotePaste} from '../../../src/components/knowledge/NoteMedia';
+import {PhotoBriefSources} from '../../../src/components/knowledge/PhotoBriefSources';
 import {tripCollection,priorEditorChange,sameTripRequest} from '../../../src/data/tripContinuity';
 import {currentOperation,operationNames,writtenOptions} from '../../../src/data/tripOperations';
 import {TripChoices} from './TripChoices';
@@ -23,6 +24,7 @@ import type {FormatSource} from './FormatPane';
 import {plainStudioChat,studioIntent,studioRoute,usesCurrentTrip} from '../../../src/data/studioIntents';
 import {channelNames,channelSwitch,turnChannel,type ChatChannel} from '../../../src/data/chat/channels';
 import {ChannelPicker} from './ChannelPicker';
+import {photoPurpose} from '../../../src/data/photoBrief';
 import {remainingReview} from '../../../src/data/tripReview';
 import {directionReading,isLocalOnly,routesToWorkspace} from '../../../src/data/chat/commands';
 import {Favorite} from './PlaceFavorite';
@@ -446,7 +448,7 @@ function Reply({turn,live,visible,onWrite}:{turn:StudioTurn;live?:Job;visible:bo
         <button type="button" aria-label="没帮助" title="没帮助" aria-pressed={turn.feedback==='down'} onClick={()=>vote('down')}><Icon name="thumb-down" size={14}/></button>
       </div>;
   return <article className="qds-turn" id={side?side.id+'-reply-'+turn.id:undefined} tabIndex={side?-1:undefined}>
-    <div className="qds-me">{turn.reference&&<ReferencePreview value={turn.reference}/>}{!!turn.imageCount&&<small>{turn.originalId?'素材':'时刻表'} · {turn.imageCount} 张</small>}<MessageText role="question" id={turn.id}>{questionCaption(turn.question,turn.media)}</MessageText><NoteMessageMedia note={note} media={turn.media}/></div>
+    <div className="qds-me">{turn.reference&&<ReferencePreview value={turn.reference}/>}{!!turn.imageCount&&<small>{turn.originalId?'素材':'时刻表'} · {turn.imageCount} 张</small>}<MessageText role="question" id={turn.id}>{questionCaption(turn.question,turn.media)}</MessageText><NoteMessageMedia note={note} media={turn.media} first={receipt?.photoPages?.[0]?.number}/></div>
     {turn.dialogue&&replies?.map(({question,answer},i)=><div className="qds-me" key={i}><small>{question}</small>{answer}</div>)}
     {turn.dialogue&&issue&&<p className="qds-meta" role="status">{issue}</p>}
     {side&&<ImpactFindings check={side.check} turn={turn}/>}
@@ -491,6 +493,7 @@ function Reply({turn,live,visible,onWrite}:{turn:StudioTurn;live?:Job;visible:bo
           {replyText}{receipt.planning&&<PlanChecks value={receipt.planning}/>}
         </details></>:replyText}
       {!typing&&<>
+      {turn.media?.photoBrief&&<PhotoBriefSources note={note} turn={turn}/>}
       {outline&&latest&&!turn.stopped&&<ChatOutline/>}
       {!pendingDays&&receipt.planning&&<PlanChecks value={receipt.planning}/>}
       {receipt.unstructured&&<p className="qds-meta">已保留原回复，这次未生成结构化卡片。</p>}
@@ -572,7 +575,8 @@ export function StudioChat({notes,hidden,job,close,quote,clear,manage,flush,open
       const raw=direct&&!quote&&!reference;
       const content=pasted.question(raw?text:[quote&&'引用正文「'+quote+'」',text.trim()].filter(Boolean).join('\n'));
       latest();
-      ask('note',content,undefined,{paste:pasted.draft,reference,direct:raw,explicitDirect:raw,channel:raw?undefined:channel,
+      const purpose=studio.kind==='note'&&pasted.draft&&(text.trim()||channel)?photoPurpose(content,pasted.draft.images,channel,raw):undefined;
+      ask('note',content,undefined,{paste:pasted.draft,photoBrief:purpose,reference,direct:raw,explicitDirect:raw,channel:raw||purpose==='notes'?undefined:purpose??channel,
         onSaved:()=>{
           change(current=>current===text?'':current);pasted.clear();
           side?.attach(current=>current===reference?undefined:current);
@@ -656,7 +660,7 @@ export function StudioChat({notes,hidden,job,close,quote,clear,manage,flush,open
           toast('进展已追加到「'+title+'」');
           await refreshProjects().catch(()=>toast('请重新打开项目查看最新进展。','error'));
         }}/></div>}
-    <form className="qds-compose" data-slot="prompt-box" onSubmit={e=>{e.preventDefault();send()}}>
+    <form className="qds-compose" data-slot="prompt-box" {...studio.kind==='note'?pasted.drop:{}} onSubmit={e=>{e.preventDefault();send()}}>
       {reference&&<ReferencePreview value={reference} remove={()=>side.attach(undefined)}/>}
       {quote&&<button type="button" className="qds-quote" onClick={clear} aria-label="移除选段">{quote.slice(0,60)} <Icon name="close" size={13}/></button>}
       {pasted.tray}
@@ -672,6 +676,7 @@ export function StudioChat({notes,hidden,job,close,quote,clear,manage,flush,open
         onKeyDown={e=>{if(e.key==='Enter'&&!e.shiftKey&&!e.nativeEvent.isComposing&&e.keyCode!==229){e.preventDefault();if(!e.repeat)send()}}}/>
       <div className="qds-actions">
         <button type="button" className="qds-icon" aria-label="添加素材" title="添加素材" onClick={addMaterial}><Icon name="plus" size={17}/></button>
+        {studio.kind==='note'&&pasted.upload}
         {!pasted.has&&<ComposeAs send={send} seed={text} sent={()=>{change('');clear();pick(undefined)}}/>}
         <PromptButton type={busy?'button':'submit'} className="qr-primary-action" stopping={busy} size={17}
           disabled={busy?job.cancelled:!text.trim()&&!pasted.has} aria-label={busy?'停止生成':'发送'} title={busy?'停止生成':undefined}

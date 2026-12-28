@@ -90,8 +90,8 @@ export function MarkdownVaultSettings(){
         <p>派发任务时，所选 Agent 会收到相关摘录和文件名。请只连接愿意共享的资料。</p>
       </div></div>
       <label><span><Icon name="bookmark" size={17}/></span><div>
-        <strong>自动保存任务成果</strong>
-        <p>新回复和已提交的文字成果写入 <b>QuanDeck / 任务成果</b>。历史成果可单独保存。</p>
+        <strong>自动保存任务成果和照片笔记</strong>
+        <p>新任务成果写入 <b>QuanDeck / 任务成果</b>。新整理的照片原件、说明和回复写入 <b>QuanDeck / 照片笔记</b>。</p>
       </div>
     <input type="checkbox" role="switch" aria-label="自动保存所有项目的新任务成果" disabled={busy} checked={status?.connected?!!status.automatic:auto}
       onChange={e=>{if(status.connected)void change('automatic',e.target.checked);else {automatic(e.target.checked);setNotice('连接知识库后生效。');}}}/></label>
@@ -102,6 +102,7 @@ export function MarkdownVaultSettings(){
       <button type="button" disabled={busy} className="qd-vault-disconnect" onClick={()=>void change('disconnect')}>断开连接</button>
     </div>}
     <details className="qd-vault-help"><summary>哪些内容会被读取和保存？</summary>
+      <p>原图和整理结果随笔记保存在本机。开启自动保存后，新增的照片整理和后续对话会在后台写入所选文件夹，文件为明文，可由该目录的同步服务同步。仅本机记录不写入此文件夹。</p>
       <p>索引保留在本机，跳过隐藏文件夹、符号链接和嵌套的 Git 仓库。台账、黑板和项目规则仍只在各自项目内共享。</p>
       <p>断开后停止检索和写入，保留已保存的文件和历史问答。</p>
     </details>

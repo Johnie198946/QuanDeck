@@ -1,4 +1,5 @@
 import {makeSelection,type KnowledgeLibrary} from '../knowledgeNotes';
+import {checkedPhotoPages,photoEvidence} from '../photoBrief';
 import type {Snapshot} from '../types';
 import type {ActivityReview} from '../activityReview';
 import type {ChatNote} from '../projectChatRecords';
@@ -132,6 +133,11 @@ export function noteSources(data:WorkspaceData,query:Query) {
       for(const t of turns){
         if(!t.result)continue;
         const {shape:s,budget}=t.result,at=t.result.at||t.at;
+        for(const page of checkedPhotoPages(t)??[]){
+          const file=note.attachments.find(f=>f.id===page.fileId);
+          if(file)add('photo:'+t.id+':'+page.fileId,'answer',note.title+' · 图 '+page.number,
+            join(file.name,photoEvidence(page)),at,{status:'照片摘录，需核对原图'});
+        }
         const comment=join(t.question,s.answer,s.document&&s.document!==note.body&&s.document);
         if(comment)add('turn:'+t.id,'answer',s.title||note.title,comment,at,{status:t.applied?'已采用':'历史回答'});
         for(const [i,leg] of (s.legs??[]).entries())add(t.id+':leg:'+i,'place',leg[3]||note.title,
