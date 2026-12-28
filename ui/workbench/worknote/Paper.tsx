@@ -2,7 +2,7 @@ import React,{useEffect,useRef,useState} from 'react';
 import {I,Btn,hostOf,Editable,Cover,useCloseOutside,type DialogType} from './common';
 import {SourceStack} from '../../../src/components/ui/ai/SourceStack';
 import {webSources} from '../../../src/components/ui/ai/webSources';
-import {type Note,type Offer,type Quote,type Block,block,type WorkLink,type WorkReference} from './model';
+import {type Note,type Project,type Offer,type Quote,type Block,block,type WorkLink,type WorkReference} from './model';
 import {acceptNotePaste} from '../../../src/components/knowledge/notePaste';
 import type {ClipboardPaste} from '../../../src/data/notePaste';
 import {CardGlyph} from '../../../src/components/knowledge/SentenceCard';
@@ -36,7 +36,7 @@ function savedTarget(n:Note,id?:string){
  return {scope:options.length>1?'查看本次关联':receipt.updates[0].schedule?'查看关联日程':'查看任务',
    text:options.length>1?'已关联 '+options.length+' 处':options[0],title:options.join('\n')};
 }
-type Props={assignments:WorkTarget[];paste:(at:Pick<Quote,'id'|'before'|'start'|'end'>,input:ClipboardPaste)=>void;sourceNote?:()=>void;annotate:(q:Quote)=>void;marks?:WorkRemark[];format:(at?:number)=>void;n:Note;cursor:string;setCursor:(s:string)=>void;open:(v:DialogType,seed?:string)=>void;peek:(ids:WorkLink[])=>void;pending:(o?:Offer)=>void;apply:()=>void;edit:(b:Block,label?:string)=>void;title:(t:string)=>void;add:(b:Block,split?:number,end?:number)=>void;remove:(b:Block)=>void;quote:(q?:Quote)=>void;toggle:()=>void;solo:boolean;go:(id:string)=>void;suggest:(s:string,k?:string,q?:Quote)=>void;message:(s:string)=>void;sourceTab:boolean;switchSource:(s:boolean)=>void;selectRef:(p:WorkReference)=>void};
+type Props={owner?:Project;assignments:WorkTarget[];paste:(at:Pick<Quote,'id'|'before'|'start'|'end'>,input:ClipboardPaste)=>void;sourceNote?:()=>void;annotate:(q:Quote)=>void;marks?:WorkRemark[];format:(at?:number)=>void;n:Note;cursor:string;setCursor:(s:string)=>void;open:(v:DialogType,seed?:string)=>void;peek:(ids:WorkLink[])=>void;pending:(o?:Offer)=>void;apply:()=>void;edit:(b:Block,label?:string)=>void;title:(t:string)=>void;add:(b:Block,split?:number,end?:number)=>void;remove:(b:Block)=>void;quote:(q?:Quote)=>void;toggle:()=>void;solo:boolean;go:(id:string)=>void;suggest:(s:string,k?:string,q?:Quote)=>void;message:(s:string)=>void;sourceTab:boolean;switchSource:(s:boolean)=>void;selectRef:(p:WorkReference)=>void};
 export function focusBlock(id:string,start=true){
  const node=document.querySelector<HTMLElement>('[data-focus="'+id+'"]');
  if(!node)return;
@@ -50,6 +50,46 @@ export function SourceList({ids}:{ids:WorkLink[]}){
  return <div className="qd-web"><SourceStack pages={pages} citations={ids.map(link=>({
    ...link,excerpt:link.detail,label:link.checkedAt?'已读取原页':'Agent 提供'
  }))}/></div>
+}
+function ProjectSources({owner,info,open,selectRef}:Pick<Props,'owner'|'open'|'selectRef'>&Pick<Note,'info'>){
+ const [expanded,expand]=useState(false);
+ const {refs}=info;
+ // A saved reference is a snapshot. Keep it visible when the live text has changed.
+ const available=owner?.materials.filter(m=>!refs.some(r=>
+   r.key===m.key&&r.text===m.text&&r.label===m.label&&r.title===m.title
+ ))??[];
+ const name=owner&&[owner.group,owner.title].filter(Boolean).join(' / ');
+ const limit=2;
+ function excerpt(item:WorkReference,selected=false){
+   return <div className="excerpt quote" key={item.key}>
+     <b>{selected&&item.title+' · '}{item.label}</b>
+     <p>{item.text}</p>
+     <button aria-description={item.title} aria-label={'引用《'+item.label+'》到正文'} onClick={()=>selectRef(item)}>引用到正文 <I n="arrow-right"/></button>
+   </div>;
+ }
+ return <>
+   <div className="line projectSourcesHeading">
+     <h3>项目摘录</h3>
+     <button className="hintAct" aria-haspopup="dialog" onClick={()=>open('references')}><I n="plus"/>管理参考项目</button>
+   </div>
+   {owner?<div className="projectExcerpts">
+     <button className="sourceOwner" aria-haspopup="dialog" onClick={()=>open('project')}>
+       <I n="folder"/><span>{name}</span><I n="chevron-down" size={13}/>
+     </button>
+     <small>所属项目{available.length>0?' · '+available.length+' 份可用摘录':''}</small>
+     {!owner.materials.length?<p>已关联此项目，暂无其他笔记、项目说明或任务可供摘录。</p>
+       :!available.length&&<p>此项目的摘录已全部选入参考。</p>}
+     {available.slice(0,limit).map(item=>excerpt(item))}
+     {available.length>limit&&<button className="slim" aria-expanded={expanded} onClick={()=>expand(!expanded)}>
+       {expanded?'收起摘录':'展开其余 '+(available.length-limit)+' 份摘录'} <I n="chevron-down" size={14}/>
+     </button>}
+     {expanded&&available.slice(limit).map(item=>excerpt(item))}
+   </div>:<>
+     {info.owner&&<p>所属项目暂不可用，请重新选择。</p>}
+     <button className="hintAct" aria-haspopup="dialog" onClick={()=>open('project')}><I n="folder"/>{info.owner?'重新选择项目':'关联项目'}</button>
+   </>}
+   {!!refs.length&&<><h3>已选参考摘录</h3>{refs.map(item=>excerpt(item,true))}</>}
+ </>;
 }
 // A reading aid for a blank page. It must never become part of the editable
 // text, an Agent request, a quote, a saved revision or an exported document.
@@ -171,6 +211,7 @@ export function Paper(props:Props){
  </div>;
  const pendingBlock=n.pending&&<Preview n={n} cursor={cursor} change={pending} source={peek} close={()=>pending()} apply={apply}/>;
  const urls=[...new Map([...n.info.sourceNote?.links||[],...n.chat.flatMap(m=>m.result?.work?.links||[]),...blocks.flatMap(b=>b.sources||[])].map(l=>[l.url,l])).values()];
+ const citations=sourceTab?blocks.filter(b=>b.type==='quote'&&b.origin):[];
  const savingAt=n.pending?.to.after;
  const paperFocus=(b:Block)=>{setCursor(b.id);if(sel&&sel.id!==b.id)mark(undefined)};
  const captions=React.useMemo(()=>paperCaptions(blocks,n.chat),[blocks,n.chat]);
@@ -212,12 +253,10 @@ export function Paper(props:Props){
  {sourceTab?<article className="paper sources"><h1>来源与参考</h1>
  {n.info.sourceNote&&<><h3>从这篇笔记整理</h3><button className="hintAct" disabled={!props.sourceNote} onClick={props.sourceNote}>
   <I n="document"/>{n.info.sourceNote.title} · {props.sourceNote?'打开原稿':'原稿不可用'}</button></>}
- <h3>项目摘录</h3>{!n.info.refs.length&&<p>没有额外引用其他项目。</p>}
- {n.info.refs.map(p=><div className="excerpt quote" key={p.key}><b>{p.title} · {p.label}</b><p>{p.text}</p><button aria-label={'引用《'+p.label+'》到正文'} onClick={()=>props.selectRef(p)}>引用到正文 <I n="arrow-right"/></button></div>)}
- <button className="hintAct" onClick={()=>open('references')}><I n="plus"/>管理参考项目</button>
+ <ProjectSources key={n.owner} owner={props.owner} info={n.info} open={open} selectRef={props.selectRef}/>
+ {!!citations.length&&<><h3>正文引用</h3>{citations.map(b=><div key={b.id} className="line extraLink">{b.origin}</div>)}</>}
  <h3>公开资料</h3>{!urls.length?<p>在左侧请助手查资料后，出处会留在这里。</p>:<SourceList ids={urls}/>}
  {blocks.flatMap(b=>b.images||[]).map((v,i)=>v.photo?<div key={i} className="line extraLink"><a href={v.photo.page} target="_blank" rel="noreferrer">{v.title} · {v.photo.credit||hostOf(v.photo.page)} <I n="external"/></a></div>:null)}
- {blocks.filter(b=>b.type==='quote'&&b.origin).map(b=><div key={b.id} className="line extraLink">{b.origin}</div>)}
  </article>:<><article className="paper" onPointerUp={e=>{if(!(e.target as Element).closest('button,.selectionActions,.blockGrip,.draft'))selection()}} onKeyUp={e=>{if(e.shiftKey||(e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='a')selection()}}
   onKeyDown={e=>{
     if((e.metaKey||e.ctrlKey)&&e.shiftKey&&!e.altKey&&e.key.toLowerCase()==='m'&&!e.nativeEvent.isComposing&&!e.defaultPrevented){

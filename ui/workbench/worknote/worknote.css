@@ -355,7 +355,14 @@ tr:hover td:not(:focus-within){background:#fcfbf9}
 .sources{padding-top:32px}
 .sources h1{font-size:27px}
 .sources h3{font-size:17px;margin:26px 0 13px}
-.sources>p{color:var(--muted)}
+.sources>p,.projectExcerpts>p{color:var(--muted)}
+.sourceOwner{max-width:100%;margin-left:-8px;padding-inline:8px;font-weight:600;white-space:normal;text-align:left;overflow-wrap:anywhere}
+.projectExcerpts>small{display:inline-block;margin:0 0 5px 6px}
+.projectExcerpts>p{margin-top:5px}
+.projectExcerpts>button[aria-expanded=true] svg{transform:rotate(180deg)}
+.projectSourcesHeading{justify-content:space-between;flex-wrap:wrap;margin:20px 0 10px}
+.sources .projectSourcesHeading :is(h3,.hintAct){margin:0}
+.sources .extraLink{overflow-wrap:anywhere}
 .extraLink{margin-top:14px;font-size:13px;color:#696355}
 
 /* Transient surfaces have independent scrolling and an in-flow footer. */
