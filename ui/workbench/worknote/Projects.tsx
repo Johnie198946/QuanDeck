@@ -1,10 +1,11 @@
-import {useState,useMemo,useEffect,useRef,useLayoutEffect} from 'react';
+import {useId,useState,useMemo,useEffect,useRef,useLayoutEffect} from 'react';
 import type {Membership} from '../../../src/data/studioStore';
 export type {Membership} from '../../../src/data/studioStore';
 import {I,Modal} from './common';
 import {noteConnections,connectionId,type ConnectionEdit,type NoteDestination} from '../../../src/data/projections/noteConnections';
 import {NoteConnections,RelatedProjects} from './NoteConnections';
-import {WorkLinkPicker,projectOptions} from '../WorkLinkPicker';
+import {ProjectBranch,ProjectEntry} from './ProjectEntry';
+import {effectsReduced} from '../../../src/components/ui/useReducedEffects';
 import {scopeKey,type WorkScope,type WorkReference} from '../../../src/data/workNote';
 import {foldName} from '../../../src/data/noteTaskIdentity';
 import {visibleWork} from '../../../src/data/projections/visibleWork';
@@ -34,24 +35,43 @@ export function Projects({current,references,initialScope,close,save,skip,conver
  const [busy,saving]=useState(false),[error,warn]=useState(''),[notes,setNotes]=useState<KnowledgeNote[]>([]);
  const [projects,update]=useState(projectSnapshots);
  const lock=useRef(false),trigger=useRef<HTMLButtonElement|null>(null),picked=useRef<HTMLButtonElement|null>(null);
- const entry=useRef<HTMLFormElement|null>(null);
+ const formId=useId();
+ const entry=useRef<HTMLFormElement|null>(null),general=useRef<HTMLButtonElement|null>(null);
+ const [latestChild,markChild]=useState<WorkScope>();
  const created=useRef<WorkScope|undefined>(undefined);
  useLayoutEffect(()=>{
-   if(creating)entry.current?.scrollIntoView({block:'nearest'});
-   else if(created.current&&scopeKey(created.current)===scopeKey(owner)&&picked.current){
+   if(creating){
+     const row=entry.current;
+     if(!row)return;
+     if(error)row.querySelector('input')?.focus({preventScroll:true});
+     row.scrollIntoView({block:'nearest'});
+     const slot=row.closest('.projectSlot');
+     const reveal=()=>row.scrollIntoView({block:'nearest'});
+     slot?.addEventListener('transitionend',reveal,{once:true});
+     return ()=>slot?.removeEventListener('transitionend',reveal);
+   }
+   else if(!busy&&created.current&&scopeKey(created.current)===scopeKey(owner)&&picked.current){
      picked.current.focus({preventScroll:true});
      picked.current.scrollIntoView({block:'nearest'});
+     if(created.current.sub&&!effectsReduced()){
+       const check=picked.current.querySelector('svg:last-child');
+       if(check)check.animate([{opacity:0,transform:'scale(.5) rotate(-16deg)'},{opacity:1,transform:'scale(1.18)'},{transform:'scale(1)'}],
+         {duration:290,easing:'cubic-bezier(.2,.75,.3,1)'}).id='qd-child-check';
+     }
      created.current=undefined;
    }
- },[creating,owner,projects]);
+ },[creating,parent,owner,projects,error,busy]);
  function begin(button:HTMLButtonElement,id=''){
+   if(lock.current)return;
+   if(creating==='inline'&&parent===id){cancel();return}
    trigger.current=button;
    create(id?'inline':'any');under(id);edit('');warn('');
  }
  function cancel(){
    if(lock.current)return;
    create(false);edit('');warn('');
-   requestAnimationFrame(()=>trigger.current?.focus({preventScroll:true}));
+   const button=trigger.current;
+   requestAnimationFrame(()=>(button?.isConnected?button:general.current)?.focus({preventScroll:true}));
  }
  useEffect(()=>{
    let live=true;
@@ -123,10 +143,9 @@ export function Projects({current,references,initialScope,close,save,skip,conver
      if(r.subprojectId)scope={project:parent,sub:r.subprojectId};
    }
    // Creation is already committed. A failed refresh must not resubmit it.
-   create(false);edit('');search('');filterWeek(false);
-   const latest=await api.listProjects().catch(()=>{throw Error('已创建，请重新打开选择。')});
-   update(latest.map(visibleWork));
+   const latest=await api.listProjects().catch(()=>{create(false);throw Error('已创建，请重新打开选择。')});
    await refreshProjects().catch(()=>toast('已创建，请重新打开查看最新项目。','error'));
+   create(false);edit('');search('');filterWeek(false);update(latest.map(visibleWork));
    if(!scope){
      // Older remote adapters return no ID. Only accept one newly added match.
      const before=projects.find(s=>s.project.id===parent)?.projectPlanning?.subprojects??[];
@@ -136,37 +155,36 @@ export function Projects({current,references,initialScope,close,save,skip,conver
      scope={project:parent,sub:added[0].id};
    }
    requireWorkScope(latest,scope);
-   created.current=scope;select(scope);
+   created.current=scope;markChild(scope.sub?scope:undefined);select(scope);
  }
- function form(){
-   const inline=creating==='inline';
-   const label=inline?'子项目名称':'新项目名称';
-   const parentName=projects.find(p=>p.project.id===parent)?.project.name;
-   return <form className="stackBox projectEntry" ref={entry} onSubmit={e=>{e.preventDefault();void run(add)}}
-     onKeyDown={e=>{if(e.key==='Escape'&&!e.nativeEvent.isComposing){e.preventDefault();cancel()}}}>
-     {inline&&<strong>在「{parentName}」下新建子项目</strong>}
-     <input aria-label={label} autoFocus placeholder={parent?'子项目名称':'项目名称'} value={title} maxLength={80}
-       disabled={busy} onChange={e=>{edit(e.target.value);warn('')}}/>
-     {!inline&&<WorkLinkPicker value={parent} label="上级项目" onChange={under} disabled={busy} icon="folder"
-       placeholder="选择上级项目" search="搜索项目"
-       items={[{id:'',title:'创建独立项目'},...projectOptions(projects.filter(s=>!s.project.deletedAt))]}/>}
-     {error&&<p className="warn" role="alert">{error}</p>}
-     <div className="line"><button type="button" disabled={busy} onClick={cancel}>取消</button>
-       <span className="grow"/><button className="primary" disabled={!title.trim()||busy}>创建并选中</button></div>
-   </form>;
+ // Keep the newly inserted child in its editing position until this
+ // picker closes. Stored order and the order of existing siblings stay intact.
+ if(latestChild&&!mode&&!match&&!week){
+   const root=visible.findIndex(p=>p.scope.project===latestChild.project&&!p.scope.sub);
+   const child=visible.findIndex(p=>p.id===scopeKey(latestChild));
+   if(root>=0&&child>root+1)visible.splice(root+1,0,...visible.splice(child,1));
  }
- return <Modal title="项目与参考资料" onClose={()=>!busy&&close()} foot={<><small role="status">{creating?'创建后立即加入项目列表':linkChanges?'确认后保存关联':showLinks?'原任务与日期保持不变':mode?'已选 '+refs.length+' 份材料':'归属和参考资料分别保存'}</small><span className="grow"/>{(!showLinks||dirty)&&<button onClick={close} disabled={busy}>取消</button>}
-   <button className="primary" disabled={busy||!!creating||!ready||!!initialScope&&!refs.length} onClick={()=>void run(confirm)}>{showLinks&&!dirty?'完成':'确认'}</button></>}>
+ const form=()=> <ProjectEntry id={formId} entry={entry} inline={creating==='inline'}
+   projects={projects} parent={parent} under={id=>{under(id);warn('')}} title={title}
+   edit={value=>{edit(value);warn('')}} error={error} busy={busy} submit={()=>void run(add)} cancel={cancel}/>;
+ const dismiss=()=>{if(!lock.current){if(creating)cancel();else close()}};
+ return <Modal title="项目与参考资料" onClose={dismiss} foot={<>
+   <small role="status">{creating?'创建后立即加入项目列表':linkChanges?'确认后保存关联':showLinks?'原任务与日期保持不变':mode?'已选 '+refs.length+' 份材料':'归属和参考资料分别保存'}</small>
+   <span className="grow"/>
+   {(!showLinks||dirty)&&<button type="button" onClick={dismiss} disabled={busy}>取消</button>}
+   {creating?<button key="create" type="submit" form={formId} className="primary" disabled={busy||!title.trim()}>创建并选中</button>:
+    <button key="confirm" type="button" className="primary" disabled={busy||!ready||!!initialScope&&!refs.length} onClick={()=>void run(confirm)}>{showLinks&&!dirty?'完成':'确认'}</button>}
+ </>}>
    {!initialScope&&<div className="seg" role="group" aria-label="项目与参考" data-segment-control="">
-    <button aria-pressed={!mode&&!showLinks} onClick={()=>{viewLinks(false);tab(false);search('')}}>所属项目</button>
-    {source&&<button aria-pressed={showLinks} onClick={()=>{viewLinks(true);tab(false);search('');create(false)}}>任务与日程</button>}
-    <button aria-pressed={mode} onClick={()=>{viewLinks(false);tab(true);search('');create(false)}}>参考项目{refs.length?' · '+refs.length:''}</button></div>}
+    <button disabled={busy} aria-pressed={!mode&&!showLinks} onClick={()=>{viewLinks(false);tab(false);search('')}}>所属项目</button>
+    {source&&<button disabled={busy} aria-pressed={showLinks} onClick={()=>{viewLinks(true);tab(false);search('');create(false)}}>任务与日程</button>}
+    <button disabled={busy} aria-pressed={mode} onClick={()=>{viewLinks(false);tab(true);search('');create(false)}}>参考项目{refs.length?' · '+refs.length:''}</button></div>}
    <p className="helper" aria-live="polite">{showLinks?dirty?'确认保存后即可打开原记录。关联不会派发任务或发送正文。':'点标题打开原记录。新增关联只保存链接，不会派发任务或发送正文。':hint}</p>
    {!creating&&error&&<p className="warn" role="alert">{error}</p>}
    {readError&&<p className="warn" role="alert">{readError} <button type="button" onClick={()=>reload(n=>n+1)}>重新读取</button></p>}
    {source&&showLinks?(ready?<NoteConnections rows={choices} owner={owner} links={links} initial={source.relatedWork??[]} noteId={source.id}
       created={day=>{close();toast('已加入 '+day+' 的日程')}} change={updateLinks} open={visit} chooseOwner={prefer}/>:!readError&&<LoadingState>正在读取任务与日程</LoadingState>):<>
-   {!mode&&!query&&!week&&!creating&&source&&<RelatedProjects rows={choices.filter(row=>row.intrinsic||links.some(l=>connectionId(l)===row.id))} owner={owner} chooseOwner={prefer}/>}
+   {!mode&&!query&&!week&&creating!=='any'&&source&&<RelatedProjects rows={choices.filter(row=>row.intrinsic||links.some(l=>connectionId(l)===row.id))} owner={owner} chooseOwner={prefer}/>}
    {!mode&&owner&&ready&&!selected&&<p className="warn" role="status">原项目或子项目已不可用，请重新选择归属。</p>}
    {!mode&&source&&changed&&selected&&<p className="helper" role="status">整篇笔记将出现在「{[selected.group,selected.title].filter(Boolean).join(' / ')}」的项目文档中。原有待办归属不变。</p>}
    {!mode&&source&&owner&&visit&&all.some(p=>p.id===scopeKey(owner))&&<button type="button" className="hintAct" onClick={()=>visit({page:'projects',id:owner.project,documents:true})}><I n="folder"/>打开所属项目 <I n="arrow-right" size={14}/></button>}
@@ -180,19 +198,23 @@ export function Projects({current,references,initialScope,close,save,skip,conver
     {(!mode||ready)&&visible.map(p=>{
       const open=active===p.id||!!query&&visible.length===1;
       const chosen=scopeKey(owner)===p.id;
+      const inserting=creating==='inline'&&parent===p.scope.project&&!p.scope.sub;
       return <div key={p.id}>
-       <div className="projectChoice">
+       <div className="projectChoice" data-inserting={inserting||undefined}>
        <button type="button" ref={!mode&&chosen?picked:undefined} aria-pressed={!mode?chosen:undefined}
         aria-expanded={mode?open:undefined} disabled={busy||mode&&!p.materials.length}
         className={p.group?'child':''} onClick={()=>{if(mode)browse(open?'':p.id);else {select(p.scope);create(false);warn('')}}}>
-        {p.group&&<span className="indent" aria-hidden="true">└</span>}<I n="folder"/><span>{p.title}{!!p.group&&!!query&&<small>{p.group}</small>}</span><span className="grow"/>
+        {p.group&&<ProjectBranch/>}<I n="folder"/><span>{p.title}{!!p.group&&!!query&&<small>{p.group}</small>}</span><span className="grow"/>
         {mode?<><small>{p.materials.length} 份</small><I n={open?'chevron-down':'chevron-right'} size={13}/></>:chosen&&<I n="check"/>}
        </button>
        {!mode&&!p.scope.sub&&<button type="button" className="addChild" disabled={busy||!ready||!api.updateProjectPlanning}
-        aria-label={'在「'+p.title+'」下新建子项目'} title="新建子项目" aria-expanded={creating==='inline'&&parent===p.scope.project}
-        onClick={e=>begin(e.currentTarget,p.scope.project)}><I n="plus" size={15}/><span>子项目</span></button>}
+        aria-label={inserting?'取消新建子项目':'在「'+p.title+'」下新建子项目'} title={inserting?'取消新建':'新建子项目'}
+        aria-expanded={inserting} aria-controls={inserting?formId:undefined}
+        onClick={e=>begin(e.currentTarget,p.scope.project)}><I n="plus" size={17}/></button>}
        </div>
-       {!mode&&!p.scope.sub&&creating==='inline'&&parent===p.scope.project&&form()}
+       {!mode&&!p.scope.sub&&<div className="projectSlot" data-open={inserting||undefined} data-placed={!inserting&&latestChild?.project===p.scope.project||undefined}>
+         <div>{inserting&&form()}</div>
+       </div>}
        {mode&&open&&p.materials.map(m=>{
          const marked=refs.some(v=>v.key===m.key);
          return <button key={m.key} aria-pressed={marked} className="snippet" onClick={()=>toggle(m)}>
@@ -202,7 +224,7 @@ export function Projects({current,references,initialScope,close,save,skip,conver
     })}
     {ready&&!visible.length&&<p className="helper">{week?'上周没有匹配记录，可取消筛选查看全部项目。':'没有匹配的项目。'}</p>}
    </div>
-   {!mode&&(creating==='any'?form():!creating&&<button className="hintAct" disabled={busy||!ready}
+   {!mode&&(creating==='any'?form():<button ref={general} className="hintAct addProject" disabled={busy||!ready||!!creating}
      onClick={e=>begin(e.currentTarget)}><I n="plus"/>新建项目或子项目</button>)}
    </>}
  </Modal>
