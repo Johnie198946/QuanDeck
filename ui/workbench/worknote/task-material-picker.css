@@ -29,7 +29,6 @@
 .qtm-pinned pre {max-height:26vh;overflow:auto;font-size:13px;padding:12px 15px;background:var(--qr-canvas);border-radius:12px}
 .qtm-pinned pre strong,.qtm-preview pre strong {color:var(--qr-secondary);font-size:12px;font-weight:600}
 .qtm-pinned p {display:flex;align-items:center;gap:6px}
-.qbc-cards>.qtm-row {margin:0 0 4px;padding:18px 16px 21px;border-bottom:1px solid var(--qr-line)}
 .qh-task-fields>.qtm-row {margin-top:4px}
 .qp-quick .qtm-row {padding-block:3px 8px}
 .qd-writing.qd-writing.qprep.qtm {

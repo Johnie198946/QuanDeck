@@ -16,6 +16,7 @@ import type { taskReviewFollowUp } from '../../src/data/projections/projectTaskD
 import { downloadOutputFile, fileSize, removeOutputFile, saveOutputFile } from '../../src/data/outputFiles';
 import type { Snapshot, Task, WorkItem } from '../../src/data/types';
 import ReactMarkdown from 'react-markdown';
+import { PlanIllustration } from '../../src/components/projects/PlanIllustration';
 import { TaskDetailCard } from './TaskDetailCard';
 import { TaskBriefEditor, type BriefDraft } from './TaskBriefEditor';
 import { useBriefChange } from './TaskBriefGuard';
@@ -95,9 +96,10 @@ function BriefText({text}:{text:string}){
       <a href={url} target="_blank" rel="noopener noreferrer">{children}</a>:<>{children}</>;}}}>{formatBriefLists(text)}</ReactMarkdown></div>;
 }
 
-type EditProps={simple?:boolean;section:BriefSection;sectionLabel?:string;snapshot:Snapshot;owner:string;base:string;taskId:string;itemId?:string;inherited:MaterialFile[];part:BriefPart;
+type DrawerBrief={title:string;started:boolean};
+type EditProps={drawer?:DrawerBrief;simple?:boolean;section:BriefSection;sectionLabel?:string;snapshot:Snapshot;owner:string;base:string;taskId:string;itemId?:string;inherited:MaterialFile[];part:BriefPart;
   candidates:MaterialFile[];sources:BriefSource[];ready:boolean};
-function EditableCard({simple,section,sectionLabel,snapshot,owner,base,taskId,itemId,inherited,part,candidates,sources,ready}:EditProps) {
+function EditableCard({drawer,simple,section,sectionLabel,snapshot,owner,base,taskId,itemId,inherited,part,candidates,sources,ready}:EditProps) {
   const project=snapshot.project.id,name=sectionLabel??names[section],focus=useRef<HTMLButtonElement>(null);
   const [draft,setDraft]=useState<BriefDraft>(),[error,setError]=useState(''),[saving,setSaving]=useState(false);
   const lock=useRef(false);
@@ -127,15 +129,28 @@ function EditableCard({simple,section,sectionLabel,snapshot,owner,base,taskId,it
   }
   const begin=()=>{setError('');setDraft({text,files,refs,uploads:[],expected:part.version});};
   const background=section==='background';
+  const showArt=drawer && background && !draft && !!text.trim() && text.length<=120 && text.split('\n').length<=3;
   if(simple&&background&&!draft&&part.text===undefined&&!files.length&&!refs.length&&
     (!text.trim()||text.trim()===snapshot.tasks[taskId]?.title.trim())){
     return <button ref={focus} className="qbc-add-context" type="button" disabled={!ready} onClick={begin}>
       <Icon name="plus" size={16}/>补充任务说明和附件
     </button>;
   }
-  return <TaskDetailCard label={background?'任务目标':section==='deliverable'?'预期成果':name} icon={background?'check-square':section==='deliverable'?'box':'list-numbers'} className="qbc-card qbg-card" data-brief-section={section}
+  // A newly scheduled task may inherit the title as its entire brief. Keep
+  // that text in the editor, and use the space for a single preparation action.
+  if(drawer && !drawer.started && background && !itemId && !draft && part.text===undefined &&
+    !snapshot.tasks[taskId]?.brief?.background && !files.length && !refs.length && text.trim()===drawer.title.trim()){
+    return <TaskDetailCard label="任务准备" icon="pin" className="qbc-card qbg-card" data-brief-section="background">
+      <PlanIllustration/>
+      <button className="qps-prepare-brief" ref={focus} type="button" disabled={!ready} onClick={begin}>
+        <Icon name="plus" size={16}/>补充背景和要求
+      </button>
+    </TaskDetailCard>;
+  }
+  return <TaskDetailCard label={background?'任务目标':section==='deliverable'?'预期成果':name} icon={background?(drawer?'pin':'check-square'):section==='deliverable'?'box':'list-numbers'} className="qbc-card qbg-card" data-brief-section={section}
     action={<button data-qd-dismiss={!!draft || undefined} className="qbc-edit" ref={focus} type="button" aria-label={(draft?'取消编辑':'编辑')+name}
       title={(draft?'取消编辑':'编辑')+name} disabled={!ready||saving} onClick={draft?finish:begin}><Icon name={draft?'close':'pencil'} size={14}/></button>}>
+    {showArt && <PlanIllustration/>}
     {draft?<TaskBriefEditor label={name} draft={draft} setDraft={setDraft} candidates={candidates} sources={sources}
       saving={saving} error={error} onCancel={finish} onEscape={()=>escape(finish)} onSubmit={save}/>:<>
       {text.trim()&&(text.length>460||text.split('\n').length>8?<details><summary>查看完整{name}</summary><BriefText text={text}/></details>:<BriefText text={text}/>)}
@@ -211,9 +226,9 @@ function CriteriaCard({snapshot,task,item,criteria,children,renderList}:{
   </TaskDetailCard>;
 }
 
-type Props={snapshot:Snapshot;task:Task;item?:WorkItem;row?:InboxRow;run?:AnalysisTaskRun;foldDefaults?:boolean;materials?:ReactNode;
+type Props={drawer?:DrawerBrief;snapshot:Snapshot;task:Task;item?:WorkItem;row?:InboxRow;run?:AnalysisTaskRun;foldDefaults?:boolean;materials?:ReactNode;
   runs?:Readonly<Record<string,AnalysisTaskRun>>;renderCriteria?:(criteria:string[])=>ReactNode;children?:ReactNode};
-export function TaskBriefCards({snapshot,task,item,row,run,runs,children,renderCriteria,foldDefaults,materials}:Props) {
+export function TaskBriefCards({drawer,snapshot,task,item,row,run,runs,children,renderCriteria,foldDefaults,materials}:Props) {
   const project=snapshot.project.id,owner=briefKey(task.id,item?.id);
   const {library,ready,error:readError}=useKnowledgeLibrary();
   const book=useMemo(()=>briefBook(library,project),[library,project]);
@@ -228,15 +243,14 @@ export function TaskBriefCards({snapshot,task,item,row,run,runs,children,renderC
   const criteriaCard=<CriteriaCard key={owner} snapshot={snapshot} task={task} item={item}
     criteria={criteria} renderList={renderCriteria}>{children}</CriteriaCard>;
   function card(section:BriefSection){
-    return <EditableCard simple={foldDefaults} key={JSON.stringify([project,owner,section])} section={section} taskId={task.id} itemId={item?.id} snapshot={snapshot} owner={owner}
+    return <EditableCard drawer={drawer} simple={foldDefaults} key={JSON.stringify([project,owner,section])} section={section} taskId={task.id} itemId={item?.id} snapshot={snapshot} owner={owner}
       ready={ready&&!readError} base={original[section]} inherited={section==='background'?original.files:[]}
       candidates={candidates} sources={sources} part={book[owner]?.[section]??blankPart}/>;
   }
   const extras=<>{card('deliverable')}{criteriaCard}{card('plan')}</>;
   return <div className="qat-info-cards qbc-cards">
     {readError&&<p role="alert">{readError}</p>}
-    {card('background')}
-    {materials}
+    {drawer ? <div className="qps-task-goal">{card('background')}{materials}</div> : <>{card('background')}{materials}</>}
     {fold?<details className="qbc-more"><summary><Icon name="chevron-right" size={14}/>补充预期成果与验收要求</summary>{extras}</details>:extras}
   </div>;
 }

@@ -245,7 +245,11 @@ export function InboxTaskDetail({row,itemId,resultId,onShowTask,onOpenNote,onAtt
     </>}
     {!current && row.handledBlocker && recovery}
     {!current && version && <p className="qi-muted" role="status">这版成果已不可用。{versions.length>0 && <button type="button" className="qi-link" onClick={()=>setVersion(undefined)}>查看最新成果</button>}</p>}
-    {!current && !version && !row.automaticReview && !row.problem && !row.partial && !paused && <p className="qi-muted">{row.group==='running'?'结果会显示在这里。':'暂未收到成果。'}</p>}
+    {!current && !version && !row.automaticReview && !row.problem && !row.partial && !paused &&
+      <p className="qi-muted qi-result-placeholder">
+        {!renderHeading && <><Icon name="box" size={18}/><strong>任务成果</strong></>}
+        {row.group==='running'?'结果会显示在这里。':'暂未收到成果。'}
+      </p>}
     {feedbackBranch && <ProjectSpaceTaskComposer key={feedbackBranch.key} branch={feedbackBranch}/>}
     {showHistory && <InboxTaskHistory row={row} onOpenNote={onOpenNote}/>}
     {actionFooter ? createPortal(decisions,actionFooter) : decisions}

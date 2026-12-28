@@ -191,7 +191,11 @@ try {
 
   const returned = await createPage({ returnedNote: '请补充第二条路线的票价。' });
   const oldReceipt = await openReceipt(returned);
-  await oldReceipt.getByText(/成果已退回/).first().waitFor();
+  // This older review was persisted before its revision could be sent.
+  await oldReceipt.getByText('修改意见待发送，内容已保存。重试时会发到原会话。',{exact:true}).waitFor();
+  await oldReceipt.getByText('v1 · 尚未收到新版',{exact:true}).waitFor();
+  assert.ok(await oldReceipt.getByRole('button',{name:'重试发送',exact:true}).isEnabled());
+  assert.equal(await oldReceipt.getByText(/成果已退回/).count(),0);
   assert.equal(await oldReceipt.getByText(/v\d+ 已退回，收到新版后可验收/).count(), 0);
   assert.ok(await accept(oldReceipt).isDisabled());
   await assertNoReviewForm(oldReceipt);

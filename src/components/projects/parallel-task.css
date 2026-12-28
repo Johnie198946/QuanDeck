@@ -107,7 +107,6 @@ html dialog.qd-note-send.qd-handoff-dialog[data-parallel=edit] .qd-note-agent-me
   .qd-parallel .qd-member-body,.qd-parallel .qd-member-recovery {margin-inline-start:0;}
 }
 @media (max-width:560px) {
-  .qps-task-drawer:has(.qd-parallel) .qps-task-facts.qd-header-controls {border-radius:14px;overflow:hidden;}
   .qd-parallel-subject strong,.qd-note-send[data-parallel=edit] .qd-handoff-source strong {font-size:17px;}
   .qd-parallel-controls,html .qd-note-send[data-parallel=edit]>form>footer {gap:6px;padding-block:12px;}
   html .qd-note-send[data-parallel=edit]>form>footer button,.qd-parallel-controls .qd-parallel-action {padding-inline:12px;}

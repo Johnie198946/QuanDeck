@@ -17,6 +17,7 @@ const menus:MenuSpec[]=[
   {panel:'.qcl-menu-body',anchor:'summary',mode:'details',label:'资料类型与收藏设置'},
   {panel:'.qd-note-other-tasks > ul',anchor:'summary',mode:'details',label:'其他关联任务'},
   {panel:'.qr-focus-tools > div',anchor:'summary',mode:'details',plain:true,label:'成果操作'},
+  {panel:'.qps-task-options-panel',anchor:'summary',mode:'details',label:'任务操作'},
   {panel:'.qps-agent-options',anchor:'.qps-agent-trigger',mode:'controlled',label:'执行 Agent 选项'},
   {panel:'.qd-runtime-menu > div',anchor:'summary',mode:'details',plain:true,label:'会话选项'},
   {panel:'.qd-monitor-reminder-options > div',anchor:'summary',mode:'details',plain:true,label:'提醒选项'},

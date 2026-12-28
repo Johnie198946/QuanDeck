@@ -1,13 +1,9 @@
 /* A task has one reading column. The gutter connects the previous reply,
    the instruction sent this turn and the actual execution indicator. */
-.qps-task-drawer .qps-task-tabs {gap:12px}
-.qps-task-drawer .qps-task-tabs button {display:inline-flex;align-items:center;justify-content:center;gap:5px;min-height:40px}
 .qps-task-tabs .qps-total {font-size:12px;line-height:18px;min-width:18px;border-radius:10px;background:var(--qr-hover);font-variant-numeric:tabular-nums}
 /* A count is supplementary. Keep the tab's text stable across receipts. */
 .qps-task-tabs .qps-total::before {content:attr(data-count)}
 .qps-task-tabs [aria-selected=true] .qps-total {color:var(--qr-copper);background:var(--qr-apricot)}
-.qps-task-drawer .qps-task-location button.qps-go-back {width:auto;display:inline-flex;gap:3px;padding-inline:6px;font-size:13px}
-.qps-task-drawer .qps-task-location button.qps-go-back:hover {background:var(--qr-hover)}
 .qps-task-drawer .qps-task-drawer-body {scroll-padding-block:16px;scrollbar-gutter:stable}
 .qps-task-drawer-body .qps-task-empty {padding-block:8px}
 .qps-task-drawer-body :is(.qps-links,.qps-round-index,.qps-round,.qps-editions,.qps-answer,.qps-report-running) {
@@ -41,7 +37,6 @@
 .qps-task-drawer .qps-activity>li[data-kind=submission] .qps-event-avatar {background:var(--qr-apricot);color:var(--qr-copper)}
 .qps-task-drawer .qps-activity>li:focus-visible {outline:2px solid var(--qr-sienna);outline-offset:4px;border-radius:8px}
 .qps-links {margin-bottom:12px}
-.qps-task-drawer-body:has(>.qps-criteria-report)>.qps-links {padding-inline:var(--qr-panel-inset)}
 .qps-links button {
   display:flex;align-items:center;gap:10px;width:100%;min-height:44px;padding:10px 8px;
   font-size:12px;color:var(--qr-muted);text-align:left;cursor:pointer;border-radius:10px;
@@ -112,8 +107,6 @@ html[data-workbench=desktop] .qps-task-drawer .qps-task-composer textarea:focus-
   .qps-task-composer .qps-task-compose-actions .qps-send {margin-left:auto;padding-inline:10px}
 }
 @media(max-width:510px) {
-  .qps-task-drawer .qps-task-tabs,.qps-task-drawer[data-executing] .qps-task-tabs {gap:0;padding-inline:6px}
-  .qps-task-drawer .qps-task-tabs button {padding-inline:3px;font-size:12px}
   .qps-task-drawer .qps-task-composer {margin:4px 12px 10px;padding:8px}
   .qps-round {gap:7px;padding-right:8px}
   .qps-round-meta {gap:6px}
@@ -156,11 +149,8 @@ html[data-workbench=desktop] .qps-task-drawer .qps-task-composer textarea:focus-
   .qps-route-summary:has(nav) strong {font-size:13px}
   .qps-task-drawer .qps-round-index {gap:6px;margin-bottom:8px;align-items:center}
   .qps-round-index .qps-previous {gap:2px;padding-inline:0;font-size:12px}
-  .qps-task-drawer .qps-task-drawer-head {padding-block:8px}
-  .qps-task-drawer .qps-task-title-line h2 {margin-block:8px}
   .qps-task-drawer .qps-round {padding-block:10px;margin-bottom:15px}
   .qps-round:after {height:15px}
-  .qps-task-drawer .qps-task-tabs button {min-height:36px}
   .qps-task-drawer .qps-activity>li {padding-bottom:14px}
   .qps-task-drawer .qps-round-meta time {display:none}
   .qps-round-index + .qps-round .qps-round-excerpt {font-size:13px}
