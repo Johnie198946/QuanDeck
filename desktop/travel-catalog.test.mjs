@@ -14,7 +14,7 @@ test('reviewed country guides resolve aliases and everyday questions with no pri
     assert.deepEqual(list.map(r=>r.city),[country]);
     assert.deepEqual(travelTopics(alias+'旅游攻略'),list);
   }
-  for(const [query,city] of [['给我一份大阪旅行攻略','大阪'],['英国伦敦有什么好玩的？','伦敦'],
+  for(const [query,city] of [['给我一份大阪旅行攻略','大阪'],['法国巴黎旅行攻略','巴黎'],['英国伦敦有什么好玩的？','伦敦'],
     ['日本北海道札幌旅行攻略','札幌'],['日本只见线铁路摄影','只见线'],['推荐几个Praha景点','布拉格']]){
     const picked=travelTopics(query);
     assert.deepEqual(picked?.map(r=>r.city),[city],query);
@@ -22,7 +22,7 @@ test('reviewed country guides resolve aliases and everyday questions with no pri
   }
   for(const query of ['写一篇我的伦敦攻略','公司公寓攻略','日本明天旅行攻略','德国本周末景点攻略',
     '英国东京攻略','看我的收藏做一份大阪攻略','旅行攻略','我的资料有什么好玩的','日本交通攻略',
-    '京都行程安排','给我一份英国伦敦私人景点攻略','伦敦夜市开放时间','法国巴黎旅行攻略'])
+    '京都行程安排','给我一份英国伦敦私人景点攻略','伦敦夜市开放时间','法国罗马旅行攻略'])
     assert.equal(travelTopics(query),undefined,query);
 });
 

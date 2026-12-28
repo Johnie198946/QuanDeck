@@ -20,7 +20,7 @@ export function atlasCover(url:string){
   return typeof url==='string'&&/^https:\/\/www\.t-react\.com\/quandeck\/v1\/travel\/media\/[a-f0-9]{64}\.(?:jpg|png|webp)$/.test(url);
 }
 const text=(s?:string)=>typeof s==='string'&&s.length<=160&&!/[\p{C}<>]|https?:/iu.test(s)?s.trim():'';
-export function catalogPhoto(value?:TravelPhotoRef):TravelPhotoRef|undefined{
+export function catalogPhoto(value?:TravelPhotoRef|null):TravelPhotoRef|undefined{
   if(!value||!atlasCover(value.url))return;
   const page=publicImageLink(value.page),license=publicImageLink(value.license);
   const credit=text(value.credit),caption=text(value.caption),lic=text(value.lic);

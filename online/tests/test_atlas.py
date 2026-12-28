@@ -14,7 +14,7 @@ from pathlib import Path
 import httpx
 
 from online.atlas import MAX_AGE, MEDIA_BASE, Atlas
-from online.atlas_import import build
+from online.atlas_import import build, guide_key
 from online.materials import Problem
 from online.service import PREFIX, create_app
 from online.travel import TravelCatalog
@@ -109,7 +109,9 @@ class AtlasTest(unittest.IsolatedAsyncioTestCase):
         self.assertTrue(all(row["atlas"] == 1 for row in first))
         self.assertEqual(first[0]["point"], [139.8, 35.0])
         with self.assertRaises(Problem):
-            travel.publish({"items": [dict(rows[0]["card"], key=self.key, point=[0, 0])]})
+            travel.publish(
+                {"items": [dict(rows[0]["card"], key=self.key, point=[0, 0])]}
+            )
         extra = travel.search({"keys": [self.key], "page": 1})["items"]
         self.assertEqual([x["name"] for x in extra], ["样本庭园7", "样本庭园8"])
         self.assertNotIn("revision", first[0])
@@ -151,8 +153,12 @@ class AtlasTest(unittest.IsolatedAsyncioTestCase):
         db.close()
         replacement = self.root / "new.sqlite"
         self.now += 12
-        self.assertEqual(self.publish([self.place(1)], replacement, self.file)["changed"], 1)
-        self.assertNotIn("point", Atlas(self.file).search([self.key], self.now)[self.key][0])
+        self.assertEqual(
+            self.publish([self.place(1)], replacement, self.file)["changed"], 1
+        )
+        self.assertNotIn(
+            "point", Atlas(self.file).search([self.key], self.now)[self.key][0]
+        )
         migrated = Atlas(replacement).search([self.key], self.now)[self.key][1]
         self.assertEqual(migrated["point"], [139.8, 35.0])
         self.assertEqual(migrated["recorded"], self.now - 12)
@@ -225,3 +231,111 @@ class AtlasTest(unittest.IsolatedAsyncioTestCase):
                 (await client.get(photo["url"] + "?private=1")).status_code, 403
             )
             self.assertEqual((await client.post(photo["url"])).status_code, 405)
+
+    def notes(self):
+        return {
+            "checked": self.now,
+            "food": "在车站附近补充热茶和简餐。",
+            "activity": "先安顿行李再走开放的步道。",
+            "transit": "先向接待处问清入口与返程车。",
+            "stay": "若不接待过夜，可住在车站附近。",
+            "caution": "先确认开放和用火要求再出发。",
+            "references": [["示例资料", "https://www.mct.gov.cn/sample"]],
+        }
+
+    def test_reviewed_camps_can_share_a_listing_without_a_guessed_pin(self):
+        self.publish([self.place(1)])
+        places = []
+        for i in (2, 3):
+            row = self.place(i)
+            row.update(country="CN", lat=None, lon=None, guide=self.notes())
+            row["card"].update(
+                kind="露营地",
+                photo=None,
+                region="中国·浙江·杭州",
+                name=f"示范营地{i}",
+                local="",
+                source="https://www.mct.gov.cn/sample",
+            )
+            key = guide_key(row["card"])
+            row["id"] = "C" + key
+            row["topics"][key] = 1
+            places.append(row)
+        target = self.root / "upgrade.sqlite"
+        self.assertEqual(self.publish(places, target, self.file)["venues"], 3)
+        for row in places:
+            key = guide_key(row["card"])
+            (item,) = Atlas(target).search([key], self.now)[key]
+            self.assertEqual(item["name"], row["card"]["name"])
+            self.assertEqual(item["guide"], self.notes())
+            self.assertEqual(item["kind"], "露营地")
+            self.assertNotIn("point", item)
+            self.assertIsNone(item["photo"])
+        self.assertEqual(
+            len(Atlas(self.file).search([self.key], self.now)[self.key]), 1
+        )
+        for changes in ({"lat": 1}, {"lat": 1, "lon": 2}, {"id": "C" + "e" * 64}):
+            with self.assertRaises(Problem):
+                self.publish([dict(places[0], **changes)], self.root / "bad.sqlite")
+        for source in (
+            "https://example.org/sample",
+            "https://www.mct.gov.cn.evil.org/",
+        ):
+            card = dict(places[0]["card"], source=source)
+            with self.assertRaises(Problem):
+                self.publish(
+                    [dict(places[0], card=card, id="C" + guide_key(card))],
+                    self.root / "bad-site.sqlite",
+                )
+        self.assertEqual(Atlas(target).picture(self.filename, self.now)[0], self.pic)
+
+    def test_source_only_guide_has_one_identity_key_and_cannot_be_published(self):
+        value = {
+            "region": "日本·京都",
+            "name": "演示茶屋",
+            "source": "https://example.org/cafe",
+        }
+        key = guide_key(value)
+        item = dict(
+            self.place(2),
+            id="R" + key,
+            lat=None,
+            lon=None,
+            card=value,
+            guide=self.notes(),
+            topics={key: 1},
+        )
+        for changes in (
+            {"topics": {key: 1, self.other: 2}},
+            {"card": dict(value, name="另一座茶屋")},
+            {"card": dict(value, photo=None)},
+            {"lat": 23, "lon": 114},
+            {"country": "CN"},
+        ):
+            with self.assertRaises(Problem):
+                self.publish([dict(item, **changes)])
+        for changes in (
+            {"checked": self.now - MAX_AGE},
+            {"checked": self.now + 1000},
+            {"activity": ""},
+            {"transit": "用户的个人笔记"},
+            {"fee": "免费"},
+            {"references": [["资料", "https://localhost/admin"]]},
+            {"references": self.notes()["references"] * 2},
+        ):
+            with self.assertRaises(Problem):
+                self.publish([dict(item, guide=dict(self.notes(), **changes))])
+        travel = TravelCatalog(self.root / "travel.sqlite", lambda: self.now)
+        travel.initialize()
+        self.publish([item])
+        (response,) = travel.search({"keys": [key]})["items"]
+        self.assertEqual(response["guide"], self.notes())
+        self.assertNotIn("point", response)
+        self.assertNotIn("play", response)
+        self.assertEqual(travel.search({"keys": [self.other]})["items"], [])
+        with self.assertRaises(Problem):
+            travel.publish(
+                {"items": [dict(self.place(2)["card"], key=key, guide=self.notes())]}
+            )
+        with self.assertRaises(Problem):
+            travel.publish({"items": [response]})

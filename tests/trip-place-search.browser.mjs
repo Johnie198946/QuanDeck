@@ -70,10 +70,22 @@ await withBrowser(async newPage=>{
     }};
     const more=Promise.withResolvers();
     let held=false;
+    let guideReads=0;
     await page.exposeFunction('searchTrip',async request=>{
       if(!live&&entry==='home-chat'&&request.nearPage===1){
         held=true;await more.promise;
         return {unavailable:true,rows:[]};
+      }
+      if(!live&&request.kind==='guide'){
+        guideReads++;
+        if(guideReads>1)return {rows:[],unavailable:true};
+        return queryPlaces({search:([key])=>({items:[{
+          name:request.question,source:request.center,region:request.area,key,atlas:1,
+          recorded:Math.floor(Date.now()/1000),
+          guide:{checked:Math.floor(Date.now()/1000),references:[['示例来源',request.center]],
+            food:'示例山菜汤与焙茶。',activity:'沿开放村道看老屋。',transit:'先核实回程巴士班次。',
+            stay:'选择靠近车站的旅馆。',caution:'下雪后不要走未开放的支路。'},
+        }]})},request);
       }
       return queryPlaces(catalog,request);
     });
@@ -168,6 +180,28 @@ await withBrowser(async newPage=>{
       assert.equal(first.length,6);assert(first.every(n=>n.includes('温泉')));
       assert.equal(calls.length,2);
       assert.equal(jobs.size,2);
+      if(!live&&entry==='home-chat'){
+        const open=b('查看福地温泉',explore);
+        await open.focus();
+        await open.press('Enter');
+        const dialog=page.getByRole('dialog',{name:'福地温泉 · 地点详情'});
+        const supplement=dialog.getByRole('region',{name:'吃住与出行攻略'});
+        await supplement.getByText('示例山菜汤与焙茶。',{exact:true}).waitFor();
+        for(const label of ['怎么去','住哪里','注意事项'])await supplement.getByText(label,{exact:true}).waitFor();
+        await supplement.locator('summary').click();
+        assert.match(await supplement.getByRole('link',{name:/示例来源/}).getAttribute('href'),/^https:/);
+        await page.keyboard.press('Escape');
+        await dialog.waitFor({state:'hidden'});
+        assert.equal(await open.evaluate(el=>el===document.activeElement),true);
+        await open.click();
+        await dialog.waitFor();
+        for(let i=0;i<30&&guideReads===1;i++)await page.waitForTimeout(40);
+        assert.equal(guideReads,2);
+        assert.equal(await supplement.count(),0);
+        await b('关闭详情',dialog).click();
+        assert(!JSON.stringify(await data()).includes('示例山菜汤'));
+        console.log('PASS refreshed guide, sources, focus restoration, offline fallback and no persistence');
+      }
       await b('想去 · 福地温泉',explore).click();
       await b('聊天中取消想去 · 福地温泉').waitFor();
       const snap=(await data())[0];

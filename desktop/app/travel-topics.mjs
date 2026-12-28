@@ -39,10 +39,10 @@ export function travelTopics(value){
   const {cities,labels,interest}=query;
   return cities.map(city=>topicFor(city,interest,labels));
 }
+export const venueTopic=(city,labels)=>createHash('sha256')
+  .update(JSON.stringify(['qd.venues.1',city,labels])).digest('hex');
 function topicFor(city,interest,labels){
-  return {city,interest,
-    key:createHash('sha256').update(JSON.stringify(['qd.venues.1',city,labels])).digest('hex'),
-  };
+  return {city,interest,key:venueTopic(city,labels)};
 }
 
 // A specific sightseeing theme or a request for suggestions is sufficient.

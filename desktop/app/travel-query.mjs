@@ -1,6 +1,67 @@
 // Labels shared with the read-only public atlas. Only public geography is
 // canonicalised. An unrecognised qualifier must survive and force a miss.
+// Provinces and their public subregions form a closed set. A province
+// immediately followed by one of its cities is one scope, not a route.
+const provinces={
+  北京:'',
+  天津:'',
+  河北:'承德 秦皇岛 石家庄 张家口 保定 邯郸 唐山',
+  山西:'太原 大同 晋中 忻州 朔州 运城 晋城 临汾',
+  内蒙古:'呼和浩特 鄂尔多斯 呼伦贝尔 兴安盟 包头 赤峰 阿拉善 通辽',
+  辽宁:'沈阳 大连 丹东 本溪 鞍山 阜新',
+  吉林:'长春 吉林市 延边 通化 白山',
+  黑龙江:'哈尔滨 牡丹江 大兴安岭 黑河 齐齐哈尔',
+  上海:'',
+  江苏:'南京 苏州 扬州 无锡 常州 镇江 泰州',
+  浙江:'杭州 宁波 绍兴 湖州 嘉兴 台州 温州 金华',
+  安徽:'合肥 黄山 池州 安庆 宣城 六安 芜湖',
+  福建:'福州 厦门 泉州 龙岩 宁德 南平 漳州 三明',
+  江西:'南昌 九江 上饶 萍乡 景德镇 鹰潭 吉安',
+  山东:'济南 青岛 泰安 济宁 威海 烟台 潍坊 临沂 日照',
+  河南:'郑州 洛阳 开封 安阳 焦作 信阳',
+  湖北:'武汉 宜昌 十堰 恩施 襄阳 神农架 荆州 孝感 黄冈',
+  湖南:'长沙 张家界 湘西 岳阳 郴州',
+  广东:'广州 深圳 江门 潮州 汕头 佛山 梅州',
+  广西:'南宁 桂林 北海 崇左 柳州 百色 贺州',
+  海南:'海口 三亚 陵水 万宁 琼海',
+  重庆:'',
+  四川:'成都 阿坝 乐山 甘孜 广元 雅安 眉山 德阳 巴中 南充',
+  贵州:'贵阳 安顺 黔东南 铜仁 毕节 遵义 黔西南 黔南 六盘水',
+  云南:'昆明 大理 丽江 迪庆 西双版纳 红河',
+  西藏:'拉萨 日喀则 林芝 山南 阿里',
+  陕西:'西安 渭南 延安 宝鸡 汉中 咸阳',
+  甘肃:'兰州 酒泉 张掖 天水 甘南 嘉峪关 武威',
+  青海:'西宁 海南州 海西 黄南 海东 海北',
+  宁夏:'银川 固原 吴忠 中卫',
+  新疆:'乌鲁木齐 昌吉 吐鲁番 伊犁 博尔塔拉 喀什 阿勒泰 阿克苏 巴音郭楞 克拉玛依 哈密',
+  香港:'香港岛',
+  澳门:'',
+  台湾:'台北 新北 台中 台南 南投 花莲 高雄 屏东',
+};
+const regionNames=new Map(Object.entries(provinces).flatMap(([p,areas])=>areas?areas.split(' ').map(city=>[city,p]):[]));
+const chinaAliases={
+  北京:['beijing'],上海:['shanghai'],天津:['tianjin'],重庆:['重慶','chongqing'],香港:['hong kong','香港特别行政区'],
+  香港岛:['港岛'],澳门:['澳門','macau','macao','澳门特别行政区'],台北:['taipei'],台湾:['台灣','taiwan'],
+  杭州:['hangzhou'],南京:['nanjing'],广州:['guangzhou'],深圳:['shenzhen'],西安:['xian',"xi'an"],
+  成都:['chengdu'],武汉:['wuhan'],苏州:['suzhou'],厦门:['xiamen'],青岛:['qingdao'],昆明:['kunming'],
+  内蒙古:['内蒙古自治区'],广西:['广西壮族自治区'],西藏:['西藏自治区'],宁夏:['宁夏回族自治区'],新疆:['新疆维吾尔自治区'],
+  海南州:['海南藏族自治州'],阿坝:['阿坝州','阿坝藏族羌族自治州'],甘孜:['甘孜州','甘孜藏族自治州'],
+  大兴安岭:['大兴安岭地区'],阿拉善:['阿拉善盟'],西双版纳:['西双版纳州','西双版纳傣族自治州'],
+};
+const chinaAreas=[...Object.keys(provinces),...regionNames.keys()].map(name=>{
+  const suffix=['北京','天津','上海','重庆'].includes(name)?'市':
+    Object.hasOwn(provinces,name)?/^(内蒙古|广西|西藏|宁夏|新疆|香港|澳门)$/.test(name)?'':'省':
+    /^(吉林市|海南州|香港岛|兴安盟|武夷山|大兴安岭|神农架|阿拉善|延边|恩施|湘西|阿坝|甘孜|黔西南|黔南|黔东南|红河|西双版纳|阿里|甘南|海西|海北|黄南|昌吉|伊犁|博尔塔拉|巴音郭楞|喀什|阿克苏|阿勒泰)$/.test(name)?'':'市';
+  return [name,...chinaAliases[name]??[],...suffix?[name+suffix]:[]];
+});
 const atlasAreas = [
+  ['中国',['china'],chinaAreas],
+  ['法国',['france'],[['巴黎','paris']]],
+  ['意大利',['italy','italia'],[['罗马','rome','roma']]],
+  ['韩国',['south korea'],[['首尔','首爾','seoul']]],
+  ['越南',['vietnam'],[['河内','河內','hanoi']]],
+  ['柬埔寨',['cambodia'],[['暹粒','siem reap'],['金边','phnom penh']]],
+  ['新加坡',['singapore'],[]],
   ['日本', ['japan'], [
     ['北海道','hokkaido'],['青森','aomori'],['岩手','iwate'],['宫城','宮城','miyagi'],['秋田','akita'],
     ['山形','yamagata'],['福岛','福島','fukushima'],['茨城','ibaraki'],['栃木','tochigi'],['群马','群馬','gunma'],
@@ -18,13 +79,14 @@ const atlasAreas = [
     ['只见线','只見線','只见线沿线','只見線沿線','jr tadami line','tadami line'],
     ['横滨','横浜','yokohama'],['神户','神戸','kobe'],['镰仓','鎌倉','kamakura'],['箱根','hakone'],
     ['名古屋','nagoya'],['金泽','金沢','kanazawa'],['富士山','mount fuji','mt fuji'],['石垣岛','石垣島','ishigaki'],
-    ['屋久岛','屋久島','yakushima'],
+    ['仓敷','倉敷','kurashiki'],['高松','takamatsu'],['屋久岛','屋久島','yakushima'],['宫津','宮津','miyazu'],['轮岛','輪島','wajima'],
+    ['直岛','直島','naoshima'],['高野山','koyasan'],
     ['奥飞驒','奥飛騨','奥飞騨','okuhida'],['飞驒高山','飛騨高山','高山市','takayama'],
     ['下吕','下呂','gero'],['城崎','kinosaki'],['神锅高原','神鍋高原','kannabe'],
     ['加贺','加賀','kaga'],['白马','白馬','hakuba'],['草津','kusatsu'],['越后汤泽','越後湯沢','echigo yuzawa'],
   ]],
   ['泰国', ['thailand'], [
-    ['曼谷','bangkok','กรุงเทพมหานคร','krung thep'],
+    ['佛统','nakhon pathom'],['曼谷','bangkok','กรุงเทพมหานคร','krung thep'],
     ['大城','大城府','大城古都','阿育塔雅','阿瑜陀呀','阿育陀耶','阿瑜陀耶','阿尤塔亚','阿育他亚','阿瑜陀亚','phra nakhon si ayutthaya','ayutthaya','ayuthaya','พระนครศรีอยุธยา'],
     ['清迈','chiang mai'],['清莱','chiang rai'],['普吉','普吉岛','phuket'],['芭提雅','芭堤雅','pattaya'],
     ['素可泰','sukhothai'],['华欣','hua hin'],['甲米','krabi'],['武里南','buri ram','buriram'],
@@ -37,7 +99,7 @@ const atlasAreas = [
   ]],
   ['土耳其', ['türkiye','turkiye','turkey'], [
     ['伊斯坦布尔','istanbul'],['安卡拉','ankara'],['卡帕多奇亚','卡帕多西亚','cappadocia','kapadokya'],
-    ['安塔利亚','antalya'],['伊兹密尔','izmir'],['棉花堡','pamukkale'],['科尼亚','konya'],
+    ['安塔利亚','antalya'],['贝尔加马','bergama'],['伊兹密尔','izmir'],['棉花堡','pamukkale'],['科尼亚','konya'],
     ['以弗所','埃菲索斯','ephesus'],['博德鲁姆','bodrum'],['布尔萨','bursa'],['费特希耶','fethiye'],
     ['加济安泰普','gaziantep'],['尚勒乌尔法','sanliurfa','şanlıurfa'],['特拉布宗','trabzon'],
   ]],
@@ -47,7 +109,7 @@ const atlasAreas = [
     ['贝尔法斯特','belfast'],['卡迪夫','加的夫','cardiff'],['英国湖区','lake district'],['巨石阵','巨石阵周边','stonehenge'],
   ]],
   ['德国', ['germany','deutschland'], [
-    ['柏林','berlin'],['慕尼黑','munich','münchen'],['汉堡','hamburg'],['法兰克福','frankfurt'],['科隆','cologne','köln'],
+    ['吕贝克','呂貝克','lübeck','lubeck'],['柏林','berlin'],['慕尼黑','munich','münchen'],['汉堡','hamburg'],['法兰克福','frankfurt'],['科隆','cologne','köln'],
     ['德累斯顿','德勒斯登','dresden'],['海德堡','heidelberg'],['纽伦堡','nuremberg','nürnberg'],['波茨坦','potsdam'],
     ['杜塞尔多夫','düsseldorf','dusseldorf'],['斯图加特','stuttgart'],['莱比锡','leipzig'],['菲森','福森','füssen','fussen'],
   ]],
@@ -68,15 +130,13 @@ const atlasAreas = [
     ['希贝尼克','šibenik','sibenik'],['赫瓦尔岛','赫瓦尔','hvar'],['里耶卡','rijeka'],
   ]],
 ];
-const names=[
-  ...atlasAreas.flatMap(([, ,areas])=>areas),
-  ['香港','hong kong'],['香港岛','港岛'],['北京','beijing'],['上海','shanghai'],['杭州','hangzhou'],
-  ['巴黎','paris'],['罗马','rome'],['新加坡','singapore'],['首尔','seoul'],
-  ['暹粒','siem reap'],['金边','phnom penh'],['河内','hanoi'],['台北','taipei'],
-];
+const names=atlasAreas.flatMap(([, ,areas])=>areas);
 const aliases=names.flatMap(([name,...rest])=>[name,...rest].map(label=>[label,name]))
   .sort(([a],[b])=>b.length-a.length);
 const themes=[
+  ['camp',/(?:房车|帐篷|自驾)?(?:露营(?:地点|场地|地|区|点|基地)?|露營(?:地|點|區)?|营地|camping|campsites?)/giu],
+  ['hotspot',/网红(?:打卡)?(?:地点|地|景点|景区|点)?|打卡(?:地点|地|点)|熱門打卡地|網紅打卡地/gu],
+  ['scenic',/旅游景区|风景名胜区|景区|景區|风景区/gu],
   ['lunar',/农历新年|農曆新年|春节(?:期间|假期)?|春節|过年|過年|lunar new year|chinese new year/giu],
   ['khmer',/(?:高棉|吴哥(?:窟)?|柬埔寨(?=式|风))(?:风格?|式|风情|时期|风格特色)?(?:的)?(?:(?:古代|古典|古)?(?:建筑群?|建築群?|寺庙|神庙|佛塔)|历史遗迹|遗址|遗迹|古迹|风格|文化)?|(?:khmer|angkor)(?:[- ]style)?(?: architecture| temples?| ruins?| sites?)?/giu],
   ['temple',/古寺|寺院|寺庙|佛寺|神社|寺廟|庙宇|神庙|temples?|shrines?/giu],
@@ -93,7 +153,7 @@ const themes=[
   ['photo',/摄影|拍照|拍摄|拍片|photography/giu],['garden',/园林|花园|公园|gardens?/giu],
 ];
 // Only this fixed public vocabulary can be passed to the venue researcher.
-const interests={khmer:'高棉风格建筑',temple:'寺庙',heritage:'历史遗迹',modern:'现代建筑',
+const interests={camp:'露营地',hotspot:'网红打卡地',scenic:'景区',khmer:'高棉风格建筑',temple:'寺庙',heritage:'历史遗迹',modern:'现代建筑',
   architecture:'建筑',market:'夜市',food:'当地美食',museum:'博物馆',art:'艺术',sakura:'樱花',
   autumn:'红叶',snow:'雪景',onsen:'温泉',sea:'海滩',hiking:'徒步',night:'夜景',sunset:'日落',
   rail:'铁路摄影',photo:'摄影',garden:'园林',lunar:'春节出游'};
@@ -103,12 +163,10 @@ const atlasLabels=new Set(aliases.filter(([,city])=>atlasCities.has(city)).map((
 const word=label=>/[a-z]/.test(label)?'(?<![a-z])'+label+'(?![a-z])':label;
 const countries=[
   ...atlasAreas.map(([name,aliases,areas])=>[new RegExp([name,...aliases].map(word).join('|'),'iu'),areas.map(([city])=>city).join(' ')]),
-  [/中国/u,'北京 上海 杭州 香港 香港岛 台北'],[/韩国/u,'首尔'],[/意大利/u,'罗马'],
-  [/法国/u,'巴黎'],[/越南/u,'河内'],[/柬埔寨/u,'暹粒 金边'],
 ];
 const countryPattern=countries.map(([pattern])=>pattern.source).join('|');
 const countryPrefix=new RegExp('^(?:'+countryPattern+')(?=.{2})','iu');
-const clean=s=>s.normalize('NFKC').trim().toLowerCase().replace(/臺/g,'台').replace(/風/g,'风').replace(/國/g,'国').replace(/東京都|东京都/gu,'东京').replace(/群馬/gu,'群马')
+const clean=s=>s.normalize('NFKC').trim().toLowerCase().replace(/景點/g,'景点').replace(/臺/g,'台').replace(/風/g,'风').replace(/國/g,'国').replace(/東京都|东京都/gu,'东京').replace(/群馬/gu,'群马')
   .replace(/\bjr\s*(?=只見線|只见线)/gu,'');
 const canonical=label=>aliases.find(([alias])=>alias===label)?.[1]??label;
 
@@ -118,16 +176,22 @@ export function catalogRegion(city,region){
   if(typeof region!=='string')return;
   if(!broad.has(city))return matchesCity(city,region)?city:undefined;
   const value=clean(region).replace(/東京都/gu,'東京');
+  const parts=value.split('·');
+  if(parts[0]==='中国'&&Object.hasOwn(provinces,parts[1])){
+    if(city!=='中国'||parts.length>3||parts.length===3&&regionNames.get(parts[2])!==parts[1])return;
+    return parts.slice(1).join('·');
+  }
   const allowed=countries.find(([pattern])=>pattern.test(city))[1].split(' ');
   const hits=countries.filter(([pattern])=>pattern.test(value));
   if(hits.some(([pattern])=>!pattern.test(city)))return;
+  // Greedy, non-overlapping names prevent 北海 from matching 北海道,
+  // and 海南 from matching the prefecture 海南州 in Qinghai.
   const areas=[];
-  for(const [alias,canonical] of aliases){
-    if(areas.some(a=>a.city===canonical))continue;
-    const at=/[a-z]/.test(alias)?value.search(new RegExp('\\b'+alias+'\\b')):value.indexOf(alias);
-    if(at<0||canonical==='大城'&&/大城市|大城区|大城县/.test(value))continue;
-    if(!allowed.includes(canonical))return;
-    areas.push({city:canonical,at});
+  for(const m of value.matchAll(placePattern)){
+    const name=placeNames.get(m[0]);
+    if(!name||areas.some(a=>a.city===name)||name==='大城'&&/大城市|大城区|大城县/.test(value))continue;
+    if(!allowed.includes(name))return;
+    areas.push({city:name,at:m.index});
   }
   if(!areas.length)return hits.length?city:undefined;
   return areas.sort((a,b)=>a.at-b.at).slice(0,2).map(a=>a.city).join('·');
@@ -162,6 +226,7 @@ function destinations(line) {
     if(unknown)return;
     const cities=found.sort((a,b)=>a.at-b.at).filter((t,i)=>{
       const next=found[i+1];
+      if(next&&regionNames.get(next.city)===t.city&&!rest.slice(t.at,next.at).replace(/[·\s]/gu,''))return false;
       return !(t.city==='北海道'&&next&&/^(札幌|小樽|函馆|旭川|富良野|美瑛|登别|洞爷湖|知床|二世谷)$/u.test(next.city)&&
         !rest.slice(t.at,next.at).trim());
     }).map(t=>t.city);
@@ -238,10 +303,13 @@ export function matchesCity(city,region){
   if(typeof region!=='string'||city==='大城'&&/大城市|大城区|大城县/.test(region))return false;
   if(broad.has(city))return !!catalogRegion(city,region);
   const value=clean(region);
+  if(value.startsWith('中国·')&&(regionNames.has(city)||Object.hasOwn(provinces,city)))
+    return !!catalogRegion('中国',region)&&value.split('·').includes(city);
   const country=countries.filter(([re])=>re.test(value));
   if(country.length&&names.some(([c])=>c===city)&&!country.some(([,list])=>list.split(' ').includes(city)))return false;
-  if(aliases.some(([alias,canonical])=>canonical===city&&
-    (/[a-z]/.test(alias)?new RegExp('\\b'+alias+'\\b').test(value):value.includes(alias))))return true;
+  const found=[...value.matchAll(placePattern)].map(m=>placeNames.get(m[0])).filter(Boolean);
+  if(found.includes(canonical(clean(city))))return true;
+  if(found.length&&atlasCities.has(city))return false;
   return value.replace(countryPrefix,'').startsWith(city);
 }
 
@@ -303,7 +371,18 @@ export function destinationArea(value){
   const [,city,country]=entry;
   return {city,country};
 }
+const placeNames=new Map(aliases);
 const placePattern=new RegExp(geography.map(([alias])=>word(alias)).join('|'),'giu');
+// Only a complete place label can use a country/province prefix as a
+// shortcut. Dates, street names and personal qualifiers cannot be stripped.
+export function atlasLabel(value){
+  const line=normalizeScope(value).replace(/[.!?。]+$/u,'').trim();
+  if(broad.has(line)||atlasLabels.has(line))return line;
+  if(line.replace(placePattern,'').replace(/[·\s]/gu,''))return;
+  const query=publicQuery(line+'旅行攻略');
+  if(query?.cities.length===1&&!query.labels.length)return query.cities[0];
+}
+
 export function publicAreas(value){
   const line=clean(value).replace(/(?:从|由)\s*[\p{L}· ]{1,24}?(?=出发|启程|飞往|前往|去往|往返|来回|到|去)/gu,'')
     .replace(/[\p{L}· ]{2,12}(?:出发|起飞)(?=[,。!?\n]|$)/gu,'');
@@ -322,7 +401,7 @@ export function publicAreas(value){
 export {themes,interests,normalizeScope,atlasLabels,countryPrefix,broad};
 
 // Only canonical public filters can be turned into an anonymous search key.
-const quiet=/小众|冷门|人少|清静|清幽|安静|秘[汤湯]|隐秘|宁静|幽静/u;
+const quiet=/秘境|小眾|小众|冷门|人少|清静|清幽|安静|秘[汤湯]|隐秘|宁静|幽静/u;
 const preference=/小众|冷门|人少|清静|清幽|安静|隐秘|宁静|幽静/gu;
 const textKey=s=>clean(s||'').replace(/\s+/gu,'')
   .replace(/hirayuonsen/gu,'平汤温泉').replace(/shinhotakaonsen/gu,'新穗高温泉');
@@ -337,6 +416,7 @@ export function areaOf(text){
   const countries=new Set(areas.map(a=>a.country));
   if(countries.size!==1)return '';
   const places=[...new Set(areas.filter(a=>a.country!==a.city).map(a=>a.city))];
+  if(places.length===2&&regionNames.get(places[1])===places[0])return places[1];
   return places.length===1?places[0]:areas[0].country;
 }
 
@@ -348,7 +428,7 @@ export function browseQuery(value,scope=''){
   let q=normalizeScope(value);
   if(exclusions.test(q)||personalHistory.test(q)||/实时|最新|实时客流|营业|门票|开放|预定|照片|图片|攻略|小众文化|小众艺术家|[“”"'「」『』]/u.test(q))return;
   const secluded=quiet.test(q);
-  q=q.replace(/秘[汤湯]/gu,'温泉').replace(preference,' ')
+  q=q.replace(/(?:小众|小眾|冷门)?秘境|小[众眾](?=\s*$)/gu,'景点').replace(/秘[汤湯]/gu,'温泉').replace(preference,' ')
     .replace(/泡湯|溫泉|温泉乡|温泉地/gu,'温泉').replace(/拍车机位/gu,'火车机位')
     .replace(/滑雪场?|雪场/gu,'玩雪').replace(/查一?下|搜一?下|找一?下|帮我搜|^搜|^查|一点儿?|小镇里的|比较|几家|几座|一些|有点|有没有|去哪儿|哪里有|有什么|来点|一批|找些|一家|几处|看看有|来一些/gu,' ');
   const labels=[];

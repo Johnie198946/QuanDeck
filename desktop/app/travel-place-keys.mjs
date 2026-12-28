@@ -5,6 +5,9 @@ import {articleAlias,textKey} from './travel-query.mjs';
 // user's message, trip id, coordinates or pasted URL are never search keys.
 export const publicKey=(...parts)=>createHash('sha256').update(JSON.stringify(['qd.places.1',...parts])).digest('hex');
 export const filterKey=({city,labels,secluded})=>publicKey('browse',city||'',[...labels].sort(),!!secluded);
+// A public listing can cover multiple venues. A detail must bind all
+// three fields to the same reviewed card, even for old saved selections.
+export const venueIdentity=({name,region,source})=>JSON.stringify([region,name,source]);
 export function spelling(row){
   const url=new URL(row.source);
   const names=new Set([row.name,row.local,articleAlias(url)].map(textKey).filter(s=>s.length>=2&&s.length<=96));

@@ -19,7 +19,7 @@ export function SavedPlaceThumb({place}:{place:ReadingPlace}){
     }else if(area&&!place.placeId)question=area.city;
   }
   const {rows}=useTripPlaces(question);
-  const exact=source&&rows.find(r=>r.source===source&&r.point[0]===place.lon&&r.point[1]===place.lat);
+  const exact=source&&rows.find(r=>r.source===source&&r.point&&r.point[0]===place.lon&&r.point[1]===place.lat);
   const cover=exact?catalogPhoto(exact.photo):area&&!source?areaCover(question,rows):undefined;
   return <PlaceThumb place={cover?{...place,catalogPhoto:cover}:place}/>;
 }

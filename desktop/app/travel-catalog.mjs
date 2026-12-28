@@ -47,6 +47,28 @@ export function publicVenuePage(value){
   if(href.startsWith('https://')&&!/\.(?:pdf|jpe?g|png|webp|gif|svg)(?:[?#]|$)/i.test(href))return href;
 }
 
+// These supplements are exclusive to the operator-reviewed snapshot.
+// No visitor text, link markup, executable instructions or arbitrary fields
+// can cross the bridge. They are not copied to receipts or publications.
+export function visitNotes(value,now=Date.now()/1000){
+  if(!value||!Number.isSafeInteger(value.checked)||value.checked<=now-180*86400||value.checked>now+300||
+    !Array.isArray(value.references)||value.references.length<1||value.references.length>5)return;
+  const guide={checked:value.checked};
+  for(const field of ['food','activity','transit','stay','caution']){
+    const text=plain(value[field],220);
+    if(text.length<6)return;
+    guide[field]=text;
+  }
+  const references=[];
+  for(const ref of value.references){
+    if(!Array.isArray(ref)||ref.length!==2)return;
+    const name=plain(ref[0],52),href=publicVenuePage(ref[1]);
+    if(!name||!href)return;
+    if(!references.some(r=>r[1]===href))references.push([name,href]);
+  }
+  return {...guide,references};
+}
+
 function photoRef(photo,name){
   if(!photo)return null;
   const src=url(photo.url),page=url(photo.page);
@@ -195,7 +217,7 @@ const full=card=>!!(card.photo&&card.fee&&card.hours);
 // immediately repeat an unsuccessful search.
 const currentEnough=card=>card.atlas===1||full(card)||card.recorded>Date.now()/1000-86400;
 function sameVenue(a,b){
-  if(a.atlas===1&&b.atlas===1&&a.source===b.source)return true;
+  if(a.atlas===1&&b.atlas===1&&a.source===b.source&&a.point&&b.point)return true;
   if(a.key!==b.key||fold(a.region)!==fold(b.region))return false;
   const guide=publisherGuide(a);
   return !!guide&&guide.url===publisherGuide(b)?.url||
@@ -218,7 +240,8 @@ export function selection(items,topics,limit,seen){
       if(!clean||row.photo&&!clean.photo||row.fee&&!clean.fee||row.hours&&!clean.hours||
         seen&&alreadySeen(clean,seen))continue;
       if(row.recorded<Date.now()/1000-7*86400)clean.fee=clean.hours=clean.feeSource=clean.hoursSource='';
-      const point=reviewed&&/^https:\/\/(?:ja|en|th)\.wikipedia\.org\/wiki\//.test(clean.source)&&
+      if(reviewed&&row.kind==='露营地')clean.kind=row.kind;
+      const point=reviewed&&/^https:\/\/(?:ja|en|th|zh)\.wikipedia\.org\/wiki\//.test(clean.source)&&
         Array.isArray(row.point)&&row.point.length===2&&row.point.every((x,i)=>Number.isFinite(x)&&Math.abs(x)<=(i?90:180))&&
         row.point.some(x=>x!==0)?row.point:undefined;
       const timing=reviewed&&point&&readTiming(row.timing,url,plain);

@@ -1,11 +1,11 @@
 import {useEffect,useState,type ReactNode} from 'react';
 import {atlasGuideKey,guideForPlace,type AtlasGuide,type GuidePage} from '../../../src/data/atlasGuide';
+import {useTripPlaces} from '../useTripPlaces';
 import type {StudioPlace} from '../../../src/data/travelStudio';
 import {Icon} from '../../../src/components/ui/Icon';
 import './visit-guide.css';
 
-// No catalogue scan and no third-party guide request when a card is opened.
-// The public guide book is shipped in independently loaded, local pages.
+// Existing offline pages remain available if a supplement cannot be read.
 const pages=import.meta.glob<GuidePage>('../../../src/data/atlasGuides/*.json',{import:'default'});
 const opened=new Map<string,GuidePage>();
 export function useVisitGuide(place:StudioPlace){
@@ -24,6 +24,30 @@ export function useVisitGuide(place:StudioPlace){
     return ()=>{live=false};
   },[bucket]);
   return bucket?guideForPlace(place,opened.get(bucket)):undefined;
+}
+
+// No lookup for a personal pin, a manually changed address or an ordinary
+// note. The native reader requires a reviewed name/region/source digest.
+export function VisitSupplement({place}:{place:StudioPlace}){
+  const publicCard=place.profile.catalogAt&&!place.point.personalPin&&!place.capture?.pin&&
+    !place.capture?.fields.includes('address');
+  const source=publicCard?(place.point.openSource||place.sources[0]?.[2]):undefined;
+  const {guide}=useTripPlaces(source?place.name:'',source?place.region:'','guide',source);
+  if(!guide)return null;
+  const wiki=guide.references.some(([,url])=>/\.wiki(?:pedia|voyage)\.org\//.test(url));
+  return <section className="qds-atlas-guide" aria-label="吃住与出行攻略">
+    <h3>{place.kind==='露营地'?'营地补给与活动':'当地吃喝与游玩'}</h3>
+    <p>{guide.food}</p><p>{guide.activity}</p>
+    <dl className="qds-atlas-guide-facts">
+      <div><dt>怎么去</dt><dd>{guide.transit}</dd></div>
+      <div><dt>住哪里</dt><dd>{guide.stay}</dd></div>
+      <div><dt>注意事项</dt><dd>{guide.caution}</dd></div>
+    </dl>
+    <details className="qds-sources"><summary>攻略来源 · {new Date(guide.checked*1000).toLocaleDateString('zh-CN')} 核对</summary>
+      {guide.references.map(([label,url])=><a key={url} href={url} target="_blank" rel="noreferrer">{label} ↗</a>)}
+      {wiki&&<a href="https://creativecommons.org/licenses/by-sa/4.0/" target="_blank" rel="noreferrer">维基百科与维基导游贡献者 · 摘编自公开资料 · CC BY-SA 4.0 ↗</a>}
+    </details>
+  </section>;
 }
 
 export function VisitGuide({guide,children,onFacts}:{guide:AtlasGuide;children?:ReactNode;onFacts:()=>void}){

@@ -25,11 +25,11 @@ export function searchRound(places:StudioPlace[],batch:StudioResult){
 // No new subject may be inferred from a clipping that only mentions a theme.
 function fromRow(row:AtlasRow){
     const place=selectedPlace({label:row.local||row.name,address:row.region+' '+(row.local||row.name),
-      lat:row.point[1],lon:row.point[0],openSource:row.source},row.region,[],'atlas');
+      lat:row.point?.[1],lon:row.point?.[0],openSource:row.source},row.region,[],'atlas');
     place.name=row.name;
     place.kind=row.kind;
     place.summary=place.profile.play=row.play;
-    place.profile.photos=[row.photo];
+    place.profile.photos=row.photo?[row.photo]:[];
     place.profile.fit={reason:row.reason};
     place.profile.catalogAt=new Date(row.recorded*1000).toISOString();
     place.sources=[['atlas',row.name,row.source]];
@@ -42,7 +42,7 @@ function fromRow(row:AtlasRow){
     return place;
 }
 function existingRow(row:AtlasRow,current:StudioPlace[]){
-  const old=current.find(p=>p.point.openSource===row.source||p.name===row.name&&p.region===row.region);
+  const old=current.find(p=>row.point&&p.point.openSource===row.source||p.name===row.name&&p.region===row.region);
   if(!old||!row.timing||old.point.openSource!==row.source||old.capture?.pin||
     old.capture?.fields.some(f=>f==='hours'||f==='address')||
     (old.profile.timing?.checked??0)>=row.timing.checked)return old;
@@ -62,7 +62,7 @@ export function matchTripPlaces(text:string,current:StudioPlace[],exact=false,ro
     try{
       const url=new URL(link);
       if(url.protocol!=='https:'||url.username||url.password)return ' ';
-      const known=rows.find(row=>row.source===url.origin+url.pathname);
+      const known=rows.find(row=>row.point&&row.source===url.origin+url.pathname);
       return ' '+(known?known.name:article(url))+' ';
     }catch{return ' '}
   }));
@@ -122,7 +122,7 @@ export function mapCandidates(query:string,places:StudioPlace[],center?:StudioPl
   for(const p of places)if(p.key!==center.key)add(p.point.openSource,p.name,p.region,distanceKm(center,p),
     clean([p.name,p.local,p.kind,p.summary,p.region].join(' ')),()=>p);
   for(const row of rows){
-    if(!fresh(row))continue;
+    if(!fresh(row)||!row.point)continue;
     const match=clean([row.name,row.local,row.region,row.kind,row.play].join('·'));
     add(row.source,row.name,row.region,kmTo(center,row.point[0],row.point[1]),match,()=>existingRow(row,places)??fromRow(row));
   }

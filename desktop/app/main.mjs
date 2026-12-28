@@ -1645,7 +1645,7 @@ if (ownsInstance) app.whenReady().then(async () => {
   });
   const readPlaces=placeReader(()=>online.travelCatalog());
   handle('knowledge-travel-places', input=>{
-    if(maintenanceActive||!input||!['suggest','material','near'].includes(input.kind))return {rows:[]};
+    if(maintenanceActive||!input||!['suggest','material','near','guide'].includes(input.kind))return {rows:[]};
     const {kind,question,center,area,nearPage}=input;
     if(nearPage!==undefined&&(kind!=='near'||!Number.isInteger(nearPage)||nearPage<0||nearPage>3))return {rows:[]};
     return readPlaces({kind,question,center,area,nearPage});

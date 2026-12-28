@@ -2,7 +2,8 @@
 import {writeFileSync,readFileSync} from 'node:fs';
 import {pathToFileURL} from 'node:url';
 import {articleAlias,interests,textKey,themes} from '../desktop/app/travel-query.mjs';
-import {publicKey,filterKey,mark,spelling} from '../desktop/app/travel-place-keys.mjs';
+import {venueTopic} from '../desktop/app/travel-topics.mjs';
+import {publicKey,filterKey,mark,spelling,venueIdentity} from '../desktop/app/travel-place-keys.mjs';
 
 const scenic=/山间|山谷|村落|村里|村内|山村|小村|村庄|温泉村|溪谷|山里|林间|河谷|分散|田野|山脚|小镇|小巷|静谧|僻静|偏远/u;
 const nounHints={
@@ -15,6 +16,9 @@ const nounHints={
   rail:/铁路摄影|只见线|只见站|拍火车|行车机位|铁道摄影|桥上.{0,8}列车|列车.{0,8}构图/,photo:/摄影|取景|拍摄|机位|拍照/,
 };
 function fitsTheme(row,label,text){
+  // A mention such as “禁止露营” or “离开景区” is not a designation.
+  if(row.tags?.includes(label))return true;
+  if(['camp','hotspot','scenic'].includes(label))return false;
   if(label==='onsen')return row.kind==='温泉'&&!/瀑布|地狱|喷气口|长廊|观赏泉/.test(row.name+row.play);
   const re=nounHints[label]??themes.find(([name])=>name===label)?.[1];
   return !!re&&text.search(re)!==-1;
@@ -43,10 +47,26 @@ export function buildTopics(venues){
     allowed.add(key.slice(0,32));
     return key;
   }
-  const themesToCheck=[...Object.keys(interests).filter(t=>t!=='lunar'),'shortwalk'];
+  const themesToCheck=[...themes.map(([id])=>id).filter(t=>t!=='lunar'),'shortwalk'];
+  const shared=new Set(),paths=new Set();
+  const mapped=venues.filter(r=>r.point&&!r.guideOnly);
   for(const row of venues){
+    if(row.guideOnly)continue;
+    const {path}=spelling(row);
+    if(paths.has(path))shared.add(path);
+    paths.add(path);
+  }
+  for(const row of venues){
+    if(row.guide)index(allow('guide',venueIdentity(row)),row);
+    if(row.guideOnly)continue;
+    if(!row.point&&row.guide)allow('area',venueIdentity(row));
     const {names,path}=spelling(row);
-    index(allow('source',path),row);
+    // Never infer a whole list of camps from a single press release.
+    if(!shared.has(path))index(allow('source',path),row);
+    for(const alias of row.aliases??[]){
+      const value=textKey(alias);
+      if(value.length>=2&&value.length<=96)names.add(value);
+    }
     for(const value of names){
       index(allow('name',value),row);
       let sum=0;
@@ -56,19 +76,26 @@ export function buildTopics(venues){
     }
     // Never send a map viewport or the user's location. Only public places
     // may act as centres. The UI applies the smaller radius after receipt.
-    const near=allow('near',path);
-    const close=venues.filter(p=>p.id!==row.id).map(p=>({p,km:distance(row.point,p.point)}))
-      .filter(({km})=>km<=50).sort((a,b)=>a.km-b.km);
-    for(const {p,km} of close.slice(0,24))index(near,p,-km);
+    if(row.point&&!shared.has(path)){
+      const near=allow('near',path);
+      const close=mapped.filter(p=>p.id!==row.id).map(p=>({p,km:distance(row.point,p.point)}))
+        .filter(({km})=>km<=50).sort((a,b)=>a.km-b.km);
+      for(const {p,km} of close.slice(0,24))index(near,p,-km);
+    }
     const text=[row.kind,row.name,row.play,row.reason].join('·');
     const labels=themesToCheck.filter(t=>fitsTheme(row,t,text));
-    const quiet=scenic.test(text);
+    const quiet=row.tags?row.tags.includes('quiet'):scenic.test(text);
     const calm=Number(/村里|村内|温泉村|分散|小村|溪谷|僻静/.test(text))*4+
       Number(/山里|山间|林间|山谷|河谷/.test(text))*2;
     for(const tags of combinations(labels)){
       const score=Number(tags.some(t=>interests[t]===row.kind||row.name.includes(interests[t])))+
         Number(tags.includes('rail')&&/机位|列车|拍摄/.test(row.play));
       for(const city of new Set(['',...row.region.split('·')])){
+        if(row.tags&&city&&!tags.includes('shortwalk')){
+          const weight=tags.length?score:Number(row.tags.includes('scenic'))*3+
+            Number(row.tags.includes('hotspot'))*2+Number(!!row.point);
+          index(venueTopic(city,tags),row,weight,true);
+        }
         if(tags.length)index(filterKey({city,labels:tags}),row,score,true);
         if(quiet)index(filterKey({city,labels:tags,secluded:true}),row,calm+score,true);
       }

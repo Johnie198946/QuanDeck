@@ -1,17 +1,24 @@
 import {readFileSync} from 'node:fs';
 import {readTravelPage} from './online-client.mjs';
-import {selection} from './travel-catalog.mjs';
-import {filterKey,permitSearch} from './travel-place-keys.mjs';
-import {areaOf,atlasLabels,broad,browseQuery,destinationArea,textKey,normalizeScope,routeQuery} from './travel-query.mjs';
+import {publicVenuePage,selection,visitNotes} from './travel-catalog.mjs';
+import {filterKey,permitSearch,venueIdentity} from './travel-place-keys.mjs';
+import {freshPlace,areaOf,atlasLabel,browseQuery,destinationArea,textKey,routeQuery} from './travel-query.mjs';
 import {travelTopics} from './travel-topics.mjs';
 
 let gate;
 function plan({question,area='',kind='chat',center}){
-  if(!['chat','suggest','material','near'].includes(kind)||typeof question!=='string'||
+  if(!['chat','suggest','material','near','guide'].includes(kind)||typeof question!=='string'||
     question.length>(kind==='material'?50000:110)||typeof area!=='string'||area.length>640)return;
   // This file only permits public tokens. It has no venue, coordinate,
   // ranking or mapping to a result. Only the HTTPS response supplies rows.
   gate??=permitSearch(JSON.parse(readFileSync(new URL('./travel-search-allow.json',import.meta.url),'utf8')));
+  if(kind==='guide'){
+    if(!area||typeof center!=='string'||!publicVenuePage(center))return;
+    const identity=venueIdentity({name:question,region:area,source:center});
+    const key=gate.approved('guide',identity);
+    if(key)return {keys:[key],identity};
+    return;
+  }
   if(kind==='near'){
     if(typeof center!=='string'||center.length>1200)return;
     const key=gate.approved('near',center);
@@ -29,14 +36,15 @@ function plan({question,area='',kind='chat',center}){
   }
   const literal=textKey(q.replace(/^(?:请|帮我|我)?(?:查一下|找一下|搜索|搜一下|看看|想去|查查|找找|查|搜|找)/u,'').replace(/[?？。!！]+$/u,''));
   const named=gate.approved('name',literal);
-  if(named)return {keys:[named],named:true,preferred:areaOf(area)};
+  const label=(kind==='suggest'&&destinationArea(q)?.city)||atlasLabel(q);
+  const destination=label&&travelTopics(label+'旅行攻略')?.[0];
+  if(named){
+    // A city and a landmark abroad may share a name (e.g. 眉山).
+    return {keys:destination?[destination.key,named]:[named],named:true,preferred:areaOf(area)};
+  }
   const filter=browseQuery(q,area);
   if(filter)return {...filter,keys:[filterKey(filter)]};
-  const label=(kind==='suggest'&&destinationArea(q)?.city)||normalizeScope(q).replace(/[.!?。]+$/u,'').trim();
-  if(broad.has(label)||atlasLabels.has(label)){
-    const topic=travelTopics(label+'旅行攻略')?.[0];
-    if(topic)return {keys:[topic.key],city:topic.city};
-  }
+  if(destination)return {keys:[destination.key],city:destination.city};
   if(kind==='suggest'){
     const key=gate.approved('start',literal);
     if(key)return {keys:[key],named:true,preferred:areaOf(area)};
@@ -54,6 +62,9 @@ function reviewed(items,keys,city,seen){
       if(!country||country.length>64)continue;
       const [card]=selection([item],[{city:country,key}],1,seen);
       if(card?.point&&card.photo)rows.push(card);
+      // Some parks have no single arrival point, and a published campsite
+      // list supplies neither coordinates nor a reusable photograph.
+      else if(card&&item.point==null&&gate.approved('area',venueIdentity(card))&&visitNotes(item.guide))rows.push(card);
     }
   }
   return rows;
@@ -93,6 +104,14 @@ export async function queryPlaces(catalog,request,signal,seen){
   if(!catalog)return failure;
   try{
     return await readTravelPage(signal,async stop=>{
+      if(spec.identity){
+        const result=await catalog.search(keys,stop);
+        if(result?.local||!Array.isArray(result?.items)||result.items.length>6)return failure;
+        const group=result.items.filter(row=>row?.atlas===1&&row.key===keys[0]);
+        if(group.length!==1||!freshPlace(group[0])||venueIdentity(group[0])!==spec.identity)return {rows:[]};
+        const guide=visitNotes(group[0].guide);
+        return guide?{rows:[],guide}:{rows:[]};
+      }
       if(spec.route)return alongRoute(catalog,spec,stop,seen);
       let nextNearPage;
       const rows=[],sources=new Set();
@@ -104,7 +123,9 @@ export async function queryPlaces(catalog,request,signal,seen){
           const result=await catalog.search(batch,stop,page);
           if(result?.local||!Array.isArray(result?.items)||result.items.length>batch.length*6)throw Error('Invalid catalogue');
           for(const row of reviewed(result.items,batch,spec.city,seen)){
-            if(!sources.has(row.source)){rows.push(row);sources.add(row.source)}
+            if(request.kind==='near'&&!row.point)continue;
+            const id=row.point?row.source:venueIdentity(row);
+            if(!sources.has(id)){rows.push(row);sources.add(id)}
           }
           if(rows.length>=limit||result.items.filter(r=>r?.atlas===1).length<6)break;
           if(nearPage!==undefined&&page<3)nextNearPage=page+1;

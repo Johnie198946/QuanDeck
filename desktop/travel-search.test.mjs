@@ -3,7 +3,9 @@ import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {queryPlaces,placeReader} from './app/travel-search.mjs';
 import {fixtureCatalog} from '../tests/fixtures/atlas/catalog.mjs';
-import {filterKey} from './app/travel-place-keys.mjs';
+import {buildTopics} from '../scripts/build-travel-topics.mjs';
+import {browseQuery,areaOf,matchesCity} from './app/travel-query.mjs';
+import {filterKey,publicKey,venueIdentity,permitSearch} from './app/travel-place-keys.mjs';
 import {composeStudio} from './app/travel-studio.mjs';
 import {APP_FILES} from '../scripts/clean-release.mjs';
 
@@ -100,4 +102,73 @@ test('a slow endpoint releases a guest with an honest network message and no loc
   t.mock.timers.tick(2200);
   await assert.rejects(pending,/在线地点库/);
   assert(seen.aborted);
+});
+
+test('reviewed guides bind name, area and source, without accepting visitor text, stale or swapped answers',async()=>{
+  const first=fixtureCatalog.search([key]).items[0];
+  const guide={
+    checked:Math.floor(Date.now()/1000),food:'站前热茶和当地的荞麦面。',activity:'可以继续走山脚开放的步道。',
+    transit:'确认旅馆的接车站后乘车。',stay:'在车站或山麓选择适合的汤宿。',caution:'雪后出发先核实交通条件。',
+    references:[['公开资料',first.source]],
+  };
+  const input={question:first.name,area:first.region,kind:'guide',center:first.source};
+  const approved=publicKey('guide',venueIdentity(first));
+  const calls=[];
+  let patch={};
+  const catalog={search(keys){
+    calls.push(keys);
+    return {items:[{...first,key:approved,guide,...patch}]};
+  }};
+  assert.deepEqual(await queryPlaces(catalog,input),{rows:[],guide});
+  assert.deepEqual(calls,[[approved]]);
+  for(const change of [{question:'新的个人地点'},{area:first.region+'·附注'},{center:first.source+'?token=bad'},{center:'file:///bad'}]){
+    assert.deepEqual(await queryPlaces(catalog,{...input,...change}),{rows:[]});
+  }
+  assert.equal(calls.length,1);
+  for(patch of [{name:'其他地点'},{region:'其他地区'},{key},{source:'https://example.org/other'},
+    {atlas:0},{recorded:1},{guide:{...guide,checked:1}},{guide:{...guide,checked:guide.checked+1000}},
+    {guide:{...guide,stay:'个人笔记的住址'}},{guide:{...guide,caution:''}},
+    {guide:{...guide,references:[['说明','javascript:alert(1)']]}}]){
+    assert.deepEqual(await queryPlaces(catalog,input),{rows:[]});
+  }
+  assert.deepEqual(await queryPlaces({search(){throw Error('closed')}},input),{rows:[],unavailable:true});
+});
+
+test('a shared reference is not a unique venue, a mention of a ban is not a camp',()=>{
+  const source='https://www.mct.gov.cn/sample';
+  const common={source,region:'中国·浙江·杭州',local:'',play:'这里不能露营。',guide:true,reason:'看水面和倒影。'};
+  const rows=['演示北区','演示南区','另一个公园'].map((name,i)=>({...common,id:String(i),name,
+    kind:i===2?'公园':'露营地',tags:i===2?['quiet']:['camp']}));
+  const detail={...common,id:'extra',name:'示例餐厅',guideOnly:true};
+  const {entries,permits}=buildTopics([...rows,detail]);
+  const gate=permitSearch(permits);
+  for(const token of ['source','near'])assert.equal(gate.approved(token,source),undefined);
+  const result=k=>entries.filter(row=>row[0]===k).map(row=>row[1]);
+  assert.deepEqual(result(filterKey(browseQuery('浙江露营地'))),['0','1']);
+  assert.deepEqual(result(filterKey(browseQuery('浙江小众秘境'))),['2']);
+  assert.equal(gate.approved('name',detail.name),undefined);
+  for(const row of [...rows,detail]){
+    const identity=venueIdentity(row);
+    assert.deepEqual(result(gate.approved('guide',identity)),[row.id]);
+    assert.equal(!!gate.approved('area',identity),!row.guideOnly);
+  }
+});
+
+test('four public searches in each Chinese region keep administrative scope and reject private qualifiers',()=>{
+  const areas='北京 天津 河北 山西 内蒙古 辽宁 吉林 黑龙江 上海 江苏 浙江 安徽 福建 江西 山东 河南 湖北 湖南 广东 广西 海南 重庆 四川 贵州 云南 西藏 陕西 甘肃 青海 宁夏 新疆 香港 澳门 台湾'.split(' ');
+  for(const city of areas)for(const [label,tag] of [['景区','scenic'],['露营点','camp'],['网红打卡地','hotspot'],['小众秘境','']]){
+    const q=browseQuery(city+label);
+    assert.equal(q?.city,city);
+    assert.deepEqual(q.labels,tag?[tag]:[]);
+    assert.equal(q.secluded,!tag);
+  }
+  assert.equal(areaOf('中国·四川·眉山'),'眉山');
+  assert.equal(areaOf('中国·广西·北海'),'北海');
+  assert.equal(browseQuery('广东省露营地').city,'广东');
+  assert.equal(matchesCity('北海','日本·北海道·札幌'),false);
+  assert.equal(matchesCity('海南','中国·青海·海南州'),false);
+  assert.equal(matchesCity('中国','中国·广东·杭州'),false);
+  for(const q of ['我家附近的营地','不要去四川露营地','浙江露营地今晚还有位置吗','云南小众艺术家','上海露营订单号12345678']){
+    assert.equal(browseQuery(q),undefined,q);
+  }
 });

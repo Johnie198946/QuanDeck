@@ -62,7 +62,9 @@ export function exactAtlasChoices(query:string,known:PlaceChoice[],rows:AtlasRow
   const term=fold(query);
   if(!term)return known;
   if(rows.length){
-    const list:PlaceChoice[]=rows.slice(0,6).map(row=>{
+    const list:PlaceChoice[]=rows.slice(0,6).flatMap<PlaceChoice>(row=>{
+      // A named area without a verified point is not a destination pin.
+      if(!row.point||!row.photo)return [];
       const {photo,point:[lon,lat]}=row;
       return {row,place:{label:row.name,lat,lon,address:row.region,openSource:row.source,
           locationType:row.kind,catalogPhoto:catalogPhoto(row.photo)},

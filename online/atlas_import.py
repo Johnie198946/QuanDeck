@@ -19,8 +19,8 @@ from io import BytesIO
 from pathlib import Path
 from urllib.parse import urlsplit
 
-from .atlas import MAX_AGE, MEDIA_BASE, MEDIA_NAME, Atlas
-from .travel import KEY, card, require
+from .atlas import MAX_AGE, MEDIA_BASE, MEDIA_NAME
+from .travel import KEY, card, link, require, text
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS media(
@@ -28,10 +28,12 @@ CREATE TABLE IF NOT EXISTS media(
 );
 CREATE TABLE IF NOT EXISTS venues(
  id TEXT PRIMARY KEY, identity TEXT UNIQUE NOT NULL,
- country TEXT NOT NULL, revision INTEGER NOT NULL, source TEXT UNIQUE NOT NULL,
- lat REAL NOT NULL, lon REAL NOT NULL, checked INTEGER NOT NULL,
- payload TEXT NOT NULL, photo TEXT REFERENCES media(file)
+ country TEXT NOT NULL, revision INTEGER NOT NULL, source TEXT NOT NULL,
+ lat REAL, lon REAL, checked INTEGER NOT NULL,
+ payload TEXT NOT NULL, photo TEXT REFERENCES media(file),
+ CHECK ((lat IS NULL) = (lon IS NULL))
 );
+CREATE UNIQUE INDEX IF NOT EXISTS articles ON venues(source) WHERE id LIKE 'Q%';
 CREATE INDEX IF NOT EXISTS covers ON venues(photo,checked);
 CREATE TABLE IF NOT EXISTS memberships(
  topic TEXT NOT NULL, venue TEXT NOT NULL REFERENCES venues(id) ON DELETE CASCADE,
@@ -57,6 +59,23 @@ COUNTRIES = dict(
         strict=True,
     )
 )
+COUNTRIES.update(
+    CN="中国", FR="法国", IT="意大利", KR="韩国", VN="越南", KH="柬埔寨", SG="新加坡"
+)
+CAMP_SOURCES = {
+    "www.mct.gov.cn",
+    "www.beijing.gov.cn",
+    "www.tj.gov.cn",
+    "www.gov.mo",
+    "www.meet-in-shanghai.net",
+    "www.nordencamp.com",
+    "zh.wikipedia.org",
+    "ent.cctv.com",
+    "news.cctv.com",
+    "business.cctv.com",
+    "local.cctv.com",
+    "jingji.cctv.com",
+}
 OPEN = {
     "CC0": "publicdomain/zero/1.0",
     "Public domain": "publicdomain/mark/1.0",
@@ -101,10 +120,46 @@ def verified_photo(photo, root):
     return filename, data
 
 
+def visit_notes(value, now):
+    fields = {"food", "activity", "transit", "stay", "caution"}
+    require(
+        isinstance(value, dict) and set(value) == fields | {"checked", "references"}
+    )
+    checked = value["checked"]
+    require(type(checked) is int and now - MAX_AGE < checked <= now + 300)
+    guide = {field: text(value[field], 220) for field in fields}
+    require(all(len(s) >= 6 for s in guide.values()))
+    refs = value["references"]
+    require(isinstance(refs, list) and 1 <= len(refs) <= 5)
+    clean = []
+    for pair in refs:
+        require(isinstance(pair, list) and len(pair) == 2)
+        clean.append([text(pair[0], 52), link(pair[1])])
+    require(len({r[1] for r in clean}) == len(clean))
+    return {**guide, "checked": checked, "references": clean}
+
+
+def public_identity(row):
+    return json.dumps(
+        [row["region"], row["name"], row["source"]],
+        ensure_ascii=False,
+        separators=(",", ":"),
+    )
+
+
+def guide_key(row):
+    data = json.dumps(
+        ["qd.places.1", "guide", public_identity(row)],
+        ensure_ascii=False,
+        separators=(",", ":"),
+    )
+    return hashlib.sha256(data.encode()).hexdigest()
+
+
 def checked_item(item, root, now):
     require(
         isinstance(item, dict)
-        and set(item)
+        and set(item) - {"guide"}
         == {
             "id",
             "country",
@@ -117,7 +172,15 @@ def checked_item(item, root, now):
         }
     )
     uid = item["id"]
-    require(isinstance(uid, str) and re.fullmatch(r"Q[1-9]\d{0,12}", uid))
+    require(
+        isinstance(uid, str) and re.fullmatch(r"Q[1-9]\d{0,12}|[CR][a-f0-9]{64}", uid)
+    )
+    guide = visit_notes(item["guide"], now) if "guide" in item else None
+    article = uid.startswith("Q")
+    supplement = uid.startswith("R")
+    located = item["lat"] is not None or item["lon"] is not None
+    require(article or (guide and not located))
+    require(located or guide)
     cc = item["country"]
     require(cc in COUNTRIES)
     require(type(item["revision"]) is int and item["revision"] > 0)
@@ -126,23 +189,80 @@ def checked_item(item, root, now):
     )
     for name, bound in (("lat", 90), ("lon", 180)):
         val = item[name]
-        require(type(val) in (float, int) and math.isfinite(val) and abs(val) <= bound)
+        if located:
+            require(
+                type(val) in (float, int) and math.isfinite(val) and abs(val) <= bound
+            )
+    require(not located or item["lat"] != 0 or item["lon"] != 0)
     topics = item["topics"]
-    require(isinstance(topics, dict) and 1 <= len(topics) <= 128)
+    require(isinstance(topics, dict) and 1 <= len(topics) <= 2048)
     for key, rank in topics.items():
-        require(KEY.fullmatch(key) and type(rank) is int and 0 <= rank <= 1000000)
+        require(
+            isinstance(key, str)
+            and KEY.fullmatch(key)
+            and type(rank) is int
+            and 0 <= rank <= 1000000
+        )
     value = item["card"]
     require(isinstance(value, dict) and "key" not in value)
+    if supplement:
+        # A source-only note can enrich an existing card. No extension of a
+        # short-lived submission, publication data, point, image or feed slot.
+        require(set(value) == {"region", "name", "source"})
+        row = {
+            "region": text(value["region"], 64),
+            "name": text(value["name"], 64),
+            "source": link(value["source"]),
+            "local": "",
+            "guide": guide,
+        }
+        key = guide_key(row)
+        require(uid == "R" + key and set(topics) == {key})
+        require(
+            row["region"].split("·")[0] == COUNTRIES[cc] or "·" not in row["region"]
+        )
+        return (
+            uid,
+            key,
+            cc,
+            item["revision"],
+            row["source"],
+            None,
+            None,
+            item["checked"],
+            location_payload(row, None, None),
+            None,
+        ), None
+    if not article:
+        require(value.get("kind") == "露营地" and cc == "CN" and not value.get("photo"))
+        # Do not expand the public submission allowlist.
+        value = {**value, "kind": "自然"}
     _, identity, row = card({**value, "key": next(iter(topics))})
-    require(row["region"].startswith(COUNTRIES[cc] + "·"))
+    require(
+        row["region"].startswith(COUNTRIES[cc] + "·")
+        or cc == "SG"
+        and row["region"] == "新加坡"
+    )
+    if guide:
+        row["guide"] = guide
     # Admission prices and opening schedules go through the short-lived flow.
     require(not row["hours"] and not row["fee"])
     source = urlsplit(row["source"])
-    require(
-        source.hostname in {"en.wikipedia.org", "ja.wikipedia.org", "th.wikipedia.org"}
-        and source.path.startswith("/wiki/")
-        and not source.query
-    )
+    require(not source.query)
+    if article:
+        require(
+            source.hostname
+            in {
+                "en.wikipedia.org",
+                "ja.wikipedia.org",
+                "th.wikipedia.org",
+                "zh.wikipedia.org",
+            }
+        )
+        require(source.path.startswith("/wiki/") and len(source.path) > 6)
+    else:
+        require(source.hostname in CAMP_SOURCES and uid == "C" + guide_key(row))
+        row["kind"] = "露营地"
     require(bool(value["photo"]) == bool(row["photo"]))
     filename, data = verified_photo(row["photo"], root)
     # Only the reviewed index can supply coordinates. The public submission
@@ -164,7 +284,7 @@ def checked_item(item, root, now):
 
 def location_payload(row, lon, lat):
     return json.dumps(
-        {**row, "point": [float(lon), float(lat)]},
+        row if lon is None else {**row, "point": [float(lon), float(lat)]},
         ensure_ascii=False,
         sort_keys=True,
         separators=(",", ":"),
@@ -184,11 +304,7 @@ def build(root, output, previous=None, clock=time.time):
     changes = 0
     with tempfile.TemporaryDirectory(dir=output.parent) as work:
         dbfile = Path(work) / "atlas.sqlite"
-        with closing(sqlite3.connect(dbfile)) as db:
-            if previous:
-                with Atlas(previous).connection() as old:
-                    require(old is not None)
-                    old.backup(db)
+        with closing(sqlite3.connect(dbfile, uri=True)) as db:
             db.execute("PRAGMA trusted_schema=OFF")
             db.execute("PRAGMA foreign_keys=ON")
             db.executescript(SCHEMA)
@@ -196,8 +312,17 @@ def build(root, output, previous=None, clock=time.time):
                 # Upgrade old snapshots from their own verified columns. Do
                 # not refresh checked/revision, priority or media on migration.
                 if previous:
+                    # Copy into a new schema. Old snapshots required a unique
+                    # URL and coordinates even for a shared site directory.
+                    require(previous.is_file() and not previous.is_symlink())
+                    db.execute(
+                        "ATTACH DATABASE ? AS prior",
+                        (previous.absolute().as_uri() + "?mode=ro&immutable=1",),
+                    )
+                    for table in ("media", "venues", "memberships"):
+                        db.execute(f"INSERT INTO {table} SELECT * FROM prior.{table}")
                     for uid, lon, lat, payload in db.execute(
-                        "SELECT id,lon,lat,payload FROM venues"
+                        "SELECT id,lon,lat,payload FROM venues WHERE lon IS NOT NULL"
                     ).fetchall():
                         row = json.loads(payload)
                         if "point" not in row:

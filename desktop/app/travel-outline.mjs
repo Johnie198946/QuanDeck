@@ -146,7 +146,9 @@ export async function searchPlaces(input,scope,signal){
     (hit.missing.length?hit.missing.join('、')+'这轮还没有合适的新地点。':'选好想去的地方后，再看路上和游玩各要多久。'):
     hit.named?cards[0].name+' · '+cards[0].play:
     hit.labels.includes('shortwalk')?hit.city+' · 先看车站旁和站前就能逛的地方。具体步行距离和无障碍条件还需确认。':
-    hit.secluded?hit.city+' · 按山间、溪谷、村落等环境挑了这 '+cards.length+' 处。实际客流随日期变化。':
+    hit.labels.includes('camp')?hit.city+' · 找到这 '+cards.length+' 处露营地。先看各处的接待方式，过夜和用火请向管理方确认。':
+    hit.secluded?hit.city+' · 这里有 '+cards.length+' 处小众去处。实际客流随日期变化。':
+    cards.some(c=>!c.point)?hit.city+' · 找到这 '+cards.length+' 处。没有明确入口的地点只显示攻略。':
     hit.city+' · 找到这 '+cards.length+' 处，可以先收藏，或在地图上看位置。';
   return result;
 }

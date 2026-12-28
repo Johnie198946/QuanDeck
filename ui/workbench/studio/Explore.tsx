@@ -28,7 +28,7 @@ import {placeFit,placeService} from '../../../src/data/tripBookings';
 import {Mark} from './StudioTools';
 import {compactDate} from './Schedule';
 import {guideAlbum} from '../../../src/data/atlasGuide';
-import {GuideReferences,useVisitGuide,VisitGuide} from './VisitGuide';
+import {GuideReferences,useVisitGuide,VisitGuide,VisitSupplement} from './VisitGuide';
 import {Gallery,Picture,PlaceCover,useGuide} from './Pictures';
 import {useStudio,message,useTripSearch} from './context';
 
@@ -246,6 +246,7 @@ export function PlaceSheet({initial,close,photo}:{initial:StudioPlace;close:()=>
     ['提醒',p.tips||fallback('tips',visit?.tips)]].filter(([,value])=>value?.trim());
   const confirmVisit=visit&&!place.capture&&(!fee||!hours);
   const showAddress=!place.capture||personal||address||place.pinLabel||place.point.placeId||lat!=null&&lon!=null;
+  const searchByName=p.catalogAt&&!personal&&!place.point.placeId&&lat==null&&lon==null&&!place.capture;
   return <ModalDialog aria-label={place.name+' · 地点详情'} className="qds-modal qds-place-sheet" onDismiss={back} dismissOnBackdrop>
     <header>{stack.length>1&&<button type="button" className="qds-action" onClick={back}><Icon name="chevron-left" size={16}/>返回</button>}
       <strong>{place.name}</strong><Favorite place={place}/><DialogCloseButton label="关闭详情" onClick={close}/></header>
@@ -262,7 +263,7 @@ export function PlaceSheet({initial,close,photo}:{initial:StudioPlace;close:()=>
           <span><Icon name="check" size={14}/>我的补充 · 仅本次旅行</span>
           {place.capture.url&&<a target="_blank" rel="noreferrer" href={place.capture.url}>{new URL(place.capture.url).hostname} <Icon name="external" size={12}/></a>}
         </div>}
-        {showAddress&&<a href={pointUrl(personal||place.point)} target="_blank" rel="noreferrer" className="qds-address"><Icon name="map-pin" size={15}/>{[personal&&'我的坐标',address,place.pinLabel&&'定位点 · '+place.pinLabel].filter(Boolean).join('　')||'在 Google 地图查看位置'}<Icon name="external" size={12}/></a>}
+        {showAddress&&<a href={pointUrl(personal||place.point)} target="_blank" rel="noreferrer" className="qds-address"><Icon name="map-pin" size={15}/>{searchByName?'按名称搜索地图，出发前请确认入口':[personal&&'我的坐标',address,place.pinLabel&&'定位点 · '+place.pinLabel].filter(Boolean).join('　')||'在 Google 地图查看位置'}<Icon name="external" size={12}/></a>}
         {visits.map(v=><div className="qds-place-memo" key={v.item.id}>
           <button type="button" className="qds-text" onClick={()=>arrange(v.item,v.day)}>
             <Icon name="calendar" size={14}/>第 {v.day+1} 天　{v.item.visitTime?.start}<Icon name="chevron-right" size={12}/>
@@ -272,6 +273,7 @@ export function PlaceSheet({initial,close,photo}:{initial:StudioPlace;close:()=>
           <Icon name="calendar" size={15}/>第 {v.day+1} 天 · {cameras.length>1&&v.item.visitTime?.start&&v.item.visitTime.start+' '}{v.item.title} <Icon name="chevron-right" size={14}/>
         </button>)}
         {visit?<VisitGuide guide={visit} onFacts={showFacts}>{recommendation}</VisitGuide>:recommendation}
+        <VisitSupplement place={place}/>
         {proof&&article&&<details className="qds-sources">
           <summary>{proof.matched?'玩法依据 · 已对照原文':'玩法依据 · 原文待复核'}</summary>
           <p>{proof.quote}</p>

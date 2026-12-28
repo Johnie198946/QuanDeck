@@ -13,17 +13,23 @@ export type VenueTiming={
   notice?:{from:string;to:string;text:string;source:string};
 };
 export type GateHours={from:string;to:string;open:string;close:string;last?:string;cutoff?:'entry'|'ticket'};
+export type VisitNotes={
+  checked:number;food:string;activity:string;transit:string;stay:string;caution:string;
+  references:[string,string][];
+};
 export type AtlasRow={
   timing?:VenueTiming;
   name:string;local:string;kind:string;region:string;reason:string;play:string;source:string;
-  point:[number,number];photo:TravelPhotoRef;recorded:number;
+  point?:[number,number];photo?:TravelPhotoRef|null;recorded:number;
 };
-export type AtlasSearch={question:string;area?:string;kind:'chat'|'material'|'suggest'|'near';center?:string;nearPage?:number};
-export type AtlasReply={rows:AtlasRow[];city?:string;nextNearPage?:number;route?:string[];missing?:string[];unavailable?:boolean;secluded?:boolean;labels?:string[]};
+export type AtlasSearch={question:string;area?:string;kind:'chat'|'material'|'suggest'|'near'|'guide';center?:string;nearPage?:number};
+export type AtlasReply={rows:AtlasRow[];guide?:VisitNotes;city?:string;nextNearPage?:number;route?:string[];missing?:string[];unavailable?:boolean;secluded?:boolean;labels?:string[]};
 export type AtlasReader=(input:AtlasSearch)=>Promise<AtlasReply>;
 
 export function permittedLookup({kind,question,center}:AtlasSearch){
   if(kind==='near')return !!center;
+  if(kind==='guide')return !!center&&center.startsWith('https://')&&center.length<=1200&&
+    question.length>=2&&question.length<=78&&!hasSecret(question)&&!isLocalOnly(question);
   return question.length>=2&&question.length<=(kind==='material'?50000:110)&&
     !hasSecret(question)&&!isLocalOnly(question)&&(kind==='material'||!(/https?:|[\r\n]/i.test(question)));
 }
