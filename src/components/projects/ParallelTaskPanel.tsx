@@ -117,7 +117,7 @@ function Team({snapshot,task,view,renderReply,related,history}:PanelProps & {vie
     return <section key={member.sessionId} className="qd-parallel-member" aria-label={'分工 '+(i+1)+' · '+name}>
       {selection===i && <div className="qd-member-record">
         <header>
-          <span className="qd-parallel-logo" aria-hidden="true">{agent && <AgentLogo agent={agent} size={25}/>}</span>
+          <span className="qd-parallel-logo" aria-hidden="true">{agent && <AgentLogo agent={agent} tool={rt?.connection.tool} size={25}/>}</span>
           <span className="qd-member-about">
             <strong>{name}</strong>
             <span className="qd-parallel-role">{member.instruction}</span>
@@ -147,7 +147,7 @@ function Team({snapshot,task,view,renderReply,related,history}:PanelProps & {vie
         onOpen={()=>openSourceSession(session.id)}/>}
       {!frozen && session && (session.failure || retryable || unknown || session.status==='paused') && <div className="qd-member-recovery">
         <span role="status">{name} · {quotaExhausted(session)?'额度已用完':session.failure||label}</span>
-        {!unknown && <TaskHandoff session={session} agents={available} busy={busy}
+        {!unknown && <TaskHandoff session={session} agents={available} identities={snapshot.agents} busy={busy}
           transfer={id=>void execute(()=>runtime.handoffSession?.(session.id,id))}/>}
         {retryable ? <button className="qd-parallel-action" type="button" disabled={busy}
           onClick={()=>attempt(member.sessionId)}><Icon name="refresh" size={14}/>重试此分工</button>
@@ -219,7 +219,7 @@ function Team({snapshot,task,view,renderReply,related,history}:PanelProps & {vie
           expectedSources:stamp,allowPartial:!!omitted.length}))}>继续整理</button>}
     </div>}
     {!closed && merge && ['failed','paused','cancelled'].includes(merge.status) &&
-      <TaskHandoff agents={available} session={merge} busy={busy} transfer={id=>void execute(()=>runtime.handoffSession?.(merge.id,id))}/>}
+      <TaskHandoff key={merge.id} agents={available} identities={snapshot.agents} session={merge} busy={busy} transfer={id=>void execute(()=>runtime.handoffSession?.(merge.id,id))}/>}
     {!closed && merge && canRetryDispatch(merge) && <button type="button" className="qd-parallel-action" disabled={busy}
       onClick={()=>attempt(merge.id)}>重试汇总</button>}
     {!closed && merge?.dispatchPhase==='unknown' && <button type="button" className="qd-parallel-action" disabled={busy}

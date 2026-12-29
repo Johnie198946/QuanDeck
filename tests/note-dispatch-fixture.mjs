@@ -1,6 +1,6 @@
-export async function installNoteBridge(page,{withProject=true,profileKind,projectName,relayTasks=false,multiTurn=false,parallel=false,agentCount=4,decisionPlan,corrections,withBrief}) {
+export async function installNoteBridge(page,{withProject=true,profileKind,projectName,relayTasks=false,multiTurn=false,parallel=false,agentCount=4,agentProfiles,decisionPlan,corrections,withBrief}) {
   // Run the desktop frontend's real command bridge and repository in this isolated browser.
-  await page.addInitScript(({withProject,profileKind,projectName,relayTasks,multiTurn,parallel,agentCount,decisionPlan,corrections,withBrief})=>{
+  await page.addInitScript(({withProject,profileKind,projectName,relayTasks,multiTurn,parallel,agentCount,agentProfiles,decisionPlan,corrections,withBrief})=>{
     let ready;
     async function backend(){
       const {LocalWorkdeckDataSource}=await import('/src/data/repository.ts');
@@ -57,7 +57,7 @@ export async function installNoteBridge(page,{withProject=true,profileKind,proje
       if(parallel)window.requestPermission=async index=>{
         const run=records[index];
         emit(run,{status:'waiting_permission',request:{kind:'permission',id:'p',token:'token-'+index,
-          permissionSource:run.agentId,prompt:'读取座位清单',permissionOptions:[
+          permissionSource:agentProfiles?.find(([id])=>id===run.agentId)?.[2]??run.agentId,prompt:'读取座位清单',permissionOptions:[
             {id:'once',label:'允许本次',description:'只读取本次指定的文件。',scope:'once'},
             {id:'cancel',label:'取消请求',scope:'cancel'}]}});
         await window.noteDispatchRuntime.flushRuntime();
@@ -79,6 +79,8 @@ export async function installNoteBridge(page,{withProject=true,profileKind,proje
         ...(reader&&{readRelayBrief:(snapshot,id,item)=>reader.readTaskRelayBrief(snapshot,
           JSON.parse(localStorage.getItem('quandeck.personal-knowledge.v1')||'{"notes":[]}'),id,item)}),
         relayTasks,
+        ...(agentProfiles && {dispatchProfiles:()=>window.liveProfiles.filter(p=>p.capabilities.dispatch)
+          .map(p=>({...p,id:p.agentId}))}),
         ...(decisionPlan && {decideTask:async input=>{
           window.agentDecisionRequests.push(input);
           const now=new Date().toISOString();
@@ -134,9 +136,9 @@ export async function installNoteBridge(page,{withProject=true,profileKind,proje
         await base.registerAgent({id:'codex',name:'Codex',short:'Codex',color:'#385973'});
         const bound=await runtime.bindRuntimeConnection('codex',{tool:'codex',connectionId:'isolated',projectPath:'/isolated/notes-ui',capabilities:{dispatch:true}});
         if(!bound.ok) throw new Error(bound.message);
-        if(parallel)for(const [id,name] of [['antigravity','Antigravity'],['claude','Claude Code'],['hermes','Hermes']].slice(0,agentCount-1)){
+        if(parallel)for(const [id,name,tool=id] of agentProfiles??[['antigravity','Antigravity'],['claude','Claude Code'],['hermes','Hermes']].slice(0,agentCount-1)){
           await base.registerAgent({id,name,short:name,color:'#385973'});
-          const binding=await runtime.bindRuntimeConnection(id,{tool:id,connectionId:'isolated-'+id,projectPath:'/isolated/notes-ui',capabilities:{dispatch:true}});
+          const binding=await runtime.bindRuntimeConnection(id,{tool,connectionId:'isolated-'+id,projectPath:'/isolated/notes-ui',capabilities:{dispatch:true}});
           if(!binding.ok)throw Error(binding.message);
         }
       }
@@ -189,5 +191,5 @@ export async function installNoteBridge(page,{withProject=true,profileKind,proje
       compareKnowledge:async(old,next)=>{const key='quandeck.personal-knowledge.v1';if(localStorage.getItem(key)!==old)return false;localStorage.setItem(key,next);return true;},
       savePreference:async(key,value)=>localStorage.setItem(key,value)
     };
-  },{withProject,profileKind,projectName,relayTasks,multiTurn,parallel,agentCount,decisionPlan,corrections,withBrief});
+  },{withProject,profileKind,projectName,relayTasks,multiTurn,parallel,agentCount,agentProfiles,decisionPlan,corrections,withBrief});
 }

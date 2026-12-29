@@ -63,7 +63,9 @@ export function dispatchableProfiles<T extends AgentProfileRecord>(profiles:read
     const id=profile.agentId || profile.tool;
     const live=profile.connectionId && connections.find(c=>c.connectionId===profile.connectionId &&
       c.tool===profile.tool && (c.agentId||c.tool)===id);
-    if(!live || seen.has(live.connectionId) || !canAttemptAgentDispatch(profile) || live.capabilities?.dispatch!==true)return false;
+    // Missing legacy capability metadata is safe only when the very same
+    // live transport advertises dispatch. An open-only profile stays excluded.
+    if(!live || seen.has(live.connectionId) || profile.capabilities?.dispatch===false || live.capabilities?.dispatch!==true)return false;
     if(live.health && live.health.connectionId===live.connectionId && Date.parse(live.health.expiresAt)>now &&
       (live.health.status==='unavailable'||!live.health.canStart))return false;
     seen.add(live.connectionId);

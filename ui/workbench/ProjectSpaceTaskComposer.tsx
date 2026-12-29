@@ -90,7 +90,7 @@ export function ProjectSpaceTaskComposer({branch,onSetup,pendingAgentChange,sele
     }
   }
   async function submit(send:boolean) {
-    if (locked.current || (!hasTaskInput(latest.current) && !(send && annotationText))) return;
+    if (locked.current || send && pendingAgentChange || (!hasTaskInput(latest.current) && !(send && annotationText))) return;
     locked.current=true;setBusy(true);setError('');setNotice('');
     choose(false);
     const submitted=latest.current,inputId=send?submissionInputId(submitted.id):submitted.id;
@@ -184,11 +184,11 @@ export function ProjectSpaceTaskComposer({branch,onSetup,pendingAgentChange,sele
       send={<ChatSendButton aria-label="发送追问" disabled={!canSend}/>}/>
     {feedback}
   </div>;
-  const recipient=branch.row.session?.agentId || selectedAgent || branch.node.agentId;
-  const recipientName=branch.row.snapshot.agents.find(a=>a.id===recipient)?.name||recipient;
+  const recipient=selectedAgent || branch.row.session?.agentId || branch.node.agentId;
+  const recipientName=planAgents?.get(recipient??'') || branch.row.snapshot.agents.find(a=>a.id===recipient)?.name || recipient;
   const local=!!ask && !draft.attachments?.length && !annotationText && isLocalOnly(draft.text);
   const choices=planAgents && Array.from(planAgents.entries());
-  const label=local?'本机提问':hasReply && recipientName ? '追问 '+recipientName : recipientName ? '发给 '+recipientName : '发给 AI';
+  const label=local?'本机提问':hasReply && recipientName && !pendingAgentChange ? '追问 '+recipientName : recipientName ? '发给 '+recipientName : '发给 AI';
   const waiting=running && hasReply && !local;
   const canFollow=!!follow && !annotationText && !busy && !local;
   function newTask(parallel=false){

@@ -63,8 +63,11 @@ export function useTaskAgents(target?:Snapshot){
       const binding=target?.runtimeConnections?.[id];
       const saved=configured.find(record=>record===profile);
       if(!saved || !host && profile.scope!=='application' && binding?.connectionId!==profile.connectionId)continue;
-      if(canAttemptAgentDispatch(profile,binding,testForConfig(saved,tested)))
-        available.set(id,profile.displayName||target?.agents.find(a=>a.id===id)?.name||id);
+      const receipt=testForConfig(saved,tested);
+      // A matching native capability can supply a legacy profile's missing
+      // receipt, but it never overrides an explicit failed login check.
+      if((!host?.agentGateway || receipt) && !canAttemptAgentDispatch(profile,binding,receipt))continue;
+      available.set(id,profile.displayName||target?.agents.find(a=>a.id===id)?.name||id);
     }
     // A standalone project bridge without an application registry owns its
     // bindings. Never use these as a fallback for a missing desktop profile.

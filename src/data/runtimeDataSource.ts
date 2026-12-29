@@ -3,7 +3,7 @@ import {taskProgressDetail} from './runtimePresentation';
 import {briefOriginal,taskRequestTitle} from './taskBriefFields';
 import {dispatchRouted} from './routedDispatch';
 import {deliveryCheck,taskReplyGuide,type AgentPin,type DispatchMode,type TaskRouting} from './taskRouting';
-import {verifyTarget} from './taskAgentPool';
+import {handoffProfile,sameDirectory,verifyTarget} from './taskAgentPool';
 import {ParallelRunner} from './parallelRunner';
 import {dispatchParallel, makeRelaySession} from './parallelDispatch';
 import {parallelScope,parallelView,type ParallelCommand} from './parallelTask';
@@ -783,7 +783,7 @@ class RuntimeSource {
       this.coordination.queue(projectId,taskId);
     }
   }
-  private startParallel(projectId:string,taskId:string,command:ParallelCommand,routing?:TaskRouting,target?:AgentPin) {
+  private startParallel(projectId:string,taskId:string,command:ParallelCommand,routing?:TaskRouting,target?:AgentPin & {manual?:boolean}) {
     return dispatchParallel(projectId,taskId,command,{
       base:this.base,driver:this.driver,routing,target,removing:()=>this.goalDisposed || this.removingProjects.has(projectId),
       materials:(project,connection)=>this.relayMaterials(project,taskId,connection),
@@ -898,7 +898,7 @@ class RuntimeSource {
     const work=this.submitWork(...args);pending.add(work);
     try{return await work;}finally{pending.delete(work);if(!pending.size)this.preparingSubmissions.delete(id);}
   }
-  private async submitRelay(snapshot: Snapshot, taskId: string, agentId: string, itemId?: string, retryOf?: string, continuation?: string, handoff?:{fromSessionId:string;brief:string},routing?:TaskRouting,target?:AgentPin): Promise<CommandResult & {sessionId?: string}> {
+  private async submitRelay(snapshot: Snapshot, taskId: string, agentId: string, itemId?: string, retryOf?: string, continuation?: string, handoff?:{fromSessionId:string;brief:string;pin?:AgentPin},routing?:TaskRouting,target?:AgentPin): Promise<CommandResult & {sessionId?: string}> {
     const projectId = snapshot.project.id;
     const parallel=snapshot.tasks[taskId]?.parallel;
     const owner = sourceOwner(snapshot, taskId, itemId);
@@ -933,6 +933,7 @@ class RuntimeSource {
     if (!task || !currentOwner || task.manualClosure || this.removingProjects.has(projectId)) return {ok:false,message:'任务不存在或已手动结束'};
     if (!connection || connection.capabilities?.dispatch === false || !current.agents.some(agent => agent.id === agentId)) return {ok:false,message:'请连接支持发送任务的 Agent'};
     try {
+      if(handoff?.pin)verifyTarget(current,task,this.driver,handoff.pin,itemId);
       const {parts,noteSourceTask,title,inputIds,brief}=await this.relayMaterials(current,taskId,connection,itemId,continuation);
       const latest = await this.base.getProjectSnapshot(projectId);
       if (!latest || taskConnection(latest,taskId,agentId,itemId)?.connectionId !== connection.connectionId || this.removingProjects.has(projectId) || latest.tasks[taskId]?.manualClosure ||
@@ -967,13 +968,24 @@ class RuntimeSource {
           verifyTarget(d,root,this.driver,target);
           session.runtime!.automaticHandoff=true;
         }
+        if (handoff?.pin) {
+          if(handoff.pin.id!==agentId || root.completion)throw Error('任务或执行者已变化，未交接。');
+          verifyTarget(d,root,this.driver,handoff.pin,itemId);
+        }
         if (fromId) {
-          if (!predecessor || predecessor.runtime?.connection.projectPath!==connection.projectPath ||
+          if (!predecessor?.runtime || !sameDirectory(predecessor.runtime.connection.projectPath,connection.projectPath) ||
               taskConnection(d,taskId,agentId,itemId)?.connectionId!==connection.connectionId ||
               JSON.stringify(d.sessions[fromId])!==JSON.stringify(predecessor))
             throw Error('原执行或项目目录已变化，未交接。');
           connectRelayHistory(d,fromId,session);
           if(root.routing?.pause?.sessionId===fromId)delete root.routing.pause;
+          if(handoff && !target && !itemId && root.routing){
+            // A manual change has the same single-recipient semantics as an explicit start.
+            root.routing.mode='single';
+            root.routing.reason='手动指定接手人';
+            root.routing.handoffDisabled=true;
+            if(handoff.pin)root.routing.pool=[handoff.pin];
+          }
           if(!itemId && root.noteWork)root.noteWork.agentId=agentId;
         }
         d.sessions[session.id]=session;
@@ -1059,7 +1071,7 @@ class RuntimeSource {
       throw Error('无法向 Agent 发送所选附件');
     return '附件\n' + files.map(file=>file.name + ' · ' + file.path).join('\n');
   }
-  private async submitWork(snapshot: Snapshot, taskId: string, agentId: string, itemId?: string, discussion?: DiscussionTarget, retryOf?: string, reviewSubmissionId?: string, handoff?: { fromSessionId: string; brief: string; pendingSubmissionId?: string; freshContext?: string; blockedInput?:string; reviewReference?:string }, automatic?:{planId:string;version:number}, revision?:ResultRevision, scheduled=false, workbenchBrief=false, continuationRequest?:string,reference?:string): Promise<CommandResult & {sessionId?: string}> {
+  private async submitWork(snapshot: Snapshot, taskId: string, agentId: string, itemId?: string, discussion?: DiscussionTarget, retryOf?: string, reviewSubmissionId?: string, handoff?: { fromSessionId: string; brief: string; pin?:AgentPin; pendingSubmissionId?: string; freshContext?: string; blockedInput?:string; reviewReference?:string }, automatic?:{planId:string;version:number}, revision?:ResultRevision, scheduled=false, workbenchBrief=false, continuationRequest?:string,reference?:string): Promise<CommandResult & {sessionId?: string}> {
     if(this.removingProjects.has(snapshot.project.id))return {ok:false,message:"项目正在删除，未启动执行"};
     if (snapshot.tasks[taskId]?.manualClosure) return {ok:false,message:'这项任务已结束。'};
     if (this.driver.relayTasks && !discussion) {
@@ -1246,6 +1258,7 @@ class RuntimeSource {
           prior.runtime.stoppedConfirmed !== true || prior.source?.sessionId !== sourceId ||
           prior.linkedAsHistory || prior.runtime.handedOffTo && d.sessions[prior.runtime.handedOffTo]?.dispatchPhase !== 'rejected'))
         throw Error('原会话在提交期间已变化，请查看当前任务。');
+      if(handoff?.pin)verifyTarget(d,d.tasks[taskId],this.driver,handoff.pin,itemId);
       const currentConnection = resumeFrom ? prior?.runtime?.connection : taskConnection(d,taskId,agentId,itemId);
       if (JSON.stringify(readBrief(d))!==JSON.stringify(briefInput)) throw Error('任务卡片、引用或工作流已更新，请核对后重试。');
       if (attachmentState(d) !== preparedState || currentConnection?.connectionId !== connection.connectionId || currentConnection?.projectPath !== connection.projectPath || currentConnection?.tool !== connection.tool) throw new Error('任务输入、附件或 Agent 连接已变化，请确认后重新派发');
@@ -1474,6 +1487,9 @@ class RuntimeSource {
     for (const key of ['dispatchId', 'projectId', 'taskId', 'workItemId', 'parallelGroupId', 'purpose'] as const) {
       if (Object.prototype.hasOwnProperty.call(record, key) && record[key] !== meta[key]) throw new Error('RUNTIME_OWNER_MISMATCH：受理凭据不属于当前任务与派发');
     }
+    if (meta.relay && (record.agentId!==undefined && record.agentId!==located.session.agentId ||
+        record.acceptance!==undefined && record.acceptance!=='acknowledged'))
+      throw Error('Agent 的受理回执与本次派发不符。');
     if (meta.parallelGroupId && (!ownedAdmissionRecord(located.session,record) || record.agentId!==located.session.agentId ||
         record.fallback || record.acceptance!=='acknowledged')) throw Error('分工的受理回执与本次派发不符。');
     if (meta.resumeFromRunId && (!located.session.source || receipt.connectionId !== located.session.source.connectionId || receipt.fallback))
@@ -2756,11 +2772,16 @@ class RuntimeSource {
       if (!active || active.id!==sessionId || !['paused','cancelled','failed'].includes(session.status))
         return {ok:false,message:'这份分工仍在执行或已有结果。'};
     }
-    const key = `handoff:${located.snapshot.project.id}:${sessionId}`;
+    const key = JSON.stringify(['handoff',rt.projectId,sessionId,targetAgentId,pendingSubmissionId,automatic]);
     if (this.pending.has(key)) return this.pending.get(key)!;
     if(this.handoffs.has(sessionId)||this.controls.has(sessionId))return {ok:false,message:'原执行正在处理其他操作，请等待回执'};
+    // Repeated clicks may share a receipt only for the exact same transfer.
+    // Lock the source before resolving a project transport, which may be asynchronous.
+    this.handoffs.add(sessionId);
     const operation = (async (): Promise<CommandResult & { sessionId?: string }> => {
       const previousTarget = rt.handedOffTo && located.snapshot.sessions[rt.handedOffTo];
+      if (previousTarget && (previousTarget.agentId!==targetAgentId || previousTarget.linkedAsHistory || previousTarget.runtime?.handedOffTo))
+        return {ok:false,message:'这条记录已有其他接手人，请从最新执行记录中选择。'};
       if (previousTarget && previousTarget.dispatchPhase !== 'rejected') return { ok: previousTarget.dispatchPhase === 'acknowledged', sessionId: previousTarget.id, message: previousTarget.dispatchPhase === 'acknowledged' ? '任务已有接手执行，请查看这次记录' : '上次转交是否受理还未确认，请先核对接手记录' };
       if (session.origin !== 'dispatch') return { ok: false, message: '这条会话仍由原工具管理，请先在原工具停止并确认结果' };
       if (['submitting', 'unknown'].includes(session.dispatchPhase ?? '') || rt.controlPending) return { ok: false, message: '还不能确认原 Agent 是否收到任务，请先核对，避免重复执行' };
@@ -2771,7 +2792,11 @@ class RuntimeSource {
           return {ok:false,message:'请核对当前待验收成果后再选择接手的 Agent。'};
       } else if (owner?.archived || owner?.status === 'done' || owner?.status === 'cancelled')
         return {ok:false,message:'任务已结束，无法交接。'};
+      if (targetAgentId===session.agentId) return {ok:false,message:'请选择另一位 Agent 接手。'};
       const bindingItem=rt.parallelGroupId ? undefined : rt.workItemId;
+      const root=located.snapshot.tasks[rt.taskId];
+      if(!root || root.completion)return {ok:false,message:'这项任务已结束。'};
+      const choice=automatic ? undefined : handoffProfile(located.snapshot,root,this.driver,targetAgentId,bindingItem);
       const selected = taskSourceDirectory(located.snapshot,rt.taskId,bindingItem);
       const resolved = selected
         ? await this.base.setTaskSourceDirectory(rt.projectId,rt.taskId,targetAgentId,selected.path,bindingItem,true)
@@ -2779,30 +2804,39 @@ class RuntimeSource {
       if (!resolved.ok) return automatic ? {...resolved,requiresRebind:true} : resolved;
       const prepared = await this.base.getProjectSnapshot(rt.projectId);
       const target = prepared && taskConnection(prepared,rt.taskId,targetAgentId,bindingItem);
-      if (!target || !located.snapshot.agents.some(agent => agent.id === targetAgentId) || target.capabilities?.dispatch === false) return { ok: false, requiresRebind:!!automatic, message: '请先为这个项目连接可执行任务的备用 Agent' };
+      if (!prepared?.tasks[rt.taskId] || !target?.connectionId || !prepared.agents.some(agent => agent.id === targetAgentId) || target.capabilities?.dispatch === false)
+        return {ok:false,requiresRebind:!!automatic,message:'请先为这个项目连接可执行任务的 Agent。'};
+      const pin=choice && verifyTarget(prepared,prepared.tasks[rt.taskId],this.driver,choice,bindingItem);
       if(automatic){
-        if(automatic.id!==targetAgentId || !prepared || this.goalDisposed ||
+        if(automatic.id!==targetAgentId || this.goalDisposed ||
           this.removingProjects.has(rt.projectId) || prepared.tasks[rt.taskId]?.manualClosure ||
           prepared.tasks[rt.taskId]?.completion || JSON.stringify(prepared.sessions[sessionId])!==JSON.stringify(session))
           return {ok:false,message:'原任务已有变化，未自动转交。'};
         verifyTarget(prepared,prepared.tasks[rt.taskId],this.driver,automatic);
       }
-      if (targetAgentId === session.agentId || target.connectionId === rt.connection.connectionId) return { ok: false, message: '请选择另一个 Agent 接手；原 Agent 可使用重试' };
-      const normalize = (value: string) => { const s = value.replace(/\\/g, '/').replace(/\/+$/, ''); return /^[a-z]:/i.test(s) ? s.toLowerCase() : s; };
-      if (normalize(target.projectPath) !== normalize(rt.connection.projectPath)) return { ok: false, message: '备用 Agent 需要连接同一个项目文件夹，才能核对已完成的内容' };
-      this.handoffs.add(sessionId);
+      if (target.connectionId === rt.connection.connectionId) return { ok:false,message:'请选择另一条连接接手。' };
+      if (!sameDirectory(target.projectPath,rt.connection.projectPath)) return { ok:false,message:'接手的 Agent 需要连接同一个项目文件夹。' };
       const records = await this.driver.listRuns?.() ?? [];
+      const beforeStop=await this.locateSession(sessionId);
+      const active=beforeStop?.session.runtime, task=beforeStop?.snapshot.tasks[rt.taskId];
+      if(!beforeStop || !active || !task || task.manualClosure || task.completion || this.goalDisposed ||
+          this.removingProjects.has(rt.projectId) || active.dispatchId!==rt.dispatchId || active.runId!==rt.runId ||
+          active.request || Object.keys(active.requests??{}).length || active.controlPending ||
+          active.handedOffTo!==rt.handedOffTo || beforeStop.session.linkedAsHistory!==session.linkedAsHistory)
+        return {ok:false,message:'原任务已变化，请查看最新进展。'};
+      const expected=pin ?? automatic;
+      if(expected)verifyTarget(beforeStop.snapshot,task,this.driver,expected,bindingItem);
       const record = records.find(run => run.runId === rt.runId || run.dispatchId === rt.dispatchId);
       const route=located.snapshot.tasks[rt.taskId]?.routing;
       if(automatic && (!record || !rt.runId || !route || !handoffFailure(session,route) ||
          !['failed','paused'].includes(record.status??'') || rt.stoppedConfirmed && !record.stoppedConfirmed ||
-         JSON.stringify((await this.locateSession(sessionId))?.session)!==JSON.stringify(session)))
+         JSON.stringify(beforeStop.session)!==JSON.stringify(session)))
         return {ok:false,message:'还未收到可核对的原执行记录，未自动转交。'};
       if (rt.relay && (record && (!ownedAdmissionRecord(session,record) || rt.runId && record.runId!==rt.runId ||
           record.acceptance!==session.dispatchPhase || record.agentId!==session.agentId) ||
           session.dispatchPhase==='rejected' && !rejectedAdmissionStopped(session)))
         return {ok:false,message:'原执行的归属或停止回执不一致，未交接。'};
-      if (record?.acceptance === 'unknown' || session.dispatchPhase !== 'rejected' && (!record || record.acceptance !== 'acknowledged' || record.sessionId !== session.source?.sessionId || record.connectionId !== rt.connection.connectionId)) return { ok: false, message: '原执行的状态还未确认，请先核对源会话' };
+      if (record?.status==='waiting_permission' || record?.acceptance === 'unknown' || session.dispatchPhase !== 'rejected' && (!record || record.acceptance !== 'acknowledged' || record.sessionId !== session.source?.sessionId || record.connectionId !== rt.connection.connectionId)) return { ok: false, message: '原执行的状态还未确认，请先核对源会话' };
       if (pendingSubmissionId) {
         if (!record || !ownedAdmissionRecord(session,record) || record.runId !== rt.runId ||
             record.connectionId !== rt.connection.connectionId || record.acceptance !== session.dispatchPhase || record.stoppedConfirmed !== true ||
@@ -2822,7 +2856,11 @@ class RuntimeSource {
       const latest = await this.locateSession(sessionId);
       if (!latest) return { ok: false, message: '原执行记录已变化，请刷新后重试' };
       const latestTarget = taskConnection(latest.snapshot,rt.taskId,targetAgentId,bindingItem);
-      if (latestTarget?.connectionId !== target.connectionId || normalize(latestTarget.projectPath) !== normalize(rt.connection.projectPath)) return { ok: false, message: '备用 Agent 的配置刚刚发生变化，请重新检测后交接' };
+      if (latestTarget?.connectionId !== target.connectionId || latestTarget.tool!==target.tool ||
+          latestTarget.profileRevision!==target.profileRevision || latestTarget.capabilities?.dispatch===false ||
+          !sameDirectory(latestTarget.projectPath,rt.connection.projectPath))
+        return {ok:false,message:'接手的 Agent 配置刚刚发生变化，请重新选择。'};
+      if(pin)verifyTarget(latest.snapshot,latest.snapshot.tasks[rt.taskId],this.driver,pin,bindingItem);
       const current = latest.session, currentRt = current.runtime!;
       const taskId = currentRt.collaboration || currentRt.workItemId ? currentRt.taskId : current.taskId ?? currentRt.taskId;
       if(automatic){
@@ -2851,8 +2889,9 @@ class RuntimeSource {
         ? await this.reserveTask(rt.projectId,taskId,JSON.stringify(['transfer',sessionId,targetAgentId]),()=>
           change ? this.startParallel(rt.projectId,taskId,change,undefined,automatic)
           : this.submitRelay(latest.snapshot,taskId,targetAgentId,undefined,current.id,undefined,{fromSessionId:current.id,brief},undefined,automatic))
-        : change ? await this.runParallelTask(rt.projectId,taskId,change)
-        : await this.submit(latest.snapshot, taskId, targetAgentId, currentRt.workItemId, currentRt.planId ? { planId: currentRt.planId, scope: currentRt.scope ?? 'root' } : undefined, current.id, currentRt.reviewSubmissionId, { fromSessionId: current.id, brief, pendingSubmissionId });
+        : change ? await this.reserveTask(rt.projectId,taskId,JSON.stringify(change),()=>
+          this.startParallel(rt.projectId,taskId,change,undefined,pin && {...pin,manual:true}))
+        : await this.submit(latest.snapshot, taskId, targetAgentId, currentRt.workItemId, currentRt.planId ? { planId: currentRt.planId, scope: currentRt.scope ?? 'root' } : undefined, current.id, currentRt.reviewSubmissionId, { fromSessionId: current.id, brief, pendingSubmissionId, pin });
       if (result.ok && result.sessionId && record && this.driver.resolveIncident) {
         const successor = await this.locateSession(result.sessionId), successorRunId = successor?.session.runtime?.runId;
         if (successorRunId) {
@@ -2861,7 +2900,7 @@ class RuntimeSource {
         }
       }
       return result.ok ? { ...result, dispatchReceipt:'transferred' as const, message:'已转交，原记录与成果保留' } : result;
-    })();
+    })().catch(error=>({ok:false,message:message(error)}));
     this.pending.set(key, operation);
     try { return await operation; } finally { this.pending.delete(key); this.handoffs.delete(sessionId); }
   }

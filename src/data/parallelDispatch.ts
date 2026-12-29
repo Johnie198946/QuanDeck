@@ -33,7 +33,7 @@ export function makeRelaySession({projectId,taskId,agentId,title,itemId,connecti
 
 interface Dependencies {
   routing?:TaskRouting;
-  target?:AgentPin;
+  target?:AgentPin & {manual?:boolean};
   base:LocalWorkdeckDataSource;
   driver:RuntimeDriver;
   removing:()=>boolean;
@@ -283,7 +283,7 @@ export async function dispatchParallel(projectId:string,taskId:string,command:Pa
     } else if (deps.target) {
       if(selected.length!==1 || selected[0].agentId!==deps.target.id)throw Error(changed);
       verifyTarget(d,root,driver,deps.target);
-      if(replacing)sessions[0].runtime!.automaticHandoff=true;
+      if(replacing && !deps.target.manual)sessions[0].runtime!.automaticHandoff=true;
     }
     if(roster&&command.kind==='handoff'){
       const verified=roster.find(member=>member.id===command.targetAgentId);
@@ -293,7 +293,7 @@ export async function dispatchParallel(projectId:string,taskId:string,command:Pa
     if (replacing) {
       connectRelayHistory(d,command.sessionId,sessions[0]);
       if(root.routing?.pause?.sessionId===command.sessionId)delete root.routing.pause;
-      if(!deps.target && root.routing && command.kind==='handoff'){
+      if((!deps.target || deps.target.manual) && root.routing && command.kind==='handoff'){
         // A manual decision can explicitly grant the newly selected target this task.
         const pin=taskAgents(d,root,driver).find(a=>a.id===command.targetAgentId);
         if(pin)root.routing.pool=[...root.routing.pool.filter(a=>a.id!==pin.id),{id:pin.id,profile:pin.profile,binding:pin.binding}];

@@ -42,6 +42,8 @@ export async function dispatchRouted(input:Input):Promise<Result>{
   const prior=Object.values(initial.sessions).reverse().find(s=>s.taskId===taskId && s.origin==='dispatch' &&
     !s.linkedAsHistory && s.runtime?.purpose==='execution' && !s.runtime.workItemId);
   if(prior){
+    if(mode==='single' && prior.agentId!==agentId)
+      return {ok:false,message:'任务已由其他 Agent 接手，请从最新执行记录转交。'};
     if(task.routing && prior.agentId!==agentId)
       return {ok:prior.dispatchPhase==='acknowledged',sessionId:prior.id,message:'任务已有执行记录，未重复派发。'};
     return input.single(initial,agentId);

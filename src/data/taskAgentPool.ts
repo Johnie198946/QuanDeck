@@ -21,12 +21,12 @@ function bindingKey(binding:RuntimeConnectionBinding) {
 
 /** Native profiles, not renderer-supplied names, define the roster. The host
  * still resolves every chosen identity in the target directory before launch. */
-export function taskAgents(project:Snapshot,task:Task,driver:RuntimeDriver):Candidate[] {
-  const directory=taskSourceDirectory(project,task.id);
+function roster(project:Snapshot,task:Task,driver:RuntimeDriver,itemId?:string) {
+  const directory=taskSourceDirectory(project,task.id,itemId);
   const workspace=directory?.path ?? project.project.workspacePath;
   const configured=driver.dispatchProfiles?.();
   const entries=configured ?? project.agents.flatMap(agent=>{
-    const binding=taskConnection(project,task.id,agent.id);
+    const binding=taskConnection(project,task.id,agent.id,itemId);
     if(!binding || workspace && !sameDirectory(workspace,binding.projectPath))return [];
     return [{...binding,id:agent.id}];
   });
@@ -35,10 +35,24 @@ export function taskAgents(project:Snapshot,task:Task,driver:RuntimeDriver):Cand
     const agent=project.agents.find(a=>a.id===id);
     if (!agent || !connectionId || !tool || capabilities?.dispatch===false || connections.has(connectionId) || result.has(id))continue;
     connections.add(connectionId);
-    const bound=taskConnection(project,task.id,id);
+    const bound=taskConnection(project,task.id,id,itemId);
     result.set(id,{id,name:agent.name,tool,profile:profileRevision && configured ? profileRevision : hashText(JSON.stringify([id,tool,connectionId,profileRevision])),
       binding:bound && bindingKey(bound),load:0,unavailable:false});
   }
+  return result;
+}
+
+// A project may not have a transport for this account yet. Verify the live
+// application identity without pinning an old project cache before resolution.
+export function handoffProfile(project:Snapshot,task:Task,driver:RuntimeDriver,id:string,itemId?:string):AgentPin|undefined {
+  if(!driver.dispatchProfiles)return;
+  const entry=roster(project,task,driver,itemId).get(id);
+  if(!entry)throw Error('所选 Agent 已断开或无法接收任务，请重新选择。');
+  return {id,profile:entry.profile};
+}
+
+export function taskAgents(project:Snapshot,task:Task,driver:RuntimeDriver):Candidate[] {
+  const result=roster(project,task,driver);
   const activity=new Map<string,{quota:number;success:number}>();
   for (const s of Object.values(project.sessions)) {
     const rt=s.runtime,member=result.get(s.agentId);
@@ -74,11 +88,12 @@ export function recordRoute(mode:TaskRouting['mode'],task:Task,pool:Candidate[],
   return {mode,reason,pool:agentPins(pool),...((mode==='single'||noAutoHandoff(taskObjective(task)))&&{handoffDisabled:true})};
 }
 
-export function verifyTarget(project:Snapshot,task:Task,driver:RuntimeDriver,target:AgentPin) {
-  const member=taskAgents(project,task,driver).find(a=>matches(target,a));
-  const binding=taskConnection(project,task.id,target.id);
-  if(!member || binding?.tool!==member.tool || binding.capabilities?.dispatch===false)
+export function verifyTarget(project:Snapshot,task:Task,driver:RuntimeDriver,target:AgentPin,itemId?:string):AgentPin {
+  const member=roster(project,task,driver,itemId).get(target.id);
+  const binding=taskConnection(project,task.id,target.id,itemId);
+  if(!member || !matches(target,member) || !binding?.connectionId || binding.tool!==member.tool || binding.capabilities?.dispatch===false)
     throw Error('Agent 连接在派发前已变化，本次没有转交。');
+  return {id:member.id,profile:member.profile,binding:member.binding};
 }
 
 function matches(pin:AgentPin,candidate:Candidate) {

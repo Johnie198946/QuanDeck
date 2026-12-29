@@ -66,7 +66,7 @@ export function ActivityReply({ session, snapshot, onOpen, projectDialog=false, 
   const sourceButton=<button type="button" className="qd-icon-btn qsa-source-icon" aria-label={sourceLabel} title={sourceLabel} onClick={onOpen}><Icon name="external" size={16}/></button>;
   return <div className="qd-activity-reply">
     {needsSource && !projectDialog && <p className="qsa-transport" role="status">{permission?'请在原 Agent 会话处理这项授权。':requests.length?'原会话暂时无法接收回答。':'原会话暂时无法接收回复。可以先写好回复并复制。'}</p>}
-    {requests.length ? pending.length ? <RuntimeRequests compact agent={requestsOnly ? snapshot?.agents.find(agent=>agent.id===session.agentId) : undefined} inline={projectDialog} answerLabel={confirmTask?'确认并继续':undefined} requests={pending} onOpenPermissions={() => openPermissionSettings(runtime?.runId)} runId={runtime?.runId || ''}
+    {requests.length ? pending.length ? <RuntimeRequests compact agent={snapshot?.agents.find(agent=>agent.id===session.agentId)} inline={projectDialog} answerLabel={confirmTask?'确认并继续':undefined} requests={pending} onOpenPermissions={() => openPermissionSettings(runtime?.runId)} runId={runtime?.runId || ''}
       tool={runtime?.connection.tool} busy={busy || !!runtime?.controlPending || !canSend} onControl={(action,payload)=>action==='reply' ? submit(action,payload) : Promise.resolve(false)}/>
       : <p role="status">已处理这项请求</p>
       : acknowledged.includes('turn') ? <p role="status">回复已发送</p> : !permission && <form onSubmit={event => {
